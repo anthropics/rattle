@@ -10,723 +10,350 @@
 -- The different lemmas use various hypotheses on the class of functions, on the target space or on
 -- the possible finiteness of the measure.
 --
--- This file is about Bochner integrals. See the file
--- `mathlib.MeasureTheory.Function.AeEqOfLIntegral` for Lebesgue integrals.
+-- This file is about Lebesgue integrals. See the file
+-- `mathlib.MeasureTheory.Function.AeEqOfIntegral` for Bochner integrals.
 --
 -- ## Main statements
 --
--- All results listed below apply to two functions `f, g`, together with two main hypotheses,
--- * `f` and `g` are integrable on all measurable sets with finite measure,
--- * for all measurable sets `s` with finite measure, `∫∈∂ s μ (λ x. f x) ≡ ∫∈∂ s μ λ x. g x`.
---
+-- The results listed below apply to two functions `f, g`, under the hypothesis that
+-- for all measurable sets `s` with finite measure, `∫⁻∈∂ s μ (λ x. f x) ≡ ∫⁻∈∂ s μ λ x. g x`.
 -- The conclusion is then `f =ᵐ⟨ μ ⟩ g`. The main lemmas are:
--- * `ae-eq_of_forall_set_integral-eq_of_SigmaFinite`: case of a sigma-finite measure.
--- * `AeFinStronglyMeasurable.ae-eq_of_forall_set_integral-eq`: for functions which are
---   `AeFinStronglyMeasurable`.
--- * `Lp.ae-eq_of_forall_set_integral-eq`: for elements of `Lp`, for 0 < p < ∞.
--- * `Integrable.ae-eq_of_forall_set_integral-eq`: for integrable functions.
---
--- For each of these results, we also provide a lemma about the equality of one function and 0. For
--- example, `Lp.ae-eq-zero_of_forall_set_integral-eq-zero`.
---
--- Generally useful lemmas which are not related to integrals:
--- * `ae-eq-zero_of_forall_inner`: if for all constants `c`, `(λ x. ⟪ c ， f x ⟫_⟨ 𝕜 ⟩) =ᵐ⟨ μ ⟩ 𝟘`
---   then `f =ᵐ⟨ μ ⟩ 𝟘`.
--- * `ae-eq-zero_of_forall_dual`: if for all constants `c` in the `StrongDual` space,
---   `(λ x. c (f x)) =ᵐ⟨ μ ⟩ 𝟘` then `f =ᵐ⟨ μ ⟩ 𝟘`.
+-- * `ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite`: case of a sigma-finite measure.
+-- * `AeMeasurable.ae-eq_of_forall_set_lintegral-eq`: for functions which are
+--   `AeMeasurable` and have finite integral.
 
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Order.Module.Defs use
-    IsStrictOrderedModule-to_is_ordered_module, IsStrictOrderedRing-to_is_strict_ordered_module
-from mathlib.Analysis.Normed.Module.HahnBanach use exists_dual_vector''
-from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-has_op_norm
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.EnnReal.Real.EnnReal
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.MeasureTheory.Function.AeEqFun use ⟦◌⟧ᵐ
-from mathlib.MeasureTheory.Function.AeEqOfLIntegral use ae-const-le_iff_forall_lt-measure-zero
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-from mathlib.MeasureTheory.Function.LocallyIntegrable use LocallyIntegrable
-use mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable
-from mathlib.MeasureTheory.Function.LpSpace.Basic use Lp
+from mathlib.Base.Steps use in_all₂
+from mathlib.Instances.Parts.Topology use
+    basics, extended_real_line, lattices, metric_spaces, naturals, order_duals, order_topologies,
+    ordered_rings, semirings, sets
 from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeFinStronglyMeasurable, AeFinStronglyMeasurable-sigma_finite_restrict
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
-    FinStronglyMeasurable, StronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-neg, integral-sub', integral-trim, ∫∂, ∫∈∂
-from mathlib.MeasureTheory.Integral.Bochner.Set use
-    integral-add-compl, integral-i_union, set_integral-const, set_integral-univ,
-    set_integral_mono_ae-restrict
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
-use mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+    AeFinStronglyMeasurable-sigma_finite_restrict
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable
+from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-add_right
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral-const, lintegral-i_union, lintegral-zero-measure, set_lintegral-compl,
+    set_lintegral-le-lintegral, set_lintegral-lt-top_of_le_nn_real, set_lintegral-univ,
+    set_lintegral_mono_ae, ∫⁻∂, ∫⁻∈∂
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
+from mathlib.MeasureTheory.MeasurableSpace.Prod use generate_from-prod, is_pi_system-prod
 from mathlib.MeasureTheory.Measure.Restrict use
-    ae-restrict-i_union_iff, ae-restrict_iff', ae-restrict_iff₀,
-    ae_of_ae-restrict_of_ae-restrict-compl, sub-ae-eq-zero
-from mathlib.MeasureTheory.Measure.Trim use
-    measure-eq-zero_of_trim-eq-zero, restrict-trim, trim-MeasurableSet-eq
+    ae-restrict_iff', ae_of_ae-restrict_of_ae-restrict-compl
 from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    SigmaFinite, ae_of_forall_measure-lt-top-ae-restrict, i_union-spanning_sets,
-    measure-spanning_sets-lt-top, spanning_sets
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-i_union_null_iff, measure_mono
+    SigmaFinite, measure-spanning_sets-lt-top, sigma_finite_restrict_union_set, spanning_sets
+from mathlib.MeasureTheory.Measure.WithDensity use with_density_apply, with_density_congr_ae
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-i_union-le, measure_mono
+from mathlib.MeasureTheory.PiSystem use IsPiSystem
 use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.Filter.CountableInter.Filter
+use mathlib.Order.OrderDual.OrderDual
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add_zero_class,
-    AddMonoidHomClass-to_zero_hom_class, AddSubgroup-set_like-sort, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    DivInvMonoid-to_div, DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, Nat-is_strict_ordered_ring,
-    Nat-semiring, NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Pi-has_neg, Pi-has_sub, Pi-has_zero,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, half-pos, map-sub, map-zero,
-    mul-neg_of_neg_of_pos, mul_comm, mul_zero_class_of_semiring, neg_nonneg, smul-eq-mul,
-    sub-eq-zero, sub-zero, sub_nonneg, zero-add, #◌
+    AddMonoidWithOne-to_add_monoid, IsStrictOrderedRing-to_no_max_order, MulZeroClass-to_mul,
+    Pi-has_zero, add-zero, mul-eq-zero, nonpos_iff_eq-zero, ℕ↑
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-coded, EnnReal-has_zero, EnnReal-order_top,
-    EnnReal-partial_order, InnerProductSpace, InnerProductSpace-to_inner,
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_norm,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_norm, NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedSpace, NormedSpace-to_module, RcLike, RcLike-inner_product_space,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-add_group, Real-comm_ring,
-    Real-densely_normed_field, Real-div_inv_monoid, Real-has_le, Real-has_lt, Real-has_nat_cast,
-    Real-has_neg, Real-has_one, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
-    Real-lattice, Real-linear_order, Real-normed_add_comm_group, Real-partial_order, Real-preorder,
-    Real-rc_like, RingHomIsometric-ids, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_nnnorm,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    abs-norm, dist-eq-norm, dist-eq-norm', enorm-ne-top, inner_self_eq-zeroᵖ, norm-le-insert',
-    norm-pos_iff, ℝ, ℝ↑, ℝ≥0∞, ∞, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, NnReal-densely_ordered, ℝ≥0, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, dec, enc, in_all, in_eq, in_exists,
-    obtain, out_all, out_eq, refl, subst, subst⁻¹, suppose_not, sym, ×_encodes, Π_encodes, Σ_coded,
-    ℕ, ℚ_coded, ∃, ∥∥₁_map, ≡_encodes, ≡_mere, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, ap, dec, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, obtain, or_elim, out_eq, recode,
+    refl, subst, sym, ℕ, ∃, ∥∥₁_map, 𝟘, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<∎⟨◌⟩, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌,
+    ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, Countable-encodes, Nat-countable, Nat-inhabited,
-    Nat-linear_order, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_lt,
-    Set, Set-Elem-sort, Set-boolean_algebra, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_compl, Set-has_inter, Set-has_le, Set-has_membership, compl-compl, le_antisymm,
-    le_of_eq, le_refl, lt-top_iff_ne-top, lt_irrefl, lt_of_le_of_lt, ne_of_lt,
-    nonempty_of_inhabited, not-le, set_of, ⋃◌, ◌ᶜ, ◌⊆◌
+    LinearOrder, LinearOrder-to_partial_order, OrderDual, OrderTop-to_top,
+    SemilatticeInf-to_partial_order, Set, ge_of_eq, le-top, le_antisymm, le_of_eq, le_trans,
+    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, ne_of_lt, nonempty_of_inhabited, not-le, not-ltᵖ,
+    set_of, ⊤, ⋃◌, ◌×ˢ◌, ◌ᶜ, ◌≤<⟨◌⟩◌
 from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, MeasurableSet, MeasurableSpace, MeasurableSpace-has_le,
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    Real-borel_space, Real-measurable_space, ae, ae-all_iff, ae_iff, measure-to_measurable,
-    to_measurable, ∀ᵐ, MeasurableSet⟬◌⟭, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
+    AeMeasurable, EnnReal-measurable_space, Measurable, MeasurableSet, MeasurableSetᵖ,
+    MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, ae, ae_iff, ae_of_all, countable_inter_filter_ae,
+    measure-to_measurable, to_measurable, ∀ᵐ, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, EMetricSpace-metrizable_space,
     EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ,
-    Filter-at_top_ne_bot, IsClosed, IsCompact, IsTopologicalAddGroup-to_continuous_sub,
-    MetricSpace-to_emetric_space, Nat-discrete_topology, Nat-topological_space,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology, R1Space,
-    Real-order_topology, Real-second_countable_topology, SecondCountableTopology, StrongDual,
-    Tendsto, TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space, at_top, closed_ici_topology, closure, closure_mono, dist,
-    is_countably_generated_at_top, 𝓝◌
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+    FirstCountableTopology, OrderDual-first_countable_topology, OrderDual-topological_space,
+    OrderTopology, Tendsto, TopologicalSpace, at_top, 𝓝◌
 from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-zero
-use mathlib.Topology.Bases.TopologicalSpace
-from mathlib.Topology.Compactness.Lindelof.Countable use lindelof_space as Countable-lindelof_space
-from mathlib.Topology.Compactness.SigmaCompact use
-    SigmaCompactSpace, compact_covering, compact_covering-subset, i_union-closure-compact_covering
-from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
-from mathlib.Topology.Instances.Discrete use OrderTopology-of_linear_locally_finite
-from mathlib.Topology.Instances.Nat use Nat-metric_space
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
-from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+from mathlib.Topology.Order.IsLub use exists_seq_StrictAnti-Tendsto
 from std.Logic use ◌≢◌
-pub mod AeFinStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeFinStronglyMeasurable use
-      ae-eq-zero-compl, measurable_set, sub
-mod Continuous where
-  pub from mathlib.Analysis.InnerProductSpace.Continuous.Continuous use inner
-  pub from mathlib.Topology.Continuous.Continuous use const, id'
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use
-      has_op_norm, le_of_op_norm-le
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.ContinuousLinearMap use Integrable-comp
-  pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.ContinuousLinearMap use
-      integral-comp_comm
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.Ring.Filter use eventually_sub_nonneg
-  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
-      of_countable_inter, of_countable_union
-mod FinStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.FinStronglyMeasurable use
-      aefin_strongly_measurable
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.FinStronglyMeasurable use
-      exists_Set-SigmaFinite, strongly_measurable
-pub mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      aestrongly_measurable, fold, measure-le-lt-top, sub, trim, «unfold»
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lp.Integrable use
-      aefin_strongly_measurable
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use integrable_on
-mod IsClosed where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
-  pub from mathlib.Topology.Basic.IsClosed use inter, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure
-  pub from mathlib.Topology.DenseEmbedding.IsClosed use property
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use inter_right
-  pub from mathlib.Topology.Compactness.SigmaCompact.IsCompact use compact_covering
-  pub from mathlib.Topology.Separation.Basic.IsCompact use closure
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
-  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl
-pub mod Lp where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lp.Lp use fin_strongly_measurable
+use std.Logic.Iff
+pub mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use restrict
+
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-eq-zero, coe-nat_cast
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use le_of_add-le-add_left
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.EnnReal.EnnReal use
+      AeFinStronglyMeasurable-of_AeMeasurable
+
+  pub mod Tendsto where
+    pub from mathlib.Topology.Algebra.Ring.Real.EnnReal.Tendsto use «coe»
+    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use Nat-nhds-top
+
+mod Eventually where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Eventually use mem-spanning_sets
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, mono, mp
+  pub from mathlib.Topology.Order.IsLub.Eventually use const-le_iff_forall_lt-Eventually-const-lt
+
+mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet use
-      closure, induction_on_IsOpen
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, i_union, inter
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, inter, union, univ
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.MeasurableSet use spanning_sets
+
+mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use generate_from
+  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use induction_on_inter
+
 mod Measure where
   pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-le_self, restrict-restrict, restrict-restrict', restrict-to_measurable,
-      restrict-univ, restrict_apply, restrict_apply'
-  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-mod NullMeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.NullMeasurableSet use le
-  pub from mathlib.MeasureTheory.Measure.Filter.NullMeasurableSet use mono
+      restrict-empty, restrict-restrict, restrict-to_measurable, restrict_apply
+  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset-inter, inter-subset_right, univ-inter
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right, univ-inter
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-inter, inter-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-  unfoldable pub from mathlib.Data.Set.Countable.Set use Countableᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-of_pred
+  pub from mathlib.Data.Set.Prod.Set use univ-prod-univ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-union
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Tendsto where
-  pub from mathlib.MeasureTheory.Integral.Bochner.Set.Tendsto use set_integral_of_Monotone
-  pub from mathlib.Topology.Separation.Basic.Tendsto use const-nhds_iff
-
-mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ where
-  pub ae-eq-zero_of_forall_inner {ℓ₃} :
-      {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃m : MeasurableSpace α⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ ⦃sctE : SecondCountableTopology E⦄
-      {μ : Measure α} {f : α → E} (hf : (c : E) → (λ (x : α). ⟪ c ， f x ⟫_⟨ 𝕜 ⟩) =ᵐ⟨ μ ⟩ 𝟘)
-      → f =ᵐ⟨ μ ⟩ 𝟘
-  unfolding EventuallyEqᵖ
-  ae-eq-zero_of_forall_inner {𝕜} {f} hf =
-      let hs = TopologicalSpace.DenseRange-dense_seq E in
-      let hf' = ae-all_iff.1 λ n. hf (TopologicalSpace.dense_seq E n) in
-      Eventually.mono hf' λ x hx.
-        rw (Pi.zero_apply x, ← inner_self_eq-zeroᵖ {𝕜 = 𝕜})
-          let h_closed =
-              IsClosed.eq (Continuous.inner Continuous.id' Continuous.const) Continuous.const in
-            IsClosed.property hs h_closed (out_all hx) (f x)
-
-  mod _ {ℓ₃} (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄ ⦃m : MeasurableSpace α⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    pub ae-eq-zero_of_forall_dual_of_IsSeparable :
-        {μ : Measure α} {t : Set E} (ht : TopologicalSpace.IsSeparable t) {f : α → E}
-        (hf : (c : StrongDual 𝕜 E) → (λ (x : α). ⟦ c ⟧ (f x)) =ᵐ⟨ μ ⟩ 𝟘)
-        (h't : ∀ᵐ μ λ (x : α). f x ∈ᵖ t)
-        → f =ᵐ⟨ μ ⟩ 𝟘
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.Countableᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    ae-eq-zero_of_forall_dual_of_IsSeparable {μ} {t} ht {f} hf h't =
-        obtain (TopologicalSpace.IsSeparable.unfold ht) λ d (dc, hd).
-          Filter.mp_mem {f = ae μ} ((ae-all_iff ⦃cntι = dec dc⦄).1 λ y. hf (s d y)) (
-            Filter.mp_mem {f = ae μ} h't (
-              Filter.univ-mem' {f = ae μ}
-                λ x. in_all λ h2. in_all λ h1. in_eq (A d hd (f x) h2 λ y. out_eq (h1 ⬝ y))))
-      where
-        ex : (d : Set E) (y : ↥ d)
-            → ∃ λ (g : StrongDual 𝕜 E).
-              El (‖◌‖ ⦃normE = ContinuousLinearMap.has_op_norm⦄ g ≤ᵖ 𝟙 ∧ᵖ ⟦ g ⟧ y.0 ≡ᵖ ℝ↑ ‖ y.0 ‖)
-        ex d y = ∥∥₁_map (exists_dual_vector'' 𝕜 y.0) λ (g, h). (g, enc h)
-
-        s : (d : Set E) → ↥ d → StrongDual 𝕜 E
-        s d y = Classical.choose (in_exists (ex d y))
-
-        hs : (d : Set E) (y : ↥ d)
-            → ‖◌‖ ⦃normE = ContinuousLinearMap.has_op_norm⦄ (s d y) ≤ 𝟙 × ⟦ s d y ⟧ y.0 ≡ ℝ↑ ‖ y.0 ‖
-        hs d y = dec (Classical.choose_spec (in_exists (ex d y)))
-
-        B : (d : Set E) (a : E) (y : ↥ d) (h : ⟦ s d y ⟧ a ≡ 𝟘) (hx : dist a y.0 < ‖ a ‖ / # 2) → ⊥
-        B d a y h hx =
-            let e1 : ‖ ⟦ s d y ⟧ y.0 ‖ ≡ ‖ ⟦ s d y ⟧ (y.0 - a) ‖ =
-              ap (λ z. ‖ z ‖)
-                (sym (
-                  map-sub (s d y) y.0 a
-                  ∙ ap (λ z. ⟦ s d y ⟧ y.0 - z) h
-                  ∙ sub-zero (⟦ s d y ⟧ y.0))) in
-            let e2 : ‖ ⟦ s d y ⟧ y.0 ‖ ≡ ‖ y.0 ‖ =
-              ap (λ z. ‖ z ‖) (hs d y).1 ∙ rw (RcLike.norm-of_real {K = 𝕜}, abs-norm y.0) refl in
-            lt_irrefl ‖ ⟦ s d y ⟧ y.0 ‖ (
-              linarith
-                (over_field ℝ
-                  ⨾ e1
-                  ⨾ (ContinuousLinearMap.le_of_op_norm-le (s d y) (hs d y).0 (y.0 - a))
-                  ⨾ (rw (dist-eq-norm' a y.0) at hx)
-                  ⨾ (norm-le-insert' a y.0)
-                  ⨾ (rw (dist-eq-norm a y.0) at hx)
-                  ⨾ e2)
-                (reify terms) found tt)
-
-        A :
-            (d : Set E) (hd : t ⊆ closure d) (a : E) (hat : a ∈ t)
-            (ha : (y : ↥ d) → ⟦ s d y ⟧ a ≡ 𝟘)
-            → a ≡ 𝟘
-        A d hd a hat ha = suppose_not λ ne.
-            obtain
-              (Metric.mem-closure_iff.0 (Set.Subset.unfold hd a hat) (‖ a ‖ / # 2)
-                (half-pos (norm-pos_iff.1 ne)))
-              λ x (hxd, hx). B d a (x, hxd) (ha (x, hxd)) hx
-
-    pub ae-eq-zero_of_forall_dual :
-        ⦃sctE : SecondCountableTopology E⦄ {μ : Measure α} {f : α → E}
-        (hf : (c : StrongDual 𝕜 E) → (λ (x : α). ⟦ c ⟧ (f x)) =ᵐ⟨ μ ⟩ 𝟘)
-        → f =ᵐ⟨ μ ⟩ 𝟘
-    ae-eq-zero_of_forall_dual {f} hf =
-        ae-eq-zero_of_forall_dual_of_IsSeparable
-          (TopologicalSpace.IsSeparable.of_SeparableSpace Set.univ) hf
-          (Eventually.of_forall λ x. Set.mem-univ (f x))
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-const-le, Eventually-le-const
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ where
-  pub ae_nonneg_of_forall_set_integral_nonneg :
-      {μ : Measure α} {f : α → ℝ} (hf : Integrable f μ)
-      (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → 𝟘 ≤ ∫∈∂ s μ f)
-      → 𝟘 ≤ᵐ⟨ μ ⟩ f
-  unfolding EventuallyLeᵖ Measure.real
-  ae_nonneg_of_forall_set_integral_nonneg {μ} {f} hf hf_zero =
-      (ae-const-le_iff_forall_lt-measure-zero f 𝟘).1 λ b hb. suppose_not λ H.
-        let S = set_of λ x. f x ≤ᵖ b in
-        let mus : ⟦ μ ⟧ S < ∞ = Integrable.measure-le-lt-top hf hb in
-        let hs : NullMeasurableSet S μ =
-          NullMeasurableSet.le (AeStronglyMeasurable.aemeasurable (Integrable.unfold hf).0)
-            AeMeasurable.const in
-        let e : ∫∈∂ S μ (λ _. b) ≡ b * Measure.real μ S =
-          set_integral-const b ∙ smul-eq-mul _ _ ∙ mul_comm _ _ in
-        let h0 : ∫∈∂ S μ f ≤ ∫∈∂ S μ (λ _. b) =
-          set_integral_mono_ae-restrict (Integrable.integrable_on hf)
-            (IntegrableOn.const (ne_of_lt mus) (enorm-ne-top {E = ℝ}))
-            ((ae-restrict_iff₀ (NullMeasurableSet.mono hs Measure.restrict-le_self)).1
-              (Eventually.of_forall λ x. in_all λ hx. unfold Set ◌∈ᵖ◌ in hx)) in
-        let le : ∫∈∂ S μ f ≤ b * Measure.real μ S = subst (λ x. ∫∈∂ S μ f ≤ x) e h0 in
-        let z : 𝟘 ≤ ∫∈∂ S μ f = rw (← Measure.restrict-to_measurable (ne_of_lt mus)) (
-          hf_zero (to_measurable μ S) (MeasurableSet.to_measurable μ S)
-            (rw (measure-to_measurable S) mus)) in
-        not-le.1
-          (lt_of_le_of_lt le (mul-neg_of_neg_of_pos hb (EnnReal.to_real-pos H (ne_of_lt mus)))) z
+  pub ae-const-le_iff_forall_lt-measure-zero {κ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃otβ : OrderTopology β⦄ ⦃fctβ : FirstCountableTopology β⦄ {μ : Measure α} (f : α → β) (c : β)
+      → ∀ᵐ μ (λ (x : α). c ≤ᵖ f x) ↔ ((b : β) → b < c → ⟦ μ ⟧ (set_of λ x. f x ≤ᵖ b) ≡ 𝟘)
+  ae-const-le_iff_forall_lt-measure-zero f c =
+      simp (Eventually.const-le_iff_forall_lt-Eventually-const-lt, ae_iff, not-ltᵖ) Iff.rfl
 
-  mod _ {μ : Measure α} where
-    pub ae-le_of_forall_set_integral-le :
-        {f g : α → ℝ} (hf : Integrable f μ) (hg : Integrable g μ)
-        (hf_le : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≤ ∫∈∂ s μ g)
+  pub ae-le-const_iff_forall_gt-measure-zero {κ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃otβ : OrderTopology β⦄ ⦃fctβ : FirstCountableTopology β⦄ {μ : Measure α} (f : α → β) (c : β)
+      → ∀ᵐ μ (λ (x : α). f x ≤ᵖ c) ↔ ((b : β) → c < b → ⟦ μ ⟧ (set_of λ x. b ≤ᵖ f x) ≡ 𝟘)
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  ae-le-const_iff_forall_gt-measure-zero {μ} f c =
+      let h =
+        ae-const-le_iff_forall_lt-measure-zero {μ = μ} (λ x. OrderDual.wrap (f x))
+          (OrderDual.wrap c) in
+      unfold OrderDual in (h.0, λ g. h.1 g)
+
+  mod _ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄ where
+    pub ae-le_of_forall_set_lintegral-le_of_SigmaFinite₀ :
+        {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ)
+        (h : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g)
         → f ≤ᵐ⟨ μ ⟩ g
-    unfolding IntegrableOnᵖ
-    ae-le_of_forall_set_integral-le hf hg hf_le = Filter.eventually_sub_nonneg.0 (
-        ae_nonneg_of_forall_set_integral_nonneg (Integrable.sub hg hf) λ s hs hμ.
-          rw (integral-sub' (Integrable.integrable_on hg) (Integrable.integrable_on hf))
-            (sub_nonneg.1 (hf_le s hs hμ)))
+    unfolding EventuallyLeᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union
+        Set.inter ae ◌≤ᵖ◌
+    ae-le_of_forall_set_lintegral-le_of_SigmaFinite₀ {f} {g} hf h =
+        obtain (exists_seq_StrictAnti-Tendsto 𝟘) λ u hu.
+          let S : ℕ → Set α = λ n.
+            set_of (λ y. g y + ↑ℝ≥0∞ (u n) ≤ᵖ f y ∧ᵖ g y ≤ᵖ ↑ℝ≥0∞ (ℕ↑ n)) ∩ spanning_sets μ n in
+          in_eq (nonpos_iff_eq-zero.0 (
+            le_trans {α = ℝ≥0∞} (measure_mono (Set.Subset.fold (B u hu.1.1))) (
+              subst (λ t. ⟦ μ ⟧ (⋃ S) ≤ t)
+                (ap (λ φ. ∑' φ) (fun_ext λ n. A (u n) (ℕ↑ n) n (hu.1.0 n)) ∙ tsum-zero)
+                (measure-i_union-le S))))
+      where
+        A : (ε N : ℝ≥0) (p : ℕ)
+            → 𝟘 < ε
+            → ⟦ μ ⟧ (set_of (λ y. g y + ↑ℝ≥0∞ ε ≤ᵖ f y ∧ᵖ g y ≤ᵖ ↑ℝ≥0∞ N) ∩ spanning_sets μ p) ≡ 𝟘
+        A ε N p ep =
+            let e = ↑ℝ≥0∞ ε in
+            let s : Set α = set_of (λ y. g y + e ≤ᵖ f y ∧ᵖ g y ≤ᵖ ↑ℝ≥0∞ N) ∩ spanning_sets μ p in
+            let l : ⟦ μ ⟧ s < ⊤ =
+              lt_of_le_of_lt (measure_mono Set.inter-subset_right)
+                (measure-spanning_sets-lt-top μ p) in
+            let c : ∫⁻∈∂ s μ g + e * ⟦ μ ⟧ s ≡ ∫⁻∈∂ s μ g + ∫⁻∈∂ s μ (λ _. e) =
+              rw (lintegral-const e, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s) in
+            let b : ∫⁻∈∂ s μ g ≢ ⊤ =
+              ne_of_lt
+                (set_lintegral-lt-top_of_le_nn_real (ne_of_lt l) (∣ (N, λ x hx. hx ⬝₀ ⬝₁) ∣₁)) in
+            let q : e * ⟦ μ ⟧ s ≤ 𝟘 = EnnReal.le_of_add-le-add_left b (
+              rw (c ∙ sym (lintegral-add_right g Measurable.const), add-zero (∫⁻∈∂ s μ g))
+                (le_trans {α = ℝ≥0∞}
+                  (set_lintegral_mono_ae (AeMeasurable.restrict hf)
+                    (ae_of_all μ λ x. in_all λ hx. hx ⬝₀ ⬝₀))
+                  (rw (Measure.restrict-to_measurable (ne_of_lt l)) at (
+                    h (to_measurable μ s) (MeasurableSet.to_measurable μ s)
+                      (rw (measure-to_measurable s) l))))) in
+            or_elim (mul-eq-zero.0 (nonpos_iff_eq-zero.0 q))
+              (λ z. absurd (ne_of_gt ep (EnnReal.coe-eq-zero.0 z))) λ z. z
 
-    pub ae_nonneg_restrict_of_forall_set_integral_nonneg_inter :
-        {f : α → ℝ} {t : Set α} (hf : IntegrableOn f t μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ (s ∩ t) < ∞ → 𝟘 ≤ ∫∈∂ (s ∩ t) μ f)
-        → 𝟘 ≤ᵐ⟨ Measure.restrict μ t ⟩ f
-    unfolding IntegrableOnᵖ
-    ae_nonneg_restrict_of_forall_set_integral_nonneg_inter hf hf_zero =
-        ae_nonneg_of_forall_set_integral_nonneg hf λ s hs h's.
-          rw (Measure.restrict-restrict hs) (hf_zero s hs (rw (Measure.restrict_apply hs) at h's))
+        B : (u : ℕ → ℝ≥0)
+            → Tendsto u at_top (𝓝 𝟘)
+            → (x : α) → x ∈ set_of (λ y. f y ≤ᵖ g y) ᶜ
+            → x ∈ ⋃ λ n.
+              set_of (λ y. g y + ↑ℝ≥0∞ (u n) ≤ᵖ f y ∧ᵖ g y ≤ᵖ ↑ℝ≥0∞ (ℕ↑ n)) ∩ spanning_sets μ n
+        B u v x hx =
+            let r : g x < f x = not-le.0 λ le.
+              (Set.mem-compl_iff (set_of λ y. ◌≤ᵖ◌ (f y) (g y)) x).0 hx
+                ((Set.mem-of_pred {p = λ y. ◌≤ᵖ◌ (f y) (g y)}).1 le) in
+            let t : Tendsto (λ n. g x + ↑ℝ≥0∞ (u n)) at_top (𝓝 (g x + ↑ℝ≥0∞ 𝟘)) =
+              Tendsto.add Tendsto.const-nhds (EnnReal.Tendsto.coe.1 v) in
+            let t2 : Tendsto (λ n. ↑ℝ≥0∞ (ℕ↑ n)) at_top (𝓝 ⊤) =
+              rw (fun_ext EnnReal.coe-nat_cast) EnnReal.Tendsto.Nat-nhds-top in
+            Set.mem-i_union.1 (
+              ∥∥₁_map
+                (Eventually.exists {f = at_top} (
+                  Eventually.and {f = at_top}
+                    (Eventually.and {f = at_top}
+                      (Tendsto.Eventually-le-const r
+                        (rw (EnnReal.coe-eq-zero.1 refl, add-zero (g x)) at t))
+                      (Tendsto.Eventually-const-le (lt_of_lt_of_le r (le-top {α = ℝ≥0∞})) t2))
+                    (Eventually.mem-spanning_sets μ x)))
+                λ (n, hn). (n, hn))
 
-    pub ae_nonneg_of_forall_set_integral_nonneg_of_SigmaFinite :
-        ⦃sfμ : SigmaFinite μ⦄ {f : α → ℝ}
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → 𝟘 ≤ ∫∈∂ s μ f)
-        → 𝟘 ≤ᵐ⟨ μ ⟩ f
-    unfolding EventuallyLeᵖ
-    ae_nonneg_of_forall_set_integral_nonneg_of_SigmaFinite hf_int_finite hf_zero =
-        ae_of_forall_measure-lt-top-ae-restrict _ λ t ht htt.
-          ae_nonneg_restrict_of_forall_set_integral_nonneg_inter (hf_int_finite t ht htt) λ s hs _.
-            hf_zero _ (MeasurableSet.inter hs ht)
-              (lt_of_le_of_lt (measure_mono Set.inter-subset_right) htt)
+    pub ae-le_of_forall_set_lintegral-le_of_SigmaFinite :
+        {f g : α → ℝ≥0∞} (hf : Measurable f)
+        (h : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g)
+        → f ≤ᵐ⟨ μ ⟩ g
+    ae-le_of_forall_set_lintegral-le_of_SigmaFinite hf h =
+        search (ae-le_of_forall_set_lintegral-le_of_SigmaFinite₀, Measurable.aemeasurable)
 
-    pub ae_nonneg_restrict_of_forall_set_integral_nonneg :
-        {f : α → ℝ}
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → 𝟘 ≤ ∫∈∂ s μ f) {t : Set α}
-        (ht : MeasurableSet t) (hμt : ⟦ μ ⟧ t ≢ ∞)
-        → 𝟘 ≤ᵐ⟨ Measure.restrict μ t ⟩ f
-    ae_nonneg_restrict_of_forall_set_integral_nonneg hf_int_finite hf_zero {t} ht hμt =
-        ae_nonneg_restrict_of_forall_set_integral_nonneg_inter
-          (hf_int_finite t ht (lt-top_iff_ne-top.1 hμt))
-          λ s hs _.
-            hf_zero (s ∩ t) (MeasurableSet.inter hs ht)
-              (lt_of_le_of_lt (measure_mono Set.inter-subset_right) (lt-top_iff_ne-top.1 hμt))
-
-    pub ae-eq-zero-restrict_of_forall_set_integral-eq-zero_real :
-        {f : α → ℝ}
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘) {t : Set α}
-        (ht : MeasurableSet t) (hμt : ⟦ μ ⟧ t ≢ ∞)
-        → f =ᵐ⟨ Measure.restrict μ t ⟩ 𝟘
+    pub ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite₀ :
+        {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ)
+        (h : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g)
+        → f =ᵐ⟨ μ ⟩ g
     unfolding EventuallyEqᵖ EventuallyLeᵖ
-    ae-eq-zero-restrict_of_forall_set_integral-eq-zero_real {f} hf_int_finite hf_zero {t} ht hμt =
-        let h_and : f ≤ᵐ⟨ Measure.restrict μ t ⟩ 𝟘 × 𝟘 ≤ᵐ⟨ Measure.restrict μ t ⟩ f =
-          (let h_neg : 𝟘 ≤ᵐ⟨ Measure.restrict μ t ⟩ - f =
-                ae_nonneg_restrict_of_forall_set_integral_nonneg
-                  (λ s hs hμs. IntegrableOn.neg (hf_int_finite s hs hμs))
-                  (λ s hs hμs. rw integral-neg (neg_nonneg.1 (le_of_eq (hf_zero s hs hμs)))) ht
-                  hμt in
-              Eventually.mono h_neg λ _ hx. simp Left.nonneg_neg_iff at hx,
-            ae_nonneg_restrict_of_forall_set_integral_nonneg hf_int_finite
-              (λ s hs hμs. le_of_eq (sym (hf_zero s hs hμs))) ht hμt) in
-        Eventually.mp h_and.0
-          (Eventually.mono h_and.1 λ _ hx1. in_all λ hx2. in_eq (le_antisymm hx2 hx1))
+    ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite₀ {f} {g} hf hg h =
+        let A =
+          ae-le_of_forall_set_lintegral-le_of_SigmaFinite₀ hf λ s hs h's. le_of_eq (h s hs h's) in
+        let B =
+          ae-le_of_forall_set_lintegral-le_of_SigmaFinite₀ hg λ s hs h's. ge_of_eq (h s hs h's) in
+        Eventually.mp B (Eventually.mono A λ x. recode (le_antisymm {a = f x} {b = g x}))
 
-pub mod AeFinStronglyMeasurable where
-  pub ae_nonneg_of_forall_set_integral_nonneg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {f : α → ℝ}
-      (hf : AeFinStronglyMeasurable f μ)
-      (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-      (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → 𝟘 ≤ ∫∈∂ s μ f)
-      → 𝟘 ≤ᵐ⟨ μ ⟩ f
-  unfolding EventuallyLeᵖ IntegrableOnᵖ
-  ae_nonneg_of_forall_set_integral_nonneg hf hf_int_finite hf_zero =
-      ae_of_ae-restrict_of_ae-restrict-compl _
-        (ae_nonneg_of_forall_set_integral_nonneg_of_SigmaFinite
-          (λ s hs h. rw (Measure.restrict-restrict hs) (
-            hf_int_finite _ (MeasurableSet.inter hs (measurable_set hf))
-              (rw (Measure.restrict_apply hs) at h)))
-          λ s hs h. rw (Measure.restrict-restrict hs) (
-            hf_zero _ (MeasurableSet.inter hs (measurable_set hf))
-              (rw (Measure.restrict_apply hs) at h)))
-        (EventuallyEq.le (EventuallyEq.symm (ae-eq-zero-compl hf)))
+    pub ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite :
+        {f g : α → ℝ≥0∞} (hf : Measurable f) (hg : Measurable g)
+        (h : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g)
+        → f =ᵐ⟨ μ ⟩ g
+    ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite hf hg h =
+        search (ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite₀, Measurable.aemeasurable)
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-    {μ : Measure α} where
-  pub ae-eq-zero-restrict_of_forall_set_integral-eq-zero :
-      {f : α → E} (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-      (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘) {t : Set α}
-      (ht : MeasurableSet t) (hμt : ⟦ μ ⟧ t ≢ ∞)
-      → f =ᵐ⟨ Measure.restrict μ t ⟩ 𝟘
-  unfolding IntegrableOnᵖ
-  ae-eq-zero-restrict_of_forall_set_integral-eq-zero hf_int_finite hf_zero {t} ht hμt =
-      obtain
-        (AeStronglyMeasurable.IsSeparable-ae-range (Integrable.aestrongly_measurable
-            (hf_int_finite t ht (Ne.lt-top hμt))))
-        λ u' h.
-          ae-eq-zero_of_forall_dual_of_IsSeparable ℝ h.0
-            (λ c.
-              ae-eq-zero-restrict_of_forall_set_integral-eq-zero_real
-                (λ s hs hμs. ContinuousLinearMap.Integrable-comp c (hf_int_finite s hs hμs))
-                (λ s hs hμs.
-                  rw (ContinuousLinearMap.integral-comp_comm c (hf_int_finite s hs hμs),
-                      hf_zero s hs hμs)
-                    (map-zero c))
-                ht hμt)
-            h.1
-
-  pub ae-eq-restrict_of_forall_set_integral-eq :
-      {f g : α → E}
-      (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-      (hg_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn g s μ)
-      (hfg_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ ∫∈∂ s μ g) {t : Set α}
-      (ht : MeasurableSet t) (hμt : ⟦ μ ⟧ t ≢ ∞)
-      → f =ᵐ⟨ Measure.restrict μ t ⟩ g
-  unfolding IntegrableOnᵖ
-  ae-eq-restrict_of_forall_set_integral-eq {f} {g} hf_int_finite hg_int_finite hfg_zero ht hμt =
-      (sub-ae-eq-zero f g).0 (
-        ae-eq-zero-restrict_of_forall_set_integral-eq-zero
-          (λ s hs hμs. IntegrableOn.sub (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-          (λ s hs hμs.
-            rw (integral-sub' (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-              (sub-eq-zero.1 (hfg_zero s hs hμs)))
-          ht hμt)
-
-  pub ae-eq-zero_of_forall_set_integral-eq_of_SigmaFinite :
-      ⦃sfμ : SigmaFinite μ⦄ {f : α → E}
-      (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-      (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘)
-      → f =ᵐ⟨ μ ⟩ 𝟘
-  unfolding EventuallyEqᵖ
-  ae-eq-zero_of_forall_set_integral-eq_of_SigmaFinite {f} hf_int_finite hf_zero =
-      let h : f =ᵐ⟨ Measure.restrict μ (⋃ λ (i : ℕ). spanning_sets μ i) ⟩ 𝟘 = ae_iff.1 (
-        rw (Measure.restrict_apply' (MeasurableSet.i_union (MeasurableSet.spanning_sets μ)),
-            Set.inter-i_union)
-          (measure-i_union_null_iff.1 λ n.
-            rw (← Measure.restrict_apply' (MeasurableSet.spanning_sets μ n)) (
-              ae_iff.0 (
-                ae-eq-zero-restrict_of_forall_set_integral-eq-zero hf_int_finite hf_zero
-                  (MeasurableSet.spanning_sets μ n)
-                  (ne_of_lt (measure-spanning_sets-lt-top μ n)))))) in
-      rw (i_union-spanning_sets μ, Measure.restrict-univ) at h
-
-  pub ae-eq_of_forall_set_integral-eq_of_SigmaFinite :
-      ⦃sfμ : SigmaFinite μ⦄ {f g : α → E}
-      (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-      (hg_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn g s μ)
-      (hfg_eq : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ ∫∈∂ s μ g)
+pub mod AeMeasurable where
+  pub ae-eq_of_forall_set_lintegral-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {f g : α → ℝ≥0∞}
+      (hf : AeMeasurable f μ) (hg : AeMeasurable g μ) (hfi : ∫⁻∂ μ f ≢ ∞) (hgi : ∫⁻∂ μ g ≢ ∞)
+      (hfg : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g)
       → f =ᵐ⟨ μ ⟩ g
-  unfolding IntegrableOnᵖ
-  ae-eq_of_forall_set_integral-eq_of_SigmaFinite {f} {g} hf_int_finite hg_int_finite hfg_eq =
-      (sub-ae-eq-zero f g).0 (
-        ae-eq-zero_of_forall_set_integral-eq_of_SigmaFinite
-          (λ s hs hμs. IntegrableOn.sub (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-          λ s hs hμs.
-            rw (integral-sub' (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-              (sub-eq-zero.1 (hfg_eq s hs hμs)))
+  unfolding EventuallyEqᵖ ◌≤ᵖ◌
+  ae-eq_of_forall_set_lintegral-eq {α} {μ} {f} hf hg hfi hgi hfg =
+      let hf' = EnnReal.AeFinStronglyMeasurable-of_AeMeasurable hfi hf in
+      let hg' = EnnReal.AeFinStronglyMeasurable-of_AeMeasurable hgi hg in
+      let s = AeFinStronglyMeasurable.sigma_finite_set hf' in
+      let t = AeFinStronglyMeasurable.sigma_finite_set hg' in
+      let h₁ = AeFinStronglyMeasurable.measurable_set hf' in
+      let h₂ = AeFinStronglyMeasurable.measurable_set hg' in
+      ae_of_ae-restrict_of_ae-restrict-compl (s ∪ t)
+        (ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite₀ (AeMeasurable.restrict hf)
+          (AeMeasurable.restrict hg)
+          λ u hu huμ. rw (Measure.restrict-restrict hu) (
+            hfg (u ∩ (s ∪ t)) (MeasurableSet.inter hu (MeasurableSet.union h₁ h₂))
+              (rw (Measure.restrict_apply hu) at huμ)))
+        (rw Set.compl-union (
+          (ae-restrict_iff'
+              (MeasurableSet.inter (MeasurableSet.compl h₁) (MeasurableSet.compl h₂))).1
+            (Eventually.mp {f = ae μ}
+              (simp (ae-restrict_iff' (MeasurableSet.compl h₂)) at
+                (AeFinStronglyMeasurable.ae-eq-zero-compl hg'))
+              (Eventually.mono {f = ae μ}
+                (simp (ae-restrict_iff' (MeasurableSet.compl h₁)) at
+                  (AeFinStronglyMeasurable.ae-eq-zero-compl hf'))
+                λ (x : α) h1. in_all₂ λ h2 hx.
+                  rw (out_eq (h1 ⬝ Set.Subset.unfold Set.inter-subset_left x hx),
+                      out_eq (h2 ⬝ Set.Subset.unfold Set.inter-subset_right x hx))
+                    in_refl))))
 
-pub mod AeFinStronglyMeasurable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ where
-    pub ae-eq-zero_of_forall_set_integral-eq-zero :
-        {μ : Measure α} {f : α → E}
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘)
-        (hf : AeFinStronglyMeasurable f μ)
-        → f =ᵐ⟨ μ ⟩ 𝟘
-    unfolding EventuallyEqᵖ IntegrableOnᵖ
-    ae-eq-zero_of_forall_set_integral-eq-zero hf_int_finite hf_zero hf =
-        ae_of_ae-restrict_of_ae-restrict-compl _
-          (ae-eq-zero_of_forall_set_integral-eq_of_SigmaFinite
-            (λ s hs hμs. rw (Measure.restrict-restrict hs) (
-              hf_int_finite _ (MeasurableSet.inter hs (measurable_set hf))
-                (rw (Measure.restrict_apply hs) at hμs)))
-            λ s hs hμs. rw (Measure.restrict-restrict hs) (
-              hf_zero _ (MeasurableSet.inter hs (measurable_set hf))
-                (rw (Measure.restrict_apply hs) at hμs)))
-          (ae-eq-zero-compl hf)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set (Set α)}
+    {f g : α → ℝ≥0∞} (h_eq : m0 ≡ MeasurableSpace.generate_from s) (h_inter : IsPiSystem s) where
+  pub lintegral-eq-lintegral_of_IsPiSystem :
+      (basic : (t : Set α) → t ∈ s → ∫⁻∈∂ t μ f ≡ ∫⁻∈∂ t μ g) (h_univ : ∫⁻∂ μ f ≡ ∫⁻∂ μ g)
+      (hf_int : ∫⁻∂ μ f ≢ ∞) (t : Set α)
+      → MeasurableSet t
+      → ∫⁻∈∂ t μ f ≡ ∫⁻∈∂ t μ g
+  lintegral-eq-lintegral_of_IsPiSystem basic h_univ hf_int t h =
+      MeasurableSpace.induction_on_inter {C = λ x _. ∫⁻∈∂ x μ f ≡ ∫⁻∈∂ x μ g} h_eq h_inter
+        (rw (Measure.restrict-empty, lintegral-zero-measure f, lintegral-zero-measure)) basic
+        (λ t ht h_eq.
+          rw
+            (set_lintegral-compl ht
+                (ne_of_lt (lt_of_le_of_lt (set_lintegral-le-lintegral t f) (Ne.lt-top hf_int))),
+              set_lintegral-compl ht (
+                ne_of_lt (
+                  _
+                  ≤<⟨ set_lintegral-le-lintegral t g ⟩
+                    ∫⁻∂ μ g <∎⟨ rw (← h_univ) (Ne.lt-top hf_int) ⟩)),
+              h_eq, h_univ))
+        (λ _ htd htm h. rw (lintegral-i_union htm htd f, lintegral-i_union htm htd) (simp h)) t h
 
-    pub ae-eq_of_forall_set_integral-eq :
-        {μ : Measure α} {f g : α → E}
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-        (hg_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn g s μ)
-        (hfg_eq : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ ∫∈∂ s μ g)
-        (hf : AeFinStronglyMeasurable f μ) (hg : AeFinStronglyMeasurable g μ)
-        → f =ᵐ⟨ μ ⟩ g
-    unfolding IntegrableOnᵖ
-    ae-eq_of_forall_set_integral-eq {f} {g} hf_int_finite hg_int_finite hfg_eq hf hg =
-        (sub-ae-eq-zero f g).0 (
-          ae-eq-zero_of_forall_set_integral-eq-zero
-            (λ s hs hμs. IntegrableOn.sub (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-            (λ s hs hμs.
-              rw (integral-sub' (hf_int_finite s hs hμs) (hg_int_finite s hs hμs))
-                (sub-eq-zero.1 (hfg_eq s hs hμs)))
-            (sub hf hg))
+  pub lintegral-eq-lintegral_of_IsPiSystem_of_univ-mem :
+      (h_univ : Set.univ {α = α} ∈ s) (basic : (t : Set α) → t ∈ s → ∫⁻∈∂ t μ f ≡ ∫⁻∈∂ t μ g)
+      (hf_int : ∫⁻∂ μ f ≢ ∞) {t : Set α} (ht : MeasurableSet t)
+      → ∫⁻∈∂ t μ f ≡ ∫⁻∈∂ t μ g
+  lintegral-eq-lintegral_of_IsPiSystem_of_univ-mem h_univ basic hf_int {t} ht =
+      lintegral-eq-lintegral_of_IsPiSystem basic
+        (rw (← set_lintegral-univ f, ← set_lintegral-univ g) (basic Set.univ h_univ)) hf_int t ht
 
-pub mod Lp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {p : ℝ≥0∞} (f : ↥ (Lp E p μ)) where
-    pub ae-eq-zero_of_forall_set_integral-eq-zero :
-        (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞)
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn ⟦ f.0 ⟧ᵐ s μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ (λ x. ⟦ f.0 ⟧ᵐ x) ≡ 𝟘)
-        → ⟦ f.0 ⟧ᵐ =ᵐ⟨ μ ⟩ 𝟘
-    ae-eq-zero_of_forall_set_integral-eq-zero hp_ne_zero hp_ne_top hf_int_finite hf_zero =
-        AeFinStronglyMeasurable.ae-eq-zero_of_forall_set_integral-eq-zero hf_int_finite hf_zero (
-          FinStronglyMeasurable.aefin_strongly_measurable
-            (fin_strongly_measurable f hp_ne_zero hp_ne_top))
+-- If two a.e.-measurable functions `α × β → ℝ≥0∞` with finite integrals have the same integral
+-- on every rectangle, then they are almost everywhere equal.
+pub ae-eq_of_set_lintegral-prod-eq {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+    ⦃mβ : MeasurableSpace β⦄ {μ : Measure (α × β)} {f g : α × β → ℝ≥0∞} (hf : AeMeasurable f μ)
+    (hg : AeMeasurable g μ) (hf_int : ∫⁻∂ μ f ≢ ∞)
+    (h : (s : Set α)
+      → MeasurableSet s
+      → (t : Set β) → MeasurableSet t
+      → ∫⁻∈∂ (s ×ˢ t) μ f ≡ ∫⁻∈∂ (s ×ˢ t) μ g)
+    → f =ᵐ⟨ μ ⟩ g
+unfolding Set Set.image2 ◌∈ᵖ◌
+ae-eq_of_set_lintegral-prod-eq {α} {β} {μ} {g} hf hg hf_int h =
+    let hg_int : ∫⁻∂ μ g ≢ ∞ =
+      rw (← set_lintegral-univ, ← Set.univ-prod-univ,
+          ← h Set.univ MeasurableSet.univ Set.univ MeasurableSet.univ, Set.univ-prod-univ,
+          set_lintegral-univ)
+        hf_int in
+    AeMeasurable.ae-eq_of_forall_set_lintegral-eq hf hg hf_int hg_int λ _ hs _.
+      lintegral-eq-lintegral_of_IsPiSystem_of_univ-mem (sym generate_from-prod) is_pi_system-prod
+        (in_ex Set.univ (
+          in_and MeasurableSet.univ
+            (in_ex Set.univ (in_and MeasurableSet.univ (in_eq Set.univ-prod-univ)))))
+        (λ t a.
+          obtain
+            {P = λ s.
+              s ∈ set_of (λ (s : Set α). MeasurableSetᵖ s)
+              × ∃ λ (b : Set β). b ∈ set_of (λ (t : Set β). MeasurableSetᵖ t) × s ×ˢ b ≡ t}
+            (dec a)
+            λ (s : Set α) (hs', right). obtain right λ t (ht, right'). rw (← right') (h s hs' t ht))
+        hf_int hs
 
-    pub ae-eq_of_forall_set_integral-eq :
-        (g : ↥ (Lp E p μ)) (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞)
-        (hf_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn ⟦ f.0 ⟧ᵐ s μ)
-        (hg_int_finite : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → IntegrableOn ⟦ g.0 ⟧ᵐ s μ)
-        (hfg : (s : Set α)
-          → MeasurableSet s
-          → ⟦ μ ⟧ s < ∞
-          → ∫∈∂ s μ (λ x. ⟦ f.0 ⟧ᵐ x) ≡ ∫∈∂ s μ λ x. ⟦ g.0 ⟧ᵐ x)
-        → ⟦ f.0 ⟧ᵐ =ᵐ⟨ μ ⟩ ⟦ g.0 ⟧ᵐ
-    ae-eq_of_forall_set_integral-eq g hp_ne_zero hp_ne_top hf_int_finite hg_int_finite hfg =
-        AeFinStronglyMeasurable.ae-eq_of_forall_set_integral-eq hf_int_finite hg_int_finite hfg
-          (FinStronglyMeasurable.aefin_strongly_measurable
-            (fin_strongly_measurable f hp_ne_zero hp_ne_top))
-          (FinStronglyMeasurable.aefin_strongly_measurable
-            (fin_strongly_measurable g hp_ne_zero hp_ne_top))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
+  pub with_density-eq_iff_of_SigmaFinite :
+      ⦃sfμ : SigmaFinite μ⦄ {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ)
+      → Measure.with_density μ f ≡ Measure.with_density μ g ↔ f =ᵐ⟨ μ ⟩ g
+  with_density-eq_iff_of_SigmaFinite {f} {g} hf hg =
+      (λ hfg.
+          ae-eq_of_forall_set_lintegral-eq_of_SigmaFinite₀ hf hg
+            λ s hs _. rw (← with_density_apply f hs, ← with_density_apply g hs, hfg),
+        with_density_congr_ae)
 
-pub ae-eq-zero_of_forall_set_integral-eq_of_FinStronglyMeasurable-trim {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
-    ⦃m0 : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-    ⦃cplE : CompleteSpace E⦄ {μ : Measure α} (hm : m ≤ m0) {f : α → E}
-    (hf_int_finite : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s < ∞ → IntegrableOn f s μ)
-    (hf_zero : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘)
-    (hf : FinStronglyMeasurable f (Measure.trim μ hm))
-    → f =ᵐ⟨ μ ⟩ 𝟘
-unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union
-    IntegrableOnᵖ ae ◌∈ᵖ◌ ◌≤ᵖ◌
-ae-eq-zero_of_forall_set_integral-eq_of_FinStronglyMeasurable-trim {α} {m} ⦃m0⦄ {μ} hm {f}
-      hf_int_finite hf_zero hf =
-    obtain (FinStronglyMeasurable.exists_Set-SigmaFinite ⦃m0 = m⦄ hf) λ t (ht, (htf, htμ)).
-      ae_of_ae-restrict_of_ae-restrict-compl t
-        (in_eq (
-          measure-eq-zero_of_trim-eq-zero hm (
-            out_eq (
-              ae-eq-zero_of_forall_set_integral-eq_of_SigmaFinite ⦃m0 = m⦄
-                ⦃sfμ = rw (restrict-trim hm μ ht) at htμ⦄
-                (λ s hs hμs. grind only (e t s hs,
-                  Integrable.fold {msα = _} (
-                    Integrable.unfold {msα = _} (
-                      Integrable.trim hm
-                        (Integrable.fold (Integrable.unfold (
-                            hf_int_finite (s ∩ t) (MeasurableSet.inter ⦃m = m⦄ hs ht) (
-                              rw (← restrict-trim hm μ ht, Measure.restrict_apply ⦃m0 = m⦄ hs,
-                                  trim-MeasurableSet-eq hm (MeasurableSet.inter ⦃m = m⦄ hs ht))
-                                at hμs))))
-                        hsm))))
-                λ s hs hμs.
-                  rw (e t s hs, ← integral-trim hm hsm)
-                    (hf_zero (s ∩ t) (MeasurableSet.inter ⦃m = m⦄ hs ht) (
-                      rw (← restrict-trim hm μ ht, Measure.restrict_apply ⦃m0 = m⦄ hs,
-                          trim-MeasurableSet-eq hm (MeasurableSet.inter ⦃m = m⦄ hs ht))
-                        at hμs))))))
-        ((ae-restrict_iff' (MeasurableSet.compl (hm' t ht))).1
-          (Eventually.of_forall {f = ae μ} λ x. in_all λ hx. in_eq (htf x hx)))
-  where
-    hm' : (s : Set α) → MeasurableSet ⦃msα = m⦄ s → MeasurableSet s
-    hm' s hs = hm ⬝ s ⬝ hs
-
-    hsm : StronglyMeasurable ⦃msα = m⦄ f
-    hsm = FinStronglyMeasurable.strongly_measurable ⦃m0 = m⦄ hf
-
-    e : (t s : Set α)
-        → MeasurableSet ⦃msα = m⦄ s
-        → Measure.restrict {m0 = m} (Measure.trim (Measure.restrict μ t) hm) s
-          ≡ Measure.trim (Measure.restrict μ (s ∩ t)) hm
-    e t s hs =
-        restrict-trim hm (Measure.restrict μ t) hs
-        ∙ ap (λ ν. Measure.trim ν hm) (Measure.restrict-restrict (hm' s hs))
-
-pub mod Integrable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-      {μ : Measure α} where
-    pub ae-eq-zero_of_forall_set_integral-eq-zero :
-        {f : α → E} (hf : Integrable f μ)
-        (hf_zero : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ 𝟘)
-        → f =ᵐ⟨ μ ⟩ 𝟘
-    ae-eq-zero_of_forall_set_integral-eq-zero hf hf_zero =
-        AeFinStronglyMeasurable.ae-eq-zero_of_forall_set_integral-eq-zero
-          (λ _ _ _. integrable_on hf) hf_zero (aefin_strongly_measurable hf)
-
-    pub ae-eq_of_forall_set_integral-eq :
-        (f g : α → E) (hf : Integrable f μ) (hg : Integrable g μ)
-        (hfg : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ f ≡ ∫∈∂ s μ g)
-        → f =ᵐ⟨ μ ⟩ g
-    ae-eq_of_forall_set_integral-eq f g hf hg hfg =
-        AeFinStronglyMeasurable.ae-eq_of_forall_set_integral-eq (λ _ _ _. integrable_on hf)
-          (λ _ _ _. integrable_on hg) hfg (aefin_strongly_measurable hf)
-          (aefin_strongly_measurable hg)
-
-mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-    ⦃cplE : CompleteSpace E⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄
-    ⦃msβ : MeasurableSpace β⦄ ⦃borelβ : BorelSpace β⦄ where
-  -- If an integrable function has zero integral on all closed sets, then it is zero
-  -- almost everywhere.
-  pub ae-eq-zero_of_forall_set_integral-IsClosed-eq-zero :
-      {μ : Measure β} {f : β → E} (hf : Integrable f μ)
-      (h'f : (s : Set β) → IsClosed s → ∫∈∂ s μ f ≡ 𝟘)
-      → f =ᵐ⟨ μ ⟩ 𝟘
-  ae-eq-zero_of_forall_set_integral-IsClosed-eq-zero {μ} {f} hf h'f =
-      let this : (s : Set β) → MeasurableSet s → ∫∈∂ s μ f ≡ 𝟘 =
-        let A : (t : Set β) → MeasurableSet t → ∫∈∂ t μ f ≡ 𝟘 → ∫∈∂ (t ᶜ) μ f ≡ 𝟘 = λ _ t_meas ht.
-          let I : ∫∂ μ f ≡ 𝟘 = rw (← set_integral-univ) (h'f Set.univ IsClosed.univ) in
-          simp (ht, zero-add {M = E} _, I) at (integral-add-compl t_meas hf) in
-        MeasurableSet.induction_on_IsOpen
-          (λ U hU. rw (← compl-compl U) (
-            A (U ᶜ) (MeasurableSet.compl (IsOpen.measurable_set hU))
-              (h'f (U ᶜ) (IsOpen.IsClosed-compl hU))))
-          A
-          λ _ g_disj g_meas hg.
-            simp (integral-i_union g_meas g_disj (Integrable.integrable_on hf), hg, tsum-zero) in
-      Integrable.ae-eq-zero_of_forall_set_integral-eq-zero hf λ s hs _. this s hs
-
-  -- If an integrable function has zero integral on all compact sets in a sigma-compact space, then
-  -- it is zero almost everywhere.
-  pub ae-eq-zero_of_forall_set_integral-IsCompact-eq-zero :
-      ⦃scβ : SigmaCompactSpace β⦄ ⦃r1β : R1Space β⦄ {μ : Measure β} {f : β → E}
-      (hf : Integrable f μ) (h'f : (s : Set β) → IsCompact s → ∫∈∂ s μ f ≡ 𝟘)
-      → f =ᵐ⟨ μ ⟩ 𝟘
-  ae-eq-zero_of_forall_set_integral-IsCompact-eq-zero {μ} {f} hf h'f =
-      ae-eq-zero_of_forall_set_integral-IsClosed-eq-zero hf λ s hs.
-        let B : s ≡ ⋃ λ (n : ℕ). closure (compact_covering β n) ∩ s =
-          rw (← Set.i_union-inter, i_union-closure-compact_covering, Set.univ-inter) in
-        let H : Tendsto (λ (n : ℕ). ∫∈∂ (closure (compact_covering β n) ∩ s) μ f) at_top
-            (𝓝 ∫∈∂ s μ f) =
-          subst⁻¹
-            (λ x.
-              Tendsto (λ (n : ℕ). ∫∈∂ (closure (compact_covering β n) ∩ s) μ f) at_top
-                (𝓝 ∫∈∂ x μ f))
-            B
-            (Tendsto.set_integral_of_Monotone
-              (λ n. IsClosed.measurable_set (IsClosed.inter IsClosed.closure hs))
-              (Monotone.fold λ _ _ h.
-                Set.inter-subset-inter (closure_mono (compact_covering-subset β h)) (le_refl s))
-              (Integrable.integrable_on hf)) in
-        sym (
-          simp Tendsto.const-nhds_iff at (
-            simp
-              (λ (n : ℕ).
-                h'f _
-                  (IsCompact.inter_right (IsCompact.closure (IsCompact.compact_covering β n)) hs))
-              at H))
-
-  -- If a locally integrable function has zero integral on all compact sets in a sigma-compact
-  -- space, then it is zero almost everywhere.
-  pub ae-eq-zero_of_forall_set_integral-IsCompact-eq-zero' :
-      ⦃scβ : SigmaCompactSpace β⦄ ⦃r1β : R1Space β⦄ {μ : Measure β} {f : β → E}
-      (hf : LocallyIntegrable f μ) (h'f : (s : Set β) → IsCompact s → ∫∈∂ s μ f ≡ 𝟘)
-      → f =ᵐ⟨ μ ⟩ 𝟘
-  unfolding EventuallyEqᵖ IntegrableOnᵖ
-  ae-eq-zero_of_forall_set_integral-IsCompact-eq-zero' {μ} {f} hf h'f =
-      rw (← Measure.restrict-univ {μ = μ}, ← i_union-closure-compact_covering)
-        ((ae-restrict-i_union_iff (λ (n : ℕ). closure (compact_covering β n))
-            λ x. f x ≡ᵖ 𝟘 {α = β → E} x).1
-          λ n.
-            ae-eq-zero_of_forall_set_integral-IsCompact-eq-zero
-              (LocallyIntegrable.IntegrableOn-IsCompact hf
-                (IsCompact.closure (IsCompact.compact_covering β n)))
-              λ s hs. rw (Measure.restrict-restrict' MeasurableSet.closure) (
-                h'f (s ∩ closure (compact_covering β n))
-                  (IsCompact.inter_right hs IsClosed.closure)))
+  pub with_density-eq_iff :
+      {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ) (hfi : ∫⁻∂ μ f ≢ ∞)
+      → Measure.with_density μ f ≡ Measure.with_density μ g ↔ f =ᵐ⟨ μ ⟩ g
+  with_density-eq_iff {f} {g} hf hg hfi =
+      (λ hfg.
+          AeMeasurable.ae-eq_of_forall_set_lintegral-eq hf hg hfi
+            (λ e. hfi (
+              rw (← set_lintegral-univ f, ← with_density_apply f MeasurableSet.univ, hfg,
+                  with_density_apply g MeasurableSet.univ, set_lintegral-univ g)
+                e))
+            λ s hs _.
+              sym (with_density_apply f hs) ∙ ap (λ m. ⟦ m ⟧ s) hfg ∙ with_density_apply g hs,
+        with_density_congr_ae)

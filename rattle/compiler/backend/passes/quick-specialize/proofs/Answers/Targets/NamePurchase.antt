@@ -2,43 +2,92 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod NamePurchase {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod PartialCopy {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
 from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.specializer.specs.Lemmas.Graph.Targeting use is_term
-from Rattle.specializer.specs.Lemmas.Sessions.Holding use adds_nothing, on_terms, stays, then
-from Rattle.specializer.specs.Lemmas.Terms.Lists use before_itself, found
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.specializer.specs.Lemmas.Graph.Targeting use
+    alike_then, can_wrap, had_record, name_is_new, wrapped
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use adds_twice, then_given
+from Rattle.specializer.types use terms-Kind as Kind
+from std.List use ◌∷◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub targets-name_purchase-returns-then-class-eq4294967295-clause-changes :
-    goal.targets-name_purchase-returns-then-class-eq4294967295-clause-changes-goal
-targets-name_purchase-returns-then-class-eq4294967295-clause-changes known =
-    rw (ended_at known.args.terms known.end-terms) λ _. stays _ λ _ _. adds_nothing _
+pub targets-partial_copy-wrap-term-requires-clause-terms :
+    goal.targets-partial_copy-wrap-term-requires-clause-terms-goal
+targets-partial_copy-wrap-term-requires-clause-terms known =
+    let name : known.as_slice.result.now ≡ known.copied_term.result
+          ∷ known.add_targets.ensures.adds.more =
+      known.as_slice.ensures.value
+      ∙ known.add_targets.ensures.adds.is
+      ∙ rw (known.push.ensures.items, known.truncate.ensures.value) in
+    let (rest, it) = known.requires.1 in
+    let added =
+      rw (name, known.push.ensures.items, known.truncate.ensures.value) at
+        (rw (← known.as_slice.ensures.value) at (known.add_targets.ensures.steps rest)) in
+    rw name (
+      can_wrap known.args.g.old known.args.id known.copied_term.result
+        known.add_targets.ensures.adds.more it added refl known.copied_term.ensures.value)
 
-pub targets-name_purchase-returns-then-class-eq4294967295-clause-is_term :
-    goal.targets-name_purchase-returns-then-class-eq4294967295-clause-is_term-goal
-targets-name_purchase-returns-then-class-eq4294967295-clause-is_term known =
-    rw (ended_at known.args.terms known.end-terms) (
-      is_term _ _ known.requires.1.1.holds
-        (found known.args.g.now.records _ known.item-buyer.ensures.value))
+pub targets-partial_copy-returns-then-known-ne4294967295-clause-changes :
+    goal.targets-partial_copy-returns-then-known-ne4294967295-clause-changes-goal
+targets-partial_copy-returns-then-known-ne4294967295-clause-changes known =
+    let name : known.as_slice.result.now ≡ known.copied_term.result
+          ∷ known.add_targets.ensures.adds.more =
+      known.as_slice.ensures.value
+      ∙ known.add_targets.ensures.adds.is
+      ∙ rw (known.push.ensures.items, known.truncate.ensures.value) in
+    let is_named = rw name at known.wrap-term.ensures.steps in
+    rw (ended_at known.args.g known.end-g, ended_at known.args.terms known.end-terms)
+      λ rest.
+        had_record known.args.id known.wrap-term.result known.look-known.result
+          (wrapped known.args.g.old known.args.id known.copied_term.result known.wrap-term.result
+            Kind.Partial known.add_targets.ensures.adds.more
+            (rw (name, known.push.ensures.items, known.truncate.ensures.value) at
+              (rw (← known.as_slice.ensures.value) at (known.add_targets.ensures.steps rest)))
+            refl known.copied_term.ensures.value refl is_named)
+          known.look-known.ensures.value grind_qf
 
-pub targets-name_purchase-wrap-requires-clause-terms :
-    goal.targets-name_purchase-wrap-requires-clause-terms-goal
-targets-name_purchase-wrap-requires-clause-terms known = λ _. elim [
-  | inl is ↦ rw is (
-      omega only (known.constant.ensures.more.0,
-        is_term _ _ known.requires.1.1.holds
-          (found known.args.g.now.records _ known.item-buyer.ensures.value)))
-  | inr (inl is) ↦ rw is known.constant.ensures.is_term
-  | inr (inr never) ↦ absurd never
-]
+pub targets-partial_copy-retarget-requires : goal.targets-partial_copy-retarget-requires-goal
+targets-partial_copy-retarget-requires known =
+    let name : known.as_slice.result.now ≡ known.copied_term.result
+          ∷ known.add_targets.ensures.adds.more =
+      known.as_slice.ensures.value
+      ∙ known.add_targets.ensures.adds.is
+      ∙ rw (known.push.ensures.items, known.truncate.ensures.value) in
+    let (rest, it) = known.requires.1 in
+    let added =
+      rw (name, known.push.ensures.items, known.truncate.ensures.value) at
+        (rw (← known.as_slice.ensures.value) at (known.add_targets.ensures.steps rest)) in
+    let named =
+      wrapped known.args.g.old known.args.id known.copied_term.result known.wrap-term.result
+        Kind.Partial known.add_targets.ensures.adds.more added refl known.copied_term.ensures.value
+        refl (rw name at known.wrap-term.ensures.steps) in
+    let (middle, _, (_, is_name)) = named.at it.program it.holds tt in
+    let (last, _, _) = (known.add_copy-copy.ensures.wraps rest).at it.program middle (
+      name_is_new known.look-known.result middle is_name known.look-known.ensures.value
+        (grind_qf only known.if-known-ne4294967295.is)) in
+    (known.add_copy-copy.ensures.is_record, (rest, record { program = it.program; holds = last }))
 
-pub targets-name_purchase-returns-clause-changes :
-    goal.targets-name_purchase-returns-clause-changes-goal
-targets-name_purchase-returns-clause-changes known = λ _.
-    then (on_terms _ {Q = λ _. Unit} known.constant.ensures.steps λ _ _ _ _. tt)
-      (on_terms _ {Q = λ _. Unit} known.wrap.ensures.steps λ _ _ _ _. tt)
-      λ _ _ _ _ _. record { records = before_itself _; evaluated = refl; visits = refl }
+pub targets-partial_copy-returns-clause-changes :
+    goal.targets-partial_copy-returns-clause-changes-goal
+targets-partial_copy-returns-clause-changes known =
+    let name : known.as_slice.result.now ≡ known.copied_term.result
+          ∷ known.add_targets.ensures.adds.more =
+      known.as_slice.ensures.value
+      ∙ known.add_targets.ensures.adds.is
+      ∙ rw (known.push.ensures.items, known.truncate.ensures.value) in
+    let is_named = rw name at known.wrap-term.ensures.steps in
+    λ rest.
+      alike_then known.args.id known.add_copy-copy.result
+        (then_given
+          (wrapped known.args.g.old known.args.id known.copied_term.result known.wrap-term.result
+            Kind.Partial known.add_targets.ensures.adds.more
+            (rw (name, known.push.ensures.items, known.truncate.ensures.value) at
+              (rw (← known.as_slice.ensures.value) at (known.add_targets.ensures.steps rest)))
+            refl known.copied_term.ensures.value refl is_named)
+          (known.add_copy-copy.ensures.wraps rest)
+          (λ _ _ held (_, name).
+            name_is_new known.look-known.result held name known.look-known.ensures.value grind_qf)
+          λ _ _ _ (first, _) (second, alike). (adds_twice first second, alike))
+        (known.retarget.ensures.changes rest)

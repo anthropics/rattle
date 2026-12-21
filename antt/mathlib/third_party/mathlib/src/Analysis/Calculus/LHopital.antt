@@ -1,708 +1,308 @@
--- Copyright (c) 2020 Anatole Dedecker. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anatole Dedecker
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # L'Hôpital's rule for 0/0 indeterminate forms
+-- # Lagrange multipliers
 --
--- In this file, we prove several forms of "L'Hôpital's rule" for computing 0/0
--- indeterminate forms. The proof of `HasDerivAt.lhopital_zero_right_on_Ioo`
--- is based on the one given in the corresponding
--- [Wikibooks](https://en.wikibooks.org/wiki/Calculus/L%27H%C3%B4pital%27s_Rule)
--- chapter, and all other statements are derived from this one by composing by
--- carefully chosen functions.
---
--- Note that the filter f'/g' tends to isn't required to be one of `𝓝 a`,
--- `at_top` or `at_bot`. In fact, we give a slightly stronger statement by
--- allowing it to be any filter on `ℝ`.
---
--- Each statement is available in a `HasDerivAt` form and a `deriv` form.
+-- In this file we formalize the
+-- [Lagrange multipliers](https://en.wikipedia.org/wiki/Lagrange_multiplier) method of solving
+-- conditional extremum problems: if a function `φ` has a local extremum at `x₀` on the set
+-- `f ⁻¹' ｛ f x₀ ｝`, f x = (f₀ x, ..., fₙ₋₁ x), then the differentials of `fₖ` and `φ` are linearly
+-- dependent. First we formulate a geometric version of this theorem which does not rely on the
+-- target space being ℝⁿ, then restate it in terms of coordinates.
 --
 -- ## Tags
 --
--- L'Hôpital's rule, L'Hopital's rule
+-- lagrange multiplier, local extremum
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Semigroup.CommSemigroup
-from mathlib.Algebra.Order.Archimedean.Basic use is_codirected_order
-from mathlib.Algebra.Order.Group.Defs use neg-lt-neg
-from mathlib.Algebra.Order.Monoid.NatCast use lt-one-add
-from mathlib.Analysis.Calculus.Deriv.Add use has_deriv_at-neg
-from mathlib.Analysis.Calculus.Deriv.Basic use
-    HasDerivAt, HasDerivAtᵖ, HasDerivWithinAtᵖ, deriv, deriv-zero_of_not-DifferentiableAt,
-    deriv_within, deriv_within-zero_of_not-DifferentiableWithinAt, deriv_within_of_mem-nhds
-from mathlib.Analysis.Calculus.Deriv.Inv use has_deriv_at-inv
-from mathlib.Analysis.Calculus.Deriv.MeanValue use exists_ratio_HasDerivAt-eq_ratio_slope'
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableAtᵖ, DifferentiableOn, DifferentiableWithinAtᵖ
-use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
-from mathlib.Analysis.Calculus.LocalExtr.Rolle use exists_HasDerivAt-eq-zero'
-from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Prod.AddEquiv
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Notation.Prod use Prod-has_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasStrictFDerivAt
+from mathlib.Analysis.Normed.Group.Constructions use
+    Pi-normed_add_comm_group, Prod-normed_add_comm_group
 from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, fields, filters, inner_product_spaces, lattices, modules,
-    order_topologies, ordered_modules, ordered_rings, real_numbers, sets
+from mathlib.Base.Real use Real-coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Fintype.Defs.Finset
+from mathlib.Data.Fintype.Option use Option-fintype
+use mathlib.Data.Option.Defs.Option
+use mathlib.Data.Set.Defs.Set
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+use mathlib.LinearAlgebra.Basis.VectorSpace.Submodule
+use mathlib.LinearAlgebra.Dual.Defs.Module
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+use mathlib.Logic.Equiv.Prod.Equiv
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    InvOneClass-to_inv, IsStrictOrderedRing-to_zero_le_one_class, MulZeroClass-to_mul,
-    MulZeroClass-to_smul_with_zero, NegZeroClass-to_neg, NonUnitalNonAssocSemiring-to_distrib,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_monoid_with_zero, div-eq-div_iff,
-    inv-inv, inv-ne-zero, inv-pos_of_pos, is_right_cancel_add_of_add_right_reflect_le, lt-inv_comm₀,
-    mul-div-mul_right, mul-ne-zero, mul-neg, mul-one, mul_comm, neg-div-neg-eq, neg-eq-zero,
-    neg-ne-zero, neg-neg, pow-ne-zero, sub-zero
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup,
+    AddCommMonoid-to_add_monoid, AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, DivisionRing-to_ring,
+    Field-to_semifield, IsStrictOrderedRing-to_pos_mul_strict_mono, LinearEquiv-equiv_like,
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    LinearMap-has_zero, LinearOrderedSemiField-to_densely_ordered, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-Function-has_module,
+    Pi-add_comm_monoid, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Prod-add_comm_group, Prod-add_comm_monoid,
+    Ring-to_semiring, RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_non_assoc_semiring,
+    Submodule-coded, Submodule-has_top, Submodule-order_top, Submodule-partial_order, add_comm,
+    mul-one, mul-zero, mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    no_max_order_of_nontrivial, no_min_order_of_nontrivial, ∑◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    NormedField-to_field, Real-densely_normed_field, Real-div_inv_monoid,
-    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
+    DenselyNormedField-to_nontrivially_normed_field, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_normed_space, NormedSpace,
+    NormedSpace-to_module, Pi-normed_space, Prod-normed_space, Real-comm_ring, Real-comm_semiring,
+    Real-densely_normed_field, Real-division_ring, Real-field, Real-has_one, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-monoid, Real-nontrivial,
+    Real-normed_add_comm_group, Real-partial_order, Real-preorder,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    El, ap, ap₂, by_em, dec, enc, fun_ext, in_all, in_and, in_eq, in_exists, in_refl, max, obtain,
-    of_eq-true, or_elim, refl, subst, sym, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹,
-    ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⊔◌, ◌⬝₀, ◌⬝₁
+    Coded, El-encodes, ap, eqv, fun_ext, funext_iff, none, nonempty_elim, obtain, obtain₂, refl,
+    some, subst, sym, witness₂, Π_coded, Π_encodes, Π_mere, Σ_coded, ℚ_coded, ∀ᵖ, ∃₂, ∥∥₁_mere,
+    ≡_encodes, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    LinearOrder-to_max, SemilatticeInf-to_partial_order, Set, by_contradiction, le-max_left,
-    le-max_right, le_of_lt, lt_of_le_of_lt, lt_trans, ne_of_gt, nonempty_of_inhabited, ｛◌｝ˢ
+    EquivLike-to_fun_like, Finite, Fintype, Option-coded, PartialOrder-to_preorder, Set,
+    classical_eq, ge_of_eq, lt-top_iff_ne-top, set_of, smul_of_mul, ⊤, ◌⁻¹'◌, （◌，◌）, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    ContinuousOn, EventuallyEqᵖ, Eventuallyᵖ, Filter, Iio-mem-nhds, Ioi-mem-nhds, Ioo-mem-nhds,
-    Tendsto, at_bot, at_top, closure_mono, nhds_within-Ioo-eq-nhds_gt, nhds_within-Ioo-eq-nhds_lt,
-    ∀ᶠ, 𝓝<◌, 𝓝>◌, 𝓝≠◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.ClusterPt use mem-closure_iff_nhds_within-NeBot
-use mathlib.Topology.Continuous.ContinuousAt
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-use mathlib.Topology.Defs.Filter.ContinuousOn
-from mathlib.Topology.NhdsWithin use nhds_within-empty, nhds_within-union, self_mem-nhds_within
-from mathlib.Topology.Order.LeftRightNhds use
-    mem-nhds_gt_iff_exists_Ioo-subset, mem-nhds_lt_iff_exists_Ioo-subset
-mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use ici, iic, univ
-  pub from mathlib.Analysis.Convex.Topology.Convex use
-      nhds_within-sdiff-eq-nhds_gt, nhds_within-sdiff-eq-nhds_lt, nhds_within-sdiff-eq-nhds_ne,
-      sdiff-singleton-Eventually-mem-nhds
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
-mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt use has_deriv_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use differentiable_at
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use iff_exists_mem, mono, mp, sup
-  pub from mathlib.Topology.NhdsWithin.Eventually use
-      nhds_within_of_Eventually-nhds, nhds_within_of_forall
+    CompleteSpace, CompleteSpace-prod, ContinuousLinearMap-add_comm_group,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul, ContinuousLinearMap-is_add_apply,
+    ContinuousLinearMap-is_zero_apply, Filter-coded, Filter-partial_order,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add,
+    IsSemitopologicalSemiring-to_separately_continuous_mul,
+    IsTopologicalRing-to_is_semitopological_ring, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    Real-is_topological_add_group, Real-is_topological_ring, Real-order_topology,
+    SeparatelyContinuousMul-to_continuous_smul, StrongDual, UniformSpace-to_topological_space,
+    map-snd-nhds_within, nhds_within, ◌→L⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
+use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot, nhds_lt_ne_bot
+from mathlib.Topology.Order.LocalExtr use IsLocalExtrOn
+from mathlib.Topology.UniformSpace.Pi use Pi-complete
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
+mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use ext
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+      pi, prod
 mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use mem-at_bot_sets, mem-at_top_sets
-  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
-  pub from mathlib.Order.Filter.Tendsto.Filter use tendsto-sup, tendsto_congr'
-pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use continuous_at
-  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
-pub mod HasDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use has_deriv_at
+  pub from mathlib.Order.Filter.Defs.Filter use map
+  pub from mathlib.Order.Filter.Map.Filter use map-map
+  pub from mathlib.Order.Filter.Tendsto.Filter use map-inf-principal-preimage
+mod Fintype where
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum-Option
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasStrictFDerivAt use pi, prod_mk
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.FDeriv.HasStrictFDerivAt use
+      map-nhds-eq_of_surj
+pub mod IsLocalExtrOn where
+  pub from mathlib.Topology.Order.LocalExtr.IsLocalExtrOn use not-nhds-le-map
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      map-eq-zero_iff, map-ne-zero_iff, surjective, symm
+  pub from mathlib.LinearAlgebra.Pi.LinearEquiv use pi_ring, pi_ring_symm_apply
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_congr
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use
+      ring_lmap_equiv_self, ring_lmap_equiv_self_symm_apply
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-smul, zero_apply
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range, range-le-ker_iff
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use coprod, coprod_equiv, fst, prod, snd
+mod Prod where
+  pub from mathlib.Algebra.Notation.Prod.Prod use mk-eq-zero
+  pub from mathlib.Core.Ext.Prod use ext_iff
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, inter-union_distrib_left, mem-inter_iff, union_self
-  pub from mathlib.Data.Set.Operations.Set use sdiff-eq
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-eq-univ-sdiff, sdiff-subset
-  pub from mathlib.Order.Interval.Set.Basic.Set use left_mem-Ico, right_mem-Ioc
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ico, Ioc, mem-Iio, mem-Ioi, mem-Ioo
-  pub from mathlib.Order.Interval.Set.LinearOrder.Set use Iio-union-Ioi
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioi, Ioo
+pub mod IsLocalExtrOn where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃nF : NormedSpace ℝ F⦄ ⦃cplF : CompleteSpace F⦄ where
+    -- Lagrange multipliers theorem: if `φ : E → ℝ` has a local extremum on the set
+    -- `set_of λ x. f x ≡ᵖ f x₀` at `x₀`, both `f : E → F` and `φ` are strictly differentiable at
+    -- `x₀`, and the codomain of `f` is a complete space, then the linear map `λ x. (f' x, φ' x)` is
+    -- not surjective.
+    pub range-ne-top_of_HasStrictFDerivAt :
+        {f : E → F} {φ : E → ℝ} {x₀ : E} {f' : E →L⟨ ℝ ⟩ F} {φ' : StrongDual ℝ E}
+        (hextr : IsLocalExtrOn φ (set_of λ x. f x ≡ᵖ f x₀) x₀) (hf' : HasStrictFDerivAt f f' x₀)
+        (hφ' : HasStrictFDerivAt φ φ' x₀)
+        → LinearMap.range (ContinuousLinearMap.prod f' φ').to_linear_map ≢ ⊤
+    unfolding Set Set.singleton nhds_within ◌∈ᵖ◌
+    range-ne-top_of_HasStrictFDerivAt {f} {φ} {x₀} hextr hf' hφ' htop =
+        let A : Filter.map φ (𝓝⟨ f ⁻¹' ｛ f x₀ ｝ˢ ⟩ x₀) ≡ 𝓝 φ x₀ =
+          rw
+            (← Filter.map-map {β = F × ℝ} {γ = ℝ}
+                {f = 𝓝⟨ (λ x. (f x, φ x)) ⁻¹' set_of (λ (p : F × ℝ). p.0 ≡ᵖ f x₀) ⟩ x₀}
+                {m = λ x. (f x, φ x)} {m' = λ a. a.1},
+              Filter.map-inf-principal-preimage {β = F × ℝ} {f = λ x. (f x, φ x)}
+                {s = set_of λ p. p.0 ≡ᵖ f x₀} {l = 𝓝 x₀},
+              HasStrictFDerivAt.map-nhds-eq_of_surj (HasStrictFDerivAt.prod_mk hf' hφ') htop)
+            (map-snd-nhds_within (f x₀, φ x₀)) in
+        not-nhds-le-map hextr (ge_of_eq A)
 
-  pub mod Ici where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use sdiff_left
-
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use sdiff_right
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ico_self, subset-Ioc_self
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use botᵖ, comp, congr', id, of_NeBot_imp
-  pub from mathlib.Topology.Algebra.Group.Order.Tendsto use neg-nhds_gt-neg, neg-nhds_lt
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use
-      inv-at_top-nhds_gt-zero, inv-nhds_gt-zero
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.NhdsWithin.Tendsto use
-      nhds_within_congr, nhds_within_of_Tendsto-nhds,
-      nhds_within_of_Tendsto-nhds_of_Eventually_within
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le'
-
--- ## Interval-based versions
---
--- We start by proving statements where all conditions (derivability, `g' ≢ 𝟘`) have
--- to be satisfied on an explicitly-provided interval.
-
-pub mod HasDerivAt where
-  pub lhopital_zero_right_on_Ioo :
-      {a b : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} (hab : a < b)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt g (g' x) x)
-      (hg' : (x : ℝ) → x ∈ Set.Ioo a b → g' x ≢ 𝟘) (hfa : Tendsto f (𝓝> a) (𝓝 𝟘))
-      (hga : Tendsto g (𝓝> a) (𝓝 𝟘)) (hdiv : Tendsto (λ x. f' x / g' x) (𝓝> a) l)
-      → Tendsto (λ x. f x / g x) (𝓝> a) l
-  lhopital_zero_right_on_Ioo {a} {b} {l} {f} {f'} {g} {g'} hab hff' hgg' hg' hfa hga hdiv =
-      k (λ x. Classical.choose (in_exists (E x))) λ x. dec (Classical.choose_spec (in_exists (E x)))
-    where
-      o : {x y z : ℝ} → z ∈ Set.Ioo x y → (x < z) × (z < y)
-      o h = Set.mem-Ioo.0 h
-
-      t : {F : ℝ → ℝ} {d x : ℝ} {S : Set ℝ} → HasDerivAt F d x → Tendsto F (𝓝⟨ S ⟩ x) (𝓝 (F x))
-      t h = Tendsto.nhds_within_of_Tendsto-nhds (ContinuousAt.tendsto (continuous_at h))
-
-      s : {x y : ℝ} → x ∈ Set.Ioo a b → y ∈ Set.Ioo a x → y ∈ Set.Ioo a b
-      s hx hy = Set.mem-Ioo.1 ((o hy).0, lt_trans (o hy).1 (o hx).1)
-
-      hg : {x : ℝ} → x ∈ Set.Ioo a b → g x ≢ 𝟘
-      hg {x} hx h =
-          obtain
-            (exists_HasDerivAt-eq-zero' (o hx).0 hga
-              (subst (λ z. Tendsto g (𝓝< x) (𝓝 z)) h
-                (subst (λ F. Tendsto g F (𝓝 (g x))) (nhds_within-Ioo-eq-nhds_lt (o hx).0)
-                  (t (hgg' x hx))))
-              λ y hy. hgg' y (s hx hy))
-            λ y hy. hg' y (s hx hy.0) hy.1
-
-      E : (x : ℝ)
-          → ∃ λ (c : ℝ). El (x ∈ᵖ Set.Ioo a b →ᵖ (c ∈ᵖ Set.Ioo a x ∧ᵖ f x * g' c ≡ᵖ g x * f' c))
-      E x =
-          by_em (x ∈ Set.Ioo a b)
-            (λ hx.
-              ∥∥₁_map
-                (exists_ratio_HasDerivAt-eq_ratio_slope' g g' (o hx).0 f f'
-                  (λ y hy. hgg' y (s hx hy)) (λ y hy. hff' y (s hx hy)) hga hfa (t (hgg' x hx))
-                  (t (hff' x hx)))
-                λ (d, hd). (d,
-                  in_all λ _. in_and hd.0 (in_eq (rw (sub-zero (f x), sub-zero (g x)) at hd.1))))
-            λ n. ∣ (𝟘, in_all λ hx. absurd (n hx)) ∣₁
-
-      k : (c : ℝ → ℝ)
-          → ((x : ℝ) → x ∈ Set.Ioo a b → c x ∈ Set.Ioo a x × f x * g' (c x) ≡ g x * f' (c x))
-          → Tendsto (λ x. f x / g x) (𝓝> a) l
-      k c hc = rw (← nhds_within-Ioo-eq-nhds_gt hab) (
-          Tendsto.nhds_within_congr
-            (λ x hx.
-              (div-eq-div_iff (hg' (c x) (s hx (hc x hx).0)) (hg hx)).1
-                (mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ _ _ ∙ sym (hc x hx).1))
-            (Tendsto.comp hdiv (
-              Tendsto.nhds_within_of_Tendsto-nhds_of_Eventually_within c
-                (Tendsto.of_Tendsto_of_Tendsto_of_le_of_le' Tendsto.const-nhds
-                  (Tendsto.nhds_within_of_Tendsto-nhds Tendsto.id)
-                  (Eventually.nhds_within_of_forall λ x hx. le_of_lt (o (hc x hx).0).0)
-                  (Eventually.nhds_within_of_forall λ x hx. le_of_lt (o (hc x hx).0).1))
-                (Eventually.nhds_within_of_forall λ x hx. Set.mem-Ioi.1 (o (hc x hx).0).0))))
-
-  mod _ {a b : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} (hab : a < b)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt g (g' x) x) where
-    pub lhopital_zero_right_on_Ico :
-        (hcf : ContinuousOn f (Set.Ico a b)) (hcg : ContinuousOn g (Set.Ico a b))
-        (hg' : (x : ℝ) → x ∈ Set.Ioo a b → g' x ≢ 𝟘) (hfa : f a ≡ 𝟘) (hga : g a ≡ 𝟘)
-        (hdiv : Tendsto (λ x. f' x / g' x) (𝓝> a) l)
-        → Tendsto (λ x. f x / g x) (𝓝> a) l
-    lhopital_zero_right_on_Ico hcf hcg hg' hfa hga hdiv =
-        lhopital_zero_right_on_Ioo hab hff' hgg' hg'
-          (rw (hfa, nhds_within-Ioo-eq-nhds_gt hab) at
-            (ContinuousWithinAt.tendsto (
-              ContinuousWithinAt.mono (ContinuousOn.unfold hcf a (Set.left_mem-Ico.1 hab))
-                Set.Ioo.subset-Ico_self)))
-          (rw (hga, nhds_within-Ioo-eq-nhds_gt hab) at
-            (ContinuousWithinAt.tendsto (
-              ContinuousWithinAt.mono (ContinuousOn.unfold hcg a (Set.left_mem-Ico.1 hab))
-                Set.Ioo.subset-Ico_self)))
-          hdiv
-
-    pub lhopital_zero_left_on_Ioo :
-        (hg' : (x : ℝ) → x ∈ Set.Ioo a b → g' x ≢ 𝟘) (hfb : Tendsto f (𝓝< b) (𝓝 𝟘))
-        (hgb : Tendsto g (𝓝< b) (𝓝 𝟘)) (hdiv : Tendsto (λ x. f' x / g' x) (𝓝< b) l)
-        → Tendsto (λ x. f x / g x) (𝓝< b) l
-    lhopital_zero_left_on_Ioo hg' hfb hgb hdiv =
-        subst (λ F. Tendsto F (𝓝< b) l) (fun_ext λ x. ap (λ y. f y / g y) (neg-neg x))
-          (Tendsto.comp h Tendsto.neg-nhds_lt)
+    -- Lagrange multipliers theorem: if `φ : E → ℝ` has a local extremum on the set
+    -- `set_of λ x. f x ≡ᵖ f x₀` at `x₀`, both `f : E → F` and `φ` are strictly differentiable at
+    -- `x₀`, and the codomain of `f` is a complete space, then there exist `Λ : Module.Dual ℝ F` and
+    -- `Λ₀ : ℝ` such that `(Λ, Λ₀) ≢ 𝟘` and `Λ (f' x) + Λ₀ • φ' x ≡ 𝟘` for all `x`.
+    pub exists_linear_map_of_HasStrictFDerivAt :
+        {f : E → F} {φ : E → ℝ} {x₀ : E} {f' : E →L⟨ ℝ ⟩ F} {φ' : StrongDual ℝ E}
+        (hextr : IsLocalExtrOn φ (set_of λ x. f x ≡ᵖ f x₀) x₀) (hf' : HasStrictFDerivAt f f' x₀)
+        (hφ' : HasStrictFDerivAt φ φ' x₀)
+        → ∃₂ λ (Λ : Module.Dual ℝ F) (Λ₀ : ℝ).
+          （ Λ ， Λ₀ ） ≢ 𝟘 × ((x : E) → ⟦ Λ ⟧ (⟦ f' ⟧ x) + Λ₀ • ⟦ φ' ⟧ x ≡ 𝟘)
+    exists_linear_map_of_HasStrictFDerivAt {f'} {φ'} hextr hf' hφ' =
+        obtain
+          (Submodule.exists_le-ker_of_lt-top _
+            (lt-top_iff_ne-top.1 (range-ne-top_of_HasStrictFDerivAt hextr hf' hφ')))
+          λ Λ' h. obtain (Surjective.unfold (LinearEquiv.surjective e) Λ') λ p hp.
+            witness₂ p.0 p.1 ((LinearEquiv.map-ne-zero_iff e).0 (subst (λ z. z ≢ 𝟘) (sym hp) h.0),
+              λ x.
+                s p x
+                ∙ subst (λ L. ⟦ L ∘ₗ (ContinuousLinearMap.prod f' φ').to_linear_map ⟧ x ≡ 𝟘)
+                    (sym hp)
+                    (ap (λ L. ⟦ L ⟧ x) ((LinearMap.range-le-ker_iff {τ₁₃ = RingHom.id ℝ}).0 h.1)
+                      ∙ LinearMap.zero_apply x))
       where
-        mem : (x : ℝ) → x ∈ Set.Ioo (- b) (- a) → - x ∈ Set.Ioo a b
-        mem x hx =
-            let k = Set.mem-Ioo.0 hx in
-            Set.mem-Ioo.1 (rw (neg-neg a) at (neg-lt-neg k.1), rw (neg-neg b) at (neg-lt-neg k.0))
+        e : ((F →ₗ⟨ ℝ ⟩ ℝ) × ℝ) ≃ₗ⟨ ℝ ⟩ ((F × ℝ) →ₗ⟨ ℝ ⟩ ℝ)
+        e =
+            LinearEquiv.trans
+              (LinearEquiv.prod_congr (LinearEquiv.refl ℝ (F →ₗ⟨ ℝ ⟩ ℝ))
+                (LinearEquiv.symm (LinearMap.ring_lmap_equiv_self ℝ ℝ ℝ)))
+              (LinearMap.coprod_equiv ℝ)
 
-        h : Tendsto (λ x. f (- x) / g (- x)) (𝓝> (- b)) l
-        h =
-            lhopital_zero_right_on_Ioo {a = - b} {b = - a} {f' = λ x. f' (- x) * - 𝟙}
-              {g' = λ x. g' (- x) * - 𝟙} (neg-lt-neg hab)
-              (λ x hx. comp x (hff' (- x) (mem x hx)) (has_deriv_at-neg x))
-              (λ x hx. comp x (hgg' (- x) (mem x hx)) (has_deriv_at-neg x))
-              (λ x hx e. hg' (- x) (mem x hx) (neg-eq-zero.0 (rw (mul-neg, mul-one) at e)))
-              (Tendsto.comp hfb Tendsto.neg-nhds_gt-neg) (Tendsto.comp hgb Tendsto.neg-nhds_gt-neg)
-              (subst (λ F. Tendsto F (𝓝> (- b)) l)
-                (fun_ext λ x. sym (
-                  ap₂ (λ u v. u / v) (mul-neg (f' (- x)) 𝟙 ∙ ap (λ y. - y) (mul-one (f' (- x))))
-                    (mul-neg (g' (- x)) 𝟙 ∙ ap (λ y. - y) (mul-one (g' (- x))))
-                  ∙ neg-div-neg-eq (f' (- x)) (g' (- x))))
-                (Tendsto.comp hdiv Tendsto.neg-nhds_gt-neg))
+        s : (p : (F →ₗ⟨ ℝ ⟩ ℝ) × ℝ) (x : E)
+            → ⟦ p.0 ⟧ (⟦ f' ⟧ x) + p.1 • ⟦ φ' ⟧ x
+              ≡ ⟦ ⟦ e ⟧ p ∘ₗ (ContinuousLinearMap.prod f' φ').to_linear_map ⟧ x
+        s p x =
+            let h : ⟦ LinearEquiv.symm (LinearMap.ring_lmap_equiv_self ℝ ℝ ℝ) ⟧ p.1
+                ≡ LinearMap.smul_right ⦃stR = IsScalarTower.left ℝ ⦃actMα = _⦄⦄ (𝟙 ⦃i = _⦄) p.1 =
+              LinearMap.ring_lmap_equiv_self_symm_apply ℝ ℝ ℝ p.1 in
+            subst (λ L. ⟦ p.0 ⟧ (⟦ f' ⟧ x) + p.1 • ⟦ φ' ⟧ x ≡ ⟦ p.0 ⟧ (⟦ f' ⟧ x) + ⟦ L ⟧ (⟦ φ' ⟧ x))
+              (sym h)
+              (unfold DFunLike.coe LinearMap.smul_right in
+                ap (⟦ p.0 ⟧ (⟦ f' ⟧ x) +◌) (mul_comm p.1 (⟦ φ' ⟧ x)))
+            ∙ unfold AddEquiv.prod_congr ContinuousLinearMap.prod DFunLike.coe Equiv.prod_congr
+                Function.prod LinearEquiv.prod_congr LinearEquiv.refl LinearEquiv.trans
+                LinearMap.coprod LinearMap.coprod_equiv LinearMap.fst LinearMap.prod
+                LinearMap.snd in
+              refl
 
-  pub lhopital_zero_left_on_Ioc :
-      {a b : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} (hab : a < b)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt g (g' x) x)
-      (hcf : ContinuousOn f (Set.Ioc a b)) (hcg : ContinuousOn g (Set.Ioc a b))
-      (hg' : (x : ℝ) → x ∈ Set.Ioo a b → g' x ≢ 𝟘) (hfb : f b ≡ 𝟘) (hgb : g b ≡ 𝟘)
-      (hdiv : Tendsto (λ x. f' x / g' x) (𝓝< b) l)
-      → Tendsto (λ x. f x / g x) (𝓝< b) l
-  lhopital_zero_left_on_Ioc {b} hab hff' hgg' hcf hcg hg' hfb hgb hdiv =
-      lhopital_zero_left_on_Ioo hab hff' hgg' hg'
-        (rw (hfb, nhds_within-Ioo-eq-nhds_lt hab) at
-          (ContinuousWithinAt.tendsto (
-            ContinuousWithinAt.mono (ContinuousOn.unfold hcf b (Set.right_mem-Ioc.1 hab))
-              Set.Ioo.subset-Ioc_self)))
-        (rw (hgb, nhds_within-Ioo-eq-nhds_lt hab) at
-          (ContinuousWithinAt.tendsto (
-            ContinuousWithinAt.mono (ContinuousOn.unfold hcg b (Set.right_mem-Ioc.1 hab))
-              Set.Ioo.subset-Ioc_self)))
-        hdiv
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ where
+    -- Lagrange multipliers theorem: if `φ : E → ℝ` has a local extremum on the set
+    -- `set_of λ x. f x ≡ᵖ f x₀` at `x₀`, and both `f : E → ℝ` and `φ` are strictly differentiable
+    -- at `x₀`, then there exist `a b : ℝ` such that `(a, b) ≢ 𝟘` and `a • f' + b • φ' ≡ 𝟘`.
+    pub exists_multipliers_of_HasStrictFDerivAt-1d :
+        {φ : E → ℝ} {x₀ : E} {φ' : StrongDual ℝ E} {f : E → ℝ} {f' : StrongDual ℝ E}
+        (hextr : IsLocalExtrOn φ (set_of λ x. f x ≡ᵖ f x₀) x₀) (hf' : HasStrictFDerivAt f f' x₀)
+        (hφ' : HasStrictFDerivAt φ φ' x₀)
+        → ∃₂ λ (a b : ℝ). （ a ， b ） ≢ 𝟘 × a • f' + b • φ' ≡ 𝟘
+    unfolding DFunLike.coe
+    exists_multipliers_of_HasStrictFDerivAt-1d {f'} hextr hf' hφ' =
+        obtain₂ (exists_linear_map_of_HasStrictFDerivAt hextr hf' hφ') λ Λ Λ₀ (hΛ, hfΛ).
+          witness₂ (⟦ Λ ⟧ 𝟙) Λ₀
+            (Contrapose.contrapose₄
+                (λ hΛ.
+                  Prod.mk-eq-zero.1
+                    (LinearMap.ext λ x.
+                        simp (mul-one {M = ℝ} _,
+                            (simp (Prod.mk-eq-zero {M = ℝ} {N = ℝ} {x = _}) at hΛ).0,
+                            mul-zero {M₀ = ℝ} _)
+                          at (LinearMap.map-smul Λ x 𝟙),
+                      (simp (Prod.mk-eq-zero {M = ℝ} {N = ℝ} {x = _}) at hΛ).1))
+                hΛ,
+              ContinuousLinearMap.ext λ x.
+                let H₁ : ⟦ Λ ⟧ (⟦ f' ⟧ x) ≡ ⟦ f' ⟧ x * ⟦ Λ ⟧ 𝟙 =
+                  simp (mul-one {M = ℝ} _) at (LinearMap.map-smul Λ (⟦ f' ⟧ x) 𝟙) in
+                let H₂ = simp H₁ at (hfΛ x) in simp (mul_comm (⟦ Λ ⟧ 𝟙) (⟦ f' ⟧ x)) H₂)
 
-  pub lhopital_zero-at_top_on_Ioi :
-      {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ}
-      (hff' : (x : ℝ) → x ∈ Set.Ioi a → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Ioi a → HasDerivAt g (g' x) x)
-      (hg' : (x : ℝ) → x ∈ Set.Ioi a → g' x ≢ 𝟘) (hftop : Tendsto f at_top (𝓝 𝟘))
-      (hgtop : Tendsto g at_top (𝓝 𝟘)) (hdiv : Tendsto (λ (x : ℝ). f' x / g' x) at_top l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_top l
-  unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.Ioi Set.Ioo ◌∈ᵖ◌
-  lhopital_zero-at_top_on_Ioi {a} {l} {f} {g} hff' hgg' hg' hftop hgtop hdiv =
-      let ha : a < 𝟙 + max a 𝟘 =
-        lt_of_le_of_lt (le-max_left a 𝟘) (lt-one-add ⦃h = NeZero.char_zero_one⦄ _) in
-      let h0 : 𝟘 < 𝟙 + max a 𝟘 =
-        lt_of_le_of_lt (le-max_right a 𝟘) (lt-one-add ⦃h = NeZero.char_zero_one⦄ _) in
-      let T : Tendsto (λ (x : ℝ). f (x ⁻¹) / g (x ⁻¹)) (𝓝> 𝟘) l =
-        lhopital_zero_right_on_Ioo (inv-pos_of_pos h0)
-          (λ x hx. comp x (hff' _ (m ha h0 x hx)) (has_deriv_at-inv (n x hx)))
-          (λ x hx. comp x (hgg' _ (m ha h0 x hx)) (has_deriv_at-inv (n x hx)))
-          (λ x hx. mul-ne-zero (hg' _ (m ha h0 x hx)) (c x (dec (hx ⬝₀))))
-          (Tendsto.comp hftop Tendsto.inv-nhds_gt-zero)
-          (Tendsto.comp hgtop Tendsto.inv-nhds_gt-zero)
-          ((Filter.tendsto_congr' (
-              Eventually.mono {f = 𝓝> 𝟘} self_mem-nhds_within
-                λ x hx. in_eq (sym (mul-div-mul_right _ _ (c x (dec hx)))))).0
-            (Tendsto.comp hdiv Tendsto.inv-nhds_gt-zero)) in
-      subst (λ h. Tendsto h at_top l)
-        (fun_ext λ x. ap₂ (λ p q. p / q) (ap f (inv-inv x)) (ap g (inv-inv x)))
-        (Tendsto.comp T Tendsto.inv-at_top-nhds_gt-zero)
-    where
-      c : (x : ℝ) → 𝟘 < x → - (x ^ₙ 2) ⁻¹ ≢ 𝟘
-      c x h = neg-ne-zero.1 (inv-ne-zero (pow-ne-zero 2 (ne_of_gt h)))
-
-      m : {b : ℝ} → a < b → 𝟘 < b → (x : ℝ) → x ∈ Set.Ioo 𝟘 (b ⁻¹) → x ⁻¹ ∈ Set.Ioi a
-      m ha h0 x hx = lt_trans ha ((lt-inv_comm₀ h0 (dec (hx ⬝₀))).1 (dec (hx ⬝₁)))
-
-      n : {b : ℝ} (x : ℝ) → x ∈ Set.Ioo 𝟘 b → x ≢ 𝟘
-      n x hx = ne_of_gt (dec (hx ⬝₀))
-
-  pub lhopital_zero-at_bot_on_Iio :
-      {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ}
-      (hff' : (x : ℝ) → x ∈ Set.Iio a → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Iio a → HasDerivAt g (g' x) x)
-      (hg' : (x : ℝ) → x ∈ Set.Iio a → g' x ≢ 𝟘) (hfbot : Tendsto f at_bot (𝓝 𝟘))
-      (hgbot : Tendsto g at_bot (𝓝 𝟘)) (hdiv : Tendsto (λ (x : ℝ). f' x / g' x) at_bot l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_bot l
-  lhopital_zero-at_bot_on_Iio {a} {l} {f} {f'} {g} {g'} hff' hgg' hg' hfbot hgbot hdiv =
-      subst (λ F. Tendsto F at_bot l) (fun_ext λ x. ap (λ y. f y / g y) (neg-neg x))
-        (Tendsto.comp h Tendsto.neg-at_bot-at_top)
-    where
-      mem : (x : ℝ) → x ∈ Set.Ioi (- a) → - x ∈ Set.Iio a
-      mem x hx = Set.mem-Iio.1 (rw (neg-neg a) at (neg-lt-neg (Set.mem-Ioi.0 hx)))
-
-      h : Tendsto (λ (x : ℝ). f (- x) / g (- x)) at_top l
-      h =
-          lhopital_zero-at_top_on_Ioi {a = - a} {f' = λ x. f' (- x) * - 𝟙}
-            {g' = λ x. g' (- x) * - 𝟙} (λ x hx. comp x (hff' (- x) (mem x hx)) (has_deriv_at-neg x))
-            (λ x hx. comp x (hgg' (- x) (mem x hx)) (has_deriv_at-neg x))
-            (λ x hx e. hg' (- x) (mem x hx) (neg-eq-zero.0 (rw (mul-neg, mul-one) at e)))
-            (Tendsto.comp hfbot Tendsto.neg-at_top-at_bot)
-            (Tendsto.comp hgbot Tendsto.neg-at_top-at_bot)
-            (subst (λ F. Tendsto F at_top l)
-              (fun_ext λ x. sym (
-                ap₂ (λ u v. u / v) (mul-neg (f' (- x)) 𝟙 ∙ ap (λ y. - y) (mul-one (f' (- x))))
-                  (mul-neg (g' (- x)) 𝟙 ∙ ap (λ y. - y) (mul-one (g' (- x))))
-                ∙ neg-div-neg-eq (f' (- x)) (g' (- x))))
-              (Tendsto.comp hdiv Tendsto.neg-at_top-at_bot))
-
-mod _ {a b : ℝ} {l : Filter ℝ} {f g : ℝ → ℝ} (hab : a < b)
-    (hdf : DifferentiableOn ℝ f (Set.Ioo a b)) where
-  pub deriv-lhopital_zero_right_on_Ioo :
-      (hg' : (x : ℝ) → x ∈ Set.Ioo a b → deriv g x ≢ 𝟘) (hfa : Tendsto f (𝓝> a) (𝓝 𝟘))
-      (hga : Tendsto g (𝓝> a) (𝓝 𝟘)) (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝> a) l)
-      → Tendsto (λ x. f x / g x) (𝓝> a) l
-  unfolding Set.Ioo Set.Unwrapᵖ ◌∈ᵖ◌
-  deriv-lhopital_zero_right_on_Ioo hg' hfa hga hdiv =
-      HasDerivAt.lhopital_zero_right_on_Ioo hab
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdf x hx)
-            (Ioo-mem-nhds (dec (hx ⬝₀)) (dec (hx ⬝₁)))))
-        (λ x hx.
-          DifferentiableAt.has_deriv_at
-            (by_contradiction λ h. hg' x hx (deriv-zero_of_not-DifferentiableAt h)))
-        hg' hfa hga hdiv
-
-  pub deriv-lhopital_zero_right_on_Ico :
-      (hcf : ContinuousOn f (Set.Ico a b)) (hcg : ContinuousOn g (Set.Ico a b))
-      (hg' : (x : ℝ) → x ∈ Set.Ioo a b → deriv g x ≢ 𝟘) (hfa : f a ≡ 𝟘) (hga : g a ≡ 𝟘)
-      (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝> a) l)
-      → Tendsto (λ x. f x / g x) (𝓝> a) l
-  deriv-lhopital_zero_right_on_Ico hcf hcg hg' hfa hga hdiv =
-      deriv-lhopital_zero_right_on_Ioo hg'
-        (rw (hfa, nhds_within-Ioo-eq-nhds_gt hab) at
-          (ContinuousWithinAt.tendsto (
-            ContinuousWithinAt.mono (ContinuousOn.unfold hcf a (Set.left_mem-Ico.1 hab))
-              Set.Ioo.subset-Ico_self)))
-        (rw (hga, nhds_within-Ioo-eq-nhds_gt hab) at
-          (ContinuousWithinAt.tendsto (
-            ContinuousWithinAt.mono (ContinuousOn.unfold hcg a (Set.left_mem-Ico.1 hab))
-              Set.Ioo.subset-Ico_self)))
-        hdiv
-
-  pub deriv-lhopital_zero_left_on_Ioo :
-      (hg' : (x : ℝ) → x ∈ Set.Ioo a b → deriv g x ≢ 𝟘) (hfb : Tendsto f (𝓝< b) (𝓝 𝟘))
-      (hgb : Tendsto g (𝓝< b) (𝓝 𝟘)) (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝< b) l)
-      → Tendsto (λ x. f x / g x) (𝓝< b) l
-  unfolding Set.Ioo Set.Unwrapᵖ ◌∈ᵖ◌
-  deriv-lhopital_zero_left_on_Ioo hg' hfb hgb hdiv =
-      HasDerivAt.lhopital_zero_left_on_Ioo hab
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdf x hx)
-            (Ioo-mem-nhds (dec (hx ⬝₀)) (dec (hx ⬝₁)))))
-        (λ x hx.
-          DifferentiableAt.has_deriv_at
-            (by_contradiction λ h. hg' x hx (deriv-zero_of_not-DifferentiableAt h)))
-        hg' hfb hgb hdiv
-
-mod _ {a : ℝ} {l : Filter ℝ} {f g : ℝ → ℝ} where
-  pub deriv-lhopital_zero-at_top_on_Ioi :
-      (hdf : DifferentiableOn ℝ f (Set.Ioi a)) (hg' : (x : ℝ) → x ∈ Set.Ioi a → deriv g x ≢ 𝟘)
-      (hftop : Tendsto f at_top (𝓝 𝟘)) (hgtop : Tendsto g at_top (𝓝 𝟘))
-      (hdiv : Tendsto (λ (x : ℝ). deriv f x / deriv g x) at_top l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_top l
-  deriv-lhopital_zero-at_top_on_Ioi hdf hg' hftop hgtop hdiv =
-      HasDerivAt.lhopital_zero-at_top_on_Ioi
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdf x hx)
-            (Ioi-mem-nhds (Set.mem-Ioi.0 hx))))
-        (λ x hx.
-          DifferentiableAt.has_deriv_at
-            (by_contradiction λ h. hg' x hx (deriv-zero_of_not-DifferentiableAt h)))
-        hg' hftop hgtop hdiv
-
-  pub deriv-lhopital_zero-at_bot_on_Iio :
-      (hdf : DifferentiableOn ℝ f (Set.Iio a)) (hg' : (x : ℝ) → x ∈ Set.Iio a → deriv g x ≢ 𝟘)
-      (hfbot : Tendsto f at_bot (𝓝 𝟘)) (hgbot : Tendsto g at_bot (𝓝 𝟘))
-      (hdiv : Tendsto (λ (x : ℝ). deriv f x / deriv g x) at_bot l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_bot l
-  deriv-lhopital_zero-at_bot_on_Iio hdf hg' hfbot hgbot hdiv =
-      HasDerivAt.lhopital_zero-at_bot_on_Iio
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdf x hx)
-            (Iio-mem-nhds (Set.mem-Iio.0 hx))))
-        (λ x hx.
-          DifferentiableAt.has_deriv_at
-            (by_contradiction λ h. hg' x hx (deriv-zero_of_not-DifferentiableAt h)))
-        hg' hfbot hgbot hdiv
-
-pub mod HasDerivAt where
-  mod _ {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} where
-    -- ## Generic versions
+    -- Lagrange multipliers theorem, 1d version. Let `f : ι → E → ℝ` be a finite family of
+    -- functions. Suppose that `φ : E → ℝ` has a local extremum on the set
+    -- `set_of λ x. ∀ᵖ λ i. f i x ≡ᵖ f i x₀` at `x₀`. Suppose that all functions `f i` as well as
+    -- `φ` are strictly differentiable at `x₀`. Then the derivatives `f' i : StrongDual ℝ E` and
+    -- `φ' : StrongDual ℝ E` are linearly dependent: there exist `Λ : ι → ℝ` and `Λ₀ : ℝ`,
+    -- `（ Λ ， Λ₀ ） ≢ 𝟘`, such that `∑ (λ i. Λ i • f' i) + Λ₀ • φ' ≡ 𝟘`.
     --
-    -- The following statements no longer involve any explicit interval, as they only require
-    -- conditions holding eventually.
+    -- See also `IsLocalExtrOn.linear_dependent_of_HasStrictFDerivAt` for a version that
+    -- states `¬ LinearIndependent ℝ _` instead of existence of `Λ` and `Λ₀`.
+    pub exists_multipliers_of_HasStrictFDerivAt {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {φ : E → ℝ} {x₀ : E} {φ' : StrongDual ℝ E}
+        {f : ι → E → ℝ} {f' : ι → StrongDual ℝ E}
+        (hextr : IsLocalExtrOn φ (set_of λ x. ∀ᵖ λ (i : ι). f i x ≡ᵖ f i x₀) x₀)
+        (hf' : (i : ι) → HasStrictFDerivAt (f i) (f' i) x₀) (hφ' : HasStrictFDerivAt φ φ' x₀)
+        → ∃₂ λ (Λ : ι → ℝ) (Λ₀ : ℝ). （ Λ ， Λ₀ ） ≢ 𝟘 × ∑ (λ (i : ι). Λ i • f' i) + Λ₀ • φ' ≡ 𝟘
+    unfolding ContinuousLinearMap.pi DFunLike.coe LinearMap.pi
+    exists_multipliers_of_HasStrictFDerivAt {ι} {φ} {x₀} {φ'} {f} {f'} hextr hf' hφ' =
+        let instance iι = classical_eq {α = ι} in
+        let e : (λ (x : E). ◌≡ᵖ◌ (λ i. f i x) λ i. f i x₀)
+            ≡ (λ (x : E). ∀ᵖ λ (i : ι). f i x ≡ᵖ f i x₀) =
+          fun_ext λ (x : E). eqv (funext_iff {f = λ i. f i x} {g = λ i. f i x₀}) in
+        let hextr' : IsLocalExtrOn φ (set_of λ x. ◌≡ᵖ◌ (λ i. f i x) λ i. f i x₀) x₀ =
+          subst (λ p. IsLocalExtrOn φ (set_of p) x₀) (sym e) hextr in
+        obtain₂ (exists_linear_map_of_HasStrictFDerivAt hextr' (HasStrictFDerivAt.pi.1 hf') hφ')
+          λ Λ Λ₀ (h0, hsum).
+            obtain
+              (Surjective.unfold
+                (LinearEquiv.surjective (LinearEquiv.symm (LinearEquiv.pi_ring ℝ ℝ ι ℝ))) Λ)
+              λ Λ h.
+                let h0' = subst (λ L. （ L ， Λ₀ ） ≢ 𝟘) (sym h) h0 in
+                let hsum' =
+                  subst (λ L. (x : E) → ⟦ L ⟧ (⟦ ContinuousLinearMap.pi f' ⟧ x) + Λ₀ • ⟦ φ' ⟧ x ≡ 𝟘)
+                    (sym h) hsum in
+                witness₂ Λ Λ₀
+                  (λ e.
+                      let c = Prod.ext_iff.0 e in
+                      h0' (
+                        Prod.ext_iff.1
+                          ((LinearEquiv.map-eq-zero_iff (LinearEquiv.symm
+                                  (LinearEquiv.pi_ring ℝ ℝ ι ℝ))).1
+                              c.0,
+                            c.1)),
+                    ContinuousLinearMap.ext λ x.
+                      let s1 = sum_apply Finset.univ (λ (i : ι). Λ i • f' i) x in
+                      let s2 = LinearEquiv.pi_ring_symm_apply ℝ Λ λ i. ⟦ f' i ⟧ x in
+                      let s3 : ∑ (λ (i : ι). ⟦ f' i ⟧ x • Λ i) ≡ ∑ (λ (i : ι). Λ i • ⟦ f' i ⟧ x) =
+                        ap (λ g. ∑ g) (fun_ext λ (i : ι). mul_comm (⟦ f' i ⟧ x) (Λ i)) in
+                      ap (λ t. t + Λ₀ • ⟦ φ' ⟧ x) (s1 ∙ sym s3 ∙ sym s2) ∙ hsum' x)
 
-    -- L'Hôpital's rule for approaching a real from the right, `HasDerivAt` version
-    pub lhopital_zero-nhds_gt :
-        (hff' : ∀ᶠ (𝓝> a) λ x. HasDerivAtᵖ f (f' x) x)
-        (hgg' : ∀ᶠ (𝓝> a) λ x. HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ (𝓝> a) λ x. g' x ≢ᵖ 𝟘)
-        (hfa : Tendsto f (𝓝> a) (𝓝 𝟘)) (hga : Tendsto g (𝓝> a) (𝓝 𝟘))
-        (hdiv : Tendsto (λ x. f' x / g' x) (𝓝> a) l)
-        → Tendsto (λ x. f x / g x) (𝓝> a) l
-    unfolding Set Set.Ioi Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    lhopital_zero-nhds_gt hff' hgg' hg' hfa hga hdiv =
-        obtain (Eventually.iff_exists_mem.0 hff') λ s₁ (hs₁, h₁).
-          obtain (Eventually.iff_exists_mem.0 hgg') λ s₂ (hs₂, h₂).
-            obtain (Eventually.iff_exists_mem.0 hg') λ s₃ (hs₃, h₃).
-              obtain
-                (mem-nhds_gt_iff_exists_Ioo-subset.0
-                  (Filter.inter-mem {f = 𝓝> a} (Filter.inter-mem {f = 𝓝> a} hs₁ hs₂) hs₃))
-                λ u (hu, hb).
-                  lhopital_zero_right_on_Ioo hu (λ x hx. h₁ x (m (Set.Subset.unfold hb x hx)).0.0)
-                    (λ x hx. h₂ x (m (Set.Subset.unfold hb x hx)).0.1)
-                    (λ x hx. dec (h₃ x (m (Set.Subset.unfold hb x hx)).1)) hfa hga hdiv
-      where
-        m : {s₁ s₂ s₃ : Set ℝ} {x : ℝ} → x ∈ s₁ ∩ s₂ ∩ s₃ → (x ∈ s₁ × x ∈ s₂) × x ∈ s₃
-        m {x} y = let q = (Set.mem-inter_iff x _ _).0 y in ((Set.mem-inter_iff x _ _).0 q.0, q.1)
-
-    -- L'Hôpital's rule for approaching a real from the left, `HasDerivAt` version
-    pub lhopital_zero-nhds_lt :
-        (hff' : ∀ᶠ (𝓝< a) λ x. HasDerivAtᵖ f (f' x) x)
-        (hgg' : ∀ᶠ (𝓝< a) λ x. HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ (𝓝< a) λ x. g' x ≢ᵖ 𝟘)
-        (hfa : Tendsto f (𝓝< a) (𝓝 𝟘)) (hga : Tendsto g (𝓝< a) (𝓝 𝟘))
-        (hdiv : Tendsto (λ x. f' x / g' x) (𝓝< a) l)
-        → Tendsto (λ x. f x / g x) (𝓝< a) l
-    unfolding Set Set.Iio Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    lhopital_zero-nhds_lt hff' hgg' hg' hfa hga hdiv =
-        obtain (Eventually.iff_exists_mem.0 hff') λ s₁ (hs₁, h₁).
-          obtain (Eventually.iff_exists_mem.0 hgg') λ s₂ (hs₂, h₂).
-            obtain (Eventually.iff_exists_mem.0 hg') λ s₃ (hs₃, h₃).
-              obtain
-                (mem-nhds_lt_iff_exists_Ioo-subset.0
-                  (Filter.inter-mem {f = 𝓝< a} (Filter.inter-mem {f = 𝓝< a} hs₁ hs₂) hs₃))
-                λ u (hu, hb).
-                  lhopital_zero_left_on_Ioo hu (λ x hx. h₁ x (m (Set.Subset.unfold hb x hx)).0.0)
-                    (λ x hx. h₂ x (m (Set.Subset.unfold hb x hx)).0.1)
-                    (λ x hx. dec (h₃ x (m (Set.Subset.unfold hb x hx)).1)) hfa hga hdiv
-      where
-        m : {s₁ s₂ s₃ : Set ℝ} {x : ℝ} → x ∈ s₁ ∩ s₂ ∩ s₃ → (x ∈ s₁ × x ∈ s₂) × x ∈ s₃
-        m {x} y = let q = (Set.mem-inter_iff x _ _).0 y in ((Set.mem-inter_iff x _ _).0 q.0, q.1)
-
-  -- L'Hôpital's rule for approaching a real, `HasDerivAt` version. This
-  -- does not require anything about the situation at `a`
-  pub lhopital_zero-nhds_ne :
-      {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} (hff' : ∀ᶠ (𝓝≠ a) λ x. HasDerivAtᵖ f (f' x) x)
-      (hgg' : ∀ᶠ (𝓝≠ a) λ x. HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ (𝓝≠ a) λ x. g' x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝≠ a) (𝓝 𝟘)) (hga : Tendsto g (𝓝≠ a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. f' x / g' x) (𝓝≠ a) l)
-      → Tendsto (λ x. f x / g x) (𝓝≠ a) l
-  lhopital_zero-nhds_ne {a} hff' hgg' hg' hfa hga hdiv =
-      let e : 𝓝≠ a ≡ 𝓝< a ⊔ 𝓝> a = rw (← Set.Iio-union-Ioi {a = a}, nhds_within-union) refl in
-      let F = Eventually.sup.0 (rw e at hff') in
-      let G = Eventually.sup.0 (rw e at hgg') in
-      let H = Eventually.sup.0 (rw e at hg') in
-      let A = Filter.tendsto-sup.0 (rw e at hfa) in
-      let B = Filter.tendsto-sup.0 (rw e at hga) in
-      let D = Filter.tendsto-sup.0 (rw e at hdiv) in
-      rw e (
-        Filter.tendsto-sup.1 (lhopital_zero-nhds_lt F.0 G.0 H.0 A.0 B.0 D.0,
-          lhopital_zero-nhds_gt F.1 G.1 H.1 A.1 B.1 D.1))
-
-pub mod HasDerivWithinAt where
-  -- L'Hôpital's rule for approaching a real from within a convex set, `HasDerivWithinAt` version.
-  -- This does not require anything about the situation at `a`
-  pub lhopital_zero-nhds_within-Convex :
-      {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} {s : Set ℝ} (hs : Convex ℝ s)
-      (hff' : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. HasDerivWithinAtᵖ f (f' x) (s ∖ ｛ a ｝ˢ) x)
-      (hgg' : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. HasDerivWithinAtᵖ g (g' x) (s ∖ ｛ a ｝ˢ) x)
-      (hg' : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. g' x ≢ᵖ 𝟘) (hfa : Tendsto f (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘))
-      (hga : Tendsto g (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. f' x / g' x) (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) l)
-      → Tendsto (λ x. f x / g x) (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) l
-  unfolding ◌≤ᵖ◌
-  lhopital_zero-nhds_within-Convex {a} {s} hs hff' hgg' hg' hfa hga hdiv =
-      Tendsto.of_NeBot_imp λ has.
-        let h' =
-          Set.Subset.unfold (closure_mono Set.sdiff-subset) a
-            (mem-closure_iff_nhds_within-NeBot.1 has) in
-        let h = Convex.sdiff-singleton-Eventually-mem-nhds hs a in
-        let F = Eventually.mp h (Eventually.mono hff' λ _ h. enc (has_deriv_at h)) in
-        let G = Eventually.mp h (Eventually.mono hgg' λ _ h. enc (has_deriv_at h)) in
-        or_elim (Set.eq-empty-or-Nonempty (s ∩ Set.Iio a))
-          (λ i.
-            or_elim (Set.eq-empty-or-Nonempty (s ∩ Set.Ioi a))
-              (λ j. of_eq-true (
-                simp (Set.sdiff-eq, ← Set.Iio-union-Ioi, Set.inter-union_distrib_left, i, j,
-                  Set.union_self, nhds_within-empty, Tendsto.botᵖ)))
-              λ j.
-                let e = Convex.nhds_within-sdiff-eq-nhds_gt hs h' i j in
-                rw e (
-                  HasDerivAt.lhopital_zero-nhds_gt (rw e at F) (rw e at G) (rw e at hg')
-                    (rw e at hfa) (rw e at hga) (rw e at hdiv)))
-          λ i.
-            or_elim (Set.eq-empty-or-Nonempty (s ∩ Set.Ioi a))
-              (λ j.
-                let e = Convex.nhds_within-sdiff-eq-nhds_lt hs h' i j in
-                rw e (
-                  HasDerivAt.lhopital_zero-nhds_lt (rw e at F) (rw e at G) (rw e at hg')
-                    (rw e at hfa) (rw e at hga) (rw e at hdiv)))
-              λ j.
-                let e = Convex.nhds_within-sdiff-eq-nhds_ne hs h' i j in
-                rw e (
-                  HasDerivAt.lhopital_zero-nhds_ne (rw e at F) (rw e at G) (rw e at hg')
-                    (rw e at hfa) (rw e at hga) (rw e at hdiv))
-
-pub mod HasDerivAt where
-  -- **L'Hôpital's rule** for approaching a real, `HasDerivAt` version
-  pub lhopital_zero-nhds :
-      {a : ℝ} {l : Filter ℝ} {f f' g g' : ℝ → ℝ} (hff' : ∀ᶠ (𝓝 a) λ x. HasDerivAtᵖ f (f' x) x)
-      (hgg' : ∀ᶠ (𝓝 a) λ x. HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ (𝓝 a) λ x. g' x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝 a) (𝓝 𝟘)) (hga : Tendsto g (𝓝 a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. f' x / g' x) (𝓝 a) l)
-      → Tendsto (λ x. f x / g x) (𝓝≠ a) l
-  lhopital_zero-nhds hff' hgg' hg' hfa hga hdiv =
-      lhopital_zero-nhds_ne (Eventually.nhds_within_of_Eventually-nhds hff')
-        (Eventually.nhds_within_of_Eventually-nhds hgg')
-        (Eventually.nhds_within_of_Eventually-nhds hg') (Tendsto.nhds_within_of_Tendsto-nhds hfa)
-        (Tendsto.nhds_within_of_Tendsto-nhds hga) (Tendsto.nhds_within_of_Tendsto-nhds hdiv)
-
-  mod _ {l : Filter ℝ} {f f' g g' : ℝ → ℝ} where
-    -- L'Hôpital's rule for approaching +∞, `HasDerivAt` version
-    pub lhopital_zero-at_top :
-        (hff' : ∀ᶠ at_top λ (x : ℝ). HasDerivAtᵖ f (f' x) x)
-        (hgg' : ∀ᶠ at_top λ (x : ℝ). HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ at_top λ (x : ℝ). g' x ≢ᵖ 𝟘)
-        (hftop : Tendsto f at_top (𝓝 𝟘)) (hgtop : Tendsto g at_top (𝓝 𝟘))
-        (hdiv : Tendsto (λ (x : ℝ). f' x / g' x) at_top l)
-        → Tendsto (λ (x : ℝ). f x / g x) at_top l
-    unfolding Set Set.Ioi ◌∈ᵖ◌
-    lhopital_zero-at_top hff' hgg' hg' hftop hgtop hdiv =
-        obtain (Eventually.iff_exists_mem.0 hff') λ s₁ (hs₁, h₁).
-          obtain (Eventually.iff_exists_mem.0 hgg') λ s₂ (hs₂, h₂).
-            obtain (Eventually.iff_exists_mem.0 hg') λ s₃ (hs₃, h₃).
-              obtain
-                (Filter.mem-at_top_sets.0
-                  (Filter.inter-mem {f = at_top} (Filter.inter-mem {f = at_top} hs₁ hs₂) hs₃))
-                λ b hb.
-                  lhopital_zero-at_top_on_Ioi (λ x hx. h₁ x (m (hb x (le_of_lt hx))).0.0)
-                    (λ x hx. h₂ x (m (hb x (le_of_lt hx))).0.1)
-                    (λ x hx. dec (h₃ x (m (hb x (le_of_lt hx))).1)) hftop hgtop hdiv
-      where
-        m : {s₁ s₂ s₃ : Set ℝ} {x : ℝ} → x ∈ s₁ ∩ s₂ ∩ s₃ → (x ∈ s₁ × x ∈ s₂) × x ∈ s₃
-        m {x} y = let q = (Set.mem-inter_iff x _ _).0 y in ((Set.mem-inter_iff x _ _).0 q.0, q.1)
-
-    -- L'Hôpital's rule for approaching -∞, `HasDerivAt` version
-    pub lhopital_zero-at_bot :
-        (hff' : ∀ᶠ at_bot λ (x : ℝ). HasDerivAtᵖ f (f' x) x)
-        (hgg' : ∀ᶠ at_bot λ (x : ℝ). HasDerivAtᵖ g (g' x) x) (hg' : ∀ᶠ at_bot λ (x : ℝ). g' x ≢ᵖ 𝟘)
-        (hfbot : Tendsto f at_bot (𝓝 𝟘)) (hgbot : Tendsto g at_bot (𝓝 𝟘))
-        (hdiv : Tendsto (λ (x : ℝ). f' x / g' x) at_bot l)
-        → Tendsto (λ (x : ℝ). f x / g x) at_bot l
-    unfolding Set Set.Iio ◌∈ᵖ◌
-    lhopital_zero-at_bot hff' hgg' hg' hfbot hgbot hdiv =
-        obtain (Eventually.iff_exists_mem.0 hff') λ s₁ (hs₁, h₁).
-          obtain (Eventually.iff_exists_mem.0 hgg') λ s₂ (hs₂, h₂).
-            obtain (Eventually.iff_exists_mem.0 hg') λ s₃ (hs₃, h₃).
-              obtain
-                (Filter.mem-at_bot_sets.0
-                  (Filter.inter-mem {f = at_bot} (Filter.inter-mem {f = at_bot} hs₁ hs₂) hs₃))
-                λ b hb.
-                  lhopital_zero-at_bot_on_Iio (λ x hx. h₁ x (m (hb x (le_of_lt hx))).0.0)
-                    (λ x hx. h₂ x (m (hb x (le_of_lt hx))).0.1)
-                    (λ x hx. dec (h₃ x (m (hb x (le_of_lt hx))).1)) hfbot hgbot hdiv
-      where
-        m : {s₁ s₂ s₃ : Set ℝ} {x : ℝ} → x ∈ s₁ ∩ s₂ ∩ s₃ → (x ∈ s₁ × x ∈ s₂) × x ∈ s₃
-        m {x} y = let q = (Set.mem-inter_iff x _ _).0 y in ((Set.mem-inter_iff x _ _).0 q.0, q.1)
-
-mod _ {a : ℝ} {l : Filter ℝ} {f g : ℝ → ℝ} {s : Set ℝ} (hs : Convex ℝ s) where
-  -- **L'Hôpital's rule** for approaching a real from within a convex set, `deriv_within` version
-  pub deriv_within-lhopital_zero-nhds_within-Convex :
-      (hdf : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. DifferentiableWithinAtᵖ ℝ f (s ∖ ｛ a ｝ˢ) x)
-      (hg' : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. deriv_within g (s ∖ ｛ a ｝ˢ) x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘)) (hga : Tendsto g (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘))
-      (hdiv : Tendsto
-        (λ x. deriv_within f (s ∖ ｛ a ｝ˢ) x / deriv_within g (s ∖ ｛ a ｝ˢ) x)
-        (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a)
-        l)
-      → Tendsto (λ x. f x / g x) (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) l
-  deriv_within-lhopital_zero-nhds_within-Convex hdf hg' hfa hga hdiv =
-      HasDerivWithinAt.lhopital_zero-nhds_within-Convex hs
-        (Eventually.mono hdf λ _. DifferentiableWithinAt.has_deriv_within_at)
-        (Eventually.mono hg' λ x h. DifferentiableWithinAt.has_deriv_within_at (
-          by_contradiction λ n.
-            let hn : deriv_within g (s ∖ ｛ a ｝ˢ) x ≢ 𝟘 = dec h in
-            hn (deriv_within-zero_of_not-DifferentiableWithinAt n)))
-        hg' hfa hga hdiv
-
-  -- **L'Hôpital's rule** for approaching a real from within a convex set, `deriv` version
-  pub deriv-lhopital_zero-nhds_within-Convex :
-      (hdf : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. DifferentiableAtᵖ ℝ f x)
-      (hg' : ∀ᶠ (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) λ x. deriv g x ≢ᵖ 𝟘) (hfa : Tendsto f (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘))
-      (hga : Tendsto g (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) l)
-      → Tendsto (λ x. f x / g x) (𝓝⟨ s ∖ ｛ a ｝ˢ ⟩ a) l
-  unfolding EventuallyEqᵖ
-  deriv-lhopital_zero-nhds_within-Convex hdf hg' hfa hga hdiv =
-      deriv_within-lhopital_zero-nhds_within-Convex
-        (Eventually.mono hdf λ _. DifferentiableAt.differentiable_within_at)
-        (Eventually.mp hg' (
-          Eventually.mono (Convex.sdiff-singleton-Eventually-mem-nhds hs a)
-            λ _ a. in_all λ a''. rw (deriv_within_of_mem-nhds {F = ℝ} {f = _} a) a''))
-        hfa hga
-        (Tendsto.congr'
-          (Eventually.mono (Convex.sdiff-singleton-Eventually-mem-nhds hs a) λ _ a.
-            rw (deriv_within_of_mem-nhds {f = f} a, deriv_within_of_mem-nhds {F = ℝ} {f = _} a)
-              in_refl)
-          hdiv)
-
-mod _ {a : ℝ} {l : Filter ℝ} {f g : ℝ → ℝ} where
-  -- **L'Hôpital's rule** for approaching a real from the right, `deriv` version
-  pub deriv-lhopital_zero-nhds_gt :
-      (hdf : ∀ᶠ (𝓝> a) λ x. DifferentiableAtᵖ ℝ f x) (hg' : ∀ᶠ (𝓝> a) λ x. deriv g x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝> a) (𝓝 𝟘)) (hga : Tendsto g (𝓝> a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝> a) l)
-      → Tendsto (λ x. f x / g x) (𝓝> a) l
-  deriv-lhopital_zero-nhds_gt hdf hg' hfa hga hdiv = rw (← Set.Ici.sdiff_left {a = a}) (
-      deriv-lhopital_zero-nhds_within-Convex (Convex.ici a)
-        (rw (← Set.Ici.sdiff_left {a = a}) at hdf) (rw (← Set.Ici.sdiff_left {a = a}) at hg')
-        (rw (← Set.Ici.sdiff_left {a = a}) at hfa) (rw (← Set.Ici.sdiff_left {a = a}) at hga)
-        (rw (← Set.Ici.sdiff_left {a = a}) at hdiv))
-
-  -- **L'Hôpital's rule** for approaching a real from the left, `deriv` version
-  pub deriv-lhopital_zero-nhds_lt :
-      (hdf : ∀ᶠ (𝓝< a) λ x. DifferentiableAtᵖ ℝ f x) (hg' : ∀ᶠ (𝓝< a) λ x. deriv g x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝< a) (𝓝 𝟘)) (hga : Tendsto g (𝓝< a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝< a) l)
-      → Tendsto (λ x. f x / g x) (𝓝< a) l
-  deriv-lhopital_zero-nhds_lt hdf hg' hfa hga hdiv = rw (← Set.Iic.sdiff_right {a = a}) (
-      deriv-lhopital_zero-nhds_within-Convex (Convex.iic a)
-        (rw (← Set.Iic.sdiff_right {a = a}) at hdf) (rw (← Set.Iic.sdiff_right {a = a}) at hg')
-        (rw (← Set.Iic.sdiff_right {a = a}) at hfa) (rw (← Set.Iic.sdiff_right {a = a}) at hga)
-        (rw (← Set.Iic.sdiff_right {a = a}) at hdiv))
-
-  -- **L'Hôpital's rule** for approaching a real, `deriv` version. This
-  -- does not require anything about the situation at `a`
-  pub deriv-lhopital_zero-nhds_ne :
-      (hdf : ∀ᶠ (𝓝≠ a) λ x. DifferentiableAtᵖ ℝ f x) (hg' : ∀ᶠ (𝓝≠ a) λ x. deriv g x ≢ᵖ 𝟘)
-      (hfa : Tendsto f (𝓝≠ a) (𝓝 𝟘)) (hga : Tendsto g (𝓝≠ a) (𝓝 𝟘))
-      (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝≠ a) l)
-      → Tendsto (λ x. f x / g x) (𝓝≠ a) l
-  deriv-lhopital_zero-nhds_ne hdf hg' hfa hga hdiv = rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) (
-      deriv-lhopital_zero-nhds_within-Convex Convex.univ
-        (rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) at hdf)
-        (rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) at hg')
-        (rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) at hfa)
-        (rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) at hga)
-        (rw (Set.compl-eq-univ-sdiff (｛ a ｝ˢ)) at hdiv))
-
--- **L'Hôpital's rule** for approaching a real, `deriv` version
-pub deriv-lhopital_zero-nhds :
-    {a : ℝ} {l : Filter ℝ} {f g : ℝ → ℝ} (hdf : ∀ᶠ (𝓝 a) λ x. DifferentiableAtᵖ ℝ f x)
-    (hg' : ∀ᶠ (𝓝 a) λ x. deriv g x ≢ᵖ 𝟘) (hfa : Tendsto f (𝓝 a) (𝓝 𝟘)) (hga : Tendsto g (𝓝 a) (𝓝 𝟘))
-    (hdiv : Tendsto (λ x. deriv f x / deriv g x) (𝓝 a) l)
-    → Tendsto (λ x. f x / g x) (𝓝≠ a) l
-deriv-lhopital_zero-nhds hdf hg' hfa hga hdiv =
-    deriv-lhopital_zero-nhds_ne (Eventually.nhds_within_of_Eventually-nhds hdf)
-      (Eventually.nhds_within_of_Eventually-nhds hg') (Tendsto.nhds_within_of_Tendsto-nhds hfa)
-      (Tendsto.nhds_within_of_Tendsto-nhds hga) (Tendsto.nhds_within_of_Tendsto-nhds hdiv)
-
-mod _ {l : Filter ℝ} {f g : ℝ → ℝ} where
-  -- **L'Hôpital's rule** for approaching +∞, `deriv` version
-  pub deriv-lhopital_zero-at_top :
-      (hdf : ∀ᶠ at_top λ (x : ℝ). DifferentiableAtᵖ ℝ f x)
-      (hg' : ∀ᶠ at_top λ (x : ℝ). deriv g x ≢ᵖ 𝟘) (hftop : Tendsto f at_top (𝓝 𝟘))
-      (hgtop : Tendsto g at_top (𝓝 𝟘)) (hdiv : Tendsto (λ (x : ℝ). deriv f x / deriv g x) at_top l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_top l
-  deriv-lhopital_zero-at_top hdf hg' hftop hgtop hdiv =
-      HasDerivAt.lhopital_zero-at_top (Eventually.mono hdf λ _. DifferentiableAt.has_deriv_at)
-        (Eventually.mono hg' λ x h. DifferentiableAt.has_deriv_at (
-          by_contradiction
-            λ n. let hn : deriv g x ≢ 𝟘 = dec h in hn (deriv-zero_of_not-DifferentiableAt n)))
-        hg' hftop hgtop hdiv
-
-  -- **L'Hôpital's rule** for approaching -∞, `deriv` version
-  pub deriv-lhopital_zero-at_bot :
-      (hdf : ∀ᶠ at_bot λ (x : ℝ). DifferentiableAtᵖ ℝ f x)
-      (hg' : ∀ᶠ at_bot λ (x : ℝ). deriv g x ≢ᵖ 𝟘) (hfbot : Tendsto f at_bot (𝓝 𝟘))
-      (hgbot : Tendsto g at_bot (𝓝 𝟘)) (hdiv : Tendsto (λ (x : ℝ). deriv f x / deriv g x) at_bot l)
-      → Tendsto (λ (x : ℝ). f x / g x) at_bot l
-  deriv-lhopital_zero-at_bot hdf hg' hfbot hgbot hdiv =
-      HasDerivAt.lhopital_zero-at_bot (Eventually.mono hdf λ _. DifferentiableAt.has_deriv_at)
-        (Eventually.mono hg' λ x h. DifferentiableAt.has_deriv_at (
-          by_contradiction
-            λ n. let hn : deriv g x ≢ 𝟘 = dec h in hn (deriv-zero_of_not-DifferentiableAt n)))
-        hg' hfbot hgbot hdiv
+    -- Lagrange multipliers theorem. Let `f : ι → E → ℝ` be a finite family of functions. Suppose
+    -- that `φ : E → ℝ` has a local extremum on the set `set_of λ x. ∀ᵖ λ i. f i x ≡ᵖ f i x₀` at
+    -- `x₀`. Suppose that all functions `f i` as well as `φ` are strictly differentiable at `x₀`.
+    -- Then the derivatives `f' i : StrongDual ℝ E` and `φ' : StrongDual ℝ E` are linearly
+    -- dependent.
+    --
+    -- See also `exists_multipliers_of_HasStrictFDerivAt` for a version that states
+    -- existence of Lagrange multipliers `Λ` and `Λ₀` instead of using `¬ LinearIndependent ℝ _`
+    pub linear_dependent_of_HasStrictFDerivAt {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {φ : E → ℝ} {x₀ : E} {φ' : StrongDual ℝ E}
+        {f : ι → E → ℝ} {f' : ι → StrongDual ℝ E}
+        (hextr : IsLocalExtrOn φ (set_of λ x. ∀ᵖ λ (i : ι). f i x ≡ᵖ f i x₀) x₀)
+        (hf' : (i : ι) → HasStrictFDerivAt (f i) (f' i) x₀) (hφ' : HasStrictFDerivAt φ φ' x₀)
+        → ¬ LinearIndependent ℝ (Option.elim' φ' f')
+    unfolding Option.elim'
+    linear_dependent_of_HasStrictFDerivAt {ι} {φ'} {f'} hextr hf' hφ' =
+        nonempty_elim (Nonempty.fintype ι) λ fι.
+          let instance i = fι in
+          obtain₂ (exists_multipliers_of_HasStrictFDerivAt hextr hf' hφ') λ Λ Λ₀ h hli.
+            let g = Fintype.LinearIndependent-iff.0 hli (Option.elim' Λ₀ Λ) (
+              Fintype.sum-Option (λ o. Option.elim' Λ₀ Λ o • Option.elim' φ' f' o)
+              ∙ add_comm _ _
+              ∙ h.1) in
+            h.0 (Prod.mk-eq-zero.1 (fun_ext λ i. g (some i), g none))

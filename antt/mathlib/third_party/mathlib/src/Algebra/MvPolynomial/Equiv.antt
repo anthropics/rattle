@@ -1,2043 +1,1499 @@
 -- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Johan Commelin, Mario Carneiro, Elias Judin
+-- Authors: Johannes Hölzl, Johan Commelin, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalences between polynomial rings
+-- # Multivariate polynomials
 --
--- This file establishes a number of equivalences between polynomial rings,
--- based on equivalences between the underlying types.
+-- This file defines functions for evaluating multivariate polynomials.
+-- These include generically evaluating a polynomial given a valuation of all its variables,
+-- and more advanced evaluations that allow one to map the coefficients to different rings.
 --
--- ## Notation
+-- ### Notation
 --
--- As in other polynomial files, we typically use the notation:
+-- In the definitions below, we use the following notation:
 --
 -- + `σ : Type ℓ` (indexing the variables)
---
 -- + `R : Type ℓ` `CommSemiring R` (the coefficients)
---
 -- + `s : σ →₀ ℕ`, a function from `σ` to `ℕ` which is zero away from a finite set.
---   This will give rise to a monomial in `MvPolynomial σ R` which mathematicians might call X^s.
---
+--   This will give rise to a monomial in `MvPolynomial σ R` which mathematicians might call X^s
 -- + `a : R`
---
 -- + `i : σ`, with corresponding monomial `X i`, often denoted X_i by mathematicians
---
 -- + `p : MvPolynomial σ R`
 --
--- ## Tags
+-- ### Definitions
 --
--- equivalence, isomorphism, morphism, ring hom, hom
+-- * `MvPolynomial.eval₂ f g p` : given a semiring homomorphism f from `R` to another semiring `S₁`,
+--   and a map `g : σ → S₁`, evaluates `p` at this valuation, returning a term of type `S₁`. Note
+--   that `MvPolynomial.eval₂` can be made using `MvPolynomial.eval` and `map` (see below).
+-- * `⟦ MvPolynomial.eval g ⟧ p` : given a map `g : σ → R`, evaluates `p` at this valuation,
+--   returning a term of type `R`
+-- * `MvPolynomial.map· f p` : returns the multivariate polynomial obtained from `p` by the change
+--   of coefficient semiring corresponding to `f`
+-- * `MvPolynomial.aeval· g p` : evaluates the multivariate polynomial obtained from `p` by the
+--   change of coefficient semiring corresponding to `g` (`a` stands for `Algebra`)
 
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
 from mathlib.Algebra.Algebra.Defs use
     Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
-from mathlib.Algebra.Algebra.Equiv use
-    AlgEquiv-equiv_like-coe, AlgEquivClass-to_ring_equiv_class, ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
 from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Hom.IsScalarTower
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_hom_class
-from mathlib.Algebra.Arithmetic.NatCast use has_nat_cast as Nat-has_nat_cast, ℕ↑
-from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_prod
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, ∏◌
-from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-equiv_like-coe
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, map-sum, ∏∈, ∑∈, ∏◌
+from mathlib.Algebra.Divisibility.Hom use map-dvd
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.Basic use mul_left_comm
 from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid, Finsupp-add_zero_class
-from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-pow, map-zero
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, map-add, map-mul, map-one, map-zero
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, MulOne-to_one, add-zero, mul-one, one-mul, pow-add, pow-zero, zero-add
-from mathlib.Algebra.Group.Prod use Prod-add_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_comm, mul_assoc, mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroOneClass-to_mul_zero_class, SemigroupWithZero-to_semigroup, mul-zero
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
-from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, MulOne-to_one, add-zero,
+    mul-one, one-mul, pow-add, pow-one, pow-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use CommMagma-to_mul, Semigroup-to_mul, mul_assoc, mul_comm
+from mathlib.Algebra.Group.Submonoid.BigOperators use prod-mem
+from mathlib.Algebra.Group.Submonoid.Defs use pow-mem, zero-mem
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
+from mathlib.Algebra.GroupWithZero.Basic use zero-pow
+from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, mul-zero, zero-mul
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.MonoidAlgebra.Basic use
+    AddMonoidAlgebra-algebra, AddMonoidAlgebra-algebra_add_monoid_algebra
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_semiring,
+    AddMonoidAlgebra-is_scalar_tower, AddMonoidAlgebra-non_assoc_semiring,
+    AddMonoidAlgebra-non_unital_semiring, AddMonoidAlgebra-semiring
+use mathlib.Algebra.MvPolynomial as Up
 from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.Order.IsBotOne use zero-le
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use le-add_iff_nonneg_right
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_non_unital_comm_semiring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Equiv use ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Equiv.RingEquivClass
+    NonUnitalNonAssocSemiring-to_distrib, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    add-mul, mul-add, mul_zero_class_of_semiring
 from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Defs use IsEmpty, IsEmpty-subsingleton
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.Basic.Logic.Basic use decidable_eq_of_subsingleton
+from mathlib.Basic.SetLike.Basic use SetLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.Unique use PUnit-unique, Unique, Unique-inhabited, Unique-subsingleton
-from mathlib.Core.Classical use classical_eq, not_forall, ifᶜ◌then◌else◌
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use dite-eq_left, ite-eq_left, ite-eq_right
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-from mathlib.Core.Data.Option.Basic use Option-decidable_eq
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use
-    DecidableEq, Unit', default, none-at, some-at, if◌then◌else◌, ◌∘◌, （◌，◌）
-from mathlib.Core.PropLemmas use exists_falseᵖ
-from mathlib.Core.SimpLemmas use ite_congr
-from mathlib.Data.Finset.Defs use Finset-coded, Finset-set_like, Finset-set_like-coe
-from mathlib.Data.Finsupp.Defs use Finsupp-subsingleton, ◌→₀◌
-from mathlib.Data.Fintype.Basic use Unique-fintype
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Set.Defs use ◌''◌
-use mathlib.Data.Set.Operations.Set
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Core.Classical use classical, classical_eq
+from mathlib.Core.Core use False-decidable, ite-eq_left, ite-eq_right
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Core.Prelude use DecidableEq, if◌then◌else◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Core.SimpLemmas use ite-cond_congr
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Data.Finsupp.Defs use ◌→₀◌
+from mathlib.Data.Finsupp.Order use Finsupp-tsub
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast, map-of_nat
+from mathlib.Data.Nat.Init use AtLeastTwo
+from mathlib.Data.Set.Defs use Set, ◌''◌
+use mathlib.Data.Set.Image.Subtype
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, cancel_orders, class_codes, decidables, fins, finsupps,
-    lattices, linear_ordered_monoids, monoid_algebras, naturals, ordered_monoids, polynomials,
-    semirings, sets
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Logic.Equiv.Fin.Basic use
-    fin_succ_equiv, fin_succ_equiv-succ, fin_succ_equiv-zero, fin_succ_equiv_symm_none,
-    fin_succ_equiv_symm_some
-from mathlib.Order.Defs.PartialOrder use le_trans
-from mathlib.Order.Lattice.Nat use Nat-lattice
-from mathlib.Order.TypeTags use WithBot-coded
+    algebra_homs, algebras, basics, complete_lattices, equivs, finsets, finsupps, naturals,
+    semirings, sets, subalgebras, submodules
+from mathlib.Order.BourbakiWitt use ChainCompletePartialOrder-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_antisymm
+from mathlib.Order.RelClasses use subset_trans
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, Option, Subtype, ap, ap₂, by_em, dec, enc, eq-false, fun_ext, fun_ext⁻,
-    in_all, in_eq, in_refl, no_confusion_of_nat, none, obtain, of_false, out_eq, out_false, propext,
-    recode, refl, some, subst, suc, suppose_not, sym, ℕ, ℕ#, ∃, ∃_congr, ∥∥₁_congr, 𝟘, 𝟙, ◌*◌, ◌+◌,
-    ◌^◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
-from std.Equiv use ◌≃◌
+    Coded, El, Subtype, ap, ap₂, by_em, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_ex, in_left,
+    in_refl, is_false, law, obtain, out_eq, out_ex, recode, refl, subst, suc, sym, zero, ℕ, ∃, ∅, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌,
+    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod AddEquiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
-  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
 mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use
-      coeff-dom_congr, comm_alg_equiv, comm_alg_equiv-single-zero,
-      comm_alg_equiv-single-zero-single, curry_alg_equiv-single, dom_congr-single,
-      dom_congr-support, map_alg_equiv_trans, map_alg_hom-single
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff-add, coeff-zero, curry_ring_equiv-single, unique_ring_equiv_symm_apply
+  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff-add, of_coeff
   pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use
-      map_domain_ring_equiv-single, map_ring_equiv_trans
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use
-      curry_alg_equiv, dom_congr, map_alg_equiv, map_alg_hom, unique_alg_equiv
+      map-id, map-map, map-single, map_ring_hom-single
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use map_alg_hom
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_add_equiv, coeff_equiv, curry_add_equiv, curry_ring_equiv, single, single_add_hom,
-      single_zero_ring_hom, unique_ring_equiv
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use
-      map_domain, map_domain_ring_equiv, map_domain_ring_hom, map_ring_equiv
+      coeff_equiv, single, single_add_hom, single_zero_ring_hom
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use map, map_ring_hom
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
       coeff_linear_equiv, lsingle
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map_self_apply
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, mk, symm
-  pub from mathlib.Logic.Equiv.Option.Equiv use option_subtype_ne, option_subtype_ne_symm_apply
-  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-  unfoldable pub from mathlib.Logic.Equiv.Option.Equiv use option_congr
-mod EquivLike where
-  pub from mathlib.Basic.FunLike.Equiv.EquivLike use Injective-comp
-  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases_succ, cases_zero
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-succ
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons-succ, cons-zero
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
+      coe-comp, coe-to_ring_hom, commutes, ext, to_ring_hom-Injective
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use map-adjoin
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
+pub mod Algebra where
+  pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      adjoin-le_iff, map-top, subset-adjoin
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-singleton, prod_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  pub from mathlib.Algebra.Order.Group.Finset.Finset use add-sup
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      coe-sup_of_Nonempty, exists_mem-eq-sup, le-sup, sup, sup-image, sup-le_iff
-  pub from mathlib.Data.Finset.Max.Finset use max-eq-sup-coe
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use filter_map, map
-  unfoldable pub from mathlib.Data.Finset.Max.Finset use max
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod_congr, sum-eq-zero, sum_congr
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-eq-zero
+  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use antisymm
 
 mod Finsupp where
   pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      prod, prod-pow, prod-single_index, sum-add_index, sum-emb_domain, sum-single_index
-  pub from mathlib.Algebra.BigOperators.Finsupp.Fin.Finsupp use sum-cons
+      prod-add_index, prod-pow, prod-single_index, prod-zero_index, sum-add_index,
+      sum-map_range_index, sum-single_index, sum-zero_index
   pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      comap_domain-single, comap_domain-single_of_not_mem-range, comap_domain-zero, map_domain,
-      sum_elim, sum_finsupp_add_equiv_prod_finsupp_apply
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      decidable_eq, emb_domain, ext_iff, on_finset_support, zero_apply
-  pub from mathlib.Data.Finsupp.Fin.Finsupp use
-      cons, cons-succ, cons-tail, cons-zero, tail, tail-cons, tail_apply
-  pub from mathlib.Data.Finsupp.Option.Finsupp use
-      emb_domain-some-none, option_elim, option_elim_apply_eq_elim, option_elim_apply_none,
-      prod-Option_index, some, some-add, some-emb_domain-some, some-option_elim, some-single-none,
-      some_apply
-  pub from mathlib.Data.Finsupp.Single.Finsupp use
-      Unique-single, Unique-single-eq_iff, single-eq_same
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use
-      map_range-add_equiv, single_add_hom, unique_add_equiv
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      curry, curry_add_equiv, curry_equiv, sum_finsupp_add_equiv_prod_finsupp,
-      sum_finsupp_equiv_prod_finsupp
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, map_range-equiv, on_finset
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single, unique_equiv
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod, sum
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
   unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
 
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp_iff'
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq'
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
 
 mod Multiset where
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map
   unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter_map
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
 
 pub mod MvPolynomial where
   pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-C, AlgHom-ext, AlgHom-ext', C_1, C·, RingHom-ext', algebra_map-eq, algebra_map_apply,
-      coeff-C-mul, coeff-monomial, coeff_add_monoid_hom-map-add', ext, ext_iff, induction_on',
-      is_id, mem-support_iff, monomial-eq, monomial·, support, support-Nonempty, support-eq-empty
-  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
-      degree_of, degree_of-eq-sup, degree_of-rename_of_Injective, degree_of-zero, le-total_degree,
-      total_degree-zero
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval-C, aeval-X, aeval-monomial, aeval_tower, aeval_tower-C, aeval_tower-X,
-      aeval_tower-algebra_map, aeval·, coe-eval₂_hom, eval-C, eval-X, eval₂-C, eval₂-X, eval₂-add,
-      eval₂-monomial, eval₂-mul, eval₂-pow, eval₂_hom-C, eval₂_hom-X', map-X, map-id, map·
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
-      rename, rename-C, rename-Injective, rename-X, rename_equiv, rename_equiv_apply, rename·
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X, monomial
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use total_degree
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval, eval, eval₂, eval₂_hom, map, map_alg_hom
+      AlgHom-C, AlgHom-ext, C-dvd_iff_dvd-coeff, C-mul-monomial, C_0, C_apply, C_inj, C·,
+      Disjoint-support-monomial, RingHom-ext', X-pow-eq-monomial, adjoin-range-X, algebra_map_apply,
+      as_sum, coeff-C, coeff-monomial, coeff-mul-X', coeff-zero-C, coeffs-C, coeffs-add,
+      coeffs-mul-X, coeffs_in, constant_coeff-C, constant_coeff-X, ext_iff, induction_on,
+      induction_on', induction_on'', mem-coeffs_in_iff_coeffs-subset, mem-support_iff,
+      monomial-add_induction_on, monomial-single-add, monomial·, not_mem-support_iff, smul-eq-C-mul
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
+      C, X, coeffs, constant_coeff, monomial, support
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use zero-add
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Cast.WithTop.Nat use cast-WithBot
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use
+      comp, ext, fun_like, id, map-add, map-mul, map-one, map-zero, to_monoid_hom-eq-coe
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
 
-mod Option where
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use subset-univ, union-subset_iffᵖ
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, preimage-range, range-comp
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iffᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use union
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      AlgHom-ext, AlgHom-ext', aeval-AlgHom_apply, aeval-C, aeval-X, aeval_tower-C, aeval_tower-X,
-      aeval·, algebra_map_apply
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C, C-mul-X-pow-eq-monomial, X, coded, coeff, coeff-monomial, induction_on, mem-support_iff,
-      monomial·, support, support-Nonempty
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-C-mul, coeff-C-mul-X-pow, coeff-add
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree-zero
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval-C, eval-X, eval₂, eval₂-C, eval₂-X, eval₂-add, eval₂-monomial, eval₂-mul, eval₂-pow, map,
-      map-C, map-X
-  pub from mathlib.Algebra.Polynomial.Monomial.Polynomial use RingHom-ext'
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, aeval_tower, c_alg_hom, eval₂_alg_hom, map_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use sum
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use degree, nat_degree
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval, eval_ring_hom, eval₂_add_monoid_hom, eval₂_ring_hom, eval₂_ring_hom', map_ring_hom
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Subsemiring where
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use subset-closure
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy
 
 mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective
-  unfoldable pub from mathlib.Core.Core.Sum use ctor_idx
-
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default
-
-mod WithBot where
-  pub from mathlib.Order.TypeTags.WithBot use some
-  pub from mathlib.Order.WithBot.WithBot use unbot_d, unbot_d-coe
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
 mod Root where
-  pub from mathlib.Logic.Equiv.Fin.Basic use fin_succ_equiv
+  pub from mathlib.Data.Nat.Cast.Basic use map-of_nat
 
 pub mod MvPolynomial where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (σ : Type κ) ⦃cσ : Coded σ⦄
-      ⦃uqσ : Unique σ⦄ where
-    pub unique_alg_equiv-right_inv : (p : R [X])
-        → eval₂ Polynomial.C (λ (_ : σ). 𝐗) (Polynomial.eval₂ C (MvPolynomial.X default) p) ≐ p
-    unique_alg_equiv-right_inv p =
-        let X = MvPolynomial.X default in
-        let E = eval₂ Polynomial.C λ _. 𝐗 in
-        in_eq (
-          Polynomial.induction_on {motive = λ x. E (Polynomial.eval₂ C X x) ≡ x} p
-            (λ a. ap E (Polynomial.eval₂-C _ X) ∙ eval₂-C _ _ a)
-            (λ _ _ hp hq. ap E (Polynomial.eval₂-add _ X) ∙ eval₂-add _ _ ∙ ap₂ ◌+◌ hp hq)
-            λ k a _.
-              ap E (
-                Polynomial.eval₂-mul _ X
-                ∙ ap₂ ◌*◌ (Polynomial.eval₂-C _ X)
-                    (Polynomial.eval₂-pow _ X _ ∙ ap (◌^ (k + 1)) (Polynomial.eval₂-X _ X)))
-              ∙ eval₂-mul _ _
-              ∙ ap₂ ◌*◌ (eval₂-C _ _ a) (eval₂-pow _ _ ∙ ap (◌^ (k + 1)) (eval₂-X _ _ default)))
+  -- Evaluate a polynomial `p` given a valuation `g` of all the variables
+  -- and a ring hom `f` from the scalar ring to the target
+  unfoldable pub eval₂ {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃sR : CommSemiring R⦄
+      ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) (g : σ → S₁) (p : MvPolynomial σ R)
+      → S₁
+  eval₂ f g p = Finsupp.sum p.coeff λ s a. ⟦ f ⟧ a * Finsupp.prod s λ n e. g n ^ e
 
-    -- The algebra isomorphism between multivariable polynomials indexed by a type with a unique
-    -- element and polynomials over the ground ring.
-    unfoldable pub unique_alg_equiv : MvPolynomial σ R ≃ₐ⟨ R ⟩ R [X]
-    unfolding DFunLike.coe eval₂_hom Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_ring_hom
-    unique_alg_equiv = record {
-      to_equiv =
-          Equiv.mk (eval₂ Polynomial.C λ _. 𝐗) (Polynomial.eval₂ C (X default))
-            (let x = X {R = R} {σ = σ} default in
-              dec (enc (
-                is_id (RingHom.comp (Polynomial.eval₂_ring_hom C x) (eval₂_hom Polynomial.C λ _. 𝐗))
-                  (RingHom.ext
-                    λ a. ap (Polynomial.eval₂ C x) (eval₂-C _ _ a) ∙ Polynomial.eval₂-C _ x)
-                  λ i.
-                    ap (Polynomial.eval₂ C x) (eval₂-X _ _ i)
-                    ∙ Polynomial.eval₂-X _ x
-                    ∙ ap X (sym (Unique.eq_default i)))))
-            (in_all unique_alg_equiv-right_inv);
-      map_mul'' = λ x x'. in_eq (eval₂-mul Polynomial.C λ _. 𝐗);
-      map_add'' = λ x x'. in_eq (eval₂-add Polynomial.C λ _. 𝐗);
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ}
+      ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ where
+    pub eval₂-eq_1 : (f : R →+* S₁) (g : σ → S₁) (p : MvPolynomial σ R)
+        → eval₂ f g p ≡ Finsupp.sum p.coeff λ s a. ⟦ f ⟧ a * Finsupp.prod s λ n e. g n ^ e
+    unfolding eval₂
+    eval₂-eq_1 f g p = refl
+
+    pub eval₂-eq : (g : R →+* S₁) (X : σ → S₁) (f : MvPolynomial σ R)
+        → eval₂ g X f ≡ ∑∈ (support f) λ d. ⟦ g ⟧ (⟦ f.coeff ⟧ d) * ∏∈ d.support λ i. X i ^ ⟦ d ⟧ i
+    unfolding Finset.prod Finset.sum Finsupp.prod Finsupp.sum Multiset.sum eval₂ support
+    eval₂-eq g X f = refl
+
+    pub eval₂-eq' : ⦃ftσ : Fintype σ⦄ (g : R →+* S₁) (X : σ → S₁) (f : MvPolynomial σ R)
+        → eval₂ g X f ≡ ∑∈ (support f) λ d. ⟦ g ⟧ (⟦ f.coeff ⟧ d) * ∏ λ (i : σ). X i ^ ⟦ d ⟧ i
+    unfolding Finsupp.sum eval₂ support
+    eval₂-eq' g X f =
+        Finset.sum_congr refl λ x _. ap (λ t. ⟦ g ⟧ (⟦ f.coeff ⟧ x) * t) (Finsupp.prod-pow x X)
+
+    pub eval₂-zero : (f : R →+* S₁) (g : σ → S₁) → eval₂ f g 𝟘 ≡ 𝟘
+    unfolding AddMonoidAlgebra.coeff_equiv eval₂
+    eval₂-zero f g = Finsupp.sum-zero_index
+
+    pub eval₂-add : {p q : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁)
+        → eval₂ f g (p + q) ≡ eval₂ f g p + eval₂ f g q
+    unfolding AddMonoidAlgebra.coeff_equiv eval₂
+    eval₂-add f g =
+        Finsupp.sum-add_index ⦃dα = λ x y. Classical.prop_decidable _⦄
+          (λ b _. rw (RingHom.map-zero f, zero-mul) refl)
+          λ b _ b₁ b₂. rw (RingHom.map-add f, add-mul {R = S₁}) refl
+
+    pub eval₂-monomial : {a : R} {s : σ →₀ ℕ} (f : R →+* S₁) (g : σ → S₁)
+        → eval₂ f g (monomial· s a) ≡ ⟦ f ⟧ a * Finsupp.prod s λ n e. g n ^ e
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom eval₂ monomial
+    eval₂-monomial f g = Finsupp.sum-single_index (rw (RingHom.map-zero f) (zero-mul _))
+
+    pub eval₂-C : (f : R →+* S₁) (g : σ → S₁) (a : R) → eval₂ f g (C· a) ≡ ⟦ f ⟧ a
+    eval₂-C f g a = rw (C_apply, eval₂-monomial f g, Finsupp.prod-zero_index, mul-one (⟦ f ⟧ a))
+
+    pub eval₂-one : (f : R →+* S₁) (g : σ → S₁) → eval₂ f g 𝟙 ≡ 𝟙
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle Finsupp.single
+        Finsupp.single_add_hom C monomial
+    eval₂-one f g = eval₂-C f g 𝟙 ∙ RingHom.map-one f
+
+    pub eval₂-nat_cast : (f : R →+* S₁) (g : σ → S₁) (n : ℕ) → eval₂ f g (ℕ↑ n) ≡ ℕ↑ n
+    eval₂-nat_cast f g n =
+        sym (ap (eval₂ f g) (map-nat_cast C n)) ∙ eval₂-C f g (ℕ↑ n) ∙ map-nat_cast f n
+
+    pub eval₂-of_nat :
+        (f : R →+* S₁) (g : σ → S₁) (n : ℕ) ⦃altn : AtLeastTwo n⦄ → eval₂ f g (ℕ↑ n) ≡ ℕ↑ n
+    eval₂-of_nat f g n = eval₂-nat_cast _ _ _
+
+    pub eval₂-X : (f : R →+* S₁) (g : σ → S₁) (n : σ) → eval₂ f g (X n) ≡ g n
+    unfolding X
+    eval₂-X f g n = rw (eval₂-monomial f g, RingHom.map-one f,
+        one-mul (Finsupp.prod {M = ℕ} (Finsupp.single n 1) λ m e. g m ^ e),
+        Finsupp.prod-single_index (pow-zero (g n)), pow-one (g n))
+
+    pub eval₂-X-pow : (f : R →+* S₁) (g : σ → S₁) {s : σ} {n : ℕ} → eval₂ f g (X s ^ n) ≡ g s ^ n
+    eval₂-X-pow f g {s} = rw (X-pow-eq-monomial, eval₂-monomial f g, map-one f, one-mul,
+        Finsupp.prod-single_index (pow-zero (g s)))
+
+    pub eval₂-mul-monomial : {p : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁) {s : σ →₀ ℕ} {a : R}
+        → eval₂ f g (p * monomial· s a) ≡ eval₂ f g p * ⟦ f ⟧ a * Finsupp.prod s λ n e. g n ^ e
+    unfolding X
+    eval₂-mul-monomial {p} f g {s} {a} =
+        induction_on
+          {motive = λ q.
+            (t : σ →₀ ℕ) (b : R)
+            → eval₂ f g (q * monomial· t b) ≡ eval₂ f g q * ⟦ f ⟧ b * Finsupp.prod t λ n e. g n ^ e}
+          p
+          (λ c t b.
+            ap (eval₂ f g) C-mul-monomial
+            ∙ eval₂-monomial f g
+            ∙ ap (◌* Finsupp.prod t λ n e. g n ^ e) (RingHom.map-mul f c b)
+            ∙ sym (ap (λ z. z * ⟦ f ⟧ b * Finsupp.prod t λ n e. g n ^ e) (eval₂-C f g c)))
+          (λ q r hq hr t b.
+            ap (eval₂ f g) (add-mul q r (monomial· t b))
+            ∙ eval₂-add f g
+            ∙ ap₂ ◌+◌ (hq t b) (hr t b)
+            ∙ sym (
+                ap (λ z. z * ⟦ f ⟧ b * Finsupp.prod t λ n e. g n ^ e) (eval₂-add f g)
+                ∙ ap (◌* Finsupp.prod t λ n e. g n ^ e) (add-mul _ _ _)
+                ∙ add-mul _ _ _))
+          (λ q n h t b.
+            let st : q * X n * monomial· t b ≡ q * monomial· (Finsupp.single n 1 + t) b =
+              mul_assoc q (X n) (monomial· t b)
+              ∙ ap (q *◌) (sym (monomial-single-add ∙ ap (◌* monomial· t b) (pow-one (X n)))) in
+            let padd : Finsupp.prod {M = ℕ} (Finsupp.single n 1 + t) (λ m e. g m ^ e)
+                ≡ Finsupp.prod {M = ℕ} (Finsupp.single n 1) (λ m e. g m ^ e)
+                  * Finsupp.prod t (λ m e. g m ^ e) =
+              Finsupp.prod-add_index ⦃dα = classical_eq⦄ {h = λ m e. g m ^ e} (λ _ _. pow-zero _)
+                λ _ _. pow-add _ in
+            ap (eval₂ f g) st
+            ∙ h (Finsupp.single n 1 + t) b
+            ∙ ap (eval₂ f g q * ⟦ f ⟧ b *◌) padd
+            ∙ mul_assoc _ _ _
+            ∙ ap (eval₂ f g q *◌) (
+                mul_left_comm (⟦ f ⟧ b) (Finsupp.prod {M = ℕ} (Finsupp.single n 1) λ m e. g m ^ e)
+                  (Finsupp.prod t λ m e. g m ^ e))
+            ∙ sym (
+                ap (λ z. z * ⟦ f ⟧ b * Finsupp.prod t λ m e. g m ^ e)
+                  (h (Finsupp.single n 1) 𝟙
+                    ∙ ap
+                        (λ w.
+                          eval₂ f g q
+                          * w
+                          * Finsupp.prod {M = ℕ} (Finsupp.single n 1) λ m e. g m ^ e)
+                        (RingHom.map-one f)
+                    ∙ ap (◌* Finsupp.prod {M = ℕ} (Finsupp.single n 1) λ m e. g m ^ e) (mul-one _))
+                ∙ mul_assoc _ _ _
+                ∙ mul_assoc _ _ _))
+          s a
+
+    pub eval₂-mul-C : {a : R} {p : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁)
+        → eval₂ f g (p * C· a) ≡ eval₂ f g p * ⟦ f ⟧ a
+    unfolding DFunLike.coe C
+    eval₂-mul-C f g = eval₂-mul-monomial f g ∙ rw (Finsupp.prod-zero_index, mul-one) refl
+
+    pub eval₂-mul : {q : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁) {p : MvPolynomial σ R}
+        → eval₂ f g (p * q) ≡ eval₂ f g p * eval₂ f g q
+    unfolding X
+    eval₂-mul {q} f g {p} = out_eq (
+        induction_on {motive = λ r. El (eval₂ f g (p * r) ≡ᵖ eval₂ f g p * eval₂ f g r)} q
+          (λ c. in_eq (eval₂-mul-C f g ∙ ap (eval₂ f g p *◌) (sym (eval₂-C f g c))))
+          (λ r t hr ht. in_eq (
+            ap (eval₂ f g) (mul-add p r t)
+            ∙ eval₂-add f g
+            ∙ ap₂ ◌+◌ (out_eq hr) (out_eq ht)
+            ∙ sym (ap (eval₂ f g p *◌) (eval₂-add f g) ∙ mul-add _ _ _)))
+          λ r n h. in_eq (
+            ap (eval₂ f g) (sym (mul_assoc p r (monomial· (Finsupp.single n 1) 𝟙)))
+            ∙ eval₂-mul-monomial f g
+            ∙ ap (λ z. z * ⟦ f ⟧ 𝟙 * Finsupp.prod {M = ℕ} (Finsupp.single n 1) λ k e. g k ^ e)
+                (out_eq h)
+            ∙ mul_assoc _ _ _
+            ∙ mul_assoc _ _ _
+            ∙ sym (ap (eval₂ f g p *◌) (eval₂-mul-monomial f g ∙ mul_assoc _ _ _))))
+
+    pub eval₂-mul-eq-zero_of_left :
+        {p q : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁) (hp : eval₂ f g p ≡ 𝟘)
+        → eval₂ f g (p * q) ≡ 𝟘
+    eval₂-mul-eq-zero_of_left f g hp = rw (eval₂-mul f g, hp) (zero-mul _)
+
+    pub eval₂-mul-eq-zero_of_right :
+        {p q : MvPolynomial σ R} (f : R →+* S₁) (g : σ → S₁) (hq : eval₂ f g q ≡ 𝟘)
+        → eval₂ f g (p * q) ≡ 𝟘
+    eval₂-mul-eq-zero_of_right f g hq = rw (eval₂-mul f g, hq) (mul-zero _)
+
+  pub eval₂-pow {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) (g : σ → S₁)
+      {p : MvPolynomial σ R} {n : ℕ}
+      → eval₂ f g (p ^ n) ≡ eval₂ f g p ^ n
+  eval₂-pow f g {p} {n = zero} = rw (pow-zero p, pow-zero (eval₂ f g p)) (eval₂-one f g)
+  eval₂-pow f g {p} {n = suc m} = rw (pow-add p m 1, pow-one p, pow-add (eval₂ f g p) m 1,
+      pow-one (eval₂ f g p), eval₂-mul f g, eval₂-pow f g {p = p} {n = m})
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ where
+      -- `eval₂` as a `RingHom`.
+      unfoldable pub eval₂_hom : (f : R →+* S₁) (g : σ → S₁) → MvPolynomial σ R →+* S₁
+      eval₂_hom f g = record {
+        to_monoid_hom = record {
+          to_one_hom = record { to_fun = eval₂ f g; map_one'' = in_eq (eval₂-one f g) };
+          map_mul'' = λ x x'. in_eq (eval₂-mul f g);
+        };
+        map_zero'' = in_eq (eval₂-zero f g);
+        map_add'' = λ x x'. in_eq (eval₂-add f g);
+      }
+
+      pub eval₂-dvd : (f : R →+* S₁) (g : σ → S₁) {p q : MvPolynomial σ R} (h : p ∣ q)
+          → eval₂ f g p ∣ eval₂ f g q
+      unfolding DFunLike.coe Finsupp.sum eval₂ eval₂_hom
+      eval₂-dvd f g h = map-dvd (eval₂_hom f g) h
+
+      pub coe-eval₂_hom : (f : R →+* S₁) (g : σ → S₁) → ⟦ eval₂_hom f g ⟧ ≡ eval₂ f g
+      unfolding DFunLike.coe Finsupp.sum eval₂ eval₂_hom
+      coe-eval₂_hom f g = refl
+
+      pub eval₂_hom_congr : {f₁ f₂ : R →+* S₁} {g₁ g₂ : σ → S₁} {p₁ p₂ : MvPolynomial σ R}
+          → f₁ ≡ f₂
+          → g₁ ≡ g₂
+          → p₁ ≡ p₂
+          → ⟦ eval₂_hom f₁ g₁ ⟧ p₁ ≡ ⟦ eval₂_hom f₂ g₂ ⟧ p₂
+      eval₂_hom_congr h₁ h₂ h₃ = rw (h₁, h₂, h₃) refl
+
+      pub eval₂_hom-C : (f : R →+* S₁) (g : σ → S₁) (r : R) → ⟦ eval₂_hom f g ⟧ (C· r) ≡ ⟦ f ⟧ r
+      unfolding DFunLike.coe eval₂ eval₂_hom
+      eval₂_hom-C f g r = eval₂-C f g r
+
+      pub eval₂_hom-X' : (f : R →+* S₁) (g : σ → S₁) (i : σ) → ⟦ eval₂_hom f g ⟧ (X i) ≡ g i
+      unfolding DFunLike.coe eval₂ eval₂_hom
+      eval₂_hom-X' f g i = eval₂-X f g i
+
+    mod _ {κ μ ν} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν}
+        ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄ where
+      pub comp-eval₂_hom : (f : R →+* S₁) (g : σ → S₁) (φ : S₁ →+* S₂)
+          → RingHom.comp φ (eval₂_hom f g) ≡ eval₂_hom (RingHom.comp φ f) λ i. ⟦ φ ⟧ (g i)
+      unfolding DFunLike.coe eval₂_hom
+      comp-eval₂_hom f g φ =
+          RingHom-ext' (RingHom.ext λ a. rw (eval₂-C, eval₂-C) refl) λ i. rw (eval₂-X, eval₂-X) refl
+
+      pub map-eval₂_hom : (f : R →+* S₁) (g : σ → S₁) (φ : S₁ →+* S₂) (p : MvPolynomial σ R)
+          → ⟦ φ ⟧ (⟦ eval₂_hom f g ⟧ p)
+            ≡ ⟦ eval₂_hom (RingHom.comp φ f) (λ (i : σ). ⟦ φ ⟧ (g i)) ⟧ p
+      unfolding DFunLike.coe
+      map-eval₂_hom f g φ p = rw (← comp-eval₂_hom f g φ) refl
+
+      pub hom-eval₂ : (p : MvPolynomial σ R) (f : R →+* S₁) (φ : S₁ →+* S₂) (g : σ → S₁)
+          → ⟦ φ ⟧ (eval₂ f g p) ≡ eval₂ (RingHom.comp φ f) (λ i. ⟦ φ ⟧ (g i)) p
+      unfolding DFunLike.coe eval₂ eval₂_hom
+      hom-eval₂ p f φ g = map-eval₂_hom f g φ p
+
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ where
+      pub eval₂_hom-monomial : (f : R →+* S₁) (g : σ → S₁) (d : σ →₀ ℕ) (r : R)
+          → ⟦ eval₂_hom f g ⟧ (monomial· d r) ≡ ⟦ f ⟧ r * Finsupp.prod d λ i k. g i ^ k
+      unfolding DFunLike.coe eval₂_hom
+      eval₂_hom-monomial f g d r = eval₂-monomial f g
+
+      pub eval₂_hom-smul : (f : R →+* S₁) (g : σ → S₁) (r : R) (P : MvPolynomial σ R)
+          → ⟦ eval₂_hom f g ⟧ (r • P) ≡ ⟦ f ⟧ r • ⟦ eval₂_hom f g ⟧ P
+      unfolding DFunLike.coe eval₂_hom
+      eval₂_hom-smul f g r P = rw (smul-eq-C-mul P r, eval₂-mul f g, eval₂-C f g) refl
+
+      pub eval₂-comp_left {ν} :
+          {S₂ : Type ν} ⦃cS₂ : Coded S₂⦄ ⦃sS₂ : CommSemiring S₂⦄ (k : S₁ →+* S₂) (f : R →+* S₁)
+          (g : σ → S₁) (p : MvPolynomial σ R)
+          → ⟦ k ⟧ (eval₂ f g p) ≡ eval₂ (RingHom.comp k f) (⟦ k ⟧ ∘ g) p
+      unfolding DFunLike.coe
+      eval₂-comp_left k f g p =
+          induction_on {motive = λ q. ⟦ k ⟧ (eval₂ f g q) ≡ eval₂ (RingHom.comp k f) (⟦ k ⟧ ∘ g) q}
+            p (λ a. rw (eval₂-C f g, eval₂-C (RingHom.comp k f) (⟦ k ⟧ ∘ g)) refl)
+            (λ a b ha hb.
+              rw
+                (eval₂-add f g, RingHom.map-add k, eval₂-add (RingHom.comp k f) (⟦ k ⟧ ∘ g), ha, hb)
+                refl)
+            λ a n ha.
+              rw (eval₂-mul f g, RingHom.map-mul k, eval₂-mul (RingHom.comp k f) (⟦ k ⟧ ∘ g),
+                  eval₂-X f g, eval₂-X (RingHom.comp k f) (⟦ k ⟧ ∘ g), ha)
+                refl
+
+    pub eval₂_eta {κ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ (p : MvPolynomial σ R) → eval₂ C X p ≡ p
+    eval₂_eta p =
+        let c = C in
+        let x = X in
+        induction_on {motive = λ q. eval₂ c x q ≡ q} p (eval₂-C c x)
+          (λ a b ha hb. eval₂-add c x ∙ ap₂ ◌+◌ ha hb)
+          λ a n ha. eval₂-mul c x ∙ ap₂ ◌*◌ ha (eval₂-X c x n)
+
+    pub eval₂_congr {κ μ} :
+        {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ {p : MvPolynomial σ R} (f : R →+* S₁) (g₁ g₂ : σ → S₁)
+        (h : (i : σ) (c : σ →₀ ℕ) → i ∈ c.support → ⟦ p.coeff ⟧ c ≢ 𝟘 → g₁ i ≡ g₂ i)
+        → eval₂ f g₁ p ≡ eval₂ f g₂ p
+    unfolding Finsupp.prod Finsupp.sum eval₂
+    eval₂_congr f g₁ g₂ h = Finset.sum_congr refl λ c hc.
+        ap (◌*◌ _)
+          (Finset.prod_congr refl λ i hi. ap (◌^ ⟦ c ⟧ i) (h i c hi (Finsupp.mem-support_iff.0 hc)))
+
+    mod _ {κ μ ν} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν}
+        ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁)
+        (g : σ → S₁) where
+      pub eval₂-sum : (s : Finset S₂) (p : S₂ → MvPolynomial σ R)
+          → eval₂ f g (∑∈ s p) ≡ ∑∈ s λ x. eval₂ f g (p x)
+      unfolding DFunLike.coe Finset.sum eval₂ eval₂_hom
+      eval₂-sum s p = map-sum (eval₂_hom f g) p s
+
+      pub eval₂-prod : (s : Finset S₂) (p : S₂ → MvPolynomial σ R)
+          → eval₂ f g (∏∈ s p) ≡ ∏∈ s λ x. eval₂ f g (p x)
+      unfolding DFunLike.coe eval₂_hom
+      eval₂-prod s p = map-prod (eval₂_hom f g) p s
+
+      pub eval₂_assoc : (q : S₂ → MvPolynomial σ R) (p : MvPolynomial S₂ R)
+          → eval₂ f (λ t. eval₂ f g (q t)) p ≡ eval₂ f g (eval₂ C q p)
+      unfolding DFunLike.coe eval₂_hom
+      eval₂_assoc q p = sym (
+          eval₂-comp_left (eval₂_hom f g) C q p
+          ∙ ap (λ k. eval₂ k (λ t. eval₂ f g (q t)) p) (RingHom.ext (eval₂-C f g)))
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
+    -- Evaluate a polynomial `p` given a valuation `f` of all the variables
+    unfoldable pub eval : (f : σ → R) → MvPolynomial σ R →+* R
+    eval f = eval₂_hom (RingHom.id R) f
+
+    pub eval-eq : (X : σ → R) (f : MvPolynomial σ R)
+        → ⟦ eval X ⟧ f ≡ ∑∈ (support f) λ d. ⟦ f.coeff ⟧ d * ∏∈ d.support λ i. X i ^ ⟦ d ⟧ i
+    unfolding DFunLike.coe Finset.prod Finsupp.prod Finsupp.sum Multiset.foldr Multiset.map eval
+        eval₂ eval₂_hom support
+    eval-eq X f = refl
+
+    pub eval-eq' : ⦃ftσ : Fintype σ⦄ (X : σ → R) (f : MvPolynomial σ R)
+        → ⟦ eval X ⟧ f ≡ ∑∈ (support f) λ d. ⟦ f.coeff ⟧ d * ∏ λ (i : σ). X i ^ ⟦ d ⟧ i
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-eq' X f = eval₂-eq' (RingHom.id R) X f
+
+    pub eval-monomial : {a : R} {s : σ →₀ ℕ} {f : σ → R}
+        → ⟦ eval f ⟧ (monomial· s a) ≡ a * Finsupp.prod s λ n e. f n ^ e
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-monomial {f} = eval₂-monomial (RingHom.id R) f
+
+    pub eval-C : {f : σ → R} (a : R) → ⟦ eval f ⟧ (C· a) ≡ a
+    unfolding DFunLike.coe Finset.sum eval eval₂_hom
+    eval-C {f} a = eval₂-C (RingHom.id R) f a
+
+    pub eval-X : {f : σ → R} (n : σ) → ⟦ eval f ⟧ (X n) ≡ f n
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-X {f} n = eval₂-X (RingHom.id R) f n
+
+    pub eval-of_nat : {f : σ → R} (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ⟦ eval f ⟧ (ℕ↑ n) ≡ ℕ↑ n
+    eval-of_nat n = Root.map-of_nat _ _
+
+    pub smul-eval :
+        (x : σ → R) (p : MvPolynomial σ R) (s : R) → ⟦ eval x ⟧ (s • p) ≡ s * ⟦ eval x ⟧ p
+    smul-eval x p s = rw (smul-eq-C-mul p s, RingHom.map-mul (eval x), eval-C s) refl
+
+    pub eval-add :
+        {p q : MvPolynomial σ R} {f : σ → R} → ⟦ eval f ⟧ (p + q) ≡ ⟦ eval f ⟧ p + ⟦ eval f ⟧ q
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-add {f} = eval₂-add (RingHom.id R) f
+
+    pub eval-mul :
+        {p q : MvPolynomial σ R} {f : σ → R} → ⟦ eval f ⟧ (p * q) ≡ ⟦ eval f ⟧ p * ⟦ eval f ⟧ q
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-mul {f} = eval₂-mul (RingHom.id R) f
+
+    pub eval-pow :
+        {p : MvPolynomial σ R} {f : σ → R} (n : ℕ) → ⟦ eval f ⟧ (p ^ n) ≡ ⟦ eval f ⟧ p ^ n
+    unfolding DFunLike.coe eval eval₂_hom
+    eval-pow {f} n = eval₂-pow (RingHom.id R) f
+
+    pub eval-sum {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → MvPolynomial σ R) (g : σ → R)
+        → ⟦ eval g ⟧ (∑∈ s f) ≡ ∑∈ s λ i. ⟦ eval g ⟧ (f i)
+    eval-sum s f g = map-sum _ _ _
+
+    pub eval-prod {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → MvPolynomial σ R) (g : σ → R)
+        → ⟦ eval g ⟧ (∏∈ s f) ≡ ∏∈ s λ i. ⟦ eval g ⟧ (f i)
+    eval-prod s f g = map-prod _ _ _
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
+    pub eval_assoc {μ} :
+        {τ : Type μ} ⦃cτ : Coded τ⦄ (f : σ → MvPolynomial τ R) (g : τ → R) (p : MvPolynomial σ R)
+        → ⟦ eval (⟦ eval g ⟧ ∘ f) ⟧ p ≡ ⟦ eval g ⟧ (eval₂ C f p)
+    unfolding DFunLike.coe eval eval₂_hom
+    eval_assoc f g p =
+        rw (eval₂-comp_left (eval g) C f p) (ap (λ φ. eval₂ φ (⟦ eval g ⟧ ∘ f) p) (sym h))
+      where
+        h : RingHom.comp (eval g) C ≡ RingHom.id R
+        h = RingHom.ext eval-C
+
+    pub eval₂-id : {g : σ → R} (p : MvPolynomial σ R) → eval₂ (RingHom.id R) g p ≡ ⟦ eval g ⟧ p
+    unfolding DFunLike.coe Finset.sum Finsupp.sum eval eval₂ eval₂_hom
+    eval₂-id p = refl
+
+    pub eval-eval₂ {μ ν} :
+        {S : Type μ} ⦃cS : Coded S⦄ {τ : Type ν} ⦃cτ : Coded τ⦄ ⦃sS : CommSemiring S⦄ {x : τ → S}
+        (f : R →+* MvPolynomial τ S) (g : σ → MvPolynomial τ S) (p : MvPolynomial σ R)
+        → ⟦ eval x ⟧ (eval₂ f g p) ≡ eval₂ (RingHom.comp (eval x) f) (λ s. ⟦ eval x ⟧ (g s)) p
+    unfolding DFunLike.coe
+    eval-eval₂ {S} {x} f g p =
+        let e = eval x in
+        let F = RingHom.comp e f in
+        let G : σ → S = λ s. ⟦ e ⟧ (g s) in
+        induction_on {motive = λ q. ⟦ e ⟧ (eval₂ f g q) ≡ eval₂ F G q} p
+          (λ a.
+            ap (λ y. ⟦ eval x ⟧ y) (eval₂-C f g a)
+            ∙ sym (eval₂-C (RingHom.comp (eval x) f) (λ s. ⟦ eval x ⟧ (g s)) a))
+          (λ a b ha hb.
+            ap (λ y. ⟦ e ⟧ y) (eval₂-add f g)
+            ∙ RingHom.map-add e _ _
+            ∙ ap₂ ◌+◌ ha hb
+            ∙ sym (eval₂-add F G))
+          λ a n ha.
+            ap (λ y. ⟦ e ⟧ y) (eval₂-mul f g)
+            ∙ RingHom.map-mul e _ _
+            ∙ ap₂ ◌*◌ ha (ap (λ y. ⟦ e ⟧ y) (eval₂-X f g n) ∙ sym (eval₂-X F G n))
+            ∙ sym (eval₂-mul F G)
+
+  -- `map f p` maps a polynomial `p` across a ring hom `f`
+  unfoldable pub map {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁)
+      → MvPolynomial σ R →+* MvPolynomial σ S₁
+  map {σ} f = AddMonoidAlgebra.map_ring_hom (σ →₀ ℕ) f
+
+  abbrev pub map· {ℓ κ μ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S₁ : Type μ}
+      ⦃cS₁ : Coded S₁⦄ ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) (p : MvPolynomial σ R)
+      → MvPolynomial σ S₁
+  map· {σ} {S₁} f p = ⟦ map {σ = σ} f ⟧ p
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) where
+      pub map-monomial : (s : σ →₀ ℕ) (a : R) → map· f (monomial· s a) ≡ monomial· s (⟦ f ⟧ a)
+      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.map
+          AddMonoidAlgebra.map_ring_hom AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle
+          Finsupp.single Finsupp.single_add_hom map monomial
+      map-monomial s a = AddMonoidAlgebra.map-single (AddMonoidHom.of_class f) a s
+
+      pub map-C : (a : R) → map· f (C· {σ = σ} a) ≡ C· (⟦ f ⟧ a)
+      unfolding DFunLike.coe C
+      map-C a = map-monomial 𝟘 a
+
+      pub map-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → map· f (ℕ↑ n) ≡ ℕ↑ {R = MvPolynomial σ S₁} n
+      map-of_nat n = Root.map-of_nat _ _
+
+      pub map-X : (n : σ) → map· f (X n) ≡ X n
+      unfolding X
+      map-X n =
+          map-monomial (Finsupp.single n 1) 𝟙 ∙ ap (monomial· (Finsupp.single n 1)) (map-one f)
+
+    pub map-id {κ} : {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ (p : MvPolynomial σ R)
+        → map· (RingHom.id R) p ≡ p
+    unfolding AddMonoidAlgebra.map AddMonoidAlgebra.map_ring_hom DFunLike.coe map
+    map-id p = AddMonoidAlgebra.map-id p
+
+    pub map-map {κ μ ν} :
+        {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν} ⦃cσ : Coded σ⦄
+        ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) ⦃sS₂ : CommSemiring S₂⦄
+        (g : S₁ →+* S₂) (p : MvPolynomial σ R)
+        → map· g (map· f p) ≡ map· (RingHom.comp g f) p
+    unfolding AddMonoidAlgebra.map_ring_hom DFunLike.coe map
+    map-map f g p = AddMonoidAlgebra.map-map (AddMonoidHom.of_class g) (AddMonoidHom.of_class f) p
+
+    pub eval₂-eq-eval-map {κ μ} :
+        {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) (g : σ → S₁) (p : MvPolynomial σ R)
+        → eval₂ f g p ≡ ⟦ eval g ⟧ (map· f p)
+    unfolding AddMonoidAlgebra.map AddMonoidAlgebra.map_ring_hom DFunLike.coe eval eval₂ eval₂_hom
+        map
+    eval₂-eq-eval-map f g p = sym (Finsupp.sum-map_range_index λ _. zero-mul _)
+
+  pub eval₂-comp_right {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ {S₂ : Type ν} ⦃cS₂ : Coded S₂⦄
+      ⦃sS₂ : CommSemiring S₂⦄ (k : S₁ →+* S₂) (f : R →+* S₁) (g : σ → S₁) (p : MvPolynomial σ R)
+      → ⟦ k ⟧ (eval₂ f g p) ≡ eval₂ k (⟦ k ⟧ ∘ g) (map· f p)
+  eval₂-comp_right {σ} k f g p =
+      induction_on {motive = λ q. ⟦ k ⟧ (eval₂ f g q) ≡ eval₂ k (⟦ k ⟧ ∘ g) (⟦ map {σ = σ} f ⟧ q)} p
+        (λ a. rw (eval₂-C f g, map-C f a, eval₂-C k (⟦ k ⟧ ∘ g)) refl)
+        (λ a b ha hb.
+          rw (eval₂-add f g, RingHom.map-add k, RingHom.map-add (map {σ = σ} f),
+              eval₂-add k (⟦ k ⟧ ∘ g), ha, hb)
+            refl)
+        λ a n ha.
+          rw (eval₂-mul f g, RingHom.map-mul k, RingHom.map-mul (map {σ = σ} f),
+              eval₂-mul k (⟦ k ⟧ ∘ g), map-X f n, ha, eval₂-X f g, eval₂-X k (⟦ k ⟧ ∘ g))
+            refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ where
+    pub map-eval₂ {μ ν} :
+        {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {S₃ : Type ν} ⦃cS₃ : Coded S₃⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ (f : R →+* S₁) (g : S₂ → MvPolynomial S₃ R) (p : MvPolynomial S₂ R)
+        → map· f (eval₂ C g p) ≡ eval₂ C (map· f ∘ g) (map· f p)
+    map-eval₂ f g p =
+        induction_on {motive = λ q. map· f (eval₂ C g q) ≡ eval₂ C (map· f ∘ g) (map· f q)} p
+          (λ r.
+            ap (map· f) (eval₂-C C g r)
+            ∙ map-C f r
+            ∙ sym (ap (eval₂ C (map· f ∘ g)) (map-C f r) ∙ eval₂-C C (map· f ∘ g) (⟦ f ⟧ r)))
+          (λ q r hq hr.
+            ap (map· f) (eval₂-add C g)
+            ∙ RingHom.map-add (map f) _ _
+            ∙ ap₂ ◌+◌ hq hr
+            ∙ sym (
+                ap (eval₂ C (map· f ∘ g)) (RingHom.map-add (map f) q r) ∙ eval₂-add C (map· f ∘ g)))
+          λ q n h.
+            ap (map· f) (eval₂-mul C g)
+            ∙ RingHom.map-mul (map f) _ _
+            ∙ ap₂ ◌*◌ h (ap (map· f) (eval₂-X C g n))
+            ∙ sym (
+                ap (eval₂ C (map· f ∘ g))
+                  (RingHom.map-mul (map f) q (X n) ∙ ap (map· f q *◌) (map-X f n))
+                ∙ eval₂-mul C (map· f ∘ g)
+                ∙ ap (eval₂ C (map· f ∘ g) (map· f q) *◌) (eval₂-X C (map· f ∘ g) n))
+
+    pub eval₂-map-comp-C {μ ν} :
+        {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ {ι : Type ν}
+        ⦃cι : Coded ι⦄ (f : R →+* S₁) (h : ι → MvPolynomial σ S₁) (p : MvPolynomial ι R)
+        → eval₂ (RingHom.comp (map f) C) h p ≡ eval₂ C h (map· f p)
+    unfolding DFunLike.coe
+    eval₂-map-comp-C {σ} {ι} f h p =
+        let e = RingHom.ext (map-C f) in
+        ap (λ k. eval₂ k h p) e
+        ∙ sym (
+            eval₂-eq-eval-map C h (⟦ map {σ = ι} f ⟧ p)
+            ∙ ap (λ x. ⟦ eval h ⟧ x) (map-map f C p)
+            ∙ sym (eval₂-eq-eval-map (RingHom.comp C f) h p))
+
+  pub map-eval {ℓ κ μ} :
+      {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sS₁ : CommSemiring S₁⦄
+      {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ ⦃sS₂ : CommSemiring S₂⦄ (q : S₁ →+* S₂) (g : σ → S₁)
+      (p : MvPolynomial σ S₁)
+      → ⟦ q ⟧ (⟦ eval g ⟧ p) ≡ ⟦ eval (⟦ q ⟧ ∘ g) ⟧ (map· q p)
+  map-eval {S₁} q g p =
+      ap (λ x. ⟦ q ⟧ x) (sym (eval₂-id p))
+      ∙ eval₂-comp_right q (RingHom.id S₁) g p
+      ∙ ap (eval₂ q (⟦ q ⟧ ∘ g)) (map-id p)
+      ∙ eval₂-eq-eval-map q (⟦ q ⟧ ∘ g) p
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ}
+      ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ where
+    pub coeff-map : (f : R →+* S₁) (p : MvPolynomial σ R) (m : σ →₀ ℕ)
+        → ⟦ (map· f p).coeff ⟧ m ≡ ⟦ f ⟧ (⟦ p.coeff ⟧ m)
+    coeff-map f p m =
+        let instance iσ = classical_eq {α = σ} in
+        induction_on {motive = λ p. (m : σ →₀ ℕ) → ⟦ (map· f p).coeff ⟧ m ≡ ⟦ f ⟧ (⟦ p.coeff ⟧ m)} p
+          (λ r m.
+            ap (λ x. ⟦ x.coeff ⟧ m) (map-C {σ = σ} f r)
+            ∙ coeff-C m (⟦ f ⟧ r)
+            ∙ sym (
+                ap ⟦ f ⟧ (coeff-C m r)
+                ∙ apply_ite ⟦ f ⟧ (𝟘 ≡ᵖ m) r 𝟘
+                ∙ ap (λ z. if 𝟘 ≡ᵖ m then ⟦ f ⟧ r else z) (RingHom.map-zero f)))
+          (λ a b hp hq m.
+            ap (λ x. ⟦ x.coeff ⟧ m) (RingHom.map-add (map {σ = σ} f) a b)
+            ∙ ap (λ c. ⟦ c ⟧ m) (AddMonoidAlgebra.coeff-add (map· f a) (map· f b))
+            ∙ Finsupp.add_apply _ _ m
+            ∙ ap₂ ◌+◌ (hp m) (hq m)
+            ∙ sym (
+                ap ⟦ f ⟧
+                  (ap (λ c. ⟦ c ⟧ m) (AddMonoidAlgebra.coeff-add a b) ∙ Finsupp.add_apply _ _ m)
+                ∙ RingHom.map-add f _ _))
+          (λ a i hp m.
+            ap (λ x. ⟦ x.coeff ⟧ m)
+              (RingHom.map-mul (map {σ = σ} f) a (X i) ∙ ap (map· f a *◌) (map-X f i))
+            ∙ coeff-mul-X' m i _
+            ∙ ap (λ z. if i ∈ᵖ m.support then z else 𝟘) (hp (m - Finsupp.single i 1))
+            ∙ sym (
+                ap ⟦ f ⟧ (coeff-mul-X' m i a)
+                ∙ apply_ite ⟦ f ⟧ (i ∈ᵖ m.support) _ 𝟘
+                ∙ ap
+                    (λ z.
+                      if i ∈ᵖ m.support then ⟦ f ⟧ (⟦ a.coeff ⟧ (m - Finsupp.single i 1)) else z)
+                    (RingHom.map-zero f)))
+          m
+
+    pub map-eq-eval₂_hom-C-comp : (f : R →+* S₁) → map {σ = σ} f ≡ eval₂_hom (RingHom.comp C f) X
+    unfolding DFunLike.coe eval₂_hom
+    map-eq-eval₂_hom-C-comp f =
+        RingHom-ext' (RingHom.ext λ a. map-C f a ∙ sym (eval₂-C (RingHom.comp C f) X a))
+          λ i. map-X f i ∙ sym (eval₂_hom-X' (RingHom.comp C f) X i)
+
+    pub map-Injective : (f : R →+* S₁) (hf : Injective ⟦ f ⟧) → Injective (map· {σ = σ} f)
+    map-Injective f hf = Injective.fold λ a b e. ext_iff.1 λ m.
+        Injective.unfold hf _ _
+          (sym (coeff-map f a m) ∙ ap (λ x. ⟦ x.coeff ⟧ m) e ∙ coeff-map f b m)
+
+    pub map-Injective_iff : (f : R →+* S₁) → Injective (map· {σ = σ} f) ↔ Injective ⟦ f ⟧
+    map-Injective_iff f =
+        (λ h. Injective.fold λ r r' e. (C_inj R r r').0 (
+            Injective.unfold h (⟦ C {R = R} {σ = σ} ⟧ r) (⟦ C {R = R} {σ = σ} ⟧ r')
+              (rw (map-C, map-C, e))),
+          map-Injective f)
+
+    pub map-Surjective : (f : R →+* S₁) (hf : Surjective ⟦ f ⟧) → Surjective (map· {σ = σ} f)
+    map-Surjective f hf = Surjective.fold λ p.
+        induction_on' {P = λ p. ∃ λ (a : MvPolynomial σ R). map· f a ≡ p} p
+          (λ i fr. obtain (Surjective.unfold hf fr) λ r h.
+            subst (λ fr. ∃ λ (a : MvPolynomial σ R). map· f a ≡ monomial· i fr) h
+              (∣ (monomial· i r, map-monomial f i r) ∣₁))
+          λ _ _ ha hb.
+            obtain ha
+              λ a h. rw (← h) (obtain hb λ b h. rw (← h) (∣ (a + b, map-add (map f) a b) ∣₁))
+
+    pub map-Surjective_iff : (f : R →+* S₁) → Surjective (map· {σ = σ} f) ↔ Surjective ⟦ f ⟧
+    map-Surjective_iff f =
+        (λ h. Surjective.fold λ s. obtain (Surjective.unfold h (⟦ C {R = S₁} {σ = σ} ⟧ s)) λ p hp.
+            ∣ (⟦ p.coeff ⟧ 𝟘,
+              sym (coeff-map f p 𝟘) ∙ ap (λ q. ⟦ q.coeff ⟧ 𝟘) hp ∙ coeff-zero-C s) ∣₁,
+          map-Surjective f)
+
+    -- If `f` is a left-inverse of `g` then `map f` is a left-inverse of `map g`.
+    pub map-LeftInverse : {f : R →+* S₁} {g : S₁ →+* R} (hf : LeftInverse ⟦ f ⟧ ⟦ g ⟧)
+        → LeftInverse (map· {σ = σ} f) (map· g)
+    unfolding DFunLike.coe
+    map-LeftInverse {f} {g} hf =
+        let e : RingHom.comp f g ≡ RingHom.id S₁ = RingHom.ext λ y.
+          let a : ⟦ RingHom.comp f g ⟧ y ≡ ⟦ f ⟧ (⟦ g ⟧ y) = refl in
+          let b : y ≡ ⟦ RingHom.id S₁ ⟧ y = refl in a ∙ out_eq (hf ⬝ y) ∙ b in
+        in_all λ x. in_eq (map-map g f x ∙ ap (λ k. ⟦ map {σ = σ} k ⟧ x) e ∙ map-id x)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ where
+    mod _ {μ} {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ where
+      -- If `f` is a right-inverse of `g` then `map f` is a right-inverse of `map g`.
+      pub map-RightInverse : {f : R →+* S₁} {g : S₁ →+* R} (hf : RightInverse ⟦ f ⟧ ⟦ g ⟧)
+          → RightInverse (map· {σ = σ} f) (map· g)
+      map-RightInverse hf = search map-LeftInverse
+
+      pub eval-map :
+          (f : R →+* S₁) (g : σ → S₁) (p : MvPolynomial σ R) → ⟦ eval g ⟧ (map· f p) ≡ eval₂ f g p
+      eval-map f g p = sym (eval₂-eq-eval-map f g p)
+
+      pub eval₂-comp : (f : R →+* S₁) (g : σ → R) (p : MvPolynomial σ R)
+          → ⟦ f ⟧ (⟦ eval g ⟧ p) ≡ eval₂ f (⟦ f ⟧ ∘ g) p
+      eval₂-comp f g p =
+          ap (λ x. ⟦ f ⟧ x) (sym (eval₂-id p))
+          ∙ eval₂-comp_right f (RingHom.id R) g p
+          ∙ ap (eval₂ f (⟦ f ⟧ ∘ g)) (map-id p)
+
+    mod _ {μ ν} {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄ (f : R →+* S₁) (g : σ → S₂) (φ : S₁ →+* S₂)
+        (p : MvPolynomial σ R) where
+      pub eval₂-map : eval₂ φ g (map· f p) ≡ eval₂ (RingHom.comp φ f) g p
+      eval₂-map =
+          eval₂-eq-eval-map φ g (⟦ map {σ = σ} f ⟧ p)
+          ∙ ap (λ x. ⟦ eval g ⟧ x) (map-map f φ p)
+          ∙ sym (eval₂-eq-eval-map (RingHom.comp φ f) g p)
+
+      pub eval₂_hom-map-hom : ⟦ eval₂_hom φ g ⟧ (map· f p) ≡ ⟦ eval₂_hom (RingHom.comp φ f) g ⟧ p
+      unfolding DFunLike.coe Finsupp.sum eval₂ eval₂_hom
+      eval₂_hom-map-hom = eval₂-map
+
+    mod _ {μ} {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ where
+      pub constant_coeff-map : (f : R →+* S₁) (φ : MvPolynomial σ R)
+          → ⟦ constant_coeff {R = S₁} {σ = σ} ⟧ (map· f φ)
+            ≡ ⟦ f ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ φ)
+      unfolding DFunLike.coe constant_coeff
+      constant_coeff-map f φ = coeff-map f φ 𝟘
+
+      pub constant_coeff-comp-map : (f : R →+* S₁)
+          → RingHom.comp constant_coeff (map {σ = σ} f) ≡ RingHom.comp f constant_coeff
+      unfolding DFunLike.coe
+      constant_coeff-comp-map f =
+          RingHom-ext'
+            (RingHom.ext λ r.
+              ap ⟦ constant_coeff {R = S₁} {σ = σ} ⟧ (map-C f r)
+              ∙ constant_coeff-C σ (⟦ f ⟧ r)
+              ∙ ap ⟦ f ⟧ (sym (constant_coeff-C σ r)))
+            λ i.
+              ap ⟦ constant_coeff {R = S₁} {σ = σ} ⟧ (map-X f i)
+              ∙ constant_coeff-X S₁ i
+              ∙ sym (RingHom.map-zero f)
+              ∙ ap ⟦ f ⟧ (sym (constant_coeff-X R i))
+
+      pub support-map-subset :
+          (f : R →+* S₁) (p : MvPolynomial σ R) → support (map· f p) ⊆ support p
+      support-map-subset f p = Finset.subset_iff.1 λ x hx.
+          mem-support_iff.1
+            λ e. mem-support_iff.0 hx (coeff-map f p x ∙ ap (λ y. ⟦ f ⟧ y) e ∙ map-zero f)
+
+      pub support-map_of_Injective : (p : MvPolynomial σ R) {f : R →+* S₁} (hf : Injective ⟦ f ⟧)
+          → support (map· f p) ≡ support p
+      unfolding Injectiveᵖ
+      support-map_of_Injective p {f} hf = Finset.Subset.antisymm (support-map-subset f p) (
+          Finset.subset_iff.1 λ x hx. mem-support_iff.1 λ e. mem-support_iff.0 hx (
+            out_eq (
+              hf
+              ⬝ (⟦ p.coeff ⟧ x)
+              ⬝ 𝟘
+              ⬝ in_eq ((rw (coeff-map f p x) at e) ∙ sym (RingHom.map-zero f)))))
+
+      pub C-dvd_iff_map-hom-eq-zero :
+          (q : R →+* S₁) (r : R) (hr : (r' : R) → ⟦ q ⟧ r' ≡ 𝟘 ↔ r ∣ r') (φ : MvPolynomial σ R)
+          → C· r ∣ φ ↔ map· q φ ≡ 𝟘
+      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe
+      C-dvd_iff_map-hom-eq-zero q r hr φ = Iff.trans (C-dvd_iff_dvd-coeff r φ) (
+          Iff.trans (λ h m. rw (coeff-map q φ m) ((hr (⟦ φ.coeff ⟧ m)).1 (h m)),
+              λ h i. (hr (⟦ φ.coeff ⟧ i)).0 (rw (coeff-map q φ i) at (h i)))
+            (Iff.symm ext_iff))
+
+      pub map-map_range-eq_iff : (f : R →+* S₁) (g : S₁ → R) (hg : g 𝟘 ≐ 𝟘) (φ : MvPolynomial σ S₁)
+          → map· f (AddMonoidAlgebra.of_coeff (Finsupp.map_range g hg φ.coeff)) ≡ φ
+            ↔ ((d : σ →₀ ℕ) → ⟦ f ⟧ (g (⟦ φ.coeff ⟧ d)) ≡ ⟦ φ.coeff ⟧ d)
+      unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset
+      map-map_range-eq_iff f g hg φ = Iff.trans ext_iff (simp coeff-map Iff.rfl)
+
+      pub coeffs-map : (f : R →+* S₁) (p : MvPolynomial σ R) ⦃dS₁ : DecidableEq S₁⦄
+          → coeffs (map· f p) ⊆ Finset.image ⟦ f ⟧ (coeffs p)
+      unfolding coeffs ◌≤ᵖ◌
+      coeffs-map f p = in_all₂ λ a ha. obtain ((Finset.mem-image ⦃dβ = classical_eq⦄).0 ha) λ m hm.
+          Finset.mem-image.1 (
+            ∣ (⟦ p.coeff ⟧ m,
+              ((Finset.mem-image ⦃dβ = classical_eq⦄).1
+                (∣ (m, (support-map-subset f p ⬝ m ⬝ hm.0, refl)) ∣₁),
+              sym (coeff-map f p m) ∙ hm.1)) ∣₁)
+
+      pub coe-coeffs-map :
+          (f : R →+* S₁) (p : MvPolynomial σ R) → ⟦ coeffs (map· f p) ⟧ ⊆ ⟦ f ⟧ '' ⟦ coeffs p ⟧
+      coe-coeffs-map f p =
+          rw (← Finset.coe-image ⦃dβ = Classical.dec_eq S₁⦄)
+            (SetLike.coe-subset-coe.1 (coeffs-map f p ⦃dS₁ = Classical.dec_eq S₁⦄))
+
+      pub mem-range-map_iff_coeffs-subset : {f : R →+* S₁} {x : MvPolynomial σ S₁}
+          → x ∈ Set.range (map· {σ = σ} f) ↔ ⟦ coeffs x ⟧ ⊆ Set.range ⟦ f ⟧
+      unfolding support Set Set.range ◌∈ᵖ◌
+      mem-range-map_iff_coeffs-subset {f} {x} =
+          let instance i = classical_eq {α = S₁} in
+          (λ hx. obtain (out_ex hx) λ p h. rw (← out_eq h) (
+              subset_trans (coe-coeffs-map f p)
+                (simp (Set.image-subset_iff, Set.preimage-range) (Set.subset-univ ⟦ coeffs p ⟧))),
+            λ hx. dec (
+              (let r = Set.range ⟦ map {σ = σ} f ⟧ in
+                let F = RingHom.fun_like {α = MvPolynomial σ R} {β = MvPolynomial σ S₁} in
+                induction_on'' {motive = λ x. El (⟦ coeffs x ⟧ ⊆ᵖ Set.range ⟦ f ⟧ →ᵖ x ∈ᵖ r)} x
+                  (λ a. in_all λ hx.
+                    by_em (a ≡ 𝟘) (λ h. rw h (in_ex 𝟘 (in_eq (simp (map-zero ⦃flF = F⦄ _, C_0)))))
+                      λ h.
+                        obtain
+                          (out_ex (
+                            simp (coeffs-C,
+                                ite-cond_congr {s = classical} {x = ∅} {y = ｛ a ｝ᶠ} (is_false h),
+                                Finset.coe-singleton, Set.singleton-subset_iffᵖ)
+                              at hx))
+                          λ b h.
+                            rw (← out_eq h) (in_ex (⟦ C {R = R} {σ = σ} ⟧ b) (in_eq (simp map-C))))
+                  (λ _ _ p ha hs hp ih. in_all λ hx.
+                    let t =
+                      simp (Finset.coe-union {α = S₁} _, Set.union-subset_iffᵖ) at
+                        (rw (coeffs-add (Disjoint-support-monomial {p = p} ha hs)) at hx) in
+                    obtain (out_ex (ih ⬝ (t ⬝₀))) λ q hq. obtain (out_ex (hp ⬝ (t ⬝₁))) λ u' hu.
+                      in_ex (q + u') (in_eq (simp (map-add ⦃flF = F⦄ _, out_eq hq, out_eq hu))))
+                  λ _ n ih. in_all λ hx. obtain (out_ex (ih ⬝ (rw coeffs-mul-X at hx))) λ q h.
+                    rw (← out_eq h) (in_ex (q * X n) (in_eq (simp (map-mul ⦃flF = F⦄ _, map-X)))))
+              ⬝ hx))
+
+    mod _ {μ ν} {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄ ⦃algRS₁ : Algebra R S₁⦄
+        ⦃algRS₂ : Algebra R S₂⦄ (f : S₁ →ₐ⟨ R ⟩ S₂) where
+      -- If `f : S₁ →ₐ⟨ R ⟩ S₂` is a morphism of `R`-algebras, then so is `map f`.
+      unfoldable pub map_alg_hom : MvPolynomial σ S₁ →ₐ⟨ R ⟩ MvPolynomial σ S₂
+      map_alg_hom = AddMonoidAlgebra.map_alg_hom (σ →₀ ℕ) f
+
+      pub map_alg_hom_apply :
+          (x : MvPolynomial σ S₁) → ⟦ map_alg_hom ⟧ x ≡ map· (RingHomClass.to_ring_hom f) x
+      unfolding AddMonoidAlgebra.map_alg_hom DFunLike.coe map map_alg_hom
+      map_alg_hom_apply x = refl
+
+    pub map_alg_hom-id {μ} :
+        {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄
+        ⦃algRS₁ : Algebra R S₁⦄
+        → map_alg_hom (AlgHom.id R S₁) ≡ AlgHom.id R (MvPolynomial σ S₁)
+    unfolding AddMonoidAlgebra.map_alg_hom AlgHom.id DFunLike.coe map map_alg_hom
+        RingHomClass.to_ring_hom
+    map_alg_hom-id = AlgHom.ext map-id
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ μ ν} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type μ} ⦃cS₂ : Coded S₂⦄ {σ : Type ν}
+        ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄
+        ⦃algRS₁ : Algebra R S₁⦄ ⦃algRS₂ : Algebra R S₂⦄ (f : S₁ →ₐ⟨ R ⟩ S₂) where
+      pub to_ring_hom-map_alg_hom :
+          RingHomClass.to_ring_hom {α = MvPolynomial σ S₁} {β = MvPolynomial σ S₂}
+            (map_alg_hom {σ = σ} f)
+          ≡ map (RingHomClass.to_ring_hom f)
+      unfolding AddMonoidAlgebra.map_alg_hom DFunLike.coe map map_alg_hom RingHomClass.to_ring_hom
+      to_ring_hom-map_alg_hom = RingHom.ext λ x. refl
+
+      pub range-map_alg_hom :
+          ⟦ Subalgebra.to_submodule {R = R} {A = MvPolynomial σ S₂} ⟧ (AlgHom.range (map_alg_hom f))
+          ≡ coeffs_in σ (⟦ Subalgebra.to_submodule {R = R} {A = S₂} ⟧ (AlgHom.range f))
+      unfolding AddMonoidAlgebra.map_alg_hom AlgHom.range DFunLike.coe map map_alg_hom
+          RingHom.range_s RingHomClass.to_ring_hom Set.range Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+      range-map_alg_hom = (SetLike.coe-Set-eq {B = MvPolynomial σ S₂}).0 (
+          Set.ext λ x.
+            let a = mem-range-map_iff_coeffs-subset in
+            let b = mem-coeffs_in_iff_coeffs-subset in (λ h. b.1 (a.0 h), λ h. a.1 (b.0 h)))
+
+    -- ### The algebra of multivariate polynomials
+
+    -- A map `σ → S₁` where `S₁` is an algebra over `R` generates an `R`-algebra homomorphism
+    -- from multivariate polynomials over `σ` to `S₁`.
+    unfoldable pub aeval {κ μ} :
+        {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (f : σ → S₁)
+        → MvPolynomial σ R →ₐ⟨ R ⟩ S₁
+    aeval {S₁} f = record {
+      to_ring_hom = eval₂_hom (algebra_map R S₁) f;
       commutes'' =
           unfold AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
             AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
             AddMonoidAlgebra.single_add_hom AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe
-            Finsupp.lsingle Finsupp.single_add_hom C eval₂_hom monomial
-            Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_ring_hom in
-          in_all λ x. in_eq (eval₂-C Polynomial.C (λ _. 𝐗) x);
+            Finsupp.lsingle Finsupp.single_add_hom eval₂_hom C monomial in
+          in_all λ x. in_eq (eval₂-C (algebra_map R S₁) f x);
     }
 
-    pub unique_alg_equiv_apply :
-        (p : MvPolynomial σ R) → ⟦ unique_alg_equiv ⟧ p ≡ eval₂ Polynomial.C (λ _. 𝐗) p
-    unfolding DFunLike.coe Finset.sum Finsupp.sum unique_alg_equiv eval₂
-    unique_alg_equiv_apply p = refl
+    abbrev pub aeval· {κ μ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ {S₁ : Type μ} ⦃cS₁ : Coded S₁⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (f : σ → S₁) (p : MvPolynomial σ R)
+        → S₁
+    aeval· {S₁} f p = ⟦ aeval f ⟧ p
 
-    pub unique_alg_equiv_symm_apply :
-        (p : R [X]) → ⟦ AlgEquiv.symm unique_alg_equiv ⟧ p ≡ Polynomial.eval₂ C (X default) p
-    unfolding AlgEquiv.symm DFunLike.coe Finset.sum MulEquiv.symm Multiset.sum unique_alg_equiv
-        Polynomial.sum RingEquiv.symm
-    unique_alg_equiv_symm_apply p = refl
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ where
+      pub aeval_def :
+          (f : σ → S₁) (p : MvPolynomial σ R) → aeval· f p ≡ eval₂ (algebra_map R S₁) f p
+      unfolding DFunLike.coe Multiset.sum aeval eval₂_hom
+      aeval_def f p = refl
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
-      ⦃uqσ : Unique σ⦄ where
-    pub unique_alg_equiv-monomial : {d : σ →₀ ℕ} {r : R}
-        → ⟦ unique_alg_equiv R σ ⟧ (monomial· d r) ≡ Polynomial.monomial· (⟦ d ⟧ default) r
-    unique_alg_equiv-monomial {d} {r} = rw (unique_alg_equiv_apply R σ (monomial· d r),
-        eval₂-monomial, Finsupp.prod-pow, Finset.univ-Unique {α = σ}, Finset.prod-singleton,
-        Polynomial.C-mul-X-pow-eq-monomial {R = R})
+      pub aeval-eq-eval₂_hom :
+          (f : σ → S₁) (p : MvPolynomial σ R) → aeval· f p ≡ ⟦ eval₂_hom (algebra_map R S₁) f ⟧ p
+      unfolding DFunLike.coe aeval
+      aeval-eq-eval₂_hom f p = refl
 
-    pub unique_alg_equiv_symm_monomial : {d : σ →₀ ℕ} {r : R}
-        → ⟦ AlgEquiv.symm (unique_alg_equiv R σ) ⟧ (Polynomial.monomial· (⟦ d ⟧ default) r)
-          ≡ monomial· d r
-    unique_alg_equiv_symm_monomial {d} {r} =
-        unique_alg_equiv_symm_apply R σ _
-        ∙ Polynomial.eval₂-monomial _ _
-        ∙ sym (
-            monomial-eq
-            ∙ ap (C· r *◌) (
-                Finsupp.prod-pow d X
-                ∙ Finset.prod_congr Finset.univ-Unique (λ _ _. refl)
-                ∙ Finset.prod-singleton _ default))
+      pub aeval-X : (f : σ → S₁) (s : σ) → aeval· f (X s) ≡ f s
+      unfolding DFunLike.coe Finsupp.sum aeval eval₂_hom
+      aeval-X f s = eval₂-X (algebra_map R S₁) f s
 
-    -- The coefficient of `X ^ n` in `unique_alg_equiv R σ P` is the coefficient of the
-    -- unique monomial of degree `n` in `P`.
-    pub coeff-unique_alg_equiv : (P : MvPolynomial σ R) (n : ℕ)
-        → ⟦ Polynomial.coeff (⟦ unique_alg_equiv R σ ⟧ P) ⟧ n
-          ≡ ⟦ P.coeff ⟧ (Finsupp.single default n)
-    coeff-unique_alg_equiv P n = out_eq (
-        induction_on'
-          {P = λ p. El (
-            ⟦ Polynomial.coeff (⟦ unique_alg_equiv R σ ⟧ p) ⟧ n
-            ≡ᵖ ⟦ p.coeff ⟧ (Finsupp.single default n))}
-          P
-          (λ d r. in_eq (
-            rw (unique_alg_equiv-monomial {d = d} {r = r},
-                Polynomial.coeff-monomial {R = R} {a = r} {m = n} {n = (⟦ d ⟧) default},
-                coeff-monomial {R = R} {σ = σ} ⦃dσ = decidable_eq_of_subsingleton⦄
-                  (Finsupp.single default n) d r)
-              let k : d ≡ Finsupp.single default (⟦ d ⟧ default) = Finsupp.Unique-single d in
-                let e : (⟦ d ⟧ default ≡ᵖ n) ≡ (d ≡ᵖ Finsupp.single default n) =
-                  propext (λ h. in_eq (k ∙ ap (Finsupp.single default) (out_eq h)),
-                    λ h. in_eq (Finsupp.Unique-single-eq_iff.0 (sym k ∙ out_eq h))) in
-                ite_congr {x = r} {y = 𝟘} ⦃dc = _⦄ e (λ _. refl) λ _. refl))
-          λ p q hp hq. in_eq (
-            rw (unique_alg_equiv_apply R σ, eval₂-add, Polynomial.coeff-add,
-              ← unique_alg_equiv_apply R σ p, ← unique_alg_equiv_apply R σ q, out_eq hp, out_eq hq,
-              out_eq (coeff_add_monoid_hom-map-add' (Finsupp.single default n) p q))))
+      pub aeval-C : (f : σ → S₁) (r : R) → aeval· f (C· r) ≡ ⟦ algebra_map R S₁ ⟧ r
+      unfolding DFunLike.coe Finset.sum aeval eval₂_hom
+      aeval-C f r = eval₂-C (algebra_map R S₁) f r
 
-    -- The coefficient of a monomial in `AlgEquiv.symm (unique_alg_equiv R σ) P` is the
-    -- coefficient of the corresponding univariate monomial in `P`.
-    pub coeff-unique_alg_equiv_symm : (P : R [X]) (d : σ →₀ ℕ)
-        → ⟦ (⟦ AlgEquiv.symm (unique_alg_equiv R σ) ⟧ P).coeff ⟧ d
-          ≡ ⟦ Polynomial.coeff P ⟧ (⟦ d ⟧ default)
-    coeff-unique_alg_equiv_symm P d =
-        rw (Finsupp.Unique-single d, ← coeff-unique_alg_equiv,
-            AlgEquiv.apply_symm_apply (unique_alg_equiv R σ) P, Finsupp.single-eq_same)
-          refl
+      pub aeval-of_nat : (f : σ → S₁) (n : ℕ) ⦃altn : AtLeastTwo n⦄ → aeval· f (ℕ↑ n) ≡ ℕ↑ n
+      aeval-of_nat f n = Root.map-of_nat (aeval f) n
 
-  mod _ {ℓ κ μ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ (σ : Type μ)
-      ⦃cσ : Coded σ⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄ (e : S₁ ≃+* S₂) where
-    -- If `e : A ≃+* B` is an isomorphism of rings, then so is `map e`.
-    unfoldable pub map_equiv : MvPolynomial σ S₁ ≃+* MvPolynomial σ S₂
-    map_equiv = AddMonoidAlgebra.map_ring_equiv (σ →₀ ℕ) e
+      pub aeval_unique : (φ : MvPolynomial σ R →ₐ⟨ R ⟩ S₁) → φ ≡ aeval (⟦ φ ⟧ ∘ X)
+      aeval_unique φ = AlgHom-ext λ i. sym (aeval-X (⟦ φ ⟧ ∘ X) i)
 
-    pub map_equiv_apply :
-        (x : MvPolynomial σ S₁) → ⟦ map_equiv ⟧ x ≡ map· (RingHomClass.to_ring_hom e) x
-    unfolding AddMonoidAlgebra.map_ring_equiv DFunLike.coe map_equiv map RingEquiv.of_ring_hom
-    map_equiv_apply x = refl
+    pub aeval-X_left {κ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ → aeval X ≡ AlgHom.id R (MvPolynomial σ R)
+    unfolding AlgHom.id DFunLike.coe
+    aeval-X_left {σ} = sym (aeval_unique (AlgHom.id R (MvPolynomial σ R)))
 
-  pub map_equiv_refl {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (σ : Type κ) ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
-      → map_equiv σ (RingEquiv.refl R) ≡ RingEquiv.refl (MvPolynomial σ R)
-  unfolding AddMonoidAlgebra.map_ring_equiv DFunLike.coe map_equiv map RingEquiv.of_ring_hom
-      RingEquiv.refl RingHomClass.to_ring_hom
-  map_equiv_refl σ = RingEquiv.ext map-id
+    pub aeval-X_left_apply {κ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ (p : MvPolynomial σ R) → aeval· X p ≡ p
+    unfolding AlgHom.id DFunLike.coe
+    aeval-X_left_apply p = simp aeval-X_left
 
-  mod _ {ℓ κ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ where
-    pub map_equiv_symm {μ} :
-        (σ : Type μ) ⦃cσ : Coded σ⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃sS₂ : CommSemiring S₂⦄ (e : S₁ ≃+* S₂)
-        → RingEquiv.symm (map_equiv σ e) ≡ map_equiv σ (RingEquiv.symm e)
-    unfolding AddMonoidAlgebra.map_ring_equiv DFunLike.coe MulEquiv.symm map_equiv
-        RingEquiv.of_ring_hom RingEquiv.symm RingHomClass.to_ring_hom
-    map_equiv_symm σ e = refl
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ where
+      pub comp-aeval {ν} :
+          (f : σ → S₁) {B : Type ν} ⦃cB : Coded B⦄ ⦃sB : CommSemiring B⦄ ⦃algRB : Algebra R B⦄
+          (φ : S₁ →ₐ⟨ R ⟩ B)
+          → AlgHom.comp φ (aeval f) ≡ aeval λ i. ⟦ φ ⟧ (f i)
+      comp-aeval f φ =
+          AlgHom-ext
+            λ i. rw (AlgHom.coe-comp φ (aeval f), aeval-X f i, aeval-X (λ i. ⟦ φ ⟧ (f i)) i)
 
-    pub map_equiv_trans {μ ν} :
-        {S₃ : Type μ} ⦃cS₃ : Coded S₃⦄ (σ : Type ν) ⦃cσ : Coded σ⦄ ⦃sS₁ : CommSemiring S₁⦄
-        ⦃sS₂ : CommSemiring S₂⦄ ⦃sS₃ : CommSemiring S₃⦄ (e : S₁ ≃+* S₂) (f : S₂ ≃+* S₃)
-        → RingEquiv.trans (map_equiv σ e) (map_equiv σ f) ≡ map_equiv σ (RingEquiv.trans e f)
-    unfolding map_equiv
-    map_equiv_trans σ e f = simp AddMonoidAlgebra.map_ring_equiv_trans
+      pub comp-aeval_apply {ν} :
+          (f : σ → S₁) {B : Type ν} ⦃cB : Coded B⦄ ⦃sB : CommSemiring B⦄ ⦃algRB : Algebra R B⦄
+          (φ : S₁ →ₐ⟨ R ⟩ B) (p : MvPolynomial σ R)
+          → ⟦ φ ⟧ (aeval· f p) ≡ aeval· (λ i. ⟦ φ ⟧ (f i)) p
+      comp-aeval_apply f φ p = rw (← comp-aeval f φ, AlgHom.coe-comp φ (aeval f))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ (σ : Type κ) ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
-    mod _ {μ ν} {A₁ : Type μ} ⦃cA₁ : Coded A₁⦄ {A₂ : Type ν} ⦃cA₂ : Coded A₂⦄
-        ⦃sA₁ : CommSemiring A₁⦄ ⦃sA₂ : CommSemiring A₂⦄ ⦃algRA₁ : Algebra R A₁⦄
-        ⦃algRA₂ : Algebra R A₂⦄ (e : A₁ ≃ₐ⟨ R ⟩ A₂) where
-      -- If `e : A ≃ₐ⟨ R ⟩ B` is an isomorphism of `R`-algebras, then so is `map e`.
-      unfoldable pub map_alg_equiv : MvPolynomial σ A₁ ≃ₐ⟨ R ⟩ MvPolynomial σ A₂
-      map_alg_equiv = AddMonoidAlgebra.map_alg_equiv R (σ →₀ ℕ) e
+      pub map-aeval {ν} :
+          {B : Type ν} ⦃cB : Coded B⦄ ⦃sB : CommSemiring B⦄ (g : σ → S₁) (φ : S₁ →+* B)
+          (p : MvPolynomial σ R)
+          → ⟦ φ ⟧ (aeval· g p)
+            ≡ ⟦ eval₂_hom (RingHom.comp φ (algebra_map R S₁)) (λ (i : σ). ⟦ φ ⟧ (g i)) ⟧ p
+      unfolding DFunLike.coe aeval
+      map-aeval g φ p = rw (← comp-eval₂_hom (algebra_map R S₁) g φ) refl
 
-      pub map_alg_equiv_apply :
-          (x : MvPolynomial σ A₁) → ⟦ map_alg_equiv ⟧ x ≡ map· (RingHomClass.to_ring_hom e) x
-      unfolding AddMonoidAlgebra.map_alg_equiv AddMonoidAlgebra.map_alg_hom AlgEquiv.to_alg_hom
-          DFunLike.coe map_alg_equiv map RingHomClass.to_ring_hom
-      map_alg_equiv_apply x = refl
+      pub aeval-range : (f : σ → S₁) → AlgHom.range (aeval f) ≡ Algebra.adjoin R (Set.range f)
+      unfolding AlgHom.range Algebra.adjoin DFunLike.coe RingHom.range_s Set Set.range Set.union
+          Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+      aeval-range f =
+          let A = Algebra.adjoin R (Set.range f) in
+          let g = aeval f in
+          let M = λ (y : S₁). El (y ∈ᵖ A) in
+          le_antisymm
+            (dec (
+              in_all₂ λ x a. obtain (out_ex a) λ p h. subst M (out_eq h) (
+                induction_on {motive = λ p. El (⟦ g ⟧ p ∈ᵖ A)} p
+                  (λ a. subst M (sym (aeval-C f a)) (
+                    Set.Subset.unfold Subsemiring.subset-closure (⟦ algebra_map R S₁ ⟧ a)
+                      (dec (in_left (Set.mem-range_self a)))))
+                  (λ p q hp hq.
+                    subst M
+                      (sym (
+                        map-add ⦃ahF = AlgHom.add_hom_class {A = MvPolynomial σ R} ⦃algRB = algRS₁⦄⦄
+                          g p q))
+                      (Subalgebra.add-mem A (dec hp) (dec hq)))
+                  λ p n h. subst M (sym (map-mul g p (X n) ∙ ap (⟦ g ⟧ p *◌) (aeval-X f n))) (
+                    Subalgebra.mul-mem A (dec h) (
+                      dec (
+                        Set.Subset.unfold (Algebra.subset-adjoin {s = Set.range f}) (f n)
+                          (Set.mem-range_self n)))))))
+            ((Algebra.adjoin-le_iff {S = AlgHom.range g}).1 (
+              dec (
+                Set.Subset.fold λ x a. obtain (out_ex a) λ i h.
+                  subst (λ (y : S₁). y ∈ ⟦ AlgHom.range g ⟧) (out_eq h)
+                    (dec (in_ex (X i) (in_eq (aeval-X f i)))))))
 
-    mod _ {μ} {A₁ : Type μ} ⦃cA₁ : Coded A₁⦄ where
-      pub map_alg_equiv_refl : ⦃sA₁ : CommSemiring A₁⦄ ⦃algRA₁ : Algebra R A₁⦄
-          → map_alg_equiv (AlgEquiv.refl {A₁ = A₁}) ≡ AlgEquiv.refl
-      unfolding AddMonoidAlgebra.map_alg_equiv AddMonoidAlgebra.map_alg_hom AlgEquiv.refl
-          AlgEquiv.to_alg_hom DFunLike.coe map_alg_equiv map RingEquiv.refl RingHomClass.to_ring_hom
-      map_alg_equiv_refl = AlgEquiv.ext map-id
+    mod _ {κ μ} {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₂ : CommSemiring S₂⦄ (f : R →+* S₂) where
+      pub eval₂_hom-zero : eval₂_hom {σ = σ} f 𝟘 ≡ RingHom.comp f constant_coeff
+      unfolding DFunLike.coe eval₂_hom
+      eval₂_hom-zero =
+          RingHom-ext' (RingHom.ext λ a. rw (eval₂-C f 𝟘 a, constant_coeff-C σ a))
+            λ i. rw (eval₂_hom-X' f 𝟘 i, constant_coeff-X R i, RingHom.map-zero f)
 
-      pub map_alg_equiv_symm {ν} :
-          {A₂ : Type ν} ⦃cA₂ : Coded A₂⦄ ⦃sA₁ : CommSemiring A₁⦄ ⦃sA₂ : CommSemiring A₂⦄
-          ⦃algRA₁ : Algebra R A₁⦄ ⦃algRA₂ : Algebra R A₂⦄ (e : A₁ ≃ₐ⟨ R ⟩ A₂)
-          → AlgEquiv.symm (map_alg_equiv e) ≡ map_alg_equiv (AlgEquiv.symm e)
-      unfolding AddMonoidAlgebra.map_alg_equiv AlgEquiv.symm AlgEquiv.to_alg_hom DFunLike.coe
-          MulEquiv.symm map_alg_equiv RingEquiv.symm
-      map_alg_equiv_symm e = refl
+      pub eval₂_hom-zero' : eval₂_hom f (λ (_ : σ). 𝟘) ≡ RingHom.comp f constant_coeff
+      eval₂_hom-zero' = Up.Eval.MvPolynomial.eval₂_hom-zero _
 
-  pub map_alg_equiv_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ (σ : Type ℓ₂) ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ {A₁ : Type ℓ₃}
-      ⦃cA₁ : Coded A₁⦄ {A₂ : Type ℓ₄} ⦃cA₂ : Coded A₂⦄ {A₃ : Type ℓ₅} ⦃cA₃ : Coded A₃⦄
-      ⦃sA₁ : CommSemiring A₁⦄ ⦃sA₂ : CommSemiring A₂⦄ ⦃sA₃ : CommSemiring A₃⦄
-      ⦃algRA₁ : Algebra R A₁⦄ ⦃algRA₂ : Algebra R A₂⦄ ⦃algRA₃ : Algebra R A₃⦄ (e : A₁ ≃ₐ⟨ R ⟩ A₂)
-      (f : A₂ ≃ₐ⟨ R ⟩ A₃)
-      → AlgEquiv.trans (map_alg_equiv σ e) (map_alg_equiv σ f)
-        ≡ map_alg_equiv σ (AlgEquiv.trans e f)
-  unfolding map_alg_equiv
-  map_alg_equiv_trans σ e f = simp AddMonoidAlgebra.map_alg_equiv_trans
+      pub eval₂_hom-zero_apply : (p : MvPolynomial σ R)
+          → ⟦ eval₂_hom {σ = σ} f 𝟘 ⟧ p ≡ ⟦ f ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      unfolding DFunLike.coe
+      eval₂_hom-zero_apply p = ap (λ k. ⟦ k ⟧ p) eval₂_hom-zero
 
-  mod _ {ℓ κ μ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃uqσ : Unique σ⦄ where
-    pub eval₂-unique_alg_equiv : {f : MvPolynomial σ R} {φ : R →+* S} {a : σ → S}
-        → Polynomial.eval₂ φ (a default) (⟦ unique_alg_equiv R σ ⟧ f) ≡ eval₂ φ a f
-    eval₂-unique_alg_equiv {f} {φ} {a} = simp unique_alg_equiv_apply (
-        induction_on'
-          {P = λ f. Polynomial.eval₂ φ (a default) (eval₂ Polynomial.C (λ _. 𝐗) f) ≡ eval₂ φ a f} f
-          (λ d _.
-            rw (← unique_alg_equiv_apply, unique_alg_equiv-monomial _, Polynomial.eval₂-monomial,
-                eval₂-monomial, Finsupp.Unique-single d,
-                Finsupp.prod-single_index (by_semiring (reify terms) tt))
-              (simp Finsupp.single-eq_same))
-          λ _ _ hf hg. simp (eval₂-add, Polynomial.eval₂-add, hf, hg))
+      pub eval₂_hom-zero'_apply : (p : MvPolynomial σ R)
+          → ⟦ eval₂_hom f (λ (_ : σ). 𝟘) ⟧ p ≡ ⟦ f ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      eval₂_hom-zero'_apply p = Up.Eval.MvPolynomial.eval₂_hom-zero_apply _ _
 
-    pub eval₂-unique_alg_equiv_symm : {f : R [X]} {φ : R →+* S} {a : σ → S}
-        → eval₂ φ a (⟦ AlgEquiv.symm (unique_alg_equiv R σ) ⟧ f) ≡ Polynomial.eval₂ φ (a default) f
-    eval₂-unique_alg_equiv_symm {f} =
-        rw (← eval₂-unique_alg_equiv, AlgEquiv.apply_symm_apply (unique_alg_equiv R σ) f)
+      pub eval₂-zero_apply :
+          (p : MvPolynomial σ R) → eval₂ f 𝟘 p ≡ ⟦ f ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      unfolding DFunLike.coe eval₂ eval₂_hom
+      eval₂-zero_apply p = eval₂_hom-zero_apply p
 
-    pub eval₂-const-unique_alg_equiv_symm : {f : R [X]} {φ : R →+* S} {a : S}
-        → eval₂ φ (λ _. a) (⟦ AlgEquiv.symm (unique_alg_equiv R σ) ⟧ f) ≡ Polynomial.eval₂ φ a f
-    eval₂-const-unique_alg_equiv_symm = eval₂-unique_alg_equiv_symm
+      pub eval₂-zero'_apply :
+          (p : MvPolynomial σ R) → eval₂ f (λ _. 𝟘) p ≡ ⟦ f ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      eval₂-zero'_apply p = Up.Eval.MvPolynomial.eval₂-zero_apply _ _
 
-    pub eval₂-const-unique_alg_equiv : {f : MvPolynomial σ R} {φ : R →+* S} {a : S}
-        → Polynomial.eval₂ φ a (⟦ unique_alg_equiv R σ ⟧ f) ≡ eval₂ φ (λ _. a) f
-    eval₂-const-unique_alg_equiv = eval₂-unique_alg_equiv
+    mod _ {κ μ} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (p : MvPolynomial σ R) where
+      pub aeval-zero : aeval· 𝟘 p ≡ ⟦ algebra_map R S₁ ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      unfolding DFunLike.coe aeval
+      aeval-zero = eval₂_hom-zero_apply (algebra_map R S₁) p
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (σ : Type κ) ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
-      ⦃empσ : IsEmpty σ⦄ where
-    -- The algebra isomorphism between multivariable polynomials in no variables
-    -- and the ground ring.
-    unfoldable pub is_empty_alg_equiv : MvPolynomial σ R ≃ₐ⟨ R ⟩ R
-    is_empty_alg_equiv = AddMonoidAlgebra.unique_alg_equiv R (σ →₀ ℕ)
+      pub aeval-zero' :
+          aeval· (λ _. 𝟘) p ≡ ⟦ algebra_map R S₁ ⟧ (⟦ constant_coeff {R = R} {σ = σ} ⟧ p)
+      aeval-zero' = Up.Eval.MvPolynomial.aeval-zero _
 
-    pub is_empty_alg_equiv_apply :
-        (a : AddMonoidAlgebra R (σ →₀ ℕ)) → ⟦ is_empty_alg_equiv ⟧ a ≡ ⟦ a.coeff ⟧ 𝟘
-    unfolding AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.unique_alg_equiv AddMonoidAlgebra.unique_ring_equiv DFunLike.coe
-        Equiv.add_equiv Equiv.trans Finsupp.unique_add_equiv Finsupp.unique_equiv is_empty_alg_equiv
-    is_empty_alg_equiv_apply a = refl
+    pub eval-zero {κ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ → eval (𝟘 {α = σ → R}) ≡ constant_coeff
+    unfolding DFunLike.coe eval constant_coeff
+    eval-zero = eval₂_hom-zero (RingHom.id R)
 
-    -- The ring isomorphism between multivariable polynomials in no variables
-    -- and the ground ring.
-    unfoldable pub is_empty_ring_equiv : MvPolynomial σ R ≃+* R
-    is_empty_ring_equiv = AddMonoidAlgebra.unique_ring_equiv (σ →₀ ℕ)
+    pub eval-zero' {κ} : {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        → eval {R = R} (λ (_ : σ). 𝟘) ≡ constant_coeff
+    unfolding DFunLike.coe eval constant_coeff
+    eval-zero' = eval₂_hom-zero (RingHom.id R)
 
-    pub is_empty_ring_equiv_apply :
-        (a : AddMonoidAlgebra R (σ →₀ ℕ)) → ⟦ is_empty_ring_equiv ⟧ a ≡ ⟦ a.coeff ⟧ 𝟘
-    unfolding AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.unique_ring_equiv DFunLike.coe Equiv.add_equiv Equiv.trans
-        Finsupp.unique_add_equiv Finsupp.unique_equiv is_empty_ring_equiv
-    is_empty_ring_equiv_apply a = refl
+    pub aeval-monomial {κ μ} :
+        {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (g : σ → S₁) (d : σ →₀ ℕ) (r : R)
+        → aeval· g (monomial· d r) ≡ ⟦ algebra_map R S₁ ⟧ r * Finsupp.prod d λ i k. g i ^ k
+    unfolding DFunLike.coe aeval
+    aeval-monomial {S₁} g d r = eval₂_hom-monomial (algebra_map R S₁) g d r
 
-    pub is_empty_ring_equiv_symm_apply : (r : R) → ⟦ RingEquiv.symm is_empty_ring_equiv ⟧ r ≡ C· r
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle Finsupp.single
-        Finsupp.single_add_hom is_empty_ring_equiv C monomial
-    is_empty_ring_equiv_symm_apply r = AddMonoidAlgebra.unique_ring_equiv_symm_apply (σ →₀ ℕ) r
+    mod _ {κ μ} {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₂ : CommSemiring S₂⦄ where
+      pub eval₂_hom-eq-zero :
+          (f : R →+* S₂) (g : σ → S₂) (φ : MvPolynomial σ R)
+          (h : (d : σ →₀ ℕ) → ⟦ φ.coeff ⟧ d ≢ 𝟘 → ∃ λ (i : σ). i ∈ d.support × g i ≡ 𝟘)
+          → ⟦ eval₂_hom f g ⟧ φ ≡ 𝟘
+      unfolding Finsupp.prod
+      eval₂_hom-eq-zero f g φ h =
+          rw (as_sum φ, map-sum (eval₂_hom f g))
+            (Finset.sum-eq-zero λ d hd.
+              let hd' : d ∈ φ.coeff.support = unfold support in hd in
+              obtain (h d (Finsupp.mem-support_iff.0 hd')) λ i hh.
+                rw (eval₂_hom-monomial {R = R} {S₁ = S₂} {σ = σ},
+                  Finset.prod-eq-zero hh.0 (rw (hh.1, zero-pow (Finsupp.mem-support_iff.0 hh.0))),
+                  mul-zero {M₀ = S₂}))
 
-  pub aeval-Injective_iff_of_IsEmpty {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃sR : CommSemiring R⦄ ⦃empσ : IsEmpty σ⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄
-      {f : σ → S₁}
-      → Injective (aeval· {R = R} f) ↔ Injective ⟦ algebra_map R S₁ ⟧
-  unfolding AlgEquiv.to_alg_hom AlgHom.comp Algebra.of_id DFunLike.coe is_empty_alg_equiv
-      RingHomClass.to_ring_hom
-  aeval-Injective_iff_of_IsEmpty {R} {S₁} {σ} ⦃empσ⦄ {f} = rw this (
-      Injective.of_comp_iff' (λ x. ⟦ Algebra.of_id R S₁ ⟧ x)
-        (AlgEquiv.bijective (is_empty_alg_equiv R σ)))
-    where
-      this :
-          aeval f ≡ AlgHom.comp (Algebra.of_id R S₁) (AlgEquiv.to_alg_hom (is_empty_alg_equiv R σ))
-      this = AlgHom-ext λ i. IsEmpty.elim' empσ i
+      pub aeval-eq-zero :
+          ⦃algRS₂ : Algebra R S₂⦄ (f : σ → S₂) (φ : MvPolynomial σ R)
+          (h : (d : σ →₀ ℕ) → ⟦ φ.coeff ⟧ d ≢ 𝟘 → ∃ λ (i : σ). i ∈ d.support × f i ≡ 𝟘)
+          → aeval· f φ ≡ 𝟘
+      unfolding DFunLike.coe aeval
+      aeval-eq-zero f φ h = simp eval₂_hom-eq-zero
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
-      ⦃empσ : IsEmpty σ⦄ where
-    pub is_empty_ring_equiv_symm_to_ring_hom :
-        RingEquiv.to_ring_hom (RingEquiv.symm (is_empty_ring_equiv R σ)) ≡ C
-    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    is_empty_ring_equiv_symm_to_ring_hom = RingHom.ext (is_empty_ring_equiv_symm_apply R σ)
+    mod _ {κ μ ν} {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+        ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (f : σ → S₁) {ι : Type ν} ⦃cι : Coded ι⦄
+        (s : Finset ι) (φ : ι → MvPolynomial σ R) where
+      pub aeval-sum : aeval· f (∑∈ s φ) ≡ ∑∈ s λ i. aeval· f (φ i)
+      aeval-sum = map-sum (aeval f) φ s
 
-    pub is_empty_ring_equiv-eq-coeff-zero :
-        {x : MvPolynomial σ R} → ⟦ is_empty_ring_equiv R σ ⟧ x ≡ ⟦ x.coeff ⟧ 𝟘
-    unfolding AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.unique_ring_equiv DFunLike.coe Equiv.add_equiv Equiv.trans
-        Finsupp.unique_add_equiv Finsupp.unique_equiv is_empty_ring_equiv
-    is_empty_ring_equiv-eq-coeff-zero = refl
+      pub aeval-prod : aeval· f (∏∈ s φ) ≡ ∏∈ s λ i. aeval· f (φ i)
+      aeval-prod = map-prod (aeval f) φ s
 
-    pub is_empty_alg_equiv_symm_apply :
-        (r : R) → ⟦ AlgEquiv.symm (is_empty_alg_equiv R σ) ⟧ r ≡ C· r
-    unfolding AddMonoidAlgebra.unique_alg_equiv AddMonoidAlgebra.unique_ring_equiv AlgEquiv.symm
-        DFunLike.coe is_empty_alg_equiv is_empty_ring_equiv
-    is_empty_alg_equiv_symm_apply r = is_empty_ring_equiv_symm_apply R σ r
+  mod _ {ℓ κ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sS₁ : CommSemiring S₁⦄
+      (f : σ → S₁) where
+    pub coe-aeval-eq-eval : RingHomClass.to_ring_hom (aeval {R = S₁} f) ≡ eval f
+    unfolding DFunLike.coe Finsupp.sum aeval eval RingHomClass.to_ring_hom
+    coe-aeval-eq-eval = refl
 
-    pub is_empty_alg_equiv_symm_to_ring_hom :
-        RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (AlgEquiv.symm (is_empty_alg_equiv R σ))) ≡ C
-    unfolding AddMonoidAlgebra.unique_alg_equiv AlgEquiv.symm MulEquiv.symm is_empty_alg_equiv
-        is_empty_ring_equiv RingEquiv.to_ring_hom
-    is_empty_alg_equiv_symm_to_ring_hom = is_empty_ring_equiv_symm_to_ring_hom
+    pub aeval-eq-eval : aeval· f ≡ ⟦ eval f ⟧
+    unfolding DFunLike.coe aeval eval
+    aeval-eq-eval = refl
 
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ (S₂ : Type μ)
-      ⦃cS₂ : Coded S₂⦄ where
-    -- A helper function for `MvPolynomial.sum_ring_equiv`.
-    unfoldable pub MvPolynomial-Equiv-MvPolynomial {ν} :
-        (S₃ : Type ν) ⦃cS₃ : Coded S₃⦄ ⦃sR : CommSemiring R⦄ ⦃sS₃ : CommSemiring S₃⦄
-        (f : MvPolynomial S₁ R →+* MvPolynomial S₂ S₃)
-        (g : MvPolynomial S₂ S₃ →+* MvPolynomial S₁ R)
-        (hfgC : RingHom.comp (RingHom.comp f g) C ≐ C) (hfgX : (n : S₂) → ⟦ f ⟧ (⟦ g ⟧ (X n)) ≐ X n)
-        (hgfC : RingHom.comp (RingHom.comp g f) C ≐ C) (hgfX : (n : S₁) → ⟦ g ⟧ (⟦ f ⟧ (X n)) ≐ X n)
-        → MvPolynomial S₁ R ≃+* MvPolynomial S₂ S₃
-    unfolding DFunLike.coe
-    MvPolynomial-Equiv-MvPolynomial S₃ f g hfgC hfgX hgfC hgfX = record {
-      to_equiv =
-          Equiv.mk ⟦ f ⟧ ⟦ g ⟧ (enc (is_id (RingHom.comp g f) (dec hgfC) (dec (in_all hgfX))))
-            (enc (is_id (RingHom.comp f g) (dec hfgC) (dec (in_all hfgX))));
-      map_mul'' = recode (RingHom.map-mul f);
-      map_add'' = recode (RingHom.map-add f);
-    }
+pub mod Algebra where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ where
+    pub adjoin-range-eq-range-aeval {μ} :
+        {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄
+        ⦃algRS₁ : Algebra R S₁⦄ (f : σ → S₁)
+        → adjoin R (Set.range f) ≡ AlgHom.range (MvPolynomial.aeval f)
+    adjoin-range-eq-range-aeval {σ} f =
+        rw (← map-top {R = R} {A = MvPolynomial σ R} {B = S₁} (MvPolynomial.aeval f),
+            ← MvPolynomial.adjoin-range-X {R = R} {σ = σ},
+            AlgHom.map-adjoin (MvPolynomial.aeval f) (Set.range (MvPolynomial.X {R = R} {σ = σ})),
+            ← Set.range-comp _ (MvPolynomial.X {R = R} {σ = σ}))
+          (ap (λ g. adjoin R (Set.range g)) (fun_ext λ i. sym (MvPolynomial.aeval-X f i)))
 
-    mod _ {ν} (S₃ : Type ν) ⦃cS₃ : Coded S₃⦄ ⦃sR : CommSemiring R⦄ ⦃sS₃ : CommSemiring S₃⦄
-        (f : MvPolynomial S₁ R →+* MvPolynomial S₂ S₃)
-        (g : MvPolynomial S₂ S₃ →+* MvPolynomial S₁ R)
-        (hfgC : RingHom.comp (RingHom.comp f g) C ≐ C) (hfgX : (n : S₂) → ⟦ f ⟧ (⟦ g ⟧ (X n)) ≐ X n)
-        (hgfC : RingHom.comp (RingHom.comp g f) C ≐ C)
-        (hgfX : (n : S₁) → ⟦ g ⟧ (⟦ f ⟧ (X n)) ≐ X n) where
-      pub MvPolynomial-Equiv-MvPolynomial_apply : (a : MvPolynomial S₁ R)
-          → ⟦ MvPolynomial-Equiv-MvPolynomial S₃ f g hfgC hfgX hgfC hgfX ⟧ a ≡ ⟦ f ⟧ a
-      unfolding DFunLike.coe MvPolynomial-Equiv-MvPolynomial
-      MvPolynomial-Equiv-MvPolynomial_apply a = refl
-
-      pub MvPolynomial-Equiv-MvPolynomial_symm_apply : (a : MvPolynomial S₂ S₃)
-          → ⟦ RingEquiv.symm (MvPolynomial-Equiv-MvPolynomial S₃ f g hfgC hfgX hgfC hgfX) ⟧ a
-            ≡ ⟦ g ⟧ a
-      unfolding DFunLike.coe MulEquiv.symm MvPolynomial-Equiv-MvPolynomial RingEquiv.symm
-      MvPolynomial-Equiv-MvPolynomial_symm_apply a = refl
-
-    mod _ ⦃sR : CommSemiring R⦄ where
-      -- The ring isomorphism between multivariable polynomials in a sum of two types,
-      -- and multivariable polynomials in one of the types,
-      -- with coefficients in multivariable polynomials in the other type.
-      unfoldable pub sum_ring_equiv :
-          MvPolynomial (S₁ ⊎ S₂) R ≃+* MvPolynomial S₁ (MvPolynomial S₂ R)
-      sum_ring_equiv =
-          RingEquiv.trans
-            (AddMonoidAlgebra.map_domain_ring_equiv R
-              (Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {β = S₂}))
-            AddMonoidAlgebra.curry_ring_equiv
-
-      pub sum_ring_equiv-C : (r : R) → ⟦ sum_ring_equiv ⟧ (C· r) ≡ C· (C· r)
-      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-          DFunLike.coe Equiv.trans Finsupp.lsingle Finsupp.single_add_hom MulEquiv.trans
-          sum_ring_equiv C monomial RingEquiv.trans
-      sum_ring_equiv-C r = simp (AddMonoidAlgebra.map_domain_ring_equiv-single,
-          Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply, Finsupp.comap_domain-zero,
-          AddMonoidAlgebra.curry_ring_equiv-single)
-
-  pub sum_ring_equiv-X-inl {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ (S₂ : Type μ) ⦃cS₂ : Coded S₂⦄
-      ⦃sR : CommSemiring R⦄ (s : S₁)
-      → ⟦ sum_ring_equiv R S₁ S₂ ⟧ (X (Sum.inl s)) ≡ X s
-  unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-      AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Equiv.trans Finsupp.lsingle
-      Finsupp.single_add_hom MulEquiv.trans sum_ring_equiv X monomial RingEquiv.trans
-  sum_ring_equiv-X-inl R S₁ S₂ s = simp (AddMonoidAlgebra.map_domain_ring_equiv-single,
-      Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply,
-      Finsupp.comap_domain-single {β = S₁ ⊎ S₂} Sum.inl s (ℕ# 1)
-        (Injective.inj_on Sum.inl-Injective),
-      Finsupp.comap_domain-single_of_not_mem-range {α = S₂} {β = S₁ ⊎ S₂} {f = Sum.inr}
-        {b = Sum.inl s}
-        (of_false (
-          simp (Set.mem-rangeᵖ,
-            λ (y : S₂). eq-false {p = Sum.inr-at {α = S₁} y ≡ᵖ Sum.inl s} λ h. cc only (out_eq h),
-            exists_falseᵖ {α = S₂}))),
-      AddMonoidAlgebra.curry_ring_equiv-single)
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ (S₂ : Type μ)
-      ⦃cS₂ : Coded S₂⦄ ⦃sR : CommSemiring R⦄ where
-    pub sum_ring_equiv-X-inr : (s : S₂) → ⟦ sum_ring_equiv R S₁ S₂ ⟧ (X (Sum.inr s)) ≡ C· (X s)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Equiv.trans Finsupp.lsingle
-        Finsupp.single_add_hom MulEquiv.trans sum_ring_equiv C X monomial RingEquiv.trans
-    sum_ring_equiv-X-inr s = simp (AddMonoidAlgebra.map_domain_ring_equiv-single,
-        Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply,
-        Finsupp.comap_domain-single_of_not_mem-range {α = S₁} {b = Sum.inr s}
-          (of_false (
-            simp (Set.mem-rangeᵖ,
-              λ (y : S₁). eq-false {p = Sum.inl-at y ≡ᵖ Sum.inr s} λ h. cc only (out_eq h),
-              exists_falseᵖ)))
-          (ℕ# 1) (Injective.inj_on Sum.inl-Injective),
-        Finsupp.comap_domain-single, AddMonoidAlgebra.curry_ring_equiv-single)
-
-    pub sum_ring_equiv_symm_C-C :
-        (r : R) → ⟦ RingEquiv.symm (sum_ring_equiv R S₁ S₂) ⟧ (C· (C· r)) ≡ C· r
-    sum_ring_equiv_symm_C-C r = rw (← sum_ring_equiv-C R S₁ S₂ r, RingEquiv.symm_apply_apply)
-
-    pub sum_ring_equiv_symm_X :
-        (s : S₁) → ⟦ RingEquiv.symm (sum_ring_equiv R S₁ S₂) ⟧ (X s) ≡ X (Sum.inl s)
-    sum_ring_equiv_symm_X s = rw (← sum_ring_equiv-X-inl R S₁ S₂ s, RingEquiv.symm_apply_apply)
-
-    pub sum_ring_equiv_symm_C-X :
-        (s : S₂) → ⟦ RingEquiv.symm (sum_ring_equiv R S₁ S₂) ⟧ (C· (X s)) ≡ X (Sum.inr s)
-    sum_ring_equiv_symm_C-X s = rw (← sum_ring_equiv-X-inr s, RingEquiv.symm_apply_apply)
-
-    -- The algebra isomorphism between multivariable polynomials in a sum of two types,
-    -- and multivariable polynomials in one of the types,
-    -- with coefficients in multivariable polynomials in the other type.
-    unfoldable pub sum_alg_equiv :
-        MvPolynomial (S₁ ⊎ S₂) R ≃ₐ⟨ R ⟩ MvPolynomial S₁ (MvPolynomial S₂ R)
-    sum_alg_equiv =
-        AlgEquiv.trans
-          (AddMonoidAlgebra.dom_congr R R
-            (Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {β = S₂}))
-          (AddMonoidAlgebra.curry_alg_equiv R)
-
-    pub coeff-sum_alg_equiv_symm_apply-map_mul : (x y : MvPolynomial S₁ (MvPolynomial S₂ R))
-        → (EquivLike.to_equiv {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))} (
-              AlgEquiv.symm
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-            (x * y)
-          ≐ (EquivLike.to_equiv {α = MvPolynomial S₁ (MvPolynomial S₂ R)}
-                {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))}
-                (AlgEquiv.symm
-                  (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-              x
-            * (EquivLike.to_equiv {α = MvPolynomial S₁ (MvPolynomial S₂ R)}
-                  {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))}
-                  (AlgEquiv.symm
-                    (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-                y
-    unfolding AlgEquiv.symm DFunLike.coe EquivLike.to_equiv
-    coeff-sum_alg_equiv_symm_apply-map_mul = recode (RingEquiv.map-mul' (RingEquiv.symm (
-          RingEquiv.mk
-            (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}).to_equiv
-            (recode (AlgEquiv.map-mul'
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ})))
-            (recode (AlgEquiv.map-add'
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))))))
-
-    pub coeff-sum_alg_equiv_symm_apply-map_add : (x y : MvPolynomial S₁ (MvPolynomial S₂ R))
-        → (EquivLike.to_equiv {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))} (
-              AlgEquiv.symm
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-            (x + y)
-          ≐ (EquivLike.to_equiv {α = MvPolynomial S₁ (MvPolynomial S₂ R)}
-                {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))}
-                (AlgEquiv.symm
-                  (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-              x
-            + (EquivLike.to_equiv {α = MvPolynomial S₁ (MvPolynomial S₂ R)}
-                  {β = AddMonoidAlgebra R ((S₁ →₀ ℕ) × (S₂ →₀ ℕ))}
-                  (AlgEquiv.symm
-                    (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))).0
-                y
-    unfolding AlgEquiv.symm DFunLike.coe EquivLike.to_equiv
-    coeff-sum_alg_equiv_symm_apply-map_add = recode (RingEquiv.map-add' (RingEquiv.symm (
-          RingEquiv.mk
-            (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}).to_equiv
-            (recode (AlgEquiv.map-mul'
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ})))
-            (recode (AlgEquiv.map-add'
-                (AddMonoidAlgebra.curry_alg_equiv R {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}))))))
-
-    pub coeff-sum_alg_equiv_symm_apply : (a : MvPolynomial S₁ (MvPolynomial S₂ R))
-        → (⟦ AlgEquiv.symm sum_alg_equiv ⟧ a).coeff
-          ≡ Finsupp.map_domain
-              ⟦ AddEquiv.symm
-                (Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {α = S₁} {β = S₂}) ⟧
-              (⟦ RingEquiv.mk
-                  (EquivLike.to_equiv (AlgEquiv.symm (AddMonoidAlgebra.curry_alg_equiv R {A = R})))
-                  coeff-sum_alg_equiv_symm_apply-map_mul coeff-sum_alg_equiv_symm_apply-map_add ⟧
-                a).coeff
-    unfolding AddMonoidAlgebra.dom_congr AddMonoidAlgebra.map_domain
-        AddMonoidAlgebra.map_domain_ring_equiv AddMonoidAlgebra.map_domain_ring_hom AlgEquiv.symm
-        AlgEquiv.trans DFunLike.coe Equiv.trans EquivLike.to_equiv MulEquiv.symm MulEquiv.trans
-        sum_alg_equiv RingEquiv.of_ring_hom RingEquiv.symm RingEquiv.trans
-    coeff-sum_alg_equiv_symm_apply a = refl
-
-    pub coeff-coeff-sum_alg_equiv_apply_apply_apply :
-        (a₁ : AddMonoidAlgebra R ((S₁ ⊎ S₂) →₀ ℕ)) (a₂ : S₁ →₀ ℕ) (b : S₂ →₀ ℕ)
-        → ⟦ (⟦ (⟦ sum_alg_equiv ⟧ a₁).coeff ⟧ a₂).coeff ⟧ b ≡ ⟦ a₁.coeff ⟧ (Finsupp.sum_elim a₂ b)
-    unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
-        AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.curry_add_equiv
-        AddMonoidAlgebra.curry_alg_equiv AddMonoidAlgebra.curry_ring_equiv AlgEquiv.trans
-        DFunLike.coe Equiv.add_equiv Equiv.trans EquivLike.to_equiv Finsupp.curry
-        Finsupp.curry_add_equiv Finsupp.curry_equiv Finsupp.map_range Finsupp.map_range-add_equiv
-        Finsupp.map_range-equiv Finsupp.on_finset Finsupp.sum_finsupp_add_equiv_prod_finsupp
-        Finsupp.sum_finsupp_equiv_prod_finsupp MulEquiv.trans sum_alg_equiv RingEquiv.trans
-    coeff-coeff-sum_alg_equiv_apply_apply_apply a₁ a₂ b =
-        AddMonoidAlgebra.coeff-dom_congr Finsupp.sum_finsupp_add_equiv_prod_finsupp a₁ （ a₂ ， b ）
-
-    pub coeff-coeff-sum_alg_equiv_apply_apply_support-val :
-        (a : AddMonoidAlgebra R ((S₁ ⊎ S₂) →₀ ℕ)) (b : S₁ →₀ ℕ)
-        → (⟦ (⟦ sum_alg_equiv ⟧ a).coeff ⟧ b).coeff.support.val
-          ≡ Multiset.filter_map
-              (λ x. ifᶜ x.0 ≡ᵖ b then some x.1 else none)
-              (Multiset.map
-                ⟦ Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {α = S₁} {β = S₂} ⟧
-                a.coeff.support.val)
-    unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
-        AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.curry_add_equiv
-        AddMonoidAlgebra.curry_alg_equiv AddMonoidAlgebra.curry_ring_equiv AlgEquiv.trans
-        DFunLike.coe Equiv.add_equiv Equiv.trans EquivLike.to_equiv Finset.filter_map Finset.map
-        Finsupp.curry Finsupp.curry_add_equiv Finsupp.curry_equiv Finsupp.map_range
-        Finsupp.map_range-add_equiv Finsupp.map_range-equiv Finsupp.on_finset MulEquiv.trans
-        sum_alg_equiv RingEquiv.trans
-    coeff-coeff-sum_alg_equiv_apply_apply_support-val a b = simp AddMonoidAlgebra.dom_congr-support
-
-    pub coeff-sum_alg_equiv_apply_support : (a : AddMonoidAlgebra R ((S₁ ⊎ S₂) →₀ ℕ))
-        → (⟦ sum_alg_equiv ⟧ a).coeff.support
-          ≡ Finsupp.on_finset_support
-              (Finsupp.curry
-                (⟦ AddMonoidAlgebra.dom_congr R R
-                    (Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {α = S₁} {β = S₂}) ⟧
-                  a).coeff).support
-              (⟦ AddEquiv.symm (AddMonoidAlgebra.coeff_add_equiv {R = R} {M = S₂ →₀ ℕ}) ⟧
-                ∘ ⟦ Finsupp.curry
-                    (⟦ AddMonoidAlgebra.dom_congr R R
-                        (Finsupp.sum_finsupp_add_equiv_prod_finsupp {M = ℕ} {α = S₁} {β = S₂}) ⟧
-                      a).coeff ⟧)
-    unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
-        AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.curry_add_equiv
-        AddMonoidAlgebra.curry_alg_equiv AddMonoidAlgebra.curry_ring_equiv AlgEquiv.trans
-        DFunLike.coe Equiv.add_equiv Equiv.trans EquivLike.to_equiv Finset.filter_map Finsupp.curry
-        Finsupp.curry_add_equiv Finsupp.curry_equiv Finsupp.map_range Finsupp.map_range-add_equiv
-        Finsupp.map_range-equiv Finsupp.on_finset MulEquiv.trans Multiset.filter_map sum_alg_equiv
-        RingEquiv.trans
-    coeff-sum_alg_equiv_apply_support a = refl
-
-    pub sum_alg_equiv-C-inl : (r : R) → ⟦ sum_alg_equiv ⟧ (C· r) ≡ C· (C· r)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AlgEquiv.trans DFunLike.coe Equiv.trans
-        Finsupp.lsingle Finsupp.single_add_hom MulEquiv.trans sum_alg_equiv C monomial
-        RingEquiv.trans
-    sum_alg_equiv-C-inl r = ext _ _ λ _. ext _ _ λ _. simp (AddMonoidAlgebra.dom_congr-single,
-        Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply, Finsupp.comap_domain-zero,
-        AddMonoidAlgebra.curry_alg_equiv-single)
-
-    pub sum_alg_equiv_symm_C-C : (r : R) → ⟦ AlgEquiv.symm sum_alg_equiv ⟧ (C· (C· r)) ≡ C· r
-    sum_alg_equiv_symm_C-C r =
-        rw (← sum_alg_equiv-C-inl r) (AlgEquiv.symm_apply_apply sum_alg_equiv _)
-
-    pub sum_alg_equiv-X-inl : (c : S₁) → ⟦ sum_alg_equiv ⟧ (X (Sum.inl c)) ≡ X c
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-        AlgEquiv.trans DFunLike.coe Equiv.add_equiv Equiv.trans Finsupp.lsingle
-        Finsupp.single_add_hom MulEquiv.trans sum_alg_equiv X monomial RingEquiv.trans Sum.ctor_idx
-    sum_alg_equiv-X-inl c =
+    pub adjoin-eq-range :
+        ⦃sR : CommSemiring R⦄ ⦃sS₁ : CommSemiring S₁⦄ ⦃algRS₁ : Algebra R S₁⦄ (s : Set S₁)
+        → adjoin R s ≡ AlgHom.range (MvPolynomial.aeval λ (a : Subtype λ (x : S₁). x ∈ᵖ s). a.0)
+    adjoin-eq-range s =
         rw
-          (AddMonoidAlgebra.dom_congr-single {R = R} {A = R} {M = (S₁ ⊎ S₂) →₀ ℕ}
-              Finsupp.sum_finsupp_add_equiv_prod_finsupp (Finsupp.single (Sum.inl c) 1) 𝟙,
-            Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply {M = ℕ} {α = S₁} {β = S₂}
-              (Finsupp.single (Sum.inl c) 1),
-            Finsupp.comap_domain-single,
-            Finsupp.comap_domain-single_of_not_mem-range
-              λ h. obtain (Set.mem-range.0 h) λ y e. out_false (no_confusion_of_nat Sum.ctor_idx e),
-            AddMonoidAlgebra.curry_alg_equiv-single {R = R} {A = R} {M = S₁ →₀ ℕ} {N = S₂ →₀ ℕ}
-              (Finsupp.single c 1) 𝟘 𝟙)
-          refl
-
-    pub sum_alg_equiv_symm_X : (c : S₁) → ⟦ AlgEquiv.symm sum_alg_equiv ⟧ (X c) ≡ X (Sum.inl c)
-    sum_alg_equiv_symm_X c =
-        rw (← sum_alg_equiv-X-inl c) (AlgEquiv.symm_apply_apply sum_alg_equiv _)
-
-    pub sum_alg_equiv-X-inr : (c : S₂) → ⟦ sum_alg_equiv ⟧ (X (Sum.inr c)) ≡ C· (X c)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AlgEquiv.trans DFunLike.coe Equiv.add_equiv
-        Equiv.trans Finsupp.lsingle Finsupp.single_add_hom MulEquiv.trans sum_alg_equiv C X monomial
-        RingEquiv.trans
-    sum_alg_equiv-X-inr c = rw (AddMonoidAlgebra.dom_congr-single,
-        Finsupp.sum_finsupp_add_equiv_prod_finsupp_apply,
-        Finsupp.comap_domain-single_of_not_mem-range nr, Finsupp.comap_domain-single Sum.inr c,
-        AddMonoidAlgebra.curry_alg_equiv-single)
-      where
-        nr : ◌∉◌ {α = S₁ ⊎ S₂} (Sum.inr c) (Set.range (Sum.inl-at {α = S₁} {β = S₂}))
-        nr h =
-            obtain (Set.mem-range.0 h)
-              λ y e. subst (λ z. elim z [ Sum.inl _ ↦ Unit | Sum.inr _ ↦ ⊥ ]) e tt
-
-    pub sum_alg_equiv_symm_C-X :
-        (c : S₂) → ⟦ AlgEquiv.symm sum_alg_equiv ⟧ (C· (X c)) ≡ X (Sum.inr c)
-    sum_alg_equiv_symm_C-X c =
-        sym (ap ⟦ AlgEquiv.symm sum_alg_equiv ⟧ (sum_alg_equiv-X-inr c))
-        ∙ AlgEquiv.symm_apply_apply sum_alg_equiv (X (Sum.inr c))
-
-    pub sum_alg_equiv-comp-rename-inr :
-        AlgHom.comp (AlgEquiv.to_alg_hom sum_alg_equiv) (rename Sum.inr)
-        ≡ IsScalarTower.to_alg_hom R (MvPolynomial S₂ R) (MvPolynomial S₁ (MvPolynomial S₂ R))
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom
-        RingHomClass.to_ring_hom
-    sum_alg_equiv-comp-rename-inr = AlgHom-ext λ i.
-        ap ⟦ sum_alg_equiv ⟧ (rename-X Sum.inr i)
-        ∙ sum_alg_equiv-X-inr i
-        ∙ ap (λ g. ⟦ g ⟧ (X i)) (sym (algebra_map-eq (MvPolynomial S₂ R) S₁))
-
-    pub sum_alg_equiv-comp-rename-inl :
-        AlgHom.comp (AlgEquiv.to_alg_hom sum_alg_equiv) (rename Sum.inl)
-        ≡ map_alg_hom (Algebra.of_id R (MvPolynomial S₂ R))
-    unfolding AddMonoidAlgebra.map_alg_hom AlgEquiv.to_alg_hom DFunLike.coe map map_alg_hom
-    sum_alg_equiv-comp-rename-inl =
-        AlgHom-ext λ i. rw (AlgHom.comp_apply, rename-X, sum_alg_equiv-X-inl i) (sym (map-X _ i))
-
-    -- The algebra isomorphism between multivariable polynomials in variables `S₁` of multivariable
-    -- polynomials in variables `S₂` and multivariable polynomials in variables `S₂` of
-    -- multivariable polynomials in variables `S₁`.
-    unfoldable pub comm_alg_equiv :
-        MvPolynomial S₁ (MvPolynomial S₂ R) ≃ₐ⟨ R ⟩ MvPolynomial S₂ (MvPolynomial S₁ R)
-    comm_alg_equiv = AddMonoidAlgebra.comm_alg_equiv R
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S₁ : Type κ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type μ}
-      ⦃cS₂ : Coded S₂⦄ ⦃sR : CommSemiring R⦄ where
-    pub comm_alg_equiv-C : (p : MvPolynomial S₂ R) → ⟦ comm_alg_equiv R S₁ S₂ ⟧ (C· p) ≡ map· C p
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.map_alg_hom
-        AddMonoidAlgebra.single AddMonoidAlgebra.single_add_hom
-        AddMonoidAlgebra.single_zero_ring_hom AlgEquiv.to_alg_hom AlgHom.comp Algebra.of_id
-        DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single_add_hom IsScalarTower.to_alg_hom
-        comm_alg_equiv C X map map_alg_hom monomial RingHomClass.to_ring_hom
-    comm_alg_equiv-C p =
-        ap (λ φ. ⟦ φ ⟧ p)
-          (AlgHom-ext
-            {f = AlgHom.comp (AlgEquiv.to_alg_hom (comm_alg_equiv R S₁ S₂)) (
-              IsScalarTower.to_alg_hom R (MvPolynomial S₂ R) (MvPolynomial S₁ (MvPolynomial S₂ R)))}
-            {g = map_alg_hom (Algebra.of_id R (MvPolynomial S₁ R))}
-            λ i.
-              AddMonoidAlgebra.comm_alg_equiv-single-zero-single (Finsupp.single i (ℕ# 1))
-              ∙ sym (
-                  AddMonoidAlgebra.map_alg_hom-single (Algebra.of_id R (MvPolynomial S₁ R))
-                    (Finsupp.single i (ℕ# 1)) 𝟙))
-
-    pub comm_alg_equiv-C-X : (i : S₂) → ⟦ comm_alg_equiv R S₁ S₂ ⟧ (C· (X i)) ≡ X i
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AddMonoidAlgebra.single_zero_ring_hom
-        DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single_add_hom comm_alg_equiv C X
-        monomial
-    comm_alg_equiv-C-X i =
-        AddMonoidAlgebra.comm_alg_equiv-single-zero-single (Finsupp.single i (ℕ# 1))
-
-    pub comm_alg_equiv-X : (i : S₁) → ⟦ comm_alg_equiv R S₁ S₂ ⟧ (X i) ≡ C· (X i)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle
-        Finsupp.single_add_hom comm_alg_equiv C X monomial
-    comm_alg_equiv-X i = ext _ _ λ _. ext _ _ λ _. simp AddMonoidAlgebra.comm_alg_equiv-single-zero
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ ⦃sR : CommSemiring R⦄ where
-    pub option_equiv_left-left_inv-comp :
-        AlgHom.comp
-          (aeval λ o. Option.elim o 𝐗 λ s. 𝐂 (X s))
-          (Polynomial.aeval_tower (rename some-at) (X none))
-        ≐ AlgHom.id R ((MvPolynomial S₁ R) [X])
-    unfolding AlgHom.comp AlgHom.id DFunLike.coe Option.elim Polynomial.c_alg_hom
-        Polynomial.aeval_tower RingHomClass.to_ring_hom
-    option_equiv_left-left_inv-comp = in_eq (
-        Polynomial.AlgHom-ext'
-          (AlgHom-ext λ s.
-            ap (aeval· λ o. Option.elim o 𝐗 λ t. 𝐂 (X t)) (
-              Polynomial.aeval_tower-C (rename {R = R} some-at) (X none) (X s) ∙ rename-X some-at s)
-            ∙ aeval-X _ (some s))
-          (ap (aeval· λ o. Option.elim o 𝐗 λ t. 𝐂 (X t))
-              (Polynomial.aeval_tower-X (rename {R = R} some-at) (X none))
-            ∙ aeval-X _ none))
-
-    pub option_equiv_left-right_inv-comp :
-        AlgHom.comp
-          (Polynomial.aeval_tower (rename some-at) (X none))
-          (aeval λ o. Option.elim o 𝐗 λ s. 𝐂 (X s))
-        ≐ AlgHom.id R (MvPolynomial (Option S₁) R)
-    unfolding AlgHom.comp AlgHom.id DFunLike.coe Option.elim RingHomClass.to_ring_hom
-    option_equiv_left-right_inv-comp = in_eq (AlgHom-ext go)
-      where
-        go : (o : Option S₁)
-            → ⟦ AlgHom.comp {R = R}
-                  (Polynomial.aeval_tower
-                    (rename {σ = S₁} {τ = Option S₁} {R = R} some-at)
-                    (X {R = R} none))
-                  (aeval λ o. Option.elim o 𝐗 λ s. 𝐂 (X {R = R} s)) ⟧
-                (X {R = R} o)
-              ≡ X o
-        go none =
-            ap
-              (λ x.
-                ⟦ Polynomial.aeval_tower (rename {σ = S₁} {τ = Option S₁} {R = R} some-at)
-                    (X {R = R} none) ⟧
-                  x)
-              (aeval-X (λ o. Option.elim o 𝐗 λ s. 𝐂 (X {R = R} s)) none)
-            ∙ Polynomial.aeval_tower-X _ _
-        go (some s) =
-            ap
-              (λ x.
-                ⟦ Polynomial.aeval_tower (rename {σ = S₁} {τ = Option S₁} {R = R} some-at)
-                    (X {R = R} none) ⟧
-                  x)
-              (aeval-X (λ o. Option.elim o 𝐗 λ s. 𝐂 (X {R = R} s)) (some s))
-            ∙ Polynomial.aeval_tower-C _ _ _
-            ∙ rename-X {R = R} some-at s
-
-    -- The algebra isomorphism between multivariable polynomials in `Option S₁` and
-    -- polynomials with coefficients in `MvPolynomial S₁ R`.
-    unfoldable pub option_equiv_left : MvPolynomial (Option S₁) R ≃ₐ⟨ R ⟩ (MvPolynomial S₁ R) [X]
-    option_equiv_left =
-        AlgEquiv.of_alg_hom (aeval λ o. Option.elim o 𝐗 λ s. 𝐂 (X s))
-          (Polynomial.aeval_tower (rename some) (X none)) option_equiv_left-left_inv-comp
-          option_equiv_left-right_inv-comp
-
-    pub option_equiv_left_apply : (a : MvPolynomial (Option S₁) R)
-        → ⟦ option_equiv_left ⟧ a ≡ aeval· (λ o. Option.elim o 𝐗 λ s. 𝐂 (X s)) a
-    unfolding AlgEquiv.of_alg_hom DFunLike.coe option_equiv_left
-    option_equiv_left_apply a = refl
-
-    pub option_equiv_left_symm_apply : (a : (MvPolynomial S₁ R) [X])
-        → ⟦ AlgEquiv.symm option_equiv_left ⟧ a
-          ≡ ⟦ Polynomial.aeval_tower (rename {R = R} (some-at {α = S₁})) (X none) ⟧ a
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.symm DFunLike.coe MulEquiv.symm option_equiv_left
-        Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom' RingEquiv.symm
-    option_equiv_left_symm_apply a = refl
-
-    pub option_equiv_left-X-some : (x : S₁) → ⟦ option_equiv_left ⟧ (X (some x)) ≡ 𝐂 (X x)
-    unfolding Option.elim
-    option_equiv_left-X-some x =
-        rw (option_equiv_left_apply (X (some x)),
-          aeval-X (λ o. Option.elim o 𝐗 λ s. 𝐂 (X s)) (some x))
-
-    pub option_equiv_left-X-none : ⟦ option_equiv_left ⟧ (X none) ≡ 𝐗
-    unfolding Option.elim
-    option_equiv_left-X-none = rw (option_equiv_left_apply (X none), aeval-X)
-
-    pub option_equiv_left-C : (r : R) → ⟦ option_equiv_left ⟧ (C· r) ≡ 𝐂 (C· r)
-    option_equiv_left-C r =
-        rw (option_equiv_left_apply (C· r), aeval-C, Polynomial.algebra_map_apply,
-            algebra_map-eq R S₁)
-          refl
-
-    pub option_equiv_left-monomial : (m : Option S₁ →₀ ℕ) (r : R)
-        → ⟦ option_equiv_left ⟧ (monomial· m r)
-          ≡ Polynomial.monomial· (⟦ m ⟧ none) (monomial· (Finsupp.some m) r)
-    unfolding Option.elim
-    option_equiv_left-monomial m r =
-        let alg : ⟦ algebra_map R (MvPolynomial S₁ R [X]) ⟧ r ≡ 𝐂 (⟦ C {R = R} {σ = S₁} ⟧ r) =
-          rw (Polynomial.algebra_map_apply {R = R} {A = MvPolynomial S₁ R} r, algebra_map-eq R S₁)
-            refl in
-        let hP : Finsupp.prod (Finsupp.some m)
-              (λ (a : S₁) (k : ℕ). ⟦ Polynomial.C {R = MvPolynomial S₁ R} ⟧ (X a) ^ k)
-            ≡ ⟦ Polynomial.C {R = MvPolynomial S₁ R} ⟧
-                (Finsupp.prod (Finsupp.some m) λ (n : S₁) (e : ℕ). X n ^ e) =
-          sym (
-            map-finsupp_prod (Polynomial.C {R = MvPolynomial S₁ R}) (Finsupp.some m)
-              (λ (n : S₁) (e : ℕ). X n ^ e)
-            ∙ ap (Finsupp.prod (Finsupp.some m))
-                (fun_ext λ a. fun_ext (map-pow (Polynomial.C {R = MvPolynomial S₁ R}) (X a)))) in
-        option_equiv_left_apply _
-        ∙ aeval-monomial _ m r
-        ∙ ap₂ ◌*◌ alg (
-            Finsupp.prod-Option_index m
-              (λ (i : Option S₁) (k : ℕ).
-                Option.elim i Polynomial.X (λ s. ⟦ Polynomial.C {R = MvPolynomial S₁ R} ⟧ (X s))
-                ^ k)
-              (λ o. pow-zero _) (λ o. pow-add _)
-            ∙ mul_comm _ _)
-        ∙ sym (mul_assoc _ _ _)
-        ∙ ap (◌* (Polynomial.X ^ ⟦ m ⟧ none)) (
-            ap (𝐂 (⟦ C {R = R} {σ = S₁} ⟧ r) *◌) hP
-            ∙ sym (map-mul (Polynomial.C {R = MvPolynomial S₁ R}) _ _)
-            ∙ ap (λ x. ⟦ Polynomial.C {R = MvPolynomial S₁ R} ⟧ x) (sym monomial-eq))
-        ∙ Polynomial.C-mul-X-pow-eq-monomial
-
-    pub option_equiv_left_symm_C-X :
-        (x : S₁) → ⟦ AlgEquiv.symm option_equiv_left ⟧ (𝐂 (X x)) ≡ X (some x)
-    unfolding option_equiv_left
-    option_equiv_left_symm_C-X x =
-        AlgEquiv.of_alg_hom_symm_apply _ _ option_equiv_left-left_inv-comp
-          option_equiv_left-right_inv-comp (𝐂 (X x))
-        ∙ Polynomial.aeval_tower-C (rename some) (X none) (X x)
-        ∙ rename-X some x
-
-    pub option_equiv_left_symm_C-C : (x : R) → ⟦ AlgEquiv.symm option_equiv_left ⟧ (𝐂 (C· x)) ≡ C· x
-    unfolding option_equiv_left
-    option_equiv_left_symm_C-C x =
-        AlgEquiv.of_alg_hom_symm_apply _ _ option_equiv_left-left_inv-comp
-          option_equiv_left-right_inv-comp _
-        ∙ Polynomial.aeval_tower-C _ _ _
-        ∙ AlgHom-C _ x
-        ∙ ap (λ (g : R →+* MvPolynomial (Option S₁) R). ⟦ g ⟧ x) (algebra_map-eq R (Option S₁))
-
-    pub option_equiv_left_symm_X : ⟦ AlgEquiv.symm option_equiv_left ⟧ 𝐗 ≡ X none
-    unfolding option_equiv_left
-    option_equiv_left_symm_X =
-        AlgEquiv.of_alg_hom_symm_apply _ _ option_equiv_left-left_inv-comp
-          option_equiv_left-right_inv-comp 𝐗
-        ∙ Polynomial.aeval_tower-X _ _
-
-    -- The coefficient of `Finsupp.some n` in the `n none`-th coefficient of
-    -- `option_equiv_left R S₁ f` equals the coefficient of `n` in `f`
-    pub option_equiv_left-coeff-some-coeff-none :
-        (n : Option S₁ →₀ ℕ) (f : MvPolynomial (Option S₁) R)
-        → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left ⟧ f) ⟧ (⟦ n ⟧ none)).coeff ⟧ (Finsupp.some n)
-          ≡ ⟦ f.coeff ⟧ n
-    option_equiv_left-coeff-some-coeff-none n f = induction_on' f mono addc
-      where
-        pt : (j : Option S₁ →₀ ℕ)
-            → ⟦ j ⟧ none ≡ ⟦ n ⟧ none
-            → Finsupp.some j ≡ Finsupp.some n
-            → (o : Option S₁) → ⟦ j ⟧ o ≡ ⟦ n ⟧ o
-        pt j h1 e none = h1
-        pt j h1 e (some a) =
-            sym (Finsupp.some_apply j a) ∙ ap (λ g. ⟦ g ⟧ a) e ∙ Finsupp.some_apply n a
-
-        ex :
-            (j : Option S₁ →₀ ℕ) → ⟦ j ⟧ none ≡ ⟦ n ⟧ none → Finsupp.some j ≡ Finsupp.some n → j ≡ n
-        ex j h1 e = Finsupp.ext_iff.1 (pt j h1 e)
-
-        cf : {x y : MvPolynomial S₁ R}
-            → x ≡ y
-            → ⟦ x.coeff ⟧ (Finsupp.some n) ≡ ⟦ y.coeff ⟧ (Finsupp.some n)
-        cf e = ap (λ x. ⟦ x.coeff ⟧ (Finsupp.some n)) e
-
-        sel : (j : Option S₁ →₀ ℕ) (r : R) ⦃dσ : DecidableEq (Option S₁)⦄ ⦃dτ : DecidableEq S₁⦄
-            → ⟦ j ⟧ none ≡ ⟦ n ⟧ none
-            → ⟦ (monomial· (Finsupp.some j) r).coeff ⟧ (Finsupp.some n)
-              ≡ ⟦ (monomial· j r).coeff ⟧ n
-        sel j r ⦃dσ⦄ h1 =
-            coeff-monomial (Finsupp.some n) (Finsupp.some j) r
-            ∙ by_em (Finsupp.some j ≡ Finsupp.some n)
-                (λ h2.
-                  ite-eq_left {h = Finsupp.decidable_eq (Finsupp.some j) (Finsupp.some n)}
-                    (in_eq h2)
-                  ∙ sym (
-                      coeff-monomial ⦃dσ = dσ⦄ n j r
-                      ∙ ite-eq_left {h = Finsupp.decidable_eq ⦃dα = _⦄ j n} (in_eq (ex j h1 h2))))
-                λ h2.
-                  ite-eq_right {h = Finsupp.decidable_eq (Finsupp.some j) (Finsupp.some n)}
-                    (λ e. h2 (out_eq e))
-                  ∙ sym (
-                      coeff-monomial ⦃dσ = dσ⦄ n j r
-                      ∙ ite-eq_right {h = Finsupp.decidable_eq ⦃dα = _⦄ j n}
-                          λ e. h2 (ap Finsupp.some (out_eq e)))
-
-        zer : (j : Option S₁ →₀ ℕ) (r : R) ⦃dσ : DecidableEq (Option S₁)⦄
-            → ¬ (⟦ j ⟧ none ≡ ⟦ n ⟧ none)
-            → ⟦ (monomial· j r).coeff ⟧ n ≡ 𝟘
-        zer j r h1 =
-            coeff-monomial n j r
-            ∙ ite-eq_right {h = Finsupp.decidable_eq j n} λ e. h1 (ap (λ g. ⟦ g ⟧ none) (out_eq e))
-
-        z0 : (x : MvPolynomial S₁ R) → x ≡ 𝟘 → ⟦ x.coeff ⟧ (Finsupp.some n) ≡ 𝟘
-        z0 x e = rw (e, AddMonoidAlgebra.coeff-zero, Finsupp.zero_apply) refl
-
-        br : (j : Option S₁ →₀ ℕ) (r : R)
-            → ⟦ (⟦ Polynomial.coeff
-                    (Polynomial.monomial· (⟦ j ⟧ none) (monomial· (Finsupp.some j) r)) ⟧
-                  (⟦ n ⟧ none)).coeff ⟧
-                (Finsupp.some n)
-              ≡ ⟦ (monomial· j r).coeff ⟧ n
-        br j r =
-            by_em (⟦ j ⟧ none ≡ ⟦ n ⟧ none)
-              (λ h1.
-                cf (
-                  Polynomial.coeff-monomial
-                  ∙ ite-eq_left {h = Nat.decidable_eq (⟦ j ⟧ none) (⟦ n ⟧ none)} (in_eq h1))
-                ∙ sel j r ⦃dσ = classical_eq⦄ ⦃dτ = classical_eq⦄ h1)
-              λ h1.
-                cf (
-                  Polynomial.coeff-monomial
-                  ∙ ite-eq_right {h = Nat.decidable_eq (⟦ j ⟧ none) (⟦ n ⟧ none)}
-                      λ e. h1 (out_eq e))
-                ∙ z0 𝟘 refl
-                ∙ sym (zer j r ⦃dσ = classical_eq⦄ h1)
-
-        mono : (j : Option S₁ →₀ ℕ) (r : R)
-            → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left ⟧ (monomial· j r)) ⟧ (⟦ n ⟧ none)).coeff ⟧
-                (Finsupp.some n)
-              ≡ ⟦ (monomial· j r).coeff ⟧ n
-        mono j r =
-            ap (λ x. ⟦ (⟦ Polynomial.coeff x ⟧ (⟦ n ⟧ none)).coeff ⟧ (Finsupp.some n))
-              (option_equiv_left-monomial j r)
-            ∙ br j r
-
-        addc : (p q : MvPolynomial (Option S₁) R)
-            → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left ⟧ p) ⟧ (⟦ n ⟧ none)).coeff ⟧
-                (Finsupp.some n)
-              ≡ ⟦ p.coeff ⟧ n
-            → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left ⟧ q) ⟧ (⟦ n ⟧ none)).coeff ⟧
-                (Finsupp.some n)
-              ≡ ⟦ q.coeff ⟧ n
-            → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left ⟧ (p + q)) ⟧ (⟦ n ⟧ none)).coeff ⟧
-                (Finsupp.some n)
-              ≡ ⟦ (p + q).coeff ⟧ n
-        addc p q hp hq =
-            rw (map-add option_equiv_left p q,
-                Polynomial.coeff-add (⟦ option_equiv_left ⟧ p) (⟦ option_equiv_left ⟧ q)
-                  (⟦ n ⟧ none))
-              (simp (AddMonoidAlgebra.coeff-add, Finsupp.add_apply) (ap₂ ◌+◌ hp hq))
-
-    pub option_equiv_left_elim_eval : (s : S₁ → R) (y : R) (f : MvPolynomial (Option S₁) R)
-        → ⟦ eval (λ (x : Option S₁). Option.elim x y s) ⟧ f
-          ≡ Polynomial.eval y (Polynomial.map (eval s) (⟦ option_equiv_left ⟧ f))
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-        AddMonoidAlgebra.single_add_hom AddMonoidAlgebra.single_zero_ring_hom AlgEquiv.to_alg_hom
-        AlgHom.comp Algebra.of_id DFunLike.coe Equiv.add_equiv Finsupp.lsingle
-        Finsupp.single_add_hom C aeval eval monomial Option.elim Polynomial.aeval
-        Polynomial.aeval_equiv Polynomial.eval Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom'
-        Polynomial.map_ring_hom RingHomClass.to_ring_hom
-    option_equiv_left_elim_eval s y f =
-        ap (λ ψ. ⟦ ψ ⟧ f)
-          (AlgHom-ext {f = aeval λ x. Option.elim x y s}
-            {g = AlgHom.comp (Polynomial.aeval y)
-              (AlgHom.comp φ (AlgEquiv.to_alg_hom option_equiv_left))}
-            h)
-      where
-        φ : MvPolynomial S₁ R [X] →ₐ⟨ R ⟩ R [X]
-        φ = record {
-          to_ring_hom = Polynomial.map_ring_hom (eval s);
-          commutes'' = in_all λ r. in_eq (Polynomial.map-C (eval s) ∙ ap (λ a. 𝐂 a) (eval-C r));
-        }
-
-        h : (i : Option S₁)
-            → ⟦ aeval {R = R} (λ x. Option.elim x y s) ⟧ (X i)
-              ≡ Polynomial.eval y (Polynomial.map (eval s) (⟦ option_equiv_left ⟧ (X i)))
-        h none =
-            aeval-X (λ x. Option.elim x y s) none
-            ∙ sym (
-                ap (λ q. Polynomial.eval y (Polynomial.map (eval s) q))
-                  (option_equiv_left_apply (X none) ∙ aeval-X _ none)
-                ∙ ap (Polynomial.eval y) (Polynomial.map-X (eval s))
-                ∙ Polynomial.eval-X)
-        h (some x) =
-            aeval-X (λ z. Option.elim z y s) (some x)
-            ∙ sym (
-                ap (λ q. Polynomial.eval y (Polynomial.map (eval s) q))
-                  (option_equiv_left_apply (X (some x)) ∙ aeval-X _ (some x))
-                ∙ ap (Polynomial.eval y) (Polynomial.map-C (eval s))
-                ∙ Polynomial.eval-C
-                ∙ eval-X x)
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-    mod _ {κ} {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
-      pub mem-support-coeff-option_equiv_left : {f : MvPolynomial (Option σ) R} {i : ℕ} {m : σ →₀ ℕ}
-          → m ∈ support (⟦ Polynomial.coeff (⟦ option_equiv_left R σ ⟧ f) ⟧ i)
-            ↔ Finsupp.option_elim i m ∈ support f
-      mem-support-coeff-option_equiv_left {f} {i} {m} =
-          let e =
-            rw (Finsupp.some-option_elim i m, Finsupp.option_elim_apply_none i m) at
-              (option_equiv_left-coeff-some-coeff-none R σ (Finsupp.option_elim i m) f) in
-          Iff.trans mem-support_iff (rw e (Iff.symm mem-support_iff))
-
-      pub support-option_equiv_left : (p : MvPolynomial (Option σ) R)
-          → Polynomial.support (⟦ option_equiv_left R σ ⟧ p)
-            ≡ Finset.image (λ m. ⟦ m ⟧ none) (support p)
-      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe
-      support-option_equiv_left p = Finset.ext λ i.
-          (λ hi. suppose_not λ n. Polynomial.mem-support_iff.0 hi (
-              ext_iff.1 λ m.
-                let z : ⟦ p.coeff ⟧ (Finsupp.option_elim i m) ≡ 𝟘 = suppose_not λ k. n (
-                  Finset.mem-image.1 (
-                    ∣ (Finsupp.option_elim i m, (mem-support_iff.1 k,
-                      Finsupp.option_elim_apply_none i m)) ∣₁)) in
-                (rw (Finsupp.option_elim_apply_none i m, Finsupp.some-option_elim i m) at
-                  (option_equiv_left-coeff-some-coeff-none R σ (Finsupp.option_elim i m) p))
-                ∙ z),
-            λ hi. obtain (Finset.mem-image.0 hi) λ a hae. Polynomial.mem-support_iff.1 λ z.
-              mem-support_iff.0 hae.0
-                (sym (rw (hae.1, z) at (option_equiv_left-coeff-some-coeff-none R σ a p))))
-
-      pub Nonempty-support-option_equiv_left : {f : MvPolynomial (Option σ) R} (h : f ≢ 𝟘)
-          → Finset.Nonempty (Polynomial.support (⟦ option_equiv_left R σ ⟧ f))
-      Nonempty-support-option_equiv_left h =
-          Polynomial.support-Nonempty.1 (EmbeddingLike.map-ne-zero_iff.1 h)
-
-      pub degree-option_equiv_left : {f : MvPolynomial (Option σ) R} (h : f ≢ 𝟘)
-          → Polynomial.degree (⟦ option_equiv_left R σ ⟧ f) ≡ ℕ↑ (degree_of none f)
-      unfolding Finset.max Polynomial.degree
-      degree-option_equiv_left {f} h =
-          let h' : Finset.sup (Polynomial.support (⟦ option_equiv_left R σ ⟧ f)) (λ x. x)
-              ≡ degree_of none f =
-            rw (degree_of-eq-sup none f, support-option_equiv_left f, Finset.sup-image) refl in
-          rw (← h', Nat.cast-WithBot,
-              Finset.coe-sup_of_Nonempty (Nonempty-support-option_equiv_left h) λ x. x)
-            refl
-
-      pub nat_degree-option_equiv_left : (p : MvPolynomial (Option σ) R)
-          → Polynomial.nat_degree (⟦ option_equiv_left R σ ⟧ p) ≡ degree_of none p
-      unfolding Polynomial.nat_degree
-      nat_degree-option_equiv_left p =
-          by_em (p ≡ 𝟘)
-            (λ c.
-              rw (c,
-                  map-zero
-                    ⦃zhF = MonoidWithZeroHomClass-to_zero_hom_class
-                      ⦃i = RingHomClass.to_monoid_with_zero_hom_class
-                        ⦃i = RingEquivClass.to_ring_hom_class
-                          ⦃reF = AlgEquivClass-to_ring_equiv_class
-                            ⦃i = AlgEquiv.alg_equiv_class⦄⦄⦄⦄⦄
-                    (option_equiv_left R σ),
-                  Polynomial.nat_degree-zero, degree_of-zero none)
-                refl)
-            λ c. rw (degree-option_equiv_left c, Nat.cast-WithBot, WithBot.unbot_d-coe) refl
-
-    mod _ {κ} (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ ⦃sR : CommSemiring R⦄ (p : MvPolynomial (Option S₁) R)
-        (i : ℕ) where
-      pub total_degree-coeff-option_equiv_left-add-le : (hi : i ≤ total_degree p)
-          → total_degree (⟦ Polynomial.coeff (⟦ option_equiv_left R S₁ ⟧ p) ⟧ i) + i
-            ≤ total_degree p
-      unfolding total_degree
-      total_degree-coeff-option_equiv_left-add-le hi =
-          by_em (⟦ Polynomial.coeff (⟦ option_equiv_left R S₁ ⟧ p) ⟧ i ≡ 𝟘)
-            (λ h. rw (h, total_degree-zero, Nat.zero-add) hi)
-            λ n.
-              let h : i
-                    + Finset.sup (support (⟦ Polynomial.coeff (⟦ option_equiv_left R S₁ ⟧ p) ⟧ i))
-                        (λ s. Finsupp.sum s λ _ e. e)
-                  ≤ total_degree p =
-                rw
-                  (Finset.add-sup
-                    ⦃alrlM = record { le_of_add_le_add_left' = λ a b c h. omega nat_arith }⦄
-                    (support-Nonempty.1 n) (λ s. Finsupp.sum s λ _ e. e) i)
-                  (Finset.sup-le_iff.1 λ σ hσ.
-                    le_trans
-                      (rw
-                        (Finsupp.sum-add_index ⦃dα = λ a b. Classical.prop_decidable _⦄
-                            (λ _ _. refl) λ _ _ _ _. refl,
-                          Finsupp.sum-emb_domain, Finsupp.sum-single_index refl, add_comm i)
-                        (Std.le_refl _))
-                      (Finset.le-sup (
-                        mem-support_iff.1 λ e. mem-support_iff.0 hσ (
-                          rw
-                            (Finsupp.add_apply (Finsupp.emb_domain Embedding.some σ)
-                                (Finsupp.single none i) none,
-                              Finsupp.emb_domain-some-none σ,
-                              Finsupp.single-eq_same {α = Option S₁} {M = ℕ}, zero-add {M = ℕ} i,
-                              Finsupp.some-add (Finsupp.emb_domain Embedding.some σ)
-                                (Finsupp.single none i),
-                              Finsupp.some-emb_domain-some {α = S₁} {M = ℕ} σ,
-                              Finsupp.some-single-none {α = S₁} {M = ℕ} i, add-zero σ)
-                            at
-                            (option_equiv_left-coeff-some-coeff-none R S₁
-                              (Finsupp.emb_domain Embedding.some σ + Finsupp.single none i) p)
-                          ∙ e)))) in
-              rw (add_comm _ i) h
-
-      pub total_degree-coeff-option_equiv_left-le :
-          total_degree (⟦ Polynomial.coeff (⟦ option_equiv_left R S₁ ⟧ p) ⟧ i) ≤ total_degree p
-      unfolding total_degree
-      total_degree-coeff-option_equiv_left-le = Finset.sup-le_iff.1 λ σ hσ.
-          le_trans
-            (rw
-              (Finsupp.sum-add_index ⦃dα = λ a b. Classical.prop_decidable _⦄ (λ _ _. refl)
-                  λ _ _ _ _. refl,
-                Finsupp.sum-emb_domain, Finsupp.sum-single_index refl)
-              ((le-add_iff_nonneg_right
-                  ⦃alrlα = record { le_of_add_le_add_left' = λ a b c h. omega nat_arith }⦄ _).1
-                zero-le))
-            (Finset.le-sup (
-              mem-support_iff.1 λ e. mem-support_iff.0 hσ (
-                rw
-                  (Finsupp.add_apply (Finsupp.emb_domain Embedding.some σ) (Finsupp.single none i)
-                      none,
-                    Finsupp.emb_domain-some-none σ, Finsupp.single-eq_same {α = Option S₁} {M = ℕ},
-                    zero-add {M = ℕ} i,
-                    Finsupp.some-add (Finsupp.emb_domain Embedding.some σ) (Finsupp.single none i),
-                    Finsupp.some-emb_domain-some {α = S₁} {M = ℕ} σ,
-                    Finsupp.some-single-none {α = S₁} {M = ℕ} i, add-zero σ)
-                  at
-                  (option_equiv_left-coeff-some-coeff-none R S₁
-                    (Finsupp.emb_domain Embedding.some σ + Finsupp.single none i) p)
-                ∙ e)))
-
-    pub option_equiv_left-coeff-coeff {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ (p : MvPolynomial (Option σ) R) (m : ℕ)
-        (d : σ →₀ ℕ)
-        → ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left R σ ⟧ p) ⟧ m).coeff ⟧ d
-          ≡ ⟦ p.coeff ⟧ (Finsupp.option_elim m d)
-    unfolding Option.elim
-    option_equiv_left-coeff-coeff {σ} p m d =
-        rw (← option_equiv_left-coeff-some-coeff-none R σ (Finsupp.option_elim m d) p,
-          Finsupp.some-option_elim m d, Finsupp.option_elim_apply_eq_elim m d none)
-
-    mod _ {κ} (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ ⦃sR : CommSemiring R⦄ where
-      -- The algebra isomorphism between multivariable polynomials in `Option S₁` and
-      -- multivariable polynomials with coefficients in polynomials.
-      unfoldable pub option_equiv_right : MvPolynomial (Option S₁) R ≃ₐ⟨ R ⟩ MvPolynomial S₁ (R [X])
-      unfolding Option.elim
-      option_equiv_right =
-          AlgEquiv.of_alg_hom (aeval λ o. Option.elim o (C· 𝐗) X)
-            (aeval_tower (Polynomial.aeval (X none)) λ i. X (some i))
-            (in_eq (
-              AlgHom-ext'
-                (Polynomial.AlgHom-ext (
-                  simp (AlgHom.comp_apply, AlgHom.id_apply,
-                      IsScalarTower.to_alg_hom_apply R (R [X]) (MvPolynomial S₁ (R [X])),
-                      aeval_tower-algebra_map, Polynomial.aeval-X, aeval-X)
-                    (ap (λ φ. ⟦ φ ⟧ 𝐗) (sym (algebra_map-eq (R [X]) S₁)))))
-                λ i. simp (AlgHom.comp_apply, AlgHom.id_apply, aeval_tower-X, aeval-X) refl))
-            (in_eq (AlgHom-ext λ o. simp (AlgHom.comp_apply, AlgHom.id_apply, aeval-X) (c o)))
-        where
-          c : (o : Option S₁)
-              → ⟦ aeval_tower {S = R}
-                    (Polynomial.aeval (X none))
-                    (λ i. X {R = R} {σ = Option S₁} (some i)) ⟧
-                  (Option.elim o (C· 𝐗) X)
-                ≡ X o
-          c none =
-              rw (aeval_tower-C,
-                Polynomial.aeval-X {R = R} {A = MvPolynomial (Option S₁) R} (X none))
-          c (some i) = rw aeval_tower-X
-
-      pub option_equiv_right_apply : (a : MvPolynomial (Option S₁) R)
-          → ⟦ option_equiv_right ⟧ a ≡ aeval· (λ o. Option.elim o (C· 𝐗) X) a
-      unfolding AlgEquiv.of_alg_hom DFunLike.coe option_equiv_right
-      option_equiv_right_apply a = refl
-
-      pub option_equiv_right_symm_apply : (a : MvPolynomial S₁ (R [X]))
-          → ⟦ AlgEquiv.symm option_equiv_right ⟧ a
-            ≡ ⟦ aeval_tower
-                  (Polynomial.aeval {R = R} (X {R = R} none-at))
-                  (λ (i : S₁). X (some i)) ⟧
-                a
-      unfolding AlgEquiv.of_alg_hom AlgEquiv.symm DFunLike.coe MulEquiv.symm option_equiv_right
-          RingEquiv.symm
-      option_equiv_right_symm_apply a = refl
-
-      pub option_equiv_right-X-some : (x : S₁) → ⟦ option_equiv_right ⟧ (X (some x)) ≡ X x
-      unfolding X Option.elim
-      option_equiv_right-X-some x = rw (option_equiv_right_apply (X (some x)), aeval-X)
-
-      pub option_equiv_right-X-none : ⟦ option_equiv_right ⟧ (X none) ≡ C· 𝐗
-      unfolding Option.elim
-      option_equiv_right-X-none = rw (option_equiv_right_apply (X none), aeval-X) refl
-
-  pub option_equiv_right-C {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ ⦃sR : CommSemiring R⦄ (r : R)
-      → ⟦ option_equiv_right R S₁ ⟧ (C· r) ≡ C· (𝐂 r)
-  unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-      AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AddMonoidAlgebra.single_zero_ring_hom
-      DFunLike.coe Finsupp.lsingle Finsupp.single Finsupp.single_add_hom C monomial
-  option_equiv_right-C R S₁ r = rw (option_equiv_right_apply R S₁ (C· r), aeval-C) refl
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (n : ℕ) where
-    -- The algebra isomorphism between multivariable polynomials in `Fin (n + 1)` and
-    -- polynomials over multivariable polynomials in `Fin n`.
-    unfoldable pub fin_succ_equiv :
-        MvPolynomial (Fin (n + 1)) R ≃ₐ⟨ R ⟩ (MvPolynomial (Fin n) R) [X]
-    fin_succ_equiv =
-        AlgEquiv.trans (rename_equiv R (Root.fin_succ_equiv n)) (option_equiv_left R (Fin n))
-
-    pub fin_succ_equiv-eq :
-        RingHomClass.to_ring_hom {β = (MvPolynomial (Fin n) R) [X]} fin_succ_equiv
-        ≡ eval₂_hom (RingHom.comp Polynomial.C C) λ i. Fin.cases 𝐗 (λ k. 𝐂 (X k)) i
-    unfolding fin_succ_equiv Option.elim
-    fin_succ_equiv-eq =
-        RingHom-ext'
-          (RingHom.ext λ r.
-            RingHom.comp_apply _ _ r
-            ∙ fun_ext⁻ (RingHom.coe-coe _) _
-            ∙ AlgEquiv.trans_apply _ _ _
-            ∙ ap (λ y. ⟦ option_equiv_left R (Fin n) ⟧ y) (rename_equiv_apply R _ _ ∙ rename-C _ r)
-            ∙ option_equiv_left_apply R (Fin n) _
-            ∙ aeval-C _ r
-            ∙ Polynomial.algebra_map_apply r
-            ∙ ap (λ z. ⟦ Polynomial.C {R = MvPolynomial (Fin n) R} ⟧ z)
-                (algebra_map_apply r
-                  ∙ ap (λ z. ⟦ C {R = R} {σ = Fin n} ⟧ z) (Algebra.algebra_map_self_apply r))
-            ∙ sym (RingHom.comp_apply _ _ r ∙ eval₂_hom-C _ _ r ∙ RingHom.comp_apply _ _ r))
-          λ i.
-            fun_ext⁻ (RingHom.coe-coe _) _
-            ∙ AlgEquiv.trans_apply _ _ _
-            ∙ ap (λ y. ⟦ option_equiv_left R (Fin n) ⟧ y) (rename_equiv_apply R _ _ ∙ rename-X _ i)
-            ∙ option_equiv_left_apply R (Fin n) _
-            ∙ aeval-X _ _
-            ∙ Fin.cases
-                {motive = λ j.
-                  Option.elim (⟦ Root.fin_succ_equiv n ⟧ j) 𝐗 (λ s. 𝐂 (X s))
-                  ≡ Fin.cases {motive = λ _. MvPolynomial (Fin n) R [X]} 𝐗 (λ k. 𝐂 (X k)) j}
-                (ap (λ o. Option.elim o 𝐗 λ s. 𝐂 (X s)) fin_succ_equiv-zero
-                  ∙ sym (
-                      Fin.cases_zero {motive = λ _. MvPolynomial (Fin n) R [X]}
-                        ⦃c_motive = λ _. Polynomial.coded⦄))
-                (λ k.
-                  ap (λ o. Option.elim o 𝐗 λ s. 𝐂 (X s)) (fin_succ_equiv-succ k)
-                  ∙ sym (
-                      Fin.cases_succ {motive = λ _. MvPolynomial (Fin n) R [X]}
-                        ⦃c_motive = λ _. Polynomial.coded⦄ k))
-                i
-            ∙ sym (eval₂_hom-X' _ _ i)
-
-    pub fin_succ_equiv_apply : (p : MvPolynomial (Fin (n + 1)) R)
-        → ⟦ fin_succ_equiv ⟧ p
-          ≡ ⟦ eval₂_hom (RingHom.comp Polynomial.C C) (λ (i : Fin (n + 1)).
-            Fin.cases {motive = λ _. (MvPolynomial (Fin n) R) [X]} 𝐗 (λ k. 𝐂 (X k)) i) ⟧
-              p
-    fin_succ_equiv_apply p =
-        rw (← fin_succ_equiv-eq) (sym (fun_ext⁻ (RingHom.coe-coe fin_succ_equiv) p))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ ⦃sR : CommSemiring R⦄ where
-      pub fin_succ_equiv-comp-C-eq-C : (n : ℕ)
-          → RingHom.comp
-              (RingHomClass.to_ring_hom {β = MvPolynomial (Fin (suc n)) R}
-                (AlgEquiv.symm (fin_succ_equiv R n)))
-              (RingHom.comp (Polynomial.C {R = MvPolynomial (Fin n) R}) C)
-            ≡ C
-      unfolding Injectiveᵖ
-      fin_succ_equiv-comp-C-eq-C n = RingHom.ext λ x. out_eq (
-          AlgEquiv.injective (fin_succ_equiv R n)
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (
-              (ap (λ y. ⟦ fin_succ_equiv R n ⟧ y)
-                  (RingHom.comp_apply
-                      (RingHomClass.to_ring_hom (AlgEquiv.symm (fin_succ_equiv R n)))
-                      (RingHom.comp Polynomial.C C) x
-                    ∙ fun_ext⁻ (RingHom.coe-coe (AlgEquiv.symm (fin_succ_equiv R n))) _)
-                ∙ AlgEquiv.apply_symm_apply (fin_succ_equiv R n) _)
-              ∙ sym (fin_succ_equiv_apply R n _ ∙ eval₂_hom-C _ _ x)))
-
-      pub fin_succ_equiv-X-zero : {n : ℕ} → ⟦ fin_succ_equiv R n ⟧ (X (#' 0)) ≡ 𝐗
-      unfolding Fin.cases Fin.induction Fin.induction-go
-      fin_succ_equiv-X-zero {n} = fin_succ_equiv_apply R n (X (#' 0)) ∙ eval₂_hom-X' _ _ _
-
-      pub fin_succ_equiv-X-succ :
-          {n : ℕ} {j : Fin n} → ⟦ fin_succ_equiv R n ⟧ (X (Fin.succ j)) ≡ 𝐂 (X j)
-      fin_succ_equiv-X-succ {n} {j} =
-          rw (fin_succ_equiv_apply R n (X (Fin.succ j)), eval₂_hom-X', Fin.cases_succ j) refl
-
-      -- The coefficient of `m` in the `i`-th coefficient of `fin_succ_equiv R n f`
-      -- equals the coefficient of `Finsupp.cons i m` in `f`.
-      pub fin_succ_equiv-coeff-coeff :
-          {n : ℕ} (m : Fin n →₀ ℕ) (f : MvPolynomial (Fin (n + 1)) R) (i : ℕ)
-          → ⟦ (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i).coeff ⟧ m
-            ≡ ⟦ f.coeff ⟧ (Finsupp.cons i m)
-      fin_succ_equiv-coeff-coeff {n} m f i = out_eq (
-          induction_on' f (λ j r. in_eq (mono j r))
-            λ p q hp hq. in_eq (add p q (out_eq hp) (out_eq hq)))
-        where
-          add : (p q : MvPolynomial (Fin (n + 1)) R)
-              → ⟦ (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ p) ⟧ i).coeff ⟧ m
-                ≡ ⟦ p.coeff ⟧ (Finsupp.cons i m)
-              → ⟦ (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ q) ⟧ i).coeff ⟧ m
-                ≡ ⟦ q.coeff ⟧ (Finsupp.cons i m)
-              → ⟦ (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ (p + q)) ⟧ i).coeff ⟧ m
-                ≡ ⟦ (p + q).coeff ⟧ (Finsupp.cons i m)
-          add p q hp hq =
-              let a : MvPolynomial (Fin n) R = ⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ p) ⟧ i in
-              let b : MvPolynomial (Fin n) R = ⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ q) ⟧ i in
-              ap (λ (x : MvPolynomial (Fin n) R [X]). ⟦ (⟦ Polynomial.coeff x ⟧ i).coeff ⟧ m)
-                (map-add (fin_succ_equiv R n) p q)
-              ∙ ap (λ (x : MvPolynomial (Fin n) R). ⟦ x.coeff ⟧ m)
-                  (Polynomial.coeff-add (⟦ fin_succ_equiv R n ⟧ p) (⟦ fin_succ_equiv R n ⟧ q) i)
-              ∙ ap (λ (x : (Fin n →₀ ℕ) →₀ R). ⟦ x ⟧ m) (AddMonoidAlgebra.coeff-add a b)
-              ∙ Finsupp.add_apply a.coeff b.coeff m
-              ∙ ap₂ ◌+◌ hp hq
-              ∙ sym (
-                  ap (λ (x : (Fin (n + 1) →₀ ℕ) →₀ R). ⟦ x ⟧ (Finsupp.cons i m))
-                    (AddMonoidAlgebra.coeff-add p q)
-                  ∙ Finsupp.add_apply p.coeff q.coeff (Finsupp.cons i m))
-
-          prod_c : (j : Fin (n + 1) →₀ ℕ)
-              → ∏ (λ (k : Fin n).
-                Fin.cases {motive = λ _. MvPolynomial (Fin n) R [X]} 𝐗
-                  (λ l. 𝐂 (X {R = R} l))
-                  (Fin.succ k)
-                ^ ⟦ j ⟧ (Fin.succ k))
-                ≡ 𝐂 monomial· {R = R} (Finsupp.tail j) 𝟙
-          prod_c j =
-              ap (Finset.prod Finset.univ) (
-                fun_ext λ k.
-                  ap (λ x. x ^ ⟦ j ⟧ (Fin.succ k))
-                    (Fin.cases_succ {motive = λ _. MvPolynomial (Fin n) R [X]} k)
-                  ∙ sym (map-pow Polynomial.C (X {R = R} k) (⟦ j ⟧ (Fin.succ k)))
-                  ∙ ap (λ e. 𝐂 (X {R = R} k ^ e)) (sym (Finsupp.tail_apply k j)))
-              ∙ sym (map-prod Polynomial.C (λ a. X {R = R} a ^ ⟦ Finsupp.tail j ⟧ a) Finset.univ)
-              ∙ ap (λ (x : MvPolynomial (Fin n) R). 𝐂 x)
-                  (sym (
-                    monomial-eq
-                    ∙ ap
-                        (λ (x : MvPolynomial (Fin n) R).
-                          x * Finsupp.prod (Finsupp.tail j) λ k e. X {R = R} k ^ e)
-                        C_1
-                    ∙ one-mul (Finsupp.prod (Finsupp.tail j) λ k e. X {R = R} k ^ e)
-                    ∙ Finsupp.prod-pow (Finsupp.tail j) (X {R = R})))
-
-          step : (j : Fin (n + 1) →₀ ℕ) (r : R)
-              → let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-                ⟦ fin_succ_equiv R n ⟧ (monomial· j r)
-                ≡ 𝐂 (C· r) * (𝐂 (monomial· {R = R} (Finsupp.tail j) 𝟙) * 𝐗 ^ ⟦ j ⟧ (#' 0))
-          step j r =
-              let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-              let G = λ (k : Fin (n + 1)).
-                Fin.cases {motive = λ _. MvPolynomial (Fin n) R [X]} 𝐗 (λ l. 𝐂 (X {R = R} l)) k in
-              fin_succ_equiv_apply R n (monomial· j r)
-              ∙ fun_ext⁻
-                  (coe-eval₂_hom (RingHom.comp (Polynomial.C {R = MvPolynomial (Fin n) R}) C) G)
-                  (monomial· j r)
-              ∙ eval₂-monomial (RingHom.comp (Polynomial.C {R = MvPolynomial (Fin n) R}) C) G
-              ∙ ap₂ ◌*◌ (RingHom.comp_apply (Polynomial.C {R = MvPolynomial (Fin n) R}) C r) (
-                  Finsupp.prod-pow j G
-                  ∙ Fin.prod-univ-succ (λ a. G a ^ ⟦ j ⟧ a)
-                  ∙ ap₂ ◌*◌
-                      (ap (λ x. x ^ ⟦ j ⟧ (#' 0))
-                        (Fin.cases_zero {motive = λ _. MvPolynomial (Fin n) R [X]}))
-                      (prod_c j)
-                  ∙ mul_comm (𝐗 ^ ⟦ j ⟧ (#' 0)) (𝐂 (monomial· {R = R} (Finsupp.tail j) 𝟙)))
-
-          last : (j : Fin (n + 1) →₀ ℕ) (r : R)
-              → let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-                r
-                  * ⟦ (if i ≡ᵖ ⟦ j ⟧ (#' 0)
-                        then monomial· {R = R} (Finsupp.tail j) 𝟙
-                        else 𝟘).coeff ⟧
-                      m
-                ≡ (if j ≡ᵖ Finsupp.cons i m then r else 𝟘)
-          last j r =
-              let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-              by_em (El (j ≡ᵖ Finsupp.cons i m))
-                (λ h.
-                  ap (λ (x : MvPolynomial (Fin n) R). r * ⟦ x.coeff ⟧ m)
-                    (ite-eq_left
-                      (in_eq (sym (ap (λ t. ⟦ t ⟧ (#' 0)) (out_eq h) ∙ Finsupp.cons-zero i m)))
-                      {e = 𝟘})
-                  ∙ ap (r *◌) (
-                      coeff-monomial m (Finsupp.tail j) 𝟙
-                      ∙ ite-eq_left (in_eq (ap Finsupp.tail (out_eq h) ∙ Finsupp.tail-cons i m))
-                          {e = 𝟘})
-                  ∙ mul-one r
-                  ∙ sym (ite-eq_left h {e = 𝟘}))
-                λ nh.
-                  let g : r
-                        * ⟦ (if i ≡ᵖ ⟦ j ⟧ (#' 0)
-                              then monomial· {R = R} (Finsupp.tail j) 𝟙
-                              else 𝟘).coeff ⟧
-                            m
-                      ≡ 𝟘 =
-                    by_em (El (i ≡ᵖ ⟦ j ⟧ (#' 0)))
-                      (λ h2.
-                        ap (λ (x : MvPolynomial (Fin n) R). r * ⟦ x.coeff ⟧ m)
-                          (ite-eq_left h2 {e = 𝟘})
-                        ∙ ap (r *◌) (
-                            coeff-monomial m (Finsupp.tail j) 𝟙
-                            ∙ ite-eq_right
-                                (λ e. nh (in_eq (
-                                    sym (Finsupp.cons-tail j)
-                                    ∙ ap₂ Finsupp.cons (sym (out_eq h2)) (out_eq e))))
-                                {t = 𝟙})
-                        ∙ mul-zero r)
-                      λ h2.
-                        ap (λ (x : MvPolynomial (Fin n) R). r * ⟦ x.coeff ⟧ m)
-                          (ite-eq_right h2 {t = monomial· {R = R} (Finsupp.tail j) 𝟙})
-                        ∙ ap (r *◌) (
-                            ap (λ (x : (Fin n →₀ ℕ) →₀ R). ⟦ x ⟧ m) AddMonoidAlgebra.coeff-zero
-                            ∙ Finsupp.zero_apply)
-                        ∙ mul-zero r in
-                  g ∙ sym (ite-eq_right nh {t = r})
-
-          mono : (j : Fin (n + 1) →₀ ℕ) (r : R)
-              → ⟦ (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ (monomial· j r)) ⟧ i).coeff ⟧ m
-                ≡ ⟦ (monomial· j r).coeff ⟧ (Finsupp.cons i m)
-          mono j r =
-              let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-              ap (λ (x : MvPolynomial (Fin n) R [X]). ⟦ (⟦ Polynomial.coeff x ⟧ i).coeff ⟧ m)
-                (step j r)
-              ∙ ap (λ (x : MvPolynomial (Fin n) R). ⟦ x.coeff ⟧ m)
-                  (Polynomial.coeff-C-mul
-                      (𝐂 (monomial· {R = R} (Finsupp.tail j) 𝟙) * 𝐗 ^ ⟦ j ⟧ (#' 0))
-                    ∙ ap (λ (x : MvPolynomial (Fin n) R). C· r * x)
-                        (Polynomial.coeff-C-mul-X-pow (monomial· {R = R} (Finsupp.tail j) 𝟙)
-                          (⟦ j ⟧ (#' 0)) i))
-              ∙ coeff-C-mul m r _
-              ∙ last j r
-              ∙ sym (coeff-monomial (Finsupp.cons i m) j r)
-
-      pub eval-eq-eval-mv-eval' : {n : ℕ} (s : Fin n → R) (y : R) (f : MvPolynomial (Fin (n + 1)) R)
-          → ⟦ eval (Fin.cons y s) ⟧ f
-            ≡ Polynomial.eval y (Polynomial.map (eval s) (⟦ fin_succ_equiv R n ⟧ f))
-      unfolding AlgEquiv.to_alg_hom AlgHom.comp Algebra.of_id DFunLike.coe Fin.cons aeval eval
-          Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval Polynomial.eval₂_alg_hom
-          Polynomial.eval₂_ring_hom' Polynomial.map_ring_hom RingHomClass.to_ring_hom
-      eval-eq-eval-mv-eval' {n} s y f =
-          ap (λ h. ⟦ h ⟧ f)
-            (AlgHom-ext {R = R} {f = aeval {R = R} (Fin.cons {α = λ _. R} y s)} {g = ψ} λ i.
-              aeval-X {R = R} (Fin.cons {α = λ _. R} y s) i
-              ∙ g i
-              ∙ sym (ap m (fin_succ_equiv_apply R n (X i) ∙ eval₂_hom-X' _ _ i)))
-        where
-          m : MvPolynomial (Fin n) R [X] → R
-          m q = Polynomial.eval y (Polynomial.map (eval s) q)
-
-          t : Fin (n + 1) → MvPolynomial (Fin n) R [X]
-          t = Fin.cases {motive = λ _. MvPolynomial (Fin n) R [X]} 𝐗 λ j. 𝐂 (X j)
-
-          ψ : MvPolynomial (Fin (n + 1)) R →ₐ⟨ R ⟩ R
-          ψ = AlgHom.comp (Polynomial.aeval y) (
-              AlgHom.comp
-                (AlgHom.mk (Polynomial.map_ring_hom (eval s)) (
-                  in_all λ r. in_eq (
-                    ap (Polynomial.map (eval s)) (
-                      Polynomial.algebra_map_apply {A = MvPolynomial (Fin n) R} r
-                      ∙ ap 𝐂◌ (algebra_map_apply {S₁ = R} {σ = Fin n} r))
-                    ∙ Polynomial.map-C (eval s)
-                    ∙ ap 𝐂◌ (eval-C _)
-                    ∙ sym (Polynomial.algebra_map_apply {A = R} r))))
-                (AlgEquiv.to_alg_hom (fin_succ_equiv R n)))
-
-          g : (i : Fin (n + 1)) → Fin.cons {α = λ _. R} y s i ≡ m (t i)
-          g i =
-              Fin.cases {motive = λ j. Fin.cons {α = λ _. R} y s j ≡ m (t j)}
-                (Fin.cons-zero {α = λ _. R} y s
-                  ∙ sym (Polynomial.eval-X {x = y})
-                  ∙ ap (Polynomial.eval y) (sym (Polynomial.map-X (eval s)))
-                  ∙ ap m (sym (Fin.cons-zero {α = λ _. MvPolynomial (Fin n) R [X]} 𝐗 λ j. 𝐂 (X j))))
-                (λ j.
-                  Fin.cons-succ {α = λ _. R} y s j
-                  ∙ sym (eval-X {f = s} j)
-                  ∙ sym (Polynomial.eval-C {x = y})
-                  ∙ ap (Polynomial.eval y) (sym (Polynomial.map-C (eval s)))
-                  ∙ ap m (
-                      sym (Fin.cons-succ {α = λ _. MvPolynomial (Fin n) R [X]} 𝐗 (λ k. 𝐂 (X k)) j)))
-                i
-
-    pub coeff-eval-eq-eval-coeff {κ} :
-        (S₁ : Type κ) ⦃cS₁ : Coded S₁⦄ ⦃sR : CommSemiring R⦄ (s' : S₁ → R)
-        (f : (MvPolynomial S₁ R) [X]) (i : ℕ)
-        → ⟦ Polynomial.coeff (Polynomial.map (eval s') f) ⟧ i
-          ≡ ⟦ eval s' ⟧ (⟦ Polynomial.coeff f ⟧ i)
-    coeff-eval-eq-eval-coeff S₁ s' f i = Polynomial.coeff-map _ _
-
-    mod _ ⦃sR : CommSemiring R⦄ {n : ℕ} where
-      pub mem-support-coeff-fin_succ_equiv :
-          {f : MvPolynomial (Fin (n + 1)) R} {i : ℕ} {m : Fin n →₀ ℕ}
-          → m ∈ support (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i)
-            ↔ Finsupp.cons i m ∈ support f
-      mem-support-coeff-fin_succ_equiv {f} {i} {m} =
-          Iff.trans mem-support_iff
-            (Iff.trans (rw (fin_succ_equiv-coeff-coeff m f i) Iff.rfl) (Iff.symm mem-support_iff))
-
-      -- The `MvPolynomial.total_degree` of a multivariable polynomial `p` is at least `i` more than
-      -- the `MvPolynomial.total_degree` of the `i`th coefficient of `fin_succ_equiv`
-      -- applied to `p`, if this is nonzero.
-      pub total_degree-coeff-fin_succ_equiv-add-le :
-          (f : MvPolynomial (Fin (n + 1)) R) (i : ℕ)
-          (hi : ⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i ≢ 𝟘)
-          → total_degree (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i) + i ≤ total_degree f
-      unfolding total_degree
-      total_degree-coeff-fin_succ_equiv-add-le f i hi =
-          obtain
-            (Finset.exists_mem-eq-sup (support (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i))
-              (Finset.Nonempty.iff_ne-empty.1 λ e. hi (support-eq-empty.0 e))
-              λ s. Finsupp.sum s λ _ e. e)
-            λ σ h.
-              rw (h.1, add_comm (Finsupp.sum σ λ _ e. e) i, ← Finsupp.sum-cons n σ i)
-                (le-total_degree (mem-support-coeff-fin_succ_equiv.0 h.0))
-
-      pub support-fin_succ_equiv : (f : MvPolynomial (Fin (n + 1)) R)
-          → Polynomial.support (⟦ fin_succ_equiv R n ⟧ f)
-            ≡ Finset.image (λ m. ⟦ m ⟧ (#' 0)) (support f)
-      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe
-      support-fin_succ_equiv f = Finset.ext λ i.
-          simp (Polynomial.mem-support_iff, ext_iff, fin_succ_equiv-coeff-coeff, not_forall,
-              Finset.mem-image, mem-support_iff, ∥∥₁_congr)
-            (λ a. obtain a λ m hm. ∣ (Finsupp.cons i m, (hm, Finsupp.cons-zero i m)) ∣₁,
-              λ a. obtain a λ m (h', right).
-                subst (λ i. ∃ λ (x : Fin n →₀ ℕ). ⟦ f.coeff ⟧ (Finsupp.cons i x) ≢ 𝟘) right
-                  (∣ (Finsupp.tail m, rw Finsupp.cons-tail h') ∣₁))
-
-      pub mem-support-fin_succ_equiv : {f : MvPolynomial (Fin (n + 1)) R} {x : ℕ}
-          → x ∈ Polynomial.support (⟦ fin_succ_equiv R n ⟧ f)
-            ↔ x ∈ (λ m. ⟦ m ⟧ (#' 0)) '' ⟦ support f ⟧
-      mem-support-fin_succ_equiv {f} {x} = rw (support-fin_succ_equiv f) (
-          Iff.trans Finset.mem-image (
-            Iff.symm
-              (Iff.trans (Set.mem-image _ _ x) (∃_congr λ a. Iff.and SetLike.mem-coe Iff.rfl))))
-
-      pub image-support-fin_succ_equiv : {f : MvPolynomial (Fin (n + 1)) R} {i : ℕ}
-          → Finset.image
-              (Finsupp.cons i)
-              (support (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i))
-            ≡ Finset.filter (λ m. ⟦ m ⟧ (#' 0) ≡ᵖ i) (support f)
-      image-support-fin_succ_equiv {f} {i} = Finset.ext λ m.
-          (λ h. obtain (Finset.mem-image.0 h) λ a hae.
-              Finset.mem-filter.1
-                (subst (λ z. z ∈ support f) hae.1
-                    (mem-support_iff.1
-                      (rw (fin_succ_equiv-coeff-coeff a f i) at (mem-support_iff.0 hae.0))),
-                  in_eq (ap (λ z. ⟦ z ⟧ (#' 0)) (sym hae.1) ∙ Finsupp.cons-zero i a)),
-            λ h.
-              let p = Finset.mem-filter.0 h in
-              let e : ⟦ m ⟧ (#' 0) ≡ i = dec p.1 in
-              let ec : Finsupp.cons i (Finsupp.tail m) ≡ m =
-                ap (λ z. Finsupp.cons z (Finsupp.tail m)) (sym e) ∙ Finsupp.cons-tail m in
-              Finset.mem-image.1 (
-                ∣ (Finsupp.tail m,
-                  (mem-support_iff.1 (
-                    rw (fin_succ_equiv-coeff-coeff (Finsupp.tail m) f i, ec)
-                      (mem-support_iff.0 p.0)),
-                  ec)) ∣₁))
-
-      pub mem-image-support-coeff-fin_succ_equiv :
-          {f : MvPolynomial (Fin (n + 1)) R} {i : ℕ} {x : Fin (n + 1) →₀ ℕ}
-          → x ∈ Finsupp.cons i '' ⟦ support (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ f) ⟧ i) ⟧
-            ↔ x ∈ support f × ⟦ x ⟧ (#' 0) ≡ i
-      mem-image-support-coeff-fin_succ_equiv {f} {i} {x} = Iff.trans (Set.mem-image _ _ x) (
-          Iff.trans (∃_congr λ a. Iff.and SetLike.mem-coe Iff.rfl) (
-            Iff.trans (Iff.symm Finset.mem-image) (
-              rw (image-support-fin_succ_equiv {f = f} {i = i})
-                (Iff.trans Finset.mem-filter (Iff.and Iff.rfl (out_eq, in_eq))))))
-
-      pub Nonempty-support-fin_succ_equiv : {f : MvPolynomial (Fin (n + 1)) R} (h : f ≢ 𝟘)
-          → Finset.Nonempty (Polynomial.support (⟦ fin_succ_equiv R n ⟧ f))
-      Nonempty-support-fin_succ_equiv h =
-          Polynomial.support-Nonempty.1 (EmbeddingLike.map-ne-zero_iff.1 h)
-
-      pub degree-fin_succ_equiv : {f : MvPolynomial (Fin (n + 1)) R} (h : f ≢ 𝟘)
-          → Polynomial.degree (⟦ fin_succ_equiv R n ⟧ f) ≡ ℕ↑ (degree_of (#' 0) f)
-      unfolding Polynomial.degree
-      degree-fin_succ_equiv {f} h =
-          let h' =
-            ap (λ s. Finset.sup s λ x. x) (support-fin_succ_equiv f)
-            ∙ Finset.sup-image (support f) (λ m. ⟦ m ⟧ (#' 0)) (λ x. x)
-            ∙ sym (degree_of-eq-sup (#' 0) f) in
-          sym (
-            Nat.cast-WithBot (degree_of (#' 0) f)
-            ∙ ap WithBot.some (sym h')
-            ∙ Finset.coe-sup_of_Nonempty (Nonempty-support-fin_succ_equiv h) (λ x. x)
-            ∙ sym Finset.max-eq-sup-coe)
-
-      pub nat_degree-fin_succ_equiv : (f : MvPolynomial (Fin (n + 1)) R)
-          → Polynomial.nat_degree (⟦ fin_succ_equiv R n ⟧ f) ≡ degree_of (#' 0) f
-      unfolding Polynomial.nat_degree
-      nat_degree-fin_succ_equiv f =
-          by_em (f ≡ 𝟘)
-            (λ c.
-              subst (λ g. Polynomial.nat_degree (⟦ fin_succ_equiv R n ⟧ g) ≡ degree_of (#' 0) g)
-                (sym c)
-                (ap Polynomial.nat_degree (map-zero (fin_succ_equiv R n))
-                  ∙ Polynomial.nat_degree-zero
-                  ∙ sym (degree_of-zero (#' 0))))
-            λ c.
-              ap (WithBot.unbot_d 0)
-                (degree-fin_succ_equiv c ∙ Nat.cast-WithBot (degree_of (#' 0) f))
-              ∙ WithBot.unbot_d-coe 0 (degree_of (#' 0) f)
-
-    -- The `MvPolynomial.degree_of` of a particular variable in a multivariate polynomial
-    -- is equal to the `Polynomial.nat_degree` of the single-variable polynomial
-    -- obtained by treating the multivariable polynomial as a single variable polynomial
-    -- over multivariable polynomials in the remaining variables
-    pub degree_of-eq-nat_degree {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ ⦃dσ : DecidableEq σ⦄ (a : σ)
-        (p : MvPolynomial σ R)
-        → degree_of a p
-          ≡ Polynomial.nat_degree (
-              ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ a) ⟧
-                (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne a) ⟧ p))
-    degree_of-eq-nat_degree a p = rw (nat_degree-option_equiv_left R) (
-        sym (
-          rw (Equiv.option_subtype_ne_symm_apply a a,
-              dite-eq_left {c = a ≡ᵖ a} in_refl {α = Option (Subtype λ b. b ≢ᵖ a)})
-            at
-            (degree_of-rename_of_Injective {p = p}
-              (Equiv.injective (Equiv.symm (Equiv.option_subtype_ne a))) a)))
-
-    pub degree_of-coeff-fin_succ_equiv :
-        ⦃sR : CommSemiring R⦄ {n : ℕ} (p : MvPolynomial (Fin (n + 1)) R) (j : Fin n) (i : ℕ)
-        → degree_of j (⟦ Polynomial.coeff (⟦ fin_succ_equiv R n ⟧ p) ⟧ i) ≤ degree_of (Fin.succ j) p
-    degree_of-coeff-fin_succ_equiv p j i =
-        rw (degree_of-eq-sup j, degree_of-eq-sup (Fin.succ j))
-          (Finset.sup-le_iff.1 λ m hm.
-            rw (← Finsupp.cons-succ j i m) (Finset.le-sup (mem-support-coeff-fin_succ_equiv.0 hm)))
-
-  -- Consider a multivariate polynomial `φ` whose variables are indexed by `Option σ`,
-  -- and suppose that `σ ≃ Fin n`.
-  -- Then one may view `φ` as a polynomial over `MvPolynomial (Fin n) R`, by
-  --
-  -- 1. renaming the variables via `Option σ ≃ Fin (n + 1)`, and then singling out the `0`-th
-  --     variable via `fin_succ_equiv`;
-  -- 2. first viewing it as polynomial over `MvPolynomial σ R` via `option_equiv_left`,
-  --     and then renaming the variables.
-  --
-  -- This lemma shows that both constructions are the same.
-  pub fin_succ_equiv-rename-fin_succ_equiv {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ {n : ℕ}
-      (e : σ ≃ Fin n) (φ : MvPolynomial (Option σ) R)
-      → ⟦ fin_succ_equiv R n ⟧
-          (rename· ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧ φ)
-        ≡ Polynomial.map (rename ⟦ e ⟧).to_ring_hom (⟦ option_equiv_left R σ ⟧ φ)
-  unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-      AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-      AddMonoidAlgebra.single_add_hom AddMonoidAlgebra.single_zero_ring_hom AlgEquiv.to_alg_hom
-      AlgHom.comp DFunLike.coe Equiv.add_equiv Equiv.option_congr Equiv.trans Fin.cases
-      Fin.induction Fin.induction-go Finsupp.lsingle Finsupp.single_add_hom MulEquiv.to_monoid_hom C
-      monomial Option.elim Polynomial.map_alg_hom Polynomial.map_ring_hom RingEquiv.to_ring_hom
-      RingHomClass.to_ring_hom
-  fin_succ_equiv-rename-fin_succ_equiv {R} {σ} {n} e φ =
-      ap (λ (f : MvPolynomial (Option σ) R →ₐ⟨ R ⟩ MvPolynomial (Fin n) R [X]). ⟦ f ⟧ φ)
-        (AlgHom-ext
-          {f = AlgHom.comp (AlgEquiv.to_alg_hom (fin_succ_equiv R n)) (
-            rename {R = R}
-              ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧)}
-          {g = AlgHom.comp (Polynomial.map_alg_hom (rename {R = R} ⟦ e ⟧))
-            (AlgEquiv.to_alg_hom (option_equiv_left R σ))}
-          hX)
-    where
-      hX : (i : Option σ)
-          → ⟦ fin_succ_equiv R n ⟧ (
-              ⟦ rename {R = R}
-                  ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧ ⟧
-                (X i))
-            ≡ Polynomial.map (rename {R = R} ⟦ e ⟧).to_ring_hom (⟦ option_equiv_left R σ ⟧ (X i))
-      hX none =
-          let a : ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧ none
-              ≡ #' 0 =
-            fin_succ_equiv_symm_none in
-          ap (λ x. ⟦ fin_succ_equiv R n ⟧ x)
-            (rename-X ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧
-                none
-              ∙ ap X a)
-          ∙ fin_succ_equiv_apply R n _
-          ∙ eval₂_hom-X' _ _ (#' 0)
-          ∙ sym (Polynomial.map-X (rename {R = R} ⟦ e ⟧).to_ring_hom)
-          ∙ ap (Polynomial.map (rename {R = R} ⟦ e ⟧).to_ring_hom)
-              (sym (option_equiv_left_apply R σ _ ∙ aeval-X _ none))
-      hX (some s) =
-          let a : ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧
-                (some s)
-              ≡ Fin.succ (⟦ e ⟧ s) =
-            fin_succ_equiv_symm_some (⟦ e ⟧ s) in
-          ap (λ x. ⟦ fin_succ_equiv R n ⟧ x)
-            (rename-X ⟦ Equiv.trans (Equiv.option_congr e) (Equiv.symm (Root.fin_succ_equiv n)) ⟧
-                (some s)
-              ∙ ap X a)
-          ∙ fin_succ_equiv_apply R n _
-          ∙ eval₂_hom-X' _ _ (Fin.succ (⟦ e ⟧ s))
-          ∙ sym (
-              Polynomial.map-C (rename {R = R} ⟦ e ⟧).to_ring_hom
-              ∙ ap (λ (x : MvPolynomial (Fin n) R). 𝐂 x) (rename-X ⟦ e ⟧ s))
-          ∙ ap (Polynomial.map (rename {R = R} ⟦ e ⟧).to_ring_hom)
-              (sym (option_equiv_left_apply R σ _ ∙ aeval-X _ (some s)))
-
-  pub rename-Polynomial-aeval-X {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {τ : Type μ}
-      ⦃cτ : Coded τ⦄ (f : σ → τ) (i : σ) (p : R [X])
-      → rename· f (Polynomial.aeval· (X {R = R} i) p) ≡ Polynomial.aeval· (X (f i)) p
-  rename-Polynomial-aeval-X R {σ} {τ} f i p =
-      rw (← Polynomial.aeval-AlgHom_apply (rename f), rename-X {σ = σ} {τ = τ} {R = R} f i)
-
-pub mod Polynomial where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
-    -- The embedding of `R [X]` into R[Xᵢ] as an `R`-algebra homomorphism.
-    unfoldable pub to_mv_polynomial : (i : σ) → R [X] →ₐ⟨ R ⟩ MvPolynomial σ R
-    to_mv_polynomial i = aeval (MvPolynomial.X i)
-
-    pub to_mv_polynomial-C : (i : σ) (r : R) → ⟦ to_mv_polynomial i ⟧ (𝐂 r) ≡ MvPolynomial.C· r
-    unfolding to_mv_polynomial
-    to_mv_polynomial-C i r =
-        aeval-C (MvPolynomial.X i) r ∙ ap (λ g. ⟦ g ⟧ r) (MvPolynomial.algebra_map-eq R σ)
-
-    pub to_mv_polynomial-X : (i : σ) → ⟦ to_mv_polynomial i ⟧ 𝐗 ≡ MvPolynomial.X i
-    unfolding to_mv_polynomial
-    to_mv_polynomial-X i = aeval-X (MvPolynomial.X i)
-
-    pub to_mv_polynomial-eq-rename-comp : (i : σ)
-        → to_mv_polynomial i
-          ≡ AlgHom.comp
-              (MvPolynomial.rename λ _. i)
-              (AlgEquiv.to_alg_hom (AlgEquiv.symm (MvPolynomial.unique_alg_equiv R (Unit {0}))))
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-    to_mv_polynomial-eq-rename-comp i = AlgHom-ext (
-        to_mv_polynomial-X i
-        ∙ sym (MvPolynomial.rename-X (λ (_ : Unit'). i) default)
-        ∙ ap ⟦ MvPolynomial.rename {R = R} (λ (_ : Unit'). i) ⟧ (
-            sym (eval₂-X MvPolynomial.C (MvPolynomial.X default))
-            ∙ sym (MvPolynomial.unique_alg_equiv_symm_apply R Unit' 𝐗)))
-
-    pub to_mv_polynomial-Injective : (i : σ) → Injective ⟦ to_mv_polynomial i ⟧
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-    to_mv_polynomial-Injective i = Injective.fold λ a b e.
-        Injective.unfold
-          ((EquivLike.Injective-comp (AlgEquiv.symm (MvPolynomial.unique_alg_equiv R Unit'))
-              ⟦ MvPolynomial.rename {R = R} (λ (_ : Unit'). i) ⟧).1
-            (MvPolynomial.rename-Injective (λ (_ : Unit'). i) (Injective.fold λ _ _ _. refl)))
-          a b (sym (g a) ∙ e ∙ g b)
-      where
-        g : (x : R [X])
-            → ⟦ to_mv_polynomial i ⟧ x
-              ≡ ⟦ MvPolynomial.rename {R = R} (λ (_ : Unit'). i) ⟧
-                  (⟦ AlgEquiv.symm (MvPolynomial.unique_alg_equiv R Unit') ⟧ x)
-        g x = ap (λ f. ⟦ f ⟧ x) (to_mv_polynomial-eq-rename-comp i)
-
-    pub to_mv_polynomial_inj :
-        {i : σ} {p q : R [X]} → ⟦ to_mv_polynomial i ⟧ p ≡ ⟦ to_mv_polynomial i ⟧ q ↔ p ≡ q
-    unfolding Injectiveᵖ
-    to_mv_polynomial_inj {i} {p} {q} =
-        (λ h. out_eq (to_mv_polynomial-Injective i ⬝ p ⬝ q ⬝ in_eq h),
-          λ h. ap ⟦ to_mv_polynomial i ⟧ h)
+          (← adjoin-range-eq-range-aeval λ (a : Subtype λ (x : S₁). x ∈ᵖ s). a.0, Subtype.range-coe)
 
 pub mod MvPolynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ {κ} {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ (f : σ → R) (i : σ) where
-      pub eval-comp-to_mv_polynomial :
-          RingHom.comp (eval f) (RingHomClass.to_ring_hom (Polynomial.to_mv_polynomial {R = R} i))
-          ≡ Polynomial.eval_ring_hom (f i)
-      unfolding DFunLike.coe Polynomial.eval Polynomial.eval_ring_hom
-          Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_ring_hom RingHomClass.to_ring_hom
-      eval-comp-to_mv_polynomial =
-          Polynomial.RingHom-ext'
-            (RingHom.ext λ _. simp (Polynomial.to_mv_polynomial-C, eval-C, Polynomial.eval-C))
-            (simp (Polynomial.to_mv_polynomial-X, eval-X, Polynomial.eval-X))
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
+      {S : Type μ} ⦃cS : Coded S⦄ {A : Type ν} ⦃cA : Coded A⦄ ⦃sS : CommSemiring S⦄
+      ⦃sA : CommSemiring A⦄ ⦃algSR : Algebra S R⦄ ⦃algSA : Algebra S A⦄ where
+    -- Version of `aeval` for defining algebra homs out of `MvPolynomial σ R` over a
+    -- smaller base ring than `R`.
+    unfoldable pub aeval_tower : (f : R →ₐ⟨ S ⟩ A) (X : σ → A) → MvPolynomial σ R →ₐ⟨ S ⟩ A
+    aeval_tower f X =
+        let x : MvPolynomial σ R →+* A = eval₂_hom (RingHomClass.to_ring_hom f) X in
+        record {
+          to_ring_hom = x;
+          commutes'' =
+              unfold DFunLike.coe RingHomClass.to_ring_hom in
+              in_all λ _. in_eq (
+                simp (RingHom.to_monoid_hom-eq-coe {α = MvPolynomial σ R} {β = A} _,
+                  algebra_map_apply, eval₂_hom-C, AlgHom.commutes {R = S} {A = R} {B = A}));
+        }
 
-      pub eval-to_mv_polynomial : (p : R [X])
-          → ⟦ eval f ⟧ (⟦ Polynomial.to_mv_polynomial {R = R} i ⟧ p) ≡ Polynomial.eval (f i) p
-      unfolding DFunLike.coe Polynomial.eval Polynomial.eval_ring_hom
-          Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_ring_hom RingHomClass.to_ring_hom
-      eval-to_mv_polynomial p = ap (λ g. ⟦ g ⟧ p) eval-comp-to_mv_polynomial
+    mod _ (g : R →ₐ⟨ S ⟩ A) (y : σ → A) where
+      pub aeval_tower-X : (i : σ) → ⟦ aeval_tower g y ⟧ (X i) ≡ y i
+      unfolding DFunLike.coe aeval_tower eval₂_hom
+      aeval_tower-X i = eval₂-X _ y i
 
-    mod _ {κ μ} {S : Type κ} ⦃cS : Coded S⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄
-        ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (f : σ → S) (i : σ) where
-      pub aeval-comp-to_mv_polynomial :
-          AlgHom.comp (aeval f) (Polynomial.to_mv_polynomial {R = R} i) ≡ Polynomial.aeval (f i)
-      aeval-comp-to_mv_polynomial = Polynomial.AlgHom-ext (
-          rw (AlgHom.comp_apply, Polynomial.to_mv_polynomial-X, aeval-X f i,
-              Polynomial.aeval-X (f i))
-            refl)
+      pub aeval_tower-C : (x : R) → ⟦ aeval_tower g y ⟧ (C· x) ≡ ⟦ g ⟧ x
+      unfolding DFunLike.coe aeval_tower eval₂_hom
+      aeval_tower-C x = eval₂-C _ y x ∙ fun_ext⁻ (AlgHom.coe-to_ring_hom g) x
 
-      pub aeval-to_mv_polynomial : (p : R [X])
-          → aeval· f (⟦ Polynomial.to_mv_polynomial {R = R} i ⟧ p) ≡ Polynomial.aeval· (f i) p
-      unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-      aeval-to_mv_polynomial p j = ⟦ aeval-comp-to_mv_polynomial j ⟧ p
+      pub aeval_tower-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ⟦ aeval_tower g y ⟧ (ℕ↑ n) ≡ ℕ↑ n
+      aeval_tower-of_nat n = Root.map-of_nat (aeval_tower g y) n
 
-    mod _ {κ μ} {σ : Type κ} ⦃cσ : Coded σ⦄ {τ : Type μ} ⦃cτ : Coded τ⦄ ⦃sR : CommSemiring R⦄
-        (f : σ → τ) (a : σ) where
-      pub rename-comp-to_mv_polynomial :
-          AlgHom.comp (rename f) (Polynomial.to_mv_polynomial {R = R} a)
-          ≡ Polynomial.to_mv_polynomial (f a)
-      rename-comp-to_mv_polynomial = Polynomial.AlgHom-ext (
-          rw (AlgHom.comp_apply, Polynomial.to_mv_polynomial-X, rename-X,
-              Polynomial.to_mv_polynomial-X)
-            refl)
+      pub aeval_tower-comp-C :
+          RingHom.comp (RingHomClass.to_ring_hom {α = MvPolynomial σ R} {β = A} (aeval_tower g y)) C
+          ≡ RingHomClass.to_ring_hom g
+      unfolding DFunLike.coe RingHomClass.to_ring_hom
+      aeval_tower-comp-C = RingHom.ext aeval_tower-C
 
-      pub rename-to_mv_polynomial : (p : R [X])
-          → rename· f (⟦ Polynomial.to_mv_polynomial {R = R} a ⟧ p)
-            ≡ ⟦ Polynomial.to_mv_polynomial {R = R} (f a) ⟧ p
-      unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-      rename-to_mv_polynomial p i = ⟦ rename-comp-to_mv_polynomial i ⟧ p
+      pub aeval_tower-algebra_map :
+          (x : R) → ⟦ aeval_tower g y ⟧ (⟦ algebra_map R (MvPolynomial σ R) ⟧ x) ≡ ⟦ g ⟧ x
+      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
+          AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe Finsupp.lsingle Finsupp.single
+          Finsupp.single_add_hom C monomial
+      aeval_tower-algebra_map x = aeval_tower-C x
+
+      pub aeval_tower-comp-algebra_map :
+          RingHom.comp {γ = A}
+            (RingHomClass.to_ring_hom (aeval_tower g y))
+            (algebra_map R (MvPolynomial σ R))
+          ≡ RingHomClass.to_ring_hom g
+      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
+          AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe Finsupp.lsingle Finsupp.single
+          Finsupp.single_add_hom C monomial
+      aeval_tower-comp-algebra_map = aeval_tower-comp-C
+
+      pub aeval_tower-to_alg_hom : (x : R)
+          → ⟦ aeval_tower g y ⟧ (⟦ IsScalarTower.to_alg_hom S R (MvPolynomial σ R) ⟧ x) ≡ ⟦ g ⟧ x
+      unfolding DFunLike.coe IsScalarTower.to_alg_hom
+      aeval_tower-to_alg_hom x = aeval_tower-algebra_map x
+
+      pub aeval_tower-comp-to_alg_hom :
+          AlgHom.comp (aeval_tower g y) (IsScalarTower.to_alg_hom S R (MvPolynomial σ R)) ≡ g
+      unfolding AlgHom.comp DFunLike.coe Injectiveᵖ IsScalarTower.to_alg_hom
+          RingHomClass.to_ring_hom
+      aeval_tower-comp-to_alg_hom =
+          out_eq (AlgHom.to_ring_hom-Injective ⬝ _ ⬝ _ ⬝ in_eq aeval_tower-comp-algebra_map)
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ where
+    pub aeval_tower-id : ⦃sS : CommSemiring S⦄ → aeval_tower {σ = σ} (AlgHom.id S S) ≡ aeval
+    aeval_tower-id = fun_ext λ f. AlgHom-ext λ i. aeval_tower-X _ f i ∙ sym (aeval-X f i)
+
+    pub aeval_tower-of_id {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃sS : CommSemiring S⦄ ⦃sA : CommSemiring A⦄
+        ⦃algSA : Algebra S A⦄
+        → aeval_tower {σ = σ} (Algebra.of_id S A) ≡ aeval
+    aeval_tower-of_id = fun_ext λ f. AlgHom-ext λ i. aeval_tower-X _ f i ∙ sym (aeval-X f i)
+
+  pub eval₂-mem {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ {S : Type μ}
+      ⦃cS : Coded S⦄ {subS : Type ν} ⦃c_subS : Coded subS⦄ ⦃sS : CommSemiring S⦄
+      ⦃slS : SetLike subS S⦄ ⦃subS' : SubsemiringClass subS S⦄ {f : R →+* S} {p : MvPolynomial σ R}
+      {s : subS} (hs : (i : σ →₀ ℕ) → i ∈ support p → ⟦ f ⟧ (⟦ p.coeff ⟧ i) ∈ s) {v : σ → S}
+      (hv : (i : σ) → v i ∈ s)
+      → eval₂ f v p ∈ s
+  unfolding Finsupp.prod support
+  eval₂-mem {R} {σ} ⦃sR⦄ {f} {p} {s} hs {v} hv = go p hs'
+    where
+      z : ⟦ f ⟧ 𝟘 ∈ s
+      z = subst (λ x. x ∈ s) (sym (RingHom.map-zero f)) (zero-mem s)
+
+      hs' : (i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ p.coeff ⟧ i) ∈ s
+      hs' i =
+          by_em (i ∈ support p) (hs i)
+            λ n. subst (λ x. ⟦ f ⟧ x ∈ s) (sym ((not_mem-support_iff {p = p}).0 n)) z
+
+      kst : (a : R)
+          → ((i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ (C· {σ = σ} a).coeff ⟧ i) ∈ s)
+          → eval₂ f v (C· {σ = σ} a) ∈ s
+      kst a h =
+          let instance d = classical_eq {α = σ} in
+          subst (λ x. x ∈ s) (sym (eval₂-C f v a))
+            let e : ⟦ (C· {σ = σ} a).coeff ⟧ 𝟘 ≡ a =
+                coeff-C 𝟘 a
+                ∙ ite-eq_left {c = ◌≡ᵖ◌ {A = σ →₀ ℕ} 𝟘 𝟘} in_refl
+                    {e = (Zero.to_of_nat0 {α = R}
+                      ⦃zeroα = (mul_zero_class_of_semiring {α = R}
+                        ⦃sα = sR.to_semiring⦄).to_zero⦄).of_nat} in
+              subst (λ x. ⟦ f ⟧ x ∈ s) e (h 𝟘)
+
+      stp : (a : σ →₀ ℕ) (b : R) (g : MvPolynomial σ R)
+          → a ∉ support g
+          → (((i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ g.coeff ⟧ i) ∈ s) → eval₂ f v g ∈ s)
+          → ((i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ (monomial· a b + g).coeff ⟧ i) ∈ s)
+          → eval₂ f v (monomial· a b + g) ∈ s
+      stp a b g ha ih h =
+          let instance d = classical_eq {α = σ} in
+          let e1 : ⟦ (monomial· a b + g).coeff ⟧ a ≡ b =
+            ap (λ c. ⟦ c ⟧ a) (AddMonoidAlgebra.coeff-add (monomial· a b) g)
+            ∙ Finsupp.add_apply (monomial· a b).coeff g.coeff a
+            ∙ ap₂ (λ x y. x + y)
+                (coeff-monomial a a b
+                  ∙ ite-eq_left {c = a ≡ᵖ a} in_refl
+                      {e = (Zero.to_of_nat0 {α = R}
+                        ⦃zeroα = (mul_zero_class_of_semiring {α = R}
+                          ⦃sα = sR.to_semiring⦄).to_zero⦄).of_nat})
+                ((not_mem-support_iff {p = g}).0 ha)
+            ∙ add-zero b in
+          let hb : ⟦ f ⟧ b ∈ s = subst (λ x. ⟦ f ⟧ x ∈ s) e1 (h a) in
+          let hg : (i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ g.coeff ⟧ i) ∈ s = λ i.
+            by_em (a ≡ i)
+              (λ e.
+                subst (λ x. ⟦ f ⟧ x ∈ s)
+                  (sym ((not_mem-support_iff {p = g}).0 (subst (λ j. j ∉ support g) e ha))) z)
+              λ n.
+                let e2 : ⟦ (monomial· a b + g).coeff ⟧ i ≡ ⟦ g.coeff ⟧ i =
+                  ap (λ c. ⟦ c ⟧ i) (AddMonoidAlgebra.coeff-add (monomial· a b) g)
+                  ∙ Finsupp.add_apply (monomial· a b).coeff g.coeff i
+                  ∙ ap (λ x. x + ⟦ g.coeff ⟧ i)
+                      (coeff-monomial i a b ∙ ite-eq_right {c = a ≡ᵖ i} (λ c. n (out_eq c)) {t = b})
+                  ∙ zero-add _ in
+                subst (λ x. ⟦ f ⟧ x ∈ s) e2 (h i) in
+          subst (λ x. x ∈ s) (sym (eval₂-add f v ∙ ap (λ x. x + eval₂ f v g) (eval₂-monomial f v)))
+            (add-mem (mul-mem hb (prod-mem λ c _. pow-mem (hv c) _)) (ih hg))
+
+      go : (q : MvPolynomial σ R) → ((i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ q.coeff ⟧ i) ∈ s) → eval₂ f v q ∈ s
+      go q =
+          monomial-add_induction_on
+            {motive = λ q. ((i : σ →₀ ℕ) → ⟦ f ⟧ (⟦ q.coeff ⟧ i) ∈ s) → eval₂ f v q ∈ s} q kst
+            λ a b g ha hb. stp a b g ha
+
+  pub eval-mem {ℓ κ μ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ {subS : Type μ} ⦃c_subS : Coded subS⦄
+      ⦃sS : CommSemiring S⦄ ⦃slS : SetLike subS S⦄ ⦃subS' : SubsemiringClass subS S⦄
+      {p : MvPolynomial σ S} {s : subS} (hs : (i : σ →₀ ℕ) → i ∈ support p → ⟦ p.coeff ⟧ i ∈ s)
+      {v : σ → S} (hv : (i : σ) → v i ∈ s)
+      → ⟦ eval v ⟧ p ∈ s
+  unfolding DFunLike.coe eval eval₂_hom
+  eval-mem hs hv = eval₂-mem hs hv
+
+  pub aeval-sum_elim {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {T : Type ℓ₃}
+      ⦃cT : Coded T⦄ ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ ⦃sT : CommSemiring T⦄
+      ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄ {σ : Type ℓ₄}
+      ⦃cσ : Coded σ⦄ {τ : Type ℓ₅} ⦃cτ : Coded τ⦄ (p : MvPolynomial (σ ⊎ τ) R) (f : τ → S)
+      (g : σ → T)
+      → aeval· (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) p ≡ aeval· g (aeval· (Sum.elim X (C· ∘ f)) p)
+  unfolding Sum.elim
+  aeval-sum_elim {R} {S} {T} {σ} {τ} p f g = induction_on p cC ad mx
+    where
+      cC : (r : R)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ (⟦ C {R = R} {σ = σ ⊎ τ} ⟧ r)
+            ≡ ⟦ aeval {R = S} g ⟧ (
+                ⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧
+                  (⟦ C {R = R} {σ = σ ⊎ τ} ⟧ r))
+      cC r =
+          AlgHom-C (aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f))) r
+          ∙ IsScalarTower.algebra_map_apply R S T r
+          ∙ sym (
+              ap (λ x. ⟦ aeval {R = S} g ⟧ x)
+                (AlgHom-C (aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f))) r
+                  ∙ algebra_map_apply r)
+              ∙ AlgHom-C (aeval {R = S} g) (⟦ algebra_map R S ⟧ r))
+
+      ad : (a b : MvPolynomial (σ ⊎ τ) R)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ a
+            ≡ ⟦ aeval {R = S} g ⟧ (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ a)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ b
+            ≡ ⟦ aeval {R = S} g ⟧ (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ b)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ (a + b)
+            ≡ ⟦ aeval {R = S} g ⟧
+                (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ (a + b))
+      ad a b ha hb =
+          map-add _ a b
+          ∙ ap₂ ◌+◌ ha hb
+          ∙ sym (ap (λ x. ⟦ aeval {R = S} g ⟧ x) (map-add _ a b) ∙ map-add _ _ _)
+
+      hn : (n : σ ⊎ τ)
+          → Sum.elim g (⟦ algebra_map S T ⟧ ∘ f) n
+            ≡ ⟦ aeval {R = S} g ⟧ (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f) n)
+      hn (Sum.inl a) = sym (aeval-X g a)
+      hn (Sum.inr b) = sym (AlgHom-C (aeval {R = S} g) (f b))
+
+      mx : (q : MvPolynomial (σ ⊎ τ) R) (n : σ ⊎ τ)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ q
+            ≡ ⟦ aeval {R = S} g ⟧ (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ q)
+          → ⟦ aeval {R = R} (Sum.elim g (⟦ algebra_map S T ⟧ ∘ f)) ⟧ (q * X n)
+            ≡ ⟦ aeval {R = S} g ⟧
+                (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ (q * X n))
+      mx q n h =
+          map-mul _ q (X n)
+          ∙ ap₂ ◌*◌ h (aeval-X _ n ∙ hn n)
+          ∙ sym (
+              ap (λ x. ⟦ aeval {R = S} g ⟧ x)
+                (map-mul _ q (X n)
+                  ∙ ap (⟦ aeval {R = R} (Sum.elim X (⟦ C {R = S} {σ = σ} ⟧ ∘ f)) ⟧ q *◌)
+                      (aeval-X _ n))
+              ∙ map-mul _ _ _)
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ where
+    -- If `S` is an `R`-algebra, then `MvPolynomial σ S` is a `MvPolynomial σ R` algebra.
+    --
+    -- Warning: this produces two competing structures of
+    -- `Algebra (MvPolynomial σ R) (MvPolynomial σ (MvPolynomial σ S))`. That's why it is not an
+    -- instance.
+    abbrev pub algebra_mv_polynomial : Algebra (MvPolynomial σ R) (MvPolynomial σ S)
+    algebra_mv_polynomial = record {
+      to_smul = Algebra-to_smul;
+      algebra_map = AddMonoidAlgebra.map_ring_hom (σ →₀ ℕ) (algebra_map R S);
+      laws =
+          unfold law in
+          AlgebraLaws.of
+            (λ x.
+              recode (mul_comm (⟦ AddMonoidAlgebra.map_ring_hom (σ →₀ ℕ) (algebra_map R S) ⟧ x)))
+            λ _ _. in_refl;
+    }
+
+    pub algebra_map_def : algebra_map (MvPolynomial σ R) (MvPolynomial σ S) ≡ map (algebra_map R S)
+    unfolding map
+    algebra_map_def = refl
+
+    instance pub is_scalar_tower : IsScalarTower R (MvPolynomial σ R) (MvPolynomial σ S)
+    unfolding AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe
+    is_scalar_tower =
+        IsScalarTower.of_algebra_map-eq'
+          (RingHom.ext λ x. rw AddMonoidAlgebra.map_ring_hom-single refl)
+
+    instance pub faithful_smul :
+        ⦃fsmRS : FaithfulSMul R S⦄ → FaithfulSMul (MvPolynomial σ R) (MvPolynomial σ S)
+    unfolding map
+    faithful_smul =
+        (FaithfulSMul.iff_algebra_map-Injective (MvPolynomial σ R) (MvPolynomial σ S)).1
+          (map-Injective _ (FaithfulSMul.algebra_map-Injective R S))
+
+pub from MvPolynomial use
+    is_scalar_tower as MvPolynomial-is_scalar_tower, faithful_smul as MvPolynomial-faithful_smul
 
 -- ── rulesets
-pub ruleset simps = (MvPolynomial.sum_ring_equiv-C, MvPolynomial.sum_ring_equiv_symm_C-C,
-    MvPolynomial.MvPolynomial-Equiv-MvPolynomial_apply, MvPolynomial.sum_alg_equiv-X-inl,
-    MvPolynomial.nat_degree-option_equiv_left, MvPolynomial.option_equiv_left_symm_C-X,
-    MvPolynomial.unique_alg_equiv_apply, MvPolynomial.option_equiv_right_apply,
-    Polynomial.to_mv_polynomial-C, Polynomial.to_mv_polynomial-X,
-    MvPolynomial.eval-comp-to_mv_polynomial, MvPolynomial.is_empty_ring_equiv_symm_apply,
-    MvPolynomial.rename-comp-to_mv_polynomial, MvPolynomial.rename-to_mv_polynomial,
-    MvPolynomial.map_alg_equiv_refl, MvPolynomial.eval-to_mv_polynomial,
-    MvPolynomial.aeval-Injective_iff_of_IsEmpty, MvPolynomial.map_alg_equiv_symm,
-    MvPolynomial.map_equiv_symm, MvPolynomial.sum_alg_equiv-X-inr,
-    MvPolynomial.unique_alg_equiv_symm_apply,
-    MvPolynomial.MvPolynomial-Equiv-MvPolynomial_symm_apply, MvPolynomial.comm_alg_equiv-C,
-    MvPolynomial.sum_ring_equiv-X-inl, MvPolynomial.option_equiv_left-X-some,
-    MvPolynomial.map_equiv_apply, MvPolynomial.sum_ring_equiv-X-inr,
-    MvPolynomial.sum_ring_equiv_symm_C-X, MvPolynomial.map_alg_equiv_apply,
-    MvPolynomial.map_equiv_refl, MvPolynomial.sum_alg_equiv_symm_X,
-    MvPolynomial.rename-Polynomial-aeval-X, MvPolynomial.aeval-comp-to_mv_polynomial,
-    MvPolynomial.sum_alg_equiv-C-inl, MvPolynomial.is_empty_alg_equiv_symm_apply,
-    MvPolynomial.option_equiv_left-X-none, MvPolynomial.sum_alg_equiv_symm_C-C,
-    MvPolynomial.sum_alg_equiv_symm_C-X, MvPolynomial.coeff-sum_alg_equiv_symm_apply,
-    MvPolynomial.coeff-coeff-sum_alg_equiv_apply_apply_apply, MvPolynomial.sum_ring_equiv_symm_X,
-    MvPolynomial.option_equiv_left-C, MvPolynomial.map_alg_equiv_trans,
-    MvPolynomial.coeff-coeff-sum_alg_equiv_apply_apply_support-val,
-    MvPolynomial.option_equiv_left_symm_C-C, MvPolynomial.is_empty_alg_equiv_apply,
-    MvPolynomial.comm_alg_equiv-X, MvPolynomial.coeff-sum_alg_equiv_apply_support,
-    MvPolynomial.is_empty_ring_equiv_apply, MvPolynomial.map_equiv_trans,
-    MvPolynomial.option_equiv_left_symm_X, MvPolynomial.aeval-to_mv_polynomial,
-    MvPolynomial.option_equiv_right_symm_apply)
+pub ruleset simps = (MvPolynomial.eval₂-monomial, MvPolynomial.eval₂-C, MvPolynomial.eval₂-one,
+    MvPolynomial.eval₂-add, MvPolynomial.eval₂-mul, MvPolynomial.eval₂-zero, MvPolynomial.eval₂-X,
+    MvPolynomial.aeval-X, MvPolynomial.map-monomial, MvPolynomial.map-C, MvPolynomial.map-X,
+    MvPolynomial.eval₂_hom-X', MvPolynomial.aeval-of_nat, MvPolynomial.eval₂-nat_cast,
+    MvPolynomial.eval₂-of_nat, MvPolynomial.eval₂_hom-C, MvPolynomial.aeval_tower-of_nat,
+    MvPolynomial.eval₂_hom-zero, MvPolynomial.eval₂_eta, MvPolynomial.coe-aeval-eq-eval,
+    MvPolynomial.eval-zero, MvPolynomial.map_alg_hom_apply, MvPolynomial.eval-C,
+    MvPolynomial.eval-X, MvPolynomial.eval-map, MvPolynomial.algebra_map_def,
+    MvPolynomial.aeval-zero, MvPolynomial.aeval-zero', MvPolynomial.eval-zero',
+    MvPolynomial.aeval_tower-X, MvPolynomial.aeval_tower-of_id, MvPolynomial.eval₂-pow,
+    MvPolynomial.comp-eval₂_hom, MvPolynomial.coe-coeffs-map, MvPolynomial.eval₂-zero_apply,
+    MvPolynomial.eval₂-zero'_apply, MvPolynomial.to_ring_hom-map_alg_hom, MvPolynomial.eval₂-id,
+    MvPolynomial.eval₂-sum, MvPolynomial.eval₂-prod, MvPolynomial.eval₂_hom-smul,
+    MvPolynomial.eval₂-map, MvPolynomial.eval₂_hom-map-hom, MvPolynomial.aeval-eq-eval,
+    MvPolynomial.map-of_nat, MvPolynomial.map_alg_hom-id, MvPolynomial.aeval_tower-C,
+    MvPolynomial.aeval_tower-comp-C, MvPolynomial.constant_coeff-map,
+    MvPolynomial.aeval_tower-comp-to_alg_hom, MvPolynomial.map-aeval, MvPolynomial.smul-eval,
+    MvPolynomial.aeval_tower-id, MvPolynomial.eval-of_nat, MvPolynomial.eval₂_hom-zero',
+    MvPolynomial.coe-eval₂_hom)
+
+pub ruleset gcongr = (MvPolynomial.eval₂-dvd)

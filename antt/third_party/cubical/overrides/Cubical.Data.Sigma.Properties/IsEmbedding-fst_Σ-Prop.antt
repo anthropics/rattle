@@ -1,41 +1,56 @@
 -- Modified by Anthropic, 2026-12-13
 
 from cubical.Cubical.Core.Everything use PathP, ◌≡◌
-from cubical.Cubical.Foundations.Prelude use cong, refl, IsProp, IsSet, IsProp→PathP, IsProp→IsSet
-from cubical.Cubical.Foundations.Isomorphism use Iso, Iso-to_IsEquiv
+from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌, equiv_fun
+from cubical.Cubical.Foundations.Equiv use equiv_ctr, equiv_ctr_path
+from cubical.Cubical.Foundations.Function use ◌∘◌
+from cubical.Cubical.Foundations.Prelude use cong
 
--- Agda's proof contracts the fiber through isContrSingl and sym ∘ sym; here cong fst is an
--- isomorphism outright: its inverse pairs a path in A with the dependent path a family of
--- propositions provides (IsProp→PathP); fst of that pair is the given path by computation; and the
--- other round trip compares two dependent paths over B ∘ fst ∘ p with the same ends, unique
--- because each B x is a set (-pathPIsProp, by transposing the square IsProp→PathP gives).
--- drops: ctrP₁ ctr₁ isCtr₁ fzsingl ctrSnd ctrP≡
-abbrev IsEmbedding-fst_Σ-Prop-PathP-IsProp {ℓ} :
-    (B : 𝕀 → Type ℓ)
-    → (setB : (i : 𝕀) → IsSet {ℓ} (B i)) → (b0 : B 0) → (b1 : B 1)
-    → IsProp {ℓ} (PathP {ℓ} (λ i. B i) b0 b1)
-IsEmbedding-fst_Σ-Prop-PathP-IsProp B setB b0 b1 u v = λ k i.
-    IsProp→PathP {ℓ} {B = λ i. ◌≡◌ {ℓ} {A = B i} (u i) (v i)} (λ i. setB i (u i) (v i))
-      (refl {ℓ} {A = B 0} {x = b0}) (refl {ℓ} {A = B 1} {x = b1}) i k
-
-abbrev pub IsEmbedding-fst_Σ-Prop {ℓ ℓ₁} :
+-- Agda: comp (λ k → B (α≡ρ i (~ k))) [i = 0 ↦ ctr_p (~ k), i = 1 ↦ σ (~ k)] b — a composition read
+-- along the reversed line. Natively that is the same composite taken from 1 to 0 along the unreversed
+-- line k ↦ B (α≡ρ i k), with the unreversed tubes ctr_p k and σ k and the same cap b: no rev anywhere.
+-- Endpoints as in Agda (ctrP 0 = ctr_b at i = 0, σ 0 = s at i = 1); the interior is this native composite,
+-- not claimed equal to Agda's term.
+abbrev pub b!≡s {ℓ ℓ₁ ℓ₂} :
     {A : Type ℓ}
-    → {B : A → Type ℓ₁} → (x : (x : A) → IsProp {ℓ₁} (B x)) → {u : (x' : A) × B x'}
-    → {v : (x' : A) × B x'}
-    → IsEquiv {ℓ ⊔ ℓ₁, ℓ} {A = ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x' : A) × B x'} u v} {B = ◌≡◌ {ℓ} {A = A} u.0 v.0}
-        (cong {ℓ ⊔ ℓ₁, ℓ} {A = (x' : A) × B x'} {B = λ v'. A} {x = u} {y = v} (λ r. r.0))
-IsEmbedding-fst_Σ-Prop {A = A} {B = B} pB' {u = u} {v = v} =
-    Iso-to_IsEquiv {ℓ ⊔ ℓ₁, ℓ} {A = ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x' : A) × B x'} u v}
-      {B = ◌≡◌ {ℓ} {A = A} u.0 v.0}
-      record {
-        fun = λ p i. (p i).0;
-        inv = λ q i. (q i, IsProp→PathP {ℓ₁} {B = λ i. B (q i)} (λ i. pB' (q i)) u.1 v.1 i);
-        right_inv = λ q. refl;
-        left_inv = λ p k i. (
-          (p i).0,
-          IsEmbedding-fst_Σ-Prop-PathP-IsProp (λ i. B (p i).0)
-              (λ i. IsProp→IsSet {ℓ₁} (B (p i).0) (pB' (p i).0)) u.1 v.1
-              (λ i. IsProp→PathP {ℓ₁} {B = λ i. B (p i).0} (λ i. pB' (p i).0) u.1 v.1 i)
-              (λ i. (p i).1) k i,
-        );
-      }
+    → {A' : Type ℓ₁} → {B : A' → Type ℓ₂} → (e : ◌≃◌ {ℓ, ℓ₁} A A') → (x : (x : A') × B x) → (r : A)
+    → (s : ◌∘◌ {ℓ, ℓ₁, ℓ₂ + 1} {A = A} {B = λ x'. A'} {C = λ a x'. Type ℓ₂}
+        (λ a. B)
+        (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e)
+        r)
+    → (p : ◌≡◌ {ℓ₁ ⊔ ℓ₂} {A = (x' : A') × B x'}
+        (intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s))
+        x)
+    → PB {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x
+        (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).0)
+        {y = equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e r}
+        (cong {ℓ, ℓ₁} {A = A} {B = λ v. A'} {x = (equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0).0} {y = r}
+          (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e)
+          (fst₁ {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e x r s p))
+        (ctr_b {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x)
+        s
+b!≡s {A = A} {A' = A'} {B = B} e x r s p i =
+    com 1 0
+      (k. B (
+        (PathP-Σ {ℓ, ℓ₁} {A = λ x'. A}
+            {B = λ i' x'. ◌≡◌ {ℓ₁} {A = A'} (equiv_fun {ℓ, ℓ₁} {A = A} {B = A'} e x') x.0}
+            {x = equiv_ctr {ℓ, ℓ₁} A {B = A'} e x.0}
+            {y = (
+              r,
+              (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
+                  {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).0,
+            )}
+            (equiv_ctr_path {ℓ, ℓ₁} {A = A} {B = A'} e x.0 (
+              r,
+              (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
+                  {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).0,
+            ))).1
+          i k))
+      x.1
+      [
+        | i = 0 ↦ k. ctr_p {ℓ, ℓ₁, ℓ₂} A {A' = A'} {B = B} e x k
+        | i = 1 ↦ k.
+            (PathP-Σ {ℓ₁, ℓ₂} {A = λ x'. A'} {B = λ i'. B}
+                {x = intro {ℓ, ℓ₁, ℓ₂} {A = A} {A' = A'} {B = B} e (r, s)} {y = x} p).1
+              k
+      ]

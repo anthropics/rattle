@@ -1,336 +1,221 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The other tactics that `search` asks, and the look for an empty type.
+//! A goal that is a record of independent fields: each part is a goal of the call's own.
 
-use super::Means;
-use super::course::{Call, Ended, Found};
+use super::course::{AtHand, Call, Done, Ended, Found, GoesOn, Of, SHARE};
+use super::fit::Built;
 use super::proof::{Head, Making, Proof};
-use crate::list::Function;
-use crate::matcher::HeldBack;
-use crate::no::{Class, Part, Res};
-use crate::rules::{Fact, Taken};
-use crate::tc::Tc;
-use crate::{cc, grind, omega};
-use antt_values::{Binder, Sort, Tm, Val, View};
+use super::seeker::Seeker;
+use super::shapes::constructor;
+use super::words::{Left, Tried};
+use crate::no::Res;
+use antt_tree::looks::ForATest;
+use antt_values::{Name, Val};
 
-/// The steps of `grind` for each of `fits`.
-const FOR_A_FIT: u64 = 2_000;
-/// The steps of the look for an empty type.
-const FOR_AN_EMPTY_TYPE: u64 = 1_000_000;
-
-/// What the other tactics have come to in a call.
-#[derive(Default)]
-pub(super) struct Asked {
-    /// as `omega::closes` keeps them, for one attempt; a question that was broken off counts in the first
-    pub spent: [u64; 2],
-    /// how often `omega` was broken off
-    broken_off: u32,
-    /// one of them has left something out
-    pub cut: bool,
-    pub grind_ran_on: bool,
-    /// `grind` has checked values at which the goal fails
-    pub goal_fails: bool,
-    /// its later readings, and its last course
-    pub more: HeldBack,
-    pub last: HeldBack,
-    /// it has refused
-    pub refused: bool,
-}
-
-fn pass(form: &'static str, came_to: Part) -> Part {
-    Part::Form(form, vec![("came_to", came_to)])
-}
-
-fn is_a_constant(it: &Fact) -> bool {
-    it.of.args.is_empty() && it.of.levels.is_empty()
-}
-
-fn term_of(tc: &mut Tc, it: &Fact) -> Tm {
-    let own = Vec::from_iter(it.of.levels.iter().map(|&p| tc.m.level_param(p)));
-    tc.lemma_term(&it.of.lemma, tc.cx.depth, &own)
-}
+/// The parts have what is left of so many steps of the attempt, if that is more than a share.
+const OF_THE_ATTEMPT: u64 = 5_000_000;
 
 impl Call<'_, '_, '_> {
-    /// A proof that another tactic has written.
-    fn found(&mut self, term: Tm, uses: Vec<usize>, by: &'static str) -> Found {
-        let cx = self.tc.cx;
-        let val = self.tc.m.later_in(cx.env, term);
-        let head = (Head::Function(term, None), cx.depth);
-        (self.hands(val, Making::Applied(head, Vec::new(), uses)), by)
+    /// Its constructor, if no field's type depends on another; and the labels.
+    fn by_parts(&mut self, goal: Val) -> Option<(Built, Vec<Name>)> {
+        let head = self.tc.m.force(goal);
+        let labels = self.tc.m.record_fields(head)?.2;
+        let built = constructor(self.tc, self.tc.cx, head).filter(|it| !it.2.contains(&false))?;
+        Some((built, self.tc.m.terms.labels(labels).to_vec()))
     }
 
-    /// The listed constants that are no listed terms.
-    fn constants(&self) -> impl Iterator<Item = &Fact> {
-        let is_a_term = |entry| (self.list.givens.iter()).any(|it| it.entry == Some(entry));
-        (self.list.facts.iter()).filter(move |it| is_a_constant(it) && !is_a_term(it.of.entry))
+    pub fn has_parts(&mut self, goal: Val) -> bool {
+        self.applies_rules() && self.by_parts(goal).is_some()
     }
 
-    /// The listed statements, for `omega`.
-    fn statements(&mut self) -> Vec<(Val, Val)> {
-        let mut all = Vec::from_iter(self.list.givens.iter().map(|it| (it.val, it.ty)));
-        for it in Vec::from_iter(self.constants().cloned()) {
-            let term = term_of(self.tc, &it);
-            all.push((self.tc.m.eval_in(self.tc.cx.env, term), it.of.whole));
+    pub fn whole_or_by_parts(&mut self, goal: Val, of: Of) -> Res<Result<Found, Tried>> {
+        let mut tried = Tried::default();
+        match self.course(goal, of, &mut tried) {
+            Ok(()) => Ok(Err(tried)),
+            Err(Done::Found(found)) => Ok(Ok(found)),
+            Err(Done::Refused(no)) => Err(no),
         }
-        all
     }
 
-    /// The listed lemmas, each once and whole.
-    fn lemmas(list: &super::List, tc: &mut Tc) -> Vec<Function> {
-        let mut all = Vec::from_iter(list.facts.iter().filter(|it| !is_a_constant(it)));
-        all.dedup_by(|a, b| a.of.entry == b.of.entry && a.of.lemma == b.of.lemma);
-        let function = |it: &Fact| Function {
-            term: term_of(tc, it),
-            ty: it.of.whole,
-            levels: it.of.levels.to_vec(),
-            in_brackets: it.of.in_brackets.to_vec(),
+    /// The means, then the parts; `grind` before those or last.
+    fn course(&mut self, goal: Val, of: Of, tried: &mut Tried) -> GoesOn {
+        self.tc.m.deeper();
+        self.means(goal, of, tried)?;
+        let parts = (self.depth > 0).then(|| self.by_parts(goal)).flatten();
+        let (own, levels, free) = match of {
+            Of::TheCall => (true, self.parts, false),
+            Of::APart { levels, free, .. } => (false, levels, free),
         };
-        all.into_iter().map(function).collect()
-    }
-
-    /// Pushes its pass, if it is asked and finds no proof.
-    pub fn asks_omega(&mut self, goal: Val, passes: &mut Vec<Part>) -> Res<Option<Found>> {
-        if self.list.arith.is_empty() {
-            return Ok(None);
+        let mut had = Vec::new();
+        if let Some(((_, telescope, _), labels)) = parts.as_ref().filter(|_| tried.has.records) {
+            had = self.proved_by_themselves(*telescope, labels.len(), tried)?;
+            let left = labels.iter().zip(&had).filter(|it| !*it.1);
+            tried.fields_left = left.map(|it| *it.0).collect();
         }
-        let (list, listed, from) = (self.list, self.statements(), self.tc.steps());
-        let steps = match self.asked.broken_off {
-            0 => 2 * omega::SHARE,
-            k => omega::SHARE.checked_shr(3 + k).unwrap_or(0),
-        };
-        let (steps, fits, spent) = (self.share(steps), self.fits.into(), &mut self.asked.spent);
-        let came = self.tc.a_later_step(steps, |tc| {
-            let lemmas = &mut |tc: &mut Tc| Self::lemmas(list, tc);
-            let kit = (&list.arith[..], fits);
-            omega::closes(tc, (tc.cx, goal), kit, &listed, lemmas, spent)
-        });
-        let came_to = match came.transpose()? {
-            Some(omega::Closed::Proof(term)) => {
-                return Ok(Some(self.found(term, Vec::new(), "Omega")));
-            }
-            Some(omega::Closed::NotRead) => Part::Word("GoalIsNotRead"),
-            Some(omega::Closed::Refused(no)) => {
-                self.asked.cut |= no.class == Class::BoundMet;
-                Part::Form("Refused", vec![("refusal", Part::No(no))])
-            }
-            Some(omega::Closed::GaveUp(after)) => {
-                self.asked.cut = true;
-                Part::Form("GivenUp", vec![("after", Part::Number(after.into()))])
-            }
-            None => {
-                self.asked.cut = true;
-                self.asked.broken_off += 1;
-                self.asked.spent[0] += self.tc.steps().saturating_sub(from);
-                Part::Word("RanToTheCeiling")
-            }
-        };
-        passes.push(pass("Omega", came_to));
-        Ok(None)
-    }
-
-    /// For a refusal's `@more`: an equation that `omega` does not read, and that no rule among the lemmas takes.
-    pub fn flag_advice(&mut self) -> Option<Val> {
-        (!self.list.arith.is_empty()).then_some(())?;
-        let (listed, lemmas) = (self.statements(), Self::lemmas(self.list, self.tc));
-        omega::flag_advice(self.tc, self.tc.cx, &self.list.arith, &listed, lemmas)
-    }
-
-    fn may_ask_grind(&self) -> bool {
-        !self.list.arith.is_empty() && self.fits > 0
-    }
-
-    /// Whether `grind` is asked at the call's own goal right after the search with the fields.
-    pub fn grind_is_early(&mut self, goal: Val) -> bool {
-        self.may_ask_grind()
-            && !self.tc.read_by_others()
-            && grind::is_plainly_a_proposition(self.tc, (self.tc.cx, goal), &self.list.arith)
-    }
-
-    /// Whether it is asked before the parts of the goal.
-    pub fn grind_before_parts(&mut self, goal: Val) -> bool {
-        self.may_ask_grind()
-            && !(self.tc.read_by_others() || self.tc.stands.named || self.tc.stands.unfoldable)
-            && grind::asks_for_no_value(self.tc, (self.tc.cx, goal), &self.list.arith)
-    }
-
-    pub fn asks_grind(&mut self, goal: Val, passes: &mut Vec<Part>) -> Res<Option<Found>> {
-        if !self.may_ask_grind() {
-            return Ok(None);
+        if tried.ran_to_the_end {
+            self.last_means(goal, own, tried)?;
         }
-        let entry = |it: &crate::rules::Unopened| {
-            let text = (!it.back).then(|| self.list.listed[it.entry].whole);
-            let brackets = it.in_brackets.clone();
-            (it.lemma.clone(), brackets, it.ty, it.levels.len(), text)
-        };
-        let entries = Vec::from_iter(self.list.kept.iter().map(entry));
-        let bounds = (
-            (FOR_A_FIT * u64::from(self.fits)).min(grind::STEPS),
-            self.depth.min(grind::GENERATIONS.into()) as u8,
-            self.share(1_000),
-        );
-        let (cx, lists) = (self.tc.cx, (&self.list.arith[..], &entries[..]));
-        let held_back = [&self.asked.more, &self.asked.last];
-        match grind::closes(self.tc, (cx, goal), lists, held_back, bounds)? {
-            grind::Closed::Proof(term) => return Ok(Some(self.found(term, Vec::new(), "Grind"))),
-            grind::Closed::NotRead => {}
-            grind::Closed::RanOn => self.asked.grind_ran_on = true,
-            grind::Closed::Refused(no) => {
-                let checked = ("checked", Part::Flag(no.goal_fails));
-                self.asked.refused = true;
-                self.asked.cut |= no.class == Class::BoundMet;
-                self.asked.goal_fails |= no.goal_fails;
-                passes.push(Part::Form(
-                    "Grind",
-                    vec![("refusal", Part::No(no)), checked],
-                ));
+        let parts = parts.filter(|_| tried.goes_on && self.fits > 0);
+        tried.cut_short |= parts.is_some() && levels == 0;
+        if let Some(parts) = parts.filter(|_| levels > 0) {
+            if own {
+                if !tried.grind_refused && self.grind_before_parts(goal) {
+                    self.asks_grind_for(goal, tried)?;
+                }
+                let apart = self.kept.began + self.asked.spent.iter().sum::<u64>();
+                let used = self.tc.steps().saturating_sub(apart);
+                let steps = self.share(OF_THE_ATTEMPT).saturating_sub(used);
+                let for_a_test = self.tc.looks.for_a_test(ForATest::StepsForParts);
+                let steps = for_a_test.unwrap_or(steps.max(self.share(SHARE)));
+                self.doing("search-tries-a-part", goal, tried);
+                self.parts_have = (steps, None);
             }
+            let met = self.rules.search.met;
+            if let Some(proof) = self.each_part(parts, &had, (levels - 1, free), tried)? {
+                return Err(Done::Found((proof, "ItsParts")));
+            }
+            self.rules.search.met = met;
         }
-        Ok(None)
+        tried.asked_last = own && !tried.grind_refused && !tried.grind_ran_on;
+        if tried.asked_last {
+            self.asks_grind_for(goal, tried)?;
+        }
+        Ok(())
     }
 
-    pub fn asks_the_closure(&mut self, goal: Val, passes: &mut Vec<Part>) -> Option<Found> {
-        let (cx, mut listed) = (self.tc.cx, Vec::new());
-        for (k, it) in self.list.givens.iter().enumerate() {
-            let is_it = |it: &&crate::rules::Unopened| matches!(it.taken, Taken::Fact { given, .. } if given == Some(k));
-            // (its own text keeps the sharing and the `let`s of the entry)
-            let term = match self.list.kept.iter().find(is_it) {
-                Some(it) => self.tc.lemma_term(&it.lemma, cx.depth, &[]),
-                None => self.tc.m.quote_at(cx, it.val, it.ty),
-            };
-            listed.push((term, it.ty));
-        }
-        let constants = Vec::from_iter(self.constants().cloned());
-        listed.extend((constants.iter()).map(|it| (term_of(self.tc, it), it.of.whole)));
-        let came_to = match cc::closes(self.tc, (cx, goal), &listed) {
-            cc::Closed::Proof(term, took) => {
-                let (terms, names) = took.split_at(self.list.givens.len());
-                (constants.iter().zip(names))
-                    .for_each(|(it, &took)| it.fitted.update(|it| it || took));
-                let uses = (0..terms.len()).filter(|&k| terms[k]).collect();
-                return Some(self.found(term, uses, "Closure"));
-            }
-            cc::Closed::NothingToGoBy => Part::Word("NothingToGoBy"),
-            cc::Closed::IllTyped => Part::Word("NoProofIsWellTyped"),
-            cc::Closed::Apart { cut_short } => {
-                self.asked.cut |= cut_short;
-                let cut_short = ("cut_short", Part::Flag(cut_short));
-                Part::Form("DoesNotJoinTheSides", vec![cut_short])
-            }
-        };
-        passes.push(pass("Closure", came_to));
-        None
-    }
-
-    /// The empty types in which what is at hand ends, each once.
-    fn empty_types(&mut self) -> Vec<Val> {
-        let mut seeker = self.seeker();
-        let mut types = Vec::from_iter(seeker.hypotheses.iter().map(|it| (None, it.ty)));
-        types.extend((seeker.rules.has.givens.iter().enumerate()).map(|(k, it)| (Some(k), it.ty)));
-        types.extend(seeker.rules.has.facts.iter().map(|it| (None, it.proves)));
-        let mut all = Vec::new();
-        for (given, ty) in types {
-            if !seeker.goes_on() {
+    /// Of each field, whether the means that were tried last prove it at a depth one less, under a variable for each that is left.
+    /// Empty, if the look breaks off.
+    fn proved_by_themselves(
+        &mut self,
+        mut telescope: Val,
+        fields: usize,
+        tried: &mut Tried,
+    ) -> Res<Vec<bool>> {
+        let (mut cx, from, mut had) = (self.tc.cx, self.tc.cx.depth, Vec::new());
+        let (met, marks) = (self.rules.search.met, self.tc.marks());
+        self.as_it_was_tried(tried);
+        self.gives(Some(self.share(SHARE)));
+        while let Some((ty, pi)) = self.tc.term_pi(telescope).filter(|_| had.len() < fields) {
+            (self.rules.left, self.rules.spent) = ((self.depth - 1, self.fits), false);
+            let mut seeker = Seeker::new(self.tc, &mut self.rules, cx);
+            seeker.hypotheses.retain(|it| it.level < from);
+            let proof = seeker.deepens(ty, self.depth - 1)?.ok();
+            if self.rules.gave_up {
+                had.clear();
                 break;
             }
-            // (what stands beside the list is no rule)
-            let beside = given.is_some_and(|k| k >= seeker.listed());
-            let end = |seeker: &mut super::seeker::Seeker| {
-                let end = seeker
-                    .tc
-                    .open_some(ty, &[], if beside { 0 } else { usize::MAX })
-                    .1;
-                Some(seeker.tc.m.force(end))
+            had.push(proof.is_some());
+            let field = proof.map(|it| it.val).unwrap_or_else(|| {
+                let x;
+                (cx, x) = self.tc.m.assume(cx, ty);
+                x
+            });
+            telescope = self.tc.m.pi_cod(pi, field);
+        }
+        (self.rules.rewrites, self.rules.rounds.second) = (false, false);
+        self.rules.search.met = met;
+        self.tc.put_back(marks);
+        if let Some((at, ended)) = tried.rewrote {
+            tried.passes[at] = self.rewriting_pass(ended, self.share(SHARE));
+        }
+        Ok(had)
+    }
+
+    /// The means of the last search that ran to its end.
+    pub fn as_it_was_tried(&mut self, tried: &Tried) {
+        self.puts(tried.at_hand);
+        self.rules.search.may = tried.has;
+        self.rules.rounds.second = tried.reads_under_binders;
+        self.rules.rewrites = tried.rewrote.is_some_and(|it| it.1 != Ended::BrokeOff)
+            && !self.rules.search.rewriting.ran_out;
+    }
+
+    /// The first part that has no proof ends it, and is told in `tried.left`.
+    fn each_part(
+        &mut self,
+        ((head, telescope, _), labels): (Built, Vec<Name>),
+        had: &[bool],
+        (levels, free): (u32, bool),
+        tried: &mut Tried,
+    ) -> Res<Option<Proof>> {
+        let (cx, n) = (self.tc.cx, labels.len());
+        let mut order = Vec::from_iter(0..n);
+        let had = |k: usize| had.get(k) == Some(&true);
+        // the types, if no text of one names an earlier field
+        let (mut types, mut rest) = (Some(Vec::new()), telescope);
+        while let Some((ty, pi)) = self.tc.term_pi(rest).filter(|_| types.is_some()) {
+            types.take_if(|_| self.tc.mentions_its_variable(pi));
+            types.iter_mut().for_each(|it| it.push(ty));
+            let unnamed = self.tc.rigid(ty).1;
+            rest = self.tc.m.pi_cod(pi, unnamed);
+        }
+        if types.is_some() {
+            order.sort_by_key(|&k| had(k));
+        }
+        let (mut proofs, mut rest) = (vec![None; n], telescope);
+        for k in order {
+            let (ty, pi) = match &types {
+                Some(types) => (types[k], Val::NONE),
+                None => self.tc.term_pi(rest).expect("a field"),
             };
-            let end = match given {
-                Some(k) => seeker.looks_at(k, end),
-                None => end(&mut seeker),
+            let mut seeker = self.seeker();
+            let written = seeker.written(ty);
+            let same = |it: &&(Proof, Val)| seeker.written(it.1) == written;
+            let again: Option<Proof> = proofs.iter().flatten().find(same).map(|it| it.0);
+            let (had_a_proof, (steps, from)) = (had(k), self.parts_have);
+            let free = free || had_a_proof;
+            let now = self
+                .tc
+                .steps()
+                .saturating_sub(self.asked.spent.iter().sum());
+            let spent = now.saturating_sub(from.unwrap_or(now)) > steps;
+            self.parts_have.1 = from.or(Some(now));
+            let came = match again {
+                Some(proof) => Ok((proof, "")),
+                None if spent && !free => Err(None),
+                None => {
+                    self.begins_a_part();
+                    let of = Of::APart {
+                        levels,
+                        had_a_proof,
+                        free,
+                    };
+                    let came = self.whole_or_by_parts(ty, of)?;
+                    if let Some(&found) = came.as_ref().ok().filter(|it| it.1 != "ItsParts") {
+                        self.puts(AtHand::Facts);
+                        self.has_served(found);
+                    }
+                    came.map_err(Some)
+                }
             };
-            if let Some(end) = end
-                && let View::Data(d, _, _, args) = seeker.tc.m.view(end)
-                && let it = seeker.tc.m.data(d)
-                && (args.len(), it.levels, it.cons.len(), it.sorts.len()) == (0, 0, 0, 1)
-                && !all.contains(&end)
-            {
-                all.push(end);
+            let proof = match came {
+                Ok((proof, _)) => proof,
+                Err(its) => {
+                    let inner = its.as_ref().and_then(|it| it.left.clone());
+                    let mut left = inner.unwrap_or(match its {
+                        None => Left::new(Err(steps)),
+                        Some(ref its) => Left::new(Ok((ty, its.of_a_part()))),
+                    });
+                    left.path.insert(0, labels[k]);
+                    tried.counted_twice |= its.as_ref().is_some_and(|it| it.counted_twice);
+                    tried.cut_short |= its.is_none_or(|it| it.met().is_some());
+                    tried.left = Some(left);
+                    return Ok(None);
+                }
+            };
+            tried.fields_left.retain(|it| *it != labels[k]);
+            proofs[k] = Some((proof, ty));
+            if types.is_none() {
+                rest = self.tc.m.pi_cod(pi, proof.val);
             }
         }
-        all
-    }
-
-    /// The goal from a proof of an empty type, on so many steps. Else how the look ended, if it was made.
-    /// `tries`: the means with which each type is sought, in turn.
-    pub fn looks_for_an_empty_type(
-        &mut self,
-        goal: Val,
-        steps: u64,
-        tries: &[Means],
-    ) -> Res<Result<Found, Option<(Ended, bool)>>> {
-        let cx = self.tc.cx;
-        let Sort::Kan(level) = self.tc.m.sort_of(cx.depth, goal) else {
-            return Ok(Err(None));
+        let (Head::Body(body), args) = (head, Vec::from_iter(proofs.into_iter().flatten())) else {
+            unreachable!("a record's value")
         };
-        self.gives(Some(steps));
-        let mut ended = None;
-        for empty in self.empty_types() {
-            self.rules.search.met.passed_over = false;
-            for &may in tries {
-                if may.unknowns && ended.is_some() && !self.rules.search.met.passed_over {
-                    continue;
-                }
-                let strict = Means {
-                    strict: true,
-                    ..may
-                };
-                match self.searches(empty, self.depth, strict)? {
-                    Ok(proof) => return Ok(Ok(self.absurd(goal, level, (proof, empty)))),
-                    Err(Ended::EveryWay) if ended.is_some() => {}
-                    Err(it) => ended = Some((it, may.unknowns)),
-                }
-                if self.rules.gave_up {
-                    return Ok(Err(ended));
-                }
-            }
-        }
-        let broke_off = self.rules.gave_up.then_some((Ended::BrokeOff, false));
-        Ok(Err(ended.or(broke_off)))
-    }
-
-    fn absurd(&mut self, goal: Val, level: antt_values::Level, it: (Proof, Val)) -> Found {
-        let (cx, tc) = (self.tc.cx, &mut *self.tc);
-        let View::Data(d, sort, ..) = tc.m.view(it.1) else {
-            unreachable!("an empty type")
-        };
-        let goal = tc.m.quote(cx, goal);
-        let (levels, family, blank) = (tc.m.levels(&[level]), tc.m.shift(goal, 1), tc.m.name("_"));
-        let motive = tc.m.out().lam(blank, Binder::Term, family);
-        let elim = tc.m.elim_node(d, sort, levels);
-        let term = tc.app(elim, &[motive]);
-        let function = tc.m.eval_in(cx.env, term);
-        let val = tc.m.app(function, it.0.val);
-        let head = (Head::Function(term, None), cx.depth);
-        let made = Making::Applied(head, vec![it], Vec::new());
-        (self.hands(val, made), "AnEmptyType")
-    }
-
-    /// With the fields and the made facts that are at hand. `Err`: how it ended, and whether that search had unknowns.
-    pub fn by_an_empty_type(
-        &mut self,
-        goal: Val,
-        passes: &mut Vec<Part>,
-    ) -> Res<Result<Found, Option<(Ended, bool)>>> {
-        let (steps, plain) = (self.share(FOR_AN_EMPTY_TYPE), Means::default());
-        let unknowns = Means {
-            unknowns: true,
-            ..plain
-        };
-        let came = self.looks_for_an_empty_type(goal, steps, &[plain, unknowns])?;
-        if let Err(Some((ended, _))) = came {
-            passes.push(Part::Form(
-                "AnEmptyType",
-                vec![("ended", ended.part(steps))],
-            ));
-        }
-        Ok(came)
+        let values = Vec::from_iter(args.iter().map(|it| it.0.val));
+        let val = self.tc.m.eval_with(cx.env, &values, body);
+        let made = Making::Applied((head, cx.depth), args, Vec::new());
+        Ok(Some(self.hands(val, made)))
     }
 }

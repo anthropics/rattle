@@ -2,216 +2,353 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.Xsave.Fields
-public import X86User.Abi.Sigframe
-public import X86User.Linux.Mm.UserCopy
-public import X86User.Linux.Signal.Pending
+public import X86User.Abi.Wait
+public import X86User.Linux.Monad
 
-/-! What Linux puts on the stack for a handler, and takes back when it returns. -/
+/-! Signals on their way: which are kept, who may take them, and in what order. -/
 
 @[expose] public section
 namespace X86.User.Linux
-open Insn
 
-def AltStack.contains (s : AltStack) (sp : U64) : Bool := s.base.ult sp && (sp - s.base).ule s.size
+/-- Signal `n` is bit `n - 1` of a set. -/
+def sigset (signos : List Signo) : U64 := Bits.ofFlags 64 (signos.map (· - 1, true))
 
-/-- It is given up while a handler runs. -/
-def AltStack.autoDisarm (s : AltStack) : Bool := s.flags &&& SS_AUTODISARM != 0#32
+def sigismember (set : U64) (signo : Signo) : Bool := set.bit (signo - 1)
 
-def AltStack.mode (s : AltStack) : Bits 32 := s.flags &&& ~~~SS_AUTODISARM
+abbrev unblockable : List Signo := [SIGKILL, SIGSTOP]
 
-def AltStack.inUse (s : AltStack) (sp : U64) : Bool := !s.autoDisarm && s.contains sp
+def blockable (set : U64) : U64 := set &&& ~~~sigset unblockable
 
-def AltStack.read (bytes : List Byte) : AltStack :=
-  ⟨u64At bytes 0, (u64At bytes 8).slice 0 32, u64At bytes 16⟩
+def KernelTask.setBlocked (t : KernelTask) (set : U64) : KernelTask :=
+  { t with blocked := blockable set, sigpending := t.sigpending || blockable set != t.blocked }
 
-def AltStack.errno (old new : AltStack) (sp : U64) (tiles : Option U64) : Option Errno :=
-  let same := old.base == new.base && old.flags == new.flags && old.size == new.size
-  let small := new.size.ult MINSIGSTKSZ || tiles.any new.size.ule
-  if old.inUse sp then some EPERM
-  else if SS_DISABLE.ult new.mode then some EINVAL
-  else if new.mode != SS_DISABLE && !same && small then some ENOMEM else none
+def stopSignals : List Signo := [SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU]
 
-/-- Nothing changes if the new stack is refused. -/
-def setAltStack (i : Nat) (new : AltStack) (sp : U64) (x : State) : State :=
-  let set := if new.mode == SS_DISABLE then ⟨0#64, new.flags, 0#64⟩ else new
-  let refused := fun (t : KernelTask) => (t.altStack.errno new sp x.tileGrant).isSome
-  updateTask i (fun t => if refused t then t else { t with altStack := set }) x
+inductive Disposition
+  | ignore | stop | kill | handle
+  deriving DecidableEq
 
-/-! ## Registers that XSAVE stores -/
+def State.disposition (x : State) (signo : Signo) : Disposition :=
+  let handler := (x.actions.get signo).handler
+  if handler == SIG_IGN then .ignore
+  else if handler != SIG_DFL then .handle
+  else if [SIGCHLD, SIGCONT, SIGURG, SIGWINCH].contains signo then .ignore
+  else if stopSignals.contains signo then .stop else .kill
 
-/-- Bytes by offset. -/
-abbrev Overlay := List (Nat × List Byte)
+/-- The effect when the signal is sent or taken. Process 1 ignores default actions, but for KILL and
+STOP. -/
+def State.effectiveDisposition (x : State) (signo : Signo) : Disposition :=
+  let spared := x.unkillable && x.disposition signo != .handle && !unblockable.contains signo
+  if spared then .ignore else x.disposition signo
 
-def overlay (bytes : List Byte) (parts : Overlay) : List Byte :=
-  parts.foldl (fun all x => all.take x.1 ++ x.2 ++ all.drop (x.1 + x.2.length)) bytes
+def setHandler (signo : Signo) (handler : U64) (x : State) : State :=
+  { x with actions := x.actions.set signo { x.actions.get signo with handler := handler } }
 
-/-- MXCSR and XMM0 to XMM15, at their offsets in the FXSAVE layout. -/
-def sseImage (u : UserRegs) : Overlay :=
-  (24, u.mxcsr.toBits.toBytes) :: (List.range 16).map fun v =>
-    (160 + 16 * v, ((u.vec.get (Bits.ofNat 5 v)).slice 0 128).toBytes)
+/-- The number of the timer that sent it. -/
+def timerOf (g : SigInfo) : Option (Bits 32) :=
+  if g.code == some SI_TIMER && g.queued.isNone then some (g.fields.slice 0 32) else none
 
-/-- The x87 and SSE registers. The other bytes are not described. -/
-def fxsaveImage (u : UserRegs) : Overlay :=
-  let f := u.x87
-  (0, Bits.toBytes (f.shortTags ++ f.statusWord ++ f.control.toBits)) :: sseImage u
-    ++ (List.range 8).map fun k => (32 + 16 * k, (f.reg.get (f.physical ⟨Bits.ofNat 3 k⟩)).toBytes)
+/-- The 128 bytes that describe it (`siginfo_t`). -/
+def siginfoBytes (g : SigInfo) : List Byte :=
+  let words := g.queued.getD (0#32, 0#32)
+  (Bits.zext 1024
+    (g.fields ++ words.2 ++ g.code.getD SI_USER ++ words.1 ++ Bits.ofNat 32 g.signo)).toBytes
 
-/-- Linux adds a magic number and the size of the area. The size counts a final marker, even for an
-area of 512 bytes, which has none. -/
-def xsaveImage (size : Nat) (u : UserRegs) : Overlay :=
-  (464, Bits.toBytes (Bits.ofNat 32 (max 516 size) ++ FP_XSTATE_MAGIC1)) :: fxsaveImage u
+def State.hasTid (x : State) (id : U64) : Bool := x.tasks.any (·.tid == id)
 
-def readSse (bytes : List Byte) (u : UserRegs) : UserRegs :=
-  let load := fun (t : Table VReg (Bits 512)) k =>
-    let v := Bits.ofNat 5 k
-    t.set v ((t.get v).splice 0 (Bits.ofBytes 128 (bytes.drop (160 + 16 * k))))
-  { u with
-    mxcsr := .ofBits ((u64At bytes 24).slice 0 32)
-    vec := (List.range 16).foldl load u.vec }
+/-- One of its threads has made a process that is not yet born. -/
+def State.forking (x : State) : Bool :=
+  x.processes.any fun y => x.hasTid y.madeBy && y.unborn.contains y.pid
 
-def readX87 (bytes : List Byte) (f : X87) : X87 :=
-  let words := u64At bytes 0
-  let status := X87Status.ofBits (words.slice 16 16)
-  { f.withShortTags (words.slice 32 8) with
-    control := .ofBits (words.slice 0 16), status := status
-    reg := .ofFn fun r => Bits.ofBytes 80 (bytes.drop (32 + 16 * (r - status.top).toNat)) }
+abbrev State.hasTarget (x : State) (g : SigInfo) : Bool := g.processDirected || x.hasTid g.target
 
-/-- A handler may change the x87 and SSE registers, which fill the first 416 bytes. The upper half
-of MXCSR must then be zero. -/
-def restoreXsave (s : SavedRegs) : M UserRegs := do
-  let bytes ← pinRead s.address s.bytes.length
-  if bytes == s.bytes then pure s.regs
-  else
-    demand (bytes.drop 416 == s.bytes.drop 416 && (u64At bytes 24).field 16 16 == 0)
-    let legacy := bytes.take 416
-    pure { readSse legacy s.regs with x87 := readX87 legacy s.regs.x87 }
+def isFor (id : U64) (g : SigInfo) : Bool := g.processDirected || g.target == id
 
-def resetXsave (keys : Bits 32) (u : UserRegs) : UserRegs :=
-  { u with
-    gpr := (List.range 16).foldl (fun t k => t.set (extendedGpr k) 0#64) u.gpr
-    vec := .const 0#512, mask := .const 0#64, x87 := .initial, mxcsr := .initial
-    tiles := .initial, pkru := keys }
+/-- Both are for the process, or for the same thread. -/
+def sameQueue (g other : SigInfo) : Bool :=
+  g.processDirected == other.processDirected && isFor g.target other
 
-def insertSaved (s : SavedRegs) (all : List SavedRegs) : List SavedRegs :=
-  s :: all.filter (·.address != s.address)
+abbrev KernelTask.accepts (t : KernelTask) (g : SigInfo) : Bool :=
+  isFor t.tid g && !sigismember t.blocked g.signo
 
-/-! ## The frame -/
+/-- Real-time signals with details, and those of timers. Others are kept once. -/
+def isQueueable (g : SigInfo) : Bool :=
+  (SIGRTMIN ≤ᵇ g.signo && g.code.isSome) || (timerOf g).isSome
 
-/-- In the order of the frame, with RSP last. -/
-def sigcontextGprs : List Gpr :=
-  [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rdi, .rsi, .rbp, .rbx, .rdx, .rax, .rcx, .rsp]
+/-- An ignored signal is kept only if the thread it names blocks it or is not there. -/
+def State.keepsSignal (x : State) (g : SigInfo) : Bool :=
+  let named := x.tasks.find? (·.tid == g.target)
+  let repeats := x.pending.any fun other => sameQueue g other && other.signo == g.signo
+  validSigno g.signo && (g.processDirected || named.isSome)
+    && (x.effectiveDisposition g.signo != .ignore || named.all (sigismember ·.blocked g.signo))
+    && (isQueueable g || !repeats)
 
-def sigcontextWords (u : UserRegs) : List U64 :=
-  sigcontextGprs.map u.gpr.get ++ [u.rip, u.flags.toBits ||| u.systemFlags.toBits]
+def State.unblocked (x : State) (i : Nat) : U64 := ~~~(x.task i).blocked
 
-/-- SS, zeros for FS and GS, and CS in the low bits. -/
-def selectors : U64 := USER_DS ++ 0#32 ++ USER_CS
+/-! ## Who is woken
 
-/-- The bytes from the start of a frame to the registers that XSAVE stores. -/
-def sigframeBytes : Nat := 456
+A signal for the process may be `picked` for the thread that it names. Others then need not see
+it. -/
 
-/-- The words that are described, by offset. `trap` has those about the last fault. -/
-def sigframeImage (t : KernelTask) (a : Sigaction) (g : SigInfo) (u : UserRegs) (xsave : U64)
-    (trap : Overlay) : Overlay :=
-  let mask := (t.savedMask.getD t.blocked).toBytes
-  [(Sigframe.pretcode, a.restorer.toBytes), (Sigframe.link, Bits.toBytes 0#64),
-   (Sigframe.stack, t.altStack.base.toBytes), (Sigframe.stack + 8, t.altStack.flags.toBytes),
-   (Sigframe.stack + 16, t.altStack.size.toBytes),
-   (Sigframe.gregs, (sigcontextWords u ++ [selectors]).flatMap Bits.toBytes),
-   (Sigframe.oldmask, mask), (Sigframe.fpstate, xsave.toBytes), (Sigframe.sigmask, mask),
-   (Sigframe.info, if has a.flags SA_SIGINFO then siginfoBytes g else [])] ++ trap
+/-- The signal was picked for another thread, and this one has no cause to look for it. -/
+def State.hides (x : State) (t : KernelTask) (g : SigInfo) : Bool :=
+  x.picked == some g && t.tid != g.target && t.settled && !x.spuriouslyWoken.contains t.thread
 
-/-- The bytes below the stack pointer that frames spare. -/
-abbrev redZone : U64 := 128#64
+def State.recipients (x : State) (g : SigInfo) : List Nat :=
+  (x.tasks.filter fun t => t.accepts g && !x.hides t g).map (·.thread)
 
-/-- The handler moves to the other stack. -/
-def usesAltStack (t : KernelTask) (a : Sigaction) (sp : U64) : Bool :=
-  has a.flags SA_ONSTACK && t.altStack.size != 0#64 && !t.altStack.inUse (sp - redZone)
-
-def xsaveAddress (t : KernelTask) (a : Sigaction) (sp : U64) (size : Nat) : U64 :=
-  let top := if usesAltStack t a sp then t.altStack.base + t.altStack.size else sp - redZone
-  (top - Bits.ofNat 64 size) &&& ~~~63#64
-
-def handlerRegs (a : Sigaction) (g : SigInfo) (frame : U64) (u : UserRegs) : UserRegs :=
-  let args := [(Gpr.rsp, frame), (.rdi, Bits.ofNat 64 g.signo),
-    (.rsi, frame + Bits.ofNat 64 Sigframe.info),
-    (.rdx, frame + Bits.ofNat 64 Sigframe.uc), (.rax, 0#64)]
-  { u with
-    gpr := args.foldl (fun t x => t.set x.1 x.2) u.gpr, rip := a.handler
-    flags.df := false
-    systemFlags.tf := false, systemFlags.rf := false }
-
-def KernelTask.enterHandler (t : KernelTask) (a : Sigaction) (signo : Signo) : KernelTask :=
-  { t with
-    blocked := t.blocked ||| a.mask ||| sigset (if has a.flags SA_NODEFER then [] else [signo])
-    savedMask := none, altStack := if t.altStack.autoDisarm then .disabled else t.altStack
-    retries := [] }
-
-abbrev State.sigframeRoom (x : State) (i : Nat) (a : Sigaction) (sp : U64) : Buffer :=
-  ⟨xsaveAddress (x.task i) a sp x.xsaveSize - Bits.ofNat 64 sigframeBytes,
-    sigframeBytes + x.xsaveSize, .write⟩
-
-/-- The registers with which the handler starts. It must have a user address. PKRU allows key 0 and
-is otherwise unknown. -/
-def setupSigframe (i : Nat) (a : Sigaction) (g : SigInfo) (trap : Overlay) (old : UserRegs) :
-    M UserRegs := do
-  let x ← get
+/-- The thread has cause to look: it is to end or stop, was marked, or sees a signal that it does
+not block. -/
+def State.signalPending (x : State) (i : Nat) : Bool :=
   let t := x.task i
-  let u := { old with systemFlags.rf := (← chance .resumeFlag) }
-  let keys := (← anyBits 32) <<< 2
-  let sp := u.gpr.get .rsp
-  let xsave := xsaveAddress t a sp x.xsaveSize
-  let frame := x.sigframeRoom i a sp
-  demand (x.isUserAddress a.handler)
-  pin frame.start frame.size
-  let context := overlay (← choose (.bytes sigframeBytes)) (sigframeImage t a g u xsave trap)
-  let image := overlay (← choose (.bytes x.xsaveSize)) (xsaveImage x.xsaveSize u)
-  store frame.start (context ++ image)
-  modifyState fun y =>
-    { updateTask i (·.enterHandler a g.signo) y with
-      savedXsave := insertSaved ⟨xsave, image, u⟩ y.savedXsave }
-  pure (handlerRegs a g frame.start (resetXsave keys u))
+  x.dying || x.stopped || t.sigpending
+    || x.pending.any fun g => isFor t.tid g && sigismember (x.unblocked i) g.signo && !x.hides t g
 
-/-- False if there is no restorer, or the frame leaves the other stack or meets a page that refuses.
-The other pages may have been written by then, and that page must still refuse it. -/
-def findsRoom (i : Nat) (a : Sigaction) (sp : U64) : M Bool := do
-  let x ← get
+/-- It does not block the signal, or waits for it. -/
+def KernelTask.canTake (t : KernelTask) (g : SigInfo) : Bool :=
+  sigismember (~~~t.blocked ||| t.sigwaitSet) g.signo
+
+/-- A stop is due, or a signal that woke the thread or that no other can take. -/
+def State.mustDeliver (x : State) (i : Nat) : Bool :=
+  let others := x.tasks.filter (·.thread != i)
+  x.stopped || x.pending.any fun g => isFor (x.task i).tid g && sigismember (x.unblocked i) g.signo
+    && ((x.picked == some g && g.target == (x.task i).tid) || x.wokenFor.contains (g.signo, i)
+      || !(g.processDirected && others.any (·.canTake g)))
+
+/-- Keep the wakes for signals that are pending in `old`. -/
+def forgetWoken (old x : State) : State :=
+  { x with wokenFor := x.wokenFor.filter fun y =>
+      old.pending.any fun g => g.processDirected && g.signo == y.1 }
+
+/-- If no thread of `old` was woken or waits for it, a new signal wakes only the thread that it
+names, if that one neither blocks it nor waits for others. Otherwise a pick with that number
+ends. -/
+def pick (g : SigInfo) (old x : State) : State :=
+  let quiet := old.tasks.all fun t =>
+    !old.signalPending t.thread && !old.spuriouslyWoken.contains t.thread
+      && !sigismember t.sigwaitSet g.signo
+  let wanted := old.tasks.any fun t =>
+    t.tid == g.target && !sigismember t.blocked g.signo && t.sigwaitSet == 0#64
+  let y := forgetWoken old x
+  if !g.processDirected || (!old.keepsSignal g && g.signo <ᵇ SIGRTMIN) then x
+  else if quiet && wanted then { y with picked := some g }
+  else { y with picked := x.picked.filter (·.signo != g.signo) }
+
+/-- Any thread may now be woken. -/
+def unpick (x : State) : State := { x with picked := none }
+
+/-- A change of mask ends the pick. -/
+def changeMask (i : Nat) (f : KernelTask → KernelTask) (x : State) : State :=
+  unpick (updateTask i f x)
+
+/-- Some thread that can take the signal, such as `i`, was woken for it. Choice zero is the usual
+one. -/
+def nameWoken (i : Nat) (x : State) (g : SigInfo) : M Unit := do
+  let able := x.tasks.filter fun t => t.canTake g && !x.hides t g
+  let takers := (able.filter (·.tid == g.target) ++ able.reverse).map (·.thread)
+  let woken := (g.signo, takers.getD (← choose (.upTo (takers.length - 1))) i)
+  modifyState fun y => { y with wokenFor := woken :: y.wokenFor.filter (· != woken) }
+
+/-! ## Sending -/
+
+def flushSignals (signos : List Signo) (x : State) : State :=
+  let gone := signos.flatMap fun signo => x.pending.filter (·.signo == signo)
+  { x with
+    pending := x.pending.filter (!signos.contains ·.signo)
+    spuriouslyWoken := gone.flatMap x.recipients ++ x.spuriouslyWoken }
+
+def queueSignal (g : SigInfo) (x : State) : State :=
+  let same := fun (other : SigInfo) => isQueueable g && x.keepsSignal g && other.code.isNone
+    && sameQueue g other && other.signo == g.signo
+  if x.pending.any same then
+    { x with pending := x.pending.map fun other => if same other then g else other }
+  else if x.keepsSignal g then { x with pending := x.pending ++ [g] } else x
+
+def setTimer (timer : Bits 32) (state : TimerState) (x : State) : State :=
+  { x with timers := x.timers.set timer state }
+
+/-- What a thread gets of a signal that it has taken. The count of overruns follows the number of
+the timer. -/
+def State.checked (x : State) (g : SigInfo) : Option SigInfo :=
+  match ((timerOf g).map x.timers.get).getD .once with
+  | .stale => none
+  | .once => some g
+  | .repeats overrun => some { g with fields := g.fields.splice 32 overrun }
+
+/-- Linux checks the timer after it has taken the signal. -/
+def checkTimer (g : SigInfo) : M (Option SigInfo) :=
+  if (timerOf g).isSome then do pure ((← get).checked g) else pure (some g)
+
+/-- A signal without details is judged as if `kill` had sent it. -/
+def State.isFatal (x : State) (g : SigInfo) : Bool :=
+  x.keepsSignal { g with code := g.code.or (some SI_USER) } && x.disposition g.signo == .kill
+    && x.tasks.any (·.accepts g)
+
+def endStop (x : State) : State :=
+  { x with
+    halting := [], stopped := false
+    spuriouslyWoken := if x.stopped then x.tasks.map (·.thread) else x.spuriouslyWoken }
+
+/-- Stopping and continuing cancel each other, perhaps even if sent to a thread that has ended. A
+signal that kills stays pending. One for the process may name such a thread, whose last mask then
+counts if it is known. -/
+def postSignal (g : SigInfo) (atOnce : Bool) (x : State) : State :=
+  let resumes := if stopSignals.contains g.signo then [SIGCONT] else []
+  let cancelled := if g.signo == SIGCONT then stopSignals else resumes
+  let found := x.hasTarget g || (atOnce && x.lastMasks.any (·.1 == g.target))
+  let cleared := flushSignals (cancelled.filter fun _ => found)
+    (if g.signo == SIGCONT && found then endStop x else x)
+  let mask := (x.lastMasks.lookup g.target).getD none
+  let unblocked := (mask.map (!sigismember · g.signo)).getD atOnce
+  if x.isFatal g && (atOnce || g.signo == SIGKILL) then
+    setGroupExit (.killed g.signo) (queueSignal g x)
+  else if g.processDirected && !x.hasTid g.target && x.effectiveDisposition g.signo == .ignore
+      && unblocked then cleared
+  else queueSignal g cleared
+
+/-- These dump core, so they wait for a thread to take them. -/
+def dumpsCore (signo : Signo) : Bool :=
+  [SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV, SIGXCPU, SIGXFSZ, SIGSYS].contains
+    signo
+
+def State.dumping (x : State) : Bool :=
+  match x.groupExit with
+  | some (.killed signo) => dumpsCore signo
+  | _ => false
+
+/-- KILL may replace the status while the process dumps core, so the old one is dropped. -/
+def killDuringDump (g : SigInfo) (atOnce : Bool) (x : State) : State :=
+  if g.signo == SIGKILL && atOnce && x.dumping && x.isFatal g then { x with groupExit := none }
+  else x
+
+/-- A fault that is blocked or ignored gets the default action. -/
+def forceInfo (i : Nat) (signo : Signo) (code : Bits 32) (detail : Bits 256)
+    (more : Option (Bits 32 × Bits 32)) (x : State) : State :=
   let t := x.task i
-  let frame := (x.sigframeRoom i a sp).start
-  let parts := splitByPage (x.sigframeRoom i a sp)
-  let written := parts.filter (!x.bufferMustFault ·)
-  let leaves := (usesAltStack t a sp || t.altStack.inUse sp) && !t.altStack.contains frame
-  if !has a.flags SA_RESTORER || leaves then pure false
-  else if written.length == parts.length then pure true
-  else
-    growToRefused x.mm parts
-    forM (fun r => copyOutAny r.start r.size) written
-    demand ((parts.filter x.bufferMustFault).all (← get).bufferMustFault)
-    pure false
+  let g : SigInfo := ⟨t.tid, false, signo, some code, detail, more⟩
+  let bared := { x with unkillable := false }
+  if sigismember t.blocked signo || x.disposition signo == .ignore then
+    queueSignal g (updateTask i (·.setBlocked (t.blocked &&& ~~~sigset [signo]))
+      (setHandler signo SIG_DFL bared))
+  else queueSignal g (if x.disposition signo == .handle then x else bared)
 
-/-- The segments and some system flags stay as the handler left them in `u`. -/
-def restoreSigcontext (frame : List Byte) (u saved : UserRegs) : UserRegs :=
-  let flags := u64At frame Sigframe.eflags
-  let gpr := fun k => u64At frame (Sigframe.gregs + 8 * k)
-  { u with
-    gpr := sigcontextGprs.zipIdx.foldl (fun t x => t.set x.1 (gpr x.2)) saved.gpr
-    rip := u64At frame Sigframe.rip, flags := .ofBits flags
-    systemFlags.tf := flags.bit 8, systemFlags.rf := flags.bit 16, systemFlags.ac := flags.bit 18
-    vec := saved.vec, mask := saved.mask, x87 := saved.x87, mxcsr := saved.mxcsr
-    tiles := saved.tiles, pkru := saved.pkru }
+def forceSignal (i : Nat) (signo : Signo) (code : Bits 32) (detail : Bits 256) : State → State :=
+  forceInfo i signo code detail none
 
-/-- The handler has popped the first word. The selectors and XSAVE area must come from Linux. -/
-def restoreSigframe (i : Nat) (u : UserRegs) : M UserRegs := do
-  let sp := u.gpr.get .rsp
-  let frame ← pinRead (sp - 8#64) Sigframe.info
-  let mask := u64At frame Sigframe.sigmask
-  let back := fun (t : KernelTask) => { t.setBlocked mask with restartBlock := .interrupted }
-  let x ← getModifyState fun y =>
-    setAltStack i (.read (frame.drop Sigframe.stack)) sp (changeMask i back y)
-  demand (u64At frame Sigframe.segments == selectors
-    && x.isUserAddress (u64At frame Sigframe.rip))
-  let saved ← orUnmodelled (x.savedXsave.find? (·.address == u64At frame Sigframe.fpstate))
-  pure (restoreSigcontext frame u (← restoreXsave saved))
+/-- If the signal kills, it does so as it arrives: a thread that has nothing else to take is ready
+for it, and none waits for it. -/
+def State.fatalOnArrival (x : State) (g : SigInfo) : Bool :=
+  let waits :=
+    fun (t : KernelTask) => isFor t.tid g && sigismember (t.blocked &&& t.sigwaitSet) g.signo
+  let ready :=
+    fun j => !x.signalPending j && !x.spuriouslyWoken.contains j && (x.task j).sigwaitSet == 0#64
+  x.disposition g.signo == .kill && !x.unkillable && !x.tasks.any waits
+    && ((unpick x).recipients g).any ready
+
+/-- KILL or STOP that process 1 ignores. STOP still cancels a pending CONT. -/
+def ignoreForInit (g : SigInfo) : State → State :=
+  flushSignals (if g.signo == SIGSTOP then [SIGCONT] else [])
+
+/-- It is dying, other than for `execve`. -/
+def State.exiting (x : State) : Bool := x.groupExit.any (·.nextProgram.isNone)
+
+/-- The signal reaches the process. `now` says that it takes effect as it is sent, and `atOnce` that
+KILL ends a core dump, and that a process that is still exiting drops the signal. -/
+abbrev arrive (g : SigInfo) (atOnce now : Bool) (x : State) : State :=
+  let y := killDuringDump g atOnce x
+  if atOnce && y.exiting then x else pick g x (postSignal g now y)
+
+/-- The process has asked not to be told when a child stops or continues. -/
+def State.declines (x : State) (g : SigInfo) : Bool :=
+  g.signo == SIGCHLD && g.code.any [CLD_TRAPPED, CLD_STOPPED, CLD_CONTINUED].contains
+    && has (x.actions.get SIGCHLD).flags SA_NOCLDSTOP
+
+/-- The world sends a signal. Nothing comes if the process `declines` it or its timer's signal is
+still pending. Process 1 may ignore STOP. -/
+def postExternal (g : SigInfo) (atOnce : Bool) (x : State) : State :=
+  if x.declines g || ((timerOf g).isSome && x.pending.any (timerOf · == timerOf g)) then x
+  else if x.unkillable && g.signo == SIGSTOP && x.hasTarget g && !atOnce then ignoreForInit g x
+  else arrive g atOnce ((atOnce || x.fatalOnArrival g) && !(dumpsCore g.signo && x.isFatal g)) x
+
+/-- From this process, with any user number. -/
+def selfSigInfo (target : U64) (shared : Bool) (signo : Signo) (code : Bits 32) : M SigInfo := do
+  let sender := (← get).pid.splice 32 (← choose .uid)
+  pure ⟨target, shared, signo, some code, sender.zext 256, none⟩
+
+/-- If signal `g` from thread `i` kills and dumps no core, it does so as it is sent: the sender can
+take it and, if it is for the process, no thread waits for it. -/
+def State.fatalAtOnce (x : State) (i : Nat) (g : SigInfo) : Bool :=
+  (x.task i).accepts g
+    && (!g.processDirected || (x.disposition g.signo == .kill && !x.unkillable
+      && !x.tasks.any (sigismember ·.sigwaitSet g.signo)))
+
+/-- Thread `i` sends a signal. The result is the old state. -/
+def postInternal (i : Nat) (g : SigInfo) : M State := do
+  let atOnce ← chance (.immediate g)
+  getModifyState fun x =>
+    if unblockable.contains g.signo && x.unkillable && x.hasTarget g && !x.exiting then
+      ignoreForInit g x
+    else arrive g atOnce
+      ((atOnce || x.fatalAtOnce i g || x.fatalOnArrival g) && !dumpsCore g.signo) x
+
+/-- A thread brings a signal on itself, or on its process by `pidfd_send_signal` or by `kill` of a
+group or ended thread. -/
+def raiseOnSelf (i : Nat) (killed : Option U64) (signo : Signo) : M Unit := do
+  let x ← get
+  let named := killed.map fun (a : U64) => if a == 0#64 || a.bit 31 then x.pid else a
+  void (postInternal i (← selfSigInfo (named.getD (x.task i).tid) killed.isSome signo SI_USER))
+
+/-! ## Taking -/
+
+/-- A thread's own signals come first. Among them faults with a positive code come first, then
+signals with the number of a fault, then the rest by number. -/
+def dequeueRank (g : SigInfo) : Nat :=
+  let fault := [SIGILL, SIGTRAP, SIGBUS, SIGFPE, SIGSEGV, SIGSYS].contains g.signo
+  (if g.processDirected then 200 else 0)
+    + if !fault then 100 + g.signo
+      else if !g.processDirected && g.code.any (Bits.slt 0#32) then 0 else g.signo
+
+def State.nextSignal (x : State) (i : Nat) (set : U64) : Option SigInfo :=
+  let offered := x.pending.filter fun g => isFor (x.task i).tid g && sigismember set g.signo
+  offered.find? fun g => offered.all (dequeueRank g ≤ᵇ dequeueRank ·)
+
+/-- The thread counts as woken for all that is pending for the process. -/
+def dequeueSignal (i : Nat) (set : U64) (x : State) : State :=
+  let next := x.nextSignal i set
+  let woken := next.toList.flatMap x.recipients
+  let seen := (x.pending.filter (·.processDirected)).map (·.signo, i)
+  { x with
+    pending := x.pending.eraseP (next == some ·), picked := none
+    spuriouslyWoken := woken ++ x.spuriouslyWoken.filter (!woken.contains ·)
+    wokenFor := seen ++ x.wokenFor.filter (!seen.contains ·) }
+
+/-- Take stale signals until the next one is not. -/
+def dropStale (i : Nat) (set : State → U64) (x : State) : State :=
+  let step := fun (y : State) (_ : SigInfo) =>
+    if (y.nextSignal i (set y)).any (y.checked · == none) then dequeueSignal i (set y) y else y
+  x.pending.foldl step x
+
+/-- Drop and `take` in one step. The result is the state before `take`. -/
+def takeAtOnce (i : Nat) (set : State → U64) (take : State → State) : M State := do
+  pure (dropStale i set (← getModifyState fun x => take (dropStale i set x)))
+
+/-- The signal that a wait takes, as a set. Unlike in delivery, codes do not affect the order. -/
+def State.nextWaited (x : State) (i : Nat) (set : U64) : U64 :=
+  let bare := { x with pending := x.pending.map fun (g : SigInfo) => { g with code := none } }
+  sigset ((bare.nextSignal i set).toList.map (·.signo))
+
+/-! ## Calls that are cut short -/
+
+def setSigpending (i : Nat) : State → State := updateTask i fun t => { t with sigpending := true }
+
+def failInterrupted {α : Type} (i : Nat) (code : Errno) : M α := do
+  modifyState (setSigpending i)
+  fail code
+
+/-- A call may be cut short when a signal is due in the state that it `sees`. `clone` sees none as
+picked for another thread. -/
+def mayBeInterrupted (i : Nat) (sees : State → State) (code : Errno) : M Unit := do
+  when ((sees (← get)).signalPending i) do
+    when (!(← chance .signalUnnoticed)) (failInterrupted i code)
 
 end X86.User.Linux

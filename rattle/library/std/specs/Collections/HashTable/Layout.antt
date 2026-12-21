@@ -1,94 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A table with its entries. No client needs these definitions.
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Unsafe.Slot use contents
-from Rattle.std.specs.Collections.HashTable use
-    IsPending, KeepsOthers, Reaches, SameCounts, Table, is_used, slot_count
-from Rattle.std.specs.Collections.HashTable.Slots use is_full, keys
-from Rattle.std.specs.Collections.Hashed use Map, is_entry
-from native.List use drop, get_elem?, length, set, take
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, Permᴰ
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+-- What a map's `Lent` owns: in each slot that it still has, a borrow of the key at its present model,
+-- and a `&mut` to the value. Its model is that of some slots, each with the pair of those two models.
+from Rattle.core.specs.Unsafe.Slot.Owning use decode as decode_slot
+from RattleAssertions.Shares use whole
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Builtin use fmut
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula use Definition, Formula, fborrow, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Formula.Forms use ffalse, flent_place
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Model use Model, left_of, number, pair, right_of, unlisted
+from RattleOwnership.Name use Name, concrete_of
+from RattleOwnership.References use MutValue, decode_list, decode_mut, mut, mut_name, mut_now
+from RattleOwnership.Values use
+    IsPlace, field_pointer, first_value, pointer_of, type_size, values_in
+from RattleTriples.Locations use offset_by
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none
 
--- ---- The words that `RawMap.antt` takes
+mod _ {K V : Type 0} (key : Ends → Model → K) (value : Ends → Model → V) where
+  abbrev pub decode_loan : Ends → Model → K × MutValue V
+  decode_loan π m = (key π (left_of m), decode_mut value π (right_of m))
 
-pub record Raw (K V : Type 0) : Type 0 where
-  pub table : Table
-  pub slots : List (Option (K × V))
+  abbrev pub decode : Ends → Model → List (Option (K × MutValue V))
+  decode = decode_list (decode_slot decode_loan)
 
-mod _ {K V : Type 0} where
-  abbrev pub entries : Raw K V → Map K V
-  entries raw = contents raw.slots
+mod _ {𝓁} ⦃D : Declarations⦄ (c : Concrete) (K V : Name {𝓁}) where
+  abbrev pub fentry : Lifetime → Pointer → (slot : Model) → Formula {𝓁}
+  fentry _ _ (number _) = ftrue
+  fentry κ p (pair m _) = fsome (IsPlace c p) λ _.
+      fborrow κ (flent_place K whole (left_of m) (field_pointer c 0 0 p))
+      ⋆ fmut κ V (mut (mut_name (right_of m)) (mut_now (right_of m))) (field_pointer c 0 1 p)
 
-  abbrev pub room : Raw K V → ℕ
-  room raw = raw.table.capacity - raw.table.len
+  abbrev pub fentries : Lifetime → Pointer → List Model → Formula {𝓁}
+  fentries _ _ [] = ftrue
+  fentries κ p (slot ∷ rest) = fentry κ p slot ⋆ fentries κ (offset_by p (type_size c)) rest
 
-  abbrev pub IsUsed : Raw K V → (slot : ℕ) → Type 0
-  IsUsed raw slot = is_used raw.table slot ≡ true
-
-  abbrev pub index_of : Raw K V → (slot : ℕ) → ℕ
-  index_of raw slot = length (contents (take slot raw.slots))
-
-  abbrev pub ahead : Raw K V → (slot : ℕ) → List (K × V)
-  ahead raw slot = contents (drop slot raw.slots)
-
-  abbrev pub Holds : Raw K V → (slot : ℕ) → K × V → Type 0
-  Holds raw slot entry = HasAt raw.slots slot (some entry)
-
-  abbrev pub Leads : Raw K V → (number slot : ℕ) → Type 0
-  Leads raw number slot = Reaches raw.table number slot
-
-  -- ---- Changes
-
-  abbrev pub SameKeys : (old new : Raw K V) → Type 0
-  SameKeys old new = (new.table ≡ old.table) × (keys new.slots ≡ keys old.slots)
-
-  pub record Replaces (slot : ℕ) (before after : Option (K × V)) (old new : Raw K V) : Type 0 where
-    pub was : HasAt old.slots slot before
-    pub slots : new.slots ≡ set old.slots slot after
-    pub others : KeepsOthers old.table slot new.table
-
-  pub record Overwrites (slot : ℕ) (before after : K × V) (old new : Raw K V) : Type 0 where
-    pub was : HasAt old.slots slot (some before)
-    pub slots : new.slots ≡ set old.slots slot (some after)
-    pub table : new.table ≡ old.table
-
-  -- ---- Growing
-
-  pub record Rearranges (table : Table) (slots : List (Option (K × V))) (new_table : Table)
-      (new_slots : List (Option (K × V))) : Type 0 where
-    pub counts : SameCounts table new_table × (slot_count new_table ≡ slot_count table)
-    pub moves : Permᴰ (contents slots) (contents new_slots)
-
-  -- A search finds each entry, unless it is pending and no earlier than `start`.
-  pub record IsSettling {κ} (hash : K → ℕ → Type κ) (table : Table) (slots : List (Option (K × V)))
-      (start : ℕ) : Type κ where
-    pub as_many : length slots ≡ slot_count table
-    pub which : (slot : ℕ) → is_used table slot ≡ is_full slots slot
-    pub each : (slot : ℕ) (entry : K × V)
-        → HasAt slots slot (some entry)
-        → (start ≤ slot × IsPending table slot)
-          ⊎ ((number : ℕ) × hash entry.0 number × Reaches table number slot)
-
--- ---- Equality
-
-mod _ {K V : Type 0} (eq : K → K → Bool) (same : V → V → Bool) where
-  abbrev pub holds : K × V → Option (K × V) → Bool
-  holds _ none = false
-  holds entry (some own) = eq entry.0 own.0 && same entry.1 own.1
-
-  abbrev pub is_at : K × V → List (Option (K × V)) → (slot : ℕ) → Bool
-  is_at entry slots slot = elim (get_elem? slots slot) [ none ↦ false | some it ↦ holds entry it ]
-
-  abbrev pub Marks : (whole part : Raw K V) (marks : List Bool) → Type 0
-  Marks whole part marks =
-      (i : ℕ) (entry : K × V)
-      → HasAt marks i true
-      → HasAt part.slots i (some entry)
-      → is_entry eq same entry (entries whole) ≡ true
+abbrev pub definition {𝓁} : ⦃D : Declarations⦄ (T K V : Name {𝓁}) → Lifetime → Definition {𝓁}
+definition T K V κ = record {
+  owned = λ m v. fsome ((β : Lifetime) × κ ⊑ β) λ z.
+      fentries (concrete_of T) K V z.0 (pointer_of (first_value (values_in v))) (unlisted m);
+  lent = λ _ _ _. ffalse;
+  pinned = none;
+}

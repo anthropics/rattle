@@ -1,269 +1,167 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each way down the tree is either taken, or ends at a box that the ray misses.
+-- How the steps of a walk add up.
 
-from RattleGenerated.Prelude use ThisTarget
-mod Cast ⦃this_target : ThisTarget⦄ where
 use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
-use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Search.Duties use
-    Clears-sooner, Doing-ends, Doing-starts, Doing-turns, and_then, either, so_far, weakly
-from Rattle.fast.crate.proofs.Search.Stacks use returned, untouched, way_along, way_down
-from Rattle.fast.crate.proofs.Search.Stopping use ends, stopping
-from Rattle.fast.specs.Casts use no_rays, packet
-from Rattle.fast.specs.Refines use IsTime, Rays, far
+from Prim.Native.Nat use ℕ
+from Rattle.fast.specs.Casts use packet
+from Rattle.fast.specs.Refines use Rays
 from Rattle.fast.specs.Shapes use Clears
-from Rattle.fast.specs.Trees use Holds, IsTree, Tree
-from Rattle.fast.specs.Walks use InLane, Swept
-from Rattle.lanes.specs.Loops use Updating-ends, Updating-writes, rewritten
-from Rattle.lemmas.specs.Prelude use ≤_trans
+from Rattle.fast.specs.Walks use Advances, Does, Duty, IsCleared
+from Rattle.fast.types use cast-Walk
+from Rattle.lanes.specs.Loops use rewritten
+from Rattle.lanes.specs.Sets use Set, Yields
+from Rattle.lemmas.specs.Floats use real
+from Rattle.lemmas.specs.Prelude use ≤_refl, ≤_trans
 from Rattle.optics.specs.Solids use Ray
-from Rattle.optics.specs.Space use ℝ_field
-from Rattle.optics.types use Shape, Thing
+from Rattle.optics.specs.Space use ℝ_field, ◌≤◌
+from Rattle.optics.types use Shape
 from RattleIeee.Float use Float
-from native.Bool use eqb
-from native.List use get_elem?, get_or-set-ne
-from reals.Field.FieldLaws use ≤_prop
-from std.Bool use false, true
-from std.List use List, Mem, [], ◌∷◌
-from std.List.Memᴰ use Memᴰ, head, tail
-from std.Logic use inl, inr, ∥∥₁_elim
-from std.Option use some
-from std.Path use ap, refl, subst⁻¹, sym, ◌≡◌
+from native.List use get_elem?, get_or
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌∙◌, ◌≡◌
 
--- ---- A thing
+pub either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either true = inl refl
+either false = inr refl
 
-pub cast-impl-Walk-test-loop-k-preserved {𝓁} : needs.cast-impl-Walk-test-loop-k-preserved-goal {𝓁}
-cast-impl-Walk-test-loop-k-preserved known =
-    let (node, lane) = known.requires in
-    let kind = known.if-kind-eq5.is in
-    Updating-writes known.loop-k.invariant known.next.ensures.value.lower known.in-Some.is
-      known.element-rays.is
-      λ _ i _. rw known.stop.ensures.value (
-        stopping _ known.meet-meeting.result _ i
-          (rw (known.box_at.ensures.value i) at (known.meet-meeting.ensures.value i))
-          (λ _ sound. (rw (← known.link_at.ensures.value) at (sound.nodes _ _ node.1 lane)).0 kind)
-          (λ _ is. (_, is.0)) λ _ due. due.1.0)
+pub read : {A : Type 0} (missing : A) (list : List A) (k : ℕ) {a : A}
+    → get_elem? list k ≡ some a
+    → get_or list k missing ≡ a
+read missing list k found = (rewritten missing list k missing found).0
 
-pub cast-impl-Walk-test-loop-j-preserved {𝓁} : needs.cast-impl-Walk-test-loop-j-preserved-goal {𝓁}
-cast-impl-Walk-test-loop-j-preserved known =
-    let (node, lane) = known.requires in
-    let kind = known.if-kind-eq6.is in
-    Updating-writes known.loop-j.invariant known.next-then-kind-eq6.ensures.value.lower
-      known.in-Some-next.is known.element-rays.is
-      λ _ i _. rw known.stop-then-kind-eq6.ensures.value (
-        stopping _ known.meet_ball-meeting.result _ i
-          (rw (known.box_at.ensures.value i) at (known.meet_ball-meeting.ensures.value i))
-          (λ _ sound. (rw (← known.link_at.ensures.value) at (sound.nodes _ _ node.1 lane)).1 kind)
-          (λ _ is. (_, is.0)) λ _ due. due.1.1.2 (rw known.link_at.ensures.value at kind))
+abbrev pub IsPart : (part all : Set) → Type 0
+IsPart part all = (k : ℕ) → part k ≡ true → all k ≡ true
 
-pub cast-impl-Walk-test-returns {𝓁} : needs.cast-impl-Walk-test-returns-goal {𝓁}
-cast-impl-Walk-test-returns known = rw known.end-rays (elim known.if-kind-eq5.branch [
-  | inl way ↦ rw way.rays-is (
-      Updating-ends {rest = way.borrow-next.new} way.loop-k.invariant way.next.ensures.value.lower
-        way.in-None.is)
-  | inr other ↦ rw other.rays-is (elim other.if-kind-eq6.branch [
-    | inl way ↦ rw way.rays-is (
-        Updating-ends {rest = way.borrow-next-then-kind-eq6.new} way.loop-j.invariant
-          way.next-then-kind-eq6.ensures.value.lower way.in-None-next.is)
-    | inr way ↦
-        rw way.rays-is (weakly so_far λ _ _ _ _ leaf. absurd (grind_qf (leaf.0, leaf.1.1.0)))
-  ])
-])
-
--- ---- Rows of balls
-
-pub cast-impl-Walk-test_ball-loop-k-preserved {𝓁} :
-    needs.cast-impl-Walk-test_ball-loop-k-preserved-goal {𝓁}
-cast-impl-Walk-test_ball-loop-k-preserved known =
-    let (row, lane) = known.requires in
-    Updating-writes known.loop-k.invariant known.next.ensures.value.lower known.in-Some.is
-      known.element-rays.is
-      λ _ i _.
-        rw (known.stop.ensures.value, known.number_at.ensures.value)
-          (stopping _ known.meet-meeting.result _ i
-            (rw (known.ball_at.ensures.value i) at (known.meet-meeting.ensures.value i))
-            (λ _ sound. sound.rows _ _ row.0 lane) (λ _ is. is.1) λ _ due. due.1)
-
-pub cast-impl-Walk-sweep_row-loop-lane-init {𝓁} :
-    needs.cast-impl-Walk-sweep_row-loop-lane-init-goal {𝓁}
-cast-impl-Walk-sweep_row-loop-lane-init known =
-    Doing-starts λ lane _ _ shape _ out (small, round) r _ time tracks.
-      Clears-sooner _ far (≤_trans _ _ _ time.1.1 ends.1.1) (
-        known.meet.ensures.value lane _ r shape (grind_qf (rw known.lanes.ensures.value at out))
-          tracks.1 tracks.0
-          (known.boxes.ensures.value lane shape
-            (rw (known.balls_at.ensures.value lane small) round.1)))
-
-pub cast-impl-Walk-sweep_row-loop-lane-preserved {𝓁} :
-    needs.cast-impl-Walk-sweep_row-loop-lane-preserved-goal {𝓁}
-cast-impl-Walk-sweep_row-loop-lane-preserved known =
-    Doing-turns known.loop-lane.invariant known.next.ensures.value.lower known.in-Some.is
-      known.test_ball.ensures.value (λ _ h. h) λ _ _ _ mine due. (mine, due.1)
-
-pub cast-impl-Walk-sweep_row-returns {𝓁} : needs.cast-impl-Walk-sweep_row-returns-goal {𝓁}
-cast-impl-Walk-sweep_row-returns known = rw known.end-rays (
-    Doing-ends {rest = known.borrow-next.new} known.loop-lane.invariant
-      known.next.ensures.value.lower known.in-None.is λ _ _ _ due. due)
-
-pub cast-impl-Walk-sweep_rows-loop-n-init {𝓁} : needs.cast-impl-Walk-sweep_rows-loop-n-init-goal {𝓁}
-cast-impl-Walk-sweep_rows-loop-n-init known = weakly so_far λ _ _ _ _ (_, due). absurd (omega due.1)
-
-pub cast-impl-Walk-sweep_rows-loop-n-preserved {𝓁} :
-    needs.cast-impl-Walk-sweep_rows-loop-n-preserved-goal {𝓁}
-cast-impl-Walk-sweep_rows-loop-n-preserved known =
-    and_then known.loop-n.invariant known.sweep_row.ensures.value (λ _ h. h)
-      λ _ _ _ mine (_, (j, range, (i, (small, round)))). elim (same_or_not j known.loop-n.n) [
-        | inl is ↦ inr (mine, (i, (small, (tt, rw is at round))))
-        | inr apart ↦ inl (tt, (j, (range.0, grind), (i, (small, round))))
-      ]
-
-pub cast-impl-Walk-sweep_rows-returns {𝓁} : needs.cast-impl-Walk-sweep_rows-returns-goal {𝓁}
-cast-impl-Walk-sweep_rows-returns known = rw known.end-rays (
-    weakly known.loop-n.invariant λ _ _ _ _ holds.
-      let (n, range, round) = way_along holds known.requires.1 in
-      (tt, (n, (range.0, omega (range.1, known.loop-n-test.is)), round)))
+pub Clears-sooner :
+    {r : Ray} {shape : Shape} (s t : Float) → real s ≤ real t → Clears r shape t → Clears r shape s
+Clears-sooner _ _ order clears time started inside =
+    let (late, bounded) = clears time started inside in (≤_trans _ _ _ order late, bounded)
 
 -- ---- One ray
 
-pub cast-impl-Walk-follow-returns {𝓁} : needs.cast-impl-Walk-follow-returns-goal {𝓁}
-cast-impl-Walk-follow-returns known =
-    let ray = known.args.ray in
-    let (was, is) =
-      rewritten no_rays _ known.args.packet known.borrow-it.new known.element-rays.is in
-    let (stop, safe) = known.walk-stop.ensures.value in
-    rw known.end-rays record {
-      kept = λ k other. get_or-set-ne _ known.args.packet k _ no_rays (grind_qf only other);
-      changed = λ k mine i small.
-          let same : k ≡ known.args.packet = grind_qf only mine in
-          let thing = known.set-2.ensures.value i in
-          rw (same, was, is, known.end-it, known.set.ensures.value)
-            (elim (same_or_not i ray) [
-              | inr apart ↦
-                  let left : eqb (i Nat.% 8) ray ≡ false = grind_qf only (apart, small) in
-                  untouched _ _ _ i refl (rw left refl, rw left at thing) λ _ due. apart due.1
-              | inl own ↦
-                  let put : eqb (i Nat.% 8) ray ≡ true = grind_qf only (own, small) in
-                  returned _ _ _ i refl stop (rw own (known.spread.ensures.value 0).0,
-                      rw own known.get.ensures.value, known.get-2.ensures.value i omega)
-                    (rw put refl, rw put at thing) λ shape due. safe due.0 shape due.2
-            ]);
+mod _ {walk : cast-Walk} {i : ℕ} where
+  pub stays : {rays : Rays} → Advances walk (λ shape. IsCleared walk rays rays i shape) rays rays i
+  stays = record {
+    same = refl;
+    idle = λ h. h;
+    sooner = λ h. (h, ≤_refl _);
+    known = λ _ _ h. h;
+    cause = λ _ _ _ _ _ h. h;
+    clears = λ _ h. h;
+  }
+
+  pub goes_on : {P Q R : Shape → Type 1} {a b c : Rays}
+      → Advances walk P a b i
+      → Advances walk Q b c i
+      → ((shape : Shape) → R shape → P shape ⊎ Q shape)
+      → Advances walk R a c i
+  goes_on {b} {c} one other covered = record {
+    same = other.same ∙ one.same;
+    idle = λ h. other.idle (one.idle h);
+    sooner =
+        λ time. let h = one.sooner time in let k = other.sooner h.0 in (k.0, ≤_trans _ _ _ k.1 h.1);
+    known = λ things sound h. other.known things sound (one.known things sound h);
+    cause = λ things sound r time tracks h.
+        other.cause things sound r (one.sooner time).0 (rw one.same tracks)
+          (one.cause things sound r time tracks h);
+    clears = λ shape due r lane time tracks. elim (covered shape due) [
+      | inl h ↦
+          Clears-sooner (c.t i) (b.t i) (other.sooner (one.sooner time).0).1
+            (one.clears shape h r lane time tracks)
+      | inr h ↦ other.clears shape h r lane (one.sooner time).0 (rw one.same tracks)
+    ];
+  }
+
+-- ---- All of them
+
+mod _ {walk : cast-Walk} {packets : Set} {a : List Rays} where
+  -- Some rays are clear already.
+  abbrev pub Missed : Duty
+  Missed k i shape = IsCleared walk (packet a k) (packet a k) i shape
+
+  pub so_far : Does walk Missed packets a a
+  so_far = record { changed = λ _ _ _ _. stays; kept = λ _ _. refl }
+
+  pub and_then : {P Q R : Duty} {part : Set} {b c : List Rays}
+      → Does walk P packets a b
+      → Does walk Q part b c
+      → IsPart part packets
+      → ((k i : ℕ) (shape : Shape)
+          → packets k ≡ true
+          → R k i shape
+          → P k i shape ⊎ ((part k ≡ true) × Q k i shape))
+      → Does walk R packets a c
+  and_then {part} one other within covered = record {
+    kept = λ k outside. other.kept k (grind_qf (within k)) ∙ one.kept k outside;
+    changed = λ k inside i small. elim (either (part k)) [
+      | inl h ↦
+          goes_on (one.changed k inside i small) (other.changed k h i small)
+            λ shape due. elim (covered k i shape inside due) [ inl p ↦ inl p | inr q ↦ inr q.1 ]
+      | inr h ↦ rw (other.kept k h) (
+          goes_on (one.changed k inside i small) stays λ shape due.
+            elim (covered k i shape inside due) [ inl p ↦ inl p | inr q ↦ absurd grind_qf ])
+    ];
+  }
+
+-- ---- A loop has a duty for each number, and those that it has yet to do are in `left`.
+
+pub record Doing (walk : cast-Walk) (duties : ℕ → Duty) (packets all left : Set)
+    (old now : List Rays) : Type 1 where
+  pub within : IsPart left all
+  pub done :
+      Does walk (λ k i shape. (j : ℕ) × (left j ≡ false) × duties j k i shape) packets old now
+
+mod _ {walk : cast-Walk} {packets : Set} {a : List Rays} where
+  pub weakly : {P R : Duty} {b : List Rays}
+      → Does walk P packets a b
+      → ((k i : ℕ) (shape : Shape) → packets k ≡ true → R k i shape → P k i shape)
+      → Does walk R packets a b
+  weakly it covered =
+      and_then it so_far (λ _ h. h) λ k i shape inside due. inl (covered k i shape inside due)
+
+  pub Doing-starts : {duties : ℕ → Duty} {all : Set}
+      → ((j k i : ℕ) (shape : Shape)
+          → packets k ≡ true
+          → all j ≡ false
+          → duties j k i shape
+          → IsCleared walk (packet a k) (packet a k) i shape)
+      → Doing walk duties packets all all a a
+  Doing-starts missed = record {
+    within = λ _ h. h;
+    done = weakly so_far λ k i shape inside (j, out, due). missed j k i shape inside out due;
+  }
+
+  mod _ {duties : ℕ → Duty} {all left rest : Set} {item : Option ℕ} {b : List Rays}
+      (it : Doing walk duties packets all left a b) (next : Yields left item rest) where
+    pub Doing-yields : {j : ℕ} → item ≡ some j → all j ≡ true
+    Doing-yields is = it.within _ (rw is at next).0.1
+
+    pub Doing-turns : {j : ℕ} {c : List Rays} {Q : Duty} {part : Set}
+        → item ≡ some j
+        → Does walk Q part b c
+        → IsPart part packets
+        → ((k i : ℕ) (shape : Shape)
+            → packets k ≡ true
+            → duties j k i shape
+            → (part k ≡ true) × Q k i shape)
+        → Doing walk duties packets all rest a c
+    Doing-turns {j} is turn within covered = rw (rw is at next).1 record {
+      within = λ k h. it.within k grind_qf;
+      done = and_then it.done turn within λ k i shape inside (n, out, due). elim (either (left n)) [
+        | inl h ↦ let same : n ≡ j = grind_qf in inr (covered k i shape inside (rw (← same) due))
+        | inr h ↦ inl (n, h, due)
+      ];
     }
 
--- ---- The beam
-
-pub cast-impl-Walk-sweep-loop-part-init {𝓁} : needs.cast-impl-Walk-sweep-loop-part-init-goal {𝓁}
-cast-impl-Walk-sweep-loop-part-init known = weakly so_far λ _ _ _ _ due. absurd (omega due.1)
-
-pub cast-impl-Walk-sweep-loop-lane-init {𝓁} : needs.cast-impl-Walk-sweep-loop-lane-init-goal {𝓁}
-cast-impl-Walk-sweep-loop-lane-init known =
-    Doing-starts λ lane _ _ shape _ out (small, keeps) r _ time tracks.
-      Clears-sooner _ far (≤_trans _ _ _ time.1.1 ends.1.1) (
-        known.meet.ensures.value lane _ r shape (grind_qf (rw known.lanes_by.ensures.value at out))
-          tracks.1 tracks.0 (rw (known.boxes_at-boxes.ensures.value lane small) keeps.0))
-
-pub cast-impl-Walk-sweep-loop-lane-preserved {𝓁} :
-    needs.cast-impl-Walk-sweep-loop-lane-preserved-goal {𝓁}
-cast-impl-Walk-sweep-loop-lane-preserved known =
-    let walk = known.args.self.now in
-    let link = known.link_at-below.ensures.value in
-    elim known.if-below-le4.branch [
-      | inl way ↦
-          let (within, entered) = way.enter-left.ensures.value in
-          let swept : Swept walk known.link_at-below.result way.enter-left.result
-              way.borrow-enter-then-below-le4.new way.if-not-is_empty.rays =
-            elim way.if-not-is_empty.branch [
-              | inl more ↦ rw more.rays-is more.sweep.ensures.value
-              | inr over ↦ rw over.rays-is (weakly so_far λ k _ _ left _. absurd grind)
-            ] in
-          rw way.rays-is (
-            Doing-turns known.loop-lane.invariant known.next.ensures.value.lower known.in-Some.is
-              (and_then
-                {R = λ _ _.
-                  InLane walk.tree.now known.node.result
-                    (8 Nat.* known.loop-part.part Nat.+ known.in-Some.field-0)}
-                entered swept within
-                λ k _ _ _ keeps.
-                  let holds = (rw (← link) at keeps.2) way.if-below-le4.is in
-                  elim (either (way.enter-left.result k)) [
-                    | inl h ↦ inr (h, holds)
-                    | inr h ↦ inl (h, keeps.0, holds)
-                  ])
-              (λ _ h. h) λ _ _ _ mine due. (mine, due.1))
-      | inr way ↦ rw way.rays-is (
-          Doing-turns known.loop-lane.invariant known.next.ensures.value.lower known.in-Some.is
-            way.test.ensures.value (λ _ h. h)
-            λ _ _ _ mine due. (mine, (rw link at way.if-below-le4.is, due.1)))
-    ]
-
-pub cast-impl-Walk-sweep-loop-part-preserved {𝓁} :
-    needs.cast-impl-Walk-sweep-loop-part-preserved-goal {𝓁}
-cast-impl-Walk-sweep-loop-part-preserved known =
-    and_then known.loop-part.invariant known.loop-lane.invariant.done (λ _ h. h)
-      λ _ _ _ mine (j, early, (i, keeps)). elim (same_or_not j known.loop-part.part) [
-        | inl is ↦
-            inr
-              (mine, (i, (rw known.in-None.is at known.next.ensures.value.lower) i, rw is at keeps))
-        | inr apart ↦ inl (j, omega, (i, keeps))
-      ]
-
-pub cast-impl-Walk-sweep-returns {𝓁} : needs.cast-impl-Walk-sweep-returns-goal {𝓁}
-cast-impl-Walk-sweep-returns known = rw known.end-rays (
-    weakly known.loop-part.invariant λ _ _ _ _ holds.
-      let (part, early, keeps) = way_down holds known.if-link-ne0.is in
-      (part, omega (early, known.loop-part-test.is), rw known.node.is keeps))
-
--- ---- The whole scene
-
-numbered :
-    {A : Type 0} {a : A} {list : List A} → Memᴰ a list → (n : ℕ) × (get_elem? list n ≡ some a)
-numbered (head is) = (0, ap some (sym is))
-numbered (tail later) = let (n, found) = numbered later in (suc n, found)
-
-pub all_clear : {things : List Thing} {all : Tree} {r : Ray} (t : Float) (tree : IsTree things all)
-    → ((shape : Shape) → Holds all shape all.root → Clears r shape t)
-    → (it : Thing) → Mem it things
-    → Clears r it.shape t
-all_clear _ tree clears it among s started inside = ∥∥₁_elim among (hlevel ≤_prop) λ place.
-    elim (tree.complete _ it (numbered place).1) [
-      | inl empty ↦ absurd (empty _ inside)
-      | inr holds ↦ clears _ holds s started inside
-    ]
-
--- Past the end of the list, all lanes are idle.
-live : (rays : List Rays) (k i : ℕ)
-    → (packet rays k).t i ≡ far
-    → get_elem? rays k ≡ some (packet rays k)
-live [] _ _ is = absurd grind_qf
-live (_ ∷ _) zero _ _ = refl
-live (_ ∷ rest) (suc k) i is = live rest k i is
-
-pub cast-impl-Tree-cast-returns {𝓁} : needs.cast-impl-Tree-cast-returns-goal {𝓁}
-cast-impl-Tree-cast-returns known = λ things tree tracked. elim known.if-not-is_empty.branch [
-  | inr way ↦ rw way.end-rays record { changed = λ k inside. absurd grind; kept = λ _ _. refl }
-  | inl way ↦ record {
-    kept = way.sweep.ensures.value.kept;
-    changed = λ k inside i small.
-        let it = way.sweep.ensures.value.changed k inside i small in
-        record {
-          same = it.same;
-          known = it.known things tree.sound;
-          idle = it.idle;
-          finds = λ fresh r tracks.
-              let time = subst⁻¹ IsTime fresh ends.1.0 in
-              let carries =
-                way.around.ensures.value tracked k _ i inside (live _ k i fresh) small
-                  (rw fresh refl) in
-              record {
-                time = (it.sooner time).0;
-                cause = it.cause things tree.sound r time tracks (inl fresh);
-                clears =
-                    all_clear _ tree
-                      λ shape holds. it.clears shape holds r small time (tracks, carries);
-              };
-        };
-  }
-]
+    pub Doing-ends : {R : Duty}
+        → item ≡ none
+        → ((k i : ℕ) (shape : Shape) → R k i shape → (j : ℕ) × duties j k i shape)
+        → Does walk R packets a b
+    Doing-ends is covered =
+        weakly it.done
+          λ k i shape _ due. let (j, h) = covered k i shape due in (j, (rw is at next) j, h)

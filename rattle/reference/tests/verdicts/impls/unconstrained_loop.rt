@@ -7,5 +7,5 @@ trait B {
     type X;
 }
 trait A {}
-impl<V: B<X = U>, U: B<X = V>> A for u8 {}
+impl<T: B> A for (T::X,) {}
 fn main() -> u8 { 0 }

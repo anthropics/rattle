@@ -1,52 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `u8`, found `bool`
+  --> macro_imports.rs:12:13
+   |
+12 |     () => { true };
+   |             ^^^^
+note: in the macro call at macro_imports.rs:37:5
+   |
+37 |     latest!()
+   |     ^^^^^^^^^
 
-// An import takes the latest `macro_rules!`, and not what an earlier import or a glob brought.
-
-macro_rules! value {
-    () => { 0u8 };
-}
-pub(crate) use value;
-
-macro_rules! value {
-    () => { true };
-}
-pub(crate) use value as latest;
-
-mod numbers {
-    macro_rules! other {
-        () => { 0u8 };
-    }
-    pub(crate) use other;
-}
-
-mod flags {
-    use super::numbers::*;
-
-    macro_rules! other {
-        () => { true };
-    }
-    pub(crate) use other;
-}
-
-fn accepted() -> (u8, bool, bool) {
-    (self::value!(), latest!(), flags::other!())
-}
-
-fn refused() -> u8 {
-    latest!()
-}
-
-// But it doesn't take one that comes after it.
-mod later {
-    pub(crate) use super::numbers::*;
-    pub(crate) use other;
-
-    macro_rules! other {
-        () => { true };
-    }
-}
-
-fn also_accepted() -> u8 {
-    later::other!()
-}
+found 1 error

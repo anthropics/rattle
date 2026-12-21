@@ -1,1 +1,1 @@
-λ (j : 𝕀). (suc (suc zero), suc zero, ja)
+λ (i : 𝕀). zero

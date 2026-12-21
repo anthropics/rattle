@@ -1,439 +1,386 @@
--- Copyright (c) 2018 Robert Y. Lewis. All rights reserved.
+-- Copyright (c) 2022 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robert Y. Lewis
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Polynomials and limits
+-- # Pontryagin dual
 --
--- In this file we prove the following lemmas.
+-- This file defines the Pontryagin dual of a topological group. The Pontryagin dual of a
+-- topological group `A` is the topological group of continuous homomorphisms `A →* Circle` with the
+-- compact-open topology. For example, `ℤ` and `Circle` are Pontryagin duals of each other. This is
+-- an example of Pontryagin duality, which states that a locally compact abelian topological group
+-- is canonically isomorphic to its double dual.
 --
--- * `Polynomial.Continuous-eval₂`: `Polynomial.eval₂` defines a continuous function.
--- * `Polynomial.Continuous-aeval`: `Polynomial.aeval` defines a continuous function;
---   we also prove convenience lemmas `Polynomial.ContinuousAt-aeval`,
---   `Polynomial.ContinuousWithinAt-aeval`, `Polynomial.ContinuousOn-aeval`.
--- * `Polynomial.continuous`: `Polynomial.eval` defines a continuous function; we also prove
---   convenience lemmas `Polynomial.continuous_at`, `Polynomial.continuous_within_at`,
---   `Polynomial.continuous_on`.
--- * `Polynomial.Tendsto-norm-at_top`: `λ x. ‖ Polynomial.eval (z x) p ‖` tends to infinity provided
---   that `λ x. ‖ z x ‖` tends to infinity and `𝟘 < Polynomial.degree p`;
--- * `Polynomial.Tendsto-abv-eval₂-at_top`, `Polynomial.Tendsto-abv-at_top`,
---   `Polynomial.Tendsto-abv-aeval-at_top`: a few versions of the previous statement for an absolute
---   value abv instead of norm.
+-- ## Main definitions
 --
--- ## Tags
---
--- Polynomial, continuity
+-- * `PontryaginDual A`: The group of continuous homomorphisms `A →* Circle`.
 
-use mathlib.Algebra.Algebra.Hom.Algebra
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.Order.AbsoluteValue.Basic use IsAbsoluteValue
-use mathlib.Algebra.Order.AbsoluteValue.Basic.IsAbsoluteValue
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-zero
-from mathlib.Algebra.Order.Sub.Basic use zero-tsub
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Group.Hom.Defs.OneHomClass
+use mathlib.Algebra.Group.Prod.MonoidHom
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, two-pos
+from mathlib.Analysis.Complex.Circle use
+    Circle, Circle-coded, Circle-comm_group, Circle-compact_space, Circle-is_topological_group,
+    Circle-metric_space, Circle-topological_space, Circle-uniform_space
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+use mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Prelude.Function
+use mathlib.Data.Fintype.EquivFin.Fintype
+use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Instances.Parts.Analysis use
-    basics, domains, fields, lattices, linear_ordered_monoids, monoid_homs, multisets, naturals,
-    normed_fields, order_topologies, ordered_rings
-use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.MinMax use lt-max_of_lt_right
-use mathlib.Order.Monotone.Defs.Monotone
+    basics, continuous_maps, fields, normed_groups, ordered_rings, orders, real_field, sets
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddZero-to_zero, AlgHom-fun_like, AlgHom-ring_hom_class, Algebra, Algebra-id,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommSemiring, CommSemiring-to_comm_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    IsDomain, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, NSMul-to_smul, NegZeroClass-to_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Polynomial-coded, Polynomial-semiring, Real-floor_ring,
-    Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring, RingHom-fun_like-coe,
-    Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, Zero-nonempty, add-neg_cancel_right, add_comm, algebra_map,
-    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul_comm, mul_nonneg, nsmul-eq-mul,
-    one-le-mul_of_one-le_of_one-le, one-le-pow₀, one-mul, one-pow, pow-le-pow_left₀,
-    pow-le-pow_right₀, pow-pos, pow-zero, pow_nonneg, zero-le-one, zero-lt_iff, ℕ↑, 𝐗, ◌[X], ◌→*◌,
-    ◌→+*◌
-from mathlib.Prelude.Analysis use
-    NnReal-comm_semiring, NnReal-mul_left_mono, NnReal-partial_order,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedField, NormedField-to_field,
-    NormedField-to_norm, NormedRing, NormedRing-to_metric_space, NormedRing-to_ring,
-    NormedRing-to_seminormed_ring, Real-comm_ring, Real-field, Real-has_le, Real-has_lt,
-    Real-has_max, Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_zero,
-    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order,
-    Real-preorder, Real-ring, SeminormedAddCommGroup-to_norm, SeminormedAddGroup-to_norm,
-    SeminormedRing-to_pseudo_metric_space, nnnorm, nnnorm_hom, nnnorm_hom_apply, norm,
-    norm-Multiset-sum-le, norm-mul, norm-neg, norm-one, norm-pow, norm-zero, norm_nonneg, ℝ, ℝ≥0,
-    ‖◌‖, ↑ℝ◌
+    CommGroup, CommGroup-to_group, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, Group,
+    GroupWithZero-to_div_inv_monoid, Int-has_nat_cast, InvOneClass-to_one, Monoid, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_one, MonoidHomClass, MonoidHomClass-to_mul_hom_class,
+    MonoidHomClass-to_one_hom_class, MulOne-to_mul, MulZeroClass-to_mul, NPow-npow, Nat-has_add,
+    Nat-ne_zero_succ, Semifield-to_comm_semiring, ZPow-zpow, abs-lt, abs-zero, div-div, div-le-div₀,
+    div-le_self, div-pos_iff_of_pos_left, le_self_pow₀, map-mul, map-pow, mul_monoid_hom,
+    mul_mul_hom, one-le-pow₀, pow-succ, #◌, ∣◌∣
+from mathlib.Prelude.Analysis use Complex-coded, Real-field, Real-has_nat_cast, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, le_of_le_of_eq, max,
-    obtain, or_elim, refl, subst, suc, suppose_not, sym, via, zero, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌,
-    ◌<◌, ◌^◌, ◌→ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, CoeFun, dec, in_and, in_eq, law, recode, refl, subst, subst⁻¹, ℕ, ⇑, ⇓, ∃ᵖ, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finsupp-fun_like-coe, LinearOrder, SemilatticeInf-to_partial_order, Set, WithBot-coded,
-    WithBot-linear_order, ite-eq_left, ite-eq_right, le-max_left, le-max_right, le-or-gt, le_of_lt,
-    le_of_not-gt, le_refl, le_trans, lt-or-ge, lt_of_le_of_lt, not-lt, ◌∘◌
+    Finite, Fintype, FunLike, Inhabited, MapsToᵖ, Nat-at_least_two_hadd, Set, Set-Unwrap-cast,
+    Set-wrap-cast, default, le_of_lt, le_refl, set_of
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousOn, ContinuousWithinAt,
-    EMetricSpace-to_pseudo_emetric_space, Filter, IsClosedMap, IsTopologicalSemiring, ProperSpace,
-    Real-order_topology, Real-pseudo_metric_space, T1Space, Tendsto, Tendstoᵖ, TopologicalSpace,
-    at_top, continuous-pow, ∀ᶠ
-from mathlib.SolverAdapter.Linarith use by_numbers
+    CompactSpace, ContinuousMapClass, DiscreteTopology, IsOpen, IsTopologicalGroup,
+    IsTopologicalGroup-to_continuous_div, LocallyCompactSpace, T1Space-t0_space, T2Space,
+    TopologicalSpace, separately_continuous_mul_of_continuous_mul
+from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.Topology.Compactness.CompactlyCoherentSpace use
-    CompactlyCoherentSpace-of_sequential_space
-from mathlib.Topology.DiscreteSubset use codiscrete-le-cofinite
-use mathlib.Topology.DiscreteSubset.Filter
-from mathlib.Topology.Maps.Proper.Basic use IsProperMap
-use mathlib.Topology.MetricSpace.Bounded.Metric
-from std.Logic use ◌≢◌
-mod Continuous where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on, continuous_within_at
-  pub from mathlib.Topology.Order.Compact.Continuous use exists_forall_le
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one
-pub mod IsClosedMap where
-  pub from mathlib.Topology.Separation.Basic.IsClosedMap use const
-mod IsProperMap where
-  pub from mathlib.Topology.Maps.Proper.Basic.IsProperMap use is_closed_map
-  pub from mathlib.Topology.Maps.Proper.CompactlyGenerated.IsProperMap use iff_Tendsto-cocompact
-mod MonoidHom where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.MonoidHom use map-Multiset-prod
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use coe-of_class, of_class
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  pub from mathlib.Algebra.Order.BigOperators.Group.Multiset.Multiset use
-      prod-le-pow-card, sum-le-card-nsmul
-  pub from mathlib.Data.Multiset.Defs.Multiset use card, mem_of_le
-  pub from mathlib.Data.Multiset.MapFold.Multiset use card-map, map, mem-map
-  pub from mathlib.Data.Multiset.Powerset.Multiset use
-      card-powerset_card, mem-powerset_card, powerset_card
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use card-pos_iff_exists_mem
-  unfoldable pub from mathlib.RingTheory.MvPolynomial.Symmetric.Defs.Multiset use esymm
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Topology.Algebra.ContinuousMonoidHom use
+    ContinuousMonoidHom, ContinuousMonoidHom-coded, ContinuousMonoidHom-comm_group,
+    ContinuousMonoidHom-continuous_map_class, ContinuousMonoidHom-fun_like,
+    ContinuousMonoidHom-fun_like-coe, ContinuousMonoidHom-has_one, ContinuousMonoidHom-inhabited,
+    ContinuousMonoidHom-monoid_hom_class, ◌→ₜ*◌
+use mathlib.Topology.Algebra.Group.Basic.DiscreteTopology
+from mathlib.Topology.Algebra.Group.CompactOpen use
+    ContinuousMonoidHom-compact_space, ContinuousMonoidHom-is_topological_group,
+    ContinuousMonoidHom-t2_space, ContinuousMonoidHom-topological_space
+use mathlib.Topology.Algebra.IsUniformGroup.Basic.IsUniformGroup
+use mathlib.Topology.CompactOpen.ContinuousMap
+use mathlib.Topology.Compactness.Compact.Finite
+use mathlib.Topology.Compactness.Compact.IsCompact
+use mathlib.Topology.Defs.Basic.TopologicalSpace
+use mathlib.Topology.Order.Defs.IsOpen
+mod Circle where
+  pub from mathlib.Analysis.Complex.Circle.Circle use coe-mul, coe-ne-zero, unwrap
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Circle.Circle use
+      HasBasis-centered_arc-div-two-pow, IsOpen-centered_arc, centered_arc,
+      eq-one_of_forall_pow-mem-centered_arc-pi-div-two, mem-centered_arc
+  unfoldable pub from mathlib.Analysis.Complex.Circle.Circle use coded
+mod Complex where
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use arg, arg-mul, arg-one
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use add, norm_sq
+mod ContinuousMonoidHom where
+  pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom use
+      coded, comm_group, continuous_map_class, ext, fun_like, monoid_hom_class
+  pub from mathlib.Topology.Algebra.Group.CompactOpen.ContinuousMonoidHom use
+      Continuous-comp, Continuous-of_Continuous-uncurry, LocallyCompactSpace-of_HasBasis,
+      compact_space, is_topological_group, t2_space, topological_space
+  unfoldable pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom use
+      comp, mul, prod
+  unfoldable pub from mathlib.Topology.Algebra.Group.CompactOpen.ContinuousMonoidHom use comp_left
+mod Function where
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
+  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_iff
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-le_self
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use sub-le
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-leᵖ, cast_nonneg', mono_cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      choose, choose-le_middle, choose-pos, choose_mono, choose_self, choose_symm
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat-pos
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
 
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-C-zero, coeff-one
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monic, degree, degree-C-le, leading_coeff-C, leading_coeff-eq-zero, nat_degree, nat_degree-one
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      coeff-eq-zero_of_nat_degree-lt, degree-le-zero_iff, eq-C_of_degree-le-zero,
-      leading_coeff-add_of_degree-lt, leading_coeff-mul-X, ne-zero_of_degree-gt
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval-C, eval-X-pow, eval₂-C, eval₂-add, eval₂-eq-sum, eval₂-mul-X, map, map-one
-  pub from mathlib.Algebra.Polynomial.Inductions.Polynomial use degree-pos_induction_on
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use Eventually-eval-ne-zero-cofinite, roots
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.RingTheory.Polynomial.Vieta.Polynomial use coeff-eq-esymm-roots_of_Splits
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use sum
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval, eval₂, eval₂_ring_hom'
+-- The Pontryagin dual of `A` is the group of continuous homomorphism `A → Circle`.
+unfoldable pub PontryaginDual {ℓ} : (A : Type ℓ) ⦃mA : Monoid A⦄ ⦃tA : TopologicalSpace A⦄ → Type ℓ
+PontryaginDual A = A →ₜ* Circle
 
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use leading_coeff
-    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use nat_degree-eq-zero
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map, nat_degree-map
+pub mod PontryaginDual where
+  instance unfoldable abbrev pub coded {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {mA : Monoid A} {tA : TopologicalSpace A}
+      → Coded (PontryaginDual A ⦃mA = mA⦄ ⦃tA = tA⦄)
+  unfolding PontryaginDual
+  coded {mA} {tA} = ContinuousMonoidHom.coded ⦃mA = mA⦄ ⦃tA = tA⦄
 
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use nat_degree-eq-card-roots
+  unfoldable abbrev pub wrap {ℓ} :
+      {A : Type ℓ} {mA : Monoid A} {tA : TopologicalSpace A}
+      (x : ◌→ₜ*◌ A ⦃mA = mA⦄ ⦃tA = tA⦄ Circle)
+      → PontryaginDual A ⦃mA = mA⦄ ⦃tA = tA⦄
+  unfolding PontryaginDual
+  wrap x = x
 
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Bounded.Tendsto use
-      norm-at_top_iff_cobounded, norm-cobounded-at_top, norm-cocompact-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Field.Tendsto use const-mul-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Monoid.Tendsto use at_top_of_add-const
-  pub from mathlib.Order.Filter.AtTopBot.Ring.Tendsto use at_top-mul-at_top₀
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top_mono
+  instance abbrev pub topological_space {ℓ} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ ⦃mA : Monoid A⦄ ⦃tA : TopologicalSpace A⦄
+      → TopologicalSpace (PontryaginDual A)
+  topological_space A = record {
+    IsOpen = λ a. TopologicalSpace.IsOpenᵖ {X = A →ₜ* Circle} (⇑ λ a'. ⇓ a (wrap a'));
+    is_open_univ' =
+        unfold Set Set.univ in (ContinuousMonoidHom.topological_space A Circle).is_open_univ';
+    is_open_inter' =
+        unfold PontryaginDual Set in
+        (ContinuousMonoidHom.topological_space A Circle).is_open_inter';
+    is_open_s_union' =
+        unfold PontryaginDual Set in
+        (ContinuousMonoidHom.topological_space A Circle).is_open_s_union';
+  }
 
-pub mod Polynomial where
-  pub Continuous-eval₂ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃sS : Semiring S⦄ (p : S [X])
-      (f : S →+* R)
-      → Continuous λ (x : R). eval₂ f x p
-  unfolding sum
-  Continuous-eval₂ p f =
-      let e : (λ x. eval₂ f x p) ≡ (λ x. sum p λ n a. ⟦ f ⟧ a * x ^ n) =
-        fun_ext λ x. eval₂-eq-sum in
-      rw e (Continuous.finset_sum _ λ c _. Continuous.mul Continuous.const (continuous-pow c))
+  -- A discrete monoid has compact Pontryagin dual.
+  instance pub locally_compact_space {ℓ} :
+      (H : Type ℓ) ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tgH : IsTopologicalGroup H⦄ ⦃lcH : LocallyCompactSpace H⦄
+      → LocallyCompactSpace (PontryaginDual H)
+  unfolding Circle Circle.coded Complex.add Complex.norm_sq PontryaginDual Set law ∃ᵖ
+  locally_compact_space H =
+      let instance i = NeZero.char_zero_one {M = ℝ} in
+      let instance u = IsUniformGroup.of_compact_space {β = Circle} in
+      ContinuousMonoidHom.LocallyCompactSpace-of_HasBasis
+        (λ n. Circle.centered_arc (π / # 2 ^ (n + 1))) st Circle.HasBasis-centered_arc-div-two-pow
+    where
+      hV : (n : ℕ) (x : Circle)
+          → x ∈ Circle.centered_arc (π / # 2 ^ (n + 1))
+            ↔ ∣ Complex.arg (Circle.unwrap x).0 ∣ < π / # 2 ^ (n + 1)
+      hV n x = Circle.mem-centered_arc (div-le_self Real.pi_nonneg (one-le-pow₀ one-le-two))
 
-  pub continuous {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄ (p : R [X])
-      → Continuous λ (x : R). Polynomial.eval x p
-  unfolding Polynomial.eval
-  continuous {R} p = Polynomial.Continuous-eval₂ p (RingHom.id R)
+      st : (n : ℕ) (x : Circle)
+          → x ∈ Circle.centered_arc (π / # 2 ^ (n + 1))
+          → x * x ∈ Circle.centered_arc (π / # 2 ^ (n + 1))
+          → x ∈ Circle.centered_arc (π / # 2 ^ (n + 1 + 1))
+      st n x h1 h2 = (hV (n + 1) x).1 (
+          rw (pow-succ {M = ℝ} (# 2) (n + 1), ← div-div π (# 2 ^ (n + 1)) (# 2))
+            (abs-lt.1 (linarith (over_field ℝ ⨾ c.0) (reify terms) found tt,
+              linarith (over_field ℝ ⨾ c.1) (reify terms) found tt)))
+        where
+          b :
+              - (π / # 2 ^ (n + 1)) < Complex.arg (Circle.unwrap x).0
+              × Complex.arg (Circle.unwrap x).0 < π / # 2 ^ (n + 1)
+          b = abs-lt.0 ((hV n x).0 h1)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ ⦃sR : Semiring R⦄ ⦃tR : TopologicalSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-        (p : R [X]) where
-      pub continuous_at : {a : R} → ContinuousAt (λ x. eval x p) a
-      continuous_at =
-          let Polynomial-continuous = continuous {R = R} in
-          search (Polynomial-continuous, Continuous.continuous_at)
+          le : π / # 2 ^ (n + 1) ≤ π / # 2
+          le =
+              div-le-div₀ Real.pi_nonneg (le_refl π) (two-pos ⦃h = NeZero.char_zero_one⦄)
+                (le_self_pow₀ one-le-two (Nat.succ-ne-zero n))
 
-      pub continuous_within_at : {s : Set R} {a : R} → ContinuousWithinAt (λ x. eval x p) s a
-      continuous_within_at = grind (continuous, Continuous.continuous_within_at)
+          mem : Complex.arg (Circle.unwrap x).0 + Complex.arg (Circle.unwrap x).0 ∈ Set.Ioc (- π) π
+          mem =
+              unfold Set Set.Ioc ◌∈ᵖ◌ in
+              in_and (linarith (over_field ℝ ⨾ b.0 ⨾ le) (reify terms) found tt)
+                (le_of_lt (linarith (over_field ℝ ⨾ b.1 ⨾ le) (reify terms) found tt))
 
-      pub continuous_on : {s : Set R} → ContinuousOn (λ x. eval x p) s
-      continuous_on = grind (continuous, Continuous.continuous_on)
+          m :
+              Complex.arg (Circle.unwrap (x * x)).0
+              ≡ Complex.arg (Circle.unwrap x).0 + Complex.arg (Circle.unwrap x).0
+          m =
+              rw (Circle.coe-mul x x)
+                (Complex.arg-mul (Circle.coe-ne-zero x) (Circle.coe-ne-zero x) mem)
 
-    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-        ⦃algRA : Algebra R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃tsA : IsTopologicalSemiring A⦄
-        (p : R [X]) where
-      pub Continuous-aeval : Continuous λ (x : A). aeval· x p
-      unfolding DFunLike.coe aeval aeval_equiv eval₂_alg_hom eval₂_ring_hom'
-      Continuous-aeval = Continuous-eval₂ p _
+          c :
+              - (π / # 2 ^ (n + 1))
+                < Complex.arg (Circle.unwrap x).0 + Complex.arg (Circle.unwrap x).0
+              × Complex.arg (Circle.unwrap x).0 + Complex.arg (Circle.unwrap x).0
+                < π / # 2 ^ (n + 1)
+          c = abs-lt.0 (rw m at ((hV n (x * x)).0 h2))
 
-      pub ContinuousAt-aeval : {a : A} → ContinuousAt (λ x. aeval· x p) a
-      ContinuousAt-aeval = Continuous.continuous_at Continuous-aeval
+  unfoldable abbrev pub unwrap {ℓ} :
+      {A : Type ℓ} {mA : Monoid A} {tA : TopologicalSpace A}
+      (x : PontryaginDual A ⦃mA = mA⦄ ⦃tA = tA⦄)
+      → ◌→ₜ*◌ A ⦃mA = mA⦄ ⦃tA = tA⦄ Circle
+  unfolding PontryaginDual
+  unwrap x = x
 
-      pub ContinuousWithinAt-aeval : {s : Set A} {a : A} → ContinuousWithinAt (λ x. aeval· x p) s a
-      ContinuousWithinAt-aeval = Continuous.continuous_within_at Continuous-aeval
+  mod _ {ℓ} {A : Type ℓ} ⦃mA : Monoid A⦄ ⦃tA : TopologicalSpace A⦄ where
+    instance abbrev pub wrap-cast : Wrap (PontryaginDual A)
+    wrap-cast = record { Inner = A →ₜ* Circle; fn = wrap }
 
-      pub ContinuousOn-aeval : {s : Set A} → ContinuousOn (λ x. aeval· x p) s
-      ContinuousOn-aeval = Continuous.continuous_on Continuous-aeval
+    instance abbrev pub unwrap-cast : Unwrap (PontryaginDual A)
+    unwrap-cast = record { Inner = A →ₜ* Circle; fn = unwrap }
 
-    pub Tendsto-abv-eval₂-at_top {κ μ ν} :
-        {S : Type κ} ⦃cS : Coded S⦄ {k : Type μ} ⦃ck : Coded k⦄ {α : Type ν} ⦃cα : Coded α⦄
-        ⦃sR : Semiring R⦄ ⦃rS : Ring S⦄ ⦃fk : Field k⦄ ⦃ok : LinearOrder k⦄
-        ⦃sork : IsStrictOrderedRing k⦄ (f : R →+* S) (abv : S → k) ⦃h : IsAbsoluteValue abv⦄
-        (p : R [X]) (hd : 𝟘 < degree p) (hf : ⟦ f ⟧ (leading_coeff p) ≢ 𝟘) {l : Filter α}
-        {z : α → S} (hz : Tendsto (abv ∘ z) l at_top)
-        → Tendsto (λ x. abv (eval₂ f (z x) p)) l at_top
-    Tendsto-abv-eval₂-at_top {S} f abv ⦃h⦄ p hd hf {l} {z} hz =
-        degree-pos_induction_on
-          {P = λ q.
-            El (⟦ f ⟧ (leading_coeff q) ≢ᵖ 𝟘 →ᵖ Tendstoᵖ (λ x. abv (eval₂ f (z x) q)) l at_top)}
-          p hd
-          (λ a _. in_all λ h.
-            simp (eval₂-mul-X, eval₂-C, IsAbsoluteValue.abv-mul abv)
-              (Tendsto.const-mul-at_top
-                ((IsAbsoluteValue.abv-pos abv).1
-                  (dec (rw (leading_coeff-mul-X, leading_coeff-C) at h)))
-                hz))
-          (λ q _ i. in_all λ h.
-            simp (eval₂-mul-X, IsAbsoluteValue.abv-mul abv)
-              (Tendsto.at_top-mul-at_top₀ (i ⬝ (rw leading_coeff-mul-X at h)) hz))
-          (λ q a d i. in_all λ h. Tendsto.at_top_of_add-const (abv (- ⟦ f ⟧ a)) (
-            Tendsto.at_top_mono (λ x. IsAbsoluteValue.abv-add abv _ _)
-              (simp (eval₂-add, eval₂-C, add-neg_cancel_right {G = S})
-                (i
-                  ⬝ (rw (add_comm q, leading_coeff-add_of_degree-lt (lt_of_le_of_lt degree-C-le d))
-                      at h)))))
-        ⬝ enc hf
-
-    pub Tendsto-abv-at_top {κ μ} :
-        {k : Type κ} ⦃ck : Coded k⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃rR : Ring R⦄ ⦃fk : Field k⦄
-        ⦃ok : LinearOrder k⦄ ⦃sork : IsStrictOrderedRing k⦄ (abv : R → k) ⦃h' : IsAbsoluteValue abv⦄
-        (p : R [X]) (h : 𝟘 < degree p) {l : Filter α} {z : α → R} (hz : Tendsto (abv ∘ z) l at_top)
-        → Tendsto (λ x. abv (eval (z x) p)) l at_top
-    unfolding DFunLike.coe eval eval₂ leading_coeff
-    Tendsto-abv-at_top abv p h hz =
-        Tendsto-abv-eval₂-at_top (RingHom.id R) abv p h
-          (λ e. ne-zero_of_degree-gt h (leading_coeff-eq-zero.0 e)) hz
-
-    pub Tendsto-abv-aeval-at_top {κ μ ν} :
-        {A : Type κ} ⦃cA : Coded A⦄ {k : Type μ} ⦃ck : Coded k⦄ {α : Type ν} ⦃cα : Coded α⦄
-        ⦃sR : CommSemiring R⦄ ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ ⦃fk : Field k⦄
-        ⦃ok : LinearOrder k⦄ ⦃sork : IsStrictOrderedRing k⦄ (abv : A → k) ⦃h : IsAbsoluteValue abv⦄
-        (p : R [X]) (hd : 𝟘 < degree p) (h₀ : ⟦ algebra_map R A ⟧ (leading_coeff p) ≢ 𝟘)
-        {l : Filter α} {z : α → A} (hz : Tendsto (abv ∘ z) l at_top)
-        → Tendsto (λ x. abv (aeval· (z x) p)) l at_top
-    unfolding Algebra.of_id DFunLike.coe aeval aeval_equiv eval₂_alg_hom eval₂_ring_hom'
-        RingHomClass.to_ring_hom
-    Tendsto-abv-aeval-at_top abv p hd h₀ hz = Tendsto-abv-eval₂-at_top _ abv p hd h₀ hz
-
-  pub Tendsto-norm-at_top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : NormedRing R⦄
-      ⦃h' : IsAbsoluteValue (norm {E = R})⦄ (p : R [X]) (h : 𝟘 < degree p) {l : Filter α}
-      {z : α → R} (hz : Tendsto (λ x. ‖ z x ‖) l at_top)
-      → Tendsto (λ x. ‖ eval (z x) p ‖) l at_top
-  Tendsto-norm-at_top p h hz = Tendsto-abv-at_top norm p h hz
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NormedRing R⦄ where
-    pub exists_forall_norm-le :
-        ⦃h : IsAbsoluteValue (norm {E = R})⦄ ⦃proR : ProperSpace R⦄ (p : R [X])
-        → ∃ λ (x : R). (y : R) → ‖ eval x p ‖ ≤ ‖ eval y p ‖
-    exists_forall_norm-le p =
-        by_em (𝟘 < degree p)
-          (λ hp0.
-            Continuous.exists_forall_le (Continuous.norm (continuous p))
-              (Tendsto-norm-at_top p hp0 {z = λ x. x} Tendsto.norm-cocompact-at_top))
-          λ hp0. ∣ (⟦ coeff p ⟧ 0,
-            rw (eq-C_of_degree-le-zero (le_of_not-gt hp0)) λ _.
-              rw (coeff-C-zero, eval-C {a = ⟦ coeff p ⟧ 0} {x = ⟦ coeff p ⟧ 0}, eval-C)
-                (Std.le_refl _)) ∣₁
-
-    pub IsProperMap-eval :
-        ⦃h' : IsAbsoluteValue (norm {E = R})⦄ ⦃proR : ProperSpace R⦄ (p : R [X]) (h : 𝟘 < degree p)
-        → IsProperMap λ (x : R). eval x p
-    IsProperMap-eval p h = IsProperMap.iff_Tendsto-cocompact.1 (continuous p,
-        rw (← Metric.cobounded-eq-cocompact) (
-          Tendsto.norm-at_top_iff_cobounded.0
-            (Tendsto-norm-at_top p h Tendsto.norm-cobounded-at_top)))
-
-    pub IsClosedMap-eval : ⦃h : IsAbsoluteValue (norm {E = R})⦄ ⦃proR : ProperSpace R⦄ (p : R [X])
-        → IsClosedMap λ (x : R). eval x p
-    unfolding Function.const
-    IsClosedMap-eval ⦃h⦄ p =
-        or_elim (le-or-gt (degree p) 𝟘)
-          (λ h. rw (degree-le-zero_iff.0 h) (simp eval-C IsClosedMap.const))
-          λ h. IsProperMap.is_closed_map (IsProperMap-eval p h)
-
-pub mod IsClosedMap where
-  pub pow {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NormedRing R⦄ ⦃h : IsAbsoluteValue (norm {E = R})⦄
-      ⦃proR : ProperSpace R⦄ (n : ℕ)
-      → IsClosedMap λ (x : R). x ^ n
-  pow R n = simp Polynomial.eval-X-pow at (Polynomial.IsClosedMap-eval {R = R} (𝐗 ^ n))
-
-pub mod Polynomial where
-  -- Nonzero polynomials are nonzero away from a codiscrete set.
-  pub Eventually-eval-ne-zero-codiscrete {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃rF : CommRing F⦄ ⦃domF : IsDomain F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃t1F : T1Space F⦄ {g : F [X]} (hg : g ≢ 𝟘)
-      → ∀ᶠ (Filter.codiscrete F) λ z. eval z g ≢ᵖ 𝟘
-  Eventually-eval-ne-zero-codiscrete hg =
-      Eventually.Filter-mono codiscrete-le-cofinite (Eventually-eval-ne-zero-cofinite hg)
-
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rF : CommRing F⦄
-      ⦃fK : NormedField K⦄ where
-    pub eq-one_of_roots-le :
-        {p : F [X]} {f : F →+* K} {B : ℝ} (hB : B < 𝟘) (h1 : Monic p) (h2 : Splits (map f p))
-        (h3 : (z : K) → z ∈ roots (map f p) → ‖ z ‖ ≤ B)
-        → p ≡ 𝟙
-    eq-one_of_roots-le {p} {f} hB h1 h2 h3 = (Monic.nat_degree-eq-zero h1).0 (
-        suppose_not λ n.
-          let c : 0 < Multiset.card (roots (map f p)) =
-            rw (← Splits.nat_degree-eq-card-roots h2, Monic.nat_degree-map h1 f)
-              (zero-lt_iff.1 n) in
-          obtain (Multiset.card-pos_iff_exists_mem.0 c)
-            λ z hz. not-lt.1 (le_trans (norm_nonneg z) (h3 z hz)) hB)
-
-    pub coeff-le_of_roots-le :
-        {p : F [X]} {f : F →+* K} {B : ℝ} (i : ℕ) (h1 : Monic p) (h2 : Splits (map f p))
-        (h3 : (z : K) → z ∈ roots (map f p) → ‖ z ‖ ≤ B)
-        → ‖ ⟦ coeff (map f p) ⟧ i ‖ ≤ B ^ (nat_degree p - i) * ℕ↑ (Nat.choose (nat_degree p) i)
-    unfolding Multiset.esymm NnReal.mk NnReal.to_real nnnorm norm
-    coeff-le_of_roots-le {p} {f} {B} i h1 h2 h3 =
-        or_elim (lt-or-ge B 𝟘)
-          (λ hB.
-            rw (eq-one_of_roots-le hB h1 h2 h3, map-one, nat_degree-one, zero-tsub i, pow-zero,
-                one-mul)
-              (one_case i))
-          λ hB. rw (← Monic.nat_degree-map h1 f) (
-            or_elim (lt-or-ge (nat_degree (map f p)) i)
-              (λ hi.
-                rw (coeff-eq-zero_of_nat_degree-lt hi, norm-zero {E = K})
-                  (mul_nonneg (pow_nonneg hB _) (Nat.cast_nonneg _)))
-              λ hi.
-                rw (coeff-eq-esymm-roots_of_Splits h2 hi, Monic.leading_coeff (Monic.map f h1),
-                    one-mul {M = K}, norm-mul {α = K}, norm-pow {α = K}, norm-neg {E = K},
-                    norm-one {α = K}, one-pow {M = ℝ}, one-mul {M = ℝ})
-                  (le_trans (norm-Multiset-sum-le _) (
-                    le_of_le_of_eq (Multiset.sum-le-card-nsmul _ _ (bnd hB _)) (
-                      rw (Multiset.card-map, Multiset.card-map, Multiset.card-powerset_card,
-                        ← Splits.nat_degree-eq-card-roots h2, Nat.choose_symm hi, nsmul-eq-mul,
-                        mul_comm)))))
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : Monoid A⦄ ⦃tA : TopologicalSpace A⦄ where
+    instance abbrev pub comm_group : CommGroup (PontryaginDual A)
+    comm_group = record {
+      to_group = record {
+        to_div_inv_monoid = record {
+          to_monoid = record {
+            to_one = record { one = wrap 𝟙 };
+            to_mul = record { mul = λ a b. wrap (unwrap a * unwrap b) };
+            mul_assoc' = unfold PontryaginDual in G.mul_assoc';
+            one_mul' = unfold PontryaginDual in G.one_mul';
+            mul_one' = unfold PontryaginDual in G.mul_one';
+            to_npow = record { npow = λ n a. wrap (NPow-npow n (unwrap a)) };
+            npow_zero' = unfold PontryaginDual in G.npow_zero';
+            npow_succ' = unfold PontryaginDual in G.npow_succ';
+          };
+          to_inv = record { inv = λ a. wrap (unwrap a ⁻¹) };
+          to_div = record { div = λ a b. wrap (unwrap a / unwrap b) };
+          to_zpow = record { zpow = λ n a. wrap (ZPow-zpow n (unwrap a)) };
+          div_eq_mul_inv' = unfold PontryaginDual in G.div_eq_mul_inv';
+          zpow_zero'' = unfold PontryaginDual in G.zpow_zero'';
+          zpow_succ'' = unfold PontryaginDual in G.zpow_succ'';
+          zpow_neg'' = unfold PontryaginDual in G.zpow_neg'';
+        };
+        inv_mul_cancel' = unfold PontryaginDual in G.inv_mul_cancel';
+      };
+      mul_comm' = unfold PontryaginDual in G.mul_comm';
+    }
       where
-        one_case : (j : ℕ) → ‖ ⟦ coeff {R = K} 𝟙 ⟧ j ‖ ≤ ℕ↑ (Nat.choose 0 j)
-        one_case zero =
-            rw (coeff-one, ite-eq_left in_refl, norm-one, Nat.choose_self 0, Nat.cast-one)
-              (le_refl _)
-        one_case (suc j) =
-            rw (ap (λ x. ‖ x ‖) (coeff-one {R = K}) ∙ norm-zero {E = K}) (Nat.cast_nonneg _)
+        G : CommGroup (ContinuousMonoidHom A Circle)
+        G = ContinuousMonoidHom.comm_group A Circle
 
-        bnd :
-            𝟘 ≤ B
-            → (n : ℕ) (r : ℝ)
-            → r ∈ Multiset.map
-                (λ x. ‖ x ‖)
-                (Multiset.map Multiset.prod (Multiset.powerset_card n (roots (map f p))))
-            → r ≤ B ^ n
-        bnd hB n r hr = obtain (Multiset.mem-map.0 hr) λ y hy.
-            obtain (Multiset.mem-map.0 hy.0) λ s hs.
-              let P = Multiset.mem-powerset_card.0 hs.0 in
-              let b = NnReal.mk B hB in
-              let hb : ↑ℝ b ≡ B = refl in
-              let g : K →* ℝ≥0 = MonoidHom.of_class nnnorm_hom in
-              let q : (x : K) → ⟦ g ⟧ x ≡ ⟦ nnnorm_hom {α = K} ⟧ x =
-                fun_ext⁻ (MonoidHom.coe-of_class nnnorm_hom) in
-              let m : ⟦ nnnorm_hom {α = K} ⟧ (Multiset.prod s) ≤ b ^ Multiset.card s =
-                subst (λ y. y ≤ b ^ Multiset.card s)
-                  (sym (sym (q (Multiset.prod s)) ∙ MonoidHom.map-Multiset-prod g s))
-                  (le_of_le_of_eq
-                    (Multiset.prod-le-pow-card (Multiset.map ⟦ g ⟧ s) b λ x hx.
-                      obtain (Multiset.mem-map.0 hx) λ z hz.
-                        let c : ↑ℝ (⟦ nnnorm_hom {α = K} ⟧ z) ≤ ↑ℝ b =
-                          rw (nnnorm_hom_apply z, hb) (h3 z (Multiset.mem_of_le P.0 hz.0)) in
-                        subst (λ y. y ≤ b) (sym (q z) ∙ hz.1) (NnReal.coe-le-coe.0 c))
-                    (ap (λ k. b ^ k) (Multiset.card-map ⟦ g ⟧ s))) in
-              rw (← hy.1, ← hs.1, ← P.1, ← hb, ← NnReal.coe-pow b (Multiset.card s))
-                (NnReal.coe-le-coe.1 (rw (nnnorm_hom_apply (Multiset.prod s)) at m))
+    instance abbrev pub fun_like : FunLike (PontryaginDual A) A Circle
+    fun_like = record {
+      coe' = λ a. ⟦ unwrap a ⟧;
+      coe_injective' =
+          unfold DFunLike.coe PontryaginDual in ContinuousMonoidHom.fun_like.coe_injective';
+    }
 
-    -- The coefficients of the monic polynomials of bounded degree with bounded roots are
-    -- uniformly bounded.
-    pub coeff_bdd_of_roots-le :
-        {B : ℝ} {d : ℕ} (f : F →+* K) {p : F [X]} (h1 : Monic p) (h2 : Splits (map f p))
-        (h3 : nat_degree p ≤ d) (h4 : (z : K) → z ∈ roots (map f p) → ‖ z ‖ ≤ B) (i : ℕ)
-        → ‖ ⟦ coeff (map f p) ⟧ i ‖ ≤ max B 𝟙 ^ d * ℕ↑ (Nat.choose d (d / 2))
-    unfolding Cut.one
-    coeff_bdd_of_roots-le {B} {d} f h1 h2 h3 h4 i =
-        or_elim (le-or-gt 𝟘 B)
-          (λ hB. le_trans (coeff-le_of_roots-le i h1 h2 h4) (
-            le_trans
-              (mul-le-mul_of_nonneg_right (pow-le-pow_left₀ hB (le-max_left B 𝟙) _)
-                (Nat.cast_nonneg' _))
-              (le_trans
-                (mul-le-mul_of_nonneg_right
-                  (pow-le-pow_right₀ (le-max_right B 𝟙) (le_trans (Nat.sub-le _ i) h3))
-                  (Nat.cast_nonneg' _))
-                (mul-le-mul_of_nonneg_left
-                  (Monotone.unfold Nat.mono_cast _ _ (
-                    le_trans (Monotone.unfold (Nat.choose_mono i) _ d h3)
-                      (Nat.choose-le_middle i d)))
-                  (le_of_lt (
-                    pow-pos (lt-max_of_lt_right (by_numbers (over_field ℝ) (reify terms) tt))
-                      d))))))
-          λ hB.
-            rw (eq-one_of_roots-le hB h1 h2 h4, map-one, coeff-one)
-              (le_trans
-                (by_em (i ≡ 0) (λ h. rw (ite-eq_left (in_eq h)) (simp norm-one (Std.le_refl 𝟙)))
-                  λ h. rw (ite-eq_right λ x. h (dec x), norm-zero {E = K}) zero-le-one)
-                (one-le-mul_of_one-le_of_one-le (one-le-pow₀ (le-max_right B 𝟙)) (
-                  via (Nat.succ-le_iff.1 (Nat.choose-pos (Nat.div-le_self d 2)))
-                    (simp (← Nat.cast-leᵖ {α = ℝ})))))
+    instance pub monoid_hom_class : MonoidHomClass (PontryaginDual A) A Circle
+    unfolding DFunLike.coe PontryaginDual
+    monoid_hom_class = ContinuousMonoidHom.monoid_hom_class
+
+    instance pub compact_space : ⦃dtA : DiscreteTopology A⦄ → CompactSpace (PontryaginDual A)
+    unfolding PontryaginDual Set
+    compact_space = ContinuousMonoidHom.compact_space
+
+    instance pub is_topological_group : IsTopologicalGroup (PontryaginDual A)
+    unfolding PontryaginDual Set
+    is_topological_group = ContinuousMonoidHom.is_topological_group
+
+    instance pub continuous_map_class : ContinuousMapClass (PontryaginDual A) A Circle
+    unfolding DFunLike.coe PontryaginDual
+    continuous_map_class = ContinuousMonoidHom.continuous_map_class
+
+    instance pub t2_space : T2Space (PontryaginDual A)
+    unfolding PontryaginDual Set
+    t2_space = ContinuousMonoidHom.t2_space
+
+    instance abbrev pub inhabited : Inhabited (PontryaginDual A)
+    inhabited = record { default = wrap default }
+
+  instance abbrev pub fun_like-coe {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {mA : Monoid A} {tA : TopologicalSpace A}
+      → CoeFun (PontryaginDual A ⦃mA = mA⦄ ⦃tA = tA⦄)
+  fun_like-coe {A} {mA} {tA} = record {
+    Arrow = A → Circle;
+    fn = DFunLike.coe ⦃i = fun_like ⦃mA = mA⦄ ⦃tA = tA⦄⦄;
+  }
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : Monoid A⦄ ⦃tA : TopologicalSpace A⦄ where
+    pub ext : {ψ φ : PontryaginDual A} (h : (a : A) → ⟦ ψ ⟧ a ≡ ⟦ φ ⟧ a) → ψ ≡ φ
+    ext {ψ} {φ} h = DFunLike.ext ψ φ h
+
+    pub ext_iff : {ψ φ : PontryaginDual A} → ψ ≡ φ ↔ ((a : A) → ⟦ ψ ⟧ a ≡ ⟦ φ ⟧ a)
+    ext_iff = (λ h. rw (← h) λ _. refl, ext)
+
+    pub one_apply : (a : A) → ⟦ 𝟙 {α = PontryaginDual A} ⟧ a ≡ 𝟙
+    unfolding DFunLike.coe PontryaginDual
+    one_apply a = refl
+
+    -- A compact monoid has discrete Pontryagin dual.
+    instance pub discrete_topology : ⦃cptA : CompactSpace A⦄ → DiscreteTopology (PontryaginDual A)
+    unfolding Circle DFunLike.coe PontryaginDual Set ◌∈ᵖ◌
+    discrete_topology =
+        let S = set_of λ (ψ : PontryaginDual A).
+          MapsToᵖ (DFunLike.coe ψ) Set.univ (Circle.centered_arc (π / # 2)) in
+        let o : IsOpen S = IsOpen.induced (
+          ContinuousMap.IsOpen-set_of_pred-MapsTo IsCompact.univ
+            (Circle.IsOpen-centered_arc (π / # 2))) in
+        let e = Set.ext {a = S} λ (ψ : PontryaginDual A).
+          simp Set.mem-singleton_iff
+            (λ hψ. ext λ a. Circle.eq-one_of_forall_pow-mem-centered_arc-pi-div-two λ n _.
+                subst {A = Circle} (λ x. x ∈ Circle.centered_arc (π / # 2)) (map-pow ψ a n)
+                  (MapsTo.unfold hψ (a ^ n) (Set.mem-univ (a ^ n))),
+              λ a. subst⁻¹ (◌∈ S) a (
+                dec (
+                  MapsTo.fold λ _ _.
+                    (Circle.mem-centered_arc
+                        (linarith (over_field ℝ ⨾ Real.pi-pos) (reify terms) found tt)).1
+                      (simp (Complex.arg-one, abs-zero, div-pos_iff_of_pos_left Real.pi-pos)
+                        Nat.of_nat-pos)))) in
+        DiscreteTopology.of_IsOpen-singleton-one (rw e at o)
+
+    instance pub finite :
+        ⦃dtA : DiscreteTopology A⦄ ⦃cptA : CompactSpace A⦄ → Finite (PontryaginDual A)
+    finite = Finite.of_compact_of_discrete
+
+    instance abbrev pub fintype :
+        ⦃dtA : DiscreteTopology A⦄ ⦃cptA : CompactSpace A⦄ → Fintype (PontryaginDual A)
+    fintype = Fintype.of_finite (PontryaginDual A)
+
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : Monoid A⦄
+      ⦃mB : Monoid B⦄ ⦃tA : TopologicalSpace A⦄ ⦃tB : TopologicalSpace B⦄ where
+    -- `PontryaginDual` is a contravariant functor.
+    unfoldable pub map : (f : A →ₜ* B) → PontryaginDual B →ₜ* PontryaginDual A
+    unfolding PontryaginDual Set
+    map f = ContinuousMonoidHom.comp_left Circle f
+
+    pub map_apply :
+        (f : A →ₜ* B) (x : PontryaginDual B) (y : A) → ⟦ ⟦ map f ⟧ x ⟧ y ≡ ⟦ x ⟧ (⟦ f ⟧ y)
+    unfolding ContinuousMonoidHom.comp ContinuousMonoidHom.comp_left DFunLike.coe PontryaginDual map
+    map_apply f x y = refl
+
+    pub map-one : map 𝟙 ≡ 𝟙
+    unfolding ContinuousMonoidHom.comp ContinuousMonoidHom.comp_left DFunLike.coe map
+    map-one = ContinuousMonoidHom.ext λ x. ext λ _. OneHomClass.map-one {M = B} x
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ where
+    pub map-comp {κ μ} :
+        {B : Type κ} ⦃cB : Coded B⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃mA : Monoid A⦄ ⦃mB : Monoid B⦄
+        ⦃mC : Monoid C⦄ ⦃tA : TopologicalSpace A⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃tC : TopologicalSpace C⦄ (g : B →ₜ* C) (f : A →ₜ* B)
+        → map (ContinuousMonoidHom.comp g f) ≡ ContinuousMonoidHom.comp (map f) (map g)
+    unfolding ContinuousMonoidHom.comp ContinuousMonoidHom.comp_left DFunLike.coe map
+    map-comp g f = refl
+
+    pub map-mul {κ} :
+        {G : Type κ} ⦃cG : Coded G⦄ ⦃mA : Monoid A⦄ ⦃gG : CommGroup G⦄ ⦃tA : TopologicalSpace A⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄ (f g : A →ₜ* G)
+        → map (f * g) ≡ map f * map g
+    unfolding ContinuousMonoidHom.comp ContinuousMonoidHom.comp_left ContinuousMonoidHom.mul
+        ContinuousMonoidHom.prod DFunLike.coe Function.prod MonoidHom.prod PontryaginDual map
+        mul_monoid_hom mul_mul_hom
+    map-mul f g =
+        ContinuousMonoidHom.ext λ x. ext λ y. mathlib.Prelude.Algebra.map-mul x (⟦ f ⟧ y) (⟦ g ⟧ y)
+
+  -- `PontryaginDual.map` as a `ContinuousMonoidHom`.
+  unfoldable pub map_hom {ℓ κ} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mA : Monoid A⦄ ⦃gG : CommGroup G⦄
+      ⦃tA : TopologicalSpace A⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      ⦃lcG : LocallyCompactSpace G⦄
+      → (A →ₜ* G) →ₜ* PontryaginDual G →ₜ* PontryaginDual A
+  map_hom A G = record {
+    to_monoid_hom = record {
+      to_one_hom = record { to_fun = map; map_one'' = in_eq map-one };
+      map_mul'' = recode (map-mul {A = A} {G = G});
+    };
+    continuous_to_fun' =
+        unfold ContinuousMonoidHom.comp_left DFunLike.coe Function.uncurry map in
+        ContinuousMonoidHom.Continuous-of_Continuous-uncurry map
+          ContinuousMonoidHom.Continuous-comp;
+  }
+
+pub from PontryaginDual use
+    wrap-cast as PontryaginDual-wrap-cast, unwrap-cast as PontryaginDual-unwrap-cast
+unfoldable pub from PontryaginDual use coded as PontryaginDual-coded
+pub from PontryaginDual use
+    topological_space as PontryaginDual-topological_space,
+    locally_compact_space as PontryaginDual-locally_compact_space,
+    comm_group as PontryaginDual-comm_group, fun_like as PontryaginDual-fun_like,
+    monoid_hom_class as PontryaginDual-monoid_hom_class,
+    compact_space as PontryaginDual-compact_space,
+    is_topological_group as PontryaginDual-is_topological_group,
+    continuous_map_class as PontryaginDual-continuous_map_class,
+    t2_space as PontryaginDual-t2_space, inhabited as PontryaginDual-inhabited,
+    fun_like-coe as PontryaginDual-fun_like-coe,
+    discrete_topology as PontryaginDual-discrete_topology, finite as PontryaginDual-finite,
+    fintype as PontryaginDual-fintype
 
 -- ── rulesets
-pub ruleset fun_prop = (Polynomial.Continuous-eval₂, Polynomial.continuous,
-    Polynomial.continuous_at, Polynomial.Continuous-aeval, Polynomial.ContinuousAt-aeval,
-    Polynomial.ContinuousOn-aeval, Polynomial.continuous_on, Polynomial.continuous_within_at,
-    Polynomial.ContinuousWithinAt-aeval)
-
-pub ruleset continuity_of_algebra_polynomial =
-    (Polynomial.Continuous-eval₂, Polynomial.continuous, Polynomial.Continuous-aeval)
+pub ruleset simps = (PontryaginDual.map-one, PontryaginDual.one_apply, PontryaginDual.map-mul,
+    PontryaginDual.map_apply, PontryaginDual.map-comp)

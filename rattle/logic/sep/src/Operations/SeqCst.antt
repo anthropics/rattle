@@ -1,261 +1,440 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rule for a `SeqCst` access. It is an atomic step that respects a view which is known to be
--- published, and that publishes the thread's own view if it writes.
-mod SeqCst {𝓁} where
+-- The rules for any system call. `by_any_call` is the most general.
+mod SystemCalls {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use exists, given, truth
-from RattleAssertions.Views use no_accesses, ⊆_trans, ◌⊆◌
-from RattleDenotation.Operations use AtomicAnswer, AtomicOp, atomic
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update, never
+from RattleAssertions.Quantifiers use exists, for_any, truth
+from RattleAssertions.Shares use whole
+from RattleDenotation.Operations use Call as Calls, Op, abort, await_reply, system_call
+from RattleDenotation.Platform use
+    Event, Exchange, Footprint, SystemCall, SystemRequest, replied, requested
+from RattleIntegers.Integer use pos, ℤ
 from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Options use all, is_some
-from RattleLanguage.Syntax use seq_cst
+from RattleLanguage.Syntax use u8, user_abort
+from RattleLanguage.Target use Target, is_report
 from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer
-from RattleMachine.History use Message, View, join, view_if
-from RattleMachine.Proofs.Messages use NoneBelow
-from RattleMachine.World use
-    World, after_seq_cst, atomic_answer, before_seq_cst, latest_writes, needs_a_number, perform,
-    perform_atomic, reads
-from RattleMemory.Result use Result, assume, done, impossible, undefined, ◌>>=◌ as and_with
+from RattleLanguage.Value use Value, int, uninit
+from RattleMachine.World use World
 from RattleSep.Obtaining use learn
-from RattleSep.Operations.Atomics {𝓁} use OpenWord, fenced_less, fenced_objective, when_needed
-from RattleSep.Operations.Requests {𝓁} use by_fresh_replies, requesting, state_shift
-from RattleSep.Quantifiers use for_all_facts
-from RattleSep.Script {𝓁} use in_left, using_world, without_world, ◌▸◌
-from RattleSep.State.Bytes {𝓁} use acquiring_grows, my_view
-from RattleSep.State.Messages {𝓁} use AtomicStep, HoldNumbers, messages_after, stored_by
-from RattleSep.State.Steps {𝓁} use despite_update, heap_step, step_defined
-from RattleSep.State.Wait {𝓁} use heap_catches_up, heap_nothing_fenced, heap_publishes, was_fenced
-from RattleSep.State.Word {𝓁} use heap_atomic, heap_passed, word_after
+from RattleSep.Outside use calls_of, only_calls
+from RattleSep.Signature use HasCall
+pub from RattleSep.State.Buffers {𝓁} use
+    AllSpelled, Includes, Sent, Spells, all_sent, filled_in, incoming, outgoing, overwrite_start,
+    spells_alike
+from RattleSep.State.Calls {𝓁} use
+    by_reply, by_request, holds_within, open_call, reply_post, CallableAs
+pub from RattleSep.State.Calls {𝓁} use
+    Callable, HasFootprint, HoldsList, Logs, MayGive, buffers_after, buffers_before, call_made,
+    includes_by, includes_first, includes_within, no_loads, request_made, setback_bound,
+    setback_bound_after
+from RattleSep.State.Trace {𝓁} use log_freely, log_reply, log_request, logged_objective, trace_is
+from RattleSep.Triple {𝓁} use trigger_rule
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, assoc, at_later, at_mono, at_objective, at_split, first, from_view, itself, mono, under,
-    ⊆_left, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use seen_at
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, for_all, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use Machine, fenced, word_at
-from RattleTriples.Milestones {𝓁} use visible
-from RattleTriples.Rule {𝓁} use Claim, Logic, Reply, everything, shift
+    add_emp, alone, along, applied, assoc, assoc', assuming, comm, first, forget, itself, mono,
+    rotate, second, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, exists_objective, for_all, for_each, give, picking
+from RattleSpecs.Proofs.SepRule {𝓁} use acts_mono
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
+from RattleSpecs.SystemCalls use
+    Argument, CallSignature, HasCallAs, LoadsList, MayLend, footprint_of, is_defined, operands_of,
+    parameter_of, parameters_of, stops_program, takes_attribute, takes_buffers, takes_header,
+    with_u8
+from RattleTrees.Tree use trigger, ◌⊕◌
+from RattleTriples.Fold use Allows, Fold, counts_as, may_deadlock
+from RattleTriples.Memory {𝓁} use Granted, Machine, Protocol, obligations, trace
+from RattleTriples.Outside use ExitsAs, exited
+from RattleTriples.Permissions use Permissions
+from RattleTriples.Rule {𝓁} use Claim, Code, Logic, acts, performs, rests_in_call
 from RattleTriples.State {𝓁} use machine_state
-from RattleTriples.State.Sleep {𝓁} use sleep_state
-from RattleTriples.State.Trace {𝓁} use trace_state
+from RattleTriples.State.Trace {𝓁} use log_state, trace_state
 from RattleTriples.Triple {𝓁} use Triple
-from std.Bool use Bool, false, not, true
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub NoneIn : View → List Message → Type 0
-NoneIn U writes = all (λ (it : Message). not (U it.access)) writes ≡ true
+abbrev pub asking : (name : String) (operands : List Value) → Code ℤ
+asking name operands = trigger {E = Op ⊕ Calls} (inl (system_call name operands))
 
-mod _ ⦃D : Declarations⦄ {o : AtomicOp} {size : ℕ} {V : View} {messages : List Message}
-    (s : AtomicStep o size V messages) where
-  -- The step passes over no write in U, and if it reads then it has seen all of U.
-  abbrev pub Respects : (U : View) → Type 0
-  Respects U = NoneIn U s.position.passed × (reads o ≡ true → U ⊆ V)
+abbrev pub nothing_sent : ℕ → Sent
+nothing_sent _ = record { share = whole; bytes = λ _. uninit; numbers = [] }
 
-  abbrev pub published_by : View
-  published_by = view_if (is_some (stored_by o size s.position.found.bytes)) s.view
+pub with_frame : ⦃R : Resources⦄ {W : Assertion} (A B T U F : Assertion)
+    → Update W (A ∗ T) (B ∗ U)
+    → Update W (A ∗ T ∗ F) (B ∗ U ∗ F)
+with_frame _ _ _ _ _ step = by do
+  begin [ "state", "right", "frame" ]
+  update [ "state", "right" ] [ "state", "right" ] step
+  finish [ "state", "right", "frame" ] itself
 
-none_in_less : {U V : View} → U ⊆ V → (writes : List Message) → NoneIn V writes → NoneIn U writes
-none_in_less less [] _ = refl
-none_in_less less (m ∷ rest) h =
-    let one = less.each m.access in
-    let others = none_in_less less rest in grind only (h, one, others)
+pub loads_nothing :
+    (target : Target) (row : SystemCall) (signature : CallSignature) (it : Footprint)
+    → is_defined signature it ≡ true
+    → LoadsList target row signature
+    → (header : Bytes) (operands : List Value)
+    → ((row.header operands).size ≡ 0) × ((row.list header operands).size ≡ 0)
+loads_nothing _ _ (takes_buffers _ _) _ passed _ = absurd (cc only passed)
+loads_nothing _ _ (takes_header _ _) _ passed _ = absurd (cc only passed)
+loads_nothing _ _ (takes_attribute _) _ passed _ = absurd (cc only passed)
+loads_nothing _ _ _ _ _ loads = loads
 
-view_if_less : {U V : View} (a b : Bool) → a ≡ b → U ⊆ V → view_if a U ⊆ view_if b V
-view_if_less a b e less = record { each = λ k h. let one = less.each k in grind only (e, h, one) }
+-- Why a function may make a call.
+pub data Permit : Type (𝓁 + 1) where
+  by_protocol : Protocol → (so_far : List Exchange) → Permit
+  -- The program claims nothing about it.
+  with_no_spec : Permit
 
-mod _ {A : Type 0} (ending : Bytes × World → A) where
-  abbrev if_placed : Bool → Result (Bytes × World) → Result A
-  if_placed placed r = and_with (assume placed) λ _. and_with r λ result. done (ending result)
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+  abbrev pub MayAsk : Permit → SystemRequest → Type 0
+  MayAsk (by_protocol P _) call = P.covers call ≡ true
+  MayAsk with_no_spec call = M.is_free call ≡ true
 
-  still_defined : (placed : Bool) (r : Result (Bytes × World))
-      → ¬ (r ≡ undefined)
-      → ¬ (if_placed placed r ≡ undefined)
-  still_defined false _ h e = cc only e
-  still_defined true undefined h e = h refl
-  still_defined true impossible h e = cc only e
-  still_defined true (done _) h e = cc only e
+  abbrev pub MayHear : Permit → Exchange → Type 𝓁
+  MayHear (by_protocol P so_far) call = P.Allowed (so_far ++ [ call ])
+  MayHear with_no_spec _ = Unit {𝓁}
 
-  ended : (placed : Bool) (r : Result (Bytes × World)) (a : A)
-      → if_placed placed r ≡ done a
-      → (result : Bytes × World) × (r ≡ done result) × (ending result ≡ a) × (placed ≡ true)
-  ended false _ a e = absurd cc
-  ended true undefined a e = absurd cc
-  ended true impossible a e = absurd cc
-  ended true (done result) a e = (result, refl, cc, refl)
+  abbrev pub permit : Permit → Assertion
+  permit (by_protocol P so_far) = trace P so_far
+  permit with_no_spec = emp
+
+  abbrev pub permit_after : Permit → Exchange → Assertion
+  permit_after (by_protocol P so_far) call = trace P (so_far ++ [ call ])
+  permit_after with_no_spec _ = emp
+
+  pub logs_request :
+      {W : Assertion} (why : Permit) (thread : ℕ) (call : SystemRequest) (events : List Event)
+      → MayAsk why call
+      → Update W
+          (log_state events ∗ permit why)
+          (log_state (events ++ [ requested thread call ]) ∗ permit why)
+  logs_request (by_protocol P so_far) thread call events may =
+      log_request P thread call events so_far may
+  logs_request with_no_spec thread call events may =
+      entailed (mono (log_freely (requested thread call) events (ap not may)) itself)
+
+  pub logs_reply :
+      {W : Assertion} (why : Permit) (thread : ℕ) (call : Exchange) (events : List Event)
+      → MayAsk why call.request
+      → MayHear why call
+      → Update W
+          (log_state events ∗ permit why)
+          (log_state (events ++ [ replied thread call ]) ∗ permit_after why call)
+  logs_reply (by_protocol P so_far) thread call events may allowed =
+      log_reply P thread call events so_far may allowed
+  logs_reply with_no_spec thread call events may _ =
+      entailed (mono (log_freely (replied thread call) events (ap not may)) itself)
+
+  pub trace_objective : (P : Protocol) (so_far : List Exchange) → Objective (trace P so_far)
+  unfolding trace
+  trace_objective _ _ = exists_objective λ _. logged_objective _
+
+  -- This is how a claim about the final trace is proved.
+  pub trace_agrees : (w : World) (n : ℕ) (P : Protocol) (so_far : List Exchange)
+      → machine_state w n ∗ trace P so_far ⊢ truth (only_calls P.covers (calls_of w.trace) ≡ so_far)
+  unfolding machine_state trace_state
+  trace_agrees w _ P so_far =
+      mono (second _ ⨾ second _ ⨾ first _) itself ⨾ trace_is P so_far w.trace
+
+  abbrev pub exits : (status : ℕ) → Assertion
+  exits status =
+      for_any λ events. log_state events -∗ truth (M.Final (exited status) (calls_of events))
+
+  pub exits_after : (status : ℕ) (P : Protocol) (so_far : List Exchange)
+      → ((calls : List Exchange)
+          → only_calls P.covers calls ≡ so_far
+          → M.Final (exited status) calls)
+      → trace P so_far ⊢ exits status
+  exits_after status P so_far final = for_all λ events.
+      assuming _ _ _
+        (comm _ _ ⨾ trace_is P so_far events ⨾ for_each λ e. give (final (calls_of events) e))
+
+  pub exits_freely :
+      {P : Assertion} {p : Permissions} (status : ℕ) → Granted p → p.exits ≡ true → P ⊢ exits status
+  exits_freely status granted may =
+      for_all λ events. assuming _ _ _ (forget ⨾ give (granted.exits may status (calls_of events)))
+
+  abbrev pub CanCall : ⦃D : Declarations⦄ (name : String) → CallSignature → Type 0
+  CanCall ⦃D⦄ = HasCall D.target M.system_calls
+
+  abbrev pub called_with :
+      ⦃D : Declarations⦄ {name : String} {signature : CallSignature} {reports : Bool}
+      → HasCallAs reports D.target M.system_calls name signature
+      → (arguments : List Argument) → map parameter_of arguments ≡ parameters_of signature
+      → MayLend arguments
+      → is_defined signature (footprint_of arguments) ≡ true
+      → CallableAs reports name (operands_of D.target arguments) (footprint_of arguments)
+  called_with ⦃D⦄ {name} {signature} can arguments fits none_empty passed = record {
+    row = can.row;
+    listed = can.listed;
+    kind = can.kind;
+    list = no_loads;
+    has_footprint =
+        let are_empty = λ (header : Bytes).
+          loads_nothing D.target can.row signature (footprint_of arguments) passed can.loads header
+            (operands_of D.target arguments) in
+        ((are_empty λ _. uninit).0,
+          λ header.
+            ((are_empty header).1, can.has_footprint arguments fits none_empty passed header));
+  }
 
 mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  -- As `FreshAccessor`. U may come from the word's own invariant, and what the step publishes may go
-  -- into it.
-  pub record SeqCstAccessor (horizon : ℕ) (U : OpenWord → View) (o : AtomicOp) (p : Pointer)
-      (size : ℕ) (P : Assertion) (Φ : AtomicAnswer o → Assertion) : Type (𝓁 + 2) where
-    pub Rest : (V : View) → OpenWord → Assertion
-    pub has_fenced : (V : View) (x : OpenWord) → Rest V x ⊢ fenced (U x)
-    pub numbers :
-        needs_a_number o ≡ true
-        → (V : View) (x : OpenWord) → Rest V x ⊢ truth (HoldNumbers size x.messages)
-    pub opens : (V : View)
-        → Update emp ((L.world ∗ L.outer) ∗ P at V) (
-            exists λ (x : OpenWord).
-              given (x.start ⊆ V) (word_at p size x.start x.messages at x.view ∗ Rest V x))
-    pub closes : (V : View) (x : OpenWord) (s : AtomicStep o size V x.messages)
-        → NoneBelow horizon s.position.passed
-        → Respects s (U x)
-        → Update emp
-            (word_at p size x.start (messages_after s) at join x.view s.view
-              ∗ Rest V x
-              ∗ fenced (published_by s))
-            ((L.world ∗ L.outer) ∗ Φ (atomic_answer o s.position.found.bytes) at s.view)
+  -- The call takes P to Φ, and its thread has U while it waits for the reply.
+  pub record Answers (c : Claim) (name : String) (operands : List Value) (call : SystemRequest)
+      (P U : Assertion) (Φ : ℤ → Assertion) : Type (𝓁 + 2) where
+    pub beside : (F : Assertion)
+        → (M.outside.may_hang call ≡ true → U ∗ F ⊢ rests_in_call c)
+        → Triple c (P ∗ F) (asking name operands) λ code. Φ code ∗ F
 
-  mod _ {horizon : ℕ} {U : OpenWord → View} {o : AtomicOp} {p : Pointer} {size : ℕ} {P : Assertion}
-      {Φ : AtomicAnswer o → Assertion} (how : SeqCstAccessor horizon U o p size P Φ) where
-    one_reply :
-        (c : Claim) (w : World) (n : ℕ) (x : OpenWord)
-        (r : Reply c.thread (atomic seq_cst o p size) w)
-        → let ready = before_seq_cst D.target c.thread o w in
-          NoneBelow horizon (latest_writes w p size r.choice)
-          → U x ⊆ w.history.fenced
-          → x.start ⊆ ready.history.views c.thread
-          → (needs_a_number o ≡ true → HoldNumbers size x.messages)
-          → Update emp
-              (machine_state ready n
-                ∗ word_at p size x.start x.messages at x.view
-                ∗ how.Rest (ready.history.views c.thread) x)
-              (everything r.after n ∗ Φ r.answer at r.after.history.views c.thread)
-    unfolding machine_state
-    one_reply c w n x r is_fresh is_published since numbers = by do
-      begin [ "state", "word", "rest" ]
-      let me = c.thread
-      let ready = before_seq_cst D.target me o w
-      let ending : Bytes × World → AtomicAnswer o × World = λ it.
-          (atomic_answer o it.0, after_seq_cst D.target me (is_some (stored_by o size it.0)) it.1)
-      let result =
-          ended ending
-            (all (λ (it : Message). not (w.history.fenced it.access))
-              (latest_writes w p size r.choice))
-            (perform_atomic D.target me o p size r.choice ready) (r.answer, r.after) r.performed
-      let stepped = result.0.1
-      let wrote = λ (old : Bytes). is_some (stored_by o size old)
-      have [ "state" ] [ "heap", "sleep", "log", "setbacks" ] itself
-      passed ←
-          learn [ "heap", "word" ]
-            (heap_passed me o p size r.choice ready x.start x.view x.messages since)
-      update [ "heap", "word" ] [ "step" ]
-          (heap_atomic me o p size r.choice ready x.start x.view x.messages since numbers)
-      kept ← obtain "step" (
-          along
-            (heap_step me ready
-              (word_after me o p size r.choice ready x.start x.view x.messages since))
-            result.1)
-      have [ "step" ] [ "heap", "word" ] itself
-      y ← obtain "word" (at_exists _ _ _)
-      have [ "word" ] [ "word", "seen" ]
-          (at_split _ _ _ ⨾ mono (from_view _ (at_objective _ _)) (seen_at _ _))
-      later ← obtain "seen" itself
-      update [ "heap" ] [ "heap", "fenced" ]
-          (heap_publishes stepped.memory stepped.history me (wrote result.0.0))
-      have [ "fenced" ] [ "fenced" ] (
-          fenced_less (
-            view_if_less (wrote y.0.position.found.bytes) (wrote result.0.0) (ap wrote (sym y.1))
-              later))
-      let these = ap (latest_writes w p size) y.2 ∙ passed y.0.position
-      let caught_up : reads o ≡ true → U x ⊆ ready.history.views me = λ e.
-          let G = view_if (reads o) w.history.fenced in
-          subst (λ V. U x ⊆ V) (sym (my_view me G w.history))
-            (⊆_trans (view_if_less true (reads o) (sym e) is_published)
-              (⊆_left G (w.history.views me)))
-      update [ "word", "rest", "fenced" ] [ "world", "post" ] (
-          how.closes (ready.history.views me) x y.0 (subst (NoneBelow horizon) these is_fresh)
-            (none_in_less is_published y.0.position.passed
-                (subst (NoneIn w.history.fenced) these result.3),
-              caught_up))
-      have [ "sleep" ] [ "sleep" ] (
-          along (λ s. sleep_state s w.history.woken) kept.0
-          ⨾ along (sleep_state stepped.sleepers) kept.1)
-      have [ "log" ] [ "log" ] (along trace_state kept.2)
-      have [ "post" ] [ "post" ]
-          (at_mono _ (along Φ (ap (atomic_answer o) (sym y.1))) ⨾ at_later _ later)
-      have [ "world", "heap", "sleep", "log", "setbacks" ] [ "everything" ] itself
-      finish [ "everything", "post" ] (
-          along
-            (λ (it : AtomicAnswer o × World). everything it.1 n ∗ Φ it.0 at it.1.history.views me)
-            result.2)
+  mod _ {c : Claim} {name : String} {operands : List Value} {call : SystemRequest} {P U : Assertion}
+      {Φ : ℤ → Assertion} (answers : Answers c name operands call P U Φ) where
+    pub answered_then : {Q : Assertion} {Ψ : ℤ → Assertion}
+        → Q ⊢ P
+        → ((code : ℤ) → Φ code ⊢ Ψ code)
+        → Answers c name operands call Q U Ψ
+    answered_then before after = record {
+      beside = λ F rests.
+          strengthen (mono before itself)
+            (weaken (answers.beside F rests) λ code. mono (after code) itself);
+    }
 
-    pub seq_cst_rule :
-        {c : Claim} → Triple c (visible horizon ∗ P) (requesting (atomic seq_cst o p size)) Φ
-    unfolding machine_state
-    seq_cst_rule {c} = by_fresh_replies P horizon (atomic seq_cst o p size) Φ λ w n.
-        assoc _ _ _
-        ⨾ without_world (
-            by do
-              begin [ "world", "state", "p" ]
-              let me = c.thread
-              let ready = before_seq_cst D.target me o w
-              have [ "p" ] [ "p" ] (
-                  at_later _ (acquiring_grows me (view_if (reads o) w.history.fenced) w.history me))
-              have [ "state" ] [ "state" ]
-                  (mono (heap_catches_up w.memory w.history me (reads o)) itself)
-              update [ "world", "p" ] [ "word" ] (how.opens (ready.history.views me))
-              x ← obtain "word" itself
-              since ← obtain "word" itself
-              have [ "word" ] [ "word", "rest" ] itself
-              is_published ← learn [ "state", "rest" ] (
-                  mono (first _) (how.has_fenced (ready.history.views me) x)
-                  ⨾ was_fenced ready.memory ready.history (U x))
-              numbers ← learn [ "rest" ] (
-                  when_needed (needs_a_number o) _
-                    λ needed. how.numbers needed (ready.history.views me) x)
-              safe ← learn [ "state", "word" ] (
-                  for_all_facts
-                    (λ age. ¬ (perform D.target me (atomic seq_cst o p size) age w ≡ undefined))
-                    (λ _. hlevel)
-                    λ age.
-                      let r = perform_atomic D.target me o p size age ready in
-                      mono (first _) itself
-                      ⨾ despite_update (¬ (r ≡ undefined)) (
-                          without_world (
-                            heap_atomic me o p size age ready x.start x.view x.messages since
-                              numbers)
-                          ⨾ under (
-                              step_defined me ready
-                                (word_after me o p size age ready x.start x.view x.messages since)
-                                r))
-                      ⨾ for_each λ h. give (
-                          still_defined
-                            (λ it. (atomic_answer o it.0,
-                              after_seq_cst D.target me (is_some (stored_by o size it.0)) it.1))
-                            (all (λ (it : Message). not (w.history.fenced it.access))
-                              (latest_writes w p size age))
-                            r h))
-              finish [ "state", "word", "rest" ] (
-                  choosing _ safe (
-                    for_all
-                      λ r. without_world (one_reply c w n x r.0 r.1 is_published since numbers))))
+    -- A call that returns.
+    pub prompt_rule : ¬ (M.outside.may_hang call ≡ true) → Triple c P (asking name operands) Φ
+    prompt_rule prompt =
+        strengthen alone (weaken (answers.beside emp λ must. absurd (prompt must)) λ _. first _)
 
-  -- For a view that the thread itself knows to be published.
-  pub keeping_fenced :
-      (G V : View) (W P : Assertion) (Since : OpenWord → Type 0) (word rest : OpenWord → Assertion)
-      → Update emp (W ∗ P at V) (exists λ x. given (Since x) (word x ∗ rest x))
-      → Update emp
-          (W ∗ (fenced G ∗ P) at V)
-          (exists λ x. given (Since x) (word x ∗ rest x ∗ fenced G))
-  keeping_fenced G V W P Since word rest opens = by do
-    begin [ "world", "p" ]
-    have [ "p" ] [ "fenced", "p" ] (at_split _ _ _ ⨾ mono (from_view _ (fenced_objective G)) itself)
-    update [ "world", "p" ] [ "word" ] opens
-    x ← obtain "word" itself
-    since ← obtain "word" itself
-    finish [ "word", "fenced" ] (choosing _ x (choosing _ since (assoc _ _ _)))
+    -- Only code that isn't total may make a call that need never return, and only while it owes nothing.
+    pub idle_rule :
+        may_deadlock c.fold ≡ true
+        → Triple c
+            (P ∗ obligations c.thread [])
+            (asking name operands)
+            λ code. Φ code ∗ obligations c.thread []
+    idle_rule may = answers.beside _ λ _. second _ ⨾ give may
 
-  -- For a first access, which has nothing to respect.
-  pub nothing_fenced : emp ⊢ shift (fenced no_accesses)
-  unfolding machine_state
-  nothing_fenced =
-      state_shift emp _
-        λ w n. in_left _ (using_world (entailed (first _) ▸ heap_nothing_fenced w.memory w.history))
+  pub as_any_other : (fold : Fold) {name : String} (operands : List Value)
+      → is_report name ≡ false
+      → Allows fold (system_call name operands)
+      → Allows fold (counts_as (system_call name operands))
+  as_any_other fold {name} operands kind =
+      subst (λ b. Allows fold (cond b (abort user_abort) (system_call name operands))) (sym kind)
+
+  mod _ {name : String} {operands : List Value} {it : Footprint} {reports : Bool}
+      (callable : CallableAs reports name operands it) (sent : ℕ → Sent) where
+    -- T is the right to log the request. That leaves U, the right to log any reply.
+    pub record MayRecord (thread : ℕ) (T U : Assertion) (T' : Exchange → Assertion)
+        : Type (𝓁 + 1) where
+      pub returns : callable.row.exits ≡ false
+      pub request :
+          (earlier : List Event) → Logs earlier (requested thread (request_made callable sent)) T U
+      pub reply : (earlier : List Event) (received : List (List ℕ)) (code : ℤ)
+          → MayGive callable sent earlier received code
+          → let call = call_made callable sent received code in
+            Logs earlier (replied thread call) U (T' call)
+
+    abbrev pub post_with :
+        (Kept : Assertion) (old : ℕ → Bytes) (T' : Exchange → Assertion) (bound : Option ℕ)
+        (code : ℤ)
+        → Assertion
+    post_with Kept old T' bound code =
+        exists
+          λ (z : (received : List (List ℕ)) × (earlier : List Event) × MayGive callable sent earlier
+                received code).
+            (Kept ∗ filled_in it.filled old z.0)
+            ∗ T' (call_made callable sent z.0 code)
+            ∗ setback_bound_after bound (M.outside.sets_back (call_made callable sent z.0 code))
+
+    abbrev pub call_post :
+        (old : ℕ → Bytes) (T' : Exchange → Assertion) (bound : Option ℕ) (code : ℤ) → Assertion
+    call_post = post_with (outgoing it.sent sent)
+
+    -- The request reads what is loaded and sent, so the reply may fill the same bytes.
+    pub by_any_call :
+        (old : ℕ → Bytes) (c : Claim)
+        (allowed : Allows c.fold (counts_as (system_call name operands))) {T U : Assertion}
+        {T' : Exchange → Assertion} (Unsent Kept : Assertion)
+        → HoldsList (T ∗ outgoing it.sent sent ∗ Unsent) callable.list
+        → outgoing it.sent sent ∗ Unsent ⊢ Kept ∗ incoming it.filled old
+        → MayRecord c.thread T U T'
+        → (bound : Option ℕ) → AllSpelled it.sent sent
+        → callable.row.accepts (all_sent it.sent sent) ≡ true
+        → Answers c name operands
+            (request_made callable sent)
+            ((outgoing it.sent sent ∗ Unsent) ∗ T ∗ setback_bound bound)
+            U
+            (post_with Kept old T' bound)
+    unfolding performs
+    by_any_call old c allowed {T} {U} {T'} Unsent Kept holds regroups may bound spelled accepted =
+        record {
+          beside = λ F rests.
+              let call = open_call callable sent in
+              let O = outgoing it.sent sent in
+              let Rest = Unsent ∗ setback_bound bound ∗ F in
+              let includes : Includes (O ∗ T ∗ Rest) (T ∗ O ∗ Unsent) =
+                includes_by _ _ (setback_bound bound ∗ F)
+                  (rotate _ _ _ ⨾ mono itself (assoc' _ _ _) ⨾ assoc' _ _ _)
+                  (assoc _ _ _ ⨾ mono itself (assoc _ _ _) ⨾ rotate _ _ _) in
+              let Φ = λ (code : ℤ). post_with Kept old T' bound code ∗ F in
+              let replies : O ∗ U ∗ Rest ⊢ acts c (await_reply call) Φ = by do
+                from [ "sent", "right", "unsent", "bound", "frame" ]
+                have [ "sent", "unsent" ] [ "kept", "filled" ] regroups
+                have [ "filled", "right", "kept", "frame" ] [ "waiting" ] itself
+                exact [ "waiting", "bound" ] (
+                    by_reply c call old (U ∗ Kept ∗ F) (λ done. T' done ∗ Kept ∗ F) bound
+                      (λ earlier received code valid.
+                        with_frame _ _ _ _ _ (may.reply earlier received code valid))
+                    ⨾ acts_mono c (await_reply call)
+                        (reply_post c call old (U ∗ Kept ∗ F) (λ done. T' done ∗ Kept ∗ F) bound) Φ
+                        λ _. for_each λ z. by do
+                          from [ "after", "bound" ]
+                          have [ "after" ] [ "filled", "right", "kept", "frame" ] itself
+                          have [ "kept", "filled" ] [ "buffers" ] itself
+                          have [ "buffers", "right", "bound" ] [ "post" ] itself
+                          exact [ "post", "frame" ] (mono (choosing _ z itself) itself))
+              in let waits : O ∗ U ∗ Rest ⊢ performs c (await_reply call) Φ = for_all (elim [
+                | none ↦ replies
+                | some must ↦ second _ ⨾ mono itself (second _ ⨾ second _) ⨾ rests must
+              ]) in
+                trigger_rule (inl (system_call name operands)) ⦃may = allowed⦄ Φ (
+                  for_all λ _. by do
+                    from [ "pre", "frame" ]
+                    have [ "pre" ] [ "buffers", "right", "bound" ] itself
+                    have [ "buffers" ] [ "sent", "filled" ] itself
+                    exact [ "sent", "right", "filled", "bound", "frame" ] (
+                        by_request callable sent c (T ∗ Rest)
+                          ⦃holds = holds_within (O ∗ T ∗ Rest) (T ∗ O ∗ Unsent) includes
+                            callable.list holds⦄
+                          spelled accepted (λ _. U ∗ Rest) Φ
+                          (λ earlier. with_frame _ _ _ _ _ (may.request earlier))
+                          λ _ after _.
+                            waits
+                            ⨾ along
+                                (λ b.
+                                  cond b (truth (ExitsAs M.Final after.trace))
+                                    (performs c (await_reply call) Φ))
+                                (sym may.returns)));
+        }
+
+    -- Every reply has to be permitted beforehand.
+    pub record MayMake (why : Permit) : Type 𝓁 where
+      pub returns : callable.row.exits ≡ false
+      pub request : MayAsk why (request_made callable sent)
+      pub reply : (earlier : List Event) (received : List (List ℕ)) (code : ℤ)
+          → MayGive callable sent earlier received code
+          → MayHear why (call_made callable sent received code)
+
+    pub by_permit : (thread : ℕ) (why : Permit)
+        → MayMake why
+        → MayRecord thread (permit why) (permit why) (permit_after why)
+    by_permit thread why may = record {
+      returns = may.returns;
+      request = λ earlier. logs_request why thread _ earlier may.request;
+      reply = λ earlier received code valid.
+          logs_reply why thread (call_made callable sent received code) earlier may.request
+            (may.reply earlier received code valid);
+    }
+
+  mod _ {name : String} {operands : List Value} {it : Footprint}
+      (callable : Callable name operands it) (sent : ℕ → Sent) where
+    -- If the call loads a list of buffers, T also has a share of that list.
+    pub by_updating :
+        (old : ℕ → Bytes) (c : Claim) ⦃allowed : Allows c.fold (system_call name operands)⦄
+        {T U : Assertion} {T' : Exchange → Assertion} ⦃holds : HoldsList T callable.list⦄
+        (Unsent Kept : Assertion)
+        → outgoing it.sent sent ∗ Unsent ⊢ Kept ∗ incoming it.filled old
+        → MayRecord callable sent c.thread T U T'
+        → (bound : Option ℕ) → AllSpelled it.sent sent
+        → callable.row.accepts (all_sent it.sent sent) ≡ true
+        → Answers c name operands
+            (request_made callable sent)
+            ((outgoing it.sent sent ∗ Unsent) ∗ T ∗ setback_bound bound)
+            U
+            (post_with callable sent Kept old T' bound)
+    by_updating old c ⦃allowed⦄ {T} ⦃holds⦄ Unsent Kept =
+        let Buffers = outgoing it.sent sent ∗ Unsent in
+        by_any_call callable sent old c (as_any_other c.fold operands callable.kind allowed) Unsent
+          Kept (holds_within (T ∗ Buffers) T (includes_first T Buffers) callable.list holds)
+
+    pub by_call :
+        (old : ℕ → Bytes) (c : Claim) ⦃allowed : Allows c.fold (system_call name operands)⦄
+        {T U : Assertion} {T' : Exchange → Assertion} ⦃holds : HoldsList T callable.list⦄
+        → MayRecord callable sent c.thread T U T'
+        → (bound : Option ℕ) → AllSpelled it.sent sent
+        → callable.row.accepts (all_sent it.sent sent) ≡ true
+        → Answers c name operands
+            (request_made callable sent)
+            (buffers_before it sent old ∗ T ∗ setback_bound bound)
+            U
+            (call_post callable sent old T' bound)
+    by_call old c = by_updating old c (incoming it.filled old) (outgoing it.sent sent) itself
+
+    -- Code uses `idle_rule` instead, for a call that may hang.
+    pub call_rule :
+        (old : ℕ → Bytes) {c : Claim} ⦃allowed : Allows c.fold (system_call name operands)⦄
+        (why : Permit) ⦃no_list : HoldsList (permit why) callable.list⦄ (bound : Option ℕ)
+        → M.outside.may_hang (request_made callable sent) ≡ false
+        → AllSpelled it.sent sent
+        → callable.row.accepts (all_sent it.sent sent) ≡ true
+        → MayMake callable sent why
+        → Triple c
+            (buffers_before it sent old ∗ permit why ∗ setback_bound bound)
+            (asking name operands)
+            (call_post callable sent old (permit_after why) bound)
+    call_rule old {c} why bound prompt spelled accepted may =
+        prompt_rule
+          (by_call old c (by_permit callable sent c.thread why may) bound spelled accepted)
+          λ hangs. let clash = sym hangs ∙ prompt in cc only clash
+
+  -- An exit's request is logged like any other.
+  pub exit_rule : {c : Claim} {name : String} {P : Assertion}
+      → CanCall name stops_program
+      → (status : ℕ) ⦃allowed : Allows c.fold (system_call name [ int u8 (pos status) ])⦄
+        (why : Permit)
+      → MayAsk why (record { name = name; arguments = [ status ]; sent = [] })
+      → P ⊢ permit why
+      → P ⊢ exits status
+      → Triple c P (asking name [ int u8 (pos status) ]) λ _. never
+  exit_rule {c} {name} {P} can status ⦃allowed⦄ why may permitted ends =
+      let it = called_with can [ with_u8 status ] refl tt refl in
+      let call = request_made it nothing_sent in
+      let Final = λ (earlier : List Event). truth (M.Final (exited status) (calls_of earlier)) in
+      trigger_rule (inl (system_call name [ int u8 (pos status) ]))
+        ⦃may = as_any_other c.fold _ can.kind allowed⦄ (λ _. never)
+        (for_all λ _.
+          add_emp
+          ⨾ by_request it nothing_sent c P tt (can.accepts [] tt) Final (λ _. never)
+              (λ earlier. by do
+                begin [ "state", "mine" ]
+                final ←
+                    learn [ "mine", "state" ] (mono (ends ⨾ picking _ earlier) itself ⨾ applied _)
+                have [ "mine" ] [ "mine" ] permitted
+                update [ "state", "mine" ] [ "state", "mine" ]
+                    (logs_request why c.thread call earlier may)
+                finish [ "state", "mine" ] (mono itself (forget ⨾ give final)))
+              λ earlier after traced.
+                second _
+                ⨾ for_each λ final.
+                  let stopped : emp ⊢ truth (ExitsAs M.Final after.trace) = give (earlier,
+                    requested c.thread call, status, traced,
+                    record {
+                      thread = c.thread;
+                      request = call;
+                      is_it = refl;
+                      arguments = refl;
+                      sent = refl;
+                    },
+                    final) in
+                  forget
+                  ⨾ stopped
+                  ⨾ along
+                      (λ b.
+                        cond b (truth (ExitsAs M.Final after.trace))
+                          (performs c (await_reply (open_call it nothing_sent)) λ _. never))
+                      (sym can.stops))

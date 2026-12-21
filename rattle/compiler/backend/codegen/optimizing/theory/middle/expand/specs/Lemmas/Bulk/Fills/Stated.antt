@@ -1,112 +1,248 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each part of a spelled fill does, said of the runs of its code.
+-- A jump into a loop that copies or fills: the tests that choose between the loop and the pieces.
+pub mod Entering
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Flows
-from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use Covered, May
-from Rattle.expand_theory.specs.Lemmas.Moves.Stated use Stands
-from Rattle.expand_theory.specs.Running use Lines
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, Graph, Line, plain
-from Rattle.mid.specs.Meaning use Regs, operand, state
-from Rattle.mid.types use Addr, Func, Inst, Operand, Reg-Type as Reg
-from Rattle.wide_run.specs.Run use AreBytes, Mem
-from RattleIntegers.Integer use pos
-from RattleLemmas.Memory use can_write
+from Rattle.expand_theory.specs.Expanded use Agree
+from Rattle.expand_theory.specs.Lemmas.Bulk.Turns use len, stop, to
+from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use
+    ByLength, Holds, Made, copied, filled, line_code, made_reg, wide, words
+from Rattle.expand_theory.specs.Turning use Loop, Source, again, byte, first, loaded, renamed, size
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Graph use Code, Graph, Line, branch, jump, plain
+from Rattle.mid.specs.Meaning use Regs, address, effect, operand, set
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use Addr, BinOp, Cond, Inst, Operand, Reg-Type as Reg
+from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Memory use load_bytes
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use bytes
 from native.List use get_elem?
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub record Fill : Type 0 where
-  pub to : Reg
-  pub word : Operand
-  pub len : Reg
+abbrev pub move : Reg → Operand → Line
+move d a = plain (Inst.Move d a)
 
-pub record Both : Type 0 where
-  pub low : Reg
-  pub high : Reg
+abbrev pub first_of : Loop → Reg → Addr → Line
+first_of l d a = plain (Inst.Lea d (renamed a l.at l.phi))
 
-abbrev pub Early : Operand → ℕ → Type 0
-Early (Operand.Reg r) n = r.id < n
-Early (Operand.Imm k) n = Unit {0}
+-- how many elements are worth the tests
+abbrev pub fewest : Width → ℕ
+fewest Width.W8 = 4
+fewest Width.W16 = 8
+fewest Width.W32 = 4
+fewest Width.W64 = 2
 
-abbrev pub Named : Fill → ℕ → Type 0
-Named v n = (v.to.id < n) × Early v.word n × (v.len.id < n)
+abbrev pub least : Loop → ℕ
+least l = fewest l.w
 
--- each byte of the word x is b
-abbrev pub Spread : ℕ → ℕ → Type 0
-Spread x b = (k : ℕ) → k < 8 → x / 256 ^ k % 256 ≡ b
+abbrev pub ones : ℕ
+ones = 0x0101_0101_0101_0101
 
--- n bytes at `to` may be written
-pub record Room (m : Mem) (to n : ℕ) : Type 0 where
-  pub may : May can_write m to n
-  pub target : to + n < 2 ^ 64
-  pub bytes : AreBytes m.at
+-- the code at the jump, and the test that the count did not wrap
+abbrev pub opening : Loop → Reg → Reg → ℕ → Code
+opening l end count long = ([ move end l.end, wide BinOp.Sub count end (Operand.Reg l.phi) ],
+    branch (words Cond.Uge count (Operand.Imm (least l))) long l.head)
 
--- the first hi bytes at `to` are b, and the rest is as in m₀
-abbrev pub Filled : Mem → ℕ → ℕ → ℕ → Mem → Type 0
-Filled m₀ b to hi m = Covered m₀ (λ k. b) to hi m
+abbrev pub ordered : Loop → Reg → ℕ → Code
+ordered l end ready = ([], branch (words Cond.Ult l.phi (Operand.Reg end)) ready l.head)
 
--- the two registers, if there are any, are below n and hold words of the byte b
-abbrev pub Holding : Option Both → ℕ → Regs → ℕ → Type 0
-Holding none n ρ b = Unit {0}
-Holding (some p) n ρ b =
-    (p.low.id < n) × (p.high.id < n) × Spread (ρ p.low.id) b × Spread (ρ p.high.id) b
+-- d gets the bytes of as many elements as the register count holds
+abbrev pub scaled : Width → Reg → Reg → Inst
+scaled Width.W8 d count = Inst.Move d (Operand.Reg count)
+scaled Width.W16 d count = Inst.Bin BinOp.Shl Size.S64 d (Operand.Reg count) (Operand.Imm 1)
+scaled Width.W32 d count = Inst.Bin BinOp.Shl Size.S64 d (Operand.Reg count) (Operand.Imm 2)
+scaled Width.W64 d count = Inst.Bin BinOp.Shl Size.S64 d (Operand.Reg count) (Operand.Imm 3)
 
--- From c, in registers from n on, a fill of least to most bytes is done, and the code goes to the
--- block next.
-abbrev pub Fills : Fill → Option Both → ℕ → ℕ → ℕ → ℕ → Graph → Code → Type 0
-Fills v p n least most next G c =
-    Named v n
-    → (c' : Code) → get_elem? G.blocks next ≡ some c'
-    → (area : ℕ) (ρ : Regs) (m : Mem) (b : ℕ) → least ≤ ρ v.len.id
-    → ρ v.len.id ≤ most
-    → Room m (ρ v.to.id) (ρ v.len.id)
-    → Spread (operand ρ v.word) b
-    → Holding p n ρ b
-    → Flows G (Stands c' n ρ area λ ρ'. Filled m b (ρ v.to.id) (ρ v.len.id)) (state c ρ area) m
+abbrev pub sizing : Loop → Reg → Reg → Reg → Reg → Reg → List Line → List Line
+sizing l count dst span last done rest =
+    first_of l dst l.to
+    ∷ plain (scaled l.w span count)
+    ∷ wide BinOp.Sub last span (Operand.Imm 16)
+    ∷ move done (Operand.Imm 0)
+    ∷ rest
 
-abbrev pub at_disp : Addr → ℕ → Addr
-at_disp a d = record { base = a.base; index = a.index; disp = pos d }
+-- a - b is tested against the length
+abbrev pub far : Loop → Reg → Reg → Reg → Reg → ℕ → Code
+far l gap a b span next = ([ wide BinOp.Sub gap a (Operand.Reg b) ],
+    branch (words Cond.Uge gap (Operand.Reg span)) next l.head)
 
-abbrev pub stored : Width → Addr → ℕ → Operand → Line
-stored w a d x = plain (Inst.Store w (at_disp a d) x)
+abbrev pub spreading : Operand → Reg → Reg → Reg → Reg → ℕ → Code
+spreading v whole low unit word next = ([ move whole v, wide BinOp.And low whole (Operand.Imm 255),
+      move unit (Operand.Imm ones), wide BinOp.Mul word low (Operand.Reg unit) ],
+    jump next)
 
--- k vectors from a on
-abbrev pub pairs : Addr → Both → ℕ → List Line
-pairs a p zero = []
-pairs a p (suc k) =
-    pairs a p k
-    ++ stored Width.W64 a (16 * k) (Operand.Reg p.low)
-      ∷ stored Width.W64 a (16 * k + 8) (Operand.Reg p.high)
-      ∷ []
+abbrev pub rereading : Addr → Reg → Reg → Reg → ℕ → Code
+rereading from low unit word next = ([ plain (Inst.Load Width.W8 low from),
+      move unit (Operand.Imm ones), wide BinOp.Mul word low (Operand.Reg unit) ],
+    jump next)
 
--- Where all but the last k vectors are written, the code c writes those and goes to the block next.
-abbrev pub Ending : Fill → Both → Reg → ℕ → ℕ → Graph → Code → Type 0
-Ending v p last k next G c =
-    (c' : Code)
-    → get_elem? G.blocks next ≡ some c'
-    → (area len hi b n : ℕ) (ρ : Regs) (m₀ m : Mem) → 16 * k ≤ len
-    → ρ last.id ≡ len - 16 * k
-    → Room m₀ (ρ v.to.id) len
-    → Spread (ρ p.low.id) b
-    → Spread (ρ p.high.id) b
-    → len - 16 * k ≤ hi
-    → hi ≤ len
-    → Filled m₀ b (ρ v.to.id) hi m
-    → Flows G (Stands c' n ρ area λ ρ'. Filled m₀ b (ρ v.to.id) len) (state c ρ area) m
+-- The code c, in registers from r on, makes ready for the pieces and goes to body.
+abbrev pub Prepares : Graph → Loop → Source → Reg → Reg → ℕ → ℕ → Made → Code → Type 0
+Prepares G l (loaded from d) dst span r body (filled x) c = ⊥
+Prepares G l (byte v) dst span r body (copied x) c = ⊥
+Prepares G l (loaded from d) dst span r body (copied x) c =
+    (up down : Reg) × (second : ℕ) × (r ≤ x.id)
+    × (x.id < up.id)
+    × (x.id < down.id)
+    × (c ≡ (first_of l x from ∷ (far l up dst x span second).0, (far l up dst x span second).1))
+    × (get_elem? G.blocks second ≡ some (far l down x dst span body))
+Prepares G l (byte v) dst span r body (filled x) c =
+    (whole low unit : Reg) × (r ≤ whole.id)
+    × (r ≤ low.id)
+    × (low.id < unit.id)
+    × (r ≤ x.id)
+    × (c ≡ spreading v whole low unit x body)
+Prepares G l (again from d) dst span r body (copied x) c = ⊥
+Prepares G l (again from d) dst span r body (filled x) c =
+    (low unit : Reg) × (r ≤ low.id)
+    × (low.id < unit.id)
+    × (r ≤ x.id)
+    × (c ≡ rereading from low unit x body)
 
--- the lines make x a word of the lowest byte of v
-abbrev pub Worded : Func → Func → Operand → Operand → Type 0
-Worded o o' v x =
-    (ls : List Line) × Lines o o' ls
-    × (Whole o'
-        → Early x o'.nregs
-          × ((G : Graph) (c : Code) (area : ℕ) (ρ : Regs) (m : Mem)
-              → Flows G
-                  (Stands c o.nregs ρ area
-                    λ ρ' m'. (m' ≡ m) × Spread (operand ρ' x) (operand ρ v % 256))
-                  (state (ls ++ c.0, c.1) ρ area) m))
+-- what the loop's lines read of the source's registers
+abbrev pub Reads : (ℕ → Bool) → Loop → Source → Type 0
+Reads old l (loaded from d) =
+    (area : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → first l area ρ from ≡ first l area ρ' from
+Reads old l (byte v) = (ρ ρ' : Regs) → Agree old ρ ρ' → operand ρ v ≡ operand ρ' v
+Reads old l (again from d) =
+    (area : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → address area ρ from ≡ address area ρ' from
+
+pub record Known (old : ℕ → Bool) (l : Loop) : Type 0 where
+  pub phi : Passes (old l.phi.id)
+  pub end : (ρ ρ' : Regs) → Agree old ρ ρ' → operand ρ l.end ≡ operand ρ' l.end
+  pub to : (area : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → address area ρ l.to ≡ address area ρ' l.to
+  pub first_to :
+      (area : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → first l area ρ l.to ≡ first l area ρ' l.to
+  pub source : Reads old l l.source
+
+-- the target's blocks, and its registers, which are numbered from base on
+pub record Widened (G : Graph) (l : Loop) (base : ℕ) (end count dst span last done : Reg)
+    (made : Made) (big : Bool) (ready body later : ℕ) : Type 0 where
+  pub rising :
+      (base ≤ end.id)
+      × (end.id < count.id)
+      × (count.id < dst.id)
+      × (dst.id < span.id)
+      × (span.id < last.id)
+      × (last.id < done.id)
+  pub rest : Code
+  pub at_ready : get_elem? G.blocks ready ≡ some (sizing l count dst span last done rest.0, rest.1)
+  pub prepares : Prepares G l l.source dst span (done.id + 1) body made rest
+  pub beyond : (done.id < later) × ((made_reg made).id < later)
+  pub at_body : Holds G body (
+      ByLength l later
+        (record { end = end; dst = dst; span = span; last = last; done = done })
+        made big body)
+
+-- Where the counter is `begin`, one line copies: the test of the counter, the tests of where the
+-- ranges lie, and the line.
+abbrev pub at_begin : Loop → ℕ → ℕ → Code
+at_begin l begin begun = ([], branch (words Cond.Eq l.phi (Operand.Imm begin)) begun l.head)
+
+abbrev pub clearing : Loop → Addr → Reg → Reg → Reg → Reg → Reg → ℕ → ℕ → Code
+clearing l from end dst x span gap len clear =
+    (move end l.end
+        ∷ first_of l dst l.to
+        ∷ first_of l x from
+        ∷ move span (Operand.Imm len)
+        ∷ (far l gap dst x span clear).0,
+      (far l gap dst x span clear).1)
+
+abbrev pub OneLine : Loop → ℕ → Addr → ℕ → Graph → Code → Type 0
+OneLine l r from len G c =
+    (end dst x span gap : Reg) × (clear : ℕ) × ((r ≤ end.id)
+      × (end.id < dst.id)
+      × (dst.id < x.id)
+      × (x.id < span.id)
+      × (span.id < gap.id))
+    × (c ≡ clearing l from end dst x span gap len clear)
+    × (get_elem? G.blocks clear ≡ some (line_code l end dst x len))
+
+abbrev pub AtBegin : Loop → ℕ → Addr → ℕ → ℕ → Graph → Code → Type 0
+AtBegin l r from begin len G c =
+    (begun : ℕ) × (c ≡ at_begin l begin begun) × Holds G begun (OneLine l r from len)
+
+-- the loop, from its counter at `begin`, copies len bytes from `from` in two turns or more
+pub record Once (l : Loop) (from : Addr) (begin len : ℕ) : Type 0 where
+  pub into : Reg
+  pub loads : l.source ≡ loaded from into
+  pub stop : ℕ
+  pub ends : l.end ≡ Operand.Imm stop
+  pub turns : begin + 2 ≤ stop
+  pub near : stop ≤ 64
+  pub counted : len ≡ (stop - begin) * size l
+  pub short : len ≤ 64
+
+enough : (w : Width) (c : ℕ)
+    → fewest w ≤ c
+    → (2 ≤ c) × (4 ≤ c * bytes (width w)) × (w ≢ Width.W8 → 16 ≤ c * bytes (width w))
+enough Width.W8 c h = (omega, omega, λ other. absurd (other refl))
+enough Width.W16 c h = (omega, omega, λ other. omega)
+enough Width.W32 c h = (omega, omega, λ other. omega)
+enough Width.W64 c h = (omega, omega, λ other. omega)
+
+scales : (w : Width) (area : ℕ) (ρ : Regs) (m : Mem) (d count : Reg) (c : ℕ)
+    → ρ count.id ≡ c
+    → c < 2 ^ 64
+    → effect area ρ m (scaled w d count) ≡ some (set d.id (c * bytes (width w) % 2 ^ 64))
+unfolding effect bin
+scales Width.W8 area ρ m d count c is word = ap (λ (z : ℕ). some (set d.id z)) (is ∙ omega)
+scales Width.W16 area ρ m d count c is word = ap (λ (z : ℕ). some (set d.id z)) (rw is omega)
+scales Width.W32 area ρ m d count c is word = ap (λ (z : ℕ). some (set d.id z)) (rw is omega)
+scales Width.W64 area ρ m d count c is word = ap (λ (z : ℕ). some (set d.id z)) (rw is omega)
+
+small_least : (w : Width) → fewest w ≤ 16
+small_least Width.W8 = omega
+small_least Width.W16 = omega
+small_least Width.W32 = omega
+small_least Width.W64 = omega
+
+pub spread : (c k : ℕ) → c < 256 → k < 8 → c * ones % 2 ^ 64 / 256 ^ k % 256 ≡ c
+spread c zero small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 0 ≡ c * 0x0101010101010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 0 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc zero) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 1 ≡ c * 0x01010101010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 1 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc zero)) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 2 ≡ c * 0x010101010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 2 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc zero))) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 3 ≡ c * 0x0101010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 3 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc (suc zero)))) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 4 ≡ c * 0x01010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 4 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc (suc (suc zero))))) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 5 ≡ c * 0x010101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 5 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc (suc (suc (suc zero)))))) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 6 ≡ c * 0x0101 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 6 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc (suc (suc (suc (suc zero))))))) small low =
+    let whole : c * ones % 2 ^ 64 ≡ c * ones = omega in
+    let part : c * ones / 256 ^ 7 ≡ c * 0x01 = omega in
+    ap (λ (x : ℕ). x / 256 ^ 7 % 256) whole ∙ ap (λ (x : ℕ). x % 256) part ∙ omega
+spread c (suc (suc (suc (suc (suc (suc (suc (suc k)))))))) small low = absurd omega
+
+Load-one : (at : ℕ → ℕ) (a : ℕ) → load_bytes at 1 a ≡ at a
+unfolding load_bytes
+Load-one at a = omega
+
+below_word : (area : ℕ) (ρ : Regs) (a : Addr) → address area ρ a < 2 ^ 64
+unfolding address
+below_word area ρ a = omega

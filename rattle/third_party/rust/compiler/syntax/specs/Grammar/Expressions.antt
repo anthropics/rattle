@@ -1,307 +1,363 @@
 -- Modified by Anthropic, 2026-12-14
 
--- The grammar of expressions, statements, blocks and clauses.
+-- The part of `Productions` that reads expressions, statements and blocks.
 from Prim.Native.Nat use ℕ, ◌+◌
-from Prim.Native.String use String
-from Rattle.base.specs.Text use Text
-from Rattle.syntax.specs.Ast use Ast, Sort, name_path
-from Rattle.syntax.specs.Grammar.Patterns use
-    alternative, at_fields_end, at_range, is_inclusive, pat
-from Rattle.syntax.specs.Grammar.Types use block_like, expr, operand, path, segment, type
-from Rattle.syntax.specs.Grammar.Words use
-    antt, at_literal, at_path, at_plain_path, borrow_access, const_or_mut, hinted, hints,
-    identifier, lifetime
-from Rattle.syntax.specs.Input use Input, front
-from Rattle.syntax.specs.ItemText use item_len
+from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
+from Rattle.syntax.specs.Internal.Productions.Patterns use alternative, pattern
+from Rattle.syntax.specs.Internal.Steps use
+    Mark, Nested, Rule, absent, after, braced_antt, close, comma, eat, expect, fail, group, hints,
+    item_text, keep, keep_word, macro_call, marked, nested, node, nothing, optional, optional_token,
+    repeat, skip, skip_byte, skip_hints, token, while, with_next, ◌>>◌, ◌⇒◌, ◌∣◌
+from Rattle.syntax.specs.Internal.Tests use
+    at_block, at_block_like, at_clause, at_expression_end, at_item, at_literal, at_path,
+    at_plain_path, at_prove, at_range, at_suffix
+from Rattle.syntax.specs.Internal.TypeProductions use
+    annotation, binary, block_like, borrow_access, const_or_mut, expression, path, result_type,
+    segment, ty
 from Rattle.syntax.specs.Lookahead use
-    Test, at, at_block, at_clause, at_list_end, at_word, closure_is_second, holds, next, non,
-    second, second_is, starts_braced_call, ◌and◌, ◌or◌
-from Rattle.syntax.specs.Notation use
-    Rule, any_token, bytes, chain, fail, flag, fragment, group, is, its_kind, just, list,
-    maybe_token, measured, only_if, optional, separator, token, until, when, while, with_next, ◌<·◌,
-    ◌>>=◌, ◌~◌, ◌·◌, ◌⇒◌, ◌∣◌
+    at, at_last_byte, at_list_end, at_word, closure_is_second, holds, non, second_is,
+    starts_braced_call, ◌and◌, ◌or◌
 from Rattle.syntax.specs.Operators use at_operator, at_second_comparison, precedence
 from Rattle.syntax.specs.TheConstants use
     operator-ASSIGNMENT as ASSIGNMENT, operator-CAST as CAST, operator-COMPARISON as COMPARISON,
     operator-PREFIX as PREFIX, operator-RANGE as RANGE
-from Rattle.syntax.specs.Tokens use word_end
 from Rattle.syntax.types use
-    CloseBrace, CloseFragment, End, Identifier, Lifetime, Number, OpenBlock, OpenBlockLike,
-    OpenExpression, Quoted
+    And, AndAnd, Arrow, Async, Await, Bang, Break, CloseBrace, CloseBracket, CloseFragment,
+    CloseParen, Colon, ColonColon, Comma, Const, Continue, Do, Dot, DotDot, Else, Eq, FatArrow, For,
+    Ghost, Identifier, If, In, Let, Lifetime, Loop, Match, Minus, Move, Mut, Number, OpenBlockLike,
+    OpenBrace, OpenBracket, OpenExpression, OpenParen, Or, OrOr, Pound, Question, Quoted, Return,
+    Semicolon, Star, Underscore, Unsafe, While, form-Form as Form, token-TokenKind as TokenKind
 from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
 from RattleLemmas.Text use codes
 from native.Bool use leb
 from std.Bool use Bool, false, true
-from std.Option use none as None, some as Some
 
--- Operators, statements and blocks
+unfoldable pub condition : Rule
+condition = binary ASSIGNMENT false
 
-abbrev pub condition : Rule (Ast Sort.expr)
-condition = operand ASSIGNMENT false
+unfoldable pub no_suffix : Rule
+no_suffix = at Dot or at Question or at OpenBracket or at OpenParen ⇒ fail ∣ nothing
 
-abbrev pub at_const_block : Test
-at_const_block = next "const" and (second "{" or second_is OpenBlock)
+unfoldable pub optional_operand : (lowest : ℕ) (structs : Bool) → Rule
+optional_operand lowest structs =
+    at_expression_end or non (holds structs) and at OpenBrace ⇒ absent ∣ binary lowest structs
 
-abbrev pub at_block_like : Test
-at_block_like =
-    at_block
-    or at OpenBlockLike
-    or next "if"
-    or next "match"
-    or next "while"
-    or next "loop"
-    or next "for"
-    or next "unsafe"
-    or next "do"
-    or at_const_block
-    or at Lifetime
+abbrev pub range_end : (start : Mark) → Rule
+range_end start = close start Form.Range >> (at_operator ASSIGNMENT ⇒ fail ∣ nothing)
 
-abbrev pub at_suffix : Test
-at_suffix = next "(" or next "[" or next "?" or next "."
+unfoldable pub range : (start : Mark) (structs : Bool) → Rule
+range start structs = keep >> optional_operand (RANGE + 1) structs >> range_end start
 
-unfoldable pub suffix : (left : Ast Sort.expr) → Rule (Ast Sort.expr)
-suffix left =
-    "." ⇒ (
-      "await" ⇒ is (Ast.await left)
-      ∣ when (at Number) (is (Ast.field left) · bytes λ input. word_end (front input) 0)
-      ∣ when (second "(" or second "::")
-          (is (Ast.method_call left) · segment false ~ "(" · list expr ")")
-      ∣ is (Ast.field left) · identifier)
-    ∣ "?" ⇒ is (Ast.try left)
-    ∣ "[" ⇒ is (Ast.index left) · expr ~ "]"
-    ∣ is (Ast.call left) <· any_token · list expr ")"
+abbrev pub cast_end : (start : Mark) → Rule
+cast_end start = close start Form.Cast >> no_suffix
 
-abbrev pub maybe_operand : (lowest : ℕ) (structs : Bool) → Rule (Ast (Sort.maybe Sort.expr))
-maybe_operand lowest structs =
-    when
-      (next ";"
-        or next ","
-        or next ")"
-        or next "]"
-        or next "}"
-        or at CloseFragment
-        or next "=>"
-        or at End
-        or non (holds structs) and next "{")
-      (is Ast.none)
-    ∣ is Ast.some · operand lowest structs
+abbrev pub binary_end : (start : Mark) (tightness : ℕ) → Rule
+binary_end start tightness =
+    close start Form.Binary >> (at_second_comparison tightness ⇒ fail ∣ nothing)
 
-abbrev pub range : (structs : Bool) (start : Ast (Sort.maybe Sort.expr)) → Rule (Ast Sort.expr)
-range structs start =
-    is (Ast.range start)
-    · is_inclusive
-    · maybe_operand (RANGE + 1) structs
-    <· only_if (non (at_operator ASSIGNMENT))
-
--- Only assignments group to the right.
-unfoldable pub operator : (structs : Bool) (left : Ast Sort.expr) → Rule (Ast Sort.expr)
-operator structs left = with_next λ kind.
+unfoldable pub operator : (start : Mark) (structs : Bool) → Rule
+operator start structs = with_next λ kind.
     let tightness = precedence kind in
-    when (holds (leb CAST tightness))
-      (is (Ast.cast left) <· any_token · type <· only_if (non at_suffix))
-    ∣ when (holds (tightness == RANGE)) (range structs (Ast.some left))
-    ∣ is (Ast.binary left)
-      · its_kind
-      · operand (if tightness == ASSIGNMENT then tightness else tightness + 1) structs
-      <· only_if (non (at_second_comparison tightness))
+    holds (leb CAST tightness) ⇒ skip >> ty >> cast_end start
+    ∣ holds (tightness == RANGE) ⇒ range start structs
+    ∣ keep
+      >> binary (if tightness == ASSIGNMENT then tightness else tightness + 1) structs
+      >> binary_end start tightness
 
-abbrev pub at_end : (end : String) → Rule Text
-at_end end = only_if (next end or at_list_end CloseBrace)
+abbrev pub operators_up_to : (limit : ℕ) (start : Mark) (lowest : ℕ) (structs : Bool) → Rule
+operators_up_to limit start lowest structs =
+    repeat limit (non (at_operator lowest)) (operator start structs)
 
--- A statement or an arm ends at a block's `}`, unless a `.` or a `?` follows.
-abbrev pub after_block : (end : String) → Ast Sort.expr → Rule (Ast Sort.expr)
-after_block end it =
-    when (next "." or next "?")
-      ((chain at_suffix suffix it >>= chain (at_operator ASSIGNMENT) (operator true)) <· at_end end)
-    ∣ is it
+abbrev pub operators : (start : Mark) (lowest : ℕ) (structs : Bool) → Rule
+operators = operators_up_to MAX_FILE_BYTES
 
-abbrev pub ended_by : (end : String) → Rule (Ast Sort.expr)
-ended_by end = when at_block_like (block_like >>= after_block end) ∣ expr <· at_end end
+unfoldable pub borrow : (structs : Bool) → Rule
+borrow structs = marked λ start.
+    skip_byte
+    >> (at_word (codes "raw") and (second_is Const or second_is Mut)
+          ⇒ skip >> const_or_mut >> binary PREFIX structs >> close start Form.RawBorrow
+        ∣ borrow_access >> binary PREFIX structs >> close start Form.Borrow)
 
-abbrev pub macro_call : {A : Type 0} → (Ast Sort.path → Input → A) → Rule A
-macro_call form = is form · path false ~ "!" · group
+unfoldable pub prove : Rule
+prove = node Form.GhostMacro (keep >> skip >> braced_antt)
 
-abbrev pub at_macro_rules : Test
-at_macro_rules = at_word (codes "macro_rules") and second "!"
+abbrev pub expressions_up_to : (limit : ℕ) (closer : TokenKind) → Rule
+expressions_up_to limit closer = repeat limit (at_list_end closer) (expression >> comma closer)
 
-abbrev pub at_prove : Test
-at_prove = at_word (codes "prove") and second "!"
+abbrev pub expressions : (closer : TokenKind) → Rule
+expressions = expressions_up_to MAX_FILE_BYTES
 
-abbrev pub prove : Rule (Ast Sort.expr)
-prove = is Ast.ghost_macro · (is name_path · any_token) <· any_token · antt
+unfoldable pub expression_list : (closer : TokenKind) → Rule
+expression_list closer = node Form.List (skip >> expressions closer >> expect closer)
 
-abbrev pub at_asm : Test
-at_asm = at_word (codes "asm") and second "fn"
+unfoldable pub field_value : Rule
+field_value = marked λ start.
+    at Number ⇒ keep >> expect Colon >> expression >> close start Form.FieldValue
+    ∣ token Identifier >> (after Colon (expression >> close start Form.FieldValue) ∣ nothing)
 
-abbrev pub at_item : Test
-at_item =
-    next "#"
-    or next "pub"
-    or next "async" and (second "fn" or second "unsafe")
-    or next "const" and non at_const_block
-    or next "final"
-    or next "unsafe" and non (second "{") and non (second_is OpenBlock)
-    or next "fn"
-    or next "struct"
-    or next "enum"
-    or next "trait"
-    or next "impl"
-    or next "type"
-    or next "static"
-    or next "mod"
-    or next "ghost"
-    or next "use"
-    or next "extern"
-    or at_macro_rules
-    or at_asm
+abbrev pub field_values_up_to : (limit : ℕ) → Rule
+field_values_up_to limit =
+    repeat limit (at_list_end CloseBrace or at DotDot) (hints >> field_value >> comma CloseBrace)
 
-abbrev pub else_block : Rule (Ast (Sort.many Sort.statement))
-else_block = λ inner. inner.else_block
+abbrev pub field_values : Rule
+field_values = field_values_up_to MAX_FILE_BYTES
 
-unfoldable pub statement : Rule (Ast Sort.statement)
-statement =
-    "let" ⇒ is Ast.let_statement
-        · pat
-        · optional ":" type
-        · optional "=" expr
-        · optional "else" else_block
-        ~ ";"
-    ∣ ";" ⇒ is (Ast.evaluate (Ast.tuple Ast.nil) true)
-    ∣ when at_item (is Ast.item_statement · measured item_len)
-    ∣ is Ast.evaluate
-      · (when at_block_like (ended_by ";")
-          ∣ when at_prove prove
-          ∣ when (at_plain_path and starts_braced_call) (macro_call Ast.macro >>= after_block ";")
-          ∣ ended_by ";")
-      · flag ";"
+unfoldable pub field_value_list : Rule
+field_value_list = node Form.List field_values
 
-abbrev pub statements : Rule (Ast (Sort.many Sort.statement))
-statements = just <· token at_block · until (at_list_end CloseBrace) (hinted statement)
+abbrev pub struct_base : Rule
+struct_base = at DotDot and second_is CloseBrace ⇒ expression ∣ optional DotDot expression
 
-unfoldable pub block : Rule (Ast (Sort.many Sort.statement))
-block = statements ~ "}"
+abbrev pub after_value_path : (start : Mark) (structs : Bool) → Rule
+after_value_path start structs =
+    macro_call start Form.Macro
+    ∣ holds structs and at OpenBrace
+      ⇒ skip
+        >> field_value_list
+        >> struct_base
+        >> expect CloseBrace
+        >> close start Form.StructLiteral
+    ∣ nothing
 
-unfoldable pub arm : Rule (Ast Sort.arm)
-arm = is Ast.match_arm · pat · optional "if" expr ~ "=>" · ended_by ","
+unfoldable pub path_expression : (structs : Bool) → Rule
+path_expression structs = marked λ start. path false >> after_value_path start structs
 
-unfoldable pub labeled : Rule (Ast Sort.expr)
-labeled = (when (at Lifetime) (is Some · any_token ~ ":") ∣ is None) >>= λ label.
-    "loop" ⇒ is (Ast.loop label) · block
-    ∣ "while" ⇒ is (Ast.while label) · condition · block
-    ∣ "for" ⇒ is (Ast.for label) · pat ~ "in" · condition · block
-    ∣ is (Ast.labeled label) · block
+abbrev pub tuple_rest : (start : Mark) → Rule
+tuple_rest start =
+    after CloseParen nothing
+    ∣ comma CloseParen >> expressions CloseParen >> expect CloseParen >> close start Form.Tuple
 
-unfoldable pub any_block_like : Rule (Ast Sort.expr)
-any_block_like =
-    when at_block (is Ast.block · block)
-    ∣ "if" ⇒ is Ast.if_else
-        · condition
-        · block
-        · optional "else" (when (next "if" or at_block) block_like ∣ fail)
-    ∣ "match" ⇒ is Ast.match
-        · condition
-        ~ "{"
-        · until (at_list_end CloseBrace) (hinted arm <· flag ",")
-        ~ "}"
-    ∣ "unsafe" ⇒ is Ast.unsafe · block
-    ∣ "do" ⇒ is Ast.do_finally · block <· token (at_word (codes "finally")) · block
-    ∣ fragment OpenBlockLike block_like
-    ∣ "const" ⇒ is Ast.const_block · block
-    ∣ labeled
+unfoldable pub tuple : Rule
+tuple = marked λ start.
+    expect OpenParen
+    >> (at CloseParen ⇒ expect CloseParen >> close start Form.Tuple
+        ∣ expression >> tuple_rest start)
 
--- Other expressions
+abbrev pub array_rest : (start : Mark) → Rule
+array_rest start =
+    after Semicolon (expression >> expect CloseBracket >> close start Form.Repeat)
+    ∣ comma CloseBracket
+      >> expressions CloseBracket
+      >> expect CloseBracket
+      >> close start Form.Array
 
-unfoldable pub field_value : Rule (Ast Sort.field_expr)
-field_value =
-    when (at Number) (is Ast.field_value · any_token ~ ":" · expr)
-    ∣ (identifier >>= λ it. is (Ast.field_value it) · (":" ⇒ expr ∣ is (Ast.named (name_path it))))
+unfoldable pub array : Rule
+array = marked λ start.
+    expect OpenBracket
+    >> (at CloseBracket ⇒ expect CloseBracket >> close start Form.Array
+        ∣ expression >> array_rest start)
 
--- The `..` of `S { a, .. } = s` is read as a range, like that of `(a, ..) = t`.
-abbrev pub struct_base : Rule (Ast (Sort.maybe Sort.expr))
-struct_base = when (next ".." and second "}") (is Ast.some · expr) ∣ optional ".." expr
+unfoldable pub plain_parameter : Rule
+plain_parameter = node Form.Parameter (alternative >> annotation)
 
-unfoldable pub path_expr : (structs : Bool) → Rule (Ast Sort.expr)
-path_expr structs = path false >>= λ it.
-    "!" ⇒ is (Ast.macro it) · group
-    ∣ when (holds structs and next "{") (
-        is (Ast.struct it)
-        ~ "{"
-        · until at_fields_end (hinted field_value <· separator "," (next "}"))
-        · struct_base
-        ~ "}")
-    ∣ is (Ast.named it)
+abbrev pub closure_parameters_up_to : (limit : ℕ) → Rule
+closure_parameters_up_to limit =
+    repeat limit (at_list_end Or) (hints >> plain_parameter >> comma Or)
 
-unfoldable pub clause : Rule (Ast Sort.clause)
-clause =
-    when (next "ghost")
-      (is Ast.contract_clause · any_token · is false · (is Some · identifier) ~ ":" · antt)
-    ∣ when (next "for")
-        (is Ast.contract_clause · any_token · is false · (is Some · token (at Quoted)) · antt)
-    ∣ is Ast.contract_clause · any_token · flag "*" · maybe_token (at Identifier) · antt
+abbrev pub closure_parameters : Rule
+closure_parameters = closure_parameters_up_to MAX_FILE_BYTES
 
-unfoldable pub clauses : Rule (Ast (Sort.many Sort.clause))
+unfoldable pub closure_parameter_list : Rule
+closure_parameter_list =
+    node Form.List (after OrOr nothing ∣ expect Or >> closure_parameters >> expect Or)
+
+unfoldable pub clause : Rule
+clause = node Form.Clause (
+    (at Ghost ⇒ keep >> absent >> token Identifier >> expect Colon
+      ∣ at For ⇒ keep >> absent >> token Quoted
+      ∣ keep >> optional_token Star >> optional_token Identifier)
+    >> braced_antt)
+
+abbrev pub clauses : Rule
 clauses = while at_clause clause
 
-unfoldable pub pattern_parameter : Rule (Ast Sort.parameter)
-pattern_parameter = is Ast.pattern_parameter · alternative · optional ":" type
+unfoldable pub clause_list : Rule
+clause_list = node Form.List clauses
 
-unfoldable pub closure : (structs : Bool) → Rule (Ast Sort.expr)
+unfoldable pub initializer : Rule
+initializer = optional Eq expression
+
+abbrev pub else_block : Rule
+else_block = nested Nested.else_block
+
+abbrev pub let_else : Rule
+let_else = optional Else else_block
+
+unfoldable pub let_statement : Rule
+let_statement =
+    node Form.LetStatement
+      (expect Let >> pattern >> annotation >> initializer >> let_else >> expect Semicolon)
+
+unfoldable pub semicolon : (start : Mark) → Rule
+semicolon start = after Semicolon (close start Form.Statement) ∣ nothing
+
+abbrev pub method_arguments : (start : Mark) → Rule
+method_arguments start =
+    at OpenParen ⇒ expression_list CloseParen >> close start Form.MethodCall ∣ fail
+
+unfoldable pub member : (start : Mark) → Rule
+member start =
+    after Await (close start Form.Await)
+    ∣ at Number ⇒ keep_word >> close start Form.FieldAccess
+    ∣ second_is OpenParen or second_is ColonColon ⇒ segment false >> method_arguments start
+    ∣ token Identifier >> close start Form.FieldAccess
+
+unfoldable pub suffix : (start : Mark) → Rule
+suffix start =
+    after Dot (member start)
+    ∣ after Question (close start Form.Try)
+    ∣ after OpenBracket (expression >> expect CloseBracket >> close start Form.Index)
+    ∣ expression_list CloseParen >> close start Form.Call
+
+abbrev pub suffixes_up_to : (limit : ℕ) (start : Mark) → Rule
+suffixes_up_to limit start = repeat limit (non at_suffix) (suffix start)
+
+abbrev pub suffixes : (start : Mark) → Rule
+suffixes = suffixes_up_to MAX_FILE_BYTES
+
+abbrev pub after_primary_up_to : (limit : ℕ) (start : Mark) (lowest : ℕ) (structs : Bool) → Rule
+after_primary_up_to limit start lowest structs =
+    suffixes_up_to limit start >> operators start lowest structs
+
+abbrev pub after_primary : (start : Mark) (lowest : ℕ) (structs : Bool) → Rule
+after_primary = after_primary_up_to MAX_FILE_BYTES
+
+abbrev pub from : (first : Rule) (lowest : ℕ) (structs : Bool) → Rule
+from first lowest structs = marked λ start. first >> after_primary start lowest structs
+
+unfoldable pub expression_end : (separator : TokenKind) → Rule
+expression_end separator = non (at separator) and non (at_list_end CloseBrace) ⇒ fail ∣ nothing
+
+unfoldable pub after_block_like : (start : Mark) (separator : TokenKind) → Rule
+after_block_like start separator =
+    at Dot or at Question
+      ⇒ suffixes start >> operators start ASSIGNMENT true >> expression_end separator
+    ∣ nothing
+
+unfoldable pub braced_call : Rule
+braced_call = node Form.Macro (path false >> expect Bang >> group)
+
+unfoldable pub statement : Rule
+statement =
+    at Let ⇒ let_statement
+    ∣ at Semicolon ⇒ marked (λ start. close start Form.Tuple >> semicolon start)
+    ∣ at_item ⇒ node Form.ItemStatement item_text
+    ∣ at_block_like ⇒ marked
+        (λ start. block_like >> after_block_like start Semicolon >> semicolon start)
+    ∣ at_prove ⇒ marked (λ start. prove >> semicolon start)
+    ∣ at_plain_path and starts_braced_call
+      ⇒ marked (λ start. braced_call >> after_block_like start Semicolon >> semicolon start)
+    ∣ marked λ start. expression >> expression_end Semicolon >> semicolon start
+
+abbrev pub statements_up_to : (limit : ℕ) → Rule
+statements_up_to limit = repeat limit (at_list_end CloseBrace) (hints >> statement)
+
+abbrev pub statements : Rule
+statements = statements_up_to MAX_FILE_BYTES
+
+abbrev pub open_block : Rule
+open_block = at_block ⇒ skip ∣ fail
+
+unfoldable pub block : Rule
+block = node Form.Block (open_block >> statements >> expect CloseBrace)
+
+abbrev pub closure_body : (structs : Bool) → Rule
+closure_body structs =
+    at Arrow or at_clause ⇒ result_type >> clause_list >> block
+    ∣ absent >> absent >> binary ASSIGNMENT structs
+
+unfoldable pub closure : (structs : Bool) → Rule
 closure structs =
-    is Ast.closure
-      · flag "move"
-      · ("||" ⇒ is Ast.nil ∣ just ~ "|" · list (hinted pattern_parameter) "|")
-    >>= λ head.
-        when (next "->" or at_clause)
-          (is head · optional "->" type · clauses · (is Ast.block · block))
-        ∣ is (head Ast.none Ast.nil) · operand ASSIGNMENT structs
+    node Form.Closure (optional_token Move >> closure_parameter_list >> closure_body structs)
 
-unfoldable pub keyword_expr : (structs : Bool) → Rule (Ast Sort.expr)
-keyword_expr structs =
-    "return" ⇒ is Ast.return · maybe_operand ASSIGNMENT true
-    ∣ "break" ⇒ is Ast.break
-        · lifetime
-        · (when (non (holds structs) and next "{") (is Ast.none) ∣ maybe_operand ASSIGNMENT true)
-    ∣ "continue" ⇒ is Ast.continue · lifetime
-    ∣ "let" ⇒ is Ast.let_test · pat ~ "=" · operand COMPARISON structs
-    ∣ when (next "async" and closure_is_second)
-        (is Ast.async_closure <· any_token · closure structs)
-    ∣ "async" ⇒ is Ast.async · flag "move" · clauses · block
-    ∣ when (next "#")
-        (hints true >>= λ _. when (next "|" or next "||" or next "move") (closure structs) ∣ fail)
+abbrev pub hinted_closure : (structs : Bool) → Rule
+hinted_closure structs = skip_hints true >> (at Or or at OrOr or at Move ⇒ closure structs ∣ fail)
+
+unfoldable pub keyword_expression : (structs : Bool) → Rule
+keyword_expression structs =
+    at Return ⇒ node Form.Return (skip >> optional_operand ASSIGNMENT true)
+    ∣ at Break
+      ⇒ node Form.Break (
+          skip
+          >> optional_token Lifetime
+          >> (non (holds structs) and at OpenBrace ⇒ absent ∣ optional_operand ASSIGNMENT true))
+    ∣ at Continue ⇒ node Form.Continue (skip >> optional_token Lifetime)
+    ∣ at Let ⇒ node Form.Let (skip >> pattern >> expect Eq >> binary COMPARISON structs)
+    ∣ at Async and closure_is_second ⇒ node Form.AsyncClosure (skip >> closure structs)
+    ∣ at Async ⇒ node Form.Async (skip >> optional_token Move >> clause_list >> block)
+    ∣ at Pound ⇒ hinted_closure structs
     ∣ fail
 
-unfoldable pub primary : (structs : Bool) → Rule (Ast Sort.expr)
+unfoldable pub primary : (structs : Bool) → Rule
 primary structs =
-    when at_prove prove
-    ∣ when at_path (path_expr structs)
-    ∣ when at_literal (is Ast.literal · any_token)
-    ∣ when (next "_") (is (λ it. Ast.named (name_path it)) · any_token)
-    ∣ "(" ⇒ (
-        ")" ⇒ is (Ast.tuple Ast.nil)
-        ∣ expr >>= λ first.
-            ")" ⇒ is first ∣ is Ast.tuple · (is (Ast.cons first) ~ "," · list expr ")"))
-    ∣ "[" ⇒ (
-        "]" ⇒ is (Ast.array Ast.nil)
-        ∣ expr >>= λ first.
-            ";" ⇒ is (Ast.repeat first) · expr ~ "]"
-            ∣ is Ast.array · (is (Ast.cons first) <· separator "," (next "]") · list expr "]"))
-    ∣ when at_block_like block_like
-    ∣ when (next "|" or next "||" or next "move") (closure structs)
-    ∣ fragment OpenExpression expr
-    ∣ keyword_expr structs
+    at_prove ⇒ prove
+    ∣ at_path ⇒ path_expression structs
+    ∣ at_literal or at Underscore ⇒ keep
+    ∣ at OpenParen ⇒ tuple
+    ∣ at OpenBracket ⇒ array
+    ∣ at_block_like ⇒ block_like
+    ∣ at Or or at OrOr or at Move ⇒ closure structs
+    ∣ after OpenExpression (expression >> expect CloseFragment)
+    ∣ keyword_expression structs
 
-unfoldable pub borrow : (structs : Bool) → Rule (Ast Sort.expr)
-borrow structs =
-    just
-    <· bytes (λ _. 1)
-    · (when (at_word (codes "raw") and (second "const" or second "mut"))
-          (is Ast.raw_borrow <· any_token · const_or_mut)
-        ∣ is Ast.borrow · borrow_access)
-    · operand PREFIX structs
-
-unfoldable pub unary : (structs : Bool) → Rule (Ast Sort.expr)
+unfoldable pub unary : (structs : Bool) → Rule
 unary structs =
-    when (next "-" or next "!" or next "*") (is Ast.unary · its_kind · operand PREFIX structs)
-    ∣ when (next "&" or next "&&") (borrow structs)
-    ∣ when at_range (range structs Ast.none)
-    ∣ primary structs >>= chain at_suffix suffix
+    at Minus or at Bang or at Star ⇒ node Form.Unary (keep >> binary PREFIX structs)
+    ∣ at And or at AndAnd ⇒ borrow structs
+    ∣ at_range ⇒ marked (λ start. absent >> range start structs)
+    ∣ marked λ start. primary structs >> suffixes start
+
+unfoldable pub whole_body : Rule
+whole_body = node Form.Block (
+    open_block
+    >> statements
+    >> (at CloseBrace and non at_last_byte ⇒ fail ∣ nothing)
+    >> expect CloseBrace)
+
+abbrev pub else_branch : Rule
+else_branch = optional Else (at If or at_block ⇒ block_like ∣ fail)
+
+unfoldable pub if_else : Rule
+if_else = node Form.If (expect If >> condition >> block >> else_branch)
+
+abbrev pub arm_body : Rule
+arm_body =
+    at_block_like ⇒ marked (λ start. block_like >> after_block_like start Comma)
+    ∣ expression >> expression_end Comma
+
+unfoldable pub arm : Rule
+arm = node Form.Arm (pattern >> optional If expression >> expect FatArrow >> arm_body)
+
+abbrev pub arms_up_to : (limit : ℕ) → Rule
+arms_up_to limit = repeat limit (at_list_end CloseBrace) (hints >> arm >> eat Comma)
+
+abbrev pub arms : Rule
+arms = arms_up_to MAX_FILE_BYTES
+
+unfoldable pub arm_list : Rule
+arm_list = node Form.List (expect OpenBrace >> arms >> expect CloseBrace)
+
+abbrev pub loop_label : Rule
+loop_label = at Lifetime ⇒ keep >> expect Colon ∣ absent
+
+unfoldable pub labeled : Rule
+labeled = marked λ start.
+    loop_label
+    >> (after Loop (block >> close start Form.Loop)
+        ∣ after While (condition >> block >> close start Form.While)
+        ∣ after For (pattern >> expect In >> condition >> block >> close start Form.For)
+        ∣ block >> close start Form.Labeled)
+
+abbrev pub finally : Rule
+finally = at_word (codes "finally") ⇒ skip ∣ fail
+
+unfoldable pub any_block_like : Rule
+any_block_like =
+    at_block ⇒ block
+    ∣ at If ⇒ if_else
+    ∣ at Match ⇒ node Form.Match (skip >> condition >> arm_list)
+    ∣ at Unsafe ⇒ node Form.Unsafe (skip >> block)
+    ∣ at Do ⇒ node Form.DoFinally (skip >> block >> finally >> block)
+    ∣ after OpenBlockLike (block_like >> expect CloseFragment)
+    ∣ at Const ⇒ node Form.ConstBlock (skip >> block)
+    ∣ labeled

@@ -1,36 +1,65 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A numeral in hexadecimal, octal or binary, or with `_` between digits (docs/elaborator/s2 §2.1), is the number that it
--- spells, wherever a numeral stands. With no native extension, at a data type shaped like the natural numbers, it is that
--- many successors of zero. Its twin past the bound is reject/core/NumeralInHexadecimalTooLarge.antt.
-data ℕ : Type 0x0 where
+-- An operator may have the part `←` in its name. The print of built text writes a full call of such an operator prefix, `←◌⇢◌ n b` and
+-- `◌←◌ n x`, and a section as it is: in operator form the call would be taken for a nested action where it stands first in a bracket, and for a bind where it is a
+-- statement of a `do` block. The test of the fixtures' prints holds this file to that: each print reads back.
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 0o6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
+abbrev W : Type 0 → Type 1
+W A = (A → Type 0) → Type 0
 
-abbrev three-is : Id ℕ 0b11 (suc (suc (suc zero)))
-three-is = refl
+infixl 1 ◌>>=◌ ◌>>◌
+abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
+m >>= f = λ k. m (λ a. f a k)
 
-abbrev sixteen-is : Id ℕ 0x10 (0o7 + 9)
-sixteen-is = refl
+abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
+m >> n = m >>= (λ _. n)
 
-abbrev separated : Id ℕ 1_0 10
-separated = refl
+abbrev idf : ℕ → ℕ
+idf n = n
 
-abbrev none-is : Id ℕ 0x0 zero
-none-is = refl
+infixr 20 ←◌⇢◌
+abbrev ←◌⇢◌ : ℕ → ℕ → ℕ
+← a ⇢ b = a
 
-abbrev second : ℕ × ℕ → ℕ
-second p = p.0x1
+abbrev alone : ℕ → ℕ
+alone n = ← n ⇢ zero
 
--- where a dimension is expected the numerals that spell 0 and 1 are the interval's endpoints
-abbrev line : 𝕀 → ℕ
-line = λ i. 0b1
+abbrev as-an-argument : ℕ → ℕ
+as-an-argument n = idf (←◌⇢◌ n zero)
 
-abbrev end-is : Id ℕ (line 0x1) 1
-end-is = refl
+abbrev a-section-applied : ℕ → ℕ → ℕ
+a-section-applied b c = (←◌⇢ b) c
+
+abbrev a-section-in-a-let : ℕ → ℕ
+a-section-in-a-let b = let y = (←◌⇢ b) in y zero
+
+infix 4 ◌←◌
+abbrev ◌←◌ : ℕ → ℕ → W ℕ
+◌←◌ a b = λ k. k a
+
+abbrev first-in-a-bracket : ℕ → W ℕ
+first-in-a-bracket n = (n ← n)
+
+abbrev statements : ℕ → W ℕ
+statements n = do
+  x ← (n ← n)
+  (suc n ← x)
+  (n ← x)
+
+infix 4 ◌∙◌←◌
+abbrev ◌∙◌←◌ : ℕ → ℕ → (ℕ → ℕ) → ℕ
+◌∙◌←◌ a b f = f a
+
+-- the last operand reaches as far right as it can, in prefix form too
+abbrev a-λ-at-the-end : ℕ → ℕ
+a-λ-at-the-end n = n ∙ n ← λ x. x
+
+abbrev a-let-at-the-end : ℕ → ℕ
+a-let-at-the-end n = n ∙ n ← let g = idf in g
+
+abbrev under-an-argument : ℕ → ℕ
+under-an-argument n = idf (n ∙ n ← λ x. suc x)

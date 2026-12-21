@@ -1,58 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tables in statics, which the start code fills in.
+-- Functions that have code and no MIR. They have no thunk, so they are only called directly.
 
-from Prim.Native.Nat use ℕ
-from Rattle.object.specs.Contents use pointers_of
-from Rattle.object.specs.Object use Definition, symbol_of
-from Rattle.object.types use
-    contents-Pointer as Pointer, symbol-Symbol as Symbol, symbol-Symbol as Symbols
-from Rattle.runtime.specs.Routines use Hole
-from Rattle.x64_refinement.specs.Internal.Startup use AlwaysFills
-from Rattle.x64_refinement.specs.Internal.Statics use CompiledStatic, tables_in
-from RattleDenotation.Program use Program
-from RattleLanguage.Syntax use Static, StaticId
-from RattleLemmas.Lists use flat_map
-from RattleTables.Requests use Needs
-from RattleTables.Table use IsIn, Item, startup_item
+from Prim.Native.String use String
+from Rattle.assembler.specs.Loaded use IsLoaded, Linked
+from Rattle.assembler.specs.Running use the_processor
+from Rattle.o3_interface.specs.Compiled use X86, host_of
+from Rattle.object.specs.Code use Code
+from Rattle.object.specs.Object use Definition
+from Rattle.object.types use symbol-Symbol as Symbols
+from Rattle.x64_linking.specs.Objects use DefinesCode
+from Rattle.x64_refinement.specs.Host use runner_of
+from RattleDenotation.Program use no_foreign_code
+from RattleFunction.Function use ImplementsOwn
+from RattleInstances.Proofs.Calls.Trees use Foreign, ForeignKeeps
+from RattleLanguage.Syntax use FunctionId
+from RattleTables.Table use function_item
 from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
+from std.List use List
 from std.Logic use ◌⊎◌
-from std.Option use Option, some
+from std.Option use none
 from std.Path use ◌≡◌
 
-abbrev pub hole_for : (id offset addend : ℕ) → Symbol → List Hole
-hole_for id offset addend (Symbols.Shortcut _) =
-    [ record { id = id; offset = offset; slot = addend } ]
-hole_for _ _ _ _ = []
+-- The same as a backend proves of a function that it compiles.
+pub record RunsAsForeign (uses_avx512 : Bool) (foreign : Foreign) (id : FunctionId) (code : Code)
+    : Type 1 where
+  pub runs : (linked : Linked) (x86 : X86 linked)
+      → x86.machine.uses_avx512 ≡ uses_avx512
+      → x86.setting.program.functions id ≡ none
+      → x86.setting.program.foreign ≡ foreign
+      → ¬ (x86.linking.has_thunk id ≡ true)
+      → x86.linking.executable.needs (function_item id) ≡ none
+      → IsLoaded linked (linked.address (Symbols.Function id)) code
+      → ImplementsOwn (the_processor (runner_of (host_of x86))) x86.setting id
 
-abbrev pub holes_among : (id : ℕ) → List Pointer → List Hole
-holes_among id = flat_map λ (it : Pointer). hole_for id it.offset it.addend it.target
-
-abbrev pub holes_at : Symbol → List Pointer → List Hole
-holes_at (Symbols.Static id) pointers = holes_among id pointers
-holes_at _ _ = []
-
-abbrev pub holes_of : List Definition → List Hole
-holes_of = flat_map λ (it : Definition). holes_at (symbol_of it) (pointers_of it.contents)
-
--- `needs` and `has_globals` are the build's choices.
-mod _ (program : Program) (needs : Item → Option Needs) (has_globals : Item → Bool) where
-  pub record CanStart (id : ℕ) : Type 0 where
-    pub own : Needs
-    pub has_needs : needs (startup_item id) ≡ some own
-    pub is_global : has_globals (startup_item id) ≡ true
-    pub fills : AlwaysFills program.declarations own
-
-  -- `holes` is `holes_of` all the definitions.
-  pub record HoldsFills (compiled : StaticId → CompiledStatic) (ids : List ℕ) (holes : List Hole)
-      : Type 0 where
-    pub can_start : (id : ℕ) → IsIn id ids → CanStart id
-    pub has_holders : (hole : Hole)
-        → IsIn hole holes
-        → IsIn hole.id ids × (item : Static) × IsIn item program.statics × (item.id ≡ hole.id)
-    pub has_needs : (item : Static)
-        → IsIn item program.statics
-        → (needs (startup_item item.id) ≡ some (compiled item.id).needs)
-          ⊎ (tables_in (compiled item.id).written ≡ [])
+pub record HoldsForeign (uses_avx512 : Bool) (foreign : Foreign) (definitions : List Definition)
+    : Type 1 where
+  pub each : (id : FunctionId)
+      → (foreign id ≡ no_foreign_code id)
+        ⊎ ((it : DefinesCode definitions (Symbols.Function id)) × RunsAsForeign uses_avx512 foreign
+              id it.code)
+  pub makes_no_system_call : (may_call : String → Bool) → ForeignKeeps may_call foreign

@@ -1,55 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `SemiRingCat`.
+-- What the library has under `Semiconj`.
 
-pub from mathlib.Algebra.Category.Ring.Basic use SemiRingCat
-pub from mathlib.Algebra.Category.Ring.Basic.SemiRingCat use
-    ForgetObjEqCoe, Hom, category, coded, coe_of, comp_apply, concrete_category,
-    forget_reflect_isos, forget₂-AddCommMonCat-map, forget₂-MonCat-map,
-    has_forget_to_add_comm_mon_cat, has_forget_to_mon_cat, hom-comp, hom-id, hom-inv_apply,
-    hom-of_hom, hom_ext, hom_ext_iff, id_apply, inhabited, inv-hom_apply, of, of_carrier, of_hom,
-    of_hom-comp, of_hom-hom, of_hom-id, of_hom_apply, semiring_obj_forget_ring_hom_carrier
-unfoldable pub from mathlib.Algebra.Category.Ring.Basic.SemiRingCat use
-    ForgetObjEqCoeᵖ, carrier-coded, carrier-unwrap, carrier-wrap
-pub from mathlib.Algebra.Category.Ring.Limits.SemiRingCat use
-    forget_preserves_limits, forget_preserves_limits_of_size, forget₂_add_comm_mon_preserves_limits,
-    forget₂_add_comm_mon_preserves_limits_of_size, forget₂_mon_preserves_limits,
-    forget₂_mon_preserves_limits_of_size, has_limit, has_limits, has_limits_of_shape,
-    has_limits_of_size, limit_semiring, sections_semiring, semiring_obj
-unfoldable pub from mathlib.Algebra.Category.Ring.Limits.SemiRingCat use
-    forget₂_add_comm_mon_preserves_limits_aux, forget₂_mon_preserves_limits_aux, limit_π_ring_hom,
-    sections_subsemiring
-pub mod FilteredColimits where
-  pub from mathlib.Algebra.Category.Ring.FilteredColimits.SemiRingCat.FilteredColimits use
-      R, colimit, colimit_cocone, colimit_cocone_is_colimit-desc_add_monoid_hom-quot_mk,
-      colimit_cocone_is_colimit-desc_monoid_hom-quot_mk,
-      colimit_cocone_is_colimit-desc_monoid_hom_apply_eq, colimit_semiring,
-      forget_preserves_filtered_colimits, forget₂_mon_preserves_filtered_colimits, semiring_obj
-  unfoldable pub from mathlib.Algebra.Category.Ring.FilteredColimits.SemiRingCat.FilteredColimits use
-      colimit_cocone_is_colimit, colimit_cocone_is_colimit-desc_add_monoid_hom,
-      colimit_cocone_is_colimit-desc_monoid_hom
-pub mod ForgetObjEqCoe where
-  pub from mathlib.Algebra.Category.Ring.Basic.SemiRingCat.ForgetObjEqCoe use fold, «unfold»
-pub mod HasLimits where
-  pub from mathlib.Algebra.Category.Ring.Limits.SemiRingCat.HasLimits use limit_cone
-  unfoldable pub from mathlib.Algebra.Category.Ring.Limits.SemiRingCat.HasLimits use
-      limit_cone_is_limit
-pub mod Hom where
-  pub from mathlib.Algebra.Category.Ring.Basic.SemiRingCat.Hom use coded, ext, ext_iff, hom
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.Ring.Basic.SemiRingCat.forget₂-AddCommMonCat-map,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.forget₂-MonCat-map,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.hom-comp,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.hom-id,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.of_hom-comp,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.of_hom-hom,
-    mathlib.Algebra.Category.Ring.Basic.SemiRingCat.of_hom-id)
-
-pub ruleset unmarked =
-    (mathlib.Algebra.Category.Ring.FilteredColimits.SemiRingCat.FilteredColimits.colimit_semiring,
-      mathlib.Algebra.Category.Ring.FilteredColimits.SemiRingCat.FilteredColimits.semiring_obj,
-      mathlib.Algebra.Category.Ring.Limits.SemiRingCat.limit_semiring,
-      mathlib.Algebra.Category.Ring.Limits.SemiRingCat.sections_semiring,
-      mathlib.Algebra.Category.Ring.Limits.SemiRingCat.semiring_obj)
+pub from mathlib.Data.Finset.Image.Semiconj use Finset-image, Finset-map
+pub from mathlib.Data.Prod.Basic.Semiconj use swap-map
+pub from mathlib.Data.Set.Function.Semiconj use
+    BijOn-image, BijOn-range, InjOn-image, InjOn-preimage, InjOn-range, MapsTo-image,
+    MapsTo-image_right, MapsTo-preimage, MapsTo-range, SurjOn-image, SurjOn-range
+pub from mathlib.Data.Set.Image.Semiconj use Set-image
+pub from mathlib.Dynamics.FixedPoints.Basic.Semiconj use MapsTo-fixed_points
+pub from mathlib.Dynamics.PeriodicPts.Defs.Semiconj use MapsTo-periodic_pts, MapsTo-pts_of_period
+pub from mathlib.Dynamics.TopologicalEntropy.DynamicalEntourage.Semiconj use preimage-dyn_entourage
+pub from mathlib.Logic.Function.Conjugate use Semiconj
+pub from mathlib.Logic.Function.Conjugate.Semiconj use
+    Option-map, commute, comp-eq, comp_left, comp_right, eq, fold, id_left, id_right, iff_comp-eq,
+    inverse_left, inverses_right, trans, «unfold»
+pub from mathlib.Logic.Function.Iterate.Semiconj use iterate_left, iterate_right
+pub from mathlib.Order.Filter.Map.Semiconj use Filter-comap, Filter-map
+pub from mathlib.Order.SemiconjSup.Semiconj use of_IsLub, symm_adjoint

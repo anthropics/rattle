@@ -1,85 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Items that Low doesn't see.
+-- Blocks are finitely many, so their quiet steps have a bound.
 
-from Prim.Native.Nat use suc, ℕ, ◌≤◌
-from Rattle.ids.types use Label
-from Rattle.o3_emission.specs.Internal.Holds use Does, Holds
-from Rattle.o3_emission.specs.Internal.Setup use AreMatched, Setup, frame, layout, low, seen
-from Rattle.o3_emission.specs.Lemmas.Quiet use IsAt, Moves, jumps, passes_label
-from Rattle.o3_emission.specs.Lemmas.Runs use
-    performs_after, performs_below, performs_then, runs_then
-from Rattle.o3_interface.specs.Emitted use Performs, Runs
-from Rattle.o3_interface.specs.Frame use AvoidsSpills
-from Rattle.o3_interface.specs.Held use Held
-from Rattle.wide_low.specs.Meaning use step
-from Rattle.wide_run.specs.Run use Bytes
-from Rattle.wide_x64_low.specs.Low use LowEnd, LowInst, Regs
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.o3_emission.specs.Internal.Measure use steps
+from Rattle.o3_emission.specs.Internal.Setup use IsLight, IsWeight
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_x64_low.specs.Low use Graph
 from Rattle.x64_asm.types use Item
-from Rattle.x64_layout_theory.specs.Laid use Item_at
-from Rattle.x86_processor.specs.Instruction use Registers
-from RattleFunction.Processor use Cpu
-from std.Bool use Bool
+from Rattle.x64_layout_theory.specs.Laid use Laid
+from RattleLanguage.Proofs.Options use index_in_bounds
+from native.Decide use ℕ_discrete
+from native.List use length
+from native.Nat use mul-le-mul_left, mul-suc
 from std.List use List
-from std.Path use ◌≡◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- Low's step may be performed by the code that the processor moves to.
-pub performs_there :
-    (it : Setup) {other : ℕ} {lines : List LowInst} {end : LowEnd} (j rank : ℕ) (registers : Regs)
-    (first : ℕ → ℕ) (bytes : Bytes) (cpu : Cpu Registers) (held : Held)
-    → Does it j lines end other
-    → AreMatched it lines
-    → AvoidsSpills (frame it) held
-    → ((readable writable : ℕ → Bool) → Moves it registers first bytes readable writable cpu j)
-    → Performs
-        (frame it)
-        (low it)
-        (Holds it)
-        rank held bytes cpu
-        (step it.places it.function lines end registers first (seen it held bytes))
-performs_there it {other} _ rank registers first bytes cpu held rest matched avoids moves =
-    performs_after (frame it) (low it) (Holds it) held bytes _ rank other cpu λ readable writable _.
-      runs_then (moves readable writable) λ _ later _ (moved, (new, still, there)).
-        Runs.arrives
-          (moved, rest.out registers first bytes new later held matched still there avoids)
+-- Finitely many bounds have a common one.
+common_bound : (Bounds : (index bound : ℕ) → Type 0)
+    → ((index bound more : ℕ) → bound ≤ more → Bounds index bound → Bounds index more)
+    → ((index : ℕ) → (bound : ℕ) × Bounds index bound)
+    → (count : ℕ) → (bound : ℕ) × ((index : ℕ) → index < count → Bounds index bound)
+common_bound _ _ _ zero = (0, λ _ never. absurd omega)
+common_bound Bounds grows each (suc count) =
+    let (earlier, are_bound) = common_bound Bounds grows each count in
+    let (last, is_bound) = each count in
+    (max earlier last,
+      λ index below. elim (ℕ_discrete index count) [
+        | yes same ↦
+            subst⁻¹ (λ it. Bounds it (max earlier last)) same (grows count last _ omega is_bound)
+        | no other ↦ grows index earlier _ omega (are_bound index omega)
+      ])
 
-mod _ (it : Setup) {i rank other : ℕ} {lines : List LowInst} {end : LowEnd} where
-  pub label_does : {label : Label}
-      → Item_at it.items i (Item.Here label)
-      → other ≤ rank
-      → Does it (suc i) lines end other
-      → Does it i lines end rank
-  label_does item lower rest = record {
-    out = λ registers first bytes core cpu held matched tracks shown avoids.
-        performs_below (frame it) (low it) (Holds it) held bytes _ rank other cpu lower (
-          performs_then (frame it) (low it) (Holds it) held bytes _ other cpu λ readable writable _.
-            runs_then
-              (passes_label it registers first bytes readable writable cpu i item
-                (core, tracks, shown))
-              λ _ later _ (new, still, there).
-                Runs.arrives
-                  (rest.out registers first bytes new later held matched still there avoids));
-  }
+mod _ {places : ℕ → Places} {function : Graph} {items : List Item} {size : ℕ}
+    (laid : Laid places function items size) where
+  abbrev Bounds : (block weight : ℕ) → Type 0
+  Bounds block weight = (i : ℕ) → laid.home block ≡ some i → IsLight laid block weight i
 
-  moved_does : (j : ℕ)
-      → ((registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (readable writable : ℕ → Bool)
-            (cpu : Cpu Registers)
-          → IsAt it registers first bytes i cpu
-          → Moves it registers first bytes readable writable cpu j)
-      → Does it j lines end other
-      → Does it i lines end rank
-  moved_does j moves rest = record {
-    out = λ registers first bytes core cpu held matched tracks shown avoids.
-        performs_there it j rank registers first bytes cpu held rest matched avoids
-          λ readable writable.
-            moves registers first bytes readable writable cpu (core, tracks, shown);
-  }
+  has_bound : (block : ℕ) → (weight : ℕ) × Bounds block weight
+  has_bound block = by_home _ refl
+    where
+      by_home : (home : Option ℕ) → laid.home block ≡ home → (weight : ℕ) × Bounds block weight
+      by_home none nowhere = (0, λ i found. absurd (none-ne-some i (sym nowhere ∙ found)))
+      by_home (some own) is_home =
+          let (code, found, (label, item, rest)) = laid.blocks block own is_home in
+          (steps rest,
+            λ i other.
+              subst (IsLight laid block (steps rest)) (some-injective own i (sym is_home ∙ other))
+                (record {
+                  code = code;
+                  is_block = found;
+                  label = label;
+                  has_label = item;
+                  rest = rest;
+                  is_light = omega;
+                }))
 
-  pub jump_does : {j : ℕ} {label : Label}
-      → Item_at it.items i (Item.Jmp label)
-      → Item_at it.items j (Item.Here label)
-      → Does it j lines end other
-      → Does it i lines end rank
-  jump_does {j} item target = moved_does j λ registers first bytes readable writable cpu.
-      jumps it registers first bytes readable writable cpu i j item target
+  bound_grows : (block weight more : ℕ) → weight ≤ more → Bounds block weight → Bounds block more
+  bound_grows _ _ _ below bounds i home =
+      let own = bounds i home in
+      record {
+        code = own.code;
+        is_block = own.is_block;
+        label = own.label;
+        has_label = own.has_label;
+        rest = own.rest;
+        is_light = omega only (own.is_light, below);
+      }
+
+pub has_weight :
+    {places : ℕ → Places} {function : Graph} {items : List Item} {size : ℕ}
+    (laid : Laid places function items size)
+    → (weight : ℕ) × IsWeight laid weight
+has_weight {function = function} laid =
+    let (weight, bounds) =
+      common_bound (Bounds laid) (bound_grows laid) (has_bound laid) (length function.blocks) in
+    (weight,
+      λ block i home. bounds block (index_in_bounds _ block _ (laid.blocks block i home).1) i home)
+
+pub weighs_less : (weight count i j : ℕ) → i ≤ j → weight * (count - j) ≤ weight * (count - i)
+weighs_less weight count i j below = mul-le-mul_left weight omega
+
+pub weighs_one_less :
+    (weight count i : ℕ) → i < count → weight * (count - i) ≡ weight * (count - suc i) + weight
+weighs_one_less weight count i below =
+    let one_more : count - i ≡ suc (count - suc i) = omega in rw one_more (mul-suc weight _)

@@ -1,7 +1,16 @@
-error: in this dialect every type is `Drop`, so an impl can't have this bound
- --> drop_bound.rt:8:21
-  |
-8 | impl<T: Drop> A for T {}
-  |                     ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+//! A constant is still checked after it drops a type whose fields it can't see.
+
+use std::ops::RangeInclusive;
+
+const DIGITS: RangeInclusive<u8> = 0..=9;
+const BASE: u8 = 200;
+
+const OVERFLOWS: (u8, u8) = {
+    {
+        let _digits = DIGITS;
+    }
+    (BASE + 100, 0)
+};

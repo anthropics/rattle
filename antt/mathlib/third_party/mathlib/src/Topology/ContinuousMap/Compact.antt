@@ -1,1022 +1,1965 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Yoh Tanimoto. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Yoh Tanimoto
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuous functions on a compact space
+-- # Compactly supported continuous functions
 --
--- Continuous functions `α →ᶜ β` from a compact space `α` to a metric space `β`
--- are automatically bounded, and so acquire various structures inherited from `α →ᵇ β`.
+-- In this file, we define the type `α →C_c β` of compactly supported continuous functions and the
+-- class `CompactlySupportedContinuousMapClass`, and prove basic properties.
 --
--- This file transfers these structures, and restates some lemmas
--- characterizing these structures.
+-- ## Main definitions and results
 --
--- One can use `ContinuousMap.equiv_bounded_of_compact` to move functions back and forth.
+-- This file contains various instances such as `Add`, `Mul`, `SMul F (α →C_c β)` when `F` is a
+-- class of continuous functions.
+-- When `β` has more structures, `α →C_c β` inherits such structures as `AddCommGroup`,
+-- `NonUnitalRing` and `StarRing`.
+--
+-- When the domain `α` is compact, `CompactlySupportedContinuousMap.continuous_map_equiv`
+-- gives the identification `(α →ᶜ β) ≃ (α →C_c β)`.
 
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Order.Group.Defs use neg-le-neg
-from mathlib.Algebra.Order.Group.OrderIso use neg-le
-from mathlib.Analysis.CStarAlgebra.Basic use
-    CStarRing, CStarRing-to_normed_star_group, NormedStarGroup, NormedStarGroup-to_continuous_star,
-    norm-star
-use mathlib.Analysis.CStarAlgebra.Basic.CStarRing
-use mathlib.Analysis.CStarAlgebra.Basic.NormedStarGroup
-from mathlib.Analysis.Normed.Field.Basic use
-    NormedField, NormedField-to_field, NormedField-to_norm, NormedField-to_normed_comm_ring
-from mathlib.Analysis.Normed.Group.Basic use
-    dist-eq-norm-neg-add, nnnorm-zero, norm-eq-zero, norm-neg, norm_nonneg
-use mathlib.Analysis.Normed.Group.Basic.NontrivialTopology
-from mathlib.Analysis.Normed.Group.Constructions use
-    Pi-seminormed_add_comm_group, Pi-seminormed_add_group, norm-le-pi-norm, pi-norm-le_iff_of_nonneg
-from mathlib.Analysis.Normed.Group.Defs use
-    Norm, NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_add_group,
-    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space, enorm, nnnorm, norm, ‖◌‖,
-    ‖◌‖₊, ‖◌‖ₑ
-use mathlib.Analysis.Normed.Group.InfiniteSum.Summable
-from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_lipschitz_add
-from mathlib.Analysis.Normed.Module.Basic use
-    NormedAlgebra, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module
-from mathlib.Analysis.Normed.MulAction use
-    NormSMulClass, NormSMulClass-to_is_bounded_smul, nnnorm-smul, norm-smul-le
-from mathlib.Analysis.Normed.Operator.LinearIsometry use
-    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing, NonUnitalNormedCommRing-to_non_unital_comm_ring,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing,
-    NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group, NonUnitalSeminormedCommRing,
-    NonUnitalSeminormedCommRing-to_non_unital_comm_ring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring, NonUnitalSeminormedRing,
-    NonUnitalSeminormedRing-to_non_unital_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormOneClass, NormedCommRing,
-    NormedCommRing-to_comm_ring, NormedCommRing-to_normed_ring, NormedRing,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, SeminormedCommRing,
-    SeminormedCommRing-to_comm_ring, SeminormedCommRing-to_non_unital_seminormed_comm_ring,
-    SeminormedCommRing-to_seminormed_ring, SeminormedRing,
-    SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_ring, norm-mul-le, norm-one
-use mathlib.Analysis.Normed.Ring.Basic.NormOneClass
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-use mathlib.Analysis.Real.Sqrt.Real
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Algebra.Algebra.NonUnitalHom use ◌→ₙₐ⟨◌⟩◌
+use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
+use mathlib.Algebra.Group.Hom.Defs.ZeroHom
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
+from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-mul_action_with_zero, Pi-smul_with_zero
+from mathlib.Algebra.GroupWithZero.Pi use Pi-mul_zero_class, Pi-semigroup_with_zero
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Order.Group.MinMax use max-neg-zero, max-zero-sub-max-neg-zero-eq_self
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
+from mathlib.Algebra.Order.Module.PositiveLinearMap use
+    PositiveLinearMap-add_hom_class, PositiveLinearMap-add_monoid_hom_class,
+    PositiveLinearMap-coded, PositiveLinearMap-fun_like, PositiveLinearMap-fun_like-coe, ◌→ₚ⟨◌⟩◌
+use mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
+from mathlib.Algebra.Order.Sub.Basic use zero-tsub
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Pi use Pi-non_unital_comm_semiring, Pi-non_unital_non_assoc_semiring
+use mathlib.Algebra.Star.Basic.StarModule
+use mathlib.Algebra.Star.Basic.TrivialStar
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal, ℝ≥0
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-comm_semiring, ℝ
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Basic.NnReal.Defs.Real
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Instances.Parts.Analysis use
-    add_groups, basics, continuous_maps, direct_sums, extended_real_line, finsets, lattices,
-    modules, monoid_homs, monoids, normed_groups, ordered_monoids, real_numbers, sets, star_rings,
-    topological_rings
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
-use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Order.Defs.PartialOrder.PartialOrder
+from mathlib.Order.Defs.Prop use Pi-has_le
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid, AddMonoid-to_add,
-    AddMonoid-to_zero, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    CommRing-to_comm_monoid, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    Field-to_semifield, IsCancelMulZero, LinearEquiv-add_equiv_class, Module, Monoid-to_mul,
-    Monoid-to_one, Monoid-to_semigroup, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_comm_semigroup, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma, AddGroup,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddLeftMono, AddLeftMono-encodes,
+    AddMonoid, AddMonoid-to_add, AddMonoid-to_add_action, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class, AddRightMono,
+    AddRightMono-encodes, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    AddZeroClass-to_add_zero, CanonicallyOrderedAdd-to_exists_add_of_le, CommRing,
+    CommRing-to_non_unital_comm_ring, CovariantClass-encodes, Distrib-to_add, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionMonoid-to_involutive_inv, Function-has_smul, Group, Group-to_div_inv_monoid,
+    Group-to_division_monoid, HasDistribNeg-to_involutive_neg, Int-has_nat_cast, Int-semiring,
+    InvOneClass-to_inv, InvolutiveStar-to_star, IsCentralScalar, IsOrderedAddMonoid,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_pos_mul_mono, IsScalarTower, LinearMap-add_hom_class,
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Monoid-to_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe, MonoidWithZero,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
+    MulActionWithZero, MulActionWithZero-to_mul_action, MulActionWithZero-to_smul_with_zero,
+    MulLeftMono, MulLeftMono-encodes, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    MulOpposite-coded, MulOpposite-has_zero, MulRightMono, MulRightMono-encodes, MulZeroClass,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add, Nat-mul_zero_class,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalCommRing,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommRing-to_non_unital_ring,
+    NonUnitalCommSemiring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing-to_non_unital_non_assoc_ring,
-    Ring-to_non_assoc_ring, Ring-to_semiring, RingHomInvPair-ids, Semifield-to_comm_semiring,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_nat_cast,
-    Semiring-to_non_assoc_semiring, StarAddMonoid, StarRing, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, bot-eq-zero', distrib_of_semiring, le-abs, mul-neg,
-    neg-eq-zero, neg-le-abs, sq, star, sub-eq-add-neg, ∑∈, #◌, ◌≃+◌
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing,
+    NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalRing-to_non_unital_semiring,
+    NonUnitalSemiring, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalSemiring-to_semigroup_with_zero, Pi-Function-has_module, Pi-add_comm_group,
+    Pi-add_comm_monoid, Pi-add_group, Pi-add_monoid, Pi-add_zero_class, Pi-has_mul, Pi-has_neg,
+    Pi-has_star, Pi-has_zero, Pi-smul', Ring-to_semiring, RingHom-fun_like-coe, SMulCommClass,
+    SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass, SMulZeroClass-to_smul,
+    Semigroup-to_mul, SemigroupAction-to_smul, SemigroupWithZero,
+    SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Star, StarAddMonoid,
+    StarAddMonoid-to_involutive_star, StarModule, StarRing, StarRing-to_star_add_monoid,
+    StarRing-to_star_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, TrivialStar,
+    ZSMul-to_smul, ZeroHom-coded, ZeroHom-fun_like, ZeroHom-fun_like-coe, ZeroHom-zero_hom_class,
+    add-le-add_left, add-le-add_right, add-smul, add-zero, add_comm, distrib_of_semiring, inv-inv,
+    map-add, map-sub, map-sum, map-zero, mul-le-mul_left, mul-le-mul_right, mul-neg, mul-sub,
+    mul-zero, mul_nonneg, nat_cast-zsmul, neg-add, neg-add-eq-sub, neg-add_cancel, neg-add_rev,
+    neg-mul, neg-neg, neg_nonneg, neg_succ-zsmul, op-smul-eq-smul, smul-eq-mul, smul-neg, smul-zero,
+    smul_assoc, smul_comm, smul_with_zero_int, smul_with_zero_nat, star, star-add, star-eq-zero,
+    star-mul, star-smul, star-star, star_trivial, sub-eq-add-neg, sub-neg-eq-add, sub-zero,
+    succ-nsmul, vadd_of_add, zero-add, zero-mul, zero-smul, zero-zsmul, ∑∈, ↑ℤ◌, ◌ᵐᵒᵖ, ◌→*◌, ◌→+◌,
+    ◌→ₗ⟨◌⟩◌, ◌→ₙ*◌
+from mathlib.Prelude.Analysis use
+    NnReal, NnReal-add_left_mono, NnReal-canonically_ordered_add, NnReal-coded, NnReal-has_sub,
+    NnReal-ordered_sub, NnReal-partial_order, NnReal-semiring, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    Real-add_comm_group, Real-comm_ring, Real-has_le, Real-has_neg, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder, Real-ring,
+    Real-semilattice_sup, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ℝ≥0, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, One, SMul, Zero, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq,
-    in_ex, in_exists, in_refl, law, max, obtain, or_inl, out_and, out_eq, out_ex, recode, refl,
-    subst, sym, Π_congr, ∀ᵖ, ∃, ∥∥₁_map, 𝟘, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Add, Coded, CoeFun, El-coded, El-encodes, El-mere, Enc, Max, Mere, Min, Mul, Neg, SMul,
+    SameCode-refl, Sub, U-coded, Zero, ap, ap₂, back, by_em, by_prf, codes, dec, enc, eqv, fun_ext,
+    fun_ext⁻, iff_by, in_all, in_eq, in_ex, in_refl, law, max, obtain, or_elim, out_eq, recode,
+    refl, subst, suc, sym, ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω, ℕ, ℚ_coded, ℤ_coded, ↔_refl,
+    ∀ᵖ, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, -◌, ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌,
+    ◌<⟬◌⟭◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧,
+    ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Equiv-equiv_like-coe, Finset, Fintype,
-    Nontrivial, Pairwise, Set, classical_eq, exists_ne, i_sup, le_antisymm, le_of_lt, le_refl,
-    le_trans, set_of, ◌on◌, ⨆◌, （◌，◌）
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, Finset, FunLike, Inhabited, Injective,
+    Involutiveᵖ, IsEmpty, Lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    PartialOrder, PartialOrder-to_preorder, Pi-partial_order, Pi-preorder, Pi-semilattice_inf,
+    Pi-semilattice_sup, Preorder-to_le, Preorder-to_lt, SemilatticeInf, SemilatticeInf-inf,
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup, SemilatticeSup-to_max,
+    SemilatticeSup-to_partial_order, Set, Set-has_empty_collection, Set-has_inter,
+    Set-has_membership, distrib_lattice_of_linear_order, ite-eq_left, ite-eq_right, le_refl,
+    le_total, le_trans, lt_iff_le-not-ge, smul_of_mul, sup-eq_right, sup_of_le_left,
+    sup_of_le_right, ifᶜ◌then◌else◌, ◌•⟨◌⟩◌, ◌⁻¹'◌, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Topology use
-    CompactSpace, CompleteSpace, ContinuousMap, Dist-dist, IsCompactᵖ, IsUniformEmbedding,
-    IsUniformInducing, LocallyCompactSpace, NontrivialTopology, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace, Subtype-topological_space, Tendsto, TopologicalSpace, at_top, dist, edist,
-    nndist, ◌→ᶜ◌, 𝓝◌
-use mathlib.Tactic.Lift.CanLift
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵖ, Summableᵘ
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_finset_filter
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Algebra.Star use star_continuous_map
-from mathlib.Topology.Bornology.BoundedOperation use bounded_add_of_lipschitz_add
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.CompactlyCoherentSpace use
-    CompactlyCoherentSpace-of_weakly_locally_compact_space
+    AddMonoid-continuous_const_smul_nat, CompactSpace, ContinuousAdd, ContinuousMap-coded,
+    ContinuousMap-continuous_map_class, ContinuousMap-fun_like, ContinuousMap-fun_like-coe,
+    ContinuousMapClass, ContinuousMul, IsClosedEmbedding,
+    IsSemitopologicalRing-to_is_topological_add_group, IsSemitopologicalSemiring-to_continuous_add,
+    IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_neg, IsTopologicalAddGroup-to_continuous_sub,
+    IsTopologicalRing, IsTopologicalRing-to_is_semitopological_ring,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring,
+    IsTopologicalSemiring-to_continuous_mul, IsTopologicalSemiring-to_is_semitopological_semiring,
+    NnReal-continuous_sub, NnReal-is_topological_semiring, PseudoMetricSpace,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, R1Space,
+    Real-is_topological_ring, Real-pseudo_metric_space, SeparatelyContinuousAdd-to_continuous_vadd,
+    SeparatelyContinuousMul-to_continuous_smul, TopologicalSpace, UniformContinuous, UniformSpace,
+    UniformSpace-to_topological_space, closure_mono, continuous-const-add, continuous-const-mul,
+    map-Continuous, mem-closure_iff, separately_continuous_add_of_continuous_add,
+    separately_continuous_mul_of_continuous_mul, to_continuous_map, ◌→ᶜ◌
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, ContinuousConstSMul-op
+from mathlib.Topology.Algebra.Group.ZPow use AddGroup-continuous_const_smul_int
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.Star use ContinuousStar
+from mathlib.Topology.Algebra.Support use
+    HasCompactSupport, HasCompactSupportᵖ, exists_IsCompact_iff_HasCompactSupport, tsupport
+use mathlib.Topology.Continuous.IsOpen
 from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-add_comm_group, ContinuousMap-add_comm_monoid, ContinuousMap-add_monoid,
-    ContinuousMap-add_zero_class, ContinuousMap-algebra, ContinuousMap-comm_monoid,
-    ContinuousMap-comm_semigroup, ContinuousMap-has_module, ContinuousMap-has_one,
-    ContinuousMap-has_smul', ContinuousMap-has_zero, ContinuousMap-non_unital_ring,
-    ContinuousMap-ring, ContinuousMap-smul_scalar
-from mathlib.Topology.ContinuousMap.Basic use ContinuousMap-nontrivial
-from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-add_monoid, BoundedContinuousFunction-coded,
-    BoundedContinuousFunction-fun_like-coe, BoundedContinuousFunction-has_dist,
-    BoundedContinuousFunction-has_module, BoundedContinuousFunction-has_one,
-    BoundedContinuousFunction-has_smul, BoundedContinuousFunction-has_zero,
-    BoundedContinuousFunction-is_bounded_smul, BoundedContinuousFunction-metric_space,
-    BoundedContinuousFunction-pseudo_metric_space, ◌→ᵇ◌
-from mathlib.Topology.ContinuousMap.Bounded.Normed use
-    BoundedContinuousFunction-non_unital_seminormed_ring, BoundedContinuousFunction-norm_one_class,
-    BoundedContinuousFunction-seminormed_add_comm_group
-from mathlib.Topology.ContinuousMap.Bounded.Star use
-    BoundedContinuousFunction-normed_star_group, BoundedContinuousFunction-star_add_monoid
-from mathlib.Topology.ContinuousMap.Star use ContinuousMap-star_add_monoid, ContinuousMap-star_ring
-from mathlib.Topology.MetricSpace.Algebra use
-    IsBoundedSMul, IsBoundedSMul-continuous_smul, IsBoundedSMul-to_uniform_continuous_const_smul,
-    LipschitzAdd, LipschitzAdd-continuous_add, dist-pair-smul, dist-smul-pair
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Isometry use IsometryEquiv-equiv_like-coe, ◌≃ᵢ◌
-use mathlib.Topology.MetricSpace.Isometry.Isometry
-use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+    ContinuousMap-has_add, ContinuousMap-has_mul, ContinuousMap-has_neg, ContinuousMap-has_sub,
+    ContinuousMap-has_zero
+from mathlib.Topology.ContinuousMap.Bounded.Basic use BoundedContinuousFunction-fun_like-coe, ◌→ᵇ◌
+from mathlib.Topology.ContinuousMap.CocompactMap use
+    CocompactMap, CocompactMap-cocompact_map_class, CocompactMap-fun_like,
+    CocompactMap-fun_like-coe, CocompactMapClass-to_continuous_map_class
+use mathlib.Topology.ContinuousMap.CocompactMap.CocompactMap
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
+from mathlib.Topology.ContinuousMap.ZeroAtInfty use ZeroAtInftyContinuousMapClass
+use mathlib.Topology.ContinuousMap.ZeroAtInfty.ZeroAtInftyContinuousMapClass
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.Sets.Compacts use
-    Compacts, Compacts-can_lift_set_coe_is_compact, Compacts-coded,
-    Compacts-compact_space_subtype_mem, Compacts-partial_order, Compacts-set_like-coe
-use mathlib.Topology.Sets.Compacts.Compacts
-from mathlib.Topology.UniformSpace.CompactConvergence use
-    ContinuousMap-compact_convergence_uniform_space, ContinuousMap-complete_space
-use mathlib.Topology.UniformSpace.HeineCantor.CompactSpace
+from mathlib.Topology.Order.Lattice use
+    ContinuousInf, ContinuousSup, TopologicalLattice, TopologicalLattice-to_continuous_inf,
+    TopologicalLattice-to_continuous_sup
+from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
 from std.Equiv use ◌≃◌
 use std.Logic.Iff
-pub mod BoundedContinuousFunction where
-  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      dist-coe-le-dist, dist-eq-i_sup, dist-le, dist-le_iff_of_Nonempty,
-      dist-lt_iff_of_Nonempty_compact, dist-lt_iff_of_compact, edist-eq-i_sup, ext,
-      mk_of_compact-add, nndist-eq-i_sup
-  pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      dist-le-two-norm, enorm-eq-i_sup-enorm, mk_of_compact-neg, nnnorm-eq-i_sup-nnnorm,
-      norm-add-eq-max, norm-coe-le-norm, norm-eq-i_sup-norm, norm-le, norm-le_of_Nonempty,
-      norm-lt_iff_of_Nonempty_compact, norm-lt_iff_of_compact
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      comp, const, mk_of_compact, to_continuous_map_add_monoid_hom
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      of_normed_add_comm_group
-pub mod ContinuousMap where
-  pub from mathlib.Topology.CompactOpen.ContinuousMap use exists_Tendsto-compact_open_iff_forall
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use
-      add_comm_group, algebra, coe-sum, comm_monoid, comm_semigroup, has_module, non_unital_ring,
-      ring
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous, ext
-  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
-      HasBasis-compact_convergence_uniformity, compact_convergence_uniform_space
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, restrict
-
-mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff, mem_iffᵖ
-
+mod Continuous where
+  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use const-smul
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use smul
+  pub from mathlib.Topology.Algebra.Star.Continuous use star
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp'
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.Continuous use Real-to_nn_real
+  pub from mathlib.Topology.Order.Lattice.Continuous use inf, sup
+  pub from mathlib.Topology.UniformSpace.HeineCantor.Continuous use
+      UniformContinuous-of_Tendsto-cocompact
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use coe-zero, sub_apply
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use
+      Continuous-to_fun, coded, continuous
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id
+  unfoldable pub from mathlib.Topology.UniformSpace.Real.ContinuousMap use coe_nn_real_real
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero, sum-insert
   pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Data.Finset.Insert.Finset use induction_on
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup, sup-empty, sup-insert
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-
-mod IsUniformEmbedding where
-  pub from mathlib.Topology.MetricSpace.Basic.IsUniformEmbedding use comap_metric_space
-  pub from mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding use mk
-
-mod IsUniformInducing where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.IsUniformInducing use
-      comap_pseudo_metric_space
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use mk'
-
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-
-mod NnReal where
-  pub from mathlib.Basic.NnReal.Basic.NnReal use i_sup-mul
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-lt-coe, eq
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
+      apply_inf'-eq-inf'-comp, apply_sup'-eq-sup'-comp, inf', inf'_apply, sup', sup'_apply
+mod Function where
+  pub from mathlib.Algebra.Group.Support.Function use support-neg
+  pub from mathlib.Algebra.Notation.Support.Function use mem-support, support-zero
+  pub from mathlib.Logic.Function.Defs.Function use swap
+  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
+mod HasCompactSupport where
+  pub from mathlib.Topology.Algebra.Order.Support.HasCompactSupport use inf, sup
+  pub from mathlib.Topology.Algebra.Support.HasCompactSupport use
+      IsCompact-range, add, comp_left, intro, is_zero_at_infty, mul_left, of_CompactSpace,
+      smul_left, zero
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use
+      add_comm_monoid, add_comm_semigroup, add_monoid, comm_semigroup
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use
+      distrib_smul, mul_action_with_zero
+  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use mul_zero_class, semigroup_with_zero
+  pub from mathlib.Algebra.Ring.InjSurj.Injective use distrib
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Order.Lattice.Injective use semilattice_inf, semilattice_sup
+mod IsClosed where
+  pub from mathlib.Topology.Algebra.Support.IsClosed use tsupport
+  pub from mathlib.Topology.Basic.IsClosed use empty
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq
+mod IsClosedEmbedding where
+  pub from mathlib.Topology.Compactness.Compact.IsClosedEmbedding use IsCompact-preimage
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use continuous
+mod IsCompact where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsCompact use smul, vadd
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+mod Le where
+  pub from mathlib.Base.Notation.Classes.Le use mk
+mod Lt where
+  pub from mathlib.Base.Notation.Classes.Lt use mk
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
+mod Pi where
+  pub from mathlib.Order.Basic.Pi use lt_def
+  pub from mathlib.Order.Defs.Prop.Pi use le_def
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
+      mem-smul-Set_iff_inv-smul-mem, mem-vadd-Set_iff_neg-vadd-mem
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-pub mod ContinuousMap where
-  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄
-      ⦃tα : TopologicalSpace α⦄ where
-    mod _ ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ where
-      -- When `α` is compact, the bounded continuous maps `α →ᵇ β` are
-      -- equivalent to `α →ᶜ β`.
-      unfoldable pub equiv_bounded_of_compact : (α →ᶜ β) ≃ (α →ᵇ β)
-      unfolding BoundedContinuousFunction.mk_of_compact
-      equiv_bounded_of_compact =
-          Equiv.mk BoundedContinuousFunction.mk_of_compact (λ a. a.to_continuous_map)
-            (in_all λ _. in_eq (ext λ _. refl))
-            (in_all λ _. in_eq (BoundedContinuousFunction.ext λ _. refl))
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-      pub equiv_bounded_of_compact_symm_apply :
-          ⟦ Equiv.symm equiv_bounded_of_compact ⟧ ≡ λ s. s.to_continuous_map
-      unfolding equiv_bounded_of_compact DFunLike.coe
-      equiv_bounded_of_compact_symm_apply = refl
+-- `α →C_c β` is the type of continuous functions `α → β` with compact support from a topological
+-- space to a topological space with a zero element.
+pub record CompactlySupportedContinuousMap {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃tα : TopologicalSpace α⦄
+    ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
+  pub to_continuous_map : α →ᶜ β
+  pub open to_continuous_map use *
+  -- The function has compact support .
+  pub has_compact_support'' : HasCompactSupport to_continuous_map.to_fun
 
-      pub equiv_bounded_of_compact_apply :
-          ⟦ equiv_bounded_of_compact ⟧ ≡ BoundedContinuousFunction.mk_of_compact
-      unfolding BoundedContinuousFunction.mk_of_compact equiv_bounded_of_compact DFunLike.coe
-      equiv_bounded_of_compact_apply = refl
+pub mod CompactlySupportedContinuousMap where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄
+      → Coded (CompactlySupportedContinuousMap α β)
+  coded = hlevel (codes, ContinuousMap.coded)
 
-      pub IsUniformInducing-equiv_bounded_of_compact :
-          IsUniformInducing ⟦ equiv_bounded_of_compact ⟧
-      unfolding equiv_bounded_of_compact DFunLike.coe Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      IsUniformInducing-equiv_bounded_of_compact = IsUniformInducing.mk' (
-          simp (Filter.HasBasis.mem_iff (HasBasis-compact_convergence_uniformity {ℓ, κ}),
-              Filter.HasBasis.mem_iffᵖ Metric.uniformity-basis-dist-le,
-              Filter.HasBasis.mem_iff Metric.uniformity-basis-dist-le)
-            λ _.
-              (λ x. obtain x λ (a, b) (l, hs).
-                  let (_, r) = out_and l in
-                  obtain {P = λ ε. El (𝟘 <ᵖ ε ∧ᵖ set_of (λ p. dist p.0 p.1 ≤ᵖ ε) ≤ᵖ (（ a ， b ）).1)}
-                    (dec r)
-                    λ ε h. ∣ (set_of λ p. ∀ᵖ λ (x : α). （ ⟦ p.0 ⟧ x ， ⟦ p.1 ⟧ x ） ∈ᵖ b,
-                      (in_ex ε (
-                        in_and (h ⬝₀) (
-                          Set.Subset.fold λ x k. dec (
-                            in_all λ y.
-                              Set.Subset.unfold (h ⬝₁) (⟦ x.0 ⟧ y, ⟦ x.1 ⟧ y)
-                                (dec (
-                                  (BoundedContinuousFunction.dist-le {f = x.0} {g = x.1}
-                                      (le_of_lt (h ⬝₀))).0
-                                    (dec k) y))))),
-                      λ f g k. Set.Subset.unfold hs (f, g) (dec (in_all₂ λ x _. k ⬝ x)))) ∣₁,
-                λ x. obtain x λ t (l, hs).
-                  obtain {P = λ ε. El (𝟘 <ᵖ ε ∧ᵖ set_of (λ p. dist p.0 p.1 ≤ᵖ ε) ≤ᵖ t)} (dec l)
-                    λ ε h. ∣ ((Set.univ, set_of λ p. dist p.0 p.1 ≤ᵖ ε),
-                      (in_and IsCompact.univ (in_ex ε (in_and (h ⬝₀) (Set.Subset.fold λ _ k. k))),
-                      dec (
-                        Set.Subset.fold λ (f, g) k.
-                          hs f g
-                            let s = equiv_bounded_of_compact in
-                              Set.Subset.unfold (h ⬝₁) (⟦ s ⟧ f, ⟦ s ⟧ g)
-                                (dec (
-                                  (BoundedContinuousFunction.dist-le {f = ⟦ s ⟧ f} {g = ⟦ s ⟧ g}
-                                      (le_of_lt (h ⬝₀))).1
-                                    λ x. dec (k ⬝ x ⬝ Set.mem-univ x)))))) ∣₁))
-
-      pub IsUniformEmbedding-equiv_bounded_of_compact :
-          IsUniformEmbedding ⟦ equiv_bounded_of_compact ⟧
-      IsUniformEmbedding-equiv_bounded_of_compact =
-          IsUniformEmbedding.mk IsUniformInducing-equiv_bounded_of_compact
-            (Equiv.injective equiv_bounded_of_compact)
-
-    pub add_equiv_bounded_of_compact-map-add' :
-        ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄ ⦃laβ : LipschitzAdd β⦄ (x y : α →ᵇ β)
-        → (BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β).to_fun (x + y)
-          ≐ (BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β).to_fun x
-            + (BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β).to_fun y
-    add_equiv_bounded_of_compact-map-add' = recode (AddMonoidHom.map-add'
-          (BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β))
-
-  -- When `α` is compact, the bounded continuous maps `α →ᵇ 𝕜` are
-  -- additively equivalent to `α →ᶜ 𝕜`.
-  unfoldable pub add_equiv_bounded_of_compact {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄ ⦃laβ : LipschitzAdd β⦄
-      → (α →ᶜ β) ≃+ (α →ᵇ β)
-  unfolding BoundedContinuousFunction.to_continuous_map_add_monoid_hom equiv_bounded_of_compact
-  add_equiv_bounded_of_compact α β = AddEquiv.symm (record {
-    to_equiv =
-        Equiv.mk (BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β).to_fun
-          (Equiv.inv_fun (Equiv.symm (equiv_bounded_of_compact α β)))
-          (equiv_left (Equiv.symm (equiv_bounded_of_compact α β)))
-          (equiv_right (Equiv.symm (equiv_bounded_of_compact α β)));
-    map_add'' = add_equiv_bounded_of_compact-map-add' α β;
-  })
-
-  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄
-      ⦃laβ : LipschitzAdd β⦄ where
-    pub add_equiv_bounded_of_compact_symm_apply :
-        ⟦ AddEquiv.symm (add_equiv_bounded_of_compact α β) ⟧
-        ≡ ⟦ BoundedContinuousFunction.to_continuous_map_add_monoid_hom α β ⟧
-    unfolding AddEquiv.symm BoundedContinuousFunction.to_continuous_map_add_monoid_hom
-        add_equiv_bounded_of_compact DFunLike.coe
-    add_equiv_bounded_of_compact_symm_apply = refl
-
-    pub add_equiv_bounded_of_compact_apply :
-        ⟦ add_equiv_bounded_of_compact α β ⟧ ≡ BoundedContinuousFunction.mk_of_compact
-    unfolding AddEquiv.symm BoundedContinuousFunction.mk_of_compact add_equiv_bounded_of_compact
-        DFunLike.coe
-    add_equiv_bounded_of_compact_apply = refl
-
-  instance abbrev pub pseudo_metric_space {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄
-      → PseudoMetricSpace (α →ᶜ β)
-  pseudo_metric_space α β =
-      let m : PseudoMetricSpace (α →ᶜ β) =
-        IsUniformInducing.comap_pseudo_metric_space ⟦ equiv_bounded_of_compact α β ⟧
-          (IsUniformEmbedding-equiv_bounded_of_compact α β).to_is_uniform_inducing' in
-      record {
-        to_dist = m.to_dist;
-        dist_self' = unfold law in m.dist_self';
-        dist_comm' = unfold law in m.dist_comm';
-        dist_triangle' = unfold law in m.dist_triangle';
-        edist = m.edist;
-        edist_dist' = unfold law in m.edist_dist';
-        to_uniform_space = compact_convergence_uniform_space;
-        uniformity_dist' = unfold law in m.uniformity_dist';
-        to_bornology = record {
-          cobounded = m.cobounded;
-          le_cofinite' = unfold law in m.le_cofinite';
-        };
-        cobounded_sets' = unfold law in m.cobounded_sets';
-      }
-
-  instance abbrev pub metric_space {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃metβ : MetricSpace β⦄
-      → MetricSpace (α →ᶜ β)
-  metric_space α {β} = record {
-    to_pseudo_metric_space = pseudo_metric_space α β;
-    eq_of_dist_eq_zero' =
-        unfold law in
-        (IsUniformEmbedding.comap_metric_space ⟦ equiv_bounded_of_compact α β ⟧
-          (IsUniformEmbedding-equiv_bounded_of_compact α β)).eq_of_dist_eq_zero';
+  abbrev pub mk {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄
+      (to_continuous_map : α →ᶜ β)
+      (has_compact_support' : HasCompactSupport to_continuous_map.to_fun)
+      → CompactlySupportedContinuousMap α β
+  mk to_continuous_map has_compact_support' = record {
+    to_continuous_map = to_continuous_map;
+    has_compact_support'' = has_compact_support';
   }
 
-  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ where
-    -- When `α` is compact, and `β` is a metric space, the bounded continuous maps `α →ᵇ β` are
-    -- isometric to `α →ᶜ β`.
-    unfoldable pub isometry_equiv_bounded_of_compact : (α →ᶜ β) ≃ᵢ (α →ᵇ β)
-    isometry_equiv_bounded_of_compact = record {
-      to_equiv = equiv_bounded_of_compact α β;
-      isometry_to_fun' = unfold DFunLike.coe dist edist in Isometry.fold λ _ _. refl;
-    }
-
-    pub isometry_equiv_bounded_of_compact_apply :
-        ⟦ isometry_equiv_bounded_of_compact ⟧ ≡ BoundedContinuousFunction.mk_of_compact
-    unfolding BoundedContinuousFunction.mk_of_compact equiv_bounded_of_compact
-        isometry_equiv_bounded_of_compact DFunLike.coe
-    isometry_equiv_bounded_of_compact_apply = refl
-
-    pub isometry_equiv_bounded_of_compact-to_equiv :
-        isometry_equiv_bounded_of_compact.to_equiv ≡ equiv_bounded_of_compact α β
-    unfolding equiv_bounded_of_compact isometry_equiv_bounded_of_compact
-    isometry_equiv_bounded_of_compact-to_equiv = refl
-
-    pub isometry_equiv_bounded_of_compact_symm_apply :
-        ⟦ IsometryEquiv.symm isometry_equiv_bounded_of_compact ⟧ ≡ λ s. s.to_continuous_map
-    unfolding equiv_bounded_of_compact isometry_equiv_bounded_of_compact DFunLike.coe
-        IsometryEquiv.symm
-    isometry_equiv_bounded_of_compact_symm_apply = refl
-
-pub from ContinuousMap use
-    pseudo_metric_space as ContinuousMap-pseudo_metric_space,
-    metric_space as ContinuousMap-metric_space
-
-pub mod BoundedContinuousFunction where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ where
-    pub dist-mk_of_compact : (f g : α →ᶜ β) → dist (mk_of_compact f) (mk_of_compact g) ≡ dist f g
-    unfolding ContinuousMap.equiv_bounded_of_compact DFunLike.coe dist
-    dist-mk_of_compact f g = refl
-
-    pub dist-to_continuous_map :
-        (f g : α →ᵇ β) → dist f.to_continuous_map g.to_continuous_map ≡ dist f g
-    unfolding ContinuousMap.equiv_bounded_of_compact DFunLike.coe dist
-    dist-to_continuous_map f g = refl
-
-pub mod ContinuousMap where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ where
-    -- The pointwise distance is controlled by the distance between functions, by definition.
-    pub dist_apply_le-dist : {f g : α →ᶜ β} (x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) ≤ dist f g
-    unfolding equiv_bounded_of_compact DFunLike.coe dist
-    dist_apply_le-dist {f} {g} x =
-        let m = BoundedContinuousFunction.mk_of_compact in
-        BoundedContinuousFunction.dist-coe-le-dist {f = m f} {g = m g} x
-
-    -- The distance between two functions is controlled by the supremum of the pointwise distances.
-    pub dist-le : {f g : α →ᶜ β} {C : ℝ} (C0 : 𝟘 ≤ C)
-        → dist f g ≤ C ↔ ((x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) ≤ C)
-    unfolding equiv_bounded_of_compact DFunLike.coe dist
-    dist-le C0 = simp (BoundedContinuousFunction.dist-le C0) Iff.rfl
-
-    pub dist-le_iff_of_Nonempty : ⦃neα : Nonempty α⦄ {f g : α →ᶜ β} {C : ℝ}
-        → dist f g ≤ C ↔ ((x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) ≤ C)
-    unfolding equiv_bounded_of_compact DFunLike.coe dist
-    dist-le_iff_of_Nonempty = simp BoundedContinuousFunction.dist-le_iff_of_Nonempty Iff.rfl
-
-    pub dist-lt_iff_of_Nonempty : ⦃neα : Nonempty α⦄ {f g : α →ᶜ β} {C : ℝ}
-        → dist f g < C ↔ ((x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) < C)
-    unfolding equiv_bounded_of_compact DFunLike.coe dist
-    dist-lt_iff_of_Nonempty = simp BoundedContinuousFunction.dist-lt_iff_of_Nonempty_compact Iff.rfl
-
-    pub dist-lt_of_Nonempty :
-        ⦃neα : Nonempty α⦄ {f g : α →ᶜ β} {C : ℝ} (w : (x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) < C)
-        → dist f g < C
-    dist-lt_of_Nonempty w = (dist-lt_iff_of_Nonempty).1 w
-
-    pub dist-lt_iff : {f g : α →ᶜ β} {C : ℝ} (C0 : 𝟘 < C)
-        → dist f g < C ↔ ((x : α) → dist (⟦ f ⟧ x) (⟦ g ⟧ x) < C)
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-    dist-lt_iff C0 =
-        simp (← BoundedContinuousFunction.dist-mk_of_compact,
-            BoundedContinuousFunction.dist-lt_iff_of_compact C0)
-          Iff.rfl
-
-    pub dist-eq-i_sup : {f g : α →ᶜ β} → dist f g ≡ ⨆ λ (x : α). dist (⟦ f ⟧ x) (⟦ g ⟧ x)
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-    dist-eq-i_sup {f} {g} =
-        sym (IsometryEquiv.dist-eq (isometry_equiv_bounded_of_compact α β) f g)
-        ∙ ap (λ h. dist (h f) (h g)) (isometry_equiv_bounded_of_compact_apply α β)
-        ∙ BoundedContinuousFunction.dist-eq-i_sup {f = BoundedContinuousFunction.mk_of_compact f}
-            {g = BoundedContinuousFunction.mk_of_compact g}
-
-    pub nndist-eq-i_sup : {f g : α →ᶜ β} → nndist f g ≡ ⨆ λ (x : α). nndist (⟦ f ⟧ x) (⟦ g ⟧ x)
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-    nndist-eq-i_sup {f} {g} =
-        sym (IsometryEquiv.nndist-eq (isometry_equiv_bounded_of_compact α β) f g)
-        ∙ ap (λ h. nndist (h f) (h g)) (isometry_equiv_bounded_of_compact_apply α β)
-        ∙ BoundedContinuousFunction.nndist-eq-i_sup {f = BoundedContinuousFunction.mk_of_compact f}
-            {g = BoundedContinuousFunction.mk_of_compact g}
-
-    pub edist-eq-i_sup : {f g : α →ᶜ β} → edist f g ≡ ⨆ λ (x : α). edist (⟦ f ⟧ x) (⟦ g ⟧ x)
-    unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-    edist-eq-i_sup {f} {g} =
-        sym (IsometryEquiv.edist-eq (isometry_equiv_bounded_of_compact α β) f g)
-        ∙ ap (λ h. edist (h f) (h g)) (isometry_equiv_bounded_of_compact_apply α β)
-        ∙ BoundedContinuousFunction.edist-eq-i_sup {f = BoundedContinuousFunction.mk_of_compact f}
-            {g = BoundedContinuousFunction.mk_of_compact g}
-
-    instance pub is_bounded_smul {μ} :
-        {R : Type μ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃zeroβ : Zero β⦄ ⦃metR : PseudoMetricSpace R⦄
-        ⦃smulRβ : SMul R β⦄ ⦃bsmRβ : IsBoundedSMul R β⦄
-        → IsBoundedSMul R (α →ᶜ β)
-    unfolding BoundedContinuousFunction.const equiv_bounded_of_compact DFunLike.coe dist
-    is_bounded_smul = record {
-      dist_smul_pair'' = λ r f g.
-          dist-smul-pair r (BoundedContinuousFunction.mk_of_compact f)
-            (BoundedContinuousFunction.mk_of_compact g);
-      dist_pair_smul'' =
-          λ r₁ r₂ f. dist-pair-smul r₁ r₂ (BoundedContinuousFunction.mk_of_compact f);
-    }
-
-  -- The uniform norm, under a name that unfolds only where `norm` does.
-  unfoldable abbrev pub uniform_norm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃gE : SeminormedAddCommGroup E⦄
-      → (α →ᶜ E)
-      → ℝ
-  unfolding norm
-  uniform_norm x = Dist-dist x 𝟘
-
-  instance abbrev pub has_norm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃gE : SeminormedAddCommGroup E⦄
-      → Norm (α →ᶜ E)
-  has_norm = record { norm = λ f. uniform_norm f }
-
-pub from ContinuousMap use
-    is_bounded_smul as ContinuousMap-is_bounded_smul, has_norm as ContinuousMap-has_norm
-
-pub mod BoundedContinuousFunction where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃gE : SeminormedAddCommGroup E⦄ where
-    pub norm-mk_of_compact : (f : α →ᶜ E) → ‖ mk_of_compact f ‖ ≡ ‖ f ‖
-    unfolding const ContinuousMap.equiv_bounded_of_compact DFunLike.coe norm
-    norm-mk_of_compact f = refl
-
-    pub norm-to_continuous_map-eq : (f : α →ᵇ E) → ‖ f.to_continuous_map ‖ ≡ ‖ f ‖
-    unfolding const ContinuousMap.equiv_bounded_of_compact DFunLike.coe norm
-    norm-to_continuous_map-eq f = refl
-
-pub mod ContinuousMap where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄
-        ⦃gE : SeminormedAddCommGroup E⦄ where
-      pub seminormed_add_comm_group-dist-eq : (x y : α →ᶜ E) → dist x y ≐ ‖ - x + y ‖
-      seminormed_add_comm_group-dist-eq x y =
-          let e : BoundedContinuousFunction.mk_of_compact (- x) ≡ _ =
-            BoundedContinuousFunction.mk_of_compact-neg x in
-          rw (← BoundedContinuousFunction.norm-mk_of_compact,
-              ← BoundedContinuousFunction.dist-mk_of_compact, dist-eq-norm-neg-add {E = α →ᵇ E} _,
-              BoundedContinuousFunction.mk_of_compact-add (- x) y, e)
-            in_refl
-
-      instance abbrev pub seminormed_add_comm_group : SeminormedAddCommGroup (α →ᶜ E)
-      seminormed_add_comm_group = record {
-        to_norm = has_norm;
-        to_add_comm_group = add_comm_group;
-        to_pseudo_metric_space = pseudo_metric_space α E;
-        dist_eq' = seminormed_add_comm_group-dist-eq;
-      }
-
-    instance abbrev pub normed_add_comm_group {κ} :
-        ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-        ⦃gE : NormedAddCommGroup E⦄
-        → NormedAddCommGroup (α →ᶜ E)
-    normed_add_comm_group {E} = record {
-      to_norm = (seminormed_add_comm_group {E = E}).to_norm;
-      to_add_comm_group = add_comm_group;
-      to_metric_space = metric_space α;
-      dist_eq' = (seminormed_add_comm_group {E = E}).dist_eq';
-    }
-
-    instance pub nontrivial_topology {κ} :
-        ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ ⦃neα : Nonempty α⦄ {E : Type κ}
-        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ntE : Nontrivial E⦄
-        → NontrivialTopology (α →ᶜ E)
-    nontrivial_topology =
-        NontrivialTopology.iff_exists_norm-ne-zero.1
-          (∥∥₁_map (exists_ne 𝟘) λ (x, hx). (x, λ e. hx (norm-eq-zero.0 e)))
-
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄
-        ⦃gE : SeminormedAddCommGroup E⦄ where
-      instance pub norm_one_class :
-          ⦃neα : Nonempty α⦄ ⦃oneE : One E⦄ ⦃noE : NormOneClass E⦄ → NormOneClass (α →ᶜ E)
-      unfolding BoundedContinuousFunction.const equiv_bounded_of_compact DFunLike.coe dist norm
-      norm_one_class = NormOneClass.mk (in_eq (norm-one {α = α →ᵇ E}))
-
-      pub norm-coe-le-norm : (f : α →ᶜ E) (x : α) → ‖ ⟦ f ⟧ x ‖ ≤ ‖ f ‖
-      unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-      norm-coe-le-norm f x =
-          rw (← BoundedContinuousFunction.norm-mk_of_compact f) (
-            BoundedContinuousFunction.norm-coe-le-norm (BoundedContinuousFunction.mk_of_compact f)
-              x)
-
-      -- Distance between the images of any two points is at most twice the norm of the function.
-      pub dist-le-two-norm : (f : α →ᶜ E) (x y : α) → dist (⟦ f ⟧ x) (⟦ f ⟧ y) ≤ # 2 * ‖ f ‖
-      unfolding BoundedContinuousFunction.const equiv_bounded_of_compact DFunLike.coe dist norm
-      dist-le-two-norm f x y =
-          BoundedContinuousFunction.dist-le-two-norm (BoundedContinuousFunction.mk_of_compact f) x y
-
-      -- The norm of a function is controlled by the supremum of the pointwise norms.
-      pub norm-le : (f : α →ᶜ E) {C : ℝ} (C0 : 𝟘 ≤ C) → ‖ f ‖ ≤ C ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ ≤ C)
-      unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-      norm-le f C0 =
-          rw (← BoundedContinuousFunction.norm-mk_of_compact f)
-            (BoundedContinuousFunction.norm-le {f = BoundedContinuousFunction.mk_of_compact f} C0)
-
-      pub norm-le_of_Nonempty :
-          (f : α →ᶜ E) ⦃neα : Nonempty α⦄ {M : ℝ} → ‖ f ‖ ≤ M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ ≤ M)
-      unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-      norm-le_of_Nonempty f = rw (← BoundedContinuousFunction.norm-mk_of_compact f) (
-          BoundedContinuousFunction.norm-le_of_Nonempty
-            {f = BoundedContinuousFunction.mk_of_compact f})
-
-      pub norm-lt_iff : (f : α →ᶜ E) {M : ℝ} (M0 : 𝟘 < M) → ‖ f ‖ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ < M)
-      unfolding BoundedContinuousFunction.const equiv_bounded_of_compact DFunLike.coe norm
-      norm-lt_iff f M0 =
-          BoundedContinuousFunction.norm-lt_iff_of_compact
-            {f = BoundedContinuousFunction.mk_of_compact f} M0
-
-      pub nnnorm-lt_iff :
-          (f : α →ᶜ E) {M : ℝ≥0} (M0 : 𝟘 < M) → ‖ f ‖₊ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖₊ < M)
-      unfolding NnReal.mk ◌<ᵖ◌ nnnorm norm
-      nnnorm-lt_iff f M0 = norm-lt_iff f M0
-
-      pub norm-lt_iff_of_Nonempty :
-          (f : α →ᶜ E) ⦃neα : Nonempty α⦄ {M : ℝ} → ‖ f ‖ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ < M)
-      unfolding BoundedContinuousFunction.const equiv_bounded_of_compact DFunLike.coe norm
-      norm-lt_iff_of_Nonempty f =
-          BoundedContinuousFunction.norm-lt_iff_of_Nonempty_compact
-            {f = BoundedContinuousFunction.mk_of_compact f}
-
-      pub nnnorm-lt_iff_of_Nonempty :
-          (f : α →ᶜ E) ⦃neα : Nonempty α⦄ {M : ℝ≥0} → ‖ f ‖₊ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖₊ < M)
-      unfolding NnReal NnReal.mk NnReal.to_real nnnorm norm
-      nnnorm-lt_iff_of_Nonempty f =
-          Iff.trans (Iff.symm NnReal.coe-lt-coe)
-            (Iff.trans (norm-lt_iff_of_Nonempty f) (Π_congr λ x. NnReal.coe-lt-coe))
-
-    mod _ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ (f : α →ᶜ ℝ) (x : α) where
-      pub apply_le-norm : ⟦ f ⟧ x ≤ ‖ f ‖
-      unfolding norm
-      apply_le-norm = le_trans (le-abs.1 (or_inl (le_refl (⟦ f ⟧ x)))) (norm-coe-le-norm f x)
-
-      pub neg-norm-le_apply : - ‖ f ‖ ≤ ⟦ f ⟧ x
-      unfolding norm
-      neg-norm-le_apply =
-          le_trans (neg-le-neg (norm-coe-le-norm f x)) (neg-le.0 (neg-le-abs (⟦ f ⟧ x)))
-
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄
-        ⦃gE : SeminormedAddCommGroup E⦄ (f : α →ᶜ E) where
-      pub nnnorm-eq-i_sup-nnnorm : ‖ f ‖₊ ≡ ⨆ λ (x : α). ‖ ⟦ f ⟧ x ‖₊
-      unfolding BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_compact
-          equiv_bounded_of_compact DFunLike.coe nnnorm norm
-      nnnorm-eq-i_sup-nnnorm =
-          BoundedContinuousFunction.nnnorm-eq-i_sup-nnnorm
-            (BoundedContinuousFunction.mk_of_compact f)
-
-      pub norm-eq-i_sup-norm : ‖ f ‖ ≡ ⨆ λ (x : α). ‖ ⟦ f ⟧ x ‖
-      unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe
-      norm-eq-i_sup-norm =
-          rw (← BoundedContinuousFunction.norm-mk_of_compact f) (
-            BoundedContinuousFunction.norm-eq-i_sup-norm
-              (BoundedContinuousFunction.mk_of_compact f))
-
-      pub enorm-eq-i_sup-enorm : ‖ f ‖ₑ ≡ ⨆ λ (x : α). ‖ ⟦ f ⟧ x ‖ₑ
-      unfolding BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_compact
-          BoundedContinuousFunction.of_normed_add_comm_group equiv_bounded_of_compact const
-          DFunLike.coe EnnReal.coded enorm norm
-      enorm-eq-i_sup-enorm =
-          BoundedContinuousFunction.enorm-eq-i_sup-enorm (BoundedContinuousFunction.mk_of_compact f)
-
-  instance pub compact_space_elem_coe_compacts {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (K : Compacts X)
-      → CompactSpace (↥ ⟦ K ⟧)
-  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  compact_space_elem_coe_compacts K = Compacts.compact_space_subtype_mem K
-
-  pub norm-restrict_mono_Set {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ (f : X →ᶜ E) {K L : Compacts X} (hKL : K ≤ L)
-      → ‖ restrict ⟦ K ⟧ f ‖ ≤ ‖ restrict ⟦ L ⟧ f ‖
-  unfolding restrict DFunLike.coe Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  norm-restrict_mono_Set f {K} {L} hKL =
-      (norm-le (restrict ⟦ K ⟧ f) (norm_nonneg (restrict ⟦ L ⟧ f))).1
-        λ x. norm-coe-le-norm (restrict ⟦ L ⟧ f) (Set.inclusion hKL x)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub norm-eq-norm-coe_fn {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄
-        ⦃gE : SeminormedAddCommGroup E⦄ (f : α →ᶜ E) ⦃ftα : Fintype α⦄
-        → ‖ f ‖ ≡ ‖ ⟦ f ⟧ ‖
-    norm-eq-norm-coe_fn {E} f =
-        le_antisymm ((norm-le f (norm_nonneg ⟦ f ⟧)).1 λ x. norm-le-pi-norm ⟦ f ⟧ x)
-          ((pi-norm-le_iff_of_nonneg {G = λ _. E} (norm_nonneg f)).1 (norm-coe-le-norm f))
-
-    mod _ {κ} ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-      instance abbrev pub non_unital_seminormed_ring :
-          ⦃rR : NonUnitalSeminormedRing R⦄ → NonUnitalSeminormedRing (α →ᶜ R)
-      non_unital_seminormed_ring = record {
-        to_norm = (seminormed_add_comm_group {α = α} {E = R}).to_norm;
-        to_non_unital_ring = non_unital_ring;
-        to_pseudo_metric_space = pseudo_metric_space α R;
-        dist_eq' = (seminormed_add_comm_group {α = α} {E = R}).dist_eq';
-        norm_mul_le' =
-            unfold norm BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_compact
-              equiv_bounded_of_compact DFunLike.coe in
-            λ f g.
-              norm-mul-le (BoundedContinuousFunction.mk_of_compact f)
-                (BoundedContinuousFunction.mk_of_compact g);
-      }
-
-      instance abbrev pub non_unital_seminormed_comm_ring :
-          ⦃rR : NonUnitalSeminormedCommRing R⦄ → NonUnitalSeminormedCommRing (α →ᶜ R)
-      non_unital_seminormed_comm_ring = record {
-        to_non_unital_seminormed_ring = non_unital_seminormed_ring;
-        mul_comm' = (comm_semigroup {α = α} {β = R}).mul_comm';
-      }
-
-      instance abbrev pub seminormed_ring : ⦃rR : SeminormedRing R⦄ → SeminormedRing (α →ᶜ R)
-      seminormed_ring = record {
-        to_norm = (non_unital_seminormed_ring).to_norm;
-        to_ring = ring;
-        to_pseudo_metric_space = pseudo_metric_space α R;
-        dist_eq' = (seminormed_add_comm_group {α = α} {E = R}).dist_eq';
-        norm_mul_le' = (non_unital_seminormed_ring).norm_mul_le';
-      }
-
-      instance abbrev pub seminormed_comm_ring :
-          ⦃rR : SeminormedCommRing R⦄ → SeminormedCommRing (α →ᶜ R)
-      seminormed_comm_ring = record {
-        to_seminormed_ring = seminormed_ring;
-        mul_comm' = (comm_monoid {α = α} {β = R}).mul_comm';
-      }
-
-      instance abbrev pub non_unital_normed_ring :
-          ⦃rR : NonUnitalNormedRing R⦄ → NonUnitalNormedRing (α →ᶜ R)
-      non_unital_normed_ring = record {
-        to_norm = (normed_add_comm_group {α = α} {E = R}).to_norm;
-        to_non_unital_ring = non_unital_ring;
-        to_metric_space = metric_space α;
-        dist_eq' = (seminormed_add_comm_group {α = α} {E = R}).dist_eq';
-        norm_mul_le' = (non_unital_seminormed_ring).norm_mul_le';
-      }
-
-      instance abbrev pub non_unital_normed_comm_ring :
-          ⦃rR : NonUnitalNormedCommRing R⦄ → NonUnitalNormedCommRing (α →ᶜ R)
-      non_unital_normed_comm_ring = record {
-        to_non_unital_normed_ring = non_unital_normed_ring;
-        mul_comm' = (comm_semigroup {α = α} {β = R}).mul_comm';
-      }
-
-      instance abbrev pub normed_ring : ⦃rR : NormedRing R⦄ → NormedRing (α →ᶜ R)
-      normed_ring = record {
-        to_norm = (normed_add_comm_group {α = α} {E = R}).to_norm;
-        to_ring = ring;
-        to_metric_space = metric_space α;
-        dist_eq' = (seminormed_add_comm_group {α = α} {E = R}).dist_eq';
-        norm_mul_le' = (non_unital_seminormed_ring).norm_mul_le';
-      }
-
-      instance abbrev pub normed_comm_ring : ⦃rR : NormedCommRing R⦄ → NormedCommRing (α →ᶜ R)
-      normed_comm_ring = record {
-        to_normed_ring = normed_ring;
-        mul_comm' = (comm_monoid {α = α} {β = R}).mul_comm';
-      }
-
-    instance abbrev pub normed_space {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄
-        ⦃gE : SeminormedAddCommGroup E⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        → NormedSpace 𝕜 (α →ᶜ E)
-    normed_space = record { to_module = has_module; norm_smul_le' = unfold norm in norm-smul-le }
-
-  -- When `α` is compact and `𝕜` is a normed field,
-  -- the `𝕜`-algebra of bounded continuous maps `α →ᵇ β` is
-  -- `𝕜`-linearly isometric to `α →ᶜ β`.
-  unfoldable pub linear_isometry_bounded_of_compact {ℓ κ μ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃gE : SeminormedAddCommGroup E⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄
-      ⦃r𝕜 : NormedRing 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄
-      → (α →ᶜ E) ≃ₗᵢ⟨ 𝕜 ⟩ (α →ᵇ E)
-  unfolding AddEquiv.symm BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_compact
-      add_equiv_bounded_of_compact equiv_bounded_of_compact DFunLike.coe
-  linear_isometry_bounded_of_compact α E 𝕜 =
-      let e = add_equiv_bounded_of_compact α E in
-      record {
-        to_linear_equiv = record {
-          to_linear_map = record {
-            to_add_hom = record { to_fun = e.to_equiv.0; map_add'' = recode (AddEquiv.map-add' e) };
-            map_smul'' = in_all₂ λ _ _. in_refl;
-          };
-          inv_fun = Equiv.inv_fun e.to_equiv;
-          left_inv' = equiv_left e.to_equiv;
-          right_inv' = equiv_right e.to_equiv;
-        };
-        norm_map'' = unfold norm in λ _. in_refl;
-      }
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃gE : SeminormedAddCommGroup E⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃r𝕜 : NormedRing 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ where
-    pub linear_isometry_bounded_of_compact_symm_apply : (f : α →ᵇ E)
-        → ⟦ LinearIsometryEquiv.symm (linear_isometry_bounded_of_compact α E 𝕜) ⟧ f
-          ≡ f.to_continuous_map
-    unfolding AddEquiv.symm add_equiv_bounded_of_compact linear_isometry_bounded_of_compact
-        DFunLike.coe LinearIsometryEquiv.symm
-    linear_isometry_bounded_of_compact_symm_apply f = refl
-
-    pub linear_isometry_bounded_of_compact_apply_apply :
-        (f : α →ᶜ E) (a : α) → ⟦ ⟦ linear_isometry_bounded_of_compact α E 𝕜 ⟧ f ⟧ a ≡ ⟦ f ⟧ a
-    unfolding AddEquiv.symm add_equiv_bounded_of_compact linear_isometry_bounded_of_compact
-        DFunLike.coe
-    linear_isometry_bounded_of_compact_apply_apply f a = refl
-
-    pub linear_isometry_bounded_of_compact-to_isometry_equiv :
-        LinearIsometryEquiv.to_isometry_equiv (linear_isometry_bounded_of_compact α E 𝕜)
-        ≡ isometry_equiv_bounded_of_compact α E
-    unfolding AddEquiv.symm add_equiv_bounded_of_compact equiv_bounded_of_compact
-        isometry_equiv_bounded_of_compact linear_isometry_bounded_of_compact
-        LinearIsometryEquiv.to_isometry_equiv
-    linear_isometry_bounded_of_compact-to_isometry_equiv = refl
-
-    pub linear_isometry_bounded_of_compact-to_add_equiv :
-        AddEquivClass.to_add_equiv (linear_isometry_bounded_of_compact α E 𝕜).to_linear_equiv
-        ≡ add_equiv_bounded_of_compact α E
-    unfolding AddEquiv.symm AddEquivClass.to_add_equiv add_equiv_bounded_of_compact
-        linear_isometry_bounded_of_compact DFunLike.coe EquivLike.to_equiv
-    linear_isometry_bounded_of_compact-to_add_equiv = refl
-
-    pub linear_isometry_bounded_of_compact_of_compact_to_equiv :
-        LinearEquiv.to_equiv (linear_isometry_bounded_of_compact α E 𝕜).to_linear_equiv
-        ≡ equiv_bounded_of_compact α E
-    unfolding AddEquiv.symm add_equiv_bounded_of_compact equiv_bounded_of_compact
-        linear_isometry_bounded_of_compact
-    linear_isometry_bounded_of_compact_of_compact_to_equiv = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cptα : CompactSpace α⦄ where
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃gβ : SeminormedAddCommGroup β⦄ ⦃rR : SeminormedRing R⦄ ⦃modRβ : Module R β⦄
-        ⦃nsmRβ : NormSMulClass R β⦄ (f : α →ᶜ R) (b : β) where
-      pub nnnorm-smul-const : ‖ f • const α b ‖₊ ≡ ‖ f ‖₊ * ‖ b ‖₊
-      unfolding const DFunLike.coe
-      nnnorm-smul-const =
-          nnnorm-eq-i_sup-nnnorm (f • const α b)
-          ∙ ap i_sup (fun_ext λ x. nnnorm-smul (⟦ f ⟧ x) b)
-          ∙ sym (NnReal.i_sup-mul _ _)
-          ∙ ap (◌* ‖ b ‖₊) (sym (nnnorm-eq-i_sup-nnnorm f))
-
-      pub norm-smul-const : ‖ f • const α b ‖ ≡ ‖ f ‖ * ‖ b ‖
-      unfolding NnReal.mk NnReal.to_real nnnorm norm
-      norm-smul-const = ap NnReal.to_real nnnorm-smul-const
-
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalSeminormedRing R⦄
-        ⦃cmzR : IsCancelMulZero R⦄ where
-      -- If the product of continuous functions on a compact space is zero, then the norm of their
-      -- sum is the maximum of their norms.
-      pub norm-add-eq-max : {f g : α →ᶜ R} (h : f * g ≡ 𝟘) → ‖ f + g ‖ ≡ max ‖ f ‖ ‖ g ‖
-      unfolding BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_compact
-          equiv_bounded_of_compact DFunLike.coe norm
-      norm-add-eq-max {f} {g} h =
-          BoundedContinuousFunction.norm-add-eq-max {f = BoundedContinuousFunction.mk_of_compact f}
-            {g = BoundedContinuousFunction.mk_of_compact g}
-            (BoundedContinuousFunction.ext λ x i. ⟦ h i ⟧ x)
-
-      -- If the product of continuous functions on a compact space is zero, then the norm of their
-      -- sum is the maximum of their norms.
-      pub nnnorm-add-eq-max : {f g : α →ᶜ R} (h : f * g ≡ 𝟘) → ‖ f + g ‖₊ ≡ max ‖ f ‖₊ ‖ g ‖₊
-      unfolding NnReal.mk NnReal.to_real nnnorm norm
-      nnnorm-add-eq-max h = NnReal.eq (norm-add-eq-max h)
-
-      pub norm-sub-eq-max : {f g : α →ᶜ R} (h : f * g ≡ 𝟘) → ‖ f - g ‖ ≡ max ‖ f ‖ ‖ g ‖
-      norm-sub-eq-max {f} {g} h =
-          ap norm (sub-eq-add-neg f g)
-          ∙ norm-add-eq-max (mul-neg f g ∙ neg-eq-zero.1 h)
-          ∙ ap (max ‖ f ‖) (norm-neg g)
-
-      pub nnnorm-sub-eq-max : {f g : α →ᶜ R} (h : f * g ≡ 𝟘) → ‖ f - g ‖₊ ≡ max ‖ f ‖₊ ‖ g ‖₊
-      unfolding NnReal.mk NnReal.to_real nnnorm norm
-      nnnorm-sub-eq-max h = NnReal.eq (norm-sub-eq-max h)
-
-      -- If the pairwise products of continuous functions on a compact space are all zero, then the
-      -- norm of their sum is the maximum of their norms.
-      pub nnnorm-sum-eq-sup {μ} :
-          {ι : Type μ} ⦃cι : Coded ι⦄ {f : ι → α →ᶜ R} (s : Finset ι)
-          (h : Pairwise ((λ x₁ x₂. x₁ * x₂ ≡ᵖ 𝟘) on f))
-          → ‖ ∑∈ s f ‖₊ ≡ Finset.sup s λ x. ‖ f x ‖₊
-      unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
-          Multiset.zero
-      nnnorm-sum-eq-sup {ι} {f} s h =
-          let instance iι = classical_eq {α = ι} in
-          dec (
-            Finset.induction_on {motive = λ s. El (‖ ∑∈ s f ‖₊ ≡ᵖ Finset.sup s λ x. ‖ f x ‖₊)} s
-              (in_eq (nnnorm-zero {E = ContinuousMap α R} ∙ sym (Finset.sup-empty ∙ bot-eq-zero')))
-              λ j s hj ih. in_eq (
-                ap {A = ◌→ᶜ◌ α R} nnnorm (Finset.sum-insert hj)
-                ∙ nnnorm-add-eq-max (
-                    Finset.mul-sum s f (f j)
-                    ∙ Finset.sum-eq-zero λ i hi.
-                      out_eq (Pairwise.unfold h j i λ e. hj (subst (λ z. z ∈ s) (sym e) hi)))
-                ∙ ap (max ‖ f j ‖₊) (out_eq ih)
-                ∙ sym Finset.sup-insert))
-
-    instance abbrev pub normed_algebra {κ μ} :
-        {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃f𝕜 : NormedField 𝕜⦄
-        ⦃rγ : SeminormedRing γ⦄ ⦃alg𝕜γ : NormedAlgebra 𝕜 γ⦄
-        → NormedAlgebra 𝕜 (α →ᶜ γ)
-    normed_algebra = record { to_algebra = algebra; norm_smul_le' = normed_space.norm_smul_le' }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃cptα : CompactSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ (f : α →ᶜ β) where
-    -- We now set up some declarations making it convenient to use uniform continuity.
-
-    pub uniform_continuity : (ε : ℝ) (h : 𝟘 < ε)
-        → ∃ λ (δ : ℝ). δ > 𝟘 × ((x y : α) → dist x y < δ → dist (⟦ f ⟧ x) (⟦ f ⟧ y) < ε)
-    uniform_continuity ε h =
-        Metric.UniformContinuous-iff.0 (CompactSpace.UniformContinuous-of_Continuous (continuous f))
-          ε h
-
-    -- An arbitrarily chosen modulus of uniform continuity for a given function `f` and `ε > 𝟘`.
-    unfoldable pub modulus : (ε : ℝ) (h : 𝟘 < ε) → ℝ
-    modulus ε h = Classical.choose (enc (uniform_continuity ε h))
-
-    pub modulus-pos : {ε : ℝ} {h : 𝟘 < ε} → 𝟘 < modulus ε h
-    unfolding Classical.choose modulus
-    modulus-pos {ε} {h} =
-        (out_and (Classical.indefinite_description _ (enc (uniform_continuity ε h))).1).0
-
-    pub dist-lt_of_dist-lt-modulus :
-        (ε : ℝ) (h : 𝟘 < ε) {a b : α} (w : dist a b < modulus ε h) → dist (⟦ f ⟧ a) (⟦ f ⟧ b) < ε
-    unfolding Classical.choose modulus
-    dist-lt_of_dist-lt-modulus ε h {a} {b} w =
-        (out_and (Classical.indefinite_description _ (enc (uniform_continuity ε h))).1).1
-        ⬝ a
-        ⬝ b
-        ⬝ w
-
-  -- ### Local normal convergence
-  --
-  -- A sum of continuous functions (on a locally compact space) is "locally normally convergent" if
-  -- the sum of its sup-norms on any compact subset is summable. This implies convergence in the
-  -- topology of `X →ᶜ E` (i.e. locally uniform convergence).
-
-  pub Summable-of_locally_Summable-norm {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃cplE : CompleteSpace E⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ {F : ι → X →ᶜ E}
-      (hF : (K : Compacts X) → Summableᵘ λ (i : ι). ‖ restrict ⟦ K ⟧ (F i) ‖)
-      → Summableᵘ F
-  unfolding restrict DFunLike.coe HasSumᵖ Summableᵖ SummationFilter.unconditional
-  Summable-of_locally_Summable-norm {X} {E} {ι} {F} hF = in_exists (
-      (exists_Tendsto-compact_open_iff_forall λ s. ∑∈ s F).1 λ K hK.
-        obtain {P = λ K'. ⟦ K' ⟧ ≡ K} (CanLift.prf {cond = IsCompactᵖ} K hK) λ (K' : Compacts X) h.
-          subst (λ S. ∃ λ (c : ↥ S →ᶜ E). Tendsto (λ s. restrict S (∑∈ s F)) at_top (𝓝 c)) h
-            (subst (λ g. ∃ λ (c : ↥ ⟦ K' ⟧ →ᶜ E). Tendsto g at_top (𝓝 c)) (sym (fun_ext (A K')))
-              (out_ex (Summable.of_norm (hF K')))))
-    where
-      A : (K : Compacts X) (s : Finset ι) → restrict ⟦ K ⟧ (∑∈ s F) ≡ ∑∈ s λ i. restrict ⟦ K ⟧ (F i)
-      A K s = ext λ x.
-          fun_ext⁻ (coe-sum s F) x.0
-          ∙ Finset.sum_apply x.0 s (λ i. ⟦ F i ⟧)
-          ∙ sym (Finset.sum_apply x s λ i. ⟦ restrict ⟦ K ⟧ (F i) ⟧)
-          ∙ sym (fun_ext⁻ (coe-sum s λ i. restrict ⟦ K ⟧ (F i)) x)
-
-pub from ContinuousMap use
-    seminormed_add_comm_group as ContinuousMap-seminormed_add_comm_group,
-    normed_add_comm_group as ContinuousMap-normed_add_comm_group,
-    nontrivial_topology as ContinuousMap-nontrivial_topology,
-    norm_one_class as ContinuousMap-norm_one_class,
-    compact_space_elem_coe_compacts as ContinuousMap-compact_space_elem_coe_compacts,
-    non_unital_seminormed_ring as ContinuousMap-non_unital_seminormed_ring,
-    non_unital_seminormed_comm_ring as ContinuousMap-non_unital_seminormed_comm_ring,
-    seminormed_ring as ContinuousMap-seminormed_ring,
-    seminormed_comm_ring as ContinuousMap-seminormed_comm_ring,
-    non_unital_normed_ring as ContinuousMap-non_unital_normed_ring,
-    non_unital_normed_comm_ring as ContinuousMap-non_unital_normed_comm_ring,
-    normed_ring as ContinuousMap-normed_ring, normed_comm_ring as ContinuousMap-normed_comm_ring,
-    normed_space as ContinuousMap-normed_space, normed_algebra as ContinuousMap-normed_algebra
-
--- ### Star structures
---
--- In this section, if `β` is a normed ⋆-group, then so is the space of
--- continuous functions from `α` to `β`, by using the star operation pointwise.
---
--- Furthermore, if `α` is compact and `β` is a C⋆-ring, then `α →ᶜ β` is a C⋆-ring.
-
-pub mod BoundedContinuousFunction where
-  pub mk_of_compact-star {ℓ κ} :
+pub from CompactlySupportedContinuousMap use coded as CompactlySupportedContinuousMap-coded
+
+infixr 0 ◌→C_c◌
+abbrev pub ◌→C_c◌ {ℓ κ} :
+    (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ (β : Type κ) ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄
+    → Type (ℓ ⊔ κ)
+◌→C_c◌ α β = CompactlySupportedContinuousMap α β
+
+pub mod CompactlySupportedContinuousMap where
+  pub has_compact_support' {ℓ κ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃gβ : SeminormedAddCommGroup β⦄ ⦃mβ : StarAddMonoid β⦄ ⦃nsgβ : NormedStarGroup β⦄
-      ⦃cptα : CompactSpace α⦄ (f : α →ᶜ β)
-      → mk_of_compact (star f) ≡ star (mk_of_compact f)
-  unfolding comp mk_of_compact DFunLike.coe star_continuous_map
-  mk_of_compact-star f = refl
+      ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄ (f : α →C_c β)
+      → HasCompactSupport f.to_fun
+  has_compact_support' f = f.has_compact_support''
 
-pub mod ContinuousMap where
+-- `CompactlySupportedContinuousMapClass F α β` states that `F` is a type of continuous maps with
+-- compact support.
+pub record CompactlySupportedContinuousMapClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ)
+    ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
+    : Type (ℓ ⊔ μ) where
+  pub to_continuous_map_class : ContinuousMapClass F α β
+  pub open to_continuous_map_class use *
+  -- Each member of the class has compact support.
+  pub has_compact_support' : (f : F) → HasCompactSupport ⟦ f ⟧⟨ flF ⟩
+
+abbrev pub CompactlySupportedContinuousMapClassᵖ {ℓ κ μ} :
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄
+    ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄
+    → Ω
+CompactlySupportedContinuousMapClassᵖ F α β = ⟪ CompactlySupportedContinuousMapClass F α β ⟫
+
+pub mod CompactlySupportedContinuousMapClass where
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ where
+    instance abbrev pub encodes : Enc (CompactlySupportedContinuousMapClass F α β)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (CompactlySupportedContinuousMapClass F α β)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        ⦃to_continuous_map_class : ContinuousMapClass F α β⦄
+        (has_compact_support : (f : F) → HasCompactSupport ⟦ f ⟧⟨ flF ⟩)
+        → CompactlySupportedContinuousMapClass F α β
+    mk ⦃to_continuous_map_class⦄ has_compact_support = record {
+      to_continuous_map_class = to_continuous_map_class;
+      has_compact_support' = has_compact_support;
+    }
+
+pub from CompactlySupportedContinuousMapClass use
+    encodes as CompactlySupportedContinuousMapClass-encodes,
+    mere as CompactlySupportedContinuousMapClass-mere
+
+instance pub CompactlySupportedContinuousMapClass-to_continuous_map_class {ℓ κ μ} :
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄
+    ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄ ⦃i : CompactlySupportedContinuousMapClass F α β⦄
+    → ContinuousMapClass F α β
+CompactlySupportedContinuousMapClass-to_continuous_map_class ⦃i⦄ = i.to_continuous_map_class
+
+pub mod CompactlySupportedContinuousMapClass where
+  pub has_compact_support {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
+      ⦃i : CompactlySupportedContinuousMapClass F α β⦄ (f : F)
+      → HasCompactSupport ⟦ f ⟧⟨ a ⟩
+  has_compact_support ⦃i⦄ = i.has_compact_support'
+
+pub mod CompactlySupportedContinuousMap where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃zeroβ : Zero β⦄ where
+    pub fun_like-coe-Injective : Injective λ (f : α →C_c β). f.to_fun
+    fun_like-coe-Injective = Injective.fold λ f g h.
+        let e : f.to_continuous_map ≡ g.to_continuous_map =
+          Path.shut
+            λ i. record { to_fun = h i; continuous_to_fun' = rw (back h i) f.continuous_to_fun' } in
+        λ i. record {
+          to_continuous_map = e i;
+          has_compact_support'' = rw (back e i) f.has_compact_support'';
+        }
+
+    instance abbrev pub fun_like : FunLike (α →C_c β) α β
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+
+    instance abbrev pub fun_like-coe : CoeFun (α →C_c β)
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+
+    pub has_compact_support : (f : α →C_c β) → HasCompactSupport ⟦ f ⟧
+    unfolding DFunLike.coe
+    has_compact_support f = f.has_compact_support''
+
+    instance pub compactly_supported_continuous_map_class :
+        CompactlySupportedContinuousMapClass (α →C_c β) α β
+    unfolding DFunLike.coe
+    compactly_supported_continuous_map_class =
+        CompactlySupportedContinuousMapClass.mk
+          ⦃to_continuous_map_class = ContinuousMapClass.mk λ f.
+            ContinuousMap.Continuous-to_fun (CompactlySupportedContinuousMap.to_continuous_map f)⦄
+          has_compact_support
+
+    pub coe-to_continuous_map : (f : α →C_c β) → ⟦ f.to_continuous_map ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-to_continuous_map f = refl
+
+    pub ext : {f g : α →C_c β} (h : (x : α) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
+
+    pub ext_iff : {f g : α →C_c β} → f ≡ g ↔ ((x : α) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+    ext_iff = (λ e x. ap (λ k. ⟦ k ⟧ x) e, ext)
+
+    pub coe-mk :
+        (f : α →ᶜ β) (h : HasCompactSupport ⟦ f ⟧) → ⟦ mk f (unfold DFunLike.coe in h) ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-mk f h = refl
+
+    -- Copy of a `CompactlySupportedContinuousMap` with a new `to_fun` equal to the old one.
+    unfoldable pub copy : (f : α →C_c β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → α →C_c β
+    copy f f' h = record {
+      to_continuous_map = record {
+        to_fun = f';
+        continuous_to_fun' = unfold DFunLike.coe in rw (out_eq h) f.continuous_to_fun';
+      };
+      has_compact_support'' = unfold DFunLike.coe in rw (out_eq h) f.has_compact_support'';
+    }
+
+    pub coe-copy : (f : α →C_c β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    unfolding copy DFunLike.coe
+    coe-copy f f' h = refl
+
+    pub copy-eq : (f : α →C_c β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    unfolding copy DFunLike.coe
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
+
+    pub eq_of_empty : ⦃empα : IsEmpty α⦄ (f g : α →C_c β) → f ≡ g
+    eq_of_empty ⦃empα⦄ f g = ext (IsEmpty.elim empα {p = λ y. ⟦ f ⟧ y ≡ ⟦ g ⟧ y})
+
+    -- A continuous function on a compact space automatically has compact support.
+    unfoldable pub continuous_map_equiv : ⦃cptα : CompactSpace α⦄ → (α →ᶜ β) ≃ (α →C_c β)
+    unfolding DFunLike.coe
+    continuous_map_equiv =
+        Equiv.mk
+          (λ f. record {
+            to_continuous_map = record { to_fun = ⟦ f ⟧; continuous_to_fun' = map-Continuous f };
+            has_compact_support'' = HasCompactSupport.of_CompactSpace ⟦ f ⟧;
+          })
+          to_continuous_map (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+    pub continuous_map_equiv_symm_apply_apply : ⦃cptα : CompactSpace α⦄ (f : α →C_c β) (a : α)
+        → ⟦ ⟦ Equiv.symm continuous_map_equiv ⟧ f ⟧ a ≡ ⟦ f ⟧ a
+    unfolding continuous_map_equiv DFunLike.coe
+    continuous_map_equiv_symm_apply_apply f a = refl
+
+    pub continuous_map_equiv_apply_to_fun :
+        ⦃cptα : CompactSpace α⦄ (f : α →ᶜ β) (a : α) → ⟦ ⟦ continuous_map_equiv ⟧ f ⟧ a ≡ ⟦ f ⟧ a
+    unfolding continuous_map_equiv DFunLike.coe
+    continuous_map_equiv_apply_to_fun f a = refl
+
+    -- Composition of a continuous function `f` with compact support with another continuous
+    -- function `g` sending `𝟘` to `𝟘` from the left yields another continuous function `g ∘ f` with
+    -- compact support.
+    --
+    -- If `g` doesn't send `𝟘` to `𝟘`, `comp_left g f` is `𝟘`.
+    unfoldable pub comp_left {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃zeroγ : Zero γ⦄ (g : β →ᶜ γ)
+        (f : α →C_c β)
+        → α →C_c γ
+    comp_left {γ} g f =
+        let x : α →ᶜ γ = ifᶜ ⟦ g ⟧ 𝟘 ≡ᵖ 𝟘 then ContinuousMap.comp g (to_continuous_map f) else 𝟘 in
+        record {
+          to_continuous_map = x;
+          has_compact_support'' =
+              unfold ContinuousMap.const DFunLike.coe in
+              by_em (⟦ g ⟧ 𝟘 ≡ 𝟘)
+                (λ hg.
+                  rw (ite-eq_left (in_eq hg))
+                    (HasCompactSupport.comp_left {g = g.to_fun} f.has_compact_support'' hg))
+                λ hg. rw (ite-eq_right λ x. hg (dec x)) HasCompactSupport.zero;
+        }
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃zeroβ : Zero β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃tγ : TopologicalSpace γ⦄ ⦃zeroγ : Zero γ⦄ {g : β →ᶜ γ} (hg : ⟦ g ⟧ 𝟘 ≡ 𝟘)
+      (f : α →C_c β) where
+    pub to_continuous_map-comp_left :
+        (comp_left g f).to_continuous_map ≡ ContinuousMap.comp g (to_continuous_map f)
+    unfolding comp_left
+    to_continuous_map-comp_left = ite-eq_left {h = Classical.prop_decidable _} (in_eq hg)
+
+    pub coe-comp_left : ⟦ comp_left g f ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+    unfolding comp_left DFunLike.coe
+    coe-comp_left = rw (ite-eq_left (in_eq hg)) refl
+
+    pub comp_left_apply : (a : α) → ⟦ comp_left g f ⟧ a ≡ ⟦ g ⟧ (⟦ f ⟧ a)
+    comp_left_apply a = fun_ext⁻ coe-comp_left a
+
+  pub coe-mk-has_compact_support {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃zeroβ : Zero β⦄
+      (f : α →ᶜ β) (h : HasCompactSupport ⟦ f ⟧)
+      → HasCompactSupport f.to_fun
+  unfolding DFunLike.coe
+  coe-mk-has_compact_support f h = h
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroβ : Zero β⦄ (f : α →C_c β) where
+    -- A compactly supported continuous function gives rise to a bounded continuous function.
+    unfoldable pub to_bounded_continuous_function : α →ᵇ β
+    to_bounded_continuous_function = record {
+      to_continuous_map = record { to_fun = ⟦ f ⟧; continuous_to_fun' = map-Continuous f };
+      map_bounded'' =
+          unfold DFunLike.coe in
+          obtain
+            (Metric.IsBounded-iff.0 (IsCompact.is_bounded (
+                HasCompactSupport.IsCompact-range (has_compact_support f)
+                  (ContinuousMap.continuous f.to_continuous_map))))
+            λ C hC. in_ex C (
+              in_all₂ λ x y. enc (
+                hC (⟦ f ⟧ x) (Set.mem-range.1 (∣ (x, refl) ∣₁)) (⟦ f ⟧ y)
+                  (Set.mem-range.1 (∣ (y, refl) ∣₁))));
+    }
+
+    pub to_bounded_continuous_function_apply :
+        (a : α) → ⟦ to_bounded_continuous_function ⟧ a ≡ ⟦ f ⟧ a
+    unfolding to_bounded_continuous_function DFunLike.coe
+    to_bounded_continuous_function_apply a = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ where
+      -- ### Algebraic structure
+      --
+      -- Whenever `β` has the structure of continuous additive monoid and a compatible topological
+      -- structure, then `α →C_c β` inherits a corresponding algebraic structure. The primary
+      -- exception to this is that `α →C_c β` will not have a multiplicative identity.
+
+      instance abbrev pub has_zero : ⦃zeroβ : Zero β⦄ → Zero (α →C_c β)
+      has_zero = record {
+        zero = record {
+          to_continuous_map = record {
+            to_fun = ⟦ 𝟘 {α = α →ᶜ β} ⟧;
+            continuous_to_fun' = unfold DFunLike.coe in ContinuousMap.Continuous-to_fun 𝟘;
+          };
+          has_compact_support'' =
+              unfold HasCompactSupportᵖ tsupport in
+              simp (ContinuousMap.coe-zero, Function.support-zero,
+                  IsClosed.closure-eq (IsClosed.empty {X = α}))
+                (Set.Finite.is_compact Set.Finite.empty);
+        };
+      }
+
+      instance abbrev pub inhabited : ⦃zeroβ : Zero β⦄ → Inhabited (α →C_c β)
+      inhabited = record { default = 𝟘 }
+
+      pub coe-zero : ⦃zeroβ : Zero β⦄ → ⟦ 𝟘 {α = α →C_c β} ⟧ ≡ 𝟘
+      unfolding ContinuousMap.const DFunLike.coe
+      coe-zero = refl
+
+      pub zero_apply : (x : α) ⦃zeroβ : Zero β⦄ → ⟦ 𝟘 {α = α →C_c β} ⟧ x ≡ 𝟘
+      unfolding ContinuousMap.const DFunLike.coe
+      zero_apply x = refl
+
+      pub has_mul-has_compact_support' : ⦃mzβ : MulZeroClass β⦄ (f g : α →C_c β)
+          → HasCompactSupport
+              (⟦ to_continuous_map {X = α} {Y = β} f ⟧ * ⟦ to_continuous_map {X = α} {Y = β} g ⟧)
+      unfolding DFunLike.coe
+      has_mul-has_compact_support' f g = HasCompactSupport.mul_left g.has_compact_support''
+
+      -- The product and the sum have names of their own, which unfold only where `⟦ f ⟧` does.
+      unfoldable abbrev pub mul_map :
+          ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄ (f g : α →C_c β) → α →C_c β
+      unfolding DFunLike.coe
+      mul_map f g = record {
+        to_continuous_map = to_continuous_map f * to_continuous_map g;
+        has_compact_support'' = has_mul-has_compact_support' f g;
+      }
+
+      instance abbrev pub has_mul : ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄ → Mul (α →C_c β)
+      has_mul = record { mul = mul_map }
+
+      pub coe-mul : ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄ (f g : α →C_c β)
+          → ⟦ f * g ⟧ ≡ ⟦ f ⟧ * ⟦ g ⟧
+      unfolding DFunLike.coe
+      coe-mul f g = refl
+
+      pub mul_apply : (x : α) ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄ (f g : α →C_c β)
+          → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ x * ⟦ g ⟧ x
+      unfolding DFunLike.coe
+      mul_apply x f g = refl
+
+    mod _ {μ ν} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+        ⦃zeroβ : Zero β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃smzγβ : SMulZeroClass γ β⦄
+        ⦃csmγβ : ContinuousSMul γ β⦄ {F : Type ν} where
+      -- the product of `f : F` assuming `ContinuousMapClass F α γ` and `ContinuousSMul γ β` and
+      -- `g : α →C_c β` is in `α →C_c β`
+      abbrev pub has_smul_continuous_map_class :
+          ⦃flF : FunLike F α γ⦄ ⦃cmF : ContinuousMapClass F α γ⦄ → SMul F (α →C_c β)
+      has_smul_continuous_map_class ⦃flF⦄ ⦃cmF⦄ = record {
+        smul = λ f g. record {
+          to_continuous_map = record {
+            to_fun = λ x. ⟦ f ⟧⟨ flF ⟩ x • ⟦ g ⟧ x;
+            continuous_to_fun' =
+                Continuous.smul {g = ⟦ g ⟧} (cmF.map_continuous' f) (map-Continuous g);
+          };
+          has_compact_support'' =
+              unfold law in HasCompactSupport.smul_left {f = ⟦ f ⟧⟨ flF ⟩} (has_compact_support g);
+        };
+      }
+
+      pub coe-smulc :
+          ⦃cF : Coded F⦄ ⦃flF : FunLike F α γ⦄ ⦃cmF : ContinuousMapClass F α γ⦄ (f : F)
+          (g : α →C_c β)
+          → ⟦ f •⟨ has_smul_continuous_map_class ⟩ g ⟧ ≡ λ x. ⟦ f ⟧⟨ flF ⟩ x • ⟦ g ⟧ x
+      unfolding DFunLike.coe
+      coe-smulc f g = refl
+
+      pub smulc_apply :
+          ⦃cF : Coded F⦄ ⦃flF : FunLike F α γ⦄ ⦃cmF : ContinuousMapClass F α γ⦄ (f : F)
+          (g : α →C_c β) (x : α)
+          → ⟦ f •⟨ has_smul_continuous_map_class ⟩ g ⟧ x ≡ ⟦ f ⟧⟨ flF ⟩ x • ⟦ g ⟧ x
+      unfolding DFunLike.coe
+      smulc_apply f g x = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ where
+    instance abbrev pub mul_zero_class :
+        ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄ → MulZeroClass (α →C_c β)
+    mul_zero_class = record {
+      to_mul = has_mul;
+      to_zero = has_zero;
+      zero_mul' =
+          unfold ContinuousMap.const DFunLike.coe in λ a. in_eq (ext λ x. zero-mul (⟦ a ⟧ x));
+      mul_zero' =
+          unfold ContinuousMap.const DFunLike.coe in λ a. in_eq (ext λ x. mul-zero (⟦ a ⟧ x));
+    }
+
+    pub semigroup_with_zero-coe-Injective :
+        ⦃sgβ : SemigroupWithZero β⦄ → Injective (⟦◌⟧ {F = α →C_c β})
+    unfolding DFunLike.coe
+    semigroup_with_zero-coe-Injective = fun_like.coe_injective'
+
+    instance abbrev pub semigroup_with_zero :
+        ⦃sgβ : SemigroupWithZero β⦄ ⦃cmβ : ContinuousMul β⦄ → SemigroupWithZero (α →C_c β)
+    semigroup_with_zero =
+        Injective.semigroup_with_zero {M₀ = α → β} ⟦◌⟧ semigroup_with_zero-coe-Injective
+          (in_eq coe-zero) (recode (coe-mul {α = α} {β = β}))
+
+    pub has_add-has_compact_support' : ⦃azβ : AddZeroClass β⦄ (f g : α →C_c β)
+        → HasCompactSupport
+            (⟦ to_continuous_map {X = α} {Y = β} f ⟧ + ⟦ to_continuous_map {X = α} {Y = β} g ⟧)
+    unfolding DFunLike.coe
+    has_add-has_compact_support' f g =
+        HasCompactSupport.add f.has_compact_support'' g.has_compact_support''
+
+    unfoldable abbrev pub add_map :
+        ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄ (f g : α →C_c β) → α →C_c β
+    unfolding DFunLike.coe
+    add_map f g = record {
+      to_continuous_map = to_continuous_map f + to_continuous_map g;
+      has_compact_support'' = has_add-has_compact_support' f g;
+    }
+
+    instance abbrev pub has_add : ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄ → Add (α →C_c β)
+    has_add = record { add = add_map }
+
+    pub coe-add :
+        ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄ (f g : α →C_c β) → ⟦ f + g ⟧ ≡ ⟦ f ⟧ + ⟦ g ⟧
+    unfolding DFunLike.coe
+    coe-add f g = refl
+
+    pub add_apply : (x : α) ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄ (f g : α →C_c β)
+        → ⟦ f + g ⟧ x ≡ ⟦ f ⟧ x + ⟦ g ⟧ x
+    unfolding DFunLike.coe
+    add_apply x f g = refl
+
+    instance abbrev pub add_zero_class :
+        ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄ → AddZeroClass (α →C_c β)
+    add_zero_class = record {
+      to_zero = has_zero;
+      to_add = has_add;
+      zero_add' =
+          unfold DFunLike.coe in
+          λ x.
+            in_eq (
+              Injective.unfold fun_like.coe_injective' _ x
+                (rw (coe-add, coe-zero, zero-add ⟦ x ⟧)));
+      add_zero' =
+          unfold DFunLike.coe in
+          λ x.
+            in_eq (
+              Injective.unfold fun_like.coe_injective' _ x
+                (rw (coe-add, coe-zero, add-zero ⟦ x ⟧)));
+    }
+
+    -- The map sending a compactly supported continuous map to its underlying function, as an
+    -- `AddMonoidHom`. Similar to `AddMonoidHom.coe_fn`.
+    unfoldable pub coe_fn_monoid_hom :
+        ⦃mβ : AddMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ → (α →C_c β) →+ (α → β)
+    coe_fn_monoid_hom = record {
+      to_zero_hom = record { to_fun = λ f. ⟦ f ⟧; map_zero'' = in_eq coe-zero };
+      map_add'' = recode coe-add;
+    }
+
+    pub has_smul-has_compact_support' {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smzRβ : SMulZeroClass R β⦄ (a : R)
+        (b : α →C_c β)
+        → HasCompactSupport (◌•◌ {M = α → R} (λ _. a) ⟦ b ⟧)
+    unfolding DFunLike.coe
+    has_smul-has_compact_support' {R} a b =
+        HasCompactSupport.smul_left {R = R} b.has_compact_support''
+
+    instance abbrev pub has_smul {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smzRβ : SMulZeroClass R β⦄
+        ⦃ccsmRβ : ContinuousConstSMul R β⦄
+        → SMul R (α →C_c β)
+    has_smul = record {
+      smul = λ a a'. record {
+        to_continuous_map = record {
+          to_fun = a • ⟦ a' ⟧;
+          continuous_to_fun' = Continuous.const-smul {g = ⟦ a' ⟧} (map-Continuous a') a;
+        };
+        has_compact_support'' = has_smul-has_compact_support' a a';
+      };
+    }
+
+    pub coe-smul {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smzRβ : SMulZeroClass R β⦄
+        ⦃ccsmRβ : ContinuousConstSMul R β⦄ (r : R) (f : α →C_c β)
+        → ⟦ r • f ⟧ ≡ r • ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-smul r f = refl
+
+    pub smul_apply {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smzRβ : SMulZeroClass R β⦄
+        ⦃ccsmRβ : ContinuousConstSMul R β⦄ (r : R) (f : α →C_c β) (x : α)
+        → ⟦ r • f ⟧ x ≡ r • ⟦ f ⟧ x
+    unfolding DFunLike.coe
+    smul_apply r f x = refl
+
+    pub add_monoid-coe-Injective : ⦃mβ : AddMonoid β⦄ → Injective (⟦◌⟧ {F = α →C_c β})
+    unfolding DFunLike.coe
+    add_monoid-coe-Injective = fun_like.coe_injective'
+
+    pub add_monoid-nsmul :
+        ⦃mβ : AddMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ (x : α →C_c β) (n : ℕ) → ⟦ n • x ⟧ ≐ n • ⟦ x ⟧
+    unfolding DFunLike.coe
+    add_monoid-nsmul _ _ = in_refl
+
+    instance abbrev pub add_monoid :
+        ⦃mβ : AddMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ → AddMonoid (α →C_c β)
+    add_monoid =
+        Injective.add_monoid {M₂ = α → β} ⟦◌⟧ add_monoid-coe-Injective (in_eq coe-zero)
+          (recode coe-add) add_monoid-nsmul
+
+    pub add_comm_monoid-add_comm :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ (a b : α →C_c β) → a + b ≐ b + a
+    unfolding DFunLike.coe
+    add_comm_monoid-add_comm =
+        (Injective.add_comm_semigroup ⟦◌⟧ fun_like.coe_injective' (recode coe-add)).add_comm'
+
+    instance abbrev pub add_comm_monoid :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ → AddCommMonoid (α →C_c β)
+    add_comm_monoid = record { to_add_monoid = add_monoid; add_comm' = add_comm_monoid-add_comm }
+
+    pub coe-sum {μ} :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (s : Finset ι)
+        (f : ι → α →C_c β)
+        → ⟦ ∑∈ s f ⟧ ≡ ∑∈ s λ i. ⟦ f i ⟧
+    unfolding coe_fn_monoid_hom DFunLike.coe
+    coe-sum s f = map-sum coe_fn_monoid_hom f s
+
+    pub sum_apply {μ} :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (s : Finset ι)
+        (f : ι → α →C_c β) (a : α)
+        → ⟦ ∑∈ s f ⟧ a ≡ ∑∈ s λ i. ⟦ f i ⟧ a
+    sum_apply s f a = fun_ext⁻ (coe-sum s f) a ∙ Finset.sum_apply a s λ i. ⟦ f i ⟧
+
+    pub has_neg-has_compact_support' :
+        ⦃gβ : AddGroup β⦄ (f : α →C_c β) → HasCompactSupport (- ⟦ f.to_continuous_map ⟧)
+    unfolding DFunLike.coe HasCompactSupportᵖ tsupport
+    has_neg-has_compact_support' f =
+        simp (coe-to_continuous_map, Function.support-neg _) f.has_compact_support''
+
+    instance abbrev pub has_neg :
+        ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ → Neg (α →C_c β)
+    has_neg = record {
+      neg = λ f. record {
+        to_continuous_map = record {
+          to_fun = - ⟦ f.to_continuous_map ⟧;
+          continuous_to_fun' = unfold DFunLike.coe in map-Continuous (- f.to_continuous_map);
+        };
+        has_compact_support'' = has_neg-has_compact_support' f;
+      };
+    }
+
+    pub coe-neg :
+        ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ (f : α →C_c β) → ⟦ - f ⟧ ≡ - ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-neg f = refl
+
+    pub neg_apply : (x : α) ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ (f : α →C_c β)
+        → ⟦ - f ⟧ x ≡ - ⟦ f ⟧ x
+    unfolding DFunLike.coe
+    neg_apply x f = refl
+
+    instance abbrev pub has_sub :
+        ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ → Sub (α →C_c β)
+    has_sub = record {
+      sub = λ f g. record {
+        to_continuous_map = record {
+          to_fun = ⟦ f.to_continuous_map ⟧ - ⟦ g.to_continuous_map ⟧;
+          continuous_to_fun' =
+              unfold DFunLike.coe in map-Continuous (f.to_continuous_map - g.to_continuous_map);
+        };
+        has_compact_support'' =
+            unfold DFunLike.coe in
+            simp (coe-to_continuous_map, sub-eq-add-neg {G = α → β} _)
+              (HasCompactSupport.add f.has_compact_support'' (- g).has_compact_support'');
+      };
+    }
+
+    pub coe-sub : ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ (f g : α →C_c β)
+        → ⟦ f - g ⟧ ≡ ⟦ f ⟧ - ⟦ g ⟧
+    unfolding DFunLike.coe
+    coe-sub f g = refl
+
+    pub sub_apply : (x : α) ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ (f g : α →C_c β)
+        → ⟦ f - g ⟧ x ≡ ⟦ f ⟧ x - ⟦ g ⟧ x
+    unfolding DFunLike.coe
+    sub_apply x f g = refl
+
+    instance abbrev pub add_group :
+        ⦃gβ : AddGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ → AddGroup (α →C_c β)
+    add_group = record {
+      to_sub_neg_monoid = record {
+        to_add_monoid = add_monoid;
+        to_neg = has_neg;
+        to_sub = has_sub;
+        to_zsmul = ZSMul.of_smul;
+        sub_eq_add_neg' =
+            unfold DFunLike.coe in
+            λ x y. in_eq (
+              Injective.unfold fun_like.coe_injective' _ _
+                (rw (coe-sub, coe-add x (- y), coe-neg y, sub-eq-add-neg _)));
+        zsmul_zero'' =
+            unfold DFunLike.coe in
+            λ x.
+              in_eq
+                (Injective.unfold fun_like.coe_injective' _ 𝟘 (rw (zero-zsmul ⟦ x ⟧, coe-zero)));
+        zsmul_succ'' =
+            unfold DFunLike.coe in
+            λ n x. in_eq (
+              Injective.unfold fun_like.coe_injective' _ _
+                let e = coe-add (↑ℤ n • x) x in
+                  rw (e, nat_cast-zsmul ⟦ x ⟧ (suc n), succ-nsmul ⟦ x ⟧ n, nat_cast-zsmul ⟦ x ⟧ n));
+        zsmul_neg'' =
+            unfold DFunLike.coe in
+            λ n x. in_eq (
+              Injective.unfold fun_like.coe_injective' _ _ (
+                rw (neg_succ-zsmul ⟦ x ⟧ n, coe-neg (↑ℤ (suc n) • x),
+                  nat_cast-zsmul {G = α → β} _)));
+      };
+      neg_add_cancel' =
+          unfold DFunLike.coe in
+          λ x. in_eq (
+            Injective.unfold fun_like.coe_injective' _ 𝟘
+              (rw (coe-add (- x) x, coe-neg, neg-add_cancel ⟦ x ⟧, coe-zero)));
+    }
+
+    pub add_comm_group-add_comm :
+        ⦃gβ : AddCommGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ (a b : α →C_c β) → a + b ≐ b + a
+    unfolding DFunLike.coe
+    add_comm_group-add_comm =
+        (Injective.add_comm_monoid ⟦◌⟧ fun_like.coe_injective' (in_eq coe-zero) (recode coe-add)
+          λ _ _. in_refl).add_comm'
+
+    instance abbrev pub add_comm_group :
+        ⦃gβ : AddCommGroup β⦄ ⦃tagβ : IsTopologicalAddGroup β⦄ → AddCommGroup (α →C_c β)
+    add_comm_group = record { to_add_group = add_group; add_comm' = add_comm_monoid.add_comm' }
+
+    instance pub is_central_scalar {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃smRβ : SMulWithZero R β⦄
+        ⦃smRβ' : SMulWithZero (R ᵐᵒᵖ) β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄
+        ⦃csRβ : IsCentralScalar R β⦄
+        → IsCentralScalar R (α →C_c β)
+    unfolding DFunLike.coe
+    is_central_scalar = IsCentralScalar.mk λ m a. in_eq (ext λ x. op-smul-eq-smul m (⟦ a ⟧ x))
+
+    instance abbrev pub smul_with_zero {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃smRβ : SMulWithZero R β⦄
+        ⦃ccsmRβ : ContinuousConstSMul R β⦄
+        → SMulWithZero R (α →C_c β)
+    smul_with_zero {R} = record {
+      to_smul_zero_class = record {
+        to_smul = has_smul;
+        smul_zero' =
+            unfold DFunLike.coe in
+            λ a. in_eq (
+              Injective.unfold (fun_like {α = α} {β = β}).coe_injective' (a • 𝟘) 𝟘
+                (rw (coe-smul a 𝟘, coe-zero, smul-zero {A = α → β} a)));
+      };
+      zero_smul' =
+          unfold DFunLike.coe in
+          λ a. in_eq (
+            Injective.unfold (fun_like {α = α} {β = β}).coe_injective' _ 𝟘 (
+              simp (coe-smul {R = R} 𝟘 a,
+                zero-smul R
+                  (⟦ ZeroHom.mk (⟦◌⟧ {F = α →C_c β}) (in_eq (coe-zero {ℓ, κ} {β = β})) ⟧ a),
+                map-zero {M = α →C_c β} {N = α → β}
+                  (ZeroHom.mk (⟦◌⟧ {F = α →C_c β}) (in_eq (coe-zero {ℓ, κ} {β = β}))))));
+    }
+
+    pub mul_action_with_zero-coe-Injective {μ} :
+        ⦃zeroβ : Zero β⦄ → Injective ⟦ ZeroHom.mk (⟦◌⟧ {F = α →C_c β}) (in_eq coe-zero) ⟧
+    unfolding DFunLike.coe
+    mul_action_with_zero-coe-Injective = fun_like.coe_injective'
+
+    pub mul_action_with_zero-smul {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : MonoidWithZero R⦄
+        ⦃actRβ : MulActionWithZero R β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄ (a : R) (b : α →C_c β)
+        → ⟦ ZeroHom.mk (⟦◌⟧ {F = α →C_c β}) (in_eq coe-zero) ⟧ (a • b)
+          ≐ a • ⟦ ZeroHom.mk (⟦◌⟧ {F = α →C_c β}) (in_eq coe-zero) ⟧ b
+    unfolding DFunLike.coe
+    mul_action_with_zero-smul ⦃ccsmRβ⦄ = recode (coe-smul ⦃ccsmRβ = ccsmRβ⦄)
+
+    instance abbrev pub mul_action_with_zero {μ} :
+        ⦃zeroβ : Zero β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : MonoidWithZero R⦄
+        ⦃actRβ : MulActionWithZero R β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄
+        → MulActionWithZero R (α →C_c β)
+    mul_action_with_zero =
+        Injective.mul_action_with_zero {A = α → β}
+          (record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero })
+          (mul_action_with_zero-coe-Injective {μ}) mul_action_with_zero-smul
+
+    pub has_module-smul-add {μ} :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃modRβ : Module R β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄ (a : R) (x y : α →C_c β)
+        → a • (x + y) ≐ a • x + a • y
+    unfolding DFunLike.coe
+    has_module-smul-add ⦃ccsmRβ⦄ =
+        (Injective.distrib_smul
+          (record {
+            to_zero_hom = record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero };
+            map_add'' = recode coe-add;
+          })
+          fun_like.coe_injective' (recode (coe-smul ⦃ccsmRβ = ccsmRβ⦄))).smul_add'
+
+    pub has_module-add-smul {μ} :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃modRβ : Module R β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄ (r s : R) (x : α →C_c β)
+        → (r + s) • x ≐ r • x + s • x
+    has_module-add-smul r s x = in_eq (
+        Injective.unfold (DFunLike.coe-Injective {α = α} {β = λ _. β}) _ _ (
+          rw (coe-add (r • x) (s • x), coe-smul r x, coe-smul s x, coe-smul (r + s) x)
+            (add-smul r s _)))
+
+    instance abbrev pub has_module {μ} :
+        ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃modRβ : Module R β⦄ ⦃ccsmRβ : ContinuousConstSMul R β⦄
+        → Module R (α →C_c β)
+    has_module {R} = record {
+      to_distrib_mul_action = record {
+        to_mul_action = MulActionWithZero-to_mul_action;
+        smul_zero' = mul_action_with_zero.smul_zero';
+        smul_add' = has_module-smul-add;
+      };
+      add_smul' = has_module-add-smul;
+      zero_smul' = (mul_action_with_zero {R = R}).zero_smul';
+    }
+
+    pub non_unital_non_assoc_semiring-left_distrib :
+        ⦃sβ : NonUnitalNonAssocSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ (a b c : α →C_c β)
+        → a * (b + c) ≐ a * b + a * c
+    unfolding DFunLike.coe
+    non_unital_non_assoc_semiring-left_distrib =
+        (Injective.distrib ⟦◌⟧ fun_like.coe_injective' (recode coe-add)
+          (recode (coe-mul {α = α} {β = β}))).left_distrib'
+
+    pub non_unital_non_assoc_semiring-right_distrib :
+        ⦃sβ : NonUnitalNonAssocSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ (a b c : α →C_c β)
+        → (a + b) * c ≐ a * c + b * c
+    unfolding DFunLike.coe
+    non_unital_non_assoc_semiring-right_distrib =
+        (Injective.distrib ⟦◌⟧ fun_like.coe_injective' (recode coe-add)
+          (recode (coe-mul {α = α} {β = β}))).right_distrib'
+
+    instance abbrev pub non_unital_non_assoc_semiring :
+        ⦃sβ : NonUnitalNonAssocSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄
+        → NonUnitalNonAssocSemiring (α →C_c β)
+    non_unital_non_assoc_semiring = record {
+      to_add_comm_monoid = add_comm_monoid;
+      to_mul = has_mul;
+      left_distrib' = non_unital_non_assoc_semiring-left_distrib;
+      right_distrib' = non_unital_non_assoc_semiring-right_distrib;
+      zero_mul' =
+          unfold DFunLike.coe in
+          (Injective.mul_zero_class ⟦◌⟧ fun_like.coe_injective' (in_eq coe-zero)
+            (recode (coe-mul {α = α} {β = β}))).zero_mul';
+      mul_zero' =
+          unfold DFunLike.coe in
+          (Injective.mul_zero_class ⟦◌⟧ fun_like.coe_injective' (in_eq coe-zero)
+            (recode (coe-mul {α = α} {β = β}))).mul_zero';
+    }
+
+    pub non_unital_semiring-mul_assoc :
+        ⦃sβ : NonUnitalSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ (a b c : α →C_c β)
+        → a * b * c ≐ a * (b * c)
+    unfolding DFunLike.coe
+    non_unital_semiring-mul_assoc =
+        (Injective.semigroup_with_zero ⟦◌⟧ fun_like.coe_injective' (in_eq coe-zero)
+          (recode (coe-mul {α = α} {β = β}))).mul_assoc'
+
+    instance abbrev pub non_unital_semiring :
+        ⦃sβ : NonUnitalSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ → NonUnitalSemiring (α →C_c β)
+    non_unital_semiring = record {
+      to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
+      mul_assoc' = non_unital_semiring-mul_assoc;
+    }
+
+    instance abbrev pub non_unital_comm_semiring :
+        ⦃sβ : NonUnitalCommSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄
+        → NonUnitalCommSemiring (α →C_c β)
+    non_unital_comm_semiring = record {
+      to_non_unital_semiring = non_unital_semiring;
+      mul_comm' =
+          unfold DFunLike.coe in
+          (Injective.comm_semigroup ⟦◌⟧ (fun_like {α = α} {β = β}).coe_injective'
+            (recode (coe-mul {α = α} {β = β}))).mul_comm';
+    }
+
+    instance abbrev pub non_unital_non_assoc_ring :
+        ⦃rβ : NonUnitalNonAssocRing β⦄ ⦃trβ : IsTopologicalRing β⦄
+        → NonUnitalNonAssocRing (α →C_c β)
+    non_unital_non_assoc_ring = record {
+      to_add_comm_group = add_comm_group;
+      to_mul = has_mul;
+      left_distrib' = (non_unital_non_assoc_semiring).left_distrib';
+      right_distrib' = (non_unital_non_assoc_semiring).right_distrib';
+      zero_mul' = (non_unital_non_assoc_semiring).zero_mul';
+      mul_zero' = (non_unital_non_assoc_semiring).mul_zero';
+    }
+
+    instance abbrev pub non_unital_ring :
+        ⦃rβ : NonUnitalRing β⦄ ⦃trβ : IsTopologicalRing β⦄ → NonUnitalRing (α →C_c β)
+    non_unital_ring = record {
+      to_non_unital_non_assoc_ring = non_unital_non_assoc_ring;
+      mul_assoc' = non_unital_semiring.mul_assoc';
+    }
+
+    instance abbrev pub non_unital_comm_ring :
+        ⦃rβ : NonUnitalCommRing β⦄ ⦃trβ : IsTopologicalRing β⦄ → NonUnitalCommRing (α →C_c β)
+    non_unital_comm_ring = record {
+      to_non_unital_ring = non_unital_ring;
+      mul_comm' = (non_unital_comm_semiring).mul_comm';
+    }
+
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
       ⦃tα : TopologicalSpace α⦄ where
-    instance pub normed_star_group :
-        ⦃gβ : SeminormedAddCommGroup β⦄ ⦃mβ : StarAddMonoid β⦄ ⦃nsgβ : NormedStarGroup β⦄
-        ⦃cptα : CompactSpace α⦄
-        → NormedStarGroup (α →ᶜ β)
-    normed_star_group = NormedStarGroup.mk λ f.
-        rw (← BoundedContinuousFunction.norm-mk_of_compact (star f),
-            BoundedContinuousFunction.mk_of_compact-star, norm-star {E = α →ᵇ β} _,
-            BoundedContinuousFunction.norm-mk_of_compact)
-          (le_refl ‖ f ‖)
+    mod _ {μ} ⦃tβ : TopologicalSpace β⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃sβ : NonUnitalNonAssocSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ ⦃modRβ : Module R β⦄
+        ⦃ccsmRβ : ContinuousConstSMul R β⦄ where
+      instance pub is_scalar_tower :
+          ⦃stR : IsScalarTower R β β⦄ → IsScalarTower R (α →C_c β) (α →C_c β)
+      unfolding DFunLike.coe
+      is_scalar_tower = IsScalarTower.mk λ r f g. in_eq (h r f g)
+        where
+          h : (r : R) (f g : α →C_c β) → (r • f) • g ≡ r • f • g
+          h r f g = ext λ x. smul_assoc r (⟦ f ⟧ x) (⟦ g ⟧ x)
 
-    instance pub cstar_ring :
-        ⦃cptα : CompactSpace α⦄ ⦃rβ : NonUnitalNormedRing β⦄ ⦃rβ' : StarRing β⦄ ⦃csrβ : CStarRing β⦄
-        → CStarRing (α →ᶜ β)
-    unfolding DFunLike.coe star_continuous_map
-    cstar_ring = CStarRing.mk λ f.
-        subst (λ z. z ≤ ‖ star f * f ‖) (sq ‖ f ‖)
-          ((Real.le-sqrt (norm_nonneg f) (norm_nonneg (star f * f))).0 (
-            (norm-le {E = β} _ (Real.sqrt_nonneg _)).1 λ x.
-              (Real.le-sqrt (norm_nonneg (⟦ f ⟧ x)) (norm_nonneg (star f * f))).1
-                let a : ‖ star (⟦ f ⟧ x) * ⟦ f ⟧ x ‖ ≤ ‖ star f * f ‖ =
-                    norm-coe-le-norm (star f * f) x in
-                  subst (λ z. z ≤ ‖ star f * f ‖) (sym (sq _))
-                    (subst (λ z. z ≤ ‖ star f * f ‖) (CStarRing.norm-star-mul_self {E = β}) a)))
+      instance pub smul_comm_class :
+          ⦃scR : SMulCommClass R β β⦄ → SMulCommClass R (α →C_c β) (α →C_c β)
+      unfolding DFunLike.coe
+      smul_comm_class = SMulCommClass.mk λ r f g. in_eq (h r f g)
+        where
+          h : (r : R) (f g : α →C_c β) → r • f • g ≡ f • r • g
+          h r f g = ext λ x. smul_comm r (⟦ f ⟧ x) (⟦ g ⟧ x)
 
-pub from ContinuousMap use
-    normed_star_group as ContinuousMap-normed_star_group, cstar_ring as ContinuousMap-cstar_ring
+    mod _ ⦃tβ : TopologicalSpace β⦄ ⦃mβ : AddMonoid β⦄ ⦃mβ' : StarAddMonoid β⦄
+        ⦃csβ : ContinuousStar β⦄ where
+      -- ### Star structure
+      --
+      -- It is possible to equip `α →C_c β` with a pointwise `star` operation whenever there is a
+      -- continuous `star : β → β` for which `star 𝟘 ≡ 𝟘`. We don't have quite this weak a class,
+      -- but `StarAddMonoid` is close enough.
+      --
+      -- The `StarAddMonoid` class on `α →C_c β` is inherited from their counterparts on `α →ᵇ β`.
+
+      instance abbrev pub has_star : Star (α →C_c β)
+      has_star = record {
+        star = λ f. record {
+          to_continuous_map = record {
+            to_fun = λ x. star (⟦ f ⟧ x);
+            continuous_to_fun' = Continuous.star {f = ⟦ f ⟧} (map-Continuous f);
+          };
+          has_compact_support'' =
+              unfold DFunLike.coe HasCompactSupportᵖ tsupport in
+              let support_star =
+                Set.ext {a = Function.support λ x. star (⟦ f ⟧ x)} {b = Function.support ⟦ f ⟧}
+                  λ (_ : α). simp (Function.mem-support, star-eq-zero) Iff.rfl in
+              rw support_star f.has_compact_support'';
+        };
+      }
+
+      pub coe-star : (f : α →C_c β) → ⟦ star f ⟧ ≡ star ⟦ f ⟧
+      unfolding DFunLike.coe
+      coe-star f = refl
+
+      pub star_apply : (f : α →C_c β) (x : α) → ⟦ star f ⟧ x ≡ star (⟦ f ⟧ x)
+      unfolding DFunLike.coe
+      star_apply f x = refl
+
+      instance pub trivial_star : ⦃tsβ : TrivialStar β⦄ → TrivialStar (α →C_c β)
+      unfolding DFunLike.coe
+      trivial_star = TrivialStar.mk λ f. in_eq (h f)
+        where
+          h : (f : α →C_c β) → star f ≡ f
+          h f = ext λ x. star_trivial (⟦ f ⟧ x)
+
+      instance abbrev pub star_add_monoid : ⦃caβ : ContinuousAdd β⦄ → StarAddMonoid (α →C_c β)
+      star_add_monoid = record {
+        to_involutive_star = record {
+          to_star = has_star;
+          star_involutive' = unfold DFunLike.coe in Involutive.fold λ _. ext λ _. star-star _;
+        };
+        star_add' =
+            unfold DFunLike.coe Involutiveᵖ in λ f g. in_eq (ext λ x. star-add (⟦ f ⟧ x) (⟦ g ⟧ x));
+      }
+
+    instance pub star_module {μ} :
+        {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃zero𝕜 : Zero 𝕜⦄ ⦃star𝕜 : Star 𝕜⦄ ⦃mβ : AddMonoid β⦄
+        ⦃mβ' : StarAddMonoid β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃csβ : ContinuousStar β⦄
+        ⦃sm𝕜β : SMulWithZero 𝕜 β⦄ ⦃ccsm𝕜β : ContinuousConstSMul 𝕜 β⦄ ⦃sm𝕜β' : StarModule 𝕜 β⦄
+        → StarModule 𝕜 (α →C_c β)
+    unfolding DFunLike.coe
+    star_module = StarModule.mk λ k f. in_eq (ext λ x. star-smul k (⟦ f ⟧ x))
+
+    instance abbrev pub star_ring :
+        ⦃sβ : NonUnitalSemiring β⦄ ⦃rβ : StarRing β⦄ ⦃tβ : TopologicalSpace β⦄
+        ⦃csβ : ContinuousStar β⦄ ⦃tsβ : IsTopologicalSemiring β⦄
+        → StarRing (α →C_c β)
+    star_ring = record {
+      to_star_mul = record {
+        to_involutive_star = StarAddMonoid-to_involutive_star;
+        star_mul' = unfold DFunLike.coe in λ f g. in_eq (ext λ x. star-mul (⟦ f ⟧ x) (⟦ g ⟧ x));
+      };
+      star_add' = star_add_monoid.star_add';
+    }
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : PartialOrder β⦄ where
+    -- ### The partial order in `α →C_c β`
+    -- When `β` is equipped with a partial order, `α →C_c β` is given the pointwise partial order.
+
+    pub partial_order-le_refl :
+        (a : α →C_c β) → a ≤⟬ Le.mk (λ (a a'' : α →C_c β). ∀ᵖ λ (i : α). ⟦ a ⟧ i ≤ᵖ ⟦ a'' ⟧ i) ⟭ a
+    unfolding ◌≤ᵖ◌
+    partial_order-le_refl x = le_refl ⟦ x ⟧
+
+    pub partial_order-le_trans :
+        let instance j = Le.mk λ (a a' : α →C_c β). ∀ᵖ λ (i : α). ⟦ a ⟧ i ≤ᵖ ⟦ a' ⟧ i in
+        (a b c : α →C_c β) → a ≤ b → b ≤ c → a ≤ c
+    unfolding ◌≤ᵖ◌
+    partial_order-le_trans x x' x'' = le_trans {a = ⟦ x ⟧}
+
+    pub partial_order-lt_iff_le-not-ge :
+        let instance j = Le.mk λ (a a' : α →C_c β). ∀ᵖ λ (i : α). ⟦ a ⟧ i ≤ᵖ ⟦ a' ⟧ i in
+        (a b : α →C_c β)
+        → a <⟬ Lt.mk (λ (a a'' : α →C_c β). ⟦ a ⟧ ≤ᵖ ⟦ a'' ⟧ ∧ᵖ ¬ᵖ ⟦ a'' ⟧ ≤ᵖ ⟦ a ⟧) ⟭ b
+          ↔ a ≤ b × ¬ b ≤ a
+    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+    partial_order-lt_iff_le-not-ge _ _ = iff_by refl
+
+    instance abbrev pub partial_order : PartialOrder (α →C_c β)
+    partial_order = record {
+      to_preorder = record {
+        to_le = record { le = λ a a'. ∀ᵖ λ (i : α). ⟦ a ⟧ i ≤ᵖ ⟦ a' ⟧ i };
+        to_lt = record { lt = λ a a'. ⟦ a ⟧ ≤ᵖ ⟦ a' ⟧ ∧ᵖ ¬ᵖ ⟦ a' ⟧ ≤ᵖ ⟦ a ⟧ };
+        le_refl' = partial_order-le_refl;
+        le_trans' = partial_order-le_trans;
+        lt_iff_le_not_ge' = partial_order-lt_iff_le-not-ge;
+      };
+      le_antisymm' =
+          unfold DFunLike.coe ◌≤ᵖ◌ in
+          λ x x' k l. in_eq (
+            Injective.unfold (fun_like {α = α} {β = β}).coe_injective' x x' (
+              PartialOrder.le_antisymm ⟦ x ⟧ ⟦ x' ⟧ ((↔_refl {a = ⟦ x ⟧ ≤ ⟦ x' ⟧}).1 k)
+                ((↔_refl {a = ⟦ x' ⟧ ≤ ⟦ x ⟧}).1 l)));
+    }
+
+    pub le_def : {f g : α →C_c β} → f ≤ g ↔ ((a : α) → ⟦ f ⟧ a ≤ ⟦ g ⟧ a)
+    unfolding ◌≤ᵖ◌
+    le_def = (dec, enc)
+
+    pub lt_def :
+        {f g : α →C_c β} → f < g ↔ ((a : α) → ⟦ f ⟧ a ≤ ⟦ g ⟧ a) × ∃ λ (a : α). ⟦ f ⟧ a < ⟦ g ⟧ a
+    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+    lt_def {f} {g} = iff_by (eqv (Pi.lt_def {x = ⟦ f ⟧} {y = ⟦ g ⟧}))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃tα : TopologicalSpace α⦄ where
+    mod _ ⦃lβ : SemilatticeSup β⦄ ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄
+        ⦃conβ : ContinuousSup β⦄ where
+      instance abbrev pub has_sup : Max (α →C_c β)
+      has_sup = record {
+        max = λ f g. record {
+          to_continuous_map = record {
+            to_fun = ⟦ f ⟧ ⊔ ⟦ g ⟧;
+            continuous_to_fun' =
+                unfold DFunLike.coe in Continuous.sup f.continuous_to_fun' g.continuous_to_fun';
+          };
+          has_compact_support'' =
+              unfold law in HasCompactSupport.sup (has_compact_support f) (has_compact_support g);
+        };
+      }
+
+      pub coe-sup : (f g : α →C_c β) → ⟦ f ⊔ g ⟧ ≡ ⟦ f ⟧ ⊔ ⟦ g ⟧
+      unfolding DFunLike.coe
+      coe-sup f g = refl
+
+      pub sup_apply : (f g : α →C_c β) (a : α) → ⟦ f ⊔ g ⟧ a ≡ ⟦ f ⟧ a ⊔ ⟦ g ⟧ a
+      unfolding DFunLike.coe
+      sup_apply f g a = refl
+
+      instance abbrev pub semilattice_sup : SemilatticeSup (α →C_c β)
+      semilattice_sup =
+          Injective.semilattice_sup {β = α → β} (λ (f : α →C_c β). ⟦ f ⟧) DFunLike.coe-Injective le
+            (λ a b.
+              Iff.trans lt_iff_le-not-ge
+                (Iff.trans (Iff.and (le a b) (Iff.not (le b a))) (Iff.symm lt_iff_le-not-ge)))
+            λ a b. in_eq (coe-sup a b)
+        where
+          le : (a b : α →C_c β) → ⟦ a ⟧ ≤ ⟦ b ⟧ ↔ a ≤ b
+          le a b = Iff.trans Pi.le_def (Iff.symm le_def)
+
+      pub finset_sup'_apply {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} (H : Finset.Nonempty s) (f : ι → α →C_c β)
+          (a : α)
+          → ⟦ Finset.sup' s H f ⟧ a ≡ Finset.sup' s H λ i. ⟦ f i ⟧ a
+      unfolding DFunLike.coe
+      finset_sup'_apply H f a =
+          Finset.apply_sup'-eq-sup'-comp {α = α →C_c β} H (λ g. ⟦ g ⟧ a) λ _ _. refl
+
+      pub coe-finset_sup' {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} (H : Finset.Nonempty s) (f : ι → α →C_c β)
+          → ⟦ Finset.sup' s H f ⟧ ≡ Finset.sup' s H λ i. ⟦ f i ⟧
+      coe-finset_sup' H f =
+          fun_ext λ a. finset_sup'_apply H f a ∙ sym (Finset.sup'_apply H (λ i. ⟦ f i ⟧) a)
+
+    mod _ ⦃lβ : SemilatticeInf β⦄ ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄
+        ⦃conβ : ContinuousInf β⦄ where
+      instance abbrev pub has_inf : Min (α →C_c β)
+      has_inf = record {
+        min = λ f g. record {
+          to_continuous_map = record {
+            to_fun = ⟦ f ⟧ ⊓ ⟦ g ⟧;
+            continuous_to_fun' =
+                unfold DFunLike.coe in Continuous.inf f.continuous_to_fun' g.continuous_to_fun';
+          };
+          has_compact_support'' =
+              unfold law in HasCompactSupport.inf (has_compact_support f) (has_compact_support g);
+        };
+      }
+
+      pub coe-inf : (f g : α →C_c β) → ⟦ f ⊓ g ⟧ ≡ ⟦ f ⟧ ⊓ ⟦ g ⟧
+      unfolding DFunLike.coe
+      coe-inf f g = refl
+
+      pub inf_apply : (f g : α →C_c β) (a : α) → ⟦ f ⊓ g ⟧ a ≡ ⟦ f ⟧ a ⊓ ⟦ g ⟧ a
+      unfolding DFunLike.coe
+      inf_apply f g a = refl
+
+      instance abbrev pub semilattice_inf : SemilatticeInf (α →C_c β)
+      semilattice_inf =
+          Injective.semilattice_inf _ DFunLike.coe-Injective le
+            (λ x y.
+              Iff.trans lt_iff_le-not-ge
+                (Iff.trans (Iff.and (le x y) (Iff.not (le y x))) (Iff.symm lt_iff_le-not-ge)))
+            λ a b. in_eq (coe-inf a b)
+        where
+          le : (x y : α →C_c β) → ⟦ y ⟧ ≤ ⟦ x ⟧ ↔ y ≤ x
+          le x y = Iff.trans Pi.le_def (Iff.symm le_def)
+
+      pub finset_inf'_apply {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} (H : Finset.Nonempty s) (f : ι → α →C_c β)
+          (a : α)
+          → ⟦ Finset.inf' s H f ⟧ a ≡ Finset.inf' s H λ i. ⟦ f i ⟧ a
+      unfolding DFunLike.coe
+      finset_inf'_apply H f a =
+          Finset.apply_inf'-eq-inf'-comp {α = α →C_c β} H (λ g. ⟦ g ⟧ a) λ _ _. refl
+
+      pub coe-finset_inf' {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} (H : Finset.Nonempty s) (f : ι → α →C_c β)
+          → ⟦ Finset.inf' s H f ⟧ ≡ Finset.inf' s H λ i. ⟦ f i ⟧
+      coe-finset_inf' H f =
+          fun_ext λ a. finset_inf'_apply H f a ∙ sym (Finset.inf'_apply H (λ i. ⟦ f i ⟧) a)
+
+    mod _ ⦃tβ : TopologicalSpace β⦄ where
+      instance abbrev pub lattice :
+          ⦃lβ : Lattice β⦄ ⦃tlβ : TopologicalLattice β⦄ ⦃zeroβ : Zero β⦄ → Lattice (α →C_c β)
+      lattice = record {
+        to_semilattice_sup = semilattice_sup;
+        inf = SemilatticeInf-inf;
+        inf_le_left' = semilattice_inf.inf_le_left';
+        inf_le_right' = semilattice_inf.inf_le_right';
+        le_inf' = semilattice_inf.le_inf';
+      }
+
+      instance pub mul_left_mono :
+          ⦃oβ : PartialOrder β⦄ ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄
+          ⦃mlmβ : MulLeftMono β⦄
+          → MulLeftMono (α →C_c β)
+      unfolding DFunLike.coe ◌≤ᵖ◌
+      mul_left_mono = recode (
+          CovariantClass.mk {N = α →C_c β} {μ = ◌*◌} (
+            Covariant.fold
+              λ a b c h. in_all λ x. mul-le-mul_right {b = ⟦ b ⟧ x} {c = ⟦ c ⟧ x} (dec (h ⬝ x)) _))
+
+      instance pub mul_right_mono :
+          ⦃oβ : PartialOrder β⦄ ⦃mzβ : MulZeroClass β⦄ ⦃cmβ : ContinuousMul β⦄
+          ⦃mrmβ : MulRightMono β⦄
+          → MulRightMono (α →C_c β)
+      unfolding DFunLike.coe ◌≤ᵖ◌
+      mul_right_mono = recode (
+          CovariantClass.mk {N = α →C_c β} {μ = Function.swap ◌*◌} {r = ◌≤ᵖ◌} (
+            Covariant.fold λ f g h e.
+              in_all λ x. mul-le-mul_left (e ⬝ x) (⟦ to_continuous_map {X = α} {Y = β} f ⟧ x)))
+
+      instance pub add_left_mono :
+          ⦃oβ : PartialOrder β⦄ ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄
+          ⦃almβ : AddLeftMono β⦄
+          → AddLeftMono (α →C_c β)
+      unfolding DFunLike.coe ◌≤ᵖ◌
+      add_left_mono = recode (
+          CovariantClass.mk {N = α →C_c β} {μ = ◌+◌} {r = ◌≤ᵖ◌}
+            (Covariant.fold λ a b c h. in_all λ x. add-le-add_right {c = ⟦ c ⟧ x} (dec (h ⬝ x)) _))
+
+      instance pub add_right_mono :
+          ⦃oβ : PartialOrder β⦄ ⦃azβ : AddZeroClass β⦄ ⦃caβ : ContinuousAdd β⦄
+          ⦃armβ : AddRightMono β⦄
+          → AddRightMono (α →C_c β)
+      unfolding DFunLike.coe ◌≤ᵖ◌
+      add_right_mono = recode (
+          CovariantClass.mk {M = α →C_c β} {μ = Function.swap ◌+◌} {r = ◌≤ᵖ◌}
+            (Covariant.fold λ x a b h. in_all λ y. add-le-add_left {c = ⟦ b ⟧ y} (h ⬝ y) _))
+
+      instance pub is_ordered_add_monoid :
+          ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ ⦃oβ : PartialOrder β⦄
+          ⦃oamβ : IsOrderedAddMonoid β⦄
+          → IsOrderedAddMonoid (α →C_c β)
+      is_ordered_add_monoid =
+          IsOrderedAddMonoid.mk (λ a b. add-le-add_left)
+            λ a b h c. rw (add_comm c, add_comm c) (add-le-add_left h c)
+
+  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄ ⦃zeroδ : Zero δ⦄
+      (f : γ →C_c δ) (g : CocompactMap β γ) where
+    -- ### `α →C_c β` as a functor
+    --
+    -- For each `β` with sufficient structure, there is a contravariant functor sending `α` to
+    -- `α →C_c β` from the category of topological spaces with morphisms given by `CocompactMap`s.
+
+    -- Composition of a continuous function with compact support with a cocompact map
+    -- yields another continuous function with compact support.
+    unfoldable pub comp : β →C_c δ
+    comp =
+        let x : β →ᶜ δ = ContinuousMap.comp {β = γ} (to_continuous_map f) (to_continuous_map g) in
+        record {
+          to_continuous_map = x;
+          has_compact_support'' =
+              unfold DFunLike.coe Function.support HasCompactSupportᵖ Set Set.inter tsupport ◌∈ᵖ◌
+                ◌≤ᵖ◌ in
+              IsCompact.of_IsClosed-subset
+                (CocompactMap.IsCompact-preimage_of_IsClosed g f.has_compact_support''
+                  (IsClosed.tsupport f.to_fun))
+                (IsClosed.tsupport (⟦ f ⟧ ∘ ⟦ g ⟧))
+                (dec (
+                  Set.Subset.fold λ x hx. dec (
+                    mem-closure_iff.1 λ o ho hgxo.
+                      obtain
+                        (Set.Nonempty.unfold (
+                          mem-closure_iff.0 hx (⟦ g ⟧ ⁻¹' o)
+                            (IsOpen.preimage (ContinuousMap.Continuous-to_fun g.to_continuous_map)
+                              ho)
+                            (dec hgxo)))
+                        λ y hy. Set.Nonempty.fold (∣ (⟦ g ⟧ y, dec hy) ∣₁))));
+        }
+
+    pub coe-comp_to_continuous_fun : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    unfolding comp DFunLike.coe
+    coe-comp_to_continuous_fun = refl
+
+  pub comp-id {ℓ κ} :
+      {γ : Type ℓ} ⦃cγ : Coded γ⦄ {δ : Type κ} ⦃cδ : Coded δ⦄ ⦃tγ : TopologicalSpace γ⦄
+      ⦃tδ : TopologicalSpace δ⦄ ⦃zeroδ : Zero δ⦄ (f : γ →C_c δ)
+      → comp f (CocompactMap.id γ) ≡ f
+  unfolding CocompactMap.id comp ContinuousMap.id DFunLike.coe
+  comp-id f = refl
+
+  pub comp_assoc {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃tα : TopologicalSpace α⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄ ⦃zeroδ : Zero δ⦄ (f : γ →C_c δ)
+      (g : CocompactMap β γ) (h : CocompactMap α β)
+      → comp (comp f g) h ≡ comp f (CocompactMap.comp g h)
+  unfolding CocompactMap.comp comp DFunLike.coe
+  comp_assoc f g h = refl
+
+  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄ where
+    pub zero-comp : ⦃zeroδ : Zero δ⦄ (g : CocompactMap β γ) → comp {δ = δ} 𝟘 g ≡ 𝟘
+    unfolding comp ContinuousMap.const DFunLike.coe
+    zero-comp g = refl
+
+    -- Composition as an additive monoid homomorphism.
+    unfoldable pub comp_add_monoid_hom :
+        ⦃mδ : AddMonoid δ⦄ ⦃caδ : ContinuousAdd δ⦄ (g : CocompactMap β γ) → (γ →C_c δ) →+ β →C_c δ
+    comp_add_monoid_hom g = record {
+      to_zero_hom = record { to_fun = λ f. comp f g; map_zero'' = in_eq (zero-comp g) };
+      map_add'' = unfold comp DFunLike.coe in λ _ _. in_refl;
+    }
+
+    -- Composition as a semigroup homomorphism.
+    unfoldable pub comp_mul_hom :
+        ⦃mzδ : MulZeroClass δ⦄ ⦃cmδ : ContinuousMul δ⦄ (g : CocompactMap β γ)
+        → (γ →C_c δ) →ₙ* β →C_c δ
+    comp_mul_hom g = record {
+      to_fun = λ f. comp f g;
+      map_mul'' = unfold comp DFunLike.coe in λ _ _. in_refl;
+    }
+
+    -- Composition as a linear map.
+    unfoldable pub comp_linear_map {ν} :
+        ⦃mδ : AddCommMonoid δ⦄ ⦃caδ : ContinuousAdd δ⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃modRδ : Module R δ⦄ ⦃ccsmRδ : ContinuousConstSMul R δ⦄ (g : CocompactMap β γ)
+        → (γ →C_c δ) →ₗ⟨ R ⟩ β →C_c δ
+    comp_linear_map g = record {
+      to_add_hom = record {
+        to_fun = λ f. comp f g;
+        map_add'' = unfold comp DFunLike.coe in λ _ _. in_refl;
+      };
+      map_smul'' = unfold comp DFunLike.coe in in_all₂ λ _ _. in_refl;
+    }
+
+    -- Composition as a non-unital algebra homomorphism.
+    unfoldable pub comp_non_unital_alg_hom {ν} :
+        {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃sδ : NonUnitalNonAssocSemiring δ⦄
+        ⦃tsδ : IsTopologicalSemiring δ⦄ ⦃modRδ : Module R δ⦄ ⦃ccsmRδ : ContinuousConstSMul R δ⦄
+        (g : CocompactMap β γ)
+        → (γ →C_c δ) →ₙₐ⟨ R ⟩ β →C_c δ
+    unfolding comp ContinuousMap.const DFunLike.coe
+    comp_non_unital_alg_hom g = record {
+      to_distrib_mul_action_hom = record {
+        to_mul_action_hom = record { to_fun = λ f. comp f g; map_smul'' = in_all₂ λ _ _. in_refl };
+        map_zero'' = in_refl;
+        map_add'' = λ _ _. in_refl;
+      };
+      map_mul'' = λ _ _. in_refl;
+    }
+
+pub from CompactlySupportedContinuousMap use
+    fun_like as CompactlySupportedContinuousMap-fun_like,
+    fun_like-coe as CompactlySupportedContinuousMap-fun_like-coe,
+    compactly_supported_continuous_map_class as CompactlySupportedContinuousMap-compactly_supported_continuous_map_class,
+    has_zero as CompactlySupportedContinuousMap-has_zero,
+    inhabited as CompactlySupportedContinuousMap-inhabited,
+    has_mul as CompactlySupportedContinuousMap-has_mul,
+    mul_zero_class as CompactlySupportedContinuousMap-mul_zero_class,
+    semigroup_with_zero as CompactlySupportedContinuousMap-semigroup_with_zero,
+    has_add as CompactlySupportedContinuousMap-has_add,
+    add_zero_class as CompactlySupportedContinuousMap-add_zero_class,
+    has_smul as CompactlySupportedContinuousMap-has_smul,
+    add_monoid as CompactlySupportedContinuousMap-add_monoid,
+    add_comm_monoid as CompactlySupportedContinuousMap-add_comm_monoid,
+    has_neg as CompactlySupportedContinuousMap-has_neg,
+    has_sub as CompactlySupportedContinuousMap-has_sub,
+    add_group as CompactlySupportedContinuousMap-add_group,
+    add_comm_group as CompactlySupportedContinuousMap-add_comm_group,
+    is_central_scalar as CompactlySupportedContinuousMap-is_central_scalar,
+    smul_with_zero as CompactlySupportedContinuousMap-smul_with_zero,
+    mul_action_with_zero as CompactlySupportedContinuousMap-mul_action_with_zero,
+    has_module as CompactlySupportedContinuousMap-has_module,
+    non_unital_non_assoc_semiring as CompactlySupportedContinuousMap-non_unital_non_assoc_semiring,
+    non_unital_semiring as CompactlySupportedContinuousMap-non_unital_semiring,
+    non_unital_comm_semiring as CompactlySupportedContinuousMap-non_unital_comm_semiring,
+    non_unital_non_assoc_ring as CompactlySupportedContinuousMap-non_unital_non_assoc_ring,
+    non_unital_ring as CompactlySupportedContinuousMap-non_unital_ring,
+    non_unital_comm_ring as CompactlySupportedContinuousMap-non_unital_comm_ring,
+    is_scalar_tower as CompactlySupportedContinuousMap-is_scalar_tower,
+    smul_comm_class as CompactlySupportedContinuousMap-smul_comm_class,
+    has_star as CompactlySupportedContinuousMap-has_star,
+    trivial_star as CompactlySupportedContinuousMap-trivial_star,
+    star_add_monoid as CompactlySupportedContinuousMap-star_add_monoid,
+    star_module as CompactlySupportedContinuousMap-star_module,
+    star_ring as CompactlySupportedContinuousMap-star_ring,
+    partial_order as CompactlySupportedContinuousMap-partial_order,
+    has_sup as CompactlySupportedContinuousMap-has_sup,
+    semilattice_sup as CompactlySupportedContinuousMap-semilattice_sup,
+    has_inf as CompactlySupportedContinuousMap-has_inf,
+    semilattice_inf as CompactlySupportedContinuousMap-semilattice_inf,
+    lattice as CompactlySupportedContinuousMap-lattice,
+    mul_left_mono as CompactlySupportedContinuousMap-mul_left_mono,
+    mul_right_mono as CompactlySupportedContinuousMap-mul_right_mono,
+    add_left_mono as CompactlySupportedContinuousMap-add_left_mono,
+    add_right_mono as CompactlySupportedContinuousMap-add_right_mono,
+    is_ordered_add_monoid as CompactlySupportedContinuousMap-is_ordered_add_monoid
+
+pub mod CompactlySupportedContinuousMapClass where
+  -- A continuous function on a compact space has automatically compact support.
+  pub of_CompactSpace {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃zeroβ : Zero β⦄ ⦃tβ : TopologicalSpace β⦄ (G : Type μ) ⦃cG : Coded G⦄ ⦃flG : FunLike G α β⦄
+      ⦃cmG : ContinuousMapClass G α β⦄ ⦃cptα : CompactSpace α⦄
+      → CompactlySupportedContinuousMapClass G α β
+  of_CompactSpace G = mk λ f. HasCompactSupport.of_CompactSpace _
+
+  pub uniform_continuous {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃uβ : UniformSpace β⦄ ⦃uγ : UniformSpace γ⦄ ⦃zeroγ : Zero γ⦄ ⦃flF : FunLike F β γ⦄
+      ⦃cscmF : CompactlySupportedContinuousMapClass F β γ⦄ (f : F)
+      → UniformContinuous ⟦ f ⟧⟨ flF ⟩
+  uniform_continuous f =
+      Continuous.UniformContinuous-of_Tendsto-cocompact (map-Continuous f)
+        (HasCompactSupport.is_zero_at_infty (has_compact_support f))
+
+  instance pub zero_at_infty_continuous_map_class {ℓ κ μ} :
+      {F : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃tγ : TopologicalSpace γ⦄ ⦃zeroγ : Zero γ⦄ ⦃flF : FunLike F β γ⦄
+      ⦃cscmF : CompactlySupportedContinuousMapClass F β γ⦄
+      → ZeroAtInftyContinuousMapClass F β γ
+  zero_at_infty_continuous_map_class ⦃cscmF⦄ =
+      ZeroAtInftyContinuousMapClass.mk
+        λ f. HasCompactSupport.is_zero_at_infty (cscmF.has_compact_support' f)
+
+pub from CompactlySupportedContinuousMapClass use
+    zero_at_infty_continuous_map_class as CompactlySupportedContinuousMapClass-zero_at_infty_continuous_map_class
+
+pub mod CompactlySupportedContinuousMap where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
+    pub exists_add_of_le : {f₁ f₂ : α →C_c ℝ≥0} (h : f₁ ≤ f₂) → ∃ λ (g : α →C_c ℝ≥0). f₁ + g ≡ f₂
+    unfolding DFunLike.coe HasCompactSupportᵖ tsupport ◌≤ᵖ◌
+    exists_add_of_le {f₁} {f₂} h =
+        ∣ (record {
+          to_continuous_map = f₂.to_continuous_map - f₁.to_continuous_map;
+          has_compact_support'' =
+              IsCompact.of_IsClosed-subset f₂.has_compact_support'' IsClosed.closure (
+                closure_mono (
+                  Set.Subset.fold
+                    λ x hx. Function.mem-support.1 λ e. Function.mem-support.0 hx (s x e)));
+        },
+          ext λ x. NnReal.eq (NnReal.coe_inj.1 (add-tsub_cancel_of_le (h ⬝ x)))) ∣₁
+      where
+        s : (x : α) → ⟦ f₂ ⟧ x ≡ 𝟘 → (f₂.to_continuous_map - f₁.to_continuous_map).to_fun x ≡ 𝟘
+        s x e =
+            rw (ContinuousMap.sub_apply f₂.to_continuous_map f₁.to_continuous_map x, e)
+              (zero-tsub _)
+
+    -- The nonnegative part of a continuous compactly supported `ℝ`-valued function as a
+    -- continuous compactly supported `ℝ≥0`-valued function.
+    unfoldable pub nnreal_part : (f : α →C_c ℝ) → α →C_c ℝ≥0
+    nnreal_part f = record {
+      to_continuous_map = record {
+        to_fun = Real.to_nn_real ∘ f.to_fun;
+        continuous_to_fun' =
+            unfold DFunLike.coe in
+            Continuous.comp Continuous.Real-to_nn_real
+              (ContinuousMap.continuous f.to_continuous_map);
+      };
+      has_compact_support'' =
+          HasCompactSupport.comp_left {g = Real.to_nn_real} f.has_compact_support''
+            Real.to_nn_real-zero;
+    }
+
+    pub nnreal_part_apply : (f : α →C_c ℝ) (x : α) → ⟦ nnreal_part f ⟧ x ≡ Real.to_nn_real (⟦ f ⟧ x)
+    unfolding nnreal_part DFunLike.coe
+    nnreal_part_apply f x = refl
+
+    pub nnreal_part-neg-eq-zero_of_nonneg : {f : α →C_c ℝ} (hf : 𝟘 ≤ f) → nnreal_part (- f) ≡ 𝟘
+    unfolding nnreal_part ContinuousMap.const DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+        ◌≤ᵖ◌
+    nnreal_part-neg-eq-zero_of_nonneg hf =
+        ext λ x. NnReal.eq (sup-eq_right.1 ((Left.neg_nonpos_iff {α = ℝ}).1 (dec (hf ⬝ x))))
+
+    pub nnreal_part-smul-pos : (f : α →C_c ℝ) {a : ℝ} (ha : 𝟘 ≤ a)
+        → nnreal_part (a • f) ≡ Real.to_nn_real a • nnreal_part f
+    unfolding nnreal_part DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    nnreal_part-smul-pos f {a} ha = ext λ x.
+        NnReal.eq
+          let g : max (a * ⟦ f ⟧ x) 𝟘 ≡ max a 𝟘 * max (⟦ f ⟧ x) 𝟘 = simp (sup_of_le_left ha) (
+              or_elim (le_total 𝟘 (⟦ f ⟧ x))
+                (λ hfx. simp (sup_of_le_left (mul_nonneg ha hfx), sup_of_le_left hfx))
+                λ hfx.
+                  let e : max (a * ⟦ f ⟧ x) 𝟘 ≡ 𝟘 = sup_of_le_right (neg_nonneg.0
+                      (rw mul-neg at (mul_nonneg ha (neg_nonneg.1 hfx)))) in
+                  let e2 : max (⟦ f ⟧ x) 𝟘 ≡ 𝟘 = sup_of_le_right hfx in
+                  e ∙ sym (ap (◌*◌ a) e2 ∙ mul-zero a)) in
+            g
+
+    pub nnreal_part-smul-neg : (f : α →C_c ℝ) {a : ℝ} (ha : a ≤ 𝟘)
+        → nnreal_part (a • f) ≡ Real.to_nn_real (- a) • nnreal_part (- f)
+    unfolding nnreal_part DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    nnreal_part-smul-neg f {a} ha = ext λ x.
+        NnReal.eq
+          let y = ⟦ f ⟧ x in
+            let h : (a * y) ⊔ 𝟘 ≡ ((- a) ⊔ 𝟘) * ((- y) ⊔ 𝟘) =
+              or_elim (le_total 𝟘 y)
+                (λ hfx.
+                  rw
+                    (sup_of_le_right (neg_nonneg.0
+                          (rw neg-mul at (mul_nonneg (neg_nonneg.1 ha) hfx))),
+                      sup_of_le_right (Left.neg_nonpos_iff.1 hfx), mul-zero ((- a) ⊔ 𝟘)))
+                λ hfx.
+                  rw
+                    (sup_of_le_left (
+                        rw (neg-mul {α = ℝ}, mul-neg {α = mathlib.Base.Real.Cut.Real},
+                            neg-neg {G = ℝ})
+                          at (mul_nonneg (neg_nonneg.1 ha) (neg_nonneg.1 hfx))),
+                      sup_of_le_left (neg_nonneg.1 ha), sup_of_le_left (neg_nonneg.1 hfx),
+                      neg-mul a (- y), mul-neg a y, neg-neg (a * y)) in
+            h
+
+    pub nnreal_part-add-le-add-nnreal_part :
+        (f g : α →C_c ℝ) → nnreal_part (f + g) ≤ nnreal_part f + nnreal_part g
+    unfolding nnreal_part DFunLike.coe ◌≤ᵖ◌
+    nnreal_part-add-le-add-nnreal_part f g = in_all λ x. Real.to_nn_real-add-le
+
+    pub exists_add-nnreal_part-add-eq : (f g : α →C_c ℝ)
+        → ∃ λ (h : α →C_c ℝ≥0).
+          nnreal_part (f + g) + h ≡ nnreal_part f + nnreal_part g
+          × nnreal_part (- f + - g) + h ≡ nnreal_part (- f) + nnreal_part (- g)
+    unfolding nnreal_part DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    exists_add-nnreal_part-add-eq f g =
+        obtain (exists_add_of_le (nnreal_part-add-le-add-nnreal_part f g)) λ h hh. ∣ (h, (hh,
+          ext λ x.
+            NnReal.eq (k (f.to_fun x) (g.to_fun x) (h.to_fun x).0 (ap (λ p. ↑ℝ (⟦ p ⟧ x)) hh)))) ∣₁
+      where
+        k : (a b c : ℝ)
+            → (a + b) ⊔ 𝟘 + c ≡ a ⊔ 𝟘 + b ⊔ 𝟘
+            → (- a + - b) ⊔ 𝟘 + c ≡ (- a) ⊔ 𝟘 + (- b) ⊔ 𝟘
+        k a b c e =
+            rw
+              (← neg-add {α = mathlib.Base.Real.Cut.Real}, max-neg-zero, max-neg-zero, max-neg-zero)
+              (ring_using (in_ring ℝ ⨾ e) (reify terms) found tt)
+
+    -- The compactly supported continuous `ℝ≥0`-valued function as a compactly supported `ℝ`-valued
+    -- function.
+    unfoldable pub to_real : (f : α →C_c ℝ≥0) → α →C_c ℝ
+    to_real f = comp_left ContinuousMap.coe_nn_real_real f
+
+    pub to_real_apply : (f : α →C_c ℝ≥0) (x : α) → ⟦ to_real f ⟧ x ≡ ↑ℝ (⟦ f ⟧ x)
+    unfolding to_real ContinuousMap.coe_nn_real_real DFunLike.coe NnReal.mk NnReal.to_real
+    to_real_apply f x = comp_left_apply refl f x
+
+    pub to_real_nonneg : {f : α →C_c ℝ≥0} → 𝟘 ≤ to_real f
+    unfolding ContinuousMap.const DFunLike.coe NnReal NnReal.to_real ◌≤ᵖ◌
+    to_real_nonneg {f} = in_all λ x. rw (to_real_apply f x) (⟦ f ⟧ x).1
+
+    pub to_real-add : (f g : α →C_c ℝ≥0) → to_real (f + g) ≡ to_real f + to_real g
+    unfolding DFunLike.coe NnReal.to_real
+    to_real-add f g =
+        ext
+          λ x. to_real_apply (f + g) x ∙ ap₂ ◌+◌ (sym (to_real_apply f x)) (sym (to_real_apply g x))
+
+    pub to_real-smul :
+        (r : ℝ≥0) (f : α →C_c ℝ≥0) → to_real (r • f) ≡ r •⟨ NnReal.has_smul ⟩ to_real f
+    unfolding DFunLike.coe NnReal.to_real
+    to_real-smul r f = ext λ _. simp to_real_apply
+
+    pub nnreal_part-sub-nnreal_part-neg :
+        (f : α →C_c ℝ) → to_real (nnreal_part f) - to_real (nnreal_part (- f)) ≡ f
+    unfolding nnreal_part DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    nnreal_part-sub-nnreal_part-neg f =
+        ext λ _. simp (to_real_apply, max-zero-sub-max-neg-zero-eq_self {α = ℝ} _)
+
+    -- The map `to_real` defined as a `ℝ≥0`-linear map.
+    unfoldable pub to_real_linear_map :
+        ((α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ (α →C_c ℝ)) ⦃modRN = NnReal.has_module⦄
+    unfolding DFunLike.coe
+    to_real_linear_map = record {
+      to_add_hom = record {
+        to_fun = to_real;
+        map_add'' = λ _ _. in_eq (ext λ _. simp (to_real-add, to_real_apply));
+      };
+      map_smul'' = in_all₂ λ a f. in_eq (to_real-smul a f);
+    }
+
+    pub coe-to_real_linear_map : ⟦ to_real_linear_map ⟧ ≡ to_real
+    unfolding to_real_linear_map DFunLike.coe
+    coe-to_real_linear_map = refl
+
+    pub to_real_linear_map_apply : (f : α →C_c ℝ≥0) → ⟦ to_real_linear_map ⟧ f ≡ to_real f
+    unfolding to_real_linear_map DFunLike.coe
+    to_real_linear_map_apply f = refl
+
+    pub to_real_linear_map_apply_apply :
+        (f : α →C_c ℝ≥0) (x : α) → ⟦ ⟦ to_real_linear_map ⟧ f ⟧ x ≡ ↑ℝ (⟦ f ⟧ x)
+    unfolding to_real_linear_map DFunLike.coe
+    to_real_linear_map_apply_apply f x = to_real_apply f x
+
+    pub nnreal_part-to_real-eq : (f : α →C_c ℝ≥0) → nnreal_part (to_real f) ≡ f
+    unfolding nnreal_part DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    nnreal_part-to_real-eq f =
+        ext λ x. NnReal.eq (rw (to_real_apply f x) (sup_of_le_left (⟦ f ⟧ x).1))
+
+    pub nnreal_part-neg-to_real-eq : (f : α →C_c ℝ≥0) → nnreal_part (- to_real f) ≡ 𝟘
+    unfolding nnreal_part ContinuousMap.const DFunLike.coe NnReal.mk NnReal.to_real Real.to_nn_real
+    nnreal_part-neg-to_real-eq f = ext λ x.
+        NnReal.eq (rw (to_real_apply f x) (sup_of_le_right (Left.neg_nonpos_iff.1 (⟦ f ⟧ x).1)))
+
+    pub to_nn_real_linear-apply_nonneg :
+        (Λ : (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ) (f : α →C_c ℝ≥0) → 𝟘 ≤ ⟦ Λ ⟧ (⟦ to_real_linear_map ⟧ f)
+    unfolding to_real_linear_map DFunLike.coe
+    to_nn_real_linear-apply_nonneg Λ f = PositiveLinearMap.map_nonneg Λ to_real_nonneg
+
+    -- For a positive linear functional `Λ : (α →C_c ℝ) → ℝ`, define a `ℝ≥0`-linear map.
+    unfoldable pub to_nn_real_linear : (Λ : (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ) → (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0
+    unfolding to_real_linear_map DFunLike.coe
+    to_nn_real_linear Λ = record {
+      to_add_hom = record {
+        to_fun = λ f.
+            NnReal.mk (⟦ Λ ⟧ (⟦ to_real_linear_map ⟧ f))
+              (PositiveLinearMap.map_nonneg Λ (to_real_nonneg {f = f}));
+        map_add'' = λ f g. in_eq (NnReal.eq (
+              NnReal.coe-mk _ _
+              ∙ ap ⟦ Λ ⟧ (LinearMap.map-add ⦃modSM₃ = _⦄ to_real_linear_map f g)
+              ∙ map-add {M = α →C_c ℝ} {F = (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ} Λ _ _
+              ∙ sym (NnReal.coe-add _ _ ∙ ap₂ ◌+◌ (NnReal.coe-mk _ _) (NnReal.coe-mk _ _))));
+      };
+      map_smul'' = enc sm;
+    }
+      where
+        sm : (a : ℝ≥0) (f : α →C_c ℝ≥0)
+            → NnReal.mk (⟦ Λ ⟧ (⟦ to_real_linear_map ⟧ (◌•◌ ⦃i = SMulZeroClass-to_smul⦄ a f))) (
+                PositiveLinearMap.map_nonneg Λ
+                  (to_real_nonneg {f = ◌•◌ ⦃i = SMulZeroClass-to_smul⦄ a f}))
+              ≐ ◌•◌ ⦃i = SMulZeroClass-to_smul⦄ (⟦ RingHom.id ℝ≥0 ⟧ a) (
+                  NnReal.mk
+                    (⟦ Λ ⟧ (⟦ to_real_linear_map ⟧ f))
+                    (PositiveLinearMap.map_nonneg Λ (to_real_nonneg {f = f})))
+        sm a f = in_eq (NnReal.eq (
+              NnReal.coe-mk _ _
+              ∙ ap ⟦ Λ ⟧ (
+                  LinearMap.map-smul ⦃modRM₂ = NnReal.has_module⦄ to_real_linear_map a f
+                  ∙ NnReal.smul_def a (⟦ to_real_linear_map ⟧ f))
+              ∙ fun_ext⁻ (sym (PositiveLinearMap.coe-to_linear_map Λ)) _
+              ∙ LinearMap.map-smul Λ.to_linear_map (↑ℝ a) (⟦ to_real_linear_map ⟧ f)
+              ∙ ap (λ y. ↑ℝ a • y) (fun_ext⁻ (PositiveLinearMap.coe-to_linear_map Λ) _)
+              ∙ smul-eq-mul _ _
+              ∙ sym (
+                  ap (λ x. ↑ℝ x) (smul-eq-mul _ _)
+                  ∙ NnReal.coe-mul _ _
+                  ∙ ap₂ ◌*◌ (ap (λ x. ↑ℝ x) (RingHom.id_apply a)) (NnReal.coe-mk _ _))))
+
+    pub to_nn_real_linear_apply : (Λ : (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ) (f : α →C_c ℝ≥0)
+        → ↑ℝ (⟦ to_nn_real_linear Λ ⟧ f) ≡ ⟦ Λ ⟧ (to_real f)
+    unfolding to_nn_real_linear to_real_linear_map DFunLike.coe NnReal.mk NnReal.to_real
+    to_nn_real_linear_apply Λ f = refl
+
+    pub to_nn_real_linear_inj :
+        (Λ₁ Λ₂ : (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ) → to_nn_real_linear Λ₁ ≡ to_nn_real_linear Λ₂ ↔ Λ₁ ≡ Λ₂
+    to_nn_real_linear_inj Λ₁ Λ₂ =
+        (λ h. PositiveLinearMap.ext λ f.
+            let k : (g : α →C_c ℝ≥0) → ⟦ Λ₁ ⟧ (to_real g) ≡ ⟦ Λ₂ ⟧ (to_real g) = λ g.
+              sym (to_nn_real_linear_apply Λ₁ g)
+              ∙ ap (λ L. ↑ℝ (⟦ L ⟧ g)) h
+              ∙ to_nn_real_linear_apply Λ₂ g in
+            subst (λ g. ⟦ Λ₁ ⟧ g ≡ ⟦ Λ₂ ⟧ g) (nnreal_part-sub-nnreal_part-neg f)
+              (map-sub Λ₁ _ _ ∙ ap₂ ◌-◌ (k _) (k _) ∙ sym (map-sub Λ₂ _ _)),
+          ap to_nn_real_linear)
+
+    pub to_real_positive_linear-map-add' : (Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0) (f g : α →C_c ℝ)
+        → ↑ℝ (⟦ Λ ⟧ (nnreal_part (f + g))) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- (f + g))))
+          ≐ ↑ℝ (⟦ Λ ⟧ (nnreal_part f))
+            - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- f)))
+            + (↑ℝ (⟦ Λ ⟧ (nnreal_part g)) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- g))))
+    to_real_positive_linear-map-add' Λ f g =
+        obtain (exists_add-nnreal_part-add-eq f g)
+          λ h hh. in_eq (rw (neg-add_rev f g, add_comm (- g) (- f)) (alg (k hh.0) (k hh.1)))
+      where
+        k : {a b c d : α →C_c ℝ≥0}
+            → a + b ≡ c + d
+            → ↑ℝ ⟦ Λ ⟧ a + ↑ℝ ⟦ Λ ⟧ b ≡ ↑ℝ ⟦ Λ ⟧ c + ↑ℝ ⟦ Λ ⟧ d
+        k {a} {b} {c} {d} e =
+            sym (NnReal.coe-add (⟦ Λ ⟧ a) (⟦ Λ ⟧ b))
+            ∙ ap (λ (z : ℝ≥0). ↑ℝ z)
+                (sym (map-add Λ a b) ∙ ap (λ (z : α →C_c ℝ≥0). ⟦ Λ ⟧ z) e ∙ map-add Λ c d)
+            ∙ NnReal.coe-add (⟦ Λ ⟧ c) (⟦ Λ ⟧ d)
+
+        alg : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {x h a c y b d : R}
+            → x + h ≡ a + c
+            → y + h ≡ b + d
+            → x - y ≡ a - b + (c - d)
+        alg {x} {h} {y} p q =
+            let e : x - y ≡ (x + h) - (y + h) = by_ring (reify terms) tt in
+            e ∙ ap₂ ◌-◌ p q ∙ by_ring (reify terms) tt
+
+    pub to_real_positive_linear-map-smul' : (Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0) (a : ℝ) (f : α →C_c ℝ)
+        → ↑ℝ (⟦ Λ ⟧ (nnreal_part (a • f))) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- (a • f))))
+          ≐ ⟦ RingHom.id ℝ ⟧ a • (↑ℝ (⟦ Λ ⟧ (nnreal_part f)) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- f))))
+    to_real_positive_linear-map-smul' Λ a f =
+        or_elim (le_total 𝟘 a)
+          (λ ha. in_eq (
+            ap₂ ◌-◌ (ap (λ p. ↑ℝ (⟦ Λ ⟧ p)) (nnreal_part-smul-pos f ha) ∙ v _ a ha) (
+              ap (λ p. ↑ℝ (⟦ Λ ⟧ p))
+                (ap nnreal_part (sym (smul-neg a f)) ∙ nnreal_part-smul-pos (- f) ha)
+              ∙ v _ a ha)
+            ∙ sym (mul-sub a _ _)
+            ∙ sym (smul-eq-mul a _)
+            ∙ ap (λ r. r • (↑ℝ (⟦ Λ ⟧ (nnreal_part f)) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- f)))))
+                (sym (RingHom.id_apply a))))
+          λ ha. in_eq (
+            ap₂ ◌-◌
+              (ap (λ p. ↑ℝ (⟦ Λ ⟧ p)) (nnreal_part-smul-neg f ha) ∙ v _ (- a) (neg_nonneg.1 ha))
+              (ap (λ p. ↑ℝ (⟦ Λ ⟧ p))
+                  (ap nnreal_part (sym (smul-neg a f))
+                    ∙ nnreal_part-smul-neg (- f) ha
+                    ∙ ap (λ g. ◌•◌ (Real.to_nn_real (- a)) (nnreal_part g)) (neg-neg f))
+                ∙ v _ (- a) (neg_nonneg.1 ha))
+            ∙ ap₂ ◌-◌ (neg-mul a _) (neg-mul a _)
+            ∙ sub-neg-eq-add _ _
+            ∙ neg-add-eq-sub _ _
+            ∙ sym (mul-sub a _ _)
+            ∙ sym (smul-eq-mul a _)
+            ∙ ap (λ r. r • (↑ℝ (⟦ Λ ⟧ (nnreal_part f)) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- f)))))
+                (sym (RingHom.id_apply a)))
+      where
+        v : (p : α →C_c ℝ≥0) (r : ℝ)
+            → 𝟘 ≤ r
+            → ↑ℝ (⟦ Λ ⟧ (◌•◌ (Real.to_nn_real r) p)) ≡ r * ↑ℝ (⟦ Λ ⟧ p)
+        v p r hr =
+            ap NnReal.to_real (
+              LinearMap.map-smul Λ (Real.to_nn_real r) p
+              ∙ smul-eq-mul (Real.to_nn_real r) (⟦ Λ ⟧ p))
+            ∙ NnReal.coe-mul _ _
+            ∙ ap (◌* ↑ℝ (⟦ Λ ⟧ p)) (Real.coe-to_nn_real r hr)
+
+    -- For a positive linear functional `Λ : (α →C_c ℝ≥0) → ℝ≥0`, define a positive `ℝ`-linear map.
+    unfoldable pub to_real_positive_linear : (Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0) → (α →C_c ℝ) →ₚ⟨ ℝ ⟩ ℝ
+    unfolding DFunLike.coe NnReal.mk NnReal.to_real
+    to_real_positive_linear Λ =
+        PositiveLinearMap.mk₀
+          (record {
+            to_add_hom = record {
+              to_fun = λ f. ↑ℝ ⟦ Λ ⟧ (nnreal_part f) - ↑ℝ ⟦ Λ ⟧ (nnreal_part (- f));
+              map_add'' = to_real_positive_linear-map-add' Λ;
+            };
+            map_smul'' = enc (to_real_positive_linear-map-smul' Λ);
+          })
+          λ g hg. pos g hg
+      where
+        pos : (g : α →C_c ℝ) → 𝟘 ≤ g → 𝟘 ≤ ↑ℝ ⟦ Λ ⟧ (nnreal_part g) - ↑ℝ ⟦ Λ ⟧ (nnreal_part (- g))
+        pos g hg =
+            let e : nnreal_part (- g) ≡ 𝟘 = nnreal_part-neg-eq-zero_of_nonneg hg in
+            let z : ⟦ Λ ⟧ 𝟘 ≡ 𝟘 = LinearMap.map-zero Λ in
+            rw (e, z, NnReal.coe-zero, sub-zero _) (NnReal.coe_nonneg (⟦ Λ ⟧ (nnreal_part g)))
+
+    pub to_real_positive_linear_apply : {Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0} (f : α →C_c ℝ)
+        → ⟦ to_real_positive_linear Λ ⟧ f
+          ≡ ↑ℝ (⟦ Λ ⟧ (nnreal_part f)) - ↑ℝ (⟦ Λ ⟧ (nnreal_part (- f)))
+    unfolding to_real_positive_linear DFunLike.coe PositiveLinearMap.mk₀
+    to_real_positive_linear_apply f = refl
+
+    pub eq-to_real_positive_linear-to_real : (Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0) (f : α →C_c ℝ≥0)
+        → ⟦ to_real_positive_linear Λ ⟧ (to_real f) ≡ ↑ℝ (⟦ Λ ⟧ f)
+    unfolding to_real_positive_linear DFunLike.coe NnReal.mk NnReal.to_real PositiveLinearMap.mk₀
+    eq-to_real_positive_linear-to_real Λ f = simp (nnreal_part-to_real-eq,
+        nnreal_part-neg-to_real-eq, map-zero {M = α →C_c ℝ≥0} {N = ℝ≥0} Λ, sub-zero {G = ℝ} _)
+
+    pub eq-to_nn_real_linear-to_real_positive_linear :
+        (Λ : (α →C_c ℝ≥0) →ₗ⟨ ℝ≥0 ⟩ ℝ≥0) → to_nn_real_linear (to_real_positive_linear Λ) ≡ Λ
+    eq-to_nn_real_linear-to_real_positive_linear Λ =
+        LinearMap.ext
+          λ f. NnReal.eq (to_nn_real_linear_apply _ f ∙ eq-to_real_positive_linear-to_real Λ f)
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃r1α : R1Space α⦄ where
+    -- Pull back a continuous compactly supported function `f` on `β` along a closed embedding
+    -- `φ : α →* β` to the continuous compactly supported function `λ a. f (b * φ a)` on `α`.
+    unfoldable pub pullback_monoid_hom :
+        ⦃gα : Group α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃r1β : R1Space β⦄ ⦃gβ : Group β⦄
+        ⦃cmβ : ContinuousMul β⦄ ⦃gγ : NormedAddCommGroup γ⦄ {φ : α →* β}
+        (hφ : IsClosedEmbedding ⟦ φ ⟧) (f : β →C_c γ) (b : β)
+        → α →C_c γ
+    pullback_monoid_hom {φ} hφ f b = record {
+      to_continuous_map = record {
+        to_fun = λ a. ⟦ f ⟧ (b * ⟦ φ ⟧ a);
+        continuous_to_fun' =
+            Continuous.comp' {g = ⟦ f ⟧} (map-Continuous f)
+              (Continuous.comp' (continuous-const-mul b) (IsClosedEmbedding.continuous hφ));
+      };
+      has_compact_support'' =
+          obtain (exists_IsCompact_iff_HasCompactSupport.1 (has_compact_support f)) λ K (hK, hf).
+            exists_IsCompact_iff_HasCompactSupport.0 (
+              ∣ (⟦ φ ⟧ ⁻¹' (b ⁻¹ • K),
+                (IsClosedEmbedding.IsCompact-preimage hφ (IsCompact.smul (b ⁻¹) hK),
+                λ x hx. hf (b * ⟦ φ ⟧ x) (
+                  simp (Set.mem-preimage, Set.mem-smul-Set_iff_inv-smul-mem {α = β} {β = β} {A = _},
+                      inv-inv {G = β} _)
+                    at hx))) ∣₁);
+    }
+
+    -- Pull back a continuous compactly supported function `f` on `β` along a closed embedding
+    -- `φ : α →+ β` to the continuous compactly supported function `λ a. f (b + φ a)` on `α`.
+    unfoldable pub pullback_add_monoid_hom :
+        ⦃gα : AddGroup α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃r1β : R1Space β⦄ ⦃gβ : AddGroup β⦄
+        ⦃caβ : ContinuousAdd β⦄ ⦃gγ : NormedAddCommGroup γ⦄ {φ : α →+ β}
+        (hφ : IsClosedEmbedding ⟦ φ ⟧) (f : β →C_c γ) (b : β)
+        → α →C_c γ
+    pullback_add_monoid_hom {φ} hφ f b = record {
+      to_continuous_map = record {
+        to_fun = λ a. ⟦ f ⟧ (b + ⟦ φ ⟧ a);
+        continuous_to_fun' =
+            Continuous.comp' {g = ⟦ f ⟧} (map-Continuous f)
+              (Continuous.comp' (continuous-const-add b) (IsClosedEmbedding.continuous hφ));
+      };
+      has_compact_support'' =
+          obtain (exists_IsCompact_iff_HasCompactSupport.1 (has_compact_support f)) λ K (hK, hf).
+            HasCompactSupport.intro
+              (IsClosedEmbedding.IsCompact-preimage hφ (IsCompact.vadd (- b) hK))
+              λ x hx. hf (b + ⟦ φ ⟧ x) (
+                simp (Set.mem-preimage, Set.mem-vadd-Set_iff_neg-vadd-mem {α = β} {β = β} {A = _},
+                    neg-neg {G = β} _)
+                  at hx);
+    }
+
+    pub pullback-AddMonoidHom_def :
+        ⦃gα : AddGroup α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃r1β : R1Space β⦄ ⦃gβ : AddGroup β⦄
+        ⦃caβ : ContinuousAdd β⦄ ⦃gγ : NormedAddCommGroup γ⦄ {φ : α →+ β}
+        (hφ : IsClosedEmbedding ⟦ φ ⟧) (f : β →C_c γ) (b : β) (a : α)
+        → ⟦ pullback_add_monoid_hom hφ f b ⟧ a ≡ ⟦ f ⟧ (b + ⟦ φ ⟧ a)
+    unfolding pullback_add_monoid_hom DFunLike.coe
+    pullback-AddMonoidHom_def hφ f b a = refl
+
+    pub pullback-MonoidHom_def :
+        ⦃gα : Group α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃r1β : R1Space β⦄ ⦃gβ : Group β⦄
+        ⦃cmβ : ContinuousMul β⦄ ⦃gγ : NormedAddCommGroup γ⦄ {φ : α →* β}
+        (hφ : IsClosedEmbedding ⟦ φ ⟧) (f : β →C_c γ) (b : β) (a : α)
+        → ⟦ pullback_monoid_hom hφ f b ⟧ a ≡ ⟦ f ⟧ (b * ⟦ φ ⟧ a)
+    unfolding pullback_monoid_hom DFunLike.coe
+    pullback-MonoidHom_def hφ f b a = refl
 
 -- ── rulesets
-pub ruleset simps = (BoundedContinuousFunction.norm-mk_of_compact,
-    BoundedContinuousFunction.dist-mk_of_compact,
-    ContinuousMap.linear_isometry_bounded_of_compact_apply_apply, ContinuousMap.nnnorm-smul-const,
-    ContinuousMap.norm-smul-const, ContinuousMap.isometry_equiv_bounded_of_compact_apply,
-    ContinuousMap.linear_isometry_bounded_of_compact_symm_apply,
-    BoundedContinuousFunction.dist-to_continuous_map,
-    ContinuousMap.equiv_bounded_of_compact_symm_apply,
-    ContinuousMap.linear_isometry_bounded_of_compact_of_compact_to_equiv,
-    ContinuousMap.add_equiv_bounded_of_compact_symm_apply,
-    ContinuousMap.linear_isometry_bounded_of_compact-to_add_equiv,
-    ContinuousMap.isometry_equiv_bounded_of_compact-to_equiv,
-    ContinuousMap.equiv_bounded_of_compact_apply,
-    BoundedContinuousFunction.norm-to_continuous_map-eq,
-    ContinuousMap.linear_isometry_bounded_of_compact-to_isometry_equiv,
-    ContinuousMap.add_equiv_bounded_of_compact_apply,
-    ContinuousMap.isometry_equiv_bounded_of_compact_symm_apply)
+pub ruleset simps = (CompactlySupportedContinuousMap.coe-sup,
+    CompactlySupportedContinuousMap.coe-zero, CompactlySupportedContinuousMap.coe-smul,
+    CompactlySupportedContinuousMap.continuous_map_equiv_symm_apply_apply,
+    CompactlySupportedContinuousMap.coe-add, CompactlySupportedContinuousMap.coe-neg,
+    CompactlySupportedContinuousMap.coe-sub, CompactlySupportedContinuousMap.to_real_apply,
+    CompactlySupportedContinuousMap.to_real-add, CompactlySupportedContinuousMap.to_real-smul,
+    CompactlySupportedContinuousMap.coe-mul, CompactlySupportedContinuousMap.coe-to_continuous_map,
+    CompactlySupportedContinuousMap.coe-inf, CompactlySupportedContinuousMap.to_real_nonneg,
+    CompactlySupportedContinuousMap.to_nn_real_linear_apply,
+    CompactlySupportedContinuousMap.coe-copy, CompactlySupportedContinuousMap.coe-finset_inf',
+    CompactlySupportedContinuousMap.nnreal_part_apply,
+    CompactlySupportedContinuousMap.nnreal_part-to_real-eq,
+    CompactlySupportedContinuousMap.sup_apply,
+    CompactlySupportedContinuousMap.nnreal_part-neg-to_real-eq,
+    CompactlySupportedContinuousMap.to_bounded_continuous_function_apply,
+    CompactlySupportedContinuousMap.coe-to_real_linear_map, CompactlySupportedContinuousMap.coe-mk,
+    CompactlySupportedContinuousMap.coe-sum, CompactlySupportedContinuousMap.comp-id,
+    CompactlySupportedContinuousMap.coe-comp_to_continuous_fun,
+    CompactlySupportedContinuousMap.coe-smulc,
+    CompactlySupportedContinuousMap.nnreal_part-sub-nnreal_part-neg,
+    CompactlySupportedContinuousMap.to_nn_real_linear_inj, CompactlySupportedContinuousMap.coe-star,
+    CompactlySupportedContinuousMap.eq-to_real_positive_linear-to_real,
+    CompactlySupportedContinuousMap.zero-comp, CompactlySupportedContinuousMap.comp_assoc,
+    CompactlySupportedContinuousMap.coe-finset_sup',
+    CompactlySupportedContinuousMap.eq-to_nn_real_linear-to_real_positive_linear,
+    CompactlySupportedContinuousMap.inf_apply,
+    CompactlySupportedContinuousMap.continuous_map_equiv_apply_to_fun)
+
+pub ruleset unmarked = (CompactlySupportedContinuousMap.has_smul_continuous_map_class)

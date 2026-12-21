@@ -1,221 +1,274 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The lower halves of products that were moved down are the upper halves of the products.
+-- Operators on sixteen bytes of integers give each lane what MIR gives it.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Adding use Appends, ideal
-from Rattle.flat.specs.Aware use IsEnd
-from Rattle.flat.specs.Internal.Fine use AreFine, Makes
-from Rattle.flat.specs.Internal.Operating.Casts use narrowed, upper
-from Rattle.flat.specs.Internal.Operating.Long use Adds, AreLong, moved, on
-from Rattle.flat.specs.Internal.Operating.Shifts use shifted
-from Rattle.flat.specs.Internal.Operating.Tops use AreUppers, IsExtended, IsUpper, at
-from Rattle.flat.specs.Internal.Operating.Vectors use IsVector
-from Rattle.flat.specs.Lemmas.Fine.Adding use first_of, second_of, sides_of
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less, moves_here
+from Prim.Native.Nat use ℕ, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Data use made_of
+from Rattle.flat.specs.Internal.Operating.Floating use TakesWhole
+from Rattle.flat.specs.Internal.Operating.Integers use Fits
+from Rattle.flat.specs.Internal.Operating.Lanes use
+    How, IsInteger, Means, Suits, WorksWhole, operand_count
+from Rattle.flat.specs.Internal.Operating.Long use OnOne, flip
+from Rattle.flat.specs.Internal.Operating.Slow use DoesVector, Inputs, Sees, View, fair_in, right_in
+from Rattle.flat.specs.Internal.Operating.Vectors use Unpacks
+from Rattle.flat.specs.Internal.Scalars use IsTypeOf, type_for
+from Rattle.flat.specs.Internal.Types use is_signed
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use ends_before
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use agree, in_lane, long-lt, on-lt
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use gives_long
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Resizing use
-    above, extends_high, extends_low, narrows
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Shifted use moved_lane
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Tops use
-    is_long, long_at, of_any_spread, of_lanes, was_computed
-from Rattle.flat.specs.Open use count
-from Rattle.flat.types use builder-Builder as Builder, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Lemmas.Equations use lanes_by_result, lanes_result
-from Rattle.flat_ir.specs.Meaning use vector
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, symbol
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use IsHere, Run
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.AtOnce use
+    Relates, Source, one_at_once, related_at_once
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Casting use typed
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use flipped
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use lowers_so
+from Rattle.flat.types use
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type,
+    lanes-Work as Work, lanes-sides-Side as Side, lanes-tasks-Each as Each,
+    lanes-tasks-Recipe as Recipe, lanes-tasks-Task as Task
+from Rattle.flat_ir.specs.Operators use is_width, lane_of
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
 from Rattle.flat_rules.specs.Reading.Moving use nothing
-from Rattle.lanes_theory.specs.Lane use lane
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt
-from Rattle.machine.types use Width
-from Rattle.x64.specs.Packed use packed_val
-from Rattle.x64.types use vector-PackedOp as PackedOp
-from Rattle.x64_theory.specs.Lemmas.Packed use mul_law, pmulhw_law
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLemmas.Proofs.Lanes.Joining use lanewise-lt
-from RattleLemmas.Widths use w16, w32
-from RattleLemmas.Words use sign_extend
-from RattleLists.Cases use by_test
-from native.Bool use ltb
-from native.Nat use mod-eq_of_lt
-from std.Bool use true
-from std.List use [], ◌∷◌
+from Rattle.machine.specs.Sizes use width as lane_width
+from Rattle.mir.specs.Meaning use binary_op_of
+from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-UnaryOp as UnaryOp
+from Rattle.o3_lanes.specs.Lanes use in_number
+from Rattle.o3_tracking.specs.Numbers use IsNumberOf, IsValid, int_type
+from Rattle.x64_refinement.specs.Internal.Frame use an_int
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Operators use binary_value, comparison, int_binary
+from RattleLanguage.Proofs.Value use to_bits-from_bits, to_bits-lt
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use IntTy
+from RattleLanguage.Value use Pointer, Value, fits, to_bits, width
+from RattleLemmas.Lanes use ones_if
+from RattleLemmas.Widths use bits as bit_count
+from std.Bool use Bool, cond, false, true
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some-injective
+from std.Option use some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Numbers
+abbrev int_of : Written-Type → IntTy
+int_of lane = int_type (lane_of lane.size) (is_signed lane.form)
 
-abbrev wide : (code x : ℕ) → ℕ
-wide code x = on code 2 x (upper true 2 x)
+abbrev IsPlain : Written-Type → Type 0
+IsPlain lane =
+    (is_width lane.size ≡ true) × ((lane.form ≡ Form.Signed) ⊎ (lane.form ≡ Form.Unsigned))
 
-abbrev part : (shift code x y : ℕ) → ℕ
-part shift code x y = moved shift 4 16 (on 2 4 (wide code x) (wide code y))
+-- An unsigned word may be a pointer, which counts as its address.
+abbrev Counts : IntTy → ℤ → Value → Type 0
+Counts ty number value =
+    (value ≡ Value.int ty number)
+    ⊎ ((pointer : Pointer) × (value ≡ Value.ptr pointer) × (number ≡ pos pointer.address))
 
-abbrev IsRight : (shift : ℕ) → Type 0
-IsRight shift = (shift ≡ 5) ⊎ (shift ≡ 7)
+own_type : (own : IntTy)
+    → is_width (type_for (an_int own)).size ≡ true
+    → int_of (type_for (an_int own)) ≡ own
+own_type Mir.u128 never = absurd (cc only never)
+own_type Mir.i128 never = absurd (cc only never)
+own_type Mir.u8 _ = refl
+own_type _ _ = refl
 
-extends : (n : ℕ) → n < 2 ^ 16 → n + 256 ^ 2 * above 2 true n ≡ sign_extend w16 w32 n
-extends _ small = grind_qf only small
+as_integer : (lane : Written-Type) (n : ℕ) (value : Value)
+    → IsPlain lane
+    → IsTypeOf lane value × IsValid value × IsNumberOf n value
+    → (number : ℤ) × Counts (int_of lane) number value
+      × (fits (int_of lane) number ≡ true)
+      × (n ≡ to_bits (int_of lane) number)
+as_integer lane _ (Value.int own number) (sized, _) (is, valid, bits) =
+    let same = typed lane own number is in
+    let is_own : int_of lane ≡ own = rw same (own_type own (rw same at sized)) in
+    (number, inl (rw is_own), rw is_own valid, rw is_own bits)
+as_integer lane _ (Value.ptr pointer) _ ((_, found, same), valid, bits) =
+    let is_word : int_of lane ≡ Mir.u64 = rw (same, ← some-injective _ _ found) in
+    (pos pointer.address, inr (pointer, refl, refl), rw is_word (grind_qf only valid),
+      rw is_word bits)
+as_integer _ _ Value.unit _ ((_, never, _), _, _) = absurd (cc only never)
+as_integer _ _ (Value.aggregate _ _ _) _ (_, _, never) = absurd never
+as_integer _ _ (Value.any_bytes _ _) _ (_, _, never) = absurd never
+as_integer _ _ _ (_, plain) ((_, found, same), _, _) =
+    let never = rw (same, ← some-injective _ _ found) at plain in absurd (grind_qf only never)
 
-moves_down : (shift n : ℕ)
-    → IsRight shift
-    → shifted shift 4 (n % 2 ^ 32) 16 % 256 ^ 2 ≡ n / 2 ^ 16 % 2 ^ 16
-moves_down _ _ (inl is) = rw is (omega only)
-moves_down _ _ (inr is) = rw is (grind_qf only)
+on_own : (operator : Mir.BinaryOp) (ty : IntTy) (a b : ℤ)
+    → binary_value operator (Value.int ty a) (Value.int ty b) ≡ int_binary operator ty a b
+on_own _ Mir.u8 _ _ = grind_qf only
+on_own _ _ _ _ = grind_qf only
 
-in_part : (shift code x y i p q : ℕ)
-    → IsRight shift × i < 4
-    → (lane Width.W32 (wide code x) i ≡ p) × (lane Width.W32 (wide code y) i ≡ q)
-    → lane Width.W32 (part shift code x y) i % 256 ^ 2 ≡ p * q / 2 ^ 16 % 2 ^ 16
-in_part shift code x y i p q (right, inside) (first, second) =
-    let product =
-      in_lane 4 refl i inside (λ a b. a * b) _ _ _ (mul_law Width.W32 (wide code x) (wide code y)) in
-    ap (◌% 256 ^ 2) (
-        moved_lane 4 refl i inside shift 16 _ (inr right)
-        ∙ ap (λ n. shifted shift 4 n 16) (product ∙ rw (first, second)))
-    ∙ moves_down shift (p * q) right
+compared : (operator : Mir.BinaryOp) (ty : IntTy) (a b : ℤ) (found : Value)
+    → comparison operator a b ≡ some found
+    → int_binary operator ty a b ≡ some found
+compared Mir.eq _ _ _ _ is = is
+compared Mir.ne _ _ _ _ is = is
+compared Mir.lt _ _ _ _ is = is
+compared Mir.le _ _ _ _ is = is
+compared Mir.gt _ _ _ _ is = is
+compared Mir.ge _ _ _ _ is = is
+compared Mir.three_way _ _ _ _ is = is
+compared _ _ _ _ _ never = absurd (cc only never)
 
-are_uppers : (one other x y : ℕ)
-    → IsRight one × IsRight other
-    → packed_val PackedOp.Pmulhw x y ≡ narrowed 2 (part one 18 x y) (part other 19 x y)
-are_uppers one other x y (left, right) =
-    let law = pmulhw_law x y in
-    let small : packed_val PackedOp.Pmulhw x y < 2 ^ 128 = rw law (lanewise-lt 16 w16 _ x y) in
-    let half = λ (n i : ℕ). extends _ (lane-lt Width.W16 n i) in
-    agree 2 refl _ _ (small, on-lt 25 4 _ _) λ i inside.
-      ap (λ n. lane Width.W16 n i) (sym (mod-eq_of_lt small))
-      ∙ in_lane 2 refl i inside _ x y _ law
-      ∙ sym (
-          narrows 2 (inr (inl refl)) _ _ i (long-lt _, long-lt _) inside
-          ∙ by_test (ltb i 4)
-              (λ early.
-                let short : i < 4 = grind_qf only early in
-                let same : 0 + i ≡ i = omega only in
-                let at = λ (n : ℕ).
-                  rw same at (extends_low 2 (inr (inl refl)) true n i short) ∙ half n i in
-                rw early (in_part one 18 x y i _ _ (left, short) (at x, at y)))
-              λ late.
-                let (short, same) : (i - 4 < 4) × (4 + (i - 4) ≡ i) = grind_qf only (late, inside) in
-                let at = λ (n : ℕ).
-                  rw same at (extends_high 2 (inr (inl refl)) true n (i - 4) short) ∙ half n i in
-                rw late (in_part other 19 x y (i - 4) _ _ (right, short) (at x, at y)))
+on_numbers : (operator : Mir.BinaryOp) (ty : IntTy) (a b : ℤ) {x y found : Value}
+    → Counts ty a x
+    → Counts ty b y
+    → binary_value operator x y ≡ some found
+    → int_binary operator ty a b ≡ some found
+on_numbers operator ty a b (inl x) (inl y) is = sym (on_own operator ty a b) ∙ rw (x, y) at is
+on_numbers operator ty _ _ (inr (_, x, a)) (inr (_, y, b)) is =
+    rw (a, b) (compared operator ty _ _ _ (rw (x, y) at is))
+on_numbers _ _ _ _ (inl x) (inr (_, y, _)) is = absurd (cc only (rw (x, y) at is))
+on_numbers _ _ _ _ (inr (_, x, _)) (inl y) is = absurd (cc only (rw (x, y) at is))
 
--- ## What earlier operations computed
+all_ones : (size : ℕ) (test : Bool)
+    → is_width size ≡ true
+    → ones_if (lane_width (lane_of size)) test ≡ cond test (256 ^ size - 1) 0
+all_ones _ false _ = refl
+all_ones _ true sized = grind_qf only sized
 
-mod _ (l : Lowerer) (fine : AreFine l.b) where
-  first_is_there : (index : ℕ)
-      → IsVector l index
-      → ((at l.b index).kind ≡ Kind.Lanes) ⊎ ((at l.b index).kind ≡ Kind.LanesBy)
-      → IsVector l (at l.b index).a
-  first_is_there index there (inl kind) =
-      let other : ¬ (Kind.Lanes ≡ Kind.Constant) = λ never. cc only never in
-      first_of l.b fine index there.is_there _ kind other true
-        (grind_qf only (sides_of l.b fine index there.is_there _ kind other))
-  first_is_there index there (inr kind) =
-      let other : ¬ (Kind.LanesBy ≡ Kind.Constant) = λ never. cc only never in
-      first_of l.b fine index there.is_there _ kind other true
-        (grind_qf only (sides_of l.b fine index there.is_there _ kind other))
+lane_bits : (lane : Written-Type)
+    → is_width lane.size ≡ true
+    → 2 ^ bit_count (lane_width (lane_of lane.size)) ≡ 2 ^ width (int_of lane)
+lane_bits record { form = Form.Signed; .. } sized = grind_qf only sized
+lane_bits _ sized = grind_qf only sized
 
-  pub factors_are_there : (low high x y : ℕ)
-      → IsVector l low × AreUppers l.b low high x y
-      → IsVector l x × IsVector l y
-  factors_are_there low _ _ _ (there, ((moves, multiplies, first, second), _)) =
-      let other : ¬ (Kind.Lanes ≡ Kind.Constant) = λ never. cc only never in
-      let product = first_is_there low there (inr moves.0) in
-      let left = first_is_there _ product (inl multiplies.0) in
-      let right =
-        second_of l.b fine _ product.is_there _ multiplies.0 other true
-          (grind_qf only (sides_of l.b fine _ product.is_there _ multiplies.0 other)) in
-      (rw (← first.0.1) (first_is_there _ left (inl first.0.0.0)),
-        rw (← second.0.1) (first_is_there _ right (inl second.0.0.0)))
+abbrev Gives : Work → Written-Type → (x y n : ℕ) → Type 0
+Gives work lane x y n = (how : How) × Suits lane work how × Means 16 lane work how x y 0 n
 
-  mod _ (it : Run) (regs : Regs) (ends : IsEnd l.b it.program)
-      (here : IsHere it (count l.b) regs.state) where
-    abbrev has : (index n : ℕ) → Type 0
-    has = long_at l fine it regs ends here
+relates : {old new : Lowerer} (work : Work) (lane : Written-Type) (first second whole : ℕ)
+    → IsInteger lane × (operand_count work ≡ 2)
+    → WorksWhole old new work lane first second first whole
+    → Relates old new whole first second (Gives work lane)
+relates {old} _ _ _ _ _ (integer, two) works = lowers_so works λ _ start (is_a, is_b).
+    let (keeps, is_vector, how, suits, runs) = start (integer, is_a, is_b, is_a) in
+    (keeps, is_vector,
+      runs_as runs λ it _ _ _ going x y small.
+        let (n, (_, means), goes) = going x y 0 (small.0, small.1, omega only) in
+        (n, (how, suits, means),
+          goes_less it (covers_itself it (made_of old) nothing)
+            (λ _ _ _ (one, (other, _)). (one, λ _. other, λ never. absurd
+              (omega only (two, never))))
+            goes λ _ _ _ has. has))
 
-    of_extended : (value code x n : ℕ)
-        → IsVector l value × IsExtended l.b value code x
-        → has value n
-        → (own : ℕ) × has x own × (n ≡ wide code own)
-    of_extended value code _ n (side, ((is_on, is), (compares, same), (spread, other))) found =
-        let (own, signs, is_n, (_, has_own), (signs_side, has_signs)) =
-          of_lanes l fine it regs ends here value code 2 n (side, is_on) found in
-        let (blank, also, is_signs, (zero_side, has_zero), (_, has_also)) =
-          of_lanes l fine it regs ends here _ 4 2 signs (signs_side, compares) has_signs in
-        let none =
-          of_any_spread l fine it regs ends here _ 8 0 blank (zero_side, spread) (inr other, refl)
-            has_zero in
-        let has_x = rw is at has_own in
-        let alike : also ≡ own = some-injective also own (sym (rw same at has_also) ∙ has_x) in
-        (own, has_x, is_n ∙ ap (on code 2 own) (is_signs ∙ λ i. on 4 2 (none i) (alike i)))
+mod _ (made a b c : Side) (ty : Written-Type) (fit : Fits made a b) where
+  sized : is_width a.lane.size ≡ true
+  sized = grind_qf only (fit.0, fit.1.0.1)
 
-    of_upper : (value code x y n : ℕ)
-        → IsVector l value × IsUpper l.b value code x y
-        → has value n
-        → (p : ℕ) × (q : ℕ) × (has x p × has y q) × (n ≡ part (at l.b value).x code p q)
-    of_upper value code x y n (side, ((kind, _, width, by), multiplies, first, second)) found =
-        let op = at l.b value in
-        let (own, known, made) =
-          was_computed l fine it regs ends here value n side (rw kind refl, rw kind refl) found in
-        let (product, has_product, last) =
-          bind_found (vector it.program it.placement regs.state op.a) _
-            (sym (lanes_by_result it.program it.placement regs.state (symbol it) op kind) ∙ made) in
-        let is_n = is_long l fine it regs ends here own _ n (some-injective _ own last) known in
-        let (a, b, is_product, (a_side, has_a), (b_side, has_b)) =
-          of_lanes l fine it regs ends here op.a 2 4 product
-            (first_is_there value side (inr kind), multiplies) has_product in
-        let (p, has_p, is_a) = of_extended _ code x a (a_side, first) has_a in
-        let (q, has_q, is_b) = of_extended _ code y b (b_side, second) has_b in
-        let shifts = λ (w d it : ℕ). moved op.x w d it in
-        (p, q, (has_p, has_q),
-          is_n
-          ∙ (λ i. shifts (width i) (by i) product)
-          ∙ ap (shifts 4 16) (is_product ∙ λ i. on 2 4 (is_a i) (is_b i)))
+  counted : 16 / a.lane.size ≡ made.count
+  counted = grind_qf only (fit.0, fit.1.0.1)
 
-pub takes_uppers : (l : Lowerer) (b : Builder) (low high x y result : ℕ)
-    → AreFine l.b
-    → (IsVector l low × IsVector l high) × AreUppers l.b low high x y
-    → Appends l.b b (record (ideal Kind.Lanes 2 29 x y 0) { class = 16 }) result
-    → Makes l.b b true result
-    → Adds l
-        (record l { b = b })
-        result
-        (ℕ × ℕ)
-        (λ it. [ (low, it.0), (high, it.1) ])
-        λ it. narrowed 2 it.0 it.1
-takes_uppers l b low high x y result fine ((is_low, is_high), (lower, higher)) appends makes =
-    let runs =
-      gives_long l b _ result appends makes
-        (λ it now (asked : ℕ × ℕ) regs bytes.
-          (IsEnd l.b it.program × IsHere it (count l.b) regs.state)
-          × AreLong it now [ (low, asked.0), (high, asked.1) ] regs bytes)
-        (λ asked. narrowed 2 asked.0 asked.1) (refl, (λ is. cc only is, λ is. cc only is), refl)
-        (refl, λ _ _. refl)
-        λ it _ asked regs _ ((ends, here), (has_low, (has_high, _))).
-          let (p, q, (has_p, has_q), is_first) =
-            of_upper l fine it regs ends here low 18 x y asked.0 (is_low, lower) has_low in
-          let (r, s, (has_r, has_s), is_second) =
-            of_upper l fine it regs ends here high 19 x y asked.1 (is_high, higher) has_high in
-          let (same, alike) : (r ≡ p) × (s ≡ q) = (some-injective r p (sym has_r ∙ has_p),
-              some-injective s q (sym has_s ∙ has_q)) in
-          lanes_result it.program it.placement regs.state (symbol it) _ refl
-          ∙ rw (has_p, has_q, is_first, is_second, same, alike,
-              ← are_uppers _ _ p q (lower.0.1, higher.0.1)) in
-    record {
-      keeps = refl;
-      is_vector = makes.1;
-      runs = runs_as runs λ it _ _ ends going asked. moves_here it (
-          goes_less it (covers_itself it _ nothing)
-            (λ _ _ _ (here, has). (((ends_before runs.writes it.program ends).is_end, here), has))
-            (going asked)
-            λ _ _ _ has. rw (mod-eq_of_lt (on-lt 25 4 _ _)) at has);
+  integer : IsInteger a.lane
+  integer = (elim fit.3 [ inl signed ↦ inl signed | inr unsigned ↦ inr unsigned ], sized)
+
+  seen_as_integer : (side : Side) (view : View) (index : ℕ)
+      → side.lane ≡ a.lane
+      → Sees side view index
+      → (number : ℤ) × Counts (int_of a.lane) number (view.values index)
+        × (fits (int_of a.lane) number ≡ true)
+        × (view.bits index ≡ to_bits (int_of a.lane) number)
+  seen_as_integer _ _ _ same sees =
+      let content = sees.is_content in
+      as_integer a.lane _ _ (sized, fit.3)
+        (rw same at content.is_type, content.is_valid, content.spells.is_number)
+
+  mod _ (each : Each)
+      (sees : (inputs : Inputs) (index : ℕ)
+        → fair_in made.lane a b c each inputs index
+        → Sees a inputs.x index × Sees b inputs.y index) where
+    abbrev Operand : Type 1
+    Operand = Source (fair_in made.lane a b c each) (right_in made.lane a b c each) made a b c ty
+
+    unfoldable left : Operand
+    left = record {
+      side = a;
+      seen = λ inputs. inputs.x;
+      can_take = grind_qf only (fit.0, fit.1.0);
+      is_readable = λ _ readable. readable.0;
+      is_held = λ _ _ _ _ _ _ _ views. views.0;
+      sees = λ inputs fair index inside.
+          (sees inputs index (fair index (rw counted at inside))).0;
     }
+
+    unfoldable right : Operand
+    right = record {
+      side = b;
+      seen = λ inputs. inputs.y;
+      can_take = grind_qf only (fit.0, fit.1.1);
+      is_readable = λ _ readable. readable.1;
+      is_held = λ _ _ _ _ _ _ _ views. views.1;
+      sees = λ inputs fair index inside.
+          (sees inputs index (fair index (rw (fit.2, counted) at inside))).1;
+    }
+
+  mod _ (operator : BinaryOp) (old one two three new : Lowerer) (first second whole : ℕ)
+      (result : Datum) (takes : TakesWhole old one a first) (also : TakesWhole one two b second)
+      (unpacks : Unpacks three new whole result) where
+    unfolding left right
+
+    pub computes_at_once :
+        WorksWhole two three (Work.Computes operator) a.lane first second first whole
+        → DoesVector old new (Task.Builds (Each.Computes (Recipe.Binary operator))) ty made a b c
+            result
+    computes_at_once works =
+        let each = Each.Computes (Recipe.Binary operator) in
+        related_at_once _ _ made a b c ty (Gives (Work.Computes operator) a.lane)
+          (left each λ _ _ fair. (fair.0, fair.1)) (right each λ _ _ fair. (fair.0, fair.1)) old one
+          two three new first second whole result takes also
+          (relates (Work.Computes operator) a.lane first second whole (integer, refl) works)
+          unpacks fit.0
+          λ inputs fair x y n ((_, has_x), (_, has_y)) (how, (_, suits), means) index inside.
+            let (sees_x, sees_y, found) = fair index inside in
+            let within = rw (← counted) at inside in
+            let (p, is_p, p_fits, p_bits) = seen_as_integer a inputs.x index refl sees_x in
+            let (q, is_q, q_fits, q_bits) = seen_as_integer b inputs.y index fit.2 sees_y in
+            let given = on_numbers (binary_op_of operator) _ p q is_p is_q found in
+            let (_, is_lane, _, bits) = rw given at (suits index p q p_fits q_fits) in
+            let other = rw fit.2 at (has_y index (rw fit.2 within)) in
+            rw (is_lane, ← fit.1.0.1, means index within, has_x index within, other, p_bits, q_bits)
+              bits
+
+    pub tests_at_once :
+        WorksWhole two three (Work.Tests operator) a.lane first second first whole
+        → DoesVector old new (Task.Builds (Each.Tests (Recipe.Binary operator))) ty made a b c
+            result
+    tests_at_once works =
+        let each = Each.Tests (Recipe.Binary operator) in
+        related_at_once _ _ made a b c ty (Gives (Work.Tests operator) a.lane)
+          (left each λ _ _ fair. (fair.0, fair.1)) (right each λ _ _ fair. (fair.0, fair.1)) old one
+          two three new first second whole result takes also
+          (relates (Work.Tests operator) a.lane first second whole (integer, refl) works)
+          unpacks fit.0
+          λ inputs fair x y n ((_, has_x), (_, has_y)) (how, (_, suits), means) index inside.
+            let (sees_x, sees_y, found) = fair index inside in
+            let within = rw (← counted) at inside in
+            let (p, is_p, p_fits, p_bits) = seen_as_integer a inputs.x index refl sees_x in
+            let (q, is_q, q_fits, q_bits) = seen_as_integer b inputs.y index fit.2 sees_y in
+            let given = on_numbers (binary_op_of operator) _ p q is_p is_q found in
+            let answer = some-injective _ _ (sym given ∙ suits index p q p_fits q_fits) in
+            let other = rw fit.2 at (has_y index (rw fit.2 within)) in
+            rw (answer, ← fit.1.0.1, means index within, has_x index within, other, p_bits, q_bits)
+              (all_ones a.lane.size _ sized)
+
+pub flips_at_once : (made a b c : Side) (ty : Written-Type)
+    → Fits made a a
+    → (old one two new : Lowerer) (first whole : ℕ) (result : Datum)
+    → TakesWhole old one a first
+    → OnOne one two whole first flip
+    → Unpacks two new whole result
+    → DoesVector old new (Task.Builds (Each.Computes (Recipe.Unary UnaryOp.Not))) ty made a b c
+        result
+flips_at_once made a b c ty fit old one two new first whole result takes operates unpacks =
+    let all = counted made a a c ty fit in
+    let is_sized = sized made a a c ty fit in
+    let own = int_of a.lane in
+    one_at_once _ _ made a b c ty flip old one two new first whole result takes operates unpacks
+      (fit.0, grind_qf only (fit.0, fit.1.0))
+      (λ _ fair index inside. (fair index (rw all at inside)).0)
+      λ inputs fair x (small, has) index inside.
+        let (sees, _, found) = fair index inside in
+        let within = rw (← all) at inside in
+        let (p, is_p, _, p_bits) = seen_as_integer made a a c ty fit a inputs.x index refl sees in
+        elim is_p [
+          | inl is ↦
+              rw (← some-injective _ _ (rw is at found), ← fit.1.0.1,
+                  flipped a.lane.size is_sized index within x small, has index within, p_bits,
+                  lane_bits a.lane is_sized)
+                (sym (to_bits-from_bits own _ (omega only (to_bits-lt own p))))
+          | inr (_, is, _) ↦ absurd (cc only (rw is at found))
+        ]

@@ -1,10 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As accept/clauses/AFieldLeftBlankIsItsCurrentValueAtItsOwnType.antt, with the two fields beside the field recursed on, in the matched argument itself.
+-- The call varies the field `n`: it writes `sel m a` for it. It leaves the next field, whose type `F n × ℕ` mentions `n`, blank (`z0`). A field that a call leaves undetermined is its current value, here `(zero , y)`, which a pattern below the split has refined.
 -- That value has the type which the CLAUSE's own argument gives it, `F (suc a) × ℕ`. Its place in the hypothesis's instance has type `F (sel m a) × ℕ`. So it is read off the clause's own argument, with
--- its type, as a witness is read off the call's, and a metavariable stands for it until the two types are known to be equal (matches §11.8). Before, `(zero , y)` was
--- built at the place's type, at which `zero` is not known to be well typed while `m` is open. `e` decides `m`. With `suc zero` for it: reject/clauses/AFieldLeftBlankBesideTheFieldRecursedOnIsItsCurrentValueAtItsOwnTypeTwin.antt, which ended in an internal error.
+-- its type, as a witness is read off the call's, and a metavariable stands for it until the two types are known to be equal (matches §11.8). Guards against building `(zero , y)`
+-- at the place's type, at which `zero` is not known to be well typed while `m` is open. `e` decides `m`. (The compiler has `m` and `z0` from the clause as written, where `e` and `e2` decide them, so neither is open when the call is met.) With `suc zero` for `m`: accept/clauses/AFieldLeftBlankIsWhatTheClauseAsWrittenDecides.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -33,13 +33,13 @@ sel zero a = suc a
 sel (suc m) a = zero
 
 data P : Type 0 where
-  c : ℕ → (n : ℕ) → (F n × ℕ) → P
+  mk : (n : ℕ) → (F n × ℕ) → P
 
 abbrev useP : P → ℕ
-useP (c k n z) = «use» n z.0
+useP (mk n z) = «use» n z.0
 
-abbrev f : (p : P) → Vec ℕ (useP p) → ℕ
-f (c zero n z) v = zero
-f (c (suc k) zero z) v = zero
-f (c (suc k) (suc a) (zero , y)) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (c k (sel m a) z0) v in let e : Eq ℕ m zero = rfl in let e2 : Eq (ℕ × ℕ) z0 (zero , y) = rfl in r
-f (c (suc k) (suc a) (suc x , y)) v = zero
+abbrev f : (p : P) → ℕ → Vec ℕ (useP p) → ℕ
+f (mk n z) zero v = zero
+f (mk zero z) (suc k) v = zero
+f (mk (suc a) (zero , y)) (suc k) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (mk (sel m a) z0) k v in let e : Eq ℕ m zero = rfl in let e2 : Eq (ℕ × ℕ) z0 (zero , y) = rfl in r
+f (mk (suc a) (suc x , y)) (suc k) v = zero

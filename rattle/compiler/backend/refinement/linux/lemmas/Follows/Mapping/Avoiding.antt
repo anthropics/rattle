@@ -1,359 +1,490 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A thread keeps off the pages in the window of another's call.
+-- `rt_sigprocmask` probes an address, to which Linux's own stack then grows, or is refused.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.linux.specs.Lemmas.Follows.Buffers use waits_on_word
-from Rattle.linux.specs.Lemmas.Follows.Calls use Never
-from Rattle.linux.specs.Lemmas.Follows.Follows use Folds, Guards, Stay
-from Rattle.linux.specs.Lemmas.Follows.Frame use
-    all_sound, all_unfiltered, all_waiters, has_bytes, space_has_pages
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use InWindow, in_window
-from Rattle.linux.specs.Lemmas.Follows.Relation use
-    AllSound, InKernel, InUser, IsInside, IsThread, Purpose, RealThread, Returning, StaysSound,
-    Tied, guarded_is_steady, paging, working as at_work
-from Rattle.linux.specs.Lemmas.Follows.Scene use
-    IsScene, Scene, Sees, Setup, host_of, linux_of, one_seat, pages_in, processor_of
-from Rattle.linux.specs.Lemmas.Follows.UserSteps use at_clock, in_user_now
-from Rattle.linux.specs.NewMemory use
-    AreOutside, Avoids, BufferAvoids, InstructionAvoids, PeekAvoids
-from Rattle.x86_processor.specs.Instruction use
-    IsAllowed, IsGranted, ReadsGate, Registers, grants, registers_with
-from Rattle.x86_processor.specs.Lemmas.Entry use IsEntering, enters
-from Rattle.x86_processor.specs.Lemmas.Fetching use IsFetching
-from Rattle.x86_processor.specs.Lemmas.User.Alone use
-    HasRights, granted_has_right, granted_is_readable, granted_place
-from Rattle.x86_processor.specs.Lemmas.User.Executing use
-    HasStablePages, alone_has_rights, attempt_is_safe, code_has_rights, granted_lets_read,
-    same_write_rights
-from Rattle.x86_processor.specs.Lemmas.User.Thread use
-    InAttempt, InUserMode, after_last_access, code_only, in_entry, in_instruction, is_between
-from RattleFunction.Processor use Cpu, Processor, Rights
-from RattleLanguage.Bytes use Range, in_range
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, entering
+from Rattle.linux.specs.Lemmas.Follows.Follows use Becomes, Stay, Wp
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Layouts use
+    after_claiming, after_growing, by_cases, contains_is, has_entry, is_gained, not_gained,
+    with_gained
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Movable use
+    FixesFrom, fixes_none, lifting_fixes, still_movable
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Opened use opens_within
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Steps use
+    bytes_unchanged, changes_space, gives, handed_over, new_task, no_change, same_pages, same_tasks,
+    wp_allocate
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Updates use not_lifted, rest_of
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use Opens
+from Rattle.linux.specs.Lemmas.Follows.Rules use
+    accounts_allocation, as_last_step, assigned_own, own_task, unchanged, wp_bind, wp_chance,
+    wp_fail, wp_fail_if, wp_get, wp_get_modify, wp_pure, wp_weaken, wp_when, ◌◁◌
+from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, allocator_of, host_of, pages_in
+from Rattle.linux.specs.Lemmas.Follows.Space use
+    IsLayout, IsUnclaimed, Loading, Reservations, growth_of, layout_has_pages, layout_of,
+    layout_with, stack_page
+from Rattle.linux.specs.Lemmas.Services use probe_service, register
+from Rattle.x86_processor.specs.Instruction use Registers
+from Rattle.x86_processor.specs.Lemmas.User.Kernel use buffer_is_placed
+from Rattle.x86_processor.specs.Lemmas.User.Thread use IsContext
+from RattleIntegers.Integer use negsuc
+from RattleLanguage.Bytes use in_range, is_inside, range
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use from_bits
 from RattleMemory.Memory use ThreadId
-from RattleThreads.Kernel use claims_stack, discards, maps, remaps, whole_pages
-from RattleThreads.Machine use Task, absent, in_kernel, is_new, working
-from RattleThreads.Runs use IsDelivered, is_pinned, is_waiting_on, service_of
-from X86.Base.Address use Loc
-from X86.Base.Bits use Bits, toNat
-from X86.Init use ◌∈◌
-from X86.Machine.Memory use Memory, RmwKind, StoreKind
-from X86.Machine.Prog use Exit, Prog
-from X86.Machine.Request use Req
-from X86.Proofs.Basics use by_cases
-from X86.State.Interrupt use Exception
-from X86.State.Regs use Regs, UserRegs
-from X86.State.Translation use Access, AccessKind
-from X86User.Linux.Kernel use pageFault
-from X86User.Linux.Mm.Stack use growingStack, stillHeld, unreachedBuffers
-from X86User.Linux.Mm.Touch use touchingBuffers
-from X86User.Linux.Monad use M, forM, when
-from X86User.Machine.AddressSpace use Buffer, Buffer-forStore, Buffer-word32
-from X86User.Machine.Entry use inBreakpointGate, readsBreakpointGate
-from X86User.Machine.KernelOps use get, getModifyState, request
-use X86User.Machine.KernelProg
-from X86User.Machine.KernelProg use KernelReq, KernelReq-ranges, ask
-from X86User.Machine.UserConfig use idtBase
-from X86User.Machine.UserMachine use Pin, Pins, Thread, Threads-get
-from X86User.Proofs.Basics use mem_singleton
-from std.Bool use Bool, false, false≢true, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleThreads.Buffers use assigned
+from RattleThreads.Kernel use Service, claims_stack
+from RattleThreads.Machine use
+    Phase, answered, by_kernel, entered, grants_stack, in_kernel, refuses_stack, stack_above,
+    with_bytes
+from RattleThreads.Runs use stays, then_steps
+use X86.Base.Bits
+from X86.Base.Bits use toNat
+from X86.Base.Prelude use compareNat
+use X86.Base.Table
+from X86.Init use ◌#◌
+from X86.State.Regs use UserRegs, r10, rdi, rdx, rsi
+from X86.State.Translation use AccessKind
+use X86.Std.BitVec
+from X86User.Abi.Errno use EFAULT, EINVAL
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Mm.Allocator use AllocRequest-removed, AllocResult, allocateAt
+use X86User.Linux.Mm.PageRange
+from X86User.Linux.Mm.PageRange use nowhere, pageOf, pagesFor
+from X86User.Linux.Mm.Pages use
+    MainStack-pages, MmState-isStack, MmState-loadedOrGained, MmState-mayGrowTo, MmState-rightsAt,
+    MmState-surelyFree, MmState-surelyUnmapped, UserPage-rights, mappingOf
+from X86User.Linux.Mm.Stack use MmState-gainedPage, extendStack
+from X86User.Linux.Mm.Touch use askToGrow, faultIn, probeBelowStack, probeReadable
+from X86User.Linux.Monad use M, failIf, getMm, negErrno, returnZero, syscallArgs, when
+from X86User.Linux.Signal.Calls use sigprocmask
+from X86User.Linux.State use
+    AllocRequest, MmState, PageMap-space, PageRange, PageState, Scope-alone, VdsoMap
+from X86User.Linux.Syscalls use doSyscall
+from X86User.Machine.AddressSpace use Buffer, Buffer-accessible, Buffer-addresses, lookup
+from X86User.Machine.Interface use U64
+from X86User.Machine.KernelOps use get
+from X86User.Proofs.Reach use extendStack_pages
+from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, false≢true, not, true, true≢false, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {processor : Processor} where
-  window_cases : (task : Task processor) (address : ℕ)
-      → in_window task address ≡ true
-      → (is_new task address ≡ true)
-        ⊎ ((probe : ℕ) × (service_of task ≡ claims_stack probe))
-        ⊎ ((registers : processor.Registers) × (part : Range) × (task ≡ in_kernel registers
-                (discards part)
-                working)
-            × (in_range (whole_pages part) address ≡ true))
-  window_cases (in_kernel registers (discards part) working) _ inside =
-      inr (inr (registers, part, refl, inside))
-  window_cases (in_kernel _ (claims_stack probe) _) _ _ = inr (inl (probe, refl))
-  window_cases (in_kernel _ (maps _) _) _ inside = inl inside
-  window_cases (in_kernel _ (remaps _ _) _) _ inside = inl inside
-  window_cases _ _ never = absurd (false≢true never)
+word_facts :
+    (Bits.field (3 # 64) 0 32 ≡ 3)
+    × (from_bits i64 (toNat (negErrno EINVAL)) ≡ negsuc 21)
+    × (toNat (0 # 64) ≡ 0)
+    × (toNat (3 # 64) ≡ 3)
+    × (toNat (8 # 64) ≡ 8)
+    × (from_bits i64 (toNat (negErrno EFAULT)) ≡ negsuc 13)
+unfolding x86_user-specs-Proofs-Unfold-all
+word_facts = (refl, refl, refl, refl, refl, refl)
 
-  user_is_there : (task : Task processor) (address : ℕ)
-      → is_pinned task address || is_waiting_on task address ≡ true
-      → task ≢ absent
-  user_is_there _ address uses gone =
-      false≢true
-        (sym (ap (λ task. is_pinned task address || is_waiting_on task address) gone) ∙ uses)
+covers_only : (part : PageRange) (f : ℕ → Bool) (table : Table.Table ℕ Bool) (page : ℕ)
+    → PageRange.contains part page ≡ false
+    → Table.get (PageRange.cover part f table) page ≡ Table.get table page
+unfolding PageRange.contains PageRange.cover Table.cover Table.get
+covers_only _ _ _ _ outside = grind_qf
 
-gate_is_high : (address : Bits 64) (access : Access)
-    → ReadsGate address access
-    → ¬ (toNat address / 4096 + 1 < 2 ^ 35)
-unfolding readsBreakpointGate inBreakpointGate idtBase
-gate_is_high address _ reads is_low = grind_qf only (reads.0, is_low)
+same_rights : (old new : ℕ) (executable : Bool)
+    → mappingOf (UserPage-rights (stack_page old executable)) new PageState.normal
+      ≡ stack_page new executable
+unfolding x86_user-specs-Proofs-Unfold-all
+same_rights _ _ true = refl
+same_rights _ _ false = refl
 
-mod _ {setup : Setup} {now : Scene setup} (scene : IsScene now) (sound : AllSound now)
-    {other page : ℕ} (window : InWindow setup.loading now.seats now.process.tasks other page)
-    {id : ThreadId} (differ : window.0 ≢ id) where
-  abbrev IsOutside : (address : ℕ) → Type 0
-  IsOutside address = ¬ (address / 4096 ≡ page)
+mod _ {loading : Loading} {reserved : Reservations} {mapped : ℕ → Bool} (vdso : VdsoMap)
+    (mm : MmState) (was : IsUnclaimed loading (layout_with vdso mm) reserved mapped (growth_of mm))
+    (page : ℕ) where
+  is_free :
+      loading.stack_room.start / 4096 ≤ page × page < mm.stack.low
+      → MmState-surelyFree mm page ≡ true
+  unfolding MmState-surelyFree MmState-surelyUnmapped PageRange.contains
+  is_free inside =
+      rw (was.free page inside, was.is_sure.0, was.is_sure.1) (grind_qf only (inside, was.bounds))
 
-  loaded_is_outside : (address : ℕ) → setup.loading.is_loaded address ≡ true → IsOutside address
-  loaded_is_outside address loaded inside = false≢true (sym (window.3 address inside).0 ∙ loaded)
+  mod _ (may : MmState-mayGrowTo mm page ≡ true) where
+    is_below : page < mm.stack.low × mm.stack.low < mm.stack.top
+    unfolding MmState-mayGrowTo
+    is_below = grind_qf only may
 
-  -- What a task may use is in no other task's window.
-  used_is_outside : (address : ℕ)
-      → now.process.tasks id ≢ absent
-      → (pages_in now).is_present address ≡ true
-      → IsDelivered (host_of setup) now.process id address
-      → IsOutside address
-  used_is_outside address is_there present delivered inside =
-      let owner = window.0 in
-      elim (window_cases (now.process.tasks owner) address (window.3 address inside).2) [
-        | inl new ↦ differ (delivered owner new)
-        | inr (inl (probe, claims)) ↦ elim ((sound owner).claims_alone probe id claims) [
-          | inl same ↦ differ (sym same)
-          | inr gone ↦ is_there gone
+    lowest :
+        (frame : ℕ) × (Table.get mm.pages mm.stack.low ≡ some (stack_page frame was.executable))
+        × (MmState-loadedOrGained mm frame ≡ true)
+    unfolding MmState-loadedOrGained
+    lowest =
+        let cases : (mm.stack.low ≡ was.first_low) ⊎ (mm.stack.low < was.first_low) =
+          omega was.bounds in
+        elim cases [
+          | inl low ↦ (was.first_page.0, rw low was.first_page.1, rw was.first_page.2)
+          | inr low ↦ (_, was.gained _ (omega, low),
+              rw was.frames.0 unfold PageRange.contains in grind_qf only low)
         ]
-        | inr (inr (registers, part, discarding, within)) ↦
-            let leaving = (sound owner).still_leaving registers part address discarding within in
-            false≢true (sym (scene.leaving.each address leaving).0 ∙ present)
-      ]
 
-  -- ## In user mode
+    gains : (other : ℕ)
+        → MmState-gainedPage mm other
+          ≡ some (stack_page (reserved.first_spare + other) was.executable)
+    unfolding MmState-gainedPage MmState-isStack MmState-rightsAt
+    gains _ =
+        let inside : PageRange.contains (MainStack-pages mm.stack) mm.stack.low ≡ true =
+          rw contains_is (grind_qf only is_below) in
+        rw (inside, lowest.1, lowest.2, was.frames.0, same_rights)
 
-  mod _ {rights : Rights} {last : Cpu Registers} {current : ℕ → ℕ} {saved : Regs}
-      {may_page has_accessed : Bool} (fits : HasRights (pages_in now) rights)
-      (outside : (address : ℕ)
-        → grants setup.loading.image rights AccessKind.read address ≡ true
-        → IsOutside address) where
-    abbrev Within : Prog Regs → Type 0
-    Within rest =
-        InAttempt setup.chip setup.loading.image (pages_in now).frame_of rights last current saved
-          may_page rest has_accessed
+    grows : {has_stack : Bool}
+        → IsLayout loading (layout_with vdso mm) reserved mapped has_stack (growth_of mm)
+        → loading.stack_room.start / 4096 ≤ page
+        → let new = extendStack page mm in
+          (rest_of new ≡ rest_of mm)
+          × IsLayout loading (layout_with vdso new) reserved mapped has_stack (growth_of new)
+    unfolding extendStack
+    grows it inside = rw may (refl,
+        after_growing it was _ (inside, is_below.0)
+          (record {
+            same_vdso = refl;
+            pages = λ other.
+                rw (may, gains) at (extendStack_pages mm page may other)
+                ∙ rw contains_is (grind_qf only is_below);
+            exact = λ other outside. covers_only _ _ _ other outside;
+          })
+          (refl, refl, refl) (was.is_sure.0, rw was.is_sure.1))
 
-    granted_is_outside : {rest : Prog Regs} (inside : Within rest) (kind : AccessKind) (loc : Loc)
-        → IsGranted inside.attempt kind loc
-        → AreOutside ((linux_of setup).space now.kernel) page kind loc
-    granted_is_outside inside kind loc allowed place listed =
-        let pages = space_has_pages scene in
-        let (address, placed, may) =
-          granted_place pages.are_valid fits inside kind loc allowed place listed in
-        (address,
-          pages.looks_up kind address (granted_has_right fits kind address may) ∙ ap some placed,
-          outside address (granted_is_readable setup.loading.image rights kind address may))
+mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (probe : U64)
+    (is_aligned : toNat probe % 8 ≡ 0) where
+  abbrev at_phase : Phase → Stay setup
+  at_phase phase = entering setup id (in_kernel registers (claims_stack (toNat probe)) phase)
 
-    allowed_avoids : (rest : Prog Regs) (inside : Within rest)
-        → IsAllowed inside.attempt rest
-        → InstructionAvoids ((linux_of setup).space now.kernel) page rest
-    allowed_avoids (Prog.exit (Exit.raise (Exception.pageFault address access _))) _ allowed =
-        outside (toNat address)
-          (granted_is_readable setup.loading.image rights access.kind (toNat address) allowed.0)
-    allowed_avoids (Prog.ask (Req.translate address access) _) _ (inl allowed) =
-        outside (toNat address)
-          (granted_is_readable setup.loading.image rights access.kind (toNat address) allowed.2.1)
-    allowed_avoids (Prog.ask (Req.translate address access) _) _ (inr at_gate) =
-        λ same. gate_is_high address access at_gate (omega only (same, window.2))
-    allowed_avoids (Prog.ask (Req.fetch loc) _) inside allowed =
-        granted_is_outside inside AccessKind.execute loc allowed
-    allowed_avoids (Prog.ask (Req.load loc) _) inside allowed =
-        granted_is_outside inside AccessKind.read loc allowed
-    allowed_avoids (Prog.ask (Req.store StoreKind.nonTemporal _) _) _ never = absurd never
-    allowed_avoids (Prog.ask (Req.store _ _) _) inside allowed =
-        granted_is_outside inside AccessKind.write _ allowed
-    allowed_avoids (Prog.ask (Req.rmw RmwKind.lock loc _) _) inside allowed =
-        granted_is_outside inside AccessKind.write loc allowed
-    allowed_avoids (Prog.ask (Req.rmw _ _ _) _) _ never = absurd never
-    allowed_avoids _ _ _ = tt
+  abbrev Gives : U64 → Stay setup → Type 0
+  Gives = HasResult slot registers (claims_stack (toNat probe))
 
-    -- The fault of `int3` is at an address of the kernel's.
-    entering_avoids : (rest : Prog Regs) (inside : Within rest)
-        → IsEntering inside.attempt saved rest
-        → InstructionAvoids ((linux_of setup).space now.kernel) page rest
-    entering_avoids (Prog.ask asked next) inside entering =
-        allowed_avoids (Prog.ask asked next) inside entering.1
-    entering_avoids (Prog.exit (Exit.raise (Exception.pageFault address access cause))) inside
-          entering =
-        elim (entering.1) [
-          | inl allowed ↦ allowed_avoids _ inside allowed
-          | inr (true, never, _) ↦ absurd (cc never)
-          | inr (false, at_gate, _) ↦
-              λ same. gate_is_high address access at_gate (omega only (same, window.2))
-        ]
-    entering_avoids _ _ _ = tt
+  abbrev page : ℕ
+  page = toNat probe / 4096
 
-  code_is_loaded : (address : ℕ)
-      → grants setup.loading.image code_only AccessKind.read address ≡ true
-      → IsOutside address
-  code_is_loaded address may =
-      loaded_is_outside address
-        (scene.layout.is_loading.image_is_constant address (grind_qf only may)).0
+  abbrev word : Buffer
+  word = record { start = probe; size = 8; kind = AccessKind.read }
 
-  fetching_avoids : (rip : Bits 64) (rest : Prog Regs)
-      → setup.loading.clock.is_entry (toNat rip) ≡ true
-      → IsFetching rip rest
-      → InstructionAvoids ((linux_of setup).space now.kernel) page rest
-  fetching_avoids rip (Prog.exit (Exit.raise (Exception.pageFault address _ _))) is_entry
-        (_, is_fault) =
-      let same : address ≡ rip = cc is_fault in
-      λ inside. false≢true (sym (window.3 (toNat rip) (rw same at inside)).1 ∙ is_entry)
-  fetching_avoids rip (Prog.ask (Req.translate _ _) _) is_entry fetching =
-      λ inside. false≢true (sym (window.3 (toNat rip) (rw fetching.0 at inside)).1 ∙ is_entry)
-  fetching_avoids _ (Prog.ask _ _) _ never = absurd never
-  fetching_avoids _ _ _ _ = tt
+  mod _ {now : Scene setup} (sees : Sees slot (at_phase entered).local now) where
+    abbrev mm : MmState
+    mm = now.kernel.mm
 
-  user_avoids : {thread : RealThread} {has_retired : Bool} (task : Task (processor_of setup))
-      → now.process.tasks id ≡ task
-      → InUser now id thread task has_retired
-      → Avoids ((linux_of setup).space now.kernel) page thread
-  user_avoids _ _ (is_between _) = tt
-  user_avoids _ is_task (InUserMode.is_running {rest} (in_instruction within each)) =
-      let held : HasStablePages setup.chip setup.abi (host_of setup) (pages_in now).frame_of
-          (pages_in now).is_spare now.process.mapped (now.process.stable id) =
-        record { are_valid = (space_has_pages scene).are_valid; are_mapped = within } in
-      let (rights, _, alone, _, _, _, delivered) = (sound id).instruction _ _ is_task in
-      let under_way = each _ _ true alone λ _. refl in
-      let fits = alone_has_rights held alone in
-      allowed_avoids fits
-        (λ address may.
-          by_cases (setup.loading.is_loaded address) (loaded_is_outside address) λ elsewhere.
-            used_is_outside address (λ gone. cc (is_task, gone)) (fits.to_read address may)
-              (delivered address (
-                grind_qf only (may, elsewhere, same_write_rights rights address,
-                  granted_lets_read rights address,
-                  scene.layout.is_loading.image_is_constant address))))
-        rest under_way.inside (attempt_is_safe held alone under_way.retries under_way.inside).1
-  user_avoids _ _ (InUserMode.is_running {rest} (in_entry _ _ _ is_entry each)) =
-      let inside = each true λ _. refl in
-      entering_avoids (code_has_rights (space_has_pages scene).are_valid) code_is_loaded rest inside
-        (enters inside.attempt is_entry _ inside.gets)
-  user_avoids _ _ (InUserMode.is_running (after_last_access _ _ _)) = tt
-  user_avoids _ _
-        (InUserMode.is_fetching {saved} {resumes} {rest} service asks is_outside _ fetching) =
-      fetching_avoids saved.rip rest
-        (grind_qf only (
-          at_clock setup.loading.clock setup.loading.image (registers_with resumes saved.user)
-            service asks is_outside))
-        fetching
+    is_first :
+        (now.process.has_stack ≡ false)
+        × (is_inside (range (toNat probe) 8) setup.loading.stack_room ≡ true)
+    is_first = (sees.sound id).claims_once registers (toNat probe) (own_task sees refl)
 
-  -- ## In the kernel
+    was :
+        IsUnclaimed setup.loading
+          (layout_of now.kernel)
+          now.reserved now.process.mapped
+          (growth_of mm)
+    was = sees.scene.layout.unclaimed is_first.0
 
-  pinned_is_outside :
-      (address : ℕ) → is_pinned (now.process.tasks id) address ≡ true → IsOutside address
-  pinned_is_outside address pinned =
-      let uses = ap (◌|| is_waiting_on (now.process.tasks id) address) pinned in
-      used_is_outside address (user_is_there _ address uses)
-        ((sound id).pins address pinned).is_mapped ((sound id).uses_delivered address uses)
+    none_leave : (address : ℕ) → ¬ (now.process.leaving address ≡ true)
+    none_leave address left = cc only (is_first.0, (sees.scene.leaving.each address left).2)
 
-  awaited_is_outside :
-      (address : ℕ) → is_waiting_on (now.process.tasks id) address ≡ true → IsOutside address
-  awaited_is_outside address waiting =
-      let uses : is_pinned (now.process.tasks id) address
-            || is_waiting_on (now.process.tasks id) address
-          ≡ true =
-        grind_qf only waiting in
-      used_is_outside address (user_is_there _ address uses)
-        ((sound id).futex address waiting).is_mapped ((sound id).uses_delivered address uses)
+    refuses :
+        Becomes slot
+          (at_phase entered)
+          now now.kernel now.events
+          (at_phase (answered (negsuc 13))).local
+    refuses =
+        let task = (at_phase (answered (negsuc 13))).local.task in
+        changes_space (at_phase entered) sees mm
+          (record (no_change now) { tasks = assigned now.process.tasks id task }) task none
+          (then_steps id sees.scene.is_running (by_kernel (own_task sees refl) refuses_stack) stays)
+          (new_task (at_phase entered) sees task refl refl refl refl)
+          (inl (assigned_own now.process.tasks id task)) (refl, refl, refl)
+          (λ _ _ _ found. inl found) (λ _ _ it. it) refl
+          (same_pages (at_phase entered) sees refl λ _. refl) tt sees.scene.ledger
 
-mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
-    (sees : Sees slot stay.local now) {other page : ℕ}
-    (window : InWindow setup.loading now.seats now.process.tasks other page)
-    (differ : window.0 ≢ stay.local.id) where
-  abbrev KeepsOff : Buffer → Type 0
-  KeepsOff = BufferAvoids ((linux_of setup).space now.kernel) page
+    may_grow :
+        let new = extendStack page mm in
+        (rest_of new ≡ rest_of mm)
+        × IsLayout setup.loading
+            (layout_with now.kernel.vdsoMap new)
+            now.reserved now.process.mapped now.process.has_stack
+            (growth_of new)
+    may_grow =
+        by_cases (MmState-mayGrowTo mm page)
+          (λ may.
+            grows now.kernel.vdsoMap mm was page may sees.scene.layout (grind_qf only is_first.1))
+          λ cannot. unfold extendStack in rw cannot (refl, sees.scene.layout)
 
-  guarded_avoids : (buffer : Buffer) → Guards setup stay.local.task buffer → KeepsOff buffer
-  guarded_avoids buffer guards offset within =
-      let address = toNat buffer.start + offset in
-      let steady = guarded_is_steady sees.knows buffer guards address omega omega in
-      by_cases (is_pinned (now.process.tasks stay.local.id) address)
-        (pinned_is_outside sees.scene sees.sound window differ address)
-        λ free.
-          loaded_is_outside sees.scene sees.sound window differ address
-            (grind_qf only (steady, free))
+    -- The pages that the stack gains were free, so they aren't loaded.
+    opens_free :
+        Opens setup.loading
+          (layout_of now.kernel)
+          (layout_with now.kernel.vdsoMap (extendStack page mm))
+          λ _. true
+    opens_free =
+        by_cases (MmState-mayGrowTo mm page)
+          (λ may.
+            opens_within setup.loading (layout_of now.kernel)
+              (layout_with now.kernel.vdsoMap (extendStack page mm))
+              (λ other. leb page other && ltb other mm.stack.low)
+              (λ other outside. inl (grind_qf only (outside, extendStack_pages mm page may other)))
+              (λ address inside.
+                (grind_qf only (inside, is_first.1, was.free (address / 4096),
+                    has_entry sees.scene.layout address),
+                  refl))
+              λ other inside. grind_qf only (inside, extendStack_pages mm page may other,
+                gains now.kernel.vdsoMap mm was page may other))
+          λ cannot _ _ _ found. inl unfold extendStack in rw cannot at found
 
-  only_range : (buffer : Buffer) → KeepsOff buffer → (it : Buffer) → it ∈ [ buffer ] → KeepsOff it
-  only_range _ holds _ member = subst KeepsOff (sym (mem_singleton member)) holds
+    -- The middle machine doesn't move.
+    asks : (part : PageRange) (found : Option PageRange)
+        → Becomes slot
+            (at_phase entered)
+            now
+            (record now.kernel {
+              mm = handed_over (AllocRequest.growStack part) (λ _. extendStack page) mm found;
+            })
+            now.events
+            (at_phase entered).local
+    unfolding AllocRequest-removed
+    asks part found =
+        let wanted = AllocRequest.growStack part in
+        let Holds = λ (it : Option PageRange).
+          let new = handed_over wanted (λ _. extendStack page) mm it in
+          (rest_of new ≡ rest_of mm)
+          × IsLayout setup.loading (layout_with now.kernel.vdsoMap new) now.reserved
+              now.process.mapped now.process.has_stack (growth_of new) in
+        let holds : Holds found = elim found as Holds [
+          | none ↦ (refl, sees.scene.layout)
+          | some _ ↦ rw (not_lifted wanted (extendStack page mm) refl) may_grow
+        ] in
+        let Fixes = λ (it : Option PageRange).
+          FixesFrom mm.nextFrame (layout_of now.kernel)
+            (layout_with now.kernel.vdsoMap (handed_over wanted (λ _. extendStack page) mm it)) in
+        let fixes : Fixes found = elim found as Fixes [
+          | none ↦ fixes_none (refl, refl) omega
+          | some _ ↦
+              lifting_fixes now.kernel.vdsoMap wanted (extendStack page mm)
+                (unfold extendStack in grind_qf) unfold extendStack in grind_qf
+        ] in
+        let Grows = λ (it : Option PageRange).
+          Opens setup.loading (layout_of now.kernel)
+            (layout_with now.kernel.vdsoMap (handed_over wanted (λ _. extendStack page) mm it))
+            λ _. true in
+        let opens : Grows found = elim found as Grows [
+          | none ↦ λ _ _ _ it. inl it
+          | some _ ↦ opens_free
+        ] in
+        changes_space (at_phase entered) sees (handed_over wanted (λ _. extendStack page) mm found)
+          (no_change now) _ none stays (same_tasks (at_phase entered) sees) sees.knows.task
+          (refl, refl, refl) opens (λ _ _ it. it) holds.0
+          (record {
+            is_layout = holds.1;
+            movable =
+                still_movable sees.scene.layout sees.scene.movable now.reserved.holder _ fixes
+                  (λ _ own. grind_qf only own) λ _ held. held;
+            leaving = record { each = λ address left. absurd (none_leave address left) };
+            keeps_memory = bytes_unchanged (pages_in now) now.process.memory.ram now.process.stable;
+            keeps_stable = λ _ _ _ it. it;
+            keeps_holders = λ _ _ _ it. it;
+          })
+          tt
+          (accounts_allocation sees.scene.ledger _ (wanted, found) refl refl
+            (omega, omega, omega, omega, omega))
 
-  mod _ (Returns : UserRegs → Stay setup → Type 0) where
-    ranges_avoid : (rest : M UserRegs)
-        → Folds slot Returns Never rest stay
-        → (buffer : Buffer) → buffer ∈ KernelProg.ranges rest
-        → KeepsOff buffer
-    unfolding KernelProg.ranges KernelReq-ranges
-    ranges_avoid (ask (KernelReq.pinRead buffer) _) follows =
-        only_range buffer (guarded_avoids buffer follows.0)
-    ranges_avoid (ask (KernelReq.pin buffer) _) follows =
-        only_range buffer (guarded_avoids buffer follows.0)
-    ranges_avoid (ask (KernelReq.pinLoose buffer) _) follows =
-        only_range buffer (guarded_avoids buffer follows.0)
-    ranges_avoid (ask (KernelReq.store start bytes) _) follows =
-        only_range _ (guarded_avoids (Buffer-forStore start bytes) follows.0)
-    ranges_avoid (ask (KernelReq.load start _) _) follows =
-        only_range (Buffer-word32 start AccessKind.read) λ offset within.
-          awaited_is_outside sees.scene sees.sound window differ (toNat start + offset)
-            (waits_on_word sees (toNat start) follows.1 (toNat start + offset) omega omega)
-    ranges_avoid (ask (KernelReq.rmw _ _) _) never = absurd never
-    ranges_avoid _ _ = λ _ member. elim member [ ]
+    is_readable : mm.stack.low ≤ page → Buffer-accessible word (PageMap-space mm.pages) ≡ true
+    is_readable has_grown =
+        (buffer_is_placed
+          (layout_has_pages (
+            after_claiming sees.scene.layout was (in_range (range (toNat probe) 8))
+              λ _ inside. grind_qf only (inside, is_first.1, has_grown)))
+          word λ _ low high. grind_qf only (low, high)).1
 
-    peek_avoids : (rest : M UserRegs)
-        → Folds slot Returns Never rest stay
-        → PeekAvoids ((linux_of setup).space now.kernel) page rest
-    peek_avoids (ask (KernelReq.peek buffer) _) follows = guarded_avoids buffer (follows now sees).0
-    peek_avoids _ _ = tt
+    is_free_below : page < mm.stack.low → MmState-surelyFree mm page ≡ true
+    is_free_below below = is_free now.kernel.vdsoMap mm was page (grind_qf only is_first.1, below)
 
-mod _ {setup : Setup} {threads : List RealThread} {memory : Memory ℕ} {now : Scene setup}
-    {retired : ℕ → Bool} (tied : Tied threads memory now retired) (safe : StaysSound now)
-    (slot other page : ℕ) (differ : other ≢ slot)
-    (window : InWindow setup.loading now.seats now.process.tasks other page) where
-  is_another : (id : ThreadId) → now.seats slot ≡ some id → window.0 ≢ id
-  is_another id own same =
-      differ (one_seat tied.scene.seating other slot id (window.1 ∙ ap some same) own)
+    has_grown : Buffer-accessible word (PageMap-space mm.pages) ≡ true → mm.stack.low ≤ page
+    unfolding Buffer-accessible Buffer-addresses lookup Table.get Table.ofFn
+    has_grown readable = grind_qf only (readable, was.free page, is_first.1)
 
-  mod _ {purpose : Purpose setup} {stay : Stay setup} {pins : Pins}
-      (inside : IsInside now slot purpose stay pins) where
-    sees : Sees slot stay.local now
-    sees = record {
-      scene = tied.scene;
-      knows = inside.knows;
-      sound = all_sound tied.scene safe;
-      stays_sound = λ labels later steps alive. (safe labels later steps alive).0;
-      unfiltered = all_unfiltered tied.scene safe;
-      waiters = all_waiters tied.scene safe;
-      code = tied.matches.has_image;
-      bytes = has_bytes tied.matches;
-    }
+    claims :
+        mm.stack.low ≤ page
+        → Becomes slot
+            (at_phase entered)
+            now now.kernel now.events
+            (at_phase (answered (negsuc 21))).local
+    claims has_grown =
+        let part = stack_above (host_of setup) (toNat probe) in
+        let task = (at_phase (answered (negsuc 21))).local.task in
+        let ram = now.process.memory.ram in
+        let bytes = λ (address : ℕ). cond (now.process.mapped address) (ram address) 0 in
+        let is_above : (address : ℕ)
+            → in_range part address ≡ true
+            → (in_range setup.loading.stack_room address ≡ true) × mm.stack.low ≤ address / 4096 =
+          λ _ inside. grind_qf only (inside, is_first.1, has_grown) in
+        let new = after_claiming sees.scene.layout was (in_range part) is_above in
+        changes_space (at_phase entered) sees mm
+          (record (no_change now) {
+            tasks = assigned now.process.tasks id task;
+            mapped = in_range part;
+            stable = λ other address. in_range part address && now.process.stable other address;
+            ram = with_bytes part bytes ram;
+            reserved = with_gained sees.scene.layout was;
+            has_stack = true;
+            main_stack = part;
+          })
+          task none
+          (then_steps id sees.scene.is_running
+            (by_kernel (own_task sees refl) (
+              grants_stack bytes λ address inside.
+                (new.is_apart address inside, grind_qf only (sees.bytes address))))
+            stays)
+          (new_task (at_phase entered) sees task refl refl refl refl)
+          (inl (assigned_own now.process.tasks id task)) (refl, refl, refl)
+          (λ _ _ _ found. inl found) (λ _ _ it. it) refl
+          (record {
+            is_layout = new;
+            movable = record {
+              are_early = sees.scene.movable.are_early;
+              stack_is_fixed = sees.scene.movable.stack_is_fixed;
+              each =
+                  λ address never. absurd (grind_qf only (never, was.none_held (address / 4096)));
+            };
+            leaving = record { each = λ address left. absurd (none_leave address left) };
+            keeps_memory = record {
+              same_bytes = λ address found. grind_qf only (found, new.is_apart address);
+              same_frames = λ address found _. rw (not_gained sees.scene.layout was address found);
+              new_pages = λ address off on.
+                  grind_qf only
+                    (off, on, is_gained sees.scene.layout was (in_range part) is_above address);
+              fewer_spare = λ _ spare.
+                  grind_qf only (rw was.none_held at spare, sees.scene.layout.spare_is_early);
+              less_stable = λ _ _ found. grind_qf only found;
+            };
+            keeps_stable = λ _ _ found _. grind_qf only found;
+            keeps_holders = λ _ _ _ it. it;
+          })
+          tt sees.scene.ledger
 
-    pins_avoid : (it : Pin)
-        → it ∈ pins.held
-        → BufferAvoids ((linux_of setup).space now.kernel) page it.buffer
-    pins_avoid it member =
-        guarded_avoids stay sees window (is_another _ inside.knows.seat) it.buffer
-          (inside.has_pins.guarded it.buffer (inside.has_pins.held it member).0)
+  -- The middle machine takes this step as the thread returns.
+  is_refused : Gives (negErrno EFAULT) (at_phase entered)
+  is_refused = (refl,
+      inr (refl,
+        λ _ sees. (_, as_last_step ◁ refuses sees,
+          (λ i. in_kernel registers (claims_stack (toNat probe)) (answered (sym word_facts.5 i)),
+          refl))))
 
-  kernel_avoids : {pins : Pins} {rest : M UserRegs}
-      → InKernel now slot pins rest
-      → Avoids ((linux_of setup).space now.kernel) page (Thread.inKernel pins rest)
-  kernel_avoids {rest} (at_work purpose stay inside follows) =
-      let another = is_another _ inside.knows.seat in
-      (pins_avoid inside,
-        ranges_avoid stay (sees inside) window another (Returning slot purpose) rest follows.holds,
-        peek_avoids stay (sees inside) window another (Returning slot purpose) rest follows.holds)
-  kernel_avoids {pins} (paging _ context _ address access inside _ same) =
-      subst (λ rest. Avoids ((linux_of setup).space now.kernel) page (Thread.inKernel pins rest))
-        (sym same)
-        unfold pageFault get getModifyState request KernelProg.bind KernelProg.ranges
-            touchingBuffers growingStack unreachedBuffers stillHeld forM KernelReq-ranges when in
-          (pins_avoid inside, λ _ member. elim member [ ], tt)
+  one_page :
+      (PageRange.around probe 8 ≡ record { first = page; count = 1 })
+      × (pageOf (BitVec.add probe (7 # 64)) ≡ page)
+  unfolding PageRange.around pagesFor BitVec.add BitVec.toNat BitVec.ofNat
+  one_page = (ap (λ n. record { first = page; count = n }) omega, omega (BitVec.toNat_lt probe))
 
-  thread_avoids : (thread : RealThread)
-      → IsThread now slot thread (retired slot)
-      → Avoids ((linux_of setup).space now.kernel) page thread
-  thread_avoids (Thread.inKernel _ _) it = kernel_avoids it.1
-  thread_avoids (Thread.running _ _ _) (id, task, knows, mode) =
-      user_avoids tied.scene (all_sound tied.scene safe) window (is_another id knows.seat) _ refl
-        (in_user_now tied safe slot id task knows mode)
-  thread_avoids _ _ = tt
+  mod _ (Returns : Unit {0} → Stay setup → Type 0) where
+    abbrev Probes : M (Unit {0}) → Type 0
+    Probes program = Wp slot Returns (λ code. Gives (negErrno code)) program (at_phase entered)
 
-  pub avoids_window : Avoids ((linux_of setup).space now.kernel) page (Threads-get threads slot)
-  avoids_window = thread_avoids _ (tied.each slot)
+    probes_below :
+        Returns tt (at_phase entered) → Probes (probeBelowStack (allocator_of setup) page)
+    unfolding probeBelowStack askToGrow allocateAt getMm
+    probes_below next =
+        let either : (granted : Bool) → Probes (failIf (not granted) EFAULT) =
+          λ _. wp_fail_if _ _ (λ _. is_refused) λ _. next in
+        wp_bind _ _ (
+          wp_bind _ _ (
+            wp_get λ _ _. wp_pure (
+              wp_when _ _
+                (λ _. wp_bind _ _ (
+                  wp_chance _ λ _.
+                    wp_when _ _
+                      (λ _. wp_bind _ _ (
+                        wp_bind _ _ (
+                          wp_weaken {Returns = λ _ last. at_phase entered ≡ last}
+                            (wp_allocate nowhere none _ _ λ _ sees _. (_, asks sees _ _, refl))
+                            (elim [
+                              | AllocResult.granted _ _ ↦
+                                  λ _ same. rw (← same) (wp_pure (either true))
+                              | AllocResult.refused _ _ ↦
+                                  λ _ same. rw (← same) (wp_pure (either false))
+                            ])
+                            λ _ _ it. it)))
+                      λ _. next))
+                λ _. next)))
+
+  probes : (Returns : Unit {0} → Stay setup → Type 0)
+      → Returns tt (at_phase (answered (negsuc 21)))
+      → Probes Returns (probeReadable (allocator_of setup) probe)
+  unfolding probeReadable faultIn getMm get when
+  probes _ next =
+      rw (one_page.0, one_page.1)
+        (wp_bind _ _ (
+          wp_pure (
+            wp_bind _ _ (
+              probes_below _ (
+                wp_bind _ _ (
+                  wp_pure (
+                    wp_bind _ _ (
+                      wp_bind _ _ (
+                        wp_get_modify _ λ now sees.
+                          by_cases (Buffer-accessible word (PageMap-space now.kernel.pages))
+                            (λ readable. (_, claims sees (has_grown sees readable),
+                              wp_pure (rw readable (wp_bind _ _ (wp_pure (wp_pure next))))))
+                            λ unreadable. (_, unchanged sees,
+                              wp_pure (
+                                rw unreadable (
+                                  wp_bind _ _ (
+                                    wp_bind _ _ (
+                                      wp_fail_if _ _ (λ _. is_refused)
+                                        λ never. absurd (
+                                          grind_qf only (never, unreadable, is_readable sees,
+                                            is_free_below sees))))))))))))))))
+
+  fails_after_probe : (old : U64)
+      → 0 < toNat probe
+      → Wp slot Gives
+          (λ code. Gives (negErrno code))
+          (returnZero (sigprocmask (allocator_of setup) slot 3 probe old (8 # 64)))
+          (at_phase entered)
+  unfolding returnZero sigprocmask
+  fails_after_probe _ is_given = wp_bind _ _ (
+      wp_bind _ _ (
+        wp_get λ _ _. wp_bind _ _ (
+          wp_fail_if _ _ (λ never. absurd (grind_qf only never))
+            λ _. wp_bind _ _ (
+              wp_when _ _
+                (λ _. wp_bind _ _ (
+                  wp_when _ _
+                    (λ _. wp_bind _ _ (
+                      probes _ (
+                        wp_fail EINVAL
+                          (gives slot id registers _ false (negErrno EINVAL) _ word_facts.1 refl))))
+                    λ never. absurd (true≢false never)))
+                λ never. absurd (grind_qf only (never, is_given, word_facts.2))))))
+
+pub provides_probe :
+    (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (context : UserRegs)
+    (service : Service)
+    → IsContext registers context
+    → probe_service (register registers) ≡ some service
+    → Wp slot
+        (HasResult slot registers service)
+        (λ code. HasResult slot registers service (negErrno code))
+        (doSyscall (allocator_of setup) Scope-alone slot context Sysno.rt_sigprocmask)
+        (entering setup id (in_kernel registers service entered))
+unfolding doSyscall syscallArgs
+provides_probe setup slot id registers context service is_context found =
+    let value = register registers in
+    let (fit, same) =
+      only_if_found
+        (eqb (value rdi) 3
+          && ltb 0 (value rsi)
+          && eqb (value rsi % 8) 0
+          && eqb (value r10) 8
+          && eqb (value rdx) 0)
+        (claims_stack (value rsi)) found in
+    let how : Table.get registers.gpr rdi ≡ 3 # 64 =
+      BitVec.ext _ _ (grind_qf only (fit, word_facts.3)) in
+    let size : Table.get registers.gpr r10 ≡ 8 # 64 =
+      BitVec.ext _ _ (grind_qf only (fit, word_facts.4)) in
+    rw (← same, is_context.same_gpr rdi cc cc ∙ how, word_facts.0, is_context.same_gpr rsi cc cc,
+        is_context.same_gpr r10 cc cc ∙ size)
+      (fails_after_probe setup slot id registers (Table.get registers.gpr rsi) (grind_qf only fit) _
+        (grind_qf only fit))

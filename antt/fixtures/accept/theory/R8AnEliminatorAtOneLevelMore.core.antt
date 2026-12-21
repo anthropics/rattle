@@ -1,14 +1,19 @@
 -- expect: accept
--- theory: R8
+-- theory: S8, BT2, N4
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, R8: an eliminator takes the declaration's levels and one more, κ,
--- last, for its motives.
+-- docs/kernel/theory-data.md, row S8 with 17.4: a face's term is typed node by node. In the face
+-- i = 0 the outer constructor up n lands at the index asked, suc n, and its recursive field asks an
+-- element at n, which is where base n lands (BT2's last premise, at both nodes).
 
-data L {u} (A : Type u) : Type u where
-  nil : L A
-  cons : A → L A → L A
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-row {u k} : (A : Type u) (P : L {u} A → Type k) (mn : P nil)
-  (mc : (a : A) (l : L {u} A) (h : P l) → P (cons a l)) (l : L {u} A) → P l
-row = λ A P mn mc l. elim L {u, k} A P mn mc l
+data F : ℕ → Type 0 where
+  base : (n : ℕ) → F n
+  up : (n : ℕ) → F n → F (suc n)
+  ln : (n : ℕ) (i : 𝕀) → F (suc n) [i = 0 ↦ up n (base n) | i = 1 ↦ base (suc n)]
+
+row : (n : ℕ) → Path (F (suc n)) (ln n 0) (up n (base n))
+row = λ n. ⟨_⟩ ln n 0

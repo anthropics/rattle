@@ -1,436 +1,288 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One load may stand for a word that is put together from loads of its bytes.
+-- What bounds a number, and what a bound decides.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Lemmas.Passes.Matching use Alike, IsAt, Near, beside, both_give_up, matches
-from Rattle.flat.specs.Lemmas.Passes.Operands use IsAs, same_address
-from Rattle.flat.specs.Lemmas.Passes.Pacing use after_both
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Gathering use is_found, is_gathered, may_load
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Holding use HasLoaded, still_loaded
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Loading use
-    Arrives, Gets, Hides, Spares, arrives, gets, hides, lasts_always, spares
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Plain use PointNowhere, still_plain
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Reading use made_of
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Settling use is_later, same_names
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Touching use
-    Fits, PutsTogether, Suits, Touches, is_shaped, mentions_less, merges, renames, same_class,
-    same_sides, still_lands
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Watching use
-    Lasts, ReadsAgain, Watches, both_last, by_watching, joined, only_if_so
-from Rattle.flat.specs.Lemmas.Passes.Recalling.Ways use CameTo, came, goes_forward, is_earlier
-from Rattle.flat.specs.Passes.Merging use
-    Gathers, IsPiece, Merges, adds, begins, combines, inserts, piece_of
-from Rattle.flat.specs.Passes.Recalling use spares_memory
-from Rattle.flat_ir.specs.Lemmas.Equations use
-    computing_step, load_step, move_is_step, move_of_step, only_computes
-from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Lemmas.Passes.Recalling.Settling use is_later
+from Rattle.flat.specs.Passes.Recalling use Forces, Gives
+from Rattle.flat.specs.Recalling use Clears, IsAtLeast, IsAtMost, IsLimit, Splits
+from Rattle.flat_ir.specs.Lemmas.Equations use alu_result
 from Rattle.flat_ir.specs.Meaning use
-    Move, State, address, calls, computed, copies, fits_vector, gives_float, giving, goes, halts,
-    has_class, having_loaded, is_empty, loading, meaning, move, onward, perform, reads, returns,
-    step, takes_outgoing, value, writes
-from Rattle.flat_ir.specs.Operators use is_width
-from Rattle.flat_ir.specs.Program use
-    IsOperand, IsShaped, Placement, Program, gives_value, has_third, kind_at, op_at, third
-from Rattle.flat_ir.specs.Words use ends_at, is_blank, plain
+    State, compares_floats, float, is_as, number, on_numbers, test, value, word
+from Rattle.flat_ir.specs.Operators use is_wide, is_width, or_negated, width_of, words_test
+from Rattle.flat_ir.specs.Program use IsShaped, Placement, Program, gives_value, kind_at, op_at
+from Rattle.flat_ir.specs.Words use Word, ends_at, is_blank, number_in
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Moving use gives_up, is_past
-from Rattle.flat_rules.specs.Lemmas.Sound use starts_sound, stays_sound
-from Rattle.flat_rules.specs.Lemmas.Stepping use move_makes
-from Rattle.flat_rules.specs.Lockstep use Together
-from Rattle.flat_stages.specs.Building use IsSound
-from Rattle.flat_stages.specs.Stages use Improves
-from Rattle.wide_run.specs.Run use AreBytes, Mem, ◌⊑◌
+from Rattle.flat_rules.specs.Lemmas.Sound use given_value
+from Rattle.flat_rules.specs.Lemmas.Words use
+    number_in-pointing, number_in_wider, number_spelled, spells_number
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Options use only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLemmas.Memory use load_bytes
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use cond, false, true, ◌&&◌, ◌||◌
+from RattleLanguage.Options use is_some, only_if
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLemmas.Widths use Width
+from native.Bits use bit_and-le_right
+from native.Bool use eqb, ltb, of_all_below
+from native.Nat use mod-eq_of_lt, mod-le
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {old new : Program} (shaped : IsShaped old) (it : Merges old new) where
-  abbrev whole : Op
-  whole = op_at new it.top
+is_short : (class width n : ℕ) (it : Word)
+    → (class < width) × (width ≤ 8)
+    → ends_at class it ≡ true
+    → number_in width it ≡ some n
+    → n < 256 ^ class
+is_short class width n it sizes ends found =
+    let (spells, small) = spells_number width n it found in
+    let low = number_spelled class n it λ i inside. spells i (omega only (inside, sizes.0)) in
+    let whole = number_in_wider class _ it (omega only (sizes.0, sizes.1)) ends low in
+    let again =
+      number_spelled width _ it
+        λ i inside. (spells_number 8 _ it whole).0 i (omega only (inside, sizes.1)) in
+    let same : n ≡ n % 256 ^ class % 256 ^ width = some-injective _ _ (sym found ∙ again) in
+    omega only (same, mod-le (n % 256 ^ class) (256 ^ width), (spells_number class _ it low).1)
 
-  by_place : {Goal : Type 0} (position : ℕ)
-      → (position ≡ it.top → Goal)
-      → (op_at new position ≡ op_at old position → Goal)
-      → Goal
-  by_place position top other =
-      by_test (eqb position it.top) (λ is. top (grind_qf only is))
-        λ apart. other (it.others position (grind_qf only apart))
+is_no_number : (width n : ℕ) (it : Word)
+    → (0 < width) × (width ≤ 8)
+    → is_blank 8 it ≡ true
+    → ¬ (number_in width it ≡ some n)
+is_no_number width n it sizes blank found =
+    let (_, known, _) = (spells_number width n it found).0 0 sizes.0 in
+    let first =
+      of_all_below 8 (λ index. not (is_some (it index).bits || is_some (it index).mark)) blank 0
+        (omega only) in
+    grind_qf only (rw known at first)
 
-  suits : (index : ℕ) → Suits old new index index
-  suits index = (by_place index (λ same. rw same it.same_class) λ same. rw same, refl)
+both_bits : (w : Width) (x y : ℕ) → bin BinOp.And w x y ≡ bit_and x y
+unfolding bin
+both_bits _ _ _ = refl
 
-  was_joining :
-      {count : ℕ} → Gathers old whole it.top it.top count → PutsTogether (kind_at old it.top)
-  was_joining (begins piece) =
-      absurd (omega only (is_earlier old piece.is_before, goes_forward old piece.leads))
-  was_joining (adds _ _ _ _ (inserts (kind, _) _) _ _ _) = inl kind
-  was_joining (adds _ _ _ _ (combines _ (kind, _) _ _ _) _ _ _) = inr kind
+is_below : (w : Width) (x y : ℕ) → words_test 2 w x y ≡ some (ltb x y)
+unfolding compare
+is_below _ _ _ = refl
 
-  by_kind : {Goal : Type 0}
-      → (kind_at old it.top ≡ Kind.Insert → Goal)
-      → (kind_at old it.top ≡ Kind.Alu → Goal)
-      → Goal
-  by_kind first second = elim (was_joining it.gathers) [
-    | inl kind ↦ first kind
-    | inr kind ↦ second kind
-  ]
+is_not_below : (w : Width) (x y : ℕ) → words_test 3 w x y ≡ some (not (ltb x y))
+unfolding compare
+is_not_below _ _ _ = refl
 
-  is_word : whole.class ≤ 8
-  is_word =
-      let sides = shaped.sides_are_right it.top in
-      rw it.same_class (
-        by_kind (λ kind. grind_qf only (rw kind at sides)) λ kind. grind_qf only (rw kind at sides))
+-- The same flag, negated or not.
+turned : (first second : ℕ) (flag : Option Bool) (held found : Bool)
+    → or_negated first flag ≡ some held
+    → or_negated second flag ≡ some found
+    → found ≡ cond held (eqb (first % 2) (second % 2)) (not (eqb (first % 2) (second % 2)))
+turned _ _ none _ _ never _ = absurd (cc only never)
+turned _ _ (some _) _ _ one other = grind_qf only (one, other)
 
-  pub touches : Touches old new
-  touches = record {
-    header = it.header;
-    same_size = it.same_size;
-    each = λ position.
-        by_place position (λ same. rw same (merges (was_joining it.gathers) it.is_whole.kind))
-          λ same. renames _ _ same refl;
-    first = it.others 0 λ same.
-        let any = op_found old 0 _ shaped.starts_with_any in
-        by_kind (λ kind. cc only (rw (← same, any) at kind))
-          λ kind. cc only (rw (← same, any) at kind);
-  }
+mod _ (program : Program) (shaped : IsShaped program) where
+  mod _ (placement : Placement) (now : State) where
+    the_word : (width index n : ℕ)
+        → number program placement now width index ≡ some n
+        → (it : Word) × (value program placement now index ≡ some it)
+          × (number_in width it ≡ some n)
+    the_word _ index _ found =
+        let (it, is_word, is_number) = bind_found (word program placement now index) _ found in
+        (it, (bind_found (only_if (is_as program placement false index) tt) _ is_word).2, is_number)
 
-  still_operand : (position index : ℕ) → IsOperand old position index → IsOperand new position index
-  still_operand _ index operand = (operand.0,
-      by_place index (λ same. inl (rw (same, it.is_whole.kind))) λ same. rw same operand.1)
+    pub fits :
+        (width index n : ℕ) → number program placement now width index ≡ some n → n < 256 ^ width
+    fits width index n found =
+        let (it, _, is_number) = the_word width index n found in
+        (spells_number width n it is_number).1
 
-  -- Any piece shows that the whole's operands are fine.
-  record Piece : Type 0 where
-    position : ℕ
-    start : ℕ
-    width : ℕ
-    is_piece : IsPiece old whole it.top position start width
+    pub of_constant : (width index n : ℕ)
+        → kind_at program index ≡ Kind.Constant
+        → ¬ (index ≡ 0)
+        → number program placement now width index ≡ some n
+        → n ≡ ((op_at program index).c + 2 ^ 32 * (op_at program index).d) % 256 ^ width
+    of_constant width index n kind later found =
+        let (it, is_value, is_number) = the_word width index n found in
+        let other : eqb index 0 ≡ false = grind_qf only later in
+        let same = some-injective _ it (rw (other, kind) at is_value) in
+        some-injective _ _ (sym (rw (← same) at is_number) ∙ number_in-pointing width _ none)
 
-  some_piece : {position count : ℕ} → Gathers old whole it.top position count → Piece
-  some_piece (begins piece) = record { position = _; start = _; width = _; is_piece = piece }
-  some_piece (adds _ _ _ _ _ _ _ piece) = record {
-    position = _;
-    start = _;
-    width = _;
-    is_piece = piece;
-  }
+    -- A test whose first operand is no float compares words.
+    of_words : (op : Op) (found : Bool)
+        → (op_at program op.a).class ≤ 8
+        → test program placement now op ≡ some found
+        → (left : ℕ) × (right : ℕ) × (number program placement now op.width op.a ≡ some left)
+          × (number program placement now op.width op.b ≡ some right)
+          × (words_test op.x (width_of op.width) left right ≡ some found)
+    of_words op _ class found =
+        by_test (compares_floats program placement op)
+          (λ floats.
+            let (_, first, _) =
+              bind_found (float program placement now op.width op.a) _ (rw floats at found) in
+            let (_, may, rest) =
+              bind_found (only_if (is_as program placement true op.a && is_wide op.width) tt) _
+                first in
+            let any : eqb op.a 0 ≡ true = grind_qf only (may, class) in
+            let wide : (op.width ≡ 4) ⊎ (op.width ≡ 8) = grind_qf only may in
+            absurd (elim wide [
+              | inl four ↦ cc only (rw (any, four) at rest)
+              | inr eight ↦ cc only (rw (any, eight) at rest)
+            ]))
+          λ words.
+            let (_, _, rest) = bind_found (only_if (is_width op.width) tt) _ (rw words at found) in
+            let (left, first, more) =
+              bind_found (number program placement now op.width op.a) _ rest in
+            let (right, second, last) =
+              bind_found (number program placement now op.width op.b) _ more in
+            (left, right, first, second, last)
 
-  fits_merged : Fits new it.top
-  fits_merged =
-      let one = some_piece it.gathers in
-      let piece = one.is_piece in
-      let kind = it.is_whole.kind in
-      let later =
-        is_later old shaped one.position λ never. cc only (rw (piece.is_op, kind) at never) in
-      let early : one.position < it.top =
-        omega only (is_earlier old piece.is_before, goes_forward old piece.leads) in
-      let (a, b, c) = rw (piece.is_op, kind) at (shaped.operands_come_first one.position later) in
-      let moved = λ (index : ℕ) (operand : IsOperand old one.position index).
-        still_operand it.top index (omega only (operand.0, early), operand.1) in
-      record {
-        operands = λ _. (moved _ a, moved _ b, rw kind (moved _ c));
-        is_valid = λ _. rw kind (
-            grind_qf only (rw (piece.is_op, kind) at (shaped.are_valid one.position later),
-              it.is_whole.width, it.is_whole.offset));
-        byte = λ never. absurd (grind_qf only (never, kind));
-        class = rw kind;
-        sides =
-            rw (kind, (suits whole.a).0, (suits whole.b).0)
-              (grind_qf only (rw (piece.is_op, kind) at (shaped.sides_are_right one.position),
-                it.is_whole.width, piece.is_word, is_word));
-      }
+  mod _ (position : ℕ) (kind : kind_at program position ≡ Kind.Branch) where
+    abbrev op : Op
+    op = op_at program position
 
-  fits_kept : (position : ℕ) → op_at new position ≡ op_at old position → Fits new position
-  fits_kept position own =
-      let op = op_at old position in
-      record {
-        operands = λ later.
-            let (x, y, z) = shaped.operands_come_first position later in
-            rw own
-              (still_operand position _ x, still_operand position _ y, still_operand position _ z);
-        is_valid = λ later. rw own (shaped.are_valid position later);
-        byte = rw own λ kind narrow.
-            let was = shaped.bytes_meet_constants position kind narrow in
-            by_place op.b
-              (λ same.
-                by_kind (λ own. absurd (cc only (rw same at was, own)))
-                  λ own. absurd (cc only (rw same at was, own)))
-              λ same. rw same was;
-        class = rw own (
-            same_class old new op (suits op.a) (suits op.b) op.kind
-            ∙ shaped.classes_are_true position);
-        sides = rw own (
-            same_sides old new op (suits op.a) (suits op.b) op.kind (suits (third op)).0
-              (ap (λ sides. sides op.c) it.same_size.1)
-            ∙ shaped.sides_are_right position);
-      }
+    later : 0 < position
+    later = is_later program shaped position λ never. cc only (never, kind)
 
-  mod _ (placement : Placement) where
-    abbrev Clean : State → Type 0
-    Clean = PointNowhere old placement it.is_clean it.value it.variable it.are_plain
+    pub has_width : (0 < op.width) × (op.width ≤ 8)
+    has_width = grind_qf only (rw kind at (shaped.are_valid position later))
 
-    abbrev Still : (symbol : ℕ → ℕ) → State → Mem → Type 0
-    Still symbol now m =
-        IsSound old placement symbol now × HasLoaded old placement now m × Clean now
+    pub by_class :
+        ¬ (kind_at program op.a ≡ Kind.Constant) × ¬ (kind_at program op.a ≡ Kind.Frame)
+        → (op_at program op.a).class < op.width
+        → IsAtMost program position (256 ^ (op_at program op.a).class - 1)
+    by_class others short placement symbol now n sound found =
+        let (it, is_value, is_number) = the_word placement now op.width op.a n found in
+        let gives : gives_value (kind_at program op.a) ≡ true =
+          grind_qf only ((shaped.operands_come_first position later).0.1, others.0, others.1) in
+        let class =
+          sound.have_classes op.a it
+            (sym (given_value program placement symbol shaped now op.a gives) ∙ is_value) in
+        by_test (is_blank 8 it)
+          (λ blank. absurd (is_no_number op.width n it has_width blank is_number))
+          λ known.
+            let ends : ends_at (op_at program op.a).class it ≡ true =
+              grind_qf only (rw known at class, short, has_width.1) in
+            omega only (is_short _ op.width n it (short, has_width.1) ends is_number)
 
-    abbrev Knows : State → Mem → Type 0
-    Knows now m = Still m.space.symbol now m
+    pub by_mask :
+        let source = op_at program op.a in
+        (source.kind ≡ Kind.Alu) × (source.x ≡ 4) × ¬ (source.b ≡ 0)
+        → kind_at program source.b ≡ Kind.Constant
+        → IsAtMost program position
+            ((op_at program source.b).c + 2 ^ 32 * (op_at program source.b).d)
+    by_mask form constant placement symbol now n sound found =
+        let source = op_at program op.a in
+        let (it, is_value, is_number) = the_word placement now op.width op.a n found in
+        let is_computed =
+          sound.are_computed op.a it
+            (sym (given_value program placement symbol shaped now op.a (rw form.0 refl)) ∙ is_value)
+            (rw form.0 refl) in
+        let result =
+          rw form.1 at
+            (sym (alu_result program placement now symbol source form.0) ∙ is_computed) in
+        let (bits, both, made) = bind_found (on_numbers program placement now source _) _ result in
+        let (_, _, rest) = bind_found (only_if (is_wide source.width) tt) _ both in
+        let (left, _, more) =
+          bind_found (number program placement now source.width source.a) _ rest in
+        let (right, second, last) =
+          bind_found (number program placement now source.width source.b) _ more in
+        let is_and : bit_and left right ≡ bits =
+          sym (both_bits (width_of source.width) left right) ∙ some-injective _ _ last in
+        let is_n : n ≡ bits % 256 ^ op.width = some-injective _ _ (
+          sym (rw (← some-injective _ it made) at is_number)
+          ∙ number_in-pointing op.width bits _) in
+        let mask = (op_at program source.b).c + 2 ^ 32 * (op_at program source.b).d in
+        omega only (is_n, is_and, mod-le bits (256 ^ op.width), bit_and-le_right left right,
+          of_constant placement now source.width source.b right constant form.2 second,
+          mod-le mask (256 ^ source.width))
 
-    as_known : (m : Mem) (own : Move) → Lasts (Still m.space.symbol) m own → Lasts Knows m own
-    as_known _ (goes _) lasts = lasts
-    as_known _ (reads _ _ _) lasts = lasts
-    as_known _ (writes _ _ _ _) lasts = lasts
-    as_known _ (copies _ _ _ _) lasts = lasts
-    as_known _ (calls _ _ _) lasts = lasts
-    as_known _ halts _ = tt
-    as_known _ (returns _) _ = tt
-
-    mod _ (now : State) (m : Mem) (knows : Knows now m) (running : now.gives_up ≡ false)
-        (within : now.position < length old.ops) where
-      abbrev Spared : State → Mem → Type 0
-      Spared later n =
-          spares_memory (kind_at old now.position) ≡ true
-          → Spares old placement now m running later n
-
-      spared : Lasts Spared m (move old placement now m.space.symbol)
-      spared =
-          by_test (spares_memory (kind_at old now.position))
-            (λ does.
-              only_if_so {Then = Spares old placement now m running} m _
-                (spares old placement now m running does))
-            λ other. lasts_always {Then = Spared} m _ λ _ _ never. absurd (cc only (other, never))
-
-      abbrev Next : State → Type 0
-      Next later =
-          IsSound old placement m.space.symbol later × CameTo old placement m.space.symbol now later
-
-      abbrev Found : State → Mem → Type 0
-      Found later n =
-          Gets old placement now m running later n × Arrives old placement now m running later n
-
-      abbrev Read : State → Mem → Type 0
-      Read later n = Found later n × Hides old placement now m running later n
-
-      still : Lasts Knows m (move old placement now m.space.symbol)
-      still = as_known m _ (
-          joined {First = Next} {One = Spared} {Other = Read} {Then = Still m.space.symbol} m _
-            (λ later n next one ((got, came_in), hid). (next.0,
-              still_loaded old placement now m shaped knows.1 running within later n next.1 one got,
-              still_plain old placement it.is_clean it.value it.variable it.are_plain now knows.2 m
-                running later got came_in hid next.1))
-            (after_both _ (stays_sound old placement m.space.symbol shaped now knows.0) (
-              came old placement m.space.symbol now _
-                (move_makes old placement m.space.symbol now)))
-            spared
-            (both_last Found (Hides old placement now m running) m _
-              (both_last (Gets old placement now m running) (Arrives old placement now m running) m
-                _ (gets old placement now m running) (arrives old placement now m running))
-              (hides old placement now m running)))
-
-    mod _ (s t : State) (m : Mem) (alike : Alike same_names s (beside s t))
-        (inside : s.position < length old.ops) (running : s.gives_up ≡ false)
-        (found : (step old placement s m.space.symbol (op_at old s.position)
-            ≡ some (move old placement s m.space.symbol))
-          × (is_empty s.outgoing || takes_outgoing (op_at old s.position) ≡ true)) where
-      abbrev other : State
-      other = beside s t
-
-      is_as : (index : ℕ) → IsAs old new placement s other index index
-      is_as index = record {
-        has_value =
-            by_place index
-              (λ same.
-                by_kind (λ kind. rw (same, it.is_whole.kind, kind, alike.values it.top tt))
-                  λ kind. rw (same, it.is_whole.kind, kind, alike.values it.top tt))
-              λ same. rw (same, alike.values index tt);
-        has_class = rw (suits index).0;
-        is_any = refl;
-      }
-
-      within : other.position < length new.ops
-      within = omega only (alike.is_placed, inside, it.same_size.0)
-
-      steps_alike :
-          op_at new s.position ≡ op_at old s.position
-          → Together old new placement m.space.symbol
-              (Near old new placement m.space.symbol same_names)
-              (move old placement s m.space.symbol)
-              (move new placement other m.space.symbol)
-      steps_alike kept =
-          let symbol = m.space.symbol in
-          let op = op_at old s.position in
-          let place = alike.is_placed in
-          let here : IsAt old new placement symbol same_names s.position t.position =
-            rw place (record { same = λ _. refl; earlier = λ _. refl; next = refl }) in
-          let (own, is_step, both) =
-            (matches old new placement symbol same_names s t it.same_size.0 alike here op
-                (is_as op.a) (is_as op.b) it.header.objects it.same_size.1 op.kind
-                (λ has. rw has (is_as op.c)) (λ _. tt)
-                λ _ to there.
-                  (to, rw place (still_lands touches shaped s.position op.c to there), refl)).holds
-              _ found.0 in
-          let is_op = ap (op_at new) place ∙ kept in
-          let same_op =
-            ap (λ c. step new placement other symbol (record op { c = c })) {x = op.c}
-              {y = cond (has_third op.kind) op.c op.c} (grind_qf only) in
-          rw
-            (move_of_step new placement other symbol own within running (rw is_op found.1)
-              (ap (step new placement other symbol) is_op ∙ same_op ∙ is_step))
-            both
-
-      reads_again :
-          AreBytes m.at
-          → Knows s m
-          → s.position ≡ it.top
-          → ReadsAgain old new placement
-              (λ symbol. Near old new placement symbol same_names)
-              Knows s other m
-      reads_again bytes (sound, loaded, clean) top =
-          let symbol = m.space.symbol in
-          let op = op_at old s.position in
-          let place = alike.is_placed in
-          let (computes, spares_it, quiet, gives_word) : (only_computes op.kind ≡ true)
-              × (spares_memory op.kind ≡ true)
-              × (takes_outgoing op ≡ false)
-              × (gives_float old placement s op ≡ false) =
-            rw top (
-              by_kind (λ kind. rw kind (refl, refl, refl, refl))
-                λ kind. rw kind (refl, refl, refl, refl)) in
-          let (word, is_computed, rest) =
-            bind_found (computed old placement s symbol op) _
-              (sym (computing_step old placement s symbol op computes) ∙ found.0) in
-          let (had, moved) = only_if_found (has_class old placement s op word) _ rest in
-          let all =
-            is_gathered old shaped placement s m bytes whole it.is_whole it.is_clean it.value
-              it.variable it.are_plain clean it.is_plain sound loaded (spares_it, inside)
-              (rw top it.gathers) word is_computed in
-          let is_at : address new placement other whole ≡ some all.at =
-            same_address old new placement s other whole (is_as whole.a) (is_as whole.b) whole.c
-            ∙ all.is_at in
-          let low : leb (2 ^ 63) all.at ≡ false = grind_qf only all.is_low in
-          let sized : is_width whole.width ≡ true = grind_qf only it.is_whole.width in
-          let as_word : eqb whole.class 16 ≡ false = grind_qf only is_word in
-          let is_op : op_at new other.position ≡ whole = ap (op_at new) (place ∙ top) in
-          let fits : cond (eqb whole.class 16) (fits_vector whole.width) (is_width whole.width)
-              ≡ true =
-            rw as_word sized in
-          let may : loading new placement other whole
-              ≡ some (
-                  reads whole.width all.at
-                    λ bits. having_loaded new placement other whole (plain bits)) =
-            rw (fits, is_at, low) in
-          let loads : move new placement other symbol
-              ≡ reads whole.width all.at
-                  λ bits. having_loaded new placement other whole (plain bits) =
-            move_of_step new placement other symbol _ within running
-              (rw (is_op, it.is_whole.kind) (rw quiet at found.1))
-              (ap (step new placement other symbol) is_op
-                ∙ load_step new placement other symbol whole it.is_whole.kind
-                ∙ may) in
-          let is_loaded = may_load m bytes whole.width all.at all.may_read in
+    pub by_key : (most : ℕ) (holds : Bool)
+        → let key = (op_at program op.b).c + 2 ^ 32 * (op_at program op.b).d in
+          (kind_at program op.b ≡ Kind.Constant) × ¬ (op.b ≡ 0) × (key < 256 ^ op.width)
+          → (op_at program op.a).class ≤ 8
+          → ((w : Width) (n : ℕ) → n ≤ most → words_test op.x w n key ≡ some holds)
+          → Splits program position most holds
+    by_key _ _ constant class gives = (class,
+        λ placement now found small gave.
+          let (left, right, first, second, last) = of_words placement now op found class gave in
           let same =
-            is_found m bytes whole.width all.at _ (grind_qf only it.is_whole.width) is_loaded
-            ∙ sym all.is_it in
-          let plainly : eqb whole.c 0 ≡ true = grind_qf only it.is_whole.is_unsigned in
-          let made : made_of new placement other whole (plain (load_bytes m.at whole.width all.at))
-              ≡ word =
-            rw (as_word, plainly) same in
-          let class : whole.class ≡ op.class = it.same_class ∙ rw top in
-          let ends : (leb whole.class 8 && (ends_at whole.class word || is_blank 8 word)) ≡ true =
-            subst (λ bytes. (leb bytes 8 && (ends_at bytes word || is_blank 8 word)) ≡ true)
-              (sym class) (rw gives_word at had) in
-          let has : has_class new placement other whole word ≡ true =
-            rw (it.is_whole.kind, as_word) ends in
-          let gives : having_loaded new placement other whole
-                (plain (load_bytes m.at whole.width all.at))
-              ≡ some (giving new placement other (onward new placement other) word) =
-            ap
-              (λ own.
-                only_if (has_class new placement other whole own)
-                  (giving new placement other (onward new placement other) own))
-              made
-            ∙ rw has in
-          (giving old placement s (onward old placement s) word,
-            giving new placement other (onward new placement other) word, sym moved,
-            ap (λ own. perform own m) loads ∙ rw (is_loaded, gives), (0,
-            record {
-              is_beside = refl;
-              is_placed = rw place;
-              values = λ index _. rw (place, alike.values index tt);
-              variables = alike.variables;
-              arrived = λ _ _ never. absurd (cc only never);
-            }))
+            of_constant placement now op.width op.b right constant.0 constant.1 second
+            ∙ mod-eq_of_lt constant.2 in
+          some-injective _ _ (sym (rw same at last) ∙ gives _ left (small left first)))
 
-    watches : Watches old new placement (λ symbol. Near old new placement symbol same_names) Knows
-    watches s t m bytes knows (_, near) =
-        let symbol = m.space.symbol in
-        let alike = subst (Alike same_names s) near.is_beside near in
-        by_test s.gives_up
-          (λ does.
-            inr
-              (rw (gives_up old placement symbol s does) λ results _ _.
-                  (rw (gives_up old placement symbol s does) at
-                      (stays_sound old placement symbol shaped s knows.0) results,
-                    λ _ _ _ _ _ _ never. absurd (omega only never),
-                    record {
-                      values = knows.2.values;
-                      variables = knows.2.variables;
-                      hidden = knows.2.hidden;
-                    }),
-                inl (
-                  rw (near.is_beside, gives_up old placement symbol s does,
-                      gives_up new placement symbol (beside s t) does)
-                    (both_give_up old new placement symbol same_names s t it.same_size.0 alike))))
-          λ running.
-            by_test (ltb s.position (length old.ops))
-              (λ within.
-                let inside : s.position < length old.ops = grind_qf only within in
-                elim (move_is_step old placement s symbol running) [
-                  | inl stops ↦ inl stops
-                  | inr found ↦ inr (still s m knows running inside,
-                      rw near.is_beside (
-                        by_place s.position
-                          (λ top.
-                            inr (reads_again s t m alike inside running found bytes knows top))
-                          λ kept. inl (steps_alike s t m alike inside running found kept)))
-                ])
-              λ past. inl (is_past old placement symbol s running (grind_qf only past))
+    pub by_floor_key : (least : ℕ) (holds : Bool)
+        → let key = (op_at program op.b).c + 2 ^ 32 * (op_at program op.b).d in
+          (kind_at program op.b ≡ Kind.Constant) × ¬ (op.b ≡ 0) × (key < 256 ^ op.width)
+          → (op_at program op.a).class ≤ 8
+          → ((w : Width) (n : ℕ) → least ≤ n → words_test op.x w n key ≡ some holds)
+          → Clears program position least holds
+    by_floor_key _ _ constant class gives placement now found large gave =
+        let (left, right, first, second, last) = of_words placement now op found class gave in
+        let same =
+          of_constant placement now op.width op.b right constant.0 constant.1 second
+          ∙ mod-eq_of_lt constant.2 in
+        some-injective _ _ (sym (rw same at last) ∙ gives _ left (large left first))
 
-    refines : meaning old placement ⊑ meaning new placement
-    refines =
-        by_watching old new placement _ Knows
-          (λ base words junk m. ((starts_sound old placement m.space.symbol shaped base words junk,
-              λ _ _ before leads _ _ _.
-                absurd (omega only (is_earlier old before, goes_forward old leads)),
-              record {
-                values = λ _ _ _ never. absurd (cc only never);
-                variables = λ _ _ _. refl;
-                hidden = λ _ _ _. refl;
-              }),
-            (0,
-            record {
-              is_beside = refl;
-              is_placed = refl;
-              values = λ _ _. refl;
-              variables = λ _ _. refl;
-              arrived = λ _ _ came. rw it.header.stack_parameters came;
-            })))
-          watches
+    pub is_at_least : (held : Bool) (least : ℕ)
+        → let key = (op_at program op.b).c + 2 ^ 32 * (op_at program op.b).d in
+          (kind_at program op.b ≡ Kind.Constant) × ¬ (op.b ≡ 0) × (key < 256 ^ op.width)
+          → (op_at program op.a).class ≤ 8
+          → ((w : Width) (n : ℕ) → words_test op.x w n key ≡ some held → least ≤ n)
+          → IsAtLeast program position held least
+    is_at_least held _ constant class bounds placement now n gave found =
+        let (left, right, first, second, last) = of_words placement now op held class gave in
+        let same =
+          of_constant placement now op.width op.b right constant.0 constant.1 second
+          ∙ mod-eq_of_lt constant.2 in
+        let own : left ≡ n = some-injective _ _ (sym first ∙ found) in
+        omega only (own, bounds _ left (rw same at last))
 
-  pub improves : Improves old new
-  improves = record {
-    header = it.header;
-    is_shaped =
-        is_shaped touches shaped
-          λ position. by_place position (λ same. rw same fits_merged) (fits_kept position);
-    mentions_less = mentions_less touches;
-    refines = λ placement _ _. refines placement;
-  }
+  mod _ (from position : ℕ) (held : Bool) where
+    abbrev known : Op
+    known = op_at program from
+
+    abbrev asked : Op
+    asked = op_at program position
+
+    abbrev Known : Placement → State → Type 0
+    Known placement now = Gives program placement now from held
+
+    pub by_same :
+        (known.a ≡ asked.a) × (known.b ≡ asked.b) × (known.width ≡ asked.width)
+        → known.x / 2 ≡ asked.x / 2
+        → Forces program Known position
+            (cond held (eqb (known.x % 2) (asked.x % 2)) (not (eqb (known.x % 2) (asked.x % 2))))
+    by_same same flag placement _ now found _ gave gives =
+        let also = rw (← same.0, ← same.1, ← same.2) at gives in
+        by_test (compares_floats program placement known)
+          (λ floats.
+            let (left, first, more) =
+              bind_found (float program placement now known.width known.a) _ (rw floats at gave) in
+            let (right, second, last) =
+              bind_found (float program placement now known.width known.b) _ more in
+            turned known.x asked.x _ held found last (rw (floats, first, second, ← flag) at also))
+          λ words.
+            let (_, may, rest) =
+              bind_found (only_if (is_width known.width) tt) _ (rw words at gave) in
+            let (left, first, more) =
+              bind_found (number program placement now known.width known.a) _ rest in
+            let (right, second, last) =
+              bind_found (number program placement now known.width known.b) _ more in
+            turned known.x asked.x _ held found last
+              (rw (words, may, first, second, ← flag) at also)
+
+    pub by_limit : (above : ℕ) (holds : Bool)
+        → (known.a ≡ asked.a) × (known.width ≡ asked.width) × (known.x ≡ cond held 2 3)
+        → IsLimit program from above
+        → Splits program position (above - 1) holds
+        → Forces program Known position holds
+    by_limit above _ same limit (class, splits) placement _ now found _ gave gives =
+        let (left, right, first, second, last) =
+          of_words placement now known held (rw same.0 class) gave in
+        let w = width_of known.width in
+        let below : left < right =
+          by_test held (λ is. grind_qf only (sym (is_below w left right) ∙ rw (same.2, is) at last))
+            λ is_not.
+              grind_qf only (sym (is_not_below w left right) ∙ rw (same.2, is_not) at last) in
+        splits placement now found
+          (λ n is_n.
+            let own : left ≡ n = some-injective _ _ (sym first ∙ rw (← same.0, ← same.1) at is_n) in
+            omega only (own, below, limit placement now right second))
+          gives

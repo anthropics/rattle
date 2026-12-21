@@ -1,17 +1,440 @@
--- report: a hole in an hcom tube must agree with the cap at the tube's start and with the earlier tubes where they overlap; one under a disjunctive face is one goal
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. ? ]` (the shape of lib's `sym`): each tube is
--- checked under its face with the boundary `(j = r ↦ cap) ∨ (earlier faces)` (s4 §4.8). Under
--- `i = 1` the earlier tube's face `i = 0` cannot hold, so only the cap condition remains: at
--- `j = 0` the hole must be `a`. The goal says so; `given i = 1` is the tube's face. In `both`
--- the one tube's face is a disjunction: the hole is elaborated once per branch and, reading the
--- same in each, reported once, assumed under `i = 0 ∨ i = 1` (s7 §7.2 As built).
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev sym : (A : Type 0) (a b : A) → Path A a b → Path A b a
-sym A a b p = λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. ?back ]
-
-abbrev both : (A : Type 0) (a : A) → Path A a a
-both A a = λ i. hcom 0 1 a [ (i = 0) ∨ (i = 1) ↦ j. ?constantly ]
+{
+  "antt": {
+    "version": "0.0.0"
+  },
+  "caught": [],
+  "counters": {
+    "elab_micros": 0,
+    "elab_peak_bytes": 0,
+    "elab_peak_charged_bytes": 0,
+    "elab_steps": 0,
+    "generated_steps": 0,
+    "kernel_micros": 0,
+    "kernel_peak_bytes": 0,
+    "kernel_peak_charged_bytes": 0,
+    "kernel_steps": 0,
+    "metas_created": 0,
+    "metas_solved": 0
+  },
+  "declarations": [
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Path",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          810,
+          814
+        ],
+        "end": [
+          10,
+          12
+        ],
+        "file": "fixtures/surface/report/HcomTubeHole.antt",
+        "start": [
+          10,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "j = 0",
+              "term": {
+                "glued": "a"
+              }
+            }
+          ],
+          "cofibration": "i = 1",
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "A",
+              "note": null,
+              "type": {
+                "glued": "Type 0"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "a",
+              "note": null,
+              "type": {
+                "glued": "A"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "b",
+              "note": null,
+              "type": {
+                "glued": "A"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "p",
+              "note": null,
+              "type": {
+                "glued": "Path A a b"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "j",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "A"
+          },
+          "id": "sym/?0",
+          "name": "back",
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1045,
+              1050
+            ],
+            "end": [
+              14,
+              66
+            ],
+            "file": "fixtures/surface/report/HcomTubeHole.antt",
+            "start": [
+              14,
+              61
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  994,
+                  1052
+                ],
+                "end": [
+                  14,
+                  68
+                ],
+                "file": "fixtures/surface/report/HcomTubeHole.antt",
+                "start": [
+                  14,
+                  15
+                ]
+              },
+              "text": "λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. ?back ]"
+            },
+            {
+              "site": {
+                "bytes": [
+                  1000,
+                  1052
+                ],
+                "end": [
+                  14,
+                  68
+                ],
+                "file": "fixtures/surface/report/HcomTubeHole.antt",
+                "start": [
+                  14,
+                  20
+                ]
+              },
+              "text": "hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. ?back ]"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "sym",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          921,
+          924
+        ],
+        "end": [
+          13,
+          11
+        ],
+        "file": "fixtures/surface/report/HcomTubeHole.antt",
+        "start": [
+          13,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "j = 0",
+              "term": {
+                "glued": "a"
+              }
+            }
+          ],
+          "cofibration": "i = 0 ∨ i = 1",
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "A",
+              "note": null,
+              "type": {
+                "glued": "Type 0"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "a",
+              "note": null,
+              "type": {
+                "glued": "A"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "j",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "A"
+          },
+          "id": "both/?0",
+          "name": "constantly",
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1161,
+              1172
+            ],
+            "end": [
+              17,
+              64
+            ],
+            "file": "fixtures/surface/report/HcomTubeHole.antt",
+            "start": [
+              17,
+              53
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1115,
+                  1174
+                ],
+                "end": [
+                  17,
+                  66
+                ],
+                "file": "fixtures/surface/report/HcomTubeHole.antt",
+                "start": [
+                  17,
+                  12
+                ]
+              },
+              "text": "λ i. hcom 0 1 a [ (i = 0) ∨ (i = 1) ↦ j. ?constantly ]"
+            },
+            {
+              "site": {
+                "bytes": [
+                  1121,
+                  1174
+                ],
+                "end": [
+                  17,
+                  66
+                ],
+                "file": "fixtures/surface/report/HcomTubeHole.antt",
+                "start": [
+                  17,
+                  17
+                ]
+              },
+              "text": "hcom 0 1 a [ (i = 0) ∨ (i = 1) ↦ j. ?constantly ]"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "both",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1061,
+          1065
+        ],
+        "end": [
+          16,
+          12
+        ],
+        "file": "fixtures/surface/report/HcomTubeHole.antt",
+        "start": [
+          16,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    }
+  ],
+  "elaborated_this_run": true,
+  "file": "fixtures/surface/report/HcomTubeHole.antt",
+  "holes": {
+    "declarations": 2,
+    "goals": 2
+  },
+  "module": "report.HcomTubeHole",
+  "modules": [],
+  "origin": "elaborated this run",
+  "reused_declarations": 0,
+  "stopped": null,
+  "trust": {
+    "assumed": [],
+    "clean": true,
+    "native_extensions": [],
+    "on_trust": [],
+    "on_trust_elsewhere": 0
+  },
+  "unused_use": [],
+  "verdict": "rejected:user"
+}

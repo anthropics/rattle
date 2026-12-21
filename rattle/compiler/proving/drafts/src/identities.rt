@@ -1,63 +1,317 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tells a generic's binder from any other of its name, so that an import's terms can find it.
+//! Terms with parts that are still to be written. This is trusted, since `descriptions` uses it.
 //!
-//! The binder is `name.identity`. No name in Rattle or in antt has a dot, so nothing that an author writes
-//! can pass for one. The facade takes the identity off, and antt sees only the name.
+//! A term for a type has terms for the types inside it. A function that would call itself for those
+//! returns a [`Draft`] that asks for them, and [`write`] fills them in with its stack on the heap.
+//!
+//! [`Naming`] is the rule by which `statements` and `descriptions` both name a header's variables.
 
-use base::ItemId;
-use types::{ItemRef, KindRef, Origin, OwnerRef};
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
 
-/// For the binder of an item's type parameter's values, or of its const parameter.
-pub fn as_parameter(name: &str, mut item: ItemRef<'_>, index: u32) -> String {
-    // From a closure's method to its function, or a future's, and then to the trait or the impl.
-    for _ in 0..4u8 {
-        match around(item) {
-            Some((outer, shared)) if index < shared => item = outer,
-            _ => break,
+mod constants;
+mod identities;
+mod naming;
+
+use antt::{Fields, Term};
+pub use constants::{constants_named, names_an_isize, seeing_constants};
+pub use identities::{as_parameter, as_self, without_identity};
+pub use naming::{Naming, Origin, numbered};
+
+pub trait Writer {
+    /// A term to write.
+    type Wanted: Drop;
+
+    /// Something to do once a draft is written or has failed.
+    type After: Drop;
+
+    type Error: Drop;
+
+    fn draft(&mut self, wanted: Self::Wanted) -> Draft<Self::Wanted, Self::After, Self::Error>;
+
+    fn resume(
+        &mut self,
+        _after: Self::After,
+        written: Result<Term, Self::Error>,
+    ) -> Draft<Self::Wanted, Self::After, Self::Error> {
+        Draft::Written(written)
+    }
+}
+
+/// Its parts are written from left to right, up to the first that fails.
+#[derive(Drop)]
+#[partial]
+pub enum Draft<W, A, E> {
+    Written(Result<Term, E>),
+    Wanted(W),
+    Then(Chain<W, A, E>),
+}
+
+/// A draft, and what becomes of its term. The destructor is here, so a `Draft` can be taken apart.
+pub struct Chain<W, A, E>(Box<Draft<W, A, E>>, Next<W, A, E>);
+
+impl<W, A, E> Chain<W, A, E> {
+    fn draft(first: Box<Draft<W, A, E>>, next: Next<W, A, E>) -> Draft<W, A, E> {
+        Draft::Then(Chain(first, next))
+    }
+
+    /// What it leaves behind holds no chain.
+    fn take(&mut self) -> (Draft<W, A, E>, Next<W, A, E>) {
+        (
+            std::mem::replace(&mut *self.0, Draft::Written(Ok(Term::OwnUniverse))),
+            std::mem::replace(&mut self.1, Next::Lambda(String::new())),
+        )
+    }
+}
+
+/// What becomes of a term.
+#[derive(Drop)]
+#[partial]
+pub enum Next<W, A, E> {
+    Lambda(String),
+    Project(String),
+    FirstOf(Join, Box<Draft<W, A, E>>),
+    SecondOf(Join, Term),
+    Field {
+        earlier: Vec<(String, Term)>,
+        name: String,
+        /// The last is next.
+        later: Vec<(String, Draft<W, A, E>)>,
+    },
+    Resume(A),
+}
+
+/// A form that has two terms.
+#[derive(Drop)]
+pub enum Join {
+    Apply,
+    PassTo,
+    Pair,
+    Let(String),
+}
+
+/// Anything that can be a part of a draft.
+pub trait Part<W, A, E> {
+    fn draft(self) -> Draft<W, A, E>;
+}
+
+impl<W, A, E> Part<W, A, E> for Draft<W, A, E> {
+    fn draft(self) -> Draft<W, A, E> {
+        self
+    }
+}
+
+impl<W, A, E> Part<W, A, E> for Term {
+    fn draft(self) -> Draft<W, A, E> {
+        Draft::Written(Ok(self))
+    }
+}
+
+impl<W, A, E, P: Part<W, A, E>> Part<W, A, E> for Result<P, E> {
+    fn draft(self) -> Draft<W, A, E> {
+        match self {
+            Ok(part) => part.draft(),
+            Err(error) => Draft::Written(Err(error)),
         }
     }
-    format!("{name}.{}-{index}", item.id().to_bits())
 }
 
-/// For the binder of an impl's `Self`.
-pub fn as_self(implementation: ItemRef<'_>) -> String {
-    format!("Self.{}", implementation.id().to_bits())
-}
-
-pub fn without_identity<'a>(binder: &'a str) -> &'a str {
-    match binder.split_once('.') {
-        Some((name, _)) => name,
-        None => binder,
+pub fn write<T: Writer>(
+    writer: &mut T,
+    mut draft: Draft<T::Wanted, T::After, T::Error>,
+) -> Result<Term, T::Error> {
+    let mut waiting = Vec::new();
+    loop {
+        let written = draft.first_term(writer, &mut waiting);
+        match waiting.pop() {
+            Some(next) => draft = next.given(writer, written),
+            None => return written,
+        }
     }
 }
 
-/// The item whose parameters this one starts with, and how many of them.
-fn around<'a>(item: ItemRef<'a>) -> Option<(ItemRef<'a>, u32)> {
-    let function = match item.kind() {
-        _ if item.path().is_of_closure() => function_of_closure(item.path().as_str())?,
-        KindRef::Type(it) if let Origin::Coroutine(id) = it.get().origin() => id,
-        KindRef::Impl(it) if let Origin::Coroutine(id) = it.get().origin() => id,
-        KindRef::Function(it) => {
-            let owner = match it.owner() {
-                OwnerRef::Trait(of, _) | OwnerRef::Final(of) => of.item(),
-                OwnerRef::Impl(of) => of.item(),
-                OwnerRef::Module => return None,
+impl<W: Drop, A: Drop, E: Drop> Draft<W, A, E> {
+    /// `self argument`
+    pub fn apply<P: Part<W, A, E>>(self, argument: P) -> Self {
+        self.join(Join::Apply, argument.draft())
+    }
+
+    pub fn apply_all(mut self, arguments: Vec<Self>) -> Self {
+        for argument in arguments {
+            self = self.join(Join::Apply, argument);
+        }
+        self
+    }
+
+    /// `function self`, for when the argument's effects and errors have to come first.
+    pub fn pass_to<P: Part<W, A, E>>(self, function: P) -> Self {
+        self.join(Join::PassTo, function.draft())
+    }
+
+    /// `(self, second)`
+    pub fn pair<P: Part<W, A, E>>(self, second: P) -> Self {
+        self.join(Join::Pair, second.draft())
+    }
+
+    /// `let name = self in body`
+    pub fn let_in<P: Part<W, A, E>>(self, name: &str, body: P) -> Self {
+        self.join(Join::Let(String::from(name)), body.draft())
+    }
+
+    /// `λ name. self`
+    pub fn lambda(self, name: &str) -> Self {
+        Chain::draft(Box::new(self), Next::Lambda(String::from(name)))
+    }
+
+    /// `self.name`
+    pub fn project(self, name: &str) -> Self {
+        Chain::draft(Box::new(self), Next::Project(String::from(name)))
+    }
+
+    /// `record { name = term; .. }`
+    pub fn record(mut fields: Vec<(String, Self)>) -> Self {
+        fields.reverse();
+        Self::rest_of_record(Vec::new(), fields)
+    }
+
+    /// Once this is written or has failed, goes on with what [`Writer::resume`] returns.
+    pub fn then(self, after: A) -> Self {
+        Chain::draft(Box::new(self), Next::Resume(after))
+    }
+
+    fn join(self, join: Join, second: Self) -> Self {
+        match self {
+            Draft::Written(Ok(first)) => second.second_of(join, first),
+            first => Chain::draft(Box::new(first), Next::FirstOf(join, Box::new(second))),
+        }
+    }
+
+    fn second_of(self, join: Join, first: Term) -> Self {
+        match self {
+            Draft::Written(Ok(second)) => Draft::Written(Ok(join.of(first, second))),
+            second => Chain::draft(Box::new(second), Next::SecondOf(join, first)),
+        }
+    }
+
+    fn rest_of_record(earlier: Vec<(String, Term)>, mut later: Vec<(String, Self)>) -> Self {
+        if let Some((name, value)) = later.pop() {
+            return Chain::draft(
+                Box::new(value),
+                Next::Field {
+                    earlier,
+                    name,
+                    later,
+                },
+            );
+        }
+
+        let mut fields = Fields::Empty;
+        for (name, term) in earlier.into_iter().rev() {
+            fields = Fields::cons(&name, term, fields);
+        }
+        Draft::Written(Ok(Term::record_value(fields)))
+    }
+
+    /// Writes its leftmost part, and leaves the rest waiting.
+    fn first_term<T: Writer<Wanted = W, After = A, Error = E>>(
+        mut self,
+        writer: &mut T,
+        waiting: &mut Vec<Next<W, A, E>>,
+    ) -> Result<Term, E> {
+        loop {
+            match self {
+                Draft::Written(written) => return written,
+                Draft::Wanted(wanted) => self = writer.draft(wanted),
+                Draft::Then(mut chain) => {
+                    let (first, next) = chain.take();
+                    waiting.push(next);
+                    self = first;
+                }
+            }
+        }
+    }
+}
+
+impl<W: Drop, A: Drop, E: Drop> Next<W, A, E> {
+    fn given<T: Writer<Wanted = W, After = A, Error = E>>(
+        self,
+        writer: &mut T,
+        written: Result<Term, E>,
+    ) -> Draft<W, A, E> {
+        match (self, written) {
+            (Next::Resume(after), written) => writer.resume(after, written),
+            (_, Err(error)) => Draft::Written(Err(error)),
+            (Next::Lambda(name), Ok(term)) => Term::lambda(&name, term).draft(),
+            (Next::Project(name), Ok(term)) => Term::project(term, &name).draft(),
+            (Next::FirstOf(join, second), Ok(term)) => Box::into_inner(second).second_of(
+                join, term,
+            ),
+            (Next::SecondOf(join, first), Ok(term)) => join.of(first, term).draft(),
+            (
+                Next::Field {
+                    mut earlier,
+                    name,
+                    later,
+                },
+                Ok(term),
+            ) => {
+                earlier.push((name, term));
+                Draft::rest_of_record(earlier, later)
+            }
+        }
+    }
+
+    /// Moves its drafts to `all`, and drops the rest.
+    fn move_drafts(self, all: &mut Vec<Draft<W, A, E>>) {
+        match self {
+            Next::Lambda(_) | Next::Project(_) | Next::SecondOf(_, _) | Next::Resume(_) => {}
+            Next::FirstOf(_, second) => all.push(Box::into_inner(second)),
+            Next::Field {
+                earlier: _,
+                name: _,
+                mut later,
+            } => loop {
+                match later.pop() {
+                    Some((_, draft)) => all.push(draft),
+                    None => return later.destroy_empty(),
+                }
+            },
+        }
+    }
+}
+
+impl Join {
+    fn of(self, first: Term, second: Term) -> Term {
+        match &self {
+            Join::Apply => first.apply(second),
+            Join::PassTo => second.apply(first),
+            Join::Pair => Term::pair(first, second),
+            Join::Let(name) => Term::let_in(name, first, second),
+        }
+    }
+}
+
+/// It isn't proved to end, so neither are the drops of `Draft` and `Next`.
+impl<W: Drop, A: Drop, E: Drop> Drop for Chain<W, A, E> {
+    fn drop(&mut self) {
+        let (mut draft, next) = self.take();
+        let mut others = Vec::new();
+        next.move_drafts(&mut others);
+        loop {
+            draft = match draft {
+                Draft::Then(mut chain) => {
+                    let (first, next) = chain.take();
+                    next.move_drafts(&mut others);
+                    first
+                }
+                Draft::Written(_) | Draft::Wanted(_) => match others.pop() {
+                    Some(other) => other,
+                    None => return,
+                },
             };
-            return Some((owner, item.generics().inherited()));
         }
-        _ => return None,
-    };
-    let outer = item.items().find(item.items().get().in_mir(function))?;
-    Some((outer, outer.generics().parameters().len() as u32))
-}
-
-fn function_of_closure(path: &str) -> Option<ItemId> {
-    let (krate, below) = path.split_once("::closure-")?.0.split_once("::")?;
-    let mut id = ItemId::root(krate);
-    for name in below.split("::") {
-        id = id.child(name);
     }
-    Some(id)
 }

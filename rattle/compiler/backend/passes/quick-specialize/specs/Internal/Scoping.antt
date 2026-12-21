@@ -1,53 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the builder's rows and values come from.
+-- The builder's searches for a value that is at hand.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌/◌, ◌^◌
 from Rattle.specializer.specs.Internal.Building use
-    Forgets, IsBlockAt, IsOpenAt, IsSound, KeepsKnowledge, held_after, held_of, listed_in, mark_at,
-    nothing_stored, state_of
+    AddsFound, AddsNoLeaf, AddsTyped, Does, DoesIf, HasStored, IsAccess, KeepsKnowledge, Simplifies,
+    found_in, listed_in, state_of
+from Rattle.specializer.specs.Internal.Scoping use AppendsFound, AppendsOwn
 from Rattle.specializer.specs.Internal.Tables use instruction_of
+from Rattle.specializer.specs.Internal.Terms.Shapes use HasVariants
+from Rattle.specializer.specs.Internal.Terms.Steps use Steps
+from Rattle.specializer.specs.Internal.Terms.Table use graph_of
 from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.types use builder-Arms as Arms, code-Instruction as Instruction
-from Rattle.specializer_rules.specs.Moves use joined, unknown
-from Rattle.specializer_rules.specs.Scoping use Appends, Rearranges
+from Rattle.specializer.specs.Types.Terms use Terms
+from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Op
+from Rattle.specializer_rules.specs.Moves use IsVariantOf, Recalls, Reloads
 from RattleLanguage.Types use Declarations
-from std.List use List, [], ◌∷◌
+from RattleSpecializer.Code use reached
+from std.Bool use Bool, true
+from std.List use []
 from std.Logic use ◌⊎◌
-from std.Option use Option as Maybe, none, some
+from std.Option use Option as Maybe
 from std.Path use ◌≡◌
 
-mod _ (old new : Builder) where
-  abbrev pub AppendsOwn : (given results : List ℕ) → Type 1
-  AppendsOwn = Appends (state_of old) (state_of new) none
+pub record LearnsNothing (old new : Builder) : Type 0 where
+  pub no_leaf : AddsNoLeaf old new
+  pub keeps : KeepsKnowledge old new
+  pub stored : new.stored ≡ old.stored
+  pub is_reachable : new.is_reachable ≡ old.is_reachable
+  pub lists : new.store.lists ≡ old.store.lists
 
-  abbrev pub AppendsRow : Instruction → (result : ℕ) → Type 1
-  AppendsRow row result =
-      Appends (state_of old) (state_of new) (some (instruction_of row)) [] [ result ]
+pub record Tries (old new : Builder) (row : Instruction) (found : Maybe ℕ) : Type 1 where
+  pub does : Simplifies old new row found
+  pub adds : AddsFound old new row found
+  pub appends : AppendsFound old new row found
+  pub rest : LearnsNothing old new
 
-  abbrev pub AppendsFound : Instruction → Maybe ℕ → Type 1
-  AppendsFound row found =
-      Appends (state_of old) (state_of new) (some (instruction_of row)) [] (listed_in found)
+pub record Seeks (old new : Builder) (address own ty : ℕ) (found : Maybe ℕ) : Type 1 where
+  pub does : Does old new (Recalls address own ty (found_in found))
+  pub adds : HasStored old → AddsTyped old new ty (listed_in found)
+  pub appends : AppendsOwn old new [] (listed_in found)
+  pub rest : LearnsNothing old new
 
-  abbrev pub EndsNoBlock : Type 0
-  EndsNoBlock = Rearranges (state_of old).out (state_of new).out none × (new.stored ≡ old.stored)
+pub record SeeksFor (old new : Builder) (row : Instruction) (found : Maybe ℕ) : Type 1 where
+  pub does :
+      DoesIf
+        (IsAccess row × ¬ (row.op ≡ Op.Store))
+        old new
+        (2 ^ 32)
+        (Reloads (instruction_of row) (found_in found))
+  pub adds : IsAccess row × ¬ (row.op ≡ Op.Store) → HasStored old → AddsFound old new row found
+  pub appends : AppendsOwn old new [] (listed_in found)
+  pub rest : LearnsNothing old new
 
-  abbrev pub MovesExits : (target : ℕ) → Type 0
-  MovesExits target =
-      (declarations : Declarations) → IsSound declarations old → IsOpenAt old target → EndsNoBlock
+abbrev pub IsShown :
+    Declarations → Builder → Terms → (whole : ℕ) (step : Instruction) (is_known : Bool) → Type 0
+IsShown declarations b terms whole step is_known =
+    is_known ≡ true
+    → IsVariantOf (state_of b) whole (step.b / 2 ^ 16)
+      ⊎ (¬ (step.c ≡ reached) × HasVariants declarations (graph_of terms) step.c 1)
 
-  abbrev pub DropsOrEnds : (position : ℕ) → Type 0
-  DropsOrEnds position =
-      (declarations : Declarations)
-      → IsSound declarations old
-      → IsBlockAt old position
-      → (EndsNoBlock × KeepsKnowledge old new)
-        ⊎ (Rearranges (state_of old).out (state_of new).out (some position)
-            × Forgets old new (mark_at old position)
-            × (new.stored ≡ nothing_stored))
-
-  abbrev pub HoldsJoined : Arms → Type 0
-  HoldsJoined arms =
-      held_of new.stored
-      ≡ elim (joined (held_after arms.after) (state_of old)) [ some it ↦ it | none ↦ unknown ]
+pub record ShowsVariant (b : Builder) (terms : Terms) (whole : ℕ) (step : Instruction)
+    (is_known : Bool) : Type 0 where
+  pub own : terms.own ≡ b.terms.own
+  pub steps : Steps b.terms terms λ declarations. IsShown declarations b terms whole step is_known

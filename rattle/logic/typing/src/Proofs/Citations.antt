@@ -1,186 +1,282 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Small definitions and lemmas that generated proofs cite.
-mod Citations {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
+-- A constant's value. Its MIR's terms don't compute without the program, so layouts give each part's type.
+mod Constants {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleIntegers.Integer use pos, ℤ, ◌≤ℤ◌
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Ends use Ends
-pub from RattleOwnership.Formula.Forms {𝓁} use Never, Trivial
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, args, elastic, item, sub_args, sub_elastic, sub_fixed, sub_item, sub_region
-from RattleOwnership.Place.Pin {𝓁} use PinMut
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
-from RattleOwnership.References use mut
+from RattleContracts.Proofs.Program {𝓁} use both_true
+from RattleDescriptions.Linking.Constant {𝓁} use PointsToCode, Witnesses, is_plain_scalar
+from RattleGenerated.Statics.Constants {𝓁} use
+    callee_at, code_value, repeated_values, value_as, values_as
+from RattleGenerated.Statics.FirstValues {𝓁} use variant_in
+from RattleGenerated.Statics.Shape {𝓁} use address_in, fields_of, first_type
+from RattleLanguage.Options use is_some, only_if, repeat, traverse
+from RattleLanguage.Syntax use
+    Constant, Constants, Repr, Ty, TypeDefinition, aggregate_constant, function_constant,
+    next_constant, no_constants, repeat_constant, scalar_constant
+from RattleLanguage.Types use Concrete, Declarations, instance_of, scalar, variants_of
+from RattleLanguage.Value use Callee, Value, aggregate, next_value, ptr, to_function, to_values
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Name {𝓁} use sub_refl
-from RattleTyping.Proofs.Loans {𝓁} use not_both
-from native.Bool use eqb, ltb, ltb-eq-true_iff
-from std.Bool use Bool, false, true
+from RattleOwnership.Values use
+    FieldValues, HasType, HasVariants, first_value, hides_niche, int_type, or_else, valid_range,
+    values_in
+from RattleSep.Places.Restricted {𝓁} use
+    IsRestricted, ValidRange, is_restricted_value, number_typed, only_valid, repr_of
+from RattleSep.Places.Typing use defined_as, is_aggregate
+from RattleSep.Statements.Known use Extends, Known, bind_extends, known_part, known_variants
+from RattleSep.Typing use HaveTypes, field_values
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleStatements.ReadOnly {𝓁} use AreValuesIn, IsValueIn
+from RattleTyping.Shape {𝓁} use when_some
+from native.Bool use eqb
+from native.List use get_elem?, replicate
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
-from std.Logic use Lift, ◌⊎◌
-from std.Option use Option, none
-from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Names for notation
+is_code_value : (f : Callee) (v : Value)
+    → PointsToCode f.id (some f.generic_args) v
+    → code_value f (address_in v) ≡ v
+is_code_value wanted (ptr record { address = address; provenance = to_function origin callee }) =
+    let at = λ (from : ℕ) (f : Callee).
+      ptr (record { address = address; provenance = to_function from f }) in
+    (elim (eqb address origin)
+        as (λ b.
+          eqb address origin ≡ b
+          → only_if b callee ≡ some wanted
+          → at address wanted ≡ at origin callee) [
+            | true ↦ λ is_same e.
+                let same : address ≡ origin = grind only is_same in
+                λ i. at (same i) (or_else callee (sym e i))
+            | false ↦ λ _ e. absurd (cc only e)
+          ])
+      refl
+is_code_value _ _ = λ e. absurd (cc only e)
 
-abbrev pub empty_list {ℓ} : {A : Type ℓ} → List A
-empty_list = []
+pub is_repeat : {A : Type 0} (count : ℕ) (a : A) → replicate count a ≡ repeat count a
+unfolding replicate
+is_repeat zero _ = refl
+is_repeat (suc count) a = λ i. a ∷ is_repeat count a i
 
-abbrev pub cons {ℓ} : {A : Type ℓ} → A → List A → List A
-cons first rest = first ∷ rest
+pub are_repeated : (is_long : Bool) (count : ℕ) (v : Value)
+    → repeated_values is_long count v ≡ to_values (repeat count v)
+are_repeated false _ _ = refl
+are_repeated true zero _ = refl
+are_repeated true (suc count) v = λ i. next_value v (to_values (is_repeat count v i))
 
-abbrev pub Equal : (A : Type 0) → A → A → Type 0
-Equal A a b = a ≡ b
+-- Of a struct of one integer, whose `repr` says only which are valid.
+abbrev pub is_a_range : Option Repr → (variants : Option (List (List Concrete))) → Bool
+is_a_range
+      (some
+        record { orders = []; discriminants = []; tag = none; align = suc zero; valid = some _ })
+      (some [ [ scalar (Ty.int _) ] ]) =
+    true
+is_a_range _ _ = false
 
-abbrev pub Either {κ μ} : Type κ → Type μ → Type (κ ⊔ μ)
-Either A B = A ⊎ B
+its_range : (repr : Option Repr) (variants : Option (List (List Concrete)))
+    → is_a_range repr variants ≡ true
+    → (valid : ValidRange) × (repr ≡ some (only_valid valid))
+      × (variants ≡ some [ [ int_type valid.type ] ])
+its_range
+      (some
+        record { orders = []; discriminants = []; tag = none; align = suc zero; valid = some ends })
+      (some [ [ scalar (Ty.int ty) ] ]) _ =
+    (record { type = ty; first = ends.0; last = ends.1 }, refl, refl)
+its_range _ _ e = absurd (cc only e)
 
-pub equal_back : {A : Type 0} {x y : A} → x ≡ y → y ≡ x
-equal_back = sym
+mod _ (D : Declarations) where
+  abbrev pub has_every_value : Option TypeDefinition → Bool
+  has_every_value (some it) = not (is_some it.repr.valid)
+  has_every_value none = false
 
-pub equal_in_turn : {A : Type 0} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
-equal_in_turn p q = p ∙ q
+  abbrev pub is_unrestricted : Concrete → Bool
+  is_unrestricted (instance_of id _) = has_every_value (D.types id)
+  is_unrestricted _ = true
 
-abbrev pub Both {κ μ} : Type κ → Type μ → Type (κ ⊔ μ)
-Both A B = A × B
+  abbrev pub is_a_structure : Concrete → Bool
+  is_a_structure c = is_unrestricted c && is_some (variants_of D c)
 
-abbrev pub Natural : Type 0
-Natural = ℕ
+  abbrev pub is_ranged : Concrete → Bool
+  is_ranged c = is_a_range (repr_of ⦃D = D⦄ c) (variants_of D c)
 
-abbrev pub Less : ℕ → ℕ → Type 0
-Less m n = m < n
+  abbrev pub is_declared : Concrete → Bool
+  is_declared c = is_a_structure c || is_ranged c
 
-abbrev pub NoFields : Type 0
-NoFields = Unit {0}
+mod _ (D : Declarations) (E : Witnesses) where
+  abbrev mutual
+    pub is_exact : Concrete → Constant → Bool
+    is_exact _ (scalar_constant ty bits) = is_plain_scalar ty bits
+    is_exact c (aggregate_constant _ n ks) = is_declared D c && are_exact (fields_of D c n) ks
+    is_exact c (repeat_constant _ _ k) =
+        is_declared D c && is_exact (first_type (fields_of D c 0)) k
+    is_exact _ (function_constant _ terms) = is_some (traverse E terms)
+    is_exact _ _ = false
 
-abbrev pub has_type {ℓ} : (A : Type ℓ) → A → NoFields
-has_type _ _ = tt
+    pub are_exact : List Concrete → Constants → Bool
+    are_exact _ no_constants = true
+    are_exact types (next_constant k ks) = elim types [
+      | [] ↦ false
+      | c ∷ others ↦ is_exact c k && are_exact others ks
+    ]
 
-abbrev pub RaisedFact {κ} : Type κ → Type (κ ⊔ 𝓁)
-RaisedFact = Lift {κ, 𝓁}
+when_none : {A : Type 0} (o : Option A) → not (is_some o) ≡ true → o ≡ none
+when_none (some _) e = absurd (cc only e)
+when_none none _ = refl
 
-abbrev pub as_typed {ℓ} : (A : Type ℓ) → A → A
-as_typed _ it = it
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (K : Known) where
+  has_no_range : (c : Concrete) → is_unrestricted (known_part K) c ≡ true → valid_range c ≡ none
+  unfolding valid_range
+  has_no_range (instance_of id arguments) =
+      (elim (K.types id)
+          as (λ o.
+            K.types id ≡ o
+            → has_every_value (known_part K) o ≡ true
+            → valid_range (instance_of id arguments) ≡ none) [
+              | some it ↦ λ found e.
+                  (defined_as (K.has_types id it found) arguments).1 ∙ when_none it.repr.valid e
+              | none ↦ λ _ e. absurd (cc only e)
+            ])
+        refl
+  has_no_range _ = λ _. refl
 
-abbrev pub Empty : Type 0
-Empty = ⊥
+  abbrev HasFields : Concrete → (variant : ℕ) → Value → List Concrete → Type 0
+  HasFields c n v types =
+      (values : FieldValues types) × HaveTypes types values
+      × (aggregate c n (field_values types values) ≡ v)
 
-abbrev pub program_declarations : ⦃R : Resources⦄ ⦃S : Setting⦄ → Declarations
-program_declarations ⦃S⦄ = S.declarations
+  structure_fields : (c : Concrete) (n : ℕ) (v : Value)
+      → is_a_structure (known_part K) c ≡ true
+      → HasType c v
+      → n ≡ variant_in v
+      → HasFields c n v (fields_of (known_part K) c n)
+  structure_fields c n v e is_typed is_variant =
+      let D = known_part K in
+      let all = or_else [] (variants_of D c) in
+      let tests = both_true (is_unrestricted D c) (is_some (variants_of D c)) e in
+      let declared : HasVariants c (hides_niche c) all = record {
+        variants_are = known_variants K c all (when_some [] (variants_of D c) tests.1);
+        hides_is = refl;
+        unrestricted = has_no_range c tests.0;
+      } in
+      let it = is_aggregate declared is_typed in
+      subst (λ m. HasFields c m v (fields_of D c m)) (ap variant_in it.is ∙ sym is_variant)
+        (subst (HasFields c it.variant v) (sym (ap (or_else []) it.found))
+          (it.values, it.typed, it.is))
 
--- A drop flag tells an enum's variant.
-abbrev pub IfSet : (flag : Bool) (actual variant : ℕ) → Type 0
-IfSet flag actual variant = flag ≡ true → actual ≡ variant
+  known_repr : (c : Concrete) → Extends (repr_of ⦃D = known_part K⦄ c) (repr_of c)
+  known_repr (instance_of id _) =
+      let repr = λ (it : TypeDefinition). some it.repr in
+      bind_extends (K.types id) (S.declarations.types id) repr repr (K.has_types id) λ _ _ e. e
+  known_repr _ = λ _ e. e
 
-pub if_clear : {actual variant : ℕ} → IfSet false actual variant
-if_clear is_set = absurd (not_both refl is_set)
+  ranged_fields : (c : Concrete) (n : ℕ) (v : Value)
+      → is_ranged (known_part K) c ≡ true
+      → HasType c v
+      → n ≡ variant_in v
+      → HasFields c n v (fields_of (known_part K) c n)
+  ranged_fields c n v e is_typed is_variant =
+      let D = known_part K in
+      let (valid, repr_is, variants_are) = its_range (repr_of ⦃D = D⦄ c) (variants_of D c) e in
+      let range : IsRestricted c valid = record {
+        variants_are = known_variants K c [ [ int_type valid.type ] ] variants_are;
+        repr_is = known_repr c (only_valid valid) repr_is;
+      } in
+      let (number, is, inside) = is_restricted_value range is_typed in
+      let fields : HasFields c 0 v [ int_type valid.type ] =
+        ((Value.int valid.type number, tt), (number_typed range number inside, tt), is) in
+      subst (λ m. HasFields c m v (fields_of D c m)) (ap variant_in is ∙ sym is_variant)
+        (subst
+          (λ (o : Option (List (List Concrete))).
+            HasFields c 0 v (or_else [] (get_elem? (or_else [] o) 0)))
+          (sym variants_are) fields)
 
-pub if_set_too : {flag : Bool} {actual known variant : ℕ}
-    → actual ≡ known
-    → IfSet flag actual variant
-    → IfSet flag known variant
-if_set_too is_known if_set is_set = sym is_known ∙ if_set is_set
+  has_fields : (c : Concrete) (n : ℕ) (v : Value)
+      → is_declared (known_part K) c ≡ true
+      → HasType c v
+      → n ≡ variant_in v
+      → HasFields c n v (fields_of (known_part K) c n)
+  has_fields c n v e is_typed is_variant =
+      let D = known_part K in
+      (elim (is_a_structure D c)
+          as (λ b.
+            is_a_structure D c ≡ b
+            → (b || is_ranged D c) ≡ true
+            → HasFields c n v (fields_of D c n)) [
+              | true ↦ λ is_so _. structure_fields c n v is_so is_typed is_variant
+              | false ↦ λ _ is_so. ranged_fields c n v is_so is_typed is_variant
+            ])
+        refl e
 
-pub from_empty {κ} : {A : Type κ} → ⊥ → A
-from_empty h = absurd h
+  -- With no elements, nothing says that w has the type.
+  same_repeats :
+      (f : Value → Value) (w : Value) (count : ℕ) (types : List Concrete)
+      (values : FieldValues types)
+      → HaveTypes types values
+      → field_values types values ≡ to_values (repeat count w)
+      → (HasType (first_type types) w → f w ≡ w)
+      → repeat count (f (first_value (to_values (repeat count w)))) ≡ repeat count w
+  same_repeats _ _ zero _ _ _ _ _ = refl
+  same_repeats _ _ (suc _) [] _ _ e _ = absurd (cc only e)
+  same_repeats _ _ (suc count) (c ∷ _) _ are_typed e is_same =
+      ap (repeat (suc count)) (is_same (subst (HasType c) (ap first_value e) are_typed.0))
 
-pub from_never {κ} : {A : Type κ} → Never → A
-from_never h = absurd h.lower
+  mutual
+    pub value_is : {E : Witnesses} {is_long : ℕ → Bool} (k : Constant) (c : Concrete) (v : Value)
+        → is_exact (known_part K) E c k ≡ true
+        → HasType c v
+        → IsValueIn E k v
+        → value_as (known_part K) E is_long c k v ≡ v
+    value_is (scalar_constant _ _) _ _ e _ is_value = is_value e
+    value_is {E} {is_long} (aggregate_constant _ n ks) c v e is_typed is_value =
+        let types = fields_of (known_part K) c n in
+        let tests =
+          both_true (is_declared (known_part K) c) (are_exact (known_part K) E types ks) e in
+        let it = has_fields c n v tests.0 is_typed (ap variant_in is_value.0) in
+        let are = subst (λ w. AreValuesIn E ks (values_in w)) (sym it.2) is_value.1 in
+        ap (λ w. aggregate c n (values_as (known_part K) E is_long types ks (values_in w)))
+          (sym it.2)
+        ∙ ap (aggregate c n) (values_are {E = E} {is_long = is_long} ks types it.0 tests.1 it.1 are)
+        ∙ it.2
+    value_is {E} {is_long} (repeat_constant _ count k) c v e is_typed (w, repeats, is_value) =
+        let types = fields_of (known_part K) c 0 in
+        let element = first_type types in
+        let tests =
+          both_true (is_declared (known_part K) c) (is_exact (known_part K) E element k) e in
+        let it = has_fields c 0 v tests.0 is_typed (ap variant_in repeats) in
+        let are = ap values_in (it.2 ∙ sym repeats) in
+        let each =
+          same_repeats (value_as (known_part K) E is_long element k) w count types it.0 it.1 are
+            λ has_type.
+              value_is {E = E} {is_long = is_long} k element w tests.1 has_type is_value in
+        let from = λ (u : Value).
+          repeat count (value_as (known_part K) E is_long element k (first_value (values_in u))) in
+        let first = value_as (known_part K) E is_long element k (first_value (values_in v)) in
+        ap (aggregate c 0) (
+          are_repeated (is_long count) count first
+          ∙ ap to_values (ap from (sym repeats) ∙ each)
+          ∙ sym are)
+        ∙ it.2
+    value_is {E} (function_constant id terms) _ v e _ is_value =
+        is_code_value (callee_at E id terms) v
+          (subst (λ found. PointsToCode id found v) (when_some [] (traverse E terms) e) is_value)
+    value_is _ _ _ e _ _ = absurd (cc only e)
 
--- What a function does if it is limited to no effects.
-pub from_no_effects {κ} : {A : Type κ} {Others : Type 𝓁} → Never × Others → A
-from_no_effects h = absurd h.0.lower
-
-abbrev pub mut_model : ℕ → Model → Model
-mut_model = mut
-
-pub forward {ℓ} : {A B : Type ℓ} → A ≡ B → A → B
-forward e = transport e
-
-pub backward {ℓ} : {A B : Type ℓ} → A ≡ B → B → A
-backward e = transport (sym e)
-
--- With a name here, antt's message for a refusal starts with `some` and the statement's number.
-abbrev pub NoRefusal : Type 0
-NoRefusal = ◌≡◌ {A = Option ℕ} none none
-
--- Unlike `refl`, this leaves nothing to infer, so antt runs the checker once, in its kernel.
-pub no_refusal : NoRefusal
-no_refusal = refl
-
--- ---- Measures
-
-abbrev pub at_no_ends : (Ends → ℕ) → ℕ
-at_no_ends size = size λ _. nil
-
-pub measured : (decoded stated size : ℕ) → decoded ≡ stated → decoded ≡ size → stated ≡ size
-measured decoded stated size p q = sym p ∙ q
-
--- ---- Lifetimes
-
-pub within_itself : (α : Lifetime) → α ⊑ α
-within_itself α = ⊑_refl
-
-pub within_in_turn : {α β κ : Lifetime} → α ⊑ β → β ⊑ κ → α ⊑ κ
-within_in_turn = ⊑_trans
-
-abbrev pub own_arguments : Name → Name
-own_arguments (item _ _ (args _ a)) = a
-own_arguments (elastic _ _ (args _ a)) = a
-own_arguments other = other
-
-abbrev pub with_own_arguments : Name → (arguments : Name) → Name
-with_own_arguments (item c id (args ghosts _)) a = item c id (args ghosts a)
-with_own_arguments (elastic c id (args ghosts _)) a = elastic c id (args ghosts a)
-with_own_arguments other _ = other
-
-pub sub_declared : (T U : Name)
-    → with_own_arguments T (own_arguments U) ≡ U
-    → Subtype (own_arguments T) (own_arguments U)
-    → Subtype T U
-sub_declared T U e below = subst (Subtype T) e (varied T (own_arguments U) below)
-  where
-    varied : (V a : Name) → Subtype (own_arguments V) a → Subtype V (with_own_arguments V a)
-    varied (item _ _ (args ghosts _)) _ h = sub_item (sub_args (sub_refl ghosts) h)
-    varied (elastic _ _ (args ghosts _)) _ h = sub_elastic (sub_args (sub_refl ghosts) h)
-    varied other _ _ = sub_refl other
-
--- The atom is the lifetime's first, or a later one.
-pub sub_pin_mut : {α β : Lifetime} {T : Name} → α ⊑ β → Subtype (PinMut β T) (PinMut α T)
-sub_pin_mut h = sub_elastic (sub_args (sub_region h) sub_fixed)
-
-pub later_atom : {a : ℕ} {α β : Lifetime} → α ⊑ β → (a ∷ α) ⊑ β
-later_atom h = ⊑_trans ⊑_parent h
-
--- A struct has one variant.
-pub only_variant : (k : ℕ) → ltb k 1 ≡ true → k ≡ 0
-only_variant k e = let h = (ltb-eq-true_iff k 1).0 e in omega
-
-pub both_equal : {A : Type 0} {a b c : A} → c ≡ b → a ≡ b → a ≡ c
-both_equal q p = p ∙ sym q
-
--- ---- Conditions on a literal
-
-pub literal_below : (m n : ℕ) → ltb m n ≡ true → m < n
-literal_below m n = (ltb-eq-true_iff m n).0
-
-pub signed_literal_below : (m n : ℕ) → ltb m n ≡ true → pos 0 ≤ℤ pos m × m < n
-signed_literal_below m n e = (omega, literal_below m n e)
-
-abbrev pub is_integer_zero : ℤ → Bool
-is_integer_zero (pos n) = eqb n 0
-is_integer_zero _ = false
-
-pub literal_is_nonzero : (n : ℤ) → is_integer_zero n ≡ false → ¬ (n ≡ pos 0)
-literal_is_nonzero _ e is_zero = not_both e (ap is_integer_zero is_zero)
-
--- It gives a λ its type, so that it can be applied.
-abbrev pub entailment {κ μ} : (A : Type κ) (B : Type μ) → (A → B) → A → B
-entailment _ _ proof = proof
+    values_are :
+        {E : Witnesses} {is_long : ℕ → Bool} (ks : Constants) (types : List Concrete)
+        (values : FieldValues types)
+        → are_exact (known_part K) E types ks ≡ true
+        → HaveTypes types values
+        → AreValuesIn E ks (field_values types values)
+        → values_as (known_part K) E is_long types ks (field_values types values)
+          ≡ field_values types values
+    values_are no_constants _ _ _ _ are = are
+    values_are (next_constant _ _) [] _ e _ _ = absurd (cc only e)
+    values_are {E} {is_long} (next_constant k ks) (c ∷ types) values e are_typed are =
+        let tests =
+          both_true (is_exact (known_part K) E c k) (are_exact (known_part K) E types ks) e in
+        λ i.
+          next_value (value_is {E = E} {is_long = is_long} k c values.0 tests.0 are_typed.0 are.1 i)
+            (values_are {E = E} {is_long = is_long} ks types values.1 tests.1 are_typed.1 are.2 i)

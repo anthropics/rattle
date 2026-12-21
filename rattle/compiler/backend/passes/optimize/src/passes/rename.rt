@@ -1,314 +1,194 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Brings a function's locals and terms into the draft.
+//! Gives the reader of a trait's constant the body that it has at a known impl.
 
+ghost { from Rattle.mir.specs.Bodies use body_of };
 ghost { from Rattle.mir.specs.Items use function_of };
-ghost { from Rattle.mir.specs.Meaning use function_ref_of, ty_of };
+ghost { from Rattle.mir.specs.Meaning use operand_of, ty_of };
+ghost { from Rattle.mir.types use item-Entry as Entry_variants_ };
+ghost { from Rattle.mir_library.specs.Reader use IsReader };
+ghost {
+  from Rattle.mir_optimizer.specs.Steps.Resolving use
+    AddsKnown, FetchesWith, IsWord, KnowsAmong, Resolves, held_of
+};
 ghost {
   from Rattle.mir_optimizer.specs.Terms use
-    AreBelow, IsInstance, IsTypeBelow, KeepsItems, Learns, StandsFor, count_of
+    AreBelow, IsInstance, KeepsItems, Knows, Learns, count_of, with_terms
 };
-ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use Shows };
-ghost { from RattleDenotation.Context use concrete, type_layout };
-ghost { from RattleLanguage.Options use is_some };
+ghost { from RattleDenotation.Context use concrete };
 ghost { use RattleLanguage.Syntax };
+ghost { from RattleLanguage.Syntax use ◌⨾◌ };
 ghost { from RattleLanguage.Value use Callee };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleMirOptimizer.Copying use to_caller };
-ghost { from RattleMirOptimizer.Renaming use known_callee };
-ghost { from std.List use List as Items, map };
-ghost { from std.Option use some };
+ghost { from native.List use get_elem? as slice_get };
 
-use crate::mapping::Mapping;
-use crate::table::Table;
-use crate::terms::{Environment, Instance, TermId, Terms};
+use crate::terms::{Environment, Held, TermId, Terms, Wanted, find_constant};
 use base::ItemId;
-use mir::{Function, FunctionRef, List, Local, Operand, TermIndex, Ty};
-use std::mem::{replace, swap};
+use codegen::Named;
+use mir::{
+    BodyBuf, Declaration, Entry, Function, Generics, List, Operand, PackedDeclaration,
+    PackedFunction, Place, Rvalue, Statement, TermIndex, Ty,
+};
+use mir_library::{Reader, has_terms_in_order};
+use static_loads::{Scalar, is_same_scalar, scalar_in};
+use std::collections::HashMap;
 
-/// It holds the draft's terms while it works.
-#[derive(Drop)]
-pub struct Renaming<'a> {
-    pub terms: Terms<'a>,
-    environment: Environment,
-    pub first_local: Local,
-    /// How many locals it has added for the function.
-    pub local_count: u32,
-    /// Whether each type so far has a layout. Using one that doesn't aborts, which no pass preserves.
-    pub has_layouts: bool,
-    ghost is_closed: { AreBelow (count_of terms) environment },
+/// The statics by their ids, each with its value if that is a fixed scalar.
+pub type Statics = HashMap<u64, Option<Scalar>>;
+
+pub fn statics_in(declarations: &[Named<PackedDeclaration>]) -> Statics
+    ensures { KnowsAmong result declarations.now }
+{
+    let mut found = HashMap::new();
+    for named in declarations {
+        add_static(&mut found, named.item());
+    }
+    found
 }
 
-impl<'a> Renaming<'a> {
-    ghost {
-      from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-        CalleeIn, AreTyped, HasItsTerms, terms_of
-    };
-    ghost {
-      from Rattle.mir_optimizer.specs.Copies use
-        AddsAt, AddsTyped, AreLocals, Enters, IsAt, IsEntered, Site, StaysPut, context_at,
-        context_in, own_terms, sites
-    };
-
-    pub fn take(terms: &mut Terms<'a>) -> Self
-        ensures { result.terms ≡ terms.old }
-    {
-        let blank = terms.blank();
-        Renaming {
-            terms: replace(terms, blank),
-            environment: Table::new(),
-            first_local: 0,
-            local_count: 0,
-            has_layouts: true,
-        }
-    }
-
-    pub fn give_back(&mut self, terms: &mut Terms<'a>)
-        ensures { terms.new ≡ self.old.terms }
-    {
-        self.environment.truncate(0);
-        swap(&mut self.terms, terms);
-    }
-
-    pub fn refuse(&mut self)
-        ensures learns { Learns self.old.terms self.new.terms λ _. ⊥ }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures rest { StaysPut self.old self.new }
-    {
-        self.terms.refuse();
-    }
-
-    /// A function that isn't generic, as an instance.
-    pub fn function(&mut self, id: ItemId) -> TermId
-        ensures learns {
-            Learns self.old.terms self.new.terms
-              λ c. IsInstance c result (record { id = id; generic_args = [] })
-        }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures has { result < count_of self.new.terms }
-    {
-        self.terms.function(id)
-    }
-
-    /// Adds a function's locals. It gives `false` if the function would abort as it starts.
-    pub fn enter(
-        &mut self,
-        function: &Function<'_>,
-        instance: TermId,
-        locals: &mut Table<Ty>,
-    ) -> bool
-        requires instance { instance < count_of self.old.terms }
-        requires typed { HasItsTerms function.now }
-        ensures grows { length locals.old ≤ length locals.new }
-        ensures parameters { IsTrue result → length function.now.parameters ≤ length locals.new }
-        ensures placed {
-            IsTrue result
-            → (self.new.first_local + self.new.local_count ≡ length locals.new)
-              × (length locals.new < 2 ^ 32)
-        }
-        ensures count {
-            IsTrue result
-            → self.new.local_count ≡ length function.now.parameters + length function.now.variables
-        }
-        ensures enters {
-            Enters self.old self.new locals.old locals.new λ host terms.
-              IsTrue result
-              → (self.new.first_local ≡ length locals.old)
-                × ((callee : Callee)
-                    → IsInstance (context_in host) instance callee
-                    → IsEntered host
-                        (function_of function.now)
-                        callee.generic_args terms self.new.first_local)
-        }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures terms { IsTrue result → own_terms self.new ≡ terms_of function.now }
-        ensures typed { AddsTyped self.old self.new locals.old locals.new }
-    {
-        let Some(environment) = self.terms.instantiate(&function.generics, instance) else {
-            return false;
-        };
-        self.environment = environment;
-        let first = locals.len();
-        self.first_local = first;
-        let is_added = self.add_header(function, locals);
-        self.local_count = locals.len() - first;
-        is_added
-    }
-
-    /// The instance that a call reaches, unless that depends on a pointer or a table.
-    pub fn callee(&mut self, name: &FunctionRef<'_>) -> Option<Instance>
-        requires { CalleeIn (own_terms self.old) (function_ref_of name.now) }
-        ensures learns {
-            Shows sites self.old self.new λ w. IfSome result λ it.
-              (callee : Callee) × (known_callee (context_at w) (function_ref_of name.now)
-                ≡ some callee)
-              × StandsFor (context_in w.host) it callee
-        }
-        ensures rest { StaysPut self.old self.new }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures has { IfSome result λ it. it.term < count_of self.new.terms }
-    {
-        self.terms.callee(name, &self.environment)
-    }
-
-    fn add_header(&mut self, function: &Function<'_>, locals: &mut Table<Ty>) -> bool
-        requires first { self.old.first_local ≡ length locals.old }
-        requires typed { HasItsTerms function.now × (own_terms self.old ≡ terms_of function.now) }
-        ensures grows { length locals.old ≤ length locals.new }
-        ensures parameters { IsTrue result → length function.now.parameters ≤ length locals.new }
-        ensures count {
-            IsTrue result
-            → length locals.new
-              ≡ length locals.old + length function.now.parameters + length function.now.variables
-        }
-        ensures types {
-            AddsAt self.old self.new locals.old locals.new λ w.
-              IsTrue result
-              → AreLocals w w.first
-                  (map ty_of function.now.parameters ++ map ty_of function.now.variables)
-                × (is_some (type_layout (context_at w) (ty_of function.now.result)) ≡ true)
-        }
-        ensures rest { StaysPut self.old self.new }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures typed { AddsTyped self.old self.new locals.old locals.new }
-    {
-        let first = self.first_local;
-        let Some(middle) = self.add_locals(first, function.parameters.clone(), locals) else {
-            return false;
-        };
-        let Some(_end) = self.add_locals(middle, function.variables.clone(), locals) else {
-            return false;
-        };
-        self.has_layout(function.result)
-    }
-
-    /// Gives the local after these.
-    fn add_locals(
-        &mut self,
-        first: Local,
-        mut tys: List<'_, Ty>,
-        locals: &mut Table<Ty>,
-    ) -> Option<Local>
-        requires first { first ≡ length locals.old }
-        requires typed { AreTyped (own_terms self.old) tys }
-        ensures grows { length locals.old ≤ length locals.new }
-        ensures next {
-            IfSome result λ next. (next ≡ length locals.new) × (next ≡ first + length tys)
-        }
-        ensures types {
-            AddsAt self.old self.new locals.old locals.new λ w. IfSome result λ next.
-              (rest : Items Syntax.Ty)
-              → AreLocals w next rest
-              → AreLocals w first (map ty_of tys ++ rest)
-        }
-        ensures rest { StaysPut self.old self.new }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures typed { AddsTyped self.old self.new locals.old locals.new }
-    {
-        let mut local = first;
-        while let Some(ty) = tys.next() {
-            let Some(next) = self.add_local(ty, locals) else {
-                return None;
-            };
-            local = next;
-        }
-        Some(local)
-    }
-
-    /// Gives the local after it, if its type has a layout.
-    fn add_local(&mut self, ty: Ty, locals: &mut Table<Ty>) -> Option<Local>
-        requires { IsTypeBelow (own_terms self.old) ty }
-        ensures grows { length locals.old ≤ length locals.new }
-        ensures next {
-            IfSome result λ next. (next ≡ length locals.old + 1) × (next ≡ length locals.new)
-        }
-        ensures ty {
-            AddsAt self.old self.new locals.old locals.new
-              λ w. IfSome result λ _. AreLocals w (length locals.old) [ ty_of ty ]
-        }
-        ensures rest { StaysPut self.old self.new }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-        ensures typed { AddsTyped self.old self.new locals.old locals.new }
-    {
-        let closed = self.closed(ty);
-        if !self.terms.has_layout(closed) {
-            return None;
-        }
-        locals.push(closed);
-        Some(locals.len())
-    }
-
-    #[inline]
-    fn has_layout(&mut self, ty: Ty) -> bool
-        requires { IsTypeBelow (own_terms self.old) ty }
-        ensures learns {
-            Shows sites self.old self.new
-              λ w. IsTrue result → is_some (type_layout (context_at w) (ty_of ty)) ≡ true
-        }
-        ensures rest { StaysPut self.old self.new }
-        ensures items { KeepsItems self.old.terms self.new.terms }
-    {
-        let closed = self.closed(ty);
-        self.terms.has_layout(closed)
-    }
-
-    #[inline]
-    fn closed(&self, ty: Ty) -> Ty
-        requires { IsTypeBelow (own_terms self.now) ty }
-        ensures value {
-            (w : Site)
-            → IsAt w self.now
-            → concrete (context_at w) (ty_of ty) ≡ concrete (context_in w.host) (ty_of result)
-        }
-        ensures typed { IsTypeBelow (count_of self.now.terms) result }
-    {
-        match ty {
-            Ty::Term(index) => self.terms.to_ty(self.environment.item(index)),
-            _ => ty,
-        }
+fn add_static(found: &mut Statics, declaration: &PackedDeclaration)
+    ensures { AddsKnown found.old declaration.now found.new }
+{
+    if let Declaration::Static(item) = declaration.get() {
+        found.insert(item.id.to_bits(), scalar_in(&item));
     }
 }
 
-impl<'a> Mapping for Renaming<'a> {
-    ghost {
-      from Rattle.mir_optimizer.specs.Copies use
-        guest_at, maps_by, reads_own, renaming_scope, sites, writes_closed
+/// The result keeps the reader's generic parameters. `None` if a declaration is missing.
+pub fn resolve(
+    function: &Function<'_>,
+    reader: Reader,
+    instance: TermId,
+    statics: &Statics,
+    terms: &mut Terms<'_>,
+) -> Option<PackedFunction>
+    requires instance { instance < count_of terms.old }
+    requires reader { IsReader function.now reader }
+    ensures learns {
+        Learns terms.old terms.new λ c. (callee : Callee)
+          → IsInstance c instance callee
+          → IfSome result λ it.
+            Resolves statics.now c (function_of function.now) callee.generic_args (function_of it)
+    }
+    ensures items { KeepsItems terms.old terms.new }
+{
+    if !has_terms_in_order(&function.generics) {
+        return None;
+    }
+    let environment = terms.instantiate(&function.generics, instance)?;
+    let witness = term_at(&environment, reader.witness)?;
+    let wanted = Wanted {
+        witness,
+        trait_id: reader.trait_id,
+        index: reader.index,
     };
+    let held = find_constant(terms, wanted)?;
+    let body = fetch(held, reader.ty, &environment, statics, terms)?;
+    Some(with_body(function, &body))
+}
 
-    ghost maps = { maps_by sites (λ w. w.host) λ w. guest_at w to_caller };
-
-    ghost table = { λ (it : Self). it.terms };
-
-    ghost scoping = { renaming_scope };
-
-    ghost reading = { reads_own λ (it : Self). it };
-
-    ghost typing = { writes_closed λ (it : Self). it };
-
-    #[inline]
-    fn operand(&mut self, operand: Operand) -> Operand {
-        match operand {
-            Operand::Copy(local) => Operand::Copy(self.local(local)),
-            Operand::Constant(ty, bits) => Operand::Constant(self.ty(ty), bits),
-            Operand::WideConstant(ty, bits) => Operand::WideConstant(self.ty(ty), bits),
-        }
+fn term_at(environment: &Environment, index: TermIndex) -> Option<TermId>
+    ensures { IfSome result λ it. slice_get environment.now index ≡ Some it }
+{
+    if index < environment.len() {
+        Some(environment.item(index))
+    } else {
+        None
     }
+}
 
-    #[inline]
-    fn local(&mut self, local: Local) -> Local {
-        self.first_local + local
+fn fetch(
+    held: Held,
+    ty: Ty,
+    environment: &Environment,
+    statics: &Statics,
+    terms: &Terms<'_>,
+) -> Option<BodyBuf>
+    requires closed { AreBelow (count_of terms.now) environment.now }
+    requires word { IsWord held }
+    ensures {
+        Knows terms.now λ c. IfSome result λ it.
+          FetchesWith statics.now
+            (with_terms c environment.now)
+            (ty_of ty)
+            (held_of held)
+            (body_of it)
     }
+{
+    let id = match held {
+        Held::Number(number) => return Some(returning(Operand::Constant(Ty::Usize, number))),
+        Held::Static(id) => id,
+    };
+    let known = *statics.get(&id.to_bits())?;
+    if let Some(scalar) = known
+        && is_scalar(ty, scalar.ty, environment, terms)
+    {
+        return Some(returning(Operand::constant(scalar.ty, scalar.bits)));
+    }
+    Some(loading(id, ty))
+}
 
-    #[inline]
-    fn ty(&mut self, ty: Ty) -> Ty {
-        let closed = self.closed(ty);
-        self.has_layouts &= self.terms.has_layout(closed);
-        closed
+/// Whether the reader's type is this scalar at these terms.
+fn is_scalar(ty: Ty, scalar: Ty, environment: &Environment, terms: &Terms<'_>) -> bool
+    requires { AreBelow (count_of terms.now) environment.now }
+    ensures {
+        Knows terms.now λ c.
+          let own = with_terms c environment.now in
+          IsTrue result → concrete own (ty_of ty) ≡ concrete own (ty_of scalar)
     }
+{
+    let Ty::Term(index) = ty else {
+        return is_same_scalar(ty, scalar);
+    };
+    let Some(term) = term_at(environment, index) else {
+        return false;
+    };
+    is_same_scalar(terms.to_ty(term), scalar)
+}
 
-    fn term(&mut self, index: TermIndex) -> TermIndex {
-        self.environment.item(index)
+fn returning(value: Operand) -> BodyBuf
+    ensures { body_of result ≡ (Syntax.return (operand_of value) ⨾ Syntax.skip) }
+{
+    let mut body = BodyBuf::new();
+    body.push(&Statement::Return(value));
+    body
+}
+
+fn loading(id: ItemId, ty: Ty) -> BodyBuf
+    ensures {
+        body_of result ≡ (
+          Syntax.assign 1 (Syntax.static_pointer id)
+          ⨾ Syntax.assign 0 (Syntax.load (Syntax.deref (Syntax.copy 1) (ty_of ty)))
+          ⨾ Syntax.return (Syntax.copy 0)
+          ⨾ Syntax.skip)
     }
+{
+    let place = Place {
+        pointer: Operand::Copy(1),
+        ty,
+        projections: List::empty(),
+    };
+    let mut body = BodyBuf::new();
+    body.push(&Statement::Assign(1, Rvalue::StaticPointer(id)));
+    body.push(&Statement::Assign(0, Rvalue::Load(place)));
+    body.push(&Statement::Return(Operand::Copy(0)));
+    body
+}
+
+fn with_body<'b>(function: &Function<'b>, body: &'b BodyBuf) -> PackedFunction
+    ensures { result ≡ record function.now { entry = Entry_variants_.Start; body = body.now } }
+{
+    PackedFunction::new(&Function {
+        generics: Generics {
+            parameter_count: function.generics.parameter_count,
+            terms: function.generics.terms.clone(),
+        },
+        parameters: function.parameters.clone(),
+        result: function.result,
+        variables: function.variables.clone(),
+        entry: Entry::Start,
+        body: body.as_body(),
+    })
 }

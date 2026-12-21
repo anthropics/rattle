@@ -1,165 +1,153 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Signals that every thread blocks.
+-- Lemmas about the kernel's lists of threads and signals.
 
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.linux.specs.Executable use Subscription
-from Rattle.linux.specs.Lemmas.Follows.Group use
-    IsGroup, KeepsHeld, is_deadly, is_held, known_in, may_hold, stays_default, trap_signo
-from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use updated
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Group use AreApart, all_let_through, listing
 from RattleLanguage.Options use is_some
-from RattleX86Words.Proofs.Bits use bit-and, bit-not, bit-setBit, bit-zero, bit_within
-use X86.Base.Bits
-from X86.Base.Bits use Bits, toNat
-from X86.Init use eqNat, if◌then◌else◌, ~~~◌, ◌#◌, ◌&&&◌, ◌==◌, ◌∈◌
-from X86.Proofs.Basics use and_left, and_right
+from X86.Init use eqBits, eqNat, if◌then◌else◌, ◌!=◌, ◌==◌, ◌∈◌
+from X86.Proofs.Basics use and_left, and_right, by_cases, by_option
 use X86.Std.List
-from X86User.Abi.Signal use SIGKILL, SIGSTOP, SIG_DFL, SIG_IGN, Signo
-from X86User.Linux.Interface use ExitStatus
-from X86User.Linux.Signal.Pending use
-    Disposition, State-disposition, State-effectiveDisposition, blockable, sigismember, sigset,
-    stopSignals
-from X86User.Linux.State use KernelTask, ProcessState, State
+use X86.Std.Option
+use X86User.Linux.State
+from X86User.Linux.State use KernelTask, KernelTask-new, SeccompFilter-allowAll, State
 from X86User.Machine.Interface use U64
-from X86User.Proofs.Basics use all_of_forall, all_of_mem, forall_mem_map, mem_filter
-from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from native.Bool use eqb, ltb
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from X86User.Proofs.Basics use all_of_mem, of_find?
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use refl, ◌≡◌
 
-pub or_mono : (a b c : Bool) → (b ≡ true → c ≡ true) → a || b ≡ true → a || c ≡ true
-or_mono true _ _ _ _ = refl
-or_mono false _ _ f h = f h
+pub listing_thread : (tasks : List KernelTask) (slot : ℕ) (it : KernelTask)
+    → listing tasks slot ≡ some it
+    → it.thread ≡ slot
+listing_thread [] _ it found = absurd (none-ne-some it found)
+listing_thread (first ∷ rest) slot it found = grind_qf (listing_thread rest slot it)
 
-pub held_is_blocked : (tasks : List KernelTask) (signo : Signo) {it : KernelTask}
-    → it ∈ tasks
-    → is_held tasks signo ≡ true
-    → sigismember it.blocked signo ≡ true
-held_is_blocked _ signo member held =
-    all_of_mem (λ (own : KernelTask). sigismember own.blocked signo) member
-      (and_right (may_hold signo) _ held)
+is_counted : (it : ℕ) (items : List ℕ) → it ∈ items → 1 ≤ List.countP (◌== it) items
+is_counted _ _ ◌∈◌.head = grind_qf
+is_counted it (_ ∷ rest) (◌∈◌.tail member) = grind_qf only (is_counted it rest member)
 
-pub each_holds : (old new : List KernelTask)
-    → ((signo : Signo)
-        → is_held old signo ≡ true
-        → (it : KernelTask) → it ∈ new
-        → sigismember it.blocked signo ≡ true)
-    → KeepsHeld old new
-each_holds _ new each signo held = λ i.
-    and_left (may_hold signo) _ held i
-    && all_of_forall (λ (own : KernelTask). sigismember own.blocked signo) new (each signo held) i
+pub once_is_apart :
+    (items : List ℕ) → ((it : ℕ) → it ∈ items → List.countP (◌== it) items ≤ 1) → AreApart items
+once_is_apart [] _ = List.Pairwise.nil
+once_is_apart (first ∷ rest) once =
+    List.Pairwise.cons
+      (λ other member same. grind_qf only (same, once first ◌∈◌.head, is_counted other rest member))
+      (once_is_apart rest λ it member. grind_qf only (once it (◌∈◌.tail member)))
 
-pub fewer_hold :
-    (test : KernelTask → Bool) (tasks : List KernelTask) → KeepsHeld tasks (List.filter test tasks)
-fewer_hold test tasks =
-    each_holds tasks (List.filter test tasks)
-      λ signo held _ member. held_is_blocked tasks signo (mem_filter test tasks member).0 held
+abbrev pub updated : (slot : ℕ) → (KernelTask → KernelTask) → List KernelTask → List KernelTask
+updated slot f tasks = List.map (λ (it : KernelTask). if it.thread == slot then f it else it) tasks
 
-mod _ (slot : ℕ) (f : KernelTask → KernelTask) where
-  pub updated_holds : (tasks : List KernelTask)
-      → ((signo : Signo)
-          → is_held tasks signo ≡ true
-          → (it : KernelTask) → it ∈ tasks
-          → sigismember (f it).blocked signo ≡ true)
-      → KeepsHeld tasks (updated slot f tasks)
-  updated_holds tasks each = each_holds tasks (updated slot f tasks) λ signo held.
-      forall_mem_map (λ (it : KernelTask). sigismember it.blocked signo ≡ true)
-        (λ (it : KernelTask). if it.thread == slot then f it else it) tasks
-        λ it member.
-          elim (it.thread == slot)
-            as (λ test. sigismember (if test then f it else it).blocked signo ≡ true) [
-              | true ↦ each signo held it member
-              | false ↦ held_is_blocked tasks signo member held
-            ]
+abbrev pub removed : (slot : ℕ) → List KernelTask → List KernelTask
+removed slot tasks = List.filter (λ it. it.thread != slot) tasks
 
-  pub same_masks_hold : {world : Subscription} {group : ProcessState}
-      → IsGroup world group
-      → ((it : KernelTask) → it.savedMask ≡ none → (f it).blocked ≡ it.blocked)
-      → KeepsHeld group.tasks (updated slot f group.tasks)
-  same_masks_hold {group} is_group same = updated_holds group.tasks λ signo held it member.
-      ap (λ mask. sigismember mask signo) (same it (is_group.masks it member).0)
-      ∙ held_is_blocked group.tasks signo member held
+mod _ (slot : ℕ) (f : KernelTask → KernelTask)
+    (same_thread : (it : KernelTask) → (f it).thread ≡ it.thread) where
+  pub updated_own : (tasks : List KernelTask)
+      → listing (updated slot f tasks) slot ≡ Option.map f (listing tasks slot)
+  updated_own [] = refl
+  updated_own (first ∷ rest) = grind_qf only (updated_own rest, same_thread first)
 
-pub stays_known :
-    {world : Subscription} {group : ProcessState} (old : IsGroup world group)
-    (tasks : List KernelTask)
-    → KeepsHeld group.tasks tasks
-    → List.all group.pending (known_in old group.groupExit tasks) ≡ true
-stays_known {group} old tasks kept =
-    all_of_forall (known_in old group.groupExit tasks) group.pending λ it member.
-      or_mono _ (is_held group.tasks it.signo) (is_held tasks it.signo) (kept it.signo)
-        (all_of_mem (known_in old group.groupExit group.tasks) member old.only_known)
+  pub updated_other : (other : ℕ)
+      → other ≢ slot
+      → (tasks : List KernelTask) → listing (updated slot f tasks) other ≡ listing tasks other
+  updated_other _ _ [] = refl
+  updated_other other differ (first ∷ rest) =
+      grind_qf only (differ, updated_other other differ rest, same_thread first)
 
-pub known_once_ending :
-    {world : Subscription} {group : ProcessState} (old : IsGroup world group)
-    (ending : Option ExitStatus)
-    → (is_some group.groupExit ≡ true → is_some ending ≡ true)
-    → List.all group.pending (known_in old ending group.tasks) ≡ true
-known_once_ending {group} old ending still =
-    all_of_forall (known_in old ending group.tasks) group.pending λ _ member.
-      grind_qf only
-        (still, all_of_mem (known_in old group.groupExit group.tasks) member old.only_known)
+pub updated_lets_through : (slot : ℕ) (f : KernelTask → KernelTask)
+    → ((it : KernelTask) → (f it).seccomp ≡ it.seccomp)
+    → (tasks : List KernelTask) (number : ℕ) (args : List U64)
+    → all_let_through tasks number args ≡ true
+    → all_let_through (updated slot f tasks) number args ≡ true
+updated_lets_through _ _ _ [] _ _ _ = refl
+updated_lets_through slot f same (first ∷ rest) number args holds =
+    let first_passes : Option.isNone (first.seccomp number args) ≡ true = and_left _ _ holds in
+    let later = updated_lets_through slot f same rest number args (and_right _ _ holds) in
+    by_cases (first.thread == slot) (λ own. rw (own, same first, first_passes) later)
+      λ other. rw (other, first_passes) later
 
-mod _ {world : Subscription} (kernel : State) (group : IsGroup world kernel.current)
-    (signo : Signo) where
-  pub default_is_kill :
-      stays_default world signo ≡ true → State-disposition kernel signo ≡ Disposition.kill
-  unfolding State-disposition stopSignals
-  default_is_kill usual =
-      let handlers : (toNat SIG_DFL ≡ 0) × (toNat SIG_IGN ≡ 1) =
-        unfold x86_user-specs-Proofs-Unfold-all in (refl, refl) in
-      rw (group.are_default signo usual) (grind_qf only (usual, handlers.0, handlers.1))
+pub own_lets_through : (kernel : State) (slot number : ℕ) (args : List U64)
+    → all_let_through kernel.tasks number args ≡ true
+    → Option.isNone ((State.task kernel slot).seccomp number args) ≡ true
+unfolding State.task KernelTask-new SeccompFilter-allowAll
+own_lets_through kernel slot _ _ holds =
+    by_option (listing kernel.tasks slot) (λ missing. rw missing)
+      λ _ found. rw found (all_of_mem _ (of_find? _ kernel.tasks found).0 holds)
 
-  pub deadly_kills :
-      is_deadly world kernel.pid signo ≡ true
-      → (kernel.unkillable ≡ false)
-        × (State-disposition kernel signo ≡ Disposition.kill)
-        × (State-effectiveDisposition kernel signo ≡ Disposition.kill)
-  unfolding State-effectiveDisposition
-  deadly_kills deadly =
-      let killable : kernel.unkillable ≡ false = grind_qf only (deadly, group.is_killable) in
-      let kills = default_is_kill (grind_qf only deadly) in (killable, kills, simp killable kills)
+pub removed_own : (slot : ℕ) (tasks : List KernelTask) → listing (removed slot tasks) slot ≡ none
+removed_own _ [] = refl
+removed_own slot (first ∷ rest) = grind_qf (removed_own slot rest)
 
--- ## Sets of signals
+pub removed_other : (slot other : ℕ)
+    → other ≢ slot
+    → (tasks : List KernelTask) → listing (removed slot tasks) other ≡ listing tasks other
+removed_other _ _ _ [] = refl
+removed_other slot other differ (first ∷ rest) = grind_qf (removed_other slot other differ rest)
 
-bit_of_one :
-    (signo : Signo) (i : ℕ) → Bits.bit (sigset [ signo ]) i ≡ (ltb i 64 && eqb i (signo - 1))
-unfolding sigset Bits.ofFlags
-bit_of_one signo i = grind_qf only (bit-setBit (0 # 64) (signo - 1) true i, bit-zero 64 i)
+pub contains_without : (slot other : ℕ) (threads : List ℕ)
+    → List.contains (List.filter (◌!= slot) threads) other
+      ≡ (other != slot && List.contains threads other)
+contains_without _ _ [] = grind_qf
+contains_without slot other (first ∷ rest) = grind_qf (contains_without slot other rest)
 
-pub is_blockable : (mask : U64) (signo : Signo)
-    → (signo == SIGKILL ≡ false) × (signo == SIGSTOP ≡ false)
-    → sigismember (blockable mask) signo ≡ sigismember mask signo
-unfolding sigismember blockable sigset Bits.ofFlags
-is_blockable mask signo is_other = grind_qf only (is_other, bit_within mask (signo - 1),
-    bit-zero 64 (signo - 1), bit-and mask (~~~ sigset [ SIGKILL, SIGSTOP ]) (signo - 1),
-    bit-not (sigset [ SIGKILL, SIGSTOP ]) (signo - 1), bit-setBit (0 # 64) 8 true (signo - 1),
-    bit-setBit (Bits.setBit (0 # 64) 8 true) 18 true (signo - 1))
+mod _ {A : Type 0} (test other : A → Bool) where
+  pub all_filter :
+      (items : List A) → List.all items test ≡ true → List.all (List.filter other items) test ≡ true
+  all_filter [] _ = refl
+  all_filter (first ∷ rest) holds = grind_qf (all_filter rest)
 
-pub kill_is_unblockable : (mask : U64) → sigismember (blockable mask) SIGKILL ≡ false
-unfolding sigismember blockable sigset Bits.ofFlags
-kill_is_unblockable mask = grind_qf only (bit-and mask (~~~ sigset [ SIGKILL, SIGSTOP ]) 8,
-    bit-not (sigset [ SIGKILL, SIGSTOP ]) 8, bit-setBit (0 # 64) 8 true 8,
-    bit-setBit (Bits.setBit (0 # 64) 8 true) 18 true 8)
+  pub all_erase :
+      (items : List A) → List.all items test ≡ true → List.all (List.eraseP other items) test ≡ true
+  all_erase [] _ = refl
+  all_erase (first ∷ rest) holds = grind_qf (all_erase rest)
 
-pub stays_blocked : (is_panic : Bool) (blocked : U64) (signo : Signo)
-    → may_hold signo ≡ true
-    → sigismember blocked signo ≡ true
-    → sigismember (blockable (blocked &&& ~~~ sigset [ trap_signo is_panic ])) signo ≡ true
-unfolding sigismember
-stays_blocked is_panic blocked signo may member =
-    let i = signo - 1 in
-    let trap = sigset [ trap_signo is_panic ] in
-    is_blockable (blocked &&& ~~~ trap) signo (grind_qf only may, grind_qf only may)
-    ∙ grind_qf only (may, member, bit_within blocked i, bit-and blocked (~~~ trap) i,
-        bit-not trap i, bit_of_one (trap_signo is_panic) i)
+  pub any_filter :
+      (items : List A) → List.any (List.filter other items) test ≡ true → List.any items test ≡ true
+  any_filter [] holds = holds
+  any_filter (first ∷ rest) holds = grind_qf (any_filter rest)
 
-pub is_sole_member : (signo other : Signo)
-    → sigismember (blockable (sigset [ signo ])) other ≡ true
-    → other - 1 ≡ signo - 1
-unfolding sigismember blockable
-is_sole_member signo other member = grind_qf only (member, bit_of_one signo (other - 1),
-    bit-and (sigset [ signo ]) (~~~ sigset [ SIGKILL, SIGSTOP ]) (other - 1))
+  pub any_erase :
+      (items : List A) → List.any (List.eraseP other items) test ≡ true → List.any items test ≡ true
+  any_erase [] holds = holds
+  any_erase (first ∷ rest) holds = grind_qf (any_erase rest)
+
+  pub filter_keeps_any :
+      ((it : A) → test it ≡ true → other it ≡ true)
+      → (items : List A) → List.any (List.filter other items) test ≡ List.any items test
+  filter_keeps_any _ [] = refl
+  filter_keeps_any each (first ∷ rest) = grind_qf only (each first, filter_keeps_any each rest)
+
+  pub erase_keeps_any : (known : A → Bool)
+      → ((it : A) → known it ≡ true → test it ≡ true → other it ≡ false)
+      → (items : List A) → List.all items known ≡ true
+      → List.any (List.eraseP other items) test ≡ List.any items test
+  erase_keeps_any _ _ [] _ = refl
+  erase_keeps_any known each (first ∷ rest) holds =
+      grind_qf only (holds, each first, erase_keeps_any known each rest)
+
+  -- `other` implies `test` among the known items.
+  mod _ (known : A → Bool)
+      (each : (it : A) → known it ≡ true → other it ≡ true → test it ≡ true) where
+    pub none_passes : (items : List A)
+        → List.all items known ≡ true
+        → List.any items test ≡ false
+        → List.any items other ≡ false
+    none_passes [] _ _ = refl
+    none_passes (first ∷ rest) holds fails =
+        grind_qf only (holds, fails, each first, none_passes rest)
+
+pub same_or_not : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same_or_not _ _ = omega
+
+pub the_value :
+    {A : Type 0} (found : Option A) → is_some found ≡ true → (it : A) × (found ≡ some it)
+the_value (some it) _ = (it, refl)
+the_value none never = absurd (false≢true never)
+
+pub none_or_some : {A : Type 0} (found : Option A) → (found ≡ none) ⊎ (is_some found ≡ true)
+none_or_some none = inl refl
+none_or_some (some _) = inr refl

@@ -1,1434 +1,1596 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2020 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Affine equivalences
+-- # Affine maps
 --
--- In this file we define `AffineEquiv k P₁ P₂ V₁ V₂` (notation: `P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂`) to be
--- the type of affine equivalences between `P₁` and `P₂`, i.e., equivalences such that both forward
--- and inverse maps are affine maps.
+-- This file defines affine maps.
 --
--- We define the following equivalences:
+-- ## Main definitions
 --
--- * `AffineEquiv.refl k P`: the identity map as an `AffineEquiv`;
+-- * `AffineMap` is the type of affine maps between two affine spaces with the same ring `k`.
+--   Various basic examples of affine maps are defined, including `AffineMap.const`, `AffineMap.id`,
+--   `AffineMap.line_map` and `AffineMap.homothety`.
 --
--- * `AffineEquiv.symm e`: the inverse map of an `AffineEquiv` as an `AffineEquiv`;
+-- ## Notation
 --
--- * Composition of two `AffineEquiv`s `e` and `e'`; note that the order follows the category theory
---   convention of this library (apply `e`, then `e'`), not the convention used in function
---   composition and compositions of bundled morphisms.
+-- * `P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2` is a notation for `AffineMap k V1 P1 V2 P2`;
 --
--- We equip `P ≃ᵃ⟨ k ， V ， V ⟩ P` with a `Group` structure with multiplication corresponding to
--- composition in `AffineEquiv.group`.
+-- ## Implementation notes
 --
--- ## Tags
+-- As for modules, `k` is an explicit argument rather than implied by `P` or `V`.
 --
--- affine space, affine equivalence
+-- This file only provides purely algebraic definitions and results. Those depending on analysis or
+-- topology are defined elsewhere; see `mathlib.Analysis.Normed.Affine.AddTorsor` and
+-- `mathlib.Topology.Algebra.Affine`.
+--
+-- ## References
+--
+-- * https://en.wikipedia.org/wiki/Affine_space
+-- * https://en.wikipedia.org/wiki/Principal_homogeneous_space
 
-use mathlib.Algebra.Group.Defs.Group
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Invertible.Defs use Invertible
-use mathlib.Algebra.Group.Prod.AddEquiv
-from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-from mathlib.Algebra.Module.Equiv.Basic use LinearEquiv-automorphism_group
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
+use mathlib.Algebra.Group.Monoid.Monoid
+from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vsub
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero, smul_right_inj
+use mathlib.Algebra.Module.Torsion.Free.Module
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Order.Module.Defs use SMulPosMono, smul-le-smul_of_nonneg_right
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Torsor.Basic use Prod-add_torsor
+from mathlib.Algebra.Torsor.Basic use Pi-add_torsor, Prod-add_torsor, vsub_left_cancel_iff
 from mathlib.Algebra.Torsor.Defs use
-    AddGroup-add_torsor, AddTorsor, AddTorsor-to_add_action, AddTorsor-to_vsub,
-    neg-vsub-eq-vsub_rev, vadd-vsub, vadd-vsub_assoc, vsub-vadd, vsub-vadd-eq-vsub-sub
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
+    AddTorsor, AddTorsor-nonempty, neg-vsub-eq-vsub_rev, vadd-vsub, vadd-vsub-vadd_cancel_right,
+    vadd-vsub_assoc, vadd_right_cancel, vadd_right_cancel_iff, vsub-eq-zero_iff_eq, vsub-vadd,
+    vsub-vadd-eq-vsub-sub, vsub_self
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Prod.Prod
+use mathlib.Basic.Nonempty.Classical
+use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Core.Prelude.Or
 from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, equivs, modules, pairs, rings, type_tags, units
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use
-    AffineMap-add_comm_group, AffineMap-add_torsor, AffineMap-coded, AffineMap-fun_like,
-    AffineMap-has_module, AffineMap-monoid, ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
-use mathlib.Logic.Equiv.Basic.Involutive
+from mathlib.Instances.Parts.Data use
+    add_actions, basics, fields, lattices, linear_maps, modules, number_modules, pairs
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddAction-to_add_semigroup_action, AddCommGroup, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddSemigroup-to_add, AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_ring, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid, Int-has_nat_cast, InvOneClass-to_inv,
-    InvOneClass-to_one, LinearEquiv-semilinear_equiv_class, Module, Module-End-monoid,
-    Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulEquiv-equiv_like-coe, MulOne-to_mul,
-    MulOne-to_one, NSMul-to_smul, Nat-has_add, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    Prod-add_comm_group, Ring, Ring-to_add_comm_group, SMulCommClass, SMulZeroClass-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegZeroMonoid-to_sub_neg_monoid, ZPow-to_pow, ZSMul-to_smul, add-vadd,
-    map-add, neg-add-eq-sub, neg-smul, one-smul, two-nsmul, two-smul, vadd-vadd, vadd_comm,
-    vadd_comm_class_self, zero-vadd, #◌, #⟨◌⟩, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌ˣ, ◌→*◌, ◌≃*◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-add_right_reflect_le_of_add_right_mono,
+    AddGroup-int_smul_comm_class', AddGroup-to_subtraction_monoid, AddLeftMono,
+    AddLeftMono-to_add_right_mono, AddMonoid-nat_smul_comm_class',
+    AddMonoidHomClass-to_zero_hom_class, AddRightMono, AddSemigroup-to_add,
+    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, DistribMulAction, DivisionRing-to_ring, Field, Function-has_smul,
+    Int-semiring, IsCancelMulZero, IsCentralScalar, IsDomain,
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_is_ordered_ring, LinearMap-add_comm_group, Module, Monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe,
+    MonoidWithZero-to_mul_zero_one_class, MulAction, MulOne-to_mul, MulOne-to_one,
+    MulOpposite-coded, MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-semiring,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-add_comm_group, Pi-has_module, Pi-has_zero,
+    Prod-add_comm_group, Ring, Ring-to_add_comm_group, SMulCommClass, SMulCommClass-op_right,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_monoid,
+    add-add-add_comm, add-le-add_iff_right, add-smul, add-sub_cancel_right, add-vadd, add-zero,
+    add_comm, add_right_comm, eq-sub_of_add-eq, is_dedekind_finite_monoid, map-zero,
+    mul-eq-one_comm, mul-one, mul-smul, mul-zero, neg-add_rev, neg-le-neg_iff, neg-sub, one-smul,
+    op-smul-eq-smul, smul-add, smul-eq-mul, smul-neg, smul-sub, smul-zero, sub-add-eq-add-sub,
+    sub-add-sub_comm, sub-eq-zero, sub-smul, sub-sub_cancel, sub-zero, sub_nonneg, vadd-eq-add,
+    vadd-vadd, zero-add, zero-smul, zero-vadd, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌ᵐᵒᵖ, ◌→*◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, ap, back, codes, decode, enc, eq-true, eq_comm, in_all, in_eq, in_refl, logic, of_true,
-    out_eq, recode, refl, sym, ℕ, ℕ#, ℤ, ↔_mp, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌,
-    ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Add, Coded, Neg, Nonempty, Sub, Zero, ap, back, codes, dec_iff, decode, enc_iff, eq_comm,
+    eq_self, eqv, fun_ext, fun_ext⁻, funext_iff, iff_by, in_all, in_eq, in_refl, law, logic,
+    nonempty_elim, obtain, out_eq, propext, recode, refl, sym, ∀ᵖ, ∀₂ᵖ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌,
+    ◌-◌, ◌•◌, ◌↔◌, ◌∎, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌, ◌⟺◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, EquivLike, Injective, Injectiveᵖ, Involutive, LeftInverse, RightInverse,
-    Set, Surjective, Surjectiveᵖ, id, ◌''◌, ◌⁻¹'◌, ◌∘◌
-from std.Equiv use ◌≃◌
+    Antitone, Bijective, Bijectiveᵖ, DecidableEq, Equiv-equiv_like-coe, Finite, FunLike, Inhabited,
+    Injective, Injectiveᵖ, LinearOrder, Monotone, Preorder, SemilatticeInf-to_partial_order, Set,
+    Set-has_membership, Surjective, Surjectiveᵖ, forall_comm, id, implies_true, or_comm, ◌''◌,
+    ◌•⟨◌⟩◌, ◌∘◌
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod AffineMap where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      apply_line_map, congr_fun, ext, fun_like, linear-Bijective_iff, map-vadd, mk
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      comp, const, homothety, homothety_hom, id, line_map, linear_hom, prod_map
 mod Equiv where
-  pub from mathlib.Algebra.Torsor.Basic.Equiv use
-      Injective-point_reflection_left_of_Injective-two-nsmul,
-      point_reflection_fixed_iff_of_Injective-two-nsmul
-  pub from mathlib.Algebra.Torsor.Defs.Equiv use point_reflection-Involutive, point_reflection_symm
   pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, bijective, coded, coe-fn-mk, eq_symm_apply, ext_iff, injectiveᵖ, inv_fun,
-      mk, surjectiveᵖ, symm, symm_apply_apply, symm_apply_eq, symm_symm
-  pub from mathlib.Logic.Equiv.Prod.Equiv use prod_assoc_apply
-  pub from mathlib.Logic.Equiv.Set.Equiv use image-eq-preimage_symm
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use neg
-  unfoldable pub from mathlib.Algebra.Torsor.Defs.Equiv use
-      const_vadd, const_vsub, point_reflection, vadd_const
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_assoc, prod_comm, prod_congr
-mod EquivLike where
-  pub from mathlib.Logic.Equiv.Set.EquivLike use range-eq-univ
-  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
+      Injective-comp, Surjective-comp, coe-fn-mk, comp-Injective, comp-Surjective, symm, symm_mk
+  unfoldable pub from mathlib.Algebra.Torsor.Defs.Equiv use vadd_const
 mod Function where
+  pub from mathlib.Core.Core.Function use comp_apply, const_apply
+  pub from mathlib.Logic.Function.Defs.Function use prod_apply
   unfoldable pub from mathlib.Core.Prelude.Function use const
   unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Action.Basic.IsUnit use smul_left_cancel
-  pub from mathlib.Algebra.Group.Invertible.Basic.IsUnit use of_Invertible
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, coded, map-add, symm, symm_apply_apply, to_equiv, to_linear_map_inj
-  pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_assoc_apply, prod_comm_apply
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use neg
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_injective, of_left_inverse, of_top
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_assoc, prod_comm, prod_congr
-
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
+  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold
+pub mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      add_apply, coded, coe-add, ext, id, map-add, map-smul, neg_apply, smul_apply, sub_apply,
+      zero_apply
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use pi_ext
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use prod_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lsmul, mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, proj, single
   unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, prod_map, snd
-
-  pub mod GeneralLinearGroup where
-    unfoldable pub from mathlib.LinearAlgebra.GeneralLinearGroup.Basic.LinearMap.GeneralLinearGroup use
-        general_linear_equiv, to_linear_equiv
-
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, map-pow, map-zpow
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-
+mod Prod where
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Core.Data.Prod.Prod use forall
+  pub from mathlib.Core.Ext.Prod use ext
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use range
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, inv-mul, mul-inv
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
-
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use mem-vsub
+  pub from mathlib.Algebra.Order.Group.Pointwise.Interval.Set use
+      image-add-const-u_icc, image-mul-const-u_icc
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-comp
+  pub from mathlib.Data.Set.Operations.Set use mem-image
 mod Root where
-  pub from mathlib.Prelude.Base use refl
+  pub from mathlib.Prelude.Basic use id
 
-  pub mod LinearEquiv where
-    pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
+-- An `AffineMap k V1 P1 V2 P2` (notation: `P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2`) is a map from `P1` to `P2`
+-- that induces a corresponding linear map from `V1` to `V2`.
+pub record AffineMap {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (k : Type ℓ₁) (V1 : Type ℓ₂) (P1 : Type ℓ₃) (V2 : Type ℓ₄)
+    (P2 : Type ℓ₅) ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+    ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄
+    ⦃atV2P2 : AddTorsor V2 P2⦄ : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅) where
+  -- The underlying function between the affine spaces `P1` and `P2`.
+  pub to_fun : P1 → P2
+  -- The linear map between the corresponding vector spaces `V1` and `V2`.
+  -- This represents how the affine map acts on differences of points.
+  pub linear : V1 →ₗ⟨ k ⟩ V2
+  pub map_vadd'' : (p : P1) (v : V1) → to_fun (v +ᵥ p) ≐ ⟦ linear ⟧ v +ᵥ to_fun p
 
--- An affine equivalence, denoted `P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂`, is an equivalence between affine spaces
--- such that both forward and inverse maps are affine.
---
--- We define it using an `Equiv` for the map and a `LinearEquiv` for the linear part.
-pub record AffineEquiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (k : Type ℓ₁) (P₁ : Type ℓ₂) ⦃cP₁ : Coded P₁⦄ (P₂ : Type ℓ₃)
-    ⦃cP₂ : Coded P₂⦄ (V₁ : Type ℓ₄) ⦃cV₁ : Coded V₁⦄ (V₂ : Type ℓ₅) ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-    ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-    ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅) where
-  pub to_equiv : P₁ ≃ P₂
-  -- The underlying linear equiv of modules.
-  pub linear : V₁ ≃ₗ⟨ k ⟩ V₂
-  pub map_vadd'' : (p : P₁) (v : V₁) → ⟦ to_equiv ⟧ (v +ᵥ p) ≐ ⟦ linear ⟧ v +ᵥ ⟦ to_equiv ⟧ p
+pub mod AffineMap where
+  mod _ {ℓ₁ ℓ₂} {k : Type ℓ₁} {V1 : Type ℓ₂} where
+    instance pub coded {ℓ₃ ℓ₄ ℓ₅} :
+        ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃} ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄
+        {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+        ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄
+        ⦃atV2P2 : AddTorsor V2 P2⦄
+        → Coded (AffineMap k V1 P1 V2 P2)
+    coded = hlevel (codes, LinearMap.coded)
 
-pub mod AffineEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-    instance pub coded : Coded (AffineEquiv k P₁ P₂ V₁ V₂)
-    coded = hlevel (codes, Equiv.coded, LinearEquiv.coded)
+    abbrev pub mk {ℓ₃ ℓ₄ ℓ₅} :
+        {P1 : Type ℓ₃} {V2 : Type ℓ₄} {P2 : Type ℓ₅} ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ (to_fun : P1 → P2)
+        (linear : V1 →ₗ⟨ k ⟩ V2)
+        (map_vadd' : (p : P1) (v : V1) → to_fun (v +ᵥ p) ≐ ⟦ linear ⟧ v +ᵥ to_fun p)
+        → AffineMap k V1 P1 V2 P2
+    mk to_fun linear map_vadd' = record { to_fun = to_fun; linear = linear; map_vadd'' = map_vadd' }
 
-    abbrev pub mk :
-        (to_equiv : P₁ ≃ P₂) (linear : V₁ ≃ₗ⟨ k ⟩ V₂)
-        (map_vadd' : (p : P₁) (v : V₁) → ⟦ to_equiv ⟧ (v +ᵥ p) ≐ ⟦ linear ⟧ v +ᵥ ⟦ to_equiv ⟧ p)
-        → AffineEquiv k P₁ P₂ V₁ V₂
-    mk to_equiv linear map_vadd' = record {
-      to_equiv = to_equiv;
-      linear = linear;
-      map_vadd'' = map_vadd';
-    }
+pub from AffineMap use coded as AffineMap-coded
 
-pub from AffineEquiv use coded as AffineEquiv-coded
-
-infix 0 ◌≃ᵃ⟨◌，◌，◌⟩◌
-abbrev pub ◌≃ᵃ⟨◌，◌，◌⟩◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    (P : Type ℓ₁) ⦃cP : Coded P⦄ (k : Type ℓ₂) ⦃rk : Ring k⦄ (V : Type ℓ₃) ⦃cV : Coded V⦄
-    ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ (W : Type ℓ₄) ⦃cW : Coded W⦄
-    ⦃gW : AddCommGroup W⦄ ⦃modkW : Module k W⦄ (Q : Type ℓ₅) ⦃cQ : Coded Q⦄ ⦃atWQ : AddTorsor W Q⦄
+infixr 0 ◌→ᵃ⟨◌，◌，◌⟩◌
+abbrev pub ◌→ᵃ⟨◌，◌，◌⟩◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    (P : Type ℓ₁) (k : Type ℓ₂) ⦃rk : Ring k⦄ (V : Type ℓ₃) ⦃gV : AddCommGroup V⦄
+    ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ (W : Type ℓ₄) ⦃gW : AddCommGroup W⦄
+    ⦃modkW : Module k W⦄ (Q : Type ℓ₅) ⦃atWQ : AddTorsor W Q⦄
     → Type (ℓ₁ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅)
-◌≃ᵃ⟨◌，◌，◌⟩◌ P k V W Q = AffineEquiv k P Q V W
+◌→ᵃ⟨◌，◌，◌⟩◌ P k V W Q = AffineMap k V P W Q
 
-pub mod AffineEquiv where
+abbrev pub AffineMap-to_fun {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {k : Type ℓ₁} {V1 : Type ℓ₂} {P1 : Type ℓ₃} {V2 : Type ℓ₄} {P2 : Type ℓ₅} ⦃rk : Ring k⦄
+    ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+    ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+    (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+    → P1
+    → P2
+AffineMap-to_fun f a = f.to_fun a
+
+pub mod AffineMap where
   pub map-vadd' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄
-      {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (p : P₁)
-      (v : V₁)
-      → ⟦ e.to_equiv ⟧ (v +ᵥ p) ≡ ⟦ e.linear ⟧ v +ᵥ ⟦ e.to_equiv ⟧ p
-  map-vadd' e p v = out_eq ((enc e.map_vadd'') ⬝ p ⬝ v)
+      {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃} ⦃cP1 : Coded P1⦄
+      {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p : P1) (v : V1)
+      → f.to_fun (v +ᵥ p) ≡ ⟦ f.linear ⟧ v +ᵥ f.to_fun p
+  map-vadd' f p v = out_eq (f.map_vadd'' p v)
 
-  -- Reinterpret an `AffineEquiv` as an `AffineMap`.
-  unfoldable pub to_affine_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {k : Type ℓ₁} {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄}
-      ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄
-      ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
-      → P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂
-  to_affine_map e = record {
-    to_fun = e.to_equiv.0;
-    linear = e.linear.to_linear_map;
-    map_vadd'' = unfold DFunLike.coe in e.map_vadd'';
-  }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-    pub to_affine_map-mk :
-        (f : P₁ ≃ P₂) (f' : V₁ ≃ₗ⟨ k ⟩ V₂)
-        (h : (p : P₁) (v : V₁) → ⟦ f ⟧ (v +ᵥ p) ≐ ⟦ f' ⟧ v +ᵥ ⟦ f ⟧ p)
-        → to_affine_map (record { to_equiv = f; linear = f'; map_vadd'' = h })
-          ≡ AffineMap.mk ⟦ f ⟧ f'.to_linear_map unfold DFunLike.coe in h
-    unfolding to_affine_map DFunLike.coe
-    to_affine_map-mk f f' h = mathlib.Prelude.Base.refl
-
-    pub linear-to_affine_map :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → (to_affine_map e).linear ≡ e.linear.to_linear_map
-    unfolding to_affine_map
-    linear-to_affine_map e = mathlib.Prelude.Base.refl
-
-    pub to_affine_map-Injective :
-        Injective (to_affine_map {k = k} {P₁ = P₁} {P₂ = P₂} {V₁ = V₁} {V₂ = V₂})
-    unfolding to_affine_map DFunLike.coe
-    to_affine_map-Injective = Injective.fold λ a b H.
-        let e : a.to_equiv ≡ b.to_equiv =
-          (DFunLike.coe-fn-eq {F = P₁ ≃ P₂}).0 (ap (λ f. f.to_fun) H) in
-        let l : a.linear ≡ b.linear = LinearEquiv.to_linear_map_inj.0 (ap (λ f. f.linear) H) in
-        λ i. record a {
-          to_equiv = e i;
-          linear = l i;
-          map_vadd'' = rw (back e i, back l i) a.map_vadd'';
+  pub fun_like-coe-Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (k : Type ℓ₁) ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ (P1 : Type ℓ₃) ⦃cP1 : Coded P1⦄
+      {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ (P2 : Type ℓ₅) ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      → Injective λ (a : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2). a.to_fun
+  fun_like-coe-Injective k P1 P2 ⦃atV1P1⦄ = Injective.fold λ x x' h.
+      nonempty_elim atV1P1.nonempty λ p.
+        let e : x.linear ≡ x'.linear =
+          LinearMap.ext
+            λ v. vadd_right_cancel (x.to_fun p) (rw (← map-vadd' x p v, h, ← map-vadd' x' p v)) in
+        λ i. record {
+          to_fun = h i;
+          linear = e i;
+          map_vadd'' = rw (back h i, back e i) x.map_vadd'';
         }
 
-    pub to_affine_map_inj :
-        {e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} → to_affine_map e ≡ to_affine_map e' ↔ e ≡ e'
-    to_affine_map_inj = Injective.eq_iff to_affine_map-Injective
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-    pub equiv_like-left_inv :
-        (f : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → LeftInverse (Equiv.inv_fun f.to_equiv) f.to_equiv.0
-    equiv_like-left_inv f = equiv_left f.to_equiv
-
-    pub equiv_like-right_inv :
-        (f : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → RightInverse (Equiv.inv_fun f.to_equiv) f.to_equiv.0
-    equiv_like-right_inv f = equiv_right f.to_equiv
-
-  instance abbrev pub equiv_like {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄
-      {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      → EquivLike (P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) P₁ P₂
-  equiv_like {k} {P₁} {P₂} {V₁} {V₂} = record {
-    coe' = λ f. f.to_equiv.0;
-    inv = λ f. Equiv.inv_fun f.to_equiv;
-    left_inv' = equiv_like-left_inv;
-    right_inv' = equiv_like-right_inv;
-    coe_injective'' =
-        unfold to_affine_map in
-        λ x x' h _. in_eq (
-          Injective.unfold (to_affine_map-Injective {k = k} {P₁ = P₁} {P₂ = P₂} {V₁ = V₁} {V₂ = V₂})
-            x x'
-            (Injective.unfold (AffineMap.fun_like k {V1 = V₁} P₁ {V2 = V₂} P₂).coe_injective' _ _
-              h));
+  instance abbrev pub fun_like {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (k : Type ℓ₁) ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ (P1 : Type ℓ₃) ⦃cP1 : Coded P1⦄
+      {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ (P2 : Type ℓ₅) ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      → FunLike (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) P1 P2
+  fun_like k P1 P2 = record {
+    coe' = λ a. a.to_fun;
+    coe_injective' = fun_like-coe-Injective k P1 P2;
   }
 
-pub from AffineEquiv use equiv_like as AffineEquiv-equiv_like
+pub from AffineMap use fun_like as AffineMap-fun_like
 
-abbrev pub ⟦◌⟧ᵃᵉ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} {cP₁ : Coded P₁} {P₂ : Type ℓ₃} {cP₂ : Coded P₂}
-    {V₁ : Type ℓ₄} {cV₁ : Coded V₁} {V₂ : Type ℓ₅} {cV₂ : Coded V₂} {rk : Ring k}
-    {gV₁ : AddCommGroup V₁} {gV₂ : AddCommGroup V₂}
-    {modkV₁ : let instance irk = rk in let instance igV₁ = gV₁ in Module k V₁}
-    {modkV₂ : let instance irk = rk in let instance igV₂ = gV₂ in Module k V₂}
-    {atV₁P₁ : AddTorsor V₁ P₁ ⦃gG = gV₁.to_add_group⦄}
-    {atV₂P₂ : AddTorsor V₂ P₂ ⦃gG = gV₂.to_add_group⦄}
-    (e : ◌≃ᵃ⟨◌，◌，◌⟩◌ P₁ ⦃cP = cP₁⦄ k ⦃rk = rk⦄ V₁ ⦃cV = cV₁⦄ ⦃gV = gV₁⦄ ⦃modkV = modkV₁⦄
-      ⦃atVP = atV₁P₁⦄ V₂ ⦃cW = cV₂⦄ ⦃gW = gV₂⦄ ⦃modkW = modkV₂⦄ P₂ ⦃cQ = cP₂⦄ ⦃atWQ = atV₂P₂⦄)
-    → P₁
-    → P₂
-⟦◌⟧ᵃᵉ {cP₁} {P₂} {cP₂} {cV₁} {cV₂} {rk} {gV₁} {gV₂} {modkV₁} {modkV₂} {atV₁P₁} {atV₂P₂} e a =
-    let instance irk = rk in
-    let instance igV₁ = gV₁ in
-    let instance igV₂ = gV₂ in
-    let instance ccP₁ = cP₁ in
-    let instance ccP₂ = cP₂ in
-    let instance ccV₁ = cV₁ in
-    let instance ccV₂ = cV₂ in
-    let instance imodkV₁ = modkV₁ in
-    let instance imodkV₂ = modkV₂ in
-    let instance iatV₁P₁ = atV₁P₁ in let instance iatV₂P₂ = atV₂P₂ in DFunLike.coe {β = λ _. P₂} e a
+pub mod LinearMap where
+  -- Reinterpret a linear map as an affine map.
+  unfoldable pub to_affine_map {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {V₁ : Type κ} ⦃cV₁ : Coded V₁⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+      ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
+      ⦃modkV₂ : Module k V₂⦄ (f : V₁ →ₗ⟨ k ⟩ V₂)
+      → V₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ V₂
+  to_affine_map f = record { to_fun = ⟦ f ⟧; linear = f; map_vadd'' = λ p v. in_eq (map-add f v p) }
 
-pub mod AffineEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-    pub map-vadd : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (p : P₁) (v : V₁)
-        → ⟦ e ⟧ᵃᵉ (v +ᵥ p) ≡ ⟦ e.linear ⟧ v +ᵥ ⟦ e ⟧ᵃᵉ p
-    unfolding DFunLike.coe
-    map-vadd e p v = simp map-vadd'
+abbrev pub ⟦◌⟧ᵃ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P : Type ℓ₃} ⦃cP : Coded P⦄
+    {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ {rk : Ring k}
+    {gV1 : AddCommGroup V1}
+    {modkV1 : let instance irk = rk in let instance igV1 = gV1 in Module k V1}
+    {atV1P : AddTorsor V1 P ⦃gG = gV1.to_add_group⦄} {gV2 : AddCommGroup V2}
+    {modkV2 : let instance irk = rk in let instance igV2 = gV2 in Module k V2}
+    {atV2Q : AddTorsor V2 Q ⦃gG = gV2.to_add_group⦄}
+    (f : ◌→ᵃ⟨◌，◌，◌⟩◌ P k ⦃rk = rk⦄ V1 ⦃gV = gV1⦄ ⦃modkV = modkV1⦄ ⦃atVP = atV1P⦄ V2 ⦃gW = gV2⦄
+      ⦃modkW = modkV2⦄ Q ⦃atWQ = atV2Q⦄)
+    → P
+    → Q
+⟦◌⟧ᵃ {Q} f a = DFunLike.coe {β = λ _. Q} f a
 
-    pub coe-to_equiv : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → ⟦ e.to_equiv ⟧ ≡ ⟦ e ⟧ᵃᵉ
-    unfolding DFunLike.coe
-    coe-to_equiv e = mathlib.Prelude.Base.refl
+pub mod LinearMap where
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V₁ : Type κ} ⦃cV₁ : Coded V₁⦄ {V₂ : Type μ}
+      ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
+      ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄ (f : V₁ →ₗ⟨ k ⟩ V₂) where
+    pub coe-to_affine_map : ⟦ to_affine_map f ⟧ᵃ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe to_affine_map
+    coe-to_affine_map = refl
 
-    pub coe-to_affine_map : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → ⟦ to_affine_map e ⟧ᵃ ≡ ⟦ e ⟧ᵃᵉ
-    unfolding to_affine_map DFunLike.coe
-    coe-to_affine_map e = mathlib.Prelude.Base.refl
-
-    pub coe-coe : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → ⟦ to_affine_map e ⟧ᵃ ≡ ⟦ e ⟧ᵃᵉ
-    unfolding to_affine_map DFunLike.coe
-    coe-coe e = mathlib.Prelude.Base.refl
-
-    pub coe-linear :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → (to_affine_map e).linear ≡ e.linear.to_linear_map
+    pub to_affine_map-linear : (to_affine_map f).linear ≡ f
     unfolding to_affine_map
-    coe-linear e = mathlib.Prelude.Base.refl
+    to_affine_map-linear = refl
 
-    pub ext : {e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (h : (x : P₁) → ⟦ e ⟧ᵃᵉ x ≡ ⟦ e' ⟧ᵃᵉ x) → e ≡ e'
-    ext {e} {e'} h = DFunLike.ext e e' h
+pub mod AffineMap where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ where
+    -- Constructing an affine map and taking its underlying function produces the same map.
+    pub coe-mk :
+        (f : P1 → P2) (linear : V1 →ₗ⟨ k ⟩ V2)
+        (add : (p : P1) (v : V1) → f (v +ᵥ p) ≐ ⟦ linear ⟧ v +ᵥ f p)
+        → ⟦ mk f linear add ⟧ᵃ ≡ f
+    unfolding DFunLike.coe
+    coe-mk f linear add = refl
 
-    pub ext_iff : {e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} → e ≡ e' ↔ ((x : P₁) → ⟦ e ⟧ᵃᵉ x ≡ ⟦ e' ⟧ᵃᵉ x)
-    ext_iff = (λ p x. ap (λ z. DFunLike.coe z x) p, ext)
+    -- `to_fun` is the same as the underlying function `⟦ f ⟧ᵃ`.
+    pub to_fun-eq-coe : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → f.to_fun ≡ ⟦ f ⟧ᵃ
+    unfolding DFunLike.coe
+    to_fun-eq-coe f = refl
+
+    -- An affine map on the result of adding a vector to a point produces
+    -- the same result as the linear map applied to that vector, added to the
+    -- affine map applied to that point.
+    pub map-vadd : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p : P1) (v : V1)
+        → ⟦ f ⟧ᵃ (v +ᵥ p) ≡ ⟦ f.linear ⟧ v +ᵥ ⟦ f ⟧ᵃ p
+    unfolding DFunLike.coe
+    map-vadd f p v = simp map-vadd'
+
+    -- The linear map on the result of subtracting two points is the
+    -- result of subtracting the result of the affine map on those two
+    -- points.
+    pub linear_apply_vsub : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p1 p2 : P1)
+        → ⟦ f.linear ⟧ (p1 -ᵥ p2) ≡ ⟦ f ⟧ᵃ p1 -ᵥ ⟦ f ⟧ᵃ p2
+    linear_apply_vsub f p1 p2 =
+        sym (vadd-vsub (⟦ f.linear ⟧ (p1 -ᵥ p2)) (⟦ f ⟧ᵃ p2))
+        ∙ ap (λ z. z -ᵥ DFunLike.coe f p2)
+            (sym (map-vadd f p2 (p1 -ᵥ p2)) ∙ ap (DFunLike.coe f) (vsub-vadd {G = V1} p1 p2))
+
+    -- Two affine maps are equal if they have the same underlying function.
+    pub ext : {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2} (h : (p : P1) → ⟦ f ⟧ᵃ p ≡ ⟦ g ⟧ᵃ p) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
+
+    pub ext_iff : {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2} → f ≡ g ↔ ((p : P1) → ⟦ f ⟧ᵃ p ≡ ⟦ g ⟧ᵃ p)
+    ext_iff = (λ e p. ap (λ h. ⟦ h ⟧ᵃ p) e, ext)
 
     pub coe_fn-Injective :
-        Injective (DFunLike.coe {F = P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} {α = P₁} {β = λ _. P₂})
+        Injective (DFunLike.coe {F = P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2} {α = P1} {β = λ _. P2})
     coe_fn-Injective = DFunLike.coe-Injective
 
-    pub coe_fn_inj : {e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} → ⟦ e ⟧ᵃᵉ ≡ ⟦ e' ⟧ᵃᵉ ↔ e ≡ e'
-    coe_fn_inj = DFunLike.coe-fn-eq
+    pub congr_arg : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) {x y : P1} (h : x ≡ y) → ⟦ f ⟧ᵃ x ≡ ⟦ f ⟧ᵃ y
+    congr_arg f h = search
 
-    pub to_equiv-Injective : Injective λ (a : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂). a.to_equiv
-    unfolding DFunLike.coe
-    to_equiv-Injective = Injective.fold λ a b H. ext (Equiv.ext_iff.0 H)
+    pub congr_fun : {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2} (h : f ≡ g) (x : P1) → ⟦ f ⟧ᵃ x ≡ ⟦ g ⟧ᵃ x
+    congr_fun h x = search
 
-    pub to_equiv_inj : {e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} → e.to_equiv ≡ e'.to_equiv ↔ e ≡ e'
-    to_equiv_inj = Injective.eq_iff to_equiv-Injective
+    -- Two affine maps are equal if they have equal linear maps and are equal at some point.
+    pub ext_linear :
+        {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2} (h₁ : f.linear ≡ g.linear) {p : P1}
+        (h₂ : ⟦ f ⟧ᵃ p ≡ ⟦ g ⟧ᵃ p)
+        → f ≡ g
+    ext_linear {f} {g} h₁ {p} h₂ = ext λ q. vsub_left_cancel_iff.0 (
+        rw h₂ at
+          (sym (linear_apply_vsub f q p) ∙ ap (λ L. ⟦ L ⟧ (q -ᵥ p)) h₁ ∙ linear_apply_vsub g q p))
 
-    pub coe-mk :
-        (e : P₁ ≃ P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂)
-        (h : (p : P₁) (v : V₁) → ⟦ e ⟧ (v +ᵥ p) ≐ ⟦ e' ⟧ v +ᵥ ⟦ e ⟧ p)
-        → ⟦ mk e e' h ⟧ᵃᵉ ≡ ⟦ e ⟧
-    unfolding DFunLike.coe
-    coe-mk e e' h = mathlib.Prelude.Base.refl
+    -- Two affine maps are equal if they have equal linear maps and are equal at some point.
+    pub ext_linear_iff : {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2}
+        → f ≡ g ↔ f.linear ≡ g.linear × ∃ λ (p : P1). ⟦ f ⟧ᵃ p ≡ ⟦ g ⟧ᵃ p
+    ext_linear_iff =
+        (λ h. (ap AffineMap.linear h,
+            nonempty_elim (AddTorsor-nonempty {G = V1}) λ x. ∣ (x, ap (λ m. ⟦ m ⟧ᵃ x) h) ∣₁),
+          λ h. obtain h.1 λ p. ext_linear h.0)
 
-    pub mk'-left_inv :
-        (e : P₁ → P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂) (p : P₁)
-        (h : (p' : P₁) → e p' ≐ ⟦ e' ⟧ (p' -ᵥ⟨ V₁ ⟩ p) +ᵥ e p) (p' : P₁)
-        → ⟦ LinearEquiv.symm e' ⟧ (e p' -ᵥ⟨ V₂ ⟩ e p) +ᵥ p ≐ p'
-    mk'-left_inv e e' p h =
-        λ p'. in_eq (simp (out_eq (h p'), vadd-vsub, LinearEquiv.symm_apply_apply, vsub-vadd))
-
-    pub mk'-right_inv :
-        (e : P₁ → P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂) (p : P₁)
-        (h : (p' : P₁) → e p' ≐ ⟦ e' ⟧ (p' -ᵥ⟨ V₁ ⟩ p) +ᵥ e p) (q' : P₂)
-        → e (⟦ LinearEquiv.symm e' ⟧ (q' -ᵥ⟨ V₂ ⟩ e p) +ᵥ p) ≐ q'
-    mk'-right_inv e e' p h = λ q'. in_eq (
-        simp (out_eq (h (⟦ LinearEquiv.symm e' ⟧ (q' -ᵥ⟨ V₂ ⟩ e p) +ᵥ p)), vadd-vsub,
-          LinearEquiv.apply_symm_apply, vsub-vadd))
-
-    -- Construct an affine equivalence by verifying the relation between the map and its linear part
-    -- at one base point. Namely, this function takes a map `e : P₁ → P₂`, a linear equivalence
-    -- `e' : V₁ ≃ₗ⟨ k ⟩ V₂`, and a point `p` such that for any other point `p'` we have
-    -- `e p' ≡ e' (p' -ᵥ p) +ᵥ e p`.
-    unfoldable pub mk' :
-        (e : P₁ → P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂) (p : P₁) (h : (p' : P₁) → e p' ≐ ⟦ e' ⟧ (p' -ᵥ p) +ᵥ e p)
-        → P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂
-    mk' e e' p h = record {
-      to_equiv =
-          Equiv.mk e (λ q'. ⟦ LinearEquiv.symm e' ⟧ (q' -ᵥ⟨ V₂ ⟩ e p) +ᵥ p)
-            (in_all (mk'-left_inv e e' p h)) (in_all (mk'-right_inv e e' p h));
-      linear = e';
-      map_vadd'' = λ p' v. in_eq (
-          simp (Equiv.coe-fn-mk, out_eq (h (v +ᵥ p')), vadd-vsub_assoc, map-add, out_eq (h p'),
-            vadd-vadd));
-    }
-
-    pub coe-mk' :
-        (e : P₁ ≃ P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂) (p : P₁)
-        (h : (p' : P₁) → ⟦ e ⟧ p' ≐ ⟦ e' ⟧ (p' -ᵥ p) +ᵥ ⟦ e ⟧ p)
-        → ⟦ mk' ⟦ e ⟧ e' p h ⟧ᵃᵉ ≡ ⟦ e ⟧
-    unfolding mk' DFunLike.coe
-    coe-mk' e e' p h = mathlib.Prelude.Base.refl
-
-    pub linear-mk' :
-        (e : P₁ ≃ P₂) (e' : V₁ ≃ₗ⟨ k ⟩ V₂) (p : P₁)
-        (h : (p' : P₁) → ⟦ e ⟧ p' ≐ ⟦ e' ⟧ (p' -ᵥ p) +ᵥ ⟦ e ⟧ p)
-        → (mk' ⟦ e ⟧ e' p h).linear ≡ e'
-    unfolding mk'
-    linear-mk' e e' p h = mathlib.Prelude.Base.refl
-
-    pub symm-map-vadd' : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (p : P₂) (v : V₂)
-        → ⟦ Equiv.symm e.to_equiv ⟧ (v +ᵥ p)
-          ≐ ⟦ LinearEquiv.symm e.linear ⟧ v +ᵥ ⟦ Equiv.symm e.to_equiv ⟧ p
-    symm-map-vadd' e = λ _ _. in_eq (
-        ↔_mp (Equiv.eq_symm_apply (Equiv.symm e.to_equiv)) (
-          rw (Equiv.symm_symm e.to_equiv, map-vadd', LinearEquiv.apply_symm_apply,
-            Equiv.apply_symm_apply)))
-
-    -- Inverse of an affine equivalence as an affine equivalence.
-    unfoldable pub symm : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → P₂ ≃ᵃ⟨ k ， V₂ ， V₁ ⟩ P₁
-    symm e =
-        let x : P₂ ≃ P₁ = Equiv.symm e.to_equiv in
-        record { to_equiv = x; linear = LinearEquiv.symm e.linear; map_vadd'' = symm-map-vadd' e }
-
-    pub to_equiv_symm : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → (symm e).to_equiv ≡ Equiv.symm e.to_equiv
-    unfolding symm
-    to_equiv_symm e = mathlib.Prelude.Base.refl
-
-    pub coe_symm_to_equiv : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → ⟦ Equiv.symm e.to_equiv ⟧ ≡ ⟦ symm e ⟧ᵃᵉ
-    unfolding symm DFunLike.coe
-    coe_symm_to_equiv e = mathlib.Prelude.Base.refl
-
-    pub linear_symm : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → (symm e).linear ≡ LinearEquiv.symm e.linear
-    unfolding symm
-    linear_symm e = mathlib.Prelude.Base.refl
-
-    pub bijective : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → Bijective ⟦ e ⟧ᵃᵉ
-    unfolding Bijectiveᵖ DFunLike.coe
-    bijective e = grind Equiv.bijective
-
-    pub surjective : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → Surjective ⟦ e ⟧ᵃᵉ
-    unfolding DFunLike.coe Surjectiveᵖ
-    surjective e = of_true (simp Equiv.surjectiveᵖ)
-
-    pub surjectiveᵖ : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → Surjectiveᵖ ⟦ e ⟧ᵃᵉ ≡ ⊤ᵖ
-    surjectiveᵖ e = eq-true (surjective e)
-
-    pub injective : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → Injective ⟦ e ⟧ᵃᵉ
-    unfolding DFunLike.coe Injectiveᵖ
-    injective e = of_true (simp Equiv.injectiveᵖ)
-
-    -- Bijective affine maps are affine isomorphisms.
-    unfoldable pub of_bijective :
-        {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (hφ : Bijective ⟦ φ ⟧ᵃ) → P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂
-    of_bijective {φ} hφ = record {
-      to_equiv = Equiv.of_bijective ⟦ φ ⟧ᵃ hφ;
-      linear = LinearEquiv.of_bijective φ.linear ((AffineMap.linear-Bijective_iff φ).1 hφ);
+  mod _ {ℓ₁ ℓ₂ ℓ₃} (k : Type ℓ₁) ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ (P1 : Type ℓ₃) where
+    -- The constant function as an `AffineMap`.
+    unfoldable pub const {ℓ₄ ℓ₅} :
+        {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ (p : P2)
+        → P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2
+    const {V2} p = record {
+      to_fun = Function.const P1 p;
+      linear = 𝟘;
       map_vadd'' =
-          unfold DFunLike.coe Equiv.of_bijective LinearEquiv.of_bijective LinearEquiv.of_injective
-            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-            Submodule.subtype in
-          recode (AffineMap.map-vadd φ);
+          unfold DFunLike.coe Function.const in λ _ _. coe 1 0 (i. p ≐ zero-vadd V2 p i) in_refl;
     }
 
-    pub of_bijective_apply : {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (hφ : Bijective ⟦ φ ⟧ᵃ) (a : P₁)
-        → ⟦ of_bijective hφ ⟧ᵃᵉ a ≡ ⟦ φ ⟧ᵃ a
-    unfolding of_bijective DFunLike.coe Equiv.of_bijective
-    of_bijective_apply hφ a = mathlib.Prelude.Base.refl
+    mod _ {ℓ₄ ℓ₅} ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄
+        ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ (p : P2) where
+      pub coe-const : ⟦ const {V2 = V2} p ⟧ᵃ ≡ Function.const P1 p
+      unfolding const DFunLike.coe Function.const
+      coe-const = refl
 
-    pub linear-of_bijective : {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (hφ : Bijective ⟦ φ ⟧ᵃ)
-        → (of_bijective hφ).linear
-          ≡ LinearEquiv.of_bijective φ.linear ((AffineMap.linear-Bijective_iff φ).1 hφ)
-    unfolding of_bijective LinearEquiv.of_bijective
-    linear-of_bijective hφ = mathlib.Prelude.Base.refl
+      pub const_apply : (q : P1) → ⟦ const {V2 = V2} p ⟧ᵃ q ≡ p
+      unfolding const DFunLike.coe Function.const
+      const_apply q = refl
 
-    pub of_bijective-symm_eq : {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (hφ : Bijective ⟦ φ ⟧ᵃ)
-        → (symm (of_bijective hφ)).to_equiv ≡ Equiv.symm (Equiv.of_bijective ⟦ φ ⟧ᵃ hφ)
-    unfolding of_bijective symm Equiv.of_bijective
-    of_bijective-symm_eq hφ = mathlib.Prelude.Base.refl
+      pub const-linear : (const {V2 = V2} p).linear ≡ 𝟘
+      unfolding const
+      const-linear = refl
 
-    pub range-eq : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) → Set.range ⟦ e ⟧ᵃᵉ ≡ Set.univ
-    range-eq e = EquivLike.range-eq-univ _
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ where
+    mod _ {ℓ₅} {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ where
+      pub linear-eq-zero_iff_exists_const :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → f.linear ≡ 𝟘 ↔ ∃ λ (q : P2). f ≡ const k P1 q
+      linear-eq-zero_iff_exists_const f =
+          (λ h. ∣ (⟦ f ⟧ᵃ (Classical.arbitrary P1 ⦃h = AddTorsor-nonempty {G = V1}⦄),
+              ext λ p.
+                rw (coe-const k P1, Function.const_apply)
+                  (vsub-eq-zero_iff_eq.0 (
+                    sym (linear_apply_vsub f p _)
+                    ∙ ap (λ l. ⟦ l ⟧ (◌-ᵥ◌ p _)) h
+                    ∙ LinearMap.zero_apply _))) ∣₁,
+            λ h. obtain h λ q e. rw e (const-linear k P1 q))
 
-    pub apply_symm_apply : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (p : P₂) → ⟦ e ⟧ᵃᵉ (⟦ symm e ⟧ᵃᵉ p) ≡ p
-    unfolding symm DFunLike.coe
-    apply_symm_apply e p = simp Equiv.apply_symm_apply
+      instance pub nonempty : Nonempty (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+      nonempty = Nonempty.map (const k P1) (AddTorsor-nonempty {G = V2})
 
-    pub symm_apply_apply : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (p : P₁) → ⟦ symm e ⟧ᵃᵉ (⟦ e ⟧ᵃᵉ p) ≡ p
-    unfolding symm DFunLike.coe
-    symm_apply_apply e p = simp Equiv.symm_apply_apply
+      pub mk'-map-vadd' :
+          (f : P1 → P2) (f' : V1 →ₗ⟨ k ⟩ V2) (p : P1)
+          (h : (p' : P1) → f p' ≐ ⟦ f' ⟧ (p' -ᵥ p) +ᵥ f p) (p' : P1) (v : V1)
+          → f (v +ᵥ p') ≐ ⟦ f' ⟧ v +ᵥ f p'
+      mk'-map-vadd' f f' p h = λ p' v.
+          rw (out_eq {A = P2} (h (v +ᵥ p')), out_eq {A = P2} (h p'),
+              vadd-vsub_assoc {G = V1} {P = P1}, LinearMap.map-add, vadd-vadd {M = V2} {α = P2})
+            in_refl
 
-    pub symm_apply_eq :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {p₁ : P₂} {p₂ : P₁} → ⟦ symm e ⟧ᵃᵉ p₁ ≡ p₂ ↔ p₁ ≡ ⟦ e ⟧ᵃᵉ p₂
-    unfolding symm DFunLike.coe
-    symm_apply_eq e = simp Equiv.symm_apply_eq Iff.rfl
+      -- Construct an affine map by verifying the relation between the map and its linear part at
+      -- one base point. Namely, this function takes a map `f : P₁ → P₂`, a linear map
+      -- `f' : V₁ →ₗ⟨ k ⟩ V₂`, and a point `p` such that for any other point `p'` we have
+      -- `f p' ≡ f' (p' -ᵥ p) +ᵥ f p`.
+      unfoldable pub mk' :
+          (f : P1 → P2) (f' : V1 →ₗ⟨ k ⟩ V2) (p : P1)
+          (h : (p' : P1) → f p' ≐ ⟦ f' ⟧ (p' -ᵥ p) +ᵥ f p)
+          → P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2
+      mk' f f' p h = record { to_fun = f; linear = f'; map_vadd'' = mk'-map-vadd' f f' p h }
 
-    pub eq_symm_apply :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {p₁ : P₂} {p₂ : P₁} → p₂ ≡ ⟦ symm e ⟧ᵃᵉ p₁ ↔ ⟦ e ⟧ᵃᵉ p₂ ≡ p₁
-    unfolding symm DFunLike.coe
-    eq_symm_apply e = simp Equiv.eq_symm_apply Iff.rfl
+      pub coe-mk' :
+          (f : P1 → P2) (f' : V1 →ₗ⟨ k ⟩ V2) (p : P1)
+          (h : (p' : P1) → f p' ≐ ⟦ f' ⟧ (p' -ᵥ p) +ᵥ f p)
+          → ⟦ mk' f f' p h ⟧ᵃ ≡ f
+      unfolding mk' DFunLike.coe
+      coe-mk' f f' p h = refl
 
-    pub apply_eq_iff_eq :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {p₁ p₂ : P₁} → ⟦ e ⟧ᵃᵉ p₁ ≡ ⟦ e ⟧ᵃᵉ p₂ ↔ p₁ ≡ p₂
-    apply_eq_iff_eq e = EmbeddingLike.apply_eq_iff_eq _
+      pub mk'-linear :
+          (f : P1 → P2) (f' : V1 →ₗ⟨ k ⟩ V2) (p : P1)
+          (h : (p' : P1) → f p' ≐ ⟦ f' ⟧ (p' -ᵥ p) +ᵥ f p)
+          → (mk' f f' p h).linear ≡ f'
+      unfolding mk'
+      mk'-linear f f' p h = refl
 
-    pub image_symm : (f : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (s : Set P₂) → ⟦ symm f ⟧ᵃᵉ '' s ≡ ⟦ f ⟧ᵃᵉ ⁻¹' s
-    unfolding symm DFunLike.coe
-    image_symm f s = Equiv.image-eq-preimage_symm (symm f).to_equiv s
+    mod _ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ where
+      mod _ {ℓ₅} {R : Type ℓ₅} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRV2 : DistribMulAction R V2⦄
+          ⦃sck : SMulCommClass k R V2⦄ where
+        pub mul_action-map-vadd' : (c : R) (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (p : P1) (v : V1)
+            → (c • ⟦ f ⟧ᵃ) (v +ᵥ p) ≐ ⟦ c • f.linear ⟧ v +ᵥ (c • ⟦ f ⟧ᵃ) p
+        mul_action-map-vadd' c f _ _ =
+            simp (LinearMap.smul_apply ⦃modRM = modkV1⦄ ⦃scR₂ = sck⦄ _)
+              (in_eq (simp (map-vadd, smul-add {M = R} {A = V2} _)))
 
-  pub preimage_symm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄
-      {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (f : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
-      (s : Set P₁)
-      → ⟦ symm f ⟧ᵃᵉ ⁻¹' s ≡ ⟦ f ⟧ᵃᵉ '' s
-  unfolding symm DFunLike.coe
-  preimage_symm f s = sym (image_symm (symm f) s)
+        pub mul_action-mul-smul : (x x' : R) (x'' : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+            → mk ((x * x') • ⟦ x'' ⟧ᵃ) ((x * x') • x''.linear) (mul_action-map-vadd' (x * x') x'')
+              ≐ x
+                •⟨ record {
+                  smul = λ c f. record {
+                    to_fun = c • ⟦ f ⟧ᵃ;
+                    linear = c • f.linear;
+                    map_vadd'' = mul_action-map-vadd' c f;
+                  };
+                } ⟩
+                  (mk (x' • ⟦ x'' ⟧ᵃ) (x' • x''.linear) (mul_action-map-vadd' x' x''))
+        unfolding DFunLike.coe
+        mul_action-mul-smul x x' x'' = in_eq (ext λ x₃. mul-smul x x' (⟦ x'' ⟧ᵃ x₃))
 
-  -- Identity map as an `AffineEquiv`.
-  unfoldable pub refl {ℓ κ μ} :
-      (k : Type ℓ) (P₁ : Type κ) ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ} ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-      → P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁
-  refl k P₁ {V₁} = record {
-    to_equiv = Equiv.refl P₁;
-    linear = Root.LinearEquiv.refl k V₁;
-    map_vadd'' =
-        unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe Equiv.refl in
-        λ _ _. in_refl;
-  }
-
-  mod _ {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ (P₁ : Type κ) ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    pub coe_refl : ⟦ refl k P₁ {V₁ = V₁} ⟧ᵃᵉ ≡ id
-    unfolding refl DFunLike.coe Equiv.refl
-    coe_refl = mathlib.Prelude.Base.refl
-
-    pub coe_refl_to_AffineMap : to_affine_map (refl k P₁ {V₁ = V₁}) ≡ AffineMap.id k P₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl refl to_affine_map AffineMap.id
-        Equiv.refl
-    coe_refl_to_AffineMap = mathlib.Prelude.Base.refl
-
-    pub refl_apply : (x : P₁) → ⟦ refl k P₁ {V₁ = V₁} ⟧ᵃᵉ x ≡ x
-    unfolding refl DFunLike.coe Equiv.refl
-    refl_apply x = mathlib.Prelude.Base.refl
-
-    pub to_equiv_refl : (refl k P₁ {V₁ = V₁}).to_equiv ≡ Equiv.refl P₁
-    unfolding refl Equiv.refl
-    to_equiv_refl = mathlib.Prelude.Base.refl
-
-    pub linear_refl : (refl k P₁).linear ≡ Root.LinearEquiv.refl k V₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl refl
-    linear_refl = mathlib.Prelude.Base.refl
-
-    pub symm_refl : symm (refl k P₁ {V₁ = V₁}) ≡ refl k P₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl refl symm DFunLike.coe Equiv.refl
-    symm_refl = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄
-      {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ {V₁ : Type ℓ₅}
-      ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇} ⦃cV₃ : Coded V₃⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-      ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
-      (e' : P₂ ≃ᵃ⟨ k ， V₂ ， V₃ ⟩ P₃) where
-    -- Composition of two `AffineEquiv`alences, applied left to right.
-    unfoldable pub trans : P₁ ≃ᵃ⟨ k ， V₁ ， V₃ ⟩ P₃
-    trans =
-        let x : P₁ ≃ P₃ = Equiv.trans e.to_equiv e'.to_equiv in
-        record {
-          to_equiv = x;
-          linear = e.linear ≪≫ₗ e'.linear;
-          map_vadd'' =
-              unfold DFunLike.coe Equiv.trans LinearEquiv.trans in λ _ _. in_eq (simp map-vadd);
+        -- The space of affine maps to a module inherits an `R`-action from the action on its
+        -- codomain.
+        instance abbrev pub mul_action : MulAction R (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+        mul_action = record {
+          to_semigroup_action = record {
+            to_smul = record {
+              smul = λ c f. record {
+                to_fun = c • ⟦ f ⟧ᵃ;
+                linear = c • f.linear;
+                map_vadd'' = mul_action-map-vadd' c f;
+              };
+            };
+            mul_smul' = mul_action-mul-smul;
+          };
+          one_smul' = unfold DFunLike.coe in λ _. in_eq (ext λ _. one-smul R _);
         }
 
-    pub coe_trans : ⟦ trans ⟧ᵃᵉ ≡ ⟦ e' ⟧ᵃᵉ ∘ ⟦ e ⟧ᵃᵉ
-    unfolding trans DFunLike.coe Equiv.trans
-    coe_trans = mathlib.Prelude.Base.refl
+        pub coe-smul : (c : R) (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → ⟦ c • f ⟧ᵃ ≡ c • ⟦ f ⟧ᵃ
+        unfolding DFunLike.coe
+        coe-smul c f = refl
 
-    pub coe_trans_to_AffineMap :
-        to_affine_map trans ≡ AffineMap.comp (to_affine_map e') (to_affine_map e)
-    unfolding to_affine_map trans AffineMap.comp DFunLike.coe Equiv.trans LinearEquiv.trans
-    coe_trans_to_AffineMap = mathlib.Prelude.Base.refl
+        pub smul-linear : (t : R) (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → (t • f).linear ≡ t • f.linear
+        smul-linear t f = refl
 
-    pub trans_apply : (p : P₁) → ⟦ trans ⟧ᵃᵉ p ≡ ⟦ e' ⟧ᵃᵉ (⟦ e ⟧ᵃᵉ p)
-    unfolding trans DFunLike.coe Equiv.trans
-    trans_apply p = mathlib.Prelude.Base.refl
+      instance pub is_central_scalar {ℓ₅} :
+          {R : Type ℓ₅} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRV2 : DistribMulAction R V2⦄
+          ⦃sck : SMulCommClass k R V2⦄ ⦃actRV2' : DistribMulAction (R ᵐᵒᵖ) V2⦄
+          ⦃csRV2 : IsCentralScalar R V2⦄
+          → IsCentralScalar R (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      unfolding DFunLike.coe
+      is_central_scalar = IsCentralScalar.mk λ r x. in_eq (ext λ p. op-smul-eq-smul r (⟦ x ⟧ᵃ p))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ where
-    pub trans_assoc {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-        {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₅} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆}
-        ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄
-        {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄
-        ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄ ⦃gV₄ : AddCommGroup V₄⦄
-        ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄ ⦃modkV₄ : Module k V₄⦄
-        ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄
-        ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₂ ≃ᵃ⟨ k ， V₂ ， V₃ ⟩ P₃)
-        (e₃ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄)
-        → trans (trans e₁ e₂) e₃ ≡ trans e₁ (trans e₂ e₃)
-    unfolding trans DFunLike.coe Equiv.trans LinearEquiv.trans
-    trans_assoc e₁ e₂ e₃ = mathlib.Prelude.Base.refl
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ {P1 : Type μ} where
+    mod _ {ν} {V2 : Type ν} ⦃cV2 : Coded V2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃modkV2 : Module k V2⦄ where
+      pub has_zero-map_vadd : (p : P1) (v : V1)
+          → 𝟘 {α = P1 → V2} (v +ᵥ p) ≐ ⟦ 𝟘 {α = V1 →ₗ⟨ k ⟩ V2} ⟧ v +ᵥ 𝟘 {α = P1 → V2} p
+      unfolding DFunLike.coe
+      has_zero-map_vadd x x' = in_eq (sym (zero-vadd V2 (𝟘 {α = P1 → V2} (x' +ᵥ x))))
 
-    mod _ {ℓ₄ ℓ₅} {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-        ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) where
-      pub trans_refl : trans e (refl k P₂) ≡ e
-      unfolding refl trans DFunLike.coe Equiv.refl Equiv.trans
-      trans_refl = ext λ _. mathlib.Prelude.Base.refl
+      instance abbrev pub has_zero : Zero (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      has_zero = record { zero = record { to_fun = 𝟘; linear = 𝟘; map_vadd'' = has_zero-map_vadd } }
 
-      pub refl_trans : trans (refl k P₁) e ≡ e
-      unfolding refl trans DFunLike.coe Equiv.refl Equiv.trans
-      refl_trans = ext λ _. mathlib.Prelude.Base.refl
+    mod _ {ν} ⦃cP1 : Coded P1⦄ {V2 : Type ν} ⦃cV2 : Coded V2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃modkV2 : Module k V2⦄ where
+      pub has_add-map-vadd' : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (p : P1) (v : V1)
+          → (⟦ f ⟧ᵃ + ⟦ g ⟧ᵃ) (v +ᵥ p) ≐ ⟦ f.linear + g.linear ⟧ v +ᵥ (⟦ f ⟧ᵃ + ⟦ g ⟧ᵃ) p
+      has_add-map-vadd' f g p v = simp LinearMap.coe-add (
+          in_eq (
+            simp
+              (map-vadd, add-add-add_comm (⟦ f.linear ⟧ v) (⟦ f ⟧ᵃ p) (⟦ g.linear ⟧ v) (⟦ g ⟧ᵃ p))))
 
-      pub self_trans_symm : trans e (symm e) ≡ refl k P₁
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl refl symm trans DFunLike.coe
-          Equiv.refl Equiv.trans
-      self_trans_symm = ext (symm_apply_apply e)
+      instance abbrev pub has_add : Add (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      has_add = record {
+        add = λ f g. record {
+          to_fun = ⟦ f ⟧ᵃ + ⟦ g ⟧ᵃ;
+          linear = f.linear + g.linear;
+          map_vadd'' = has_add-map-vadd' f g;
+        };
+      }
 
-      pub symm_trans_self : trans (symm e) e ≡ refl k P₂
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl refl trans DFunLike.coe
-          Equiv.refl Equiv.trans
-      symm_trans_self = ext (apply_symm_apply e)
+      pub has_sub-map-vadd' : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (p : P1) (v : V1)
+          → (⟦ f ⟧ᵃ - ⟦ g ⟧ᵃ) (v +ᵥ p) ≐ ⟦ f.linear - g.linear ⟧ v +ᵥ (⟦ f ⟧ᵃ - ⟦ g ⟧ᵃ) p
+      has_sub-map-vadd' f g _ _ =
+          in_eq (simp (map-vadd, LinearMap.sub_apply, sub-add-sub_comm {α = V2} _))
 
-      pub apply_line_map : (a b : P₁) (c : k)
-          → ⟦ e ⟧ᵃᵉ (⟦ AffineMap.line_map {V1 = V₁} a b ⟧ᵃ c)
-            ≡ ⟦ AffineMap.line_map {V1 = V₂} (⟦ e ⟧ᵃᵉ a) (⟦ e ⟧ᵃᵉ b) ⟧ᵃ c
-      unfolding to_affine_map DFunLike.coe
-      apply_line_map a b c = AffineMap.apply_line_map (to_affine_map e) a b c
+      instance abbrev pub has_sub : Sub (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      has_sub = record {
+        sub = λ f g. record {
+          to_fun = ⟦ f ⟧ᵃ - ⟦ g ⟧ᵃ;
+          linear = f.linear - g.linear;
+          map_vadd'' = has_sub-map-vadd' f g;
+        };
+      }
 
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {P₁ : Type κ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    pub group-mul_assoc :
-        (a b c : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → trans c (trans b a) ≐ trans (trans c b) a
-    unfolding trans DFunLike.coe Equiv.trans LinearEquiv.trans
-    group-mul_assoc x x' x'' = in_eq (trans_assoc x'' x' x)
+      pub has_neg-map-vadd' : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (p : P1) (v : V1)
+          → (- ⟦ f ⟧ᵃ) (v +ᵥ p) ≐ ⟦ - f.linear ⟧ v +ᵥ (- ⟦ f ⟧ᵃ) p
+      has_neg-map-vadd' f p v = simp LinearMap.neg_apply (
+          in_eq (simp (map-vadd, neg-add_rev {G = V2} _, add_comm (- ⟦ f ⟧ᵃ p) (- ⟦ f.linear ⟧ v))))
 
-    instance abbrev pub group : Group (P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁)
-    group =
-        Group.of_defaults ⦃oneG = record { one = refl k P₁ }⦄
-          ⦃mulG = record { mul = λ e e'. trans e' e }⦄ group-mul_assoc
-          (recode (trans_refl {k = k} {P₁ = P₁} {P₂ = P₁} {V₁ = V₁} {V₂ = V₁}))
-          (recode (refl_trans {k = k} {P₁ = P₁} {P₂ = P₁} {V₁ = V₁} {V₂ = V₁}))
-          ⦃invG = record { inv = symm }⦄
-          (recode (self_trans_symm {k = k} {P₁ = P₁} {P₂ = P₁} {V₁ = V₁} {V₂ = V₁}))
+      instance abbrev pub has_neg : Neg (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      has_neg = record {
+        neg = λ f. record {
+          to_fun = - ⟦ f ⟧ᵃ;
+          linear = - f.linear;
+          map_vadd'' = has_neg-map-vadd' f;
+        };
+      }
 
-    pub one_def : 𝟙 {α = P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁} ≡ refl k P₁
-    one_def = Root.refl
+      pub coe-zero : ⟦ 𝟘 {α = P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2} ⟧ᵃ ≡ 𝟘
+      unfolding DFunLike.coe
+      coe-zero = refl
 
-    pub coe-one : ⟦ 𝟙 {α = P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁} ⟧ᵃᵉ ≡ id
-    unfolding refl DFunLike.coe Equiv.refl
-    coe-one = mathlib.Prelude.Base.refl
+      pub coe-add : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → ⟦ f + g ⟧ᵃ ≡ ⟦ f ⟧ᵃ + ⟦ g ⟧ᵃ
+      unfolding DFunLike.coe
+      coe-add f g = refl
 
-    pub mul_def : (e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → e * e' ≡ trans e' e
-    mul_def e e' = Root.refl
+      pub coe-neg : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → ⟦ - f ⟧ᵃ ≡ - ⟦ f ⟧ᵃ
+      unfolding DFunLike.coe
+      coe-neg f = refl
 
-    pub coe-mul : (e e' : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → ⟦ e * e' ⟧ᵃᵉ ≡ ⟦ e ⟧ᵃᵉ ∘ ⟦ e' ⟧ᵃᵉ
-    unfolding trans DFunLike.coe Equiv.trans
-    coe-mul e e' = mathlib.Prelude.Base.refl
+      pub coe-sub : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → ⟦ f - g ⟧ᵃ ≡ ⟦ f ⟧ᵃ - ⟦ g ⟧ᵃ
+      unfolding DFunLike.coe
+      coe-sub f g = refl
 
-    pub inv_def : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → e ⁻¹ ≡ symm e
-    inv_def e = Root.refl
+      pub zero-linear : (𝟘 {α = P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2}).linear ≡ 𝟘
+      zero-linear = refl
 
-    -- `linear` on automorphisms is a `MonoidHom`.
-    unfoldable pub linear_hom : (P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) →* (V₁ ≃ₗ⟨ k ⟩ V₁)
-    unfolding refl trans
+      pub add-linear : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → (f + g).linear ≡ f.linear + g.linear
+      add-linear f g = refl
+
+      pub sub-linear : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → (f - g).linear ≡ f.linear - g.linear
+      sub-linear f g = refl
+
+      pub neg-linear : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → (- f).linear ≡ - f.linear
+      neg-linear f = refl
+
+      -- The set of affine maps to a vector space is an additive commutative group.
+      instance abbrev pub add_comm_group : AddCommGroup (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+      add_comm_group =
+          Injective.add_comm_group {M₂ = P1 → V2} (DFunLike.coe {β = λ _. V2}) coe_fn-Injective
+            (in_eq coe-zero) (recode coe-add) (recode coe-neg) (recode coe-sub)
+            (λ x x'. in_eq (coe-smul x' x)) λ x x'. in_eq (coe-smul x' x)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ where
+    -- The space of affine maps from `P1` to `P2` is an affine space over the space of affine maps
+    -- from `P1` to the vector space `V2` corresponding to `P2`.
+    instance abbrev pub add_torsor : AddTorsor (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+    add_torsor = record {
+      to_add_action = record {
+        to_add_semigroup_action = record {
+          to_vadd = record {
+            vadd = λ f g. record {
+              to_fun = λ p. ⟦ f ⟧ᵃ p +ᵥ ⟦ g ⟧ᵃ p;
+              linear = f.linear + g.linear;
+              map_vadd'' =
+                  unfold law in
+                  λ p v. in_eq (
+                    rw (map-vadd f p v, map-vadd g p v, LinearMap.add_apply f.linear g.linear v,
+                      vadd-vadd, vadd-vadd, vadd-eq-add, vadd-eq-add, vadd-eq-add, add_right_comm));
+            };
+          };
+          add_vadd' =
+              unfold DFunLike.coe in
+              λ f₁ f₂ f₃. in_eq (ext λ p. add-vadd (⟦ f₁ ⟧ᵃ p) (⟦ f₂ ⟧ᵃ p) (⟦ f₃ ⟧ᵃ p));
+        };
+        zero_vadd' = unfold DFunLike.coe in λ f. in_eq (ext λ p. zero-vadd V2 (⟦ f ⟧ᵃ p));
+      };
+      to_vsub = record {
+        vsub = λ f g. record {
+          to_fun = λ p. ⟦ f ⟧ᵃ p -ᵥ ⟦ g ⟧ᵃ p;
+          linear = f.linear - g.linear;
+          map_vadd'' =
+              unfold law in
+              λ p v. in_eq (
+                rw (map-vadd f p v, map-vadd g p v, LinearMap.sub_apply f.linear g.linear v,
+                  vsub-vadd-eq-vsub-sub, vadd-vsub_assoc, vadd-eq-add,
+                  sub-add-eq-add-sub (⟦ f.linear ⟧ v) (⟦ g.linear ⟧ v) (⟦ f ⟧ᵃ p -ᵥ ⟦ g ⟧ᵃ p)));
+        };
+      };
+      nonempty = nonempty;
+      vsub_vadd'' =
+          unfold DFunLike.coe in λ f g. in_eq (ext λ p. vsub-vadd {G = V2} (⟦ f ⟧ᵃ p) (⟦ g ⟧ᵃ p));
+      vadd_vsub'' = unfold DFunLike.coe in λ f g. in_eq (ext λ p. vadd-vsub (⟦ f ⟧ᵃ p) (⟦ g ⟧ᵃ p));
+    }
+
+    pub vadd_apply : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p : P1)
+        → ⟦ f +ᵥ g ⟧ᵃ p ≡ ⟦ f ⟧ᵃ p +ᵥ ⟦ g ⟧ᵃ p
+    unfolding DFunLike.coe
+    vadd_apply f g p = refl
+
+    pub vadd-linear : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) (g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+        → (f +ᵥ g).linear ≡ f.linear + g.linear
+    vadd-linear f g = refl
+
+    pub vsub_apply : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p : P1)
+        → ⟦ f -ᵥ⟨ P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2 ⟩ g ⟧ᵃ p ≡ ⟦ f ⟧ᵃ p -ᵥ ⟦ g ⟧ᵃ p
+    unfolding DFunLike.coe
+    vsub_apply f g p = refl
+
+    pub vsub-linear : (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+        → (f -ᵥ⟨ P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2 ⟩ g).linear ≡ f.linear - g.linear
+    vsub-linear f g = refl
+
+    -- The first projection as an `AffineMap`.
+    unfoldable pub fst : (P1 × P2) →ᵃ⟨ k ， V1 × V2 ， V1 ⟩ P1
+    fst = record {
+      to_fun = λ a. a.0;
+      linear = LinearMap.fst k V1 V2;
+      map_vadd'' = unfold DFunLike.coe LinearMap.fst in λ _ _. in_refl;
+    }
+
+    pub coe-fst : ⟦ fst ⟧ᵃ ≡ λ a. a.0
+    unfolding fst DFunLike.coe
+    coe-fst = refl
+
+    pub fst-linear : fst.linear ≡ LinearMap.fst k V1 V2
+    unfolding fst LinearMap.fst
+    fst-linear = refl
+
+    -- `Prod.snd` as an `AffineMap`.
+    unfoldable pub snd : (P1 × P2) →ᵃ⟨ k ， V1 × V2 ， V2 ⟩ P2
+    snd = record {
+      to_fun = λ a. a.1;
+      linear = LinearMap.snd k V1 V2;
+      map_vadd'' = unfold DFunLike.coe LinearMap.snd in λ _ _. in_refl;
+    }
+
+    pub coe-snd : ⟦ snd ⟧ᵃ ≡ λ a. a.1
+    unfolding snd DFunLike.coe
+    coe-snd = refl
+
+    pub snd-linear : snd.linear ≡ LinearMap.snd k V1 V2
+    unfolding snd LinearMap.snd
+    snd-linear = refl
+
+  -- Identity map as an affine map.
+  unfoldable pub id {ℓ κ μ} :
+      (k : Type ℓ) {V1 : Type κ} (P1 : Type μ) ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+      ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      → P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1
+  id k P1 = record {
+    to_fun = Root.id;
+    linear = LinearMap.id;
+    map_vadd'' = unfold DFunLike.coe in λ _ _. in_refl;
+  }
+
+  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ where
+    mod _ {μ} (P1 : Type μ) ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ where
+      -- The identity affine map acts as the identity.
+      pub coe-id : ⟦ id k {V1 = V1} P1 ⟧ᵃ ≡ Root.id
+      unfolding id DFunLike.coe
+      coe-id = refl
+
+      pub id-linear : (id k {V1 = V1} P1).linear ≡ LinearMap.id
+      unfolding id
+      id-linear = refl
+
+    -- The identity affine map acts as the identity.
+    pub id_apply {μ} :
+        {P1 : Type μ} ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+        ⦃atV1P1 : AddTorsor V1 P1⦄ (p : P1)
+        → ⟦ id k {V1 = V1} P1 ⟧ᵃ p ≡ p
+    unfolding id DFunLike.coe
+    id_apply p = refl
+
+  instance abbrev pub inhabited {ℓ κ μ} :
+      {k : Type ℓ} {V1 : Type κ} {P1 : Type μ} ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+      ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      → Inhabited (P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1)
+  inhabited {k} {P1} = record { default = id k P1 }
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄
+      {P1 : Type ℓ₃} ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅}
+      ⦃cP2 : Coded P2⦄ {V3 : Type ℓ₆} ⦃cV3 : Coded V3⦄ {P3 : Type ℓ₇} ⦃cP3 : Coded P3⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      ⦃gV3 : AddCommGroup V3⦄ ⦃modkV3 : Module k V3⦄ ⦃atV3P3 : AddTorsor V3 P3⦄
+      (f : P2 →ᵃ⟨ k ， V2 ， V3 ⟩ P3) (g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) where
+    -- Composition of affine maps.
+    unfoldable pub comp : P1 →ᵃ⟨ k ， V1 ， V3 ⟩ P3
+    comp = record {
+      to_fun = ⟦ f ⟧ᵃ ∘ ⟦ g ⟧ᵃ;
+      linear = f.linear ∘ₗ g.linear;
+      map_vadd'' =
+          unfold DFunLike.coe in λ p v. rw (Function.comp_apply, map-vadd, map-vadd) in_refl;
+    }
+
+    pub comp-linear : comp.linear ≡ f.linear ∘ₗ g.linear
+    unfolding comp
+    comp-linear = refl
+
+    -- Composition of affine maps acts as applying the two functions.
+    pub coe-comp : ⟦ comp ⟧ᵃ ≡ ⟦ f ⟧ᵃ ∘ ⟦ g ⟧ᵃ
+    unfolding comp DFunLike.coe
+    coe-comp = refl
+
+    -- Composition of affine maps acts as applying the two functions.
+    pub comp_apply : (p : P1) → ⟦ comp ⟧ᵃ p ≡ ⟦ f ⟧ᵃ (⟦ g ⟧ᵃ p)
+    unfolding comp DFunLike.coe
+    comp_apply p = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ where
+    mod _ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+        (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) where
+      pub comp-id : comp f (id k P1) ≡ f
+      unfolding comp id DFunLike.coe
+      comp-id = refl
+
+      pub id-comp : comp (id k P2) f ≡ f
+      unfolding comp id DFunLike.coe
+      id-comp = refl
+
+    pub comp_assoc {ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+        {V3 : Type ℓ₆} ⦃cV3 : Coded V3⦄ {P3 : Type ℓ₇} ⦃cP3 : Coded P3⦄ {V4 : Type ℓ₈}
+        ⦃cV4 : Coded V4⦄ {P4 : Type ℓ₉} ⦃cP4 : Coded P4⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ ⦃gV3 : AddCommGroup V3⦄
+        ⦃modkV3 : Module k V3⦄ ⦃atV3P3 : AddTorsor V3 P3⦄ ⦃gV4 : AddCommGroup V4⦄
+        ⦃modkV4 : Module k V4⦄ ⦃atV4P4 : AddTorsor V4 P4⦄ (f₃₄ : P3 →ᵃ⟨ k ， V3 ， V4 ⟩ P4)
+        (f₂₃ : P2 →ᵃ⟨ k ， V2 ， V3 ⟩ P3) (f₁₂ : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+        → comp (comp f₃₄ f₂₃) f₁₂ ≡ comp f₃₄ (comp f₂₃ f₁₂)
+    unfolding comp DFunLike.coe
+    comp_assoc f₃₄ f₂₃ f₁₂ = refl
+
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ {P1 : Type μ}
+      ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+      ⦃atV1P1 : AddTorsor V1 P1⦄ where
+    instance abbrev pub monoid : Monoid (P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1)
+    monoid =
+        Monoid.of_defaults ⦃oneM = record { one = id k P1 }⦄ ⦃mulM = record { mul = comp }⦄
+          (recode (
+            comp_assoc {k = k} {V1 = V1} {P1 = P1} {V2 = V1} {P2 = P1} {V3 = V1} {P3 = P1} {V4 = V1}
+              {P4 = P1}))
+          (recode (id-comp {k = k} {V1 = V1} {P1 = P1} {V2 = V1} {P2 = P1}))
+          (recode (comp-id {k = k} {V1 = V1} {P1 = P1} {V2 = V1} {P2 = P1}))
+
+    pub coe-mul : (f g : P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1) → ⟦ f * g ⟧ᵃ ≡ ⟦ f ⟧ᵃ ∘ ⟦ g ⟧ᵃ
+    unfolding comp DFunLike.coe
+    coe-mul f g = refl
+
+    pub coe-one : ⟦ 𝟙 {α = P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1} ⟧ᵃ ≡ Root.id
+    unfolding id DFunLike.coe
+    coe-one = refl
+
+    -- `AffineMap.linear` on endomorphisms is a `MonoidHom`.
+    unfoldable pub linear_hom : (P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1) →* V1 →ₗ⟨ k ⟩ V1
+    unfolding comp id
     linear_hom = record {
-      to_one_hom = record { to_fun = λ s. s.linear; map_one'' = in_refl };
+      to_one_hom = record { to_fun = λ a. a.linear; map_one'' = in_refl };
       map_mul'' = λ _ _. in_refl;
     }
 
-    pub linear_hom_apply : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → ⟦ linear_hom ⟧ e ≡ e.linear
+    pub linear_hom_apply : (f : P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1) → ⟦ linear_hom ⟧ f ≡ f.linear
     unfolding linear_hom DFunLike.coe
-    linear_hom_apply e = mathlib.Prelude.Base.refl
+    linear_hom_apply f = refl
 
-    -- The group of `AffineEquiv`s are equivalent to the group of units of `AffineMap`.
-    --
-    -- This is the affine version of `LinearMap.GeneralLinearGroup.general_linear_equiv`.
-    unfoldable pub equiv_units_affine_map : (P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ≃* (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ
-    unfolding symm to_affine_map trans AffineMap.comp AffineMap.id AffineMap.linear_hom DFunLike.coe
-        Equiv.trans LinearMap.GeneralLinearGroup.general_linear_equiv
-        LinearMap.GeneralLinearGroup.to_linear_equiv MonoidHom.mk' Units.map
-    equiv_units_affine_map = record {
-      to_equiv =
-          Equiv.mk
-            (λ e. record {
-              val = to_affine_map e;
-              inv = to_affine_map (symm e);
-              val_inv' = in_eq (AffineMap.ext (apply_symm_apply e));
-              inv_val' = in_eq (AffineMap.ext (symm_apply_apply e));
-            })
-            (λ u. record {
-              to_equiv =
-                  Equiv.mk ⟦ u.val ⟧ᵃ ⟦ (u ⁻¹).val ⟧ᵃ (enc (AffineMap.congr_fun (Units.inv-mul u)))
-                    (enc (AffineMap.congr_fun (Units.mul-inv u)));
-              linear =
-                  ⟦ LinearMap.GeneralLinearGroup.general_linear_equiv k V₁ ⟧
-                    (⟦ Units.map (AffineMap.linear_hom {k = k} ⦃atV1P1 = atV₁P₁⦄) ⟧ u);
-              map_vadd'' = λ p v. in_eq (AffineMap.map-vadd u.val p v);
-            })
-            (in_all λ e. in_eq (ext λ p. Root.refl))
-            (in_all λ u. in_eq (Units.ext (AffineMap.ext λ p. Root.refl)));
-      map_mul'' = λ x y. in_eq (Units.ext (AffineMap.ext λ p. Root.refl));
-    }
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ where
+    mod _ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ where
+      pub linear-Injective_iff :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → Injective ⟦ f.linear ⟧ ↔ Injective ⟦ f ⟧ᵃ
+      unfolding Equiv.vadd_const
+      linear-Injective_iff f = nonempty_elim atV1P1.nonempty λ p.
+          let h : ⟦ f.linear ⟧
+              ≡ ⟦ Equiv.symm (Equiv.vadd_const {G = V2} (⟦ f ⟧ᵃ p)) ⟧
+                ∘ ⟦ f ⟧ᵃ
+                ∘ ⟦ Equiv.vadd_const {G = V1} p ⟧ =
+            fun_ext λ _. simp (Equiv.symm_mk, Equiv.coe-fn-mk, map-vadd,
+              vadd-vsub {G = V2} {P = P2}, vadd-vsub {G = V1} {P = P1}) in
+          simp (h, Equiv.comp-Injective, Equiv.Injective-comp) Iff.rfl
 
-    pub equiv_units_affine_map_symm_apply_to_fun : (u : (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ) (a : P₁)
-        → ⟦ ⟦ MulEquiv.symm equiv_units_affine_map ⟧ u ⟧ᵃᵉ a ≡ ⟦ u.val ⟧ᵃ a
-    unfolding equiv_units_affine_map DFunLike.coe MulEquiv.symm
-    equiv_units_affine_map_symm_apply_to_fun u a = mathlib.Prelude.Base.refl
+      linear-Injective_iffᵖ :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → Injectiveᵖ ⟦ f.linear ⟧ ≡ Injectiveᵖ ⟦ f ⟧ᵃ
+      linear-Injective_iffᵖ f = propext (linear-Injective_iff f)
 
-    pub val-equiv_units_affine_map_apply :
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) → (⟦ equiv_units_affine_map ⟧ e).val ≡ to_affine_map e
-    unfolding equiv_units_affine_map to_affine_map DFunLike.coe
-    val-equiv_units_affine_map_apply e = mathlib.Prelude.Base.refl
+      pub linear-Surjective_iff :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → Surjective ⟦ f.linear ⟧ ↔ Surjective ⟦ f ⟧ᵃ
+      unfolding Equiv.vadd_const
+      linear-Surjective_iff f = nonempty_elim atV1P1.nonempty λ p.
+          let h : ⟦ f.linear ⟧
+              ≡ ⟦ Equiv.symm (Equiv.vadd_const {G = V2} (⟦ f ⟧ᵃ p)) ⟧
+                ∘ ⟦ f ⟧ᵃ
+                ∘ ⟦ Equiv.vadd_const {G = V1} p ⟧ =
+            fun_ext λ _. simp (Equiv.symm_mk, Equiv.coe-fn-mk, map-vadd,
+              vadd-vsub {G = V2} {P = P2}, vadd-vsub {G = V1} {P = P1}) in
+          simp (h, Equiv.comp-Surjective, Equiv.Surjective-comp) Iff.rfl
 
-    pub val-inv-equiv_units_affine_map_apply : (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁)
-        → ((⟦ equiv_units_affine_map ⟧ e) ⁻¹).val ≡ to_affine_map (symm e)
-    unfolding equiv_units_affine_map to_affine_map DFunLike.coe
-    val-inv-equiv_units_affine_map_apply e = mathlib.Prelude.Base.refl
+      linear-Surjective_iffᵖ :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → Surjectiveᵖ ⟦ f.linear ⟧ ≡ Surjectiveᵖ ⟦ f ⟧ᵃ
+      linear-Surjective_iffᵖ f = propext (linear-Surjective_iff f)
 
-    pub linear-equiv_units_affine_map_symm_apply : (u : (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ)
-        → (⟦ MulEquiv.symm equiv_units_affine_map ⟧ u).linear
-          ≡ ⟦ LinearMap.GeneralLinearGroup.general_linear_equiv k V₁ ⟧
-              (⟦ Units.map (AffineMap.linear_hom {k = k} {V1 = V₁} {P1 = P₁}) ⟧ u)
-    unfolding equiv_units_affine_map DFunLike.coe LinearMap.GeneralLinearGroup.to_linear_equiv
-        MulEquiv.symm
-    linear-equiv_units_affine_map_symm_apply u = mathlib.Prelude.Base.refl
+      pub linear-Bijective_iff :
+          (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) → Bijective ⟦ f.linear ⟧ ↔ Bijective ⟦ f ⟧ᵃ
+      unfolding Bijectiveᵖ DFunLike.coe Injectiveᵖ Surjectiveᵖ
+      linear-Bijective_iff f = iff_by (simp (linear-Injective_iffᵖ, linear-Surjective_iffᵖ))
 
-    pub equiv_units_affine_map_symm_apply_symm_apply : (u : (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ) (a : P₁)
-        → ⟦ symm (⟦ MulEquiv.symm equiv_units_affine_map ⟧ u) ⟧ᵃᵉ a ≡ ⟦ (u ⁻¹).val ⟧ᵃ a
-    unfolding equiv_units_affine_map symm DFunLike.coe MulEquiv.symm
-    equiv_units_affine_map_symm_apply_symm_apply u a = mathlib.Prelude.Base.refl
+      pub image-vsub-image : {s t : Set P1} (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2)
+          → ⟦ f ⟧ᵃ '' s -ᵥ ⟦ f ⟧ᵃ '' t ≡ ⟦ f.linear ⟧ '' (s -ᵥ t)
+      image-vsub-image f = Set.ext λ v.
+          (λ h. obtain (Set.mem-vsub.0 h) λ x (hx, hy). obtain hy λ y (hy', he).
+              obtain ((Set.mem-image _ _ _).0 hx) λ a (ha, hax).
+                obtain ((Set.mem-image _ _ _).0 hy') λ b (hb, hby). (Set.mem-image _ _ _).1 (
+                  ∣ (a -ᵥ b, (Set.mem-vsub.1 (∣ (a, (ha, ∣ (b, (hb, refl)) ∣₁)) ∣₁),
+                    linear_apply_vsub f a b ∙ rw (hax, hby) he)) ∣₁),
+            λ h. obtain ((Set.mem-image _ _ _).0 h) λ w (hw, hwv).
+              obtain (Set.mem-vsub.0 hw) λ a (ha, hb). obtain hb λ b (hb', hab). Set.mem-vsub.1 (
+                ∣ (⟦ f ⟧ᵃ a, ((Set.mem-image _ _ _).1 (∣ (a, (ha, refl)) ∣₁),
+                  ∣ (⟦ f ⟧ᵃ b, ((Set.mem-image _ _ _).1 (∣ (b, (hb', refl)) ∣₁),
+                    sym (linear_apply_vsub f a b) ∙ rw hab hwv)) ∣₁)) ∣₁))
 
-    pub equiv_units_affine_map_symm_apply_inv_fun : (u : (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ) (a : P₁)
-        → Equiv.inv_fun (⟦ MulEquiv.symm equiv_units_affine_map ⟧ u).to_equiv a ≡ ⟦ (u ⁻¹).val ⟧ᵃ a
-    unfolding equiv_units_affine_map DFunLike.coe MulEquiv.symm
-    equiv_units_affine_map_symm_apply_inv_fun u a = mathlib.Prelude.Base.refl
+    mod _ {ℓ₆ ℓ₇} {V3 : Type ℓ₆} ⦃cV3 : Coded V3⦄ {P3 : Type ℓ₇} ⦃cP3 : Coded P3⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+        ⦃gV3 : AddCommGroup V3⦄ ⦃modkV3 : Module k V3⦄ ⦃atV3P3 : AddTorsor V3 P3⦄
+        (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (g : P1 →ᵃ⟨ k ， V1 ， V3 ⟩ P3) where
+      pub prod-map-vadd' : (p : P1) (v : V1)
+          → Function.prod ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ (v +ᵥ p)
+            ≐ ⟦ LinearMap.prod f.linear g.linear ⟧ v +ᵥ Function.prod ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ p
+      prod-map-vadd' _ _ = in_eq (simp (Function.prod_apply, map-vadd, LinearMap.prod_apply))
 
-    pub equiv_units_affine_map_symm_apply_apply : (u : (P₁ →ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁) ˣ) (a : P₁)
-        → ⟦ ⟦ MulEquiv.symm equiv_units_affine_map ⟧ u ⟧ᵃᵉ a ≡ ⟦ u.val ⟧ᵃ a
-    unfolding equiv_units_affine_map DFunLike.coe MulEquiv.symm
-    equiv_units_affine_map_symm_apply_apply u a = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄
-      {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₅}
-      ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇} ⦃cV₂ : Coded V₂⦄
-      {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-      ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄
-      ⦃modkV₄ : Module k V₄⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ where
-    pub prod_congr-map-vadd' :
-        (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄) (p : P₁ × P₃) (v : V₁ × V₃)
-        → ⟦ Equiv.prod_congr
-              (EquivLike.to_equiv {α = P₁} {β = P₂} e₁)
-              (EquivLike.to_equiv {α = P₃} {β = P₄} e₂) ⟧
-            (v +ᵥ p)
-          ≐ ⟦ LinearEquiv.prod_congr e₁.linear e₂.linear ⟧ v
-            +ᵥ ⟦ Equiv.prod_congr
-                  (EquivLike.to_equiv {α = P₁} {β = P₂} e₁)
-                  (EquivLike.to_equiv {α = P₃} {β = P₄} e₂) ⟧
-                p
-    unfolding AddEquiv.prod_congr DFunLike.coe Equiv.prod_congr EquivLike.to_equiv
-        LinearEquiv.prod_congr
-    prod_congr-map-vadd' e₁ e₂ = simp (Prod.forall, map-vadd, decode, logic) tt
-
-    -- Product of two affine equivalences. The map comes from `Equiv.prod_congr`
-    unfoldable pub prod_congr : (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄)
-        → (P₁ × P₃) ≃ᵃ⟨ k ， V₁ × V₃ ， V₂ × V₄ ⟩ (P₂ × P₄)
-    prod_congr e₁ e₂ = record {
-      to_equiv = Equiv.prod_congr (EquivLike.to_equiv e₁) (EquivLike.to_equiv e₂);
-      linear = LinearEquiv.prod_congr e₁.linear e₂.linear;
-      map_vadd'' = prod_congr-map-vadd' e₁ e₂;
-    }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄
-      {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₅}
-      ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇} ⦃cV₂ : Coded V₂⦄
-      {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-      ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄
-      ⦃modkV₄ : Module k V₄⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
-      (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄) where
-    pub linear-prod_congr : (prod_congr e₁ e₂).linear ≡ LinearEquiv.prod_congr e₁.linear e₂.linear
-    unfolding prod_congr LinearEquiv.prod_congr
-    linear-prod_congr = mathlib.Prelude.Base.refl
-
-    pub prod_congr_symm : symm (prod_congr e₁ e₂) ≡ prod_congr (symm e₁) (symm e₂)
-    unfolding AddEquiv.prod_congr prod_congr symm DFunLike.coe Equiv.prod_congr EquivLike.to_equiv
-        LinearEquiv.prod_congr
-    prod_congr_symm = mathlib.Prelude.Base.refl
-
-    pub prod_congr_apply : (p : P₁ × P₃) → ⟦ prod_congr e₁ e₂ ⟧ᵃᵉ p ≡ (⟦ e₁ ⟧ᵃᵉ p.0, ⟦ e₂ ⟧ᵃᵉ p.1)
-    unfolding prod_congr DFunLike.coe Equiv.prod_congr EquivLike.to_equiv
-    prod_congr_apply p = mathlib.Prelude.Base.refl
-
-    pub coe-prod_congr :
-        to_affine_map (prod_congr e₁ e₂) ≡ AffineMap.prod_map (to_affine_map e₁) (to_affine_map e₂)
-    unfolding AddEquiv.prod_congr prod_congr to_affine_map AffineMap.prod_map DFunLike.coe
-        Equiv.prod_congr EquivLike.to_equiv Function.prod LinearEquiv.prod_congr LinearMap.fst
-        LinearMap.prod LinearMap.prod_map LinearMap.snd
-    coe-prod_congr = mathlib.Prelude.Base.refl
-
-  -- Product of affine spaces is commutative up to affine isomorphism.
-  unfoldable pub prod_comm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (k : Type ℓ₁) ⦃ck : Coded k⦄ (P₁ : Type ℓ₂) ⦃cP₁ : Coded P₁⦄ (P₂ : Type ℓ₃) ⦃cP₂ : Coded P₂⦄
-      {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      → (P₁ × P₂) ≃ᵃ⟨ k ， V₁ × V₂ ， V₂ × V₁ ⟩ (P₂ × P₁)
-  prod_comm k P₁ P₂ {V₁} {V₂} =
-      let x : P₁ × P₂ ≃ P₂ × P₁ = Equiv.prod_comm P₁ P₂ in
-      record {
-        to_equiv = x;
-        linear = LinearEquiv.prod_comm k V₁ V₂;
-        map_vadd'' =
-            unfold DFunLike.coe Equiv.prod_comm in
-            simp (LinearEquiv.prod_comm_apply, Prod.forall, decode, logic) tt;
+      -- The product of two affine maps is an affine map.
+      unfoldable pub prod : P1 →ᵃ⟨ k ， V1 ， V2 × V3 ⟩ (P2 × P3)
+      prod = record {
+        to_fun = Function.prod ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ;
+        linear = LinearMap.prod f.linear g.linear;
+        map_vadd'' = prod-map-vadd';
       }
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} (k : Type ℓ₁) ⦃ck : Coded k⦄ (P₁ : Type ℓ₂) ⦃cP₁ : Coded P₁⦄ (P₂ : Type ℓ₃)
-      ⦃cP₂ : Coded P₂⦄ where
-    mod _ {ℓ₄ ℓ₅} {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅} ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄
-        ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-      pub prod_comm_apply :
-          (a : P₁ × P₂) → ⟦ prod_comm k P₁ P₂ {V₁ = V₁} {V₂ = V₂} ⟧ᵃᵉ a ≡ Prod.swap a
-      unfolding prod_comm DFunLike.coe Equiv.prod_comm
-      prod_comm_apply a = mathlib.Prelude.Base.refl
+      pub prod-linear : prod.linear ≡ LinearMap.prod f.linear g.linear
+      unfolding prod LinearMap.prod
+      prod-linear = refl
 
-      pub linear-prod_comm : (prod_comm k P₁ P₂).linear ≡ LinearEquiv.prod_comm k V₁ V₂
-      unfolding prod_comm LinearEquiv.prod_comm
-      linear-prod_comm = mathlib.Prelude.Base.refl
+      pub coe-prod : ⟦ prod ⟧ᵃ ≡ Function.prod ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ
+      unfolding prod DFunLike.coe Function.prod
+      coe-prod = refl
 
-      pub prod_comm_symm : symm (prod_comm k P₁ P₂ {V₁ = V₁} {V₂ = V₂}) ≡ prod_comm k P₂ P₁
-      unfolding prod_comm symm DFunLike.coe Equiv.prod_comm LinearEquiv.prod_comm
-      prod_comm_symm = mathlib.Prelude.Base.refl
+      pub prod_apply : (p : P1) → ⟦ prod ⟧ᵃ p ≡ (⟦ f ⟧ᵃ p, ⟦ g ⟧ᵃ p)
+      unfolding prod DFunLike.coe Function.prod
+      prod_apply p = refl
 
-      pub prod_comm_trans_prod_comm :
-          trans (prod_comm k P₁ P₂) (prod_comm k P₂ P₁ {V₁ = V₂} {V₂ = V₁}) ≡ refl k (P₁ × P₂)
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl prod_comm refl trans DFunLike.coe
-          Equiv.prod_comm Equiv.refl Equiv.trans LinearEquiv.prod_comm LinearEquiv.trans
-      prod_comm_trans_prod_comm = mathlib.Prelude.Base.refl
+    mod _ {ℓ₆ ℓ₇ ℓ₈ ℓ₉} {V3 : Type ℓ₆} ⦃cV3 : Coded V3⦄ {P3 : Type ℓ₇} ⦃cP3 : Coded P3⦄
+        {V4 : Type ℓ₈} ⦃cV4 : Coded V4⦄ {P4 : Type ℓ₉} ⦃cP4 : Coded P4⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+        ⦃gV3 : AddCommGroup V3⦄ ⦃modkV3 : Module k V3⦄ ⦃atV3P3 : AddTorsor V3 P3⦄
+        ⦃gV4 : AddCommGroup V4⦄ ⦃modkV4 : Module k V4⦄ ⦃atV4P4 : AddTorsor V4 P4⦄
+        (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (g : P3 →ᵃ⟨ k ， V3 ， V4 ⟩ P4) where
+      pub prod_map-map-vadd' : (p : P1 × P3) (v : V1 × V3)
+          → Prod.map ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ (v +ᵥ p)
+            ≐ ⟦ LinearMap.prod_map f.linear g.linear ⟧ v +ᵥ Prod.map ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ p
+      unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.prod LinearMap.prod_map
+          LinearMap.snd
+      prod_map-map-vadd' = simp (Prod.forall, map-vadd, decode, logic) tt
 
-    mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} (P₃ : Type ℓ₄) ⦃cP₃ : Coded P₃⦄ {V₁ : Type ℓ₅} ⦃cV₁ : Coded V₁⦄
-        {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇} ⦃cV₃ : Coded V₃⦄ ⦃rk : Ring k⦄
-        ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-        ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄
-        ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ where
-      -- Product of affine spaces is associative up to affine isomorphism.
-      unfoldable pub prod_assoc :
-          ((P₁ × P₂) × P₃) ≃ᵃ⟨ k ， (V₁ × V₂) × V₃ ， V₁ × (V₂ × V₃) ⟩ (P₁ × (P₂ × P₃))
-      prod_assoc =
-          let x : (P₁ × P₂) × P₃ ≃ P₁ × (P₂ × P₃) = Equiv.prod_assoc P₁ P₂ P₃ in
-          record {
-            to_equiv = x;
-            linear = LinearEquiv.prod_assoc k V₁ V₂ V₃;
-            map_vadd'' =
-                unfold AddEquiv.prod_assoc DFunLike.coe in
-                λ _ _. in_eq (simp (Equiv.prod_assoc_apply, LinearEquiv.prod_assoc_apply));
-          }
+      -- `Prod.map` of two affine maps.
+      unfoldable pub prod_map : (P1 × P3) →ᵃ⟨ k ， V1 × V3 ， V2 × V4 ⟩ (P2 × P4)
+      prod_map = record {
+        to_fun = Prod.map ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ;
+        linear = LinearMap.prod_map f.linear g.linear;
+        map_vadd'' = prod_map-map-vadd';
+      }
 
-      pub linear-prod_assoc : prod_assoc.linear ≡ LinearEquiv.prod_assoc k V₁ V₂ V₃
-      unfolding prod_assoc LinearEquiv.prod_assoc
-      linear-prod_assoc = mathlib.Prelude.Base.refl
+      pub prod_map-linear : prod_map.linear ≡ LinearMap.prod_map f.linear g.linear
+      unfolding prod_map LinearMap.prod_map
+      prod_map-linear = refl
 
-      pub prod_assoc_apply : (p : (P₁ × P₂) × P₃) → ⟦ prod_assoc ⟧ᵃᵉ p ≡ (p.0.0, (p.0.1, p.1))
-      unfolding prod_assoc DFunLike.coe Equiv.prod_assoc
-      prod_assoc_apply p = mathlib.Prelude.Base.refl
+      pub coe-prod_map : ⟦ prod_map ⟧ᵃ ≡ Prod.map ⟦ f ⟧ᵃ ⟦ g ⟧ᵃ
+      unfolding prod_map DFunLike.coe
+      coe-prod_map = refl
 
-      pub prod_assoc_symm_apply :
-          (p : P₁ × (P₂ × P₃)) → ⟦ symm prod_assoc ⟧ᵃᵉ p ≡ ((p.0, p.1.0), p.1.1)
-      unfolding prod_assoc symm DFunLike.coe Equiv.prod_assoc
-      prod_assoc_symm_apply p = mathlib.Prelude.Base.refl
+      pub prod_map_apply : (x : P1 × P3) → ⟦ prod_map ⟧ᵃ x ≡ (⟦ f ⟧ᵃ x.0, ⟦ g ⟧ᵃ x.1)
+      unfolding prod_map DFunLike.coe
+      prod_map_apply x = refl
 
-  -- The map `λ v. v +ᵥ b` as an affine equivalence between a module `V` and an affine space `P`
-  -- with tangent space `V`.
-  unfoldable pub vadd_const {ℓ κ μ} :
-      (k : Type ℓ) {P₁ : Type κ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ} ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ (b : P₁)
-      → V₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁
-  vadd_const k {V₁} b = record {
-    to_equiv = Equiv.vadd_const b;
-    linear = Root.LinearEquiv.refl k V₁;
-    map_vadd'' =
-        unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe Equiv.vadd_const in
-        λ x x'. in_eq (add-vadd x' x b);
-  }
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ where
+    mod _ {μ} {P1 : Type μ} ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ (p₀ p₁ : P1) where
+      -- ### Definition of `AffineMap.line_map` and lemmas about it
 
-  mod _ {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ {P₁ : Type κ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    pub vadd_const_apply : (b : P₁) (v : V₁) → ⟦ vadd_const k b ⟧ᵃᵉ v ≡ v +ᵥ b
-    unfolding vadd_const DFunLike.coe Equiv.vadd_const
-    vadd_const_apply b v = mathlib.Prelude.Base.refl
+      -- The affine map from `k` to `P1` sending `𝟘` to `p₀` and `𝟙` to `p₁`.
+      unfoldable pub line_map : k →ᵃ⟨ k ， k ， V1 ⟩ P1
+      line_map =
+          LinearMap.to_affine_map
+            (LinearMap.smul_right (LinearMap.id {R = k} {M = k}) (p₁ -ᵥ⟨ V1 ⟩ p₀))
+          +ᵥ const k k p₀
 
-    pub vadd_const_symm_apply : (b p' : P₁) → ⟦ symm (vadd_const k b) ⟧ᵃᵉ p' ≡ p' -ᵥ⟨ V₁ ⟩ b
-    unfolding symm vadd_const DFunLike.coe Equiv.vadd_const
-    vadd_const_symm_apply b p' = mathlib.Prelude.Base.refl
+      pub coe-line_map : ⟦ line_map ⟧ᵃ ≡ λ c. c • (p₁ -ᵥ⟨ V1 ⟩ p₀) +ᵥ p₀
+      unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      coe-line_map = refl
 
-    pub linear-vadd_const : (b : P₁) → (vadd_const k b).linear ≡ Root.LinearEquiv.refl k V₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl vadd_const
-    linear-vadd_const b = mathlib.Prelude.Base.refl
+    pub line_map_apply {μ} :
+        {P1 : Type μ} ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+        ⦃atV1P1 : AddTorsor V1 P1⦄ (p₀ p₁ : P1) (c : k)
+        → ⟦ line_map p₀ p₁ ⟧ᵃ c ≡ c • (p₁ -ᵥ⟨ V1 ⟩ p₀) +ᵥ p₀
+    unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    line_map_apply p₀ p₁ c = refl
 
-    -- `λ p'. p -ᵥ p'` as an equivalence.
-    unfoldable pub const_vsub : (p : P₁) → P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ V₁
-    const_vsub p =
-        let x : P₁ ≃ V₁ = Equiv.const_vsub p in
-        record {
-          to_equiv = x;
-          linear = LinearEquiv.neg k;
-          map_vadd'' =
-              unfold DFunLike.coe Equiv.const_vsub Equiv.neg Involutive.to_perm LinearEquiv.neg in
-              λ _ _. in_eq (simp (vsub-vadd-eq-vsub-sub, neg-add-eq-sub {α = V₁} _));
-        }
+    mod _ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ (p₀ p₁ : V1) (c : k) where
+      pub line_map_apply_Module' : ⟦ line_map p₀ p₁ ⟧ᵃ c ≡ c • (p₁ - p₀) + p₀
+      unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map_apply_Module' = refl
 
-    pub const_vsub_symm_apply : (p : P₁) (x : V₁) → ⟦ symm (const_vsub p) ⟧ᵃᵉ x ≡ - x +ᵥ p
-    unfolding const_vsub symm DFunLike.coe Equiv.const_vsub
-    const_vsub_symm_apply p x = mathlib.Prelude.Base.refl
+      pub line_map_apply_Module : ⟦ line_map p₀ p₁ ⟧ᵃ c ≡ (𝟙 - c) • p₀ + c • p₁
+      unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map_apply_Module =
+          simp (smul-sub {M = k} {A = V1} _, sub-smul {R = k} {M = V1}, one-smul _)
+            (by_abel (reify vectors) tt)
 
-    pub linear-const_vsub : (p : P₁) → (const_vsub p).linear ≡ LinearEquiv.neg k
-    unfolding const_vsub LinearEquiv.neg
-    linear-const_vsub p = mathlib.Prelude.Base.refl
+  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : Ring k⦄ (a b c : k) where
+    pub line_map_apply_Ring' : ⟦ line_map {V1 = k} a b ⟧ᵃ c ≡ c * (b - a) + a
+    unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    line_map_apply_Ring' = refl
 
-    pub const_vsub_apply : (p x : P₁) → ⟦ const_vsub p ⟧ᵃᵉ x ≡ p -ᵥ x
-    unfolding const_vsub DFunLike.coe Equiv.const_vsub
-    const_vsub_apply p x = mathlib.Prelude.Base.refl
+    pub line_map_apply_Ring : ⟦ line_map {V1 = k} a b ⟧ᵃ c ≡ (𝟙 - c) * a + c * b
+    line_map_apply_Ring = line_map_apply_Module _ _ _
 
-    pub coe-const_vsub : (p : P₁) → ⟦ const_vsub p ⟧ᵃᵉ ≡ (p -ᵥ◌)
-    unfolding const_vsub DFunLike.coe Equiv.const_vsub
-    coe-const_vsub p = mathlib.Prelude.Base.refl
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ {P1 : Type μ}
+      ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄
+      ⦃atV1P1 : AddTorsor V1 P1⦄ where
+    pub line_map-vadd_apply :
+        (p : P1) (v : V1) (c : k) → ⟦ line_map {V1 = V1} p (v +ᵥ p) ⟧ᵃ c ≡ c • v +ᵥ p
+    line_map-vadd_apply p v c = rw (line_map_apply, vadd-vsub {G = V1} {P = P1})
 
-    pub coe-const_vsub_symm : (p : P₁) → ⟦ symm (const_vsub p) ⟧ᵃᵉ ≡ λ v. - v +ᵥ p
-    unfolding const_vsub symm DFunLike.coe Equiv.const_vsub
-    coe-const_vsub_symm p = mathlib.Prelude.Base.refl
+    pub line_map-linear : (p₀ p₁ : P1)
+        → (line_map {k = k} {V1 = V1} p₀ p₁).linear ≡ LinearMap.smul_right LinearMap.id (p₁ -ᵥ p₀)
+    unfolding const line_map LinearMap.to_affine_map
+    line_map-linear p₀ p₁ = add-zero _
 
-  -- The map `λ p. v +ᵥ p` as an affine automorphism of an affine space.
-  --
-  -- Note that there is no need for an affine map version of this, as it is always an equivalence.
-  -- This is roughly to `DistribMulAction.to_linear_equiv` as `+ᵥ` is to `•`.
-  unfoldable pub const_vadd {ℓ κ μ} :
-      (k : Type ℓ) (P₁ : Type κ) ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ} ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ (v : V₁)
-      → P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁
-  const_vadd k P₁ {V₁} v = record {
-    to_equiv = Equiv.const_vadd P₁ v;
-    linear = Root.LinearEquiv.refl k V₁;
-    map_vadd'' =
-        unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe Equiv.const_vadd in
-        λ x x'. in_eq (vadd_comm v x' x);
-  }
+    pub line_map_same_apply : (p : P1) (c : k) → ⟦ line_map {V1 = V1} p p ⟧ᵃ c ≡ p
+    line_map_same_apply p c =
+        line_map_apply p p c
+        ∙ ap {A = V1} (λ z. c • z +ᵥ p) (vsub_self p)
+        ∙ ap {A = V1} (λ z. z +ᵥ p) (smul-zero c)
+        ∙ zero-vadd V1 p
 
-  mod _ {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ (P₁ : Type κ) ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    pub const_vadd_apply : (v : V₁) (x : P₁) → ⟦ const_vadd k P₁ v ⟧ᵃᵉ x ≡ v +ᵥ x
-    unfolding const_vadd DFunLike.coe Equiv.const_vadd
-    const_vadd_apply v x = mathlib.Prelude.Base.refl
+    pub line_map_same : (p : P1) → line_map {V1 = V1} p p ≡ const k k p
+    unfolding const DFunLike.coe Function.const
+    line_map_same p = ext (line_map_same_apply p)
 
-    pub linear-const_vadd : (v : V₁) → (const_vadd k P₁ v).linear ≡ Root.LinearEquiv.refl k V₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl const_vadd
-    linear-const_vadd v = mathlib.Prelude.Base.refl
+    pub line_map_apply_zero : (p₀ p₁ : P1) → ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ 𝟘 ≡ p₀
+    unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    line_map_apply_zero p₀ p₁ = simp (zero-smul k _, zero-vadd _)
 
-    pub const_vadd-zero : const_vadd k P₁ (𝟘 {α = V₁}) ≡ refl k P₁
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl const_vadd refl DFunLike.coe
-        Equiv.const_vadd
-    const_vadd-zero = ext (zero-vadd V₁)
+    pub line_map_apply_one : (p₀ p₁ : P1) → ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ 𝟙 ≡ p₁
+    line_map_apply_one p₀ p₁ = rw (line_map_apply, one-smul k, vsub-vadd)
 
-    pub const_vadd-add :
-        (v w : V₁) → const_vadd k P₁ (v + w) ≡ trans (const_vadd k P₁ w) (const_vadd k P₁ v)
-    unfolding const_vadd trans DFunLike.coe Equiv.const_vadd Equiv.trans
-    const_vadd-add v w = ext (add-vadd v w)
+    pub line_map-eq-line_map_iff :
+        ⦃domk : IsDomain k⦄ ⦃tfkV1 : Module.IsTorsionFree k V1⦄ {p₀ p₁ : P1} {c₁ c₂ : k}
+        → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c₁ ≡ ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ c₂
+          ↔ p₀ ≡ p₁ ∨₁ c₁ ≡ c₂
+    line_map-eq-line_map_iff {p₀} {p₁} {c₁} {c₂} =
+        rw (line_map_apply p₀ p₁ c₁, line_map_apply p₀ p₁ c₂)
+          (Iff.trans (Iff.symm (vsub-eq-zero_iff_eq {G = V1})) (
+            rw (vadd-vsub-vadd_cancel_right {G = V1} {P = P1}, ← sub-smul {R = k} {M = V1})
+              (Iff.trans smul-eq-zero (
+                Iff.trans (Iff.or sub-eq-zero vsub-eq-zero_iff_eq)
+                  (Iff.trans or_comm (Iff.or eq_comm Iff.rfl))))))
 
-    pub const_vadd_symm : (v : V₁) → symm (const_vadd k P₁ v) ≡ const_vadd k P₁ (- v)
-    unfolding const_vadd symm DFunLike.coe Equiv.const_vadd
-    const_vadd_symm v = ext λ _. mathlib.Prelude.Base.refl
+    pub line_map-eq_left_iff :
+        ⦃domk : IsDomain k⦄ ⦃tfkV1 : Module.IsTorsionFree k V1⦄ {p₀ p₁ : P1} {c : k}
+        → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c ≡ p₀ ↔ p₀ ≡ p₁ ∨₁ c ≡ 𝟘
+    line_map-eq_left_iff {p₀} {p₁} =
+        (λ h. line_map-eq-line_map_iff.0 (h ∙ sym (line_map_apply_zero p₀ p₁)),
+          λ o. line_map-eq-line_map_iff.1 o ∙ line_map_apply_zero p₀ p₁)
 
-    -- A more bundled version of `const_vadd`.
-    unfoldable pub const_vadd_hom : Multiplicative V₁ →* (P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁)
-    const_vadd_hom = record {
-      to_one_hom = record {
-        to_fun = λ v. const_vadd k P₁ (Multiplicative.to_add· v);
-        map_one'' = unfold DFunLike.coe Multiplicative in in_eq const_vadd-zero;
-      };
-      map_mul'' = unfold DFunLike.coe Multiplicative in recode const_vadd-add;
+    pub line_map-eq_right_iff :
+        ⦃domk : IsDomain k⦄ ⦃tfkV1 : Module.IsTorsionFree k V1⦄ {p₀ p₁ : P1} {c : k}
+        → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c ≡ p₁ ↔ p₀ ≡ p₁ ∨₁ c ≡ 𝟙
+    line_map-eq_right_iff {p₀} {p₁} =
+        (λ h. line_map-eq-line_map_iff.0 (h ∙ sym (line_map_apply_one p₀ p₁)),
+          λ o. line_map-eq-line_map_iff.1 o ∙ line_map_apply_one p₀ p₁)
+
+  pub line_map-Injective {ℓ κ μ} :
+      (k : Type ℓ) ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ {P1 : Type μ} ⦃cP1 : Coded P1⦄
+      ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃domk : IsDomain k⦄ ⦃tfkV1 : Module.IsTorsionFree k V1⦄ {p₀ p₁ : P1} (h : p₀ ≢ p₁)
+      → Injective ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ
+  line_map-Injective k h =
+      Injective.fold λ _ _ hc. Or.resolve_left (line_map-eq-line_map_iff.0 hc) h
+
+  pub apply_line_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃} ⦃cP1 : Coded P1⦄
+      {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p₀ p₁ : P1) (c : k)
+      → ⟦ f ⟧ᵃ (⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c) ≡ ⟦ line_map {V1 = V2} (⟦ f ⟧ᵃ p₀) (⟦ f ⟧ᵃ p₁) ⟧ᵃ c
+  unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map LinearMap.smul_right
+  apply_line_map {k} {V1} f p₀ p₁ c =
+      map-vadd f p₀ (c • (p₁ -ᵥ p₀))
+      ∙ ap (◌+ᵥ ⟦ f ⟧ᵃ p₀) (
+          map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id k}⦄
+            f.linear c (◌-ᵥ◌ {G = V1} p₁ p₀)
+          ∙ ap (c •◌) (linear_apply_vsub f p₁ p₀))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄ where
+    pub comp-line_map : (f : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (p₀ p₁ : P1)
+        → comp f (line_map p₀ p₁) ≡ line_map (⟦ f ⟧ᵃ p₀) (⟦ f ⟧ᵃ p₁)
+    unfolding comp DFunLike.coe
+    comp-line_map f p₀ p₁ = search (apply_line_map, ext)
+
+    pub fst-line_map : (p₀ p₁ : P1 × P2) (c : k)
+        → (⟦ line_map {V1 = V1 × V2} p₀ p₁ ⟧ᵃ c).0 ≡ ⟦ line_map {V1 = V1} p₀.0 p₁.0 ⟧ᵃ c
+    unfolding fst DFunLike.coe
+    fst-line_map p₀ p₁ c = apply_line_map fst p₀ p₁ c
+
+    pub snd-line_map : (p₀ p₁ : P1 × P2) (c : k)
+        → (⟦ line_map {V1 = V1 × V2} p₀ p₁ ⟧ᵃ c).1 ≡ ⟦ line_map {V1 = V2} p₀.1 p₁.1 ⟧ᵃ c
+    unfolding snd DFunLike.coe
+    snd-line_map p₀ p₁ c = apply_line_map snd p₀ p₁ c
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ where
+    mod _ {μ} {P1 : Type μ} ⦃cP1 : Coded P1⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ where
+      pub line_map_symm :
+          (p₀ p₁ : P1) → line_map {k = k} {V1 = V1} p₀ p₁ ≡ comp (line_map p₁ p₀) (line_map 𝟙 𝟘)
+      line_map_symm p₀ p₁ = rw (comp-line_map, line_map_apply_one, line_map_apply_zero)
+
+      pub line_map_apply_one-sub : (p₀ p₁ : P1) (c : k)
+          → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ (𝟙 - c) ≡ ⟦ line_map {k = k} {V1 = V1} p₁ p₀ ⟧ᵃ c
+      line_map_apply_one-sub p₀ p₁ c =
+          rw (line_map_symm p₀ p₁, comp_apply) (ap (DFunLike.coe (line_map p₁ p₀)) hc)
+        where
+          hc : ⟦ line_map {k = k} {V1 = k} {P1 = k} 𝟙 𝟘 ⟧ᵃ (𝟙 - c) ≡ c
+          hc = rw (line_map_apply_Module, smul-eq-mul {α = k}, smul-eq-mul {α = k}, mul-one {M = k},
+              mul-zero {M₀ = k}, add-zero {M = k}, sub-sub_cancel {G = k})
+
+      pub line_map-vsub_left :
+          (p₀ p₁ : P1) (c : k) → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c -ᵥ⟨ V1 ⟩ p₀ ≡ c • (p₁ -ᵥ p₀)
+      line_map-vsub_left p₀ p₁ c = rw (line_map_apply, vadd-vsub {G = V1} {P = P1})
+
+      pub left_vsub-line_map :
+          (p₀ p₁ : P1) (c : k) → p₀ -ᵥ⟨ V1 ⟩ ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c ≡ c • (p₀ -ᵥ p₁)
+      left_vsub-line_map p₀ p₁ c =
+          sym (neg-vsub-eq-vsub_rev (⟦ line_map p₀ p₁ ⟧ᵃ c) p₀)
+          ∙ ap (λ v. - v) (line_map-vsub_left p₀ p₁ c)
+          ∙ sym (smul-neg c (p₁ -ᵥ p₀))
+          ∙ ap (λ v. c • v) (neg-vsub-eq-vsub_rev p₁ p₀)
+
+      pub line_map-vsub_right :
+          (p₀ p₁ : P1) (c : k) → ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c -ᵥ⟨ V1 ⟩ p₁ ≡ (𝟙 - c) • (p₀ -ᵥ p₁)
+      line_map-vsub_right p₀ p₁ c =
+          ap (λ x. x -ᵥ⟨ V1 ⟩ p₁) (sym (line_map_apply_one-sub p₁ p₀ c))
+          ∙ line_map-vsub_left p₁ p₀ (𝟙 - c)
+
+      pub right_vsub-line_map :
+          (p₀ p₁ : P1) (c : k) → p₁ -ᵥ⟨ V1 ⟩ ⟦ line_map {V1 = V1} p₀ p₁ ⟧ᵃ c ≡ (𝟙 - c) • (p₁ -ᵥ p₀)
+      right_vsub-line_map p₀ p₁ c =
+          ap (λ x. p₁ -ᵥ⟨ V1 ⟩ x) (sym (line_map_apply_one-sub p₁ p₀ c))
+          ∙ left_vsub-line_map p₁ p₀ (𝟙 - c)
+
+      pub line_map-vadd-line_map : (v₁ v₂ : V1) (p₁ p₂ : P1) (c : k)
+          → ⟦ line_map {V1 = V1} v₁ v₂ ⟧ᵃ c +ᵥ ⟦ line_map {V1 = V1} p₁ p₂ ⟧ᵃ c
+            ≡ ⟦ line_map {V1 = V1} (v₁ +ᵥ p₁) (v₂ +ᵥ p₂) ⟧ᵃ c
+      unfolding const fst line_map snd DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map-vadd-line_map v₁ v₂ p₁ p₂ c =
+          apply_line_map
+            (fst {k = k} {V1 = V1} {P1 = V1} {V2 = V1} {P2 = P1} +ᵥ snd {V1 = V1} {V2 = V1})
+            (v₁, p₁) (v₂, p₂) c
+
+      pub line_map-vsub-line_map : (p₁ p₂ p₃ p₄ : P1) (c : k)
+          → ⟦ line_map {V1 = V1} p₁ p₂ ⟧ᵃ c -ᵥ ⟦ line_map {V1 = V1} p₃ p₄ ⟧ᵃ c
+            ≡ ⟦ line_map {V1 = V1} (p₁ -ᵥ⟨ V1 ⟩ p₃) (p₂ -ᵥ p₄) ⟧ᵃ c
+      unfolding const fst line_map snd DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map-vsub-line_map p₁ p₂ p₃ p₄ c =
+          apply_line_map {V1 = V1 × V1} {P1 = P1 × P1} {V2 = V1}
+            (◌-ᵥ◌ fst (snd {k = k} {V2 = V1} {P2 = P1})) (p₁, p₃) (p₂, p₄) c
+
+      pub line_map-line_map_right : (p₀ p₁ : P1) (c d : k)
+          → ⟦ line_map {V1 = V1} p₀ (⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ c) ⟧ᵃ d
+            ≡ ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ (d * c)
+      unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map-line_map_right p₀ p₁ c d =
+          rw (vadd-vsub {G = V1} {P = P1}, mul-smul {α = k} {β = V1})
+
+      pub line_map-line_map_left : (p₀ p₁ : P1) (c d : k)
+          → ⟦ line_map {V1 = V1} (⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ c) p₁ ⟧ᵃ d
+            ≡ ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ (𝟙 - (𝟙 - d) * (𝟙 - c))
+      line_map-line_map_left p₀ p₁ c d =
+          let L = line_map_apply_one-sub in
+          rw (L, ← L p₁ p₀ c, ← L p₁ (⟦ line_map ⦃modkV1 = modkV1⦄ p₁ p₀ ⟧ᵃ (𝟙 - c)) d,
+            line_map-line_map_right)
+
+    mod _ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃ok : LinearOrder k⦄
+        ⦃oV1 : Preorder V1⦄ where
+      pub line_map_mono :
+          ⦃armV1 : AddRightMono V1⦄ ⦃smpmkV1 : SMulPosMono k V1⦄ {p₀ p₁ : V1} (h : p₀ ≤ p₁)
+          → Monotone ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ
+      line_map_mono {p₀} h = Monotone.fold λ a b hab.
+          simp line_map_apply_Module'
+            ((add-le-add_iff_right p₀).1 (smul-le-smul_of_nonneg_right hab (sub_nonneg.1 h)))
+
+      pub line_map_anti :
+          ⦃almV1 : AddLeftMono V1⦄ ⦃smpmkV1 : SMulPosMono k V1⦄ {p₀ p₁ : V1} (h : p₁ ≤ p₀)
+          → Antitone ⟦ line_map {k = k} {V1 = V1} p₀ p₁ ⟧ᵃ
+      unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+          LinearMap.smul_right
+      line_map_anti {p₀} {p₁} h = Antitone.fold λ x y hxy.
+          let this : y • (p₁ - p₀) ≤ x • (p₁ - p₀) = neg-le-neg_iff.0 (
+            rw (← smul-neg x (p₁ - p₀), ← smul-neg {M = k} {A = V1} _)
+              (smul-le-smul_of_nonneg_right {b = - (p₁ - p₀)} hxy
+                (simp (neg-sub {α = V1} _, sub_nonneg) h))) in
+          simp add-le-add_iff_right this
+
+    mod _ {μ} {V2 : Type μ} ⦃cV2 : Coded V2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+        ⦃modkV1 : Module k V1⦄ ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄
+        (f : V1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) where
+      -- Decomposition of an affine map in the special case when the point space and vector space
+      -- are the same.
+      pub decomp : ⟦ f ⟧ᵃ ≡ ⟦ f.linear ⟧ + λ _. ⟦ f ⟧ᵃ 𝟘
+      decomp = fun_ext λ x.
+          ap (DFunLike.coe f) (sym (add-zero x) ∙ sym (vadd-eq-add x 𝟘))
+          ∙ map-vadd f 𝟘 x
+          ∙ vadd-eq-add _ _
+
+      -- Decomposition of an affine map in the special case when the point space and vector space
+      -- are the same.
+      pub decomp' : ⟦ f.linear ⟧ ≡ ⟦ f ⟧ᵃ - λ _. ⟦ f ⟧ᵃ 𝟘
+      decomp' =
+          sym (add-sub_cancel_right ⟦ f.linear ⟧ λ _. ⟦ f ⟧ᵃ 𝟘)
+          ∙ ap (λ g. g - λ _. ⟦ f ⟧ᵃ 𝟘) (sym decomp)
+
+  pub image-u_icc {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ ⦃ok : LinearOrder k⦄ ⦃sork : IsStrictOrderedRing k⦄
+      (f : k →ᵃ⟨ k ， k ， k ⟩ k) (a b : k)
+      → ⟦ f ⟧ᵃ '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ ⟦ f ⟧ᵃ a ， ⟦ f ⟧ᵃ b ⟧⟧
+  image-u_icc {k} f a b =
+      let this : ⟦ f ⟧ᵃ ≡ (λ (x : k). x + ⟦ f ⟧ᵃ 𝟘) ∘ (◌* (⟦ f ⟧ᵃ 𝟙 - ⟦ f ⟧ᵃ 𝟘)) = fun_ext λ x.
+        rw (← linear_apply_vsub {k = k} {V1 = k} {P1 = k} {V2 = k} {P2 = k},
+            ← LinearMap.map-smul f.linear x (𝟙 {α = k} -ᵥ 𝟘), ← map-vadd f 𝟘 (x • (𝟙 {α = k} -ᵥ 𝟘)))
+          (simp (sub-zero {G = k} _, mul-one {M = k} _, add-zero {M = k} _)) in
+      rw (this, Set.image-comp)
+        (simp (Set.image-mul-const-u_icc, Set.image-add-const-u_icc {α = k} _))
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : Ring k⦄ {ι : Type κ} where
+    -- Evaluation at a point as an affine map.
+    unfoldable pub proj {μ ν} :
+        {V : ι → Type μ} ⦃cV : (a : ι) → Coded (V a)⦄ {P : ι → Type ν} ⦃cP : (a : ι) → Coded (P a)⦄
+        ⦃gV : (i : ι) → AddCommGroup (V i)⦄ ⦃modkV : (i : ι) → Module k (V i)⦄
+        ⦃atVP : (i : ι) → AddTorsor (V i) (P i)⦄ (i : ι)
+        → ((i : ι) → P i) →ᵃ⟨ k ， ((i : ι) → V i) ， V i ⟩ P i
+    proj i = record {
+      to_fun = λ f. f i;
+      linear = LinearMap.proj i;
+      map_vadd'' = unfold DFunLike.coe LinearMap.proj in λ _ _. in_refl;
     }
 
-    pub const_vadd_hom_apply :
-        (v : Multiplicative V₁) → ⟦ const_vadd_hom ⟧ v ≡ const_vadd k P₁ (Multiplicative.to_add· v)
-    unfolding const_vadd const_vadd_hom DFunLike.coe
-    const_vadd_hom_apply v = mathlib.Prelude.Base.refl
+    mod _ {μ ν} ⦃cι : Coded ι⦄ {V : ι → Type μ} ⦃cV : (a : ι) → Coded (V a)⦄ {P : ι → Type ν}
+        ⦃cP : (a : ι) → Coded (P a)⦄ ⦃gV : (i : ι) → AddCommGroup (V i)⦄
+        ⦃modkV : (i : ι) → Module k (V i)⦄ ⦃atVP : (i : ι) → AddTorsor (V i) (P i)⦄ where
+      pub proj_apply : (i : ι) (f : (i : ι) → P i) → ⟦ proj {V = V} i ⟧ᵃ f ≡ f i
+      unfolding proj DFunLike.coe
+      proj_apply i f = refl
 
-    pub const_vadd-nsmul : (n : ℕ) (v : V₁) → const_vadd k P₁ (n • v) ≡ const_vadd k P₁ v ^ n
-    unfolding const_vadd const_vadd_hom DFunLike.coe Multiplicative
-    const_vadd-nsmul n v = MonoidHom.map-pow const_vadd_hom v n
+      pub proj-linear : (i : ι) → (proj {V = V} {P = P} i).linear ≡ LinearMap.proj i
+      unfolding proj LinearMap.proj
+      proj-linear i = refl
 
-    pub const_vadd-zsmul : (z : ℤ) (v : V₁) → const_vadd k P₁ (z • v) ≡ const_vadd k P₁ v ^ z
-    unfolding const_vadd const_vadd_hom DFunLike.coe Multiplicative
-    const_vadd-zsmul z v = MonoidHom.map-zpow const_vadd_hom v z
+      pub pi-line_map_apply : (f g : (i : ι) → P i) (c : k) (i : ι)
+          → ⟦ line_map {V1 = (i : ι) → V i} f g ⟧ᵃ c i ≡ ⟦ line_map {V1 = V i} (f i) (g i) ⟧ᵃ c
+      unfolding proj DFunLike.coe
+      pi-line_map_apply f g c i = apply_line_map (proj i) f g c
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rR : CommRing R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
-      (p : P) where
-    -- Fixing a point in affine space, homothety about this point gives a group homomorphism from
-    -- (the center of) the units of the scalars into the group of affine equivalences.
-    unfoldable pub homothety_units_mul_hom : R ˣ →* (P ≃ᵃ⟨ R ， V ， V ⟩ P)
-    homothety_units_mul_hom =
-        MonoidHom.comp (MulEquiv.to_monoid_hom (MulEquiv.symm equiv_units_affine_map))
-          (Units.map (AffineMap.homothety_hom p))
-
-    pub coe-homothety_units_mul_hom_apply :
-        (t : R ˣ) → ⟦ ⟦ homothety_units_mul_hom ⟧ t ⟧ᵃᵉ ≡ ⟦ AffineMap.homothety {V1 = V} p t.val ⟧ᵃ
-    unfolding equiv_units_affine_map homothety_units_mul_hom AffineMap.homothety_hom DFunLike.coe
-        MonoidHom.mk' MulEquiv.symm MulEquiv.to_monoid_hom Units.map
-    coe-homothety_units_mul_hom_apply t = mathlib.Prelude.Base.refl
-
-    pub coe-homothety_units_mul_hom_apply_symm : (t : R ˣ)
-        → ⟦ symm (⟦ homothety_units_mul_hom ⟧ t) ⟧ᵃᵉ
-          ≡ ⟦ AffineMap.homothety {V1 = V} p (t ⁻¹).val ⟧ᵃ
-    unfolding equiv_units_affine_map homothety_units_mul_hom symm AffineMap.homothety_hom
-        DFunLike.coe MonoidHom.mk' MulEquiv.symm MulEquiv.to_monoid_hom Units.map
-    coe-homothety_units_mul_hom_apply_symm t = mathlib.Prelude.Base.refl
-
-    pub coe-homothety_units_mul_hom-eq-homothety_hom-coe :
-        to_affine_map ∘ ⟦ homothety_units_mul_hom ⟧
-        ≡ ⟦ AffineMap.homothety_hom {k = R} {V1 = V} p ⟧ ∘ λ a. a.val
-    unfolding equiv_units_affine_map homothety_units_mul_hom to_affine_map AffineMap.linear_hom
-        DFunLike.coe LinearMap.GeneralLinearGroup.general_linear_equiv
-        LinearMap.GeneralLinearGroup.to_linear_equiv MonoidHom.mk' MulEquiv.symm
-        MulEquiv.to_monoid_hom Units.map
-    coe-homothety_units_mul_hom-eq-homothety_hom-coe = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ {P₁ : Type κ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    -- The affine equivalence given by reflection about the point `x`.
-    -- This is `Equiv.point_reflection` as an `AffineEquiv`.
-    unfoldable pub point_reflection : (x : P₁) → P₁ ≃ᵃ⟨ k ， V₁ ， V₁ ⟩ P₁
-    point_reflection x = trans (const_vsub k x) (vadd_const k x)
-
-    pub coe-point_reflection :
-        (x y : P₁) → ⟦ point_reflection x ⟧ᵃᵉ y ≡ ⟦ Equiv.point_reflection V₁ x ⟧ y
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.point_reflection
-    coe-point_reflection x y = mathlib.Prelude.Base.refl
-
-    pub point_reflection_apply : (x y : P₁) → ⟦ point_reflection x ⟧ᵃᵉ y ≡ (x -ᵥ⟨ V₁ ⟩ y) +ᵥ x
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.const_vsub Equiv.trans
-        Equiv.vadd_const
-    point_reflection_apply x y = mathlib.Prelude.Base.refl
-
-    pub point_reflection_symm : (x : P₁) → symm (point_reflection x) ≡ point_reflection x
-    unfolding const_vsub point_reflection symm trans vadd_const Equiv.point_reflection
-    point_reflection_symm x =
-        Injective.unfold to_equiv-Injective _ _ (Equiv.point_reflection_symm x)
-
-    pub to_equiv-point_reflection :
-        (x : P₁) → (point_reflection x).to_equiv ≡ Equiv.point_reflection V₁ x
-    unfolding const_vsub point_reflection trans vadd_const Equiv.const_vsub Equiv.point_reflection
-        Equiv.trans Equiv.vadd_const
-    to_equiv-point_reflection x = mathlib.Prelude.Base.refl
-
-    pub point_reflection_self : (x : P₁) → ⟦ point_reflection x ⟧ᵃᵉ x ≡ x
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.const_vsub Equiv.trans
-        Equiv.vadd_const
-    point_reflection_self x = vsub-vadd {G = V₁} x x
-
-    pub point_reflection-Involutive : (x : P₁) → Involutive ⟦ point_reflection x ⟧ᵃᵉ
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.point_reflection
-    point_reflection-Involutive x = Equiv.point_reflection-Involutive x
-
-    -- `x` is the only fixed point of `point_reflection x`. This lemma requires
-    -- `x + x ≡ y + y ↔ x ≡ y`. There is no class to use here, so we add it as an explicit argument.
-    pub point_reflection_fixed_iff_of_Injective-two-nsmul :
-        {x y : P₁} (h : Injective λ (x : V₁). ℕ# 2 • x) → ⟦ point_reflection x ⟧ᵃᵉ y ≡ y ↔ y ≡ x
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.point_reflection
-    point_reflection_fixed_iff_of_Injective-two-nsmul h =
-        Equiv.point_reflection_fixed_iff_of_Injective-two-nsmul h
-
-    pub Injective-point_reflection_left_of_Injective-two-nsmul :
-        (h : Injective λ (x : V₁). ℕ# 2 • x) (y : P₁)
-        → Injective λ (x : P₁). ⟦ point_reflection x ⟧ᵃᵉ y
-    unfolding const_vsub point_reflection trans vadd_const DFunLike.coe Equiv.const_vsub
-        Equiv.point_reflection Equiv.vadd_const
-    Injective-point_reflection_left_of_Injective-two-nsmul h y =
-        Equiv.Injective-point_reflection_left_of_Injective-two-nsmul h y
-
-    pub Injective-point_reflection_left_of_Module :
-        ⦃inst : Invertible (#⟨ k ⟩ 2)⦄ (y : P₁) → Injective λ (x : P₁). ⟦ point_reflection x ⟧ᵃᵉ y
-    Injective-point_reflection_left_of_Module y =
-        Injective-point_reflection_left_of_Injective-two-nsmul
-          (Injective.fold λ a b hh.
-            (IsUnit.smul_left_cancel {α = k} (IsUnit.of_Invertible (#◌ 2))).0
-              (rw (two-smul k a, two-smul k b, ← two-nsmul a, ← two-nsmul b) hh))
-          y
-
-    pub point_reflection_fixed_iff_of_Module :
-        ⦃inst : Invertible (#⟨ k ⟩ 2)⦄ {x y : P₁} → ⟦ point_reflection x ⟧ᵃᵉ y ≡ y ↔ y ≡ x
-    point_reflection_fixed_iff_of_Module {y} =
-        Iff.trans
-          (Injective.eq_iff' (Injective-point_reflection_left_of_Module y)
-            (point_reflection_self y))
-          eq_comm
-
-pub from AffineEquiv use group as AffineEquiv-group
-
-pub mod LinearEquiv where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V₁ : Type κ} ⦃cV₁ : Coded V₁⦄ {V₂ : Type μ}
-      ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-      ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ (e : V₁ ≃ₗ⟨ k ⟩ V₂) where
-    -- Interpret a linear equivalence between modules as an affine equivalence.
-    unfoldable pub to_affine_equiv : V₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ V₂
-    to_affine_equiv = record {
-      to_equiv = to_equiv e;
-      linear = e;
-      map_vadd'' = unfold DFunLike.coe in λ p v. in_eq (map-add e v p);
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {k : Type ℓ₂} ⦃ck : Coded k⦄ {V1 : Type ℓ₃}
+      ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₄} ⦃cP1 : Coded P1⦄ {V2 : Type ℓ₅} ⦃cV2 : Coded V2⦄ ⦃rk : Ring k⦄
+      ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+      ⦃modkV1 : Module k V1⦄ ⦃modkV2 : Module k V2⦄ where
+    -- The space of affine maps to a module inherits an `R`-action from the action on its codomain.
+    instance abbrev pub distrib_mul_action :
+        ⦃mR : Monoid R⦄ ⦃actRV2 : DistribMulAction R V2⦄ ⦃sck : SMulCommClass k R V2⦄
+        → DistribMulAction R (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+    distrib_mul_action = record {
+      to_mul_action = mul_action;
+      smul_zero' = unfold DFunLike.coe in λ x. in_eq (ext λ _. smul-zero x);
+      smul_add' =
+          unfold DFunLike.coe in
+          λ x x' x''. in_eq (ext λ x₃. smul-add x (⟦ x' ⟧ᵃ x₃) (⟦ x'' ⟧ᵃ x₃));
     }
 
-    pub coe-to_affine_equiv : ⟦ to_affine_equiv ⟧ᵃᵉ ≡ ⟦ e ⟧
-    unfolding DFunLike.coe to_affine_equiv
-    coe-to_affine_equiv = refl
+    -- The space of affine maps taking values in an `R`-module is an `R`-module.
+    instance abbrev pub has_module :
+        ⦃sR : Semiring R⦄ ⦃modRV2 : Module R V2⦄ ⦃sck : SMulCommClass k R V2⦄
+        → Module R (P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2)
+    has_module = record {
+      to_distrib_mul_action = distrib_mul_action;
+      add_smul' = unfold DFunLike.coe in λ x x' x''. in_eq (ext λ x₃. add-smul x x' (⟦ x'' ⟧ᵃ x₃));
+      zero_smul' = unfold DFunLike.coe in λ x. in_eq (ext λ x'. zero-smul R (⟦ x ⟧ᵃ x'));
+    }
 
-pub mod AffineEquiv where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ where
-    -- Construct an affine equivalence from a linear equivalence and two base points.
-    --
-    -- Given a linear equivalence `A : V ≃ₗ⟨ k ⟩ V` and base points `p₀ p₁ : P`, this constructs
-    -- the affine equivalence `T x ≡ A (x -ᵥ p₀) +ᵥ p₁`. This is the standard way to convert
-    -- a linear automorphism into an affine automorphism with specified base point mapping.
-    unfoldable pub of_linear_equiv : (A : V ≃ₗ⟨ k ⟩ V) (p₀ p₁ : P) → P ≃ᵃ⟨ k ， V ， V ⟩ P
-    of_linear_equiv A p₀ p₁ =
-        trans (symm (vadd_const k p₀)) (trans (LinearEquiv.to_affine_equiv A) (vadd_const k p₁))
-
-    pub of_linear_equiv_apply :
-        (A : V ≃ₗ⟨ k ⟩ V) (p₀ p₁ x : P) → ⟦ of_linear_equiv A p₀ p₁ ⟧ᵃᵉ x ≡ ⟦ A ⟧ (x -ᵥ p₀) +ᵥ p₁
-    unfolding of_linear_equiv symm trans vadd_const DFunLike.coe Equiv.trans Equiv.vadd_const
-        LinearEquiv.to_affine_equiv
-    of_linear_equiv_apply A p₀ p₁ x = mathlib.Prelude.Base.refl
-
-    pub linear-of_linear_equiv :
-        (A : V ≃ₗ⟨ k ⟩ V) (p₀ p₁ : P) → (of_linear_equiv A p₀ p₁).linear ≡ A
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl of_linear_equiv symm trans
-        vadd_const DFunLike.coe Equiv.refl Equiv.trans LinearEquiv.to_affine_equiv LinearEquiv.trans
-    linear-of_linear_equiv A p₀ p₁ = mathlib.Prelude.Base.refl
-
-    pub of_linear_equiv_refl : (p : P) → of_linear_equiv (Root.LinearEquiv.refl k V) p p ≡ refl k P
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl of_linear_equiv refl symm trans
-        vadd_const DFunLike.coe Equiv.refl Equiv.trans Equiv.vadd_const LinearEquiv.to_affine_equiv
-        LinearEquiv.trans
-    of_linear_equiv_refl p = ext λ x. vsub-vadd {G = V} x p
-
-    pub of_linear_equiv_trans_of_linear_equiv : (A B : V ≃ₗ⟨ k ⟩ V) (p₀ p₁ p₂ : P)
-        → trans (of_linear_equiv A p₀ p₁) (of_linear_equiv B p₁ p₂)
-          ≡ of_linear_equiv (A ≪≫ₗ B) p₀ p₂
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl of_linear_equiv symm trans
-        vadd_const DFunLike.coe Equiv.refl Equiv.trans Equiv.vadd_const LinearEquiv.to_affine_equiv
-        LinearEquiv.trans
-    of_linear_equiv_trans_of_linear_equiv A B p₀ p₁ p₂ =
-        ext λ x. rw (vadd-vsub {G = V} (A.to_fun (x -ᵥ p₀)) p₁) mathlib.Prelude.Base.refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄
-      {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₅}
-      ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇} ⦃cV₂ : Coded V₂⦄
-      {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-      ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄
-      ⦃modkV₄ : Module k V₄⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ where
-    -- Affine isomorphisms between the domains and codomains of two spaces of affine maps give a
-    -- bijection between the two function spaces.
-    --
-    -- See `AffineEquiv.arrow_congr` and `AffineEquiv.arrow_congrₗ` for the affine and linear
-    -- versions of this bijection.
-    unfoldable pub arrow_congr_equiv : (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄)
-        → (P₁ →ᵃ⟨ k ， V₁ ， V₃ ⟩ P₃) ≃ (P₂ →ᵃ⟨ k ， V₂ ， V₄ ⟩ P₄)
-    unfolding to_affine_map AffineMap.comp DFunLike.coe
-    arrow_congr_equiv e₁ e₂ =
-        Equiv.mk
-          (λ f. AffineMap.comp (to_affine_map e₂) (AffineMap.comp f (to_affine_map (symm e₁))))
-          (λ f. AffineMap.comp (to_affine_map (symm e₂)) (AffineMap.comp f (to_affine_map e₁)))
-          (in_all λ _. in_eq (AffineMap.ext λ _. simp symm_apply_apply))
-          (in_all λ _. in_eq (AffineMap.ext λ _. simp apply_symm_apply))
-
-    pub arrow_congr_equiv_apply :
-        (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄) (f : P₁ →ᵃ⟨ k ， V₁ ， V₃ ⟩ P₃)
-        (x : P₂)
-        → ⟦ ⟦ arrow_congr_equiv e₁ e₂ ⟧ f ⟧ᵃ x ≡ ⟦ e₂ ⟧ᵃᵉ (⟦ f ⟧ᵃ (⟦ symm e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr_equiv to_affine_map AffineMap.comp DFunLike.coe
-    arrow_congr_equiv_apply e₁ e₂ f x = mathlib.Prelude.Base.refl
-
-    pub arrow_congr_equiv_symm_apply :
-        (e₁ : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ k ， V₃ ， V₄ ⟩ P₄) (f : P₂ →ᵃ⟨ k ， V₂ ， V₄ ⟩ P₄)
-        (x : P₁)
-        → ⟦ ⟦ Equiv.symm (arrow_congr_equiv e₁ e₂) ⟧ f ⟧ᵃ x ≡ ⟦ symm e₂ ⟧ᵃᵉ (⟦ f ⟧ᵃ (⟦ e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr_equiv to_affine_map AffineMap.comp DFunLike.coe
-    arrow_congr_equiv_symm_apply e₁ e₂ f x = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {P₁ : Type ℓ₁} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₂} ⦃cP₂ : Coded P₂⦄
-      {V₁ : Type ℓ₃} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₅}
-      ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₆} ⦃cV₄ : Coded V₄⦄ ⦃gV₁ : AddCommGroup V₁⦄
-      ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄ ⦃gV₄ : AddCommGroup V₄⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {R : Type ℓ₇} ⦃cR : Coded R⦄
-      ⦃rR : CommRing R⦄ ⦃modRV₁ : Module R V₁⦄ ⦃modRV₂ : Module R V₂⦄ ⦃modRV₃ : Module R V₃⦄
-      ⦃modRV₄ : Module R V₄⦄ (e₁ : P₁ ≃ᵃ⟨ R ， V₁ ， V₂ ⟩ P₂) (e₂ : V₃ ≃ₗ⟨ R ⟩ V₄) where
-    -- An affine isomorphism between the domains and a linear isomorphism between the codomains of
-    -- two spaces of affine maps give a linear isomorphism between the two function spaces.
-    --
-    -- See also `arrow_congr_equiv` and `AffineEquiv.arrow_congr`.
-    unfoldable pub arrow_congrₗ : (P₁ →ᵃ⟨ R ， V₁ ， V₃ ⟩ V₃) ≃ₗ⟨ R ⟩ (P₂ →ᵃ⟨ R ， V₂ ， V₄ ⟩ V₄)
-    arrow_congrₗ = record {
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ {k : Type κ} ⦃ck : Coded k⦄ {V1 : Type μ}
+      ⦃cV1 : Coded V1⦄ {V2 : Type ν} ⦃cV2 : Coded V2⦄ ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄
+      ⦃gV2 : AddCommGroup V2⦄ ⦃modkV1 : Module k V1⦄ ⦃modkV2 : Module k V2⦄ ⦃sR : Semiring R⦄
+      ⦃modRV2 : Module R V2⦄ ⦃sck : SMulCommClass k R V2⦄ where
+    -- The space of affine maps between two modules is linearly equivalent to the product of the
+    -- domain with the space of linear maps, by taking the value of the affine map at `𝟘` and the
+    -- linear part.
+    unfoldable pub to_const_prod_linear_map :
+        (V1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) ≃ₗ⟨ R ⟩ (V2 × (V1 →ₗ⟨ k ⟩ V2))
+    to_const_prod_linear_map = record {
       to_linear_map = record {
         to_add_hom = record {
-          to_fun = (arrow_congr_equiv e₁ (LinearEquiv.to_affine_equiv e₂)).0;
-          map_add'' =
-              unfold arrow_congr_equiv to_affine_map AffineMap.comp DFunLike.coe
-                LinearEquiv.to_affine_equiv in
-              λ _ _. in_eq (
-                AffineMap.ext λ _. simp (
-                  map-add
-                    ⦃ahF = (SemilinearEquivClass.semilinear_map_class {M = V₃} {M₂ = V₄}
-                      (V₃ ≃ₗ⟨ R ⟩ V₄) ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄));
+          to_fun = λ f. (⟦ f ⟧ᵃ 𝟘, f.linear);
+          map_add'' = unfold DFunLike.coe in λ _ _. in_refl;
         };
-        map_smul'' =
-            unfold arrow_congr_equiv to_affine_map AffineMap.comp DFunLike.coe
-              LinearEquiv.to_affine_equiv in
-            in_all₂ λ x _. in_eq (
-              AffineMap.ext λ _.
-                map-smul {X = V₃}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ e₂ x
-                  _);
+        map_smul'' = unfold DFunLike.coe in simp (eq_self, implies_true, logic) tt;
       };
-      inv_fun = Equiv.inv_fun (arrow_congr_equiv e₁ (LinearEquiv.to_affine_equiv e₂));
-      left_inv' = equiv_left (arrow_congr_equiv e₁ (LinearEquiv.to_affine_equiv e₂));
-      right_inv' = equiv_right (arrow_congr_equiv e₁ (LinearEquiv.to_affine_equiv e₂));
+      inv_fun = λ p. LinearMap.to_affine_map p.1 + const k V1 p.0;
+      left_inv' =
+          unfold const DFunLike.coe Function.const LinearMap.to_affine_map in
+          in_all λ f. in_eq (ext λ p. sym λ i. decomp f i p);
+      right_inv' =
+          unfold const DFunLike.coe Function.const LinearMap.to_affine_map in
+          in_all λ p. in_eq (Prod.ext (rw (map-zero p.1, zero-add p.0)) (add-zero p.1));
     }
 
-    pub arrow_congrₗ_apply : (f : P₁ →ᵃ⟨ R ， V₁ ， V₃ ⟩ V₃) (x : P₂)
-        → ⟦ ⟦ arrow_congrₗ ⟧ f ⟧ᵃ x ≡ ⟦ e₂ ⟧ (⟦ f ⟧ᵃ (⟦ symm e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr_equiv arrow_congrₗ to_affine_map AffineMap.comp DFunLike.coe
-        LinearEquiv.to_affine_equiv
-    arrow_congrₗ_apply f x = mathlib.Prelude.Base.refl
+    pub to_const_prod_linear_map_symm_apply : (p : V2 × (V1 →ₗ⟨ k ⟩ V2))
+        → ⟦ LinearEquiv.symm to_const_prod_linear_map ⟧ p
+          ≡ LinearMap.to_affine_map p.1 + const k V1 p.0
+    unfolding const to_const_prod_linear_map DFunLike.coe LinearMap.to_affine_map
+    to_const_prod_linear_map_symm_apply p = refl
 
-    pub arrow_congrₗ_symm_apply : (f : P₂ →ᵃ⟨ R ， V₂ ， V₄ ⟩ V₄) (x : P₁)
-        → ⟦ ⟦ LinearEquiv.symm arrow_congrₗ ⟧ f ⟧ᵃ x ≡ ⟦ LinearEquiv.symm e₂ ⟧ (⟦ f ⟧ᵃ (⟦ e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr_equiv arrow_congrₗ symm to_affine_map AffineMap.comp DFunLike.coe
-        LinearEquiv.to_affine_equiv
-    arrow_congrₗ_symm_apply f x = mathlib.Prelude.Base.refl
+    pub to_const_prod_linear_map_apply :
+        (f : V1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2) → ⟦ to_const_prod_linear_map ⟧ f ≡ (⟦ f ⟧ᵃ 𝟘, f.linear)
+    unfolding to_const_prod_linear_map DFunLike.coe
+    to_const_prod_linear_map_apply f = refl
 
-  -- Affine isomorphisms between the domains and codomains of two spaces of affine maps give an
-  -- affine isomorphism between the two function spaces.
-  --
-  -- See also `arrow_congr_equiv` and `arrow_congrₗ`.
-  unfoldable pub arrow_congr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {P₁ : Type ℓ₁} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₂} ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₃}
-      ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₄} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₅} ⦃cV₁ : Coded V₁⦄
-      {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₈}
-      ⦃cV₄ : Coded V₄⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-      ⦃gV₄ : AddCommGroup V₄⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ {R : Type ℓ₉} ⦃cR : Coded R⦄
-      ⦃rR : CommRing R⦄ ⦃modRV₁ : Module R V₁⦄ ⦃modRV₂ : Module R V₂⦄ ⦃modRV₃ : Module R V₃⦄
-      ⦃modRV₄ : Module R V₄⦄ (e₁ : P₁ ≃ᵃ⟨ R ， V₁ ， V₂ ⟩ P₂) (e₂ : P₃ ≃ᵃ⟨ R ， V₃ ， V₄ ⟩ P₄)
-      → (P₁ →ᵃ⟨ R ， V₁ ， V₃ ⟩ P₃)
-        ≃ᵃ⟨ R ， P₁ →ᵃ⟨ R ， V₁ ， V₃ ⟩ V₃ ， P₂ →ᵃ⟨ R ， V₂ ， V₄ ⟩ V₄ ⟩ (P₂ →ᵃ⟨ R ， V₂ ， V₄ ⟩ P₄)
-  unfolding arrow_congr_equiv arrow_congrₗ to_affine_map AffineMap.comp DFunLike.coe
-      LinearEquiv.to_affine_equiv
-  arrow_congr {P₃} {P₄} {V₃} {V₄} {R} e₁ e₂ = record {
-    to_equiv = arrow_congr_equiv e₁ e₂;
-    linear = arrow_congrₗ e₁ e₂.linear;
-    map_vadd'' = λ _ _.
-        in_eq (AffineMap.ext λ _. simp (map-vadd {k = R} {P₁ = P₃} {P₂ = P₄} {V₁ = V₃} {V₂ = V₄}));
-  }
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ where
+    -- Interpolating between affine maps with `line_map` commutes with evaluation.
+    pub line_map_apply' {ℓ₄ ℓ₅} :
+        {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV2 : AddCommGroup V2⦄
+        ⦃atV2P2 : AddTorsor V2 P2⦄ ⦃modkV1 : Module k V1⦄ ⦃modkV2 : Module k V2⦄
+        ⦃sck : SMulCommClass k k V2⦄ (f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2) (c : k) (p : P1)
+        → ⟦ ⟦ line_map {V1 = P1 →ᵃ⟨ k ， V1 ， V2 ⟩ V2} f g ⟧ᵃ c ⟧ᵃ p
+          ≡ ⟦ line_map {V1 = V2} (⟦ f ⟧ᵃ p) (⟦ g ⟧ᵃ p) ⟧ᵃ c
+    unfolding const line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    line_map_apply' f g c p = refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {P₁ : Type ℓ₁} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₂} ⦃cP₂ : Coded P₂⦄
-      {P₃ : Type ℓ₃} ⦃cP₃ : Coded P₃⦄ {P₄ : Type ℓ₄} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₅}
-      ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇} ⦃cV₃ : Coded V₃⦄
-      {V₄ : Type ℓ₈} ⦃cV₄ : Coded V₄⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-      ⦃gV₃ : AddCommGroup V₃⦄ ⦃gV₄ : AddCommGroup V₄⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-      ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ {R : Type ℓ₉}
-      ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃modRV₁ : Module R V₁⦄ ⦃modRV₂ : Module R V₂⦄
-      ⦃modRV₃ : Module R V₃⦄ ⦃modRV₄ : Module R V₄⦄ (e₁ : P₁ ≃ᵃ⟨ R ， V₁ ， V₂ ⟩ P₂)
-      (e₂ : P₃ ≃ᵃ⟨ R ， V₃ ， V₄ ⟩ P₄) where
-    pub linear-arrow_congr : (arrow_congr e₁ e₂).linear ≡ arrow_congrₗ e₁ e₂.linear
-    unfolding arrow_congr arrow_congrₗ
-    linear-arrow_congr = mathlib.Prelude.Base.refl
+    -- `pi` construction for affine maps. From a family of affine maps it produces an affine
+    -- map into a family of affine spaces.
+    --
+    -- This is the affine version of `LinearMap.pi`.
+    unfoldable pub pi {ℓ₄ ℓ₅ ℓ₆} :
+        ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃modkV1 : Module k V1⦄
+        {ι : Type ℓ₄} {φv : ι → Type ℓ₅} ⦃cφv : (a : ι) → Coded (φv a)⦄ {φp : ι → Type ℓ₆}
+        ⦃cφp : (a : ι) → Coded (φp a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+        ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃atφvφp : (i : ι) → AddTorsor (φv i) (φp i)⦄
+        (f : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φp i)
+        → P1 →ᵃ⟨ k ， V1 ， ((i : ι) → φv i) ⟩ ((i : ι) → φp i)
+    pi f = record {
+      to_fun = λ m a. ⟦ f a ⟧ᵃ m;
+      linear = LinearMap.pi λ a. (f a).linear;
+      map_vadd'' =
+          unfold DFunLike.coe LinearMap.pi in λ x x'. in_eq (fun_ext λ x''. map-vadd (f x'') x x');
+    }
 
-    pub arrow_congr_apply : (f : P₁ →ᵃ⟨ R ， V₁ ， V₃ ⟩ P₃) (x : P₂)
-        → ⟦ ⟦ arrow_congr e₁ e₂ ⟧ᵃᵉ f ⟧ᵃ x ≡ ⟦ e₂ ⟧ᵃᵉ (⟦ f ⟧ᵃ (⟦ symm e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr arrow_congr_equiv to_affine_map AffineMap.comp DFunLike.coe
-    arrow_congr_apply f x = mathlib.Prelude.Base.refl
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V1 : Type ℓ₂} ⦃cV1 : Coded V1⦄ {P1 : Type ℓ₃}
+      ⦃cP1 : Coded P1⦄ where
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃modkV1 : Module k V1⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {φv : ι → Type ℓ₅}
+        ⦃cφv : (a : ι) → Coded (φv a)⦄ {φp : ι → Type ℓ₆} ⦃cφp : (a : ι) → Coded (φp a)⦄
+        ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄ ⦃modkφv : (i : ι) → Module k (φv i)⦄
+        ⦃atφvφp : (i : ι) → AddTorsor (φv i) (φp i)⦄ where
+      pub pi-linear : (f : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φp i)
+          → (pi f).linear ≡ LinearMap.pi λ a. (f a).linear
+      unfolding pi LinearMap.pi
+      pi-linear f = refl
 
-    pub arrow_congr_symm_apply : (f : P₂ →ᵃ⟨ R ， V₂ ， V₄ ⟩ P₄) (x : P₁)
-        → ⟦ ⟦ symm (arrow_congr e₁ e₂) ⟧ᵃᵉ f ⟧ᵃ x ≡ ⟦ symm e₂ ⟧ᵃᵉ (⟦ f ⟧ᵃ (⟦ e₁ ⟧ᵃᵉ x))
-    unfolding arrow_congr arrow_congr_equiv symm to_affine_map AffineMap.comp DFunLike.coe
-    arrow_congr_symm_apply f x = mathlib.Prelude.Base.refl
+      pub pi_apply : (fp : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φp i) (c : P1) (i : ι)
+          → ⟦ pi fp ⟧ᵃ c i ≡ ⟦ fp i ⟧ᵃ c
+      unfolding pi DFunLike.coe
+      pi_apply fp c i = refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄
-      {P₂ : Type ℓ₃} ⦃cP₂ : Coded P₂⦄ {V₁ : Type ℓ₄} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₅}
-      ⦃cV₂ : Coded V₂⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-      ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-      ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (R : Type ℓ₆) ⦃cR : Coded R⦄ where
-    mod _ {ℓ₇} (W : Type ℓ₇) ⦃cW : Coded W⦄ ⦃rR : Ring R⦄ ⦃gW : AddCommGroup W⦄ ⦃modkW : Module k W⦄
-        ⦃modRW : Module R W⦄ ⦃sck : SMulCommClass k R W⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) where
-      -- An affine isomorphism between the domains of affine spaces induces a linear isomorphism
-      -- over another ring between the two function spaces.
-      unfoldable pub congr_leftₗ : (P₁ →ᵃ⟨ k ， V₁ ， W ⟩ W) ≃ₗ⟨ R ⟩ (P₂ →ᵃ⟨ k ， V₂ ， W ⟩ W)
-      unfolding arrow_congr_equiv refl to_affine_map AffineMap.comp DFunLike.coe Equiv.refl
-      congr_leftₗ =
-          let x : (P₁ →ᵃ⟨ k ， V₁ ， W ⟩ W) ≃ (P₂ →ᵃ⟨ k ， V₂ ， W ⟩ W) =
-            arrow_congr_equiv e (refl k W) in
-          record {
-            to_linear_map = record {
-              to_add_hom = record {
-                to_fun = x.0;
-                map_add'' = λ _ _. in_eq (AffineMap.ext λ _. mathlib.Prelude.Base.refl);
-              };
-              map_smul'' = in_all₂ λ _ _. in_eq (AffineMap.ext λ _. mathlib.Prelude.Base.refl);
-            };
-            inv_fun = Equiv.inv_fun x;
-            left_inv' = equiv_left x;
-            right_inv' = equiv_right x;
-          }
+    pub pi-comp {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+        {V3 : Type ℓ₄} ⦃cV3 : Coded V3⦄ {P3 : Type ℓ₅} ⦃cP3 : Coded P3⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄ ⦃gV3 : AddCommGroup V3⦄
+        ⦃atV3P3 : AddTorsor V3 P3⦄ ⦃modkV1 : Module k V1⦄ ⦃modkV3 : Module k V3⦄ {ι : Type ℓ₆}
+        ⦃cι : Coded ι⦄ {φv : ι → Type ℓ₇} ⦃cφv : (a : ι) → Coded (φv a)⦄ {φp : ι → Type ℓ₈}
+        ⦃cφp : (a : ι) → Coded (φp a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+        ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃atφvφp : (i : ι) → AddTorsor (φv i) (φp i)⦄
+        (fp : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φp i) (g : P3 →ᵃ⟨ k ， V3 ， V1 ⟩ P1)
+        → comp (pi fp) g ≡ pi λ i. comp (fp i) g
+    unfolding comp pi DFunLike.coe LinearMap.pi
+    pi-comp fp g = refl
 
-      pub congr_leftₗ_apply :
-          (f : P₁ →ᵃ⟨ k ， V₁ ， W ⟩ W) (x : P₂) → ⟦ ⟦ congr_leftₗ ⟧ f ⟧ᵃ x ≡ ⟦ f ⟧ᵃ (⟦ symm e ⟧ᵃᵉ x)
-      unfolding arrow_congr_equiv congr_leftₗ refl to_affine_map AffineMap.comp DFunLike.coe
-          Equiv.refl
-      congr_leftₗ_apply f x = mathlib.Prelude.Base.refl
+    ext_iffᵖ {ℓ₄ ℓ₅} :
+        {V2 : Type ℓ₄} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₅} ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄
+        ⦃gV1 : AddCommGroup V1⦄ ⦃modkV1 : Module k V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃gV2 : AddCommGroup V2⦄ ⦃modkV2 : Module k V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+        {f g : P1 →ᵃ⟨ k ， V1 ， V2 ⟩ P2}
+        → f ≡ᵖ g ≡ ∀ᵖ λ (p : P1). ⟦ f ⟧ᵃ p ≡ᵖ ⟦ g ⟧ᵃ p
+    ext_iffᵖ {f} {g} = eqv (ext_iff {f = f} {g = g})
 
-      pub congr_leftₗ_symm_apply : (f : P₂ →ᵃ⟨ k ， V₂ ， W ⟩ W) (x : P₁)
-          → ⟦ ⟦ LinearEquiv.symm congr_leftₗ ⟧ f ⟧ᵃ x ≡ ⟦ f ⟧ᵃ (⟦ e ⟧ᵃᵉ x)
-      unfolding arrow_congr_equiv congr_leftₗ refl symm to_affine_map AffineMap.comp DFunLike.coe
-          Equiv.refl
-      congr_leftₗ_symm_apply f x = mathlib.Prelude.Base.refl
+    mod _ {ℓ₄ ℓ₅} ⦃rk : Ring k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+        ⦃modkV1 : Module k V1⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {φv : ι → Type ℓ₅}
+        ⦃cφv : (a : ι) → Coded (φv a)⦄ where
+      pub pi-eq-zero :
+          ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄ ⦃modkφv : (i : ι) → Module k (φv i)⦄
+          (fv : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φv i)
+          → pi fv ≡ 𝟘 ↔ ((i : ι) → fv i ≡ 𝟘)
+      unfolding pi DFunLike.coe
+      pi-eq-zero fv = dec_iff (
+          coe 1 0
+            (i.
+              (pi fv ≡ᵖ 𝟘
+                  ≡⟨ ext_iffᵖ ⟩
+                    ∀ᵖ (λ p.
+                      ⟦ pi fv ⟧ᵃ p
+                      ≡ᵖ ⟦ 𝟘 {α = P1 →ᵃ⟨ k ， V1 ， ((i : ι) → φv i) ⟩ ((i : ι) → φv i)} ⟧ᵃ p)
+                  ≡⟨ (λ i. ∀ᵖ λ p.
+                      eqv
+                        (funext_iff {f = ⟦ pi fv ⟧ᵃ p}
+                          {g = ⟦ 𝟘 {α = P1 →ᵃ⟨ k ， V1 ， ((i : ι) → φv i) ⟩ ((i : ι) → φv i)} ⟧ᵃ p})
+                        i) ⟩
+                    ∀₂ᵖ
+                      (λ a x.
+                        ⟦ pi fv ⟧ᵃ a x
+                        ≡ᵖ ⟦ 𝟘 {α = P1 →ᵃ⟨ k ， V1 ， ((i : ι) → φv i) ⟩ ((i : ι) → φv i)} ⟧ᵃ a x) ∎)
+                i
+              ⟺ ∀ᵖ λ j. ext_iffᵖ {f = fv j} {g = 𝟘} i)
+            (enc_iff (
+              forall_comm
+                {p = λ p x.
+                  ⟦ fv x ⟧ᵃ p
+                  ≡ ⟦ 𝟘 {α = P1 →ᵃ⟨ k ， V1 ， ((i : ι) → φv i) ⟩ ((i : ι) → φv i)} ⟧ᵃ p x})))
 
-    mod _ {ℓ₇ ℓ₈} {W : Type ℓ₇} ⦃cW : Coded W⦄ ⦃rR : Ring R⦄ ⦃gW : AddCommGroup W⦄
-        ⦃modkW : Module k W⦄ ⦃modRW : Module R W⦄ ⦃sck : SMulCommClass k R W⦄
-        (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (Q : Type ℓ₈) ⦃cQ : Coded Q⦄ ⦃atWQ : AddTorsor W Q⦄ where
-      -- An affine isomorphism between the domains of affine spaces induces an affine isomorphism
-      -- over another ring between the two function spaces.
-      unfoldable pub congr_left :
-          (P₁ →ᵃ⟨ k ， V₁ ， W ⟩ Q)
-          ≃ᵃ⟨ R ， P₁ →ᵃ⟨ k ， V₁ ， W ⟩ W ， P₂ →ᵃ⟨ k ， V₂ ， W ⟩ W ⟩ (P₂ →ᵃ⟨ k ， V₂ ， W ⟩ Q)
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl arrow_congr_equiv congr_leftₗ
-          refl to_affine_map AffineMap.comp DFunLike.coe Equiv.refl
-      congr_left = record {
-        to_equiv = arrow_congr_equiv e (refl k Q);
-        linear = congr_leftₗ W e;
-        map_vadd'' = λ _ _. in_refl;
-      }
+      pub pi-zero : ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄ ⦃modkφv : (i : ι) → Module k (φv i)⦄
+          → pi {k = k} {V1 = V1} {P1 = P1} {φv = φv} {φp = φv} (λ (_ : ι). 𝟘) ≡ 𝟘
+      unfolding pi DFunLike.coe LinearMap.pi
+      pi-zero = refl
 
-      pub congr_left_apply :
-          (f : P₁ →ᵃ⟨ k ， V₁ ， W ⟩ Q) (x : P₂) → ⟦ ⟦ congr_left ⟧ᵃᵉ f ⟧ᵃ x ≡ ⟦ f ⟧ᵃ (⟦ symm e ⟧ᵃᵉ x)
-      unfolding arrow_congr_equiv congr_left refl to_affine_map AffineMap.comp DFunLike.coe
-          Equiv.refl
-      congr_left_apply f x = mathlib.Prelude.Base.refl
+      pub proj-pi {ℓ₆} :
+          {φp : ι → Type ℓ₆} ⦃cφp : (a : ι) → Coded (φp a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+          ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃atφvφp : (i : ι) → AddTorsor (φv i) (φp i)⦄
+          (fp : (i : ι) → P1 →ᵃ⟨ k ， V1 ， φv i ⟩ φp i) (i : ι)
+          → comp (proj i) (pi fp) ≡ fp i
+      unfolding comp pi proj DFunLike.coe
+      proj-pi fp i = ext λ _. refl
 
-      pub congr_left_symm_apply :
-          (f : P₂ →ᵃ⟨ k ， V₂ ， W ⟩ Q) (x : P₁) → ⟦ ⟦ symm congr_left ⟧ᵃᵉ f ⟧ᵃ x ≡ ⟦ f ⟧ᵃ (⟦ e ⟧ᵃᵉ x)
-      unfolding arrow_congr_equiv congr_left refl symm to_affine_map AffineMap.comp DFunLike.coe
-          Equiv.refl
-      congr_left_symm_apply f x = mathlib.Prelude.Base.refl
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V2 : Type ℓ₂} ⦃cV2 : Coded V2⦄ {P2 : Type ℓ₃}
+      ⦃cP2 : Coded P2⦄ ⦃rk : Ring k⦄ ⦃gV2 : AddCommGroup V2⦄ ⦃atV2P2 : AddTorsor V2 P2⦄
+      ⦃modkV2 : Module k V2⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ where
+    -- Two affine maps from a Pi-type of modules `(i : ι) → φv i` are equal if they are equal in
+    -- their operation on `Pi.single` and at zero. Analogous to `LinearMap.pi_ext`. See also
+    -- `AffineMap.pi_ext_Nonempty`, which instead of agreement at zero requires `Nonempty ι`.
+    pub pi_ext_zero {ℓ₅} :
+        {φv : ι → Type ℓ₅} ⦃cφv : (a : ι) → Coded (φv a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+        ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
+        {f g : ((i : ι) → φv i) →ᵃ⟨ k ， ((i : ι) → φv i) ， V2 ⟩ P2}
+        (h : (i : ι) (x : φv i) → ⟦ f ⟧ᵃ (Pi.single i x) ≡ ⟦ g ⟧ᵃ (Pi.single i x))
+        (h₂ : ⟦ f ⟧ᵃ 𝟘 ≡ ⟦ g ⟧ᵃ 𝟘)
+        → f ≡ g
+    pi_ext_zero {φv} {f} {g} h h₂ =
+        ext_linear
+          (LinearMap.pi_ext λ i x.
+            let h_eq = h i x in
+            let f_vadd = map-vadd f 𝟘 (Pi.single i x) in
+            let g_vadd = map-vadd g 𝟘 (Pi.single i x) in
+            let h₂' = h i 𝟘 in
+            simp vadd_right_cancel_iff at (
+              rw (rw (add-zero (Pi.single {M = φv} i x)) at f_vadd,
+                  rw (add-zero (Pi.single {M = φv} i x)) at g_vadd, rw Pi.single-zero at h₂')
+                at h_eq))
+          h₂
 
-pub mod AffineMap where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {P₁ : Type κ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type μ}
-      ⦃cV₁ : Coded V₁⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ where
-    pub line_map-vadd : (v v' : V₁) (p : P₁) (c : k)
-        → ⟦ line_map {V1 = V₁} v v' ⟧ᵃ c +ᵥ p ≡ ⟦ line_map {V1 = V₁} (v +ᵥ p) (v' +ᵥ p) ⟧ᵃ c
-    unfolding AffineEquiv.vadd_const DFunLike.coe Equiv.vadd_const
-    line_map-vadd v v' p c = AffineEquiv.apply_line_map (AffineEquiv.vadd_const k p) v v' c
+    -- Two affine maps from a Pi-type of modules `(i : ι) → φv i` are equal if they are equal in
+    -- their operation on `Pi.single` and `ι` is nonempty.  Analogous to `LinearMap.pi_ext`. See
+    -- also `pi_ext_zero`, which instead of `Nonempty ι` requires agreement at 0.
+    pub pi_ext_Nonempty {ℓ₅} :
+        {φv : ι → Type ℓ₅} ⦃cφv : (a : ι) → Coded (φv a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+        ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
+        ⦃neι : Nonempty ι⦄ {f g : ((i : ι) → φv i) →ᵃ⟨ k ， ((i : ι) → φv i) ， V2 ⟩ P2}
+        (h : (i : ι) (x : φv i) → ⟦ f ⟧ᵃ (Pi.single i x) ≡ ⟦ g ⟧ᵃ (Pi.single i x))
+        → f ≡ g
+    pi_ext_Nonempty ⦃neι⦄ {f} {g} h = pi_ext_zero h (
+        nonempty_elim neι λ i.
+          ap (DFunLike.coe f) (sym (Pi.single-zero i))
+          ∙ h i 𝟘
+          ∙ ap (DFunLike.coe g) (Pi.single-zero i))
 
-    pub line_map-vsub : (p₁ p₂ p₃ : P₁) (c : k)
-        → ⟦ line_map {V1 = V₁} p₁ p₂ ⟧ᵃ c -ᵥ⟨ V₁ ⟩ p₃
-          ≡ ⟦ line_map {V1 = V₁} (p₁ -ᵥ⟨ V₁ ⟩ p₃) (p₂ -ᵥ p₃) ⟧ᵃ c
-    unfolding AffineEquiv.symm AffineEquiv.vadd_const line_map DFunLike.coe Equiv.vadd_const
-    line_map-vsub p₁ p₂ p₃ c =
-        AffineEquiv.apply_line_map (AffineEquiv.symm (AffineEquiv.vadd_const k p₃)) p₁ p₂ c
+    -- Analogous to `LinearMap.pi_ext'`.
+    pub pi_ext_Nonempty' {ℓ₅} :
+        {φv : ι → Type ℓ₅} ⦃cφv : (a : ι) → Coded (φv a)⦄ ⦃gφv : (i : ι) → AddCommGroup (φv i)⦄
+        ⦃modkφv : (i : ι) → Module k (φv i)⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
+        ⦃neι : Nonempty ι⦄ {f g : ((i : ι) → φv i) →ᵃ⟨ k ， ((i : ι) → φv i) ， V2 ⟩ P2}
+        (h : (i : ι)
+          → comp f (LinearMap.to_affine_map (LinearMap.single k φv i))
+            ≡ comp g (LinearMap.to_affine_map (LinearMap.single k φv i)))
+        → f ≡ g
+    unfolding comp DFunLike.coe LinearMap.to_affine_map LinearMap.single
+    pi_ext_Nonempty' h = pi_ext_Nonempty λ i. fun_ext⁻ (ap DFunLike.coe (h i))
 
-    pub vsub-line_map : (p₁ p₂ p₃ : P₁) (c : k)
-        → p₁ -ᵥ⟨ V₁ ⟩ ⟦ line_map {V1 = V₁} p₂ p₃ ⟧ᵃ c
-          ≡ ⟦ line_map {V1 = V₁} (p₁ -ᵥ⟨ V₁ ⟩ p₂) (p₁ -ᵥ p₃) ⟧ᵃ c
-    unfolding AffineEquiv.const_vsub line_map DFunLike.coe Equiv.const_vsub
-    vsub-line_map p₁ p₂ p₃ c = AffineEquiv.apply_line_map (AffineEquiv.const_vsub k p₁) p₂ p₃ c
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V1 : Type κ} ⦃cV1 : Coded V1⦄ {P1 : Type μ}
+      ⦃cP1 : Coded P1⦄ ⦃rk : CommRing k⦄ ⦃gV1 : AddCommGroup V1⦄ ⦃atV1P1 : AddTorsor V1 P1⦄
+      ⦃modkV1 : Module k V1⦄ where
+    -- `homothety c r` is the homothety (also known as dilation) about `c` with scale factor
+    -- `r`.
+    unfoldable pub homothety : (c : P1) (r : k) → P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1
+    homothety c r =
+        r • (id k {V1 = V1} P1 -ᵥ⟨ P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1 ⟩ const k P1 c) +ᵥ const k P1 c
 
-    pub vadd-line_map : (v : V₁) (p₁ p₂ : P₁) (c : k)
-        → v +ᵥ ⟦ line_map {V1 = V₁} p₁ p₂ ⟧ᵃ c ≡ ⟦ line_map {V1 = V₁} (v +ᵥ p₁) (v +ᵥ p₂) ⟧ᵃ c
-    unfolding AffineEquiv.const_vadd DFunLike.coe Equiv.const_vadd
-    vadd-line_map v p₁ p₂ c = AffineEquiv.apply_line_map (AffineEquiv.const_vadd k P₁ v) p₁ p₂ c
+    pub homothety_def : (c : P1) (r : k)
+        → homothety c r
+          ≡ r • (id k {V1 = V1} P1 -ᵥ⟨ P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1 ⟩ const k P1 c) +ᵥ const k P1 c
+    unfolding homothety
+    homothety_def c r = refl
 
-  pub homothety-neg-one_apply {ℓ κ μ} :
-      {P₁ : Type ℓ} ⦃cP₁ : Coded P₁⦄ {V₁ : Type κ} ⦃cV₁ : Coded V₁⦄ ⦃gV₁ : AddCommGroup V₁⦄
-      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ {R' : Type μ} ⦃cR' : Coded R'⦄ ⦃rR' : CommRing R'⦄
-      ⦃modR'V₁ : Module R' V₁⦄ (c p : P₁)
-      → ⟦ homothety {k = R'} {V1 = V₁} c (- 𝟙) ⟧ᵃ p
-        ≡ ⟦ AffineEquiv.point_reflection R' {V₁ = V₁} c ⟧ᵃᵉ p
-  unfolding AffineEquiv.const_vsub AffineEquiv.point_reflection AffineEquiv.trans
-      AffineEquiv.vadd_const const homothety id DFunLike.coe Equiv.const_vsub Equiv.trans
-      Equiv.vadd_const Function.const
-  homothety-neg-one_apply {P₁} {V₁} {R'} c p =
-      rw (neg-smul {R = R'} {M = V₁}, one-smul R', neg-vsub-eq-vsub_rev {G = V₁} {P = P₁}) refl
+    pub coe-homothety : (c : P1) (r : k) → ⟦ homothety c r ⟧ᵃ ≡ λ p. r • (p -ᵥ⟨ V1 ⟩ c) +ᵥ c
+    unfolding const homothety id DFunLike.coe Function.const
+    coe-homothety c r = refl
+
+    pub homothety_apply : (c : P1) (r : k) (p : P1) → ⟦ homothety c r ⟧ᵃ p ≡ r • (p -ᵥ⟨ V1 ⟩ c) +ᵥ c
+    unfolding const homothety id DFunLike.coe Function.const
+    homothety_apply c r p = refl
+
+    pub homothety-linear : (c : P1) (r : k) → (homothety c r).linear ≡ r • LinearMap.id
+    unfolding const homothety id
+    homothety-linear c r =
+        _ ≡⟨ (λ i. r • sub-zero LinearMap.id i + 𝟘) ⟩ r • LinearMap.id + 𝟘 ≡⟨ (add-zero _) ⟩ ◌∎ _
+
+    pub homothety-eq-line_map :
+        (c : P1) (r : k) (p : P1) → ⟦ homothety c r ⟧ᵃ p ≡ ⟦ line_map {V1 = V1} c p ⟧ᵃ r
+    unfolding const homothety id line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    homothety-eq-line_map c r p = refl
+
+    pub homothety-one : (c : P1) → homothety c 𝟙 ≡ id k P1
+    unfolding const homothety id DFunLike.coe Function.const
+    homothety-one c = ext λ p. rw (one-smul k (p -ᵥ c)) (vsub-vadd {G = V1} p c)
+
+    pub homothety_apply_same : (c : P1) (r : k) → ⟦ homothety c r ⟧ᵃ c ≡ c
+    unfolding const homothety id line_map DFunLike.coe Function.const LinearMap.to_affine_map
+        LinearMap.smul_right
+    homothety_apply_same c r = line_map_same_apply {V1 = V1} c r
+
+    pub homothety-mul_apply : (c : P1) (r₁ r₂ : k) (p : P1)
+        → ⟦ homothety c (r₁ * r₂) ⟧ᵃ p ≡ ⟦ homothety c r₁ ⟧ᵃ (⟦ homothety c r₂ ⟧ᵃ p)
+    unfolding const homothety id DFunLike.coe Function.const
+    homothety-mul_apply c r₁ r₂ p =
+        rw (vadd-vsub {G = V1} {P = P1} (r₂ • (p -ᵥ c)) c, mul-smul {α = k} {β = V1} r₁ r₂ (p -ᵥ c))
+
+    pub homothety-mul :
+        (c : P1) (r₁ r₂ : k) → homothety c (r₁ * r₂) ≡ comp (homothety c r₁) (homothety c r₂)
+    homothety-mul c r₁ r₂ =
+        ext
+          λ p. homothety-mul_apply c r₁ r₂ p ∙ sym (comp_apply (homothety c r₁) (homothety c r₂) p)
+
+    pub homothety-zero : (c : P1) → homothety c 𝟘 ≡ const k P1 c
+    unfolding homothety
+    homothety-zero c =
+        ap (◌+ᵥ const k P1 c)
+          (zero-smul k (◌-ᵥ◌ {G = P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1} (id k {V1 = V1} P1) (const k P1 c)))
+        ∙ zero-vadd (P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1) (const k P1 c)
+
+    pub homothety-add : (c : P1) (r₁ r₂ : k)
+        → homothety c (r₁ + r₂)
+          ≡ r₁ • (id k {V1 = V1} P1 -ᵥ⟨ P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1 ⟩ const k P1 c) +ᵥ homothety c r₂
+    unfolding homothety
+    homothety-add c r₁ r₂ =
+        ap (◌+ᵥ const k P1 c)
+          (add-smul r₁ r₂ (◌-ᵥ◌ {G = P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1} (id k {V1 = V1} P1) (const k P1 c)))
+        ∙ sym (vadd-vadd {M = P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1} _ _ _)
+
+    pub homothety-eq_iff_of_mul-eq-one : {c p q : P1} {r₁ r₂ : k} (h : r₁ * r₂ ≡ 𝟙)
+        → ⟦ homothety c r₁ ⟧ᵃ p ≡ q ↔ ⟦ homothety c r₂ ⟧ᵃ q ≡ p
+    unfolding id DFunLike.coe
+    homothety-eq_iff_of_mul-eq-one h =
+        (λ h1. rw (← h1, ← homothety-mul_apply, mul-eq-one_comm.0 h, homothety-one) refl,
+          λ h1. rw (← h1, ← homothety-mul_apply, h, homothety-one) refl)
+
+    pub homothety-Injective :
+        ⦃tfkV1 : Module.IsTorsionFree k V1⦄ ⦃cmzk : IsCancelMulZero k⦄ (c : P1) {r : k} (hr : r ≢ 𝟘)
+        → Injective ⟦ homothety c r ⟧ᵃ
+    unfolding const homothety id DFunLike.coe Function.const
+    homothety-Injective c hr = Injective.fold λ a b e.
+        vsub_left_cancel_iff.0 ((smul_right_inj hr).0 ((vadd_right_cancel_iff {G = V1} c).0 e))
+
+    pub homothety_inj :
+        ⦃tfkV1 : Module.IsTorsionFree k V1⦄ ⦃cmzk : IsCancelMulZero k⦄ (c : P1) {r : k} (hr : r ≢ 𝟘)
+        {p q : P1}
+        → ⟦ homothety c r ⟧ᵃ p ≡ ⟦ homothety c r ⟧ᵃ q ↔ p ≡ q
+    homothety_inj c hr = Injective.eq_iff (homothety-Injective c hr)
+
+    -- `homothety` as a multiplicative monoid homomorphism.
+    unfoldable pub homothety_hom : (c : P1) → k →* P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1
+    homothety_hom c = record {
+      to_one_hom = record { to_fun = homothety c; map_one'' = in_eq (homothety-one c) };
+      map_mul'' = recode (homothety-mul c);
+    }
+
+    pub coe-homothety_hom : (c : P1) → ⟦ homothety_hom c ⟧ ≡ homothety c
+    unfolding homothety homothety_hom DFunLike.coe
+    coe-homothety_hom c = refl
+
+    -- `homothety` as an affine map.
+    unfoldable pub homothety_affine :
+        (c : P1) → k →ᵃ⟨ k ， k ， P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1 ⟩ P1 →ᵃ⟨ k ， V1 ， V1 ⟩ P1
+    homothety_affine c = record {
+      to_fun = homothety c;
+      linear =
+          ⟦ LinearMap.flip (LinearMap.lsmul k (P1 →ᵃ⟨ k ， V1 ， V1 ⟩ V1)) ⟧
+            (id k {V1 = V1} P1 -ᵥ const k P1 c);
+      map_vadd'' =
+          unfold DFunLike.coe LinearMap.flip LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂'
+            LinearMap.mk₂'ₛₗ in
+          λ y x. in_eq (homothety-add c x y);
+    }
+
+    pub coe-homothety_affine : (c : P1) → ⟦ homothety_affine c ⟧ᵃ ≡ homothety c
+    unfolding homothety homothety_affine DFunLike.coe
+    coe-homothety_affine c = refl
+
+pub from AffineMap use
+    nonempty as AffineMap-nonempty, mul_action as AffineMap-mul_action,
+    is_central_scalar as AffineMap-is_central_scalar, has_zero as AffineMap-has_zero,
+    has_add as AffineMap-has_add, has_sub as AffineMap-has_sub, has_neg as AffineMap-has_neg,
+    add_comm_group as AffineMap-add_comm_group, add_torsor as AffineMap-add_torsor,
+    inhabited as AffineMap-inhabited, monoid as AffineMap-monoid,
+    distrib_mul_action as AffineMap-distrib_mul_action, has_module as AffineMap-has_module
+
+pub mod Convex where
+  -- Applying an affine map to an affine combination of two points yields an affine combination of
+  -- the images.
+  pub combo_affine_apply {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃r𝕜 : Ring 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜F : Module 𝕜 F⦄ {x y : E} {a b : 𝕜} {f : E →ᵃ⟨ 𝕜 ， E ， F ⟩ F} (h : a + b ≡ 𝟙)
+      → ⟦ f ⟧ᵃ (a • x + b • y) ≡ a • ⟦ f ⟧ᵃ x + b • ⟦ f ⟧ᵃ y
+  combo_affine_apply {x} {y} {b} {f} h =
+      let e = AffineMap.apply_line_map f x y b in
+      let e2 = rw (AffineMap.line_map_apply_Module, AffineMap.line_map_apply_Module) at e in
+      rw (eq-sub_of_add-eq h) e2
 
 -- ── rulesets
-pub ruleset simps = (AffineEquiv.symm_apply_apply, AffineEquiv.apply_symm_apply,
-    AffineEquiv.map-vadd, AffineEquiv.arrow_congr_symm_apply,
-    AffineEquiv.arrow_congr_equiv_symm_apply, LinearEquiv.coe-to_affine_equiv,
-    AffineEquiv.trans_refl, AffineEquiv.refl_trans, AffineEquiv.self_trans_symm,
-    AffineEquiv.symm_trans_self, AffineEquiv.prod_comm_trans_prod_comm,
-    AffineEquiv.coe-homothety_units_mul_hom_apply, AffineEquiv.symm_refl,
-    AffineEquiv.apply_line_map, AffineEquiv.const_vsub_symm_apply,
-    AffineEquiv.of_linear_equiv_trans_of_linear_equiv, AffineEquiv.coe-mul,
-    AffineEquiv.arrow_congrₗ_apply, AffineEquiv.coe-const_vsub, AffineEquiv.vadd_const_apply,
-    AffineEquiv.linear-prod_assoc, AffineEquiv.const_vadd_apply, AffineEquiv.coe-coe,
-    AffineEquiv.prod_assoc_apply, AffineEquiv.const_vadd-zero, AffineEquiv.const_vadd-add,
-    AffineEquiv.const_vadd_hom_apply, AffineEquiv.linear-to_affine_map, AffineEquiv.linear_symm,
-    AffineEquiv.to_affine_map-mk, AffineEquiv.to_equiv_inj, AffineEquiv.image_symm,
-    AffineEquiv.point_reflection_symm, AffineEquiv.coe-prod_congr, AffineEquiv.congr_left_apply,
-    AffineEquiv.congr_leftₗ_apply, AffineEquiv.to_equiv_refl, AffineEquiv.congr_left_symm_apply,
-    AffineEquiv.refl_apply, AffineEquiv.coe-linear, AffineEquiv.coe-mk',
-    AffineEquiv.vadd_const_symm_apply, AffineEquiv.of_bijective_apply,
-    AffineEquiv.coe-homothety_units_mul_hom-eq-homothety_hom-coe, AffineEquiv.linear_hom_apply,
-    AffineEquiv.coe-mk, AffineEquiv.linear-arrow_congr, AffineEquiv.linear-const_vadd,
-    AffineEquiv.coe-one, AffineEquiv.preimage_symm, AffineEquiv.coe_trans,
-    AffineEquiv.linear-const_vsub, AffineEquiv.prod_congr_symm, AffineEquiv.coe-to_equiv,
-    AffineEquiv.prod_congr_apply, AffineEquiv.linear-of_bijective, AffineEquiv.trans_apply,
-    AffineEquiv.linear-vadd_const, AffineEquiv.const_vsub_apply, AffineEquiv.const_vadd_symm,
-    AffineEquiv.prod_comm_apply, AffineEquiv.linear_refl, AffineEquiv.coe-const_vsub_symm,
-    AffineEquiv.to_affine_map_inj, AffineEquiv.congr_leftₗ_symm_apply,
-    AffineEquiv.arrow_congr_apply, AffineEquiv.coe-point_reflection,
-    AffineEquiv.coe_refl_to_AffineMap, AffineEquiv.to_equiv_symm, AffineEquiv.prod_comm_symm,
-    AffineEquiv.arrow_congrₗ_symm_apply, AffineEquiv.of_linear_equiv_apply,
-    AffineEquiv.to_equiv-point_reflection, AffineEquiv.linear-of_linear_equiv,
-    AffineEquiv.linear-prod_comm, AffineEquiv.coe-homothety_units_mul_hom_apply_symm,
-    AffineEquiv.of_linear_equiv_refl, AffineEquiv.coe_trans_to_AffineMap,
-    AffineEquiv.prod_assoc_symm_apply, AffineEquiv.coe_refl, AffineEquiv.linear-prod_congr,
-    AffineEquiv.coe_symm_to_equiv, AffineEquiv.arrow_congr_equiv_apply,
-    AffineEquiv.coe-to_affine_map)
+pub ruleset simps = (AffineMap.map-vadd, AffineMap.coe-zero, AffineMap.coe-add, AffineMap.coe-neg,
+    AffineMap.coe-sub, AffineMap.coe-smul, AffineMap.line_map_apply', AffineMap.coe-const,
+    AffineMap.linear_apply_vsub, AffineMap.apply_line_map, AffineMap.comp-line_map,
+    AffineMap.line_map_apply_one, AffineMap.line_map_apply_zero, AffineMap.line_map-linear,
+    AffineMap.snd-linear, AffineMap.homothety_inj, AffineMap.const_apply, AffineMap.homothety-one,
+    AffineMap.linear-Surjective_iff, AffineMap.id-comp, AffineMap.prod_apply,
+    AffineMap.homothety-add, AffineMap.coe-homothety_affine, AffineMap.line_map-vsub_left,
+    AffineMap.left_vsub-line_map, AffineMap.line_map-eq-line_map_iff,
+    AffineMap.line_map-eq_left_iff, AffineMap.const-linear, AffineMap.proj_apply,
+    AffineMap.fst-line_map, AffineMap.comp-id, AffineMap.vadd_apply, AffineMap.coe-snd,
+    AffineMap.line_map_same, AffineMap.proj-linear, AffineMap.to_const_prod_linear_map_symm_apply,
+    AffineMap.linear-Injective_iff, AffineMap.linear-Bijective_iff, AffineMap.homothety-zero,
+    AffineMap.pi_apply, AffineMap.pi-linear, AffineMap.to_fun-eq-coe,
+    AffineMap.to_const_prod_linear_map_apply, AffineMap.prod_map-linear, AffineMap.comp-linear,
+    AffineMap.line_map-eq_right_iff, AffineMap.line_map_apply_one-sub,
+    AffineMap.right_vsub-line_map, AffineMap.line_map-vsub_right, AffineMap.line_map-line_map_right,
+    AffineMap.line_map-line_map_left, AffineMap.coe-homothety_hom, AffineMap.homothety-linear,
+    AffineMap.coe-mul, AffineMap.id-linear, AffineMap.prod_map_apply, AffineMap.snd-line_map,
+    AffineMap.homothety_apply_same, AffineMap.coe-id, AffineMap.coe-comp, AffineMap.prod-linear,
+    AffineMap.fst-linear, LinearMap.coe-to_affine_map, AffineMap.vsub_apply, AffineMap.coe-mk',
+    AffineMap.linear_hom_apply, AffineMap.coe-fst, AffineMap.coe-one, AffineMap.coe-mk)

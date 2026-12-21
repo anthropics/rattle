@@ -2,54 +2,50 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.Simd.VecOperand
-public import X86.Insn.X87.Wait
+public import X86.Insn.Simd.SimdCompare
+public import X86.Arith.Shuffle
 
-/-! MMX operands. An MMX instruction marks every x87 register in use and resets the stack top.
-SDM 3A 15.2, APM 1 5.12. -/
+/-! Mask registers. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-def resetTop (r : Regs) : Regs :=
-  { r with x87.status.top := 0#3 }
+variable {n : Nat}
 
-def enterMmx (r : Regs) : Regs :=
-  resetTop { r with x87.inUse := Table.const true }
+def readLowMask (m : Nat) (k : KReg) : Sem (Bits m) := do return Bits.zext m (← readMask k)
 
-/-- SSSE3 acts as if CR0.NE were set (SDM 1 12.8.2). Here any MMX instruction may. -/
-def beginMmx : Sem Unit := do
-  let r ← regs
-  udIf r.cr0.em
-  nmIf r.cr0.ts
-  whenShownIf .errorSignalFree (r.x87.pending && !r.cr0.ne) (raise .x87Error)
-  x87Wait
-  modifyRegs enterMmx
+def writeLowMask (k : KReg) (x : Bits n) : Sem Unit := writeMask k (Bits.zext 64 x)
 
-/-- A load that succeeds may be made again, and then fault with the stack top reset. -/
-def loadForMmx {α : Type} (m : Sem α) : Sem α := do
-  let moved := (← regs).x87.status.top != (← startRegs).x87.status.top
-  whenShownIf .mmxResetsTopFirst moved do
-    void m
-    persist resetTop
-  m
+def MaskMove.run (size : Size) : MaskMove → Sem Unit
+  | .copy dst src => do writeLowMask dst (← readLowMask size.bits src)
+  | .fromGpr dst src => do writeLowMask dst (← readGpr size src)
+  | .toGpr dst src => do writeGprZx dst (← readLowMask size.bits src)
+  | .fromMem dst src => do writeLowMask dst (← readMem size src)
+  | .toMem dst src => do writeMem size dst (← readLowMask size.bits src)
 
-def readMmx (m : MReg) : Sem (Bits 64) := do return Bits.zext 64 ((← regs).x87.reg.get m.number)
-
-def writeMmx (m : MReg) (x : Bits 64) : Sem Unit :=
-  modifyRegs fun r =>
-    { r with x87.reg := r.x87.reg.set m.number (Bits.allOnes 16 ++ x) }
-
-def MmxMem.read : MmxMem → Sem (Bits 64)
-  | .reg m => readMmx m
-  | .mem a => loadForMmx (readMem .b64 a)
-
-def OrMmx.run {α : Type} (operands : α → Operands) (source : Shape → Shape) (f : VecFn) :
-    OrMmx α → Sem Unit
-  | .vec v => (operands v).run source f
-  | .mmx dst src => do
-    let old ← readMmx dst
-    writeMmx dst (f 64 old old (← src.read))
+def Opmask.run : Opmask → Sem Unit
+  | .kmov size operands => operands.run size
+  | .binary op size dst left right => do
+    writeLowMask dst (op.apply (← readLowMask size.bits left) (← readLowMask size.bits right))
+  | .knot size dst src => do writeLowMask dst (~~~(← readLowMask size.bits src))
+  | .kshift direction size dst src count => do
+    writeLowMask dst (direction.shift (← readLowMask size.bits src) count.toNat)
+  | .kunpck half dst high low => do
+    writeLowMask dst ((← readLowMask half.size.bits high) ++ (← readLowMask half.size.bits low))
+  | .ktest size left right => do
+    setTestFlags (← readLowMask size.bits left) (← readLowMask size.bits right)
+  | .kortest size left right => do
+    let x := (← readLowMask size.bits left) ||| (← readLowMask size.bits right)
+    setZeroCarry (x == 0#size.bits) (x == Bits.allOnes size.bits)
+  | .signsToMask lane length dst src => do
+    writeMask dst (signBits lane.bits (← readVec length.bits src))
+  | .maskToLanes lane length dst src => do
+    let k ← readMask src
+    writeVec .evex dst (Bits.ofLanes length.bits lane.bits fun i => filled lane.bits (k.bit i))
+  | .vpbroadcastmb2q length dst src => do
+    writeVec .evex dst (replicate length.bits (Bits.zext 64 (← readLowMask 8 src)))
+  | .vpbroadcastmw2d length dst src => do
+    writeVec .evex dst (replicate length.bits (Bits.zext 32 (← readLowMask 16 src)))
 
 end X86.Insn

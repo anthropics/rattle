@@ -3,802 +3,897 @@
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Measurable parametric Stieltjes functions
+-- # Existence of disintegration of measures and kernels for standard Borel spaces
 --
--- We provide tools to build a measurable function `α → StieltjesFunction ℝ` with limits 0 at -∞ and
--- 1 at +∞ for all `a : α` from a measurable function `f : α → ℚ → ℝ`. These measurable parametric
--- Stieltjes functions are cumulative distribution functions (CDF) of transition kernels. The reason
--- for going through `ℚ` instead of defining directly a Stieltjes function is that since `ℚ` is
--- countable, building a measurable function is easier and we can obtain properties of the form "for
--- μ-almost every a, for all q ∈ ℚ, …" (for some measure `μ` on `α`) by proving the weaker "for all
--- q ∈ ℚ, for μ-almost every a, …".
+-- Let `κ : Kernel α (β × Ω₀)` be a finite kernel, where `Ω₀` is a standard Borel space. Then if `α`
+-- is countable or `β` has a countably generated σ-algebra (for example if it is standard Borel),
+-- then there exists a `Kernel (α × β) Ω₀` called conditional kernel and denoted by
+-- `Kernel.cond_kernel κ` such that `κ ≡ Kernel.fst κ ⊗ₖ Kernel.cond_kernel κ`. We also define a
+-- conditional kernel for a measure `ρ : Measure (β × Ω₀)`, where `Ω₀` is a standard Borel space.
+-- This is a `Kernel β Ω₀` denoted by `Measure.cond_kernel ρ` such that
+-- `ρ ≡ Measure.fst ρ ⊗ᵐ Measure.cond_kernel ρ`.
 --
--- This construction will be possible if `f a : ℚ → ℝ` satisfies a package of properties for all
--- `a`: monotonicity, limits at +-∞ and a continuity property. We define `IsRatStieltjesPoint f a`
--- to state that this is the case at `a` and define the property `IsMeasurableRatCdf f` that `f` is
--- measurable and `IsRatStieltjesPoint f a` for all `a`.
--- The function `α → StieltjesFunction ℝ` obtained by extending `f` by continuity from the right is
--- then called `IsMeasurableRatCdf.stieltjes_function`.
+-- In order to obtain a disintegration for any standard Borel space `Ω₀`, we use that these spaces
+-- embed measurably into `ℝ`: it then suffices to define a suitable kernel for `Ω₀ ≡ ℝ`.
 --
--- In applications, we will often only have `IsRatStieltjesPoint f a` almost surely with respect to
--- some measure. In order to turn that almost everywhere property into an everywhere property we
--- define `to_rat_cdf f` as the function sending a and q to f a q if `IsRatStieltjesPoint f a` holds
--- and to the value at q of a fixed rational CDF otherwise, which satisfies the property
--- `IsMeasurableRatCdf (to_rat_cdf f)`.
+-- For `κ : Kernel α (β × ℝ)`, the construction of the conditional kernel proceeds as follows:
+-- * Build a measurable function `f : (α × β) → ℚ → ℝ` such that for all measurable sets `s` and all
+--   `q : ℚ`, the integral over s of x ↦ f (a, x) q with respect to `Kernel.fst κ a` equals the
+--   measure of s × (-∞, q] under κ a, as a real number. We restrict to `ℚ` here to be able to prove
+--   the measurability.
+-- * Extend that function to `(α × β) → StieltjesFunction ℝ`. See the file
+--   `mathlib.Probability.Kernel.Disintegration.MeasurableStieltjes`.
+-- * Finally obtain from the measurable Stieltjes function a measure on `ℝ` for each element of
+--   `α × β` in a measurable way: we have obtained a `Kernel (α × β) ℝ`.
+--   See the file `mathlib.Probability.Kernel.Disintegration.CdfToKernel` for that step.
 --
--- Finally, we define `stieltjes_of_measurable_rat`, composition of `to_rat_cdf` and
--- `IsMeasurableRatCdf.stieltjes_function`.
+-- The first step (building the measurable function on `ℚ`) is done differently depending on whether
+-- `α` is countable or not.
+-- * If `α` is countable, we can provide for each `a : α` a function `f : β → ℚ → ℝ` and proceed as
+--   above to obtain a `Kernel β ℝ`. Since `α` is countable, measurability is not an issue and we
+--   can put those together into a `Kernel (α × β) ℝ`. The construction of that `f` is done in the
+--   `mathlib.Probability.Kernel.Disintegration.CondCdf` file.
+-- * If `α` is not countable, we can't proceed separately for each `a : α` and have to build a
+--   function `f : α × β → ℚ → ℝ` which is measurable on the product. We are able to do so if `β`
+--   has a countably generated σ-algebra (this is the case in particular for standard Borel spaces).
+--   See the file `mathlib.Probability.Kernel.Disintegration.Density`.
+--
+-- The conditional kernel is defined under the class assumption
+-- `MeasurableSpace.CountableOrCountablyGenerated α β`, which encodes the property
+-- `Countable α ∨₁ MeasurableSpace.CountablyGenerated β`.
+--
+-- Properties of integrals involving `Kernel.cond_kernel` are collated in the file
+-- `mathlib.Probability.Kernel.Disintegration.Integral`. The conditional kernel is unique (almost
+-- everywhere w.r.t. `fst κ`): this is proved in the file
+-- `mathlib.Probability.Kernel.Disintegration.Unique`.
 --
 -- ## Main definitions
 --
--- * `stieltjes_of_measurable_rat`: turn a measurable function `f : α → ℚ → ℝ` into a measurable
---   function `α → StieltjesFunction ℝ`.
+-- * `Kernel.cond_kernel κ : Kernel (α × β) Ω₀`: conditional kernel described above.
+-- * `Measure.cond_kernel ρ : Kernel β Ω₀`: conditional kernel of a measure.
+--
+-- ## Main statements
+--
+-- * `fst κ ⊗ₖ Kernel.cond_kernel κ ≡ κ`
+-- * `Measure.fst ρ ⊗ₘ Measure.cond_kernel ρ ≡ ρ`
 
-from mathlib.Algebra.Arithmetic.Rat use decidable_lt, has_one_of_of_nat, inhabited, ℚ
+from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.Order.Archimedean.Basic use
-    Rat-archimedean, exists_Rat-gt, exists_Rat_btwn, is_codirected_order, is_directed_order
-use mathlib.Algebra.Order.Archimedean.Real.Basic.Real
-from mathlib.Algebra.Order.Group.Defs use neg-neg_of_pos
-from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.Order.Lattice use Real-has_solid_norm
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Countable.Basic use SetCoe-countable
+    Nat-archimedean, exists_Rat-gt, exists_Rat-lt, is_directed_order
+from mathlib.Algebra.Order.Ring.Star use StarOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-preorder
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Classical.Classical
 use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Prod
+use mathlib.Core.Prelude.Or
 use mathlib.Data.Rat.Cast.Order.Rat
-from mathlib.Data.Rat.Encodable use Rat-encodable
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, fields, normed_fields, order_topologies, ordered_rings, rationals,
-    real_line, separation, sets
-from mathlib.Logic.Encodable.Basic use Encodable-countable
-from mathlib.MeasureTheory.Constructions.BorelSpace.Order use borel-eq-generate_from-Iic
+from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.MeasureTheory.Constructions.Polish.Basic use
-    StandardBorelSpace-measurable_eq, standard_borel_of_polish
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+    StandardBorelSpace, StandardBorelSpace-measurable_eq, standard_borel_of_polish
+from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal use embedding_real
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral_congr_ae
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Prod-measurable_space, measurable-snd
+    Prod-measurable_space, measurable-fst, measurable_atom,
+    measurable_singleton_class_of_measurable_eq
+from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated use
+    MeasurableSpace-CountablyGenerated-mere
+use mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
 from mathlib.MeasureTheory.MeasurableSpace.Instances use PUnit-measurable_space
-from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space
+from mathlib.MeasureTheory.Measure.Prod use Measure-sfinite_fst
 from mathlib.MeasureTheory.Measure.Stieltjes use StieltjesFunction
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure
-use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
-use mathlib.MeasureTheory.PiSystem.IsPiSystem
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-le, ci_inf-le_of_le, le-ci_inf
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Filter.Tendsto.Filter
-from mathlib.Order.Interval.Set.Basic use Set-nonempty_ioi_subtype
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use prob_compl-eq-zero_iff
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
+use mathlib.Order.Filter.AtTopBot.Basic.Tendsto
+use mathlib.Order.Filter.Defs.Filter
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddSemigroup-to_add, AddZero-to_add, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, MulZeroClass-to_mul, Ring-to_add_comm_group, SubNegMonoid-to_sub,
-    sub-zero, zero-le-one, #◌
+    CommSemiring-to_semiring, Distrib-to_mul, DivisionRing-to_rat_cast, Field-to_division_ring,
+    Nat-comm_semiring, Nat-star_ring, Pi-has_one, Real-archimedean, distrib_of_semiring
 from mathlib.Prelude.Analysis use
-    EnnReal-has_one, Real-field, Real-normed_add_comm_group, SeminormedRing-to_pseudo_metric_space,
-    ℝ, 𝟙ℝ
+    EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_inv, EnnReal-has_one, EnnReal-has_zero,
+    EnnReal-linear_order, Real-field, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
+    Real-lattice, Real-linear_order, Real-normed_add_comm_group, Real-preorder, ℝ, ℝ≥0∞
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, Subtype, ap, back, by_em, by_prf, dec, enc, fun_ext, iff_by,
-    in_all, in_and, in_eq, in_ex, in_exists, in_refl, le_of_le_of_eq, obtain, out_eq, out_ex,
-    propext, recode, refl, subst, sym, Ω, ∀ᵖ, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∙◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟪◌⟫
+    Coded, El, El-encodes, El-mere, Nonempty, U-coded, ap, ap_proof, by_em, dec, enc, in_all, in_eq,
+    logic, obtain, out_eq, refl, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω, Ω_coded, →_encodes,
+    ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, 𝟙, ◌*◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddBelow, BddBelowᵖ, DecidablePred, LinearOrder-to_partial_order, Monotone, Monotoneᵖ,
-    Prop-countable, SemilatticeInf-to_partial_order, Set, Subtype-countable, Unit', ite-eq_left,
-    ite-eq_right, le_antisymm, le_of_eq, le_of_lt, le_rfl, le_trans, lower_bounds, lt_of_le_of_lt,
-    nonempty_of_inhabited, not-lt, s_inf, s_inf-image', set_of, ifᶜ◌then◌else◌, if◌then◌else◌, ◌''◌,
-    ⟮◌∶◌，◌⟯, ⨅◌
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, Countable, Countable-encodes, Countable-mere,
+    Countableᵖ, Decidable, DistribLattice-to_lattice, Lattice-to_semilattice_inf,
+    LinearOrder-to_decidable_eq, LinearOrder-to_partial_order, Nat-inhabited, Nat-partial_order,
+    Nat-preorder, PUnit-coded, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-coded, Set-complete_atomic_boolean_algebra,
+    Set-has_compl, Set-has_empty_collection, Set-has_membership, Unit', classical_pred,
+    distrib_lattice_of_linear_order, dite-eq_left, dite-eq_right, diteᶜ, exists_apply_eq_apply, id,
+    ite-cond_congr, ite-eq_left, ite-eq_right, le_of_lt, le_rfl, le_trans, lt_of_le_of_lt,
+    nonempty_of_inhabited, not-le, not_forall, if◌then◌else◌, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, （◌，◌）,
+    ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, EnnReal-measurable_space, Measurable, MeasurableSet,
-    MeasurableSpace, Measure-fun_like-coe, Real-borel_space, Real-measurable_space,
-    nhds_is_measurably_generated
+    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
+    MeasurableSet, MeasurableSingletonClass, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, Real-borel_space,
+    Real-measurable_space, ae_of_all, measurable_set-singleton, ◌=ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    ContinuousWithinAt, ContinuousWithinAtᵖ, EMetricSpace-to_pseudo_emetric_space, EventuallyEq,
-    EventuallyEqᵖ, Eventuallyᵖ, FirstCountableTopology-nhds_generated_countable, Tendsto, Tendstoᵖ,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology, at_bot, at_top, is_countably_generated_at_bot, 𝓝◌
-use mathlib.Probability.Kernel.Disintegration as Up
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-from mathlib.Topology.Instances.Rat use Rat-metric_space, Rat-order_topology
-from mathlib.Topology.MetricSpace.Polish use polish_space_of_separable_of_completely_metrizable
+    EMetric-is_countably_generated_uniformity, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, MetricSpace-to_emetric_space,
+    PseudoMetricSpace-to_uniform_space, Real-metric_space, Real-pseudo_metric_space,
+    Real-second_countable_topology, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    UniformSpace-to_topological_space, closed_iic_topology
+from mathlib.Probability.Kernel.Basic use
+    Kernel-IsFiniteKernel-comap_right, Kernel-IsFiniteKernel-piecewise,
+    Kernel-IsSFiniteKernel-comap_right, Kernel-IsSFiniteKernel-piecewise,
+    Kernel-const-is_finite_kernel, Kernel-const-is_sfinite_kernel,
+    Kernel-is_markov_kernel_deterministic
+from mathlib.Probability.Kernel.Composition.CompProd use ◌⊗ₖ◌
+from mathlib.Probability.Kernel.Composition.MapComap use
+    Kernel-IsFiniteKernel-fst, Kernel-IsFiniteKernel-map, Kernel-IsMarkovKernel-comap,
+    Kernel-IsSFiniteKernel-fst, Kernel-IsSFiniteKernel-map
+from mathlib.Probability.Kernel.Defs use
+    IsFiniteKernel, IsFiniteKernel-is_finite_measure, IsMarkovKernel,
+    IsMarkovKernel-is_probability_measure', IsSFiniteKernel, IsSFiniteKernel-sfinite,
+    IsZeroOrMarkovKernel-is_finite_kernel, Kernel, Kernel-IsFiniteKernel-is_sfinite_kernel,
+    Kernel-coded, Kernel-fun_like-coe, Kernel-partial_order, ⟦◌⟧ᵏ
+use mathlib.Probability.Kernel.Defs.IsFiniteKernel
+from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
+    is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
+use mathlib.Probability.Kernel.Defs.IsSFiniteKernel
+from mathlib.Probability.Kernel.Disintegration.Basic use
+    Kernel-cond_kernel_countable-is_cond_kernel, Kernel-cond_kernel_countable-is_markov_kernel
+from mathlib.Probability.Kernel.Disintegration.CdfToKernel use
+    IsCondKernelCdf, IsRatCondKernelCdf, IsRatCondKernelCdfAux, comp_prod-to_kernel,
+    is_markov_kernel_to_kernel
+use mathlib.Probability.Kernel.Disintegration.CdfToKernel.IsRatCondKernelCdfAux
+from mathlib.Probability.Kernel.Disintegration.CondCdf use cond_cdf
+from mathlib.Probability.Kernel.Disintegration.MeasurableStieltjes use stieltjes_of_measurable_rat
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.MetricSpace.Polish use
+    PolishSpace-enn_real, polish_space_of_separable_of_completely_metrizable
 from mathlib.Topology.Metrizable.CompletelyMetrizable use
     IsCompletelyMetrizableSpace-of_complete_space_metrizable
-use mathlib.Topology.Order.LeftRight.ContinuousWithinAt
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_inf_congr
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_inf
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-of_real
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
-      strongly_measurable
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use ite
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use eval
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, const
-  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measurable use
-      measure_of_IsPiSystem_of_IsProbabilityMeasure
-pub mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use le
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use eq-fun
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use i_inter, inter
-  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet use tendsto
-pub mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
-  pub from mathlib.Topology.Order.Monotone.Monotone use Tendsto-nhds_gt
-  pub from mathlib.Topology.Order.MonotoneConvergence.Monotone use ge_of_Tendsto, le_of_Tendsto
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+from mathlib.Topology.Separation.GDelta use T6Space-to_t0_space
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
+from std.Logic use ◌≢◌
+mod IsCondKernelCdf where
+  pub from mathlib.Probability.Kernel.Disintegration.CdfToKernel.IsCondKernelCdf use
+      stieltjes_of_measurable_rat, to_kernel
+  pub from mathlib.Probability.Kernel.Disintegration.CondCdf.IsCondKernelCdf use cond_cdf
+
+pub mod Kernel where
+  pub from mathlib.Probability.Kernel.Basic.Kernel use
+      comap_right, comap_right_apply, comap_right_apply', const-is_finite_kernel,
+      const-is_sfinite_kernel, deterministic, deterministic_apply, piecewise, piecewise_apply
+  pub from mathlib.Probability.Kernel.Composition.CompProd.Kernel use
+      comap_right-comp_prod-id-prod, comp_prod_apply, comp_prod_null
+  pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
+      fst-real_apply, fst_apply, map, map_apply, map_apply'
+  pub from mathlib.Probability.Kernel.Defs.Kernel use
+      Measurable-coe, apply_congr_of_mem-measurable_atom, ext
+  pub from mathlib.Probability.Kernel.Disintegration.Basic.Kernel use
+      IsCondKernel, cond_kernel_countable, cond_kernel_countable-is_cond_kernel,
+      cond_kernel_countable-is_markov_kernel, disintegrate
+  pub from mathlib.Probability.Kernel.Disintegration.Density.Kernel use
+      Integrable-density, Measurable-density, Tendsto-integral-density_of_Antitone,
+      Tendsto-integral-density_of_Monotone, density, density-le-one, density_mono_Set,
+      density_nonneg, set_integral-density
+  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use const
+  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
+      comap, fst, map_of_measurable, prod_mk_left
+
+  pub mod IsCondKernel where
+    pub from mathlib.Probability.Kernel.Disintegration.Basic.Kernel.IsCondKernel use intro
+
+  pub mod IsFiniteKernel where
+    pub from mathlib.Probability.Kernel.Basic.Kernel.IsFiniteKernel use comap_right
+    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsFiniteKernel use fst
+    pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
+
+  pub mod IsMarkovKernel where
+    pub from mathlib.Probability.Kernel.Basic.Kernel.IsMarkovKernel use comap_right
+    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsMarkovKernel use comap
+
+  pub mod IsSFiniteKernel where
+    pub from mathlib.Probability.Kernel.Basic.Kernel.IsSFiniteKernel use comap_right
+    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsSFiniteKernel use fst
+
+mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use pi_iff, prod_mk_left
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, «unfold»
+
+mod MeasurableEmbedding where
+  pub from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal.MeasurableEmbedding use
+      embedding_real
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use
+      MeasurableSet-range, id, measurable
+  pub from mathlib.MeasureTheory.MeasurableSpace.Prod.MeasurableEmbedding use prod_map
+  pub from mathlib.MeasureTheory.Measure.Restrict.MeasurableEmbedding use comap-map
+
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use iic
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, univ
+
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap, comap_apply
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use
+      dirac, dirac_apply, dirac_apply_of_mem
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-map
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use sfinite_fst
+  pub from mathlib.Probability.Kernel.Disintegration.Basic.Measure use IsCondKernel
+  unfoldable pub from mathlib.MeasureTheory.Measure.Prod.Measure use fst
+  unfoldable pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure use comp_prod
+
+  pub mod IsCondKernel where
+    pub from mathlib.Probability.Kernel.Disintegration.Basic.Measure.IsCondKernel use
+        apply_of_ne-zero, intro
+
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iffᵖ
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Image.Set use forall_mem-range
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
-pub mod StieltjesFunction where
-  pub from mathlib.MeasureTheory.Measure.Stieltjes.StieltjesFunction use
-      i_inf-Rat-gt-eq, is_probability_measure, measure, measure-Iic, measure-univ, mono
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use at_bot-at_bot, at_top-at_top
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use range-Nonempty
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ, mem-singleton_of_eq
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-compl_iff, mem-of_pred-eq, mem-preimage, mem-preimageᵖ, mem-prod, mem-range, mem-univ,
+      range
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, singleton, univ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
+
+  pub mod Iic where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Probability.Kernel.Defs use IsFiniteKernel, IsMarkovKernel, IsSFiniteKernel
 
-  pub mod Unit where
-    pub from mathlib.Core.Prelude.Unit use unit
+  pub mod IsFiniteKernel where
+    pub from mathlib.Probability.Kernel.Defs.IsFiniteKernel use is_finite_measure
 
-pub mod StieltjesFunction where
-  -- A measurable function `α → StieltjesFunction ℝ` with limits 0 at -∞ and 1 at +∞ gives a
-  -- measurable function `α → Measure ℝ` by taking `StieltjesFunction.measure` at each point.
-  pub Measurable-measure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → StieltjesFunction ℝ}
-      (hf : (q : ℝ) → Measurable λ (a : α). (f a).to_fun q)
-      (hf_bot : (a : α) → Tendsto (f a).to_fun at_bot (𝓝 𝟘))
-      (hf_top : (a : α) → Tendsto (f a).to_fun at_top (𝓝 𝟙))
-      → Measurable λ (a : α). measure (f a)
-  Measurable-measure {f} hf hf_bot hf_top =
-      Measurable.measure_of_IsPiSystem_of_IsProbabilityMeasure
-        ⦃pmμ = λ a. is_probability_measure (f a) (hf_bot a) (hf_top a)⦄
-        (borel-eq-generate_from-Iic ℝ) IsPiSystem.iic
-        (Set.forall_mem-range.1 λ x.
-          rw (fun_ext λ a. measure-Iic (f a) (hf_bot a) x ∙ ap EnnReal.of_real (sub-zero _))
-            (Measurable.EnnReal-of_real (hf x)))
+pub mod Kernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {γ : Type ℓ₂} ⦃cγ : Coded γ⦄ where
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ))
+        ⦃fkκ : Root.IsFiniteKernel κ⦄ where
+      -- ### Disintegration of kernels from `α` to `γ × ℝ` for countably generated `γ`
 
--- `a : α` is a Stieltjes point for `f : α → ℚ → ℝ` if `f a` is monotone with limit 0 at -∞
--- and 1 at +∞ and satisfies a continuity property.
-pub record IsRatStieltjesPoint {ℓ} {α : Type ℓ} (f : α → ℚ → ℝ) (a : α) : Type 0 where
-  pub mono' : Monotone (f a)
-  pub tendsto_at_top_one' : Tendsto (f a) at_top (𝓝 𝟙)
-  pub tendsto_at_bot_zero' : Tendsto (f a) at_bot (𝓝 𝟘)
-  pub i_inf_rat_gt_eq' : (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). f a r.0) ≐ f a t
-
-abbrev pub IsRatStieltjesPointᵖ {ℓ} : {α : Type ℓ} (f : α → ℚ → ℝ) → α → Ω
-IsRatStieltjesPointᵖ f a = ⟪ IsRatStieltjesPoint f a ⟫
-
-pub mod IsRatStieltjesPoint where
-  mod _ {ℓ} {α : Type ℓ} {f : α → ℚ → ℝ} {a : α} where
-    instance abbrev pub encodes : Enc (IsRatStieltjesPoint f a)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsRatStieltjesPoint f a)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (mono : Monotone (f a)) (tendsto_at_top_one : Tendsto (f a) at_top (𝓝 𝟙))
-        (tendsto_at_bot_zero : Tendsto (f a) at_bot (𝓝 𝟘))
-        (i_inf_rat_gt_eq : (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). f a r.0) ≐ f a t)
-        → IsRatStieltjesPoint f a
-    mk mono tendsto_at_top_one tendsto_at_bot_zero i_inf_rat_gt_eq = record {
-      mono' = mono;
-      tendsto_at_top_one' = tendsto_at_top_one;
-      tendsto_at_bot_zero' = tendsto_at_bot_zero;
-      i_inf_rat_gt_eq' = i_inf_rat_gt_eq;
-    }
-
-  mod _ {ℓ} {α : Type ℓ} {f : α → ℚ → ℝ} {a : α} (h : IsRatStieltjesPoint f a) where
-    pub mono : Monotone (f a)
-    mono = h.mono'
-
-    pub Tendsto-at_top-one : Tendsto (f a) at_top (𝓝 𝟙)
-    Tendsto-at_top-one = h.tendsto_at_top_one'
-
-    pub Tendsto-at_bot-zero : Tendsto (f a) at_bot (𝓝 𝟘)
-    Tendsto-at_bot-zero = h.tendsto_at_bot_zero'
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → ℚ → ℝ} {a : α} where
-    pub intro :
-        (mono : Monotone (f a)) (tendsto_at_top_one : Tendsto (f a) at_top (𝓝 𝟙))
-        (tendsto_at_bot_zero : Tendsto (f a) at_bot (𝓝 𝟘))
-        (i_inf_rat_gt_eq : (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). f a r.0) ≡ f a t)
-        → IsRatStieltjesPoint f a
-    intro mono tendsto_at_top_one tendsto_at_bot_zero i_inf_rat_gt_eq = record {
-      mono' = mono;
-      tendsto_at_top_one' = tendsto_at_top_one;
-      tendsto_at_bot_zero' = tendsto_at_bot_zero;
-      i_inf_rat_gt_eq' = recode i_inf_rat_gt_eq;
-    }
-
-    pub i_inf-Rat-gt-eq :
-        (h : IsRatStieltjesPoint f a) (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). f a r.0) ≡ f a t
-    i_inf-Rat-gt-eq h t = out_eq (h.i_inf_rat_gt_eq' t)
-
-  pub unit-prod_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → ℚ → ℝ) (a : α)
-      → IsRatStieltjesPoint (λ (p : Unit {0} × α). f p.1) (tt, a) ↔ IsRatStieltjesPoint f a
-  unit-prod_iff f a =
-      (λ h. mk h.mono' h.tendsto_at_top_one' h.tendsto_at_bot_zero' h.i_inf_rat_gt_eq',
-        λ h. mk h.mono' h.tendsto_at_top_one' h.tendsto_at_bot_zero' h.i_inf_rat_gt_eq')
-
-pub from IsRatStieltjesPoint use
-    encodes as IsRatStieltjesPoint-encodes, mere as IsRatStieltjesPoint-mere
-
-pub mod MeasurableSet where
-  pub is_rat_stieltjes_point {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} (hf : Measurable f)
-      → MeasurableSet (set_of (IsRatStieltjesPointᵖ f))
-  unfolding Monotoneᵖ Set ◌∈ᵖ◌
-  is_rat_stieltjes_point {α} {f} hf =
-      let instance i = polish_space_of_separable_of_completely_metrizable {α = ℝ} in
-      let e = λ (q : ℚ). Measurable.eval {a = q} hf in
-      rw
-        (Set.ext {a = set_of (IsRatStieltjesPointᵖ f)}
-          {b = set_of (λ a. Monotoneᵖ (f a))
-            ∩ set_of (λ a. Tendstoᵖ (f a) at_top (𝓝 𝟙))
-            ∩ set_of (λ a. Tendstoᵖ (f a) at_bot (𝓝 𝟘))
-            ∩ set_of λ a. ∀ᵖ λ (t : ℚ). ⨅ (λ (r : ↥ (Set.Ioi t)). f a r.0) ≡ᵖ f a t}
-          λ a. iff_by (
-            simp Set.mem-inter_iffᵖ (
-              propext
-                (λ h.
-                    let s = dec {P = IsRatStieltjesPoint f a} h in
-                    in_and (in_and (in_and s.mono' s.tendsto_at_top_one') s.tendsto_at_bot_zero')
-                      (enc (IsRatStieltjesPoint.i_inf-Rat-gt-eq s)),
-                  λ h.
-                    enc {P = IsRatStieltjesPoint f a} (
-                      IsRatStieltjesPoint.intro (h ⬝₀ ⬝₀ ⬝₀) (h ⬝₀ ⬝₀ ⬝₁) (h ⬝₀ ⬝₁)
-                        (dec (h ⬝₁)))))))
-        (MeasurableSet.inter
-          (MeasurableSet.inter
-            (MeasurableSet.inter
-              (simp Set.of_pred_forall (
-                MeasurableSet.i_inter λ q.
-                  MeasurableSet.i_inter
-                    λ r. MeasurableSet.i_inter λ _. MeasurableSet.le (e q) (e r)))
-              (MeasurableSet.tendsto {l = at_top} (𝓝 𝟙) e))
-            (MeasurableSet.tendsto {l = at_bot} (𝓝 𝟘) e))
-          (rw Set.of_pred_forall (
-            MeasurableSet.i_inter
-              λ q. MeasurableSet.eq-fun (Measurable.i_inf λ (x : ↥ (Set.Ioi q)). e x.0) (e q))))
-
-pub mod IsRatStieltjesPoint where
-  pub ite {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → ℚ → ℝ} {a : α} (p : α → Ω) ⦃dp : DecidablePred p⦄
-      (hf : El (p a) → IsRatStieltjesPoint f a) (hg : ¬ El (p a) → IsRatStieltjesPoint g a)
-      → IsRatStieltjesPoint (λ a. if p a then f a else g a) a
-  ite {α} {f} {g} {a} p hf hg =
-      by_em (El (p a)) (λ h. cv (sym (ite-eq_left h {e = g a})) (hf h))
-        λ n. cv (sym (ite-eq_right n {t = f a})) (hg n)
-    where
-      cv : {F G : α → ℚ → ℝ} (e : F a ≡ G a) → IsRatStieltjesPoint F a → IsRatStieltjesPoint G a
-      cv e q =
-          mk (subst Monotone e q.mono')
-            (subst (λ k. Tendsto k at_top (𝓝 𝟙)) e q.tendsto_at_top_one')
-            (subst (λ k. Tendsto k at_bot (𝓝 𝟘)) e q.tendsto_at_bot_zero')
-            (subst (λ k. (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). k r.0) ≐ k t) e q.i_inf_rat_gt_eq')
-
--- A function `f : α → ℚ → ℝ` is a (kernel) rational cumulative distribution function if it is
--- measurable in the first argument and if `f a` satisfies a list of properties for all `a : α`:
--- monotonicity between 0 at -∞ and 1 at +∞ and a form of continuity.
---
--- A function with these properties can be extended to a measurable function
--- `α → StieltjesFunction ℝ`. See `IsMeasurableRatCdf.stieltjes_function`.
-pub record IsMeasurableRatCdf {ℓ} {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ (f : α → ℚ → ℝ)
-    : Type ℓ where
-  pub is_rat_stieltjes_point' : (a : α) → IsRatStieltjesPoint f a
-  pub measurable' : Measurable f
-
-abbrev pub IsMeasurableRatCdfᵖ {ℓ} : {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ (f : α → ℚ → ℝ) → Ω
-IsMeasurableRatCdfᵖ f = ⟪ IsMeasurableRatCdf f ⟫
-
-pub mod IsMeasurableRatCdf where
-  mod _ {ℓ} {α : Type ℓ} ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} where
-    instance abbrev pub encodes : Enc (IsMeasurableRatCdf f)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsMeasurableRatCdf f)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (is_rat_stieltjes_point : (a : α) → IsRatStieltjesPoint f a) (measurable : Measurable f)
-        → IsMeasurableRatCdf f
-    mk is_rat_stieltjes_point measurable = record {
-      is_rat_stieltjes_point' = is_rat_stieltjes_point;
-      measurable' = measurable;
-    }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} where
-    mod _ (h : IsMeasurableRatCdf f) where
-      pub is_rat_stieltjes_point : (a : α) → IsRatStieltjesPoint f a
-      is_rat_stieltjes_point = h.is_rat_stieltjes_point'
-
-      pub measurable : Measurable f
-      measurable = dec h.measurable'
-
-    mod _ (hf : IsMeasurableRatCdf f) (a : α) where
-      pub nonneg : (q : ℚ) → 𝟘 ≤ f a q
-      nonneg q =
-          let p = hf.is_rat_stieltjes_point' a in
-          Monotone.le_of_Tendsto p.mono' p.tendsto_at_bot_zero' q
-
-      pub le-one : (q : ℚ) → f a q ≤ 𝟙
-      le-one q =
-          let p = hf.is_rat_stieltjes_point' a in
-          Monotone.ge_of_Tendsto p.mono' p.tendsto_at_top_one' q
-
-      pub Tendsto-at_top-one : Tendsto (f a) at_top (𝓝 𝟙)
-      Tendsto-at_top-one = (hf.is_rat_stieltjes_point' a).tendsto_at_top_one'
-
-      pub Tendsto-at_bot-zero : Tendsto (f a) at_bot (𝓝 𝟘)
-      Tendsto-at_bot-zero = (hf.is_rat_stieltjes_point' a).tendsto_at_bot_zero'
-
-      pub i_inf-Rat-gt-eq : (q : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi q)). f a r.0) ≡ f a q
-      i_inf-Rat-gt-eq q = out_eq ((is_rat_stieltjes_point hf a).i_inf_rat_gt_eq' q)
-
-pub from IsMeasurableRatCdf use
-    encodes as IsMeasurableRatCdf-encodes, mere as IsMeasurableRatCdf-mere
-
--- A function with the property `IsMeasurableRatCdf`.
--- Used in a piecewise construction to convert a function which only satisfies the properties
--- defining `IsMeasurableRatCdf` on some set into a true `IsMeasurableRatCdf`.
-unfoldable pub default_rat_cdf : (q : ℚ) → ℝ
-default_rat_cdf q = if q <ᵖ # 0 then 𝟘 else 𝟙
-
-pub mod Monotone where
-  pub default_rat_cdf : Monotone Up.MeasurableStieltjes.default_rat_cdf
-  unfolding Up.MeasurableStieltjes.default_rat_cdf
-  default_rat_cdf = Monotone.fold λ x y hxy.
-      by_em (El (x <ᵖ # 0))
-        (λ h1.
-          by_em (El (y <ᵖ # 0)) (λ h2. rw (ite-eq_left h1, ite-eq_left h2) le_rfl)
-            λ h2. rw (ite-eq_left h1, ite-eq_right h2) zero-le-one)
-        λ h1.
-          by_em (El (y <ᵖ # 0)) (λ h2. absurd (h1 (lt_of_le_of_lt hxy h2)))
-            λ h2. rw (ite-eq_right h1, ite-eq_right h2) le_rfl
-
-pub default_rat_cdf_nonneg : (q : ℚ) → 𝟘 ≤ default_rat_cdf q
-unfolding default_rat_cdf
-default_rat_cdf_nonneg q =
-    by_em (El (q <ᵖ # 0)) (λ h. rw (ite-eq_left h) le_rfl) λ h. rw (ite-eq_right h) zero-le-one
-
-pub default_rat_cdf-le-one : (q : ℚ) → default_rat_cdf q ≤ 𝟙
-unfolding default_rat_cdf
-default_rat_cdf-le-one q =
-    by_em (El (q <ᵖ # 0)) (λ h. rw (ite-eq_left h) zero-le-one) λ h. rw (ite-eq_right h) le_rfl
-
-pub mod Tendsto where
-  pub default_rat_cdf-at_top : Tendsto default_rat_cdf at_top (𝓝 𝟙)
-  unfolding EventuallyEqᵖ Eventuallyᵖ default_rat_cdf
-  default_rat_cdf-at_top =
-      (Filter.tendsto_congr' (Eventually.at_top.1
-            (∣ (𝟘, λ q hq. in_eq (sym (ite-eq_right (not-lt.1 hq) {t = 𝟘}))) ∣₁))).0
-        const-nhds
-
-  pub default_rat_cdf-at_bot : Tendsto default_rat_cdf at_bot (𝓝 𝟘)
-  unfolding EventuallyEqᵖ default_rat_cdf
-  default_rat_cdf-at_bot =
-      let e : EventuallyEq at_bot (λ (_ : ℚ). 𝟘) default_rat_cdf = Eventually.at_bot.1 (
-        ∣ (- 𝟙,
-          λ q hq. in_eq (sym (
-              ite-eq_left (lt_of_le_of_lt hq (neg-neg_of_pos Linarith.zero-lt-one))
-                {e = 𝟙ℝ}))) ∣₁) in
-      (Filter.tendsto_congr' e).0 const-nhds
-
-pub i_inf-Rat-gt-default_rat_cdf :
-    (t : ℚ) → ⨅ (λ (r : ↥ (Set.Ioi t)). default_rat_cdf r.0) ≡ default_rat_cdf t
-unfolding BddBelowᵖ Set Set.Ioi Set.Nonemptyᵖ Set.range default_rat_cdf lower_bounds ◌∈ᵖ◌
-i_inf-Rat-gt-default_rat_cdf t =
-    let b : BddBelow (Set.range λ (r : ↥ (Set.Ioi t)). if r.0 <ᵖ # 0 then 𝟘 else 𝟙) =
-      in_ex 𝟘 (in_all₂ λ _ hx. obtain (out_ex hx) λ y h. rw (← out_eq h) (z y.0)) in
-    by_em (El (t <ᵖ # 0))
-      (λ h.
-        le_antisymm
-          (le_trans (ci_inf-le b (t / # 2, linarith (over_field ℚ ⨾ h) (reify terms) found tt))
-            (le_of_eq (ite-eq_left (linarith (over_field ℚ ⨾ h) (reify terms) found tt) {e = 𝟙})))
-          (le-ci_inf λ x. z x.0)
-        ∙ sym (ite-eq_left h {e = 𝟙}))
-      λ h.
-        le_antisymm
-          (le_trans (ci_inf-le b (t + 𝟙, by_numbers (over_field ℚ) (reify terms) tt)) (o (t + 𝟙)))
-          (le-ci_inf
-            λ x. le_of_eq (sym (ite-eq_right (λ c. h (lt_of_le_of_lt (le_of_lt x.1) c)) {t = 𝟘})))
-        ∙ sym (ite-eq_right h {t = 𝟘})
-  where
-    z : (q : ℚ) → 𝟘 {α = ℝ} ≤ (if q <ᵖ # 0 then 𝟘 else 𝟙)
-    z q =
-        by_em (El (q <ᵖ # 0)) (λ h. le_of_eq (sym (ite-eq_left h {e = 𝟙})))
-          λ h. le_trans zero-le-one (le_of_eq (sym (ite-eq_right h {t = 𝟘})))
-
-    o : (q : ℚ) → (if q <ᵖ # 0 then 𝟘 else 𝟙) ≤ 𝟙 {α = ℝ}
-    o q =
-        by_em (El (q <ᵖ # 0)) (λ h. le_trans (le_of_eq (ite-eq_left h {e = 𝟙})) zero-le-one)
-          λ h. le_of_eq (ite-eq_right h {t = 𝟘})
-
-pub mod IsRatStieltjesPoint where
-  pub default_rat_cdf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (a : α)
-      → IsRatStieltjesPoint (λ _. Up.MeasurableStieltjes.default_rat_cdf) a
-  default_rat_cdf a = record {
-    mono' = Monotone.default_rat_cdf;
-    tendsto_at_top_one' = Tendsto.default_rat_cdf-at_top;
-    tendsto_at_bot_zero' = Tendsto.default_rat_cdf-at_bot;
-    i_inf_rat_gt_eq' = recode i_inf-Rat-gt-default_rat_cdf;
-  }
-
-pub mod IsMeasurableRatCdf where
-  pub default_rat_cdf {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄
-      → IsMeasurableRatCdf λ (_ : α) q. Up.MeasurableStieltjes.default_rat_cdf q
-  default_rat_cdf α = IsMeasurableRatCdf.mk IsRatStieltjesPoint.default_rat_cdf Measurable.const
-
--- Turn a function `f : α → ℚ → ℝ` into another with the property `IsRatStieltjesPoint f a`
--- everywhere. At `a` that does not satisfy that property, `f a` is replaced by an arbitrary
--- suitable function. Mainly useful when `f` satisfies the property `IsRatStieltjesPoint f a` almost
--- everywhere with respect to some measure.
-unfoldable pub to_rat_cdf {ℓ} : {α : Type ℓ} (f : α → ℚ → ℝ) → α → ℚ → ℝ
-to_rat_cdf f a b = (ifᶜ IsRatStieltjesPointᵖ f a then f a else default_rat_cdf) b
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub to_rat_cdf_of_IsRatStieltjesPoint :
-      {f : α → ℚ → ℝ} {a : α} (h : IsRatStieltjesPoint f a) (q : ℚ) → to_rat_cdf f a q ≡ f a q
-  unfolding to_rat_cdf
-  to_rat_cdf_of_IsRatStieltjesPoint h q = rw (ite-eq_left (enc h))
-
-  pub to_rat_cdf-unit-prod :
-      {f : α → ℚ → ℝ} (a : α) → to_rat_cdf (λ (p : Unit {0} × α). f p.1) (tt, a) ≡ to_rat_cdf f a
-  unfolding to_rat_cdf
-  to_rat_cdf-unit-prod {f} a =
-      ap (λ (c : Ω). ifᶜ c then f a else default_rat_cdf)
-        (propext (λ h. enc ((IsRatStieltjesPoint.unit-prod_iff f a).0 (dec h)),
-          λ h. enc ((IsRatStieltjesPoint.unit-prod_iff f a).1 (dec h))))
-
-pub mod Measurable where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} (hf : Measurable f) where
-      pub to_rat_cdf : Measurable (Up.MeasurableStieltjes.to_rat_cdf f)
-      unfolding Up.MeasurableStieltjes.to_rat_cdf
-      to_rat_cdf =
-          Measurable.ite {x = λ b. Classical.prop_decidable _}
-            (MeasurableSet.is_rat_stieltjes_point hf) hf Measurable.const
-
-pub mod IsMeasurableRatCdf where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} (hf : Measurable f) where
-      pub to_rat_cdf : IsMeasurableRatCdf (Up.MeasurableStieltjes.to_rat_cdf f)
-      unfolding Up.MeasurableStieltjes.to_rat_cdf
-      to_rat_cdf =
-          IsMeasurableRatCdf.mk
-            (λ a.
-              IsRatStieltjesPoint.ite {f = f} (IsRatStieltjesPointᵖ f) ⦃dp = _⦄ dec
-                λ _. IsRatStieltjesPoint.default_rat_cdf a)
-            (Measurable.to_rat_cdf hf)
-
-  -- Auxiliary definition for `IsMeasurableRatCdf.stieltjes_function`: turn `f : α → ℚ → ℝ` into
-  -- a function `α → ℝ → ℝ` by assigning to `f a x` the infimum of `f a q` over `q : ℚ` with
-  -- `x < q`.
-  unfoldable pub stieltjes_function_aux {ℓ} : {α : Type ℓ} (f : α → ℚ → ℝ) → α → ℝ → ℝ
-  stieltjes_function_aux f a x = ⨅ λ (q : Subtype λ (q' : ℚ). x <ᵖ ℚ↑ q'). f a q.0
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → ℚ → ℝ) (a : α) where
-    pub stieltjes_function_aux_def :
-        (x : ℝ) → stieltjes_function_aux f a x ≡ ⨅ λ (q : Subtype λ (q' : ℚ). x <ᵖ ℚ↑ q'). f a q.0
-    unfolding stieltjes_function_aux
-    stieltjes_function_aux_def x = refl
-
-    pub stieltjes_function_aux_def' :
-        stieltjes_function_aux f a ≡ λ t. ⨅ λ (r : Subtype λ (r' : ℚ). t <ᵖ ℚ↑ r'). f a r.0
-    stieltjes_function_aux_def' = fun_ext stieltjes_function_aux_def
-
-  pub stieltjes_function_aux-unit-prod {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → ℚ → ℝ} (a : α)
-      → stieltjes_function_aux (λ (p : Unit {0} × α). f p.1) (tt, a) ≡ stieltjes_function_aux f a
-  stieltjes_function_aux-unit-prod {α} {f} a =
-      stieltjes_function_aux_def' (λ (p : Unit' × α). f p.1) (Root.Unit.unit, a)
-      ∙ sym (stieltjes_function_aux_def' f a)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} where
-    mod _ (hf : IsMeasurableRatCdf f) where
-      pub stieltjes_function_aux-eq : (a : α) (r : ℚ) → stieltjes_function_aux f a (ℚ↑ r) ≡ f a r
-      unfolding DFunLike.coe Set Set.Ioi ◌∈ᵖ◌
-      stieltjes_function_aux-eq a r =
-          rw (← i_inf-Rat-gt-eq hf a r, stieltjes_function_aux_def)
-            (Equiv.i_inf_congr
-              (Equiv.mk (λ t. (t.0, simp Rat.cast-lt at t.1))
-                (λ t. (t.0, simp (← Rat.cast-ltᵖ {K = ℝ}) at t.1)) (in_all λ _. in_refl)
-                (in_all λ _. in_refl))
-              λ _. refl)
-
-      pub stieltjes_function_aux_nonneg : (a : α) (r : ℝ) → 𝟘 ≤ stieltjes_function_aux f a r
-      stieltjes_function_aux_nonneg a r = obtain (exists_Rat-gt r) λ q hq.
-          rw (stieltjes_function_aux_def f a r)
-            (le-ci_inf ⦃neι = Nonempty.intro (q, hq)⦄ λ r'. nonneg hf a r'.0)
-
-      pub Monotone-stieltjes_function_aux : (a : α) → Monotone (stieltjes_function_aux f a)
-      unfolding BddBelowᵖ Set Set.Nonemptyᵖ Set.range lower_bounds ◌∈ᵖ◌
-      Monotone-stieltjes_function_aux a = Monotone.fold λ x y hxy.
-          let this : Nonempty (Subtype λ (r' : ℚ). y <ᵖ ℚ↑ r') =
-            obtain (exists_Rat-gt y) λ r hrx. Nonempty.intro (r, hrx) in
-          rw (stieltjes_function_aux_def f a x, stieltjes_function_aux_def)
-            (le-ci_inf ⦃neι = this⦄ λ r.
-              le_of_le_of_eq
-                (ci_inf-le
-                  (in_ex 𝟘
-                    (in_all₂ λ _ a'. obtain (out_ex a') λ u h. rw (← out_eq h) (nonneg hf a u.0)))
-                  ⟮ r.0 ∶ (λ r'. x <ᵖ ℚ↑ r') ， lt_of_le_of_lt hxy r.1 ⟯)
-                refl)
-
-      pub ContinuousWithinAt-stieltjes_function_aux-Ici :
-          (a : α) (x : ℝ) → ContinuousWithinAt (stieltjes_function_aux f a) (Set.Ici x) x
-      unfolding BddBelowᵖ ContinuousWithinAtᵖ Set Set.Nonemptyᵖ Set.image Tendstoᵖ lower_bounds ◌∈ᵖ◌
-      ContinuousWithinAt-stieltjes_function_aux-Ici a x =
-          let F = stieltjes_function_aux f a in
-          let m = Monotone-stieltjes_function_aux a in
-          let e : s_inf (F '' Set.Ioi x) ≡ F x =
-            s_inf-image'
-            ∙ Real.i_inf-Ioi-eq-i_inf-Rat-gt x
-                (in_ex 𝟘 (
-                  in_all₂ λ z h.
-                    obtain (out_ex h)
-                      λ u' p. rw (← out_eq (p ⬝₁)) (stieltjes_function_aux_nonneg a u')))
-                m
-            ∙ ap ⨅◌ (fun_ext λ r. stieltjes_function_aux-eq a r.0)
-            ∙ sym (stieltjes_function_aux_def f a x) in
-          ContinuousWithinAt.Ioi_iff_Ici.0 (rw e at (Monotone.Tendsto-nhds_gt m x))
-
-      -- Extend a function `f : α → ℚ → ℝ` with property `IsMeasurableRatCdf` from `ℚ` to `ℝ`,
-      -- to a function `α → StieltjesFunction ℝ`.
-      unfoldable pub stieltjes_function : α → StieltjesFunction ℝ
-      stieltjes_function a = record {
-        to_fun = stieltjes_function_aux f a;
-        mono'' = Monotone-stieltjes_function_aux a;
-        right_continuous'' = ContinuousWithinAt-stieltjes_function_aux-Ici a;
+      pub IsRatCondKernelCdfAux-density-Iic :
+          IsRatCondKernelCdfAux (λ p q. density κ (fst κ) p.0 p.1 (Set.Iic (ℚ↑ q))) κ (fst κ)
+      unfolding Set Set.Iic Set.univ ◌∈ᵖ◌
+      IsRatCondKernelCdfAux-density-Iic = record {
+        measurable' = Measurable.pi_iff.1 λ x. Measurable-density κ (fst κ) (ms x);
+        mono'' = λ a _ _ h. ae_of_all (⟦ fst κ ⟧ a) λ c. density_mono_Set le_rfl a c (sub h);
+        nonneg'' = λ a q. ae_of_all (⟦ fst κ ⟧ a) λ c. density_nonneg le_rfl a c (Set.Iic (ℚ↑ q));
+        le_one'' = λ a q. ae_of_all (⟦ fst κ ⟧ a) λ c. density-le-one le_rfl a c (Set.Iic (ℚ↑ q));
+        tendsto_integral_of_antitone' = λ a s hs ht.
+            Tendsto-integral-density_of_Antitone le_rfl a (λ n. Set.Iic (ℚ↑ (s n)))
+              (Antitone.fold λ i j hij. sub (Antitone.unfold hs i j hij))
+              (Set.ext λ x.
+                simp (Set.mem-i_inter, not_forall, not-le {α = ℝ} {a = _}, logic)
+                  (obtain (exists_Rat-lt x) λ q hq.
+                    obtain ((simp Tendsto.at_top-at_bot at ht) q) λ i hi.
+                      ∣ (i, lt_of_le_of_lt (simp (← Rat.cast-leᵖ {K = ℝ}) at (hi i le_rfl)) hq) ∣₁))
+              λ x. ms (s x);
+        tendsto_integral_of_monotone' = λ a s hs ht. rw (fst-real_apply _ _ MeasurableSet.univ) (
+            Tendsto-integral-density_of_Monotone le_rfl a (λ n. Set.Iic (ℚ↑ (s n)))
+              (Monotone.fold λ i j hij. sub (Monotone.unfold hs i j hij))
+              (Set.ext λ x.
+                simp (Set.mem-i_union, logic)
+                  (obtain (exists_Rat-gt x) λ q hq.
+                    obtain ((simp Tendsto.at_top-at_top at ht) q) λ i hi. ∣ (i,
+                      le_trans (le_of_lt hq) (simp (← Rat.cast-leᵖ {K = ℝ}) at (hi i le_rfl))) ∣₁))
+              λ x. ms (s x));
+        integrable' = λ a x. Integrable-density le_rfl a (ms x);
+        set_integral' = λ a _ hA x. in_eq (set_integral-density le_rfl a (ms x) hA);
       }
-
-      pub stieltjes_function-eq : (a : α) (r : ℚ) → (stieltjes_function a).to_fun (ℚ↑ r) ≡ f a r
-      unfolding stieltjes_function
-      stieltjes_function-eq a r = stieltjes_function_aux-eq a r
-
-      pub stieltjes_function_nonneg : (a : α) (r : ℝ) → 𝟘 ≤ (stieltjes_function a).to_fun r
-      unfolding stieltjes_function
-      stieltjes_function_nonneg a r = stieltjes_function_aux_nonneg a r
-
-      pub stieltjes_function-le-one : (a : α) (x : ℝ) → (stieltjes_function a).to_fun x ≤ 𝟙
-      unfolding BddBelowᵖ Set Set.Nonemptyᵖ Set.range lower_bounds ◌∈ᵖ◌
-      stieltjes_function-le-one a x = obtain (exists_Rat-gt x) λ r hrx.
-          rw (← StieltjesFunction.i_inf-Rat-gt-eq (stieltjes_function a) x) (
-            ci_inf-le_of_le
-              (in_ex 𝟘 (
-                in_all₂ λ z hz. obtain (out_ex hz) λ u' e.
-                  subst (λ w. 𝟘 ≤ w) (out_eq e)
-                    (rw (stieltjes_function-eq a u'.0) (nonneg hf a u'.0))))
-              (r, hrx) (rw (stieltjes_function-eq a r) (le-one hf a r)))
-
-      pub Tendsto-stieltjes_function-at_bot :
-          (a : α) → Tendsto (stieltjes_function a).to_fun at_bot (𝓝 𝟘)
-      unfolding ◌≤ᵖ◌
-      Tendsto-stieltjes_function-at_bot a =
-          Tendsto.of_Tendsto_of_Tendsto_of_le_of_le Tendsto.const-nhds
-            (Tendsto.comp (Tendsto-at_bot-zero hf a) t) (recode (stieltjes_function_nonneg a))
-            (dec (
-              in_all λ x. rw (← stieltjes_function-eq a (q x)) (
-                Monotone.unfold (StieltjesFunction.mono (stieltjes_function a)) x (ℚ↑ (q x))
-                  (le_of_lt (s x).0))))
         where
-          e : (x : ℝ) → ∃ λ (q : ℚ). x < ℚ↑ q × ℚ↑ q < x + 𝟙
-          e x = exists_Rat_btwn (by_numbers (over_field ℝ) (reify terms) tt)
+          ms : (q : ℚ) → MeasurableSet (Set.Iic (ℚ↑ {R = ℝ} q))
+          ms q = MeasurableSet.iic
 
-          q : ℝ → ℚ
-          q x = Exists.choose (in_exists (out_ex (enc (e x))))
+          sub : {q r : ℚ} → q ≤ r → Set.Iic (ℚ↑ {R = ℝ} q) ⊆ Set.Iic (ℚ↑ r)
+          sub h = Set.Iic.subset-Iic.1 (Rat.cast-le.1 h)
 
-          s : (x : ℝ) → x < ℚ↑ (q x) × ℚ↑ (q x) < x + 𝟙
-          s x = dec (Exists.choose_spec (enc (e x)))
+      -- Taking the kernel density of intervals `Iic q` for `q : ℚ` gives a function with the
+      -- property `IsRatCondKernelCdf`.
+      pub IsRatCondKernelCdf-density-Iic :
+          IsRatCondKernelCdf (λ p q. density κ (fst κ) p.0 p.1 (Set.Iic (ℚ↑ q))) κ (fst κ)
+      IsRatCondKernelCdf-density-Iic =
+          IsRatCondKernelCdfAux.is_rat_cond_kernel_cdf IsRatCondKernelCdfAux-density-Iic
 
-          t : Tendsto q at_bot at_bot
-          t = (Tendsto.at_bot-at_bot ⦃coα = is_codirected_order⦄).1 λ r. ∣ (ℚ↑ r - 𝟙,
-              λ y hy.
-                (Rat.cast-le {K = ℝ}).0
-                  (linarith (over_field ℝ ⨾ hy ⨾ (s y).1) (reify terms) found tt)) ∣₁
+    -- The conditional kernel CDF of a kernel `κ : Kernel α (γ × ℝ)`, where `γ` is countably
+    -- generated.
+    unfoldable pub cond_kernel_cdf :
+        {mα : MeasurableSpace α} ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ) ⦃msα = mα⦄)
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → α × γ
+        → StieltjesFunction ℝ
+    cond_kernel_cdf {mα} κ a =
+        stieltjes_of_measurable_rat ⦃msα = _⦄ (λ p q. density κ (fst κ) p.0 p.1 (Set.Iic (ℚ↑ q)))
+          (IsRatCondKernelCdf-density-Iic ⦃mα = mα⦄ κ).measurable' a
 
-      pub Tendsto-stieltjes_function-at_top :
-          (a : α) → Tendsto (stieltjes_function a).to_fun at_top (𝓝 𝟙)
-      unfolding ◌≤ᵖ◌
-      Tendsto-stieltjes_function-at_top a =
-          Tendsto.of_Tendsto_of_Tendsto_of_le_of_le (Tendsto.comp (Tendsto-at_top-one hf a) t)
-            Tendsto.const-nhds
-            (dec (
-              in_all λ x. rw (← stieltjes_function-eq a (q x)) (
-                Monotone.unfold (StieltjesFunction.mono (stieltjes_function a)) (ℚ↑ (q x)) x
-                  (le_of_lt (s x).1))))
-            (recode (stieltjes_function-le-one a))
+    pub IsCondKernelCdf-cond_kernel_cdf :
+        ⦃mα : MeasurableSpace α⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ))
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → IsCondKernelCdf (cond_kernel_cdf κ) κ (fst κ)
+    unfolding cond_kernel_cdf
+    IsCondKernelCdf-cond_kernel_cdf κ =
+        IsCondKernelCdf.stieltjes_of_measurable_rat (IsRatCondKernelCdf-density-Iic κ)
+
+    -- Auxiliary definition for `Kernel.cond_kernel`.
+    -- A conditional kernel for `κ : Kernel α (γ × ℝ)` where `γ` is countably generated.
+    unfoldable pub cond_kernel_real :
+        {mα : MeasurableSpace α} ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ) ⦃msα = mα⦄)
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → let instance imα = mα in Kernel (α × γ) ℝ
+    cond_kernel_real {mα} κ =
+        IsCondKernelCdf.to_kernel (cond_kernel_cdf κ) (IsCondKernelCdf-cond_kernel_cdf ⦃mα = mα⦄ κ)
+
+    instance pub is_markov_kernel_cond_kernel_real :
+        ⦃mα : MeasurableSpace α⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ))
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → Root.IsMarkovKernel (cond_kernel_real κ)
+    unfolding cond_kernel_real
+    is_markov_kernel_cond_kernel_real κ = is_markov_kernel_to_kernel
+
+    pub comp_prod-fst-cond_kernel_real :
+        ⦃mα : MeasurableSpace α⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ (κ : Kernel α (γ × ℝ))
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → fst κ ⊗ₖ cond_kernel_real κ ≡ κ
+    unfolding cond_kernel_real
+    comp_prod-fst-cond_kernel_real κ =
+        comp_prod-to_kernel
+          ⦃sfkν = Kernel.IsFiniteKernel.is_sfinite_kernel ⦃h = Kernel.IsFiniteKernel.fst κ⦄⦄
+          (IsCondKernelCdf-cond_kernel_cdf κ)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ ⦃mα : MeasurableSpace α⦄ where
+      -- Auxiliary definition for `Measure.cond_kernel` and
+      -- `Kernel.cond_kernel`.
+      -- A conditional kernel for `κ : Kernel Unit (α × ℝ)`.
+      unfoldable pub cond_kernel_unit_real :
+          (κ : Kernel (Unit {0}) (α × ℝ)) ⦃fkκ : Root.IsFiniteKernel κ⦄ → Kernel (Unit {0} × α) ℝ
+      cond_kernel_unit_real κ =
+          IsCondKernelCdf.to_kernel (λ p. cond_cdf (⟦ κ ⟧ tt) p.1)
+            (IsCondKernelCdf.cond_cdf (⟦ κ ⟧ tt))
+
+      instance pub is_markov_kernel_cond_kernel_unit_real :
+          (κ : Kernel Unit (α × ℝ)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → Root.IsMarkovKernel (cond_kernel_unit_real κ)
+      unfolding cond_kernel_unit_real
+      is_markov_kernel_cond_kernel_unit_real κ = is_markov_kernel_to_kernel
+
+      instance pub cond_kernel_unit_real-is_cond_kernel :
+          (κ : Kernel Unit (α × ℝ)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → IsCondKernel κ (cond_kernel_unit_real κ)
+      unfolding DFunLike.coe cond_kernel_unit_real const fst map_of_measurable Measure.fst
+      cond_kernel_unit_real-is_cond_kernel κ ⦃fkκ⦄ =
+          let l =
+            mathlib.Probability.Kernel.Defs.IsFiniteKernel.is_finite_measure ⦃fkκ = fkκ⦄
+              mathlib.Core.Prelude.Unit.unit in
+          IsCondKernel.intro (
+            comp_prod-to_kernel ⦃fkκ = const-is_finite_kernel ⦃fmμβ = l⦄⦄
+              ⦃sfkν = const-is_sfinite_kernel
+                ⦃sfμβ = Measure.sfinite_fst
+                  ⦃sfρ = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite
+                    ⦃sfkκ = Kernel.IsFiniteKernel.is_sfinite_kernel ⦃h = fkκ⦄⦄
+                    mathlib.Core.Prelude.Unit.unit⦄⦄⦄
+              (IsCondKernelCdf.cond_cdf (⟦ κ ⟧ mathlib.Core.Prelude.Unit.unit) ⦃fmρ = l⦄))
+
+    -- ### Disintegration of kernels on standard Borel spaces
+    --
+    -- Since every standard Borel space embeds measurably into `ℝ`, we can generalize a
+    -- disintegration property on `ℝ` to all these spaces.
+
+    -- Auxiliary definition for `Kernel.cond_kernel`.
+    -- A Borel space `Ω₀` embeds measurably into `ℝ` (with embedding `e`), hence we can get a
+    -- `Kernel α Ω₀` from a `Kernel α ℝ` by taking the comap by `e`.
+    -- Here we take the comap of a modification of `η : Kernel α ℝ`, useful when `η a` is a
+    -- probability measure with all its mass on `range e` almost everywhere with respect to some
+    -- measure and we want to ensure that the comap is a Markov kernel.
+    -- We thus take the comap by `e` of a kernel defined piecewise: `η` when
+    -- `η a ((range (embedding_real Ω₀)) ᶜ) ≡ 𝟘`, and an arbitrary deterministic kernel otherwise.
+    unfoldable pub borel_markov_from_real {κ} :
+        {mα : MeasurableSpace α} (Ω₀ : Type κ) ⦃cΩ₀ : Coded Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+        ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ (η : Kernel α ℝ ⦃msα = mα⦄)
+        → Kernel α Ω₀ ⦃msα = mα⦄
+    unfolding Set.Nonemptyᵖ
+    borel_markov_from_real {mα} Ω₀ η =
+        let instance imα = mα in
+        let he : MeasurableEmbedding (embedding_real Ω₀) = MeasurableEmbedding.embedding_real Ω₀ in
+        let x₀ : ℝ = Exists.choose (Set.range-Nonempty (embedding_real Ω₀)) in
+        comap_right
+          (piecewise ⦃dαs = classical_pred⦄
+            (Measurable.unfold
+              (Measurable-coe η (MeasurableSet.compl (MeasurableEmbedding.MeasurableSet-range he)))
+              ｛ 𝟘 ｝ˢ (measurable_set-singleton 𝟘))
+            η (deterministic (λ _. x₀) Measurable.const))
+          he
+
+    pub borel_markov_from_real_apply {κ} :
+        ⦃mα : MeasurableSpace α⦄ (Ω₀ : Type κ) ⦃cΩ₀ : Coded Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+        ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ (η : Kernel α ℝ) (a : α)
+        → ⟦ borel_markov_from_real Ω₀ η ⟧ a ≡ (
+            if ⟦ η ⟧ᵏ a ((Set.range (embedding_real Ω₀)) ᶜ) ≡ᵖ 𝟘
+            then Measure.comap (embedding_real Ω₀) (⟦ η ⟧ a)
+            else Measure.comap (embedding_real Ω₀) (
+                Measure.dirac (
+                  Exists.choose {p = Membership.memᵖ (Set.range (embedding_real Ω₀))}
+                    unfold Set.Nonemptyᵖ in Set.range-Nonempty (embedding_real Ω₀))))
+    unfolding borel_markov_from_real Set.Nonemptyᵖ
+    borel_markov_from_real_apply Ω₀ η a =
+        let g = embedding_real Ω₀ in
+        let E = MeasurableEmbedding.embedding_real Ω₀ in
+        let s = ⟦ ⟦ η ⟧ a ⟧ (Set.range g ᶜ) in
+        let h₁ : ⟦ borel_markov_from_real Ω₀ η ⟧ a
+            ≡ Measure.comap g (
+                if s ≡ᵖ 𝟘
+                then ⟦ η ⟧ a
+                else ⟦ deterministic {α = α} (λ x. Exists.choose (Set.range-Nonempty g))
+                      Measurable.const ⟧
+                    a) =
+          comap_right_apply _ E a
+          ∙ ap (Measure.comap g) (
+              piecewise_apply ⦃dαs = _⦄ a
+              ∙ ite-cond_congr (Set.mem-preimageᵖ ∙ Set.mem-singleton_iffᵖ {a = s} {b = 𝟘})) in
+        h₁ ∙ step _ ⦃d = _⦄ _ _ _ (ap (Measure.comap g) (deterministic_apply Measurable.const a))
+      where
+        step : (c : Ω) ⦃d : Decidable c⦄ (x y : Measure ℝ) (w : Measure Ω₀)
+            → Measure.comap (embedding_real Ω₀) y ≡ w
+            → Measure.comap (embedding_real Ω₀) (if c then x else y)
+              ≡ (if c then Measure.comap (embedding_real Ω₀) x else w)
+        step c ⦃d⦄ x y w e =
+            by_em (El c)
+              (λ h.
+                ap (Measure.comap (embedding_real Ω₀)) (ite-eq_left h {e = y})
+                ∙ sym (ite-eq_left h {e = w}))
+              λ h.
+                ap (Measure.comap (embedding_real Ω₀)) (ite-eq_right {h = d} h)
+                ∙ e
+                ∙ sym (ite-eq_right {h = d} h)
+
+  pub borel_markov_from_real_apply' {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ (Ω₀ : Type κ) ⦃cΩ₀ : Coded Ω₀⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
+      (η : Kernel α ℝ) (a : α) {s : Set Ω₀} (hs : MeasurableSet s)
+      → ⟦ borel_markov_from_real Ω₀ η ⟧ᵏ a s ≡ (
+          if ⟦ η ⟧ᵏ a ((Set.range (embedding_real Ω₀)) ᶜ) ≡ᵖ 𝟘
+          then ⟦ η ⟧ᵏ a (embedding_real Ω₀ '' s)
+          else Set.indicator (embedding_real Ω₀ '' s) 𝟙 (
+              Exists.choose {p = Membership.memᵖ (Set.range (embedding_real Ω₀))}
+                unfold Set.Nonemptyᵖ in Set.range-Nonempty (embedding_real Ω₀)))
+  borel_markov_from_real_apply' {α} Ω η a hs =
+      let t = ⟦ ⟦ η ⟧ a ⟧ (Set.range (embedding_real Ω) ᶜ) in
+      let instance ia = EnnReal.linear_order.to_decidable_eq t 𝟘 in
+      let instance i = polish_space_of_separable_of_completely_metrizable {α = ℝ} in
+      let he = MeasurableEmbedding.embedding_real Ω in
+      rw borel_markov_from_real_apply (
+        by_em (t ≡ 𝟘)
+          (λ h. rw (ite-eq_left (in_eq h) {α = Measure Ω}, ite-eq_left (in_eq h) {α = ℝ≥0∞},
+            Measure.comap_apply _ he.injective' he.measurable_set_image'' _ hs))
+          λ h.
+            rw (ite-eq_right (λ x. h (dec x)) {α = Measure Ω},
+                ite-eq_right (λ x. h (dec x)) {α = ℝ≥0∞},
+                Measure.comap_apply _ he.injective' he.measurable_set_image'' _ hs,
+                Measure.dirac_apply)
+              refl)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ where
+    -- When `η` is an s-finite kernel, `borel_markov_from_real Ω₀ η` is an s-finite kernel.
+    instance pub is_sfinite_kernel_borel_markov_from_real :
+        (η : Kernel α ℝ) ⦃sfkη : Root.IsSFiniteKernel η⦄
+        → Root.IsSFiniteKernel (borel_markov_from_real Ω₀ η)
+    unfolding borel_markov_from_real
+    is_sfinite_kernel_borel_markov_from_real η =
+        Kernel.IsSFiniteKernel.comap_right _ (MeasurableEmbedding.embedding_real Ω₀)
+
+    -- When `η` is a finite kernel, `borel_markov_from_real Ω₀ η` is a finite kernel.
+    instance pub is_finite_kernel_borel_markov_from_real :
+        (η : Kernel α ℝ) ⦃fkη : Root.IsFiniteKernel η⦄
+        → Root.IsFiniteKernel (borel_markov_from_real Ω₀ η)
+    unfolding borel_markov_from_real
+    is_finite_kernel_borel_markov_from_real η =
+        Kernel.IsFiniteKernel.comap_right _ (MeasurableEmbedding.embedding_real Ω₀)
+
+    -- When `η` is a Markov kernel, `borel_markov_from_real Ω₀ η` is a Markov kernel.
+    instance pub is_markov_kernel_borel_markov_from_real :
+        (η : Kernel α ℝ) ⦃mkη : Root.IsMarkovKernel η⦄
+        → Root.IsMarkovKernel (borel_markov_from_real Ω₀ η)
+    unfolding borel_markov_from_real Set Set.singleton ◌∈ᵖ◌
+    is_markov_kernel_borel_markov_from_real η =
+        let e = MeasurableEmbedding.embedding_real Ω₀ in
+        let range_meas = MeasurableEmbedding.MeasurableSet-range e in
+        Kernel.IsMarkovKernel.comap_right _ e λ a. rw (piecewise_apply a) (
+          by_em (a ∈ (λ (a : α). ⟦ ⟦ η ⟧ a ⟧ (Set.range (embedding_real Ω₀) ᶜ)) ⁻¹' ｛ 𝟘 ｝ˢ)
+            (λ h.
+              rw (ite-eq_left {h = _} h {α = Measure ℝ})
+                (simp (← prob_compl-eq-zero_iff range_meas) (dec h)))
+            λ h. rw (ite-eq_right {h = _} (λ x. h (dec x)) {α = Measure ℝ}) (
+              ap (λ (m : Measure ℝ). ⟦ m ⟧ (Set.range (embedding_real Ω₀)))
+                (deterministic_apply Measurable.const a)
+              ∙ Measure.dirac_apply_of_mem (dec (Exists.choose_spec (Set.range-Nonempty
+                  (embedding_real Ω₀))))))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {Ω₀ : Type ℓ₃}
+      ⦃cΩ₀ : Coded Ω₀⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+      ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (κ : Kernel α (β × Ω₀))
+      ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (η : Kernel (α × β) ℝ) ⦃sfkη : Root.IsSFiniteKernel η⦄
+      (hη : fst (map κ (Prod.map id (embedding_real Ω₀))) ⊗ₖ η
+        ≡ map κ (Prod.map id (embedding_real Ω₀))) where
+    -- For `κ' = map κ (Prod.map id e)`, the hypothesis `hη` is `Kernel.fst κ' ⊗ₖ η ≡ κ'`. The
+    -- conclusion of the lemma is `Kernel.fst κ ⊗ₖ borel_markov_from_real Ω₀ η ≡
+    -- comap_right (fst κ' ⊗ₖ η) _`.
+    pub comp_prod-fst-borel_markov_from_real-eq-comap_right-comp_prod :
+        fst κ ⊗ₖ borel_markov_from_real Ω₀ η
+        ≡ comap_right (fst (map κ (Prod.map id (embedding_real Ω₀))) ⊗ₖ η) (
+            MeasurableEmbedding.prod_map MeasurableEmbedding.id
+              (MeasurableEmbedding.embedding_real Ω₀))
+    unfolding EventuallyEqᵖ Eventuallyᵖ
+    comp_prod-fst-borel_markov_from_real-eq-comap_right-comp_prod =
+        rw (comap_right-comp_prod-id-prod _ ⦃sfkκ = sfm⦄ η hE, hfst)
+          (ext λ a. Measure.ext λ t ht.
+            comp_prod_apply ht _ ⦃sfkκ = sf1⦄ _ ⦃sfkη = is_sfinite_kernel_borel_markov_from_real η⦄
+              a
+            ∙ lintegral_congr_ae (hfin a t ht)
+            ∙ sym (
+                comp_prod_apply ht _ ⦃sfkκ = sf1⦄ _ ⦃sfkη = Kernel.IsSFiniteKernel.comap_right η hE⦄
+                  a))
+      where
+        hE : MeasurableEmbedding (embedding_real Ω₀)
+        hE = MeasurableEmbedding.embedding_real Ω₀
+
+        sf1 : mathlib.Probability.Kernel.Defs.IsSFiniteKernel (fst κ)
+        sf1 = Kernel.IsSFiniteKernel.fst κ
+
+        sfm : mathlib.Probability.Kernel.Defs.IsSFiniteKernel (fst
+              (map κ (Prod.map id (embedding_real Ω₀))))
+        sfm = Kernel.IsSFiniteKernel.fst _
+
+        hm : Measurable (Prod.map (id {α = β}) (embedding_real Ω₀))
+        hm = MeasurableEmbedding.measurable (MeasurableEmbedding.prod_map MeasurableEmbedding.id hE)
+
+        hfst : fst (map κ (Prod.map id (embedding_real Ω₀))) ≡ fst κ
+        hfst = ext λ a.
+            fst_apply _ a
+            ∙ ap (Measure.map λ p. p.0) (map_apply κ hm a)
+            ∙ Measure.map-map measurable-fst hm
+            ∙ sym (fst_apply κ a)
+
+        hS : MeasurableSet ((Set.univ {α = β} ×ˢ Set.range (embedding_real Ω₀)) ᶜ)
+        hS =
+            MeasurableSet.compl
+              (MeasurableSet.prod MeasurableSet.univ (MeasurableEmbedding.MeasurableSet-range hE))
+
+        hsl : (b : β)
+            → （◌，◌） b ⁻¹' ((Set.univ ×ˢ Set.range (embedding_real Ω₀)) ᶜ)
+              ≡ Set.range (embedding_real Ω₀) ᶜ
+        hsl b = Set.ext λ x.
+            (λ h. (Set.mem-compl_iff _ x).1 λ hx.
+                (Set.mem-compl_iff _ _).0 (Set.mem-preimage.0 h)
+                  (Set.mem-prod.1 (Set.mem-univ b, hx)),
+              λ h.
+                Set.mem-preimage.1 (
+                  (Set.mem-compl_iff _ _).1
+                    λ hp. (Set.mem-compl_iff _ x).0 h (Set.mem-prod.0 hp).1))
+
+        hae : (a : α)
+            → (λ b. ⟦ ⟦ η ⟧ (a, b) ⟧ (Set.range (embedding_real Ω₀) ᶜ)) =ᵐ⟨ ⟦ fst κ ⟧ a ⟩ λ _. 𝟘
+        hae a = rw (← hfst) (
+            simp hsl at (
+              (comp_prod_null ⦃sfkκ = sfm⦄ a hS).0 (
+                ap (λ k. ⟦ ⟦ k ⟧ a ⟧ ((Set.univ ×ˢ Set.range (embedding_real Ω₀)) ᶜ)) hη
+                ∙ map_apply' κ hm a hS
+                ∙ ap (λ s. ⟦ ⟦ κ ⟧ a ⟧ s)
+                    (Set.ext λ x.
+                      (λ h. absurd (
+                          (Set.mem-compl_iff _ _).0 (Set.mem-preimage.0 h) (
+                            Set.mem-prod.1 (Set.mem-univ _,
+                              Set.mem-range.1 (exists_apply_eq_apply (embedding_real Ω₀) x.1)))),
+                        λ h. absurd ((Set.mem-empty_iff_false x).0 h)))
+                ∙ measure-empty)))
+
+        hpt : (x : α × β)
+            → ⟦ ⟦ η ⟧ x ⟧ (Set.range (embedding_real Ω₀) ᶜ) ≡ 𝟘
+            → ⟦ borel_markov_from_real Ω₀ η ⟧ x ≡ ⟦ comap_right η hE ⟧ x
+        hpt x h = Measure.ext λ s hs.
+            (unfold borel_markov_from_real in
+              comap_right_apply' _ hE x hs
+              ∙ ap (λ (μ : Measure ℝ). ⟦ μ ⟧ (embedding_real Ω₀ '' s))
+                  (piecewise_apply ⦃dαs = classical_pred⦄ x
+                    ∙ ite-eq_left
+                        {h = classical_pred
+                          {p = λ y.
+                            y ∈ᵖ ((λ z. ⟦ ⟦ η ⟧ z ⟧ (Set.range (embedding_real Ω₀) ᶜ)) ⁻¹' ｛ 𝟘 ｝ˢ)}
+                          x}
+                        (Set.mem-preimage.1 (Set.mem-singleton_of_eq h))))
+            ∙ sym (comap_right_apply' η hE x hs)
+
+        hfin : (a : α) (t : Set (β × Ω₀))
+            → MeasurableSet t
+            → (λ b. ⟦ ⟦ borel_markov_from_real Ω₀ η ⟧ (a, b) ⟧ (（◌，◌） b ⁻¹' t))
+              =ᵐ⟨ ⟦ fst κ ⟧ a ⟩ λ b. ⟦ ⟦ comap_right η hE ⟧ (a, b) ⟧ (（◌，◌） b ⁻¹' t)
+        hfin a t ht = Filter.mp_mem (hae a) (
+            Filter.univ-mem' λ b. rw Set.mem-of_pred-eq (
+              in_all λ hb. rw Set.mem-of_pred-eq (
+                in_eq (
+                  ap (λ (μ : Measure Ω₀). ⟦ μ ⟧ (（◌，◌） b ⁻¹' t))
+                    (hpt (a, b) (out_eq (rw Set.mem-of_pred-eq at hb)))))))
+
+    -- For `κ' = map κ (Prod.map id e)`, the hypothesis `hη` is `fst κ' ⊗ₖ η ≡ κ'`. With that
+    -- hypothesis, `fst κ ⊗ₖ borel_markov_from_real Ω η ≡ κ`.
+    pub comp_prod-fst-borel_markov_from_real : fst κ ⊗ₖ borel_markov_from_real Ω₀ η ≡ κ
+    comp_prod-fst-borel_markov_from_real =
+        let E : MeasurableEmbedding (Prod.map id (embedding_real Ω₀)) =
+          MeasurableEmbedding.prod_map MeasurableEmbedding.id
+            (MeasurableEmbedding.embedding_real Ω₀) in
+        comp_prod-fst-borel_markov_from_real-eq-comap_right-comp_prod
+        ∙ ap (λ k. comap_right k E) hη
+        ∙ sym (
+            ext λ c. rw (comap_right_apply, map_apply κ (MeasurableEmbedding.measurable E),
+              MeasurableEmbedding.comap-map))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {γ : Type ℓ₂} ⦃cγ : Coded γ⦄ {Ω₀ : Type ℓ₃}
+      ⦃cΩ₀ : Coded Ω₀⦄ where
+    -- Auxiliary definition for `Kernel.cond_kernel`.
+    -- A conditional kernel for `κ : Kernel α (γ × Ω₀)` where `γ` is countably generated and `Ω₀` is
+    -- standard Borel.
+    unfoldable pub cond_kernel_borel :
+        {mα : MeasurableSpace α} ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (κ : Kernel α (γ × Ω₀) ⦃msα = mα⦄)
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → let instance imα = mα in Kernel (α × γ) Ω₀
+    cond_kernel_borel {mα} κ =
+        let instance imα = mα in
+        let κ' : Kernel α (γ × ℝ) = map κ (Prod.map id (embedding_real Ω₀)) in
+        borel_markov_from_real Ω₀ (cond_kernel_real κ')
+
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃cgγ : MeasurableSpace.CountablyGenerated γ⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ where
+      instance pub is_markov_kernel_cond_kernel_borel :
+          (κ : Kernel α (γ × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → Root.IsMarkovKernel (cond_kernel_borel κ)
+      unfolding cond_kernel_borel
+      is_markov_kernel_cond_kernel_borel κ = is_markov_kernel_borel_markov_from_real _
+
+      instance pub cond_kernel_borel-is_cond_kernel :
+          (κ : Kernel α (γ × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → IsCondKernel κ (cond_kernel_borel κ)
+      unfolding cond_kernel_borel
+      cond_kernel_borel-is_cond_kernel κ =
+          IsCondKernel.intro
+            (comp_prod-fst-borel_markov_from_real κ _ (comp_prod-fst-cond_kernel_real _))
+
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {Ω₀ : Type ℓ₂} ⦃cΩ₀ : Coded Ω₀⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ where
+    -- Auxiliary definition for `Measure.cond_kernel` and
+    -- `Kernel.cond_kernel`.
+    -- A conditional kernel for `κ : Kernel Unit (α × Ω₀)` where `Ω₀` is standard Borel.
+    unfoldable pub cond_kernel_unit_borel :
+        (κ : Kernel (Unit {0}) (α × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄ → Kernel (Unit {0} × α) Ω₀
+    cond_kernel_unit_borel κ =
+        let κ' : Kernel Unit (α × ℝ) = map κ (Prod.map id (embedding_real Ω₀)) in
+        borel_markov_from_real Ω₀ (cond_kernel_unit_real κ')
+
+    instance pub is_markov_kernel_cond_kernel_unit_borel :
+        (κ : Kernel Unit (α × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → Root.IsMarkovKernel (cond_kernel_unit_borel κ)
+    unfolding cond_kernel_unit_borel
+    is_markov_kernel_cond_kernel_unit_borel κ = is_markov_kernel_borel_markov_from_real _
+
+    instance pub cond_kernel_unit_borel-is_cond_kernel :
+        (κ : Kernel Unit (α × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → IsCondKernel κ (cond_kernel_unit_borel κ)
+    unfolding cond_kernel_unit_borel
+    cond_kernel_unit_borel-is_cond_kernel κ =
+        IsCondKernel.intro (comp_prod-fst-borel_markov_from_real κ _ (disintegrate _ _))
+
+pub from Kernel use
+    is_markov_kernel_cond_kernel_real as Kernel-is_markov_kernel_cond_kernel_real,
+    is_markov_kernel_cond_kernel_unit_real as Kernel-is_markov_kernel_cond_kernel_unit_real,
+    cond_kernel_unit_real-is_cond_kernel as Kernel-cond_kernel_unit_real-is_cond_kernel,
+    is_sfinite_kernel_borel_markov_from_real as Kernel-is_sfinite_kernel_borel_markov_from_real,
+    is_finite_kernel_borel_markov_from_real as Kernel-is_finite_kernel_borel_markov_from_real,
+    is_markov_kernel_borel_markov_from_real as Kernel-is_markov_kernel_borel_markov_from_real,
+    is_markov_kernel_cond_kernel_borel as Kernel-is_markov_kernel_cond_kernel_borel,
+    cond_kernel_borel-is_cond_kernel as Kernel-cond_kernel_borel-is_cond_kernel,
+    is_markov_kernel_cond_kernel_unit_borel as Kernel-is_markov_kernel_cond_kernel_unit_borel,
+    cond_kernel_unit_borel-is_cond_kernel as Kernel-cond_kernel_unit_borel-is_cond_kernel
+
+pub mod Measure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mα : MeasurableSpace α⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (ρ : Measure (α × Ω₀))
+        ⦃fmρ : IsFiniteMeasure ρ⦄ where
+      -- Conditional kernel of a measure on a product space: a Markov kernel such that
+      -- `ρ ≡ fst ρ ⊗ₘ cond_kernel ρ`.
+      unfoldable pub cond_kernel : Kernel α Ω₀
+      cond_kernel =
+          Kernel.comap (Kernel.cond_kernel_unit_borel (Kernel.const Unit ρ)) (λ a. (tt, a))
+            Measurable.prod_mk_left
+
+      pub cond_kernel_def :
+          cond_kernel ≡ Kernel.comap
+            (Kernel.cond_kernel_unit_borel (Kernel.const Unit ρ))
+            (λ a. (tt, a))
+            Measurable.prod_mk_left
+      unfolding cond_kernel
+      cond_kernel_def = refl
+
+    pub cond_kernel_apply {κ} :
+        {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mα : MeasurableSpace α⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (ρ : Measure (α × Ω₀))
+        ⦃fmρ : IsFiniteMeasure ρ⦄ (a : α)
+        → ⟦ cond_kernel ρ ⟧ a ≡ ⟦ Kernel.cond_kernel_unit_borel (Kernel.const Unit ρ) ⟧ (tt, a)
+    unfolding DFunLike.coe Kernel.cond_kernel_unit_borel Kernel.comap cond_kernel
+    cond_kernel_apply {Ω₀} ρ a = refl
+
+    mod _ {κ} {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mα : MeasurableSpace α⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ where
+      instance pub cond_kernel-is_cond_kernel :
+          (ρ : Measure (α × Ω₀)) ⦃fmρ : IsFiniteMeasure ρ⦄ → IsCondKernel ρ (cond_kernel ρ)
+      unfolding DFunLike.coe Kernel.comap Kernel.const Kernel.fst Kernel.map_of_measurable
+          Kernel.prod_mk_left comp_prod fst
+      cond_kernel-is_cond_kernel ρ ⦃fmρ⦄ =
+          IsCondKernel.intro (rw (h1, h2, Kernel.disintegrate (Kernel.const Unit' ρ) _) refl)
         where
-          e : (x : ℝ) → ∃ λ (q : ℚ). x - 𝟙 < ℚ↑ q × ℚ↑ q < x
-          e x = exists_Rat_btwn (by_numbers (over_field ℝ) (reify terms) tt)
+          h1 : Kernel.const Unit' (fst ρ) ≡ Kernel.fst (Kernel.const Unit' ρ)
+          h1 = Kernel.ext λ a. refl
 
-          q : ℝ → ℚ
-          q x = Exists.choose (in_exists (out_ex (enc (e x))))
+          h2 :
+              Kernel.prod_mk_left Unit' (cond_kernel ρ ⦃fmρ = fmρ⦄)
+              ≡ Kernel.cond_kernel_unit_borel
+                  (Kernel.const Unit' ρ)
+                  ⦃fkκ = Kernel.const-is_finite_kernel ⦃fmμβ = fmρ⦄⦄
+          h2 = Kernel.ext λ a. cond_kernel_apply ρ ⦃fmρ = fmρ⦄ a.1
 
-          s : (x : ℝ) → x - 𝟙 < ℚ↑ (q x) × ℚ↑ (q x) < x
-          s x = dec (Exists.choose_spec (enc (e x)))
+      instance pub is_markov_kernel_cond_kernel :
+          (ρ : Measure (α × Ω₀)) ⦃fmρ : IsFiniteMeasure ρ⦄ → IsMarkovKernel (cond_kernel ρ)
+      is_markov_kernel_cond_kernel ρ = rw (cond_kernel_def ρ) (Kernel.IsMarkovKernel.comap _ _)
 
-          t : Tendsto q at_top at_top
-          t = (Tendsto.at_top-at_top ⦃doα = is_directed_order⦄).1 λ r. ∣ (ℚ↑ r + 𝟙,
-              λ y hy.
-                (Rat.cast-le {K = ℝ}).0
-                  (linarith (over_field ℝ ⨾ hy ⨾ (s y).0) (reify terms) found tt)) ∣₁
+      -- If the singleton `｛ x ｝` has non-zero mass for `Measure.fst ρ`, then for all `s : Set Ω₀`,
+      -- `cond_kernel ρ x s ≡ (fst ρ ｛ x ｝) ⁻¹ * ρ (｛ x ｝ ×ˢ s)` .
+      pub cond_kernel_apply_of_ne-zero :
+          ⦃msα : MeasurableSingletonClass α⦄ {ρ : Measure (α × Ω₀)} ⦃fmρ : IsFiniteMeasure ρ⦄
+          {x : α} (hx : ⟦ fst ρ ⟧ ｛ x ｝ˢ ≢ 𝟘) (s : Set Ω₀)
+          → ⟦ cond_kernel ρ ⟧ᵏ x s ≡ (⟦ fst ρ ⟧ ｛ x ｝ˢ) ⁻¹ * ⟦ ρ ⟧ (｛ x ｝ˢ ×ˢ s)
+      cond_kernel_apply_of_ne-zero {ρ} hx s = IsCondKernel.apply_of_ne-zero ρ (cond_kernel ρ) hx s
 
-      pub Measurable-stieltjes_function :
-          (x : ℝ) → Measurable λ (a : α). (stieltjes_function a).to_fun x
-      Measurable-stieltjes_function x =
-          rw (fun_ext λ a. sym (StieltjesFunction.i_inf-Rat-gt-eq (stieltjes_function a) x))
-            (simp stieltjes_function-eq (Measurable.i_inf λ q. Measurable.eval (measurable hf)))
+pub from Measure use
+    cond_kernel-is_cond_kernel as Measure-cond_kernel-is_cond_kernel,
+    is_markov_kernel_cond_kernel as Measure-is_markov_kernel_cond_kernel
 
-      pub StronglyMeasurable-stieltjes_function :
-          (x : ℝ) → StronglyMeasurable λ (a : α). (stieltjes_function a).to_fun x
-      StronglyMeasurable-stieltjes_function x =
-          Measurable.strongly_measurable (Measurable-stieltjes_function x)
+pub mod Kernel where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {Ω₀ : Type ℓ₃}
+      ⦃cΩ₀ : Coded Ω₀⦄ where
+    pub cond_kernel-definition-cond_kernel-eq_of_mem-atom :
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (κ : Kernel α (β × Ω₀))
+        ⦃fkκ : Root.IsFiniteKernel κ⦄ (x y : α) (h : x ∈ measurable_atom y)
+        → Measure.cond_kernel (⟦ κ ⟧ x) ≡ Measure.cond_kernel (⟦ κ ⟧ y)
+    cond_kernel-definition-cond_kernel-eq_of_mem-atom κ x y h =
+        simp
+          (ap_proof (λ x x''. Measure.cond_kernel x ⦃fmρ = x''⦄)
+            (apply_congr_of_mem-measurable_atom κ h) (Root.IsFiniteKernel.is_finite_measure x))
+          refl
 
-      pub measure-stieltjes_function-Iic : (a : α) (x : ℝ)
-          → ⟦ StieltjesFunction.measure (stieltjes_function a) ⟧ (Set.Iic x)
-            ≡ EnnReal.of_real ((stieltjes_function a).to_fun x)
-      measure-stieltjes_function-Iic a x =
-          rw (← sub-zero ((stieltjes_function a).to_fun x))
-            (StieltjesFunction.measure-Iic _ (Tendsto-stieltjes_function-at_bot a) x)
+    -- Conditional kernel of a kernel `κ : Kernel α (β × Ω₀)`: a Markov kernel such that
+    -- `fst κ ⊗ₖ cond_kernel κ ≡ κ`. It exists whenever `Ω₀` is standard Borel and either `α`
+    -- is countable or `β` is countably generated.
+    unfoldable pub cond_kernel :
+        {mα : MeasurableSpace α} ⦃mβ : MeasurableSpace β⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+        ⦃h : MeasurableSpace.CountableOrCountablyGenerated α β⦄ (κ : Kernel α (β × Ω₀) ⦃msα = mα⦄)
+        ⦃fkκ : Root.IsFiniteKernel κ⦄
+        → let instance imα = mα in Kernel (α × β) Ω₀
+    cond_kernel {mα} κ =
+        let instance imα = mα in
+        diteᶜ (Countableᵖ α)
+          (λ hα.
+            cond_kernel_countable ⦃cntα = dec hα⦄
+              (λ a. Measure.cond_kernel (⟦ κ ⟧ a) ⦃fmρ = Root.IsFiniteKernel.is_finite_measure a⦄)
+              λ x y h. in_eq (
+                simp
+                  (ap_proof (λ x x''. Measure.cond_kernel x ⦃fmρ = x''⦄)
+                    (apply_congr_of_mem-measurable_atom κ h)
+                    (Root.IsFiniteKernel.is_finite_measure x))
+                  refl))
+          λ hα.
+            cond_kernel_borel
+              ⦃cgγ = Or.resolve_left
+                (MeasurableSpace.CountableOrCountablyGenerated.countable_or_countably_generated
+                  {α = α} {β = β})
+                (dec hα)⦄
+              κ
 
-      pub measure-stieltjes_function-univ :
-          (a : α) → ⟦ StieltjesFunction.measure (stieltjes_function a) ⟧ Set.univ ≡ 𝟙
-      measure-stieltjes_function-univ a =
-          rw (← EnnReal.of_real-one, ← sub-zero {G = ℝ} 𝟙)
-            (StieltjesFunction.measure-univ _ (Tendsto-stieltjes_function-at_bot a)
-              (Tendsto-stieltjes_function-at_top a))
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+        ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+        ⦃h : MeasurableSpace.CountableOrCountablyGenerated α β⦄ where
+      pub cond_kernel_def : (κ : Kernel α (β × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → cond_kernel κ
+            ≡ diteᶜ
+                (Countableᵖ α)
+                (λ hα.
+                  cond_kernel_countable ⦃cntα = dec hα⦄
+                    (λ a. Measure.cond_kernel (⟦ κ ⟧ a))
+                    λ x y h. in_eq (cond_kernel-definition-cond_kernel-eq_of_mem-atom κ x y h))
+                λ hα.
+                  cond_kernel_borel
+                    ⦃cgγ = Or.resolve_left
+                      (MeasurableSpace.CountableOrCountablyGenerated.countable_or_countably_generated
+                        {α = α})
+                      (dec hα)⦄
+                    κ
+      unfolding cond_kernel
+      cond_kernel_def κ = refl
 
-    instance pub is_probability_measure_stieltjes_function : (hf : IsMeasurableRatCdf f) (a : α)
-        → IsProbabilityMeasure (StieltjesFunction.measure (stieltjes_function hf a))
-    is_probability_measure_stieltjes_function hf a =
-        IsProbabilityMeasure.intro (measure-stieltjes_function-univ hf a)
+      -- `cond_kernel κ` is a Markov kernel.
+      instance pub is_markov_kernel_cond_kernel :
+          (κ : Kernel α (β × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          → Root.IsMarkovKernel (cond_kernel κ)
+      is_markov_kernel_cond_kernel κ ⦃fkκ⦄ = rw cond_kernel_def (
+          by_em (Countable α)
+            (λ h. rw (dite-eq_left (enc h) {α = Kernel (α × β) Ω₀}) (
+              cond_kernel_countable-is_markov_kernel ⦃cntα = h⦄ _
+                λ x y h. in_eq (hc _ _ (apply_congr_of_mem-measurable_atom κ h))))
+            λ h.
+              rw (dite-eq_right (λ x. h (dec x)) {α = Kernel (α × β) Ω₀})
+                (is_markov_kernel_cond_kernel_borel ⦃cgγ = _⦄ κ))
+        where
+          hc : (μ ν : Measure (β × Ω₀)) ⦃i : IsFiniteMeasure μ⦄ ⦃j : IsFiniteMeasure ν⦄
+              → μ ≡ ν
+              → Measure.cond_kernel μ ≡ Measure.cond_kernel ν
+          hc μ ν ⦃j⦄ e =
+              subst
+                (λ z.
+                  (k : IsFiniteMeasure z) → Measure.cond_kernel μ ≡ Measure.cond_kernel z ⦃fmρ = k⦄)
+                e (λ k. refl) j
 
-    pub Measurable-measure-stieltjes_function : (hf : IsMeasurableRatCdf f)
-        → Measurable λ (a : α). StieltjesFunction.measure (stieltjes_function hf a)
-    Measurable-measure-stieltjes_function hf =
-        StieltjesFunction.Measurable-measure (Measurable-stieltjes_function hf)
-          (Tendsto-stieltjes_function-at_bot hf) (Tendsto-stieltjes_function-at_top hf)
+      instance pub cond_kernel-is_cond_kernel :
+          (κ : Kernel α (β × Ω₀)) ⦃fkκ : Root.IsFiniteKernel κ⦄ → IsCondKernel κ (cond_kernel κ)
+      cond_kernel-is_cond_kernel κ = IsCondKernel.intro (
+          rw cond_kernel_def (
+            by_em (Countable α)
+              (λ hα. rw (dite-eq_left (enc hα) {α = Kernel (α × β) Ω₀}) (
+                disintegrate κ _
+                  ⦃ckκ = cond_kernel_countable-is_cond_kernel ⦃cntα = hα⦄ _
+                    (λ x y h. in_eq (hc _ _ (apply_congr_of_mem-measurable_atom κ h))) κ⦄))
+              λ hα.
+                rw (dite-eq_right (λ x. hα (dec x)) {α = Kernel (α × β) Ω₀})
+                  (disintegrate κ _ ⦃ckκ = cond_kernel_borel-is_cond_kernel ⦃cgγ = _⦄ κ⦄)))
+        where
+          hc : (μ ν : Measure (β × Ω₀)) ⦃i : IsFiniteMeasure μ⦄ ⦃j : IsFiniteMeasure ν⦄
+              → μ ≡ ν
+              → Measure.cond_kernel μ ≡ Measure.cond_kernel ν
+          hc μ ν ⦃j⦄ e =
+              subst
+                (λ z.
+                  (k : IsFiniteMeasure z) → Measure.cond_kernel μ ≡ Measure.cond_kernel z ⦃fmρ = k⦄)
+                e (λ k. refl) j
 
-pub from IsMeasurableRatCdf use
-    is_probability_measure_stieltjes_function as IsMeasurableRatCdf-is_probability_measure_stieltjes_function
-
--- Turn a measurable function `f : α → ℚ → ℝ` into a measurable function `α → StieltjesFunction ℝ`.
--- Composition of `to_rat_cdf` and `IsMeasurableRatCdf.stieltjes_function`.
-unfoldable pub stieltjes_of_measurable_rat {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : α → ℚ → ℝ) (hf : Measurable f)
-    → α
-    → StieltjesFunction ℝ
-stieltjes_of_measurable_rat f hf a =
-    IsMeasurableRatCdf.stieltjes_function (IsMeasurableRatCdf.to_rat_cdf hf) a
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} (hf : Measurable f)
-    (a : α) where
-  pub stieltjes_of_measurable_rat-eq :
-      (r : ℚ) → (stieltjes_of_measurable_rat f hf a).to_fun (ℚ↑ r) ≡ to_rat_cdf f a r
-  unfolding stieltjes_of_measurable_rat
-  stieltjes_of_measurable_rat-eq r =
-      IsMeasurableRatCdf.stieltjes_function-eq (IsMeasurableRatCdf.to_rat_cdf hf) a r
-
-  pub stieltjes_of_measurable_rat-unit-prod :
-      stieltjes_of_measurable_rat
-        (λ (p : Unit {0} × α). f p.1)
-        (Measurable.comp hf measurable-snd)
-        (tt, a)
-      ≡ stieltjes_of_measurable_rat f hf a
-  unfolding IsMeasurableRatCdf.stieltjes_function IsMeasurableRatCdf.stieltjes_function_aux
-      stieltjes_of_measurable_rat
-  stieltjes_of_measurable_rat-unit-prod i = record {
-    to_fun = e i;
-    mono'' =
-        rw (back e i)
-          (stieltjes_of_measurable_rat (λ (p : Unit' × α). f p.1)
-            (Measurable.comp hf measurable-snd) (mathlib.Core.Prelude.Unit.unit, a)).mono'';
-    right_continuous'' =
-        rw (back e i)
-          (stieltjes_of_measurable_rat (λ (p : Unit' × α). f p.1)
-            (Measurable.comp hf measurable-snd)
-            (mathlib.Core.Prelude.Unit.unit, a)).right_continuous'';
-  }
-    where
-      e :
-          IsMeasurableRatCdf.stieltjes_function_aux
-            (to_rat_cdf λ (p : Unit' × α). f p.1)
-            (mathlib.Core.Prelude.Unit.unit, a)
-          ≡ IsMeasurableRatCdf.stieltjes_function_aux (to_rat_cdf f) a
-      e =
-          ap (λ g. IsMeasurableRatCdf.stieltjes_function_aux (λ (_ : α). g) a)
-            (to_rat_cdf-unit-prod a)
-
-  pub stieltjes_of_measurable_rat_nonneg :
-      (r : ℝ) → 𝟘 ≤ (stieltjes_of_measurable_rat f hf a).to_fun r
-  unfolding stieltjes_of_measurable_rat
-  stieltjes_of_measurable_rat_nonneg r =
-      IsMeasurableRatCdf.stieltjes_function_nonneg (IsMeasurableRatCdf.to_rat_cdf hf) a r
-
-  pub stieltjes_of_measurable_rat-le-one :
-      (x : ℝ) → (stieltjes_of_measurable_rat f hf a).to_fun x ≤ 𝟙
-  unfolding stieltjes_of_measurable_rat
-  stieltjes_of_measurable_rat-le-one x =
-      IsMeasurableRatCdf.stieltjes_function-le-one (IsMeasurableRatCdf.to_rat_cdf hf) a x
-
-pub mod Tendsto where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ}
-      (hf : Measurable f) (a : α) where
-    pub stieltjes_of_measurable_rat-at_bot :
-        Tendsto (stieltjes_of_measurable_rat f hf a).to_fun at_bot (𝓝 𝟘)
-    unfolding stieltjes_of_measurable_rat
-    stieltjes_of_measurable_rat-at_bot =
-        IsMeasurableRatCdf.Tendsto-stieltjes_function-at_bot (IsMeasurableRatCdf.to_rat_cdf hf) a
-
-    pub stieltjes_of_measurable_rat-at_top :
-        Tendsto (stieltjes_of_measurable_rat f hf a).to_fun at_top (𝓝 𝟙)
-    unfolding stieltjes_of_measurable_rat
-    stieltjes_of_measurable_rat-at_top =
-        IsMeasurableRatCdf.Tendsto-stieltjes_function-at_top (IsMeasurableRatCdf.to_rat_cdf hf) a
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} where
-  mod _ (hf : Measurable f) where
-    pub mod StronglyMeasurable where
-      pub stieltjes_of_measurable_rat : (x : ℝ)
-          → StronglyMeasurable
-              λ (a : α). (Up.MeasurableStieltjes.stieltjes_of_measurable_rat f hf a).to_fun x
-      unfolding Up.MeasurableStieltjes.stieltjes_of_measurable_rat
-      stieltjes_of_measurable_rat x =
-          IsMeasurableRatCdf.StronglyMeasurable-stieltjes_function
-            (IsMeasurableRatCdf.to_rat_cdf hf) x
-
-    pub measure-stieltjes_of_measurable_rat-Iic : (a : α) (x : ℝ)
-        → ⟦ StieltjesFunction.measure (stieltjes_of_measurable_rat f hf a) ⟧ (Set.Iic x)
-          ≡ EnnReal.of_real ((stieltjes_of_measurable_rat f hf a).to_fun x)
-    unfolding stieltjes_of_measurable_rat
-    measure-stieltjes_of_measurable_rat-Iic a x =
-        IsMeasurableRatCdf.measure-stieltjes_function-Iic (IsMeasurableRatCdf.to_rat_cdf hf) a x
-
-    pub measure-stieltjes_of_measurable_rat-univ :
-        (a : α) → ⟦ StieltjesFunction.measure (stieltjes_of_measurable_rat f hf a) ⟧ Set.univ ≡ 𝟙
-    unfolding stieltjes_of_measurable_rat
-    measure-stieltjes_of_measurable_rat-univ a =
-        IsMeasurableRatCdf.measure-stieltjes_function-univ (IsMeasurableRatCdf.to_rat_cdf hf) a
-
-  instance pub is_probability_measure_stieltjes : (hf : Measurable f) (a : α)
-      → IsProbabilityMeasure (StieltjesFunction.measure (stieltjes_of_measurable_rat f hf a))
-  unfolding stieltjes_of_measurable_rat
-  is_probability_measure_stieltjes hf a =
-      IsMeasurableRatCdf.is_probability_measure_stieltjes_function
-        (IsMeasurableRatCdf.to_rat_cdf hf) a
-
-pub mod Measurable where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} where
-    mod _ (hf : Measurable f) where
-      pub stieltjes_of_measurable_rat : (x : ℝ)
-          → Measurable
-              λ (a : α). (Up.MeasurableStieltjes.stieltjes_of_measurable_rat f hf a).to_fun x
-      unfolding Up.MeasurableStieltjes.stieltjes_of_measurable_rat
-      stieltjes_of_measurable_rat x =
-          IsMeasurableRatCdf.Measurable-stieltjes_function (IsMeasurableRatCdf.to_rat_cdf hf) x
-
-  pub measure-stieltjes_of_measurable_rat {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {f : α → ℚ → ℝ} (hf : Measurable f)
-      → Measurable λ (a : α).
-        StieltjesFunction.measure (Up.MeasurableStieltjes.stieltjes_of_measurable_rat f hf a)
-  unfolding Up.MeasurableStieltjes.stieltjes_of_measurable_rat
-  measure-stieltjes_of_measurable_rat hf =
-      IsMeasurableRatCdf.Measurable-measure-stieltjes_function (IsMeasurableRatCdf.to_rat_cdf hf)
+pub from Kernel use
+    is_markov_kernel_cond_kernel as Kernel-is_markov_kernel_cond_kernel,
+    cond_kernel-is_cond_kernel as Kernel-cond_kernel-is_cond_kernel

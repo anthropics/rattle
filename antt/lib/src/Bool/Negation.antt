@@ -1,61 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Negation of booleans as an isomorphism and as an equivalence, and the first computations
--- through univalence: transporting `true` along
--- `ua not_equiv` IS `false` — coe along the V line computes to the equivalence's function
--- followed by a coercion along the constant line Bool, which at a data type is the identity —
--- and so are the same computations reached through `univalence : (A ≡ B) ≃ (A ≃ B)` itself:
--- its function on `iso_to_path not_iso` is transport along it, the center of its fiber over
--- `not_equiv` is `ua not_equiv`, and the center of the fiber over `true` of the equivalence
--- `path_to_equiv (ua not_equiv)` (that is, of transport) is transport backward, each by `refl` on
--- closed booleans.
-from std.Bool use Bool, false, not, not-not, true
-from std.Equiv use Fiber-path, Iso, iso_to_equiv, path_to_iso, ◌≃◌
-from std.Path use from_path_p, refl, sym, to_path_p, transport, transport⁻¹-transport, ◌≡◌
-from std.Univalence use iso_to_path, path_to_equiv, ua, univalence
+-- nf: windings
+-- GOLDENS: winding numbers of closed loops on the circle compute to integer numerals — canonicity
+-- at ℤ through univalence (Circle.LoopSpace says how: formal composites at S¹, the eliminator's com rule
+-- into the universe, V's coercion in both directions, coe at the closed data type ℤ). Each is
+-- stated as a judgmental equality (`refl` checks only if the kernel computes the numeral), and
+-- `windings` collects them for the pinned normal form beside this file (the one
+-- library module with a `-- nf:` pin, here rather than under fixtures/ until a fixture tree can
+-- import the library). `sym loop` is the
+-- composite inverse (an fhcom at S¹ whose tube runs the loop backward, so its V coercion goes
+-- from 1 to 0 and lands on the center of suc_equiv's fiber: pred_ℤ); `sym' loop` the inverse by
+-- coercion in the path family.
+from std.Circle use loop
+from std.Circle.LoopSpace use int_loop, winding, ΩS¹≃ℤ
+from std.Int use negsuc, pos, ℤ
+from std.Nat use suc, zero
+from std.Path use refl, sym, sym', transport, transport⁻¹, ◌∙⁻¹◌ as ◌∙⁻¹'◌, ◌∙◌, ◌≡◌
+from std.Univalence use ua
 
-abbrev pub not_iso : Iso Bool Bool
-not_iso = record { fun = not; inv = not; rinv = not-not; linv = not-not }
+pub winding-loop : winding loop ≡ pos (suc zero)
+winding-loop = refl
 
-abbrev pub not_equiv : Bool ≃ Bool
-not_equiv = iso_to_equiv not_iso
+pub winding_loop² : winding (loop ∙ loop) ≡ pos 2
+winding_loop² = refl
 
-pub not_by_transport : transport (ua not_equiv) true ≡ false
-unfolding transport
-not_by_transport = refl
+pub winding_loop⁻¹ : winding (sym loop) ≡ negsuc 0
+winding_loop⁻¹ = refl
 
--- backward, through the other half of V's coercion rule: the center of not's fiber over true
-pub not_by_transport⁻¹ : transport (sym (ua not_equiv)) true ≡ false
-unfolding transport
-not_by_transport⁻¹ = refl
+pub winding_loop⁻¹' : winding (sym' loop) ≡ negsuc 0
+unfolding sym'
+winding_loop⁻¹' = refl
 
--- through univalence's function: path_to_equiv of the isomorphism's path, applied
-pub not_by_univalence : (univalence.0 (iso_to_path not_iso)).0 true ≡ false
-unfolding transport univalence
-not_by_univalence = refl
+pub winding_loop⁻² : winding (sym loop ∙ sym loop) ≡ negsuc 1
+winding_loop⁻² = refl
 
--- through univalence's inverse: the center of its fiber over not_equiv is a path Bool ≡ Bool
--- (judgmentally ua not_equiv), and transport along it negates
-pub not_by_univalence⁻¹ : transport (univalence.1 not_equiv).0.0 true ≡ false
-unfolding transport univalence
-not_by_univalence⁻¹ = refl
+pub winding-int_loop⁵ : winding (int_loop (pos 5)) ≡ pos 5
+winding-int_loop⁵ = refl
 
--- the center of transport's fiber as path_to_equiv proves it: transport backward, the identity's
--- center coerced along
-pub not_fiber_center : ((path_to_equiv (ua not_equiv)).1 true).0.0 ≡ false
-unfolding path_to_equiv
-not_fiber_center = refl
+pub winding-int_loop⁻⁴ : winding (int_loop (negsuc 3)) ≡ negsuc 3
+unfolding ◌∙⁻¹'◌
+winding-int_loop⁻⁴ = refl
 
--- and Path's round-trip law computes with them: there and back along ua not_equiv is refl at a
--- closed boolean, a composite of constant lines in Bool
-pub not_roundtrip : unfold path_to_iso in (path_to_iso (ua not_equiv)).linv true ≡ refl
-unfolding path_to_iso not-not Fiber-path transport⁻¹-transport
-not_roundtrip = refl
+-- there and back: five loops forward composed with five backward winds to zero
+pub winding_cancel : winding (int_loop (pos 5) ∙ int_loop (negsuc 4)) ≡ pos 0
+unfolding ◌∙⁻¹'◌
+winding_cancel = refl
 
--- and so do dependent paths over it: to_path_p's composite and from_path_p's coercions compute through
--- the V line, so refl taken across and back over λ i. ua not_equiv i is the constant path at false
-pub not_line_roundtrip :
-    from_path_p (λ i. ua not_equiv i) (to_path_p (λ i. ua not_equiv i) {a = true} refl) ≡ refl
-unfolding from_path_p to_path_p
-not_line_roundtrip = refl
+-- ua of the theorem ΩS¹ ≃ ℤ itself: transporting a loop along it is the loop's winding number,
+-- and an integer transported back is int_loop of it on the nose (V's coercion from 1 to 0 at the
+-- constant 1 returns the fiber's center outright, and coe at the closed ℤ is the identity), which
+-- winds to the same integer
+pub ua-ΩS¹≃ℤ : transport (ua ΩS¹≃ℤ) (loop ∙ loop) ≡ pos 2
+unfolding ΩS¹≃ℤ transport
+ua-ΩS¹≃ℤ = refl
+
+pub ua_ΩS¹≃ℤ⁻¹ : winding (transport⁻¹ (ua ΩS¹≃ℤ) (negsuc 1)) ≡ negsuc 1
+unfolding ΩS¹≃ℤ transport⁻¹ ◌∙⁻¹'◌
+ua_ΩS¹≃ℤ⁻¹ = refl
+
+pub windings : ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ × ℤ
+windings = (winding loop, winding (loop ∙ loop), winding (sym loop), winding (sym' loop),
+    winding (sym loop ∙ sym loop), winding (int_loop (pos 5)), winding (int_loop (negsuc 3)),
+    winding (int_loop (pos 5) ∙ int_loop (negsuc 4)), transport (ua ΩS¹≃ℤ) (loop ∙ loop),
+    winding (transport⁻¹ (ua ΩS¹≃ℤ) (negsuc 1)))

@@ -1,51 +1,60 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Transcribe {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.expansion.crate.needs {𝓁} as goal
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use common_steps
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
-
-pub transcribe-common_len-loop-list-preserved : goal.transcribe-common_len-loop-list-preserved-goal
-transcribe-common_len-loop-list-preserved generics known =
-    let list-loop = known.loop-list.invariant in
-    let list-steps : known.loop-list.list-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step list-loop list-steps (grind (usual, common_steps))
-
-pub transcribe-impl-Repeating-r-a-new-loop-binding-preserved :
-    goal.transcribe-impl-Repeating-r-a-new-loop-binding-preserved-goal
-transcribe-impl-Repeating-r-a-new-loop-binding-preserved known =
-    let binding-loop = known.loop-binding.invariant in
-    let binding-steps : known.loop-binding.binding-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step binding-loop binding-steps grind_qf
-
-pub transcribe-impl-Repeating-r-a-start_iteration-in_bounds-value :
-    goal.transcribe-impl-Repeating-r-a-start_iteration-in_bounds-value-goal
-transcribe-impl-Repeating-r-a-start_iteration-in_bounds-value known =
-    let iterations-same : known.into_iter.result ≡ known.args.self.old.followed = grind_qf in
-    let iterations-loop = known.loop-iterations.invariant in
-    let iterations-steps : known.loop-iterations.iterations-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let iterations-item =
-      loops.counted_item iterations-loop iterations-same iterations-steps
-        known.in-Some.field-0.now in
-    grind usual
-
-pub transcribe-impl-Repeating-r-a-start_iteration-loop-iterations-preserved :
-    goal.transcribe-impl-Repeating-r-a-start_iteration-loop-iterations-preserved-goal
-transcribe-impl-Repeating-r-a-start_iteration-loop-iterations-preserved known =
-    let iterations-loop = known.loop-iterations.invariant in
-    let iterations-steps : known.loop-iterations.iterations-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step iterations-loop iterations-steps grind_qf
+mod invariants {𝓁} where
+pub mod Writers
+pub mod Transcribe
+pub mod Token
+pub mod Splice
+pub mod Saved
+pub mod Rules
+pub mod Print
+pub mod Matcher
+pub mod Fragment
+pub mod Erase
+pub mod Docs
+pub mod Derive
+pub mod Contracts
+pub mod BuiltIn
+pub mod Bindings
+pub from Rattle.expansion.crate.invariants.Bindings {𝓁} use bindings-impl-Matched-a-first_inside
+pub from Rattle.expansion.crate.invariants.BuiltIn.Debug {𝓁} use
+    built_in-debug-arm, built_in-debug-header, built_in-debug-index_of, built_in-debug-write
+pub from Rattle.expansion.crate.invariants.BuiltIn {𝓁} use
+    built_in-impl-BuiltIn-a-quote, built_in-impl-BuiltIn-a-with_tests
+pub from Rattle.expansion.crate.invariants.Contracts {𝓁} use
+    contracts-impl-Constant-print, contracts-impl-Written-owns_its_contracts, contracts-number
+pub from Rattle.expansion.crate.invariants.Derive {𝓁} use
+    derive-input_of, derive-without_lone_brackets
+pub from Rattle.expansion.crate.invariants.Derive.Projections {𝓁} use
+    derive-projections-declares, derive-projections-push_binders, derive-projections-push_names,
+    derive-projections-projections_in, derive-projections-push_all,
+    derive-projections-push_arguments, derive-projections-push_bounds,
+    derive-projections-push_fields
+pub from Rattle.expansion.crate.invariants.Docs {𝓁} use docs-impl-Around-start, docs-next_token
+pub from Rattle.expansion.crate.invariants.Erase {𝓁} use erase-blanked
+pub from Rattle.expansion.crate.invariants.Erase.Find {𝓁} use erase-find-pounds
+pub from Rattle.expansion.crate.invariants.Erase.Nodes {𝓁} use erase-nodes-overlaps
+pub from Rattle.expansion.crate.invariants.Erase.Owners {𝓁} use
+    erase-owners-edits_with, erase-owners-edits_past_attributes, erase-owners-unmarked_attributes
+pub from Rattle.expansion.crate.invariants.Fragment {𝓁} use
+    fragment-earlier_end, fragment-impl-Value-trace, fragment-impl-Value-write_ending, fragment-take
+pub from Rattle.expansion.crate.invariants.Matcher {𝓁} use matcher-match_rule
+pub from Rattle.expansion.crate.invariants.Print {𝓁} use print-impl-Origins-print
+pub from Rattle.expansion.crate.invariants.Rules {𝓁} use
+    rules-impl-Macro-compile, rules-impl-Macro-crate_paths, rules-impl-Macro-is_same,
+    rules-impl-Rule-compile, rules-impl-Rule-variables_of
+pub from Rattle.expansion.crate.invariants.Saved {𝓁} use
+    saved-bracket_numbered, saved-fragment_numbered
+pub from Rattle.expansion.crate.invariants.Splice.Appending {𝓁} use
+    splice-appending-checked_calls, splice-appending-impl-Expansion-move_bindings
+pub from Rattle.expansion.crate.invariants.Splice {𝓁} use
+    splice-impl-Expander-apply, splice-impl-Expander-finish, splice-impl-Expander-splice,
+    splice-names_in
+pub from Rattle.expansion.crate.invariants.Token {𝓁} use
+    token-impl-Tokens-copy, token-impl-Tokens-cursors_of, token-read
+pub from Rattle.expansion.crate.invariants.Transcribe {𝓁} use
+    transcribe-common_len, transcribe-impl-Repeating-r-a-new,
+    transcribe-impl-Repeating-r-a-start_iteration, transcribe-impl-Transcriber-a-variables_in,
+    transcribe-impl-Transcriber-a-write, transcribe-impl-Transcriber-a-write_from
+pub from Rattle.expansion.crate.invariants.Writers {𝓁} use writers-definitions_in, writers-renames

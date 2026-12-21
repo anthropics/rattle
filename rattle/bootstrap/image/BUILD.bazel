@@ -1,29 +1,37 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//bazel:rust.bzl", "RUSTC_FLAGS")
+# antt, the facade over it and musl, as one static image. `rattle link --image` joins the compiler to it.
+# lay_out_image in ../steps.sh puts this beside the folders that it names.
 
-rust_test(
-    name = "memory_test",
-    size = "small",
-    srcs = [
-        "memory.rs",
-        "memory/tests.rs",
-    ],
-    crate_root = "memory.rs",
-    edition = "2024",
-    rustc_flags = RUSTC_FLAGS,
-)
+cargo-features = ["trim-paths"]
 
-rust_test(
-    name = "allocator_test",
-    size = "small",
-    srcs = [
-        "allocator.rs",
-        "allocator/tests.rs",
-    ],
-    crate_root = "allocator.rs",
-    edition = "2024",
-    rustc_flags = RUSTC_FLAGS,
-)
+[package]
+name = "antt-facade"
+edition = "2024"
+
+[lib]
+path = "facade/src/lib.rs"
+
+[[bin]]
+name = "image"
+path = "main.rs"
+
+[dependencies]
+antt-elab = { path = "antt/crates/antt-elab" }
+antt-meter = { path = "antt/crates/antt-meter" }
+antt-native = { path = "antt/crates/antt-native" }
+antt-process-sys = { path = "antt/crates/antt-process-sys" }
+antt-terms = { path = "antt/crates/antt-terms" }
+antt-text = { path = "antt/crates/antt-text" }
+
+[workspace]
+exclude = ["antt"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+trim-paths = "all"
+# antt requires these two of any workspace that links it.
+overflow-checks = true
+package.antt-appendvec.debug-assertions = true

@@ -1,54 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dividing, and rounding a fraction to the closest whole number, keep fractions in order.
+-- What a passed test says, and powers of two.
 
-from Prim.Native.Nat use Ordering, suc, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
-from RattleIeee.Arithmetic use closest
-from RattleIeee.Round use nearest
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleTriples.Tests use T
+from native.Bits use mul-two-pow-lt-two-pow, two-pow-le-two-pow, two-pow-lt-two-pow, two-pow-pos
+from native.Bool use eqb, leb, ltb
 from native.Nat use
-    div-add-mod', div-mul-le_self, le-div_iff_mul-le, le_of_mul-le-mul_right,
-    lt_of_mul-lt-mul_right, mul-div_cancel, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-mod_left
-from std.Path use ap, ◌≡◌
+    div-eq_of_lt, div-lt_iff_lt-mul, mod-eq_of_lt, mul-add-div_right, mul-add-mod_self_right
+pub from native.Nat use pow-add
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Path use refl, ◌≡◌
 
-pub nearest-ge : (w : ℕ) (o : Ordering) → w ≤ nearest w o
-nearest-ge _ _ = grind_qf
+pub is_true : (b : Bool) → T b → b ≡ true
+is_true _ passes = grind_qf
 
-pub nearest-le : (w : ℕ) (o : Ordering) → nearest w o ≤ suc w
-nearest-le _ _ = grind_qf
+pub is_false : (b : Bool) → T (not b) → b ≡ false
+is_false _ fails = grind_qf
 
-pub div_mono : (a b c d : ℕ) → 0 < b → 0 < d → a * d ≤ c * b → a / b ≤ c / d
-div_mono a b _ d b_pos d_pos below =
-    (le-div_iff_mul-le d_pos).1
-      (le_of_mul-le-mul_right (omega only (below, mul-le-mul_right d (div-mul-le_self a b))) b_pos)
+pub not_T : (b : Bool) → ¬ (T b) → T (not b)
+not_T _ fails = grind_qf
 
-pub div_same : (a b c d : ℕ) → 0 < b → 0 < d → a * d ≡ c * b → a / b ≡ c / d
-div_same a b c d b_pos d_pos same =
-    omega only (div_mono a b c d b_pos d_pos omega, div_mono c d a b d_pos b_pos omega)
+pub and_l : (a b : Bool) → T (a && b) → T a
+and_l _ _ both = grind_qf
 
--- Where the whole parts agree, what is left over is in the fractions' order.
-mod_mono : (a b c d : ℕ) → a * d ≤ c * b → a / b ≡ c / d → a % b * d ≤ c % d * b
-mod_mono a b c d below same = omega only (below, ap (λ x. x * d) (div-add-mod' a b),
-    ap (λ x. x * b) (div-add-mod' c d), ap (λ x. x * b * d) same)
+pub and_r : (a b : Bool) → T (a && b) → T b
+and_r _ _ both = grind_qf
 
--- If r / b ≤ t / d, then t / d reaches or passes one half whenever r / b does.
-mod _ {r b t d : ℕ} (below : r * d ≤ t * b) where
-  reaches_half : 0 < b → b ≤ r * 2 → d ≤ t * 2
-  reaches_half b_pos reaches =
-      le_of_mul-le-mul_right (omega only (below, mul-le-mul_right d reaches)) b_pos
+pub and_i : (a b : Bool) → T a → T b → T (a && b)
+and_i _ _ left right = grind_qf
 
-  passes_half : 0 < d → b < r * 2 → d < t * 2
-  passes_half d_pos passes =
-      lt_of_mul-lt-mul_right b (omega only (below, mul-lt-mul_of_pos_right passes d_pos))
+pub cond_no : {X : Type 0} (b : Bool) (x y : X) → T (not b) → cond b x y ≡ y
+cond_no _ _ _ fails = grind_qf
 
-pub closest_mono : (a b c d : ℕ) → 0 < b → 0 < d → a * d ≤ c * b → closest a b ≤ closest c d
-closest_mono a b c d b_pos d_pos below = grind_qf only (div_mono a b c d b_pos d_pos below,
-    λ (same : a / b ≡ c / d). reaches_half (mod_mono a b c d below same) b_pos,
-    λ (same : a / b ≡ c / d). passes_half (mod_mono a b c d below same) d_pos)
+mod _ (m n : ℕ) where
+  pub leb→le : T (leb m n) → m ≤ n
+  leb→le passes = grind_qf
 
-pub closest_same : (a b c d : ℕ) → 0 < b → 0 < d → a * d ≡ c * b → closest a b ≡ closest c d
-closest_same a b c d b_pos d_pos same =
-    omega only (closest_mono a b c d b_pos d_pos omega, closest_mono c d a b d_pos b_pos omega)
+  pub le→leb : m ≤ n → T (leb m n)
+  le→leb holds = grind_qf
 
-pub closest_whole : (q u : ℕ) → 0 < u → closest (q * u) u ≡ q
-closest_whole q u u_pos = grind_qf (mul-div_cancel q u_pos, mul-mod_left q u)
+  pub nleb→lt : T (not (leb m n)) → n < m
+  nleb→lt fails = grind_qf
+
+  pub lt→nleb : n < m → T (not (leb m n))
+  lt→nleb holds = grind_qf
+
+  pub ltb→lt : T (ltb m n) → m < n
+  ltb→lt passes = grind_qf
+
+  pub lt→ltb : m < n → T (ltb m n)
+  lt→ltb holds = grind_qf
+
+  pub nltb→le : T (not (ltb m n)) → n ≤ m
+  nltb→le fails = grind_qf
+
+  pub eqb→eq : T (eqb m n) → m ≡ n
+  eqb→eq passes = grind_qf
+
+pub eq→eqb : {a b : ℕ} → a ≡ b → T (eqb a b)
+eq→eqb {a} {b} same = grind_qf
+
+pub eqb_refl : (n : ℕ) → T (eqb n n)
+eqb_refl _ = eq→eqb refl
+
+pub eqb-suc-zero : (n : ℕ) → eqb (suc n) zero ≡ false
+eqb-suc-zero _ = grind_qf
+
+-- At numerals the test computes, so `lit≤ tt` proves the bound.
+pub lit≤ : {m n : ℕ} → T (leb m n) → m ≤ n
+lit≤ {m} {n} = leb→le m n
+
+pub pow_pos : (k : ℕ) → 0 < 2 ^ k
+pow_pos = two-pow-pos
+
+pub pow_mono : {i j : ℕ} → i ≤ j → 2 ^ i ≤ 2 ^ j
+pow_mono {i} {j} = two-pow-le-two-pow i j
+
+pub pow-lt : {i j : ℕ} → i < j → 2 ^ i < 2 ^ j
+pow-lt {i} {j} = two-pow-lt-two-pow i j
+
+pub lt_of_pow-lt : (i j : ℕ) → 2 ^ i < 2 ^ j → i < j
+lt_of_pow-lt i j below = grind_qf λ (above : j ≤ i). pow_mono above
+
+pub shl_lt : {a : ℕ} (j k : ℕ) → a < 2 ^ j → a * 2 ^ k < 2 ^ (j + k)
+shl_lt {a} j k below = mul-two-pow-lt-two-pow j k (j + k) a below omega
+
+pub shr_lt : {n : ℕ} (j k : ℕ) → n < 2 ^ (j + k) → n / 2 ^ k < 2 ^ j
+shr_lt j k below = (div-lt_iff_lt-mul (pow_pos k)).1 (rw (← pow-add 2 j k) below)
+
+-- A number with the last digit r in base m.
+mod _ (q : ℕ) {m r : ℕ} (digit : r < m) where
+  pub digits_div : (q * m + r) / m ≡ q
+  digits_div = omega only (mul-add-div_right {m = m} omega q r, div-eq_of_lt digit)
+
+  pub digits_mod : (q * m + r) % m ≡ r
+  digits_mod = rw (mul-add-mod_self_right q m r) (mod-eq_of_lt digit)

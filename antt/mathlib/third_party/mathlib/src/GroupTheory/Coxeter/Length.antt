@@ -1,499 +1,571 @@
--- Copyright (c) 2024 Mitchell Lee. All rights reserved.
+-- Copyright (c) 2024 Newell Jensen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mitchell Lee
+-- Authors: Newell Jensen, Mitchell Lee
 -- Modified by Anthropic, 2026-12-13
 --
--- # The length function, reduced words, and descents
+-- # Coxeter matrices
 --
--- Throughout this file, `B` is a type and `M : CoxeterMatrix B` is a Coxeter matrix.
--- `cs : CoxeterSystem M W` is a Coxeter system; that is, `W` is a group, and `cs` holds the data of
--- a group isomorphism `W ≃* CoxeterMatrix.Group M`, where `CoxeterMatrix.Group M` refers to the
--- quotient of the free group on `B` by the Coxeter relations given by the matrix `M`. See
--- `mathlib.GroupTheory.Coxeter.Basic` for more details.
+-- Let us say that a matrix (possibly an infinite matrix) is a *Coxeter matrix* (`CoxeterMatrix`) if
+-- its entries are natural numbers, it is symmetric, its diagonal entries are equal to 1, and its
+-- off-diagonal entries are not equal to 1. In this file, we define Coxeter matrices and provide
+-- some ways of constructing them.
 --
--- Given any element w ∈ W, its *length* (`CoxeterSystem.length`), written ℓ(w) in comments, is the
--- minimum number ℓ such that w can be written as a product of a sequence of ℓ simple reflections: w
--- = s_i₁ ⋯ s_{i_ℓ}. We prove for all w₁, w₂ ∈ W that ℓ(w₁ w₂) ≤ ℓ(w₁) + ℓ(w₂) and that ℓ(w₁ w₂) has
--- the same parity as ℓ(w₁) + ℓ(w₂).
+-- We also define the Coxeter matrices `CoxeterMatrix.E₆`, `CoxeterMatrix.E₇`, `CoxeterMatrix.E₈`,
+-- `CoxeterMatrix.F₄`, `CoxeterMatrix.G₂`, `CoxeterMatrix.H₃`, and `CoxeterMatrix.H₄`. Up to
+-- reindexing, these and the matrices Aₙ, Bₙ, Dₙ (n : ℕ) and I₂ₘ (m : ℕ) are exactly the Coxeter
+-- matrices whose corresponding Coxeter group is finite and irreducible, although we do not prove
+-- that in this file.
 --
--- We define a *reduced word* (`CoxeterSystem.IsReduced`) for an element `w ∈ W` to be a way of
--- writing `w` as a product of exactly `ℓ w` simple reflections. Every element of `W` has a reduced
--- word.
+-- ## Implementation details
 --
--- We say that `i ∈ B` is a *left descent* (`CoxeterSystem.IsLeftDescent`) of `w ∈ W` if
--- `ℓ (sᵢ w) < ℓ w`. We show that if `i` is a left descent of `w`, then
--- `ℓ (sᵢ w) + 𝟙 ≡ ℓ w`. On the other hand, if `i` is not a left descent of `w`, then
--- `ℓ (sᵢ w) ≡ ℓ w + 𝟙`. We similarly define right descents (`CoxeterSystem.IsRightDescent`) and
--- prove analogous results.
+-- In some texts on Coxeter groups, each entry M_{i,i'} of a Coxeter matrix can be either a
+-- positive integer or `∞`. In our treatment of Coxeter matrices, we use the value `0` instead of
+-- `∞`. This will turn out to have some fortunate consequences when defining the Coxeter group of
+-- a Coxeter matrix and the standard geometric representation of a Coxeter group.
 --
 -- ## Main definitions
 --
--- * `CoxeterSystem.length cs`
--- * `CoxeterSystem.IsReduced cs`
--- * `CoxeterSystem.IsLeftDescent cs`
--- * `CoxeterSystem.IsRightDescent cs`
+-- * `CoxeterMatrix` : The type of symmetric matrices of natural numbers, with rows and columns
+--   indexed by a type `B`, whose diagonal entries are equal to 1 and whose off-diagonal entries are
+--   not equal to 1.
+-- * `CoxeterMatrix.reindex` : Reindexes a Coxeter matrix by a bijection on the index type.
+-- * `CoxeterMatrix.A` : Coxeter matrix for the symmetry group of the regular n-simplex.
+-- * `CoxeterMatrix.B` : Coxeter matrix for the symmetry group of the regular n-hypercube and its
+--   dual, the regular n-orthoplex (or n-cross-polytope).
+-- * `CoxeterMatrix.D` : Coxeter matrix for the symmetry group of the n-demicube.
+-- * `CoxeterMatrix.I` : Coxeter matrix for the symmetry group of the regular (m + 2)-gon.
+-- * `CoxeterMatrix.E₆` : Coxeter matrix for the symmetry group of the E₆ root polytope.
+-- * `CoxeterMatrix.E₇` : Coxeter matrix for the symmetry group of the E₇ root polytope.
+-- * `CoxeterMatrix.E₈` : Coxeter matrix for the symmetry group of the E₈ root polytope.
+-- * `CoxeterMatrix.F₄` : Coxeter matrix for the symmetry group of the regular 4-polytope,
+--   the 24-cell.
+-- * `CoxeterMatrix.G₂` : Coxeter matrix for the symmetry group of the regular hexagon.
+-- * `CoxeterMatrix.H₃` : Coxeter matrix for the symmetry group of the regular dodecahedron
+--   and icosahedron.
+-- * `CoxeterMatrix.H₄` : Coxeter matrix for the symmetry group of the regular 4-polytopes,
+--   the 120-cell and 600-cell.
 --
 -- ## References
 --
--- * [A. Björner and F. Brenti, *Combinatorics of Coxeter Groups*][bjorner2005]
+-- * [N. Bourbaki, *Lie Groups and Lie Algebras, Chapters 4--6*][bourbaki1968] chapter IV
+--   pages 4--5, 13--15
+--
+-- * [J. Baez, *Coxeter and Dynkin Diagrams*](https://math.ucr.edu/home/baez/twf_dynkin.pdf)
 
-from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-prod
-use mathlib.Algebra.CharP.Two.CharTwo
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative, Multiplicative-has_one, of_add-add, of_add-nsmul, of_add-zero
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-from mathlib.Base.Steps use in_all₂
+from mathlib.Base.Solve use atomₛ, by_denial
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.ZMod.Basic.ZMod
-from mathlib.Data.ZMod.Defs use ZMod
-use mathlib.GroupTheory.Coxeter as Up
-from mathlib.GroupTheory.Coxeter.Basic use CoxeterSystem
-use mathlib.GroupTheory.Coxeter.Basic.CoxeterMatrix
-from mathlib.GroupTheory.Coxeter.Matrix use CoxeterMatrix
-from mathlib.Instances.Parts.Ring use
-    add_monoids, basics, groups_with_zero, monoid_homs, naturals, type_tags, zmods
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix-unwrap-cast
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_add,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, DivInvMonoid-to_monoid,
-    Group, Group-to_division_monoid, InvOneClass-to_inv, InvOneClass-to_one,
-    Monoid-to_mul_one_class, MonoidHomClass-to_mul_hom_class, MulOne-to_mul,
-    Ring-to_add_group_with_one, Semiring-to_non_assoc_semiring, add_comm, distrib_of_semiring,
-    inv-eq-one, inv-inv, inv-mul_cancel_left, map-mul, mul-inv_cancel_right, mul-inv_rev, mul-one,
-    mul_zero_class_of_semiring, nsmul-one, one-mul, one-pow, ℕ↑, ◌→*◌
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Fin.VecNotation use
+    !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fintype.Defs.Finset
+from mathlib.Data.Matrix.Basic use Matrix-decidable_eq
+use mathlib.Data.Multiset.Defs.Multiset
+from mathlib.Instances.Parts.Data use basics, decidables, fins
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded, Matrix-unwrap-cast
+from mathlib.LinearAlgebra.Matrix.Symmetric use Matrix-IsSymm-decidable
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use Nat-decidable_forall_fin, Nat-has_add, Nat-has_sub
 from mathlib.Prelude.Base use
-    Coded, El, List, by_em, dec, enc, fun_ext, in_and, in_eq, in_ex, in_exists, in_refl, obtain,
-    or_elim, or_inl, or_inr, refl, suc, suppose_not, sym, zero, Ω, ℕ, ⇓, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, 𝟘, 𝟙,
-    -◌, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El, Fin, ap, back, by_em, codes, dec, eq_commᵖ, in_eq, in_or, in_refl, of_true, out_all,
+    out_eq, out_or, propext, refl, subst, sym, Ω, ℕ, ⇓, ⊥ᵖ, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, List-has_append, Preorder-to_lt, classical_pred, ge_antisymm, le_antisymm,
-    lt-or-gt_of_ne, not-le, of_decide-eq-false, ◌∘◌
+    Decidable, Equiv-equiv_like-coe, Nat-decidable_eq, forall_prop_decidable, imp_falseᵖ, imp_selfᵖ,
+    ite, ite-eq_left, ite-eq_left_iffᵖ, ite-eq_right, ite_congr, not-notᵖ, of_decide-eq-true,
+    or_commᵖ, if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
+from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod CoxeterSystem where
-  pub from mathlib.GroupTheory.Coxeter.Basic.CoxeterSystem use
-      alternating_word, alternating_word-succ', inv-simple, length-alternating_word, lift,
-      lift_apply_simple, prod-alternating_word-eq-prod-alternating_word-sub, simple,
-      simple-mul-simple_cancel_left, simple-mul-simple_cancel_right, word_prod-Surjective,
-      word_prod-append, word_prod-cons, word_prod-nil, word_prod-reverse, word_prod-singleton
-  unfoldable pub from mathlib.GroupTheory.Coxeter.Basic.CoxeterSystem use word_prod
+use std.Logic.Or
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use decidable_eq
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 mod List where
-  pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use prod-replicate
-  pub from mathlib.Core.Data.List.Basic.List use
-      drop, drop-succ-cons, drop-zero, length-append, reverse, take
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      eq-nil_of_length-eq-zero, length-eq-one_iff, length-reverse, map-const', map-map
-  pub from mathlib.Core.Data.List.TakeDrop.List use take-append-drop
-  pub from mathlib.Core.Prelude.List use length
+  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use coded, ext, of·
+  pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix use IsSymm
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, reindex, submatrix, transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix use IsSymmᵖ
+
+  pub mod IsSymm where
+    pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix.IsSymm use
+        apply, decidable, ext, fold, submatrix
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-one-le_iff, eq-zero_of_le-zero, lt-one_iff
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_antisymm
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
-  pub from mathlib.Data.Nat.Find.Nat use find, find-min', find_spec
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use decidable_forall_fin
 
-pub mod CoxeterSystem where
-  mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-      {M : CoxeterMatrix B} (cs : CoxeterSystem M W) where
-    -- ### Length
+mod Root where
+  pub mod Or where
+    pub from mathlib.Core.Prelude.Or use decidable
+    pub from mathlib.Core.Core.Or use symm
 
-    pub exists_word_with_prod :
-        (w : W) → ∃₂ λ (n : ℕ) (ω : List B). n ≡ List.length ω × word_prod cs ω ≡ w
-    exists_word_with_prod w =
-        obtain (Surjective.unfold (word_prod-Surjective cs) w)
-          λ ω h. ∣ (List.length ω, ∣ (ω, (refl, h)) ∣₁) ∣₁
+-- A *Coxeter matrix* is a symmetric matrix of natural numbers whose diagonal entries are equal to
+-- 1 and whose off-diagonal entries are not equal to 1.
+pub record CoxeterMatrix {ℓ} (B : Type ℓ) ⦃cB : Coded B⦄ : Type ℓ where
+  -- The underlying matrix of the Coxeter matrix.
+  pub M : Matrix B B ℕ
+  pub is_symm' : Matrix.IsSymm M
+  pub diagonal' : (i : B) → ⇓ M i i ≐ 1
+  pub off_diagonal' : (i i' : B) → i ≢ i' → ⇓ M i i' ≢ 1
 
-    -- The length of `w`; i.e., the minimum number of simple reflections that
-    -- must be multiplied to form `w`.
-    unfoldable pub length : (w : W) → ℕ
-    length w = Nat.find ⦃dp = classical_pred⦄ (enc (exists_word_with_prod w))
+pub mod CoxeterMatrix where
+  mod _ {ℓ} {B : Type ℓ} ⦃cB : Coded B⦄ where
+    instance pub coded : Coded (CoxeterMatrix B)
+    coded = hlevel (codes, Matrix.coded)
 
-    unfoldable pub IsReducedᵖ : (ω : List B) → Ω
-    IsReducedᵖ ω = length (word_prod cs ω) ≡ᵖ List.length ω
+    pub diagonal : (s : CoxeterMatrix B) (i : B) → ⇓ s.M i i ≡ 1
+    diagonal s i = out_eq (s.diagonal' i)
 
-    -- The proposition that `ω` is reduced; that is, it has minimal length among all words that
-    -- represent the same element of `W`.
-    abbrev pub IsReduced : (ω : List B) → Type 0
-    IsReduced ω = El (IsReducedᵖ ω)
+    pub ext : {x y : CoxeterMatrix B} (M : x.M ≡ y.M) → x ≡ y
+    ext {x} M i = record {
+      M = M i;
+      is_symm' = rw (back M i) x.is_symm';
+      diagonal' = rw (back M i) x.diagonal';
+      off_diagonal' = rw (back M i) x.off_diagonal';
+    }
 
-  pub mod IsReduced where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-        {M : CoxeterMatrix B} where
-      pub fold :
-          {cs : CoxeterSystem M W} {ω : List B} (h : length cs (word_prod cs ω) ≡ List.length ω)
-          → IsReduced cs ω
-      unfolding IsReducedᵖ
-      fold h = in_eq h
+    pub ext_iff : {x y : CoxeterMatrix B} → x ≡ y ↔ x.M ≡ y.M
+    ext_iff = (ap λ c. c.M, ext)
 
-      pub «unfold» : {cs : CoxeterSystem M W} {ω : List B} (h : IsReduced cs ω)
-          → length cs (word_prod cs ω) ≡ List.length ω
-      unfolding IsReducedᵖ
-      «unfold» h = dec h
+    pub off_diagonal : (s : CoxeterMatrix B) (i i' : B) → i ≢ i' → ⇓ s.M i i' ≢ 1
+    off_diagonal s = s.off_diagonal'
 
-      pub eq : (cs : CoxeterSystem M W) {ω : List B} (hω : IsReduced cs ω)
-          → length cs (word_prod cs ω) ≡ List.length ω
-      eq cs hω = «unfold» hω
+    pub symmetric : (M : CoxeterMatrix B) (i i' : B) → ⇓ M.M i i' ≡ ⇓ M.M i' i
+    symmetric M i i' = Matrix.IsSymm.apply (dec M.is_symm') i' i
 
-  mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-      {M : CoxeterMatrix B} (cs : CoxeterSystem M W) where
-    pub exists_IsReduced : (w : W) → ∃ λ (ω : List B). IsReduced cs ω × w ≡ word_prod cs ω
-    unfolding length
-    exists_IsReduced w =
-        obtain
-          (dec {P = ∃ λ (ω : List B). length cs w ≡ List.length ω × word_prod cs ω ≡ w}
-            (Nat.find_spec ⦃dp = classical_pred⦄ (in_exists H)))
-          λ ω (e, f). ∣ (ω, (IsReduced.fold (rw f e), sym f)) ∣₁
-      where
-        H : ∃ λ (n : ℕ). El (∃ᵖ λ (ω : List B). n ≡ᵖ List.length ω ∧ᵖ word_prod cs ω ≡ᵖ w)
-        H = ∥∥₁_map (exists_word_with_prod cs w) λ (n, h). (n, enc h)
+    -- The Coxeter matrix formed by reindexing via the bijection `e : B ≃ B'`.
+    unfoldable pub reindex {κ} :
+        {B' : Type κ} ⦃cB' : Coded B'⦄ (e : B ≃ B') (M : CoxeterMatrix B) → CoxeterMatrix B'
+    reindex e M = record {
+      M = ⟦ Matrix.reindex {α = ℕ} e e ⟧ M.M;
+      is_symm' =
+          unfold DFunLike.coe Matrix.reindex in Matrix.IsSymm.submatrix M.is_symm' ⟦ Equiv.symm e ⟧;
+      diagonal' =
+          unfold DFunLike.coe Equiv.refl Matrix.of Matrix.reindex Matrix.submatrix in
+          λ i. M.diagonal' (⟦ Equiv.symm e ⟧ i);
+      off_diagonal' =
+          unfold DFunLike.coe Equiv.refl Matrix.of Matrix.reindex Matrix.submatrix in
+          λ i i' h.
+            off_diagonal M (⟦ Equiv.symm e ⟧ i) (⟦ Equiv.symm e ⟧ i')
+              (Injective.ne (Equiv.injective (Equiv.symm e)) h);
+    }
 
-    pub length-word_prod-le : (ω : List B) → length cs (word_prod cs ω) ≤ List.length ω
-    unfolding length
-    length-word_prod-le ω =
-        Nat.find-min' ⦃dp = classical_pred⦄ (in_exists H) (in_ex ω (in_and in_refl in_refl))
-      where
-        H : ∃ λ (n : ℕ).
-            El (∃ᵖ λ (ω' : List B). n ≡ᵖ List.length ω' ∧ᵖ word_prod cs ω' ≡ᵖ word_prod cs ω)
-        H = ∥∥₁_map (exists_word_with_prod cs (word_prod cs ω)) λ (n, h). (n, enc h)
+    pub reindex_apply {κ} :
+        {B' : Type κ} ⦃cB' : Coded B'⦄ (e : B ≃ B') (M : CoxeterMatrix B) (i i' : B')
+        → ⇓ (reindex e M).M i i' ≡ ⇓ M.M (⟦ Equiv.symm e ⟧ i) (⟦ Equiv.symm e ⟧ i')
+    unfolding reindex DFunLike.coe Equiv.refl Matrix.of Matrix.reindex Matrix.submatrix
+    reindex_apply e M i i' = refl
 
-    pub length-one : length cs 𝟙 ≡ 0
-    length-one = Nat.eq-zero_of_le-zero (rw (word_prod-nil cs) at (length-word_prod-le []))
+  pub is_symm {ℓ} : {B : Type ℓ} ⦃cB : Coded B⦄ (s : CoxeterMatrix B) → Matrix.IsSymm s.M
+  is_symm s = s.is_symm'
 
-    pub length-eq-zero_iff : {w : W} → length cs w ≡ 0 ↔ w ≡ 𝟙
-    length-eq-zero_iff {w} =
-        (λ h. obtain (exists_IsReduced w) λ ω (hω, e). rw (e,
-            List.eq-nil_of_length-eq-zero (sym (IsReduced.unfold hω) ∙ rw e at h),
-            word_prod-nil cs),
-          λ h. rw h length-one)
+  -- The Coxeter matrix of type Aₙ.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --     o --- o --- o ⬝ ⬝ ⬝ ⬝ o --- o
+  -- ```
+  unfoldable pub A : (n : ℕ) → CoxeterMatrix (Fin n)
+  A n = record {
+    M =
+        Matrix.of·
+          λ i j. if i ≡ᵖ j then 1 else if j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val then 3 else 2;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Matrix.IsSymmᵖ Matrix.of Matrix.transpose in
+        in_eq (Matrix.ext λ i j. s i j);
+    diagonal' = unfold DFunLike.coe Equiv.refl Matrix.of in λ i. in_eq (simp (ite-eq_left in_refl));
+    off_diagonal' =
+        unfold DFunLike.coe Equiv.refl Matrix.of in
+        λ i i' h.
+          rw (ite-eq_right λ x. h (out_eq x)) (g {c = i'.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ i'.val});
+  }
+    where
+      e : {a b : Fin n} → El (a ≡ᵖ b) → El (b ≡ᵖ a)
+      e x = in_eq (sym (out_eq x))
 
-    pub length-inv : (w : W) → length cs (w ⁻¹) ≡ length cs w
-    length-inv w = Nat.le_antisymm (a w) (rw (inv-inv w) at (a (w ⁻¹)))
-      where
-        a : (x : W) → length cs (x ⁻¹) ≤ length cs x
-        a x = obtain (exists_IsReduced x) λ ω (hω, e). rw e (
-            rw (word_prod-reverse cs ω, List.length-reverse, ← IsReduced.unfold hω) at
-              (length-word_prod-le (List.reverse ω)))
+      sw : {p q : Ω} → El (p ∨ᵖ q) → El (q ∨ᵖ p)
+      sw x = in_or (Or.symm (out_or x))
 
-    pub length-mul-le : (w₁ w₂ : W) → length cs (w₁ * w₂) ≤ length cs w₁ + length cs w₂
-    length-mul-le w₁ w₂ = obtain (exists_IsReduced w₁) λ ω₁ (h₁, e₁).
-        obtain (exists_IsReduced w₂) λ ω₂ (h₂, e₂).
-          rw (e₁, e₂, ← word_prod-append cs ω₁ ω₂, IsReduced.unfold h₁, IsReduced.unfold h₂,
-              ← List.length-append)
-            (length-word_prod-le (ω₁ ++ ω₂))
+      s : (i j : Fin n)
+          → ite {α = ℕ} (j ≡ᵖ i) 1 (ite (i.val + 1 ≡ᵖ j.val ∨ᵖ j.val + 1 ≡ᵖ i.val) 3 2)
+            ≡ ite {α = ℕ} (i ≡ᵖ j) 1 (ite (j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val) 3 2)
+      s i j =
+          ite_congr {s = Fin.decidable_eq n j i} (propext (e {a = j} {b = i}, e {a = i} {b = j}))
+            (λ _. refl)
+            λ _.
+              ite_congr {s = Root.Or.decidable}
+                (propext (sw {q = j.val + 1 ≡ᵖ i.val}, sw {q = i.val + 1 ≡ᵖ j.val})) (λ _. refl)
+                λ _. refl
 
-    pub length-le-length-mul-add_left :
-        (w₁ w₂ : W) → length cs w₂ ≤ length cs (w₁ * w₂) + length cs w₁
-    length-le-length-mul-add_left w₁ w₂ =
-        rw (inv-mul_cancel_left w₁ w₂, length-inv w₁, add_comm (length cs w₁)) at
-          (length-mul-le (w₁ ⁻¹) (w₁ * w₂))
+      g : {c : Ω} ⦃d : Decidable c⦄ → ¬ (ite {α = ℕ} c 3 2 ≡ 1)
+      g {c} =
+          by_em (El c) (λ k. rw (ite-eq_left k) λ x. omega nat_arith)
+            λ k. rw (ite-eq_right k) λ x. omega nat_arith
 
-    pub length-le-length-mul-add_right :
-        (w₁ w₂ : W) → length cs w₁ ≤ length cs (w₁ * w₂) + length cs w₂
-    length-le-length-mul-add_right w₁ w₂ =
-        rw (mul-inv_cancel_right w₁ w₂, length-inv w₂) at (length-mul-le (w₁ * w₂) (w₂ ⁻¹))
+pub from CoxeterMatrix use coded as CoxeterMatrix-coded
 
-    -- The homomorphism that sends each element `w : W` to the parity of the length of `w`.
-    -- (See `CoxeterSystem.length_parity-eq-of_add-length`.)
-    unfoldable pub length_parity : W →* Multiplicative (ZMod 2)
-    unfolding CoxeterMatrix.IsLiftableᵖ
-    length_parity = ⟦ lift cs {G = Multiplicative (ZMod 2)} ⟧ (λ _. Multiplicative.of_add· 𝟙,
-        in_all₂ λ i j. in_eq (
-          rw (← of_add-add, CharTwo.add_self_eq-zero {R = ZMod 2} ⦃chR = ZMod.char_p 2⦄ 𝟙,
-            of_add-zero {α = ZMod 2}, one-pow {M = Multiplicative (ZMod 2)})))
+pub mod CoxeterMatrix where
+  -- The Coxeter matrix of type Bₙ.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --        4
+  --     o --- o --- o ⬝ ⬝ ⬝ ⬝ o --- o
+  -- ```
+  unfoldable pub B : (n : ℕ) → CoxeterMatrix (Fin n)
+  B n = record {
+    M = Matrix.of· λ i j.
+        if i ≡ᵖ j then 1
+        else if i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 2 ∨ᵖ j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 2 then 4
+        else if j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val then 3
+        else 2;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Matrix Matrix.of in
+        Matrix.IsSymm.ext λ i j. s3 (E j i) (B' j i) (C j i);
+    diagonal' = unfold DFunLike.coe Equiv.refl Matrix.of in λ i. in_eq (simp (ite-eq_left in_refl));
+    off_diagonal' =
+        unfold DFunLike.coe Equiv.refl Matrix.of in
+        λ i j h. rw (ite-eq_right λ e. h (out_eq e)) (ne i j);
+  }
+    where
+      g : (c d : Ω) ⦃hc : Decidable c⦄ ⦃hd : Decidable d⦄ → ◌≢◌ {A = ℕ} (ite c 4 (ite d 3 2)) 1
+      g c d =
+          by_em (El c) (λ p. rw (ite-eq_left p) λ e. omega nat_arith)
+            λ q. rw (ite-eq_right q) (
+              by_em (El d) (λ p. rw (ite-eq_left p) λ e. omega nat_arith)
+                λ r. rw (ite-eq_right r) λ e. omega nat_arith)
 
-    pub length_parity-simple : (i : B) → ⟦ length_parity ⟧ (simple cs i) ≡ Multiplicative.of_add· 𝟙
-    unfolding length_parity
-    length_parity-simple i = lift_apply_simple cs _ i
+      ne : (i j : Fin n)
+          → ◌≢◌ {A = ℕ}
+              (if i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 2 ∨ᵖ j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 2 then 4
+                else if j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val then 3
+                else 2)
+              1
+      ne i j =
+          g (i.val ≡ᵖ (n - 1) ∧ᵖ j.val ≡ᵖ (n - 2) ∨ᵖ j.val ≡ᵖ (n - 1) ∧ᵖ i.val ≡ᵖ (n - 2))
+            ((j.val + 1) ≡ᵖ i.val ∨ᵖ (i.val + 1) ≡ᵖ j.val)
 
-    pub length_parity-comp-simple : ⟦ length_parity ⟧ ∘ simple cs ≡ λ _. Multiplicative.of_add· 𝟙
-    length_parity-comp-simple = fun_ext length_parity-simple
+      ec : {x y : Fin n} → El (x ≡ᵖ y) → El (y ≡ᵖ x)
+      ec h = in_eq (sym (out_eq h))
 
-    pub length_parity-eq-of_add-length :
-        (w : W) → ⟦ length_parity ⟧ w ≡ Multiplicative.of_add· (ℕ↑ (length cs w))
-    unfolding word_prod
-    length_parity-eq-of_add-length w = obtain (exists_IsReduced w) λ ω p. rw (p.1,
-        IsReduced.unfold {B = B} {W = W} p.0,
-        map-List-prod {M = W} {N = Multiplicative (ZMod 2)} length_parity, List.map-map,
-        length_parity-comp-simple, List.map-const',
-        List.prod-replicate {M = Multiplicative (ZMod 2)}, ← of_add-nsmul {α = ZMod 2},
-        nsmul-one {A = ZMod 2})
+      oc : {a b : Ω} → El (a ∨ᵖ b) → El (b ∨ᵖ a)
+      oc h = in_or (Root.Or.symm (out_or h))
 
-    pub length-mul-mod-two :
-        (w₁ w₂ : W) → length cs (w₁ * w₂) % 2 ≡ (length cs w₁ + length cs w₂) % 2
-    unfolding DFunLike.coe
-    length-mul-mod-two w₁ w₂ =
-        let h2 : ℕ↑ (length cs (w₁ * w₂)) ≡ ℕ↑ (length cs w₁) + ℕ↑ (length cs w₂) =
-          unfold Multiplicative in
-          rw (length_parity-eq-of_add-length, length_parity-eq-of_add-length,
-              length_parity-eq-of_add-length)
-            at (map-mul {N = Multiplicative (ZMod 2)} length_parity w₁ w₂) in
-        (ZMod.nat_cast-eq-nat_cast_iff' _ _ 2).0 (rw Nat.cast-add h2)
+      E : (i j : Fin n) → El (i ≡ᵖ j) ↔ El (j ≡ᵖ i)
+      E i j = (ec, ec)
 
-    pub length-simple : (i : B) → length cs (simple cs i) ≡ 1
-    unfolding DFunLike.coe
-    length-simple i =
-        Nat.le_antisymm (rw (word_prod-singleton cs i) at (length-word_prod-le [ i ])) (
-          suppose_not λ n.
-            let h0 : length cs (simple cs i) ≡ 0 = Nat.lt-one_iff.0 (not-le.0 n) in
-            let e =
-              rw (length_parity-eq-of_add-length, h0, Nat.cast-zero) at (length_parity-simple i) in
-            let e' : 𝟙 {α = ZMod 2} ≡ 𝟘 = unfold Multiplicative in sym e in
-            of_decide-eq-false (unfold ZMod in refl) (enc e'))
+      B' : (i j : Fin n)
+          → El (i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 2 ∨ᵖ j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 2)
+            ↔ El (j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 2 ∨ᵖ i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 2)
+      B' i j = (oc, oc)
 
-    pub length-eq-one_iff : {w : W} → length cs w ≡ 1 ↔ ∃ λ (i : B). w ≡ simple cs i
-    length-eq-one_iff {w} =
-        (λ h. obtain (exists_IsReduced w) λ ω p.
-            obtain (List.length-eq-one_iff.0 (sym (IsReduced.unfold p.0) ∙ rw p.1 at h))
-              λ a ea. ∣ (a, p.1 ∙ rw ea (word_prod-singleton cs a)) ∣₁,
-          λ h. obtain h λ i e. rw e (length-simple i))
+      C : (i j : Fin n)
+          → El (j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val)
+            ↔ El (i.val + 1 ≡ᵖ j.val ∨ᵖ j.val + 1 ≡ᵖ i.val)
+      C i j = (oc, oc)
 
-    pub length-mul-simple-ne : (w : W) (i : B) → length cs (w * simple cs i) ≢ length cs w
-    length-mul-simple-ne w i eq =
-        let h = rw (eq, length-simple i) at (length-mul-mod-two w (simple cs i)) in omega nat_arith
+      ic : {c c' : Ω} ⦃hc : Decidable c⦄ ⦃hc' : Decidable c'⦄ {x y : ℕ}
+          → (El c ↔ El c')
+          → ite c x y ≡ ite c' x y
+      ic {c} h =
+          by_em (El c) (λ p. rw (ite-eq_left p, ite-eq_left (h.0 p)))
+            λ q. rw (ite-eq_right q, ite-eq_right λ p. q (h.1 p))
 
-    pub length-simple-mul-ne : (w : W) (i : B) → length cs (simple cs i * w) ≢ length cs w
-    length-simple-mul-ne w i =
-        rw (← length-inv (simple cs i * w), mul-inv_rev {G = W}, inv-simple {B = B} {W = W})
-          (rw (length-inv w) at (length-mul-simple-ne (w ⁻¹) i))
+      s3 :
+          {a b c a' b' c' : Ω} ⦃ha : Decidable a⦄ ⦃hb : Decidable b⦄ ⦃hc : Decidable c⦄
+          ⦃ha' : Decidable a'⦄ ⦃hb' : Decidable b'⦄ ⦃hc' : Decidable c'⦄
+          → (El a ↔ El a')
+          → (El b ↔ El b')
+          → (El c ↔ El c')
+          → ◌≡◌ {A = ℕ} (ite a 1 (ite b 4 (ite c 3 2))) (ite a' 1 (ite b' 4 (ite c' 3 2)))
+      s3 p q r = rw (ic q, ic r) (ic p)
 
-    pub length-mul-simple : (w : W) (i : B)
-        → length cs (w * simple cs i) ≡ length cs w + 1
-          ∨₁ length cs (w * simple cs i) + 1 ≡ length cs w
-    length-mul-simple w i =
-        or_elim (lt-or-gt_of_ne (length-mul-simple-ne w i))
-          (λ h. or_inr (
-            le_antisymm (Nat.add-one-le_iff.1 h) (
-              rw Up.Length.CoxeterSystem.length-simple at
-                (length-le-length-mul-add_right w (simple cs i)))))
-          λ h. or_inl (
-            ge_antisymm (Nat.add-one-le_iff.1 h)
-              (rw Up.Length.CoxeterSystem.length-simple at (length-mul-le w (simple cs i))))
+  pub D-off_diagonal : (n : ℕ) (i i' : Fin n)
+      → i ≢ i'
+      → ⇓
+          (Matrix.of· {α = ℕ} λ (i j : Fin n).
+            if i ≡ᵖ j then 1
+            else if i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 3 ∨ᵖ j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 3 then 3
+            else if j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val then 3
+            else 2)
+          i i'
+        ≢ 1
+  unfolding DFunLike.coe Equiv.refl Matrix.of
+  D-off_diagonal n i i' h e =
+      g {d = i'.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ i'.val}
+        ⦃dc = Root.Or.decidable {p = i.val ≡ᵖ n - 1 ∧ᵖ i'.val ≡ᵖ n - 3}
+          {q = i'.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 3}⦄
+        (rw (ite-eq_right λ x. h (dec x)) at e) λ e. omega nat_arith
+    where
+      g : {c d : Ω} ⦃dc : Decidable c⦄ ⦃dd : Decidable d⦄ {a : ℕ}
+          → (if c then a else if d then 3 else 2) ≡ 1
+          → a ≢ 1
+          → ⊥
+      g {c} {d} e na =
+          by_em (El c) (λ x. na (rw (ite-eq_left x) at e))
+            λ x.
+              by_em (El d)
+                (λ y. let e' = rw (ite-eq_right x, ite-eq_left y) at e in omega nat_arith)
+                λ y. let e' = rw (ite-eq_right x, ite-eq_right y) at e in omega nat_arith
 
-    pub length-simple-mul : (w : W) (i : B)
-        → length cs (simple cs i * w) ≡ length cs w + 1
-          ∨₁ length cs (simple cs i * w) + 1 ≡ length cs w
-    length-simple-mul w i =
-        let e : w ⁻¹ * simple cs i ≡ (simple cs i * w) ⁻¹ =
-          rw (mul-inv_rev {G = W}, inv-simple {B = B} {W = W}) refl in
-        rw (e, length-inv, length-inv) at (length-mul-simple (w ⁻¹) i)
+  -- The Coxeter matrix of type Dₙ.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --     o
+  --      \
+  --       o --- o ⬝ ⬝ ⬝ ⬝ o --- o
+  --      /
+  --     o
+  -- ```
+  unfoldable pub D : (n : ℕ) → CoxeterMatrix (Fin n)
+  D n = record {
+    M = Matrix.of· λ i j.
+        if i ≡ᵖ j then 1
+        else if i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 3 ∨ᵖ j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 3 then 3
+        else if j.val + 1 ≡ᵖ i.val ∨ᵖ i.val + 1 ≡ᵖ j.val then 3
+        else 2;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Matrix Matrix.of Matrix.transpose in
+        Matrix.IsSymm.fold (
+          Matrix.ext λ (i j : Fin n). c (eq_commᵖ {a = j} {b = i}) refl (
+            c
+              (or_commᵖ {a = j.val ≡ᵖ n - 1 ∧ᵖ i.val ≡ᵖ n - 3}
+                {b = i.val ≡ᵖ n - 1 ∧ᵖ j.val ≡ᵖ n - 3})
+              refl (c (or_commᵖ {a = i.val + 1 ≡ᵖ j.val} {b = j.val + 1 ≡ᵖ i.val}) refl refl)));
+    diagonal' = unfold DFunLike.coe Equiv.refl Matrix.of in λ i. in_eq (simp (ite-eq_left in_refl));
+    off_diagonal' = D-off_diagonal n;
+  }
+    where
+      c : {p q : Ω} ⦃dp : Decidable p⦄ ⦃dq : Decidable q⦄ {a b a' b' : ℕ}
+          → p ≡ q
+          → a ≡ a'
+          → b ≡ b'
+          → Path ℕ (if p then a else b) (if q then a' else b')
+      c {q} e ea eb =
+          by_em (El q) (λ x. rw (ite-eq_left (subst El (sym e) x), ite-eq_left x) ea)
+            λ x. rw (ite-eq_right λ y. x (subst El e y), ite-eq_right x) eb
 
-  pub mod IsReduced where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-        {M : CoxeterMatrix B} where
-      -- ### Reduced words
+  -- The Coxeter matrix of type I₂(m).
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --      m + 2
+  --     o --- o
+  -- ```
+  unfoldable pub I : (m : ℕ) → CoxeterMatrix (Fin 2)
+  I m = record {
+    M = Matrix.of· λ i j. if i ≡ᵖ j then 1 else m + 2;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Matrix.of Matrix.transpose in
+        Matrix.IsSymm.fold (
+          Matrix.ext λ i j.
+            by_em (i ≡ j) (λ h. rw h)
+              λ h. rw (ite-eq_right λ x. h (sym (dec x)), ite-eq_right λ x. h (dec x)));
+    diagonal' = unfold DFunLike.coe Equiv.refl Matrix.of in λ i. in_eq (simp (ite-eq_left in_refl));
+    off_diagonal' =
+        unfold DFunLike.coe Equiv.refl Matrix.of in
+        λ _ _. of_true (
+          simp (ite-eq_left_iffᵖ,
+            out_eq let a : m + 2 ≡ᵖ 1 ≐ ⊥ᵖ = by_denial (reify atomₛ) (omega only nat_arith) in a,
+            imp_falseᵖ, not-notᵖ, imp_selfᵖ));
+  }
 
-      pub reverse_iff :
-          (cs : CoxeterSystem M W) (ω : List B) → IsReduced cs (List.reverse ω) ↔ IsReduced cs ω
-      reverse_iff cs ω =
-          (λ h.
-              fold
-                (rw (word_prod-reverse cs ω, length-inv cs, List.length-reverse) at («unfold» h)),
-            λ h.
-              fold (rw (word_prod-reverse cs ω, length-inv cs, List.length-reverse) («unfold» h)))
+  -- The Coxeter matrix of type E₆.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --                 o
+  --                 |
+  --     o --- o --- o --- o --- o
+  -- ```
+  unfoldable pub E₆ : CoxeterMatrix (Fin 6)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+      Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose Matrix.vec_cons
+      Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  E₆ = record {
+    M =
+        Matrix.of·
+          !⟨ (!⟨ 1 ， 2 ， 3 ， 2 ， 2 ， 2 ⟩) ， (!⟨ 2 ， 1 ， 2 ， 3 ， 2 ， 2 ⟩) ， (!⟨ 3 ， 2 ， 1 ， 3 ， 2 ， 2 ⟩) ， (!⟨ 2 ， 3 ， 3 ， 1 ， 3 ， 2 ⟩) ， (!⟨ 2 ， 2 ， 2 ， 3 ， 1 ， 3 ⟩) ， (!⟨ 2 ， 2 ， 2 ， 2 ， 3 ， 1 ⟩) ⟩;
+    is_symm' = of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' = dec (of_decide-eq-true refl);
+    off_diagonal' = dec (
+        of_decide-eq-true
+          ⦃dp = Nat.decidable_forall_fin _
+            ⦃dP = λ a. Nat.decidable_forall_fin _ ⦃dP = λ a'. forall_prop_decidable _⦄⦄⦄
+          refl);
+  }
 
-      pub reverse : {cs : CoxeterSystem M W} {ω : List B} (hω : IsReduced cs ω)
-          → IsReduced cs (List.reverse ω)
-      reverse {cs} {ω} hω = (reverse_iff cs ω).1 hω
+  -- The Coxeter matrix of type E₇.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --                 o
+  --                 |
+  --     o --- o --- o --- o --- o --- o
+  -- ```
+  unfoldable pub E₇ : CoxeterMatrix (Fin 7)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+      Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose Matrix.vec_cons
+      Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  E₇ = record {
+    M = Matrix.of· (
+        (1 ::ᵥ !⟨ 2 ， 3 ， 2 ， 2 ， 2 ， 2 ⟩)
+        ::ᵥ !⟨ 2 ::ᵥ (!⟨ 1 ， 2 ， 3 ， 2 ， 2 ， 2 ⟩) ， 3 ::ᵥ (!⟨ 2 ， 1 ， 3 ， 2 ， 2 ， 2 ⟩) ， 2
+            ::ᵥ (!⟨ 3 ， 3 ， 1 ， 3 ， 2 ， 2 ⟩) ， 2 ::ᵥ (!⟨ 2 ， 2 ， 3 ， 1 ， 3 ， 2 ⟩) ， 2
+                ::ᵥ (!⟨ 2 ， 2 ， 2 ， 3 ， 1 ， 3 ⟩) ， 2 ::ᵥ (!⟨ 2 ， 2 ， 2 ， 2 ， 3 ， 1 ⟩) ⟩);
+    is_symm' = of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' = dec (of_decide-eq-true refl);
+    off_diagonal' = dec (
+        of_decide-eq-true
+          ⦃dp = Nat.decidable_forall_fin _
+            ⦃dP = λ _. Nat.decidable_forall_fin _ ⦃dP = λ _. forall_prop_decidable _⦄⦄⦄
+          refl);
+  }
 
-      take-and-drop : (cs : CoxeterSystem M W) {ω : List B} (hω : IsReduced cs ω) (j : ℕ)
-          → IsReduced cs (List.take j ω) × IsReduced cs (List.drop j ω)
-      take-and-drop cs {ω} hω j =
-          let e : List.length (List.take j ω) + List.length (List.drop j ω)
-              ≡ length cs (word_prod cs (List.take j ω) * word_prod cs (List.drop j ω)) =
-            rw (← List.length-append, ← word_prod-append cs, List.take-append-drop j ω)
-              (sym («unfold» hω)) in
-          let h4 = length-mul-le cs (word_prod cs (List.take j ω)) (word_prod cs (List.drop j ω)) in
-          let h1 = length-word_prod-le cs (List.take j ω) in
-          let h2 = length-word_prod-le cs (List.drop j ω) in
-          (fold (omega nat_arith), fold (omega nat_arith))
+  -- The Coxeter matrix of type E₈.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --                 o
+  --                 |
+  --     o --- o --- o --- o --- o --- o --- o
+  -- ```
+  unfoldable pub E₈ : CoxeterMatrix (Fin 8)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+      Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose Matrix.vec_cons
+      Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  E₈ = record {
+    M = Matrix.of· (
+        (1 ::ᵥ 2 ::ᵥ !⟨ 3 ， 2 ， 2 ， 2 ， 2 ， 2 ⟩)
+        ::ᵥ (2 ::ᵥ 1 ::ᵥ !⟨ 2 ， 3 ， 2 ， 2 ， 2 ， 2 ⟩)
+        ::ᵥ !⟨ 3 ::ᵥ 2 ::ᵥ (!⟨ 1 ， 3 ， 2 ， 2 ， 2 ， 2 ⟩) ， 2
+            ::ᵥ 3
+            ::ᵥ (!⟨ 3 ， 1 ， 3 ， 2 ， 2 ， 2 ⟩) ， 2 ::ᵥ 2 ::ᵥ (!⟨ 2 ， 3 ， 1 ， 3 ， 2 ， 2 ⟩) ， 2
+                ::ᵥ 2
+                ::ᵥ (!⟨ 2 ， 2 ， 3 ， 1 ， 3 ， 2 ⟩) ， 2 ::ᵥ 2 ::ᵥ (!⟨ 2 ， 2 ， 2 ， 3 ， 1 ， 3 ⟩) ， 2
+                    ::ᵥ 2
+                    ::ᵥ (!⟨ 2 ， 2 ， 2 ， 2 ， 3 ， 1 ⟩) ⟩);
+    is_symm' = of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' = dec (of_decide-eq-true refl);
+    off_diagonal' = dec (
+        of_decide-eq-true
+          ⦃dp = Nat.decidable_forall_fin _
+            ⦃dP = λ _. Nat.decidable_forall_fin _ ⦃dP = λ _. forall_prop_decidable _⦄⦄⦄
+          refl);
+  }
 
-      pub take : {cs : CoxeterSystem M W} {ω : List B} (hω : IsReduced cs ω) (j : ℕ)
-          → IsReduced cs (List.take j ω)
-      take {cs} hω j = (take-and-drop cs hω j).0
+  -- The Coxeter matrix of type F₄.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --              4
+  --     o --- o --- o --- o
+  -- ```
+  unfoldable pub F₄ : CoxeterMatrix (Fin 4)
+  F₄ = record {
+    M =
+        Matrix.of·
+          !⟨ (!⟨ 1 ， 3 ， 2 ， 2 ⟩) ， (!⟨ 3 ， 1 ， 4 ， 2 ⟩) ， (!⟨ 2 ， 4 ， 1 ， 3 ⟩) ， (!⟨ 2 ， 2 ， 3 ， 1 ⟩) ⟩;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+          Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose
+          Matrix.vec_cons Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap in
+        of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+          Matrix.vec_cons in
+        out_all (of_decide-eq-true refl);
+    off_diagonal' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+          Matrix.vec_cons in
+        dec (
+          of_decide-eq-true
+            ⦃dp = Nat.decidable_forall_fin _
+              ⦃dP = λ a. Nat.decidable_forall_fin _ ⦃dP = λ a'. forall_prop_decidable _⦄⦄⦄
+            refl);
+  }
 
-      pub drop : {cs : CoxeterSystem M W} {ω : List B} (hω : IsReduced cs ω) (j : ℕ)
-          → IsReduced cs (List.drop j ω)
-      drop {cs} hω j = (take-and-drop cs hω j).1
+  -- The Coxeter matrix of type G₂.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --        6
+  --     o --- o
+  -- ```
+  unfoldable pub G₂ : CoxeterMatrix (Fin 2)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+      Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose Matrix.vec_cons
+      Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  G₂ = record {
+    M = Matrix.of· !⟨ (!⟨ 1 ， 6 ⟩) ， (!⟨ 6 ， 1 ⟩) ⟩;
+    is_symm' = of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' = out_all (of_decide-eq-true refl);
+    off_diagonal' = dec (
+        of_decide-eq-true
+          ⦃dp = Nat.decidable_forall_fin _
+            ⦃dP = λ a. Nat.decidable_forall_fin _ ⦃dP = λ a'. forall_prop_decidable _⦄⦄⦄
+          refl);
+  }
 
-  mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-      {M : CoxeterMatrix B} (cs : CoxeterSystem M W) where
-    pub not-IsReduced-alternating_word :
-        (i i' : B) {m : ℕ} (hM : ⇓ M.M i i' ≢ 0) (hm : m > ⇓ M.M i i')
-        → ¬ IsReduced cs (alternating_word i i' m)
-    not-IsReduced-alternating_word i i' {m} hM hm = go m hm
-      where
-        go : (k : ℕ) → k > ⇓ M.M i i' → ¬ IsReduced cs (alternating_word i i' k)
-        go zero hk r = absurd (omega nat_arith)
-        go (suc k) hk r =
-            by_em (k > ⇓ M.M i i')
-              (λ hl. go k hl (
-                rw (List.drop-succ-cons, List.drop-zero) at
-                  (IsReduced.drop (rw (alternating_word-succ' i i' k) at r) 1)))
-              λ hn.
-                let r' = IsReduced.unfold r in
-                let le2 : suc k ≤ ⇓ M.M i i' * 2 = omega nat_arith in
-                let p = prod-alternating_word-eq-prod-alternating_word-sub cs i i' (suc k) le2 in
-                let q =
-                  rw length-alternating_word at
-                    (length-word_prod-le cs (alternating_word i' i (⇓ M.M i i' * 2 - suc k))) in
-                let r2 = rw (p, length-alternating_word) at r' in omega nat_arith
+  -- The Coxeter matrix of type H₃.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --        5
+  --     o --- o --- o
+  -- ```
+  unfoldable pub H₃ : CoxeterMatrix (Fin 3)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+      Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose Matrix.vec_cons
+      Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap
+  H₃ = record {
+    M = Matrix.of· !⟨ (!⟨ 1 ， 3 ， 2 ⟩) ， (!⟨ 3 ， 1 ， 5 ⟩) ， (!⟨ 2 ， 5 ， 1 ⟩) ⟩;
+    is_symm' = of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' = dec (of_decide-eq-true refl);
+    off_diagonal' = dec (
+        of_decide-eq-true
+          ⦃dp = Nat.decidable_forall_fin _
+            ⦃dP = λ a. Nat.decidable_forall_fin _ ⦃dP = λ a'. forall_prop_decidable _⦄⦄⦄
+          refl);
+  }
 
-    -- ### Descents
-
-    unfoldable pub IsLeftDescentᵖ : (w : W) (i : B) → Ω
-    IsLeftDescentᵖ w i = length cs (simple cs i * w) <ᵖ length cs w
-
-    -- The proposition that `i` is a left descent of `w`; that is, `ℓ (sᵢ w) < ℓ w`.
-    abbrev pub IsLeftDescent : (w : W) (i : B) → Type 0
-    IsLeftDescent w i = El (IsLeftDescentᵖ w i)
-
-    unfoldable pub IsRightDescentᵖ : (w : W) (i : B) → Ω
-    IsRightDescentᵖ w i = length cs (w * simple cs i) <ᵖ length cs w
-
-    -- The proposition that `i` is a right descent of `w`; that is, `ℓ (w sᵢ) < ℓ w`.
-    abbrev pub IsRightDescent : (w : W) (i : B) → Type 0
-    IsRightDescent w i = El (IsRightDescentᵖ w i)
-
-    pub not-IsLeftDescent-one : (i : B) → ¬ IsLeftDescent 𝟙 i
-    unfolding IsLeftDescentᵖ
-    not-IsLeftDescent-one i h =
-        let h' = rw (mul-one (simple cs i), length-one cs, length-simple cs i) at h in
-        omega nat_arith
-
-    pub not-IsRightDescent-one : (i : B) → ¬ IsRightDescent 𝟙 i
-    unfolding IsRightDescentᵖ
-    not-IsRightDescent-one i h =
-        let h' = rw (one-mul (simple cs i), length-one cs, length-simple cs i) at h in
-        omega nat_arith
-
-  pub mod IsRightDescent where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-        {M : CoxeterMatrix B} {cs : CoxeterSystem M W} {w : W} {i : B} where
-      pub fold : (h : length cs (w * simple cs i) < length cs w) → IsRightDescent cs w i
-      unfolding IsRightDescentᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsRightDescent cs w i) → length cs (w * simple cs i) < length cs w
-      unfolding IsRightDescentᵖ
-      «unfold» h = h
-
-  pub mod IsLeftDescent where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄
-        {M : CoxeterMatrix B} {cs : CoxeterSystem M W} {w : W} {i : B} where
-      pub fold : (h : length cs (simple cs i * w) < length cs w) → IsLeftDescent cs w i
-      unfolding IsLeftDescentᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsLeftDescent cs w i) → length cs (simple cs i * w) < length cs w
-      unfolding IsLeftDescentᵖ
-      «unfold» h = h
-
-    pub inv_iff {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsLeftDescent cs (w ⁻¹) i ↔ IsRightDescent cs w i
-    unfolding IsLeftDescentᵖ IsRightDescentᵖ
-    inv_iff cs {w} {i} =
-        (λ h.
-            rw (← inv-simple cs i, ← mul-inv_rev w (simple cs i), length-inv cs (w * simple cs i),
-                length-inv cs w)
-              at h,
-          λ h.
-            rw (← inv-simple cs i, ← mul-inv_rev w (simple cs i), length-inv cs (w * simple cs i),
-                length-inv cs w)
-              h)
-
-  pub mod IsRightDescent where
-    pub inv_iff {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsRightDescent cs (w ⁻¹) i ↔ IsLeftDescent cs w i
-    inv_iff cs {w} {i} = rw (inv-inv w) at (Iff.symm (IsLeftDescent.inv_iff cs {w = w ⁻¹} {i = i}))
-
-  mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ where
-    pub exists_IsLeftDescent_of_ne-one :
-        {M : CoxeterMatrix B} (cs : CoxeterSystem M W) {w : W} (hw : w ≢ 𝟙)
-        → ∃ λ (i : B). IsLeftDescent cs w i
-    unfolding IsLeftDescentᵖ
-    exists_IsLeftDescent_of_ne-one cs {w} hw = obtain (exists_IsReduced cs w) λ ω hp. go ω hp.0 hp.1
-      where
-        go : (ω : List B) → IsReduced cs ω → w ≡ word_prod cs ω → ∃ λ (i : B). IsLeftDescent cs w i
-        go [] h e = absurd (hw (e ∙ word_prod-nil cs))
-        go (i ∷ ω') h e =
-            let l = length-word_prod-le cs ω' in
-            ∣ (i,
-              rw (e, IsReduced.unfold h, word_prod-cons cs, simple-mul-simple_cancel_left cs i)
-                (omega nat_arith)) ∣₁
-
-    pub exists_IsRightDescent_of_ne-one :
-        {M : CoxeterMatrix B} (cs : CoxeterSystem M W) {w : W} (hw : w ≢ 𝟙)
-        → ∃ λ (i : B). IsRightDescent cs w i
-    exists_IsRightDescent_of_ne-one cs hw =
-        obtain (exists_IsLeftDescent_of_ne-one cs λ e. hw (inv-eq-one.0 e))
-          λ i h. ∣ (i, (IsLeftDescent.inv_iff cs).0 h) ∣₁
-
-  pub mod IsLeftDescent where
-    pub iff {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsLeftDescent cs w i ↔ length cs (simple cs i * w) + 1 ≡ length cs w
-    unfolding IsLeftDescentᵖ
-    iff cs {w} {i} = (λ h. or_elim (length-simple-mul cs w i) (λ e. omega nat_arith) λ e. e,
-        λ e. omega nat_arith)
-
-  pub not-IsLeftDescent_iff {ℓ κ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-      (cs : CoxeterSystem M W) {w : W} {i : B}
-      → ¬ IsLeftDescent cs w i ↔ length cs (simple cs i * w) ≡ length cs w + 1
-  unfolding IsLeftDescentᵖ
-  not-IsLeftDescent_iff cs {w} {i} =
-      (λ n. or_elim (length-simple-mul cs w i) (λ e. e) λ e. absurd (n (omega nat_arith)),
-        λ e h. omega nat_arith)
-
-  pub mod IsRightDescent where
-    pub iff {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsRightDescent cs w i ↔ length cs (w * simple cs i) + 1 ≡ length cs w
-    unfolding IsRightDescentᵖ
-    iff cs {w} {i} = (λ h. or_elim (length-mul-simple cs w i) (λ e. omega nat_arith) λ e. e,
-        λ e. omega nat_arith)
-
-  pub not-IsRightDescent_iff {ℓ κ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-      (cs : CoxeterSystem M W) {w : W} {i : B}
-      → ¬ IsRightDescent cs w i ↔ length cs (w * simple cs i) ≡ length cs w + 1
-  unfolding IsRightDescentᵖ
-  not-IsRightDescent_iff cs {w} {i} =
-      (λ n. or_elim (length-mul-simple cs w i) (λ e. e) λ e. absurd (n (omega nat_arith)),
-        λ e h. omega nat_arith)
-
-  pub mod IsLeftDescent where
-    pub iff_not-IsLeftDescent-mul {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsLeftDescent cs w i ↔ ¬ IsLeftDescent cs (simple cs i * w) i
-    iff_not-IsLeftDescent-mul cs {w} {i} = Iff.trans (iff cs) (
-        Iff.trans (sym, sym)
-          (Iff.symm (
-            rw (simple-mul-simple_cancel_left cs i) at
-              (not-IsLeftDescent_iff cs {w = simple cs i * w} {i = i}))))
-
-  pub mod IsRightDescent where
-    pub iff_not-IsRightDescent-mul {ℓ κ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ {W : Type κ} ⦃cW : Coded W⦄ ⦃gW : Group W⦄ {M : CoxeterMatrix B}
-        (cs : CoxeterSystem M W) {w : W} {i : B}
-        → IsRightDescent cs w i ↔ ¬ IsRightDescent cs (w * simple cs i) i
-    iff_not-IsRightDescent-mul cs {w} {i} = Iff.trans (iff cs) (
-        Iff.trans (sym, sym)
-          (Iff.symm (
-            rw (simple-mul-simple_cancel_right cs i) at
-              (not-IsRightDescent_iff cs {w = w * simple cs i} {i = i}))))
+  -- The Coxeter matrix of type H₄.
+  --
+  -- The corresponding Coxeter-Dynkin diagram is:
+  -- ```
+  --        5
+  --     o --- o --- o --- o
+  -- ```
+  unfoldable pub H₄ : CoxeterMatrix (Fin 4)
+  H₄ = record {
+    M =
+        Matrix.of·
+          !⟨ (!⟨ 1 ， 3 ， 2 ， 2 ⟩) ， (!⟨ 3 ， 1 ， 3 ， 2 ⟩) ， (!⟨ 2 ， 3 ， 1 ， 5 ⟩) ， (!⟨ 2 ， 2 ， 5 ， 1 ⟩) ⟩;
+    is_symm' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
+          Fin.induction-go Finset.univ List.of_fn List.pmap Matrix.of Matrix.transpose
+          Matrix.vec_cons Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap in
+        of_decide-eq-true ⦃dp = Matrix.IsSymm.decidable _⦄ refl;
+    diagonal' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+          Matrix.vec_cons in
+        out_all (of_decide-eq-true refl);
+    off_diagonal' =
+        unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+          Matrix.vec_cons in
+        dec (
+          of_decide-eq-true
+            ⦃dp = Nat.decidable_forall_fin _
+              ⦃dP = λ a. Nat.decidable_forall_fin _ ⦃dP = λ a'. forall_prop_decidable _⦄⦄⦄
+            refl);
+  }
 
 -- ── rulesets
-pub ruleset simps = (CoxeterSystem.length-inv, CoxeterSystem.IsReduced.reverse_iff,
-    CoxeterSystem.length-simple, CoxeterSystem.length-one, CoxeterSystem.length-eq-zero_iff)
+pub ruleset simps = (CoxeterMatrix.diagonal)

@@ -1,514 +1,528 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A row that reads or writes goes into its range: what that leaves of the ranges and of the rows
--- before it.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- What each kind of row gives, from its operands' roles.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
 from Rattle.expand_theory.specs.Lemmas.Running use lines_none
+from Rattle.expand_theory.specs.Running use Into
+from Rattle.lanes_theory.specs.Lane use Cuts
+from Rattle.lanes_theory.specs.Lemmas.Bits use is_true
 from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_theory.specs.Rules use Below
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.types use Addr, Func, Inst, Operand, Reg-Type as Reg
+from Rattle.machine.specs.Sizes use size
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Meaning use Regs, effect, operand
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use Addr, BinOp, Func, Inst, Operand, Reg-Type as Reg
 from Rattle.simplify_theory.specs.Uses use All, OfReg, inputs, of_addr
-from Rattle.vector.specs.Lemmas.Planning.Heading use same_heading
-from Rattle.vector.specs.Lemmas.Planning.Holding use Free-input
-from Rattle.vector.specs.Lemmas.Source.Rows use true-false
-from Rattle.vector.specs.Sizes use Near, RangesSized, max_disp
-from Rattle.vector.specs.Turns.Ranged use
-    Aimed, Covered, DispNear, Places, RangeAim, RangesAim, RangesGood, RowOk, Starts, Takes, Taking,
-    heading, is_store, no_range, range_of, stride_of, touch_of
-from Rattle.vector.specs.Turns.Roles use Stepping
-from Rattle.vector.specs.Turns.Tied use Among, Reads
+from Rattle.vector.specs.Lemmas.Planning.Holding use
+    Free-input, Holds-role, Reads-first, Reads-second, Yields-none, assumed_Holds, moved_Yields,
+    under_none
+from Rattle.vector.specs.Lemmas.Planning.Striding use
+    Word-Holds, add-Holds, mul-Holds, shl_Holds, sub-Holds
+from Rattle.vector.specs.Lemmas.Source.Rows use some_same, true-false
+from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as, row-Below, row_at_lem, writes_at_lem
+from Rattle.vector.specs.Turns.Roles use
+    Aiming, ArithStride, Calm, Holds, KeptRow, KeptTo, Marked, NoStep, RoleOf, SizeIs, StartUnder,
+    Stepping, StrideOf, UnderAll, Yields, held_at
+from Rattle.vector.specs.Turns.Tied use Reads
 from Rattle.vector.specs.View use
-    Found, Free, as_row, carried_of, len_of, loop_of, row_at, row_of, writes_after
-from Rattle.vector.types use
-    ranges-Range as Range, ranges-Ranges as Ranges, ranges-Touch as Touch, roles-Roles as Roles,
-    turn-Turn as Turn
-from Rattle.vector_theory.specs.Going use Aims, no_disp
+    Alone, Found, Free, as_row, carried_of, len_of, loop_of, row_at, row_of, rows_of, sets,
+    writes_after, writes_at, written_by
+from Rattle.vector.types use roles-Role as Role, roles-Roles as Roles, turn-Turn as Turn
+from Rattle.vector_theory.specs.Going use Goes
 from Rattle.vector_theory.specs.Guards use Gives
-from Rattle.vector_theory.specs.Lemmas.Guards use Gives-none, gives_so
-from Rattle.vector_theory.specs.Lemmas.Places.Counters use equal_or-not
-from Rattle.vector_theory.specs.Lemmas.Places.Going use Aims-disp, Aims-later
+from Rattle.vector_theory.specs.Lemmas.Guards use
+    Gives-Into, Gives-none, gives_Whole, gives_so, gives_then
+from Rattle.vector_theory.specs.Lemmas.Places.Counters use count_next
+from Rattle.vector_theory.specs.Lemmas.Places.Fixed use
+    Fixed-Goes, Fixed-bin, Fixed-kept_load, Word-Bin, Word-lea
+from Rattle.vector_theory.specs.Lemmas.Places.Going use Aims-disp, Goes-carried, Goes-lea, Goes-same
 from Rattle.vector_theory.specs.Stepping use Stepper
-from Rattle.vector_theory.specs.Turns use IsStore, Row, access, carries, gives, loads, skips, stores
-from RattleIntegers.Integer use neg_ℤ, pos, ℤ, ◌+ℤ◌
-from RattleLemmas.Integers use leb_by_signs
-from RattleLemmas.Proofs.Integers use
-    +ℤ_parts, Passes-leb_of_parts, neg_ℤ_parts, parts_of_Passes-leb
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from RattleLemmas.Proofs.Widths use FitsSigned_of_IsWithin, to_ℤ-of_ℤ, to_ℤ-pos
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use FitsSigned, bytes, of_ℤ, to_ℤ, w32, w64
+from Rattle.vector_theory.specs.Turns use carries, gives
+from RattleLemmas.Proofs.Tests use Passes-eqb_self
+from RattleLemmas.Widths use of_ℤ, w64
+from RattleLemmas.Words use truncate
 from native.Decide use dec_lt
-from native.List use get_or, get_or-set_same, length, length-set, set
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
+from native.List use get_elem?
+from native.Nat use mul-add
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-None-Touch : (x : Touch) → Option.none ≡ Option.some x → ⊥
-None-Touch x e =
-    true-false true refl
-      (ap (λ (o : Option Touch). elim o [ Option.none ↦ true | Option.some y ↦ false ]) e)
+-- what stride answers, on the operands that a row of 64 bits has
+arith_Holds :
+    (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ ρ ρ' : Regs) (n : ℕ) (op : BinOp) (d : Reg)
+    (lhs rhs a b : Operand) (q by other by' : ℕ)
+    → get_elem? (rows_of f t) n ≡ some (gives d (Inst.Bin op Size.S64 d lhs rhs))
+    → Holds f t S N area ρ₀ ρ n lhs (Role.Step a by)
+    → Holds f t S N area ρ₀ ρ n rhs (Role.Step b other)
+    → ρ' q
+      ≡ bin op
+          (size Size.S64)
+          (truncate (size Size.S64) (operand ρ a))
+          (truncate (size Size.S64) (operand ρ b))
+    → ArithStride op by other b by'
+    → Holds f t S N area ρ₀ ρ'
+        (suc n)
+        (Operand.Reg d)
+        (Role.Step (Operand.Reg record { id = q }) by')
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Add d lhs rhs a b q by other by' row hl hr is stepped =
+    add-Holds f t S N area ρ₀ n _ _ by other by' ρ' q d lhs rhs row hl.0 hr.0 is stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Sub d lhs rhs a b q by other by' row hl hr is stepped =
+    sub-Holds f t S N area ρ₀ n _ _ by other by' ρ' q d lhs rhs row hl.0 hr.0 is stepped.0 stepped.1
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Mul d lhs rhs a b q by other by' row hl hr is
+      (k, imm, still, stepped) =
+    mul-Holds f t S N area ρ₀ n _ (operand ρ b) by by' ρ' q d lhs rhs row hl.0 (rw still at hr.0) is
+      (rw imm stepped)
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Shl d lhs rhs a b q by other by' row hl hr is
+      (k, imm, still, small, stepped) =
+    shl_Holds f t S N area ρ₀ n _ (operand ρ b) by by' ρ' q d lhs rhs row hl.0 (rw still at hr.0) is
+      (rw imm small) (rw imm stepped)
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.MulHigh d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.And d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Or d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Xor d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Shr d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Sar d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Rol d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Deposit d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.Extract d lhs rhs a b q by other by' row hl hr is stepped =
+    absurd stepped
+arith_Holds f t S N area ρ₀ ρ ρ' n BinOp.MulHighSigned d lhs rhs a b q by other by' row hl hr is
+      stepped =
+    absurd stepped
 
-Some-Touch : {a b : Touch} → Option.some a ≡ Option.some b → a ≡ b
-Some-Touch {a} e = ap (λ (o : Option Touch). elim o [ Option.none ↦ a | Option.some y ↦ y ]) e
+-- a row on two values that stand, or arithmetic
+stride_Holds :
+    (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ ρ ρ' : Regs) (n : ℕ) (op : BinOp)
+    (s : Size) (d : Reg) (lhs rhs a b : Operand) (q by other by' : ℕ)
+    → get_elem? (rows_of f t) n ≡ some (gives d (Inst.Bin op s d lhs rhs))
+    → Holds f t S N area ρ₀ ρ n lhs (Role.Step a by)
+    → Holds f t S N area ρ₀ ρ n rhs (Role.Step b other)
+    → ρ' q ≡ bin op (size s) (truncate (size s) (operand ρ a)) (truncate (size s) (operand ρ b))
+    → StrideOf op s by other b by'
+    → Holds f t S N area ρ₀ ρ'
+        (suc n)
+        (Operand.Reg d)
+        (Role.Step (Operand.Reg record { id = q }) by')
+stride_Holds f t S N area ρ₀ ρ ρ' n op s d lhs rhs a b q by other by' row hl hr is
+      (inl (none_a, none_b, none_by)) =
+    let still =
+      Fixed-bin (loop_of f t) S N area ρ₀ op s n n d lhs rhs _ _ row omega (hl.1 none_a)
+        (hr.1 none_b) in
+    rw (none_by, is)
+      (Fixed-Goes (loop_of f t) S N area ρ₀ (suc n) _ (Operand.Reg d) still, λ none. still)
+stride_Holds f t S N area ρ₀ ρ ρ' n op s d lhs rhs a b q by other by' row hl hr is
+      (inr (wide, stepped)) =
+    arith_Holds f t S N area ρ₀ ρ ρ' n op d lhs rhs a b q by other by' (rw wide at row) hl hr
+      (rw wide at is) stepped
 
-abbrev Addr_base : Addr → Rattle.mid.types.Base
-Addr_base a = a.base
+-- a row of arithmetic whose size is as it was
+pub Bin-Gives :
+    (f : Func) (t : Turn) (r r' : Roles) (o o' : Func) (op : BinOp) (s : Size) (d q : Reg)
+    (lhs rhs a b : Operand) (by other by' : ℕ)
+    → RoleOf f t r lhs (Role.Step a by)
+    → RoleOf f t r rhs (Role.Step b other)
+    → StrideOf op s by other b by'
+    → Into o o' (Inst.Bin op s q a b) q
+    → Gives o o' λ area ρ ρ'. (n : ℕ)
+        → n < len_of f t
+        → row_at f t n ≡ Inst.Bin op s d lhs rhs
+        → Yields f t r r' o.nregs n (Role.Step (Operand.Reg q) by') area ρ ρ'
+unfolding effect
+Bin-Gives f t r r' o o' op s d q lhs rhs a b by other by' left right stride into =
+    gives_so o.nregs o.nregs o o' _ _
+      (Gives-Into o o' (Inst.Bin op s q a b) q
+        (λ area ρ.
+          bin op (size s) (truncate (size s) (operand ρ a)) (truncate (size s) (operand ρ b)))
+        into λ area ρ m. refl)
+      (λ whole. omega)
+      λ whole area ρ ρ' below is n low at g H N ρ₀ setting narrowed same d' written.
+        let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+        let free = rw at at (Free-input f t n setting.found low plainly) in
+        let same_d : d ≡ d' = some_same d d' (sym (ap written_by at) ∙ written) in
+        let row = Row-as f t n _ low at in
+        let hl =
+          Holds-role f t (Stepping f t g H area ρ₀) N area ρ₀ r n o.nregs ρ lhs (Role.Step a by)
+            setting free.0 (Reads-first f t n lhs [ rhs ] low (ap inputs at)) left in
+        let hr =
+          Holds-role f t (Stepping f t g H area ρ₀) N area ρ₀ r n o.nregs ρ rhs (Role.Step b other)
+            setting free.1.0 (Reads-second f t n lhs rhs [] low (ap inputs at)) right in
+        rw (sym same_d) (
+          stride_Holds f t (Stepping f t g H area ρ₀) N area ρ₀ ρ ρ' n op s d lhs rhs a b q.id by
+            other by' row hl hr is stride)
 
-abbrev Addr_index : Addr → Rattle.mid.types.Index
-Addr_index a = a.index
+-- the row that assumes of a what it fits has a's role
+pub assumed_Yields :
+    (f : Func) (t : Turn) (r r' : Roles) (m n : ℕ) (w : Width) (d a : Reg) (x : Role) (area : ℕ)
+    (ρ : Regs)
+    → n < len_of f t
+    → row_at f t n ≡ Inst.AssumeFits w d a
+    → RoleOf f t r (Operand.Reg a) x
+    → Yields f t r r' m n x area ρ ρ
+assumed_Yields f t r r' m n w d a x area ρ low is role g H N ρ₀ setting narrowed same d' written =
+    let plainly : carried_of (row_of f t n) ≡ Option.none = rw is refl in
+    let free = rw is at (Free-input f t n setting.found low plainly) in
+    let same_d : d ≡ d' = some_same d d' (sym (ap written_by is) ∙ written) in
+    let row = Row-as f t n _ low is in
+    rw (sym same_d) (
+      assumed_Holds f t (Stepping f t g H area ρ₀) N area ρ₀ ρ n w d a x row (
+        Holds-role f t (Stepping f t g H area ρ₀) N area ρ₀ r n m ρ (Operand.Reg a) x setting free.0
+          (Reads-first f t n (Operand.Reg a) [] low (ap inputs is)) role))
 
--- a row that touches memory takes nothing from the turn before
-pub touch_plain : (later : ℕ → Bool) (i : Inst) (x : Touch)
-    → touch_of i ≡ Option.some x
-    → carried_of (as_row later i) ≡ Option.none
-touch_plain later (Inst.Load w d a) x e = refl
-touch_plain later (Inst.Store w a v) x e = refl
-touch_plain later Inst.Nop x e = absurd (None-Touch x e)
-touch_plain later (Inst.Move d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Bin op s d a b) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Div op s d a b) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Un op s d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Zext w d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Sext w s d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.AssumeFits w d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.AssumeIs d a w) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Set y d) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Select y d a b) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Lea d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Copy d a n apart) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Bulk d a n most) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Lanes op w d a b) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Address d w) x e = absurd (None-Touch x e)
-touch_plain later (Inst.FloatBin op y d a b) x e = absurd (None-Touch x e)
-touch_plain later (Inst.FloatNeg y d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.IntToFloat y s d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.FloatToInt y s d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Three y d a s c₃) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Block y hi d a s c₃) x e = absurd (None-Touch x e)
-touch_plain later (Inst.FloatToFloat y d a) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Call g args results) x e = absurd (None-Touch x e)
-touch_plain later (Inst.Havoc d) x e = absurd (None-Touch x e)
+-- The row that takes an address: the address in the first turn, with the displacement added.
+pub lea_Gives :
+    (f : Func) (t : Turn) (r r' : Roles) (o o₁ o₂ : Func) (d q : Reg) (a : Addr) (start : Operand)
+    (by : ℕ)
+    → Gives o o₁ (Aiming f t r o.nregs a (Role.Step start by))
+    → Into o₁ o₂ (Inst.Bin BinOp.Add Size.S64 q start (Operand.Imm (of_ℤ w64 a.disp))) q
+    → Gives o o₂ λ area ρ ρ'. (n : ℕ)
+        → n < len_of f t
+        → row_at f t n ≡ Inst.Lea d a
+        → Yields f t r r' o.nregs n (Role.Step (Operand.Reg q) by) area ρ ρ'
+unfolding effect bin
+lea_Gives f t r r' o o₁ o₂ d q a start by aiming into =
+    let sum =
+      Gives-Into o₁ o₂ (Inst.Bin BinOp.Add Size.S64 q start (Operand.Imm (of_ℤ w64 a.disp))) q
+        (λ area ρ. (operand ρ start % 2 ^ 64 + of_ℤ w64 a.disp % 2 ^ 64) % 2 ^ 64) into
+        λ area ρ m. refl in
+    gives_then o.nregs o.nregs o₁.nregs o o₁ o₂ _ _ _ aiming sum
+      (λ whole. (omega, (gives_Whole _ _ _ _ aiming (gives_Whole _ _ _ _ sum whole).0).1))
+      λ whole area ρ ρ₁ ρ₂ below₁ below₂ aims is n low at g H N ρ₀ setting narrowed same d' written.
+        let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+        let free = rw at at (Free-input f t n setting.found low plainly) in
+        let reads : All (OfReg (Reads f t)) (of_addr a []) =
+          (Reads-first f t n _ _ low (ap inputs at), (Reads-second f t n _ _ [] low (ap inputs at),
+            tt)) in
+        let same_d : d ≡ d' = some_same d d' (sym (ap written_by at) ∙ written) in
+        let row = Row-as f t n _ low at in
+        let x = operand ρ₁ start in
+        let v = (x % 2 ^ 64 + of_ℤ w64 a.disp % 2 ^ 64) % 2 ^ 64 in
+        let l = loop_of f t in
+        let S = Stepping f t g H area ρ₀ in
+        let aim = Aims-disp l S N area ρ₀ n x by a (aims g H N ρ₀ n setting free reads) in
+        let going =
+          Goes-same l S N area ρ₀ (suc n) _ v by by (Operand.Reg d) omega refl
+            (Goes-lea l S N area ρ₀ n n _ by d a row omega aim) in
+        rw (sym same_d)
+          (Word-Holds f t S N area ρ₀ ρ₂ n q.id v by d is omega going (Word-lea l n d a row))
 
--- what a row reads, it reads of its address
-pub Touch-reads : (P : ℕ → Type 0) (i : Inst) (x : Touch)
-    → touch_of i ≡ Option.some x
-    → All (OfReg P) (inputs i)
-    → All (OfReg P) (of_addr x.addr [])
-Touch-reads P (Inst.Load w d a) x e all = rw (sym (Some-Touch e)) all
-Touch-reads P (Inst.Store w a v) x e all = rw (sym (Some-Touch e)) (all.0, (all.1.0, tt))
-Touch-reads P Inst.Nop x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Move d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Bin op s d a b) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Div op s d a b) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Un op s d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Zext w d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Sext w s d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.AssumeFits w d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.AssumeIs d a w) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Set y d) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Select y d a b) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Lea d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Copy d a n apart) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Bulk d a n most) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Lanes op w d a b) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Address d w) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.FloatBin op y d a b) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.FloatNeg y d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.IntToFloat y s d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.FloatToInt y s d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Three y d a s c₃) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Block y hi d a s c₃) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.FloatToFloat y d a) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Call g args results) x e all = absurd (None-Touch x e)
-Touch-reads P (Inst.Havoc d) x e all = absurd (None-Touch x e)
-
-le_then :
-    (a b c : ℤ) → Passes (leb_by_signs a b) → Passes (leb_by_signs b c) → Passes (leb_by_signs a c)
-le_then a b c x y =
-    Passes-leb_of_parts a c (omega (parts_of_Passes-leb a b x, parts_of_Passes-leb b c y))
-
-le_same : (a : ℤ) → Passes (leb_by_signs a a)
-le_same a = Passes-leb_of_parts a a omega
-
-Covered-more : (x y : Range) (a : Addr) (m : ℕ)
-    → y.addr ≡ x.addr
-    → Passes (leb_by_signs y.from x.from)
-    → Passes (leb_by_signs x.past y.past)
-    → Covered x a m
-    → Covered y a m
-Covered-more x y a m addr from past cover = ((ap Addr_base addr) ∙ cover.0,
-    (ap Addr_index addr) ∙ cover.1, le_then y.from x.from a.disp from cover.2,
-    le_then (a.disp +ℤ pos m) x.past y.past cover.3 past)
-
--- each register that a row reads is one that the turn reads
-among-All : (P : ℕ → Type 0) (xs : List Operand) → ((r : ℕ) → Among r xs → P r) → All (OfReg P) xs
-among-All P [] f = tt
-among-All P (Operand.Reg q ∷ xs) f =
-    (f q.id λ all. all.0 refl, among-All P xs λ r among. f r λ all. among all.1)
-among-All P (Operand.Imm c ∷ xs) f = (tt, among-All P xs λ r among. f r λ all. among all.1)
-
-pub all_read :
-    (f : Func) (t : Turn) (n : ℕ) → n < len_of f t → All (OfReg (Reads f t)) (inputs (row_at f t n))
-all_read f t n low = among-All (Reads f t) (inputs (row_at f t n)) λ r among. inl (n, low, among)
-
-abbrev DispNear' : ℤ → Type 0
-DispNear' d =
-    Passes (leb_by_signs (neg_ℤ (pos max_disp)) d) × Passes (leb_by_signs d (pos max_disp))
-
--- a displacement keeps its value as an i32
-pub disp_back : (d : ℤ) → DispNear' d → to_ℤ w32 (of_ℤ w32 d) ≡ d
-disp_back d near =
-    let low = parts_of_Passes-leb (neg_ℤ (pos max_disp)) d near.0 in
-    let high = parts_of_Passes-leb d (pos max_disp) near.1 in
-    let top = neg_ℤ_parts (pos max_disp) in
-    let top_up = top.0 in
-    let top_down = top.1 in to_ℤ-of_ℤ w32 d (FitsSigned_of_IsWithin w32 d omega)
-
--- a row's end, as the code adds it in i64
-pub past_value : (d : ℤ) (b : ℕ)
-    → b ≤ 8
-    → DispNear' d
-    → to_ℤ w64 (of_ℤ w64 (to_ℤ w64 (of_ℤ w64 (to_ℤ w32 (of_ℤ w32 d))) +ℤ to_ℤ w64 b)) ≡ d +ℤ pos b
-past_value d b small near =
-    let low = parts_of_Passes-leb (neg_ℤ (pos max_disp)) d near.0 in
-    let high = parts_of_Passes-leb d (pos max_disp) near.1 in
-    let top = neg_ℤ_parts (pos max_disp) in
-    let top_up = top.0 in
-    let top_down = top.1 in
-    let fits32 : FitsSigned w32 d = FitsSigned_of_IsWithin w32 d omega in
-    let fits64 : FitsSigned w64 d = FitsSigned_of_IsWithin w64 d omega in
-    let pos_b : to_ℤ w64 b ≡ pos b = to_ℤ-pos w64 b omega in
-    let sum = +ℤ_parts d (pos b) in
-    let Fits-sum : FitsSigned w64 (d +ℤ pos b) = FitsSigned_of_IsWithin w64 (d +ℤ pos b) omega in
-    rw (to_ℤ-of_ℤ w32 d fits32, to_ℤ-of_ℤ w64 d fits64, pos_b, to_ℤ-of_ℤ w64 (d +ℤ pos b) Fits-sum)
-      refl
-
-pub past_near :
-    (d : ℤ) (b : ℕ) → b ≤ 8 → DispNear' d → Passes (leb_by_signs (d +ℤ pos b) (pos (max_disp + 8)))
-past_near d b small near =
-    Passes-leb_of_parts (d +ℤ pos b) (pos (max_disp + 8))
-      (omega (+ℤ_parts d (pos b), parts_of_Passes-leb d (pos max_disp) near.1))
-
-pub bytes_small : (w : Width) → bytes (width w) ≤ 8
-bytes_small Width.W8 = omega
-bytes_small Width.W16 = omega
-bytes_small Width.W32 = omega
-bytes_small Width.W64 = omega
-
-pub IsStore-true : (y : Row) → IsStore y → is_store y ≡ true
-IsStore-true (stores w a v) s = refl
-IsStore-true skips s = absurd s
-IsStore-true (gives d i) s = absurd s
-IsStore-true (carries d p) s = absurd s
-IsStore-true (loads w d a) s = absurd s
-
-pub or_left : (a b : Bool) → a ≡ true → (a || b) ≡ true
-or_left true b e = refl
-or_left false b e = absurd (true-false false e refl)
-
-pub or_right : (a b : Bool) → b ≡ true → (a || b) ≡ true
-or_right true b e = refl
-or_right false b e = e
-
-abbrev Same : Range → Range → Type 0
-Same x y = (y.addr ≡ x.addr) × (y.start ≡ x.start) × (y.stride ≡ x.stride) × (y.against ≡ x.against)
-
-aim_same : (f : Func) (t : Turn) (S : Stepper) (way N area : ℕ) (ρ₀ ρ : Regs) (u : ℕ) (x y : Range)
-    → Same x y
-    → RangeAim f t S way N area ρ₀ ρ u x
-    → RangeAim f t S way N area ρ₀ ρ u y
-aim_same f t S way N area ρ₀ ρ u x y same aim =
-    rw (same.0, same.1, same.2, same_heading x y way same.3) aim
-
--- what the row's touch leaves of the range y, beside what it was
-pub record Widens (y old : Range) (x : Touch) (nbytes : ℕ) : Type 0 where
-  pub same : Same old y
-  pub from_row : Passes (leb_by_signs y.from x.addr.disp)
-  pub from_old : Passes (leb_by_signs y.from old.from)
-  pub past_row : Passes (leb_by_signs (x.addr.disp +ℤ pos nbytes) y.past)
-  pub past-old : Passes (leb_by_signs old.past y.past)
-  pub stores_row : x.stores ≡ true → y.stores ≡ true
-  pub stores-old : old.stores ≡ true → y.stores ≡ true
-
--- the row's store in the table
-pub record Put (rs rs' : Ranges) (n nth : ℕ) (y : Range) : Type 0 where
-  pub all : rs'.all ≡ set rs.all nth y
-  pub of : rs'.of ≡ set rs.of n nth
-  pub len : rs'.len ≡ rs.len
-
-mod _ (rs rs' : Ranges) (n nth : ℕ) (y : Range) (put : Put rs rs' n nth y) where
-  pub range_other : (j : ℕ) → j ≢ nth → get_or rs'.all j no_range ≡ get_or rs.all j no_range
-  range_other j other =
-      ap (λ (l : List Range). get_or l j no_range) put.all
-      ∙ get_or-set_other rs.all nth j y no_range other
-
-  pub range_nth : nth < length rs.all → get_or rs'.all nth no_range ≡ y
-  range_nth low =
-      ap (λ (l : List Range). get_or l nth no_range) put.all
-      ∙ get_or-set_same rs.all nth y no_range low
-
-  pub of_other : (u : ℕ) → u ≢ n → get_or rs'.of u 0 ≡ get_or rs.of u 0
-  of_other u other =
-      ap (λ (l : List ℕ). get_or l u 0) put.of ∙ get_or-set_other rs.of n u nth 0 other
-
-  pub of_row : n < length rs.of → get_or rs'.of n 0 ≡ nth
-  of_row low = ap (λ (l : List ℕ). get_or l n 0) put.of ∙ get_or-set_same rs.of n nth 0 low
-
-pair_same : (p q : Addr × ℕ)
-    → ◌≡◌ {A = std.Option.Option (Addr × ℕ)} (some p) (some q)
-    → (p.0 ≡ q.0) × (p.1 ≡ q.1)
-pair_same p q e =
-    let same = some-injective _ _ e in
-    (ap (λ (z : Addr × ℕ). z.0) same, ap (λ (z : Addr × ℕ). z.1) same)
-
-nodisp_same : (a b : Addr) → a.base ≡ b.base → a.index ≡ b.index → no_disp a ≡ no_disp b
-nodisp_same a b base index = rw (base, index) refl
-
--- A row that does not touch memory leaves the table as it is.
-pub take_none : (f : Func) (t : Turn) (r : Roles) (o : Func) (n way : ℕ) (rs : Ranges)
-    → access (row_of f t n) ≡ none
-    → Takes f t r o o n way rs rs true
-take_none f t r o n way rs none_is =
-    (Gives-none o.nregs o o _ (lines_none o) λ whole area ρ sure w g H N ρ₀ setting good rows aimed.
-        (λ u m a early is. elim (dec_lt u n) [
-          | yes l ↦ aimed.0 u m a l is
-          | no late ↦ let at : u ≡ n = omega in absurd (none-ne-some _ (sym none_is ∙ rw at at is))
-        ],
-          λ k l. let (u, early, aim) = aimed.1 k l in (u, omega, aim)),
-      λ sure. (λ whole good. good, λ u early ok. ok,
-        λ m a is. absurd (none-ne-some _ (sym none_is ∙ is))))
-
--- A no from the row says nothing.
-pub take_no :
-    (f : Func) (t : Turn) (r : Roles) (o o' : Func) (n way : ℕ) (rs rs' : Ranges)
-    (P : ℕ → Regs → Regs → Type 0)
-    → Gives o o' P
-    → Takes f t r o o' n way rs rs' false
-take_no f t r o o' n way rs rs' P given =
-    (gives_so o.nregs o.nregs o o' _ _ given (λ whole. omega)
-        λ whole area ρ ρ' below p bad. absurd (true-false false bad refl),
-      λ bad. absurd (true-false false bad refl))
-
-mod _ (f : Func) (t : Turn) (r : Roles) (o o' : Func) (n way nth : ℕ) (rs rs₁ rs₂ : Ranges)
-    (x : Touch) (nbytes : ℕ) (y : Range)
-    (places : Places f t r o o' x.addr way rs rs₁ (Option.some nth)) (put : Put rs₁ rs₂ n nth y)
-    (widens : Widens y (get_or rs₁.all nth no_range) x nbytes) (sized : RangesSized rs₁)
-    (low : n < 512) (near : DispNear x.addr) (found : Found f t) (row : n < len_of f t)
-    (inst : Inst) (at : row_at f t n ≡ inst) (touch : touch_of inst ≡ Option.some x)
-    (tells : access (row_of f t n) ≡ some (x.addr, nbytes))
-    (stored : IsStore (row_of f t n) → x.stores ≡ true)
-    (turned : y.against ≡ true → nbytes ≡ y.stride) where
-  abbrev facts :
-      Starts rs₁ x.addr nth
-      × (rs.len ≤ rs₁.len)
-      × ((j : ℕ) → j < rs.len → get_or rs₁.all j no_range ≡ get_or rs.all j no_range)
-      × (Whole o' → RangesGood f t rs o.nregs → RangesGood f t rs₁ o'.nregs)
-  facts = places.2 nth refl
-
-  abbrev old : Range
-  old = get_or rs₁.all nth no_range
-
-  -- the ranges that were open are the same in the new table, but for what they cover
-  same_new : (j : ℕ) → j < rs₁.len → Same (get_or rs₁.all j no_range) (get_or rs₂.all j no_range)
-  same_new j l = elim (equal_or-not j nth) [
-    | inl is ↦ rw (is, range_nth rs₁ rs₂ n nth y put (omega (sized.0, facts.0.0))) widens.same
-    | inr other ↦ rw (range_other rs₁ rs₂ n nth y put j other) (refl, refl, refl, refl)
-  ]
-
-  same_at : (j : ℕ) → j < rs.len → Same (get_or rs.all j no_range) (get_or rs₂.all j no_range)
-  same_at j l = rw (facts.2 j l) at (same_new j (omega facts.1))
-
-  -- a row before this one keeps its range
-  row_same : (u : ℕ) → u < n → get_or rs₂.of u 0 ≡ get_or rs.of u 0
-  row_same u early =
-      of_other rs₁ rs₂ n nth y put u (λ e. absurd omega)
-      ∙ ap (λ (l : List ℕ). get_or l u 0) places.1
-
-  row_here : range_of rs₂ n ≡ y
-  row_here =
-      rw (of_row rs₁ rs₂ n nth y put (omega sized.1))
-        (range_nth rs₁ rs₂ n nth y put (omega (sized.0, facts.0.0)))
-
-  -- what the aims of the row and the table give, in the lines' last file
-  Aimed-more : (S : Stepper) (N area : ℕ) (ρ₀ ρ ρ' : Regs)
-      → Below o.nregs ρ ρ'
-      → RangesGood f t rs o.nregs
-      → ((u : ℕ) → u < n → RowOk f t rs u)
-      → Aimed f t S rs way N area ρ₀ ρ n
-      → RangesAim f t S rs₁ way N area ρ₀ ρ' (n + 1)
-      → Aimed f t S rs₂ way N area ρ₀ ρ' (n + 1)
-  Aimed-more S N area ρ₀ ρ ρ' below good rows aimed ranges =
-      (λ u m a early is. elim (dec_lt u n) [
-        | yes l ↦
-            let (cover, inside, disp, stored, alone) = rows u l m a is in
-            let j = get_or rs.of u 0 in
-            let same = same_at j inside in
-            let start_same = below (get_or rs.all j no_range).start.id (good j inside).2 in
-            let x₀ = range_of rs u in
-            let R = range_of rs₂ u in
-            let same_start : R.start ≡ x₀.start =
-              ap (λ (k : ℕ). (get_or rs₂.all k no_range).start) (row_same u l) ∙ same.1 in
-            let same_stride : R.stride ≡ x₀.stride =
-              ap (λ (k : ℕ). (get_or rs₂.all k no_range).stride) (row_same u l) ∙ same.2 in
-            let same_way : heading R way ≡ heading x₀ way =
-              same_heading x₀ R way
-                (ap (λ (k : ℕ). (get_or rs₂.all k no_range).against) (row_same u l) ∙ same.3) in
-            let A = λ (v c h : ℕ).
-              Aims (loop_of f t) S N area ρ₀ u a ((v + of_ℤ w64 a.disp) % 2 ^ 64)
-                (c * h % 2 ^ 64) in
-            let first : A (ρ x₀.start.id) x₀.stride (heading x₀ way) = aimed.0 u m a l is in
-            let value : ρ' R.start.id ≡ ρ x₀.start.id =
-              ap (λ (q : Reg). ρ' q.id) same_start ∙ start_same in
-            subst (λ (h : ℕ). A (ρ' R.start.id) R.stride h) (sym same_way)
-              (subst (λ (c : ℕ). A (ρ' R.start.id) c (heading x₀ way)) (sym same_stride)
-                (subst (λ (v : ℕ). A v x₀.stride (heading x₀ way)) (sym value) first))
-        | no late ↦
-            let here : u ≡ n = omega in
-            let (a_is, m_is) = pair_same (a, m) (x.addr, nbytes) (sym (rw here at is) ∙ tells) in
-            let starts = facts.0 in
-            let (u₀, before, aim) = ranges nth starts.0 in
-            let later = Aims-later (loop_of f t) S N area ρ₀ u₀ n _ _ _ omega aim in
-            let same_no : no_disp old.addr ≡ no_disp x.addr =
-              nodisp_same old.addr x.addr starts.1 starts.2 in
-            let core = Aims-disp (loop_of f t) S N area ρ₀ n _ _ x.addr (rw same_no at later) in
-            let A = λ (s : Reg) (c h : ℕ).
-              Aims (loop_of f t) S N area ρ₀ n x.addr ((ρ' s.id + of_ℤ w64 x.addr.disp) % 2 ^ 64)
-                (c * h % 2 ^ 64) in
-            let at_old : A y.start y.stride (heading y way) =
-              subst (λ (h : ℕ). A y.start y.stride h) (sym (same_heading old y way widens.same.3))
-                (subst (λ (c : ℕ). A y.start c (heading old way)) (sym widens.same.2)
-                  (subst (λ (s : Reg). A s old.stride (heading old way)) (sym widens.same.1)
-                    core)) in
-            let G = λ (k : ℕ) (b : Addr).
-              Aims (loop_of f t) S N area ρ₀ k b
-                ((ρ' (range_of rs₂ k).start.id + of_ℤ w64 b.disp) % 2 ^ 64)
-                (stride_of rs₂ k * heading (range_of rs₂ k) way % 2 ^ 64) in
-            let at_y : G n x.addr =
-              subst
-                (λ (z : Range).
-                  Aims (loop_of f t) S N area ρ₀ n x.addr
-                    ((ρ' z.start.id + of_ℤ w64 x.addr.disp) % 2 ^ 64)
-                    (z.stride * heading z way % 2 ^ 64))
-                (sym row_here) at_old in
-            subst (λ (k : ℕ). G k a) (sym here) (subst (λ (b : Addr). G n b) (sym a_is) at_y)
-      ],
-        λ j l.
-          let in_new : j < rs₁.len = omega put.len in
-          let (u, before, aim) = ranges j in_new in
-          (u, before,
-            aim_same f t S way N area ρ₀ ρ' u (get_or rs₁.all j no_range)
-              (get_or rs₂.all j no_range) (same_new j in_new) aim))
-
-  -- each open range grows, and no more
-  grows_at : (j : ℕ)
-      → j < rs.len
-      → ((get_or rs₂.all j no_range).addr ≡ (get_or rs.all j no_range).addr)
-        × Passes (leb_by_signs (get_or rs₂.all j no_range).from (get_or rs.all j no_range).from)
-        × Passes (leb_by_signs (get_or rs.all j no_range).past (get_or rs₂.all j no_range).past)
-        × ((get_or rs.all j no_range).stores ≡ true → (get_or rs₂.all j no_range).stores ≡ true)
-  grows_at j l =
-      let before = facts.2 j l in
-      elim (equal_or-not j nth) [
-        | inl is ↦
-            let at_y = range_nth rs₁ rs₂ n nth y put (omega (sized.0, facts.0.0)) in
-            rw (is, at_y, sym (rw is at before))
-              (widens.same.0, widens.from_old, widens.past-old, widens.stores-old)
-        | inr other ↦
-            rw (range_other rs₁ rs₂ n nth y put j other, before) (refl,
-                le_same (get_or rs.all j no_range).from, le_same (get_or rs.all j no_range).past,
-                λ s. s)
+one_writer : (f : Func) (t : Turn)
+    → Found f t
+    → (u v : ℕ) (d e : Reg) → u < len_of f t
+    → v < len_of f t
+    → written_by (row_at f t u) ≡ Option.some d
+    → written_by (row_at f t v) ≡ Option.some e
+    → d.id ≡ e.id
+    → u ≡ v
+one_writer f t found u v d e lu lv wu wv same =
+    let first =
+      λ (x y : ℕ) (i j : Reg) (lx : x < len_of f t) (ly : y < len_of f t)
+          (wx : written_by (row_at f t x) ≡ Option.some i)
+          (wy : written_by (row_at f t y) ≡ Option.some j) (is : i.id ≡ j.id) (l : x < y).
+        let alone : Free f t (suc x) i.id = subst (Alone f t x) wx (found.places x lx).0 in
+        let sets_it : writes_at f t i.id y ≡ true =
+          ap (λ o. sets o i.id) wy ∙ is_true _ (rw is (Passes-eqb_self j.id)) in
+        true-false _ sets_it (alone y l ly) in
+    elim (dec_lt u v) [
+      | yes l ↦ absurd (first u v d e lu lv wu wv same l)
+      | no h ↦ elim (dec_lt v u) [
+        | yes l ↦ absurd (first v u e d lv lu wv wu (sym same) l)
+        | no k ↦ omega
       ]
+    ]
 
-  pub row_before : (u : ℕ) → u < n → RowOk f t rs u → RowOk f t rs₂ u
-  row_before u early ok m a is =
-      let (cover, inside, disp, stored, alone) = ok m a is in
-      let j = get_or rs.of u 0 in
-      let (addr, from, past, stores_kept) = grows_at j inside in
-      let same = same_at j inside in
-      simp (row_same u early)
-        (Covered-more (get_or rs.all j no_range) (get_or rs₂.all j no_range) a m addr from past
-            cover,
-          omega (facts.1, put.len), disp, λ s. stores_kept (stored s),
-          λ yes.
-            alone (sym same.3 ∙ yes)
-            ∙ sym same.2
-            ∙ ap (λ (k : ℕ). (get_or rs₂.all k no_range).stride) (sym (row_same u early)))
+Bin-same : (op op' : BinOp) (s s' : Size) (d d' : Reg) (x x' y y' : Operand)
+    → Inst.Bin op s d x y ≡ Inst.Bin op' s' d' x' y'
+    → (op ≡ op') × (s ≡ s') × (d ≡ d') × (x ≡ x') × (y ≡ y')
+Bin-same op op' s s' d d' x x' y y' e = subst Like e (refl, refl, refl, refl, refl)
+  where
+    Like : Inst → Type 0
+    Like Inst.Nop = ⊥
+    Like (Inst.Move a b) = ⊥
+    Like (Inst.Div a b c i j) = ⊥
+    Like (Inst.Un a b c i) = ⊥
+    Like (Inst.Zext a b c) = ⊥
+    Like (Inst.Sext a b c i) = ⊥
+    Like (Inst.AssumeFits a b c) = ⊥
+    Like (Inst.AssumeIs b c a) = ⊥
+    Like (Inst.Set a b) = ⊥
+    Like (Inst.Select a b c i) = ⊥
+    Like (Inst.Lea a b) = ⊥
+    Like (Inst.Load a b c) = ⊥
+    Like (Inst.Store a b c) = ⊥
+    Like (Inst.Copy a b c i) = ⊥
+    Like (Inst.Bulk a b c i) = ⊥
+    Like (Inst.FloatBin a b c i j) = ⊥
+    Like (Inst.Lanes a b c i j) = ⊥
+    Like (Inst.Address c b) = ⊥
+    Like (Inst.FloatNeg a b c) = ⊥
+    Like (Inst.IntToFloat a b c i) = ⊥
+    Like (Inst.FloatToInt a b c i) = ⊥
+    Like (Inst.Three a c i b c₃) = ⊥
+    Like (Inst.Block a hi c i b c₃) = ⊥
+    Like (Inst.FloatToFloat a b c) = ⊥
+    Like (Inst.Call a b c) = ⊥
+    Like (Inst.Havoc a) = ⊥
+    Like (Inst.Bin a b c i j) = (op ≡ a) × (s ≡ b) × (d ≡ c) × (x ≡ i) × (y ≡ j)
 
-  pub row_now : RowOk f t rs₂ n
-  row_now m a is =
-      let (a_is, m_is) = pair_same (a, m) (x.addr, nbytes) (sym is ∙ tells) in
-      let starts = facts.0 in
-      rw (row_here, of_row rs₁ rs₂ n nth y put (omega sized.1), a_is, m_is)
-        (((ap Addr_base widens.same.0) ∙ starts.1, (ap Addr_index widens.same.0) ∙ starts.2,
-            widens.from_row, widens.past_row),
-          omega (starts.0, put.len), near, λ s. widens.stores_row (stored s), λ yes. turned yes)
+-- the sum in 32 bits does not wrap, so it is the sum in 64
+counter_Holds :
+    (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ ρ ρ' : Regs) (n u : ℕ) (d held p : Reg)
+    (a b : Operand) (q by other by' : ℕ)
+    → u < n
+    → get_elem? (rows_of f t) u ≡ some (carries held p)
+    → S.steps p.id 1
+    → truncate w64 (ρ₀ p.id) + N < 2 ^ 32
+    → get_elem? (rows_of f t) n
+      ≡ some (gives d (Inst.Bin BinOp.Add Size.S32 d (Operand.Reg held) (Operand.Imm 1)))
+    → Goes (loop_of f t) S N area ρ₀ n (Operand.Reg held) (operand ρ a) by
+    → Goes (loop_of f t) S N area ρ₀ n (Operand.Imm 1) (operand ρ b) other
+    → ρ' q ≡ bin BinOp.Add w64 (truncate w64 (operand ρ a)) (truncate w64 (operand ρ b))
+    → StrideOf BinOp.Add Size.S64 by other b by'
+    → Holds f t S N area ρ₀ ρ'
+        (suc n)
+        (Operand.Reg d)
+        (Role.Step (Operand.Reg record { id = q }) by')
+unfolding bin
+counter_Holds f t S N area ρ₀ ρ ρ' n u d held p a b q by other by' early taken steps room row hl hr
+      is stride =
+    let l = loop_of f t in
+    let x = operand ρ a in
+    let y = operand ρ b in
+    let v = (x % 2 ^ 64 + y % 2 ^ 64) % 2 ^ 64 in
+    let from = Goes-carried l S N area ρ₀ u 1 held p taken steps in
+    let next =
+      count_next l S N area ρ₀ n (suc u) (ρ₀ p.id) 1 1 d (Operand.Reg held) row early from
+        λ i few. omega in
+    let step : by' % 2 ^ 64 ≡ (by + other) % 2 ^ 64 = elim stride [
+      | inl z ↦ omega (z.0, z.1, z.2)
+      | inr z ↦ omega z.1
+    ] in
+    let going : Goes l S N area ρ₀ (suc n) (Operand.Reg d) (x + y) (by + other) =
+      λ m F j k i few late upto seen advanced.
+        let was = from m F j k i few omega upto seen advanced in
+        let now = next m F j k i few late upto seen advanced in
+        let left = hl m F j k i few omega upto seen advanced in
+        let right = hr m F j k i few omega upto seen advanced in
+        let split : i * (by + other) ≡ i * by + i * other = mul-add i by other in omega in
+    Word-Holds f t S N area ρ₀ ρ' n q v by' d is omega
+      (Goes-same l S N area ρ₀ (suc n) (x + y) v (by + other) by' (Operand.Reg d) omega (sym step)
+        going)
+      (Word-Bin l BinOp.Add Size.S32 n d _ _ Cuts.adds row)
 
-  pub Good-new : Whole o' → RangesGood f t rs o.nregs → RangesGood f t rs₂ o'.nregs
-  Good-new whole good j l =
-      let in_new : j < rs₁.len = omega put.len in
-      let same = same_new j in_new in rw (same.1, same.2) (facts.3 whole good j in_new)
+-- the counter, which steps in 64 bits for the turns that are taken
+pub narrow_Gives :
+    (f : Func) (t : Turn) (r r' : Roles) (o o' : Func) (op : BinOp) (s : Size) (d q p : Reg)
+    (lhs rhs a b : Operand) (by other by' : ℕ)
+    → RoleOf f t r lhs (Role.Step a by)
+    → RoleOf f t r rhs (Role.Step b other)
+    → StrideOf op Size.S64 by other b by'
+    → Into o o' (Inst.Bin op Size.S64 q a b) q
+    → d.id ≡ t.count.id
+    → r.narrow_start ≡ Option.some p
+    → Gives o o' λ area ρ ρ'. (n : ℕ)
+        → n < len_of f t
+        → row_at f t n ≡ Inst.Bin op s d lhs rhs
+        → Yields f t r r' o.nregs n (Role.Step (Operand.Reg q) by') area ρ ρ'
+unfolding effect
+narrow_Gives f t r r' o o' op s d q p lhs rhs a b by other by' left right stride into count narrow =
+    gives_so o.nregs o.nregs o o' _ _
+      (Gives-Into o o' (Inst.Bin op Size.S64 q a b) q
+        (λ area ρ. bin op w64 (truncate w64 (operand ρ a)) (truncate w64 (operand ρ b))) into
+        λ area ρ m. refl)
+      (λ whole. omega)
+      λ whole area ρ ρ' below is n low at g H N ρ₀ setting narrowed same d' written.
+        let S = Stepping f t g H area ρ₀ in
+        let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+        let free = rw at at (Free-input f t n setting.found low plainly) in
+        let same_d : d ≡ d' = some_same d d' (sym (ap written_by at) ∙ written) in
+        let hl =
+          Holds-role f t S N area ρ₀ r n o.nregs ρ lhs (Role.Step a by) setting free.0
+            (Reads-first f t n lhs [ rhs ] low (ap inputs at)) left in
+        let hr =
+          Holds-role f t S N area ρ₀ r n o.nregs ρ rhs (Role.Step b other) setting free.1.0
+            (Reads-second f t n lhs rhs [] low (ap inputs at)) right in
+        let (steps, room, (u, held, writes, taken, (w32, v, e, inside, adds, counts))) =
+          setting.counter p narrow in
+        let here : v ≡ n =
+          one_writer f t setting.found v n e d inside low (ap written_by adds) (ap written_by at)
+            (ap (λ (x : Reg). x.id) counts ∙ sym count) in
+        let one : Inst.Bin op s d lhs rhs
+            ≡ Inst.Bin BinOp.Add Size.S32 e (Operand.Reg held) (Operand.Imm 1) =
+          sym at ∙ ap (row_at f t) (sym here) ∙ adds in
+        let (is_op, is_s, is_d, is_lhs, is_rhs) =
+          Bin-same op BinOp.Add s Size.S32 d e lhs (Operand.Reg held) rhs (Operand.Imm 1) one in
+        let unset : Free f t n held.id = rw is_lhs at free.0 in
+        let early : u < n = elim (dec_lt u n) [
+          | yes k ↦ k
+          | no k ↦ absurd (
+              true-false _ (ap (λ x. sets x held.id) writes.1 ∙ is_true _ (Passes-eqb_self held.id))
+                (unset u omega writes.0))
+        ] in
+        rw (sym same_d, is_d)
+          (counter_Holds f t S N area ρ₀ ρ ρ' n u e held p a b q.id by other by' early taken steps
+            room (Row-as f t n _ low (at ∙ one)) (rw is_lhs at hl.0) (rw is_rhs at hr.0)
+            (rw is_op at is) (rw is_op at stride))
 
-  pub take_Gives : Gives o o' λ area ρ ρ'. true ≡ true → Taking f t r o.nregs n way rs rs₂ area ρ ρ'
-  take_Gives =
-      gives_so o.nregs o.nregs o o' _ _ places.0 (λ whole. omega)
-        λ whole area ρ ρ' below placing sure w g H N ρ₀ setting good rows aimed.
-          let free = Touch-reads (Free f t n) inst x touch (
-            rw at at (
-              Free-input f t n found row
-                (rw at (touch_plain (writes_after f t n) inst x touch)))) in
-          let reads = Touch-reads (Reads f t) inst x touch (rw at at (all_read f t n row)) in
-          Aimed-more (Stepping f t g H area ρ₀) N area ρ₀ ρ ρ' below good rows aimed
-            (placing nth refl w g H N ρ₀ n setting good free reads aimed.1)
+-- what bin writes for two operands that step, at the size that size_of answers
+pub Bin-ready :
+    (f : Func) (t : Turn) (r r' : Roles) (o o' : Func) (inst : Inst) (op : BinOp) (s size : Size)
+    (d q : Reg) (lhs rhs a b : Operand) (by other by' : ℕ) (x : Role)
+    → inst ≡ Inst.Bin op s d lhs rhs
+    → x ≡ Role.Step (Operand.Reg q) by'
+    → RoleOf f t r lhs (Role.Step a by)
+    → RoleOf f t r rhs (Role.Step b other)
+    → StrideOf op size by other b by'
+    → Into o o' (Inst.Bin op size q a b) q
+    → SizeIs r t d s size
+    → Gives o o' (λ area ρ ρ'.
+      (n : ℕ) → n < len_of f t → row_at f t n ≡ inst → Yields f t r r' o.nregs n x area ρ ρ')
+      × (Whole o' → StartUnder o'.nregs x)
+Bin-ready f t r r' o o' inst op s size d q lhs rhs a b by other by' x is role left right stride into
+      (inl same) =
+    rw (is, role)
+      (Bin-Gives f t r r' o o' op s d q lhs rhs a b by other by' left right (rw same at stride)
+          (rw same at into),
+        λ whole. (into.1 whole).1)
+Bin-ready f t r r' o o' inst op s size d q lhs rhs a b by other by' x is role left right stride into
+      (inr (wide, count, p, narrow)) =
+    rw (is, role)
+      (narrow_Gives f t r r' o o' op s d q p lhs rhs a b by other by' left right (rw wide at stride)
+          (rw wide at into) count narrow,
+        λ whole. (into.1 whole).1)
 
-  -- the wider range stays near
-  Near-new :
-      (y.from ≡ x.addr.disp) ⊎ (y.from ≡ old.from)
-      → Passes (leb_by_signs y.past (pos (max_disp + 8)))
-      → nbytes ≤ 8
-      → Near y
-  Near-new from past small =
-      let was = sized.4 nth in
-      let d = x.addr.disp in
-      (elim from [ inl is ↦ rw is near.0 | inr is ↦ rw is was.0 ],
-        le_then y.from d y.past widens.from_row (
-          le_then d (d +ℤ pos nbytes) y.past
-            (Passes-leb_of_parts d (d +ℤ pos nbytes) (omega (+ℤ_parts d (pos nbytes))))
-            widens.past_row),
-        past, rw widens.same.2 was.3)
+-- A row that writes no line and does not step.
+pub none_row : (f : Func) (t : Turn) (r r' : Roles) (o : Func) (n : ℕ) (x : Role)
+    → NoStep x
+    → Gives o o (Yields f t r r' o.nregs n x) × (Whole o → StartUnder o.nregs x)
+none_row f t r r' o n x none =
+    (Gives-none o.nregs o o _ (lines_none o)
+        λ whole area ρ. Yields-none f t r r' o.nregs n x area ρ ρ none,
+      λ whole. under_none o.nregs x none)
 
-  pub sized_new :
-      (y.from ≡ x.addr.disp) ⊎ (y.from ≡ old.from)
-      → Passes (leb_by_signs y.past (pos (max_disp + 8)))
-      → nbytes ≤ 8
-      → rs₂.len ≤ 12
-      → RangesSized rs₂
-  sized_new from past small few =
-      let near_y = Near-new from past small in
-      let (has, rows, was, (rows', within, strides), every) = sized in
-      let fits : nth < 12 = omega (facts.0.0, was) in
-      let near_at : (j : ℕ) → Near (get_or rs₂.all j no_range) = λ j. elim (equal_or-not j nth) [
-        | inl is ↦ rw (is, range_nth rs₁ rs₂ n nth y put omega) near_y
-        | inr other ↦ rw (range_other rs₁ rs₂ n nth y put j other) (every j)
-      ] in
-      let of_at : (row : ℕ) → get_or rs₂.of row 0 < 12 = λ row. elim (equal_or-not row n) [
-        | inl is ↦ rw (is, of_row rs₁ rs₂ n nth y put omega) fits
-        | inr other ↦ rw (of_other rs₁ rs₂ n nth y put row other) (within row)
-      ] in
-      let len_of_lem : length rs₂.of ≡ 512 = ap length put.of ∙ length-set _ _ _ ∙ rows in
-      (ap length put.all ∙ length-set _ _ _ ∙ has, len_of_lem, few,
-        (len_of_lem, of_at, λ row. omega ((near_at (get_or rs₂.of row 0)).3)), near_at)
+-- a kept row holds one word in every turn
+kept_Yields :
+    (f : Func) (t : Turn) (r r' : Roles) (m n : ℕ) (w : Width) (d : Reg) (a : Addr) (h : Reg)
+    (area : ℕ) (ρ : Regs)
+    → KeptRow f t r n w d a h
+    → Yields f t r r' m n (Role.Step (Operand.Reg h) 0) area ρ ρ
+kept_Yields f t r r' m n w d a h area ρ row g H N ρ₀ setting narrowed role d' written =
+    let S = Stepping f t g H area ρ₀ in
+    let l = loop_of f t in
+    let same : d ≡ d' = some_same d d' (ap written_by (sym row.1) ∙ written) in
+    let (low, read, named) = setting.kept n w d a h row in
+    let fixed =
+      Fixed-kept_load l S N area ρ₀ n w d a (ρ h.id)
+        (row_at_lem f t n row.0 ∙ ap (λ (x : Inst). some (as_row (writes_after f t n) x)) row.1)
+        row.3 named read in
+    rw (← same) (Fixed-Goes l S N area ρ₀ (suc n) (ρ h.id) (Operand.Reg d) fixed, λ z. fixed)
 
-  pub take_done :
-      (y.from ≡ x.addr.disp) ⊎ (y.from ≡ old.from)
-      → Passes (leb_by_signs y.past (pos (max_disp + 8)))
-      → nbytes ≤ 8
-      → rs₂.len ≤ 12
-      → RangesSized rs₂ × Takes f t r o o' n way rs rs₂ true
-  take_done from past small few =
-      (sized_new from past small few, (take_Gives, λ sure. (Good-new, row_before, row_now)))
+-- a row that loads or stores: a lane, or a kept row
+pub accessed_row : (f : Func) (t : Turn) (r : Roles) (o : Func) (n : ℕ) (x : Role)
+    → (Whole o → KeptTo f t r o.nregs)
+    → (x ≡ Role.Lane)
+      ⊎ ((h : Reg) × (held_at r n ≡ Option.some h) × (x ≡ Role.Step (Operand.Reg h) 0))
+    → Gives o o (Yields f t r r o.nregs n x) × (Whole o → StartUnder o.nregs x)
+accessed_row f t r o n x kept (inl lane) = rw lane (none_row f t r r o n Role.Lane tt)
+accessed_row f t r o n x kept (inr (h, at, is)) =
+    rw is
+      (Gives-none o.nregs o o _ (lines_none o) λ whole area ρ.
+          let (w, d, a, row, low) = kept whole n h at in
+          kept_Yields f t r r o.nregs n w d a h area ρ row,
+        λ whole. let (w, d, a, row, low) = kept whole n h at in low)
+
+pub Calm-Marked :
+    (f : Func) (t : Turn) (r r' : Roles) (n : ℕ) (x : Role) → Calm r r' → Marked f t r r' n x
+Calm-Marked f t r r' n x calm = (calm.0, calm.2, calm.3, inl calm.1, calm.4)
+
+-- what an operand's role starts from is under m, where the row reads it
+pub role_start : (f : Func) (t : Turn) (r : Roles) (n m : ℕ) (a : Operand) (x : Role)
+    → UnderAll f r n m
+    → OfReg (λ q. q < f.nregs) a
+    → OfReg (Free f t n) a
+    → RoleOf f t r a x
+    → StartUnder m x
+role_start f t r n m (Operand.Imm c) x under below free is = subst (StartUnder m) (sym is) tt
+role_start f t r n m (Operand.Reg d) x under below free (inl (un, is)) =
+    subst (StartUnder m) (sym is) (omega under.0)
+role_start f t r n m (Operand.Reg d) x under below free (inr (u, writer, is)) =
+    let early : u < n = elim (dec_lt u n) [
+      | yes l ↦ l
+      | no g ↦ absurd (
+          true-false (writes_at f t d.id u) (writes_at_lem f t u d.id writer.2)
+            (free u omega writer.0))
+    ] in
+    subst (StartUnder m) (sym is) (under.1 u early)
+
+-- the row that moves or assumes: no line, and the role of what it reads
+pub Moved-row :
+    (f : Func) (t : Turn) (r : Roles) (o : Func) (n : ℕ) (d : Reg) (a : Operand) (x : Role)
+    → Found f t
+    → n < len_of f t
+    → row_at f t n ≡ Inst.Move d a
+    → carried_of (row_of f t n) ≡ Option.none
+    → RoleOf f t r a x
+    → (Whole o → UnderAll f r n o.nregs)
+    → Gives o o (Yields f t r r o.nregs n x) × (Whole o → StartUnder o.nregs x)
+Moved-row f t r o n d a x found low is plainly role under =
+    (Gives-none o.nregs o o _ (lines_none o)
+        λ whole area ρ. moved_Yields f t r r o.nregs n d a x area ρ low is plainly role,
+      λ whole.
+        let free = rw is at (Free-input f t n found low plainly) in
+        let below = rw is at (row-Below f t found n low).0 in
+        role_start f t r n o.nregs a x (under whole) below.0 free.0 role)
+
+pub assumed_row :
+    (f : Func) (t : Turn) (r : Roles) (o : Func) (n : ℕ) (w : Width) (d a : Reg) (x : Role)
+    → Found f t
+    → n < len_of f t
+    → row_at f t n ≡ Inst.AssumeFits w d a
+    → RoleOf f t r (Operand.Reg a) x
+    → (Whole o → UnderAll f r n o.nregs)
+    → Gives o o (Yields f t r r o.nregs n x) × (Whole o → StartUnder o.nregs x)
+assumed_row f t r o n w d a x found low is role under =
+    (Gives-none o.nregs o o _ (lines_none o)
+        λ whole area ρ. assumed_Yields f t r r o.nregs n w d a x area ρ low is role,
+      λ whole.
+        let plainly : carried_of (row_of f t n) ≡ Option.none = rw is refl in
+        let free = rw is at (Free-input f t n found low plainly) in
+        let below = rw is at (row-Below f t found n low).0 in
+        role_start f t r n o.nregs (Operand.Reg a) x (under whole) below.0 free.0 role)
+
+-- what the row's lines gave, whatever role the row ends with
+pub at_row :
+    (f : Func) (t : Turn) (o o' : Func) (n : ℕ) (P : ℕ → ℕ → Regs → Regs → Type 0)
+    (Q : ℕ → Regs → Regs → Type 0)
+    → Gives o o' (λ area ρ ρ'. (u : ℕ) → P u area ρ ρ')
+    → ((area : ℕ) (ρ ρ' : Regs) → P n area ρ ρ' → Q area ρ ρ')
+    → Gives o o' Q
+at_row f t o o' n P Q given k =
+    gives_so o.nregs o.nregs o o' _ _ given (λ whole. omega)
+      λ whole area ρ ρ' below p. k area ρ ρ' (p n)
+
+-- what row writes for an address that steps
+pub lea_ready :
+    (f : Func) (t : Turn) (r r' : Roles) (o o₁ o₂ : Func) (inst : Inst) (d q : Reg) (a : Addr)
+    (start : Operand) (by : ℕ) (x : Role) (disp : Operand)
+    → inst ≡ Inst.Lea d a
+    → x ≡ Role.Step (Operand.Reg q) by
+    → Gives o o₁ (Aiming f t r o.nregs a (Role.Step start by))
+    → Into o₁ o₂ (Inst.Bin BinOp.Add Size.S64 q start disp) q
+    → disp ≡ Operand.Imm (of_ℤ w64 a.disp)
+    → Gives o o₂ (λ area ρ ρ'.
+      (n : ℕ) → n < len_of f t → row_at f t n ≡ inst → Yields f t r r' o.nregs n x area ρ ρ')
+      × (Whole o₂ → StartUnder o₂.nregs x)
+lea_ready f t r r' o o₁ o₂ inst d q a start by x disp is role aiming into imm =
+    rw (is, role)
+      (lea_Gives f t r r' o o₁ o₂ d q a start by aiming (rw imm at into), λ whole. (into.1 whole).1)

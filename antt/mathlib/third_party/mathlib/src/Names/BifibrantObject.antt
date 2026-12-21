@@ -1,58 +1,35 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `BifibrantObject`.
+-- What the library has under `BijOn`.
 
-pub from mathlib.AlgebraicTopology.ModelCategory.Bifibrant use BifibrantObject
-pub from mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject use
-    WeakEquivalence-hom_mk_iff, coded, hom_mk, hom_mk-hom_mk, hom_mk-hom_mk_assoc, hom_mk-id,
-    hom_mk_surjective, is_cofibrant_obj_bifibrant_objects, is_cofibrant_obj_fibrant,
-    is_cofibrant_obj_ι, is_fibrant_obj_bifibrant_objects, is_fibrant_obj_cofibrant,
-    is_fibrant_obj_ι, mk, mk_surjective, ι, ι_cofibrant_object, ι_fibrant_object
-pub from mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject use
-    HoCat, congruence_hom_rel, full_ho_cat_to_ho_cat, hom_rel_iff_LeftHomotopyRel,
-    hom_rel_iff_RightHomotopyRel, inverts_iff_factors, inverts_iff_factorsᵖ,
-    is_iso_ho_cat_map_to_ho_cat, is_localization_comp_cofibrant, is_localization_comp_fibrant,
-    is_localization_comp_ι_weak_equivalences, is_localization_to_ho_cat,
-    is_localized_equivalence_cofibrant_object, is_localized_equivalence_fibrant_object,
-    is_localized_equivalence_weak_equivalences, is_stable_under_postcomp_hom_rel,
-    is_stable_under_precomp_hom_rel, to_ho_cat, to_ho_cat-map-eq, to_ho_cat-map-eq_iff,
-    to_ho_cat-obj-Surjective, ι_cofibrant_object_localizer_morphism-functor,
-    ι_fibrant_object_localizer_morphism-functor
-unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject use
-    hom_rel, localizer_morphism, strict_universal_property_fixed_target_to_ho_cat,
-    to_ho_cat_comp_ι_cofibrant_object, to_ho_cat_comp_ι_fibrant_object,
-    ι_cofibrant_object_localizer_morphism, ι_fibrant_object_localizer_morphism
-pub mod HoCat where
-  pub from mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat use
-      coded, hom_equiv_left_apply, hom_equiv_left_symm_apply, hom_equiv_right_apply,
-      hom_equiv_right_symm_apply, locally_small, ι_cofibrant_object,
-      ι_cofibrant_object-map-to_ho_cat-map, ι_cofibrant_object-obj, ι_fibrant_object,
-      ι_fibrant_object-map-to_ho_cat-map, ι_fibrant_object-obj
-  unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat use
-      hom_equiv_left, hom_equiv_right
+pub from mathlib.Data.Finset.Card.BijOn use finset_card-eq
+pub from mathlib.Data.Set.Card.BijOn use ncard-eq
+pub from mathlib.Data.Set.Finite.Basic.BijOn use Finite-iff_Finite
+pub from mathlib.Data.Set.Function.BijOn use
+    InvOn-inv_fun_on, bijective, comm, comp, comp_iff, compl, congr, empty, empty_iff_left,
+    empty_iff_leftᵖ, empty_iff_right, equiv_symm, exists, exists_extend, exists_extend_of_subset,
+    extend_domain, forall, id, image-eq, image-image, inj_on, insert, insert_iff, inter,
+    inter-MapsTo, iterate, maps_to, mk, of_Subsingleton, of_Subsingleton', of_equiv_symm, prod_map,
+    sdiff-singleton, singleton, subset-range, subset_left, subset_right, surj_on, symm, union, univ
+pub from mathlib.Data.Set.Lattice.Image.BijOn use
+    i_inter, i_inter_of_Directed, i_union, i_union_of_Directed
+pub from mathlib.Data.Set.Lattice.Indexed.BijOn use
+    i_inter-comp, i_inter_congr, i_union-comp, i_union_congr
+pub from mathlib.Data.Set.Operations use BijOn
+pub from mathlib.Data.Set.Operations.BijOn use fold, «unfold»
+pub from mathlib.GroupTheory.Perm.Basic.BijOn use Perm-inv, Perm-pow, Perm-zpow
+pub from mathlib.Logic.Equiv.PartialEquiv.BijOn use
+    to_partial_equiv-source, to_partial_equiv-target, to_partial_equiv_apply,
+    to_partial_equiv_symm_apply
+unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.BijOn use to_partial_equiv
+unfoldable pub from mathlib.Logic.Equiv.Set.BijOn use equiv
+pub from mathlib.Order.CompleteLattice.Basic.BijOn use
+    i_inf-comp, i_inf_congr, i_sup-comp, i_sup_congr
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.WeakEquivalence-hom_mk_iff,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.hom_mk-hom_mk,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.hom_mk-hom_mk_assoc,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.hom_mk-id,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat.hom_equiv_left_apply,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat.hom_equiv_left_symm_apply,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat.hom_equiv_right_apply,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.HoCat.hom_equiv_right_symm_apply,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.ι_cofibrant_object_localizer_morphism-functor,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.ι_fibrant_object_localizer_morphism-functor)
-
-pub ruleset unmarked =
-    (mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_cofibrant_obj_bifibrant_objects,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_cofibrant_obj_fibrant,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_cofibrant_obj_ι,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_fibrant_obj_bifibrant_objects,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_fibrant_obj_cofibrant,
-      mathlib.AlgebraicTopology.ModelCategory.Bifibrant.BifibrantObject.is_fibrant_obj_ι,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.is_iso_ho_cat_map_to_ho_cat,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.is_localization_comp_cofibrant,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.is_localization_comp_fibrant,
-      mathlib.AlgebraicTopology.ModelCategory.BifibrantObjectHomotopy.BifibrantObject.is_localization_comp_ι_weak_equivalences)
+pub ruleset simps = (mathlib.Data.Set.Function.BijOn.empty_iff_left,
+    mathlib.Data.Set.Function.BijOn.empty_iff_leftᵖ,
+    mathlib.Data.Set.Function.BijOn.empty_iff_right, mathlib.Data.Set.Function.BijOn.singleton,
+    mathlib.Data.Set.Function.BijOn.univ,
+    mathlib.Logic.Equiv.PartialEquiv.BijOn.to_partial_equiv_symm_apply)

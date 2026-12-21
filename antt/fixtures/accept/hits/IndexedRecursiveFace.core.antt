@@ -1,60 +1,33 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An INDEXED family with a path constructor whose faces are a point constructor applied to a
--- RECURSIVE field living at another index: `twist n v i : Vc (suc n)` with both faces `cons n v`,
--- `v : Vc n`. The dependent reading of `cons n v` is `mcons n v vᴰ` with the hypothesis `vᴰ : P n v`
--- through the motive at the FIELD's instance index `n`, while the method's path lives over index
--- `suc n`: `PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ)` (docs/kernel/eliminators.md:
--- a recursive field contributes its argument and hypothesis `(x : ⟦a⟧) → (xᴰ : aᴰ x)` with
--- `(X ē)ᴰ t = P_X ē t`; docs/kernel/hits.md "Scope": indexed HITs are in the schema). `ind`
--- states that type by hand; ι at a variable dimension by refl (the term route), and the readings
--- CACHED on the neutral elimination are checked by restriction afterward (the value route). Using the constructor's term at an
--- index other than its own is fixtures/reject/hits/PathConstructorAtWrongIndex.core.antt.
+-- An INFINITARY face: a λ over an external around a boundary term (Cavallo–Harper, CHTT Part IV
+-- Fig. 2's →-I; docs/kernel/hits.md "This stage"). `twist`'s face at i = 1 is `sup a (λ y. f (σ a y))`
+-- — the recursive function `f` reindexed along a parameter `σ` — and its dependent reading is
+-- λ read homomorphically (CH Def. 6.24): the method's endpoint is `msup a (λ y. f (σ a y)) (λ y. fᴰ
+-- (σ a y))`, the hypothesis FUNCTION applied under the binder, which `ind` states by hand. ι at a
+-- variable by refl; the face by computation.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+data W (A : Type 0) (B : A → Type 0) (σ : (a : A) → B a → B a) : Type 0 where
+  sup   : (a : A) → (f : B a → W A B σ) → W A B σ
+  twist : (a : A) → (f : B a → W A B σ) → (i : 𝕀) → W A B σ [i = 0 ↦ sup a f | i = 1 ↦ sup a (λ y. f (σ a y))]
 
-data Vc : (n : ℕ) → Type 0 where
-  nil   : Vc zero
-  cons  : (n : ℕ) → Vc n → Vc (suc n)
-  twist : (n : ℕ) → (v : Vc n) → (i : 𝕀) → Vc (suc n) [i = 0 ↦ cons n v | i = 1 ↦ cons n v]
+ind : (A : Type 0) (B : A → Type 0) (σ : (a : A) → B a → B a) (P : W A B σ → Type 0)
+    → (msup : (a : A) (f : B a → W A B σ) (fᴰ : (y : B a) → P (f y)) → P (sup a f))
+    → (mtw : (a : A) (f : B a → W A B σ) (fᴰ : (y : B a) → P (f y))
+             → PathP (i. P (twist A B σ a f i)) (msup a f fᴰ) (msup a (λ y. f (σ a y)) (λ y. fᴰ (σ a y))))
+    → (w : W A B σ) → P w
+ind = λ A B σ P msup mtw w. elim W {0} A B σ P msup mtw w
 
-ind : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) → P n v
-ind = λ P mnil mcons mtwist n v. elim Vc {0} P mnil mcons mtwist n v
+ind-twist : (A : Type 0) (B : A → Type 0) (σ : (a : A) → B a → B a) (P : W A B σ → Type 0)
+    → (msup : (a : A) (f : B a → W A B σ) (fᴰ : (y : B a) → P (f y)) → P (sup a f))
+    → (mtw : (a : A) (f : B a → W A B σ) (fᴰ : (y : B a) → P (f y))
+             → PathP (i. P (twist A B σ a f i)) (msup a f fᴰ) (msup a (λ y. f (σ a y)) (λ y. fᴰ (σ a y))))
+    → (a : A) (f : B a → W A B σ) (i : 𝕀)
+    → Path (P (twist A B σ a f i)) (ind A B σ P msup mtw (twist A B σ a f i))
+        (mtw a f (λ y. ind A B σ P msup mtw (f y)) @ i)
+ind-twist = λ A B σ P msup mtw a f (i : 𝕀). ⟨_⟩ ind A B σ P msup mtw (twist A B σ a f i)
 
-ind-twist : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀)
-    → Path (P (suc n) (twist n v i)) (ind P mnil mcons mtwist (suc n) (twist n v i))
-           (mtwist n v (ind P mnil mcons mtwist n v) @ i)
-ind-twist = λ P mnil mcons mtwist n v (i : 𝕀). ⟨_⟩ ind P mnil mcons mtwist (suc n) (twist n v i)
-
--- the VALUE route to the endpoints (fixtures/accept/hits/CachedEndpointAgreesWithFace.core.antt, here across
--- an index): the eliminator applied DIRECTLY to `twist n v i` at a variable i is a neutral path
--- application caching the faces' dependent readings; restricting it afterward under [i = ε] must give
--- `mcons n v vᴰ` with the hypothesis `vᴰ = elim … n v` taken at the field's index n
-cachedEndpoint0 : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀) (y : P (suc n) (twist n v i))
-    → Path (P (suc n) (twist n v i)) (elim Vc {0} P mnil mcons mtwist (suc n) (twist n v i)) y
-    → [i = 0] → Path (P (suc n) (cons n v)) (mcons n v (elim Vc {0} P mnil mcons mtwist n v)) y
-cachedEndpoint0 = λ P mnil mcons mtwist n v (i : 𝕀) y α. λ [i = 0]. α
-
-cachedEndpoint1 : (P : (n : ℕ) → Vc n → Type 0)
-    → (mnil : P zero nil)
-    → (mcons : (n : ℕ) (v : Vc n) (vᴰ : P n v) → P (suc n) (cons n v))
-    → (mtwist : (n : ℕ) (v : Vc n) (vᴰ : P n v) → PathP (i. P (suc n) (twist n v i)) (mcons n v vᴰ) (mcons n v vᴰ))
-    → (n : ℕ) (v : Vc n) (i : 𝕀) (y : P (suc n) (twist n v i))
-    → Path (P (suc n) (twist n v i)) (elim Vc {0} P mnil mcons mtwist (suc n) (twist n v i)) y
-    → [i = 1] → Path (P (suc n) (cons n v)) (mcons n v (elim Vc {0} P mnil mcons mtwist n v)) y
-cachedEndpoint1 = λ P mnil mcons mtwist n v (i : 𝕀) y α. λ [i = 1]. α
+face1 : (A : Type 0) (B : A → Type 0) (σ : (a : A) → B a → B a) (a : A) (f : B a → W A B σ)
+      → Path (W A B σ) (twist A B σ a f 1) (sup a (λ y. f (σ a y)))
+face1 = λ A B σ a f. ⟨_⟩ sup a (λ y. f (σ a y))

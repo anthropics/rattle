@@ -1,9 +1,10 @@
 -- expect: accept
--- theory: J9.q, J4.e, C3.1
+-- theory: J9.q, P4.e
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. It holds at α : 𝔽 for φ = ψ : 𝔽, which is
--- entailment both ways (C3): φ ∧ ψ and ψ ∧ φ.
+-- docs/kernel/theory.md, J9: equals for equals. On the right the cube is respelled, and the second
+-- dimension is equal by a hypothesis (C4).
 
-row : (A : Type 0) (f : (α : 𝔽) → A) (φ ψ : 𝔽) → Path A (f (φ ∧ ψ)) (f (ψ ∧ φ))
-row = λ A f (φ ψ : 𝔽). ⟨_⟩ f (φ ∧ ψ)
+row : (A : Type 0) (s : Ext (i j. A) []) (i j k : 𝕀) → [j = k] →
+  Path A (s @ i j) ((the (Ext (i j. A) []) s) @ i k)
+row = λ A s (i j k : 𝕀). λ [j = k]. ⟨_⟩ s @ i j

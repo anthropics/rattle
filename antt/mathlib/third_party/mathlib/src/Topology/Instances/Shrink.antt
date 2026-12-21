@@ -1,40 +1,63 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2022 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topological space structure on `Shrink X`
+-- # Topology on `SignType`
+--
+-- This file gives `SignType` the discrete topology, and proves continuity results for
+-- `SignType.sign` in an `OrderTopology`.
 
-from mathlib.Instances.Parts.Base use encodings
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
-from mathlib.Prelude.Base use Coded, El-coded, refl, ◌≡◌
-from mathlib.Topology.Defs.Basic use TopologicalSpace
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  pub from mathlib.Topology.Homeomorph.TransferInstance.Equiv use homeomorph, topological_space
+from mathlib.Basic.Sign.Defs use
+    SignType, SignType-coded, SignType-has_neg, SignType-has_one, sign-neg, sign-pos
+use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.Prelude.Base use
+    Coded, El-mere, Zero, in_eq, in_refl, or_elim, sym, 𝟘, 𝟙, -◌, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    DecidableLt, DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder,
+    LinearOrder-to_decidable_lt, OrderBot-to_bot, PartialOrder, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
+    distrib_lattice_of_linear_order, lt-or-gt_of_ne, set_of, ⊥ₒ
+from mathlib.Prelude.Topology use
+    ContinuousAt, DiscreteTopology, OrderTopology, TopologicalSpace,
+    TopologicalSpace-complete_lattice
+use mathlib.Topology.Neighborhoods.Eventually
+use mathlib.Topology.Order.Basic.IsOpen
+use mathlib.Topology.Order.Defs.DiscreteTopology
+from std.Logic use ◌≢◌
+pub mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use congr, const
+pub mod SignType where
+  pub from mathlib.Basic.Sign.Defs.SignType use sign·
 
-pub mod Shrink where
-  instance abbrev pub topological_space {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃smallX : Small {ℓ, κ} X⦄
-      → TopologicalSpace (Shrink {ℓ, κ} X)
-  topological_space X = Equiv.topological_space (Equiv.symm (equiv_shrink {ℓ, κ} X))
+pub mod SignType where
+  instance abbrev pub topological_space : TopologicalSpace SignType
+  topological_space = ⊥ₒ
 
-  -- `equiv_shrink` as a homeomorphism.
-  unfoldable pub homeomorph {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃smallX : Small {ℓ, κ} X⦄
-      → X ≃ₜ Shrink {ℓ, κ} X
-  homeomorph X = Homeomorph.symm (Equiv.homeomorph (Equiv.symm (equiv_shrink X)))
+  instance pub discrete_topology : DiscreteTopology SignType
+  discrete_topology = DiscreteTopology.mk in_refl
 
-  pub to_equiv-homeomorph {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃smallX : Small {ℓ, κ} X⦄
-      → (homeomorph {ℓ, κ} X).to_equiv
-        ≡ Equiv.symm (Equiv.homeomorph (Equiv.symm (equiv_shrink {ℓ, κ} X))).to_equiv
-  unfolding Homeomorph.symm homeomorph
-  to_equiv-homeomorph X = refl
+pub from SignType use
+    topological_space as SignType-topological_space, discrete_topology as SignType-discrete_topology
 
-pub from Shrink use topological_space as Shrink-topological_space
+pub mod ContinuousAt where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃tα : TopologicalSpace α⦄ where
+    mod _ ⦃oα : PartialOrder α⦄ ⦃dα : DecidableLt α⦄ ⦃otα : OrderTopology α⦄ {a : α} where
+      pub sign_of_pos : (h : 𝟘 < a) → ContinuousAt SignType.sign· a
+      unfolding Set ◌∈ᵖ◌
+      sign_of_pos h = congr {f = λ _. 𝟙} const (
+          rw EventuallyEq.eq_1 (
+            Eventually.nhds_iff.1
+              (∣ (set_of (𝟘 <ᵖ◌), (λ _ hx. in_eq (sym (sign-pos hx)), (IsOpen.lt' 𝟘, h))) ∣₁)))
 
--- ── rulesets
-pub ruleset simps = (Shrink.to_equiv-homeomorph)
+      pub sign_of_neg : (h : a < 𝟘) → ContinuousAt SignType.sign· a
+      unfolding Set ◌∈ᵖ◌
+      sign_of_neg h = congr {f = λ _. - 𝟙} const (
+          rw EventuallyEq.eq_1 (
+            Eventually.nhds_iff.1
+              (∣ (set_of (◌<ᵖ 𝟘), (λ _ hx. in_eq (sym (sign-neg hx)), (IsOpen.gt' 𝟘, h))) ∣₁)))
+
+    pub sign_of_ne-zero : ⦃oα : LinearOrder α⦄ ⦃otα : OrderTopology α⦄ {a : α} (h : a ≢ 𝟘)
+        → ContinuousAt SignType.sign· a
+    sign_of_ne-zero h = or_elim (lt-or-gt_of_ne h) sign_of_neg sign_of_pos

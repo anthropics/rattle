@@ -1,98 +1,115 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds whose methods a `drop` doesn't assume.
-//!
-//! A value may outlive the lifetimes in a type argument that its drop ignores or only drops. Its caller then
-//! can't show that any other method of that type is safe to call, nor one of a bound that mentions it.
-//!
-//! A trait's supplied method assumes none, so an impl's confined member can call its default.
+//! The clauses named `io`.
 
 use crate::Error;
-use crate::names::is_of_closure;
-use crate::scope::{Slot, Sort, Value};
-use crate::terms::Terms;
-use types::{DropUse, ItemRef, LangItem};
+use crate::clauses::{self, all_of};
+use crate::entry::{is_main, with_its_call};
+use crate::functions::Function;
+use crate::names::{Named, logic};
+use crate::stating::Stated;
+use crate::terms::Selection;
+use antt::Term;
 
-/// Each one's witness, after its slot.
-pub fn idle_bounds<'a>(terms: &mut Terms<'a>) -> Result<Vec<(Slot, Value<'a>)>, Error> {
-    let mut idle = Vec::new();
-    let is_supplied = terms.item.items().get().is_supplied(terms.item.id());
-    if !is_supplied && !matches!(terms.item.name(), "drop" | "drops_nothing") {
-        return Ok(idle);
-    }
-
-    let own = terms.scope.own();
-    for slot in &terms.scope.slots_of(Sort::Witness) {
-        if is_supplied {
-            idle.push((slot.clone(), terms.scope.follow(&slot.path, &own)?));
-            continue;
-        }
-
-        // A family's table has such a slot too.
-        if slot.name.as_str().ends_with("-witness")
-            && let Some(bound) = dangling_bound(terms.item, &slot.path)
-        {
-            let witness = terms.scope.follow(&slot.path, &own)?;
-            if !is_safe_to_call(terms, &witness, bound)? {
-                idle.push((slot.clone(), witness));
-            }
-        }
-    }
-    Ok(idle)
+fn events_type() -> Term {
+    let event = Term::global(
+        &base::ItemPath::root("RattleDenotation").child("Platform"),
+        "Exchange",
+    );
+    Term::global(&base::ItemPath::root("std").child("List"), "List").apply(event)
 }
 
-pub(crate) fn is_idle<'a>(terms: &mut Terms<'a>, witness: &Value<'a>) -> Result<bool, Error> {
-    for (_, other) in &idle_bounds(terms)? {
-        if other.is(witness) {
-            return Ok(true);
+impl<'w, 'a> Function<'w, 'a> {
+    /// `f-io-always T .. ghosts old now this-call x ..`. The `requires` has no `now`.
+    pub(super) fn define_io_clause(
+        &mut self,
+        stated: &mut Stated,
+        keyword: &str,
+    ) -> Result<(), Error> {
+        let mut clause = clauses::io_clause(self.written, keyword);
+        if keyword != "always" {
+            clause = logic("Both")
+                .apply(all_of(self.written, keyword)?)
+                .apply(clause);
+        }
+        self.define_with_io(stated, keyword, "as-written", clause)?;
+
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, _) = self.ghost_parameters(binders.len())?;
+        let values = self.io_binders(ghosts, keyword)?;
+        self.define_raised(stated, &format!("io-{keyword}"), binders, values);
+        Ok(())
+    }
+
+    /// `f-io-ensures-plain` and `f-io-ensures-alone`, by which a caller's goals give a lone clause its name.
+    pub(super) fn define_io_halves(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let plain = all_of(self.written, "ensures")?;
+        self.define_with_io(stated, "ensures", "plain", plain)?;
+        let alone = clauses::io_clause(self.written, "ensures");
+        self.define_with_io(stated, "ensures", "alone", alone)
+    }
+
+    fn define_with_io(
+        &mut self,
+        stated: &mut Stated,
+        keyword: &str,
+        part: &str,
+        clause: Term,
+    ) -> Result<(), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, names) = self.ghost_parameters(binders.len())?;
+        let count = binders.len();
+        let bound = |after_ghosts: usize| Term::Local(count.saturating_add(after_ghosts));
+        let (old, later, this_call) = (bound(1), bound(2), bound(3));
+        let call = bound(if keyword == "requires" { 2 } else { 3 });
+        let names = with_its_call(self.written.item.get(), names, call);
+
+        let values = self.io_binders(ghosts, keyword)?;
+
+        let with_io = if keyword == "requires" {
+            Term::let_in("io", logic("io_before").apply(old), clause)
+        } else if keyword == "always" {
+            logic("after_step")
+                .apply(old)
+                .apply(later)
+                .apply(Term::lambda("io", clause))
+        } else if is_main(self.written.item.get()) {
+            logic("at_exit_of_main")
+                .apply(later)
+                .apply(this_call)
+                .apply(Term::lambda("io", clauses::io_clause(self.written, "always")))
+                .apply(Term::lambda("io", clause))
+        } else {
+            Term::let_in("io", logic("io_after").apply(old).apply(later), clause)
+        };
+
+        let body = values.lambdas(self.members_in_scope()?.into_lets(names.into_lets(with_io)));
+        self.written.define(
+            stated,
+            self.library,
+            &format!("io-{keyword}-{part}"),
+            binders,
+            values.into_pis(Term::UniverseOfBody),
+            body,
+        );
+        Ok(())
+    }
+
+    fn io_binders(&mut self, ghosts: Named, keyword: &str) -> Result<Named, Error> {
+        let first = ghosts.with("io-old", events_type());
+        if keyword == "requires" {
+            self.value_binders(first, false)
+        } else if keyword == "always" {
+            self.value_binders(first.with("io-later", logic("Step")), false)
+        } else {
+            let name = if is_main(self.written.item.get()) {
+                "_"
+            } else {
+                "this-call"
+            };
+            let later = first.with("io-later", events_type());
+            self.parameter_binders(later.with(name, logic("AtReturn")), true)
         }
     }
-    Ok(false)
-}
-
-/// Whether it is the hidden lifetime of one of them, which only their methods need to last.
-pub(crate) fn is_lifetime_of(slot: &Slot, idle: &[(Slot, Value<'_>)]) -> bool {
-    for (witness, _) in idle {
-        if slot.sort == Sort::HiddenLifetime && slot.path == witness.path {
-            return true;
-        }
-    }
-    false
-}
-
-/// The bound that a path starts at, if it mentions what may dangle. A closure has none, since its type
-/// doesn't say which of its function's parameters its captures use.
-fn dangling_bound(item: ItemRef<'_>, path: &[u32]) -> Option<u32> {
-    let bound = *path.first()?;
-    if !item.dangling_parameters().contains(&bound) || is_of_closure(item.path()) {
-        return None;
-    }
-    Some(bound)
-}
-
-/// Whether that bound holds only for the call.
-pub(crate) fn may_dangle(item: ItemRef<'_>, path: &[u32]) -> bool {
-    matches!(dangling_bound(item, path), Some(bound) if item.bound_may_dangle(bound))
-}
-
-/// Whether the `drop` still assumes the methods of a witness that is within such a bound.
-fn is_safe_to_call<'a>(
-    terms: &mut Terms<'a>,
-    witness: &Value<'a>,
-    bound: u32,
-) -> Result<bool, Error> {
-    let (of, at) = terms.scope.bound_of(witness)?;
-    let is_drop = of.item().lang() == Some(LangItem::Drop);
-
-    Ok(match terms.item.dangling_subject(bound) {
-        Some((subject, DropUse::Drops)) => is_drop
-            && at.value(0)?.is(&terms.scope.own().value(subject as usize)?),
-        Some(_) => false,
-        // A derived one drops only its fields, and whatever that uses is live.
-        None => {
-            is_drop && !terms.item.is_of_written_drop() && !terms.item.is_beside_fields(bound)
-                || !terms.scope.mentions_dead(witness)
-        }
-    })
 }

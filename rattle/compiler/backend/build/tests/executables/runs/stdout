@@ -1,18 +1,27 @@
-cancel-whole-o3: true
-cat-whole-o3: true
-cat-separate-o3: true
-counter-whole-o3: true
-dekker-whole-o3: true
-quadratic-whole-o3: true
-queue-whole-o3: true
-queue-apart-o3: true
-queue-separate-o3: true
-queue, with only what is proved: rewritten true
-separate-whole-o3: true
-separate-apart-o3: true
-separate-baseline: true
-solve-whole-o3: true
-triples-whole-o3: true
-vec-whole-o3: true
-vec-apart-o3: true
-vec-baseline: true
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "optimized_sizes",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/build/tests/executables/corpus:program_corpus",
+        "//compiler/backend/build:backend",
+        "//compiler/backend/codegen",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/link",
+        "//compiler/backend/object",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

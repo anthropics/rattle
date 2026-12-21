@@ -2,35 +2,70 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Costly {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌
+mod Either {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mid_func.specs.Fits use Edged-of
 from Rattle.pipeline_theory.specs.Lemmas.Stages use Expanded-keeps
 use Rattle.simplify.crate.needs {𝓁} as goal
+from Rattle.simplify.specs.Bounds.Lent use Stepped
 from Rattle.simplify.specs.Lemmas.Editing.Copying use adopted
-from Rattle.simplify.specs.Lemmas.Editing.Lending use sized_same, unmoved
+from Rattle.simplify.specs.Lemmas.Editing.Lending use Stepped-then, sized_same, unmoved
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
 from std.Path use refl
 
-pub branches-costly-add_tests-loop-b-preserved :
-    goal.branches-costly-add_tests-loop-b-preserved-goal
-branches-costly-add_tests-loop-b-preserved known =
-    let b-loop = known.loop-b.invariant in
-    let b-holds = b-loop.holds in
-    let b-starts = b-loop.starts in
-    let b-stays = b-loop.stays in
-    loops.ranged_at (known.loop-b.b + 1) (first_of (grind_qf, grind usual)) (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements));
-    })
+pub branches-either-part-update-requires : goal.branches-either-part-update-requires-goal
+branches-either-part-update-requires known =
+    let K : Stepped known.args.f.old known.if-part_for.f known.args.spare.new known.if-part_for.s =
+      elim (known).if-part_for.branch [
+        | inl v11 ↦
+            rw (v11.f-is, v11.s-is)
+              (Stepped-then known.part_for.ensures.value v11.test_first.ensures.value)
+        | inr v11 ↦ rw (v11.f-is, v11.end-spare, v11.s-is) known.part_for.ensures.value
+      ] in
+    (K.kept.good.0, Edged-of _ K.kept.good.0 K.kept.good.1)
 
-pub branches-costly-cut-returns : goal.branches-costly-cut-returns-goal
-branches-costly-cut-returns known =
+pub branches-either-part-returns : goal.branches-either-part-returns-goal
+branches-either-part-returns known =
+    let K : Stepped known.args.f.old known.if-part_for.f known.args.spare.new known.if-part_for.s =
+      elim (known).if-part_for.branch [
+        | inl v11 ↦
+            rw ((simp (known.end-s, known.end-f) at (bridge.beside known.args.s.new v11.f-is)).0,
+                (simp (known.end-s, known.end-f) at (bridge.beside known.args.s.new v11.s-is)).0)
+              (Stepped-then
+                ((simp (known.end-s, known.end-f) at
+                  (bridge.beside known.args.s.new known.part_for.ensures.value)).0)
+                ((simp (known.end-s, known.end-f) at
+                  (bridge.beside known.args.s.new v11.test_first.ensures.value)).0))
+        | inr v11 ↦
+            rw ((simp (known.end-s, known.end-f) at (bridge.beside known.args.s.new v11.f-is)).0,
+                v11.end-spare,
+                (simp (known.end-s, known.end-f) at (bridge.beside known.args.s.new v11.s-is)).0)
+              ((simp (known.end-s, known.end-f) at
+                (bridge.beside known.args.s.new known.part_for.ensures.value)).0)
+      ] in
+    bridge.but known.args.s.new (
+      simp (known.end-s, known.end-f)
+        ((record {
+          kept = K.kept;
+          spare = K.spare;
+          sized =
+              sized_same _ _ refl refl refl refl refl refl refl known.update.ensures.value.1 refl
+                K.sized;
+        },
+            inr known.update.ensures.value.0),
+          refl))
+
+pub branches-either-part_checks-returns : goal.branches-either-part_checks-returns-goal
+branches-either-part_checks-returns known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+
+pub branches-either-part_ends-returns : goal.branches-either-part_ends-returns-goal
+branches-either-part_ends-returns known =
+    let F = unmoved known.args.s.old in
     let good = known.is_whole.ensures.value.1 (rw known.if-not-is_whole.is tt) in
     bridge.but known.args.spare.new (
       simp known.end-spare
@@ -45,11 +80,6 @@ branches-costly-cut-returns known =
               (simp known.end-spare at
                 (bridge.beside known.args.spare.new known.part.ensures.value.0)).0;
           sized = known.is_whole.ensures.value.0.2 (
-              sized_same _ _ refl refl refl refl refl refl refl refl refl
-                ((unmoved known.args.s.old).0.2 known.requires.2));
+              sized_same _ _ refl refl refl refl refl refl refl refl refl (F.0.2 known.requires.2));
         },
           refl))
-
-pub branches-costly-cut_heads-update-requires : goal.branches-costly-cut_heads-update-requires-goal
-branches-costly-cut_heads-update-requires known = (known.cut.ensures.value.kept.good.0,
-    Edged-of _ known.cut.ensures.value.kept.good.0 known.cut.ensures.value.kept.good.1)

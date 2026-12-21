@@ -1,189 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where to cut the needle. Of the greatest suffixes for two opposed orders, the shorter one starts
--- at a critical index, and its period tells how far a search may shift.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.crate.proofs.Sequences.TwoWay.Cases use cases_lt
-from Rattle.core.crate.proofs.Sequences.TwoWay.Suffixes use Alike, AtMost
-from Rattle.core.specs.Text.Str.TwoWay use
-    Agree, IsCritical, IsCut, IsCutPlace, IsMaxSuffix, IsPeriod, IsRepeat, IsSuffixAt
-from native.Nat use eq-or-lt_of_le, eq-zero-or-pos, le_dest
-from std.Logic use inl, inr, ◌≢◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+-- What the tactic leaves of `str::last_byte`.
+from RattleGenerated.Prelude use ThisTarget
+mod LastByte {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.crate.proofs.Sequences.Slice.ByWords.Words {𝓁} use byte_at, has_byte
+from Rattle.core.crate.proofs.Sequences.TwoWay.Mismatches use
+    agree_more, occurs_of, skips_all, skips_more
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Text.Str.TwoWay use Agree, Skips, item
+from Rattle.core.specs.Text.Bytes use IsFirstPlace, IsLastPlace, Lacks
+from native.List use length
+from std.Bool use false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
--- A suffix that begins like the greatest one is not above it at the next place.
-never_above : {lt : ℕ → ℕ → Type 0} {x : ℕ → ℕ} {m c : ℕ}
-    → ((a : ℕ) → lt a a → ⊥)
-    → IsMaxSuffix lt x m c
-    → (s t : ℕ) → s ≢ c
-    → s + t < m
-    → Alike x s c t
-    → AtMost lt (x (s + t)) (x (c + t))
-never_above irrefl greatest s t other inside alike =
-    let beaten = greatest s (omega only inside) other in
-    elim (cases_lt t beaten.at) [
-      | inl sooner ↦ inl (beaten.same t sooner)
-      | inr later ↦ elim beaten.ends [
-        | inl ended ↦ absurd (omega only (ended, later, inside))
-        | inr (_, less) ↦ elim (eq-or-lt_of_le later) [
-          | inl there ↦ inr (rw (← there) less)
-          | inr past ↦ absurd (irrefl _ (rw (alike beaten.at past) at less))
-        ]
-      ]
-    ]
+mod _ {text needle : List ℕ} {start middle last before : ℕ} (is_last : HasAt needle before last)
+    (is_before : before + 1 ≡ length needle) where
+  -- Where the needle occurs, the text has its last byte.
+  skips_ahead : (end limit : ℕ)
+      → Skips false text needle start middle
+      → Lacks text last (middle + before) limit
+      → end + before ≤ limit ⊎ length text ≤ limit
+      → middle ≤ end × end ≤ length text
+      → Skips false text needle start end
+  skips_ahead _ _ so_far lacks reaches (later, within) =
+      skips_more so_far
+        (λ k low high occurs.
+          let fits = occurs.fits in
+          lacks (k + before) (omega only low) (omega only (high, reaches, fits, is_before)) (
+            has_byte text _ (k + before) last (omega only (fits, is_before)) omega
+              (occurs.reads before (omega only is_before) ∙ byte_at needle before before is_last omega)))
+        later within
 
-mod _ (lt lt' : ℕ → ℕ → Type 0) (trans : (a b c : ℕ) → lt a b → lt b c → lt a c)
-    (irrefl : (a : ℕ) → lt a a → ⊥) (irrefl' : (a : ℕ) → lt' a a → ⊥)
-    (opposed : (a b : ℕ) → lt a b → lt' a b → ⊥) (x : ℕ → ℕ) (m c c' : ℕ) (below : c < m)
-    (greatest : IsMaxSuffix lt x m c) (greatest' : IsMaxSuffix lt' x m c') (earlier : c' ≤ c) where
-  -- A repeat of `d ≤ c` makes the suffix at `c - d` begin like the one at `c`, so it loses `d + u`
-  -- places in. Then the greatest suffix loses to the one at `c + d`, `u` places in.
-  repeat_above : (d : ℕ) → 0 < d → IsRepeat x m c d → c < d
-  repeat_above d positive repeats = elim (cases_lt c d) [
-    | inl above ↦ above
-    | inr short ↦ absurd (refute short)
-  ]
-    where
-      refute : d ≤ c → ⊥
-      refute short =
-          let (s, place) = le_dest short in
-          let beaten = greatest s (omega only (place, below)) (omega only (place, positive)) in
-          elim beaten.ends [
-            | inl ended ↦ omega only (ended, place, beaten.room)
-            | inr (_, less) ↦ elim (cases_lt beaten.at d) [
-              | inl sooner ↦
-                  let same : x (s + beaten.at) ≡ x (c + beaten.at) =
-                    repeats (s + beaten.at) (omega only (place, sooner)) (omega only place)
-                      (omega only (place, beaten.room))
-                    ∙ ap x (omega only place) in
-                  irrefl _ (rw same at less)
-              | inr later ↦
-                  let (u, split) = le_dest later in
-                  let loser : s + beaten.at ≡ c + u = omega only (place, split) in
-                  let winner : c + beaten.at ≡ c + d + u = omega only split in
-                  let loses : lt (x (c + u)) (x (c + d + u)) = rw (loser, winner) at less in
-                  let alike : Alike x (c + d) c u = λ t early.
-                    grind_qf only (beaten.same (d + t) (omega only (split, early)), place) in
-                  let next =
-                    never_above irrefl greatest (c + d) u (omega only positive)
-                      (omega only (winner, beaten.room)) alike in
-                  elim next [
-                    | inl same ↦ irrefl _ (rw same at loses)
-                    | inr wins ↦ irrefl _ (trans _ _ _ loses wins)
-                  ]
-            ]
-          ]
+  skips_back : (end low limit : ℕ)
+      → Skips true text needle start middle
+      → Lacks text last low limit
+      → low + end ≤ length text × length text ≤ limit + middle
+      → middle ≤ end
+      → Skips true text needle start end
+  skips_back _ _ _ so_far lacks reaches later =
+      skips_more so_far
+        (λ k low high occurs.
+          lacks (length text - 1 - k) (omega only (high, reaches)) (omega only (low, high, reaches)) (
+            has_byte text _ (length text - 1 - (k + 0)) last (omega only (high, reaches)) omega
+              (occurs.reads 0 (omega only is_before)
+                ∙ byte_at needle before _ is_last (omega only is_before))))
+        later (omega only reaches)
 
-  -- A repeat of `d` makes the suffix at `c' + d` read like the one at `c'` up to the cut. So the
-  -- first difference after the cut counts for both orders, and they cannot prefer the same side.
-  no_difference : (d at : ℕ)
-      → c < d
-      → IsRepeat x m c d
-      → Alike x (c + d) c at
-      → c + d + at < m
-      → lt (x (c + d + at)) (x (c + at))
-      → ⊥
-  no_difference d at above repeats after inside less =
-      let (gap, place) = le_dest earlier in
-      let alike : Alike x (c' + d) c' (gap + at) = λ t early. elim (cases_lt t gap) [
-        | inl left ↦
-            ap x (omega only)
-            ∙ sym (
-                repeats (c' + t) (omega only (place, left)) (omega only above)
-                  (omega only (place, left, inside)))
-        | inr right ↦ grind_qf only (after (t - gap) (omega only (early, right)), place, right)
-      ] in
-      let loser : c' + d + (gap + at) ≡ c + d + at = omega only place in
-      let winner : c' + (gap + at) ≡ c + at = omega only place in
-      let next =
-        never_above irrefl' greatest' (c' + d) (gap + at) (omega only above)
-          (omega only (loser, inside)) alike in
-      elim (rw (loser, winner) at next) [
-        | inl same ↦ irrefl _ (rw same at less)
-        | inr other ↦ opposed _ _ less other
-      ]
+pub str-last_byte-find-returns-in_err-place : needs.str-last_byte-find-returns-in_err-place-goal
+str-last_byte-find-returns-in_err-place it =
+    let so_far = it.loop-before.invariant in
+    let found = subst (IsFirstPlace _ _ _) it.in_err-place.is it.first_place-place.ensures.value in
+    skips_ahead it.element-needle.is omega _ _ so_far found (inr omega) (so_far.high, omega)
 
-  -- Left of the cut the repeat itself is the period. Right of it the suffix at `c + d` is beaten
-  -- only by ending first.
-  critical : IsCritical x m c
-  critical d positive repeats k inside =
-      let above = repeat_above d positive repeats in
-      elim (cases_lt k c) [
-        | inl left ↦ repeats k left (omega only above) inside
-        | inr right ↦
-            let (t, place) = le_dest right in
-            let beaten = greatest (c + d) (omega only (right, inside)) (omega only positive) in
-            elim beaten.ends [
-              | inl ended ↦ grind_qf only (beaten.same t (omega only (ended, place, inside)), place)
-              | inr (room, less) ↦
-                  absurd (no_difference d beaten.at above repeats beaten.same room less)
-            ]
-      ]
+pub str-last_byte-find-match_end-matched-requires : needs.str-last_byte-find-match_end-matched-requires-goal
+str-last_byte-find-match_end-matched-requires it =
+    let found = subst (IsFirstPlace _ _ _) it.in_ok-place.is it.first_place-place.ensures.value in
+    omega (found.0, at_bound it.args.text.now it.in_ok-place.field-0 found.1)
 
-  pub IsCutPlace_of : (per : ℕ) → IsSuffixAt lt x m c per → IsCutPlace x m c per
-  IsCutPlace_of _ suffix = record {
-    below = below;
-    critical = critical;
-    above = λ d positive period. repeat_above d positive λ k _ _ inside. period k inside;
-    positive = suffix.positive;
-    fits = suffix.fits;
-    periodic = suffix.periodic;
-    least = suffix.least;
-  }
+pub str-last_byte-find-returns-then-matched-before : needs.str-last_byte-find-returns-then-matched-before-goal
+str-last_byte-find-returns-then-matched-before it =
+    let x = item false it.args.needle.now in
+    let h = item false it.args.text.now in
+    let at = it.position.result in
+    let before = it.len-2.result - 1 in
+    let found = subst (IsFirstPlace _ _ _) it.in_ok-place.is it.first_place-place.ensures.value in
+    let low = found.0 in
+    let within = at_bound it.args.text.now it.in_ok-place.field-0 found.1 in
+    let last : Agree x h at before (before + 1) = λ k from below.
+      byte_at _ before k it.element-needle.is omega ∙ sym (byte_at _ _ (at + k) found.1 omega) in
+    (skips_ahead it.element-needle.is omega at _ it.loop-before.invariant found.2 (inl omega) (omega within),
+      occurs_of x h at (agree_more x h at it.match_end-matched.ensures.value.same last 0 _ omega omega omega)
+        (omega within))
 
-mod _ {x : ℕ → ℕ} {m c per : ℕ} (cut : IsCutPlace x m c per) where
-  -- A period of the needle is one of the part from `c` on, so it is at least `per`.
-  at_least : (d : ℕ) → 0 < d → IsPeriod x m d → per ≤ d
-  at_least d positive period = elim (cases_lt d per) [
-    | inl short ↦ absurd (cut.least d positive short λ k _ inside. period k inside)
-    | inr long ↦ long
-  ]
+pub str-last_byte-find-loop-before-preserved : needs.str-last_byte-find-loop-before-preserved-goal
+str-last_byte-find-loop-before-preserved it =
+    let found = subst (IsFirstPlace _ _ _) it.in_ok-place.is it.first_place-place.ensures.value in
+    let low = found.0 in
+    let within = at_bound it.args.text.now it.in_ok-place.field-0 found.1 in
+    let so_far =
+      skips_ahead it.element-needle.is omega it.position.result _ it.loop-before.invariant found.2 (inl omega)
+        (omega within) in
+    let differs = it.match_end-matched.ensures.value.differs it.if-matched-before.is in
+    skips_more so_far
+      (λ k from below occurs.
+        let here : k ≡ it.position.result = omega in
+        let reads = occurs.reads it.match_end-matched.result omega in differs (cc only (here, reads)))
+      omega (omega within)
 
-  -- Taking `per` from a period that ends inside the needle leaves a repeat, so a shorter period.
-  -- That stops only at `per` itself. `fuel` is any number above `d`, for the recursion to go down.
-  per_is_period : (fuel d : ℕ) → d < fuel → 0 < d → c + d < m → IsPeriod x m d → IsPeriod x m per
-  per_is_period zero _ never _ _ _ = absurd (omega only never)
-  per_is_period (suc fuel) d small positive inside period =
-      let (rest, split) = le_dest (at_least d positive period) in
-      elim (eq-zero-or-pos rest) [
-        | inl none ↦ let same : per ≡ d = omega only (split, none) in rw same period
-        | inr left_over ↦
-            let repeats : IsRepeat x m c rest = λ k left right _.
-              grind_qf only (period k, cut.periodic (k + rest) right, left, inside, split) in
-            per_is_period fuel rest (omega only (small, split, cut.positive)) left_over
-              (omega only (inside, split)) (cut.critical rest left_over repeats)
-      ]
+pub str-last_byte-find_back-returns-in_err-place : needs.str-last_byte-find_back-returns-in_err-place-goal
+str-last_byte-find_back-returns-in_err-place it =
+    let so_far = it.loop-place.invariant in
+    let found = subst (IsLastPlace _ _ _) it.in_err-place.is it.last_place-place.ensures.value in
+    skips_back it.element-needle.is omega _ 0 _ so_far found omega so_far.high
 
-  -- If `per` is no period of the needle, every period is above `c` and at least `m - c`.
-  pub long_shift :
-      (IsPeriod x m per → ⊥)
-      → (shift : ℕ) → 0 < shift
-      → shift ≤ m
-      → (m - c < shift → shift ≤ c)
-      → IsCut x m c shift 0
-  long_shift not_period _ moves fits bounded = record {
-    below = cut.below;
-    critical = cut.critical;
-    moves = moves;
-    fits = omega only fits;
-    shortest = λ d positive short period. elim (cases_lt (c + d) m) [
-      | inl inside ↦ not_period (per_is_period (suc d) d (omega only) positive inside period)
-      | inr outside ↦ grind_qf only (cut.above d positive period, bounded, short, outside)
-    ];
-    keeps = λ _ never. absurd (omega only never);
-  }
+pub str-last_byte-find_back-returns-then-place-len : needs.str-last_byte-find_back-returns-then-place-len-goal
+str-last_byte-find_back-returns-then-place-len it =
+    let found = subst (IsLastPlace _ _ _) it.in_ok-place.is it.last_place-place.ensures.value in
+    let at = length it.args.text.now - 1 - it.in_ok-place.field-0 in
+    let so_far =
+      skips_back it.element-needle.is omega at _ _ it.loop-place.invariant found.2 (omega found.0)
+        (omega found.0) in
+    skips_all so_far (omega found.0)
 
-  -- If the part left of `c` comes again after `per`, then `per` is the needle's least period.
-  pub short_shift : Agree x x per 0 c → IsCut x m c per (m - per)
-  short_shift again = record {
-    below = cut.below;
-    critical = cut.critical;
-    moves = cut.positive;
-    fits = omega only cut.fits;
-    shortest = λ d positive short other. omega only (at_least d positive other, short);
-    keeps = λ k kept. (omega only (cut.above per cut.positive period), period k (omega only kept));
-  }
-    where
-      period : IsPeriod x m per
-      period k inside = grind_qf only (again k, cut.periodic k, inside)
+pub str-last_byte-find_back-returns-then-matched-len :
+    needs.str-last_byte-find_back-returns-then-matched-len-goal
+str-last_byte-find_back-returns-then-matched-len it =
+    let x = item true it.args.needle.now in
+    let h = item true it.args.text.now in
+    let at = it.position.result in
+    let found = subst (IsLastPlace _ _ _) it.in_ok-place.is it.last_place-place.ensures.value in
+    let last : Agree x h at 0 1 = λ k _ below.
+      byte_at _ _ (length it.args.needle.now - 1 - k) it.element-needle.is omega
+      ∙ sym (byte_at _ _ (length it.args.text.now - 1 - (at + k)) found.1 (omega found.0)) in
+    (skips_back it.element-needle.is omega at _ _ it.loop-place.invariant found.2 (omega found.0)
+        (omega found.0),
+      occurs_of x h at (agree_more x h at last it.match_end-matched.ensures.value.same 0 _ omega omega omega)
+        (omega found.0))
+
+pub str-last_byte-find_back-loop-place-preserved : needs.str-last_byte-find_back-loop-place-preserved-goal
+str-last_byte-find_back-loop-place-preserved it =
+    let found = subst (IsLastPlace _ _ _) it.in_ok-place.is it.last_place-place.ensures.value in
+    let so_far =
+      skips_back it.element-needle.is omega it.position.result _ _ it.loop-place.invariant found.2
+        (omega found.0) (omega found.0) in
+    let differs = it.match_end-matched.ensures.value.differs it.if-matched-len.is in
+    skips_more so_far
+      (λ k from below occurs.
+        let here : k ≡ it.position.result = omega in
+        let reads = occurs.reads it.match_end-matched.result omega in differs (cc only (here, reads)))
+      omega (omega found.0)

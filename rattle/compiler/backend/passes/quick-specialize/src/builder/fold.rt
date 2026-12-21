@@ -1,170 +1,161 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Computes operators on constant integers and Booleans of up to 64 bits.
-//!
-//! An operation that would fault may give any value, or none.
+//! Loads and stores, and what the last store left.
 
-ghost { from Rattle.mir.specs.Meaning use binary_op_of };
 ghost {
-  from Rattle.specializer.specs.Internal.Folding use
-    IsBinary, IsCast, IsConstant, IsInteger, IsUnary, scalar_in, wrapped
+  from Rattle.specializer.specs.Internal.Building use
+    AddsNoLeaf, AddsRow, CanAppend, DoesIf, ExistsIn, HasStored, IsAccess, IsWhole, KeepsKnowledge,
+    StaysWhole, listed_in, state_of
 };
-ghost { from Rattle.specializer_rules.specs.Folding use binary_bits };
-ghost { from RattleLemmas.Options use IfSome, MatchOption };
-ghost { from std.Option use some };
+ghost { from Rattle.specializer.specs.Internal.Scoping use AppendsRow };
+ghost { from Rattle.specializer.specs.Internal.Simplifying use Seeks, SeeksFor, ShowsVariant };
+ghost { from Rattle.specializer.specs.Internal.Tables use HasFlags, instruction_of };
+ghost { from Rattle.specializer.types use code-Op as Kind };
+ghost { from Rattle.specializer_rules.specs.Moves use Assigned, IsVariantOf, Stored as IsStored };
+ghost { from RattleSpecializer.Code use reached };
 
-use mir::{BinaryOp, Mode, Operand, Ty, UnaryOp};
+use super::{Stored, UNKNOWN};
+use crate::builder::Builder;
+use crate::code::{FOLDS, Instruction, Op, REACHED, Value, instruction};
+use crate::table::NONE;
+use crate::terms::{TermId, fields};
+use stack::Stack;
 
-/// A type's bits.
-#[derive(Clone, Copy)]
-pub struct Integer {
-    ty: Ty,
-    width: u32,
-    is_signed: bool,
-}
-
-impl Integer {
-    #[never_panics]
-    pub fn of(ty: Ty) -> Option<Integer>
-        ensures { IfSome result λ it. IsInteger it × (it.ty ≡ ty) }
-    {
-        let (width, is_signed) = match ty {
-            Ty::Bool => (1, false),
-            Ty::Usize => (64, false),
-            Ty::Isize => (64, true),
-            Ty::Int(int) => (int.width(), int.is_signed()),
-            _ => return None,
-        };
-        if width <= 64 {
-            Some(Integer {
-                ty,
-                width,
-                is_signed,
-            })
+/// For a `Load`, a `VariantAt` or a `Store`.
+#[inline]
+#[never_panics]
+pub(crate) fn access<level l>(b: &mut Builder<'_>, new: Instruction) -> Value
+where
+    l >= 1,
+    logic l
+    requires { IsWhole b.old × CanAppend b.old new × IsAccess new }
+    ensures whole { StaysWhole b.old b.new [] × (¬ (new.op ≡ Kind.Store) → ExistsIn b.new result) }
+    ensures does {
+        DoesIf (HasFlags new × IsAccess new) b.old b.new (2 ^ 32) λ scene old now.
+          (new.op ≡ Kind.Store → IsStored scene old now (instruction_of new))
+          × (¬ (new.op ≡ Kind.Store) → Assigned scene old now (instruction_of new) result)
+    }
+    ensures adds { IsAccess new → AddsRow b.old b.new new result }
+    ensures appends { AppendsRow b.old b.new new result }
+    ensures no_leaf { IsAccess new → AddsNoLeaf b.old b.new }
+    ensures keeps { KeepsKnowledge b.old b.new }
+    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
+{
+    if let Op::Store = new.op {
+        let target = b.source(new.a);
+        let is_whole = matches!(target.op, Op::Storage) && target.c == new.c;
+        b.stored = if is_whole {
+            Stored {
+                storage: new.a,
+                value: new.b,
+                variant: NONE,
+            }
         } else {
-            None
-        }
-    }
-
-    #[never_panics]
-    fn mask(self) -> u64
-        ensures { IsInteger self → result ≡ 2 ^ self.width - 1 }
-    {
-        u64::MAX.wrapping_shr(64u32.wrapping_sub(self.width))
-    }
-
-    /// It is 0 for an unsigned type.
-    #[never_panics]
-    fn sign_bit(self) -> u64
-        ensures { IsInteger self → result ≡ (scalar_in self).sign }
-    {
-        if self.is_signed {
-            self.mask() ^ (self.mask() >> 1)
-        } else {
-            0
-        }
-    }
-
-    #[never_panics]
-    fn wrap(self, bits: u64) -> Operand
-        ensures { IsInteger self → result ≡ wrapped self bits }
-    {
-        Operand::Constant(self.ty, bits & self.mask())
-    }
-
-    #[never_panics]
-    pub fn unary(self, op: UnaryOp, operand: Operand) -> Option<Operand>
-        ensures { IsInteger self → IfSome result (IsUnary self op operand) }
-    {
-        let bits = bits_of(operand)?;
-        match op {
-            UnaryOp::Neg => Some(self.wrap(0u64.wrapping_sub(bits))),
-            UnaryOp::Not => Some(self.wrap(!bits)),
-            _ => None,
-        }
-    }
-
-    /// For a cast that keeps the number, or truncates it.
-    #[never_panics]
-    pub fn cast(self, to: Integer, operand: Operand) -> Option<Operand>
-        ensures { IsInteger self → IsInteger to → IfSome result (IsCast self to operand) }
-    {
-        let extended = (bits_of(operand)? ^ self.sign_bit()).wrapping_sub(self.sign_bit());
-        Some(to.wrap(extended))
-    }
-
-    #[never_panics]
-    pub fn binary(self, op: BinaryOp, left: Operand, right: Operand) -> Option<Operand>
-        ensures { IsInteger self → IfSome result (IsBinary self op left right) }
-    {
-        let b = bits_of(right)?;
-        let Some(a) = bits_of(left) else {
-            return match (op, b) {
-                (BinaryOp::Add(_) | BinaryOp::Sub(_), 0)
-                | (BinaryOp::Mul(_) | BinaryOp::Div(_), 1) => Some(left),
-                _ => None,
-            };
+            UNKNOWN
         };
-
-        // Flipping the sign bit puts signed numbers in the order of their bits.
-        let (ordered_a, ordered_b) = (a ^ self.sign_bit(), b ^ self.sign_bit());
-        let holds = match op {
-            BinaryOp::Eq => a == b,
-            BinaryOp::Ne => a != b,
-            BinaryOp::Lt => ordered_a < ordered_b,
-            BinaryOp::Le => ordered_a <= ordered_b,
-            BinaryOp::Gt => ordered_a > ordered_b,
-            BinaryOp::Ge => ordered_a >= ordered_b,
-            _ => return Some(self.wrap(self.arithmetic(op, a, b)?)),
-        };
-        Some(Operand::Constant(Ty::Bool, holds as u64))
-    }
-
-    #[never_panics]
-    fn arithmetic(self, op: BinaryOp, a: u64, b: u64) -> Option<u64>
-        ensures {
-            IsInteger self
-            → IfSome result λ bits. binary_bits (scalar_in self) (binary_op_of op) a b ≡ some bits
-        }
+    } else if b.stored.storage != NONE
+        && let Some(value) = reload(b, new)
     {
-        match op {
-            BinaryOp::Add(Mode::Strict | Mode::Wrapping) => Some(a.wrapping_add(b)),
-            BinaryOp::Sub(Mode::Strict | Mode::Wrapping) => Some(a.wrapping_sub(b)),
-            BinaryOp::Mul(Mode::Strict | Mode::Wrapping) => Some(a.wrapping_mul(b)),
-            BinaryOp::Div(_) if !self.is_signed => a.checked_div(b),
-            BinaryOp::Rem(_) if !self.is_signed => a.checked_rem(b),
-            BinaryOp::BitAnd => Some(a & b),
-            BinaryOp::BitOr => Some(a | b),
-            BinaryOp::BitXor => Some(a ^ b),
-            BinaryOp::Shl(Mode::Strict | Mode::Wrapping) => Some(a.wrapping_shl(self.amount(b)?)),
-            BinaryOp::Shr(_) if !self.is_signed => Some(a.wrapping_shr(self.amount(b)?)),
-            _ => None,
-        }
+        return value;
     }
-
-    #[never_panics]
-    fn amount(self, bits: u64) -> Option<u32>
-        ensures { IfSome result λ it. (it ≡ bits) × (bits < self.width) }
-    {
-        if bits < self.width as u64 {
-            u32::try_from(bits).ok()
-        } else {
-            None
-        }
-    }
+    b.out.push(new)
 }
 
 #[never_panics]
-fn bits_of(operand: Operand) -> Option<u64>
-    ensures {
-        MatchOption result
-          (¬ (IsConstant operand λ _. Unit))
-          λ bits. IsConstant operand λ own. own ≡ bits
-    }
+fn reload<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
+where
+    l >= 1,
+    logic l
+    requires { IsWhole b.old × HasStored b.old × ExistsIn b.old new.a }
+    ensures seeks { SeeksFor b.old b.new new result }
+    ensures whole { StaysWhole b.old b.new (listed_in result) }
 {
-    match operand {
-        Operand::Constant(_, bits) => Some(bits),
-        _ => None,
+    if let Op::Load = new.op {
+        return held_at(b, new.a, new.c, new.ty);
+    }
+    let whole = held_at(b, new.a, new.c, new.c)?;
+    Some(b.emit(instruction(Op::VariantOf, new.ty, whole, 0, 0)))
+}
+
+/// The place has the type `own`, and the value is to have `ty`. This follows the fields down to
+/// the storage, and then takes them out of the stored value.
+#[never_panics]
+fn held_at<level l>(
+    b: &mut Builder<'_>,
+    mut address: Value,
+    mut own: TermId,
+    mut ty: TermId,
+) -> Option<Value>
+where
+    l >= 1,
+    logic l
+    requires { IsWhole b.old × HasStored b.old × ExistsIn b.old address }
+    ensures seeks { Seeks b.old b.new address own ty result }
+    ensures whole { StaysWhole b.old b.new (listed_in result) }
+{
+    let mut steps = Stack::new();
+    'down: while address != b.stored.storage {
+        let step = b.source(address);
+        if !matches!(step.op, Op::Field) || step.ty != own || ty == REACHED {
+            return None;
+        }
+        if own == REACHED && !step.has(FOLDS) {
+            return None;
+        }
+        steps.push((step, ty));
+        address = step.a;
+        own = step.c;
+        ty = step.c;
+    }
+    if b.source(address).c != own {
+        return None;
+    }
+
+    let mut whole = b.stored.value;
+    'up: while let Some((step, part)) = steps.pop() {
+        if !has_variant(b, whole, step) {
+            return None;
+        }
+        whole = b.emit(instruction(Op::Extract, part, whole, step.b, 0));
+    }
+    Some(whole)
+}
+
+/// The value is known to have the variant that the step names a field of.
+#[inline]
+#[never_panics]
+fn has_variant(b: &mut Builder<'_>, whole: Value, step: Instruction) -> bool
+    requires whole { ExistsIn b.old whole }
+    requires base { ¬ (step.c ≡ reached) → step.c < length b.old.terms.nodes }
+    ensures shows { ShowsVariant b.old b.new.terms whole step result }
+    ensures rest { b.new ≡ record b.old { terms = b.new.terms } }
+{
+    variant_of(b, whole) == step.b >> 16
+        || (step.c != REACHED && fields::variant_count(&mut b.terms, step.c) == 1)
+}
+
+/// The storage of the last store, if the variant that it holds is known.
+#[inline(always)]
+#[never_panics]
+pub(crate) fn storage_with_variant(b: &Builder<'_>) -> Option<Value> {
+    if b.stored.storage == NONE {
+        return None;
+    }
+    let is_made = matches!(b.out.find(b.stored.value), Some(it) if it.op == Op::Construct);
+    (is_made || b.stored.variant != NONE).then_some(b.stored.storage)
+}
+
+#[inline]
+#[never_panics]
+pub(crate) fn variant_of(b: &Builder<'_>, value: Value) -> u32
+    requires { ExistsIn b.now value }
+    ensures { IsVariantOf (state_of b.now) value result }
+{
+    let whole = b.source(value);
+    match whole.op {
+        Op::Construct => whole.c,
+        _ if value == b.stored.value && b.stored.storage != NONE => b.stored.variant,
+        _ => NONE,
     }
 }

@@ -1,152 +1,210 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Bounds on both sides, and a few facts on rounding and on quotients.
-from Prim.Native.Nat use ℕ, ◌^◌
-use Rattle.core.specs.Numbers.Elementary.Models.Double as D
+-- Signs, zeros, infinities and NaNs.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use rat-minus, unit_float
+from Rattle.core.crate.proofs.Numbers.Elementary.Statements use Holds
+from Rattle.core.specs.Numbers.Elementary use Near64, near, signed
+from Rattle.core.specs.Numbers.Elementary.Models.Arc use sign
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use odd
 use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-from RattleFloats.Proofs.ErrorFree use Good, Good-neg, canonicalize_finite
-from RattleFloats.Proofs.FloatOps use le_iff, lt_iff
-from RattleFloats.Proofs.Held use Held, Held-of_abs, Held-power
-from RattleFloats.Proofs.Real use rat_mono, ℝ_algebra
-from RattleFloats.Proofs.Rounding use fl_error, fl_error_in_binade, reach
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+use RattleFloats.Ieee as F
+from RattleFloats.Proofs.ErrorFree use Good
+from RattleFloats.Proofs.Exact use //_pos
+from RattleFloats.Proofs.Patterns use sign_bit
+use RattleFloats.Proofs.Real as Real
+from RattleFloats.Proofs.Real use abs_le, rat_mono, rat_pos, ℝ_algebra
+from RattleFloats.Proofs.Results use RoundsWithin-of_Close
+from RattleFloats.Proofs.RoundRat use round_rat-neg, round_rat-val, round_rat_size
+from RattleFloats.Rounds use bit, real, round_rat
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
 use RattleFloats.Solve.Real as S
-from RattleFloats.Tracking use tests
-from RattleFloats.Value use IsFinite, fl, step, val
-from RattleIeee.Compare use le, lt
-from RattleIeee.Float use Float, binary64
+use RattleFloats.Value as Value
+from RattleFloats.Value use val
+from RattleIeee.Float use Float, binary64, canonicalize, down, fin, is_sign_negative, up, with_sign
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Class use fits
+from RattleSep.Proofs.Ieee.Numbers use pow_pos
+from RattleSep.Proofs.Ieee.Signs use IsSize
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 use reals.Field.CompleteField as R
 from reals.Field.CompleteField use rat, ◌≤±◌
+from reals.Field.Size use ◌≺◌
 from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌<◌, ◌≤◌
-from reals.Rational.RatFacts use inv-pos, mul-inv_of_pos
-use reals.Rational.RatLaws as Laws
-from reals.Rational.RatLaws use stable, ℚ_algebra, ≤_antisymm, ≤_dec
-from reals.Solver.Order use abs-≤, neg-≤-abs, ≤-abs
+from reals.Rational.Rat use computes, ℚ, 𝟘, ◌*◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, total
+from reals.Solver.Order use neg-≤-abs, ≤-abs
 from reals.Solver.Ring use rat-neg
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.Logic use inl, inr
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub In : ℚ → ℚ → Type 0
-In x b = (neg b ≤ x) × (x ≤ b)
+-- ---- Floats
 
-pub to_abs : (x b : ℚ) → In x b → abs x ≤ b
-to_abs x b h = abs-≤ ℚ_algebra x b h.1 (lin h.0 (reify atom) unfold follows in tt)
+pub plain_zero : (s : Bool) (e : ℤ) → T (fits binary64 (fin s 0 e)) → e ≡ pos 0
+unfolding fits
+plain_zero s (pos N.zero) _ = refl
+plain_zero s (pos (suc k)) h = let p = pow_pos k in absurd grind
+plain_zero s (negsuc k) h = let p = pow_pos k in absurd grind
 
-pub of_abs : (x b : ℚ) → abs x ≤ b → In x b
-of_abs x b h = (lin (h & neg-≤-abs ℚ_algebra x) (reify atom) unfold follows in tt,
-    lin (h & ≤-abs ℚ_algebra x) (reify atom) unfold follows in tt)
+pub Good-size : (s : Bool) (m : ℕ) (e : ℤ) → T (fits binary64 (fin s m e)) → Good (fin false m e)
+unfolding fits
+Good-size s N.zero e h = (tt, h)
+Good-size s (suc m) e h = (tt, h)
 
--- The error of rounding a number of size at most b, with room for an underflow.
-pub error : (x b : ℚ) → In x b → In (fl binary64 x - x) (1 // (2 ^ 53) * b + 1 // (2 ^ 1000))
-error x b h =
-    let e = fl_error binary64 x in
-    let a = to_abs x b h in
-    (lin (e & a) (reify atom) unfold follows in tt, lin (e & a) (reify atom) unfold follows in tt)
+pub size_nonneg : (m : ℕ) (e : ℤ) → 𝟘 ≤ val (fin false m e)
+unfolding val
+size_nonneg m e = //_nonneg _ _
 
--- Up to a power of two, it is half a step at most.
-pub error_up_to :
-    (j : ℕ) (x : ℚ) → In x (reach binary64 j) → In (fl binary64 x - x) (1 // 2 * step binary64 j)
-error_up_to j x size = elim (≤_dec (reach binary64 j) (abs x)) [
-  | inl h ↦
-      let held =
-        subst (Held binary64) (≤_antisymm _ _ h (to_abs _ _ size)) (Held-power binary64 53 j) in
-      lin (Held-of_abs binary64 x held & size) (reify atom) unfold follows in tt
-  | inr h ↦ lin (fl_error_in_binade binary64 j x h) (reify atom) unfold follows in tt
-]
+up_pos : (e : ℤ) → N.◌<◌ 0 (up e) × N.◌<◌ 0 (down e)
+up_pos (pos k) = (pow_pos k, omega)
+up_pos (negsuc k) = (omega, pow_pos (suc k))
 
-pub literals :
-    Good (lit 0x3ff0000000000000)
-    × (val (lit 0x3ff0000000000000) ≡ 𝟙)
-    × Good D.zero
-    × (val D.zero ≡ 𝟘)
-unfolding tests
-literals = ((tt, tt), ≤_antisymm _ _ tt tt, (tt, tt), ≤_antisymm _ _ tt tt)
+pub count_pos : (m : ℕ) (e : ℤ) → N.◌<◌ 0 (N.◌*◌ (suc m) (up e))
+count_pos m e = let p = (up_pos e).0 in grind
 
-pub negated : (x : Float) → Good x → Good (Ops.neg x) × (val (Ops.neg x) ≡ neg (val x))
-negated x G =
-    let it = Good-neg x G in
-    subst (λ z. Good z × (val z ≡ neg (val x))) (sym (canonicalize_finite _ it.0.0)) it
+pub size_pos : (m : ℕ) (e : ℤ) → 𝟘 < val (fin false (suc m) e)
+unfolding val
+size_pos m e = //_pos _ _ (count_pos m e) (up_pos e).1
 
-pub quotient_above : (lo y x : ℚ) → 𝟘 < x → lo * x ≤ y → lo ≤ y / x
-quotient_above lo y x P h =
-    lin (h ✕ Laws.total _ _ (inv-pos x P) & multiple lo (mul-inv_of_pos x P)) (reify atom)
-      unfold follows in tt
+pub val_signed : (s : Bool) (m : ℕ) (e : ℤ) → val (fin s m e) ≡ Value.signed s (val (fin false m e))
+unfolding val
+val_signed false m e = refl
+val_signed true m e = refl
 
-pub quotient_below : (hi y x : ℚ) → 𝟘 < x → y ≤ hi * x → y / x ≤ hi
-quotient_below hi y x P h =
-    lin (h ✕ Laws.total _ _ (inv-pos x P) & multiple hi (mul-inv_of_pos x P)) (reify atom)
-      unfold follows in tt
+pub real_signed : (s : Bool) (a : ℚ) → rat {R = ℝ} (Value.signed s a) ≡ signed s (rat a)
+real_signed false a = refl
+real_signed true a = rat-neg Real.ℝ_algebra a
 
-pub quotient_back : (y x : ℚ) → 𝟘 < x → y / x * x ≡ y
-quotient_back y x P = lin (multiple y (mul-inv_of_pos x P)) (reify atom) unfold follows in tt
+pub real-fin : (s : Bool) (m : ℕ) (e : ℤ) → real (fin s m e) ≡ signed s (real (fin false m e))
+real-fin s m e = ap rat (val_signed s m e) ∙ real_signed s _
 
-pub by_test {ℓ} : (b : Bool) (P : Bool → Type ℓ) → (T b → P true) → (¬ T b → P false) → P b
-by_test true P holds _ = holds tt
-by_test false P _ fails = fails λ it. it
+pub same_square : (s : Bool) (m : ℕ) (e : ℤ)
+    → let a = real (fin false m e) in R.◌*◌ a a ≡ rat (val (fin s m e) * val (fin s m e))
+same_square s m e = sym (Real.rat-mul _ _) ∙ ap rat (rw (val_signed s m e) (go s _))
+  where
+    go : (s : Bool) (a : ℚ) → a * a ≡ Value.signed s a * Value.signed s a
+    go false _ = refl
+    go true _ = ring (reify atom) unfold alike in tt
 
-pub rat-minus : (q : ℚ) → rat {R = ℝ} (neg q) ≡ R.neg (rat q)
-rat-minus = rat-neg ℝ_algebra
+pub sign_is : (x : Float) → Holds binary64 x → sign x ≡ unit_float (is_sign_negative x)
+unfolding sign
+sign_is x X = go _ _ (below (to_bits-lt binary64 x X)) (sign_bit x X)
+  where
+    below : {b : ℕ} → N.◌<◌ b (2 ^ 64) → N.◌<◌ (N.◌/◌ b (2 ^ 63)) 2
+    below h = omega
 
-pub rat_in : (q b : ℚ) → In q b → rat {R = ℝ} q ≤± rat b
-rat_in q b h =
-    S.lin (rat_mono _ _ h.0 & rat_mono _ _ h.1 & S.of_≡ (rat-minus b)) (reify atom)
-      unfold follows in tt
+    go : (n : ℕ) (s : Bool)
+        → N.◌<◌ n 2
+        → native.Bool.eqb n 1 ≡ s
+        → Ops.from_bits (N.◌+◌ (N.◌*◌ n (2 ^ 63)) 0x3ff0000000000000) ≡ unit_float s
+    go zero s _ e = rw (← e) refl
+    go (suc zero) s _ e = rw (← e) refl
+    go (suc (suc _)) _ h _ = absurd omega
 
-pub sized : (q b : ℚ) → abs q ≤ b → rat {R = ℝ} q ≤± rat b
-sized q b h = rat_in q b (of_abs q b h)
+pub odd_is : (x r : Float) → T (fits binary64 x) → odd x r ≡ cond (is_sign_negative x) (Ops.neg r) r
+unfolding odd
+odd_is x r X = ap (λ b. cond b (Ops.neg r) r) (sign_bit x X)
 
-abbrev pub Is : Float → ℚ → Type 0
-Is x q = Good x × (val x ≡ q)
+-- ---- Rounding
 
-pub exactly :
-    (r : Float) (q v : ℚ) → Good r × (val r ≡ fl binary64 q) → q ≡ v → Held binary64 v → Is r v
-exactly r q v it e held = (it.0, it.1 ∙ ap (fl binary64) e ∙ held)
+-- The float is the nearest to a number within a part in 2 ^ 56 of φ or of its negation.
+abbrev pub Gives : (negated : Bool) → ℝ → Float → Type 0
+Gives t φ r =
+    (q : ℚ) × (¬ (q ≡ 𝟘) → r ≡ round_rat binary64 q)
+    × R.𝟘 ≺ φ
+    × R.◌-◌ (rat q) (signed t φ) ≤± R.◌*◌ (rat (bit 56)) φ
 
-pub has_room : (q : ℚ) → In q (nat (2 ^ 1000)) → abs q ≤ nat (2 ^ 1020)
-has_room q h = to_abs _ _ (lin h (reify atom) unfold follows in tt)
+pub gives_near : (t : Bool) (φ : ℝ) (r : Float) → Gives t φ r → Near64 (near (signed t φ)) r
+gives_near t φ r (q, is, positive, close) =
+    let θ = signed t φ in
+    let facts = positive & close & (size t).0 in
+    inl (
+      RoundsWithin-of_Close binary64 56 (bit 56) θ q r
+        (is λ z.
+          (size t).1
+            (S.lin (close & S.of_≡ (ap (rat {R = ℝ}) z)) (reify atom) unfold follows in tt))
+        (abs_le _ _ (S.lin facts (reify atom) unfold follows in tt)
+          (S.lin facts (reify atom) unfold follows in tt))
+        unfold computes in tt)
+  where
+    size : (t : Bool) → R.◌≤◌ φ (R.abs (signed t φ)) × ¬ (signed t φ ≤± R.◌*◌ (rat (bit 56)) φ)
+    size false = (≤-abs ℝ_algebra φ, λ h. S.lin (h & positive) (reify atom) unfold follows in tt)
+    size true = (S.lin (neg-≤-abs ℝ_algebra (R.neg φ)) (reify atom) unfold follows in tt,
+        λ h. S.lin (h & positive) (reify atom) unfold follows in tt)
 
-abbrev pub unit : (negative : Bool) → ℚ
-unit s = cond s (neg 𝟙) 𝟙
+with_any_sign : (s t : Bool) (p : ℚ)
+    → 𝟘 < p
+    → canonicalize (with_sign s (round_rat binary64 (Value.signed t p)))
+      ≡ round_rat binary64 (Value.signed s p)
+with_any_sign s t p P =
+    rw (rounded s, rounded t) (go s t _ (round_rat_size binary64 p (total _ _ P)))
+  where
+    rounded : (s : Bool)
+        → let r = round_rat binary64 p in round_rat binary64 (Value.signed s p) ≡ cond s (F.neg r) r
+    rounded false = refl
+    rounded true = round_rat-neg binary64 p λ z. lin (z & P) (reify atom) unfold follows in tt
 
-abbrev pub unit_float : (negative : Bool) → Float
-unit_float s = cond s (lit 0xbff0000000000000) (lit 0x3ff0000000000000)
+    go : (s t : Bool) (r : Float)
+        → IsSize r
+        → canonicalize (with_sign s (cond t (F.neg r) r)) ≡ cond s (F.neg r) r
+    go false false _ IsSize.huge = refl
+    go false false _ (IsSize.sized _ _) = refl
+    go false true _ IsSize.huge = refl
+    go false true _ (IsSize.sized _ _) = refl
+    go true false _ IsSize.huge = refl
+    go true false _ (IsSize.sized _ _) = refl
+    go true true _ IsSize.huge = refl
+    go true true _ (IsSize.sized _ _) = refl
 
-pub by_limit : {A : Type 0} (P : A → Type 0) (x : Float) (limit : ℕ) {below above : A}
-    → IsFinite x
-    → IsFinite (lit limit)
-    → (val x < val (lit limit) → P below)
-    → (val (lit limit) ≤ val x → P above)
-    → P (cond (lt x (lit limit)) below above)
-by_limit P x limit {below} {above} X L less more =
-    let test = lt_iff x (lit limit) X L in
-    by_test (lt x (lit limit)) (λ b. P (cond b below above)) (λ h. less (test.0 h))
-      λ h. more (stable _ _ λ k. h (test.1 k))
+-- The sign comes last.
+pub with_sign_of : (s t : Bool) (φ : ℝ) (r : Float)
+    → Gives t φ r
+    → Near64 (near (signed s φ)) (canonicalize (with_sign s r))
+with_sign_of s t φ r (q, is, positive, close) =
+    let p = Value.signed t q in
+    let back = twice t in
+    let size =
+      (unsigned t p).0
+        (subst (λ z. R.◌-◌ (rat z) (signed t φ) ≤± R.◌*◌ (rat (bit 56)) φ) back close) in
+    let P : 𝟘 < p =
+      λ h. S.lin (rat_mono _ _ h & size & positive) (reify atom) unfold follows in tt in
+    let rounds = is (nonzero t P) ∙ ap (round_rat binary64) back in
+    gives_near s φ _ (Value.signed s p,
+      λ _. ap (λ x. canonicalize (with_sign s x)) rounds ∙ with_any_sign s t p P, positive,
+      (unsigned s p).1 size)
+  where
+    twice : (t : Bool) → q ≡ Value.signed t (Value.signed t q)
+    twice false = refl
+    twice true = ring (reify atom) unfold alike in tt
 
-pub by_least : {A : Type 0} (P : A → Type 0) (x : Float) (least : ℕ) {above below : A}
-    → IsFinite x
-    → IsFinite (lit least)
-    → (val (lit least) ≤ val x → P above)
-    → (val x < val (lit least) → P below)
-    → P (cond (le (lit least) x) above below)
-by_least P x least {above} {below} X L more less =
-    let test = le_iff (lit least) x L X in
-    by_test (le (lit least) x) (λ b. P (cond b above below)) (λ h. more (test.0 h))
-      λ h. less λ k. h (test.1 k)
+    nonzero : (t : Bool) → 𝟘 < Value.signed t q → ¬ (q ≡ 𝟘)
+    nonzero false P z = lin (P & z) (reify atom) unfold follows in tt
+    nonzero true P z = lin (P & z) (reify atom) unfold follows in tt
 
-pub by_range : {A : Type 0} (P : A → Type 0) (x : Float) (least limit : ℕ) {inside outside : A}
-    → IsFinite x × IsFinite (lit least) × IsFinite (lit limit)
-    → let Inside = val (lit least) ≤ val x × val x < val (lit limit) in
-      (Inside → P inside)
-      → (¬ Inside → P outside)
-      → P (cond (le (lit least) x && lt x (lit limit)) inside outside)
-by_range P x least limit {inside} {outside} F within beyond =
-    let test = le_iff (lit least) x F.1 F.0 in
-    by_test (le (lit least) x) (λ b. P (cond (b && lt x (lit limit)) inside outside))
-      (λ h. by_limit P x limit F.0 F.2 (λ k. within (test.0 h, k)) λ k. beyond λ both. both.1 k)
-      λ h. beyond λ both. h (test.1 both.0)
+    unsigned : (t : Bool) (p : ℚ)
+        → let Within =
+            λ (t : Bool). R.◌-◌ (rat (Value.signed t p)) (signed t φ) ≤± R.◌*◌ (rat (bit 56)) φ in
+          (Within t → Within false) × (Within false → Within t)
+    unsigned false p = (λ h. h, λ h. h)
+    unsigned true p = (λ h. S.lin (h & S.of_≡ (rat-minus p)) (reify atom) unfold follows in tt,
+        λ h. S.lin (h & S.of_≡ (rat-minus p)) (reify atom) unfold follows in tt)
+
+pub as_value : (s : Bool) (θ φ : ℝ) (r : Float)
+    → θ ≡ φ
+    → Near64 (near (signed s θ)) r
+    → Near64 (near (signed s φ)) r
+as_value s θ φ r e = subst (λ ψ. Near64 (near (signed s ψ)) r) e
+
+-- A number above 0 that is this near the angle is its own rounding.
+pub gives_itself : (φ : ℝ) (x : Float)
+    → Good x
+    → 𝟘 < val x
+    → R.◌-◌ (real x) φ ≤± R.◌*◌ (rat (bit 56)) φ
+    → Gives false φ x
+gives_itself φ x G P close = (val x, λ _. sym (round_rat-val binary64 x G.1 P),
+    S.lin (rat_pos _ P & close) (reify atom) unfold follows in tt, close)

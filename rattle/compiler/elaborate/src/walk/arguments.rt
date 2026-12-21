@@ -1,318 +1,405 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call's arguments. A `&mut` that the source left implicit is only reserved in its turn, and
-//! borrowed after the others, so that they can read the place, as in `v.push(v.len())`.
+//! Array patterns, and above all those that move out of one.
+//!
+//! No element can be moved by itself. So `core::patterns` moves each one to a hidden variable, and what
+//! is left of those is dropped when the array would have been.
 
-ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, OwesValues, Settles };
+ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
 ghost {
   from Rattle.elaborate.specs.Internal.Walking use
-    CanDeliver, Has, HasCallee, HasExpr, HasReservation, HasReservations, HasValue, IsReady, Keeps
+    Has, HasPattern, HasTy, HasTys, HasValues, IsReady, Keeps
 };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.typeck.specs.Ids use Column, HasRun };
 
-use crate::op::{Callee, Name, Op, Rvalue, Value};
+use crate::draft::Depth;
+use crate::op::{Callee, Op, Rvalue, Value};
 use crate::place::{Origin, Place, Step};
+use crate::walk::slice_patterns::Margins;
 use crate::walk::task::Task;
 use crate::walk::tasks::{Tasks, then};
-use crate::walk::{Delivery, Need, Walk};
-use crate::{Error, Flaw};
+use crate::walk::{Need, Walk, unnamed};
 use base::Span;
-use typeck::{Expr, ExprKind};
-use types::{Access, Head, LangItem};
+use typeck::{ARRAY_REST, Pattern, Run, element_index};
+use types::{Access, Head, Ty};
 
+/// An array that is being taken apart.
 #[derive(Clone, Copy)]
-struct Reservation {
-    place: Place,
-    /// Whether it is what a slice or a `dyn` pointer points to.
-    is_wide: bool,
-    /// Keeps the place reserved while it is in use.
-    holder: Place,
-    argument: Place,
-    /// Of the statement that reserves it.
-    position: usize,
-}
-
-/// What the earlier arguments of a call leave for the later ones.
-#[derive(Drop)]
-pub(crate) struct Arguments {
+struct Opened {
     span: Span,
-    reserved: Vec<Reservation>,
-}
-
-impl Arguments {
-    fn new(span: Span) -> Self
-        ensures { result.reserved ≡ [] }
-    {
-        Arguments {
-            span,
-            reserved: Vec::new(),
-        }
-    }
+    array: Place,
+    length: u64,
+    /// The index of the first element that hasn't been taken.
+    next: u64,
+    /// A `core::patterns::Left`, which has those.
+    left: Place,
 }
 
 impl<'a> Walk<'a> {
-    pub(crate) fn call_with(
+    pub(crate) fn is_array_pattern(&self, pattern: Pattern) -> bool
+        requires known { IsReady self.now × HasPattern self.now pattern }
+    {
+        self.cx.types.head(self.tree.pattern_ty(pattern)) == Head::Array
+    }
+
+    pub(crate) fn bind_array(
         &mut self,
         todo: &mut Tasks<'a>,
-        to: Delivery,
-        callee: Callee,
-        exprs: &'a [Expr],
+        pattern: Pattern,
+        elements: Run,
+        array: Place,
     )
+        requires array { Has self.old array }
         requires known {
             IsReady self.old
-            × CanDeliver self.old to
-            × HasCallee self.old callee
-            × All (HasExpr self.old) exprs.now
+            × HasPattern self.old pattern
+            × HasRun self.old.tree.now Column.subpatterns elements
         }
         requires todo { IsSettled self.old todo.old }
         ensures { Settles self.old self.new todo.new }
     {
-        let span = self.tree.span(to.expr);
-        then!(self, todo, after self.arguments(todo, Arguments::new(span), exprs), [
-            Task::FinishCall(to, callee, exprs.len())
-        ]);
-    }
-
-    /// The reserved borrows take effect after the last one.
-    pub(crate) fn arguments(&mut self, todo: &mut Tasks<'a>, mut it: Arguments, left: &'a [Expr])
-        requires it { HasReservations self.old it.reserved }
-        requires known { IsReady self.old × All (HasExpr self.old) left.now }
-        requires todo { OwesValues (length left.now) self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        for index in 0..left.len() {
-            let (expr, later) = (left[index], &left[index + 1..]);
-            let value = if let Some(inner) = self.lent_by(expr) {
-                let Some(found) = self.short_path(inner) else {
-                    return then!(self, todo, after self.place(todo, inner, Need::Write), [
-                        Task::Reserve(it, expr, later)
-                    ]);
-                };
-                self.reserve(expr, found, later, &mut it.reserved)
-            } else {
-                let is_last = it.reserved.is_empty() && self.is_used_in_place(expr, later);
-                match self.start_operand(expr, is_last) {
-                    Ok(value) => value,
-                    Err(rest) if later.is_empty() && it.reserved.is_empty() => {
-                        return self.finish_operand(todo, expr, rest);
-                    }
-                    Err(rest) => {
-                        return then!(
-                        self,
-                        todo,
-                        after self.finish_operand(todo, expr, rest),
-                        [Task::Arguments(it, later)]
-                    );
-                    }
-                }
-            };
-            todo.give_value(self, value);
+        let span = self.tree.pattern_span(pattern);
+        if self.need_of(pattern) == Need::Move || self.uses_up_elements(pattern, elements, array) {
+            return self.bind_opened(todo, span, elements, array);
         }
-
-        for &reservation in &it.reserved {
-            self.activate(it.span, reservation);
+        let all = self.tree.subpatterns(elements);
+        if names_rest(all) || self.bindings(pattern).len() > 1 && self.binds_mutably(pattern) {
+            return self.bind_slice(todo, pattern, elements, Some(first_gap(all)), array);
         }
+        self.bind_fields(todo, span, array, 0, elements);
     }
 
-    pub(crate) fn reserve_and_go_on(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        mut it: Arguments,
-        expr: Expr,
-        found: Place,
-        later: &'a [Expr],
-    )
-        requires it { HasReservations self.old it.reserved }
-        requires found { Has self.old found }
-        requires known {
-            IsReady self.old × HasExpr self.old expr × All (HasExpr self.old) later.now
-        }
-        requires todo { OwesValues (length later.now + 1) self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let value = self.reserve(expr, found, later, &mut it.reserved);
-        todo.give_value(self, value);
-        self.arguments(todo, it, later);
-    }
-
-    /// Reserves a place for as long as `later` runs. The reference is valid once a task has
-    /// finished the `Arguments`.
-    pub(super) fn reserve_during(
-        &mut self,
-        expr: Expr,
-        found: Place,
-        later: Expr,
-    ) -> (Arguments, Value)
-        requires found { Has self.old found }
-        requires known { IsReady self.old × HasExpr self.old expr × HasExpr self.old later }
-        ensures keeps { Keeps self.old self.new }
-        ensures reserved { HasReservations self.new result.0.reserved }
-        ensures has { HasValue self.new result.1 }
-    {
-        let mut it = Arguments::new(self.tree.span(expr));
-
-        // A write through a raw pointer could change where the place is, so then it is borrowed at once.
-        let may_move = matches!(self.lent_by(expr), Some(place) if self.has_raw_pointer(place));
-        let value = [later];
-        let during: &[Expr] = if may_move { &[] } else { &value };
-
-        let reference = self.reserve(expr, found, during, &mut it.reserved);
-        (it, reference)
-    }
-
-    fn lent_by(&self, argument: Expr) -> Option<Expr>
-        requires known { IsReady self.now × HasExpr self.now argument }
-        ensures typed { IfSome result (HasExpr self.now) }
-    {
-        match self.tree.kind(argument) {
-            ExprKind::Reserve(place) => Some(place),
-            ExprKind::Reborrow(pointer)
-                if self.cx.is_exclusive(self.tree.ty(argument))
-                    && !matches!(
-                        self.tree.kind(pointer),
-                        ExprKind::Elements(_) | ExprKind::Subslice(..)
-                    )
-                    && self.cx.lang_of(self.tree.ty(pointer)) != Some(LangItem::BoxDyn) => Some(
-                pointer,
-            ),
-            _ => None,
-        }
-    }
-
-    fn reserve(
-        &mut self,
-        expr: Expr,
-        found: Place,
-        later: &[Expr],
-        reserved: &mut Vec<Reservation>,
-    ) -> Value
-        requires reserved { HasReservations self.old reserved.old }
+    /// Whether each element is a linear struct that the pattern takes apart, as it would in a tuple.
+    fn uses_up_elements(&mut self, pattern: Pattern, elements: Run, array: Place) -> bool
+        requires array { Has self.old array }
         requires known {
             IsReady self.old
-            × HasExpr self.old expr
-            × Has self.old found
-            × All (HasExpr self.old) later.now
+            × HasPattern self.old pattern
+            × HasRun self.old.tree.now Column.subpatterns elements
         }
-        ensures keeps { Keeps self.old self.new }
-        ensures reserved { HasReservations self.new reserved.new }
-        ensures has { HasValue self.new result }
-    {
-        let (ty, span) = (self.tree.ty(expr), self.tree.span(expr));
-        let is_dyn = matches!(
-            self.cx.lang_of(self.ty_of(found)),
-            Some(LangItem::MutDyn | LangItem::PinDyn)
-        );
-        let mut place = self.out_of_element(span, found, is_dyn);
-        let is_wide = self.cx.access(ty).is_none();
-        let borrow = if is_wide {
-            place = self.lent_contents(span, Access::Unique, place);
-            Rvalue::Reborrow(Access::Unique, place)
-        } else {
-            self.borrow(span, Access::Unique, place)
-        };
-        if !self.may_read(later, place)
-            || self.is_behind_raw_pointer(place)
-            || !self.open.draft.is_reachable()
-        {
-            return self.computed(span, ty, borrow);
-        }
-
-        if !self.are_quiet(later) {
-            self.check_bounds(span, place);
-        }
-
-        let (holder, argument) = (self.temporary(span, ty), self.temporary(span, ty));
-        let position = self
-            .open
-            .draft
-            .append(span, Name::None, Op::Reserve(holder, place));
-        reserved.push(Reservation {
-            place,
-            is_wide,
-            holder,
-            argument,
-            position,
-        });
-        Value::Move(argument)
-    }
-
-    /// If an argument changed where the place is, the borrow stays in its turn.
-    fn activate(&mut self, span: Span, it: Reservation)
-        requires it { HasReservation self.old it }
-        requires known { IsReady self.old }
         ensures { Keeps self.old self.new }
     {
-        let rvalue = if it.is_wide {
-            Rvalue::Reborrow(Access::Unique, it.place)
-        } else {
-            Rvalue::Borrow(Access::Unique, it.place)
-        };
-        let borrow = Op::Assign(it.argument, rvalue);
-        if self.open.draft.changes_a_pointer_to(it.place, it.position)
-            || self.may_redirect(it.place, it.position)
+        let all = self.tree.subpatterns(elements);
+        let length = self.cx.matched_length(self.ty_of(array));
+        if all.is_empty()
+            || all.len() as u64 != length
+            || !self.owns(array)
+            || self.must_be_left(array)
+            || self.has_borrowing_binding(pattern)
         {
-            if !self.open.draft.replace(it.position, borrow) {
-                self.cx.flaw(span, Flaw::UnbalancedDraft);
-            }
-            if self.open.draft.awaits_since(it.position) {
-                self.cx.report(span, Error::AwaitAfterChangedReceiver);
-            }
-        } else {
-            self.push(span, Op::Mention(it.holder));
-            if !it.is_wide {
-                self.note_unpin(span, Access::Unique, it.place);
-            }
-            self.push(span, borrow);
+            return false;
         }
-    }
-
-    fn are_quiet(&self, exprs: &[Expr]) -> bool
-        requires known { IsReady self.now × All (HasExpr self.now) exprs.now }
-    {
-        for &expr in exprs {
-            if !self.is_quiet(expr) {
+        for &(_, part) in all {
+            if !self.is_linear_struct(part) || !self.takes_apart(part) {
                 return false;
             }
         }
         true
     }
 
-    fn may_read(&self, later: &[Expr], place: Place) -> bool
-        requires place { Has self.now place }
-        requires known { IsReady self.now × All (HasExpr self.now) later.now }
-    {
-        let root = self.open.draft.places().root(place);
-        for &expr in later {
-            let is_apart = match self.tree.kind(expr) {
-                ExprKind::Constant(_) => true,
-                ExprKind::Variable(variable) => match self.open.draft.variable(variable) {
-                    Some(other) => self.open.draft.places().root(other) != root,
-                    None => false,
-                },
-                _ => false,
-            };
-            if !is_apart {
-                return true;
-            }
-        }
-        false
-    }
-
-    pub(crate) fn is_behind_raw_pointer(&self, place: Place) -> bool
+    /// Whether a value that it is in, or a name for all of it, keeps it where it is.
+    fn must_be_left(&self, place: Place) -> bool
         requires place { Has self.now place }
         requires known { IsReady self.now }
     {
         let mut current = place;
         while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
-            if step == Step::Deref
-                && matches!(self.cx.types.head(self.ty_of(parent)), Head::Pointer { .. })
+            if matches!(step, Step::Payload { .. }) && !self.open.unpacked.contains(&parent)
+                || self.cx.has_hidden_fields(self.ty_of(parent))
+                || self.open.named.contains(&current)
             {
+                return true;
+            }
+            current = parent;
+        }
+        self.open.named.contains(&current)
+    }
+
+    fn bind_opened(&mut self, todo: &mut Tasks<'a>, span: Span, elements: Run, array: Place)
+        requires array { Has self.old array }
+        requires known { IsReady self.old × HasRun self.old.tree.now Column.subpatterns elements }
+        requires todo { IsSettled self.old todo.old }
+        ensures { Settles self.old self.new todo.new }
+    {
+        self.take_apart(span, elements, array);
+        then!(
+            self,
+            todo,
+            [Task::BindElements(
+                self.tree.subpatterns(elements),
+                None,
+                true
+            )]
+        );
+    }
+
+    /// A place that has what an array's `rest @ ..` is for, and only lends it.
+    pub(crate) fn shared_subarray(&mut self, array: Place, margins: Margins, rest: Pattern) -> Place
+        requires array { Has self.old array }
+        requires known { IsReady self.old × HasPattern self.old rest }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result }
+    {
+        let span = self.tree.pattern_span(rest);
+        let middle = self.shared_middle(span, array, margins);
+        self.slice_as_array(span, middle, self.tree.pattern_ty(rest))
+    }
+
+    /// A test that can't fail leaves a goal. Nothing could prove that of an element that has moved, and
+    /// the dialect wants none for any element.
+    pub(crate) fn abort_unless_provable(&mut self, span: Span, place: Place, target: Option<Depth>)
+        requires place { Has self.old place }
+        requires known { IsReady self.old }
+        ensures { Keeps self.old self.new }
+    {
+        if target.is_some() {
+            return;
+        }
+        let has_moved = self.is_in_taken_element(place);
+        self.abort_if(
+            span,
+            has_moved || self.checks_at_run_time() && self.is_in_matched_element(place),
+        );
+    }
+
+    /// Whether it is in an element that has a variable of its own.
+    pub(crate) fn is_in_taken_element(&self, place: Place) -> bool
+        requires place { Has self.now place }
+    {
+        let root = self.open.draft.places().root(place);
+        self.open.draft.is_slice_part(root)
+    }
+
+    /// For a case that can't arise, so that it leaves no goal.
+    pub(crate) fn abort_if(&mut self, span: Span, aborts: bool)
+        requires known { IsReady self.old }
+        ensures { Keeps self.old self.new }
+    {
+        if aborts {
+            let never = self.cx.types.leaf(Head::Never);
+            let nothing = self.temporary(span, never);
+            self.call_for_pattern(span, nothing, "mismatch", &[], &[]);
+        }
+    }
+
+    /// The same, where nothing else ends the path.
+    pub(crate) fn abort(&mut self, span: Span)
+        requires known { IsReady self.old }
+        ensures { Keeps self.old self.new }
+    {
+        self.abort_if(span, true);
+        self.push(span, Op::Unreachable);
+    }
+
+    fn is_in_matched_element(&self, place: Place) -> bool
+        requires place { Has self.now place }
+    {
+        let mut current = place;
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+            if matches!(step, Step::Element(_)) || self.open.draft.is_slice_part(current) {
                 return true;
             }
             current = parent;
         }
         false
     }
+
+    fn take_apart(&mut self, span: Span, elements: Run, array: Place)
+        requires array { Has self.old array }
+        requires known { IsReady self.old × HasRun self.old.tree.now Column.subpatterns elements }
+        ensures { Keeps self.old self.new }
+    {
+        let types = self.cx.children(self.ty_of(array));
+        let room = self.call_on_array(span, "room", types.as_slice(), &[]);
+        let mut it = self.open_array(span, array, room);
+        for &(index, part) in self.tree.subpatterns(elements) {
+            it = self.take_through(it, index, part);
+        }
+
+        it = self.skip_to(it, it.length);
+        self.close_array(it, room);
+    }
+
+    fn open_array(&mut self, span: Span, array: Place, room: Place) -> Opened
+        requires places { Has self.old array × Has self.old room }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result.array × Has self.new result.left }
+    {
+        let ty = self.ty_of(array);
+        let types = self.cx.children(ty);
+        let lent = self.borrowed(span, Access::Unique, room);
+        let value = self.consume(span, array);
+        let left = self.call_on_array(span, "open", types.as_slice(), &[lent, value]);
+        Opened {
+            span,
+            array,
+            length: self.cx.matched_length(ty),
+            next: 0,
+            left,
+        }
+    }
+
+    fn close_array(&mut self, it: Opened, room: Place)
+        requires places { Has self.old it.array × Has self.old it.left × Has self.old room }
+        requires known { IsReady self.old }
+        ensures { Keeps self.old self.new }
+    {
+        let ty = self.ty_of(it.array);
+        let (element, types) = (self.cx.types.child(ty, 0), self.cx.children(ty));
+        self.call_on_array(it.span, "finish", &[element], &[Value::Move(it.left)]);
+        self.call_on_array(it.span, "close", types.as_slice(), &[Value::Move(room)]);
+    }
+
+    /// Takes the elements up to the end of a subpattern's.
+    fn take_through(&mut self, it: Opened, number: u32, part: Pattern) -> Opened
+        requires it { Has self.old it.array × Has self.old it.left }
+        requires known { IsReady self.old × HasPattern self.old part }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result.array × Has self.new result.left }
+    {
+        let (before, count) = if number == ARRAY_REST {
+            (it, Some(self.cx.matched_length(self.tree.pattern_ty(part))))
+        } else {
+            (self.skip_to(it, element_index(number, it.length)), None)
+        };
+        let (taken, after) = self.take_from(before, count);
+        self.open.draft.set_slice_part(part, taken);
+        after
+    }
+
+    fn skip_to(&mut self, it: Opened, end: u64) -> Opened
+        requires it { Has self.old it.array × Has self.old it.left }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result.array × Has self.new result.left }
+    {
+        if end <= it.next {
+            return it;
+        }
+        self.take_from(it, Some(end - it.next)).1
+    }
+
+    /// Moves the next element to a hidden variable, or an array of `count` of them.
+    fn take_from(&mut self, it: Opened, count: Option<u64>) -> (Place, Opened)
+        requires it { Has self.old it.array × Has self.old it.left }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has {
+            Has self.new result.0 × Has self.new result.1.array × Has self.new result.1.left
+        }
+    {
+        let next = it.next.saturating_add(count.unwrap_or(1));
+        let pair = self.call_to_take(it, next, count);
+        let pair_ty = self.ty_of(pair);
+        let (ty, left_ty) = (
+            self.cx.types.child(pair_ty, 0),
+            self.cx.types.child(pair_ty, 1),
+        );
+
+        let (part, field) = (
+            self.declare_part(it.span, it.array, ty),
+            self.field(pair, 0, 0, ty),
+        );
+        let value = self.consume(it.span, field);
+        self.assign(it.span, part, Rvalue::Value(value));
+        let left = self.take_field(it.span, pair, 1, left_ty);
+        (part, Opened { next, left, ..it })
+    }
+
+    fn call_to_take(&mut self, it: Opened, next: u64, count: Option<u64>) -> Place
+        requires it { Has self.old it.array × Has self.old it.left }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result }
+    {
+        let element = self.cx.types.child(self.ty_of(it.array), 0);
+        let before = self
+            .cx
+            .types
+            .leaf(Head::Number(it.length.saturating_sub(it.next)));
+        let after = self
+            .cx
+            .types
+            .leaf(Head::Number(it.length.saturating_sub(next)));
+        let left = [Value::Move(it.left)];
+
+        let Some(several) = count else {
+            return self.call_on_array(it.span, "take", &[element, before, after], &left);
+        };
+        let taken = self.cx.types.leaf(Head::Number(several));
+        self.call_on_array(
+            it.span,
+            "take_several",
+            &[element, before, after, taken],
+            &left,
+        )
+    }
+
+    /// Calls a function of `core::patterns`, whose signature gives its result's type.
+    fn call_on_array(&mut self, span: Span, function: &str, types: &[Ty], values: &[Value]) -> Place
+        requires values { HasValues self.old values.now }
+        requires known { IsReady self.old × HasTys self.old types.now }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result }
+    {
+        if let Some(callee) = self.core_function(span, &["patterns"], function, types)
+            && let Callee::Item(id, _) = callee
+            && let Some(item) = self.cx.types.find(id)
+            && let Some(declared) = item.ty()
+        {
+            let signature = self.cx.instantiate_counting(item, declared, types);
+            let result = self.kept(span, self.cx.types.child(signature, 0));
+            self.push_call(span, result, callee, values);
+            return result;
+        }
+        self.temporary(span, self.cx.types.unit())
+    }
+
+    /// A hidden variable for what moves out of `whole`, which is released wherever that is.
+    pub(crate) fn declare_part(&mut self, span: Span, whole: Place, ty: Ty) -> Place
+        requires whole { Has self.old whole }
+        requires known { IsReady self.old × HasTy self.old ty }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result }
+    {
+        let root = self.open.draft.places().root(whole);
+        let mut local = unnamed(span);
+        if let Origin::Variable(owner) = self.open.draft.places().origin(root) {
+            local.is_mutable = owner.is_mutable;
+        }
+
+        let scope = self.open.draft.releaser_of(root);
+        let part = self.open.draft.declare(scope, local, ty);
+        self.open.draft.note_emptied(whole, part, scope, false);
+        part
+    }
+}
+
+fn names_rest(elements: &[(u32, Pattern)]) -> bool {
+    elements.iter().any(|it| it.0 == ARRAY_REST)
+}
+
+/// How many of these are on each side of `rest @ ..`.
+pub(crate) fn margins_of_rest(elements: &[(u32, Pattern)]) -> Margins {
+    let front = first_gap(elements) as u64;
+    Margins {
+        front,
+        back: (elements.len() as u64).saturating_sub(front.saturating_add(1)),
+    }
+}
+
+/// An array's `..` is where it is named, or else at the first index that has no pattern.
+fn first_gap(elements: &[(u32, Pattern)]) -> u32 {
+    let mut gap: u32 = 0;
+    for &(index, _) in elements {
+        if index == ARRAY_REST {
+            break;
+        }
+        if index == gap {
+            gap = gap.saturating_add(1);
+        }
+    }
+    gap
 }

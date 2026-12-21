@@ -1,447 +1,265 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One step back keeps what the tables say of lives.
+-- Branches that are kept.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
-from Rattle.flat_ir.specs.Program use IsLoop, Program, gives_value, is_label, op_at
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_machine.specs.Allocated use is_outgoing, overwrites_rdx
-from Rattle.flat_machine.specs.Live use returns_here
-from Rattle.flat_sweeping.specs.Course use Trace, left, ◌⊆◌
-from Rattle.flat_sweeping.specs.Lemmas.Rising use Rises, still_end
-from Rattle.flat_sweeping.specs.Lemmas.Steering use Leaves, left_past, nothing_past, same_left
-from Rattle.flat_sweeping.specs.Lives use
-    AreLists, AreValues, AreVariables, Ascend, Descend, IsPlaced, IsTyped, IsUser, Reads, Shares,
-    gets, is_barrier, is_firm, sets
-from Rattle.flat_sweeping.specs.Midway use IsGiven, IsOnCourse
-from Rattle.flat_sweeping.specs.Steps use Extent, Fixed, View, called, is_set
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.flat_ir.specs.Meaning use changed
+from Rattle.flat_ir.specs.Program use Program
+from Rattle.flat_ir.types use Kind, Op
+use Rattle.flat_sweeping.specs.Course
+from Rattle.flat_sweeping.specs.Course use Meets, Reaches, is_like, left, left_of, ◌⊆◌
+from Rattle.flat_sweeping.specs.Lemmas.Dropping use falls_within, live_lasts
+from Rattle.flat_sweeping.specs.Lemmas.Facing use
+    Aim, Facing, aim, here, later_needs, later_way, reaches_from_here, still_listed, still_open
+use Rattle.flat_sweeping.specs.Lemmas.Holding
+from Rattle.flat_sweeping.specs.Lemmas.Holding use Ready, enters_next, has_operands, holds, is_left
+from Rattle.flat_sweeping.specs.Lemmas.Keeping use same_slide
+from Rattle.flat_sweeping.specs.Lemmas.Marking use stretches
+from Rattle.flat_sweeping.specs.Lemmas.Naming use wanted_is_needed
+from Rattle.flat_sweeping.specs.Lemmas.Steering use at_changed, not_changed, same_left
+from Rattle.flat_sweeping.specs.Lemmas.Turning use flipped, has_turned
+from Rattle.flat_sweeping.specs.Midway use IsMidway
+from Rattle.flat_sweeping.specs.Steps use
+    Fixed, Parts, Row, View, absent, aimed, branching, goal, kept, negated, nowhere, turned
 from RattleFunction.Proofs.Blocks use by_test
-from RattleTables.Table use IsIn
-from native.Bool use eqb, ltb
-from std.Bool use false, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.Bool use eqb, leb
+from std.Bool use cond, false, true, ◌||◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub in_front :
-    {A : Type 0} (it last : A) (list : List A) → IsIn it list → IsIn it (list ++ [ last ])
-in_front _ _ [] never = absurd never
-in_front _ _ (_ ∷ _) (inl same) = inl same
-in_front it last (_ ∷ rest) (inr later) = inr (in_front it last rest later)
+mod _ {old : Program} {fixed : Fixed} {position : ℕ} {v : View} {Turns : Type 0}
+    (at : Facing old fixed position v Turns) (is_branch : (here at).kind ≡ Kind.Branch) (u : View)
+    (x c : ℕ) (ready : Ready at u (record (here at) { x = x; c = c })) (needs : Row) where
+  keeps_branch :
+      Meets old fixed
+        (left fixed (Holding.w at u _ ready needs))
+        (Holding.next at u _ ready needs)
+        u.is_float position
+      → (x < 16) × (c < 2 ^ 31) × Reaches old position c
+      → at.trace.needs (suc position) ⊆ needs × at.trace.aim c ⊆ needs
+      → needs ⊆ u.live × u.live ⊆ at.course.most position
+      → ((number : ℕ) → u.live number ≡ true → position < u.end (fixed.count + number))
+      → ((u.ops position).kind ≡ Kind.Branch)
+        × (u ≡ record u {
+          calls = v.calls;
+          divisions = v.divisions;
+          stack_slots = v.stack_slots;
+          loops = v.loops;
+        })
+      → IsMidway old fixed position (Holding.w at u _ ready needs)
+  keeps_branch meets (condition, small, reaches) (falls, follows) within lasts (kind, same) =
+      let op = here at in
+      let is_it = is_left at u _ ready needs in
+      let own = at_changed at.trace.needs position needs in
+      let loops = ap (λ (it : View). it.loops) same in
+      holds at u _ ready needs (record {
+        fate = (λ _. meets, λ never. absurd (never (at_changed at.trace.way position absent)));
+        is_tidy =
+            is_like op x c op.d refl is_it (rw is_branch (condition, small, refl))
+              (has_operands at u _ ready needs) (λ _. reaches)
+              λ never. absurd (grind_qf only (rw is_branch at never));
+        flows = record {
+          falls = λ number _ needed. inr (
+              rw own
+                (falls number (rw (later_needs at absent needs (suc position) omega) at needed)));
+          reads = λ _ never. absurd (cc only (rw (is_it, is_branch) at never));
+          follows = λ _. rw (is_it, own) follows;
+          lands = λ _ never. absurd (grind_qf only (rw (is_it, is_branch) at never));
+        };
+        is_within = within;
+        live_lasts = λ number is_live. inl (lasts number is_live);
+        loop_starts = λ _ never. absurd (cc only (never, is_branch));
+        has_started = λ _ never. absurd (cc only (rw is_branch at never));
+        set_lasts = λ _ never. absurd (cc only (rw is_branch at never));
+        has_user = λ never. absurd (cc only (rw kind at never));
+        set_has_life = λ never. absurd (cc only (never, kind));
+        calls = inl (ap (λ (it : View). it.calls) same, rw is_branch refl);
+        divisions = inl (ap (λ (it : View). it.divisions) same, rw is_branch refl);
+        stack_slots =
+            let slots = ap (λ (it : View). it.stack_slots) same in
+            (omega only slots, omega only (slots, at.lists.few_slots),
+              λ never. absurd (cc only (rw is_branch at never)));
+        ascend = rw loops at.lists.ascend;
+        are_open = rw loops (still_open at (rw is_branch (cc only)));
+        has_open = rw loops (still_listed at (rw is_branch (cc only)));
+      })
 
-pub at_back : {A : Type 0} (last : A) (list : List A) → IsIn last (list ++ [ last ])
-at_back _ [] = inl refl
-at_back last (_ ∷ rest) = inr (at_back last rest)
+mod _ {old : Program} {fixed : Fixed} {position : ℕ} {v : View} (at : Facing old fixed position v ⊥)
+    (way : at.trace.way (suc position) ≡ cond v.at.is_dead nowhere v.at.ahead)
+    (parts : Parts fixed position (here at) v) where
+  abbrev op : Op
+  op = here at
 
-pub in_either : {A : Type 0} (it last : A) (list : List A)
-    → IsIn it (list ++ [ last ])
-    → IsIn it list ⊎ (it ≡ last)
-in_either _ _ [] (inl same) = inr same
-in_either _ _ [] (inr never) = absurd never
-in_either _ _ (_ ∷ _) (inl same) = inl (inl same)
-in_either it last (_ ∷ rest) (inr later) = elim (in_either it last rest later) [
-  | inl found ↦ inl (inr found)
-  | inr same ↦ inr same
-]
+  abbrev to : ℕ
+  to = goal fixed position op v
 
-descends_to : (last : ℕ) (list : List ℕ)
-    → Descend list
-    → ((it : ℕ) → IsIn it list → last < it)
-    → Descend (list ++ [ last ])
-descends_to _ [] _ _ = tt
-descends_to _ [ first ] _ above = (above first (inl refl), tt)
-descends_to last (_ ∷ second ∷ rest) (order, descend) above =
-    (order, descends_to last (second ∷ rest) descend λ it found. above it (inr found))
+  abbrev u : View
+  u = aimed fixed position op v
 
-abbrev pub MayAdd : (position : ℕ) (before after : List ℕ) (Adds Skips : Type 0) → Type 0
-MayAdd position before after Adds Skips =
-    ((after ≡ before) × Skips) ⊎ ((after ≡ before ++ [ position ]) × Adds)
+  is_branch : op.kind ≡ Kind.Branch
+  is_branch = parts.0.0
 
-abbrev pub MayCall : (position : ℕ) (v w : View) (Adds Skips : Type 0) → Type 0
-MayCall position v w Adds Skips =
-    ((w.calls ≡ v.calls) × Skips) ⊎ ((w.calls ≡ called v position) × Adds)
+  it : Aim at
+  it = aim at (rw is_branch refl)
 
-mod _ {old : Program} {fixed : Fixed} (given : IsGiven old fixed) {position : ℕ} {v w : View}
-    {it next : Trace} (was : IsOnCourse old fixed (suc position) v it)
-    (place : (0 < position) × (position < fixed.count))
-    (leaves : Leaves given position v w it next) where
-  pub record Ages : Type 0 where
-    pub rises : Rises old fixed.count position (left fixed w) v.end w.end
-    pub starts : (number : ℕ) → (w.start number ≡ v.start number) ⊎ (w.start number ≡ position)
-    pub next_sets :
-        (number : ℕ) → (w.next_set number ≡ v.next_set number) ⊎ (w.next_set number ≡ position)
-    pub shared : (value : ℕ) → ¬ (value ≡ position) → w.shared value ≡ v.shared value
-    pub registers : (value : ℕ)
-        → value < fixed.count
-        → (w.register value ≡ v.register value)
-          ⊎ (value ≡ 0)
-          ⊎ ((value < position) × (position ≤ w.end value))
-    pub floats : (number : ℕ)
-        → IsTyped old fixed (suc position) v it number
-        → w.is_float number ≡ v.is_float number
-    pub live_lasts : (number : ℕ)
-        → w.live number ≡ true
-        → (position < w.end (fixed.count + number))
-          ⊎ ((position ≡ w.end (fixed.count + number)) × (is_firm (left fixed w position) ≡ true))
-    pub is_live : next.needs position ⊆ w.live
-    pub saves_live :
-        (label : ℕ) → is_label label (op_at old position) ≡ true → w.rows label ⊆ w.live
-    pub loop_starts : (number : ℕ)
-        → (op_at old position).kind ≡ Kind.Loop
-        → next.needs position number ≡ true
-        → w.start number ≤ position
-    pub has_started : (number : ℕ)
-        → sets number (left fixed w position) || gets number (left fixed w position) ≡ true
-        → w.start number ≤ position
-    pub set_lasts : (number : ℕ)
-        → sets number (left fixed w position) ≡ true
-        → (position < w.end (fixed.count + number)) × (w.next_set number ≤ position)
-    pub has_user :
-        is_set (w.ops position).kind ≡ true
-        → (number : ℕ) × IsUser old fixed position w next position number
-    pub reads_last : (value : ℕ) → Reads (left fixed w position) value → position ≤ w.end value
-    pub outlasts :
-        gives_value (left fixed w position).kind ≡ true
-        → (position < w.end position) ⊎ ((w.end position ≤ position) × (w.register position ≡ 255))
-    pub shares :
-        (w.shared position ≡ 0)
-        ⊎ ((number : ℕ) × (w.shared position ≡ fixed.count + number)
-            × Shares old fixed position w next position number
-            × (gets number (left fixed w position) ≡ false → w.next_set number ≤ position))
+  condition : op.x < 16
+  condition = grind_qf only (rw is_branch at (at.given.is_shaped.are_valid position at.place.0))
 
-  mod _ (ages : Ages) (variables : AreVariables old fixed (suc position) v it) {Turns : Type 0}
-      (values : AreValues old fixed (suc position) v it Turns) where
-    same : (other : ℕ) → suc position ≤ other → left fixed w other ≡ left fixed v other
-    same = same_left given was place leaves
+  is_live :
+      (number : ℕ) → (v.rows op.c number ≡ true) ⊎ (v.live number ≡ true) → u.live number ≡ true
+  is_live _ found = rw is_branch (grind_qf only found)
 
-    longer : (life : ℕ) → v.end life ≤ w.end life
-    longer life = omega only (ages.rises.each life)
+  is_within : u.live ⊆ at.course.most position
+  is_within number found = by_test (v.rows op.c number) (it.is_within number) λ elsewhere.
+      falls_within at way (rw is_branch refl) (rw is_branch (cc only)) number
+        (grind_qf only (found, elsewhere))
 
-    sooner : (number : ℕ) → w.start number ≤ v.start number
-    sooner number = omega only (ages.starts number, variables.starts number)
+  lasts : (number : ℕ) → u.live number ≡ true → position < u.end (fixed.count + number)
+  lasts number found = elim it.which [
+    | inl (behind, _, _, _) ↦
+        let index : fixed.count + number - fixed.count ≡ number = omega only in
+        rw (behind, index, found) (grind_qf only)
+    | inr (ahead, later) ↦ rw ahead (
+        by_test (v.rows op.c number) (later number)
+          λ elsewhere. live_lasts at way number (grind_qf only (found, elsewhere)))
+  ]
 
-    either_place : (Holds : ℕ → Type 0) (other : ℕ)
-        → position ≤ other
-        → Holds position
-        → (suc position ≤ other → Holds other)
-        → Holds other
-    either_place Holds other later here there =
-        by_test (eqb other position)
-          (λ equal. let is_it : other ≡ position = grind_qf only equal in rw is_it here)
-          λ apart. there (grind_qf only (later, apart))
+  own_end : u.end position ≡ v.end position
+  own_end =
+      let value : leb fixed.count position ≡ false = grind_qf only at.place.1 in
+      by_test (eqb (v.alias op.c) absent) (λ behind. rw (behind, value) refl) λ ahead. rw ahead refl
 
-    pub still_typed : (number : ℕ)
-        → IsTyped old fixed (suc position) v it number
-        → IsTyped old fixed position w next number
-    still_typed number typed =
-        let (variable, is_number, numbered, side) = typed in
-        (variable, is_number, numbered, ages.floats number typed ∙ side)
+  is_final : (x c end : ℕ)
+      → eqb end 0 ≡ false
+      → left_of fixed position end (changed v.ops position (record op { x = x; c = c }) position)
+        ≡ record op { x = x; c = c }
+  is_final x c _ used =
+      rw (at_changed v.ops position (record op { x = x; c = c }), is_branch, used) refl
 
-    was_placed : (number value : ℕ)
-        → suc position ≤ value
-        → IsPlaced old fixed position w next number value
-        → IsPlaced old fixed (suc position) v it number value
-    was_placed _ value later placed =
-        rw (ages.shared value (omega only later), same value later) at placed
+  pub branches : (life : ℕ)
+      → IsMidway old fixed position
+          (kept fixed position op (branching fixed position op u to) (v.end position) life)
+  branches life =
+      let mid = branching fixed position op u to in
+      let own = at_changed v.ops position (record op { c = to }) in
+      let (reaches, small, aims) = it.if_found parts.1 in
+      let needs : Row = λ number. at.trace.aim to number || at.trace.needs (suc position) number in
+      let ready : Ready at mid (record op { c = to }) = record {
+        same = refl;
+        life = life;
+        lives_on = λ never. absurd (cc only (rw is_branch at never));
+        turns = λ never. absurd never;
+        ops = λ other apart. not_changed v.ops position _ other apart;
+        keeps_op = inr (inr is_branch);
+        is_final = is_final op.x to;
+        is_like_it = refl;
+        operands = (rw own refl, rw is_branch refl);
+        is_firm = λ _. (rw is_branch refl, refl);
+        is_solid = λ _. rw is_branch refl;
+        has_code = (rw is_branch refl, rw is_branch (cc only), rw (own, is_branch) (cc only));
+        rises = λ new is_it. stretches at new _ u.live (rw (is_it, is_branch) refl);
+        own_end = own_end;
+        starts = λ _. grind_qf only;
+        next_sets = λ _. inl refl;
+        registers = λ _. inl refl;
+        floats = λ _ _. refl;
+      } in
+      let new = left fixed (Holding.w at mid _ ready needs) in
+      keeps_branch at is_branch mid op.x to ready needs
+        (Course.branches op to refl is_branch (it.goes _ new (later_way at absent needs), parts.1)
+          (is_left at mid _ ready needs, has_operands at mid _ ready needs)
+          (enters_next at mid _ ready needs way)
+          (rw (at_changed at.trace.needs position needs) (λ _ found. rw found refl,
+            λ number found. grind_qf only (wanted_is_needed at way new absent needs number found))))
+        (condition, small, reaches) (λ _ found. grind_qf only found, λ _ found. rw found refl)
+        (λ number found. is_live number (
+            by_test (at.trace.aim to number) (λ aimed_at. inl (aims number aimed_at))
+              λ other. inr (at.course.is_within.0 number (grind_qf only (found, other)))),
+          is_within)
+        lasts (rw own is_branch, refl)
 
-    still_user : (user number : ℕ)
-        → suc position ≤ user
-        → IsUser old fixed (suc position) v it user number
-        → IsUser old fixed position w next user number
-    still_user user number later found =
-        let same_op = leaves.ops user (omega only later) in
-        record {
-          is_user = rw (same user later, same_op) found.is_user;
-          same_operand = rw (same user later, same_op) found.same_operand;
-          is_typed = still_typed number found.is_typed;
-          until_set = λ other after.
-              rw (same_op, same other (omega only (after, later))) (found.until_set other after);
-          until_placed = λ other after placed. rw same_op (
-              found.until_placed other after
-                (was_placed number other (omega only (after, later)) placed));
-        }
-
-    pub still_variables : AreVariables old fixed position w next
-    still_variables = record {
-      live_lasts = ages.live_lasts;
-      rows_last = λ label other number later (kind, own).
-          let is_it : is_label label (op_at old other) ≡ true = rw kind (grind_qf only own) in
-          either_place
-            (λ at.
-              is_label label (op_at old at) ≡ true
-              → w.rows label number ≡ true
-              → at ≤ w.end (fixed.count + number))
-            other later
-            (λ here is_live.
-              omega only (ages.live_lasts number (ages.saves_live label here number is_live)))
-            (λ after there is_live.
-              let apart : ¬ (is_label label (op_at old position) ≡ true) = λ here.
-                omega only
-                  (after, given.is_shaped.binds_once label other position (inl there) (inl here)) in
-              omega only (longer (fixed.count + number),
-                variables.rows_last label other number after (kind, own)
-                  (rw (leaves.labels label apart).1 at is_live)))
-            is_it;
-      needs_last = λ other number later.
-          either_place (λ at. next.needs at number ≡ true → at ≤ w.end (fixed.count + number)) other
-            later (λ needed. omega only (ages.live_lasts number (ages.is_live number needed)))
-            λ after needed. omega only (longer (fixed.count + number),
-              variables.needs_last other number after (rw (leaves.needs other after) at needed));
-      loops_start = λ other number later.
-          either_place
-            (λ at.
-              (op_at old at).kind ≡ Kind.Loop → next.needs at number ≡ true → w.start number ≤ at)
-            other later (ages.loop_starts number)
-            λ after kind needed. omega only (sooner number,
-              variables.loops_start other number after kind
-                (rw (leaves.needs other after) at needed));
-      starts = λ number. omega only (ages.starts number, variables.starts number);
-      have_started = λ other number later.
-          either_place
-            (λ at.
-              sets number (left fixed w at) || gets number (left fixed w at) ≡ true
-              → w.start number ≤ at)
-            other later (ages.has_started number)
-            λ after named. omega only (sooner number,
-              variables.have_started other number after (rw (same other after) at named));
-      sets_last = λ other number later.
-          either_place
-            (λ at.
-              sets number (left fixed w at) ≡ true
-              → (at < w.end (fixed.count + number)) × (w.next_set number ≤ at))
-            other later (ages.set_lasts number)
-            λ after is_set. omega only (longer (fixed.count + number), ages.next_sets number, after,
-              variables.sets_last other number after (rw (same other after) at is_set));
-      placed_late = λ other number later.
-          either_place (λ at. IsPlaced old fixed position w next number at → w.next_set number ≤ at)
-            other later
-            (λ (is_shared, no_get). elim ages.shares [
-              | inl unshared ↦ absurd (omega only (unshared, is_shared, place))
-              | inr (own, mine, _, late) ↦
-                  let equal : own ≡ number = omega only (mine, is_shared) in
-                  rw (← equal) (late (rw equal no_get))
-            ])
-            λ after placed. omega only (ages.next_sets number, after,
-              variables.placed_late other number after (was_placed number other after placed));
-      has_user = λ user later.
-          either_place
-            (λ at.
-              is_set (w.ops at).kind ≡ true
-              → (number : ℕ) × IsUser old fixed position w next at number)
-            user later ages.has_user
-            λ after is_it.
-              let (number, found) =
-                variables.has_user user after (rw (leaves.ops user (omega only after)) at is_it) in
-              (number, still_user user number after found);
-    }
-
-    still_shares : (value number : ℕ)
-        → Shares old fixed (suc position) v it value number
-        → Shares old fixed position w next value number
-    still_shares value number shares =
-        let (later, inside) = shares.is_done in
-        let same_end = leaves.later_ends value (later, inside) in
-        record {
-          is_done = (omega only later, inside);
-          is_value = rw (same value later) shares.is_value;
-          is_typed = (still_typed number shares.is_typed.0,
-              rw (same value later, ages.floats number shares.is_typed.0) shares.is_typed.1);
-          is_inside =
-              omega only (shares.is_inside, same_end, sooner number, longer (fixed.count + number));
-          until_set = λ at after.
-              rw (same at (omega only (later, after)), same_end) (shares.until_set at after);
-          until_placed = λ at after placed. rw same_end (
-              shares.until_placed at after
-                (was_placed number at (omega only (later, after)) placed));
-          how = elim shares.how [
-            | inl is_get ↦ inl (rw (same value later) is_get)
-            | inr is_free ↦ inr (rw (leaves.needs (suc value) (omega only later)) is_free)
-          ];
-        }
-
-    pub still_values :
-        (Turns → is_barrier (left fixed w position) ≡ true) → AreValues old fixed position w next ⊥
-    still_values turns = record {
-      reads_last = λ other value later.
-          either_place (λ at. Reads (left fixed w at) value → at ≤ w.end value) other later
-            (ages.reads_last value)
-            λ after reads.
-              omega only (longer value,
-                values.reads_last other value after (rw (same other after) at reads));
-      span_loops = λ value label start end loop inside. elim (ages.rises.each value) [
-        | inl kept ↦ rw kept (values.span_loops value label start end loop (rw kept at inside))
-        | inr (_, good) ↦ good.spans label start end loop inside
-      ];
-      are_ahead = λ value earlier.
-          let (unshared, ahead) = values.are_ahead value (omega only earlier) in
-          (ages.shared value (omega only earlier) ∙ unshared,
-            elim (ages.rises.each value) [
-              | inl kept ↦
-                  omega only (kept, ahead, ages.registers value (omega only (earlier, place)))
-              | inr (_, good) ↦ inr good.reaches
-            ]);
-      are_read = λ value inside. elim (ages.rises.each value) [
-        | inl kept ↦ values.are_read value (rw kept at inside)
-        | inr (_, good) ↦ good.is_read inside
-      ];
-      outlast = λ value later.
-          either_place
-            (λ at.
-              gives_value (left fixed w at).kind ≡ true
-              → (at < w.end at) ⊎ ((w.end at ≤ at) × (w.register at ≡ 255)))
-            value later ages.outlasts
-            λ after gives.
-              let before = rw (same value after) at gives in
-              let inside : value < fixed.count =
-                by_test (ltb value fixed.count) (λ within. grind_qf only within)
-                  λ past.
-                    absurd
-                      (cc only (rw (left_past given was value (grind_qf only past)) at before)) in
-              omega only (values.outlast value after before, after,
-                leaves.later_ends value (after, inside), ages.registers value inside);
-      share = λ value.
-          by_test (eqb value position)
-            (λ here.
-              let is_it : value ≡ position = grind_qf only here in
-              rw is_it (elim ages.shares [
-                | inl unshared ↦ inl unshared
-                | inr (number, is_shared, shares, _) ↦ inr (number, is_shared, shares)
-              ]))
-            λ apart. rw (ages.shared value (grind_qf only apart)) (elim (values.share value) [
-              | inl unshared ↦ inl unshared
-              | inr (number, is_shared, shares) ↦
-                  inr (number, is_shared, still_shares value number shares)
-            ]);
-      end = λ life. elim (ages.rises.each life) [
-        | inl kept ↦ rw kept (elim (values.end life) [
-          | inl unused ↦ inl unused
-          | inr is_end ↦ inr (still_end position same turns is_end)
-        ])
-        | inr (_, good) ↦ inr good.is_end
-      ];
-    }
-
-  pub record Lists : Type 0 where
-    pub set_has_life :
-        (w.ops position).kind ≡ Kind.Set
-        → (fixed.count ≤ (w.ops position).c) × (w.end position ≡ 0 → (w.ops position).a ≡ 0)
-    pub slots : w.slot ≡ v.slot
-    pub calls :
-        MayCall position v w
-          (returns_here (left fixed w position) ≡ true)
-          (returns_here (left fixed w position) ≡ false)
-    pub divisions :
-        MayAdd position v.divisions w.divisions Unit
-          (overwrites_rdx (left fixed w position) ≡ false)
-    pub stack_slots :
-        (v.stack_slots ≤ w.stack_slots)
-        × (w.stack_slots ≤ 2 ^ 28)
-        × (is_outgoing (left fixed w position) && eqb (left fixed w position).x 32 ≡ true
-            → (left fixed w position).d < w.stack_slots)
-    pub ascend : Ascend w.loops
-    pub are_open : (loop : Extent)
-        → IsIn loop w.loops
-        → (label : ℕ) × IsLoop old label loop.start loop.end
-          × (loop.start < position)
-          × (position ≤ loop.end)
-    pub has_open : (label start end : ℕ)
-        → IsLoop old label start end
-        → (start < position) × (position ≤ end)
-        → IsIn (record { start = start; end = end }) w.loops
-
-  pub still_lists :
-      Lists → AreLists old fixed (suc position) v it → AreLists old fixed position w next
-  still_lists here lists =
-      let same = same_left given was place leaves in
-      let either : (other : ℕ) → position ≤ other → (other ≡ position) ⊎ (suc position ≤ other) =
-        λ _ later. omega only later in
-      record {
-        sets_have_lives = λ other later. elim (either other later) [
-          | inl is_it ↦ rw is_it here.set_has_life
-          | inr after ↦ rw (leaves.ops other (omega only after)) λ kind.
-              let inside : other < fixed.count =
-                by_test (ltb other fixed.count) (λ within. grind_qf only within)
-                  λ past.
-                    let beyond : fixed.count ≤ other = grind_qf only past in
-                    absurd (
-                      cc only (
-                        rw (was.untouched other (inr beyond), nothing_past given other beyond) at
-                          kind)) in
-              rw (leaves.later_ends other (after, inside)) (lists.sets_have_lives other after kind)
-        ];
-        no_slots = rw here.slots lists.no_slots;
-        calls = elim here.calls [
-          | inl (kept, skips) ↦ rw kept (lists.calls.0,
-              λ other.
-                (λ found.
-                    let (after, returns) = (lists.calls.1 other).0 found in
-                    (omega only after, rw (same other after) returns),
-                  λ (later, returns). elim (either other later) [
-                    | inl is_it ↦ absurd (cc only (rw is_it at returns, skips))
-                    | inr after ↦ (lists.calls.1 other).1 (after, rw (same other after) at returns)
-                  ]))
-          | inr (pushed, adds) ↦
-              rw pushed
-                (descends_to position v.calls.0 lists.calls.0
-                    λ other found. ((lists.calls.1 other).0 found).0,
-                  λ other.
-                    (λ found. elim (in_either other position v.calls.0 found) [
-                      | inl before ↦
-                          let (after, returns) = (lists.calls.1 other).0 before in
-                          (omega only after, rw (same other after) returns)
-                      | inr is_it ↦ (omega only is_it, rw is_it adds)
-                    ],
-                      λ (later, returns). elim (either other later) [
-                        | inl is_it ↦ rw is_it (at_back position v.calls.0)
-                        | inr after ↦
-                            in_front other position v.calls.0
-                              ((lists.calls.1 other).1 (after, rw (same other after) at returns))
-                      ]))
-        ];
-        crossed = λ other number (later, returns) needed.
-            let after = rw (leaves.needs (suc other) (omega only later)) at needed in
-            let earlier = λ (beyond : suc position ≤ other).
-              lists.crossed other number (beyond, rw (same other beyond) at returns) after in
-            elim here.calls [
-              | inl (kept, skips) ↦ rw kept (elim (either other later) [
-                | inl is_it ↦ absurd (cc only (rw is_it at returns, skips))
-                | inr beyond ↦ earlier beyond
-              ])
-              | inr (pushed, _) ↦ rw pushed (elim (either other later) [
-                | inl is_it ↦ grind_qf only (was.is_within.0 number (rw is_it at after))
-                | inr beyond ↦ grind_qf only (earlier beyond)
-              ])
-            ];
-        divisions = elim here.divisions [
-          | inl (kept, skips) ↦ rw kept (lists.divisions.0,
-              λ other found. omega only (lists.divisions.1 other found),
-              λ other later divides. elim (either other later) [
-                | inl is_it ↦ absurd (cc only (rw is_it at divides, skips))
-                | inr after ↦ lists.divisions.2 other after (rw (same other after) at divides)
-              ])
-          | inr (pushed, _) ↦
-              rw pushed (descends_to position v.divisions lists.divisions.0 lists.divisions.1,
-                λ other found. elim (in_either other position v.divisions found) [
-                  | inl before ↦ omega only (lists.divisions.1 other before)
-                  | inr is_it ↦ omega only is_it
-                ],
-                λ other later divides. elim (either other later) [
-                  | inl is_it ↦ rw is_it (at_back position v.divisions)
-                  | inr after ↦
-                      in_front other position v.divisions
-                        (lists.divisions.2 other after (rw (same other after) at divides))
-                ])
-        ];
-        stack_slots = λ other later. elim (either other later) [
-          | inl is_it ↦ rw is_it here.stack_slots.2
-          | inr after ↦
-              rw (same other after)
-                λ is_it. omega only (lists.stack_slots other after is_it, here.stack_slots.0)
-        ];
-        few_slots = here.stack_slots.1;
-        ascend = here.ascend;
-        are_open = here.are_open;
-        has_open = here.has_open;
-      }
+  pub turns :
+      (to ≡ v.at.beyond) × ((v.ops v.at.next).kind ≡ Kind.Jump)
+      → (life : ℕ)
+      → IsMidway old fixed position
+          (kept fixed position op (turned fixed position op u) (v.end position) life)
+  turns (is_beyond, is_jump) life =
+      let has_beyond : ¬ (v.at.beyond ≡ absent) = λ never. it.is_aimed (is_beyond ∙ never) in
+      let can = at.course.can_turn is_jump has_beyond in
+      let (_, _, aims) = it.if_found parts.1 in
+      let beyond_within : at.trace.aim v.at.beyond ⊆ at.course.most position =
+        λ number found. it.is_within number (aims number (rw is_beyond found)) in
+      let (facing, is_turning, more) = has_turned at can has_beyond is_branch beyond_within in
+      let other = v.at.ahead in
+      let final = record op { x = negated op.x; c = other } in
+      let mid = turned fixed position op u in
+      let own = at_changed v.ops position final in
+      let last = v.at.next in
+      let heads = at.course.ahead can.has_ways.0 in
+      let needs : Row = λ number. at.trace.aim to number || at.trace.aim other number in
+      let ready : Ready facing mid final = record {
+        same = refl;
+        life = life;
+        lives_on = λ never. absurd (cc only (rw is_branch at never));
+        turns = λ _. rw is_branch refl;
+        ops = λ later apart. not_changed v.ops position _ later apart;
+        keeps_op = inr (inr is_branch);
+        is_final = is_final (negated op.x) other;
+        is_like_it = refl;
+        operands = (rw own refl, rw is_branch refl);
+        is_firm = λ _. (rw is_branch refl, refl);
+        is_solid = λ _. rw is_branch refl;
+        has_code = (rw is_branch refl, rw is_branch (cc only), rw (own, is_branch) (cc only));
+        rises = λ new is_it. record {
+          each = λ life.
+              by_test (eqb life last) (λ is_last. rw is_last (inl refl))
+                λ apart.
+                  rw apart ((stretches at new _ u.live (rw (is_it, is_branch) refl)).each life);
+        };
+        own_end =
+            let apart : eqb position last ≡ false = grind_qf only can.is_done in rw apart own_end;
+        starts = λ _. grind_qf only;
+        next_sets = λ _. inl refl;
+        registers = λ _. inl refl;
+        floats = λ _ _. refl;
+      } in
+      let new = left fixed (Holding.w facing mid _ ready needs) in
+      let leaves = Holding.leaves facing mid _ ready needs in
+      let same_way : (later : ℕ) → facing.trace.way later ≡ at.trace.way later =
+        λ _. rw is_turning refl in
+      let same_aim : facing.trace.aim ≡ at.trace.aim = rw is_turning refl in
+      let ahead : at.trace.way (suc position) ≡ other = rw parts.0.1 at way in
+      let apart : eqb position last ≡ false = grind_qf only can.is_done in
+      let is_end : kept fixed position op mid
+            ((flipped at can has_beyond is_branch beyond_within).end position) life
+          ≡ kept fixed position op mid (v.end position) life =
+        rw apart refl in
+      rw (← is_end) (
+        keeps_branch facing is_branch mid (negated op.x) other ready needs
+          (Course.turns op to other
+            (refl, sym (leaves.ways (suc position) omega ∙ same_way _ ∙ ahead)) is_branch
+            (it.goes _ new λ later after. leaves.ways later after ∙ same_way later, parts.1)
+            (can.has_ways.0, at.course.if_dead.1)
+            (is_left facing mid _ ready needs, has_operands facing mid _ ready needs)
+            (rw is_beyond (
+              same_slide (same_left facing.given facing.course facing.place leaves)
+                (facing.course.ahead has_beyond).slides))
+            (rw (at_changed facing.trace.needs position needs, same_aim)
+              (λ _ found. rw found refl, λ _ found. grind_qf only found)))
+          (grind_qf only condition, heads.is_ahead.fits,
+            reaches_from_here at other (rw is_branch (cc only)) heads.is_ahead.reaches)
+          (λ number found.
+              let aimed_at = (facing.course.ahead has_beyond).fewer number found in
+              rw (is_beyond, rw same_aim at aimed_at) refl,
+            rw same_aim λ _ found. grind_qf only found)
+          (λ number found. is_live number (
+              by_test (at.trace.aim to number) (λ aimed_at. inl (aims number aimed_at))
+                λ not_to. inr (
+                  at.course.is_within.0 number
+                    (heads.more number (grind_qf only (found, not_to))))),
+            λ number found. more number (is_within number found))
+          (λ number found.
+            rw (not_changed u.end last 0 (fixed.count + number) (omega only can.is_done))
+              (lasts number found))
+          (rw own is_branch, refl))

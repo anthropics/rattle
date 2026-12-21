@@ -1,114 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- 'refl' inside a declared record's pair pattern in a WHERE-HELPER (not under a 'with'): antt's
--- records have no constructor patterns, and 'refl' must refine the helper's own arguments, so
--- where nothing outside a where-helper's own clause can use it, the converter gives the helper the
--- pair's components as separate arguments, exactly as it does a with-function (src/uncurry.rs;
--- RecordRefl is the with-function's module). Every value below tells exchanged or dropped
--- components apart.
-module RecordReflWhere where
+{-# OPTIONS --no-projection-like #-}
+-- (the option: as in RecordIndexed, so that this module adds nothing to the converter's count of
+-- calls whose leading argument Agda leaves out, which is the fixture Dropped's matter)
+--
+-- A data family indexed by a RECORD with named fields, whose constructors' indices are
+-- definitions that build the record ('w0 n = mkW zero'). antt cannot read such a record's
+-- value as a pattern, so it matches by index equations, whose proofs each hypothesis takes.
+module RecordShape where
+
 open import Base
-
-infixr 4 _,_
-record Σ′ (A : Set) (B : A → Set) : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : B fst
-open Σ′
-
--- a NAME for the non-dependent pair, as libraries have it: the helper's type shows it, not Σ′
-infixr 2 _×′_
-_×′_ : Set → Set → Set
-A ×′ B = Σ′ A (λ _ → B)
 
 plus : ℕ → ℕ → ℕ
 plus zero    n = n
 plus (suc m) n = suc (plus m n)
 
-dbl : ℕ → ℕ
-dbl n = plus n n
+record W (n : ℕ) : Set where
+  constructor mkW
+  field
+    val : ℕ
 
-one two three : ℕ
-one   = suc zero
-two   = suc one
-three = suc two
+w0 : (n : ℕ) → W n
+w0 n = mkW zero
 
--- unary numbers want small weights: 4a + 2b + c
-w421 : ℕ → ℕ → ℕ → ℕ
-w421 a b c = plus (dbl (dbl a)) (plus (dbl b) c)
+wS : (n : ℕ) → W n → W n
+wS n w = mkW (suc (W.val w))
 
--- (1) the plain shape, parent NOT recursive (the helper stays a top-level definition): three
--- components of one type at different depths, the equations with the helper's OWN arguments X, Y
--- on the equality's parameter side ('X ≡ dbl x'), which Agda
--- shows as dot patterns BESIDE the pair pattern
-pick : (k : ℕ) → ℕ
-pick k = go (dbl one) (suc two) (one , two , three , refl , refl)
+data V : ∀ {n} → W n → Set where
+  v-bot : ∀ {n} → V (w0 n)
+  v-suc : ∀ {n} {a : W n} → V a → V (wS n a)
+  v-two : ∀ {n} {a b : W n} → V a → V b → V (wS n a)
+  v-lim : ∀ {n} {a : W n} → (ℕ → V a) → V (wS n a)
+
+-- where-helpers call the function back: on one field, and on two (the second counted twice, so
+-- that exchanged hypotheses give another value)
+cnt : ∀ {n} {m : W n} → V m → ℕ → ℕ
+cnt v-bot       a = suc a
+cnt (v-suc h)   a = go (suc a)
   where
-  go : (X Y : ℕ) → Σ′ ℕ (λ x → Σ′ ℕ (λ y → ℕ ×′ (X ≡ dbl x) ×′ (Y ≡ suc y))) → ℕ
-  go ._ ._ (x , y , z , refl , refl) = plus k (w421 x y z)
-
--- 0 + 4·1 + 2·2 + 3 = 11; x and y exchanged would give 13, y and z 12, x and z 17
-pick-it : pick zero ≡ suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))
-pick-it = refl
-
--- (2) a pair whose FIRST component is itself a pair bound whole (a variable of record type inside
--- the pattern), and a let in the type
-both : ℕ → ℕ
-both k = go (plus one two) ((one , two) , refl)
+  go : ℕ → ℕ
+  go y = plus y (cnt h y)
+cnt (v-two h k) a = go a
   where
-  go : (X : ℕ) → Σ′ (ℕ ×′ ℕ) (λ p → let j = plus (fst p) (snd p) in X ≡ j) → ℕ
-  go ._ (p , refl) = plus k (plus (dbl (fst p)) (snd p))
+  go : ℕ → ℕ
+  go y = plus (cnt h y) (plus (cnt k y) (cnt k y))
+-- (a field that is a function into the family: its call is printed through the field's named
+-- hypothesis, which takes the field's argument first)
+cnt (v-lim f)   a = plus (cnt (f (suc zero)) a) (cnt (f zero) (suc a))
 
--- 0 + 2·1 + 2 = 4; the components of p exchanged would give 5
-both-it : both zero ≡ suc (suc (suc (suc zero)))
-both-it = refl
+t : V (wS zero (wS zero (w0 zero)))
+t = v-two (v-suc v-bot) v-bot
 
--- (3) the helper calls its parent BACK (a reference cycle: the helper goes under the clause's
--- 'where' and the clause names the hypotheses), and a SIBLING is the helper's only caller
-data T : Set where
-  lf   : ℕ → T
-  node : T → T → T
+cnt-it : cnt t zero ≡ suc (suc (suc (suc (suc zero))))
+cnt-it = refl
 
-count : T → ℕ → ℕ
-count (lf v)     a = plus (dbl v) a
-count (node l r) a = entries (dbl a) (a , refl)
+pickV : ℕ → V (wS zero (w0 zero))
+pickV zero    = v-suc v-bot
+pickV (suc _) = v-two v-bot v-bot
+
+tl : V (wS zero (wS zero (w0 zero)))
+tl = v-lim pickV
+
+cnt-lim-it : cnt tl zero ≡ suc (suc (suc (suc (suc (suc (suc (suc zero)))))))
+cnt-lim-it = refl
+
+-- a function without helpers that calls itself through the function-valued field and on plain
+-- fields (the converter names such a field's hypothesis where it is certain of the equations)
+lim : ∀ {n} {m : W n} → V m → ℕ → ℕ
+lim v-bot       a = suc a
+lim (v-suc h)   a = lim h (suc a)
+lim (v-two h k) a = plus (lim h a) (lim k a)
+lim (v-lim f)   a = plus (lim (f (suc zero)) a) (lim (f zero) (suc a))
+
+lim-it : lim tl zero ≡ suc (suc (suc (suc (suc zero))))
+lim-it = refl
+
+-- a PROJECTION of such a definition computes ('W.val (w0 zero)' is 'zero'): there antt reads the
+-- index as a pattern, and the converter must not claim equations: the call stays as written
+data P : ℕ → Set where
+  p-bot : P (W.val (w0 zero))
+  p-lam : ∀ {k} → (ℕ → P k) → P (suc k)
+
+plen : ∀ {k} → P k → ℕ
+plen p-bot     = zero
+plen (p-lam f) = suc (plen (f zero))
+
+plen-it : plen (p-lam (λ _ → p-lam (λ _ → p-bot))) ≡ suc (suc zero)
+plen-it = refl
+
+-- every index is the record's constructor over 'zero' or 'suc k': nothing else in it tells
+-- antt (or the converter) that the match goes by equations
+data U : W zero → Set where
+  u-bot : U (mkW zero)
+  u-suc : ∀ {k : ℕ} → U (mkW k) → U (mkW (suc k))
+
+len : ∀ {m} → U m → ℕ
+len u-bot     = zero
+len (u-suc h) = suc r
   where
-  entry : (X Y : ℕ) → Σ′ ℕ (λ x → Σ′ ℕ (λ y → (X ≡ dbl x) ×′ (Y ≡ suc y))) → ℕ
-  entry ._ ._ (x , y , refl , refl) = plus (count l (suc x)) (dbl (count r y))
-  entries : (X : ℕ) → Σ′ ℕ (λ x → X ≡ dbl x) → ℕ
-  entries X (x , e) = entry X (suc (suc x)) (x , suc x , e , refl)
+  r : ℕ
+  r = len h
 
--- a = 1, so x = 1 and y = 2; l = lf 1, r = lf 2: count l 2 + 2 · count r 2 = 4 + 2 · 6 = 16;
--- l and r exchanged give 6 + 2 · 4 = 14, x and y exchanged count l 3 + 2 · count r 1 = 5 + 10 = 15
-count-it : count (node (lf one) (lf two)) one ≡ suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))
-count-it = refl
-
--- (4) a definition of an anonymous 'module _' section, which Agda names like a where-helper
--- ('RecordReflWhere._.sect') and lifts over the section's parameter as it lifts a helper over its
--- clause's variables. Its one user passes its own variable first, so nothing in the dump tells it
--- from a where-helper, and it is taken for one (the converter's report names it)
-module _ (k : ℕ) where
-  sect : (X : ℕ) → Σ′ ℕ (λ x → X ≡ plus k x) → ℕ
-  sect ._ (x , refl) = plus k (dbl x)
-
-uses-sect : ℕ → ℕ
-uses-sect k = sect k (plus k one) (one , refl)
-
--- 2 + 2·1 = 4
-uses-sect-it : uses-sect two ≡ suc (suc (suc (suc zero)))
-uses-sect-it = refl
-
--- (5) RecordRefl's with-function with the equality the other way round: the function's own
--- argument y on the equality's PARAMETER side, 'y ≡ dbl x'
-InvF : ℕ → Set
-InvF y = Σ′ ℕ (λ x → Σ′ ℕ (λ _ → y ≡ dbl x))
-
-halfF : {y : ℕ} → InvF y → ℕ
-halfF w with w
-... | u , p , refl = plus (dbl u) p
-
--- y = 4: u = 2, p = 1: 2·2 + 1 = 5; u and p exchanged would not type-check, dropped p gives 4
-halfF-it : halfF {dbl two} (two , one , refl) ≡ suc (suc (suc (suc (suc zero))))
-halfF-it = refl
+len-it : len (u-suc (u-suc u-bot)) ≡ suc (suc zero)
+len-it = refl

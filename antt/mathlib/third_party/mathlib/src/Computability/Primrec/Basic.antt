@@ -3,1917 +3,1674 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # The primitive recursive functions
+-- # Primitive recursive functions on Lists
 --
--- The primitive recursive functions are the least collection of functions `ℕ → ℕ` which are closed
--- under projections (using the `pair` pairing function), composition, zero, successor, and
--- primitive recursion (i.e. recursion on ℕ with constant motive ℕ).
---
--- We can extend this definition to a large class of basic types by
--- using canonical encodings of types as natural numbers (Gödel numbering),
--- which we implement through the class `Encodable`. (More precisely,
--- we need that the composition of encode with decode yields a
--- primitive recursive function, so we have the `Primcodable` class
--- for this.)
---
--- In the above, the pairing function is primitive recursive by definition.
--- This deviates from the textbook definition of primitive recursive functions,
--- which instead work with *`n`-ary* functions. We formalize the textbook
--- definition in `Nat.Primrec'`. `Nat.Primrec'.prim_iff` then proves it is
--- equivalent to our chosen formulation. For more discussion of this and
--- other design choices in this formalization, see [carneiro2019].
---
--- ## Main definitions
---
--- - `Nat.Primrec f`: `f` is primitive recursive, for functions `f : ℕ → ℕ`
--- - `Primrec f`: `f` is primitive recursive, for functions between `Primcodable` types
--- - `Primcodable α`: well-behaved encoding of `α` into `ℕ`, i.e. one such that roundtripping
---   through the encoding functions adds no computational power
+-- The primitive recursive functions are defined in `mathlib.Computability.Primrec.Basic`.
+-- This file contains definitions and theorems about primitive recursive functions that
+-- relate to operation on lists.
 --
 -- ## References
 --
 -- * [Mario Carneiro, *Formalizing computability theory via partial recursive
 --   functions*][carneiro2019]
 
-use mathlib.Algebra.CharZero.Defs.OfNat
-use mathlib.Basic.Denumerable.Denumerable
+from mathlib.Base.Codes use Bool-coded, ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Logic use funext₂
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Option.Basic use Option-has_or_else
-from mathlib.Core.GetElem use ◌⟬◌⟭?
-use mathlib.Core.Prelude.And
-use mathlib.Core.Prelude.Not
-use mathlib.Core.Prelude.Or
-use mathlib.Data.Fintype.Card.Finite
-use mathlib.Data.Prod.Basic.Prod
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Data use
-    basics, decidables, linear_ordered_monoids, lists, naturals, orders, readings, semirings
-from mathlib.Lean.Meta.CongrTheorems use Meta-fast_subsingleton_decidable
+use mathlib.Computability.Primrec as Up
+from mathlib.Computability.Primrec.Basic use
+    Primcodable, Primcodable-bool, Primcodable-fin, Primcodable-of_denumerable, Primcodable-option,
+    Primcodable-prod, Primcodable-sum, Primcodable-to_encodable, Primcodable-unit, Primrec,
+    PrimrecPred, PrimrecRel, PrimrecRelᵖ, Primrecᵖ, Primrec₂, Primrec₂ᵖ
+use mathlib.Computability.Primrec.Basic.Primrec₂
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Control.Basic use Alternative-to_applicative
+use mathlib.Core.Data.Bool.Bool
+use mathlib.Core.Data.Function.Function
+from mathlib.Core.Data.Option.Basic use Option-alternative
+from mathlib.Core.GetElem use List-get_elem?, List-lawful_get_elem, get_elem?-pos, ◌⟬◌⟭?
+use mathlib.Core.PropLemmas.Decidable
+from mathlib.Data.Vector.Defs use List-Vector-coded, List-Vector-unwrap-cast, List-Vector-wrap-cast
 from mathlib.Logic.Encodable.Basic use
-    Bool-encodable, Encodable, Encodable-Prod-encodable, Encodable-coded, Encodable-decode,
-    Encodable-encode, Fin-encodable, IsEmpty-to_encodable, Option-encodable, PUnit-encodable,
-    Subtype-encodable, Sum-encodable, ULower, ULower-coded, ULower-encodable
-use mathlib.Logic.Encodable.Basic.IsEmpty
-use mathlib.Logic.Encodable.Basic.PUnit
-use mathlib.Logic.Encodable.Basic.Subtype
-use mathlib.Logic.Encodable.Basic.ULower
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+    Encodable-Prod-encodable, Encodable-decode, Encodable-encode, Option-encodable
+from mathlib.Logic.Encodable.Pi use Encodable-List-Vector-encodable
+from mathlib.Logic.Equiv.List use Denumerable-denumerable_list, List-encodable
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    Nat-comm_monoid_with_zero, Nat-has_max, Nat-mul_div_cancel_class, add_comm,
-    mul-div_cancel_left₀, mul-zero, not-lt-zeroᵖ, pos_iff_ne-zeroᵖ, zero-add, zero_leᵖ
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, Fin-has_of_nat, Nat-add_comm_semigroup,
+    Nat-has_add, Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-ne_zero_succ, add_comm
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Empty, Fin, List, Mere, Option, PUnit, Subtype, ap, by_em, code_of, codes, dec,
-    enc, enc_iff, eq_commᵖ, eq_self, eqv, false, fun_ext, fun_ext⁻, iff_by, in_eq, in_exists,
-    in_refl, in_true, is_false, law, max, min, none, obtain, out_eq, out_ex, out_false, out_iff,
-    prf, propext, refl, some, subst, suc, sym, true, unbox, zero, Ω, ℕ, ℕ#, ∃, ⊤ᵖ, ⊥ᵖ, -◌, ¬ᵖ◌, ◌%◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌,
-    ⟦◌⟧, ⟪◌⟫
+    #', Bool, Coded, El, El-coded, El-encodes, El-mere, Enc, Fin, List, Mere, Option, absurd', ap,
+    by_em, dec, enc, encoded, fun_ext, fun_ext⁻, iff_by, in_all, in_all₄, in_all₅, in_all₆, in_and,
+    in_eq, in_not, logicᵖ, no_confusion_of_nat, none, obtain, or_elim, out_eq, out_false, prf, refl,
+    some, subst, suc, sym, true, unbox, via, zero, Π_coded, Π_encodes, Σ_coded, Ω, ℕ, ⇑, ⇓, ∀ᵖ, ∀₂ᵖ,
+    ∀₃ᵖ, ∀₄ᵖ, ∃ᵖ, ≡_encodes, -◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊆ₗ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Decidable-coded, DecidableEq, DecidablePred, DecidableRel, Denumerable, Denumerable-nat,
-    Denumerable-prod, Denumerable-sigma, Denumerable-to_encodable, Empty-coded, Empty-is_empty,
-    Equiv-equiv_like-coe, Finite, HOrElse-hor_else, Inhabited, Nat-has_min, Set, Set-has_membership,
-    Sigma, and-false, and_self, beq_of_decidable_eq, cond, decide, decide-eq-false, decide-eq-true,
-    decide-eq-true-eq, decide-not, default, dite, dite-eq_left_of_eq-true,
-    dite-eq_right_of_eq-false, false-and, false-or, hor_else_of_or_else, id, ite-eq_left_of_eq-true,
-    ite-eq_right_of_eq-false, ite_congr, lawful_beq_of_decidable_eq, le_antisymm_iffᵖ,
-    lt_self_iff_falseᵖ, not-false-eq-true, not-le, or-false, some-at, true-and, if◌then◌else◌, ◌==◌,
-    （◌，◌）
+    Applicative-to_seq, Bool-decidable_eq, DecidableEq, DecidablePred, DecidableRel,
+    Denumerable-nat, Fin-coded, Inhabited, List-coded, List-has_append, List-has_membership,
+    List-has_subset, Nat-dec_lt, Nat-decidable_eq, Nat-linear_order, Nat-partial_order,
+    Option-coded, PUnit-coded, Seq-seq, Sum-coded, beq_of_decidable_eq, cond, decide,
+    decide-eq-true-eq, default, id, ite-eq_left, ite-eq_right, ite_congr,
+    lawful_beq_of_decidable_eq, le_antisymm, not-lt, not_forallᵖ, if◌then◌else◌, ◌<$>◌, ◌==◌
 from mathlib.Solve.Omega use nat_arith
-from std.Bool use ◌&&◌, ◌||◌
-from std.Equiv use ◌≃◌
 from std.List use [], ◌∷◌
 use std.Logic.Iff
-mod Bool where
-  pub from mathlib.Core.Data.Bool.Bool use cond-eq-ite, decide-and, decide-or, to_nat
-  pub from mathlib.Core.Prelude.Bool use not
-  pub from mathlib.Logic.Encodable.Basic.Bool use encodable
+mod Denumerable where
+  pub from mathlib.Logic.Equiv.List.Denumerable use List-of_nat-succ, List-of_nat-zero
+  unfoldable pub from mathlib.Basic.Denumerable.Denumerable use of_nat
+
 mod Encodable where
   pub from mathlib.Logic.Encodable.Basic.Encodable use
-      Prod-encodable, coded, decidable_eq_of_encodable, decidable_range_encode, decode-Option-succ,
-      decode-ge-two, decode-of_equiv, decode-prod-val, decode_sum-cases_bool, decode₂-ne-none_iff,
-      encode-Injective, encode_nat, encodek, encodek₂, of_equiv
-  unfoldable pub from mathlib.Logic.Encodable.Basic.Encodable use
-      decode_subtype, decode_sum, decode₂, encode_sigma, encode_subtype, encode_sum,
-      equiv_range_encode
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod
-  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use bool_equiv_punit_sum_punit
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Logic.Encodable.Basic.Fin use encodable
-  unfoldable pub from mathlib.Data.Fin.Basic.Fin use equiv_subtype
-mod Function where
-  pub from mathlib.Core.Data.Function.Function use curry, uncurry-curry
-  pub from mathlib.Logic.Function.Defs.Function use swap
-  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ'
-  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
-mod List where
-  pub from mathlib.Core.Data.List.Find.List use find_idx-cons
-  pub from mathlib.Core.Data.List.Lemmas.List use get_elem?-map
-  pub from mathlib.Core.Prelude.List use map
-  pub from mathlib.Data.List.Basic.List use get_elem?-idx_of
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use find_idx, find_idx-go, idx_of
+      decidable_eq_of_encodable, decode-prod-val, encodek
+  pub from mathlib.Logic.Equiv.List.Encodable use
+      decode-List-succ, decode-List-zero, length-le-encode
+  unfoldable pub from mathlib.Logic.Encodable.Basic.Encodable use encode_subtype
+  unfoldable pub from mathlib.Logic.Equiv.List.Encodable use encode_list
 
-mod Meta where
-  pub mod FastSubsingleton where
-    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
+  pub mod List where
+    pub mod Vector where
+      pub from mathlib.Logic.Encodable.Pi.Encodable.List.Vector use encodable
+
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Data.Vector.Basic.Equiv use vector-Equiv-fin
+
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use elim0, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+
+pub mod List where
+  pub from mathlib.Batteries.Data.List.Lemmas.List use set-eq-modify
+  pub from mathlib.Core.Data.List.Basic.List use
+      drop-nil, drop_while, filter, filter_map, flat_map-cons, flat_map-nil, map-cons, map-nil,
+      modify, take-nil, take_while
+  pub from mathlib.Core.Data.List.BasicAux.List use get_d
+  pub from mathlib.Core.Data.List.Find.List use find_idx-cons
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      eq-nil_iff_forall_not-mem, filter-eq-nil_iffᵖ, filter_map-eq-filter, foldl-reverse,
+      get_d-eq-get_elem?-get_d, get_elem?-cons-succ, get_elem?-cons-zero, get_elem?-nil,
+      length-eq-zero_iffᵖ, length-filter-eq-length_iffᵖ, map-append, map-map, mem-cons,
+      mem-flat_map, mem-map, not-mem-nil, reverse-reverse, singleton-append
+  pub from mathlib.Core.Data.List.Nat.Modify.List use modify-eq-take-drop
+  pub from mathlib.Core.Data.List.Nat.Range.List use mem-range, mem-rangeᵖ
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
+      drop_while-eq-drop-find_idx-not, reverse-take, take_while-eq-take-find_idx-not
+  pub from mathlib.Core.Data.List.OfFn.List use of_fn, of_fn-succ, of_fn-zero
+  pub from mathlib.Core.Data.List.Range.List use range-succ
+  pub from mathlib.Core.Data.List.Sublist.List use cons-subset
+  pub from mathlib.Core.Data.List.TakeDrop.List use take_of_length-le
+  pub from mathlib.Core.Prelude.List use cons-at, flat_map, flatten, length, map, nil-at, set
+  pub from mathlib.Data.List.Basic.List use
+      filter_map-eq-flat_map-to_list, filter_map-eq-map_iff_forall_eq-some, infix-flat_map_of_mem,
+      lookup-graph
+  pub from mathlib.Data.List.TakeDrop.List use tail-iterate
+  pub from mathlib.Logic.Equiv.List.List use encodable
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      drop, find_idx, find_idx-go, foldr, head?, idx_of, lookup, modify_head, range, range-loop,
+      reverse, reverse_aux, tail, take
+  unfoldable pub from mathlib.Core.Prelude.List use foldl
+  unfoldable pub from mathlib.Data.List.Defs.List use get_i, head_i
+  unfoldable pub from mathlib.Data.Vector.Defs.List use Vector
+
+  pub mod IsInfix where
+    pub from mathlib.Core.Data.List.Sublist.List.IsInfix use subset
+
+  pub mod Vector where
+    pub from mathlib.Data.Vector.Basic.List.Vector use
+        get-cons-succ, get-of_fn, get-tail-succ, get-zero, head-of_fn, of_fn-get, to_list-of_fn
+    pub from mathlib.Data.Vector.Defs.List.Vector use
+        eq-nil, head-cons, length, tail-cons, to_list-cons, to_list-length
+    unfoldable pub from mathlib.Data.Vector.Basic.List.Vector use get-tail-succ-cast
+    unfoldable pub from mathlib.Data.Vector.Defs.List.Vector use
+        cons, get, head, nil, of_fn, tail, to_list, wrap
 
 pub mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      lt-succ_iffᵖ, lt_of_sub-eq-succ, mul-succ, pos_of_ne-zero, sub-eq_of_eq-add
-  pub from mathlib.Algebra.Arithmetic.NatDiv use
-      div-add-mod, div-le_self, div-lt_iff_lt-mulᵖ, div-zero, le-div_iff_mul-leᵖ
+      lt-succ_iff, lt_of_sub-eq-succ, sub_self, succ-add, succ-mul
   pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-eq-zero_iff_le
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use cases_on
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, le_refl
   pub from mathlib.Base.Data.Nat use rec
-  pub from mathlib.Data.Nat.Bits.Nat use bodd-mul, bodd-succ, div2-succ, div2-val, mod-two_of_bodd
-  pub from mathlib.Data.Nat.Find.Nat use
-      find_greatest, find_greatest-succ, find_greatest-zero, find_greatest_spec
-  pub from mathlib.Data.Nat.Pairing.Nat use pair, pair-unpair, unpair, unpair-pair
-  unfoldable pub from mathlib.Algebra.Arithmetic.Nat use greater
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use bitwise, bitwise-unary, land
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
-  unfoldable pub from mathlib.Core.Prelude.Nat use lesser
-  unfoldable pub from mathlib.Data.Nat.Bits.Nat use bodd, div2
+  pub from mathlib.Computability.Primrec.Basic.Nat use Primrec
+  pub from mathlib.Core.Core.Nat use succ-inj
+  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
+  pub from mathlib.Core.Prelude.Nat use dec_lt
+  pub from mathlib.Data.Nat.Init.Nat use case_strong_induction_on
+  pub from mathlib.Data.Nat.Pairing.Nat use unpair-pair, unpair_right_le
+  pub from mathlib.Data.Nat.Sqrt.Nat use
+      eq-sqrt, sqrt-le-sqrt, sqrt-lt, sqrt-succ-le-succ-sqrt, sqrt-zero
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
+  unfoldable pub from mathlib.Data.Nat.Pairing.Nat use pair, unpair
   unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+  pub mod Primrec where
+    pub from mathlib.Computability.Primrec.Basic.Nat.Primrec use rec
 
 mod Option where
-  pub from mathlib.Core.Data.Option.Basic.Option use bind, get, guard, is_some, map-id
-  pub from mathlib.Core.Data.Option.Lemmas.Option use map-eq-bind
+  pub from mathlib.Core.Data.Option.Basic.Option use bind, functor, map-some
   pub from mathlib.Core.Prelude.Option use get_d, map
-  pub from mathlib.Logic.Encodable.Basic.Option use encodable
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use or_else
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use to_list
 
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use bind, ind
-  pub from mathlib.Base.Prop.Prf use map
-  pub from mathlib.Base.Mere.Prf use «open»
+pub mod Primcodable where
+  pub from mathlib.Computability.Primrec.Basic.Primcodable use of_equiv, prim, subtype-prim
+
+pub mod Primrec where
+  pub from mathlib.Computability.Primrec.Basic.Primrec use
+      Fin-val, Option-bind, Option-cases_on, Option-get_d, Option-get_d_default, Option-map,
+      Option-some, Option-some_iff, beq, bind-decode_iff, comp, comp₂, cond, const, encode,
+      encode_iff, eq, fst, id, ite, map-decode_iff, nat-cases_on, nat-iterate, nat-sub, nat_iff,
+      nat_rec, nat_rec', not, of_eq, of_equiv, of_equiv_symm, of_nat, pair, snd, subtype-val,
+      subtype-val_iff, succ, sum_cases_on, sum_inl, sum_inr, to₂
+
+pub mod PrimrecPred where
+  pub from mathlib.Computability.Primrec.Basic.PrimrecPred use comp, not, of_eq, «unfold»
+
+pub mod PrimrecRel where
+  pub from mathlib.Computability.Primrec.Basic.PrimrecRel use comp, decide, not, of_eq
 
 mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Logic.Encodable.Basic.Sum use encodable
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
 mod Root where
-  pub from mathlib.Prelude.Basic use id, decide, cond
-
-pub mod Nat where
-  -- Calls the given function on a pair of entries `n`, encoded via the pairing function.
-  abbrev pub unpaired {ℓ} : {α : Type ℓ} (f : ℕ → ℕ → α) (n : ℕ) → α
-  unpaired f n = f (unpair n).0 (unpair n).1
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use id, decide
+  pub from mathlib.Computability.Primrec.Basic use Primrec
 
   pub mod Primrec where
-    pub data Primrecᴰ : (ℕ → ℕ) → Type 0 where
-      zeroᴰ : Primrecᴰ λ _. 0
-      succᴰ : Primrecᴰ suc
-      leftᴰ : Primrecᴰ λ n. (Nat.unpair n).0
-      rightᴰ : Primrecᴰ λ n. (Nat.unpair n).1
-      pairᴰ : (f g : ℕ → ℕ) → Primrecᴰ f → Primrecᴰ g → Primrecᴰ λ n. Nat.pair (f n) (g n)
-      compᴰ : (f g : ℕ → ℕ) → Primrecᴰ f → Primrecᴰ g → Primrecᴰ λ n. f (g n)
-      precᴰ : (f g : ℕ → ℕ)
-          → Primrecᴰ f
-          → Primrecᴰ g
-          → Primrecᴰ (
-              Nat.unpaired
-                λ z. Nat.rec {motive = λ _. ℕ} (f z) λ y IH. g (Nat.pair z (Nat.pair y IH)))
-
-  pub from Primrec use Primrecᴰ
-
-  unfoldable pub Primrecᵖ : (ℕ → ℕ) → Ω
-  Primrecᵖ f = ⟪ Primrecᴰ f ⟫
-
-  -- The primitive recursive functions `ℕ → ℕ`.
-  abbrev pub Primrec : (ℕ → ℕ) → Type 0
-  Primrec f = El (Primrecᵖ f)
-
-  pub mod Primrec where
-    mod _ {f : ℕ → ℕ} where
-      pub close : Primrecᴰ f → Primrec f
-      unfolding Primrecᵖ
-      close = prf
-
-      pub «open» {κ} : {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → Primrec f → (Primrecᴰ f → Goal) → Goal
-      unfolding Primrecᵖ
-      «open» = Prf.open
-
-    pub zero : Primrec λ _. 0
-    unfolding Primrecᵖ
-    zero = prf zeroᴰ
-
-    pub succ : Primrec suc
-    unfolding Primrecᵖ
-    succ = prf succᴰ
-
-    pub left : Primrec λ n. (unpair n).0
-    unfolding Primrecᵖ
-    left = prf leftᴰ
-
-    pub right : Primrec λ n. (unpair n).1
-    unfolding Primrecᵖ
-    right = prf rightᴰ
-
-    pub pair : {f g : ℕ → ℕ} → Primrec f → Primrec g → Primrec λ n. Nat.pair (f n) (g n)
-    unfolding Primrecᵖ
-    pair {f} {g} h₁ h₂ = Prf.bind (λ h₁'. Prf.map (pairᴰ f g h₁') h₂) h₁
-
-    pub comp : {f g : ℕ → ℕ} → Primrec f → Primrec g → Primrec λ n. f (g n)
-    unfolding Primrecᵖ
-    comp {f} {g} h₁ h₂ = Prf.bind (λ h₁'. Prf.map (compᴰ f g h₁') h₂) h₁
-
-    pub prec : {f g : ℕ → ℕ}
-        → Primrec f
-        → Primrec g
-        → Primrec (unpaired λ z. Nat.rec (f z) λ y IH. g (Nat.pair z (Nat.pair y IH)))
-    unfolding Primrecᵖ
-    prec {f} {g} h₁ h₂ = Prf.bind (λ h₁'. Prf.map (precᴰ f g h₁') h₂) h₁
-
-    pub rec {ℓ} :
-        {motive : (a : ℕ → ℕ) → Primrec a → Type ℓ}
-        ⦃m_motive : (a : ℕ → ℕ) (t : Primrec a) → Mere (motive a t)⦄
-        (zero' : motive (λ _. 0) Primrec.zero) (succ : motive suc Primrec.succ)
-        (left : motive (λ n. (unpair n).0) Primrec.left)
-        (right : motive (λ n. (unpair n).1) Primrec.right)
-        (pair : (f g : ℕ → ℕ) (a : Primrec f) (a' : Primrec g)
-          → motive f a
-          → motive g a'
-          → motive (λ n. Nat.pair (f n) (g n)) (Primrec.pair a a'))
-        (comp : (f g : ℕ → ℕ) (a : Primrec f) (a' : Primrec g)
-          → motive f a
-          → motive g a'
-          → motive (λ n. f (g n)) (Primrec.comp a a'))
-        (prec : (f g : ℕ → ℕ) (a : Primrec f) (a' : Primrec g)
-          → motive f a
-          → motive g a'
-          → motive
-              (unpaired λ z. Nat.rec (f z) λ y IH. g (Nat.pair z (Nat.pair y IH)))
-              (Primrec.prec a a'))
-        {a : ℕ → ℕ} (t : Primrec a)
-        → motive a t
-    unfolding Primrecᵖ
-    rec {motive} zero' succ left right pair comp prec {a} t = unbox (
-        Prf.ind
-          (λ (t : Primrecᴰ a). elim t as (λ a t. El ⟪ motive a (prf t) ⟫) [
-            | zeroᴰ ↦ prf zero'
-            | succᴰ ↦ prf succ
-            | leftᴰ ↦ prf left
-            | rightᴰ ↦ prf right
-            | pairᴰ f g (a → a_ih) (a'' → a_ih') ↦
-                prf (pair f g (prf a) (prf a'') (unbox a_ih) (unbox a_ih'))
-            | compᴰ f g (a → a_ih) (a'' → a_ih') ↦
-                prf (comp f g (prf a) (prf a'') (unbox a_ih) (unbox a_ih'))
-            | precᴰ f g (a → a_ih) (a'' → a_ih') ↦
-                prf (prec f g (prf a) (prf a'') (unbox a_ih) (unbox a_ih'))
-          ])
-          t)
-
-    pub of_eq : {f g : ℕ → ℕ} (hf : Primrec f) (H : (n : ℕ) → f n ≡ g n) → Primrec g
-    of_eq hf H = subst Primrec (fun_ext H) hf
-
-    pub const : (n : ℕ) → Primrec λ _. n
-    const ℕ.zero = Primrec.zero
-    const (suc n) = comp succ (const n)
-
-    pub id : Primrec Root.id
-    id = of_eq (pair left right) pair-unpair
-
-    pub prec1 : {f : ℕ → ℕ} (m : ℕ) (hf : Primrec f)
-        → Primrec λ n. elim n as (λ _. ℕ) [ ℕ.zero ↦ m | suc (y → IH) ↦ f (Nat.pair y IH) ]
-    prec1 m hf =
-        of_eq (comp (prec (const m) (comp hf right)) (pair Primrec.zero id))
-          λ n. simp unpair-pair refl
-
-    pub cases_on1 : {f : ℕ → ℕ} (m : ℕ) (hf : Primrec f)
-        → Primrec λ x. elim x as (λ _. ℕ) [ ℕ.zero ↦ m | suc n ↦ f n ]
-    cases_on1 m hf = of_eq (prec1 m (comp hf left)) λ n. simp unpair-pair refl
-
-    pub cases_on' : {f g : ℕ → ℕ} (hf : Primrec f) (hg : Primrec g)
-        → Primrec (unpaired λ z n. elim n as (λ _. ℕ) [ ℕ.zero ↦ f z | suc n ↦ g (Nat.pair z n) ])
-    cases_on' hf hg =
-        of_eq (prec hf (comp hg (pair left (comp left right)))) λ n. simp unpair-pair refl
-
-    pub swap : Primrec (unpaired (Function.swap Nat.pair))
-    swap = of_eq (pair right left) λ n. refl
-
-    pub swap' : {f : ℕ → ℕ → ℕ} (hf : Primrec (unpaired f)) → Primrec (unpaired (Function.swap f))
-    swap' hf = of_eq (comp hf swap) λ n. simp unpair-pair refl
-
-    pub pred : Primrec Nat.pred
-    unfolding Nat.pred
-    pred = of_eq (cases_on1 0 id) h
-      where
-        h : (n : ℕ) → elim n as (λ _. ℕ) [ ℕ.zero ↦ 0 | suc k ↦ Root.id k ] ≡ Nat.pred n
-        h ℕ.zero = refl
-        h (suc k) = refl
-
-    pub add : Primrec (unpaired ◌+◌)
-    add =
-        of_eq (prec id (comp (comp succ right) right))
-          λ p. simp unpair-pair (h (unpair p).0 (unpair p).1)
-      where
-        h : (z b : ℕ) → Nat.rec (Root.id z) (λ y. suc) b ≡ z + b
-        h z ℕ.zero = refl
-        h z (suc b) = ap suc (h z b)
-
-    pub sub : Primrec (unpaired ◌-◌)
-    unfolding Nat.sub
-    sub = of_eq (prec id (comp (comp pred right) right)) λ _. simp (unpair-pair, h) refl
-      where
-        h : (a b : ℕ) → Nat.rec {motive = λ _. ℕ} a (λ _ i. i - 1) b ≡ a - b
-        h _ ℕ.zero = refl
-        h a (suc b) = ap (◌- 1) (h a b)
-
-    pub mul : Primrec (unpaired ◌*◌)
-    mul =
-        of_eq (prec Primrec.zero (comp add (pair left (comp right right))))
-          λ p. simp unpair-pair (h (unpair p).0 (unpair p).1)
-      where
-        h : (a b : ℕ) → Nat.rec 0 (λ _ i. a + i) b ≡ a * b
-        h a ℕ.zero = sym (mul-zero a)
-        h a (suc b) = ap (a +◌) (h a b) ∙ add_comm a (a * b) ∙ sym (mul-succ a b)
-
-    pub pow : Primrec (unpaired ◌^◌)
-    unfolding Nat.pow
-    pow =
-        of_eq (prec (const 1) (comp mul (pair (comp right right) left)))
-          λ _. simp (unpair-pair, h) refl
-      where
-        h : (a b : ℕ) → Nat.rec 1 (λ _ i. i * a) b ≡ a ^ b
-        h _ ℕ.zero = refl
-        h a (suc b) = ap (◌* a) (h a b)
-
--- A `Primcodable` type is, essentially, an `Encodable` type for which
--- the encode/decode functions are primitive recursive.
--- However, such a definition is circular.
---
--- Instead, we ask that the composition of `Encodable-decode : ℕ → Option α` with
--- `Encodable-encode : Option α → ℕ` is primitive recursive. Said composition is the identity
--- function, restricted to the image of `Encodable-encode`. Thus, in a way, the added requirement
--- ensures that no predicates can be smuggled in through a cunning choice of the subset of `ℕ` into
--- which the type is encoded.
-pub record Primcodable {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ : Type ℓ where
-  pub to_encodable : Encodable α
-  pub open to_encodable use *
-  pub prim' :
-      let instance i = to_encodable in
-      Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = α} n)
-
-pub mod Primcodable where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Primcodable α)
-  coded = hlevel (codes, Encodable.coded)
-
-pub from Primcodable use coded as Primcodable-coded
-
-instance abbrev pub Primcodable-to_encodable {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Primcodable α⦄ → Encodable α
-Primcodable-to_encodable ⦃i⦄ = i.to_encodable
-
-pub mod Primcodable where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-    pub prim : ⦃i : Primcodable α⦄ → Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = α} n)
-    prim ⦃i⦄ = i.prim'
-
-    pub of_denumerable-prim :
-        ⦃denα : Denumerable α⦄ → Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = α} n)
-    of_denumerable-prim =
-        Nat.Primrec.of_eq Nat.Primrec.succ
-          λ n. simp (Denumerable.decode-eq-of_nat, Denumerable.encode-of_nat)
-
-  instance abbrev pub of_denumerable {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃denα : Denumerable α⦄ → Primcodable α
-  of_denumerable α ⦃denα⦄ = record {
-    to_encodable = denα.to_encodable;
-    prim' = of_denumerable-prim α;
-  }
-
-  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      (e : β ≃ α) where
-    pub of_equiv-prim :
-        let instance ie = Encodable.of_equiv α e in
-        Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = β} n)
-    of_equiv-prim =
-        let instance ie = Encodable.of_equiv α e in
-        Nat.Primrec.of_eq priα.prim' λ n.
-          rw (Encodable.decode-of_equiv e n)
-            (elim (Encodable-decode {α = α} n)
-              as (λ t. Encodable-encode t ≡ Encodable-encode (Option.map ⟦ Equiv.symm e ⟧ t)) [
-                | none ↦ refl
-                | some v ↦ simp Equiv.apply_symm_apply
-              ])
-
-    -- Builds a `Primcodable` instance from an equivalence to a `Primcodable` type.
-    abbrev pub of_equiv : Primcodable β
-    of_equiv = record { to_encodable = Encodable.of_equiv α e; prim' = of_equiv-prim }
-
-  instance abbrev pub empty : Primcodable Empty
-  empty = record { to_encodable = IsEmpty.to_encodable; prim' = Nat.Primrec.zero }
-
-  instance abbrev pub unit {ℓ} : Primcodable (PUnit {ℓ})
-  unit = record {
-    to_encodable = PUnit.encodable;
-    prim' =
-        unfold law in
-        Nat.Primrec.of_eq (Nat.Primrec.cases_on1 1 Nat.Primrec.zero)
-          (elim [ zero ↦ simp (zero-add (ℕ# 1)) | suc _ ↦ refl ]);
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃h : Primcodable α⦄ where
-    option-encode-decode : (n : ℕ)
-        → (elim n as (λ _. ℕ) [
-          | zero ↦ 1
-          | suc n ↦ elim (Encodable-encode (Encodable-decode {α = α} n)) [
-            | zero ↦ 0
-            | suc n ↦ suc (suc n)
-          ]
-        ])
-          ≐ Encodable-encode (Encodable-decode {α = Option α} n)
-    option-encode-decode n = in_eq (go n)
-      where
-        hh : (o : Option α)
-            → elim (Encodable-encode o) [ zero ↦ 0 | suc k ↦ suc (suc k) ]
-              ≡ Encodable-encode (Option.map some o)
-        hh none = refl
-        hh (some a) = refl
-
-        go : (m : ℕ)
-            → (elim m as (λ _. ℕ) [
-              | zero ↦ 1
-              | suc k ↦ elim (Encodable-encode (Encodable-decode {α = α} k)) [
-                | zero ↦ 0
-                | suc j ↦ suc (suc j)
-              ]
-            ])
-              ≡ Encodable-encode (Encodable-decode {α = Option α} m)
-        go zero = refl
-        go (suc m) = rw (Encodable.decode-Option-succ m) (hh (Encodable-decode m))
-
-    pub option-prim : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = Option α} n)
-    option-prim =
-        Nat.Primrec.of_eq
-          (Nat.Primrec.cases_on1 1 (
-            Nat.Primrec.comp
-              (Nat.Primrec.cases_on1 0 (Nat.Primrec.comp Nat.Primrec.succ Nat.Primrec.succ))
-              h.prim'))
-          λ n. out_eq (option-encode-decode n)
-
-    instance abbrev pub option : Primcodable (Option α)
-    option = record { to_encodable = Option.encodable; prim' = option-prim }
-
-  pub bool-prim : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = Bool} n)
-  unfolding DFunLike.coe Encodable.decode_sum Encodable.encode_sum Equiv.bool_equiv_punit_sum_punit
-      Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.div2 Nat.land Nat.shift_right Sum.elim
-  bool-prim =
-      Nat.Primrec.of_eq (Nat.Primrec.cases_on1 1 (Nat.Primrec.cases_on1 2 Nat.Primrec.zero)) (elim [
-        | zero ↦ refl
-        | suc n ↦
-            elim n
-              as (λ x.
-                Nat.cases_on {motive = λ _. ℕ} (suc x) 1 (λ x. Nat.cases_on x 2 λ _. 0)
-                ≡ Encodable-encode (Encodable-decode {α = Bool} (suc x))) [
-                  | zero ↦ refl
-                  | suc n ↦ rw (Encodable.decode-ge-two (n + 2) (omega nat_arith)) refl
-                ]
-      ])
-
-  instance abbrev pub bool : Primcodable Bool
-  bool = record { to_encodable = Bool.encodable; prim' = bool-prim }
-
-pub from Primcodable use
-    of_denumerable as Primcodable-of_denumerable, empty as Primcodable-empty,
-    unit as Primcodable-unit, option as Primcodable-option, bool as Primcodable-bool
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (f : α → β) where
-  unfoldable pub Primrecᵖ : Ω
-  Primrecᵖ = Nat.Primrecᵖ λ n. Encodable-encode (Option.map f (Encodable-decode n))
-
-  -- `Primrec f` means `f` is primitive recursive (after
-  -- encoding its input and output as natural numbers).
-  abbrev pub Primrec : Type 0
-  Primrec = El Primrecᵖ
-
-pub mod Primrec where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {f : α → β} where
-    pub fold :
-        (h : Nat.Primrec λ n. Encodable-encode (Option.map f (Encodable-decode n))) → Primrec f
-    unfolding Primrecᵖ
-    fold h = h
-
-    pub «unfold» :
-        (h : Primrec f) → Nat.Primrec λ n. Encodable-encode (Option.map f (Encodable-decode n))
-    unfolding Primrecᵖ
-    «unfold» h = h
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub encode : ⦃priα : Primcodable α⦄ → Primrec (Encodable-encode {α = α})
-    unfolding Primrecᵖ
-    encode = Nat.Primrec.of_eq (Primcodable.prim α) λ n.
-        elim (Encodable-decode {α = α} n)
-          as (λ o. Encodable-encode o ≡ Encodable-encode (Option.map Encodable-encode o)) [
-            | none ↦ refl
-            | some a ↦ refl
-          ]
-
-    pub decode : ⦃priα : Primcodable α⦄ → Primrec (Encodable-decode {α = α})
-    unfolding Primrecᵖ
-    decode = Nat.Primrec.comp Nat.Primrec.succ (Primcodable.prim α)
-
-    pub dom_Denumerable {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃denα : Denumerable α⦄ ⦃priβ : Primcodable β⦄ {f : α → β}
-        → Primrec f ↔ Nat.Primrec λ n. Encodable-encode (f (Denumerable.of_nat α n))
-    unfolding Nat.pred Primrecᵖ
-    dom_Denumerable =
-        (λ h.
-            Nat.Primrec.of_eq (Nat.Primrec.comp Nat.Primrec.pred h)
-              λ n. rw (Denumerable.decode-eq-of_nat α n) refl,
-          λ h.
-            Nat.Primrec.of_eq (Nat.Primrec.comp Nat.Primrec.succ h)
-              λ n. rw (Denumerable.decode-eq-of_nat α n) refl)
-
-  pub nat_iff : {f : ℕ → ℕ} → Primrec f ↔ Nat.Primrec f
-  unfolding Denumerable.of_nat
-  nat_iff = dom_Denumerable
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub encdec :
-        ⦃priα : Primcodable α⦄ → Primrec λ (n : ℕ). Encodable-encode (Encodable-decode {α = α} n)
-    encdec = nat_iff.1 (Primcodable.prim α)
-
-    pub Option-some : ⦃priα : Primcodable α⦄ → Primrec (some-at {α = α})
-    unfolding Primrecᵖ
-    Option-some =
-        Nat.Primrec.of_eq
-          (Nat.Primrec.comp
-            (Nat.Primrec.cases_on1 0 (Nat.Primrec.comp Nat.Primrec.succ Nat.Primrec.succ))
-            (Primcodable.prim α))
-          λ n.
-            elim (Encodable-decode {α = α} n)
-              as (λ o.
-                elim (Encodable-encode o) as (λ _. ℕ) [ zero ↦ 0 | suc x ↦ suc (suc x) ]
-                ≡ Encodable-encode (Option.map some-at o)) [ none ↦ refl | some a ↦ refl ]
-
-    mod _ {κ} {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ where
-      pub of_eq : {f g : α → σ} (hf : Primrec f) (H : (n : α) → f n ≡ g n) → Primrec g
-      of_eq hf H = subst Primrec (fun_ext H) hf
-
-      pub const : (x : σ) → Primrec λ (_ : α). x
-      unfolding Primrecᵖ
-      const x =
-          Nat.Primrec.of_eq
-            (Nat.Primrec.comp
-              (Nat.Primrec.cases_on1 0 (Nat.Primrec.const (suc (Encodable-encode x))))
-              (Primcodable.prim α))
-            λ n. h (Encodable-decode n)
-        where
-          h : (o : Option α)
-              → elim (Encodable-encode o) as (λ _. ℕ) [
-                | zero ↦ 0
-                | suc k ↦ suc (Encodable-encode x)
-              ]
-                ≡ Encodable-encode (Option.map (λ (_ : α). x) o)
-          h none = refl
-          h (some a) = refl
-
-    pub id : ⦃priα : Primcodable α⦄ → Primrec (Root.id {α = α})
-    unfolding Primrecᵖ
-    id = Nat.Primrec.of_eq (Primcodable.prim α) λ n. rw Option.map-id refl
-
-    pub comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : β → σ} {g : α → β} (hf : Primrec f)
-        (hg : Primrec g)
-        → Primrec λ (a : α). f (g a)
-    unfolding Nat.pred Primrecᵖ
-    comp {f} {g} hf hg =
-        Nat.Primrec.of_eq
-          (Nat.Primrec.comp
-            (Nat.Primrec.cases_on1 0 (Nat.Primrec.comp hf (Nat.Primrec.comp Nat.Primrec.pred hg)))
-            (Primcodable.prim α))
-          λ n. h (Encodable-decode n)
-      where
-        h : (o : Option α)
-            → elim (Encodable-encode o) as (λ _. ℕ) [
-              | zero ↦ 0
-              | suc k ↦ Encodable-encode (
-                  Option.map f (
-                    Encodable-decode (Nat.pred (Encodable-encode
-                      (Option.map g (Encodable-decode k))))))
-            ]
-              ≡ Encodable-encode (Option.map (λ a. f (g a)) o)
-        h none = refl
-        h (some a) = rw (Encodable.encodek a, Encodable.encodek (g a))
-
-  pub succ : Primrec suc
-  succ = nat_iff.1 Nat.Primrec.succ
-
-  pub pred : Primrec Nat.pred
-  pred = nat_iff.1 Nat.Primrec.pred
-
-  pub encode_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {f : α → σ}
-      → Primrec (λ (a : α). Encodable-encode (f a)) ↔ Primrec f
-  unfolding Primrecᵖ
-  encode_iff {α} {σ} {f} =
-      (λ h. Nat.Primrec.of_eq h λ n. H (Encodable-decode n), comp {α = α} (encode {α = σ}))
-    where
-      H : (o : Option α)
-          → Encodable-encode (Option.map (λ a. Encodable-encode (f a)) o)
-            ≡ Encodable-encode (Option.map f o)
-      H none = refl
-      H (some a) = refl
-
-  pub of_nat_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃denα : Denumerable α⦄
-      ⦃priβ : Primcodable β⦄ {f : α → β}
-      → Primrec f ↔ Primrec λ (n : ℕ). f (Denumerable.of_nat α n)
-  of_nat_iff = Iff.trans dom_Denumerable (Iff.trans (Iff.symm nat_iff) encode_iff)
-
-  pub of_nat {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃denα : Denumerable α⦄ → Primrec (Denumerable.of_nat α)
-  of_nat α = of_nat_iff.0 id
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub Option-some_iff {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ {f : α → σ}
-        → Primrec (λ (a : α). some (f a)) ↔ Primrec f
-    unfolding Nat.pred
-    Option-some_iff = (λ h. encode_iff.0 (comp pred (encode_iff.1 h)), comp Option-some)
-
-    mod _ {κ} ⦃priα : Primcodable α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {e : β ≃ α} where
-      pub of_equiv : Primrec ⦃priα = Primcodable.of_equiv α e⦄ ⟦ e ⟧
-      of_equiv =
-          (encode_iff ⦃priα = Primcodable.of_equiv α e⦄).0
-            (encode ⦃priα = Primcodable.of_equiv α e⦄)
-
-      pub of_equiv_symm : Primrec ⦃priβ = Primcodable.of_equiv α e⦄ ⟦ Equiv.symm e ⟧
-      of_equiv_symm =
-          (encode_iff ⦃priσ = Primcodable.of_equiv α e⦄).0
-            (of_eq encode λ a. ap Encodable-encode (sym (Equiv.apply_symm_apply e a)))
-
-    mod _ {κ μ} {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄
-        {β : Type μ} ⦃cβ : Coded β⦄ (e : β ≃ α) where
-      pub of_equiv_iff : {f : σ → β}
-          → Primrec (λ (a : σ). ⟦ e ⟧ (f a)) ↔ Primrec ⦃priβ = Primcodable.of_equiv α e⦄ f
-      of_equiv_iff {f} =
-          (λ h.
-              of_eq ⦃priσ = _⦄ (comp ⦃priσ = _⦄ of_equiv_symm h)
-                λ a. Equiv.symm_apply_apply e (f a),
-            comp ⦃priβ = _⦄ of_equiv)
-
-      pub of_equiv_symm_iff : {f : σ → α}
-          → Primrec ⦃priβ = Primcodable.of_equiv α e⦄ (λ (a : σ). ⟦ Equiv.symm e ⟧ (f a))
-            ↔ Primrec f
-      of_equiv_symm_iff {f} =
-          (λ h. of_eq (comp ⦃priβ = _⦄ of_equiv h) λ a. Equiv.apply_symm_apply e (f a),
-            comp ⦃priσ = _⦄ of_equiv_symm)
-
-pub mod Primcodable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ where
-    pub prod-prim : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = α × β} n)
-    unfolding DFunLike.coe Encodable.encode_sigma Equiv.Sigma-Equiv-Prod
-    prod-prim =
-        Nat.Primrec.of_eq
-          (Nat.Primrec.comp
-            (Nat.Primrec.cases_on' Nat.Primrec.zero (
-              Nat.Primrec.comp (Nat.Primrec.cases_on' Nat.Primrec.zero Nat.Primrec.succ)
-                (Nat.Primrec.pair Nat.Primrec.right (Nat.Primrec.comp (prim β) Nat.Primrec.left))))
-            (Nat.Primrec.pair Nat.Primrec.right (Nat.Primrec.comp (prim α) Nat.Primrec.left)))
-          λ n. simp (u, Encodable.decode-prod-val n) (simp (u, Nat.unpair-pair) (go _ _))
-      where
-        u : (F : ℕ → ℕ → ℕ) (a b : ℕ) → Nat.unpaired F (Nat.pair a b) ≡ F a b
-        u F a b = ap (λ p. F p.0 p.1) (Nat.unpair-pair a b)
-
-        go : (o : Option α) (o' : Option β)
-            → elim (Encodable-encode o) as (λ _. ℕ) [
-              | zero ↦ 0
-              | suc m ↦ elim (Encodable-encode o') as (λ _. ℕ) [
-                | zero ↦ 0
-                | suc k ↦ suc (Nat.pair m k)
-              ]
-            ]
-              ≡ Encodable-encode (Option.bind o λ a. Option.map (（◌，◌） a) o')
-        go none o' = refl
-        go (some a) none = refl
-        go (some a) (some b) = refl
-
-    instance abbrev pub prod : Primcodable (α × β)
-    prod = record { to_encodable = Encodable.Prod-encodable; prim' = prod-prim }
-
-pub from Primcodable use prod as Primcodable-prod
-
-pub mod Primrec where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub fst : Primrec λ (a : α × β). a.0
-      unfolding Primrecᵖ
-      fst =
-          Nat.Primrec.of_eq
-            (Nat.Primrec.comp
-              (Nat.Primrec.cases_on' Nat.Primrec.zero (
-                Nat.Primrec.comp
-                  (Nat.Primrec.cases_on' Nat.Primrec.zero
-                    (Nat.Primrec.comp Nat.Primrec.succ Nat.Primrec.left))
-                  (Nat.Primrec.pair Nat.Primrec.right
-                    (Nat.Primrec.comp (Primcodable.prim β) Nat.Primrec.left))))
-              (Nat.Primrec.pair Nat.Primrec.right
-                (Nat.Primrec.comp (Primcodable.prim α) Nat.Primrec.left)))
-            λ n.
-              simp (up, Encodable.decode-prod-val)
-                (simp (up, Nat.unpair-pair)
-                  (h (Encodable-decode (Nat.unpair n).0) (Encodable-decode (Nat.unpair n).1)))
-        where
-          up : (F : ℕ → ℕ → ℕ) (a b : ℕ) → Nat.unpaired F (Nat.pair a b) ≡ F a b
-          up F a b = ap (λ p. F p.0 p.1) (Nat.unpair-pair a b)
-
-          h : (oa : Option α) (ob : Option β)
-              → elim (Encodable-encode oa) as (λ _. ℕ) [
-                | zero ↦ 0
-                | suc m ↦ elim (Encodable-encode ob) as (λ _. ℕ) [ zero ↦ 0 | suc k ↦ suc m ]
-              ]
-                ≡ Encodable-encode
-                    (Option.map (λ (p : α × β). p.0) (Option.bind oa λ a. Option.map (（◌，◌） a) ob))
-          h none ob = refl
-          h (some x) none = refl
-          h (some x) (some y) = refl
-
-      pub snd : Primrec λ (a : α × β). a.1
-      unfolding Primrecᵖ
-      snd =
-          Nat.Primrec.of_eq
-            (Nat.Primrec.comp
-              (Nat.Primrec.cases_on' Nat.Primrec.zero (
-                Nat.Primrec.comp
-                  (Nat.Primrec.cases_on' Nat.Primrec.zero
-                    (Nat.Primrec.comp Nat.Primrec.succ Nat.Primrec.right))
-                  (Nat.Primrec.pair Nat.Primrec.right
-                    (Nat.Primrec.comp (Primcodable.prim β) Nat.Primrec.left))))
-              (Nat.Primrec.pair Nat.Primrec.right
-                (Nat.Primrec.comp (Primcodable.prim α) Nat.Primrec.left)))
-            λ n.
-              simp (u, Encodable.decode-prod-val)
-                (simp (u, Nat.unpair-pair)
-                  (h (Encodable-decode (Nat.unpair n).0) (Encodable-decode (Nat.unpair n).1)))
-        where
-          u : (F : ℕ → ℕ → ℕ) (a b : ℕ) → Nat.unpaired F (Nat.pair a b) ≡ F a b
-          u F a b = ap (λ p. F p.0 p.1) (Nat.unpair-pair a b)
-
-          h : (oa : Option α) (ob : Option β)
-              → elim (Encodable-encode oa) as (λ _. ℕ) [
-                | zero ↦ 0
-                | suc m ↦ elim (Encodable-encode ob) as (λ _. ℕ) [ zero ↦ 0 | suc k ↦ suc k ]
-              ]
-                ≡ Encodable-encode
-                    (Option.map (λ (p : α × β). p.1) (Option.bind oa λ a. Option.map (（◌，◌） a) ob))
-          h none ob = refl
-          h (some x) none = refl
-          h (some x) (some y) = refl
-
-    pub pair {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {f : α → β} {g : α → γ} (hf : Primrec f) (hg : Primrec g)
-        → Primrec {β = β × γ} λ (a : α). (f a, g a)
-    unfolding DFunLike.coe Encodable.encode_sigma Equiv.Sigma-Equiv-Prod Nat.pred Primrecᵖ
-    pair {γ} {f} {g} hf hg =
-        Nat.Primrec.of_eq
-          (Nat.Primrec.comp
-            (Nat.Primrec.cases_on1 0 (
-              Nat.Primrec.comp Nat.Primrec.succ (
-                Nat.Primrec.pair (Nat.Primrec.comp Nat.Primrec.pred hf)
-                  (Nat.Primrec.comp Nat.Primrec.pred hg))))
-            (Primcodable.prim α))
-          λ n. sym (w' (Encodable-decode n))
-      where
-        w' : (o : Option α)
-            → Encodable-encode (Option.map {β = β × γ} (λ a. (f a, g a)) o)
-              ≡ elim (Encodable-encode o) as (λ _. ℕ) [
-                | zero ↦ 0
-                | suc x ↦ suc (
-                    Nat.pair
-                      (Nat.pred (Encodable-encode (Option.map f (Encodable-decode x))))
-                      (Nat.pred (Encodable-encode (Option.map g (Encodable-decode x)))))
-              ]
-        w' none = refl
-        w' (some a) = rw (Encodable.encodek a) refl
-
-  pub unpair : Primrec Nat.unpair
-  unpair = of_eq (pair (nat_iff.1 Nat.Primrec.left) (nat_iff.1 Nat.Primrec.right)) λ n. Prod.mk-eta
-
-  pub List-get_elem?₁ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (l : List α) → Primrec λ (x : ℕ). l ⟬ x ⟭?
-  unfolding Denumerable.of_nat
-  List-get_elem?₁ [] = dom_Denumerable.1 (Nat.Primrec.of_eq Nat.Primrec.zero λ n. refl)
-  List-get_elem?₁ (a ∷ l) = dom_Denumerable.1 (
-      Nat.Primrec.of_eq
-        (Nat.Primrec.cases_on1 (suc (Encodable-encode a)) (dom_Denumerable.0 (List-get_elem?₁ l)))
-        v)
-    where
-      v : (n : ℕ)
-          → elim n as (λ _. ℕ) [
-            | zero ↦ suc (Encodable-encode a)
-            | suc m ↦ Encodable-encode (l ⟬ Denumerable.of_nat ℕ m ⟭?)
-          ]
-            ≡ Encodable-encode ((a ∷ l) ⟬ Denumerable.of_nat ℕ n ⟭?)
-      v zero = refl
-      v (suc m) = refl
-
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-    ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ (f : α → β → σ) where
-  unfoldable pub Primrec₂ᵖ : Ω
-  Primrec₂ᵖ = Primrecᵖ λ (p : α × β). f p.0 p.1
-
-  -- `Primrec₂ f` means `f` is a binary primitive recursive function.
-  -- This is technically unnecessary since we can always curry all
-  -- the arguments together, but there are enough natural two-arg
-  -- functions that it is convenient to express this directly.
-  abbrev pub Primrec₂ : Type 0
-  Primrec₂ = El Primrec₂ᵖ
-
-pub mod Primrec₂ where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ} where
-    pub fold : (h : Primrec λ (p : α × β). f p.0 p.1) → Primrec₂ f
-    unfolding Primrec₂ᵖ
-    fold h = h
-
-    pub «unfold» : (h : Primrec₂ f) → Primrec λ (p : α × β). f p.0 p.1
-    unfolding Primrec₂ᵖ
-    «unfold» h = h
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (p : α → Ω) where
-  unfoldable pub PrimrecPredᵖ : Ω
-  PrimrecPredᵖ =
-      code_of (∃ λ (x : DecidablePred p). Primrec λ (a : α). let instance ia = x a in decide (p a))
-
-  -- `PrimrecPred p` means `p : α → Ω` is a primitive recursive predicate, which is to say that the
-  -- function α → Bool deciding p is primitive recursive.
-  abbrev pub PrimrecPred : Type 0
-  PrimrecPred = El PrimrecPredᵖ
-
-pub mod PrimrecPred where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω} where
-    pub fold : (h : ∃ λ (x : DecidablePred p). Primrec λ (a : α). Root.decide (p a) ⦃i = x a⦄)
-        → PrimrecPred p
-    unfolding PrimrecPredᵖ
-    fold h = in_exists h
-
-    pub «unfold» : (h : PrimrecPred p)
-        → ∃ λ (x : DecidablePred p). Primrec λ (a : α). Root.decide (p a) ⦃i = x a⦄
-    unfolding PrimrecPredᵖ
-    «unfold» h = out_ex h
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (s : α → β → Ω) where
-  unfoldable pub PrimrecRelᵖ : Ω
-  PrimrecRelᵖ = PrimrecPredᵖ λ (p : α × β). s p.0 p.1
-
-  -- `PrimrecRel p` means `p : α → β → Ω` is a primitive recursive relation, which is to say that
-  -- the function α → β → Bool deciding p is primitive recursive.
-  abbrev pub PrimrecRel : Type 0
-  PrimrecRel = El PrimrecRelᵖ
-
-pub mod PrimrecRel where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {s : α → β → Ω} where
-    pub fold : (h : PrimrecPred λ (p : α × β). s p.0 p.1) → PrimrecRel s
-    unfolding PrimrecRelᵖ
-    fold h = h
-
-    pub «unfold» : (h : PrimrecRel s) → PrimrecPred λ (p : α × β). s p.0 p.1
-    unfolding PrimrecRelᵖ
-    «unfold» h = h
-
-pub mod Primrec₂ where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ {μ} {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priσ : Primcodable σ⦄ where
-      pub mk : {f : α → β → σ} (hf : Primrec λ (p : α × β). f p.0 p.1) → Primrec₂ f
-      unfolding Primrec₂ᵖ
-      mk hf = hf
-
-      pub of_eq :
-          {f g : α → β → σ} (hg : Primrec₂ f) (H : (a : α) (b : β) → f a b ≡ g a b) → Primrec₂ g
-      of_eq hg H = subst Primrec₂ (fun_ext λ a. fun_ext (H a)) hg
-
-      pub const : (x : σ) → Primrec₂ λ (_ : α) (_ : β). x
-      unfolding Primrec₂ᵖ
-      const x = Primrec.const x
-
-    mod _ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub pair : Primrec₂ (（◌，◌） {α = α} {β = β})
-      unfolding Primrec₂ᵖ
-      pair = Primrec.pair Primrec.fst Primrec.snd
-
-      pub left : Primrec₂ λ (a : α) (_ : β). a
-      unfolding Primrec₂ᵖ
-      left = Primrec.fst
-
-      pub right : Primrec₂ λ (_ : α) (b : β). b
-      unfolding Primrec₂ᵖ
-      right = Primrec.snd
-
-  pub nat_pair : Primrec₂ Nat.pair
-  unfolding DFunLike.coe Denumerable.of_nat Equiv.Sigma-Equiv-Prod Primrecᵖ Primrec₂ᵖ
-  nat_pair =
-      simp (Denumerable.decode-eq-of_nat, Denumerable.sigma-of_nat-val, Nat.pair-unpair)
-        Nat.Primrec.succ
-
-  pub unpaired {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {f : ℕ → ℕ → α}
-      → Primrec (Nat.unpaired f) ↔ Primrec₂ f
-  unfolding Primrec₂ᵖ
-  unpaired =
-      (λ h. simp Nat.unpair-pair at (Primrec.comp h nat_pair), λ h. Primrec.comp h Primrec.unpair)
-
-  pub unpaired' : {f : ℕ → ℕ → ℕ} → Nat.Primrec (Nat.unpaired f) ↔ Primrec₂ f
-  unpaired' = Iff.trans (Iff.symm Primrec.nat_iff) unpaired
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ}
-      ⦃cσ : Coded σ⦄ where
-    pub encode_iff :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-        → Primrec₂ (λ (a : α) (b : β). Encodable-encode (f a b)) ↔ Primrec₂ f
-    unfolding Primrec₂ᵖ
-    encode_iff = Primrec.encode_iff
-
-    pub Option-some_iff :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-        → Primrec₂ (λ (a : α) (b : β). some (f a b)) ↔ Primrec₂ f
-    unfolding Primrec₂ᵖ
-    Option-some_iff = Primrec.Option-some_iff
-
-    pub of_nat_iff :
-        ⦃denα : Denumerable α⦄ ⦃denβ : Denumerable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-        → Primrec₂ f ↔ Primrec₂ λ (m n : ℕ). f (Denumerable.of_nat α m) (Denumerable.of_nat β n)
-    unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod Primrec₂ᵖ
-    of_nat_iff {f} =
-        let h : (λ (n : ℕ). f (Denumerable.of_nat (α × β) n).0 (Denumerable.of_nat (α × β) n).1)
-            ≡ Nat.unpaired (λ m k. f (Denumerable.of_nat α m) (Denumerable.of_nat β k)) =
-          fun_ext λ n.
-            rw (Denumerable.of_equiv-of_nat (Sigma λ (_ : α). β), Denumerable.sigma-of_nat-val) in
-        (λ a. unpaired.0 (subst Primrec h (Primrec.of_nat_iff.0 a)),
-          λ b. Primrec.of_nat_iff.1 (subst Primrec (sym h) (unpaired.1 b)))
-
-    pub uncurry :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-        → Primrec (Function.uncurry f) ↔ Primrec₂ f
-    unfolding Function.uncurry Primrec₂ᵖ
-    uncurry = Iff.rfl
-
-    pub curry : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α × β → σ}
-        → Primrec₂ (Function.curry f) ↔ Primrec f
-    curry {f} = Iff.trans (Iff.symm uncurry) (rw (Function.uncurry-curry f) Iff.rfl)
-
-pub mod Primrec where
-  pub comp₂ {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-      ⦃priγ : Primcodable γ⦄ ⦃priσ : Primcodable σ⦄ {f : γ → σ} {g : α → β → γ} (hf : Primrec f)
-      (hg : Primrec₂ g)
-      → Primrec₂ λ (a : α) (b : β). f (g a b)
-  unfolding Primrec₂ᵖ
-  comp₂ hf hg = comp hf hg
-
-pub mod Primrec₂ where
-  pub comp {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-      ⦃priγ : Primcodable γ⦄ ⦃priσ : Primcodable σ⦄ {f : β → γ → σ} {g : α → β} {h : α → γ}
-      (hf : Primrec₂ f) (hg : Primrec g) (hh : Primrec h)
-      → Primrec λ (a : α). f (g a) (h a)
-  unfolding Primrec₂ᵖ
-  comp hf hg hh = Primrec.comp hf (Primrec.pair hg hh)
-
-  pub comp₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {σ : Type ℓ₅} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ ⦃priδ : Primcodable δ⦄ ⦃priσ : Primcodable σ⦄
-      {f : γ → δ → σ} {g : α → β → γ} {h : α → β → δ} (hf : Primrec₂ f) (hg : Primrec₂ g)
-      (hh : Primrec₂ h)
-      → Primrec₂ λ (a : α) (b : β). f (g a b) (h a b)
-  unfolding Primrec₂ᵖ
-  comp₂ hf hg hh = comp hf hg hh
-
-pub mod PrimrecPred where
-  pub decide {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄
-      (hp : PrimrecPred p)
-      → Primrec λ (a : α). Root.decide (p a)
-  decide {α} {p} ⦃dp⦄ hp = obtain («unfold» hp) λ x.
-      subst (λ i. Primrec λ (a : α). Root.decide (p a) ⦃i = i a⦄)
-        (fun_ext λ a. Meta.FastSubsingleton.elim (x a) (dp a))
-
-pub mod Primrec where
-  pub primrec_pred {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄
-      (hp : Primrec λ (a : α). decide (p a))
-      → PrimrecPred p
-  primrec_pred ⦃dp⦄ hp = PrimrecPred.fold (∣ (dp, hp) ∣₁)
-
-pub mod PrimrecPred where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub iff_Primrec-decide : ⦃priα : Primcodable α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄
-        → PrimrecPred p ↔ Primrec λ (a : α). Root.decide (p a)
-    iff_Primrec-decide = (decide, Primrec.primrec_pred)
-
-    pub comp {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : β → Ω}
-        {f : α → β} (hp : PrimrecPred p) (hf : Primrec f)
-        → PrimrecPred λ (a : α). p (f a)
-    comp {f} hp hf = obtain («unfold» hp) λ i h. fold (∣ (λ a. i (f a), Primrec.comp h hf) ∣₁)
-
-pub mod PrimrecRel where
-  pub decide {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {R : α → β → Ω} ⦃dR : DecidableRel R⦄ (hR : PrimrecRel R)
-      → Primrec₂ λ (a : α) (b : β). Root.decide (R a b)
-  unfolding PrimrecRelᵖ Primrec₂ᵖ
-  decide ⦃dR⦄ hR = PrimrecPred.decide ⦃dp = λ p. dR p.0 p.1⦄ hR
-
-pub mod Primrec₂ where
-  pub primrec_rel {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {R : α → β → Ω} ⦃dR : DecidableRel R⦄
-      (hp : Primrec₂ λ (a : α) (b : β). decide (R a b))
-      → PrimrecRel R
-  unfolding PrimrecRelᵖ Primrec₂ᵖ
-  primrec_rel ⦃dR⦄ hp = Primrec.primrec_pred ⦃dp = λ p. dR p.0 p.1⦄ hp
-
-pub mod PrimrecRel where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub iff_primrec_decide :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {R : α → β → Ω} ⦃dR : DecidableRel R⦄
-        → PrimrecRel R ↔ Primrec₂ λ (a : α) (b : β). Root.decide (R a b)
-    iff_primrec_decide = (decide, Primrec₂.primrec_rel)
-
-    pub comp {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {R : β → γ → Ω} {f : α → β} {g : α → γ} (hR : PrimrecRel R)
-        (hf : Primrec f) (hg : Primrec g)
-        → PrimrecPred λ (a : α). R (f a) (g a)
-    unfolding PrimrecRelᵖ
-    comp hR hf hg = PrimrecPred.comp hR (Primrec.pair hf hg)
-
-  pub comp₂ {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-      ⦃priγ : Primcodable γ⦄ ⦃priδ : Primcodable δ⦄ {R : γ → δ → Ω} {f : α → β → γ} {g : α → β → δ}
-      → PrimrecRel R
-      → Primrec₂ f
-      → Primrec₂ g
-      → PrimrecRel λ (a : α) (b : β). R (f a b) (g a b)
-  unfolding PrimrecRelᵖ Primrec₂ᵖ
-  comp₂ h₁ h₂ h₃ = comp h₁ h₂ h₃
-
-pub mod PrimrecPred where
-  pub of_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p q : α → Ω} (hp : PrimrecPred p)
-      (H : (a : α) → El (p a) ↔ El (q a))
-      → PrimrecPred q
-  of_eq hp H = subst PrimrecPred (fun_ext λ a. propext (H a)) hp
-
-pub mod PrimrecRel where
-  pub of_eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {r s : α → β → Ω} (hr : PrimrecRel r)
-      (H : (a : α) (b : β) → El (r a b) ↔ El (s a b))
-      → PrimrecRel s
-  of_eq hr H = subst PrimrecRel (funext₂ λ a b. propext (H a b)) hr
-
-pub mod Primrec₂ where
-  pub swap {ℓ κ μ} :
+    pub from mathlib.Computability.Primrec.Basic.Primrec use of_eq, comp, id, fst, snd, const
+
+pub mod List where
+  abbrev pub prim {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄
+      (H : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = List β} n))
+      → Primcodable (List β)
+  prim H = record { to_encodable = encodable; prim' = H }
+
+  pub cases_on' {ℓ κ μ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-      (h : Primrec₂ f)
-      → Primrec₂ (Function.swap f)
-  swap h = comp₂ h right left
-
-pub mod PrimrecRel where
-  pub swap {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {r : α → β → Ω} (h : PrimrecRel r)
-      → PrimrecRel (Function.swap r)
-  swap h = comp₂ h Primrec₂.right Primrec₂.left
-
-pub mod Primrec₂ where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ} where
-    pub Nat-iff :
-        Primrec₂ f
-        ↔ Nat.Primrec (
-            Nat.unpaired λ m n.
-              Encodable-encode
-                (Option.bind (Encodable-decode m) λ (a : α). Option.map (f a) (Encodable-decode n)))
-    unfolding Primrecᵖ Primrec₂ᵖ
-    Nat-iff =
-        let this : (a : Option α) (b : Option β)
-            → Option.map (λ (p : α × β). f p.0 p.1) (Option.bind a λ a. Option.map (（◌，◌） a) b)
-              ≡ Option.bind a λ a. Option.map (f a) b =
-          elim [ none ↦ λ _. refl | some _ ↦ elim [ none ↦ refl | some _ ↦ refl ] ] in
-        iff_by (simp (Encodable.decode-prod-val, this))
-
-    pub nat_iff' :
-        Primrec₂ f
-        ↔ Primrec₂ λ (m n : ℕ).
-          Option.bind (Encodable-decode m) λ (a : α). Option.map (f a) (Encodable-decode n)
-    nat_iff' = Iff.trans Nat-iff (Iff.trans unpaired' encode_iff)
-
-pub mod Primrec where
-  pub to₂ {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α × β → σ}
-      (hf : Primrec f)
-      → Primrec₂ λ (a : α) (b : β). f (a, b)
-  unfolding Primrec₂ᵖ
-  to₂ hf = hf
-
-pub mod PrimrecPred where
-  pub primrec_rel {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α × β → Ω} (hp : PrimrecPred p)
-      → PrimrecRel λ (a : α) (b : β). p (a, b)
-  unfolding PrimrecRelᵖ
-  primrec_rel hp = hp
-
-pub mod Primrec where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ where
-    pub nat_rec : {f : α → β} {g : α → ℕ × β → β} (hf : Primrec f) (hg : Primrec₂ g)
-        → Primrec₂ λ (a : α) (n : ℕ). elim n as (λ _. β) [ zero ↦ f a | suc (n → IH) ↦ g a (n, IH) ]
-    unfolding Nat.pred Primrecᵖ Primrec₂ᵖ
-    nat_rec {f} {g} hf hg = Primrec₂.Nat-iff.1 (
-        Nat.Primrec.of_eq
-          (Nat.Primrec.comp
-            (Nat.Primrec.cases_on' Nat.Primrec.zero (
-              Nat.Primrec.comp
-                (Nat.Primrec.prec hf (
-                  Nat.Primrec.comp hg (
-                    Nat.Primrec.pair Nat.Primrec.left (
-                      Nat.Primrec.pair (Nat.Primrec.comp Nat.Primrec.left Nat.Primrec.right) (
-                        Nat.Primrec.comp Nat.Primrec.pred
-                          (Nat.Primrec.comp Nat.Primrec.right Nat.Primrec.right))))))
-                (Nat.Primrec.pair Nat.Primrec.right
-                  (Nat.Primrec.comp Nat.Primrec.right Nat.Primrec.left))))
-            (Nat.Primrec.pair Nat.Primrec.id
-              (Nat.Primrec.comp (Primcodable.prim α) Nat.Primrec.left)))
-          λ n.
-            simp (up, idn)
-              (simp (Nat.unpair-pair) (key (Encodable-decode (Nat.unpair n).0) (Nat.unpair n).1)))
-      where
-        idn : (x : ℕ) → mathlib.Prelude.Basic.id x ≡ x
-        idn x = refl
-
-        up : (F : ℕ → ℕ → ℕ) (a b : ℕ) → Nat.unpaired F (Nat.pair a b) ≡ F a b
-        up F a b = ap (λ p. F p.0 p.1) (Nat.unpair-pair a b)
-
-        inner : (a : α) (k : ℕ)
-            → Nat.rec
-                (Encodable-encode (Option.map f (Encodable-decode (Encodable-encode a))))
-                (λ y IH. Encodable-encode (
-                  Option.map
-                    (λ (p : α × (ℕ × β)). g p.0 p.1)
-                    (Encodable-decode (Nat.pair (Encodable-encode a) (Nat.pair y (Nat.pred IH))))))
-                k
-              ≡ suc (Encodable-encode
-                  (elim k as (λ _. β) [ zero ↦ f a | suc (m → IH) ↦ g a (m, IH) ]))
-        inner a zero = rw (Encodable.encodek a)
-        inner a (suc y) =
-            ap
-              (λ t. Encodable-encode (
-                Option.map (λ (p : α × (ℕ × β)). g p.0 p.1)
-                  (Encodable-decode (Nat.pair (Encodable-encode a) (Nat.pair y (Nat.pred t))))))
-              (inner a y)
-            ∙ simp (Encodable.decode-prod-val, Nat.unpair-pair, Encodable.encodek) refl
-
-        key : (o : Option α) (k : ℕ)
-            → elim (Encodable-encode o) as (λ _. ℕ) [
-              | zero ↦ 0
-              | suc e ↦
-                  Nat.rec
-                    (Encodable-encode (Option.map f (Encodable-decode e)))
-                    (λ y IH. Encodable-encode (
-                      Option.map
-                        (λ (p : α × (ℕ × β)). g p.0 p.1)
-                        (Encodable-decode (Nat.pair e (Nat.pair y (Nat.pred IH))))))
-                    k
-            ]
-              ≡ Encodable-encode (
-                  Option.bind o λ a.
-                    Option.map
-                      (λ (x : ℕ). elim x as (λ _. β) [ zero ↦ f a | suc (m → IH) ↦ g a (m, IH) ])
-                      (Encodable-decode k))
-        key none k = refl
-        key (some a) k = inner a k
-
-    pub nat_rec' :
-        {f : α → ℕ} {g : α → β} {h : α → ℕ × β → β} (hf : Primrec f) (hg : Primrec g)
-        (hh : Primrec₂ h)
-        → Primrec λ (a : α). elim (f a) as (λ _. β) [ zero ↦ g a | suc (n → IH) ↦ h a (n, IH) ]
-    nat_rec' hf hg hh = Primrec₂.comp (nat_rec hg hh) id hf
-
-    pub nat-cases_on' : {f : α → β} {g : α → ℕ → β} (hf : Primrec f) (hg : Primrec₂ g)
-        → Primrec₂ λ (a : α) (n : ℕ). elim n as (λ _. β) [ zero ↦ f a | suc n ↦ g a n ]
-    nat-cases_on' hf hg = nat_rec hf (Primrec₂.comp₂ hg Primrec₂.left (comp₂ fst Primrec₂.right))
-
-    pub nat-cases_on :
-        {f : α → ℕ} {g : α → β} {h : α → ℕ → β} (hf : Primrec f) (hg : Primrec g) (hh : Primrec₂ h)
-        → Primrec λ (a : α). elim (f a) as (λ _. β) [ zero ↦ g a | suc n ↦ h a n ]
-    nat-cases_on hf hg hh = Primrec₂.comp (nat-cases_on' hg hh) id hf
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub nat_rec₁ : {f : ℕ → α → α} (a : α) (hf : Primrec₂ f)
-        → Primrec λ (t : ℕ). elim t as (λ _. α) [ zero ↦ a | suc (a → a'') ↦ f a a'' ]
-    unfolding Primrec₂ᵖ
-    nat_rec₁ a hf = nat_rec' id (const a) (comp₂ hf Primrec₂.right)
-
-    pub nat-cases_on₁ : {f : ℕ → α} (a : α) (hf : Primrec f)
-        → Primrec λ (n : ℕ). elim n as (λ _. α) [ zero ↦ a | suc n ↦ f n ]
-    nat-cases_on₁ a hf = nat-cases_on id (const a) (comp₂ hf Primrec₂.right)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub nat-iterate :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {f : α → ℕ} {g : α → β} {h : α → β → β}
-        (hf : Primrec f) (hg : Primrec g) (hh : Primrec₂ h)
-        → Primrec λ (a : α). (h a ^⟨ f a ⟩) (g a)
-    unfolding Nat.iterate
-    nat-iterate {f} {g} {h} hf hg hh =
-        of_eq (nat_rec' hf hg (Primrec₂.comp₂ hh Primrec₂.left (comp₂ snd Primrec₂.right)))
-          λ a. go a (f a) (g a)
-      where
-        go : (a : α) (n : ℕ) (b : β)
-            → elim n as (λ _. β) [ zero ↦ b | suc (m → IH) ↦ h a IH ] ≡ (h a ^⟨ n ⟩) b
-        go a zero b = refl
-        go a (suc n) b = ap (h a) (go a n b) ∙ sym (fun_ext⁻ (Function.iterate-succ' (h a) n) b)
-
-    pub Option-cases_on {μ} :
-        {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priσ : Primcodable σ⦄ {o : α → Option β} {f : α → σ} {g : α → β → σ} (ho : Primrec o)
-        (hf : Primrec f) (hg : Primrec₂ g)
-        → Primrec λ (a : α). elim (o a) as (λ _. σ) [ none ↦ f a | some val ↦ g a val ]
-    unfolding Nat.pred
-    Option-cases_on {σ} {o} {f} {g} ho hf hg = encode_iff.0 (
-        of_eq
-          (nat-cases_on (encode_iff.1 ho) (encode_iff.1 hf) (
-            comp₂ pred (
-              Primrec₂.encode_iff.1
-                (Primrec₂.comp₂ (Primrec₂.nat_iff'.0 hg) (to₂ (comp encode fst)) Primrec₂.right))))
-          λ a. go a (o a))
-      where
-        go : (a : α) (x : Option β)
-            → elim (Encodable-encode x) as (λ _. ℕ) [
-              | zero ↦ Encodable-encode (f a)
-              | suc b ↦ Nat.pred (Encodable-encode (
-                    Option.bind
-                      (Encodable-decode (Encodable-encode a))
-                      λ a'. Option.map (g a') (Encodable-decode b)))
-            ]
-              ≡ Encodable-encode (elim x as (λ _. σ) [ none ↦ f a | some y ↦ g a y ])
-        go a none = refl
-        go a (some b) = rw (Encodable.encodek a, Encodable.encodek b) refl
-
-    pub Option-bind {μ} :
-        {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priσ : Primcodable σ⦄ {f : α → Option β} {g : α → β → Option σ} (hf : Primrec f)
-        (hg : Primrec₂ g)
-        → Primrec λ (a : α). Option.bind (f a) (g a)
-    Option-bind {σ} {f} {g} hf hg = of_eq (Option-cases_on hf (const none) hg) λ a. go a (f a)
-      where
-        go : (a : α) (x : Option β)
-            → elim x as (λ _. Option σ) [ none ↦ none | some y ↦ g a y ] ≡ Option.bind x (g a)
-        go a none = refl
-        go a (some y) = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub Option-bind₁ {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ {f : α → Option σ}
-        (hf : Primrec f)
-        → Primrec λ (o : Option α). Option.bind o f
-    Option-bind₁ hf = Option-bind id (to₂ (comp hf snd))
-
-    pub Option-map {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → Option β} {g : α → β → σ}
-        (hf : Primrec f) (hg : Primrec₂ g)
-        → Primrec λ (a : α). Option.map (g a) (f a)
-    Option-map {β} {f} {g} hf hg = of_eq (Option-bind hf (comp₂ Option-some hg)) λ a. go a (f a)
-      where
-        go : (a : α) (x : Option β) → Option.bind x (λ b. some-at (g a b)) ≡ Option.map (g a) x
-        go a none = refl
-        go a (some y) = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub Option-map₁ {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ {f : α → σ}
-        (hf : Primrec f)
-        → Primrec (Option.map f)
-    Option-map₁ hf = Option-map id (to₂ (comp hf snd))
-
-    mod _ ⦃priα : Primcodable α⦄ where
-      pub Option-get_d : Primrec₂ (Option.get_d {α = α})
-      unfolding Primrec₂ᵖ
-      Option-get_d = of_eq (Option-cases_on Primrec₂.left Primrec₂.right Primrec₂.right) λ (o, a).
-          elim o as (λ z. elim z as (λ _. α) [ none ↦ a | some val ↦ val ] ≡ Option.get_d z a) [
-            | none ↦ refl
-            | some x ↦ refl
-          ]
-
-      pub Option-get_d_default :
-          ⦃inhα : Inhabited α⦄ → Primrec λ (o : Option α). Option.get_d o default
-      Option-get_d_default = Primrec₂.comp Option-get_d id (const default)
-
-      pub Option-is_some : Primrec (Option.is_some {α = α})
-      Option-is_some = of_eq (Option-cases_on id (const false) (to₂ (const true))) λ o.
-          elim o
-            as (λ z. elim z as (λ _. Bool) [ none ↦ false | some val ↦ true ] ≡ Option.is_some z) [
-              | none ↦ refl
-              | some x ↦ refl
-            ]
-
-    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ where
-      pub bind-decode_iff : {f : α → β → Option σ}
-          → Primrec₂ (λ (a : α) (n : ℕ). Option.bind (Encodable-decode n) (f a)) ↔ Primrec₂ f
-      unfolding Primrec₂ᵖ
-      bind-decode_iff =
-          (λ h. of_eq (Primrec₂.comp h fst (comp encode snd)) λ p. rw (Encodable.encodek p.1) refl,
-            λ h. Option-bind (comp decode snd) (Primrec₂.comp h (comp fst fst) snd))
-
-      pub map-decode_iff : {f : α → β → σ}
-          → Primrec₂ (λ (a : α) (n : ℕ). Option.map (f a) (Encodable-decode n)) ↔ Primrec₂ f
-      map-decode_iff = simp Option.map-eq-bind (Iff.trans bind-decode_iff Primrec₂.Option-some_iff)
-
-  pub nat-add : Primrec₂ λ (x₁ x₂ : ℕ). x₁ + x₂
-  nat-add = Primrec₂.unpaired'.0 Nat.Primrec.add
-
-  pub nat-sub : Primrec₂ λ (x₁ x₂ : ℕ). x₁ - x₂
-  nat-sub = Primrec₂.unpaired'.0 Nat.Primrec.sub
-
-  pub nat-mul : Primrec₂ λ (x₁ x₂ : ℕ). x₁ * x₂
-  nat-mul = Primrec₂.unpaired'.0 Nat.Primrec.mul
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ where
-    pub cond : {c : α → Bool} {f g : α → σ} (hc : Primrec c) (hf : Primrec f) (hg : Primrec g)
-        → Primrec λ (a : α). Root.cond (c a) (f a) (g a)
-    unfolding DFunLike.coe Encodable.encode_sum Equiv.bool_equiv_punit_sum_punit
-    cond {c} {f} {g} hc hf hg = of_eq (nat-cases_on (encode_iff.1 hc) hg (to₂ (comp hf fst))) λ a.
-        elim (c a)
-          as (λ b.
-            elim (Encodable-encode b) as (λ _. σ) [ zero ↦ g a | suc n ↦ f a ]
-            ≡ mathlib.Prelude.Basic.cond b (f a) (g a)) [ false ↦ refl | true ↦ refl ]
-
-    pub ite :
-        {c : α → Ω} ⦃dc : DecidablePred c⦄ {f g : α → σ} (hc : PrimrecPred c) (hf : Primrec f)
-        (hg : Primrec g)
-        → Primrec λ (a : α). if c a then f a else g a
-    ite {c} ⦃dc⦄ {f} {g} hc hf hg = of_eq (cond (PrimrecPred.decide hc) hf hg) λ a.
-        Bool.cond-eq-ite (decide (c a)) (f a) (g a)
-        ∙ ite_congr (decide-eq-true-eq ⦃dp = dc a⦄) (λ _. refl) λ _. refl
-
-  pub nat-le : PrimrecRel λ (x₁ x₂ : ℕ). x₁ ≤ᵖ x₂
-  unfolding Primrec₂ᵖ
-  nat-le = Primrec₂.primrec_rel (
-      of_eq (nat-cases_on nat-sub (const true) (to₂ (const false))) λ p. g p.0 p.1 (p.0 - p.1) refl)
-    where
-      g : (a b k : ℕ)
-          → k ≡ a - b
-          → elim k as (λ _. Bool) [ zero ↦ true | suc n ↦ false ] ≡ decide (a ≤ᵖ b)
-      g a b zero e = sym (decide-eq-true ((Nat.sub-eq-zero_iff_le {m = b}).0 (sym e)))
-      g a b (suc n) e = sym (decide-eq-false ((not-le {b = b}).1 (Nat.lt_of_sub-eq-succ (sym e))))
-
-  pub nat-min : Primrec₂ (min {α = ℕ})
-  unfolding Nat.lesser PrimrecRelᵖ Primrec₂ᵖ
-  nat-min = ite nat-le fst snd
-
-  pub nat-max : Primrec₂ (max {α = ℕ})
-  unfolding Nat.greater Primrec₂ᵖ
-  nat-max = ite (PrimrecRel.comp nat-le fst snd) snd fst
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub dom_bool : (f : Bool → α) → Primrec f
-    dom_bool f = of_eq (cond id (const (f true)) (const (f false))) h
-      where
-        h : (b : Bool) → Root.cond (Root.id b) (f true) (f false) ≡ f b
-        h true = refl
-        h false = refl
-
-    pub dom_bool₂ : (f : Bool → Bool → α) → Primrec₂ f
-    unfolding Primrec₂ᵖ
-    dom_bool₂ f = of_eq (cond fst (comp (dom_bool (f true)) snd) (comp (dom_bool (f false)) snd)) h
-      where
-        h : (p : Bool × Bool)
-            → mathlib.Prelude.Basic.cond p.0 (f true p.1) (f false p.1) ≡ f p.0 p.1
-        h (true, b) = refl
-        h (false, b) = refl
-
-  pub not : Primrec Bool.not
-  not = dom_bool _
-
-  pub and : Primrec₂ ◌&&◌
-  and = dom_bool₂ _
-
-  pub or : Primrec₂ ◌||◌
-  or = dom_bool₂ _
-
-pub mod PrimrecPred where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω} where
-    pub not : (hp : PrimrecPred p) → PrimrecPred λ (a : α). ¬ᵖ p a
-    not hp = obtain («unfold» hp) λ d h. Primrec.primrec_pred ⦃dp = λ a. Not.decidable ⦃dp = d a⦄⦄ (
-        Primrec.of_eq (Primrec.comp Primrec.not h)
-          λ a. sym (decide-not ⦃g = d a⦄ ⦃h = Not.decidable ⦃dp = d a⦄⦄))
-
-    pub and :
-        {q : α → Ω} (hp : PrimrecPred p) (hq : PrimrecPred q) → PrimrecPred λ (a : α). p a ∧ᵖ q a
-    and {q} hp hq = obtain («unfold» hp) λ d h. obtain («unfold» hq) λ e k.
-        Primrec.primrec_pred ⦃dp = λ a. And.decidable ⦃dp = d a⦄ ⦃dq = e a⦄⦄ (
-          Primrec.of_eq (Primrec₂.comp Primrec.and h k) λ a. sym (
-            Bool.decide-and (p a) (q a) ⦃dpq = And.decidable ⦃dp = d a⦄ ⦃dq = e a⦄⦄ ⦃dp = d a⦄
-              ⦃dq = e a⦄))
-
-    pub or :
-        {q : α → Ω} (hp : PrimrecPred p) (hq : PrimrecPred q) → PrimrecPred λ (a : α). p a ∨ᵖ q a
-    or {q} hp hq = obtain («unfold» hp) λ d h. obtain («unfold» hq) λ e k.
-        Primrec.primrec_pred ⦃dp = λ a. Or.decidable ⦃dp = d a⦄ ⦃dq = e a⦄⦄ (
-          Primrec.of_eq (Primrec₂.comp Primrec.or h k) λ a. sym (
-            Bool.decide-or (p a) (q a) ⦃dpq = Or.decidable ⦃dp = d a⦄ ⦃dq = e a⦄⦄ ⦃dp = d a⦄
-              ⦃dq = e a⦄))
-
-pub mod Primrec where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub eq : PrimrecRel λ (a a' : α). a ≡ᵖ a'
-    unfolding PrimrecRelᵖ
-    eq =
-        PrimrecRel.of_eq {r = λ a b. Encodable-encode a ≡ᵖ Encodable-encode b}
-          (Primrec₂.primrec_rel (
-            Primrec₂.comp₂
-              (PrimrecRel.decide {R = ◌≡ᵖ◌} (
-                PrimrecPred.of_eq (PrimrecPred.and nat-le (PrimrecRel.swap nat-le))
-                  λ _. simp le_antisymm_iffᵖ Iff.rfl))
-              (comp₂ encode Primrec₂.left) (comp₂ encode Primrec₂.right)))
-          λ x y. iff_by (eqv (Injective.eq_iff Encodable.encode-Injective {a = x} {b = y}))
-
-    pub beq : ⦃dα : DecidableEq α⦄ → Primrec₂ (◌==◌ {α = α})
-    beq = PrimrecRel.decide eq
-
-  pub nat-lt : PrimrecRel λ (x₁ x₂ : ℕ). x₁ <ᵖ x₂
-  unfolding PrimrecRelᵖ
-  nat-lt = PrimrecPred.of_eq (PrimrecPred.not (PrimrecRel.comp nat-le snd fst)) λ p.
-      (λ h. let n : ¬ (p.1 ≤ p.0) = dec h in not-le.0 n,
-        λ h. let n : ¬ (p.1 ≤ p.0) = not-le.1 h in enc n)
-
-  pub Option-guard {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → β → Ω} ⦃dp : DecidableRel p⦄ (hp : PrimrecRel p) {f : α → β}
-      (hf : Primrec f)
-      → Primrec λ (a : α). Option.guard (λ b. decide (p a b)) (f a)
-  Option-guard {p} hp {f} hf =
-      ite {c = λ a. decide (p a (f a)) ≡ᵖ true}
-        (PrimrecPred.of_eq (PrimrecRel.comp hp id hf) λ a. iff_by (sym decide-eq-true-eq))
-        (Option-some_iff.1 hf) (const none)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub Option-or_else : Primrec₂ {σ = Option α} λ (x₁ x₂ : Option α). HOrElse-hor_else x₁ λ _. x₂
-    unfolding Option.or_else Primrec₂ᵖ
-    Option-or_else = of_eq (Option-cases_on fst snd (to₂ (comp fst fst))) λ (o₁, o₂). e o₁ o₂
-      where
-        e : (o₁ o₂ : Option α)
-            → elim o₁ as (λ _. Option α) [ none ↦ o₂ | some val ↦ o₁ ] ≡ HOrElse-hor_else o₁ λ _. o₂
-        e none o₂ = refl
-        e (some a) o₂ = refl
-
-    pub decode₂ : Primrec (Encodable.decode₂ α)
-    unfolding Encodable.decode₂ Primrec₂ᵖ
-    decode₂ =
-        Option-bind decode
-          (Option-guard (PrimrecRel.comp₂ eq (encode_iff.1 snd) (comp fst fst)) snd)
-
-  pub List-find_idx₁ {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → β → Bool} (hp : Primrec₂ p) (l : List β)
-      → Primrec λ (a : α). List.find_idx (p a) l
-  unfolding List.find_idx List.find_idx-go
-  List-find_idx₁ hp [] = const 0
-  List-find_idx₁ hp (b ∷ l) =
-      of_eq (cond (Primrec₂.comp hp id (const b)) (const 0) (comp succ (List-find_idx₁ hp l)))
-        λ _. rw (Bool.cond-eq-ite, List.find_idx-cons)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub List-idx_of₁ : ⦃priα : Primcodable α⦄ ⦃dα : DecidableEq α⦄ (l : List α)
-        → Primrec λ (a : α). List.idx_of a l
-    unfolding List.idx_of
-    List-idx_of₁ l = List-find_idx₁ (Primrec₂.swap beq) l
-
-    pub dom_Finite {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ ⦃finα : Finite α⦄
-        (f : α → σ)
-        → Primrec f
-    dom_Finite f =
-        let instance ipriα = Encodable.decidable_eq_of_encodable α in
-        obtain (Finite.exists_univ-List α) λ l (_, m). Option-some_iff.0 (
-          of_eq (comp (List-get_elem?₁ (List.map f l)) (List-idx_of₁ l))
-            λ a. rw (List.get_elem?-map, List.get_elem?-idx_of (m a)))
-
-    unfoldable pub PrimrecBoundedᵖ {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ (f : α → β) → Ω
-    PrimrecBoundedᵖ f =
-        code_of (∃ λ (g : α → ℕ). Primrec g × ((x : α) → Encodable-encode (f x) ≤ g x))
-
-    -- A function is `PrimrecBounded` if its size is bounded by a primitive recursive function
-    abbrev pub PrimrecBounded {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ (f : α → β)
-        → Type 0
-    PrimrecBounded f = El (PrimrecBoundedᵖ f)
-
-    pub nat-find_greatest :
-        ⦃priα : Primcodable α⦄ {f : α → ℕ} {p : α → ℕ → Ω} ⦃dp : DecidableRel p⦄ (hf : Primrec f)
-        (hp : PrimrecRel p)
-        → Primrec λ (x : α). Nat.find_greatest (p x) (f x)
-    unfolding Primrec₂ᵖ
-    nat-find_greatest {p} hf hp =
-        of_eq (nat_rec' hf (const 0) (ite (PrimrecRel.comp hp fst s) s (comp snd snd))) λ x. g x _
-      where
-        s : Primrec λ (a : α × (ℕ × ℕ)). a.1.0 + 1
-        s = comp succ (comp fst snd)
-
-        g : (x : α) (m : ℕ)
-            → elim m as (λ _. ℕ) [ zero ↦ 0 | suc (n → r) ↦ if p x (n + 1) then n + 1 else r ]
-              ≡ Nat.find_greatest (p x) m
-        g x zero = sym Nat.find_greatest-zero
-        g x (suc m) = rw (Nat.find_greatest-succ, g x m)
-
-    pub mod PrimrecBounded where
-      pub «unfold» {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {f : α → β}
-          (h : PrimrecBounded f)
-          → ∃ λ (g : α → ℕ). Primrec g × ((x : α) → Encodable-encode (f x) ≤ g x)
-      unfolding PrimrecBoundedᵖ
-      «unfold» h = dec h
-
-    -- To show a function `f : α → ℕ` is primitive recursive, it is enough to show that the function
-    -- is bounded by a primitive recursive function and that its graph is primitive recursive
-    pub of_graph :
-        ⦃priα : Primcodable α⦄ {f : α → ℕ} (h₁ : PrimrecBounded f)
-        (h₂ : PrimrecRel λ (a : α) (b : ℕ). f a ≡ᵖ b)
-        → Primrec f
-    of_graph {f} h₁ h₂ = obtain (PrimrecBounded.unfold h₁) λ g p.
-        of_eq (nat-find_greatest p.0 h₂)
-          λ n. sym (out_eq (Nat.find_greatest_spec {P = λ b. f n ≡ᵖ b} (p.1 n) in_refl))
-
-    pub mod PrimrecBounded where
-      pub fold {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {f : α → β}
-          (h : ∃ λ (g : α → ℕ). Primrec g × ((x : α) → Encodable-encode (f x) ≤ g x))
-          → PrimrecBounded f
-      unfolding PrimrecBoundedᵖ
-      fold h = enc h
-
-  pub nat-div : Primrec₂ λ (x₁ x₂ : ℕ). x₁ / x₂
-  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-      PrimrecRelᵖ Primrec₂ᵖ
-  nat-div =
-      of_graph (PrimrecBounded.fold (∣ (λ a. a.0, (fst, λ p. Nat.div-le_self p.0 p.1)) ∣₁))
-        let F = fst {α = ℕ × ℕ} {β = ℕ} in
-          let S = snd {α = ℕ × ℕ} {β = ℕ} in
-          let divisor = comp (snd {α = ℕ} {β = ℕ}) F in
-          let dividend = comp (fst {α = ℕ} {β = ℕ}) F in
-          let c = const {α = (ℕ × ℕ) × ℕ} {σ = ℕ} 0 in
-          let E = eq {α = ℕ} in
-          PrimrecRel.of_eq
-            {r = λ a b. a.1 ≡ᵖ 0 ∧ᵖ b ≡ᵖ 0 ∨ᵖ 0 <ᵖ a.1 ∧ᵖ b * a.1 ≤ᵖ a.0 ∧ᵖ a.0 <ᵖ (b + 1) * a.1}
-            (PrimrecPred.or
-              (PrimrecPred.and (PrimrecRel.comp {R = ◌≡ᵖ◌} E divisor c)
-                (PrimrecRel.comp {R = ◌≡ᵖ◌} E S c))
-              (PrimrecPred.and (PrimrecRel.comp {R = ◌<ᵖ◌} nat-lt c divisor) (
-                PrimrecPred.and
-                  (PrimrecRel.comp {R = ◌≤ᵖ◌} nat-le (Primrec₂.comp {f = ◌*◌} nat-mul S divisor)
-                    dividend)
-                  (PrimrecRel.comp {R = ◌<ᵖ◌} nat-lt dividend
-                    (Primrec₂.comp {f = ◌*◌} nat-mul (comp succ S) divisor)))))
-            λ (a', k) q.
-              by_em (k ≡ 0)
-                (λ H. grind only (H, eq_self, true-and, lt_self_iff_falseᵖ {α = ℕ} _,
-                  zero_leᵖ {α = ℕ} {a = _}, not-lt-zeroᵖ {a = a'}, and-false, and_self, or-false,
-                  Nat.div-zero, eq_commᵖ {a = 0} {b = q}))
-                λ H.
-                  let P = Nat.pos_of_ne-zero H in
-                  let t : q * k ≤ a' × a' < (q + 1) * k ↔ q ≡ a' / k = iff_by (
-                    rw (le_antisymm_iffᵖ, ← Nat.lt-succ_iffᵖ {m = a' / k} {n = q},
-                      Nat.le-div_iff_mul-leᵖ P, Nat.div-lt_iff_lt-mulᵖ P)) in
-                  simp (is_false H, false-and, pos_iff_ne-zeroᵖ {a = k}, not-false-eq-true,
-                      true-and, false-or, eq_commᵖ {a = a' / k} {b = q})
-                    (out_iff (enc_iff t))
-
-  pub nat-mod : Primrec₂ λ (x₁ x₂ : ℕ). x₁ % x₂
-  unfolding Primrec₂ᵖ
-  nat-mod =
-      Primrec₂.of_eq (to₂ (Primrec₂.comp nat-sub fst (Primrec₂.comp nat-mul snd nat-div)))
-        λ m n. Nat.sub-eq_of_eq-add (sym (Nat.div-add-mod m n) ∙ add_comm (n * (m / n)) (m % n))
-
-  pub nat-bodd : Primrec Nat.bodd
-  nat-bodd =
-      of_eq (Primrec₂.comp beq (Primrec₂.comp nat-mod id (const 2)) (const 1))
-        λ n. rw (Nat.mod-two_of_bodd n) (k (Nat.bodd n))
-    where
-      k : (b : Bool) → (Bool.to_nat b == 1) ≡ b
-      k false = refl
-      k true = refl
-
-  pub nat-div2 : Primrec Nat.div2
-  nat-div2 = of_eq (Primrec₂.comp nat-div id (const 2)) λ n. sym (Nat.div2-val n)
-
-  pub nat_double : Primrec λ (n : ℕ). 2 * n
-  nat_double = Primrec₂.comp nat-mul (const 2) id
-
-  pub nat_double_succ : Primrec λ (n : ℕ). 2 * n + 1
-  nat_double_succ = comp succ nat_double
-
-pub mod Primcodable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ where
-    sum-encode-decode : (n : ℕ)
-        → Encodable-encode (
-            cond
-              (Nat.bodd n)
-              (Option.map
-                (λ (b : β). 2 * Encodable-encode (（ n ， b ）).1 + 1)
-                (Encodable-decode (Nat.div2 n)))
-              (Option.map
-                (λ (b : α). 2 * Encodable-encode (（ n ， b ）).1)
-                (Encodable-decode (Nat.div2 n))))
-          ≐ Encodable-encode (Encodable.decode_sum {α = α} {β = β} n)
-    unfolding Encodable.decode_sum Encodable.encode_sum
-    sum-encode-decode n = in_eq (s (Nat.bodd n) (Nat.div2 n))
-      where
-        t1 : (o : Option α)
-            → Encodable-encode (Option.map (λ (b : α). 2 * Encodable-encode b) o)
-              ≡ Encodable-encode {α = Option (α ⊎ β)} (Option.map Sum.inl o)
-        t1 none = refl
-        t1 (some a) = ap suc (Encodable.encode_nat (2 * Encodable-encode a))
-
-        t2 : (o : Option β)
-            → Encodable-encode (Option.map (λ (b : β). 2 * Encodable-encode b + 1) o)
-              ≡ Encodable-encode {α = Option (α ⊎ β)} (Option.map Sum.inr o)
-        t2 none = refl
-        t2 (some a) = ap suc (Encodable.encode_nat (2 * Encodable-encode a + 1))
-
-        s : (c : Bool) (m : ℕ)
-            → Encodable-encode (
-                cond c
-                  (Option.map (λ (b : β). 2 * Encodable-encode b + 1) (Encodable-decode m))
-                  (Option.map (λ (b : α). 2 * Encodable-encode b) (Encodable-decode m)))
-              ≡ Encodable-encode (
-                  Encodable.decode_sum-cases_bool
-                    (λ _ _. Option (α ⊎ β))
-                    c m
-                    (λ m. Option.map Sum.inl (Encodable-decode m))
-                    λ _ m. Option.map Sum.inr (Encodable-decode m))
-        s false m = t1 (Encodable-decode m)
-        s true m = t2 (Encodable-decode m)
-
-    pub sum-prim : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = α ⊎ β} n)
-    sum-prim = Primrec.nat_iff.0 (
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄
+      (H : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = List β} n)) {f : α → List β}
+      {g : α → σ} {h : α → β × List β → σ} (hf : Primrec ⦃priβ = prim H⦄ f) (hg : Primrec g)
+      (hh : let instance iH = prim H in Primrec₂ h)
+      → Primrec λ (a : α). elim (f a) as (λ _. σ) [ [] ↦ g a | head ∷ tail ↦ h a (head, tail) ]
+  unfolding Encodable.encode_list
+  cases_on' {α} {β} {σ} H {f} {g} {h} hf hg hh =
+      let instance iH = prim H in
+      Primrec.Option-some_iff.0 (
         Primrec.of_eq
-          (Primrec.encode_iff.1 (
-            Primrec.cond Primrec.nat-bodd
-              (Primrec.Option-map (Primrec.comp (Primrec.decode {α = β}) Primrec.nat-div2) (
-                Primrec.to₂
-                  (Primrec.comp Primrec.nat_double_succ (Primrec.comp Primrec.encode Primrec.snd))))
-              (Primrec.Option-map (Primrec.comp (Primrec.decode {α = α}) Primrec.nat-div2) (
-                Primrec.to₂
-                  (Primrec.comp Primrec.nat_double (Primrec.comp Primrec.encode Primrec.snd))))))
-          λ n. out_eq (sum-encode-decode n))
+          (Primrec₂.comp
+            (Primrec.map-decode_iff.1 (Primrec.to₂ (
+                Primrec.Option-cases_on Primrec.snd (Primrec.comp hg Primrec.fst)
+                  (Primrec₂.comp₂ hh (Primrec.comp₂ Primrec.fst Primrec₂.left) Primrec₂.right))))
+            Primrec.id (Primrec.encode_iff.1 hf))
+          λ a. e a (f a))
+    where
+      e : (a : α) (l : List β)
+          → Option.map
+              (λ o. elim o as (λ _. σ) [ none ↦ g a | some p ↦ h a p ])
+              (Encodable-decode {α = Option (β × List β)} (Encodable-encode l))
+            ≡ some (elim l as (λ _. σ) [ [] ↦ g a | head ∷ tail ↦ h a (head, tail) ])
+      e a [] = refl
+      e a (b ∷ l) =
+          let k : Encodable-decode (Encodable-encode (b ∷ l))
+              ≡ Option.map some (
+                  Encodable-decode {α = β × List β}
+                    (Nat.pair (Encodable-encode b) (Encodable-encode l))) =
+            refl in
+          rw (k, Encodable.decode-prod-val, Nat.unpair-pair, Encodable.encodek, Encodable.encodek)
+            refl
 
-    instance abbrev pub sum : Primcodable (α ⊎ β)
-    sum = record { to_encodable = Sum.encodable; prim' = sum-prim }
+  pub foldl' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄
+      (H : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = List β} n)) {f : α → List β}
+      {g : α → σ} {h : α → σ × β → σ} (hf : Primrec ⦃priβ = prim H⦄ f) (hg : Primrec g)
+      (hh : Primrec₂ h)
+      → Primrec λ (a : α). foldl (λ s b. h a (s, b)) (g a) (f a)
+  unfolding drop foldl take Nat.iterate Primrec₂ᵖ
+  foldl' {α} {β} {σ} H {f} {g} {h} hf hg hh =
+      let instance iH = prim H in
+      let hG : Primrec₂ (λ (a : α) (p : σ × List β). elim p.1 as (λ _. σ × List β) [
+        | [] ↦ p
+        | b ∷ t ↦ (h a (p.0, b), t)
+      ]) =
+        cases_on' H (Primrec.comp Primrec.snd Primrec.snd) Primrec.snd (
+          Primrec.to₂ (
+            Primrec.pair
+              (Primrec₂.comp hh (Primrec.comp Primrec.fst Primrec.fst) (
+                Primrec.pair (Primrec.comp (Primrec.comp Primrec.fst Primrec.snd) Primrec.fst)
+                  (Primrec.comp Primrec.fst Primrec.snd)))
+              (Primrec.comp Primrec.snd Primrec.snd))) in
+      Primrec.of_eq
+        (Primrec.comp Primrec.fst
+          (Primrec.nat-iterate (Primrec.encode_iff.1 hf) (Primrec.pair hg hf) hG))
+        λ a.
+          ap (λ p. p.0)
+            (rw (take_of_length-le (Encodable.length-le-encode (f a))) at
+              (key a (Encodable-encode (f a)) (f a) (g a)))
+    where
+      key : (a : α) (n : ℕ) (l : List β) (x : σ)
+          → Nat.iterate
+              (λ (p : σ × List β). elim p.1 as (λ _. σ × List β) [
+                | [] ↦ p
+                | b ∷ t ↦ (h a (p.0, b), t)
+              ])
+              n
+              (x, l)
+            ≡ (foldl (λ s b. h a (s, b)) x (take n l), drop n l)
+      key a zero l x = refl
+      key a (suc n) [] x = rw (take-nil, drop-nil) at (key a n [] x)
+      key a (suc n) (b ∷ l) x = key a n l (h a (x, b))
 
-pub from Primcodable use sum as Primcodable-sum
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄
+      (H : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = List β} n)) where
+    pub cons' : let instance iH = prim H in Primrec₂ (cons-at {α = β})
+    unfolding Encodable.encode_list Primrec₂ᵖ
+    cons' =
+        let instance iH = prim H in
+        Primrec.encode_iff.0 (
+          Primrec.comp Primrec.succ (
+            Primrec₂.comp Primrec₂.nat_pair (Primrec.encode_iff.1 Primrec.fst)
+              (Primrec.encode_iff.1 Primrec.snd)))
 
-pub mod Primrec where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub sum_inl : Primrec (Sum.inl-at {α = α} {β = β})
-      unfolding Encodable.encode_sum
-      sum_inl = encode_iff.0 (comp nat_double encode)
-
-      pub sum_inr : Primrec (Sum.inr-at {α = α} {β = β})
-      unfolding Encodable.encode_sum
-      sum_inr = encode_iff.0 (comp nat_double_succ encode)
-
-    pub sum_cases_on {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-        ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ ⦃priσ : Primcodable σ⦄ {f : α → β ⊎ γ}
-        {g : α → β → σ} {h : α → γ → σ} (hf : Primrec f) (hg : Primrec₂ g) (hh : Primrec₂ h)
-        → Primrec
-            λ (a : α). elim (f a) as (λ _. σ) [ Sum.inl val ↦ g a val | Sum.inr val ↦ h a val ]
-    unfolding Encodable.encode_sum Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.land Nat.shift_right
-    sum_cases_on {γ} {σ} {f} {g} {h} hf hg hh = Option-some_iff.0 (
-        of_eq
-          (cond (comp nat-bodd (encode_iff.1 hf))
-            (Option-map (comp decode (comp nat-div2 (encode_iff.1 hf))) hh)
-            (Option-map (comp decode (comp nat-div2 (encode_iff.1 hf))) hg))
-          λ a. go a (f a))
+    pub reverse' : let instance iH = prim H in Primrec (reverse {α = β})
+    unfolding foldl reverse reverse_aux
+    reverse' =
+        let instance iH = prim H in
+        Primrec.of_eq
+          (foldl' H Primrec.id (Primrec.const [])
+            (Primrec.to₂ (Primrec.comp (Primrec₂.comp cons' Primrec.snd Primrec.fst) Primrec.snd)))
+          λ l. e l []
       where
-        go : (a : α) (x : β ⊎ γ)
-            → mathlib.Prelude.Basic.cond
-                (Nat.bodd (Encodable.encode_sum x))
-                (Option.map (h a) (Encodable-decode (Nat.div2 (Encodable.encode_sum x))))
-                (Option.map (g a) (Encodable-decode (Nat.div2 (Encodable.encode_sum x))))
-              ≡ some (elim x as (λ _. σ) [ Sum.inl y ↦ g a y | Sum.inr y ↦ h a y ])
-        go a (Sum.inl b) =
-            rw (Nat.bodd-mul, Nat.div2-val,
-                mul-div_cancel_left₀ (Encodable-encode b) (OfNat.of_nat-ne-zero 2),
-                Encodable.encodek)
-              refl
-        go a (Sum.inr c) =
-            rw (Nat.bodd-succ, Nat.div2-succ, Nat.bodd-mul, Nat.div2-val,
-                mul-div_cancel_left₀ (Encodable-encode c) (OfNat.of_nat-ne-zero 2),
-                Encodable.encodek)
-              refl
-
-pub mod PrimrecRel where
-  pub not {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {R : α → β → Ω} (hf : PrimrecRel R)
-      → PrimrecRel λ (a : α) (b : β). ¬ᵖ R a b
-  unfolding PrimrecRelᵖ
-  not hf = PrimrecPred.not hf
+        e : (l r : List β) → foldl (λ s b. b ∷ s) r l ≡ reverse_aux l r
+        e [] r = refl
+        e (a ∷ l) r = e l (a ∷ r)
 
 pub mod Primcodable where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub subtype-encode-decode : {p : α → Ω} ⦃dp : DecidablePred p⦄ (n : ℕ)
-        → Encodable-encode (Option.bind (Encodable-decode n) (Option.guard λ (b : α). decide (p b)))
-          ≐ Encodable-encode (
-              Option.bind {β = Subtype p}
-                (Encodable-decode n)
-                λ (x : α). dite (p x) (λ h. some (x, h)) λ _. none)
-    unfolding Encodable.encode_subtype
-    subtype-encode-decode {p} n = in_eq (go (Encodable-decode n))
+    pub list-encode-decode : (n : ℕ)
+        → Encodable-encode (
+            List.foldl
+              (λ o m.
+                Option.bind (Encodable-decode m) λ (a : α). Option.map (Encodable-encode a ∷◌) o)
+              (some [])
+              (List.reverse (Denumerable.of_nat (List ℕ) n)))
+          ≐ Encodable-encode (Encodable-decode {α = List α} n)
+    unfolding Denumerable.of_nat Encodable.encode_list List.foldr
+    list-encode-decode n = in_eq (
+        rw List.foldl-reverse (
+          out_eq (
+            Nat.case_strong_induction_on
+              {p = λ k. El (
+                Encodable-encode (
+                  List.foldr
+                    (λ m o.
+                      Option.bind (Encodable-decode m)
+                        λ (a : α). Option.map (Encodable-encode a ∷◌) o)
+                    (some []) (Denumerable.of_nat (List ℕ) k))
+                ≡ᵖ Encodable-encode (Encodable-decode {α = List α} k))}
+              n
+              (in_eq (
+                ap
+                  (λ l. Encodable-encode (
+                    List.foldr
+                      (λ m o.
+                        Option.bind (Encodable-decode m)
+                          λ (a : α). Option.map (Encodable-encode a ∷◌) o)
+                      (some []) l))
+                  Denumerable.List-of_nat-zero
+                ∙ ap Encodable-encode (sym (Encodable.decode-List-zero {α = α}))))
+              λ k IH. in_eq (
+                ap
+                  (λ l. Encodable-encode (
+                    List.foldr
+                      (λ m o.
+                        Option.bind (Encodable-decode m)
+                          λ (a : α). Option.map (Encodable-encode a ∷◌) o)
+                      (some []) l))
+                  (Denumerable.List-of_nat-succ k)
+                ∙ cs (Encodable-decode (Nat.unpair k).0) _ _
+                    (out_eq (IH (Nat.unpair k).1 (Nat.unpair_right_le k)))
+                ∙ ap Encodable-encode (sym (Encodable.decode-List-succ {α = α} k))))))
       where
-        go : (o : Option α)
-            → Encodable-encode (Option.bind o (Option.guard λ (b : α). decide (p b)))
-              ≡ Encodable-encode
-                  (Option.bind {β = Subtype p} o λ (x : α). dite (p x) (λ h. some (x, h)) λ _. none)
-        go none = refl
-        go (some a) =
-            by_em (El (p a))
-              (λ hp.
-                let e : p a ≡ ⊤ᵖ = propext (λ _. in_true, λ _. hp) in
-                rw (ite-eq_left_of_eq-true {α = Option α} _ _ (rw decide-eq-true-eq e),
-                    dite-eq_left_of_eq-true e)
-                  refl)
-              λ hn.
-                let e : p a ≡ ⊥ᵖ = propext (λ x. absurd (hn x), λ f. absurd (out_false f)) in
-                rw (ite-eq_right_of_eq-false {α = Option α} _ _ (rw decide-eq-true-eq e),
-                    dite-eq_right_of_eq-false e)
-                  refl
+        cs : (d : Option α) (o : Option (List ℕ)) (p : Option (List α))
+            → Encodable-encode o ≡ Encodable-encode p
+            → Encodable-encode (Option.bind d λ a. Option.map (Encodable-encode a ∷◌) o)
+              ≡ Encodable-encode (
+                  Seq-seq {f = λ α. Option α.carrier}
+                    (◌<$>◌ ⦃funm = Option.functor⦄ (λ (x₁ : α) x₂. x₁ ∷ x₂) d)
+                    λ _. p)
+        cs none o p e = refl
+        cs (some a) none none e = refl
+        cs (some a) none (some q) e = absurd (out_false (no_confusion_of_nat (λ (x : ℕ). x) e))
+        cs (some a) (some l) none e = absurd (out_false (no_confusion_of_nat (λ (x : ℕ). x) e))
+        cs (some a) (some l) (some q) e =
+            ap (λ x. suc (suc (Nat.pair (Encodable-encode a) x))) (Nat.succ-inj e)
 
-    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ (hp : PrimrecPred p) where
-      pub subtype-prim : Nat.Primrec λ n. Encodable-encode (Encodable-decode {α = Subtype p} n)
-      unfolding Encodable.decode_subtype Primrec₂ᵖ
-      subtype-prim = Primrec.nat_iff.0 (
-          Primrec.of_eq
-            (Primrec.encode_iff.1 (
-              Primrec.Option-bind {g = λ n a. Option.guard (λ b. decide (p b)) a} Primrec.decode (
-                Primrec.Option-guard (PrimrecPred.primrec_rel (PrimrecPred.comp hp Primrec.snd))
-                  Primrec.snd)))
-            λ n. dec (subtype-encode-decode n))
-
-      -- A subtype of a primitive recursive predicate is `Primcodable`.
-      abbrev pub subtype : Primcodable (Subtype p)
-      subtype = record {
-        to_encodable = Subtype.encodable;
-        prim' =
-            unfold Encodable.decode_subtype Primrec₂ᵖ in
-            Primrec.nat_iff.0 (
-              Primrec.of_eq
-                (Primrec.encode_iff.1 (
-                  Primrec.Option-bind Primrec.decode (
-                    Primrec.Option-guard (PrimrecPred.primrec_rel (PrimrecPred.comp hp Primrec.snd))
-                      Primrec.snd)))
-                λ n. dec (subtype-encode-decode n));
-      }
-
-  instance abbrev pub fin : {n : ℕ} → Primcodable (Fin n)
-  fin {n} = record {
-    to_encodable = Fin.encodable n;
-    prim' =
-        (of_equiv (Subtype λ (i : ℕ). i <ᵖ n)
-          ⦃priα = subtype (PrimrecRel.comp Primrec.nat-lt (Primrec.id {α = ℕ}) (Primrec.const n))⦄
-          Fin.equiv_subtype).prim';
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub mem-range-encode : PrimrecPred λ (n : ℕ). n ∈ᵖ Set.range (Encodable-encode {α = α})
-    unfolding Encodable.decode₂ Primrec₂ᵖ
-    mem-range-encode =
-        PrimrecPred.of_eq
-          (PrimrecPred.not (
-            PrimrecRel.comp Primrec.eq
-              (Primrec.Option-bind Primrec.decode (
-                Primrec.ite {c = λ (q : ℕ × α). decide (Encodable-encode q.1 ≡ᵖ q.0) ≡ᵖ true}
-                  (PrimrecPred.of_eq
-                    (PrimrecRel.comp Primrec.eq (Primrec.comp Primrec.encode Primrec.snd)
-                      Primrec.fst)
-                    λ _. iff_by (sym decide-eq-true-eq))
-                  (Primrec.comp Primrec.Option-some Primrec.snd) (Primrec.const none)))
-              (Primrec.const none)))
-          λ n. (λ x. Encodable.decode₂-ne-none_iff.0 (dec x),
-            λ y. enc (Encodable.decode₂-ne-none_iff.1 y))
-
-    instance abbrev pub ulower : Primcodable (ULower α)
-    ulower = record {
-      to_encodable = ULower.encodable;
+    instance abbrev pub list : Primcodable (List α)
+    list = record {
+      to_encodable = List.encodable;
       prim' =
-          unfold ULower in subtype-prim ⦃dp = Encodable.decidable_range_encode α⦄ mem-range-encode;
+          unfold Primrec₂ᵖ in
+          Primrec.nat_iff.0 (
+            Primrec.of_eq
+              (Primrec.encode_iff.1 (
+                List.foldl' (prim (List ℕ))
+                  (Primrec.comp (List.reverse' (prim (List ℕ))) (Primrec.of_nat (List ℕ)))
+                  (Primrec.const (some []))
+                  (Primrec.comp₂
+                    (Primrec.bind-decode_iff.1 (Primrec₂.swap (
+                        Primrec.Option-map Primrec.snd (
+                          Primrec₂.comp (List.cons' (prim (List ℕ)))
+                            (Primrec.comp (Primrec.encode {α = α})
+                              (Primrec.comp Primrec.fst Primrec.fst))
+                            Primrec.snd))))
+                    Primrec₂.right)))
+              λ n. out_eq (list-encode-decode n));
     }
 
-pub from Primcodable use fin as Primcodable-fin, ulower as Primcodable-ulower
+pub from Primcodable use list as Primcodable-list
 
 pub mod Primrec where
-  pub subtype-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄
-      {hp : PrimrecPred p}
-      → Primrec ⦃priα = Primcodable.subtype hp⦄ λ a. a.0
-  unfolding Encodable.encode_subtype Primrecᵖ
-  subtype-val {p} {hp} =
-      Nat.Primrec.of_eq (Primcodable.prim (Subtype p) ⦃i = Primcodable.subtype hp⦄) λ n.
-        elim (Encodable-decode {α = Subtype p} n)
-          as (λ o. Encodable-encode o ≡ Encodable-encode (Option.map (λ a. a.0) o)) [
-            | none ↦ refl
-            | some a ↦ refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub List-cons : ⦃priα : Primcodable α⦄ → Primrec₂ (List.cons-at {α = α})
+    List-cons = List.cons' (Primcodable.prim (List α))
+
+    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β} {g : α → σ} where
+      pub List-cases_on : {h : α → β × List β → σ}
+          → Primrec f
+          → Primrec g
+          → Primrec₂ h
+          → Primrec λ (a : α). elim (f a) as (λ _. σ) [ [] ↦ g a | head ∷ tail ↦ h a (head, tail) ]
+      List-cases_on h₁ h₂ h₃ = List.cases_on' (Primcodable.prim (List β)) h₁ h₂ h₃
+
+      pub List-foldl : {h : α → σ × β → σ}
+          → Primrec f
+          → Primrec g
+          → Primrec₂ h
+          → Primrec λ (a : α). List.foldl (λ s b. h a (s, b)) (g a) (f a)
+      List-foldl h₁ h₂ h₃ = List.foldl' (Primcodable.prim (List β)) h₁ h₂ h₃
+
+    pub List-reverse : ⦃priα : Primcodable α⦄ → Primrec (List.reverse {α = α})
+    List-reverse = List.reverse' (Primcodable.prim (List α))
+
+  pub List-foldr {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β}
+      {g : α → σ} {h : α → β × σ → σ} (hf : Primrec f) (hg : Primrec g) (hh : Primrec₂ h)
+      → Primrec λ (a : α). List.foldr (λ b s. h a (b, s)) (g a) (f a)
+  List-foldr hf hg hh =
+      of_eq
+        (List-foldl (comp List-reverse hf) hg
+          (to₂ (Primrec₂.comp hh fst (comp (pair snd fst) snd))))
+        λ a. List.foldl-reverse
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ ⦃priα : Primcodable α⦄ where
+      pub List-head? : Primrec (List.head? {α = α})
+      unfolding List.head?
+      List-head? = of_eq (List-cases_on id (const none) (to₂ (Option-some_iff.1 (comp fst snd)))) e
+        where
+          e : (l : List α)
+              → elim l as (λ _. Option α) [ [] ↦ none | head ∷ tail ↦ some head ] ≡ List.head? l
+          e [] = refl
+          e (a ∷ l) = refl
+
+      pub List-head_i : ⦃inhα : Inhabited α⦄ → Primrec (List.head_i {α = α})
+      unfolding List.head? List.head_i
+      List-head_i = of_eq (comp Option-get_d_default List-head?) e
+        where
+          e : (l : List α) → Option.get_d (List.head? l) default ≡ List.head_i l
+          e [] = refl
+          e (a ∷ l) = refl
+
+      pub List-tail : Primrec (List.tail {α = α})
+      unfolding List.tail
+      List-tail = of_eq (List-cases_on id (const []) (to₂ (comp snd snd))) e
+        where
+          e : (l : List α) → elim l as (λ _. List α) [ [] ↦ [] | hd ∷ tl ↦ tl ] ≡ List.tail l
+          e [] = refl
+          e (a ∷ l) = refl
+
+    pub List-rec {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β} {g : α → σ}
+        {h : α → β × (List β × σ) → σ} (hf : Primrec f) (hg : Primrec g) (hh : Primrec₂ h)
+        → Primrec λ (a : α). elim (f a) as (λ _. σ) [ [] ↦ g a | b ∷ (l → IH) ↦ h a (b, (l, IH)) ]
+    unfolding List.foldr Primrec₂ᵖ
+    List-rec {β} {σ} {f} {g} {h} hf hg hh =
+        of_eq
+          (comp snd (
+            List-foldr hf (pair (const []) hg)
+              (to₂ (pair (comp (Primrec₂.comp List-cons fst (comp fst snd)) snd) hh))))
+          λ a. ap (λ s. s.1) (K a (f a))
+      where
+        K : (a : α) (l : List β)
+            → List.foldr (λ (b : β) (s : List β × σ). (b ∷ s.0, h a (b, s))) ([], g a) l
+              ≡ (l, elim l as (λ _. σ) [ [] ↦ g a | b ∷ (l → IH) ↦ h a (b, (l, IH)) ])
+        K a [] = refl
+        K a (b ∷ l) = ap (λ (s : List β × σ). (b ∷ s.0, h a (b, s))) (K a l)
+
+    mod _ ⦃priα : Primcodable α⦄ where
+      pub List-get_elem? : Primrec₂ λ (x₁ : List α) (x₂ : ℕ). x₁ ⟬ x₂ ⟭?
+      unfolding List.foldl
+      List-get_elem? = Primrec₂.of_eq (to₂ hG) eq
+        where
+          st : (ℕ ⊎ α) × α → ℕ ⊎ α
+          st p = elim p.0 as (λ _. ℕ ⊎ α) [
+            | Sum.inl k ↦ elim k as (λ _. ℕ ⊎ α) [ zero ↦ Sum.inr p.1 | suc n ↦ Sum.inl n ]
+            | Sum.inr b ↦ Sum.inr b
           ]
 
+          hst : Primrec st
+          hst =
+              sum_cases_on fst
+                (to₂ (nat-cases_on snd (comp sum_inr (comp snd fst)) (to₂ (comp sum_inl snd))))
+                (to₂ (comp sum_inr snd))
+
+          F : List α → ℕ → ℕ ⊎ α
+          F l n = List.foldl (λ s b. st (s, b)) (Sum.inl n) l
+
+          hF : Primrec λ (p : List α × ℕ). F p.0 p.1
+          hF = List-foldl fst (comp sum_inl snd) (to₂ (comp hst snd))
+
+          G : List α × ℕ → Option α
+          G p = elim (F p.0 p.1) as (λ _. Option α) [ Sum.inl _ ↦ none | Sum.inr a ↦ some a ]
+
+          hG : Primrec G
+          hG = sum_cases_on hF (to₂ (const none)) (to₂ (comp Option-some snd))
+
+          inr : (l : List α) (b : α) → List.foldl (λ s c. st (s, c)) (Sum.inr b) l ≡ Sum.inr b
+          inr [] b = refl
+          inr (a ∷ l) b = inr l b
+
+          eq : (l : List α) (n : ℕ) → G (l, n) ≡ l ⟬ n ⟭?
+          eq [] n = sym (List.get_elem?-nil {i = n})
+          eq (a ∷ l) zero =
+              ap (λ s. elim s as (λ _. Option α) [ Sum.inl _ ↦ none | Sum.inr c ↦ some c ])
+                (inr l a)
+              ∙ sym (List.get_elem?-cons-zero {l = l})
+          eq (a ∷ l) (suc n) = eq l n ∙ sym (List.get_elem?-cons-succ {a = a} {l = l})
+
+      pub List-get_d : (d : α) → Primrec₂ λ (l : List α) (n : ℕ). List.get_d l n d
+      unfolding Primrec₂ᵖ
+      List-get_d d =
+          Primrec₂.of_eq (Primrec₂.comp₂ Option-get_d List-get_elem? (const d))
+            λ l n. sym List.get_d-eq-get_elem?-get_d
+
+      pub List-get_i : ⦃inhα : Inhabited α⦄ → Primrec₂ (List.get_i {α = α})
+      unfolding List.get_i
+      List-get_i = List-get_d default
+
+      pub List-append : Primrec₂ λ (x₁ x₂ : List α). x₁ ++ x₂
+      unfolding List.foldr Primrec₂ᵖ
+      List-append = Primrec₂.of_eq (List-foldr fst snd (to₂ (comp List-cons snd))) e
+        where
+          e : (l₁ l₂ : List α) → List.foldr (λ (b : α) (s : List α). b ∷ s) l₂ l₁ ≡ l₁ ++ l₂
+          e [] l₂ = refl
+          e (a ∷ l) l₂ = ap (a ∷◌) (e l l₂)
+
+      pub List-concat : Primrec₂ λ (l : List α) (a : α). l ++ a ∷ []
+      unfolding Primrec₂ᵖ
+      List-concat = Primrec₂.comp List-append fst (Primrec₂.comp List-cons snd (const []))
+
+    pub List-map {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β} {g : α → β → σ}
+        (hf : Primrec f) (hg : Primrec₂ g)
+        → Primrec λ (a : α). List.map (g a) (f a)
+    unfolding List.foldr
+    List-map {β} {σ} hf hg =
+        of_eq
+          (List-foldr hf (const {α = α} {σ = List σ} []) (
+            to₂ (
+              Primrec₂.comp {h = λ a. a.1.1} (List-cons {α = σ})
+                (Primrec₂.comp {h = λ a. a.1.0} hg (fst {α = α} {β = β × List σ})
+                  (comp {g = λ a. a.1} (fst {α = β} {β = List σ}) snd))
+                (comp {g = λ s. s.1} (snd {α = β} {β = List σ}) snd))))
+          λ _. refl
+
+  pub List-range : Primrec List.range
+  unfolding List.range List.range-loop
+  List-range = of_eq (nat_rec' id (const []) (to₂ (comp (Primrec₂.comp List-concat snd fst) snd))) e
+    where
+      e : (n : ℕ)
+          → elim n as (λ _. List ℕ) [ zero ↦ [] | suc (m → IH) ↦ IH ++ m ∷ [] ] ≡ List.range n
+      e zero = refl
+      e (suc n) = ap (◌++ (n ∷ [])) (e n) ∙ sym (List.range-succ {n = n})
+
+  pub List-flatten {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Primrec (List.flatten {α = α})
+  unfolding List.foldr Primrec₂ᵖ
+  List-flatten {α} = of_eq (List-foldr id (const []) (to₂ (comp List-append snd))) go
+    where
+      go : (l : List (List α)) → List.foldr (λ b s. b ++ s) [] (Root.id l) ≡ List.flatten l
+      go [] = refl
+      go (a ∷ l) = ap (a ++◌) (go l)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub List-flat_map {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β} {g : α → β → List σ}
+        (hf : Primrec f) (hg : Primrec₂ g)
+        → Primrec λ (a : α). List.flat_map (g a) (f a)
+    List-flat_map hf hg = comp List-flatten (List-map hf hg)
+
+    pub option_to_list : ⦃priα : Primcodable α⦄ → Primrec (Option.to_list {α = α})
+    unfolding Option.to_list
+    option_to_list =
+        of_eq
+          (Option-cases_on id (const [])
+            (comp₂ (Primrec₂.comp List-cons id (const [])) Primrec₂.right))
+          go
+      where
+        go : (o : Option α)
+            → elim (mathlib.Prelude.Basic.id o) as (λ _. List α) [ none ↦ [] | some val ↦ val ∷ [] ]
+              ≡ Option.to_list o
+        go none = refl
+        go (some a) = refl
+
+  pub list_filter_map {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → List β}
+      {g : α → β → Option σ} (hf : Primrec f) (hg : Primrec₂ g)
+      → Primrec λ (a : α). List.filter_map (g a) (f a)
+  list_filter_map {f} {g} hf hg =
+      of_eq (List-flat_map hf (comp₂ option_to_list hg))
+        λ a. sym (List.filter_map-eq-flat_map-to_list (g a) (f a))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub List-length : ⦃priα : Primcodable α⦄ → Primrec (List.length {α = α})
+    unfolding List.foldr
+    List-length = of_eq (List-foldr id (const 0) (to₂ (comp succ (comp snd snd)))) go
+      where
+        go : (l : List α) → List.foldr (λ b. suc) 0 (mathlib.Prelude.Basic.id l) ≡ List.length l
+        go [] = refl
+        go (a ∷ l) = ap suc (go l)
+
+    -- Filtering a list for elements that satisfy a decidable predicate is primitive recursive.
+    pub list_filter : ⦃priα : Primcodable α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄ (hf : PrimrecPred p)
+        → Primrec λ (L : List α). List.filter (λ x. decide (p x)) L
+    unfolding Primrec₂ᵖ
+    list_filter {p} hf =
+        of_eq
+          (list_filter_map id (
+            of_eq (ite (PrimrecPred.comp hf snd) (Option-some_iff.1 snd) (const none))
+              λ a. ite_congr {b = p a.1} (sym decide-eq-true-eq) (λ _. refl) λ _. refl))
+          (fun_ext⁻ List.filter_map-eq-filter)
+
+    pub List-find_idx {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {f : α → List β}
+        {p : α → β → Bool} (hf : Primrec f) (hp : Primrec₂ p)
+        → Primrec λ (a : α). List.find_idx (p a) (f a)
+    unfolding List.find_idx List.find_idx-go List.foldr
+    List-find_idx {β} {f} {p} hf hp =
+        of_eq
+          (List-foldr hf (const 0)
+            (to₂ (cond (Primrec₂.comp hp fst (comp fst snd)) (const 0) (comp succ (comp snd snd)))))
+          λ a. go a (f a)
+      where
+        go : (a : α) (l : List β)
+            → List.foldr (λ b s. mathlib.Prelude.Basic.cond (p a b) 0 (suc s)) 0 l
+              ≡ List.find_idx (p a) l
+        go a [] = refl
+        go a (b ∷ l) = rw (List.find_idx-cons, ← Bool.cond-eq-ite, go a l)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub List-idx_of : ⦃priα : Primcodable α⦄ ⦃dα : DecidableEq α⦄ → Primrec₂ (List.idx_of {α = α})
+    unfolding List.idx_of
+    List-idx_of = to₂ (List-find_idx snd (Primrec₂.comp₂ beq (to₂ snd) (to₂ (comp fst fst))))
+
+    pub nat_strong_rec {κ} :
+        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ (f : α → ℕ → σ)
+        {g : α → List σ → Option σ} (hg : Primrec₂ g)
+        (H : (a : α) (n : ℕ) → g a (List.map (f a) (List.range n)) ≡ some (f a n))
+        → Primrec₂ f
+    unfolding List.range List.range-loop
+    nat_strong_rec {σ} f {g} hg H =
+        let L : Primrec₂ (λ (a : α) (n : ℕ). List.map (f a) (List.range n)) =
+          Primrec₂.Option-some_iff.0 (
+            Primrec₂.of_eq
+              (nat_rec (const (some [])) (
+                to₂ (
+                  Option-bind (comp snd snd) (
+                    to₂ (
+                      Option-map (Primrec₂.comp hg (comp fst fst) snd)
+                        (to₂ (Primrec₂.comp List-concat (comp snd fst) snd)))))))
+              go) in
+        Primrec₂.Option-some_iff.0
+          (Primrec₂.of_eq (to₂ (Primrec₂.comp hg fst (Primrec₂.comp L fst snd))) H)
+      where
+        go : (a : α) (n : ℕ)
+            → elim n as (λ _. Option (List σ)) [
+              | zero ↦ some []
+              | suc (k → IH) ↦ Option.bind IH λ l. Option.map (λ x. l ++ x ∷ []) (g a l)
+            ]
+              ≡ some (List.map (f a) (List.range n))
+        go a zero = refl
+        go a (suc n) =
+            ap (λ o. Option.bind o λ l. Option.map (λ x. l ++ x ∷ []) (g a l)) (go a n)
+            ∙ ap (Option.map λ x. List.map (f a) (List.range n) ++ x ∷ []) (H a n)
+            ∙ sym (
+                ap some (
+                  ap (List.map (f a)) (List.range-succ {n = n})
+                  ∙ List.map-append
+                  ∙ ap (List.map (f a) (List.range n) ++◌) (
+                      List.map-cons {f = f a} {l = List.nil-at}
+                      ∙ ap (f a n ∷◌) (List.map-nil {f = f a}))))
+
+    pub list_lookup {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+        ⦃dα : DecidableEq α⦄
+        → Primrec₂ (List.lookup {α = α} {β = β})
+    unfolding List.lookup
+    list_lookup {β} =
+        Primrec₂.of_eq
+          (to₂ (
+            List-rec snd (const none) (
+              to₂ (
+                cond (Primrec₂.comp beq (comp fst fst) (comp fst (comp fst snd)))
+                  (comp Option-some (comp snd (comp fst snd))) (comp snd (comp snd snd))))))
+          go
+      where
+        go : (a : α) (ps : List (α × β))
+            → elim ps as (λ _. Option β) [
+              | [] ↦ none
+              | p ∷ (l → IH) ↦ mathlib.Prelude.Basic.cond (a == p.0) (some p.1) IH
+            ]
+              ≡ List.lookup a ps
+        go a [] = refl
+        go a ((k, b) ∷ ps) = ap (mathlib.Prelude.Basic.cond (a == k) (some b)) (go a ps)
+
+  pub nat-omega_rec' {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priβ : Primcodable β⦄
+      ⦃priσ : Primcodable σ⦄ (f : β → σ) {m : β → ℕ} {l : β → List β} {g : β → List σ → Option σ}
+      (hm : Primrec m) (hl : Primrec l) (hg : Primrec₂ g) (Ord : (b b' : β) → b' ∈ l b → m b' < m b)
+      (H : (b : β) → g b (List.map f (l b)) ≡ some (f b))
+      → Primrec f
+  unfolding Nat.sub Option.to_list
+  nat-omega_rec' {β} {σ} f {m} {l} {g} hm hl hg Ord H = Option-some_iff.0 (of_eq this_p key)
+    where
+      instance d : DecidableEq β
+      d = Encodable.decidable_eq_of_encodable β
+
+      map_graph : List (β × σ) → List β → List σ
+      map_graph M bs = List.flat_map (λ x. Option.to_list (List.lookup x M)) bs
+
+      bind_list : β → ℕ → List β
+      bind_list b n = elim n as (λ _. List β) [ zero ↦ b ∷ [] | suc (k → IH) ↦ List.flat_map l IH ]
+
+      graph : β → ℕ → List (β × σ)
+      graph b i = elim i as (λ _. List (β × σ)) [
+        | zero ↦ []
+        | suc (k → IH) ↦
+            List.filter_map (λ b'. Option.map (λ y. (b', y)) (g b' (map_graph IH (l b'))))
+              (bind_list b (m b - k))
+      ]
+
+      mapGraph_primrec : Primrec₂ map_graph
+      mapGraph_primrec = to₂ (
+          List-flat_map snd (
+            comp₂ option_to_list
+              (Primrec₂.comp₂ list_lookup Primrec₂.right (comp₂ fst Primrec₂.left))))
+
+      bindList_primrec : Primrec₂ bind_list
+      bindList_primrec = to₂ (
+          nat_rec' snd (Primrec₂.comp List-cons fst (const []))
+            (to₂ (List-flat_map (comp snd snd) (comp₂ hl Primrec₂.right))))
+
+      graph_primrec : Primrec₂ graph
+      graph_primrec = to₂ (
+          nat_rec' snd (const []) (
+            to₂ (
+              list_filter_map
+                (Primrec₂.comp bindList_primrec (comp fst fst)
+                  (Primrec₂.comp nat-sub (comp hm (comp fst fst)) (comp fst snd)))
+                (to₂ (
+                  Option-map
+                    (Primrec₂.comp hg snd
+                      (Primrec₂.comp mapGraph_primrec (comp snd (comp snd fst)) (comp hl snd)))
+                    (Primrec₂.comp₂ Primrec₂.pair (comp₂ snd Primrec₂.left) Primrec₂.right))))))
+
+      this_p : Primrec λ b. Option.map (λ p. p.1) ((graph b (m b + 1)) ⟬ 0 ⟭?)
+      this_p =
+          Option-map
+            (Primrec₂.comp List-get_elem? (Primrec₂.comp graph_primrec id (comp succ hm)) (const 0))
+            (comp₂ snd Primrec₂.right)
+
+      bindList_m_lt : (b : β) (k : ℕ) (b' : β) → b' ∈ bind_list b k → m b' < m b + 1 - k
+      bindList_m_lt b zero b' h =
+          or_elim (List.mem-cons.0 h) (λ e. rw e (omega nat_arith))
+            λ h'. absurd' h' (in_not List.not-mem-nil)
+      bindList_m_lt b (suc k) b' h =
+          obtain (List.mem-flat_map.0 h)
+            λ a (ha, hb). omega (nat_arith, bindList_m_lt b k a ha, Ord a b' hb)
+
+      mapGraph_graph : {bs bs' : List β}
+          → bs' ⊆ₗ bs
+          → map_graph (List.map (λ x. (x, f x)) bs) bs' ≡ List.map f bs'
+      mapGraph_graph {bs' = []} has = rw (List.flat_map-nil {α = β} {β = σ}, List.map-nil {f = f})
+      mapGraph_graph {bs' = c ∷ bs'} has =
+          let (ha, has') = List.cons-subset.0 has in
+          rw
+            (List.flat_map-cons, List.lookup-graph f ha, mapGraph_graph has', List.singleton-append)
+
+      graph_eq_map_bindList : (b : β) (i : ℕ)
+          → i ≤ m b + 1
+          → graph b i ≡ List.map (λ x. (x, f x)) (bind_list b (m b + 1 - i))
+      graph_eq_map_bindList b zero hi = sym (
+          ap (List.map λ x. (x, f x)) (
+            List.eq-nil_iff_forall_not-mem.1
+              λ a ha. omega (nat_arith, bindList_m_lt b (m b + 1) a ha))
+          ∙ List.map-nil {f = λ x. (x, f x)})
+      graph_eq_map_bindList b (suc i) hi =
+          let e : m b + 1 - suc i ≡ m b - i = omega nat_arith in
+          let e2 : m b + 1 - i ≡ suc (m b - i) = omega nat_arith in
+          rw e (
+            List.filter_map-eq-map_iff_forall_eq-some.1 λ x hx.
+              rw (graph_eq_map_bindList b i (omega nat_arith),
+                mapGraph_graph (
+                  subst (λ k. l x ⊆ₗ bind_list b k) (sym e2)
+                    (List.IsInfix.subset (List.infix-flat_map_of_mem hx l))),
+                H x, Option.map-some))
+
+      key : (b : β) → Option.map (λ p. p.1) ((graph b (m b + 1)) ⟬ 0 ⟭?) ≡ some (f b)
+      key b =
+          ap (λ L. Option.map (λ p. p.1) (L ⟬ 0 ⟭?))
+            (graph_eq_map_bindList b (m b + 1) (Nat.le_refl _)
+              ∙ ap (λ k. List.map (λ x. (x, f x)) (bind_list b k)) (Nat.sub_self (m b + 1))
+              ∙ List.map-cons {f = λ x. (x, f x)} {l = []})
+          ∙ ap (Option.map λ p. p.1) (
+              List.get_elem?-cons-zero {α = β × σ} {a = (b, f b)} {l = List.map (λ x. (x, f x)) []})
+          ∙ Option.map-some {α = β × σ} (b, f b) λ p. p.1
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub nat-omega_rec {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ (f : α → β → σ) {m : α → β → ℕ}
+        {l : α → β → List β} {g : α → β × List σ → Option σ} (hm : Primrec₂ m) (hl : Primrec₂ l)
+        (hg : Primrec₂ g) (Ord : (a : α) (b b' : β) → b' ∈ l a b → m a b' < m a b)
+        (H : (a : α) (b : β) → g a (b, List.map (f a) (l a b)) ≡ some (f a b))
+        → Primrec₂ f
+    unfolding Function.uncurry
+    nat-omega_rec f hm hl hg Ord H = Primrec₂.uncurry.0 (
+        nat-omega_rec' (Function.uncurry f) (Primrec₂.uncurry.1 hm)
+          (List-map (Primrec₂.comp hl fst snd)
+            (Primrec₂.comp₂ Primrec₂.pair (comp₂ fst Primrec₂.left) Primrec₂.right))
+          (Primrec₂.comp₂ hg (comp₂ fst Primrec₂.left)
+            (Primrec₂.comp₂ Primrec₂.pair (comp₂ snd Primrec₂.left) Primrec₂.right))
+          (λ b b' h. obtain (List.mem-map.0 h) λ a (ha, e). rw (← e) (Ord b.0 b.1 a ha))
+          λ b. rw List.map-map (H b.0 b.1))
+
+    -- `List.drop` is primitive recursive.
+    pub List-drop : ⦃priα : Primcodable α⦄ → Primrec₂ (List.drop {α = α})
+    List-drop =
+        Primrec₂.of_eq (to₂ (nat-iterate fst snd (comp₂ List-tail Primrec₂.right)))
+          λ n l. List.tail-iterate l n
+
+    -- `List.take` is primitive recursive.
+    pub List-take : ⦃priα : Primcodable α⦄ → Primrec₂ (List.take {α = α})
+    unfolding Primrec₂ᵖ
+    List-take =
+        of_eq
+          (comp List-reverse (
+            Primrec₂.comp List-drop (Primrec₂.comp nat-sub (comp List-length snd) fst)
+              (comp List-reverse snd)))
+          λ p. sym (rw (← List.reverse-reverse (List.take p.0 p.1), List.reverse-take))
+
+    -- `List.take_while` is primitive recursive.
+    pub List-take_while :
+        ⦃priα : Primcodable α⦄ {p : α → Bool} (hp : Primrec p) → Primrec (List.take_while p)
+    List-take_while hp =
+        of_eq (Primrec₂.comp List-take (List-find_idx id (to₂ (comp not (comp hp snd)))) id)
+          λ _. sym List.take_while-eq-take-find_idx-not
+
+    -- `List.drop_while` is primitive recursive.
+    pub List-drop_while :
+        ⦃priα : Primcodable α⦄ {p : α → Bool} (hp : Primrec p) → Primrec (List.drop_while p)
+    List-drop_while hp =
+        of_eq (Primrec₂.comp List-drop (List-find_idx id (to₂ (comp not (comp hp snd)))) id)
+          λ _. sym List.drop_while-eq-drop-find_idx-not
+
+    -- `List.modify_head` with a function depending on external data is primitive recursive.
+    pub List-modify_head' {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {g : β → α → α}
+        (hg : Primrec₂ g)
+        → Primrec₂ λ (l : List α) (b : β). List.modify_head (g b) l
+    unfolding List.modify_head
+    List-modify_head' hg =
+        Primrec₂.of_eq
+          (to₂ (
+            List-cases_on fst (const []) (
+              to₂ (
+                Primrec₂.comp List-cons (Primrec₂.comp hg (comp snd fst) (comp fst snd))
+                  (comp snd snd)))))
+          λ l b. refl
+
+    -- `List.modify_head` by a primitive recursive function is primitive recursive.
+    pub List-modify_head :
+        ⦃priα : Primcodable α⦄ {f : α → α} (hf : Primrec f) → Primrec (List.modify_head f)
+    List-modify_head hf =
+        Primrec₂.comp (List-modify_head' (to₂ (comp hf snd))) id (const {σ = Unit {0}} tt)
+
+    -- `List.modify` with a function depending on external data is primitive recursive.
+    pub List-modify' {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {g : β → α → α}
+        (hg : Primrec₂ g)
+        → Primrec₂ λ (l : List α) (p : ℕ × β). List.modify l p.0 (g p.1)
+    List-modify' {g} hg =
+        Primrec₂.of_eq
+          (to₂ (
+            Primrec₂.comp List-append (Primrec₂.comp List-take (comp fst snd) fst) (
+              Primrec₂.comp (List-modify_head' hg) (Primrec₂.comp List-drop (comp fst snd) fst)
+                (comp snd snd))))
+          λ l p. sym (List.modify-eq-take-drop (g p.1) l p.0)
+
+    -- `List.modify` by a primitive recursive function is primitive recursive.
+    pub List-modify : ⦃priα : Primcodable α⦄ {f : α → α} (hf : Primrec f)
+        → Primrec₂ λ (l : List α) (n : ℕ). List.modify l n f
+    List-modify hf =
+        to₂ (
+          Primrec₂.comp (List-modify' (to₂ (comp hf snd))) fst (pair snd (const {σ = Unit {0}} tt)))
+
+    -- `List.set` is primitive recursive.
+    pub List-set : ⦃priα : Primcodable α⦄ → Primrec₂ λ (l : List α) (p : ℕ × α). List.set l p.0 p.1
+    List-set = Primrec₂.of_eq (List-modify' (to₂ fst)) λ l p. sym (List.set-eq-modify p.1 p.0 l)
+
+pub mod PrimrecPred where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω}
+      (hf : PrimrecPred p) where
+    -- Checking if any element of a list satisfies a decidable predicate is primitive recursive.
+    pub exists_mem-List : PrimrecPred λ (L : List α). ∃ᵖ λ (a : α). a ∈ᵖ L ∧ᵖ p a
+    unfolding ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+    exists_mem-List = obtain (PrimrecPred.unfold hf) λ d hd.
+        of_eq
+          (not (
+            PrimrecRel.comp Primrec.eq
+              (Primrec.comp Primrec.List-length (Primrec.list_filter ⦃dp = d⦄ hf))
+              (Primrec.const 0)))
+          λ L. iff_by (
+            simp (List.length-eq-zero_iffᵖ, List.filter-eq-nil_iffᵖ, not_forallᵖ,
+              Decidable.not-notᵖ, decide-eq-true-eq))
+
+    -- Checking if every element of a list satisfies a decidable predicate is primitive recursive.
+    pub forall_mem-List : PrimrecPred λ (L : List α). ∀ᵖ λ (a : α). a ∈ᵖ L →ᵖ p a
+    forall_mem-List = obtain (PrimrecPred.unfold hf) λ d hd.
+        of_eq
+          (PrimrecRel.comp Primrec.eq
+            (Primrec.comp Primrec.List-length (Primrec.list_filter ⦃dp = d⦄ hf))
+            Primrec.List-length)
+          λ L. iff_by (simp (List.length-filter-eq-length_iffᵖ, decide-eq-true-eq))
+
+  mod _ {p : ℕ → Ω} (hf : PrimrecPred p) where
+    -- Bounded existential quantifiers are primitive recursive.
+    pub exists_lt : PrimrecPred λ (n : ℕ). ∃ᵖ λ (x : ℕ). x <ᵖ n ∧ᵖ p x
+    exists_lt =
+        of_eq (comp (exists_mem-List hf) Primrec.List-range) λ n. iff_by (simp List.mem-rangeᵖ)
+
+    -- Bounded universal quantifiers are primitive recursive.
+    pub forall_lt : PrimrecPred λ (n : ℕ). ∀ᵖ λ (x : ℕ). x <ᵖ n →ᵖ p x
+    forall_lt =
+        of_eq (comp (forall_mem-List hf) Primrec.List-range) λ n. iff_by (simp List.mem-rangeᵖ)
+
+  -- A helper lemma for proofs about bounded quantifiers on decidable relations.
+  pub list_filter-list_range : {R : ℕ → ℕ → Ω} (s : ℕ) ⦃dR : DecidableRel R⦄ (hf : PrimrecRel R)
+      → Primrec λ (n : ℕ). List.filter (λ y. decide (R y n)) (List.range s)
+  unfolding Primrec₂ᵖ
+  list_filter-list_range s hf =
+      subst Primrec (fun_ext λ n. fun_ext⁻ List.filter_map-eq-filter (List.range s)) (
+        Primrec.list_filter_map (Primrec.const (List.range s)) (
+          Primrec.ite
+            (PrimrecRel.comp Primrec.eq
+              (Primrec₂.comp (PrimrecRel.decide hf) Primrec.snd Primrec.fst) (Primrec.const true))
+            (Primrec.comp Primrec.Option-some Primrec.snd) (Primrec.const none)))
+
+pub mod PrimrecRel where
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
       ⦃priβ : Primcodable β⦄ where
-    pub subtype-val_iff :
-        {p : β → Ω} ⦃dp : DecidablePred p⦄ {hp : PrimrecPred p} {f : α → Subtype p}
-        → Primrec (λ (a : α). (f a).0) ↔ Primrec ⦃priβ = Primcodable.subtype hp⦄ f
-    unfolding Encodable.encode_subtype Primrecᵖ
-    subtype-val_iff {hp} {f} =
-        (λ h. Nat.Primrec.of_eq h λ n.
-            elim (Encodable-decode {α = α} n)
-              as (λ o.
-                Encodable-encode (Option.map (λ a. (f a).0) o)
-                ≡ Encodable-encode (Option.map f o)) [ none ↦ refl | some a ↦ refl ],
-          comp {α = α} ⦃priβ = Primcodable.subtype hp⦄ (subtype-val {hp = hp}))
+    -- If `R a b` is decidable, then given `L : List α` and `b : β`, it is primitive recursive
+    -- to filter `L` for elements `a` with `R a b`
+    pub list_filter : {R : α → β → Ω} (hf : PrimrecRel R) ⦃dR : DecidableRel R⦄
+        → Primrec₂ λ (L : List α) (b : β). List.filter (λ a. Root.decide (R a b)) L
+    unfolding Primrec₂ᵖ
+    list_filter hf = subst Primrec (fun_ext λ p. fun_ext⁻ List.filter_map-eq-filter p.0) (
+        Primrec.list_filter_map Primrec.fst (
+          Primrec.ite
+            (comp Primrec.eq
+              (Primrec₂.comp (decide hf) Primrec.snd (Primrec.comp Primrec.snd Primrec.fst))
+              (Primrec.const true))
+            (Primrec.comp Primrec.Option-some Primrec.snd) (Primrec.const none)))
 
-    pub subtype-mk :
-        {p : β → Ω} ⦃dp : DecidablePred p⦄ {hp : PrimrecPred p} {f : α → β}
-        {h : (a : α) → El (p (f a))} (hf : Primrec f)
-        → Primrec ⦃priβ = Primcodable.subtype hp⦄ λ (a : α). (f a, h a)
-    subtype-mk hf = subtype-val_iff.0 hf
+    -- If `R a b` is decidable, then given `L : List α` and `b : β`, `g L b ↔ ∃ λ a. a ∈ L × R a b`
+    -- is a primitive recursive relation.
+    pub exists_mem-List : {R : α → β → Ω} (hf : PrimrecRel R)
+        → PrimrecRel λ (L : List α) (b : β). ∃ᵖ λ (a : α). a ∈ᵖ L ∧ᵖ R a b
+    unfolding PrimrecRelᵖ Primrec₂ᵖ ∃ᵖ ◌∧ᵖ◌
+    exists_mem-List {R} hf =
+        of_eq
+          (not (
+            comp Primrec.eq
+              (Primrec.comp Primrec.List-length
+                (list_filter hf ⦃dR = λ a b. Classical.prop_decidable (R a b)⦄))
+              (Primrec.const 0)))
+          λ L b. iff_by (
+            simp (List.length-eq-zero_iffᵖ, List.filter-eq-nil_iffᵖ, not_forallᵖ, decide-eq-true-eq,
+              logicᵖ))
 
-    pub Option-get : {f : α → Option β} {h : (a : α) → Option.is_some (f a) ≡ true}
-        → Primrec f
-        → Primrec λ (a : α). Option.get (f a) (in_eq (h a))
-    unfolding Nat.pred Primrecᵖ
-    Option-get {f} {h} h' =
-        Nat.Primrec.of_eq (Nat.Primrec.comp Nat.Primrec.pred h') λ n. go (Encodable-decode n)
+    -- If `R a b` is decidable, then given `L : List α` and `b : β`,
+    -- `g L b ↔ ((a : α) → a ∈ L → R a b)` is a primitive recursive relation.
+    pub forall_mem-List : {R : α → β → Ω} (hf : PrimrecRel R)
+        → PrimrecRel λ (L : List α) (b : β). ∀ᵖ λ (a : α). a ∈ᵖ L →ᵖ R a b
+    unfolding PrimrecRelᵖ Primrec₂ᵖ
+    forall_mem-List {R} hf =
+        of_eq
+          (comp Primrec.eq
+            (Primrec.comp Primrec.List-length
+              (list_filter hf ⦃dR = λ a b. Classical.prop_decidable (R a b)⦄))
+            (Primrec.comp Primrec.List-length Primrec.fst))
+          λ L b. iff_by (simp (List.length-filter-eq-length_iffᵖ, decide-eq-true-eq))
+
+  mod _ {R : ℕ → ℕ → Ω} (hf : PrimrecRel R) where
+    -- If `R a b` is decidable, then for any fixed `n` and `y`, `g n y ↔ ∃ λ x. x < n × R x y` is a
+    -- primitive recursive relation.
+    pub exists_lt : PrimrecRel λ (n y : ℕ). ∃ᵖ λ (x : ℕ). x <ᵖ n ∧ᵖ R x y
+    unfolding PrimrecRelᵖ
+    exists_lt =
+        of_eq (comp (exists_mem-List hf) (Primrec.comp Primrec.List-range Primrec.fst) Primrec.snd)
+          λ n y. iff_by (simp List.mem-rangeᵖ)
+
+    -- If `R a b` is decidable, then for any fixed `n` and `y`, `g n y ↔ ((x : _) → x < n → R x y)`
+    -- is a primitive recursive relation.
+    pub forall_lt : PrimrecRel λ (n y : ℕ). ∀ᵖ λ (x : ℕ). x <ᵖ n →ᵖ R x y
+    unfolding PrimrecRelᵖ
+    forall_lt =
+        PrimrecPred.of_eq
+          (comp (forall_mem-List hf) (Primrec.comp Primrec.List-range Primrec.fst) Primrec.snd)
+          λ p. (λ h. in_all λ x. in_all λ hx. h ⬝ x ⬝ List.mem-range.1 hx,
+            λ h. in_all λ x. in_all λ hx. h ⬝ x ⬝ List.mem-range.0 hx)
+
+pub mod Primcodable where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {n : ℕ} where
+    pub vector-prim : Nat.Primrec λ n'. Encodable-encode (Encodable-decode {α = List.Vector α n} n')
+    unfolding List.Vector
+    vector-prim = subtype-prim (PrimrecRel.comp Primrec.eq Primrec.List-length (Primrec.const n))
+
+    instance abbrev pub vector : Primcodable (List.Vector α n)
+    vector = record { to_encodable = Encodable.List.Vector.encodable; prim' = vector-prim }
+
+    instance abbrev pub fin_arrow : Primcodable (Fin n → α)
+    fin_arrow = of_equiv (List.Vector α n) (Equiv.symm (Equiv.vector-Equiv-fin α n))
+
+pub from Primcodable use vector as Primcodable-vector, fin_arrow as Primcodable-fin_arrow
+
+pub mod Primrec where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub Vector-to_list :
+        ⦃priα : Primcodable α⦄ {n : ℕ} → Primrec (List.Vector.to_list {α = α} {n = n})
+    unfolding List.Vector List.Vector.to_list
+    Vector-to_list {n} = subtype-val {hp = PrimrecRel.comp eq List-length (const n)}
+
+    pub Vector-to_list_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {n : ℕ}
+        {f : α → List.Vector β n}
+        → Primrec (λ (a : α). List.Vector.to_list (f a)) ↔ Primrec f
+    unfolding List.Vector List.Vector.to_list
+    Vector-to_list_iff {n} = subtype-val_iff {hp = PrimrecRel.comp eq List-length (const n)}
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {n : ℕ} where
+    pub Vector-cons : Primrec₂ (List.Vector.cons {α = α} {n = n})
+    unfolding Primrec₂ᵖ
+    Vector-cons = Vector-to_list_iff.0 (
+        of_eq (Primrec₂.comp List-cons fst (Vector-to_list_iff.1 snd))
+          λ p. sym (List.Vector.to_list-cons p.0 p.1))
+
+    pub Vector-length : Primrec (List.Vector.length {α = α} {n = n})
+    Vector-length = const _
+
+    pub Vector-head : Primrec (List.Vector.head {α = α} {n = n})
+    unfolding List.Vector List.Vector.head List.Vector.to_list List.head?
+    Vector-head = Option-some_iff.0 (of_eq (comp List-head? Vector-to_list) hh)
       where
-        k : (o : Option β) (e : Option.is_some o ≡ true)
-            → Encodable-encode o ≡ suc (Encodable-encode (Option.get o (in_eq e)))
-        k none e = absurd (cc e)
-        k (some b) e = refl
+        hh : (v : List.Vector α (suc n))
+            → List.head? (List.Vector.to_list v) ≡ some (List.Vector.head v)
+        hh ([], p) = absurd (out_false (no_confusion_of_nat (λ x. x) {a = 0} {b = suc n} (dec p)))
+        hh (a ∷ l, p) = refl
 
-        go : (o : Option α)
-            → Nat.pred (Encodable-encode (Option.map f o))
-              ≡ Encodable-encode (Option.map (λ a. Option.get (f a) (in_eq (h a))) o)
-        go none = refl
-        go (some a) = k (f a) (h a)
+    pub Vector-tail : Primrec (List.Vector.tail {α = α} {n = n})
+    unfolding List.Vector List.Vector.tail List.Vector.to_list List.tail
+    Vector-tail = Vector-to_list_iff.0 (of_eq (comp List-tail Vector-to_list) ht)
+      where
+        ht : (v : List.Vector α n)
+            → List.tail (List.Vector.to_list v) ≡ List.Vector.to_list (List.Vector.tail v)
+        ht ([], p) = refl
+        ht (a ∷ l, p) = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-    pub ULower-down : Primrec (ULower.down {α = α})
-    unfolding DFunLike.coe Encodable.equiv_range_encode ULower ULower.down ULower.equiv
-    ULower-down = subtype-mk ⦃dp = _⦄ {hp = Primcodable.mem-range-encode} encode
+    pub Vector-get : Primrec₂ (List.Vector.get {α = α} {n = n})
+    unfolding List.Vector.get List.Vector.to_list Primrec₂ᵖ
+    Vector-get = Option-some_iff.0 (
+        of_eq (Primrec₂.comp List-get_elem? (comp Vector-to_list fst) (comp Fin-val snd)) λ a.
+          get_elem?-pos {dom = λ l i. i <ᵖ List.length l} (List.Vector.to_list a.0) a.1.val
+            (rw (List.Vector.to_list-length a.0) (Fin.is_lt a.1)))
 
-    pub ULower-up : Primrec (ULower.up {α = α})
-    unfolding DFunLike.coe Encodable.equiv_range_encode Set Set.range ULower.equiv ULower.up ◌∈ᵖ◌
-    ULower-up =
-        Option-get ⦃cα = _⦄
-          {h = λ n.
-            obtain (out_ex n.1)
-              λ x hx. rw (← dec {P = Encodable-encode x ≡ n.0} hx, Encodable.encodek₂)}
-          (comp ⦃cα = _⦄ decode₂ (
-            subtype-val ⦃dp = Encodable.decidable_range_encode α⦄
-              {hp = Primcodable.mem-range-encode}))
+  pub List-of_fn {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+      ⦃priσ : Primcodable σ⦄ {n : ℕ} {f : Fin n → α → σ}
+      → ((i : Fin n) → Primrec (f i))
+      → Primrec λ (a : α). List.of_fn λ i. f i a
+  List-of_fn {n = zero} h = of_eq (const []) λ a. sym List.of_fn-zero
+  List-of_fn {n = suc n} {f} h =
+      of_eq
+        (Primrec₂.comp List-cons (h (#' 0))
+          (List-of_fn {f = λ i. f (Fin.succ i)} λ i. h (Fin.succ i)))
+        λ a. sym List.of_fn-succ
 
-    pub Fin-val_iff : {n : ℕ} {f : α → Fin n} → Primrec (λ (a : α). (f a).val) ↔ Primrec f
-    unfolding DFunLike.coe Fin.equiv_subtype
-    Fin-val_iff {n} {f} =
-        let hp = PrimrecRel.comp nat-lt id (const n) in
-        let instance i = Primcodable.subtype hp in
-        Iff.trans (subtype-val_iff) (of_equiv_iff Fin.equiv_subtype)
+  pub Vector-of_fn {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+      ⦃priσ : Primcodable σ⦄ {n : ℕ} {f : Fin n → α → σ} (hf : (i : Fin n) → Primrec (f i))
+      → Primrec λ (a : α). List.Vector.of_fn λ i. f i a
+  Vector-of_fn {f} hf =
+      Vector-to_list_iff.0 (of_eq (List-of_fn hf) λ a. sym (List.Vector.to_list-of_fn λ i. f i a))
 
-  pub Fin-val : {n : ℕ} → Primrec λ (i : Fin n). i.val
-  Fin-val = Fin-val_iff.1 id
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {n : ℕ} where
+    pub Vector-get' : Primrec (List.Vector.get {α = α} {n = n})
+    unfolding DFunLike.coe Equiv.vector-Equiv-fin
+    Vector-get' = of_equiv_symm {e = Equiv.symm (Equiv.vector-Equiv-fin α n)}
 
-  pub Fin-succ : {n : ℕ} → Primrec (Fin.succ {n = n})
-  Fin-succ = Fin-val_iff.0 (comp succ Fin-val)
+    pub Vector-of_fn' : Primrec (List.Vector.of_fn {α = α} {n = n})
+    unfolding DFunLike.coe Equiv.vector-Equiv-fin
+    Vector-of_fn' = of_equiv {e = Equiv.symm (Equiv.vector-Equiv-fin α n)}
+
+  pub Fin-app {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃priσ : Primcodable σ⦄ {n : ℕ}
+      → Primrec₂ (Root.id {α = Fin n → σ})
+  unfolding Primrec₂ᵖ
+  Fin-app =
+      of_eq (Primrec₂.comp Vector-get (comp Vector-of_fn' fst) snd)
+        λ p. List.Vector.get-of_fn p.0 p.1
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
+      ⦃priσ : Primcodable σ⦄ {n : ℕ} where
+    pub Fin-curry₁ : {f : Fin n → α → σ} → Primrec₂ f ↔ ((i : Fin n) → Primrec (f i))
+    unfolding Primrec₂ᵖ
+    Fin-curry₁ {f} = (λ h i. Primrec₂.comp h (const i) id,
+        λ h.
+          of_eq (Primrec₂.comp Vector-get (comp (Vector-of_fn h) snd) fst)
+            λ a. List.Vector.get-of_fn (λ i. f i a.1) a.0)
+
+    pub Fin-curry : {f : α → Fin n → σ} → Primrec f ↔ Primrec₂ f
+    unfolding Primrec₂ᵖ
+    Fin-curry {f} = (λ h. Primrec₂.comp Fin-app (comp h fst) snd,
+        λ h.
+          of_eq (comp Vector-get' (Vector-of_fn λ i. Primrec₂.comp h id (const i)))
+            λ a. fun_ext (List.Vector.get-of_fn (f a)))
+
+pub mod Nat where
+  unfoldable pub Primrec'ᵖ : (n : ℕ) → (List.Vector ℕ n → ℕ) → Ω
+  unfolding pred sub
+  Primrec'ᵖ n f = ∀ᵖ λ (P : (n : ℕ) → (List.Vector ℕ n → ℕ) → Ω).
+      P 0 (λ _. 0)
+      →ᵖ P 1 (λ v. suc (List.Vector.head v))
+      →ᵖ ∀₂ᵖ (λ (n : ℕ) (i : Fin n). P n λ v. List.Vector.get v i)
+      →ᵖ ∀₄ᵖ (λ (m n : ℕ) (f : List.Vector ℕ n → ℕ) (g : Fin n → List.Vector ℕ m → ℕ).
+        P n f →ᵖ ∀ᵖ (λ (i : Fin n). P m (g i)) →ᵖ P m λ a. f (List.Vector.of_fn λ i. g i a))
+      →ᵖ ∀₃ᵖ (λ (n : ℕ) (f : List.Vector ℕ n → ℕ) (g : List.Vector ℕ (n + 2) → ℕ).
+        P n f
+        →ᵖ P (n + 2) g
+        →ᵖ P (n + 1) λ v.
+          rec {motive = λ _. ℕ} (f (⇑ ((⇓ (List.Vector.tail v)).0, (⇓ (List.Vector.tail v)).1)))
+            (λ y IH. g (
+              List.Vector.cons y
+                (List.Vector.cons IH (⇑ ((⇓ (List.Vector.tail v)).0, (⇓ (List.Vector.tail v)).1)))))
+            (List.Vector.head v))
+      →ᵖ P n f
+
+  -- An alternative inductive definition of `Nat.Primrec` which
+  -- does not use the pairing function on ℕ, and so has to
+  -- work with n-ary functions on ℕ instead of unary functions.
+  -- We prove that this is equivalent to the regular notion
+  -- in `Nat.Primrec'.to_prim` and `Nat.Primrec'.of_prim`.
+  pub record Primrec' (n : ℕ) (f : List.Vector ℕ n → ℕ) : Type 0 where
+    pub out : El (Primrec'ᵖ n f)
+
+  pub mod Primrec' where
+    instance abbrev pub encodes : {n : ℕ} {f : List.Vector ℕ n → ℕ} → Enc (Primrec' n f)
+    encodes {n} {f} = record {
+      code = Primrec'ᵖ n f;
+      enc = λ h. h.out;
+      dec = λ h. record { out = h };
+    }
+
+    instance pub mere : {n : ℕ} {f : List.Vector ℕ n → ℕ} → Mere (Primrec' n f)
+    mere = Root.mere λ x _ _. x
+
+    pub fold : (n : ℕ) (f : List.Vector ℕ n → ℕ)
+        → ((P : (n : ℕ) → (List.Vector ℕ n → ℕ) → Ω)
+            → El (P 0 λ _. 0)
+            → El (P 1 λ v. suc (List.Vector.head v))
+            → ((n : ℕ) (i : Fin n) → El (P n λ v. List.Vector.get v i))
+            → ((m n : ℕ) (f : List.Vector ℕ n → ℕ) (g : Fin n → List.Vector ℕ m → ℕ)
+                → El (P n f)
+                → El (∀ᵖ λ (i : Fin n). P m (g i))
+                → El (P m λ a. f (List.Vector.of_fn λ i. g i a)))
+            → ((n : ℕ) (f : List.Vector ℕ n → ℕ) (g : List.Vector ℕ (n + 2) → ℕ)
+                → El (P n f)
+                → El (P (n + 2) g)
+                → El (
+                    P (n + 1) λ v.
+                      Nat.rec
+                        (f (
+                          ⇑ ((⇓ (List.Vector.tail v)).0,
+                            unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))
+                        (λ y IH. g (
+                          List.Vector.cons y (
+                            List.Vector.cons IH (
+                              ⇑ ((⇓ (List.Vector.tail v)).0,
+                                unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))))
+                        (List.Vector.head v)))
+            → El (P n f))
+        → El (Primrec'ᵖ n f)
+    unfolding Primrec'ᵖ
+    fold _ _ x = in_all₆ λ P x' x'' x₃ x₄ x₅.
+        x P x' x'' (λ n i. x₃ ⬝ n ⬝ i) (λ m n f g a a'. x₄ ⬝ m ⬝ n ⬝ f ⬝ g ⬝ a ⬝ a')
+          λ n f g a a'. x₅ ⬝ n ⬝ f ⬝ g ⬝ a ⬝ a'
+
+  from Primrec' use encodes as Primrec'-encodes, mere as Primrec'-mere
+
+  pub mod Primrec' where
+    pub «unfold» : (n : ℕ) (f : List.Vector ℕ n → ℕ)
+        → El (Primrec'ᵖ n f)
+        → (P : (n : ℕ) → (List.Vector ℕ n → ℕ) → Ω) → El (P 0 λ _. 0)
+        → El (P 1 λ v. suc (List.Vector.head v))
+        → ((n : ℕ) (i : Fin n) → El (P n λ v. List.Vector.get v i))
+        → ((m n : ℕ) (f : List.Vector ℕ n → ℕ) (g : Fin n → List.Vector ℕ m → ℕ)
+            → El (P n f)
+            → El (∀ᵖ λ (i : Fin n). P m (g i))
+            → El (P m λ a. f (List.Vector.of_fn λ i. g i a)))
+        → ((n : ℕ) (f : List.Vector ℕ n → ℕ) (g : List.Vector ℕ (n + 2) → ℕ)
+            → El (P n f)
+            → El (P (n + 2) g)
+            → El (
+                P (n + 1) λ v.
+                  Nat.rec
+                    (f (
+                      ⇑ ((⇓ (List.Vector.tail v)).0,
+                        unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))
+                    (λ y IH. g (
+                      List.Vector.cons y (
+                        List.Vector.cons IH (
+                          ⇑ ((⇓ (List.Vector.tail v)).0,
+                            unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))))
+                    (List.Vector.head v)))
+        → El (P n f)
+    unfolding Primrec'ᵖ
+    «unfold» _ _ x P x' x'' x₃ x₄ x₅ =
+        x
+        ⬝ P
+        ⬝ x'
+        ⬝ x''
+        ⬝ in_all (λ n. in_all (x₃ n))
+        ⬝ in_all₅ (λ m n f g a. in_all (x₄ m n f g a))
+        ⬝ in_all₄ λ n f g a. in_all (x₅ n f g a)
+
+    pub zero : Primrec' 0 λ _. 0
+    zero = dec (Primrec'.fold 0 (λ _. 0) λ _ x _ _ _ _. x)
+
+    pub succ : Primrec' 1 λ v. suc (List.Vector.head v)
+    succ = dec (fold 1 (λ v. suc (List.Vector.head v)) λ _ _ x _ _ _. x)
+
+    pub get : {n : ℕ} (i : Fin n) → Primrec' n λ v. List.Vector.get v i
+    get {n} i = dec (fold n (λ v. List.Vector.get v i) λ _ _ _ x _ _. x n i)
+
+    pub comp : {m n : ℕ} {f : List.Vector ℕ n → ℕ} (g : Fin n → List.Vector ℕ m → ℕ)
+        → Primrec' n f
+        → ((i : Fin n) → Primrec' m (g i))
+        → Primrec' m λ a. f (List.Vector.of_fn λ i. g i a)
+    comp {m} {n} {f} g h₁ h₂ = dec (
+        fold m (λ a. f (List.Vector.of_fn λ i. g i a))
+          λ x x' x'' x₃ x₄ x₅.
+            x₄ m n f g (Primrec'.unfold n f h₁.out x x' x'' x₃ x₄ x₅)
+              (in_all λ x₆. Primrec'.unfold m (g x₆) (h₂ x₆).out x x' x'' x₃ x₄ x₅))
+
+    pub prec : {n : ℕ} {f : List.Vector ℕ n → ℕ} {g : List.Vector ℕ (n + 2) → ℕ}
+        → Primrec' n f
+        → Primrec' (n + 2) g
+        → Primrec' (n + 1) λ v.
+          Nat.rec
+            (f (
+              ⇑ ((⇓ (List.Vector.tail v)).0,
+                unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))
+            (λ y IH. g (
+              List.Vector.cons y (
+                List.Vector.cons IH (
+                  ⇑ ((⇓ (List.Vector.tail v)).0,
+                    unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))))
+            (List.Vector.head v)
+    unfolding Nat.pred Nat.sub
+    prec {n} {f} {g} h₁ h₂ = dec (
+        fold (n + 1)
+          (λ v.
+            Nat.rec {motive = λ _. ℕ}
+              (f (⇑ ((⇓ (List.Vector.tail v)).0, (⇓ (List.Vector.tail v)).1)))
+              (λ y IH. g (
+                List.Vector.cons y (
+                  List.Vector.cons IH
+                    (⇑ ((⇓ (List.Vector.tail v)).0, (⇓ (List.Vector.tail v)).1)))))
+              (List.Vector.head v))
+          λ x x' x'' x₃ x₄ x₅.
+            x₅ n f g (Primrec'.unfold n f h₁.out x x' x'' x₃ x₄ x₅)
+              (Primrec'.unfold (n + 2) g h₂.out x x' x'' x₃ x₄ x₅))
+
+    pub rec {ℓ} :
+        {motive : (n : ℕ) (a : List.Vector ℕ n → ℕ) → El (Primrec'ᵖ n a) → Type ℓ}
+        ⦃m_motive : (n : ℕ) (a : List.Vector ℕ n → ℕ) (t : El (Primrec'ᵖ n a))
+          → Mere (motive n a t)⦄
+        (zero' : motive 0 (λ _. 0) Primrec'.zero.out)
+        (succ : motive 1 (λ v. suc (List.Vector.head v)) Primrec'.succ.out)
+        (get : (n : ℕ) (i : Fin n) → motive n (λ v. List.Vector.get v i) (Primrec'.get i).out)
+        (comp : (m n : ℕ) (f : List.Vector ℕ n → ℕ) (g : Fin n → List.Vector ℕ m → ℕ)
+            (a : Primrec' n f) (a' : (i : Fin n) → Primrec' m (g i))
+          → motive n f a.out
+          → ((i : Fin n) → motive m (g i) (a' i).out)
+          → motive m (λ a. f (List.Vector.of_fn λ i. g i a)) (Primrec'.comp g a a').out)
+        (prec : (n : ℕ) (f : List.Vector ℕ n → ℕ) (g : List.Vector ℕ (n + 2) → ℕ) (a : Primrec' n f)
+            (a' : Primrec' (n + 2) g)
+          → motive n f a.out
+          → motive (n + 2) g a'.out
+          → motive
+              (n + 1)
+              (λ v.
+                Nat.rec
+                  (f (
+                    ⇑ ((⇓ (List.Vector.tail v)).0,
+                      unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))
+                  (λ y IH. g (
+                    List.Vector.cons y (
+                      List.Vector.cons IH (
+                        ⇑ ((⇓ (List.Vector.tail v)).0,
+                          unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1)))))
+                  (List.Vector.head v))
+              (Primrec'.prec a a').out)
+        {n : ℕ} {a : List.Vector ℕ n → ℕ} (t : Primrec' n a)
+        → motive n a t.out
+    unfolding Nat.pred Nat.sub
+    rec {motive} zero' succ get comp prec {n} {a} t = unbox (
+        Primrec'.unfold n a t.out
+          (λ x x'. Primrec'ᵖ x x' ∧ᵖ ∀ᵖ λ (x'' : El (Primrec'ᵖ x x')). ⟪ motive x x' x'' ⟫)
+          (in_and Primrec'.zero.out (in_all λ _. prf zero'))
+          (in_and Primrec'.succ.out (in_all λ _. prf succ))
+          (λ x x'. in_and (Primrec'.get x').out (in_all λ _. prf (get x x')))
+          (λ x n a x' x'' x₃.
+            in_and (Primrec'.comp {f = a} x' (dec (x'' ⬝₀)) λ x. dec (x₃ ⬝ x ⬝₀)).out (
+              in_all λ _. prf (
+                comp x n a x' (dec (x'' ⬝₀)) (λ x. dec (x₃ ⬝ x ⬝₀)) (unbox (x'' ⬝₁ ⬝ (x'' ⬝₀)))
+                  λ x. unbox (x₃ ⬝ x ⬝₁ ⬝ (x₃ ⬝ x ⬝₀)))))
+          (λ n a x x' x''. in_and (Primrec'.prec {f = a} {g = x} (dec (x' ⬝₀)) (dec (x'' ⬝₀))).out (
+            in_all λ _. prf (
+              prec n a x (dec (x' ⬝₀)) (dec (x'' ⬝₀)) (unbox (x' ⬝₁ ⬝ (x' ⬝₀)))
+                (unbox (x'' ⬝₁ ⬝ (x'' ⬝₀)))))) ⬝₁
+        ⬝ t.out)
+
+    mod _ {n : ℕ} {f : List.Vector ℕ n → ℕ} where
+      pub to_prim : (pf : Primrec' n f) → Root.Primrec f
+      unfolding List.Vector.tail Nat.sub
+      to_prim pf =
+          rec {motive = λ _ f _. El (Primrecᵖ f)}
+            (mathlib.Computability.Primrec.Basic.Primrec.const 0)
+            (mathlib.Computability.Primrec.Basic.Primrec.comp
+              mathlib.Computability.Primrec.Basic.Primrec.succ Up.List.Primrec.Vector-head)
+            (λ n i.
+              Primrec₂.comp Up.List.Primrec.Vector-get
+                mathlib.Computability.Primrec.Basic.Primrec.id
+                (mathlib.Computability.Primrec.Basic.Primrec.const i))
+            (λ _ _ _ _ _ _ hf hg.
+              mathlib.Computability.Primrec.Basic.Primrec.comp hf (Up.List.Primrec.Vector-of_fn hg))
+            (λ n _ _ _ _ hf hg.
+              mathlib.Computability.Primrec.Basic.Primrec.nat_rec' Up.List.Primrec.Vector-head
+                (mathlib.Computability.Primrec.Basic.Primrec.comp hf Up.List.Primrec.Vector-tail)
+                (mathlib.Computability.Primrec.Basic.Primrec.to₂ (
+                  mathlib.Computability.Primrec.Basic.Primrec.comp hg (
+                    Primrec₂.comp Up.List.Primrec.Vector-cons
+                      (mathlib.Computability.Primrec.Basic.Primrec.comp
+                        mathlib.Computability.Primrec.Basic.Primrec.fst
+                        mathlib.Computability.Primrec.Basic.Primrec.snd)
+                      (Primrec₂.comp Up.List.Primrec.Vector-cons
+                        (mathlib.Computability.Primrec.Basic.Primrec.comp
+                          mathlib.Computability.Primrec.Basic.Primrec.snd
+                          mathlib.Computability.Primrec.Basic.Primrec.snd)
+                        (mathlib.Computability.Primrec.Basic.Primrec.comp
+                          Up.List.Primrec.Vector-tail
+                          mathlib.Computability.Primrec.Basic.Primrec.fst))))))
+            pf
+
+      pub of_eq :
+          {g : List.Vector ℕ n → ℕ} (hf : Primrec' n f) (H : (i : List.Vector ℕ n) → f i ≡ g i)
+          → Primrec' n g
+      of_eq hf H = subst (Primrec' n) (fun_ext H) hf
+
+    pub const : {n : ℕ} (m : ℕ) → Primrec' n λ _. m
+    const ℕ.zero = comp Fin.elim0 Primrec'.zero λ i. Fin.elim0 i
+    const (suc m) =
+        of_eq (comp (λ _ _. m) succ λ _. const m)
+          λ v. ap suc (sym (List.Vector.get-zero _) ∙ List.Vector.get-of_fn _ _)
+
+    pub head : {n : ℕ} → Primrec' (suc n) List.Vector.head
+    head = of_eq (get (#' 0)) List.Vector.get-zero
+
+    pub tail : {n : ℕ} {f : List.Vector ℕ n → ℕ} (hf : Primrec' n f)
+        → Primrec' (suc n) λ v.
+          f (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.pred Nat.sub in (⇓ (List.Vector.tail v)).1))
+    unfolding List.Vector.get List.Vector.get-tail-succ-cast
+    tail {f} hf = of_eq (comp (λ i v. List.Vector.get v (Fin.succ i)) hf λ i. get (Fin.succ i)) λ v.
+        ap f (
+          ap List.Vector.of_fn (fun_ext λ i. sym (List.Vector.get-tail-succ v i))
+          ∙ List.Vector.of_fn-get _)
+
+    mod _ {n m : ℕ} (f : List.Vector ℕ n → List.Vector ℕ m) where
+      unfoldable pub Vecᵖ : Ω
+      Vecᵖ = encoded ((i : Fin m) → Primrec' n λ v. List.Vector.get (f v) i)
+
+      -- A function from vectors to vectors is primitive recursive when all of its projections are.
+      abbrev pub Vec : Type 0
+      Vec = El Vecᵖ
+
+    pub mod Vec where
+      pub fold :
+          {n m : ℕ} {f : List.Vector ℕ n → List.Vector ℕ m}
+          (h : (i : Fin m) → Primrec' n λ v. List.Vector.get (f v) i)
+          → Vec f
+      unfolding Vecᵖ
+      fold h = enc h
+
+    pub nil : {n : ℕ} → Vec {n = n} λ _. List.Vector.nil
+    nil = Vec.fold λ i. Fin.elim0 i
+
+    pub mod Vec where
+      pub «unfold» : {n m : ℕ} {f : List.Vector ℕ n → List.Vector ℕ m} (h : Vec f) (i : Fin m)
+          → Primrec' n λ v. List.Vector.get (f v) i
+      unfolding Vecᵖ
+      «unfold» h = dec h
+
+    pub cons :
+        {n m : ℕ} {f : List.Vector ℕ n → ℕ} {g : List.Vector ℕ n → List.Vector ℕ m}
+        (hf : Primrec' n f) (hg : Vec g)
+        → Vec λ v. List.Vector.cons (f v) (g v)
+    cons {n} {f} {g} hf hg = Vec.fold (
+        Fin.cases {motive = λ j. Primrec' n λ v. List.Vector.get (List.Vector.cons (f v) (g v)) j}
+          (of_eq hf λ v. sym (
+            List.Vector.get-zero (List.Vector.cons (f v) (g v))
+            ∙ List.Vector.head-cons (f v) (g v)))
+          λ j. of_eq (Vec.unfold hg j) λ v. sym (List.Vector.get-cons-succ (f v) (g v) j))
+
+    pub idv : {n : ℕ} → Vec {m = n} id
+    idv = Vec.fold get
+
+    pub comp' :
+        {n m : ℕ} {f : List.Vector ℕ m → ℕ} {g : List.Vector ℕ n → List.Vector ℕ m}
+        (hf : Primrec' m f) (hg : Vec g)
+        → Primrec' n λ v. f (g v)
+    comp' {f} {g} hf hg =
+        of_eq (comp (λ i v. List.Vector.get (g v) i) hf (Vec.unfold hg))
+          λ v. ap f (List.Vector.of_fn-get (g v))
+
+    pub comp₁ :
+        (f : ℕ → ℕ) (hf : Primrec' 1 λ v. f (List.Vector.head v)) {n : ℕ} {g : List.Vector ℕ n → ℕ}
+        (hg : Primrec' n g)
+        → Primrec' n λ v. f (g v)
+    unfolding List.Vector.cons List.Vector.head List.Vector.of_fn
+    comp₁ f hf {g} hg = comp (λ _. g) hf λ _. hg
+
+    pub comp₂ :
+        (f : ℕ → ℕ → ℕ)
+        (hf : Primrec' 2 λ v. f (List.Vector.head v) (
+          List.Vector.head {n = 0}
+            (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1))))
+        {n : ℕ} {g h : List.Vector ℕ n → ℕ} (hg : Primrec' n g) (hh : Primrec' n h)
+        → Primrec' n λ v. f (g v) (h v)
+    unfolding List.Vector.head Nat.sub
+    comp₂ f hf hg hh =
+        of_eq (comp' hf (cons hg (cons hh nil)))
+          λ v. rw (List.Vector.head-cons, List.Vector.tail-cons, List.Vector.head-cons)
+
+    pub prec' :
+        {n : ℕ} {f g : List.Vector ℕ n → ℕ} {h : List.Vector ℕ (n + 2) → ℕ} (hf : Primrec' n f)
+        (hg : Primrec' n g) (hh : Primrec' (n + 2) h)
+        → Primrec' n λ v. elim (f v) as (λ _. ℕ) [
+          | ℕ.zero ↦ g v
+          | suc (y → IH) ↦ h (List.Vector.cons y (List.Vector.cons IH v))
+        ]
+    unfolding List.Vector.cons List.Vector.tail List.Vector.wrap Nat.sub
+    prec' hf hg hh =
+        of_eq (comp' (prec hg hh) (cons hf idv))
+          λ v. simp (List.Vector.head-cons, List.Vector.tail-cons) refl
+
+    pub pred : Primrec' 1 λ v. Nat.pred (List.Vector.head v)
+    unfolding Nat.pred
+    pred = of_eq (prec' head (const 0) head) λ v. p (List.Vector.head v) v
+      where
+        p : (k : ℕ) (w : List.Vector ℕ 1)
+            → elim k as (λ _. ℕ) [
+              | ℕ.zero ↦ 0
+              | suc (y → IH) ↦ List.Vector.head (List.Vector.cons y (List.Vector.cons IH w))
+            ]
+              ≡ Nat.pred k
+        p ℕ.zero w = refl
+        p (suc k) w = List.Vector.head-cons k _
+
+    pub add : Primrec' 2 λ v.
+        List.Vector.head v
+        + List.Vector.head {n = 0}
+            (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1))
+    unfolding List.Vector Nat.sub
+    add =
+        of_eq (prec head (comp₁ suc succ (tail head)))
+          λ v. ad (List.Vector.head v) (List.Vector.tail v)
+      where
+        ad : (k : ℕ) (w : List.Vector ℕ 1)
+            → Nat.rec
+                (List.Vector.head w)
+                (λ y IH. suc (List.Vector.head (List.Vector.tail
+                    (List.Vector.cons y (List.Vector.cons IH w)))))
+                k
+              ≡ k + List.Vector.head w
+        ad ℕ.zero w = omega nat_arith
+        ad (suc k) w = rw (List.Vector.tail-cons, List.Vector.head-cons, ad k w, succ-add)
+
+    pub sub : Primrec' 2 λ v.
+        List.Vector.head v
+        - List.Vector.head {n = 0}
+            (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1))
+    unfolding List.Vector Nat.sub
+    sub =
+        comp₂ (λ a b. b - a)
+          (of_eq (prec head (comp₁ Nat.pred pred (tail head)))
+            λ v. sb (List.Vector.head v) (List.Vector.tail v))
+          (tail head) head
+      where
+        sb : (k : ℕ) (w : List.Vector ℕ 1)
+            → Nat.rec
+                (List.Vector.head w)
+                (λ y IH. Nat.pred (List.Vector.head (List.Vector.tail
+                    (List.Vector.cons y (List.Vector.cons IH w)))))
+                k
+              ≡ List.Vector.head w - k
+        sb ℕ.zero w = omega nat_arith
+        sb (suc k) w = rw (List.Vector.tail-cons, List.Vector.head-cons, sb k w) refl
+
+    pub mul : Primrec' 2 λ v.
+        List.Vector.head v
+        * List.Vector.head {n = 0}
+            (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1))
+    unfolding List.Vector Nat.sub
+    mul =
+        of_eq (prec (const 0) (tail (comp₂ ◌+◌ add (tail head) head)))
+          λ v. ml (List.Vector.head v) (List.Vector.tail v)
+      where
+        ml : (k : ℕ) (w : List.Vector ℕ 1)
+            → Nat.rec 0
+                (λ y IH.
+                  List.Vector.head (List.Vector.tail (List.Vector.tail
+                    (List.Vector.cons y (List.Vector.cons IH w))))
+                  + List.Vector.head (List.Vector.tail
+                      (List.Vector.cons y (List.Vector.cons IH w))))
+                k
+              ≡ k * List.Vector.head w
+        ml ℕ.zero w = omega nat_arith
+        ml (suc k) w =
+            rw (List.Vector.tail-cons, List.Vector.tail-cons, List.Vector.head-cons, ml k w,
+                succ-mul)
+              (add_comm (List.Vector.head w) (k * List.Vector.head w))
+
+    pub if_lt :
+        {n : ℕ} {a b f g : List.Vector ℕ n → ℕ} (ha : Primrec' n a) (hb : Primrec' n b)
+        (hf : Primrec' n f) (hg : Primrec' n g)
+        → Primrec' n λ v. if a v <ᵖ b v then f v else g v
+    unfolding List.Vector.tail Nat.sub ◌<ᵖ◌
+    if_lt {n} {a} {b} {f} {g} ha hb hf hg =
+        of_eq (prec' (comp₂ ◌-◌ sub hb ha) hg (tail (tail hf))) λ v. H v (b v - a v) refl
+      where
+        H : (v : List.Vector ℕ n) (k : ℕ)
+            → b v - a v ≡ k
+            → elim k as (λ _. ℕ) [
+              | ℕ.zero ↦ g v
+              | suc (y → IH) ↦ f (List.Vector.tail (List.Vector.tail
+                    (List.Vector.cons y (List.Vector.cons IH v))))
+            ]
+              ≡ (if a v <ᵖ b v then f v else g v)
+        H v ℕ.zero e =
+            sym
+              (ite-eq_right (λ x. (not-lt {a = a v}).1 (sub-eq-zero_iff_le.0 e) (dec x)) {t = f v})
+        H v (suc k) e =
+            rw (List.Vector.tail-cons, List.Vector.tail-cons)
+              (sym (ite-eq_left (lt_of_sub-eq-succ e) {e = g v}))
+
+    pub nat_pair : Primrec' 2 λ v. pair (List.Vector.head v) (
+        List.Vector.head {n = 0}
+          (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1)))
+    unfolding pair
+    nat_pair =
+        if_lt head (tail head) (comp₂ ◌+◌ add (tail (comp₂ ◌*◌ mul head head)) head)
+          (comp₂ ◌+◌ add (comp₂ ◌+◌ add (comp₂ ◌*◌ mul head head) head) (tail head))
+
+    pub encode : {n : ℕ} → Primrec' n Encodable-encode
+    unfolding Encodable.encode_list Encodable.encode_subtype List.Vector.head List.Vector.nil
+        List.Vector.tail
+    encode {n = ℕ.zero} = of_eq (const 0) λ v. rw (List.Vector.eq-nil v) refl
+    encode {n = suc m} =
+        of_eq (comp₁ suc succ (comp₂ pair nat_pair head (tail encode))) λ v. e v.0 v.1
+      where
+        e : (l : List ℕ) (h : El (List.length l ≡ᵖ suc m))
+            → suc (pair (List.Vector.head (l, h)) (Encodable-encode (List.Vector.tail (l, h))))
+              ≡ Encodable-encode {α = List.Vector ℕ (suc m)} (l, h)
+        e [] h = absurd (out_false (no_confusion_of_nat id (out_eq h)))
+        e (a ∷ l) h = refl
+
+    pub sqrt : Primrec' 1 λ v. Nat.sqrt (List.Vector.head v)
+    unfolding List.Vector.cons List.Vector.head List.Vector.tail
+    sqrt =
+        let y = comp₁ suc succ (tail head) in
+        simp H
+          (prec' head (const 0) (if_lt (comp₁ suc succ head) (comp₂ ◌*◌ mul y y) (tail head) y))
+      where
+        H : (n : ℕ) → Nat.sqrt n ≡ Nat.rec 0 (λ x y. if suc x <ᵖ suc y * suc y then y else suc y) n
+        H ℕ.zero = sqrt-zero
+        H (suc n) =
+            let d = dec_lt (suc n) (suc (Nat.sqrt n) * suc (Nat.sqrt n)) in
+            rw (← H n) (
+              by_em (n + 1 < (Nat.sqrt n + 1) * (Nat.sqrt n + 1))
+                (λ h.
+                  rw (ite-eq_left {h = d} h)
+                    (le_antisymm (lt-succ_iff.0 (sqrt-lt.1 h)) (sqrt-le-sqrt (le-succ n))))
+                λ h. rw (ite-eq_right {h = d} h) (
+                  sym
+                    (eq-sqrt.1 (not-lt.0 h, sqrt-lt.0 (lt-succ_iff.1 (sqrt-succ-le-succ-sqrt n))))))
+
+    mod _ {n : ℕ} {f : List.Vector ℕ n → ℕ} (hf : Primrec' n f) where
+      pub unpair₁ : Primrec' n λ v. (unpair (f v)).0
+      unfolding unpair
+      unpair₁ =
+          let s = comp₁ Nat.sqrt sqrt hf in
+          let fss = comp₂ ◌-◌ sub hf (comp₂ ◌*◌ mul s s) in
+          of_eq (if_lt fss s fss s) λ v.
+            by_em (El (f v - Nat.sqrt (f v) * Nat.sqrt (f v) <ᵖ Nat.sqrt (f v)))
+              (λ h. rw (ite-eq_left h, ite-eq_left h)) λ h. rw (ite-eq_right h, ite-eq_right h)
+
+      pub unpair₂ : Primrec' n λ v. (unpair (f v)).1
+      unfolding unpair
+      unpair₂ =
+          let s = comp₁ Nat.sqrt sqrt hf in
+          let fss = comp₂ ◌-◌ sub hf (comp₂ ◌*◌ mul s s) in
+          of_eq (if_lt fss s s (comp₂ ◌-◌ sub fss s)) λ v.
+            by_em (El (f v - Nat.sqrt (f v) * Nat.sqrt (f v) <ᵖ Nat.sqrt (f v)))
+              (λ h. rw (ite-eq_left h, ite-eq_left h)) λ h. rw (ite-eq_right h, ite-eq_right h)
+
+    mod _ {n : ℕ} {f : List.Vector ℕ n → ℕ} where
+      pub of_prim : Root.Primrec f → Primrec' n f
+      unfolding List.Vector List.Vector.get List.Vector.head List.Vector.of_fn Primrec'ᵖ Nat.sub
+          unpair Primrecᵖ ∀ᵖ
+      of_prim h =
+          of_eq (comp₁ Nat.pred pred (comp₁ F (T F h) encode)) λ _. simp (Encodable.encodek _)
+        where
+          F : ℕ → ℕ
+          F m = Encodable-encode (Option.map f (Encodable-decode m))
+
+          hd : Primrec' 1 List.Vector.head
+          hd = head
+
+          T : (f : ℕ → ℕ) → Primrec f → Primrec' 1 λ v. f (List.Vector.head v)
+          T _ hf = dec (
+              Primrec.rec (const 0).out succ.out (unpair₁ hd).out (unpair₂ hd).out
+                (λ f g _ _ a b. (comp₂ pair nat_pair (record { out = a }) (record { out = b })).out)
+                (λ f g _ _ a b. (comp₁ f (dec a) (record { out = b })).out)
+                (λ f g _ _ a b.
+                  via
+                    (prec' (unpair₂ hd) (comp₁ f (dec a) (unpair₁ hd)) (
+                      comp₁ g (dec b) (
+                        comp₂ pair nat_pair (unpair₁ (tail (tail hd)))
+                          (comp₂ pair nat_pair head (tail head)))))
+                    (simp (List.Vector.tail-cons, List.Vector.head-cons)))
+                hf)
+
+      pub prim_iff : Primrec' n f ↔ Root.Primrec f
+      prim_iff = (to_prim, of_prim)
+
+    pub prim_iff₁ : {f : ℕ → ℕ} → Primrec' 1 (λ v. f (List.Vector.head v)) ↔ Root.Primrec f
+    prim_iff₁ {f} =
+        Iff.trans prim_iff
+          (λ h.
+              Root.Primrec.of_eq
+                (Root.Primrec.comp h (Up.List.Primrec.Vector-of_fn λ _. Root.Primrec.id))
+                λ v. ap f (List.Vector.head-of_fn _),
+            λ h. Root.Primrec.comp h Up.List.Primrec.Vector-head)
+
+    pub prim_iff₂ : {f : ℕ → ℕ → ℕ}
+        → Primrec' 2 (λ v. f (List.Vector.head v) (
+            List.Vector.head {n = 0}
+              (⇑ ((⇓ (List.Vector.tail v)).0, unfold Nat.sub in (⇓ (List.Vector.tail v)).1))))
+          ↔ Primrec₂ f
+    unfolding List.Vector.head Nat.sub Primrec₂ᵖ
+    prim_iff₂ =
+        Iff.trans prim_iff
+          (λ h.
+              Root.Primrec.of_eq
+                (Root.Primrec.comp h (
+                  Primrec₂.comp Up.List.Primrec.Vector-cons Root.Primrec.fst (
+                    Primrec₂.comp Up.List.Primrec.Vector-cons Root.Primrec.snd
+                      (Root.Primrec.const List.Vector.nil))))
+                λ v. rw (List.Vector.head-cons, List.Vector.tail-cons, List.Vector.head-cons) refl,
+            λ h.
+              Primrec₂.comp h Up.List.Primrec.Vector-head
+                (Root.Primrec.comp Up.List.Primrec.Vector-head Up.List.Primrec.Vector-tail))
+
+    pub mod Vec where
+      pub iff : {m n : ℕ} {f : List.Vector ℕ m → List.Vector ℕ n} → Vec f ↔ Root.Primrec f
+      iff {f} =
+          (λ h.
+              Root.Primrec.of_eq (Up.List.Primrec.Vector-of_fn λ i. to_prim («unfold» h i))
+                λ v. List.Vector.of_fn-get (f v),
+            λ h.
+              fold λ i. of_prim (Primrec₂.comp Up.List.Primrec.Vector-get h (Root.Primrec.const i)))
+
+pub from Nat.Primrec' use encodes as Nat-Primrec'-encodes, mere as Nat-Primrec'-mere
+
+pub mod Primrec where
+  pub nat-sqrt : Primrec Nat.sqrt
+  nat-sqrt = Nat.Primrec'.prim_iff₁.0 Nat.Primrec'.sqrt

@@ -1,908 +1,1475 @@
--- Copyright (c) 2022 David Loeffler. All rights reserved.
+-- Copyright (c) 2023 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Gamma function
+-- # The Beta function, and further properties of the Gamma function
 --
--- This file defines the `Γ` function (of a real or complex variable `s`). We define this by Euler's
--- integral Γ(s) = ∫_{(0, ∞)} exp(-x) x ^ (s - 1) dx in the range where this integral converges
--- (i.e., for `𝟘 < s` in the real case, and `𝟘 < re s` in the complex case).
+-- In this file we define the Beta integral, relate Beta and Gamma functions, and prove some
+-- refined properties of the Gamma function using these relations.
 --
--- We show that this integral satisfies Γ(1) = 1 and Γ(s + 1) = s * Γ(s); hence we can define Γ(s)
--- for all `s` as the unique function satisfying this recurrence and agreeing with Euler's integral
--- in the convergence range. (If `s ≡ - n` for `n ∈ ℕ`, then the function is undefined, and we set
--- it to be `𝟘` by convention.)
+-- ## Results on the Beta function
 --
--- ## Gamma function: main statements (complex case)
+-- * `Complex.beta_integral`: the Beta function Β(u, v), where `u`, `v` are complex with positive
+--   real part.
+-- * `Complex.gamma-mul-gamma-eq-beta_integral`: the formula `Complex.gamma u * Complex.gamma v ≡
+--   Complex.gamma (u + v) * Complex.beta_integral u v`.
 --
--- * `Complex.gamma`: the `Γ` function (of a complex variable).
--- * `Complex.gamma-eq-integral`: for `𝟘 < re s`, Γ(s) agrees with Euler's integral.
--- * `Complex.gamma-add-one`: for all `s : ℂ` with `s ≢ 𝟘`, we have Γ (s + 1) = s Γ(s).
--- * `Complex.gamma-Nat-eq-factorial`: for all `n : ℕ` we have Γ(n + 1) = n!.
+-- ## Results on the Gamma function
 --
--- ## Gamma function: main statements (real case)
---
--- * `Real.gamma`: the `Γ` function (of a real variable).
--- * Real counterparts of all the properties of the complex Gamma function listed above:
---   `Real.gamma-eq-integral`, `Real.gamma-add-one`, `Real.gamma-Nat-eq-factorial`.
---
--- ## Tags
---
--- Gamma
+-- * `Complex.gamma-ne-zero`: for all `s : ℂ` with s ∉ {-n | n ∈ ℕ} we have `Complex.gamma s ≢ 𝟘`.
+-- * `Complex.gamma_seq-Tendsto-gamma`: for all `s`, the limit as n → ∞ of the sequence n ↦ n ^ s *
+--   n! / (s * (s + 1) * ... * (s + n)) is Γ(s).
+-- * `Complex.gamma-mul-gamma-one-sub`: Euler's reflection formula Γ(s) Γ(1 - s) = π / sin (π s).
+-- * `Complex.Differentiable-one-div-gamma`: the function 1 / Γ(s) is differentiable everywhere.
+-- * `Complex.gamma-mul-gamma-add-half`: Legendre's duplication formula `Complex.gamma s *
+--   Complex.gamma (s + 𝟙 / # 2) ≡ Complex.gamma (# 2 * s) * # 2 ^ (𝟙 - # 2 * s) * √ π`.
+-- * `Real.gamma-ne-zero` (in `mathlib.Analysis.SpecialFunctions.Gamma.Basic`),
+--   `Real.gamma_seq-Tendsto-gamma`, `Real.gamma-mul-gamma-one-sub`,
+--   `Real.gamma-mul-gamma-add-half`: real versions of the above.
 
-from mathlib.Algebra.Algebra.Rat use
-    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
+from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
 from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Notation.Support.Function
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
+from mathlib.Algebra.Field.Rat use Rat-field
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
+from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Group.Defs use neg-neg_of_pos
+from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Asymptotics.Defs use ◌=o⟨◌⟩◌
-from mathlib.Analysis.Calculus.Deriv.Add use has_deriv_at-neg
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use
+    mul_nonneg_iff_right_nonneg_of_pos, neg-one-lt-zero
+use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
+use mathlib.Algebra.Ring.CharZero.CharZero
+from mathlib.Algebra.Ring.Rat use Rat-char_zero
+from mathlib.Analysis.Analytic.Basic use AnalyticOnNhd
+use mathlib.Analysis.Analytic.IsolatedZeros.AnalyticOnNhd
 from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
-use mathlib.Analysis.Complex.Basic.RcLike
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, DifferentiableAt
+from mathlib.Analysis.Calculus.MeanValue use Convex-path_connected_space
+from mathlib.Analysis.Complex.Basic use
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like,
+    Complex-t2_space
+use mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Analysis.Convolution use integral-pos_convolution
+from mathlib.Analysis.Normed.Field.Lemmas use
+    NormedDivisionRing-to_is_topological_division_ring, Rat-normed_field
 use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
 use mathlib.Analysis.Normed.MulAction.NormMulClass
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.RcLike.Basic as AnalysisRcLike
-from mathlib.Analysis.SpecialFunctions.ImproperIntegrals use integral-exp-neg-Ioi-zero
+use mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
+from mathlib.Analysis.Real.Sqrt use √◌
 from mathlib.Analysis.SpecialFunctions.Integrability.Basic use
-    interval_integral-IntervalIntegrable-rpow'
+    interval_integral-IntervalIntegrable-cpow'
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-cpow
+from mathlib.Analysis.SpecialFunctions.Pow.Complex use Complex-has_pow
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real
-use mathlib.Basic.EnnReal.Basic.EnnReal
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommRing-to_ring, Grind-CommSemiring-to_semiring
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
 from mathlib.Data.Nat.Factorial.Basic use ◌!
 from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+from mathlib.Data.Rat.Init use NnRat-coded
 use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Measure use
-    basics, cancel_orders, complex_numbers, domains, fields, lattices, measures, modules,
-    normed_spaces, order_topologies, ordered_rings, real_numbers, ring_homs, sets
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.OpensMeasurableSpace
+use mathlib.LinearAlgebra.Complex.Module.IsScalarTower
+use mathlib.LinearAlgebra.Complex.Module.SMulCommClass
 use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
-use mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrableᵖ
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral, integral-smul, ∫∈
-from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use integral-conj, integral-of_real
-from mathlib.MeasureTheory.Integral.Bochner.Set use
-    set_integral-pos_iff_support_of_nonneg_ae, set_integral_congr_fun
-from mathlib.MeasureTheory.Integral.ExpDecay use integrable_of_IsBigO-exp-neg
-from mathlib.MeasureTheory.Integral.IntegrableOn use
-    IntegrableOn, IntegrableOnᵖ, integrable_on-union
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
-from mathlib.MeasureTheory.Integral.IntegralEqImproper use
-    integral-comp-mul_left_Ioi, interval_integral-Tendsto-integral-Ioi
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Group.Measure use
+    IsAddLeftInvariant-is_add_right_invariant, Measure-IsAddHaarMeasure-sigma_finite,
+    Measure-IsAddHaarMeasure-to_is_add_left_invariant
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-smul, ∫∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use integral-indicator, set_integral_congr_fun
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOnᵖ
 from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    IntervalIntegrable, interval_integral-integral-add, interval_integral-integral-const-mul,
-    interval_integral-integral-neg, ∫⟨◌⋯◌⟩
+    IntervalIntegrable, interval_integral-integral-comp-div,
+    interval_integral-integral-comp-mul-add, interval_integral-integral-const-mul,
+    interval_integral-integral-smul, interval_integral-integral-sub,
+    interval_integral-integral_congr, interval_integral-integral_of_le,
+    interval_integral-integral_symm, ∫⟨◌⋯◌⟩
 use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable
 from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
     interval_integral-integral-eq-sub_of_HasDerivAt_of_le
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_iff', self_mem-ae-restrict
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use
+    Real-is_add_haar_measure_volume, Real-measure_space
+from mathlib.MeasureTheory.Measure.Lebesgue.Basic use Real-null_singleton_class_volume
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_iff'
 use mathlib.MeasureTheory.Measure.Restrict.Measure
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use sfinite_of_sigma_finite
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Order.Max use no_top_order_of_no_max_order
+from mathlib.Order.Nat use Nat-no_max_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    Algebra-to_module, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_semiring, Field,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-has_nat_cast,
-    InvOneClass-to_one, IsStrictOrderedRing, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add, Nat-has_le, Nat-has_sub,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_distrib, Pi-has_mul, Pi-has_neg, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup, SemilinearMapClass-to_add_hom_class,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-sub_cancel, add-sub_cancel_right, add-zero,
-    conj, div-eq-mul-inv, div-zero, eq-sub_iff_add-eq, inv-div, inv-mul_cancel₀, inv-pos,
-    is_left_cancel_add_of_add_left_reflect_le, lt-add_of_lt_of_nonneg, map-add, map-mul, map-one,
-    map-sub, mul-div_cancel_right₀, mul-ne-zero, mul-ne-zero_iff, mul-neg, mul-one, mul-pos,
-    mul-zero, mul_assoc, mul_comm, neg-add_cancel_comm, neg-add_rev, neg-mul, neg-ne-zero, neg-zero,
-    nsmul-eq-mul, one-div, one-div-ne-zero, one-half-pos, one-mul, smul-eq-mul, sub-sub_cancel_left,
-    sub-zero, sub_self, zero-add, zero-le-one, zero-lt-one, ℕ↑, #◌, ⌊◌⌋₊, ◌→+*◌
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup-to_add_cancel_comm_monoid,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftStrictMono, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Algebra-to_module, Algebra-to_smul_comm_class, CommGroupWithZero-to_comm_monoid_with_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommMagma-to_mul, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommSemigroup-to_comm_magma,
+    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivInvMonoid-to_div,
+    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionMonoid-to_involutive_inv, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field, Field-to_division_ring, Field-to_semifield,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid,
+    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, HasDistribNeg-to_involutive_neg,
+    Int-has_nat_cast, InvOneClass-to_one, InvolutiveNeg-to_neg,
+    IsCancelMulZero-to_is_right_cancel_mul_zero,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
+    IsScalarTower-right, IsStrictOrderedRing, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_npow, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-comm_monoid, Nat-has_add,
+    Nat-is_strict_ordered_ring, Nat-ne_zero_succ, Nat-semiring, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalSemiring-to_semigroup_with_zero,
+    Pi-has_mul, PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Real-archimedean, Real-floor_ring, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-pos,
+    add-pos', add-sub_assoc, add-sub_cancel, add-sub_cancel_right, add-zero, add_assoc, add_comm,
+    add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring, div-div, div-le-one,
+    div-le-one_of_le₀, div-mul-div_comm, div-mul-eq-mul-div, div-mul_cancel₀, div-ne-zero, div-pos,
+    div-zero, div_self, div_self_eq-one₀, eq-div_iff, inv-div, inv-inv, inv-neg, inv-one, inv-zero,
+    is_cancel_mul_zero, is_reduced_of_no_zero_divisors, is_right_cancel_add_of_add_right_reflect_le,
+    mul-div-mul_right, mul-div_assoc, mul-div_cancel_left₀, mul-div_cancel_right₀, mul-div_cancel₀,
+    mul-eq-mul_right_iff, mul-eq-zero, mul-inv, mul-inv_cancel_left₀, mul-le-mul_of_nonneg_right,
+    mul-mul-mul_comm, mul-ne-zero, mul-ne-zero_iff, mul-neg, mul-one, mul-one-div, mul-sub,
+    mul-zero, mul_assoc, mul_comm, neg-add', neg-div, neg-eq-zero, neg-eq_iff_eq-neg, neg-neg,
+    neg-smul, neg-sub, neg_nonpos, one-div, one-mul, one-ne-zero', one-smul, pow-ne-zero,
+    pow_nonneg, smul-eq-mul, sub-add_cancel, sub-add_cancel_left, sub-add_cancel_right,
+    sub-eq-add-neg, sub-eq-zero, sub-lt-sub_iff_right, sub-lt_self_iff, sub-zero, sub_nonneg,
+    sub_self, two-ne-zero, zero-add, zero-div, zero-le-one, zero-lt-one, zero-mul, zero-sub, ℕ↑, ℤ↑,
+    ∏∈, #◌, ⌈◌⌉₊, ⌊◌⌋₊
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace-to_normed_space,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_seminormed_add_group, NormedAlgebra-to_normed_space,
-    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_metric_space, NormedSpace, NormedSpace-to_module, RcLike-to_densely_normed_field,
-    RcLike-to_partial_order, Real-add_comm_group, Real-densely_normed_field, Real-div_inv_monoid,
-    Real-field, Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedRing-to_pseudo_metric_space, enorm-ne-top, norm-mul, norm-neg, ℂ, ℝ, ℝ↑, ‖◌‖, ↑ℂ◌
+    Complex-add_comm_group, Complex-add_group_with_one, Complex-char_zero, Complex-coded,
+    Complex-comm_ring, Complex-div_inv_monoid, Complex-field, Complex-has_add, Complex-has_int_cast,
+    Complex-has_inv, Complex-has_mul, Complex-has_nat_cast, Complex-has_one,
+    Complex-inner_product_space, Complex-non_unital_comm_ring,
+    DenselyNormedField-to_nontrivially_normed_field, ESeminormedAddMonoid-to_continuous_enorm,
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalNormedRing-to_normed_add_comm_group, NonUnitalSeminormedRing-to_non_unital_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_enormed_add_monoid,
+    NormedAddGroup-to_seminormed_add_group, NormedAlgebra-id, NormedAlgebra-to_algebra,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_norm_mul_class, NormedField-to_field,
+    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, PolynormableSpace-continuous_smul, RcLike-inner_product_space,
+    RcLike-to_normed_algebra, Real-add_comm_group, Real-add_group, Real-comm_ring,
+    Real-densely_normed_field, Real-div_inv_monoid, Real-field, Real-has_le, Real-has_lt,
+    Real-has_min, Real-has_nat_cast, Real-has_neg, Real-has_one, Real-has_zero,
+    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
+    Real-normed_add_comm_group, Real-partial_order, Real-preorder, Real-rc_like,
+    Real-zero_le_one_class, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_nnnorm,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_ring, enorm-ne-top, is_normable_space,
+    is_rc_like_normed_field, norm-mul, norm-zero, normed_algebra_rat,
+    polynormable_space_of_is_normable_space, ℂ, ℝ, 𝟙ℂ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_refl, obtain, or_elim,
-    or_inl, refl, subst, suc, suppose_not, sym, zero, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌,
-    ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, U-coded, ap, ap₂, by_em, dec, enc,
+    fun_ext, fun_ext⁻, in_all, in_eq, in_left, in_refl, obtain, or_elim, or_inl, or_inr, out_not,
+    refl, subst, suc, suppose_not, sym, zero, Π_encodes, ℕ, →_encodes, ∃, ∥∥₁_mere, ≡_encodes,
+    ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    AtLeastTwo, LinearOrder, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set,
-    eq-or-lt_of_le, le_of_lt, le_refl, lt_of_le_of_lt, lt_of_lt_of_le, lt_of_not-ge, ne_of_gt,
-    nonempty_of_inhabited, not-lt
-from mathlib.Prelude.Measure use Measure, ae, volume, ∀ᵐ
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder,
+    LinearOrder-to_partial_order, Nat-at_least_two_hadd, Nat-inhabited, Nat-partial_order,
+    Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-has_compl, Set-has_membership,
+    distrib_lattice_of_linear_order, eq-or-ne, le_of_lt, le_refl, le_trans, lt-or-ge,
+    lt_of_le_of_ne, ne-or-eq, ne_of_apply_ne, ne_of_gt, ne_of_lt, nonempty_of_inhabited,
+    not-le_of_gt, not-lt, ◌∘◌
+from mathlib.Prelude.Measure use
+    BorelSpace-opens_measurable, Measure-coded, Measure-fun_like, Measure-outer_measure_class,
+    MeasureSpace-to_measurable_space, Real-borel_space, Real-measurable_space, ae_of_all, volume
 from mathlib.Prelude.Topology use
-    ContinuousOn, EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ,
-    Tendsto, TopologicalSpace-SecondCountableTopology-to_separable_space, at_top, continuous-neg,
-    second_countable_of_proper, separately_continuous_mul_of_continuous_mul, 𝓝◌
-from mathlib.SolverAdapter.Clearing use field_simp
+    ContinuousAtᵖ, ContinuousLinearMap-fun_like-coe, ContinuousOn, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, Filter-at_top_ne_bot,
+    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing-to_is_topological_semiring,
+    MetricSpace-to_emetric_space, PseudoEMetricSpace-pseudo_metrizable_space,
+    PseudoMetricSpace-to_uniform_space, Real-proper_space, Real-second_countable_topology, Tendsto,
+    TopologicalSpace-SecondCountableTopology-to_separable_space, UniformSpace-to_topological_space,
+    at_top, closed_iic_topology, locally_compact_of_proper,
+    separately_continuous_mul_of_continuous_mul, ◌=ᶠ⟨◌⟩◌, 𝓝≠◌, 𝓝◌
+from mathlib.RingTheory.Polynomial.Pochhammer use asc_pochhammer, asc_pochhammer-succ_right
+from mathlib.SolverAdapter.Abel use by_abel
 from mathlib.SolverAdapter.Equations use in_ring, ring_using
 from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Order use linarith, over_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.Contrapose.Contrapose
 use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Tactic.Ring.RingNf.RingNf
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+use mathlib.Tactic.Positivity.Core.Positivity
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
+from mathlib.Topology.Algebra.Group.Basic use
+    SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
+from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-topological_space
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
+use mathlib.Topology.Instances.Rat.NnRat
 use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul
+from mathlib.Topology.NhdsWithin use nhds_within-le-nhds
+from mathlib.Topology.Perfect use PerfectSpace-not_isolated
+from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
 pub mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real, of_real-mem-slit_plane
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-conj, of_real-exp
+  pub from mathlib.Analysis.Complex.Basic.Complex use
+      Continuous-of_real, Continuous-re, of_real-mem-slit_plane
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, of_real-exp
   pub from mathlib.Analysis.Complex.Norm.Complex use norm_of_nonneg
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Complex use inner_product_space
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use of_real-log
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use of_real-sin, sin, sin-neg
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use
+      gamma, gamma-add-one, gamma-eq-integral, gamma-neg-Nat-eq-zero, gamma-of_real, gamma-zero,
+      gamma_integral_convergent
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Deriv.Complex use DifferentiableAt-gamma
   pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use
-      cpow-add, cpow-one, cpow_def_of_ne-zero, mul-cpow-of_real_nonneg, one-cpow, zero-cpow
+      cpow-add, cpow-eq-zero_iff, cpow-nat_cast, cpow-neg, cpow-one, cpow-zero,
+      mul-cpow-of_real_nonneg, one-cpow, zero-cpow
   pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.Complex use
-      Continuous-of_real-cpow-const
+      ContinuousAt-cpow-const_of_re-pos
   pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Complex use
       norm-cpow-eq-rpow-re_of_pos, of_real-cpow
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Complex use
+      sin-eq-zero_iff, sin-ne-zero_iff
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.EulerSineProd.Complex use
+      Tendsto-euler_sin-prod
   pub from mathlib.Basic.Complex.Basic.Complex use
-      add-re, conj-eq_iff_re, conj-inv, conj-of_real, of_real-add, of_real-div, of_real-eq-zero,
-      of_real-inv, of_real-mul, of_real-nat_cast, of_real-ne-zero, of_real-neg, of_real-one,
-      of_real-re, of_real-sub, of_real-zero, of_real_inj, one-re, re-of_real-mul, zero-re
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use add, mul, sub
+      I, Real-smul, add-re, im-of_real-mul, of_real, of_real-add, of_real-div, of_real-mul,
+      of_real-nat_cast, of_real-ne-one, of_real-ne-zero, of_real-neg, of_real-of_nat, of_real-one,
+      of_real-pow, of_real-sub, of_real-zero, of_real_inj, one-re, re-add-im, sub-re, zero-re
+  pub from mathlib.Basic.Complex.BigOperators.Complex use of_real-prod
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use slit_plane
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use gamma_integral
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul, neg
 mod Continuous where
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Continuous use rexp
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at, id', tendsto
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn', continuous_on
 mod ContinuousAt where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.ContinuousAt use cpow-const
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.ContinuousAt use cpow
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use fun-sub
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp, const
 mod ContinuousOn where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.ContinuousOn use rpow-const
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use aestrongly_measurable
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-sub
   pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use mul
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, id, of_forall_ContinuousAt
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Ici-mem-at_top, Ioi-mem-at_top
-  pub from mathlib.Order.Filter.Defs.Filter use univ-mem'
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, of_forall_ContinuousAt
+mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.Differentiable use add
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use differentiable_on, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.Differentiable use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.Differentiable use const-mul, mul
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add-const, sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use const-mul, inv, mul
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.DifferentiableAt use const-cpow
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top, ne-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, frequently, mono, mp, of_forall
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+  pub from mathlib.Topology.Order.OrderClosed.Eventually use gt-nhds
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-mul_distrib, prod-range-succ, prod-range-succ', prod-singleton, prod_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, prod-pow
+  pub from mathlib.Data.Nat.Factorial.BigOperators.Finset use prod-range-add-one-eq-factorial
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
 mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-sub
   pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use id
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
   pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
-  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use
-      comp-of_real, complex_to_real-fderiv-smul_comm_class, of_real-comp
-  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use exp
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use comp-of_real
   pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.HasDerivAt use cpow-const
 mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
+  pub from mathlib.Base.Int.Int use rec
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
   unfoldable pub from mathlib.Base.Int.Int use computes
-mod IsLittleO where
-  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use is_big_o
-  pub from mathlib.Analysis.Asymptotics.Lemmas.IsLittleO use of_Tendsto
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use «unfold»
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff
+mod IsOpen where
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-sub_of_le, succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, zero-le
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero, succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-prod
   pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use
-      floor-le, floor-one, floor_of_nonpos, lt-floor-add-one, sub-one-lt-floor
+  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil-le
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-eq-zero, floor-eq_iff, floor-eq_iff'
   pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
   pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos', cast_nonneg'
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      factorial, factorial-pos, factorial-succ, factorial-zero
 mod NeZero where
   pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
   pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-mod NormedSpace where
-  pub from mathlib.Analysis.Complex.Basic.NormedSpace use complex_to_real
-  pub from mathlib.Analysis.Normed.Module.Basic.NormedSpace use ext, to_is_bounded_smul
+
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+
 pub mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-neg, exp-nsmul, exp-pos
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use rpow-pos_of_pos, rpow-zero
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use volume-Ioi
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-pos, one-sub-div-pow-le-exp-neg
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
+  pub from mathlib.Analysis.SpecialFunctions.Complex.LogBounds.Real use Tendsto-one-add-div-pow-exp
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use
+      gamma-ne-zero, gamma_integral-convergent
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.BohrMollerup.Real use
+      gamma-mul-gamma-add-half_of_pos
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use rpow-pos_of_pos
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-ne-zero, pi-pos
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use gamma
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-eq_right
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, mem-Ici, mem-Ioi, mem-Ioo
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator, indicator_of_mem, indicator_of_not_mem
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+  pub from mathlib.Order.Interval.Set.Basic.Set use not_mem-Ioc_of_gt
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioi, mem-Ioc, mem-Ioi
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_le
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioi
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
 
   pub mod Ioc where
     pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Ioi_self
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use union-Ioi-eq-Ioi
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add
 
 mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use zero_iff_norm-Tendsto-zero
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Asymptotics.Tendsto use
-      exp-mul-div-rpow-at_top, rpow-mul-exp-neg-mul-at_top-nhds-zero
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr', id
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add, const-mul
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-Tendsto-at_top
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use nat_cast-div-add-at_top
+  pub from mathlib.MeasureTheory.Integral.DominatedConvergence.Tendsto use
+      integral_of_dominated_convergence
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr', frequently
+  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use div, div-const, mul_iff_of_ne-zero
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul, mul
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff, nhds_within_of_Tendsto-nhds
   pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-pub mod Real where
-  -- Asymptotic bound for the `Γ` function integrand.
-  pub gamma_integrand_IsLittleO :
-      (s : ℝ) → (λ (x : ℝ). exp (- x) * x ^ s) =o⟨ at_top ⟩ λ x. exp (- (𝟙 / # 2) * x)
-  gamma_integrand_IsLittleO s =
-      IsLittleO.of_Tendsto (λ x hx. absurd (ne_of_gt (exp-pos _) hx))
-        (rw (fun_ext e)
-          (Tendsto.inv-Tendsto-at_top (Tendsto.exp-mul-div-rpow-at_top s (𝟙 / # 2) one-half-pos)))
-    where
-      e : (x : ℝ) → exp (- x) * x ^ s / exp (- (𝟙 / # 2) * x) ≡ (exp (𝟙 / # 2 * x) / x ^ s) ⁻¹
-      e x =
-          let q : x ≡ ℕ↑ 2 * (𝟙 / # 2 * x) = by_field (reify terms) tt in
-          let h1 : exp x ≡ ◌^◌ {β = ℕ} (exp (𝟙 / # 2 * x)) 2 =
-            rw (← exp-nsmul (𝟙 / # 2 * x) 2, nsmul-eq-mul {α = ℝ}) (ap exp q) in
-          let ne : exp (𝟙 / # 2 * x) ≢ 𝟘 = ne_of_gt (exp-pos _) in
-          rw (exp-neg, neg-mul {α = ℝ}, exp-neg, h1, inv-div {α = ℝ})
-            (field_simp (in_field ℝ ⨾ ne) (reify terms) found tt)
-
-  -- The Euler integral for the `Γ` function converges for positive real `s`.
-  pub gamma_integral-convergent :
-      {s : ℝ} (h : 𝟘 < s) → IntegrableOn (λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)) (Set.Ioi 𝟘) volume
-  gamma_integral-convergent {s} h =
-      let r : - 𝟙 < s - 𝟙 = w1 h in
-      let A : IntegrableOn (λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)) (Set.Ioc 𝟘 𝟙) volume =
-        (IntegrableOn.Icc_iff_IntegrableOn-Ioc
-            ⦃msα = OpensMeasurableSpace.to_measurable_singleton_class
-              ⦃t1α = mathlib.Topology.Separation.Regular.T4Space-to_t1_space
-                ⦃i = mathlib.Topology.GDelta.MetrizableSpace.t4_space_of_metrizable_space⦄⦄⦄
-            (enorm-ne-top {E = ℝ})).0
-          ((IntervalIntegrable.iff_IntegrableOn-Icc_of_le zero-le-one (enorm-ne-top {E = ℝ})).0 (
-            IntervalIntegrable.ContinuousOn-mul (interval_integral-IntervalIntegrable-rpow' r)
-              (Continuous.continuous_on (Continuous.rexp continuous-neg)))) in
-      let c : ContinuousOn (λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)) (Set.Ici 𝟙) =
-        ContinuousOn.mul {f = λ (x : ℝ). exp (- x)}
-          (Continuous.continuous_on (Continuous.rexp continuous-neg))
-          (ContinuousOn.rpow-const ContinuousOn.id λ x hx.
-            let p : 𝟘 < x = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄) (Set.mem-Ici.0 hx) in
-            or_inl (ne_of_gt p)) in
-      let B : IntegrableOn (λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)) (Set.Ioi 𝟙) volume =
-        integrable_of_IsBigO-exp-neg one-half-pos c
-          (IsLittleO.is_big_o (gamma_integrand_IsLittleO (s - 𝟙))) in
-      rw (← Set.Ioc.union-Ioi-eq-Ioi {α = ℝ} (zero-le-one {α = ℝ})) (integrable_on-union.1 (A, B))
-    where
-      w1 :
-          {K : Type 0} ⦃cK : Coded K⦄ ⦃f : Field K⦄ ⦃o : LinearOrder K⦄ ⦃so : IsStrictOrderedRing K⦄
-          {y : K}
-          → 𝟘 < y
-          → - 𝟙 < y - 𝟙
-      w1 {K} hy = linarith (over_field K ⨾ hy) (reify terms) found tt
+-- ## The Beta function
 
 pub mod Complex where
-  -- The integral defining the `Γ` function converges for complex `s` with `𝟘 < s.re`.
-  --
-  -- This is proved by reduction to the real case.
-  pub gamma_integral_convergent : {s : ℂ} (hs : 𝟘 < s.re)
-      → IntegrableOn (λ (x : ℝ). ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)) (Set.Ioi 𝟘) volume
-  unfolding sub EventuallyEqᵖ Eventuallyᵖ IntegrableOnᵖ Integrableᵖ Set.Ioi
-  gamma_integral_convergent {s} hs =
-      in_and
-        (ContinuousOn.aestrongly_measurable
-          (ContinuousOn.mul {g = λ x. ↑ℂ x ^ (s - 𝟙)}
-            (Continuous.continuous_on {s = Set.Ioi 𝟘}
-              (Continuous.comp Continuous-of_real (Continuous.rexp (continuous-neg {G = ℝ}))))
-            (ContinuousOn.of_forall_ContinuousAt λ x hx.
-              let this =
-                ContinuousAt.cpow-const {a = ↑ℂ x} {b = s - 𝟙}
-                  ((of_real-mem-slit_plane {x = x}).1 unfold Set ◌∈ᵖ◌ in hx) in
-              ContinuousAt.comp this (Continuous.continuous_at {x = x} Continuous-of_real)))
-          (MeasurableSet.ioi {a = 𝟘}))
-        (simp (← HasFiniteIntegral.norm_iff {α = ℝ} {β = ℂ} _) (
-          HasFiniteIntegral.congr (Real.gamma_integral-convergent hs ⬝₁) (
-            (ae-restrict_iff' {μ = volume}
-                {p = λ x.
-                  Real.exp (- x) * x ^ (s.re - 𝟙) ≡ᵖ ‖ ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙) ‖}
-                (MeasurableSet.ioi {α = ℝ} {a = 𝟘})).1
-              (Filter.univ-mem' λ x.
-                unfold Set ◌∈ᵖ◌ in
-                in_all λ hx.
-                  rw (norm-mul {α = ℂ} _, norm_of_nonneg (le_of_lt (Real.exp-pos (- x))),
-                      norm-cpow-eq-rpow-re_of_pos hx)
-                    in_refl))))
+  -- The Beta function `beta_integral u v`, defined as
+  -- `∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ (x : ℝ). x ^ (u - 𝟙) * (𝟙 - x) ^ (v - 𝟙)`.
+  unfoldable pub beta_integral : (u v : ℂ) → ℂ
+  beta_integral u v = ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ (v - 𝟙)
 
-  -- Euler's integral for the `Γ` function (of a complex variable `s`), defined as
-  -- `∫∈ (Set.Ioi 𝟘) λ x. exp (- x) * x ^ (s - 𝟙)`.
-  --
-  -- See `GammaIntegral-convergent` for a proof of the convergence of the integral for
-  -- `𝟘 < s.re`.
-  unfoldable pub gamma_integral : (s : ℂ) → ℂ
-  gamma_integral s = ∫∈ (Set.Ioi 𝟘) λ (x : ℝ). ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)
+  -- Auxiliary lemma for `Complex.beta_integral_convergent`, showing convergence at the left
+  -- endpoint.
+  pub beta_integral_convergent_left : {u : ℂ} (hu : 𝟘 < u.re) (v : ℂ)
+      → IntervalIntegrable (λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ (v - 𝟙)) volume 𝟘 (𝟙 / # 2)
+  unfolding Set Set.Icc ◌∈ᵖ◌
+  beta_integral_convergent_left {u} hu v =
+      IntervalIntegrable.mul-ContinuousOn
+        (interval_integral-IntervalIntegrable-cpow'
+          (rw (sub-re u 𝟙, one-re) (linarith (over_field ℝ ⨾ hu) (reify terms) found tt)))
+        (ContinuousOn.of_forall_ContinuousAt λ x hx.
+          let hx' = rw (Set.u_icc_of_le (by_numbers (over_field ℝ) (reify terms) tt)) at hx in
+          let h : 𝟙 - ↑ℂ x ≡ ↑ℂ (𝟙 - x) = rw (of_real-sub 𝟙 x) refl in
+          ContinuousAt.cpow
+            (ContinuousAt.fun-sub ContinuousAt.const (Continuous.continuous_at Continuous-of_real))
+            ContinuousAt.const
+            (rw h
+              (of_real-mem-slit_plane.1 (linarith (over_field ℝ ⨾ hx' ⬝₁) (reify terms) found tt))))
 
-  pub gamma_integral-conj : (s : ℂ) → gamma_integral (⟦ conj ℂ ⟧ s) ≡ ⟦ conj ℂ ⟧ (gamma_integral s)
-  unfolding gamma_integral
-  gamma_integral-conj s =
-      set_integral_congr_fun MeasurableSet.ioi (EqOn.fold p)
-      ∙ k _ _
-      ∙ integral-conj
-      ∙ ap (λ z. ⟦ conj ℂ ⟧ z) (sym (k _ _))
+  -- The Beta integral is convergent for all `u, v` of positive real part.
+  pub beta_integral_convergent : {u v : ℂ} (hu : 𝟘 < u.re) (hv : 𝟘 < v.re)
+      → IntervalIntegrable (λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ (v - 𝟙)) volume 𝟘 𝟙
+  beta_integral_convergent {u} {v} hu hv =
+      IntervalIntegrable.trans (beta_integral_convergent_left {u = u} hu v) (
+        (IntervalIntegrable.iff_comp-neg (enorm-ne-top {E = ℂ})).1 (
+          subst (λ F. IntervalIntegrable F volume (- (𝟙 / # 2)) (- 𝟙)) (sym fe)
+            (rw (ea, zero-sub {G = ℝ} 𝟙) at
+              (IntervalIntegrable.symm (
+                IntervalIntegrable.comp-add_right (beta_integral_convergent_left {u = v} hv u) 𝟙
+                  (enorm-ne-top {E = ℂ}))))))
     where
-      e :
-          InnerProductSpace-to_normed_space ≡ NormedAlgebra.to_normed_space ℂ
-            ⦃alg𝕜𝕜' = AnalysisRcLike.RcLike-to_normed_algebra⦄
-      e = NormedSpace.ext (fun_ext λ r. fun_ext λ z. unfold mul DFunLike.coe in refl)
+      ea : 𝟙 {α = ℝ} / # 2 - 𝟙 ≡ - (𝟙 / # 2)
+      ea = by_field (reify terms) tt
 
-      k : (μ : Measure ℝ) (g : ℝ → ℂ)
-          → integral μ g
-            ≡ integral
-                ⦃nG = NormedAlgebra.to_normed_space ℂ
-                  ⦃alg𝕜𝕜' = AnalysisRcLike.RcLike-to_normed_algebra⦄⦄
-                μ g
-      k μ g = ap (λ i. integral ⦃nG = i⦄ μ g) e
+      p1 : (x : ℝ) → ↑ℂ (- x) ≡ 𝟙 - ↑ℂ (x + 𝟙)
+      p1 x = rw (of_real-neg x, of_real-add x 𝟙, of_real-one) (by_ring (reify terms) tt)
 
-      q : ⟦ conj ℂ ⟧ (s - 𝟙) ≡ ⟦ conj ℂ ⟧ s - 𝟙
-      q =
-          map-sub ⦃amhF = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class⦄
-            (conj ℂ) s 𝟙
-          ∙ ap (λ z. ⟦ conj ℂ ⟧ s - z) (RingHom.map-one (conj ℂ))
+      p2 : (x : ℝ) → 𝟙 - ↑ℂ (- x) ≡ ↑ℂ (x + 𝟙)
+      p2 x = rw (of_real-neg x, of_real-add x 𝟙, of_real-one) (by_ring (reify terms) tt)
 
-      p : (x : ℝ)
-          → x ∈ Set.Ioi {α = ℝ} 𝟘
-          → ↑ℂ Real.exp (- x) * ↑ℂ x ^ (⟦ conj ℂ ⟧ s - 𝟙)
-            ≡ ⟦ conj ℂ ⟧ (↑ℂ Real.exp (- x) * ↑ℂ x ^ (s - 𝟙))
-      p x hx =
-          let h0 : 𝟘 < x = unfold Set Set.Ioi ◌∈ᵖ◌ in hx in
-          let ne : ↑ℂ x ≢ 𝟘 = of_real-ne-zero.1 (ne_of_gt h0) in
-          rw (map-mul (conj ℂ), conj-of_real, cpow_def_of_ne-zero ne, cpow_def_of_ne-zero ne,
-            ← exp-conj, map-mul (conj ℂ), ← of_real-log (le_of_lt h0), conj-of_real, q)
+      fe :
+          ◌≡◌ {A = ℝ → ℂ}
+            (λ x. ↑ℂ (- x) ^ (u - 𝟙) * (𝟙 - ↑ℂ (- x)) ^ (v - 𝟙))
+            λ x. ↑ℂ (x + 𝟙) ^ (v - 𝟙) * (𝟙 - ↑ℂ (x + 𝟙)) ^ (u - 𝟙)
+      fe = fun_ext λ x. rw (p2 x, p1 x) (mul_comm _ _)
 
-  pub gamma_integral-of_real :
-      (s : ℝ) → gamma_integral (↑ℂ s) ≡ ↑ℂ (∫∈ (Set.Ioi 𝟘) λ (x : ℝ). Real.exp (- x) * x ^ (s - 𝟙))
-  unfolding gamma_integral mul DFunLike.coe
-  gamma_integral-of_real s = h ∙ integral-of_real ∙ sym (c _)
+  pub beta_integral_symm : (u v : ℂ) → beta_integral v u ≡ beta_integral u v
+  unfolding beta_integral
+  beta_integral_symm u v =
+      let F : ℝ → ℂ = λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ (v - 𝟙) in
+      ap (λ g. ∫⟨ 𝟘 ⋯ 𝟙 ⟩ g) (fun_ext P)
+      ∙ interval_integral-integral-comp-mul-add {a = 𝟘} {b = 𝟙} {c = - 𝟙} F
+          (ne_of_lt (
+            neg-one-lt-zero ⦃h = NeZero.char_zero_one⦄
+              ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+                ⦃lcaN = AddLeftCancelMonoid.to_is_left_cancel_add⦄⦄))
+          𝟙
+      ∙ Sm _ (ap₂ (λ a b. ∫⟨ a ⋯ b ⟩ F) e1 e2 ∙ interval_integral-integral_symm 𝟘 𝟙)
+      ∙ K _
     where
-      c : (r : ℝ) → ↑ℂ r ≡ ℝ↑ r
-      c r = fun_ext⁻ (sym RcLike.of_real-eq-Complex-of_real) r
+      e1 : - 𝟙 * 𝟘 + 𝟙 ≡ 𝟙 {α = ℝ}
+      e1 = by_ring (reify terms) tt
 
-      h :
-          gamma_integral (↑ℂ s)
-          ≡ integral
-              (Measure.restrict volume (Set.Ioi 𝟘))
-              λ (x : ℝ). ℝ↑ (Real.exp (- x) * x ^ (s - 𝟙))
-      h = set_integral_congr_fun MeasurableSet.ioi (
-          EqOn.fold λ x hx.
-            let hpos : 𝟘 < x = Set.mem-Ioi.0 hx in
-            let e : ↑ℂ (Real.exp (- x) * x ^ (s - 𝟙)) ≡ ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (↑ℂ s - 𝟙) =
-              rw (of_real-mul, of_real-cpow (le_of_lt hpos) (s - 𝟙), of_real-sub s 𝟙, of_real-one)
-                refl in
-            sym e ∙ c _)
+      e2 : - 𝟙 * 𝟙 + 𝟙 ≡ 𝟘 {α = ℝ}
+      e2 = by_ring (reify terms) tt
 
-  pub gamma_integral-one : gamma_integral 𝟙 ≡ 𝟙
-  gamma_integral-one =
-      gamma_integral-of_real 𝟙
-      ∙ ap ↑ℂ◌ (
-          ap (λ f. ∫∈ (Set.Ioi 𝟘) f)
-            (fun_ext λ x.
-              ap {A = Real} (λ t. Real.exp (- x) * x ^ t) (sub_self 𝟙)
-              ∙ ap (Real.exp (- x) *◌) (Real.rpow-zero x)
-              ∙ mul-one (Real.exp (- x)))
-          ∙ integral-exp-neg-Ioi-zero)
+      Sm :
+          {E : Type 0} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (c : ℝ)
+          {x y : E}
+          → x ≡ y
+          → c • x ≡ c • y
+      Sm c e = ap (c •◌) e
 
-  -- Now we establish the recurrence relation Γ(s + 1) = s * Γ(s) using integration by parts.
+      K : {E : Type 0} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (y : E)
+          → (- 𝟙 {α = ℝ}) ⁻¹ • (- y) ≡ y
+      K {E} y =
+          rw (inv-neg {R = ℝ}, inv-one {G = ℝ}, neg-smul {R = ℝ} {M = E} 𝟙 (- y),
+              one-smul ℝ {α = E} (- y))
+            (by_abel (reify vectors) tt)
 
-  -- The indefinite version of the `Γ` function, Γ(s, X) = ∫ x ∈ 0..X, exp(-x) x ^ (s - 1).
-  unfoldable pub partial_gamma : (s : ℂ) (X : ℝ) → ℂ
-  partial_gamma s X = ∫⟨ 𝟘 ⋯ X ⟩ λ x. ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)
+      P : (x : ℝ)
+          → ↑ℂ x ^ (v - 𝟙) * (𝟙 - ↑ℂ x) ^ (u - 𝟙)
+            ≡ ↑ℂ (- 𝟙 * x + 𝟙) ^ (u - 𝟙) * (𝟙 - ↑ℂ (- 𝟙 * x + 𝟙)) ^ (v - 𝟙)
+      P x =
+          let e : - 𝟙 * x + 𝟙 ≡ 𝟙 - x = by_ring (reify terms) tt in
+          let h : 𝟙 - (𝟙 - ↑ℂ x) ≡ ↑ℂ x = by_ring (reify terms) tt in
+          rw (e, of_real-sub 𝟙 x, of_real-one, h) (mul_comm _ _)
 
-  pub Tendsto-partial_gamma :
-      {s : ℂ} (hs : 𝟘 < s.re) → Tendsto (λ (X : ℝ). partial_gamma s X) at_top (𝓝 (gamma_integral s))
-  unfolding gamma_integral partial_gamma
-  Tendsto-partial_gamma hs =
-      interval_integral-Tendsto-integral-Ioi 𝟘 (gamma_integral_convergent hs) Tendsto.id
+  pub beta_integral-eval-one_right : {u : ℂ} (hu : 𝟘 < u.re) → beta_integral u 𝟙 ≡ 𝟙 / u
+  unfolding beta_integral
+  beta_integral-eval-one_right {u} hu =
+      let a2 = Linarith.add-lt_of_neg_of_le (neg-neg_of_pos hu) (le_refl (u.re - 𝟙)) in
+      let e : - u.re + (u.re - 𝟙) ≡ - 𝟙 = by_ring (reify terms) tt in
+      let hr : - 𝟙 < (u - 𝟙).re = rw (sub-re u 𝟙, one-re) (rw e at a2) in
+      let hne : u - 𝟙 + 𝟙 ≢ 𝟘 = λ e.
+        Linarith.lt_irrefl
+          (rw zero-re at (subst (λ z. 𝟘 < z.re) (sym (sub-add_cancel u 𝟙) ∙ e) hu)) in
+      let e1 : (λ (x : ℝ). ↑ℂ x ^ (u - 𝟙) * (𝟙ℂ - ↑ℂ x) ^ (𝟙ℂ - 𝟙ℂ)) ≡ (λ (x : ℝ). ↑ℂ x ^ (u - 𝟙)) =
+        fun_ext λ x. rw (sub_self {G = ℂ} 𝟙, cpow-zero, mul-one) refl in
+      ap (λ f. ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f) e1
+      ∙ integral-cpow (or_inl hr)
+      ∙ rw (of_real-one, of_real-zero, one-cpow, zero-cpow hne, sub-zero {G = ℂ} 𝟙,
+            sub-add_cancel u 𝟙)
+          refl
 
-  gamma_integrand_IntervalIntegrable : (s : ℂ) {X : ℝ} (hs : 𝟘 < s.re) (hX : 𝟘 ≤ X)
-      → IntervalIntegrable (λ x. ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)) volume 𝟘 X
-  gamma_integrand_IntervalIntegrable s hs hX =
-      (IntervalIntegrable.iff_IntegrableOn-Ioc_of_le hX).1
-        (IntegrableOn.mono_Set (gamma_integral_convergent hs) Set.Ioc.subset-Ioi_self)
-
-  gamma_integrand_deriv_integrable_A : {s : ℂ} (hs : 𝟘 < s.re) {X : ℝ} (hX : 𝟘 ≤ X)
-      → IntervalIntegrable (λ x. - (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ s)) volume 𝟘 X
-  unfolding add
-  gamma_integrand_deriv_integrable_A {s} hs hX = simp (add-sub_cancel_right {G = ℂ} _) at (
-      IntervalIntegrable.neg (
-        gamma_integrand_IntervalIntegrable (s + 𝟙)
-          (linarith (over_field ℝ ⨾ hs) (reify terms) found tt) hX))
-
-  gamma_integrand_deriv_integrable_B : {s : ℂ} (hs : 𝟘 < s.re) {Y : ℝ} (hY : 𝟘 ≤ Y)
-      → IntervalIntegrable (λ x. ↑ℂ (Real.exp (- x)) * (s * ↑ℂ x ^ (s - 𝟙))) volume 𝟘 Y
-  unfolding sub EventuallyEqᵖ Eventuallyᵖ IntegrableOnᵖ Integrableᵖ Set Set.Ioc Set.Unwrapᵖ ◌∈ᵖ◌
-  gamma_integrand_deriv_integrable_B {s} hs {Y} hY =
-      (IntervalIntegrable.iff_IntegrableOn-Ioc_of_le hY).1 (
-        in_and
-          (ContinuousOn.aestrongly_measurable
-            (ContinuousOn.mul
-              (Continuous.continuous_on
-                (Continuous.comp Continuous-of_real (Continuous.rexp continuous-neg)))
-              (ContinuousOn.mul ContinuousOn.const (
-                ContinuousOn.of_forall_ContinuousAt λ x hx.
-                  ContinuousAt.comp (ContinuousAt.cpow-const (of_real-mem-slit_plane.1 (hx ⬝₀)))
-                    (Continuous.continuous_at Continuous-of_real))))
-            MeasurableSet.ioc)
-          ((HasFiniteIntegral.norm_iff _).0 (
-            HasFiniteIntegral.congr
-              (HasFiniteIntegral.const-mul
-                (IntegrableOn.mono_Set (Real.gamma_integral-convergent hs)
-                  Set.Ioc.subset-Ioi_self ⬝₁)
-                ‖ s ‖)
-              ((ae-restrict_iff' MeasurableSet.ioc).1 ev))))
+  pub beta_integral_scaled : (s t : ℂ) {a : ℝ} (ha : 𝟘 < a)
+      → ∫⟨ 𝟘 ⋯ a ⟩ (λ x. ↑ℂ x ^ (s - 𝟙) * (↑ℂ a - ↑ℂ x) ^ (t - 𝟙))
+        ≡ ↑ℂ a ^ (s + t - 𝟙) * beta_integral s t
+  unfolding beta_integral mul DFunLike.coe
+  beta_integral_scaled s t {a} ha =
+      interval_integral-integral_of_le (le_of_lt ha)
+      ∙ set_integral_congr_fun MeasurableSet.ioc
+          (EqOn.fold λ x hx. pw x (Set.mem-Ioc.0 hx).0 (Set.mem-Ioc.0 hx).1)
+      ∙ sym (interval_integral-integral_of_le (le_of_lt ha))
+      ∙ interval_integral-integral-comp-div
+          (λ y. ↑ℂ a ^ (s - 𝟙) * ↑ℂ a ^ (t - 𝟙) * (↑ℂ y ^ (s - 𝟙) * (𝟙 - ↑ℂ y) ^ (t - 𝟙)))
+          (ne_of_gt ha)
+      ∙ Real-smul
+      ∙ ap (↑ℂ a *◌) (
+          ap₂
+            (λ p q.
+              ∫⟨ p ⋯ q ⟩
+                λ y. (↑ℂ a ^ (s - 𝟙) * ↑ℂ a ^ (t - 𝟙)) * (↑ℂ y ^ (s - 𝟙) * (𝟙 - ↑ℂ y) ^ (t - 𝟙)))
+            (zero-div a) (div_self (ne_of_gt ha))
+          ∙ interval_integral-integral-const-mul _ _)
+      ∙ sym (ap (◌* beta_integral s t) A ∙ mul_assoc (↑ℂ a) _ _)
     where
-      ev : ∀ᵐ (volume {α = ℝ}) λ x.
-          x ∈ᵖ Set.Ioc 𝟘 Y
-          →ᵖ (‖ s ‖ * (Real.exp (- x) * x ^ (s.re - 𝟙))
-              ≡ᵖ ‖ ↑ℂ (Real.exp (- x)) * (s * ↑ℂ x ^ (s - 𝟙)) ‖)
-      ev = Filter.univ-mem' {f = ae (volume {α = ℝ})} λ x. in_all λ hx. in_eq (
-          rw (norm-mul, norm-mul, norm_of_nonneg (le_of_lt (Real.exp-pos (- x))),
-              norm-cpow-eq-rpow-re_of_pos (◌⬝₀ {q = ◌≤ᵖ◌ x Y} hx), ← mul_assoc, ← mul_assoc,
-              mul_comm (‖ s ‖) (Real.exp (- x)))
-            refl)
-
-  -- The recurrence relation for the indefinite version of the `Γ` function.
-  pub partial_gamma-add-one : {s : ℂ} (hs : 𝟘 < s.re) {X : ℝ} (hX : 𝟘 ≤ X)
-      → partial_gamma (s + 𝟙) X ≡ s * partial_gamma s X - ↑ℂ (Real.exp (- X)) * ↑ℂ X ^ s
-  unfolding partial_gamma
-  partial_gamma-add-one {s} hs {X} hX =
-      ap (λ t. ∫⟨ 𝟘 ⋯ X ⟩ λ x. ↑ℂ Real.exp (- x) * ↑ℂ x ^ t) (add-sub_cancel_right s 𝟙)
-      ∙ alg
-          (sym (
-            sym (
-              interval_integral-integral-eq-sub_of_HasDerivAt_of_le ⦃nE = _⦄ hX
-                (Continuous.continuous_on (
-                  Continuous.mul
-                    (Continuous.comp Continuous-of_real (Continuous.rexp continuous-neg))
-                    (Continuous-of_real-cpow-const hs)))
-                (λ x hx.
-                  tr (sym ns)
-                    (ap₂ ◌+◌
-                      (ap (λ t. ↑ℂ t * ↑ℂ x ^ s)
-                          (mul-neg (Real.exp (- x)) 𝟙 ∙ ap -◌ (mul-one (Real.exp (- x))))
-                        ∙ ap (λ t. t * ↑ℂ x ^ s) (of_real-neg (Real.exp (- x)))
-                        ∙ neg-mul (↑ℂ Real.exp (- x)) (↑ℂ x ^ s))
-                      (ap (λ t. ↑ℂ Real.exp (- x) * t) (mul-one (s * ↑ℂ x ^ (s - 𝟙)))))
-                    (HasDerivAt.mul ⦃alg𝕜𝔸 = AnalysisRcLike.RcLike-to_normed_algebra⦄
-                      (tr ns2 refl (HasDerivAt.of_real-comp (HasDerivAt.exp (has_deriv_at-neg x))))
-                      (tr ns2 refl (
-                        HasDerivAt.comp-of_real (
-                          HasDerivAt.cpow-const {c = s} (HasDerivAt.id (↑ℂ x))
-                            (of_real-mem-slit_plane.1 (Set.mem-Ioo.0 hx).0))))))
-                (IntervalIntegrable.add (gamma_integrand_deriv_integrable_A hs hX)
-                  (gamma_integrand_deriv_integrable_B hs hX)))
-            ∙ interval_integral-integral-add ⦃nE = _⦄ (gamma_integrand_deriv_integrable_A hs hX)
-                (gamma_integrand_deriv_integrable_B hs hX)
-            ∙ ap₂ ◌+◌ (interval_integral-integral-neg ⦃nE = _⦄) refl))
-          (ap (∫⟨◌⋯◌⟩ 𝟘 X) (fun_ext pw)
-            ∙ subst
-                (λ n.
-                  ∫⟨◌⋯◌⟩ ⦃nE = n⦄ 𝟘 X (λ x. s * (↑ℂ Real.exp (- x) * ↑ℂ x ^ (s - 𝟙)))
-                  ≡ s * ∫⟨◌⋯◌⟩ ⦃nE = n⦄ 𝟘 X λ x. ↑ℂ Real.exp (- x) * ↑ℂ x ^ (s - 𝟙))
-                (sym ns)
-                (interval_integral-integral-const-mul
-                  ⦃alg𝕜 = AnalysisRcLike.RcLike-to_normed_algebra⦄ s _))
-          (rw (of_real-zero,
-              zero-cpow {x = s} λ e. (not-lt {α = ℝ}).1 (le_refl 𝟘) (rw (e, zero-re) at hs))
-            (mul-zero _))
-    where
-      ns :
-          InnerProductSpace-to_normed_space ⦃i = inner_product_space⦄
-          ≡ NormedAlgebra.to_normed_space ℂ ⦃alg𝕜𝕜' = AnalysisRcLike.RcLike-to_normed_algebra⦄
-      ns = NormedSpace.ext (fun_ext λ r. fun_ext λ z. unfold mul DFunLike.coe in refl)
-
-      ns2 :
-          NormedSpace.complex_to_real {E = ℂ}
-          ≡ NormedAlgebra.to_normed_space ℂ ⦃alg𝕜𝕜' = AnalysisRcLike.RcLike-to_normed_algebra⦄
-      ns2 = NormedSpace.ext (fun_ext λ r. fun_ext λ z. unfold mul DFunLike.coe in refl)
-
-      tr : {n m : NormedSpace ℝ ℂ} (e : n ≡ m) {f : ℝ → ℂ} {f' g' : ℂ} {x : ℝ} (q : f' ≡ g')
-          → HasDerivAt ⦃mod𝕜F = NormedSpace-to_module ⦃i = n⦄⦄
-              ⦃csm𝕜F = IsBoundedSMul.continuous_smul ⦃smulαβ = _⦄
-                ⦃bsmαβ = NormedSpace.to_is_bounded_smul ⦃n𝕜E = n⦄⦄⦄
-              f f' x
-          → HasDerivAt ⦃mod𝕜F = NormedSpace-to_module ⦃i = m⦄⦄
-              ⦃csm𝕜F = IsBoundedSMul.continuous_smul ⦃smulαβ = _⦄
-                ⦃bsmαβ = NormedSpace.to_is_bounded_smul ⦃n𝕜E = m⦄⦄⦄
-              f g' x
-      tr e q h = rw (← e, ← q) h
+      ha' : ↑ℂ a ≢ 𝟘
+      ha' = of_real-ne-zero.1 (ne_of_gt ha)
 
       pw : (x : ℝ)
-          → ↑ℂ Real.exp (- x) * (s * ↑ℂ x ^ (s - 𝟙)) ≡ s * (↑ℂ Real.exp (- x) * ↑ℂ x ^ (s - 𝟙))
-      pw x = by_ring (reify terms) tt
-
-      alg : {P J' J A Z : ℂ} → - P + J' ≡ A - Z → J' ≡ s * J → Z ≡ 𝟘 → P ≡ s * J - A
-      alg e c z = sym (ring_using (in_ring ℂ ⨾ e ⨾ c ⨾ z) (reify terms) found tt)
-
-  -- The recurrence relation for the `Γ` integral.
-  pub gamma_integral-add-one :
-      {s : ℂ} (hs : 𝟘 < s.re) → gamma_integral (s + 𝟙) ≡ s * gamma_integral s
-  gamma_integral-add-one {s} hs = Tendsto.nhds_unique (Tendsto-partial_gamma hs1) main
-    where
-      hs1 : 𝟘 < (s + 𝟙).re
-      hs1 = rw (add-re, one-re) (linarith (over_field ℝ ⨾ hs) (reify terms) found tt)
-
-      eq : (x : ℝ) → 𝟘 < x → x ^ s.re * Real.exp (- 𝟙 * x) ≡ ‖ - (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ s) ‖
-      eq x hx =
-          rw (neg-mul {α = ℝ}, one-mul {M = ℝ}, norm-neg (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ s),
-              norm-mul (↑ℂ (Real.exp (- x))) (↑ℂ x ^ s),
-              norm_of_nonneg (le_of_lt (Real.exp-pos (- x))), norm-cpow-eq-rpow-re_of_pos hx s,
-              mul_comm (x ^ s.re))
-            refl
-
-      h1 : Tendsto (λ (x : ℝ). ‖ - (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ s) ‖) at_top (𝓝 𝟘)
-      h1 =
-          Tendsto.congr'
-            (EventuallyEq.of_mem (Filter.Ioi-mem-at_top 𝟘)
-              (EqOn.fold λ x hx. eq x unfold Set Set.Ioi ◌∈ᵖ◌ in hx))
-            (Tendsto.rpow-mul-exp-neg-mul-at_top-nhds-zero s.re 𝟙 Linarith.zero-lt-one)
-
-      h0 : Tendsto (λ (x : ℝ). - (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ s)) at_top (𝓝 𝟘)
-      h0 = Tendsto.zero_iff_norm-Tendsto-zero.1 h1
-
-      lim :
-          Tendsto
-            (λ (X : ℝ). s * partial_gamma s X + - (↑ℂ (Real.exp (- X)) * ↑ℂ X ^ s))
-            at_top
-            (𝓝 (s * gamma_integral s))
-      lim =
-          simp (add-zero {M = ℂ}) at
-            (Tendsto.add (Tendsto.const-mul s (Tendsto-partial_gamma {s = s} hs)) h0)
-
-      main : Tendsto (λ (X : ℝ). partial_gamma (s + 𝟙) X) at_top (𝓝 (s * gamma_integral s))
-      main =
-          Tendsto.congr'
-            (EventuallyEq.of_mem (Filter.Ici-mem-at_top 𝟘) (
-              EqOn.fold
-                λ X hX. RingNf.add-neg _ _ ∙ sym (partial_gamma-add-one hs (Set.mem-Ici.0 hX))))
-            lim
-
-  -- Now we define Γ(s) on the whole complex plane, by recursion.
-
-  -- The `n`th function in this family is Γ(s) if `- n < s.re`, and junk otherwise.
-  unfoldable pub gamma_aux : ℕ → ℂ → ℂ
-  gamma_aux zero a = gamma_integral a
-  gamma_aux (suc n') s = gamma_aux n' (s + 𝟙) / s
-
-  gamma_aux-recurrence1 :
-      (s : ℂ) (n : ℕ) (h1 : - s.re < ℕ↑ n) → gamma_aux n s ≡ gamma_aux n (s + 𝟙) / s
-  unfolding gamma_aux Int.computes
-  gamma_aux-recurrence1 s zero h =
-      let hs : 𝟘 < s.re =
-        (Left.neg-neg_iff
-            ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-              ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le {α = ℝ}
-                ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono {N = ℝ}⦄⦄⦄
-            {a = s.re}).0
-          (subst (λ x. - s.re < x) Nat.cast-zero h) in
-      rw (gamma_integral-add-one hs, mul_comm {G = ℂ} _,
-        mul-div_cancel_right₀ (gamma_integral s) {b = s}
-          λ e. (not-lt {a = 𝟘} {b = s.re}).1 (rw e (Std.le_refl 𝟘)) hs)
-  gamma_aux-recurrence1 s (suc n) h =
-      let e : - s.re - ℕ↑ (suc n) + ℕ↑ n ≡ - (s + 𝟙).re =
-        rw (add-re, one-re) (by_ring (reify terms) tt) in
-      rw
-        (← gamma_aux-recurrence1 (s + 𝟙) n (
-          subst (λ x. x < ℕ↑ n) e
-            (Linarith.add-lt_of_neg_of_le (Linarith.sub-neg_of_lt h) (Std.le_refl (ℕ↑ n)))))
-
-  gamma_aux-recurrence2 : (s : ℂ) (n : ℕ) (h1 : - s.re < ℕ↑ n) → gamma_aux n s ≡ gamma_aux (n + 1) s
-  unfolding gamma_aux
-  gamma_aux-recurrence2 s n h1 = gamma_aux-recurrence1 s n h1
-
-  -- The `Γ` function (of a complex variable `s`).
-  unfoldable pub gamma : (s : ℂ) → ℂ
-  gamma s = gamma_aux ⌊ 𝟙 - s.re ⌋₊ s
-
-  gamma-eq-gamma_aux : (s : ℂ) (n : ℕ) (h1 : - s.re < ℕ↑ n) → gamma s ≡ gamma_aux n s
-  gamma-eq-gamma_aux s n h1 = sym (rw (Nat.add-sub_of_le hle) at (u (n - ⌊ 𝟙 - s.re ⌋₊)))
-    where
-      u : (k : ℕ) → gamma_aux (⌊ 𝟙 - s.re ⌋₊ + k) s ≡ gamma s
-      u zero = unfold gamma in refl
-      u (suc k) =
-          sym (
-            gamma_aux-recurrence2 s (⌊ 𝟙 - s.re ⌋₊ + k)
-              let i0 = rw (sub-sub_cancel_left 𝟙 s.re) at (Nat.sub-one-lt-floor (𝟙 - s.re)) in
-                rw (Nat.cast-add {R = ℝ} ⌊ 𝟙 - s.re ⌋₊ k) (
-                  lt-add_of_lt_of_nonneg i0
-                    (rw (← Nat.cast-zero {R = ℝ}) ((Nat.cast-le {α = ℝ}).1 (Nat.zero-le k)))))
-          ∙ u k
-
-      hle : ⌊ 𝟙 - s.re ⌋₊ ≤ n
-      hle =
-          by_em (𝟘 ≤ 𝟙 - s.re)
-            (λ h.
-              let lin : 𝟙 - s.re < ℕ↑ n + 𝟙 = linarith (over_field ℝ ⨾ h1) (reify terms) found tt in
-              let c : ℕ↑ {R = ℝ} (n + 1) ≡ ℕ↑ n + 𝟙 =
-                Nat.cast-add {R = ℝ} n 1 ∙ ap (λ t. ℕ↑ {R = ℝ} n + t) (Nat.cast-one {R = ℝ}) in
-              let hh : ℕ↑ {R = ℝ} ⌊ 𝟙 - s.re ⌋₊ < ℕ↑ (n + 1) =
-                subst (λ t. ℕ↑ {R = ℝ} ⌊ 𝟙 - s.re ⌋₊ < t) (sym c)
-                  (lt_of_le_of_lt (Nat.floor-le h) lin) in
-              Nat.le_of_lt-succ ((Nat.cast-lt {α = ℝ}).0 hh))
-            λ h. rw (Nat.floor_of_nonpos (le_of_lt (lt_of_not-ge h))) (Nat.zero-le n)
-
-  -- The recurrence relation for the `Γ` function.
-  pub gamma-add-one : (s : ℂ) (h2 : s ≢ 𝟘) → gamma (s + 𝟙) ≡ s * gamma s
-  gamma-add-one s h2 =
-      let n = ⌊ 𝟙 - s.re ⌋₊ in
-      let t1 : - s.re < ℕ↑ n =
-        linarith (over_field ℝ ⨾ Nat.sub-one-lt-floor (𝟙 - s.re)) (reify terms) found tt in
-      let t2 : - (s + 𝟙).re < ℕ↑ n =
-        linarith (over_field ℝ ⨾ t1 ⨾ (add-re s 𝟙) ⨾ one-re) (reify terms) found tt in
-      rw (gamma-eq-gamma_aux s n t1, gamma-eq-gamma_aux (s + 𝟙) n t2, gamma_aux-recurrence1 s n t1)
-        (field_simp (in_field ℂ ⨾ h2) (reify terms) found tt)
-
-  pub gamma-eq-integral : {s : ℂ} (hs : 𝟘 < s.re) → gamma s ≡ gamma_integral s
-  unfolding gamma_aux
-  gamma-eq-integral {s} hs =
-      gamma-eq-gamma_aux s 0 (linarith (over_field ℝ ⨾ hs) (reify terms) found tt)
-
-  pub gamma-one : gamma 𝟙 ≡ 𝟙
-  gamma-one =
-      gamma-eq-integral (rw one-re (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) ∙ gamma_integral-one
-
-  pub gamma-Nat-eq-factorial : (n : ℕ) → gamma (ℕ↑ n + 𝟙) ≡ ℕ↑ (n !)
-  unfolding Nat.factorial
-  gamma-Nat-eq-factorial n = f n
-    where
-      f : (n : ℕ) → gamma (ℕ↑ n + 𝟙) ≡ ℕ↑ (n !)
-      f zero = ap gamma (ap (◌+ 𝟙) Nat.cast-zero ∙ zero-add 𝟙) ∙ gamma-one ∙ sym Nat.cast-one
-      f (suc n) =
-          gamma-add-one (ℕ↑ (suc n)) (Nat.cast-ne-zero.1 (Nat.succ-ne-zero n))
-          ∙ ap (ℕ↑ (suc n) *◌) (ap gamma (Nat.cast-succ n) ∙ f n)
-          ∙ sym (Nat.cast-mul (suc n) (n !))
-
-  pub gamma-of_nat-eq-factorial :
-      (n : ℕ) ⦃altn : AtLeastTwo (n + 1)⦄ → gamma (ℕ↑ (n + 1)) ≡ ℕ↑ (n !)
-  gamma-of_nat-eq-factorial n = rw (Nat.cast-add n 1, Nat.cast-one) (gamma-Nat-eq-factorial n)
-
-  -- At `𝟘` the Gamma function is undefined; by convention we assign it the value `𝟘`.
-  pub gamma-zero : gamma 𝟘 ≡ 𝟘
-  unfolding gamma gamma_aux
-  gamma-zero =
-      let e : ⌊ 𝟙 - (𝟘 {α = ℂ}).re ⌋₊ ≡ 1 = ap (λ x. ⌊ x ⌋₊) (sub-zero 𝟙) ∙ Nat.floor-one in
-      ap (λ k. gamma_aux k 𝟘) e ∙ div-zero _
-
-  -- At `- n` for `n : ℕ`, the Gamma function is undefined; by convention we assign it the value 0.
-  pub gamma-neg-Nat-eq-zero : (n : ℕ) → gamma (- ℕ↑ n) ≡ 𝟘
-  gamma-neg-Nat-eq-zero n = f n
-    where
-      f : (n : ℕ) → gamma (- ℕ↑ n) ≡ 𝟘
-      f zero = ap gamma (ap -◌ Nat.cast-zero ∙ neg-zero) ∙ gamma-zero
-      f (suc n) =
-          let A : - ℕ↑ (suc n) ≢ 𝟘 = neg-ne-zero.1 (Nat.cast-ne-zero.1 (Nat.succ-ne-zero n)) in
-          let e : - ℕ↑ (suc n) + 𝟙 ≡ - ℕ↑ n =
-            ap (◌+ 𝟙) (ap -◌ (Nat.cast-succ n) ∙ neg-add_rev (ℕ↑ n) 𝟙)
-            ∙ neg-add_cancel_comm 𝟙 (- ℕ↑ n) in
-          suppose_not
-            λ nz. mul-ne-zero A nz (sym (gamma-add-one (- ℕ↑ (suc n)) A) ∙ ap gamma e ∙ f n)
-
-  pub gamma-conj : (s : ℂ) → gamma (⟦ conj ℂ ⟧ s) ≡ ⟦ conj ℂ ⟧ (gamma s)
-  unfolding gamma gamma_aux DFunLike.coe
-  gamma-conj s = h ⌊ 𝟙 - s.re ⌋₊ s
-    where
-      h : (n : ℕ) (s : ℂ) → gamma_aux n (⟦ conj ℂ ⟧ s) ≡ ⟦ conj ℂ ⟧ (gamma_aux n s)
-      h zero s = gamma_integral-conj s
-      h (suc n) s =
-          let e : ⟦ conj ℂ ⟧ s + 𝟙 ≡ ⟦ conj ℂ ⟧ (s + 𝟙) =
-            rw
-              (map-add {M = ℂ} {N = ℂ} {F = ℂ →+* ℂ}
-                  ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id ℚ≥0}⦄ _,
-                map-one {M = ℂ} {N = ℂ} (conj ℂ)) in
-          rw (div-eq-mul-inv (gamma_aux n (s + 𝟙)) s,
-            map-mul {N = ℂ} (conj ℂ) (gamma_aux n (s + 𝟙)) (s ⁻¹), conj-inv s,
-            ← div-eq-mul-inv {G = ℂ} _, e, h n (s + 𝟙))
-
-  -- Expresses the integral over `Ioi 𝟘` of `t ^ (a - 𝟙) * exp (- (r * t))` in terms of the Gamma
-  -- function, for complex `a`.
-  pub integral-cpow-mul-exp-neg-mul-Ioi : {a : ℂ} {r : ℝ} (ha : 𝟘 < a.re) (hr : 𝟘 < r)
-      → ∫∈ (Set.Ioi 𝟘) (λ (t : ℝ). ↑ℂ t ^ (a - 𝟙) * exp (- (↑ℂ r * ↑ℂ t)))
-        ≡ (𝟙 / ↑ℂ r) ^ a * gamma a
-  unfolding gamma_integral
-  integral-cpow-mul-exp-neg-mul-Ioi {a} {r} ha hr =
-      let c = 𝟙 / ↑ℂ r in
-      let b = a - 𝟙 in
-      let I = λ (f : ℝ → ℂ). ∫∈ (Set.Ioi {α = ℝ} 𝟘) f in
-      let g = λ (x : ℝ). c ^ b * ↑ℂ x ^ b * exp (- ↑ℂ x) in
-      let h = λ (t : ℝ). ↑ℂ t ^ b * exp (- ↑ℂ t) in
-      set_integral_congr_fun MeasurableSet.ioi (EqOn.fold λ x hx. p1 x (Set.mem-Ioi.0 hx))
-      ∙ ap I (fun_ext λ t. ap (λ (z : ℂ). c ^ b * z ^ b * exp (- z)) (sym (of_real-mul r t)))
-      ∙ integral-comp-mul_left_Ioi g 𝟘 hr
-      ∙ ap (λ y. r ⁻¹ • ∫∈ (Set.Ioi y) g) (mul-zero r)
-      ∙ (unfold DFunLike.coe in refl)
-      ∙ ap (λ z. z * I g) (of_real-inv r ∙ sym (one-div (↑ℂ r)))
-      ∙ ap (c *◌) (
-          ap I (fun_ext λ t. mul_assoc (c ^ b) _ _ ∙ sym (smul-eq-mul (c ^ b) (h t)))
-          ∙ integral-smul {𝕜 = ℂ} ⦃nG = _⦄ ⦃nsm𝕜G = NormMulClass.to_norm_smul_class⦄
-              ⦃sc𝕜 = HasDerivAt.complex_to_real-fderiv-smul_comm_class⦄ (c ^ b) h
-          ∙ smul-eq-mul (c ^ b) (I h))
-      ∙ sym (mul_assoc c (c ^ b) (I h))
-      ∙ ap (λ z. z * I h)
-          (sym (
-            ap (λ (z : ℂ). c ^ z) (sym (add-sub_cancel 𝟙 a))
-            ∙ cpow-add 𝟙 b (one-div-ne-zero (of_real-ne-zero.1 (ne_of_gt hr)))
-            ∙ ap (λ z. z * c ^ b) (cpow-one c)))
-      ∙ ap (λ z. c ^ a * z)
-          (sym (
-            gamma-eq-integral ha
-            ∙ ap I (
-                fun_ext λ t.
-                  ap (λ z. z * ↑ℂ t ^ b) (of_real-exp (- t) ∙ ap exp (of_real-neg t))
-                  ∙ mul_comm _ _)))
-    where
-      p1 : (x : ℝ)
           → 𝟘 < x
-          → ↑ℂ x ^ (a - 𝟙) * exp (- (↑ℂ r * ↑ℂ x))
-            ≡ (𝟙 / ↑ℂ r) ^ (a - 𝟙) * (↑ℂ r * ↑ℂ x) ^ (a - 𝟙) * exp (- (↑ℂ r * ↑ℂ x))
-      p1 x hx =
-          rw (mul-cpow-of_real_nonneg (le_of_lt hr) (le_of_lt hx) (a - 𝟙),
-              ← mul_assoc ((𝟙 / ↑ℂ r) ^ (a - 𝟙)), one-div (↑ℂ r), ← of_real-inv r,
-              ← mul-cpow-of_real_nonneg (le_of_lt (inv-pos.1 hr)) (le_of_lt hr) (a - 𝟙),
-              ← of_real-mul (r ⁻¹) r, inv-mul_cancel₀ (ne_of_gt hr), of_real-one, one-cpow (a - 𝟙),
-              one-mul)
+          → x ≤ a
+          → ↑ℂ x ^ (s - 𝟙) * (↑ℂ a - ↑ℂ x) ^ (t - 𝟙)
+            ≡ ↑ℂ a ^ (s - 𝟙) * ↑ℂ a ^ (t - 𝟙) * (↑ℂ (x / a) ^ (s - 𝟙) * (𝟙 - ↑ℂ (x / a)) ^ (t - 𝟙))
+      pw x h0 h1 = sym (
+          rw (mul-mul-mul_comm (↑ℂ a ^ (s - 𝟙)),
+              ← mul-cpow-of_real_nonneg (le_of_lt ha) (le_of_lt (div-pos h0 ha)) (s - 𝟙), e2,
+              ← mul-cpow-of_real_nonneg (le_of_lt ha) (sub_nonneg.1 ((div-le-one ha).1 h1)) (t - 𝟙),
+              of_real-sub 𝟙 (x / a), of_real-one, of_real-div x a, mul-sub (↑ℂ a) 𝟙 (↑ℂ x / ↑ℂ a),
+              mul-one (↑ℂ a), mul-div_cancel₀ (↑ℂ x) ha')
+            refl)
+        where
+          e2 : 𝟙 - ↑ℂ (x / a) ≡ ↑ℂ (𝟙 - x / a)
+          e2 = sym (rw (of_real-sub 𝟙 (x / a), of_real-one) refl)
+
+      eS : s + t - 𝟙 ≡ 𝟙 + (s - 𝟙) + (t - 𝟙)
+      eS = by_abel (reify vectors) tt
+
+      A : ↑ℂ a ^ (s + t - 𝟙) ≡ ↑ℂ a * (↑ℂ a ^ (s - 𝟙) * ↑ℂ a ^ (t - 𝟙))
+      A =
+          rw (eS, cpow-add (𝟙 + (s - 𝟙)) (t - 𝟙) ha', cpow-add 𝟙 (s - 𝟙) ha', cpow-one,
+              mul_assoc (↑ℂ a) (↑ℂ a ^ (s - 𝟙)) (↑ℂ a ^ (t - 𝟙)))
             refl
 
-pub mod Real where
-  -- The `Γ` function (of a real variable `s`).
-  unfoldable pub gamma : (s : ℝ) → ℝ
-  gamma s = (Complex.gamma (↑ℂ s)).re
-
-  gamma-eq_1 : (s : ℝ) → gamma s ≡ (Complex.gamma (↑ℂ s)).re
-  unfolding gamma
-  gamma-eq_1 s = refl
-
-  pub gamma-eq-integral :
-      {s : ℝ} (hs : 𝟘 < s) → gamma s ≡ ∫∈ (Set.Ioi 𝟘) λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)
-  unfolding gamma
-  gamma-eq-integral {s} hs =
-      ap (λ z. z.re) (Complex.gamma-eq-integral hs ∙ Complex.gamma_integral-of_real s)
-      ∙ Complex.of_real-re _
-
-  pub gamma-add-one : {s : ℝ} (hs : s ≢ 𝟘) → gamma (s + 𝟙) ≡ s * gamma s
-  unfolding gamma
-  gamma-add-one {s} hs =
-      ap (λ z. z.re)
-        (ap Complex.gamma (Complex.of_real-add s 𝟙 ∙ ap (↑ℂ s +◌) Complex.of_real-one)
-          ∙ Complex.gamma-add-one (↑ℂ s) (Complex.of_real-ne-zero.1 hs))
-      ∙ Complex.re-of_real-mul s _
-
-  pub gamma-one : gamma 𝟙 ≡ 𝟙
-  unfolding gamma
-  gamma-one = rw (Complex.of_real-one, Complex.gamma-one, Complex.one-re)
-
-pub mod Complex where
-  pub gamma-of_real : (s : ℝ) → gamma (↑ℂ s) ≡ ↑ℂ (Real.gamma s)
-  unfolding Real.gamma
-  gamma-of_real s = sym (conj-eq_iff_re.0 (sym (gamma-conj (↑ℂ s)) ∙ ap gamma (conj-of_real s)))
-
-pub mod Real where
-  pub gamma-Nat-eq-factorial : (n : ℕ) → gamma (ℕ↑ n + 𝟙) ≡ ℕ↑ (n !)
-  gamma-Nat-eq-factorial n =
-      rw (gamma-eq_1, Complex.of_real-add (ℕ↑ n) 𝟙, Complex.gamma-Nat-eq-factorial)
-
-  pub gamma-of_nat-eq-factorial :
-      (n : ℕ) ⦃altn : AtLeastTwo (n + 1)⦄ → gamma (ℕ↑ (n + 1)) ≡ ℕ↑ (n !)
-  gamma-of_nat-eq-factorial n =
-      let h : ℕ↑ (n + 1) ≡ ℕ↑ n + 𝟙 = Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one in
-      ap gamma h ∙ gamma-Nat-eq-factorial n
-
-  -- At `𝟘` the Gamma function is undefined; by convention we assign it the value `𝟘`.
-  pub gamma-zero : gamma 𝟘 ≡ 𝟘
-  gamma-zero = Complex.of_real-eq-zero.0 (sym (Complex.gamma-of_real 𝟘) ∙ Complex.gamma-zero)
-
-  -- At `- n` for `n : ℕ`, the Gamma function is undefined; by convention we assign it the value
-  -- `𝟘`.
-  pub gamma-neg-Nat-eq-zero : (n : ℕ) → gamma (- ℕ↑ n) ≡ 𝟘
-  gamma-neg-Nat-eq-zero n = Complex.of_real-eq-zero.0 (
-      sym (Complex.gamma-of_real (- ℕ↑ n))
-      ∙ rw (Complex.of_real-neg (ℕ↑ n), Complex.of_real-nat_cast n)
-          (Complex.gamma-neg-Nat-eq-zero n))
-
-  pub gamma-pos_of_pos : {s : ℝ} (hs : 𝟘 < s) → 𝟘 < gamma s
-  unfolding EventuallyLeᵖ Set Set.Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-  gamma-pos_of_pos {s} hs =
-      rw (gamma-eq-integral hs)
-        let this : Function.support (λ (x : ℝ). exp (- x) * x ^ (s - 𝟙)) ∩ Set.Ioi 𝟘 ≡ Set.Ioi 𝟘 =
-            Set.inter-eq_right.1 (
-              Set.Subset.fold λ x hx.
-                Function.mem-support.1 (
-                  mul-ne-zero (ne_of_gt (exp-pos (- x)))
-                    (ne_of_gt (rpow-pos_of_pos hx (s - 𝟙))))) in
-          (set_integral-pos_iff_support_of_nonneg_ae
-              (Eventually.of_mem (self_mem-ae-restrict MeasurableSet.ioi)
-                λ x hx. le_of_lt (mul-pos (exp-pos (- x)) (rpow-pos_of_pos hx (s - 𝟙))))
-              (gamma_integral-convergent hs)).1
-            (rw (this, volume-Ioi, ← EnnReal.of_real-zero) EnnReal.of_real-lt-top)
-
-  pub gamma_nonneg_of_nonneg : {s : ℝ} (hs : 𝟘 ≤ s) → 𝟘 ≤ gamma s
-  gamma_nonneg_of_nonneg hs =
-      or_elim (eq-or-lt_of_le hs) (λ e. rw (← e, gamma-zero) (le_refl 𝟘))
-        λ h. le_of_lt (gamma-pos_of_pos h)
-
-  -- Expresses the integral over `Ioi 𝟘` of `t ^ (a - 𝟙) * exp (- (r * t))`, for positive real `r`,
-  -- in terms of the Gamma function.
-  pub integral-rpow-mul-exp-neg-mul-Ioi : {a r : ℝ} (ha : 𝟘 < a) (hr : 𝟘 < r)
-      → ∫∈ (Set.Ioi 𝟘) (λ (t : ℝ). t ^ (a - 𝟙) * exp (- (r * t))) ≡ (𝟙 / r) ^ a * gamma a
-  unfolding Complex.mul DFunLike.coe
-  integral-rpow-mul-exp-neg-mul-Ioi {a} {r} ha hr = Complex.of_real_inj.0 (
-      sym integral-of_real
-      ∙ set_integral_congr_fun MeasurableSet.ioi (EqOn.fold λ t ht. q t (Set.mem-Ioi.0 ht))
-      ∙ Complex.integral-cpow-mul-exp-neg-mul-Ioi ha hr
-      ∙ e2)
+  -- Relation between Beta integral and Gamma function.
+  pub gamma-mul-gamma-eq-beta_integral : {s t : ℂ} (hs : 𝟘 < s.re) (ht : 𝟘 < t.re)
+      → gamma s * gamma t ≡ gamma (s + t) * beta_integral s t
+  unfolding gamma_integral
+  gamma-mul-gamma-eq-beta_integral {s} {t} hs ht =
+      let a = IsScalarTower.complex_to_real in
+      let c = SMulCommClass.complex_to_real in
+      let n = NormMulClass.to_norm_smul_class in
+      rw (gamma-eq-integral hs, gamma-eq-integral ht, gamma-eq-integral hst)
+        (sym (
+            ContinuousLinearMap.mul_apply' ℝ ℂ ⦃st𝕜 = a⦄ ⦃sc𝕜 = c⦄ (gamma_integral s)
+              (gamma_integral t))
+          ∙ sym (
+              integral-pos_convolution (gamma_integral_convergent hs) (gamma_integral_convergent ht)
+                (ContinuousLinearMap.mul ℝ ℂ ⦃st𝕜 = a⦄ ⦃sc𝕜 = c⦄))
+          ∙ set_integral_congr_fun MeasurableSet.ioi (
+              EqOn.fold λ x hx.
+                interval_integral-integral_congr (
+                  EqOn.fold
+                    λ y _. ContinuousLinearMap.mul_apply' ℝ ℂ ⦃st𝕜 = a⦄ ⦃sc𝕜 = c⦄ _ _ ∙ Q x y)
+                ∙ interval_integral-integral-smul ⦃nsm𝕜E = n⦄ ⦃sc𝕜 = c⦄ (↑ℂ (Real.exp (- x)))
+                    (λ y. ↑ℂ y ^ (s - 𝟙) * (↑ℂ x - ↑ℂ y) ^ (t - 𝟙))
+                ∙ ap (↑ℂ Real.exp (- x) •◌) (beta_integral_scaled s t (Set.mem-Ioi.0 hx))
+                ∙ smul-eq-mul _ _
+                ∙ rr _ _ _
+                ∙ sym (smul-eq-mul _ _))
+          ∙ integral-smul ⦃nsm𝕜G = n⦄ ⦃sc𝕜 = c⦄ (beta_integral s t)
+              (λ x. ↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s + t - 𝟙))
+          ∙ smul-eq-mul _ _
+          ∙ mul_comm _ _)
     where
-      q : (t : ℝ)
-          → 𝟘 < t
-          → ↑ℂ (t ^ (a - 𝟙) * exp (- (r * t))) ≡ ↑ℂ t ^ (↑ℂ a - 𝟙) * Complex.exp (- (↑ℂ r * ↑ℂ t))
-      q t ht =
-          Complex.of_real-mul (t ^ (a - 𝟙)) (exp (- (r * t)))
-          ∙ ap₂ (λ x y. x * y)
-              (Complex.of_real-cpow (le_of_lt ht) (a - 𝟙)
-                ∙ ap (λ z. ↑ℂ t ^ z)
-                    (Complex.of_real-sub a 𝟙 ∙ ap (λ z. ↑ℂ a - z) Complex.of_real-one))
-              (Complex.of_real-exp (- (r * t))
-                ∙ ap Complex.exp
-                    (Complex.of_real-neg (r * t) ∙ ap (λ z. - z) (Complex.of_real-mul r t)))
+      hst : 𝟘 < (s + t).re
+      hst = rw (add-re s t) (add-pos' hs ht)
 
-      h1 : 𝟘 ≤ 𝟙 / r
-      h1 = subst (λ z. 𝟘 ≤ z) (sym (one-div r)) (le_of_lt (inv-pos.1 hr))
+      E : (x y : ℝ) → ↑ℂ (Real.exp (- y)) * ↑ℂ (Real.exp (- (x - y))) ≡ ↑ℂ Real.exp (- x)
+      E x y =
+          rw (of_real-exp (- y), of_real-exp (- (x - y)), of_real-exp (- x),
+              ← exp-add (↑ℂ (- y)) (↑ℂ (- (x - y))))
+            (ap exp (
+              rw (of_real-neg y, of_real-neg (x - y), of_real-neg x, of_real-sub x y)
+                (by_ring (reify terms) tt)))
 
-      e2 : (𝟙 / ↑ℂ r) ^ ↑ℂ a * Complex.gamma (↑ℂ a) ≡ ↑ℂ ((𝟙 / r) ^ a * gamma a)
-      e2 = sym (
-          Complex.of_real-mul ((𝟙 / r) ^ a) (gamma a)
-          ∙ ap₂ (λ x y. x * y)
-              (Complex.of_real-cpow h1 a
-                ∙ ap (λ z. z ^ ↑ℂ a)
-                    (Complex.of_real-div 𝟙 r ∙ ap (λ z. z / ↑ℂ r) Complex.of_real-one))
-              (sym (Complex.gamma-of_real a)))
+      Q : (x y : ℝ)
+          → ↑ℂ (Real.exp (- y))
+              * ↑ℂ y ^ (s - 𝟙)
+              * (↑ℂ (Real.exp (- (x - y))) * ↑ℂ (x - y) ^ (t - 𝟙))
+            ≡ ↑ℂ (Real.exp (- x)) • (↑ℂ y ^ (s - 𝟙) * (↑ℂ x - ↑ℂ y) ^ (t - 𝟙))
+      Q x y =
+          rw (smul-eq-mul (↑ℂ (Real.exp (- x))) (↑ℂ y ^ (s - 𝟙) * (↑ℂ x - ↑ℂ y) ^ (t - 𝟙)),
+              of_real-sub x y, ← E x y)
+            (by_ring (reify terms) tt)
 
-  -- The Gamma function does not vanish on `ℝ` (except at non-positive integers, where the function
+      rr : (a b c : ℂ) → a * (b * c) ≡ c * (a * b)
+      rr a b c = by_ring (reify terms) tt
+
+  -- Recurrence formula for the Beta function.
+  pub beta_integral_recurrence : {u v : ℂ} (hu : 𝟘 < u.re) (hv : 𝟘 < v.re)
+      → u * beta_integral u (v + 𝟙) ≡ v * beta_integral (u + 𝟙) v
+  unfolding beta_integral mul slit_plane DFunLike.coe Int.computes Set Set.Icc Set.Ioo Set.Unwrapᵖ
+      ◌∈ᵖ◌
+  beta_integral_recurrence {u} {v} hu hv =
+      ap (u *◌)
+        (ap (λ w. ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ w) (add-sub_cancel_right v 𝟙))
+      ∙ sub-eq-zero.0 key
+      ∙ ap (v *◌) (
+          ap (λ w. ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ x. ↑ℂ x ^ w * (𝟙 - ↑ℂ x) ^ (v - 𝟙))
+            (sym (add-sub_cancel_right u 𝟙)))
+    where
+      pos1 : (z : ℂ) → 𝟘 < z.re → 𝟘 < (z + 𝟙).re
+      pos1 z h = rw (add-re z 𝟙, one-re) (add-pos' h (zero-lt-one ⦃h = NeZero.one⦄))
+
+      nz : (z : ℂ) → 𝟘 < z.re → z ≢ 𝟘
+      nz z h e = not-lt.1 (le_refl 𝟘) (rw zero-re at (rw e at h))
+
+      J1 : IntervalIntegrable (λ x. u * (↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ v)) volume 𝟘 𝟙
+      J1 =
+          IntervalIntegrable.const-mul
+            (subst (λ w. IntervalIntegrable (λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ w) volume 𝟘 𝟙)
+              (add-sub_cancel_right v 𝟙) (beta_integral_convergent hu (pos1 v hv)))
+            u
+
+      J2 : IntervalIntegrable (λ x. v * (↑ℂ x ^ u * (𝟙 - ↑ℂ x) ^ (v - 𝟙))) volume 𝟘 𝟙
+      J2 =
+          IntervalIntegrable.const-mul
+            (subst (λ w. IntervalIntegrable (λ x. ↑ℂ x ^ w * (𝟙 - ↑ℂ x) ^ (v - 𝟙)) volume 𝟘 𝟙)
+              (add-sub_cancel_right u 𝟙) (beta_integral_convergent (pos1 u hu) hv))
+            v
+
+      icc : (x : ℝ) → x ∈ Set.Icc {α = ℝ} 𝟘 𝟙 → (𝟘 ≤ x) × (x ≤ 𝟙)
+      icc x hx = let h : El (𝟘 ≤ᵖ x ∧ᵖ x ≤ᵖ 𝟙) = hx in (h ⬝₀, h ⬝₁)
+
+      ioo : (x : ℝ) → x ∈ Set.Ioo {α = ℝ} 𝟘 𝟙 → (𝟘 < x) × (x < 𝟙)
+      ioo x hx = let h : El (𝟘 <ᵖ x ∧ᵖ x <ᵖ 𝟙) = hx in (h ⬝₀, h ⬝₁)
+
+      slit : (z : ℂ) → 𝟘 < z.re → z ∈ slit_plane
+      slit z h = in_left h
+
+      lt1 : (x : ℝ) → x < 𝟙 → 𝟘 < 𝟙 - x
+      lt1 x h =
+          lt_of_le_of_ne (sub_nonneg.1 (le_of_lt h))
+            λ e. not-lt.1 (le_refl x) (subst (λ y. x < y) (sub-eq-zero.0 (sym e)) h)
+
+      hc : ContinuousOn (λ x. ↑ℂ x ^ u * (𝟙 - ↑ℂ x) ^ v) (Set.Icc {α = ℝ} 𝟘 𝟙)
+      hc =
+          ContinuousOn.mul
+            (ContinuousOn.of_forall_ContinuousAt λ x hx.
+              ContinuousAt.comp (ContinuousAt-cpow-const_of_re-pos (or_inl (icc x hx).0) hu)
+                (Continuous.continuous_at Continuous-of_real))
+            (ContinuousOn.of_forall_ContinuousAt λ x hx.
+              ContinuousAt.comp
+                (ContinuousAt-cpow-const_of_re-pos
+                  (or_inl (rw (sub-re 𝟙 (↑ℂ x), one-re) (sub_nonneg.1 (icc x hx).1))) hv)
+                (ContinuousAt.fun-sub ContinuousAt.const
+                  (Continuous.continuous_at Continuous-of_real)))
+
+      ring_v : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (w a o : R)
+          → w * a * o * - o ≡ - w * a * (o * o)
+      ring_v w a o = by_ring (reify terms) tt
+
+      ring_d : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p q a b c d : R)
+          → p * a * b + c * (- q * d) ≡ p * (a * b) + - (q * (c * d))
+      ring_d p q a b c d = by_ring (reify terms) tt
+
+      hF0 : ↑ℂ 𝟘 ^ u * (𝟙 - ↑ℂ 𝟘) ^ v ≡ 𝟘
+      hF0 = mul-eq-zero.1 (or_inl ((cpow-eq-zero_iff (↑ℂ 𝟘) u).1 (of_real-zero, nz u hu)))
+
+      hF1 : ↑ℂ 𝟙 ^ u * (𝟙 - ↑ℂ 𝟙) ^ v ≡ 𝟘
+      hF1 = mul-eq-zero.1 (or_inr
+            ((cpow-eq-zero_iff (𝟙 - ↑ℂ 𝟙) v).1 (rw of_real-one (sub_self 𝟙), nz v hv)))
+
+      hder : (x : ℝ)
+          → x ∈ Set.Ioo {α = ℝ} 𝟘 𝟙
+          → HasDerivAt
+              (λ y. ↑ℂ y ^ u * (𝟙 - ↑ℂ y) ^ v)
+              (u * (↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ v) - v * (↑ℂ x ^ u * (𝟙 - ↑ℂ x) ^ (v - 𝟙)))
+              x
+      hder x hx =
+          subst (λ D. HasDerivAt (λ y. ↑ℂ y ^ u * (𝟙 - ↑ℂ y) ^ v) D x)
+            (ring_d u v (↑ℂ x ^ (u - 𝟙)) ((𝟙 - ↑ℂ x) ^ v) (↑ℂ x ^ u) ((𝟙 - ↑ℂ x) ^ (v - 𝟙))
+              ∙ sym (sub-eq-add-neg _ _))
+            (HasDerivAt.comp-of_real (
+              HasDerivAt.mul
+                (subst (λ d. HasDerivAt (λ y. y ^ u) d (↑ℂ x)) (mul-one (u * ↑ℂ x ^ (u - 𝟙)))
+                  (HasDerivAt.cpow-const (HasDerivAt.id (↑ℂ x)) (slit (↑ℂ x) (ioo x hx).0)))
+                (subst (λ d. HasDerivAt (λ y. (𝟙 - y) ^ v) d (↑ℂ x))
+                  (ring_v v ((𝟙 - ↑ℂ x) ^ (v - 𝟙)) 𝟙
+                    ∙ ap (- v * (𝟙 - ↑ℂ x) ^ (v - 𝟙) *◌) (mul-one 𝟙)
+                    ∙ mul-one _)
+                  (HasDerivAt.comp (↑ℂ x)
+                    (HasDerivAt.cpow-const (HasDerivAt.id (𝟙 - ↑ℂ x))
+                      (slit (𝟙 - ↑ℂ x) (rw (sub-re 𝟙 (↑ℂ x), one-re) (lt1 x (ioo x hx).1))))
+                    (HasDerivAt.const-sub 𝟙 (HasDerivAt.id (↑ℂ x)))))))
+
+      key :
+          u * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ x. ↑ℂ x ^ (u - 𝟙) * (𝟙 - ↑ℂ x) ^ v)
+            - v * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ x. ↑ℂ x ^ u * (𝟙 - ↑ℂ x) ^ (v - 𝟙))
+          ≡ 𝟘
+      key =
+          ap₂ ◌-◌ (sym (interval_integral-integral-const-mul u _))
+            (sym (interval_integral-integral-const-mul v _))
+          ∙ sym (interval_integral-integral-sub J1 J2)
+          ∙ interval_integral-integral-eq-sub_of_HasDerivAt_of_le zero-le-one hc hder
+              (IntervalIntegrable.sub J1 J2)
+          ∙ ap₂ ◌-◌ hF1 hF0
+          ∙ sub-zero 𝟘
+
+  -- Explicit formula for the Beta function when second argument is a positive integer.
+  pub beta_integral-eval-Nat-add-one_right : {u : ℂ} (hu : 𝟘 < u.re) (n : ℕ)
+      → beta_integral u (ℕ↑ n + 𝟙) ≡ ℕ↑ (n !) / ∏∈ (Finset.range (n + 1)) λ j. u + ℕ↑ j
+  unfolding Finset.range List.range List.range-loop Multiset.cons Multiset.of_list Multiset.range
+      Multiset.zero
+  beta_integral-eval-Nat-add-one_right {u} hu zero =
+      ap (beta_integral u) (ap (◌+ 𝟙) Nat.cast-zero ∙ zero-add 𝟙)
+      ∙ beta_integral-eval-one_right hu
+      ∙ ap₂ ◌/◌ (sym (ap Nat.cast Nat.factorial-zero ∙ Nat.cast-one))
+          (sym (Finset.prod-singleton (λ j. u + ℕ↑ j) 0 ∙ ap (u +◌) Nat.cast-zero ∙ add-zero u))
+  beta_integral-eval-Nat-add-one_right {u} hu (suc n) =
+      e1
+      ∙ ap (λ w. ℕ↑ (suc n) * beta_integral (u + 𝟙) w / u) (Nat.cast-succ n)
+      ∙ ap (λ w. ℕ↑ (suc n) * w / u) (beta_integral-eval-Nat-add-one_right {u = u + 𝟙} hu' n)
+      ∙ ap (◌/ u) (sym (mul-div_assoc _ _ _))
+      ∙ div-div _ _ u
+      ∙ sym e5
+    where
+      hv : 𝟘 < (ℕ↑ {R = ℂ} (suc n)).re
+      hv =
+          subst (λ z. 𝟘 < z.re) (of_real-nat_cast (suc n))
+            ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (Nat.succ-pos n))
+
+      hu0 : u ≢ 𝟘
+      hu0 e = not-lt.1 (le_refl 𝟘) (rw (e, zero-re) at hu)
+
+      hu' : 𝟘 < (u + 𝟙).re
+      hu' =
+          rw (add-re u 𝟙, one-re)
+            (add-pos' hu (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl))
+
+      e1 : beta_integral u (ℕ↑ (suc n) + 𝟙) ≡ ℕ↑ (suc n) * beta_integral (u + 𝟙) (ℕ↑ (suc n)) / u
+      e1 =
+          (eq-div_iff hu0).1
+            (mul_comm (beta_integral u (ℕ↑ (suc n) + 𝟙)) u ∙ beta_integral_recurrence hu hv)
+
+      ar : (c : ℂ) → u + (c + 𝟙) ≡ u + 𝟙 + c
+      ar c = by_ring (reify terms) tt
+
+      e5 :
+          ℕ↑ (Nat.factorial (suc n)) / ∏∈ (Finset.range (suc n + 1)) (λ j. u + ℕ↑ j)
+          ≡ ℕ↑ (suc n) * ℕ↑ (Nat.factorial n) / ((∏∈ (Finset.range (n + 1)) λ j. u + 𝟙 + ℕ↑ j) * u)
+      e5 = ap₂ ◌/◌ (ap Nat.cast (Nat.factorial-succ n) ∙ Nat.cast-mul (suc n) (Nat.factorial n)) (
+          Finset.prod-range-succ' (λ j. u + ℕ↑ j) (suc n)
+          ∙ ap₂ ◌*◌
+              (ap (Finset.prod (Finset.range (suc n)))
+                (fun_ext λ k. ap (u +◌) (Nat.cast-succ k) ∙ ar (ℕ↑ k)))
+              (ap (u +◌) Nat.cast-zero ∙ add-zero u))
+
+  -- ## The Euler limit formula
+
+  -- The sequence with `n`-th term n ^ s * n! / (s * (s + 1) * ... * (s + n)), for complex `s`. We
+  -- will show that this tends to Γ(s) as n → ∞.
+  unfoldable pub gamma_seq : (s : ℂ) (n : ℕ) → ℂ
+  gamma_seq s n = ℕ↑ n ^ s * ℕ↑ (n !) / ∏∈ (Finset.range (n + 1)) λ j. s + ℕ↑ j
+
+  pub gamma_seq-eq-beta_integral_of_re-pos :
+      {s : ℂ} (hs : 𝟘 < s.re) (n : ℕ) → gamma_seq s n ≡ ℕ↑ n ^ s * beta_integral s (ℕ↑ n + 𝟙)
+  unfolding gamma_seq
+  gamma_seq-eq-beta_integral_of_re-pos hs n =
+      rw (beta_integral-eval-Nat-add-one_right hs n, ← mul-div_assoc {G = ℂ})
+
+  pub gamma_seq-add-one_left :
+      (s : ℂ) {n : ℕ} (hn : n ≢ 0) → gamma_seq (s + 𝟙) n / s ≡ ℕ↑ n / (ℕ↑ n + 𝟙 + s) * gamma_seq s n
+  unfolding gamma_seq
+  gamma_seq-add-one_left s {n} hn =
+      let G : (r : ℂ)
+          → gamma_seq r n ≡ ℕ↑ n ^ r * ℕ↑ (n !) / ∏∈ (Finset.range (n + 1)) (λ j. r + ℕ↑ j) =
+        λ _. refl in
+      let e : ∏∈ (Finset.range n) (λ k. s + ℕ↑ (k + 1)) ≡ ∏∈ (Finset.range n) (λ x. s + 𝟙 + ℕ↑ x) =
+        Finset.prod_congr refl λ _ _. by_ring (reify terms) tt in
+      let c : ℕ↑ {R = ℂ} n ^ (s + 𝟙) ≡ ℕ↑ n * ℕ↑ n ^ s =
+        rw
+          (cpow-add _ _ ((Nat.cast-ne-zero {R = ℂ}).1 hn), cpow-one, mul_comm (ℕ↑ {R = ℂ} n ^ s)) in
+      let q : s + 𝟙 + ℕ↑ {R = ℂ} n ≡ ℕ↑ n + 𝟙 + s = by_ring (reify terms) tt in
+      rw (G (s + 𝟙), G s, Finset.prod-range-succ (λ j. s + 𝟙 + ℕ↑ j) n,
+          Finset.prod-range-succ' (λ j. s + ℕ↑ j) n, e, c, q, Nat.cast-zero {R = ℂ}, add-zero s,
+          div-div {α = ℂ} _, div-mul-div_comm {α = ℂ} _)
+        (ap₂ ◌/◌ (by_ring (reify terms) tt) (by_ring (reify terms) tt))
+
+  pub gamma_seq-eq_approx_gamma-integral : {s : ℂ} (hs : 𝟘 < s.re) {n : ℕ} (hn : n ≢ 0)
+      → gamma_seq s n ≡ ∫⟨ 𝟘 ⋯ ℕ↑ n ⟩ λ x. ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙)
+  unfolding beta_integral mul DFunLike.coe
+  gamma_seq-eq_approx_gamma-integral {s} hs {n} hn =
+      gamma_seq-eq-beta_integral_of_re-pos hs n
+      ∙ sym (SM (ℕ↑ n ^ s) λ x. ↑ℂ x ^ (s - 𝟙) * (𝟙 - ↑ℂ x) ^ (ℕ↑ {R = ℂ} n + 𝟙 - 𝟙))
+      ∙ interval_integral-integral_of_le zero-le-one
+      ∙ set_integral_congr_fun MeasurableSet.ioc (EqOn.fold pt)
+      ∙ sym (interval_integral-integral_of_le zero-le-one)
+      ∙ SM (ℕ↑ n) _
+      ∙ sym R
+    where
+      hN : ℕ↑ {R = ℝ} n ≢ 𝟘
+      hN = Nat.cast-ne-zero.1 hn
+
+      A : ℕ↑ {R = ℂ} n ^ s ≡ ℕ↑ n ^ (s - 𝟙) * ℕ↑ n
+      A =
+          ap (λ z. ℕ↑ n ^ z) (sym (sub-add_cancel s 𝟙))
+          ∙ cpow-add (s - 𝟙) 𝟙 (Nat.cast-ne-zero.1 hn)
+          ∙ ap (λ z. ℕ↑ n ^ (s - 𝟙) * z) (cpow-one _)
+
+      B : (x : ℝ) → 𝟘 < x → ↑ℂ (x * ℕ↑ n) ^ (s - 𝟙) ≡ ↑ℂ x ^ (s - 𝟙) * ℕ↑ n ^ (s - 𝟙)
+      B x h = rw (of_real-mul x (ℕ↑ n),
+          mul-cpow-of_real_nonneg (le_of_lt h) (le_of_lt (Nat.cast-pos.1 (Nat.pos_of_ne-zero hn)))
+            (s - 𝟙),
+          of_real-nat_cast n)
+
+      C : (x : ℝ) → (𝟙 - ↑ℂ x) ^ (ℕ↑ {R = ℂ} n + 𝟙 - 𝟙) ≡ ↑ℂ ((𝟙 - x) ^ n)
+      C x = rw (add-sub_cancel_right (ℕ↑ {R = ℂ} n) 𝟙, cpow-nat_cast (𝟙 - ↑ℂ x) n,
+          of_real-pow (𝟙 - x) n, of_real-sub 𝟙 x, of_real-one)
+
+      E' : {R : Type 0} ⦃cR : Coded R⦄ ⦃r : CommRing R⦄ (a b c d : R)
+          → a * d * (b * c) ≡ d * (c * (b * a))
+      E' a b c d = by_ring (reify terms) tt
+
+      pt : (x : ℝ)
+          → x ∈ Set.Ioc {α = ℝ} 𝟘 𝟙
+          → ℕ↑ {R = ℂ} n ^ s • (↑ℂ x ^ (s - 𝟙) * (𝟙 - ↑ℂ x) ^ (ℕ↑ {R = ℂ} n + 𝟙 - 𝟙))
+            ≡ ℕ↑ {R = ℂ} n • (↑ℂ ((𝟙 - x) ^ n) * ↑ℂ (x * ℕ↑ n) ^ (s - 𝟙))
+      pt x hx =
+          smul-eq-mul _ _
+          ∙ ap₂ (λ a b. a * (↑ℂ x ^ (s - 𝟙) * b)) A (C x)
+          ∙ E' (ℕ↑ n ^ (s - 𝟙)) (↑ℂ x ^ (s - 𝟙)) (↑ℂ ((𝟙 - x) ^ n)) (ℕ↑ n)
+          ∙ sym (ap (λ b. ℕ↑ n * (↑ℂ ((𝟙 - x) ^ n) * b)) (B x (Set.mem-Ioc.0 hx).0))
+          ∙ sym (smul-eq-mul _ _)
+
+      SM : (c : ℂ) (f : ℝ → ℂ) → ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ x. c • f x) ≡ c * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ f
+      SM c f =
+          interval_integral-integral-smul {E = ℂ} ⦃nsm𝕜E = NormedSpace.to_norm_smul_class⦄ c f
+          ∙ smul-eq-mul c (∫⟨ 𝟘 ⋯ 𝟙 ⟩ f)
+
+      R :
+          ∫⟨ 𝟘 ⋯ ℕ↑ n ⟩ (λ x. ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙))
+          ≡ ℕ↑ n * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ x. ↑ℂ ((𝟙 - x) ^ n) * ↑ℂ (x * ℕ↑ n) ^ (s - 𝟙)
+      R =
+          ap (λ g. ∫⟨ 𝟘 ⋯ ℕ↑ n ⟩ g)
+            (fun_ext
+              λ x. ap (λ z. ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ z ^ (s - 𝟙)) (sym (div-mul_cancel₀ x hN)))
+          ∙ interval_integral-integral-comp-div (λ y. ↑ℂ ((𝟙 - y) ^ n) * ↑ℂ (y * ℕ↑ n) ^ (s - 𝟙)) hN
+          ∙ Real-smul
+          ∙ ap₂ (λ c I. c * I) (of_real-nat_cast n)
+              (ap₂ (λ a b. ∫⟨ a ⋯ b ⟩ λ y. ↑ℂ ((𝟙 - y) ^ n) * ↑ℂ (y * ℕ↑ n) ^ (s - 𝟙))
+                (zero-div (ℕ↑ n)) (div_self hN))
+
+  -- The main technical lemma for `Complex.gamma_seq-Tendsto-gamma`, expressing the integral
+  -- defining the Gamma function for `𝟘 < s.re` as the limit of a sequence of integrals over finite
+  -- intervals.
+  pub approx_gamma-integral-Tendsto-gamma-integral : {s : ℂ} (hs : 𝟘 < s.re)
+      → Tendsto
+          (λ (n : ℕ). ∫⟨ 𝟘 ⋯ ℕ↑ n ⟩ λ x. ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙))
+          at_top
+          (𝓝 (gamma s))
+  unfolding gamma_integral IntegrableOnᵖ
+  approx_gamma-integral-Tendsto-gamma-integral {s} hs =
+      subst (λ F. Tendsto F at_top (𝓝 (gamma s))) (sym e)
+        (subst
+          (λ c.
+            Tendsto
+              (λ (n : ℕ).
+                ∫∂ (Measure.restrict volume (Set.Ioi 𝟘))
+                  (Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)))
+              at_top (𝓝 c))
+          (sym (gamma-eq-integral hs)) T)
+    where
+      cp : - 𝟙 < (s - 𝟙).re
+      cp =
+          subst (λ (x : ℝ). - 𝟙 < x) (sym (sub-re s 𝟙 ∙ ap (λ (w : ℝ). s.re - w) one-re))
+            (subst (λ (x : ℝ). x < s.re - 𝟙) (zero-sub 𝟙) ((sub-lt-sub_iff_right 𝟙).1 hs))
+
+      ii : (n : ℕ)
+          → IntervalIntegrable (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)) volume 𝟘 (ℕ↑ n)
+      ii n = IntervalIntegrable.ContinuousOn-mul (interval_integral-IntervalIntegrable-cpow' cp) (
+          Continuous.comp-ContinuousOn' Continuous-of_real (
+            Continuous.comp-ContinuousOn' (Continuous.fun-pow Continuous.id' n) (
+              ContinuousOn.fun-sub ContinuousOn.const
+                (Continuous.continuous_on (Continuous.div-const Continuous.id' (ℕ↑ n))))))
+
+      io : (n : ℕ)
+          → Integrable
+              (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙))
+              (Measure.restrict (Measure.restrict volume (Set.Ioi 𝟘)) (Set.Ioc 𝟘 (ℕ↑ n)))
+      io n =
+          subst (Integrable λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙))
+            (sym (Measure.restrict-restrict_of_subset Set.Ioc.subset-Ioi_self))
+            ((IntervalIntegrable.iff_IntegrableOn-Ioc_of_le (Nat.cast_nonneg' n)).0 (ii n))
+
+      f_ible : (n : ℕ)
+          → Integrable
+              (Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙))
+              (Measure.restrict volume (Set.Ioi 𝟘))
+      f_ible n = (Integrable.indicator_iff MeasurableSet.ioc).1 (io n)
+
+      t : (x : ℝ) → Tendsto (λ (n : ℕ). (𝟙 - x / ℕ↑ n) ^ n) at_top (𝓝 Real.exp (- x))
+      t x =
+          subst (λ F. Tendsto F at_top (𝓝 (Real.exp (- x))))
+            (fun_ext λ (n : ℕ).
+              ap (λ z. z ^ n) (ap (𝟙 +◌) (neg-div (ℕ↑ n) x) ∙ sym (sub-eq-add-neg 𝟙 (x / ℕ↑ n))))
+            (Real.Tendsto-one-add-div-pow-exp (- x))
+
+      lim : (x : ℝ)
+          → Tendsto
+              (λ (n : ℕ). ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙))
+              at_top
+              (𝓝 (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)))
+      lim x =
+          subst (λ F. Tendsto F at_top (𝓝 (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙))))
+            (fun_ext λ (n : ℕ). mul_comm (↑ℂ x ^ (s - 𝟙)) (↑ℂ ((𝟙 - x / ℕ↑ n) ^ n)))
+            (subst (λ z. Tendsto (λ (n : ℕ). ↑ℂ x ^ (s - 𝟙) * ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n)) at_top (𝓝 z))
+              (mul_comm (↑ℂ x ^ (s - 𝟙)) (↑ℂ (Real.exp (- x))))
+              (Tendsto.const-mul (↑ℂ x ^ (s - 𝟙))
+                (Tendsto.comp (Continuous.tendsto Continuous-of_real (Real.exp (- x))) (t x))))
+
+      ev' : (x : ℝ)
+          → x ∈ Set.Ioi {α = ℝ} 𝟘
+          → (n : ℕ) → ⌈ x ⌉₊ ≤ n
+          → ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙)
+            ≡ Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)) x
+      ev' x hx n hn =
+          sym (Set.indicator_of_mem (Set.mem-Ioc.1 (Set.mem-Ioi.0 hx, Nat.ceil-le.0 hn)) _)
+
+      ev : (x : ℝ)
+          → x ∈ Set.Ioi {α = ℝ} 𝟘
+          → (λ (n : ℕ). ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙)) =ᶠ⟨ at_top ⟩ λ n.
+              Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)) x
+      ev x hx =
+          unfold EventuallyEqᵖ Eventuallyᵖ in
+          Filter.mp_mem (Eventually.ge-at_top ⌈ x ⌉₊)
+            (Filter.univ-mem' λ n. unfold Set ◌∈ᵖ◌ in enc (ev' x hx n))
+
+      f_tends : (x : ℝ)
+          → x ∈ Set.Ioi {α = ℝ} 𝟘
+          → Tendsto
+              (λ (n : ℕ).
+                Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)) x)
+              at_top
+              (𝓝 (↑ℂ (Real.exp (- x)) * ↑ℂ x ^ (s - 𝟙)))
+      f_tends x hx = Tendsto.congr' (ev x hx) (lim x)
+
+      bd : (n : ℕ) (x : ℝ)
+          → x ∈ Set.Ioi {α = ℝ} 𝟘
+          → ‖ Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) (λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)) x ‖
+            ≤ Real.exp (- x) * x ^ (s.re - 𝟙)
+      bd n x hx =
+          or_elim (lt-or-ge (ℕ↑ n) x)
+            (λ h.
+              subst (λ (z : ℝ). z ≤ Real.exp (- x) * x ^ (s.re - 𝟙))
+                (sym (
+                  ap (λ (w : ℂ). ‖ w ‖) (Set.indicator_of_not_mem (Set.not_mem-Ioc_of_gt h) _)
+                  ∙ norm-zero {E = ℂ}))
+                ((mul_nonneg_iff_right_nonneg_of_pos (Real.exp-pos (- x))).1
+                  (le_of_lt (Real.rpow-pos_of_pos (Set.mem-Ioi.0 hx) _))))
+            λ h.
+              subst (λ (z : ℝ). z ≤ Real.exp (- x) * x ^ (s.re - 𝟙))
+                (sym (
+                  ap (λ (w : ℂ). ‖ w ‖)
+                    (Set.indicator_of_mem (Set.mem-Ioc.1 (Set.mem-Ioi.0 hx, h)) _)
+                  ∙ norm-mul (↑ℂ ((𝟙 - x / ℕ↑ n) ^ n)) (↑ℂ x ^ (s - 𝟙))
+                  ∙ ap₂ (λ (a b : ℝ). a * b)
+                      (norm_of_nonneg
+                        (pow_nonneg (sub_nonneg.1 (div-le-one_of_le₀ h (Nat.cast_nonneg' n))) n))
+                      (norm-cpow-eq-rpow-re_of_pos (Set.mem-Ioi.0 hx) (s - 𝟙)
+                        ∙ ap (λ (r : ℝ). x ^ r) (sub-re s 𝟙 ∙ ap (λ (w : ℝ). s.re - w) one-re))))
+                (mul-le-mul_of_nonneg_right (Real.one-sub-div-pow-le-exp-neg h)
+                  (le_of_lt (Real.rpow-pos_of_pos (Set.mem-Ioi.0 hx) _)))
+
+      T :
+          Tendsto
+            (λ (n : ℕ).
+              ∫∂
+                (Measure.restrict volume (Set.Ioi 𝟘))
+                (Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙)))
+            at_top
+            (𝓝 (gamma_integral s))
+      T =
+          Tendsto.integral_of_dominated_convergence (λ x. Real.exp (- x) * x ^ (s.re - 𝟙))
+            (λ n. (Integrable.unfold (f_ible n)).0) (Real.gamma_integral-convergent hs)
+            (λ n. (ae-restrict_iff' MeasurableSet.ioi).1 (ae_of_all volume λ x. enc (bd n x)))
+            ((ae-restrict_iff' MeasurableSet.ioi).1 (ae_of_all volume λ x. enc (f_tends x)))
+
+      e :
+          ◌≡◌ {A = ℕ → ℂ}
+            (λ (n : ℕ). ∫⟨ 𝟘 ⋯ ℕ↑ n ⟩ λ x. ↑ℂ ((𝟙 - x / ℕ↑ n) ^ n) * ↑ℂ x ^ (s - 𝟙))
+            λ n.
+              ∫∂
+                (Measure.restrict volume (Set.Ioi 𝟘))
+                (Set.indicator (Set.Ioc 𝟘 (ℕ↑ n)) λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙))
+      e = fun_ext λ n.
+          interval_integral-integral_of_le (Nat.cast_nonneg' n)
+          ∙ sym (
+              integral-indicator MeasurableSet.ioc
+              ∙ ap (λ ν. ∫∂ ν λ y. ↑ℂ ((𝟙 - y / ℕ↑ n) ^ n) * ↑ℂ y ^ (s - 𝟙))
+                  (Measure.restrict-restrict_of_subset Set.Ioc.subset-Ioi_self))
+
+  -- Euler's limit formula for the complex Gamma function.
+  pub gamma_seq-Tendsto-gamma : (s : ℂ) → Tendsto (gamma_seq s) at_top (𝓝 (gamma s))
+  gamma_seq-Tendsto-gamma s = go ⌊ 𝟙 - s.re ⌋₊ s refl
+    where
+      am : AddLeftStrictMono ℝ
+      am = mathlib.Algebra.Order.Monoid.Unbundled.Defs.add_left_strict_mono_of_add_left_reflect_le ℝ
+
+      mz : (a b : ℂ) → b ≡ 𝟘 → a * b ≡ 𝟘
+      mz a b e = ap (a *◌) e ∙ mul-zero a
+
+      dz : (a b : ℂ) → b ≡ 𝟘 → a / b ≡ 𝟘
+      dz a b e = ap (a /◌) e ∙ div-zero a
+
+      gz : gamma_seq 𝟘 ≡ λ _. 𝟘
+      gz = fun_ext λ n.
+          unfold gamma_seq in
+          dz _ _ (Finset.prod-range-succ' (λ j. 𝟘 + ℕ↑ j) n ∙ mz _ _ (zero-add _ ∙ Nat.cast-zero))
+
+      ce : (m : ℕ) → ℕ↑ {R = ℝ} (suc m) ≡ ℕ↑ m + 𝟙
+      ce m = Nat.cast-add m 1 ∙ ap (ℕ↑ m +◌) Nat.cast-one
+
+      r1 : (a b : ℝ) → 𝟙 - a - (b + 𝟙) ≡ - a - b
+      r1 a b = by_ring (reify terms) tt
+
+      r2 : (a : ℝ) → 𝟙 - a - 𝟙 ≡ - a
+      r2 a = by_ring (reify terms) tt
+
+      r3 : (b : ℝ) → b + 𝟙 + 𝟙 - 𝟙 ≡ b + 𝟙
+      r3 b = by_ring (reify terms) tt
+
+      fl : (m : ℕ) (z : ℂ) → ⌊ 𝟙 - z.re ⌋₊ ≡ suc m → ⌊ 𝟙 - (z + 𝟙).re ⌋₊ ≡ m
+      fl m z h =
+          let hh = (Nat.floor-eq_iff' (Nat.succ-ne-zero m)).0 h in
+          let lo : ℕ↑ m ≤ - z.re = sub_nonneg.0 (
+            subst (λ (x : ℝ). 𝟘 ≤ x) (ap (λ (w : ℝ). 𝟙 - z.re - w) (ce m) ∙ r1 z.re (ℕ↑ m))
+              (sub_nonneg.1 hh.0)) in
+          subst (λ (x : ℝ). ⌊ x ⌋₊ ≡ m)
+            (sym (
+              ap (λ (w : ℝ). 𝟙 - w) (add-re z 𝟙 ∙ ap (z.re +◌) one-re)
+              ∙ sub-add_cancel_right 𝟙 z.re))
+            ((Nat.floor-eq_iff (le_trans (Nat.cast_nonneg' m) lo)).1 (lo,
+              subst (λ (x : ℝ). x < ℕ↑ m + 𝟙) (r2 z.re)
+                (subst (λ (y : ℝ). 𝟙 - z.re - 𝟙 < y) (ap (λ (w : ℝ). w + 𝟙 - 𝟙) (ce m) ∙ r3 (ℕ↑ m))
+                  ((sub-lt-sub_iff_right 𝟙).1 hh.1))))
+
+      glim : (z : ℂ) → Tendsto (λ (n : ℕ). ℕ↑ n / (ℕ↑ n + 𝟙 + z)) at_top (𝓝 𝟙)
+      glim z =
+          subst (λ F. Tendsto F at_top (𝓝 𝟙))
+            (fun_ext λ n. ap (ℕ↑ n /◌) (sym (add_assoc (ℕ↑ n) 𝟙 z)))
+            (Tendsto.nat_cast-div-add-at_top
+              ⦃csm𝕜 = NnRat.continuous_smul
+                ⦃csmR = IsBoundedSMul.continuous_smul
+                  ⦃bsmαβ = NormedSpace.to_is_bounded_smul {𝕜 = ℚ}
+                    ⦃n𝕜E = NormedAlgebra.to_normed_space ℂ⦄⦄⦄⦄
+              (𝟙 + z))
+
+      h3 : (z : ℂ)
+          → z ≢ 𝟘
+          → Tendsto (gamma_seq (z + 𝟙)) at_top (𝓝 (gamma (z + 𝟙)))
+          → Tendsto (λ (n : ℕ). gamma_seq z n * (ℕ↑ n / (ℕ↑ n + 𝟙 + z))) at_top (𝓝 (gamma z))
+      h3 z hz IH =
+          Tendsto.congr'
+            (unfold EventuallyEqᵖ in
+              Eventually.mono (Eventually.ne-at_top 0)
+                λ n hn. in_eq (gamma_seq-add-one_left z (λ e. out_not hn (in_eq e)) ∙ mul_comm _ _))
+            (rw (mul-div_cancel_left₀ (gamma z) hz) at
+              (Tendsto.div-const (rw (gamma-add-one z hz) at IH) z))
+
+      go : (m : ℕ) (z : ℂ) → ⌊ 𝟙 - z.re ⌋₊ ≡ m → Tendsto (gamma_seq z) at_top (𝓝 (gamma z))
+      go zero z h =
+          let hz = (sub-lt_self_iff ⦃alsmα = am⦄ 𝟙).0 (Nat.floor-eq-zero.0 h) in
+          Tendsto.congr'
+            (unfold EventuallyEqᵖ in
+              Eventually.mono (Eventually.ne-at_top 0) λ n hn.
+                in_eq (sym (gamma_seq-eq_approx_gamma-integral hz λ e. out_not hn (in_eq e))))
+            (approx_gamma-integral-Tendsto-gamma-integral hz)
+      go (suc m) z h =
+          or_elim (eq-or-ne z 𝟘)
+            (λ e.
+              subst (λ w. Tendsto (gamma_seq w) at_top (𝓝 (gamma w))) (sym e)
+                (rw (gamma-zero, gz) Tendsto.const-nhds))
+            λ hne.
+              (Tendsto.mul_iff_of_ne-zero (glim z) (one-ne-zero' ℂ ⦃h = NeZero.char_zero_one⦄)).0
+                (rw (mul-one (gamma z)) (h3 z hne (go m (z + 𝟙) (fl m z h))))
+
+  -- ## The reflection formula
+
+  pub gamma_seq-mul : (z : ℂ) {n : ℕ} (hn : n ≢ 0)
+      → gamma_seq z n * gamma_seq (𝟙 - z) n
+        ≡ ℕ↑ n / (ℕ↑ n + 𝟙 - z) * (𝟙 / (z * ∏∈ (Finset.range n) λ j. 𝟙 - z ^ₙ 2 / (ℕ↑ j + 𝟙) ^ₙ 2))
+  unfolding gamma_seq
+  gamma_seq-mul z {n} hn =
+      let hp : ℕ↑ n ^ z * ℕ↑ n ^ (𝟙 - z) ≡ ℕ↑ n =
+        rw (← cpow-add z (𝟙 - z) (Nat.cast-ne-zero.1 hn), add-sub_cancel, cpow-one) in
+      alg hp (Finset.prod-range-succ' (λ j. z + ℕ↑ j) n)
+        (Finset.prod-range-succ (λ j. 𝟙 - z + ℕ↑ j) n)
+        (sym Finset.prod-mul_distrib
+          ∙ Finset.prod_congr refl (λ k _.
+            ap (λ y. (z + y) * (𝟙 - z + ℕ↑ k)) (Nat.cast-succ k)
+            ∙ fac (ℕ↑ k) (rw (← Nat.cast-succ k) (Nat.cast-ne-zero.1 (Nat.succ-ne-zero k))))
+          ∙ Finset.prod-mul_distrib
+          ∙ ap₂ ◌*◌
+              (Finset.prod-pow _ 2 _
+                ∙ ap (λ x. x ^ₙ 2)
+                    (Finset.prod_congr refl (λ k _. sym (Nat.cast-succ k))
+                      ∙ sym (Nat.cast-prod (◌+ 1) _)
+                      ∙ ap ℕ↑ (Finset.prod-range-add-one-eq-factorial n)))
+              refl)
+        (Nat.cast-ne-zero.1 (ne_of_gt (Nat.factorial-pos n)))
+    where
+      fac : (c : ℂ)
+          → c + 𝟙 ≢ 𝟘
+          → (z + (c + 𝟙)) * (𝟙 - z + c) ≡ (c + 𝟙) ^ₙ 2 * (𝟙 - z ^ₙ 2 / (c + 𝟙) ^ₙ 2)
+      fac c hc =
+          rw (mul-sub {α = ℂ}, mul-one {M = ℂ}, ← mul-div_assoc, mul_comm ((c + 𝟙) ^ₙ 2),
+              mul-div_cancel_right₀ (z ^ₙ 2) (pow-ne-zero 2 hc))
+            (by_ring (reify terms) tt)
+
+      alg : {a b N F w G H Q P1 P2 : ℂ}
+          → a * b ≡ N
+          → P1 ≡ G * (w + ℕ↑ 0)
+          → P2 ≡ H * (𝟙 - w + N)
+          → G * H ≡ F ^ₙ 2 * Q
+          → F ≢ 𝟘
+          → a * F / P1 * (b * F / P2) ≡ N / (N + 𝟙 - w) * (𝟙 / (w * Q))
+      alg {a} {b} {N} {F} {w} {G} {H} {Q} hp e1 e2 hGH hF =
+          let n1 : a * F * (b * F) ≡ N * F ^ₙ 2 = rw (← hp) (by_ring (reify terms) tt) in
+          let d1 : G * w * (H * (𝟙 - w + N)) ≡ G * H * (w * (𝟙 - w + N)) =
+            by_ring (reify terms) tt in
+          let d2 : F ^ₙ 2 * Q * (w * (𝟙 - w + N)) ≡ Q * (w * (𝟙 - w + N)) * F ^ₙ 2 =
+            by_ring (reify terms) tt in
+          let r : Q * (w * (𝟙 - w + N)) ≡ (N + 𝟙 - w) * (w * Q) = by_ring (reify terms) tt in
+          rw (e1, Nat.cast-zero {R = ℂ}, add-zero w, e2,
+              div-mul-div_comm (a * F) (G * w) (b * F) (H * (𝟙 - w + N)), n1, d1, hGH, d2,
+              mul-div-mul_right N (Q * (w * (𝟙 - w + N))) (pow-ne-zero 2 hF),
+              mul-one-div (N / (N + 𝟙 - w)) (w * Q), div-div N (N + 𝟙 - w) (w * Q), r)
+            refl
+
+  -- Euler's reflection formula for the complex Gamma function.
+  pub gamma-mul-gamma-one-sub : (z : ℂ) → gamma z * gamma (𝟙 - z) ≡ ↑ℂ π / sin (↑ℂ π * z)
+  unfolding EventuallyEqᵖ
+  gamma-mul-gamma-one-sub z =
+      by_em (sin (↑ℂ π * z) ≡ 𝟘)
+        (λ hs.
+          rw (hs, div-zero)
+            (obtain (sin-eq-zero_iff.0 (rw (← sin-neg, ← mul-neg) at (neg-eq-zero.1 hs))) λ k hk.
+              or_elim (mul-eq-mul_right_iff.0 (rw (mul_comm (↑ℂ π)) at hk))
+                (λ e. rw (neg-eq_iff_eq-neg.0 e) (
+                  Int.rec {motive = λ k. gamma (- ℤ↑ k) * gamma (𝟙 - - ℤ↑ k) ≡ 𝟘}
+                    (λ n. rw (Int.of_nat-eq-nat_cast n, Int.cast-nat_cast n,
+                      gamma-neg-Nat-eq-zero n, zero-mul))
+                    (λ n. rw (Int.cast-neg_succ {R = ℂ} n, neg-neg {G = ℂ}, Nat.cast-add n 1,
+                      Nat.cast-one, add_comm {G = ℂ} (ℕ↑ n), sub-add_cancel_left,
+                      gamma-neg-Nat-eq-zero n, mul-zero))
+                    k))
+                λ e. absurd (pn e)))
+        λ hs.
+          Tendsto.nhds_unique
+            (Tendsto.mul (gamma_seq-Tendsto-gamma z) (gamma_seq-Tendsto-gamma (𝟙 - z)))
+            (Tendsto.congr'
+              (Eventually.mp (Eventually.ne-at_top 0)
+                (Eventually.of_forall λ n. in_all λ hn. in_eq (sym (gamma_seq-mul z (dec hn)))))
+              (rw (one-mul (↑ℂ π / sin (↑ℂ π * z))) at (
+                Tendsto.mul
+                  (simp (← add-sub_assoc {G = ℂ}) at (
+                    Tendsto.nat_cast-div-add-at_top
+                      ⦃csm𝕜 = NnRat.continuous_smul
+                        ⦃csmR = IsBoundedSMul.continuous_smul
+                          ⦃bsmαβ = NormedSpace.to_is_bounded_smul
+                            ⦃n𝕜E = NormedAlgebra.to_normed_space ℂ⦄⦄⦄⦄
+                      (𝟙 - z)))
+                  (t4 hs))))
+    where
+      pn : ↑ℂ π ≢ 𝟘
+      pn = of_real-ne-zero.1 Real.pi-ne-zero
+
+      t4 :
+          sin (↑ℂ π * z) ≢ 𝟘
+          → Tendsto
+              (λ n. 𝟙 / (z * ∏∈ (Finset.range n) λ j. 𝟙 - z ^ₙ 2 / (ℕ↑ j + 𝟙) ^ₙ 2))
+              at_top
+              (𝓝 (↑ℂ π / sin (↑ℂ π * z)))
+      t4 hs =
+          rw (← inv-div _ (↑ℂ π), ← one-div (_ / ↑ℂ π))
+            (Tendsto.div Tendsto.const-nhds
+              ((Tendsto.mul_iff_of_ne-zero Tendsto.const-nhds pn).0 (
+                rw (div-mul_cancel₀ _ pn) (
+                  subst (λ f. Tendsto f at_top (𝓝 (sin (↑ℂ π * z))))
+                    (fun_ext λ n. mul_assoc (↑ℂ π) z _ ∙ mul_comm (↑ℂ π) _)
+                    (Tendsto-euler_sin-prod z))))
+              (div-ne-zero hs pn))
+
+  -- The Gamma function does not vanish on `ℂ` (except at non-positive integers, where the function
   -- is mathematically undefined and we set it to `𝟘` by convention).
-  pub gamma-ne-zero : {s : ℝ} (hs : (m : ℕ) → s ≢ - ℕ↑ m) → gamma s ≢ 𝟘
-  unfolding Cut.one
-  gamma-ne-zero {s} hs = go (⌊ - s ⌋₊ + 1) s hs (aux ⌊ - s ⌋₊ (Nat.lt-floor-add-one (- s)))
-    where
-      aux : (n : ℕ) → - s < ℕ↑ n + 𝟙 → 𝟘 < ℕ↑ (n + 1) + s
-      aux n l =
-          let q : (- s - (ℕ↑ n + 𝟙)) + (ℕ↑ n + 𝟙 + s) < ℕ↑ n + 𝟙 + s =
-            Linarith.add-lt_of_neg_of_le (Linarith.sub-neg_of_lt l) (le_refl _) in
-          let e : (- s - (ℕ↑ n + 𝟙)) + (ℕ↑ n + 𝟙 + s) ≡ 𝟘 = by_ring (reify terms) tt in
-          rw (Nat.cast-add {R = ℝ} n 1, Nat.cast-one {R = ℝ}, Nat.cast-one {R = ℝ}) (rw e at q)
+  pub gamma-ne-zero : {s : ℂ} (hs : (m : ℕ) → s ≢ - ℕ↑ m) → gamma s ≢ 𝟘
+  gamma-ne-zero {s} hs =
+      by_em (s.im ≡ 𝟘)
+        (λ h_im.
+          let this : s ≡ ↑ℂ s.re = dec (
+            rw (let a : s ≡ᵖ ↑ℂ s.re ≡ ↑ℂ s.re + ↑ℂ s.im * I ≡ᵖ ↑ℂ s.re = rw re-add-im in a, h_im,
+                zero-mul I, add-zero {M = ℂ} _)
+              in_refl) in
+          rw (this, gamma-of_real)
+            (of_real-ne-zero.1 (
+              Real.gamma-ne-zero {s = s.re} λ n.
+                Contrapose.contrapose₄ (λ hs. rw (this, ← of_real-neg) (of_real_inj.1 hs)) (hs n))))
+        λ h_im.
+          let this : sin (↑ℂ π * s) ≢ 𝟘 = sin-ne-zero_iff.1 λ _.
+            ne_of_apply_ne (λ s. s.im)
+              (rw (im-of_real-mul, ← of_real-mul) (mul-ne-zero (ne_of_gt Real.pi-pos) h_im)) in
+          let A = div-ne-zero (of_real-ne-zero.1 (ne_of_gt Real.pi-pos)) this in
+          (simp (mul-ne-zero_iff {M₀ = ℂ} {a = _}) at (rw (← gamma-mul-gamma-one-sub) at A)).0
 
-      go : (n : ℕ) (t : ℝ) → ((m : ℕ) → t ≢ - ℕ↑ m) → 𝟘 < ℕ↑ n + t → gamma t ≢ 𝟘
-      go zero t h l = ne_of_gt (gamma-pos_of_pos
-            (rw (Nat.cast-zero {R = ℝ}, Tactic.Ring.add-pf-zero-add t) at l))
-      go (suc k) t h l =
-          let e : ℕ↑ (k + 1) + t ≡ ℕ↑ k + (t + 𝟙) =
-            rw (Nat.cast-add {R = ℝ} k 1, Nat.cast-one {R = ℝ}) (by_ring (reify terms) tt) in
-          let t0 : t ≢ 𝟘 = rw (Nat.cast-zero {R = ℝ}, neg-zero {G = ℝ}) at (h 0) in
-          (simp (mul-ne-zero_iff {M₀ = ℝ} {a = _}) at (
-            rw (gamma-add-one t0) at (
-              go k (t + 𝟙)
-                (λ m e1. h (1 + m) (
-                  (eq-sub_iff_add-eq {G = ℝ}).1 e1
-                  ∙ rw (Nat.cast-add {R = ℝ} 1 m, Nat.cast-one {R = ℝ}) (by_ring (reify terms) tt)))
-                (subst (λ x. 𝟘 < x) e l)))).1
-
-  pub gamma-eq-zero_iff : (s : ℝ) → gamma s ≡ 𝟘 ↔ ∃ λ (m : ℕ). s ≡ - ℕ↑ m
+  pub gamma-eq-zero_iff : (s : ℂ) → gamma s ≡ 𝟘 ↔ ∃ λ (m : ℕ). s ≡ - ℕ↑ m
   gamma-eq-zero_iff s = (λ h. suppose_not λ n. gamma-ne-zero (λ m e. n (∣ (m, e) ∣₁)) h,
       λ h. obtain h λ m e. rw e (gamma-neg-Nat-eq-zero m))
 
--- ── rulesets
-pub ruleset simps = (Complex.gamma_integral-one, Complex.gamma-one,
-    Complex.gamma-of_nat-eq-factorial, Complex.gamma-zero, Real.gamma-zero,
-    Real.gamma-of_nat-eq-factorial, Real.gamma-one)
+  -- A weaker, but easier-to-apply, version of `gamma-ne-zero`.
+  pub gamma-ne-zero_of_re-pos : {s : ℂ} (hs : 𝟘 < s.re) → gamma s ≢ 𝟘
+  gamma-ne-zero_of_re-pos {s} hs = gamma-ne-zero λ m e.
+      let e2 : s ≡ ↑ℂ (- ℕ↑ m) =
+        e ∙ sym (of_real-neg (ℕ↑ m) ∙ ap (λ x. - x) (of_real-nat_cast m)) in
+      let hs2 : 𝟘 < - ℕ↑ m = subst (λ z. 𝟘 < z.re) e2 hs in
+      not-le_of_gt hs2 (neg_nonpos.1 (Nat.cast_nonneg m))
+
+  -- The ascending Pochhammer symbol is given by the ratio of `Γ` functions.
+  pub gamma-add-Nat-div-gamma-eq : {n : ℕ} (z : ℂ) (hz : (k : ℕ) → z ≢ - ℕ↑ k)
+      → gamma (z + ℕ↑ n) / gamma z ≡ Polynomial.eval z (asc_pochhammer ℂ n)
+  gamma-add-Nat-div-gamma-eq {n = zero} z hz =
+      let h : 𝟙 ≡ Polynomial.eval z (asc_pochhammer ℂ 0) =
+        unfold asc_pochhammer in sym Polynomial.eval-one in
+      ap (λ x. gamma x / gamma z) (ap (λ x. z + x) Nat.cast-zero ∙ add-zero z)
+      ∙ div_self_eq-one₀.1 (λ e. obtain ((gamma-eq-zero_iff z).0 e) hz)
+      ∙ h
+  gamma-add-Nat-div-gamma-eq {n = suc n} z hz =
+      let ne : z + ℕ↑ n ≢ 𝟘 = λ e. hz n (ring_using (in_ring ℂ ⨾ e) (reify terms) found tt) in
+      let ev : Polynomial.eval z (asc_pochhammer ℂ (n + 1))
+          ≡ Polynomial.eval z (asc_pochhammer ℂ n) * (z + ℕ↑ n) =
+        rw (asc_pochhammer-succ_right ℂ n) (
+          Polynomial.eval-mul
+          ∙ ap₂ ◌*◌ refl
+              (Polynomial.eval-add ∙ ap₂ ◌+◌ Polynomial.eval-X Polynomial.eval-nat_cast)) in
+      rw (Nat.cast-succ {R = ℂ} n, ← add_assoc z (ℕ↑ n) 𝟙, gamma-add-one (z + ℕ↑ n) ne, ev,
+        ← gamma-add-Nat-div-gamma-eq {n = n} z hz, div-mul-eq-mul-div {α = ℂ},
+        mul_comm {G = ℂ} (z + ℕ↑ n))
+
+pub mod Real where
+  -- The sequence with `n`-th term n ^ s * n! / (s * (s + 1) * ... * (s + n)), for real `s`. We will
+  -- show that this tends to Γ(s) as n → ∞.
+  unfoldable pub gamma_seq : (s : ℝ) (n : ℕ) → ℝ
+  gamma_seq s n = ℕ↑ n ^ s * ℕ↑ (n !) / ∏∈ (Finset.range (n + 1)) λ j. s + ℕ↑ j
+
+  -- Euler's limit formula for the real Gamma function.
+  pub gamma_seq-Tendsto-gamma : (s : ℝ) → Tendsto (gamma_seq s) at_top (𝓝 (gamma s))
+  unfolding Complex.gamma_seq gamma_seq gamma
+  gamma_seq-Tendsto-gamma s =
+      let e : Complex.of_real ∘ gamma_seq s ≡ Complex.gamma_seq (↑ℂ s) = fun_ext λ n.
+        simp (Complex.of_real-div, Complex.of_real-mul, Complex.of_real-cpow (Nat.cast_nonneg n),
+            Complex.of_real-nat_cast, Complex.of_real-prod, Complex.of_real-add)
+          refl in
+      let h : Tendsto (Complex.of_real ∘ gamma_seq s) at_top (𝓝 (Complex.gamma (↑ℂ s))) =
+        rw e (Complex.gamma_seq-Tendsto-gamma (↑ℂ s)) in
+      Tendsto.comp (Continuous.tendsto Complex.Continuous-re (Complex.gamma (↑ℂ s))) h
+
+  -- Euler's reflection formula for the real Gamma function.
+  pub gamma-mul-gamma-one-sub : (s : ℝ) → gamma s * gamma (𝟙 - s) ≡ π / sin (π * s)
+  gamma-mul-gamma-one-sub s = Complex.of_real_inj.0 (
+      rw (Complex.of_real-mul (gamma s), ← Complex.gamma-of_real s, ← Complex.gamma-of_real (𝟙 - s),
+          Complex.of_real-sub 𝟙 s, Complex.of_real-one, Complex.of_real-div π (sin (π * s)),
+          Complex.of_real-sin (π * s), Complex.of_real-mul π s)
+        (Complex.gamma-mul-gamma-one-sub (↑ℂ s)))
+
+-- ## The reciprocal Gamma function
+--
+-- We show that the reciprocal Gamma function 1 / Γ(s) is entire. These lemmas show that (in this
+-- case at least) this library's conventions for division by zero do actually give a mathematically
+-- useful answer! (These results are useful in the theory of zeta and L-functions.)
+
+pub mod Complex where
+  -- A reformulation of the Gamma recurrence relation which is true for `s ≡ 𝟘` as well.
+  pub one-div-gamma-eq_self_mul-one-div-gamma-add-one :
+      (s : ℂ) → (gamma s) ⁻¹ ≡ s * (gamma (s + 𝟙)) ⁻¹
+  one-div-gamma-eq_self_mul-one-div-gamma-add-one s =
+      or_elim (ne-or-eq s 𝟘)
+        (λ h. sym (
+          ap (λ x. s * x ⁻¹) (gamma-add-one s h)
+          ∙ ap (λ x. s * x) (mul-inv s (gamma s))
+          ∙ mul-inv_cancel_left₀ h (gamma s ⁻¹)))
+        λ e.
+          subst (λ z. gamma z ⁻¹ ≡ z * gamma (z + 𝟙) ⁻¹) (sym e)
+            (ap (λ x. x ⁻¹) gamma-zero ∙ inv-zero ∙ sym (zero-mul (gamma (𝟘 + 𝟙) ⁻¹)))
+
+  -- The reciprocal of the Gamma function is differentiable everywhere
+  -- (including the points where Gamma itself is not).
+  pub Differentiable-one-div-gamma : Differentiable ℂ λ (s : ℂ). (gamma s) ⁻¹
+  unfolding neg
+  Differentiable-one-div-gamma =
+      Differentiable.fold λ s. obtain (exists_Nat-gt (- s.re)) λ n. go n s
+    where
+      lem :
+          {R : Type 0} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃lR : LinearOrder R⦄
+          ⦃sR : IsStrictOrderedRing R⦄ (x y : R)
+          → - x < y + 𝟙
+          → - x - 𝟙 < y
+      lem {R} x y h = linarith (over_field R ⨾ h) (reify terms) found tt
+
+      go : (n : ℕ) (s : ℂ) → - s.re < ℕ↑ n → DifferentiableAt ℂ (λ (t : ℂ). gamma t ⁻¹) s
+      go zero s hs =
+          let h : (m : ℕ) → s ≢ - ℕ↑ m = λ m e.
+            let k : ℕ↑ 0 ≤ - (- ℕ↑ m) = rw (Nat.cast-zero, neg-neg) (Nat.cast_nonneg m) in
+            let p : s.re ≡ - ℕ↑ m =
+              ap (λ z. z.re) e ∙ ap (λ x. - x) (ap (λ z. z.re) (sym (of_real-nat_cast m))) in
+            let hs' : - (- ℕ↑ m) < ℕ↑ 0 = subst (λ x. - x < ℕ↑ 0) p hs in not-le_of_gt hs' k in
+          DifferentiableAt.inv (DifferentiableAt-gamma s h) (gamma-ne-zero h)
+      go (suc n) s hs =
+          let h1 : - s.re < ℕ↑ n + 𝟙 = rw (Nat.cast-succ n) at hs in
+          let h2 : - (s + 𝟙).re < ℕ↑ n = rw (add-re, one-re, neg-add') (lem s.re (ℕ↑ n) h1) in
+          let d : DifferentiableAt ℂ (λ (t : ℂ). t * gamma (t + 𝟙) ⁻¹) s =
+            DifferentiableAt.mul DifferentiableAt.id (
+              DifferentiableAt.comp s (go n (s + 𝟙) h2)
+                (DifferentiableAt.add-const 𝟙 DifferentiableAt.id)) in
+          subst (λ F. DifferentiableAt ℂ F s)
+            (sym (fun_ext one-div-gamma-eq_self_mul-one-div-gamma-add-one)) d
+
+  pub beta_integral-eq-gamma-mul-div : (u v : ℂ) (hu : 𝟘 < u.re) (hv : 𝟘 < v.re)
+      → beta_integral u v ≡ gamma u * gamma v / gamma (u + v)
+  beta_integral-eq-gamma-mul-div u v hu hv =
+      let h : gamma (u + v) ≢ 𝟘 = gamma-ne-zero_of_re-pos (rw add-re (add-pos hu hv)) in
+      rw (gamma-mul-gamma-eq-beta_integral hu hv) (sym (mul-div_cancel_left₀ (beta_integral u v) h))
+
+  -- ## The doubling formula for Gamma
+  --
+  -- We prove the doubling formula for arbitrary real or complex arguments, by analytic continuation
+  -- from the positive real case. (Knowing that `Γ ⁻¹` is analytic everywhere makes this much
+  -- simpler, since we do not have to do any special-case handling for the poles of `Γ`.)
+
+  pub gamma-mul-gamma-add-half :
+      (s : ℂ) → gamma s * gamma (s + 𝟙 / # 2) ≡ gamma (# 2 * s) * # 2 ^ (𝟙 - # 2 * s) * ↑ℂ √ π
+  gamma-mul-gamma-add-half s =
+      rw (← cpow-neg, neg-sub) at
+        (simp (mul-inv {α = ℂ}, inv-inv {G = ℂ}) at
+          (ap ◌⁻¹ (
+            fun_ext⁻
+              (AnalyticOnNhd.eq_of_Frequently-eq h.0 h.1 (
+                Tendsto.frequently e (
+                  Eventually.frequently (
+                    Eventually.Filter-mono nhds_within-le-nhds (
+                      Eventually.mp (Eventually.gt-nhds (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) (
+                        Eventually.of_forall λ t. in_all λ ht.
+                          in_eq
+                            let m = of_real-mul in
+                              let G = gamma-of_real in
+                              let c = of_real-of_nat 2 in
+                              let k = ↑ℂ √ π in
+                              sym (mul-inv _ _)
+                              ∙ ap ◌⁻¹ (
+                                  ap₂ ◌*◌ (G t) (
+                                    ap gamma (
+                                      sym (
+                                        of_real-add t _
+                                        ∙ ap (↑ℂ t +◌)
+                                            (of_real-div 𝟙 (# 2) ∙ ap₂ ◌/◌ of_real-one c)))
+                                    ∙ G _)
+                                  ∙ sym (m _ _)
+                                  ∙ ap ↑ℂ◌ (Real.gamma-mul-gamma-add-half_of_pos ht)
+                                  ∙ m _ _
+                                  ∙ ap (◌* k) (m _ _))
+                              ∙ mul-inv _ _
+                              ∙ ap (◌* k ⁻¹) (
+                                  mul-inv _ _
+                                  ∙ ap₂ ◌*◌
+                                      (ap ◌⁻¹ (sym (G _) ∙ ap gamma (m (# 2) t ∙ ap (◌* ↑ℂ t) c)))
+                                      (r t))))))))
+              s)))
+    where
+      h :
+          AnalyticOnNhd ℂ (λ z. gamma z ⁻¹ * gamma (z + 𝟙 / # 2) ⁻¹) Set.univ
+          × AnalyticOnNhd ℂ (λ z. gamma (# 2 * z) ⁻¹ * # 2 ^ (# 2 * z - 𝟙) * (↑ℂ √ π) ⁻¹) Set.univ
+      h =
+          let d = Differentiable-one-div-gamma in
+          (DifferentiableOn.analytic_on_nhd
+              (Differentiable.differentiable_on (
+                Differentiable.mul d (
+                  Differentiable.comp d
+                    (Differentiable.add Differentiable.id (Differentiable.const _)))))
+              IsOpen.univ,
+            DifferentiableOn.analytic_on_nhd
+              (Differentiable.differentiable_on (
+                Differentiable.mul
+                  (Differentiable.mul
+                    (Differentiable.comp d (Differentiable.const-mul Differentiable.id _))
+                    (Differentiable.fold λ t.
+                      DifferentiableAt.const-cpow
+                        (DifferentiableAt.sub-const
+                          (DifferentiableAt.const-mul DifferentiableAt.id _) _)
+                        (or_inl (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄))))
+                  (Differentiable.const _)))
+              IsOpen.univ)
+
+      e : Tendsto ↑ℂ◌ (𝓝≠ 𝟙) (𝓝≠ 𝟙)
+      e =
+          Tendsto.nhds_within_iff.1
+            (Tendsto.nhds_within_of_Tendsto-nhds (
+                subst (λ c. Tendsto ↑ℂ◌ (𝓝 𝟙) (𝓝 c)) of_real-one
+                  unfold ContinuousAtᵖ in Continuous.continuous_at Continuous-of_real),
+              Eventually.nhds_within_iff.1 (
+                Eventually.of_forall λ t. in_all λ ht. Set.mem-compl-singleton_iff.1 (
+                  of_real-ne-one.1 (Set.mem-compl-singleton_iff.0 ht))))
+
+      r : (t : ℝ) → (↑ℂ (# 2 ^ (𝟙 - # 2 * t))) ⁻¹ ≡ # 2 ^ (# 2 * ↑ℂ t - 𝟙)
+      r t =
+          rw (of_real-cpow zero-le-two (𝟙 - # 2 * t), of_real-sub 𝟙 (# 2 * t), of_real-one,
+              of_real-mul (# 2) t, of_real-of_nat 2, ← cpow-neg, neg-sub)
+            refl
+
+pub mod Real where
+  pub gamma-mul-gamma-add-half :
+      (s : ℝ) → gamma s * gamma (s + 𝟙 / # 2) ≡ gamma (# 2 * s) * # 2 ^ (𝟙 - # 2 * s) * √ π
+  gamma-mul-gamma-add-half s =
+      let a : ↑ℂ (s + 𝟙 / # 2) ≡ ↑ℂ s + 𝟙 / # 2 =
+        Complex.of_real-add s (𝟙 / # 2) ∙ ap (λ x. ↑ℂ s + x) (Complex.of_real-div 𝟙 (# 2)) in
+      let b : ↑ℂ (# 2 * s) ≡ # 2 * ↑ℂ s = Complex.of_real-mul (# 2) s in
+      let c : ↑ℂ (𝟙 - # 2 * s) ≡ 𝟙 - # 2 * ↑ℂ s =
+        Complex.of_real-sub 𝟙 (# 2 * s) ∙ ap (λ x. 𝟙 - x) b in
+      let d : ↑ℂ (# 2 ^ (𝟙 - # 2 * s)) ≡ # 2 ^ (𝟙 - # 2 * ↑ℂ s) =
+        Complex.of_real-cpow zero-le-two (𝟙 - # 2 * s) ∙ ap (λ x. ↑ℂ (# 2) ^ x) c in
+      Complex.of_real_inj.0 (
+        Complex.of_real-mul _ _
+        ∙ ap₂ ◌*◌ (sym (Complex.gamma-of_real s))
+            (sym (Complex.gamma-of_real (s + 𝟙 / # 2)) ∙ ap Complex.gamma a)
+        ∙ Complex.gamma-mul-gamma-add-half (↑ℂ s)
+        ∙ sym (
+            Complex.of_real-mul _ _
+            ∙ ap (λ x. x * ↑ℂ (√ π))
+                (Complex.of_real-mul _ _
+                  ∙ ap₂ ◌*◌ (sym (Complex.gamma-of_real (# 2 * s)) ∙ ap Complex.gamma b) d)))

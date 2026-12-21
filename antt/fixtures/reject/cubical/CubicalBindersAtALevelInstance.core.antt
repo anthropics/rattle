@@ -1,12 +1,10 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- rU {5} @ i is Type 5 (docs/kernel/theory.md, row Δ1), so the coercion gives an element of Type 5, not of
--- Type w. A kernel that left u under ⟨_⟩ would read it as bad's own w and admit this: Type 4 in Type w.
--- Accepted at Type 5: `good` in accept/cubical/CubicalBindersAtALevelInstanceTwin.core.antt.
-
-rU {u} : Path (Type (u + 1)) (Type u) (Type u)
-rU = ⟨_⟩ Type u
-
-bad {w} : (i : 𝕀) → Type w
-bad = λ (i : 𝕀). coe 0 i (j. rU {5} @ j) (Type 4)
+-- `𝕀` as the body of a tube, which is a place for a term. The walk refuses that before anything is typed, and does
+-- not ask whether a face can hold (docs/kernel/raw-terms.md). The tube is dead: k = 1 under k = 0.
+-- Before it stands a live tube, on j = 1 under j = 0 ∨ j = 1. The two faces are about different dimensions, bound
+-- side by side, which a checker may number alike. Written while the checker still tested whether a position is dead,
+-- and kept its answers for reuse: the answer for the first tube must not serve for the second. That test is gone.
+t : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∨ i = 1] → A
+t = λ A a (i : 𝕀). λ [i = 0 ∨ i = 1]. let u : (j : 𝕀) → [j = 0 ∨ j = 1] → A = λ (j : 𝕀). λ [j = 0 ∨ j = 1]. hcom 0 1 A [j = 1 ↦ z. a] a in let v : (k : 𝕀) → [k = 0] → A = λ (k : 𝕀). λ [k = 0]. hcom 0 1 A [k = 1 ↦ z. 𝕀] a in a

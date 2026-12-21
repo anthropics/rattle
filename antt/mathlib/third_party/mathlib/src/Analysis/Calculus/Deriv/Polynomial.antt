@@ -1,250 +1,283 @@
 -- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Eric Wieser
+-- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Derivatives of polynomials
+-- # Derivative of `(f x) ^ n`, `n : ℕ`
 --
--- In this file we prove that derivatives of polynomials in the analysis sense agree with their
--- derivatives in the algebraic sense.
+-- In this file we prove that the Fréchet derivative of `λ x. f x ^ₙ n`, where `n` is a natural
+-- number, is `ℕ↑ n * f x ^ₙ (n - 1) * f'`. Additionally, we prove the case for non-commutative
+-- rings (with primed names like `deriv-pow'`), where the result is instead
+-- `∑∈ (Finset.range n) λ i. f x ^ₙ (n - 1 - i) * f' * f x ^ₙ i`.
 --
 -- For a more detailed overview of one-dimensional derivatives in this library, see the module
 -- documentation of `mathlib.Analysis.Calculus.Deriv.Basic`.
 --
 -- ## Keywords
 --
--- derivative, polynomial
+-- derivative, power
 
-use mathlib.Algebra.Algebra.Hom.Algebra
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.BigOperators.Pi use sum_apply
 from mathlib.Analysis.Calculus.Deriv.Basic use
-    HasDerivAt, HasDerivAtFilterᵖ, HasDerivAtᵖ, HasDerivWithinAt, HasStrictDerivAt, deriv,
-    deriv_within
-from mathlib.Analysis.Calculus.Deriv.Pow use has_strict_deriv_at-pow
-use mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt
-use mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt,
-    HasFDerivAtᵖ, HasFDerivWithinAt, fderiv, fderiv_within
-from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+    HasDerivAt, HasDerivWithinAt, HasStrictDerivAt, HasStrictDerivAtᵖ, deriv, deriv_within,
+    deriv_within-id', deriv_within-zero_of_not-UniqueDiffWithinAt
+use mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableWithinAt
+from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt, UniqueDiffWithinAt-mere
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Set.Defs use Set
-from mathlib.Instances.Parts.Topology use algebras, fields, metric_spaces, topological_rings
-use mathlib.LinearAlgebra.Span.Basic.LinearMap
+from mathlib.Instances.Parts.Analysis use
+    algebras, continuous_linear_maps, encodings, normed_groups, opposites, semirings
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, Algebra, Algebra-id, CommSemiring, DivisionRing-to_ring,
-    Field-to_comm_ring, Ring-to_add_comm_group, Semifield-to_comm_semiring,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, algebra_map, mul_assoc, ℕ↑, ◌[X]
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddZero-to_zero,
+    CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_ring, Field-to_division_ring,
+    Field-to_semifield, MonoidWithZero-to_mul_zero_one_class, MulOpposite, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, Nat-has_sub, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_add_comm_group, Pi-has_pow, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, mul-one,
+    mul-zero, nsmul-eq-mul, one-smul, zero-mul, ℕ↑, ∑∈
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAlgebra-id,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedField-to_normed_space, PolynormableSpace-continuous_smul,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, is_normable_space,
-    polynormable_space_of_is_normable_space
-from mathlib.Prelude.Base use Coded, El-mere, 𝟙, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Topology use ContinuousLinearMap-one
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAlgebra,
+    NormedAlgebra-id, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedCommRing,
+    NormedCommRing-to_comm_ring, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedRing, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, NormedSpace-to_module, PolynormableSpace-continuous_smul,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    is_normable_space, polynormable_space_of_is_normable_space
+from mathlib.Prelude.Base use Coded, ap, by_em, refl, subst, ℕ, 𝟙, -◌, ◌*◌, ◌-◌, ◌^◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use Set, id
+from mathlib.Prelude.Topology use
+    SeparatelyContinuousMul-to_continuous_smul_op, separately_continuous_mul_of_continuous_mul,
+    ◌→L⟨◌⟩◌
 use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use differentiable_on
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use deriv_within
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
-      deriv, differentiable_at, has_deriv_within_at
-mod HasStrictDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Add.HasStrictDerivAt use add
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasStrictDerivAt use const-mul
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on'
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
-      derivative-add, derivative-map, derivative-monomial, derivative·
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval, eval-add, eval-monomial, eval₂-eq-eval-map, map
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
-mod Root where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic use deriv, deriv_within
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv, fderiv_within
+mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt use has_deriv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use fun-id
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mp⁰
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Data.Finset.Range.Finset use range
+pub mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, has_fderiv_at
+pub mod HasDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
+      deriv_within, has_fderiv_within_at, id
+mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.HasFDerivAt use pow, pow'
+mod HasFDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivWithinAt use has_deriv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.HasFDerivWithinAt use pow, pow'
+pub mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use
+      has_deriv_at, has_strict_fderiv_at, id
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictFDerivAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.HasStrictFDerivAt use pow, pow'
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+mod Nat where
+  pub from mathlib.Base.Nat.Nat use pred
 
-pub mod Polynomial where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- ### Derivative of a polynomial
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {f : 𝕜 → 𝔸}
+      {f' : 𝔸} {x : 𝕜} (h : HasStrictDerivAt f f' x) (n : ℕ) where
+    pub fun-pow' :
+        HasStrictDerivAt
+          (λ x. f x ^ n)
+          (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i)
+          x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+        LinearMap.to_span_singleton MulOpposite
+    fun-pow' =
+        subst (λ d. HasStrictDerivAt (λ x. f x ^ n) d x)
+          (sum_apply {F = 𝕜 →L⟨ 𝕜 ⟩ 𝔸} {α = 𝕜} _ _ _
+            ∙ Finset.sum_congr refl
+                λ i _. ap (λ y. f x ^ (Nat.pred n - i) * y * f x ^ i) (one-smul 𝕜 f'))
+          (HasStrictFDerivAt.has_strict_deriv_at
+            (HasStrictFDerivAt.pow' (has_strict_fderiv_at h) n))
 
-    -- The derivative (in the analysis sense) of a polynomial `p` is given by
-    -- `Polynomial.derivative· p`.
-    pub has_strict_deriv_at :
-        (p : 𝕜 [X]) (x : 𝕜) → HasStrictDerivAt (λ x. eval x p) (eval x (derivative· p)) x
-    has_strict_deriv_at p x =
-        induction_on' {motive = λ p. HasStrictDerivAt (λ x. eval x p) (eval x (derivative· p)) x} p
-          (λ _ _ hp hq. simp (eval-add, derivative-add) (HasStrictDerivAt.add hp hq))
-          λ n a.
-            simp (eval-monomial, derivative-monomial a n, mul_assoc a (ℕ↑ ⦃ncR = _⦄ n))
-              (HasStrictDerivAt.const-mul a (has_strict_deriv_at-pow n x))
+    pub pow' :
+        HasStrictDerivAt (f ^ n) (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i) x
+    pow' = fun-pow'
 
-    pub HasStrictDerivAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (q : R [X]) (x : 𝕜)
-        → HasStrictDerivAt (λ x. aeval· x q) (aeval· x (derivative· q)) x
-    unfolding Algebra.of_id DFunLike.coe aeval aeval_equiv eval₂_alg_hom eval₂_ring_hom'
-        RingHomClass.to_ring_hom
-    HasStrictDerivAt-aeval {R} q x =
-        simp (derivative-map q (algebra_map R 𝕜), ← eval₂-eq-eval-map (algebra_map R 𝕜)) at
-          (has_strict_deriv_at (map (algebra_map R 𝕜) q) x)
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {f : 𝕜 → 𝔸}
+      {f' : 𝔸} {x : 𝕜} {s : Set 𝕜} (h : HasDerivWithinAt f f' s x) (n : ℕ) where
+    pub fun-pow' :
+        HasDerivWithinAt
+          (λ x. f x ^ n)
+          (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i)
+          s x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+        LinearMap.to_span_singleton MulOpposite
+    fun-pow' =
+        subst (λ d. HasDerivWithinAt (λ y. f y ^ n) d s x)
+          (sum_apply {F = 𝕜 →L⟨ 𝕜 ⟩ 𝔸} {α = 𝕜} _ _ (𝟙 ⦃i = _⦄)
+            ∙ Finset.sum_congr refl
+                λ i _. ap (λ v. f x ^ (Nat.pred n - i) * v * f x ^ i) (one-smul 𝕜 f'))
+          (HasFDerivWithinAt.has_deriv_within_at
+            (HasFDerivWithinAt.pow' (has_fderiv_within_at h) n))
 
-    -- The derivative (in the analysis sense) of a polynomial `p` is given by
-    -- `Polynomial.derivative· p`.
-    pub has_deriv_at : (p : 𝕜 [X]) (x : 𝕜) → HasDerivAt (λ x. eval x p) (eval x (derivative· p)) x
-    has_deriv_at p x = HasStrictDerivAt.has_deriv_at (has_strict_deriv_at p x)
+    pub pow' :
+        HasDerivWithinAt
+          (f ^ n)
+          (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i)
+          s x
+    pow' = fun-pow'
 
-    pub HasDerivAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (q : R [X]) (x : 𝕜)
-        → HasDerivAt (λ x. aeval· x q) (aeval· x (derivative· q)) x
-    HasDerivAt-aeval q x = HasStrictDerivAt.has_deriv_at (HasStrictDerivAt-aeval q x)
+pub mod HasDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {f : 𝕜 → 𝔸}
+      {f' : 𝔸} {x : 𝕜} (h : HasDerivAt f f' x) (n : ℕ) where
+    pub fun-pow' :
+        HasDerivAt (λ x. f x ^ n) (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i) x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+        LinearMap.to_span_singleton MulOpposite
+    fun-pow' =
+        let h2 = HasFDerivAt.has_deriv_at (HasFDerivAt.pow' (has_fderiv_at h) n) in
+        subst (λ d. HasDerivAt (λ y. f y ^ n) d x)
+          (sum_apply {F = 𝕜 →L⟨ 𝕜 ⟩ 𝔸} {α = 𝕜} (Finset.range n) _ (𝟙 ⦃i = _⦄)
+            ∙ Finset.sum_congr refl
+                λ i _. ap (λ z. f x ^ (Nat.pred n - i) * z * f x ^ i) (one-smul 𝕜 f'))
+          h2
 
-    pub has_deriv_within_at : (p : 𝕜 [X]) (x : 𝕜) (s : Set 𝕜)
-        → HasDerivWithinAt (λ x. eval x p) (eval x (derivative· p)) s x
-    has_deriv_within_at p x s = HasDerivAt.has_deriv_within_at (has_deriv_at p x)
+    pub pow' : HasDerivAt (f ^ n) (∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * f' * f x ^ i) x
+    pow' = fun-pow'
 
-    pub HasDerivWithinAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (q : R [X]) (x : 𝕜)
-        (s : Set 𝕜)
-        → HasDerivWithinAt (λ x. aeval· x q) (aeval· x (derivative· q)) s x
-    HasDerivWithinAt-aeval q x s = HasDerivAt.has_deriv_within_at (HasDerivAt-aeval q x)
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ where
+  pub deriv_within-fun-pow' :
+      {f : 𝕜 → 𝔸} {x : 𝕜} {s : Set 𝕜} (h : DifferentiableWithinAt 𝕜 f s x) (n : ℕ)
+      → deriv_within (λ x. f x ^ n) s x
+        ≡ ∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * deriv_within f s x * f x ^ i
+  deriv_within-fun-pow' {x} {s} h n =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within
+          (HasDerivWithinAt.fun-pow' (DifferentiableWithinAt.has_deriv_within_at h) n))
+        λ hsx.
+          simp (deriv_within-zero_of_not-UniqueDiffWithinAt {𝕜 = 𝕜} hsx, mul-zero {M₀ = 𝔸},
+              zero-mul {M₀ = 𝔸}, Finset.sum-const-zero)
+            refl
 
-    pub differentiable_at : {x : 𝕜} (p : 𝕜 [X]) → DifferentiableAt 𝕜 (λ x. eval x p) x
-    differentiable_at {x} p = HasDerivAt.differentiable_at (has_deriv_at p x)
+  pub deriv_within-pow' :
+      {f : 𝕜 → 𝔸} {x : 𝕜} {s : Set 𝕜} (h : DifferentiableWithinAt 𝕜 f s x) (n : ℕ)
+      → deriv_within (f ^ n) s x
+        ≡ ∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * deriv_within f s x * f x ^ i
+  deriv_within-pow' h n = deriv_within-fun-pow' h n
 
-    pub DifferentiableAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} (q : R [X])
-        → DifferentiableAt 𝕜 (λ x. aeval· x q) x
-    DifferentiableAt-aeval {x} q = HasDerivAt.differentiable_at (HasDerivAt-aeval q x)
+  pub deriv-fun-pow' : {f : 𝕜 → 𝔸} {x : 𝕜} (h : DifferentiableAt 𝕜 f x) (n : ℕ)
+      → deriv (λ x. f x ^ n) x
+        ≡ ∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * deriv f x * f x ^ i
+  deriv-fun-pow' h n = HasDerivAt.deriv (HasDerivAt.fun-pow' (DifferentiableAt.has_deriv_at h) n)
 
-    pub differentiable_within_at :
-        {x : 𝕜} {s : Set 𝕜} (p : 𝕜 [X]) → DifferentiableWithinAt 𝕜 (λ x. eval x p) s x
-    differentiable_within_at p =
-        search (differentiable_at, DifferentiableAt.differentiable_within_at)
+  pub deriv-pow' : {f : 𝕜 → 𝔸} {x : 𝕜} (h : DifferentiableAt 𝕜 f x) (n : ℕ)
+      → deriv (f ^ n) x ≡ ∑∈ (Finset.range n) λ i. f x ^ (Nat.pred n - i) * deriv f x * f x ^ i
+  deriv-pow' h n = deriv-fun-pow' h n
 
-    pub DifferentiableWithinAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} {s : Set 𝕜}
-        (q : R [X])
-        → DifferentiableWithinAt 𝕜 (λ x. aeval· x q) s x
-    DifferentiableWithinAt-aeval q =
-        search (DifferentiableAt-aeval, DifferentiableAt.differentiable_within_at)
-
-    pub differentiable : (p : 𝕜 [X]) → Differentiable 𝕜 λ (x : 𝕜). eval x p
-    differentiable p = Differentiable.fold λ y. differentiable_at p
-
-    pub Differentiable-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (q : R [X])
-        → Differentiable 𝕜 λ (x : 𝕜). aeval· x q
-    Differentiable-aeval q = Differentiable.fold λ x. DifferentiableAt-aeval q
-
-    pub differentiable_on : {s : Set 𝕜} (p : 𝕜 [X]) → DifferentiableOn 𝕜 (λ x. eval x p) s
-    differentiable_on p = search (differentiable, Differentiable.differentiable_on)
-
-    pub DifferentiableOn-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {s : Set 𝕜}
-        (q : R [X])
-        → DifferentiableOn 𝕜 (λ x. aeval· x q) s
-    DifferentiableOn-aeval q = search (Differentiable-aeval, Differentiable.differentiable_on)
-
-    pub deriv : {x : 𝕜} (p : 𝕜 [X]) → Root.deriv (λ x. eval x p) x ≡ eval x (derivative· p)
-    deriv {x} p = HasDerivAt.deriv (has_deriv_at p x)
-
-    pub deriv-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} (q : R [X])
-        → Root.deriv (λ x. aeval· x q) x ≡ aeval· x (derivative· q)
-    deriv-aeval {x} q = HasDerivAt.deriv (HasDerivAt-aeval q x)
-
-    pub deriv_within : {x : 𝕜} {s : Set 𝕜} (p : 𝕜 [X]) (hxs : UniqueDiffWithinAt 𝕜 s x)
-        → Root.deriv_within (λ x. eval x p) s x ≡ eval x (derivative· p)
-    deriv_within p hxs = DifferentiableAt.deriv_within (differentiable_at p) hxs ∙ deriv p
-
-    pub deriv_within-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} {s : Set 𝕜}
-        (q : R [X]) (hxs : UniqueDiffWithinAt 𝕜 s x)
-        → Root.deriv_within (λ x. aeval· x q) s x ≡ aeval· x (derivative· q)
-    unfolding Algebra.of_id DFunLike.coe aeval aeval_equiv eval₂_alg_hom eval₂_ring_hom'
-        RingHomClass.to_ring_hom
-    deriv_within-aeval {R} q hxs =
-        simp (derivative-map q (algebra_map R 𝕜), ← eval₂-eq-eval-map (algebra_map R 𝕜)) at
-          (deriv_within (map (algebra_map R 𝕜) q) hxs)
-
-    pub has_fderiv_at : (p : 𝕜 [X]) (x : 𝕜)
-        → HasFDerivAt {𝕜 = 𝕜}
-            (λ x. eval x p)
-            (ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (eval x (derivative· p)))
-            x
-    unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right
-        ContinuousLinearMap.to_span_singleton HasDerivAtFilterᵖ HasDerivAtᵖ HasFDerivAtᵖ
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄
+      {f : 𝕜 → 𝔸} {f' : 𝔸} {x : 𝕜} (h : HasStrictDerivAt f f' x) (n : ℕ) where
+    pub fun-pow : HasStrictDerivAt (λ x. f x ^ n) (ℕ↑ n * f x ^ (n - 1) * f') x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
         LinearMap.to_span_singleton
-    has_fderiv_at p x = has_deriv_at p x
+    fun-pow =
+        simp (nsmul-eq-mul {α = 𝔸} _, one-smul 𝕜 {α = 𝔸} _) at
+          (HasStrictFDerivAt.has_strict_deriv_at (HasStrictFDerivAt.pow (has_strict_fderiv_at h) n))
 
-    pub HasFDerivAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ (q : R [X]) (x : 𝕜)
-        → HasFDerivAt {𝕜 = 𝕜}
-            (λ x. aeval· x q)
-            (ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (aeval· x (derivative· q)))
-            x
-    unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right
-        ContinuousLinearMap.to_span_singleton HasDerivAtFilterᵖ HasDerivAtᵖ HasFDerivAtᵖ
+    pub pow : HasStrictDerivAt (f ^ n) (ℕ↑ n * f x ^ (n - 1) * f') x
+    pow = fun-pow
+
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄
+      {f : 𝕜 → 𝔸} {f' : 𝔸} {x : 𝕜} {s : Set 𝕜} (h : HasDerivWithinAt f f' s x) (n : ℕ) where
+    pub fun-pow : HasDerivWithinAt (λ x. f x ^ n) (ℕ↑ n * f x ^ (n - 1) * f') s x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
         LinearMap.to_span_singleton
-    HasFDerivAt-aeval q x = HasDerivAt-aeval q x
+    fun-pow =
+        simp (nsmul-eq-mul {α = 𝔸} _, one-smul 𝕜 {α = 𝔸} _) at
+          (HasFDerivWithinAt.has_deriv_within_at (HasFDerivWithinAt.pow (has_fderiv_within_at h) n))
 
-    pub has_fderiv_within_at : {s : Set 𝕜} (p : 𝕜 [X]) (x : 𝕜)
-        → HasFDerivWithinAt {𝕜 = 𝕜}
-            (λ x. eval x p)
-            (ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (eval x (derivative· p)))
-            s x
-    has_fderiv_within_at p x = HasFDerivAt.has_fderiv_within_at (has_fderiv_at p x)
+    pub pow : HasDerivWithinAt (f ^ n) (ℕ↑ n * f x ^ (n - 1) * f') s x
+    pow = fun-pow
 
-    pub HasFDerivWithinAt-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {s : Set 𝕜}
-        (q : R [X]) (x : 𝕜)
-        → HasFDerivWithinAt {𝕜 = 𝕜}
-            (λ x. aeval· x q)
-            (ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (aeval· x (derivative· q)))
-            s x
-    HasFDerivWithinAt-aeval q x = HasFDerivAt.has_fderiv_within_at (HasFDerivAt-aeval q x)
+pub mod HasDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄
+      {f : 𝕜 → 𝔸} {f' : 𝔸} {x : 𝕜} (h : HasDerivAt f f' x) (n : ℕ) where
+    pub pow : HasDerivAt (f ^ n) (ℕ↑ n * f x ^ (n - 1) * f') x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+        LinearMap.to_span_singleton
+    pow =
+        simp (nsmul-eq-mul {α = 𝔸} _, one-smul 𝕜 {α = 𝔸} _) at
+          (HasFDerivAt.has_deriv_at (HasFDerivAt.pow (has_fderiv_at h) n))
 
-    pub fderiv : {x : 𝕜} (p : 𝕜 [X])
-        → Root.fderiv 𝕜 (λ x. eval x p) x
-          ≡ ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (eval x (derivative· p))
-    fderiv {x} p = HasFDerivAt.fderiv (has_fderiv_at p x)
+    pub fun-pow : HasDerivAt (λ i. f i ^ n) (ℕ↑ n * f x ^ (n - 1) * f') x
+    fun-pow = pow
 
-    pub fderiv-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} (q : R [X])
-        → Root.fderiv 𝕜 (λ x. aeval· x q) x
-          ≡ ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (aeval· x (derivative· q))
-    fderiv-aeval {x} q = HasFDerivAt.fderiv (HasFDerivAt-aeval q x)
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ where
+  pub deriv_within-pow :
+      {f : 𝕜 → 𝔸} {x : 𝕜} {s : Set 𝕜} (h : DifferentiableWithinAt 𝕜 f s x) (n : ℕ)
+      → deriv_within (f ^ n) s x ≡ ℕ↑ n * f x ^ (n - 1) * deriv_within f s x
+  deriv_within-pow {x} {s} h n =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within
+          (HasDerivWithinAt.pow (DifferentiableWithinAt.has_deriv_within_at h) n))
+        λ hs. rw (deriv_within-zero_of_not-UniqueDiffWithinAt hs,
+          deriv_within-zero_of_not-UniqueDiffWithinAt {𝕜 = 𝕜} {F = 𝔸} hs, mul-zero {M₀ = 𝔸})
 
-    pub fderiv_within : {x : 𝕜} {s : Set 𝕜} (p : 𝕜 [X]) (hxs : UniqueDiffWithinAt 𝕜 s x)
-        → Root.fderiv_within 𝕜 (λ x. eval x p) s x
-          ≡ ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (eval x (derivative· p))
-    fderiv_within {x} p hxs = HasFDerivWithinAt.fderiv_within (has_fderiv_within_at p x) hxs
+  pub deriv_within-fun-pow :
+      {f : 𝕜 → 𝔸} {x : 𝕜} {s : Set 𝕜} (h : DifferentiableWithinAt 𝕜 f s x) (n : ℕ)
+      → deriv_within (λ i. f i ^ n) s x ≡ ℕ↑ n * f x ^ (n - 1) * deriv_within f s x
+  deriv_within-fun-pow h n = deriv_within-pow h n
 
-    pub fderiv_within-aeval {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃algR𝕜 : Algebra R 𝕜⦄ {x : 𝕜} {s : Set 𝕜}
-        (q : R [X]) (hxs : UniqueDiffWithinAt 𝕜 s x)
-        → Root.fderiv_within 𝕜 (λ x. aeval· x q) s x
-          ≡ ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (aeval· x (derivative· q))
-    fderiv_within-aeval {x} q hxs =
-        HasFDerivWithinAt.fderiv_within (HasFDerivWithinAt-aeval q x) hxs
+  pub deriv-pow : {f : 𝕜 → 𝔸} {x : 𝕜} (h : DifferentiableAt 𝕜 f x) (n : ℕ)
+      → deriv (f ^ n) x ≡ ℕ↑ n * f x ^ (n - 1) * deriv f x
+  deriv-pow h n = HasDerivAt.deriv (HasDerivAt.pow (DifferentiableAt.has_deriv_at h) n)
+
+  pub deriv-fun-pow : {f : 𝕜 → 𝔸} {x : 𝕜} (h : DifferentiableAt 𝕜 f x) (n : ℕ)
+      → deriv (λ i. f i ^ n) x ≡ ℕ↑ n * f x ^ (n - 1) * deriv f x
+  deriv-fun-pow h n = deriv-pow h n
+
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+  pub has_strict_deriv_at-pow : (n : ℕ) (x : 𝕜) → HasStrictDerivAt (◌^ n) (ℕ↑ n * x ^ (n - 1)) x
+  has_strict_deriv_at-pow n x =
+      Eq.mp⁰ (ap (λ (x' : 𝕜). HasStrictDerivAtᵖ (id ^ n) x' x) (mul-one _))
+        (HasStrictDerivAt.pow (HasStrictDerivAt.id x) n)
+
+  pub has_deriv_within_at-pow :
+      {s : Set 𝕜} (n : ℕ) (x : 𝕜) → HasDerivWithinAt (◌^ n) (ℕ↑ n * x ^ (n - 1)) s x
+  has_deriv_within_at-pow {s} n x =
+      subst (λ v. HasDerivWithinAt (◌^ n) v s x) (mul-one (ℕ↑ n * x ^ (n - 1)))
+        (HasDerivWithinAt.pow (HasDerivWithinAt.id x s) n)
+
+  pub has_deriv_at-pow : (n : ℕ) (x : 𝕜) → HasDerivAt (◌^ n) (ℕ↑ n * x ^ (n - 1)) x
+  has_deriv_at-pow n x = HasStrictDerivAt.has_deriv_at (has_strict_deriv_at-pow n x)
+
+  pub deriv_within-pow-field : {x : 𝕜} {s : Set 𝕜} (h : UniqueDiffWithinAt 𝕜 s x) (n : ℕ)
+      → deriv_within (◌^ n) s x ≡ ℕ↑ n * x ^ (n - 1)
+  deriv_within-pow-field {x} {s} h n =
+      deriv_within-fun-pow DifferentiableWithinAt.fun-id n
+      ∙ ap (ℕ↑ n * x ^ (n - 1) *◌) (deriv_within-id' x s h)
+      ∙ mul-one _
+
+  pub deriv-pow-field : {x : 𝕜} (n : ℕ) → deriv (◌^ n) x ≡ ℕ↑ n * x ^ (n - 1)
+  deriv-pow-field {x} n = HasDerivAt.deriv (has_deriv_at-pow n x)
 
 -- ── rulesets
-pub ruleset simps =
-    (Polynomial.fderiv, Polynomial.deriv-aeval, Polynomial.fderiv-aeval, Polynomial.deriv)
-
-pub ruleset fun_prop = (Polynomial.differentiable)
+pub ruleset simps = (deriv_within-pow, deriv_within-fun-pow, deriv_within-fun-pow', deriv-pow,
+    deriv_within-pow', deriv-fun-pow, deriv-fun-pow', deriv-pow')

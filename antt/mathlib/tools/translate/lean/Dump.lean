@@ -1,222 +1,186 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-import Lean
-open Lean Meta
-/-! `dump OUT OPTION...` loads compiled Lean modules and writes the roots, with all the constants that they use, to the file OUT.
-The translator reads that file (src/env.rs has the format). run.sh builds this program together with dump.c.
-  -i MODULE   import it
-  -m MODULE   import it; its constants are roots, except for meta code
-  -a MODULE   import it; its constants are roots, except for unsafe and partial ones
-  -p PREFIX   as -m, for each imported module under the prefix
-  -x PART     for -p, leave out the modules outside Mathlib that have a part of this name
-  -r NAME     a root
-  -f FILE     roots, one on each line
-  -l FILE     list in FILE the dumped constants of the modules under the -k prefixes
-  -k PREFIX   a prefix for -l
-  -t 1        leave out of the list what uses meta code
-  -o 1        write the constants of the -a modules alone, with no modules and no order -/
+// The part of the dump that must be fast: it numbers names, writes terms, and puts the declarations in order.
+// Dump.lean calls the d_ functions. It reads Lean's objects by their layout in Lean 4.35. The format of the output is in src/env.rs.
+#include <lean/lean.h>
+// leanc ships no C library headers.
+typedef struct FILE FILE;
+FILE *fopen(const char *, const char *); size_t fwrite(const void *, size_t, size_t, FILE *); int fclose(FILE *); int fseek(FILE *, long, int); int ferror(FILE *);
+void *realloc(void *, size_t); void *calloc(size_t, size_t); void free(void *); void *memcpy(void *, const void *, size_t);
+int strcmp(const char *, const char *); int strncmp(const char *, const char *, size_t); void abort(void); int puts(const char *); int fflush(FILE *); int snprintf(char *, size_t, const char *, ...);
+typedef uint32_t u32; typedef uint64_t u64; typedef lean_object O;
+typedef struct { u32 *p; size_t n, cap; } Vec;
+static inline void push(Vec *v, u32 x) { if (v->n == v->cap) { v->cap = v->cap ? v->cap * 2 : 1024; v->p = realloc(v->p, v->cap * 4); } v->p[v->n++] = x; }
+static void die(const char *s) { puts(s); fflush(0); abort(); }
+#define F(e, i) lean_ctor_get(e, i)
+enum { APP, VAR, CONST, SORT, LAM, PI, LET, PROJ, NAT, STR, LZERO, LSUCC, LMAX, LIMAX, LPARAM, LIST };
 
-@[extern "d_open"] opaque dOpen (path : @& String) (unit star : Expr) : BaseIO Unit
-@[extern "d_term"] opaque dTerm (e : @& Expr) : BaseIO UInt32
-@[extern "d_name"] opaque dName (n : @& Name) : BaseIO UInt32
-@[extern "d_need"] opaque dNeed (n : @& Name) : BaseIO UInt32
-@[extern "d_next"] opaque dNext (u : Unit) : BaseIO Name
-@[extern "d_begin"] opaque dBegin (n : @& Name) (module : UInt32) (first : @& Name) (proof : Bool) : BaseIO Unit
-@[extern "d_end"] opaque dEnd (u : Unit) : BaseIO Unit
-@[extern "d_link"] opaque dLink (a b : @& Name) : BaseIO Unit
-@[extern "d_word"] opaque dWord (x : UInt32) : BaseIO Unit
-@[extern "d_has"] opaque dHas (n : @& Name) : BaseIO Bool
-@[extern "d_nodes"] opaque dNodes (u : Unit) : BaseIO UInt64
-@[extern "d_visit"] opaque dVisit (n : @& Name) : BaseIO Bool
-@[extern "d_meta"] opaque dMeta (u : Unit) : BaseIO Unit
-@[extern "d_show"] opaque dShow (n : @& Name) : BaseIO String
-@[extern "d_close"] opaque dClose (u : Unit) : BaseIO UInt32
+// Names. For a constant: dep0 to dep1 is its range in deps, module is ~0 until it is written, first and next chain its block,
+// and stamp is the last declaration that used it, plus one.
+typedef struct { O *o; u32 queued, stamp, dep0, dep1, module, first, next, visited, meta; } Entry;
+static Entry *names; static u32 names_n, names_cap, *lookup, lookup_cap;
+static inline u64 name_hash(O *n) { return lean_is_scalar(n) ? 1723 : lean_ctor_get_uint64(n, 2 * sizeof(void *)); }
+static u32 name(O *n) {
+  if (names_n * 2 >= lookup_cap) {
+    lookup_cap = lookup_cap ? lookup_cap * 2 : 1 << 16; free(lookup); lookup = calloc(lookup_cap, 4);
+    for (u32 i = 0; i < names_n; i++) { u32 h = name_hash(names[i].o) & (lookup_cap - 1); while (lookup[h]) h = (h + 1) & (lookup_cap - 1); lookup[h] = i + 1; }
+  }
+  u32 h = name_hash(n) & (lookup_cap - 1);
+  for (; lookup[h]; h = (h + 1) & (lookup_cap - 1)) if (names[lookup[h] - 1].o == n || lean_name_eq(names[lookup[h] - 1].o, n)) return lookup[h] - 1;
+  if (names_n == names_cap) { names_cap = names_cap ? names_cap * 2 : 1 << 16; names = realloc(names, names_cap * sizeof(Entry)); }
+  lean_inc(n); names[names_n] = (Entry){.o = n, .first = names_n, .module = ~0u}; lookup[h] = names_n + 1;
+  return names_n++;
+}
+// Whether the last component of the name is s.
+static int ends_in(O *n, const char *s) { return lean_obj_tag(n) == 1 && !strcmp(lean_string_cstr(F(n, 1)), s); }
+// The name without its macro scopes.
+static O *erase_scopes(O *n) {
+  O *p = n; while (lean_obj_tag(p) == 2) p = F(p, 0);
+  if (!ends_in(p, "_hyg")) return n;
+  while (!lean_is_scalar(p) && !ends_in(p, "_@")) p = F(p, 0);
+  return lean_is_scalar(p) ? p : F(p, 0);
+}
+static Vec queue, deps, decls, seg; static size_t queue_head; static u32 current;
+// need queues a constant for the dump, and use also makes the current declaration depend on it.
+static u32 need(O *n) { u32 i = name(n); if (!names[i].queued) { names[i].queued = 1; push(&queue, i); } return i; }
+static u32 use(O *n) { u32 i = need(n); if (names[i].stamp != current + 1) { names[i].stamp = current + 1; push(&deps, i); } return i; }
 
-abbrev NSet := Std.HashSet Name
-abbrev NMap := Std.HashMap Name
-/-- What Lean's environment extensions record about constants. -/
-structure Marks where
-  ranges : NMap (Nat × Nat) := {}
-  instances : NSet := {}
-  classes : NSet := {}
-  structures : NMap StructureInfo := {}
-  projections : NMap ProjectionFunctionInfo := {}
-  matchers : NSet := {}
-  auxRecs : NSet := {}
-  noConfusions : NSet := {}
-  reducibility : NMap ReducibilityStatus := {}
-  structural : NMap Nat := {}
-  wellFounded : NSet := {}
-  metas : NSet := {}
+// Terms. The table has the cell of each object that is already in the segment, by address.
+typedef struct { O *k; u32 v; } Slot;
+static Slot *memo; static size_t memo_cap, memo_n;
+static inline size_t home(O *k) { return (((u64)k >> 3) * 0x9E3779B97F4A7C15ull >> 20) & (memo_cap - 1); }
+static inline u32 get(O *k) { for (size_t h = home(k); memo[h].k; h = (h + 1) & (memo_cap - 1)) if (memo[h].k == k) return memo[h].v; return 0; }
+static u32 set(O *k, u32 v) {
+  if (memo_n * 2 >= memo_cap) {
+    Slot *old = memo; size_t oc = memo_cap; memo_cap *= 4; memo = calloc(memo_cap, sizeof(Slot));
+    for (size_t i = 0; i < oc; i++) if (old[i].k) { size_t h = home(old[i].k); while (memo[h].k) h = (h + 1) & (memo_cap - 1); memo[h] = old[i]; }
+    free(old);
+  }
+  size_t h = home(k); while (memo[h].k) h = (h + 1) & (memo_cap - 1);
+  memo[h].k = k; memo[h].v = v; memo_n++; return v;
+}
+static inline u32 put(u32 tag, u32 a, u32 b) { if (a >> 28) die("a term is too large for the dump's format"); u32 i = seg.n / 2; push(&seg, tag << 28 | a); push(&seg, b); return i; }
+static inline u32 put4(u32 tag, u32 a, u32 b, u32 c, u32 d) { u32 i = put(tag, a, b); push(&seg, c); push(&seg, d); return i; }
+static u32 words(u32 tag, u32 n, const u32 *w, size_t k) { u32 i = seg.n / 2; push(&seg, tag << 28 | n); for (size_t j = 0; j < k; j++) push(&seg, w[j]); if (seg.n & 1) push(&seg, 0); return i; }
+static u32 level(O *l) {
+  // Level zero and the empty list are both box(0), so zero has the key box(1).
+  if (lean_is_scalar(l)) { u32 z = get(lean_box(1)); return z ? z : set(lean_box(1), put(LZERO, 0, 0)); }
+  u32 r = get(l); if (r) return r;
+  switch (lean_obj_tag(l)) {  // the constructors of Lean.Level, by number
+  case 1: r = put(LSUCC, level(F(l, 0)), 0); break;
+  case 2: case 3: { u32 a = level(F(l, 0)), b = level(F(l, 1)); r = put(lean_obj_tag(l) == 2 ? LMAX : LIMAX, a, b); break; }
+  case 4: r = put(LPARAM, name(F(l, 0)), 0); break;
+  default: die("a declaration has a level metavariable");
+  }
+  return set(l, r);
+}
+static u32 levels(O *ls) {
+  u32 r = get(ls); if (r) return r;
+  u32 w[256], n = 0;
+  for (O *p = ls; !lean_is_scalar(p); p = F(p, 1)) { if (n == 256) die("a constant has more than 256 levels"); w[n++] = level(F(p, 0)); }
+  return set(ls, words(LIST, n, w, n));
+}
+// Whether f is the constant a or b of the root namespace.
+static inline int is_const(O *f, const char *a, const char *b) {
+  if (lean_ptr_tag(f) != 4) return 0;
+  O *n = F(f, 0); return lean_obj_tag(n) == 1 && lean_is_scalar(F(n, 0)) && (ends_in(n, a) || ends_in(n, b));
+}
+static u64 nodes; static int proof; static O *unit_type, *unit_value;
+static u32 term(O *e) {
+  u32 r = get(e); if (r) return r;
+  switch (lean_ptr_tag(e)) {  // the constructors of Lean.Expr, by number
+  case 0: r = put(VAR, lean_unbox(F(e, 0)), 0); break;
+  case 3: r = put(SORT, level(F(e, 0)), 0); break;
+  case 4: {
+    // A theorem may name autoParam unapplied, where simp rewrote under it. To keep meta code out of the dump, Lean.Syntax becomes PUnit
+    // and a tactic PUnit.unit, in all theorems and in autoParam itself.
+    if (proof) {
+      O *n = erase_scopes(F(e, 0));
+      if (ends_in(n, "Syntax") && ends_in(F(n, 0), "Lean") && lean_is_scalar(F(F(n, 0), 0))) return set(e, term(unit_type));
+      if (lean_obj_tag(n) == 1 && !strncmp(lean_string_cstr(F(n, 1)), "_auto", 5)) return set(e, term(unit_value));
+    }
+    u32 ls = levels(F(e, 1)); r = put(CONST, use(F(e, 0)), ls); break; }
+  case 5: {
+    O *f = F(e, 0);
+    if (is_const(f, "outParam", "semiOutParam")) return set(e, term(F(e, 1)));
+    if (lean_ptr_tag(f) == 5 && is_const(F(f, 0), "optParam", "autoParam")) return set(e, term(F(f, 1)));
+    u32 a = term(f), b = term(F(e, 1)); r = put(APP, a, b); break; }
+  case 6: case 7: { u32 a = term(F(e, 1)), b = term(F(e, 2));
+    r = put4(lean_ptr_tag(e) == 6 ? LAM : PI, a, b, name(erase_scopes(F(e, 0))), lean_ctor_get_uint8(e, 3 * sizeof(void *) + 8)); break; }
+  case 8: { u32 a = term(F(e, 1)), b = term(F(e, 2)), c = term(F(e, 3));
+    r = put4(LET, a, b, c, name(erase_scopes(F(e, 0))) | (u32)lean_ctor_get_uint8(e, 4 * sizeof(void *) + 8) << 31); break; }
+  case 9: { O *l = F(e, 0), *v = F(l, 0);
+    if (lean_ptr_tag(l) == 0) {
+      Vec d = {0}; lean_inc(v);
+      while (!(lean_is_scalar(v) && lean_unbox(v) == 0)) { push(&d, lean_uint32_of_nat(v)); O *w = lean_nat_shiftr(v, lean_box(32)); lean_dec(v); v = w; }
+      r = words(NAT, d.n, d.p, d.n); free(d.p);
+    } else {
+      size_t n = lean_string_size(v) - 1, k = (n + 3) / 4; u32 *w = calloc(k + 1, 4); memcpy(w, lean_string_cstr(v), n);
+      r = words(STR, n, w, k); free(w);
+    }
+    break; }
+  case 10: return set(e, term(F(e, 1)));
+  case 11: { u32 a = term(F(e, 2)); r = put4(PROJ, a, use(F(e, 0)), lean_unbox(F(e, 1)), 0); break; }
+  default: die("a declaration has a free variable or a metavariable");
+  }
+  nodes++;
+  return set(e, r);
+}
+static FILE *out; static u64 cells;
+O *d_open(O *path, O *t, O *v) { unit_type = t; unit_value = v; out = fopen(lean_string_cstr(path), "wb"); if (!out) die("can't open the output file"); u64 z[4] = {0}; fwrite(z, 8, 4, out); cells = 4; name(lean_box(0)); return lean_box(0); }
+u32 d_term(O *e) {
+  free(memo); memo_cap = 256; memo_n = 0; memo = calloc(memo_cap, sizeof(Slot)); seg.n = 0; push(&seg, 0); push(&seg, 0);
+  u32 r = term(e); seg.p[0] = r; seg.p[1] = seg.n / 2;
+  fwrite(seg.p, 4, seg.n, out); u64 at = cells; cells += seg.n / 2; if (cells >> 32) die("the dump is too large for its format");
+  return at;
+}
+u32 d_name(O *n) { return name(n); }
+u32 d_need(O *n) { return need(n); }
+O *d_next(O *unit) { if (queue_head == queue.n) return lean_box(0); O *n = names[queue.p[queue_head++]].o; lean_inc(n); return n; }
+O *d_begin(O *n, u32 module, O *first, uint8_t is_proof) { proof = is_proof; current = name(n); u32 r = name(first); names[current].module = module; names[current].first = r; names[current].dep0 = names[current].dep1 = deps.n; return lean_box(0); }
+O *d_end(O *unit) { names[current].dep1 = deps.n; return lean_box(0); }
+O *d_link(O *a, O *b) { u32 i = name(a), j = name(b); names[i].next = j; return lean_box(0); }
+O *d_word(u32 x) { push(&decls, x); return lean_box(0); }
+// Whether the constant has been written.
+uint8_t d_has(O *n) {
+  for (u32 h = name_hash(n) & (lookup_cap - 1); lookup[h]; h = (h + 1) & (lookup_cap - 1)) if (lean_name_eq(names[lookup[h] - 1].o, n)) return names[lookup[h] - 1].module != ~0u;
+  return 0;
+}
+u64 d_nodes(O *unit) { return nodes; }
 
-/-- Gathers the marks from the extension entries that the compiled modules store, in import order.
-The entries are untyped, so each row of the table casts them to the type that its step takes. -/
-unsafe def marks (env : Environment) : Marks :=
-  let row {α : Type} (ext : Name) (step : Marks → α → Marks) := (ext, fun m (e : EnvExtensionEntry) => step m (unsafeCast e))
-  let aux (m : Marks) (n : Name) := { m with auxRecs := m.auxRecs.insert n }
-  let table : NMap (Marks → EnvExtensionEntry → Marks) := .ofList [
-    row `Lean.declRangeExt fun m ((n, r) : Name × DeclarationRanges) => { m with ranges := m.ranges.insertIfNew n (r.range.pos.line, r.range.endPos.line) },
-    row `Lean.projectionFnInfoExt fun m (n, p) => { m with projections := m.projections.insert n p },
-    row `Lean.classExtension fun m (c : ClassEntry) => { m with classes := m.classes.insert c.name },
-    row `Lean.structureExt fun m (s : StructureInfo) => { m with structures := m.structures.insert s.structName s },
-    row `Lean.Meta.instanceExtension fun m (e : ScopedEnvExtension.Entry InstanceEntry) => match e with
-      | .global i | .«scoped» _ i => { m with instances := m.instances.insertMany i.globalName?.toList },
-    row `Lean.Meta.Match.Extension.extension fun m (e : Match.Extension.Entry) => { m with matchers := m.matchers.insert e.name },
-    row `Lean.auxRecExt aux, row `Lean.sparseCasesOnExt aux,
-    row `Lean.noConfusionExt fun m ((n, _) : Name × NoConfusionInfo) => { m with noConfusions := m.noConfusions.insert n },
-    row `Lean.metaExt fun m n => { m with metas := m.metas.insert n },
-    row `reducibilityCore fun m (n, s) => { m with reducibility := m.reducibility.insertIfNew n s },
-    row `reducibilityExtra fun m (e : ScopedEnvExtension.Entry _) =>
-      if let .global (n, s) := e then { m with reducibility := m.reducibility.insert n s } else m,
-    row `Lean.Elab.Structural.eqnInfoExt fun m ((n, i) : Name × Elab.Structural.EqnInfo) => { m with structural := m.structural.insert n i.recArgPos },
-    row `Lean.Elab.WF.eqnInfoExt fun m ((n, _) : Name × Elab.WF.EqnInfo) => { m with wellFounded := m.wellFounded.insert n }]
-  env.header.moduleData.foldl (init := {}) fun m d => d.entries.foldl (init := m) fun m (ext, es) =>
-    if let some step := table[privateToUserName ext]? then es.foldl step m else m
-
-/-- Each constant, with the index of its module. -/
-abbrev Consts := NMap (ConstantInfo × Nat)
-
-/-- The types that are declared together, their constructors and their recursors. -/
-def block (cs : Consts) (all : List Name) : List Name :=
-  let ctors := all.flatMap fun (i : Name) => match cs[i]? with | some (.inductInfo v, _) => v.ctors | _ => []
-  let nested := match cs[all.head!]? with | some (.inductInfo v, _) => v.numNested | _ => 0
-  let recs := all.map (·.str "rec") ++ (List.range nested).map fun k => all.head!.str s!"rec_{k + 1}"
-  all ++ ctors ++ recs.filter cs.contains
-
-def num (n : Nat) : BaseIO Unit := dWord n.toUInt32
-def ident (n : Name) : BaseIO Unit := do dWord (← dName n)
-def idents (ns : List Name) : BaseIO Unit := do num ns.length; ns.forM ident
-def bit (b : Bool) (k : Nat) : Nat := if b then 1 <<< k else 0
-
-/-- Writes one declaration, in the order in which `Env::read` in src/env.rs reads it. -/
-def emit (cs : Consts) (m : Marks) (n : Name) : IO Unit := do
-  let some (c, mod) := cs[n]? | throw <| IO.userError s!"{n} isn't in the imported modules"
-  let first := match c with
-    | .inductInfo v => v.all.head!
-    | .recInfo v => v.all.head!
-    | .ctorInfo v => match cs[v.induct]? with | some (.inductInfo w, _) => w.all.head! | _ => n
-    | _ => n
-  dBegin n mod.toUInt32 first (c.isTheorem || n == ``autoParam)
-  discard <| dNeed first
-  ident n; num mod; idents c.levelParams; dWord (← dTerm c.type)
-  let prj := m.projections[n]?; let rng := m.ranges[n]?; let str := m.structural[n]?
-  let red := match m.reducibility.getD n .semireducible with
-    | .reducible => 0 | .instanceReducible => 1 | .implicitReducible => 2 | .semireducible => 3 | .irreducible => 4
-  num (red + bit (m.instances.contains n) 4 + bit (m.classes.contains n) 5 + bit (m.matchers.contains n) 6
-    + bit (m.auxRecs.contains n || n == ``Eq.ndrec || n == ``Eq.ndrec_symm || n == ``Eq.ndrecOn) 7
-    + bit (m.noConfusions.contains n) 8 + bit (m.wellFounded.contains n) 9 + bit prj.isSome 10 + bit rng.isSome 11 + bit str.isSome 12)
-  if let some p := prj then ident p.ctorName; num p.numParams; num p.i; num (bit p.fromClass 0)
-  if let some (a, b) := rng then num a; num b
-  if let some k := str then num k
-  match c with
-  | .axiomInfo _ => num 0
-  | .quotInfo _ => num 1
-  | .thmInfo v => num 2; dWord (← dTerm v.value)
-  | .opaqueInfo v => num 3; dWord (← dTerm v.value)
-  | .defnInfo v =>
-    num 4; dWord (← dTerm v.value)
-    dWord (match v.hints with | .opaque => 0 | .abbrev => 1 | .regular h => h + 2)
-  | .inductInfo v =>
-    num 5; num v.numParams; num v.numIndices; idents v.all; idents v.ctors; num v.numNested
-    let st := m.structures[n]?
-    num (bit v.isRec 0 + bit v.isReflexive 1 + bit st.isSome 2)
-    if let some s := st then
-      idents s.fieldNames.toList
-      for f in s.fieldInfo do discard <| dNeed f.projFn
-    if n == first then
-      let b := block cs v.all
-      for x in b, y in b.tail do dLink x y; discard <| dNeed y
-  | .ctorInfo v => num 6; ident v.induct; num v.cidx; num v.numParams; num v.numFields
-  | .recInfo v =>
-    num 7; idents v.all; num v.numParams; num v.numIndices; num v.numMotives; num v.numMinors; num (bit v.k 0); ident v.getMajorInduct
-    num v.rules.length
-    for r in v.rules do ident r.ctor; num r.nfields; dWord (← dTerm r.rhs)
-  dEnd ()
-
-def metaRoots : List Name := [`Lean, `IO, `EIO, `BaseIO, `ST, `EST, `Task, `Repr, `ReprAtom, `ToString, `Qq, `Aesop, `ProofWidgets, `Plausible, `System]
-def metaName (n : Name) : Bool :=
-  let n := privateToUserName n
-  metaRoots.contains n.getRoot || (`Std.Format).isPrefixOf n || (`Std.ToFormat).isPrefixOf n
-/-- Not a root for -m and -p. A theorem written by hand may name meta code in its statement. -/
-def isMeta (m : Marks) (c : ConstantInfo) : Bool :=
-  c.isUnsafe || c.isPartial || c.name == ``sorryAx || m.metas.contains c.name || metaName c.name
-    || !(c.isTheorem && m.ranges.contains c.name) && (c.type.find? fun
-      | .const k _ => metaName k
-      | _ => false).isSome
-
-/-- Meta code as -t sees it: a constant that uses one of these, directly or not, is left out of the list. -/
-def metaSeed (c : ConstantInfo) (mod : Name) : Bool :=
-  let root := (privateToUserName c.name).getRoot
-  c.isUnsafe || c.isPartial || [`Lean, `Qq, `ProofWidgets].contains mod.getRoot
-    || [`IO, `EIO, `BaseIO, `ST, `EST, `Task].contains root
-    || root == `Lean && [`Init.Prelude, `Init.Notation, `Init.Tactics, `Init.Meta, `Init.MetaTypes, `Init.Syntax].any (·.isPrefixOf mod)
-
-/-- Roots of every dump. -/
-def always : List Name := [``Nat, ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.gcd, ``Nat.beq, ``Nat.ble, ``Nat.land, ``Nat.lor, ``Nat.xor, ``Nat.shiftLeft, ``Nat.shiftRight, ``Nat.pow, ``Nat.log2, ``Nat.pred, ``Bool, ``String, ``String.ofList, ``Char, ``Char.ofNat, ``List, ``Quot, ``Quot.mk, ``Quot.lift, ``Quot.ind, ``Quot.sound, ``propext, ``Classical.choice, ``Eq, ``HEq, ``And, ``Or, ``Iff, ``Exists, ``Not, ``True, ``False, ``Nonempty, ``Acc, ``WellFounded, ``Decidable, ``PUnit, ``PProd, ``eagerReduce]
-
-unsafe def main (a : List String) : IO Unit := do
-  initSearchPath (← findSysroot)
-  let out :: a := a | throw <| IO.userError "usage: dump OUT OPTION..."
-  let rec pairs : List String → List (String × String)
-    | x :: y :: r => (x, y) :: pairs r
-    | _ => []
-  let opt (k : String) := (pairs a).filterMap fun (x, y) => if x == k then some y else none
-  let env ← importModules (((opt "-i" ++ opt "-m" ++ opt "-a").map fun s => {module := s.toName}).toArray) {} (level := .private)
-  let mods := env.header.moduleNames; let data := env.header.moduleData
-  let m := marks env
-  -- Several modules may each have an auxiliary constant of the same name; the first counts.
-  let mut cs : Consts := Std.HashMap.emptyWithCapacity (data.foldl (· + ·.constants.size) 0)
-  for d in data, i in [0:data.size] do
-    for c in d.constants do cs := cs.insertIfNew c.name (c, i)
-  IO.println s!"{mods.size} modules, {cs.size} constants"
-  dOpen out (.const ``PUnit [1]) (.const ``PUnit.unit [1])
-  for n in always do discard <| dNeed n
-  let mut roots := opt "-r"
-  for f in opt "-f" do roots := roots ++ (← IO.FS.lines f).toList
-  if !roots.isEmpty then
-    let mut byText : Std.HashMap String Name := {}
-    for (n, _) in cs do byText := byText.insert (← dShow n) n
-    for r in roots do
-      let some n := byText[r]? | throw <| IO.userError s!"the root {r} isn't in the imported modules"
-      discard <| dNeed n
-  let whole := (opt "-m").map String.toName; let under := (opt "-p").map String.toName
-  let parts := (opt "-x").map String.toName
-  for d in data, n in mods do
-    if whole.contains n || under.any (·.isPrefixOf n) && (n.getRoot == `Mathlib || !n.components.any (parts.contains ·)) then
-      -- In the modules of tactics, only the theorems with a source range (written by hand, not generated) are roots.
-      let tool := [`Mathlib.Tactic, `Mathlib.Util, `Mathlib.Lean, `Mathlib.Testing].any (·.isPrefixOf n)
-      for c in d.constants do
-        if !isMeta m c && (!tool || c.isTheorem && m.ranges.contains c.name) then discard <| dNeed c.name
-  for d in data, n in mods do
-    if (opt "-a").contains n.toString then
-      for c in d.constants do unless c.isUnsafe || c.isPartial do discard <| dNeed c.name
-  let index : NMap Nat := mods.zipIdx.foldl (fun s (n, i) => s.insert n i) {}
-  let only := !(opt "-o").isEmpty
-  num (if only then 0 else mods.size)
-  for d in data, n in mods do
-    if only then break
-    ident n
-    let is := (d.imports.toList.map (index[·.module]!)).eraseDups
-    num is.length
-    for i in is do num i
-  let mut k := 0
-  repeat
-    let n ← dNext ()
-    if n.isAnonymous then break
-    if only && !(opt "-a").contains mods[cs[n]!.2]!.toString then continue
-    emit cs m n
-    if let some (c, i) := cs[n]? then if metaSeed c mods[i]! then dMeta ()
-    k := k + 1
-    if k % 50000 == 0 then IO.println s!"{k} constants, {← dNodes ()} nodes"; (← IO.getStdout).flush
-  num 0
-  let keep := (opt "-k").map String.toName
-  let list ← (opt "-l").mapM fun (f : String) => IO.FS.Handle.mk f .write
-  for d in data, n in mods, i in [0:data.size] do
-    for c in d.constNames do
-      if !only && cs[c]!.2 == i && (← dHas c) then
-        let usesMeta ← dVisit c
-        if keep.any (·.isPrefixOf n) && !(usesMeta && !(opt "-t").isEmpty) then for h in list do h.putStrLn (← dShow c)
-  list.forM (·.flush)
-  let late ← dClose ()
-  IO.println s!"{k} constants, {← dNodes ()} nodes, {late} uses of a constant from a later module"
+// The order: each block after what it uses.
+static Vec order; static u32 late;
+static void visit(u32 i) {
+  i = names[i].first; if (names[i].visited) return;
+  names[i].visited = 1;
+  for (u32 m = i; m; m = names[m].next) for (u32 k = names[m].dep0; k < names[m].dep1; k++) { u32 d = deps.p[k]; if (names[d].module > names[i].module) late++; visit(d); names[i].meta |= names[names[d].first].meta; }
+  for (u32 m = i; m; m = names[m].next) push(&order, m);
+}
+// Puts the constant in the order, and tells whether it uses meta code.
+uint8_t d_visit(O *n) { u32 i = name(n); visit(i); return names[names[i].first].meta; }
+O *d_meta(O *unit) { names[names[current].first].meta = 1; return lean_box(0); }
+static char *text; static size_t text_n, text_cap;
+static void append(const char *s, size_t n) { if (text_n + n > text_cap) { text_cap = (text_n + n) * 2; text = realloc(text, text_cap); } memcpy(text + text_n, s, n); text_n += n; }
+static void show(O *n) {
+  if (lean_is_scalar(n)) return;
+  if (!lean_is_scalar(F(n, 0))) { show(F(n, 0)); append(".", 1); }
+  if (lean_ptr_tag(n) == 2) { char b[32]; append(b, snprintf(b, 32, "%zu", lean_unbox(F(n, 1)))); return; }
+  const char *s = lean_string_cstr(F(n, 1)); size_t k = lean_string_size(F(n, 1)) - 1;
+  int q = k == 0 || (s[0] >= '0' && s[0] <= '9'); for (size_t i = 0; i < k; i++) q |= s[i] == '.';
+  if (q) append("«", 2); append(s, k); if (q) append("»", 2);
+}
+O *d_show(O *n) { text_n = 0; show(n); return lean_mk_string_from_bytes(text, text_n); }
+// The header is written last, so a dump that was cut short has no magic number.
+u32 d_close(O *unit) {
+  u64 h[4] = {0x31504d55444e4c, cells, 0, 0};
+  if (decls.n & 1) push(&decls, 0);
+  fwrite(decls.p, 4, decls.n, out); h[2] = h[1] + decls.n / 2;
+  Vec o = {0}; push(&o, order.n); for (size_t i = 0; i < order.n; i++) push(&o, order.p[i]);
+  if (o.n & 1) push(&o, 0);
+  fwrite(o.p, 4, o.n, out); h[3] = h[2] + o.n / 2;
+  text_n = 0; o.n = 0; push(&o, names_n); for (u32 i = 0; i < names_n; i++) { show(names[i].o); push(&o, text_n); }
+  fwrite(o.p, 4, o.n, out); fwrite(text, 1, text_n, out);
+  if (fflush(out) || ferror(out) || fseek(out, 0, 0) || fwrite(h, 8, 4, out) != 4 || fclose(out)) die("can't write the output file");
+  return late;
+}

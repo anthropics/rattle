@@ -1,15 +1,8 @@
-{
- "functions": [
-  "idm"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p64d-memok/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, List, lnil, lcons, Mem, mh, mt
+
+abbrev pub idm : {A : Type 0} {x : A} {xs : List A} → Mem A x xs → Mem A x xs
+idm mh = mh
+idm (mt p) = mt (idm p)

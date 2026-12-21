@@ -1,36 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Comparisons of floats.
+-- What the code for a constant of any type writes.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.flat.specs.Adding use IsBits
-from Rattle.flat.specs.Internal.Scalars use Reaches, bytes_of, float_is, word_is
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder
-from Rattle.flat_ir.specs.Program use op_at
-from Rattle.flat_ir.types use Kind
-from Rattle.machine.types use Float
-from Rattle.mid.types use FloatCond
-from Rattle.o3_tracking.specs.Floats use test
-from RattleLemmas.Widths use of_bool
-from std.Bool use Bool, cond
-from std.List use [], ◌∷◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
+from Rattle.flat.specs.Internal.Data use
+    Goes, Holds, IsNumber, IsThere, KeepsLists, NoVariable, Runs
+from Rattle.flat.specs.Internal.Types use IsWordType
+from Rattle.flat.specs.Ready use IsFormOf
+from Rattle.flat.types use data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer
+from Rattle.flat_rules.specs.Reading.Known use Run
+from Rattle.flat_rules.specs.Reading.Moving use nothing
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Known
+from Rattle.o3_tracking.specs.Operands use constant_image
+from RattleDenotation.Context use concrete
+from RattleDenotation.Expressions use scalar_value
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub order : (or_equal : Bool) → FloatCond
-order or_equal = cond or_equal FloatCond.Le FloatCond.Lt
+-- The constant's type is known to be such a one.
+abbrev pub HoldsConstant : (old new : Lowerer) (Is : Concrete → Type 0) (bits : ℕ)
+    → Datum
+    → (it : Run) → Known
+    → MirState
+    → Type 1
+HoldsConstant old new Is bits result it known now =
+    (ty : Ty) (own : Concrete) (value : Value)
+    → (concrete it.context ty ≡ some own) × IsFormOf it.context.declarations own result.ty × Is own
+    → scalar_value it.context ty bits ≡ some value
+    → Goes old new it known now nothing (λ _ _. Unit)
+        (Holds it now new result 0 (constant_image it.context ty bits))
 
--- The float is made from a constant.
-abbrev pub IsLiteral : Builder → (value width bits : ℕ) → Type 0
-IsLiteral b value width bits =
-    let op = op_at (program_of b) value in
-    (op.kind ≡ Kind.ToFloat) × (op.width ≡ width) × IsBits b op.a bits
-
-abbrev pub Answers : (old new : Builder) (result : ℕ) → FloatCond → (width left right : ℕ) → Type 0
-Answers old new result condition width left right =
-    (f : Float) (x y : ℕ)
-    → width ≡ bytes_of f
-    → (x < 256 ^ width) × (y < 256 ^ width)
-    → Reaches old new [ float_is width left x, float_is width right y ]
-        (word_is result (of_bool (test f condition x y)))
+pub record MakesConstant (old new : Lowerer) (Is : Concrete → Type 0) (low high : ℕ)
+    (result : Datum) : Type 1 where
+  pub lists : KeepsLists old new
+  pub is_there : IsThere new result
+  pub is_unset : result.ty.form ≡ Form.Memory → result.at ≡ 0xFFFF_FFFF
+  pub runs : Runs old new NoVariable λ it known now.
+      (IsWordType result.ty
+        → Goes old new it known now nothing (λ _ _. Unit) (IsNumber it now result.at low))
+      × HoldsConstant old new Is (low + 2 ^ 64 * high) result it known now

@@ -1,59 +1,22 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! C's signal handlers may interrupt the runtime that builds tables.
+#include <signal.h>
+#include <sys/time.h>
 
-use core::mem::size_of;
+static volatile sig_atomic_t ticks;
 
-unsafe extern "C" {
-    safe fn start_timer();
-    safe fn tick_count() -> i32;
+static void on_tick(int number) {
+  volatile char filler[4096];
+  for (unsigned i = 0; i < sizeof filler; i++) filler[i] = (char)number;
+  ticks++;
 }
 
-trait Base {
-    fn id(&self) -> u64;
+void start_timer(void) {
+  struct sigaction action = {.sa_handler = on_tick};
+  struct itimerval each_millisecond = {{0, 1000}, {0, 1000}};
+  sigaction(SIGALRM, &action, 0);
+  setitimer(ITIMER_REAL, &each_millisecond, 0);
 }
 
-trait Shape: Base {}
-
-struct Square;
-
-impl Base for Square {
-    fn id(&self) -> u64 {
-        1
-    }
-}
-
-impl Shape for Square {}
-
-struct Left<T>(u8, T);
-
-struct Right<T>(u8, T);
-
-/// Makes 2^levels first calls.
-fn build<T>(levels: u8) -> usize {
-    if levels == 0 {
-        return size_of::<T>();
-    }
-    build::<Left<T>>(levels - 1) + build::<Right<T>>(levels - 1)
-}
-
-#[inline(never)]
-fn upcast(shape: &dyn Shape) -> &dyn Base {
-    shape
-}
-
-fn main() -> u8 {
-    start_timer();
-    if build::<u8>(12) != 13 << 12 {
-        return 1;
-    }
-
-    let end = tick_count() + 200;
-    while tick_count() < end {
-        if upcast(&Square).id() != 1 {
-            return 2;
-        }
-    }
-    0
-}
+int tick_count(void) { return ticks; }

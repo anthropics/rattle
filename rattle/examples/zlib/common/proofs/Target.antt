@@ -1,32 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Target {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.common.crate.needs {𝓁} as needs
-from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
-from Rattle.lemmas.specs.Base use
-    List, [], ap, append-nil, append_assoc, drop, length, lengths, refl, take, take-append-drop, ℕ,
-    ◌++◌, ◌<◌, ◌∷◌, ◌≡◌
-from Rattle.lemmas.specs.Paste use take-paste
-from native.List use take-append, take-take
+-- What the contracts of `deflate` and `inflate` say.
 
--- The first n bytes go before those that wait, if none do.
-shared : (front over bytes : List ℕ) (n : ℕ)
-    → (0 < length over → n ≡ 0)
-    → (front ++ take n bytes) ++ (over ++ drop n bytes) ≡ (front ++ over) ++ bytes
-shared front [] bytes n _ = grind (append_assoc, append-nil, take-append-drop n bytes)
-shared front (x ∷ over) bytes n none = rw (none omega) (grind (append_assoc, append-nil))
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.common.types use Error
+from Rattle.format.specs.Deflate use inflate
+from RattleGenerated.Prelude use Err, Ok, Result
+from native.List use drop, length, take
+from std.List use List, ◌++◌
+from std.Option use none, some
+from std.Path use ◌≡◌
 
-pub target-impl-Target-a-extend-returns : needs.target-impl-Target-a-extend-returns-goal
-target-impl-Target-a-extend-returns k =
-    let f = k.fields_of-self in
-    let more = k.extend_from_slice.ensures.value in
-    let parts = k.split_at-fits.ensures in
-    rw (k.end-self, f.is, k.put.ensures.value, more.2, equal_clones _ _ more.1,
-        take-paste f.used f.room.old _ (omega (lengths, ap length parts.front)) _ omega,
-        parts.front, parts.rest)
-      (refl, shared _ _ _ _ λ waits. omega (k.invariant_of-self.full waits))
+-- `stream` is a deflate stream for `content`, whatever follows it.
+abbrev pub Deflates : (content stream : List ℕ) → Type 0
+Deflates content stream = (rest : List ℕ) → inflate (stream ++ rest) ≡ some (content, rest)
 
-pub target-impl-Target-a-truncate-returns : needs.target-impl-Target-a-truncate-returns-goal
-target-impl-Target-a-truncate-returns k = grind (take-append, take-take, lengths)
+-- Stored blocks for n bytes take no more bytes than this.
+abbrev pub deflate_bound : ℕ → ℕ
+deflate_bound n = n + 5 * (n / 65535 + 1)
+
+-- The first n bytes of `out` are such a stream, which is no longer than stored blocks.
+abbrev pub Deflated : (content out : List ℕ) (n : ℕ) → Type 0
+Deflated content out n = Deflates content (take n out) × (n ≤ deflate_bound (length content))
+
+-- An answer for the deflate stream at the start of `input`: the counts of bytes written and read.
+abbrev pub Inflates : (input out : List ℕ) → Result (ℕ × ℕ) Error → Type 0
+Inflates input out (Ok n) =
+    (inflate input ≡ some (take n.0 out, drop n.1 input)) × n.0 ≤ length out × n.1 ≤ length input
+Inflates input out (Err Error.Invalid) = inflate input ≡ none
+Inflates input out (Err Error.TooSmall) =
+    (all : List ℕ × List ℕ) → inflate input ≡ some all → length out < length all.0

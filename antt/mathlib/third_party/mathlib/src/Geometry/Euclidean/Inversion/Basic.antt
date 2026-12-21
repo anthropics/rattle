@@ -1,420 +1,413 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Inversion in an affine space
+-- # Derivative of the inversion
 --
--- In this file we define inversion in a sphere in an affine space. This map sends each point `x` to
--- the point `y` such that `y -ᵥ c ≡ (R / dist x c) ^ₙ 2 • (x -ᵥ c)`, where `c` and `R` are the
--- center and the radius of the sphere.
+-- In this file we prove a formula for the derivative of `inversion V c R`.
 --
--- In many applications, it is convenient to assume that the inversion swaps the center and the
--- point at infinity. In order to stay in the original affine space, we define the map so that it
--- sends center to itself.
+-- ## Implementation notes
 --
--- We prove only a few basic lemmas needed to prove Ptolemy's inequality, see
--- `mul-dist-le-mul-dist-add-mul-dist`.
+-- Since `fderiv` and related definitions do not work for affine spaces, we deal with an inner
+-- product space in this file.
+--
+-- ## Keywords
+--
+-- inversion, derivative
 
-from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
-from mathlib.Algebra.Order.Ring.Basic use sq-pos_iff
-from mathlib.Algebra.Torsor.Basic use Pi-add_torsor
-from mathlib.Algebra.Torsor.Defs use vadd-vsub, vsub-ne-zero, vsub-vadd, vsub_self
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor, dist-eq-norm-vsub, dist-vadd_cancel_right, dist-vadd_left,
-    dist-vsub_cancel_right, is_topological_add_torsor_normed
-use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Analysis.Normed.MulAction use norm-smul
+use mathlib.Algebra.Arithmetic.Nat
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+from mathlib.Algebra.Group.IsApply use add_apply, smul_apply
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Torsor.Defs use eq_of_vsub-eq-zero, vsub-eq-sub
+from mathlib.Analysis.Calculus.ContDiff.Defs use
+    ContDiff, ContDiffAt, ContDiffAtᵖ, ContDiffOn, ContDiffWithinAt
+use mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Inv use has_deriv_at-inv
+from mathlib.Analysis.Calculus.FDeriv.Defs use
+    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt
+use mathlib.Analysis.InnerProductSpace.Basic.Real
+from mathlib.Analysis.InnerProductSpace.LinearMap use inner_sl, inner_sl_apply_apply
+from mathlib.Analysis.InnerProductSpace.Orthogonal use ◌ᗮ
+from mathlib.Analysis.InnerProductSpace.Projection.Basic use
+    Submodule-HasOrthogonalProjection-of_complete_space,
+    Submodule-has_orthogonal_projection_orthogonal
+from mathlib.Analysis.Normed.Group.AddTorsor use SeminormedAddCommGroup-to_normed_add_torsor
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-RcLike-proper_space_submodule
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Function
-use mathlib.Data.Set.Operations.Membership
-use mathlib.Geometry.Euclidean.Inversion as Up
-from mathlib.Instances.Parts.Analysis use
-    add_actions, add_groups, basics, groups_with_zero, lattices, modules, normed_spaces,
-    ordered_rings, real_field
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Geometry.Euclidean.Inversion.Basic use inversion
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-span_singleton
+use mathlib.Order.Disjoint.IsCompl
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddSemigroupAction-to_vadd, AddZero-to_zero, CommMagma-to_mul, CommRing-to_comm_semiring,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_inv,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_div_inv_monoid, IsStrictOrderedRing-to_char_zero, Monoid-to_mul_one_class,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddCommMonoid-to_nat_module, AddGroup-to_sub_neg_monoid, AddMonoid-nat_smul_comm_class',
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class,
+    CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, InvOneClass-to_inv, IsScalarTower-left,
+    IsScalarTower-to_smul_comm_class, Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    Monoid-to_npow, MulActionWithZero-to_smul_with_zero, MulZeroClass-to_zero, NPow-to_pow,
+    NSMul-to_smul, Nat-monoid, Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-add_group, Ring-to_semiring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Ring-to_semiring, RingHomInvPair-ids,
     SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, SubNegMonoid-to_add_monoid, add-zero, add_nonneg,
-    distrib_of_semiring, div-eq-mul-inv, div-le-div_iff_of_pos_right, div-mul-div_comm,
-    div-mul_cancel₀, div-zero, div_self, mul-div_assoc, mul-pos, mul-pow, mul-zero, mul_comm,
-    mul_nonneg, mul_zero_class_of_semiring, one-pow, one-smul, pow-ne-zero, smul-smul, smul-zero,
-    sq, zero-add, zero-div, zero-mul, zero-pow, zero-smul, zero-vadd, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌
+    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule-coded, Submodule-set_like,
+    Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-smul, add-zero, distrib_of_semiring,
+    div-eq-mul-inv, div-pow, is_reduced_of_no_zero_divisors, mul-zero, mul_zero_class_of_semiring,
+    neg-smul, nsmul-eq-mul, nsmul-zero, pow-eq-zero_iff, smul-eq-mul, smul-neg, vadd-eq-add,
+    zero-smul, ◌∙ₛ◌
 from mathlib.Prelude.Analysis use
-    InnerProductSpace, InnerProductSpace-to_normed_space, NormedAddCommGroup,
-    NormedDivisionRing-to_norm, Real-field, Real-normed_comm_ring, Real-normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    dist-div-norm-sq-smul, norm-mul, ℝ, ‖◌‖
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    InnerProductSpace, InnerProductSpace-to_normed_space,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-comm_monoid,
+    Real-densely_normed_field, Real-div_inv_monoid, Real-inner_product_space_real,
+    Real-monoid_with_zero, Real-normed_add_comm_group, Real-rc_like,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedCommRing-to_seminormed_ring, dist-eq-norm, norm-eq-zero, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, eq_comm, fun_ext, or_elim, or_inl, or_inr, out_eq, refl, subst, sym, 𝟘, 𝟙, ◌*◌,
-    ◌+ᵥ◌, ◌+◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    Bijective, Injective, Involutive, SemilatticeInf-to_partial_order, Set, Set-has_membership,
-    Surjective, eq-or-ne, le_refl
+    Coded, El-coded, El-encodes, U-coded, ap, ap₂, fun_ext, subst, sym, Π_encodes, Σ_coded, ℕ, ℕ#,
+    ℚ_coded, ≡_encodes, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use EqOn, Set, Set-has_membership, ↑⊤◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ,
-    Filter, Real-is_topological_division_ring, Real-is_topological_ring, Real-order_topology,
-    Real-pseudo_metric_space, Tendsto, TopologicalSpace, at_top, dist, dist_comm, dist_nonneg,
-    dist_self, dist_triangle, sphere, 𝓝>◌, 𝓝≠◌, 𝓝◌
-from mathlib.Solve.Omega use nat_arith
+    AddMonoid-continuous_const_smul_nat, ContinuousLinearMap-add,
+    ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
+    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_semilinear_map_class,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    ContinuousLinearMap-has_smul, ContinuousSemilinearMapClass-to_semilinear_map_class,
+    IsTopologicalAddGroup-to_continuous_add, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_uniform_space, SeparatelyContinuousMul-to_continuous_smul,
+    UniformSpace-to_topological_space, complete_of_proper, dist,
+    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
 from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.FieldSimp use in_field'
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.Topology.Algebra.Group.Torsor use IsTopologicalAddTorsor-to_continuous_vadd
-from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.MetricSpace.Bounded.Metric
-from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-ne-zero, dist-pos
-use mathlib.Topology.NhdsWithin.Eventually
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, id', iff_ContinuousAt
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Continuous use dist
-pub mod ContinuousAt where
-  pub from mathlib.Topology.Continuous.ContinuousAt use tendsto
-pub mod ContinuousOn where
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-topological_space
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Algebra use
+    IsBoundedSMul-continuous_smul, IsBoundedSMul-to_uniform_continuous_const_smul
+from mathlib.Topology.MetricSpace.Defs use dist-ne-zero
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use Subtype-pseudo_metric_space
+pub mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_at, iff_ContDiffAt
+pub mod ContDiffOn where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use fold, «unfold»
+pub mod ContDiffWithinAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffWithinAt use
+      add, div, pow, smul, sub
+  pub from mathlib.Analysis.InnerProductSpace.Calculus.ContDiffWithinAt use dist
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
+pub mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
+pub mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableWithinAt use add, sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use univ
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableWithinAt use inv, mul, smul
+  pub from mathlib.Analysis.Calculus.FDeriv.Pow.DifferentiableWithinAt use pow
+  pub from mathlib.Analysis.InnerProductSpace.Calculus.DifferentiableWithinAt use dist
+mod EqOn where
+  pub from mathlib.Data.Set.Function.EqOn use singleton
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+pub mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use add-const, sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use id
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.HasFDerivAt use congr_fderiv
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use const-mul, smul
+  pub from mathlib.Analysis.InnerProductSpace.Calculus.HasFDerivAt use norm-sq
 mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioi
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Field.Tendsto use const-mul-at_top
-  pub from mathlib.Topology.Algebra.Group.Torsor.Tendsto use vsub
-  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use div
-  pub from mathlib.Topology.Algebra.Monoid.Tendsto use pow
-  pub from mathlib.Topology.Algebra.MulAction.Tendsto use smul, vadd
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-Tendsto-nhds_gt-zero
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Tendsto use dist
-  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff, nhds_within_of_Tendsto-nhds
+  pub from mathlib.Algebra.Module.Submodule.EqLocus.LinearMap use ext_on_Codisjoint
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use EqOn-span'
+
+mod Submodule where
+  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use
+      mem-orthogonal-singleton_iff_inner_right
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Reflection.Submodule use
+      reflection, reflection-mem_subspace_eq_self, reflection-orthogonal_complement-singleton-eq-neg
+
+  pub mod IsCompl where
+    pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule.IsCompl use orthogonal
+
 mod Root where
-  unfoldable pub from mathlib.Prelude.Topology use dist
+  pub from mathlib.Geometry.Euclidean.Inversion.Basic use inversion
 
--- Inversion in a sphere in an affine space. This map sends each point `x` to the point `y` such
--- that `y -ᵥ c ≡ (R / dist x c) ^ₙ 2 • (x -ᵥ c)`, where `c` and `R` are the center and the radius
--- the sphere.
-unfoldable pub inversion {ℓ κ} :
-    (V : Type ℓ) {P : Type κ} ⦃gV : NormedAddCommGroup V⦄ ⦃ipV : InnerProductSpace ℝ V⦄
-    ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (c : P) (R : ℝ) (x : P)
-    → P
-inversion V c R x = (R / dist x c) ^ₙ 2 • (x -ᵥ⟨ V ⟩ c) +ᵥ c
+pub mod ContDiffWithinAt where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {s : Set E} {a : E} {n : ℕ∞} (hc : ContDiffWithinAt ℝ (↑⊤ n) c s a)
+      (hR : ContDiffWithinAt ℝ (↑⊤ n) R s a) (hx : ContDiffWithinAt ℝ (↑⊤ n) x s a)
+      (hne : x a ≢ c a)
+      → ContDiffWithinAt ℝ (↑⊤ n) (λ a. Root.inversion F (c a) (R a) (x a)) s a
+  unfolding mathlib.Geometry.Euclidean.Inversion.Basic.inversion
+  inversion hc hR hx hne =
+      add (smul (pow (div hR (dist ℝ hx hc hne) (dist-ne-zero.1 hne)) 2) (sub hx hc)) hc
 
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  pub inversion_def : inversion V {P = P} ≡ λ c R x. (R / dist x c) ^ₙ 2 • (x -ᵥ⟨ V ⟩ c) +ᵥ c
-  unfolding inversion
-  inversion_def = refl
+pub mod ContDiffOn where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {s : Set E} {n : ℕ∞} (hc : ContDiffOn ℝ (↑⊤ n) c s) (hR : ContDiffOn ℝ (↑⊤ n) R s)
+      (hx : ContDiffOn ℝ (↑⊤ n) x s) (hne : (a : E) → a ∈ s → x a ≢ c a)
+      → ContDiffOn ℝ (↑⊤ n) (λ a. Root.inversion F (c a) (R a) (x a)) s
+  inversion hc hR hx hne = fold λ a ha.
+      ContDiffWithinAt.inversion (ContDiffOn.unfold hc a ha) (ContDiffOn.unfold hR a ha)
+        (ContDiffOn.unfold hx a ha) (hne a ha)
 
-  -- ### Basic properties
-  --
-  -- In this section we prove that `inversion V c R` is involutive and preserves the sphere
-  -- `sphere c R`. We also prove that the distance to the center of the image of `x` under this
-  -- inversion is given by `R ^ₙ 2 / dist x c`.
+pub mod ContDiffAt where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {a : E} {n : ℕ∞} (hc : ContDiffAt ℝ (↑⊤ n) c a) (hR : ContDiffAt ℝ (↑⊤ n) R a)
+      (hx : ContDiffAt ℝ (↑⊤ n) x a) (hne : x a ≢ c a)
+      → ContDiffAt ℝ (↑⊤ n) (λ a. Root.inversion F (c a) (R a) (x a)) a
+  unfolding ContDiffAtᵖ
+  inversion hc hR hx hne = ContDiffWithinAt.inversion hc hR hx hne
 
-  pub inversion-eq-line_map : (c : P) (R : ℝ) (x : P)
-      → inversion V c R x ≡ ⟦ AffineMap.line_map {V1 = V} c x ⟧ᵃ ((R / dist x c) ^ₙ 2)
-  unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
-      LinearMap.to_affine_map inversion
-  inversion-eq-line_map c R x = refl
+pub mod ContDiff where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {n : ℕ∞} (hc : ContDiff ℝ (↑⊤ n) c) (hR : ContDiff ℝ (↑⊤ n) R)
+      (hx : ContDiff ℝ (↑⊤ n) x) (hne : (a : E) → x a ≢ c a)
+      → ContDiff ℝ (↑⊤ n) λ (a : E). Root.inversion F (c a) (R a) (x a)
+  inversion hc hR hx hne =
+      iff_ContDiffAt.1
+        λ a. ContDiffAt.inversion (cont_diff_at hc) (cont_diff_at hR) (cont_diff_at hx) (hne a)
 
-  pub inversion-vsub-center :
-      (c : P) (R : ℝ) (x : P) → inversion V c R x -ᵥ⟨ V ⟩ c ≡ (R / dist x c) ^ₙ 2 • (x -ᵥ c)
-  unfolding inversion
-  inversion-vsub-center c R x = vadd-vsub _ c
+pub mod DifferentiableWithinAt where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {s : Set E} {a : E} (hc : DifferentiableWithinAt ℝ c s a)
+      (hR : DifferentiableWithinAt ℝ R s a) (hx : DifferentiableWithinAt ℝ x s a) (hne : x a ≢ c a)
+      → DifferentiableWithinAt ℝ (λ a. Root.inversion F (c a) (R a) (x a)) s a
+  unfolding mathlib.Geometry.Euclidean.Inversion.Basic.inversion DivInvMonoid.div'
+  inversion hc hR hx hne =
+      add (smul (pow (mul hR (inv (dist ℝ hx hc hne) (dist-ne-zero.1 hne))) 2) (sub hx hc)) hc
 
-  pub inversion_self : (c : P) (R : ℝ) → inversion V c R c ≡ c
-  unfolding inversion
-  inversion_self c R =
-      ap (λ v. v +ᵥ c) (ap ((R / dist c c) ^ₙ 2 •◌) (vsub_self {G = V} c) ∙ smul-zero {M = ℝ} _)
-      ∙ zero-vadd V c
+pub mod DifferentiableOn where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {s : Set E} (hc : DifferentiableOn ℝ c s) (hR : DifferentiableOn ℝ R s)
+      (hx : DifferentiableOn ℝ x s) (hne : (a : E) → a ∈ s → x a ≢ c a)
+      → DifferentiableOn ℝ (λ a. Root.inversion F (c a) (R a) (x a)) s
+  inversion hc hR hx hne = fold λ a ha.
+      DifferentiableWithinAt.inversion (DifferentiableOn.unfold hc a ha)
+        (DifferentiableOn.unfold hR a ha) (DifferentiableOn.unfold hx a ha) (hne a ha)
 
-  pub inversion-zero-radius : (c x : P) → inversion V c 𝟘 x ≡ c
-  unfolding inversion
-  inversion-zero-radius c x =
-      let n : 2 ≢ 0 = omega nat_arith in
-      rw (zero-div (dist x c), zero-pow {M₀ = ℝ} {n = 2} n, zero-smul ℝ (◌-ᵥ◌ {G = V} x c),
-          zero-vadd V c)
-        refl
+pub mod DifferentiableAt where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} {a : E} (hc : DifferentiableAt ℝ c a) (hR : DifferentiableAt ℝ R a)
+      (hx : DifferentiableAt ℝ x a) (hne : x a ≢ c a)
+      → DifferentiableAt ℝ (λ a. Root.inversion F (c a) (R a) (x a)) a
+  inversion hc hR hx hne = DifferentiableWithinAt.univ.0 (
+      DifferentiableWithinAt.inversion (DifferentiableWithinAt.univ.1 hc)
+        (DifferentiableWithinAt.univ.1 hR) (DifferentiableWithinAt.univ.1 hx) hne)
 
-  pub inversion-mul : (c : P) (a R : ℝ) (x : P)
-      → inversion V c (a * R) x ≡ ⟦ AffineMap.homothety {V1 = V} c (a ^ₙ 2) ⟧ᵃ (inversion V c R x)
-  unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const inversion
-  inversion-mul c a R x = simp (mul-div_assoc {G = ℝ} _, mul-pow {M = ℝ} _,
-      ← AffineMap.homothety-mul_apply {k = ℝ} {V1 = V} {P1 = P})
+pub mod Differentiable where
+  pub inversion {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄ {c x : E → F}
+      {R : E → ℝ} (hc : Differentiable ℝ c) (hR : Differentiable ℝ R) (hx : Differentiable ℝ x)
+      (hne : (a : E) → x a ≢ c a)
+      → Differentiable ℝ λ (a : E). Root.inversion F (c a) (R a) (x a)
+  inversion hc hR hx hne = fold λ a.
+      DifferentiableAt.inversion (Differentiable.unfold hc a) (Differentiable.unfold hR a)
+        (Differentiable.unfold hx a) (hne a)
 
-  pub inversion-dist-center : (c x : P) → inversion V c (dist x c) x ≡ x
-  unfolding inversion
-  inversion-dist-center c x =
-      or_elim (eq-or-ne x c) (λ e. rw e (inversion_self c (dist c c)))
-        λ hne.
-          rw (div_self (dist-ne-zero.1 hne), one-pow {M = ℝ} 2, one-smul ℝ (◌-ᵥ◌ {G = V} x c),
-              vsub-vadd x c)
-            refl
-
-  pub inversion-dist-center' : (c x : P) → inversion V c (dist c x) x ≡ x
-  inversion-dist-center' c x = rw (dist_comm c x) (inversion-dist-center c x)
-
-  pub inversion_of_mem-sphere : {c x : P} {R : ℝ} (h : x ∈ sphere c R) → inversion V c R x ≡ x
-  unfolding sphere
-  inversion_of_mem-sphere {c} {x} h =
-      rw (← out_eq (Membership.mem-out h)) (inversion-dist-center c x)
-
-  -- Distance from the image of a point under inversion to the center. This formula accidentally
-  -- works for `x ≡ c`.
-  pub dist-inversion-center : (c x : P) (R : ℝ) → dist (inversion V c R x) c ≡ R ^ₙ 2 / dist x c
-  dist-inversion-center c x R =
-      or_elim (eq-or-ne x c) (λ h. rw (h, inversion_self c R, dist_self c, div-zero {G₀ = ℝ}))
-        λ hx.
-          let hd : dist x c ≢ 𝟘 = dist-ne-zero.1 hx in
-          let e : dist (inversion V c R x) c
-              ≡ dist ((R / dist x c) ^ₙ 2 • ◌-ᵥ◌ {G = V} x c +ᵥ c) c =
-            unfold inversion in refl in
-          let n1 : ‖ (R / dist x c) ^ₙ 2 ‖ ≡ (R / dist x c) * (R / dist x c) =
-            rw (sq (R / dist x c), norm-mul {α = ℝ}, Real.norm-eq-abs (R / dist x c))
-              (abs-mul-abs_self (R / dist x c)) in
-          let f : (R / dist x c) * (R / dist x c) * dist x c ≡ R ^ₙ 2 / dist x c =
-            field_simp (in_field ℝ ⨾ hd) (reify terms) found tt in
-          e
-          ∙ dist-vadd_left {V = V} _ c
-          ∙ norm-smul {α = ℝ} {β = V} _ _
-          ∙ ap₂ ◌*◌ n1 (sym (dist-eq-norm-vsub V x c))
-          ∙ f
-
-  -- Distance from the center of an inversion to the image of a point under the inversion. This
-  -- formula accidentally works for `x ≡ c`.
-  pub dist-center-inversion : (c x : P) (R : ℝ) → dist c (inversion V c R x) ≡ R ^ₙ 2 / dist c x
-  dist-center-inversion c x R = rw (dist_comm c, dist_comm c x) (dist-inversion-center c x R)
-
-  pub inversion-inversion :
-      (c : P) {R : ℝ} (hR : R ≢ 𝟘) (x : P) → inversion V c R (inversion V c R x) ≡ x
-  inversion-inversion c {R} hR x =
-      or_elim (eq-or-ne x c) (λ h. rw (h, inversion_self c R, inversion_self c R))
-        λ hne.
-          let e : inversion V c R (inversion V c R x)
-              ≡ (R / dist (inversion V c R x) c) ^ₙ 2 • ◌-ᵥ◌ {G = V} (inversion V c R x) c +ᵥ c =
-            unfold inversion in refl in
-          let k : (R / (R ^ₙ 2 / dist x c)) ^ₙ 2 * (R / dist x c) ^ₙ 2 ≡ 𝟙 = rw (← mul-pow {M = ℝ},
-            div-mul-div_comm {α = ℝ}, div-mul_cancel₀ (R ^ₙ 2) (dist-ne-zero.1 hne), ← sq {M = ℝ} R,
-            div_self (pow-ne-zero 2 hR), one-pow {M = ℝ}) in
-          e
-          ∙ ap₂ (λ a v. (R / a) ^ₙ 2 • v +ᵥ c) (dist-inversion-center c x R)
-              (inversion-vsub-center c R x)
-          ∙ ap (λ v. v +ᵥ c)
-              (smul-smul {M = ℝ} _ _ (◌-ᵥ◌ x c) ∙ ap (λ a. a • ◌-ᵥ◌ {G = V} x c) k ∙ one-smul ℝ _)
-          ∙ vsub-vadd {G = V} x c
-
-  pub inversion-Involutive : (c : P) {R : ℝ} (hR : R ≢ 𝟘) → Involutive (inversion V c R)
-  inversion-Involutive c hR = Involutive.fold (inversion-inversion c hR)
-
-  pub inversion-Surjective : (c : P) {R : ℝ} (hR : R ≢ 𝟘) → Surjective (inversion V c R)
-  inversion-Surjective c hR = Involutive.surjective (inversion-Involutive c hR)
-
-  pub inversion-Injective : (c : P) {R : ℝ} (hR : R ≢ 𝟘) → Injective (inversion V c R)
-  inversion-Injective c hR = Involutive.injective (inversion-Involutive c hR)
-
-  pub inversion-Bijective : (c : P) {R : ℝ} (hR : R ≢ 𝟘) → Bijective (inversion V c R)
-  inversion-Bijective c hR = Involutive.bijective (inversion-Involutive c hR)
-
-  pub inversion-eq-center : {c x : P} {R : ℝ} (hR : R ≢ 𝟘) → inversion V c R x ≡ c ↔ x ≡ c
-  inversion-eq-center {c} {R} hR = Injective.eq_iff' (inversion-Injective c hR) (inversion_self c R)
-
-  pub inversion-eq-center' : {c x : P} {R : ℝ} → inversion V c R x ≡ c ↔ x ≡ c ∨₁ R ≡ 𝟘
-  inversion-eq-center' {c} {x} {R} =
-      or_elim (eq-or-ne R 𝟘) (λ e. rw (e, inversion-zero-radius c x) (λ _. or_inr refl, λ _. refl))
-        λ hR. (λ h. or_inl ((inversion-eq-center hR).0 h),
-          λ o. or_elim o (inversion-eq-center hR).1 λ e. absurd (hR e))
-
-  pub center-eq-inversion : {c x : P} {R : ℝ} (hR : R ≢ 𝟘) → c ≡ inversion V c R x ↔ x ≡ c
-  center-eq-inversion hR = Iff.trans eq_comm (inversion-eq-center hR)
-
-  pub center-eq-inversion' : {c x : P} {R : ℝ} → c ≡ inversion V c R x ↔ x ≡ c ∨₁ R ≡ 𝟘
-  center-eq-inversion' = Iff.trans eq_comm inversion-eq-center'
-
-  -- ### Similarity of triangles
-  --
-  -- If inversion with center `O` sends `A` to `A'` and `B` to `B'`, then the triangle OB'A' is
-  -- similar to the triangle OAB with coefficient R ^ 2 / (|OA|*|OB|) and the triangle OA'B is
-  -- similar to the triangle OAB' with coefficient |OB|/|OA|. We formulate these statements in terms
-  -- of ratios of the lengths of their sides.
-
-  -- Distance between the images of two points under an inversion.
-  pub dist-inversion-inversion : {c x y : P} (hx : x ≢ c) (hy : y ≢ c) (R : ℝ)
-      → dist (inversion V c R x) (inversion V c R y) ≡ R ^ₙ 2 / (dist x c * dist y c) * dist x y
-  unfolding inversion
-  dist-inversion-inversion {c} {x} {y} hx hy R =
-      rw (dist-vadd_cancel_right {V = V} {P = P}, dist-eq-norm-vsub V x c, dist-eq-norm-vsub V y c,
-          ← dist-vsub_cancel_right {V = V} x y c)
-        (dist-div-norm-sq-smul {F = V} (vsub-ne-zero.1 hx) (vsub-ne-zero.1 hy) R)
-
-  pub dist-inversion-mul-dist-center-eq : {c x y : P} {R : ℝ} (hx : x ≢ c) (hy : y ≢ c)
-      → dist (inversion V c R x) y * dist x c ≡ dist x (inversion V c R y) * dist y c
-  dist-inversion-mul-dist-center-eq {c} {x} {y} {R} hx hy =
-      or_elim (eq-or-ne R 𝟘)
-        (λ h. rw (h, inversion-zero-radius c x, inversion-zero-radius c y, dist_comm c y,
-          mul_comm (dist y c) (dist x c)))
-        λ hR.
-          let hy' : inversion V c R y ≢ c = λ e. or_elim ((inversion-eq-center').0 e) hy hR in
-          let k : dist (inversion V c R x) y
-              ≡ dist (inversion V c R x) (inversion V c R (inversion V c R y)) =
-            ap (dist (inversion V c R x)) (sym (inversion-inversion c hR y)) in
-          rw (k, dist-inversion-inversion hx hy' R, dist-inversion-center c y R)
-            (field_simp (in_field ℝ ⨾ hR ⨾ (dist-ne-zero.1 hx) ⨾ (dist-ne-zero.1 hy)) (reify terms)
-              found tt)
-
-  -- ### Ptolemy's inequality
-
-  -- **Ptolemy's inequality**: in a quadrangle ABCD, |AC| * |BD| ≤ |AB| * |CD| + |BC| * |AD|. If
-  -- ABCD is a convex cyclic polygon, then this inequality becomes an equality, see
-  -- `mul-dist-add-mul-dist-eq-mul-dist_of_Cospherical`.
-  pub mul-dist-le-mul-dist-add-mul-dist :
-      (a b c d : P) → dist a c * dist b d ≤ dist a b * dist c d + dist b c * dist a d
-  mul-dist-le-mul-dist-add-mul-dist a b c d =
-      or_elim (eq-or-ne b a) (λ h. rw (h, dist_self a, zero-mul, zero-add) (le_refl _))
-        λ hb.
-          or_elim (eq-or-ne c a)
-            (λ h.
-              rw (h, dist_self a, zero-mul)
-                (add_nonneg (mul_nonneg (dist_nonneg {α = P}) (dist_nonneg {α = P}))
-                  (mul_nonneg (dist_nonneg {α = P}) (dist_nonneg {α = P}))))
-            λ hc.
-              or_elim (eq-or-ne d a)
-                (λ h.
-                  rw (h, dist_self a, mul-zero {M₀ = mathlib.Base.Real.Cut.Real}, add-zero {M = ℝ},
-                      mul_comm {G = ℝ} (dist a c), dist_comm {α = P} b a, dist_comm {α = P} c a)
-                    (le_refl _))
-                λ hd.
-                  let nb : dist a b ≢ 𝟘 = dist-ne-zero.1 λ e. hb (sym e) in
-                  let nc : dist a c ≢ 𝟘 = dist-ne-zero.1 λ e. hc (sym e) in
-                  let nd : dist a d ≢ 𝟘 = dist-ne-zero.1 λ e. hd (sym e) in
-                  let hk : 𝟘 < dist a b * (dist a c * dist a d) =
-                    mul-pos (dist-pos.1 λ e. hb (sym e))
-                      (mul-pos (dist-pos.1 λ e. hc (sym e)) (dist-pos.1 λ e. hd (sym e))) in
-                  let e1 : dist a c * dist b d / (dist a b * (dist a c * dist a d))
-                      ≡ 𝟙 ^ₙ 2 / (dist b a * dist d a) * dist b d =
-                    rw (dist_comm b a, dist_comm d a)
-                      (field_simp (in_field ℝ ⨾ nb ⨾ nc ⨾ nd) (reify terms) found tt) in
-                  let e2 : (dist a b * dist c d + dist b c * dist a d)
-                        / (dist a b * (dist a c * dist a d))
-                      ≡ 𝟙 ^ₙ 2 / (dist b a * dist c a) * dist b c
-                        + 𝟙 ^ₙ 2 / (dist c a * dist d a) * dist c d =
-                    rw (dist_comm b a, dist_comm c a, dist_comm d a)
-                      (field_simp (in_field ℝ ⨾ nb ⨾ nc ⨾ nd) (reify terms) found tt) in
-                  let H =
-                    rw (dist-inversion-inversion hb hd 𝟙, dist-inversion-inversion hb hc 𝟙,
-                        dist-inversion-inversion hc hd 𝟙)
-                      at
-                      (dist_triangle (inversion V a 𝟙 b) (inversion V a 𝟙 c) (inversion V a 𝟙 d)) in
-                  (div-le-div_iff_of_pos_right hk).0 (rw (e1, e2) H)
-
--- ### Continuity of inversion
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    pub inversion {μ} :
-        {α : Type μ} ⦃cα : Coded α⦄ {x c : P} {R : ℝ} {l : Filter α} {fc fx : α → P} {fR : α → ℝ}
-        (hc : Tendsto fc l (𝓝 c)) (hR : Tendsto fR l (𝓝 R)) (hx : Tendsto fx l (𝓝 x)) (hne : x ≢ c)
-        → Tendsto
-            (λ a. Up.Basic.inversion V (fc a) (fR a) (fx a))
-            l
-            (𝓝 (Up.Basic.inversion V c R x))
-    unfolding Up.Basic.inversion
-    inversion hc hR hx hne =
-        Tendsto.vadd
-          (Tendsto.smul (Tendsto.pow (Tendsto.div hR (Tendsto.dist hx hc) (dist-ne-zero.1 hne)) 2)
-            (Tendsto.vsub {V = V} hx hc))
-          hc
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  mod _ {μ} {X : Type μ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {c x : X → P} {R : X → ℝ} where
-    pub mod ContinuousWithinAt where
-      pub inversion :
-          {a₀ : X} {s : Set X} (hc : ContinuousWithinAt c s a₀) (hR : ContinuousWithinAt R s a₀)
-          (hx : ContinuousWithinAt x s a₀) (hne : x a₀ ≢ c a₀)
-          → ContinuousWithinAt (λ a. Up.Basic.inversion V (c a) (R a) (x a)) s a₀
-      unfolding ContinuousWithinAtᵖ
-      inversion hc hR hx hne = Tendsto.inversion hc hR hx hne
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    mod _ {μ} {X : Type μ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {c x : X → P} {R : X → ℝ} where
-      pub inversion :
-          {a₀ : X} (hc : ContinuousAt c a₀) (hR : ContinuousAt R a₀) (hx : ContinuousAt x a₀)
-          (hne : x a₀ ≢ c a₀)
-          → ContinuousAt (λ a. Up.Basic.inversion V (c a) (R a) (x a)) a₀
-      unfolding ContinuousAtᵖ
-      inversion hc hR hx hne = Tendsto.inversion hc hR hx hne
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    mod _ {μ} {X : Type μ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {c x : X → P} {R : X → ℝ} where
-      pub inversion :
-          {s : Set X} (hc : ContinuousOn c s) (hR : ContinuousOn R s) (hx : ContinuousOn x s)
-          (hne : (a : X) → a ∈ s → x a ≢ c a)
-          → ContinuousOn (λ a. Up.Basic.inversion V (c a) (R a) (x a)) s
-      inversion hc hR hx hne = ContinuousOn.fold λ a ha.
-          ContinuousWithinAt.inversion (ContinuousOn.unfold hc a ha) (ContinuousOn.unfold hR a ha)
-            (ContinuousOn.unfold hx a ha) (hne a ha)
-
-pub mod Continuous where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    mod _ {μ} {X : Type μ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {c x : X → P} {R : X → ℝ} where
-      pub inversion :
-          (hc : Continuous c) (hR : Continuous R) (hx : Continuous x) (hne : (a : X) → x a ≢ c a)
-          → Continuous λ (a : X). Up.Basic.inversion V (c a) (R a) (x a)
-      inversion hc hR hx hne = Continuous.iff_ContinuousAt.1 λ a.
-          ContinuousAt.inversion (Continuous.continuous_at hc) (Continuous.continuous_at hR)
-            (Continuous.continuous_at hx) (hne a)
-
-pub mod Tendsto where
-  -- The inversion of a point tends to infinity  as it approaches the center of an inversion.
-  pub inversion-nhds_ne-center-cobounded {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {c : P}
-      {R : ℝ} (hR : R ≢ 𝟘)
-      → Tendsto (Up.Basic.inversion V c R) (𝓝≠ c) (cobounded P)
-  inversion-nhds_ne-center-cobounded {c} {R} hR = (Metric.Tendsto-dist_left_at_top_iff c).0 (
-      subst (λ g. Tendsto g (𝓝≠ c) at_top)
-        (sym (fun_ext λ x. dist-center-inversion c x R ∙ div-eq-mul-inv _ _))
-        (const-mul-at_top (sq-pos_iff.1 hR) (inv-Tendsto-nhds_gt-zero H)))
+pub mod HasFDerivAt where
+  -- Formula for the Fréchet derivative of `inversion c R`.
+  pub inversion {ℓ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄
+      {c x : F} {R : ℝ} (hx : x ≢ c)
+      → HasFDerivAt
+          (Root.inversion F c R)
+          ((R / dist x c) ^ₙ 2
+            • ContinuousLinearEquiv.to_continuous_linear_map (
+              LinearIsometryEquiv.to_continuous_linear_equiv (Submodule.reflection
+                ((ℝ ∙ₛ (x - c)) ᗮ))))
+          x
+  inversion {F} {c} {x} {R} hx =
+      congr_fderiv
+        (subst
+          (λ (g : F → F).
+            HasFDerivAt g
+              ((R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • ContinuousLinearMap.id ℝ F
+                + ContinuousLinearMap.smul_right
+                    (R ^ₙ 2
+                      • (- ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹
+                          • (ℕ# 2 • ⟦ inner_sl ℝ {E = F} ⟧ (x - c) ∘L ContinuousLinearMap.id ℝ F)))
+                    (x - c))
+              x)
+          eqf
+          (add-const c (
+            smul
+              (const-mul
+                (HasDerivAt.comp-HasFDerivAt x (has_deriv_at-inv nz) (norm-sq (sub-const c (id x))))
+                (R ^ₙ 2))
+              (sub-const c (id x)))))
+        (LinearMap.ext_on_Codisjoint {τ₁₂ = RingHom.id ℝ}
+          (IsCompl.codisjoint ⦃oα = _⦄ ⦃oα' = _⦄ (Submodule.IsCompl.orthogonal (ℝ ∙ₛ (x - c))))
+          (span_eq _ _ (
+            Dapp (x - c) _
+              (inner_sl_apply_apply ℝ (x - c) (x - c) ∙ Real.inner_self_eq-norm-sq (x - c))
+            ∙ sym (add-smul {R = ℝ} _ _ (x - c))
+            ∙ ap (λ (t : ℝ). t • (x - c)) (scg ‖ x - c ‖ nz' nz)
+            ∙ neg-smul ((R / ‖ x - c ‖) ^ₙ 2) (x - c)
+            ∙ sym (smul-neg ((R / ‖ x - c ‖) ^ₙ 2) (x - c))
+            ∙ ap (λ (d : ℝ). (R / d) ^ₙ 2 • - (x - c)) (sym (dist-eq-norm x c))
+            ∙ sym (sa _ _ (x - c) ∙ ap (λ (w : F). (R / dist x c) ^ₙ 2 • w) Tneg)))
+          (EqOn.fold λ y hy.
+            Dapp y _ (
+              inner_sl_apply_apply ℝ (x - c) y
+              ∙ Submodule.mem-orthogonal-singleton_iff_inner_right.0 (SetLike.mem-coe.0 hy))
+            ∙ ap (λ (t : ℝ). (R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • y + t • (x - c))
+                (ap (λ (t : ℝ). R ^ₙ 2 • (- ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹ • t)) (nsmul-zero 2)
+                  ∙ ap (λ (t : ℝ). R ^ₙ 2 • t)
+                      (smul-eq-mul (- ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹) 𝟘 ∙ mul-zero _)
+                  ∙ smul-eq-mul (R ^ₙ 2) 𝟘
+                  ∙ mul-zero _)
+            ∙ ap (λ (v : F). (R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • y + v) (zero-smul ℝ (x - c))
+            ∙ add-zero _
+            ∙ ap (λ (t : ℝ). t • y) (sym (rd x))
+            ∙ sym (sa _ _ y ∙ ap (λ (w : F). (R / dist x c) ^ₙ 2 • w) (Tself y hy))))
     where
-      H : Tendsto (Root.dist c) (𝓝≠ c) (𝓝> 𝟘)
-      H =
-          nhds_within_iff.1
-            (nhds_within_of_Tendsto-nhds (
-                rw (dist_self c) at (
-                  ContinuousAt.tendsto {x = c} (
-                    Continuous.continuous_at
-                      (Continuous.dist (Continuous.const {y = c}) Continuous.id')))),
-              Eventually.nhds_within_of_forall λ x hx.
-                Set.mem-Ioi.1
-                  (dist-pos.1 λ e. (Set.mem-compl_iff _ x).0 hx (Set.mem-singleton_iff.1 (sym e))))
+      nz' : ‖ x - c ‖ ≢ 𝟘
+      nz' e = hx (
+          eq_of_vsub-eq-zero {G = F}
+            ⦃T = mathlib.Analysis.Normed.Group.AddTorsor.NormedAddTorsor-to_add_torsor⦄
+            (rw (vsub-eq-sub x c) (norm-eq-zero.0 e)))
 
--- ── rulesets
-pub ruleset simps = (inversion_self, inversion-inversion, inversion-zero-radius,
-    inversion-eq-center', center-eq-inversion', inversion-dist-center, inversion-dist-center')
+      nz : ‖ x - c ‖ ^ₙ 2 ≢ 𝟘
+      nz e = nz' ((pow-eq-zero_iff (Nat.succ-ne-zero 1)).0 e)
+
+      rd : (z : F) → (R / dist z c) ^ₙ 2 ≡ R ^ₙ 2 * (‖ z - c ‖ ^ₙ 2) ⁻¹
+      rd z =
+          ap (λ (d : ℝ). (R / d) ^ₙ 2) (dist-eq-norm z c)
+          ∙ div-pow R ‖ z - c ‖ 2
+          ∙ div-eq-mul-inv (R ^ₙ 2) (‖ z - c ‖ ^ₙ 2)
+
+      eqf : (λ z. (R ^ₙ 2 * (‖ z - c ‖ ^ₙ 2) ⁻¹) • (z - c) + c) ≡ Root.inversion F c R
+      eqf = fun_ext λ z.
+          unfold mathlib.Geometry.Euclidean.Inversion.Basic.inversion in
+          sym (
+            vadd-eq-add _ c
+            ∙ ap (λ (v : F). v + c) (ap₂ (λ (a : ℝ) (b : F). a • b) (rd z) (vsub-eq-sub z c)))
+
+      sa : (f : F →L⟨ ℝ ⟩ F) (a : ℝ) (y : F) → ⟦ a • f ⟧ y ≡ a • ⟦ f ⟧ y
+      sa = smul_apply {M = ℝ} {F = F →L⟨ ℝ ⟩ F} ⦃i = ContinuousLinearMap.is_smul_apply⦄
+
+      Dapp : (y : F) (i : ℝ)
+          → ⟦ ⟦ inner_sl ℝ {E = F} ⟧ (x - c) ⟧ y ≡ i
+          → ⟦ (R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • ContinuousLinearMap.id ℝ F
+                + ContinuousLinearMap.smul_right
+                    (R ^ₙ 2
+                      • (- ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹
+                          • (ℕ# 2 • ⟦ inner_sl ℝ {E = F} ⟧ (x - c) ∘L ContinuousLinearMap.id ℝ F)))
+                    (x - c) ⟧
+              y
+            ≡ (R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • y
+              + (R ^ₙ 2 • (- ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹ • (ℕ# 2 • i))) • (x - c)
+      Dapp y i e =
+          add_apply ⦃i = ContinuousLinearMap.is_add_apply⦄ _ _ y
+          ∙ ap₂ ◌+◌
+              (sa _ _ y
+                ∙ ap (λ (v : F). (R ^ₙ 2 * (‖ x - c ‖ ^ₙ 2) ⁻¹) • v)
+                    (ContinuousLinearMap.id_apply y))
+              (ContinuousLinearMap.smul_right_apply
+                ∙ ap (λ (t : ℝ). t • (x - c))
+                    (smul_apply {M = ℝ} {F = F →L⟨ ℝ ⟩ ℝ} ⦃i = ContinuousLinearMap.is_smul_apply⦄ _
+                        _ y
+                      ∙ ap (λ (t : ℝ). R ^ₙ 2 • t)
+                          (smul_apply {M = ℝ} {F = F →L⟨ ℝ ⟩ ℝ}
+                              ⦃i = ContinuousLinearMap.is_smul_apply⦄ _ _ y
+                            ∙ ap (λ (t : ℝ). - ((‖ x - c ‖ ^ₙ 2) ^ₙ 2) ⁻¹ • t)
+                                (smul_apply {M = ℕ} {F = F →L⟨ ℝ ⟩ ℝ}
+                                    ⦃i = ContinuousLinearMap.is_smul_apply⦄ _ _ y
+                                  ∙ ap (λ (t : ℝ). ℕ# 2 • t)
+                                      (ContinuousLinearMap.comp_apply ⦃rhctσ₁₂ = _⦄ _ _ y
+                                        ∙ ap ⟦ ⟦ inner_sl ℝ {E = F} ⟧ (x - c) ⟧
+                                            (ContinuousLinearMap.id_apply y)
+                                        ∙ e)))))
+
+      Tneg :
+          ⟦ ContinuousLinearEquiv.to_continuous_linear_map (
+              LinearIsometryEquiv.to_continuous_linear_equiv (Submodule.reflection
+                ((ℝ ∙ₛ (x - c)) ᗮ))) ⟧
+            (x - c)
+          ≡ - (x - c)
+      Tneg =
+          unfold ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
+            LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
+            LinearIsometryEquiv.to_linear_isometry in
+          Submodule.reflection-orthogonal_complement-singleton-eq-neg (x - c)
+
+      Tself : (y : F)
+          → y ∈ ⟦ (ℝ ∙ₛ (x - c)) ᗮ ⟧
+          → ⟦ ContinuousLinearEquiv.to_continuous_linear_map (
+                LinearIsometryEquiv.to_continuous_linear_equiv (Submodule.reflection
+                  ((ℝ ∙ₛ (x - c)) ᗮ))) ⟧
+              y
+            ≡ y
+      Tself y hy =
+          unfold ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
+            LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
+            LinearIsometryEquiv.to_linear_isometry in
+          Submodule.reflection-mem_subspace_eq_self (SetLike.mem-coe.0 hy)
+
+      scg : (s : ℝ)
+          → s ≢ 𝟘
+          → s ^ₙ 2 ≢ 𝟘
+          → R ^ₙ 2 * (s ^ₙ 2) ⁻¹ + R ^ₙ 2 • (- ((s ^ₙ 2) ^ₙ 2) ⁻¹ • (ℕ# 2 • s ^ₙ 2))
+            ≡ - ((R / s) ^ₙ 2)
+      scg s hs h2 =
+          rw (nsmul-eq-mul _ (s ^ₙ 2), smul-eq-mul (- ((s ^ₙ 2) ^ₙ 2) ⁻¹), smul-eq-mul (R ^ₙ 2))
+            (field_simp (in_field' ℝ ⨾ hs ⨾ h2) (reify terms) found tt)
+
+      span_eq :
+          (f g : F →L⟨ ℝ ⟩ F) → ⟦ f ⟧ (x - c) ≡ ⟦ g ⟧ (x - c) → EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ ℝ ∙ₛ (x - c) ⟧
+      span_eq f g h =
+          rw (ContinuousLinearMap.coe-coe f, ContinuousLinearMap.coe-coe g) at
+            (LinearMap.EqOn-span' {s = ｛ x - c ｝ˢ} {f = f.to_linear_map} {g = g.to_linear_map} (
+              EqOn.singleton.1
+                (rw (ContinuousLinearMap.coe-coe f, ContinuousLinearMap.coe-coe g) h)))

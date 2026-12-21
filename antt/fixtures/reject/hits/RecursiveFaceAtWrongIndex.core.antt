@@ -1,19 +1,17 @@
--- expect: reject [TypeMismatch] W
+-- expect: reject [InvalidSignature] W
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A path constructor whose face is a RECURSIVE FIELD living at a different index than the target:
--- `glue : (x : W false) → (i : 𝕀) → W true [i = 0 ↦ x | i = 1 ↦ top]`. A recursive-field variable
--- is a legitimate boundary term (docs/kernel/signatures.md, BdryTm), so the closed-grammar check
--- passes; it is the TYPING of the face at the target's sort instance `W true`, under `i = 0`
--- (signatures.md R4; docs/kernel/hits.md "This stage") that refuses `x : W false`.
--- (fixtures/reject/hits/FaceIllTyped.core.antt is the same typing premise for a face built from an
--- earlier constructor at a wrong argument type; here the face is a bare recursive variable and
--- the mismatch is in the index.)
+-- Inside a boundary, a recursive field stands only in boundary-term position — as a face, or
+-- as a recursive argument of an earlier constructor — never inside an EXTERNAL argument
+-- (docs/kernel/signatures.md R2; the counterexample at the end of that file is what this
+-- prevents). Here `cell`'s second face feeds the recursive field `w` to `node`'s external ℕ
+-- argument through a (constant) function: β-equal to `node zero`, but the rule is syntactic.
 
-data Bool : Type 0 where
-  true  : Bool
-  false : Bool
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-data W : (b : Bool) → Type 0 where
-  top  : W true
-  glue : (x : W false) → (i : 𝕀) → W true [i = 0 ↦ x | i = 1 ↦ top]
+data W : Type 0 where
+  node : ℕ → W
+  sub  : W → W
+  cell : (w : W) → (i : 𝕀) → W [i = 0 ↦ sub w | i = 1 ↦ node ((λ _. zero) w)]

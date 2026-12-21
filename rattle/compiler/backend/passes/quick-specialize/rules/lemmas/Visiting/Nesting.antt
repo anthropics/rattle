@@ -1,219 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A body inside a statement may leave for the same places as the statement.
+-- A row whose operands are the values that are bound to the guest's.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
 use Rattle.specializer_rules.specs.Alike
-from Rattle.specializer_rules.specs.Building use Scene
-use Rattle.specializer_rules.specs.Moves
-from Rattle.specializer_rules.specs.Visiting use
-    Accepts, Carried, Ending, Ends, HasSet, IsReturnedTo, IsTarget, IsVisit, Receives, Visit,
-    WillFault, itself, joined, last, threaded
-from RattleDenotation.Denotation use Flow, exiting, returning
+from Rattle.specializer_rules.specs.Alike use Agrees, IsWritable, Stands
+from Rattle.specializer_rules.specs.Building use
+    CanRead, HasConstants, IsThere, IsWorld, World, has_list
+from Rattle.specializer_rules.specs.Lemmas.Building.Extending use operand_is_there
+from Rattle.specializer_rules.specs.Lemmas.Building.Reading use typed
+from Rattle.specializer_rules.specs.Lemmas.Visiting.Binding use
+    operand_agrees, operand_is_bound, same_constant
+from Rattle.specializer_rules.specs.Moves use AreReadyFor
+from Rattle.specializer_rules.specs.Visiting use Agree, AreBound, Guest, IsGuest, bound
 from RattleDenotation.Expressions use Locals
+from RattleLanguage.Syntax use call, store
 use RattleLanguage.Value
-from RattleLanguage.Value use Value
+from RattleLists.Cases use by_test, not_none
 from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
+from RattleSpecializer.Code use Instruction, Op, reads_a, reads_b, slice
 use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use AreAmong, Ready, Target, at
-from RattleTrees.Proofs.Tree use pure-bind
-from native.List use get_elem?
-from std.List use ◌∷◌
-from std.Option use some, some-injective
+from RattleSpecializer.Meaning use CanRun, Each, Frame, Ready, also, at, operands_of
+from RattleTables.Table use IsIn
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (scene : Scene) (visit : Visit scene.Index) (other : Scene) (own : Visit other.Index) where
-  abbrev pub inner : Scene
-  inner = record other { setting = scene.setting; world = scene.world }
+abbrev pub IsRebound : World → Guest → (new own : Instruction) → Type 0
+IsRebound world guest = Alike.AreBound world.frame guest.frame λ value own. value ≡ bound guest own
 
-  abbrev pub within : Visit other.Index
-  within = record own {
-    guest = visit.guest;
-    ending = visit.ending;
-    base = visit.base;
-    only = visit.only;
-    limit = visit.limit;
+each_within : {P Q : ℕ → ℕ → Type 0} (values owns : List ℕ)
+    → ((value own : ℕ) → IsIn own owns → P value own → Q value own)
+    → Each P values owns
+    → Each Q values owns
+each_within (value ∷ values) (own ∷ owns) implies it = (implies value own (inl refl) it.0,
+    each_within values owns (λ a b listed. implies a b (inr listed)) it.1)
+each_within _ _ _ it = it
+
+each_from : (P : ℕ → ℕ → Type 0) (values owns : List ℕ)
+    → Each P values owns
+    → (value : ℕ) → IsIn value values
+    → (own : ℕ) × IsIn own owns × P value own
+each_from _ (_ ∷ _) (own ∷ _) it _ (inl same) = (own, inl refl, rw same it.0)
+each_from P (_ ∷ values) (_ ∷ owns) it value (inr listed) =
+    let (own, found, holds) = each_from P values owns it.1 value listed in (own, inr found, holds)
+each_from _ (_ ∷ _) [] never _ _ = absurd never
+each_from _ [] _ _ _ never = absurd never
+
+mod _ (it : Frame) (own : Instruction) where
+  abbrev pub listed_by : Op → List ℕ
+  listed_by op = operands_of it (record own { op = op })
+
+  in_first : (first second : Bool)
+      → first ≡ true
+      → IsIn own.a (cond first [ own.a ] [] ++ cond second [ own.b ] [])
+  in_first true _ _ = inl refl
+  in_first false _ never = absurd (false≢true never)
+
+  pub first_is_listed : (op : Op) → reads_a op ≡ true → IsIn own.a (listed_by op)
+  first_is_listed Op.construct never = absurd (false≢true never)
+  first_is_listed Op.call never = absurd (false≢true never)
+  first_is_listed Op.other never = absurd (false≢true never)
+  first_is_listed op reads = in_first (reads_a op) (reads_b op) reads
+
+  pub second_is_listed : (op : Op) → reads_b op ≡ true → IsIn own.b (listed_by op)
+  second_is_listed (Op.binary _) _ = inr (inl refl)
+  second_is_listed Op.with_addr _ = inr (inl refl)
+  second_is_listed Op.element _ = inr (inl refl)
+  second_is_listed Op.further _ = inr (inl refl)
+  second_is_listed Op.store _ = inr (inl refl)
+  second_is_listed _ never = absurd (false≢true never)
+
+  pub list_is_listed :
+      (op : Op) → has_list op ≡ true → listed_by op ≡ slice it.store.lists own.a own.b
+  list_is_listed Op.construct _ = refl
+  list_is_listed Op.call _ = refl
+  list_is_listed Op.other _ = refl
+  list_is_listed _ never = absurd (false≢true never)
+
+  abbrev IsOne : Op → (value : ℕ) → Type 0
+  IsOne op value =
+      ((reads_a op ≡ true) × (value ≡ own.a))
+      ⊎ (((reads_b op ≡ true) × (value ≡ own.b))
+          ⊎ ((has_list op ≡ true) × IsIn value (slice it.store.lists own.a own.b)))
+
+  one_of_two : (first second : Bool) (value : ℕ)
+      → IsIn value (cond first [ own.a ] [] ++ cond second [ own.b ] [])
+      → ((first ≡ true) × (value ≡ own.a)) ⊎ ((second ≡ true) × (value ≡ own.b))
+  one_of_two true _ _ (inl same) = inl (refl, same)
+  one_of_two true true _ (inr (inl same)) = inr (refl, same)
+  one_of_two false true _ (inl same) = inr (refl, same)
+  one_of_two true true _ (inr (inr never)) = absurd never
+  one_of_two true false _ (inr never) = absurd never
+  one_of_two false true _ (inr never) = absurd never
+  one_of_two false false _ never = absurd never
+
+  which_operand : (op : Op) (value : ℕ) → IsIn value (listed_by op) → IsOne op value
+  which_operand Op.construct _ listed = inr (inr (refl, listed))
+  which_operand Op.call _ listed = inr (inr (refl, listed))
+  which_operand Op.other _ listed = inr (inr (refl, listed))
+  which_operand op value listed = elim (one_of_two (reads_a op) (reads_b op) value listed) [
+    | inl first ↦ inl first
+    | inr second ↦ inr (inl second)
+  ]
+
+mod _ (world : World) (guest : Guest) (new own : Instruction)
+    (rebound : IsRebound world guest new own) where
+  pub each_operand : (P : ℕ → ℕ → Type 0)
+      → ((value : ℕ) → IsIn value (operands_of guest.frame own) → P (bound guest value) value)
+      → Alike.AreBound world.frame guest.frame P new own
+  each_operand P all = record {
+    first = λ reads.
+        rw (rebound.first reads) (all own.a (first_is_listed guest.frame own own.op reads));
+    second = λ reads.
+        rw (rebound.second reads) (all own.b (second_is_listed guest.frame own own.op reads));
+    list = λ listed. ((rebound.list listed).0,
+        each_within _ _
+          (λ _ value found same. rw same (
+            all value
+              (subst (IsIn value) (sym (list_is_listed guest.frame own own.op listed)) found)))
+          (rebound.list listed).1);
   }
 
-  pub record Nests : Type 0 where
-    pub index : other.Index → scene.Index
-    pub ghost : own.Ghost → visit.Ghost
-    pub deeper : ℕ → ℕ
-    pub wrap : own.Ghost → Code Flow → Code Flow
-    pub before : AreAmong scene.before other.before
-    pub starts : (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals)
-        → own.Start i g now l
-        → visit.Start (index i) (ghost g) now l
-    pub exiting_then : (g : own.Ghost) (depth : ℕ) (m : Locals)
-        → own.then g (exiting (deeper depth) m) ≡ wrap g (visit.then (ghost g) (exiting depth m))
-    pub returning_then : (g : own.Ghost) (x : Value)
-        → own.then g (returning x) ≡ wrap g (visit.then (ghost g) (returning x))
-    pub still_faults : (g : own.Ghost) (left : Code Flow) → WillFault left → WillFault (wrap g left)
-    pub targets : (depth : ℕ) (it : Target)
-        → get_elem? scene.around depth ≡ some it
-        → (found : ℕ) × (get_elem? other.around found ≡ some it)
-          × ((i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals) (left : Code Flow)
-              → Carried inner within i g now l
-              → scene.Lands it.0 (index i) now l left
-              → other.Lands it.0 i now l (wrap g left))
-    pub returns :
-        (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals) (x : Value)
-        (left : Code Flow)
-        → Carried inner within i g now l
-        → scene.Returns (index i) now x left
-        → other.Returns i now x (wrap g left)
+  pub each_new_operand :
+      new.op ≡ own.op
+      → (P : ℕ → Type 0)
+      → ((value : ℕ) → IsIn value (operands_of guest.frame own) → P (bound guest value))
+      → (value : ℕ) → IsIn value (operands_of world.frame new)
+      → P value
+  each_new_operand same P all value listed =
+      elim (which_operand world.frame new new.op value listed) [
+        | inl (reads, is) ↦
+            let also = ap reads_a (sym same) ∙ reads in
+            rw (is, rebound.first also) (all own.a (first_is_listed guest.frame own own.op also))
+        | inr (inl (reads, is)) ↦
+            let also = ap reads_b (sym same) ∙ reads in
+            rw (is, rebound.second also) (all own.b (second_is_listed guest.frame own own.op also))
+        | inr (inr (has, found)) ↦
+            let also = ap has_list (sym same) ∙ has in
+            let (other, there, is) = each_from _ _ _ (rebound.list also).1 value found in
+            rw is (
+              all other
+                (subst (IsIn other) (sym (list_is_listed guest.frame own own.op also)) there))
+      ]
 
-  mod _ (nests : Nests) where
-    pub carried_outside : (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals)
-        → Carried inner within i g now l
-        → Carried scene visit (nests.index i) (nests.ghost g) now l
-    carried_outside i g _ _ (earlier, first, start, later) =
-        (earlier, first, nests.starts i g earlier first start, later)
+mod _ (world : World) (is_world : IsWorld world) (guest : Guest) (it : IsGuest world guest)
+    (own : Ready) (here : ℕ) (can : CanRun guest.frame own here) (new : Instruction)
+    (rebound : IsRebound world guest new (at guest.frame here)) where
+  mod _ (ready : Ready) (all : AreBound world guest ready own) where
+    pub operands_stand :
+        Alike.AreBound world.frame guest.frame
+          (Stands world.frame guest.frame)
+          new
+          (at guest.frame here)
+    operands_stand = each_operand world guest new _ rebound _ λ value listed.
+        (operand_is_bound world is_world guest it own here value can listed ready all).1
 
-    pub still_accepts : (depth target : ℕ) (there : Ready)
-        → Accepts scene visit depth target there
-        → Accepts inner within (nests.deeper depth) target there
-    still_accepts depth _ _ it =
-        let (found, is, lands) = nests.targets it.new_depth _ it.found in
-        record {
-          new_depth = found;
-          there = it.there;
-          found = is;
-          covered = λ ready (closed, among).
-              it.covered ready (closed, λ value p. among value (nests.before value p));
-          lands = λ i now l _ (g, m, carried, agree, left).
-              subst (other.Lands _ i now l)
-                (sym (left ∙ pure-bind _ (own.then g) ∙ nests.exiting_then g depth m))
-                (lands i g now l _ carried (
-                  it.lands _ now l _ (nests.ghost g, m, carried_outside i g now l carried, agree,
-                    sym (pure-bind (exiting depth m) (visit.then (nests.ghost g))))));
-        }
+    pub operands_are_ready : new.op ≡ (at guest.frame here).op → AreReadyFor world.frame ready new
+    operands_are_ready same =
+        each_new_operand world guest new _ rebound same (CanRead world.frame ready) λ value listed.
+          (operand_is_bound world is_world guest it own here value can listed ready all).0
 
-    still_receives : (number : ℕ) → Receives scene visit number → Receives inner within number
-    still_receives _ it = record {
-      term = it.term;
-      is_typed = it.is_typed;
-      is_earlier = it.is_earlier;
-      takes = it.takes;
-      refuses = λ g x wrong.
-          subst WillFault (sym (nests.returning_then g x))
-            (nests.still_faults g _ (it.refuses (nests.ghost g) x wrong));
-    }
+    pub constants_are_there :
+        new.op ≡ (at guest.frame here).op
+        → HasConstants guest.frame (at guest.frame here)
+        → HasConstants world.frame new
+    constants_are_there same there =
+        each_new_operand world guest new _ rebound same (IsThere world.frame) λ value listed.
+          let stands =
+            (operand_is_bound world is_world guest it own here value can listed ready all).1 in
+          elim (there value listed) [
+            | inl small ↦
+                by_test (at guest.frame value).folds
+                  (λ folds. inl (stands.folded (small, folds)).0.0)
+                  λ kept. operand_is_there (stands.operand _ (Meaning.of_position small kept)).1
+            | inr (constant, found) ↦
+                by_test (ltb value (2 ^ 31)) (λ small. absurd (not_none (rw small at found)))
+                  λ large.
+                    rw large (
+                      inr
+                        (constant, (same_constant world is_world guest it value constant found).0))
+          ]
 
-    still_target : (target number : ℕ) (there : Ready) (P : Locals → Value → Type 0)
-        → IsTarget scene visit target there (HasSet scene visit number P)
-        → IsTarget inner within target there (HasSet inner within number P)
-    still_target target _ there _ it =
-        let (found, is, lands) = nests.targets it.depth (target, there) it.found in
-        record {
-          depth = found;
-          found = is;
-          lands = λ i now l _ (g, x, carried, known, typed_so, extra, left).
-              subst (other.Lands target i now l) (sym (left ∙ nests.returning_then g x)) (
-                lands i g now l _ carried (
-                  it.lands _ now l _ (nests.ghost g, x, carried_outside i g now l carried, known,
-                    typed_so, extra, refl)));
-        }
+  pub operands_agree : (now : Secrets) (l m : Locals)
+      → Agree world guest own now l m
+      → Alike.AreBound world.frame guest.frame
+          (Agrees world.frame guest.frame l m)
+          new
+          (at guest.frame here)
+  operands_agree now l m agree =
+      each_operand world guest new _ rebound _ λ value listed.
+        operand_agrees world is_world guest it own here value can listed now l m agree
 
-    pub still_ends : (ending : Ending) → Ends scene visit ending → Ends inner within ending
-    still_ends itself (returns, _) =
-        (λ i g now l x carried known.
-            subst (other.Returns i now x) (sym (nests.returning_then g x)) (
-              nests.returns i g now l x _ carried
-                (returns _ _ now l x (carried_outside i g now l carried) known)),
-          tt)
-    still_ends last it = it
-    still_ends (joined number done) (takes, _, there, among, target) = (still_receives number takes,
-        tt, there, λ value p. nests.before value (among value p),
-        still_target done number there _ target)
-    still_ends (threaded number done test) (takes, _, can, arms) = (still_receives number takes, tt,
-        record { has_key = can.has_key; has_arms = can.has_arms },
-        λ index p.
-          let it = arms index p in
-          record {
-            there = it.there;
-            covered = λ ready (closed, among).
-                it.covered ready (closed, λ value q. among value (nests.before value q));
-            is_target = still_target _ number it.there _ it.is_target;
-          })
-
-    -- It has no target of its own.
-    pub same_targets :
-        (own.around ≡ visit.around) × ((depth : ℕ) → nests.deeper depth ≡ depth)
-        → IsVisit scene visit
-        → IsVisit inner within
-    same_targets (same, level) it = record {
-      is_guest = it.is_guest;
-      exits = λ depth target there found.
-          subst (λ at. Accepts inner within at target there) (level depth)
-            (still_accepts depth target there (it.exits depth target there (rw same at found)));
-      returns = still_ends visit.ending it.returns;
-      apart = rw same it.apart;
-      not_returned_to = rw same it.not_returned_to;
-    }
-
-    pub one_more_target : (here : ℕ) (there : Ready)
-        → (own.around ≡ (here, there) ∷ visit.around)
-          × ((depth : ℕ) → nests.deeper depth ≡ suc depth)
-        → Accepts inner within 0 here there
-        → ((depth : ℕ) (it : Target)
-            → get_elem? scene.around depth ≡ some it
-            → it.0 < visit.guest.binding here)
-        → IsVisit scene visit
-        → IsVisit inner within
-    one_more_target here there (same, level) accepts is_new it = record {
-      is_guest = it.is_guest;
-      exits = λ depth target found is. exits depth target found (rw same at is);
-      returns = still_ends visit.ending it.returns;
-      apart = rw same apart;
-      not_returned_to = rw same (elim [
-        | zero ↦ λ target is. rw (← some-injective _ _ is) (not_returned visit.ending it.returns)
-        | suc depth ↦ it.not_returned_to depth
-      ]);
-    }
-      where
-        earlier : (depth : ℕ) (target : Target)
-            → get_elem? visit.around depth ≡ some target
-            → visit.guest.binding target.0 < visit.guest.binding here
-        earlier depth target found =
-            let accepted = it.exits depth target.0 target.1 found in
-            is_new accepted.new_depth _ accepted.found
-
-        exits : (depth target : ℕ) (found : Ready)
-            → get_elem? ((here, there) ∷ visit.around) depth ≡ some (target, found)
-            → Accepts inner within depth target found
-        exits zero target found is =
-            subst (λ (at : Target). Accepts inner within 0 at.0 at.1)
-              (some-injective (here, there) (target, found) is) accepts
-        exits (suc depth) target found is =
-            subst (λ at. Accepts inner within at target found) (level depth)
-              (still_accepts depth target found (it.exits depth target found is))
-
-        apart : (depth second : ℕ) (a b : Target)
-            → (get_elem? ((here, there) ∷ visit.around) depth ≡ some a)
-              × (get_elem? ((here, there) ∷ visit.around) second ≡ some b)
-            → visit.guest.binding a.0 ≡ visit.guest.binding b.0
-            → depth ≡ second
-        apart zero zero _ _ _ _ = refl
-        apart zero (suc second) _ b (p, q) equal = absurd (
-            omega only (earlier second b q, equal,
-              ap (λ (x : Target). visit.guest.binding x.0) (some-injective _ _ p)))
-        apart (suc depth) zero a _ (p, q) equal = absurd (
-            omega only (earlier depth a p, equal,
-              ap (λ (x : Target). visit.guest.binding x.0) (some-injective _ _ q)))
-        apart (suc depth) (suc second) a b found equal =
-            ap suc (it.apart depth second a b found equal)
-
-        not_returned : (ending : Ending)
-            → Ends scene visit ending
-            → ¬ (IsReturnedTo ending (visit.guest.binding here))
-        not_returned (joined _ _) (_, _, _, _, target) is =
-            omega only (is_new target.depth _ target.found, is)
-        not_returned (threaded _ done test) (_, _, _, arms) (after, inside) =
-            let index = done + test.b - visit.guest.binding here in
-            let target = (arms index (omega only (after, inside))).is_target in
-            omega only (is_new target.depth _ target.found, after, inside)
-        not_returned itself _ never = never
-        not_returned last _ never = never
+pub is_writable : (world : World) → IsWorld world → (new : Instruction) → IsWritable world.frame new
+is_writable world is_world new = record {
+  ty = λ _ own has laid. typed is_world new.ty (own, has, laid);
+  term = λ _ own has laid. typed is_world new.c (own, has, laid);
+  number = λ _. is_world.terms new.c;
+}

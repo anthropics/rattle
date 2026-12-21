@@ -1,261 +1,290 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2025 Chris Birkbeck. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Chris Birkbeck
 -- Modified by Anthropic, 2026-12-13
 --
--- # Interaction of big operators with indicator functions
+-- # Sums/products over integer intervals
+--
+-- This file contains some lemmas about sums and products over integer intervals.
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, map-sum, ∏∈, ∑∈
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like, MonoidHom-coded,
-    MonoidHom-fun_like, MonoidHom-monoid_hom_class
+from mathlib.Algebra.Arithmetic.Int use
+    decidable_eq as Int-decidable_eq, has_add as Int-has_add, has_le as Int-has_le,
+    has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ#, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-sub,
+    add-sub_cancel_left, div-mul-eq-mul-div, mul-div, mul-div_cancel_left, mul-pow, nsmul-add,
+    sub-add-eq-add-sub
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
+    CommGroup, CommGroup-to_comm_monoid, CommGroup-to_division_comm_monoid, CommGroup-to_group,
+    Group-to_div_inv_monoid, add-sub_cancel_right, div_self', mul-div_cancel_right, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivisionCommMonoid-to_division_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionCommMonoid-to_subtraction_monoid
+use mathlib.Algebra.Group.EvenFunction.Function
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, add-zero, mul-one
-from mathlib.Algebra.Group.Pi.Basic use
-    Pi-add_comm_monoid, Pi-add_zero_class, Pi-comm_monoid, Pi-mul_one_class
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Defs use False-is_empty
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul,
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, one-mul, sq, two-nsmul, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddSemigroup-to_add, CommSemigroup-to_comm_magma,
+    Semigroup-to_mul, add_assoc, add_comm, mul_assoc, mul_comm
+from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
+from mathlib.Algebra.Ring.Int.Defs use Int-char_zero, Int-ring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical_eq
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Prelude use DecidableEq, DecidablePred, Not-decidable, ◌⊆◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-decidable_mem, Finset-decidable_mem', Finset-has_subset_sign,
-    Finset-partial_order, Finset-set_like, Finset-set_like-coe
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_membership
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, Order-Frame-to_heyting_algebra
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Order.Heyting.Basic use HeytingAlgebra-to_order_bot
-from mathlib.Order.SetNotation use ⋃∈
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.Finset.Defs use Finset-set_like
+from mathlib.Data.Finset.Insert use Finset-has_insert, ｛◌｝ᶠ
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Int.Interval use Int-locally_finite_order
+from mathlib.Data.Int.Order.Basic use Int-partial_order, Int-preorder
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
+from mathlib.Order.Defs.PartialOrder use Preorder-to_le, Preorder-to_lt
+from mathlib.Order.RelClasses use Le-le-refl
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, One, U-coded, Zero, ap, ap₂, dec, fun_ext, fun_ext⁻,
-    iff_by, in_all, in_eq, out_eq, out_false, out_not, refl, subst, sym, Π_coded, Π_encodes, Π_mere,
-    Ω_coded, ≡_mere, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
-use std.Logic.Iff
+    Coded, El-encodes, U-coded, ap, subst, suc, zero, Π_encodes, ℕ, ℕ#, ℤ, ℤ_coded, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∉◌, ◌≡◌, ◌≤◌
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
 pub mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-cons, prod-eq-one, prod-filter-mul-prod-filter-not, prod-subset, prod_congr, sum-cons,
-      sum-eq-zero, sum-filter-add-sum-filter-not, sum-subset, sum_congr
-  pub from mathlib.Data.Finset.Basic.Finset use filter-mem-eq-inter
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Empty.Finset use not_mem-emptyᵖ
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Insert.Finset use coe-cons, cons-eq-insert, cons_induction
-  pub from mathlib.Order.CompleteLattice.Finset.Finset use Set-bi_union-insert
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+      prod-insert, prod-pair, prod-range-succ, prod-singleton, prod-union, sum-insert, sum-insert',
+      sum-pair, sum-range-succ, sum-singleton, sum-singleton', sum-union
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      prod-empty, prod-range-zero, sum-empty, sum-range-zero
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-insert_right, Disjoint-singleton_right
+  pub from mathlib.Data.Finset.Insert.Finset use cons-eq-insert, mem-singleton
+  pub from mathlib.Data.Finset.Range.Finset use range
+  pub from mathlib.Data.Int.Interval.Finset use Icc-succ-succ, Ico-succ-succ
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use
+      Icc-eq-cons-Ico, Icc_self, Ico-eq-empty_of_le, right_not_mem-Ico
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, Ico, mem-Icc, mem-Ico
+mod Int where
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-mod Set where
-  pub from mathlib.Algebra.Group.Indicator.Set use
-      indicator-union_of_not_mem-inter, mul_indicator-union_of_not_mem-inter
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator-empty, indicator_of_mem, indicator_of_not_mem, mul_indicator, mul_indicator-empty,
-      mul_indicator_of_mem, mul_indicator_of_not_mem
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union_of_empty
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-empty, i_union_congr_Prop
-  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_disjoint-insert_of_not_mem
-  pub from mathlib.Order.SetNotation.Set use i_union
-  unfoldable pub from mathlib.Algebra.Group.Indicator.Set use indicator_hom, mul_indicator_hom
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff
-    pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use i_union₂_right
+mod Nat where
+  pub mod ToInt where
+    pub from mathlib.Core.Data.Int.OfNat.Nat.ToInt use to_nat_nonneg
 
 pub mod Finset where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-      ⦃cβ : Coded β⦄ where
-    -- Consider a product of `g i (f i)` over a finset. Suppose `g` is a function such as
-    -- `λ n x. x ^ n`, which maps a second argument of `𝟙` to `𝟙`. Then if `f` is replaced by the
-    -- corresponding multiplicative indicator function, the finset may be replaced by a possibly
-    -- larger finset without changing the value of the product.
-    pub prod-mul_indicator-subset_of_eq-one :
-        ⦃mβ : CommMonoid β⦄ ⦃oneα : One α⦄ (f : ι → α) (g : ι → α → β) {s t : Finset ι} (h : s ⊆ t)
-        (hg : (a : ι) → g a 𝟙 ≡ 𝟙)
-        → ∏∈ t (λ i. g i (Set.mul_indicator ⟦ s ⟧ f i)) ≡ ∏∈ s λ i. g i (f i)
-    prod-mul_indicator-subset_of_eq-one f g h hg =
-        sym (
-          prod-subset h
-            λ i _ hn. rw (Set.mul_indicator_of_not_mem (λ m. hn (SetLike.mem-coe.0 m)) f) (hg i))
-        ∙ prod_congr refl λ i hi. ap (g i) (Set.mul_indicator_of_mem (SetLike.mem-coe.1 hi) f)
+  pub sum-Icc_of_Even-eq-range {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ {f : ℤ → α} (hf : Function.Even f) (N : ℕ)
+      → ∑∈ (Icc (- ↑ℤ N) (↑ℤ N)) f ≡ ℕ# 2 • ∑∈ (range (N + 1)) (λ m. f (↑ℤ m)) - f (# 0)
+  unfolding Int.computes
+  sum-Icc_of_Even-eq-range {α} {f} hf N = go N
+    where
+      n1 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n1 k h = let p = (mem-Icc.0 h).0 in omega (nat_arith, int_arith)
 
-    -- Consider a sum of `g i (f i)` over a finset. Suppose `g` is a function such as
-    -- `λ n x. n • x`, which maps a second argument of `𝟘` to `𝟘` (or a weighted sum of `f i * h i`
-    -- or `f i • h i`, where `f` gives the weights that are multiplied by some other function `h`).
-    -- Then if `f` is replaced by the corresponding indicator function, the finset may be replaced
-    -- by a possibly larger finset without changing the value of the sum.
-    pub sum-indicator-subset_of_eq-zero :
-        ⦃mβ : AddCommMonoid β⦄ ⦃zeroα : Zero α⦄ (f : ι → α) (g : ι → α → β) {s t : Finset ι}
-        (h : s ⊆ t) (hg : (a : ι) → g a 𝟘 ≡ 𝟘)
-        → ∑∈ t (λ i. g i (Set.indicator ⟦ s ⟧ f i)) ≡ ∑∈ s λ i. g i (f i)
-    sum-indicator-subset_of_eq-zero f g h hg =
-        sym (
-          sum-subset h
-            λ i _ hn. rw (Set.indicator_of_not_mem (λ m. hn (SetLike.mem-coe.0 m)) f) (hg i))
-        ∙ sum_congr refl λ i hi. ap (g i) (Set.indicator_of_mem (SetLike.mem-coe.1 hi) f)
+      n2 : (k : ℕ) → ¬ ((ℕ↑ k + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n2 k h = let p = (mem-Icc.0 h).1 in omega (nat_arith, int_arith)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {β : Type ℓ₃}
-      ⦃cβ : Coded β⦄ where
-    pub prod-mul_indicator-eq-prod-filter :
-        ⦃mβ : CommMonoid β⦄ (s : Finset ι) (f : ι → κ → β) (t : ι → Set κ) (g : ι → κ)
-        ⦃dιt : DecidablePred λ (i : ι). g i ∈ᵖ t i⦄
-        → ∏∈ s (λ i. Set.mul_indicator (t i) (f i) (g i))
-          ≡ ∏∈ (filter (λ i. g i ∈ᵖ t i) s) λ i. f i (g i)
-    prod-mul_indicator-eq-prod-filter s f t g =
-        sym (
-          prod-filter-mul-prod-filter-not s (λ i. g i ∈ᵖ t i)
-            λ i. Set.mul_indicator (t i) (f i) (g i))
-        ∙ ap₂ ◌*◌ (prod_congr refl λ x hx. Set.mul_indicator_of_mem (mem-filter.0 hx).1 (f x))
-            (prod-eq-one λ x hx. Set.mul_indicator_of_not_mem (out_not (mem-filter.0 hx).1) (f x))
-        ∙ mul-one _
+      ne : (k : ℕ) → - (ℕ↑ k + ℤ# 1) ≢ ℕ↑ k + # 1
+      ne k h = omega (nat_arith, int_arith)
 
-    pub sum-indicator-eq-sum-filter :
-        ⦃mβ : AddCommMonoid β⦄ (s : Finset ι) (f : ι → κ → β) (t : ι → Set κ) (g : ι → κ)
-        ⦃dιt : DecidablePred λ (i : ι). g i ∈ᵖ t i⦄
-        → ∑∈ s (λ i. Set.indicator (t i) (f i) (g i))
-          ≡ ∑∈ (filter (λ i. g i ∈ᵖ t i) s) λ i. f i (g i)
-    sum-indicator-eq-sum-filter s f t g =
-        sym (sum-filter-add-sum-filter-not s (λ i. g i ∈ᵖ t i) λ i. Set.indicator (t i) (f i) (g i))
-        ∙ ap₂ ◌+◌ (sum_congr refl λ x hx. Set.indicator_of_mem (mem-filter.0 hx).1 (f x))
-            (sum-eq-zero λ x hx. Set.indicator_of_not_mem (out_not (mem-filter.0 hx).1) (f x))
-        ∙ add-zero _
+      ce : (k : ℕ) → ℕ↑ k + ℤ# 1 ≡ ℕ↑ (k + 1)
+      ce k = omega (nat_arith, int_arith)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- Taking the product of an indicator function over a possibly larger finset is the same as
-    -- taking the original function over the original finset.
-    pub prod-mul_indicator-subset : ⦃mβ : CommMonoid β⦄ (f : ι → β) {s t : Finset ι} (h : s ⊆ t)
-        → ∏∈ t (λ i. Set.mul_indicator ⟦ s ⟧ f i) ≡ ∏∈ s f
-    prod-mul_indicator-subset f h = prod-mul_indicator-subset_of_eq-one f (λ _ x. x) h λ _. refl
+      ab : (a b b' c : α) → b ≡ b' → ℕ# 2 • a - c + (b + b) ≡ ℕ# 2 • (a + b') - c
+      ab a b b' c e =
+          rw (← e, nsmul-add a b 2, two-nsmul b, sub-add-eq-add-sub (ℕ# 2 • a) c (b + b))
 
-    -- Summing an indicator function over a possibly larger `Finset` is the same as
-    -- summing the original function over the original finset.
-    pub sum-indicator-subset : ⦃mβ : AddCommMonoid β⦄ (f : ι → β) {s t : Finset ι} (h : s ⊆ t)
-        → ∑∈ t (λ i. Set.indicator ⟦ s ⟧ f i) ≡ ∑∈ s f
-    sum-indicator-subset f h = sum-indicator-subset_of_eq-zero f (λ _ x. x) h λ _. refl
+      go :
+          (k : ℕ) → ∑∈ (Icc (- ℕ↑ k) (ℕ↑ k)) f ≡ ℕ# 2 • ∑∈ (range (k + 1)) (λ m. f (ℕ↑ m)) - f (# 0)
+      go zero =
+          let z : - ℕ↑ {R = ℤ} 0 ≡ ℕ↑ 0 = omega (nat_arith, int_arith) in
+          rw (z, Icc_self (ℕ↑ 0), sum-singleton f (ℕ↑ 0), sum-range-succ (λ m. f (ℕ↑ m)) 0,
+            sum-range-zero, zero-add (f (ℕ↑ 0)), two-nsmul, add-sub_cancel_right)
+      go (suc k) =
+          let r : ∑∈ (Icc (- (ℕ↑ k + ℤ# 1)) (ℕ↑ k + # 1)) f
+              ≡ ℕ# 2 • ∑∈ (range (k + 1 + 1)) (λ m. f (ℕ↑ m)) - f (# 0) =
+            rw (Icc-succ-succ k k,
+                sum-union (Disjoint-insert_right.1 (n1 k, Disjoint-singleton_right.1 (n2 k))),
+                sum-pair (ne k), go k, sum-range-succ (λ m. f (ℕ↑ m)) (k + 1),
+                Function.Even.unfold hf (ℕ↑ k + # 1))
+              (ab _ _ _ _ (ap f (ce k))) in
+          subst
+            (λ (x : ℤ).
+              ∑∈ (Icc (- x) x) f ≡ ℕ# 2 • ∑∈ (range (k + 1 + 1)) (λ m. f (ℕ↑ m)) - f (# 0))
+            (ce k) r
 
-    pub sum-indicator-eq-sum-inter :
-        ⦃mβ : AddCommMonoid β⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → β)
-        → ∑∈ s (λ i. Set.indicator ⟦ t ⟧ f i) ≡ ∑∈ (s ∩ t) f
-    sum-indicator-eq-sum-inter s t f =
-        rw (sum-indicator-eq-sum-filter s (λ _. f) (λ _. ⟦ t ⟧) λ i. i,
-            ← filter-mem-eq-inter {s = s} {t = t})
-          unfold ◌∈ᵖ◌ in refl
+  pub prod-Icc_of_Even-eq-range {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : CommGroup α⦄ {f : ℤ → α} (hf : Function.Even f) (N : ℕ)
+      → ∏∈ (Icc (- ↑ℤ N) (↑ℤ N)) f ≡ ∏∈ (range (N + 1)) (λ m. f (↑ℤ m)) ^ₙ 2 / f (# 0)
+  unfolding Int.computes
+  prod-Icc_of_Even-eq-range {α} {f} hf N = go N
+    where
+      n1 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n1 k h = let p = (mem-Icc.0 h).0 in omega (nat_arith, int_arith)
 
-    pub prod-mul_indicator-eq-prod-inter :
-        ⦃mβ : CommMonoid β⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → β)
-        → ∏∈ s (λ i. Set.mul_indicator ⟦ t ⟧ f i) ≡ ∏∈ (s ∩ t) f
-    prod-mul_indicator-eq-prod-inter s t f =
-        rw (prod-mul_indicator-eq-prod-filter s (λ _. f) (λ _. ⟦ t ⟧) λ i. i,
-            ← filter-mem-eq-inter {s = s} {t = t})
-          unfold ◌∈ᵖ◌ in refl
+      n2 : (k : ℕ) → ¬ ((ℕ↑ k + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n2 k h = let p = (mem-Icc.0 h).1 in omega (nat_arith, int_arith)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {β : Type ℓ₃}
-      ⦃cβ : Coded β⦄ where
-    pub indicator-sum : ⦃mβ : AddCommMonoid β⦄ (s : Finset ι) (t : Set κ) (f : ι → κ → β)
-        → Set.indicator t (∑∈ s f) ≡ ∑∈ s λ i. Set.indicator t (f i)
-    unfolding DFunLike.coe Set.indicator Set.indicator_hom
-    indicator-sum s t f = map-sum (Set.indicator_hom β t) f s
+      ne : (k : ℕ) → - (ℕ↑ k + ℤ# 1) ≢ ℕ↑ k + # 1
+      ne k h = omega (nat_arith, int_arith)
 
-    pub mul_indicator-prod : ⦃mβ : CommMonoid β⦄ (s : Finset ι) (t : Set κ) (f : ι → κ → β)
-        → Set.mul_indicator t (∏∈ s f) ≡ ∏∈ s λ i. Set.mul_indicator t (f i)
-    unfolding DFunLike.coe Set.mul_indicator_hom
-    mul_indicator-prod s t f = map-prod (Set.mul_indicator_hom β t) f s
+      ce : (k : ℕ) → ℕ↑ k + ℤ# 1 ≡ ℕ↑ (k + 1)
+      ce k = omega (nat_arith, int_arith)
 
-    pub mul_indicator-bi_union :
-        ⦃mβ : CommMonoid β⦄ (s : Finset ι) (t : ι → Set κ) {f : κ → β}
-        (hs : PairwiseDisjoint ⟦ s ⟧ t)
-        → Set.mul_indicator (⋃∈ s t) f ≡ λ a. ∏∈ s λ i. Set.mul_indicator (t i) f a
-    unfolding empty prod List.foldr Multiset.foldr Multiset.map Multiset.prod Multiset.zero Set
-        Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mul_indicator-bi_union s t {f} hs =
-        let instance d = classical_eq {α = ι} in
-        out_eq (
-          cons_induction
-            {motive = λ s. El (
-              PairwiseDisjointᵖ ⟦ s ⟧ t
-              →ᵖ Set.mul_indicator (⋃∈ s t) f ≡ᵖ λ a. ∏∈ s λ i. Set.mul_indicator (t i) f a)}
-            (in_all λ _. in_eq (
-              ap (λ S. Set.mul_indicator S f)
-                (ap Set.i_union (
-                    fun_ext λ j.
-                      Set.i_union_congr_Prop {q = ⊥ᵖ} (iff_by (not_mem-emptyᵖ j)) (λ _. refl)
-                      ∙ Set.i_union_of_empty λ _. t j)
-                  ∙ Set.i_union-empty)
-              ∙ Set.mul_indicator-empty f))
-            (λ i s hi ih. in_all λ hs.
-              let h =
-                (Set.pairwise_disjoint-insert_of_not_mem ((Iff.not mem-coe).1 hi)).0
-                  (subst (λ (x : Set ι). PairwiseDisjoint x t) coe-cons hs) in
-              in_eq (
-                fun_ext λ j. rw (prod-cons hi, cons-eq-insert i s hi, Set-bi_union-insert,
-                  Set.mul_indicator-union_of_not_mem-inter
-                    (λ x. out_false (
-                      Set.Disjoint.iff.0 ((Set.Disjoint.i_union₂_right).1 λ k e. h.1 k (dec e))
-                      ⬝ j
-                      ⬝ x))
-                    f,
-                  out_eq (ih ⬝ h.0))))
-            s
-          ⬝ hs)
+      ab : (a b b' c : α) → b ≡ b' → a ^ₙ 2 / c * (b * b) ≡ (a * b') ^ₙ 2 / c
+      ab a b b' c e = rw (← e, div-mul-eq-mul-div (a ^ₙ 2) c (b * b), ← sq b, ← mul-pow a b 2)
 
-    pub indicator-bi_union :
-        ⦃mβ : AddCommMonoid β⦄ (s : Finset ι) (t : ι → Set κ) {f : κ → β}
-        (hs : PairwiseDisjoint ⟦ s ⟧ t)
-        → Set.indicator (⋃∈ s t) f ≡ λ a. ∑∈ s λ i. Set.indicator (t i) f a
-    unfolding empty sum List.foldr Multiset.foldr Multiset.map Multiset.sum Multiset.zero Set
-        Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    indicator-bi_union s t {f} hs =
-        let instance d = classical_eq {α = ι} in
-        cons_induction
-          {motive = λ s.
-            PairwiseDisjoint ⟦ s ⟧ t
-            → Set.indicator (⋃∈ s t) f ≡ λ a. ∑∈ s λ i. Set.indicator (t i) f a}
-          (λ _.
-            ap (λ S. Set.indicator S f)
-              (ap Set.i_union (
-                  fun_ext λ j.
-                    Set.i_union_congr_Prop {q = ⊥ᵖ} (iff_by (not_mem-emptyᵖ j)) (λ _. refl)
-                    ∙ Set.i_union_of_empty λ _. t j)
-                ∙ Set.i_union-empty)
-            ∙ Set.indicator-empty f)
-          (λ i s hi ih hs.
-            let h =
-              (Set.pairwise_disjoint-insert_of_not_mem ((Iff.not mem-coe).1 hi)).0
-                (subst (λ (x : Set ι). PairwiseDisjoint x t) coe-cons hs) in
-            fun_ext λ j. rw (sum-cons hi, cons-eq-insert i s hi, Set-bi_union-insert,
-              Set.indicator-union_of_not_mem-inter
-                (λ x. out_false (
-                  Set.Disjoint.iff.0 ((Set.Disjoint.i_union₂_right).1 λ k e. h.1 k (dec e))
-                  ⬝ j
-                  ⬝ x))
-                f,
-              ih h.0))
-          s hs
+      go : (k : ℕ) → ∏∈ (Icc (- ℕ↑ k) (ℕ↑ k)) f ≡ ∏∈ (range (k + 1)) (λ m. f (ℕ↑ m)) ^ₙ 2 / f (# 0)
+      go zero =
+          let z : - ℕ↑ {R = ℤ} 0 ≡ ℕ↑ 0 = omega (nat_arith, int_arith) in
+          rw (z, Icc_self (ℕ↑ 0), prod-singleton f (ℕ↑ 0), prod-range-succ (λ m. f (ℕ↑ m)) 0,
+            prod-range-zero, one-mul (f (ℕ↑ 0)), sq (f (ℕ↑ 0)),
+            mul-div_cancel_right (f (ℕ↑ 0)) (f (ℕ↑ 0)))
+      go (suc k) =
+          let r : ∏∈ (Icc (- (ℕ↑ k + ℤ# 1)) (ℕ↑ k + # 1)) f
+              ≡ ∏∈ (range (k + 1 + 1)) (λ m. f (ℕ↑ m)) ^ₙ 2 / f (# 0) =
+            rw (Icc-succ-succ k k,
+                prod-union (Disjoint-insert_right.1 (n1 k, Disjoint-singleton_right.1 (n2 k))),
+                prod-pair (ne k), go k, prod-range-succ (λ m. f (ℕ↑ m)) (k + 1),
+                Function.Even.unfold hf (ℕ↑ k + # 1))
+              (ab _ _ _ _ (ap f (ce k))) in
+          subst
+            (λ (x : ℤ). ∏∈ (Icc (- x) x) f ≡ ∏∈ (range (k + 1 + 1)) (λ m. f (ℕ↑ m)) ^ₙ 2 / f (# 0))
+            (ce k) r
 
-    pub mul_indicator-bi_union_apply :
-        ⦃mβ : CommMonoid β⦄ (s : Finset ι) (t : ι → Set κ) {f : κ → β}
-        (h : PairwiseDisjoint ⟦ s ⟧ t) (x : κ)
-        → Set.mul_indicator (⋃∈ s t) f x ≡ ∏∈ s λ i. Set.mul_indicator (t i) f x
-    mul_indicator-bi_union_apply s t h x = fun_ext⁻ (mul_indicator-bi_union s t h) x
+  pub prod-Icc-eq-prod-Ico-mul {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ (f : ℤ → α) {l u : ℤ} (h : l ≤ u)
+      → ∏∈ (Icc l u) f ≡ ∏∈ (Ico l u) f * f u
+  prod-Icc-eq-prod-Ico-mul f {l} {u} h = rw (Icc-eq-cons-Ico h,
+      cons-eq-insert u (Ico l u) right_not_mem-Ico, prod-insert right_not_mem-Ico, mul_comm (f u))
 
-    pub indicator-bi_union_apply :
-        ⦃mβ : AddCommMonoid β⦄ (s : Finset ι) (t : ι → Set κ) {f : κ → β}
-        (h : PairwiseDisjoint ⟦ s ⟧ t) (x : κ)
-        → Set.indicator (⋃∈ s t) f x ≡ ∑∈ s λ i. Set.indicator (t i) f x
-    indicator-bi_union_apply s t h x = fun_ext⁻ (indicator-bi_union s t h) x
+  pub sum-Icc-eq-sum-Ico-add {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ (f : ℤ → α) {l u : ℤ} (h : l ≤ u)
+      → ∑∈ (Icc l u) f ≡ ∑∈ (Ico l u) f + f u
+  sum-Icc-eq-sum-Ico-add f {l} {u} h = rw (Icc-eq-cons-Ico h,
+      cons-eq-insert u (Ico l u) right_not_mem-Ico, sum-insert {f = f} right_not_mem-Ico,
+      add_comm (f u))
+
+  pub sum-Icc-succ-eq-add_endpoints {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroup R⦄ (f : ℤ → R) {N : ℕ}
+      → ∑∈ (Icc (- (↑ℤ N + 𝟙)) (↑ℤ N + 𝟙)) f
+        ≡ f (↑ℤ N + 𝟙) + f (- (↑ℤ N + 𝟙)) + ∑∈ (Icc (- ↑ℤ N) (↑ℤ N)) f
+  sum-Icc-succ-eq-add_endpoints {R} f {N} = rw (Icc-succ-succ N N,
+      sum-union (Disjoint-insert_right.1 (na, Disjoint-singleton_right.1 nb)), sum-insert' nab,
+      sum-singleton' {M = R} (ℕ↑ N + ℤ# 1), add_comm (∑∈ (Icc (- ℕ↑ N) (ℕ↑ N)) f),
+      add_comm (f (- (ℕ↑ N + ℤ# 1))) (f (ℕ↑ N + ℤ# 1)))
+    where
+      na : - (ℕ↑ N + ℤ# 1) ∉ Icc {α = ℤ} (- ℕ↑ N) (ℕ↑ N)
+      na h = let hh = mem-Icc.0 h in omega (hh.0, hh.1, Nat.ToInt.to_nat_nonneg N, int_arith)
+
+      nb : ℕ↑ N + ℤ# 1 ∉ Icc {α = ℤ} (- ℕ↑ N) (ℕ↑ N)
+      nb h = let hh = mem-Icc.0 h in omega (hh.0, hh.1, Nat.ToInt.to_nat_nonneg N, int_arith)
+
+      nab : - (ℕ↑ N + ℤ# 1) ∉ ｛ ℕ↑ N + ℤ# 1 ｝ᶠ
+      nab h = let hh = mem-singleton.0 h in omega (hh, Nat.ToInt.to_nat_nonneg N, int_arith)
+
+  pub prod-Icc-succ-eq-mul_endpoints {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : CommGroup R⦄ (f : ℤ → R) {N : ℕ}
+      → ∏∈ (Icc (- (↑ℤ N + 𝟙)) (↑ℤ N + 𝟙)) f
+        ≡ f (↑ℤ N + 𝟙) * f (- (↑ℤ N + 𝟙)) * ∏∈ (Icc (- ↑ℤ N) (↑ℤ N)) f
+  prod-Icc-succ-eq-mul_endpoints {R} f {N} =
+      rw (Icc-succ-succ N N,
+          prod-union (Disjoint-insert_right.1 (n1, Disjoint-singleton_right.1 n2)), prod-pair ne)
+        (cm _ _ _)
+    where
+      n1 : ¬ (- (ℕ↑ N + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ N) (ℕ↑ N))
+      n1 h = let p = (mem-Icc.0 h).0 in omega (nat_arith, int_arith)
+
+      n2 : ¬ ((ℕ↑ N + ℤ# 1) ∈ Icc {α = ℤ} (- ℕ↑ N) (ℕ↑ N))
+      n2 h = let p = (mem-Icc.0 h).1 in omega (nat_arith, int_arith)
+
+      ne : - (ℕ↑ N + ℤ# 1) ≢ ℕ↑ N + # 1
+      ne h = omega (nat_arith, int_arith)
+
+      cm : (x y z : R) → z * (x * y) ≡ y * x * z
+      cm x y z = rw (mul_comm x y) (mul_comm z (y * x))
+
+  pub sum-Ico-Int-sub {ℓ} : (b : ℕ) {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ (f : ℤ → α)
+      → ∑∈ (Ico (- ↑ℤ b) (↑ℤ b)) (λ n. f n - f (n + 𝟙)) ≡ f (- ↑ℤ b) - f (↑ℤ b)
+  sum-Ico-Int-sub b {α} f = go b
+    where
+      n1 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ Ico {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n1 k h = let p = (mem-Ico.0 h).0 in omega (nat_arith, int_arith)
+
+      n2 : (k : ℕ) → ¬ (ℕ↑ {R = ℤ} k ∈ Ico {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n2 k h = let p = (mem-Ico.0 h).1 in omega (nat_arith, int_arith)
+
+      n3 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ ｛ ℕ↑ {R = ℤ} k ｝ᶠ)
+      n3 k h = let p = mem-singleton.0 h in omega (nat_arith, int_arith)
+
+      ee : (k : ℕ) → - (ℕ↑ k + ℤ# 1) + # 1 ≡ - ℕ↑ {R = ℤ} k
+      ee k = omega (nat_arith, int_arith)
+
+      ce : (k : ℕ) → ℕ↑ k + ℤ# 1 ≡ ℕ↑ {R = ℤ} (k + 1)
+      ce k = omega (nat_arith, int_arith)
+
+      ab : (a b c d : α) → a - b + ((c - a) + (b - d)) ≡ c - d
+      ab a b c d = rw (add_comm (c - a) (b - d), ← add_assoc (a - b) (b - d) (c - a),
+          add-sub (a - b) b d, sub-add-eq-add-sub a b b, add-sub_cancel_right a b,
+          add-sub (a - d) c a, sub-add-eq-add-sub a d c, ← add-sub a c d,
+          add-sub_cancel_left a (c - d))
+
+      go : (k : ℕ) → ∑∈ (Ico (- ℕ↑ k) (ℕ↑ k)) (λ (n : ℤ). f n - f (n + # 1)) ≡ f (- ℕ↑ k) - f (ℕ↑ k)
+      go zero =
+          let z : - ℕ↑ {R = ℤ} 0 ≡ ℕ↑ 0 = omega (nat_arith, int_arith) in
+          rw (z, Ico-eq-empty_of_le (Std.le_refl (ℤ# 0)), sum-empty, sub_self (f (ℕ↑ 0)))
+      go (suc k) =
+          let r : ∑∈ (Ico (- (ℕ↑ k + ℤ# 1)) (ℕ↑ k + # 1)) (λ (n : ℤ). f n - f (n + # 1))
+              ≡ f (- (ℕ↑ k + ℤ# 1)) - f (ℕ↑ k + # 1) =
+            rw (Ico-succ-succ k k,
+                sum-union (Disjoint-insert_right.1 (n1 k, Disjoint-singleton_right.1 (n2 k))),
+                sum-insert (n3 k), sum-singleton (λ (n : ℤ). f n - f (n + # 1)) (ℕ↑ k), go k, ee k)
+              (ab _ _ _ _) in
+          subst (λ (x : ℤ). ∑∈ (Ico (- x) x) (λ (n : ℤ). f n - f (n + # 1)) ≡ f (- x) - f x) (ce k)
+            r
+
+  pub prod-Ico-Int-div {ℓ} : (b : ℕ) {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : CommGroup α⦄ (f : ℤ → α)
+      → ∏∈ (Ico (- ↑ℤ b) (↑ℤ b)) (λ n. f n / f (n + 𝟙)) ≡ f (- ↑ℤ b) / f (↑ℤ b)
+  prod-Ico-Int-div b {α} f = go b
+    where
+      n1 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ Ico {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n1 k h = let p = (mem-Ico.0 h).0 in omega (nat_arith, int_arith)
+
+      n2 : (k : ℕ) → ¬ (ℕ↑ {R = ℤ} k ∈ Ico {α = ℤ} (- ℕ↑ k) (ℕ↑ k))
+      n2 k h = let p = (mem-Ico.0 h).1 in omega (nat_arith, int_arith)
+
+      n3 : (k : ℕ) → ¬ (- (ℕ↑ k + ℤ# 1) ∈ ｛ ℕ↑ {R = ℤ} k ｝ᶠ)
+      n3 k h = let p = mem-singleton.0 h in omega (nat_arith, int_arith)
+
+      ee : (k : ℕ) → - (ℕ↑ k + ℤ# 1) + # 1 ≡ - ℕ↑ {R = ℤ} k
+      ee k = omega (nat_arith, int_arith)
+
+      ce : (k : ℕ) → ℕ↑ k + ℤ# 1 ≡ ℕ↑ {R = ℤ} (k + 1)
+      ce k = omega (nat_arith, int_arith)
+
+      ab : (a b c d : α) → a / b * ((c / a) * (b / d)) ≡ c / d
+      ab a b c d = rw (mul_comm (c / a) (b / d), ← mul_assoc (a / b) (b / d) (c / a),
+          mul-div (a / b) b d, div-mul-eq-mul-div a b b, mul-div_cancel_right a b,
+          mul-div (a / d) c a, div-mul-eq-mul-div a d c, ← mul-div a c d,
+          mul-div_cancel_left a (c / d))
+
+      go : (k : ℕ) → ∏∈ (Ico (- ℕ↑ k) (ℕ↑ k)) (λ (n : ℤ). f n / f (n + # 1)) ≡ f (- ℕ↑ k) / f (ℕ↑ k)
+      go zero =
+          let z : - ℕ↑ {R = ℤ} 0 ≡ ℕ↑ 0 = omega (nat_arith, int_arith) in
+          rw (z, Ico-eq-empty_of_le (Std.le_refl (ℤ# 0)), prod-empty, div_self' (f (ℕ↑ 0)))
+      go (suc k) =
+          let r : ∏∈ (Ico (- (ℕ↑ k + ℤ# 1)) (ℕ↑ k + # 1)) (λ (n : ℤ). f n / f (n + # 1))
+              ≡ f (- (ℕ↑ k + ℤ# 1)) / f (ℕ↑ k + # 1) =
+            rw (Ico-succ-succ k k,
+                prod-union (Disjoint-insert_right.1 (n1 k, Disjoint-singleton_right.1 (n2 k))),
+                prod-insert (n3 k), prod-singleton (λ (n : ℤ). f n / f (n + # 1)) (ℕ↑ k), go k,
+                ee k)
+              (ab _ _ _ _) in
+          subst (λ (x : ℤ). ∏∈ (Ico (- x) x) (λ (n : ℤ). f n / f (n + # 1)) ≡ f (- x) / f x) (ce k)
+            r

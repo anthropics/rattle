@@ -1,16 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! C that overflows a thread's stack hits the guard. This goes only a little past the end.
 
-program_test(
-    name = "overflow",
-    cc_deps = [],
-    interpret = False,
-    proved = False,
-    status = 139,  # SIGSEGV
-    deps = [
-        "//library/std",
-        "//tests/ffi/probes",
-    ],
-)
+fn main() -> u8 {
+    std::thread::spawn(|| probes::use_stack(2100)).join();
+    0
+}

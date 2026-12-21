@@ -1,129 +1,178 @@
--- Copyright (c) 2018 Patrick Massot. All rights reserved.
+-- Copyright (c) 2022 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Johannes Hölzl, Yaël Dillies
+-- Authors: Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # ℤ as a normed group
+-- # Further lemmas about normed groups
+--
+-- This file contains further lemmas about normed groups, requiring heavier imports than
+-- `mathlib.Analysis.Normed.Group.Basic`.
 
+use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
 from mathlib.Analysis.Normed.Group.Basic use
-    SeminormedAddGroup-to_nnnorm, SeminormedGroup-to_nnnorm, norm-inv', norm-neg, norm-nsmul-le,
-    norm-pow-le-mul-norm
+    SeminormedAddGroup-to_nnnorm, dist-eq-norm-inv-mul, dist-eq-norm-inv-mul', dist-eq-norm-neg-add,
+    dist-eq-norm-neg-add', nnnorm-zero, norm-zero
 from mathlib.Analysis.Normed.Group.Defs use
-    Norm-norm, NormedAddCommGroup, NormedAddCommGroup-to_norm,
-    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedCommGroup,
-    SeminormedCommGroup-to_comm_group, SeminormedCommGroup-to_norm,
-    SeminormedCommGroup-to_seminormed_group, nnnorm, norm, ‖◌‖, ‖◌‖₊
-from mathlib.Analysis.Normed.Group.Real use Real-norm
-from mathlib.Basic.NnReal.Basic use NnReal-floor_semiring
-from mathlib.Basic.NnReal.Defs use ℝ≥0
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup,
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
+    SeminormedAddGroup-to_pseudo_metric_space, SeminormedGroup, SeminormedGroup-to_group,
+    SeminormedGroup-to_norm, SeminormedGroup-to_pseudo_metric_space, ‖◌‖, ‖◌‖₊
+use mathlib.Analysis.Normed.Group.Defs.SeminormedAddGroup
+use mathlib.Analysis.Normed.Group.Defs.SeminormedGroup
+from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_is_topological_add_group
+from mathlib.Base.Encode use the
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.NnReal.Defs use NnReal-coded, NnReal-has_zero, NnReal-partial_order, ℝ≥0
 from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-has_int_cast, Real-has_le, Real-has_mul, Real-has_nat_cast,
-    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-ring, ℝ
-from mathlib.Instances.Parts.Ring use
-    add_groups, basics, groups, linear_ordered_monoids, nonneg_reals, orders, semirings
+    Real-field, Real-has_inv, Real-has_le, Real-has_lt, Real-has_one, Real-has_zero,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder,
+    Real-semigroup, Real-semiring, ℝ
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddMonoid-to_add, CommGroup-to_group, Int-add_comm_group,
-    Int-add_group, Int-has_le, Ring-to_add_group_with_one, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, ZSMul-to_smul, abs, abs-sub_comm, nat_cast-zsmul, neg-add-eq-sub,
-    neg-zsmul, zero-le, zpow-nat_cast, zpow-neg, ℕ↑, ℤ↑, ↑ℤ◌, ∣◌∣, ⌊◌⌋₊
+    AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSubgroup,
+    AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-set_like,
+    AddSubgroup-set_like-coe, AddSubgroupClass-to_add_submonoid_class,
+    AddSubmonoidClass-to_add_mem_class, AddSubmonoidClass-to_zero_mem_class, AddZero-to_add,
+    AddZeroClass-to_add_zero, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionMonoid-to_involutive_inv,
+    DivisionSemiring-to_group_with_zero, Field-to_semifield, Group-to_div_inv_monoid,
+    Group-to_division_monoid, InvOneClass-to_inv, InvOneClass-to_one,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Semifield-to_division_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Subgroup,
+    Subgroup-coded, Subgroup-set_like, Subgroup-set_like-coe, Subgroup-subgroup_class,
+    SubgroupClass-to_submonoid_class, SubmonoidClass-to_mul_mem_class,
+    SubmonoidClass-to_one_mem_class, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add_assoc, inv-inv, lt-mul_iff_one-lt_left,
+    mul-inv_cancel₀, mul-inv_rev, mul-lt-mul_of_pos_left, mul_assoc, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, neg-add_rev, neg-neg, one-lt-inv₀, one-mul, sub_self
 from mathlib.Prelude.Base use
-    Coded, ap, in_refl, obtain, or_elim, refl, subst⁻¹, sym, ℕ, ℤ, -◌, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌,
-    ◌≐◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use Int-lattice
-from mathlib.Topology.Instances.Int use Int-metric_space
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace-to_dist, dist
-use std.Logic.Iff
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg, of_nat-le
-  pub from mathlib.Algebra.Group.Int.Defs.Int use add_comm_group
-  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs, nat_cast-nat_abs
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-neg
-  pub from mathlib.Topology.Instances.Int.Int use metric_space
-mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Defs.Nat use le-floor_iff
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast
-pub mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-le-coe, coe-nat_cast, eq
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+    Coded, El-encodes, dec, in_ex, obtain, suppose_not, ℚ_coded, ≡_mere, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌<ᵖ◌, ◌<≡⟨◌⟩◌, ◌<◌, ◌⁻¹, ◌∈ᵖ◌, ◌∎, ◌≡<⟨◌⟩◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    PartialOrder-to_preorder, Preorder-to_lt, Set, Set-has_membership, lt_of_le_of_lt,
+    lt_of_le_of_ne, ne_of_gt, not-lt, set_of
+from mathlib.Prelude.Topology use
+    ContinuousAtᵖ, Dense, Eventuallyᵖ, IsTopologicalAddGroup-to_continuous_sub,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-order_topology,
+    Real-pseudo_metric_space, Tendstoᵖ, UniformSpace-to_topological_space, dist, gt-mem-nhds, ∀ᶠ, 𝓝◌
+from mathlib.Topology.Bornology.Real use NnReal-order_topology
+use mathlib.Topology.Closure.Dense
+use mathlib.Topology.MetricSpace.HausdorffDistance.Metric
+from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
+pub mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use zero-mem
+mod ContinuousAt where
+  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousAt use nnnorm, norm
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use sub
+  pub from mathlib.Topology.Continuous.ContinuousAt use const, id
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-pub mod Int where
-  pub normed_add_comm_group-dist-eq : (m n : ℤ) → dist m n ≐ ‖ ℤ↑ {R = ℝ} (- m + n) ‖
-  unfolding dist norm
-  normed_add_comm_group-dist-eq _ _ =
-      simp (cast-add {R = ℝ} _, cast-neg {R = ℝ} _)
-        (rw (abs-sub_comm, neg-add-eq-sub {α = ℝ} _) in_refl)
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 
-  instance abbrev pub normed_add_comm_group : NormedAddCommGroup ℤ
-  normed_add_comm_group = record {
-    to_norm = record { norm = λ n. Norm-norm (ℤ↑ {R = ℝ} n) };
-    to_add_comm_group = add_comm_group;
-    to_metric_space = metric_space;
-    dist_eq' = unfold dist norm in normed_add_comm_group-dist-eq;
-  }
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  pub norm-cast_real : (m : ℤ) → ‖ ℤ↑ {R = ℝ} m ‖ ≡ ‖ m ‖
-  unfolding norm
-  norm-cast_real m = refl
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use one-mem
 
-  pub norm-eq-abs : (n : ℤ) → ‖ n ‖ ≡ ∣ ℤ↑ n ∣
-  unfolding norm
-  norm-eq-abs n = refl
+pub mod Eventually where
+  pub nnnorm-sub-lt {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ (x₀ : E) {ε : ℝ≥0} (ε_pos : 𝟘 < ε)
+      → ∀ᶠ (𝓝 x₀) λ x. ‖ x - x₀ ‖₊ <ᵖ ε
+  unfolding ContinuousAtᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  nnnorm-sub-lt x₀ {ε} ε_pos =
+      ContinuousAt.nnnorm (ContinuousAt.sub ContinuousAt.id ContinuousAt.const)
+      ⬝ set_of (◌<ᵖ ε)
+      ⬝ gt-mem-nhds (simp (sub_self, the nnnorm-zero) ε_pos)
 
-  pub norm-nat_cast : (n : ℕ) → ‖ ↑ℤ n ‖ ≡ ℕ↑ n
-  unfolding abs norm
-  norm-nat_cast n = simp (Nat.abs-cast {R = ℝ}, cast-nat_cast {R = mathlib.Base.Real.Cut.Real}) refl
+  pub norm-sub-lt {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ (x₀ : E) {ε : ℝ} (ε_pos : 𝟘 < ε)
+      → ∀ᶠ (𝓝 x₀) λ x. ‖ x - x₀ ‖ <ᵖ ε
+  unfolding ContinuousAtᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  norm-sub-lt {E} x₀ {ε} ε_pos =
+      ContinuousAt.norm (ContinuousAt.sub ContinuousAt.id ContinuousAt.const)
+      ⬝ set_of (◌<ᵖ ε)
+      ⬝ gt-mem-nhds (simp (sub_self, the (norm-zero {E = E})) ε_pos)
 
-pub from Int use normed_add_comm_group as Int-normed_add_comm_group
+pub mod Subgroup where
+  -- Let `G` be a seminormed group. If a subgroup `H` is `ε`-dense for some `ε < 𝟙`, that is
+  -- `Metric.inf_dist g ⟦ H ⟧ ≤ ε * ‖ g ‖` for every `g : G`, then `H` is dense. This is [BGR, Prop
+  -- 1.1.4./2][bosch-guntzer-remmert].
+  pub Dense-of_inf_dist-le {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : SeminormedGroup G⦄ (H : Subgroup G) (ε : ℝ) (h1 : 𝟘 < ε)
+      (h2 : ε < 𝟙) (h : (g : G) → Metric.inf_dist g ⟦ H ⟧ ≤ ε * ‖ g ‖)
+      → Dense ⟦ H ⟧
+  unfolding Set.Nonemptyᵖ ◌∈ᵖ◌
+  Dense-of_inf_dist-le {G} H ε h1 h2 h =
+      simp (Dense.iff_closure-eq, Set.eq-univ_iff_forall,
+          Metric.mem-closure_iff_inf_dist-zero (OneMemClass.coe-Nonempty {M = G} H))
+        λ g. suppose_not λ hg.
+          obtain
+            ((Metric.inf_dist-lt_iff {α = G} {s = ⟦ H ⟧} (in_ex 𝟙 (one-mem H))).0 (
+              (lt-mul_iff_one-lt_left (lt_of_le_of_ne Metric.inf_dist_nonneg (Ne.symm hg))).1
+                ((one-lt-inv₀ h1).1 h2)))
+            λ y (hy, right).
+              obtain
+                ((Metric.inf_dist-lt_iff {α = G} {s = ⟦ H ⟧} (in_ex 𝟙 (one-mem H))).0 (
+                  lt_of_le_of_lt (h (y ⁻¹ * g)) (
+                    _
+                    ≡<⟨ rw dist-eq-norm-inv-mul' ⟩ ε * dist g y
+                    <≡⟨ mul-lt-mul_of_pos_left right h1 ⟩ ε * (ε ⁻¹ * Metric.inf_dist g ⟦ H ⟧)
+                    ≡⟨ rw
+                        (← mul_assoc {G = ℝ} _, mul-inv_cancel₀ (ne_of_gt h1), one-mul {M = ℝ} _) ⟩
+                      Metric.inf_dist g ⟦ H ⟧ ∎)))
+                λ z (hz, right').
+                  let this : dist g (y * z) < Metric.inf_dist g ⟦ H ⟧ =
+                    rw (dist-eq-norm-inv-mul, ← mul_assoc (g ⁻¹) y z, ← inv-inv (g ⁻¹ * y),
+                        ← SeminormedGroup.dist-eq {E = G}, mul-inv_rev {G = G} (g ⁻¹) y,
+                        inv-inv {G = G} g)
+                      right' in
+                  (not-lt {a = dist g (y * z)} {b = Metric.inf_dist g ⟦ H ⟧}).1
+                    (Metric.inf_dist-le-dist_of_mem {y = y * z}
+                      (mul-mem {s = H} {a = y} {b = z} hy hz))
+                    this
 
-pub mod NnReal where
-  pub nat_cast-nat_abs : (n : ℤ) → ℕ↑ (Int.nat_abs n) ≡ ‖ n ‖₊
-  unfolding mk to_real nnnorm norm
-  nat_cast-nat_abs n = eq (
-      coe-nat_cast (Int.nat_abs n)
-      ∙ sym (Int.cast-nat_cast (Int.nat_abs n))
-      ∙ ap ℤ↑ (Int.nat_cast-nat_abs n)
-      ∙ Int.cast-abs
-      ∙ sym (Int.norm-eq-abs n))
-
-pub mod Int where
-  pub abs-le-floor-NnReal_iff : (z : ℤ) (c : ℝ≥0) → ∣ z ∣ ≤ ↑ℤ ⌊ c ⌋₊ ↔ ‖ z ‖₊ ≤ c
-  abs-le-floor-NnReal_iff z c =
-      subst⁻¹ (λ x. x ≤ ↑ℤ ⌊ c ⌋₊ ↔ ‖ z ‖₊ ≤ c) (abs-eq-nat_abs z)
-        (Iff.trans of_nat-le
-          (Iff.trans (Nat.le-floor_iff zero-le) (rw NnReal.nat_cast-nat_abs Iff.rfl)))
-
-pub norm-zpow-le-mul-norm {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : SeminormedCommGroup α⦄ (n : ℤ) (a : α)
-    → ‖ a ^ n ‖ ≤ ‖ n ‖ * ‖ a ‖
-norm-zpow-le-mul-norm {α} n a = obtain (Int.eq-Nat-or-neg n) λ n h.
-    or_elim h (λ h. rw (h, zpow-nat_cast, Int.norm-nat_cast) (norm-pow-le-mul-norm {a = a} {n = n}))
-      λ h.
-        rw (h, zpow-neg {α = α} _, zpow-nat_cast, norm-inv' {E = α} _, norm-neg {E = ℤ} _,
-            Int.norm-nat_cast)
-          (norm-pow-le-mul-norm {a = a} {n = n})
-
-pub norm-zsmul-le {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : SeminormedAddCommGroup α⦄ (n : ℤ) (a : α)
-    → ‖ n • a ‖ ≤ ‖ n ‖ * ‖ a ‖
-norm-zsmul-le {α} n a = obtain (Int.eq-Nat-or-neg n) λ n h.
-    or_elim h (λ h. rw (h, nat_cast-zsmul, Int.norm-nat_cast) (norm-nsmul-le {a = a} {n = n}))
-      λ h.
-        rw (h, neg-zsmul {α = α} _, nat_cast-zsmul, norm-neg {E = α} _, norm-neg {E = ℤ} _,
-            Int.norm-nat_cast)
-          (norm-nsmul-le {a = a} {n = n})
-
-pub nnnorm-zsmul-le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : SeminormedAddCommGroup α⦄ (n : ℤ) (a : α)
-    → ‖ n • a ‖₊ ≤ ‖ n ‖₊ * ‖ a ‖₊
-unfolding NnReal.mk NnReal.to_real nnnorm norm
-nnnorm-zsmul-le n a = NnReal.coe-le-coe.0 (norm-zsmul-le n a)
-
-pub nnnorm-zpow-le-mul-norm {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : SeminormedCommGroup α⦄ (n : ℤ) (a : α)
-    → ‖ a ^ n ‖₊ ≤ ‖ n ‖₊ * ‖ a ‖₊
-unfolding NnReal.mk NnReal.to_real nnnorm norm
-nnnorm-zpow-le-mul-norm n a = NnReal.coe-le-coe.0 (norm-zpow-le-mul-norm n a)
+pub mod AddSubgroup where
+  pub Dense-of_inf_dist-le {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : SeminormedAddGroup G⦄ (H : AddSubgroup G) (ε : ℝ)
+      (h1 : 𝟘 < ε) (h2 : ε < 𝟙) (h : (g : G) → Metric.inf_dist g ⟦ H ⟧ ≤ ε * ‖ g ‖)
+      → Dense ⟦ H ⟧
+  unfolding ◌∈ᵖ◌
+  Dense-of_inf_dist-le {G} H ε h1 h2 h =
+      let ne : Set.Nonempty ⟦ H ⟧ = Set.Nonempty.fold (∣ (𝟘, dec (zero-mem H)) ∣₁) in
+      simp (Dense.iff_closure-eq, Set.eq-univ_iff_forall,
+          Metric.mem-closure_iff_inf_dist-zero (ZeroMemClass.coe-Nonempty H))
+        λ g. suppose_not λ hg.
+          let D = Metric.inf_dist g ⟦ H ⟧ in
+          obtain
+            ((Metric.inf_dist-lt_iff ne).0 (
+              (lt-mul_iff_one-lt_left (lt_of_le_of_ne Metric.inf_dist_nonneg (Ne.symm hg))).1
+                ((one-lt-inv₀ h1).1 h2)))
+            λ y (hy, r).
+              let X : ε * dist g y < D =
+                rw (← mul_assoc {G = ℝ} _, mul-inv_cancel₀ (ne_of_gt h1), one-mul {M = ℝ} _) at
+                  (mul-lt-mul_of_pos_left r h1) in
+              obtain
+                ((Metric.inf_dist-lt_iff ne).0
+                  (lt_of_le_of_lt (h (- y + g)) (rw (← dist-eq-norm-neg-add' g y) X)))
+                λ z (hz, r').
+                  (not-lt {a = dist g (y + z)} {b = D}).1
+                    (Metric.inf_dist-le-dist_of_mem (dec (add-mem (dec hy) (dec hz))))
+                    (rw (dist-eq-norm-neg-add, ← add_assoc (- g) y z, ← neg-neg (- g + y),
+                        ← SeminormedAddGroup.dist-eq {E = G}, neg-add_rev {G = G} (- g) y,
+                        neg-neg {G = G} g)
+                      r')

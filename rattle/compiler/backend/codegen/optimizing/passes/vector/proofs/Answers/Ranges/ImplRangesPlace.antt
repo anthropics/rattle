@@ -2,33 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplRangesPlace {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplRangesReads {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Planning.Ranging use place_found, place_opened
-from std.Path use refl
+from Rattle.vector.specs.View use as_row, writes_after
+from std.Path use ap, refl, sym, ◌∙◌
 
-pub ranges-impl-Ranges-place-returns-in-Some : goal.ranges-impl-Ranges-place-returns-in-Some-goal
-ranges-impl-Ranges-place-returns-in-Some known = bridge.but known.args.out.new (
-    simp (known.end-out, known.end-self) ((known.requires.1, known.requires.2,
-          place_found known.args.f.now known.args.t.now known.args.r.now known.args.out.old
-            known.args.addr known.args.way known.args.self.old known.in-Some.field-0
-            (((simp (known.end-out, known.end-self) at
-                (bridge.beside known.args.out.new known.find.ensures.value)).0)
-              known.in-Some.field-0 known.in-Some.is),
-          known.requires.4),
-        refl))
-
-pub ranges-impl-Ranges-place-returns : goal.ranges-impl-Ranges-place-returns-goal
-ranges-impl-Ranges-place-returns known =
-    let e =
-      rw known.if-not-open.is at
-        ((simp known.end-self at (bridge.beside known.args.self.new known.open.ensures.value)).0) in
-    let one = (e.2.2 refl).0 in
-    bridge.but known.args.self.new (
-      simp known.end-self ((e.0, e.1,
-          place_opened known.args.f.now known.args.t.now known.args.r.now _ _ known.args.addr
-            known.args.way known.args.self.old known.borrow-open-2.new _ e.2 omega,
-          known.requires.4),
-        refl))
+pub ranges-impl-Ranges-reads-returns-then-has_byte :
+    goal.ranges-impl-Ranges-reads-returns-then-has_byte-goal
+ranges-impl-Ranges-reads-returns-then-has_byte known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.now.of known.loop-other.other known.element-self-of.value 0
+        known.element-self-of.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.self.now.of known.args.row known.element-self-of-2.value 0
+        known.element-self-of-2.is) in
+    let u = known.loop-other.other in
+    let inside = (rw known.if-has_byte.is at known.has_byte.ensures.value) tt in
+    let row =
+      ap (as_row (writes_after known.args.f.now known.args.t.now u))
+        (sym known.row.ensures.value ∙ known.in-Load.is) in
+    bridge.but known.element-self-of.value (
+      simp (same_0, same_1)
+        (λ yes_it. (u, known.in-Load.w, _, known.in-Load.addr,
+            omega (known.loop-other-test.is, known.len.ensures.value), row,
+            (simp (same_0, same_1) at
+              (bridge.beside known.element-self-of.value known.if-of-of.is)).0,
+            inside.0, let said = inside.1 in grind_qf),
+          refl))

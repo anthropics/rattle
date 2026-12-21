@@ -1,113 +1,163 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::cell::UnsafeCell;
-use crate::intrinsics;
-use crate::marker::{Owns, Unconditional};
-use crate::slice::{array_of_one, as_cells};
+//! A `RefCell` of a `dyn`.
 
-/// A value that one thread moves in and out through a `&`. It has the size of a `T`.
-///
-/// A contract sees nothing of it. To keep a fact about the value, make it an invariant of `T`, or use a
-/// `KeyedCell`.
-pub struct Cell<T> {
-    value: UnsafeCell<T>,
+use crate::intrinsics;
+use crate::marker::Owns;
+use crate::object::tail::{FromSizedCell, LendCell, RefTail};
+use crate::object::{DynDrop, FromSized, MutDyn, RefDyn, Table};
+use crate::ops::{DerefUnsized, DerefUnsizedMut};
+use super::{BorrowError, BorrowMutError, MAX_READERS, RefCell, UNUSED, WRITING};
+
+/// `&'a RefCell<dyn Trait>`
+pub struct RefRefCell<'a, D>(RefTail<'a, D, RefCell<D>>);
+
+impl<D> Copy for RefRefCell<'_, D> {}
+
+impl<'a, 'b: 'a, D> DerefUnsized<'a> for RefRefCell<'b, D> {
+    type Ref = Self;
+
+    #[inline]
+    fn deref(&'a self) -> Self {
+        *self
+    }
 }
 
-unsafe impl<T> Owns for Cell<T> {
+impl<'a, D> LendCell<'a, D> for RefCell<D> {
+    type Ref = RefRefCell<'a, D>;
+
+    #[inline]
+    fn lend(cell: RefTail<'a, D, Self>) -> RefRefCell<'a, D> {
+        RefRefCell(cell)
+    }
+}
+
+impl<'a, T, D: DynDrop> FromSized<&'a RefCell<T>> for RefRefCell<'a, D> {
+    type Value = T;
+    type Bounds = D;
+
+    ghost coerces = { λ _ _ _. ⊤ };
+
+    #[inline]
+    fn from_sized(source: &'a RefCell<T>, table: Table<T, D>) -> RefRefCell<'a, D> {
+        RefRefCell(RefTail::new(source, table, <RefCell<D> as FromSizedCell<RefCell<T>>>::tail()))
+    }
+}
+
+impl<'a, D> RefRefCell<'a, D> {
+    #[inline]
+    pub fn try_borrow(self) -> Result<CellRefDyn<'a, D>, BorrowError> {
+        try_read(self.0)
+    }
+
+    #[inline]
+    pub fn try_borrow_mut(self) -> Result<CellRefMutDyn<'a, D>, BorrowMutError> {
+        try_write(self.0)
+    }
+
+    /// It panics while there is a writer.
+    pub fn borrow(self) -> CellRefDyn<'a, D>
+        panics_only_if { ⊤ }
+    {
+        try_read(self.0).expect("RefCell already mutably borrowed")
+    }
+
+    /// It panics while there is any other borrow.
+    pub fn borrow_mut(self) -> CellRefMutDyn<'a, D>
+        panics_only_if { ⊤ }
+    {
+        try_write(self.0).expect("RefCell already borrowed")
+    }
+}
+
+#[inline]
+fn try_read<D>(cell: RefTail<'_, D, RefCell<D>>) -> Result<CellRefDyn<'_, D>, BorrowError> {
+    let borrow: *mut u32 = unsafe { intrinsics::retype(cell.data) };
+    let readers = unsafe { *borrow };
+    if readers >= MAX_READERS {
+        return Err(BorrowError);
+    }
+    unsafe { *borrow = readers + 1 };
+    Ok(CellRefDyn { borrow, value: unsafe { cell.value_after::<u32>() } })
+}
+
+#[inline]
+fn try_write<D>(cell: RefTail<'_, D, RefCell<D>>) -> Result<CellRefMutDyn<'_, D>, BorrowMutError> {
+    let borrow: *mut u32 = unsafe { intrinsics::retype(cell.data) };
+    if unsafe { *borrow } != UNUSED {
+        return Err(BorrowMutError);
+    }
+    unsafe { *borrow = WRITING };
+    Ok(CellRefMutDyn { borrow, value: unsafe { cell.value_after::<u32>() } })
+}
+
+// ---- The guards
+
+/// `Ref<'b, dyn Trait>`
+pub struct CellRefDyn<'b, D> {
+    borrow: *mut u32,
+    value: RefDyn<'b, D>,
+}
+
+unsafe impl<'b, D> Owns for CellRefDyn<'b, D> {
     ghost Value = { Unit };
     ghost decode = { λ _ _. tt };
-    ghost agrees = { true };
-    ghost definition = { specs.plain_cell.definition Self-mir T-name };
+    ghost definition = { specs.ref_cell.dyn_reader_definition Self-mir D-name lifetime-b };
 }
 
-unsafe impl<T: Send> Send for Cell<T> {}
-
-impl<T> Cell<T> {
-    #[inline]
-    pub const fn new(value: T) -> Cell<T> {
-        Cell { value: UnsafeCell(value) }
-    }
+impl<'a, 'b: 'a, D> DerefUnsized<'a> for CellRefDyn<'b, D> {
+    type Ref = RefDyn<'a, D>;
 
     #[inline]
-    pub fn from_mut(value: &mut T) -> &Cell<T> {
-        &as_cells(array_of_one(value))[0]
-    }
-
-    #[inline]
-    pub fn into_inner(self) -> T {
-        let Cell { value } = self;
-        let UnsafeCell(content) = value;
-        content
-    }
-
-    #[inline]
-    pub fn get_mut(&mut self) -> &mut T {
-        unsafe { &mut *(&raw mut self.value as *mut T) }
-    }
-
-    #[inline]
-    pub fn as_ptr(&self) -> *mut T {
-        crate::ptr::from_ref(self) as *mut T
-    }
-
-    #[inline]
-    pub fn swap(&self, other: &Cell<T>) {
-        let mine = &raw const self.value as *mut T;
-        let theirs = &raw const other.value as *mut T;
-        if intrinsics::addr(mine) != intrinsics::addr(theirs) {
-            unsafe {
-                let value = intrinsics::load(mine);
-                intrinsics::store(mine, intrinsics::load(theirs));
-                intrinsics::store(theirs, value);
-            }
-        }
-    }
-
-    #[inline]
-    pub fn replace(&self, value: T) -> T {
-        let place = &raw const self.value as *mut T;
-        let old = unsafe { intrinsics::load(place) };
-        unsafe { intrinsics::store(place, value) };
-        old
-    }
-
-    /// The old value is dropped once it is out of the cell.
-    #[inline]
-    pub fn set(&self, value: T)
-    where
-        T: Drop,
-    {
-        self.replace(value);
-    }
-
-    pub fn take(&self) -> T
-    where
-        T: Default,
-    {
-        self.replace(T::default())
+    fn deref(&'a self) -> RefDyn<'a, D> {
+        self.value
     }
 }
 
-impl<T: Copy> Cell<T> {
+impl<D> Drop for CellRefDyn<'_, D> {
     #[inline]
-    pub fn get(&self) -> T {
-        unsafe { intrinsics::load(&raw const self.value as *const T) }
-    }
-
-    pub fn update<F: FnOnce(T) -> T + Unconditional>(&self, f: F) {
-        self.set(f(self.get()));
+    fn drop(&mut self) {
+        let borrow = self.borrow;
+        unsafe { *borrow = *borrow - 1 };
     }
 }
 
-unsafe impl<#[may_dangle] T: Drop> Drop for Cell<T> {
-    fn drop(&mut self)
-        total_if { (value : T) → T-Drop.drop-total_if this-call value }
-        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).0; panics = λ cause. inl (inl cause) } };
+/// `RefMut<'b, dyn Trait>`
+pub struct CellRefMutDyn<'b, D> {
+    borrow: *mut u32,
+    /// It is unique, but it has no destructor.
+    value: RefDyn<'b, D>,
+}
+
+unsafe impl<'b, D> Owns for CellRefMutDyn<'b, D> {
+    ghost Value = { Unit };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.ref_cell.dyn_writer_definition Self-mir D-name lifetime-b };
+}
+
+impl<'a, 'b: 'a, D> DerefUnsized<'a> for CellRefMutDyn<'b, D> {
+    type Ref = RefDyn<'a, D>;
 
     #[inline]
-    const fn drops_nothing() -> bool {
-        T::drops_nothing()
+    fn deref(&'a self) -> RefDyn<'a, D> {
+        self.value
+    }
+}
+
+impl<'a, 'b: 'a, D> DerefUnsizedMut<'a> for CellRefMutDyn<'b, D> {
+    type Mut = MutDyn<'a, D>;
+
+    #[inline]
+    fn deref_mut(&'a mut self) -> MutDyn<'a, D> {
+        unsafe { MutDyn::from_ref(self.value) }
+    }
+}
+
+impl<D> Drop for CellRefMutDyn<'_, D> {
+    #[inline]
+    fn drop(&mut self) {
+        let borrow = self.borrow;
+        unsafe { *borrow = intrinsics::wrapping_add(*borrow, 1) };
     }
 }

@@ -1,184 +1,247 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A trait's members, taken apart into what a bound on a generic method can quantify over.
+//! Default bodies that are `#[total]` or `#[never_panics]`, or that have an allowance.
+//!
+//! Such a body can't assume that it ends itself. So its bound on `Self` has only the trait's required methods
+//! and the defaults before it, and it keeps what those keep.
 
-use super::generic_methods::{has_picked_ghosts, markable_methods};
-use super::{Member, ghost_binders, plain_methods};
-use crate::Error;
-use crate::callable::method_arguments;
-use crate::names::{Library, Named, list, logic};
-use crate::scope::implicit::at_levels;
-use crate::stating::{Stated, Written};
-use crate::terms::{Selection, Terms};
-use antt::Term;
-use types::TraitRef;
+use super::plain_methods;
+use crate::functions::allowances::{give_allowance, inherited_text};
+use crate::scope::{Shape, Value};
+use crate::stating::Located;
+use crate::terms::Terms;
+use crate::{Allowance, Error, Summaries, Summary, allowance_of, does_nothing};
+use base::ItemId;
+use limits::Limit;
+use types::{FunctionRef, KindRef, LangItem, OwnerRef, PartRef, TraitRef};
 
-/// `Trait-only-conditions` has when each method ends or panics, and `Trait-only-ghosts` has the rest.
-/// `Trait-at-ghosts` puts the two together again, with the default for each ghost member that isn't picked.
-pub(super) fn define_parts<'a>(
-    written: &Written<'a>,
-    declared: TraitRef<'a>,
-    stated: &mut Stated,
-    terms: &mut Terms<'a>,
-    ghosts: &[Member<'_>],
-) -> Result<(), Error> {
-    let binders = terms.bind(Selection::Plain, 0)?;
-    let last = binders.len().saturating_sub(1);
-    let at = terms.scope.own();
-    let own = |part: &str, count: usize| {
-        let mut term = at_levels(
-            Library::Contracts.cite(written.item.path(), part),
-            &at.levels,
-        );
-        for variable in 0..count {
-            term = term.apply(Term::Local(variable));
+/// The methods of its own trait that a function doesn't assume.
+pub fn unassumed_methods<'a>(function: FunctionRef<'a>, summary: &Summary) -> Vec<FunctionRef<'a>> {
+    let mut left_out = Vec::new();
+    if let OwnerRef::Trait(of, _) = &function.owner()
+        && (summary.never_panics || allowance_of(summary).restricts())
+        && !summary.has_guarantees
+        && function.get().has_body()
+    {
+        for method in of.methods() {
+            if method.id() == function.id() || !left_out.is_empty() && method.get().has_body() {
+                left_out.push(method);
+            }
         }
-        term
+    }
+    left_out
+}
+
+/// The same, or for a closure's method those of the function that it is in.
+pub fn unassumed_in<'a>(summaries: &Summaries, function: FunctionRef<'a>) -> Vec<FunctionRef<'a>> {
+    let outer = match crate::scope::implicit::enclosing_function(function.item()) {
+        Ok(Some(it)) => it,
+        _ => function,
+    };
+    match summaries.find(outer.id()) {
+        Some(summary) => unassumed_methods(outer, summary),
+        None => Vec::new(),
+    }
+}
+
+/// The same, of the default that an impl's function calls. It is empty for any other function.
+pub fn unassumed_by_inherited<'a>(
+    summaries: &Summaries,
+    function: FunctionRef<'a>,
+) -> Vec<FunctionRef<'a>> {
+    let items = function.item().items();
+    if let Some(id) = items.get().inherited_default(function.id())
+        && let (Some(declared), Some(summary)) = (items.find(id), summaries.find(id))
+        && let KindRef::Function(default) = &declared.kind()
+    {
+        return unassumed_methods(*default, summary);
+    }
+    Vec::new()
+}
+
+pub fn is_among(methods: &[FunctionRef<'_>], method: FunctionRef<'_>) -> bool {
+    for other in methods {
+        if other.id() == method.id() {
+            return true;
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+struct Kept {
+    ends: bool,
+    never_panics: bool,
+    allowance: Allowance,
+}
+
+/// Gives each function that calls such a default the marks that all the methods it rests on have.
+pub(crate) fn mark_inherited(all: &[Located<'_>], summaries: &mut Summaries) {
+    let mut inherited = Vec::new();
+    for located in all {
+        if let KindRef::Function(function) = &located.item.kind()
+            && !unassumed_by_inherited(summaries, *function).is_empty()
+        {
+            inherited.push(*function);
+        }
+    }
+
+    // One may rest on another, so this repeats until no mark is added.
+    loop {
+        let mut has_grown = false;
+        for function in &inherited {
+            let mut below = Vec::new();
+            let kept = kept_by(summaries, *function, &mut below);
+            if let Some(kept) = summaries.unless_failed(function.id(), kept) {
+                has_grown = add_marks(summaries, function.id(), kept, &below) || has_grown;
+            }
+        }
+        if !has_grown {
+            return;
+        }
+    }
+}
+
+fn add_marks(summaries: &mut Summaries, id: ItemId, kept: Kept, below: &[ItemId]) -> bool {
+    let Some(mut summary) = summaries.find(id).cloned() else {
+        return false;
+    };
+    let is_restricted = kept.allowance.restricts();
+    let is_new = kept.ends && !summary.is_marked_total
+        || kept.never_panics && !summary.never_panics
+        || is_restricted && !allowance_of(&summary).restricts();
+    if is_restricted {
+        let text = inherited_text(summaries, kept.allowance, below);
+        give_allowance(&mut summary, text.as_str());
+    }
+
+    summary.is_marked_total = summary.is_marked_total || kept.ends;
+    summary.may_be_total = summary.may_be_total || kept.ends;
+    summary.never_panics = summary.never_panics || kept.never_panics;
+    summaries.insert(id, summary);
+    is_new
+}
+
+/// `below` gains the default, and each method that it rests on.
+fn kept_by(
+    summaries: &Summaries,
+    function: FunctionRef<'_>,
+    below: &mut Vec<ItemId>,
+) -> Result<Kept, Error> {
+    let nothing = Kept {
+        ends: false,
+        never_panics: false,
+        allowance: Allowance::Unrestricted,
+    };
+    let OwnerRef::Impl(owner) = &function.owner() else {
+        return Ok(nothing);
+    };
+    let Some(it) = owner.with_trait() else {
+        return Ok(nothing);
     };
 
-    let (mut conditions, mut methods) = (Named::new().into_record(), plain_methods(declared));
-    for method in markable_methods(declared).iter().rev() {
-        let field = format!("{}-allows", method.item().name());
-        let member = Term::project(Term::Local(last), &field);
-        conditions = Term::pair(logic("generic_conditions").apply(member), conditions);
-    }
-    while let Some(method) = methods.pop() {
-        let name = method.item().name();
-        let ends = Term::project(Term::Local(last), &format!("{name}-total_if"));
-        let allows = Term::project(Term::Local(last), &format!("{name}-allows"));
-        conditions = Term::pair(Term::pair(ends, allows), conditions);
-    }
-    let predicate = logic("as_predicate")
-        .apply(method_types(declared, terms)?)
-        .apply(conditions);
-    let ty = logic("SmallPredicate");
-    written.define(
-        stated,
-        Library::Contracts,
-        "only-conditions",
-        binders,
-        ty,
-        predicate,
-    );
+    let mut terms = Terms::new(owner.item())?;
+    let own = terms.scope.own();
+    let mut pending = vec![terms.scope.witness_of(it, own)];
+    let mut left_out = unassumed_by_inherited(summaries, function);
 
-    let picked = ghosts
-        .split_at(if has_picked_ghosts(declared) {
-            ghosts.len()
-        } else {
-            0
-        })
-        .0;
-    let mut kept = Named::new();
-    for member in picked {
-        kept.push(member.name, Term::project(Term::Local(last), member.name));
+    let default = function
+        .item()
+        .items()
+        .get()
+        .inherited_default(function.id());
+    let mut kept = Kept {
+        ends: matches!(default, Some(id) if summaries.required(id)?.is_marked_total),
+        never_panics: matches!(default, Some(id) if summaries.required(id)?.never_panics),
+        allowance: match default {
+            Some(id) => allowance_of(summaries.required(id)?),
+            None => Allowance::Unrestricted,
+        },
+    };
+    if let Some(id) = default {
+        below.push(id);
     }
-    let count = last.saturating_add(1);
-    kept.push("to-ask", Term::lambda("_", Term::Local(count)));
-    written.define(
-        stated,
-        Library::Contracts,
-        "only-ghosts",
-        terms.bind(Selection::Plain, 0)?,
-        small_part(
-            written,
-            declared,
-            terms,
-            picked,
-            own("only-conditions", count),
-        )?,
-        kept.into_record(),
-    );
-
-    let mut members = Named::new();
-    for member in ghosts {
-        let from = if has_picked_ghosts(declared) {
-            Term::Local(count)
-        } else {
-            own("promising_nothing", last)
+    let mut left = owner.item().items().get().limits().max_implied_bounds;
+    let mut seen: Vec<Value<'_>> = Vec::new();
+    while let Some(witness) = pending.pop() {
+        if matches!(witness.shape(), Shape::Assumed(_))
+            || terms.is_marker(&witness)?
+            || seen.iter().any(|it| it.is_same_shape(&witness))
+        {
+            continue;
+        }
+        left = left.checked_sub(1).ok_or(Limit::ImpliedBounds)?;
+        let Some(implementation) = witness.as_impl() else {
+            return Ok(nothing);
         };
-        members.push(member.name, Term::project(from, member.name));
-    }
-    let mut earlier = 0usize;
-    for method in &plain_methods(declared) {
-        for (keyword, field) in [("total_if", "0"), ("allows", "1")] {
-            let name = format!("{}-{keyword}", method.item().name());
-            members.push(&name, condition(count, earlier, field));
+        if is_empty_drop(implementation.item().lang()) {
+            continue;
         }
-        earlier = earlier.saturating_add(1);
-    }
-    for method in &markable_methods(declared) {
-        let name = method.item().name();
-        let allows = logic("only_doing").apply(condition(count, earlier, "1"));
-        members.push(&format!("{name}-total_if"), logic("not_marked"));
-        members.push(&format!("{name}-allows"), allows);
-        earlier = earlier.saturating_add(1);
-    }
-    let conditions = logic("conditions_in")
-        .apply(method_types(declared, terms)?)
-        .apply(Term::Local(last))
-        .apply(Term::project(Term::Local(count), "to-ask"));
 
-    let parameters = terms.scope.slots().len().saturating_sub(1);
-    let binders = terms
-        .bind_some(Selection::Plain, 0, parameters)?
-        .with("_", logic("SmallPredicate"))
-        .with(
-            "_",
-            small_part(written, declared, terms, picked, Term::Local(last))?,
-        );
-    written.define(
-        stated,
-        Library::Contracts,
-        "at-ghosts",
-        binders,
-        own("Members", last),
-        Term::let_in(
-            "these-conditions",
-            conditions,
-            members.with("is-large", logic("large")).into_record(),
-        ),
-    );
-    Ok(())
+        let (of, _) = terms.scope.bound_of(&witness)?;
+        let mut methods = plain_methods(of);
+        methods.append(&mut crate::counted_methods(summaries, of));
+        for method in methods {
+            if !is_among(&left_out, method) {
+                let id = implementation.id().child(method.item().name());
+                kept = both(kept, summaries.required(id)?);
+                below.push(id);
+            }
+        }
+        add_witnesses(&mut terms, &witness, of, &mut pending)?;
+        // If the first comes up again, all of its methods count.
+        if left_out.is_empty() {
+            seen.push(witness);
+        }
+        left_out = Vec::new();
+    }
+    Ok(kept)
 }
 
-/// One of the two conditions of the method that follows `earlier` others. They are bound after the ghosts.
-fn condition(ghosts: usize, earlier: usize, field: &str) -> Term {
-    let mut rest = Term::Local(ghosts.saturating_add(1));
-    for _ in 0..earlier {
-        rest = Term::project(rest, "1");
-    }
-    Term::project(Term::project(rest, "0"), field)
+/// These two impls have a spec in place of a mark.
+fn is_empty_drop(lang: Option<LangItem>) -> bool {
+    matches!(lang, Some(LangItem::DropForCopy | LangItem::DropForMut))
 }
 
-fn small_part<'a>(
-    written: &Written<'a>,
-    declared: TraitRef<'a>,
+fn both(kept: Kept, method: &Summary) -> Kept {
+    let by_marks = !method.has_guarantees;
+    Kept {
+        ends: kept.ends
+            && (method.keeps_defaults
+                || by_marks && method.is_marked_total
+                || method.says_only_when_it_panics()),
+        never_panics: kept.never_panics
+            && (method.keeps_defaults
+                || by_marks && method.never_panics
+                || method.says_only_when_it_ends()),
+        allowance: if does_nothing(method) {
+            kept.allowance
+        } else {
+            kept.allowance.or(allowance_of(method))
+        },
+    }
+}
+
+/// Those of an impl's own bounds, and of its trait's.
+fn add_witnesses<'a>(
     terms: &mut Terms<'a>,
-    ghosts: &[Member<'_>],
-    predicate: Term,
-) -> Result<Term, Error> {
-    let asking = logic("Asking")
-        .apply(method_types(declared, terms)?)
-        .apply(predicate);
-    let fields = ghost_binders(written, ghosts, Named::new())?.with("to-ask", asking);
-    Ok(Term::Telescope(Box::new(fields.into_fields())))
-}
-
-fn method_types<'a>(declared: TraitRef<'a>, terms: &mut Terms<'a>) -> Result<Term, Error> {
-    let mut each = Vec::new();
-    for method in plain_methods(declared) {
-        let (at, mut types) = (
-            method_arguments(method.item(), terms.scope.own()),
-            Vec::new(),
-        );
-        for parameter in terms.signature(method, &at)?.into_iter().skip(1) {
-            types.push(terms.value_type(&parameter)?);
+    witness: &Value<'a>,
+    of: TraitRef<'a>,
+    pending: &mut Vec<Value<'a>>,
+) -> Result<(), Error> {
+    for argument in &witness.arguments().values {
+        if terms.scope.stated_trait(argument)?.is_some() {
+            pending.push(argument.clone());
         }
-        each.push(list(types));
     }
-    for _ in &markable_methods(declared) {
-        each.push(list(Vec::new()));
+
+    let mut index = 0u32;
+    for part in &of.parts() {
+        if let PartRef::Witness(_) = part {
+            pending.push(terms.scope.part(witness, index)?);
+        }
+        index = index.saturating_add(1);
     }
-    Ok(list(each))
+    Ok(())
 }

@@ -1,81 +1,155 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `drop`s that a constant may run. One with no body only drops its type's fields, so it can be
-//! lowered wherever those show.
+//! The MIR that has been loaded for the interpreter, and what else it mentions.
 
-use crate::batch::is_computable;
-use crate::scope::Scope;
+use crate::back::mentions::{add_of_declaration, add_terms};
+use crate::checked::Output;
 use base::ItemId;
-use types::{Definition, Head, Item, ItemKind, Items, LangItem, Origin, Owner};
+use codegen::Named;
+use interpreter::{Computation, Options, Program};
+use limits::CompilationConfig;
+use lower::Lowered;
+use mir::{
+    AllStatements, Constant, Declaration, FunctionRef, ImplConstant, PackedDeclaration,
+    PackedFunction, Rvalue, Statement,
+};
+use std::collections::HashSet;
 
-const DROP: &str = "drop";
-
-/// The `drop` that MIR may lead to by naming this type, impl or method.
-pub fn drop_for(scope: &Scope, id: ItemId) -> Option<ItemId> {
-    let items = scope.definitions.items();
-    let item = items.find(id)?;
-    let owner = match item.kind() {
-        ItemKind::Type(_) => impl_for(scope, Head::Named(id))?,
-        ItemKind::Impl(_) => drop_impl(items, id)?,
-        _ => impl_with(items, item)?,
-    };
-    Some(items.find_child(owner.id(), DROP)?.id())
+#[derive(Drop)]
+pub(super) struct PartialProgram {
+    program: Program,
+    /// The ids that it has, and those that have been looked for.
+    tried: HashSet<ItemId>,
+    /// What a run may need, with the likeliest last.
+    mentioned: Vec<ItemId>,
 }
 
-/// Whether this is a `drop` that is written with a body.
-pub fn is_destructor(items: &Items, id: ItemId) -> bool {
-    matches!(dropped_by(items, id), Some(it) if it.has_destructor())
-}
-
-/// Whether this is a `drop` with no body, of a type that hides no field here. One that does anything
-/// else, as `ManuallyDrop`'s does, is a `const fn`.
-pub fn is_derivable_drop(items: &Items, id: ItemId) -> bool {
-    matches!(dropped_by(items, id), Some(it) if !it.has_destructor() && shows_its_fields(it))
-        && matches!(items.find(id), Some(it) if !is_computable(items, it))
-}
-
-fn dropped_by(items: &Items, id: ItemId) -> Option<&Definition> {
-    if let Some(Head::Named(subject)) = impl_with(items, items.find(id)?)?.self_head()
-        && let ItemKind::Type(definition) = items.find(subject)?.kind()
-    {
-        return Some(definition);
-    }
-    None
-}
-
-fn drop_impl(items: &Items, id: ItemId) -> Option<&Item> {
-    if items.implemented_by(id)? != items.lang(LangItem::Drop)? {
-        return None;
-    }
-    items.find(id)
-}
-
-fn impl_for(scope: &Scope, head: Head) -> Option<&Item> {
-    let items = scope.definitions.items();
-    for &id in scope.impls.for_head(items.lang(LangItem::Drop)?, head) {
-        if let Some(found) = drop_impl(items, id)
-            && found.self_head() == Some(head)
-        {
-            return Some(found);
+impl PartialProgram {
+    pub(super) fn new(limits: CompilationConfig) -> Self {
+        PartialProgram {
+            program: Program::new(limits),
+            tried: HashSet::new(),
+            mentioned: Vec::new(),
         }
     }
-    None
-}
 
-fn impl_with<'a>(items: &'a Items, drop: &Item) -> Option<&'a Item> {
-    if let ItemKind::Function(signature) = drop.kind()
-        && let Owner::Impl(owner) = signature.owner()
-        && drop.name() == DROP
-    {
-        return drop_impl(items, owner);
+    pub(super) fn next_untried(&mut self) -> Option<ItemId> {
+        loop {
+            let id = *self.mentioned.last()?;
+            if !self.tried.contains(&id) {
+                return Some(id);
+            }
+            self.mentioned.pop();
+        }
     }
-    None
+
+    pub(super) fn mark_tried(&mut self, id: ItemId) {
+        self.tried.insert(id);
+    }
+
+    /// Runs the entry that was added for the static `id`.
+    pub(super) fn compute(&mut self, id: ItemId, writable: bool, options: &Options) -> Computation {
+        self.program.compute(id, id, writable, options)
+    }
+
+    /// The function takes its static's id, which no other function has.
+    pub(super) fn add_entry(&mut self, id: ItemId, function: PackedFunction) {
+        self.mention(ids_in_function(&function.get()));
+        self.program.add_function(id, "", function);
+    }
+
+    pub(super) fn add_function(&mut self, id: ItemId, function: &PackedFunction) {
+        self.tried.insert(id);
+        self.add_entry(id, function.clone());
+    }
+
+    /// An error names such a function, if the run stops in it.
+    pub(super) fn add_named(&mut self, function: &Named<PackedFunction>) {
+        let (id, name) = (function.id(), function.name().as_str());
+        self.tried.insert(id);
+        self.mention(ids_in_function(&function.item().get()));
+        self.program.add_function(id, name, function.item().clone());
+    }
+
+    pub(super) fn add_declaration(&mut self, id: ItemId, declaration: &PackedDeclaration) {
+        self.tried.insert(id);
+        self.mention(ids_in_declaration(&declaration.get()));
+        self.program.add_declaration(id, declaration.clone());
+    }
+
+    pub(super) fn add_declarations(&mut self, all: &Lowered, first: usize) {
+        let declarations = all.declarations();
+        for index in first..declarations.len() {
+            let (id, declaration) = &declarations[index];
+            self.add_declaration(*id, declaration);
+        }
+    }
+
+    pub(super) fn add_all(&mut self, lowered: &Lowered) {
+        for (id, function) in lowered.functions() {
+            self.add_function(*id, function);
+        }
+        self.add_declarations(lowered, 0);
+    }
+
+    pub(super) fn add_output(&mut self, out: &Output) {
+        for it in out.functions() {
+            self.add_named(it);
+        }
+        for it in out.declarations() {
+            self.add_declaration(it.id(), it.item());
+        }
+        self.add_all(&out.lowered);
+    }
+
+    fn mention(&mut self, mut ids: Vec<ItemId>) {
+        while let Some(id) = ids.pop() {
+            self.mentioned.push(id);
+        }
+    }
 }
 
-fn shows_its_fields(definition: &Definition) -> bool {
-    let variants = definition.variants();
-    definition.origin() == Origin::Written
-        && !variants.is_empty()
-        && !variants.iter().any(|it| it.has_hidden_fields())
+/// A constant can't call through a pointer, so this leaves out a function that is only pointed to.
+fn ids_in_function(function: &mir::Function<'_>) -> Vec<ItemId> {
+    let mut ids = Vec::new();
+    add_terms(function.generics.terms.clone(), &mut ids);
+    for statement in AllStatements::new(function.body.clone()) {
+        if let Statement::Call(_, FunctionRef::Function(id, _), _)
+        | Statement::Assign(_, Rvalue::StaticPointer(id)) = statement
+        {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+fn ids_in_declaration(declaration: &Declaration<'_>) -> Vec<ItemId> {
+    let mut ids = Vec::new();
+    add_of_declaration(declaration, &mut ids);
+    match declaration {
+        Declaration::Impl(it) => add_members(it, &mut ids),
+        Declaration::Static(it) => add_pointees(&it.initial, &mut ids),
+        _ => {}
+    }
+    ids
+}
+
+fn add_members(item: &mir::Impl<'_>, out: &mut Vec<ItemId>) {
+    for method in item.methods.clone() {
+        out.push(method.function);
+    }
+    for constant in item.constants.clone() {
+        if let ImplConstant::InStatic(id) = constant {
+            out.push(id);
+        }
+    }
+}
+
+fn add_pointees(constant: &Constant<'_>, out: &mut Vec<ItemId>) {
+    for part in constant.parts() {
+        if let Constant::Static(id, _) = part {
+            out.push(id);
+        }
+    }
 }

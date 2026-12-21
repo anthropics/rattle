@@ -2,89 +2,71 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Delivery.TaskSwitch
+public import X86.Delivery.Gate
+public import X86.Delivery.Tss
 
-/-! Delivery outside long mode. SDM 3A 7.12 and 3B 23.3, APM 2 8.6 to 8.8. -/
+/-! Delivery in long mode. SDM 3A 7.14, APM 2 8.9. -/
 
 @[expose] public section
 namespace X86
 open Sem
+
 namespace Delivery
 
-/-- Virtual-8086 code is left only for level 0, but the stack of another level may fault first.
-A refused segment may be treated as present, and as marked accessed already. -/
-def handlerCode (e : Interrupt) (s : Selector) : Sem Segment := do
+def gateHalf (e : Interrupt) (k : Nat) : Sem Descriptor := do
+  let outside := Exception.generalProtection (e.faultCode (.gate e.vector))
+  return ⟨← (← regs).idtr.table.read 64 (16 * e.vector.toNat + 8 * k) outside⟩
+
+/-- The first half may be checked before the second is read. -/
+def readGate (e : Interrupt) : Sem (Descriptor × Descriptor) :=
+  inTurn .systemChecksReorder
+    (do admitGate e (e.faultCode (.gate e.vector)) (← gateHalf e 0)) (gateHalf e 1)
+
+def handlerStack (e : Interrupt) (gate : Gate) (cpl : Bits 2) : Sem (Bits 64) := do
   let r ← regs
-  let d ← readDescriptor s 0 e.setsExt
-  let refused := r.inV86Mode && ((d.segment s).conforming || (d.segment s).dpl != ring0)
-  when (refused && !d.present) (maybe (raise (.generalProtection (e.faultCode (.segment s)))))
-  let premarked ← quirkIf .refusedHandlerUnmarked refused
-  let cs ← admitSegment s e.setsExt (fun x => x.isCode && Bits.ule x.dpl r.cpl)
-    .segmentNotPresent (if premarked then d.setAccessed else d)
-  when refused do
-    modifyRegs fun x => { x with cpl := cs.dpl }
-    whenQuirkIf .refusedHandlerTriesStack (!cs.conforming && cs.dpl != r.cpl)
-      (switchStack e.setsExt)
-    raise (.generalProtection (e.faultCode (.segment s)))
-  pure cs
+  if gate.stack != 0#3 then longModeStack (Tss.dedicatedSlot gate.stack) e.setsExt
+  else if cpl == r.cpl then pure (r.gpr.get .rsp)
+  else longModeStack (Tss.levelSlot cpl) e.setsExt
 
-/-- The segments saved and dropped, in the order they are pushed. -/
-def leftBehind (r : Regs) : List Seg := if r.inV86Mode then [.gs, .fs, .ds, .es] else []
-
-/-- AMD loads a null selector. APM 3 INT. -/
-def clearSegment (seg : Seg) : Sem Unit := do
-  let loads := (← quirk .nullSelectorBaseLoose) || (← shows .leavingV86DropsBase)
-  if loads then do setSegment seg (← loadData seg (.null ring0)) else dropSegment seg
-
-def framed (s : Selector) : Sem (Bits 64) := do
-  if ← shows .framePaddingFree then padded s else pure (Bits.zext 64 s.toBits)
-
-def enterGate (e : Interrupt) (size : Size) (gate : Gate) : Sem Unit := do
+/-- The table has eight 8-byte entries, indexed by the number of the dedicated stack. -/
+def handlerShadow (gate : Gate) : Sem (Option (Bits 64)) := do
   let r ← regs
-  let cs ← handlerCode e gate.selector
+  let entry : SystemTable := ⟨r.cet.isstAddr + Bits.zext 64 (gate.stack ++ 0#3), 7#32⟩
+  if gate.stack != 0#3 then do pure (some (← entry.read 64 0 (.generalProtection .zero)))
+  else pure none
+
+/-- The manuals give different error codes. SDM 2A INT n, APM 3 INT. -/
+def badStack (namesStack : Bool) (e : Interrupt) : Sem Unit := do
+  let ss := (← regs).ss.selector
+  let named := if ← usually .errorCodeFree namesStack then .segment ss else .none
+  raise (.stackFault ⟨named, e.setsExt && !(← shows .badStackInternal)⟩)
+
+/-- The mode changes before the frame is built. A non-canonical target faults before the pushes
+(SDM) or after them (APM). -/
+def enterLong (e : Interrupt) : Sem Unit := do
+  let r ← regs
+  let (lower, upper) ← readGate e
+  let cs ← loadSegment lower.gateSelector e.setsExt
+    (fun d => d.codeSize == .code64 && Bits.ule d.dpl r.cpl) .segmentNotPresent
+  let targetFault := Exception.generalProtection (e.faultCode .none)
   let cpl := cs.handlerLevel r.cpl
+  setCode cs r.cpl
   let frame ← savedFrame e r.cs.selector
-  let data ← Sem.mapM (fun seg => framed (r.segment seg).selector) (leftBehind r)
-  let outer ← if cpl == r.cpl then pure [] else do pure [← framed frame.ss, frame.rsp]
-  let inner := [frame.rflags, ← framed frame.cs, frame.rip] ++ (← errorCode e).toList
+  let words := (← errorCode e).toList ++ frame.words
+  let sp ← handlerStack e (.ofEntry r lower upper) cpl
+  let gate := Gate.ofEntry r lower (← loadLate upper (gateHalf e 1))
+  let badTarget := !Segmentation.canonical r gate.target
+  -- The handler's stack is aligned down to 16 bytes.
+  let top := (sp &&& ~~~15#64) - Bits.ofNat 64 (8 * words.length)
+  let refused := badStack (gate.stack != 0#3 && cpl == r.cpl && (← quirk .istFaultNamesSs)) e
+  whenShownIf .stackTopChecked (!Segmentation.canonical r sp) refused
   setCode cs cpl
+  saveFrames e (frame.interrupted r) .b64 (handlerShadow gate)
+    (writeWords (framePrivilege false cpl) refused top words (raiseIf badTarget targetFault))
+  when (cpl != r.cpl) (setSegment .ss (Segment.null cpl))
+  setGpr .rsp top
   startHandler gate
-  when (cpl != r.cpl) (switchStack e.setsExt)
-  let stack := (← regs).ss.selector
-  saveFrames e (frame.interrupted r) size (pure none) do
-    pushGateFrame (e.faultCode (if cpl == r.cpl then .none else .segment stack)) 0
-      ((data ++ outer ++ inner).map fun w => pure (.value (Bits.zext size.bits w))) gate.target
-  Sem.forM clearSegment (leftBehind r)
-
-/-- The frame is saved in the interrupted task. -/
-def enterTask (e : Interrupt) (task : Selector) : Sem Unit := do
-  let frame ← savedFrame e (← regs).cs.selector
-  setRflags frame.rflags
-  modifyRegs frame.interrupted
-  (TaskSwitch.interrupt e (← errorCode e)).run task
-
-/-- Entries take 8 bytes. -/
-def enterProtected (e : Interrupt) : Sem Unit := do
-  let r ← regs
-  let code := e.faultCode (.gate e.vector)
-  let entry ← r.idtr.table.read 64 (8 * e.vector.toNat) (.generalProtection code)
-  let g ← admitGate e code ⟨entry⟩
-  if g.isTaskGate r then enterTask e g.gateSelector
-  else enterGate e (g.gateSize r) (.ofEntry r g ⟨0#64⟩)
-
-/-- The `entry` is a far address, read before or after the pushes. -/
-def enter8086 (frame : ReturnFrame) (entry : Sem (Bits 32)) : Sem Unit := do
-  let words := [frame.rflags.slice 0 16, frame.cs.toBits, frame.rip.slice 0 16]
-  let early ← entry
-  pushAll (words.map fun w => pure (.value w)) (checkTarget (Bits.zext 64 (early.slice 0 16)))
-  let handler ← if ← shows .systemChecksReorder then entry else pure early
-  jumpReal (.ofBits (handler.slice 16 16)) (Bits.zext 64 (handler.slice 0 16))
-
-def enterReal (e : Interrupt) : Sem Unit := do
-  let r ← regs
-  enter8086 (← savedFrame e r.cs.selector)
-    (r.idtr.table.read 32 (4 * e.vector.toNat) (.generalProtection .zero))
-  setSystemFlags fun f => { f with ie := false, tf := false, ac := false, rf := false }
 
 end Delivery
+
 end X86

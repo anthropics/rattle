@@ -1,18 +1,15 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Generic code builds a type that nests 300 deep, which is more than the default limit.
+//! One thread asks for more than the default stack, and one for one page.
 
-use core::mem::size_of;
+mod recursion;
 
-fn wrap<T>(depth: u32) -> usize {
-    if depth == 0 {
-        size_of::<T>()
-    } else {
-        wrap::<(u8, T)>(depth - 1)
-    }
-}
+use recursion::descend;
+use std::thread;
 
 fn main() -> u8 {
-    if wrap::<u8>(300) == 301 { 0 } else { 1 }
+    let deep = thread::spawn_with_stack(128 << 20, || descend(600_000));
+    let shallow = thread::spawn_with_stack(4096, || descend(1));
+    deep.join() + shallow.join()
 }

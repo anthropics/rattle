@@ -4,12 +4,12 @@
 //= valid
 
 trait N {}
-trait A<P> {
-    type X;
-    fn f<T: N, F: Fn(P) -> Self::X>(&self, t: &T, f: &F, p: &P);
+trait A {
+    fn f(&self)
+    where
+        Self: N,
+    {
+    }
 }
-impl<U, V> A<Option<V>> for (U, V) {
-    type X = U;
-    fn f<Q: N, G: Fn(Option<V>) -> U>(&self, t: &Q, f: &G, p: &Option<V>) {}
-}
+impl A for u8 {}
 fn main() -> u8 { 0 }

@@ -1,40 +1,28 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A root of `a x² + b x + c`, first on plain floats and then on `MaybeNan`.
+load("//tests:defs.bzl", "program_test")
 
-use core::num::MaybeNan;
+# x² - 5x + 6, and its root 3.
+genrule(
+    name = "example",
+    outs = [
+        "input",
+        "output",
+    ],
+    cmd = r"""
+        printf '\0\0\0\0\0\0%b' '\xf0\x3f' '\x14\xc0' '\x18\x40' > $(location input)
+        printf '\0\0\0\0\0\0%b' '\x08\x40' > $(location output)
+    """,
+)
 
-/// An operation on plain floats must be proved not to give a NaN. The bounds keep every product finite,
-/// since subtracting one infinity from another would give one.
-#[total]
-pub fn root(a: f64, b: f64, c: f64) -> Option<f64>
-    requires { specs.IsModerate a × specs.IsModerate b × specs.IsModerate c }
-    requires { specs.IsNonzero a }
-    ensures value { result ≡ specs.root a b c }
-    ensures not_nan { specs.HasNoNan result }
-{
-    let discriminant = b * b - 4.0 * a * c;
-    if discriminant < 0.0 {
-        return None;
-    }
-    Some((discriminant.sqrt() - b) / (2.0 * a))
-}
-
-/// This needs no precondition, and is still a function of its arguments.
-#[total]
-pub fn root_or_nan(a: f64, b: f64, c: f64) -> MaybeNan<f64>
-    ensures { result ≡ specs.formula a b c }
-{
-    let (a, b, c) = (MaybeNan::new(a), MaybeNan::new(b), MaybeNan::new(c));
-    let discriminant = b * b - MaybeNan::new(4.0) * a * c;
-    (discriminant.sqrt() - b) / (MaybeNan::new(2.0) * a)
-}
-
-/// A NaN's sign and payload aren't determined, but its exponent is.
-#[total]
-pub fn exponent(value: MaybeNan<f64>) -> u64
-    ensures { specs.IsNan value → result ≡ 2047 }
-{
-    (value.to_bits() >> 52) & 2047
-}
+program_test(
+    name = "solve",
+    input = "input",
+    optimize_too = True,
+    output = "output",
+    deps = [
+        "//library/std",
+        "//tests/programs/quadratic/roots",
+    ],
+)

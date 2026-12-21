@@ -2,146 +2,82 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Floats {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Truncating
-pub mod Rounding
+mod Rounding {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Floats use
-    rounds_pair, truncates_scalar
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Longs use is_pair
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLemmas.Proofs.Rules use bounds
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Chaining use begins, ends, goes_on
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Floats use converts
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Floats use
+    excess_runs, marked_runs, negated_runs, scaled_runs, to_left_runs, to_right_runs
+use Rattle.o3_words.specs.Long
+from std.Bool use false, true
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from std.Path use refl, ◌≡◌
 
-pub scalars-long-floats-cast-from_integer-requires-clause-exist :
-    goal.scalars-long-floats-cast-from_integer-requires-clause-exist-goal
-scalars-long-floats-cast-from_integer-requires-clause-exist known = grind_qf
+pub scalars-long-floats-rounding-converted-returns-clause-meaning :
+    goal.scalars-long-floats-rounding-converted-returns-clause-meaning-goal
+scalars-long-floats-rounding-converted-returns-clause-meaning known =
+    let width = known.bytes_of-width.ensures.value in
+    converts known.args.format _ _ _ (rw width at known.signed_to_float-float.ensures.meaning)
+      (rw width at known.signed_to_float-float.ensures.fine)
+      (λ has. rw width at (known.to_word.ensures.meaning has).0,
+        rw width at known.to_word.ensures.fine)
 
-pub scalars-long-floats-cast-to_integer-requires-clause-exist :
-    goal.scalars-long-floats-cast-to_integer-requires-clause-exist-goal
-scalars-long-floats-cast-to_integer-requires-clause-exist known = grind_qf
+pub scalars-long-floats-rounding-nearest-returns-then-not-is_signed-clause-meaning :
+    goal.scalars-long-floats-rounding-nearest-returns-then-not-is_signed-clause-meaning-goal
+unfolding Long.to_float
+scalars-long-floats-rounding-nearest-returns-then-not-is_signed-clause-meaning known =
+    let is_not : known.args.is_signed ≡ false = grind_qf only known.if-not-is_signed.is in
+    let x = known.args.x in
+    let excess =
+      goes_on (begins known.args.b.old [ x.0, x.1 ]) [ 0, 1 ] refl
+        (excess_runs (rw known.excess.ensures.value at known.run-excess.ensures.meaning)) in
+    let odd = goes_on excess [ 0, 1, 3 ] refl known.to_odd-odd.ensures.meaning in
+    let whole = goes_on odd [ 4, 3 ] refl known.scaled.ensures.meaning in
+    rw is_not (ends whole [ 5 ] refl λ _. refl)
 
-pub scalars-long-floats-cast-returns-clause-meaning :
-    goal.scalars-long-floats-cast-returns-clause-meaning-goal
-scalars-long-floats-cast-returns-clause-meaning known = elim known.after-if-eq.branch [
-  | inl way ↦ grind_qf
-  | inr way ↦ elim way.after-if-is_float.branch [
-    | inl way_2 ↦
-        rw (way.value-is, way_2.value-is,
-            is_pair known.args.to
-              (grind_qf only (way_2.eq-then-is_float.ensures.value, way_2.if-eq-then-is_float.is)))
-          way_2.to_integer.ensures.meaning
-    | inr way_2 ↦ elim way_2.not-then-is_float.branch [
-      | inl way_3 ↦ grind_qf
-      | inr (inl way_3) ↦ grind_qf
-      | inr (inr way_3) ↦ grind_qf
-    ]
-  ]
-]
+pub scalars-long-floats-rounding-nearest-returns-clause-meaning :
+    goal.scalars-long-floats-rounding-nearest-returns-clause-meaning-goal
+unfolding Long.to_float
+scalars-long-floats-rounding-nearest-returns-clause-meaning known =
+    let is_so : known.args.is_signed ≡ true = grind_qf only known.if-not-is_signed.is in
+    let x = known.args.x in
+    let size =
+      goes_on (begins known.args.b.old [ x.0, x.1 ]) [ 1, 0, 1 ] refl
+        known.negated_by-size.ensures.meaning in
+    let excess =
+      goes_on size [ 2, 3 ] refl
+        (excess_runs (rw known.excess-2.ensures.value at known.run-excess-2.ensures.meaning)) in
+    let odd = goes_on excess [ 2, 3, 5 ] refl known.to_odd-odd-2.ensures.meaning in
+    let short =
+      goes_on odd [ 1, 6 ] refl
+        (negated_runs (rw known.negated.ensures.value at known.run-short.ensures.meaning)) in
+    let whole = goes_on short [ 8, 5 ] refl known.scaled-2.ensures.meaning in
+    rw is_so (ends whole [ 9 ] refl λ _. refl)
 
-pub scalars-long-floats-cast-returns-clause-exists :
-    goal.scalars-long-floats-cast-returns-clause-exists-goal
-scalars-long-floats-cast-returns-clause-exists known = elim known.after-if-eq.branch [
-  | inl way ↦ rw way.value-is (
-      grind_qf only (known.requires, known.eq.ensures.value, way.if-eq.is,
-        way.is_float.ensures.value, way.if-is_float.is, way.is_some.ensures.value,
-        way.if-is_some.is, way.from_integer.ensures.exists))
-  | inr way ↦ elim way.after-if-is_float.branch [
-    | inl way_2 ↦
-        rw (way.value-is, way_2.value-is)
-          (grind_qf only (known.requires, known.eq.ensures.value,
-            way.is_float-else-eq.ensures.value, way_2.if-is_float-else-eq.is,
-            way_2.eq-then-is_float.ensures.value, way_2.if-eq-then-is_float.is,
-            way_2.is_some-then-eq.ensures.value, way_2.if-is_some-then-eq.is,
-            way_2.to_integer.ensures.exists))
-    | inr way_2 ↦ elim way_2.not-then-is_float.branch [
-      | inl way_3 ↦ grind usual
-      | inr (inl way_3) ↦ grind usual
-      | inr (inr way_3) ↦ grind usual
-    ]
-  ]
-]
+pub scalars-long-floats-rounding-scaled-returns-clause-meaning :
+    goal.scalars-long-floats-rounding-scaled-returns-clause-meaning-goal
+unfolding Long.scaled
+scalars-long-floats-rounding-scaled-returns-clause-meaning known =
+    let bits =
+      goes_on (begins known.args.b.old [ known.args.short, known.args.excess ]) [ 0 ] refl
+        known.converted-bits.ensures.meaning in
+    let whole = goes_on bits [ 2, 1 ] refl (
+      scaled_runs known.args.format (rw known.scaled.ensures.value at known.run.ensures.meaning)) in
+    ends whole [ 4 ] refl λ _. refl
 
-pub scalars-long-floats-from_integer-word-requires :
-    goal.scalars-long-floats-from_integer-word-requires-goal
-scalars-long-floats-from_integer-word-requires known = grind_qf
-
-pub scalars-long-floats-from_integer-word-2-requires :
-    goal.scalars-long-floats-from_integer-word-2-requires-goal
-scalars-long-floats-from_integer-word-2-requires known = grind_qf
-
-pub scalars-long-floats-from_integer-nearest-bits-requires :
-    goal.scalars-long-floats-from_integer-nearest-bits-requires-goal
-scalars-long-floats-from_integer-nearest-bits-requires known = grind_qf
-
-pub scalars-long-floats-from_integer-to_float-requires :
-    goal.scalars-long-floats-from_integer-to_float-requires-goal
-scalars-long-floats-from_integer-to_float-requires known = grind_qf
-
-pub scalars-long-floats-from_integer-returns-clause-meaning :
-    goal.scalars-long-floats-from_integer-returns-clause-meaning-goal
-scalars-long-floats-from_integer-returns-clause-meaning known =
-    let (pair, is_type, is_float, _) = known.requires.given in
-    let width = known.bytes_of.ensures.value in
-    bridge.but known.args.l.new (
-      simp known.end-l
-        (rw known.at.ensures.value (
-            rounds_pair known.args.l.old _ _ known.args.signs known.unwrap.result
-              known.format_of-format.result known.args.value _ known.args.to _
-              (pair, known.unwrap.ensures.value)
-              (is_float, known.format_of-format.ensures.value is_type is_float)
-              (rw
-                ((simp known.end-l at
-                    (bridge.beside known.args.l.new known.word.ensures.meaning)).0,
-                  (simp known.end-l at
-                    (bridge.beside known.args.l.new known.word-2.ensures.meaning)).0)
-                at
-                ((simp known.end-l at
-                  (bridge.beside known.args.l.new known.nearest-bits.ensures.meaning)).0))
-              (λ has.
-                  let (finds, _, made) = known.to_float.ensures.meaning has in
-                  (rw width at finds, made),
-                rw width at known.to_float.ensures.fine)),
-          refl))
-
-pub scalars-long-floats-from_integer-returns-clause-exists :
-    goal.scalars-long-floats-from_integer-returns-clause-exists-goal
-scalars-long-floats-from_integer-returns-clause-exists known =
-    let (_, is_type, floats, _) = known.requires.given in
-    let made = known.to_float.ensures.exists in
-    rw (known.end-l, known.at.ensures.value)
-      (grind_qf only (known.requires.exist.0, known.nearest-bits.ensures.exists, made),
-        (grind_qf only (floats, made.1), is_type))
-
-pub scalars-long-floats-to_integer-to_word-bits-requires :
-    goal.scalars-long-floats-to_integer-to_word-bits-requires-goal
-scalars-long-floats-to_integer-to_word-bits-requires known = grind_qf
-
-pub scalars-long-floats-to_integer-clamped-low-requires :
-    goal.scalars-long-floats-to_integer-clamped-low-requires-goal
-scalars-long-floats-to_integer-clamped-low-requires known =
-    grind_qf only known.to_word-bits.ensures.exists
-
-pub scalars-long-floats-to_integer-paired-requires :
-    goal.scalars-long-floats-to_integer-paired-requires-goal
-scalars-long-floats-to_integer-paired-requires known = search bounds
-
-pub scalars-long-floats-to_integer-returns-clause-meaning :
-    goal.scalars-long-floats-to_integer-returns-clause-meaning-goal
-scalars-long-floats-to_integer-returns-clause-meaning known =
-    let is_float = known.requires.given.0 in
-    let width = known.bytes_of.ensures.value in
-    truncates_scalar known.args.l.old _ _ known.args.signs known.unwrap.result
-      known.format_of-format.result known.args.value _ _ _ _ _ known.unwrap.ensures.value
-      (is_float, known.format_of-format.ensures.value known.requires.exist.1.1 is_float)
-      (λ has. rw width at (known.to_word-bits.ensures.meaning has).0,
-        rw width at known.to_word-bits.ensures.fine)
-      known.clamped-low.ensures.meaning known.paired.ensures.meaning
-
-pub scalars-long-floats-to_integer-returns-clause-exists :
-    goal.scalars-long-floats-to_integer-returns-clause-exists-goal
-scalars-long-floats-to_integer-returns-clause-exists known = search bounds
+pub scalars-long-floats-rounding-to_odd-returns-clause-meaning :
+    goal.scalars-long-floats-rounding-to_odd-returns-clause-meaning-goal
+unfolding Long.to_odd
+scalars-long-floats-rounding-to_odd-returns-clause-meaning known =
+    let x = known.args.x in
+    let kept =
+      goes_on (begins known.args.b.old [ x.0, x.1, known.args.excess ]) [ 0, 1, 2 ] refl
+        (to_right_runs (rw known.to_right.ensures.value at known.run-kept.ensures.meaning)) in
+    let back =
+      goes_on kept [ 3, 4, 2 ] refl
+        (to_left_runs (rw known.to_left.ensures.value at known.run-back.ensures.meaning)) in
+    let whole =
+      goes_on back [ 3, 5, 6, 0, 1 ] refl
+        (marked_runs (rw known.marked.ensures.value at known.run.ensures.meaning)) in
+    ends whole [ 8 ] refl λ _. refl

@@ -1,23 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A second path constructor whose face
--- mentions the EARLIER path constructor applied at an endpoint, `p 0` — judgmentally the point
--- `a`. Cavallo–Harper's grammar allows earlier constructors of any kind in a boundary (the torus's
--- `surf` mentions `p` and `q`), and the kernel now reads an earlier constructor WITH dimensions in a
--- face as its constant applied to the parameters, its fields and dimension terms that are the
--- constructor's own dimensions or `0`/`1` (docs/kernel/hits.md "This stage"); `p 0` reduces to
--- `a`, so `q`'s method is a path from `m_p @ 0 ≡ m_a` to `m_a`, stated below.
--- (fixtures/reject/hits/LaterConstructorInFace.core.antt is the different rule that a boundary sees
--- earlier constructors only.)
+-- The eliminator at a formal composite coerces each tube along the motive at the filler from r, read at the tube's own dimension.
 
-data T2 : Type 0 where
-  a : T2
-  p : (i : 𝕀) → T2 [i = 0 ↦ a | i = 1 ↦ a]
-  q : (i : 𝕀) → T2 [i = 0 ↦ p 0 | i = 1 ↦ a]
+data S : Type 0 where
+  base : S
+  loop : (i : 𝕀) → S [i = 0 ↦ base | i = 1 ↦ base]
 
-face : Path T2 (q 0) a
-face = ⟨_⟩ a
+axiom R : S → Type 0
 
-ind : (P : T2 → Type 0) (ma : P a) (mp : PathP (i. P (p i)) ma ma) (mq : PathP (i. P (q i)) ma ma) (x : T2) → P x
-ind = λ P ma mp mq x. elim T2 {0} P ma mp mq x
+axiom eq : (X : Type 0) → Equiv {0} X X
+
+axiom Q : (T : Type 0) → T → Type 0
+
+W : 𝕀 → S → Type 0
+W = λ (i : 𝕀) x. V i (R x) (R x) (eq (R x))
+
+t : (r i : 𝕀) → (φ : 𝔽) → (M : (j : 𝕀) → [φ ∨ j = r] → S) → (m : W i base) → (l : PathP (k. W i (loop k)) m m) →
+  let E : (x : S) → W i x = λ x. elim S {0} (W i) m l x in
+  let F : 𝕀 → S = λ (y : 𝕀). hcom r y S [φ ↦ k. M k *] (M r *) in
+  Q (W i (F 1)) (E (F 1)) →
+  Q (W i (F 1)) (hcom r 1 (W i (F 1))
+    [φ ↦ j. vin i (R (M 1 *)) (R (M 1 *)) (eq (R (M 1 *))) (coe j 1 (z. R (M z *)) (E (M j *)))
+      (hcom j 1 (R (M 1 *))
+        [ i = 0 ↦ z. coe z 1 (w. R (M w *)) ((eq (R (M z *))).0 (coe j z (w. R (M w *)) (E (M j *))))
+        | i = 1 ↦ z. coe z 1 (w. R (M w *)) (coe j z (w. R (M w *)) (E (M j *))) ]
+        (coe j 1 (w. R (M w *)) (vproj i (R (M j *)) (R (M j *)) (eq (R (M j *))) (E (M j *)))))]
+    (coe r 1 (y. W i (F y)) (E (M r *))))
+t = λ (r i : 𝕀) (φ : 𝔽) M m l x. x

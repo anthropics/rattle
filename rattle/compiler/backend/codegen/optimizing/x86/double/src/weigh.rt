@@ -1,287 +1,376 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which of the pairs gain.
+//! Writes the function with its pairs joined.
 
-use crate::find::is_slow;
-use crate::kinds::Kind;
-use crate::reading::{depth_of, insts_of, reads_of, writes_of};
-use crate::row_kinds::is_on_words;
-use crate::{How, NO_LOC, REGS, Role, Tables, at_row, put, read};
-use ids::Signatures;
+mod vectors;
+
+ghost { from Rattle.low_func.specs.Named use Names4 };
+ghost { from Rattle.wide_low.specs.Grown use Grew, Sized };
+
+use crate::reading::{depth_of, insts_of, reads_of, source_of, writes_of};
+use crate::{
+    How, JOINED, Joined, MAX_COPIES, NO_LOC, NO_NUMBER, Role, Tables, as_row, at_row, meet, put,
+    read, walk_end,
+};
+use ids::{Label, Signatures};
+use low_func::build;
+use low_func::rename::Renaming;
+use low_func::target::Machine;
+use machine::Vreg;
 use wide_low::Loc;
 use wide_x64_low::{Func, Inst};
-use x64::{Long, Op, Xm};
-use x64_halves::Seat;
+use x64::{Long, Op, Whole};
+use x64_halves::{Fact, Seat};
+use x64_machine::X64;
 
-/// What an instruction fewer gains.
-const SAVED: i64 = 2;
+/// The order of `vpermq` by which the halves change places.
+const SWAP_HALVES: u8 = 0x4E;
 
-/// What a move between halves costs: one port takes those.
-const ACROSS: i64 = 4;
-
-/// What a division or a root fewer gains.
-const SAVED_SLOW: i64 = 10;
-
-fn saved_by(op: Op) -> i64 {
-    match op {
-        Op::Vector { by, .. } if is_slow(by) => SAVED_SLOW,
-        _ => SAVED,
+pub fn long(out: &mut Func, op: Long)
+    requires { Sized out.old }
+    ensures { Sized out.new × Grew out.old out.new }
+{
+    build::push_op(out, Op::Long { op });
+    // The searches that follow and allocation count rows, and this empty one among them.
+    if let Long::Vector {
+        by: Whole::Packed { .. },
+        ..
+    } = op
+    {
+        build::push(out, Inst::Nop);
     }
 }
 
-fn moves_cost(moves: i64) -> i64 {
-    ACROSS.saturating_mul(moves)
+/// The row with its registers renamed. A move of vector registers reads by `names` and writes by
+/// `all`; an operation does both by `all`.
+fn push_renamed(out: &mut Func, inst: Inst, names: &Renaming, all: &Renaming)
+    requires { Sized out.old × Names4 names.now × Names4 all.now }
+    ensures { Sized out.new × Grew out.old out.new }
+{
+    match inst {
+        Inst::Op { op } => build::push_op(out, X64::renamed(op, all)),
+        Inst::Move {
+            dst: Loc::Xmm { xmm: d },
+            src: Loc::Xmm { xmm: s },
+        } => {
+            let dst = Loc::Xmm { xmm: all.vector(d) };
+            build::push(
+                out,
+                Inst::Move {
+                    dst,
+                    src: Loc::Xmm {
+                        xmm: names.vector(s),
+                    },
+                },
+            );
+        }
+        Inst::Havoc {
+            dst: Loc::Xmm { xmm },
+        } => {
+            build::push(
+                out,
+                Inst::Havoc {
+                    dst: Loc::Xmm {
+                        xmm: all.vector(xmm),
+                    },
+                },
+            );
+        }
+        _ => build::push(out, inst),
+    }
 }
 
-/// How often a row at that loop depth is taken to run.
-pub fn weight(depth: u8) -> i64 {
-    if depth > 4 {
-        4096
-    } else {
-        1 << (3 * depth as u32)
+fn same_half(a: Option<u32>, b: Option<u32>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x == y,
+        (None, None) => true,
+        _ => false,
     }
 }
 
 impl Tables {
-    /// Whether the row brings down a high word for an extension that now takes it where it is.
-    pub fn is_spent(&self, f: &Func, row: usize) -> bool {
-        let Inst::Op {
-            op: Op::Pshufd { dst, .. },
-        } = at_row(f, row)
-        else {
-            return false;
-        };
-        let next = row.saturating_add(2);
-        let Role::Second {
-            how: How::Extend,
-            ..
-        } = read(&self.roles, next, Role::Single)
-        else {
-            return false;
-        };
-        match at_row(f, next) {
-            Inst::Op {
-                op: Op::Vector {
-                    src: Xm::Xmm { xmm },
-                    ..
-                },
-            } => xmm.n == dst.n,
-            _ => false,
-        }
-    }
-
-    fn gain(&mut self, root: u32, by: i64) {
-        let had = read(&self.gains, root as usize, 0);
-        put(&mut self.gains, root as usize, had.saturating_add(by));
-    }
-
-    /// The root of the tree of `x`, or of its low half. The walk points each register that it stops
-    /// at two steps up, so that a long chain of ties soon gets short.
-    fn root(&mut self, x: u32) -> u32 {
-        let mut at = match read(&self.check.seats.of, x as usize, Seat::New) {
-            Seat::High { low } => low,
-            _ => x,
-        };
-        for counter in 0..REGS {
-            let parent = read(&self.parents, at as usize, 0);
-            if parent == at {
-                return at;
-            }
-            let next = read(&self.parents, parent as usize, 0);
-            put(&mut self.parents, at as usize, next);
-            at = next;
-        }
-        at
-    }
-
-    /// Ties the listed vector registers to `to`, or to the first of them, and returns that.
-    fn tie_listed(&mut self, to: u32) -> u32 {
-        let mut first = to;
-        for k in 0..self.a.len {
-            if let Loc::Xmm { xmm } = read(&self.a.locs, k, NO_LOC) {
-                let root = self.root(xmm.n);
-                if first == 0 {
-                    first = root;
-                } else if !self.is_alone(xmm) {
-                    let top = self.root(first);
-                    put(&mut self.parents, root as usize, top);
+    /// Notes that the register is 0, and those that it comes from. False where there is no room.
+    pub fn note_zeros(&mut self, f: &Func, x: Vreg) -> bool {
+        let mut at = x;
+        for step in 0..MAX_COPIES + 1 {
+            // The check follows a register of one block by the lines that write it.
+            let is_local = read(&self.check.seats.local, at.n as usize, false);
+            if !is_local && read(&self.check.seats.numbers, at.n as usize, NO_NUMBER) == NO_NUMBER {
+                if !self.has_room(f) {
+                    return false;
                 }
-            }
-        }
-        first
-    }
-
-    fn tie(&mut self, sigs: &Signatures, one: &Inst, other: &Inst) -> u32 {
-        writes_of(sigs, one, &mut self.a);
-        let first = self.tie_listed(0);
-        reads_of(sigs, one, &mut self.a);
-        let first = self.tie_listed(first);
-        reads_of(sigs, other, &mut self.a);
-        self.tie_listed(first)
-    }
-
-    /// Charges a move between halves for each listed high half.
-    fn charge_listed(&mut self, times: i64) {
-        for k in 0..self.a.len {
-            if let Loc::Xmm { xmm } = read(&self.a.locs, k, NO_LOC) {
-                let root = self.root(xmm.n);
-                self.gain(
-                    root,
-                    times.saturating_mul(-ACROSS * self.is_high(xmm) as i64),
+                put(
+                    &mut self.check.seats.numbers,
+                    at.n as usize,
+                    self.check.seats.nfacts as u16,
                 );
+                put(
+                    &mut self.check.seats.facts,
+                    self.check.seats.nfacts,
+                    Fact::Zero { of: at },
+                );
+                self.check.seats.nfacts += 1;
+            }
+            if step == MAX_COPIES {
+                return true;
+            }
+            match source_of(at_row(f, read(&self.last, at.n as usize, 0) as usize)) {
+                Some(src) => at = src,
+                None => return true,
             }
         }
+        true
     }
 
-    /// Charges each move between halves that the row needs where it stays alone.
-    fn charge_alone(&mut self, sigs: &Signatures, inst: &Inst, times: i64) {
-        if is_on_words(inst) {
-            return;
+    /// A register whose low half is `x`.
+    fn half(&mut self, out: &mut Func, x: Vreg) -> Vreg
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        let Seat::High { low } = read(&self.check.seats.of, x.n as usize, Seat::New) else {
+            return x;
+        };
+        if let Some(known) = self.joined_of(x.n, None) {
+            return known;
         }
-        reads_of(sigs, inst, &mut self.a);
-        self.charge_listed(times);
-        writes_of(sigs, inst, &mut self.a);
-        self.charge_listed(times);
+        let dst = build::fresh_xmm(out);
+        self.note_joined(x.n, None, dst);
+        long(
+            out,
+            Long::Extract {
+                dst,
+                src: Vreg { n: low },
+            },
+        );
+        dst
     }
 
-    /// The moves between halves that bring the sources of two rows side by side.
-    fn joins(&mut self, sigs: &Signatures, one: &Inst, other: &Inst) -> i64 {
-        reads_of(sigs, one, &mut self.a);
-        reads_of(sigs, other, &mut self.b);
-        let mut moves: i64 = 0;
-        for k in 0..self.a.len {
-            if let Loc::Xmm { xmm: x } = read(&self.a.locs, k, NO_LOC) {
-                if let Loc::Xmm { xmm: y } = read(&self.b.locs, k, NO_LOC) {
-                    if self.are_halves(y, x) {
-                        moves = moves.saturating_add(1);
-                    } else if !self.are_halves(x, y) && !(x.n == y.n && self.is_alone(x)) {
-                        let halves = self.is_high(x) as i64 + self.is_high(y) as i64;
-                        moves = moves.saturating_add(1 + halves);
+    /// A register whose halves are `x` and `y`.
+    pub fn both(&mut self, out: &mut Func, x: Vreg, y: Vreg) -> Vreg
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        if self.are_halves(x, y) {
+            return x;
+        }
+        if x.n == y.n && read(&self.twice, x.n as usize, 0) != 0 {
+            return Vreg {
+                n: read(&self.twice, x.n as usize, 0),
+            };
+        }
+        if let Some(known) = self.joined_of(x.n, Some(y.n)) {
+            // What was read last goes last.
+            self.note_joined(x.n, Some(y.n), known);
+            return known;
+        }
+        let both = self.join_halves(out, x, y);
+        self.note_joined(x.n, Some(y.n), both);
+        both
+    }
+
+    fn joined_of(&self, low: u32, high: Option<u32>) -> Option<Vreg> {
+        for k in 0..JOINED {
+            if let Some(known) = self.joined[k] {
+                if known.low == low && same_half(known.high, high) {
+                    return Some(known.both);
+                }
+            }
+        }
+        None
+    }
+
+    fn note_joined(&mut self, low: u32, high: Option<u32>, both: Vreg) {
+        self.joined[self.next_joined % JOINED] = Some(Joined { low, high, both });
+        self.next_joined = self.next_joined.saturating_add(1) % JOINED;
+    }
+
+    fn forget_joined(&mut self, sigs: &Signatures, inst: &Inst) {
+        if let Some(x) = self.written(sigs, inst) {
+            for k in 0..JOINED {
+                if let Some(known) = self.joined[k] {
+                    if known.low == x.n || same_half(known.high, Some(x.n)) {
+                        self.joined[k] = None;
                     }
                 }
             }
         }
-        moves
     }
 
-    /// Charges the copy of a source of both rows to both halves, once, where it is written.
-    fn charge_twice(&mut self, f: &Func, sigs: &Signatures, one: &Inst, other: &Inst, root: u32) {
-        reads_of(sigs, one, &mut self.a);
-        reads_of(sigs, other, &mut self.b);
-        for k in 0..self.a.len {
-            if let Loc::Xmm { xmm: x } = read(&self.a.locs, k, NO_LOC) {
-                if let Loc::Xmm { xmm: y } = read(&self.b.locs, k, NO_LOC) {
-                    let charged = read(&self.charged, x.n as usize, false);
-                    if x.n == y.n
-                        && self.is_alone(x)
-                        && !charged
-                        && !self.is_spread(f, x)
-                        && !self.is_zero(f, x)
-                    {
-                        put(&mut self.charged, x.n as usize, true);
-                        let cost = weight(read(&self.depths, x.n as usize, 0));
-                        self.gain(root, 0i64.saturating_sub(moves_cost(cost)));
-                    }
+    /// A new register whose halves are `x` and `y`.
+    fn join_halves(&mut self, out: &mut Func, x: Vreg, y: Vreg) -> Vreg
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        if self.are_halves(y, x) {
+            let (dst, src, order) = (build::fresh_xmm(out), y, SWAP_HALVES);
+            long(out, Long::Vpermq { dst, src, order });
+            return dst;
+        }
+        let first = self.half(out, x);
+        let src = self.half(out, y);
+        let dst = build::fresh_xmm(out);
+        long(
+            out,
+            Long::Insert {
+                dst,
+                first,
+                src,
+                high: true,
+            },
+        );
+        dst
+    }
+
+    /// The register that a row which stays alone reads for `x`.
+    fn source(&mut self, f: &Func, out: &mut Func, x: Vreg) -> Vreg
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        let row = read(&self.last, x.n as usize, 0) as usize;
+        if let Role::Lent = read(&self.roles, row, Role::Single) {
+            if let Inst::Op {
+                op: Op::Long {
+                    op: Long::Insert {
+                        dst,
+                        first,
+                        src,
+                        ..
+                    },
+                },
+            } = at_row(f, row)
+            {
+                if dst.n == x.n {
+                    return self.both(out, first, src);
                 }
             }
         }
+        self.half(out, x)
     }
 
-    fn gain_of(
+    pub fn join(&mut self, f: &Func, out: &mut Func, one: Inst, other: Inst, how: How)
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        match one {
+            Inst::Op { op } => {
+                if let Inst::Op { op: op2 } = other {
+                    self.join_ops(f, out, op, op2, how);
+                }
+            }
+            Inst::Move {
+                dst,
+                src: Loc::Xmm { xmm },
+            } => {
+                if let Inst::Move {
+                    src: Loc::Xmm { xmm: xmm2 },
+                    ..
+                } = other
+                {
+                    let xmm = self.both(out, xmm, xmm2);
+                    build::push(
+                        out,
+                        Inst::Move {
+                            dst,
+                            src: Loc::Xmm { xmm },
+                        },
+                    );
+                }
+            }
+            _ => build::push(out, one),
+        }
+    }
+
+    /// Whether nothing reads what the other half holds now. A walk that ends early answers false,
+    /// which is safe: the result then goes through a new register.
+    fn is_free(
         &mut self,
         f: &Func,
         sigs: &Signatures,
-        first: usize,
-        second: usize,
-        how: How,
-    ) -> i64 {
-        let Inst::Op { op } = at_row(f, first) else {
-            return 0i64.saturating_sub(moves_cost(self.joins(
-                sigs,
-                &at_row(f, first),
-                &at_row(f, second),
-            )));
+        other: u32,
+        from: usize,
+        end: usize,
+    ) -> bool {
+        self.b.len = 0;
+        self.b.vector(Vreg { n: other });
+        let stop = walk_end(from, end);
+        for k in from..stop {
+            // A row that waits reads where its partner stands.
+            if let Role::Second { first, .. } = read(&self.roles, k, Role::Single) {
+                reads_of(sigs, &at_row(f, first as usize), &mut self.a);
+                if meet(&self.a, &self.b) {
+                    return false;
+                }
+            }
+            reads_of(sigs, &at_row(f, k), &mut self.a);
+            if meet(&self.a, &self.b) {
+                return false;
+            }
+            writes_of(sigs, &at_row(f, k), &mut self.a);
+            if meet(&self.a, &self.b) {
+                return true;
+            }
+        }
+        stop == end && read(&self.check.seats.local, other as usize, false)
+    }
+
+    /// A new register for the result of the row at `row`, which writes `x`, where it cannot go
+    /// straight to `x`.
+    fn through(
+        &mut self,
+        f: &Func,
+        sigs: &Signatures,
+        out: &mut Func,
+        x: Vreg,
+        row: usize,
+        end: usize,
+    ) -> Option<Vreg>
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        let direct = match read(&self.check.seats.of, x.n as usize, Seat::New) {
+            Seat::Alone => true,
+            Seat::Low { high } => self.is_free(f, sigs, high, row.saturating_add(1), end),
+            _ => false,
         };
-        match how {
-            How::Same | How::Swapped => saved_by(op).saturating_sub(moves_cost(self.joins(
-                sigs,
-                &at_row(f, first),
-                &at_row(f, second),
-            ))),
-            How::Cross => SAVED - ACROSS,
-            How::Extend => match op {
-                Op::Vector {
-                    src: Xm::Xmm { xmm },
-                    ..
-                } => 2 * SAVED - ACROSS * self.is_high(xmm) as i64,
-                _ => 0,
-            },
-            How::Zip => match op {
-                Op::Vector {
-                    first: a,
-                    src: Xm::Xmm { xmm },
-                    ..
-                } if self.is_zero(f, xmm) => SAVED - ACROSS * self.is_high(a) as i64,
-                _ => SAVED - 2 * ACROSS,
-            },
+        if direct {
+            None
+        } else {
+            Some(build::fresh_xmm(out))
         }
     }
 
-    /// Credits an insert that lends halves which the pairing keeps in one register.
-    fn credit_lent(&mut self, f: &Func, row: usize, times: i64) {
-        if let Inst::Op {
-            op: Op::Long {
-                op: Long::Insert { first, src, .. },
-            },
-        } = at_row(f, row)
-        {
-            if self.are_halves(first, src) {
-                let root = self.root(first.n);
-                self.gain(root, times.saturating_mul(ACROSS));
-            }
-        }
-    }
-
-    /// A load that must stay single is not charged for the half that it fills.
-    fn weigh(&mut self, f: &Func, sigs: &Signatures) {
-        for r in 0..f.nxmms {
-            put(&mut self.parents, r as usize, r);
-            put(&mut self.gains, r as usize, 0);
-            put(&mut self.charged, r as usize, false);
-        }
-        for j in 0..f.ninsts {
-            if let Role::Second { first, .. } = read(&self.roles, j, Role::Single) {
-                self.tie(sigs, &at_row(f, first as usize), &at_row(f, j));
-            }
-        }
-        for b in 0..f.nblocks {
-            let insts = insts_of(f, b);
-            let times = weight(depth_of(f, b));
-            for i in insts.first as usize..insts.first as usize + insts.len as usize {
-                match read(&self.roles, i, Role::Single) {
-                    Role::Single => {
-                        if !self.is_spent(f, i) && read(&self.kinds, i, Kind::Other) != Kind::Half {
-                            self.charge_alone(sigs, &at_row(f, i), times);
-                        }
-                    }
-                    Role::First { .. } => {}
-                    Role::Lent => self.credit_lent(f, i, times),
-                    Role::Second { first, how } => {
-                        let root = self.tie(sigs, &at_row(f, first as usize), &at_row(f, i));
-                        let gain = match how {
-                            How::Swapped => self.gain_of(f, sigs, i, first as usize, how),
-                            _ => self.gain_of(f, sigs, first as usize, i, how),
-                        };
-                        let root = self.root(root);
-                        self.gain(root, times.saturating_mul(gain));
-                        if let How::Same | How::Swapped = how {
-                            self.charge_twice(
-                                f,
-                                sigs,
-                                &at_row(f, first as usize),
-                                &at_row(f, i),
-                                root,
+    /// Brings each listed source to a register's low half, and says which in `names`. Where the row
+    /// writes through a new register, a source that it also writes is copied there first.
+    fn read_halves(
+        &mut self,
+        f: &Func,
+        out: &mut Func,
+        names: &mut Renaming,
+        written: Option<Vreg>,
+        through: Option<Vreg>,
+    )
+        requires { Sized out.old × Names4 names.old }
+        ensures { Sized out.new × Names4 names.new × Grew out.old out.new }
+    {
+        for k in 0..self.a.len {
+            if let Loc::Xmm { xmm } = read(&self.a.locs, k, NO_LOC) {
+                let src = Loc::Xmm {
+                    xmm: match self.twin_for(xmm, written) {
+                        Some(twin) => twin,
+                        None => self.source(f, out, xmm),
+                    },
+                };
+                names.add(Loc::Xmm { xmm }, src);
+                if let Some(x) = written {
+                    if let Some(t) = through {
+                        if x.n == xmm.n {
+                            build::push(
+                                out,
+                                Inst::Move {
+                                    dst: Loc::Xmm { xmm: t },
+                                    src,
+                                },
                             );
                         }
                     }
@@ -290,27 +379,150 @@ impl Tables {
         }
     }
 
-    /// Parts what gains nothing.
-    pub fn prune(&mut self, f: &Func, sigs: &Signatures) {
-        self.weigh(f, sigs);
-        for j in 0..f.ninsts {
-            if let Role::Second { first, .. } = read(&self.roles, j, Role::Single) {
-                let tied = self.tie(sigs, &at_row(f, first as usize), &at_row(f, j));
-                let root = self.root(tied);
-                if read(&self.gains, root as usize, 0) <= 0 {
-                    put(&mut self.roles, j, Role::Single);
-                    put(&mut self.roles, first as usize, Role::Single);
-                }
+    pub fn alone(&mut self, f: &Func, sigs: &Signatures, out: &mut Func, row: usize, end: usize)
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        let inst = at_row(f, row);
+        let mut names = Renaming::new();
+        let written = self.written(sigs, &inst);
+        let through = match written {
+            Some(x) => self.through(f, sigs, out, x, row, end),
+            None => None,
+        };
+        reads_of(sigs, &inst, &mut self.a);
+        self.read_halves(f, out, &mut names, written, through);
+        let mut all = Renaming::new();
+        if let Some(x) = written {
+            if let Some(t) = through {
+                all.add(Loc::Xmm { xmm: x }, Loc::Xmm { xmm: t });
             }
         }
-        for r in 0..f.nxmms {
-            if let Seat::Low { high } = read(&self.check.seats.of, r as usize, Seat::New) {
-                let root = self.root(r);
-                if read(&self.gains, root as usize, 0) <= 0 {
-                    put(&mut self.check.seats.of, r as usize, Seat::Alone);
-                    put(&mut self.check.seats.of, high as usize, Seat::Alone);
-                }
+        for k in 0..self.a.len {
+            if let Loc::Xmm { xmm } = read(&self.a.locs, k, NO_LOC) {
+                all.add(
+                    Loc::Xmm { xmm },
+                    Loc::Xmm {
+                        xmm: names.vector(xmm),
+                    },
+                );
             }
+        }
+        push_renamed(out, inst, &names, &all);
+        let Some(x) = written else {
+            return;
+        };
+        if let Some(src) = through {
+            let free = self.low_is_free(f, sigs, x, row, end);
+            self.seat_through(out, x, src, free);
+        }
+        let above = if row > 0 {
+            at_row(f, row - 1)
+        } else {
+            Inst::Nop
+        };
+        self.copy_twice(sigs, out, inst, above, x, &all);
+    }
+
+    /// Whether `x` is a high half and nothing reads what its low half holds now.
+    fn low_is_free(
+        &mut self,
+        f: &Func,
+        sigs: &Signatures,
+        x: Vreg,
+        row: usize,
+        end: usize,
+    ) -> bool {
+        match read(&self.check.seats.of, x.n as usize, Seat::New) {
+            Seat::High { low } => self.is_free(f, sigs, low, row.saturating_add(1), end),
+            _ => false,
+        }
+    }
+
+    /// The result that went through `src` takes its place in the seat of `x`. Where `free`, the
+    /// other half need not keep what it holds.
+    fn seat_through(&self, out: &mut Func, x: Vreg, src: Vreg, free: bool)
+        requires { Sized out.old }
+        ensures { Sized out.new × Grew out.old out.new }
+    {
+        match read(&self.check.seats.of, x.n as usize, Seat::New) {
+            Seat::High { low } => {
+                let dst = Vreg { n: low };
+                if free {
+                    build::push(
+                        out,
+                        Inst::Havoc {
+                            dst: Loc::Xmm { xmm: dst },
+                        },
+                    );
+                }
+                long(
+                    out,
+                    Long::Insert {
+                        dst,
+                        first: dst,
+                        src,
+                        high: true,
+                    },
+                );
+            }
+            _ => long(
+                out,
+                Long::Insert {
+                    dst: x,
+                    first: x,
+                    src,
+                    high: false,
+                },
+            ),
+        }
+    }
+
+    /// Writes in `out` the function with its pairs joined.
+    pub fn rewrite(&mut self, f: &Func, sigs: &Signatures, out: &mut Func)
+        requires { Sized f.now × Sized out.old }
+        ensures { Sized out.new }
+    {
+        build::clear::<X64>(out, f.id, f.nblocks);
+        out.nxmms = f.nxmms;
+        self.check.seats.nfacts = 0;
+        self.note_twice(f, sigs, out);
+        for b in 0..f.nblocks {
+            let insts = insts_of(f, b);
+            let label = Label { id: as_row(b) };
+            let first = insts.first as usize;
+            let end = first + insts.len as usize;
+            build::start(out, label);
+            self.joined = [None; JOINED];
+            for row in first..end {
+                match read(&self.roles, row, Role::Single) {
+                    Role::Single => {
+                        if !self.is_spent(f, row) {
+                            self.alone(f, sigs, out, row, end);
+                        }
+                    }
+                    Role::First { .. } | Role::Lent => {}
+                    Role::Second {
+                        first,
+                        how: How::Swapped,
+                    } => {
+                        let other = at_row(f, first as usize);
+                        self.join(f, out, at_row(f, row), other, How::Same);
+                    }
+                    Role::Second { first, how } => {
+                        let one = at_row(f, first as usize);
+                        self.join(f, out, one, at_row(f, row), how);
+                    }
+                }
+                if let Role::Second { first, .. } = read(&self.roles, row, Role::Single) {
+                    self.forget_joined(sigs, &at_row(f, first as usize));
+                }
+                if let Role::First { .. } = read(&self.roles, row, Role::Single) {
+                    continue;
+                }
+                self.forget_joined(sigs, &at_row(f, row));
+            }
+            build::end(out, label, f.blocks[b].term, depth_of(f, b));
         }
     }
 }

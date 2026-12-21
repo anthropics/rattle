@@ -1,130 +1,200 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds throughout a body holds of all that a walk over it gives.
+-- How writes, and opening and closing bodies, add up.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mir.specs.Walks use
-    Tagged, TaggedBodies, bodies_in, bodies_in_arms, in_arms, in_body, in_statement
-from Rattle.mir_optimizer.specs.Traversal.Taming use AreTame, IsTame, IsTameInside, IsTameStatement
-from Rattle.mir_optimizer.specs.Traversal.Walking use Everywhere, InEachArm, Within
-from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use
-    Arms, Body, Statement, arm, block, loop, otherwise, skip, switch, with_storage, with_witness,
-    ◌⨾◌
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of
+from Rattle.mir.specs.Meaning use operand_of as mir-specs-Meaning-operand_of, project
+from Rattle.mir.specs.Types.BodyArm use Arm
+from Rattle.mir.types use rvalue-Operand as WrittenOperand, rvalue-Projection as Projection
+from Rattle.mir_optimizer.specs.Traversal.Walking use
+    IsBranchOf, Rewrites, RewritesArms, RewritesStatement, Rules, Wrote, cond_branch, first_arm,
+    other_arms, rewrite_arm, rewrite_cond, rewrite_next, rewrite_nothing, rewrite_otherwise,
+    rewrite_switch, switch_branch
+from Rattle.mir_optimizer.specs.Traversal.Writing use
+    IsWhole, after_writing, arm_bodies, first_body, keyed_bodies, new_branch, optional,
+    other_bodies, pushed_on, stacked, text, texts, with_bodies
+from Rattle.mir_optimizer.types use walk-Branch as Branch, writer-Writer as Writer
+from RattleDenotation.Coroutine use append
+from RattleGenerated.Prelude use ⊤
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use Arms, Body, Operand, Place, Statement, arm, otherwise, skip, ◌⨾◌
+from RattleMirOptimizer.Matching use
+    Matching, Pairs, SamePlace, next_pair, no_pairs, same_field, same_unaligned
+from RattleMirOptimizer.Proofs.Bodies use append-skip
+from RattlePlans.Proofs.Emission use append_assoc
+from native.List use length, length-map
+from std.Bool use cond
+from std.List use List, [], map-append, ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (P : Statement → Type 0) where
-  abbrev pub AllWhole : {T : Type 0} → Tagged T → Type 0
-  AllWhole = All λ it. P it.0 × Within P it.0
+pub writes_nothing : (body : Body) → body ≡ after_writing skip body
+writes_nothing body = sym (append-skip body)
 
-  abbrev pub InAllBodies : {T : Type 0} → TaggedBodies T → Type 0
-  InAllBodies = All λ it. Everywhere P it.0
+pub writes_both : (a u v : Body) {b c : Body}
+    → b ≡ after_writing u a
+    → c ≡ after_writing v b
+    → c ≡ after_writing (append u v) a
+writes_both a u v p q = q ∙ ap (after_writing v) p ∙ append_assoc a u v
 
-  mod _ {T : Type 0} (tag : T) where
-    pub whole_in_body : (body : Body) (after : Tagged T)
-        → Everywhere P body
-        → AllWhole after
-        → AllWhole (in_body tag body after)
-    whole_in_body skip _ _ later = later
-    whole_in_body (_ ⨾ rest) after h later = ((h.0, h.1), whole_in_body rest after h.2 later)
+-- A body has been opened and written.
+pub writes_inside :
+    (written : Body) {b c : Body} → b ≡ skip → c ≡ after_writing written b → c ≡ written
+writes_inside written p q = q ∙ ap (after_writing written) p
 
-    whole_in_arms : (arms : Arms) (after : Tagged T)
-        → InEachArm P arms
-        → AllWhole after
-        → AllWhole (in_arms tag arms after)
-    whole_in_arms (arm _ body rest) after h later =
-        whole_in_body body _ h.0 (whole_in_arms rest after h.1 later)
-    whole_in_arms (otherwise body) after h later = whole_in_body body after h later
+-- It has then been closed.
+pub writes_around : (around : Body → Body) (written : Body) {b c d outer first : Body}
+    → (b ≡ skip) × (outer ≡ first)
+    → c ≡ after_writing written b
+    → d ≡ after_writing (around c) outer
+    → d ≡ after_writing (around written) first
+writes_around around written (empty, same) p q =
+    q ∙ λ i. after_writing (around (writes_inside written empty p i)) (same i)
 
-    pub whole_in_statement : (it : Statement) (after : Tagged T)
-        → Within P it
-        → AllWhole after
-        → AllWhole (in_statement tag it after)
-    whole_in_statement (block body) after h later = whole_in_body body after h later
-    whole_in_statement (loop body) after h later = whole_in_body body after h later
-    whole_in_statement (with_storage _ _ body) after h later = whole_in_body body after h later
-    whole_in_statement (with_witness _ _ _ _ body) after h later = whole_in_body body after h later
-    whole_in_statement (Statement.cond _ on_true on_false) after h later =
-        whole_in_body on_true _ h.0 (whole_in_body on_false after h.1 later)
-    whole_in_statement (switch _ arms) after h later = whole_in_arms arms after h later
-    whole_in_statement _ _ _ later = later
+pub texts_last :
+    (arms : List Packed) (last : Packed) → texts (arms ++ [ last ]) ≡ texts arms ++ [ body_of last ]
+texts_last arms last = map-append body_of arms [ last ]
 
-    pub everywhere_by_whole : (body : Body) (after : Tagged T)
-        → AllWhole (in_body tag body after)
-        → Everywhere P body × AllWhole after
-    everywhere_by_whole skip _ h = (tt, h)
-    everywhere_by_whole (_ ⨾ rest) after h =
-        let others = everywhere_by_whole rest after h.1 in ((h.0.0, h.0.1, others.0), others.1)
+-- Or it has become the next arm.
+pub next_text : (old : List Packed) (last : Packed) {new : List Packed} {written : Body}
+    → new ≡ old ++ [ last ]
+    → body_of last ≡ written
+    → texts new ≡ texts old ++ [ written ]
+next_text old last p q = ap texts p ∙ texts_last old last ∙ λ i. texts old ++ [ q i ]
 
-    arms_by_whole : (arms : Arms) (after : Tagged T)
-        → AllWhole (in_arms tag arms after)
-        → InEachArm P arms × AllWhole after
-    arms_by_whole (arm _ body rest) after h =
-        let first = everywhere_by_whole body (in_arms tag rest after) h in
-        let others = arms_by_whole rest after first.1 in ((first.0, others.0), others.1)
-    arms_by_whole (otherwise body) after h = everywhere_by_whole body after h
+length-pushed_on :
+    (later earlier : List Body) → length (pushed_on later earlier) ≡ length later + length earlier
+length-pushed_on [] _ = omega only
+length-pushed_on (first ∷ rest) earlier = omega only (length-pushed_on rest (first ∷ earlier))
 
-    pub within_by_whole : (it : Statement) (after : Tagged T)
-        → AllWhole (in_statement tag it after)
-        → Within P it × AllWhole after
-    within_by_whole (block body) after h = everywhere_by_whole body after h
-    within_by_whole (loop body) after h = everywhere_by_whole body after h
-    within_by_whole (with_storage _ _ body) after h = everywhere_by_whole body after h
-    within_by_whole (with_witness _ _ _ _ body) after h = everywhere_by_whole body after h
-    within_by_whole (Statement.cond _ on_true on_false) after h =
-        let first = everywhere_by_whole on_true (in_body tag on_false after) h in
-        let second = everywhere_by_whole on_false after first.1 in ((first.0, second.0), second.1)
-    within_by_whole (switch _ arms) after h = arms_by_whole arms after h
-    within_by_whole _ _ h = (tt, h)
+pushed_on-last : (first : List Body) (last : Body) (earlier : List Body)
+    → pushed_on (first ++ [ last ]) earlier ≡ last ∷ pushed_on first earlier
+pushed_on-last [] _ _ = refl
+pushed_on-last (body ∷ rest) last earlier = pushed_on-last rest last (body ∷ earlier)
 
-    in_arm_bodies : (arms : Arms) (after : TaggedBodies T)
-        → InEachArm P arms
-        → InAllBodies after
-        → InAllBodies (bodies_in_arms tag arms after)
-    in_arm_bodies (arm _ _ rest) after h later = (h.0, in_arm_bodies rest after h.1 later)
-    in_arm_bodies (otherwise _) _ h later = (h, later)
+pub length-stacked : (items : List Packed) → length (stacked items) ≡ length items
+length-stacked items = omega only (length-pushed_on (texts items) [], length-map items body_of)
 
-    pub in_inner_bodies : (it : Statement) (after : TaggedBodies T)
-        → Within P it
-        → InAllBodies after
-        → InAllBodies (bodies_in tag it after)
-    in_inner_bodies (block _) _ h later = (h, later)
-    in_inner_bodies (loop _) _ h later = (h, later)
-    in_inner_bodies (with_storage _ _ _) _ h later = (h, later)
-    in_inner_bodies (with_witness _ _ _ _ _) _ h later = (h, later)
-    in_inner_bodies (Statement.cond _ _ _) _ h later = (h.0, (h.1, later))
-    in_inner_bodies (switch _ arms) after h later = in_arm_bodies arms after h later
-    in_inner_bodies _ _ _ later = later
+pub stacked-push : (old : List Packed) (last : Packed) {new : List Packed}
+    → new ≡ old ++ [ last ]
+    → stacked new ≡ body_of last ∷ stacked old
+stacked-push old last p =
+    ap (λ it. pushed_on it []) (next_text old last p refl)
+    ∙ pushed_on-last (texts old) (body_of last) []
 
--- Each is tame at the depth that it is tagged with.
-abbrev pub AllTame : Tagged ℕ → Type 0
-AllTame = All λ it. IsTameStatement it.1 it.0
+pub length-keyed_bodies : (arms : List Arm) (rest : List Body)
+    → length (keyed_bodies arms rest) ≡ length arms + length rest
+length-keyed_bodies [] _ = omega
+length-keyed_bodies (_ ∷ arms) rest = omega (length-keyed_bodies arms rest)
 
-mod _ (depth : ℕ) where
-  pub tame_by_all : (body : Body) (after : Tagged ℕ)
-      → AllTame (in_body depth body after)
-      → IsTame depth body × AllTame after
-  tame_by_all skip _ h = (tt, h)
-  tame_by_all (_ ⨾ rest) after h =
-      let others = tame_by_all rest after h.1 in ((h.0, others.0), others.1)
+pub count_arms : (it : Branch)
+    → IsWhole it
+    → length (arm_bodies it) ≡ cond (is_some it.on_true) 2 (length it.keyed + 1)
+count_arms record { otherwise = None; .. } (never, _) = absurd (cc only never)
+count_arms record { on_true = Some _; .. } (_, none) = rw (none refl)
+count_arms record { keyed = keyed; otherwise = Some last; .. } _ =
+    length-keyed_bodies keyed [ body_of last ]
 
-  tame_arms_by_all : (arms : Arms) (after : Tagged ℕ)
-      → AllTame (in_arms depth arms after)
-      → AreTame depth arms × AllTame after
-  tame_arms_by_all (arm _ body rest) after h =
-      let first = tame_by_all body (in_arms depth rest after) h in
-      let others = tame_arms_by_all rest after first.1 in ((first.0, others.0), others.1)
-  tame_arms_by_all (otherwise body) after h = tame_by_all body after h
+-- The arms that have been written, and then others.
+abbrev pub arms_before : List Arm → Arms → Arms
+arms_before [] rest = rest
+arms_before (first ∷ others) rest = arm first.keys (body_of first.body) (arms_before others rest)
 
-  pub tame_inside_by_all : (it : Statement) (after : Tagged ℕ)
-      → AllTame (in_statement depth it after)
-      → IsTameInside depth it × AllTame after
-  tame_inside_by_all (block body) after h = tame_by_all body after h
-  tame_inside_by_all (loop body) after h = tame_by_all body after h
-  tame_inside_by_all (with_storage _ _ body) after h = tame_by_all body after h
-  tame_inside_by_all (with_witness _ _ _ _ body) after h = (tt, (tame_by_all body after h).1)
-  tame_inside_by_all (Statement.cond _ on_true on_false) after h =
-      let first = tame_by_all on_true (in_body depth on_false after) h in
-      let second = tame_by_all on_false after first.1 in ((first.0, second.0), second.1)
-  tame_inside_by_all (switch _ arms) after h = tame_arms_by_all arms after h
-  tame_inside_by_all _ _ h = (tt, h)
+pub arms_before-last : (arms : List Arm) (last : Arm) (rest : Arms)
+    → arms_before (arms ++ [ last ]) rest
+      ≡ arms_before arms (arm last.keys (body_of last.body) rest)
+arms_before-last [] _ _ = refl
+arms_before-last (first ∷ others) last rest =
+    ap (arm first.keys (body_of first.body)) (arms_before-last others last rest)
+
+pub arms_with-before : (arms : List Arm) (last : Packed)
+    → arms_with body_of arms last ≡ arms_before arms (otherwise (body_of last))
+arms_with-before [] _ = refl
+arms_with-before (first ∷ others) last =
+    ap (arm first.keys (body_of first.body)) (arms_with-before others last)
+
+abbrev pub TakesArm : (old : Branch) → Option Arm → (new : Branch) → Type 0
+TakesArm old None _ = arm_bodies old ≡ []
+TakesArm old (Some first) new = arm_bodies old ≡ body_of first.body ∷ arm_bodies new
+
+takes_first : (it : Branch) → TakesArm it (first_arm it) (other_arms it)
+takes_first record { on_true = Some _; .. } = refl
+takes_first record { keyed = _ ∷ _; .. } = refl
+takes_first record { otherwise = Some _; .. } = refl
+takes_first _ = refl
+
+pub takes_arm : (old : Branch) {first : Option Arm} {new : Branch}
+    → first ≡ first_arm old
+    → new ≡ other_arms old
+    → TakesArm old first new
+takes_arm old {new} p q =
+    subst (λ it. TakesArm old it new) (sym p)
+      (subst (TakesArm old (first_arm old)) (sym q) (takes_first old))
+
+pub is_whole : {s : Statement} {it : Branch} → IsBranchOf s it → IsWhole it
+is_whole (cond_branch _ _ _) = (refl, λ _. refl)
+is_whole (switch_branch _ _) = (refl, λ never. absurd (cc only never))
+
+mod _ (rules : Rules) (depth : ℕ) where
+  abbrev Leads : (old new : List Body) → Type 0
+  Leads [] _ = ⊤
+  Leads (first ∷ rest) new =
+      Rewrites rules depth first (first_body new) × Leads rest (other_bodies new)
+
+  leads : {old new : List Body} → Pairs (Rewrites rules depth) old new → Leads old new
+  leads no_pairs = tt
+  leads (next_pair first rest) = (first, leads rest)
+
+  rewrites_arms : (arms : List Arm) (last : Packed) (new : List Body)
+      → Leads (keyed_bodies arms [ body_of last ]) new
+      → RewritesArms rules depth (arms_with body_of arms last) (with_bodies arms new)
+  rewrites_arms [] _ _ h = rewrite_otherwise h.0
+  rewrites_arms (_ ∷ arms) last new h =
+      rewrite_arm h.0 (rewrites_arms arms last (other_bodies new) h.1)
+
+  pub rewrites_branch : {s : Statement} {it : Branch}
+      → IsBranchOf s it
+      → (test : Operand) (new : List Body) → rules.Test (mir-specs-Meaning-operand_of it.test) test
+      → Pairs (Rewrites rules depth) (arm_bodies it) new
+      → RewritesStatement rules depth s (new_branch test it new)
+  rewrites_branch (cond_branch _ _ _) _ _ test h = rewrite_cond test (leads h).0 (leads h).1.0
+  rewrites_branch (switch_branch it last) _ new test h =
+      rewrite_switch test (rewrites_arms it.keyed last new (leads h))
+
+abbrev pub SamePath : Matching → (old new : List Projection) → Type 0
+SamePath m old new = (p q : Place) → SamePlace m p q → SamePlace m (project p old) (project q new)
+
+pub same_step : (m : Matching) (it : Projection)
+    → ((a : WrittenOperand) → it ≡ Projection.Element a → ⊥)
+    → ((a : WrittenOperand) → it ≡ Projection.Further a → ⊥)
+    → SamePath m [ it ] [ it ]
+same_step _ (Projection.Element a) h _ = absurd (h a refl)
+same_step _ (Projection.Further a) _ h = absurd (h a refl)
+same_step _ (Projection.Field _ _) _ _ = λ _ _. same_field
+same_step _ Projection.Unaligned _ _ = λ _ _. same_unaligned
+
+project-first : (place : Place) (first : Projection) (rest : List Projection)
+    → project place (first ∷ rest) ≡ project (project place [ first ]) rest
+project-first _ Projection.Unaligned _ = refl
+project-first _ _ _ = refl
+
+pub same_steps : (m : Matching) (a b : Projection) (old new : List Projection)
+    → SamePath m [ a ] [ b ]
+    → SamePath m old new
+    → SamePath m (a ∷ old) (b ∷ new)
+same_steps m a b old new first rest p q h =
+    std.Path.subst₂ (SamePlace m) (sym (project-first p a old)) (sym (project-first q b new))
+      (rest _ _ (first p q h))
+
+-- What is still to be written, after one more statement has been.
+pub writes_next : (a : Body) (s : Statement) (rest : Body) {b : Body}
+    → b ≡ after_writing (s ⨾ skip) a
+    → after_writing rest b ≡ after_writing (s ⨾ rest) a
+writes_next a s rest p = writes_both a (s ⨾ skip) rest p refl
+
+pub length-optional : (it : Option Packed) (rest : List Body)
+    → length (optional it rest) ≡ cond (is_some it) 1 0 + length rest
+length-optional None _ = omega
+length-optional (Some _) _ = omega

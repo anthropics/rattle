@@ -1,12 +1,5 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from std.List use List
-
-abbrev pub Bytes : Type 0
-Bytes = List ℕ
-
--- A text is its bytes, in UTF-8.
-abbrev pub Text : Type 0
-Text = Bytes
+pub from Rattle.base.types use
+    item-FNV_OFFSET_BASIS, item-FNV_PRIME, item_index-EMPTY, item_index-REMOVED

@@ -1,245 +1,279 @@
--- ===-- Implementation using the __builtin_XXX_inline ---------------------===//
---
--- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
--- See https://llvm.org/LICENSE.txt for license information.
--- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
---
--- ===----------------------------------------------------------------------===//
--- Modified by Anthropic, 2026-12-14
+==============================================================================
+The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
+==============================================================================
 
--- The target's side of a loop that copies or fills: its pieces, and the registers as it leaves.
-pub mod Running
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Flows, steps
-from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Fills
-from Rattle.expand_theory.specs.Lemmas.Bulk.Turns use len, to
-from Rattle.expand_theory.specs.Turning use Loop, Source, again, byte, loaded
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Scale, Size, Width
-from Rattle.mid.specs.Graph use Code, Graph, Line, branch, jump, plain
-from Rattle.mid.specs.Meaning use
-    Regs, State, address, apply, effect, finish, operand, set, state, step, write
-from Rattle.mid.types use
-    Addr, Base, BinOp, Cond, Index, Inst, Operand, Reg-Type as Reg, Test-Type as Test
-from Rattle.wide_run.specs.Lemmas.Lending use writes_reads
-from Rattle.wide_run.specs.Run use Mem, go, load, perm_of, refill, store, stuck as halt
-from RattleIntegers.Integer use pos, ℤ
-from RattleLemmas.Memory use allowed, can_read, can_write, load_bytes, store_bytes, update
-from RattleLemmas.Proofs.Tests use Passes-ltb, true_of_Passes
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use bytes
-from native.Bool use ltb
-from native.Decide use ℕ_discrete
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌≡◌
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
 
-pub data Made : Type 0 where
-  copied : Reg → Made
-  filled : Reg → Made
+    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-abbrev pub past : Reg → Reg → ℤ → Addr
-past base by disp = record { base = Base.Reg base; index = Index.Scaled by Scale.X1; disp = disp }
+    1. Definitions.
 
-abbrev pub piece : Reg → Reg → Reg → List Line → List Line
-piece dst by from rest =
-    plain (Inst.Copy (past dst by (pos 0)) (past from by (pos 0)) 16 true) ∷ rest
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
 
-abbrev pub small : Reg → Reg → Reg → Width → Line
-small dst by from w =
-    plain (Inst.Copy (past dst by (pos 0)) (past from by (pos 0)) (bytes (width w)) true)
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
 
-abbrev pub wide : BinOp → Reg → Reg → Operand → Line
-wide op d a b = plain (Inst.Bin op Size.S64 d (Operand.Reg a) b)
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
 
-abbrev pub words : Cond → Reg → Operand → Test
-words c a b = Test.Int c Width.W64 (Operand.Reg a) b
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
 
-abbrev pub made_reg : Made → Reg
-made_reg (copied r) = r
-made_reg (filled r) = r
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
 
-abbrev pub reload : Loop → Source → List Line → List Line
-reload l (loaded from d) rest = plain (Inst.Load l.w d l.to) ∷ rest
-reload l (byte v) rest = rest
-reload l (again from d) rest = plain (Inst.Load l.w d l.to) ∷ rest
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
 
--- the lines that leave the loop's registers as its last turn does
-abbrev pub leaving : Loop → Reg → List Line
-leaving l end =
-    wide BinOp.Sub l.at end (Operand.Imm 1)
-    ∷ reload l l.source
-        [ wide BinOp.Add l.sum l.at (Operand.Imm 1), plain (Inst.Move l.phi (Operand.Reg l.sum)) ]
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
 
--- the block that repeats, and the block after it
-abbrev pub round_code : Reg → Reg → Reg → Reg → ℕ → ℕ → Code
-round_code dst last done from body tail =
-    (piece dst done from [ wide BinOp.Add done done (Operand.Imm 16) ],
-      branch (words Cond.Ult done (Operand.Reg last)) body tail)
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
 
-abbrev pub final_code : Loop → Reg → Reg → Reg → Reg → Code
-final_code l end dst last from = (piece dst last from (leaving l end), jump l.exit)
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
 
--- the address that a register holds
-abbrev pub at_reg : Reg → Addr
-at_reg r = record { base = Base.Reg r; index = Index.None; disp = pos 0 }
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
 
--- one line copies a range of a length known as the code is written
-abbrev pub line_code : Loop → Reg → Reg → Reg → ℕ → Code
-line_code l end dst from len =
-    (plain (Inst.Copy (at_reg dst) (at_reg from) len false) ∷ leaving l end, jump l.exit)
+    2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
 
-pub record Span : Type 0 where
-  pub end : Reg
-  pub dst : Reg
-  pub span : Reg
-  pub last : Reg
-  pub done : Reg
+    3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
 
-abbrev pub Holds : Graph → ℕ → (Graph → Code → Type 0) → Type 0
-Holds G b Q = (c : Code) × (get_elem? G.blocks b ≡ some c) × Q G c
+    4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
 
--- the code for each length, in registers from r on
-mod _ (l : Loop) where
-  abbrev pub Two : ℕ → Span → Reg → Width → Graph → Code → Type 0
-  Two r s from w G c =
-      (x : Reg) × (r ≤ x.id)
-      × (c ≡ (small s.dst s.done from w
-              ∷ wide BinOp.Sub x s.span (Operand.Imm (bytes (width w)))
-              ∷ small s.dst x from w
-              ∷ leaving l s.end,
-            jump l.exit))
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
 
-  abbrev pub Short : ℕ → Span → Reg → Graph → Code → Type 0
-  Short r s from G c =
-      (eight four : ℕ) × (c ≡ ([], branch (words Cond.Uge s.span (Operand.Imm 8)) eight four))
-      × Holds G eight (Two r s from Width.W64)
-      × Holds G four (Two r s from Width.W32)
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
 
-  abbrev pub Long : Span → Reg → ℕ → Graph → Code → Type 0
-  Long s from body G c =
-      (tail : ℕ) × (c ≡ round_code s.dst s.last s.done from body tail)
-      × (get_elem? G.blocks tail ≡ some (final_code l s.end s.dst s.last from))
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
 
-  -- in the block b: with `big` the range is known to be 16 bytes or more, so its pieces need no
-  -- test
-  abbrev pub Copying : ℕ → Span → Reg → Bool → ℕ → Graph → Code → Type 0
-  Copying r s from big b G c =
-      ((big ≡ true) × Long s from b G c)
-      ⊎ ((many few : ℕ) × (c ≡ ([], branch (words Cond.Uge s.span (Operand.Imm 16)) many few))
-          × Holds G many (Long s from many)
-          × Holds G few (Short r s from))
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
 
-  abbrev pub Filling : ℕ → Span → Reg → Bool → Graph → Code → Type 0
-  Filling r s word big G c =
-      (after : ℕ) × Fills (record { to = s.dst; word = Operand.Reg word; len = s.span }) none r
-        (cond big 16 4) (2 ^ 64 - 1) after G c
-      × (get_elem? G.blocks after ≡ some (leaving l s.end, jump l.exit))
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
 
-  abbrev pub ByLength : ℕ → Span → Made → Bool → ℕ → Graph → Code → Type 0
-  ByLength r s (copied from) big b = Copying r s from big b
-  ByLength r s (filled word) big b = Filling r s word big
+    5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
 
-pub address-past : (area : ℕ) (ρ : Regs) (base by : Reg) (d a o : ℕ)
-    → ρ base.id ≡ a
-    → ρ by.id ≡ o
-    → d < 16
-    → a + o + d < 2 ^ 64
-    → address area ρ (past base by (pos d)) ≡ a + (o + d)
-unfolding address
-address-past area ρ base by d a o p q small fits = rw (p, q) omega
+    6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
 
-pub store-effect : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (a : Addr) (v : Operand) (x : ℕ)
-    → address area ρ a ≡ x
-    → x + bytes (width w) < 2 ^ 64
-    → Passes (allowed can_write (perm_of m) (bytes (width w)) x)
-    → effect area ρ m (Inst.Store w a v)
-      ≡ some (write (refill m (store_bytes m.at (bytes (width w)) x (operand ρ v)) m.world))
-unfolding effect store
-store-effect area ρ m w a v x is fits can = rw (is,
-    true_of_Passes (ltb (x + bytes (width w)) (2 ^ 64)) (Passes-ltb _ _ fits),
-    true_of_Passes (allowed can_write (perm_of m) (bytes (width w)) x) can)
+    7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
 
-pub load-effect : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (d : Reg) (a : Addr) (x : ℕ)
-    → address area ρ a ≡ x
-    → x + bytes (width w) < 2 ^ 64
-    → Passes (allowed can_read (perm_of m) (bytes (width w)) x)
-    → effect area ρ m (Inst.Load w d a) ≡ some (set d.id (load_bytes m.at (bytes (width w)) x))
-unfolding effect load
-load-effect area ρ m w d a x is fits can = rw (is,
-    true_of_Passes (ltb (x + bytes (width w)) (2 ^ 64)) (Passes-ltb _ _ fits),
-    true_of_Passes (allowed can_read (perm_of m) (bytes (width w)) x) can)
+    8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
 
-pub address-at : (area : ℕ) (ρ : Regs) (r : Reg) (a : ℕ)
-    → ρ r.id ≡ a
-    → a < 2 ^ 64
-    → address area ρ (at_reg r) ≡ a
-unfolding address
-address-at area ρ r a is low = rw is omega
+    9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
 
-copy-effect : (area : ℕ) (ρ : Regs) (m : Mem) (d x : Reg) (n t f : ℕ)
-    → ρ d.id ≡ t
-    → ρ x.id ≡ f
-    → t + n < 2 ^ 64
-    → f + n < 2 ^ 64
-    → allowed can_read (perm_of m) n f ≡ true
-    → allowed can_write (perm_of m) n t ≡ true
-    → effect area ρ m (Inst.Copy (at_reg d) (at_reg x) n false)
-      ≡ some (write (refill m (store_bytes m.at n t (load_bytes m.at n f)) m.world))
-unfolding effect load store
-copy-effect area ρ m d x n t f has_d has_x fits_t fits_f may_read may_write =
-    rw (address-at area ρ d t has_d omega, address-at area ρ x f has_x omega,
-        true_of_Passes (ltb (f + n) (2 ^ 64)) (Passes-ltb _ _ fits_f),
-        true_of_Passes (ltb (t + n) (2 ^ 64)) (Passes-ltb _ _ fits_t), may_read, may_write)
-      refl
+    END OF TERMS AND CONDITIONS
 
--- what may be written may be read
-readable : (m : Mem) (x : ℕ) → Passes (can_write (perm_of m x)) → Passes (can_read (perm_of m x))
-readable m x h = writes_reads _ h
+    APPENDIX: How to apply the Apache License to your work.
 
-all_but_one :
-    (w : Width) (n : ℕ) → 0 < n → (n - 1) * bytes (width w) ≡ n * bytes (width w) - bytes (width w)
-all_but_one Width.W8 n l = omega
-all_but_one Width.W16 n l = omega
-all_but_one Width.W32 n l = omega
-all_but_one Width.W64 n l = omega
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
 
-within_count : (w : Width) (c : ℕ) → 0 < c → bytes (width w) ≤ c * bytes (width w)
-within_count Width.W8 c h = omega
-within_count Width.W16 c h = omega
-within_count Width.W32 c h = omega
-within_count Width.W64 c h = omega
+    Copyright [yyyy] [name of copyright owner]
 
-pub small_size : (w : Width) → bytes (width w) ≤ 8
-small_size Width.W8 = omega
-small_size Width.W16 = omega
-small_size Width.W32 = omega
-small_size Width.W64 = omega
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
 
-mod _ (G : Graph) (area : ℕ) (P : State → Mem → Type 0) where
-  pub sets : (i : Inst) (c : Code) (ρ : Regs) (m : Mem) (d v : ℕ)
-      → effect area ρ m i ≡ some (set d v)
-      → Flows G P (state c (update ρ d v) area) m
-      → Flows G P (state (plain i ∷ c.0, c.1) ρ area) m
-  unfolding step
-  sets i c ρ m d v p k = steps _ m (ap (apply c ρ area m) p) λ z. k
+       http://www.apache.org/licenses/LICENSE-2.0
 
-  pub writes : (i : Inst) (c : Code) (ρ : Regs) (m m' : Mem)
-      → effect area ρ m i ≡ some (write m')
-      → Flows G P (state c ρ area) m'
-      → Flows G P (state (plain i ∷ c.0, c.1) ρ area) m
-  unfolding step
-  writes i c ρ m m' p k = steps _ m' (ap (apply c ρ area m) p) λ z. k
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
 
-  pub jumps : (l : ℕ) (c : Code) (ρ : Regs) (m : Mem)
-      → get_elem? G.blocks l ≡ some c
-      → Flows G P (state c ρ area) m
-      → Flows G P (state ([], jump l) ρ area) m
-  unfolding step finish
-  jumps l c ρ m q k =
-      steps _ m
-        (ap (λ (o : Option Code). elim o [ none ↦ halt | some x ↦ go (λ z. state x ρ area) m ]) q)
-        λ z. k
+
+---- LLVM Exceptions to the Apache 2.0 License ----
+
+As an exception, if, as a result of your compiling your source code, portions
+of this Software are embedded into an Object form of such source code, you
+may redistribute such embedded portions in such Object form without complying
+with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+In addition, if you combine or link compiled forms of this Software with
+software that is licensed under the GPLv2 ("Combined Software") and if a
+court of competent jurisdiction determines that the patent provision (Section
+3), the indemnity provision (Section 9) or other Section of the License
+conflicts with the conditions of the GPLv2, you may retroactively and
+prospectively choose to deem waived or otherwise exclude such Section(s) of
+the License, but only in their entirety and only with respect to the Combined
+Software.
+
+==============================================================================
+Software from third parties included in the LLVM Project:
+==============================================================================
+The LLVM Project contains third party software which is under different license
+terms. All such code will be identified clearly using at least one of two
+mechanisms:
+1) It will be in a separate directory tree with its own `LICENSE.txt` or
+   `LICENSE` file at the top containing the specific license and restrictions
+   which apply to that software, or
+2) It will contain specific license and restriction terms at the top of every
+   file.
+
+==============================================================================
+Legacy LLVM License (https://llvm.org/docs/DeveloperPolicy.html#legacy):
+==============================================================================
+University of Illinois/NCSA
+Open Source License
+
+Copyright (c) 2003-2019 University of Illinois at Urbana-Champaign.
+All rights reserved.
+
+Developed by:
+
+    LLVM Team
+
+    University of Illinois at Urbana-Champaign
+
+    http://llvm.org
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal with
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimers.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimers in the
+      documentation and/or other materials provided with the distribution.
+
+    * Neither the names of the LLVM Team, University of Illinois at
+      Urbana-Champaign, nor the names of its contributors may be used to
+      endorse or promote products derived from this Software without specific
+      prior written permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
+SOFTWARE.
+

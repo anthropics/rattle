@@ -1,8 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A blank in an earlier argument is decided by a later argument of the same call; a kept place that a definition fixes is then
--- compared at a type that the hypothesis's term lacks. The second attempt admits the function.
+-- The text before with the descending argument first, so that the first attempt admits it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -52,8 +51,8 @@ abbrev ptm : (m a g : ℕ) → VV (mk (sel m a) g)
 ptm zero a g = zero
 ptm (suc m) a g = λ x. x
 
-abbrev f : (p : P) → (m : VV p) → Dq (pg p) → (y : ℕ) → D p m y → ℕ → ℕ
-f (mk zero g) m c y d zero = zero
-f (mk zero g) m c y d (suc k) = zero
-f (mk (suc a) g) m c y (vw y2) zero = zero
-f (mk (suc a) g) m c y (vw y2) (suc k) = let z0 : ℕ = unfold dd in zero in let c0 : Dq (suc zero) = dq in let m2 : ℕ = _ in let r : ℕ = f (mk (sel m2 a) m2) (ptm m2 a m2) c0 zero zero k in r
+abbrev f : ℕ → (p : P) → (m : VV p) → Dq (pg p) → (y : ℕ) → D p m y → ℕ
+f zero (mk zero g) m c y d = zero
+f (suc k) (mk zero g) m c y d = zero
+f zero (mk (suc a) g) m c y (vw y2) = zero
+f (suc k) (mk (suc a) g) m c y (vw y2) = let z0 : ℕ = unfold dd in zero in let c0 : Dq (suc zero) = dq in let m2 : ℕ = _ in let r : ℕ = f k (mk (sel m2 a) m2) (ptm m2 a m2) c0 zero zero in r

@@ -1,11 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: outside a `.rs` file, the only condition is `cfg(test)`
+  --> in_macro.rt:11:1
+   |
+11 | hide!();
+   | ^^^^^^^^
 
-macro_rules! hide {
-    () => {
-        #[cfg(unix)]
-        pub fn only_sometimes() {}
-    };
-}
-
-hide!();
+found 1 error

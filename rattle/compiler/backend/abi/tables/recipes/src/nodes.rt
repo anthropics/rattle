@@ -1,178 +1,126 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A graph's nodes. Their lists lie one after another in two buffers.
+//! The arithmetic that types' recipes and tables share.
 
-ghost { from Rattle.recipes.specs.Graphs use Call, Values, built, call_of, call_on as call_on_ };
-ghost { from Rattle.recipes.specs.Nodes use AreInside, call_in };
-ghost { from Rattle.recipes.types use graph-Operation as Operation_, graph-Value as Value };
-ghost { from native.List use get_elem? as get_elem__ };
-ghost { from std.List use List as Items, map };
-ghost { from std.Option use some };
+ghost { from Rattle.mir.specs.Items use integer_of };
+ghost { from Rattle.recipes.specs.Numbers use AreWords, IsWord, IsWordAt, digits, low_part };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleTables.Metadata use IsWidth };
+ghost { from native.List use get_or };
+ghost { from std.List use map };
 
-use crate::few::push_all;
-use crate::form::Shape;
-use crate::graph::{Operation, Value};
-use std::marker::Model;
+use mir::{Element, List};
 
-/// An operation that has no subject ignores it.
-#[derive(Clone, Copy)]
-pub struct Node<'a> {
-    pub operation: Operation,
-    pub subject: Value,
-    pub inputs: &'a [Value],
-    pub path: &'a [(u32, u32)],
-}
-
-#[derive(Clone, Copy)]
-pub struct Span {
-    start: usize,
-    end: usize,
-}
-
-#[derive(Clone, Copy)]
-pub struct Stored {
-    operation: Operation,
-    subject: Value,
-    inputs: Span,
-    path: Span,
-}
-
-#[derive(Drop)]
-pub struct Nodes {
-    stored: Vec<Stored>,
-    inputs: Vec<Value>,
-    paths: Vec<(u32, u32)>,
-    ghost invariant: {
-        AreInside (length inputs) (length paths) stored
-    },
-}
-
-impl Model for Nodes {
-    ghost Value = { Items Call };
-
-    ghost Nodes = {
-        λ stored inputs paths. map (call_in inputs paths) stored
-    };
-}
-
-impl Nodes {
-    pub fn new() -> Nodes
-        ensures { result ≡ [] }
-    {
-        Nodes {
-            stored: Vec::new(),
-            inputs: Vec::new(),
-            paths: Vec::new(),
-        }
-    }
-
-    pub fn clear(&mut self)
-        ensures { self.new ≡ [] }
-    {
-        self.stored.clear();
-        self.inputs.clear();
-        self.paths.clear();
-    }
-
-    pub fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.stored.len()
-    }
-
-    #[inline(always)]
-    pub fn get(&self, index: usize) -> Node<'_>
-        requires { index < length self.now }
-        ensures { get_elem__ self.now index ≡ some (call_of result) }
-    {
-        let stored = &self.stored[index];
-        Node {
-            operation: stored.operation,
-            subject: stored.subject,
-            inputs: &self.inputs[stored.inputs.start..stored.inputs.end],
-            path: &self.paths[stored.path.start..stored.path.end],
-        }
-    }
-
-    /// Adds the nodes that give a value of this shape.
-    #[inline(always)]
-    pub fn build(&mut self, shape: Shape, node: Node<'_>) -> Value
-        ensures {
-            (old : Values)
-            → old.nodes ≡ self.old
-            → (record old { nodes = self.new }, result) ≡ built old shape (call_of node)
-        }
-    {
-        match shape {
-            Shape::Subject => node.subject,
-            Shape::Plain(id) => Value::Plain(id),
-            Shape::Node => self.add(node),
-            Shape::Counted(count) => self.add_counted(node.operation, node.subject, count),
-            // Only a step fills a slot, and none just copies. So this wraps it and unwraps it.
-            Shape::Copied => {
-                let wrapped = self.add_unary(Operation::MaybeUninit, node.subject);
-                self.add_unary(Operation::ArgumentOf(0), wrapped)
-            }
-        }
-    }
-
-    fn add_counted(&mut self, operation: Operation, subject: Value, count: u64) -> Value
-        ensures adds {
-            self.new ≡ self.old
-              ++ [ call_on_ (Operation_.Const count) (Value.Scalar 0) [] [] ]
-              ++ [ call_on_ operation subject [ Value.Node (length self.old) ] [] ]
-        }
-        ensures is_last { result ≡ Value.Node (length self.old + 1) }
-    {
-        let number = self.add_unary(Operation::Const(count), Value::Scalar(0));
-        self.add(Node {
-            operation,
-            subject,
-            inputs: &[number],
-            path: &[],
-        })
-    }
-
-    pub fn add_unary(&mut self, operation: Operation, subject: Value) -> Value
-        ensures adds { self.new ≡ self.old ++ [ call_on_ operation subject [] [] ] }
-        ensures is_last { result ≡ Value.Node (length self.old) }
-    {
-        self.add(Node {
-            operation,
-            subject,
-            inputs: &[],
-            path: &[],
-        })
-    }
-
-    #[inline(always)]
-    fn add(&mut self, node: Node<'_>) -> Value
-        ensures adds { self.new ≡ self.old ++ [ call_of node ] }
-        ensures is_last { result ≡ Value.Node (length self.old) }
-    {
-        let index = self.stored.len();
-        let inputs = append(&mut self.inputs, node.inputs);
-        let path = append(&mut self.paths, node.path);
-        self.stored.push(Stored {
-            operation: node.operation,
-            subject: node.subject,
-            inputs,
-            path,
-        });
-        Value::Node(index)
-    }
-}
-
-#[inline(always)]
-fn append<T: Copy>(all: &mut Vec<T>, more: &[T]) -> Span
-    ensures items { all.new ≡ all.old ++ more.now }
-    ensures span { (result.start ≡ length all.old) × (result.end ≡ length all.new) }
+pub fn unpack<'a, T: Element<'a> + Drop>(list: List<'a, T>) -> Vec<T>
+    ensures { result ≡ list }
 {
-    let start = all.len();
-    push_all(all, more);
-    Span {
-        start,
-        end: all.len(),
+    let mut all = Vec::new();
+    for item in list {
+        all.push(item);
     }
+    all
+}
+
+/// Each in two's complement.
+pub fn words_of(discriminants: List<'_, i64>) -> Vec<u64>
+    ensures { AreWords (map integer_of discriminants) result }
+{
+    let numbers = unpack(discriminants);
+
+    let mut words = Vec::new();
+    for index in 0..numbers.len() {
+        words.push(word_for(&numbers, index));
+    }
+    words
+}
+
+fn word_for(numbers: &Vec<i64>, index: usize) -> u64
+    requires { index < length numbers.now }
+    ensures { IsWordAt numbers.now index result }
+{
+    word_of(numbers[index])
+}
+
+fn word_of(n: i64) -> u64
+    ensures { IsWord (integer_of n) result }
+{
+    let magnitude = n.unsigned_abs();
+    if n < 0 {
+        u64::MAX - (magnitude - 1)
+    } else {
+        magnitude
+    }
+}
+
+/// A variant that isn't listed has its index as its discriminant.
+pub fn word_at(words: &Vec<u64>, variant: usize) -> u64
+    ensures { result ≡ get_or words.now variant variant }
+{
+    if variant < words.len() {
+        words[variant]
+    } else {
+        variant as u64
+    }
+}
+
+/// Whether a tag or a niche can have this many bytes.
+pub fn is_width(size: u64) -> bool
+    ensures { result ≡ true → IsWidth size }
+{
+    size == 0 || size == 1 || size == 2 || size == 4 || size == 8
+}
+
+pub fn low_bytes(n: u64, size: u64) -> u64
+    requires { IsWidth size }
+    ensures { result ≡ low_part n size }
+{
+    if size == 0 {
+        0
+    } else if size == 1 {
+        n % 0x100
+    } else if size == 2 {
+        n % 0x1_0000
+    } else if size == 4 {
+        n % 0x1_0000_0000
+    } else {
+        n
+    }
+}
+
+/// `None` unless it is a power of two, and an alignment can be that large.
+pub fn log2(n: u64) -> Option<u64>
+    ensures { IfSome result λ it. (2 ^ it ≡ n) × it < 63 × n ≤ 2 ^ 62 }
+{
+    if n > 0x4000_0000_0000_0000 {
+        return None;
+    }
+
+    let mut power: u64 = 1;
+    for exponent in 0..63u64 {
+        if power >= n {
+            return if power == n { Some(exponent) } else { None };
+        }
+        power *= 2;
+    }
+    None
+}
+
+/// Four units of 16 bits, from the lowest.
+pub fn push_number(units: &mut Vec<u64>, n: u64)
+    ensures { units.new ≡ units.old ++ digits n }
+{
+    let mut more = digits_of(n);
+    units.append(&mut more);
+}
+
+fn digits_of(n: u64) -> Vec<u64>
+    ensures { result ≡ digits n }
+{
+    vec![
+        n % 0x1_0000,
+        n / 0x1_0000 % 0x1_0000,
+        n / 0x1_0000_0000 % 0x1_0000,
+        n / 0x1_0000_0000_0000,
+    ]
 }

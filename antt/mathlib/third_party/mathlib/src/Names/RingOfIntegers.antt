@@ -1,52 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `RingOfIntegers`.
+-- What the library has under `RingPreordering`.
 
-pub from mathlib.FieldTheory.Galois.IsGaloisGroup.RingOfIntegers use is_galois_group
-pub from mathlib.Instances.SpecialCases.Ring.RingOfIntegers use int_algebra, is_noetherian_ring
-unfoldable pub from mathlib.NumberTheory.NumberField.Basic use RingOfIntegers
-pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use
-    IsIntegral-coe, algebra, algebra_map-injective, algebra_of_algebra, char_zero,
-    char_zero_of_number_field, coe-Injective, coe-eq-algebra_map, coe-eq-zero_iff, coe-mk,
-    coe-ne-zero_iff, eq_iff, ext, ext_iff, extension_algebra_is_integral, extension_is_noetherian,
-    fg, free_int, has_finite_quotients, is_dedekind_domain, is_domain, is_fraction_ring,
-    is_integral, is_integral_closure, is_integral_closure_of_algebra, is_integral_int,
-    is_integrally_closed, is_localization_algebra_map, is_noetherian_int, is_scalar_tower,
-    is_scalar_tower_algebra, is_scalar_tower_field, is_torsion_free, is_torsion_free_field,
-    is_torsion_free_self, ker-algebra_map-eq-bot, map-mk, map_ring_equiv_apply,
-    map_ring_equiv_symm_apply, map_ring_hom_apply, minpoly-coe, mk-add-mk, mk-eq-mk, mk-mul-mk,
-    mk-one, mk-sub-mk, mk-zero, mul_semiring_action, ne_zero_ideal, neg-mk, nontrivial, not-IsField,
-    rank, smul_distrib_class, val
-unfoldable pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use
-    alg_equiv, basis, coded, comm_ring, equiv, map_alg_equiv, map_alg_hom, map_ring_equiv,
-    map_ring_hom, restrict, restrict_add_monoid_hom, restrict_monoid_hom, unwrap, wrap
-pub from mathlib.NumberTheory.NumberField.ClassNumber.RingOfIntegers use
-    IsPrincipalIdealRing-of_IsPrincipal_of_lt-or-IsPrincipal_of_mem-primes_over_of_mem-Icc,
-    IsPrincipalIdealRing-of_IsPrincipal_of_norm-le,
-    IsPrincipalIdealRing-of_IsPrincipal_of_norm-le_of_IsPrime,
-    IsPrincipalIdealRing-of_IsPrincipal_of_pow-le_of_mem-primes_over_of_mem-Icc,
-    IsPrincipalIdealRing-of_abs-discr-lt, fintype_class_group
-pub from mathlib.NumberTheory.NumberField.Ideal.KummerDedekind.RingOfIntegers use
-    exponent-eq-one_iff, exponent-eq-s_inf, monic_factors_mod, not-dvd-exponent_iff,
-    zmod_x_quot_span_equiv_quot_span-mk_apply, zmod_x_quot_span_equiv_quot_span-span-eq-map,
-    zmod_x_quot_span_equiv_quot_span_pair-span-eq-sup
-unfoldable pub from mathlib.NumberTheory.NumberField.Ideal.KummerDedekind.RingOfIntegers use
-    exponent, zmod_x_quot_span_equiv_quot_span, zmod_x_quot_span_equiv_quot_span_pair
-pub from mathlib.NumberTheory.NumberField.Norm.RingOfIntegers use
-    IsUnit-norm, IsUnit-norm_of_IsGalois, algebra_map-norm-algebra_map, coe-algebra_map-norm,
-    coe-norm, dvd-norm, norm-algebra_map, norm-norm
-unfoldable pub from mathlib.NumberTheory.NumberField.Norm.RingOfIntegers use norm
-pub from mathlib.Topology.Algebra.Valued.WithVal.RingOfIntegers use
-    is_integral_closure_int_with_val, with_val_equiv_apply, with_val_equiv_symm_apply
-unfoldable pub from mathlib.Topology.Algebra.Valued.WithVal.RingOfIntegers use with_val_equiv
+pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering use
+    coe-mk', eq-zero_of_mem_of_neg-mem, has_ideal_support, has_ideal_support_of_fact_is_unit,
+    inv-mem, is_prime_support, mem-mk', mem_of_IsSumSq, one-not_mem-support,
+    one-not_mem-support_add_subgroup, support-eq-bot, support-ne-top, support_add_subgroup-eq-bot,
+    support_add_subgroup-ne-top, to_subsemiring-StrictMono, to_subsemiring-le-to_subsemiring,
+    to_subsemiring-le-to_subsemiring-gcongr, to_subsemiring-lt-to_subsemiring,
+    to_subsemiring-lt-to_subsemiring-gcongr, to_subsemiring_mono, units_inv-mem
+unfoldable pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering use mk'
+pub from mathlib.Algebra.Order.Ring.Ordering.Defs use RingPreordering
+pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
+    HasIdealSupport, HasIdealSupportᵖ, IsOrdering, IsOrdering-to_has_mem_or_neg_mem,
+    IsOrdering-to_is_prime, IsOrderingᵖ, coded, coe-Set-mk, coe-copy, coe-support,
+    coe-support_add_subgroup, coe-to_subsemiring, copy-eq, ext, ext_iff,
+    has_ideal_support_of_has_mem_or_neg_mem, mem-copy, mem-mk, mem-support,
+    mem-support_add_subgroup, mem-to_subsemiring, mem_of_IsSquare, mem_of_IsSquare', mk,
+    mul_self_mem, neg-one-not_mem, neg-one-not_mem', partial_order, pow-two-mem, set_like,
+    smul-mem-support, subsemiring_class, support_add_subgroup-eq, to_subsemiring-Injective,
+    to_subsemiring_inj
+unfoldable pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
+    copy, support, support_add_subgroup
+pub mod HasIdealSupport where
+  pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.HasIdealSupport use
+      neg-smul-mem, of_IsUnit-two, smul-mem
+  pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.HasIdealSupport use
+      encodes, iff, mere, mk
+pub mod IsOrdering where
+  pub from mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.IsOrdering use iff, mk'
+  pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.IsOrdering use encodes, mere, mk
 
 -- ── rulesets
-pub ruleset simps = (mathlib.NumberTheory.NumberField.Basic.RingOfIntegers.map-mk,
-    mathlib.NumberTheory.NumberField.Basic.RingOfIntegers.map_ring_equiv_apply,
-    mathlib.NumberTheory.NumberField.Basic.RingOfIntegers.map_ring_equiv_symm_apply,
-    mathlib.NumberTheory.NumberField.Basic.RingOfIntegers.map_ring_hom_apply,
-    mathlib.NumberTheory.NumberField.Basic.RingOfIntegers.neg-mk,
-    mathlib.NumberTheory.NumberField.Norm.RingOfIntegers.coe-norm,
-    mathlib.Topology.Algebra.Valued.WithVal.RingOfIntegers.with_val_equiv_apply,
-    mathlib.Topology.Algebra.Valued.WithVal.RingOfIntegers.with_val_equiv_symm_apply)
+pub ruleset simps = (mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.coe-mk',
+    mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.mem-mk',
+    mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.support-eq-bot,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-Set-mk,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-copy,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.coe-to_subsemiring,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-copy,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-mk,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mem-to_subsemiring,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.mul_self_mem,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.pow-two-mem,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.support_add_subgroup-eq,
+    mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.to_subsemiring_inj)
+
+pub ruleset gcongr =
+    (mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.to_subsemiring-le-to_subsemiring-gcongr,
+      mathlib.Algebra.Order.Ring.Ordering.Basic.RingPreordering.to_subsemiring-lt-to_subsemiring-gcongr)

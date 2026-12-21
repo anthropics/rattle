@@ -1,1341 +1,892 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2020 Thomas Browning, Patrick Lutz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Yury Kudryashov
+-- Authors: Thomas Browning, Patrick Lutz
 -- Modified by Anthropic, 2026-12-13
 --
--- # The perfect closure of a characteristic `p` ring
+-- # Galois Groups of Polynomials
+--
+-- In this file, we introduce the Galois group of a polynomial `p` over a field `F`,
+-- defined as the automorphism group of its splitting field. We also provide
+-- some results about some extension `E` above `Polynomial.SplittingField p`.
 --
 -- ## Main definitions
 --
--- - `PerfectClosure`: the perfect closure of a characteristic `p` ring, which is the smallest
---   extension that makes frobenius surjective.
---
--- - `PerfectClosure.mk K p (n, x)`: for `n : ℕ` and `x : K` this is `x ^ (p ^ (- n))` viewed as
---   an element of `PerfectClosure K p`. Every element of `PerfectClosure K p` is of this form
---   (`PerfectClosure.mk-Surjective`).
---
--- - `PerfectClosure.of`: the structure map from `K` to `PerfectClosure K p`.
---
--- - `PerfectClosure.lift`: given a ring `K` of characteristic `p` and a perfect ring `L` of the
---   same characteristic, any homomorphism `K →+* L` can be lifted to `PerfectClosure K p`.
+-- - `Polynomial.Gal p`: the Galois group of a polynomial p.
+-- - `Polynomial.Gal.restrict p E`: the restriction homomorphism `E ≃ₐ⟨ F ⟩ E →* Polynomial.Gal p`.
+-- - `Polynomial.Gal.gal_action p E`: the action of `Polynomial.Gal p` on the roots of `p` in `E`.
 --
 -- ## Main results
 --
--- - `PerfectClosure.induction_on`: to prove a result for all elements of the perfect closure, one
---   only needs to prove it for all elements of the form `x ^ (p ^ (- n))`.
+-- - `Polynomial.Gal.restrict-smul`: `restrict p E` is compatible with
+--   `Polynomial.Gal.gal_action p E`.
+-- - `Polynomial.Gal.gal_action_hom-Injective`: `Polynomial.Gal p` acting on the roots of `p` in `E`
+--   is faithful.
+-- - `Polynomial.Gal.restrict_prod-Injective`: `Polynomial.Gal (p * q)` embeds as a subgroup of
+--   `Polynomial.Gal p × Polynomial.Gal q`.
+-- - `Polynomial.Gal.card_of_Separable`: For a separable polynomial, its Galois group has
+--   cardinality equal to the dimension of its splitting field over `F`.
+-- - `Polynomial.Gal.gal_action_hom-Bijective_of_Prime-degree` (in
+--   `mathlib.Analysis.Complex.Polynomial.Basic`): An irreducible polynomial of prime degree with
+--   two non-real roots has full Galois group.
 --
--- - `PerfectClosure.mk-mul-mk`, `PerfectClosure.one_def`, `PerfectClosure.mk-add-mk`,
---   `PerfectClosure.neg-mk`, `PerfectClosure.zero_def`, `PerfectClosure.mk-zero`,
---   `PerfectClosure.mk-inv`, `PerfectClosure.mk-pow`: how to do multiplication, addition, etc. on
---   elements of form x ^ (p ^ (-n)).
---
--- - `PerfectClosure.mk-eq_iff`: when does `x ^ (p ^ (- n))` equal.
---
--- - `PerfectClosure.eq_iff`: same as `PerfectClosure.mk-eq_iff` but with additional assumption that
---   `K` being reduced, hence gives a simpler criterion.
---
--- - `PerfectClosure.perfect_ring`: `PerfectClosure K p` is a perfect ring.
---
--- ## Tags
---
--- perfect ring, perfect closure
+-- ## Other results
+-- - `Polynomial.Gal.card-Complex-roots-eq-card-Real-add-card-not-Gal-inv`: The number of complex
+--   roots equals the number of real roots plus the number of roots not fixed by complex conjugation
+--   (i.e. with some imaginary component).
 
-from mathlib.Algebra.CharP.Defs use CharP, exp_char_prime
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.CharP.Frobenius use coe-iterate_frobenius, frobenius_def, iterate-frobenius
-from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
-from mathlib.Algebra.CharP.Reduced use frobenius_inj
-use mathlib.Algebra.Field.Defs.NnRat
-use mathlib.Algebra.Field.Defs.Rat
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom
-use mathlib.Algebra.Group.Monoid.CommMonoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-use mathlib.Algebra.GroupWithZero.Basic.IsReduced
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Notation.Prod use Prod-has_zero
-use mathlib.Algebra.Ring.Defs.CommRing
+from mathlib.Algebra.Algebra.Equiv use AlgEquiv-aut
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.InjSurj.Group
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-zero
+use mathlib.Algebra.Polynomial.Splits.IsUnit
+from mathlib.Algebra.Ring.Action.Basic use
+    MulSemiringAction, MulSemiringAction-to_distrib_mul_action
 use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs.RingHom use mk as RingHom-mk
-from mathlib.Base.Notation use Unwrap, Wrap, ◌≢◌
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
 use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Core.Data.Zero use npow_rec, nsmul_rec
-use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
-from mathlib.FieldTheory.Perfect use
-    PerfectField, PerfectRing, frobenius_apply_frobenius_equiv_symm, frobenius_equiv,
-    frobenius_equiv_symm_apply_frobenius
-use mathlib.FieldTheory.Perfect.PerfectRing
-from mathlib.Instances.Parts.Ring use basics, domains, fields, ring_homs
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.Or
+use mathlib.Data.Finset.Defs.Finset
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.FieldTheory.Fixed use AlgEquiv-fintype
+use mathlib.FieldTheory.Galois.Basic.IsGalois
+from mathlib.FieldTheory.IntermediateField.Basic use
+    IntermediateField-module', IntermediateField-module_subtype_mem
+from mathlib.FieldTheory.Minpoly.Basic use minpoly-irreducible, minpoly-ne-zero
+from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd, minpoly-eq_of_Irreducible
+from mathlib.FieldTheory.Normal.Basic use Polynomial-SplittingField-normal
+from mathlib.FieldTheory.Normal.Defs use Normal
+from mathlib.FieldTheory.SplittingField.Construction use
+    Polynomial-IsSplittingField-finite_dimensional_splitting_field,
+    Polynomial-IsSplittingField-splitting_field, Polynomial-SplittingField-algebra,
+    Polynomial-SplittingField-coded, Polynomial-SplittingField-field,
+    Polynomial-SplittingField-is_scalar_tower
+from mathlib.Instances.Parts.CommutativeAlgebra use
+    algebra_homs, algebras, basics, commutative_algebra, domains, equivs, fields, lattices,
+    monoid_homs, naturals, ordered_rings, sets, subalgebras
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+use mathlib.LinearAlgebra.Dimension.Free.Module
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Logic.Function.Iterate.RightInverse
-use mathlib.Logic.Relation.Relation
+use mathlib.Logic.Function.Defs.Bijective
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddEquivClass-to_add_hom_class, AddGroupWithOne-to_add_group,
-    AddMonoid-to_add, AddMonoid-to_zero, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    CommMagma-to_mul, CommMonoid, CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring, DivisionRing, DivisionRing-nnqsmul, DivisionRing-qsmul,
-    DivisionRing-to_inv, DivisionRing-to_ring, Field, Field-to_comm_ring, Int-has_nat_cast,
-    IsDomain-to_no_zero_divisors, IsNilpotent, IsNilpotentᵖ, IsReduced, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulOne-to_one, Nat-add_comm_semigroup, Nat-add_monoid, Nat-has_add, Nat-has_sub, Nat-monoid,
-    NegZeroClass-to_neg, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    Ring-to_add_comm_group, Ring-to_int_cast, RingEquivClass-to_add_equiv_class,
-    RingEquivClass-to_non_unital_ring_hom_class, Semifield-to_comm_semiring,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_nat_cast, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul-to_smul, add-zero,
-    add_assoc, add_comm, add_left_comm, inv-pow, inv-zero, iterate-map-add, iterate-map-mul,
-    iterate-map-neg, iterate-map-one, iterate-map-zero, map-add, map-mul, map-nat_cast, map-neg,
-    map-one, map-zero, mul-add, mul-inv_cancel₀, mul-one, mul-zero, mul_assoc, mul_comm,
-    neg-add_cancel, one-mul, pow-add, pow-mul, pow-succ, pow-zero, zero-add, zero-mul, zero-ne-one,
-    zpow_rec, zsmul_rec, ℕ↑, ℤ↑, ◌→+*◌, ◌≃+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_zero, AlgEquivClass, AlgHomClass-to_ring_hom_class, Algebra,
+    Algebra-id, Algebra-to_module, Algebra-to_smul, CharZero, CommMagma-to_mul,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_semigroup,
+    CommSemiring-to_comm_monoid_with_zero, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field, Field-to_comm_ring, Group,
+    Group-to_division_monoid, InvOneClass-to_one, IsScalarTower, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulAction,
+    MulAction-to_semigroup_action, MulOne-to_one, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    Polynomial-coded, Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-has_sub,
+    Polynomial-no_zero_divisors, Polynomial-semiring, Prod-mul_one_class, Ring-to_add_comm_group,
+    RingHomClass, Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_sub_neg_monoid, algebra_map, dvd-mul_left, dvd-mul_right, mul-eq-zero,
+    mul-ne-zero, mul-smul, mul-zero, one-smul, zero-le-one, zero-mul, 𝐗, ∣◌∣, ◌[X], ◌→*◌, ◌≃ₐ⟨◌⟩◌,
+    𝐂◌
 from mathlib.Prelude.Base use
-    Add, Coded, El, H, Inv, Mere, Mul, Neg, Quot, Quot-coded, Zero, ap, ap₂, dec, enc, eqv, fun_ext,
-    fun_ext⁻, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, law, obtain, obtain₂, out_eq,
-    prf, quot_induction_on, refl, subst, subst⁻¹, suc, sym, unbox, zero, Ω, ℕ, ℕ#, ℤ, ∀₂ᵖ, ∃, ∃ᵖ,
-    ∃₂, ∃₂ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, CoeFun, El, SMul, ap, by_em, dec, fun_ext⁻, in_eq, in_ex, in_refl, law, le_of_eq_of_le,
+    obtain, or_elim, out_eq, out_ex, refl, subst, sym, ℕ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌-◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≭◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fact, Inhabited, LeftInverse, Nat-nat_pow, Nat-preorder, Nontrivial, RightInverse, Surjective,
-    has_pow_nat, le_of_lt, mt, （◌，◌）
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Abel use by_comm_monoid
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-from mathlib.SolverAdapter.Written use as_written
+    Bijective, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    CompleteLattice-to_bounded_order, Decidable, Decidable-coded, Decidable-subsingleton, EquivLike,
+    EquivLike-inv, Fact, Finset, Finset-set_like, Fintype, Fintype-elems, Injective, Injectiveᵖ,
+    MapsTo, Multiset-has_membership, OrderBot-to_bot, OrderTop-to_top,
+    SemilatticeInf-to_partial_order, Set, Surjective, Unique, WithBot-coded, WithBot-preorder,
+    classical, classical_eq, dite, dite-eq_right, diteᶜ, eq-top_iff, le_antisymm, le_of_eq,
+    le_trans, ｛◌｝ˢ
+use mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral
+from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid-to_well_founded
+use mathlib.RingTheory.UniqueFactorizationDomain.Defs.WfDvdMonoid
 from std.Equiv use ◌≃◌
-use std.Logic.Iff
+from std.Logic use ◌≢◌
+mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
+      alg_equiv_class, apply_mul_semiring_action, apply_symm_apply, coded, commutes, equiv_like,
+      ext, ext_iff
+  pub from mathlib.FieldTheory.Fixed.AlgEquiv use fintype
+  pub from mathlib.FieldTheory.Normal.Basic.AlgEquiv use restrict_normal_hom-Surjective
+  pub from mathlib.FieldTheory.Normal.Defs.AlgEquiv use restrict_normal_commutes
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
+      of_bijective, refl, to_alg_hom, trans
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
+      of_injective, of_injective_field, of_left_inverse
+  unfoldable pub from mathlib.FieldTheory.Normal.Defs.AlgEquiv use
+      restrict_normal, restrict_normal_hom
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom, commutes, comp-algebra_map
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-equalizer
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, equalizer
+  unfoldable pub from mathlib.FieldTheory.Normal.Defs.AlgHom use
+      restrict_normal, restrict_normal', restrict_normal_aux
 mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-  pub from mathlib.FieldTheory.Perfect.Injective use frobenius
-  pub from mathlib.Logic.Function.Iterate.Injective use iterate
-mod Int where
-  pub from mathlib.Base.Int.Int use rec
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
-  unfoldable pub from mathlib.Base.Int.Int use computes
-  unfoldable pub from mathlib.Data.Int.Cast.Defs.Int use cast_def
-mod LeftInverse where
-  pub from mathlib.Logic.Function.Basic.LeftInverse use eq
-  pub from mathlib.Logic.Function.Iterate.LeftInverse use iterate
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-one
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use adjoin-finrank
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use adjoin
+mod Irreducible where
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use dvd_symm, ne-zero
+  pub from mathlib.FieldTheory.Separable.Irreducible use separable
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use of_algebra_map-eq
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+mod MonoidHom where
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
+  unfoldable pub from mathlib.Algebra.Group.Prod.MonoidHom use prod
+
+mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive
+  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm
+  unfoldable pub from mathlib.Algebra.Group.Action.End.MulAction use to_perm_hom
+  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use orbit
+
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use intro
+
+mod Multiset where
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Multiset.AddSub.Multiset use mem-add
+  pub from mathlib.Data.Multiset.MapFold.Multiset use mem-map
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel, succ-add
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-pow_self
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-lt
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
 
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-  pub from mathlib.Base.Mere.Prf use «open»
+mod Normal where
+  pub from mathlib.FieldTheory.Normal.Basic.Normal use minpoly-eq_iff_mem-orbit
+  pub from mathlib.FieldTheory.Normal.Defs.Normal use is_integral, splits
 
-mod Quot where
-  pub from mathlib.Base.Lemmas.Quot use induction_on
-  pub from mathlib.Base.Quot.Quot use coded, lift, mk, sound
-  pub from mathlib.Core.Prelude.Quot use lift_on
-  pub from mathlib.Data.Quot.Quot use mk-Surjective
-  pub from mathlib.Logic.Relation.Quot use EqvGen-exact
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval-comp, eval-map-algebra_map
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      nat_degree, nat_degree-C, nat_degree-eq-zero_iff_degree-le-zero,
+      nat_degree-eq_of_degree-eq-some
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-le_of_dvd
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use comp-eq-zero_iff, nat_degree-comp
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      comp, map, map-mul, map-zero, mul-comp
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use nat_degree-map-le
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use
+      degree-map, map-dvd-map', map-ne-zero
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
+      aroots, aroots-mul, mem-root_set, root_set-MapsTo
+  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use
+      Splits, Splitsᵖ, eval-root_of_splits, root_of_splits
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable
+  pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial use SplittingField
+  unfoldable pub from mathlib.Algebra.Polynomial.Roots.Polynomial use root_set
+
+  pub mod IsSplittingField where
+    pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial.IsSplittingField use
+        Splits-iff, lift, splits
+
+  pub mod Splits where
+    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
+        C, X, X-pow, X-sub-C, exists_eval-eq-zero, map, mul, of_dvd, of_nat_degree-le-one, one,
+        roots-map, zero
+
+  pub mod SplittingField where
+    pub from mathlib.FieldTheory.Normal.Basic.Polynomial.SplittingField use normal
+    pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial.SplittingField use
+        adjoin-root_set, lift, splits
 
 mod RingHom where
-  pub from mathlib.Algebra.CharP.Frobenius.RingHom use map-frobenius, map-iterate-frobenius
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, ext, map-one, map-zero
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
 
-pub mod PerfectClosure where
-  pub mod R where
-    pub data Rᴰ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ : ℕ × K → ℕ × K → Type ℓ where
-      introᴰ : (n : ℕ) (x : K) → Rᴰ K p (n, x) (n + 1, ⟦ frobenius K p ⟧ x)
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub from R use Rᴰ
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  unfoldable pub Rᵖ {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → ℕ × K
-      → ℕ × K
-      → Ω
-  Rᵖ K p a b = ⟪ Rᴰ K p a b ⟫
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
 
-  pub mod R where
-    pub «open» {ℓ κ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ {a b : ℕ × K} {Goal : Type κ} ⦃mGoal : Mere Goal⦄
-        → El (Rᵖ K p a b)
-        → (Rᴰ K p a b → Goal)
-        → Goal
-    unfolding Rᵖ
-    «open» = Prf.open
+mod Unique where
+  pub from mathlib.Basic.Unique.Unique use eq_default
 
-  -- `R` is the relation (n, x) ∼ (n + 1, x ^ p) for `n : ℕ` and `x : K`.
-  -- `PerfectClosure K p` is the quotient by this relation.
-  abbrev pub R {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → ℕ × K
-      → ℕ × K
-      → Type 0
-  R K p a b = El (Rᵖ K p a b)
+pub mod Polynomial where
+  -- The Galois group of a polynomial.
+  unfoldable pub Gal {ℓ} : {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (p : F [X]) → Type ℓ
+  Gal {F} p = SplittingField p ≃ₐ⟨ F ⟩ SplittingField p
 
-  pub mod R where
-    pub close {ℓ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ {a b : ℕ × K}
-        → Rᴰ K p a b
-        → R K p a b
-    unfolding Rᵖ
-    close = prf
+  pub mod Gal where
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ where
+      instance unfoldable abbrev pub coded :
+          {fF : Field F} {p : let instance ifF = fF in F [X]} → Coded (Gal ⦃fF = fF⦄ p)
+      unfolding Gal
+      coded {fF} = let instance ifF = fF in AlgEquiv.coded
 
-    pub intro {ℓ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ (n : ℕ) (x : K)
-        → R K p (n, x) (n + 1, ⟦ frobenius K p ⟧ x)
-    unfolding Rᵖ
-    intro n x = prf (introᴰ n x)
+      unfoldable abbrev pub unwrap :
+          {fF : Field F} {p : let instance ifF = fF in F [X]} (x : Gal ⦃fF = fF⦄ p)
+          → let instance ifF = fF in SplittingField p ≃ₐ⟨ F ⟩ SplittingField p
+      unfolding Gal
+      unwrap x = x
 
-    pub rec {ℓ κ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ {motive : (a a' : ℕ × K) → R K p a a' → Type κ}
-        ⦃m_motive : (a a' : ℕ × K) (t : R K p a a') → Mere (motive a a' t)⦄
-        (intro : (n : ℕ) (x : K) → motive (n, x) (n + 1, ⟦ frobenius K p ⟧ x) (R.intro n x))
-        {a b : ℕ × K} (t : R K p a b)
-        → motive a b t
-    unfolding Rᵖ
-    rec {K} {p} {motive} intro {a} {b} t = unbox (
-        Prf.ind
-          (λ (t : Rᴰ K p a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
-            | introᴰ n x ↦ prf (intro n x)
-          ])
-          t)
-
-    pub iff {ℓ} :
-        (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ (a b : ℕ × K)
-        → R K p a b ↔ ∃₂ λ (n : ℕ) (x : K). a ≡ (n, x) × b ≡ (n + 1, ⟦ frobenius K p ⟧ x)
-    iff K p a b =
-        (λ h. dec (
-            rec
-              {motive = λ a b _.
-                El (∃₂ᵖ λ (n : ℕ) (x : K). a ≡ᵖ (n, x) ∧ᵖ b ≡ᵖ (n + 1, ⟦ frobenius K p ⟧ x))}
-              (λ n x. in_ex n (in_ex x (in_and in_refl in_refl))) h),
-          λ h. obtain₂ h λ n x e. rw (e.0, e.1) (intro n x))
-
--- The perfect closure is the smallest extension that makes frobenius surjective.
-unfoldable pub PerfectClosure {ℓ} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-    ⦃chKp : CharP K p⦄
-    → Type ℓ
-PerfectClosure K p = Quot (PerfectClosure.Rᵖ K p)
-
-pub mod PerfectClosure where
-  instance unfoldable abbrev pub coded {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {rK : CommRing K} {p : ℕ} {hp : Fact (Nat.Primeᵖ p)}
-      {chKp : let instance irK = rK in CharP K p}
-      → Coded (PerfectClosure K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄)
-  unfolding PerfectClosure
-  coded {K} {rK} {p} {hp} {chKp} = Quot.coded (Rᵖ K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄)
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    -- `mk K p (n, x)` for `n : ℕ` and `x : K` is an element of `PerfectClosure K p`,
-    -- viewed as `x ^ (p ^ (- n))`. Every element of `PerfectClosure K p` is of this form
-    -- (`PerfectClosure.mk-Surjective`).
-    unfoldable pub mk : (x : ℕ × K) → PerfectClosure K p
-    unfolding PerfectClosure
-    mk x = Quot.mk (Rᵖ K p) x
-
-    pub mk-Surjective : Surjective mk
-    unfolding PerfectClosure mk
-    mk-Surjective = Quot.mk-Surjective
-
-    pub mk-succ-pow : (m : ℕ) (x : K) → mk (m + 1, x ^ p) ≡ mk (m, x)
-    unfolding DFunLike.coe mk frobenius pow_monoid_hom
-    mk-succ-pow m x = sym (Quot.sound (R.intro m x))
-
-  unfoldable abbrev pub unwrap {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {rK : CommRing K} {p : ℕ} {hp : Fact (Nat.Primeᵖ p)}
-      {chKp : let instance irK = rK in CharP K p}
-      (x : PerfectClosure K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄)
-      → Quot (Rᵖ K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄)
-  unfolding PerfectClosure
-  unwrap x = x
-
-  pub quot-mk-eq-mk {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x : ℕ × K)
-      → Quot.mk (Rᵖ K p) x ≡ unwrap (mk K p x)
-  unfolding mk
-  quot-mk-eq-mk K p x = refl
-
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
-    mod _ {κ} {L : Type κ} ⦃cL : Coded L⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ where
-      -- Lift a function `ℕ × K → L` to a function on `PerfectClosure K p`.
-      unfoldable pub lift_on :
-          (x : PerfectClosure K p) (f : ℕ × K → L) (hf : (x y : ℕ × K) → R K p x y → f x ≐ f y) → L
-      unfolding PerfectClosure
-      lift_on x f hf = Quot.lift_on x f hf
-
-      pub lift_on-mk : (f : ℕ × K → L) (hf : (x y : ℕ × K) → R K p x y → f x ≐ f y) (x : ℕ × K)
-          → lift_on (mk K p x) f hf ≡ f x
-      unfolding lift_on mk
-      lift_on-mk f hf x = refl
-
-    pub induction_on {κ} :
-        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chKp : CharP K p⦄ (x : PerfectClosure K p)
-        {q : PerfectClosure K p → Type κ} ⦃mq : (a : PerfectClosure K p) → Mere (q a)⦄
-        (h : (x : ℕ × K) → q (mk K p x))
-        → q x
-    unfolding mk
-    induction_on x {q} h = quot_induction_on {motive = q} x h
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    mul_aux_left : (x1 x2 y : ℕ × K) (H : R K p x1 x2)
-        → mk K p (x1.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x1.1 * (⟦ frobenius K p ⟧ ^⟨ x1.0 ⟩) y.1)
-          ≡ mk K p
-              (x2.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x2.1 * (⟦ frobenius K p ⟧ ^⟨ x2.0 ⟩) y.1)
-    unfolding mk
-    mul_aux_left x1 x2 y H = dec (
-        R.rec
-          {motive = λ a b _. El (
-            mk K p (a.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) a.1 * (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) y.1)
-            ≡ᵖ mk K p
-                (b.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) b.1 * (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) y.1))}
-          (λ n x. in_eq (
-            Quot.sound
-              (R.intro (n + y.0) ((⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x * (⟦ frobenius K p ⟧ ^⟨ n ⟩) y.1))
-            ∙ ap₂ (λ a b. mk K p (a, b)) (sym (Nat.succ-add n y.0))
-                (map-mul (frobenius K p) ((⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x)
-                    ((⟦ frobenius K p ⟧ ^⟨ n ⟩) y.1)
-                  ∙ ap₂ ◌*◌
-                      (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ y.0 x)
-                        ∙ Function.iterate-succ_apply ⟦ frobenius K p ⟧ y.0 x)
-                      (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ n y.1)))))
-          H)
-
-    pub mul_aux_right : (x y1 y2 : ℕ × K) (H : R K p y1 y2)
-        → mk K p (x.0 + y1.0, (⟦ frobenius K p ⟧ ^⟨ y1.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y1.1)
-          ≡ mk K p
-              (x.0 + y2.0, (⟦ frobenius K p ⟧ ^⟨ y2.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y2.1)
-    unfolding mk
-    mul_aux_right x y1 y2 H = out_eq (
-        R.rec
-          {motive = λ a b _. El (
-            mk K p (x.0 + a.0, (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) a.1)
-            ≡ᵖ mk K p
-                (x.0 + b.0, (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) b.1))}
-          (λ n y. in_eq (
-            Quot.sound
-              (R.intro (x.0 + n) ((⟦ frobenius K p ⟧ ^⟨ n ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y))
-            ∙ ap (λ b. mk K p (x.0 + (n + 1), b))
-                (map-mul (frobenius K p) ((⟦ frobenius K p ⟧ ^⟨ n ⟩) x.1)
-                    ((⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y)
-                  ∙ ap₂ ◌*◌ (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ n x.1)) (
-                      sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ x.0 y)
-                      ∙ Function.iterate-succ_apply ⟦ frobenius K p ⟧ x.0 y))))
-          H)
-
-    pub has_mul-mul_wd : El (
-        ∀₂ᵖ λ (a b : ℕ × K).
-          Rᵖ K p a b
-          →ᵖ ◌≡ᵖ◌ {A = PerfectClosure K p → PerfectClosure K p}
-              (λ a'.
-                Quot.lift
-                  (λ y. mk K p (a.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) a.1 * (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) y.1))
-                  (enc (mul_aux_right a))
-                  (unwrap a'))
-              λ a.
-                Quot.lift
-                  (λ y. mk K p (b.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) b.1 * (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) y.1))
-                  (enc (mul_aux_right b))
-                  (unwrap a))
-    unfolding PerfectClosure
-    has_mul-mul_wd = in_all₃ λ x₁ x₂ H. in_eq (
-        fun_ext λ e.
-          quot_induction_on
-            {motive = λ x.
-              Quot.lift
-                (λ y. mk K p (x₁.0 + y.0,
-                  (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x₁.1 * (⟦ frobenius K p ⟧ ^⟨ x₁.0 ⟩) y.1))
-                (enc (mul_aux_right x₁)) x
-              ≡ Quot.lift
-                  (λ y. mk K p (x₂.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x₂.1 * (⟦ frobenius K p ⟧ ^⟨ x₂.0 ⟩) y.1))
-                  (enc (mul_aux_right x₂)) x}
-            e λ y. mul_aux_left x₁ x₂ y H)
-
-  instance abbrev pub has_mul {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Mul (PerfectClosure K p)
-  has_mul K p = record {
-    mul = λ a.
-        Quot.lift
-          (λ x a.
-            Quot.lift
-              (λ y.
-                mk K p
-                  (x.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y.1))
-              (enc (mul_aux_right K p x)) (unwrap a))
-          (has_mul-mul_wd K p) (unwrap a);
-  }
-
-  pub mk-mul-mk {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x y : ℕ × K)
-      → mk K p x * mk K p y
-        ≡ mk K p (x.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x.1 * (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y.1)
-  unfolding mk
-  mk-mul-mk K p x y = refl
-
-  unfoldable abbrev pub wrap {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {rK : CommRing K} {p : ℕ} {hp : Fact (Nat.Primeᵖ p)}
-      {chKp : let instance irK = rK in CharP K p}
-      (x : Quot (Rᵖ K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄))
-      → PerfectClosure K ⦃rK = rK⦄ p ⦃hp = hp⦄ ⦃chKp = chKp⦄
-  unfolding PerfectClosure
-  wrap x = x
-
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    instance abbrev pub wrap-cast : Wrap (PerfectClosure K p)
-    wrap-cast = record { Inner = Quot (PerfectClosure.Rᵖ K p); fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (PerfectClosure K p)
-    unwrap-cast = record { Inner = Quot (PerfectClosure.Rᵖ K p); fn = unwrap }
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    pub comm_monoid-mul_assoc : (e f g : PerfectClosure K p) → e * f * g ≐ e * (f * g)
-    unfolding mk
-    comm_monoid-mul_assoc e f g =
-        let q = Quot.mk (Rᵖ K p) in
-        Quot.induction_on {motive = λ x. x * f * g ≡ᵖ x * (f * g)} e λ (m, a).
-          Quot.induction_on {motive = λ y. q (m, a) * y * g ≡ᵖ q (m, a) * (y * g)} f λ (n, b).
-            Quot.induction_on {motive = λ z. q (m, a) * q (n, b) * z ≡ᵖ q (m, a) * (q (n, b) * z)} g
-              λ (s, c). in_eq (
-                ap q (
-                  simp (add_comm {G = ℕ} _, add_left_comm s m n, iterate-map-mul,
-                    ← Function.iterate-add_apply, mul_assoc {G = K} _)))
-
-    pub comm_monoid-one-mul : (e : PerfectClosure K p) → mk K p (0, 𝟙) * e ≐ e
-    unfolding Nat.iterate mk
-    comm_monoid-one-mul e = in_eq (
-        quot_induction_on {motive = λ x. mk K p (0, 𝟙) * x ≡ x} e λ (n, x').
-          rw
-            let a : （ (（ ℕ# 0 ， 𝟙 {α = K} ）).0 + (（ n ， x' ）).0 ， (⟦ frobenius K
-                        p ⟧ ^⟨ (（ n ， x' ）).0 ⟩)
-                      (（ ℕ# 0 ， 𝟙 {α = K} ）).1
-                    * (⟦ frobenius K p ⟧ ^⟨ (（ ℕ# 0 ， 𝟙 {α = K} ）).0 ⟩) (（ n ， x' ）).1 ）
-                  ≡ (n, x') =
-                simp (zero-add {M = ℕ} _, iterate-map-one, one-mul {M = K} _) in
-              a)
-
-    pub comm_monoid-mul-one : (e : PerfectClosure K p) → e * mk K p (0, 𝟙) ≐ e
-    unfolding Nat.iterate mk
-    comm_monoid-mul-one e = in_eq (
-        quot_induction_on {motive = λ x. x * mk K p (0, 𝟙) ≡ x} e λ (n, x').
-          rw
-            let a : （ (（ n ， x' ）).0 + (（ ℕ# 0 ， 𝟙 {α = K} ）).0 ， (⟦ frobenius K p ⟧ ^⟨ (（ ℕ# 0 ， 𝟙
-                        {α = K} ）).0 ⟩)
-                      (（ n ， x' ）).1
-                    * (⟦ frobenius K p ⟧ ^⟨ (（ n ， x' ）).0 ⟩) (（ ℕ# 0 ， 𝟙 {α = K} ）).1 ）
-                  ≡ (n, x') =
-                simp (add-zero {M = ℕ} _, iterate-map-one, mul-one {M = K} _) in
-              a)
-
-    pub comm_monoid-mul_comm : (e f : PerfectClosure K p) → e * f ≐ f * e
-    unfolding mk
-    comm_monoid-mul_comm e f = Quot.induction_on {motive = λ x. x * f ≡ᵖ f * x} e λ (m, a).
-        Quot.induction_on {motive = λ y. Quot.mk (Rᵖ K p) (m, a) * y ≡ᵖ y * Quot.mk (Rᵖ K p) (m, a)}
-          f λ (n, b). in_eq (rw (add_comm m n, mul_comm ((⟦ frobenius K p ⟧ ^⟨ n ⟩) a)))
-
-  instance abbrev pub comm_monoid {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → CommMonoid (PerfectClosure K p)
-  comm_monoid K p =
-      CommMonoid.of_defaults ⦃oneM = record { one = mk K p (0, 𝟙) }⦄ (comm_monoid-mul_assoc K p)
-        (comm_monoid-one-mul K p) (comm_monoid-mul-one K p) (comm_monoid-mul_comm K p)
-
-  pub one_def {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → 𝟙 ≡ mk K p (0, 𝟙)
-  one_def K p = refl
-
-  instance abbrev pub inhabited {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Inhabited (PerfectClosure K p)
-  inhabited K p = record { default = 𝟙 }
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    add_aux_left : (x1 x2 y : ℕ × K) (H : R K p x1 x2)
-        → mk K p (x1.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x1.1 + (⟦ frobenius K p ⟧ ^⟨ x1.0 ⟩) y.1)
-          ≡ mk K p
-              (x2.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x2.1 + (⟦ frobenius K p ⟧ ^⟨ x2.0 ⟩) y.1)
-    unfolding mk
-    add_aux_left x1 x2 y H = dec (
-        R.rec
-          {motive = λ a b _. El (
-            mk K p (a.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) a.1 + (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) y.1)
-            ≡ᵖ mk K p
-                (b.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) b.1 + (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) y.1))}
-          (λ n x. in_eq (
-            Quot.sound
-              (R.intro (n + y.0) ((⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x + (⟦ frobenius K p ⟧ ^⟨ n ⟩) y.1))
-            ∙ ap₂ (λ a b. mk K p (a, b)) (sym (Nat.succ-add n y.0))
-                (map-add (frobenius K p) ((⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x)
-                    ((⟦ frobenius K p ⟧ ^⟨ n ⟩) y.1)
-                  ∙ ap₂ ◌+◌
-                      (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ y.0 x)
-                        ∙ Function.iterate-succ_apply ⟦ frobenius K p ⟧ y.0 x)
-                      (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ n y.1)))))
-          H)
-
-    pub add_aux_right : (x y1 y2 : ℕ × K) (H : R K p y1 y2)
-        → mk K p (x.0 + y1.0, (⟦ frobenius K p ⟧ ^⟨ y1.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y1.1)
-          ≡ mk K p
-              (x.0 + y2.0, (⟦ frobenius K p ⟧ ^⟨ y2.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y2.1)
-    unfolding mk
-    add_aux_right x y1 y2 H = out_eq (
-        R.rec
-          {motive = λ a b _. El (
-            mk K p (x.0 + a.0, (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) a.1)
-            ≡ᵖ mk K p
-                (x.0 + b.0, (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) b.1))}
-          (λ n y. in_eq (
-            Quot.sound
-              (R.intro (x.0 + n) ((⟦ frobenius K p ⟧ ^⟨ n ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y))
-            ∙ ap (λ b. mk K p (x.0 + (n + 1), b))
-                (map-add (frobenius K p) ((⟦ frobenius K p ⟧ ^⟨ n ⟩) x.1)
-                    ((⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y)
-                  ∙ ap₂ ◌+◌ (sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ n x.1)) (
-                      sym (Function.iterate-succ_apply' ⟦ frobenius K p ⟧ x.0 y)
-                      ∙ Function.iterate-succ_apply ⟦ frobenius K p ⟧ x.0 y))))
-          H)
-
-    pub has_add-add_wd : El (
-        ∀₂ᵖ λ (a b : ℕ × K).
-          Rᵖ K p a b
-          →ᵖ ◌≡ᵖ◌ {A = PerfectClosure K p → PerfectClosure K p}
-              (λ a'.
-                Quot.lift
-                  (λ y. mk K p (a.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) a.1 + (⟦ frobenius K p ⟧ ^⟨ a.0 ⟩) y.1))
-                  (enc (add_aux_right a))
-                  (unwrap a'))
-              λ a.
-                Quot.lift
-                  (λ y. mk K p (b.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) b.1 + (⟦ frobenius K p ⟧ ^⟨ b.0 ⟩) y.1))
-                  (enc (add_aux_right b))
-                  (unwrap a))
-    unfolding PerfectClosure
-    has_add-add_wd = in_all₃ λ x₁ x₂ H. in_eq (
-        fun_ext λ e.
-          quot_induction_on
-            {motive = λ x.
-              Quot.lift
-                (λ y. mk K p (x₁.0 + y.0,
-                  (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x₁.1 + (⟦ frobenius K p ⟧ ^⟨ x₁.0 ⟩) y.1))
-                (enc (add_aux_right x₁)) x
-              ≡ Quot.lift
-                  (λ y. mk K p (x₂.0 + y.0,
-                    (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x₂.1 + (⟦ frobenius K p ⟧ ^⟨ x₂.0 ⟩) y.1))
-                  (enc (add_aux_right x₂)) x}
-            e λ y. add_aux_left x₁ x₂ y H)
-
-  instance abbrev pub has_add {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Add (PerfectClosure K p)
-  has_add K p = record {
-    add = λ a.
-        Quot.lift
-          (λ x a.
-            Quot.lift
-              (λ y.
-                mk K p
-                  (x.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y.1))
-              (enc (add_aux_right K p x)) (unwrap a))
-          (has_add-add_wd K p) (unwrap a);
-  }
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    pub mk-add-mk : (x y : ℕ × K)
-        → mk K p x + mk K p y
-          ≡ mk K p (x.0 + y.0, (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x.1 + (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y.1)
-    unfolding mk
-    mk-add-mk x y = refl
-
-    pub has_neg-neg_wd : (x y : ℕ × K) → R K p x y → mk K p (x.0, - x.1) ≐ mk K p (y.0, - y.1)
-    unfolding mk
-    has_neg-neg_wd x y = λ H.
-        R.rec {motive = λ a b _. El (mk K p (a.0, - a.1) ≡ᵖ mk K p (b.0, - b.1))}
-          (λ n x.
-            in_eq (
-              Quot.sound {r = Rᵖ K p} (rw (← map-neg {H = K} (frobenius K p) x) (R.intro n (- x)))))
-          H
-
-  instance abbrev pub has_neg {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Neg (PerfectClosure K p)
-  has_neg K p = record {
-    neg = λ a. Quot.lift (λ x. mk K p (x.0, - x.1)) (enc (has_neg-neg_wd K p)) (unwrap a);
-  }
-
-  pub neg-mk {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x : ℕ × K)
-      → - mk K p x ≡ mk K p (x.0, - x.1)
-  unfolding mk
-  neg-mk K p x = refl
-
-  instance abbrev pub has_zero {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Zero (PerfectClosure K p)
-  has_zero K p = record { zero = mk K p (0, 𝟘) }
-
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    pub zero_def : 𝟘 ≡ mk K p (0, 𝟘)
-    zero_def = refl
-
-    pub mk-zero : mk K p 𝟘 ≡ 𝟘
-    mk-zero = refl
-
-    pub mk-zero_right : (n : ℕ) → mk K p (n, 𝟘) ≡ 𝟘
-    unfolding mk
-    mk-zero_right n = go n
-      where
-        go : (k : ℕ) → mk K p (k, 𝟘) ≡ 𝟘
-        go zero = refl
-        go (suc k) =
-            sym (Quot.sound (rw (map-zero (frobenius K p)) at (R.intro {K = K} {p = p} k 𝟘))) ∙ go k
-
-  pub mod R where
-    pub sound {ℓ} :
-        (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        ⦃chKp : CharP K p⦄ (m n : ℕ) (x y : K) (H : (⟦ frobenius K p ⟧ ^⟨ m ⟩) x ≡ y)
-        → mk K p (n, x) ≡ mk K p (m + n, y)
-    unfolding Nat.iterate mk
-    sound K p m n x y H = rw (← H) (go m)
-      where
-        go : (k : ℕ) → mk K p (n, x) ≡ mk K p (k + n, (⟦ frobenius K p ⟧ ^⟨ k ⟩) x)
-        go zero = rw (zero-add n) refl
-        go (suc k) =
-            go k
-            ∙ rw (Function.iterate-succ_apply' (DFunLike.coe (frobenius K p)) k x, Nat.succ-add k n)
-                (Quot.sound (intro (k + n) ((⟦ frobenius K p ⟧ ^⟨ k ⟩) x)))
-
-  instance abbrev pub add_comm_group {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → AddCommGroup (PerfectClosure K p)
-  add_comm_group K p = record {
-    to_add_group = record {
-      to_sub_neg_monoid = record {
-        to_add_monoid = record {
-          to_zero = has_zero K p;
-          to_add = has_add K p;
-          add_assoc' =
-              unfold mk in
-              λ e f g.
-                let q = Quot.mk (Rᵖ K p) in
-                Quot.induction_on {motive = λ x. x + f + g ≡ᵖ x + (f + g)} e λ (m, a).
-                  Quot.induction_on {motive = λ y. q (m, a) + y + g ≡ᵖ q (m, a) + (y + g)} f
-                    λ (n, b).
-                      Quot.induction_on
-                        {motive = λ z. q (m, a) + q (n, b) + z ≡ᵖ q (m, a) + (q (n, b) + z)} g
-                        λ (s, c). in_eq (
-                          ap q (
-                            simp (add_assoc {G = ℕ} _, iterate-map-add,
-                              ← Function.iterate-add_apply, add_comm {G = ℕ} _,
-                              add_assoc {G = K} _)));
-          zero_add' =
-              unfold Nat.iterate mk in
-              λ e. in_eq (
-                quot_induction_on {motive = λ x. 𝟘 + x ≡ x} e λ (n, x').
-                  rw
-                    let a : （ (（ ℕ# 0 ， 𝟘 {α = K} ）).0 + (（ n ， x' ）).0 ， (⟦ frobenius K
-                                p ⟧ ^⟨ (（ n ， x' ）).0 ⟩)
-                              (（ ℕ# 0 ， 𝟘 {α = K} ）).1
-                            + (⟦ frobenius K p ⟧ ^⟨ (（ ℕ# 0 ， 𝟘 {α = K} ）).0 ⟩) (（ n ， x' ）).1 ）
-                          ≡ (n, x') =
-                        simp (zero-add {M = ℕ} _, iterate-map-zero, zero-add {M = K} _) in
-                      a);
-          add_zero' =
-              unfold Nat.iterate mk in
-              λ e. in_eq (
-                quot_induction_on {motive = λ x. x + 𝟘 ≡ x} e λ (n, x').
-                  rw
-                    let a : （ (（ n ， x' ）).0 + (（ ℕ# 0 ， 𝟘 {α = K} ）).0 ， (⟦ frobenius K
-                                p ⟧ ^⟨ (（ ℕ# 0 ， 𝟘 {α = K} ）).0 ⟩)
-                              (（ n ， x' ）).1
-                            + (⟦ frobenius K p ⟧ ^⟨ (（ n ， x' ）).0 ⟩) (（ ℕ# 0 ， 𝟘 {α = K} ）).1 ）
-                          ≡ (n, x') =
-                        simp (add-zero {M = ℕ} _, iterate-map-zero, add-zero {M = K} _) in
-                      a);
-          to_nsmul = record { nsmul = nsmul_rec };
-          nsmul_zero' = unfold nsmul_rec in λ _. in_refl;
-          nsmul_succ' = unfold nsmul_rec in λ _ _. in_refl;
-        };
-        to_neg = has_neg K p;
-        to_sub = record { sub = λ a b. a + - b };
-        to_zsmul = record { zsmul = zsmul_rec nsmul_rec };
-        sub_eq_add_neg' = λ _ _. in_refl;
-        zsmul_zero'' = unfold Int.computes nsmul_rec zsmul_rec in λ _. in_refl;
-        zsmul_succ'' = unfold Int.computes nsmul_rec zsmul_rec in λ _ _. in_refl;
-        zsmul_neg'' = unfold Int.computes zsmul_rec in λ _ _. in_refl;
-      };
-      neg_add_cancel' =
-          unfold mk in
-          λ e. in_eq (
-            quot_induction_on {motive = λ x. - x + x ≡ 𝟘} e
-              λ (_, _). simp (iterate-map-neg _, neg-add_cancel _, mk-zero_right));
-    };
-    add_comm' =
-        unfold mk in
-        λ e f. Quot.induction_on {motive = λ x. x + f ≡ᵖ f + x} e λ (m, a).
-          Quot.induction_on
-            {motive = λ y. Quot.mk (Rᵖ K p) (m, a) + y ≡ᵖ y + Quot.mk (Rᵖ K p) (m, a)} f
-            λ (n, b). in_eq (rw (add_comm m n, add_comm ((⟦ frobenius K p ⟧ ^⟨ n ⟩) a)));
-  }
-
-  pub comm_ring-left_distrib {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (e f g : PerfectClosure K p)
-      → e * (f + g) ≐ e * f + e * g
-  unfolding mk
-  comm_ring-left_distrib K p e f g = in_eq (
-      quot_induction_on {motive = λ x. x * (f + g) ≡ x * f + x * g} e λ (m, x').
-        quot_induction_on
-          {motive = λ x. mk K p (m, x') * (x + g) ≡ mk K p (m, x') * x + mk K p (m, x') * g} f
-          λ (n, y).
-            quot_induction_on
-              {motive = λ x.
-                mk K p (m, x') * (mk K p (n, y) + x)
-                ≡ mk K p (m, x') * mk K p (n, y) + mk K p (m, x') * x}
-              g
-              λ (s, z).
-                simp (add_comm _, add_left_comm _, add_comm _)
-                  (R.sound K p m (m + (n + s)) _ _ (
-                    simp (iterate-map-add, ← Function.iterate-add_apply, mul-add {R = K},
-                      iterate-map-mul, add_comm _, add_left_comm _))))
-
-  instance abbrev pub comm_ring {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → CommRing (PerfectClosure K p)
-  comm_ring K p =
-      let instance ich_kp = AddMonoidWithOne.unary {R = PerfectClosure K p} in
-      record {
-        to_ring =
-            let add_group = add_comm_group K p in
-            record {
-              to_semiring = record {
-                to_add_comm_monoid = record {
-                  to_add_monoid = add_group.to_add_monoid;
-                  add_comm' = add_group.add_comm';
-                };
-                to_monoid = record (comm_monoid K p).to_monoid {
-                  to_one = MulOneClass.to_mul_one.to_one;
-                  mul_assoc' = unfold law in (comm_monoid K p).mul_assoc';
-                  one_mul' = unfold law in (comm_monoid K p).one_mul';
-                  mul_one' = unfold law in (comm_monoid K p).mul_one';
-                  npow_zero' = unfold law in (comm_monoid K p).npow_zero';
-                  npow_succ' = unfold law in (comm_monoid K p).npow_succ';
-                };
-                zero_mul' =
-                    unfold Nat.iterate PerfectClosure in
-                    λ a. in_eq (
-                      quot_induction_on {motive = λ x. 𝟘 * x ≡ 𝟘} a λ (m, x').
-                        rw (zero_def, quot-mk-eq-mk K p (m, x'), mk-mul-mk)
-                          (simp (zero-add _, iterate-map-zero, zero-mul _, mk-zero_right)));
-                mul_zero' =
-                    unfold Nat.iterate PerfectClosure in
-                    λ a. in_eq (
-                      out_eq ((comm_monoid K p).mul_comm' a 𝟘)
-                      ∙ quot_induction_on {motive = λ x. 𝟘 * x ≡ 𝟘} a λ (m, x').
-                        rw (zero_def, quot-mk-eq-mk K p (m, x'), mk-mul-mk)
-                          (simp (zero-add _, iterate-map-zero, zero-mul _, mk-zero_right)));
-                left_distrib' = comm_ring-left_distrib K p;
-                right_distrib' =
-                    unfold law in
-                    λ e f g. in_eq (
-                      out_eq ((comm_monoid K p).mul_comm' (e + f) g)
-                      ∙ out_eq (comm_ring-left_distrib K p g e f)
-                      ∙ ap₂ ◌+◌ (out_eq ((comm_monoid K p).mul_comm' g e))
-                          (out_eq ((comm_monoid K p).mul_comm' g f)));
-                to_nat_cast = (AddMonoidWithOne.unary).to_nat_cast;
-                nat_cast_zero' = unfold law in in_eq AddMonoidWithOne.nat_cast-zero;
-                nat_cast_succ' = unfold law in (AddMonoidWithOne.unary).nat_cast_succ';
-              };
-              to_neg = add_group.to_neg;
-              to_sub = add_group.to_sub;
-              to_zsmul = add_group.to_zsmul;
-              sub_eq_add_neg' = add_group.sub_eq_add_neg';
-              zsmul_zero'' = add_group.zsmul_zero'';
-              zsmul_succ'' = add_group.zsmul_succ'';
-              zsmul_neg'' = add_group.zsmul_neg'';
-              neg_add_cancel' = add_group.neg_add_cancel';
-              to_int_cast = record { int_cast = Int.cast_def };
-              int_cast_of_nat' = unfold Int.cast_def Int.computes in λ _. in_refl;
-              int_cast_neg_succ' = unfold Int.cast_def Int.computes in λ _. in_refl;
-            };
-        mul_comm' = unfold law in (comm_monoid K p).mul_comm';
+      instance abbrev pub equiv_like :
+          ⦃fF : Field F⦄ (p : F [X]) → EquivLike (Gal p) (SplittingField p) (SplittingField p)
+      equiv_like p = record {
+        coe' = λ a. EquivLike.coe (unwrap a);
+        inv = λ a. EquivLike-inv (unwrap a);
+        left_inv' = unfold Gal in AlgEquiv.equiv_like.left_inv';
+        right_inv' = unfold Gal in AlgEquiv.equiv_like.right_inv';
+        coe_injective'' = unfold Gal in AlgEquiv.equiv_like.coe_injective'';
       }
 
-  pub mk-eq_iff {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x y : ℕ × K)
-      → mk K p x ≡ mk K p y
-        ↔ ∃ λ (z : ℕ). (⟦ frobenius K p ⟧ ^⟨ y.0 + z ⟩) x.1 ≡ (⟦ frobenius K p ⟧ ^⟨ x.0 + z ⟩) y.1
-  unfolding Nat.iterate mk
-  mk-eq_iff K p x y =
-      (λ H.
-          let H' : Relation.EqvGen (Rᵖ K p) x y = Quot.EqvGen-exact H in
-          Relation.EqvGen.open H' λ d.
-            elim d
-              as (λ x y _. ∃ λ (z : ℕ).
-                (⟦ frobenius K p ⟧ ^⟨ y.0 + z ⟩) x.1 ≡ (⟦ frobenius K p ⟧ ^⟨ x.0 + z ⟩) y.1) [
-                  | Relation.EqvGen.relᴰ _ _ H ↦ R.open H λ d.
-                      elim d
-                        as (λ x y _. ∃ λ (z : ℕ).
-                          (⟦ frobenius K p ⟧ ^⟨ y.0 + z ⟩) x.1
-                          ≡ (⟦ frobenius K p ⟧ ^⟨ x.0 + z ⟩) y.1) [ R.introᴰ _ _ ↦ ∣ (0, refl) ∣₁ ]
-                  | Relation.EqvGen.reflᴰ _ ↦ ∣ (0, refl) ∣₁
-                  | Relation.EqvGen.symmᴰ _ _ (_ → ih) ↦ obtain ih λ w ih. ∣ (w, sym ih) ∣₁
-                  | Relation.EqvGen.transᴰ x y z (_ → ih1) (_ → ih2) ↦ obtain ih1 λ z1 ih1.
-                      obtain ih2 λ z2 ih2. ∣ (z2 + (y.0 + z1),
-                        rw (← add_assoc z.0 z2 (y.0 + z1),
-                            Function.iterate-add_apply ⟦ frobenius K p ⟧ (z.0 + z2) (y.0 + z1) x.1,
-                            ih1, ← Function.iterate-add_apply, add_comm (z.0 + z2) (x.0 + z1),
-                            Function.iterate-add_apply ⟦ frobenius K p ⟧ (x.0 + z1) (z.0 + z2) y.1,
-                            ih2, ← Function.iterate-add_apply)
-                          (simp (add_comm {G = ℕ} _, add_left_comm {G = ℕ} _))) ∣₁
-                ],
-        λ H.
-          let (m, x) = x in
-          let (n, y) = y in
-          obtain H λ z H. rw (R.sound K p (n + z) m x ((⟦ frobenius K p ⟧ ^⟨ n + z ⟩) x) refl,
-            R.sound K p (m + z) n y ((⟦ frobenius K p ⟧ ^⟨ m + z ⟩) y) refl, H, add_assoc n z m,
-            add_comm n (z + m), add_comm z m))
+      instance pub alg_equiv_class :
+          ⦃fF : Field F⦄ (p : F [X]) → AlgEquivClass (Gal p) F (SplittingField p) (SplittingField p)
+      unfolding Gal
+      alg_equiv_class p = AlgEquiv.alg_equiv_class
 
-  pub mk-pow {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x : ℕ × K) (n : ℕ)
-      → mk K p x ^ n ≡ mk K p (x.0, x.1 ^ n)
-  mk-pow K p x zero =
-      rw (pow-zero (mk K p x), pow-zero)
-        ((mk-eq_iff _ _ _ _).1 (
-          ∣ (0,
-            rw (← coe-iterate_frobenius K p (x.0 + 0), ← coe-iterate_frobenius K p (0 + 0),
-              map-one {M = K} (iterate_frobenius K p (x.0 + 0)), map-one)) ∣₁))
-  mk-pow K p x (suc n') =
-      pow-succ (mk K p x) n'
-      ∙ ap (◌* mk K p x) (mk-pow K p x n')
-      ∙ mk-mul-mk K p _ _
-      ∙ (mk-eq_iff K p _ _).1 (
-          ∣ (0,
-            simp (iterate-frobenius {R = K} p) (
-              by_comm_monoid ⦃m = CommRing.to_comm_monoid⦄ (simp as_written (reify vectors))
-                tt)) ∣₁)
+      instance pub ring_hom_class :
+          ⦃fF : Field F⦄ (p : F [X]) → RingHomClass (Gal p) (SplittingField p) (SplittingField p)
+      ring_hom_class p = AlgHomClass-to_ring_hom_class {R = F}
 
-  pub nat_cast {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (n x : ℕ)
-      → ℕ↑ x ≡ mk K p (n, ℕ↑ x)
-  unfolding Nat.iterate mk
-  nat_cast K p zero zero =
-      rw (Nat.cast-zero {R = PerfectClosure K p}, Nat.cast-zero {R = K}) (sym (mk-zero_right K p 0))
-  nat_cast K p zero (suc x) =
-      let h : mk K p (0, ℕ↑ x) + mk K p (0, 𝟙) ≡ mk K p (0, ℕ↑ x + 𝟙) = refl in
-      Nat.cast-succ {R = PerfectClosure K p} x
-      ∙ ap (λ t. t + 𝟙) (nat_cast K p 0 x)
-      ∙ ap (λ t. mk K p (0, ℕ↑ x) + t) (one_def K p)
-      ∙ h
-      ∙ ap (λ t. mk K p (0, t)) (sym (Nat.cast-succ {R = K} x))
-  nat_cast K p (suc n) x =
-      nat_cast K p n x
-      ∙ Quot.sound
-          (rw (map-nat_cast {F = K →+* K} (frobenius K p) x) at (R.intro {K = K} {p = p} n (ℕ↑ x)))
+      unfoldable abbrev pub wrap :
+          {fF : Field F} {p : let instance ifF = fF in F [X]}
+          (x : let instance ifF = fF in SplittingField p ≃ₐ⟨ F ⟩ SplittingField p)
+          → Gal ⦃fF = fF⦄ p
+      unfolding Gal
+      wrap x = x
 
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    pub int_cast : (x : ℤ) → ℤ↑ x ≡ mk K p (0, ℤ↑ x)
-    int_cast x =
-        Int.rec {motive = λ x. ℤ↑ x ≡ mk K p (0, ℤ↑ x)}
-          (λ n. simp Int.cast-nat_cast (nat_cast K p 0 n))
-          (λ n. simp Int.cast-neg_succ (rw (nat_cast K p 0 (n + 1), neg-mk K p))) x
+      pub group-wrap_unwrap : ⦃fF : Field F⦄ (p : F [X]) (a : Gal p) → wrap (unwrap a) ≐ a
+      unfolding Gal
+      group-wrap_unwrap p _ = in_refl
 
-    pub nat_cast-eq_iff : (x y : ℕ) → ℕ↑ {R = PerfectClosure K p} x ≡ ℕ↑ y ↔ ℕ↑ {R = K} x ≡ ℕ↑ y
-    nat_cast-eq_iff x y =
-        (λ H.
-            let H2 : mk K p (0, ℕ↑ x) ≡ mk K p (0, ℕ↑ y) =
-              sym (nat_cast K p 0 x) ∙ H ∙ nat_cast K p 0 y in
-            obtain ((mk-eq_iff K p (0, ℕ↑ x) (0, ℕ↑ y)).0 H2) λ z hz.
-              rw (Function.iterate_fixed {α = K} (map-nat_cast (frobenius K p) x) (0 + z),
-                  Function.iterate_fixed {α = K} (map-nat_cast (frobenius K p) y) (0 + z))
-                at hz,
-          λ H. nat_cast K p 0 x ∙ ap (λ t. mk K p (0, t)) H ∙ sym (nat_cast K p 0 y))
+      pub group-unwrap_wrap :
+          ⦃fF : Field F⦄ (p : F [X]) (b : SplittingField p ≃ₐ⟨ F ⟩ SplittingField p)
+          → unwrap (wrap b) ≐ b
+      unfolding Gal
+      group-unwrap_wrap p _ = in_refl
 
-  instance pub char_p {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → CharP (PerfectClosure K p) p
-  char_p K p = CharP.mk λ x.
-      Iff.trans
-        (subst (λ (x' : PerfectClosure K p). ℕ↑ x ≐ x' ↔ ℕ↑ {R = K} x ≡ 𝟘) Nat.cast-zero
-          (Iff.trans (iff_by (eqv (nat_cast-eq_iff K p x 0)))
-            (subst⁻¹ (λ (x' : K). ℕ↑ x ≡ x' ↔ ℕ↑ x ≡ 𝟘) Nat.cast-zero Iff.rfl)))
-        (CharP.cast-eq-zero_iff K p x)
+      abbrev group-along : ⦃fF : Field F⦄ (p : F [X]) → Group (Gal p)
+      group-along p = Group.along wrap unwrap (group-wrap_unwrap p) (group-unwrap_wrap p)
 
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ where
-    pub frobenius-mk :
-        (x : ℕ × K) → ⟦ frobenius (PerfectClosure K p) p ⟧ (mk K p x) ≡ mk K p (x.0, x.1 ^ p)
-    unfolding DFunLike.coe frobenius pow_monoid_hom
-    frobenius-mk x = mk-pow K p x p
+      instance unfoldable abbrev pub group : ⦃fF : Field F⦄ (p : F [X]) → Group (Gal p)
+      unfolding Gal
+      group p = group-along p
 
-    -- Embedding of `K` into `PerfectClosure K p`
-    unfoldable pub of : K →+* PerfectClosure K p
-    unfolding Nat.iterate mk
-    of = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = λ x. mk K p (0, x); map_one'' = in_refl };
-        map_mul'' = λ _ _. in_refl;
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {p : F [X]} where
+      instance abbrev pub wrap-cast : Wrap (Gal p)
+      wrap-cast = record { Inner = SplittingField p ≃ₐ⟨ F ⟩ SplittingField p; fn = wrap }
+
+      instance abbrev pub unwrap-cast : Unwrap (Gal p)
+      unwrap-cast = record { Inner = SplittingField p ≃ₐ⟨ F ⟩ SplittingField p; fn = unwrap }
+
+  from Gal use
+      coded as Gal-coded, equiv_like as Gal-equiv_like, alg_equiv_class as Gal-alg_equiv_class,
+      ring_hom_class as Gal-ring_hom_class, group as Gal-group
+
+  pub mod SplittingField where
+    instance abbrev pub mul_semiring_action {ℓ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (p : F [X])
+        → MulSemiringAction (Gal p) (SplittingField p)
+    mul_semiring_action p = record {
+      to_distrib_mul_action = record {
+        to_mul_action = record {
+          to_semigroup_action = record {
+            to_smul = record { smul = λ a. Gal.unwrap a •◌ };
+            mul_smul' = unfold Gal in λ x y b. in_eq (mul-smul x y b);
+          };
+          one_smul' = unfold Gal in λ b. in_eq (one-smul (Gal p) b);
+        };
+        smul_zero' =
+            unfold Gal in
+            (MulSemiringAction-to_distrib_mul_action
+              ⦃i = AlgEquiv.apply_mul_semiring_action⦄).smul_zero';
+        smul_add' =
+            unfold Gal in
+            (MulSemiringAction-to_distrib_mul_action
+              ⦃i = AlgEquiv.apply_mul_semiring_action⦄).smul_add';
       };
-      map_zero'' = in_refl;
-      map_add'' = λ _ _. in_refl;
+      smul_one' = unfold Gal in AlgEquiv.apply_mul_semiring_action.smul_one';
+      smul_mul' = unfold Gal in AlgEquiv.apply_mul_semiring_action.smul_mul';
     }
 
-    pub of_apply : (x : K) → ⟦ of ⟧ x ≡ mk K p (0, x)
-    unfolding DFunLike.coe mk of
-    of_apply x = refl
+  from SplittingField use mul_semiring_action as SplittingField-mul_semiring_action
 
-    pub mk-eq_iffᵖ : (x y : ℕ × K)
-        → mk K p x ≡ᵖ mk K p y
-          ≡ ∃ᵖ λ (z : ℕ).
-            (⟦ frobenius K p ⟧ ^⟨ y.0 + z ⟩) x.1 ≡ᵖ (⟦ frobenius K p ⟧ ^⟨ x.0 + z ⟩) y.1
-    mk-eq_iffᵖ x y = eqv (mk-eq_iff K p x y)
+  pub mod Gal where
+    unfoldable abbrev pub fintype-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : α [X]}
+        (x : Finset (SplittingField a ≃ₐ⟨ α ⟩ SplittingField a))
+        → Finset (Gal a)
+    unfolding Gal
+    fintype-cast x = x
 
-  instance pub is_reduced {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → IsReduced (PerfectClosure K p)
-  unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
-  is_reduced K p =
-      let it : (j : ℕ) (w : K) → (⟦ frobenius K p ⟧ ^⟨ j ⟩) w ≡ w ^ (p ^ j) =
-        λ j. fun_ext⁻ (sym (coe-iterate_frobenius K p j)) in
-      let z0 : (j : ℕ) → (⟦ frobenius K p ⟧ ^⟨ j ⟩) 𝟘 ≡ 𝟘 = λ j.
-        fun_ext⁻ (sym (coe-iterate_frobenius K p j)) 𝟘
-        ∙ map-zero {M = K} (iterate_frobenius K p j) in
-      let q0 : (j : ℕ) → 0 + j ≡ j = λ j. omega nat_arith in
-      let H : (z : ℕ × K) → IsNilpotent (mk K p z) → mk K p z ≡ 𝟘 = λ z h.
-        obtain (IsNilpotent.unfold h) λ k hk.
-          let h2 : mk K p z ^ (p ^ k) ≡ 𝟘 =
-            ap (λ n. mk K p z ^ n)
-              (sym (Nat.sub-add_cancel (le_of_lt (Nat.lt-pow_self (Nat.Prime.one-lt Fact.out)))))
-            ∙ pow-add (mk K p z) (p ^ k - k) k
-            ∙ ap (mk K p z ^ (p ^ k - k) *◌) hk
-            ∙ mul-zero _ in
-          obtain ((mk-eq_iff K p (z.0, z.1 ^ (p ^ k)) (0, 𝟘)).0 (sym (mk-pow K p z (p ^ k)) ∙ h2))
-            λ m hm.
-              let a1 : (z.1 ^ (p ^ k)) ^ (p ^ m) ≡ 𝟘 =
-                rw (q0 m) at (sym (it (0 + m) (z.1 ^ (p ^ k))) ∙ hm ∙ z0 (z.0 + m)) in
-              let a2 : z.1 ^ (p ^ (0 + (k + m))) ≡ 𝟘 =
-                rw (q0 (k + m), pow-add p k m, pow-mul z.1 (p ^ k) (p ^ m)) a1 in
-              (mk-eq_iff K p z (0, 𝟘)).1
-                (∣ (k + m, it (0 + (k + m)) z.1 ∙ a2 ∙ sym (z0 (z.0 + (k + m)))) ∣₁) in
-      IsReduced.intro λ x.
-        dec {P = IsNilpotent x → x ≡ 𝟘}
-          (induction_on x {q = λ x. El (IsNilpotentᵖ x →ᵖ x ≡ᵖ 𝟘)} λ z. enc (H z))
+    instance abbrev pub fintype {ℓ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (p : F [X]) → Fintype (Gal p)
+    fintype {F} p = record {
+      elems = fintype-cast Fintype-elems;
+      complete' = unfold Gal in (AlgEquiv.fintype F (SplittingField p)).complete';
+    }
 
-  instance pub perfect_ring {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → PerfectRing (PerfectClosure K p) p
-  unfolding DFunLike.coe lift_on mk frobenius pow_monoid_hom
-  perfect_ring K p =
-      let g : PerfectClosure K p → PerfectClosure K p = λ e.
-        lift_on e (λ x. mk K p (x.0 + 1, x.1))
-          λ a b.
-            R.rec {motive = λ a b _. El (mk K p (a.0 + 1, a.1) ≡ᵖ mk K p (b.0 + 1, b.1))}
-              λ n x. in_eq (Quot.sound (R.intro (n + 1) x)) in
-      PerfectRing.mk (Bijective.iff_has_inverse.1 (
-        ∣ (g,
-          (dec (
-            in_all λ e.
-              induction_on e {q = λ x. El (g (⟦ frobenius (PerfectClosure K p) p ⟧ x) ≡ᵖ x)}
-                λ (n, a). in_eq (rw (frobenius-mk K p (n, a), mk-succ-pow K p n a))),
-          dec (
-            in_all λ e.
-              induction_on e {q = λ x. El (⟦ frobenius (PerfectClosure K p) p ⟧ (g x) ≡ᵖ x)}
-                λ (_, _). in_eq (simp (frobenius-mk, mk-succ-pow))))) ∣₁))
+    instance abbrev pub equiv_like-coe {ℓ} :
+        {F : Type ℓ} {cF : Coded F} {fF : Field F} {p : let instance ifF = fF in F [X]}
+        → CoeFun (Gal ⦃cF = cF⦄ ⦃fF = fF⦄ p)
+    equiv_like-coe {cF} {fF} {p} =
+        let instance ifF = fF in
+        let instance ccF = cF in
+        record {
+          Arrow = SplittingField p → SplittingField p;
+          fn = DFunLike.coe {β = λ _. SplittingField p};
+        }
 
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
-    mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chKp : CharP K p⦄ where
-      pub iterate-frobenius-mk : (n : ℕ) (x : K)
-          → (⟦ frobenius (PerfectClosure K p) p ⟧ ^⟨ n ⟩) (mk K p (n, x)) ≡ ⟦ of K p ⟧ x
-      unfolding DFunLike.coe of
-      iterate-frobenius-mk zero x = refl
-      iterate-frobenius-mk (suc n') x =
-          rw (← iterate-frobenius-mk n' x, frobenius-mk, mk-succ-pow K p n' (（ n' + 1 ， x ）).1)
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+      pub ext :
+          (p : F [X]) {σ τ : Gal p}
+          (h : (x : SplittingField p) → x ∈ root_set p (SplittingField p) → ⟦ σ ⟧ x ≡ ⟦ τ ⟧ x)
+          → σ ≡ τ
+      unfolding AlgEquiv.to_alg_hom AlgHom.equalizer DFunLike.coe Gal Set Set.Subsetᵖ SetLike.coe
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      ext p {σ} {τ} h =
+          let q = AlgHom.equalizer (AlgEquiv.to_alg_hom σ) (AlgEquiv.to_alg_hom τ) in
+          let e = AlgHom.mem-equalizer (AlgEquiv.to_alg_hom σ) (AlgEquiv.to_alg_hom τ) in
+          AlgEquiv.ext λ x. (e x).0 (
+            ((SetLike.ext_iff {p = q}).0
+                (eq-top_iff.1 (
+                  rw (← SplittingField.adjoin-root_set p) (
+                    (Algebra.adjoin-le_iff {S = q}).1
+                      (dec (Set.Subset.fold λ y hy. (e y).1 (h y hy))))))
+                x).1
+              Algebra.mem-top)
 
-      mod _ {κ} (L : Type κ) ⦃cL : Coded L⦄ ⦃sL : CommSemiring L⦄ ⦃chLp : CharP L p⦄
-          ⦃prLp : PerfectRing L p⦄ where
-        pub lift-map-mul'-wd : (f : K →+* L) (x y : ℕ × K)
-            → R K p x y
-            → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1)
-              ≐ (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ y.0 ⟩) (⟦ f ⟧ y.1)
-        unfolding Nat.iterate
-        lift-map-mul'-wd f _ _ a = in_eq (
-            R.open a λ d.
-              elim d
-                as (λ x y _.
-                  (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1)
-                  ≡ (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ y.0 ⟩) (⟦ f ⟧ y.1)) [
-                    | R.introᴰ _ _ ↦
-                        simp (RingHom.map-frobenius, frobenius_equiv_symm_apply_frobenius)
-                  ])
+      pub ext_iff : {p : F [X]} {σ τ : Gal p}
+          → σ ≡ τ ↔ ((x : SplittingField p) → x ∈ root_set p (SplittingField p) → ⟦ σ ⟧ x ≡ ⟦ τ ⟧ x)
+      ext_iff {p} = (λ e x _. ap (λ s. ⟦ s ⟧ x) e, ext p)
 
-        pub lift-map-mul' : (f : K →+* L) (x y : PerfectClosure K p)
-            → lift_on
-                (x * y)
-                (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                (lift-map-mul'-wd f)
-              ≐ lift_on x
-                  (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                  (lift-map-mul'-wd f)
-                * lift_on y
-                    (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                    (lift-map-mul'-wd f)
-        unfolding lift_on mk
-        lift-map-mul' f x y =
-            let l : PerfectClosure K p → L = λ w.
-              lift_on w (λ z. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ z.0 ⟩) (⟦ f ⟧ z.1))
-                (lift-map-mul'-wd f) in
-            induction_on x {q = λ x. El (l (x * y) ≡ᵖ l x * l y)} λ a.
-              induction_on y {q = λ y. El (l (mk K p a * y) ≡ᵖ l (mk K p a) * l y)}
-                λ b. in_eq (ap l (mk-mul-mk K p a b) ∙ E a.0 b.0 a.1 b.1)
-          where
-            H : (k : ℕ) (z : L)
-                → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ k ⟩) ((⟦ frobenius L p ⟧ ^⟨ k ⟩) z)
-                  ≡ z
-            H k z =
-                let hl : LeftInverse (λ w. ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ w)
-                    (λ w. ⟦ frobenius L p ⟧ w) =
-                  in_all λ w. in_eq (frobenius_equiv_symm_apply_frobenius L p w) in
-                LeftInverse.eq {g = Nat.iterate (λ w. ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ w) k}
-                  (LeftInverse.iterate hl k) z
-
-            E : (n m : ℕ) (a b : K)
-                → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ n + m ⟩)
-                    (⟦ f ⟧ ((⟦ frobenius K p ⟧ ^⟨ m ⟩) a * (⟦ frobenius K p ⟧ ^⟨ n ⟩) b))
-                  ≡ (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ n ⟩) (⟦ f ⟧ a)
-                    * (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ m ⟩) (⟦ f ⟧ b)
-            E n m a b = rw (map-mul f, RingHom.map-iterate-frobenius f p a m,
-                RingHom.map-iterate-frobenius f p b n,
-                iterate-map-mul {F = L ≃+* L} (RingEquiv.symm (frobenius_equiv L p)) (n + m),
-                Function.iterate-add_apply (λ w. ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ w) n m
-                  ((⟦ frobenius L p ⟧ ^⟨ m ⟩) (⟦ f ⟧ a)),
-                H m (⟦ f ⟧ a), add_comm n m,
-                Function.iterate-add_apply (λ w. ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ w) m n
-                  ((⟦ frobenius L p ⟧ ^⟨ n ⟩) (⟦ f ⟧ b)),
-                H n (⟦ f ⟧ b))
-
-        pub lift-map-add' : (f : K →+* L) (x y : PerfectClosure K p)
-            → lift_on
-                (x + y)
-                (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                (lift-map-mul'-wd f)
-              ≐ lift_on x
-                  (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                  (lift-map-mul'-wd f)
-                + lift_on y
-                    (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                    (lift-map-mul'-wd f)
-        unfolding Nat.iterate lift_on mk
-        lift-map-add' f x y =
-            let s = ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ in
-            let l : PerfectClosure K p → L =
-              λ u. lift_on u (λ z. (s ^⟨ z.0 ⟩) (⟦ f ⟧ z.1)) (lift-map-mul'-wd f) in
-            induction_on x {q = λ x. El (l (x + y) ≡ᵖ l x + l y)} λ (n, a).
-              induction_on y {q = λ y. El (l (mk K p (n, a) + y) ≡ᵖ l (mk K p (n, a)) + l y)}
-                λ (m, b).
-                  let E : (s ^⟨ n + m ⟩)
-                        (⟦ f ⟧ ((⟦ frobenius K p ⟧ ^⟨ m ⟩) a + (⟦ frobenius K p ⟧ ^⟨ n ⟩) b))
-                      ≡ (s ^⟨ n ⟩) (⟦ f ⟧ a) + (s ^⟨ m ⟩) (⟦ f ⟧ b) =
-                    rw (map-add {M = K} {N = L} f, RingHom.map-iterate-frobenius f p a m,
-                        RingHom.map-iterate-frobenius f p b n,
-                        iterate-map-add {M = L} (RingEquiv.symm (frobenius_equiv L p)) (n + m),
-                        Function.iterate-add_apply s n m ((⟦ frobenius L p ⟧ ^⟨ m ⟩) (⟦ f ⟧ a)),
-                        li m (⟦ f ⟧ a), add_comm n m,
-                        Function.iterate-add_apply s m n ((⟦ frobenius L p ⟧ ^⟨ n ⟩) (⟦ f ⟧ b)),
-                        li n (⟦ f ⟧ b))
-                      refl in
-                  in_eq E
-          where
-            cm : (k : ℕ) (z : L)
-                → (⟦ frobenius L p ⟧ ^⟨ k ⟩) (⟦ frobenius L p ⟧ z)
-                  ≡ ⟦ frobenius L p ⟧ ((⟦ frobenius L p ⟧ ^⟨ k ⟩) z)
-            cm zero z = refl
-            cm (suc k) z = cm k (⟦ frobenius L p ⟧ z)
-
-            li : (k : ℕ) (z : L)
-                → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ k ⟩) ((⟦ frobenius L p ⟧ ^⟨ k ⟩) z)
-                  ≡ z
-            li zero z = refl
-            li (suc k) z =
-                ap (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ k ⟩) (
-                  ap ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ (cm k z)
-                  ∙ frobenius_equiv_symm_apply_frobenius L p ((⟦ frobenius L p ⟧ ^⟨ k ⟩) z))
-                ∙ li k z
-
-        pub lift-right_inv :
-            RightInverse
-              (λ (f : PerfectClosure K p →+* L). RingHom.comp f (of K p))
-              λ f.
-                RingHom-mk
-                  (record {
-                    to_one_hom = record {
-                      to_fun = λ e.
-                          lift_on e
-                            (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                            (lift-map-mul'-wd f);
-                      map_one'' = unfold Nat.iterate lift_on mk in in_eq (RingHom.map-one f);
-                    };
-                    map_mul'' = lift-map-mul' f;
-                  })
-                  (unfold Nat.iterate lift_on mk in in_eq (RingHom.map-zero f))
-                  (lift-map-add' f)
-        unfolding DFunLike.coe PerfectClosure lift_on mk
-        lift-right_inv = in_all λ f. in_eq (RingHom.ext λ e. h2 f e)
-          where
-            go : (f : PerfectClosure K p →+* L) (n : ℕ) (y : K)
-                → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ n ⟩) (⟦ f ⟧ (⟦ of K p ⟧ y))
-                  ≡ ⟦ f ⟧ (mk K p (n, y))
-            go f n y =
-                let hg : RightInverse ⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ⟦ frobenius L p ⟧ =
-                  in_all λ z. in_eq (frobenius_apply_frobenius_equiv_symm L p z) in
-                let a : (⟦ frobenius L p ⟧ ^⟨ n ⟩)
-                      ((⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ n ⟩) (⟦ f ⟧ (⟦ of K p ⟧ y)))
-                    ≡ ⟦ f ⟧ (⟦ of K p ⟧ y) =
-                  out_eq (RightInverse.iterate hg n ⬝ (⟦ f ⟧ (⟦ of K p ⟧ y))) in
-                let b : (⟦ frobenius L p ⟧ ^⟨ n ⟩) (⟦ f ⟧ (mk K p (n, y))) ≡ ⟦ f ⟧ (⟦ of K p ⟧ y) =
-                  sym (RingHom.map-iterate-frobenius f p (mk K p (n, y)) n)
-                  ∙ ap ⟦ f ⟧ (iterate-frobenius-mk n y) in
-                Injective.unfold (Injective.iterate (Injective.frobenius L p) n) _ _ (a ∙ sym b)
-
-            h2 : (f : PerfectClosure K p →+* L) (e : PerfectClosure K p)
-                → lift_on e
-                    (λ x.
-                      (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩)
-                        (⟦ RingHom.comp f (of K p) ⟧ x.1))
-                    (lift-map-mul'-wd (RingHom.comp f (of K p)))
-                  ≡ ⟦ f ⟧ e
-            h2 f e =
-                induction_on e
-                  {q = λ e'.
-                    lift_on e'
-                      (λ x.
-                        (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩)
-                          (⟦ RingHom.comp f (of K p) ⟧ x.1))
-                      (lift-map-mul'-wd (RingHom.comp f (of K p)))
-                    ≡ ⟦ f ⟧ e'}
-                  λ x. go f x.0 x.1
-
-        -- Given a ring `K` of characteristic `p` and a perfect ring `L` of the same characteristic,
-        -- any homomorphism `K →+* L` can be lifted to `PerfectClosure K p`.
-        unfoldable pub lift : (K →+* L) ≃ (PerfectClosure K p →+* L)
-        unfolding DFunLike.coe Nat.iterate lift_on mk of
-        lift =
-            Equiv.mk
-              (λ f. record {
-                to_monoid_hom = record {
-                  to_one_hom = record {
-                    to_fun = λ e.
-                        lift_on e
-                          (λ x. (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1))
-                          λ x y h. R.open h (go f);
-                    map_one'' = unfold Nat.iterate lift_on mk in in_eq (RingHom.map-one f);
-                  };
-                  map_mul'' = lift-map-mul' f;
-                };
-                map_zero'' = unfold Nat.iterate lift_on mk in in_eq (RingHom.map-zero f);
-                map_add'' = lift-map-add' f;
-              })
-              (λ f. RingHom.comp f (of K p)) (in_all λ f. in_eq (RingHom.ext λ x. refl))
-              lift-right_inv
-          where
-            go : (f : K →+* L) {x y : ℕ × K}
-                → Rᴰ K p x y
-                → (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ x.0 ⟩) (⟦ f ⟧ x.1)
-                  ≐ (⟦ RingEquiv.symm (frobenius_equiv L p) ⟧ ^⟨ y.0 ⟩) (⟦ f ⟧ y.1)
-            go f (R.introᴰ n x) = in_eq (
-                rw (Function.iterate-succ_apply, RingHom.map-frobenius f p x,
-                    frobenius_equiv_symm_apply_frobenius)
-                  refl)
-
-    pub eq_iff :
-        ⦃redK : IsReduced K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chKp : CharP K p⦄ (x y : ℕ × K)
-        → mk K p x ≡ mk K p y ↔ (⟦ frobenius K p ⟧ ^⟨ y.0 ⟩) x.1 ≡ (⟦ frobenius K p ⟧ ^⟨ x.0 ⟩) y.1
-    eq_iff p x y =
-        Iff.trans (mk-eq_iff K p x y)
-          (λ h. obtain h λ z H. Injective.unfold (Injective.iterate (frobenius_inj K p) z) _ _ (
-              sym (fun_ext⁻ (Function.iterate-add ⟦ frobenius K p ⟧ z y.0) x.1)
-              ∙ rw (add_comm z y.0) (
-                  H
-                  ∙ rw (add_comm x.0 z)
-                      (fun_ext⁻ (Function.iterate-add ⟦ frobenius K p ⟧ z x.0) y.1))),
-            λ H. ∣ (0, H) ∣₁)
-
-  instance pub nontrivial {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ ⦃redK : IsReduced K⦄ (p : ℕ)
-      ⦃ntK : Nontrivial K⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chKp : CharP K p⦄
-      → Nontrivial (PerfectClosure K p)
-  unfolding Nat.iterate
-  nontrivial K p =
-      let n : 𝟘 ≢ 𝟙 = λ H. zero-ne-one ⦃h = NeZero.one⦄ ((eq_iff K p (0, 𝟘) (0, 𝟙)).0 H) in
-      Nontrivial.mk (in_ex 𝟘 (in_ex 𝟙 (enc n)))
-
-  instance abbrev pub has_inv {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Inv (PerfectClosure K p)
-  has_inv K p = record {
-    inv = λ i.
-        Quot.lift (λ x. wrap (Quot.mk (Rᵖ K p) (x.0, x.1 ⁻¹)))
-          (in_all₃ λ x y H. in_eq (
-            ap wrap (
-              Quot.sound (
-                R.rec {motive = λ a b _. R K p (a.0, a.1 ⁻¹) (b.0, b.1 ⁻¹)}
-                  (λ n x.
-                    subst (λ z. R K p (n, x ⁻¹) (n + 1, z))
-                      (frobenius_def p (x ⁻¹)
-                        ∙ inv-pow x p
-                        ∙ ap (λ z. z ⁻¹) (sym (frobenius_def p x)))
-                      (R.intro n (x ⁻¹)))
-                  H))))
-          (unwrap i);
-  }
-
-  pub mk-inv {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄ (x : ℕ × K)
-      → (mk K p x) ⁻¹ ≡ mk K p (x.0, x.1 ⁻¹)
-  unfolding mk
-  mk-inv K p x = refl
-
-  instance abbrev pub division_ring {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → DivisionRing (PerfectClosure K p)
-  division_ring K p = record {
-    to_ring = (comm_ring K p).to_ring;
-    to_inv = has_inv K p;
-    to_div = record { div = DivInvMonoid.div' };
-    to_zpow = record { zpow = zpow_rec npow_rec };
-    div_eq_mul_inv' = unfold DivInvMonoid.div' in λ a b. in_refl;
-    zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
-    zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
-    zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
-    to_nontrivial = nontrivial K p;
-    to_nn_rat_cast = record {
-      nnrat_cast = NnRat.cast_rec ⦃divK = record { div = DivInvMonoid.div' }⦄;
-    };
-    to_rat_cast = record { rat_cast = Rat.cast_rec ⦃divK = record { div = DivInvMonoid.div' }⦄ };
-    mul_inv_cancel' =
-        unfold Nat.iterate in
-        λ e. induction_on e {q = λ x. x ≢ 𝟘 → x * x ⁻¹ ≐ 𝟙} λ (m, x) H.
-          let F = frobenius K p in
-          in_eq (
-            ap (mk K p (m, x) *◌) (mk-inv K p (m, x))
-            ∙ mk-mul-mk K p (m, x) (m, x ⁻¹)
-            ∙ (eq_iff K p _ (0, 𝟙)).1 (
-                sym (iterate-map-mul F m x (x ⁻¹))
-                ∙ ap (⟦ F ⟧ ^⟨ m ⟩) (
-                    mul-inv_cancel₀
-                      λ h. mt (eq_iff K p (m, x) (0, 𝟘)).1 H (h ∙ sym (iterate-map-zero F m)))
-                ∙ iterate-map-one F m
-                ∙ sym (iterate-map-one F (m + m))));
-    inv_zero' = unfold mk in in_eq (ap (Quot.mk (Rᵖ K p)) (rw inv-zero));
-    nnrat_cast_def' = unfold NnRat.cast_rec in λ q. in_refl;
-    nnqsmul = λ x. NnRat.cast_rec ⦃divK = record { div = DivInvMonoid.div' }⦄ x *◌;
-    nnqsmul_def' = unfold law in λ x y. in_eq refl;
-    rat_cast_def' = unfold Rat.cast_rec in λ q. in_refl;
-    qsmul = λ x. Rat.cast_rec ⦃divK = record { div = DivInvMonoid.div' }⦄ x *◌;
-    qsmul_def' = unfold law in λ x y. in_eq refl;
-  }
-
-  instance abbrev pub field {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → Field (PerfectClosure K p)
-  field K p =
-      let d = division_ring K p in
-      record {
-        to_comm_ring = comm_ring K p;
-        to_inv = d.to_inv;
-        to_div = d.to_div;
-        to_zpow = d.to_zpow;
-        div_eq_mul_inv' = d.div_eq_mul_inv';
-        zpow_zero'' = d.zpow_zero'';
-        zpow_succ'' = d.zpow_succ'';
-        zpow_neg'' = d.zpow_neg'';
-        to_nontrivial' = d.to_nontrivial;
-        to_nn_rat_cast = d.to_nn_rat_cast;
-        to_rat_cast = d.to_rat_cast;
-        mul_inv_cancel' = d.mul_inv_cancel';
-        inv_zero' = d.inv_zero';
-        nnrat_cast_def' = d.nnrat_cast_def';
-        nnqsmul = DivisionRing-nnqsmul;
-        nnqsmul_def' = d.nnqsmul_def';
-        rat_cast_def' = d.rat_cast_def';
-        qsmul = DivisionRing-qsmul;
-        qsmul_def' = d.qsmul_def';
+      -- If `p` splits in `F` then `Gal p` is trivial.
+      abbrev pub unique_gal_of_splits : (p : F [X]) (h : Splits p) → Unique (Gal p)
+      unique_gal_of_splits p h = record {
+        to_inhabited = record { default = 𝟙 };
+        uniq' =
+            unfold Gal Set Set.range ◌∈ᵖ◌ in
+            λ f. in_eq (
+              AlgEquiv.ext λ x.
+                obtain
+                  (out_ex (Algebra.mem-bot.0 (
+                      ((SetLike.ext_iff ⦃i = Subalgebra.set_like⦄).0
+                          ((IsSplittingField.Splits-iff _ _).0 h) x).0
+                        Algebra.mem-top)))
+                  λ y h. rw (← out_eq h, AlgEquiv.commutes f y, AlgEquiv.commutes));
       }
 
-  instance pub perfect_field {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      ⦃chKp : CharP K p⦄
-      → PerfectField (PerfectClosure K p)
-  perfect_field K p = PerfectRing.to_perfect_field _ p
+      instance abbrev pub unique : (p : F [X]) ⦃h : Fact (Splitsᵖ p)⦄ → Unique (Gal p)
+      unique p ⦃h⦄ = unique_gal_of_splits p h.out'
 
-pub from PerfectClosure use
-    wrap-cast as PerfectClosure-wrap-cast, unwrap-cast as PerfectClosure-unwrap-cast
-unfoldable pub from PerfectClosure use coded as PerfectClosure-coded
-pub from PerfectClosure use
-    has_mul as PerfectClosure-has_mul, comm_monoid as PerfectClosure-comm_monoid,
-    inhabited as PerfectClosure-inhabited, has_add as PerfectClosure-has_add,
-    has_neg as PerfectClosure-has_neg, has_zero as PerfectClosure-has_zero,
-    add_comm_group as PerfectClosure-add_comm_group, comm_ring as PerfectClosure-comm_ring,
-    char_p as PerfectClosure-char_p, is_reduced as PerfectClosure-is_reduced,
-    perfect_ring as PerfectClosure-perfect_ring, nontrivial as PerfectClosure-nontrivial,
-    has_inv as PerfectClosure-has_inv, division_ring as PerfectClosure-division_ring,
-    field as PerfectClosure-field, perfect_field as PerfectClosure-perfect_field
+      instance abbrev pub unique_gal_zero : Unique (Gal {F = F} 𝟘)
+      unique_gal_zero = unique_gal_of_splits 𝟘 Splits.zero
+
+      instance abbrev pub unique_gal_one : Unique (Gal {F = F} 𝟙)
+      unique_gal_one = unique_gal_of_splits 𝟙 Splits.one
+
+      instance abbrev pub unique_gal_c : (x : F) → Unique (Gal (𝐂 x))
+      unique_gal_c x = unique_gal_of_splits (𝐂 x) (Splits.C x)
+
+      instance abbrev pub unique_gal_x : Unique (Gal (𝐗 {R = F}))
+      unique_gal_x = unique_gal_of_splits 𝐗 Splits.X
+
+      instance abbrev pub unique_gal_x_sub_c : (x : F) → Unique (Gal (𝐗 - 𝐂 x))
+      unique_gal_x_sub_c x = unique_gal_of_splits (𝐗 - 𝐂 x) (Splits.X-sub-C x)
+
+      instance abbrev pub unique_gal_x_pow : (n : ℕ) → Unique (Gal (𝐗 {R = F} ^ n))
+      unique_gal_x_pow n = unique_gal_of_splits (𝐗 ^ n) (Splits.X-pow n)
+
+      instance abbrev pub algebra_splitting_field {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃h : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          → Algebra (SplittingField p) E
+      algebra_splitting_field p E ⦃h⦄ =
+          RingHom.to_algebra (IsSplittingField.lift (SplittingField p) p h.out').to_ring_hom
+
+      instance pub is_scalar_tower_splitting_field {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃h : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          → IsScalarTower F (SplittingField p) E
+      unfolding DFunLike.coe
+      is_scalar_tower_splitting_field p E =
+          IsScalarTower.of_algebra_map-eq
+            λ x. sym (AlgHom.commutes (IsSplittingField.lift (SplittingField p) p Fact.out) x)
+
+      mod _ {κ} (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        -- Restrict from a superfield automorphism into a member of `Gal p`.
+        unfoldable pub restrict :
+            ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ → (E ≃ₐ⟨ F ⟩ E) →* Gal p
+        unfolding Gal
+        restrict = AlgEquiv.restrict_normal_hom (SplittingField p)
+
+        pub restrict-Surjective :
+            ⦃norFE : Normal F E⦄ ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+            → Surjective ⟦ restrict ⟧
+        unfolding Gal restrict
+        restrict-Surjective = AlgEquiv.restrict_normal_hom-Surjective E
+
+        -- The function taking `Polynomial.root_set p (SplittingField p)` to
+        -- `Polynomial.root_set p E`. This is actually a bijection, see
+        -- `Polynomial.Gal.map_roots-Bijective`.
+        unfoldable pub map_roots : ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+            → ↥ (root_set p (SplittingField p))
+            → ↥ (root_set p E)
+        map_roots a =
+            MapsTo.restrict ⟦ IsScalarTower.to_alg_hom F (SplittingField p) E ⟧
+              (root_set p (SplittingField p)) (root_set p E)
+              (root_set-MapsTo (IsScalarTower.to_alg_hom F (SplittingField p) E)) a
+
+        pub map_roots-Bijective :
+            ⦃h : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ → Bijective map_roots
+        unfolding MapsTo.restrict map_roots root_set Subtype.map ◌∈ᵖ◌
+        map_roots-Bijective =
+            let φ = IsScalarTower.to_alg_hom F (SplittingField p) E in
+            let c = AlgHom.coe-to_ring_hom φ in
+            Bijective.fold
+              (Injective.fold λ a b e. Subtype.ext (
+                  Injective.unfold (RingHom.injective (RingHomClass.to_ring_hom φ)) _ _
+                    (fun_ext⁻ c a.0 ∙ Subtype.ext_iff.0 e ∙ sym (fun_ext⁻ c b.0))),
+                Surjective.fold λ y.
+                  let key =
+                    rw (map-map, AlgHom.comp-algebra_map φ) at
+                      (Splits.roots-map {S = E} (IsSplittingField.splits (SplittingField p) p)
+                        (RingHomClass.to_ring_hom φ)) in
+                  let hy : y.0 ∈ Multiset.to_finset ⦃dα = classical_eq⦄ (aroots p E) = y.1 in
+                  obtain
+                    (Multiset.mem-map.0
+                      (rw key at ((Multiset.mem-to_finset ⦃dα = classical_eq⦄).0 hy)))
+                    λ x hx. ∣ ((x, (Multiset.mem-to_finset ⦃dα = classical_eq⦄).1 hx.0),
+                      Subtype.ext (sym (fun_ext⁻ c x) ∙ hx.1)) ∣₁)
+
+        -- A bijection between `Polynomial.root_set p (SplittingField p)` and
+        -- `Polynomial.root_set p E`. This is an auxilliary definition used to define the
+        -- Galois-equivariant `Polynomial.Gal.roots-Equiv-roots`, but we keep this definition public
+        -- to help prove facts about `Polynomial.Gal.gal_action`.
+        unfoldable pub roots_equiv_roots_aux : ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+            → ↥ (root_set p (SplittingField p)) ≃ ↥ (root_set p E)
+        roots_equiv_roots_aux = Equiv.of_bijective map_roots map_roots-Bijective
+
+      -- A bijection between `Polynomial.root_set p E` and `Polynomial.root_set p E'` when `p`
+      -- splits in both `E` and `E'`. This bijection is Galois-equivariant, see
+      -- `Polynomial.Gal.smul-roots-Equiv-roots`.
+      unfoldable pub roots-Equiv-roots {κ μ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ (E' : Type μ) ⦃cE' : Coded E'⦄ ⦃fE : Field E⦄
+          ⦃fE' : Field E'⦄ ⦃algFE : Algebra F E⦄ ⦃algFE' : Algebra F E'⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          ⦃hFE' : Fact (Splitsᵖ (map (algebra_map F E') p))⦄
+          → ↥ (root_set p E) ≃ ↥ (root_set p E')
+      roots-Equiv-roots p E E' =
+          Equiv.trans (Equiv.symm (roots_equiv_roots_aux p E)) (roots_equiv_roots_aux p E')
+
+      pub gal_action_aux-MapsTo-root_set : (p : F [X]) (ϕ : Gal p)
+          → MapsTo ⟦ ϕ ⟧ (root_set p (SplittingField p)) (root_set p (SplittingField p))
+      unfolding AlgEquiv.to_alg_hom DFunLike.coe Gal
+      gal_action_aux-MapsTo-root_set p ϕ = root_set-MapsTo (AlgEquiv.to_alg_hom ϕ)
+
+      instance abbrev pub gal_action_aux :
+          (p : F [X]) → MulAction (Gal p) (↥ (root_set p (SplittingField p)))
+      gal_action_aux p = record {
+        to_semigroup_action = record {
+          to_smul = record {
+            smul = λ ϕ. MapsTo.restrict ⟦ ϕ ⟧ _ _ (gal_action_aux-MapsTo-root_set p ϕ);
+          };
+          mul_smul' =
+              unfold AlgEquiv.to_alg_hom AlgEquiv.trans DFunLike.coe Equiv.trans MapsTo.restrict
+                MulEquiv.trans Gal RingEquiv.trans Subtype.map in
+              λ _ _ _. in_refl;
+        };
+        one_smul' =
+            unfold AlgEquiv.refl AlgEquiv.to_alg_hom DFunLike.coe Equiv.refl MapsTo.restrict
+              MulEquiv.refl Gal RingEquiv.refl Subtype.map in
+            λ _. in_refl;
+      }
+
+      instance abbrev pub smul {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          → SMul (Gal p) (↥ (root_set p E))
+      smul p E = record {
+        smul =
+            λ ϕ x. ⟦ roots_equiv_roots_aux p E ⟧ (ϕ • ⟦ Equiv.symm (roots_equiv_roots_aux p E) ⟧ x);
+      }
+
+      pub smul_def {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ (ϕ : Gal p) (x : ↥ (root_set p E))
+          → ϕ • x ≡ ⟦ roots_equiv_roots_aux p E ⟧ (ϕ • ⟦ Equiv.symm (roots_equiv_roots_aux p E) ⟧ x)
+      smul_def p E ϕ x = refl
+
+      pub smul-roots-Equiv-roots {κ μ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ (E' : Type μ) ⦃cE' : Coded E'⦄ ⦃fE : Field E⦄
+          ⦃fE' : Field E'⦄ ⦃algFE : Algebra F E⦄ ⦃algFE' : Algebra F E'⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          ⦃hFE' : Fact (Splitsᵖ (map (algebra_map F E') p))⦄ (g : Gal p) (x : ↥ (root_set p E))
+          → g • ⟦ roots-Equiv-roots p E E' ⟧ x ≡ ⟦ roots-Equiv-roots p E E' ⟧ (g • x)
+      unfolding DFunLike.coe Equiv.trans roots-Equiv-roots
+      smul-roots-Equiv-roots p E E' g x =
+          let a = roots_equiv_roots_aux p E in
+          let b = roots_equiv_roots_aux p E' in
+          let y = ⟦ Equiv.symm a ⟧ x in
+          smul_def p E' g (⟦ b ⟧ y)
+          ∙ ap (λ z. ⟦ b ⟧ (g • z)) (Equiv.symm_apply_apply b y)
+          ∙ sym (
+              ap (λ z. ⟦ b ⟧ (⟦ Equiv.symm a ⟧ z)) (smul_def p E g x)
+              ∙ ap (λ z. ⟦ b ⟧ z) (Equiv.symm_apply_apply a (g • y)))
+
+      -- The action of `Gal p` on the roots of `p` in `E`.
+      instance abbrev pub gal_action {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄
+          → MulAction (Gal p) (↥ (root_set p E))
+      gal_action p E = record {
+        to_semigroup_action = record {
+          to_smul = smul p E;
+          mul_smul' =
+              unfold law in
+              λ _ _ _. in_eq (
+                simp (mul-smul ⦃i = MulAction-to_semigroup_action ⦃i = gal_action_aux p⦄⦄ _,
+                  Equiv.symm_apply_apply));
+        };
+        one_smul' =
+            unfold law in
+            λ _.
+              in_eq (simp (one-smul (Gal p) ⦃actMα = gal_action_aux p⦄ _, Equiv.apply_symm_apply));
+      }
+
+      pub gal_action-IsPretransitive {κ} :
+          (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ (hp : Irreducible p)
+          → MulAction.IsPretransitive (Gal p) (↥ (root_set p E))
+      unfolding MapsTo.restrict MulAction.orbit Gal Set Set.range Subtype.map ◌∈ᵖ◌
+      gal_action-IsPretransitive p E hp = MulAction.IsPretransitive.intro λ x y.
+          let e = roots_equiv_roots_aux p E in
+          let hx = minpoly-eq_of_Irreducible hp (mem-root_set.0 (dec (⟦ Equiv.symm e ⟧ x).1)).1 in
+          let hy = minpoly-eq_of_Irreducible hp (mem-root_set.0 (dec (⟦ Equiv.symm e ⟧ y).1)).1 in
+          obtain (out_ex ((Normal.minpoly-eq_iff_mem-orbit (SplittingField p)).0 (sym hy ∙ hx)))
+            λ g hg. ∣ (g, (Equiv.eq_symm_apply _).0 (Subtype.ext (dec hg))) ∣₁
+
+      -- `restrict p E` is compatible with `gal_action p E`.
+      pub restrict-smul {κ} :
+          {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {p : F [X]}
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ (ϕ : E ≃ₐ⟨ F ⟩ E) (x : ↥ (root_set p E))
+          → (⟦ restrict p E ⟧ ϕ • x).0 ≡ ⟦ ϕ ⟧ x.0
+      unfolding AlgEquiv.of_bijective AlgEquiv.of_injective AlgEquiv.of_injective_field
+          AlgEquiv.of_left_inverse AlgEquiv.restrict_normal AlgEquiv.restrict_normal_hom
+          AlgEquiv.to_alg_hom AlgHom.cod_restrict AlgHom.comp AlgHom.restrict_normal
+          AlgHom.restrict_normal' AlgHom.restrict_normal_aux DFunLike.coe Equiv.of_bijective
+          MapsTo.restrict MonoidHom.mk' Gal map_roots restrict roots-Equiv-roots
+          roots_equiv_roots_aux RingEquiv.of_bijective RingHomClass.to_ring_hom Subtype.map
+          AlgEquiv-aut
+      restrict-smul {E} {p} ϕ x =
+          ap (λ z. z.0)
+            (AlgEquiv.apply_symm_apply
+              (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F (SplittingField p) E)) _)
+          ∙ ap (λ z. ⟦ ϕ ⟧ z.0) (Equiv.apply_symm_apply (roots_equiv_roots_aux p E) x)
+
+      mod _ {κ} (p : F [X]) (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+          ⦃hFE : Fact (Splitsᵖ (map (algebra_map F E) p))⦄ where
+        -- `gal_action` as a permutation representation
+        unfoldable pub gal_action_hom : Gal p →* Equiv.Perm (↥ (root_set p E))
+        gal_action_hom = MulAction.to_perm_hom (Gal p) (↥ (root_set p E))
+
+        pub gal_action_hom-restrict : (ϕ : E ≃ₐ⟨ F ⟩ E) (x : ↥ (root_set p E))
+            → (⟦ ⟦ gal_action_hom ⟧ (⟦ restrict p E ⟧ ϕ) ⟧ x).0 ≡ ⟦ ϕ ⟧ x.0
+        unfolding DFunLike.coe MulAction.to_perm MulAction.to_perm_hom gal_action_hom
+        gal_action_hom-restrict ϕ x = restrict-smul ϕ x
+
+        -- `Gal p` embeds as a subgroup of permutations of the roots of `p` in `E`.
+        pub gal_action_hom-Injective : Injective ⟦ gal_action_hom ⟧
+        unfolding AlgEquiv.refl DFunLike.coe Injectiveᵖ MapsTo.restrict MulAction.to_perm
+            MulAction.to_perm_hom Gal gal_action_hom RingEquiv.refl Subtype.map
+        gal_action_hom-Injective = (Injective.iff_map-eq-one gal_action_hom).1 λ φ hφ. ext p λ x hx.
+            let e = roots_equiv_roots_aux p E in
+            let k0 : ⟦ e ⟧ (φ • ⟦ Equiv.symm e ⟧ (⟦ e ⟧ (x, hx))) ≡ ⟦ e ⟧ (x, hx) =
+              Equiv.Perm.ext_iff.0 hφ (⟦ e ⟧ (x, hx)) in
+            let key = rw (Equiv.symm_apply_apply e (x, hx)) at k0 in
+            Subtype.ext_iff.0 (Injective.unfold (Equiv.injective e) _ _ key)
+
+      pub restrict_dvd-Splits-Fact : {p q : F [X]} (hpq : p ∣ q) (hq : q ≢ 𝟘)
+          → Fact (Splitsᵖ (map (algebra_map F (SplittingField q)) p))
+      restrict_dvd-Splits-Fact {q} hpq hq =
+          Fact.mk
+            (Splits.of_dvd (SplittingField.splits q) (map-ne-zero hq) ((map-dvd-map' _).1 hpq))
+
+      -- `restrict`, when both fields are splitting fields of polynomials.
+      unfoldable pub restrict_dvd : {p q : F [X]} (hpq : p ∣ q) → Gal q →* Gal p
+      unfolding Gal
+      restrict_dvd {p} {q} hpq =
+          diteᶜ (q ≡ᵖ 𝟘) (λ _. 𝟙)
+            λ hq. restrict p (SplittingField q) ⦃hFE = restrict_dvd-Splits-Fact hpq (dec hq)⦄
+
+    unfoldable abbrev pub restrict_dvd_def-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a b : α [X]}
+        (x : (SplittingField b ≃ₐ⟨ α ⟩ SplittingField b) →* Gal a)
+        → Gal b →* Gal a
+    unfolding Gal
+    restrict_dvd_def-cast x = x
+
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {p q : F [X]} where
+      pub restrict_dvd_def-fact :
+          (hpq : p ∣ q) (hq : q ≭ 𝟘) → Fact (Splitsᵖ (map (algebra_map F (SplittingField q)) p))
+      restrict_dvd_def-fact hpq hq =
+          Fact.mk (
+            Splits.of_dvd (SplittingField.splits q) (map-ne-zero (dec hq)) ((map-dvd-map' _).1 hpq))
+
+      pub restrict_dvd_def : ⦃dq : Decidable (q ≡ᵖ 𝟘)⦄ (hpq : p ∣ q)
+          → restrict_dvd hpq
+            ≡ restrict_dvd_def-cast (
+                dite
+                  (q ≡ᵖ 𝟘)
+                  (λ _. 𝟙)
+                  λ hq. restrict p (SplittingField q) ⦃hFE = restrict_dvd_def-fact hpq hq⦄)
+      unfolding restrict_dvd
+      restrict_dvd_def ⦃dq⦄ hpq = rw (← Subsingleton.elim classical dq) refl
+
+    pub restrict_dvd-Surjective {ℓ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {p q : F [X]} (hpq : p ∣ q) (hq : q ≢ 𝟘)
+        → Surjective ⟦ restrict_dvd hpq ⟧
+    unfolding Gal
+    restrict_dvd-Surjective {p} {q} hpq hq =
+        let s =
+          restrict-Surjective p (SplittingField q)
+            ⦃hFE = Fact.mk (
+              Splits.of_dvd (SplittingField.splits q) (map-ne-zero hq) ((map-dvd-map' _).1 hpq))⦄ in
+        rw (restrict_dvd_def ⦃dq = Classical.prop_decidable (q ≡ᵖ 𝟘)⦄ hpq,
+            dite-eq_right {h = Classical.prop_decidable (q ≡ᵖ 𝟘)} λ h. hq (out_eq h))
+          s
+
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+      -- The Galois group of a product maps into the product of the Galois groups.
+      unfoldable pub restrict_prod : (p q : F [X]) → Gal (p * q) →* (Gal p × Gal q)
+      restrict_prod p q =
+          MonoidHom.prod (restrict_dvd (dvd-mul_right p q)) (restrict_dvd (dvd-mul_left q p))
+
+      -- `restrict_prod` is actually a subgroup embedding.
+      pub restrict_prod-Injective : (p q : F [X]) → Injective ⟦ restrict_prod p q ⟧
+      unfolding AlgEquiv.restrict_normal_hom DFunLike.coe Equiv.of_bijective Function.prod
+          Injectiveᵖ IsScalarTower.to_alg_hom MapsTo.restrict MonoidHom.mk' MonoidHom.prod Gal
+          map_roots restrict restrict_prod roots_equiv_roots_aux root_set Subtype.map ◌∈ᵖ◌
+          AlgEquiv-aut
+      restrict_prod-Injective p q = Injective.fold λ f g hfg.
+          by_em (p * q ≡ 𝟘)
+            (λ hpq.
+              let u' : Unique (Gal (p * q)) =
+                subst (λ r. Unique (Gal r)) (sym hpq) unique_gal_zero in
+              Unique.eq_default ⦃uqα = u'⦄ f ∙ sym (Unique.eq_default ⦃uqα = u'⦄ g))
+            λ hpq. ext (p * q) λ x hx.
+              let h0 : x ∈ aroots (p * q) (SplittingField (p * q)) =
+                (Multiset.mem-to_finset ⦃dα = classical_eq⦄).0 (Finset.mem-coe.0 hx) in
+              or_elim
+                (Multiset.mem-add.0 (
+                  subst (λ m. x ∈ m)
+                    (aroots-mul {S = SplittingField (◌*◌ ⦃i = Monoid-to_mul⦄ p q)} hpq) h0))
+                (side p (dvd-mul_right p q) hpq f g (ap (λ z. z.0) hfg) x)
+                (side q (dvd-mul_left q p) hpq f g (ap (λ z. z.1) hfg) x)
+        where
+          side :
+              (r : F [X]) (hr : r ∣ p * q) (hpq : p * q ≢ 𝟘) (f g : Gal (p * q))
+              (h1 : ⟦ restrict_dvd hr ⟧ f ≡ ⟦ restrict_dvd hr ⟧ g) (x : SplittingField (p * q))
+              (h : x ∈ aroots r (SplittingField (p * q)))
+              → ⟦ f ⟧ x ≡ ⟦ g ⟧ x
+          side r hr hpq f g h1 x h =
+              let hF : Fact (Splitsᵖ (map (algebra_map F (SplittingField (p * q))) r)) = Fact.mk (
+                Splits.of_dvd (SplittingField.splits (p * q)) (map-ne-zero hpq)
+                  ((map-dvd-map' _).1 hr)) in
+              let instance ihF = hF in
+              let hx' : El (x ∈ᵖ root_set r (SplittingField (p * q))) =
+                Finset.mem-coe.1 ((Multiset.mem-to_finset ⦃dα = classical_eq⦄).1 h) in
+              let y : SplittingField r =
+                (⟦ Equiv.symm (roots_equiv_roots_aux r (SplittingField (p * q))) ⟧ (x, hx')).0 in
+              let key : ⟦ algebra_map (SplittingField r) (SplittingField (p * q)) ⟧ y ≡ x =
+                ap (λ z. z.0)
+                  (Equiv.apply_symm_apply (roots_equiv_roots_aux r (SplittingField (p * q)))
+                    (x, hx')) in
+              let h2 =
+                subst (λ φ. ⟦ φ ⟧ f ≡ ⟦ φ ⟧ g)
+                  (restrict_dvd_def ⦃dq = Classical.prop_decidable _⦄ hr
+                    ∙ ap restrict_dvd_def-cast
+                        (dite-eq_right {h = Classical.prop_decidable _} λ e. hpq (out_eq e)))
+                  h1 in
+              let h3 : ⟦ AlgEquiv.restrict_normal f (SplittingField r) ⟧ y
+                  ≡ ⟦ AlgEquiv.restrict_normal g (SplittingField r) ⟧ y =
+                AlgEquiv.ext_iff.0 h2 y in
+              subst (λ z. ⟦ f ⟧ z ≡ ⟦ g ⟧ z) key
+                (sym (AlgEquiv.restrict_normal_commutes f (SplittingField r) y)
+                  ∙ ap (λ z. ⟦ algebra_map (SplittingField r) (SplittingField (p * q)) ⟧ z) h3
+                  ∙ AlgEquiv.restrict_normal_commutes g (SplittingField r) y)
+
+      pub mul-Splits_in_SplittingField_of_mul :
+          {p₁ q₁ p₂ q₂ : F [X]} (hq₁ : q₁ ≢ 𝟘) (hq₂ : q₂ ≢ 𝟘)
+          (h₁ : Splits (map (algebra_map F (SplittingField q₁)) p₁))
+          (h₂ : Splits (map (algebra_map F (SplittingField q₂)) p₂))
+          → Splits (map (algebra_map F (SplittingField (q₁ * q₂))) (p₁ * p₂))
+      mul-Splits_in_SplittingField_of_mul {p₁} {q₁} {p₂} {q₂} hq₁ hq₂ h₁ h₂ =
+          subst Splits (sym (map-mul (algebra_map F (SplittingField (q₁ * q₂)))))
+            (Splits.mul (side q₁ p₁ (dvd-mul_right q₁ q₂) h₁) (side q₂ p₂ (dvd-mul_left q₂ q₁) h₂))
+        where
+          side :
+              (q r : F [X]) (hd : q ∣ q₁ * q₂)
+              (h : Splits (map (algebra_map F (SplittingField q)) r))
+              → Splits (map (algebra_map F (SplittingField (q₁ * q₂))) r)
+          side q r hd h =
+              let L = SplittingField.lift q (
+                Splits.of_dvd (SplittingField.splits (q₁ * q₂)) (map-ne-zero (mul-ne-zero hq₁ hq₂))
+                  ((map-dvd-map' _).1 hd)) in
+              subst Splits
+                (map-map (algebra_map F (SplittingField q)) (RingHomClass.to_ring_hom L) r
+                  ∙ ap (λ f. map f r) (AlgHom.comp-algebra_map L))
+                (Splits.map h (RingHomClass.to_ring_hom L))
+
+      -- `p` splits in the splitting field of `Polynomial.comp p q`, for `q` non-constant.
+      pub Splits-in_SplittingField_of_comp : (p q : F [X]) (hq : nat_degree q ≢ 0)
+          → Splits (map (algebra_map F (SplittingField (comp p q))) p)
+      Splits-in_SplittingField_of_comp p q hq =
+          WfDvdMonoid.induction_on_Irreducible p (zsp 𝟘 refl)
+            (λ _ hu. Splits.map (IsUnit.splits hu) _)
+            λ a i _ hi ha.
+              by_em (comp i q ≡ 𝟘)
+                (λ h₁.
+                  or_elim (comp-eq-zero_iff.0 h₁) (λ h. zsp (i * a) (ap (◌* a) h ∙ zero-mul a))
+                    λ h. absurd (hq (ap nat_degree h.1 ∙ nat_degree-C _)))
+                λ h₁.
+                  by_em (comp a q ≡ 𝟘)
+                    (λ h₂.
+                      or_elim (comp-eq-zero_iff.0 h₂) (λ h. zsp (i * a) (ap (i *◌) h ∙ mul-zero i))
+                        λ h. absurd (hq (ap nat_degree h.1 ∙ nat_degree-C _)))
+                    λ h₂.
+                      subst (λ s. Splits (map (algebra_map F (SplittingField s)) (i * a)))
+                        (sym (mul-comp i a q))
+                        (mul-Splits_in_SplittingField_of_mul h₁ h₂ (key1 i hi) ha)
+        where
+          zsp : (r : F [X]) → r ≡ 𝟘 → Splits (map (algebra_map F (SplittingField (comp r q))) r)
+          zsp r e =
+              subst (λ s. Splits (map (algebra_map F (SplittingField (comp s q))) s)) (sym e)
+                (subst Splits (sym (map-zero _)) Splits.zero)
+
+          key1 : (r : F [X])
+              → Irreducible r
+              → Splits (map (algebra_map F (SplittingField (comp r q))) r)
+          key1 r hr =
+              let c = comp r q in
+              by_em (nat_degree r ≡ 0)
+                (λ h0.
+                  Splits.of_nat_degree-le-one
+                    (le_trans nat_degree-map-le (le_of_eq_of_le h0 zero-le-one)))
+                λ hr'.
+                  obtain
+                    (Splits.exists_eval-eq-zero (SplittingField.splits c) λ h. hr' (
+                      Or.resolve_right
+                        (mul-eq-zero.0 (
+                          sym nat_degree-comp
+                          ∙ nat_degree-eq_of_degree-eq-some (sym (degree-map c _) ∙ h)))
+                        hq))
+                    λ x hx.
+                      let hN = SplittingField.normal c in
+                      let y = ⟦ aeval {R = F} x ⟧ q in
+                      let I = Normal.is_integral hN y in
+                      Splits.of_dvd (Normal.splits hN y) (map-ne-zero (minpoly-ne-zero I)) (
+                        (map-dvd-map' _).1 (
+                          Irreducible.dvd_symm (minpoly-irreducible I) hr (
+                            minpoly-dvd F y
+                              (sym (aeval-comp x) ∙ sym (eval-map-algebra_map c x) ∙ hx))))
+
+      -- `restrict` for the composition of polynomials.
+      unfoldable pub restrict_comp : (p q : F [X]) (hq : nat_degree q ≢ 0) → Gal (comp p q) →* Gal p
+      unfolding Gal
+      restrict_comp p q hq =
+          restrict p (SplittingField (comp p q))
+            ⦃hFE = Fact.mk (Splits-in_SplittingField_of_comp p q hq)⦄
+
+      pub restrict_comp-Surjective :
+          (p q : F [X]) (hq : nat_degree q ≢ 0) → Surjective ⟦ restrict_comp p q hq ⟧
+      unfolding Gal restrict_comp
+      restrict_comp-Surjective p q hq =
+          restrict-Surjective p (SplittingField (comp p q))
+            ⦃hFE = Fact.mk (Splits-in_SplittingField_of_comp p q hq)⦄
+
+      -- For a separable polynomial, its Galois group has cardinality
+      -- equal to the dimension of its splitting field over `F`.
+      pub card_of_Separable :
+          {p : F [X]} (hp : Separable p) → Nat.card (Gal p) ≡ finrank F (SplittingField p)
+      unfolding Gal
+      card_of_Separable {p} hp =
+          IsGalois.card-aut-eq-finrank F (SplittingField p)
+            ⦃galFE = IsGalois.of_Separable_splitting_Field hp⦄
+
+      pub Prime-degree-dvd-card :
+          ⦃czF : CharZero F⦄ {p : F [X]} (p_irr : Irreducible p) (p_deg : Nat.Prime (nat_degree p))
+          → nat_degree p ∣ Nat.card (Gal p)
+      unfolding ◌∣ᵖ◌
+      Prime-degree-dvd-card {p} p_irr p_deg =
+          rw (card_of_Separable (Irreducible.separable p_irr))
+            let a = root_of_splits (SplittingField.splits p) (
+                rw degree-map λ h.
+                  Nat.Prime.ne-zero p_deg (nat_degree-eq-zero_iff_degree-le-zero.1 (le_of_eq h))) in
+              let i = IsIntegral.of_Finite F a in
+              let d = minpoly-dvd F a (sym (eval-map-algebra_map p a) ∙ eval-root_of_splits _ _) in
+              let s = ↥ IntermediateField.adjoin F ｛ a ｝ˢ in
+              in_ex (finrank s (SplittingField p)) (
+                in_eq (
+                  sym (Module.finrank-mul-finrank F s (SplittingField p))
+                  ∙ ap (◌* finrank s (SplittingField p)) (
+                      IntermediateField.adjoin-finrank i
+                      ∙ le_antisymm (nat_degree-le_of_dvd d (Irreducible.ne-zero p_irr)) (
+                          nat_degree-le_of_dvd
+                            (Irreducible.dvd_symm (minpoly-irreducible i) p_irr d)
+                            (minpoly-ne-zero i)))))
+
+  from Gal use
+      fintype as Gal-fintype, equiv_like-coe as Gal-equiv_like-coe, unique as Gal-unique,
+      unique_gal_zero as Gal-unique_gal_zero, unique_gal_one as Gal-unique_gal_one,
+      unique_gal_c as Gal-unique_gal_c, unique_gal_x as Gal-unique_gal_x,
+      unique_gal_x_sub_c as Gal-unique_gal_x_sub_c, unique_gal_x_pow as Gal-unique_gal_x_pow,
+      algebra_splitting_field as Gal-algebra_splitting_field,
+      is_scalar_tower_splitting_field as Gal-is_scalar_tower_splitting_field,
+      gal_action_aux as Gal-gal_action_aux, smul as Gal-smul, gal_action as Gal-gal_action
+
+pub from Polynomial.Gal use
+    wrap-cast as Polynomial-Gal-wrap-cast, unwrap-cast as Polynomial-Gal-unwrap-cast
+unfoldable pub from Polynomial.Gal use coded as Polynomial-Gal-coded
+pub from Polynomial.Gal use
+    equiv_like as Polynomial-Gal-equiv_like, alg_equiv_class as Polynomial-Gal-alg_equiv_class,
+    ring_hom_class as Polynomial-Gal-ring_hom_class, fintype as Polynomial-Gal-fintype,
+    equiv_like-coe as Polynomial-Gal-equiv_like-coe, unique as Polynomial-Gal-unique,
+    unique_gal_zero as Polynomial-Gal-unique_gal_zero,
+    unique_gal_one as Polynomial-Gal-unique_gal_one, unique_gal_c as Polynomial-Gal-unique_gal_c,
+    unique_gal_x as Polynomial-Gal-unique_gal_x,
+    unique_gal_x_sub_c as Polynomial-Gal-unique_gal_x_sub_c,
+    unique_gal_x_pow as Polynomial-Gal-unique_gal_x_pow,
+    algebra_splitting_field as Polynomial-Gal-algebra_splitting_field,
+    is_scalar_tower_splitting_field as Polynomial-Gal-is_scalar_tower_splitting_field,
+    gal_action_aux as Polynomial-Gal-gal_action_aux, smul as Polynomial-Gal-smul,
+    gal_action as Polynomial-Gal-gal_action
+unfoldable pub from Polynomial.Gal use group as Polynomial-Gal-group
+pub from Polynomial.SplittingField use
+    mul_semiring_action as Polynomial-SplittingField-mul_semiring_action
 
 -- ── rulesets
-pub ruleset simps = (PerfectClosure.lift_on-mk, PerfectClosure.mk-add-mk,
-    PerfectClosure.mk-succ-pow, PerfectClosure.mk-zero_right, PerfectClosure.quot-mk-eq-mk,
-    PerfectClosure.mk-mul-mk, PerfectClosure.mk-inv, PerfectClosure.mk-pow,
-    PerfectClosure.iterate-frobenius-mk, PerfectClosure.neg-mk)
+pub ruleset simps = (Polynomial.Gal.restrict-smul)

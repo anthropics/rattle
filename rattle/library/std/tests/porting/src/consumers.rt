@@ -1,84 +1,129 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Total functions that run iterators to their ends.
+//! Small facts that ported crates rely on.
 
-use std::collections::{HashMap, HashSet};
+pub mod consumers;
 
-const NAMES: [&str; 2] = ["first", "second"];
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::fmt::Formatter;
+use std::path::{AsPath, Path};
+use std::sync::{Barrier, Condvar, Mutex};
 
-#[derive(Clone, Copy)]
-pub struct Section {
-    kind: u32,
-}
+ghost { from Rattle.core.specs.Traits.Clone use IsEquality };
+ghost { from native.List use replicate };
 
-#[total]
-pub fn hashed(name: &str) -> u64 {
-    name.as_bytes().iter().fold(7, |hash, byte| (hash ^ *byte as u64).wrapping_mul(31))
-}
-
-#[total]
-pub fn are_alike(left: &Vec<u8>, right: &Vec<u8>) -> bool {
-    left.iter().zip(right.iter()).all(|(a, b)| *a == *b)
-}
-
-#[total]
-pub fn first_of_kind(sections: &[Section]) -> Option<&Section> {
-    sections.iter().find(|it| it.kind == 1)
-}
-
-#[total]
-pub fn before_zero(bytes: &[u8]) -> Option<&[u8]> {
-    bytes.get(..bytes.iter().position(|byte| *byte == 0)?)
-}
-
-#[total]
-pub fn listed() -> Vec<&'static str> {
-    let mut names = Vec::new();
-    for name in NAMES {
-        names.push(name);
-    }
-    names
-}
-
-#[total]
-pub fn with_main(imports: &mut Vec<u8>, main: Option<u8>)
-    ensures { main ≡ None → imports.new ≡ imports.old }
-{
-    imports.extend(main);
-}
-
-#[total]
-pub fn with_copies<T: Copy>(items: &mut Vec<T>, more: &[T])
+pub fn appended(items: &mut Vec<u8>, more: &[u8])
     ensures { items.new ≡ items.old ++ more.now }
 {
-    items.extend(more);
+    items.extend_from_slice(more)
 }
 
-#[total]
-pub fn with_all<T: Drop>(items: &mut Vec<T>, more: Vec<T>)
-    ensures { items.new ≡ items.old ++ more }
+pub fn appended_by_hand(mut items: Vec<u8>, more: &[u8]) -> Vec<u8>
+    ensures { result ≡ items ++ more.now }
 {
-    items.extend(more);
+    items.extend_from_slice(more);
+    items
 }
 
-#[total]
-pub fn with_small(items: &mut Vec<u8>, more: &[u8]) {
-    items.extend(more.iter().filter(|byte| **byte < 9));
-    items.extend([1, 2]);
-    items.extend(0..3);
+pub fn appended_copies<T: Copy>(items: &mut Vec<T>, more: &[T])
+    ensures { items.new ≡ items.old ++ more.now }
+{
+    items.extend_from_copies(more)
 }
 
-#[total]
-pub fn mixed_keys(keys: &HashSet<u64>) -> u64 {
-    let mut mixed = 0;
-    for key in keys.iter() {
-        mixed ^= *key;
+pub fn filled_with_copies<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
+    ensures { items.new ≡ replicate count item }
+{
+    items.clear();
+    items.resize_with_copies(count, item);
+}
+
+pub fn appended_exactly<T: Clone>(items: &mut Vec<T>, more: &[T])
+    requires { IsEquality T-Clone.is_clone }
+    ensures { items.new ≡ items.old ++ more.now }
+{
+    items.extend_from_slice(more)
+}
+
+pub fn filled_exactly<T: Clone + Drop>(items: &mut Vec<T>, item: T, count: usize)
+    requires { IsEquality T-Clone.is_clone }
+    ensures { items.new ≡ replicate count item }
+{
+    items.clear();
+    items.resize(count, item);
+}
+
+/// `Copy` brings the type's own `Clone`, so this needs the same premise.
+pub fn refilled<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
+    requires { IsEquality T-Clone.is_clone }
+    ensures { items.new ≡ replicate count item }
+{
+    items.clear();
+    items.resize(count, item);
+}
+
+#[derive(Clone, Copy)]
+pub struct Point {
+    pub x: u32,
+    pub y: u32,
+}
+
+pub fn appended_points(items: &mut Vec<Point>, more: &[Point])
+    ensures { items.new ≡ items.old ++ more.now }
+{
+    appended_exactly(items, more)
+}
+
+#[never_panics]
+pub fn padded(bytes: &mut Vec<u8>, count: usize)
+    ensures { bytes.new ≡ bytes.old ++ replicate count 0 }
+{
+    bytes.reserve(count);
+    bytes.resize(bytes.len() + count, 0);
+}
+
+#[never_panics]
+pub fn reserved_len(text: &mut String, more: usize) -> Option<usize> {
+    text.try_reserve(more).ok()?;
+    Some(text.len() + more)
+}
+
+pub fn needs_no_drop<T>() {
+    VecDeque::<T>::with_capacity(4).destroy_empty()
+}
+
+pub fn is_decorated(f: &Formatter<'_>) -> bool
+    ensures { f.now.is_plain ≡ true → result ≡ false }
+{
+    f.alternate() || f.sign_plus() || f.width().is_some() || f.precision().is_some()
+}
+
+pub fn has_no_characters(text: &str) -> bool
+    ensures { result ≡ true → text.now ≡ [] }
+{
+    text.chars().next().is_none()
+}
+
+pub fn first_width(bytes: &[u8]) -> usize
+    ensures { result ≤ length bytes.now }
+{
+    match std::str::first_char(bytes) {
+        Ok(first) => first.len_utf8(),
+        Err(_) => 0,
     }
-    mixed
 }
 
-#[total]
-pub fn has_zero(map: &HashMap<u8, u8>) -> bool {
-    map.keys().any(|key| *key == 0) || map.values().any(|value| *value == 0) || map.iter().any(|it| *it.0 == *it.1)
+pub fn through_a_path(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ bytes.now }
+{
+    Path::new(OsStr::from_bytes(bytes)).to_path()
+}
+
+#[never_panics]
+pub fn waits(mutex: &Mutex<bool>, changed: &Condvar, barrier: &Barrier) {
+    let guard = changed.wait(mutex.lock());
+    changed.wait_while(guard, |is_ready| !*is_ready);
+    barrier.wait();
 }

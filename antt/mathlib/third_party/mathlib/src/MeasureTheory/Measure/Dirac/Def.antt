@@ -1,157 +1,337 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2024 Kalle Kytölä. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Kalle Kytölä
 -- Modified by Anthropic, 2026-12-13
 --
--- # Dirac measure
+-- # Dirac deltas as probability measures and embedding of a space into probability measures on it
 --
--- In this file we define the Dirac measure `Measure.dirac a`
--- and prove some basic facts about it.
+-- ## Main definitions
+-- * `dirac_proba`: The Dirac delta mass at a point as a probability measure.
+--
+-- ## Main results
+-- * `IsEmbedding.dirac_proba`: If `X` is a completely regular T0 space with its Borel sigma
+--   algebra, then the mapping that takes a point `x : X` to the delta-measure `dirac_proba x` is an
+--   embedding
+--   `X ↪ ProbabilityMeasure X`.
+--
+-- ## Tags
+-- probability measure, Dirac delta, embedding
 
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Basic.EnnReal.Basic use EnnReal
-use mathlib.Basic.EnnReal.Basic.EnnReal
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Order.Sub.Basic use tsub_self
+from mathlib.Algebra.Order.Sub.Defs use tsub-zero
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-has_one, Real-has_zero
-use mathlib.Core.Prelude.Or
-from mathlib.Instances.Parts.Ring use basics, extended_reals, orders, semirings, sets
-from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    MeasurableSet, MeasurableSingletonClass, MeasurableSpace, MeasurableSpace-coded,
-    MeasurableSpace-complete_lattice, MeasurableSpace-has_le, measurable_set-singleton
-from mathlib.MeasureTheory.MeasurableSpace.Instances use PUnit-measurable_space
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    MeasureSpace, measure-to_measurable, to_measurable
-from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
-from mathlib.MeasureTheory.Measure.OuterMeasure use le-to_measure_apply, to_measure_apply
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Subtype
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Instances.Parts.Measure use
+    basics, extended_real_line, lattices, measures, metric_spaces, order_topologies, real_line, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable
+from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-dirac'
+use mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace
+use mathlib.MeasureTheory.Measure as Up
+from mathlib.MeasureTheory.Measure.Dirac.Basic use dirac-eq-dirac_iff
+from mathlib.MeasureTheory.Measure.ProbabilityMeasure use
+    ProbabilityMeasure, ProbabilityMeasure-coded, ProbabilityMeasure-topological_space
+use mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure-encodes
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.Frequently
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, Pi-has_one, is_bot_zero_class, ne-zero_of_eq-one,
-    nonpos_iff_eq-zero, zero-ne-one
+    AddCommMonoidWithOne-to_add_monoid_with_one, CommSemiring-to_semiring,
+    IsOrderedRing-to_zero_le_one_class, MulZeroOneClass-to_mul_one_class, Pi-has_one,
+    Semiring-to_add_comm_monoid, mul_zero_one_class_of_semiring, one-mul, zero-lt-one
+from mathlib.Prelude.Analysis use EnnReal-comm_semiring, ℝ, ℝ≥0, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El, PUnit, by_em, is_false, or_inl, or_inr, refl, sym, ⊥ᵖ, 𝟘, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌,
-    ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, ap, dec, decode, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_exists, logic, obtain, out_eq,
+    refl, ↔_mp, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Set, ite-eq_left, ite-eq_right,
-    le-top, le_antisymm, ◌ᶜ, ｛◌｝ˢ
-from std.Logic use ◌≢◌
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, univ
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use measure-univ-ne-zero
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-mod OuterMeasure where
-  pub from mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure use to_measure
-  pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use dirac-caratheodory
-  unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use dirac
-mod PUnit where
-  pub from mathlib.Core.Prelude.PUnit use unit
-  pub from mathlib.MeasureTheory.MeasurableSpace.Instances.PUnit use measurable_space
+    Equiv-equiv_like-coe, Injective, SemilatticeInf-to_partial_order, Set, id, le_trans,
+    lt_self_iff_false, not-and, not-not, not-notᵖ, not_exists, not_forall, ◌∘◌
+from mathlib.Prelude.Measure use
+    Measurable, MeasurableSet, MeasurableSingletonClass, MeasurableSpace, NnReal-borel_space,
+    OpensMeasurableSpace, separates_points_of_opens_measurable_space_of_t0_space
+from mathlib.Prelude.Topology use
+    Continuous, ContinuousAtᵖ, Eventuallyᵖ, Filter, Filter-has_membership, Ioi-mem-nhds, IsClosed,
+    IsEmbedding, NnReal-continuous_sub, Subtype-topological_space, T0Space, Tendsto, Tendstoᵖ,
+    TopologicalSpace, dist, interior, interior-mem-nhds, interior-subset, mem_of_mem-nhds, ∃ᶠ, 𝓝◌
+use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.Topology.Bornology.BoundedOperation use NnReal-bounded_sub
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from mathlib.Topology.ContinuousMap.Bounded.Basic use
+    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe,
+    BoundedContinuousFunction-has_one, BoundedContinuousFunction-has_sub, ◌→ᵇ◌
+use mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith
+use mathlib.Topology.Separation.Basic.ContinuousAt
+from mathlib.Topology.Separation.CompletelyRegular use
+    CompletelyRegularSpace, CompletelyRegularSpace-regular_space
+from mathlib.Topology.Separation.Regular use
+    T25Space-t2_space, T3Space-t25_space, t3_space_of_regular_space
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+pub mod CompletelyRegularSpace where
+  pub from mathlib.Topology.Separation.CompletelyRegular.CompletelyRegularSpace use
+      completely_regular
+pub mod Continuous where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk, Subtype-val
+  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, iff_ContinuousAt
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.Continuous use Real-to_nn_real
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
+  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use Continuous-coe
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use not-Frequently
+  pub from mathlib.Order.Filter.Tendsto.Filter use not-Tendsto_iff_exists_Frequently-not_mem
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use comp
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl
+  pub from mathlib.Topology.Closure.IsOpen use interior
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use dirac-is_probability_measure
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use
+      dirac, dirac_apply, dirac_apply', dirac_apply_of_mem
+mod Real where
+  pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real, to_nn_real-one, to_nn_real-zero
+  pub from mathlib.Topology.MetricSpace.Lipschitz.Real use LipschitzWith-to_nn_real
+  pub from mathlib.Topology.MetricSpace.Pseudo.Real.Real use dist-le_of_mem-Icc_01
+
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator_of_mem, indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-compl_comm
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-range, mem-range_self, range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
 
-pub mod Measure where
-  -- The dirac measure.
-  unfoldable pub dirac {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → α → Measure α
-  dirac a =
-      OuterMeasure.to_measure (OuterMeasure.dirac a) (simp OuterMeasure.dirac-caratheodory le-top)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-  instance abbrev pub measure_space_punit {ℓ} : MeasureSpace (PUnit {ℓ})
-  measure_space_punit = record {
-    to_measurable_space = PUnit.measurable_space;
-    volume = dirac PUnit.unit;
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, map'_iff
+  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng
+
+pub mod CompletelyRegularSpace where
+  pub exists_bcnn {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃crX : CompletelyRegularSpace X⦄
+      {K : Set X} (K_closed : IsClosed K) {x : X} (x_notin_K : x ∉ K)
+      → ∃ λ (f : X →ᵇ ℝ≥0). ⟦ f ⟧ x ≡ 𝟙 × ((y : X) → y ∈ K → ⟦ f ⟧ y ≡ 𝟘)
+  unfolding BoundedContinuousFunction.const BoundedContinuousFunction.mk_of_bound
+      ContinuousMap.const DFunLike.coe
+  exists_bcnn {X} {K} K_closed {x} x_notin_K =
+      obtain (completely_regular x K K_closed x_notin_K) λ g (c, (z, o)).
+        let b : (x y : X) → dist (Real.to_nn_real (g x).0) (Real.to_nn_real (g y).0) ≤ 𝟙 = λ x y.
+          le_trans (LipschitzWith.dist-le-mul Real.LipschitzWith-to_nn_real (g x).0 (g y).0) (
+            simp (NnReal.coe-one, one-mul {M = ℝ} _)
+              (Real.dist-le_of_mem-Icc_01 (g x).1 (g y).1)) in
+        let g' =
+          BoundedContinuousFunction.mk_of_bound
+            (record {
+              to_fun = λ x. Real.to_nn_real (g x).0;
+              continuous_to_fun' =
+                  Continuous.comp Continuous.Real-to_nn_real (Continuous.Subtype-val c);
+            })
+            𝟙 b in
+        let e : (y : X) → ⟦ 𝟙 - g' ⟧ y ≡ 𝟙 - Real.to_nn_real (g y).0 = λ y. refl in
+        ∣ (𝟙 - g',
+          (e x
+            ∙ ap (λ t. 𝟙 - Real.to_nn_real t.0) z
+            ∙ ap (λ t. 𝟙 - t) Real.to_nn_real-zero
+            ∙ tsub-zero {α = ℝ≥0} _,
+          λ y h.
+            e y
+            ∙ ap (λ t. 𝟙 - Real.to_nn_real t.0) (EqOn.unfold o y h)
+            ∙ ap (λ t. 𝟙 - t) Real.to_nn_real-one
+            ∙ tsub_self {α = ℝ≥0} _)) ∣₁
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ where
+  -- The Dirac delta mass at a point `x : X` as a `ProbabilityMeasure`.
+  unfoldable pub dirac_proba : (x : X) → ProbabilityMeasure X
+  unfolding ProbabilityMeasure
+  dirac_proba x = (Measure.dirac x, enc (Measure.dirac-is_probability_measure {x = x}))
+
+  pub dirac_proba-to_measure_apply' : (x : X) {A : Set X} (A_mble : MeasurableSet A)
+      → ⟦ ProbabilityMeasure.to_measure (dirac_proba x) ⟧ A ≡ Set.indicator A 𝟙 x
+  unfolding ProbabilityMeasure.to_measure dirac_proba
+  dirac_proba-to_measure_apply' x A_mble = Measure.dirac_apply' x A_mble
+
+  pub dirac_proba-to_measure_apply_of_mem :
+      {x : X} {A : Set X} (x_in_A : x ∈ A) → ⟦ ProbabilityMeasure.to_measure (dirac_proba x) ⟧ A ≡ 𝟙
+  unfolding ProbabilityMeasure.to_measure dirac_proba
+  dirac_proba-to_measure_apply_of_mem x_in_A = Measure.dirac_apply_of_mem x_in_A
+
+  pub dirac_proba-to_measure_apply : ⦃msX' : MeasurableSingletonClass X⦄ (x : X) (A : Set X)
+      → ⟦ ProbabilityMeasure.to_measure (dirac_proba x) ⟧ A ≡ Set.indicator A 𝟙 x
+  unfolding ProbabilityMeasure.to_measure dirac_proba
+  dirac_proba-to_measure_apply x A = Measure.dirac_apply x A
+
+  pub not-Tendsto-dirac_proba_of_not-Tendsto :
+      ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ ⦃crX : CompletelyRegularSpace X⦄
+      {x : X} (L : Filter X) (h : ¬ Tendsto id L (𝓝 x))
+      → ¬ Tendsto dirac_proba L (𝓝 (dirac_proba x))
+  unfolding Eventuallyᵖ Filter.map ProbabilityMeasure.to_measure Set Tendstoᵖ dirac_proba ◌∈ᵖ◌ ◌≤ᵖ◌
+  not-Tendsto-dirac_proba_of_not-Tendsto {x} L h =
+      obtain {P = λ U. U ∈ 𝓝 x × ∃ᶠ L (◌∉ᵖ U)}
+        (Contrapose.contrapose₂ (simp (not_exists, not-and, Filter.not-Frequently, not-notᵖ) enc) h)
+        λ (U : Set X) (n, hU).
+          let i : interior U ∈ 𝓝 x = interior-mem-nhds.1 n in
+          obtain
+            (CompletelyRegularSpace.exists_bcnn (IsOpen.IsClosed-compl IsOpen.interior) {x = x}
+              (simp (Set.mem-compl_iff, not-not) (mem_of_mem-nhds {s = interior U} i)))
+            λ (f : X →ᵇ ℝ≥0) (e, v). simp ProbabilityMeasure.Tendsto-iff_forall_lintegral-Tendsto (
+              not_forall.1 (
+                ∣ (f,
+                  simp
+                    (lintegral-dirac' _ (
+                        Measurable.coe-NnReal-EnnReal_iff.1 (Continuous.measurable
+                          (BoundedContinuousFunction.continuous f))),
+                      e)
+                    ((Filter.not-Tendsto_iff_exists_Frequently-not_mem {l₂ = 𝓝 ↑ℝ≥0∞ 𝟙}).1 (
+                      ∣ (Set.Ioi 𝟘, (Ioi-mem-nhds (zero-lt-one ⦃h = NeZero.char_zero_one⦄),
+                        Frequently.mp hU (
+                          Eventually.of_forall {f = L} λ y. in_all λ m.
+                            rw
+                              (v y
+                                (Set.Subset.unfold (Set.compl-subset-compl.1 interior-subset) y m))
+                              (simp (Set.mem-Ioi, lt_self_iff_false _, decode, logic)
+                                tt)))) ∣₁))) ∣₁))
+
+  -- An inverse function to `dirac_proba` (only really an inverse under hypotheses that
+  -- guarantee injectivity of `dirac_proba`).
+  unfoldable pub dirac_proba_inverse : ↥ (Set.range dirac_proba) → X
+  dirac_proba_inverse a = Exists.choose (enc (↔_mp Set.mem-range a.1))
+
+  pub dirac_proba-dirac_proba_inverse :
+      (μ : ↥ (Set.range dirac_proba)) → dirac_proba (dirac_proba_inverse μ) ≡ μ.0
+  unfolding dirac_proba_inverse
+  dirac_proba-dirac_proba_inverse μ = out_eq (
+      Exists.choose_spec {p = λ y. dirac_proba y ≡ᵖ μ.0}
+        (in_exists (∥∥₁_map (Set.mem-range.0 (dec μ.1)) λ (y, e). (y, in_eq e))))
+
+pub mod Injective where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ where
+    -- The assignment `λ x. dirac_proba x` is injective if all singletons are measurable.
+    pub dirac_proba :
+        ⦃spX : MeasurableSpace.SeparatesPoints X⦄ → Injective λ (x : X). Up.DiracProba.dirac_proba x
+    unfolding ProbabilityMeasure.to_measure Up.DiracProba.dirac_proba
+    dirac_proba = Injective.fold λ x y e. dirac-eq-dirac_iff.0 (ap ProbabilityMeasure.to_measure e)
+
+pub mod Continuous where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ where
+    -- The assignment `λ x. dirac_proba x` is continuous `X → ProbabilityMeasure X`.
+    pub dirac_proba : ⦃tX : TopologicalSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄
+        → Continuous λ (x : X). Up.DiracProba.dirac_proba x
+    unfolding ContinuousAtᵖ ProbabilityMeasure.to_measure Up.DiracProba.dirac_proba
+    dirac_proba = Continuous.iff_ContinuousAt.1 λ x.
+        ProbabilityMeasure.Tendsto-iff_forall_lintegral-Tendsto.1 λ f.
+          let hf : Measurable (λ ω. EnnReal.of_nn_real (⟦ f ⟧ ω)) =
+            Measurable.coe-NnReal-EnnReal_iff.1 (Continuous.measurable
+              (BoundedContinuousFunction.continuous f)) in
+          simp (lintegral-dirac' _ hf) (
+            Continuous.continuous_at
+              (Continuous.comp EnnReal.Continuous-coe (BoundedContinuousFunction.continuous f)))
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    ⦃omX : OpensMeasurableSpace X⦄ ⦃t0X : T0Space X⦄ where
+  pub dirac_proba_inverse-eq :
+      {x : X} {μ : ↥ (Set.range (dirac_proba {X = X}))} (h : μ.0 ≡ dirac_proba x)
+      → dirac_proba_inverse μ ≡ x
+  dirac_proba_inverse-eq {x} {μ} h =
+      Injective.unfold Injective.dirac_proba _ x (dirac_proba-dirac_proba_inverse μ ∙ h)
+
+  -- In a T0 topological space `X`, the assignment `λ x. dirac_proba x` is a bijection to its
+  -- range in `ProbabilityMeasure X`.
+  unfoldable pub dirac_proba_equiv : X ≃ ↥ (Set.range (dirac_proba {X = X}))
+  dirac_proba_equiv =
+      Equiv.mk (λ x. (dirac_proba x, Set.mem-range_self x)) dirac_proba_inverse
+        (in_all λ _. in_eq (dirac_proba_inverse-eq refl))
+        (in_all λ _. in_eq (Subtype.ext (simp dirac_proba-dirac_proba_inverse)))
+
+  -- The composition of `Equiv.symm dirac_proba_equiv` and `dirac_proba` is the subtype inclusion.
+  pub dirac_proba-comp-dirac_proba_equiv_symm_eq-val :
+      dirac_proba ∘ ⟦ Equiv.symm dirac_proba_equiv ⟧ ≡ λ μ. μ.0
+  unfolding DFunLike.coe dirac_proba_equiv
+  dirac_proba-comp-dirac_proba_equiv_symm_eq-val = fun_ext dirac_proba-dirac_proba_inverse
+
+pub mod Tendsto where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃omX : OpensMeasurableSpace X⦄ where
+    pub dirac_proba_iff_Tendsto : ⦃crX : CompletelyRegularSpace X⦄ {x : X} (L : Filter X)
+        → Tendsto dirac_proba L (𝓝 (dirac_proba x)) ↔ Tendsto id L (𝓝 x)
+    unfolding ContinuousAtᵖ
+    dirac_proba_iff_Tendsto L = (Contrapose.contrapose₁ (not-Tendsto-dirac_proba_of_not-Tendsto L),
+        comp (Continuous.continuous_at Continuous.dirac_proba))
+
+    pub dirac_proba_equiv_symm_iff_Tendsto :
+        ⦃t0X : T0Space X⦄ ⦃crX : CompletelyRegularSpace X⦄ {μ : ↥ (Set.range (dirac_proba {X = X}))}
+        (F : Filter (↥ (Set.range (dirac_proba {X = X}))))
+        → Tendsto
+            ⟦ Equiv.symm (dirac_proba_equiv {X = X}) ⟧
+            F
+            (𝓝 (⟦ Equiv.symm (dirac_proba_equiv {X = X}) ⟧ μ))
+          ↔ Tendsto id F (𝓝 μ)
+    dirac_proba_equiv_symm_iff_Tendsto {μ} F = Iff.trans (Iff.symm map'_iff) (
+        Iff.trans (Iff.symm (dirac_proba_iff_Tendsto _)) (
+          Iff.trans map'_iff (
+            rw (fun_ext⁻ dirac_proba-comp-dirac_proba_equiv_symm_eq-val μ,
+                dirac_proba-comp-dirac_proba_equiv_symm_eq-val)
+              (Iff.symm Subtype-rng))))
+
+pub mod Continuous where
+  -- In a T0 topological space, `dirac_proba_equiv` is continuous.
+  pub dirac_proba_equiv {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃omX : OpensMeasurableSpace X⦄ ⦃t0X : T0Space X⦄
+      → Continuous ⟦ Up.DiracProba.dirac_proba_equiv {X = X} ⟧
+  unfolding DFunLike.coe Up.DiracProba.dirac_proba_equiv
+  dirac_proba_equiv = Continuous.Subtype-mk dirac_proba Set.mem-range_self
+
+  -- In a completely regular T0 topological space, the inverse of `dirac_proba_equiv` is continuous.
+  pub dirac_proba_equiv_symm {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃omX : OpensMeasurableSpace X⦄ ⦃t0X : T0Space X⦄ ⦃crX : CompletelyRegularSpace X⦄
+      → Continuous ⟦ Equiv.symm (Up.DiracProba.dirac_proba_equiv {X = X}) ⟧
+  unfolding DFunLike.coe Filter.map Set Tendstoᵖ Up.DiracProba.dirac_proba_equiv ◌∈ᵖ◌ ◌≤ᵖ◌
+  dirac_proba_equiv_symm {X} =
+      let instance icrX = t3_space_of_regular_space {X = X} in
+      iff_ContinuousAt.1 λ μ.
+        ContinuousAt.of_Tendsto-nhds
+          ((Tendsto.dirac_proba_equiv_symm_iff_Tendsto (𝓝 μ)).1 (in_all₂ λ _ mem_nhds. mem_nhds))
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+    ⦃omX : OpensMeasurableSpace X⦄ ⦃t0X : T0Space X⦄ ⦃crX : CompletelyRegularSpace X⦄ where
+  -- In a completely regular T0 topological space `X`, `dirac_proba_equiv` is a homeomorphism to
+  -- its image in `ProbabilityMeasure X`.
+  unfoldable pub dirac_proba_homeomorph : X ≃ₜ ↥ (Set.range (dirac_proba {X = X}))
+  dirac_proba_homeomorph = record {
+    to_equiv = dirac_proba_equiv;
+    continuous_to_fun' = unfold DFunLike.coe in Continuous.dirac_proba_equiv;
+    continuous_inv_fun' = unfold DFunLike.coe in Continuous.dirac_proba_equiv_symm;
   }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
-    pub le-dirac_apply : {s : Set α} {a : α} → Set.indicator s 𝟙 a ≤ ⟦ dirac a ⟧ s
-    unfolding DFunLike.coe dirac OuterMeasure.dirac
-    le-dirac_apply = search le-to_measure_apply
-
-    pub dirac_apply' :
-        {s : Set α} (a : α) (hs : MeasurableSet s) → ⟦ dirac a ⟧ s ≡ Set.indicator s 𝟙 a
-    unfolding DFunLike.coe dirac OuterMeasure.dirac Set.indicator
-    dirac_apply' a hs =
-        to_measure_apply (OuterMeasure.dirac a) (simp OuterMeasure.dirac-caratheodory le-top) hs
-
-    pub dirac_apply_eq-zero-or-one : {s : Set α} {a : α} → ⟦ dirac a ⟧ s ≡ 𝟘 ∨₁ ⟦ dirac a ⟧ s ≡ 𝟙
-    unfolding Set.indicator
-    dirac_apply_eq-zero-or-one {s} {a} =
-        let t = to_measurable (dirac a) s in
-        let e : ⟦ dirac a ⟧ s ≡ Set.indicator t 𝟙 a =
-          sym (measure-to_measurable s)
-          ∙ dirac_apply' a (MeasurableSet.to_measurable (dirac a) s) in
-        by_em (El (a ∈ᵖ t)) (λ h. or_inr (e ∙ ite-eq_left h {e = 𝟘}))
-          λ n. or_inl (e ∙ ite-eq_right n {t = 𝟙 {α = α → EnnReal} a})
-
-    pub dirac_apply_ne-zero_iff_eq-one : {s : Set α} {a : α} → ⟦ dirac a ⟧ s ≢ 𝟘 ↔ ⟦ dirac a ⟧ s ≡ 𝟙
-    dirac_apply_ne-zero_iff_eq-one =
-        (Or.resolve_left dirac_apply_eq-zero-or-one, ne-zero_of_eq-one ⦃h' = NeZero.char_zero_one⦄)
-
-    pub dirac_apply_ne-one_iff_eq-zero : {s : Set α} {a : α} → ⟦ dirac a ⟧ s ≢ 𝟙 ↔ ⟦ dirac a ⟧ s ≡ 𝟘
-    dirac_apply_ne-one_iff_eq-zero = (Or.resolve_right dirac_apply_eq-zero-or-one,
-        λ h. rw h (zero-ne-one ⦃h = NeZero.char_zero_one⦄))
-
-    pub dirac_apply_of_mem : {s : Set α} {a : α} (h : a ∈ s) → ⟦ dirac a ⟧ s ≡ 𝟙
-    dirac_apply_of_mem {s} {a} h =
-        let ione : Set.indicator Set.univ 𝟙 a ≡ 𝟙 =
-          Set.indicator_of_mem (Set.mem-univ a) 𝟙 ∙ Pi.one_apply {M = λ _. EnnReal} a in
-        let is : Set.indicator s 𝟙 a ≡ 𝟙 =
-          Set.indicator_of_mem h 𝟙 ∙ Pi.one_apply {M = λ _. EnnReal} a in
-        le_antisymm
-          (rw (← ione)
-            (rw (← dirac_apply' a MeasurableSet.univ) (measure_mono (Set.subset-univ s))))
-          (rw (← is) le-dirac_apply)
-
-    pub dirac-real_apply_of_mem : {s : Set α} {a : α} (h : a ∈ s) → real (dirac a) s ≡ 𝟙
-    unfolding real
-    dirac-real_apply_of_mem h = rw (dirac_apply_of_mem h, EnnReal.to_real-one)
-
-    pub dirac_apply : ⦃msα' : MeasurableSingletonClass α⦄ (a : α) (s : Set α)
-        → ⟦ dirac a ⟧ s ≡ Set.indicator s 𝟙 a
-    dirac_apply a s =
-        by_em (a ∈ s)
-          (λ h.
-            rw (dirac_apply_of_mem h, Set.indicator_of_mem h, Pi.one_apply {M = λ _. EnnReal} a))
-          λ n.
-            let nn : a ∉ ｛ a ｝ˢ ᶜ =
-              λ mm. (Set.mem-compl_iff ｛ a ｝ˢ a).0 mm (Set.mem-singleton_iff.1 refl) in
-            let z : ⟦ dirac a ⟧ (｛ a ｝ˢ ᶜ) ≡ 𝟘 =
-              rw (dirac_apply' a (MeasurableSet.compl (measurable_set-singleton a)),
-                Set.indicator_of_not_mem {M = EnnReal} nn 𝟙) in
-            rw (Set.indicator_of_not_mem {M = EnnReal} n) (
-              nonpos_iff_eq-zero.0 (
-                rw z at (
-                  measure_mono {μ = dirac a} (
-                    Set.subset-compl_comm.1 (Set.singleton-subset_iff.1
-                      ((Set.mem-compl_iff s a).1 n))))))
-
-    pub dirac-real_apply : ⦃msα' : MeasurableSingletonClass α⦄ (a : α) (s : Set α)
-        → real (dirac a) s ≡ Set.indicator s 𝟙 a
-    unfolding real Set.indicator
-    dirac-real_apply a s = rw (dirac_apply a s) (
-        by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h, EnnReal.to_real-one))
-          λ n. rw (ite-eq_right n, ite-eq_right n, EnnReal.to_real-zero))
-
-    pub dirac-ne-zero : {a : α} → dirac a ≢ 𝟘
-    dirac-ne-zero {a} =
-        measure-univ-ne-zero.0
-          λ z. zero-ne-one ⦃h = NeZero.char_zero_one⦄ (sym z ∙ dirac_apply_of_mem (Set.mem-univ a))
-
-    pub dirac-ne-zeroᵖ : {a : α} → dirac a ≡ᵖ 𝟘 ≡ ⊥ᵖ
-    dirac-ne-zeroᵖ {a} = is_false (dirac-ne-zero {a = a})
-
-pub from Measure use measure_space_punit as Measure-measure_space_punit
+pub mod IsEmbedding where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃omX : OpensMeasurableSpace X⦄ ⦃t0X : T0Space X⦄ ⦃crX : CompletelyRegularSpace X⦄ where
+    -- If `X` is a completely regular T0 space with its Borel sigma algebra, then the mapping
+    -- that takes a point `x : X` to the delta-measure `dirac_proba x` is an embedding
+    -- `X → ProbabilityMeasure X`.
+    pub dirac_proba : IsEmbedding λ (x : X). Up.DiracProba.dirac_proba x
+    unfolding DFunLike.coe dirac_proba_equiv dirac_proba_homeomorph
+    dirac_proba =
+        IsEmbedding.comp IsEmbedding.subtype_val (Homeomorph.is_embedding dirac_proba_homeomorph)
 
 -- ── rulesets
-pub ruleset simps = (Measure.dirac_apply', Measure.dirac_apply_ne-zero_iff_eq-one,
-    Measure.dirac_apply_of_mem, Measure.dirac_apply, Measure.dirac-real_apply,
-    Measure.dirac-real_apply_of_mem, Measure.dirac-ne-zero, Measure.dirac-ne-zeroᵖ,
-    Measure.dirac_apply_ne-one_iff_eq-zero)
+pub ruleset simps = (dirac_proba-dirac_proba_inverse, dirac_proba-to_measure_apply',
+    dirac_proba-to_measure_apply, dirac_proba-to_measure_apply_of_mem)

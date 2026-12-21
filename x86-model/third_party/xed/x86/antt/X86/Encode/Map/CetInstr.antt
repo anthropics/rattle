@@ -19,34 +19,63 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of control-flow enforcement.
+-- Forms for enclaves, trusted launch, memory encryption and wrapped keys.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Config.Feature.{cetSs}
-use X86.Decode.Head.MandatoryPrefix.{np, p66, pF3}
-use X86.Decode.Line.When.{digit, has, mandatory, memory, modrm, register}
-use X86.Encode.Field.{mem, opSize32or64, regGpr, rmGpr}
-use X86.Encode.Form.{Form, op, withApx}
-use X86.Init.{List, [], ◌∷◌}
-use X86.Syntax.System.{CetInstr}
-use X86.Syntax.System.CetInstr.{
-  clrssbsy, endbr32, endbr64, incssp, rdssp, rstorssp, saveprevssp, setssbsy, wrss, wruss,
+use X86.Config.Feature
+use X86.Config.Feature.{hypervisor, sgx, smx, vmx}
+use X86.Decode.Head.MandatoryPrefix.{np, p66, pF2, pF3}
+use X86.Decode.Line.{When}
+use X86.Decode.Line.When.{amd, digit, has, mandatory, memory, modrm, only64, register}
+use X86.Encode.Field.{addressSize, anyMemory, anyRegister, dataSeg, needing, vecReg, vecRm}
+use X86.Encode.Form.{Form, op}
+use X86.Encode.Operands.{Need, Operands}
+use X86.Init.{List, Nat, [], ◌++◌, ◌∷◌}
+use X86.Syntax.System.{Confidential}
+use X86.Syntax.System.Confidential.{
+  encls, enclu, getsec, keyLocker, pbndkb, pconfig, pvalidate, snp, tdcall,
 }
+use X86.Syntax.System.KeyLockerOp.{
+  aesdec128kl, aesdec256kl, aesdecwide128kl, aesdecwide256kl, aesenc128kl, aesenc256kl,
+  aesencwide128kl, aesencwide256kl, encodekey128, encodekey256, loadiwkey,
+}
+use X86.Syntax.System.SnpOp.{psmash, rmpadjust, rmpquery, rmpread, rmpupdate}
 
-unfoldable pub cetForms : CetInstr → List Form
-cetForms endbr32 = op 0x0F1E [ mandatory pF3, modrm 0xFB ] []
-cetForms endbr64 = op 0x0F1E [ mandatory pF3, modrm 0xFA ] []
-cetForms (rdssp sz dst) =
-    op 0x0F1E [ mandatory pF3, register, digit 1 ] [ opSize32or64 sz, rmGpr dst ]
-cetForms (incssp sz count) =
-    op 0x0FAE [ mandatory pF3, register, digit 5, has cetSs ] [ opSize32or64 sz, rmGpr count ]
-cetForms (rstorssp token) = op 0x0F01 [ mandatory pF3, memory, digit 5, has cetSs ] [ mem token ]
-cetForms saveprevssp = op 0x0F01 [ mandatory pF3, modrm 0xEA, has cetSs ] []
-cetForms (wrss sz dst src) =
-    withApx 0x0F38F6 0x0466 [ mandatory np, memory, has cetSs ]
-      [ opSize32or64 sz, mem dst, regGpr src ]
-cetForms (wruss sz dst src) =
-    withApx 0x0F38F5 0x0465 [ mandatory p66, memory, has cetSs ]
-      [ opSize32or64 sz, mem dst, regGpr src ]
-cetForms setssbsy = op 0x0F01 [ mandatory pF3, modrm 0xE8, has cetSs ] []
-cetForms (clrssbsy token) = op 0x0FAE [ mandatory pF3, memory, digit 6, has cetSs ] [ mem token ]
+unfoldable pub keyLockerOp : (code : Nat) (conditions : List When) → List Operands → List Form
+keyLockerOp code conditions = op code (mandatory pF3 ∷ has Feature.keyLocker ∷ conditions)
+
+unfoldable pub confidentialForms : Confidential → List Form
+confidentialForms encls = op 0x0F01 [ mandatory np, modrm 0xCF, has sgx ] []
+confidentialForms enclu = op 0x0F01 [ mandatory np, modrm 0xD7, has sgx ] []
+confidentialForms getsec = op 0x0F37 [ mandatory np, has smx ] []
+confidentialForms pconfig = op 0x0F01 [ mandatory np, modrm 0xC5, has Feature.pconfig ] []
+confidentialForms pbndkb = op 0x0F01 [ only64, mandatory np, modrm 0xC7, has Feature.pbndkb ] []
+confidentialForms tdcall =  -- Under a hypervisor Intel may reject it.
+    op 0x0F01 [ mandatory p66, modrm 0xCC, has vmx ] [ needing (Need.fails (has hypervisor)) ]
+    ++ op 0x0F01 [ mandatory p66, modrm 0xCC, has vmx ] [ needing (Need.holds amd) ]
+confidentialForms (snp rmpadjust) =
+    op 0x0F01 [ only64, mandatory pF3, modrm 0xFE, has Feature.snp ] []
+confidentialForms (snp rmpquery) =
+    op 0x0F01 [ only64, mandatory pF3, modrm 0xFD, has Feature.rmpquery ] []
+confidentialForms (snp rmpread) =
+    op 0x0F01 [ only64, mandatory pF2, modrm 0xFD, has Feature.rmpread ] []
+confidentialForms (snp rmpupdate) = op 0x0F01 [ mandatory pF2, modrm 0xFE, has Feature.snp ] []
+confidentialForms (snp psmash) = op 0x0F01 [ only64, mandatory pF3, modrm 0xFF, has Feature.snp ] []
+confidentialForms (pvalidate s asz) =
+    op 0x0F01 [ mandatory pF2, modrm 0xFF, has Feature.snp ] [ dataSeg s, addressSize asz ]
+confidentialForms (keyLocker (loadiwkey first second)) =
+    keyLockerOp 0x0F38DC [ register ] [ vecReg first, vecRm second ]
+confidentialForms (keyLocker encodekey128) = keyLockerOp 0x0F38FA [ register ] [ anyRegister ]
+confidentialForms (keyLocker encodekey256) = keyLockerOp 0x0F38FB [ register ] [ anyRegister ]
+confidentialForms (keyLocker aesenc128kl) = keyLockerOp 0x0F38DC [ memory ] [ anyMemory ]
+confidentialForms (keyLocker aesdec128kl) = keyLockerOp 0x0F38DD [ memory ] [ anyMemory ]
+confidentialForms (keyLocker aesenc256kl) = keyLockerOp 0x0F38DE [ memory ] [ anyMemory ]
+confidentialForms (keyLocker aesdec256kl) = keyLockerOp 0x0F38DF [ memory ] [ anyMemory ]
+confidentialForms (keyLocker aesencwide128kl) =
+    keyLockerOp 0x0F38D8 [ memory, digit 0 ] [ anyMemory ]
+confidentialForms (keyLocker aesdecwide128kl) =
+    keyLockerOp 0x0F38D8 [ memory, digit 1 ] [ anyMemory ]
+confidentialForms (keyLocker aesencwide256kl) =
+    keyLockerOp 0x0F38D8 [ memory, digit 2 ] [ anyMemory ]
+confidentialForms (keyLocker aesdecwide256kl) =
+    keyLockerOp 0x0F38D8 [ memory, digit 3 ] [ anyMemory ]

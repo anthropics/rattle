@@ -1,137 +1,173 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2022 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Support of an element under an action
+-- # Complements to pretransitive actions
 --
--- Given an action of a group `G` on a type `α`, we say that a set `s : Set α` supports an element
--- `a : α` if, for all `g` that fix `s` pointwise, `g` fixes `a`.
+-- When `f : X →ₑ⟨ φ ⟩ Y` is an equivariant map with respect to a map
+-- of monoids φ: M → N,
 --
--- This is crucial in Fourier-Motzkin constructions.
+-- - `MulAction.IsPretransitive.of_Surjective-map` shows that
+--   the action of `N` on `Y` is pretransitive
+--   if that of `M` on `X`  is pretransitive.
+--
+-- - `MulAction.IsPretransitive.congr` shows that when
+--   `φ` is surjective, the action of `N` on `Y` is pretransitive
+--   iff that of `M` on `X`  is pretransitive.
+--
+-- Given `MulAction G X` where `G` is a group,
+-- - `MulAction.IsPretransitive.iff_base a` shows that `MulAction.IsPretransitive G X` iff every
+--   element is translated from `a`
+--
+-- - `MulAction.IsPretransitive.iff_orbit-eq-univ a` shows that `MulAction.IsPretransitive G X` iff
+--   `MulAction.orbit G a` is full.
 
-from mathlib.Algebra.Group.Action.Basic use smul_left_cancel_iff, vadd_left_cancel_iff
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
-from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.GroupTheory.GroupAction.Hom use
+    AddActionHom, AddActionHom-add_action_semi_hom_class, AddActionHom-coded, AddActionHom-fun_like,
+    AddActionHom-fun_like-coe, MulActionHom-coded, MulActionHom-fun_like, MulActionHom-fun_like-coe,
+    MulActionHom-mul_action_semi_hom_class, map-smulₛₗ, map-vaddₛₗ, ◌→ₑ⟨◌⟩◌
+use mathlib.Logic.Function.Basic.Bijective
 from mathlib.Prelude.Algebra use
     AddAction, AddAction-to_add_semigroup_action, AddGroup, AddGroup-to_sub_neg_monoid,
-    AddMonoid-to_add_semigroup, AddSemigroupAction-to_vadd, DivInvMonoid-to_monoid, Group,
-    Group-to_div_inv_monoid, Monoid-to_semigroup, MulAction, MulAction-to_semigroup_action,
-    SMulCommClass, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, VAddCommClass, smul_comm,
-    vadd_comm
+    AddGroup-to_subtraction_monoid, AddMonoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddSemigroupAction-to_vadd, AddZero-to_add,
+    AddZeroClass-to_add_zero, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    InvOneClass-to_inv, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulAction,
+    MulAction-to_semigroup_action, MulOne-to_mul, MulOneClass-to_mul_one, NegZeroClass-to_neg,
+    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_zero_monoid, inv-mul_cancel_right, neg-add_cancel_right, smul-smul,
+    vadd-vadd
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, SMul, VAdd, ap, code_of, dec, enc, Π_encodes, Π_reads, Ω, →_encodes, ∀ᵖ,
-    ≡_encodes, ≡_reads, ◌+ᵥ◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use Set, Set-has_le, Set-has_membership, ◌⊆◌
+    Coded, enc, obtain, subst, sym, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌•◌,
+    ◌⁻¹, ◌↔◌, ◌∈◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Set-has_membership, Surjective
+use std.Logic.Iff
+
+pub mod AddAction where
+  pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction use IsPretransitive, exists_vadd-eq
+  pub from mathlib.GroupTheory.GroupAction.Defs.AddAction use mem-orbit_iff, orbit
+
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction.IsPretransitive use
+        exists_vadd-eq, intro, mk
+
+pub mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive, exists_smul-eq
+  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use mem-orbit_iff, orbit
+
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use
+        exists_smul-eq, intro, mk
 
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-mem-smul-Set, vadd-mem-vadd-Set
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
 
 pub mod MulAction where
-  mod _ {ℓ κ μ} (G : Type ℓ) {α : Type κ} {β : Type μ} ⦃smulGα : SMul G α⦄ ⦃smulGβ : SMul G β⦄
-      (s : Set α) (b : β) where
-    unfoldable pub Supportsᵖ : Ω
-    Supportsᵖ = code_of ((g : G) → El (∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ g • a ≡ᵖ a) → g • b ≡ b)
-
-    -- A set `s` supports `b` if `g • b ≡ b` whenever `g • a ≡ a` for all `a ∈ s`.
-    abbrev pub Supports : Type 0
-    Supports = El Supportsᵖ
+  pub mod IsPretransitive where
+    -- An action of a group is pretransitive iff any element can be moved from a fixed given one.
+    pub iff_base {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃gG : Group G⦄
+        ⦃actGX : MulAction G X⦄ (a : X)
+        → IsPretransitive G X ↔ ((x : X) → ∃ λ (g : G). g • a ≡ x)
+    iff_base {G} {X} a =
+        (λ hG. MulAction.exists_smul-eq G ⦃preMα = hG⦄ a, λ hG. mk λ x y. enc (step hG x y))
+      where
+        step : ((x : X) → ∥ ((g : G) × g • a ≡ x) ∥₁) → (x y : X) → ∥ ((g : G) × g • x ≡ y) ∥₁
+        step hG x y = obtain (hG x) λ g hx. obtain (hG y) λ h hy.
+            ∣ (h * g ⁻¹, rw (← hx, smul-smul {M = G} {α = X}, inv-mul_cancel_right {G = G}, hy)) ∣₁
 
 pub mod AddAction where
-  mod _ {ℓ κ μ} (G : Type ℓ) {α : Type κ} {β : Type μ} ⦃vaddGα : VAdd G α⦄ ⦃vaddGβ : VAdd G β⦄
-      (s : Set α) (b : β) where
-    unfoldable pub Supportsᵖ : Ω
-    Supportsᵖ = code_of ((g : G) → El (∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ g +ᵥ a ≡ᵖ a) → g +ᵥ b ≡ b)
-
-    -- A set `s` supports `b` if `g +ᵥ b ≡ b` whenever `g +ᵥ a ≡ a` for all `a ∈ s`.
-    abbrev pub Supports : Type 0
-    Supports = El Supportsᵖ
-
-  pub mod Supports where
-    pub fold {ℓ κ μ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃vaddGα : VAdd G α⦄ ⦃vaddGβ : VAdd G β⦄ {s : Set α} {b : β}
-        (h : (g : G) → ((a : α) → a ∈ s → g +ᵥ a ≡ a) → g +ᵥ b ≡ b)
-        → Supports G s b
-    unfolding Supportsᵖ
-    fold h = enc h
-
-    pub of_mem {ℓ κ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ {s : Set α}
-        {a : α} (ha : a ∈ s)
-        → Supports G s a
-    of_mem G {a} ha = fold λ g h. h a ha
+  pub mod IsPretransitive where
+    -- An additive action of an additive group is pretransitive
+    -- iff any element can be moved from a fixed given one.
+    pub iff_base {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃gG : AddGroup G⦄
+        ⦃actGX : AddAction G X⦄ (a : X)
+        → IsPretransitive G X ↔ ((x : X) → ∃ λ (g : G). g +ᵥ a ≡ x)
+    iff_base {G} {X} a =
+        (λ hG. AddAction.exists_vadd-eq G ⦃preMα = hG⦄ a, λ hG. mk λ x y. enc (step hG x y))
+      where
+        step : ((x : X) → ∥ ((g : G) × g +ᵥ a ≡ x) ∥₁) → (x y : X) → ∥ ((g : G) × g +ᵥ x ≡ y) ∥₁
+        step hG x y = obtain (hG x) λ g hx. obtain (hG y) λ h hy.
+            ∣ (h + (- g), rw (← hx, vadd-vadd {M = G} {α = X}, neg-add_cancel_right {G = G}, hy)) ∣₁
 
 pub mod MulAction where
-  pub mod Supports where
-    pub fold {ℓ κ μ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃smulGα : SMul G α⦄ ⦃smulGβ : SMul G β⦄ {s : Set α} {b : β}
-        (h : (g : G) → ((a : α) → a ∈ s → g • a ≡ a) → g • b ≡ b)
-        → Supports G s b
-    unfolding Supportsᵖ
-    fold h = enc h
-
-    pub of_mem {ℓ κ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ {s : Set α}
-        {a : α} (ha : a ∈ s)
-        → Supports G s a
-    of_mem G {a} ha = fold λ g h. h a ha
+  pub mod IsPretransitive where
+    -- An action of a group is pretransitive iff the orbit of every given element is full
+    pub iff_orbit-eq-univ {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃gG : Group G⦄
+        ⦃actGX : MulAction G X⦄ (a : X)
+        → IsPretransitive G X ↔ orbit G a ≡ Set.univ
+    iff_orbit-eq-univ a =
+        Iff.trans (iff_base a) (λ h. Set.ext λ x. (λ _. Set.mem-univ x, λ _. mem-orbit_iff.1 (h x)),
+          λ e x. mem-orbit_iff.0 (subst (λ s. x ∈ s) (sym e) (Set.mem-univ x)))
 
 pub mod AddAction where
-  pub mod Supports where
-    mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-        ⦃cβ : Coded β⦄ ⦃vaddGα : VAdd G α⦄ ⦃vaddGβ : VAdd G β⦄ {s : Set α} where
-      pub «unfold» :
-          {b : β} (h : Supports G s b) (g : G) → ((a : α) → a ∈ s → g +ᵥ a ≡ a) → g +ᵥ b ≡ b
-      unfolding Supportsᵖ
-      «unfold» h = dec h
-
-      pub mono : {t : Set α} {b : β} (h : s ⊆ t) (hs : Supports G s b) → Supports G t b
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      mono h hs = fold λ g hg. «unfold» hs g λ x hx. hg x (Set.Subset.unfold h x hx)
+  pub mod IsPretransitive where
+    -- An action of a group is pretransitive iff the orbit of every given element is full
+    pub iff_orbit-eq-univ {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃gG : AddGroup G⦄
+        ⦃actGX : AddAction G X⦄ (a : X)
+        → IsPretransitive G X ↔ orbit G a ≡ Set.univ
+    iff_orbit-eq-univ a =
+        Iff.trans (iff_base a) (λ h. Set.ext λ x. (λ _. Set.mem-univ x, λ _. mem-orbit_iff.1 (h x)),
+          λ e x. mem-orbit_iff.0 (subst (λ s. x ∈ s) (sym e) (Set.mem-univ x)))
 
 pub mod MulAction where
-  pub mod Supports where
-    mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-        ⦃cβ : Coded β⦄ ⦃smulGα : SMul G α⦄ ⦃smulGβ : SMul G β⦄ {s : Set α} where
-      pub «unfold» :
-          {b : β} (h : Supports G s b) (g : G) → ((a : α) → a ∈ s → g • a ≡ a) → g • b ≡ b
-      unfolding Supportsᵖ
-      «unfold» h = dec h
-
-      pub mono : {t : Set α} {b : β} (h : s ⊆ t) (hs : Supports G s b) → Supports G t b
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      mono h hs = fold λ g hg. «unfold» hs g λ x hx. hg x (Set.Subset.unfold h x hx)
-
-    pub smul {ℓ κ μ ν} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {α : Type μ} ⦃cα : Coded α⦄
-        {β : Type ν} ⦃cβ : Coded β⦄ ⦃gH : Group H⦄ ⦃smulGα : SMul G α⦄ ⦃smulGβ : SMul G β⦄
-        ⦃actHα : MulAction H α⦄ ⦃smulHβ : SMul H β⦄ ⦃scG : SMulCommClass G H β⦄
-        ⦃scG' : SMulCommClass G H α⦄ {s : Set α} {b : β} (g : H) (h : Supports G s b)
-        → Supports G (g • s) (g • b)
-    smul {b} g h = fold λ g' hg'.
-        smul_comm g' g b
-        ∙ ap (g •◌) (
-            «unfold» h g' λ a ha.
-              (smul_left_cancel_iff g).0
-                (rw (smul_comm g' g a) at (hg' (g • a) (Set.smul-mem-smul-Set {a = g} ha))))
+  pub mod IsPretransitive where
+    pub of_Surjective-map {ℓ κ μ ν} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        {β : Type ν} ⦃cβ : Coded β⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃actMα : MulAction M α⦄
+        ⦃actNβ : MulAction N β⦄ {φ : M → N} {f : α →ₑ⟨ φ ⟩ β} (hf : Surjective ⟦ f ⟧)
+        (h : IsPretransitive M α)
+        → IsPretransitive N β
+    of_Surjective-map {φ} {f} hf h = intro λ x y. obtain (Surjective.unfold hf x) λ x' hx.
+        obtain (Surjective.unfold hf y) λ y' hy.
+          obtain (exists_smul-eq ⦃i = h⦄ x' y')
+            λ g hg. ∣ (φ g, rw (← hx, ← hy, ← hg, map-smulₛₗ {φ = φ} f g x')) ∣₁
 
 pub mod AddAction where
-  pub mod Supports where
-    pub vadd {ℓ κ μ ν} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {α : Type μ} ⦃cα : Coded α⦄
-        {β : Type ν} ⦃cβ : Coded β⦄ ⦃gH : AddGroup H⦄ ⦃vaddGα : VAdd G α⦄ ⦃vaddGβ : VAdd G β⦄
-        ⦃actHα : AddAction H α⦄ ⦃vaddHβ : VAdd H β⦄ ⦃vacG : VAddCommClass G H β⦄
-        ⦃vacG' : VAddCommClass G H α⦄ {s : Set α} {b : β} (g : H) (h : Supports G s b)
-        → Supports G (g +ᵥ s) (g +ᵥ b)
-    vadd {b} g h = fold λ g' hg'.
-        vadd_comm g' g b
-        ∙ ap (g +ᵥ◌) (
-            «unfold» h g' λ a ha.
-              (vadd_left_cancel_iff g).0
-                (rw (vadd_comm g' g a) at (hg' (g +ᵥ a) (Set.vadd-mem-vadd-Set {a = g} ha))))
+  pub mod IsPretransitive where
+    pub of_Surjective-map {ℓ κ μ ν} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        {β : Type ν} ⦃cβ : Coded β⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃actMα : AddAction M α⦄
+        ⦃actNβ : AddAction N β⦄ {φ : M → N} {f : AddActionHom φ α β} (hf : Surjective ⟦ f ⟧)
+        (h : IsPretransitive M α)
+        → IsPretransitive N β
+    of_Surjective-map {φ} {f} hf h = intro λ x y. obtain (Surjective.unfold hf x) λ x' hx.
+        obtain (Surjective.unfold hf y) λ y' hy.
+          obtain (exists_vadd-eq ⦃i = h⦄ x' y')
+            λ g hg. ∣ (φ g, rw (← hx, ← hy, ← hg, map-vaddₛₗ {φ = φ} f g x')) ∣₁
+
+pub mod MulAction where
+  pub mod IsPretransitive where
+    pub congr {ℓ κ μ ν} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        {β : Type ν} ⦃cβ : Coded β⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃actMα : MulAction M α⦄
+        ⦃actNβ : MulAction N β⦄ {φ : M → N} {f : α →ₑ⟨ φ ⟩ β} (hφ : Surjective φ)
+        (hf : Bijective ⟦ f ⟧)
+        → IsPretransitive M α ↔ IsPretransitive N β
+    congr {φ} {f} hφ hf = (of_Surjective-map (Bijective.surjective hf),
+        λ hN. intro λ x y. obtain (exists_smul-eq ⦃i = hN⦄ (⟦ f ⟧ x) (⟦ f ⟧ y)) λ k hk.
+          obtain (Surjective.unfold hφ k) λ g hg. ∣ (g,
+            Injective.unfold (Bijective.injective hf) _ _
+              (rw (map-smulₛₗ {φ = φ} f g x, hg) hk)) ∣₁)
+
+pub mod AddAction where
+  pub mod IsPretransitive where
+    pub congr {ℓ κ μ ν} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        {β : Type ν} ⦃cβ : Coded β⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃actMα : AddAction M α⦄
+        ⦃actNβ : AddAction N β⦄ {φ : M → N} {f : AddActionHom φ α β} (hφ : Surjective φ)
+        (hf : Bijective ⟦ f ⟧)
+        → IsPretransitive M α ↔ IsPretransitive N β
+    congr {φ} {f} hφ hf = (of_Surjective-map (Bijective.surjective hf),
+        λ hN. intro λ x y. obtain (exists_vadd-eq ⦃i = hN⦄ (⟦ f ⟧ x) (⟦ f ⟧ y)) λ k hk.
+          obtain (Surjective.unfold hφ k) λ g hg. ∣ (g,
+            Injective.unfold (Bijective.injective hf) _ _
+              (rw (map-vaddₛₗ {φ = φ} f g x, hg) hk)) ∣₁)

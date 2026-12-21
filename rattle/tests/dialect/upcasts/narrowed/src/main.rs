@@ -1,75 +1,102 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Upcasts of the library's traits, and of a generic one, all have generated proofs.
+//! Upcasts, boxed receivers, and a `dyn Fn` as a closure.
 
-use std::error::Error;
-use std::fmt::Debug;
-use std::fmt::Display;
-use std::io::BufRead;
-use std::io::Read;
-use std::io::Write;
+use std::sync::Arc;
 
-fn shed(e: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
-    e
+trait Named {
+    fn name(&self) -> u8;
+
+    fn into_name(self: Box<Self>, extra: u8) -> u8 {
+        self.name() + extra
+    }
 }
 
-fn shown(e: &dyn Error) -> &dyn Display {
-    e
+trait Growing {
+    fn grow(&mut self);
 }
 
-fn reader<'a>(r: &'a mut dyn BufRead) -> &'a mut dyn Read {
-    r
-}
+trait Plant: Growing + Named {}
 
-fn writer(w: Box<dyn Write + Send>) -> Box<dyn Write> {
-    w
-}
+struct Fern(u8);
 
-fn job(f: Box<dyn Fn(u8) -> u8 + Send>) -> Box<dyn Fn(u8) -> u8> {
-    f
-}
-
-fn items<T>(i: Box<dyn Iterator<Item = T> + Send>) -> Box<dyn Iterator<Item = T>> {
-    i
-}
-
-trait Named: Debug {
-    fn name(&self) -> &str;
-}
-
-trait Shape<T: Clone>: Named {
-    fn get(&self) -> T;
-}
-
-#[derive(Debug)]
-struct S<'a>(&'a str);
-
-impl Named for S<'_> {
-    fn name(&self) -> &str {
+impl Named for Fern {
+    fn name(&self) -> u8 {
         self.0
     }
 }
 
-impl Shape<u8> for S<'_> {
-    fn get(&self) -> u8 {
-        1
+impl Growing for Fern {
+    fn grow(&mut self) {
+        self.0 += 1;
     }
 }
 
-fn named<'a, T: Clone>(s: &'a dyn Shape<T>) -> &'a dyn Named {
-    s
+impl Plant for Fern {}
+
+impl Drop for Fern {
+    fn drop(&mut self) {
+        println!("drop {}", self.0);
+    }
+}
+
+impl Fern {
+    /// This comes before the `Arc`'s own.
+    fn clone(self: &Arc<Self>) -> u8 {
+        self.0
+    }
+}
+
+fn upcasts() {
+    let mut plant: Box<dyn Plant + Send> = Box::new(Fern(1));
+    let growing: &mut dyn Growing = &mut *plant;
+    growing.grow();
+
+    let named: &dyn Named = &*plant;
+    println!("{:?}", Some(named).map(Named::name));
+
+    let boxed: Box<dyn Named> = plant;
+    println!("{:?}", named_with(boxed, Some(1)));
+    println!("{:?}", named_with(Box::new(Fern(4)), None));
+}
+
+fn named_with(boxed: Box<dyn Named>, extra: Option<u8>) -> Option<u8> {
+    Some(boxed.into_name(extra?))
+}
+
+fn once(step: impl FnOnce(u8) -> u8) -> u8 {
+    step(1)
+}
+
+fn calls() {
+    let fern = Fern(5);
+    let step: Box<dyn FnOnce(u8) -> u8> = Box::new(move |n| n + fern.name());
+    println!("{}", once(step));
+
+    let is_large: Box<dyn Fn(&u8) -> bool + Send> = Box::new(|n| *n > 1);
+    println!("{}", (0..5u8).filter(&is_large).count());
+
+    let lent: &dyn Fn(&u8) -> bool = &is_large;
+    assert!(lent(&2));
+}
+
+macro_rules! four_times {
+    ($step:expr) => {{
+        $step;
+        $step;
+        $step;
+        $step;
+    }};
+}
+
+/// These would be too many if each opened a scope around the rest.
+fn many_upcasts(plant: &dyn Plant) {
+    four_times!(four_times!(four_times!(four_times!(plant as &dyn Named))));
 }
 
 fn main() {
-    let t = String::from("x");
-    let s = S(&t);
-    let n = named(&s);
-    let d: &dyn Debug = n;
-    let f = |x: &dyn Named| {
-        let d: &dyn Debug = x;
-        println!("{:?}", d)
-    };
-    f(n);
-    println!("{} {:?}", n.name(), d);
+    upcasts();
+    calls();
+    println!("{}", Arc::new(Fern(9)).clone());
 }

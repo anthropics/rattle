@@ -1,70 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AntitoneOn`.
+-- What the library has under `Antivary`.
 
-pub from mathlib.Algebra.Order.BigOperators.Group.Finset.AntitoneOn use finset_prod', finset_sum
-pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.AntitoneOn use finset_prod
-pub from mathlib.Algebra.Order.Group.Unbundled.Basic.AntitoneOn use inv, neg
-pub from mathlib.Algebra.Order.GroupWithZero.Basic.AntitoneOn use inv-pos
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.AntitoneOn use
-    add, add-StrictAnti, add-const, const-add, const-mul', mul', mul-StrictAnti', mul-const'
-pub from mathlib.Algebra.Order.SuccPred.Basic.AntitoneOn use of_add-one-le, of_le-sub-one
-pub from mathlib.Analysis.Calculus.Deriv.MeanValue.AntitoneOn use
-    of_HasDerivWithinAt_nonpos, of_deriv_nonpos
-pub from mathlib.Analysis.Calculus.Deriv.Slope.AntitoneOn use deriv_within_nonpos
-pub from mathlib.Analysis.Convex.Basic.AntitoneOn use Convex-ge, Convex-gt, Convex-le, Convex-lt
-pub from mathlib.Analysis.Convex.Deriv.AntitoneOn use ConcaveOn-of_deriv
-pub from mathlib.Analysis.Convex.Quasiconvex.AntitoneOn use
-    quasiconcave_on, quasiconvex_on, quasilinear_on
-pub from mathlib.Analysis.SumIntegralComparisons.AntitoneOn use
-    IntegrableOn-Ioi-zero_of_Summable, IntegrableOn-Ioi_of_Summable-comp-add,
-    Summable-of_IntegrableOn-Ioi, Summable-of_IntegrableOn-Ioi-zero,
-    abs-tsum-sub-sum-range-le-integral, integral-le-sum, integral-le-sum-Ico,
-    integral-le-sum_of_IntegrableOn, integral-le-tsum, integral-le-tsum-comp-add,
-    sum-Ico-le-integral, sum-le-integral, sum-le-integral-Ico, sum-le-integral_of_IntegrableOn,
-    sum-range-le-integral, tsum-add-one-le-integral, tsum-comp-add-le-integral, tsum-le-integral
-pub from mathlib.Data.Set.Monotone.AntitoneOn use congr, mono, monotone
-pub from mathlib.Data.Set.Order.AntitoneOn use inter, union
-pub from mathlib.Data.Set.Prod.AntitoneOn use Set-prod
-pub from mathlib.LinearAlgebra.AffineSpace.Slope.AntitoneOn use slope_nonpos
-pub from mathlib.MeasureTheory.Function.LocallyIntegrable.AntitoneOn use
-    IntegrableOn-IsCompact, IntegrableOn-of_measure-ne-top, MemLp-IsCompact,
-    MemLp-of_measure-ne-top, MemLp-top
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.AntitoneOn use interval_integrable
-pub from mathlib.Order.Bounds.Image.AntitoneOn use
-    image-lower_bounds-subset-upper_bounds-image, image-upper_bounds-subset-lower_bounds-image,
-    map-BddAbove, map-BddBelow, map-IsGreatest, map-IsLeast, mem-lower_bounds-image,
-    mem-lower_bounds-image_self, mem-upper_bounds-image, mem-upper_bounds-image_self
-pub from mathlib.Order.ConditionallyCompleteLattice.Basic.AntitoneOn use
-    s_inf-image-Icc, s_sup-image-Icc
-pub from mathlib.Order.Interval.Set.Image.AntitoneOn use
-    MapsTo-Icc, MapsTo-Ici, MapsTo-Iic, image-Icc-subset, image-Ici-subset, image-Iic-subset
-pub from mathlib.Order.Interval.Set.Monotone.AntitoneOn use icc, ici, ico, iic, iio, ioc, ioi, ioo
-pub from mathlib.Order.Interval.Set.UnorderedInterval.AntitoneOn use
-    MapsTo-u_icc, image-u_icc-subset
-pub from mathlib.Order.Lattice.AntitoneOn use
-    inf, map-inf, map-sup, max, min, of_map-inf, of_map-sup, sup
-pub from mathlib.Order.MinMax.AntitoneOn use map-max, map-min
-pub from mathlib.Order.Monotone.Basic.AntitoneOn use
-    Nat-Ici_of_succ-le, StrictAnti-iff_InjOn, StrictAntiOn-of_InjOn, comp-of_dual_iff, dual,
-    dual_iff, dual_left, dual_right, to_dual-comp_iff
-pub from mathlib.Order.Monotone.Defs use AntitoneOn
-pub from mathlib.Order.Monotone.Defs.AntitoneOn use
-    comp, comp-MonotoneOn, const, decidable, fold, iff_forall_lt, iff_forall_ltᵖ, reflect_lt,
-    «unfold», univ
-pub from mathlib.Order.Monotone.Extension.AntitoneOn use exists_Antitone_extension
-pub from mathlib.Order.Monotone.Monovary.AntitoneOn use antivary_on, monovary_on
-pub from mathlib.Order.Monotone.Union.AntitoneOn use Iic-union-Ici, union_right
-pub from mathlib.Order.SuccPred.Archimedean.AntitoneOn use of_le-pred, of_succ-le
-pub from mathlib.Topology.Order.Monotone.AntitoneOn use
-    Countable-not-ContinuousWithinAt, Countable-set_of_pred-two_preimages, Tendsto-nhds_gt,
-    Tendsto-nhds_lt, Tendsto-nhds_within-Ioo_left, Tendsto-nhds_within-Ioo_right,
-    map-cs_inf_of_ContinuousWithinAt, map-cs_sup_of_ContinuousWithinAt,
-    map-s_inf_of_ContinuousWithinAt, map-s_sup_of_ContinuousWithinAt
-pub from mathlib.Topology.Order.OrderClosed.AntitoneOn use of_Frequently-AntitoneOn_of_Tendsto
+pub from mathlib.Algebra.Order.Chebyshev.Antivary use
+    card-mul-sum-le-sum-mul-sum, card-smul-sum-le-sum-smul-sum
+pub from mathlib.Algebra.Order.Monovary.Antivary use
+    add_left, add_right, div_left, div_left₀, div_right, div_right₀, iff_forall_mul_nonpos,
+    iff_forall_smul_nonpos, iff_mul_rearrangement, iff_smul_rearrangement, inv, inv_left, inv_left₀,
+    inv_right, inv_right₀, inv₀, mul-add-mul-le-mul-add-mul, mul_left, mul_left₀, mul_right,
+    mul_right₀, neg, neg_left, neg_right, nsmul_left, nsmul_right, of_inv, of_inv_left,
+    of_inv_left₀, of_inv_right, of_inv_right₀, of_inv₀, of_neg, of_neg_left, of_neg_right, pow_left,
+    pow_left₀, pow_right, pow_right₀, smul-add-smul-le-smul-add-smul, sub-mul-sub_nonpos,
+    sub-smul-sub_nonpos, sub_left, sub_right
+pub from mathlib.Algebra.Order.Rearrangement.Antivary use
+    sum-comp-Perm-mul-eq-sum-mul_iff, sum-comp-Perm-smul-eq-sum-smul_iff,
+    sum-mul-eq-sum-mul-comp-Perm_iff, sum-mul-le-sum-comp-Perm-mul, sum-mul-le-sum-mul-comp-Perm,
+    sum-mul-lt-sum-comp-Perm-mul_iff, sum-mul-lt-sum-mul-comp-Perm_iff,
+    sum-smul-comp-Perm-eq-sum-smul_iff, sum-smul-le-sum-comp-Perm-smul,
+    sum-smul-le-sum-smul-comp-Perm, sum-smul-lt-sum-comp-Perm-smul_iff,
+    sum-smul-lt-sum-smul-comp-Perm_iff
+pub from mathlib.Order.Monotone.Monovary use Antivary
+pub from mathlib.Order.Monotone.Monovary.Antivary use
+    antivary_on, comm, comp-Antitone_left, comp-Monotone_left, comp_right, const_left, const_right,
+    dual, dual_left, dual_right, fold, id_iff, symm, to_dual_left, to_dual_right, «unfold»
+pub from mathlib.Order.Monotone.MonovaryOrder.Antivary use
+    exists_Antitone-Monotone, exists_Monotone-Antitone, iff_exists_Antitone-Monotone,
+    iff_exists_Monotone-Antitone
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Monotone.Basic.AntitoneOn.comp-of_dual_iff,
-    mathlib.Order.Monotone.Basic.AntitoneOn.to_dual-comp_iff,
-    mathlib.Order.Monotone.Defs.AntitoneOn.univ)
+pub ruleset simps = (mathlib.Order.Monotone.Monovary.Antivary.id_iff,
+    mathlib.Order.Monotone.Monovary.Antivary.to_dual_left,
+    mathlib.Order.Monotone.Monovary.Antivary.to_dual_right)

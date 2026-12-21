@@ -1,21 +1,15 @@
--- expect: reject [BoundaryMismatch] thm
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Both sides are `g` at a call of one definition, `idf`, with three arguments on one side and two on the other.
--- Unfolded, the sides are `s z` and `z` (docs/kernel/theory.md, Δ1: a definition is its body; P1: a function applied
--- is its body there). The body is the first side, so its end at 1 is `s z`, not `z`.
--- Accepted with `s z` for the second call's `z`:
--- accept/core/OneDefinitionAppliedToTwoNumbersOfArgumentsTwin.core.antt.
+-- c {ℓ̄} unfolds to its body at ℓ̄ (docs/kernel/core.md "Universes"): N {0} is (X : Type 0) →
+-- Type 1 and N {1} is (X : Type 1) → Type 1. Both live in Type 2, and their domains differ.
+-- Comparing two references to one definition by their (here empty) spines is a shortcut that is
+-- sound only when the level arguments agree ("Glued evaluation and
+-- type-directed conversion").
+-- Twin: accept/core/OneDefinitionAtTwoLevelsIsNotOneTypeTwin.core.antt.
 
-data N : Type 0 where
-  z : N
-  s : N → N
+N {α} : Type ((α + 1) ⊔ 2)
+N = (X : Type α) → Type 1
 
-g : N → N
-g = λ y. y
-
-idf : (A : Type 0) → A → A
-idf = λ A y. y
-
-thm : Path N (g (idf (N → N) (λ y. s y) z)) (g (idf N z))
-thm = ⟨_⟩ g (idf (N → N) (λ y. s y) z)
+bad : Path (Type 2) (N {0}) (N {1})
+bad = ⟨_⟩ N {0}

@@ -1,182 +1,160 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Making and removing directories.
+//! Streams of bytes, and reading and writing files by their descriptors. A system call may wait forever.
+//!
+//! The clauses named `io` are a second contract, for a caller that says which system calls its program makes.
 
-use crate::ffi::OsString;
-use crate::fmt::Debug;
-use crate::fs::directory::O_DIRECTORY;
-use crate::fs::file::{AT_FDCWD, READING};
-use crate::fs::remove::AT_REMOVEDIR;
-use crate::fs::system::{to_string, to_unit};
-use crate::fs::{AsPath, ReadDir, remove_file, symlink_metadata};
-use crate::io::{self, ErrorKind};
-use crate::os::fd::checked;
+mod adapters;
+mod buf_read;
+mod buf_reader;
+mod buf_writer;
+mod cursor;
+mod error;
+mod error_kind;
+mod filling;
+mod input;
+mod messages;
+mod output;
+mod pipe;
+mod read;
+mod seek;
+mod session;
+pub(crate) mod shared_stream;
+mod streams;
+mod terminal;
+mod text;
+mod to_end;
+mod util;
+mod vectored;
+
+use core::result;
+use crate::intrinsics;
 use crate::os::linux;
-use crate::path::RefPath;
-use crate::vec::Vec;
+use vectored::lists;
+pub(crate) use error::{Message, described, message};
+pub(crate) use output::write_whole;
+pub(crate) use read::{append_rest, append_rest_as_text, append_text, fill_by_reading};
+pub(crate) use seek::seek_descriptor;
+pub(crate) use to_end::read_to_end;
+pub(crate) use vectored::lists::first_filled;
+pub(crate) use vectored::usable;
+pub use adapters::{Bytes, Chain, Lines, Split, Take};
+pub use buf_read::{BufRead, DynBufRead};
+pub use buf_reader::BufReader;
+pub use buf_writer::{BufWriter, IntoInnerError, LineWriter, WriterPanicked};
+pub use cursor::Cursor;
+pub use error::{Error, Result};
+pub use error_kind::ErrorKind;
+pub use input::{Stdin, StdinLock, stdin};
+pub use messages::{Received, receive_message, send_message};
+pub use output::{DynWrite, Write};
+pub use pipe::{PipeReader, PipeWriter, pipe};
+pub use read::{DynRead, Read};
+pub use seek::{DynSeek, Seek, SeekFrom};
+pub use session::{StdinSession, StdoutSession, stdin_session, stdout_session};
+pub use streams::{Stderr, StderrLock, Stdout, StdoutLock, stderr, stdout};
+pub use terminal::IsTerminal;
+pub use util::{Empty, Repeat, Sink, copy, empty, read_to_string, repeat, sink};
+pub use vectored::{
+    IoSlice, IoSliceMut, read_vectored, read_vectored_at, read_vectored_with, write_vectored,
+    write_vectored_at, write_vectored_with,
+};
 
-const O_NOFOLLOW: u32 = 0o400000;
+pub mod prelude {
+    pub use crate::io::{BufRead, Read, Seek, Write};
+}
 
-const NOT_A_DIRECTORY: i32 = 20;
-const IS_A_LINK: i32 = 40;
+/// How many bytes a buffer holds.
+const DEFAULT_CAPACITY: usize = 8192;
 
+const BAD_DESCRIPTOR: u16 = 9;
+
+pub(crate) const STANDARD_INPUT: u32 = 0;
+pub(crate) const STANDARD_OUTPUT: u32 = 1;
+pub(crate) const STANDARD_ERROR: u32 = 2;
+
+/// Linux's number for an error.
+#[derive(Clone, Copy)]
+pub struct Errno(pub u16);
+
+/// Fills the start of the buffer, and returns how many bytes that was. It is 0 at the end of the file.
+/// The rest of the buffer may change too, even on an error.
+#[partial]
+#[unconfined]
+pub fn read(file: u32, buffer: &mut [u8]) -> result::Result<usize, Errno>
+    ensures same_length { length buffer.new ≡ length buffer.old }
+    ensures at_most { (count : ℕ) → result ≡ Ok count → count ≤ length buffer.old }
+    panics_only_if { ⊥ }
+
+    requires io { 0 < length buffer.old }
+    always io { specs.io.Own (specs.io.Reads file (length buffer.old) io.old) io.log }
+    ensures io {
+        (it : specs.io.Reads file (length buffer.old) io.old io.new)
+        × specs.io.StartsWith buffer.new it.call
+        × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) it.call.result)
+    }
+{
+    decode(linux::read(file, buffer))
+}
+
+/// Writes the start of the bytes, and returns how many that was.
+#[partial]
+#[unconfined]
+pub fn write(file: u32, bytes: &[u8]) -> result::Result<usize, Errno>
+    ensures { (count : ℕ) → result ≡ Ok count → count ≤ length bytes.now }
+    panics_only_if { ⊥ }
+    spec { λ run. limited_to (λ _ file _. call_on "write" file) this-clauses run }
+
+    requires io { 0 < length bytes.now }
+    always io { specs.io.Own (specs.io.Writes file bytes.now io.old) io.log }
+    ensures io {
+        (it : specs.io.Writes file bytes.now io.old io.new)
+        × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) it.call.result)
+    }
+{
+    decode(linux::write(file, bytes))
+}
+
+/// Linux checks even an empty buffer's address, and nothing says that a slice's is low enough.
+#[inline]
+pub(crate) fn start_for(start: *const u8, size: usize) -> *mut u8
+    ensures* { specs.fact (result ≡ record start { address = cond (eqb size 0) 1 start.address }) }
+    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
+{
+    if size == 0 {
+        return intrinsics::with_addr(start, 1);
+    }
+    start as *mut u8
+}
+
+/// `Write::write_all` for a descriptor. Linux never claims more bytes than it was given, so this can't panic.
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn create_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
-    DirBuilder::new().create(path)
-}
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn create_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
-    DirBuilder::new().recursive(true).create(path)
-}
-
-#[derive(Debug, Drop)]
-pub struct DirBuilder {
-    mode: u32,
-    recursive: bool,
-}
-
-impl DirBuilder {
-    pub fn new() -> DirBuilder {
-        DirBuilder { mode: 0o777, recursive: false }
+pub fn write_all(file: u32, bytes: &[u8]) -> Result<()>
+    always io { specs.io.Own (λ calls. (left : List ℕ) × specs.io.WritesOn file bytes.now io.old calls left) io.log }
+    ensures io {
+        elim result [
+          | Ok _ ↦ specs.io.WritesOn file bytes.now io.old io.new []
+          | Err error ↦ specs.io.GivesUp file bytes.now io.old io.new error
+        ]
     }
-
-    /// Whether to make missing parents too, and to accept a directory that exists.
-    pub fn recursive(&mut self, recursive: bool) -> &mut DirBuilder {
-        self.recursive = recursive;
-        self
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn create<P: AsPath + Drop>(&self, path: P) -> io::Result<()> {
-        if self.recursive { self.create_all(path.as_ref()) } else { self.create_one(path.as_ref()) }
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn create_all(&self, path: RefPath<'_>) -> io::Result<()> {
-        let mut missing = Vec::new();
-        for ancestor in path.ancestors() {
-            if ancestor.as_os_str().is_empty() {
-                break;
-            }
-            match self.create_one(ancestor) {
-                Ok(()) => break,
-                Err(error) if error.kind() == ErrorKind::NotFound => missing.push(ancestor),
-                Err(error) => return Err(error),
-            }
-        }
-        while let Some(next) = missing.pop() {
-            self.create_one(next)?;
-        }
-        Ok(())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn create_one(&self, path: RefPath<'_>) -> io::Result<()> {
-        let string = to_string(path)?;
-        let outcome = to_unit(linux::mkdir(string.as_slice(), self.mode));
-        if outcome.is_err() && self.recursive && path.is_dir() { Ok(()) } else { outcome }
-    }
-}
-
-pub trait DirBuilderExt {
-    /// The permissions of each new directory, before the umask.
-    fn mode(&mut self, mode: u32) -> &mut Self;
-}
-
-impl DirBuilderExt for DirBuilder {
-    fn mode(&mut self, mode: u32) -> &mut DirBuilder {
-        self.mode = mode;
-        self
-    }
-}
-
-/// It has to be empty.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn remove_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
-    let path = to_string(path)?;
-    to_unit(linux::rmdir(path.as_slice()))
-}
-
-/// It follows no symbolic link below the path, even one that is made meanwhile, since it names each
-/// file by its open parent.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn remove_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
-    let path = path.as_ref();
-    if symlink_metadata(path)?.is_symlink() {
-        return remove_file(path);
-    }
-
-    let mut open = Vec::new();
-    open.push(Emptied::open(AT_FDCWD, &path.as_os_str().to_os_string())?);
-    while let Some(mut directory) = open.pop() {
-        let Some(entry) = directory.entries.next() else {
-            remove_in(directory.parent, &directory.name, AT_REMOVEDIR)?;
-            continue;
-        };
-        let (parent, name) = (directory.descriptor, entry?.file_name());
-        open.push(directory);
-
-        match Emptied::open(parent, &name) {
-            Ok(child) => open.push(child),
-            Err(error) if matches!(error.raw_os_error(), Some(NOT_A_DIRECTORY | IS_A_LINK)) => remove_in(parent, &name, 0)?,
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+{
+    let mut rest = bytes;
+    while rest.len() > 0 {
+        match write(file, rest) {
+            Ok(0) => return Err(Error::with_message(message!(WriteZero, "failed to write whole buffer"))),
+            Ok(count) => rest = rest.split_at(count).1,
+            Err(errno) => Error::from_errno(errno).unless_interrupted()?,
         }
     }
     Ok(())
 }
 
-/// A directory that is being emptied. Its entries keep its descriptor open.
-struct Emptied {
-    parent: u32,
-    name: OsString,
-    descriptor: u32,
-    entries: ReadDir,
-}
-
-impl Emptied {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn open(parent: u32, name: &OsString) -> io::Result<Emptied> {
-        let string = to_string(name)?;
-        let opened = checked(linux::openat(parent, string.as_slice(), READING + O_DIRECTORY + O_NOFOLLOW, 0))?;
-        let descriptor = (opened & 0xffff_ffff) as u32;
-        Ok(Emptied { parent, name: name.clone(), descriptor, entries: ReadDir::new(descriptor, name.as_ref()) })
-    }
-}
-
-/// A derived drop would have to end.
-impl Drop for Emptied {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn drop(&mut self);
-}
-
-/// Someone else may have removed it already.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn remove_in(parent: u32, name: &OsString, flags: u32) -> io::Result<()> {
-    let string = to_string(name)?;
-    match to_unit(linux::unlinkat(parent, string.as_slice(), flags)) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+pub(crate) fn decode(answer: isize) -> result::Result<usize, Errno>
+    requires { specs.io.IsAnswer answer }
+    ensures { result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) answer }
+    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+{
+    if answer < 0 { Err(Errno(-answer as u16)) } else { Ok(answer as usize) }
 }

@@ -1,360 +1,387 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes closed terms back as MIR, numbered from zero.
+//! Reads an item's terms.
 
-ghost { from Rattle.mir.specs.Meaning use ty_of };
-ghost { from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow };
+ghost { from Rattle.mir.specs.Items use generics_of };
+ghost { from Rattle.mir.specs.Meaning use function_ref_of, term_of };
+ghost { from Rattle.specializer.specs.Internal.Terms.Ids use CanHead, IsBare };
+ghost {
+  from Rattle.specializer.specs.Internal.Terms.Meaning use
+    Mean, Reads, called, callee_in, closed, scope_at, valued
+};
+ghost {
+  from Rattle.specializer.specs.Internal.Terms.Reading use
+    IsCallee, MeansOwn, Picks, PicksKnown, are_known, is_unknown
+};
 ghost {
   from Rattle.specializer.specs.Internal.Terms.Steps use
-    CanWrite, CanWriteSpan, Clears, HasKind, HasOutput, IsCountedIfValue, IsWrittenType,
-    KeepsOutput, Notes, OnlyOutput, Steps, Writes, WritesAs, applied_term
+    CanUse, HasMore, HasTable, IsNode, IsPicked, IsPickedType, Leaves, Steps
 };
-ghost { from Rattle.specializer.specs.Internal.Terms.Table use IsWritten, graph_of };
-ghost { from Rattle.specializer.types use terms-Kind as Kind };
+ghost { from Rattle.specializer.specs.Internal.Terms.Table use graph_of, value_of };
+ghost { from RattleLanguage.Types use Environment, a_const, concrete_term, part_of };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfErr, IfOk };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleTables.Table use IsIn };
 ghost { from native.List use get_elem? as slice_get };
+ghost { from std.List use map };
+ghost { from std.Option use some };
 
-use crate::table::{NONE, Span, Table};
-use crate::terms::{Kind, TermId, Terms, scalar, scalar_at};
-use base::ItemId;
-use mir::{Generics, List, Term, TermBuf, TermIndex, Ty};
-use stack::Stack;
+use crate::table::Table;
+use crate::terms::{
+    BOOL, CLOSED, Kind, NON_NULL, NOTHING, POINTER, TermId, Terms, UNIT, USIZE, evaluate, fields,
+    intern,
+};
+use mir::{Element, Format, FunctionRef, GenericArg, Generics, IntTy, List, Term, TermIndex, Ty};
 
-#[derive(Drop)]
-pub(crate) struct Output {
-    terms: TermBuf,
-    /// Where each term of the table has been written, or `NONE`.
-    indices: Table<TermIndex>,
-    written: Table<TermId>,
-}
-
-impl Output {
-    #[never_panics]
-    pub(crate) fn new() -> Self
-        ensures { (result.terms ≡ []) × (result.indices ≡ []) × (result.written ≡ []) }
-    {
-        Output {
-            terms: TermBuf::new(),
-            indices: Table::new(),
-            written: Table::new(),
-        }
+/// Starts on an item, whose terms the functions below take.
+#[never_panics]
+pub(crate) fn read(terms: &mut Terms<'_>, generics: &Generics<'_>)
+    ensures steps {
+        Steps terms.old terms.new λ declarations.
+          Reads declarations (graph_of terms.new) (generics_of generics.now) terms.new.own
+    }
+    ensures aside { terms.new.aside ≡ terms.old.aside }
+    ensures output { terms.new.output ≡ terms.old.output }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+    ensures more { HasMore terms.old terms.new }
+{
+    terms.own.clear();
+    let start = terms.pending.len();
+    'parameters: for index in 0..generics.parameter_count {
+        let parameter = intern::intern(terms, Kind::Parameter, index, start);
+        terms.own.push(parameter);
+    }
+    'terms: for term in generics.terms.copy() {
+        let id = read_term(terms, term);
+        terms.own.push(id);
     }
 }
 
+/// Evaluates the terms of an item with no parameters, and says whether each has a value.
 #[never_panics]
-pub(crate) fn clear_output(terms: &mut Terms<'_>)
-    ensures steps { Steps terms.old terms.new λ declarations. HasOutput declarations terms.new }
-    ensures only { OnlyOutput terms.old terms.new }
-    ensures own { terms.new.own ≡ terms.old.own }
+pub(crate) fn close_own(terms: &mut Terms<'_>) -> bool
+    requires { HasTable terms.old }
+    ensures steps {
+        Steps terms.old terms.new λ declarations. (environment : Environment)
+          → IsTrue result
+          → Mean
+              (scope_at declarations declarations.limits.max_type_depth [])
+              (graph_of terms.old)
+              terms.old.own
+              (map valued environment)
+          → Mean closed (graph_of terms.new) terms.new.own (map valued environment)
+            × ((term : ℕ) → IsIn term terms.new.own → CanUse declarations terms.new term)
+    }
     ensures pending { terms.new.pending ≡ terms.old.pending }
 {
-    clear(&mut terms.output);
-}
-
-#[never_panics]
-fn clear(output: &mut Output)
-    requires { AreBelow output.old.written (length output.old.indices) }
-    ensures clears { Clears output.old output.new }
-    ensures empty { output.new.written ≡ [] }
-{
-    for index in 0..output.written.len() {
-        let term = output.written.item(index);
-        output.indices.put(term, NONE);
-    }
-    output.written.clear();
-    output.terms.clear();
-}
-
-/// The terms that have been written since the output was cleared.
-#[never_panics]
-pub(crate) fn generics<'t>(terms: &'t Terms<'_>) -> Generics<'t>
-    ensures { (result.parameter_count ≡ 0) × (result.terms ≡ terms.now.output.terms) }
-{
-    Generics {
-        parameter_count: 0,
-        terms: terms.output.terms.as_list(),
-    }
-}
-
-#[inline]
-#[never_panics]
-pub(crate) fn write_type(terms: &mut Terms<'_>, ty: TermId) -> Ty
-    requires { CanWrite terms.old ty }
-    ensures steps {
-        WritesAs terms.old terms.new ty λ declarations.
-          IsWrittenType declarations (graph_of terms.new) terms.new.output ty (ty_of result)
-    }
-    ensures writes { Writes terms.old terms.new }
-{
-    match scalar(ty) {
-        Some(found) => found,
-        None => Ty::Term(write(terms, ty)),
-    }
-}
-
-/// Writes a term after its arguments, unless it is already there. The indices only grow as terms
-/// are written.
-#[inline]
-#[never_panics]
-pub(crate) fn write(terms: &mut Terms<'_>, term: TermId) -> TermIndex
-    requires { CanWrite terms.old term }
-    ensures steps {
-        WritesAs terms.old terms.new term
-          λ declarations. IsWritten declarations (graph_of terms.new) terms.new.output term result
-    }
-    ensures writes { Writes terms.old terms.new }
-{
-    match written(terms, term) {
-        Some(index) => index,
-        None => write_whole(terms, term),
-    }
-}
-
-#[never_panics]
-fn write_whole(terms: &mut Terms<'_>, term: TermId) -> TermIndex
-    requires { CanWrite terms.old term }
-    ensures steps {
-        WritesAs terms.old terms.new term
-          λ declarations. IsWritten declarations (graph_of terms.new) terms.new.output term result
-    }
-    ensures writes { Writes terms.old terms.new }
-{
-    'tries: loop {
-        match write_new(terms, term) {
-            Ok(index) => return index,
-            Err(missing) => write_all(terms, missing),
+    for index in 0..terms.own.len() {
+        let term = terms.own.item(index);
+        let value = evaluate::value(terms, term, CLOSED);
+        if !fields::is_usable(terms, value) {
+            return false;
         }
+        terms.own.put(index, value);
+    }
+    true
+}
+
+#[never_panics]
+pub(crate) fn own_count(terms: &Terms<'_>) -> u32
+    ensures { result ≡ length terms.now.own }
+{
+    terms.own.len()
+}
+
+#[inline]
+#[never_panics]
+pub(crate) fn own_term(terms: &Terms<'_>, index: TermIndex) -> TermId
+    requires { index < length terms.now.own }
+    ensures { slice_get terms.now.own index ≡ Some result }
+{
+    terms.own.item(index)
+}
+
+/// `NOTHING` if the item has no such term. Nothing has checked the MIR's indices.
+#[inline(always)]
+#[never_panics]
+fn pick(own: &Table<TermId>, index: TermIndex) -> TermId
+    ensures { IsPicked own.now index result }
+{
+    own.item_if_any(index, NOTHING)
+}
+
+#[never_panics]
+pub(crate) fn picked(terms: &Terms<'_>, index: TermIndex) -> TermId
+    ensures { result < length terms.now.nodes }
+{
+    pick(&terms.own, index)
+}
+
+#[inline]
+#[never_panics]
+pub(crate) fn own_type(terms: &Terms<'_>, ty: Ty) -> TermId
+    ensures { IsPickedType terms.now.own ty result }
+{
+    type_in(&terms.own, ty)
+}
+
+#[inline]
+#[never_panics]
+pub(crate) fn type_in(own: &Table<TermId>, ty: Ty) -> TermId
+    ensures { IsPickedType own.now ty result }
+{
+    match ty {
+        Ty::Term(index) => pick(own, index),
+        Ty::Unit => UNIT,
+        Ty::Bool => BOOL,
+        Ty::Usize => USIZE,
+        Ty::Isize => 3,
+        Ty::RawPointer => POINTER,
+        Ty::NonNull => NON_NULL,
+        Ty::Int(IntTy::U8) => 6,
+        Ty::Int(IntTy::I8) => 7,
+        Ty::Int(IntTy::U16) => 8,
+        Ty::Int(IntTy::I16) => 9,
+        Ty::Int(IntTy::U32) => 10,
+        Ty::Int(IntTy::I32) => 11,
+        Ty::Int(IntTy::U64) => 12,
+        Ty::Int(IntTy::I64) => 13,
+        Ty::Int(IntTy::U128) => 14,
+        Ty::Int(IntTy::I128) => 15,
+        Ty::Float(Format::Binary32) => 16,
+        Ty::Float(Format::Binary64) => 17,
+        Ty::MaybeNan(Format::Binary32) => 18,
+        Ty::MaybeNan(Format::Binary64) => 19,
     }
 }
 
-/// Writes these arguments in order, each after its own.
+/// `None` if the callee depends on a pointer or a table.
 #[never_panics]
-fn write_all(terms: &mut Terms<'_>, mut left: Span)
-    requires { CanWriteSpan terms.old left }
-    ensures steps { KeepsOutput terms.old terms.new }
-    ensures writes { Writes terms.old terms.new }
+pub(crate) fn own_callee(terms: &mut Terms<'_>, callee: &FunctionRef<'_>) -> Option<TermId>
+    ensures steps {
+        Steps terms.old terms.new λ declarations. IfSome result λ term.
+          MeansOwn declarations terms.new term (λ _ environment.
+            called (callee_in declarations environment (function_ref_of callee.now)))
+          × IsCallee terms.new term
+    }
+    ensures unknown { result ≡ None → is_unknown (function_ref_of callee.now) ≡ true }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
 {
-    let mut outer = Stack::new();
-    'arguments: loop {
-        if left.len == 0 {
-            let Some(waiting) = outer.pop() else {
-                return;
+    match callee {
+        FunctionRef::Function(id, arguments) => {
+            let item = terms.item(*id);
+            of_known(terms, Kind::Function, item, List::empty(), arguments.copy())
+        }
+        FunctionRef::Method(witness, _, index, arguments) => {
+            let GenericArg::Known(witness) = *witness else {
+                return None;
             };
-            left = waiting;
-            continue;
+            let first = [witness];
+            of_known(
+                terms,
+                Kind::Method,
+                *index,
+                List::new(&first),
+                arguments.copy(),
+            )
         }
-        let next = terms.arguments.item(left.start);
-        if let Err(missing) = try_write(terms, next) {
-            outer.push(left);
-            left = missing;
-            continue;
-        }
-        left = Span {
-            start: left.start + 1,
-            len: left.len - 1,
-        };
-    }
-}
-
-/// Fails with the arguments that have to be written first.
-#[inline(always)]
-#[never_panics]
-fn try_write(terms: &mut Terms<'_>, term: TermId) -> Result<TermIndex, Span>
-    requires { CanWrite terms.old term }
-    ensures steps {
-        WritesAs terms.old terms.new term λ declarations.
-          IfOk result (IsWritten declarations (graph_of terms.new) terms.new.output term)
-    }
-    ensures writes { Writes terms.old terms.new }
-    ensures missing { IfErr result (CanWriteSpan terms.new) }
-{
-    match written(terms, term) {
-        Some(index) => Ok(index),
-        None => write_new(terms, term),
-    }
-}
-
-#[inline(always)]
-#[never_panics]
-fn written(terms: &Terms<'_>, term: TermId) -> Option<TermIndex>
-    ensures {
-        WritesAs terms.now terms.now term λ declarations.
-          IfSome result (IsWritten declarations (graph_of terms.now) terms.now.output term)
-    }
-{
-    match terms.output.indices.find(term) {
-        Some(index) if index != NONE => Some(index),
         _ => None,
     }
 }
 
+#[never_panics]
+fn of_known(
+    terms: &mut Terms<'_>,
+    kind: Kind,
+    payload: u32,
+    first: List<'_, TermIndex>,
+    arguments: List<'_, GenericArg>,
+) -> Option<TermId>
+    requires { CanHead kind payload terms.old.items }
+    ensures steps {
+        Steps terms.old terms.new λ _. IfSome result λ term.
+          (front : List ℕ) × (back : List ℕ) × Picks terms.new.own first front
+          × PicksKnown terms.new.own arguments back
+          × IsNode terms.new term kind payload (front ++ back)
+    }
+    ensures unknown { result ≡ None → are_known arguments ≡ false }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+{
+    let start = terms.pending.len();
+    push_all(&mut terms.pending, &terms.own, first);
+    if !push_known(&mut terms.pending, &terms.own, arguments) {
+        terms.pending.truncate(start);
+        return None;
+    }
+    Some(intern::intern(terms, kind, payload, start))
+}
+
+#[never_panics]
+fn push_known(
+    pending: &mut Table<TermId>,
+    own: &Table<TermId>,
+    arguments: List<'_, GenericArg>,
+) -> bool
+    ensures picks {
+        (picked : List ℕ) × (pending.new ≡ pending.old ++ picked)
+        × (IsTrue result → PicksKnown own.now arguments picked)
+    }
+    ensures unknown { result ≡ false → are_known arguments ≡ false }
+{
+    for argument in arguments {
+        let GenericArg::Known(index) = argument else {
+            return false;
+        };
+        pending.push(pick(own, index));
+    }
+    true
+}
+
+#[never_panics]
+fn read_term(terms: &mut Terms<'_>, term: Term<'_>) -> TermId
+    ensures steps {
+        Steps terms.old terms.new λ declarations.
+          MeansOwn declarations terms.new result λ depth environment. valued (
+            concrete_term declarations.target
+              (part_of declarations depth)
+              environment
+              (term_of term))
+    }
+    ensures aside { terms.new.aside ≡ terms.old.aside }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+    ensures more { HasMore terms.old terms.new }
+    ensures is_term { result < length terms.new.nodes }
+{
+    match term {
+        Term::Type(ty) => own_type(terms, ty),
+        Term::Const(number) => constant(terms, number),
+        Term::Named(id, arguments) => {
+            let item = terms.item(id);
+            of_own(terms, Kind::Named, item, List::empty(), arguments)
+        }
+        Term::Impl(id, arguments) => {
+            let item = terms.item(id);
+            of_own(terms, Kind::Impl, item, List::empty(), arguments)
+        }
+        Term::Part(witness, index) => of_own(
+            terms,
+            Kind::Part,
+            index,
+            List::new(&[witness]),
+            List::empty(),
+        ),
+        Term::Apply(witness, more) => of_own(terms, Kind::Apply, 0, List::new(&[witness]), more),
+        Term::MaybeUninit(inner) => {
+            let inner = own_type(terms, inner);
+            terms.wrap(Kind::MaybeUninit, &[inner])
+        }
+        Term::FixedArray(element, length) => counted(terms, Kind::Array, element, length),
+        Term::FixedSimd(lane, count) => counted(terms, Kind::Simd, lane, count as u64),
+        Term::Array(element, length) => of_own(
+            terms,
+            Kind::Array,
+            0,
+            List::new(&[element, length]),
+            List::empty(),
+        ),
+        Term::Simd(lane, count) => of_own(
+            terms,
+            Kind::Simd,
+            0,
+            List::new(&[lane, count]),
+            List::empty(),
+        ),
+    }
+}
+
 #[inline]
 #[never_panics]
-fn written_type(terms: &Terms<'_>, ty: TermId) -> Option<Ty>
+fn of_own(
+    terms: &mut Terms<'_>,
+    kind: Kind,
+    payload: u32,
+    first: List<'_, TermIndex>,
+    more: List<'_, TermIndex>,
+) -> TermId
+    requires { CanHead kind payload terms.old.items }
+    ensures steps {
+        Steps terms.old terms.new λ _.
+          (front : List ℕ) × (back : List ℕ) × Picks terms.new.own first front
+          × Picks terms.new.own more back
+          × IsNode terms.new result kind payload (front ++ back)
+    }
+    ensures aside { terms.new.aside ≡ terms.old.aside }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+    ensures more { HasMore terms.old terms.new }
+    ensures is_term { result < length terms.new.nodes }
+{
+    let start = terms.pending.len();
+    push_all(&mut terms.pending, &terms.own, first);
+    push_all(&mut terms.pending, &terms.own, more);
+    intern::intern(terms, kind, payload, start)
+}
+
+#[inline]
+#[never_panics]
+pub(crate) fn push_all(
+    pending: &mut Table<TermId>,
+    own: &Table<TermId>,
+    indices: List<'_, TermIndex>,
+)
     ensures {
-        WritesAs terms.now terms.now ty λ declarations.
-          IfSome result
-            λ it. IsWrittenType declarations (graph_of terms.now) terms.now.output ty (ty_of it)
+        (picked : List ℕ) × (pending.new ≡ pending.old ++ picked)
+        × Picks own.now indices picked
     }
 {
-    match scalar(ty) {
-        Some(found) => Some(found),
-        None => Some(Ty::Term(written(terms, ty)?)),
+    for index in indices {
+        pending.push(pick(own, index));
     }
 }
 
 #[never_panics]
-pub(super) fn first_arguments(terms: &Terms<'_>, term: TermId, len: u32) -> Span
-    requires value { CanWrite terms.now term }
-    requires arity {
-        (node : _) × (slice_get terms.now.nodes term ≡ Some node) × (len ≤ node.arguments.len)
-    }
-    ensures { CanWriteSpan terms.now result }
-{
-    Span {
-        start: terms.known(term).arguments.start,
-        len,
-    }
-}
-
-#[never_panics]
-fn write_new(terms: &mut Terms<'_>, term: TermId) -> Result<TermIndex, Span>
-    requires { CanWrite terms.old term }
+fn counted(terms: &mut Terms<'_>, kind: Kind, element: Ty, count: u64) -> TermId
+    requires { IsBare kind }
     ensures steps {
-        WritesAs terms.old terms.new term λ declarations.
-          IfOk result (IsWritten declarations (graph_of terms.new) terms.new.output term)
+        Steps terms.old terms.new λ _.
+          (first : ℕ) × (second : ℕ) × IsPickedType terms.new.own element first
+          × (value_of terms.new second ≡ some (a_const count))
+          × IsNode terms.new result kind 0 (first ∷ second ∷ [])
     }
-    ensures writes { Writes terms.old terms.new }
-    ensures missing { IfErr result (CanWriteSpan terms.new) }
+    ensures aside { terms.new.aside ≡ terms.old.aside }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+    ensures more { HasMore terms.old terms.new }
+    ensures is_term { result < length terms.new.nodes }
 {
-    let index = write_term(terms, term)?;
-    note(&mut terms.output, term, index);
-    Ok(index)
+    let (element, count) = (own_type(terms, element), constant(terms, count));
+    terms.wrap(kind, &[element, count])
 }
 
-#[inline]
 #[never_panics]
-fn write_term(terms: &mut Terms<'_>, term: TermId) -> Result<TermIndex, Span>
-    requires { CanWrite terms.old term }
+pub(crate) fn constant(terms: &mut Terms<'_>, number: u64) -> TermId
     ensures steps {
-        WritesAs terms.old terms.new term λ declarations.
-          IfOk result (IsWritten declarations (graph_of terms.new) terms.new.output term)
+        Steps terms.old terms.new λ _. value_of terms.new result ≡ some (a_const number)
     }
-    ensures writes { Writes terms.old terms.new }
-    ensures missing { IfErr result (CanWriteSpan terms.new) }
+    ensures aside { terms.new.aside ≡ terms.old.aside }
+    ensures leaves { Leaves terms.old terms.new }
+    ensures pending { terms.new.pending ≡ terms.old.pending }
+    ensures meter { terms.new.meter ≡ terms.old.meter }
+    ensures more { HasMore terms.old terms.new }
+    ensures is_term { result < length terms.new.nodes }
 {
-    let node = terms.known(term);
-    match node.kind {
-        Kind::Scalar => Ok(terms.output.terms.push(&Term::Type(scalar_at(term)))),
-        Kind::Const => {
-            let number = terms.number(term);
-            Ok(terms.output.terms.push(&Term::Const(number)))
-        }
-        Kind::Named | Kind::Impl => write_applied(terms, term),
-        Kind::MaybeUninit => {
-            let inner = terms.known_argument(term, 0);
-            let Some(inner) = written_type(terms, inner) else {
-                return Err(first_arguments(terms, term, 1));
-            };
-            Ok(terms.output.terms.push(&Term::MaybeUninit(inner)))
-        }
-        Kind::Array | Kind::Simd => write_counted(terms, term),
-        _ => unreachable!(),
-    }
-}
-
-#[never_panics]
-fn note(output: &mut Output, term: TermId, index: TermIndex)
-    requires { term + 1 < 2 ^ 32 }
-    ensures notes { Notes output.old output.new term index }
-    ensures long {
-        (length output.old.indices ≤ length output.new.indices) × (term < length output.new.indices)
-    }
-{
-    output.indices.grow(term + 1, NONE);
-    output.indices.put(term, index);
-    output.written.push(term);
-}
-
-#[never_panics]
-fn write_applied(terms: &mut Terms<'_>, term: TermId) -> Result<TermIndex, Span>
-    requires value { CanWrite terms.old term }
-    requires kind {
-        HasKind (graph_of terms.old) term λ kind. (kind ≡ Kind.Named) ⊎ (kind ≡ Kind.Impl)
-    }
-    ensures steps {
-        WritesAs terms.old terms.new term λ declarations.
-          IfOk result (IsWritten declarations (graph_of terms.new) terms.new.output term)
-    }
-    ensures writes { Writes terms.old terms.new }
-    ensures missing { IfErr result (CanWriteSpan terms.new) }
-{
-    let (node, start) = (terms.known(term), terms.pending.len());
-    for index in 0..node.arguments.len {
-        let argument = terms.arguments.item(node.arguments.at(index));
-        let Some(found) = written(terms, argument) else {
-            terms.pending.truncate(start);
-            return Err(first_arguments(terms, term, node.arguments.len));
-        };
-        terms.pending.push(found);
-    }
-    let id = terms.items.item(node.payload);
-    let index = push_applied(
-        &mut terms.output.terms,
-        node.kind,
-        id,
-        terms.pending.from(start),
-    );
-    terms.pending.truncate(start);
-    Ok(index)
-}
-
-#[never_panics]
-fn push_applied(out: &mut TermBuf, kind: Kind, id: ItemId, arguments: &[TermIndex]) -> TermIndex
-    ensures position { result ≡ length out.old }
-    ensures terms { out.new ≡ out.old ++ [ applied_term kind id arguments.now ] }
-{
-    if let Kind::Named = kind {
-        return out.push(&Term::Named(id, List::new(arguments)));
-    }
-    out.push(&Term::Impl(id, List::new(arguments)))
-}
-
-#[never_panics]
-fn write_counted(terms: &mut Terms<'_>, term: TermId) -> Result<TermIndex, Span>
-    requires value { CanWrite terms.old term }
-    requires kind { HasKind (graph_of terms.old) term IsCountedIfValue }
-    requires arity {
-        (node : _) × (slice_get terms.old.nodes term ≡ Some node) × (1 < node.arguments.len)
-    }
-    ensures steps {
-        WritesAs terms.old terms.new term λ declarations.
-          IfOk result (IsWritten declarations (graph_of terms.new) terms.new.output term)
-    }
-    ensures writes { Writes terms.old terms.new }
-    ensures missing { IfErr result (CanWriteSpan terms.new) }
-{
-    let (kind, inner) = (terms.known(term).kind, terms.known_argument(term, 0));
-    let counter = terms.known_argument(term, 1);
-    let count = terms.number(counter);
-    if kind != Kind::Array && count > u32::MAX as u64 {
-        let (Some(lane), Some(lanes)) = (written(terms, inner), written(terms, counter)) else {
-            return Err(first_arguments(terms, term, 2));
-        };
-        return Ok(terms.output.terms.push(&Term::Simd(lane, lanes)));
-    }
-    let Some(inner) = written_type(terms, inner) else {
-        return Err(first_arguments(terms, term, 1));
-    };
-    if let Kind::Array = kind {
-        return Ok(terms.output.terms.push(&Term::FixedArray(inner, count)));
-    }
-    Ok(
-        terms
-            .output
-            .terms
-            .push(&Term::FixedSimd(inner, count as u32)),
-    )
+    let start = terms.pending.len();
+    let high = intern::intern(terms, Kind::Const, (number / 0x1_0000_0000) as u32, start);
+    terms.pending.push(high);
+    intern::intern(terms, Kind::Const, (number % 0x1_0000_0000) as u32, start)
 }

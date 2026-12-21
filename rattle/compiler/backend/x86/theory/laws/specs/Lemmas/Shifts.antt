@@ -1,206 +1,132 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Shifts, single bits, counts, BMI1 and BMI2, as numbers.
-from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.x64.specs.Bitwise use bit_val, bits_val, rorx_val, shift_flags, shift_val, three_val
-from Rattle.x64.specs.Flags use Flags, blank, word
-use Rattle.x64.specs.Syntax as X
-from Rattle.x64.types use BitOp, BitsOp, ShiftOp, ThreeOp
-from RattleLemmas.Bits use
-    count_leading_zeros, count_low_ones, count_trailing_zeros, deposit, extract
-from RattleLemmas.Proofs.Bits.Counting use count_leading_zeros-le, count_trailing_zeros-le
-from RattleLemmas.Proofs.Tests use by_order
-from RattleLemmas.Widths use Width, bits
-from RattleLemmas.Words use
-    rotate_left_within, shift_left, shift_right, shift_right_signed, sign_bit, wrapping_sub
-from RattleX86Arithmetic.Proofs.Counting use
-    count_low_ones-le, leadingZeros-eq-count_leading_zeros, length-onePositions, toNat-pdep,
-    toNat-pext, trailingZeros-eq-count_trailing_zeros
-from RattleX86Arithmetic.Proofs.Shifts use
-    ShiftOp-apply-zero, ShiftOp-sar-eq-sshiftRight, toNat-ShiftOp-rol, toNat-ShiftOp-ror,
-    toNat-ShiftOp-shl, toNat-ShiftOp-shr, toNat-andn, toNat-blsi, toNat-blsr
-from RattleX86Words.Proofs.Bits use toNat-setBit_flipped, toNat-setBit_true
-from RattleX86Words.Proofs.Numbers use mul-two-pow-mod_of_le
-from RattleX86Words.Proofs.Sizes use byte-le-bits
-from RattleX86Words.Proofs.Widths use msb-eq-sign_bit, toNat-sshiftRight_at_width
-from RattleX86Words.Proofs.Words use beq-zero, toNat-ofNat_of_lt
-from X86.Arith.Scalar use BtOp-apply, Half-zeros, ShiftOp-apply, resultFlags
-from X86.Base.Bits use Bits, toNat
-from X86.Std.BitVec use toNat_lt
-from native.Bits use lt-two-pow_self
-from native.Bool use eqb
-from native.Nat use div-eq_of_lt, div-one, mod-add-mod, mod-eq_of_lt, mod-lt, mod_self
-from std.Logic use ◌≢◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- Shuffles, look-ups, blocks and sums as operations on numbers.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.x64.specs.Shuffles use
+    align_fn, at, broadcast_val, bytes_fn, distance_fn, extract_val, insert_val, pair_sum_fn,
+    shuffle_val, signs_val
+from RattleDenotation.Vectors use bitmask
+from RattleLemmas.Digits use to_digits
+from RattleLemmas.Lanes use distance_sums, join_lanes, lanes, product_sums, sign_mask
+pub from RattleLemmas.Lanes use byte_product_sums as byte_sums
+from RattleLemmas.Lists use pick
+from RattleLemmas.Widths use Width, bits, w128, w16, w32, w64, w8
+from RattleLemmas.Words use replace_low, sign_bit
+from RattleX86Arithmetic.Proofs.Blocks use
+    IsBlockwise-alignRight, toNat_set_lower_block, toNat_set_upper_block, toNat_upper_block
+from RattleX86Arithmetic.Proofs.Lanes use lanes-mod-two-pow
+from RattleX86Arithmetic.Proofs.Sha256 use toNat-schedule-msg1, toNat-schedule-msg2, toNat-twoRounds
+from RattleX86Arithmetic.Proofs.Shuffles use
+    IsBlockwise-shuffleBytes, toNat-replicate, toNat-shuffleGroups, toNat-signBits
+from RattleX86Arithmetic.Proofs.Sums use toNat-pmaddubsw, toNat-pmaddwd, toNat-psadbw
+pub from RattleX86Arithmetic.Shuffles use
+    broadcast as lane_all, look_up_bytes as looked_up, shuffle_four as shuffled
+from RattleX86Words.Proofs.Sizes use Length-lane_count, Width_lanes_fill
+from RattleX86Words.Proofs.Words use toNat-ofNat_of_lt
+from X86.Arith.Shuffle use ShuffleOp-apply
+from X86.Base.Bits use Bits, ofNat, toNat
+from X86.Std.BitVec use toNat_lt, toNat_ofNat
+from X86.Syntax.LaneSize use PmaddOp-lane
+from X86.Syntax.Operand use Length
+from X86.Syntax.Simd use PmaddOp, ShuffleOp
+from X86.Syntax.VecShape use Length-bits
+from native.Nat use le_of_eq
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Path use ap, ap₂, refl, ◌∙◌, ◌≡◌
 
--- ---- bounds
+pub lanes_at : (L : Length) (w : Width) (a : ℕ)
+    → lanes (Length-bits L / 8) w (toNat (at L a)) ≡ lanes (Length-bits L / 8) w a
+lanes_at L w a =
+    ap (lanes (Length-bits L / 8) w) (toNat_ofNat (Length-bits L) a)
+    ∙ lanes-mod-two-pow (Length-bits L / 8) w a (Length-bits L)
+        (rw (Length-lane_count L w) (le_of_eq (Width_lanes_fill L w)))
 
-pub shift_lt : (op : ShiftOp) (w : Width) (a c : ℕ) → shift_val op w a c < 2 ^ bits w
-unfolding shift_val
-shift_lt op w a c = toNat_lt _
+lanes16 : (w : Width) (a : ℕ) → lanes 16 w (toNat (ofNat 128 a)) ≡ lanes 16 w a
+lanes16 = lanes_at Length.v128
 
--- ---- flags
+order_cut : (k : ℕ) → to_digits 4 4 (toNat (ofNat 8 k)) ≡ to_digits 4 4 k
+order_cut k =
+    let a : k % 256 % 4 ≡ k % 4 = omega in
+    let b : k % 256 / 4 % 4 ≡ k / 4 % 4 = omega in
+    let c : k % 256 / 4 / 4 % 4 ≡ k / 4 / 4 % 4 = omega in
+    let d : k % 256 / 4 / 4 / 4 % 4 ≡ k / 4 / 4 / 4 % 4 = omega in
+    ap (to_digits 4 4) (toNat_ofNat 8 k) ∙ λ i. [ a i, b i, c i, d i ]
 
-result_zf : {n : ℕ} (x : Bits n) → some (resultFlags x blank).zf ≡ some (eqb (toNat x) 0)
-unfolding resultFlags
-result_zf x = ap some (beq-zero x)
+pub pshufd_law : (k a : ℕ) → shuffle_val Length.v128 ShuffleOp.pshufd k a ≡ shuffled 16 k w32 a
+unfolding shuffle_val ShuffleOp-apply
+pshufd_law k a =
+    toNat-shuffleGroups 16 w32 refl refl (ofNat 8 k) (ofNat 128 a)
+    ∙ ap₂ (λ (s t : List ℕ). join_lanes w32 (pick 0 s t)) (lanes16 w32 a) (order_cut k)
 
-result_sf :
-    (w : Width) (x : Bits (bits w)) → some (resultFlags x blank).sf ≡ some (sign_bit w (toNat x))
-unfolding resultFlags
-result_sf w x = ap some (msb-eq-sign_bit w refl x)
+pub vpermq_law : (k a : ℕ) → shuffle_val Length.v256 ShuffleOp.vpermq k a ≡ shuffled 32 k w64 a
+unfolding shuffle_val ShuffleOp-apply
+vpermq_law k a =
+    toNat-shuffleGroups 32 w64 refl refl (ofNat 8 k) (ofNat 256 a)
+    ∙ ap₂ (λ (s t : List ℕ). join_lanes w64 (pick 0 s t)) (lanes_at Length.v256 w64 a) (order_cut k)
 
-pub shift_zf : (op : ShiftOp) (w : Width) (a k : ℕ) (f : Flags)
-    → op ≢ ShiftOp.Rol
-    → (shift_flags op w a (suc k) f).zf ≡ some (eqb (shift_val op w a (suc k)) 0)
-unfolding shift_flags shift_val
-shift_zf ShiftOp.Rol w a k f h = absurd (h refl)
-shift_zf _ w a k f h = result_zf _
+mod _ (L : Length) where
+  pub broadcast_law : (w : Width) (a : ℕ) → broadcast_val L w a ≡ lane_all (Length-bits L / 8) w a
+  unfolding broadcast_val
+  broadcast_law w a = toNat-replicate L w (ofNat (bits w) a) a (toNat_ofNat (bits w) a)
 
-pub shift_sf : (op : ShiftOp) (w : Width) (a k : ℕ) (f : Flags)
-    → op ≢ ShiftOp.Rol
-    → (shift_flags op w a (suc k) f).sf ≡ some (sign_bit w (shift_val op w a (suc k)))
-unfolding shift_flags shift_val
-shift_sf ShiftOp.Rol w a k f h = absurd (h refl)
-shift_sf _ w a k f h = result_sf w _
+  pub signs_law : (w : Width) (a : ℕ) → signs_val L w a ≡ sign_mask (Length-bits L / 8) w a
+  unfolding signs_val
+  signs_law w a =
+      toNat-signBits L w (at L a)
+      ∙ ap (λ (l : List ℕ). bitmask (map (sign_bit w) l)) (lanes_at L w a)
 
--- ---- values
+pub insert_long_law : (up : Bool) (a b : ℕ)
+    → a < 2 ^ 256
+    → b < 2 ^ 128
+    → insert_val Length.v256 128 (cond up 1 0) a b
+      ≡ cond up (a % 2 ^ 128 + 2 ^ 128 * b) (replace_low w128 a b)
+unfolding insert_val
+insert_long_law true a b p q = toNat_set_upper_block _ _ ∙ simp toNat_ofNat omega
+insert_long_law false a b p q = toNat_set_lower_block _ _ ∙ simp toNat_ofNat omega
 
-count : (w : Width) (k : ℕ) → k ≤ bits w → toNat (word w k) ≡ k
-count w k h = toNat-ofNat_of_lt (bits w) k (omega (lt-two-pow_self (bits w)))
+pub extract_long_law : (a : ℕ) → a < 2 ^ 256 → extract_val Length.v256 128 1 a ≡ a / 2 ^ 128
+unfolding extract_val
+extract_long_law a p = toNat_upper_block _ ∙ rw (toNat-ofNat_of_lt 256 a p)
 
-wide : (w : Width) → 0 < bits w
-wide w = omega (byte-le-bits w)
+-- The operations of `whole_val`, on 128 bits.
+mod _ (old : Bits 128) (a b : ℕ) where
+  pub madd_law :
+      toNat (pair_sum_fn PmaddOp.pmaddwd 128 old (ofNat 128 a) (ofNat 128 b)) ≡ product_sums 16 a b
+  unfolding PmaddOp-lane
+  madd_law = toNat-pmaddwd _ _ ∙ rw (lanes16 w16 a, lanes16 w16 b)
 
-whole_turn : (n a c : ℕ) → a < 2 ^ n → n ≤ c → (a * 2 ^ c + a / 2 ^ (n - c)) % 2 ^ n ≡ a
-whole_turn n a c h l =
-    let e : n - c ≡ 0 = omega in
-    let z : 0 + a ≡ a = omega in
-    rw (e, div-one a, ← (mod-add-mod (a * 2 ^ c) (2 ^ n) a),
-        mul-two-pow-mod_of_le a {j = n} {k = c} l, z)
-      (mod-eq_of_lt h)
+  pub mubs_law :
+      toNat (pair_sum_fn PmaddOp.pmaddubsw 128 old (ofNat 128 a) (ofNat 128 b)) ≡ byte_sums 16 a b
+  unfolding PmaddOp-lane
+  mubs_law = toNat-pmaddubsw _ _ ∙ rw (lanes16 w8 a, lanes16 w8 b)
 
-no_turn : (n a : ℕ) → a < 2 ^ n → (a * 2 ^ 0 + a / 2 ^ (n - 0)) % 2 ^ n ≡ a
-no_turn n a h =
-    let e : n - 0 ≡ n = omega in
-    let z : a * 1 + 0 ≡ a = omega in rw (e, div-eq_of_lt h, z) (mod-eq_of_lt h)
+  pub sad_law : toNat (distance_fn 128 old (ofNat 128 a) (ofNat 128 b)) ≡ distance_sums 16 a b
+  sad_law = toNat-psadbw _ _ ∙ rw (lanes16 w8 a, lanes16 w8 b)
 
-right_turn : (n a k : ℕ)
-    → a < 2 ^ n
-    → k < n
-    → (a * 2 ^ (n - k) + a / 2 ^ k) % 2 ^ n
-      ≡ (a * 2 ^ ((n - k) % n) + a / 2 ^ (n - (n - k) % n)) % 2 ^ n
-right_turn n a zero h l =
-    let e : n - 0 ≡ n = omega in
-    let z : n - n ≡ 0 = omega in
-    rw (e, mod_self n) ((rw z at (whole_turn n a n h omega)) ∙ sym (no_turn n a h))
-right_turn n a (suc k) h l =
-    let lt : n - suc k < n = omega in
-    let e : n - (n - suc k) ≡ suc k = omega in rw (mod-eq_of_lt lt, e)
+  pub shufb_law : toNat (bytes_fn 128 old (ofNat 128 a) (ofNat 128 b)) ≡ looked_up a b
+  shufb_law = IsBlockwise-shuffleBytes Length.v128 old _ _ ∙ rw (lanes16 w8 a, lanes16 w8 b)
 
-rol_whole : {n : ℕ} (x : Bits n) → ShiftOp-apply x n X.ShiftOp.rol ≡ ShiftOp-apply x 0 X.ShiftOp.rol
-unfolding ShiftOp-apply
-rol_whole {n} x = let e : 0 % n ≡ 0 = omega in rw (mod_self n, e)
+  pub align_law : (k : ℕ)
+      → a < 2 ^ 128
+      → b < 2 ^ 128
+      → toNat (align_fn k 128 old (ofNat 128 a) (ofNat 128 b))
+        ≡ (a * 2 ^ 128 + b) / 256 ^ k % 2 ^ 128
+  align_law k p q =
+      IsBlockwise-alignRight k Length.v128 old _ _
+      ∙ rw (toNat-ofNat_of_lt 128 a p, toNat-ofNat_of_lt 128 b q)
 
-mod _ (w : Width) (a : ℕ) (h : a < 2 ^ bits w) where
-  val : toNat (word w a) ≡ a
-  val = toNat-ofNat_of_lt (bits w) a h
+-- Each value fits its register.
+mod _ (L : Length) where
+  pub shuffle_lt : (op : ShuffleOp) (k a : ℕ) → shuffle_val L op k a < 2 ^ Length-bits L
+  unfolding shuffle_val
+  shuffle_lt op k a = toNat_lt _
 
-  pub shift_shl : (c : ℕ) → shift_val ShiftOp.Shl w a c ≡ shift_left w a c
-  unfolding shift_val
-  shift_shl c = toNat-ShiftOp-shl (word w a) c ∙ ap (λ v. shift_left w v c) val
+  pub extract_lt : (w k a : ℕ) → extract_val L w k a < 2 ^ w
+  unfolding extract_val
+  extract_lt w k a = toNat_lt _
 
-  pub shift_shr : (c : ℕ) → shift_val ShiftOp.Shr w a c ≡ shift_right w a c
-  unfolding shift_val
-  shift_shr c = toNat-ShiftOp-shr (word w a) c ∙ ap (λ v. shift_right w v c) val
-
-  pub shift_sar : (c : ℕ) → shift_val ShiftOp.Sar w a c ≡ shift_right_signed w a c
-  unfolding shift_val
-  shift_sar c =
-      ap toNat (ShiftOp-sar-eq-sshiftRight (word w a) c)
-      ∙ toNat-sshiftRight_at_width w refl (word w a) c
-      ∙ ap (λ v. shift_right_signed w v c) val
-
-  pub shift_rol : (c : ℕ) → shift_val ShiftOp.Rol w a c ≡ rotate_left_within w a c
-  unfolding shift_val
-  shift_rol c =
-      by_order c (bits w)
-        (λ l.
-          let e : min c (bits w) ≡ c = omega in
-          rw e (toNat-ShiftOp-rol (word w a) c l ∙ ap (λ v. rotate_left_within w v c) val))
-        λ l.
-          let e : min c (bits w) ≡ bits w = omega in
-          rw e (
-            ap toNat (rol_whole (word w a) ∙ ShiftOp-apply-zero (word w a) X.ShiftOp.rol (wide w))
-            ∙ val
-            ∙ sym (whole_turn (bits w) a c h l))
-
-  pub rorx_rol : (c : ℕ) → rorx_val w a c ≡ rotate_left_within w a ((bits w - c % bits w) % bits w)
-  unfolding rorx_val
-  rorx_rol c =
-      toNat-ShiftOp-ror (word w a) c (wide w)
-      ∙ rw val (right_turn (bits w) a (c % bits w) h (mod-lt c (wide w)))
-
-  pub bit_set : (k : ℕ) → k < bits w → bit_val BitOp.Set w a k ≡ bit_or a (2 ^ k)
-  unfolding bit_val BtOp-apply
-  bit_set k l = toNat-setBit_true (word w a) k l ∙ ap (λ v. bit_or v (2 ^ k)) val
-
-  pub bit_flip : (k : ℕ) → k < bits w → bit_val BitOp.Flip w a k ≡ bit_xor a (2 ^ k)
-  unfolding bit_val BtOp-apply
-  bit_flip k l = toNat-setBit_flipped (word w a) k l ∙ ap (λ v. bit_xor v (2 ^ k)) val
-
-  pub bits_popcnt : bits_val BitsOp.Popcnt w a ≡ count_low_ones (bits w) a
-  unfolding bits_val
-  bits_popcnt = rw (length-onePositions (word w a), val) (count w _ (count_low_ones-le (bits w) a))
-
-  pub bits_lzcnt : bits_val BitsOp.Lzcnt w a ≡ count_leading_zeros (bits w) a
-  unfolding bits_val Half-zeros
-  bits_lzcnt =
-      rw (leadingZeros-eq-count_leading_zeros (word w a), val)
-        (count w _ (count_leading_zeros-le (bits w) a))
-
-  pub bits_tzcnt : bits_val BitsOp.Tzcnt w a ≡ count_trailing_zeros (bits w) a
-  unfolding bits_val Half-zeros
-  bits_tzcnt =
-      rw (trailingZeros-eq-count_trailing_zeros (word w a), val)
-        (count w _ (count_trailing_zeros-le (bits w) a))
-
-  pub bits_blsi : bits_val BitsOp.Blsi w a ≡ bit_and a (wrapping_sub w 0 a)
-  unfolding bits_val
-  bits_blsi =
-      let e : 2 ^ bits w - a ≡ 0 + 2 ^ bits w - a = omega in
-      toNat-blsi (word w a)
-      ∙ ap (λ v. bit_and v ((2 ^ bits w - v) % 2 ^ bits w)) val
-      ∙ ap (λ v. bit_and a (v % 2 ^ bits w)) e
-
-  pub bits_blsr : bits_val BitsOp.Blsr w a ≡ bit_and a (wrapping_sub w a 1)
-  unfolding bits_val
-  bits_blsr = toNat-blsr (word w a) (wide w) ∙ ap (λ v. bit_and v (wrapping_sub w v 1)) val
-
-mod _ (w : Width) (a b : ℕ) (h : a < 2 ^ bits w) (k : b < 2 ^ bits w) where
-  pub three_andn : three_val ThreeOp.Andn w a b ≡ bit_and a (2 ^ bits w - 1 - b)
-  unfolding three_val
-  three_andn = toNat-andn (word w b) (word w a) ∙ rw (val w a h, val w b k)
-
-  pub three_pdep : three_val ThreeOp.Pdep w a b ≡ deposit (bits w) b a
-  unfolding three_val
-  three_pdep = toNat-pdep (word w b) (word w a) ∙ rw (val w a h, val w b k)
-
-  pub three_pext : three_val ThreeOp.Pext w a b ≡ extract (bits w) b a
-  unfolding three_val
-  three_pext = toNat-pext (word w b) (word w a) ∙ rw (val w a h, val w b k)
-
-  pub three_shlx : three_val ThreeOp.Shlx w a b ≡ shift_left w a (b % bits w)
-  unfolding three_val shift_val
-  three_shlx = rw (val w b k) (shift_shl w a h (b % bits w))
-
-  pub three_shrx : three_val ThreeOp.Shrx w a b ≡ shift_right w a (b % bits w)
-  unfolding three_val shift_val
-  three_shrx = rw (val w b k) (shift_shr w a h (b % bits w))
-
-  pub three_sarx : three_val ThreeOp.Sarx w a b ≡ shift_right_signed w a (b % bits w)
-  unfolding three_val shift_val
-  three_sarx = rw (val w b k) (shift_sar w a h (b % bits w))
+  pub signs_lt : (w : Width) (a : ℕ) → signs_val L w a < 2 ^ 64
+  unfolding signs_val
+  signs_lt w a = toNat_lt _

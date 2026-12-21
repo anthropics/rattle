@@ -1,37 +1,51 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this is borrowed while it is mutably borrowed
+ --> refused.rs:9:14
+  |
+9 |     all.push(all.len() + unsafe { other.read() }.len());
+  |              ^^^
+note: the borrow is at refused.rs:9:5
+  |
+9 |     all.push(all.len() + unsafe { other.read() }.len());
+  |     ^^^
 
-use std::ptr::{self, NonNull};
+error: this is borrowed while it is mutably borrowed
+  --> refused.rs:13:75
+   |
+13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+   |                                                                           ^^^^
+note: the borrow is at refused.rs:13:5
+   |
+13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+   |     ^^^
 
-type Pair = Box<(u8, u8)>;
+error: this is mutably borrowed while it is already borrowed
+  --> refused.rs:19:23
+   |
+19 |     let second = &mut pair.1;
+   |                       ^^^^
+note: the borrow is at refused.rs:17:22
+   |
+17 |     let first = &mut pair.0;
+   |                      ^^^^
 
-fn beside_the_receiver(all: &mut Vec<usize>, other: *const &mut Vec<usize>) {
-    all.push(all.len() + unsafe { other.read() }.len());
-}
+error: this is borrowed while it is mutably borrowed
+  --> refused.rs:26:9
+   |
+26 |         all.len()
+   |         ^^^
+note: the borrow is at refused.rs:25:5
+   |
+25 |     all.push(
+   |     ^^^
 
-fn from_the_receiver(all: &mut &mut Vec<usize>) {
-    all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
-}
+error: this is borrowed while it is mutably borrowed
+  --> refused.rs:34:14
+   |
+34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+   |              ^^^
+note: the borrow is at refused.rs:34:5
+   |
+34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+   |     ^^^
 
-fn between_two_borrows(pair: &mut Pair, other: *const Pair) -> bool {
-    let first = &mut pair.0;
-    let is_there = unsafe { other.as_ref() }.is_some();
-    let second = &mut pair.1;
-    (*first, *second) = (3, 4);
-    is_there
-}
-
-fn through_its_pointer(all: &mut Vec<usize>, other: *const &mut Vec<usize>) {
-    all.push(
-        all.len()
-            + unsafe { ptr::read(&raw const other).as_ref() }
-                .unwrap()
-                .len(),
-    );
-}
-
-fn by_an_offset(all: &mut Vec<usize>, other: NonNull<&mut Vec<usize>>) {
-    all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
-}
-
-fn main() {}
+found 5 errors

@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc
+from fx.src use f
 
-abbrev pub f : (i : 𝕀) (n c : ℕ) (e : Id ℕ c n) (y : ℕ [ i = 0 ↦ n ]) → ℕ
-f i n _ refl y = zero
+cl-1 : (i : 𝕀) (n : ℕ) (y : ℕ [ i = 0 ↦ n ]) → Id ℕ (f i n n refl y) zero
+cl-1 i n y = refl

@@ -1,623 +1,506 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps inside one statement.
+-- The row that is written for an rvalue.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌^◌
 from Rattle.specializer_rules.specs.Building use
-    CanRead, Condition, Expects, Falls, GoesOn, Has, IsAtHand, IsLaid, IsLater, IsUnderWay, IsWorld,
-    Scene, Since, State, World, is_lasting
-from Rattle.specializer_rules.specs.Decoded use
-    AreRead, Finds, IsAmong, IsAt, IsFound, IsStep, NamesReached, Point, ReadsOperand, stepped_type
+    CanRead, Expects, IsLaid, IsWorld, Scene, State, World
+from Rattle.specializer_rules.specs.Decoded use AreRead, Given, IsAt, IsRowFor, Point, Runs
 from Rattle.specializer_rules.specs.Decoding use
-    Agree, AreAtHand, AreFacts, Fact, HasLayout, IsFact, IsLaidOut, IsSamePlace, IsSource,
-    IsTypeTerm, StandsFor, Within, are_read, place_reads, root_of
+    AreAtHand, AreFacts, IsLaidOut, IsSource, IsTypeTerm, are_read, place_reads, root_of,
+    rvalue_reads
 from Rattle.specializer_rules.specs.Following use Side
-from Rattle.specializer_rules.specs.Lemmas.Building.Extending use step_has_constants
-from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use like_then
-from Rattle.specializer_rules.specs.Lemmas.Building.Reading use
-    constant_at_hand, reads_what_it_has, still_holds, typed
-from Rattle.specializer_rules.specs.Lemmas.Building.Rows use address_folded, here_weakens
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Types use place_has_layout
-use Rattle.specializer_rules.specs.Lemmas.Decoding.Values
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Values use SameRead, SameType, typed_alike
-from Rattle.specializer_rules.specs.Lemmas.Folding use constant_alike
-from Rattle.specializer_rules.specs.Lemmas.Open.Drafting use like_itself
-from Rattle.specializer_rules.specs.Lemmas.Sharing use widens_refl
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Binding use holds_one
+from Rattle.specializer_rules.specs.Lemmas.Building.Reading use typed
+from Rattle.specializer_rules.specs.Lemmas.Building.Rows use address_computed
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Giving use
+    assigned, computed, fitting_has_type, given_at_last, settles
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use
+    IsSpelledStep, both_ready, goes_on_as, is_same_type, later_itself, same_place, same_read,
+    stands_still
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Statements use operands_for, same_reads
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Types use
+    address_has_type, aggregate_has_own_type, arrives_or_fails, cast_has_type
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Values use
+    IsAs, SameRead, SameType, evaluate_alike, typed_alike
 from Rattle.specializer_rules.specs.Moves use
-    AreReadyFor, Computed, Gets, Implies, Names, Next, NoVariable, Stays, with_row
+    AreReadyFor, Assigned as IsAssigned, Computed, Names, with_row
 from Rattle.specializer_rules.specs.Open use goes_on, row
-from RattleDenotation.Context use Context, concrete, gives, has_type, type_layout
-from RattleDenotation.Expressions use Locals, read, scalar_value
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from Rattle.specializer_rules.specs.Remembering use spares_store
+from RattleDenotation.Context use Context, as_pointer, concrete, gives, has_type, type_layout
+from RattleDenotation.Denotation use Flow
+from RattleDenotation.Expressions use Locals, cast_by, evaluate, read
+from RattleLanguage.Operators use cast_value, truncated_value
+from RattleLanguage.Options use bind, is_some, traverse
+from RattleLanguage.Proofs.Options use bind_found
 from RattleLanguage.Syntax use
-    Operand, Place, Ty, constant, copy, deref, element_of, field_of, further, known, loop, operand,
-    store
-from RattleLanguage.Types use Concrete, scalar
+    Operand, Place, Rvalue, Ty, addr, address_of, align_of, assign, binary, cast, const_value,
+    construct, deref, extract, intrinsic, load, operand, size_of, truncating_cast, unary,
+    variant_at, variant_of, with_addr
 use RattleLanguage.Value
-from RattleLanguage.Value use Value, Values
-from RattleLists.Elements use at_end, or_is
-from RattleLists.Options use bind-some
-from RattleMirOptimizer.Proofs.Hiding.Known use value_within
-from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
 from RattleMirOptimizer.Proofs.Locals.Numbers use gives_injective
-from RattleMirOptimizer.Proofs.Promote.Fields use some_found
-from RattleMirOptimizer.Propagate use type_of_element, type_of_field, type_of_place
-from RattleSpecializer.Code use Constant, Instruction, Op, blank, constant_at, is_address, reached
+from RattleMirOptimizer.Proofs.Locals.Partial use AtMost, at_most_equal
+from RattleMirOptimizer.Proofs.Locals.Simulation use Gives
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code
+from RattleSpecializer.Code use Instruction, Op
 use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use
-    AreAmong, Computes, Frame, IsOperand, IsType, PointsTo, Reaches, Ready, Steps, at, by_folding,
-    by_pointer, of_constant, of_position, operands_of, to_element, to_field, to_further
+from RattleSpecializer.Meaning use Computes, Frame, IsType, at, operands_of
 from RattleTables.Table use IsIn
-from RattleTrees.Tree use root
-from native.List use length
-from std.Bool use false, false≢true, true
+from native.List use get_elem?, length
+from std.Bool use false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-constant_has_type : (context : Context) (ty : Ty) (bits : ℕ) (x : Value)
-    → scalar_value context ty bits ≡ some x
-    → has_type context x ty ≡ true
-constant_has_type context ty _ x found =
-    let (made, _, checked) = bind_found _ (λ own. only_if (has_type context own ty) own) found in
-    let (is_typed, same) = only_if_found (has_type context made ty) made checked in
-    subst (λ own. has_type context own ty ≡ true) same is_typed
+decided : (context : Context) (m : Locals) (e : Rvalue) (found : Option Value)
+    → evaluate context m e ≡ bind found gives
+    → (evaluate context m e ≡ none) ⊎ ((x : Value) × Gives context m e x)
+decided _ _ _ none is = inl is
+decided _ _ _ (some x) is = inr (x, record { is_given = is })
 
-pub row_at_end : (world : World) (old : State) (row : Instruction)
-    → Expects world (with_row old row)
-    → (is_lasting row.op ≡ true) × ¬ (row.op ≡ Op.loop)
-    → at world.frame (length old.out) ≡ row
-row_at_end world old row expects (lasts, no_loop) =
-    let (last, found, is) = expects.rows (length old.out) row (at_end old.out row) lasts in
-    or_is world.frame.listing (length old.out) blank found
-    ∙ elim is [ inl same ↦ same | inr (loops, _) ↦ absurd (no_loop loops) ]
+pub is_laid_out :
+    (context : Context) (ty : Ty) → is_some (type_layout context ty) ≡ true → IsLaidOut context ty
+is_laid_out _ _ laid _ is = rw is at laid
+
+too_many : (context : Context) (m : Locals) (a b c : Operand) (rest : List Operand)
+    → (evaluate context m (intrinsic addr (a ∷ b ∷ rest)) ≡ none)
+      × (evaluate context m (intrinsic with_addr (a ∷ b ∷ c ∷ rest)) ≡ none)
+too_many _ _ _ _ _ _ = (grind_qf only, grind_qf only)
 
 mod _ (scene : Scene) (is_world : IsWorld scene.world) (source : Side)
-    (is_source : IsSource scene.world source) where
+    (is_source : IsSource scene.world source) (point : Point scene.Index)
+    (rest : scene.Index → Flow → Code Flow) (target term : ℕ)
+    (found : get_elem? scene.world.variables target ≡ some term) where
   abbrev world : World
   world = scene.world
 
   abbrev it : Frame
   it = scene.world.frame
 
-  pub is_same_type : (ty : Ty) (term : ℕ) (written : Ty)
-      → IsTypeTerm world source ty term
-      → IsType it term written
-      → SameType it.context source.context written ty
-  is_same_type _ _ _ (same, _) (_, value, is, _, _) = is ∙ sym value ∙ sym same
+  mod _ (at_hand : AreAtHand world source point.ready point.facts) (row : Instruction) where
+    record IsSpelled (own : Rvalue) : Type 0 where
+      e : Rvalue
+      computes : Computes it row row.op e
+      are_ready : AreReadyFor it point.ready row
+      means : (l m : Locals)
+          → AreFacts world source l m point.facts
+          → are_read source.context m (rvalue_reads own) ≡ true
+          → AtMost (evaluate source.context m own) (evaluate it.context l e)
 
-  pub term_has_layout : (ty : Ty) (term : ℕ)
-      → IsTypeTerm world source ty term
-      → is_some (type_layout source.context ty) ≡ true
-  term_has_layout _ _ (same, (_, value, laid)) = rw (same ∙ value, sym is_source.same_program) laid
-
-  -- ## Later
-
-  pub later_itself :
-      {ready : Ready} (now : Secrets) (l : Locals) → IsLater world ready NoVariable now l now l
-  later_itself now _ = record {
-    widens = widens_refl now;
-    same_blocks = refl;
-    values = λ _ _. refl;
-    variables = λ _ _ _. refl;
-  }
-
-  mod _ {ready : Ready} {earlier now : Secrets} {first l : Locals}
-      (later : IsLater world ready NoVariable earlier first now l) (m : Locals) where
-    pub agree_later : Agree world source earlier first m → Agree world source now l m
-    agree_later agree = record {
-      are_known = λ x value found.
-          value_within earlier.known now.known later.widens.keeps value
-            (agree.are_known x value found);
-      holds = λ x value found.
-          still_holds later is_world x value (λ never. never) (agree.holds x value found);
+    spelled_as : (own e : Rvalue) (op : Op) (values : List ℕ)
+        → row.op ≡ op
+        → Computes it row op e
+        → (operands_of it (record row { op = op }) ≡ values)
+          × ((value : ℕ) → IsIn value values → CanRead it point.ready value)
+        → ((l m : Locals)
+            → AreFacts world source l m point.facts
+            → are_read source.context m (rvalue_reads own) ≡ true
+            → IsAs it.context source.context l m e own)
+        → IsSpelled own
+    spelled_as own e _ _ is computes (operands, can) alike = record {
+      e = e;
+      computes = subst (λ op. Computes it row op e) (sym is) computes;
+      are_ready = λ value listed.
+          can value (
+            subst (IsIn value) ((λ i. operands_of it (record row { op = is i })) ∙ operands)
+              listed);
+      means = λ l m facts reads. at_most_equal (sym (
+            evaluate_alike it.context source.context is_source.same_program l m e own
+              (alike l m facts reads)));
     }
 
-    reads_later : (value : ℕ) (a : Operand)
-        → CanRead it ready value
-        → IsOperand it value a
-        → read it.context l a ≡ read it.context first a
-    reads_later value _ can (of_position small _) = later.values value (can small).0
-    reads_later _ _ _ (of_constant _ _ _ _) = refl
+    can_one : (value : ℕ)
+        → CanRead it point.ready value
+        → (other : ℕ) → IsIn other [ value ]
+        → CanRead it point.ready other
+    can_one _ can _ (inl same) = subst (CanRead it point.ready) (sym same) can
+    can_one _ _ _ (inr never) = absurd never
 
-    pub facts_later : (facts : List Fact)
-        → AreAtHand world source ready facts
-        → AreFacts world source first m facts
-        → AreFacts world source l m facts
-    facts_later _ at_hand true_then fact listed a x is found =
-        reads_later fact.0 a (at_hand fact listed).is_ready is ∙ true_then fact listed a x is found
+    can_two : (first second : ℕ)
+        → CanRead it point.ready first
+        → CanRead it point.ready second
+        → (other : ℕ) → IsIn other [ first, second ]
+        → CanRead it point.ready other
+    can_two _ _ can _ _ (inl same) = subst (CanRead it point.ready) (sym same) can
+    can_two _ second _ can other (inr later) = can_one second can other later
 
-  pub still_at_hand : (ready more : Ready) (value : ℕ)
-      → AreAmong ready more
-      → IsAtHand it ready value
-      → IsAtHand it more value
-  still_at_hand _ _ value among own = record {
-    is_ready = λ small. (among value (own.is_ready small).0, (own.is_ready small).1);
-    operand = own.operand;
-    is_operand = own.is_operand;
-  }
+    alike : (value : ℕ) (a : Operand) (listed : IsIn (value, a) point.facts) (l m : Locals)
+        → AreFacts world source l m point.facts
+        → is_some (read source.context m a) ≡ true
+        → SameRead it.context source.context l m (at_hand (value, a) listed).operand a
+    alike value a listed l m facts =
+        same_read scene is_world source is_source point.facts l m _ a facts
+          (value, listed, (at_hand (value, a) listed).is_operand)
 
-  abbrev pub goes_on_as :
-      {old new : State} {ready : Ready} {Here Then : Condition scene.Index}
-      (step : GoesOn scene old new ready Here)
-      → Implies (Falls scene new step.more Here) Then
-      → GoesOn scene old new ready Then
-  goes_on_as step implies = record {
-    more = step.more;
-    among = step.among;
-    under_way = here_weakens scene is_world implies step.under_way;
-    earlier = step.earlier;
-  }
+    abbrev written : (ty : Ty) (own : ℕ) → IsTypeTerm world source ty own → Ty
+    written _ own same = (typed is_world own same.1).0
 
-  abbrev pub one_then :
-      {first middle last : State} {ready : Ready} {Middle Last : Condition scene.Index}
-      (one : GoesOn scene first middle ready Middle)
-      → GoesOn scene middle last one.more Last
-      → GoesOn scene first last ready Last
-  one_then {first} {middle} {last} one two = record {
-    more = two.more;
-    among = λ value p. two.among value (one.among value p);
-    under_way = two.under_way;
-    earlier = like_then first.out middle.out last.out scene.from one.earlier two.earlier;
-  }
+    is_written : (ty : Ty) (own : ℕ) (same : IsTypeTerm world source ty own)
+        → IsType it own (written ty own same)
+          × SameType it.context source.context (written ty own same) ty
+    is_written ty own same =
+        let is = (typed is_world own same.1).1 in
+        (is, is_same_type scene is_world source is_source ty own _ same is)
 
-  abbrev pub stands_still : {state : State} {ready : Ready} {Here : Condition scene.Index}
-      → IsUnderWay scene state ready Here
-      → GoesOn scene state state ready Here
-  stands_still {state} under_way = record {
-    more = _;
-    among = λ _ p. p;
-    under_way = under_way;
-    earlier = like_itself state.out 0 scene.from;
-  }
-
-  -- ## Joining steps
-
-  abbrev pub moved : (point : Point scene.Index) → Ready → List Fact → Point scene.Index
-  moved point ready facts = record point { ready = ready; facts = facts }
-
-  mod _ {first middle : State} {point : Point scene.Index} {Found : Ready → List Fact → Type 0}
-      (one : Finds scene source first middle point Found) where
-    pub at_next :
-        middle.is_reachable ≡ true
-        → IsAt scene source middle (moved point one.goes_on.more one.facts)
-    at_next is_reachable = record {
-      under_way = one.goes_on.under_way;
-      is_reachable = is_reachable;
-      at_hand = one.at_hand;
-    }
-
-    pub finds_then :
-        {last : State} {Next Both : Ready → List Fact → Type 0}
-        (two : Finds scene source middle last (moved point one.goes_on.more one.facts) Next)
-        → Both two.goes_on.more two.facts
-        → Finds scene source first last point Both
-    finds_then two both = record {
-      facts = two.facts;
-      keeps = λ fact p. two.keeps fact (one.keeps fact p);
-      goes_on = one_then one.goes_on two.goes_on;
-      at_hand = two.at_hand;
-      found = both;
-    }
-
-    pub names_then : {last : State} {Here : Condition scene.Index} {result : ℕ}
-        → Names scene middle last one.goes_on.more Here result
-        → Names scene first last point.ready Here result
-    names_then two = record { goes_on = one_then one.goes_on two.goes_on; at_hand = two.at_hand }
-
-    pub then_stays : {last : State} {Both : Ready → List Fact → Type 0}
-        → Stays scene middle last
-        → ((more : Ready) → AreAmong one.goes_on.more more → Both more one.facts)
-        → Finds scene source first last point Both
-    then_stays stays both =
-        let step = stays one.goes_on.more _ one.goes_on.under_way in
+    spelled : (own : Rvalue)
+        → IsRowFor scene source point.ready point.facts row term own
+        → ¬ (row.op ≡ Op.construct)
+        → IsSpelled own
+    spelled (unary op ty a) (is, _, same, listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let (is_type, alike_type) = is_written ty row.c same in
+        spelled_as _ (unary op (written ty row.c same) x.operand) _ _ is
+          (_, _, is_type, x.is_operand, refl) (refl, can_one row.a x.is_ready)
+          λ l m facts reads. (refl, alike_type, alike _ a listed l m facts (grind_qf only reads))
+    spelled (binary op ty a b) (is, _, same, listed, also_listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let y = at_hand (row.b, b) also_listed in
+        let (is_type, alike_type) = is_written ty row.c same in
+        spelled_as _ (binary op (written ty row.c same) x.operand y.operand) _ _ is
+          (_, y.is_operand, (_, _, is_type, x.is_operand, refl))
+          (refl, can_two row.a row.b x.is_ready y.is_ready)
+          λ l m facts reads. (refl, alike_type, alike _ a listed l m facts (grind_qf only reads),
+            alike _ b also_listed l m facts (grind_qf only reads))
+    spelled (cast from to a) (is, result, same, listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let (is_type, alike_type) = is_written from row.c same in
+        let (is_to, alike_to) = is_written to row.ty result in
+        spelled_as _ (cast (written from row.c same) (written to row.ty result) x.operand) _ _ is
+          (_, is_to, (_, _, is_type, x.is_operand, refl)) (refl, can_one row.a x.is_ready)
+          λ l m facts reads.
+            (alike_type, alike_to, alike _ a listed l m facts (grind_qf only reads))
+    spelled (truncating_cast from to a) (is, result, same, listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let (is_type, alike_type) = is_written from row.c same in
+        let (is_to, alike_to) = is_written to row.ty result in
+        spelled_as _
+          (truncating_cast (written from row.c same) (written to row.ty result) x.operand) _ _ is
+          (_, is_to, (_, _, is_type, x.is_operand, refl)) (refl, can_one row.a x.is_ready)
+          λ l m facts reads.
+            (alike_type, alike_to, alike _ a listed l m facts (grind_qf only reads))
+    spelled (construct _ _ _) (is, _, _, _, _) other = absurd (other is)
+    spelled (extract a _ _) (is, _, listed, variant, index) _ =
+        let x = at_hand (row.a, a) listed in
+        spelled_as _ (extract x.operand (row.b / 2 ^ 16) (row.b % 2 ^ 16)) _ _ is
+          (_, x.is_operand, refl) (refl, can_one row.a x.is_ready)
+          λ l m facts reads. (alike _ a listed l m facts (grind_qf only reads), variant, index)
+    spelled (variant_of a) (is, _, listed) _ =
+        let x = at_hand (row.a, a) listed in
+        spelled_as _ (variant_of x.operand) _ _ is (_, x.is_operand, refl)
+          (refl, can_one row.a x.is_ready)
+          λ l m facts reads. alike _ a listed l m facts (grind_qf only reads)
+    spelled (load place) (is, _, own) _ =
+        spelled_as _ (load own.own) _ _ is (_, own.points, refl) (refl, can_one row.a own.is_ready)
+          λ l m facts.
+            same_place scene is_world source is_source point.facts l m own.own place facts own.same
+    spelled (variant_at place) (is, _, own) _ =
+        spelled_as _ (variant_at own.own) _ _ is (_, own.points, refl)
+          (refl, can_one row.a own.is_ready)
+          λ l m facts.
+            same_place scene is_world source is_source point.facts l m own.own place facts own.same
+    spelled (size_of ty) (is, _, same) _ =
+        let (is_type, alike_type) = is_written ty row.c same in
+        spelled_as _ (size_of (written ty row.c same)) _ _ is (_, is_type, refl)
+          (refl, λ _ never. absurd never) λ _ _ _ _. alike_type
+    spelled (align_of ty) (is, _, same) _ =
+        let (is_type, alike_type) = is_written ty row.c same in
+        spelled_as _ (align_of (written ty row.c same)) _ _ is (_, is_type, refl)
+          (refl, λ _ never. absurd never) λ _ _ _ _. alike_type
+    spelled (const_value _) (is, _, own, value, has) _ =
+        let (index, is_term) = is_world.terms row.c own value in
+        spelled_as _ (const_value index) _ _ is (_, is_term, refl) (refl, λ _ never. absurd never)
+          λ _ _ _ _. is_term.2 ∙ sym is_term.1 ∙ value ∙ sym has
+    spelled (intrinsic addr [ a ]) (is, _, listed) _ =
+        let x = at_hand (row.a, a) listed in
+        spelled_as _ (intrinsic addr [ x.operand ]) _ _ is (_, x.is_operand, refl)
+          (refl, can_one row.a x.is_ready)
+          λ l m facts reads. (alike _ a listed l m facts (grind_qf only reads), tt)
+    spelled (intrinsic addr (a ∷ b ∷ more)) (is, _, listed) _ =
+        let x = at_hand (row.a, a) listed in
         record {
-          facts = one.facts;
-          keeps = one.keeps;
-          goes_on = one_then one.goes_on step;
-          at_hand =
-              λ fact listed. still_at_hand _ step.more fact.0 step.among (one.at_hand fact listed);
-          found = both step.more step.among;
+          e = intrinsic addr [ x.operand ];
+          computes =
+              subst (λ op. Computes it row op (intrinsic addr [ x.operand ])) (sym is)
+                (_, x.is_operand, refl);
+          are_ready = λ value p.
+              can_one row.a x.is_ready value
+                (subst (λ op. IsIn value (operands_of it (record row { op = op }))) is p);
+          means = λ _ m _ _. record {
+            keeps = λ action p.
+                absurd (none-ne-some action (sym (too_many source.context m a b b more).0 ∙ p));
+          };
         }
-
-  pub finds_as :
-      {old new : State} {point : Point scene.Index} {Found Then : Ready → List Fact → Type 0}
-      (one : Finds scene source old new point Found)
-      → Then one.goes_on.more one.facts
-      → Finds scene source old new point Then
-  finds_as one found = record {
-    facts = one.facts;
-    keeps = one.keeps;
-    goes_on = one.goes_on;
-    at_hand = one.at_hand;
-    found = found;
-  }
-
-  pub finds_here : {state : State} {point : Point scene.Index} {Found : Ready → List Fact → Type 0}
-      → IsAt scene source state point
-      → Found point.ready point.facts
-      → Finds scene source state state point Found
-  finds_here here found = record {
-    facts = _;
-    keeps = λ _ p. p;
-    goes_on = stands_still here.under_way;
-    at_hand = here.at_hand;
-    found = found;
-  }
-
-  pub finds_nothing :
-      {old new : State} {point : Point scene.Index} {Found : Ready → List Fact → Type 0}
-      → IsAt scene source old point
-      → Stays scene old new
-      → ((more : Ready) → AreAmong point.ready more → Found more point.facts)
-      → Finds scene source old new point Found
-  finds_nothing {point = point} at stays found =
-      let step = stays point.ready _ at.under_way in
-      record {
-        facts = point.facts;
-        keeps = λ _ p. p;
-        goes_on = step;
-        at_hand =
-            λ fact listed. still_at_hand _ step.more fact.0 step.among (at.at_hand fact listed);
-        found = found step.more step.among;
-      }
-
-  -- ## Operands
-
-  mod _ {old new : State} (point : Point scene.Index) (at : IsAt scene source old point)
-      (a : Operand) (result : ℕ) where
-    learns : (Q : (first l : Locals) → Type 0)
-        → Names scene old new point.ready
-            (Since world point.ready NoVariable
-              (Within world source point.P point.facts point.todo)
-              Q)
-            result
-        → ((now : Secrets) (first l m : Locals) (x : Value)
-            → Agree world source now l m
-            → Q first l
-            → read source.context m a ≡ some x
-            → Has world l result x)
-        → Finds scene source old new point λ _ facts. IsIn (result, a) facts
-    learns _ step has = record {
-      facts = (result, a) ∷ point.facts;
-      keeps = λ _ p. inr p;
-      goes_on =
-          goes_on_as step.goes_on
-            λ _ now l _ (_, _, (first, (m, (agree, holds, facts), is), later, q)).
-              let now_agree = agree_later later m agree in
-              (m, (now_agree, holds,
-                  λ fact. elim [
-                    | inl same ↦ subst (IsFact world source l m) (sym same) λ b x is_b found.
-                        reads_what_it_has b is_b (has now first l m x now_agree q found)
-                    | inr listed ↦ facts_later later m point.facts at.at_hand facts fact listed
-                  ]),
-                is);
-      at_hand = λ fact. elim [
-        | inl same ↦
-            subst (λ (own : Fact). IsAtHand it step.goes_on.more own.0) (sym same) step.at_hand
-        | inr listed ↦
-            still_at_hand _ step.goes_on.more fact.0 step.goes_on.among (at.at_hand fact listed)
-      ];
-      found = inl refl;
-    }
-
-  pub got : {old new : State} (x result : ℕ)
-      → Gets scene old new x result
-      → ReadsOperand scene source old new (copy x) result
-  got x result gets point at can =
-      learns point at (copy x) result _
-        (gets point.ready _ (at.under_way, at.is_reachable, tt)
-          λ _ _ _ _ (_, _, (m, (agree, holds, _), _)).
-            let (value, found) = some_found (m x) (grind_qf only (can m holds)) in
-            (value, agree.holds x value found))
-        λ _ _ l _ value agree (other, is_held, has) found.
-          subst (Has world l result) (holds_one l x other value is_held (agree.holds x value found))
-            has
-
-  pub got_constant : {old new : State} (ty : Ty) (bits result : ℕ) (own : Constant)
-      → Stays scene old new
-      → (constant_at it.store result ≡ some own) × IsTypeTerm world source ty own.ty
-      → (own.bits ≡ bits) ⊎ (own.ty ≡ 0) × (own.bits ≡ 0)
-      → ReadsOperand scene source old new (constant ty bits) result
-  got_constant ty bits result own stays (found, same_type) same_bits point at _ =
-      let step = stays point.ready _ at.under_way in
-      let (written, is_type) = typed is_world own.ty same_type.1 in
-      learns point at (constant ty bits) result (λ _ _. Unit)
-        (record {
-          goes_on = goes_on_as step λ _ now l _ (_, _, here). (l, here, later_itself now l, tt);
-          at_hand = constant_at_hand is_world step.more result own found same_type.1;
-        })
-        λ _ _ _ _ x _ _ reads. record {
-          operand = constant written own.bits;
-          is_operand = of_constant own written found is_type;
-          reads =
-              constant_alike it.context source.context written ty own.bits
-                (is_same_type ty own.ty written same_type is_type) is_source.same_program
-              ∙ elim same_bits [
-                | inl same ↦ rw same reads
-                | inr (is_unit, zero_bits) ↦
-                    let own_type : concrete source.context ty ≡ some (scalar Ty.unit) =
-                      same_type.0 ∙ ap it.reading.value is_unit ∙ is_world.has_unit in
-                    grind_qf only (reads, own_type, zero_bits)
-              ];
+    spelled (intrinsic with_addr [ a, b ]) (is, _, listed, also_listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let y = at_hand (row.b, b) also_listed in
+        spelled_as _ (intrinsic with_addr [ x.operand, y.operand ]) _ _ is
+          (_, y.is_operand, (_, x.is_operand, refl))
+          (refl, can_two row.a row.b x.is_ready y.is_ready)
+          λ l m facts reads. (alike _ a listed l m facts (grind_qf only reads),
+            (alike _ b also_listed l m facts (grind_qf only reads), tt))
+    spelled (intrinsic with_addr (a ∷ b ∷ c ∷ more)) (is, _, listed, also_listed) _ =
+        let x = at_hand (row.a, a) listed in
+        let y = at_hand (row.b, b) also_listed in
+        record {
+          e = intrinsic with_addr [ x.operand, y.operand ];
+          computes =
+              subst (λ op. Computes it row op (intrinsic with_addr [ x.operand, y.operand ]))
+                (sym is) (_, y.is_operand, (_, x.is_operand, refl));
+          are_ready =
+              both_ready scene is_world source is_source point.ready row Op.with_addr is refl
+                x.is_ready y.is_ready;
+          means = λ _ m _ _. record {
+            keeps = λ action p.
+                absurd (none-ne-some action (sym (too_many source.context m a b c more).1 ∙ p));
+          };
         }
+    spelled (intrinsic addr []) never _ = absurd never
+    spelled (intrinsic with_addr []) never _ = absurd never
+    spelled (intrinsic with_addr [ _ ]) never _ = absurd never
+    spelled (intrinsic _ _) never _ = absurd never
+    spelled _ never _ = absurd never
 
-  pub got_literal :
-      {old new : State} (ty : Ty) (row : Instruction) (low high : Constant) (result : ℕ)
-      → Computed scene old new row result
-      → (row.op ≡ Op.literal) × IsTypeTerm world source ty row.ty × (result < 2 ^ 31)
-      → (constant_at it.store row.a ≡ some low) × (constant_at it.store row.b ≡ some high)
-      → ReadsOperand scene source old new (constant ty (low.bits + 2 ^ 64 * high.bits)) result
-  got_literal ty row low high result computed (is, same_type, small) (has_low, has_high) point at
-        can =
-      let bits = low.bits + 2 ^ 64 * high.bits in
-      let (written, is_type) = typed is_world row.ty same_type.1 in
-      let alike =
-        constant_alike it.context source.context written ty bits
-          (is_same_type ty row.ty written same_type is_type) is_source.same_program in
-      let is_read : AreRead scene source point [ constant ty bits ] = elim can [
-        | inl reads ↦ reads
-        | inr large ↦ absurd (omega only (small, large))
-      ] in
-      learns point at (constant ty bits) result _
-        (computed point.ready _ (operand (constant written bits))
-          (at.under_way, at.is_reachable, tt)
-          (subst (λ op. Computes it row op (operand (constant written bits))) (sym is)
-              (written, is_type, low, high, has_low, has_high, refl),
-            λ value listed.
-              absurd (subst (λ op. IsIn value (operands_of it (record row { op = op }))) is listed),
-            same_type.1)
-          λ _ _ _ _ (_, _, (m, (_, holds, _), _)).
-            let (x, found) =
-              some_found (scalar_value source.context ty bits) (grind_qf only (is_read m holds)) in
-            (x, record { is_given = ap (λ own. bind own gives) (alike ∙ found) },
-              λ other is_other.
-                typed_alike it.context source.context is_source.same_program other ty x
-                  (is_same_type ty row.ty other same_type is_other)
-                ∙ constant_has_type source.context ty bits x found))
-        λ _ _ l _ x _ (other, given, has) found.
-          subst (Has world l result)
-            (gives_injective other x
-              (sym given.is_given ∙ ap (λ own. bind own gives) (alike ∙ found)))
-            has
+  mod _ (old new : State) (here : IsAt scene source old point) (row : Instruction)
+      (result : ℕ) where
+    abbrev Goal : Type 1
+    Goal = Names scene old new point.ready (Given scene source rest point.P target result) result
 
-  pub same_read : (facts : List Fact) (l m : Locals) (a b : Operand)
-      → AreFacts world source l m facts
-      → StandsFor world source facts a b
-      → is_some (read source.context m b) ≡ true
-      → SameRead it.context source.context l m a b
-  same_read _ _ m a b facts (value, listed, is) found =
-      let (x, has) = some_found (read source.context m b) found in
-      facts (value, b) listed a x is has ∙ sym has
+    -- The row has the local's type.
+    pub in_step : (own : Rvalue)
+        → IsAssigned scene old new row result
+        → Runs scene source rest (assign target own) point
+          × AreRead scene source point (rvalue_reads own)
+        → IsRowFor scene source point.ready point.facts row term own × ¬ (row.op ≡ Op.construct)
+        → (row.ty ≡ term) × (spares_store source.context own ≡ true)
+        → Goal
+    in_step own step (runs, is_read) (is_for, other) (same, spares) =
+        let it_is = spelled here.at_hand row own is_for other in
+        assigned scene is_world source is_source point rest row target result own it_is.e step
+          (here, runs, tt) (it_is.computes, it_is.are_ready) (found ∙ ap some (sym same), spares)
+          λ l m facts holds. it_is.means l m facts (is_read m holds)
 
-  -- ## Places
+    converted : (convert : Ty → Value → Option Value) (own : Rvalue) (from to : Ty) (a : Operand)
+        → (convert ≡ cast_value) ⊎ (convert ≡ truncated_value)
+        → ((m : Locals)
+            → evaluate source.context m own
+              ≡ bind (cast_by source.context m convert from to a) gives)
+        → Computed scene old new row result
+        → Runs scene source rest (assign target own) point
+          × AreRead scene source point (rvalue_reads own)
+        → IsSpelled here.at_hand row own × IsTypeTerm world source to row.ty
+        → Goal
+    converted convert own from to a which evaluates step (runs, is_read) (it_is, same) =
+        computed scene is_world source is_source point rest target own row result it_is.e step
+          (settles scene is_world source is_source point rest target own here runs
+            λ m _. decided source.context m own _ (evaluates m))
+          runs (it_is.computes, it_is.are_ready, same.1)
+          (λ l m facts holds. it_is.means l m facts (is_read m holds.0))
+          λ m x (given, fit) other is_other.
+            let (y, has, is) = bind_found _ gives (sym (evaluates m) ∙ given.is_given) in
+            typed_alike it.context source.context is_source.same_program other to x
+              (is_same_type scene is_world source is_source to row.ty other same is_other)
+            ∙ cast_has_type source.context convert m from to fit.ty a x which
+                (has ∙ ap some (gives_injective y x is)) fit.typed
 
-  mod _ (facts more : List Fact) (among : IsAmong facts more) where
-    still_stands :
-        (a b : Operand) → StandsFor world source facts a b → StandsFor world source more a b
-    still_stands _ b (value, listed, is) = (value, among (value, b) listed, is)
+    built : (ty : Ty) (variant : ℕ) (fields : List Operand)
+        → Computed scene old new row result
+        → Runs scene source rest (assign target (construct ty variant fields)) point
+          × AreRead scene source point fields
+        → IsRowFor scene source point.ready point.facts row term (construct ty variant fields)
+        → Goal
+    built ty variant fields step (runs, is_read) (is, same, is_variant, listed, inside) =
+        let own = construct ty variant fields in
+        let (local, has_local, is_term) = is_source.types target term found in
+        let laid = subst (IsLaid it) (sym same) is_term.1 in
+        let (other, is_type) = typed is_world row.ty laid in
+        let (news, are, stand, can) =
+          operands_for scene is_world source is_source point.ready point.facts _ fields here.at_hand
+            listed in
+        let e = construct other row.c news in
+        computed scene is_world source is_source point rest target own row result e step
+          (settles scene is_world source is_source point rest target own here runs λ m _.
+            decided source.context m own
+              (bind (concrete source.context ty) λ whole.
+                bind (traverse (read source.context m) fields)
+                  λ values. some (aggregate whole variant (to_values values)))
+              (grind_qf only))
+          runs
+          (subst (λ op. Computes it row op e) (sym is) (other, news, is_type, (inside, are), refl),
+            λ value p.
+              can value (subst (λ op. IsIn value (operands_of it (record row { op = op }))) is p),
+            laid)
+          (λ l m facts (holds, x, (given, fit)).
+            let (whole, has_whole, more) =
+              bind_found (concrete source.context ty) _ given.is_given in
+            let (values, _, gave) = bind_found (traverse (read source.context m) fields) _ more in
+            let is_own =
+              aggregate_has_own_type source.context whole variant (to_values values) local (
+                subst₂ (λ y t. has_type source.context y t ≡ true) (sym (gives_injective _ x gave))
+                  (some-injective fit.ty local (sym fit.found ∙ has_local)) fit.typed) in
+            at_most_equal (sym (
+              evaluate_alike it.context source.context is_source.same_program l m e own
+                (is_same_type scene is_world source is_source local term other is_term
+                      (subst (λ t. IsType it t other) same is_type)
+                    ∙ is_own
+                    ∙ sym has_whole,
+                  is_variant,
+                  same_reads scene is_world source is_source point.facts l m news fields facts stand
+                    (is_read m holds)))))
+          λ _ x (_, fit).
+            fitting_has_type scene is_world source is_source target row.ty x
+              (found ∙ ap some (sym same)) fit
 
-    still_same :
-        (p q : Place) → IsSamePlace world source facts p q → IsSamePlace world source more p q
-    still_same (deref a _) (deref b _) (x, ty) = (still_stands a b x, ty)
-    still_same (field_of p _ _) (field_of q _ _) (x, i, j) = (still_same p q x, i, j)
-    still_same (element_of p a) (element_of q b) (x, y) = (still_same p q x, still_stands a b y)
-    still_same (further p a) (further q b) (x, y) = (still_same p q x, still_stands a b y)
-    still_same _ _ never = absurd never
+    pub emitted : (own : Rvalue)
+        → Computed scene old new row result × IsAssigned scene old new row result
+        → Runs scene source rest (assign target own) point
+          × AreRead scene source point (rvalue_reads own)
+        → IsRowFor scene source point.ready point.facts row term own
+        → Goal
+    emitted (cast from to a) (step, _) facts is_for =
+        converted cast_value (cast from to a) from to a (inl refl) (λ _. refl) step facts
+          (spelled here.at_hand row (cast from to a) is_for λ never. cc only (never, is_for.0),
+            is_for.1)
+    emitted (truncating_cast from to a) (step, _) facts is_for =
+        converted truncated_value (truncating_cast from to a) from to a (inr refl) (λ _. refl) step
+          facts
+          (spelled here.at_hand row (truncating_cast from to a) is_for
+              λ never. cc only (never, is_for.0),
+            is_for.1)
+    emitted (construct ty variant fields) (step, _) facts is_for =
+        built ty variant fields step facts is_for
+    emitted (intrinsic addr (a ∷ more)) (_, step) facts is_for =
+        in_step (intrinsic addr (a ∷ more)) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (intrinsic with_addr (a ∷ b ∷ more)) (_, step) facts is_for =
+        in_step (intrinsic with_addr (a ∷ b ∷ more)) step facts
+          (is_for, λ never. cc only (never, is_for.0)) (is_for.1, refl)
+    emitted (intrinsic addr []) _ _ never = absurd never
+    emitted (intrinsic with_addr []) _ _ never = absurd never
+    emitted (intrinsic with_addr [ _ ]) _ _ never = absurd never
+    emitted (intrinsic _ _) _ _ never = absurd never
+    emitted (unary op ty a) (_, step) facts is_for =
+        in_step (unary op ty a) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (binary op ty a b) (_, step) facts is_for =
+        in_step (binary op ty a b) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (extract a variant index) (_, step) facts is_for =
+        in_step (extract a variant index) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (variant_of a) (_, step) facts is_for =
+        in_step (variant_of a) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (load place) (_, step) facts is_for =
+        in_step (load place) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (variant_at place) (_, step) facts is_for =
+        in_step (variant_at place) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (size_of ty) (_, step) facts is_for =
+        in_step (size_of ty) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (align_of ty) (_, step) facts is_for =
+        in_step (align_of ty) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted (const_value index) (_, step) facts is_for =
+        in_step (const_value index) step facts (is_for, λ never. cc only (never, is_for.0))
+          (is_for.1, refl)
+    emitted _ _ _ never = absurd never
 
-    pub still_found : {place : Place} {address ty : ℕ} {ready later : Ready}
-        → AreAmong ready later
-        → IsFound scene source place address ty ready facts
-        → IsFound scene source place address ty later more
-    still_found {place = place} {address} grown found = record {
-      own = found.own;
-      points = found.points;
-      same = still_same found.own place found.same;
-      is_ready = λ small. (grown address (found.is_ready small).0, (found.is_ready small).1);
-      is_laid = found.is_laid;
-      root = found.root;
-      typed = found.typed;
-    }
-
-  pub same_place : (facts : List Fact) (l m : Locals) (p q : Place)
-      → AreFacts world source l m facts
-      → IsSamePlace world source facts p q
-      → are_read source.context m (place_reads q) ≡ true
-      → Values.IsAt it.context source.context l m p q
-  same_place facts l m (deref a _) (deref b _) hold (x, ty) reads =
-      (same_read facts l m a b hold x (grind_qf only reads), ty)
-  same_place facts l m (field_of p _ _) (field_of q _ _) hold (x, i, j) reads =
-      (same_place facts l m p q hold x reads, i, j)
-  same_place facts l m (element_of p a) (element_of q b) hold (x, y) reads =
-      (same_place facts l m p q hold x (grind_qf only reads),
-        same_read facts l m a b hold y (grind_qf only reads))
-  same_place facts l m (further p a) (further q b) hold (x, y) reads =
-      (same_place facts l m p q hold x (grind_qf only reads),
-        same_read facts l m a b hold y (grind_qf only reads))
-  same_place _ _ _ _ _ _ never _ = absurd never
-
-  pub found_root :
-      (pointer : Operand) (ty : Ty) (value term : ℕ) (ready : Ready) (facts : List Fact)
-      → IsTypeTerm world source ty term
-      → AreAtHand world source ready facts
-      → IsIn (value, pointer) facts
-      → IsFound scene source (deref pointer ty) value term ready facts
-  found_root pointer ty value term _ _ same_type at_hand listed =
-      let own = at_hand (value, pointer) listed in
-      let (written, is_type) = typed is_world term same_type.1 in
-      record {
-        own = deref own.operand written;
-        points = by_pointer own.is_operand is_type;
-        same = ((value, listed, own.is_operand), is_same_type ty term written same_type is_type);
-        is_ready = own.is_ready;
-        is_laid = inl same_type.1;
-        root = λ found is.
-            let (other, _, has, _, laid) = is_type in
-            subst (HasLayout it.context.declarations) (some-injective other found (sym has ∙ is))
-              laid;
-        typed = term_has_layout ty term same_type;
-      }
-
-  pub record IsSpelledStep (ready : Ready) (facts : List Fact) (row : Instruction) (place : Place)
-      : Type 0 where
-    pub own : Place
-    pub steps : Steps it row own
-    pub reaches : Reaches it own row.ty
-    pub same : IsSamePlace world source facts own place
-    pub are_ready : AreReadyFor it ready row
-    pub is_address : is_address row.op ≡ true
-    pub root : IsLaidOut it.context (root_of own)
-    pub typed : is_some (type_layout source.context (root_of place)) ≡ true
-
-  pub both_ready : (ready : Ready) (row : Instruction) (op : Op)
-      → row.op ≡ op
-      → operands_of it (record row { op = op }) ≡ [ row.a, row.b ]
-      → CanRead it ready row.a
-      → CanRead it ready row.b
-      → AreReadyFor it ready row
-  both_ready ready row _ is operands first second value listed =
-      elim (subst (IsIn value) ((λ i. operands_of it (record row { op = is i })) ∙ operands)
-        listed) [
-          | inl same ↦ subst (CanRead it ready) (sym same) first
-          | inr (inl same) ↦ subst (CanRead it ready) (sym same) second
-          | inr (inr never) ↦ absurd never
-        ]
-
-  type_pointed_to : {value term : ℕ} {place : Place}
-      → PointsTo it value term place
-      → it.reading.is_open ≡ false
-      → (found : Concrete) → type_of_place it.context place ≡ some found
-      → it.reading.value term ≡ some found
-  type_pointed_to (by_pointer _ (_, value, is, _, _)) _ _ has = value ∙ sym is ∙ has
-  type_pointed_to (by_folding _ _ _ (inl (_, value, _, same))) _ found has =
-      value ∙ ap some (sym (same found has))
-  type_pointed_to (by_folding _ _ _ (inr (is_open, _, _))) closed _ _ =
-      absurd (false≢true (sym closed ∙ is_open))
-
-  step_reaches : (row : Instruction) (place base : Place)
-      → PointsTo it row.a row.c base
-      → IsLaid it row.c ⊎ ((it.reading.is_open ≡ true) × (row.c ≡ reached))
-      → IsLaidOut it.context (root_of place)
-      → NamesReached it row
-      → type_of_place it.context place ≡ bind (type_of_place it.context base) (stepped_type it row)
-      → Reaches it place row.ty
-  step_reaches _ place _ _ _ root (inl (is_open, unnamed)) _ =
-      inr (is_open, unnamed, λ found. place_has_layout it.context place found root)
-  step_reaches _ _ _ _ (inr (is_open, _)) _ (inr (_, closed)) _ =
-      absurd (false≢true (sym closed ∙ is_open))
-  step_reaches row _ base points (inl (whole, value, laid)) _ (inr (names, closed)) steps =
-      let (own, has, own_laid, same) = names whole value laid in
-      inl (own, has, own_laid,
-        λ found is.
-          let (other, has_other, stepped) =
-            bind_found (type_of_place it.context base) (stepped_type it row) (sym steps ∙ is) in
-          same found (
-            ap (stepped_type it row) (
-              some-injective whole other
-                (sym value ∙ type_pointed_to points closed other has_other))
-            ∙ stepped))
-
-  pub spelled_step : (ready : Ready) (facts : List Fact) (row : Instruction) (base place : Place)
-      → AreAtHand world source ready facts
-      → IsFound scene source base row.a row.c ready facts
-      → IsStep facts row base place
-      → NamesReached it row
-      → IsSpelledStep ready facts row place
-  spelled_step ready facts row base (field_of _ variant index) _ found (same, is, i, j) names =
-      record {
-        own = field_of found.own (row.b / 2 ^ 16) (row.b % 2 ^ 16);
-        steps = to_field is found.points;
-        reaches =
-            step_reaches row (field_of found.own (row.b / 2 ^ 16) (row.b % 2 ^ 16)) found.own
-              found.points found.is_laid found.root names (rw is refl);
-        same = (subst (IsSamePlace world source facts found.own) (sym same) found.same, i, j);
-        are_ready = λ value listed.
-            elim (subst (λ op. IsIn value (operands_of it (record row { op = op }))) is listed) [
-              | inl first ↦ subst (CanRead it ready) (sym first) found.is_ready
-              | inr never ↦ absurd never
-            ];
-        is_address = ap is_address is;
-        root = found.root;
-        typed = rw same found.typed;
-      }
-  spelled_step ready facts row base (element_of _ a) at_hand found (same, is, listed) names =
-      let index = at_hand (row.b, a) listed in
-      record {
-        own = element_of found.own index.operand;
-        steps = to_element is found.points index.is_operand;
-        reaches =
-            step_reaches row (element_of found.own index.operand) found.own found.points
-              found.is_laid found.root names (rw is refl);
-        same = (subst (IsSamePlace world source facts found.own) (sym same) found.same, (row.b,
-            listed, index.is_operand));
-        are_ready = both_ready ready row Op.element is refl found.is_ready index.is_ready;
-        is_address = ap is_address is;
-        root = found.root;
-        typed = rw same found.typed;
-      }
-  spelled_step ready facts row base (further _ a) at_hand found (same, is, listed) names =
-      let count = at_hand (row.b, a) listed in
-      record {
-        own = further found.own count.operand;
-        steps = to_further is found.points count.is_operand;
-        reaches =
-            step_reaches row (further found.own count.operand) found.own found.points found.is_laid
-              found.root names (rw is (sym (bind-some _)));
-        same = (subst (IsSamePlace world source facts found.own) (sym same) found.same, (row.b,
-            listed, count.is_operand));
-        are_ready = both_ready ready row Op.further is refl found.is_ready count.is_ready;
-        is_address = ap is_address is;
-        root = found.root;
-        typed = rw same found.typed;
-      }
-  spelled_step _ _ _ _ _ _ _ never _ = absurd never
-
-  pub folded_step : (old : State) (row : Instruction) (place : Place) (point : Point scene.Index)
+  pub addressed : (old : State) (row : Instruction) (place : Place)
       → Expects world (with_row old row)
-      → row.folds ≡ true
+      → row.folds ≡ false
       → IsAt scene source old point
-      → IsSpelledStep point.ready point.facts row place
-      → Finds scene source old
+      → Runs scene source rest (assign target (address_of place)) point
+        × AreRead scene source point (place_reads place)
+      → IsSpelledStep scene is_world source is_source point.ready point.facts row place
+      → Names scene old
           (with_row old row)
-          point
-          (IsFound scene source place (length old.out) row.ty)
-  folded_step old row _ point expects folds at spelled =
-      let (step, can, small) =
-        address_folded scene is_world old row expects point.ready _
-          (at.under_way, at.is_reachable, tt)
-          (spelled.is_address, folds, spelled.are_ready, step_has_constants spelled.steps) in
-      let is = row_at_end world old row expects (lasts row.op spelled.is_address) in
-      record {
-        facts = point.facts;
-        keeps = λ _ p. p;
-        goes_on = step;
-        at_hand =
-            λ fact listed. still_at_hand _ step.more fact.0 step.among (at.at_hand fact listed);
-        found = record {
-          own = spelled.own;
-          points =
-              subst (λ (last : Instruction). PointsTo it (length old.out) last.ty spelled.own) is
-                (by_folding small (ap (λ (last : Instruction). last.folds) is ∙ folds)
-                  (subst (λ last. Steps it last spelled.own) (sym is) spelled.steps)
-                  (subst (λ (last : Instruction). Reaches it spelled.own last.ty) (sym is)
-                    spelled.reaches));
-          same = spelled.same;
-          is_ready = can;
-          is_laid = elim spelled.reaches [
-            | inl (own, value, laid, _) ↦ inl (own, value, laid)
-            | inr (is_open, unnamed, _) ↦ inr (is_open, unnamed)
-          ];
-          root = spelled.root;
-          typed = spelled.typed;
-        };
-      }
+          point.ready
+          (Given scene source rest point.P target (length old.out))
+          (length old.out)
+  addressed old row place expects kept here (runs, is_read) step =
+      let laid = is_laid_out source.context (root_of place) step.typed in
+      let own = address_of place in
+      let now = settles scene is_world source is_source point rest target own here runs λ m _.
+        elim (arrives_or_fails source.context m place laid) [
+          | inl faults ↦ inl faults
+          | inr (pointer, given) ↦ inr (ptr pointer, given)
+        ] in
+      let same =
+        λ (l m : Locals) (facts : AreFacts world source l m point.facts) (holds : point.P m).
+          evaluate_alike it.context source.context is_source.same_program l m (address_of step.own)
+            own
+            (same_place scene is_world source is_source point.facts l m step.own place facts
+              step.same (is_read m holds)) in
+      given_at_last scene is_world source is_source point rest target own (length old.out)
+        (address_of step.own) now runs
+        (λ l m facts holds. at_most_equal (sym (same l m facts holds.0)))
+        (address_computed scene is_world old row expects point.ready _ step.own
+          (now.under_way, now.is_reachable, tt) (step.steps, step.reaches, kept, step.are_ready)
+          λ _ _ l _ (_, _, (m, (_, (holds, x, (given, fit)), facts), _)).
+            elim (arrives_or_fails source.context m place laid) [
+              | inl faults ↦ absurd (none-ne-some _ (sym faults ∙ given.is_given))
+              | inr (pointer, gave) ↦ (pointer,
+                  record { is_given = same l m facts holds ∙ gave.is_given },
+                  typed_alike it.context source.context is_source.same_program Ty.raw_pointer
+                      Ty.raw_pointer (ptr pointer) refl
+                    ∙ address_has_type source.context pointer fit.ty (
+                        subst (λ y. has_type source.context y fit.ty ≡ true)
+                          (gives_injective x _ (sym given.is_given ∙ gave.is_given)) fit.typed))
+            ])
+
+  -- The address of what a pointer points to is the pointer.
+  pub addressed_root : {state : State} (pointer : Operand) (ty : Ty) (value : ℕ)
+      → IsAt scene source state point
+      → Runs scene source rest (assign target (address_of (deref pointer ty))) point
+      → IsIn (value, pointer) point.facts × (is_some (type_layout source.context ty) ≡ true)
+      → Names scene state state point.ready (Given scene source rest point.P target value) value
+  addressed_root pointer ty value here runs (listed, laid) =
+      let own = address_of (deref pointer ty) in
+      let at_hand = here.at_hand (value, pointer) listed in
+      let is_laid = is_laid_out source.context ty laid in
+      let now = settles scene is_world source is_source point rest target own here runs λ m _.
+        elim (arrives_or_fails source.context m (deref pointer ty) is_laid) [
+          | inl faults ↦ inl faults
+          | inr (found, given) ↦ inr (ptr found, given)
+        ] in
+      given_at_last scene is_world source is_source point rest target own value
+        (operand at_hand.operand) now runs
+        (λ l m facts _. record {
+          keeps = λ action gave.
+              let (address, has, more) =
+                bind_found (bind (read source.context m pointer) as_pointer) _ gave in
+              let (x, reads, is) = bind_found (read source.context m pointer) as_pointer has in
+              let (_, _, same) = bind_found (concrete source.context ty) _ more in
+              ap (λ it. bind it gives)
+                (facts (value, pointer) listed at_hand.operand x at_hand.is_operand reads)
+              ∙ ap gives (is_pointer x address is)
+              ∙ same;
+        })
+        (record {
+          goes_on =
+              goes_on_as scene is_world source is_source
+                (stands_still scene is_world source is_source now.under_way)
+                λ _ later l _ (_, _, (m, (agree, (holds, x, (given, fit)), facts), left)).
+                  let (address, has, more) =
+                    bind_found (bind (read source.context m pointer) as_pointer) _ given.is_given in
+                  let (y, reads, _) = bind_found (read source.context m pointer) as_pointer has in
+                  let found =
+                    facts (value, pointer) listed at_hand.operand y at_hand.is_operand reads in
+                  (l, (m, (agree, (holds, x, (given, fit)), facts), left),
+                    later_itself scene is_world source is_source later l, (y,
+                    record { is_given = ap (λ it. bind it gives) found },
+                    record {
+                      operand = at_hand.operand;
+                      is_operand = at_hand.is_operand;
+                      reads = found;
+                    }));
+          at_hand = at_hand;
+        })
     where
-      lasts : (op : Op) → is_address op ≡ true → (is_lasting op ≡ true) × ¬ (op ≡ Op.loop)
-      lasts Op.field _ = (refl, λ never. cc only never)
-      lasts Op.element _ = (refl, λ never. cc only never)
-      lasts Op.further _ = (refl, λ never. cc only never)
-      lasts _ never = absurd (false≢true never)
+      is_pointer : (x : Value) (address : Pointer) → as_pointer x ≡ some address → x ≡ ptr address
+      is_pointer (ptr own) address is = ap ptr (some-injective own address is)
+      is_pointer _ address never = absurd (none-ne-some address never)

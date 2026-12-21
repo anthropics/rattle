@@ -1,169 +1,166 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The fields of one item, which `vector` loads and stores field by field, come side by side.
+//! A loop that hands each old value on to another phi register reads that register first. The
+//! allocator can then keep the value in it from the start of the turn.
 
-ghost { from Rattle.simplify.specs.TheConstants use sink-packs-LANES as LANES };
+ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+ghost { from Rattle.mid.specs.Shape use Within as Within_ };
+ghost { from Rattle.simplify.specs.Kept use Good };
 
-use crate::sink::packs::{LANES, NONE, Tables, WINDOW};
-use ids::Class;
-use machine::Width;
-use mid::{Addr, Func, INSTS, Inst, Operand, REGS};
-use mid_func::lanes;
-use mid_func::operand::{reg, same, same_start};
+use crate::blocks::row_in;
+use crate::edit;
+use crate::sink::packs::Tables;
+use ids::{Class, Label, Run};
+use mid::{BLOCKS, Func, Inst, Operand, REGS, Reg};
+use mid_flow::graph::Graph;
+use mid_func::build;
 
-/// A load or a store of a word of a vector register.
-#[derive(Clone, Copy)]
-struct Access {
-    addr: Addr,
-    stores: bool,
-}
+/// The most moves that are ordered.
+const MOST: u32 = 16;
 
-fn access(f: &Func, inst: Inst) -> Option<Access> {
-    let (addr, word, stores) = match inst {
-        Inst::Load {
-            w: Width::W64,
+fn moved(inst: Inst) -> Option<(Reg, Reg)> {
+    match inst {
+        Inst::Move {
             dst,
-            addr,
-        } => (addr, dst, false),
-        Inst::Store {
-            w: Width::W64,
-            addr,
             src: Operand::Reg { reg },
-        } => (addr, reg, true),
-        _ => return None,
-    };
-    let is_float = f.classes[word.id as usize % REGS] == Class::Float;
-    is_float.then_some(Access { addr, stores })
-}
-
-/// How far the second access lies past the first, if they are of one kind and one array.
-fn past(f: &Func, first: Inst, second: Inst) -> Option<i64> {
-    let (a, b) = (access(f, first)?, access(f, second)?);
-    let is_along = a.stores == b.stores && same_start(a.addr, b.addr);
-    is_along.then_some(b.addr.disp as i64 - a.addr.disp as i64)
-}
-
-fn skips(f: &Func, first: Inst, second: Inst) -> bool {
-    matches!(past(f, first, second), Some(by) if by > 8)
-}
-
-/// Whether the second line does what the first does, and not to its result.
-fn goes_on(first: Inst, second: Inst) -> bool {
-    match (first, second) {
-        (
-            Inst::Lanes { op, w, dst, .. },
-            Inst::Lanes {
-                op: other,
-                w: x,
-                lhs,
-                rhs,
-                ..
-            },
-        ) => lanes::same(op, other) && w == x && !same(lhs, reg(dst)) && !same(rhs, reg(dst)),
-        _ => false,
+        } => Some((dst, reg)),
+        _ => None,
     }
 }
 
-/// Whether three lines in a row take one field of three items.
-pub fn has_fields(f: &Func) -> bool {
-    for row in 2..f.ninsts.min(INSTS) {
-        if skips(f, f.insts[row - 2], f.insts[row - 1])
-            && skips(f, f.insts[row - 1], f.insts[row])
-        {
-            return true;
+/// Whether both are moves, and may change places.
+fn are_apart(first: Inst, second: Inst) -> bool {
+    let (Some((a, from)), Some((b, source))) = (moved(first), moved(second)) else {
+        return false;
+    };
+    a.id != b.id && a.id != source.id && b.id != from.id
+}
+
+/// Selection takes the moves to the halves of a register side by side.
+fn is_whole(f: &Func, inst: Inst) -> bool {
+    moved(inst).is_some_and(|(dst, _)| {
+        matches!(f.classes[dst.id as usize % REGS], Class::Int | Class::Float)
+    })
+}
+
+/// How many moves that are apart from each other start the rows.
+fn first_moves(f: &Func, insts: Run) -> u32 {
+    for k in 0..insts.len.min(MOST) {
+        let own = row_in(f, insts, k);
+        if !is_whole(f, own) || !(0..k).all(|at| are_apart(row_in(f, insts, at), own)) {
+            return k;
+        }
+    }
+    insts.len.min(MOST)
+}
+
+/// Whether the last rows move what `first` writes to what `second` reads.
+fn hands_on(f: &Func, insts: Run, first: Inst, second: Inst) -> bool {
+    let (Some((copy, _)), Some((_, phi))) = (moved(first), moved(second)) else {
+        return false;
+    };
+    for back in 1..insts.len.min(2 * MOST) + 1 {
+        match row_in(f, insts, insts.len.saturating_sub(back)) {
+            Inst::Move { dst, src } if dst.id == phi.id => {
+                return matches!(src, Operand::Reg { reg } if reg.id == copy.id);
+            }
+            Inst::Move { .. } => {}
+            _ => return false,
         }
     }
     false
 }
 
+fn has(moves: u32, k: u32) -> bool {
+    moves >> (k % 32) & 1 == 1
+}
+
+/// The copies that start a block, and the rows of a block that leads there.
+#[derive(Clone, Copy)]
+struct Turn {
+    copies: Run,
+    end: Run,
+}
+
+impl Turn {
+    /// The first of the copies that are left for which none of the others has to come first.
+    fn next(self, f: &Func, left: u32) -> u32 {
+        for k in 0..self.copies.len {
+            let own = row_in(f, self.copies, k);
+            let waits = |at: u32| {
+                at != k && has(left, at) && hands_on(f, self.end, own, row_in(f, self.copies, at))
+            };
+            if has(left, k) && !(0..self.copies.len).any(waits) {
+                return k;
+            }
+        }
+        left.trailing_zeros()
+    }
+
+    fn is_in_order(self, f: &Func) -> bool {
+        (0..self.copies.len).all(|k| self.next(f, !0 << (k % 32)) == k)
+    }
+}
+
+/// How many ways into a block are looked at.
+const MAX_WAYS: u32 = 4;
+
+/// The copies of the block, if a way into it wants them in another order.
+fn out_of_order(f: &Func, graph: &Graph, b: usize) -> Option<Turn> {
+    let (insts, ways) = (f.blocks[b % BLOCKS].insts, graph.preds[b % BLOCKS]);
+    let (first, len) = (insts.first, first_moves(f, insts).min(MOST));
+    for nth in 0..ways.len.min(MAX_WAYS) {
+        let from = graph.sources.get(ways.first.saturating_add(nth) as usize)?;
+        let turn = Turn {
+            copies: Run { first, len },
+            end: f.blocks[from.id as usize % BLOCKS].insts,
+        };
+        if !turn.is_in_order(f) {
+            return Some(turn);
+        }
+    }
+    None
+}
+
+pub fn some_out_of_order(f: &Func, graph: &Graph) -> bool {
+    (0..f.nblocks).any(|b| out_of_order(f, graph, b).is_some())
+}
+
 impl Tables {
-    /// Whether the line stands among those that take one field of each item.
-    pub fn is_spaced(&self, f: &Func, at: usize) -> bool {
-        let inst = self.line(f, at);
-        let next = at.saturating_add(1);
-        let after = next < self.len && skips(f, inst, self.line(f, next));
-        after || (at > 0 && skips(f, self.line(f, at - 1), inst))
-    }
-
-    /// The same, of a line in no pack.
-    fn is_field(&self, f: &Func, at: usize) -> bool {
-        self.pack_of[at % WINDOW] == NONE && self.is_spaced(f, at)
-    }
-
-    /// The later line that takes the word above or below.
-    fn neighbor(&self, f: &Func, at: usize) -> Option<usize> {
-        for other in at.saturating_add(1)..self.len {
-            let by = past(f, self.line(f, at), self.line(f, other));
-            if (by == Some(8) || by == Some(-8)) && self.is_field(f, other) {
-                return Some(other);
-            }
-        }
-        None
-    }
-
-    /// Adds a pack for each two fields that lie side by side, and returns whether there are any.
-    pub fn find_fields(&mut self, f: &Func) -> bool {
-        let first = self.npacks;
-        for at in 0..self.len.min(WINDOW) {
-            if !self.is_field(f, at) {
-                continue;
-            }
-            if let Some(other) = self.neighbor(f, at) {
-                let rises = past(f, self.line(f, at), self.line(f, other)) == Some(8);
-                let (low, high) = if rises { (at, other) } else { (other, at) };
-                let mut lines = [NONE; LANES];
-                lines[0] = (low % WINDOW) as u16;
-                lines[1] = (high % WINDOW) as u16;
-                self.add_pack(lines, 2);
-            }
-        }
-        let any = self.npacks > first;
-        if any {
-            self.keep_runs(f);
-        }
-        any
-    }
-
-    /// Packs the like lines on lanes that stand side by side, so that a store takes none of them
-    /// away from the others.
-    fn keep_runs(&mut self, f: &Func) {
-        let (mut lines, mut len) = ([NONE; LANES], 0);
-        for at in 0..self.len.min(WINDOW) {
-            let inst = self.line(f, at);
-            if let Inst::Nop = inst {
-                continue;
-            }
-            let is_free = self.pack_of[at] == NONE && matches!(inst, Inst::Lanes { .. });
-            if !is_free || len == LANES || !self.goes_on(f, lines, len, inst) {
-                self.keep_run(lines, len);
-                (lines, len) = ([NONE; LANES], 0);
-            }
-            if is_free {
-                lines[len] = at as u16;
-                len += 1;
-            }
-        }
-        self.keep_run(lines, len);
-    }
-
-    /// Whether the line goes on from each of the run's.
-    fn goes_on(&self, f: &Func, lines: [u16; LANES], len: usize, inst: Inst) -> bool
-        requires { len ≤ LANES }
+    fn order_copies(&mut self, f: &Func, out: &mut Func, insts: Run, turn: Turn)
+        requires { Good f.now × Sized out.old × Within_ insts f.now.ninsts }
+        ensures { Sized out.new × RowsGrew out.old out.new }
     {
-        for k in 0..len {
-            if !goes_on(self.line(f, lines[k] as usize), inst) {
-                return false;
-            }
+        let (len, mut left) = (turn.copies.len.min(insts.len), u32::MAX);
+        for _copy in 0..len {
+            let nth = turn.next(f, left);
+            self.write_one(out, f, insts.first.saturating_add(nth));
+            left &= !(1 << (nth % 32));
         }
-        true
+        let rest = Run {
+            first: insts.first + len,
+            len: insts.len - len,
+        };
+        self.copy_rows(f, out, rest);
     }
+}
 
-    fn keep_run(&mut self, lines: [u16; LANES], len: usize)
-        requires { len ≤ LANES }
-    {
-        if len >= 2 {
-            self.add_pack(lines, len as u8);
+/// Writes the result to `spare`.
+pub fn order(f: &Func, spare: &mut Func, graph: &Graph, t: &mut Tables)
+    requires { Good f.now × Sized spare.old }
+    ensures { Sized spare.new }
+{
+    edit::begin(f, spare);
+    edit::name_blocks(f, spare);
+    for b in 0..f.nblocks {
+        let (label, insts) = (Label { id: b as u32 }, f.blocks[b].insts);
+        build::start(spare, label);
+        match out_of_order(f, graph, b) {
+            Some(turn) => t.order_copies(f, spare, insts, turn),
+            None => t.copy_rows(f, spare, insts),
         }
+        let term = edit::copy_term(f, spare, f.blocks[b].term);
+        build::end(spare, label, term);
     }
 }

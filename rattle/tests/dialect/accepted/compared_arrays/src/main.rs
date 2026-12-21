@@ -1,22 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! `==` infers one array's types from the other's, even if the crate compares an array with a type of its own.
+load("//tests:defs.bzl", "program_test")
 
-struct Vacant;
-
-impl PartialEq<Vacant> for [Option<char>; 2] {
-    fn eq(&self, _: &Vacant) -> bool {
-        self[0].is_none() && self[1].is_none()
-    }
-}
-
-fn main() {
-    let mut seats = [Some('a'), None];
-    assert!(seats != Vacant);
-
-    seats[0] = None;
-    assert!(seats == Vacant);
-    assert!(seats == [None, None]);
-    assert!([None, None] == seats);
-}
+program_test(
+    name = "idle_parts",
+    deps = ["//library/std"],
+)

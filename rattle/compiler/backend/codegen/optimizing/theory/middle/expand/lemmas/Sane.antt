@@ -1,111 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A run of a graph that names only words keeps words in its registers.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.expand_theory.specs.Expanded use Words, WordyGraph
-from Rattle.expand_theory.specs.Lemmas.Effects use write_bytes
-from Rattle.mid.specs.Graph use
-    Code, End, Graph, Line, branch, call, jump, plain, return, stuck, switch
-from Rattle.mid.specs.Meaning use
-    Effect, Regs, State, apply, effect, finish, goto, havoc, meaning, nothing, set, state, step,
-    write
-from Rattle.mid.types use Inst
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_theory.specs.Lemmas.Frames use assign_word
-from Rattle.walk_theory.specs.Lemmas.Words use line_word
-from Rattle.walk_theory.specs.Walked use Wordy
-from Rattle.wide_run.specs.Run use
-    Act, AreBytes, AreWords, Around, Bytes, Junk, Mem, call as calling, go, refill, ret,
-    stuck as halt
-from RattleLemmas.Proofs.Memory use update-lt
-from native.Bits use two-pow-pos
-from native.List use get_elem?
-from native.Nat use mod-lt
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, ◌≡◌
+-- What the rows of a run choose for a number.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.expand_theory.specs.Choosing use cases_of, key_at, no_case, to_at
+from Rattle.ids.types use Case, Run
+from Rattle.lower_build.specs.Lemmas.Pushes use rows_stay
+from Rattle.lower_build.specs.Written use Prefix
+from Rattle.mid.specs.Meaning use target
+from Rattle.mid.types use Func
+from RattleLemmas.Proofs.Tests use
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+from native.Bool use eqb
+from native.Decide use ℕ_discrete
+from native.List use drop-eq-get_or-cons, length
+from std.List use [], map, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (G : Graph) where
-  abbrev pub Sane : State → Mem → Type 0
-  Sane s m = AreBytes m.at × (WordyGraph G → ((r : ℕ) → s.regs r < 2 ^ 64) × All Wordy s.lines)
+abbrev pub run : ℕ → ℕ → Run
+run first len = record { first = first; len = len }
 
-  pub Sane-Words : (s : State) (m : Mem) → Sane s m → Words G s.regs
-  Sane-Words s m h wordy = (h.1 wordy).0
+mod _ (o : Func) where
+  -- no row from first on, of the next n, has the key x
+  abbrev pub Lacks : ℕ → ℕ → ℕ → Type 0
+  Lacks first n x = (i : ℕ) → first ≤ i → i < first + n → key_at o i ≢ x
 
-  -- every state that the act leads to is sane
-  abbrev Next : Mem → Act State → Type 0
-  Next m halt = Unit {0}
-  Next m (go k m') = (z : Junk) → Sane (k z) m'
-  Next m (calling g ws k) =
-      (rs : List ℕ) (at : Bytes) (w : Around) (z : Junk)
-      → AreWords rs
-      → AreBytes at
-      → Sane (k rs z) (refill m at w)
-  Next m (ret rs) = Unit {0}
+  -- the first row of a run, and the rest
+  pub cases_step : (first n : ℕ)
+      → first < length o.cases
+      → cases_of o (run first (suc n))
+        ≡ (key_at o first, to_at o first) ∷ cases_of o (run (suc first) n)
+  cases_step first n room = rw (drop-eq-get_or-cons o.cases first no_case room) refl
 
-  going : (ρ : Regs) (area : ℕ) (m : Mem) (o : Option ℕ)
-      → AreBytes m.at
-      → Words G ρ
-      → Next m (goto G ρ area m o)
-  going ρ area m none bytes words = tt
-  going ρ area m (some l) bytes words = at (get_elem? G.blocks l) refl
+  -- a row with another key is passed over
+  target_past : (first n x : ℕ) (d : Option ℕ)
+      → first < length o.cases
+      → key_at o first ≢ x
+      → target (cases_of o (run first (suc n))) d x ≡ target (cases_of o (run (suc first) n)) d x
+  target_past first n x d room other =
+      rw (cases_step first n room,
+          false_unless_Passes (eqb (key_at o first) x) λ t. other (eq_of_Passes-eqb _ _ t))
+        refl
+
+  pub target-Lacks : (first n x : ℕ) (d : Option ℕ)
+      → first + n ≤ length o.cases
+      → Lacks first n x
+      → target (cases_of o (run first n)) d x ≡ d
+  target-Lacks first zero x d room lacks = refl
+  target-Lacks first (suc n) x d room lacks =
+      target_past first n x d omega (lacks first omega omega)
+      ∙ target-Lacks (suc first) n x d omega λ i far near. lacks i omega omega
+
+  -- the first row with the key
+  pub target_found : (first n x i : ℕ) (d : Option ℕ)
+      → first + n ≤ length o.cases
+      → first ≤ i
+      → i < first + n
+      → key_at o i ≡ x
+      → ((j : ℕ) → first ≤ j → j < i → key_at o j ≢ x)
+      → target (cases_of o (run first n)) d x ≡ some (to_at o i)
+  target_found first zero x i d room far near is before = absurd omega
+  target_found first (suc n) x i d room far near is before = elim (ℕ_discrete first i) [
+    | yes same ↦
+        rw (cases_step first n omega, same, is, true_of_Passes (eqb x x) (Passes-eqb_self x)) refl
+    | no other ↦
+        target_past first n x d omega (before first omega omega)
+        ∙ target_found (suc first) n x i d omega omega omega is λ j l u. before j omega u
+  ]
+
+  -- Where a run is cut in two, the number that the one half lacks is the other's.
+  pub target_right : (first m n x : ℕ) (d : Option ℕ)
+      → first + m + n ≤ length o.cases
+      → Lacks first m x
+      → target (cases_of o (run first (m + n))) d x ≡ target (cases_of o (run (first + m) n)) d x
+  target_right first zero n x d room lacks = rw (e₁, e₂) refl
     where
-      at : (o : Option Code)
-          → get_elem? G.blocks l ≡ o
-          → Next m (elim o [ none ↦ halt | some c ↦ go (λ z. state c ρ area) m ])
-      at none q = tt
-      at (some c) q = λ z. (bytes, λ wordy. (words wordy, wordy l c q))
+      e₁ : zero + n ≡ n
+      e₁ = omega
 
-  applied : (i : Inst) (ls : List Line) (e : End) (ρ : Regs) (area : ℕ) (m : Mem)
-      → Sane (state (plain i ∷ ls, e) ρ area) m
-      → (o : Option Effect) → effect area ρ m i ≡ o
-      → Next m (apply (ls, e) ρ area m o)
-  applied i ls e ρ area m h none p = tt
-  applied i ls e ρ area m h (some nothing) p = λ z. (h.0, λ wordy. ((h.1 wordy).0, (h.1 wordy).1.1))
-  applied i ls e ρ area m h (some (set d v)) p = λ z. (h.0,
-      λ wordy.
-        let (words, lines) = h.1 wordy in
-        (update-lt ρ d v (2 ^ 64) words (line_word area ρ m i d v (words, h.0) lines.0 p), lines.1))
-  applied i ls e ρ area m h (some (havoc d)) p = λ z. (h.0,
-      λ wordy.
-        (update-lt ρ d _ (2 ^ 64) (h.1 wordy).0 (mod-lt _ (two-pow-pos 64)), (h.1 wordy).1.1))
-  applied i ls e ρ area m h (some (write w)) p =
-      λ z. (write_bytes area ρ m w i h.0 p, λ wordy. ((h.1 wordy).0, (h.1 wordy).1.1))
+      e₂ : first + zero ≡ first
+      e₂ = omega
+  target_right first (suc m) n x d room lacks =
+      let e₁ : suc m + n ≡ suc (m + n) = omega in
+      let e₂ : first + suc m ≡ suc first + m = omega in
+      rw (e₁, e₂)
+        (target_past first (m + n) x d omega (lacks first omega omega)
+          ∙ target_right (suc first) m n x d omega λ i far near. lacks i omega omega)
 
-  Next-Sane : (ls : List Line) (e : End) (ρ : Regs) (area : ℕ) (m : Mem)
-      → Sane (state (ls, e) ρ area) m
-      → Next m (step G ls e ρ area m)
-  unfolding step finish
-  Next-Sane [] (jump l) ρ area m h = going ρ area m (some l) h.0 λ wordy. (h.1 wordy).0
-  Next-Sane [] (branch t a b) ρ area m h =
-      going ρ area m (next (branch t a b) ρ) h.0 λ wordy. (h.1 wordy).0
-  Next-Sane [] (switch r cases o) ρ area m h =
-      going ρ area m (next (switch r cases o) ρ) h.0 λ wordy. (h.1 wordy).0
-  Next-Sane [] (return vs) ρ area m h = tt
-  Next-Sane [] stuck ρ area m h = tt
-  Next-Sane (plain i ∷ ls) e ρ area m h = applied i ls e ρ area m h (effect area ρ m i) refl
-  Next-Sane (call g args results ∷ ls) e ρ area m h = λ rs at w z words bytes.
-      (bytes, λ wordy. (assign_word ρ results rs (h.1 wordy).0 words, (h.1 wordy).1.1))
+  pub target_left : (first m n x : ℕ) (d : Option ℕ)
+      → first + m + n ≤ length o.cases
+      → Lacks (first + m) n x
+      → target (cases_of o (run first (m + n))) d x ≡ target (cases_of o (run first m)) d x
+  target_left first zero n x d room lacks =
+      let e₁ : zero + n ≡ n = omega in
+      let e₂ : first + zero ≡ first = omega in
+      rw e₁ (target-Lacks first n x d omega (rw e₂ at lacks))
+  target_left first (suc m) n x d room lacks =
+      let e₁ : suc m + n ≡ suc (m + n) = omega in
+      let e₂ : first + suc m ≡ suc first + m = omega in
+      elim (ℕ_discrete (key_at o first) x) [
+        | yes same ↦
+            rw (e₁, cases_step first (m + n) omega, cases_step first m omega, same,
+                true_of_Passes (eqb x x) (Passes-eqb_self x))
+              refl
+        | no other ↦
+            rw e₁ (target_past first (m + n) x d omega other)
+            ∙ target_left (suc first) m n x d omega (rw e₂ at lacks)
+            ∙ sym (target_past first m x d omega other)
+      ]
 
-  pub Sane-go : (s : State) (m : Mem) (k : Junk → State) (m' : Mem)
-      → Sane s m
-      → step G s.lines s.end s.regs s.area m ≡ go k m'
-      → (z : Junk) → Sane (k z) m'
-  Sane-go s m k m' h e = subst (Next m) e (Next-Sane s.lines s.end s.regs s.area m h)
+  -- a run by its two numbers
+  pub run_is : (r : Run) (a b : ℕ) → r.first ≡ a → r.len ≡ b → r ≡ run a b
+  run_is r a b e₁ e₂ = rw (← e₁, ← e₂) refl
 
-  pub Sane-call : (s : State) (m : Mem) (g : ℕ) (ws : List ℕ) (k : List ℕ → Junk → State)
-      → Sane s m
-      → step G s.lines s.end s.regs s.area m ≡ calling g ws k
-      → (rs : List ℕ) (at : Bytes) (w : Around) (z : Junk) → AreWords rs
-      → AreBytes at
-      → Sane (k rs z) (refill m at w)
-  Sane-call s m g ws k h e = subst (Next m) e (Next-Sane s.lines s.end s.regs s.area m h)
+  -- rows that stay in a function that goes on
+  pub cases_later :
+      (g : Func) (r : Run) → Prefix o g → r.first + r.len ≤ o.ncases → cases_of g r ≡ cases_of o r
+  cases_later g r p room =
+      ap (map λ (c : Case). (c.key, c.to.id)) (rows_stay o.cases g.cases r λ i l. p.cases i omega)
 
-  pub Sane-entry : (base : ℕ) (ws : List ℕ) (z : Junk) (m : Mem)
-      → AreWords ws
-      → AreBytes m.at
-      → Sane ((meaning G).enter base ws z) m
-  Sane-entry base ws z m words bytes =
-      (bytes, λ wordy. (assign_word _ G.params ws (λ r. mod-lt _ (two-pow-pos 64)) words, tt))
+  -- a run cut at the row middle
+  pub cut_left : (r : Run) (middle x : ℕ) (d : Option ℕ)
+      → r.first ≤ middle
+      → middle ≤ r.first + r.len
+      → r.first + r.len ≤ length o.cases
+      → Lacks middle (r.first + r.len - middle) x
+      → target (cases_of o r) d x ≡ target (cases_of o (run r.first (middle - r.first))) d x
+  cut_left r middle x d far near room lacks =
+      let m = middle - r.first in
+      let n = r.first + r.len - middle in
+      let len : r.len ≡ m + n = omega in
+      let at : r.first + m ≡ middle = omega in
+      rw len (target_left r.first m n x d omega (rw at lacks))
+
+  pub cut_right : (r : Run) (middle x : ℕ) (d : Option ℕ)
+      → r.first ≤ middle
+      → middle ≤ r.first + r.len
+      → r.first + r.len ≤ length o.cases
+      → Lacks r.first (middle - r.first) x
+      → target (cases_of o r) d x ≡ target (cases_of o (run middle (r.first + r.len - middle))) d x
+  cut_right r middle x d far near room lacks =
+      let m = middle - r.first in
+      let n = r.first + r.len - middle in
+      let len : r.len ≡ m + n = omega in
+      let at : r.first + m ≡ middle = omega in
+      ap (λ (k : ℕ). target (cases_of o (run r.first k)) d x) len
+      ∙ target_right r.first m n x d omega lacks
+      ∙ ap (λ (p : ℕ). target (cases_of o (run p n)) d x) at

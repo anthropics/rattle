@@ -1,92 +1,135 @@
--- Copyright (c) 2021 Damiano Testa. All rights reserved.
+-- Copyright (c) 2025 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about `IsSMulRegular` for `MonoidWithZero`
+-- # Transfer algebraic structures across `Equiv`s or `AddEquiv`s
+--
+-- This continues the pattern set in `mathlib.Algebra.Group.TransferInstance`.
 
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-eq-zero
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_zero_class
+from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Equiv.Defs use
+    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
+    AddEquivClass-to_add_hom_class, ◌≃+◌
+from mathlib.Algebra.Group.Hom.Defs use map-add
+from mathlib.Algebra.Group.Monoid use
+    AddMonoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_one, MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribSMul, DistribSMul-to_smul_zero_class, MulActionWithZero,
-    MulActionWithZero-to_smul_with_zero, SMulWithZero-to_smul_zero_class, SMulZeroClass,
-    SMulZeroClass-to_smul, smul-sub, smul-zero
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
+    DistribMulAction, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action, DistribSMul,
+    DistribSMul-to_smul_zero_class, MulActionWithZero, MulActionWithZero-to_mul_action,
+    MulActionWithZero-to_smul_with_zero, SMulWithZero, SMulWithZero-to_smul_zero_class,
+    SMulZeroClass, SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
 from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Core.Core use Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Prelude.Base use
-    Coded, Zero, in_eq, obtain, suppose_not, sym, ∥∥₁_mere, ≡_mere, ⊥_mere, 𝟘, -◌, ◌-◌, ◌•◌, ◌↔◌,
-    ◌∙◌, ◌≡◌
-mod Subsingleton where
-  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use iff
-  pub from mathlib.Core.Core.Subsingleton use «elim», intro
+    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Prelude.Base use Coded, Zero, in_eq, out_eq, 𝟘, ◌+◌, ◌•◌, ◌≐◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
+pub mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use map-zero
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
+pub mod Equiv where
+  pub from mathlib.Algebra.Group.Action.TransferInstance.Equiv use mul_action
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use smul, smul_def
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm_apply_eq
 
-pub mod IsSMulRegular where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mR : MonoidWithZero R⦄
-      ⦃zeroM : Zero M⦄ ⦃actRM : MulActionWithZero R M⦄ where
-    -- The element `𝟘` is `M`-regular if and only if `M` is trivial.
-    pub subsingleton : (h : IsSMulRegular {R = R} M 𝟘) → Subsingleton M
-    unfolding IsSMulRegularᵖ
-    subsingleton h = Subsingleton.intro λ a b.
-        in_eq
-          (Injective.unfold h a b (rw (MulActionWithZero.zero-smul a, MulActionWithZero.zero-smul)))
+pub mod Equiv where
+  -- Transfer `SMulZeroClass` across an `Equiv`
+  abbrev pub smul_zero_class {ℓ κ μ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      (e : A ≃ B) ⦃zeroA : Zero A⦄ ⦃zeroB : Zero B⦄ ⦃smzMB : SMulZeroClass M B⦄
+      (map_zero : ⟦ e ⟧ 𝟘 ≐ 𝟘)
+      → SMulZeroClass M A
+  smul_zero_class M e map_zero = record {
+    to_smul = smul M e;
+    smul_zero' =
+        unfold DFunLike.coe in λ _. in_eq (simp (out_eq map_zero, smul-zero, symm_apply_eq));
+  }
 
-    -- The element `𝟘` is `M`-regular if and only if `M` is trivial.
-    pub zero_iff_Subsingleton : IsSMulRegular {R = R} M 𝟘 ↔ Subsingleton M
-    unfolding IsSMulRegularᵖ
-    zero_iff_Subsingleton =
-        (subsingleton, λ H. Injective.fold λ a b _. Subsingleton.elim ⦃h = H⦄ a b)
+  mod _ {ℓ κ μ} (M₀ : Type ℓ) ⦃cM₀ : Coded M₀⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      ⦃cB : Coded B⦄ (e : A ≃ B) where
+    -- Transfer `SMulWithZero` across an `Equiv`
+    abbrev pub smul_with_zero :
+        ⦃zeroM₀ : Zero M₀⦄ ⦃zeroA : Zero A⦄ ⦃zeroB : Zero B⦄ ⦃smM₀B : SMulWithZero M₀ B⦄
+        (map_zero : ⟦ e ⟧ 𝟘 ≐ 𝟘)
+        → SMulWithZero M₀ A
+    smul_with_zero map_zero = record {
+      to_smul_zero_class = smul_zero_class M₀ e map_zero;
+      zero_smul' =
+          unfold DFunLike.coe in λ _. in_eq (simp (zero-smul _, symm_apply_eq, out_eq map_zero));
+    }
 
-    -- The `𝟘` element is not `M`-regular, on a non-trivial module.
-    pub not-zero_iff : ¬ IsSMulRegular {R = R} M 𝟘 ↔ Nontrivial M
-    not-zero_iff =
-        (λ n. Nontrivial.intro (
-            suppose_not λ k. n (
-              (zero_iff_Subsingleton).1
-                (Subsingleton.intro λ a b. in_eq (suppose_not λ e. k (∣ (a, ∣ (b, e) ∣₁) ∣₁))))),
-          λ t h.
-            obtain (Nontrivial.iff.0 t)
-              λ x hx. obtain hx λ y hy. hy (Subsingleton.iff.0 ((zero_iff_Subsingleton).0 h) x y))
+    -- Transfer `MulActionWithZero` across an `Equiv`
+    abbrev pub mul_action_with_zero :
+        ⦃mM₀ : MonoidWithZero M₀⦄ ⦃zeroA : Zero A⦄ ⦃zeroB : Zero B⦄
+        ⦃actM₀B : MulActionWithZero M₀ B⦄ (map_zero : ⟦ e ⟧ 𝟘 ≐ 𝟘)
+        → MulActionWithZero M₀ A
+    mul_action_with_zero map_zero =
+        let instance imap_zero = smul_with_zero map_zero in
+        record {
+          to_mul_action = record {
+            to_semigroup_action = record {
+              to_smul = SMulZeroClass-to_smul;
+              mul_smul' = (mul_action M₀ e).mul_smul';
+            };
+            one_smul' = (mul_action M₀ e).one_smul';
+          };
+          smul_zero' = (SMulWithZero-to_smul_zero_class).smul_zero';
+          zero_smul' = (smul_with_zero map_zero).zero_smul';
+        }
 
-  -- The element `𝟘` is `M`-regular when `M` is trivial.
-  pub zero {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mR : MonoidWithZero R⦄
-      ⦃zeroM : Zero M⦄ ⦃actRM : MulActionWithZero R M⦄ ⦃sM : Subsingleton M⦄
-      → IsSMulRegular {R = R} M 𝟘
-  zero = grind IsSMulRegular.zero_iff_Subsingleton
+pub mod AddEquiv where
+  pub distrib_smul-smul-add {ℓ κ μ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃azA : AddZeroClass A⦄ ⦃azB : AddZeroClass B⦄ ⦃dsmMB : DistribSMul M B⦄ (e : A ≃+ B)
+      → let instance ie =
+          Equiv.smul_zero_class M e.to_equiv unfold DFunLike.coe in in_eq (map-zero e) in
+        (a : M) (x y : A) → a • (x + y) ≐ a • x + a • y
+  unfolding symm DFunLike.coe
+  distrib_smul-smul-add M {A} {B} e a x y = in_eq (
+      rw (Equiv.smul_def e.to_equiv a (x + y), map-add {M = A} {N = B} {F = A ≃+ B} e x y,
+          smul-add {M = M} {A = B} a, Equiv.smul_def e.to_equiv a x,
+          Equiv.smul_def {M = M} {α = A} {β = B} e.to_equiv a y)
+        (map-add (symm e) (a • ⟦ e ⟧ x) (a • ⟦ e ⟧ y)))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- The `𝟘` element is not `M`-regular, on a non-trivial module.
-    pub not-zero :
-        ⦃mR : MonoidWithZero R⦄ ⦃zeroM : Zero M⦄ ⦃actRM : MulActionWithZero R M⦄ ⦃nM : Nontrivial M⦄
-        → ¬ IsSMulRegular {R = R} M 𝟘
-    not-zero = grind not-zero_iff
+  pub distrib_smul-map_zero {ℓ κ μ} :
+      {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃azA : AddZeroClass A⦄
+      ⦃azB : AddZeroClass B⦄ (e : A ≃+ B)
+      → ⟦ e.to_equiv ⟧ 𝟘 ≐ 𝟘
+  unfolding DFunLike.coe
+  distrib_smul-map_zero e = in_eq (map-zero e)
 
-    pub right_eq-zero_of_smul :
-        ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄ {r : R} {x : M} (h1 : IsSMulRegular M r)
-        (h2 : r • x ≡ 𝟘)
-        → x ≡ 𝟘
-    unfolding IsSMulRegularᵖ
-    right_eq-zero_of_smul {r} {x} h1 h2 = Injective.unfold h1 x 𝟘 (h2 ∙ sym (smul-zero r))
+  mod _ {ℓ κ μ} (M : Type ℓ) ⦃cM : Coded M⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      ⦃cB : Coded B⦄ where
+    -- Transfer `DistribSMul` across an `AddEquiv`
+    abbrev pub distrib_smul :
+        ⦃azA : AddZeroClass A⦄ ⦃azB : AddZeroClass B⦄ ⦃dsmMB : DistribSMul M B⦄ (e : A ≃+ B)
+        → DistribSMul M A
+    distrib_smul e = record {
+      to_smul_zero_class = Equiv.smul_zero_class M e.to_equiv (distrib_smul-map_zero {ℓ, κ, μ} e);
+      smul_add' = distrib_smul-smul-add M e;
+    }
 
-    pub iff_right_eq-zero_of_smul : ⦃gM : AddGroup M⦄ ⦃dsmRM : DistribSMul R M⦄ {r : R}
-        → IsSMulRegular M r ↔ ((m : M) → r • m ≡ 𝟘 → m ≡ 𝟘)
-    unfolding IsSMulRegularᵖ
-    iff_right_eq-zero_of_smul {r} = (λ h m. right_eq-zero_of_smul h,
-        λ h. Injective.fold λ a b e. sub-eq-zero.0 (h (a - b) (smul-sub r a b ∙ rw e (sub_self _))))
-
-    pub of_right_eq-zero_of_smul : ⦃gM : AddGroup M⦄ ⦃dsmRM : DistribSMul R M⦄ {r : R}
-        → ((m : M) → r • m ≡ 𝟘 → m ≡ 𝟘)
-        → IsSMulRegular M r
-    of_right_eq-zero_of_smul h = grind iff_right_eq-zero_of_smul
+    -- Transfer `DistribMulAction` across an `AddEquiv`
+    abbrev pub distrib_mul_action :
+        ⦃mM : Monoid M⦄ ⦃mA : AddMonoid A⦄ ⦃mB : AddMonoid B⦄ ⦃actMB : DistribMulAction M B⦄
+        (e : A ≃+ B)
+        → DistribMulAction M A
+    distrib_mul_action e =
+        let instance ie = distrib_smul e in
+        record {
+          to_mul_action = record {
+            to_semigroup_action = record {
+              to_smul = SMulZeroClass-to_smul;
+              mul_smul' = (Equiv.mul_action M e.to_equiv).mul_smul';
+            };
+            one_smul' = (Equiv.mul_action M e.to_equiv).one_smul';
+          };
+          smul_zero' = (DistribSMul-to_smul_zero_class {M = M} {A = A}).smul_zero';
+          smul_add' = (distrib_smul e).smul_add';
+        }

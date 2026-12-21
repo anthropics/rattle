@@ -3,5 +3,15 @@
 
 //= valid
 
-fn f(g: &dyn Fn(&dyn Fn() -> u8) -> bool, h: &dyn Fn() -> u8) -> bool { g(h) }
+trait B {}
+trait A {
+    type X;
+}
+fn g<T: B>() {}
+fn h<U, T: A<X = U>>()
+where
+    T::X: B,
+{
+    g::<U>();
+}
 fn main() -> u8 { 0 }

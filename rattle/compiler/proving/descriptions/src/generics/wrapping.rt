@@ -1,269 +1,313 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Puts a header, a definition or a clause under the binders.
+//! The generics that source doesn't declare.
+//!
+//! A function or an impl holds for every contract of each function pointer and `dyn` in its header, and for
+//! all ghost parameters of each type there. Types that differ only in their lifetimes share one choice.
+//! A type with no `impl Owns` stands for the types with ghost parameters in its fields, and shares their choices.
+//! So does a trait, for those in its methods' headers.
+//! A `dyn` has no choice if its trait has no ghost member, or if it lists `Unconditional`.
+//! A function pointer has no choice if the item bounds its type by `Unconditional`, or is a closure's.
+//! A future holds its `async fn`'s arguments, so it has the same choices.
 
 use crate::Error;
-use crate::futures::{family_paths, has_definitions, is_of_future, taking_lives};
-use crate::generics::binding::{
-    asked, binder_for, by_declarations, for_droppable, for_family, for_type_by_lifetimes,
-    ignoring_type, passed_name, taking_wholes, under, whole_name, with_family_values,
-    with_left_open, with_values, with_values_only,
-};
-use crate::generics::{Binder, Generics, lifetime_name, rules};
-use crate::terms::{boolean, call, variable, word};
-use crate::values::{Arguments, Node, Region};
+use crate::futures::async_function_of;
+use crate::terms::{boolean, generated, is_of_closure, variable, word};
+use crate::values::{Arguments, Node, Value, Values};
 use antt::Term;
-use types::ItemRef;
+use types::{
+    DataRef, GhostMembers, Head, HeadRef, ImplRef, ItemRef, KindRef, LangItem, OwnerRef,
+    ParameterRef, TraitRef, TypeRef,
+};
+use walk::{Postorder, Preorder, Step};
 
-impl<'a> Generics<'a> {
-    /// Adds the names of a clause that sees more than values. `this-context` is in scope.
-    pub fn in_context(&self, body: Term) -> Term {
-        self.in_context_of(self.item, &self.own, body)
+#[derive(Clone, Copy)]
+pub enum Mention<'a> {
+    Written(TypeRef<'a>),
+    /// A type with ghost parameters that one of the header's traits takes.
+    InTrait(DataRef<'a>),
+}
+
+/// Each such type in a header, and each such bound of a `dyn`, after those inside it.
+pub fn subjects_of<'a>(item: ItemRef<'a>) -> Vec<Mention<'a>> {
+    let function = match item.kind() {
+        _ if let Some(it) = async_function_of(item) => it,
+        KindRef::Impl(it) => return subjects_of_impl(it),
+        KindRef::Trait(it) => return subjects_of_trait(it),
+        KindRef::Function(it) => it,
+        _ => return Vec::new(),
+    };
+
+    // A trait's method has the same type in every impl, so it has only its trait's or its impl's.
+    let mut found = match function.owner() {
+        OwnerRef::Module | OwnerRef::Final(_) => Vec::new(),
+        OwnerRef::Trait(of, _) => return subjects_of_trait(of),
+        OwnerRef::Impl(owner) if owner.implements().is_some() => return subjects_of_impl(owner),
+        OwnerRef::Impl(owner) => subjects_of_impl(owner),
+    };
+
+    // A caller can't pick the contract of code that is returned to it.
+    if let Some(future) = function.future() {
+        search(future.polls.bound.ty, false, &mut found);
     }
-
-    /// The same, with the lifetimes of the item or of one of its methods.
-    pub fn in_context_of(&self, function: ItemRef<'_>, at: &Arguments<'a>, mut body: Term) -> Term {
-        let context = || variable("this-context");
-        for (index, (name, binder)) in self.binders.iter().enumerate() {
-            match binder {
-                _ if self.passed_over.contains(&index) => {}
-                Binder::Type { .. } | Binder::Droppable(..) => {
-                    let source = format!("{name}-source");
-                    body = Term::let_in(
-                        &format!("{name}-name"),
-                        Term::project(variable(&source), "name"),
-                        body,
-                    );
-                    body = Term::let_in(
-                        &source,
-                        call(
-                            word("source_in"),
-                            vec![context(), variable(&format!("{name}-type"))],
-                        ),
-                        body,
-                    );
-                }
-                Binder::Bound { .. } => {
-                    let witness = format!("{name}-witness");
-                    body = Term::let_in(&witness, variable(&witness).apply(context()), body);
-                }
-                _ => {}
-            }
-        }
-        for (index, region) in at.regions.iter().enumerate() {
-            body = Term::let_in(
-                &lifetime_name(function, index),
-                region.describe().apply(context()),
-                body,
-            );
-        }
-
-        body = Term::LetInstance(Box::new(variable("this-declarations")), Box::new(body));
-        Term::let_in(
-            "this-declarations",
-            Term::project(context(), "declarations"),
-            body,
-        )
+    for (index, ty) in function.ty().children().enumerate() {
+        search(ty, index > 0, &mut found);
     }
+    search_bounds(function.item(), &mut found);
+    found
+}
 
-    /// `for_type true λ T-type. .. header`.
-    pub fn into_header(mut self, dangling: &[String], mut header: Term) -> Result<Term, Error> {
-        let (mut said, cites_picks) = (self.said_of_bounds()?, self.cites_picks());
-        while let Some((name, binder)) = self.binders.pop() {
-            if self.passed_over.contains(&self.binders.len()) {
-                continue;
+fn subjects_of_trait<'a>(of: TraitRef<'a>) -> Vec<Mention<'a>> {
+    let mut found = Vec::new();
+    for source in of.ghost_sources() {
+        found.push(Mention::InTrait(source));
+    }
+    found
+}
+
+/// An associated type is like a result: its user can't pick the contract of code in it.
+fn subjects_of_impl<'a>(it: ImplRef<'a>) -> Vec<Mention<'a>> {
+    let (header, mut found) = (it.implements().unwrap_or(it.self_ty()), Vec::new());
+    for ty in header.children() {
+        search(ty, !matches!(ty.head(), Head::Binding(_)), &mut found);
+    }
+    add_subjects(header, true, &mut found);
+    search_bounds(it.item(), &mut found);
+    found
+}
+
+fn search_bounds<'a>(item: ItemRef<'a>, found: &mut Vec<Mention<'a>>) {
+    for parameter in item.parameters() {
+        if let ParameterRef::Witness(bound) = parameter {
+            search(bound.ty, true, found);
+        }
+    }
+}
+
+fn search<'a>(root: TypeRef<'a>, wants_code: bool, found: &mut Vec<Mention<'a>>) {
+    let mut walk = Postorder::new(root);
+    loop {
+        match walk.step() {
+            Step::Enter(ty) => {
+                let children: Vec<TypeRef<'a>> = ty.children().collect();
+                walk.open(ty, &children);
             }
+            Step::Leave(ty) => walk.finish(add_subjects(ty, wants_code, found)),
+            Step::Done => return,
+        }
+    }
+}
 
-            let mut for_bound = "for_bound";
-            if let Binder::Bound {
-                subject,
-                assumed,
-                ..
-            } = &binder
-                && self.has_rules(subject)
-            {
-                for_bound = "for_bound_with_rules";
-                header = rules::taking_rules(&name, assumed.of, header);
-            }
-
-            let inside = if let Binder::Fixed
-            | Binder::Passed(_)
-            | Binder::Droppable(..)
-            | Binder::ByLifetimes(_)
-            | Binder::Family(_) = binder
-            {
-                header
-            } else {
-                under(&binder_for(&name, &binder, self.item), &binder, header)
-            };
-            header = match binder {
-                Binder::Any(ty) | Binder::InHeader(ty) => call(word("for_any"), vec![ty, inside]),
-                Binder::Small(ty) => call(word("for_value"), vec![ty, inside]),
-                Binder::Droppable(members, listed) => for_droppable(&name, members, listed, inside),
-                Binder::Lifetime | Binder::Life => call(
-                    word("for_lifetime"),
-                    vec![boolean(!dangling.contains(&name)), inside],
-                ),
-                Binder::Outliving(ty, witness) => call(
-                    word("where_outlives"),
-                    vec![
-                        self.values.describe(&ty)?,
-                        self.life_of(&ty, &witness),
-                        inside
-                    ],
-                ),
-                Binder::Constant(None) => word("for_constant").apply(inside),
-                Binder::Constant(Some(limit)) => call(
-                    word("for_constant_below"),
-                    vec![Term::Number(limit), inside],
-                ),
-                Binder::Type { is_declared } => call(
-                    word("for_type"),
-                    vec![boolean(is_declared), inside],
-                ),
-                Binder::ByLifetimes(count) if cites_picks => for_type_by_lifetimes(
-                    &name,
-                    count,
-                    with_left_open(&name, inside),
-                ),
-                Binder::ByLifetimes(count) => for_type_by_lifetimes(&name, count, inside),
-                Binder::Bound {
-                    is_declared,
-                    binds,
-                    arguments,
-                    bound,
-                    ..
-                } => {
-                    let asked = asked(bound, binds, arguments, said.pop().ok_or(Error::NoPlace)?);
-                    call(word(for_bound), vec![boolean(is_declared), asked, inside])
-                }
-                Binder::Fixed | Binder::Passed(_) => inside,
-                Binder::Where(clause) => clause.apply(inside),
-                Binder::Marked(marker, ty) => call(
-                    word(&format!("where_{marker}")),
-                    vec![self.values.describe(&ty)?, inside],
-                ),
-                Binder::Family(others) => for_family(&name, others, inside),
-                Binder::ForAnyPicked(_, asked) => {
-                    let (implied, also) = said.pop().ok_or(Error::NoPlace)?;
-                    call(
-                        word("where_met"),
-                        vec![call(asked, vec![implied, also]), inside],
+/// Adds the type itself or a `dyn`'s bounds, but nothing inside them.
+fn add_subjects<'a>(ty: TypeRef<'a>, wants_code: bool, found: &mut Vec<Mention<'a>>) {
+    match ty.head_ref() {
+        HeadRef::Named(it) if it.takes_ghosts() => found.push(Mention::Written(ty)),
+        HeadRef::Bound { of, .. } => found.append(&mut subjects_of_trait(of)),
+        HeadRef::Plain(Head::Function { .. })
+            if wants_code && !is_unconditional_pointer(ty) && !is_of_closure(ty.item()) => {
+            found.push(Mention::Written(ty))
+        }
+        HeadRef::Plain(Head::Dyn) if wants_code && !is_unconditional(ty) => {
+            // Its `Drop`, `Future` and `fmt::Write` always have the default members.
+            for bound in ty.children() {
+                if let HeadRef::Bound { of, .. } = bound.head_ref()
+                    && !of.get().is_marker()
+                    && of.get().ghosts() != GhostMembers::Absent
+                    && !matches!(
+                        of.item().lang(),
+                        Some(LangItem::Drop | LangItem::Future | LangItem::FmtWrite)
                     )
+                {
+                    found.push(Mention::Written(bound));
                 }
-            };
+            }
         }
+        _ => {}
+    }
+}
 
-        for name in self.names_of_lives().iter().rev() {
-            let inside = under(name, &Binder::Life, header);
-            header = call(word("for_lifetime"), vec![boolean(false), inside]);
+fn is_unconditional(object: TypeRef<'_>) -> bool {
+    object.children().any(|bound| names_unconditional(bound))
+}
+
+/// Whether a function pointer's type has the bound `Unconditional` in its item.
+fn is_unconditional_pointer(ty: TypeRef<'_>) -> bool {
+    matches!(ty.head(), Head::Function { .. })
+        && ty.item().parameters().iter().any(|parameter| {
+            let ParameterRef::Witness(bound) = parameter else {
+                return false;
+            };
+            names_unconditional(bound.ty) && bound.ty.children().any(|it| it.get() == ty.get())
+        })
+}
+
+fn names_unconditional(bound: TypeRef<'_>) -> bool {
+    matches!(bound.head_ref(), HeadRef::Bound { of, .. } if of.item().lang() == Some(LangItem::Unconditional))
+}
+
+/// A parameter's bound `DynDrop`.
+pub fn dyn_drop_bound<'a>(item: ItemRef<'a>, index: usize) -> Option<TypeRef<'a>> {
+    for parameter in &item.parameters() {
+        if let ParameterRef::Witness(bound) = parameter
+            && bound.of.item().lang() == Some(LangItem::DynDrop)
+            && matches!(bound.subject.head(), Head::Parameter(it) if it as usize == index)
+        {
+            return Some(bound.ty);
         }
-        Ok(header)
+    }
+    None
+}
+
+impl<'a> Values<'a> {
+    pub fn subject_at(
+        &mut self,
+        mention: Mention<'a>,
+        at: &Arguments<'a>,
+    ) -> Result<Value<'a>, Error> {
+        match mention {
+            Mention::Written(ty) => self.evaluate(ty, at),
+            Mention::InTrait(it) => Ok(self.add(Node::Built(
+                HeadRef::Named(it),
+                Arguments::none(),
+            ))),
+        }
     }
 
-    /// Undoes what `in_context` did to each witness, for a type that is written inside it.
-    pub fn with_witnesses_again(&self, mut body: Term) -> Term {
-        for (name, binder) in &self.binders {
-            if let Binder::Bound { .. } = binder {
-                let witness = format!("{name}-witness");
-                body = Term::let_in(
-                    &witness,
-                    word("in_any_context").apply(variable(&witness)),
-                    body,
+    /// The subject itself, or else the types that it stands for.
+    pub fn chosen_for(&mut self, subject: &Value<'a>) -> Result<Vec<Value<'a>>, Error> {
+        let mut all = Vec::new();
+        match self.node(subject) {
+            Node::Built(HeadRef::Named(it), _) if !it.get().has_ghost_parameters() => {
+                for (_, value, _) in self.held_by(it)? {
+                    all.push(value);
+                }
+            }
+            _ => all.push(subject.clone()),
+        }
+        Ok(all)
+    }
+
+    /// Each other type whose ghost parameters a type takes, with their names.
+    pub fn held_by(
+        &mut self,
+        ty: DataRef<'a>,
+    ) -> Result<Vec<(DataRef<'a>, Value<'a>, Vec<&'a str>)>, Error> {
+        let mut held = Vec::new();
+        for (source, names) in ty.ghost_sources().ok_or(Error::NotDescribedYet)? {
+            if source.id() != ty.id() {
+                let value = self.add(Node::Built(HeadRef::Named(source), Arguments::none()));
+                held.push((source, value, names));
+            }
+        }
+        Ok(held)
+    }
+
+    /// The variable for a type's contract or its ghost parameters, if the header binds one.
+    pub fn choice_for(&self, subject: &Value<'a>) -> Option<Term> {
+        for (other, name) in &self.chosen {
+            if self.is_same_type(other, subject) {
+                return Some(variable(name));
+            }
+        }
+        None
+    }
+
+    /// Of each function pointer that the header binds.
+    pub fn pointer_measures(&self) -> Vec<Term> {
+        let mut measures = Vec::new();
+        for (subject, name) in &self.chosen {
+            if matches!(self.node(subject), Node::Pointer(..)) {
+                measures.push(variable(&format!("{name}-measure")));
+            }
+        }
+        measures
+    }
+
+    /// Whether a function pointer is total, and the measure that its code needs.
+    pub fn calling_of(&self, pointer: &Value<'a>) -> (Term, Term) {
+        for (other, name) in &self.chosen {
+            if self.is_same_type(other, pointer) {
+                return (
+                    variable(&format!("{name}-is_total")),
+                    variable(&format!("{name}-measure")),
                 );
             }
         }
-        body
+        (boolean(false), word("least_pointer_measure"))
     }
 
-    /// The type and the body of a function of the generics.
-    pub fn into_function(mut self, mut ty: Term, mut body: Term) -> (Term, Term) {
-        let (mut wholes, passed, cites_picks) = (
-            Vec::new(),
-            self.passed_first(),
-            self.cites_picks(),
-        );
-        while let Some((name, binder)) = self.binders.pop() {
-            if let Binder::ByLifetimes(count) = binder
-                && passed.contains(&passed_name(&name))
-            {
-                (ty, body) = by_declarations(&name, count, ty, body);
-                continue;
-            } else if matches!(binder, Binder::ByLifetimes(_)) && cites_picks {
-                (ty, body) = if is_of_future(self.item) {
-                    (with_left_open(&name, ty), with_left_open(&name, body))
+    /// What a clause calls that variable, and its type.
+    pub fn new_choice(&mut self, subject: &Value<'a>) -> Result<(String, Term), Error> {
+        if self.has_namesake(subject) {
+            return Err(Error::AmbiguousName);
+        }
+
+        Ok(match self.node(subject) {
+            Node::Built(HeadRef::Named(it), at) => (
+                format!("{}-ghosts", it.item().name()),
+                if at.levels.is_empty() {
+                    generated(it.item(), &["types"], "Ghosts")
                 } else {
-                    (with_values_only(&name, ty), with_values_only(&name, body))
-                };
-            }
+                    generated(it.item(), &["contracts"], "Ghosts").at_levels(at.describe_levels())
+                },
+            ),
+            Node::Built(HeadRef::Bound { of, .. }, _) => (
+                format!("dyn-{}", of.item().name()),
+                self.contract_type(subject)?,
+            ),
+            _ => (String::from("the-fn"), self.contract_type(subject)?),
+        })
+    }
 
-            if let Binder::ByLifetimes(count) = binder
-                && is_of_future(self.item)
+    /// Another type of the same name has a choice. Either may be in a private field, out of a reader's sight.
+    fn has_namesake(&self, subject: &Value<'a>) -> bool {
+        let Node::Built(HeadRef::Named(own), _) = self.node(subject) else {
+            return false;
+        };
+        for (chosen, _) in &self.chosen {
+            if let Node::Built(HeadRef::Named(other), _) = self.node(chosen)
+                && other.id() != own.id()
+                && other.item().name() == own.item().name()
             {
-                let (outer_ty, outer_body) = ignoring_type(&name, count, ty, body);
-                ty = outer_ty;
-                body = outer_body;
-                wholes.push(whole_name(&name));
+                return true;
+            }
+        }
+        false
+    }
+
+    /// But for their lifetimes. It has to tell apart all that the trait solver does, or two impls would share
+    /// their members.
+    pub fn is_same_type(&self, left: &Value<'a>, right: &Value<'a>) -> bool {
+        let mut walk = Preorder::new((left, right));
+        while let Some((left, right)) = walk.next() {
+            let (Some((head, ours)), Some((other, theirs))) = (
+                left.as_added().spelled_out(),
+                right.as_added().spelled_out(),
+            ) else {
+                match (left.as_added(), right.as_added()) {
+                    _ if left.is(right) => {}
+                    (Node::Family(name, ours), Node::Family(other, theirs)) if name == other => {
+                        for pair in ours.iter().zip(theirs.iter()) {
+                            walk.push(pair);
+                        }
+                    }
+                    _ => return false,
+                }
                 continue;
-            }
-
-            let spelled = binder_for(&name, &binder, self.item);
-            if !matches!(binder, Binder::InHeader(..) | Binder::Life) {
-                body = under(&spelled, &binder, body);
-            }
-            ty = match binder {
-                Binder::Family(others) => Term::pi(
-                    &format!("{name}-family"),
-                    word("TyFamily").apply(Term::Number(others)),
-                    with_family_values(&name, ty),
-                ),
-                Binder::Lifetime => Term::pi(&format!("{name}-region"), word("Region"), ty),
-                Binder::Constant(_) => Term::pi(&spelled, word("ℕ"), ty),
-                Binder::Any(domain) | Binder::Small(domain) | Binder::Passed(domain) => Term::pi(
-                    &name, domain, ty,
-                ),
-                Binder::Type { .. } | Binder::ByLifetimes(_) | Binder::Droppable(..) => Term::pi(
-                    &format!("{name}-type"),
-                    word("Ty"),
-                    with_values(&spelled, ty),
-                ),
-                Binder::Bound { bound, .. } => Term::pi(
-                    &format!("{name}-witness"),
-                    word("Witness"),
-                    Term::pi(&name, Term::project(bound, "Members"), ty),
-                ),
-                Binder::Fixed => Term::pi(&name, word("Ty"), ty),
-                Binder::Life
-                | Binder::Outliving(..)
-                | Binder::Where(_)
-                | Binder::Marked(..)
-                | Binder::ForAnyPicked(..)
-                | Binder::InHeader(..) => ty,
             };
-        }
-        let (ty, body) = taking_lives(self.item, &self.values.lives, ty, body);
-        let (ty, body) = taking_wholes(&wholes, "ByLifetimes", ty, body);
-        taking_wholes(&passed, "ByDeclarations", ty, body)
-    }
 
-    fn cites_picks(&self) -> bool {
-        !self.values.wholes.is_empty() && !self.item.impl_results().is_empty()
-    }
-
-    /// The variables for what a pick with definitions is passed first, from the last.
-    fn passed_first(&mut self) -> Vec<String> {
-        let mut names = Vec::new();
-        if !has_definitions(self.item) {
-            return names;
+            let is_witness = matches!(head, Head::Impl(_) | Head::BuiltIn(_));
+            if head.without_binder() != other.without_binder()
+                || ours.values.len() != theirs.values.len()
+                || !is_witness && ours.levels != theirs.levels
+            {
+                return false;
+            }
+            for pair in ours.values.iter().zip(theirs.values.iter()) {
+                walk.push(pair);
+            }
         }
-        for path in family_paths(self.item).iter().rev() {
-            let found = self.values.at_path(path, &self.own);
-            names.push(match found.as_ref().map(|it| it.as_added()) {
-                Some(Node::Type(name)) => passed_name(name),
-                _ => String::from("_"),
-            });
-        }
-        names
+        true
     }
 }

@@ -1,1183 +1,312 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2025 Junyan Xu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Chris Hughes, Mario Carneiro, Anne Baanen
+-- Authors: Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ideal quotients
---
--- This file defines ideal quotients as a special case of submodule quotients and proves some basic
--- results about these quotients.
---
--- See `RingCon.Quotient` for quotients of (possibly non-commutative) semirings.
---
--- ## Main definitions
---
--- - `Ideal.Quotient.ring` (in `mathlib.RingTheory.Ideal.Quotient.Defs`): the quotient of a ring `R`
---   by a two-sided ideal `I : Ideal R`
+-- # Module version of Chinese remainder theorem
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum
-from mathlib.Algebra.BigOperators.Pi use pi-eq-sum-univ
-from mathlib.Algebra.Field.Defs use DivisionRing, Field
-use mathlib.Algebra.Field.Defs.DivisionRing
-from mathlib.Algebra.Field.IsField use IsField
-use mathlib.Algebra.Field.IsField.Field
-use mathlib.Algebra.Field.IsField.IsField
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
+from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_smul, IsScalarTower-right
+from mathlib.Algebra.Algebra.Operations use Submodule-has_smul
 from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SMulCommClass, mul-smul, one-smul, vadd_of_add
-use mathlib.Algebra.Group.Action.Defs.Monoid
-from mathlib.Algebra.Group.Action.Pi use Function-has_smul, Pi-mul_action
-from mathlib.Algebra.Group.Basic use eq-sub_iff_add-eq', sub-add
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub, zpow_rec
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+    IsScalarTower-left, MulAction-to_semigroup_action, SemigroupAction-to_smul, smul-eq-mul,
+    smul_comm_class_self
+from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.Hom.Defs use map-add
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, AddZero-to_zero, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    mul-one, zero-add
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, CommMonoid-to_monoid,
+    Monoid-to_semigroup, mul-one
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.Monoid
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    MulZeroClass-to_smul_with_zero, SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
-from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-smul_with_zero
-from mathlib.Algebra.GroupWithZero.Basic use exists_right_inv_of_exists_left_inv
-from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero, GroupWithZero-to_div, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors,
-    SemigroupWithZero-to_semigroup, eq-zero-or-eq-zero_of_mul-eq-zero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-from mathlib.Algebra.NeZero use zero-ne-one
-from mathlib.Algebra.Quotient use
-    HasQuotient-Quotient, HasQuotient-Quotient-coded, HasQuotient-Quotient-unwrap-cast, ◌⧸◌
-use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_mem_class
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_monoid, LinearMap-add_hom_class, LinearMap-coded, LinearMap-fun_like,
+    LinearMap-fun_like-coe, LinearMap-has_module, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.Pi use Pi-has_module
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_group, Submodule-add_submonoid_class, Submodule-coded,
+    Submodule-has_module, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe,
+    Submodule-set_like-sort
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_top, Submodule-inf_set
+from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.CompTypeclasses use
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, IsDomain,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_int_cast,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_nat_cast, distrib_of_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Ring.Pi use Pi-ring, Pi-semiring
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Defs use Finite
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_semiring, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.Unique use Unique
-from mathlib.Core.Classical use classical, diteᶜ
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use
-    HasEquiv-Equivˢ⁰-encodes, Quotient, Setoid-r, Subsingleton, dite-eq_left, dite-eq_right,
-    has_equiv_of_setoid, mt, ◌≈◌
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.Zero use npow_rec
-from mathlib.Core.Prelude use ◌•⟨◌⟩◌
-use mathlib.Data.Fintype.Basic.Nonempty
-from mathlib.Data.Rat.Init use ℚ≥0
-from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
-use mathlib.GroupTheory.Congruence.Defs.Con
-from mathlib.Instances.Parts.Ring use basics, ideals, linear_maps, modules, orders, rings
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Fintype.EquivFin.Fintype
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
 from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-has_smul', Submodule-Quotient-has_zero
-use mathlib.Order.Atoms.IsCoatom
-from mathlib.Order.Notation use ⊤
-from mathlib.Order.SetNotation use ⋃◌
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+from mathlib.LinearAlgebra.TensorProduct.Defs use
+    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
+    TensorProduct-left_module, TensorProduct-smul_comm_class_left, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+from mathlib.LinearAlgebra.TensorProduct.RightExactness use r_tensor-Exact
 from mathlib.Prelude.Base use
-    Coded, El, SMul, ap, ap₂, dec, enc, eq_comm, fun_ext, in_all, in_eq, in_ex, in_refl,
-    nonempty_elim, obtain, obtain₂, or_elim, or_inl, or_inr, quot_ind, refl, subst, suc, sym,
-    Π_coded, Π_coded', ℕ, →_encodes, ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ∨_encodes, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ↥◌,
-    ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.RingTheory.Congruence.Basic use
-    RingCon-is_scalar_tower_right, RingCon-smul_comm_class, RingCon-smul_comm_class'
-from mathlib.RingTheory.Congruence.Defs use RingCon-Quotient-unwrap-cast, RingCon-Quotient-wrap-cast
-from mathlib.RingTheory.Ideal.Basic use Ideal-is_two_sided_forall_pi
+    Coded, El-coded, El-encodes, El-mere, ap, fun_ext, fun_ext⁻, refl, subst, sym, Π_coded,
+    Π_encodes, Σ_coded, 𝟙, ↥◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, EquivLike-to_fun_like, Finite, Fintype, Pairwise, SetLike-has_membership,
+    Surjective, classical_eq, i_inf, le_antisymm, smul_of_mul, ⊤, ◌on◌, ⨅◌
+from mathlib.RingTheory.Coprime.Basic use IsCoprimeᵖ
 from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Lattice use Ideal-is_two_sided_top
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring, Ideal-Quotient-one
-from std.Logic use ◌≢◌
+from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-one
 use std.Logic.Iff
-use std.Logic.Or
-pub mod Finite where
-  pub from mathlib.GroupTheory.QuotientGroup.Finite.Finite use iff_AddSubgroup-quotient
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-
 pub mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Basic.Ideal use is_two_sided_forall_pi, mem-pi
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use
-      IsTwoSided, mul-mem_left, mul-mem_right, mul-sub-mul-mem, sub-mem
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use eq-top_iff_one
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
-  pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use has_quotient_ring
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use
-      mem-span-singleton, mem-span-singleton_self, span, subset-span
-  unfoldable pub from mathlib.RingTheory.Ideal.Basic.Ideal use pi
-  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk as Quotient-mk
-
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use exists_inv, iff
-
-  pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use intro, mem-or-mem, ne-top'
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
-        comm_ring, eq, eq-zero_iff_mem, mk-Surjective, ring, mk-out
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
-        ring-cast, ring-cast_mul, ring_con
-
-mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-mod NnRat where
-  pub from mathlib.Data.Rat.Init.NnRat use den, num
-  unfoldable pub from mathlib.Algebra.Field.Defs.NnRat use cast_rec
-
-mod NoZeroDivisors where
-  pub from mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors use intro
-  pub from mathlib.Algebra.Ring.Basic.NoZeroDivisors use to_IsDomain
-
-mod Pi where
-  pub from mathlib.Algebra.Group.Action.Pi.Pi use mul_action
-  pub from mathlib.Algebra.Ring.Pi.Pi use ring
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
-
-mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Basic.QuotientAddGroup use univ-eq-i_union-vadd
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use con
-
-mod Rat where
-  pub from mathlib.Base.Rat.Rat use den, num
-  unfoldable pub from mathlib.Algebra.Field.Defs.Rat use cast_rec
-
-mod RingCon where
-  pub from mathlib.RingTheory.Congruence.Basic.RingCon use
-      is_scalar_tower_right, smul_comm_class, smul_comm_class'
-  unfoldable pub from mathlib.RingTheory.Congruence.Defs.RingCon use Quotient, smul_aux
-
-  pub mod Quotient where
-    unfoldable pub from mathlib.RingTheory.Congruence.Defs.RingCon.Quotient use unwrap, wrap
-
-mod SMul where
-  pub from mathlib.Base.Notation.Classes.SMul use mk
-
-mod Semiring where
-  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
-  pub from mathlib.Algebra.Ring.Defs.Semiring use to_monoid_with_zero, to_non_assoc_semiring
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use pi-mk_q-Surjective
+mod LinearEquiv where
+  pub from mathlib.Algebra.Exact.Basic.LinearEquiv use conj-Exact_iff_Exact
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      apply_symm_apply, coe-coe, map-eq-zero_iff, symm, symm_apply_eq
+  pub from mathlib.LinearAlgebra.Pi.LinearEquiv use pi_congr_right, pi_congr_right_apply
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+mod LinearMap where
+  pub from mathlib.Algebra.Exact.Basic.LinearMap use Exact-iff, Exact-subtype-ker-map
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply, ext, ext_ring
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range-le_iff_comap
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use ker-pi
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use r_tensor, r_tensor-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.RightExactness.LinearMap use r_tensor-Surjective
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use to_add_subgroup
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_top, mem-top
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use quotient_rel, quotient_rel_def
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use smul-le, smul-mem-smul
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-top_iff', mem-top
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use coe-subtype, subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use mem-comap
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q_apply
 
   pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule.Quotient use
-        Nontrivial-iff, Subsingleton-iff
-    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use
-        has_zero, induction_on, mk-Surjective, mk-add, mk-eq-zero, mk-zero
-    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk, mk-smul
 
-mod Root where
-  pub mod Quotient where
-    pub from mathlib.Data.Quot.Quotient use map₂, lift_on₂', lift_on', out, induction_on₂'
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid, lid-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use comm, comm_tmul, curry_apply
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
+      induction_on, mk, mk_apply, smul-tmul, tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Pi.TensorProduct use
+      pi_right, pi_right_apply, pi_right_hom-tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Pi.TensorProduct use pi_left
+
+  pub mod AlgebraTensorModule where
+    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        curry, curry-Injective, curry_apply
+
+  pub mod CompatibleSMul where
+    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.CompatibleSMul use
+        is_scalar_tower
 
 pub mod Ideal where
-  pub mod Quotient where
-    pub mk-span-range {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (f : ι → R)
-        ⦃tsf : IsTwoSided (span (Set.range f))⦄ (i : ι)
-        → ⟦ Quotient-mk (span (Set.range f)) ⟧ (f i) ≡ 𝟘
-    unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-    mk-span-range f i = eq-zero_iff_mem.1 (SetLike.mem-coe.0
-          (Set.Subset.unfold subset-span (f i) (in_ex i in_refl)))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (I : ι → Ideal R) where
+    pub pi-mk_q-r_tensor : ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+        → LinearMap.r_tensor M (LinearMap.pi λ (i : ι). Submodule.mk_q (I i))
+          ≡ (LinearEquiv.symm (TensorProduct.pi_left R M λ (i : ι). R ⧸ I i)).to_linear_map
+            ∘ₗ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙)
+            ∘ₗ (TensorProduct.lid R M).to_linear_map
+    pi-mk_q-r_tensor =
+        Injective.unfold TensorProduct.AlgebraTensorModule.curry-Injective _ _
+          (LinearMap.ext_ring (LinearMap.ext λ m. cu _ 𝟙 m ∙ step 𝟙 m ∙ sym (cu _ 𝟙 m)))
+      where
+        cu : (f : R ⊗⟨ R ⟩ M →ₗ⟨ R ⟩ ((i : ι) → R ⧸ I i) ⊗⟨ R ⟩ M) (r : R) (m : M)
+            → ⟦ ⟦ TensorProduct.AlgebraTensorModule.curry f ⟧ r ⟧ m
+              ≡ ⟦ f ⟧ (TensorProduct.tmul R r m)
+        cu f r m =
+            ap (λ g. ⟦ g ⟧ m) (TensorProduct.AlgebraTensorModule.curry_apply f r)
+            ∙ TensorProduct.curry_apply _ r m
+            ∙ unfold DFunLike.coe LinearMap.restrict_scalars in refl
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-      mod _ {I : Ideal R} where
-        pub zero-eq-one_iff : 𝟘 {α = R ⧸ I} ≡ 𝟙 ↔ I ≡ ⊤
-        zero-eq-one_iff = simp (Submodule.Quotient.mk-eq-zero, eq-top_iff_one, eq_comm) Iff.rfl
+        pa : (x : (i : ι) → R ⧸ I i) (m : M)
+            → DFunLike.coe {β = λ _. (i : ι) → (R ⧸ I i) ⊗⟨ R ⟩ M}
+                (TensorProduct.pi_left R M λ i. R ⧸ I i)
+                (TensorProduct.tmul R x m)
+              ≡ DFunLike.coe {β = λ _. (i : ι) → (R ⧸ I i) ⊗⟨ R ⟩ M}
+                  (LinearEquiv.pi_congr_right λ i. TensorProduct.comm R M (R ⧸ I i))
+                  (DFunLike.coe {β = λ _. (i : ι) → M ⊗⟨ R ⟩ (R ⧸ I i)}
+                    (TensorProduct.pi_right R R M λ i. R ⧸ I i)
+                    (⟦ TensorProduct.comm R ((i : ι) → R ⧸ I i) M ⟧ (TensorProduct.tmul R x m)))
+        pa x m = unfold DFunLike.coe LinearEquiv.trans TensorProduct.pi_left in refl
 
-        pub zero-ne-one_iff : 𝟘 {α = R ⧸ I} ≢ 𝟙 ↔ I ≢ ⊤
-        zero-ne-one_iff = simp zero-eq-one_iff Iff.rfl
+        pl : (x : (i : ι) → R ⧸ I i) (m : M)
+            → DFunLike.coe {β = λ _. (i : ι) → (R ⧸ I i) ⊗⟨ R ⟩ M}
+                (TensorProduct.pi_left R M λ i. R ⧸ I i)
+                (TensorProduct.tmul R x m)
+              ≡ λ i. TensorProduct.tmul R (x i) m
+        pl x m =
+            pa x m
+            ∙ fun_ext λ i.
+              LinearEquiv.pi_congr_right_apply (λ j. TensorProduct.comm R M (R ⧸ I j)) _ i
+              ∙ ap (λ y. ⟦ TensorProduct.comm R M (R ⧸ I i) ⟧ (y i))
+                  (ap
+                      (DFunLike.coe {β = λ _. (j : ι) → M ⊗⟨ R ⟩ (R ⧸ I j)}
+                        (TensorProduct.pi_right R R M λ j. R ⧸ I j))
+                      (TensorProduct.comm_tmul R _ M x m)
+                    ∙ TensorProduct.pi_right_apply R R M _ _
+                    ∙ TensorProduct.pi_right_hom-tmul R R M _ m x)
+              ∙ TensorProduct.comm_tmul R M _ m (x i)
 
-        pub Subsingleton-iff : Subsingleton (R ⧸ I) ↔ I ≡ ⊤
-        Subsingleton-iff = Submodule.Quotient.Subsingleton-iff
+        sm : (r : R) → ◌•◌ r 𝟙 ≡ r
+        sm r = smul-eq-mul r _ ∙ mul-one ⦃moM = Monoid.to_mul_one_class⦄ r
 
-        pub Nontrivial-iff : Nontrivial (R ⧸ I) ↔ I ≢ ⊤
-        Nontrivial-iff = Submodule.Quotient.Nontrivial-iff
+        q1 : (i : ι) (r : R) (m : M)
+            → TensorProduct.tmul R (⟦ Submodule.mk_q (I i) ⟧ r) m
+              ≡ ⟦ ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙 ⟧ (r • m)
+        q1 i r m =
+            ap (λ y. TensorProduct.tmul R y m)
+              (Submodule.mk_q_apply (I i) r
+                ∙ ap Submodule.Quotient.mk (sym (sm r))
+                ∙ Submodule.Quotient.mk-smul (I i) r _)
+            ∙ TensorProduct.smul-tmul ⦃csmR = TensorProduct.CompatibleSMul.is_scalar_tower⦄ r _ m
+            ∙ sym (TensorProduct.mk_apply 𝟙 (r • m))
 
-      instance abbrev pub unique : Unique (R ⧸ ⊤ {α = Ideal R})
-      unique = record {
-        to_inhabited = record { default = 𝟘 };
-        uniq' =
-            unfold DFunLike.coe Quotient-mk mathlib.Core.Core.Quotient.mk Submodule.Quotient.mk in
-            λ a. in_eq (
-              quot_ind
-                {β = ◌≡ 𝟘
-                  ⦃i = Submodule.Quotient.has_zero ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃modRM = _⦄
-                    (⊤ ⦃topα = Submodule.has_top ⦃modRM = Semiring.to_module⦄⦄)⦄}
-                ⦃mβ = λ _.
-                  ≡_mere ⦃c = HasQuotient.Quotient-coded {i = has_quotient_ring ⦃cR = cR⦄}⦄⦄
-                (λ x.
-                  (eq-zero_iff_mem ⦃cR = cR⦄).1
-                    (Submodule.mem-top ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃modRM = Semiring.to_module⦄))
-                a);
-      }
+        pi1 : (y : M) (i : ι)
+            → ⟦ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧ y i
+              ≡ ⟦ ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙 ⟧ y
+        pi1 y i = unfold DFunLike.coe LinearMap.pi in refl
 
-      mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulαR : SMul α R⦄ ⦃stα : IsScalarTower α R R⦄ where
-        instance pub is_scalar_tower_right :
-            {I : Ideal R} ⦃tsI : IsTwoSided I⦄ → IsScalarTower α (R ⧸ I) (R ⧸ I)
-        unfolding HasQuotient-Quotient ring-cast_mul ring_con RingCon.Quotient RingCon.smul_aux
-        is_scalar_tower_right {I} =
-            RingCon.is_scalar_tower_right ⦃cα = cα⦄ ⦃cR = cR⦄ (ring_con ⦃cR = cR⦄ I)
+        pi2 : (r : R) (i : ι)
+            → ⟦ LinearMap.pi (λ i. Submodule.mk_q (I i)) ⟧ r i ≡ ⟦ Submodule.mk_q (I i) ⟧ r
+        pi2 r i = unfold DFunLike.coe LinearMap.pi in refl
 
-        instance pub smul_comm_class :
-            ⦃scα : SMulCommClass α R R⦄ {I : Ideal R} ⦃tsI : IsTwoSided I⦄
-            → SMulCommClass α (R ⧸ I) (R ⧸ I)
-        unfolding HasQuotient-Quotient ring-cast_mul ring_con QuotientAddGroup.con RingCon.Quotient
-            RingCon.smul_aux
-        smul_comm_class {I} = RingCon.smul_comm_class ⦃cα = cα⦄ ⦃cR = cR⦄ (ring_con ⦃cR = cR⦄ I)
+        gg : (r : R) (m : M)
+            → ⟦ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧
+                (⟦ TensorProduct.lid R M ⟧ (TensorProduct.tmul R r m))
+              ≡ DFunLike.coe {β = λ _. (i : ι) → (R ⧸ I i) ⊗⟨ R ⟩ M}
+                  (TensorProduct.pi_left R M λ i. R ⧸ I i)
+                  (TensorProduct.tmul R (⟦ LinearMap.pi (λ i. Submodule.mk_q (I i)) ⟧ r) m)
+        gg r m =
+            ap (λ z. ⟦ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧ z)
+              (TensorProduct.lid-tmul _ _)
+            ∙ fun_ext (λ i.
+              pi1 (r • m) i ∙ sym (q1 i r m) ∙ ap (λ y. TensorProduct.tmul R y m) (sym (pi2 r i)))
+            ∙ sym (pl _ m)
 
-        instance pub smul_comm_class' :
-            ⦃scR : SMulCommClass R α R⦄ {I : Ideal R} ⦃tsI : IsTwoSided I⦄
-            → SMulCommClass (R ⧸ I) α (R ⧸ I)
-        unfolding HasQuotient-Quotient ring-cast_mul ring_con QuotientAddGroup.con RingCon.Quotient
-            RingCon.smul_aux
-        smul_comm_class' {I} = RingCon.smul_comm_class' ⦃cα = cα⦄ ⦃cR = cR⦄ (ring_con ⦃cR = cR⦄ I)
+        step : (r : R) (m : M)
+            → ⟦ LinearMap.r_tensor M (LinearMap.pi λ i. Submodule.mk_q (I i)) ⟧
+                (TensorProduct.tmul R r m)
+              ≡ ⟦ (LinearEquiv.symm (TensorProduct.pi_left R M λ i. R ⧸ I i)).to_linear_map
+                    ∘ₗ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙)
+                    ∘ₗ (TensorProduct.lid R M).to_linear_map ⟧
+                  (TensorProduct.tmul R r m)
+        step r m =
+            LinearMap.r_tensor-tmul M _ m r
+            ∙ sym (
+                (unfold DFunLike.coe in refl)
+                ∙ (LinearEquiv.symm_apply_eq (TensorProduct.pi_left R M λ i. R ⧸ I i)).1 (gg r m))
 
-    pub eq-zero_iff_dvd {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x y : R)
-        → ⟦ Quotient-mk (span ｛ x ｝ˢ) ⟧ y ≡ 𝟘 ↔ x ∣ y
-    eq-zero_iff_dvd x y = Iff.trans eq-zero_iff_mem mem-span-singleton
+    -- A form of Chinese remainder theorem for modules, part I: if ideals `I i` of `R` are pairwise
+    -- coprime, then for any `R`-module `M`, the natural map `M → ((i : ι) → (R ⧸ I i) ⊗⟨ R ⟩ M)` is
+    -- surjective.
+    pub pi-tensor_product_mk-quotient-Surjective :
+        (hI : Pairwise (IsCoprimeᵖ on I)) ⦃finι : Finite ι⦄
+        → Surjective ⟦ LinearMap.pi (λ (i : ι). ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧
+    unfolding DFunLike.coe
+    pi-tensor_product_mk-quotient-Surjective hI =
+        let instance fι = Fintype.of_finite ι in
+        let instance dι = classical_eq {α = ι} in
+        let h = rw pi-mk_q-r_tensor at (
+          LinearMap.r_tensor-Surjective M {g = LinearMap.pi λ i. Submodule.mk_q (I i)}
+            (pi-mk_q-Surjective hI)) in
+        (EquivLike.Surjective-comp (TensorProduct.lid R M) _).0 (
+          (EquivLike.comp-Surjective _
+              (LinearEquiv.symm (TensorProduct.pi_left R M λ i. R ⧸ I i))).0
+            h)
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-      pub mk-singleton_self :
-          (x : R) ⦃tsx : IsTwoSided (span ｛ x ｝ˢ)⦄ → ⟦ Quotient-mk (span ｛ x ｝ˢ) ⟧ x ≡ 𝟘
-      mk-singleton_self x = eq-zero_iff_mem.1 (mem-span-singleton_self x)
-
-      instance pub no_zero_divisors :
-          (I : Ideal R) ⦃tsI : IsTwoSided I⦄ ⦃hI : IsPrime I⦄ → NoZeroDivisors (R ⧸ I)
-      unfolding DFunLike.coe Quotient-mk ring_con mathlib.Data.Quot.Quotient.map₂
-          mathlib.Core.Core.Quotient.mk QuotientAddGroup.con RingCon.Quotient Submodule.Quotient.mk
-      no_zero_divisors I ⦃hI⦄ =
-          let c = HasQuotient.Quotient-coded {i = has_quotient_ring ⦃cR = cR⦄} in
-          let m = (distrib_of_semiring ⦃sα = (ring ⦃cR = cR⦄ I).to_semiring⦄).to_mul in
-          let z = Submodule.Quotient.has_zero ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃modRM = _⦄ I in
-          let r = Submodule.quotient_rel ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃modRM = _⦄ I in
-          NoZeroDivisors.intro ⦃cM₀ = c⦄ ⦃mulM₀ = m⦄ ⦃zeroM₀ = z⦄ λ a b.
-            Root.Quotient.induction_on₂' ⦃cα = cR⦄ ⦃cβ = cR⦄ {s₁ = r} {s₂ = r}
-              {p = λ x y. ◌*◌ ⦃i = m⦄ x y ≡ 𝟘 ⦃i = z⦄ → x ≡ 𝟘 ⦃i = z⦄ ∨₁ y ≡ 𝟘 ⦃i = z⦄} a b
-              λ x y hab.
-                or_elim (IsPrime.mem-or-mem ⦃cα = cR⦄ hI ((eq-zero_iff_mem ⦃cR = cR⦄).0 hab))
-                  (λ h. or_inl ((eq-zero_iff_mem ⦃cR = cR⦄).1 h))
-                  λ h. or_inr ((eq-zero_iff_mem ⦃cR = cR⦄).1 h)
-
-      instance pub is_domain :
-          (I : Ideal R) ⦃tsI : IsTwoSided I⦄ ⦃hI : IsPrime I⦄ → IsDomain (R ⧸ I)
-      is_domain I = NoZeroDivisors.to_IsDomain (R ⧸ I) ⦃h = Nontrivial-iff.1 IsPrime.ne-top'⦄
-
-      pub IsDomain-iff_IsPrime : (I : Ideal R) ⦃tsI : IsTwoSided I⦄ → IsDomain (R ⧸ I) ↔ IsPrime I
-      IsDomain-iff_IsPrime I ⦃tsI⦄ = (λ H. fwd ⦃H = H⦄, λ h. is_domain I ⦃hI = h⦄)
-        where
-          fwd : ⦃H : IsDomain (R ⧸ I)⦄ → IsPrime I
-          fwd ⦃H⦄ =
-              IsPrime.intro
-                (zero-ne-one_iff.0 (zero-ne-one ⦃h = NeZero.one ⦃ntM₀ = H.to_nontrivial⦄⦄))
-                λ x y hxy. Or.imp eq-zero_iff_mem.0 eq-zero_iff_mem.0 (
-                  eq-zero-or-eq-zero_of_mul-eq-zero
-                    (sym (RingHom.map-mul (Quotient-mk I) x y) ∙ eq-zero_iff_mem.1 hxy))
-
-      pub exists_inv : {I : Ideal R} ⦃tsI : IsTwoSided I⦄ ⦃hI : IsMaximal I⦄ {a : R ⧸ I}
-          → a ≢ 𝟘
-          → ∃ λ (b : R ⧸ I). a * b ≡ 𝟙
-      exists_inv {I} ⦃tsI⦄ ⦃hI⦄ h = exists_right_inv_of_exists_left_inv key h
-        where
-          step : (x : R) → ⟦ Quotient-mk I ⟧ x ≢ 𝟘 → ∃ λ (b : R ⧸ I). b * ⟦ Quotient-mk I ⟧ x ≡ 𝟙
-          step x hx = obtain₂ (IsMaximal.exists_inv hI (mt eq-zero_iff_mem.1 hx)) λ b c (hc, abc).
-              ∣ (⟦ Quotient-mk I ⟧ b,
-                sym (RingHom.map-mul (Quotient-mk I) b x)
-                  ∙ sym (eq.1 (rw (eq-sub_iff_add-eq'.1 abc) at hc))
-                  ∙ RingHom.map-one (Quotient-mk I)) ∣₁
-
-          key : (a : R ⧸ I) → a ≢ 𝟘 → ∃ λ (b : R ⧸ I). b * a ≡ 𝟙
-          key a ha =
-              obtain (Surjective.unfold mk-Surjective a)
-                λ x hx. subst (λ (q : R ⧸ I). q ≢ 𝟘 → ∃ λ (b : R ⧸ I). b * q ≡ 𝟙) hx (step x) ha
-
-      mod _ (I : Ideal R) ⦃tsI : IsTwoSided I⦄ ⦃hI : IsMaximal I⦄ where
-        pub group_with_zero-div-eq-mul-inv : (a b : R ⧸ I)
-            → DivInvMonoid.div'
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ
-                        (a ≡ᵖ 𝟘)
-                        (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                a b
-              ≐ a
-                * diteᶜ
-                    (b ≡ᵖ 𝟘)
-                    (λ _. 𝟘)
-                    λ ha. Classical.choose (enc (exists_inv (dec {P = b ≢ 𝟘} ha)))
-        unfolding DivInvMonoid.div'
-        group_with_zero-div-eq-mul-inv = λ _ _. in_refl
-
-        pub group_with_zero-zpow-zero' : (a : R ⧸ I)
-            → zpow_rec
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ
-                        (a ≡ᵖ 𝟘)
-                        (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                npow_rec
-                (# 0)
-                a
-              ≐ 𝟙
-        unfolding npow_rec zpow_rec
-        group_with_zero-zpow-zero' = λ _. unfold Int.computes in in_refl
-
-        pub group_with_zero-zpow-succ' : (n : ℕ) (a : R ⧸ I)
-            → zpow_rec
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ
-                        (a ≡ᵖ 𝟘)
-                        (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                npow_rec
-                (↑ℤ (suc n))
-                a
-              ≐ zpow_rec
-                  ⦃invG = record {
-                    inv = λ a.
-                        diteᶜ
-                          (a ≡ᵖ 𝟘)
-                          (λ _. 𝟘)
-                          λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                  }⦄
-                  npow_rec
-                  (↑ℤ n)
-                  a
-                * a
-        unfolding npow_rec zpow_rec
-        group_with_zero-zpow-succ' = λ _ _. unfold Int.computes in in_refl
-
-        pub group_with_zero-zpow-neg' : (n : ℕ) (a : R ⧸ I)
-            → zpow_rec
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ
-                        (a ≡ᵖ 𝟘)
-                        (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                npow_rec
-                -⟨ n +1⟩
-                a
-              ≐ ◌⁻¹
-                  ⦃i = record {
-                    inv = λ a.
-                        diteᶜ
-                          (a ≡ᵖ 𝟘)
-                          (λ _. 𝟘)
-                          λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                  }⦄
-                  (zpow_rec
-                    ⦃invG = record {
-                      inv = λ a.
-                          diteᶜ
-                            (a ≡ᵖ 𝟘)
-                            (λ _. 𝟘)
-                            λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                    }⦄
-                    npow_rec
-                    (↑ℤ (suc n))
-                    a)
-        unfolding zpow_rec
-        group_with_zero-zpow-neg' = λ _ _. unfold Int.computes in in_refl
-
-      pub group_with_zero-to_nontrivial : (I : Ideal R) ⦃hI : IsMaximal I⦄ → Nontrivial (R ⧸ I)
-      group_with_zero-to_nontrivial I ⦃hI⦄ = Nontrivial-iff.1 (IsCoatom.unfold hI.out').0
-
-      pub group_with_zero-inv-zero : (I : Ideal R) ⦃tsI : IsTwoSided I⦄ ⦃hI : IsMaximal I⦄
-          → ◌⁻¹
-              ⦃i = record {
-                inv = λ a.
-                    diteᶜ
-                      (a ≡ᵖ 𝟘)
-                      (λ _. 𝟘)
-                      λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-              }⦄
-              (𝟘 {α = R ⧸ I})
-            ≐ 𝟘
-      group_with_zero-inv-zero I = in_eq (dite-eq_left {h = classical} in_refl)
-
-      -- The quotient by a maximal ideal is a group with zero.
-      instance abbrev pub group_with_zero :
-          (I : Ideal R) ⦃tsI : IsTwoSided I⦄ ⦃hI : IsMaximal I⦄ → GroupWithZero (R ⧸ I)
-      group_with_zero I = record {
-        to_monoid_with_zero = Semiring.to_monoid_with_zero;
-        to_inv = record {
-          inv = λ a.
-              diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-        };
-        to_div = record {
-          div = λ a a'.
-              DivInvMonoid.div'
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                a a';
-        };
-        to_zpow = record {
-          zpow = λ a a'.
-              zpow_rec
-                ⦃invG = record {
-                  inv = λ a.
-                      diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                        λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                }⦄
-                npow_rec a a';
-        };
-        div_eq_mul_inv' = group_with_zero-div-eq-mul-inv I;
-        zpow_zero'' = group_with_zero-zpow-zero' I;
-        zpow_succ'' = group_with_zero-zpow-succ' I;
-        zpow_neg'' = group_with_zero-zpow-neg' I;
-        to_nontrivial = group_with_zero-to_nontrivial I;
-        inv_zero' = group_with_zero-inv-zero I;
-        mul_inv_cancel' =
-            unfold Classical.choose in
-            λ a ha.
-              rw (dite-eq_right λ x. ha (dec x))
-                (Classical.indefinite_description (λ (x : R ⧸ I). a * x ≡ᵖ 𝟙)
-                  (enc (exists_inv ha))).1;
-      }
-
-      mod _ (I : Ideal R) ⦃tsI : IsTwoSided I⦄ where
-        pub division_ring-nnqsmul_def : ⦃maxI : IsMaximal I⦄
-            → let instance itsI = (ring_con I).to_setoid in
-              (q : ℚ≥0) (a : R ⧸ I)
-              → ring-cast_mul (⇑ (
-                  Root.Quotient.map₂ ◌*◌
-                    (unfold DFunLike.coe in
-                      λ x x' h1 x'' x₃ h2. dec (
-                        Con.mul
-                          (ring_con I).to_con
-                          {w = x}
-                          {x = x'}
-                          {y = x''}
-                          {z = x₃}
-                          h1.out h2.out))
-                    (⇓ (ring-cast (NnRat.cast_rec {K = R ⧸ I} q)))
-                    (⇓ (ring-cast a))))
-                ≐ NnRat.cast_rec q * a
-        division_ring-nnqsmul_def = λ _ _. in_refl
-
-        pub division_ring-nnrat_cast_def : ⦃maxI : IsMaximal I⦄ (q : ℚ≥0)
-            → NnRat.cast_rec {K = R ⧸ I} q
-              ≐ DivInvMonoid.div'
-                  ⦃invG = record {
-                    inv = λ a.
-                        diteᶜ
-                          (a ≡ᵖ 𝟘)
-                          (λ _. 𝟘)
-                          λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                  }⦄
-                  (ℕ↑ (NnRat.num q))
-                  (ℕ↑ (NnRat.den q))
-        unfolding NnRat.cast_rec
-        division_ring-nnrat_cast_def = λ _. in_refl
-
-        pub division_ring-rat_cast_def : ⦃maxI : IsMaximal I⦄ (q : ℚ)
-            → Rat.cast_rec {K = R ⧸ I} q
-              ≐ DivInvMonoid.div'
-                  ⦃invG = record {
-                    inv = λ a.
-                        diteᶜ
-                          (a ≡ᵖ 𝟘)
-                          (λ _. 𝟘)
-                          λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                  }⦄
-                  (ℤ↑ (Rat.num q))
-                  (ℕ↑ (Rat.den q))
-        unfolding Rat.cast_rec
-        division_ring-rat_cast_def = λ _. in_refl
-
-        pub division_ring-qsmul_def : ⦃maxI : IsMaximal I⦄
-            → let instance itsI = (ring_con I).to_setoid in
-              (a : ℚ) (x : R ⧸ I)
-              → ring-cast_mul (⇑ (
-                  Root.Quotient.map₂ ◌*◌
-                    (unfold DFunLike.coe in
-                      λ x x'' h1 x₃ x₄ h2. dec (
-                        Con.mul
-                          (ring_con I).to_con
-                          {w = x}
-                          {x = x''}
-                          {y = x₃}
-                          {z = x₄}
-                          h1.out h2.out))
-                    (⇓ (ring-cast (Rat.cast_rec {K = R ⧸ I} a)))
-                    (⇓ (ring-cast x))))
-                ≐ Rat.cast_rec a * x
-        division_ring-qsmul_def = λ _ _. in_refl
-
-        pub division_ring-mul_wd :
-            let instance i = (ring_con I).to_setoid in
-            (a₁ a₂ : R) → a₁ ≈ a₂ → (b₁ b₂ : R) → b₁ ≈ b₂ → a₁ * b₁ ≈ a₂ * b₂
-        unfolding DFunLike.coe
-        division_ring-mul_wd x x' h1 x'' x₃ h2 = dec (Con.mul (ring_con I).to_con h1.out h2.out)
-
-        -- The quotient by a two-sided ideal that is maximal as a left ideal is a division ring.
-        abbrev pub division_ring : ⦃maxI : IsMaximal I⦄ → DivisionRing (R ⧸ I)
-        division_ring =
-            let instance itsI = (ring_con I).to_setoid in
-            record {
-              to_ring = ring I;
-              to_inv = record {
-                inv = λ a.
-                    diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                      λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-              };
-              to_div = record {
-                div = λ a a'.
-                    DivInvMonoid.div'
-                      ⦃invG = record {
-                        inv = λ a.
-                            diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                              λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                      }⦄
-                      a a';
-              };
-              to_zpow = record {
-                zpow = λ a a'.
-                    zpow_rec
-                      ⦃invG = record {
-                        inv = λ a.
-                            diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                              λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                      }⦄
-                      npow_rec a a';
-              };
-              div_eq_mul_inv' = (group_with_zero I).div_eq_mul_inv';
-              zpow_zero'' = (group_with_zero I).zpow_zero'';
-              zpow_succ'' = (group_with_zero I).zpow_succ'';
-              zpow_neg'' = group_with_zero-zpow-neg' I;
-              to_nontrivial = (group_with_zero I).to_nontrivial;
-              to_nn_rat_cast = record { nnrat_cast = λ a. NnRat.cast_rec a };
-              to_rat_cast = record { rat_cast = λ a. Rat.cast_rec a };
-              mul_inv_cancel' = (group_with_zero I).mul_inv_cancel';
-              inv_zero' = (group_with_zero I).inv_zero';
-              nnrat_cast_def' = division_ring-nnrat_cast_def;
-              nnqsmul = λ a a'. ring-cast_mul (⇑ (
-                    Root.Quotient.map₂ ◌*◌ division_ring-mul_wd
-                      (⇓ (ring-cast (NnRat.cast_rec {K = R ⧸ I} a))) (⇓ (ring-cast a'))));
-              nnqsmul_def' = division_ring-nnqsmul_def;
-              rat_cast_def' = division_ring-rat_cast_def;
-              qsmul = λ a a'. ring-cast_mul (⇑ (
-                    Root.Quotient.map₂ ◌*◌ division_ring-mul_wd
-                      (⇓ (ring-cast (Rat.cast_rec {K = R ⧸ I} a))) (⇓ (ring-cast a'))));
-              qsmul_def' = division_ring-qsmul_def;
-            }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ (I : Ideal R) ⦃maxI : IsMaximal I⦄ where
-        pub field-exists_inv_of-ne-zero :
-            (a : R ⧸ I) (ha : a ≢ 𝟘) → El (∃ᵖ λ (b : R ⧸ I). a * b ≡ᵖ 𝟙)
-        field-exists_inv_of-ne-zero a ha = enc (exists_inv ha)
-
-        pub field-inv-zero :
-            ◌⁻¹
-              ⦃i = record {
-                inv = λ a.
-                    diteᶜ
-                      (a ≡ᵖ 𝟘)
-                      (λ _. 𝟘)
-                      λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-              }⦄
-              (𝟘 {α = R ⧸ I})
-            ≐ 𝟘
-        field-inv-zero = let instance imaxI = division_ring I in in_eq DivisionRing.inv-zero
-
-        pub field-nnrat_cast_def : (q : ℚ≥0)
-            → NnRat.cast_rec {K = R ⧸ I} q
-              ≐ DivInvMonoid.div'
-                  ⦃invG = record {
-                    inv = λ a.
-                        diteᶜ
-                          (a ≡ᵖ 𝟘)
-                          (λ _. 𝟘)
-                          λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                  }⦄
-                  (ℕ↑ (NnRat.num q))
-                  (ℕ↑ (NnRat.den q))
-        field-nnrat_cast_def = (division_ring I).nnrat_cast_def'
-
-        pub field-nnqsmul_def :
-            let instance iI = (ring_con I).to_setoid in
-            (q : ℚ≥0) (a : R ⧸ I)
-            → ring-cast_mul (⇑ (
-                Root.Quotient.map₂ ◌*◌
-                  (unfold DFunLike.coe in
-                    λ x x' h1 x'' x₃ h2.
-                      dec (Con.mul (ring_con I).to_con {y = x''} {z = x₃} h1.out h2.out))
-                  (⇓ (ring-cast (NnRat.cast_rec {K = R ⧸ I} q)))
-                  (⇓ (ring-cast a))))
-              ≐ NnRat.cast_rec q * a
-        field-nnqsmul_def = (division_ring I).nnqsmul_def'
-
-      pub field-mul_wd : (I : Ideal R)
-          → let instance iI = (ring_con I).to_setoid in
-            (a₁ a₂ : R) → a₁ ≈ a₂ → (b₁ b₂ : R) → b₁ ≈ b₂ → a₁ * b₁ ≈ a₂ * b₂
-      unfolding DFunLike.coe
-      field-mul_wd I x x' h1 x'' x₃ h2 = dec (Con.mul (ring_con I).to_con h1.out h2.out)
-
-      -- The quotient of a commutative ring by a maximal ideal is a field.
-      instance abbrev pub field : (I : Ideal R) ⦃maxI : IsMaximal I⦄ → Field (R ⧸ I)
-      field I =
-          let instance iI = (ring_con I).to_setoid in
-          record {
-            to_comm_ring = comm_ring I;
-            to_inv = record {
-              inv = λ a.
-                  diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                    λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-            };
-            to_div = record {
-              div = λ a a'.
-                  DivInvMonoid.div'
-                    ⦃invG = record {
-                      inv = λ a.
-                          diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                            λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                    }⦄
-                    a a';
-            };
-            to_zpow = record {
-              zpow = λ a a'.
-                  zpow_rec
-                    ⦃invG = record {
-                      inv = λ a.
-                          diteᶜ (a ≡ᵖ 𝟘) (λ _. 𝟘)
-                            λ ha. Classical.choose (enc (exists_inv (dec {P = a ≢ 𝟘} ha)));
-                    }⦄
-                    npow_rec a a';
-            };
-            div_eq_mul_inv' = (group_with_zero I).div_eq_mul_inv';
-            zpow_zero'' = (group_with_zero I).zpow_zero'';
-            zpow_succ'' = (group_with_zero I).zpow_succ'';
-            zpow_neg'' = (group_with_zero I).zpow_neg'';
-            to_nontrivial' = (group_with_zero I).to_nontrivial;
-            to_nn_rat_cast = record { nnrat_cast = λ a. NnRat.cast_rec a };
-            to_rat_cast = record { rat_cast = λ a. Rat.cast_rec a };
-            mul_inv_cancel' = (group_with_zero I).mul_inv_cancel';
-            inv_zero' = (group_with_zero I).inv_zero';
-            nnrat_cast_def' = (division_ring I).nnrat_cast_def';
-            nnqsmul = λ a a'. ring-cast_mul (⇑ (
-                  Root.Quotient.map₂ ◌*◌ (field-mul_wd I)
-                    (⇓ (ring-cast (NnRat.cast_rec {K = R ⧸ I} a))) (⇓ (ring-cast a'))));
-            nnqsmul_def' = (division_ring I).nnqsmul_def';
-            rat_cast_def' = (division_ring I).rat_cast_def';
-            qsmul = λ a a'. ring-cast_mul (⇑ (
-                  Root.Quotient.map₂ ◌*◌ (field-mul_wd I)
-                    (⇓ (ring-cast (Rat.cast_rec {K = R ⧸ I} a))) (⇓ (ring-cast a'))));
-            qsmul_def' = (division_ring I).qsmul_def';
-          }
-
-      -- If the quotient by an ideal is a field, then the ideal is maximal.
-      pub IsMaximal-of_IsField : (I : Ideal R) (hqf : IsField (R ⧸ I)) → IsMaximal I
-      unfolding ◌≤ᵖ◌
-      IsMaximal-of_IsField I hqf =
-          let instance cQ = HasQuotient.Quotient-coded {i = has_quotient_ring ⦃cR = cR⦄} {a = I} in
-          (IsMaximal.iff ⦃cα = cR⦄).1
-            (λ h1. obtain₂ (IsField.exists_pair-ne ⦃cR = cQ⦄ hqf) λ x y hxy.
-                obtain (Surjective.unfold ⦃cα = cR⦄ ⦃cβ = cQ⦄ (mk-Surjective ⦃cR = cR⦄ {I = I}) x)
-                  λ a ea.
-                    obtain
-                      (Surjective.unfold ⦃cα = cR⦄ ⦃cβ = cQ⦄ (mk-Surjective ⦃cR = cR⦄ {I = I}) y)
-                      λ b eb. hxy (
-                        sym ea
-                        ∙ eq.1 (subst (λ z. z ∈ I) (mul-one (a - b)) (mul-mem_left I (a - b) h1))
-                        ∙ eb),
-              λ J x hIJ hxnI hxJ.
-                obtain
-                  (IsField.mul-inv_cancel ⦃cR = cQ⦄ hqf {a = ⟦ Quotient-mk ⦃cR = cR⦄ I ⟧ x}
-                    λ e. hxnI (eq-zero_iff_mem.0 e))
-                  λ q hy.
-                    obtain
-                      (Surjective.unfold ⦃cα = cR⦄ ⦃cβ = cQ⦄ (mk-Surjective ⦃cR = cR⦄ {I = I}) q)
-                      λ y ey.
-                        subst (λ z. z ∈ J)
-                          (sym (sub-add (x * y) (x * y) 𝟙)
-                            ∙ ap (λ z. z + 𝟙) (sub_self (x * y))
-                            ∙ zero-add 𝟙)
-                          (sub-mem J (mul-mem_right y J hxJ) (
-                            hIJ
-                            ⬝ _
-                            ⬝ (eq {x = x * y} {y = 𝟙}).0
-                                unfold DFunLike.coe Quotient-mk ring_con QuotientAddGroup.con
-                                    RingCon.Quotient in
-                                  rw (← ey) at hy)))
-
-      -- The quotient of a ring by an ideal is a field iff the ideal is maximal.
-      pub IsMaximal-Ideal_iff_IsField-quotient : (I : Ideal R) → IsMaximal I ↔ IsField (R ⧸ I)
-      IsMaximal-Ideal_iff_IsField-quotient I =
-          (λ h. Field.to_is_field (R ⧸ I) ⦃fR = field I ⦃maxI = h⦄⦄, IsMaximal-of_IsField I)
-
-  from Quotient use
-      unique as Quotient-unique, is_scalar_tower_right as Quotient-is_scalar_tower_right,
-      smul_comm_class as Quotient-smul_comm_class, smul_comm_class' as Quotient-smul_comm_class',
-      no_zero_divisors as Quotient-no_zero_divisors, is_domain as Quotient-is_domain,
-      group_with_zero as Quotient-group_with_zero, field as Quotient-field
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    mod _ (I : Ideal R) ⦃tsI : IsTwoSided I⦄ where
-      pub module_pi-smul_wd : (a₁ : R) (a₂ : ι → R) (b₁ : R) (b₂ : ι → R)
-          → Setoid-r ⦃i = Submodule.quotient_rel I⦄ a₁ b₁
-          → Setoid-r ⦃i = Submodule.quotient_rel (pi λ (_ : ι). I)⦄ a₂ b₂
-          → Submodule.Quotient.mk {R = ι → R} {p = pi λ _. I} (a₁ • a₂)
-            ≐ Submodule.Quotient.mk (b₁ • b₂)
-      unfolding DFunLike.coe Quotient-mk Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
-      module_pi-smul_wd =
-          let instance cP : Coded (ι → R) = Π_coded ⦃a = cι⦄ ⦃b = λ _. cR⦄ in
-          λ c₁ m₁ c₂ m₂ hc hm.
-            let hc' = (Submodule.quotient_rel_def ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃modRM = _⦄ I).0 hc in
-            let hm' =
-              (Submodule.quotient_rel_def ⦃cR = cP⦄ ⦃cM = cP⦄
-                  ⦃rR = Pi.ring ⦃cf = λ _. cR⦄ ⦃rf = λ _. rR⦄⦄ ⦃gM = _⦄ ⦃modRM = _⦄
-                  (pi ⦃cR = λ _. cR⦄ λ _. I)).0
-                hm in
-            in_eq (
-              (Quotient.eq ⦃cR = cP⦄ ⦃rR = Pi.ring ⦃cf = λ _. cR⦄ ⦃rf = λ _. rR⦄⦄
-                  ⦃tsI = is_two_sided_forall_pi ⦃cR = λ _. cR⦄ (λ _. I) ⦃tsI = λ _. tsI⦄⦄).1
-                unfold pi in dec (in_all λ i. mul-sub-mul-mem ⦃cα = cR⦄ I hc' (dec (hm' ⬝ i))))
-
-      pub module_pi-mul-smul :
-          let instance iI = Submodule.quotient_rel I in
-          let instance i = Submodule.quotient_rel (pi λ (_ : ι). I) in
-          (x y : R ⧸ I) (b : (ι → R) ⧸ pi λ (_ : ι). I)
-          → (x * y)
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂'
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                b
-            ≐ x
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂'
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                y
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂'
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                b
-      module_pi-mul-smul x y b =
-          obtain (Surjective.unfold (Submodule.Quotient.mk-Surjective I) x) λ a ha.
-            obtain (Surjective.unfold (Submodule.Quotient.mk-Surjective I) y) λ c hc.
-              obtain (Surjective.unfold (Submodule.Quotient.mk-Surjective (pi λ _. I)) b) λ d hd.
-                rw (← ha, ← hc, ← hd)
-                  unfold Ideal.Quotient.ring-cast_mul mathlib.Data.Quot.Quotient.lift_on₂'
-                      mathlib.Data.Quot.Quotient.map₂ Submodule.Quotient.mk in
-                    in_eq (e a c d)
-        where
-          e : (a c : R) (d : ι → R)
-              → Submodule.Quotient.mk ((a * c) • d)
-                ≡ Submodule.Quotient.mk {p = pi λ _. I} (a • c • d)
-          e a c d =
-              ap Submodule.Quotient.mk (
-                mul-smul ⦃i = mathlib.Algebra.Group.Action.Defs.MulAction-to_semigroup_action⦄ a c
-                  d)
-
-      pub module_pi-smul-zero : (a : R ⧸ I)
-          → a
-              •⟨ SMul.mk (λ (c : R ⧸ I) (m : (ι → R) ⧸ pi λ (_ : ι). I).
-                Root.Quotient.lift_on₂' ⦃s₁ = _⦄ ⦃s₂ = _⦄
-                  (⇓ c)
-                  (⇓ m)
-                  (λ r m. Submodule.Quotient.mk (r • m))
-                  module_pi-smul_wd) ⟩
-                𝟘
-            ≐ 𝟘
-      module_pi-smul-zero a =
-          let Z : (ι → R) ⧸ pi λ (_ : ι). I = 𝟘 in
-          let mk : (ι → R) → (ι → R) ⧸ pi λ (_ : ι). I = Submodule.Quotient.mk in
-          let sm : R → (ι → R) → ι → R = λ r m. r • m in
-          let z : (r : R) → sm r 𝟘 ≡ 𝟘 = λ r. smul-zero r in
-          let rel_I = Submodule.quotient_rel I in
-          let rel_pi = Submodule.quotient_rel (pi λ (_ : ι). I) in
-          let cπ = Π_coded' ι (λ _. R) cι λ _. cR in
-          let cq : Coded ((ι → R) ⧸ pi λ (_ : ι). I) = HasQuotient.Quotient-coded in
-          unfold HasQuotient-Quotient mathlib.Core.Core.Quotient
-            mathlib.Data.Quot.Quotient.lift_on₂' mathlib.Core.Core.Quotient.mk
-            Submodule.Quotient.mk in
-          Quot.ind
-            {β = λ q.
-              Root.Quotient.lift_on₂' ⦃cα = cR⦄ ⦃cβ = cπ⦄ ⦃cγ = cq⦄ ⦃s₁ = rel_I⦄ ⦃s₂ = rel_pi⦄ q Z
-                (λ r m. mk (sm r m)) module_pi-smul_wd
-              ≡ᵖ Z}
-            (λ r. in_eq (ap mk (z r))) a
-
-      pub module_pi-smul-add :
-          let instance iI = Submodule.quotient_rel I in
-          let instance i = Submodule.quotient_rel (pi λ (_ : ι). I) in
-          (a : R ⧸ I) (x y : (ι → R) ⧸ pi λ (_ : ι). I)
-          → a
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂'
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                (x + y)
-            ≐ a
-                •⟨ record {
-                  smul = λ c m.
-                      Root.Quotient.lift_on₂'
-                        (⇓ c)
-                        (⇓ m)
-                        (λ r m. Submodule.Quotient.mk (r • m))
-                        module_pi-smul_wd;
-                } ⟩
+    -- A form of Chinese remainder theorem for modules, part II: if ideals `Iᵢ` of `R` are pairwise
+    -- coprime, then for any `R`-module `M`, the kernel of M → Πᵢ (R ⧸ Iᵢ) ⊗_R M equals (⋂ᵢ Iᵢ) • M.
+    pub ker-tensor_product_mk-quotient : (hI : Pairwise (IsCoprimeᵖ on I)) ⦃finι : Finite ι⦄
+        → LinearMap.ker (LinearMap.pi λ (i : ι). ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ≡ ⨅ I • ⊤
+    ker-tensor_product_mk-quotient hI =
+        Submodule.ext pe
+        ∙ LinearMap.Exact-iff.0 (
+            (LinearEquiv.conj-Exact_iff_Exact _ _ (TensorProduct.lid R M)).1
+              (r_tensor-Exact M (LinearMap.Exact-subtype-ker-map _) (pi-mk_q-Surjective hI)))
+        ∙ le_antisymm
+            (LinearMap.range-le_iff_comap.1 (
+              Submodule.eq-top_iff'.1 λ x. Submodule.mem-comap.1 (
+                TensorProduct.induction_on
+                  {motive = λ z.
+                    ⟦ (TensorProduct.lid R M).to_linear_map
+                        ∘ₗ LinearMap.r_tensor M (
+                            Submodule.subtype (LinearMap.ker
+                              (LinearMap.pi λ i. Submodule.mk_q (I i)))) ⟧
+                      z
+                    ∈ ⨅ I • ⊤}
                   x
-              + a
-                •⟨ record {
-                  smul = λ c m.
-                      Root.Quotient.lift_on₂'
-                        (⇓ c)
-                        (⇓ m)
-                        (λ r m. Submodule.Quotient.mk (r • m))
-                        module_pi-smul_wd;
-                } ⟩
-                  y
-      module_pi-smul-add a x y =
-          let instance iI = Submodule.quotient_rel I in
-          let instance iI' = Submodule.quotient_rel (pi λ (_ : ι). I) in
-          go
-            (λ c m.
-              c
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂' (⇓ c) (⇓ m) (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                m)
-            (λ r u.
-              unfold mathlib.Data.Quot.Quotient.lift_on₂' mathlib.Core.Core.Quotient.mk
-                Submodule.Quotient.mk in
-              refl)
-            a x y
-        where
-          go : (s : R ⧸ I → (ι → R) ⧸ pi (λ (_ : ι). I) → (ι → R) ⧸ pi λ (_ : ι). I)
-              → ((r : R) (u : ι → R)
-                  → s (Submodule.Quotient.mk r) (Submodule.Quotient.mk u)
-                    ≡ Submodule.Quotient.mk (r • u))
-              → (a : R ⧸ I) (x y : (ι → R) ⧸ pi λ (_ : ι). I) → s a (x + y) ≐ s a x + s a y
-          go s hs a₀ x₀ y₀ =
-              Submodule.Quotient.induction_on I {C = λ a'. s a' (x₀ + y₀) ≐ s a' x₀ + s a' y₀} a₀
-                λ r.
-                  Submodule.Quotient.induction_on (pi λ (_ : ι). I)
-                    {C = λ x'.
-                      s (Submodule.Quotient.mk r) (x' + y₀)
-                      ≐ s (Submodule.Quotient.mk r) x' + s (Submodule.Quotient.mk r) y₀}
-                    x₀
-                    λ u.
-                      Submodule.Quotient.induction_on (pi λ (_ : ι). I)
-                        {C = λ y'.
-                          s (Submodule.Quotient.mk r) (Submodule.Quotient.mk u + y')
-                          ≐ s (Submodule.Quotient.mk r) (Submodule.Quotient.mk u)
-                            + s (Submodule.Quotient.mk r) y'}
-                        y₀
-                        λ v. in_eq (
-                          ap (s (Submodule.Quotient.mk r))
-                            (sym (Submodule.Quotient.mk-add (pi λ (_ : ι). I)))
-                          ∙ hs r (u + v)
-                          ∙ ap Submodule.Quotient.mk (smul-add r u v)
-                          ∙ Submodule.Quotient.mk-add (pi λ (_ : ι). I)
-                          ∙ sym (ap₂ ◌+◌ (hs r u) (hs r v)))
-
-      pub module_pi-add-smul :
-          let instance iI = Submodule.quotient_rel I in
-          let instance i = Submodule.quotient_rel (pi λ (_ : ι). I) in
-          (r s : R ⧸ I) (x : (ι → R) ⧸ pi λ (_ : ι). I)
-          → (r + s)
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂'
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
+                  (λ a m.
+                    subst (λ z. z ∈ ⨅ I • ⊤ {α = Submodule R M}) (sym (ev a m))
+                      (Submodule.smul-mem-smul (subst (λ S. a.0 ∈ S) k a.1) Submodule.mem-top))
+                  λ y z hy hz.
+                    subst (λ w. w ∈ ⨅ I • ⊤ {α = Submodule R M}) (sym (map-add _ y z))
+                      (add-mem
+                        ⦃i = AddSubmonoidClass-to_add_mem_class ⦃azM = AddMonoid.to_add_zero_class⦄⦄
+                        hy hz))))
+            (Submodule.smul-le.1 λ r hr m _.
+              LinearMap.mem-range.1 (∣ ((r, subst (λ S. r ∈ S) (sym k) hr) ⊗ₜ⟨ R ⟩ m, ev _ m) ∣₁))
+      where
+        q : (x : M)
+            → ⟦ LinearMap.r_tensor M (LinearMap.pi λ i. Submodule.mk_q (I i))
+                  ∘ₗ (LinearEquiv.symm (TensorProduct.lid R M)).to_linear_map ⟧
                 x
-            ≐ r
-                •⟨ record {
-                  smul = λ c m.
-                      Root.Quotient.lift_on₂'
-                        (⇓ c)
-                        (⇓ m)
-                        (λ r m. Submodule.Quotient.mk (r • m))
-                        module_pi-smul_wd;
-                } ⟩
-                  x
-              + s
-                •⟨ record {
-                  smul = λ c m.
-                      Root.Quotient.lift_on₂'
-                        (⇓ c)
-                        (⇓ m)
-                        (λ r m. Submodule.Quotient.mk (r • m))
-                        module_pi-smul_wd;
-                } ⟩
-                  x
-      module_pi-add-smul r s x =
-          let J = pi ⦃cR = λ _. cR⦄ λ (_ : ι). I in
-          let instance iI = Submodule.quotient_rel I in
-          let instance iI' = Submodule.quotient_rel J in
-          let S : SMul (R ⧸ I) ((ι → R) ⧸ J) = record {
-            smul = λ c m.
-                Root.Quotient.lift_on₂' (⇓ c) (⇓ m) (λ r m. Submodule.Quotient.mk (r • m))
-                  module_pi-smul_wd;
-          } in
-          let smk : (u : R) (v : ι → R)
-              → Submodule.Quotient.mk {p = I} u •⟨ S ⟩ Submodule.Quotient.mk {p = J} v
-                ≡ Submodule.Quotient.mk {p = J} (u • v) =
-            λ u v.
-              unfold HasQuotient-Quotient mathlib.Core.Core.Quotient
-                mathlib.Data.Quot.Quotient.lift_on₂' mathlib.Core.Core.Quotient.mk
-                Submodule.Quotient.mk in
-              refl in
-          Submodule.Quotient.induction_on J {C = λ z. (r + s) •⟨ S ⟩ z ≐ r •⟨ S ⟩ z + s •⟨ S ⟩ z} x
-            λ c.
-              Submodule.Quotient.induction_on I
-                {C = λ z.
-                  (r + z) •⟨ S ⟩ Submodule.Quotient.mk {p = J} c
-                  ≐ r •⟨ S ⟩ Submodule.Quotient.mk {p = J} c
-                    + z •⟨ S ⟩ Submodule.Quotient.mk {p = J} c}
-                s
-                λ b.
-                  Submodule.Quotient.induction_on I
-                    {C = λ z.
-                      (z + Submodule.Quotient.mk {p = I} b) •⟨ S ⟩ Submodule.Quotient.mk {p = J} c
-                      ≐ z •⟨ S ⟩ Submodule.Quotient.mk {p = J} c
-                        + Submodule.Quotient.mk {p = I} b •⟨ S ⟩ Submodule.Quotient.mk {p = J} c}
-                    r
-                    λ a. in_eq (
-                      ap (λ (t : R ⧸ I). t •⟨ S ⟩ Submodule.Quotient.mk {p = J} c)
-                        (sym (Submodule.Quotient.mk-add {x = a} {y = b} I))
-                      ∙ smk (a + b) c
-                      ∙ ap (Submodule.Quotient.mk {p = J}) (add-smul a b c)
-                      ∙ Submodule.Quotient.mk-add {x = a • c} {y = b • c} J
-                      ∙ ap₂ ◌+◌ (sym (smk a c)) (sym (smk b c)))
-
-      pub module_pi-zero-smul : (x : (ι → R) ⧸ pi λ (_ : ι). I)
-          → 𝟘 {α = R ⧸ I}
-              •⟨ record {
-                smul = λ c m.
-                    Root.Quotient.lift_on₂' ⦃s₁ = _⦄ ⦃s₂ = _⦄
-                      (⇓ c)
-                      (⇓ m)
-                      (λ r m. Submodule.Quotient.mk (r • m))
-                      module_pi-smul_wd;
-              } ⟩
-                x
-            ≐ 𝟘
-      unfolding mathlib.Data.Quot.Quotient.lift_on₂'
-      module_pi-zero-smul x =
-          Submodule.Quotient.induction_on (pi λ (_ : ι). I)
-            {C = λ q.
-              𝟘 {α = R ⧸ I}
-                •⟨ record {
-                  smul = λ c m.
-                      mathlib.Data.Quot.Quotient.lift_on₂' ⦃s₁ = _⦄ ⦃s₂ = _⦄ (⇓ c) (⇓ m)
-                        (λ r m. Submodule.Quotient.mk (r • m)) module_pi-smul_wd;
-                } ⟩
-                  q
-              ≐ 𝟘}
-            x
-            λ z. in_eq (
+              ≡ ⟦ LinearEquiv.symm (
+                    TensorProduct.pi_left R M
+                      (λ i. R ⧸ I i)
+                      ⦃ftι = Fintype.of_finite ι⦄
+                      ⦃dι = classical_eq⦄) ⟧
+                  (⟦ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧ x)
+        q x =
+            ap (λ f. ⟦ f ∘ₗ (LinearEquiv.symm (TensorProduct.lid R M)).to_linear_map ⟧ x)
+              (pi-mk_q-r_tensor ⦃ftι = Fintype.of_finite ι⦄ ⦃dι = classical_eq⦄)
+            ∙ unfold DFunLike.coe in
               ap
-                (λ c.
-                  c
-                  •⟨ record {
-                    smul = λ c m.
-                        mathlib.Data.Quot.Quotient.lift_on₂' ⦃s₁ = _⦄ ⦃s₂ = _⦄ (⇓ c) (⇓ m)
-                          (λ r m. Submodule.Quotient.mk (r • m)) module_pi-smul_wd;
-                  } ⟩
-                    Submodule.Quotient.mk {p = pi λ (_ : ι). I} z)
-                (sym (Submodule.Quotient.mk-zero I))
-              ∙ (unfold mathlib.Core.Core.Quotient mathlib.Core.Core.Quotient.mk
-                    Submodule.Quotient.mk in
-                  refl)
-              ∙ ap (λ m. Submodule.Quotient.mk {p = pi λ (_ : ι). I} m) (zero-smul R z)
-              ∙ Submodule.Quotient.mk-zero (pi λ (_ : ι). I))
+                (λ y.
+                  ⟦ LinearEquiv.symm (
+                      TensorProduct.pi_left R M (λ i. R ⧸ I i) ⦃ftι = Fintype.of_finite ι⦄
+                        ⦃dι = classical_eq⦄) ⟧
+                    (⟦ LinearMap.pi (λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙) ⟧ y))
+                (LinearEquiv.apply_symm_apply (TensorProduct.lid R M) x)
 
-    -- Rⁿ/Iⁿ is an R/I-module.
-    instance abbrev pub module_pi :
-        (I : Ideal R) ⦃tsI : IsTwoSided I⦄ → Module (R ⧸ I) ((ι → R) ⧸ pi λ (_ : ι). I)
-    module_pi I = record {
-      to_distrib_mul_action = record {
-        to_mul_action = record {
-          to_semigroup_action = record {
-            to_smul = record {
-              smul = λ c m.
-                  Root.Quotient.lift_on₂' ⦃s₁ = _⦄ ⦃s₂ = _⦄ (⇓ c) (⇓ m)
-                    (λ r m. Submodule.Quotient.mk (r • m)) (module_pi-smul_wd I);
-            };
-            mul_smul' = module_pi-mul-smul I;
-          };
-          one_smul' =
-              unfold mathlib.Data.Quot.Quotient.lift_on₂' mathlib.Core.Core.Quotient.mk
-                Submodule.Quotient.mk in
-              Quot.ind λ a. in_eq (
-                ap (Quot.mk _) (
-                  one-smul R ⦃cM = cR⦄ ⦃cα = Π_coded' ι (λ _. R) cι λ _. cR⦄
-                    ⦃actMα = Pi.mul_action ⦃cα = λ _. cR⦄ R ⦃cM = cR⦄
-                      ⦃actMα = λ _. Monoid.to_mul_action R⦄⦄
-                    a));
-        };
-        smul_zero' = module_pi-smul-zero I;
-        smul_add' = module_pi-smul-add I;
-      };
-      add_smul' = module_pi-add-smul I;
-      zero_smul' = module_pi-zero-smul I;
-    }
+        pe : (x : M)
+            → x ∈ LinearMap.ker (LinearMap.pi λ i. ⟦ TensorProduct.mk R (R ⧸ I i) M ⟧ 𝟙)
+              ↔ x ∈ LinearMap.ker (
+                  LinearMap.r_tensor M (LinearMap.pi λ i. Submodule.mk_q (I i))
+                  ∘ₗ (LinearEquiv.symm (TensorProduct.lid R M)).to_linear_map)
+        pe x = Iff.trans LinearMap.mem-ker (
+            Iff.trans (Iff.symm (LinearEquiv.map-eq-zero_iff _))
+              (Iff.symm (Iff.trans LinearMap.mem-ker (λ h. sym (q x) ∙ h, λ h. q x ∙ h))))
 
-  abbrev pub pi_quot_equiv-to_fun {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R)
-      ⦃tsI : IsTwoSided I⦄
-      → ((ι → R) ⧸ pi λ (_ : ι). I)
-      → ι
-      → R ⧸ I
-  pi_quot_equiv-to_fun ι I x =
-      Root.Quotient.lift_on' ⦃s₁ = Submodule.quotient_rel (pi λ (_ : ι). I)⦄ (⇓ x)
-        (λ f i. ⟦ Quotient-mk I ⟧ (f i))
-        λ f g h. in_eq (
-          fun_ext
-            λ i. Ideal.Quotient.eq.1 ((Ideal.mem-pi _ _).0 ((Submodule.quotient_rel_def _).0 h) i))
+        k : LinearMap.ker (LinearMap.pi λ i. Submodule.mk_q (I i)) ≡ ⨅ I
+        k = LinearMap.ker-pi _ ∙ ap i_inf (fun_ext λ i. Submodule.ker-mk_q (I i))
 
-  abbrev pub pi_quot_equiv-inv_fun {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R)
-      ⦃tsI : IsTwoSided I⦄
-      → (ι → R ⧸ I)
-      → (ι → R) ⧸ pi λ (_ : ι). I
-  pi_quot_equiv-inv_fun ι I x = ⟦ Quotient-mk (pi λ (_ : ι). I) ⟧ λ i. Root.Quotient.out (⇓ (x i))
-
-  pub pi_quot_equiv-left_inv {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R)
-      ⦃tsI : IsTwoSided I⦄ (f : ι → R)
-      → pi_quot_equiv-inv_fun ι I (λ i. ⟦ Quotient-mk I ⟧ (f i))
-        ≐ ⟦ Quotient-mk (pi λ (_ : ι). I) ⟧ f
-  pi_quot_equiv-left_inv ι I f = in_eq (Ideal.Quotient.eq.1
-        ((Ideal.mem-pi _ _).1 λ i. Ideal.Quotient.eq.0 (Ideal.Quotient.mk-out _)))
-
-  -- Rⁿ/Iⁿ is isomorphic to (R/I)ⁿ as an R/I-module.
-  unfoldable pub pi_quot_equiv {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R)
-      ⦃tsI : IsTwoSided I⦄
-      → ((ι → R) ⧸ pi λ (_ : ι). I) ≃ₗ⟨ R ⧸ I ⟩ (ι → R ⧸ I)
-  unfolding DFunLike.coe HasQuotient-Quotient HasQuotient.Quotient-unwrap HasQuotient.Quotient-wrap
-      Quotient-mk Ideal.Quotient.ring-cast Ideal.Quotient.ring-cast_mul Ideal.Quotient.ring_con pi
-      mathlib.Core.Core.Quotient mathlib.Data.Quot.Quotient.lift_on'
-      mathlib.Data.Quot.Quotient.lift_on₂' mathlib.Data.Quot.Quotient.map₂
-      mathlib.Core.Core.Quotient.mk mathlib.Core.Core.Quotient.unwrap QuotientAddGroup.con
-      RingCon.Quotient RingCon.Quotient.unwrap RingCon.Quotient.wrap Set Set.Unwrapᵖ Set.wrap
-      SetLike.coe Submodule.Quotient.mk ◌∈ᵖ◌
-  pi_quot_equiv ι ⦃cι⦄ ⦃cR⦄ I = record {
-    to_linear_map = record {
-      to_add_hom = record {
-        to_fun = pi_quot_equiv-to_fun ι ⦃cι = cι⦄ ⦃cR = cR⦄ I;
-        map_add'' = quot_ind λ _. quot_ind λ _. in_refl;
-      };
-      map_smul'' = in_all₂ (quot_ind λ _. quot_ind λ _. in_refl);
-    };
-    inv_fun = pi_quot_equiv-inv_fun ι ⦃cι = cι⦄ ⦃cR = cR⦄ I;
-    left_inv' = in_all (quot_ind (pi_quot_equiv-left_inv ι ⦃cι = cι⦄ ⦃cR = cR⦄ I));
-    right_inv' = in_all λ x. in_eq (fun_ext λ i. Ideal.Quotient.mk-out ⦃cR = cR⦄ (x i));
-  }
-
-  -- If f : Rⁿ → Rᵐ is an `R`-linear map and I ⊆ R is an ideal, then the image of Iⁿ is contained in
-  -- Iᵐ.
-  pub map-pi {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃rR : Ring R⦄ (I : Ideal R) ⦃finι : Finite ι⦄ ⦃tsI : IsTwoSided I⦄ (x : ι → R)
-      (hi : (i : ι) → x i ∈ I) (f : (ι → R) →ₗ⟨ R ⟩ (ι' → R)) (i : ι')
-      → ⟦ f ⟧ x i ∈ I
-  map-pi {ι} {R} I x hi f i = nonempty_elim (Nonempty.fintype ι) λ fi.
-      subst (λ y. ⟦ f ⟧ y i ∈ I)
-        (sym (pi-eq-sum-univ ⦃ftι = fi⦄ ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ x))
-        (rw (map-sum f _ Finset.univ, Finset.sum_apply {M = λ _. R} i Finset.univ _)
-          (Submodule.sum-mem I λ j _. rw (LinearMap.map-smul f (x j) _) (mul-mem_right _ I (hi j))))
-
-  -- A ring is made up of a disjoint union of cosets of an ideal.
-  pub univ-eq-i_union-image-add {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R)
-      → Set.univ ≡ ⋃ λ (x : R ⧸ I). Root.Quotient.out (⇓ x) +ᵥ ⟦ I ⟧
-  unfolding HasQuotient-Quotient SetLike.coe
-  univ-eq-i_union-image-add ⦃cR⦄ I =
-      QuotientAddGroup.univ-eq-i_union-vadd ⦃cα = _⦄
-        (Submodule.to_add_subgroup ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃module_M = _⦄ I)
-
-pub from Ideal.Quotient use
-    unique as Ideal-Quotient-unique, is_scalar_tower_right as Ideal-Quotient-is_scalar_tower_right,
-    smul_comm_class as Ideal-Quotient-smul_comm_class,
-    smul_comm_class' as Ideal-Quotient-smul_comm_class',
-    no_zero_divisors as Ideal-Quotient-no_zero_divisors, is_domain as Ideal-Quotient-is_domain,
-    group_with_zero as Ideal-Quotient-group_with_zero, field as Ideal-Quotient-field
-pub from Ideal use module_pi as Ideal-module_pi
-
-pub mod Finite where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (I : Ideal R) where
-    pub iff_Ideal-quotient : Finite R ↔ Finite (↥ I) × Finite (R ⧸ I)
-    unfolding HasQuotient-Quotient SetLike.coe ◌∈ᵖ◌
-    iff_Ideal-quotient =
-        iff_AddSubgroup-quotient ⦃cG = _⦄
-          (Submodule.to_add_subgroup ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃module_M = _⦄ I)
-
-    pub of_Ideal-quotient : ⦃finRI : Finite (↥ I)⦄ ⦃finRI' : Finite (R ⧸ I)⦄ → Finite R
-    of_Ideal-quotient = (iff_Ideal-quotient).1 (assumption, assumption)
-
--- ── rulesets
-pub ruleset simps = (Ideal.Quotient.mk-span-range, Ideal.Quotient.mk-singleton_self)
+        ev : (y : ↥ (LinearMap.ker (LinearMap.pi λ i. Submodule.mk_q (I i)))) (m : M)
+            → ⟦ (TensorProduct.lid R M).to_linear_map
+                  ∘ₗ LinearMap.r_tensor M
+                      (Submodule.subtype (LinearMap.ker (LinearMap.pi λ i. Submodule.mk_q (I i)))) ⟧
+                (y ⊗ₜ⟨ R ⟩ m)
+              ≡ y.0 • m
+        ev y m =
+            LinearMap.comp_apply _ _ _
+            ∙ ap ⟦ (TensorProduct.lid R M).to_linear_map ⟧ (
+                LinearMap.r_tensor-tmul M _ m y
+                ∙ ap (λ z. TensorProduct.tmul R z m) (fun_ext⁻ (Submodule.coe-subtype _) y))
+            ∙ fun_ext⁻ (LinearEquiv.coe-coe _) _
+            ∙ TensorProduct.lid-tmul _ _

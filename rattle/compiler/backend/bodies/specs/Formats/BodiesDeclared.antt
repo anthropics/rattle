@@ -4,13 +4,16 @@
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Formats.Name use format as format_of_Name
-from Rattle.mir.specs.Formats.PackedPackedDeclaration use format as format_of_PackedDeclaration
-from Rattle.mir_library.types use bodies-Declared as Of-Declared
+from Rattle.encoding.specs.Formats.Option use format as format_of_Option
+from Rattle.mir.specs.Formats.PackedPackedFunction use format as format_of_PackedFunction
+from Rattle.mir_library.specs.Formats.BodiesSource use format as format_of_Source
+from Rattle.mir_library.types use bodies-Defined as Of-Defined
 from std.List use []
 
-abbrev pub format : Format Of-Declared
+abbrev pub format : Format Of-Defined
 format = do
   id ← format_of_ItemId
   name ← format_of_Name
-  declaration ← format_of_PackedDeclaration
-  return (record { id = id; name = name; declaration = declaration })
+  header ← format_of_Option format_of_PackedFunction
+  source ← format_of_Option format_of_Source
+  return (record { id = id; name = name; header = header; source = source })

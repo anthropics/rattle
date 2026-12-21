@@ -1,226 +1,232 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Walks a tree in the order of its text, and cuts that text where the nodes start and end.
+//! Views of generics, parameters and clauses.
 
-ghost { from Rattle.syntax.specs.Internal.Cursor use IsEdge };
-ghost { from Rattle.syntax.specs.Internal.Reading use IsInside, end_of, text_around };
-ghost { from Rattle.syntax.specs.Internal.Subtree use child_at, children_of, node_at };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.syntax.specs.Ast use Sort };
+ghost { from Rattle.syntax.specs.Internal.Tree use Role, Shape };
 
-use crate::input::Input;
-use crate::pending::Pending;
-use crate::scan;
-use crate::token::TokenKind;
-use crate::view::any::AnyNode;
-use crate::view::items::BodyText;
-use crate::view::{Body, File};
-use std::marker::Model;
+use crate::form::Form;
+use crate::view::expressions::Expr;
+use crate::view::items::Attribute;
+use crate::view::patterns::Pattern;
+use crate::view::types::{Access, Bound, GenericArgument, Type};
+use crate::view::{HasRole, Ident, List, Subtree, Term, View};
 
 #[derive(Clone, Copy)]
-pub enum Step<'t, 'a> {
-    Enter {
-        node: AnyNode<'t>,
-        parent: AnyNode<'t>,
-        written: Input<'a>,
-    },
-    Leave(AnyNode<'t>),
+pub struct Generic<'a> {
+    attributes: List<'a, Attribute<'a>>,
+    name: Ident<'a>,
+    kind: GenericKind<'a>,
 }
 
-impl<'t> Step<'t, '_> {
-    /// The function's body that it enters, if any.
-    pub fn body(self) -> Option<BodyText<'t>> {
-        match self {
-            Step::Enter { node, parent, .. }
-                if matches!(node.token(), TokenKind::OpenBrace | TokenKind::OpenBlock) =>
-                parent.function_body(),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Entered<'a> {
-    node: AnyNode<'a>,
-    /// The first of its children that the reader hasn't passed.
-    next: usize,
-}
-
-/// It passes over empty nodes. The text may outlive the tree.
-#[derive(Drop)]
-pub struct Reader<'t, 'a> {
-    input: Input<'a>,
-    entered: Pending<Entered<'t>>,
-    /// How much of the text has been taken, where the last step led, and where the text ends.
-    taken: usize,
-    position: usize,
-    end: usize,
-    ghost invariant: {
-        let text = input.text.now in
-          (IsEdge text taken × IsEdge text position × IsEdge text end)
-          × (taken ≤ position)
-          × IsInside text position end entered
-    },
-}
-
-impl<'t, 'a> Model for Reader<'t, 'a> {
-    ghost Value = { ℕ };
-
-    ghost Reader = {
-        λ input entered taken position end. position
-    };
-}
-
-impl<'t> AnyNode<'t> {
-    /// It starts just inside this node, and has only this node's text.
-    pub fn reader(self) -> Reader<'t, 't> {
-        let (start, end) = ends(self);
-        Reader::new(self, self.node().tree.input(), start, end)
-    }
-
-    /// The same, but it has all the text that was parsed.
-    pub(super) fn reader_of_all(self) -> Reader<'t, 't> {
-        Reader::of_all(self, self.node().tree.input())
-    }
-}
-
-impl File<'_> {
-    pub fn reader(&self) -> Reader<'_, '_> {
-        self.root().reader_of_all()
-    }
-}
-
-impl<'a> Body<'a> {
-    pub fn reader(&self) -> Reader<'_, 'a> {
-        Reader::of_all(AnyNode::new(self.tree.root()), self.input)
-    }
-}
-
-impl<'t, 'a> Reader<'t, 'a> {
-    fn of_all(root: AnyNode<'t>, input: Input<'a>) -> Self
-        requires { input.text.now ≡ text_around root.node }
+impl<'a> Generic<'a> {
+    pub fn attributes(self) -> List<'a, Attribute<'a>>
+        ensures { result ≡ self.attributes }
     {
-        Reader::new(root, input, 0, input.as_str().len())
+        self.attributes
     }
 
-    fn new(node: AnyNode<'t>, input: Input<'a>, taken: usize, end: usize) -> Self
-        requires {
-            (input.text.now ≡ text_around node.node)
-            × (IsEdge input.text.now taken × IsEdge input.text.now end)
-            × (taken ≤ (node_at node.node).start)
-            × (end_of node.node ≤ end)
-        }
+    pub fn name(self) -> Ident<'a>
+        ensures { result ≡ self.name }
     {
-        let mut entered = Pending::new();
-        entered.push(Entered { node, next: 0 });
-        Reader {
-            input,
-            entered,
-            taken,
-            position: ends(node).0,
-            end,
-        }
+        self.name
     }
 
-    /// Goes on to where the next node starts or ends.
-    #[inline(always)]
-    pub fn step(&mut self) -> Option<Step<'t, 'a>> {
-        let Entered { node: parent, next } = self.entered.pop()?;
-        let Some(index) = next_child(parent, next) else {
-            self.position = ends(parent).1;
-            return Some(Step::Leave(parent));
+    pub fn kind(self) -> GenericKind<'a>
+        ensures { result ≡ self.kind }
+    {
+        self.kind
+    }
+}
+
+impl HasRole for Generic<'_> {
+    ghost role = { Role.of Sort.generic };
+}
+
+impl<'a> View<'a> for Generic<'a> {
+    ghost { from Rattle.syntax.specs.Views use generic_of };
+
+    ghost shape = { Shape.syntax Sort.generic };
+
+    ghost denotes = { generic_of };
+
+    fn of(node: Subtree<'a>) -> Self {
+        let attributes = node.get(0);
+        let name = node.get(1);
+        let kind = match node.form() {
+            Form::LifetimeParameter => GenericKind::Lifetime {
+                bounds: node.get(2),
+            },
+            Form::ConstParameter => GenericKind::Const {
+                ty: node.get(2),
+                default: node.get(3),
+            },
+            Form::LevelParameter => GenericKind::Level,
+            _ => GenericKind::Type {
+                bounds: node.get(2),
+                default: node.get(3),
+            },
         };
-
-        let node = parent.child(index);
-        self.entered.push(Entered {
-            node: parent,
-            next: index + 1,
-        });
-        self.entered.push(Entered { node, next: 0 });
-
-        let (start, end) = ends(node);
-        self.position = start;
-        let written = self.input.cut(start, end);
-        Some(Step::Enter {
-            node,
-            parent,
-            written,
-        })
-    }
-
-    /// Goes straight to the end of the innermost node, which then has no `Leave`.
-    pub fn pass(&mut self) {
-        if let Some(inner) = self.entered.pop() {
-            self.position = ends(inner.node).1;
-        }
-    }
-
-    /// The text that it has gone past since the last call.
-    pub fn take(&mut self) -> Input<'a> {
-        let text = self.input.cut(self.taken, self.position);
-        self.taken = self.position;
-        text
-    }
-
-    /// The text that hasn't been taken.
-    pub fn rest(&self) -> Input<'a> {
-        self.input.cut(self.taken, self.end)
-    }
-
-    /// Takes the first token that it has gone past, if there is one, and the space before that.
-    /// So `>>` and `&&` are split where the parser split them.
-    pub fn take_token(&mut self) -> Option<Lexeme<'a>> {
-        let text = self.input.cut(self.taken, self.position).as_str();
-        let (start, kind, end) = scan::next_token(text);
-        if kind == TokenKind::End {
-            return None;
-        }
-
-        self.taken += end;
-        Some(Lexeme {
+        Generic {
+            attributes,
+            name,
             kind,
-            trivia: scan::part(text, 0, start),
-            text: scan::part(text, start, end),
-        })
+        }
     }
 }
 
 #[derive(Clone, Copy)]
-pub struct Lexeme<'a> {
-    pub kind: TokenKind,
-    /// The space and comments before it.
-    pub trivia: &'a str,
-    pub text: &'a str,
+pub enum GenericKind<'a> {
+    Lifetime { bounds: List<'a, Bound<'a>> },
+    Type {
+        bounds: List<'a, Bound<'a>>,
+        default: Option<Type<'a>>,
+    },
+    Const {
+        ty: Type<'a>,
+        default: Option<GenericArgument<'a>>,
+    },
+    /// `level l`, a universe level.
+    Level,
 }
 
-fn ends(node: AnyNode<'_>) -> (usize, usize)
-    ensures is { result ≡ ((node_at node.node).start, end_of node.node) }
-    ensures edges {
-        IsEdge (text_around node.node) result.0
-        × IsEdge (text_around node.node) result.1
-    }
-{
-    let packed = node.node().node();
-    let start = packed.start as usize;
-    (start, start + packed.len as usize)
+/// One part of a `where`, or a `logic l`. A later pass checks that it is last.
+#[derive(Clone, Copy)]
+pub enum Predicate<'a> {
+    /// `for<lifetimes> subject: bounds`. The subject is a type or a lifetime.
+    Bounded {
+        lifetimes: List<'a, Ident<'a>>,
+        subject: GenericArgument<'a>,
+        bounds: List<'a, Bound<'a>>,
+    },
+    /// `l >= 1`. A later pass checks that `least` is a level.
+    LevelBound { name: Ident<'a>, least: Expr<'a> },
+    /// `logic l`
+    Logic { name: Ident<'a> },
 }
 
-/// The first one from `first` on that isn't empty.
-fn next_child(parent: AnyNode<'_>, first: usize) -> Option<usize>
-    ensures {
-        IfSome result (λ index.
-          (first ≤ index)
-          × (index + 1 < 2 ^ 64)
-          × (index < length (children_of parent.node))
-          × (index < (node_at parent.node).child_count)
-          × (0 < (node_at (child_at parent.node index)).len))
-    }
-{
-    for index in first..parent.child_count() {
-        let (start, end) = ends(parent.child(index));
-        if start < end {
-            return Some(index);
+impl HasRole for Predicate<'_> {
+    ghost role = { Role.of Sort.predicate };
+}
+
+impl<'a> View<'a> for Predicate<'a> {
+    ghost { from Rattle.syntax.specs.Views use predicate_of };
+
+    ghost shape = { Shape.syntax Sort.predicate };
+
+    ghost denotes = { predicate_of };
+
+    fn of(node: Subtree<'a>) -> Self {
+        match node.form() {
+            Form::Logic => Predicate::Logic { name: node.get(0) },
+            Form::LevelBound => Predicate::LevelBound {
+                name: node.get(0),
+                least: node.get(1),
+            },
+            _ => Predicate::Bounded {
+                lifetimes: node.get(0),
+                subject: node.get(1),
+                bounds: node.get(2),
+            },
         }
     }
-    None
+}
+
+#[derive(Clone, Copy)]
+pub enum Parameter<'a> {
+    /// `self` counts as a name here. A later pass checks where a type may be left out.
+    Pattern {
+        pattern: Pattern<'a>,
+        ty: Option<Type<'a>>,
+    },
+    /// `&self`, `&'a mut self` and so on.
+    Receiver {
+        lifetime: Option<Ident<'a>>,
+        access: Access,
+        name: Ident<'a>,
+    },
+}
+
+impl HasRole for Parameter<'_> {
+    ghost role = { Role.of Sort.parameter };
+}
+
+impl<'a> View<'a> for Parameter<'a> {
+    ghost { from Rattle.syntax.specs.Views use parameter_of };
+
+    ghost shape = { Shape.syntax Sort.parameter };
+
+    ghost denotes = { parameter_of };
+
+    fn of(node: Subtree<'a>) -> Self {
+        match node.form() {
+            Form::Receiver => Parameter::Receiver {
+                lifetime: node.get(0),
+                access: Access::at(node, 1),
+                name: node.get(3),
+            },
+            _ => Parameter::Pattern {
+                pattern: node.get(0),
+                ty: node.get(1),
+            },
+        }
+    }
+}
+
+/// `keyword name { text }`, `keyword* name { text }` or `ghost name: { text }`. In
+/// `for "processor" { text }`, the name has its quotes.
+#[derive(Clone, Copy)]
+pub struct Clause<'a> {
+    keyword: Ident<'a>,
+    has_star: bool,
+    name: Option<Ident<'a>>,
+    text: Term<'a>,
+}
+
+impl<'a> Clause<'a> {
+    pub fn keyword(self) -> Ident<'a>
+        ensures { result ≡ self.keyword }
+    {
+        self.keyword
+    }
+
+    pub fn has_star(self) -> bool
+        ensures { result ≡ self.has_star }
+    {
+        self.has_star
+    }
+
+    pub fn name(self) -> Option<Ident<'a>>
+        ensures { result ≡ self.name }
+    {
+        self.name
+    }
+
+    pub fn text(self) -> Term<'a>
+        ensures { result ≡ self.text }
+    {
+        self.text
+    }
+}
+
+impl HasRole for Clause<'_> {
+    ghost role = { Role.of Sort.clause };
+}
+
+impl<'a> View<'a> for Clause<'a> {
+    ghost { from Rattle.syntax.specs.Views use clause_of };
+
+    ghost shape = { Shape.syntax Sort.clause };
+
+    ghost denotes = { clause_of };
+
+    fn of(node: Subtree<'a>) -> Self {
+        Clause {
+            keyword: node.get(0),
+            has_star: node.get(1),
+            name: node.get(2),
+            text: node.get(3),
+        }
+    }
 }

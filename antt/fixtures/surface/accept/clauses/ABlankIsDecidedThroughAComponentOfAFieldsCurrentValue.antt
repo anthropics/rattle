@@ -1,57 +1,215 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call leaves the field `z0` undetermined, so it is the field's current value, `(zero , zero)`, whose type `F (suc a) × ℕ` is not known to be its place's, `F (sel m a) × ℕ`, until `m` is. And `m` is
--- decided only by `e`, through `z0.1`. A tuple is fitted component by component: a metavariable stands for the first component alone, whose type waits, and the second, whose type is `ℕ` on both
--- sides, goes in as it is. So `z0.1` computes, and `m` is decided (matches §11.8). Were the pair stood for whole, each would wait for the other.
+-- The blank of `go _` is `a` in the case `c0` and `b` in the case `c1` (matches §11.2a).
+data T : Type 0 where
+  k0 k1 : T
+  bin : T → T → T
+
+data C : Type 0 where
+  c0 c1 c2 : C
+
+abbrev Pick : C → T → T → T
+Pick c1 a b = b
+Pick _ a b = a
+
+data R : T → Type 0 where
+  r : (t : T) → T → R t
+
+abbrev val : {t : T} → R t → T
+val (r t v) = v
+
+abbrev up : (c : C) (a b : T) → R (Pick c a b) → R (bin a b)
+up c a b h = r _ (bin k0 (val h))
+
+abbrev f : C → (t : T) → R t
+f c2 t = r t k0
+f c t = go t
+  where
+    go : (u : T) → R u
+    go (bin a b) = up c a b (go _)
+    go u = r u u
+
+at_c0 : Id T (val (f c0 (bin k0 k1))) (bin k0 k0)
+at_c0 = refl
+
+at_c1 : Id T (val (f c1 (bin k0 k1))) (bin k0 k1)
+at_c1 = refl
+
+-- The blank of `go _ u` changes at `next` and not at `same`. Each case is the function that its clause gives when written out.
+data Step : Type 0 where
+  next same other : Step
+
+abbrev stepped : Step → T → T
+stepped next t = bin t t
+stepped _ t = t
+
+abbrev at : (s : Step) (t : T) → R (stepped s t)
+at s t = r _ t
+
+abbrev caught : Step → T → T → T
+caught other a b = a
+caught s a b = go a b (r a a)
+  where
+    go : (t u : T) → R t → T
+    go t (bin u _) h = go _ u (at s t)
+    go t u h = val h
+
+abbrev written_next : T → T → T
+written_next a b = go a b (r a a)
+  where
+    go : (t u : T) → R t → T
+    go t (bin u _) h = go _ u (at next t)
+    go t u h = val h
+
+abbrev written_same : T → T → T
+written_same a b = go a b (r a a)
+  where
+    go : (t u : T) → R t → T
+    go t (bin u _) h = go _ u (at same t)
+    go t u h = val h
+
+as_written_next : (a b : T) → Id T (caught next a b) (written_next a b)
+as_written_next a b = refl
+
+as_written_same : (a b : T) → Id T (caught same a b) (written_same a b)
+as_written_same a b = refl
+
+-- In the next two functions, `first` passes at `c1` with its blank unread, so the helpers after it are met at `c2` only once it is read there.
+abbrev grown : C → T → T
+grown c2 t = bin t t
+grown _ t = t
+
+abbrev at_grown : (c : C) (t : T) → R (grown c t)
+at_grown c t = r _ t
+
+abbrev left : (a b : T) → R a → R (bin a b)
+left a b h = r _ (val h)
+
+-- The blank of `second _` is another part in each case, and the function around has a blank too.
+abbrev another_part : C → (t : T) → R t
+another_part c0 t = r t t
+another_part c (bin a t) =
+    r _ (bin (bin (first t t (r t t)) (val (second t))) (val (left a t (another_part c _))))
+  where
+    first : (t u : T) → R t → T
+    first t (bin u w) h = first _ w (at_grown c t)
+    first t u h = val h
+
+    second : (u : T) → R u
+    second (bin a b) = up c a b (second _)
+    second u = r u u
+another_part _ t = r t t
+
+-- The blank of `second _ u` changes at `c1` alone, and at `c2` the body needs `second` to be `keeps`.
+abbrev shrunk : C → T → T
+shrunk c1 t = bin t t
+shrunk _ t = t
+
+abbrev keeps : (m u : T) → R m → T
+keeps m (bin u w) h = keeps m u (r m m)
+keeps m u h = val h
+
+abbrev EqualAtC2 : C → T → T → Type 0
+EqualAtC2 c2 x y = Id T x y
+EqualAtC2 _ x y = Id T x x
+
+abbrev kept_later : C → (t : T) → R t
+kept_later c0 t = r t t
+kept_later c (bin a t) =
+    let e : EqualAtC2 c (second a t (r a a)) (keeps a t (r a a)) = refl in
+    r _ (bin (first t t (r t t)) (val (left a t (kept_later c _))))
+  where
+    first : (t u : T) → R t → T
+    first t (bin u w) h = first _ w (at_grown c t)
+    first t u h = val h
+
+    second : (m u : T) → R m → T
+    second m (bin u w) h = second _ u (r (shrunk c m) m)
+    second m u h = val h
+kept_later _ t = r t t
+
+-- The last call of `first` gets smaller at its blank at `c1`, and keeps a place at `c2` (§11.3), as `second` does in both.
+data List : Type 0 where
+  nil : List
+  cons : T → List → List
+
+data Lists : Type 0 where
+  none : Lists
+  more : List → Lists → Lists
+
+abbrev Sub : C → T → T → T
+Sub c1 a b = a
+Sub _ a b = bin a b
+
+abbrev keeps_a_place : C → T → T
+keeps_a_place c0 t = t
+keeps_a_place c t = bin (first t (r t t) (more (cons t nil) none)) (second (more (cons t nil) none))
+  where
+    first : (u : T) → R u → Lists → T
+    first u h none = val h
+    first u h (more nil t) = first _ (at_grown c u) t
+    first (bin a b) h (more (cons x xs) t) = first _ (r (Sub c a b) a) (more xs t)
+    first u h (more (cons x xs) t) = k0
+
+    second : Lists → T
+    second none = k0
+    second (more nil t) = second t
+    second (more (cons x xs) t) = second (more xs t)
+
+-- The body of an earlier case decides the level of `A`, which the first blank names. At `c1` that blank changes.
+abbrev small : Type 0 → T
+small A = k0
+
+abbrev grown_beside {ℓ} : C → Type ℓ → T → T
+grown_beside c1 A t = bin t t
+grown_beside _ A t = t
+
+abbrev level_before : (A : Type _) → C → T → T
+level_before A c0 k0 = k0
+level_before A c b = bin (go k0 k0 b (r _ b) (r _ b)) (small A)
+  where
+    go : (s t u : T) → R s → R t → T
+    go s t (bin u v) h g = go _ _ u (r (grown_beside c A s) s) (r (bin t t) t)
+    go s t u h g = u
+
+-- `assumption` takes `y` once its type is read, and `x` before. It takes the same one in each case, also beside a path constructor.
 data ℕ : Type 0 where
-  zero : ℕ
   suc : ℕ → ℕ
+  zero : ℕ
 
-data Bool : Type 0 where
-  true false : Bool
+data W : ℕ → Type 0 where
+  w : (n : ℕ) → W n
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data Tag {A : Type 0} (a : A) : Type 0 where
+  tag : ℕ → Tag a
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev two : ℕ
+two = 2
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
+data Tagged : Tag two → Type 0 where
+  tagged : (t : Tag two) → Tagged t
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data Loop : Type 0 where
+  l0 l1 l2 : Loop
+  round : (i : 𝕀) → Loop [ i = 0 ↦ l1 | i = 1 ↦ l1 ]
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+picks : C → (t x : Tag two) → ℕ → Tag two
+picks c0 t x n = t
+picks c t x n = go t x (w zero) n (tagged t)
+  where
+    go : (t x : Tag two) → {k : ℕ} → W k → ℕ → Tagged t → Tag two
+    go t x v zero h = t
+    go t x {k = k} v (suc n) h = let y : Tag 2 = t in go _ x (w (suc k)) n (tagged assumption)
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
+picks_round : Loop → (t x : Tag two) → ℕ → Tag two
+picks_round l0 t x n = t
+picks_round l t x n = go t x (w zero) n (tagged t)
+  where
+    go : (t x : Tag two) → {k : ℕ} → W k → ℕ → Tagged t → Tag two
+    go t x v zero h = t
+    go t x {k = k} v (suc n) h = let y : Tag 2 = t in go _ x (w (suc k)) n (tagged assumption)
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev G : ℕ → Type 0
-G zero = Bool
-G (suc _) = ℕ
-
-data P : Type 0 where
-  mk : (n : ℕ) → (F n × ℕ) → P
-
-abbrev useP : P → ℕ
-useP (mk n z) = «use» n z.0
-
-abbrev f : (p : P) → ℕ → Vec ℕ (useP p) → ℕ
-f (mk n z) zero v = zero
-f (mk zero z) (suc k) v = zero
-f (mk (suc a) (zero , zero)) (suc k) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (mk (sel m a) z0) k v in let e : Eq ℕ m z0.1 = rfl in let e2 : Eq (F (sel m a) × ℕ) z0 (zero , zero) = rfl in r
-f (mk (suc a) (zero , suc w)) (suc k) v = zero
-f (mk (suc a) (suc x , y)) (suc k) v = zero
+picks_alike : (t x : Tag two) (n : ℕ) → Id (Tag two) (picks c1 t x n) (picks c2 t x n)
+unfolding picks
+picks_alike t x n = refl

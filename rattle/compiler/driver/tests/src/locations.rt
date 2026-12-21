@@ -1,258 +1,279 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A session keeps the locations in its code up to date.
+//! Modules whose `mod name;` a macro writes.
 
-use driver::{Key, Session};
+use driver::{Change, Session};
 use engine::Mode;
 use files::Memory;
 use limits::{CompilationConfig, EffortConfig};
 use pool::Pool;
 
-const ROOT: &str = "
-    #![dialect(Rust)]
-    mod inner;
-    pub mod panicking {
-        pub enum Location { Unknown, At(&'static [u64; 32], u64) }
-        pub fn failed_operator_at(reason: u8, file: &'static [u64; 32], number: u64) -> ! { loop {} }
-    }
-    #[track_caller] fn fail() -> ! { loop {} }
-    #[macro_export] macro_rules! same { ($($token:tt)*) => { $($token)* }; }
-#[macro_export] macro_rules! line { () => { builtin # line }; }
-#[macro_export] macro_rules! log { () => { $crate::line!() }; }
+const ROOT: &str = "src/lib.rs";
+
+const MACROS: &str = "
+    #[macro_export] macro_rules! secret { () => { mod secret; }; }
+    #[macro_export] macro_rules! named { ($name:ident) => { mod $name; }; }
+    #[macro_export] macro_rules! moved { ($path:literal $($rest:tt)*) => { #[path = $path] $($rest)* }; }
+    #[macro_export] macro_rules! fixed { ($word:ident $name:ident) => { #[$word = \"secret.rs\"] mod $name; }; }
+    #[macro_export] macro_rules! raw { ($word:ident $name:ident) => { #[$word = r\"secret.rs\"] mod $name; }; }
+    #[macro_export] macro_rules! relay { () => { macro_rules! inner { () => { mod secret; }; } inner!(); }; }
+    #[macro_export] macro_rules! passes { () => { $crate::named!(secret); }; }
+    #[macro_export] macro_rules! aims { ($name:ident) => { $crate::moved!(\"secret.rs\" mod $name;); }; }
+    #[macro_export] macro_rules! nested { ($($rest:tt)*) => { mod up { $($rest)* } }; }
+    #[macro_export] macro_rules! first { ({ $($kept:item)* } $($dropped:tt)*) => { $($kept)* }; }
 ";
 
+/// It depends on a crate that has the macros.
 fn open(mode: Mode) -> Session {
     let (limits, effort) = (CompilationConfig::default(), EffortConfig::default());
-    Session::new(mode, "core", limits, effort, Vec::new(), &[])
+    let mut low = Session::new(Mode::OneShot, "low", limits, effort, Vec::new(), &[]);
+    let pool = Pool::new(1);
+    assert!(low.load(&memory(&[(ROOT, MACROS)]), ROOT, &pool).is_ok());
+    let interface = low.interface(&pool).ok().expect("the macros resolve");
+    Session::new(mode, "app", limits, effort, vec![interface], &[])
 }
 
-/// Also checks that the session gives a clean build's MIR.
-fn mir_with(session: &mut Session, inner: &str) -> Vec<u8> {
-    mir_with_file(session, "src/inner.rt", inner)
+fn memory(files: &[(&str, &str)]) -> Memory {
+    let mut memory = Memory::new();
+    for (path, text) in files {
+        memory.insert(path, text.as_bytes().to_vec());
+    }
+    memory
 }
 
-fn mir_with_file(session: &mut Session, path: &str, inner: &str) -> Vec<u8> {
-    let mut files = Memory::new();
-    files.insert("src/lib.rt", ROOT.as_bytes().to_vec());
-    files.insert(path, inner.as_bytes().to_vec());
+fn load(session: &mut Session, files: &Memory) {
+    assert!(session.load(files, ROOT, &Pool::new(1)).is_ok());
+    assert!(session.load_asked(files, ROOT, &Pool::new(1)).is_ok());
+}
 
-    let clean = crate::edits::build(&mut open(Mode::OneShot), &files);
-    assert_eq!(crate::edits::build(session, &files), clean);
-    clean.expect("it compiles")
+fn paths(session: &Session) -> Vec<&str> {
+    session.modules().iter().map(|it| it.path()).collect()
+}
+
+fn checked(session: &mut Session) -> Result<Vec<u8>, String> {
+    let interface = session.interface(&Pool::new(1));
+    let mut bytes = interface
+        .map_err(|errors| format!("{errors:?}"))?
+        .to_bytes();
+    let bodies = session.bodies(&Pool::new(1));
+    bytes.append(&mut encoding::to_bytes(&bodies.map_err(|errors| format!("{errors:?}"))?));
+    Ok(bytes)
 }
 
 #[test]
-fn a_location_follows_its_call() {
-    let mut session = open(Mode::Incremental);
-    for text in [
-        "@fn f() { crate::fail() }",
-        "fn f() { @fn g() { crate::fail() } }",
-        "@fn f() { crate::same!(crate::fail()) }",
-        "@crate::same! { fn f() { crate::fail() } }",
-        "crate::same! { @crate::same! { fn f() { crate::fail() } } }",
-        "@fn f() { crate::same! { struct S; } crate::fail() }",
+fn a_dependency_leads_to_no_file_of_its_choice() {
+    let others = [
+        ("outside.rs", ""),
+        ("src/secret.rs", ""),
+        ("src/up/inner.rs", ""),
+        ("src/contracts.rt", ""),
+    ];
+    for (root, read) in [
+        ("low::secret!();", None),
+        ("low::named!(contracts);", None),
+        (
+            "low::first!({ #[path = \"contracts.rt\"] mod absent; });",
+            None,
+        ),
+        ("low::first!({ #[path = \"lib.rs\"] mod absent; });", None),
+        ("low::first!({ mod contracts; });", None),
+        ("low::moved!(\"../outside.rs\" mod absent;);", None),
+        ("low::relay!();", None),
+        ("low::passes!();", None),
+        ("low::aims!(inner);", None),
+        ("low::fixed!(path inner);", None),
+        ("low::raw!(path inner);", None),
+        ("low::nested!(mod inner;);", Some("src/inner.rs")),
+        (
+            "low::first!({ #[path = \"../outside.rs\"] mod inner; });",
+            Some("src/inner.rs"),
+        ),
+        ("low::first!({ #[path = \"secret.rs\"] mod up {} });", None),
     ] {
-        let mut previous = Vec::new();
-        for gap in ["", "\n", "\n ", "\n\n "] {
-            let mir = mir_with(&mut session, &text.replace("@", gap));
-            assert!(mir != previous);
-            previous = mir;
-        }
+        let mut files = memory(&others);
+        files.insert(ROOT, root.as_bytes().to_vec());
+        files.insert("src/inner.rs", Vec::new());
+        let mut session = open(Mode::OneShot);
+        load(&mut session, &files);
+
+        let mut expected = vec![ROOT];
+        expected.extend(read);
+        assert_eq!(paths(&session), expected);
+        assert!(checked(&mut session).is_err(), "{root}");
     }
 }
 
 #[test]
-fn moving_lines_checks_only_the_later_functions_with_a_location() {
-    let mut session = open(Mode::Incremental);
-    let text = "fn a() { crate::fail() } @ fn b() {} fn c() { crate::fail() }";
-    for gap in ["\n", "\n\n"] {
-        mir_with(&mut session, &text.replace("@", gap));
-    }
-
-    let executed = session.executed().iter();
-    assert_eq!(executed.filter(|key| matches!(key, Key::Mir(_))).count(), 1);
-}
-
-#[test]
-fn a_location_follows_its_file() {
-    let (mut session, text) = (open(Mode::Incremental), "fn f() { crate::fail() }");
-    let before = mir_with_file(&mut session, "src/inner.rs", text);
-    assert!(mir_with_file(&mut session, "src/inner/mod.rs", text) != before);
-}
-
-#[test]
-fn a_location_has_room_for_far_lines_and_columns() {
-    let (mut session, text) = (open(Mode::Incremental), "fn f() { crate::fail() }");
-    let near = mir_with(&mut session, text);
-    for gap in ["\n", " "] {
-        let far = format!("{}{text}", gap.repeat(1 << 16));
-        assert!(mir_with(&mut session, &far) != near);
-    }
-}
-
-#[test]
-fn a_long_path_loses_its_first_folders() {
-    let mir_at = |first: &str, last: &str| {
-        let path = format!("{first}/{}/{last}/leaf.rs", "a".repeat(240));
-        let mut files = Memory::new();
-        files.insert("src/lib.rt", ROOT.as_bytes().to_vec());
-        let inner = format!("#[path = {path:?}] mod leaf;");
-        files.insert("src/inner.rs", inner.into_bytes());
-        let leaf = b"fn f() { crate::fail() }".to_vec();
-        files.insert(&format!("src/{path}"), leaf);
-        crate::edits::build(&mut open(Mode::OneShot), &files).expect("it compiles")
-    };
-    assert!(mir_at("first", "last") == mir_at("other", "last"));
-    assert!(mir_at("first", "last") != mir_at("first", "else"));
-}
-
-#[test]
-fn a_line_follows_its_call() {
-    let mut session = open(Mode::Incremental);
-    for text in [
-        "@fn f() -> u32 { crate::line!() }",
-        "@fn f() -> u32 { crate::log!() }",
-        "@fn f() -> u32 { use crate::log as note; note!() }",
-        "@const fn f() -> u32 { crate::log!() }",
-        "fn f() { @fn g() -> u32 { crate::log!() } }",
-        "@crate::same! { fn f() -> u32 { crate::log!() } }",
-        "crate::same! { fn f() -> u32 { crate::same!(@crate::line!()) } }",
-        "@fn f() -> u32 { crate::same! { struct S; } crate::log!() }",
-    ] {
-        let mut previous = Vec::new();
-        for gap in ["", "\n", "\n\n"] {
-            let mir = mir_with(&mut session, &text.replace("@", gap));
-            assert!(mir != previous);
-            previous = mir;
-        }
-    }
-}
-
-/// The second round's expansion is the same either way.
-#[test]
-fn a_line_follows_the_argument_that_a_macro_picks() {
-    let mut session = open(Mode::Incremental);
-    let text = "
-        macro_rules! pick {
-            ($a:expr, $b:expr) => {
-                macro_rules! later { ($it:item) => { $it }; }
-                later! { fn f() -> u32 { @ } }
-            };
-        }
-        pick!(crate::line!(),
-            crate::line!());
+fn our_own_text_names_a_file() {
+    let root = "
+        low::named!(a);
+        low::first!({ #[path = \"unix.rs\"] mod b; } #[path = \"other.rs\"] mod b;);
+        mod c { low::named!(d); }
+        low::moved!(\"h.rs\" mod i;);
     ";
-    let first = mir_with(&mut session, &text.replace("@", "$a"));
-    assert!(mir_with(&mut session, &text.replace("@", "$b")) != first);
-}
+    let files = memory(&[
+        (ROOT, root),
+        ("src/a.rs", "low::named!(e); #[path = \"beside.rs\"] mod f;"),
+        ("src/a/e.rs", ""),
+        ("src/beside.rs", ""),
+        ("src/b.rs", "fn ("),
+        ("src/unix.rs", "mod g;"),
+        ("src/g.rs", ""),
+        ("src/h.rs", ""),
+        ("src/other.rs", ""),
+        ("src/c/d.rs", ""),
+    ]);
+    let mut session = open(Mode::OneShot);
+    load(&mut session, &files);
+    assert!(checked(&mut session).is_ok());
 
-const CORE: &str = "
-    #![dialect(Rust)]
-    #[lang = \"prelude\"] pub mod prelude {}
-    #[lang = \"copy\"] pub trait Copy {}
-    pub mod panicking {
-        pub enum Location { Unknown, At(&'static [u64; 32], u64) }
-        pub fn failed_operator_at(reason: u8, file: &'static [u64; 32], number: u64) -> ! { loop {} }
-        impl crate::Copy for Location {}
-        pub const fn caller() -> Location { Location::Unknown }
-    }
-    #[macro_export] macro_rules! line { () => { builtin # line }; }
-    #[track_caller] pub const fn here() -> panicking::Location { panicking::caller() }
-";
-
-fn with_root(text: &str) -> Memory {
-    let mut files = Memory::new();
-    files.insert("src/lib.rt", text.as_bytes().to_vec());
-    files
-}
-
-fn over_core(mode: Mode) -> Session {
-    let (mut core, pool) = (open(Mode::OneShot), Pool::new(1));
-    core.load(&with_root(CORE), "src/lib.rt", &pool)
-        .expect("it loads");
-    let interface = core.interface(&pool).expect("it compiles");
-    let unit = core.codegen_interface(&pool).expect("it compiles");
-
-    let (limits, effort) = (CompilationConfig::default(), EffortConfig::default());
-    let mut session = Session::new(mode, "app", limits, effort, vec![interface], &[unit]);
-    session.batch_each_item();
-    session
-}
-
-fn check_over_core(session: &mut Session, text: &str) {
-    let root = format!("#![dialect(Rust)] use core::{{here, panicking::Location}}; {text}");
-    let clean = crate::edits::build(&mut over_core(Mode::OneShot), &with_root(&root));
-    assert_eq!(crate::edits::build(session, &with_root(&root)), clean);
-    clean.expect("it compiles");
+    let mut read = paths(&session);
+    read.sort();
+    assert_eq!(
+        read.join(" "),
+        "src/a.rs src/a/e.rs src/beside.rs src/c/d.rs src/g.rs src/h.rs src/lib.rs src/unix.rs"
+    );
 }
 
 #[test]
-fn a_value_follows_the_location_that_it_holds() {
-    let mut session = over_core(Mode::Incremental);
-    let of = "const fn of() -> Location { here() }";
-    for text in [
-        String::from("@static S: Location = here();"),
-        String::from("@fn f() -> Location { const { here() } }"),
-        String::from("@const C: Location = here(); fn f() -> Location { C }"),
-        format!("static S: Location = of(); @{of}"),
-        format!("fn f() -> Location {{ const {{ of() }} }} @{of}"),
-        format!("const C: Location = of(); fn f() -> Location {{ C }} @{of}"),
-        format!("static S: Location = A::of(); struct A; @impl A {{ {of} }}"),
-        format!("static S: Location = of(); macro_rules! m {{ () => {{ {of} }}; }} @m! {{}}"),
-        format!("static S: Location = T; static T: Location = of(); @{of}"),
+fn a_file_below_stays_in_the_crate() {
+    let files = memory(&[
+        (ROOT, "low::first!({ mod inner; });"),
+        ("src/inner.rs", "#[path = \"../outside.rs\"] mod below;"),
+        ("src/inner/below.rs", ""),
+        ("outside.rs", ""),
+    ]);
+    let mut session = open(Mode::OneShot);
+    load(&mut session, &files);
+    assert_eq!(paths(&session), [ROOT, "src/inner.rs"]);
+    assert!(checked(&mut session).is_err());
+}
+
+#[test]
+fn a_repeated_module_keeps_its_first_file() {
+    let root =
+        "low::first!({ #[path = \"a.rs\"] mod x; #[path = \"b.rs\"] mod x; #[path = \"c.rs\"] mod x; });";
+    let files = memory(&[
+        (ROOT, root),
+        ("src/a.rs", ""),
+        ("src/b.rs", ""),
+        ("src/c.rs", ""),
+    ]);
+    let mut session = open(Mode::OneShot);
+    load(&mut session, &files);
+    assert_eq!(paths(&session), [ROOT, "src/a.rs"]);
+    assert!(checked(&mut session).is_err());
+}
+
+#[test]
+fn a_module_that_a_macro_writes_has_no_files() {
+    for root in [
+        "low::first!({ mod up { pub mod inner; } } mod up;);",
+        "low::first!({ mod up { #[path = \"other.rs\"] mod more; } } mod up;);",
+        "low::first!({ mod up { low::named!(inner); } } mod up;);",
+        "low::first!({ mod twice; });",
+        "low::first!({ mod again; });",
+        "low::first!({ mod same; });",
     ] {
-        for gap in ["", "\n", "\n ", "\n\n "] {
-            check_over_core(&mut session, &text.replace("@", gap));
-        }
+        let files = memory(&[
+            (ROOT, root),
+            ("src/up.rs", "#[path = \"other.rs\"] pub mod inner;"),
+            ("src/up/inner.rs", ""),
+            ("src/other.rs", ""),
+            (
+                "src/twice.rs",
+                "#[path = \"off.rs\"] mod it; #[path = \"other.rs\"] mod it;",
+            ),
+            (
+                "src/again.rs",
+                "#[path = \"off.rs\"] mod it; low::named!(it);",
+            ),
+            ("src/again/it.rs", ""),
+            (
+                "src/same.rs",
+                "#[path = \"off.rs\"] mod it; low::first!({ #[path = \"src/off.rs\"] mod it; });",
+            ),
+            ("src/off.rs", "#![cfg(any())]"),
+        ]);
+        let mut session = open(Mode::OneShot);
+        load(&mut session, &files);
+        assert!(checked(&mut session).is_err(), "{root}");
     }
 }
 
-#[test]
-fn a_body_that_asks_its_line_is_not_expanded_early() {
-    let mut session = open(Mode::Incremental);
-    let text = "fn a() -> u32 { crate::log!() } @ fn b() {} fn c() -> u32 { crate::log!() }";
-    for gap in ["\n", "\n\n"] {
-        mir_with(&mut session, &text.replace("@", gap));
+/// Reads each file again, as a build does after an edit, and compares with a clean build.
+fn rebuilds(session: &mut Session, files: &Memory) -> bool {
+    let mut is_moved = !session.has_every_file() || session.modules().is_empty();
+    for position in 0..session.modules().len() {
+        is_moved = is_moved
+            || !session.is_in_place(files, position)
+            || session.read_again(files, ROOT, position) == Change::Structure;
     }
-    assert!(session.expansions().is_empty());
+    if is_moved {
+        assert!(session.load(files, ROOT, &Pool::new(1)).is_ok());
+    }
+    assert!(session.load_asked(files, ROOT, &Pool::new(1)).is_ok());
 
-    let executed = session.executed().iter();
-    assert_eq!(executed.filter(|key| matches!(key, Key::Mir(_))).count(), 1);
+    let mut fresh = open(Mode::OneShot);
+    load(&mut fresh, files);
+    let clean = checked(&mut fresh);
+    assert_eq!(checked(session), clean);
+    clean.is_ok()
 }
 
 #[test]
-fn a_clause_on_main_takes_the_locations_away() {
-    let mut session = over_core(Mode::Incremental);
-    for clause in ["", "ensures { result ≡ result }", ""] {
-        let main = format!("fn main() -> u8 {clause} {{ 0 }}");
-        check_over_core(
-            &mut session,
-            &format!("fn f() -> Location {{ here() }} {main}"),
-        );
-    }
-}
-
-#[test]
-fn a_value_follows_a_function_in_another_file() {
-    for (ty, body) in [
-        ("core::panicking::Location", "core::here()"),
-        ("u32", "core::line!()"),
+fn edits_are_seen() {
+    let both = "low::first!({ pub mod a; } mod b;); pub fn f() -> u8 { a::f() }";
+    let other = "low::first!({ pub mod b; } mod a;); pub fn f() -> u8 { b::f() }";
+    let named = "low::first!({ #[path = \"b.rs\"] mod d; }); pub fn f() -> u8 { d::f() }";
+    let renamed = "low::first!({ #[path = \"a.rs\"] mod d; }); pub fn f() -> u8 { d::f() }";
+    let (mut session, mut files) = (open(Mode::Incremental), Memory::new());
+    for (path, text, compiles) in [
+        (ROOT, both, false),
+        ("src/a.rs", "pub fn f() -> u8 { 1 }", true),
+        ("src/a.rs", "pub fn f() -> u8 { 2 }", true),
+        ("src/a.rs", "pub fn f() -> u16 { 2 }", false),
+        ("src/a.rs", "mod c; pub fn f() -> u8 { c::C }", false),
+        ("src/a/c.rs", "pub const C: u8 = 3;", true),
+        ("src/a/c.rs", "pub const C: u8 = 4;", true),
+        ("src/b.rs", "fn (", true),
+        (ROOT, other, false),
+        ("src/b.rs", "pub fn f() -> u8 { 5 }", true),
+        ("src/a.rs", "fn (", true),
+        ("src/b.rs", "#![cfg(test)] pub fn f() -> u8 { 5 }", false),
+        ("src/b.rs", "pub fn f() -> u8 { 6 }", true),
+        (ROOT, both, false),
+        ("src/a.rs", "pub fn f() -> u8 { 7 }", true),
+        (ROOT, "mod a; pub fn f() -> u8 { a::f() }", true),
+        ("src/a.rs", "pub fn f() -> u8 { 8 }", true),
+        (ROOT, "pub fn f() -> u8 { 9 }", true),
+        (ROOT, "low::named!(d); pub fn f() -> u8 { d::f() }", false),
+        ("src/d.rs", "pub fn f() -> u8 { 10 }", true),
+        ("src/d.rs", "pub fn f() -> u8 { 11 }", true),
+        (ROOT, named, true),
+        ("src/b.rs", "pub fn f() -> u8 { 12 }", true),
+        (ROOT, renamed, true),
+        ("src/b.rs", "fn (", true),
+        (ROOT, "low::named!(d); pub fn f() -> u8 { d::f() }", true),
+        (ROOT, "pub fn f() -> u8 { 13 }", true),
+        ("src/d.rs", "fn (", true),
+        ("src/secret.rs", "", true),
+        ("src/unix.rs", "pub mod secret;", true),
+        (ROOT, "low::first!({ #[path = \"unix.rs\"] mod g; });", true),
+        (ROOT, "low::first!({ mod g { pub mod secret; } });", false),
+        (ROOT, "low::named!(secret);", true),
+        (ROOT, "low::secret!();", false),
+        (ROOT, "low::moved!(\"secret.rs\" mod e;);", true),
+        (ROOT, "low::fixed!(path e);", false),
+        (ROOT, "low::moved!(\"none.rs\" mod secret;);", false),
+        (
+            ROOT,
+            "macro_rules! own { () => { mod secret; }; } own!();",
+            true,
+        ),
     ] {
-        for user in [
-            "static S: T = m::of();",
-            "fn f() -> T { const { m::of() } }",
-            "const C: T = m::of(); fn f() -> T { C } static S: T = C;",
-        ] {
-            let mut session = over_core(Mode::Incremental);
-            let root = format!("#![dialect(Rust)] mod m; type T = {ty}; {user}");
-            for gap in ["", "\n", "\n ", "fn a() {}\n\n", ""] {
-                let (mut files, of) = (with_root(&root), format!("pub const fn of() -> {ty}"));
-                files.insert("src/m.rt", format!("{gap}{of} {{ {body} }}").into_bytes());
-                let clean = crate::edits::build(&mut over_core(Mode::OneShot), &files);
-                assert_eq!(crate::edits::build(&mut session, &files), clean);
-                clean.expect("it compiles");
-            }
-        }
+        files.insert(path, text.as_bytes().to_vec());
+        assert_eq!(rebuilds(&mut session, &files), compiles, "{path}: {text}");
     }
 }

@@ -1,76 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
+-- Bounds on offsets and sizes, so that each fits an instruction's 32 bits.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.types use instruction-Address as Address
+from Rattle.x64_backend.types use frame-Repr as Repr, statement-storage-Placing as Placing
+from Rattle.x64_refinement.specs.Internal.Frame use largest_fixed
+from RattleIntegers.Integer use negsuc, pos
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("", allocations),
-  ("call::slots::Slot::impl-Clone::clone", no_more),
-  ("call::slots::Slots::impl-Clone::clone", no_more),
-  ("codegen::Codegen::impl-Drop::drop", fallible_allocations),
-  ("codegen::Way::impl-Clone::clone", no_more),
-  ("frame::Frame::impl-Drop::drop", fallible_allocations),
-  ("frame::Home::impl-Clone::clone", no_more),
-  ("frame::Repr::impl-Clone::clone", no_more),
-  ("frame::Scalar::impl-Clone::clone", no_more),
-  ("function::Compiled::impl-Drop::drop", fallible_allocations),
-  ("generic::OwnTable::impl-Drop::drop", fallible_allocations),
-  ("generic::pools::Member::impl-Clone::clone", no_more),
-  ("generic::pools::Pool::impl-Clone::clone", no_more),
-  ("generic::pools::Pools::impl-Drop::drop", fallible_allocations),
-  ("generic::pools::Seat::impl-Clone::clone", no_more),
-  ("long::Long::impl-Clone::clone", no_more),
-  ("memory::repeat::Array::impl-Clone::clone", no_more),
-  ("memory::routines::Way::impl-Clone::clone", no_more),
-  ("number::float::Patterns::impl-Clone::clone", no_more),
-  ("place::Known::impl-Clone::clone", no_more),
-  ("place::open::Form::impl-Clone::clone", no_more),
-  ("place::run::Run::impl-Clone::clone", no_more),
-  ("refusal::Refusal::impl-Clone::clone", no_more),
-  ("refusal::Refusal::impl-PartialEq::eq", no_more),
-  ("scopes::Scopes::impl-Drop::drop", fallible_allocations),
-  ("scopes::Target::impl-Clone::clone", no_more),
-  ("scopes::table::ScopeTables::impl-Drop::drop", fallible_allocations),
-  ("scopes::terms::Terms::impl-Drop::drop", fallible_allocations),
-  ("scopes::witness::Outside::impl-Drop::drop", fallible_allocations),
-  ("scopes::witness::Saved::impl-Clone::clone", no_more),
-  ("scratch::Buffers::impl-Drop::drop", fallible_allocations),
-  ("scratch::Scratch::impl-Drop::drop", fallible_allocations),
-  ("signature::Passing::impl-Clone::clone", no_more),
-  ("signature::Passing::impl-PartialEq::eq", no_more),
-  ("signature::Signature::impl-Drop::drop", fallible_allocations),
-  ("signature::Signatures::impl-Drop::drop", fallible_allocations),
-  ("signature::impl-Signature::is_same", no_more),
-  ("signature::impl-Signature::parameters", no_more),
-  ("statement::After::impl-Drop::drop", fallible_allocations),
-  ("statement::Cond::impl-Drop::drop", no_more),
-  ("statement::Inner::impl-Drop::drop", fallible_allocations),
-  ("statement::Switch::impl-Drop::drop", fallible_allocations),
-  ("statement::arms::Arms::impl-Drop::drop", fallible_allocations),
-  ("statement::assign::Measurement::impl-Clone::clone", no_more),
-  ("statement::pairs::Use::impl-Clone::clone", no_more),
-  ("statement::pairs::Use::impl-PartialEq::eq", no_more),
-  ("statement::storage::Placing::impl-Clone::clone", no_more),
-  ("statement::storage::Storage::impl-Drop::drop", fallible_allocations),
-  ("statement::trap_for", no_more),
-  ("statement::variants::Keyed::impl-Drop::drop", no_more),
-  ("statement::variants::Whole::impl-Drop::drop", no_more),
-  ("statics::Aggregate::impl-Drop::drop", no_more),
-  ("statics::Copies::impl-Drop::drop", no_more),
-  ("statics::Fields::impl-Drop::drop", no_more),
-  ("statics::Number::impl-Clone::clone", no_more),
-  ("statics::Writer::impl-Drop::drop", fallible_allocations),
-  ("statics::tables::Tables::impl-Drop::drop", fallible_allocations),
-  ("thunks::Conversion::impl-Clone::clone", no_more),
-  ("thunks::short::Move::impl-Clone::clone", no_more),
-  ("vector::buffer::Buffer::impl-Clone::clone", no_more),
-  ("vector::eights::Words::impl-Clone::clone", no_more),
-  ("vector::lanes::Lanes::impl-Clone::clone", no_more),
-  ("vector::spares::VectorTerm::impl-Clone::clone", no_more),
-]
+-- How far above its base register an address is.
+abbrev pub height : Address → ℕ
+height address = elim address.offset [ pos bytes ↦ bytes | negsuc _ ↦ 0 ]
+
+-- The address this much further on has an offset too.
+abbrev pub CanAdd : Address → (bytes : ℕ) → Type 0
+CanAdd address bytes = height address + bytes < 2 ^ 31
+
+-- This holds of any place that a value is read from or written to.
+abbrev pub IsNear : Address → Type 0
+IsNear address = CanAdd address largest_fixed
+
+abbrev pub bytes_in_frame : Repr → ℕ
+bytes_in_frame (Repr.Fixed size _) = size
+bytes_in_frame _ = 0
+
+abbrev pub IsSmall : Repr → Type 0
+IsSmall repr = bytes_in_frame repr ≤ largest_fixed
+
+abbrev pub IsAligned : Placing → Type 0
+IsAligned (Placing.InFixedPart _ align) = 0 < align
+IsAligned (Placing.BelowRsp _) = Unit

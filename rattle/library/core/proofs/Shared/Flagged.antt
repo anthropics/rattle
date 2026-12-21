@@ -1,402 +1,405 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A struct of two cells, for an atomic `u32` and a value whose use that number rules.
-mod Flagged {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌
+-- The cell inside a `KeyedCell`.
+from RattleGenerated.Prelude use ThisTarget
+mod KeyedCell {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.contracts {𝓁} as private
+use Rattle.core.crate.goals {𝓁} as goals
+from Rattle.core.crate.proofs.Unsafe.Memory.CellDrops {𝓁} use bound_floor, cell_generics, drop_cell
+from Rattle.core.crate.proofs.Shared.Wrapped {𝓁} use
+    Unwraps, WrappedShape, inside_of, into_its_cell, share_among, wrapped_is, wrapped_value
+use Rattle.core.crate.src
 use Rattle.core.mir
-from Rattle.core.specs.Threads.AtomicWord use word_type
-from Rattle.core.specs.Threads.Guarded use guarded, value_in
-from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use StartsWithContent, in_cell, struct_fields
-from Rattle.core.specs.Objects.Tail {𝓁} use IsWithin, field_after
+from Rattle.core.specs.Cells.KeyedCell {𝓁} use Like, definition, first_in, fplace_like
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use naming_pointer, passing_in, scalar_owned
+from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use cell_to_drop, lent_longer, only_cause
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Threads.ThreadCell {𝓁} use cell_close, cell_open, in_use, my_cells
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use look_at, owned_in, owned_out, with_a_parameter
+from Rattle.core.specs.Cells.PlainCell {𝓁} use content_in
+from Rattle.core.specs.Lemmas.Written use asked_possible, with_clause
 use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use exists, for_any
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.AtomicSteps {𝓁} use HasAtomics, u32_is_atomic
-from RattleLanguage.Types use Concrete, Declarations, instance_of, to_args
-from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use whole
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleContracts.Threads.Cells {𝓁} use
+    cells_except, thread_cell, thread_cell_new, thread_cell_twice
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
+from RattleDescriptions.Heads use TypeHead
+from RattleDescriptions.Use {𝓁} use Basics
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use to_args
+from RattleLanguage.Value use Pointer, Value, ptr
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, freferent
-from RattleOwnership.Formula {𝓁} use Formula
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
+from RattleOwnership.Builtin {𝓁} use Ref
+from RattleOwnership.Formula {𝓁} use fborrow
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, place
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Place {𝓁} use lent_points, points, remainder
-from RattleOwnership.References use mut, mut_name, mut_now
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model, left_of, nil, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of, item
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use
-    FieldValues, HasLayout, HasType, HasVariants, IsPlace, field_pointer, non_null_type, pointer_of,
-    type_size
-from RattleOwnership.Word {𝓁} use Cargo, fhistory, fword
+from RattleOwnership.Stored.Setting {𝓁} use Defines, included
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use IsPlace, first_value, pointer_of
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use fields_points, lent_in, lent_out, points_field, points_fields
-from RattleSep.Places.Laws {𝓁} use
-    hidden_niche, lent_typed, lent_without_niche, points_place, points_typed, points_without_niche
-from RattleSep.Places.Offsets {𝓁} use first_field
-from RattleSep.Places.Typing use declared_variants, field_place, place_non_null, the_variant
-from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Places.Fields {𝓁} use rooms_room
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Places.Typing use declared_variants, the_variant
+from RattleSep.Statements.Accesses {𝓁} use loading, storing
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing
+from RattleSep.Statements.Known use Known
+from RattleSep.Statements.Scalars use as_raw
+from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting, typing
+from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assuming, comm, first, itself, mono, same, second, ◌⨾◌
+    alone, along, applied, first, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each, picking
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use alive_join, alive_split
-from RattleTypes.Builtin.Mutable {𝓁} use mut_open, mut_shape, name_place
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open, end_lending, lend_one, lend_part, start_lending
-from RattleTypes.Rules.Words {𝓁} use share_word, word_ended, word_made
-from RattleTypes.Setting {𝓁} use borrow
-from RattleTypes.Slice.References {𝓁} use mut_onto
-from std.Bool use false, true
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use
+    all_met_above, called, declared_at, goal_contract, known_by
+from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Builtin.Owned {𝓁} use place_in
+from RattleTypes.Builtin.Shared {𝓁} use ref_out, some_twice
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_mono
+from RattleTypes.Rules.Ownership {𝓁} use pack
+from RattleTyping.Givens {𝓁} use use_among
 from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev pub cell_of : Concrete → Concrete
-cell_of c = instance_of types.cell-UnsafeCell-head.id (to_args [ c ])
+abbrev cell_head : TypeHead
+cell_head = types.cell-keyed_cell-EntryCell-head
 
-abbrev pub fany_place : Name → Pointer → Formula
-fany_place T p = fsome Model λ m. fplace T m p
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub flagged_value : (c T : Concrete) (flag value : Value) → Value
-  flagged_value c T flag value =
-      aggregate c 0 (to_values [ in_cell (cell_of word_type) flag, in_cell (cell_of T) value ])
-
-  abbrev pub flag_of : Concrete → Pointer → Pointer
-  flag_of c = field_pointer c 0 0
-
-  abbrev pub content_of : Concrete → Pointer → Pointer
-  content_of c = field_pointer c 0 1
-
-  pub record FlaggedShape (c T : Concrete) : Type 0 where
-    pub fields : HasVariants c false [ [ cell_of word_type, cell_of T ] ]
-    pub has_cell : D.types types.cell-UnsafeCell-head.id ≡ some mir.cell-UnsafeCell
-
-  -- Where its fields are, for code that doesn't know T.
-  pub record FlaggedLayout (c T : Concrete) : Type 0 where
-    pub shape : FlaggedShape c T
-    pub starts : HasLayout c → (p : Pointer) → flag_of c p ≡ p
-    pub finds : (p : Pointer)
-        → IsPlace c p
-        → IsWithin T p (type_size word_type)
-          × (field_after T p (type_size word_type) ≡ content_of c p)
-
-  pub cell_fields :
-      {c T : Concrete} → FlaggedShape c T → (U : Concrete) → HasVariants (cell_of U) true [ [ U ] ]
-  cell_fields shape U = declared_variants shape.has_cell (to_args [ U ]) refl
-
-  pub flagged_is : {c T : Concrete} {v : Value}
-      → FlaggedShape c T
-      → HasType c v
-      → (flag value : Value) × (flagged_value c T flag value ≡ v)
-  flagged_is {c} {T} shape typed =
-      let (cells, is_whole, each) = struct_fields shape.fields typed in
-      let flag = struct_fields (cell_fields shape word_type) each.0 in
-      let value = struct_fields (cell_fields shape T) each.1.0 in
-      (flag.0.0, value.0.0, (λ i. aggregate c 0 (to_values [ flag.1 i, value.1 i ])) ∙ is_whole)
-
-  pub content_is_reference : {c T : Concrete} {p : Pointer}
-      → FlaggedShape c T
-      → IsPlace c p
-      → HasType non_null_type (ptr (content_of c p))
-  content_is_reference shape is_place =
-      place_non_null (field_place is_place (the_variant shape.fields 0 refl) 1 refl)
+abbrev Cell : Name → Name
+Cell = types.cell-keyed_cell-EntryCell-name
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  starts_with_content :
-      {c T : Concrete} → FlaggedShape c T → (U : Concrete) → StartsWithContent (cell_of U)
-  starts_with_content shape U laid = first_field laid (cell_fields shape U) shape.has_cell refl
+  -- ---- The type
 
-  -- A cell hides its niche, so sharing gives the whole of its content.
-  cell_content :
-      {c T : Concrete} (shape : FlaggedShape c T) (U : Concrete) (r : Share) (p : Pointer)
-      (v : Value)
-      → let cell = cell_of U in
-        lent_points cell r p (in_cell cell v)
-        ⊢ points U whole p v
-          ∗ for_any λ w. points U whole p w -∗ lent_points cell r p (in_cell cell w)
-  cell_content shape U r p v = by do
-    from [ "cell" ]
-    is_place ← learn [ "cell" ] (lent_typed _ _ _ _)
-    let cell = cell_of U
-    let variants = cell_fields shape U
-    let only = the_variant variants 0 refl
-    exact [ "cell" ] (
-        lent_without_niche _ _ _ _ (λ h. hidden_niche h variants)
-        ⨾ points_fields _ _ only (v, tt)
-        ⨾ mono itself (
-            for_all λ w. assuming _ _ (lent_points cell r p (in_cell cell w)) (
-              comm _ _
-              ⨾ fields_points _ _ only (w, tt)
-              ⨾ points_without_niche _ _ _ _ λ h. hidden_niche h variants))
-        ⨾ along
-            (λ q.
-              points U whole q v
-              ∗ for_any λ w. points U whole q w -∗ lent_points cell r p (in_cell cell w))
-            (starts_with_content shape U is_place.1.has_layout p))
+  record HasCell (T : Name) : Type (𝓁 + 1) where
+    shape : Unwraps (Cell T) T
+    unpacks : (m : Model) (v : Value)
+        → own (Cell T) m v ⊢ exists λ (entry : Like m). own T entry.0 (content_in v)
+    packs : (m : Model) (v : Value) → own T m (content_in v) ⊢ own (Cell T) m v
+    looks : (κ : Lifetime) (τ : Token) (m : Model) (p : Pointer)
+        → τ.lifetime ⊑ κ
+        → shared (Cell T) κ m p ∗ alive τ
+          ⇛ lent_longer (definition (concrete_of (Cell T)) T) κ m p ∗ alive τ
 
-  abbrev pub both_fields : (c T : Concrete) → Pointer → Value × Value → Assertion
-  both_fields c T p z =
-      points word_type whole (flag_of c p) z.0 ∗ points T whole (content_of c p) z.1
+  the_cell : (K : Known) (T : Name)
+      → Defines cell_head.id (λ a. definition (fixed_in a).self (parameter_in cell_head a 0))
+      → K.types cell_head.id ≡ some mir.cell-keyed_cell-EntryCell
+      → K.types types.cell-UnsafeCell-head.id ≡ some mir.cell-UnsafeCell
+      → HasCell T
+  the_cell K T defines has_struct has_cell =
+      let c = concrete_of (Cell T) in
+      let d = definition c T in
+      let shape : WrappedShape c (concrete_of T) = record {
+        fields = declared_variants (K.has_types _ _ has_struct) (to_args [ concrete_of T ]) refl;
+        has_cell = K.has_types _ _ has_cell;
+      } in
+      let means = with_a_parameter cell_head.id definition T defines in
+      record {
+        shape = record {
+          shape = shape;
+          unpacks = λ m v. owned_out means c m v ⨾ for_each λ entry. choosing _ entry.0 itself;
+        };
+        unpacks = owned_out means c;
+        packs = λ m v. choosing _ (m, refl) itself ⨾ owned_in means c m v;
+        looks = λ κ τ m p lasts. look_at means c τ m p (lent_longer d κ m p) lasts λ b β below.
+            record {
+              begins = λ r G σ within _. by do
+                begin [ "both" ]
+                update [ "both" ] [ "both" ] (
+                    share_among {M = item c cell_head.id b} {T = T} G σ within shape (Like m)
+                      (λ entry. entry.0) r m p (owned_out below c m)
+                      λ entry v. choosing _ entry itself ⨾ owned_in below c m v)
+                is_place ← obtain "both" itself
+                have [ "both" ] [ "borrow", "alive" ] itself
+                update [ "borrow" ] [ "cell" ] (
+                    thread_cell_new G S.home (inside_of c p).address
+                      (fborrow β (fplace_like T m (inside_of c p))))
+                finish [ "cell", "alive" ] (mono (choosing _ is_place itself) itself);
+              begins_pinned = tt;
+              twice =
+                  some_twice
+                    λ _. thread_cell_twice _ _ (fborrow β (fplace_like T m (inside_of c p)));
+              shortens = choosing _ β itself;
+            };
+      }
 
-  pub flagged_parts :
-      {c T : Concrete} (shape : FlaggedShape c T) (r : Share) (p : Pointer) (flag value : Value)
-      → lent_points c r p (flagged_value c T flag value)
-        ⊢ both_fields c T p (flag, value)
-          ∗ for_any λ z. both_fields c T p z -∗ lent_points c r p (flagged_value c T z.0 z.1)
-  flagged_parts {T} shape r p flag value =
-      let only = the_variant shape.fields 0 refl in
-      let cells : Value → Value → FieldValues [ cell_of word_type, cell_of T ] =
-        λ a b. (in_cell (cell_of word_type) a, (in_cell (cell_of T) b, tt)) in
-      by do
-        from [ "all" ]
-        have [ "all" ] [ "flag", "value", "rest" ] (lent_out _ _ only (cells flag value))
-        have [ "flag" ] [ "flag", "flag back" ] (cell_content shape word_type _ _ flag)
-        have [ "value" ] [ "value", "value back" ] (cell_content shape T _ _ value)
-        have [ "flag", "value" ] [ "both" ] itself
-        exact [ "both", "flag back", "value back", "rest" ] (
-            mono itself (
-              for_all λ z. assuming _ _ _ (
-                comm _ _
-                ⨾ assoc _ _ _
-                ⨾ by do
-                  from [ "flag", "value", "flag back", "value back", "rest" ]
-                  have [ "flag back", "flag" ] [ "flag" ] (mono (picking _ z.0) itself ⨾ applied _)
-                  have [ "value back", "value" ] [ "value" ]
-                      (mono (picking _ z.1) itself ⨾ applied _)
-                  exact [ "flag", "value", "rest" ] (lent_in _ _ only (cells z.0 z.1)))))
+  -- ---- Its content, between two calls
 
-  -- The owner of an M has just a T, whatever its flag is.
-  pub record IsFlagged (M T : Name) : Type (𝓁 + 1) where
-    pub shape : FlaggedShape (concrete_of M) (concrete_of T)
-    pub unpacks : (m : Model) (v : Value) → own M m v ⊢ exists λ x. own T x (value_in v)
-    pub packs : (m x : Model) (v : Value) → own T x (value_in v) ⊢ own M m v
+  mod _ (T : Name) (m : Model) (self : Value) where
+    abbrev content : Pointer
+    content = inside_of (concrete_of (Cell T)) (pointer_of self)
 
-  -- The half that taking an M apart needs.
-  pub record Unpacks (M T : Name) : Type (𝓁 + 1) where
-    pub shape : FlaggedShape (concrete_of M) (concrete_of T)
-    pub unpacks : (m : Model) (v : Value) → own M m v ⊢ exists λ x. own T x (value_in v)
+    abbrev is_out : Token → Assertion
+    is_out τ = exists λ β. in_use S.home content.address β (fplace_like T m content) τ
 
-  abbrev pub unpacking : {M T : Name} → IsFlagged M T → Unpacks M T
-  unpacking it = record { shape = it.shape; unpacks = it.unpacks }
+    abbrev looked_at : Lifetime → Assertion
+    looked_at κ =
+        exists λ β.
+          included κ β ∗ thread_cell S.home content.address (fborrow β (fplace_like T m content))
 
-  pub taken_apart : {M T : Name}
-      → Unpacks M T
-      → (m : Model) (v : Value) → HasType (concrete_of M) v
-      → own M m v
-        ⊢ exists
-            λ (z : (flag value : Value) × (flagged_value (concrete_of M) (concrete_of T) flag value
-                  ≡ v)).
-              exists λ x. own T x z.1
-  taken_apart {M} {T} it m v typed =
-      let parts = flagged_is it.shape typed in
-      choosing _ parts (
-        along (own M m) (sym parts.2)
-        ⨾ it.unpacks m (flagged_value (concrete_of M) (concrete_of T) parts.0 parts.1))
+    look_cell : {κ : Lifetime} (G : Basics)
+        → HasCell T
+        → (τ : Token) → τ.lifetime ⊑ κ
+        → own (Ref κ (Cell T)) m self ∗ alive τ
+          ⇛ exists λ (_ : IsPlace (concrete_of (Cell T)) (pointer_of self)). looked_at κ ∗ alive τ
+    look_cell {κ} G it τ live = by do
+      begin [ "cell", "alive" ]
+      have [ "cell" ] [ "cell" ] (ref_out ⦃B = G.runtime.builtins⦄ κ (Cell T) m self)
+      update [ "cell", "alive" ] [ "cell", "alive" ] (it.looks κ τ m (pointer_of self) live)
+      β ← obtain "cell" itself
+      have [ "cell" ] [ "included", "cell" ] itself
+      is_place ← obtain "cell" itself
+      have [ "included", "cell" ] [ "cell" ] (choosing _ β itself ⨾ same (looked_at κ))
+      finish [ "cell", "alive" ] (choosing _ is_place itself)
 
-  -- For a drop, which goes on to each cell where it lies.
-  pub into_cells : {M T : Name}
-      → Unpacks M T
-      → (m : Model) (p : Pointer)
-      → let c = concrete_of M in
-        let at = λ (U : Concrete) (q : Pointer) (v : Value).
-          points (cell_of U) whole q (in_cell (cell_of U) v) in
-        place M m p
-        ⊢ exists λ (z : Value × Value × Model × IsPlace c p).
-          at word_type (flag_of c p) z.0
-          ∗ (at (concrete_of T) (content_of c p) z.1 ∗ own T z.2 z.1)
-          ∗ remainder c whole p 0
-  into_cells {M} {T} it m p = by do
-    from [ "whole" ]
-    v ← obtain "whole" itself
-    have [ "whole" ] [ "bytes", "owned" ] itself
-    is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-    typed ← learn [ "bytes" ] (points_typed _ _ _ _)
-    (flag, value, is) ← obtain "owned" (taken_apart it m v typed)
-    x ← obtain "owned" itself
-    have [ "bytes" ] [ "flag", "value", "padding" ] (
-        along (points (concrete_of M) whole p) (sym is)
-        ⨾ points_fields whole p (the_variant it.shape.fields 0 refl)
-            (in_cell (cell_of word_type) flag, (in_cell (cell_of (concrete_of T)) value, tt)))
-    have [ "value", "owned" ] [ "value" ] itself
-    exact [ "flag", "value", "padding" ] (choosing _ (flag, value, x, is_place) itself)
+    take_content : {κ : Lifetime} (τ : Token)
+        → τ.lifetime ⊑ κ
+        → looked_at κ ∗ cells_except S.home [] ∗ alive τ
+          ⇛ exists λ (z : Like m × Value).
+            points (concrete_of T) whole content z.1
+            ∗ own T (z.0).0 z.1
+            ∗ is_out τ
+            ∗ cells_except S.home [ content.address ]
+    take_content τ live = by do
+      begin [ "cell", "cells", "alive" ]
+      β ← obtain "cell" itself
+      have [ "cell" ] [ "included", "cell" ] itself
+      update [ "included", "cell", "cells", "alive" ] [ "content", "out", "cells" ]
+          (cell_open S.home content.address β (fplace_like T m content) τ [] refl live)
+      y ← obtain "content" itself
+      v ← obtain "content" itself
+      have [ "content" ] [ "bytes", "value" ] itself
+      have [ "out" ] [ "out" ] (choosing _ β itself ⨾ same (is_out τ))
+      finish [ "bytes", "value", "out", "cells" ] (choosing _ (y, v) itself)
 
-  -- The content's place, within the whole of its owner's.
-  content_place : {M T : Name}
-      → IsFlagged M T
-      → (m : Model) (p : Pointer)
-      → let q = content_of (concrete_of M) p in
-        place M m p
-        ⊢ exists λ (z : Model × IsPlace (concrete_of M) p).
-          place T z.0 q ∗ for_any λ w. place T w q -∗ place M m p
-  content_place {M} {T} it m p = by do
-    from [ "whole" ]
-    let c = concrete_of M
-    let U = concrete_of T
-    let q = content_of c p
-    let only = the_variant it.shape.fields 0 refl
-    let variants = cell_fields it.shape U
-    v ← obtain "whole" itself
-    have [ "whole" ] [ "bytes", "value" ] itself
-    is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-    typed ← learn [ "bytes" ] (points_typed _ _ _ _)
-    (flag, value, is) ← obtain "value" (taken_apart (unpacking it) m v typed)
-    x ← obtain "value" itself
-    have [ "bytes" ] [ "cell", "outer" ] (
-        along (points c whole p) (sym is)
-        ⨾ points_field whole p only
-            (in_cell (cell_of word_type) flag, (in_cell (cell_of U) value, tt)) 1 refl)
-    have [ "cell" ] [ "bytes", "inner" ] (
-        points_without_niche _ whole _ _ (λ h. hidden_niche h variants)
-        ⨾ cell_content it.shape U whole q value)
-    have [ "bytes", "value" ] [ "content" ] (choosing _ value itself ⨾ same (place T x q))
-    exact [ "content", "inner", "outer" ] (
-        choosing _ (x, is_place)
-          (mono itself (
-            for_all λ w. assuming _ (place T w q) (place M m p) (
-              assoc _ _ _
-              ⨾ by do
-                from [ "inner", "outer", "content" ]
-                u ← obtain "content" itself
-                have [ "content" ] [ "bytes", "value" ] itself
-                have [ "inner", "bytes" ] [ "cell" ] (
-                    mono (picking _ u) itself
-                    ⨾ applied _
-                    ⨾ lent_without_niche _ _ _ _ λ h. hidden_niche h variants)
-                have [ "outer", "cell" ] [ "bytes" ]
-                    (mono (picking _ (in_cell (cell_of U) u)) itself ⨾ applied _)
-                let made = flagged_value c U flag u
-                exact [ "bytes", "value" ] (choosing _ made (mono itself (it.packs m w made)))))))
+    put_content : (y : Like m) (v : Value) (τ : Token)
+        → points (concrete_of T) whole content v
+            ∗ own T y.0 v
+            ∗ is_out τ
+            ∗ cells_except S.home [ content.address ]
+          ⇛ cells_except S.home [] ∗ alive τ
+    put_content y v τ = by do
+      begin [ "bytes", "value", "out", "cells" ]
+      β ← obtain "out" itself
+      have [ "bytes", "value" ] [ "content" ]
+          (choosing _ y (place_in y.0 content v T) ⨾ same (mean (fplace_like T m content)))
+      update [ "out", "content", "cells" ] [ "both" ]
+          (cell_close S.home content.address β (fplace_like T m content) τ [] refl)
+      finish [ "both" ] itself
 
-  pub content_mut : ⦃B : HasBuiltins⦄ {M T : Name} {κ : Lifetime}
-      → IsFlagged M T
-      → (τ : Token) → τ.lifetime ⊑ κ
-      → (m : Model) (v : Value)
-      → let c = concrete_of M in
-        own (Mut κ M) m v ∗ alive τ
-        ⇛ exists λ (z : Model × IsPlace c (pointer_of v)).
-          own (Mut κ T) z.0 (ptr (content_of c (pointer_of v))) ∗ alive τ
-  content_mut {M} {T} {κ} it τ lasts m v = by do
-    begin [ "self", "alive" ]
-    is_mut ← learn [ "self" ] (mut_shape κ M m v)
-    have [ "self" ] [ "self" ] (along (λ y. own (Mut κ M) y v) is_mut)
-    update [ "self", "alive" ] [ "opened", "self" ]
-        (mut_open _ τ M (mut_name m) (mut_now m) v lasts)
-    z ← obtain "self" (content_place it (mut_now m) (pointer_of v))
-    update [ "opened", "self" ] [ "all" ] (
-        mut_onto _ _ _ _ _ _ _ T _ _ (λ _. mut_now m)
-          λ w. comm _ _ ⨾ mono (picking _ w) itself ⨾ applied _)
-    ε ← obtain "all" itself
-    finish [ "all" ] (choosing _ (mut ε z.0, z.1) (mono itself (second _)))
+  -- ---- The functions
 
-  mod _ {β : Lifetime} (G : Assertion) (σ : Token) (lasts : σ.lifetime ⊑ β) where
-    -- The same borrow, as a `&mut`.
-    pub content_guarded : (T : Name) (q : Pointer)
-        → Update
-            (world G)
-            (borrow β (fany_place T q) ∗ alive σ)
-            (exists λ (δ : ℕ). mean (guarded T β δ q) ∗ alive σ)
-    content_guarded T q = by do
-      begin [ "both" ]
-      update [ "both" ] [ "opened", "place" ] (borrow_open G σ (fany_place T q) lasts)
-      x ← obtain "place" itself
-      update [ "place" ] [ "place" ] (name_place G T x q)
-      δ ← obtain "place" itself
-      have [ "place" ] [ "name", "referent" ] itself
-      update [ "opened", "referent" ] [ "borrow", "_", "alive" ] (
-          entailed (mono itself alone)
-          ▸ lend_one G emp σ (fany_place T q) (freferent T δ q) (⊑_refl {α = β})
-              (first _ ⨾ for_each λ y. choosing _ y (first _)))
-      have [ "name", "borrow" ] [ "guarded" ] (choosing _ x itself ⨾ same (mean (guarded T β δ q)))
-      finish [ "guarded", "alive" ] (choosing _ δ itself)
+  pub cell-keyed_cell-impl-Seen-T-of-by_hand : goals.cell-keyed_cell-impl-Seen-T-of
+  cell-keyed_cell-impl-Seen-T-of-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-Seen-T-of-uses in
+      let K = known_by G B.callees all uses in
+      let f = contracts.cell-keyed_cell-impl-Seen-T-of-contract in
+      let defines = use_among G B.callees all uses contracts.cell-keyed_cell-Seen-ownership refl in
+      implementing src.cell-keyed_cell-impl-Seen-T-of [ concrete_of x.T.name ]
+        (goal_contract f none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [] refl
+              (choosing _ m (pack m _ defines _ _ ⨾ with_clause λ _. refl))
 
-    -- The caller makes the first message's cargo from the borrowed content, whose model is one that
-    -- `model` gives.
-    pub share_flagged_among : ⦃atomics : HasAtomics⦄ {M T : Name} {X : Type 0}
-        → FlaggedShape (concrete_of M) (concrete_of T)
-        → (A : Type 0) (model : A → Model) (r : Share) (m : Model) (p : Pointer) (C : X → Cargo)
-        → ((v : Value) → own M m v ⊢ exists λ a. own T (model a) (value_in v))
-        → ((a : A) (v : Value) → own T (model a) (value_in v) ⊢ own M m v)
-        → let c = concrete_of M in
-          let content = fsome A λ a. fplace T (model a) (content_of c p) in
-          ((flag : Value)
-            → HasType word_type flag
-            → Update (world G) (borrow β content ∗ alive (halved σ)) (
-                exists λ x. (mean ((C x).kept flag) ∗ mean ((C x).passed flag)) ∗ alive (halved σ)))
-          → Update (world G) (borrow β (flent_place M r m p) ∗ alive σ) (
-              exists
-                λ (z : X × IsPlace c p). mean (fword β word_type (flag_of c p) (C z.0)) ∗ alive σ)
-    share_flagged_among {M} {T} shape A model r m p C unpacks packs first_cargo = by do
-      begin [ "borrow", "alive" ]
-      let c = concrete_of M
-      let q = content_of c p
-      let made = flagged_value c (concrete_of T)
-      let content = fsome A λ a. fplace T (model a) q
-      have [ "alive" ] [ "alive", "spare" ] (alive_split σ)
-      update [ "borrow", "alive" ] [ "lending", "place" ]
-          (borrow_open G (halved σ) (flent_place M r m p) lasts)
-      _ ← obtain "lending" (start_lending _ _ (⊑_refl {α = β}))
-      v ← obtain "place" itself
-      is_place ← learn [ "place" ] (first _ ⨾ lent_typed _ _ _ _)
-      let parts = flagged_is shape is_place.0
-      have [ "place" ] [ "place", "owned" ]
-          (along (λ w. lent_points c r p w ∗ own M m w) (sym parts.2))
-      y ← obtain "owned" (unpacks (made parts.0 parts.1))
-      have [ "place" ] [ "flag", "value", "back" ]
-          (flagged_parts shape r p parts.0 parts.1 ⨾ assoc _ _ _)
-      typed ← learn [ "flag" ] (points_typed _ _ _ _)
-      have [ "value", "owned" ] [ "value" ]
-          (choosing _ y (choosing _ parts.1 itself) ⨾ same (mean content))
-      update [ "lending", "value" ] [ "lending", "value" ]
-          (lend_part _ _ _ _ _ _ _ content)
-      update [ "value", "spare" ] [ "cargo" ] (first_cargo parts.0 typed)
-      x ← obtain "cargo" itself
-      have [ "cargo" ] [ "cargo", "spare" ] itself
-      have [ "flag", "cargo" ] [ "word" ] (word_made (flag_of c p) parts.0 (C x) u32_is_atomic)
-      start ← obtain "word" itself
-      have [ "word" ] [ "start", "word" ] itself
-      update [ "lending", "word" ] [ "lending", "word" ]
-          (lend_part _ _ _ _ _ _ _ (fhistory word_type (flag_of c p) (C x) start))
-      update [ "lending", "back" ] [ "_", "alive" ] (
-          end_lending _ _ _ _ _ _ _ (flent_place M r m p) (
-            second _
-            ⨾ assoc _ _ _
-            ⨾ by do
-              from [ "word", "value", "back" ]
-              flag ← obtain "word" (word_ended word_type (flag_of c p) (C x) start)
-              have [ "word" ] [ "flag" ] (first _)
-              last ← obtain "value" (first _)
-              value ← obtain "value" itself
-              have [ "value" ] [ "value", "owned" ] itself
-              have [ "back", "flag", "value" ] [ "place" ]
-                  (mono (picking _ (flag, value)) itself ⨾ applied _)
-              exact [ "place", "owned" ]
-                  (choosing _ (made flag value) (mono itself (packs last (made flag value))))))
-      update [ "word", "start", "spare" ] [ "word", "spare" ]
-          (share_word G (halved σ) word_type (flag_of c p) (C x) start lasts)
-      finish [ "word", "alive", "spare" ] (choosing _ (x, is_place.1) (mono itself (alive_join σ)))
+  pub cell-keyed_cell-impl-Clone-for-Seen-T-clone-by_hand :
+      goals.cell-keyed_cell-impl-Clone-for-Seen-T-clone
+  cell-keyed_cell-impl-Clone-for-Seen-T-clone-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-Clone-for-Seen-T-clone-uses in
+      let K = known_by G B.callees all uses in
+      let f = contracts.cell-keyed_cell-impl-Clone-for-Seen-T-clone-contract in
+      let defines = use_among G B.callees all uses contracts.cell-keyed_cell-Seen-ownership refl in
+      implementing src.cell-keyed_cell-impl-Clone-for-Seen-T-clone [ concrete_of x.T.name ]
+        (goal_contract f none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [] refl
+              (choosing _ m (pack m _ defines _ _ ⨾ with_clause λ _. refl))
 
-    -- The same, where it may have any.
-    pub share_flagged : ⦃A : HasAtomics⦄ {M T : Name} {X : Type 0}
-        → IsFlagged M T
-        → (r : Share) (m : Model) (p : Pointer) (C : X → Cargo)
-        → let c = concrete_of M in
-          ((flag : Value)
-            → HasType word_type flag
-            → Update (world G) (borrow β (fany_place T (content_of c p)) ∗ alive (halved σ)) (
-                exists λ x. (mean ((C x).kept flag) ∗ mean ((C x).passed flag)) ∗ alive (halved σ)))
-          → Update (world G) (borrow β (flent_place M r m p) ∗ alive σ) (
-              exists
-                λ (z : X × IsPlace c p). mean (fword β word_type (flag_of c p) (C z.0)) ∗ alive σ)
-    share_flagged it r m p C =
-        share_flagged_among it.shape Model (λ x. x) r m p C (it.unpacks m) (it.packs m)
+  pub cell-keyed_cell-impl-EntryCell-Entry-T-first-by_hand :
+      goals.cell-keyed_cell-impl-EntryCell-Entry-T-first
+  cell-keyed_cell-impl-EntryCell-Entry-T-first-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-EntryCell-Entry-T-first-uses in
+      let K = known_by G B.callees all uses in
+      let f = private.cell-keyed_cell-impl-EntryCell-Entry-T-first-contract in
+      let defines = use_among G B.callees all uses contracts.cell-keyed_cell-Seen-ownership refl in
+      implementing src.cell-keyed_cell-impl-EntryCell-Entry-T-first
+        [ concrete_of x.T.name, x.T-HasKey-witness ] (goal_contract f none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          let m = first_in (left_of a.models)
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [] refl
+              (choosing _ m (pack m _ defines _ _ ⨾ with_clause λ _. refl))
+
+  pub cell-keyed_cell-impl-EntryCell-E-new-by_hand : goals.cell-keyed_cell-impl-EntryCell-E-new
+  cell-keyed_cell-impl-EntryCell-E-new-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-EntryCell-E-new-uses in
+      let K = known_by G B.callees all uses in
+      let f = private.cell-keyed_cell-impl-EntryCell-E-new-contract in
+      let defines =
+        use_among G B.callees all uses contracts.cell-keyed_cell-EntryCell-ownership refl in
+      let E = x.E.name in
+      let it = the_cell K E defines refl refl in
+      implementing src.cell-keyed_cell-impl-EntryCell-E-new [ concrete_of E ]
+        (goal_contract f none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          past_copies refl
+          assigning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          let m = left_of a.models
+          let made = wrapped_value (concrete_of (Cell E)) (concrete_of E) (first_value a.values)
+          leaving [ "pre" ] refl (
+              choosing _ m
+                (first _ ⨾ first _ ⨾ it.packs m made ⨾ with_clause λ _. refl))
+
+  pub cell-keyed_cell-impl-EntryCell-Entry-T-into_inner-by_hand :
+      goals.cell-keyed_cell-impl-EntryCell-Entry-T-into_inner
+  cell-keyed_cell-impl-EntryCell-Entry-T-into_inner-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-EntryCell-Entry-T-into_inner-uses in
+      let K = known_by G B.callees all uses in
+      let f = private.cell-keyed_cell-impl-EntryCell-Entry-T-into_inner-contract in
+      let defines =
+        use_among G B.callees all uses contracts.cell-keyed_cell-EntryCell-ownership refl in
+      implementing src.cell-keyed_cell-impl-EntryCell-Entry-T-into_inner
+        [ concrete_of x.T.name, x.T-HasKey-witness ] (goal_contract f none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          let E = ((f.at_generics S.declarations x).callable.stated a.ghost).result
+          let it = the_cell K E defines refl refl
+          let m = left_of a.models
+          typed ← typing 0 refl
+          let parts = wrapped_is it.shape.shape typed
+          rewriting 0 refl (sym parts.1)
+          entry ←
+              obtain "pre"
+                (first _ ⨾ first _ ⨾ along (own (Cell E) m) (sym parts.1) ⨾ it.unpacks m _)
+          assigning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "pre" ] refl (
+              choosing _ entry.0
+                (with_clause λ π. ap (λ y. (y, x.T.decode π y)) entry.1))
+
+  pub cell-keyed_cell-impl-EntryCell-Entry-T-replace-by_hand :
+      goals.cell-keyed_cell-impl-EntryCell-Entry-T-replace
+  cell-keyed_cell-impl-EntryCell-Entry-T-replace-by_hand G B x uses _ _ =
+      let all = goals.cell-keyed_cell-impl-EntryCell-Entry-T-replace-uses in
+      let K = known_by G B.callees all uses in
+      let f = private.cell-keyed_cell-impl-EntryCell-Entry-T-replace-contract in
+      let defines =
+        use_among G B.callees all uses contracts.cell-keyed_cell-EntryCell-ownership refl in
+      implementing src.cell-keyed_cell-impl-EntryCell-Entry-T-replace
+        [ concrete_of x.T.name, x.T-HasKey-witness ] (goal_contract f none B x) K refl refl
+        λ (a, _) τ t during _. do
+          let E = ((f.at_generics S.declarations x).callable.stated a.ghost).result
+          let it = the_cell K E defines refl refl
+          let self = first_value a.values
+          let m = left_of a.models
+          naming_pointer 0 refl as_raw
+          facts ← learn [ "pre" ] (second _ ⨾ asked_possible _)
+          let new : Like m = (left_of (right_of a.models), λ i. (facts.1.0 i).0)
+          have [ "pre" ] [ "self", "new" ] (first _ ⨾ mono itself (first _))
+          let live = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
+          update [ "self", "alive" ] [ "self" ] (look_cell E m self G it τ live)
+          is_place ← obtain "self" itself
+          have [ "self" ] [ "self", "alive" ] itself
+          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
+          update [ "self", "cells", "alive" ] [ "content" ] (take_content E m self τ live)
+          (old, _) ← obtain "content" itself
+          have [ "content" ] [ "bytes", "old", "out", "cells" ] itself
+          addressing refl is_place
+          past_copies refl
+          loading _ _ "bytes" refl itself
+          past_copies refl
+          storing "bytes" refl (points_room _ _ _)
+          update [ "bytes", "new", "out", "cells" ] [ "cells", "alive" ]
+              (put_content E m self new _ τ)
+          have [ "thread", "cells" ] [ "thread" ] (applied _)
+          past_copies refl
+          returning refl
+          leaving [ "old" ] refl (
+              choosing _ old.0
+                (with_clause λ π. ap (λ y. (y, x.T.decode π y)) old.1))
+
+  pub cell-keyed_cell-impl-Drop-for-EntryCell-E-drop-by_hand :
+      goals.cell-keyed_cell-impl-Drop-for-EntryCell-E-drop
+  cell-keyed_cell-impl-Drop-for-EntryCell-E-drop-by_hand G B g uses met _ =
+      let f = contracts.cell-keyed_cell-impl-Drop-for-EntryCell-E-drop-contract in
+      let all = goals.cell-keyed_cell-impl-Drop-for-EntryCell-E-drop-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let T = g.E.name in
+      let defines = has contracts.cell-keyed_cell-EntryCell-ownership refl in
+      let it = (the_cell K T defines refl refl).shape in
+      implementing_listed src.cell-keyed_cell-impl-Drop-for-EntryCell-E-drop
+        [ concrete_of T, g.E-Drop-witness ] f none B g K refl refl
+        λ _ (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let p = pointer_of (first_value a.values)
+          have [ "pre" ] [ "self", "clauses" ]
+              (mono (first _ ⨾ unpinned _ _ _ p defines λ _. refl) itself)
+          (value, m, is_place) ← obtain "self" (into_its_cell it (left_of a.models) p)
+          have [ "self" ] [ "value", "padding" ] itself
+          addressing refl is_place
+          let bounds =
+              all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
+                (to_height B B.witnesses.during 0 ⊑_refl) met
+          _ ←
+              invoking τ t
+                (declared_at B.wanted (
+                  called G drop_cell (cell_generics g.E g.E-Drop-witness g.E-Drop) (bound_floor B 0)
+                    (has (calls_function drop_cell) refl) tt bounds))
+                (passing_in [] [ m ] [ ptr (inside_of (concrete_of (Cell T)) p) ])
+                [ "value", "clauses" ] "value" refl
+                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
+                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
+                (mono (cell_to_drop (has contracts.cell-UnsafeCell-ownership refl) T m _ value) (
+                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
+                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
+                      (λ _ it. it),
+                    tt)))
+          have [ "value", "padding" ] [ "room" ] (
+              mono (for_each λ _. first _ ⨾ first _) itself
+              ⨾ rooms_room p (the_variant it.shape.fields 0 refl))
+          returning refl
+          leaving [ "room" ] refl (
+              choosing _ nil (
+                alone
+                ⨾ mono itself (scalar_owned G Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))

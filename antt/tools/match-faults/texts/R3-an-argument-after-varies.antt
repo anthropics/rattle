@@ -1,14 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The call varies an argument AFTER the one that is recursed on.
+-- The same in a `where` function.
 -- FAULTS: m5a
 -- WATCH: f
 -- TRUE: ok
 
 abbrev f : ℕ → ℕ → ℕ
-f zero a = a
-f (suc n) a = f n (suc a)
+f x y = h x y
+  where
+  h : ℕ → ℕ → ℕ
+  h zero a = a
+  h (suc n) a = h n (suc a)
 
 ok : Id ℕ (f n2 zero) n2
 ok = refl

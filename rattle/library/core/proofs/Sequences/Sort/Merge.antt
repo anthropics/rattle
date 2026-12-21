@@ -1,69 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `sort/merge.rt`.
+-- The goals of `sort/network.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Merge {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.core.crate.invariants {𝓁} use IsMerging
+mod Network {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.crate.contracts {𝓁} use
+    slice-sort-network-EXCHANGES-value, slice-sort-network-STARTS-value
 use Rattle.core.crate.needs {𝓁} as needs
 from Rattle.core.crate.proofs.Sequences.Sort.Lists {𝓁} use
-    arranges_as, at_dropped, following, lent_part
-from Rattle.core.crate.proofs.Sequences.Sort.Rising use
-    IsPreorder, after, and_then, each_map, ending_as, overtakes, preorder, rises_from, rises_on,
-    rises_split, rising_as, weakly
-from Rattle.core.crate.proofs.Sequences.Sort.Serving {𝓁} use
-    always_rises, as_list, first_part, in_slots, moved, second_part, still
-from Rattle.core.specs.Traits.Cmp use IsAtMost, Less, Ordering
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_take, same_or_not
+    arranges_as, at_dropped, following, swap_reorders
+from Rattle.core.crate.proofs.Sequences.Sort.Rising use and_then, ending_as, preorder
+from Rattle.core.crate.proofs.Sequences.Sort.Serving {𝓁} use in_slots, moved, still, two
+from Rattle.core.crate.proofs.Sequences.Sort.Tables use
+    Shows, are_networks, columns, exchanged, is_above, is_network, is_sorting, network_at, row_of,
+    shows_exchange, shows_rising, shows_start
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set_other, at_take, drop_next
 from Rattle.core.specs.Lemmas.Unsafe.Holes use
-    Holds, are_full, contents_filled, is_filled, nothing, of_contents, one_more, run_at, run_beside,
-    run_empty, run_first, run_full, run_join, run_kept, run_length, run_moved, run_of, run_push,
-    run_split, run_whole
+    are_full, contents_filled, filled_at, filled_set, full_at, is_filled, of_contents, set_same
+from Rattle.core.specs.Sequences.Slice use HasAt
 from Rattle.core.specs.Unsafe.Slot use contents, filled
-from Rattle.core.specs.Sequences.Sorting use Answers, Merges, Rises, Since, always_less, stays
-from native.List use drop, drop_left, length, lengths, take, take_left
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from Rattle.core.specs.Sequences.Sorting use Arranges, Reorders, always_less, stays
+from native.List use
+    drop, drop-drop, drop-set_of_lt, drop_of_length-le, get_elem?, length, lengths, set,
+    set-eq-take-append-cons-drop, set-set, set_comm, take, take-set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inr
+from std.Option use Option, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} {cmp : A → A → Ordering} (order : IsPreorder cmp) (old : List A)
-    (middle : ℕ) where
-  took_left : (done : List A) (x y : A) (left right : List A)
-      → IsMerging old middle done (x ∷ left) (y ∷ right) cmp
-      → IsAtMost cmp x y
-      → IsMerging old middle (done ++ [ x ]) left (y ∷ right) cmp
-  took_left done x y left right merging first sorted =
-      let (moves, with_left, with_right) = merging sorted in
-      let later = rises_from order x y right first (rises_split done (y ∷ right) with_right).1 in
-      (ending_as moves _ (sym (append_assoc done [ x ] (left ++ y ∷ right))),
-        rising_as _ _ with_left (sym (append_assoc done [ x ] left)),
-        rising_as _ _ (rises_on order done x left (y ∷ right) with_left later)
-          (sym (append_assoc done [ x ] (y ∷ right))))
+abbrev exchanges : List ℕ
+exchanges = slice-sort-network-EXCHANGES-value.now
 
-  took_right : (done : List A) (x y : A) (left right : List A)
-      → IsMerging old middle done (x ∷ left) (y ∷ right) cmp
-      → cmp y x ≡ Less
-      → IsMerging old middle (done ++ [ y ]) (x ∷ left) right cmp
-  took_right done x y left right merging less sorted =
-      let (moves, with_left, with_right) = merging sorted in
-      let run = (rises_split done (x ∷ left) with_left).1 in
-      let passing =
-        overtakes y (x ∷ left) right (less, each_map left run.0 λ z. order.less_first y x z less) in
-      let later = rises_from order y x left (weakly cmp y x less) run in
-      (ending_as (and_then moves (after done passing)) _
-          (sym (append_assoc done [ y ] ((x ∷ left) ++ right))),
-        rising_as _ _ (rises_on order done y right (x ∷ left) with_right later)
-          (sym (append_assoc done [ y ] (x ∷ left))),
-        rising_as _ _ with_right (sym (append_assoc done [ y ] right)))
+abbrev starts : List ℕ
+starts = slice-sort-network-STARTS-value.now
 
--- ---- `merge`
+networks : are_networks exchanges 0 starts ≡ true
+networks = refl
 
-pub slice-sort-merge-merge-with_slots-requires-clause-allowed :
-    needs.slice-sort-merge-merge-with_slots-requires-clause-allowed-goal
-slice-sort-merge-merge-with_slots-requires-clause-allowed g known _ lent = record {
+next_exchange : (len : ℕ) (table all : List ℕ) (index end places : ℕ)
+    → is_sorting len table (drop index (take end all)) ≡ true
+    → index < end
+    → get_elem? all index ≡ some places
+    → places / 16 < places % 16 × places % 16 < len
+      × (is_sorting len (exchanged table (places / 16) (places % 16)) (drop (index + 1) (take end all)) ≡ true)
+next_exchange len table all index end _ sorting inside found =
+    let rest = drop_next (take end all) index (at_take all end index inside ∙ found) in
+    grind only (subst (λ it. is_sorting len table it ≡ true) rest sorting)
+
+none_left : (len : ℕ) (table all : List ℕ) (index end : ℕ)
+    → is_sorting len table (drop index (take end all)) ≡ true → end ≤ index → is_sorting len table [] ≡ true
+none_left len table all index end sorting past =
+    subst (λ it. is_sorting len table it ≡ true)
+      (drop_of_length-le (take end all) {i = index} (grind only (lengths, past))) sorting
+
+parts_of : (all : List ℕ) (len start end : ℕ) → is_network all len start end ≡ true
+    → end ≤ length all × (is_sorting len (columns len) (drop start (take end all)) ≡ true)
+parts_of _ _ _ _ right = grind only right
+
+mod _ {A : Type 0} (list : List A) where
+  value_at : {slots : List (Option A)} {slot : Option A} (i : ℕ) (x : A)
+      → slots ≡ filled list → HasAt slots i slot → slot ≡ some x → HasAt list i x
+  value_at i _ same found is =
+      let (_, is_some, there) = filled_at list i (ap (λ it. get_elem? it i) (sym same) ∙ found) in
+      grind only (is, is_some, there)
+
+  exchange_reorders : (low high : ℕ) (x y : A) (swaps : Bool) → HasAt list low x → HasAt list high y
+      → Reorders always_less list (set (set list low (cond swaps y x)) high (cond swaps x y))
+  exchange_reorders low high x y true at_low at_high = swap_reorders list low high x y at_low at_high
+  exchange_reorders low high _ _ false at_low at_high =
+      ending_as (stays list) _ (cc only (set_same list low at_low, set_same list high at_high))
+
+  at_later : (low high : ℕ) (hole : A) {y : A}
+      → low < high
+      → HasAt (set list low hole) high y
+      → HasAt list high y
+  at_later low high hole apart found =
+      sym (at_set_other list low high hole λ same. omega only (same, apart)) ∙ found
+
+  put_back : (low high : ℕ) (one other : A) {x y : A}
+      → low < high
+      → HasAt list low x
+      → HasAt list high y
+      → set (set (set (set list low one) high other) low x) high y ≡ list
+  put_back low high one other {x} {y} apart at_low at_high =
+      cc only (set_comm (set list low one) high low other x λ same. omega only (same, apart),
+        set-set list low one x, set-set list high other y, set_same list low at_low,
+        set_same list high at_high)
+
+  set_in_parts : (low high : ℕ) (x y : A) → low < high → high < length list
+      → set (take high list) low x ++ set (drop high list) 0 y ≡ set (set list low x) high y
+  set_in_parts low high x y apart inside =
+      grind only (lengths, apart, inside, take-set high list low x, drop-set_of_lt high list low x,
+        set-eq-take-append-cons-drop (set list low x) high y, set-eq-take-append-cons-drop (drop high list) 0 y,
+        drop-set_of_lt (suc high) list low x, drop-drop)
+
+pub slice-sort-network-sort_by_network-with_slots-requires-clause-allowed :
+    needs.slice-sort-network-sort_by_network-with_slots-requires-clause-allowed-goal
+slice-sort-network-sort_by_network-with_slots-requires-clause-allowed g known _ lent = record {
   lower = record {
     full = is_filled known.args.items.old lent;
     fits = grind lengths;
@@ -71,202 +106,182 @@ slice-sort-merge-merge-with_slots-requires-clause-allowed g known _ lent = recor
   };
 }
 
-pub slice-sort-merge-merge-with_slots-requires-clause-refills :
-    needs.slice-sort-merge-merge-with_slots-requires-clause-refills-goal
-slice-sort-merge-merge-with_slots-requires-clause-refills _ _ _ _ _ post = are_full post.lower.full
+pub slice-sort-network-sort_by_network-with_slots-requires-clause-refills :
+    needs.slice-sort-network-sort_by_network-with_slots-requires-clause-refills-goal
+slice-sort-network-sort_by_network-with_slots-requires-clause-refills _ _ _ _ _ post =
+    are_full post.lower.full
 
-pub slice-sort-merge-merge-returns : needs.slice-sort-merge-merge-returns-goal
-slice-sort-merge-merge-returns _ known cmp start =
-    let (follows, merges) = known.with_slots.ensures.value.lower.merges cmp start in
-    (follows,
-      of_contents (λ old new. Merges old new known.args.middle cmp) known.args.items.old _ _
-        known.end-items merges)
+pub slice-sort-network-sort_by_network-returns :
+    needs.slice-sort-network-sort_by_network-returns-goal
+slice-sort-network-sort_by_network-returns _ known cmp start =
+    let (follows, sorts) = known.with_slots.ensures.value.lower.sorts cmp start in
+    (follows, of_contents (Arranges always_less cmp) known.args.items.old _ _ known.end-items sorts)
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-init :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-init-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-init _ known =
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-init :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-init-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-init _ known =
+    let len = known.len.result in
     let old = contents known.args.parameter-1.old in
-    let middle = known.args.self.middle in
-    let moves = known.move_run.ensures in
-    let (left, right, is_old, early, late) =
-      run_split (run_of known.requires.lower.full) middle omega in
-    let size : length left ≡ middle = omega only (run_length early) in
-    (grind,
-      record {
-        done = [];
-        waiting = right;
-        aside = left;
-        holds_done = nothing _ _ refl;
-        holds_waiting =
-            run_at (run_kept late λ i inside. moves.source i λ _. omega only inside) omega;
-        holds_aside =
-            run_moved early _ 0 middle omega
-              λ i j inside apart. grind only (inside, apart, moves.gains i);
-      },
-      λ cmp start. (start,
-        λ sorted. (ending_as (stays old) _ is_old,
-          rising_as (take middle old) left sorted.0 (cc only (is_old, size, take_left left right)),
-          rising_as (drop middle old) right sorted.1
-            (cc only (is_old, size, drop_left left right)))))
+    let next : len + 1 ≡ suc len = omega in
+    let right = network_at exchanges 0 starts len len _ _ networks omega known.element-value.is
+      (ap (get_elem? starts) (sym next) ∙ known.element-value-2.is) in
+    let size : length old ≡ len = grind only (lengths, known.len.ensures, ap length known.requires.lower.full) in
+    let (fits, sorting) = parts_of exchanges len _ _ right in
+    (old, columns len, (known.requires.lower.full, fits, grind), sorting,
+      λ cmp start. (start, (stays _, subst (λ n. Shows cmp old (columns n) old) size (shows_start cmp old))))
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-get-requires :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-get-requires-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-get-requires _ known =
-    run_full (known.loop-left.invariant.1).holds_waiting _ known.element-slots.is grind
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    omega only (next.0, next.1, known.len.ensures.value, known.loop-index.slots-keeps_length)
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-get-2-requires :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-get-2-requires-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-get-2-requires _ known =
-    run_full (known.loop-left.invariant.1).holds_aside _ known.element-spare.is grind
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-requires :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-requires-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-requires _ known =
+    let (list, _, facts, _, _) = known.loop-index.invariant in
+    full_at (is_filled list facts.0) _ known.element-slots.is
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-is_less-is_right-requires :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-is_less-is_right-requires-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-is_less-is_right-requires g known =
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-2 :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-2-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-2 _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    grind only (lengths, next.1, known.len.ensures.value, known.loop-index.slots-keeps_length)
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-2-requires :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-2-requires-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-take-2-requires _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    full_at (is_filled list facts.0) _ (at_later _ _ _ _ next.0 known.element-slots-2.is)
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-is_less-falls-requires :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-is_less-falls-requires-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-is_less-falls-requires g known =
     let serving = g.O-Order.serving in
-    let (facts, layout, since) = known.loop-left.invariant in
-    let (_, is_left, _) = run_first layout.holds_aside known.get-2.result.now grind grind in
-    let (_, is_right, _) = run_first layout.holds_waiting known.get.result.now grind grind in
-    let (moves, _, _) = (since always_less (inr λ _ _. refl)).1 (always_rises _, always_rises _) in
-    let all = still serving facts.3 (moved serving moves known.requires.lower.serves) in
-    let rest = second_part serving layout.done _ all in
-    let left = as_list serving _ is_left (first_part serving layout.aside _ rest) in
-    let right = as_list serving _ is_right (second_part serving layout.aside _ rest) in
-    (all.0, ((right.1).0, ((left.1).0, tt)))
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    let (_, (moves, _)) = since always_less (inr λ _ _. refl) in
+    two serving list _ _ (still serving facts.2 (moved serving moves known.requires.lower.serves))
+      (value_at list _ _ facts.0 (at_later _ _ _ _ next.0 known.element-slots-2.is)
+        known.take-2.ensures.value)
+      (value_at list _ _ facts.0 known.element-slots.is known.take.ensures.value)
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-preserved :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-preserved-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-loop-left-preserved g known =
-    let it = known.loop-left in
-    let (facts, layout, since) = it.invariant in
-    let old = contents known.args.parameter-1.old in
-    let middle = known.args.self.middle in
-    let x = known.get-2.result.now in
-    let y = known.get.result.now in
-    let (left, is_left, holds_left) = run_first layout.holds_aside x grind grind in
-    let (right, is_right, holds_right) = run_first layout.holds_waiting y grind grind in
-    let gap : it.merged < it.right × it.right < length it.slots = grind in
-    let asked : Since g.O-Order.goes_by known.args.self.order.old known.borrow-is_less.new (λ cmp.
-      IsMerging old middle layout.done (x ∷ left) (y ∷ right) cmp
-      × Answers cmp y x known.is_less-is_right.result) =
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-3 :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-3-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-3 _ known =
+    grind only
+      (lengths, at_bound known.loop-index.slots (known.places.result / 16) known.element-slots.is)
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-4 :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-4-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-in_bounds-slots-4 _ known =
+    let taken = set known.loop-index.slots (known.places.result / 16) known.borrow-take.new in
+    grind only (lengths, at_bound taken (known.places.result % 16) known.element-slots-2.is)
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-apart :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-apart-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-apart _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    next.0
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-full :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-full-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-exchange_if-requires-clause-full _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    let has_x = known.element-slots.is ∙ ap some known.take.ensures.value in
+    let has_y =
+      at_later _ _ _ _ next.0 known.element-slots-2.is ∙ ap some known.take-2.ensures.value in
+    let same =
+      put_back _ _ _ known.borrow-take.new known.borrow-take-2.new next.0
+        (has_x ∙ ap some (sym known.put.ensures.value))
+        (has_y ∙ ap some (sym known.put-2.ensures.value)) in
+    let full = are_full (is_filled list (same ∙ facts.0)) in
+    let inside = at_bound known.loop-index.slots (known.places.result % 16) has_y in
+    ((grind only (lengths, next.0, inside), full _), (grind only (lengths, inside), full _))
+
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-preserved :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-preserved-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-loop-index-preserved _ known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
+    let found = known.element-exchanges.is ∙ ap some (sym known.places.is) in
+    let next = next_exchange _ _ _ _ _ _ sorting known.loop-index-test.is found in
+    let low = known.places.result / 16 in
+    let high = known.places.result % 16 in
+    let x = known.take.result in
+    let y = known.take-2.result in
+    let falls = known.is_less-falls.result in
+    let has_x = known.element-slots.is ∙ ap some known.take.ensures.value in
+    let has_y =
+      at_later _ _ _ _ next.0 known.element-slots-2.is ∙ ap some known.take-2.ensures.value in
+    let same =
+      put_back _ _ _ known.borrow-take.new known.borrow-take-2.new next.0
+        (has_x ∙ ap some (sym known.put.ensures.value))
+        (has_y ∙ ap some (sym known.put-2.ensures.value)) in
+    let at_low = value_at list low x facts.0 has_x refl in
+    let at_high = value_at list high y facts.0 has_y refl in
+    let half = set list low (cond falls y x) in
+    let new = set half high (cond falls x y) in
+    let wrote =
+      known.exchange_if.ensures.value x y (cc only (same, has_x)) (cc only (same, has_y)) in
+    let is_new : known.borrow-exchange_if.new ≡ filled new = cc only (wrote, same, facts.0,
+      filled_set list low (cond falls y x), filled_set half high (cond falls x y)) in
+    (new, exchanged table low high, (is_new, facts.1, grind facts),
+      subst (λ i. is_sorting known.len.result (exchanged table low high)
+          (drop i (take known.element-value-2.value exchanges)) ≡ true)
+        (sym known.index.is) next.2,
       λ cmp start.
-        let (follows, merging) = since cmp start in
-        let (still, answer) = known.is_less-is_right.ensures.value cmp follows in
-        (still,
-          (subst (λ run. IsMerging old middle layout.done (x ∷ left) run cmp) is_right
-            (subst (λ run. IsMerging old middle layout.done run layout.waiting cmp) is_left
-              merging),
-          answer)) in
-    by_bool known.is_less-is_right.result
-      (λ e. (grind auto,
-        record {
-          done = layout.done ++ [ y ];
-          waiting = right;
-          aside = x ∷ left;
-          holds_done =
-              run_push (run_beside layout.holds_done λ _. omega only gap) y grind
-                (grind (gap, lengths));
-          holds_waiting =
-              run_at
-                (run_beside (run_beside holds_right λ low. omega only low)
-                  λ low. omega only (low, gap))
-                (grind auto);
-          holds_aside =
-              run_at
-                (one_more it.left _ x left
-                  (grind (at_set_same it.spare it.left known.borrow-either-2.new))
-                  (run_beside holds_left λ low. omega only low))
-                (grind auto);
-        },
-        λ cmp start.
-          let (still, (merging, answer)) = asked cmp start in
-          (still,
-            took_right (preorder cmp start) old middle layout.done x y left right merging
-              (subst (Answers cmp y x) e answer))))
-      λ e. (grind auto,
-        record {
-          done = layout.done ++ [ x ];
-          waiting = y ∷ right;
-          aside = left;
-          holds_done =
-              run_push (run_beside layout.holds_done λ _. omega only gap) x grind
-                (grind (gap, lengths));
-          holds_waiting =
-              run_at
-                (run_beside
-                  (one_more it.right _ y right
-                    (grind (at_set_same it.slots it.right known.borrow-either.new))
-                    (run_beside holds_right λ low. omega only low))
-                  λ low. omega only (low, gap))
-                (grind auto);
-          holds_aside = run_at (run_beside holds_left λ low. omega only low) (grind auto);
-        },
-        λ cmp start.
-          let (still, (merging, answer)) = asked cmp start in
-          (still,
-            took_left (preorder cmp start) old middle layout.done x y left right merging
-              (subst (Answers cmp y x) e answer)))
+        let (follows, (moves, shows)) = since cmp start in
+        let (still, answer) = known.is_less-falls.ensures.value cmp follows in
+        (still, (and_then moves (exchange_reorders list low high x y falls at_low at_high),
+          shows_exchange cmp (preorder cmp start) _ table list low high x y falls shows at_low at_high answer)))
 
-pub slice-sort-merge-merge-closure-1-FnOnce-call_once-returns :
-    needs.slice-sort-merge-merge-closure-1-FnOnce-call_once-returns-goal
-slice-sort-merge-merge-closure-1-FnOnce-call_once-returns g known =
-    let it = known.loop-left in
-    let (facts, layout, since) = it.invariant in
+pub slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-returns :
+    needs.slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-returns-goal
+slice-sort-network-sort_by_network-closure-1-FnOnce-call_once-returns g known =
+    let (list, table, facts, sorting, since) = known.loop-index.invariant in
     let slots = known.args.parameter-1 in
-    let last = known.borrow-move_run-4.new in
-    let moves = known.move_run-2.ensures in
-    let new = layout.done ++ (layout.aside ++ layout.waiting) in
-    let holds : Holds last 0 known.len-len.result new =
-      run_join
-        (run_kept layout.holds_done λ i inside. moves.target i λ low. omega only (low, inside))
-        (run_join
-          (run_moved layout.holds_aside last it.merged it.right (omega only facts)
-            λ i j inside apart. grind only (facts, inside, apart, moves.gains i))
-          (run_kept layout.holds_waiting
-            λ i inside. moves.target i λ _. omega only (facts, inside))) in
-    let is_new : slots.new ≡ filled new = known.end-slots ∙ run_whole holds omega in
+    let is_new = known.end-slots ∙ facts.0 in
+    let rising = none_left _ table exchanges _ _ sorting known.loop-index-test.is in
     record {
       lower = record {
-        full = is_filled new is_new;
+        full = is_filled list is_new;
         stays = grind facts;
-        merges = λ cmp start.
-            let (follows, merging) = since cmp start in
+        sorts = λ cmp start.
+            let (follows, (moves, shows)) = since cmp start in
+            let row = λ (mark : _). row_of (map (is_above cmp mark) (contents slots.old)) in
             (following cmp g.O-Order.goes_by known.end-order follows,
-              λ sorted.
-                let (reorders, with_left, with_right) = merging sorted in
-                let rises : Rises cmp new = elim (same_or_not it.left known.args.self.middle) [
-                  | inl used_up ↦ rising_as _ new with_right (
-                      ap (λ run. layout.done ++ (run ++ layout.waiting))
-                        (sym (run_empty layout.holds_aside (omega only used_up))))
-                  | inr more ↦
-                      rising_as (layout.done ++ layout.aside) new with_left
-                        (cc only (run_empty layout.holds_waiting grind, append-nil layout.aside))
-                ] in
-                arranges_as cmp _ new _ (reorders, rises)
-                  (ap contents is_new ∙ contents_filled new));
+              arranges_as cmp _ list (contents slots.new)
+                (moves, shows_rising cmp (preorder cmp start) row table list shows rising)
+                (ap contents is_new ∙ contents_filled list));
       };
     }
 
--- ---- `move_run`
+pub slice-sort-network-exchange_if-take-first-requires :
+    needs.slice-sort-network-exchange_if-take-first-requires-goal
+slice-sort-network-exchange_if-take-first-requires _ known =
+    let slots = known.args.slots.old in
+    grind (at_take slots known.args.high known.args.low, at_dropped slots known.args.high 0 known.args.high)
 
-pub slice-sort-merge-move_run-returns-clause-gains :
-    needs.slice-sort-merge-move_run-returns-clause-gains-goal
-slice-sort-merge-move_run-returns-clause-gains _ known i low high =
-    let source = known.args.source.old in
-    let (_, gains) =
-      lent_part known.args.target.old known.args.target.new known.borrow-move_from-2.new
-        known.args.to known.args.count (grind lengths) in
-    grind (gains i low high,
-      at_take (drop known.args.from source) known.args.count (i - known.args.to),
-      at_dropped source known.args.from (i - known.args.to) (i - known.args.to + known.args.from))
+pub slice-sort-network-exchange_if-take-second-requires :
+    needs.slice-sort-network-exchange_if-take-second-requires-goal
+slice-sort-network-exchange_if-take-second-requires _ known =
+    let slots = known.args.slots.old in
+    grind (at_take slots known.args.high known.args.low, at_dropped slots known.args.high 0 known.args.high)
 
-pub slice-sort-merge-move_run-returns-clause-source :
-    needs.slice-sort-merge-move_run-returns-clause-source-goal
-slice-sort-merge-move_run-returns-clause-source _ known =
-    (lent_part known.args.source.old known.args.source.new known.borrow-move_from.new
-      known.args.from known.args.count (grind lengths)).0
-
-pub slice-sort-merge-move_run-returns-clause-target :
-    needs.slice-sort-merge-move_run-returns-clause-target-goal
-slice-sort-merge-move_run-returns-clause-target _ known =
-    (lent_part known.args.target.old known.args.target.new known.borrow-move_from-2.new
-      known.args.to known.args.count (grind lengths)).0
+pub slice-sort-network-exchange_if-returns :
+    needs.slice-sort-network-exchange_if-returns-goal
+slice-sort-network-exchange_if-returns _ known x y at_low at_high =
+    let it = known.args in
+    grind (at_low, at_high, at_take it.slots.old it.high it.low, at_dropped it.slots.old it.high 0 it.high,
+      set_in_parts it.slots.old it.low it.high known.borrow-front.new known.borrow-back.new)

@@ -1,147 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Masking, sending and returning from user interrupts. SDM 3A 9.6 to 9.8.
-use X86.Base.Address.{Loc}
+-- Virtual-8086 mode runs real-mode code at level 3. Without I/O privilege, instructions that use
+-- the interrupt flag fault, or with CR4.VME use a virtual flag. SDM 3B 23.2 and 23.3, APM 2 8.10.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Size.{Size32Up}
-use X86.Base.Size.Size.{b64}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Size.{Size, Size16To32, Size32Up, eqSize, eqSize16To32}
+use X86.Base.Size.Size.{b16, b32}
 use X86.Base.Table
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
-use X86.Init.{
-  Bool, Nat, [], addBits, addNat, eqBits, false, true, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌&&&◌,
-  ◌&&◌, ◌+++◌, ◌+◌, ◌<<<◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+use X86.Config.Choice.{Choice}
+use X86.Config.Choice.Choice.{
+  frameFaultsReorder, narrowTaskMapFree, v86VectorReadFree, wideV86TargetRefused,
 }
-use X86.Machine.Request.{Req}
-use X86.Msr.ApicMsr
-use X86.Msr.ApicMsr.{ApicMsr}
-use X86.Sem.Access.{implicitRmw, loadAs, locateLinear}
-use X86.Sem.ControlFlow.{addSsp, loadShadow}
-use X86.Sem.Fault.{gp, gpIf, udIf}
-use X86.Sem.Physical.{Atomicity}
-use X86.Sem.Registers.{setFlags, setGpr, setOnlyFlag, setSystemFlags, setUintr}
-use X86.Sem.Sem.{Sem, anyOf, ask, cpu, par, raise, regs, when, ◌>>=◌, ◌>>◌}
-use X86.Sem.Stack.{jump, stackWord}
-use X86.State.Control.{Flag, Flags-ofBits, SystemFlags-ofBits}
-use X86.State.Interrupt.{ControlFault, Exception}
-use X86.State.Mode.{Regs-inUserMode, Regs-shadowActive}
-use X86.State.Regs.{Gpr}
-use X86.State.Translation.{AccessKind, Privilege}
-use X86.State.Uintr
-use X86.Syntax.System.{UintrInstr}
-use X86.Syntax.System.UintrInstr.{clui, senduipi, stui, testui, uiret}
+use X86.Config.Quirk.Quirk.{narrowCetDiffers, narrowTaskRedirects, v86SegmentsWide}
+use X86.Delivery.Gate.{Delivery-savedFrame}
+use X86.Delivery.LegacyDelivery.{Delivery-enter8086}
+use X86.Delivery.Tss
+use X86.Delivery.Tss.{SystemTable-ioMapBase}
+use X86.Init.{
+  Bool, List, Nat, [], addNat, divNat, eqBits, eqNat, false, modNat, mulNat, subBits, true, !◌,
+  if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌+++◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌>>>◌, ◌∷◌,
+}
+use X86.Insn.General.SegmentInstr.{stackSelector}
+use X86.Machine.Guest.GuestNotice.{GuestNotice}
+use X86.Sem.Access.{load}
+use X86.Sem.Fault.{gp, gpIf}
+use X86.Sem.Order.{allInTurn}
+use X86.Sem.Physical
+use X86.Sem.Registers.{setSystemFlags}
+use X86.Sem.SegmentLoad.{SystemTable-read}
+use X86.Sem.Sem
+use X86.Sem.Sem.{
+  Sem, anyBool, anyOf, lift, maybe, modifyRegs, notifyHost, par, pure, quirk, quirkIf, raiseIf,
+  regs, shows, showsIf, startRegs, when, whenShownIf, withRegs, ◌>>=◌, ◌>>◌,
+}
+use X86.Sem.ShadowFrame.{freeToken}
+use X86.Sem.Stack.{stackWord}
+use X86.State.Control.{SystemFlags}
+use X86.State.Interrupt.{ControlFault, ErrorCode-zero, Exception, Interrupt, SoftwareKind}
+use X86.State.Mode.{
+  Regs-inV86Mode, Regs-ioplSensitive, Regs-pushfImage, Regs-shadowActive, Regs-userCetEnabled,
+}
+use X86.State.Regs
+use X86.State.Regs.{Gpr, Regs, Seg, eqGpr}
+use X86.State.Regs.Seg.{cs, ds, es, fs, gs, ss}
+use X86.State.Segment
+use X86.State.Segment.{Selector-ofBits, Tss, ring3}
+use X86.State.Translation.{AccessKind}
+use X86.State.Translation.Privilege.{implicit, supervisor, user}
+use X86.Std.List
 
--- A mismatch may be reported as a near return (Intel erratum SPR58).
-unfoldable pub popShadowReturn : (rip : Bits 64) → Sem Unit
-popShadowReturn rip = do
-  when ((← loadShadow 64 (← regs).ssp) != rip) do
-    raise (Exception.controlProtection (← anyOf ControlFault.farReturn [ ControlFault.nearReturn ]))
-  addSsp (8 # 64)
+-- A map of 256 bits ends where the port map starts. A clear bit keeps INT n in this mode.
+-- The offset wraps at 4 GB.
+unfoldable pub Tss-redirects : (task : Tss) (vector : Bits 8) → Sem Bool
+Tss-redirects task vector = do
+  ports ← SystemTable-ioMapBase task.table
+  let offset = Bits.ofNat 32 (Bits.toNat ports + Bits.toNat vector / 8) - 32 # 32
+  byte ←
+      SystemTable-read task.table 8 (Bits.toNat offset) (Exception.generalProtection ErrorCode-zero)
+  pure (! Bits.bit byte (Bits.toNat vector % 8))
 
--- The flags that belong to the kernel are kept. With `uiretUif`, user interrupts stay masked if
--- bit 1 is clear.
-unfoldable pub loadUserFlags : (v : Bits 64) → Sem Unit
-loadUserFlags v = do
-  let g = SystemFlags-ofBits v
-  let enabled = Bits.bit v 1 || ! CpuModel-has (← cpu) Feature.uiretUif
-  setFlags λ _. Flags-ofBits v
-  setSystemFlags λ f. record f { tf = g.tf; nt = g.nt; rf = g.rf; ac = g.ac; id = g.id }
-  setUintr λ u. record u { uif = enabled }
+unfoldable pub checkFlagAccess : (size : Size) → Sem Unit
+checkFlagAccess size = do r ← regs; gpIf (Regs-ioplSensitive r && ! (r.cr4.vme && size == b16))
 
-unfoldable pub execUiret : Sem Unit
-execUiret = do
-  (rip, (rflags, rsp)) ← par (stackWord b64 0) (par (stackWord b64 8) (stackWord b64 16))
-  jump rip
-  when (Regs-shadowActive (← regs)) (popShadowReturn rip)
-  loadUserFlags rflags
-  setGpr Gpr.rsp rsp
+unfoldable pub setVirtualFlag : (on : Bool) → Sem Unit
+setVirtualFlag on = do
+  gpIf (on && (← regs).systemFlags.vip)
+  setSystemFlags λ f. record f { vif = on }
 
--- A receiver's descriptor. Bit 0 says that a notification is on its way and bit 1 suppresses
--- them. The upper half is the set of posted vectors. SDM 3A Table 9-1.
-abbrev pub Upid : Type 0
-Upid = Bits 128
+unfoldable pub restoreVirtualFlag : (keepsTf : Choice) (popped : SystemFlags) → Sem Unit
+restoreVirtualFlag keepsTf popped = do
+  when (Regs-ioplSensitive (← regs)) do
+    gpIf popped.tf
+    setVirtualFlag popped.ie
+    whenShownIf keepsTf (← startRegs).systemFlags.tf (setSystemFlags λ f. record f { tf = true })
 
-unfoldable pub Upid-valid : (d : Upid) → Bool
-Upid-valid d = Bits.slice d 2 14 == 0 # 14 && Bits.slice d 24 8 == 0 # 8
+-- A 16-bit task has no map (SDM 3A 10.6), but chips read one. Only Intel's obey what they read.
+unfoldable pub Vme-redirects : (vector : Bits 8) → Sem Bool
+Vme-redirects vector = do
+  task ← Tss.current
+  if task.size == Size16To32.b32 then Tss-redirects task vector else do
+    if (← shows narrowTaskMapFree)
+        then do maybe gp; pure false
+        else do quirkIf narrowTaskRedirects (← Tss-redirects task vector)
 
-unfoldable pub Upid-wantsNotification : (d : Upid) → Bool
-Upid-wantsNotification d = Bits.slice d 0 2 == 0 # 2
-
-unfoldable pub Upid-notificationVector : (d : Upid) → Bits 8
-Upid-notificationVector d = Bits.slice d 16 8
-
--- An invalid descriptor is left as it is.
-unfoldable pub Upid-post : (d : Upid) (vector : Nat) → Upid
-Upid-post d vector =
-    if Upid-valid d
-    then d ||| Bits.ofFlags 128 [ (0, Upid-wantsNotification d), (64 + vector, true) ]
-    else d
-
--- In xAPIC mode an ID has 8 bits, and FFH is a broadcast. SDM 2 SENDUIPI, 3A 13.6.2.1.
-unfoldable pub Upid-destination : (d : Upid) (x2Mode : Bool) → Bits 32
-Upid-destination d x2Mode =
-    if x2Mode then Bits.slice d 32 32
-    else if Bits.slice d 40 8 == 0xFF # 8 then Bits.allOnes 32
-    else Bits.zext 32 (Bits.slice d 40 8)
-
--- The notification is a command to the interrupt controller.
-unfoldable pub Upid-notify : (d : Upid) → Sem Unit
-Upid-notify d = do
-  a ← ask Req.readApic
-  ApicMsr.write ApicMsr.icr
-      (Upid-destination d a.x2Mode +++ Bits.zext 32 (Upid-notificationVector d))
-
--- Below level 3, the AC flag may let these accesses reach user pages. SDM 3A 4.2.
-unfoldable pub locateForSend : (la : Bits 64) (kind : AccessKind) → Sem Loc
-locateForSend la kind = do
+unfoldable pub Vme-takes : (vector : Bits 8) → Sem Bool
+Vme-takes vector = do
   r ← regs
-  let explicit =
-      if r.systemFlags.ac && ! Regs-inUserMode r then [ Privilege.supervisor true ] else []
-  locateLinear r la 16
-      (record {
-        kind = kind;
-        privilege = (← anyOf Privilege.implicit explicit);
-        width = Size32Up.b64;
-      })
-      gp
+  if Regs-inV86Mode r && r.cr4.vme then Vme-redirects vector else pure false
 
--- An entry of the target table. SDM 3A 9.8.
-abbrev pub Uitte : Type 0
-Uitte = Bits 128
+-- The program's vector table is at linear 0. Neither manual gives the privilege of the read.
+unfoldable pub Vme-entry : (vector : Bits 8) → Sem (Bits 32)
+Vme-entry vector = do
+  let ac = (← regs).systemFlags.ac
+  privilege ← if (← shows v86VectorReadFree) then anyOf user [ supervisor ac ] else pure implicit
+  load 32
+      (← lift (
+        Physical.locate (Bits.zext 64 (vector +++ 0 # 2)) 4
+          (record { kind = AccessKind.read; privilege = privilege; width = Size32Up.b32 })))
 
--- The valid bit is set, reserved bits are clear and the descriptor is aligned.
-unfoldable pub Uitte-valid : (e : Uitte) → Bool
-Uitte-valid e = Bits.slice e 0 8 == 1 # 8 && Bits.slice e 14 56 == 0 # 56
-
-unfoldable pub Uitte-vector : (e : Uitte) → Nat
-Uitte-vector e = Bits.field e 8 6
-
-unfoldable pub Uitte-upidAddress : (e : Uitte) → Bits 64
-Uitte-upidAddress e = Bits.lane e 64 1
-
-unfoldable pub execSenduipi : (notify : Upid → Sem Unit) (index : Bits 64) → Sem Unit
-execSenduipi notify index = do
-  let u = (← regs).uintr
-  udIf (! Uintr.maySend u)
-  gpIf (Bits.ult (Bits.zext 64 u.uittSize) index)
-  loc ← locateForSend ((u.uittAddr &&& ~~~ 15 # 64) + (index <<< 4)) AccessKind.read
-  entry ← loadAs Atomicity.bytewise 128 loc
-  gpIf (! Uitte-valid entry)
-  receiver ← locateForSend (Uitte-upidAddress entry) AccessKind.write
-  old ← implicitRmw receiver λ x. Upid-post x (Uitte-vector entry)
-  gpIf (! Upid-valid old)
-  when (Upid-wantsNotification old) (notify old)
-
-unfoldable pub run : (i : UintrInstr) → Sem Unit
-run i = do
+-- Stay in the program and enter the handler that its vector table names.
+unfoldable pub Vme-deliver : (vector : Bits 8) → Sem Unit
+Vme-deliver vector = do
   r ← regs
-  udIf (! r.cr4.uintr)
-  elim i [
-    | clui ↦ setUintr λ u. record u { uif = false }
-    | stui ↦ setUintr λ u. record u { uif = true }
-    | testui ↦ setOnlyFlag Flag.cf r.uintr.uif
-    | uiret ↦ execUiret
-    | senduipi index ↦ execSenduipi Upid-notify (Table.get r.gpr index)
-  ]
+  notifyHost (GuestNotice.delivering (Interrupt.software SoftwareKind.interrupt vector) r.rip)
+  frame ← Delivery-savedFrame (Interrupt.software SoftwareKind.interrupt vector) r.cs.selector
+  Delivery-enter8086 (record frame { rflags = Regs-pushfImage r }) (Vme-entry vector)
+  setSystemFlags λ f. record f {
+    tf = false;
+    ie = f.ie && Regs-ioplSensitive r;
+    vif = f.vif && ! Regs-ioplSensitive r;
+  }
+  notifyHost GuestNotice.delivered
+
+-- SDM 2A IRET checks the offset and APM 3 IRET cuts it.
+unfoldable pub virtualTarget : Sem (Regs → Regs)
+virtualTarget = do
+  v ← stackWord b32 0
+  gpIf (← showsIf wideV86TargetRefused (v >>> 16 != 0 # 64))
+  pure λ r. record r { rip = v &&& 0xFFFF # 64 }
+
+unfoldable pub virtualSegment : (seg : Seg) (slot : Nat) → Sem (Regs → Regs)
+virtualSegment seg slot = do
+  s ←
+      if (← quirkIf v86SegmentsWide (4 <ᵇ slot))
+      then do pure (Selector-ofBits (Bits.zext 16 (← stackWord b32 (4 * slot))))
+      else stackSelector b32 (4 * slot)
+  pure λ r. Regs.setSegment r seg (Segment.v86 s)
+
+-- The frame of IRET continues with ESP and five selectors. SDM 2A IRET loads the `flags` before
+-- it reads them, and APM 3 IRET after. Only the SDM refuses user CET.
+unfoldable pub iretToV86 : (flags : SystemFlags) → Sem Unit
+iretToV86 flags = do
+  old ← regs
+  let allowed = do
+    when (Regs-userCetEnabled old) (if (← quirk narrowCetDiffers) then maybe gp else gp)
+  let stack : Sem (Regs → Regs) = do
+    v ← stackWord b32 12
+    pure λ r. record r { gpr = Table.set r.gpr Gpr.rsp v }
+  let segments : List (Seg × Nat) = [ (ss, 4), (es, 5), (ds, 6), (fs, 7), (gs, 8) ]
+  let reader = if (← anyBool) then record old { systemFlags = record flags { vm = false } } else old
+  let frame = allInTurn frameFaultsReorder (
+      [ virtualSegment cs 1, virtualTarget ]
+      ++ List.map (withRegs reader) (stack ∷ List.map (λ x. virtualSegment x.0 x.1) segments))
+  Sem.forM modifyRegs (← par allowed frame).1
+  raiseIf (Regs-shadowActive old && Bits.toNat old.ssp % 8 != 0)
+      (Exception.controlProtection ControlFault.farReturn)
+  when (Regs-shadowActive old) (freeToken old old.ssp)
+  modifyRegs λ r. record r { cpl = ring3 }

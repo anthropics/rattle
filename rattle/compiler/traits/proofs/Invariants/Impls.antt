@@ -2,30 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Impls {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Knowable {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.given {𝓁} as goal
+from Rattle.types.specs.Table use Has
 
-abbrev pub impls-any_implements : goal.impls-any_implements-given {0}
-impls-any_implements = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
+abbrev pub knowable-impl-Solver-a-is_boxed : goal.knowable-impl-Solver-a-is_boxed-given {0}
+knowable-impl-Solver-a-is_boxed = record {
+  loop-inference = λ now. Has now.inference.now.table now.ty;
 }
 
-abbrev pub impls-impl-Impls-leads_to : goal.impls-impl-Impls-leads_to-given {0}
-impls-impl-Impls-leads_to = record {
-  loop-seen = λ now. Unit;
-  loop-needed =
-      λ now. loops.Counted now.needed-iterator-initial now.needed-iterator λ needed-index. Unit;
+abbrev pub knowable-impl-Solver-a-is_knowable : goal.knowable-impl-Solver-a-is_knowable-given {0}
+knowable-impl-Solver-a-is_knowable = record {
+  loop-argument = λ now.
+      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
 }
 
-abbrev pub impls-of_trait : goal.impls-of_trait-given {0}
-impls-of_trait = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
+abbrev pub knowable-impl-Solver-a-is_own_type : goal.knowable-impl-Solver-a-is_own_type-given {0}
+knowable-impl-Solver-a-is_own_type = record {
+  loop-inference = λ now. Has now.inference.now.table now.ty;
 }
 
-abbrev pub impls-push_entries : goal.impls-push_entries-given {0}
-impls-push_entries = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
+abbrev pub knowable-impl-Solver-a-lists_own_trait :
+    goal.knowable-impl-Solver-a-lists_own_trait-given {0}
+knowable-impl-Solver-a-lists_own_trait = record {
+  loop-bound =
+      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
+}
+
+abbrev pub knowable-impl-Solver-a-may_be_later_type :
+    goal.knowable-impl-Solver-a-may_be_later_type-given {0}
+knowable-impl-Solver-a-may_be_later_type = record {
+  loop-inference = λ now. Has now.inference.now.table now.ty;
 }

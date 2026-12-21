@@ -1,10 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropped text: the boundary that was once stated after `@`. The form was taken away: this text shows that it is still gone.
--- WATCH: q
+-- An ill-typed argument of a recursive call that stands before the matched argument. It is kept in the term.
+-- WATCH: r
 
-abbrev p : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ zero ]
-p = λ i. zero
-abbrev q : 𝕀 → ℕ
-q i = p @ i (zero, suc zero)
+abbrev r : ℕ → ℕ → ℕ
+r y zero = y
+r y (suc m) = r (ign bt y) m

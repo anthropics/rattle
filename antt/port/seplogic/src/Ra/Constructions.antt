@@ -1,12 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Constructions — structural constructions on resource algebras (Gratzer–Møller–Birkedal §4.2, Lemmas 13–14)
-mod Defs
-pub mod Opt
-pub mod Prod
-pub mod Sum
-pub use seplogic.Ra.Constructions.Defs.Emb
-pub from seplogic.Ra.Constructions.Defs.Emb use Emb
-pub use seplogic.Ra.Constructions.Defs.UEmb
-pub from seplogic.Ra.Constructions.Defs.UEmb use UEmb
+-- seplogic.Ra.Constructions.Defs
+-- A module cannot pass on a type that is spelled like its own child, so `Emb` and `UEmb` stand one step down.
+pub mod Emb
+pub mod UEmb

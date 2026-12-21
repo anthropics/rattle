@@ -1,193 +1,262 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which thread locals a function needs alive: those that it passes to `replace` or `lend`, and those that
-//! the items which it names need, or else those that its `total_if` names. This isn't trusted, since a list
-//! that is too short has no proof.
+//! The terms that have others of their kind inside them.
+//!
+//! A `draft_*` function builds the top of such a term, and leaves the terms inside it as [`Wanted`]. If it
+//! changes the [`Surroundings`] or picks arguments, an [`After`] undoes that once its draft is written. Such
+//! a draft can't be a part of a larger one, since the parts written before it would see the change.
 
-use crate::data::stages::{has_destructor, is_staged};
-use crate::names::part_name;
-use crate::opaque::opaque_type_of;
-use crate::{Located, Summaries, Summary};
-use base::ItemId;
-use std::collections::BTreeMap;
-use types::{ClosedItems, FullName, KindRef};
+ghost { from Rattle.statements.specs.Subjects use BacksSlot };
 
-/// The items that each function or impl names in MIR. An impl names its methods.
-pub type Mentions = BTreeMap<ItemId, Vec<ItemId>>;
+use crate::Error;
+use crate::names::{Library, logic};
+use crate::scope::{Arguments, Scope, Slot, Value};
+use crate::terms::shared::View;
+use crate::terms::{Selection, Surroundings, Terms};
+use crate::traits::unconditional::Forwarded;
+use antt::Term;
+use drafts::Part;
+use std::sync::Arc;
+use types::ItemRef;
 
-/// It gives a list for each function that needs any, of those that are linked or in `mentions`. An impl passes on
-/// what it names, and so does a function with no summary yet.
-pub(crate) fn infer(
-    items: ClosedItems<'_>,
-    all: &[Located<'_>],
-    mentions: &Mentions,
-    summaries: &Summaries,
-) -> BTreeMap<ItemId, Vec<FullName>> {
-    let replace = ItemId::root("os").child("thread_local").child("replace");
-    let lend = ItemId::root("os").child("thread_local").child("lend");
-    let (mut namers, mut pending) = (BTreeMap::new(), needed_by_linked(all, summaries));
-    for (id, named) in mentions {
-        if let Some(summary) = summaries.find(*id)
-            && summary.states_alive()
-            && let Some(function) = items.find(*id)
-        {
-            let stated = stated_by(items, function.path().first(), summary);
-            let is_spelled_out = !stated.is_empty() || summary.ends_if("AreAlive []");
-            for local in stated {
-                pending.push((*id, local));
-            }
-            if is_spelled_out {
-                continue;
-            }
-        }
+pub(crate) type Draft<'a> = drafts::Draft<Wanted<'a>, After<'a>, Error>;
 
-        let is_accessor = named.contains(&replace) || named.contains(&lend);
-        if is_accessor {
-            for local in named.iter().filter_map(|it| items.find(*it)) {
-                if has_destructor(local) {
-                    pending.push((*id, local.path().clone()));
-                }
-            }
-        }
-
-        let passes_on = is_impl(items, *id)
-            || summaries.find(*id).is_none_or(|it| it.has_total_calls());
-        if passes_on && !runs_no_code(items, *id) {
-            for other in named {
-                // An accessor names the value's `Drop` for the destructor, and doesn't call it.
-                if is_accessor && is_impl(items, *other) {
-                    continue;
-                }
-                namers.entry(*other).or_insert(Vec::new()).push(*id);
-                if !mentions.contains_key(other) {
-                    for local in summaries.needed_by(items, *other) {
-                        pending.push((*id, local.clone()));
-                    }
-                }
-            }
-        }
-    }
-
-    let mut needed = BTreeMap::new();
-    while let Some((id, local)) = pending.pop() {
-        let known: &mut Vec<FullName> = needed.entry(id).or_insert(Vec::new());
-        if known.contains(&local) {
-            continue;
-        }
-        known.push(local.clone());
-        if let Some(all) = namers.get(&id) {
-            for namer in all {
-                pending.push((*namer, local.clone()));
-            }
-        }
-    }
-
-    let mut highest = BTreeMap::new();
-    for (id, locals) in &needed {
-        if !is_impl(items, *id) {
-            highest.insert(*id, highest_of(summaries, locals));
-        }
-    }
-    highest
+#[derive(Drop)]
+pub enum Wanted<'a> {
+    ValueType(Value<'a>, Option<&'a str>),
+    Source(Value<'a>),
+    /// One under a λ for the lifetimes that a function type or a bound binds.
+    SourceUnderRegions(Value<'a>),
+    Concrete(Value<'a>),
+    Erasure(Value<'a>),
+    /// The same for the stand-ins of a family's arguments.
+    ErasureOfStandIns(Vec<Value<'a>>),
+    Members(Value<'a>),
+    ExactMembers(Value<'a>),
+    Dropping(Value<'a>),
+    Dropped(Value<'a>),
+    Unconditional(Forwarded<'a>),
+    Argument(Argument<'a>),
+    ArgumentUnderRegions(Argument<'a>),
 }
 
-/// A linked function needs the linked types of its module and what its `total_if` names, whatever its body
-/// comes to be.
-fn needed_by_linked(all: &[Located<'_>], summaries: &Summaries) -> Vec<(ItemId, FullName)> {
-    let (mut linked, mut needed) = (Vec::new(), Vec::new());
-    for it in all {
-        if it.item.get().is_linked() {
-            linked.push(it.item);
+/// One of an instance's slots.
+#[derive(Drop)]
+pub struct Argument<'a> {
+    pub(crate) instance: Arc<Instance<'a>>,
+    pub(crate) slot: Slot,
+    ghost is_its_slot: { BacksSlot instance.scope.slots slot },
+}
+
+#[derive(Drop)]
+pub enum After<'a> {
+    Restore(Surroundings),
+    EndPicking,
+    /// If an impl's law can't be cited, uses that of the witness that it forwards to.
+    OrForwarded(Forwarded<'a>),
+    /// Gives a `dyn`'s hidden type, unless what was written failed.
+    Hidden { is_seen: bool },
+    /// Gives the rule that promises nothing, unless what was written failed.
+    NoRule { parameters: usize },
+    /// Names what was written, for its other uses.
+    Keep(View, Value<'a>),
+}
+
+/// Another item's scope, at these arguments.
+#[derive(Drop)]
+pub struct Instance<'a> {
+    pub(crate) scope: Arc<Scope<'a>>,
+    pub(crate) at: Arguments<'a>,
+    pub(crate) selection: Selection,
+}
+
+impl<'a> Instance<'a> {
+    pub(crate) fn new(
+        item: ItemRef<'a>,
+        at: &Arguments<'a>,
+        selection: Selection,
+    ) -> Result<Arc<Self>, Error> {
+        Ok(Arc::new(Instance {
+            scope: Arc::new(Scope::new(item)?),
+            at: at.clone(),
+            selection,
+        }))
+    }
+}
+
+impl<'a> Terms<'a> {
+    pub(crate) fn write(&mut self, whole: Draft<'a>) -> Result<Term, Error> {
+        if self.shares_parts {
+            self.write_sharing(whole)
+        } else {
+            drafts::write(self, whole)
         }
     }
-    for function in &linked {
-        for ty in &linked {
-            if let (KindRef::Function(_), KindRef::Type(_)) = (function.kind(), ty.kind())
-                && module_of(function.path()) == module_of(ty.path())
-            {
-                needed.push((function.id(), ty.path().clone()));
+
+    /// Like `Instance::new`, but it works out each item's scope once. A body has its own copy of some items, under the
+    /// same ids.
+    pub(crate) fn instance(
+        &mut self,
+        item: ItemRef<'a>,
+        at: &Arguments<'a>,
+        selection: Selection,
+    ) -> Result<Arc<Instance<'a>>, Error> {
+        let scope = match self.scopes.get(&item.id()) {
+            Some(known) if known.item().get().is_same(item.get()) => known.clone(),
+            _ => {
+                let new = Arc::new(Scope::new(item)?);
+                self.scopes.insert(item.id(), new.clone());
+                new
+            }
+        };
+        Ok(Arc::new(Instance {
+            scope,
+            at: at.clone(),
+            selection,
+        }))
+    }
+
+    /// The antt type of a type's values.
+    pub fn value_type(&mut self, ty: &Value<'a>) -> Result<Term, Error> {
+        self.write(value_type(ty))
+    }
+
+    /// The same, for a term in the `Values` library of the crate `early`, which precedes its contracts.
+    pub(crate) fn value_type_in(
+        &mut self,
+        ty: &Value<'a>,
+        early: Option<&'a str>,
+    ) -> Result<Term, Error> {
+        self.write(value_type_in(ty, early))
+    }
+
+    /// A reference that owns its value counts as the value.
+    pub fn source(&mut self, ty: &Value<'a>) -> Result<Term, Error> {
+        self.write(source(ty))
+    }
+
+    /// What MIR passes for a type, a constant or a witness.
+    pub fn concrete(&mut self, value: &Value<'a>) -> Result<Term, Error> {
+        self.write(concrete(value))
+    }
+
+    /// The list of what MIR passes, which leaves out markers.
+    pub fn generic_args(&mut self, arguments: &Arguments<'a>) -> Result<Term, Error> {
+        let passed = self.draft_generic_args(arguments);
+        self.write(passed)
+    }
+
+    /// A path from what MIR has for a value, to the same at `'static`.
+    pub fn erasure(&mut self, value: &Value<'a>) -> Result<Term, Error> {
+        self.write(erasure(value))
+    }
+
+    /// A witness's record of members.
+    pub fn members(&mut self, witness: &Value<'a>) -> Result<Term, Error> {
+        self.write(members(witness))
+    }
+
+    /// What to pass for the selected slots of another item.
+    pub fn instantiate(
+        &mut self,
+        item: ItemRef<'a>,
+        at: &Arguments<'a>,
+        selection: Selection,
+    ) -> Result<Vec<(String, Term)>, Error> {
+        let (instance, mut passed) = (self.instance(item, at, selection)?, Vec::new());
+        for slot in instance.scope.slots() {
+            if selection.has(slot.sort) {
+                passed.push((slot.name.clone(), self.write(argument(&instance, slot))?));
             }
         }
-        if let Some(summary) = summaries.find(function.id())
-            && summary.states_alive()
-        {
-            for local in stated_by(function.items(), function.path().first(), summary) {
-                needed.push((function.id(), local));
-            }
-        }
+        Ok(passed)
     }
-    needed
+
+    /// A definition of another item, applied to its selected slots.
+    pub fn cite(
+        &mut self,
+        library: Library,
+        item: ItemRef<'a>,
+        part: &str,
+        at: &Arguments<'a>,
+        selection: Selection,
+    ) -> Result<Term, Error> {
+        let cited = self.draft_cite(library, item, part, at, selection)?;
+        self.write(cited)
+    }
+
+    /// A definition of a witness's trait, applied to the plain slots before the trait's own members.
+    pub fn cite_trait(&mut self, witness: &Value<'a>, part: &str) -> Result<Term, Error> {
+        let cited = self.draft_cite_trait(witness, part)?;
+        self.write(cited)
+    }
 }
 
-fn module_of(path: &FullName) -> Option<&str> {
-    path.as_str().strip_suffix(path.last())
+pub(crate) fn draft<'a, P: Part<Wanted<'a>, After<'a>, Error>>(part: P) -> Draft<'a> {
+    part.draft()
 }
 
-/// Those whose stage it names, as `types.NAME-stage` or `specs.NAME-stage`.
-fn stated_by(items: ClosedItems<'_>, krate: &str, summary: &Summary) -> Vec<FullName> {
-    let mut stated = Vec::new();
-    for item in items.get().all() {
-        if item.stage() > 0 && items.find(item.id()).is_some_and(|it| is_staged(it)) {
-            let stage = part_name(item.path(), "stage");
-            if item.path().first() == krate && summary.ends_if(&format!("types.{stage}"))
-                || summary.ends_if(&format!("specs.{stage}"))
-            {
-                stated.push(item.path().clone());
-            }
-        }
+pub(crate) fn draft_list<W: Drop, A: Drop>(
+    items: Vec<drafts::Draft<W, A, Error>>,
+) -> drafts::Draft<W, A, Error> {
+    let mut list = logic("nil").draft();
+    for item in items.into_iter().rev() {
+        list = logic("cons").draft().apply(item).apply(list);
     }
-    stated
+    list
 }
 
-fn is_impl(items: ClosedItems<'_>, id: ItemId) -> bool {
-    matches!(items.find(id), Some(item) if matches!(item.kind(), KindRef::Impl(_)))
+// These only ask for a term.
+
+pub(crate) fn value_type<'a>(ty: &Value<'a>) -> Draft<'a> {
+    value_type_in(ty, None)
 }
 
-/// Whether it only makes a future or takes its result. Its MIR still names what the `async fn`'s body does.
-pub fn runs_no_code(items: ClosedItems<'_>, id: ItemId) -> bool {
-    if let Some(item) = items.find(id)
-        && let KindRef::Function(function) = item.kind()
-    {
-        let is_of_future = opaque_type_of(item).is_some();
-        return function.get().is_async() || is_of_future && item.name() == "finish";
-    }
-    false
+pub(crate) fn value_type_in<'a>(ty: &Value<'a>, early: Option<&'a str>) -> Draft<'a> {
+    Draft::Wanted(Wanted::ValueType(ty.clone(), early))
 }
 
-/// Those that these declare that they use, directly or not.
-pub fn used_below(summaries: &Summaries, locals: &[FullName]) -> Vec<FullName> {
-    let (mut lower, mut next) = (Vec::new(), 0usize);
-    for local in locals {
-        add_new(summaries.used_by(local.id()), &mut lower);
+pub(crate) fn value_types<'a>(types: &[Value<'a>], early: Option<&'a str>) -> Vec<Draft<'a>> {
+    let mut all = Vec::new();
+    for ty in types {
+        all.push(value_type_in(ty, early));
     }
-    while let Some(id) = lower.get(next).map(|it| it.id()) {
-        add_new(summaries.used_by(id), &mut lower);
-        next = next.saturating_add(1);
-    }
-    lower
+    all
 }
 
-/// Leaves out those that another one uses, and sorts the rest.
-fn highest_of(summaries: &Summaries, locals: &[FullName]) -> Vec<FullName> {
-    let (lower, mut highest) = (used_below(summaries, locals), BTreeMap::new());
-    for local in locals {
-        if !lower.contains(local) {
-            highest.insert(local.id(), local.clone());
-        }
-    }
-
-    let mut sorted = Vec::new();
-    for local in highest.values() {
-        sorted.push(local.clone());
-    }
-    sorted
+pub(crate) fn source<'a>(ty: &Value<'a>) -> Draft<'a> {
+    Draft::Wanted(Wanted::Source(ty.clone()))
 }
 
-fn add_new(locals: &[FullName], all: &mut Vec<FullName>) {
-    for local in locals {
-        if !all.contains(local) {
-            all.push(local.clone());
-        }
-    }
+pub(crate) fn concrete<'a>(value: &Value<'a>) -> Draft<'a> {
+    Draft::Wanted(Wanted::Concrete(value.clone()))
+}
+
+pub(crate) fn erasure<'a>(value: &Value<'a>) -> Draft<'a> {
+    Draft::Wanted(Wanted::Erasure(value.clone()))
+}
+
+pub(crate) fn members<'a>(witness: &Value<'a>) -> Draft<'a> {
+    Draft::Wanted(Wanted::Members(witness.clone()))
+}
+
+/// Like `argument`, under a λ for the lifetimes that a bound binds.
+pub(crate) fn argument_under_regions<'a>(instance: &Arc<Instance<'a>>, slot: &Slot) -> Draft<'a>
+    requires { BacksSlot instance.now.scope.slots slot.now }
+{
+    Draft::Wanted(Wanted::ArgumentUnderRegions(Argument {
+        instance: instance.clone(),
+        slot: slot.clone(),
+    }))
+}
+
+/// What to pass for one slot of another item.
+pub(crate) fn argument<'a>(instance: &Arc<Instance<'a>>, slot: &Slot) -> Draft<'a>
+    requires { BacksSlot instance.now.scope.slots slot.now }
+{
+    Draft::Wanted(Wanted::Argument(Argument {
+        instance: instance.clone(),
+        slot: slot.clone(),
+    }))
 }

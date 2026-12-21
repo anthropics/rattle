@@ -1,505 +1,581 @@
--- Copyright (c) 2022 Moritz Doll. All rights reserved.
+-- Copyright (c) 2023 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Doll, Kalle Kytölä
+-- Authors: Sébastien Gouëzel, Filippo A. E. Nuccio
 -- Modified by Anthropic, 2026-12-13
 --
--- # Polar set
+-- # Spaces with separating dual
 --
--- In this file we define the polar set. There are different notions of the polar, we will define
--- the *absolute polar*. The advantage over the real polar is that we can define the absolute polar
--- for any bilinear form `B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜`, where `𝕜` is a normed commutative ring and `E`
--- and `F` are modules over `𝕜`.
+-- We introduce a class `SeparatingDual R V`, registering that the points of the topological
+-- module `V` over `R` can be separated by continuous linear forms.
 --
--- ## Main definitions
+-- This property is satisfied for normed spaces over `ℝ` or `ℂ` (by the analytic Hahn-Banach
+-- theorem) and for locally convex topological spaces over `ℝ` (by the geometric Hahn-Banach
+-- theorem).
 --
--- * `LinearMap.polar`: The polar of a bilinear form `B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜`.
+-- We show in `SeparatingDual.exists_ne-zero` that given any non-zero vector in an `R`-module `V`
+-- satisfying `SeparatingDual R V`, there exists a continuous linear functional whose value on `v`
+-- is non-zero.
 --
--- ## Main statements
+-- As a consequence of the existence of `SeparatingDual.exists_ne-zero`, a generalization of
+-- Hahn-Banach beyond the normed setting, we show that if `V` and `W` are nontrivial topological
+-- vector spaces over a topological field `R` that acts continuously on `W`, and if
+-- `SeparatingDual R V`, there are nontrivial continuous `R`-linear operators between `V` and `W`.
+-- This is recorded in `SeparatingDual.nontrivial_continuous_linear_map_id`.
 --
--- * `LinearMap.polar-eq-i_inter`: The polar as an intersection.
--- * `LinearMap.subset_bipolar`: The polar is a subset of the bipolar.
--- * `LinearMap.polar-IsClosed`: The polar is closed in the weak topology induced by
---   `LinearMap.flip B`.
---
--- ## References
---
--- * [H. H. Schaefer, *Topological Vector Spaces*][schaefer1966]
---
--- ## Tags
---
--- polar
+-- Under the assumption `SeparatingDual R V`, we show in
+-- `SeparatingDual.exists_ContinuousLinearEquiv_apply_eq` that the group of continuous linear
+-- equivalences acts transitively on the set of nonzero vectors.
 
+use mathlib.Algebra.Algebra.RestrictScalars.IsScalarTower
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-set_like
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.Central.Basic use Algebra-IsCentral-self
+from mathlib.Algebra.Group.IsApply use mul_apply_eq-comp, one_apply_eq_self, smul_apply
+use mathlib.Algebra.Group.Monoid.AddZero
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.LocallyConvex as Up
-use mathlib.Analysis.Normed.Field.Basic.NormedField
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.LocallyConvex.Separation use geometric_hahn_banach_point-point
+use mathlib.Analysis.LocallyConvex.Separation.RcLike
+use mathlib.Analysis.LocallyConvex.WithSeminorms.NormedSpace
+use mathlib.Analysis.Normed.Ring.Basic.NormedCommRing
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.GroupTheory.GroupAction.SubMulAction use
-    SMulMemClass, SubMulAction, SubMulAction-coded, SubMulAction-set_like,
-    SubMulAction-set_like-coe, SubMulAction-smul_mem_class
-use mathlib.GroupTheory.GroupAction.SubMulAction.SMulMemClass
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+from mathlib.GroupTheory.GroupAction.Hom use map-smulₛₗ
 from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complete_lattices, continuous_linear_maps, fields, metric_spaces, order_duals,
-    ordered_rings, real_field, sets, topological_rings
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.ConditionallyCompleteLattice.Basic.CompleteLattice
-use mathlib.Order.Defs.Lattice.Lattice
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-use mathlib.Order.Monotone.Defs.Antitone
+    algebras, basics, complete_lattices, domains, fields, inner_product_spaces, linear_maps,
+    monoid_homs, sets
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.Logic.Function.Basic.Surjective
+use mathlib.Logic.Pairwise.Pairwise
 from mathlib.Prelude.Algebra use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class,
-    AddZero-to_zero, Algebra-id, CommMonoid-to_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, Field-to_comm_ring, InvOneClass-to_inv, LinearMap-add_comm_group,
-    Module, MulZeroClass-to_mul, NonUnitalNonAssocRing-to_add_comm_group, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid, Submodule,
-    Submodule-inf_set, Submodule-set_like, Submodule-set_like-coe, le-div_iff₀, map-zero,
-    mul-inv_cancel_left₀, mul-le-mul, mul-one, one-div, zero-le-one, zero-le-oneᵖ, ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add,
+    AddMonoid-to_zero, AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero, Algebra, Algebra-id,
+    Algebra-to_smul, CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring,
+    CommSemiring-to_comm_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    InvOneClass-to_inv, IsScalarTower, Module, Monoid-to_mul_action, NegZeroClass-to_zero,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_add_comm_group, SMulCommClass,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid, Units-has_inv, Units-has_one, add-smul, add-sub_cancel,
+    add-zero, algebra_map, algebra_map_smul, inv-eq-zeroᵖ, inv-mul_cancel₀, map-add, map-sub,
+    map-zero, mul-one, one-mul, one-ne-zeroᵖ, one-smul, smul-add, smul-eq-mul, smul-smul, smul-zero,
+    smul_comm_class_of_is_scalar_tower, sub-eq-zero, sub-ne-zero, sub-ne-zero_of_ne, zero-add,
+    zero-smul, ◌ˣ, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_pseudo_metric_space,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup-to_normed_add_group,
-    NormedAddGroup-to_norm, NormedCommRing, NormedCommRing-to_comm_ring,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_field, NormedField-to_norm,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-div_inv_monoid,
-    Real-field, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedCommRing,
-    SeminormedCommRing-to_comm_ring, SeminormedCommRing-to_non_unital_seminormed_comm_ring,
-    dist-zero_right, norm-inv, norm-le-zero_iff, norm-mul, norm-pos_iff, norm-zero, norm_nonneg, ℝ,
-    𝟘ℝ, ‖◌‖
+    DenselyNormedField-to_normed_field, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
+    NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedField, NormedField-to_field,
+    NormedSpace, RcLike, Real-normed_field, Real-partial_order, Real-preorder,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded', ap, dec, enc, iff_by, in_and, in_eq, in_true, obtain, out_eq, out_false,
-    refl, subst, subst⁻¹, suppose_not, sym, Π_congr, ⇑, ⇓, ∀ᵖ, ∅, ⊤ᵖ, 𝟘, 𝟙, ◌*◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, ap, by_em, by_prf, dec, enc, eq_self, fun_ext, in_all, in_and, in_eq,
+    in_ex, is_false, logic, logicᵖ, obtain, of_false, of_true, or_elim, out_eq, recode, refl, subst,
+    suppose_not, sym, witness₂, ¬_imp_comm, Π_congr, Ω, ↔-false, ∀ᵖ, ∃, ∃_imp, ∃ᵖ, ⊤ᵖ, 𝟘, 𝟙, -◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Antitone, ChainCompletePartialOrder-to_partial_order, OrderDual-semilattice_sup, Set,
-    Set-Unwrap-cast, Set-wrap-cast, SetLike, i_inf, i_sup, le_antisymm,
-    le_of_forall_gt_imp_ge_of_dense, le_of_lt, ne_of_gt, not-lt, set_of, ⋂∈, ⨅∈, ⋂₀◌, ⋂◌, ⋃◌, ◌''◌,
-    ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⟦◌⟧ˢ⟨◌⟩, ⨅◌, ｛◌｝ˢ
+    BoundedOrder-to_order_bot, ConditionallyCompletePartialOrderSup-to_partial_order, Injective,
+    Nontrivial, Nontrivial-mere, OrderBot-to_bot, Set, Surjective, exists_ne, imp_congr,
+    implies_congr_ctx, implies_true, lt_self_iff_false, ne-or-eq, ne_of_gt, not-false-eq-true,
+    not-not, not-true-eq-false, not_exists, ⊥ₒ, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    ContinuousAdd, IsClosed, IsSemitopologicalSemiring-to_continuous_add, StrongDual,
-    TopologicalSpace, closed_ball, dist, separately_continuous_mul_of_continuous_mul,
-    top_dual_pairing
+    ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
+    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-algebra, ContinuousLinearMap-coded,
+    ContinuousLinearMap-continuous_semilinear_map_class, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-is_mul_apply_eq_comp, ContinuousLinearMap-is_one_apply,
+    ContinuousLinearMap-is_smul_apply, ContinuousLinearMap-semiring, ContinuousLinearMap-zero,
+    ContinuousSemilinearMapClass-to_semilinear_map_class,
+    IsSemitopologicalRing-to_is_topological_add_group, IsTopologicalAddGroup, IsTopologicalRing,
+    Prod-topological_space, Real-pseudo_metric_space, StrongDual, T1Space, T2Space,
+    TopologicalSpace, continuous-add, continuous-const-mul, separated_by_Continuous, ◌→L⟨◌⟩◌
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+from mathlib.Topology.Algebra.Algebra.Equiv use
+    ContinuousAlgEquiv-coded, ContinuousAlgEquiv-equiv_like-coe
+use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
 use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-from mathlib.Topology.Algebra.Module.Spaces.WeakBilin use
-    WeakBilin, WeakBilin-coded, WeakBilin-topological_space, WeakBilin-unwrap-cast
-use mathlib.Topology.Algebra.Module.Spaces.WeakBilin.WeakBilin
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+    ContinuousLinearEquiv-equiv_like-coe, ContinuousLinearEquiv-has_smul, ◌≃L⟨◌⟩◌
+from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-topological_space
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+use mathlib.Topology.Separation.Basic.T1Space
+use mathlib.Topology.Separation.Hausdorff.T2Space
 use std.Logic.Iff
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use bi_inter
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
 
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      map-smul, semilinear_map_class, smul_apply
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot, mem-ker
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip_apply
-  pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap use
-      SeparatingLeft, SeparatingRight, flip-SeparatingRight
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
+pub mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use mem-bot, mem-top
+  pub from mathlib.Algebra.Central.Defs.Algebra use IsCentral
 
-  pub mod SeparatingLeft where
-    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.SeparatingLeft use
-        iff_ker-eq-bot
+  pub mod IsCentral where
+    pub from mathlib.Algebra.Central.Basic.Algebra.IsCentral use center-eq-bot
+    pub from mathlib.Algebra.Central.Defs.Algebra.IsCentral use mk
 
-  pub mod SeparatingRight where
-    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.SeparatingRight use «unfold»
+mod Continuous where
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.Topology.Continuous.Continuous use comp', const, id'
 
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use mem-closed_ball
-  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+pub mod ContinuousLinearEquiv where
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      eq_symm_apply, ext_iff, map-smul, map-zero, smul_apply, symm, symm_apply_apply,
+      symm_smul_apply
+  pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearEquiv use
+      conj_continuous_alg_equiv, conj_continuous_alg_equiv_apply_apply
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      to_continuous_linear_map
 
-mod OrderDual where
-  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
-  pub from mathlib.Order.Lattice.OrderDual use semilattice_sup
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+mod Injective where
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
+  pub from mathlib.Core.Data.Function.Injective use comp
+
+mod IsOpen where
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
+
+mod IsUnit where
+  pub from mathlib.Algebra.GroupWithZero.Action.Units.IsUnit use smul-eq-zero
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext_iff
+  pub from mathlib.LinearAlgebra.Dual.Lemmas.LinearMap use
+      dual_map-Surjective_iff, flip-Surjective_iff₁
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lcompₛₗ, llcomp, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.LinearMap use dual_map
+
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+
+mod Module where
+  pub from mathlib.Algebra.Algebra.RestrictScalars.Module use restrict_scalars
+
+  pub mod Dual where
+    unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.Module.Dual use transpose
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  pub from mathlib.Data.Set.BooleanAlgebra.Set use complete_atomic_boolean_algebra
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded, ext
-  pub from mathlib.Data.Set.Insert.Set use
-      eq-singleton_iff_unique_mem, mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-image
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, univ
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use center, mem-center_iff
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use center-eq-top
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use mul-inv
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Root where
+  pub from mathlib.Algebra.Group.IsApply use smul_apply
+  pub from mathlib.Prelude.Base use mere
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use coe-i_inf
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+-- When `E` is a topological module over a topological ring `R`, the class `SeparatingDual R E`
+-- registers that continuous linear forms on `E` separate points of `E`.
+pub record SeparatingDual {ℓ κ} (R : Type ℓ) (V : Type κ) ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+    ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄ : Type κ where
+  -- Any nonzero vector can be mapped by a continuous linear map to a nonzero scalar.
+  pub exists_ne_zero'' : (x : V) → x ≢ 𝟘 → El (∃ᵖ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ᵖ 𝟘)
 
-pub mod LinearMap where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    -- The (absolute) polar of `s : Set E` is given by the set of all `y : F` such that
-    -- `‖ B x y ‖ ≤ 𝟙` for all `x ∈ s`.
-    unfoldable pub polar {κ μ} :
-        {E : Type κ} {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : NormedCommRing 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ (B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜)
-        (s : Set E)
-        → Set F
-    polar {E} B s = set_of λ y. ∀ᵖ λ (x : E). x ∈ᵖ s →ᵖ ‖ ⟦ B ⟧₂ x y ‖ ≤ᵖ 𝟙
+abbrev pub SeparatingDualᵖ {ℓ κ} :
+    (R : Type ℓ) (V : Type κ) ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
+    ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+    → Ω
+SeparatingDualᵖ R V = ⟪ SeparatingDual R V ⟫
 
-    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : NormedCommRing 𝕜⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-        (B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜) where
-      pub polar-mem_iff :
-          (s : Set E) (y : F) → y ∈ polar B s ↔ ((x : E) → x ∈ s → ‖ ⟦ B ⟧₂ x y ‖ ≤ 𝟙)
-      unfolding polar Set Set.Unwrapᵖ ◌∈ᵖ◌
-      polar-mem_iff s y = (λ h x hx. (h ⬝ x) ⬝ hx, λ h. in_all₂ λ x hx. h x hx)
+pub mod SeparatingDual where
+  mod _ {ℓ κ} {R : Type ℓ} {V : Type κ} ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄ where
+    instance abbrev pub encodes : Enc (SeparatingDual R V)
+    encodes = by_prf λ x _ _. x
 
-      pub polar-mem : (s : Set E) (y : F) (hy : y ∈ polar B s) (x : E) → x ∈ s → ‖ ⟦ B ⟧₂ x y ‖ ≤ 𝟙
-      polar-mem s y hy x h = (polar-mem_iff s y).0 hy x h
+    instance pub mere : Mere (SeparatingDual R V)
+    mere = Root.mere λ x _ _. x
 
-      pub polar-eq-bi_inter-preimage :
-          (s : Set E) → polar B s ≡ ⋂∈ s λ (x : E). ⟦ B ⟧₂ x ⁻¹' closed_ball 𝟘 𝟙
-      polar-eq-bi_inter-preimage s = Set.ext λ y. Iff.trans (polar-mem_iff s y) (
-          Iff.symm (
-            Iff.trans Set.mem-i_inter (
-              Π_congr λ i. Iff.trans Set.mem-i_inter (
-                Π_congr λ hi. Iff.trans Set.mem-preimage (
-                  Iff.trans Metric.mem-closed_ball (
-                    subst
-                      (λ z.
-                        dist
-                            ⦃i = mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace-to_dist⦄
-                            (⟦ B ⟧₂ i y) 𝟘
-                          ≤ 𝟙
-                        ↔ z ≤ 𝟙)
-                      (dist-zero_right (⟦ B ⟧₂ i y)) Iff.rfl))))))
+    pub mk : (exists_ne_zero' : (x : V) → x ≢ 𝟘 → El (∃ᵖ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ᵖ 𝟘))
+        → SeparatingDual R V
+    mk exists_ne_zero' = record { exists_ne_zero'' = exists_ne_zero' }
 
-      pub polar-IsClosed :
-          (s : Set E) → IsClosed {X = WeakBilin (flip B)} (⇑ λ a. ⇓ (polar B s) (⇓ a))
-      unfolding DFunLike.coe flip mk₂'ₛₗ
-      polar-IsClosed s =
-          let fl = flip B in
-          let h : IsClosed (
-              ⋂∈ s
-                λ x. (λ (z : WeakBilin fl). ⟦ fl ⟧₂ (WeakBilin.unwrap z) x) ⁻¹' closed_ball 𝟘 𝟙) =
-            IsClosed.bi_inter λ x _.
-              IsClosed.preimage (WeakBilin.eval-Continuous fl x) Metric.IsClosed-closed_ball in
-          let P = λ (S : Set F). IsClosed {X = WeakBilin fl} (⇑ λ a. ⇓ S (⇓ a)) in
-          let h2 : P (⋂∈ s λ x. ⟦ B ⟧₂ x ⁻¹' closed_ball 𝟘 𝟙) = unfold Set WeakBilin in h in
-          subst P (sym (polar-eq-bi_inter-preimage s)) h2
+  pub exists_ne-zero' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+      ⦃i : SeparatingDual R V⦄ (x : V)
+      → x ≢ 𝟘
+      → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ 𝟘
+  exists_ne-zero' ⦃i⦄ = recode i.exists_ne_zero''
 
-      pub zero-mem-polar : (s : Set E) → 𝟘 {α = F} ∈ polar B s
-      zero-mem-polar s = (polar-mem_iff s 𝟘).1 λ x _.
-          subst⁻¹ (λ (y : ℝ). y ≤ 𝟙)
-            (ap (λ (y : 𝕜). ‖ y ‖) (map-zero (DFunLike.coe B x)) ∙ norm-zero {E = 𝕜}) zero-le-one
+  pub def {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+      → SeparatingDual R V ↔ ((x : V) → x ≢ 𝟘 → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ 𝟘)
+  def R V = (λ h x hx. dec (h.exists_ne_zero'' x hx), λ h. mk λ x hx. enc (h x hx))
 
-      pub polar-Nonempty : (s : Set E) → Set.Nonempty (polar B s)
-      polar-Nonempty s = Set.Nonempty.fold (∣ (𝟘, zero-mem-polar s) ∣₁)
+  pub intro {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+      (exists_ne_zero' : (x : V) → x ≢ 𝟘 → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ 𝟘)
+      → SeparatingDual R V
+  intro exists_ne_zero' = mk (recode exists_ne_zero')
 
-      pub polar-eq-i_inter :
-          {s : Set E} → polar B s ≡ ⋂∈ s λ (x : E). set_of λ y. ‖ ⟦ B ⟧₂ x y ‖ ≤ᵖ 𝟙
-      unfolding Set ◌∈ᵖ◌
-      polar-eq-i_inter {s} = Set.ext λ y.
-          (λ h. Set.mem-i_inter.1 λ i. Set.mem-i_inter.1 ((polar-mem_iff s y).0 h i),
-            λ h. (polar-mem_iff s y).1 λ i. Set.mem-i_inter.0 (Set.mem-i_inter.0 h i))
+pub from SeparatingDual use encodes as SeparatingDual-encodes, mere as SeparatingDual-mere
 
-      -- The map `polar B : Set E → Set F` forms an order-reversing Galois connection with
-      -- `polar (flip B) : Set F → Set E`. We use `OrderDual.to_dual` and
-      -- `OrderDual.of_dual` to express that `polar` is order-reversing.
-      pub polar-gc :
-          GaloisConnection (OrderDual.to_dual· ∘ polar B) (polar (flip B) ∘ OrderDual.of_dual·)
-      unfolding DFunLike.coe Equiv.refl polar flip mk₂'ₛₗ OrderDual.of_dual OrderDual.to_dual Set
-          ◌∈ᵖ◌ ◌≤ᵖ◌
-      polar-gc = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ _ _.
-          (λ h. dec (
-              Set.Subset.fold
-                λ x hx. dec (in_all₂ λ y hy. Set.Subset.unfold h y (dec hy) ⬝ x ⬝ hx)),
-            λ h. dec (
-              Set.Subset.fold
-                λ x hx. dec (in_all₂ λ y hy. Set.Subset.unfold h y (dec hy) ⬝ x ⬝ hx)))
+pub mod Real where
+  instance pub separating_dual {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
+      ⦃lcE : LocallyConvexSpace ℝ E⦄ ⦃t1E : T1Space E⦄
+      → SeparatingDual ℝ E
+  separating_dual = SeparatingDual.mk λ _ hx.
+      obtain (geometric_hahn_banach_point-point (Ne.symm hx))
+        λ f hf. in_ex f (enc (ne_of_gt (rw map-zero at hf)))
 
-      pub polar-i_union {ν} :
-          {ι : Type ν} ⦃cι : Coded ι⦄ {s : ι → Set E} → polar B (⋃ s) ≡ ⋂ λ (i : ι). polar B (s i)
-      unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter Set.i_union i_inf i_sup
-      polar-i_union =
-          let c = Set.coded in
-          GaloisConnection.l-i_sup ⦃lα = Set.complete_atomic_boolean_algebra.to_complete_lattice⦄
-            ⦃lβ = OrderDual.complete_lattice ⦃cα = c⦄
-              ⦃lα = Set.complete_atomic_boolean_algebra.to_complete_lattice⦄⦄
-            polar-gc
+pub from Real use separating_dual as Real-separating_dual
 
-      pub polar-union : {s t : Set E} → polar B (s ∪ t) ≡ polar B s ∩ polar B t
-      unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
-      polar-union =
-          GaloisConnection.l-sup
-            ⦃lα = (CompleteLattice.to_conditionally_complete_lattice
-              ⦃lα = Set.complete_atomic_boolean_algebra.to_complete_lattice⦄).to_semilattice_sup⦄
-            ⦃lβ = OrderDual.semilattice_sup (Set F)
-              ⦃h = Lattice.to_semilattice_inf
-                ⦃i = (CompleteLattice.to_conditionally_complete_lattice
-                  ⦃lα = Set.complete_atomic_boolean_algebra.to_complete_lattice⦄).to_lattice⦄⦄⦄
-            polar-gc
+instance pub separating_dual_of_rc_like {ℓ κ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    → SeparatingDual 𝕜 E ⦃tR = NormedCommRing.to_seminormed_comm_ring.to_topological_space⦄
+separating_dual_of_rc_like {E} {𝕜} =
+    let instance i =
+      mathlib.Analysis.Normed.Ring.Basic.SeminormedRing-to_pseudo_metric_space {α = 𝕜} in
+    let instance j = AddZero.mk {M = 𝕜} in
+    let instance k = Module.restrict_scalars ℝ 𝕜 E in
+    let t : IsScalarTower ℝ 𝕜 E = IsScalarTower.restrict_scalars ℝ 𝕜 E in
+    SeparatingDual.intro λ _ hx.
+      ∃_imp (λ _ hf hf'. simp (hf', map-zero, lt_self_iff_false {α = ℝ} _) at hf)
+        (RcLike.geometric_hahn_banach_point_point ⦃st𝕜 = t⦄
+          ⦃lcE = NormedSpace.to_locally_convex_space' 𝕜 ⦃st𝕜 = t⦄⦄ hx)
 
-      pub polar-Antitone : Antitone (polar B)
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      polar-Antitone = Antitone.fold λ a b hab. dec (
-          Set.Subset.fold λ y hy.
-            (polar-mem_iff a y).1 λ x hx. (polar-mem_iff b y).0 hy x (Set.Subset.unfold hab x hx))
+pub mod SeparatingDual where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄
+      ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+      ⦃sdRV : SeparatingDual R V⦄ where
+    pub exists_ne-zero : {x : V} (hx : x ≢ 𝟘) → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ 𝟘
+    exists_ne-zero hx = grind exists_ne-zero'
 
-      pub polar-empty : polar B ∅ ≡ Set.univ
-      unfolding Set Set.univ ◌∈ᵖ◌
-      polar-empty =
-          Set.ext λ y. (λ _. in_true, λ _. (polar-mem_iff ∅ y).1 λ x hx. absurd (out_false hx))
+    pub exists_separating_of_ne :
+        {x y : V} (h : x ≢ y) → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≢ ⟦ f ⟧ y
+    exists_separating_of_ne {x} {y} h =
+        obtain (exists_ne-zero (sub-ne-zero_of_ne h))
+          λ f hf. ∣ (f, sub-ne-zero.0 λ e. hf (map-sub f x y ∙ e)) ∣₁
 
-      pub polar-singleton : {a : E} → polar B ｛ a ｝ˢ ≡ set_of λ y. ‖ ⟦ B ⟧₂ a y ‖ ≤ᵖ 𝟙
-      unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      polar-singleton {a} =
-          le_antisymm
-            (dec (
-              Set.Subset.fold
-                λ y hy. (polar-mem_iff ｛ a ｝ˢ y).0 hy a (Set.mem-singleton_iff.1 refl)))
-            (dec (
-              Set.Subset.fold λ y hy.
-                (polar-mem_iff ｛ a ｝ˢ y).1
-                  λ x hx. subst (λ z. ‖ ⟦ B ⟧₂ z y ‖ ≤ 𝟙) (sym (Set.mem-singleton_iff.0 hx)) hy))
+  pub t1_space {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+      ⦃sdRV : SeparatingDual R V⦄ ⦃t1R : T1Space R⦄
+      → T1Space V
+  unfolding Set Set.singleton ◌∈ᵖ◌
+  t1_space {R} {V} = T1Space.iff_exists_IsOpen.1 (
+      Pairwise.fold λ _ y hxy. obtain (exists_separating_of_ne hxy) λ (f : StrongDual R V) hf.
+        in_ex (⟦ f ⟧ ⁻¹' ｛ ⟦ f ⟧ y ｝ˢ ᶜ) (
+          in_and (IsOpen.preimage (ContinuousLinearMap.continuous f) IsOpen.compl-singleton)
+            (in_and (enc hf) (simp (eq_self, not-true-eq-false, not-false-eq-true, logic) tt))))
 
-      pub mem-polar-singleton : {x : E} (y : F) → y ∈ polar B ｛ x ｝ˢ ↔ ‖ ⟦ B ⟧₂ x y ‖ ≤ 𝟙
-      unfolding Set ◌∈ᵖ◌
-      mem-polar-singleton {x} y =
-          subst (λ S. y ∈ S ↔ ‖ ⟦ B ⟧₂ x y ‖ ≤ 𝟙) (sym polar-singleton) Iff.rfl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ} {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃tV : TopologicalSpace V⦄ ⦃tR : TopologicalSpace R⦄ ⦃modRV : Module R V⦄
+        ⦃sdRV : SeparatingDual R V⦄ where
+      pub t2_space : ⦃t2R : T2Space R⦄ → T2Space V
+      t2_space = (T2Space.iff V).1 (
+          Pairwise.fold λ x y hxy.
+            obtain (exists_separating_of_ne {R = R} hxy)
+              λ f hf. enc (separated_by_Continuous (ContinuousLinearMap.continuous f) hf))
 
-      pub polar-zero : polar B ｛ 𝟘 ｝ˢ ≡ Set.univ
-      unfolding DFunLike.coe Set.univ
-      polar-zero = polar-singleton ∙ λ i. set_of λ y.
-          (‖ ⟦ B ⟧₂ 𝟘 y ‖ ≤ᵖ 𝟙
-              ≡⟨ (λ i.
-                  (‖ ⟦ B ⟧₂ 𝟘 y ‖
-                      ≡⟨ (λ i. ‖ ⟦ map-zero {M = E} {N = F →ₗ⟨ 𝕜 ⟩ 𝕜} B i ⟧ y ‖) ⟩ ‖ 𝟘 {α = 𝕜} ‖
-                      ≡⟨ norm-zero {E = 𝕜} ⟩ 𝟘ℝ ∎)
-                    i
-                  ≤ᵖ 𝟙) ⟩
-                𝟘ℝ ≤ᵖ 𝟙
-              ≡⟨ zero-le-oneᵖ ⟩ ⊤ᵖ ∎)
-            i
+      pub eq-zero_of_forall_dual-eq-zero : {x : V} (h : (f : StrongDual R V) → ⟦ f ⟧ x ≡ 𝟘) → x ≡ 𝟘
+      eq-zero_of_forall_dual-eq-zero h =
+          suppose_not λ hx. obtain (exists_ne-zero hx) λ f hf. hf (h f)
 
-    pub subset_bipolar {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : NormedCommRing 𝕜⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-        (B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜) (s : Set E)
-        → s ⊆ polar (flip B) (polar B s)
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    subset_bipolar B s = dec (
-        Set.Subset.fold λ x hx.
-          (polar-mem_iff (flip B) (polar B s) x).1
-            λ y hy. subst⁻¹ (λ z. ‖ z ‖ ≤ 𝟙) (flip_apply B x y) ((polar-mem_iff B s y).0 hy x hx))
+      pub eq-zero_iff_forall_dual-eq-zero : (x : V) → x ≡ 𝟘 ↔ ((g : StrongDual R V) → ⟦ g ⟧ x ≡ 𝟘)
+      eq-zero_iff_forall_dual-eq-zero x =
+          (of_true (
+              simp
+                (implies_congr_ctx {q₁ = ∀ᵖ λ (g : StrongDual R V). ⟦ g ⟧ x ≡ᵖ 𝟘} {q₂ = ⊤ᵖ}
+                    (refl {a = x ≡ᵖ 𝟘}) λ a. simp (out_eq a, map-zero, logicᵖ),
+                  implies_true)),
+            eq-zero_of_forall_dual-eq-zero)
 
-    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ where
-      mod _ ⦃r𝕜 : NormedCommRing 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄
-          ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ (B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜) (s : Set E) where
-        pub tripolar_eq-polar : polar B (polar (flip B) (polar B s)) ≡ polar B s
-        unfolding DFunLike.coe flip mk₂'ₛₗ
-        tripolar_eq-polar =
-            le_antisymm (Antitone.unfold (polar-Antitone B) s _ (subset_bipolar B s))
-              (subset_bipolar (flip B) (polar B s))
+      -- See also `geometric_hahn_banach_point-point`.
+      pub eq_iff_forall_dual-eq : {x y : V} → x ≡ y ↔ ((g : StrongDual R V) → ⟦ g ⟧ x ≡ ⟦ g ⟧ y)
+      eq_iff_forall_dual-eq =
+          Iff.trans (Iff.symm sub-eq-zero)
+            (Iff.trans (eq-zero_iff_forall_dual-eq-zero _) (simp (map-sub, sub-eq-zero) Iff.rfl))
 
-        pub s_inter-polar-Finite-subset-eq-polar :
-            ⋂₀ (polar B '' set_of λ F. Set.Finiteᵖ F ∧ᵖ F ⊆ᵖ s) ≡ polar B s
-        unfolding polar Set ◌∈ᵖ◌ ◌≤ᵖ◌
-        s_inter-polar-Finite-subset-eq-polar =
-            let e = Set.s_inter-image (polar B) (set_of λ F. Set.Finiteᵖ F ∧ᵖ F ⊆ᵖ s) in
-            Set.ext λ x.
-              let P = λ (T : Set F). x ∈ T in
-              (λ hx. in_all₂ λ a ha. subst P (polar-singleton B) (
-                  Set.mem-i_inter.0 (Set.mem-i_inter.0 (subst P e hx) ｛ a ｝ˢ)
-                    (in_and (Set.Finite.singleton a) (Set.singleton-subset_iff.1 ha))),
-                λ hx. subst P (sym e) (
-                  Set.mem-i_inter.1 λ G.
-                    Set.mem-i_inter.1
-                      λ k. Set.Subset.unfold (Antitone.unfold (polar-Antitone B) G s (k ⬝₁)) x hx))
+    mod _ {κ} {V : Type κ} ⦃cV : Coded V⦄ ⦃fR : Field R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃tV : TopologicalSpace V⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃modRV : Module R V⦄ where
+      pub iff_Injective :
+          SeparatingDual R V
+          ↔ Injective ⟦ LinearMap.flip (ContinuousLinearMap.coe_lm R ⦃modRM = modRV⦄ {N₃ = R}) ⟧
+      unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ
+      iff_Injective = Iff.trans (def R V) (
+          Iff.trans
+            (Π_congr λ v'. Iff.trans ¬_imp_comm (
+              imp_congr
+                (Iff.trans not_exists
+                  (Iff.trans (Π_congr λ f. not-not) (Iff.symm LinearMap.ext_iff)))
+                Iff.rfl))
+            (Iff.symm (Injective.iff_map-eq-zero (LinearMap.flip
+                (ContinuousLinearMap.coe_lm R ⦃modRM = modRV⦄ {N₃ = R})))))
 
-      mod _ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄
-          ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ (B : E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜) where
-        pub polar-univ : (h : SeparatingRight B) → polar B Set.univ ≡ ｛ 𝟘 ｝ˢ
-        unfolding polar Set Set.univ ◌∈ᵖ◌
-        polar-univ h = Set.eq-singleton_iff_unique_mem.1 (zero-mem-polar B Set.univ,
-            λ y hy. SeparatingRight.unfold h y λ x. norm-le-zero_iff.0 (
-              le_of_forall_gt_imp_ge_of_dense {a₁ = ‖ ⟦ B ⟧₂ x y ‖} λ (ε : ℝ) hε.
-                obtain (NormedField.exists_norm-lt 𝕜 hε) λ c (hc, hcε).
-                  _
-                  ≡≤⟨ rw (map-smul, smul_apply (c ⁻¹) (⟦ B ⟧ x) y, norm-mul {α = 𝕜},
-                      norm-inv {α = 𝕜} c, mul-inv_cancel_left₀ (ne_of_gt hc) ‖ ⟦ B ⟧₂ x y ‖) ⟩
-                    ‖ c ‖ * ‖ ⟦ B ⟧₂ (c ⁻¹ • x) y ‖
-                  ≤≡⟨ mul-le-mul (le_of_lt hcε) (hy ⬝ (c ⁻¹ • x) ⬝ in_true)
-                      (norm_nonneg (⟦ B ⟧₂ (c ⁻¹ • x) y)) (le_of_lt hε) ⟩
-                    ε * 𝟙
-                  ≡⟨ mul-one ε ⟩ ε ∎))
+      -- Given a finite-dimensional subspace `W` of a space `V` with separating dual, any
+      -- linear functional on `W` extends to a continuous linear functional on `V`.
+      -- This is stated more generally for an injective linear map from `W` to `V`.
+      pub dual_map-Surjective_iff {μ} :
+          ⦃sdRV : SeparatingDual R V⦄ {W : Type μ} ⦃cW : Coded W⦄ ⦃gW : AddCommGroup W⦄
+          ⦃modRW : Module R W⦄ ⦃fdRW : FiniteDimensional R W⦄ {f : W →ₗ⟨ R ⟩ V}
+          → Surjective (⟦ LinearMap.dual_map f ⟧ ∘ λ (s : V →L⟨ R ⟩ R). s.to_linear_map)
+            ↔ Injective ⟦ f ⟧
+      unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.dual_map LinearMap.flip
+          LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ Module.Dual.transpose
+      dual_map-Surjective_iff ⦃sdRV⦄ {f} =
+          (λ hf.
+              (LinearMap.dual_map-Surjective_iff {f = f}).0
+                (Surjective.of_comp {g = λ self. self.to_linear_map} hf),
+            λ hf.
+              (LinearMap.flip-Surjective_iff₁
+                  {B = LinearMap.flip (ContinuousLinearMap.coe_lm R) ∘ₗ f}).1
+                (Injective.comp (iff_Injective.0 sdRV) hf))
 
-        pub polar-sub_mul_action {ν} :
-            {S : Type ν} ⦃cS : Coded S⦄ ⦃slSE : SetLike S E⦄ ⦃smmS : SMulMemClass S 𝕜 E⦄ (m : S)
-            → polar B ⟦ m ⟧ˢ⟨ slSE ⟩ ≡ set_of λ y. ∀ᵖ λ (x : E). x ∈ᵖ m →ᵖ ⟦ B ⟧₂ x y ≡ᵖ 𝟘
-        unfolding DFunLike.coe polar Set ◌∈ᵖ◌
-        polar-sub_mul_action m = Set.ext λ y.
-            (λ hy. dec (
-                in_all₂ λ x hx. obtain (NormedField.exists_lt-norm 𝕜 (‖ ⟦ B ⟧₂ x y ‖ ⁻¹)) λ r hr.
-                  suppose_not λ n.
-                    let h0 : ‖ ⟦ B ⟧₂ (r • x) y ‖ ≤ 𝟙 =
-                      dec (hy ⬝ (r • x) ⬝ SMulMemClass.smul-mem r (dec hx)) in
-                    let h1 : ‖ r * ⟦ B ⟧₂ x y ‖ ≤ 𝟙 =
-                      rw
-                        (mathlib.GroupTheory.GroupAction.Hom.map-smul {F = E →ₗ⟨ 𝕜 ⟩ F →ₗ⟨ 𝕜 ⟩ 𝕜}
-                          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}
-                            ⦃i = semilinear_map_class⦄⦄
-                          B r x)
-                        at h0 in
-                    let h1' : ‖ r ‖ * ‖ ⟦ B ⟧₂ x y ‖ ≤ 𝟙 = rw (norm-mul r (⟦ B ⟧₂ x y)) at h1 in
-                    let h2 : ‖ r ‖ ≤ ‖ ⟦ B ⟧₂ x y ‖ ⁻¹ =
-                      rw (← one-div) ((le-div_iff₀ (norm-pos_iff.1 λ e. n (in_eq e))).1 h1') in
-                    not-lt.1 h2 hr),
-              λ h. dec (
-                in_all₂ λ x hx.
-                  rw (out_eq (h ⬝ x ⬝ hx))
-                    (subst (λ z. El (z ≤ᵖ 𝟙)) (sym (norm-zero {E = 𝕜})) (zero-le-one {α = ℝ}))))
+    instance pub nontrivial_continuous_linear_map_id {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃fR : Field R⦄ ⦃gV : AddCommGroup V⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃tV : TopologicalSpace V⦄ ⦃modRV : Module R V⦄ ⦃sdRV : SeparatingDual R V⦄ (W : Type μ)
+        ⦃cW : Coded W⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃modRW : Module R W⦄
+        ⦃ntW : Nontrivial W⦄ ⦃csmRW : ContinuousSMul R W⦄ ⦃ntV : Nontrivial V⦄
+        → Nontrivial (V →L⟨ R ⟩ W)
+    unfolding ContinuousLinearMap.smul_right DFunLike.coe
+    nontrivial_continuous_linear_map_id V W = obtain (exists_ne 𝟘) λ v' hv.
+        obtain (exists_ne 𝟘) λ w' hw. obtain (exists_ne-zero hv) λ ψ hψ. Nontrivial.intro (
+          witness₂ (ContinuousLinearMap.smul_right ψ w') 𝟘 (
+            (DFunLike.ne_iff {β = λ _. W}).1 (
+              ∣ (v',
+                simp
+                  (IsUnit.smul-eq-zero {u = ⟦ ψ ⟧ v'}
+                      (simp (IsUnit.iff_ne-zero, ↔-false hψ, logic) tt),
+                    ↔-false hw, logic)
+                  tt) ∣₁)))
 
-        -- The polar of a set closed under scalar multiplication as a submodule
-        unfoldable pub polar_submodule {ν} :
-            {S : Type ν} ⦃cS : Coded S⦄ ⦃slSE : SetLike S E⦄ ⦃smmS : SMulMemClass S 𝕜 E⦄ (m : S)
-            → Submodule 𝕜 F
-        unfolding Set ◌∈ᵖ◌
-        polar_submodule ⦃slSE⦄ m =
-            Submodule.copy (⨅∈ m λ (x : E). ker (⟦ B ⟧ x)) (polar B ⟦ m ⟧ˢ⟨ slSE ⟩) (
-              in_eq (
-                Set.ext λ x.
-                  let e = polar-sub_mul_action m in
-                  let f = Submodule.coe-i_inf λ (y : E). ⨅ λ (_ : El (y ∈ᵖ m)). ker (⟦ B ⟧ y) in
-                  let g =
-                    λ (y : E). Submodule.coe-i_inf ⦃cι = El-coded' (y ∈ᵖ m)⦄ λ _. ker (⟦ B ⟧ y) in
-                  let M = λ (y : E).
-                    Set.mem-i_inter ⦃cι = El-coded' (y ∈ᵖ m)⦄ {x = x}
-                      {s = λ _. ⟦ ker (⟦ B ⟧ y) ⟧} in
-                  let P = λ (T : Set F). x ∈ T in
-                  (λ hx. subst P (sym f) (
-                      Set.mem-i_inter.1 λ y.
-                        subst P (sym (g y))
-                          ((M y).1 λ hy. mem-ker.1 (out_eq (subst P e hx ⬝ y ⬝ hy)))),
-                    λ hx. subst P (sym e) (
-                      in_all₂ λ y hy. in_eq (mem-ker.0
-                          ((M y).0 (subst P (g y) (Set.mem-i_inter.0 (subst P f hx) y)) hy))))))
+    mod _ {κ} {V : Type κ} ⦃cV : Coded V⦄ ⦃fR : Field R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃tV : TopologicalSpace V⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃modRV : Module R V⦄ ⦃sdRV : SeparatingDual R V⦄ where
+      pub exists_eq-one : {x : V} (hx : x ≢ 𝟘) → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≡ 𝟙
+      unfolding DFunLike.coe
+      exists_eq-one {x} hx =
+          obtain (exists_ne-zero hx)
+            λ (f : StrongDual R V) hf. ∣ (⟦ f ⟧ x ⁻¹ • f, inv-mul_cancel₀ hf) ∣₁
 
-pub mod StrongDual where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-    pub dual_pairing-SeparatingLeft {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : SeminormedCommRing R⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → LinearMap.SeparatingLeft (top_dual_pairing R M)
-    unfolding ContinuousLinearMap.coe_lm DFunLike.coe top_dual_pairing
-    dual_pairing-SeparatingLeft M =
-        LinearMap.SeparatingLeft.iff_ker-eq-bot.1
-          (LinearMap.ker-eq-bot.1 ContinuousLinearMap.coe-Injective)
+      pub exists_eq-one-ne-zero_of_ne-zero-pair :
+          {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) → ∃ λ (f : StrongDual R V). ⟦ f ⟧ x ≡ 𝟙 × ⟦ f ⟧ y ≢ 𝟘
+      unfolding DFunLike.coe
+      exists_eq-one-ne-zero_of_ne-zero-pair {x} {y} hx hy =
+          obtain (exists_eq-one hx) λ (u : StrongDual R V) ux.
+            or_elim (ne-or-eq (⟦ u ⟧ y) 𝟘) (λ uy. ∣ (u, (ux, uy)) ∣₁)
+              λ uy. obtain (exists_eq-one hy) λ (v : StrongDual R V) vy.
+                or_elim (ne-or-eq (⟦ v ⟧ x) 𝟘)
+                  (λ vx. ∣ (⟦ v ⟧ x ⁻¹ • v, (inv-mul_cancel₀ vx,
+                    of_false (
+                      simp
+                        (vy, mul-one {M = R} _, inv-eq-zeroᵖ {G₀ = R} {a = _}, is_false vx)))) ∣₁)
+                  λ vx. ∣ (u + v, (simp (ux, vx, add-zero {M = R} _),
+                    of_false (
+                      simp (uy, vy, zero-add {M = R} _, one-ne-zeroᵖ {α = R} ⦃h = NeZero.one⦄)))) ∣₁
 
-    -- Given a subset `s` in a monoid `M` (over a commutative ring `R`), the polar
-    -- `polar R s` is the subset of `StrongDual R M` consisting of those functionals which
-    -- evaluate to something of norm at most one at all points `z ∈ s`.
-    unfoldable pub polar {κ} :
-        ⦃rR : NormedCommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ ⦃modRM : Module R M⦄
-        → Set M
-        → Set (StrongDual R M)
-    polar {M} s = LinearMap.polar (LinearMap.flip (top_dual_pairing R M)) s
+pub from SeparatingDual use
+    nontrivial_continuous_linear_map_id as SeparatingDual-nontrivial_continuous_linear_map_id
 
-  mod _ {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- Given a subset `s` in a monoid `M` (over a field `𝕜`) closed under scalar multiplication, the
-    -- polar `polar_submodule 𝕜 s` is the submodule of `StrongDual 𝕜 M` consisting of those
-    -- functionals which evaluate to zero at all points `z ∈ s`.
-    unfoldable pub polar_submodule {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃mod𝕜M : Module 𝕜 M⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃slSM : SetLike S M⦄
-        ⦃smmS : SMulMemClass S 𝕜 M⦄ (m : S)
-        → Submodule 𝕜 (StrongDual 𝕜 M)
-    polar_submodule {M} m =
-        let instance if𝕜 : ContinuousAdd 𝕜 = IsSemitopologicalSemiring-to_continuous_add in
-        LinearMap.polar_submodule (LinearMap.flip (top_dual_pairing 𝕜 M)) m
+pub mod Algebra where
+  pub mod IsCentral where
+    -- The center of continuous linear maps on a topological vector space
+    -- with separating dual is trivial, in other words, it is a central algebra.
+    instance pub continuous_linear_map {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃fR : Field R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃tV : TopologicalSpace V⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃modRV : Module R V⦄ ⦃sdRV : SeparatingDual R V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+        ⦃csmRV : ContinuousSMul R V⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄
+        ⦃modSV : Module S V⦄ ⦃scR : SMulCommClass R S V⦄ ⦃algSR : Algebra S R⦄
+        ⦃stS : IsScalarTower S R V⦄ ⦃ccsmSV : ContinuousConstSMul S V⦄ ⦃cenSR : IsCentral S R⦄
+        → IsCentral S (V →L⟨ R ⟩ V)
+    unfolding ◌≤ᵖ◌
+    continuous_linear_map {R} {V} {S} = mk (
+        in_all₂ λ f hf.
+          Nontriviality.Subsingleton-or-Nontrivial_elim
+            (λ hs. fin f 𝟘 (ContinuousLinearMap.ext_iff.1 λ q. out_eq (hs.all_eq' _ _)))
+            λ hn. obtain (exists_ne ⦃ntα = hn⦄ 𝟘) λ x hx.
+              obtain (SeparatingDual.exists_eq-one hx) λ g hg.
+                let k : (q : V) → ⟦ g ⟧ (⟦ f ⟧ x) • q ≡ ⟦ f ⟧ q = λ q.
+                  rw (mul_apply_eq-comp (ContinuousLinearMap.smul_right g q) f x,
+                      mul_apply_eq-comp f (ContinuousLinearMap.smul_right g q) x,
+                      ContinuousLinearMap.smul_right_apply, ContinuousLinearMap.smul_right_apply,
+                      hg, one-smul R q)
+                    at
+                    (ContinuousLinearMap.ext_iff.0
+                      (Subalgebra.mem-center_iff.0 hf (ContinuousLinearMap.smul_right g q)) x) in
+                let h : ⟦ g ⟧ (⟦ f ⟧ x) ∈ Subalgebra.center S R =
+                  rw (Subalgebra.center-eq-top S R) mem-top in
+                obtain (Set.mem-range.0 (mem-bot.0 (rw (center-eq-bot S R) at h))) λ s hs. fin f s (
+                  ContinuousLinearMap.ext_iff.1 λ q.
+                    rw (algebra_map-eq-smul-one {R = S} {A = V →L⟨ R ⟩ V} s,
+                        smul_apply {F = V →L⟨ R ⟩ V}
+                          ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_smul_apply⦄
+                          𝟙 s q,
+                        one_apply_eq_self q, ← algebra_map_smul R s q, hs)
+                      (k q)))
+      where
+        fin : (f : V →L⟨ R ⟩ V) (s : S)
+            → ⟦ algebra_map S (V →L⟨ R ⟩ V) ⟧ s ≡ f
+            → El (Membership.memᵖ (⊥ₒ {α = Subalgebra S (V →L⟨ R ⟩ V)}) f)
+        fin f s e = mem-bot.1 (Set.mem-range.1 (∣ (s, e) ∣₁))
 
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub polar_submodule-eq-polar :
-          (m : SubMulAction 𝕜 E) → ⟦ polar_submodule {M = E} m ⟧ ≡ polar 𝕜 ⟦ m ⟧
-      unfolding LinearMap.polar_submodule SetLike.coe polar polar_submodule Submodule.copy
-      polar_submodule-eq-polar m = refl
+  from IsCentral use continuous_linear_map as IsCentral-continuous_linear_map
 
-      pub mem-polar_iff :
-          {x' : StrongDual 𝕜 E} (s : Set E) → x' ∈ polar 𝕜 s ↔ ((z : E) → z ∈ s → ‖ ⟦ x' ⟧ z ‖ ≤ 𝟙)
-      unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.polar LinearMap.flip
-          LinearMap.mk₂'ₛₗ Set polar top_dual_pairing ◌∈ᵖ◌
-      mem-polar_iff s = (dec, enc)
+pub from Algebra.IsCentral use continuous_linear_map as Algebra-IsCentral-continuous_linear_map
 
-      pub polar_submodule-eq-set_of_pred {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃slSE : SetLike S E⦄ ⦃smmS : SMulMemClass S 𝕜 E⦄ (m : S)
-          → ⟦ polar_submodule {M = E} m ⟧ ≡ set_of λ y. ∀ᵖ λ (x : E). x ∈ᵖ m →ᵖ ⟦ y ⟧ x ≡ᵖ 𝟘
-      unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.polar_submodule LinearMap.flip
-          LinearMap.mk₂'ₛₗ SetLike.coe polar_submodule Submodule.copy top_dual_pairing
-      polar_submodule-eq-set_of_pred m =
-          LinearMap.polar-sub_mul_action (LinearMap.flip (top_dual_pairing 𝕜 E)) m
+pub mod ContinuousLinearEquiv where
+  pub conj_continuous_alg_equiv_ext_iff {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃gW : AddCommGroup W⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃tW : TopologicalSpace W⦄ ⦃trR : IsTopologicalRing R⦄
+      ⦃modRV : Module R V⦄ ⦃modRW : Module R W⦄ ⦃sdRV : SeparatingDual R V⦄
+      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃tagW : IsTopologicalAddGroup W⦄ ⦃csmRV : ContinuousSMul R V⦄
+      ⦃csmRW : ContinuousSMul R W⦄ (f g : V ≃L⟨ R ⟩ W)
+      → conj_continuous_alg_equiv f ≡ conj_continuous_alg_equiv g ↔ ∃ λ (α : R ˣ). f ≡ α • g
+  unfolding DFunLike.coe
+  conj_continuous_alg_equiv_ext_iff {R} {V} f g =
+      (λ e.
+          obtain
+            (Set.mem-range.0 (Algebra.mem-bot.0 (
+                subst (λ S. T ∈ S) (Algebra.IsCentral.center-eq-bot R (V →L⟨ R ⟩ V))
+                  (Subalgebra.mem-center_iff.1 (hc e)))))
+            λ y hy.
+              by_em (y ≡ 𝟘)
+                (λ h0. ∣ (𝟙,
+                  ext_iff.1 (
+                    fun_ext λ x.
+                      let h = key y hy x ∙ ap (λ c. c • ⟦ g ⟧ x) h0 ∙ zero-smul R (⟦ g ⟧ x) in
+                      rw (smul_apply {S = R} 𝟙 g x, h,
+                        sym (symm_apply_apply f x) ∙ ap (λ z. ⟦ symm f ⟧ z) h ∙ map-zero (symm f),
+                        map-zero g, smul-zero {M = R}))) ∣₁)
+                λ h0. ∣ (Units.mk0 y h0,
+                  ext_iff.1 (
+                    fun_ext
+                      λ x. rw (smul_apply (Units.mk0 y h0) g x) unfold Units.mk0 in key y hy x)) ∣₁,
+        λ p. obtain p λ α hα. rw hα (
+          ContinuousAlgEquiv.ext_iff.1 (
+            fun_ext λ A. ContinuousLinearMap.ext λ v.
+              let s = ⟦ symm g ⟧ v in
+              rw (conj_continuous_alg_equiv_apply_apply (α • g) A v,
+                conj_continuous_alg_equiv_apply_apply g A v, symm_smul_apply g α v,
+                smul_apply α g (⟦ A ⟧ ((α ⁻¹).val • s)),
+                ContinuousLinearMap.map-smul A (α ⁻¹).val s, map-smul g (α ⁻¹).val (⟦ A ⟧ s),
+                smul-smul α.val (α ⁻¹).val (⟦ g ⟧ (⟦ A ⟧ s)), Units.mul-inv α,
+                one-smul R (⟦ g ⟧ (⟦ A ⟧ s))))))
+    where
+      T : V →L⟨ R ⟩ V
+      T = ContinuousLinearMap.comp (to_continuous_linear_map (symm g)) (to_continuous_linear_map f)
 
-      pub mem-polar_submodule {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃slSE : SetLike S E⦄ ⦃smmS : SMulMemClass S 𝕜 E⦄ (m : S)
-          (y : StrongDual 𝕜 E)
-          → y ∈ polar_submodule {M = E} m ↔ ((x : E) → x ∈ m → ⟦ y ⟧ x ≡ 𝟘)
-      unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-      mem-polar_submodule m y = iff_by (simp Up.Polar.StrongDual.polar_submodule-eq-set_of_pred)
+      Tapp : (x : V) → ⟦ T ⟧ x ≡ ⟦ symm g ⟧ (⟦ f ⟧ x)
+      Tapp x = unfold to_continuous_linear_map ContinuousLinearMap.comp in refl
 
-      pub zero-mem-polar : (s : Set E) → 𝟘 {α = StrongDual 𝕜 E} ∈ polar 𝕜 s
-      unfolding polar
-      zero-mem-polar s = LinearMap.zero-mem-polar _ s
+      hc :
+          conj_continuous_alg_equiv f ≡ conj_continuous_alg_equiv g
+          → (A : V →L⟨ R ⟩ V) → A * T ≡ T * A
+      hc e A = ContinuousLinearMap.ext λ x.
+          rw (mul_apply_eq-comp A T x, mul_apply_eq-comp T A x, Tapp x, Tapp (⟦ A ⟧ x))
+            (sym (symm_apply_apply g (⟦ A ⟧ (⟦ symm g ⟧ (⟦ f ⟧ x))))
+              ∙ ap (λ z. ⟦ symm g ⟧ z)
+                  (sym (
+                    rw (symm_apply_apply f x) at (
+                      sym (conj_continuous_alg_equiv_apply_apply f A (⟦ f ⟧ x))
+                      ∙ ap (λ φ. ⟦ ⟦ φ ⟧ A ⟧ (⟦ f ⟧ x)) e
+                      ∙ conj_continuous_alg_equiv_apply_apply g A (⟦ f ⟧ x)))))
 
-      pub polar-Nonempty : (s : Set E) → Set.Nonempty (polar 𝕜 s)
-      unfolding polar
-      polar-Nonempty s = LinearMap.polar-Nonempty _ _
+      key : (y : R) → ⟦ algebra_map R (V →L⟨ R ⟩ V) ⟧ y ≡ T → (x : V) → ⟦ f ⟧ x ≡ y • ⟦ g ⟧ x
+      key y hy x =
+          sym (
+            (eq_symm_apply g).0 (
+              sym (
+                sym (Tapp x)
+                ∙ ap (λ (φ : V →L⟨ R ⟩ V). ⟦ φ ⟧ x) (sym hy ∙ Algebra.algebra_map-eq-smul-one y)
+                ∙ Root.smul_apply {F = V →L⟨ R ⟩ V} 𝟙 y x
+                ∙ ap (λ z. y • z) (one_apply_eq_self {F = V →L⟨ R ⟩ V} x))))
+          ∙ map-smul g y x
 
-      pub polar-empty : polar 𝕜 {M = E} ∅ ≡ Set.univ
-      unfolding polar
-      polar-empty = LinearMap.polar-empty _
+pub mod SeparatingDual where
+  -- In a topological vector space with separating dual, the group of continuous linear equivalences
+  -- acts transitively on the set of nonzero vectors: given two nonzero vectors `x` and `y`, there
+  -- exists `A : V ≃L⟨ R ⟩ V` mapping `x` to `y`.
+  pub exists_ContinuousLinearEquiv_apply_eq {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃fR : Field R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃tV : TopologicalSpace V⦄ ⦃trR : IsTopologicalRing R⦄
+      ⦃modRV : Module R V⦄ ⦃sdRV : SeparatingDual R V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+      ⦃csmRV : ContinuousSMul R V⦄ {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
+      → ∃ λ (A : V ≃L⟨ R ⟩ V). ⟦ A ⟧ x ≡ y
+  exists_ContinuousLinearEquiv_apply_eq {R} {V} {x} {y} hx hy =
+      obtain (exists_eq-one-ne-zero_of_ne-zero-pair hx hy) λ G (Gx, Gy).
+        let e : ⟦ A Gx Gy ⟧ x ≡ x + ⟦ G ⟧ x • (y - x) = unfold DFunLike.coe in refl in
+        ∣ (A Gx Gy, e ∙ rw (Gx, one-smul R (y - x), add-sub_cancel x y) refl) ∣₁
+    where
+      r1 : (a b d : R) → d * b ≡ 𝟙 → d * (a + a * (b - 𝟙)) ≡ a
+      r1 a b d h =
+          let e : d * (a + a * (b - 𝟙)) ≡ (d * b) * a = by_ring (reify terms) tt in
+          e ∙ rw (h, one-mul a) refl
 
-      pub polar-singleton : {a : E} → polar 𝕜 ｛ a ｝ˢ ≡ set_of λ x. ‖ ⟦ x ⟧ a ‖ ≤ᵖ 𝟙
-      unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ polar
-          top_dual_pairing
-      polar-singleton = LinearMap.polar-singleton _
+      r2 : (a b d : R) → d * b ≡ 𝟙 → a + d * a * (𝟙 - b) ≡ d * a
+      r2 a b d h =
+          let e : a + d * a * (𝟙 - b) ≡ d * a + a * (𝟙 - d * b) = by_ring (reify terms) tt in
+          e ∙ rw h (by_ring (reify terms) tt)
 
-      pub mem-polar-singleton : {a : E} (y : StrongDual 𝕜 E) → y ∈ polar 𝕜 ｛ a ｝ˢ ↔ ‖ ⟦ y ⟧ a ‖ ≤ 𝟙
-      unfolding Set ◌∈ᵖ◌
-      mem-polar-singleton y = rw polar-singleton Iff.rfl
+      s : {G : StrongDual R V} (Gx : ⟦ G ⟧ x ≡ 𝟙) (z : V) (c : R) (u v : V)
+          → ⟦ G ⟧ (z + c • (u - v)) ≡ ⟦ G ⟧ z + c * (⟦ G ⟧ u - ⟦ G ⟧ v)
+      s {G} Gx z c u v =
+          rw (map-add G z (c • (u - v)), map-smulₛₗ {φ = ⟦ RingHom.id R ⟧} G c (u - v),
+              RingHom.id_apply c, smul-eq-mul c (⟦ G ⟧ (u - v)), map-sub G u v)
+            refl
 
-      pub polar-zero : polar 𝕜 {M = E} ｛ 𝟘 ｝ˢ ≡ Set.univ
-      unfolding polar
-      polar-zero = LinearMap.polar-zero _
-
-    pub polar-univ {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄
-        → polar 𝕜 {M = E} Set.univ ≡ ｛ 𝟘 ｝ˢ
-    unfolding polar
-    polar-univ {E} =
-        LinearMap.polar-univ _ (LinearMap.flip-SeparatingRight.1 (dual_pairing-SeparatingLeft 𝕜 E))
-
--- ── rulesets
-pub ruleset simps = (LinearMap.polar-singleton, LinearMap.zero-mem-polar,
-    LinearMap.tripolar_eq-polar, StrongDual.polar-singleton, StrongDual.zero-mem-polar,
-    LinearMap.polar-union, StrongDual.polar-univ, LinearMap.polar-empty, StrongDual.polar-empty,
-    LinearMap.polar-i_union)
+      A : {G : StrongDual R V} → ⟦ G ⟧ x ≡ 𝟙 → ⟦ G ⟧ y ≢ 𝟘 → V ≃L⟨ R ⟩ V
+      A {G} Gx Gy = record {
+        to_linear_equiv = record {
+          to_linear_map = record {
+            to_add_hom = record {
+              to_fun = λ z. z + ⟦ G ⟧ z • (y - x);
+              map_add'' = λ a b. in_eq (
+                  rw (map-add G a b, add-smul (⟦ G ⟧ a) (⟦ G ⟧ b) (y - x))
+                    (by_abel (reify vectors) tt));
+            };
+            map_smul'' = in_all₂ λ m z. in_eq (
+                rw (map-smulₛₗ {φ = ⟦ RingHom.id R ⟧} G m z, RingHom.id_apply m,
+                    smul-eq-mul m (⟦ G ⟧ z), smul-add m z (⟦ G ⟧ z • (y - x)),
+                    smul-smul m (⟦ G ⟧ z) (y - x))
+                  refl);
+          };
+          inv_fun = λ z. z + ((⟦ G ⟧ y) ⁻¹ * ⟦ G ⟧ z) • (x - y);
+          left_inv' = in_all λ z. in_eq (
+              rw (s Gx z (⟦ G ⟧ z) y x, Gx, r1 (⟦ G ⟧ z) (⟦ G ⟧ y) _ (inv-mul_cancel₀ Gy))
+                (by_module R (reify vectors) tt));
+          right_inv' = in_all λ z. in_eq (
+              rw (s Gx z ((⟦ G ⟧ y) ⁻¹ * ⟦ G ⟧ z) x y, Gx,
+                  r2 (⟦ G ⟧ z) (⟦ G ⟧ y) _ (inv-mul_cancel₀ Gy))
+                (by_module R (reify vectors) tt));
+        };
+        continuous_to_fun' = Continuous.comp' continuous-add (
+            Continuous.prod_mk Continuous.id'
+              (Continuous.fun-smul (ContinuousLinearMap.continuous G) Continuous.const));
+        continuous_inv_fun' = Continuous.comp' continuous-add (
+            Continuous.prod_mk Continuous.id' (
+              Continuous.fun-smul
+                (Continuous.comp' (continuous-const-mul ((⟦ G ⟧ y) ⁻¹))
+                  (ContinuousLinearMap.continuous G))
+                Continuous.const));
+      }

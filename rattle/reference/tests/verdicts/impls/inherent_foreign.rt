@@ -1,9 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: neither an impl's type nor its trait is from this crate
+//= invalid: only a struct or an enum may have this impl
 
-impl u8 {
+struct N;
+impl &N {
     fn f() {}
 }
 fn main() -> u8 { 0 }

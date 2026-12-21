@@ -1,12 +1,9 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+load("//bazel:rules.bzl", "rattle_library")
 
-program_test(
-    name = "exports",
-    deps = [
-        "//library/std",
-        "//tests/dialect/exports/handlers",
-    ],
+rattle_library(
+    name = "handlers",
+    deps = ["//library/std"],
 )

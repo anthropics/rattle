@@ -1,28 +1,32 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A thread local with nothing to drop can be read by another one's destructor.
+#![dialect(Rust)]
 
-use std::cell::Cell;
-use std::mem::MaybeUninit;
+use std::cell::LazyCell;
+use std::ops::Deref;
+use std::sync::LazyLock;
 
-thread_local! {
-    static ROOM: Cell<MaybeUninit<u32>> = const { Cell::new(MaybeUninit::uninit()) };
-    static GUARD: Guard = Guard;
-}
+struct Stack(Vec<u32>);
 
-struct Guard;
+impl Deref for Stack {
+    type Target = Vec<u32>;
 
-impl Drop for Guard {
-    fn drop(&mut self) {
-        ROOM.with(|_| println!("room"));
+    fn deref(&self) -> &Vec<u32> {
+        &self.0
     }
 }
 
+fn make(value: u32) -> u32 {
+    println!("making {value}");
+    value
+}
+
 fn main() {
-    let spawned = std::thread::spawn(|| {
-        GUARD.with(|_| ());
-        ROOM.with(|_| ());
-    });
-    spawned.join().unwrap();
+    let lock = LazyLock::new(|| make(1));
+    let cell = LazyCell::new(|| make(2));
+    println!("{lock:?}");
+
+    let stack = Stack(vec![*cell + *lock, *lock + *cell]);
+    println!("{lock:?} {:?}", stack.first());
 }

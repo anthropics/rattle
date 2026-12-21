@@ -1,285 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps of the running walk, one for each way that a block's walk goes on.
-from Prim.Native.Nat use ℕ
-from Rattle.mid.specs.Graph use End, Graph, Line, call, plain
-from Rattle.mid.types use Inst, Operand
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_theory.specs.Facts use Fact, Holds, Stable, current, same
-from Rattle.walk_theory.specs.Leaves use Adds, Arrives, Passes, Rule, Writes
-from Rattle.walk_theory.specs.Lemmas.Walks use all_join, member
-from Rattle.walk_theory.specs.Running use
-    Due, Extends, Finished, Grows, Log, Paid, Settled, Written, enters, settles, tree_of
-from Rattle.walk_theory.specs.Walked use
-    Above, Edge, NameFree, SourceClear, Strict, TargetClear, Tree, Visible, Walk, Walked, ◌∈◌
-from RattleLemmas.Proofs.Tests use Passes-eqb_self, eq_of_Passes-eqb
-from RattleLemmas.Tests use Passes as T₀
+-- Where a block starts: what its tree gives the first row.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.mid.specs.Graph use Code, Graph, Line
+from Rattle.walk_theory.specs.Defined use
+    Before, Once, Scoped, block_lines, entered_of, has, lines_sames, lines_told, listed_of,
+    opens_of, params_at, same_fact, sames, tree_of, unjoined
+from Rattle.walk_theory.specs.Facts use Fact
+from Rattle.walk_theory.specs.Formed use WrittenAt, line, param, skeleton
+from Rattle.walk_theory.specs.Lemmas.Defined use
+    Bool-cases, Strict-earlier, at_has, mem-has, mem_index
+from Rattle.walk_theory.specs.Lemmas.Keeping.Lines use Keeping
+from Rattle.walk_theory.specs.Lemmas.Lines use
+    All-sames, Option-is_none, Option-pair, in_either, in_left, in_lines_sames, in_opens, in_right,
+    in_sames, in_unjoined, opens_row, sames_row, told_row, unjoined_sub
+from Rattle.walk_theory.specs.Walked use Above, Strict, Tree, here, listed, now, up, writes, ◌∈◌
+from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
 from native.Bool use eqb
-from native.Decide use ℕ_discrete as dec_eq
-from std.Bool use Bool, false, true
-from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from native.Decide use ℕ_discrete
+from native.List use get_elem?
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
 use std.List.Memᴰ
-from std.Option use Option
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (T : Tree) (b : ℕ) (G : Graph) (e' e : End) (entry : List Fact) (done out : List Line)
-    (local : List Fact) (sofar : Written T b G e' e entry done out local) where
-  pub went_Line : (x : Inst) (fs gs : List Fact) (ys : List Line)
-      → All (Visible T b local) fs
-      → Rule fs x ys gs
-      → All (SourceClear [ plain x ]) local
-      → All (TargetClear ys) local
-      → Written T b G e' e entry (done ++ [ plain x ]) (out ++ ys) (gs ++ local)
-  went_Line x fs gs ys seen rule source target xs ls rest =
-      rw (append_assoc done [ plain x ] xs, append_assoc out ys ls)
-        (sofar (plain x ∷ xs) (ys ++ ls) (Walk.line fs gs ys seen rule source target rest))
+pub params_at_lem : (G : Graph) (b r : ℕ) → r ∈ params_at G b → (b ≡ 0) × (r ∈ G.params)
+params_at_lem G b r m = elim (Bool-cases (eqb b 0)) [
+  | inl t ↦ (eq_of_Passes-eqb b 0 (rw t tt), rw t at m)
+  | inr f ↦ absurd (Memᴰ.not-nil (rw f at m))
+]
 
-  pub went_Adds : (fs gs : List Fact) (ys : List Line)
-      → All (Visible T b local) fs
-      → Adds fs ys gs
-      → All (TargetClear ys) local
-      → Written T b G e' e entry done (out ++ ys) (gs ++ local)
-  went_Adds fs gs ys seen adds target xs ls rest =
-      rw (append_assoc out ys ls) (sofar xs (ys ++ ls) (Walk.adds fs gs ys seen adds target rest))
+-- ---- the tree of G
+mod _ (G G' : Graph) (join : ℕ → Option (ℕ × ℕ)) (order : List ℕ) (parent : ℕ → Option ℕ)
+    (F : Scoped G join order parent) (once' : Once G' join order) (names : ℕ → List ℕ) where
+  -- a block of the walk and the block that comes before it in the tree are of the walk
+  pub Strict-in : {a b : ℕ} → b ∈ order → Strict (skeleton parent) a b → has order a ≡ true
+  Strict-in {a} {b} m s =
+      let (i, at) = mem_index order b m in
+      let (j, less, at₂) = Strict-earlier parent order F.parents i at s in at_has order j a at₂
 
-  pub went_store : (x y : Inst) (fs gs kept : List Fact) (n : ℕ)
-      → n ∈ T.names b
-      → All (Visible T b local) fs
-      → Writes fs x y n gs
-      → All (λ f. f ∈ local) kept
-      → All Stable kept
-      → All (NameFree n) kept
-      → Written T b G e' e entry (done ++ [ plain x ]) (out ++ [ plain y ]) (current n ∷ gs ++ kept)
-  went_store x y fs gs kept n given seen writes within stable free xs ls rest =
-      rw (append_assoc done [ plain x ] xs, append_assoc out [ plain y ] ls)
-        (sofar (plain x ∷ xs) (plain y ∷ ls)
-          (Walk.stores fs gs kept n given seen writes within stable free rest))
+  pub lines_now : (b : ℕ) (c : Code) → get_elem? G'.blocks b ≡ some c → block_lines G' b ≡ c.0
+  lines_now b c at = rw (block_lines, at) refl
 
-  pub went_takes : (n : ℕ)
-      → n ∈ T.names b
-      → All (NameFree n) local
-      → Written T b G e' e entry done out (current n ∷ local)
-  went_takes n given free xs ls rest = sofar xs ls (Walk.takes n given free rest)
+  pub lines_are : (b : ℕ) (c : Code) → get_elem? G.blocks b ≡ some c → block_lines G b ≡ c.0
+  lines_are b c at = rw (block_lines, at) refl
 
-  pub went_forgets :
-      (kept : List Fact) → All (λ f. f ∈ local) kept → Written T b G e' e entry done out kept
-  went_forgets kept within xs ls rest = sofar xs ls (Walk.forgets within rest)
+  -- what stands at a block is listed there
+  pub written_listed : (a r : ℕ) (j : Option ℕ)
+      → join r ≡ none
+      → WrittenAt G join order r a j
+      → same_fact r ∈ listed_of G G' join a
+  written_listed a r j free (param m) =
+      in_left (sames (unjoined join (params_at G 0)))
+        (lines_sames join (block_lines G 0) ++ lines_told join 0 (block_lines G' 0)) (same_fact r)
+        (in_sames (unjoined join (params_at G 0)) r (in_unjoined join (params_at G 0) r m free))
+  written_listed a r j free (line {b} {i} {x} m row w) =
+      let (c₂, at₂, e₂) = row in
+      in_right (sames (unjoined join (params_at G b)))
+        (lines_sames join (block_lines G b) ++ lines_told join b (block_lines G' b)) (same_fact r)
+        (in_left (lines_sames join (block_lines G b)) (lines_told join b (block_lines G' b))
+          (same_fact r)
+          (rw (lines_are b c₂ at₂) (
+            in_lines_sames join c₂.0 i x (same_fact r) e₂
+              (in_sames (unjoined join (writes x)) r (in_unjoined join (writes x) r w free)))))
 
-  pub went_call : (g : ℕ) (args args' : List Operand) (rs : List ℕ) (fs : List Fact)
-      → All (Visible T b local) fs
-      → Passes fs args args'
-      → All Stable local
-      → All (SourceClear [ call g args rs ]) local
-      → All (TargetClear [ call g args' rs ]) local
-      → Written T b G e' e entry
-          (done ++ [ call g args rs ])
-          (out ++ [ call g args' rs ])
-          (map (λ r. same r (Operand.Reg record { id = r })) rs ++ local)
-  went_call g args args' rs fs seen passes stable source target xs ls rest =
-      rw (append_assoc done [ call g args rs ] xs, append_assoc out [ call g args' rs ] ls)
-        (sofar (call g args rs ∷ xs) (call g args' rs ∷ ls)
-          (Walk.calls g args args' rs fs seen passes stable source target rest))
+  pub param_of :
+      (a r : ℕ) (j : Option ℕ) → j ≡ none → WrittenAt G join order r a j → (a ≡ 0) × (r ∈ G.params)
+  param_of a r j e (param m) = (refl, m)
+  param_of a r j e (line {b} {i} {x} m row w) = absurd (none-ne-some i (sym e))
 
--- a tree that grows out of the later log grows out of the earlier one
-pub Grows-back : (T : Tree) (L L' : Log) → Extends L L' → Grows T L' → Grows T L
-Grows-back T L L' X H = record {
-  facts = λ b s. H.facts b (X.settled b s) ∙ X.facts b s;
-  entry = λ b s. H.entry b (X.entered b s) ∙ X.entry b s;
-  names = λ b s. H.names b (X.settled b s) ∙ X.names b s;
-  met = owed L.due X.owes;
-}
-  where
-    owed : (ds : List Due)
-        → All (λ (d : Due). d ∈ L'.due) ds
-        → All (λ (d : Due). Arrives d.facts d.end d.to (T.entry d.to)) ds
-    owed [] h = tt
-    owed (d ∷ ds) h =
-        (member (λ (x : Due). Arrives x.facts x.end x.to (T.entry x.to)) L'.due d h.0 H.met,
-          owed ds h.1)
+  pub in_sames_inv :
+      (rs : List ℕ) (f : Fact) → f ∈ sames rs → (r : ℕ) × (r ∈ rs) × (f ≡ same_fact r)
+  in_sames_inv [] f m = absurd (Memᴰ.not-nil m)
+  in_sames_inv (x ∷ xs) f m = elim (Memᴰ.cases_cons m) [
+    | inl e ↦ (x, Memᴰ.head refl, e)
+    | inr k ↦ let (r, n, e) = in_sames_inv xs f k in (r, Memᴰ.tail n, e)
+  ]
 
-mod _ (parent : ℕ → Option ℕ) (G : Graph) where
-  pub Settled-on : (L L' : Log) (b : ℕ) (e' e : End) (xs ys : List Line)
-      → Extends L L'
-      → Settled parent G L b e' e xs ys
-      → Settled parent G L' b e' e xs ys
-  Settled-on L L' b e' e xs ys X S T p H = S T p (Grows-back T L L' X H)
+mod _ (G G' : Graph) (join : ℕ → Option (ℕ × ℕ)) (order : List ℕ) (parent : ℕ → Option ℕ)
+    (F : Scoped G join order parent) (once' : Once G' join order) (names : ℕ → List ℕ)
+    (entered : ℕ → List Fact) where
+  abbrev pub started_tree : Tree
+  started_tree = tree_of order parent (listed_of G G' join) entered names
 
--- ---- the tables speak truly
-yes_true : (b : Bool) → T₀ b → b ≡ true
-yes_true true t = refl
-yes_true false t = absurd t
+  pub Above-tree_of : {a b : ℕ} (i : ℕ)
+      → get_elem? order i ≡ some b
+      → Above (skeleton parent) a b
+      → Above started_tree a b
+  Above-tree_of i e here = here
+  Above-tree_of i e (up {b} {p} of h) =
+      let (j, less, at) = F.parents i b p e of in
+      up {b = b} {p = p} (rw (at_has order i b e) of) (Above-tree_of j at h)
 
-no_false : (b : Bool) → ¬ T₀ b → b ≡ false
-no_false true n = absurd (n tt)
-no_false false n = refl
+  pub Strict-tree_of :
+      {a b : ℕ} → b ∈ order → Strict (skeleton parent) a b → Strict started_tree a b
+  Strict-tree_of {a} {b} m s =
+      let (i, at) = mem_index order b m in
+      let (j, less, at₂) = F.parents i b s.parent at s.of in
+      record {
+        parent = s.parent;
+        of = rw (mem-has order b m) s.of;
+        above = Above-tree_of j at₂ s.above;
+      }
 
-no_eqb : (a b : ℕ) → ¬ (a ≡ b) → eqb a b ≡ false
-no_eqb a b n = no_false (eqb a b) λ t. n (eq_of_Passes-eqb a b t)
+  -- the first row of a block of the walk
+  pub Keeping-at : (G-params : G'.params ≡ G.params) (b : ℕ)
+      → entered b ≡ entered_of G join b
+      → (c c' : Code) (in_walk : b ∈ order) (at : get_elem? G.blocks b ≡ some c)
+        (at' : get_elem? G'.blocks b ≡ some c')
+      → ((r : ℕ) → Before G join order parent b 0 r → Before G' join order parent b 0 r)
+      → Keeping G G' join order parent F once' started_tree b c c' in_walk at at' 0 0
+          (started_tree.entry b)
+  Keeping-at same_params b is_entered c c' in_walk at at' mirror =
+      let on_b = mem-has order b in_walk in
+      let lines = lines_are G G' join order parent F once' names b c at in
+      let entry_is : started_tree.entry b ≡ entered_of G join b = rw on_b is_entered in
+      let facts_is : started_tree.facts b ≡ listed_of G G' join b = rw on_b refl in
+      let lines' = lines_now G G' join order parent F once' names b c' at' in
+      record {
+        fine = rw entry_is (
+            All-sames _ (params_at G b ++ opens_of join b (block_lines G b)) λ r m.
+              ⊎_elim
+                (λ k.
+                  let (at_zero, inside) = params_at_lem G b r k in
+                  elim (Option-pair (join r)) [
+                    | inl free ↦ inl (((free, (0, none, param inside,
+                            inr (sym at_zero, λ i e. absurd (none-ne-some i e)))),
+                          tt),
+                        ((free, (0, none, param (rw same_params inside),
+                          inr (sym at_zero, λ i e. absurd (none-ne-some i e)))),
+                        tt))
+                    | inr w ↦ inr (refl, w)
+                  ])
+                (λ k.
+                  let (i, y, e, st) = opens_row G join b r (block_lines G b) k in
+                  let (d, s, is_y, is_r, has) = st in inr (refl, ((b, d.id), has)))
+                (in_either (params_at G b) (opens_of join b (block_lines G b)) r m));
+        seen = λ r p.
+            let (a, j, w, place) = p.1 in
+            elim place [
+              | inl s ↦ listed {f = same_fact r} a (Strict-tree_of in_walk s) (
+                  rw (Strict-in G G' join order parent F once' names in_walk s)
+                    (written_listed G G' join order parent F once' names a r j p.0 w))
+              | inr q ↦ elim (Option-is_none j) [
+                | inl is_none ↦
+                    let (a_is, m) = param_of G G' join order parent F once' names a r j is_none w in
+                    now {f = same_fact r} (
+                      rw entry_is (
+                        in_sames (params_at G b ++ opens_of join b (block_lines G b)) r (
+                          in_left (params_at G b) (opens_of join b (block_lines G b)) r
+                            (rw (sym q.0 ∙ a_is) m))))
+                | inr w₂ ↦ absurd let l = q.1 w₂.0 w₂.1 in omega
+              ]
+            ];
+        owed = λ f m.
+            ⊎_elim
+              (λ k.
+                let (r, n, is_f) =
+                  in_sames_inv G G' join order parent F once' names (unjoined join (params_at G b))
+                    f k in
+                let (inside, free) = unjoined_sub join (params_at G b) r n in
+                inl (
+                  subst (λ (g : Fact). g ∈ started_tree.entry b) (sym is_f)
+                    (rw entry_is (
+                      in_sames (params_at G b ++ opens_of join b (block_lines G b)) r
+                        (in_left (params_at G b) (opens_of join b (block_lines G b)) r inside)))))
+              (λ k.
+                elim (in_either (lines_sames join (block_lines G b))
+                  (lines_told join b (block_lines G' b)) f k) [
+                    | inl k₂ ↦
+                        let (i, y, e, n) = sames_row join (block_lines G b) f k₂ in
+                        inr (
+                          inl (i, y, omega,
+                            (c, at, subst (λ (l : List Line). get_elem? l i ≡ some y) lines e), n))
+                    | inr k₂ ↦
+                        let (i, y, e, n) = told_row join b (block_lines G' b) f k₂ in
+                        inr (
+                          inr (i, y, omega,
+                            (c', at', subst (λ (l : List Line). get_elem? l i ≡ some y) lines' e),
+                            n))
+                  ])
+              (in_either (sames (unjoined join (params_at G b)))
+                (lines_sames join (block_lines G b) ++ lines_told join b (block_lines G' b)) f
+                (subst (λ (l : List Fact). f ∈ l) facts_is m));
+        mirror = mirror;
+        moved = λ r i y l row ends. absurd omega;
+        opens = λ r i y l row st.
+            let (c₂, at₂, e₂) = row in
+            rw entry_is (
+              in_sames (params_at G b ++ opens_of join b (block_lines G b)) r (
+                in_right (params_at G b) (opens_of join b (block_lines G b)) r (
+                  in_opens G join b r i (block_lines G b) y
+                    (rw (lines_are G G' join order parent F once' names b c₂ at₂) e₂) st)));
+      }
 
--- ---- from a block to the blocks below it
+mod _ (G G' : Graph) (join : ℕ → Option (ℕ × ℕ)) (order : List ℕ) (parent : ℕ → Option ℕ)
+    (F : Scoped G join order parent) (once' : Once G' join order) (names : ℕ → List ℕ) where
+  abbrev pub tree : Tree
+  tree = started_tree G G' join order parent F once' names (entered_of G join)
 
--- a log grows by fixing what it has not fixed
-in_after : (ds xs : List Due) (y : Due) → y ∈ xs → y ∈ (ds ++ xs)
-in_after [] xs y m = m
-in_after (d ∷ ds) xs y m = Memᴰ.tail (in_after ds xs y m)
+  pub Above-tree :
+      {a b : ℕ} (i : ℕ) → get_elem? order i ≡ some b → Above (skeleton parent) a b → Above tree a b
+  Above-tree i e h = Above-tree_of G G' join order parent F once' names (entered_of G join) i e h
 
-tails :
-    (x : Due) (xs ys : List Due) → All (λ (d : Due). d ∈ xs) ys → All (λ (d : Due). d ∈ (x ∷ xs)) ys
-tails x xs [] h = tt
-tails x xs (y ∷ ys) h = (Memᴰ.tail h.0, tails x xs ys h.1)
+  pub Strict-tree : {a b : ℕ} → b ∈ order → Strict (skeleton parent) a b → Strict tree a b
+  Strict-tree m s = Strict-tree_of G G' join order parent F once' names (entered_of G join) m s
 
-owes_self : (xs : List Due) → All (λ (d : Due). d ∈ xs) xs
-owes_self [] = tt
-owes_self (x ∷ xs) = (Memᴰ.head refl, tails x xs xs (owes_self xs))
-
-Owes-more :
-    (ds xs ys : List Due) → All (λ (d : Due). d ∈ xs) ys → All (λ (d : Due). d ∈ (ds ++ xs)) ys
-Owes-more ds xs [] h = tt
-Owes-more ds xs (y ∷ ys) h = (in_after ds xs y h.0, Owes-more ds xs ys h.1)
-
-pub enters_on : (L : Log) (b : ℕ) (fs : List Fact) → ¬ T₀ (L.entered b) → Extends L (enters L b fs)
-enters_on L b fs fresh = record {
-  entered = λ x t. elim (dec_eq x b) [
-    | yes e ↦ rw (e, yes_true (eqb b b) (Passes-eqb_self b)) tt
-    | no n ↦ rw (no_eqb x b n) t
-  ];
-  settled = λ x t. t;
-  facts = λ x t. refl;
-  entry = λ x t. elim (dec_eq x b) [
-    | yes e ↦ absurd (fresh (rw e at t))
-    | no n ↦ rw (no_eqb x b n) refl
-  ];
-  names = λ x t. refl;
-  owes = owes_self L.due;
-}
-
-pub settles_on : (L : Log) (b : ℕ) (fs : List Fact) (ns : List ℕ) (ds : List Due)
-    → ¬ T₀ (L.settled b)
-    → Extends L (settles L b fs ns ds)
-settles_on L b fs ns ds fresh = record {
-  entered = λ x t. t;
-  settled = λ x t. elim (dec_eq x b) [
-    | yes e ↦ rw (e, yes_true (eqb b b) (Passes-eqb_self b)) tt
-    | no n ↦ rw (no_eqb x b n) t
-  ];
-  facts = λ x t. elim (dec_eq x b) [
-    | yes e ↦ absurd (fresh (rw e at t))
-    | no n ↦ rw (no_eqb x b n) refl
-  ];
-  entry = λ x t. refl;
-  names = λ x t. elim (dec_eq x b) [
-    | yes e ↦ absurd (fresh (rw e at t))
-    | no n ↦ rw (no_eqb x b n) refl
-  ];
-  owes = Owes-more ds L.due L.due (owes_self L.due);
-}
-
--- ---- the end of the walk
-pub Grows-self : (parent : ℕ → Option ℕ) (L : Log)
-    → All (λ (d : Due). Arrives d.facts d.end d.to (L.entry d.to)) L.due
-    → Grows (tree_of parent L) L
-Grows-self parent L met = record {
-  facts = λ b s. refl;
-  entry = λ b s. refl;
-  names = λ b s. refl;
-  met = met;
-}
-
-pub Walked-from :
-    (parent : ℕ → Option ℕ) (G G' : Graph) (L : Log) → Finished parent G G' L → Walked G G'
-Walked-from parent G G' L F = record {
-  area = F.area;
-  params = F.params;
-  tree = tree_of parent L;
-  root = F.root;
-  first = F.first;
-  stable = F.stable;
-  clear = F.clear;
-  unnamed = F.unnamed;
-  blocks = λ b c e.
-      let got = F.blocks b c e in
-      (got.0, got.1, got.2 (tree_of parent L) refl (Grows-self parent L F.met));
-  wordy = F.wordy;
-}
-
--- ---- what an edge carries to the entry of a block
-
-pub Arrives-both : (fs : List Fact) (e : End) (l : ℕ) (xs ys : List Fact)
-    → Arrives fs e l xs
-    → Arrives fs e l ys
-    → Arrives fs e l (xs ++ ys)
-Arrives-both fs e l xs ys a b area ρ ρ' ε m under go =
-    all_join (Holds area ρ ρ' ε m) xs ys (a area ρ ρ' ε m under go) (b area ρ ρ' ε m under go)
-
--- an edge of the running walk, out of what the log owes
-mod _ (T : Tree) (b : ℕ) (local : List Fact) (e' : End) (l : ℕ) (d : Due) where
-  pub Edge-of : (L : Log)
-      → Grows T L
-      → d ∈ L.due
-      → d.end ≡ e'
-      → d.to ≡ l
-      → ((a : ℕ) → Strict T a l → Above T a b)
-      → All (Visible T b local) d.facts
-      → Edge T b local e' l
-  Edge-of L H m ends goes covers seen = record {
-    covers = covers;
-    from = d.facts;
-    seen = seen;
-    arrives =
-        rw (← ends, ← goes)
-          (member (λ (x : Due). Arrives x.facts x.end x.to (T.entry x.to)) L.due d m H.met);
-  }
-
--- fixing a block's entry keeps what is paid, where all that is due to it is met
-paid_other : (L : Log) (b : ℕ) (fs : List Fact) (ds : List Due)
-    → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) ds
-    → All (λ (d : Due). (d.to ≡ b) → Arrives d.facts d.end b fs) ds
-    → All
-        (λ (d : Due).
-          T₀ ((enters L b fs).entered d.to)
-          → Arrives d.facts d.end d.to ((enters L b fs).entry d.to))
-        ds
-paid_other L b fs [] h k = tt
-paid_other L b fs (d ∷ ds) h k =
-    (λ t. elim (dec_eq d.to b) [
-      | yes e ↦ rw (e, yes_true (eqb b b) (Passes-eqb_self b)) (k.0 e)
-      | no n ↦
-          let was : T₀ (L.entered d.to) = rw (no_eqb d.to b n) at t in
-          rw (no_eqb d.to b n) (h.0 was)
-    ],
-      paid_other L b fs ds h.1 k.1)
-
-pub Paid-enters : (L : Log) (b : ℕ) (fs : List Fact)
-    → Paid L
-    → All (λ (d : Due). (d.to ≡ b) → Arrives d.facts d.end b fs) L.due
-    → Paid (enters L b fs)
-Paid-enters L b fs h k = paid_other L b fs L.due h k
-
-paid_kept : (L : Log) (b : ℕ) (fs : List Fact) (ns : List ℕ) (ds xs : List Due)
-    → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) xs
-    → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) ds
-    → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) (ds ++ xs)
-paid_kept L b fs ns [] xs h k = h
-paid_kept L b fs ns (d ∷ ds) xs h k = (k.0, paid_kept L b fs ns ds xs h k.1)
-
--- a block's walk ends: what its edges owe is met where their target is entered already
-pub Paid-settles : (L : Log) (b : ℕ) (fs : List Fact) (ns : List ℕ) (ds : List Due)
-    → Paid L
-    → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) ds
-    → Paid (settles L b fs ns ds)
-Paid-settles L b fs ns ds h k = paid_kept L b fs ns ds L.due h k
-
--- at the end every target is entered
-pub All-Paid : (L : Log)
-    → Paid L
-    → All (λ (d : Due). T₀ (L.entered d.to)) L.due
-    → All (λ (d : Due). Arrives d.facts d.end d.to (L.entry d.to)) L.due
-All-Paid L h k = both_all L.due h k
-  where
-    both_all : (ds : List Due)
-        → All (λ (d : Due). T₀ (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) ds
-        → All (λ (d : Due). T₀ (L.entered d.to)) ds
-        → All (λ (d : Due). Arrives d.facts d.end d.to (L.entry d.to)) ds
-    both_all [] p q = tt
-    both_all (d ∷ ds) p q = (p.0 q.0, both_all ds p.1 q.1)
+  pub Keeping-start :
+      (G-params : G'.params ≡ G.params) (b : ℕ) (c c' : Code) (in_walk : b ∈ order)
+      (at : get_elem? G.blocks b ≡ some c) (at' : get_elem? G'.blocks b ≡ some c')
+      → ((r : ℕ) → Before G join order parent b 0 r → Before G' join order parent b 0 r)
+      → Keeping G G' join order parent F once' tree b c c' in_walk at at' 0 0 (tree.entry b)
+  Keeping-start same_params b c c' in_walk at at' mirror =
+      Keeping-at G G' join order parent F once' names (entered_of G join) same_params b refl c c'
+        in_walk at at' mirror

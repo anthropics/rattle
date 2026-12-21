@@ -1,290 +1,596 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which of a call's rows Linux takes, given its arguments.
+-- A call that is proved as if there were no table of descriptors is right with the table too.
 
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use is_null_word, listed
-use RattleCallTable.Linux.External.Signature as Listed
-from RattleLemmas.Proofs.Tests use and_of_both
-from RattleLinux.SystemCalls use starts_with
-from RattleLists.Cases use both_true, both_true as and_right
-from RattleX86Words.Proofs.Equality use beq_by_number
-from RattleX86Words.Proofs.Words use toNat-and, word_arithmetic
-use X86.Base.Bits
-from X86.Base.Bits use ofNat, toNat
-from X86.Init use eqBits, eqNat, ~~~◌, ◌&&&◌, ◌==◌, ◌∈◌
-from X86.Proofs.Basics use by_cases
-use X86.Std.BitVec
+pub mod Events
+pub mod Checks
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Calls use Never
+from Rattle.linux.specs.Lemmas.Follows.Follows use Asks, Folds, Stay, Wp
+from Rattle.linux.specs.Lemmas.Follows.Group use Mood, calm
+from Rattle.linux.specs.Lemmas.Follows.Rules use wp_weaken
+from Rattle.linux.specs.Lemmas.Follows.Scene use Setup
+from Rattle.linux.specs.Lemmas.Follows.Table use
+    Agrees, Does, Duties, Duty, clear, doing, is_checked, is_closing, own_duty, unchecked,
+    with_new_duty
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use sent_args, with_reply
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Descriptors.Checks use checks_result
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Descriptors.Events use Begins, Ends, when_idle
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Grants use
+    IsBalancedAt, Suits, TakesErrors, Updates, after_beginning, after_ending, after_request,
+    begins_plainly, begins_work, by_changing, by_nothing, by_showing, can_show_none, ends_closing,
+    ends_giving, ends_plainly, ends_replacing, failure_gives_none, failure_receives_none,
+    given_if_small, given_is_shown, in_only_room, is_allowed, not_refused, others_agree,
+    removal_agrees, same_numbers, shown_by, was_admitted, when_shown, whole_or_none
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Phases use Caller, IsReply, during
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use
+    IsSturdy, follows_no_file, itself, may_read_signals, with_attrs, with_promises, with_rule,
+    wp_is_sturdy
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Usual use
+    AdmitsWellFormed, IsUsual, MaySend, asking_is_usual, hears, hears_as_is, own_request,
+    passes_silent, resending, returns, sends, sends_as_is, serves_silent, unsent, usual_is_sturdy,
+    works
+from Rattle.linux.specs.Lemmas.Follows.Waiters use is_waiting
+from Rattle.linux.specs.Observe use LinuxEvent, add_event, request_of, sizes_stack, waits_after
+from RattleDenotation.Platform use Event, SystemRequest, replied, requested
+from RattleLinuxDescriptors.Proofs.Steps use times_in
+from RattleLinuxDescriptors.Table use given, is_close_of
+from RattleThreads.Buffers use Patch
+from RattleThreads.Kernel use transfers, waits
+from RattleThreads.Machine use holding
+from X86.Base.Prelude use compareNat, ◌<ᵇ◌
+from X86.Init use eqNat, ◌==◌
+from X86.Proofs.Basics use by_cases, by_option
 use X86.Std.List
-from X86User.Abi.Sysno use Sysno, eqSysno
-from X86User.Linux.External.Rows use Signature-external, Signature-find
-from X86User.Linux.External.Signature use Param, Param-accepts, Signature, accepts
+use X86.Std.Option
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Descriptors use
+    FdTable-giveAll, FdTable-mark, FdTable-note, State-installed, State-since, atRequest,
+    closingFds, fdsIn, gettingFdLimit, givingFds, markingFds, onReply, onTable, orRefusal,
+    replacingFd
+from X86User.Linux.External.FdPromises use keepingPromises
+from X86User.Linux.External.Marshal use
+    FdUse-around, Marshalled, Signature-ask, Signature-onTable, argNat, attrsAround, controlRoom,
+    filledFds, keepingRule, receivedFds, wellFormedReply, writtenFor
+from X86User.Linux.External.Replies use replyRule
+from X86User.Linux.External.Signature use FdUse, Signature
+from X86User.Linux.Interface use Request, SyscallReply
+from X86User.Linux.Monad use M, isErrno
+from X86User.Linux.State use FdInfo, FdTable, FdWork, ProcessState, State, eqFdState
+use X86User.Machine.Interface
 from X86User.Machine.Interface use U64
-from native.Bits use zero-bit_and
+from X86User.Machine.KernelOps use admitIf, request
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelReq
 from native.Bool use eqb
-from native.List use drop
 from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], foldl-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub low_half : U64 → ℕ
-low_half word = toNat word % 2 ^ 32
+mod _ (setup : Setup) (slot : ℕ) where
+  from Rattle.linux.specs.Lemmas.Follows.Transfers.Descriptors.Checks setup slot use
+      Carries, IsIdle, IsUnchecked, checks, checks_quietly, checks_silent, sees_duty, shows_if_idle,
+      table_is_unseen, trace_of, with_duty, with_last
 
-pub is_low_half : (word : U64) → Bits.field word 0 32 ≡ low_half word
-unfolding word_arithmetic Bits.field
-is_low_half _ = omega
+  mod _ (call : Sysno) (allowed : U64 → Bool) (args : List Marshalled)
+      (is_traced : sizes_stack call (sent_args args) ≡ false) where
+    abbrev asked : SystemRequest
+    asked = request_of call (sent_args args)
 
-abbrev half_fits : ℕ → Param → Bool
-half_fits n (Param.const value) = eqb n value
-half_fits n (Param.flags mask) = eqb (bit_and n (2 ^ 32 - 1 - mask % 2 ^ 32)) 0
-half_fits _ _ = true
+    abbrev Follows : List FdWork → SyscallReply → (old new : State) → Type 0
+    Follows listed reply = Updates (Ends slot listed (with_reply reply asked))
 
-abbrev word_fits : U64 → Param → Bool
-word_fits word Param.null = eqb (toNat word) 0
-word_fits word param = half_fits (low_half word) param
+    mod _ (is_cut : Bool) (reply : SyscallReply) (events : List LinuxEvent) where
+      abbrev with_answer : List Event
+      with_answer =
+          trace_of (events ++ [ Interface.reply slot (own_request call args is_cut) reply ])
 
-abbrev pub is_sized : Param → Bool
-is_sized param = elim (listed param) [ Listed.Param.outSizedBy _ ↦ true | _ ↦ false ]
+      abbrev before_answer : List Event
+      before_answer =
+          cond (is_waiting slot (trace_of events)) (trace_of events)
+            (trace_of events ++ [ requested slot asked ])
 
--- What decides whether a row takes an argument.
-abbrev test_in : Param → Param
-test_in (Param.checked _ it) = test_in it
-test_in (Param.const value) = Param.const value
-test_in (Param.flags mask) = Param.flags mask
-test_in Param.null = Param.null
-test_in _ = Param.int
+      answer_shows : before_answer ++ [ replied slot (with_reply reply asked) ] ≡ with_answer
+      answer_shows =
+          (λ i.
+            cond (sym is_traced i) (trace_of events)
+              (before_answer ++ [ replied slot (with_reply reply asked) ]))
+          ∙ with_last events (Interface.reply slot (own_request call args is_cut) reply)
 
-abbrev tests_of : Signature → List Param
-tests_of row = map test_in row.params
+      is_answered : is_waiting slot with_answer ≡ false
+      is_answered =
+          ap (is_waiting slot) (sym answer_shows)
+          ∙ foldl-append (waits_after slot) false before_answer _
+          ∙ stops_waiting (is_waiting slot before_answer)
+        where
+          stops_waiting : (was : Bool) → was && not (eqb slot slot) ≡ false
+          stops_waiting _ = grind_qf
 
--- The same for MIR's copy of a row.
-abbrev pub test_for : Listed.Param → Param
-test_for (Listed.Param.const value) = Param.const value
-test_for (Listed.Param.flags mask) = Param.flags mask
-test_for Listed.Param.null = Param.null
-test_for (Listed.Param.outSizedBy index) = Param.outSizedBy index
-test_for _ = Param.int
+      after_answer : (listed : List FdWork) (after : Duty) (old new : State) (others : Duties)
+          → Follows listed reply old new
+          → IsBalancedAt setup.inherited slot others
+              (doing asked listed)
+              old.current
+              (trace_of events)
+          → IsBalancedAt setup.inherited slot others after new.current with_answer
+      after_answer listed after old new others follows it =
+          subst (IsBalancedAt setup.inherited slot others after new.current) answer_shows (
+            after_ending _ slot others listed after (with_reply reply asked) {trace = before_answer}
+              follows
+              (by_cases (is_waiting slot (trace_of events))
+                (λ waits.
+                  ap
+                    (λ was.
+                      is_waiting slot
+                        (cond was (trace_of events) (trace_of events ++ [ requested slot asked ])))
+                    waits
+                  ∙ waits)
+                λ is_new. rw is_new (
+                  foldl-append (waits_after slot) false (trace_of events) [ requested slot asked ]
+                  ∙ grind_qf only tt))
+              (by_cases (is_waiting slot (trace_of events)) (λ waits. rw waits it)
+                λ is_new.
+                  rw is_new (after_request _ slot others listed old.current asked is_new it)))
 
--- A null address would fit an earlier row.
-abbrev pub number_fits : (low whole : ℕ) → Param → Bool
-number_fits _ whole Param.null = eqb whole 0
-number_fits _ whole (Param.outSizedBy _) = not (eqb whole 0)
-number_fits low _ param = half_fits low param
+    checks_reply :
+        (listed : List FdWork) (duty : Duty) (stay : Stay setup) (is_cut : Bool)
+        (admit strict : SyscallReply → State → Option State) (is_over : State → Bool)
+        (First Second : Option SyscallReply → Stay setup → Type 0)
+        → is_checked duty ≡ true
+        → IsIdle stay ⊎ (duty ≡ doing asked listed)
+        → IsUnchecked stay
+        → ((reply : SyscallReply) (old new : State)
+            → strict reply old ≡ some new
+            → (middle : State) × (admit reply old ≡ some middle) × Follows listed reply middle new)
+        → ((found : Option SyscallReply) → Carries duty stay (First found) (Second found))
+        → Asks slot stay (KernelReq.receive (own_request call args is_cut) admit is_over) First
+        → Asks slot
+            (with_duty duty stay)
+            (KernelReq.receive (own_request call args is_cut) strict is_over)
+            Second
+    checks_reply listed duty stay is_cut _ _ _ First Second is_fine is_ready is_unchecked each next
+          h =
+        (h.0,
+          λ now view.
+            let sees = sees_duty stay.local.duty view in
+            ((h.1 now sees).0,
+              λ over.
+                checks_quietly duty is_fine stay is_unchecked (First none) (Second none) view refl
+                  (next none) λ it. (h.1 now it).1 over,
+              λ reply new admitted may.
+                let (middle, first, follows) = each reply now.kernel new admitted in
+                checks stay duty duty (First (some reply)) (Second (some reply)) is_unchecked sees
+                  is_fine is_fine (table_is_unseen follows)
+                  (λ others it.
+                    after_answer is_cut reply now.events listed duty middle new others follows (
+                      with_new_duty slot duty (doing asked listed) others it (elim is_ready [
+                        | inl is_idle ↦
+                            let never =
+                              shows_if_idle sees.scene sees.waiters sees.knows ∙ is_idle in
+                            (λ waits. absurd (false≢true (sym never ∙ waits)),
+                              inl (when_idle it slot never))
+                        | inr same ↦
+                            subst (λ own. Does slot duty duty others it own slot) same
+                              (own_duty slot duty duty others it)
+                      ])))
+                  (λ later still is_idle.
+                    next (some reply) later still
+                      λ _. is_idle (is_answered is_cut reply now.events))
+                  ((h.1 now sees).2 reply middle first may)))
 
-of_half : (word : U64) (mask : ℕ)
-    → (toNat (Bits.slice word 0 32) ≡ low_half word)
-      × (toNat (~~~ ofNat 32 mask) ≡ 2 ^ 32 - 1 - mask % 2 ^ 32)
-      × (toNat (ofNat 32 0) ≡ 0)
-unfolding word_arithmetic ~~~◌
-of_half _ _ = (omega, omega, refl)
+    after_sending :
+        (listed : List FdWork) (group : ProcessState) (events : List LinuxEvent) (it : Request)
+        (others : Duties)
+        → MaySend call allowed args resending it
+        → IsBalancedAt setup.inherited slot others (doing asked listed) group (trace_of events)
+        → IsBalancedAt setup.inherited slot others
+            (doing asked listed)
+            group
+            (add_event (trace_of events) (Interface.request slot it))
+    after_sending listed group events _ others (inl same) it = rw (← same) (
+        by_cases (is_waiting slot (trace_of events)) (λ waits. rw (is_traced, waits) it)
+          λ is_new.
+            rw (is_traced, is_new) (after_request _ slot others listed group asked is_new it))
+    after_sending _ _ _ _ _ (inr same) it = rw (← same) it
 
-pub as_numbers :
-    (word : U64) (param : Param) → Param-accepts word param ≡ word_fits word (test_in param)
-unfolding Param-accepts
-as_numbers word Param.null = is_null_word word
-as_numbers word (Param.const _) = grind_qf only (is_low_half word)
-as_numbers word (Param.flags mask) =
-    let others = Bits.slice word 0 32 &&& ~~~ ofNat 32 mask in
-    let (half, rest, none) = of_half word mask in
-    beq_by_number toNat others (ofNat 32 0) (BitVec.ext others (ofNat 32 0)) ∙ λ i.
-    eqb ((toNat-and (Bits.slice word 0 32) (~~~ ofNat 32 mask) ∙ λ j. bit_and (half j) (rest j)) i)
-      (none i)
-as_numbers word (Param.checked _ it) = as_numbers word it
-as_numbers _ _ = refl
+    -- ## A whole call
 
-abbrev pub all_pass : List Param → List U64 → Bool
-all_pass params given = List.all (List.zip params given) λ it. word_fits it.1 it.0
+    mod _ (Returns : SyscallReply → Stay setup → Type 0)
+        (at_the_end : (duty : Duty) (reply : SyscallReply) (stay : Stay setup)
+          → is_checked duty ≡ true
+          → IsUnchecked stay
+          → Returns reply stay
+          → Returns reply (with_duty duty stay)) where
+      abbrev Runs : M SyscallReply → Stay setup → Type 0
+      Runs = Folds slot Returns Never
 
-abbrev pub all_fit : List Param → List U64 → Bool
-all_fit params given =
-    List.all (List.zip params given) λ it. number_fits (low_half it.1) (toNat it.1) it.0
+      mod _ (listed : List FdWork) (ends : SyscallReply → State → Option State)
+          (takes : TakesErrors ends)
+          (each : (reply : SyscallReply) (old new : State)
+            → wellFormedReply allowed args reply ≡ true
+            → ends reply old ≡ some new
+            → Follows listed reply old new) where
+        abbrev hearing : M SyscallReply → M SyscallReply
+        hearing = KernelProg.interpret (onReply ends)
 
-fit_passes : (params : List Param) (given : List U64)
-    → all_fit params given ≡ true
-    → all_pass params given ≡ true
-fit_passes (Param.null ∷ params) (_ ∷ given) do_fit =
-    grind_qf only (do_fit, fit_passes params given)
-fit_passes (_ ∷ params) (_ ∷ given) do_fit = grind_qf only (do_fit, fit_passes params given)
-fit_passes _ _ _ = refl
+        with_effect :
+            (duty : Duty) (stay : Stay setup) (is_cut : Bool)
+            (admit : SyscallReply → State → Option State) (is_over : State → Bool)
+            (First Second : Option SyscallReply → Stay setup → Type 0)
+            → is_checked duty ≡ true
+            → IsIdle stay ⊎ (duty ≡ doing asked listed)
+            → IsUnchecked stay
+            → AdmitsWellFormed call allowed args admit
+            → ((found : Option SyscallReply) → Carries duty stay (First found) (Second found))
+            → Asks slot stay (KernelReq.receive (own_request call args is_cut) admit is_over) First
+            → Asks slot
+                (with_duty duty stay)
+                (KernelReq.receive
+                  (own_request call args is_cut)
+                  (λ reply old. Option.bind (admit reply old) (orRefusal ends reply))
+                  is_over)
+                Second
+        with_effect duty stay is_cut admit is_over First Second is_fine is_ready is_unchecked admits
+              next h =
+            checks_reply listed duty stay is_cut admit
+              (λ reply old. Option.bind (admit reply old) (orRefusal ends reply)) is_over First
+              Second is_fine is_ready is_unchecked
+              (λ reply old new admitted.
+                by_option (admit reply old)
+                  (λ barred. absurd (none-ne-some new (rw barred at admitted)))
+                  λ middle first. (middle, first,
+                    each reply middle new (admits reply old middle first)
+                      (not_refused ends reply middle new takes (rw first at admitted))))
+              next h
 
-abbrev has_size : Param → Bool
-has_size (Param.outSizedBy _) = true
-has_size _ = false
+        once_asked : {program : M SyscallReply}
+            → IsUsual call allowed args resending program
+            → (stay : Stay setup) → IsUnchecked stay
+            → Runs program stay
+            → Runs (hearing program) (with_duty (doing asked listed) stay)
+        unfolding KernelProg.interpret onReply request KernelProg.bind
+        once_asked (returns {value}) stay is_unchecked h =
+            at_the_end (doing asked listed) value stay refl is_unchecked h
+        once_asked (works {next} it rest) stay is_unchecked h =
+            subst (λ program. Runs program (with_duty (doing asked listed) stay))
+              (serves_silent ends it next)
+              (checks_silent (doing asked listed) refl stay is_unchecked it (λ a. Runs (next a))
+                (λ a. Runs (hearing (next a))) (λ a later still _. once_asked (rest a) later still)
+                h)
+        once_asked (hears {is_cut} {admit} {is_over} {next} admits rest) stay is_unchecked h =
+            with_effect (doing asked listed) stay is_cut admit is_over (λ a. Runs (next a))
+              (λ a. Runs (hearing (next a))) refl (inr refl) is_unchecked admits
+              (λ a later still _. once_asked (rest a) later still) h
+        once_asked (sends {it} {next} may rest) stay is_unchecked h = λ now view.
+            let sees = sees_duty stay.local.duty view in
+            checks stay (doing asked listed) (doing asked listed) (Runs (next tt))
+              (Runs (hearing (next tt))) is_unchecked sees refl refl (itself setup slot now.kernel)
+              (λ others before.
+                subst
+                  (IsBalancedAt setup.inherited slot others (doing asked listed) now.kernel.current)
+                  (with_last now.events (Interface.request slot it))
+                  (after_sending listed now.kernel.current now.events it others may before))
+              (λ later still _. once_asked rest later still) (h now sees)
 
-abbrev is_null : Param → Bool
-is_null Param.null = true
-is_null _ = false
+        until_asked : (f : State → State)
+            → ((old : State) → Updates (Begins slot listed asked) old (f old))
+            → {program : M SyscallReply} → IsUsual call allowed args unsent program
+            → (stay : Stay setup) → IsUnchecked stay
+            → IsIdle stay
+            → Runs program stay
+            → Runs (atRequest f (hearing program)) (with_duty clear stay)
+        unfolding atRequest KernelProg.interpret onReply request KernelProg.bind
+        until_asked _ _ (returns {value}) stay is_unchecked _ h =
+            at_the_end clear value stay refl is_unchecked h
+        until_asked f starts (works {next} it rest) stay is_unchecked is_idle h =
+            subst (λ program. Runs program (with_duty clear stay))
+              (passes_silent f it (λ a. hearing (next a))
+                ∙ ap (atRequest f) (serves_silent ends it next))
+              (checks_silent clear refl stay is_unchecked it (λ a. Runs (next a))
+                (λ a. Runs (atRequest f (hearing (next a))))
+                (λ a later still stays. until_asked f starts (rest a) later still (stays is_idle))
+                h)
+        until_asked f starts (hears {is_cut} {admit} {is_over} {next} admits rest) stay is_unchecked
+              is_idle h =
+            with_effect clear stay is_cut admit is_over (λ a. Runs (next a))
+              (λ a. Runs (atRequest f (hearing (next a)))) refl (inl is_idle) is_unchecked admits
+              (λ a later still stays. until_asked f starts (rest a) later still (stays is_idle)) h
+        until_asked f starts (sends {it} {next} is_own rest) stay is_unchecked is_idle h =
+            λ now view.
+              let sees = sees_duty stay.local.duty view in
+              let was_idle = shows_if_idle sees.scene sees.waiters sees.knows ∙ is_idle in
+              let (is_cut, same) = is_own in
+              let before = trace_of now.events in
+              let is_first : is_cut && is_waiting slot before ≡ false = grind_qf only was_idle in
+              let shows : before ++ [ requested slot asked ]
+                  ≡ trace_of (now.events ++ [ Interface.request slot it ]) =
+                (λ i.
+                  cond (sym is_traced i || sym is_first i) before
+                    (before ++ [ requested slot asked ]))
+                ∙ ap (λ (sent : Request). add_event before (Interface.request slot sent)) same
+                ∙ with_last now.events (Interface.request slot it) in
+              checks stay clear (doing asked listed) (Runs (next tt)) (Runs (hearing (next tt)))
+                is_unchecked sees refl refl (table_is_unseen (starts now.kernel))
+                (λ others balanced.
+                  subst
+                    (IsBalancedAt setup.inherited slot others (doing asked listed)
+                      (f now.kernel).current)
+                    shows
+                    (after_beginning _ slot others listed asked (starts now.kernel) was_idle
+                      balanced))
+                (λ later still _. once_asked rest later still) (h now sees)
 
--- Among their first few arguments, the other row has a null where ours has an address.
-abbrev clashes : (count : ℕ) (ours other : List Param) → Bool
-clashes (suc count) (own ∷ ours) (param ∷ other) =
-    has_size own && is_null param || clashes count ours other
-clashes _ _ _ = false
+      at_most : (reply : SyscallReply) (shown : List ℕ)
+          → shown_by reply asked ≡ shown
+          → (number : ℕ) → times_in number (given (with_reply reply asked)) ≤ times_in number shown
+      at_most reply _ same number =
+          omega only (given_is_shown reply asked number, ap (times_in number) same)
 
-not_both : (word : U64) (own param : Param)
-    → (number_fits (low_half word) (toNat word) own ≡ true) × (word_fits word param ≡ true)
-    → has_size own && is_null param ≡ false
-not_both _ (Param.outSizedBy _) Param.null both = grind_qf only both
-not_both _ _ _ _ = refl
+      if_failed : (reply : SyscallReply) (shown : List ℕ)
+          → isErrno reply.result ≡ true
+          → (number : ℕ) → times_in number (given (with_reply reply asked)) ≤ times_in number shown
+      if_failed reply _ failed number =
+          omega only (ap (times_in number) (failure_gives_none reply asked failed))
 
-no_clash : (count : ℕ) (ours other : List Param) (given : List U64)
-    → count ≤ List.length given
-    → all_fit ours given ≡ true
-    → all_pass other given ≡ true
-    → clashes count ours other ≡ false
-no_clash zero _ _ _ _ _ _ = refl
-no_clash (suc _) _ _ [] never _ _ = absurd (omega only never)
-no_clash (suc count) (own ∷ ours) (param ∷ other) (word ∷ given) enough do_fit do_pass =
-    grind_qf only (do_fit, do_pass, not_both word own param,
-      no_clash count ours other given (omega only enough))
-no_clash _ _ _ _ _ _ _ = refl
+      mod _ (kernel : State) (words : List U64) {program : M SyscallReply}
+          (is_usual : IsUsual call allowed args unsent program) (stay : Stay setup)
+          (is_unchecked : IsUnchecked stay) (is_idle : IsIdle stay) (h : Runs program stay) where
+        abbrev IsRight : M SyscallReply → Type 0
+        IsRight it = Runs it (with_duty clear stay)
 
-each_as_numbers : (params : List Param) (given : List U64)
-    → List.all (List.zip params given) (λ it. Param-accepts it.1 it.0)
-      ≡ all_pass (map test_in params) given
-each_as_numbers (param ∷ params) (word ∷ given) i =
-    as_numbers word param i && each_as_numbers params given i
-each_as_numbers _ _ _ = true
+        -- The reply may be checked, but it changes nothing.
+        with_check : (ends : SyscallReply → State → Option State)
+            → ((reply : SyscallReply) → shown_by reply asked ≡ [])
+            → TakesErrors ends
+            → ((reply : SyscallReply) (old new : State) → ends reply old ≡ some new → old ≡ new)
+            → IsRight (KernelProg.interpret (onReply ends) program)
+        with_check ends never takes keeps = subst IsRight (sends_as_is _) (
+            until_asked [] ends takes
+              (λ reply old new _ same. subst (Follows [] reply old) (keeps reply old new same) (
+                by_nothing _ old λ table.
+                  ends_plainly slot (with_reply reply asked) table
+                    (at_most reply [] (never reply))))
+              (λ it. it) (λ old. by_nothing _ old (begins_plainly slot asked)) is_usual stay
+              is_unchecked is_idle h)
 
-all_as_numbers : (row : Signature) (call : Sysno) (given : List U64)
-    → accepts row call given ≡ (row.call == call && all_pass (tests_of row) given)
-unfolding accepts
-all_as_numbers row call given i = row.call == call && each_as_numbers row.params given i
+        plainly : ((reply : SyscallReply) → shown_by reply asked ≡ []) → IsRight program
+        plainly never =
+            subst IsRight (hears_as_is call allowed args is_usual) (
+              with_check (λ _ it. some it) never (λ _ _ _. refl)
+                λ _ old new. some-injective old new)
 
-abbrev suits : (command : List ℕ) → List Param → Bool
-suits (first ∷ command) (param ∷ params) = half_fits first param && suits command params
-suits _ _ = true
+        with_work : (work : FdWork) (holds : ℕ) (ends : SyscallReply → State → Option State)
+            → Agrees asked work
+            → TakesErrors ends
+            → ((reply : SyscallReply) (old new : State)
+                → wellFormedReply allowed args reply ≡ true
+                → ends reply old ≡ some new
+                → Follows [ work ] reply old new)
+            → IsRight (onTable slot work holds ends program)
+        unfolding onTable
+        with_work work holds ends agrees takes each =
+            until_asked [ work ] ends takes each _
+              (λ old. by_changing _ old _ λ table. begins_work slot asked table work holds agrees)
+              is_usual stay is_unchecked is_idle h
 
-half_of_fit : (word : U64) (param : Param)
-    → word_fits word param ≡ true
-    → half_fits (low_half word) param ≡ true
-half_of_fit _ Param.null _ = refl
-half_of_fit _ _ does_fit = does_fit
+        with_numbers :
+            (work : FdWork) (holds lowest : ℕ) (info : State → ℕ → FdInfo)
+            (shown : SyscallReply → Option (List ℕ))
+            → ((number : ℕ) → is_closing number work ≡ false)
+            → Agrees asked work
+            → ((reply : SyscallReply)
+                → isErrno reply.result ≡ true
+                → Option.getD (shown reply) [] ≡ [])
+            → ((reply : SyscallReply) (number : ℕ)
+                → wellFormedReply allowed args reply ≡ true
+                → isErrno reply.result ≡ false
+                → times_in number (shown_by reply asked)
+                  ≤ times_in number (Option.getD (shown reply) []))
+            → IsRight (givingFds slot work holds lowest kernel.fds info shown program)
+        unfolding givingFds State-installed
+        with_numbers work holds lowest info shown never agrees if_error if_success =
+            let file = λ (old : State) (it : ℕ × ℕ).
+              (State-installed old slot kernel.fds it.0
+                (info (State-since old slot kernel.fds) it.1)).1 in
+            with_work work holds (λ reply old. when_shown slot lowest (file old) (shown reply) old)
+              agrees
+              (λ reply old failed.
+                can_show_none slot lowest (file old) (shown reply) old (if_error reply failed))
+              λ reply old new fits.
+                by_showing slot lowest (file old) (shown reply) old new work
+                  (with_reply reply asked) never
+                  (by_cases (isErrno reply.result) (if_failed reply _) λ passed number.
+                    omega only
+                      (given_is_shown reply asked number, if_success reply number fits passed))
 
-fit_suits : (command : List ℕ) (params : List Param) (given : List U64)
-    → starts_with command (map low_half given) ≡ true
-    → all_pass params given ≡ true
-    → suits command params ≡ true
-fit_suits (first ∷ command) (param ∷ params) (word ∷ given) starts do_fit =
-    let same : low_half word ≡ first = grind_qf only starts in
-    let here =
-      rw same at (half_of_fit word param ((both_true _ (all_pass params given) do_fit).0)) in
-    and_of_both (half_fits first param) _ here (
-      fit_suits command params given (grind_qf only starts)
-        ((and_right (word_fits word param) _ do_fit).1))
-fit_suits (_ ∷ _) (_ ∷ _) [] never _ = cc only never
-fit_suits _ _ _ _ _ = refl
+        with_table : (effect : FdUse)
+            → Suits asked words allowed args effect
+            → IsRight (FdUse-around slot kernel words args program effect)
+        unfolding FdUse-around replacingFd markingFds closingFds gettingFdLimit filledFds admitIf
+            FdTable-giveAll FdTable-note FdTable-mark
+        with_table FdUse.setsLimit never = absurd never
+        with_table (FdUse.getsLimit _) suits =
+            with_check _ suits.1 (λ _ _ failed. rw failed)
+              λ _ old new same. (was_admitted _ old new same).1
+        with_table (FdUse.returns _ _ _) suits =
+            with_numbers FdWork.returns _ _ _ _ (λ _. refl)
+              (others_agree asked FdWork.returns λ _. refl) (λ _ failed. rw failed)
+              λ _ _ _ passed. rw (passed, suits) omega
+        with_table (FdUse.fills index count _ _) suits =
+            with_numbers FdWork.fills _ _ _ (filledFds args index count) (λ _. refl)
+              (others_agree asked FdWork.fills λ _. refl) (λ _ failed. rw failed)
+              λ reply number fits passed.
+                let same = suits.2 reply ∙ in_only_room allowed args index reply suits.1 fits in
+                rw passed (
+                  by_cases (List.length (writtenFor args reply index) == 4 * count)
+                    (λ is_whole. rw is_whole (omega only (ap (times_in number) same)))
+                    λ is_short.
+                      let is_empty =
+                        whole_or_none allowed args index (4 * count) reply suits.1 suits.3 fits
+                          passed is_short in
+                      rw is_short (
+                        omega only
+                          (ap (times_in number) (same ∙ ap fdsIn is_empty ∙ same_numbers []))))
+        with_table (FdUse.receives index) suits =
+            by_cases (controlRoom words index == 0) (λ it. rw it (plainly suits.1))
+              λ has_room. rw has_room (
+                with_numbers FdWork.fills _ _ _ (receivedFds kernel args index) (λ _. refl)
+                  (others_agree asked FdWork.fills λ _. refl)
+                  (failure_receives_none kernel args index)
+                  λ reply number _ _. omega only (ap (times_in number) (suits.1 reply)))
+        with_table (FdUse.replaces index _) suits =
+            let own = argNat words index in
+            let work = FdWork.replaces own in
+            by_cases (own == argNat words 0) (λ in_place. rw in_place (plainly (suits.1 in_place)))
+              λ other.
+                let (may, shown) = suits.2 other in
+                rw other (
+                  with_work work _ _
+                    (removal_agrees asked work own may λ _ never. absurd (false≢true never))
+                    (λ _ _ failed. rw failed)
+                    λ reply old new is_fine same.
+                      let answer = with_reply reply asked in
+                      by_cases (isErrno reply.result)
+                        (λ failed.
+                          subst (Follows [ work ] reply old)
+                            (some-injective _ new (rw failed at same))
+                            (by_changing _ old _ λ table.
+                              ends_giving slot answer table work 0 [] _ (λ _. refl)
+                                (if_failed reply [] failed) refl))
+                        λ passed.
+                          let (is_small, is_new) =
+                            was_admitted (own <ᵇ 2 ^ 31) _ new (rw passed at same) in
+                          let is_own =
+                            suits.0 reply.result (is_allowed allowed args reply is_fine) passed in
+                          subst (Follows [ work ] reply old) is_new (
+                            by_changing _ old _ λ table. ends_replacing slot answer _ own may (
+                              given_if_small reply asked (grind_qf only (is_small, is_own))
+                              ∙ shown reply)))
+        with_table (FdUse.marks first last _) suits =
+            let own = argNat words first in
+            let work = FdWork.marks own (argNat words last + 1 - own) in
+            with_work work _ _ (others_agree asked work λ _. refl) (λ _ _ _. refl)
+              λ reply old new _ same.
+                let answer = with_reply reply asked in
+                let ends = λ (table : FdTable).
+                  ends_giving slot answer table work 0 [] _ (λ _. refl)
+                    (at_most reply [] (suits.1 reply)) refl in
+                subst (Follows [ work ] reply old) (some-injective _ new same) (
+                  by_changing _ old _ λ table.
+                    by_cases (isErrno reply.result) (λ failed. rw failed (ends table))
+                      λ passed. rw passed (ends _))
+        with_table (FdUse.closes first last) suits =
+            let own = argNat words first in
+            let count = argNat words last + 1 - own in
+            let closes : (number : ℕ)
+                → is_closing number (FdWork.closes own count) ≡ true
+                → is_close_of asked number ≡ true =
+              λ number inside.
+                let same : number ≡ own = grind_qf only (inside, ap (argNat words) suits.0) in
+                ap (is_close_of asked) same ∙ suits.1 in
+            with_work (FdWork.closes own count) _ _
+              (removal_agrees asked (FdWork.closes own count) own (rw suits.1) closes)
+              (λ _ _ _. refl)
+              λ reply old new _ same.
+                subst (Follows [ FdWork.closes own count ] reply old) (some-injective _ new same) (
+                  by_changing _ old _ λ table.
+                    ends_closing slot (with_reply reply asked) table own count _
+                      (omega only (ap (argNat words) suits.0)) suits.1)
+        with_table FdUse.reads suits =
+            may_read_signals slot Returns Never _ kernel _ program _ (plainly suits.1)
+        with_table FdUse.scatters suits =
+            may_read_signals slot Returns Never _ kernel _ program _ (plainly suits.1)
+        with_table _ suits = plainly suits.1
 
-later_suit : (index : ℕ) (command : List ℕ) (params : List Param) (given : List U64)
-    → starts_with command (drop index (map low_half given)) ≡ true
-    → all_pass params given ≡ true
-    → suits command (drop index params) ≡ true
-later_suit zero command params given starts do_fit = fit_suits command params given starts do_fit
-later_suit (suc index) command (param ∷ params) (word ∷ given) starts do_fit =
-    later_suit index command params given starts ((and_right (word_fits word param) _ do_fit).1)
-later_suit (suc _) (_ ∷ _) (_ ∷ _) [] never _ = cc only never
-later_suit (suc _) (_ ∷ _) [] _ _ _ = refl
-later_suit _ _ _ _ _ _ = refl
+mod _ (caller : Caller) (row : Signature) (kernel : State) (words : List U64) (allowed : U64 → Bool)
+    (args : List Marshalled) where
+  abbrev bare : M SyscallReply
+  bare = Signature-ask row caller.slot words allowed args
 
-pub found_by_stricter : {A : Type 0} (loose strict : A → Bool) (it : A) (items : List A)
-    → ((other : A) → strict other ≡ true → loose other ≡ true)
-    → (loose it ≡ true → strict it ≡ true)
-    → List.find? loose items ≡ some it
-    → List.find? strict items ≡ some it
-found_by_stricter _ _ _ [] _ _ never = never
-found_by_stricter loose strict it (first ∷ rest) implies passes found =
-    grind_qf only
-      (found, passes, implies first, found_by_stricter loose strict it rest implies passes)
+  abbrev pub with_checks : M SyscallReply
+  with_checks = attrsAround caller.slot kernel row.call words args (
+      keepingRule kernel words args (Signature-ask row caller.slot words allowed args)
+        (replyRule row.call))
 
--- The model's row tests nothing here, or the same as MIR's.
-abbrev is_implied : (ours theirs : Param) → Bool
-is_implied (Param.const own) (Param.const other) = eqb own other
-is_implied (Param.flags own) (Param.flags other) = eqb own other
-is_implied Param.null Param.null = true
-is_implied _ Param.int = true
-is_implied _ _ = false
+  passes_checks :
+      {setup : Setup} {Holds : M SyscallReply → Type 0}
+      (promises : State → List (SyscallReply → Bool))
+      → IsSturdy setup caller.slot Holds
+      → Holds bare
+      → Holds (keepingPromises kernel promises with_checks)
+  passes_checks promises sturdy h =
+      with_promises sturdy kernel with_checks
+        (with_attrs sturdy kernel _ (with_rule sturdy kernel bare h words args (replyRule row.call))
+          words args row.call)
+        promises
 
-abbrev are_implied : (ours theirs : List Param) → Bool
-are_implied (own ∷ ours) (other ∷ theirs) = is_implied own other && are_implied ours theirs
-are_implied _ theirs = List.isEmpty theirs
+  abbrev pub IsReplyWith :
+      (setup : Setup) (Also : SyscallReply → Mood → Type 0) → SyscallReply → Stay setup → Type 0
+  IsReplyWith setup Also reply last = IsReply setup caller reply last × Also reply last.local.mood
 
-still_fits : (word : U64) (own other : Param)
-    → is_implied own other ≡ true
-    → word_fits word own ≡ true
-    → word_fits word other ≡ true
-still_fits _ (Param.flags own) (Param.flags other) same holds =
-    let is_it : own ≡ other = grind_qf only same in rw is_it at holds
-still_fits _ (Param.const _) _ same holds = grind_qf only (same, holds)
-still_fits _ _ Param.int _ _ = refl
-still_fits _ _ _ same holds = grind_qf only (same, holds)
+  pub wp_on_table_with :
+      {setup : Setup} {sent : List (List ℕ)} {seen : Patch} (Also : SyscallReply → Mood → Type 0)
+      → kernel.lowestFds ≡ false
+      → sizes_stack row.call (sent_args args) ≡ false
+      → Suits (request_of row.call (sent_args args)) words allowed args row.fds
+      → Wp caller.slot
+          (IsReplyWith setup Also)
+          Never
+          (Signature-ask row caller.slot words allowed args)
+          (during setup (record caller { duty = unchecked }) (holding sent) calm false seen)
+      → Wp caller.slot
+          (IsReplyWith setup Also)
+          Never
+          (Signature-onTable row caller.slot kernel words args with_checks)
+          (during setup (record caller { duty = clear }) (holding sent) calm false seen)
+  unfolding Signature-onTable
+  wp_on_table_with {setup} {sent} {seen} Also is_loose is_traced suits h =
+      rw (follows_no_file row caller.slot kernel words args is_loose) (around _)
+    where
+      around : (promises : State → List (SyscallReply → Bool))
+          → Wp caller.slot
+              (IsReplyWith setup Also)
+              Never
+              (FdUse-around caller.slot kernel words args
+                (keepingPromises kernel promises with_checks)
+                row.fds)
+              (during setup (record caller { duty = clear }) (holding sent) calm false seen)
+      around promises =
+          let stay =
+            during setup (record caller { duty = unchecked }) (holding sent) calm false seen in
+          record {
+            holds =
+                with_table setup caller.slot row.call allowed args is_traced
+                  (IsReplyWith setup Also)
+                  (λ duty reply last is_fine is_unchecked it. ((it.0.0,
+                      checks_result setup caller.slot duty is_fine last is_unchecked
+                        caller.registers (transfers caller.wants) reply.result it.0.1),
+                    it.1))
+                  kernel words
+                  (passes_checks promises (usual_is_sturdy row.call allowed args setup caller.slot)
+                    (asking_is_usual row.call allowed args caller.slot row words))
+                  stay refl refl
+                  (passes_checks promises
+                    (wp_is_sturdy caller.slot (IsReplyWith setup Also) Never stay) h).holds
+                  row.fds suits;
+          }
 
-still_pass : (ours theirs : List Param) (given : List U64)
-    → are_implied ours theirs ≡ true
-    → all_pass ours given ≡ true
-    → all_pass theirs given ≡ true
-still_pass (own ∷ ours) (other ∷ theirs) (word ∷ given) same holds =
-    grind_qf only (same, holds, still_fits word own other, still_pass ours theirs given)
-still_pass [] (_ ∷ _) _ never _ = absurd (false≢true never)
-still_pass _ _ _ _ _ = refl
-
-mod _ {A : Type 0} (loose is_last : A → Bool) where
-  abbrev up_to_last : List A → List A
-  up_to_last [] = []
-  up_to_last (first ∷ rest) =
-      cond (loose first) (first ∷ cond (is_last first) [] (up_to_last rest)) (up_to_last rest)
-
-  found_by_then : (strict : A → Bool) (items : List A)
-      → ((it : A) → strict it ≡ true → loose it ≡ true)
-      → ((it : A) → loose it ≡ true → is_last it ≡ true → strict it ≡ true)
-      → List.any (up_to_last items) is_last ≡ true
-      → (it : A) × (List.find? strict items ≡ some it) × (it ∈ up_to_last items)
-  found_by_then _ [] _ _ never = absurd (false≢true never)
-  found_by_then strict (first ∷ rest) implies stops ends =
-      by_cases (strict first) (λ here. (first, rw here, rw (implies first here) ◌∈◌.head))
-        λ passed.
-          by_cases (loose first)
-            (λ listed.
-              let goes_on : is_last first ≡ false = grind_qf only (passed, stops first listed) in
-              let it = found_by_then strict rest implies stops (rw (listed, goes_on) at ends) in
-              (it.0, rw passed it.1, rw (listed, goes_on) (◌∈◌.tail it.2)))
-            λ skipped.
-              let it = found_by_then strict rest implies stops (rw skipped at ends) in
-              (it.0, rw passed it.1, rw skipped it.2)
-
-mod _ (call : Sysno) (index : ℕ) (command : List ℕ) (ours : List Param) where
-  abbrev is_candidate : Signature → Bool
-  is_candidate row =
-      row.call == call
-      && (suits command (drop index (tests_of row)) && not (clashes 6 ours (tests_of row)))
-
-  abbrev pub takes_ours : Signature → Bool
-  takes_ours row = are_implied ours (tests_of row)
-
-  -- The rows that Linux may take for arguments that fit ours.
-  abbrev pub candidates : List Signature
-  candidates = up_to_last is_candidate takes_ours Signature-external
-
-  pub takes_a_row : (given : List U64)
-      → 6 ≤ List.length given
-      → List.any candidates takes_ours ≡ true
-      → starts_with command (drop index (map low_half given)) ≡ true
-      → all_fit ours given ≡ true
-      → (row : Signature) × (Signature-find call given ≡ some row) × (row ∈ candidates)
-  unfolding Signature-find
-  takes_a_row given enough ends starts do_fit =
-      let both = λ (other : Signature) (accepted : accepts other call given ≡ true).
-        sym (all_as_numbers other call given) ∙ accepted in
-      found_by_then is_candidate takes_ours (λ it. accepts it call given) Signature-external
-        (λ other accepted.
-          let do_pass = (and_right (other.call == call) _ (both other accepted)).1 in
-          and_of_both (other.call == call) _
-            ((both_true _ (all_pass (tests_of other) given) (both other accepted)).0)
-            (and_of_both _ _ (later_suit index command (tests_of other) given starts do_pass)
-              (ap not (no_clash 6 ours (tests_of other) given enough do_fit do_pass))))
-        (λ other is_one is_last.
-          all_as_numbers other call given
-          ∙ and_of_both (other.call == call) _ ((both_true (other.call == call) _ is_one).0)
-              (still_pass ours (tests_of other) given is_last (fit_passes ours given do_fit)))
-        ends
+  pub wp_on_table : {setup : Setup} {sent : List (List ℕ)} {seen : Patch}
+      → kernel.lowestFds ≡ false
+      → sizes_stack row.call (sent_args args) ≡ false
+      → Suits (request_of row.call (sent_args args)) words allowed args row.fds
+      → let Replies = Wp caller.slot (IsReply setup caller) Never in
+        Replies
+          (Signature-ask row caller.slot words allowed args)
+          (during setup (record caller { duty = unchecked }) (holding sent) calm false seen)
+        → Replies
+            (Signature-onTable row caller.slot kernel words args with_checks)
+            (during setup (record caller { duty = clear }) (holding sent) calm false seen)
+  wp_on_table is_loose is_traced suits h =
+      wp_weaken
+        (wp_on_table_with (λ _ _. Unit {0}) is_loose is_traced suits
+          (wp_weaken h (λ _ _ it. (it, tt)) λ _ _ never. never))
+        (λ _ _ it. it.0) λ _ _ never. never

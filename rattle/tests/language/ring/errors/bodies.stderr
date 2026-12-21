@@ -1,19 +1,20 @@
-error: expected `Ring<&str, 4>`, found `Ring<&str, 3>`
- --> bodies.rt:7:5
-  |
-7 |     Recent::new()
-  |     ^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `&Ring<T, 3>` has no method `max` in scope
-  --> bodies.rt:11:10
-   |
-11 |     ring.max();
-   |          ^^^
+use a::{Bounded, CAPACITY};
 
-error: a lifetime may not live long enough
-  --> bodies.rt:15:5
-   |
-15 |     ring.push(text);
-   |     ^^^^^^^^^^^^^^^
+struct Both<A, B>(A, B);
 
-found 3 errors
+impl<A: Bounded, B: Bounded> Bounded for Both<A, B> {
+    const LIMIT: usize = A::LIMIT + B::LIMIT;
+}
+
+impl<A, B> Both<A, B> {
+    const EMPTY: Option<A> = None;
+}
+
+const TOO_FEW: usize = CAPACITY - 4;
+const COMPARES: bool = "a" < "b";
+
+const LENGTH: usize = TABLE[0];
+const TABLE: [usize; LENGTH] = [1];

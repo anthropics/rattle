@@ -1,290 +1,383 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Marking the frame of a switch.
+-- A spelled function needs only its parameters, and how a reader follows what is needed.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from Rattle.specializer_passes.specs.Compacts use is_storage
-from Rattle.specializer_passes.specs.Lemmas.Marking.Frames use
-    always, ending, is_within, not_its_end, notes, spans_end
-from Rattle.specializer_passes.specs.Lemmas.Marking.Kept use is_no_start
-from Rattle.specializer_passes.specs.Lemmas.Marking.Leaves use always_same, same_leads
-from Rattle.specializer_passes.specs.Lemmas.Marking.Parts use
-    advance, empty_further, heads_on, near_again, not_a_target, open_after, open_before, same_dead,
-    same_loops, so_far, switch_goes_on
-from Rattle.specializer_passes.specs.Lemmas.Marking.Stable use
-    aims, ends_inside, next_here, next_later, one_end, starts_before, still_empty, with_next
-from Rattle.specializer_passes.specs.Marking use
-    Cleared, IsAfterCase, IsDeadArm, IsMarkable, IsNear, IsOpen, Marking, Sets, Spans, State, row
-from Rattle.specializer_passes.specs.Nested use IsEnd, c_at, is_final, op_at, opens, start_for
-from Rattle.specializer_rules.specs.Building use is_target
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Marking.Stable use one_end
+from Rattle.specializer_passes.specs.Lemmas.Nesting use
+    IsLeaf, acting, addressing, closer_is_inner, listing_is_nested
+from Rattle.specializer_passes.specs.Lemmas.Order use arms_begin, arms_end
+from Rattle.specializer_passes.specs.Needed use
+    HoldsOfNeeded, IsCaseOf, Leads, Needs, choosing, falls_through, flows, joining, leaving, onward,
+    reads
+from Rattle.specializer_passes.specs.Nested use IsEnd, IsNested, c_at, is_final, op_at
+from Rattle.specializer_rules.specs.Building use can_be_read
+from Rattle.specializer_rules.specs.Finished use IsTidy, operands_in
+from Rattle.specializer_rules.specs.Lemmas.Alike.Inverting use arms_in_order, body_in_order
 from Rattle.specializer_rules.specs.Source use closes
-from RattleLanguage.Types use compare_numbers
-from RattleSpecializer.Code use Listing, Op, Store
-from std.Bool use Bool, false, false≢true, true≢false
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Syntax use Arms, Body, Function, Statement
+from RattleLanguage.Types use Declarations
+from RattleLists.Cases use by_test
+from RattleSpecializer.Code use Instruction, Listing, Op, Reading, Store, blank
+from RattleSpecializer.Meaning use
+    CanRun, Closes, Frame, IsListingOf, Ready, Says, Spells, SpellsArms, Target, Written, aborts,
+    acts, allocates, also, at, encloses, ends, exits, faults, frame_of, goes_on, last_arm, leaves,
+    next_arm, repeats, returns, skips, switches, tests
+from RattleTables.Table use IsIn
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default, length
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (store : Store) (listing : Listing) (floor count : ℕ)
-    (shape : IsMarkable store listing floor count) (old : State) (here : ℕ)
-    (before : Marking store listing old count (suc here)) where
+-- ## Steps of a reader
+
+mod _ {store : Store} {listing : Listing} where
+  pub needed_can_be_read :
+      {value here : ℕ} → Needs store listing value here → can_be_read (op_at listing value) ≡ true
+  needed_can_be_read (reads _ _ can) = can
+  needed_can_be_read (flows _ _ _ later) = needed_can_be_read later
+
+  mod _ {P : (value : ℕ) → Type 0} {here : ℕ} (holds : HoldsOfNeeded store listing P here) where
+    pub holds_of_operand : (value : ℕ)
+        → IsTidy store listing × (here < length listing)
+        → IsIn value (operands_in store (get_or listing here blank))
+        → value < 2 ^ 31
+        → P value
+    holds_of_operand value (tidy, inside) is_read small =
+        let found = get_elem?-eq-get_or listing blank inside in
+        holds value (reads small is_read (tidy.earlier here value _ found is_read small).1)
+
+    pub holds_along : (next : ℕ)
+        → Leads listing here next
+        → (can_be_read (op_at listing here) ≡ true → P here)
+        → HoldsOfNeeded store listing P next
+    holds_along next leads own value needs =
+        by_test (eqb value here)
+          (λ is.
+            let same : value ≡ here = grind_qf only is in
+            rw same (own (rw same at (needed_can_be_read needs))))
+          λ other. holds value (flows next leads (grind_qf only other) needs)
+
+    -- Also into a storage, a block or a loop, and past the end of all but a loop.
+    pub holds_next : (next : ℕ)
+        → (falls_through (op_at listing here) ≡ true) × (here < length listing)
+        → next ≡ suc here
+        → (can_be_read (op_at listing here) ≡ true → P here)
+        → HoldsOfNeeded store listing P next
+    holds_next next (falls, inside) is_next = holds_along next (onward falls inside is_next)
+
+    holds_unread : (next : ℕ) {kind : Op}
+        → op_at listing here ≡ kind
+        → can_be_read kind ≡ false
+        → Leads listing here next
+        → HoldsOfNeeded store listing P next
+    holds_unread next is unread leads =
+        holds_along next leads λ never. absurd (false≢true (sym unread ∙ rw is at never))
+
+    pub holds_past_exit : (end : ℕ)
+        → op_at listing here ≡ Op.exit
+        → op_at listing (c_at listing here) ≡ Op.block
+        → IsEnd listing (c_at listing here) end
+        → HoldsOfNeeded store listing P end
+    holds_past_exit end is target is_end = holds_unread end is refl (leaving is target is_end)
+
+    pub holds_in_arm : (case next : ℕ)
+        → op_at listing here ≡ Op.switch
+        → IsCaseOf listing here case
+        → next ≡ suc case
+        → HoldsOfNeeded store listing P next
+    holds_in_arm case next is own is_next = holds_unread next is refl (choosing case is own is_next)
+
+    pub holds_past_arm : (start end : ℕ)
+        → IsCaseOf listing start here
+        → IsEnd listing start end
+        → HoldsOfNeeded store listing P end
+    holds_past_arm _ end (is, own) is_end = holds_unread end is refl (joining is (rw own is_end))
+
+    pub holds_more : {Q : (value : ℕ) → Type 0}
+        → ((value : ℕ) → can_be_read (op_at listing value) ≡ true → P value → Q value)
+        → HoldsOfNeeded store listing Q here
+    holds_more more value needs = more value (needed_can_be_read needs) (holds value needs)
+
+-- ## What is needed is ready
+
+abbrev is_straight : Op → Bool
+is_straight Op.exit = false
+is_straight Op.switch = false
+is_straight Op.case = false
+is_straight _ = true
+
+mod _ (it : Frame) (nested : IsNested it.listing) where
   abbrev op : ℕ → Op
-  op = op_at listing
+  op = op_at it.listing
 
-  abbrev c : ℕ → ℕ
-  c = c_at listing
+  abbrev Covers : Ready → (here : ℕ) → Type 0
+  Covers ready = HoldsOfNeeded it.store it.listing λ value. ready value ≡ true
 
-  pub passes_end_switch : (leads : ℕ → Option ℕ) (outer : ℕ → Bool)
-      → op here ≡ Op.end_switch
-      → Sets old.leads leads (c here) old.next
-      → Sets old.outer outer (c here) old.is_needed
-      → Marking store listing
-          (record old { leads = leads; outer = outer; is_needed = false })
-          count here
-  passes_end_switch leads outer is set saved =
-      let new : State = record old { leads = leads; outer = outer; is_needed = false } in
-      let final = ap is_final is in
-      let change =
-        ending store listing floor count shape old here before new old.next final (ap aims is) set
-          refl refl in
-      let current =
-        so_far store listing floor count shape old new here before change λ p. cc only (is, p) in
-      let nexts = with_next before.nexts here old.next in
-      let (early, kind) = starts_before shape.nested (c here) here (final, refl) in
-      let own : IsOpen store listing Op.switch here (c here) here =
-        (kind ∙ ap start_for is, (final, refl), early, omega) in
-      let another : (other last : ℕ)
-          → IsOpen store listing Op.switch (suc here) other last
-          → ¬ (other ≡ c here) =
-        λ other last (_, closed, _, lasts) same.
-          omega (lasts, one_end shape.nested other last here closed (final, sym same)) in
-      let newest : (start : ℕ) → c here ≡ start → Cleared store listing new nexts here start here =
-        λ start same. record {
-          empty = record {
-            idle = λ _ p q. absurd (omega (p, q));
-            arms = λ site p case.
-                let (end, closed, late) = shape.nested.cases site case.0 in
-                absurd (
-                  omega (p, late,
-                    one_end shape.nested start end here (closed.0, closed.1 ∙ case.1)
-                      (final, same)));
-          };
-          near = inl (inl (sym set.0 ∙ ap leads same));
-          inner = λ other last (_, closed, begun, lasts) order. absurd (
-              omega (lasts,
-                ends_inside shape.nested start here other last (final, same) closed
-                  (order, begun)));
-        } in
-      advance store listing floor count shape old new here before change
-        (always store listing floor count shape old here before new old.next final (ap aims is) set
-          refl refl)
-        (rw is (inr (next_here before.nexts here old.next ∙ sym set.0),
-          set.0 ∙ current.0 ∙ sym (next_later before.nexts here old.next (suc here) omega)))
-        (heads_on store listing floor count shape old new here before change (λ p. cc only (is, p))
-          (not_a_target store listing floor count shape old new here before change
-            (λ p. cc only (is, p)) (ap is_target is))
-          refl)
-        (λ start goal closed _ p.
-          subst (λ low. Spans store listing low here goal) closed.1
-            (spans_end store listing floor count shape old here before new old.next final
-              (ap aims is) set refl refl goal (current.1 goal (sym set.0 ∙ ap leads closed.1 ∙ p))))
-        (notes store listing floor count shape old here before new old.next final (ap aims is) set
-          refl refl refl)
-        (λ p. absurd (cc only (is, p)))
-        (λ start end it clean. elim (compare_numbers end here) [
-          | yes last ↦ rw last (newest start (ap c (sym last) ∙ it.1.1))
-          | no other ↦
-              let was =
-                open_after store listing floor count shape Op.switch here start end other it in
-              let below : start < c here =
-                elim (is_within store listing floor count shape old here before start end
-                  (ap closes is) it other) [ inl p ↦ p | inr p ↦ absurd (cc only (is, p.1)) ] in
-              let earlier =
-                before.clean start end was (sym saved.0 ∙ clean.1 (c here) here own below,
-                  λ inner last p q.
-                    sym (saved.1 inner (another inner last p))
-                    ∙ clean.1 inner last
-                        (open_before store listing floor count shape Op.switch here inner last
-                          (λ p. cc only (is, p)) p)
-                        q) in
-              let near : IsNear store listing new start old.next = elim earlier.near [
-                | inl p ↦
-                    near_again store listing floor count shape old new here before change start end
-                      old.next was p
-                | inr (case, p, q, _) ↦
-                    let same : here ≡ case = omega p in absurd (cc only (is, ap op same ∙ q))
-              ] in
-              record {
-                empty =
-                    empty_further store listing floor count shape old new here before change start
-                      end was (λ p. absurd (true≢false (ap closes (sym is) ∙ p)))
-                      (λ p. absurd (cc only (is, p.0))) earlier.empty;
-                near = inl near;
-                inner = λ inner last p q. elim (compare_numbers last here) [
-                  | yes same ↦
-                      let which : c here ≡ inner = ap c (sym same) ∙ p.1.1 in
-                      subst (IsNear store listing new start) (sym set.0 ∙ ap leads which) near
-                  | no differ ↦
-                      let too =
-                        open_after store listing floor count shape Op.switch here inner last differ
-                          p in
-                      near_again store listing floor count shape old new here before change start
-                        end _ was
-                        (rw (set.1 inner (another inner last too)) (earlier.inner inner last too q))
-                ];
-              }
-        ])
-        (same_loops store listing floor count shape old new here before change
-          (λ p. cc only (is, p))
-          (is_no_start store listing floor count shape old here before λ p. cc only (is, p))
-          (refl, refl))
-        (same_dead store listing floor count shape old new here before change (refl, refl) λ _ p. p)
-        λ p. absurd (cc only (is, p))
+  abbrev AreCovered : List Target → Type 0
+  AreCovered around =
+      (depth start end : ℕ) (there : Ready)
+      → get_elem? around depth ≡ some (start, there)
+      → op start ≡ Op.block
+      → IsEnd it.listing start end
+      → Covers there end
 
-  pub passes_case :
-      op here ≡ Op.case
-      → Marking store listing (record old { next = old.leads (c here) }) count here
-  passes_case is =
-      let new : State = record old { next = old.leads (c here) } in
-      let change =
-        same_leads store listing floor count shape old new here (λ _ _. refl) (λ _ p _. p)
-          (λ _ p. p) λ _ _. refl in
-      let current =
-        so_far store listing floor count shape old new here before change λ p. cc only (is, p) in
-      let (early, start_kind) = shape.nested.starts here (ap closes is) in
-      let kind = start_kind ∙ ap start_for is in
-      let (own_end, closed, late) = shape.nested.cases here is in
-      advance store listing floor count shape old new here before change
-        (always_same store listing floor count shape old new (λ _. refl) (λ _ p. p) before.always)
-        (rw is (inr (next_here before.nexts here new.next)))
-        (λ target p.
-          let spans = before.aims _ own_end target late closed (ap is_storage kind) p in
-          (omega (spans.begun, early),
-            record {
-              kind = spans.kind;
-              begun = omega;
-              end = spans.end;
-              is_end = spans.is_end;
-              reaches = omega (spans.reaches, late);
-            }))
-        (λ _ _ closed. absurd (false≢true (ap is_final (sym is) ∙ closed.0)))
-        (λ p. p, λ storage kind p. inr (p, λ q. absurd (cc only (is, sym (ap op q) ∙ kind))))
-        (λ p. absurd (cc only (is, p)))
-        (λ start end it clean.
-          let was =
-            switch_goes_on store listing floor count shape here start end (λ p. cc only (is, p))
-              it in
-          let earlier = before.clean start end was (clean.0,
-            λ inner last p. clean.1 inner last (
-              open_before store listing floor count shape Op.switch here inner last
-                (λ p. cc only (is, p)) p)) in
-          record {
-            empty =
-                empty_further store listing floor count shape old new here before change start end
-                  was (λ p. absurd (true≢false (ap closes (sym is) ∙ p)))
-                  (λ case. elim earlier.near [
-                    | inl (inl p) ↦ inl (sym current.0 ∙ p)
-                    | inl (inr (_, target, p, above)) ↦
-                        let (before_it, spans) = current.1 target p in
-                        let differ =
-                          not_a_target store listing floor count shape old new here before change
-                            (λ p. cc only (is, p)) (ap is_target is) target p in
-                        elim (shape.nested.inside here target spans.end (ap closes is) spans.is_end
-                          (grind_qf only (before_it, differ), spans.reaches)) [
-                            | inl q ↦ absurd (omega (q, above, case.1))
-                            | inr q ↦ absurd (omega (q.0, above, case.1))
-                          ]
-                    | inr (other, p, _, dead) ↦
-                        let same : other ≡ here = omega p in
-                        inr (subst (IsDeadArm store listing) same dead)
-                  ])
-                  earlier.empty;
-            near =
-                inl
-                  (elim (is_within store listing floor count shape old here before start end
-                    (ap closes is) it
-                    (not_its_end store listing floor count shape old here before start end
-                      (λ p. cc only (is, p)) it)) [
-                        | inl p ↦ earlier.inner (c here) own_end (kind, closed, omega early, late) p
-                        | inr p ↦ inl (ap old.leads (sym p.0))
-                      ]);
-            inner = λ inner last p. earlier.inner inner last (
-                switch_goes_on store listing floor count shape here inner last
-                  (λ p. cc only (is, p)) p);
-          })
-        (same_loops store listing floor count shape old new here before change
-          (λ p. cc only (is, p))
-          (is_no_start store listing floor count shape old here before λ p. cc only (is, p))
-          (refl, refl))
-        (same_dead store listing floor count shape old new here before change (refl, refl) λ _ p. p)
-        λ p. absurd (cc only (is, p))
+  by_row : {ready : Ready} {here : ℕ}
+      → CanRun it ready here
+      → ((value next : ℕ)
+          → Leads it.listing here next
+          → ¬ (value ≡ here)
+          → Needs it.store it.listing value next
+          → ready value ≡ true)
+      → Covers ready here
+  by_row can _ value (reads small is_read _) = can value is_read small
+  by_row _ later value (flows next leads other needs) = later value next leads other needs
 
-  pub drops_switch :
-      op here ≡ Op.switch
-      → (old.is_needed ≡ false) × (old.used here ≡ false) × 1 < (row store listing here).b
-      → Marking store listing (record old { is_needed = old.outer here }) count here
-  drops_switch is (idle, unused, several) =
-      let new : State = record old { is_needed = old.outer here } in
-      let change =
-        same_leads store listing floor count shape old new here (λ _ _. refl) (λ _ p _. p)
-          (λ _ p. p) λ _ _. refl in
-      let nexts = with_next before.nexts here old.next in
-      let current =
-        so_far store listing floor count shape old new here before change λ p. cc only (is, p) in
-      let own : (end : ℕ)
-          → IsEnd listing here end
-          → Cleared store listing old before.nexts (suc here) here end =
-        λ end closed.
-          before.clean here end (is, closed, omega, (starts_before shape.nested here end closed).0)
-            (idle, λ _ _ p q. absurd (omega (p.2, q))) in
-      let (its_end, is_end) = shape.nested.ends here (ap opens is) in
-      let not_after : ¬ (IsAfterCase store listing (suc here)) =
-        λ (case, p, q, _). let same : here ≡ case = omega p in cc only (is, ap op same ∙ q) in
-      advance store listing floor count shape old new here before change
-        (always_same store listing floor count shape old new (λ _. refl) (λ _ p. p) before.always)
-        (rw (is, unused)
-          (inr (
-              next_here before.nexts here old.next ∙ elim (own its_end is_end).near [
-                | inl (inl p) ↦ p
-                | inl (inr (_, target, p, above)) ↦ absurd (omega (above, (current.1 target p).0))
-                | inr p ↦ absurd (not_after p)
-              ]),
-            several,
-            λ end closed.
-              still_empty store listing floor shape.orderly old new here change before.nexts nexts
-                (next_later before.nexts here old.next) here end (suc here) omega refl
-                (own end closed).empty))
-        (heads_on store listing floor count shape old new here before change (λ p. cc only (is, p))
-          (not_a_target store listing floor count shape old new here before change
-            (λ p. cc only (is, p)) (ap is_target is))
-          refl)
-        (λ _ _ closed. absurd (false≢true (ap is_final (sym is) ∙ closed.0)))
-        (λ p. p, λ storage kind p. inr (p, λ q. absurd (cc only (is, sym (ap op q) ∙ kind))))
-        (λ p. absurd (cc only (is, p)))
-        (λ start end it clean.
-          let was =
-            switch_goes_on store listing floor count shape here start end (λ p. cc only (is, p))
-              it in
-          let earlier = before.clean start end was (idle,
-            λ inner last (kind, closed, begun, lasts) q. elim (compare_numbers inner here) [
-              | yes same ↦ ap old.outer same ∙ clean.0
-              | no differ ↦
-                  clean.1 inner last (kind, closed, grind_qf only (begun, differ), omega lasts) q
-            ]) in
-          record {
-            empty =
-                empty_further store listing floor count shape old new here before change start end
-                  was (λ _. inr (rw (is, unused))) (λ p. absurd (cc only (is, p.0))) earlier.empty;
-            near = elim earlier.near [ inl p ↦ inl p | inr p ↦ absurd (not_after p) ];
-            inner = λ inner last p. earlier.inner inner last (
-                switch_goes_on store listing floor count shape here inner last
-                  (λ p. cc only (is, p)) p);
-          })
-        (same_loops store listing floor count shape old new here before change
-          (λ p. cc only (is, p))
-          (is_no_start store listing floor count shape old here before λ p. cc only (is, p))
-          (refl, refl))
-        (same_dead store listing floor count shape old new here before change (refl, refl) λ _ p. p)
-        λ p. absurd (cc only (is, p))
+  only_onward : {here next : ℕ}
+      → is_straight (op here) ≡ true
+      → Leads it.listing here next
+      → (falls_through (op here) ≡ true) × (here < length it.listing) × (next ≡ suc here)
+  only_onward _ (onward falls inside is_next) = (falls, inside, is_next)
+  only_onward straight (leaving is _ _) = absurd (false≢true (rw is at straight))
+  only_onward straight (choosing _ is _ _) = absurd (false≢true (rw is at straight))
+  only_onward straight (joining is _) = absurd (false≢true (rw is at straight))
+
+  leaf_goes_straight : (kind : Op) → IsLeaf it kind → is_straight kind ≡ true
+  leaf_goes_straight Op.exit never = absurd (never.1 refl)
+  leaf_goes_straight Op.switch never = absurd (false≢true (sym never.0.1))
+  leaf_goes_straight Op.case never = absurd (false≢true (sym never.0.0))
+  leaf_goes_straight _ _ = refl
+
+  -- The row may give a value.
+  computing : {ready : Ready} {here : ℕ}
+      → is_straight (op here) ≡ true
+      → CanRun it ready here
+      → Covers (also here ready) (suc here)
+      → Covers ready here
+  computing straight can later = by_row can λ value _ leads other needs.
+      let has = later value (rw (only_onward straight leads).2 at needs) in
+      grind_qf only (has, other)
+
+  entering : {ready : Ready} {here : ℕ}
+      → is_straight (op here) ≡ true
+      → CanRun it ready here
+      → Covers ready (suc here)
+      → Covers ready here
+  entering straight can later =
+      by_row can λ value _ leads _ needs. later value (rw (only_onward straight leads).2 at needs)
+
+  stopping : {ready : Ready} {here : ℕ}
+      → is_straight (op here) ≡ true
+      → falls_through (op here) ≡ false
+      → CanRun it ready here
+      → Covers ready here
+  stopping straight stops can =
+      by_row can λ _ _ leads _ _. absurd (false≢true (sym stops ∙ (only_onward straight leads).0))
+
+  reads_nothing : (ready : Ready) (here : ℕ) {kind : Op}
+      → op here ≡ kind
+      → operands_in it.store (record (at it here) { op = kind }) ≡ []
+      → CanRun it ready here
+  reads_nothing _ here is none value is_read _ =
+      let listed : IsIn value (operands_in it.store (record (at it here) { op = op here })) =
+        is_read in
+      absurd (rw (is, none) at listed)
+
+  at_end : {ready : Ready} {start end : ℕ} (kind : Op)
+      → Closes it kind start end
+      → is_final kind ≡ true
+      → Covers ready (suc end)
+      → Covers ready end
+  at_end Op.end_storage (is, _) _ = entering (ap is_straight is) (reads_nothing _ _ is refl)
+  at_end Op.end_block (is, _) _ = entering (ap is_straight is) (reads_nothing _ _ is refl)
+  at_end Op.end_loop (is, _) _ = entering (ap is_straight is) (reads_nothing _ _ is refl)
+  at_end Op.end_switch (is, _) _ = entering (ap is_straight is) (reads_nothing _ _ is refl)
+  at_end Op.case _ never = absurd (false≢true never)
+  at_end _ _ never = absurd (false≢true never)
+
+  is_end : {start : ℕ} (end : ℕ) {kind : Op}
+      → Closes it kind start end
+      → is_final kind ≡ true
+      → IsEnd it.listing start end
+  is_end _ (is, own) final = (ap is_final is ∙ final, own)
+
+  at_case : {ready : Ready} {start end here : ℕ}
+      → Closes it Op.case start here
+      → IsEnd it.listing start end
+      → Covers ready end
+      → Covers ready here
+  at_case {start} {end} (is, own) last later =
+      by_row (reads_nothing _ _ is refl) λ value next leads _ needs. elim leads [
+        | onward falls _ _ ↦ absurd (false≢true (rw is at falls))
+        | leaving other _ _ ↦ absurd (cc only (is, other))
+        | choosing _ other _ _ ↦ absurd (cc only (is, other))
+        | joining _ found ↦
+            later value (rw (one_end nested start next end (rw own at found) last) at needs)
+      ]
+
+  abbrev AreArmsCovered : Ready → (start from end : ℕ) → Type 0
+  AreArmsCovered ready start from end =
+      (case : ℕ)
+      → IsCaseOf it.listing start case
+      → from ≤ case × case < end
+      → Covers ready (suc case)
+
+  at_switch : {ready : Ready} {here end : ℕ}
+      → op here ≡ Op.switch
+      → IsEnd it.listing here end
+      → CanRun it ready here
+      → AreArmsCovered ready here (suc here) end
+      → Covers ready here
+  at_switch {here} {end} is last can arms = by_row can λ value next leads _ needs. elim leads [
+    | onward falls _ _ ↦ absurd (false≢true (rw is at falls))
+    | leaving other _ _ ↦ absurd (cc only (is, other))
+    | joining other _ ↦ absurd (cc only (is, other))
+    | choosing case _ own is_next ↦
+        let late = (nested.starts case (ap closes own.0)).0 in
+        let (found, closing, early) = nested.cases case own.0 in
+        let same = one_end nested here found end (rw own.1 at closing) last in
+        arms case own (omega only (late, own.1), omega only (early, same)) value
+          (rw is_next at needs)
+  ]
+
+  -- An arm from the case at `here` up to `next`, and those after it.
+  one_more_arm :
+      {around : List Target} {before after : Ready} {start here next end : ℕ} {body : Body}
+      → start < here
+      → Spells it around before (suc here) next body after
+      → Covers before (suc here)
+      → AreArmsCovered before start next end
+      → AreArmsCovered before start here end
+  one_more_arm {here} {next} order body first rest case own range =
+      by_test (eqb case here) (λ is. let same : case ≡ here = grind_qf only is in rw same first)
+        λ other.
+          by_test (ltb case next)
+            (λ early.
+              let inner =
+                closer_is_inner it body case (grind_qf only (other, early, range))
+                  (ap closes own.0) in
+              absurd (omega only (inner, own.1, order)))
+            λ late. rest case own (grind_qf only (late, range))
+
+  no_more_arms : (ready : Ready) (start end : ℕ) → AreArmsCovered ready start end end
+  no_more_arms _ _ _ _ _ range = absurd (omega only range)
+
+  within : (around : List Target) (here : ℕ) (own : Ready)
+      → (op here ≡ Op.block → (end : ℕ) → IsEnd it.listing here end → Covers own end)
+      → AreCovered around
+      → AreCovered ((here, own) ∷ around)
+  within _ here own first _ zero start end there found is last =
+      let same : (here, own) ≡ (start, there) = cc only found in
+      let starts : start ≡ here = sym (ap (λ (target : Target). target.0) same) in
+      let lands : there ≡ own = sym (ap (λ (target : Target). target.1) same) in
+      rw lands (first (rw starts at is) end (rw starts at last))
+  within _ _ _ _ covered (suc depth) start end there found is last =
+      covered depth start end there found is last
+
+  mutual
+    body_covers : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
+        → Spells it around before from to body after
+        → AreCovered around
+        → Covers after to
+        → Covers before from
+    body_covers (ends fewer) _ later = λ value needs. fewer value (later value needs)
+    body_covers (skips (inl is) _ can rest) covered later =
+        computing (ap is_straight is) can (body_covers rest covered later)
+    body_covers (skips {from} (inr is) _ can rest) covered later =
+        computing (leaf_goes_straight _ (addressing it (op from) is.0)) can
+          (body_covers rest covered later)
+    body_covers (goes_on _ can first rest) covered later =
+        statement_covers first can covered (body_covers rest covered later)
+
+    statement_covers :
+        {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
+        → Says it around before here next first after
+        → CanRun it before here
+        → AreCovered around
+        → Covers after next
+        → Covers before here
+    statement_covers (acts act) can _ later =
+        computing (leaf_goes_straight _ (acting it act)) can later
+    statement_covers (leaves (exits {depth} {there} is found fewer)) can covered _ =
+        by_row can λ value next leads _ needs. elim leads [
+          | onward falls _ _ ↦ absurd (false≢true (rw is at falls))
+          | choosing _ other _ _ ↦ absurd (cc only (is, other))
+          | joining other _ ↦ absurd (cc only (is, other))
+          | leaving _ target last ↦
+              fewer value (covered depth _ next there found target last value needs)
+        ]
+    statement_covers (leaves (returns is _)) can _ _ =
+        stopping (ap is_straight is) (ap falls_through is) can
+    statement_covers (leaves (aborts is)) can _ _ =
+        stopping (ap is_straight is) (ap falls_through is) can
+    statement_covers (leaves (faults is)) can _ _ =
+        stopping (ap is_straight is) (ap falls_through is) can
+    statement_covers (allocates is _ _ body closed) can covered later =
+        computing (ap is_straight is) can (body_covers body covered (at_end _ closed refl later))
+    statement_covers (encloses {around} {after} {here} {end} is body closed) can covered later =
+        let last = at_end _ closed refl later in
+        let inner =
+          within around here after
+            (λ _ other found. rw (one_end nested here other end found (is_end _ closed refl)) last)
+            covered in
+        entering (ap is_straight is) can (body_covers body inner last)
+    statement_covers (repeats {around} {head} {here} {end} is (fewer, _) body (closer, _)) can
+          covered _ =
+        let last : Covers head end =
+          stopping (ap is_straight closer) (ap falls_through closer)
+            (reads_nothing _ _ closer refl) in
+        let inner = within around here head (λ never. absurd (cc only (is, never))) covered in
+        entering (ap is_straight is) can
+          λ value needs. fewer value (body_covers body inner last value needs)
+    statement_covers (tests kind _ cases first second closed) can covered later =
+        let last = at_end _ closed refl later in
+        let found = is_end _ closed refl in
+        at_switch kind.0 found can (
+          one_more_arm (omega only) first (body_covers first covered (at_case cases.1 found last)) (
+            one_more_arm (omega only (body_in_order first)) second (body_covers second covered last)
+              (no_more_arms _ _ _)))
+    statement_covers (switches kind _ arms) can covered later =
+        let closed = arms_end it arms in
+        at_switch kind.0 (is_end _ closed refl) can
+          (arms_cover arms (omega only) covered (at_end _ closed refl later))
+
+    arms_cover :
+        {around : List Target} {before after : Ready} {start first count here end : ℕ} {arms : Arms}
+        → SpellsArms it start around before first count here end arms after
+        → start < here
+        → AreCovered around
+        → Covers after end
+        → AreArmsCovered before start here end
+    arms_cover (last_arm _ _ body _) order covered last =
+        one_more_arm order body (body_covers body covered last) (no_more_arms _ _ _)
+    arms_cover (next_arm _ _ body rest) order covered last =
+        let next = at_case (arms_begin it rest) (is_end _ (arms_end it rest) refl) last in
+        one_more_arm order body (body_covers body covered next)
+          (arms_cover rest (omega only (order, body_in_order body)) covered last)
+
+  past_all : Covers (λ _. false) (length it.listing)
+  past_all =
+      let past = get_or-eq_default it.listing blank {n = length it.listing} (omega only) in
+      let is : op (length it.listing) ≡ Op.nothing = ap (λ (row : Instruction). row.op) past in
+      by_row (reads_nothing _ _ is refl)
+        λ _ _ leads _ _. absurd (omega only (only_onward (ap is_straight is) leads).1)
+
+  whole : {before : Ready} {from : ℕ} {body : Body}
+      → Spells it [] before from (length it.listing) body (λ _. false)
+      → Covers before from
+  whole body = body_covers body (λ _ _ _ _ never _ _. absurd (cc only never)) past_all
+
+pub needs_only_parameters :
+    {store : Store} {reading : Reading} {written : Written} {declarations : Declarations}
+    {f : Function}
+    → IsListingOf store reading written declarations f
+    → HoldsOfNeeded store written.listing
+        (λ value. value < written.parameter_count)
+        written.parameter_count
+needs_only_parameters {store} {reading} {written} {declarations} {f} given value needs =
+    let it = frame_of store reading written declarations f given.terms in
+    let is = whole it (listing_is_nested given) given.parts.3 value needs in grind_qf only is

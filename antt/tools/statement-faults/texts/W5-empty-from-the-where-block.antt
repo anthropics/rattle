@@ -1,17 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- As W2, and then a closed term of `Empty` from the proof that reads false.
--- WATCH: first
--- FALSE: boom
+-- As W2, but the right-hand side also uses a pattern variable directly, so the two readings of the clause can differ.
+-- WATCH: both
 
-abbrev first : Pair → ℕ
-first (mk a b) = go where
+abbrev both : Pair → Pair
+both (mk a b) = mk a go where
   go : ℕ
-  go = a
+  go = b
 
-reads-false : Eq ℕ (first (mk zero (suc zero))) (suc zero)
-reads-false = rfl
-
-boom : Empty
-boom = noconf (suc zero) reads-false
+right : (a b : ℕ) → Eq Pair (both (mk a b)) (mk a b)
+right a b = rfl

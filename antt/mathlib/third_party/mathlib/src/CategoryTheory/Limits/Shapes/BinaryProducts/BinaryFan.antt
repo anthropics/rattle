@@ -3,1427 +3,1872 @@
 -- Authors: Kim Morrison, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Binary fans and cofans
+-- # Binary (co)products
 --
--- A binary (co)fan is a (co)cone over a walking-pair diagram. These will be used (in a subsequent
--- file) to define binary products and coproducts.
+-- We define `Limits.prod 𝒞 X Y` and `X ⨿⟨ 𝒞 ⟩ Y` as limits and colimits of walking-pair diagrams.
+--
+-- Classes `HasBinaryProducts` and `HasBinaryCoproducts` assert the existence
+-- of (co)limits shaped as walking pairs.
+--
+-- We include lemmas for simplifying equations involving projections and coprojections, and define
+-- braiding and associating isomorphisms, and the product comparison morphism.
 --
 -- ## References
 -- * [Stacks: Products of pairs](https://stacks.math.columbia.edu/tag/001R)
 -- * [Stacks: coproducts of pairs](https://stacks.math.columbia.edu/tag/04AN)
 
 from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-to_quiver, 𝟙ₛ, ⌜◌⌝ₛ,
-    ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, Epi, Mono, cancel_Epi, cancel_Mono,
+    ⌜◌⌝ₛ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.Category.Basic.Mono
+from mathlib.CategoryTheory.Comma.Basic use Comma-coded
+from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category, Overᶜ
 from mathlib.CategoryTheory.Discrete.Basic use Discrete, Discrete-coded, discrete_category
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi, IsSplitMono
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
 from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Iso use IsIso, ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Functor.Basic.Functor
+from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌≅ᶠ◌, ◌⥤ᶜ◌
+from mathlib.CategoryTheory.Iso use IsIso, as_iso, as_iso', ◌≅⟨◌⟩◌
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Cones use
-    Cocone, Cocone-category, Cocone-coded, Coconeᶜ, Cone, Cone-category, Cone-coded, Coneᶜ
 use mathlib.CategoryTheory.Limits.Cones.Cocone
 use mathlib.CategoryTheory.Limits.Cones.Cone
-from mathlib.CategoryTheory.Limits.HasLimits use LimitCone
-from mathlib.CategoryTheory.Limits.IsLimit use IsColimit, IsColimit-coded, IsLimit, IsLimit-coded
+from mathlib.CategoryTheory.Limits.HasLimits use
+    HasColimit, HasColimit-encodes, HasColimitsOfShape, HasColimitsOfShapeᵖ, HasColimitᵖ, HasLimit,
+    HasLimit-encodes, HasLimitsOfShape, HasLimitsOfShapeᵖ, HasLimitᵖ, colim_map, colimit,
+    colimit-cocone, colimit-desc, colimit-is_colimit, colimit-ι, colimit-ι-desc,
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, lim_map, lim_map-π,
+    limit, limit-cone, limit-is_limit, limit-lift, limit-lift-π, limit-lift-π_assoc, limit-π,
+    ι-colim_map
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
+use mathlib.CategoryTheory.Limits.HasLimits.LimitCone
+from mathlib.CategoryTheory.Limits.IsLimit use IsColimit, IsLimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts as Up
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
 from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair use
-    WalkingPair, WalkingPair-coded, diagram-Iso-pair, diagram-Iso-pair-hom-app, map_pair_iso
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.CategoryTheory.Opposites use Category-opposite, unop-comp, ◌ᵒᵖᶜ
-use mathlib.CategoryTheory.Opposites.Quiver
+    WalkingPair, WalkingPair-coded, diagram-Iso-pair
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+    HasInitial, HasTerminal, initial-hom_ext, initial-to, terminal-from, terminal-hom_ext,
+    unique_from_initial, ⊤_, ⊥_
+use mathlib.CategoryTheory.NatIso.NatIso
 from mathlib.Combinatorics.Quiver.Basic use
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
-use mathlib.Core.Core.PEmpty
-use mathlib.Core.Data.Function.Injective
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
+from mathlib.Instances.Parts.Base use encodings
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-prop, Nonempty, PEmpty, Subtype, ap, dec, enc, in_all, in_all₃,
-    in_all₆, in_and, in_eq, in_ex, out_and, out_eq, refl, sym, Π_encodes, →_encodes, ⇑, ⇓,
-    ≡_encodes, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
-from mathlib.Prelude.Basic use Injectiveᵖ, Opposite-coded, PEmpty-coded, ◌ᵒᵖ₀
+    Coded, El, Enc, Mere, Subtype, ap, ap₂, dec, enc, fun_ext, in_all, in_all₃, in_and, in_eq,
+    in_refl, law, logic, mere, recode, refl, sym, via, Ω, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use PUnit-coded, Unique-subsingleton, eq_iff_true_of_Subsingleton
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty
-pub mod IsLimit where
-  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-      cone_point_unique_up_to_iso, cone_point_unique_up_to_iso-hom-comp,
-      cone_point_unique_up_to_iso-inv-comp, equiv_of_nat_iso_of_iso, fac, fac_assoc, hom_ext,
-      of_iso_limit, uniq
-mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, hom_ext
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod IsLimit where
+  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use of_iso_limit
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit use binary_fan_swap
+pub mod Limits where
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use
+      map_pair
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use ext
+
+pub mod Over where
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use
+      OverMorphism-ext, comp_left, hom, hom_mk, id_left, mk, w
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
 
 mod Root where
-  pub from mathlib.CategoryTheory.Limits.IsLimit use IsLimit, IsColimit
+  pub from mathlib.Prelude.Base use mere
 
-  pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use
-        hom_ext, fac, of_iso_colimit, equiv_of_nat_iso_of_iso
+abbrev pub HasBinaryProductᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) → Ω
+HasBinaryProductᵖ 𝒞 X Y = HasLimitᵖ ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
 
-  pub mod IsLimit where
-    pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-        hom_ext, fac, of_iso_limit, equiv_of_nat_iso_of_iso, cone_point_unique_up_to_iso
+-- The property that `Limits.pair 𝒞 X Y` has a limit.
+pub record HasBinaryProduct {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C)
+    : Type 0 where
+  pub out : El (HasBinaryProductᵖ 𝒞 X Y)
 
--- A binary fan is just a cone on a diagram indexing a product.
-abbrev pub BinaryFan {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) → Type (ℓ ⊔ κ)
-BinaryFan 𝒞 X Y = Cone ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
+pub mod HasBinaryProduct where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} where
+    pub fold : (h : HasLimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)) → HasBinaryProduct 𝒞 X Y
+    fold h = record { out = enc h }
 
-pub mod BinaryFan where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} → Coded (BinaryFan 𝒞 X Y)
-  coded {𝒞} = Cone.coded ⦃𝒞 = 𝒞⦄
+    pub «unfold» : (h : HasBinaryProduct 𝒞 X Y) → HasLimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
+    «unfold» h = dec h.out
 
--- A binary cofan is just a cocone on a diagram indexing a coproduct.
-abbrev pub BinaryCofan {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) → Type (ℓ ⊔ κ)
-BinaryCofan 𝒞 X Y = Cocone ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
+  instance abbrev pub encodes {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} → Enc (HasBinaryProduct 𝒞 X Y)
+  encodes {𝒞} {X} {Y} = record {
+    code = HasBinaryProductᵖ 𝒞 X Y;
+    enc = λ h. h.out;
+    dec = λ h. record { out = h };
+  }
 
-pub mod BinaryCofan where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} → Coded (BinaryCofan 𝒞 X Y)
-  coded {𝒞} = Cocone.coded ⦃𝒞 = 𝒞⦄
+  instance pub mere {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} → Mere (HasBinaryProduct 𝒞 X Y)
+  mere = Root.mere λ x _ _. x
 
-pub mod BinaryFan where
-  -- The first projection of a binary fan.
-  abbrev pub fst {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → s.pt ⟶⟨ 𝒞 ⟩ X
-  fst s = (⇓ s.π).app (record { as' = WalkingPair.left })
+pub from HasBinaryProduct use encodes as HasBinaryProduct-encodes, mere as HasBinaryProduct-mere
 
-pub mod BinaryCofan where
-  -- The first inclusion of a binary cofan.
-  abbrev pub inl {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryCofan 𝒞 X Y)
-      → X ⟶⟨ 𝒞 ⟩ s.pt
-  inl s = (⇓ s.ι).app (record { as' = WalkingPair.left })
+pub mod HasBinaryProduct where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    instance pub of {κ} :
+        {𝒞 : Category {ℓ, κ} C} {X Y : C} ⦃of : HasLimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)⦄
+        → HasBinaryProduct 𝒞 X Y
+    of {𝒞} {X} {Y} ⦃of = of'⦄ = record { out = HasLimit.enc ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y) of' }
 
-pub mod BinaryFan where
-  -- The second projection of a binary fan.
-  abbrev pub snd {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → s.pt ⟶⟨ 𝒞 ⟩ Y
-  snd s = (⇓ s.π).app (record { as' = WalkingPair.right })
+pub from HasBinaryProduct use of as HasBinaryProduct-of
 
-pub mod BinaryCofan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-      (s : BinaryCofan 𝒞 X Y) where
-    -- The second inclusion of a binary cofan.
-    abbrev pub inr : Y ⟶⟨ 𝒞 ⟩ s.pt
-    inr = (⇓ s.ι).app (record { as' = WalkingPair.right })
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  abbrev pub HasBinaryCoproductᵖ {κ} : (𝒞 : Category {ℓ, κ} C) (X Y : C) → Ω
+  HasBinaryCoproductᵖ 𝒞 X Y = HasColimitᵖ ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
 
-    pub ι-app_left : (⇓ s.ι).app (Discrete.mk WalkingPair.left) ≡ inl s
-    ι-app_left = refl
+-- The property that `Limits.pair 𝒞 X Y` has a colimit.
+pub record HasBinaryCoproduct {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C)
+    : Type 0 where
+  pub out : El (HasBinaryCoproductᵖ 𝒞 X Y)
 
-pub mod BinaryFan where
-  pub π-app_left {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → (⇓ s.π).app (Discrete.mk WalkingPair.left) ≡ fst s
-  π-app_left s = refl
+pub mod HasBinaryCoproduct where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} where
+    pub fold : (h : HasColimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)) → HasBinaryCoproduct 𝒞 X Y
+    fold h = record { out = enc h }
 
-pub mod BinaryCofan where
-  pub ι-app_right {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryCofan 𝒞 X Y)
-      → (⇓ s.ι).app (Discrete.mk WalkingPair.right) ≡ inr s
-  ι-app_right s = refl
+    pub «unfold» : (h : HasBinaryCoproduct 𝒞 X Y) → HasColimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)
+    «unfold» h = dec h.out
 
-pub mod BinaryFan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub π-app_right :
-        {X Y : C} (s : BinaryFan 𝒞 X Y) → (⇓ s.π).app (Discrete.mk WalkingPair.right) ≡ snd s
-    π-app_right s = refl
-
-    -- Constructs an isomorphism of `BinaryFan`s out of an isomorphism of the tips that commutes
-    -- with the projections.
-    unfoldable pub ext :
-        {A B : C} {c c' : BinaryFan 𝒞 A B} (e : c.pt ≅⟨ 𝒞 ⟩ c'.pt) (h₁ : fst c ≐ e.hom ≫ fst c')
-        (h₂ : snd c ≐ e.hom ≫ snd c')
-        → c ≅⟨ Coneᶜ (Limits.pair 𝒞 A B) ⟩ c'
-    ext {c} {c'} e h₁ h₂ = Cone.ext e λ j.
-        in_eq
-          (elim j.as' as (λ x. (⇓ c.π).app (Discrete.mk x) ≡ e.hom ≫ (⇓ c'.π).app (Discrete.mk x)) [
-            | WalkingPair.left ↦ dec h₁
-            | WalkingPair.right ↦ dec h₂
-          ])
-
-pub mod BinaryCofan where
-  -- Constructs an isomorphism of `BinaryCofan`s out of an isomorphism of the tips that commutes
-  -- with the injections.
-  unfoldable pub ext {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C} {c c' : BinaryCofan 𝒞 A B}
-      (e : c.pt ≅⟨ 𝒞 ⟩ c'.pt) (h₁ : inl c ≐ inl c' ≫ e.inv) (h₂ : inr c ≐ inr c' ≫ e.inv)
-      → c ≅⟨ Coconeᶜ (Limits.pair 𝒞 A B) ⟩ c'
-  ext {c} {c'} e h₁ h₂ = Cocone.ext e (
-      Cone.ext-w_hom {c = c} {c' = c'} e λ j.
-        elim j.as'
-          as (λ z.
-            El ((⇓ c.ι).app (record { as' = z }) ≡ᵖ (⇓ c'.ι).app (record { as' = z }) ≫ e.inv)) [
-              | WalkingPair.left ↦ h₁
-              | WalkingPair.right ↦ h₂
-            ])
-
-pub mod BinaryFan where
-  pub ext_hom-hom {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C} {c c' : BinaryFan 𝒞 A B}
-      (e : c.pt ≅⟨ 𝒞 ⟩ c'.pt) (h₁ : fst c ≐ e.hom ≫ fst c') (h₂ : snd c ≐ e.hom ≫ snd c')
-      → (⇓ (ext {c = c} {c' = c'} e h₁ h₂).hom).hom ≡ e.hom
-  unfolding ext Cone.ext
-  ext_hom-hom e h₁ h₂ = refl
-
-pub mod BinaryCofan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C}
-      {c c' : BinaryCofan 𝒞 A B} (e : c.pt ≅⟨ 𝒞 ⟩ c'.pt) (h₁ : inl c ≐ inl c' ≫ e.inv)
-      (h₂ : inr c ≐ inr c' ≫ e.inv) where
-    pub ext_inv-hom : (⇓ (ext {c = c} {c' = c'} e h₁ h₂).inv).hom ≡ e.inv
-    unfolding ext Cocone.ext
-    ext_inv-hom = refl
-
-    pub ext_hom-hom : (⇓ (ext {c = c} {c' = c'} e h₁ h₂).hom).hom ≡ e.hom
-    unfolding ext Cocone.ext
-    ext_hom-hom = refl
-
-pub mod BinaryFan where
-  pub ext_inv-hom {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C} {c c' : BinaryFan 𝒞 A B}
-      (e : c.pt ≅⟨ 𝒞 ⟩ c'.pt) (h₁ : fst c ≐ e.hom ≫ fst c') (h₂ : snd c ≐ e.hom ≫ snd c')
-      → (⇓ (ext {c = c} {c' = c'} e h₁ h₂).inv).hom ≡ e.inv
-  unfolding ext Cone.ext
-  ext_inv-hom e h₁ h₂ = refl
-
-  pub mod IsLimit where
-    -- A convenient way to show that a binary fan is a limit.
-    unfoldable pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryFan 𝒞 X Y)
-        (lift : (T : C) → (T ⟶⟨ 𝒞 ⟩ X) → (T ⟶⟨ 𝒞 ⟩ Y) → T ⟶⟨ 𝒞 ⟩ s.pt)
-        (hl₁ : (T : C) (f : T ⟶⟨ 𝒞 ⟩ X) (g : T ⟶⟨ 𝒞 ⟩ Y) → lift T f g ≫ fst s ≐ f)
-        (hl₂ : (T : C) (f : T ⟶⟨ 𝒞 ⟩ X) (g : T ⟶⟨ 𝒞 ⟩ Y) → lift T f g ≫ snd s ≐ g)
-        (uniq : (T : C) (f : T ⟶⟨ 𝒞 ⟩ X) (g : T ⟶⟨ 𝒞 ⟩ Y) (m : T ⟶⟨ 𝒞 ⟩ s.pt)
-          → m ≫ fst s ≡ f
-          → m ≫ snd s ≡ g
-          → m ≐ lift T f g)
-        → Root.IsLimit s
-    mk s lift hl₁ hl₂ uniq = record {
-      lift = λ t. lift t.pt (fst t) (snd t);
-      fac' = λ t j.
-          in_eq
-            (elim j.as'
-              as (λ x.
-                lift t.pt (fst t) (snd t) ≫ (⇓ s.π).app (Discrete.mk x)
-                ≡ (⇓ t.π).app (Discrete.mk x)) [
-                  | WalkingPair.left ↦ dec (hl₁ t.pt (fst t) (snd t))
-                  | WalkingPair.right ↦ dec (hl₂ t.pt (fst t) (snd t))
-                ]);
-      uniq' = λ x x' h.
-          uniq x.pt (fst x) (snd x) x' (h (Discrete.mk WalkingPair.left))
-            (h (Discrete.mk WalkingPair.right));
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} where
+    instance abbrev pub encodes : Enc (HasBinaryCoproduct 𝒞 X Y)
+    encodes = record {
+      code = HasBinaryCoproductᵖ 𝒞 X Y;
+      enc = λ h. h.out;
+      dec = λ h. record { out = h };
     }
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    -- A convenient way to show that a binary cofan is a colimit.
-    unfoldable pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (s : BinaryCofan 𝒞 X Y)
-        (lift : (T : C) → (X ⟶⟨ 𝒞 ⟩ T) → (Y ⟶⟨ 𝒞 ⟩ T) → s.pt ⟶⟨ 𝒞 ⟩ T)
-        (hl₁ : (T : C) (f : X ⟶⟨ 𝒞 ⟩ T) (g : Y ⟶⟨ 𝒞 ⟩ T) → inl s ≫ lift T f g ≐ f)
-        (hl₂ : (T : C) (f : X ⟶⟨ 𝒞 ⟩ T) (g : Y ⟶⟨ 𝒞 ⟩ T) → inr s ≫ lift T f g ≐ g)
-        (uniq : (T : C) (f : X ⟶⟨ 𝒞 ⟩ T) (g : Y ⟶⟨ 𝒞 ⟩ T) (m : s.pt ⟶⟨ 𝒞 ⟩ T)
-          → inl s ≫ m ≡ f
-          → inr s ≫ m ≡ g
-          → m ≐ lift T f g)
-        → Root.IsColimit s
-    mk s lift hl₁ hl₂ uniq = record {
-      desc = λ t. lift t.pt (inl t) (inr t);
-      fac' = λ t j.
-          in_eq
-            (elim j.as'
-              as (λ x.
-                (⇓ s.ι).app (Discrete.mk x) ≫ lift t.pt (inl t) (inr t)
-                ≡ (⇓ t.ι).app (Discrete.mk x)) [
-                  | WalkingPair.left ↦ dec (hl₁ t.pt (inl t) (inr t))
-                  | WalkingPair.right ↦ dec (hl₂ t.pt (inl t) (inr t))
-                ]);
-      uniq' = λ x x' h.
-          uniq x.pt (inl x) (inr x) x' (h (Discrete.mk WalkingPair.left))
-            (h (Discrete.mk WalkingPair.right));
-    }
+    instance pub mere : Mere (HasBinaryCoproduct 𝒞 X Y)
+    mere = Root.mere λ x _ _. x
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    pub hom_ext {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} {s : BinaryFan 𝒞 X Y}
-        (h : Root.IsLimit s) {f g : W ⟶⟨ 𝒞 ⟩ s.pt} (h₁ : f ≫ fst s ≡ g ≫ fst s)
-        (h₂ : f ≫ snd s ≡ g ≫ snd s)
-        → f ≡ g
-    hom_ext {s} h {f} {g} h₁ h₂ = Root.IsLimit.hom_ext h λ j. go j.as'
-      where
-        go : (p : WalkingPair)
-            → f ≫ (⇓ s.π).app (record { as' = p }) ≡ g ≫ (⇓ s.π).app (record { as' = p })
-        go WalkingPair.left = h₁
-        go WalkingPair.right = h₂
+    instance pub of : ⦃of : HasColimit ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y)⦄ → HasBinaryCoproduct 𝒞 X Y
+    of ⦃of = of'⦄ = record { out = HasColimit.enc ⦃𝒞 = 𝒞⦄ (Limits.pair 𝒞 X Y) of' }
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    pub hom_ext {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} {s : BinaryCofan 𝒞 X Y}
-        (h : Root.IsColimit s) {f g : s.pt ⟶⟨ 𝒞 ⟩ W} (h₁ : inl s ≫ f ≡ inl s ≫ g)
-        (h₂ : inr s ≫ f ≡ inr s ≫ g)
-        → f ≡ g
-    hom_ext {s} h {f} {g} h₁ h₂ = Root.IsColimit.hom_ext h λ j. go j.as'
-      where
-        go : (p : WalkingPair)
-            → (⇓ s.ι).app (record { as' = p }) ≫ f ≡ (⇓ s.ι).app (record { as' = p }) ≫ g
-        go WalkingPair.left = h₁
-        go WalkingPair.right = h₂
+pub from HasBinaryCoproduct use encodes as HasBinaryCoproduct-encodes
+pub from HasBinaryCoproduct use mere as HasBinaryCoproduct-mere
+pub from HasBinaryCoproduct use of as HasBinaryCoproduct-of
 
-pub mod BinaryFan where
-  abbrev pub mk-cases {ℓ} :
-      (motive : WalkingPair → Type ℓ) (j : WalkingPair) (h₁ : Unit {0} → motive WalkingPair.left)
-      (h₂ : Unit {0} → motive WalkingPair.right)
-      → motive j
-  mk-cases motive j h₁ h₂ = elim j as motive [
-    | WalkingPair.left ↦ h₁ tt
-    | WalkingPair.right ↦ h₂ tt
-  ]
+pub mod Limits where
+  -- If we have a product of `X` and `Y`, we can access it using `prod 𝒞 X Y` or `X ⨯⟨ 𝒞 ⟩ Y`.
+  abbrev pub prod {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+      → C
+  prod 𝒞 X Y ⦃bpXY⦄ = let instance i𝒞 = 𝒞 in limit (pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : P ⟶⟨ 𝒞 ⟩ X)
-      (π₂ : P ⟶⟨ 𝒞 ⟩ Y) where
-    pub mk-naturality : (X' Y' : Discrete WalkingPair) (f : X' ⟶ₛ Y')
-        → (Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P $₁ f
-            ≫ elim Y'.as'
-                as (λ j.
-                  ((Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P).obj (Discrete.mk j)
-                  ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (record { as' = j })) [
-                    | WalkingPair.left ↦ π₁
-                    | WalkingPair.right ↦ π₂
-                  ]
-          ≐ elim X'.as'
-              as (λ j.
-                ((Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P).obj (record { as' = j })
-                ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (record { as' = j })) [
-                  | WalkingPair.left ↦ π₁
-                  | WalkingPair.right ↦ π₂
-                ]
-            ≫ Limits.pair 𝒞 X Y $₁ f
-    mk-naturality X' Y' f =
-        simp Category.id-comp
-          let x : (f : (Discrete.mk X'.as').as' ≡ (Discrete.mk Y'.as').as')
-                → mk-cases (λ j. P ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (Discrete.mk j)) Y'.as' (λ _. π₁)
-                    (λ _. π₂)
-                  ≡ mk-cases (λ j. P ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (Discrete.mk j)) X'.as'
-                      (λ _. π₁) (λ _. π₂)
-                    ≫ Limits.pair 𝒞 X Y $₁ ⇑ (Discrete.Hom.mk (in_eq f)) =
-              rw (← Discrete.Hom.eq (⇓ f)) λ _.
-                grind only (Discrete.Functor-map-id (Limits.pair 𝒞 X Y) (𝟙ₛ (Discrete.mk X'.as')),
-                  Category.comp-id (
-                    mk-cases (λ j. P ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (Discrete.mk j)) X'.as'
-                      (λ _. π₁) λ _. π₂),
-                  El-prop) in
-            in_eq (x (Discrete.Hom.eq (⇓ f)))
+abbrev pub coprod {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → C
+coprod 𝒞 X Y ⦃bcXY⦄ = let instance i𝒞 = 𝒞 in colimit (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄
 
-    -- A binary fan with vertex `P` consists of the two projections `π₁ : P ⟶ X` and `π₂ : P ⟶ Y`.
-    abbrev pub mk : BinaryFan 𝒞 X Y
-    mk = record {
-      pt = P;
-      π = ⇑ (record {
-        app = λ x.
-            elim x.as'
-              as (λ j.
-                ((Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P).obj (record { as' = j })
-                ⟶⟨ 𝒞 ⟩ (Limits.pair 𝒞 X Y).obj (record { as' = j })) [
-                  | WalkingPair.left ↦ π₁
-                  | WalkingPair.right ↦ π₂
-                ];
-        naturality' = enc mk-naturality;
-      });
-    }
+infixr 20 ◌⨯⟨◌⟩◌
+abbrev pub ◌⨯⟨◌⟩◌ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (X : C) (𝒞 : Category {ℓ, κ} C) (Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → C
+◌⨯⟨◌⟩◌ X 𝒞 Y = Limits.prod 𝒞 X Y
 
-pub mod BinaryCofan where
-  abbrev pub mk-cases_discrete {ℓ} :
-      (motive : Discrete WalkingPair → Type ℓ) (x : Discrete WalkingPair)
-      (h₁ : (j : WalkingPair) → motive (Discrete.mk j))
-      → motive x
-  mk-cases_discrete motive x h₁ = h₁ x.as'
+-- The projection map to the first component of the product.
+abbrev pub prod-fst {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → X ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ X
+prod-fst 𝒞 {X} {Y} ⦃bpXY⦄ =
+    let instance i𝒞 = 𝒞 in
+    limit-π (Limits.pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄ (Discrete.mk WalkingPair.left)
 
-  abbrev pub mk-cases {ℓ} :
-      (motive : WalkingPair → Type ℓ) (j : WalkingPair) (h₁ : Unit {0} → motive WalkingPair.left)
-      (h₂ : Unit {0} → motive WalkingPair.right)
-      → motive j
-  mk-cases motive j h₁ h₂ = elim j as motive [
-    | WalkingPair.left ↦ h₁ tt
-    | WalkingPair.right ↦ h₂ tt
-  ]
+infixr 20 ◌⨿⟨◌⟩◌
+abbrev pub ◌⨿⟨◌⟩◌ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (X : C) (𝒞 : Category {ℓ, κ} C) (Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → C
+◌⨿⟨◌⟩◌ X 𝒞 Y = coprod 𝒞 X Y
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : X ⟶⟨ 𝒞 ⟩ P)
-      (π₂ : Y ⟶⟨ 𝒞 ⟩ P) where
-    pub mk-naturality : (X' Y' : Discrete WalkingPair) (f : Y' ⟶ₛ X')
-        → elim Y'.as'
-              as (λ j.
-                (Limits.pair 𝒞 X Y).obj (Discrete.mk j)
-                ⟶⟨ 𝒞 ⟩
-                  ((Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P).obj (record { as' = j })) [
-                    | WalkingPair.left ↦ π₁
-                    | WalkingPair.right ↦ π₂
-                  ]
-            ≫ (Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P $₁ f
-          ≐ Limits.pair 𝒞 X Y $₁ f
-            ≫ elim X'.as'
-                as (λ j.
-                  (Limits.pair 𝒞 X Y).obj (record { as' = j })
-                  ⟶⟨ 𝒞 ⟩
-                    ((Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P).obj (record { as' = j })) [
-                      | WalkingPair.left ↦ π₁
-                      | WalkingPair.right ↦ π₂
-                    ]
-    mk-naturality X' Y' f =
-        simp Category.comp-id
-          let eq = sym (Discrete.Hom.eq (⇓ f)) in
-            let x : (f : (Discrete.mk X'.as').as' ≡ (Discrete.mk Y'.as').as')
-                → mk-cases (λ j. (Limits.pair 𝒞 X Y).obj (Discrete.mk j) ⟶⟨ 𝒞 ⟩ P) Y'.as' (λ _. π₁)
-                    (λ _. π₂)
-                  ≡ Limits.pair 𝒞 X Y $₁ ⇑ (Discrete.Hom.mk (in_eq (sym f)))
-                    ≫ mk-cases (λ j. (Limits.pair 𝒞 X Y).obj (Discrete.mk j) ⟶⟨ 𝒞 ⟩ P) X'.as'
-                        (λ _. π₁) λ _. π₂ =
-              rw (← eq) λ _.
-                grind only (Discrete.Functor-map-id (Limits.pair 𝒞 X Y) (𝟙ₛ (Discrete.mk X'.as')),
-                  Category.id-comp (
-                    mk-cases (λ j. (Limits.pair 𝒞 X Y).obj (Discrete.mk j) ⟶⟨ 𝒞 ⟩ P) X'.as'
-                      (λ _. π₁) λ _. π₂),
-                  El-prop) in
-            in_eq (x eq)
+-- The inclusion map from the first component of the coproduct.
+abbrev pub coprod-inl {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → X ⟶⟨ 𝒞 ⟩ X ⨿⟨ 𝒞 ⟩ Y
+coprod-inl 𝒞 {X} {Y} ⦃bcXY⦄ =
+    let instance i𝒞 = 𝒞 in
+    colimit-ι (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄ (Discrete.mk WalkingPair.left)
 
-    -- A binary cofan with vertex `P` consists of the two inclusions `ι₁ : X ⟶ P` and`ι₂ : Y ⟶ P`.
-    abbrev pub mk : BinaryCofan 𝒞 X Y
-    mk = record {
-      pt = P;
-      ι =
-          ⇑
-            let obj₁ = (Functor.const ⌜ Discrete WalkingPair ⌝ₛ 𝒞).obj P in
-              let obj₂ = obj₁.obj in
-              record {
-                app = λ x.
-                    elim x.as'
-                      as (λ j.
-                        (Limits.pair 𝒞 X Y).obj (record { as' = j })
-                        ⟶⟨ 𝒞 ⟩ obj₂ (record { as' = j })) [
-                          | WalkingPair.left ↦ π₁
-                          | WalkingPair.right ↦ π₂
-                        ];
-                naturality' =
-                    enc
-                      {P = (X' Y' : Discrete WalkingPair) (f : X' ⟶ₛ Y')
-                        → Limits.pair 𝒞 X Y $₁ f
-                            ≫ mk-cases_discrete (λ x. (Limits.pair 𝒞 X Y).obj x ⟶⟨ 𝒞 ⟩ obj₂ x) Y'
-                                (λ j.
-                                  mk-cases
-                                    (λ j.
-                                      (Limits.pair 𝒞 X Y).obj (record { as' = j })
-                                      ⟶⟨ 𝒞 ⟩ obj₂ (record { as' = j }))
-                                    j (λ _. π₁) λ _. π₂)
-                          ≡ mk-cases_discrete (λ x. (Limits.pair 𝒞 X Y).obj x ⟶⟨ 𝒞 ⟩ obj₂ x) X'
-                              (λ j.
-                                mk-cases
-                                  (λ j.
-                                    (Limits.pair 𝒞 X Y).obj (record { as' = j })
-                                    ⟶⟨ 𝒞 ⟩ obj₂ (record { as' = j }))
-                                  j (λ _. π₁) λ _. π₂)
-                            ≫ obj₁ $₁ f}
-                      λ _ _. dec (in_all (
-                          NatTrans.mk-naturality_symm {F = obj₁} {G = Limits.pair 𝒞 X Y}
-                            (λ x.
-                              mk-cases_discrete (λ x. (Limits.pair 𝒞 X Y).obj x ⟶⟨ 𝒞 ⟩ obj₂ x) x
-                                λ j.
-                                  mk-cases
-                                    (λ j.
-                                      (Limits.pair 𝒞 X Y).obj (record { as' = j })
-                                      ⟶⟨ 𝒞 ⟩ obj₂ (record { as' = j }))
-                                    j (λ _. π₁) λ _. π₂)
-                            mk-naturality));
-              };
-    }
+-- The projection map to the second component of the product.
+abbrev pub prod-snd {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → X ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Y
+prod-snd 𝒞 {X} {Y} ⦃bpXY⦄ =
+    let instance i𝒞 = 𝒞 in
+    limit-π (Limits.pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄ (Discrete.mk WalkingPair.right)
 
-    pub mk-pt : mk.pt ≡ P
-    mk-pt = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) where
+  -- The inclusion map from the second component of the coproduct.
+  abbrev pub coprod-inr : {X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ → Y ⟶⟨ 𝒞 ⟩ X ⨿⟨ 𝒞 ⟩ Y
+  coprod-inr {X} {Y} ⦃bcXY⦄ =
+      let instance i𝒞 = 𝒞 in
+      colimit-ι (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄ (Discrete.mk WalkingPair.right)
 
-pub mod BinaryFan where
-  pub mk-pt {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : P ⟶⟨ 𝒞 ⟩ X)
-      (π₂ : P ⟶⟨ 𝒞 ⟩ Y)
-      → (mk π₁ π₂).pt ≡ P
-  mk-pt π₁ π₂ = refl
+  -- The binary fan constructed from the projection maps is a limit.
+  unfoldable pub prod_is_prod : (X Y : C) ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+      → IsLimit ⦃𝒞 = 𝒞⦄ (BinaryFan.mk ⦃𝒞 = 𝒞⦄ (prod-fst 𝒞 {X = X} {Y = Y}) (prod-snd 𝒞))
+  prod_is_prod X Y ⦃bpXY⦄ =
+      let instance i𝒞 = 𝒞 in
+      let instance ibpXY = dec {P = HasLimit (Limits.pair 𝒞 X Y)} bpXY.out in
+      IsLimit.of_iso_limit (limit-is_limit (Limits.pair 𝒞 X Y)) (
+        Cone.ext (Iso.refl 𝒞 (limit-cone (Limits.pair 𝒞 X Y)).pt)
+          λ x. in_eq (go x.as' ∙ sym (Category.id-comp _)))
+    where
+      go : (w : WalkingPair)
+          → (⇓ (limit-cone ⦃𝒞 = _⦄ (Limits.pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄).π).app
+              (Discrete.mk w)
+            ≡ (⇓ (BinaryFan.mk ⦃𝒞 = 𝒞⦄ {P = X ⨯⟨ 𝒞 ⟩ Y} (prod-fst 𝒞) (prod-snd 𝒞)).π).app
+                (Discrete.mk w)
+      go WalkingPair.left = refl
+      go WalkingPair.right = refl
 
-pub mod BinaryCofan where
-  pub mk-inl {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : X ⟶⟨ 𝒞 ⟩ P)
-      (π₂ : Y ⟶⟨ 𝒞 ⟩ P)
-      → inl (mk π₁ π₂) ≡ π₁
-  mk-inl π₁ π₂ = refl
+  unfoldable pub coprod_is_coprod : (X Y : C) ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+      → IsColimit ⦃𝒞 = 𝒞⦄ (BinaryCofan.mk ⦃𝒞 = 𝒞⦄ (coprod-inl 𝒞 {X = X} {Y = Y}) coprod-inr)
+  coprod_is_coprod X Y ⦃bcXY⦄ =
+      let instance i𝒞 = 𝒞 in
+      let c = colimit-cocone (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄ in
+      let d = BinaryCofan.mk (coprod-inl 𝒞) coprod-inr in
+      IsColimit.of_iso_colimit (colimit-is_colimit (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄) (
+        Cocone.ext (Iso.refl 𝒞 c.pt) (
+          Cone.ext-w_hom {c = c} {c' = d} (Iso.refl 𝒞 c.pt) λ x.
+            in_eq
+              (elim x.as'
+                as (λ t.
+                  (⇓ c.ι).app (Discrete.mk t)
+                  ≡ (⇓ d.ι).app (Discrete.mk t) ≫ (Iso.refl 𝒞 c.pt).inv) [
+                    | WalkingPair.left ↦ simp Category.comp-id
+                    | WalkingPair.right ↦ simp Category.comp-id
+                  ])))
 
-pub mod BinaryFan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : P ⟶⟨ 𝒞 ⟩ X)
-      (π₂ : P ⟶⟨ 𝒞 ⟩ Y) where
-    pub mk-fst : fst (mk π₁ π₂) ≡ π₁
-    mk-fst = refl
+pub coprod-hom_ext {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ {f g : X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ W}
+    (h₁ : coprod-inl 𝒞 ≫ f ≡ coprod-inl 𝒞 ≫ g) (h₂ : coprod-inr 𝒞 ≫ f ≡ coprod-inr 𝒞 ≫ g)
+    → f ≡ g
+coprod-hom_ext h₁ h₂ = BinaryCofan.IsColimit.hom_ext (colimit-is_colimit _ ⦃colF = _⦄) h₁ h₂
 
-    pub mk-snd : snd (mk π₁ π₂) ≡ π₂
-    mk-snd = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ {f g : W ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y} where
+  pub prod-hom_ext :
+      (h₁ : f ≫ prod-fst 𝒞 ≡ g ≫ prod-fst 𝒞) (h₂ : f ≫ prod-snd 𝒞 ≡ g ≫ prod-snd 𝒞) → f ≡ g
+  prod-hom_ext h₁ h₂ = BinaryFan.IsLimit.hom_ext (limit-is_limit _ ⦃limitF = _⦄) h₁ h₂
 
-pub mod BinaryCofan where
-  pub mk-inr {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : X ⟶⟨ 𝒞 ⟩ P)
-      (π₂ : Y ⟶⟨ 𝒞 ⟩ P)
-      → inr (mk π₁ π₂) ≡ π₂
-  mk-inr π₁ π₂ = refl
+  pub prod-hom_ext_iff : f ≡ g ↔ f ≫ prod-fst 𝒞 ≡ g ≫ prod-fst 𝒞 × f ≫ prod-snd 𝒞 ≡ g ≫ prod-snd 𝒞
+  prod-hom_ext_iff = (λ h. rw (← h) (refl, refl), λ (left, right). prod-hom_ext left right)
+
+pub coprod-hom_ext_iff {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ {f g : X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ W}
+    → f ≡ g ↔ coprod-inl 𝒞 ≫ f ≡ coprod-inl 𝒞 ≫ g × coprod-inr 𝒞 ≫ f ≡ coprod-inr 𝒞 ≫ g
+coprod-hom_ext_iff = (λ h. rw (← h) (refl, refl), λ (left, right). coprod-hom_ext left right)
+
+-- If the product of `X` and `Y` exists, then every pair of morphisms `f : W ⟶ X` and `g : W ⟶ Y`
+-- induces a morphism `prod-lift f g : W ⟶ X ⨯⟨ 𝒞 ⟩ Y`.
+abbrev pub prod-lift {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
+    → W ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y
+prod-lift ⦃𝒞⦄ {X} {Y} ⦃bpXY⦄ f g =
+    limit-lift (Limits.pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄ (BinaryFan.mk f g)
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- If the coproduct of `X` and `Y` exists, then every pair of morphisms `f : X ⟶ W` and
+  -- `g : Y ⟶ W` induces a morphism `coprod-desc f g : X ⨿⟨ 𝒞 ⟩ Y ⟶ W`.
+  abbrev pub coprod-desc {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ W)
+      (g : Y ⟶⟨ 𝒞 ⟩ W)
+      → X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ W
+  coprod-desc ⦃𝒞⦄ {X} {Y} ⦃bcXY⦄ f g =
+      colimit-desc (Limits.pair 𝒞 X Y) ⦃colF = dec bcXY.out⦄ (BinaryCofan.mk f g)
+
+pub mod Limits where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    -- diagonal arrow of the binary product in the category `𝒞`
+    abbrev pub diag {κ} :
+        (𝒞 : Category {ℓ, κ} C) (X : C) ⦃bpX : HasBinaryProduct 𝒞 X X⦄ → X ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ X
+    diag 𝒞 X = prod-lift ⦃𝒞 = 𝒞⦄ (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- codiagonal arrow of the binary coproduct
+  abbrev pub codiag {κ} :
+      (𝒞 : Category {ℓ, κ} C) (X : C) ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄ → X ⨿⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ X
+  codiag 𝒞 X = coprod-desc ⦃𝒞 = 𝒞⦄ (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)
+
+  pub prod-lift-fst {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ (f : W ⟶⟨ 𝒞 ⟩ X)
+      (g : W ⟶⟨ 𝒞 ⟩ Y)
+      → prod-lift f g ≫ prod-fst 𝒞 ≡ f
+  prod-lift-fst f g = simp limit-lift-π
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) where
+  pub coprod-inl-desc : coprod-inl 𝒞 ≫ coprod-desc f g ≡ f
+  coprod-inl-desc =
+      colimit-ι-desc ⦃colF = dec bcXY.out⦄ (BinaryCofan.mk f g) (Discrete.mk WalkingPair.left)
+
+  pub coprod-inl-desc_assoc : {Z : C} (h : W ⟶⟨ 𝒞 ⟩ Z) → coprod-inl 𝒞 ≫ coprod-desc f g ≫ h ≡ f ≫ h
+  coprod-inl-desc_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' coprod-inl-desc h
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) where
+  pub prod-lift-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → prod-lift f g ≫ prod-fst 𝒞 ≫ h ≡ f ≫ h
+  prod-lift-fst_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-lift-fst f g) h
+
+  pub prod-lift-snd : prod-lift f g ≫ prod-snd 𝒞 ≡ g
+  prod-lift-snd = simp limit-lift-π
+
+pub coprod-inr-desc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W)
+    → coprod-inr 𝒞 ≫ coprod-desc f g ≡ g
+coprod-inr-desc ⦃bcXY⦄ f g =
+    colimit-ι-desc ⦃colF = dec bcXY.out⦄ (BinaryCofan.mk f g) (Discrete.mk WalkingPair.right)
+
+pub prod-lift-snd_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+    → prod-lift f g ≫ prod-snd 𝒞 ≫ h ≡ g ≫ h
+prod-lift-snd_assoc f g h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-lift-snd f g) h
+
+pub coprod-inr-desc_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) {Z : C} (h : W ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-inr 𝒞 ≫ coprod-desc f g ≫ h ≡ g ≫ h
+coprod-inr-desc_assoc f g h =
+    sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (coprod-inr-desc f g) h
+
+instance pub prod-mono_lift_of_mono_left {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+    → Mono (prod-lift f g)
+prod-mono_lift_of_mono_left f g = grind (prod-lift-fst, Mono.of_Mono_fac)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ where
+  instance pub coprod-epi_desc_of_epi_left :
+      (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) ⦃epif : Epi f⦄ → Epi (coprod-desc f g)
+  coprod-epi_desc_of_epi_left f g = grind (coprod-inl-desc, Epi.of_Epi_fac)
+
+  instance pub coprod-epi_desc_of_epi_right :
+      (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) ⦃epig : Epi g⦄ → Epi (coprod-desc f g)
+  coprod-epi_desc_of_epi_right f g = grind (coprod-inr-desc, Epi.of_Epi_fac)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ where
+  instance pub prod-mono_lift_of_mono_right :
+      (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) ⦃monog : Mono g⦄ → Mono (prod-lift f g)
+  prod-mono_lift_of_mono_right f g = grind (prod-lift-snd, Mono.of_Mono_fac)
+
+  -- If the product of `X` and `Y` exists, then every pair of morphisms `f : W ⟶ X` and `g : W ⟶ Y`
+  -- induces a morphism `l : W ⟶ X ⨯⟨ 𝒞 ⟩ Y` satisfying `l ≫ prod-fst 𝒞 ≡ f` and
+  -- `l ≫ prod-snd 𝒞 ≡ g`.
+  unfoldable pub prod-lift' : (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
+      → Subtype λ (l : W ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y). l ≫ prod-fst 𝒞 ≡ᵖ f ∧ᵖ l ≫ prod-snd 𝒞 ≡ᵖ g
+  prod-lift' f g = (prod-lift f g, in_and (in_eq (prod-lift-fst f g)) (in_eq (prod-lift-snd f g)))
+
+-- If the coproduct of `X` and `Y` exists, then every pair of morphisms `f : X ⟶ W` and `g : Y ⟶ W`
+-- induces a morphism `l : X ⨿⟨ 𝒞 ⟩ Y ⟶ W` satisfying `coprod-inl 𝒞 ≫ l ≡ f` and
+-- `coprod-inr 𝒞 ≫ l ≡ g`.
+unfoldable pub coprod-desc' {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W)
+    → Subtype λ (l : X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ W). coprod-inl 𝒞 ≫ l ≡ᵖ f ∧ᵖ coprod-inr 𝒞 ≫ l ≡ᵖ g
+coprod-desc' f g =
+    (coprod-desc f g, in_and (in_eq (coprod-inl-desc f g)) (in_eq (coprod-inr-desc f g)))
+
+-- If the products `W ⨯⟨ 𝒞 ⟩ X` and `Y ⨯⟨ 𝒞 ⟩ Z` exist, then every pair of morphisms `f : W ⟶ Y` and
+-- `g : X ⟶ Z` induces a morphism `prod-map f g : W ⨯⟨ 𝒞 ⟩ X ⟶ Y ⨯⟨ 𝒞 ⟩ Z`.
+unfoldable pub prod-map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C}
+    ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+    (g : X ⟶⟨ 𝒞 ⟩ Z)
+    → W ⨯⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ Y ⨯⟨ 𝒞 ⟩ Z
+prod-map ⦃𝒞⦄ {W} {X} {Y} {Z} ⦃bpWX⦄ ⦃bpYZ⦄ f g =
+    lim_map ⦃limitF = dec bpWX.out⦄ ⦃limitG = dec bpYZ.out⦄
+      (Limits.map_pair {F = Limits.pair 𝒞 W X} {G = Limits.pair 𝒞 Y Z} f g)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  -- If the coproducts `W ⨿⟨ 𝒞 ⟩ X` and `Y ⨿⟨ 𝒞 ⟩ Z` exist, then every pair of morphisms `f : Y ⟶ W`
+  -- and `g : Z ⟶ X` induces a morphism `coprod-map f g : Y ⨿⟨ 𝒞 ⟩ Z ⟶ W ⨿⟨ 𝒞 ⟩ X`.
+  unfoldable pub coprod-map :
+      {W X Y Z : C} ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄
+      (f : Y ⟶⟨ 𝒞 ⟩ W) (g : Z ⟶⟨ 𝒞 ⟩ X)
+      → Y ⨿⟨ 𝒞 ⟩ Z ⟶⟨ 𝒞 ⟩ W ⨿⟨ 𝒞 ⟩ X
+  coprod-map {W} {X} {Y} {Z} ⦃bcWX⦄ ⦃bcYZ⦄ f g =
+      colim_map ⦃colF = dec bcWX.out⦄ ⦃colG = dec bcYZ.out⦄
+        (Limits.map_pair {F = Limits.pair 𝒞 Y Z} {G = Limits.pair 𝒞 W X} f g)
+
+  pub coprod-desc-comp :
+      {V W X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : W ⟶⟨ 𝒞 ⟩ V) (g : X ⟶⟨ 𝒞 ⟩ W)
+      (h : Y ⟶⟨ 𝒞 ⟩ W)
+      → coprod-desc g h ≫ f ≡ coprod-desc (g ≫ f) (h ≫ f)
+  coprod-desc-comp f g h =
+      coprod-hom_ext
+        (sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (coprod-inl-desc g h) f
+          ∙ sym (coprod-inl-desc (g ≫ f) (h ≫ f)))
+        (sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (coprod-inr-desc g h) f
+          ∙ sym (coprod-inr-desc (g ≫ f) (h ≫ f)))
+
+pub prod-comp-lift {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y : C}
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ (f : V ⟶⟨ 𝒞 ⟩ W) (g : W ⟶⟨ 𝒞 ⟩ X) (h : W ⟶⟨ 𝒞 ⟩ Y)
+    → f ≫ prod-lift g h ≡ prod-lift (f ≫ g) (f ≫ h)
+prod-comp-lift f g h = search (prod-hom_ext, limit-lift-π, Category.assoc)
+
+pub coprod-desc-comp_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ (f : W ⟶⟨ 𝒞 ⟩ V) (g : X ⟶⟨ 𝒞 ⟩ W) (h₁ : Y ⟶⟨ 𝒞 ⟩ W) {Z : C}
+    (h₂ : V ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-desc g h₁ ≫ f ≫ h₂ ≡ coprod-desc (g ≫ f) (h₁ ≫ f) ≫ h₂
+coprod-desc-comp_assoc f g h₁ h₂ =
+    sym (Category.assoc _ f h₂) ∙ Reassoc.eq-whisker' (coprod-desc-comp f g h₁) h₂
+
+pub prod-comp-lift_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y : C}
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ (f : V ⟶⟨ 𝒞 ⟩ W) (g : W ⟶⟨ 𝒞 ⟩ X) (h₁ : W ⟶⟨ 𝒞 ⟩ Y) {Z : C}
+    (h₂ : X ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+    → f ≫ prod-lift g h₁ ≫ h₂ ≡ prod-lift (f ≫ g) (f ≫ h₁) ≫ h₂
+prod-comp-lift_assoc f g h₁ h₂ =
+    sym (Category.assoc f _ h₂) ∙ Reassoc.eq-whisker' (prod-comp-lift f g h₁) h₂
+
+pub coprod-codiag-comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bcY : HasBinaryCoproduct 𝒞 Y Y⦄
+    (f : Y ⟶⟨ 𝒞 ⟩ X)
+    → codiag 𝒞 Y ≫ f ≡ coprod-desc f f
+coprod-codiag-comp f = grind only (coprod-desc-comp, Category.id-comp)
+
+pub prod-comp-diag {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bpY : HasBinaryProduct 𝒞 Y Y⦄
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → f ≫ Limits.diag 𝒞 Y ≡ prod-lift f f
+prod-comp-diag f = simp (prod-comp-lift, Category.comp-id)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} where
+  pub coprod-inl-map :
+      {Z : C} ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : Y ⟶⟨ 𝒞 ⟩ W)
+      (g : Z ⟶⟨ 𝒞 ⟩ X)
+      → coprod-inl 𝒞 ≫ coprod-map f g ≡ f ≫ coprod-inl 𝒞
+  unfolding Limits.map_pair coprod-map
+  coprod-inl-map {Z} ⦃bcWX⦄ ⦃bcYZ⦄ f g =
+      ι-colim_map {G = Limits.pair 𝒞 Y Z} ⦃colF = dec bcWX.out⦄ ⦃colG = dec bcYZ.out⦄
+        (Limits.map_pair f g) (Discrete.mk WalkingPair.left)
+
+  pub coprod-inl-map_assoc :
+      {Z₁ : C} ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ₁ : HasBinaryCoproduct 𝒞 Y Z₁⦄
+      (f : Y ⟶⟨ 𝒞 ⟩ W) (g : Z₁ ⟶⟨ 𝒞 ⟩ X) {Z₂ : C} (h : W ⨿⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ Z₂)
+      → coprod-inl 𝒞 ≫ coprod-map f g ≫ h ≡ f ≫ coprod-inl 𝒞 ≫ h
+  coprod-inl-map_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (coprod-inl-map f g) h ∙ Category.assoc _ _ h
+
+  pub coprod-inr-map :
+      {Z : C} ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : Y ⟶⟨ 𝒞 ⟩ W)
+      (g : Z ⟶⟨ 𝒞 ⟩ X)
+      → coprod-inr 𝒞 ≫ coprod-map f g ≡ g ≫ coprod-inr 𝒞
+  unfolding Limits.map_pair coprod-map
+  coprod-inr-map {Z} ⦃bcWX⦄ ⦃bcYZ⦄ f g =
+      ι-colim_map {G = Limits.pair 𝒞 Y Z} ⦃colF = dec bcWX.out⦄ ⦃colG = dec bcYZ.out⦄
+        (Limits.map_pair f g) (Discrete.mk WalkingPair.right)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} where
+  pub prod-map-fst :
+      {Z : C} ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+      (g : X ⟶⟨ 𝒞 ⟩ Z)
+      → prod-map f g ≫ prod-fst 𝒞 ≡ prod-fst 𝒞 ≫ f
+  unfolding prod-map Limits.map_pair
+  prod-map-fst f g = simp lim_map-π
+
+  pub prod-map-fst_assoc :
+      {Z₁ : C} ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ₁ : HasBinaryProduct 𝒞 Y Z₁⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+      (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Y ⟶⟨ 𝒞 ⟩ Z₂)
+      → prod-map f g ≫ prod-fst 𝒞 ≫ h ≡ prod-fst 𝒞 ≫ f ≫ h
+  prod-map-fst_assoc f g h =
+      sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (prod-map-fst f g) h ∙ Category.assoc _ _ _
+
+  pub prod-map-snd :
+      {Z : C} ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+      (g : X ⟶⟨ 𝒞 ⟩ Z)
+      → prod-map f g ≫ prod-snd 𝒞 ≡ prod-snd 𝒞 ≫ g
+  unfolding prod-map Limits.map_pair
+  prod-map-snd f g = simp lim_map-π
+
+  pub prod-map-snd_assoc :
+      {Z₁ : C} ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ₁ : HasBinaryProduct 𝒞 Y Z₁⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+      (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → prod-map f g ≫ prod-snd 𝒞 ≫ h ≡ prod-snd 𝒞 ≫ g ≫ h
+  prod-map-snd_assoc f g h =
+      sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (prod-map-snd f g) h ∙ Category.assoc _ _ _
+
+pub coprod-inr-map_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z₁ : C}
+    ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ₁ : HasBinaryCoproduct 𝒞 Y Z₁⦄ (f : Y ⟶⟨ 𝒞 ⟩ W)
+    (g : Z₁ ⟶⟨ 𝒞 ⟩ X) {Z₂ : C} (h : W ⨿⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ Z₂)
+    → coprod-inr 𝒞 ≫ coprod-map f g ≫ h ≡ g ≫ coprod-inr 𝒞 ≫ h
+coprod-inr-map_assoc f g h =
+    sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (coprod-inr-map f g) h ∙ Category.assoc _ _ h
+
+pub prod-map-id-id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → prod-map (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ Y) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨯⟨ 𝒞 ⟩ Y)
+prod-map-id-id =
+    prod-hom_ext (prod-map-fst _ _ ∙ Category.comp-id _ ∙ sym (Category.id-comp _))
+      (prod-map-snd _ _ ∙ Category.comp-id _ ∙ sym (Category.id-comp _))
+
+pub coprod-map-id-id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → coprod-map (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ Y) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨿⟨ 𝒞 ⟩ Y)
+coprod-map-id-id =
+    coprod-hom_ext (coprod-inl-map _ _ ∙ Category.id-comp _ ∙ sym (Category.comp-id _))
+      (coprod-inr-map _ _ ∙ Category.id-comp _ ∙ sym (Category.comp-id _))
+
+pub prod-lift-fst-snd {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → prod-lift (prod-fst 𝒞) (prod-snd 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨯⟨ 𝒞 ⟩ Y)
+prod-lift-fst-snd = search (prod-hom_ext, limit-lift-π, Category.id-comp)
+
+pub coprod-desc-inl-inr {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → coprod-desc (coprod-inl 𝒞) (coprod-inr 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨿⟨ 𝒞 ⟩ Y)
+coprod-desc-inl-inr =
+    coprod-hom_ext (coprod-inl-desc _ _ ∙ sym (Category.comp-id _))
+      (coprod-inr-desc _ _ ∙ sym (Category.comp-id _))
+
+pub prod-lift-map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y Z : C}
+    ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : V ⟶⟨ 𝒞 ⟩ W)
+    (g : V ⟶⟨ 𝒞 ⟩ X) (h : W ⟶⟨ 𝒞 ⟩ Y) (k : X ⟶⟨ 𝒞 ⟩ Z)
+    → prod-lift f g ≫ prod-map h k ≡ prod-lift (f ≫ h) (g ≫ k)
+prod-lift-map f g h k =
+    search
+      (prod-map-fst, prod-map-snd, prod-hom_ext, limit-lift-π_assoc, limit-lift-π, Category.assoc)
+
+pub coprod-map-desc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y Z : C}
+    ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : W ⟶⟨ 𝒞 ⟩ V)
+    (g : X ⟶⟨ 𝒞 ⟩ V) (h : Y ⟶⟨ 𝒞 ⟩ W) (k : Z ⟶⟨ 𝒞 ⟩ X)
+    → coprod-map h k ≫ coprod-desc f g ≡ coprod-desc (h ≫ f) (k ≫ g)
+coprod-map-desc f g h k =
+    coprod-hom_ext
+      (rw (← Category.assoc, coprod-inl-map, Category.assoc, coprod-inl-desc, coprod-inl-desc) refl)
+      (rw (← Category.assoc, coprod-inr-map, Category.assoc, coprod-inr-desc, coprod-inr-desc) refl)
+
+pub prod-lift-map_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y Z₁ : C}
+    ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ₁ : HasBinaryProduct 𝒞 Y Z₁⦄ (f : V ⟶⟨ 𝒞 ⟩ W)
+    (g : V ⟶⟨ 𝒞 ⟩ X) (h₁ : W ⟶⟨ 𝒞 ⟩ Y) (k : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h₂ : Y ⨯⟨ 𝒞 ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+    → prod-lift f g ≫ prod-map h₁ k ≫ h₂ ≡ prod-lift (f ≫ h₁) (g ≫ k) ≫ h₂
+prod-lift-map_assoc f g h₁ k h₂ =
+    sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (prod-lift-map f g h₁ k) h₂
+
+pub coprod-map-desc_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {V W X Y Z₁ : C}
+    ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ₁ : HasBinaryCoproduct 𝒞 Y Z₁⦄ (f : W ⟶⟨ 𝒞 ⟩ V)
+    (g : X ⟶⟨ 𝒞 ⟩ V) (h₁ : Y ⟶⟨ 𝒞 ⟩ W) (k : Z₁ ⟶⟨ 𝒞 ⟩ X) {Z₂ : C} (h₂ : V ⟶⟨ 𝒞 ⟩ Z₂)
+    → coprod-map h₁ k ≫ coprod-desc f g ≫ h₂ ≡ coprod-desc (h₁ ≫ f) (k ≫ g) ≫ h₂
+coprod-map-desc_assoc f g h₁ k h₂ =
+    sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (coprod-map-desc f g h₁ k) h₂
+
+pub prod-lift-fst-comp-snd-comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C}
+    ⦃bpWY : HasBinaryProduct 𝒞 W Y⦄ ⦃bpXZ : HasBinaryProduct 𝒞 X Z⦄ (g : W ⟶⟨ 𝒞 ⟩ X)
+    (g' : Y ⟶⟨ 𝒞 ⟩ Z)
+    → prod-lift (prod-fst 𝒞 ≫ g) (prod-snd 𝒞 ≫ g') ≡ prod-map g g'
+prod-lift-fst-comp-snd-comp g g' =
+    sym (prod-lift-map _ _ g g') ∙ ap (◌≫ prod-map g g') prod-lift-fst-snd ∙ Category.id-comp _
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub coprod-desc-comp-inl-comp-inr :
+      {W X Y Z : C} ⦃bcWY : HasBinaryCoproduct 𝒞 W Y⦄ ⦃bcXZ : HasBinaryCoproduct 𝒞 X Z⦄
+      (g : X ⟶⟨ 𝒞 ⟩ W) (g' : Z ⟶⟨ 𝒞 ⟩ Y)
+      → coprod-desc (g ≫ coprod-inl 𝒞) (g' ≫ coprod-inr 𝒞) ≡ coprod-map g g'
+  coprod-desc-comp-inl-comp-inr g g' =
+      sym (coprod-map-desc _ _ g g')
+      ∙ ap (coprod-map g g' ≫◌) coprod-desc-inl-inr
+      ∙ Category.comp-id _
+
+  pub coprod-map-map :
+      {A₁ A₂ A₃ B₁ B₂ B₃ : C} ⦃bcA₁B₁ : HasBinaryCoproduct 𝒞 A₁ B₁⦄
+      ⦃bcA₂B₂ : HasBinaryCoproduct 𝒞 A₂ B₂⦄ ⦃bcA₃B₃ : HasBinaryCoproduct 𝒞 A₃ B₃⦄ (h : A₃ ⟶⟨ 𝒞 ⟩ A₂)
+      (k : B₃ ⟶⟨ 𝒞 ⟩ B₂) (f : A₂ ⟶⟨ 𝒞 ⟩ A₁) (g : B₂ ⟶⟨ 𝒞 ⟩ B₁)
+      → coprod-map h k ≫ coprod-map f g ≡ coprod-map (h ≫ f) (k ≫ g)
+  coprod-map-map h k f g =
+      coprod-hom_ext
+        (sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (coprod-inl-map h k) (coprod-map f g)
+          ∙ Category.assoc _ _ _
+          ∙ ap (h ≫◌) (coprod-inl-map f g)
+          ∙ sym (Category.assoc _ _ _)
+          ∙ sym (coprod-inl-map (h ≫ f) (k ≫ g)))
+        (sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (coprod-inr-map h k) (coprod-map f g)
+          ∙ Category.assoc _ _ _
+          ∙ ap (k ≫◌) (coprod-inr-map f g)
+          ∙ sym (Category.assoc _ _ _)
+          ∙ sym (coprod-inr-map (h ≫ f) (k ≫ g)))
+
+pub prod-map-map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A₁ A₂ A₃ B₁ B₂ B₃ : C}
+    ⦃bpA₁B₁ : HasBinaryProduct 𝒞 A₁ B₁⦄ ⦃bpA₂B₂ : HasBinaryProduct 𝒞 A₂ B₂⦄
+    ⦃bpA₃B₃ : HasBinaryProduct 𝒞 A₃ B₃⦄ (f : A₁ ⟶⟨ 𝒞 ⟩ A₂) (g : B₁ ⟶⟨ 𝒞 ⟩ B₂) (h : A₂ ⟶⟨ 𝒞 ⟩ A₃)
+    (k : B₂ ⟶⟨ 𝒞 ⟩ B₃)
+    → prod-map f g ≫ prod-map h k ≡ prod-map (f ≫ h) (g ≫ k)
+prod-map-map f g h k = search (prod-map-fst, prod-map-snd, prod-map-fst_assoc, prod-hom_ext,
+    prod-map-snd_assoc, Category.assoc)
+
+pub coprod-map-map_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A₁ A₂ A₃ B₁ B₂ B₃ : C}
+    ⦃bcA₁B₁ : HasBinaryCoproduct 𝒞 A₁ B₁⦄ ⦃bcA₂B₂ : HasBinaryCoproduct 𝒞 A₂ B₂⦄
+    ⦃bcA₃B₃ : HasBinaryCoproduct 𝒞 A₃ B₃⦄ (h₁ : A₃ ⟶⟨ 𝒞 ⟩ A₂) (k : B₃ ⟶⟨ 𝒞 ⟩ B₂) (f : A₂ ⟶⟨ 𝒞 ⟩ A₁)
+    (g : B₂ ⟶⟨ 𝒞 ⟩ B₁) {Z : C} (h₂ : A₁ ⨿⟨ 𝒞 ⟩ B₁ ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-map h₁ k ≫ coprod-map f g ≫ h₂ ≡ coprod-map (h₁ ≫ f) (k ≫ g) ≫ h₂
+coprod-map-map_assoc h₁ k f g h₂ =
+    sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (coprod-map-map h₁ k f g) h₂
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub prod-map-map_assoc :
+      {A₁ A₂ A₃ B₁ B₂ B₃ : C} ⦃bpA₁B₁ : HasBinaryProduct 𝒞 A₁ B₁⦄
+      ⦃bpA₂B₂ : HasBinaryProduct 𝒞 A₂ B₂⦄ ⦃bpA₃B₃ : HasBinaryProduct 𝒞 A₃ B₃⦄ (f : A₁ ⟶⟨ 𝒞 ⟩ A₂)
+      (g : B₁ ⟶⟨ 𝒞 ⟩ B₂) (h₁ : A₂ ⟶⟨ 𝒞 ⟩ A₃) (k : B₂ ⟶⟨ 𝒞 ⟩ B₃) {Z : C} (h₂ : A₃ ⨯⟨ 𝒞 ⟩ B₃ ⟶⟨ 𝒞 ⟩ Z)
+      → prod-map f g ≫ prod-map h₁ k ≫ h₂ ≡ prod-map (f ≫ h₁) (g ≫ k) ≫ h₂
+  prod-map-map_assoc f g h₁ k h₂ =
+      sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (prod-map-map f g h₁ k) h₂
+
+  mod _ {A B X Y : C} (f : A ⟶⟨ 𝒞 ⟩ B) (g : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃losC : HasLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ where
+    pub prod-map-swap :
+        prod-map (𝟙⟨ 𝒞 ⟩ X) f ≫ prod-map g (𝟙⟨ 𝒞 ⟩ B)
+        ≡ prod-map g (𝟙⟨ 𝒞 ⟩ A) ≫ prod-map (𝟙⟨ 𝒞 ⟩ Y) f
+    prod-map-swap = simp (prod-map-map, Category.comp-id, Category.id-comp)
+
+    pub prod-map-swap_assoc : {Z : C} (h : Y ⨯⟨ 𝒞 ⟩ B ⟶⟨ 𝒞 ⟩ Z)
+        → prod-map (𝟙⟨ 𝒞 ⟩ X) f ≫ prod-map g (𝟙⟨ 𝒞 ⟩ B) ≫ h
+          ≡ prod-map g (𝟙⟨ 𝒞 ⟩ A) ≫ prod-map (𝟙⟨ 𝒞 ⟩ Y) f ≫ h
+    prod-map-swap_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' prod-map-swap h ∙ Category.assoc _ _ h
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} (f : B ⟶⟨ 𝒞 ⟩ A)
+    (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃cosC : HasColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ where
+  pub coprod-map-swap :
+      coprod-map g (𝟙⟨ 𝒞 ⟩ B) ≫ coprod-map (𝟙⟨ 𝒞 ⟩ X) f
+      ≡ coprod-map (𝟙⟨ 𝒞 ⟩ Y) f ≫ coprod-map g (𝟙⟨ 𝒞 ⟩ A)
+  coprod-map-swap = rw (coprod-map-map, coprod-map-map, Category.comp-id g, Category.id-comp f,
+      Category.id-comp g, Category.comp-id f)
+
+  pub coprod-map-swap_assoc : {Z : C} (h : X ⨿⟨ 𝒞 ⟩ A ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-map g (𝟙⟨ 𝒞 ⟩ B) ≫ coprod-map (𝟙⟨ 𝒞 ⟩ X) f ≫ h
+        ≡ coprod-map (𝟙⟨ 𝒞 ⟩ Y) f ≫ coprod-map g (𝟙⟨ 𝒞 ⟩ A) ≫ h
+  coprod-map-swap_assoc h = rw (← Category.assoc, coprod-map-swap, Category.assoc)
+
+pub prod-map-comp-id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z W : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃bpXW : HasBinaryProduct 𝒞 X W⦄ ⦃bpZW : HasBinaryProduct 𝒞 Z W⦄
+    ⦃bpYW : HasBinaryProduct 𝒞 Y W⦄
+    → prod-map (f ≫ g) (𝟙⟨ 𝒞 ⟩ W) ≡ prod-map f (𝟙⟨ 𝒞 ⟩ W) ≫ prod-map g (𝟙⟨ 𝒞 ⟩ W)
+prod-map-comp-id f g = simp (prod-map-map, Category.comp-id)
+
+pub coprod-map-comp-id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z W : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+    (g : Z ⟶⟨ 𝒞 ⟩ Y) ⦃bcXW : HasBinaryCoproduct 𝒞 X W⦄ ⦃bcZW : HasBinaryCoproduct 𝒞 Z W⦄
+    ⦃bcYW : HasBinaryCoproduct 𝒞 Y W⦄
+    → coprod-map (g ≫ f) (𝟙⟨ 𝒞 ⟩ W) ≡ coprod-map g (𝟙⟨ 𝒞 ⟩ W) ≫ coprod-map f (𝟙⟨ 𝒞 ⟩ W)
+coprod-map-comp-id f g = rw (coprod-map-map, Category.id-comp)
+
+pub prod-map-comp-id_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z₁ W : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃bpXW : HasBinaryProduct 𝒞 X W⦄ ⦃bpZ₁W : HasBinaryProduct 𝒞 Z₁ W⦄
+    ⦃bpYW : HasBinaryProduct 𝒞 Y W⦄ {Z₂ : C} (h : Z₁ ⨯⟨ 𝒞 ⟩ W ⟶⟨ 𝒞 ⟩ Z₂)
+    → prod-map (f ≫ g) (𝟙⟨ 𝒞 ⟩ W) ≫ h ≡ prod-map f (𝟙⟨ 𝒞 ⟩ W) ≫ prod-map g (𝟙⟨ 𝒞 ⟩ W) ≫ h
+prod-map-comp-id_assoc f g h = rw (prod-map-comp-id f g, Category.assoc)
 
 mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
-  pub iso_binary_fan_mk-cone_ext_w : (c : BinaryFan 𝒞 X Y) (x : Discrete WalkingPair)
-      → (⇓ c.π).app x
-        ≐ (Iso.refl 𝒞 c.pt).hom ≫ (⇓ (BinaryFan.mk (BinaryFan.fst c) (BinaryFan.snd c)).π).app x
-  iso_binary_fan_mk-cone_ext_w c (record { as' = WalkingPair.left }) =
-      in_eq (sym (Category.id-comp _))
-  iso_binary_fan_mk-cone_ext_w c (record { as' = WalkingPair.right }) =
-      in_eq (sym (Category.id-comp _))
+  pub coprod-map-comp-id_assoc :
+      {Z₁ W : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z₁ ⟶⟨ 𝒞 ⟩ Y) ⦃bcXW : HasBinaryCoproduct 𝒞 X W⦄
+      ⦃bcZ₁W : HasBinaryCoproduct 𝒞 Z₁ W⦄ ⦃bcYW : HasBinaryCoproduct 𝒞 Y W⦄ {Z₂ : C}
+      (h : X ⨿⟨ 𝒞 ⟩ W ⟶⟨ 𝒞 ⟩ Z₂)
+      → coprod-map (g ≫ f) (𝟙⟨ 𝒞 ⟩ W) ≫ h ≡ coprod-map g (𝟙⟨ 𝒞 ⟩ W) ≫ coprod-map f (𝟙⟨ 𝒞 ⟩ W) ≫ h
+  coprod-map-comp-id_assoc f g h = rw (← Category.assoc, coprod-map-map, Category.id-comp)
 
-  -- Every `BinaryFan` is isomorphic to an application of `BinaryFan.mk`.
-  unfoldable pub iso_binary_fan_mk : (c : BinaryFan 𝒞 X Y)
-      → c ≅⟨ Coneᶜ (Limits.pair 𝒞 X Y) ⟩ BinaryFan.mk (BinaryFan.fst c) (BinaryFan.snd c)
-  iso_binary_fan_mk c = Cone.ext (Iso.refl 𝒞 c.pt) (iso_binary_fan_mk-cone_ext_w c)
+  pub coprod-map-id-comp :
+      {Z W : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄
+      ⦃bcWY : HasBinaryCoproduct 𝒞 W Y⦄ ⦃bcWZ : HasBinaryCoproduct 𝒞 W Z⦄
+      → coprod-map (𝟙⟨ 𝒞 ⟩ W) (g ≫ f) ≡ coprod-map (𝟙⟨ 𝒞 ⟩ W) g ≫ coprod-map (𝟙⟨ 𝒞 ⟩ W) f
+  coprod-map-id-comp f g = rw (coprod-map-map, Category.id-comp)
 
-  pub iso_binary_cofan_mk-cocone_ext_w : (c : BinaryCofan 𝒞 X Y) (x : Discrete WalkingPair)
-      → (⇓ c.ι).app x
-        ≐ (⇓ (BinaryCofan.mk (BinaryCofan.inl c) (BinaryCofan.inr c)).ι).app x
-          ≫ (Iso.refl 𝒞 c.pt).inv
-  iso_binary_cofan_mk-cocone_ext_w c (record { as' = WalkingPair.left }) =
-      in_eq (sym (Category.comp-id _))
-  iso_binary_cofan_mk-cocone_ext_w c (record { as' = WalkingPair.right }) =
-      in_eq (sym (Category.comp-id _))
+  pub coprod-map-id-comp_assoc :
+      {Z₁ W : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z₁ ⟶⟨ 𝒞 ⟩ Y) ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄
+      ⦃bcWY : HasBinaryCoproduct 𝒞 W Y⦄ ⦃bcWZ₁ : HasBinaryCoproduct 𝒞 W Z₁⦄ {Z₂ : C}
+      (h : W ⨿⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ Z₂)
+      → coprod-map (𝟙⟨ 𝒞 ⟩ W) (g ≫ f) ≫ h ≡ coprod-map (𝟙⟨ 𝒞 ⟩ W) g ≫ coprod-map (𝟙⟨ 𝒞 ⟩ W) f ≫ h
+  coprod-map-id-comp_assoc f g h = rw (← Category.assoc, coprod-map-map, Category.id-comp)
 
-  -- Every `BinaryCofan` is isomorphic to an application of `BinaryCofan.mk`.
-  unfoldable pub iso_binary_cofan_mk : (c : BinaryCofan 𝒞 X Y)
-      → c ≅⟨ Coconeᶜ (Limits.pair 𝒞 X Y) ⟩ BinaryCofan.mk (BinaryCofan.inl c) (BinaryCofan.inr c)
-  iso_binary_cofan_mk c = Cocone.ext (Iso.refl 𝒞 c.pt) (
-      Cone.ext-w_hom {c = c} {c' = BinaryCofan.mk (BinaryCofan.inl c) (BinaryCofan.inr c)}
-        (Iso.refl 𝒞 c.pt) (iso_binary_cofan_mk-cocone_ext_w c))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub prod-map-id-comp :
+      {X Y Z W : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃bpWX : HasBinaryProduct 𝒞 W X⦄
+      ⦃bpWY : HasBinaryProduct 𝒞 W Y⦄ ⦃bpWZ : HasBinaryProduct 𝒞 W Z⦄
+      → prod-map (𝟙⟨ 𝒞 ⟩ W) (f ≫ g) ≡ prod-map (𝟙⟨ 𝒞 ⟩ W) f ≫ prod-map (𝟙⟨ 𝒞 ⟩ W) g
+  prod-map-id-comp f g = simp (prod-map-map, Category.comp-id)
 
-pub mod BinaryFan where
-  -- This is a more convenient formulation to show that a `BinaryFan` constructed using
-  -- `mk` is a limit cone.
-  unfoldable pub is_limit_mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C} {fst : W ⟶⟨ 𝒞 ⟩ X}
-      {snd : W ⟶⟨ 𝒞 ⟩ Y} (lift : (s : BinaryFan 𝒞 X Y) → s.pt ⟶⟨ 𝒞 ⟩ W)
-      (fac_left : (s : BinaryFan 𝒞 X Y) → lift s ≫ fst ≐ BinaryFan.fst s)
-      (fac_right : (s : BinaryFan 𝒞 X Y) → lift s ≫ snd ≐ BinaryFan.snd s)
-      (uniq : (s : BinaryFan 𝒞 X Y) (m : s.pt ⟶⟨ 𝒞 ⟩ W)
-        → m ≫ fst ≡ BinaryFan.fst s
-        → m ≫ snd ≡ BinaryFan.snd s
-        → m ≐ lift s)
-      → Root.IsLimit (mk fst snd)
-  is_limit_mk {fst} {snd} lift fac_left fac_right uniq = record {
-    lift = lift;
-    fac' = λ s j.
-        in_eq
-          (elim j.as'
-            as (λ x.
-              lift s ≫ (⇓ (mk fst snd).π).app (Discrete.mk x) ≡ (⇓ s.π).app (Discrete.mk x)) [
-                | WalkingPair.left ↦ dec (fac_left s)
-                | WalkingPair.right ↦ dec (fac_right s)
-              ]);
-    uniq' =
-        λ s m w. uniq s m (w (Discrete.mk WalkingPair.left)) (w (Discrete.mk WalkingPair.right));
+  pub prod-map-id-comp_assoc :
+      {X Y Z₁ W : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃bpWX : HasBinaryProduct 𝒞 W X⦄
+      ⦃bpWY : HasBinaryProduct 𝒞 W Y⦄ ⦃bpWZ₁ : HasBinaryProduct 𝒞 W Z₁⦄ {Z₂ : C}
+      (h : W ⨯⟨ 𝒞 ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → prod-map (𝟙⟨ 𝒞 ⟩ W) (f ≫ g) ≫ h ≡ prod-map (𝟙⟨ 𝒞 ⟩ W) f ≫ prod-map (𝟙⟨ 𝒞 ⟩ W) g ≫ h
+  prod-map-id-comp_assoc f g h = rw (prod-map-id-comp f g, Category.assoc)
+
+  -- If the products `W ⨯⟨ 𝒞 ⟩ X` and `Y ⨯⟨ 𝒞 ⟩ Z` exist, then every pair of isomorphisms
+  -- `f : W ≅ Y` and `g : X ≅ Z` induces an isomorphism
+  -- `prod-map_iso f g : W ⨯⟨ 𝒞 ⟩ X ≅ Y ⨯⟨ 𝒞 ⟩ Z`.
+  unfoldable pub prod-map_iso :
+      {W X Y Z : C} ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ≅⟨ 𝒞 ⟩ Y)
+      (g : X ≅⟨ 𝒞 ⟩ Z)
+      → W ⨯⟨ 𝒞 ⟩ X ≅⟨ 𝒞 ⟩ Y ⨯⟨ 𝒞 ⟩ Z
+  prod-map_iso f g = record {
+    hom = prod-map f.hom g.hom;
+    inv = prod-map f.inv g.inv;
+    hom_inv_id' = in_eq (rw (prod-map-map, Iso.hom-inv-id f, Iso.hom-inv-id, prod-map-id-id));
+    inv_hom_id' = in_eq (rw (prod-map-map, Iso.inv-hom-id f, Iso.inv-hom-id, prod-map-id-id));
   }
 
-pub mod BinaryCofan where
-  -- This is a more convenient formulation to show that a `BinaryCofan` constructed using
-  -- `mk` is a colimit cocone.
-  unfoldable pub is_colimit_mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C} {fst : X ⟶⟨ 𝒞 ⟩ W}
-      {snd : Y ⟶⟨ 𝒞 ⟩ W} (lift : (s : BinaryCofan 𝒞 X Y) → W ⟶⟨ 𝒞 ⟩ s.pt)
-      (fac_left : (s : BinaryCofan 𝒞 X Y) → fst ≫ lift s ≐ inl s)
-      (fac_right : (s : BinaryCofan 𝒞 X Y) → snd ≫ lift s ≐ inr s)
-      (uniq : (s : BinaryCofan 𝒞 X Y) (m : W ⟶⟨ 𝒞 ⟩ s.pt)
-        → fst ≫ m ≡ inl s
-        → snd ≫ m ≡ inr s
-        → m ≐ lift s)
-      → Root.IsColimit (mk fst snd)
-  is_colimit_mk {fst} {snd} lift fac_left fac_right uniq = record {
-    desc = lift;
-    fac' = λ s j.
-        in_eq
-          (elim j.as'
-            as (λ x.
-              (⇓ (mk fst snd).ι).app (Discrete.mk x) ≫ lift s ≡ (⇓ s.ι).app (Discrete.mk x)) [
-                | WalkingPair.left ↦ dec (fac_left s)
-                | WalkingPair.right ↦ dec (fac_right s)
-              ]);
-    uniq' =
-        λ s m w. uniq s m (w (Discrete.mk WalkingPair.left)) (w (Discrete.mk WalkingPair.right));
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C}
+    ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : W ≅⟨ 𝒞 ⟩ Y)
+    (g : X ≅⟨ 𝒞 ⟩ Z) where
+  -- If the coproducts `W ⨿⟨ 𝒞 ⟩ X` and `Y ⨿⟨ 𝒞 ⟩ Z` exist, then every pair of isomorphisms
+  -- `f : W ≅ Y` and `g : X ≅ Z` induces an isomorphism
+  -- `coprod-map_iso f g : W ⨿⟨ 𝒞 ⟩ X ≅ Y ⨿⟨ 𝒞 ⟩ Z`.
+  unfoldable pub coprod-map_iso : W ⨿⟨ 𝒞 ⟩ X ≅⟨ 𝒞 ⟩ Y ⨿⟨ 𝒞 ⟩ Z
+  coprod-map_iso = record {
+    hom = coprod-map f.hom g.hom;
+    inv = coprod-map f.inv g.inv;
+    hom_inv_id' = in_eq (rw (coprod-map-map, Iso.hom-inv-id f, Iso.hom-inv-id g) coprod-map-id-id);
+    inv_hom_id' = in_eq (rw (coprod-map-map, Iso.inv-hom-id f, Iso.inv-hom-id g) coprod-map-id-id);
   }
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    -- If `s` is a limit binary fan over `X` and `Y`, then every pair of morphisms `f : W ⟶ X` and
-    -- `g : W ⟶ Y` induces a morphism `l : W ⟶ s.pt` satisfying `l ≫ fst s ≡ f` and
-    -- `l ≫ snd s ≡ g`.
-    unfoldable pub lift {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C} {s : BinaryFan 𝒞 X Y}
-        (h : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
-        → W ⟶⟨ 𝒞 ⟩ s.pt
-    lift h f g = h.lift (BinaryFan.mk f g)
+  pub coprod-map_iso-inv : coprod-map_iso.inv ≡ coprod-map f.inv g.inv
+  unfolding coprod-map coprod-map_iso
+  coprod-map_iso-inv = refl
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    -- If `s` is a colimit binary cofan over `X` and `Y`, then every pair of morphisms `f : X ⟶ W`
-    -- and `g : Y ⟶ W` induces a morphism `l : s.pt ⟶ W` satisfying `inl s ≫ l ≡ f` and
-    -- `inr s ≫ l ≡ g`.
-    unfoldable pub desc {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C} {s : BinaryCofan 𝒞 X Y}
-        (h : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W)
-        → s.pt ⟶⟨ 𝒞 ⟩ W
-    desc h f g = h.desc (BinaryCofan.mk f g)
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C}
+    ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ≅⟨ 𝒞 ⟩ Y)
+    (g : X ≅⟨ 𝒞 ⟩ Z) where
+  pub prod-map_iso-hom : (prod-map_iso f g).hom ≡ prod-map f.hom g.hom
+  unfolding prod-map prod-map_iso
+  prod-map_iso-hom = refl
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C}
-        {s : BinaryFan 𝒞 X Y} where
-      pub lift-fst : (h : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) → lift h f g ≫ fst s ≡ f
-      unfolding lift
-      lift-fst h f g =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac h (BinaryFan.mk f g)
-            (record { as' = WalkingPair.left })
+  pub prod-map_iso-inv : (prod-map_iso f g).inv ≡ prod-map f.inv g.inv
+  unfolding prod-map prod-map_iso
+  prod-map_iso-inv = refl
 
-      pub lift-fst_assoc :
-          (h₁ : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z)
-          → lift h₁ f g ≫ fst s ≫ h₂ ≡ f ≫ h₂
-      lift-fst_assoc h₁ f g h₂ =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (lift-fst h₁ f g) h₂
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} where
+  pub coprod-map_iso-hom :
+      ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : W ≅⟨ 𝒞 ⟩ Y)
+      (g : X ≅⟨ 𝒞 ⟩ Z)
+      → (coprod-map_iso f g).hom ≡ coprod-map f.hom g.hom
+  unfolding coprod-map coprod-map_iso
+  coprod-map_iso-hom f g = refl
 
-      pub lift-snd : (h : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) → lift h f g ≫ snd s ≡ g
-      unfolding lift
-      lift-snd h f g =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac h (BinaryFan.mk f g)
-            (record { as' = WalkingPair.right })
+  instance pub is_iso_coprod :
+      ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄ (f : Y ⟶⟨ 𝒞 ⟩ W)
+      (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ ⦃isog : IsIso g⦄
+      → IsIso (coprod-map f g)
+  unfolding coprod-map_iso
+  is_iso_coprod f g = Iso.is_iso_inv (coprod-map_iso (as_iso' f) (as_iso' g))
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y W : C}
-        {s : BinaryCofan 𝒞 X Y} where
-      pub inl-desc :
-          (h : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → inl s ≫ desc h f g ≡ f
-      unfolding desc
-      inl-desc h f g =
-          mathlib.CategoryTheory.Limits.IsLimit.IsColimit.fac h (BinaryCofan.mk f g)
-            (record { as' = WalkingPair.left })
+  instance pub is_iso_prod :
+      ⦃bpWX : HasBinaryProduct 𝒞 W X⦄ ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄ (f : W ⟶⟨ 𝒞 ⟩ Y)
+      (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃isof : IsIso f⦄ ⦃isog : IsIso g⦄
+      → IsIso (prod-map f g)
+  unfolding prod-map_iso
+  is_iso_prod f g = Iso.is_iso_hom (prod-map_iso (as_iso f) (as_iso g))
 
-      pub inl-desc_assoc :
-          (h₁ : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) {Z : C} (h₂ : W ⟶⟨ 𝒞 ⟩ Z)
-          → inl s ≫ desc h₁ f g ≫ h₂ ≡ f ≫ h₂
-      inl-desc_assoc h₁ f g h₂ =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inl-desc h₁ f g) h₂
+  instance pub coprod-map_epi :
+      (f : Y ⟶⟨ 𝒞 ⟩ W) (g : Z ⟶⟨ 𝒞 ⟩ X) ⦃epif : Epi f⦄ ⦃epig : Epi g⦄
+      ⦃bcWX : HasBinaryCoproduct 𝒞 W X⦄ ⦃bcYZ : HasBinaryCoproduct 𝒞 Y Z⦄
+      → Epi (coprod-map f g)
+  coprod-map_epi f g = Epi.mk λ Z' i₁ i₂ e. in_eq (
+      coprod-hom_ext
+        ((cancel_Epi f).0 (
+          sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ i₁) (sym (coprod-inl-map f g))
+          ∙ Category.assoc _ _ _
+          ∙ ap (coprod-inl 𝒞 ≫◌) e
+          ∙ sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ i₂) (coprod-inl-map f g)
+          ∙ Category.assoc _ _ _))
+        ((cancel_Epi g).0 (
+          sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ i₁) (sym (coprod-inr-map f g))
+          ∙ Category.assoc _ _ _
+          ∙ ap (coprod-inr 𝒞 ≫◌) e
+          ∙ sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ i₂) (coprod-inr-map f g)
+          ∙ Category.assoc _ _ _)))
 
-      pub inr-desc :
-          (h : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → inr s ≫ desc h f g ≡ g
-      unfolding desc
-      inr-desc h f g =
-          mathlib.CategoryTheory.Limits.IsLimit.IsColimit.fac h (BinaryCofan.mk f g)
-            (record { as' = WalkingPair.right })
+instance pub prod-map_mono {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} (f : W ⟶⟨ 𝒞 ⟩ Y)
+    (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ ⦃monog : Mono g⦄ ⦃bpWX : HasBinaryProduct 𝒞 W X⦄
+    ⦃bpYZ : HasBinaryProduct 𝒞 Y Z⦄
+    → Mono (prod-map f g)
+prod-map_mono ⦃𝒞⦄ f g = Mono.mk λ Z' _ _ h. in_eq (
+    prod-hom_ext
+      ((cancel_Mono f).0 (via (ap (◌≫ prod-fst 𝒞) h) (simp (Category.assoc, prod-map-fst))))
+      ((cancel_Mono g).0 (via (ap (◌≫ prod-snd 𝒞) h) (simp (Category.assoc, prod-map-snd)))))
 
-      pub inr-desc_assoc :
-          (h₁ : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) {Z : C} (h₂ : W ⟶⟨ 𝒞 ⟩ Z)
-          → inr s ≫ desc h₁ f g ≫ h₂ ≡ g ≫ h₂
-      inr-desc_assoc h₁ f g h₂ =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inr-desc h₁ f g) h₂
+pub coprod-map-codiag {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+    ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄ ⦃bcY : HasBinaryCoproduct 𝒞 Y Y⦄
+    → coprod-map f f ≫ codiag 𝒞 X ≡ codiag 𝒞 Y ≫ f
+coprod-map-codiag f = rw (coprod-map-desc, coprod-desc-comp, Category.comp-id f, Category.id-comp f)
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      pub lift-snd_assoc :
-          {X Y W : C} {s : BinaryFan 𝒞 X Y} (h₁ : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
-          {Z : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z)
-          → lift h₁ f g ≫ snd s ≫ h₂ ≡ g ≫ h₂
-      lift-snd_assoc h₁ f g h₂ =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (lift-snd h₁ f g) h₂
+pub prod-diag-map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃bpX : HasBinaryProduct 𝒞 X X⦄ ⦃bpY : HasBinaryProduct 𝒞 Y Y⦄
+    → Limits.diag 𝒞 X ≫ prod-map f f ≡ f ≫ Limits.diag 𝒞 Y
+prod-diag-map f = grind only (prod-lift-map, prod-comp-lift, Category.comp-id, Category.id-comp)
 
-      mod _ {W X Y : C} {s : BinaryFan 𝒞 X Y} (h : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X)
-          (g : W ⟶⟨ 𝒞 ⟩ Y) where
-        pub lift'-fst-snd :
-            h.lift (BinaryFan.mk f g) ≫ fst s ≐ f × h.lift (BinaryFan.mk f g) ≫ snd s ≐ g
-        lift'-fst-snd =
-            (in_eq (Root.IsLimit.fac h (BinaryFan.mk f g) (Discrete.mk WalkingPair.left)),
-              in_eq (Root.IsLimit.fac h (BinaryFan.mk f g) (Discrete.mk WalkingPair.right)))
+pub coprod-map-codiag_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+    ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄ ⦃bcY : HasBinaryCoproduct 𝒞 Y Y⦄ {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-map f f ≫ codiag 𝒞 X ≫ h ≡ codiag 𝒞 Y ≫ f ≫ h
+coprod-map-codiag_assoc f h =
+    sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (coprod-map-codiag f) h ∙ Category.assoc _ _ h
 
-        -- If `s` is a limit binary fan over `X` and `Y`, then every pair of morphisms `f : W ⟶ X`
-        -- and `g : W ⟶ Y` induces a morphism `l : W ⟶ s.pt` satisfying `l ≫ fst s ≡ f` and
-        -- `l ≫ snd s ≡ g`.
-        unfoldable pub lift' : Subtype λ (l : W ⟶⟨ 𝒞 ⟩ s.pt). l ≫ fst s ≡ᵖ f ∧ᵖ l ≫ snd s ≡ᵖ g
-        lift' = (h.lift (BinaryFan.mk f g),
-            in_and (in_eq (Root.IsLimit.fac h (BinaryFan.mk f g) (Discrete.mk WalkingPair.left)))
-              (in_eq (Root.IsLimit.fac h (BinaryFan.mk f g) (Discrete.mk WalkingPair.right))))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub prod-diag-map_assoc :
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃bpX : HasBinaryProduct 𝒞 X X⦄ ⦃bpY : HasBinaryProduct 𝒞 Y Y⦄ {Z : C}
+      (h : Y ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+      → Limits.diag 𝒞 X ≫ prod-map f f ≫ h ≡ f ≫ Limits.diag 𝒞 Y ≫ h
+  prod-diag-map_assoc f h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-diag-map f) h ∙ Category.assoc _ _ h
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C}
-        {s : BinaryCofan 𝒞 X Y} (h : Root.IsColimit s) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) where
-      -- If `s` is a colimit binary cofan over `X` and `Y`, then every pair of morphisms `f : X ⟶ W`
-      -- and `g : Y ⟶ W` induces a morphism `l : s.pt ⟶ W` satisfying `inl s ≫ l ≡ f` and
-      -- `inr s ≫ l ≡ g`.
-      unfoldable pub desc' : Subtype λ (l : s.pt ⟶⟨ 𝒞 ⟩ W). inl s ≫ l ≡ᵖ f ∧ᵖ inr s ≫ l ≡ᵖ g
-      desc' = (h.desc (BinaryCofan.mk f g),
-          in_and (in_eq (Root.IsColimit.fac h (BinaryCofan.mk f g) (Discrete.mk WalkingPair.left)))
-            (in_eq (Root.IsColimit.fac h (BinaryCofan.mk f g) (Discrete.mk WalkingPair.right))))
+  mod _ ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ ⦃bpXY' : HasBinaryProduct 𝒞 (X ⨯⟨ 𝒞 ⟩ Y) (X ⨯⟨ 𝒞 ⟩ Y)⦄ where
+    pub prod-diag-map-fst-snd :
+        Limits.diag 𝒞 (X ⨯⟨ 𝒞 ⟩ Y) ≫ prod-map (prod-fst 𝒞) (prod-snd 𝒞) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨯⟨ 𝒞 ⟩ Y)
+    prod-diag-map-fst-snd = grind only (prod-lift-map, prod-lift-fst-snd, Category.id-comp)
 
-      pub desc'-coe : desc'.0 ≡ h.desc (BinaryCofan.mk f g)
-      unfolding desc'
-      desc'-coe = refl
+    pub prod-diag-map-fst-snd_assoc : {Z : C} (h : X ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+        → Limits.diag 𝒞 (X ⨯⟨ 𝒞 ⟩ Y) ≫ prod-map (prod-fst 𝒞) (prod-snd 𝒞) ≫ h ≡ h
+    prod-diag-map-fst-snd_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' prod-diag-map-fst-snd h
+        ∙ Category.id-comp h
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    pub lift'-coe {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y : C} {s : BinaryFan 𝒞 X Y}
-        (h : Root.IsLimit s) (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
-        → (lift' h f g).0 ≡ h.lift (BinaryFan.mk f g)
-    unfolding lift'
-    lift'-coe h f g = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ ⦃bcXY' : HasBinaryCoproduct 𝒞 (X ⨿⟨ 𝒞 ⟩ Y) (X ⨿⟨ 𝒞 ⟩ Y)⦄ where
+  pub coprod-map-inl-inr-codiag :
+      coprod-map (coprod-inl 𝒞) (coprod-inr 𝒞) ≫ codiag 𝒞 (X ⨿⟨ 𝒞 ⟩ Y) ≡ 𝟙⟨ 𝒞 ⟩ (X ⨿⟨ 𝒞 ⟩ Y)
+  coprod-map-inl-inr-codiag =
+      rw (coprod-map-desc, Category.comp-id, Category.comp-id, coprod-desc-inl-inr)
 
-  -- Binary products are symmetric.
-  unfoldable pub is_limit_flip {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {c : BinaryFan 𝒞 X Y}
-      (hc : Root.IsLimit c)
-      → Root.IsLimit (mk (snd c) (fst c))
-  unfolding BinaryFan.IsLimit.lift
-  is_limit_flip {c} hc =
-      is_limit_mk {fst = snd c} {snd = fst c} (λ s. BinaryFan.IsLimit.lift hc (snd s) (fst s))
-        (λ x. in_eq (Root.IsLimit.fac hc (mk (snd x) (fst x)) (Discrete.mk WalkingPair.right)))
-        (λ x. in_eq (Root.IsLimit.fac hc (mk (snd x) (fst x)) (Discrete.mk WalkingPair.left)))
-        λ s _ e₁ e₂. in_eq (
-          BinaryFan.IsLimit.hom_ext hc
-            (e₂ ∙ sym (Root.IsLimit.fac hc (mk (snd s) (fst s)) (Discrete.mk WalkingPair.left)))
-            (e₁ ∙ sym (Root.IsLimit.fac hc (mk (snd s) (fst s)) (Discrete.mk WalkingPair.right))))
+  pub coprod-map-inl-inr-codiag_assoc : {Z : C} (h : X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-map (coprod-inl 𝒞) (coprod-inr 𝒞) ≫ codiag 𝒞 (X ⨿⟨ 𝒞 ⟩ Y) ≫ h ≡ h
+  coprod-map-inl-inr-codiag_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' coprod-map-inl-inr-codiag h
+      ∙ Category.id-comp h
 
-pub mod BinaryCofan where
-  -- Binary coproducts are symmetric.
-  unfoldable pub is_colimit_flip {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {c : BinaryCofan 𝒞 X Y}
-      (hc : Root.IsColimit c)
-      → Root.IsColimit (mk (inr c) (inl c))
-  unfolding BinaryCofan.IsColimit.desc
-  is_colimit_flip {c} hc =
-      is_colimit_mk {fst = inr c} {snd = inl c} (λ s. BinaryCofan.IsColimit.desc hc (inr s) (inl s))
-        (λ x. in_eq (Root.IsColimit.fac hc (mk (inr x) (inl x)) (Discrete.mk WalkingPair.right)))
-        (λ x. in_eq (Root.IsColimit.fac hc (mk (inr x) (inl x)) (Discrete.mk WalkingPair.left)))
-        λ s _ e₁ e₂. in_eq (
-          BinaryCofan.IsColimit.hom_ext hc
-            (e₂ ∙ sym (Root.IsColimit.fac hc (mk (inr s) (inl s)) (Discrete.mk WalkingPair.left)))
-            (e₁ ∙ sym (Root.IsColimit.fac hc (mk (inr s) (inl s)) (Discrete.mk WalkingPair.right))))
+pub prod-diag-map-fst-snd-comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃losC : HasLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ {X X' Y Y' : C} (g : X ⟶⟨ 𝒞 ⟩ Y)
+    (g' : X' ⟶⟨ 𝒞 ⟩ Y')
+    → Limits.diag 𝒞 (X ⨯⟨ 𝒞 ⟩ X') ≫ prod-map (prod-fst 𝒞 ≫ g) (prod-snd 𝒞 ≫ g') ≡ prod-map g g'
+prod-diag-map-fst-snd-comp g g' =
+    grind only (prod-lift-map, prod-lift-fst-comp-snd-comp, Category.id-comp)
 
-  pub mod IsColimit where
-    pub iff_IsIso-inl {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (h : IsInitial 𝒞 Y)
-        (c : BinaryCofan 𝒞 X Y)
-        → Nonempty (Root.IsColimit c) ↔ IsIso (inl c)
-    iff_IsIso-inl ⦃𝒞⦄ {X} h c =
-        (λ n.
-            let H = Nonempty.some n in
-            let l = desc' H (𝟙⟨ 𝒞 ⟩ X) (IsInitial.to h X) in
-            let e1 : inl c ≫ (l.0 ≫ inl c) ≡ inl c ≫ 𝟙⟨ 𝒞 ⟩ c.pt =
-              rw (← Category.assoc, out_eq (out_and l.1).0, Category.id-comp, Category.comp-id)
-                refl in
-            IsIso.mk
-              (in_ex l.0 (in_and (out_and l.1).0 (in_eq (hom_ext H e1 (IsInitial.hom_ext h _ _))))),
-          λ i. Nonempty.intro (
-            mk c (λ T f g. CategoryTheory.inv (inl c) ⦃I = i⦄ ≫ f)
-              (λ T f g.
-                in_eq
-                  (rw (← Category.assoc, IsIso.hom-inv-id (inl c) ⦃I = i⦄, Category.id-comp) refl))
-              (λ T f g. in_eq (IsInitial.hom_ext h _ _))
-              λ T f g m x y. in_eq (
-                rw (← x, ← Category.assoc, IsIso.inv-hom-id (inl c) ⦃I = i⦄, Category.id-comp)
-                  refl)))
+pub coprod-map-comp-inl-inr-codiag {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃cosC : HasColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ {X X' Y Y' : C} (g : Y ⟶⟨ 𝒞 ⟩ X)
+    (g' : Y' ⟶⟨ 𝒞 ⟩ X')
+    → coprod-map (g ≫ coprod-inl 𝒞) (g' ≫ coprod-inr 𝒞) ≫ codiag 𝒞 (X ⨿⟨ 𝒞 ⟩ X') ≡ coprod-map g g'
+coprod-map-comp-inl-inr-codiag g g' =
+    rw (coprod-map-desc, Category.comp-id, Category.comp-id, coprod-desc-comp-inl-comp-inr)
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    pub iff_IsIso-fst {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (h : IsTerminal 𝒞 Y)
-        (c : BinaryFan 𝒞 X Y)
-        → Nonempty (Root.IsLimit c) ↔ IsIso (fst c)
-    iff_IsIso-fst ⦃𝒞⦄ {X} h c =
-        (λ n.
-            let H = Nonempty.some n in
-            let l = lift' H (𝟙⟨ 𝒞 ⟩ X) (IsTerminal.from h X) in
-            let e1 : (fst c ≫ l.0) ≫ fst c ≡ 𝟙⟨ 𝒞 ⟩ c.pt ≫ fst c =
-              rw (Category.assoc, out_eq (out_and l.1).0, Category.comp-id, Category.id-comp)
-                refl in
-            IsIso.mk (
-              in_ex l.0 (in_and (in_eq (hom_ext H e1 (IsTerminal.hom_ext h _ _))) (out_and l.1).0)),
-          λ i. Nonempty.intro (
-            mk c (λ T f g. f ≫ CategoryTheory.inv (fst c) ⦃I = i⦄)
-              (dec (
-                in_all₃ λ T f g.
-                  in_eq
-                    (rw (Category.assoc, IsIso.inv-hom-id (fst c) ⦃I = i⦄, Category.comp-id) refl)))
-              (dec (in_all₃ λ T f g. in_eq (IsTerminal.hom_ext h _ _)))
-              (dec (
-                in_all₆ λ T f g m x y. in_eq (
-                  rw
-                    (← out_eq x, Category.assoc, IsIso.hom-inv-id (fst c) ⦃I = i⦄, Category.comp-id)
-                    refl)))))
+pub prod-diag-map-fst-snd-comp_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃losC : HasLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ {X X' Y Y' : C} (g : X ⟶⟨ 𝒞 ⟩ Y)
+    (g' : X' ⟶⟨ 𝒞 ⟩ Y') {Z : C} (h : Y ⨯⟨ 𝒞 ⟩ Y' ⟶⟨ 𝒞 ⟩ Z)
+    → Limits.diag 𝒞 (X ⨯⟨ 𝒞 ⟩ X') ≫ prod-map (prod-fst 𝒞 ≫ g) (prod-snd 𝒞 ≫ g') ≫ h
+      ≡ prod-map g g' ≫ h
+prod-diag-map-fst-snd-comp_assoc g g' h =
+    sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-diag-map-fst-snd-comp g g') h
 
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    pub iff_IsIso-inr {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (h : IsInitial 𝒞 X)
-        (c : BinaryCofan 𝒞 X Y)
-        → Nonempty (Root.IsColimit c) ↔ IsIso (inr c)
-    iff_IsIso-inr h c =
-        Iff.trans (λ n. Nonempty.intro (is_colimit_flip (Nonempty.some n)),
-            λ n. Nonempty.intro (
-              Root.IsColimit.of_iso_colimit (is_colimit_flip (Nonempty.some n))
-                (Iso.symm (iso_binary_cofan_mk c))))
-          (iff_IsIso-inl h (BinaryCofan.mk (inr c) (inl c)))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub coprod-map-comp-inl-inr-codiag_assoc :
+      ⦃cosC : HasColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞⦄ {X X' Y Y' : C} (g : Y ⟶⟨ 𝒞 ⟩ X)
+      (g' : Y' ⟶⟨ 𝒞 ⟩ X') {Z : C} (h : X ⨿⟨ 𝒞 ⟩ X' ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-map (g ≫ coprod-inl 𝒞) (g' ≫ coprod-inr 𝒞) ≫ codiag 𝒞 (X ⨿⟨ 𝒞 ⟩ X') ≫ h
+        ≡ coprod-map g g' ≫ h
+  coprod-map-comp-inl-inr-codiag_assoc g g' h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (coprod-map-comp-inl-inr-codiag g g') h
 
-pub mod BinaryFan where
-  pub mod IsLimit where
-    pub iff_IsIso-snd {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (h : IsTerminal 𝒞 X)
-        (c : BinaryFan 𝒞 X Y)
-        → Nonempty (Root.IsLimit c) ↔ IsIso (snd c)
-    iff_IsIso-snd h c =
-        Iff.trans (λ h. Nonempty.intro (is_limit_flip (Nonempty.some h)),
-            λ h. Nonempty.intro (
-              Root.IsLimit.of_iso_limit (is_limit_flip (Nonempty.some h))
-                (Iso.symm (iso_binary_fan_mk c))))
-          (iff_IsIso-fst h (BinaryFan.mk (snd c) (fst c)))
+  instance pub is_split_mono_diag :
+      {X : C} ⦃bpX : HasBinaryProduct 𝒞 X X⦄ → IsSplitMono (Limits.diag 𝒞 X)
+  is_split_mono_diag {X} ⦃bpX⦄ = IsSplitMono.mk' (record {
+    retraction = prod-fst 𝒞;
+    id' = in_eq (
+        limit-lift-π ⦃limitF = dec bpX.out⦄ (BinaryFan.mk (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
+          (Discrete.mk WalkingPair.left));
+  })
 
-  -- If `X' ≅ X`, then `X ⨯⟨ 𝒞 ⟩ Y` also is the product of `X'` and `Y`.
-  unfoldable pub is_limit_comp_left_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y X' : C} (c : BinaryFan 𝒞 X Y)
-      (f : X ⟶⟨ 𝒞 ⟩ X') ⦃isof : IsIso f⦄ (h : Root.IsLimit c)
-      → Root.IsLimit (mk (fst c ≫ f) (snd c))
-  is_limit_comp_left_iso c f h =
-      is_limit_mk (λ s. BinaryFan.IsLimit.lift h (fst s ≫ CategoryTheory.inv f) (snd s))
-        (λ _. in_eq (
-          rw
-            (BinaryFan.IsLimit.lift-fst_assoc, Category.assoc, IsIso.inv-hom-id, Category.comp-id)))
-        (λ _. in_eq (rw BinaryFan.IsLimit.lift-snd))
-        λ _ _ e₁ e₂. in_eq (
-          BinaryFan.IsLimit.hom_ext h
-            (simp (BinaryFan.IsLimit.lift-fst, IsIso.eq-comp-inv, Category.assoc) e₁)
-            (rw BinaryFan.IsLimit.lift-snd e₂))
+  instance pub is_split_epi_codiag :
+      {X : C} ⦃bcX : HasBinaryCoproduct 𝒞 X X⦄ → IsSplitEpi (codiag 𝒞 X)
+  is_split_epi_codiag {X} ⦃bcX⦄ = IsSplitEpi.mk' (record {
+    section_ = coprod-inl 𝒞;
+    id' = in_eq (
+        colimit-ι-desc ⦃colF = dec bcX.out⦄ (BinaryCofan.mk (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
+          (Discrete.mk WalkingPair.left));
+  })
 
-pub mod BinaryCofan where
-  -- If `X' ≅ X`, then `X ⨿⟨ 𝒞 ⟩ Y` also is the coproduct of `X'` and `Y`.
-  unfoldable pub is_colimit_comp_left_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y X' : C} (c : BinaryCofan 𝒞 X Y)
-      (f : X' ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ (h : Root.IsColimit c)
-      → Root.IsColimit (mk (f ≫ inl c) (inr c))
-  is_colimit_comp_left_iso c f h =
-      is_colimit_mk (λ s. BinaryCofan.IsColimit.desc h (CategoryTheory.inv f ≫ inl s) (inr s))
-        (λ a. in_eq (
-          rw (Category.assoc f, BinaryCofan.IsColimit.inl-desc h, ← Category.assoc f,
-            IsIso.hom-inv-id f, Category.id-comp (inl a))))
-        (λ a. in_eq (BinaryCofan.IsColimit.inr-desc h _ _))
-        λ s m e1 e2. in_eq (
-          BinaryCofan.IsColimit.hom_ext h
-            ((IsIso.eq-inv-comp f).1 (sym (Category.assoc f _ m) ∙ e1)
-              ∙ sym (BinaryCofan.IsColimit.inl-desc h _ _))
-            (e2 ∙ sym (BinaryCofan.IsColimit.inr-desc h _ _)))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) where
+  abbrev pub HasBinaryProductsᵖ : Ω
+  HasBinaryProductsᵖ = HasLimitsOfShapeᵖ ⌜ Discrete WalkingPair ⌝ₛ 𝒞
 
-pub mod BinaryFan where
-  -- If `Y' ≅ Y`, then `X ⨯⟨ 𝒞 ⟩ Y` also is the product of `X` and `Y'`.
-  unfoldable pub is_limit_comp_right_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Y' : C} (c : BinaryFan 𝒞 X Y)
-      (f : Y ⟶⟨ 𝒞 ⟩ Y') ⦃isof : IsIso f⦄ (h : Root.IsLimit c)
-      → Root.IsLimit (mk (fst c) (snd c ≫ f))
-  is_limit_comp_right_iso c f h =
-      is_limit_flip (is_limit_comp_left_iso (mk (snd c) (fst c)) f (is_limit_flip h))
+  -- A category `HasBinaryProducts` if it has all limits of shape `Discrete WalkingPair`,
+  -- i.e. if it has a product for every pair of objects.
+  abbrev pub HasBinaryProducts : Type (ℓ ⊔ κ)
+  HasBinaryProducts = HasLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞
 
-pub mod BinaryCofan where
-  -- If `Y' ≅ Y`, then `X ⨿⟨ 𝒞 ⟩ Y` also is the coproduct of `X` and `Y'`.
-  unfoldable pub is_colimit_comp_right_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Y' : C} (c : BinaryCofan 𝒞 X Y)
-      (f : Y' ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ (h : Root.IsColimit c)
-      → Root.IsColimit (mk (inl c) (f ≫ inr c))
-  is_colimit_comp_right_iso c f h =
-      is_colimit_flip (is_colimit_comp_left_iso (mk (inr c) (inl c)) f (is_colimit_flip h))
+  abbrev pub HasBinaryCoproductsᵖ : Ω
+  HasBinaryCoproductsᵖ = HasColimitsOfShapeᵖ ⌜ Discrete WalkingPair ⌝ₛ 𝒞
 
-pub mod BinaryFan where
-  -- The image of a binary fan by a functor.
-  abbrev pub map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → BinaryFan 𝒟 (F.obj X) (F.obj Y)
-  map F s = mk (F $₁ fst s) (F $₁ snd s)
+  -- A category `HasBinaryCoproducts` if it has all colimit of shape `Discrete WalkingPair`,
+  -- i.e. if it has a coproduct for every pair of objects.
+  abbrev pub HasBinaryCoproducts : Type (ℓ ⊔ κ)
+  HasBinaryCoproducts = HasColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ 𝒞
 
-pub mod BinaryCofan where
-  -- The image of a binary cofan by a functor.
-  abbrev pub map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} (s : BinaryCofan 𝒞 X Y)
-      → BinaryCofan 𝒟 (F.obj X) (F.obj Y)
-  map F s = mk (F $₁ inl s) (F $₁ inr s)
+pub mod HasBinaryProducts where
+  -- If `C` has all limits of diagrams `Limits.pair 𝒞 X Y`, then it has all binary products
+  pub of_HasLimit-pair {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃h : (X Y : C) → HasLimit (Limits.pair 𝒞 X Y)⦄
+      → HasBinaryProducts 𝒞
+  of_HasLimit-pair C =
+      HasLimitsOfShape.mk (dec (in_all λ F. enc (HasLimit.of_iso (Iso.symm (diagram-Iso-pair F)))))
 
-pub mod BinaryFan where
-  pub map-fst {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → fst (map F s) ≡ F $₁ fst s
-  map-fst s = refl
+pub mod HasBinaryCoproducts where
+  -- If `C` has all colimits of diagrams `Limits.pair 𝒞 X Y`, then it has all binary coproducts
+  pub of_HasColimit-pair {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃h : (X Y : C) → HasColimit (Limits.pair 𝒞 X Y)⦄
+      → HasBinaryCoproducts 𝒞
+  of_HasColimit-pair C =
+      HasColimitsOfShape.mk (dec (in_all λ F. enc (HasColimit.of_iso (diagram-Iso-pair F))))
 
-pub mod BinaryCofan where
-  pub map-inl {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X Y : C} (s : BinaryCofan 𝒞 X Y)
-      → inl (map F s) ≡ F $₁ inl s
-  map-inl s = refl
-
-pub mod BinaryFan where
-  pub map-snd {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X Y : C} (s : BinaryFan 𝒞 X Y)
-      → snd (map F s) ≡ F $₁ snd s
-  map-snd s = refl
-
-pub mod BinaryCofan where
-  pub map-inr {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X Y : C} (s : BinaryCofan 𝒞 X Y)
-      → inr (map F s) ≡ F $₁ inr s
-  map-inr s = refl
-
-pub mod BinaryFan where
-  -- `Functor.map_cone F s` being limiting is the same as the induced binary fan being limiting.
-  unfoldable pub is_limit_map_cone_equiv {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄
-      (𝒟 : Category {μ, ν} D) {F : 𝒞 ⥤ 𝒟} {X Y : C} {s : BinaryFan 𝒞 X Y}
-      → let instance i𝒟 = 𝒟 in
-        Root.IsLimit (Functor.map_cone ⦃𝒞 = 𝒞⦄ F s) ≃ Root.IsLimit (map ⦃𝒞 = 𝒞⦄ F {X = X} {Y = Y} s)
-  unfolding CategoryStruct-comp
-  is_limit_map_cone_equiv 𝒞 {D} 𝒟 {F} {X} {Y} {s} =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      Root.IsLimit.equiv_of_nat_iso_of_iso (diagram-Iso-pair (Limits.pair 𝒞 X Y ⋙ F))
-        (Functor.map_cone F s) (map F s)
-        (ext (Iso.refl 𝒟 _)
-          (in_eq (
-            simp (diagram-Iso-pair-hom-app (Limits.pair 𝒞 X Y ⋙ F), Category.comp-id {obj = D},
-              Category.id-comp {obj = D})))
-          (in_eq (
-            simp (diagram-Iso-pair-hom-app (Limits.pair 𝒞 X Y ⋙ F), Category.comp-id {obj = D},
-              Category.id-comp {obj = D}))))
-
-pub mod BinaryCofan where
-  -- `Functor.map_cocone F s` being colimiting is the same as the induced binary cofan being
-  -- colimiting.
-  unfoldable pub is_colimit_map_cocone_equiv {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄
-      (𝒟 : Category {μ, ν} D) {F : 𝒞 ⥤ 𝒟} {X Y : C} {s : BinaryCofan 𝒞 X Y}
-      → let instance i𝒟 = 𝒟 in
-        Root.IsColimit (Functor.map_cocone ⦃𝒞 = 𝒞⦄ F s)
-        ≃ Root.IsColimit (map ⦃𝒞 = 𝒞⦄ F {X = X} {Y = Y} s)
-  unfolding CategoryStruct-comp diagram-Iso-pair map_pair_iso
-  is_colimit_map_cocone_equiv 𝒞 {D} 𝒟 {F} {X} {Y} =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      Root.IsColimit.equiv_of_nat_iso_of_iso (diagram-Iso-pair (Limits.pair 𝒞 X Y ⋙ F)) _ _ (
-        ext (Iso.refl 𝒟 _) (in_eq (simp (Category.id-comp {obj = D}, Category.comp-id {obj = D})))
-          (in_eq (simp (Category.id-comp {obj = D}, Category.comp-id {obj = D}))))
-
-pub mod BinaryFan where
-  -- A binary fan gives a binary cofan in the opposite category.
-  abbrev pub op {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (c : BinaryFan 𝒞 X Y)
-      → BinaryCofan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)
-  op c = BinaryCofan.mk ((fst c) ᵒᵖ₁) ((snd c) ᵒᵖ₁)
-
-pub mod BinaryCofan where
-  -- A binary cofan gives a binary fan in the opposite category.
-  abbrev pub op {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (c : BinaryCofan 𝒞 X Y)
-      → BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)
-  op c = BinaryFan.mk ((inl c) ᵒᵖ₁) ((inr c) ᵒᵖ₁)
-
-pub mod BinaryFan where
-  -- A binary fan in the opposite category gives a binary cofan.
-  abbrev pub unop {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-      (c : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-      → BinaryCofan 𝒞 X Y
-  unop {Y} c = BinaryCofan.mk ((fst {Y = Y ᵒᵖ₀} c) ᵘⁿᵒᵖ₁) ((snd {Y = Y ᵒᵖ₀} c) ᵘⁿᵒᵖ₁)
-
-pub mod BinaryCofan where
-  -- A binary cofan in the opposite category gives a binary fan.
-  abbrev pub unop {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-      (c : BinaryCofan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-      → BinaryFan 𝒞 X Y
-  unop {Y} c = BinaryFan.mk ((inl {Y = Y ᵒᵖ₀} c) ᵘⁿᵒᵖ₁) ((inr {Y = Y ᵒᵖ₀} c) ᵘⁿᵒᵖ₁)
-
-pub mod BinaryFan where
-  pub op-mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : P ⟶⟨ 𝒞 ⟩ X)
-      (π₂ : P ⟶⟨ 𝒞 ⟩ Y)
-      → op (mk π₁ π₂) ≡ BinaryCofan.mk (π₁ ᵒᵖ₁) (π₂ ᵒᵖ₁)
-  op-mk π₁ π₂ = refl
-
-pub mod BinaryCofan where
-  pub op-mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : X ⟶⟨ 𝒞 ⟩ P)
-      (π₂ : Y ⟶⟨ 𝒞 ⟩ P)
-      → op (mk π₁ π₂) ≡ BinaryFan.mk (π₁ ᵒᵖ₁) (π₂ ᵒᵖ₁)
-  op-mk π₁ π₂ = refl
-
-pub mod BinaryFan where
-  pub unop-mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : P ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X ᵒᵖ₀)
-      (π₂ : P ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y ᵒᵖ₀)
-      → unop (mk π₁ π₂) ≡ BinaryCofan.mk (π₁ ᵘⁿᵒᵖ₁) (π₂ ᵘⁿᵒᵖ₁)
-  unop-mk π₁ π₂ = refl
-
-pub mod BinaryCofan where
-  pub unop-mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y P : C} (π₁ : X ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P ᵒᵖ₀)
-      (π₂ : Y ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P ᵒᵖ₀)
-      → unop (mk π₁ π₂) ≡ BinaryFan.mk (π₁ ᵘⁿᵒᵖ₁) (π₂ ᵘⁿᵒᵖ₁)
-  unop-mk π₁ π₂ = refl
-
-pub mod BinaryFan where
-  pub mod IsLimit where
-    -- If a `BinaryFan` is a limit, then its opposite is a colimit.
-    unfoldable pub op {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {c : BinaryFan 𝒞 X Y}
-        (hc : Root.IsLimit c)
-        → IsColimit (BinaryFan.op c)
-    op {c} hc =
-        BinaryCofan.is_colimit_mk (λ s. hc.lift (BinaryCofan.unop s) ᵒᵖ₁)
-          (λ x. in_eq (
-            Injective.unfold Quiver.Hom-unop_inj (fst c ᵒᵖ₁ ≫ hc.lift (BinaryCofan.unop x) ᵒᵖ₁)
-              (BinaryCofan.inl x) (simp (unop-comp, Root.IsLimit.fac _ (BinaryCofan.unop x)))))
-          (λ x. in_eq (
-            Injective.unfold Quiver.Hom-unop_inj (snd c ᵒᵖ₁ ≫ hc.lift (BinaryCofan.unop x) ᵒᵖ₁)
-              (BinaryCofan.inr x) (simp (unop-comp, Root.IsLimit.fac _ (BinaryCofan.unop x)))))
-          λ s m h₁ h₂. in_eq (
-            Injective.unfold Quiver.Hom-unop_inj m (hc.lift (BinaryCofan.unop s) ᵒᵖ₁) (
-              hom_ext hc (simp (Root.IsLimit.fac _ (BinaryCofan.unop s), ← h₁, unop-comp))
-                (simp (Root.IsLimit.fac _ (BinaryCofan.unop s), ← h₂, unop-comp))))
-
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-        {c : BinaryCofan 𝒞 X Y} (hc : Root.IsColimit c) where
-      op-desc-inl-unop : (x : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-          → ((hc.desc (BinaryFan.unop {X = X} {Y = Y} x)) ᵒᵖ₁ ≫ (inl {X = X} {Y = Y} c) ᵒᵖ₁) ᵘⁿᵒᵖ₁
-            ≐ (BinaryFan.fst {X = X ᵒᵖ₀} {Y = Y ᵒᵖ₀} x) ᵘⁿᵒᵖ₁
-      unfolding CategoryStruct-comp
-      op-desc-inl-unop x = hc.fac' (BinaryFan.unop x) (record { as' = WalkingPair.left })
-
-      pub op-fac_left : (x : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-          → (hc.desc (BinaryFan.unop {X = X} {Y = Y} x)) ᵒᵖ₁ ≫ (inl {X = X} {Y = Y} c) ᵒᵖ₁
-            ≐ BinaryFan.fst {Y = Y ᵒᵖ₀} x
-      unfolding Injectiveᵖ
-      op-fac_left = λ x. Quiver.Hom-unop_inj ⬝ _ ⬝ _ ⬝ op-desc-inl-unop x
-
-      op-desc-inr-unop : (x : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-          → ((hc.desc (BinaryFan.unop {X = X} {Y = Y} x)) ᵒᵖ₁ ≫ (inr {X = X} {Y = Y} c) ᵒᵖ₁) ᵘⁿᵒᵖ₁
-            ≐ (BinaryFan.snd {X = X ᵒᵖ₀} {Y = Y ᵒᵖ₀} x) ᵘⁿᵒᵖ₁
-      unfolding CategoryStruct-comp
-      op-desc-inr-unop x = hc.fac' (BinaryFan.unop x) (record { as' = WalkingPair.right })
-
-      pub op-fac_right : (x : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀))
-          → (hc.desc (BinaryFan.unop {X = X} {Y = Y} x)) ᵒᵖ₁ ≫ (inr {X = X} {Y = Y} c) ᵒᵖ₁
-            ≐ BinaryFan.snd {X = X ᵒᵖ₀} x
-      unfolding Injectiveᵖ
-      op-fac_right = λ x. Quiver.Hom-unop_inj ⬝ _ ⬝ _ ⬝ op-desc-inr-unop x
-
-      pub op-uniq : (s : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)) (m : s.pt ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ c.pt ᵒᵖ₀)
-          → m ≫ (inl {X = X} {Y = Y} c) ᵒᵖ₁ ≡ BinaryFan.fst {Y = Y ᵒᵖ₀} s
-          → m ≫ (inr {X = X} {Y = Y} c) ᵒᵖ₁ ≡ BinaryFan.snd {X = X ᵒᵖ₀} s
-          → m ≐ (hc.desc (BinaryFan.unop {X = X} {Y = Y} s)) ᵒᵖ₁
-      op-uniq s m h₁ h₂ =
-          let u = BinaryFan.unop s in
-          in_eq (
-            Injective.unfold Quiver.Hom-unop_inj m (hc.desc u ᵒᵖ₁) (
-              hom_ext hc (simp (Root.IsColimit.fac _ u, ← h₁, unop-comp))
-                (simp (Root.IsColimit.fac _ u, ← h₂, unop-comp))))
-
-      -- If a `BinaryCofan` is a colimit, then its opposite is a limit.
-      unfoldable pub op : IsLimit (BinaryCofan.op c)
-      op =
-          BinaryFan.is_limit_mk (λ s. (hc.desc (BinaryFan.unop {X = X} {Y = Y} s)) ᵒᵖ₁) op-fac_left
-            op-fac_right op-uniq
-
-pub mod BinaryFan where
-  pub mod IsLimit where
-    -- If a `BinaryFan` in the opposite category is a limit, then its image under `BinaryFan.unop`
-    -- is a colimit.
-    unfoldable pub unop {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-        {c : BinaryFan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)} (hc : Root.IsLimit c)
-        → IsColimit (BinaryFan.unop c)
-    unfolding CategoryStruct-comp
-    unop ⦃𝒞⦄ {X} {Y} {c} hc =
-        BinaryCofan.is_colimit_mk (λ s. hc.lift (BinaryCofan.op s) ᵘⁿᵒᵖ₁)
-          (λ s. in_eq (ap (λ f. f ᵘⁿᵒᵖ₁) (fl s))) (λ s. in_eq (ap (λ f. f ᵘⁿᵒᵖ₁) (fr s)))
-          λ s m h₁ h₂. in_eq (
-            ap (λ f. f ᵘⁿᵒᵖ₁)
-              (hom_ext hc (ap (λ f. f ᵒᵖ₁) h₁ ∙ sym (fl s)) (ap (λ f. f ᵒᵖ₁) h₂ ∙ sym (fr s))))
-      where
-        fl : (s : BinaryCofan 𝒞 X Y)
-            → hc.lift (BinaryCofan.op s) ≫ fst {Y = Y ᵒᵖ₀} c ≡ BinaryCofan.inl s ᵒᵖ₁
-        fl s = Root.IsLimit.fac hc (BinaryCofan.op s) (Discrete.mk WalkingPair.left)
-
-        fr : (s : BinaryCofan 𝒞 X Y)
-            → hc.lift (BinaryCofan.op s) ≫ snd {Y = Y ᵒᵖ₀} c ≡ BinaryCofan.inr s ᵒᵖ₁
-        fr s = Root.IsLimit.fac hc (BinaryCofan.op s) (Discrete.mk WalkingPair.right)
-
-pub mod BinaryCofan where
-  pub mod IsColimit where
-    -- If a `BinaryCofan` in the opposite category is a colimit, then its image under
-    -- `BinaryCofan.unop` is a limit.
-    unfoldable pub unop {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-        {c : BinaryCofan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)} (hc : Root.IsColimit c)
-        → IsLimit (BinaryCofan.unop c)
-    unfolding CategoryStruct-comp
-    unop ⦃𝒞⦄ {X} {Y} hc =
-        BinaryFan.is_limit_mk (λ s. hc.desc (op s) ᵘⁿᵒᵖ₁)
-          (λ s.
-            in_eq (ap (λ f. f ᵘⁿᵒᵖ₁) (Root.IsColimit.fac hc (op s) (Discrete.mk WalkingPair.left))))
-          (λ s.
-            in_eq
-              (ap (λ f. f ᵘⁿᵒᵖ₁) (Root.IsColimit.fac hc (op s) (Discrete.mk WalkingPair.right))))
-          λ s m h₁ h₂. in_eq (
-            ap (λ f. f ᵘⁿᵒᵖ₁)
-              (hom_ext hc {f = m ᵒᵖ₁}
-                (ap (λ f. f ᵒᵖ₁) h₁
-                  ∙ sym (Root.IsColimit.fac hc (op s) (Discrete.mk WalkingPair.left)))
-                (ap (λ f. f ᵒᵖ₁) h₂
-                  ∙ sym (Root.IsColimit.fac hc (op s) (Discrete.mk WalkingPair.right)))))
-      where
-        op : BinaryFan 𝒞 X Y → BinaryCofan (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)
-        op s = BinaryFan.op s
-
-pub mod BinaryFan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-      (s : BinaryFan 𝒞 X Y) where
-    -- Swap the two sides of a `BinaryFan`.
-    abbrev pub swap : BinaryFan 𝒞 Y X
-    swap = mk (snd s) (fst s)
-
-    pub swap-fst : fst swap ≡ snd s
-    swap-fst = refl
-
-    pub swap-snd : snd swap ≡ fst s
-    swap-snd = refl
-
-pub mod IsLimit where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {s : BinaryFan 𝒞 X Y}
-      (I : IsLimit s) where
-    -- If a binary fan `s` over `X Y` is a limit cone, then `BinaryFan.swap s` is a limit cone over
-    -- `Y X`.
-    unfoldable pub binary_fan_swap : IsLimit (BinaryFan.swap s)
-    binary_fan_swap = record {
-      lift = λ t. I.lift (BinaryFan.swap t);
-      fac' = λ t j. in_eq (f t j.as');
-      uniq' = λ t m w. in_eq (uniq I _ m λ j. u t m w j.as');
+-- The braiding isomorphism which swaps a binary product.
+unfoldable pub prod-braiding {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P Q : C) ⦃bpPQ : HasBinaryProduct 𝒞 P Q⦄
+    ⦃bpQP : HasBinaryProduct 𝒞 Q P⦄
+    → P ⨯⟨ 𝒞 ⟩ Q ≅⟨ 𝒞 ⟩ Q ⨯⟨ 𝒞 ⟩ P
+prod-braiding 𝒞 P Q =
+    let instance i𝒞 = 𝒞 in
+    record {
+      hom = prod-lift (prod-snd 𝒞) (prod-fst 𝒞);
+      inv = prod-lift (prod-snd 𝒞) (prod-fst 𝒞);
+      hom_inv_id' = in_eq (rw (prod-comp-lift, limit-lift-π, limit-lift-π) prod-lift-fst-snd);
+      inv_hom_id' = in_eq (rw (prod-comp-lift, limit-lift-π, limit-lift-π) prod-lift-fst-snd);
     }
-      where
-        f : (t : Cone (Limits.pair 𝒞 Y X)) (x : WalkingPair)
-            → I.lift (BinaryFan.swap t) ≫ (⇓ (BinaryFan.swap s).π).app (Discrete.mk x)
-              ≡ (⇓ t.π).app (Discrete.mk x)
-        f t WalkingPair.left = simp (fac I (BinaryFan.swap t) (Discrete.mk WalkingPair.right))
-        f t WalkingPair.right = simp (fac I (BinaryFan.swap t) (Discrete.mk WalkingPair.left))
 
-        u : (t : Cone (Limits.pair 𝒞 Y X)) (m : t.pt ⟶⟨ 𝒞 ⟩ (BinaryFan.swap s).pt)
-            → ((j : Discrete WalkingPair) → m ≫ (⇓ (BinaryFan.swap s).π).app j ≡ (⇓ t.π).app j)
-            → (x : WalkingPair)
-            → m ≫ (⇓ s.π).app (Discrete.mk x) ≡ (⇓ (BinaryFan.swap t).π).app (Discrete.mk x)
-        u t m w WalkingPair.left = w (Discrete.mk WalkingPair.right)
-        u t m w WalkingPair.right = w (Discrete.mk WalkingPair.left)
-
-    pub binary_fan_swap-lift :
-        (t : Cone (Limits.pair 𝒞 Y X)) → binary_fan_swap.lift t ≡ I.lift (BinaryFan.swap t)
-    unfolding binary_fan_swap
-    binary_fan_swap-lift t = refl
-
-pub mod BinaryFan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
-    -- Given a limit cone over `X` and `Y`, and another limit cone over `Y` and `X`, we can
-    -- construct an isomorphism between the cone points. Relative to some fixed choice of limits
-    -- cones for every pair, these isomorphisms constitute a braiding.
-    unfoldable pub braiding :
-        {s : BinaryFan 𝒞 X Y} {t : BinaryFan 𝒞 Y X} (P : Root.IsLimit s) (Q : Root.IsLimit t)
-        → s.pt ≅⟨ 𝒞 ⟩ t.pt
-    braiding P Q =
-        Root.IsLimit.cone_point_unique_up_to_iso P (Up.BinaryFan.IsLimit.binary_fan_swap Q)
-
-    mod _ {s : BinaryFan 𝒞 X Y} (P : Root.IsLimit s) {t : BinaryFan 𝒞 Y X}
-        (Q : Root.IsLimit t) where
-      pub braiding-hom-fst : (braiding P Q).hom ≫ fst t ≡ snd s
-      unfolding braiding
-      braiding-hom-fst =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-hom-comp P
-            (Up.BinaryFan.IsLimit.binary_fan_swap Q) (record { as' = WalkingPair.right })
-
-      pub braiding-hom-fst_assoc :
-          {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → (braiding P Q).hom ≫ fst t ≫ h ≡ snd s ≫ h
-      braiding-hom-fst_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' braiding-hom-fst h
-
-      pub braiding-hom-snd : (braiding P Q).hom ≫ snd t ≡ fst s
-      unfolding braiding
-      braiding-hom-snd =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-hom-comp P
-            (Up.BinaryFan.IsLimit.binary_fan_swap Q) (record { as' = WalkingPair.left })
-
-      pub braiding-hom-snd_assoc :
-          {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → (braiding P Q).hom ≫ snd t ≫ h ≡ fst s ≫ h
-      braiding-hom-snd_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' braiding-hom-snd h
-
-      pub braiding-inv-fst : (braiding P Q).inv ≫ fst s ≡ snd t
-      unfolding braiding
-      braiding-inv-fst =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-inv-comp P
-            (Up.BinaryFan.IsLimit.binary_fan_swap Q) (record { as' = WalkingPair.left })
-
-      pub braiding-inv-fst_assoc :
-          {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → (braiding P Q).inv ≫ fst s ≫ h ≡ snd t ≫ h
-      braiding-inv-fst_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' braiding-inv-fst h
-
-      pub braiding-inv-snd : (braiding P Q).inv ≫ snd s ≡ fst t
-      unfolding braiding
-      braiding-inv-snd =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-inv-comp P
-            (Up.BinaryFan.IsLimit.binary_fan_swap Q) (record { as' = WalkingPair.right })
-
-      pub braiding-inv-snd_assoc :
-          {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → (braiding P Q).inv ≫ snd s ≫ h ≡ fst t ≫ h
-      braiding-inv-snd_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' braiding-inv-snd h
-
-    mod _ {Z : C} {sXY : BinaryFan 𝒞 X Y} {sYZ : BinaryFan 𝒞 Y Z} (Q : Root.IsLimit sYZ)
-        (s : BinaryFan 𝒞 sXY.pt Z) where
-      -- Given binary fans `sXY` over `X Y`, and `sYZ` over `Y Z`, and `s` over `sXY.pt Z`, if `sYZ`
-      -- is a limit cone we can construct a binary fan over `X sYZ.pt`.
-      --
-      -- This is an ingredient of building the associator for a Cartesian category.
-      abbrev pub assoc : BinaryFan 𝒞 X sYZ.pt
-      assoc = mk (fst s ≫ fst sXY) (Q.lift (mk (fst s ≫ snd sXY) (snd s)))
-
-      pub assoc_fst : fst assoc ≡ fst s ≫ fst sXY
-      assoc_fst = refl
-
-      pub assoc_snd : snd assoc ≡ Q.lift (mk (fst s ≫ snd sXY) (snd s))
-      assoc_snd = refl
-
-    mod _ {Z : C} {sXY : BinaryFan 𝒞 X Y} {sYZ : BinaryFan 𝒞 Y Z} (P : Root.IsLimit sXY)
-        (s : BinaryFan 𝒞 X sYZ.pt) where
-      -- Given binary fans `sXY` over `X Y`, and `sYZ` over `Y Z`, and `s` over `X sYZ.pt`, if `sXY`
-      -- is a limit cone we can construct a binary fan over `sXY.pt Z`.
-      --
-      -- This is an ingredient of building the associator for a Cartesian category.
-      abbrev pub assoc_inv : BinaryFan 𝒞 sXY.pt Z
-      assoc_inv = mk (BinaryFan.IsLimit.lift P (fst s) (snd s ≫ fst sYZ)) (snd s ≫ snd sYZ)
-
-      pub assoc_inv-fst : fst assoc_inv ≡ IsLimit.lift P (fst s) (snd s ≫ fst sYZ)
-      assoc_inv-fst = refl
-
-      pub assoc_inv-snd : snd assoc_inv ≡ snd s ≫ snd sYZ
-      assoc_inv-snd = refl
-
-pub mod IsLimit where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C}
-      {sXY : BinaryFan 𝒞 X Y} {sYZ : BinaryFan 𝒞 Y Z} (P : IsLimit sXY) (Q : IsLimit sYZ)
-      {s : BinaryFan 𝒞 sXY.pt Z} (R : IsLimit s) where
-    -- If all the binary fans involved are limit cones, `BinaryFan.assoc` produces another limit
-    -- cone.
-    unfoldable pub assoc : IsLimit (BinaryFan.assoc {sXY = sXY} Q s)
-    assoc = record {
-      lift = λ t. R.lift (I t);
-      fac' = λ t j. in_eq (go t j.as');
-      uniq' = λ t m w. in_eq (uniq R _ m λ j. u t m w j.as');
+-- The braiding isomorphism which swaps a binary coproduct.
+unfoldable pub coprod-braiding {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P Q : C) ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄
+    ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄
+    → P ⨿⟨ 𝒞 ⟩ Q ≅⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ P
+coprod-braiding 𝒞 P Q =
+    let instance i𝒞 = 𝒞 in
+    record {
+      hom = coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞);
+      inv = coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞);
+      hom_inv_id' =
+          unfold colimit-desc in
+          in_eq (rw (coprod-desc-comp, colimit-ι-desc, colimit-ι-desc, coprod-desc-inl-inr) refl);
+      inv_hom_id' =
+          unfold colimit-desc in
+          in_eq (rw (coprod-desc-comp, colimit-ι-desc, colimit-ι-desc, coprod-desc-inl-inr) refl);
     }
-      where
-        I : Cone (Limits.pair 𝒞 X sYZ.pt) → BinaryFan 𝒞 sXY.pt Z
-        I = BinaryFan.assoc_inv {sYZ = sYZ} P
 
-        A : BinaryFan 𝒞 X sYZ.pt
-        A = BinaryFan.assoc {sXY = sXY} Q s
+pub prod-braiding-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C) ⦃bpPQ : HasBinaryProduct 𝒞 P Q⦄
+    ⦃bpQP : HasBinaryProduct 𝒞 Q P⦄
+    → (prod-braiding 𝒞 P Q).hom ≡ prod-lift (prod-snd 𝒞) (prod-fst 𝒞)
+unfolding prod-braiding
+prod-braiding-hom P Q = refl
 
-        gr : (t : Cone (Limits.pair 𝒞 X sYZ.pt)) (k : WalkingPair)
-            → (R.lift (I t) ≫ (⇓ A.π).app (Discrete.mk WalkingPair.right))
-                ≫ (⇓ sYZ.π).app (Discrete.mk k)
-              ≡ (⇓ t.π).app (Discrete.mk WalkingPair.right) ≫ (⇓ sYZ.π).app (Discrete.mk k)
-        gr t WalkingPair.left = simp Category.assoc (
-            ap (◌≫◌ _) (fac Q _ (Discrete.mk WalkingPair.left))
-            ∙ sym (Category.assoc _ _ _)
-            ∙ ap (λ h. h ≫ BinaryFan.snd sXY) (fac R _ (Discrete.mk WalkingPair.left))
-            ∙ BinaryFan.IsLimit.lift-snd P _ _)
-        gr t WalkingPair.right = simp Category.assoc (
-            ap (◌≫◌ _) (fac Q _ (Discrete.mk WalkingPair.right))
-            ∙ fac R _ (Discrete.mk WalkingPair.right))
+pub coprod-braiding-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C) ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄
+    ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄
+    → (coprod-braiding 𝒞 P Q).hom ≡ coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞)
+unfolding coprod-braiding
+coprod-braiding-hom P Q = refl
 
-        go : (t : Cone (Limits.pair 𝒞 X sYZ.pt)) (j : WalkingPair)
-            → R.lift (I t) ≫ (⇓ A.π).app (Discrete.mk j) ≡ (⇓ t.π).app (Discrete.mk j)
-        go t WalkingPair.left = simp (fac_assoc _ (I t)) (BinaryFan.IsLimit.lift-fst P _ _)
-        go t WalkingPair.right = hom_ext Q λ k. gr t k.as'
+pub prod-braiding-inv {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C) ⦃bpPQ : HasBinaryProduct 𝒞 P Q⦄
+    ⦃bpQP : HasBinaryProduct 𝒞 Q P⦄
+    → (prod-braiding 𝒞 P Q).inv ≡ prod-lift (prod-snd 𝒞) (prod-fst 𝒞)
+unfolding prod-braiding
+prod-braiding-inv P Q = refl
 
-        ul : (t : Cone (Limits.pair 𝒞 X sYZ.pt)) (m : t.pt ⟶⟨ 𝒞 ⟩ A.pt)
-            → ((j : Discrete WalkingPair) → m ≫ (⇓ A.π).app j ≡ (⇓ t.π).app j)
-            → (k : WalkingPair)
-            → (m ≫ (⇓ s.π).app (Discrete.mk WalkingPair.left)) ≫ (⇓ sXY.π).app (Discrete.mk k)
-              ≡ (⇓ (I t).π).app (Discrete.mk WalkingPair.left) ≫ (⇓ sXY.π).app (Discrete.mk k)
-        ul t m w WalkingPair.left =
-            simp (Category.assoc, w (Discrete.mk WalkingPair.left))
-              (sym (BinaryFan.IsLimit.lift-fst P _ _))
-        ul t m w WalkingPair.right =
-            simp (← w (Discrete.mk WalkingPair.right), Category.assoc, fac P, fac Q)
-              (sym (BinaryFan.IsLimit.lift-snd P _ _))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub coprod-braiding-inv :
+      (P Q : C) ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄ ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄
+      → (coprod-braiding 𝒞 P Q).inv ≡ coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞)
+  unfolding coprod-braiding
+  coprod-braiding-inv P Q = refl
 
-        u : (t : Cone (Limits.pair 𝒞 X sYZ.pt)) (m : t.pt ⟶⟨ 𝒞 ⟩ A.pt)
-            → ((j : Discrete WalkingPair) → m ≫ (⇓ A.π).app j ≡ (⇓ t.π).app j)
-            → (j : WalkingPair) → m ≫ (⇓ s.π).app (Discrete.mk j) ≡ (⇓ (I t).π).app (Discrete.mk j)
-        u t m w WalkingPair.left = hom_ext P λ k. ul t m w k.as'
-        u t m w WalkingPair.right =
-            simp (← w (Discrete.mk WalkingPair.right), Category.assoc, fac Q) refl
+  -- The braiding isomorphism can be passed through a map by swapping the order.
+  pub braid_natural : ⦃bpC : HasBinaryProducts 𝒞⦄ {W X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Z ⟶⟨ 𝒞 ⟩ W)
+      → prod-map f g ≫ (prod-braiding 𝒞 Y W).hom ≡ (prod-braiding 𝒞 X Z).hom ≫ prod-map g f
+  braid_natural f g =
+      grind only (prod-lift-map, prod-map-fst, prod-map-snd, prod-comp-lift, prod-braiding-hom)
 
-    pub assoc_lift : (t : Cone (Limits.pair 𝒞 X sYZ.pt))
-        → assoc.lift t ≡ R.lift (BinaryFan.assoc_inv {sYZ = sYZ} P t)
-    unfolding assoc
-    assoc_lift t = refl
+  pub braid_natural_assoc :
+      ⦃bpC : HasBinaryProducts 𝒞⦄ {W X Y Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Z₁ ⟶⟨ 𝒞 ⟩ W) {Z₂ : C}
+      (h : W ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z₂)
+      → prod-map f g ≫ (prod-braiding 𝒞 Y W).hom ≫ h ≡ (prod-braiding 𝒞 X Z₁).hom ≫ prod-map g f ≫ h
+  braid_natural_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (braid_natural f g) h ∙ Category.assoc _ _ h
 
-pub mod BinaryFan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- Given two pairs of limit cones corresponding to the parenthesizations of X ⨯ Y ⨯ Z, we obtain
-    -- an isomorphism between the cone points.
-    abbrev pub associator :
-        {X Y Z : C} {sXY : BinaryFan 𝒞 X Y} {sYZ : BinaryFan 𝒞 Y Z} (P : Root.IsLimit sXY)
-        (Q : Root.IsLimit sYZ) {s : BinaryFan 𝒞 sXY.pt Z} (R : Root.IsLimit s)
-        {t : BinaryFan 𝒞 X sYZ.pt} (S : Root.IsLimit t)
-        → s.pt ≅⟨ 𝒞 ⟩ t.pt
-    associator P Q R S =
-        Root.IsLimit.cone_point_unique_up_to_iso (Up.BinaryFan.IsLimit.assoc P Q R) S
+  pub coprod-symmetry' :
+      (P Q : C) ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄ ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄
+      → coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞) ≫ coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞)
+        ≡ 𝟙⟨ 𝒞 ⟩ (P ⨿⟨ 𝒞 ⟩ Q)
+  unfolding coprod-braiding
+  coprod-symmetry' P Q = Iso.hom-inv-id (coprod-braiding 𝒞 P Q)
 
-    -- Given a fixed family of limit data for every pair `X Y`, we obtain an associator.
-    abbrev pub associator_of_limit_cone :
-        (L : (X Y : C) → LimitCone (Limits.pair 𝒞 X Y)) (X Y Z : C)
-        → (L (L X Y).cone.pt Z).cone.pt ≅⟨ 𝒞 ⟩ (L X (L Y Z).cone.pt).cone.pt
-    associator_of_limit_cone L X Y Z =
-        associator (L X Y).is_limit (L Y Z).is_limit (L (L X Y).cone.pt Z).is_limit
-          (L X (L Y Z).cone.pt).is_limit
+  pub coprod-symmetry'_assoc :
+      (P Q : C) ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄ ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄ {Z : C}
+      (h : P ⨿⟨ 𝒞 ⟩ Q ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞) ≫ coprod-desc (coprod-inr 𝒞) (coprod-inl 𝒞) ≫ h
+        ≡ h
+  coprod-symmetry'_assoc P Q h = rw (← Category.assoc, coprod-symmetry', Category.id-comp)
 
-    pub left_unitor-naturality : {X : C} (x Y : Discrete (PEmpty {0})) (f : x ⟶ₛ Y)
-        → (Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X $₁ f
-            ≫ PEmpty.elim
-                {C = ((Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X).obj Y
-                  ⟶⟨ 𝒞 ⟩ (Functor.empty 𝒞).obj Y}
-                Y.as'
-          ≐ PEmpty.elim x.as' ≫ Functor.empty 𝒞 $₁ f
-    left_unitor-naturality x = absurd (elim x.as' [ ])
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C)
+    ⦃bpPQ : HasBinaryProduct 𝒞 P Q⦄ ⦃bpQP : HasBinaryProduct 𝒞 Q P⦄ where
+  pub prod-symmetry' :
+      prod-lift (prod-snd 𝒞) (prod-fst 𝒞) ≫ prod-lift (prod-snd 𝒞) (prod-fst 𝒞)
+      ≡ 𝟙⟨ 𝒞 ⟩ (P ⨯⟨ 𝒞 ⟩ Q)
+  unfolding prod-braiding
+  prod-symmetry' = Iso.hom-inv-id (prod-braiding 𝒞 P Q)
 
-    mod _ {X : C} {s : Cone (Functor.empty {ℓ, κ, 0} 𝒞)} (P : Root.IsLimit s) where
-      -- Construct a left unitor from specified limit cones.
-      unfoldable pub left_unitor : {t : BinaryFan 𝒞 s.pt X} (Q : Root.IsLimit t) → t.pt ≅⟨ 𝒞 ⟩ X
-      left_unitor {t} Q = record {
-        hom = snd t;
-        inv = Q.lift (
-            mk
-              (P.lift (record {
-                pt = X;
-                π = ⇑ (record {
-                  app = λ x. PEmpty.elim x.as';
-                  naturality' = in_all λ x. absurd (elim x.as' [ ]);
-                });
-              }))
-              (𝟙⟨ 𝒞 ⟩ X));
+  pub prod-symmetry'_assoc : {Z : C} (h : P ⨯⟨ 𝒞 ⟩ Q ⟶⟨ 𝒞 ⟩ Z)
+      → prod-lift (prod-snd 𝒞) (prod-fst 𝒞) ≫ prod-lift (prod-snd 𝒞) (prod-fst 𝒞) ≫ h ≡ h
+  prod-symmetry'_assoc h = rw (← Category.assoc, Up.BinaryProducts.prod-symmetry', Category.id-comp)
+
+  -- The braiding isomorphism is symmetric.
+  pub prod-symmetry : (prod-braiding 𝒞 P Q).hom ≫ (prod-braiding 𝒞 Q P).hom ≡ 𝟙⟨ 𝒞 ⟩ (P ⨯⟨ 𝒞 ⟩ Q)
+  unfolding prod-braiding
+  prod-symmetry = Iso.hom-inv-id (prod-braiding 𝒞 P Q)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C)
+    ⦃bcPQ : HasBinaryCoproduct 𝒞 P Q⦄ ⦃bcQP : HasBinaryCoproduct 𝒞 Q P⦄ where
+  -- The braiding isomorphism is symmetric.
+  pub coprod-symmetry :
+      (coprod-braiding 𝒞 Q P).inv ≫ (coprod-braiding 𝒞 P Q).inv ≡ 𝟙⟨ 𝒞 ⟩ (P ⨿⟨ 𝒞 ⟩ Q)
+  unfolding coprod-braiding
+  coprod-symmetry = Iso.hom-inv-id (coprod-braiding 𝒞 P Q)
+
+  pub coprod-symmetry_assoc : {Z : C} (h : P ⨿⟨ 𝒞 ⟩ Q ⟶⟨ 𝒞 ⟩ Z)
+      → (coprod-braiding 𝒞 Q P).inv ≫ (coprod-braiding 𝒞 P Q).inv ≫ h ≡ h
+  coprod-symmetry_assoc h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' coprod-symmetry h ∙ Category.id-comp h
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub prod-symmetry_assoc {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : C) ⦃bpPQ : HasBinaryProduct 𝒞 P Q⦄
+      ⦃bpQP : HasBinaryProduct 𝒞 Q P⦄ {Z : C} (h : P ⨯⟨ 𝒞 ⟩ Q ⟶⟨ 𝒞 ⟩ Z)
+      → (prod-braiding 𝒞 P Q).hom ≫ (prod-braiding 𝒞 Q P).hom ≫ h ≡ h
+  prod-symmetry_assoc P Q h = rw (← Category.assoc, prod-symmetry, Category.id-comp) refl
+
+  -- The associator isomorphism for binary products.
+  unfoldable pub prod-associator {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃bpC : HasBinaryProducts 𝒞⦄ (P Q R : C)
+      → (P ⨯⟨ 𝒞 ⟩ Q) ⨯⟨ 𝒞 ⟩ R ≅⟨ 𝒞 ⟩ P ⨯⟨ 𝒞 ⟩ Q ⨯⟨ 𝒞 ⟩ R
+  prod-associator 𝒞 P Q R =
+      let instance i𝒞 = 𝒞 in
+      record {
+        hom =
+            prod-lift (prod-fst 𝒞 ≫ prod-fst 𝒞) (prod-lift (prod-fst 𝒞 ≫ prod-snd 𝒞) (prod-snd 𝒞));
+        inv =
+            prod-lift (prod-lift (prod-fst 𝒞) (prod-snd 𝒞 ≫ prod-fst 𝒞)) (prod-snd 𝒞 ≫ prod-snd 𝒞);
         hom_inv_id' = in_eq (
-            BinaryFan.IsLimit.hom_ext Q (Root.IsLimit.hom_ext P λ j. absurd (elim j.as' [ ]))
-              (simp (Category.assoc, Root.IsLimit.fac Q, Category.comp-id, Category.id-comp)));
-        inv_hom_id' = in_eq (simp (Root.IsLimit.fac Q));
+            prod-hom_ext
+              (prod-hom_ext (simp (Category.assoc, prod-lift-fst, Category.id-comp) refl) (
+                simp (Category.assoc, prod-lift-fst, prod-lift-snd, prod-lift-snd_assoc,
+                    Category.id-comp)
+                  refl))
+              (simp (Category.assoc, prod-lift-snd, prod-lift-snd_assoc, Category.id-comp) refl));
+        inv_hom_id' = in_eq (
+            prod-hom_ext
+              (simp (Category.assoc, prod-lift-fst, prod-lift-fst_assoc, Category.id-comp) refl)
+              (prod-hom_ext
+                (simp (Category.assoc, prod-lift-fst, prod-lift-snd, prod-lift-fst_assoc,
+                    Category.id-comp)
+                  refl)
+                (simp (Category.assoc, prod-lift-snd, Category.id-comp) refl)));
       }
 
-      pub left_unitor-inv : {t : BinaryFan 𝒞 s.pt X} (Q : Root.IsLimit t)
-          → (left_unitor Q).inv
-            ≡ Q.lift (
-                mk
-                  (P.lift (
-                    Cone.mk X (
-                      ⇑ (
-                        NatTrans.mk
-                          (λ x. PEmpty.elim x.as')
-                          (enc (left_unitor-naturality {X = X}))))))
-                  (𝟙⟨ 𝒞 ⟩ X))
-      unfolding left_unitor
-      left_unitor-inv Q = refl
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ (P Q R : C) where
+    pub coprod-associator-hom-inv-id :
+        coprod-desc
+            (coprod-desc (coprod-inl 𝒞) (coprod-inl 𝒞 ≫ coprod-inr 𝒞))
+            (coprod-inr 𝒞 ≫ coprod-inr 𝒞)
+          ≫ coprod-desc
+              (coprod-inl 𝒞 ≫ coprod-inl 𝒞)
+              (coprod-desc (coprod-inr 𝒞 ≫ coprod-inl 𝒞) (coprod-inr 𝒞))
+        ≐ 𝟙⟨ 𝒞 ⟩ ((P ⨿⟨ 𝒞 ⟩ Q) ⨿⟨ 𝒞 ⟩ R)
+    coprod-associator-hom-inv-id = in_eq (
+        coprod-hom_ext
+          (il_a _ _ _
+            ∙ coprod-hom_ext (il_a _ _ _ ∙ il _ _ ∙ sym (Category.comp-id _) ∙ Category.assoc _ _ _)
+                (ir_a _ _ _ ∙ lA _ _ _ ∙ il _ _ ∙ sym (Category.comp-id _) ∙ Category.assoc _ _ _))
+          (ir_a _ _ _ ∙ lA _ _ _ ∙ ir _ _ ∙ sym (Category.comp-id _)))
+      where
+        il : {X Y W : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → coprod-inl 𝒞 ≫ coprod-desc f g ≡ f
+        il f g = coprod-inl-desc f g
 
-      pub left_unitor-hom :
-          {t : BinaryFan 𝒞 s.pt X} (Q : Root.IsLimit t) → (left_unitor Q).hom ≡ snd t
-      unfolding left_unitor
-      left_unitor-hom Q = refl
+        ir : {X Y W : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → coprod-inr 𝒞 ≫ coprod-desc f g ≡ g
+        ir f g = coprod-inr-desc f g
 
-      -- Construct a right unitor from specified limit cones.
-      unfoldable pub right_unitor : {t : BinaryFan 𝒞 X s.pt} (Q : Root.IsLimit t) → t.pt ≅⟨ 𝒞 ⟩ X
-      right_unitor {t} Q = record {
-        hom = fst t;
-        inv = Q.lift c;
-        hom_inv_id' = in_eq (
-            Root.IsLimit.hom_ext Q λ j.
-              elim j.as'
-                as (λ x.
-                  (fst t ≫ Q.lift c) ≫ (⇓ t.π).app (Discrete.mk x)
-                  ≡ 𝟙⟨ 𝒞 ⟩ t.pt ≫ (⇓ t.π).app (Discrete.mk x)) [
-                    | WalkingPair.left ↦
-                        simp
-                          (Category.assoc, Root.IsLimit.fac _ c, Category.comp-id, Category.id-comp)
-                    | WalkingPair.right ↦ Root.IsLimit.hom_ext P λ j. elim j.as' [ ]
-                  ]);
-        inv_hom_id' = in_eq (simp (Root.IsLimit.fac _ c));
+        il_a : {X Y W V : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) (h : W ⟶⟨ 𝒞 ⟩ V)
+            → coprod-inl 𝒞 ≫ coprod-desc f g ≫ h ≡ f ≫ h
+        il_a f g h = sym (Category.assoc _ _ _) ∙ ap (◌≫ h) (il f g)
+
+        ir_a : {X Y W V : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) (h : W ⟶⟨ 𝒞 ⟩ V)
+            → coprod-inr 𝒞 ≫ coprod-desc f g ≫ h ≡ g ≫ h
+        ir_a f g h = sym (Category.assoc _ _ _) ∙ ap (◌≫ h) (ir f g)
+
+        lA : {V X Y W : C} (k : V ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W)
+            → (k ≫ coprod-inr 𝒞) ≫ coprod-desc f g ≡ k ≫ g
+        lA k f g = Category.assoc k _ _ ∙ ap (k ≫◌) (ir f g)
+
+    pub coprod-associator-inv-hom-id :
+        coprod-desc
+            (coprod-inl 𝒞 ≫ coprod-inl 𝒞)
+            (coprod-desc (coprod-inr 𝒞 ≫ coprod-inl 𝒞) (coprod-inr 𝒞))
+          ≫ coprod-desc
+              (coprod-desc (coprod-inl 𝒞) (coprod-inl 𝒞 ≫ coprod-inr 𝒞))
+              (coprod-inr 𝒞 ≫ coprod-inr 𝒞)
+        ≐ 𝟙⟨ 𝒞 ⟩ (P ⨿⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ R)
+    coprod-associator-inv-hom-id =
+        let j = coprod-inl 𝒞 {Y = Q ⨿⟨ 𝒞 ⟩ R} in
+        let r = coprod-inr 𝒞 {X = P} {Y = Q ⨿⟨ 𝒞 ⟩ R} in
+        let k = coprod-inl 𝒞 {Y = R} in
+        let m = coprod-inr 𝒞 {X = Q} {Y = R} in
+        let a = coprod-inl 𝒞 {Y = Q} in
+        let b = coprod-inr 𝒞 {X = P} {Y = Q} in
+        let u = coprod-inl 𝒞 {X = P ⨿⟨ 𝒞 ⟩ Q} {Y = R} in
+        let v = coprod-inr 𝒞 {X = P ⨿⟨ 𝒞 ⟩ Q} {Y = R} in
+        let D = coprod-desc (b ≫ u) v in
+        let E = coprod-desc j (k ≫ r) in
+        let F = m ≫ r in
+        let H = coprod-desc E F in
+        let G = coprod-desc (a ≫ u) D in
+        in_eq (
+          coprod-hom_ext
+            (sym (Category.assoc j G H)
+              ∙ ap (◌≫ H) (il (a ≫ u) D)
+              ∙ Category.assoc a u H
+              ∙ ap (a ≫◌) (il E F)
+              ∙ il j (k ≫ r)
+              ∙ sym (Category.comp-id j))
+            (sym (Category.assoc r G H)
+              ∙ ap (◌≫ H) (ir (a ≫ u) D)
+              ∙ coprod-hom_ext
+                  (sym (Category.assoc k D H)
+                    ∙ ap (◌≫ H) (il (b ≫ u) v)
+                    ∙ Category.assoc b u H
+                    ∙ ap (b ≫◌) (il E F)
+                    ∙ ir j (k ≫ r))
+                  (sym (Category.assoc m D H) ∙ ap (◌≫ H) (ir (b ≫ u) v) ∙ ir E F)
+              ∙ sym (Category.comp-id r)))
+      where
+        il : {X Y W : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → coprod-inl 𝒞 ≫ coprod-desc f g ≡ f
+        il f g = coprod-inl-desc f g
+
+        ir : {X Y W : C} (f : X ⟶⟨ 𝒞 ⟩ W) (g : Y ⟶⟨ 𝒞 ⟩ W) → coprod-inr 𝒞 ≫ coprod-desc f g ≡ g
+        ir f g = coprod-inr-desc f g
+
+  -- The associator isomorphism for binary coproducts.
+  unfoldable pub coprod-associator {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃bcC : HasBinaryCoproducts 𝒞⦄ (P Q R : C)
+      → (P ⨿⟨ 𝒞 ⟩ Q) ⨿⟨ 𝒞 ⟩ R ≅⟨ 𝒞 ⟩ P ⨿⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ R
+  coprod-associator 𝒞 P Q R =
+      let instance i𝒞 = 𝒞 in
+      record {
+        hom =
+            coprod-desc {Y = R}
+              (coprod-desc {Y = Q} (coprod-inl 𝒞 {X = P} {Y = Q ⨿⟨ 𝒞 ⟩ R})
+                (coprod-inl 𝒞 {X = Q} {Y = R} ≫ coprod-inr 𝒞 {X = P}))
+              (coprod-inr 𝒞 {X = Q} {Y = R} ≫ coprod-inr 𝒞 {X = P});
+        inv = coprod-desc {X = P} (coprod-inl 𝒞 {X = P} {Y = Q} ≫ coprod-inl 𝒞 {Y = R}) (
+            coprod-desc (coprod-inr 𝒞 {X = P} {Y = Q} ≫ coprod-inl 𝒞 {X = P ⨿⟨ 𝒞 ⟩ Q} {Y = R})
+              (coprod-inr 𝒞 {X = P ⨿⟨ 𝒞 ⟩ Q} {Y = R}));
+        hom_inv_id' = coprod-associator-hom-inv-id ⦃𝒞 = 𝒞⦄ P Q R;
+        inv_hom_id' = coprod-associator-inv-hom-id ⦃𝒞 = 𝒞⦄ P Q R;
       }
-        where
-          c : BinaryFan 𝒞 X s.pt
-          c = mk (𝟙⟨ 𝒞 ⟩ X) (
-              P.lift (record {
-                pt = X;
-                π = ⇑ (record {
-                  app = λ x. PEmpty.elim x.as';
-                  naturality' = enc (left_unitor-naturality {X = X});
-                });
-              }))
 
-      pub right_unitor-hom :
-          {t : BinaryFan 𝒞 X s.pt} (Q : Root.IsLimit t) → (right_unitor Q).hom ≡ fst t
-      unfolding right_unitor
-      right_unitor-hom Q = refl
+  pub coprod-associator-inv {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ (P Q R : C)
+      → (coprod-associator 𝒞 P Q R).inv
+        ≡ coprod-desc
+            (coprod-inl 𝒞 ≫ coprod-inl 𝒞)
+            (coprod-desc (coprod-inr 𝒞 ≫ coprod-inl 𝒞) (coprod-inr 𝒞))
+  unfolding coprod-associator
+  coprod-associator-inv P Q R = refl
 
-      pub right_unitor-inv : {t : BinaryFan 𝒞 X s.pt} (Q : Root.IsLimit t)
-          → (right_unitor Q).inv
-            ≡ Q.lift (
-                mk (𝟙⟨ 𝒞 ⟩ X) (
-                  P.lift (
-                    Cone.mk X (
-                      ⇑ (
-                        NatTrans.mk
-                          (λ x. PEmpty.elim x.as')
-                          (enc (left_unitor-naturality {X = X})))))))
-      unfolding right_unitor
-      right_unitor-inv Q = refl
+pub prod-associator-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ (P Q R : C)
+    → (prod-associator 𝒞 P Q R).hom
+      ≡ prod-lift (prod-fst 𝒞 ≫ prod-fst 𝒞) (prod-lift (prod-fst 𝒞 ≫ prod-snd 𝒞) (prod-snd 𝒞))
+unfolding prod-associator
+prod-associator-hom P Q R = refl
+
+pub coprod-associator-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ (P Q R : C)
+    → (coprod-associator 𝒞 P Q R).hom
+      ≡ coprod-desc
+          (coprod-desc (coprod-inl 𝒞) (coprod-inl 𝒞 ≫ coprod-inr 𝒞))
+          (coprod-inr 𝒞 ≫ coprod-inr 𝒞)
+unfolding coprod-associator
+coprod-associator-hom P Q R = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ where
+  pub prod-associator-inv : (P Q R : C)
+      → (prod-associator 𝒞 P Q R).inv
+        ≡ prod-lift (prod-lift (prod-fst 𝒞) (prod-snd 𝒞 ≫ prod-fst 𝒞)) (prod-snd 𝒞 ≫ prod-snd 𝒞)
+  unfolding prod-associator
+  prod-associator-inv P Q R = refl
+
+  pub prod-pentagon : (W X Y Z : C)
+      → prod-map (prod-associator 𝒞 W X Y).hom (𝟙⟨ 𝒞 ⟩ Z)
+          ≫ (prod-associator 𝒞 W (X ⨯⟨ 𝒞 ⟩ Y) Z).hom
+          ≫ prod-map (𝟙⟨ 𝒞 ⟩ W) (prod-associator 𝒞 X Y Z).hom
+        ≡ (prod-associator 𝒞 (W ⨯⟨ 𝒞 ⟩ X) Y Z).hom ≫ (prod-associator 𝒞 W X (Y ⨯⟨ 𝒞 ⟩ Z)).hom
+  prod-pentagon W X Y Z =
+      simp (prod-hom_ext_iff, Category.assoc, prod-associator-hom, prod-lift-fst, prod-lift-snd,
+          prod-lift-fst_assoc, prod-lift-snd_assoc, prod-map-fst, prod-map-snd, prod-map-fst_assoc,
+          Category.comp-id, logic)
+        tt steps 100000000
+
+  pub prod-pentagon_assoc : (W X Y Z₁ : C) {Z₂ : C} (h : W ⨯⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y ⨯⟨ 𝒞 ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → prod-map (prod-associator 𝒞 W X Y).hom (𝟙⟨ 𝒞 ⟩ Z₁)
+          ≫ (prod-associator 𝒞 W (X ⨯⟨ 𝒞 ⟩ Y) Z₁).hom
+          ≫ prod-map (𝟙⟨ 𝒞 ⟩ W) (prod-associator 𝒞 X Y Z₁).hom
+          ≫ h
+        ≡ (prod-associator 𝒞 (W ⨯⟨ 𝒞 ⟩ X) Y Z₁).hom ≫ (prod-associator 𝒞 W X (Y ⨯⟨ 𝒞 ⟩ Z₁)).hom ≫ h
+  prod-pentagon_assoc W X Y Z₁ h =
+      simp Category.assoc at (Reassoc.eq-whisker' (prod-pentagon W X Y Z₁) h)
+
+  pub prod-associator_naturality :
+      {X₁ X₂ X₃ Y₁ Y₂ Y₃ : C} (f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂) (f₃ : X₃ ⟶⟨ 𝒞 ⟩ Y₃)
+      → prod-map (prod-map f₁ f₂) f₃ ≫ (prod-associator 𝒞 Y₁ Y₂ Y₃).hom
+        ≡ (prod-associator 𝒞 X₁ X₂ X₃).hom ≫ prod-map f₁ (prod-map f₂ f₃)
+  prod-associator_naturality {X₁} {X₂} {X₃} {Y₁} {Y₂} {Y₃} f₁ f₂ f₃ =
+      ap (prod-map (prod-map f₁ f₂) f₃ ≫◌) (prod-associator-hom Y₁ Y₂ Y₃)
+      ∙ prod-comp-lift _ _ _
+      ∙ ap₂ prod-lift (prod-map-fst_assoc _ _ _ ∙ ap (prod-fst 𝒞 ≫◌) (prod-map-fst f₁ f₂)) (
+          prod-comp-lift _ _ _
+          ∙ ap₂ prod-lift (prod-map-fst_assoc _ _ _ ∙ ap (prod-fst 𝒞 ≫◌) (prod-map-snd f₁ f₂))
+              (prod-map-snd _ f₃))
+      ∙ sym (
+          ap (◌≫ prod-map f₁ (prod-map f₂ f₃)) (prod-associator-hom X₁ X₂ X₃)
+          ∙ prod-lift-map _ _ _ _
+          ∙ ap₂ prod-lift (Category.assoc _ _ _)
+              (prod-lift-map _ _ _ _ ∙ ap₂ prod-lift (Category.assoc _ _ _) refl))
+
+  pub prod-associator_naturality_assoc :
+      {X₁ X₂ X₃ Y₁ Y₂ Y₃ : C} (f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂) (f₃ : X₃ ⟶⟨ 𝒞 ⟩ Y₃) {Z : C}
+      (h : Y₁ ⨯⟨ 𝒞 ⟩ Y₂ ⨯⟨ 𝒞 ⟩ Y₃ ⟶⟨ 𝒞 ⟩ Z)
+      → prod-map (prod-map f₁ f₂) f₃ ≫ (prod-associator 𝒞 Y₁ Y₂ Y₃).hom ≫ h
+        ≡ (prod-associator 𝒞 X₁ X₂ X₃).hom ≫ prod-map f₁ (prod-map f₂ f₃) ≫ h
+  prod-associator_naturality_assoc f₁ f₂ f₃ h =
+      rw (← Category.assoc, ← Category.assoc)
+        (Reassoc.eq-whisker' (prod-associator_naturality f₁ f₂ f₃) h)
+
+-- The left unitor isomorphism for binary products with the terminal object.
+unfoldable pub prod-left_unitor {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃terC : HasTerminal 𝒞⦄ (P : C)
+    ⦃bpCP : HasBinaryProduct 𝒞 (⊤_ 𝒞) P⦄
+    → ⊤_ 𝒞 ⨯⟨ 𝒞 ⟩ P ≅⟨ 𝒞 ⟩ P
+prod-left_unitor 𝒞 P =
+    let instance i𝒞 = 𝒞 in
+    record {
+      hom = prod-snd 𝒞;
+      inv = prod-lift (terminal-from 𝒞 P) (𝟙⟨ 𝒞 ⟩ P);
+      hom_inv_id' = in_eq (
+          prod-hom_ext (terminal-hom_ext _ _)
+            (rw (Category.assoc, prod-lift-snd, Category.comp-id, Category.id-comp)));
+      inv_hom_id' = in_eq (prod-lift-snd _ _);
+    }
+
+-- The left unitor isomorphism for binary coproducts with the initial object.
+unfoldable pub coprod-left_unitor {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃iniC : HasInitial 𝒞⦄ (P : C)
+    ⦃bcCP : HasBinaryCoproduct 𝒞 (⊥_ 𝒞) P⦄
+    → ⊥_ 𝒞 ⨿⟨ 𝒞 ⟩ P ≅⟨ 𝒞 ⟩ P
+coprod-left_unitor 𝒞 P =
+    let instance i𝒞 = 𝒞 in
+    record {
+      hom = coprod-desc (initial-to 𝒞 P) (𝟙⟨ 𝒞 ⟩ P);
+      inv = coprod-inr 𝒞;
+      hom_inv_id' = in_eq (
+          coprod-hom_ext ((eq_iff_true_of_Subsingleton _ _).1 tt) (
+            rw (coprod-desc-comp, Category.id-comp, colimit-ι-desc)
+              (sym (Category.comp-id (coprod-inr 𝒞)))));
+      inv_hom_id' = in_eq (rw colimit-ι-desc);
+    }
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄ (P : C)
+    ⦃bcCP : HasBinaryCoproduct 𝒞 (⊥_ 𝒞) P⦄ where
+  pub coprod-left_unitor-inv : (coprod-left_unitor 𝒞 P).inv ≡ coprod-inr 𝒞
+  unfolding coprod-left_unitor
+  coprod-left_unitor-inv = refl
+
+  pub coprod-left_unitor-hom :
+      (coprod-left_unitor 𝒞 P).hom ≡ coprod-desc (initial-to 𝒞 P) (𝟙⟨ 𝒞 ⟩ P)
+  unfolding coprod-left_unitor
+  coprod-left_unitor-hom = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄ (P : C)
+    ⦃bpCP : HasBinaryProduct 𝒞 (⊤_ 𝒞) P⦄ where
+  pub prod-left_unitor-hom : (prod-left_unitor 𝒞 P).hom ≡ prod-snd 𝒞
+  unfolding prod-left_unitor
+  prod-left_unitor-hom = refl
+
+  pub prod-left_unitor-inv : (prod-left_unitor 𝒞 P).inv ≡ prod-lift (terminal-from 𝒞 P) (𝟙⟨ 𝒞 ⟩ P)
+  unfolding prod-left_unitor limit-lift
+  prod-left_unitor-inv = refl
+
+-- The right unitor isomorphism for binary products with the terminal object.
+unfoldable pub prod-right_unitor {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃terC : HasTerminal 𝒞⦄ (P : C)
+    ⦃bpPC : HasBinaryProduct 𝒞 P (⊤_ 𝒞)⦄
+    → P ⨯⟨ 𝒞 ⟩ ⊤_ 𝒞 ≅⟨ 𝒞 ⟩ P
+prod-right_unitor 𝒞 P =
+    let instance i𝒞 = 𝒞 in
+    record {
+      hom = prod-fst 𝒞;
+      inv = prod-lift (𝟙⟨ 𝒞 ⟩ P) (terminal-from 𝒞 P);
+      hom_inv_id' = in_eq (
+          prod-hom_ext (rw (Category.assoc, prod-lift-fst, Category.comp-id, Category.id-comp))
+            (terminal-hom_ext _ _));
+      inv_hom_id' = in_eq (prod-lift-fst _ _);
+    }
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- The right unitor isomorphism for binary coproducts with the initial object.
+  unfoldable pub coprod-right_unitor {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃iniC : HasInitial 𝒞⦄ (P : C) ⦃bcPC : HasBinaryCoproduct 𝒞 P (⊥_ 𝒞)⦄
+      → P ⨿⟨ 𝒞 ⟩ ⊥_ 𝒞 ≅⟨ 𝒞 ⟩ P
+  coprod-right_unitor 𝒞 P =
+      let instance i𝒞 = 𝒞 in
+      record {
+        hom = coprod-desc (𝟙⟨ 𝒞 ⟩ P) (initial-to 𝒞 P);
+        inv = coprod-inl 𝒞;
+        hom_inv_id' = in_eq (
+            coprod-hom_ext
+              (rw (coprod-desc-comp, Category.id-comp, colimit-ι-desc)
+                (sym (Category.comp-id (coprod-inl 𝒞))))
+              ((eq_iff_true_of_Subsingleton _ _).1 tt));
+        inv_hom_id' = in_eq (rw colimit-ι-desc);
+      }
+
+  pub coprod-right_unitor-inv {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄ (P : C) ⦃bcPC : HasBinaryCoproduct 𝒞 P (⊥_ 𝒞)⦄
+      → (coprod-right_unitor 𝒞 P).inv ≡ coprod-inl 𝒞
+  unfolding coprod-right_unitor
+  coprod-right_unitor-inv P = refl
+
+pub prod-right_unitor-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄ (P : C)
+    ⦃bpPC : HasBinaryProduct 𝒞 P (⊤_ 𝒞)⦄
+    → (prod-right_unitor 𝒞 P).hom ≡ prod-fst 𝒞
+unfolding prod-right_unitor
+prod-right_unitor-hom P = refl
+
+pub coprod-right_unitor-hom {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄ (P : C)
+    ⦃bcPC : HasBinaryCoproduct 𝒞 P (⊥_ 𝒞)⦄
+    → (coprod-right_unitor 𝒞 P).hom ≡ coprod-desc (𝟙⟨ 𝒞 ⟩ P) (initial-to 𝒞 P)
+unfolding coprod-right_unitor
+coprod-right_unitor-hom P = refl
+
+pub prod-right_unitor-inv {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄ (P : C)
+    ⦃bpPC : HasBinaryProduct 𝒞 P (⊤_ 𝒞)⦄
+    → (prod-right_unitor 𝒞 P).inv ≡ prod-lift (𝟙⟨ 𝒞 ⟩ P) (terminal-from 𝒞 P)
+unfolding prod-right_unitor limit-lift
+prod-right_unitor-inv P = refl
+
+pub coprod-left_unitor-inv_naturality {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄
+    ⦃bcC : HasBinaryCoproducts 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+    → (coprod-left_unitor 𝒞 Y).inv ≫ coprod-map (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) f ≡ f ≫ (coprod-left_unitor 𝒞 X).inv
+unfolding coprod-left_unitor
+coprod-left_unitor-inv_naturality f = coprod-inr-map _ f
+
+pub prod-left_unitor-hom_naturality {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄
+    ⦃bpC : HasBinaryProducts 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → prod-map (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) f ≫ (prod-left_unitor 𝒞 Y).hom ≡ (prod-left_unitor 𝒞 X).hom ≫ f
+unfolding prod-left_unitor prod-map
+prod-left_unitor-hom_naturality f = simp prod-map-snd
+
+pub coprod-left_unitor-inv_naturality_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄
+    ⦃bcC : HasBinaryCoproducts 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {Z : C} (h : ⊥_ 𝒞 ⨿⟨ 𝒞 ⟩ X ⟶⟨ 𝒞 ⟩ Z)
+    → (coprod-left_unitor 𝒞 Y).inv ≫ coprod-map (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) f ≫ h
+      ≡ f ≫ (coprod-left_unitor 𝒞 X).inv ≫ h
+coprod-left_unitor-inv_naturality_assoc f h =
+    sym (Category.assoc _ _ h)
+    ∙ Reassoc.eq-whisker' (coprod-left_unitor-inv_naturality f) h
+    ∙ Category.assoc _ _ h
+
+pub prod-left_unitor-hom_naturality_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄
+    ⦃bpC : HasBinaryProducts 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+    → prod-map (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) f ≫ (prod-left_unitor 𝒞 Y).hom ≫ h
+      ≡ (prod-left_unitor 𝒞 X).hom ≫ f ≫ h
+prod-left_unitor-hom_naturality_assoc f h =
+    sym (Category.assoc _ _ h)
+    ∙ Reassoc.eq-whisker' (prod-left_unitor-hom_naturality f) h
+    ∙ Category.assoc _ _ h
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄
+    ⦃bcC : HasBinaryCoproducts 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
+  pub coprod-left_unitor-hom_naturality :
+      coprod-map (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) f ≫ (coprod-left_unitor 𝒞 X).hom ≡ (coprod-left_unitor 𝒞 Y).hom ≫ f
+  coprod-left_unitor-hom_naturality = (Iso.inv-comp-eq-comp_hom-eq_iff (coprod-left_unitor 𝒞 X)).1 (
+      rw (← Category.assoc) at (
+        (Iso.eq-comp-inv-to_dual (coprod-left_unitor 𝒞 Y)).1 (coprod-left_unitor-inv_naturality f)))
+
+  pub coprod-left_unitor-hom_naturality_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-map (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) f ≫ (coprod-left_unitor 𝒞 X).hom ≫ h
+        ≡ (coprod-left_unitor 𝒞 Y).hom ≫ f ≫ h
+  coprod-left_unitor-hom_naturality_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' coprod-left_unitor-hom_naturality h
+      ∙ Category.assoc _ _ h
+
+  pub coprod-right_unitor-inv_naturality :
+      (coprod-right_unitor 𝒞 Y).inv ≫ coprod-map f (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞))
+      ≡ f ≫ (coprod-right_unitor 𝒞 X).inv
+  unfolding coprod-right_unitor
+  coprod-right_unitor-inv_naturality = coprod-inl-map f (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄
+    ⦃bpC : HasBinaryProducts 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
+  pub prod-left_unitor-inv_naturality :
+      (prod-left_unitor 𝒞 X).inv ≫ prod-map (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) f ≡ f ≫ (prod-left_unitor 𝒞 Y).inv
+  prod-left_unitor-inv_naturality = (Iso.inv-comp-eq (prod-left_unitor 𝒞 X)).1 (
+      rw Category.assoc at
+        ((Iso.eq-comp-inv (prod-left_unitor 𝒞 Y)).1 (prod-left_unitor-hom_naturality f)))
+
+  pub prod-left_unitor-inv_naturality_assoc : {Z : C} (h : ⊤_ 𝒞 ⨯⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+      → (prod-left_unitor 𝒞 X).inv ≫ prod-map (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) f ≫ h
+        ≡ f ≫ (prod-left_unitor 𝒞 Y).inv ≫ h
+  prod-left_unitor-inv_naturality_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' prod-left_unitor-inv_naturality h
+      ∙ Category.assoc _ _ h
+
+  pub prod-right_unitor-hom_naturality :
+      prod-map f (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) ≫ (prod-right_unitor 𝒞 Y).hom ≡ (prod-right_unitor 𝒞 X).hom ≫ f
+  unfolding prod-map prod-right_unitor
+  prod-right_unitor-hom_naturality = simp prod-map-fst
+
+  pub prod-right_unitor-hom_naturality_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+      → prod-map f (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) ≫ (prod-right_unitor 𝒞 Y).hom ≫ h
+        ≡ (prod-right_unitor 𝒞 X).hom ≫ f ≫ h
+  prod-right_unitor-hom_naturality_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' prod-right_unitor-hom_naturality h
+      ∙ Category.assoc _ _ h
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃iniC : HasInitial 𝒞⦄
+    ⦃bcC : HasBinaryCoproducts 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
+  pub coprod-right_unitor-inv_naturality_assoc : {Z : C} (h : X ⨿⟨ 𝒞 ⟩ ⊥_ 𝒞 ⟶⟨ 𝒞 ⟩ Z)
+      → (coprod-right_unitor 𝒞 Y).inv ≫ coprod-map f (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) ≫ h
+        ≡ f ≫ (coprod-right_unitor 𝒞 X).inv ≫ h
+  coprod-right_unitor-inv_naturality_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (coprod-right_unitor-inv_naturality f) h
+      ∙ Category.assoc _ _ h
+
+  pub coprod-right_unitor-hom_naturality :
+      coprod-map f (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) ≫ (coprod-right_unitor 𝒞 X).hom
+      ≡ (coprod-right_unitor 𝒞 Y).hom ≫ f
+  coprod-right_unitor-hom_naturality =
+      (Iso.inv-comp-eq-comp_hom-eq_iff (coprod-right_unitor 𝒞 X)).1 (
+        rw (← Category.assoc) at (
+          (Iso.eq-comp-inv-to_dual (coprod-right_unitor 𝒞 Y)).1
+            (coprod-right_unitor-inv_naturality f)))
+
+  pub coprod-right_unitor-hom_naturality_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+      → coprod-map f (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) ≫ (coprod-right_unitor 𝒞 X).hom ≫ h
+        ≡ (coprod-right_unitor 𝒞 Y).hom ≫ f ≫ h
+  coprod-right_unitor-hom_naturality_assoc h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' coprod-right_unitor-hom_naturality h
+      ∙ Category.assoc _ _ h
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄
+    ⦃bpC : HasBinaryProducts 𝒞⦄ where
+  pub prod-right_unitor-inv_naturality : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → (prod-right_unitor 𝒞 X).inv ≫ prod-map f (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) ≡ f ≫ (prod-right_unitor 𝒞 Y).inv
+  prod-right_unitor-inv_naturality {X} {Y} f = (Iso.inv-comp-eq (prod-right_unitor 𝒞 X)).1 (
+      rw Category.assoc at
+        ((Iso.eq-comp-inv (prod-right_unitor 𝒞 Y)).1 (prod-right_unitor-hom_naturality f)))
+
+  pub prod-right_unitor-inv_naturality_assoc :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h : Y ⨯⟨ 𝒞 ⟩ ⊤_ 𝒞 ⟶⟨ 𝒞 ⟩ Z)
+      → (prod-right_unitor 𝒞 X).inv ≫ prod-map f (𝟙⟨ 𝒞 ⟩ (⊤_ 𝒞)) ≫ h
+        ≡ f ≫ (prod-right_unitor 𝒞 Y).inv ≫ h
+  prod-right_unitor-inv_naturality_assoc f h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (prod-right_unitor-inv_naturality f) h
+      ∙ Category.assoc _ _ h
+
+  pub prod-triangle : (X Y : C)
+      → (prod-associator 𝒞 X (⊤_ 𝒞) Y).hom ≫ prod-map (𝟙⟨ 𝒞 ⟩ X) (prod-left_unitor 𝒞 Y).hom
+        ≡ prod-map (prod-right_unitor 𝒞 X).hom (𝟙⟨ 𝒞 ⟩ Y)
+  prod-triangle X Y =
+      prod-hom_ext
+        (simp (prod-associator-hom, prod-left_unitor-hom, prod-lift-map, Category.comp-id,
+          limit-lift-π, prod-right_unitor-hom, prod-map-fst))
+        (simp (prod-associator-hom, prod-left_unitor-hom, prod-lift-map, Category.comp-id,
+          limit-lift-π, prod-right_unitor-hom, prod-map-snd))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ where
+  pub coprod-pentagon : (W X Y Z : C)
+      → coprod-map (coprod-associator 𝒞 W X Y).hom (𝟙⟨ 𝒞 ⟩ Z)
+          ≫ (coprod-associator 𝒞 W (X ⨿⟨ 𝒞 ⟩ Y) Z).hom
+          ≫ coprod-map (𝟙⟨ 𝒞 ⟩ W) (coprod-associator 𝒞 X Y Z).hom
+        ≡ (coprod-associator 𝒞 (W ⨿⟨ 𝒞 ⟩ X) Y Z).hom ≫ (coprod-associator 𝒞 W X (Y ⨿⟨ 𝒞 ⟩ Z)).hom
+  coprod-pentagon W X Y Z = sym (
+      p (coprod-associator-hom _ _ _)
+      ∙ sym (
+          coprod-hom_ext
+            (coprod-inl-map_assoc _ _ _
+              ∙ coprod-hom_ext
+                  (coprod-hom_ext
+                    (l
+                      ∙ l
+                      ∙ coprod-inl-map _ _
+                      ∙ Category.id-comp _
+                      ∙ sym (p l ∙ p (coprod-inl-desc _ _) ∙ coprod-inl-desc _ _))
+                    (q
+                      ∙ p (q ∙ p (coprod-inr-map _ _))
+                      ∙ l
+                      ∙ sym (p l ∙ p (coprod-inl-desc _ _) ∙ coprod-inr-desc _ _)))
+                  (r ∙ p (q ∙ p (coprod-inr-map _ _)) ∙ q ∙ sym (q ∙ p (coprod-inr-desc _ _))))
+            (coprod-inr-map_assoc _ _ _
+              ∙ Category.id-comp _
+              ∙ r
+              ∙ p (coprod-inr-map _ _)
+              ∙ r
+              ∙ sym (r ∙ p (coprod-inr-desc _ _)))))
+    where
+      p : {A B T : C} {k : A ⟶⟨ 𝒞 ⟩ B} {f g : B ⟶⟨ 𝒞 ⟩ T} → f ≡ g → k ≫ f ≡ k ≫ g
+      p {k} e = ap (k ≫◌) e
+
+      l : {P Q R T : C} {h : P ⨿⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ R ⟶⟨ 𝒞 ⟩ T}
+          → coprod-inl 𝒞 ≫ coprod-inl 𝒞 ≫ (coprod-associator 𝒞 P Q R).hom ≫ h ≡ coprod-inl 𝒞 ≫ h
+      l {P} {Q} {R} {h} =
+          p (p (ap (◌≫ h) (coprod-associator-hom P Q R)))
+          ∙ p (coprod-inl-desc_assoc _ _ h)
+          ∙ coprod-inl-desc_assoc _ _ h
+
+      q : {P Q R T : C} {h : P ⨿⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ R ⟶⟨ 𝒞 ⟩ T}
+          → coprod-inr 𝒞 ≫ coprod-inl 𝒞 ≫ (coprod-associator 𝒞 P Q R).hom ≫ h
+            ≡ coprod-inl 𝒞 ≫ coprod-inr 𝒞 ≫ h
+      q {P} {Q} {R} {h} =
+          p (p (ap (◌≫ h) (coprod-associator-hom P Q R)))
+          ∙ p (coprod-inl-desc_assoc _ _ h)
+          ∙ coprod-inr-desc_assoc _ _ h
+          ∙ Category.assoc _ _ h
+
+      r : {P Q R T : C} {h : P ⨿⟨ 𝒞 ⟩ Q ⨿⟨ 𝒞 ⟩ R ⟶⟨ 𝒞 ⟩ T}
+          → coprod-inr 𝒞 ≫ (coprod-associator 𝒞 P Q R).hom ≫ h ≡ coprod-inr 𝒞 ≫ coprod-inr 𝒞 ≫ h
+      r {P} {Q} {R} {h} =
+          p (ap (◌≫ h) (coprod-associator-hom P Q R))
+          ∙ coprod-inr-desc_assoc _ _ h
+          ∙ Category.assoc _ _ h
+
+  pub coprod-associator_naturality :
+      {X₁ X₂ X₃ Y₁ Y₂ Y₃ : C} (f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂) (f₃ : X₃ ⟶⟨ 𝒞 ⟩ Y₃)
+      → coprod-map (coprod-map f₁ f₂) f₃ ≫ (coprod-associator 𝒞 Y₁ Y₂ Y₃).hom
+        ≡ (coprod-associator 𝒞 X₁ X₂ X₃).hom ≫ coprod-map f₁ (coprod-map f₂ f₃)
+  coprod-associator_naturality {X₁} {X₂} {X₃} {Y₁} {Y₂} {Y₃} f₁ f₂ f₃ =
+      ap (λ h. coprod-map (coprod-map f₁ f₂) f₃ ≫ h) (coprod-associator-hom Y₁ Y₂ Y₃)
+      ∙ coprod-map-desc _ _ _ _
+      ∙ ap₂ coprod-desc (coprod-map-desc _ _ _ _) refl
+      ∙ sym (
+          ap (λ h. h ≫ coprod-map f₁ (coprod-map f₂ f₃)) (coprod-associator-hom X₁ X₂ X₃)
+          ∙ coprod-desc-comp _ _ _
+          ∙ ap₂ coprod-desc
+              (coprod-desc-comp _ _ _
+                ∙ ap₂ coprod-desc (coprod-inl-map _ _) (
+                    Category.assoc _ _ _
+                    ∙ ap (λ h. coprod-inl 𝒞 ≫ h) (coprod-inr-map _ _)
+                    ∙ coprod-inl-map_assoc _ _ _))
+              (Category.assoc _ _ _
+                ∙ ap (λ h. coprod-inr 𝒞 ≫ h) (coprod-inr-map _ _)
+                ∙ coprod-inr-map_assoc _ _ _))
+
+  pub coprod-triangle : ⦃iniC : HasInitial 𝒞⦄ (X Y : C)
+      → (coprod-associator 𝒞 X (⊥_ 𝒞) Y).hom ≫ coprod-map (𝟙⟨ 𝒞 ⟩ X) (coprod-left_unitor 𝒞 Y).hom
+        ≡ coprod-map (coprod-right_unitor 𝒞 X).hom (𝟙⟨ 𝒞 ⟩ Y)
+  coprod-triangle X Y =
+      ap₂ ◌≫◌ (coprod-associator-hom X (⊥_ 𝒞) Y) refl
+      ∙ coprod-hom_ext
+          (coprod-hom_ext
+            (ap₂ ◌≫◌ refl (L _ _ _)
+              ∙ L _ _ _
+              ∙ coprod-inl-map _ _
+              ∙ sym (
+                  ap₂ ◌≫◌ refl (coprod-inl-map _ _ ∙ ap₂ ◌≫◌ (coprod-right_unitor-hom X) refl)
+                  ∙ L _ _ _))
+            (initial-hom_ext _ _))
+          (R _ _ _
+            ∙ Category.assoc _ _ _
+            ∙ ap₂ ◌≫◌ refl (coprod-inr-map _ _ ∙ ap₂ ◌≫◌ (coprod-left_unitor-hom Y) refl)
+            ∙ R _ _ _
+            ∙ sym (coprod-inr-map _ _))
+    where
+      L :
+          {W U V Z : C} ⦃b : HasBinaryCoproduct 𝒞 U V⦄ (f : U ⟶⟨ 𝒞 ⟩ W) (g : V ⟶⟨ 𝒞 ⟩ W)
+          (h : W ⟶⟨ 𝒞 ⟩ Z)
+          → coprod-inl 𝒞 {X = U} ≫ coprod-desc f g ≫ h ≡ f ≫ h
+      L {U} {V} f g h =
+          sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ h) (colimit-ι-desc {F = Limits.pair 𝒞 U V} _ (Discrete.mk WalkingPair.left))
+
+      R :
+          {W U V Z : C} ⦃b : HasBinaryCoproduct 𝒞 U V⦄ (f : U ⟶⟨ 𝒞 ⟩ W) (g : V ⟶⟨ 𝒞 ⟩ W)
+          (h : W ⟶⟨ 𝒞 ⟩ Z)
+          → coprod-inr 𝒞 ≫ coprod-desc f g ≫ h ≡ g ≫ h
+      R {U} {V} f g h =
+          sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ h) (colimit-ι-desc {F = Limits.pair 𝒞 U V} _ (Discrete.mk WalkingPair.right))
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- The binary product functor.
+  abbrev pub prod-functor {κ} : (𝒞 : Category {ℓ, κ} C) ⦃bpC : HasBinaryProducts 𝒞⦄ → 𝒞 ⥤ 𝒞 ⥤ᶜ 𝒞
+  prod-functor 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ X. record {
+          obj = λ Y. X ⨯⟨ 𝒞 ⟩ Y;
+          map = λ _ _. prod-map (𝟙⟨ 𝒞 ⟩ X);
+          map_id' = λ Y. in_eq prod-map-id-id;
+          map_comp' = λ _ _ _ f g. in_eq (prod-map-id-comp f g);
+        };
+        map = λ _ _ f. ⇑ (record {
+          app = λ T. prod-map f (𝟙⟨ 𝒞 ⟩ T);
+          naturality' = in_all₃ λ _ _ f'. in_eq (prod-map-swap f' f);
+        });
+        map_id' =
+            unfold law in
+            λ X. in_eq (ap ⇑ (NatTrans.ext (fun_ext λ T. rw NatTrans.id-app prod-map-id-id)));
+        map_comp' =
+            unfold law in
+            λ _ _ _ f g.
+              in_eq
+                (ap ⇑ (NatTrans.ext (fun_ext λ T. rw NatTrans.comp-app (prod-map-comp-id f g))));
+      }
+
+  pub prod-functor-obj-map {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ (X : C) {x y : C} (g : x ⟶⟨ 𝒞 ⟩ y)
+      → (prod-functor 𝒞).obj X $₁ g ≡ prod-map (𝟙⟨ 𝒞 ⟩ X) g
+  prod-functor-obj-map X g = refl
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- The binary coproduct functor.
+  abbrev pub coprod-functor {κ} : (𝒞 : Category {ℓ, κ} C) ⦃bcC : HasBinaryCoproducts 𝒞⦄ → 𝒞 ⥤ 𝒞 ⥤ᶜ 𝒞
+  coprod-functor 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      Functor.mk
+        (λ X.
+          Functor.mk (λ Y. X ⨿⟨ 𝒞 ⟩ Y) (λ _ _. coprod-map (𝟙⟨ 𝒞 ⟩ X)) (λ _. in_eq coprod-map-id-id)
+            λ _ _ _ _ _. in_eq (rw (coprod-map-map, Category.id-comp)))
+        (λ _ _ f. ⇑ (record {
+          app = λ T. coprod-map f (𝟙⟨ 𝒞 ⟩ T);
+          naturality' =
+              in_all₃ λ _ _ _. in_eq (simp (coprod-map-map, Category.id-comp, Category.comp-id));
+        }))
+        (λ _. in_eq (NatTrans.ext' (fun_ext λ _. rw NatTrans.id-app coprod-map-id-id)))
+        λ _ _ _ _ _. in_eq (NatTrans.ext'
+            (fun_ext λ _. simp (NatTrans.comp-app, coprod-map-map, Category.id-comp)))
+
+  pub coprod-functor-obj-obj {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ (X Y : C)
+      → ((coprod-functor 𝒞).obj X).obj Y ≡ X ⨿⟨ 𝒞 ⟩ Y
+  coprod-functor-obj-obj X Y = refl
+
+pub prod-functor-obj-obj {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ (X Y : C)
+    → ((prod-functor 𝒞).obj X).obj Y ≡ X ⨯⟨ 𝒞 ⟩ Y
+prod-functor-obj-obj X Y = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ where
+  pub coprod-functor-map-app : {Y X : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (T : C)
+      → (⇓ (coprod-functor 𝒞 $₁ f)).app T ≡ coprod-map f (𝟙⟨ 𝒞 ⟩ T)
+  coprod-functor-map-app f T = refl
+
+  pub coprod-functor-obj-map :
+      (X : C) {x y : C} (g : x ⟶⟨ 𝒞 ⟩ y) → (coprod-functor 𝒞).obj X $₁ g ≡ coprod-map (𝟙⟨ 𝒞 ⟩ X) g
+  coprod-functor-obj-map X g = refl
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub prod-functor-map-app {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (T : C)
+      → (⇓ (prod-functor 𝒞 $₁ f)).app T ≡ prod-map f (𝟙⟨ 𝒞 ⟩ T)
+  prod-functor-map-app f T = refl
+
+  -- The product functor can be decomposed.
+  unfoldable pub prod-functor_left_comp {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃bpC : HasBinaryProducts 𝒞⦄ (X Y : C)
+      → (prod-functor 𝒞).obj (X ⨯⟨ 𝒞 ⟩ Y) ≅ᶠ (prod-functor 𝒞).obj Y ⋙ (prod-functor 𝒞).obj X
+  prod-functor_left_comp 𝒞 X Y =
+      let instance i𝒞 = 𝒞 in
+      NatIso.of_components (prod-associator 𝒞 X Y)
+        λ X' Y' f. in_eq (rw (← prod-map-id-id) (prod-associator_naturality _ _ _))
+
+-- The coproduct functor can be decomposed.
+unfoldable pub coprod-functor_left_comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃bcC : HasBinaryCoproducts 𝒞⦄ (X Y : C)
+    → (coprod-functor 𝒞).obj (X ⨿⟨ 𝒞 ⟩ Y) ≅ᶠ (coprod-functor 𝒞).obj Y ⋙ (coprod-functor 𝒞).obj X
+coprod-functor_left_comp 𝒞 X Y =
+    let instance i𝒞 = 𝒞 in
+    NatIso.of_components' (coprod-associator 𝒞 X Y) λ X' Y' f. in_eq (
+      (Iso.inv-comp-eq (coprod-associator 𝒞 X Y Y')).1 (
+        rw (← Category.assoc) (
+          (Iso.eq-comp-inv (coprod-associator 𝒞 X Y X')).1
+            (rw coprod-map-id-id at (coprod-associator_naturality (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ Y) f)))))
+
+pub mod HasBinaryProduct where
+  -- Construct `HasBinaryProduct 𝒞 Y X` from `HasBinaryProduct 𝒞 X Y`.
+  pub swap {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (X Y : C) ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+      → HasBinaryProduct 𝒞 Y X
+  swap ⦃𝒞⦄ X Y ⦃bpXY⦄ = recode (HasLimit.mk (
+        LimitCone.mk (BinaryFan.swap (limit-cone (Limits.pair 𝒞 X Y) ⦃limitF = dec bpXY.out⦄))
+          (IsLimit.binary_fan_swap (limit-is_limit _ ⦃limitF = _⦄))))
+
+pub mod Over where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ {A : C} where
+      pub coprod_obj-map_w : (f : Over 𝒞 A) {X Y : Over 𝒞 A} (k : X ⟶⟨ Overᶜ 𝒞 A ⟩ Y)
+          → coprod-map (𝟙⟨ 𝒞 ⟩ f.left) (Hom.left k) ≫ (mk (coprod-desc f.hom Y.hom)).hom
+            ≐ hom (mk (coprod-desc f.hom X.hom))
+      coprod_obj-map_w f {Y} k =
+          simp (coprod-map-desc f.hom (hom Y) (𝟙⟨ 𝒞 ⟩ f.left) (Hom.left k))
+            (rw (Category.id-comp, w) in_refl)
+
+      -- Auxiliary definition for `Over.coprod`.
+      abbrev pub coprod_obj : Over 𝒞 A → Overᶜ 𝒞 A ⥤ Overᶜ 𝒞 A
+      coprod_obj a = record {
+        obj = λ g. mk (coprod-desc a.hom g.hom);
+        map = λ _ _ k. hom_mk (coprod-map (𝟙⟨ 𝒞 ⟩ a.left) (Hom.left k)) (coprod_obj-map_w a k);
+        map_id' =
+            unfold law in λ X. in_eq (OverMorphism-ext (simp (id_left, coprod-map-id-id) refl));
+        map_comp' =
+            unfold law in
+            λ X Y Z f g.
+              in_eq (OverMorphism-ext (simp (comp_left, coprod-map-map, Category.id-comp) refl));
+      }
+
+      pub coprod_obj-obj : (a g : Over 𝒞 A) → (coprod_obj a).obj g ≡ mk (coprod-desc a.hom g.hom)
+      coprod_obj-obj a g = refl
+
+      pub coprod_obj-map : (a : Over 𝒞 A) {X Y : Over 𝒞 A} (k : X ⟶⟨ Overᶜ 𝒞 A ⟩ Y)
+          → coprod_obj a $₁ k
+            ≡ hom_mk (coprod-map (𝟙⟨ 𝒞 ⟩ a.left) (Hom.left k)) (coprod_obj-map_w a k)
+      coprod_obj-map a k = refl
+
+      pub coprod-app_w : {X Y : Over 𝒞 A} (k : X ⟶⟨ Overᶜ 𝒞 A ⟩ Y) (g : Over 𝒞 A)
+          → coprod-map (Hom.left k) (𝟙⟨ 𝒞 ⟩ g.left) ≫ ((coprod_obj Y).obj g).hom
+            ≐ hom ((coprod_obj X).obj g)
+      coprod-app_w {Y} k g =
+          rw (coprod-map-desc Y.hom g.hom (Hom.left k) ((𝟙⟨ 𝒞 ⟩) g.left), Category.id-comp g.hom,
+              w k)
+            in_refl
+
+      pub coprod-naturality :
+          {X Y : Over 𝒞 A} (k : X ⟶⟨ Overᶜ 𝒞 A ⟩ Y) (f g : Over 𝒞 A) (k' : f ⟶⟨ Overᶜ 𝒞 A ⟩ g)
+          → coprod_obj X $₁ k'
+              ≫ hom_mk {U = (coprod_obj X).obj g} {V = (coprod_obj Y).obj g}
+                  (coprod-map (Hom.left {X = A} k) (𝟙⟨ 𝒞 ⟩ g.left))
+                  (coprod-app_w k g)
+            ≐ hom_mk (coprod-map (Hom.left {X = A} k) (𝟙⟨ 𝒞 ⟩ f.left)) (coprod-app_w k f)
+              ≫ coprod_obj Y $₁ k'
+      unfolding CategoryStruct-comp
+      coprod-naturality k = λ _ _ _. in_eq (OverMorphism-ext
+            (simp (coprod-map-map, Category.id-comp {obj = C}, Category.comp-id {obj = C})))
+
+    -- A category with binary coproducts has a functorial sup operation on over categories.
+    abbrev pub coprod {κ} : (𝒞 : Category {ℓ, κ} C) ⦃bcC : HasBinaryCoproducts 𝒞⦄ {A : C}
+        → Overᶜ 𝒞 A ⥤ Overᶜ 𝒞 A ⥤ᶜ Overᶜ 𝒞 A
+    coprod 𝒞 {A} =
+        let instance i𝒞 = 𝒞 in
+        record {
+          obj = coprod_obj;
+          map = λ _ _ k. ⇑ (record {
+            app = λ g. hom_mk (coprod-map (Hom.left k) (𝟙⟨ 𝒞 ⟩ g.left)) (coprod-app_w k g);
+            naturality' = enc (coprod-naturality k);
+          });
+          map_id' =
+              unfold law in
+              λ X. in_eq (
+                ap ⇑ (
+                  NatTrans.ext (
+                    fun_ext λ g. OverMorphism-ext (
+                      rw (id_left X, coprod-map-id-id, NatTrans.id-app (coprod_obj X) g,
+                        id_left)))));
+          map_comp' =
+              unfold law in
+              λ X Y Z f g. in_eq (
+                ap ⇑ (
+                  NatTrans.ext (
+                    fun_ext λ h. OverMorphism-ext (
+                      rw
+                        (comp_left X Y Z f g, coprod-map-comp-id, NatTrans.comp-app, comp_left)))));
+        }
+
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ {A : C} where
+      pub coprod-obj : (f : Over 𝒞 A) → (coprod 𝒞).obj f ≡ coprod_obj f
+      coprod-obj f = refl
+
+      pub coprod-map-app : {X Y : Over 𝒞 A} (k : X ⟶⟨ Overᶜ 𝒞 A ⟩ Y) (g : Over 𝒞 A)
+          → (⇓ (coprod 𝒞 $₁ k)).app g
+            ≡ hom_mk (coprod-map (Hom.left k) (𝟙⟨ 𝒞 ⟩ g.left)) (coprod-app_w k g)
+      coprod-map-app k g = refl
 
 -- ── rulesets
-pub ruleset simps = (BinaryFan.IsLimit.lift-fst, BinaryFan.IsLimit.lift-fst_assoc,
-    BinaryFan.IsLimit.lift-snd, BinaryFan.braiding-hom-fst, BinaryFan.braiding-hom-fst_assoc,
-    BinaryCofan.IsColimit.inl-desc, BinaryCofan.IsColimit.desc'-coe, BinaryCofan.IsColimit.inr-desc,
-    BinaryFan.braiding-hom-snd, BinaryFan.braiding-hom-snd_assoc, BinaryCofan.ext_hom-hom,
-    BinaryFan.braiding-inv-fst, BinaryFan.braiding-inv-fst_assoc, BinaryFan.braiding-inv-snd,
-    BinaryFan.ext_hom-hom, BinaryFan.left_unitor-inv, BinaryFan.right_unitor-hom,
-    BinaryFan.braiding-inv-snd_assoc, BinaryCofan.IsColimit.inr-desc_assoc,
-    BinaryCofan.IsColimit.inl-desc_assoc, BinaryFan.right_unitor-inv, IsLimit.binary_fan_swap-lift,
-    BinaryFan.IsLimit.lift-snd_assoc, BinaryFan.left_unitor-hom, BinaryCofan.ext_inv-hom,
-    IsLimit.assoc_lift, BinaryFan.ext_inv-hom, BinaryFan.IsLimit.lift'-coe)
+pub ruleset simps = (coprod-inl-map, coprod-inr-map, coprod-map-map, prod-map-fst, prod-map-snd,
+    prod-lift-map, prod-lift-fst-snd, prod-lift-fst-comp-snd-comp, prod-map-fst_assoc,
+    prod-map-snd_assoc, prod-map-map, prod-map-id-id, coprod-desc-comp, coprod-desc-inl-inr,
+    coprod-map-desc, coprod-map-id-id, coprod-left_unitor-inv, coprod-associator-inv,
+    coprod-desc-comp-inl-comp-inr, prod-comp-lift, prod-associator-hom, prod-braiding-hom,
+    coprod-map_iso-inv, prod-lift-map_assoc, coprod-inl-map_assoc, prod-map_iso-hom,
+    prod-map_iso-inv, coprod-left_unitor-hom, coprod-right_unitor-inv, coprod-braiding-hom,
+    prod-left_unitor-hom, prod-right_unitor-hom, coprod-associator-hom, coprod-inr-map_assoc,
+    coprod-map-map_assoc, coprod-right_unitor-hom, prod-left_unitor-inv, prod-braiding-inv,
+    coprod-map_iso-hom, prod-associator-inv, coprod-braiding-inv, prod-map-map_assoc,
+    prod-right_unitor-inv)

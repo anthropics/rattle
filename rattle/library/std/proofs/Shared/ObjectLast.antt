@@ -1,449 +1,394 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropping an owner or an observer of a hidden type's block.
-from RattleGenerated.Prelude use ThisTarget
-mod ObjectLast {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌
-use Rattle.alloc.contracts {𝓁} as alloc_contracts
-from Rattle.alloc.specs.Heap use block
-use Rattle.core.contracts {𝓁} as core_contracts
+-- Making each pointer to a hidden type's block, taking one apart, and looking through a `&` to one.
+mod ObjectLaws {𝓁} where
+from Prim.Native.Nat use suc, ◌+◌
+from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use block_defining
 from Rattle.core.specs.Cells.Counting {𝓁} use halved_times
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Numbers {𝓁} use usize_quotient
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, asking_only, calls_down, finding, naming_pointer, nth_pointer, only_starred,
-    passing_in, rewriting_latest, scalar_owned, scalars, the_callee, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use invoking_hidden
-from Rattle.core.specs.Lemmas.Objects.Tails.References {𝓁} use tail_opens
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use covering, implementing_plain
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use the_row
-from Rattle.core.specs.Lemmas.Written use fact_among, fact_of, with_clause
-from Rattle.core.specs.Objects.Tail {𝓁} use Found, tail_offset
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use asking_listed, implementing_listed
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.contracts {𝓁} as private_contracts
-use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Shared.ArcCount {𝓁} use if_found
+from Rattle.core.specs.Lemmas.Objects.Tails.References {𝓁} use table_weaker, tail_twice
+from Rattle.core.specs.Objects.Tail {𝓁} use ftail
 from Rattle.std.crate.proofs.Shared.ArcLaws {𝓁} use as_shared, handle_twice
-from Rattle.std.crate.proofs.Shared.ArcParts {𝓁} use atomics_of
-from Rattle.std.crate.proofs.Shared.ArcSteps {𝓁} use
-    as_token, from_token, inherits_shell, inherits_value, last_observer, last_owner, observer_token,
-    owner_token, piece_apart, removes_observer, removes_owner
-from Rattle.std.crate.proofs.Shared.InOrder {𝓁} use on_count
-from Rattle.std.crate.proofs.Shared.ObjectLaws {𝓁} use
-    ObserverDyn, OwnerDyn, as_observers, as_owners, cell_table_twice, concretes, wide_of, wide_out
-from Rattle.std.crate.proofs.Shared.ObjectLayout {𝓁} use block_bounds, value_layout
-from Rattle.std.crate.proofs.Shared.Words {𝓁} use every_bit, word_decrement
-use Rattle.std.crate.src
-from Rattle.std.specs.Owners.Arc {𝓁} use fcount_for, observers_cargo, owners_cargo, value_in
-from Rattle.std.specs.Owners.Lives use life
-from Rattle.std.specs.Owners.SharedObject {𝓁} use Form, count_size, rounded, value_offset
+from Rattle.std.crate.proofs.Shared.ArcSteps {𝓁} use outlasts
+from Rattle.std.crate.proofs.Shared.Words {𝓁} use HasAtomicWords
+from Rattle.std.specs.Owners.Arc {𝓁} use flasts, fowning
+from Rattle.std.specs.Owners.SharedObject {𝓁} use
+    Shown, Form, Holding, IsBlock, a_lent_owner, a_view, an_observer, an_owner, fcell_table,
+    fhidden, hidden_counts, wide
 use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌
-from RattleAssertions.Shares use half, whole
-from RattleContracts.Steps {𝓁, 𝓁} use leaving, with_laws
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleDescriptions.Callable {𝓁} use clauses_at
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsAtomicPointers
-from RattleDescriptions.Pointers {𝓁} use Method, droppable_dyn, has_dyns
-from RattleDescriptions.Prototype {𝓁} use callable_in, prototype_name
-from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
-from RattleDescriptions.Use {𝓁} use lower_rank, of_the_host
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use left_of, nil, pair
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Place {𝓁} use points, raw_bytes, room
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use reference
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use given
+from RattleAssertions.Shares use half
+from RattleContracts.Proofs.Dyn {𝓁} use HasListed, table_twice
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameters_in
+from RattleDescriptions.Heads use TypeHead
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Ref, field_names, name_at, only_fixed
+from RattleOwnership.Formula {𝓁} use Definition, fown, fsome_name, ◌⋆◌
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use defining, mean, own
+from RattleOwnership.Model use Model, listed
+from RattleOwnership.Name {𝓁} use
+    Name, Subtype, a_witness, arg_1, args, concrete_of, datum, fixed, item, nothing, region,
+    sub_args, sub_fixed, sub_nothing, sub_region
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize, type_align, type_size
+from RattleOwnership.Shift {𝓁} use IsAsFree
+from RattleOwnership.Stored.Setting {𝓁} use Defines, included
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use pointer_of
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use fields_points, points_fields, rooms_room
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, room_raw
-from RattleSep.Places.Typing use field_place, place_non_null
-from RattleSep.Statements.Accesses {𝓁} use loading
-from RattleSep.Statements.Copies {𝓁} use converting, past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
-from RattleSep.Statements.Scalars use as_raw, usize_difference, usize_result
-from RattleSep.Statements.Steps {𝓁} use assigning, branching, computing, returning, sizing
-from RattleSep.Statements.Symbolic use by_part
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Objects {𝓁} use wide_pointer
+from RattleSep.Script {𝓁} use both_twice, ◌▸◌
+from RattleSpecs.Objects {𝓁} use Words, wide_pointer
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, choosing₁, first, forget, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+    add_emp, along, assoc, assoc', choosing₁, comm, for_each₁, forget, itself, mono, same, second,
+    ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use at_height
-from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.Floors {𝓁} use below_trans, may_call_at, to_height
-from RattleStatements.Proofs.Pointers {𝓁} use hiding_table_out
-from RattleStatements.Proofs.Refinement {𝓁} use found_row
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTriples.Locations use offset_by
-from RattleTypes.Lifetime use meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_possible
-from RattleTyping.Givens use use_among
-from native.Bool use eqb
-from std.Bool use cond, true
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, sym
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Shared {𝓁} use
+    both_included, freeze_bytes, readable, ref_out, some_twice, some_twice₁
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Name {𝓁} use same_concrete, sub_refl
+from RattleTypes.Rules.Borrows {𝓁} use
+    borrow_open, borrow_split, fractured_included, fractured_twice, lend_one
+from RattleTypes.Rules.Inclusion {𝓁} use included_statically, included_trans, included_twice
+from RattleTypes.Rules.Ownership {𝓁} use Converts, Shares, look, pack, unpack
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst, sym
+
+abbrev pub OwnerDyn : Form → Name
+OwnerDyn K = types.sync-arc-object-counts-Owner-name K.0 K.1 K.2
+
+abbrev pub ObserverDyn : Form → Name
+ObserverDyn K = types.sync-arc-object-counts-Observer-name K.0 K.1 K.2
+
+abbrev pub CountsDyn : Lifetime → Form → Name
+CountsDyn κ K = types.sync-arc-object-counts-Counts-name κ K.0 K.1 K.2
+
+abbrev pub concretes : Form → List Concrete
+concretes K = [ concrete_of K.0, concrete_of K.1, concrete_of K.2 ]
+
+abbrev marked_form : Form → Name
+marked_form K = field_names [ K.0, fixed K.1, K.2 ]
+
+abbrev form_in : (parameters : Name) → Form
+form_in a = (name_at a 0, only_fixed (name_at a 1), name_at a 2)
+
+abbrev pub AreBelow : (J O : Name) → Form → Type (𝓁 + 1)
+AreBelow J O K = Subtype J K.0 × Subtype O K.2
+
+abbrev pub wide_arguments : (Self : Concrete) (K : Form) → Name
+wide_arguments Self K = args (fixed (field_names [ datum (a_witness Self) ])) (marked_form K)
+
+for_dyns {ℓ} : (Law : Name → Type ℓ) (Self : Concrete) (K : Form)
+    → ((J O : Name) → AreBelow J O K → Law (wide_arguments Self (J, K.1, O)))
+    → (b : Name) → Subtype b (wide_arguments Self K)
+    → Law b
+for_dyns _ _ _ each _
+      (sub_args sub_fixed (sub_args below (sub_args sub_fixed (sub_args outer sub_nothing)))) =
+    each _ _ (below, outer)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop-by_hand :
-      goals.sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop
-  sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop-by_hand G B x uses met _ =
-      let all_uses = goals.sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop-uses in
-      let used = use_among G B.callees all_uses uses in
-      let fact = fact_among G B.callees all_uses uses in
-      let K = known_by G B.callees all_uses uses in
-      let observers =
-        as_observers (used contracts.sync-arc-object-counts-Observer-ownership refl) in
-      let instance atomics = atomics_of (fact (of_the_host 1 SupportsAtomicPointers) refl) in
-      let D : Form = (x.D.name, x.C.name, x.O.name) in
-      let free = alloc_contracts.alloc-deallocate_bytes-contract in
-      implementing_listed src.sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop (concretes D)
-        contracts.sync-arc-object-counts-impl-Drop-for-Observer-D-C-O-drop-contract none B x K refl
-        refl
-        λ permitted g τ t lasts suits. do
-          let instance calm = entered B t suits
-          let Self = concrete_of (ObserverDyn D)
-          let self = nth_pointer g.0.values 0
-          let fields = known_variant {types = [ reference, reference ]} K Self 0 refl
-          naming_pointer 0 refl as_raw
-          have [ "pre", "alive" ] [ "self", "clauses", "caller's" ]
-              (mono (mono (first _) itself) itself ⨾ assoc _ _ _)
-          v ← obtain "self" (unpinned _ _ _ _ observers.defines λ _. refl)
-          have [ "self" ] [ "words", "object" ] itself
-          in_place ← learn [ "words" ] (points_place _ _ _ _)
-          w ← obtain "object" (wide_out observers Self (left_of g.0.models) D v)
-          let p = w.address
-          have [ "words" ] [ "inner", "table", "rest" ] (
-              along (points Self whole self) (sym w.are)
-              ⨾ points_fields whole self fields (ptr p, (w.table, tt)))
-          addressing refl in_place
-          loading _ _ "inner" refl itself
-          loading _ _ "table" refl itself
-          have [ "inner", "table", "rest" ] [ "self" ]
-              (fields_points whole self fields (ptr p, (w.table, tt)) ⨾ points_room _ _ _)
-          (T, (tag, it)) ← obtain₁ "object" itself
-          let c = concrete_of T
-          have [ "object" ] [ "table", "object" ] (mono itself (for_each λ _. itself))
-          let (small, in_space, _) = block_bounds it
-          (_, s, i) ← obtain "object" itself
-          have [ "object" ] [ "count", "alive", "ticket" ]
-              (mono (first _ ⨾ second _) (mono (as_token s (halved_times (suc i))) itself))
-          _ ← sizing refl
-          converting refl as_raw refl
-          assigning refl
-          computing refl (usize_result (p.address + count_size) (omega only (small, in_space)))
-          assigning refl
-          past_copies refl
-          rewriting_latest refl (ap ptr it.observers)
-          computing refl every_bit
-          let all = room c (value_in c p) ∗ last_observer c p s
-          _ ←
-              on_count (observers_cargo c p s) (observer_token s i) (if_found 1 all emp) "count"
-                [ "ticket" ] "last" refl word_decrement refl ⊑_refl itself
-                λ old new _. removes_observer c p s i old new
-          have [ "caller's" ] [ "alive" ] itself
-          count ← obtain "last" itself
-          rewriting_latest refl (sym count.1)
-          assigning refl
-          _ ← branching refl (λ was_one. do
-            have [ "last" ] [ "last" ]
-                (along {x = eqb count.0 1} {y = true} (λ b. cond b all emp) (grind only was_one))
-            have [ "last" ] [ "value", "last" ] itself
-            update [ "last" ] [ "owners", "observers", "rest", "block" ] (inherits_shell c p s)
-            have [ "owners", "observers", "value", "rest" ] [ "room" ]
-                (rooms_room p it.fields ⨾ room_raw _ _)
-            (V, found) ← obtain₁ "table" itself
-            have [ "table" ] [ "table", "tail" ] (mono itself (for_each λ _. for_each λ _. itself))
-            ends ← learn [ "tail" ] (for_each λ z. forget ⨾ give z)
-            let hidden : Found = record { table = w.table; type = concrete_of V; is = found }
-            let size = rounded (value_offset c + type_size c) count_size
-            let align = rounded (type_align c) count_size
-            let is_modest = (block_bounds it).2
-            _ ←
-                invoking τ t
-                  (the_row G B core_contracts.object-tail-align_from-contract
-                    core_contracts.object-tail-align_from-rows (record { C = x.C })
-                    (used
-                      (calls_rows lower_rank core_contracts.object-tail-align_from-contract
-                        core_contracts.object-tail-align_from-rows)
-                      refl)
-                    (tt, tt) (row_for_index tt))
-                  (hidden, c, λ has. (ends it.is_place.valid_target (value_layout it) has).0) []
-                  "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-            is_known ← obtain "known" itself
-            rewriting_latest refl is_known
-            _ ← sizing refl
-            _ ← sizing refl
-            computing refl (usize_result (2 * count_size) small.1)
-            past_copies refl
-            computing refl
-                (usize_difference (2 * count_size) 1 (omega only small) (omega only small))
-            computing refl (usize_result (type_align c + ((2 * count_size) - 1)) (omega only small))
-            computing refl (
-                usize_quotient (type_align c + ((2 * count_size) - 1)) (2 * count_size)
-                  (omega only small) (omega only small))
-            computing refl (usize_result (rounded (type_align c) (2 * count_size)) omega)
-            past_copies refl
-            _ ←
-                invoking τ t
-                  (the_row G B core_contracts.object-tail-size_from-contract
-                    core_contracts.object-tail-size_from-rows
-                    (record { C = x.C; O = x.O })
-                    (used
-                      (calls_rows lower_rank core_contracts.object-tail-size_from-contract
-                        core_contracts.object-tail-size_from-rows)
-                      refl)
-                    (tt, tt) (row_for_index tt))
-                  (hidden, c, it.is_place.valid_target, value_layout it, ends) [] "known" refl
-                  ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-            is_known ← obtain "known" itself
-            rewriting_latest refl is_known
-            computing refl (usize_result (value_offset c + type_size c) (omega only small))
-            computing refl (usize_difference count_size 1 (omega only small) (omega only small))
-            computing refl
-                (usize_result (value_offset c + type_size c + (count_size - 1)) (omega only small))
-            computing refl (
-                usize_quotient (value_offset c + type_size c + (count_size - 1)) count_size
-                  (omega only small) (omega only small))
-            computing refl (usize_result (rounded (value_offset c + type_size c) count_size) omega)
-            past_copies refl
-            computing refl (usize_difference count_size 1 (omega only small) (omega only small))
-            computing refl (usize_result (type_align c + (count_size - 1)) (omega only small))
-            computing refl (
-                usize_quotient (type_align c + (count_size - 1)) count_size (omega only small)
-                  (omega only small))
-            computing refl (usize_result (rounded (type_align c) count_size) omega)
-            past_copies refl
-            converting refl as_raw refl
-            _ ←
-                invoking τ t
-                  (the_callee G B free (record {}) (used (calls_function free) refl)
-                    (finding G B met))
-                  (scalars [ ptr p, a_usize size, a_usize align ]) [ "room", "block" ] "_" refl
-                  ⊑_static (passed_on B t _ suits) (calls_down B 1)
-                  (along (λ (n : ℕ × ℕ). raw_bytes p n.0 ∗ mean (block p n.0 n.1))
-                      (λ j. (sym it.size j, sym it.align j))
-                    ⨾ only_starred
-                        (and_scalar G _ (ptr p)
-                          (and_scalar G _ (a_usize size) (and_scalar G _ (a_usize align) itself)))
-                        λ _. asking_listed B.wanted permitted refl tt)
-            returning refl
-            leaving [ "self" ] refl (
-                choosing _ nil (
-                  alone
-                  ⨾ mono itself (scalar_owned G _ Value.unit)
-                  ⨾ with_clause λ _. tt)))
-          returning refl
-          leaving [ "self" ] refl (
-              choosing _ nil (
-                alone
-                ⨾ mono itself (scalar_owned G _ Value.unit)
-                ⨾ with_clause λ _. tt))
+  pub cell_table_twice : (U : Name) (K : Form) (tag : Model) (table : Value)
+      → let it = mean (fcell_table U K tag table) in it ⊢ it ∗ it
+  cell_table_twice U K tag table = some_twice₁ λ z.
+      both_twice (table_twice z.0 K.0 tag table)
+        (some_twice λ _. some_twice λ _. tail_twice U z.0 K.1 K.2)
 
-  pub sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop-by_hand :
-      goals.sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop
-  sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop-by_hand G B x uses met _ =
-      let all_uses = goals.sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop-uses in
-      let used = use_among G B.callees all_uses uses in
-      let fact = fact_among G B.callees all_uses uses in
-      let K = known_by G B.callees all_uses uses in
-      let instance atomics = atomics_of (fact (of_the_host 1 SupportsAtomicPointers) refl) in
-      let arcs = as_owners (used contracts.sync-arc-object-counts-Owner-ownership refl) in
-      let observers =
-        as_observers (used contracts.sync-arc-object-counts-Observer-ownership refl) in
-      let drop_id : ℕ = _ in
-      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
-      let D : Form = ((droppable_dyn x.D-dyn drop_id its_drop).name, x.C.name, x.O.name) in
-      let release = private_contracts.sync-arc-object-counts-release-contract in
-      implementing_plain src.sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop (concretes D)
-        contracts.sync-arc-object-counts-impl-Drop-for-Owner-D-C-O-drop-contract none B x K refl
-        refl
-        λ no_limit g τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let Self = concrete_of (OwnerDyn D)
-          let self = nth_pointer g.0.values 0
-          let fields = known_variant {types = [ reference, reference ]} K Self 0 refl
-          naming_pointer 0 refl as_raw
-          have [ "pre", "alive" ] [ "self", "clauses", "caller's" ]
-              (mono (mono (first _) itself) itself ⨾ assoc _ _ _)
-          v ← obtain "self" (unpinned _ _ _ _ arcs.defines λ _. refl)
-          have [ "self" ] [ "words", "object" ] itself
-          in_place ← learn [ "words" ] (points_place _ _ _ _)
-          w ← obtain "object" (wide_out arcs Self (left_of g.0.models) D v)
-          let p = w.address
-          have [ "words" ] [ "inner", "table", "rest" ] (
-              along (points Self whole self) (sym w.are)
-              ⨾ points_fields whole self fields (ptr p, (w.table, tt)))
-          addressing refl in_place
-          loading _ _ "inner" refl itself
-          loading _ _ "table" refl itself
-          have [ "inner", "table", "rest" ] [ "self" ]
-              (fields_points whole self fields (ptr p, (w.table, tt)) ⨾ points_room _ _ _)
-          (T, (tag, it)) ← obtain₁ "object" itself
-          let c = concrete_of T
-          have [ "object" ] [ "table", "object" ] (mono itself (for_each λ _. itself))
-          let (small, in_space, _) = block_bounds it
-          (m, _) ← obtain "object" itself
-          update [ "object" ] [ "object" ] (as_shared c T m p emp)
-          s ← obtain "object" itself
-          have [ "object" ] [ "handle", "count", "piece" ] (
-              mono (handle_twice c T m p s ⨾ mono itself (first _ ⨾ first _)) itself
-              ⨾ assoc _ _ _)
-          (U, _) ← obtain₁ "count" itself
-          _ ← obtain "count" itself
-          i ← obtain "piece" itself
-          have [ "count" ] [ "below", "count" ] itself
-          have [ "piece" ] [ "alive", "part" ] (piece_apart c U m p s i)
-          converting refl as_raw refl
-          computing refl every_bit
-          let all = last_owner c U m p s
-          let C = owners_cargo c U m p s
-          have [ "count" ] [ "count" ]
-              (along (λ a. mean (fcount_for (life s.block) a C)) (sym it.owners))
-          _ ←
-              on_count C (owner_token s i) (if_found 1 all emp) "count" [ "part" ] "last" refl
-                word_decrement refl ⊑_refl itself λ old new _. removes_owner c U m p s i old new
-          have [ "caller's" ] [ "alive" ] itself
-          count ← obtain "last" itself
-          rewriting_latest refl (sym count.1)
-          assigning refl
-          _ ← branching refl (λ was_one. do
-            have [ "last" ] [ "last" ]
-                (along {x = eqb count.0 1} {y = true} (λ b. cond b all emp) (grind only was_one))
-            have [ "last" ] [ "token", "atom", "lender", "permit" ] itself
-            update [ "below", "atom", "lender" ] [ "value" ] (inherits_value c U m p s T)
-            have [ "table" ] [ "kept", "table" ] (cell_table_twice T D tag w.table)
-            (V, found) ← obtain₁ "table" itself
-            have [ "table" ] [ "table", "tail" ] (mono itself (for_each λ _. for_each λ _. itself))
-            ends ← learn [ "tail" ] (for_each λ z. forget ⨾ give z)
-            let hidden : Found = record { table = w.table; type = concrete_of V; is = found }
-            let drop : Method = record { part = 1; trait = drop_id; index = 0; contract = its_drop }
-            update [ "table", "alive" ] [ "methods", "alive" ] (
-                hiding_table_out x.D-dyn.hiding (used has_dyns refl) x.D-dyn.listed x.D-dyn.calling
-                  (drop ∷ x.D-dyn.other_methods) V tag w.table τ)
-            (found, methods) ← obtain₁ "methods" itself
-            asked ← learn [ "clauses" ] (observed_possible _)
-            let floor = at_height B B.witnesses.during B.witnesses.level 0
-            let glue =
-                found_row methods.0.finds B.wanted floor
-                  (below_trans (fact_of met.0.satisfied) (to_height B B.witnesses.during 0 ⊑_refl))
-                  λ e. (asked.1.1 e).lower.0
-            _ ← sizing refl
-            computing refl (usize_result (2 * count_size) small.1)
-            _ ←
-                invoking τ t
-                  (the_row G B core_contracts.object-tail-align_from-contract
-                    core_contracts.object-tail-align_from-rows (record { C = x.C })
-                    (used
-                      (calls_rows lower_rank core_contracts.object-tail-align_from-contract
-                        core_contracts.object-tail-align_from-rows)
-                      refl)
-                    (tt, tt) (row_for_index tt))
-                  (hidden, c, λ has. (ends it.is_place.valid_target (value_layout it) has).0) []
-                  "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-            is_known ← obtain "known" itself
-            rewriting_latest refl is_known
-            computing refl
-                (usize_difference (2 * count_size) 1 (omega only small) (omega only small))
-            computing refl (usize_result (type_align c + ((2 * count_size) - 1)) (omega only small))
-            computing refl (
-                usize_quotient (type_align c + ((2 * count_size) - 1)) (2 * count_size)
-                  (omega only small) (omega only small))
-            computing refl (usize_result (rounded (type_align c) (2 * count_size)) omega)
-            past_copies refl
-            converting refl as_raw refl
-            assigning refl
-            computing refl
-                (usize_result (p.address + value_offset c) (omega only (small, in_space)))
-            assigning refl
-            past_copies refl
-            rewriting_latest refl (ap ptr it.value)
-            converting refl (λ _. place_non_null (field_place it.is_place it.fields 2 refl)) refl
-            _ ←
-                invoking τ t
-                  (the_row G B core_contracts.object-tail-value_from-contract
-                    core_contracts.object-tail-value_from-rows
-                    (record { C = x.C; O = x.O })
-                    (used
-                      (calls_rows lower_rank core_contracts.object-tail-value_from-contract
-                        core_contracts.object-tail-value_from-rows)
-                      refl)
-                    (tt, tt) (row_for_index tt))
-                  (hidden, value_in c p, c, field_place it.is_place it.fields 2 refl, ends) []
-                  "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-            is_known ← obtain "known" itself
-            rewriting_latest refl is_known.0
-            let value =
-                offset_by (value_in c p)
-                  (tail_offset (concrete_of D.1) (concrete_of D.2) (concrete_of V))
-            with_laws [ "tail" ] [ "tail" ] (tail_opens T V D.1 D.2)
-            opens ← obtain₁ "tail" itself
-            update [ "value" ] [ "value" ] (opens (m, value_in c p, is_known.1))
-            inner ← obtain "value" itself
-            have [ "value" ] [ "value", "shell" ] itself
-            let Ready =
-                (clauses_at ((callable_in (prototype_name its_drop) tag).stated (λ _. [], tt))
-                    B.wanted floor).Requires
-                  (pair inner nil)
-            have [ "clauses" ] [ "clauses" ] (
-                observed_mono {Q = Ready} λ π h. (tt, λ e. (h.1 e).lower.1 (π, pair tag inner),
-                  covering _ B.wanted
-                    λ why. h.2 panic (record { lower = ((π, pair tag inner), why) }),
-                  tt))
-            _ ←
-                invoking_hidden τ t refl found.is_table
-                  (by_part {w = found.witness} {inner = methods.0.witness} {part = 1}
-                    methods.0.is_part glue.found)
-                  glue.declared (passing_in [] [ inner ] [ ptr value ]) [ "value", "clauses" ]
-                  "dropped" refl (⊑_meet ⊑_static (⊑_trans lasts (meet_right _ B.witnesses.during)))
-                  (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 0)
-                  (mono (on_left _ ⨾ alone) itself)
-            _ ← obtain "dropped" itself
-            have [ "shell", "dropped" ] [ "value" ] (mono itself (first _ ⨾ first _) ⨾ applied _)
-            assigning refl
-            let Observer = concrete_of (ObserverDyn D)
-            _ ←
-                invoking τ t
-                  (the_callee G B release
-                    (record {
-                      D = droppable_dyn x.D-dyn drop_id its_drop;
-                      C = x.C;
-                      O = x.O;
-                    })
-                    (used (calls_function release) refl) (finding G B met.1.1))
-                  (passing_in [] [ nil ] [ wide_pointer Observer p w.table ])
-                  [ "kept", "handle", "token", "value", "permit" ] "_" refl ⊑_static
-                  (passed_on B t _ suits) (calls_down B 1)
-                  (choosing₁ _ (T, (tag, it))
-                      (mono itself (
-                        choosing _ (m, s, 0)
-                          (mono itself
-                            (mono (from_token s (half whole)) (give refl ⨾ on_right _)))))
-                    ⨾ wide_of observers Observer nil D p w.table
-                    ⨾ alone
-                    ⨾ with_plain λ _. asking_only B.wanted tt)
-            returning refl
-            leaving [ "self" ] refl (
-                choosing _ nil (
-                  alone
-                  ⨾ mono itself (scalar_owned G _ Value.unit)
-                  ⨾ with_clause λ _. tt)))
-          returning refl
-          leaving [ "self" ] refl (
-              choosing _ nil (
-                alone
-                ⨾ mono itself (scalar_owned G _ Value.unit)
-                ⨾ with_clause λ _. tt))
+  pub with_marks : (U : Name) (K : Form) (tag : Model) (table : Value) (P : Assertion)
+      → let it = mean (fcell_table U K tag table) in
+        it ∗ P ⊢ it ∗ given (HasListed (args K.1 K.2) U) P
+  with_marks U K tag table P = by do
+    from [ "table", "rest" ]
+    free ← learn [ "table" ] (for_each₁ λ _. second _ ⨾ for_each λ _. for_each λ z. forget ⨾ give z)
+    exact [ "table", "rest" ] (mono itself (give free))
+
+  still_free : {J K : Name} (T : Name) → Subtype J K → HasListed J T → HasListed K T
+  still_free {J} {K} T below =
+      subst (λ like. IsAsFree like (S.mark T)) (S.marked.by_subtype J K below)
+
+  cell_table_weaker : {J O : Name} (U : Name) (K : Form) (tag : Model) (table : Value)
+      → AreBelow J O K
+      → mean (fcell_table U (J, K.1, O) tag table) ⊢ mean (fcell_table U K tag table)
+  cell_table_weaker U K tag table below = for_each₁ λ y. choosing₁ _ y (
+      mono (table_weaker y.0 tag table below.0) (
+        for_each λ listed. for_each λ free.
+          along (λ o. mean (ftail U y.0 K.1 (item o 0 nothing))) (same_concrete below.1)
+          ⨾ give (still_free U (sub_args (sub_refl K.1) below.1) free)
+          ⨾ give (still_free y.0 below.0 listed)))
+
+  abbrev pub hidden_in : (K : Form) → Holding → (object : Model) → Pointer → (table : Value) → Assertion
+  hidden_in K has object p table = mean (fhidden K has object p table)
+
+  pub hidden_map :
+      {J O : Name} {object : Model} (has other : Holding) (F : Assertion) (p : Pointer) (table : Value)
+      (K : Form)
+      → AreBelow J O K
+      → ((shown : Shown) (T : Name) → F ∗ mean (has shown T p) ⊢ mean (other shown T p))
+      → F ∗ hidden_in (J, K.1, O) has object p table ⊢ hidden_in K other object p table
+  hidden_map {object} has other F p table K below each = by do
+    from [ "frame", "object" ]
+    z ← obtain₁ "object" itself
+    have [ "object" ] [ "table", "block" ] (mono itself (for_each λ _. itself))
+    exact [ "table", "frame", "block" ] (
+        choosing₁ _ z (
+          mono (cell_table_weaker z.0 K z.1.0 table below) (each (object, z.1.0) z.0)
+          ⨾ with_marks z.0 K z.1.0 table _))
+
+  pub record WideLaws (owned : Holding) (lent : Lifetime → Holding) : Type (𝓁 + 2) where
+    pub ownable : (shown : Shown) (T : Name) (p : Pointer)
+        → mean (owned shown T p) ⊢ defining (owned shown T p)
+    pub begins : (ϝ β : Lifetime) (shown : Shown) (T : Name) (p : Pointer)
+        → Converts ϝ β (owned shown T p) (lent β shown T p)
+    pub twice : (β : Lifetime) (shown : Shown) (T : Name) (p : Pointer)
+        → mean (lent β shown T p) ⊢ mean (lent β shown T p) ∗ mean (lent β shown T p)
+    pub shortens : (κ β : Lifetime) (shown : Shown) (T : Name) (p : Pointer)
+        → included κ β ∗ mean (lent β shown T p) ⊢ mean (lent κ shown T p)
+
+  pub owner_laws : ⦃A : HasAtomicWords⦄ → WideLaws an_owner a_lent_owner
+  owner_laws = record {
+    ownable = λ _ _ _. for_each λ m. choosing _ m (
+        either
+          (mono itself (mono itself (mono itself (mono itself (block_defining _ _ _)))) ⨾ on_left _)
+          (on_right _));
+    begins = λ _ β shown T p G σ lasts _. by do
+      begin [ "borrow", "alive" ]
+      update [ "borrow", "alive" ] [ "opened", "arc" ] (borrow_open G σ (an_owner shown T p) lasts)
+      (m, is) ← obtain "arc" itself
+      update [ "arc" ] [ "arc" ] (as_shared (concrete_of T) T m p G)
+      s ← obtain "arc" itself
+      have [ "arc" ] [ "handle", "mine", "piece" ]
+          (mono (handle_twice (concrete_of T) T m p s) itself ⨾ assoc _ _ _)
+      i ← obtain "piece" itself
+      let r = halved_times (suc i)
+      have [ "piece" ] [ "atom", "key" ] itself
+      update [ "opened", "atom", "key", "handle" ] [ "atom", "_", "alive" ] (
+          lend_one _ _ _ (an_owner shown T p) (fowning s r) (⊑_refl {α = β}) (
+            assoc' _ _ _
+            ⨾ comm _ _
+            ⨾ choosing _ (m, is) (choosing _ s (mono itself (choosing _ i itself)) ⨾ on_right _)))
+      update [ "atom", "alive" ] [ "outer", "inner", "alive" ] (borrow_split G σ _ _ lasts)
+      update [ "outer", "alive" ] [ "outer", "alive" ] (outlasts β s.block (half r) G σ lasts)
+      update [ "inner", "alive" ] [ "inner", "alive" ] (outlasts β s.value r G σ lasts)
+      have [ "mine", "outer", "inner" ] [ "all" ] itself
+      finish [ "all", "alive" ] (mono (choosing _ ((m, is), s) itself) itself);
+    twice = λ _ _ T p. some_twice λ ((m, _), s).
+        both_twice (handle_twice (concrete_of T) T m p s)
+          (both_twice (included_twice _ _) (included_twice _ _));
+    shortens = λ _ _ _ _ _.
+        comm _ _
+        ⨾ for_each_beside _ _ λ y.
+          comm _ _
+          ⨾ choosing _ y (
+              both_included _ _ _ _ (second _)
+                (both_included _ _ _ _ (included_trans _ _ _) (included_trans _ _ _)));
+  }
+
+  pub observer_laws : WideLaws an_observer a_view
+  observer_laws = record {
+    ownable = λ _ _ _. itself;
+    begins = λ _ β shown T p G σ lasts _. by do
+      begin [ "borrow", "alive" ]
+      update [ "borrow", "alive" ] [ "opened", "all" ] (borrow_open G σ (an_observer shown T p) lasts)
+      (m, s, i) ← obtain "all" itself
+      have [ "all" ] [ "handle", "mine", "atom", "ticket" ]
+          (mono (handle_twice (concrete_of T) T m p s) itself ⨾ assoc _ _ _)
+      update [ "opened", "atom", "ticket", "handle" ] [ "atom", "_", "alive" ] (
+          lend_one _ _ _ (an_observer shown T p) (flasts s.block (halved_times (suc i))) (⊑_refl {α = β})
+            (assoc' _ _ _ ⨾ comm _ _ ⨾ choosing _ (m, s, i) itself))
+      update [ "atom", "alive" ] [ "included", "alive" ]
+          (outlasts β s.block (halved_times (suc i)) G σ lasts)
+      have [ "mine", "included" ] [ "all" ] itself
+      finish [ "all", "alive" ] (mono (choosing _ (m, s) itself) itself);
+    twice = λ _ _ T p.
+        some_twice
+          λ (m, s). both_twice (handle_twice (concrete_of T) T m p s) (included_twice _ _);
+    shortens = λ _ _ _ _ _.
+        comm _ _
+        ⨾ for_each_beside _ _
+            λ y. comm _ _ ⨾ choosing _ y (both_included _ _ _ _ (second _) (included_trans _ _ _));
+  }
+
+  abbrev pub as_wide : Holding → (Lifetime → Holding) → (arguments : Name) → Definition
+  as_wide owned lent a = wide owned lent (fixed_in a).self (form_in (arg_1 a))
+
+  abbrev pub Wide : TypeHead → (Self : Concrete) (K : Form) → Name
+  Wide head Self K = item Self head.id (wide_arguments Self K)
+
+  pub record IsWide (head : TypeHead) (owned : Holding) (lent : Lifetime → Holding)
+      : Type (𝓁 + 2) where
+    pub defines : Defines head.id (as_wide owned lent)
+    pub laws : WideLaws owned lent
+
+  pub as_owners : ⦃A : HasAtomicWords⦄
+      → let head = types.sync-arc-object-counts-Owner-head in
+        Defines head.id (as_wide an_owner a_lent_owner) → IsWide head an_owner a_lent_owner
+  as_owners it = record { defines = it; laws = owner_laws }
+
+  pub as_observers :
+      let head = types.sync-arc-object-counts-Observer-head in
+      Defines head.id (as_wide an_observer a_view) → IsWide head an_observer a_view
+  as_observers it = record { defines = it; laws = observer_laws }
+
+  mod _ {head : TypeHead} {owned : Holding} {lent : Lifetime → Holding}
+      (it : IsWide head owned lent) (Self : Concrete) (m : Model) where
+    pub wide_in : (K : Form) (p : Pointer) (table : Value)
+        → hidden_in K owned m p table ⊢ own (Wide head Self K) m (wide_pointer Self p table)
+    wide_in K p table =
+        let v = wide_pointer Self p table in
+        let words : Words Self v = record { address = p; table = table; are = refl } in
+        choosing _ words (
+          for_each₁
+            λ z. choosing₁ _ z (mono itself (for_each λ has. it.laws.ownable _ z.0 p ⨾ give has)))
+        ⨾ same (defining ((wide owned lent Self K).owned m v))
+        ⨾ pack m v it.defines Self (wide_arguments Self K)
+
+    -- The table shows that the hidden type has the form's markers.
+    pub wide_of : (K : Form) (p : Pointer) (table : Value)
+        → mean (
+            fsome_name
+              (λ T. Model × IsBlock (concrete_of T) p)
+              λ (T, (tag, _)). fcell_table T K tag table ⋆ owned (m, tag) T p)
+          ⊢ own (Wide head Self K) m (wide_pointer Self p table)
+    wide_of K p table =
+        for_each₁ (λ z. choosing₁ _ z (with_marks z.0 K z.1.0 table _)) ⨾ wide_in K p table
+
+    pub wide_out : (K : Form) (v : Value)
+        → own (Wide head Self K) m v ⊢ mean ((wide owned lent Self K).owned m v)
+    wide_out K v = unpack Self m v it.defines (wide_arguments Self K) (
+        for_dyns
+          (λ b. mean ((as_wide owned lent b).owned m v) ⊢ mean ((wide owned lent Self K).owned m v))
+          Self K
+          λ _ _ below. for_each λ z.
+            choosing _ z
+              (add_emp ⨾ hidden_map owned owned emp z.address z.table K below λ _ _. second _))
+
+    wide_shares : (lower outer : Name) (K : Form) (ϝ κ β : Lifetime) (l : Pointer)
+        → AreBelow lower outer K
+        → let J : Form = (lower, K.1, outer) in
+          Shares
+            (Wide head Self J)
+            (wide owned lent Self J)
+            ϝ κ β m l
+            (mean ((wide owned lent Self K).lent κ m l))
+    wide_shares lower outer K ϝ κ β l below =
+        let J : Form = (lower, K.1, outer) in
+        record {
+          begins = λ r G σ live lasts. by do
+            let This = Wide head Self J
+            begin [ "borrow", "alive" ]
+            update [ "borrow", "alive" ] [ "all" ] (freeze_bytes G σ This r m l live)
+            v ← obtain "all" itself
+            _ ← obtain "all" itself
+            have [ "all" ] [ "words", "borrow", "alive" ] itself
+            update [ "borrow", "alive" ] [ "opened", "object" ]
+                (borrow_open G σ (fown This m v) live)
+            w ← obtain "object" (wide_out J v)
+            z ← obtain₁ "object" itself
+            have [ "object" ] [ "table", "block" ] (mono itself (for_each λ _. itself))
+            have [ "table" ] [ "table", "kept" ] (cell_table_twice z.0 J z.1.0 w.table)
+            update [ "opened", "block", "kept" ] [ "block", "_", "alive" ] (
+                lend_one G (mean (fcell_table z.0 J z.1.0 w.table)) σ (fown This m v)
+                  (owned (m, z.1.0) z.0 w.address) (⊑_refl {α = β})
+                  (comm _ _
+                    ⨾ choosing₁ _ z itself
+                    ⨾ wide_of J w.address w.table
+                    ⨾ along (own This m) w.are))
+            update [ "block", "alive" ] [ "block", "alive" ]
+                (it.laws.begins ϝ β _ z.0 w.address G σ live lasts)
+            have [ "words", "table", "block" ] [ "lent" ] (
+                choosing _ (w.address, w.table)
+                  (mono (along (readable Self β l) (sym w.are))
+                    (choosing₁ _ z (with_marks z.0 J z.1.0 w.table _)))
+                ⨾ same (mean ((wide owned lent Self J).lent β m l)))
+            finish [ "lent", "alive" ] itself;
+          begins_pinned = tt;
+          twice = some_twice λ (p, table). both_twice (fractured_twice _ _) (
+              some_twice₁ λ z.
+                both_twice (cell_table_twice z.0 J z.1.0 table)
+                  (some_twice λ _. it.laws.twice β _ z.0 p));
+          shortens =
+              comm _ _
+              ⨾ for_each_beside _ _ λ z.
+                comm _ _
+                ⨾ choosing _ z (
+                    both_included κ β _ _ (fractured_included κ β _) (
+                      hidden_map (lent β) (lent κ) (included κ β) z.0 z.1 K below
+                        λ shown T. it.laws.shortens κ β shown T z.0));
+        }
+
+    -- A `&` to one gives its two words to read, and what it lends of the block.
+    pub look_wide : ⦃B : HasBuiltins⦄ (K : Form) (κ : Lifetime) (τ : Token) (v : Value)
+        → τ.lifetime ⊑ κ
+        → own (Ref κ (Wide head Self K)) m v ∗ alive τ
+          ⇛ mean ((wide owned lent Self K).lent κ m (pointer_of v)) ∗ alive τ
+    look_wide K κ τ v lasts =
+        let l = pointer_of v in
+        let Q = mean ((wide owned lent Self K).lent κ m l) in
+        entailed (mono (ref_out κ (Wide head Self K) m v) itself)
+        ▸ look Self τ m l Q it.defines (wide_arguments Self K) lasts λ b β.
+          for_dyns (λ a. Shares (item Self head.id a) (as_wide owned lent a) τ.lifetime κ β m l Q)
+            Self K (λ J O. wide_shares J O K τ.lifetime κ β l) b
+
+-- ---- `Counts`
+
+abbrev pub as_hidden_counts : Declarations → (arguments : Name) → Definition
+as_hidden_counts D a =
+    let it = parameters_in types.sync-arc-object-counts-Counts-head a in
+    hidden_counts ⦃D = D⦄ (fixed_in a).self (it.type 1, it.type 2, it.type 3) (it.lifetime 0)
+
+abbrev pub view_arguments : (Self : Concrete) → Lifetime → Form → Name
+view_arguments Self κ K =
+    args (fixed (field_names [ datum (a_witness Self) ]))
+      (args (region κ) (marked_form K))
+
+pub for_views {ℓ} : (Law : Name → Type ℓ) (Self : Concrete) (κ : Lifetime) (K : Form)
+    → ((ρ : Lifetime) (J O : Name)
+        → κ ⊑ ρ
+        → AreBelow J O K
+        → Law (view_arguments Self ρ (J, K.1, O)))
+    → (b : Name) → Subtype b (view_arguments Self κ K)
+    → Law b
+for_views _ _ _ _ each _
+      (sub_args sub_fixed (
+        sub_args
+          (sub_region longer)
+          (sub_args below (sub_args sub_fixed (sub_args outer sub_nothing))))) =
+    each _ _ _ longer (below, outer)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄
+    (it : Defines types.sync-arc-object-counts-Counts-head.id (as_hidden_counts S.declarations))
+    (κ : Lifetime) (K : Form) (m : Model) where
+  pub hidden_counts_in : (p : Pointer) (table other : Value)
+      → hidden_in K (a_view κ) m p table
+        ⊢ own
+            (CountsDyn κ K)
+            m
+            (aggregate (concrete_of (CountsDyn κ K)) 0 (to_values [ ptr p, table, other ]))
+  hidden_counts_in p table other =
+      let Self = concrete_of (CountsDyn κ K) in
+      choosing _ (p, table, other, refl) itself
+      ⨾ pack m (aggregate Self 0 (to_values [ ptr p, table, other ])) it Self
+          (view_arguments Self κ K)
+
+  pub hidden_counts_out : (v : Value)
+      → own (CountsDyn κ K) m v ⊢ mean ((hidden_counts (concrete_of (CountsDyn κ K)) K κ).owned m v)
+  hidden_counts_out v =
+      let Self = concrete_of (CountsDyn κ K) in
+      unpack Self m v it (view_arguments Self κ K) (
+        for_views
+          (λ b.
+            mean ((as_hidden_counts S.declarations b).owned m v)
+            ⊢ mean ((hidden_counts Self K κ).owned m v))
+          Self κ K
+          λ ρ _ _ longer below. for_each λ z. choosing _ z (
+            add_emp
+            ⨾ mono (included_statically longer) itself
+            ⨾ hidden_map {object = m} (a_view ρ) (a_view κ) (included κ ρ) z.0 z.1 K below
+                λ shown T. observer_laws.shortens κ ρ shown T z.0))

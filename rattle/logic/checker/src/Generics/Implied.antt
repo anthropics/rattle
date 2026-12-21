@@ -1,151 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A method meets a bound if what the bound says of each `T: 'a` gives what the method assumes. The equations are `refl`.
-mod Implied {𝓁} where
-from Prim.Native.Nat use ℕ
+-- A known impl's method that is its trait's default body. Its contract names the default, and MIR
+-- finds that in the impl's table.
+mod Inherited {𝓁} where
+from Prim.Native.Nat use ℕ, ◌-◌
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Contracts {𝓁} use method_in
-from RattleChecker.Generics.GenericRules {𝓁} use IsAMethod, with_callable
-from RattleChecker.Generics.HigherRanked {𝓁} use met_if_found, stated_as
-from RattleContracts.Weakening {𝓁} use weakened
-from RattleDescriptions.Callable {𝓁} use AllOutlive, Callable, Regions, clauses_at
+from RattleChecker.Contracts {𝓁} use CalleeMeaning
+from RattleChecker.Meaning.Pointers {𝓁} use
+    IsCallableDuring, Named, as_called, looked_up, only_during
+from RattleDenotation.Expressions use method_of
+from RattleDescriptions.Callable {𝓁} use Regions
 from RattleDescriptions.Calls use Calling
-from RattleDescriptions.Function {𝓁} use Constraint
-from RattleDescriptions.Linking.Refinement {𝓁} use Assumed, Restating, consequence, has_consequence
+from RattleLanguage.Types use a_const
 from RattleLanguage.Value use Callee
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSpecs.Weakening {𝓁} use MayWeaken
-from RattleStatements.Goal {𝓁} use IsMet
-from RattleStatements.Proofs.Refinement {𝓁} use Finds, finds_method
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Name {𝓁} use sub_refl
-from RattleTyping.Givens {𝓁} use Givens, Shown, Uses, by_use, floor_at
-from RattleTyping.Relaxed {𝓁} use floor_in, met_inside, relaxed_as
-from native.List use drop, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl
-from std.Option use Option, none
-from std.Path use subst, ◌≡◌
+    Setting, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSep.Statements.Known use known_method, known_part
+from RattleSep.Statements.Symbolic use CallTarget, Resolves, by_impl, directly
+from RattleStatements.Proofs.Refinement {𝓁} use Finds
+from RattleTyping.Givens {𝓁} use Givens, known_items
+from native.List use drop, get_or, length
+from std.Option use none, some
+from std.Path use subst, sym, ◌≡◌
 
-abbrev pub Pairs : Type 0
-Pairs = List (Lifetime × Lifetime)
+-- The method has `own` generic arguments of its own, and the witness comes just before those.
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (G : Givens) (trait index own : ℕ) where
+  abbrev pub in_table : CallTarget → CallTarget
+  in_table (CallTarget.a_function f) =
+      let first = length f.generic_args - own in
+      CallTarget.a_method (get_or f.generic_args (first - 1) (a_const 0)) trait index
+        (drop first f.generic_args)
+  in_table other = other
 
-abbrev pub picked_by_call : Regions → ℕ × Unit {0} → Lifetime
-picked_by_call κ index = κ index.0
+  -- `refl` proves it.
+  abbrev pub IsInTable : CallTarget → Type 0
+  IsInTable (CallTarget.a_function f) =
+      let first = length f.generic_args - own in
+      method_of (known_part (known_items G)) (get_or f.generic_args (first - 1) (a_const 0)) trait
+        index (drop first f.generic_args)
+      ≡ some f
+  IsInTable _ = ⊥
 
-pub within_forever : {α κ : Lifetime} → [] ⊑ κ → α ⊑ κ
-within_forever = ⊑_trans ⊑_static
+  pub resolves_in_table : (target : CallTarget) (f : Callee)
+      → Resolves (known_items G) target f
+      → IsInTable target
+      → Resolves (known_items G) (in_table target) f
+  resolves_in_table _ _ directly found = by_impl found
+  resolves_in_table _ _ (by_impl _) never = absurd never
+  resolves_in_table _ _ (Resolves.by_witness _) never = absurd never
+  resolves_in_table _ _ (Resolves.by_part _ _) never = absurd never
+  resolves_in_table _ _ (Resolves.by_pointer _) never = absurd never
+  resolves_in_table _ _ (Resolves.by_c_pointer _) never = absurd never
 
--- It keeps its first bounds between lifetimes, and has these in place of the others.
-abbrev pub with_implied : (c : Callable) (kept : ℕ) → (c.Ghost → Pairs) → Callable
-with_implied c kept implied =
-    stated_as c λ (g : c.Ghost). record (c.stated g) {
-      outlives = take kept (c.stated g).outlives ++ implied g;
-    }
-
-pub after_the_same : (first one other : Pairs)
-    → (AllOutlive one → AllOutlive other)
-    → AllOutlive (first ++ one)
-    → AllOutlive (first ++ other)
-after_the_same [] _ _ gives h = gives h
-after_the_same (_ ∷ rest) one other gives h = (h.0, after_the_same rest one other gives h.1)
-
--- For an impl's generic method.
-abbrev pub as_written : {c : Callable} → Assumed c
-as_written {c} = record { pairs = λ g. (c.stated g).outlives; gives = λ _ h. h }
-
-abbrev pub Splits : Callable → (kept : ℕ) → Type 𝓁
-Splits c kept =
-    (g : c.Ghost) → let all = (c.stated g).outlives in take kept all ++ drop kept all ≡ all
-
-abbrev pub GivesTheRest : (c : Callable) (kept : ℕ) (given : c.Ghost → Pairs) → Type 𝓁
-GivesTheRest c kept given =
-    (g : c.Ghost) → AllOutlive (given g) → AllOutlive (drop kept (c.stated g).outlives)
-
-abbrev pub as_implied : {c : Callable} (kept : ℕ) (given : c.Ghost → Pairs)
-    → Splits c kept
-    → GivesTheRest c kept given
-    → Assumed c
-as_implied {c} kept given splits gives = record {
-  pairs = λ g. take kept (c.stated g).outlives ++ given g;
-  gives = λ g h.
-      let all = (c.stated g).outlives in
-      subst AllOutlive (splits g)
-        (after_the_same (take kept all) (given g) (drop kept all) (gives g) h);
-}
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  finds_implied :
-      {lookup : Option Callee} (it : Calling) (c : Callable) (kept : ℕ)
-      (own given : c.Ghost → Pairs)
-      → MayWeaken consequence
-      → ((g : c.Ghost) → AllOutlive (given g) → AllOutlive (own g))
-      → Finds lookup it (with_implied c kept own)
-      → Finds lookup it (with_implied c kept given)
-  finds_implied it c kept own given may gives code = record {
-    rows = λ i.
-        let strong = λ (g : c.Ghost). clauses_at ((with_implied c kept own).stated g) i.0 i.1 in
-        let weak = λ (g : c.Ghost). clauses_at ((with_implied c kept given).stated g) i.0 i.1 in
-        let x : Restating = record {
-          starred = none;
-          receiver = c.receiver;
-          parameters = c.parameters;
-          result = c.result;
-          Index = Unit {0};
-          Strong = λ _. c.Ghost;
-          strong = λ _. strong;
-          Weak = c.Ghost;
-          which = λ _. tt;
-          pick = λ g. g;
-          demands = λ g. record {
-            parameters = (weak g).parameters;
-            result = (weak g).result;
-            during = (weak g).during;
-            takes = sub_refl _;
-            gives = sub_refl _;
-            lasts = ⊑_refl;
-          };
-          Requires = λ g. (weak g).Requires;
-          Ensures = λ g. (weak g).Ensures;
-          follows = λ g _ _ h. ((h.0, h.1, h.2,
-                after_the_same (take kept (c.stated g).outlives) (given g) (own g) (gives g) h.3),
-              λ _ ensured. ensured);
-        } in
-        let row = code.rows i in
+  -- The first equation is `refl` too.
+  abbrev pub callee_in_table : (it : CalleeMeaning G)
+      → none ≡ it.pointer_use
+      → ((κ : Regions) → IsInTable (it.target κ))
+      → CalleeMeaning G
+  callee_in_table it is_a_call found = record {
+    callable = it.callable;
+    ghost = it.ghost;
+    positions = it.positions;
+    target = λ κ. in_table (it.target κ);
+    Smaller = it.Smaller;
+    witness_bounds = it.witness_bounds;
+    fixed = it.fixed;
+    dangling = it.dangling;
+    pointer_use = none;
+    pointer_rule = λ _ e. absurd (cc only e);
+    reach = λ κ α lasts outlive _.
+        let direct = it.reach κ α lasts outlive is_a_call in
         record {
-          callee = row.callee;
-          found = row.found;
-          declared = weakened may (inl x) λ _. row.declared;
+          callee = direct.callee;
+          resolves = resolves_in_table (it.target κ) direct.callee direct.resolves (found κ);
+          height = direct.height;
+          HasTriple = direct.HasTriple;
+          IsTotal = direct.IsTotal;
+          declared = direct.declared;
+          suffices = direct.suffices;
         };
   }
 
-  mod _ {G : Givens} {α : Lifetime} {c : Constraint} (kept : ℕ)
-      (own : (method_in c).3.Ghost → Pairs) (weakens : Uses G has_consequence)
-      (is_method : IsAMethod c)
-      (is_like : let weak = (method_in c).3 in
-        with_implied weak kept (λ g. drop kept (weak.stated g).outlives) ≡ weak)
-      (gives : (g : (method_in c).3.Ghost)
-        → AllOutlive (drop kept ((method_in c).3.stated g).outlives)
-        → AllOutlive (own g))
-      (shown : Shown G α
-        [ relaxed_as c (with_callable c (with_implied (method_in c).3 kept own)) ]) where
-    pub met_by_implied : IsMet G.basics G.budget.wanted.is_total (floor_at G α shown.height) c
-    met_by_implied =
-        let is_total = G.budget.wanted.is_total in
-        let weak = (method_in c).3 in
-        let floor = floor_at G α shown.height in
-        let it : Calling = record { is_total = is_total; floor = floor_in c floor } in
-        let code = finds_method (
-          met_inside G.basics is_total c (with_callable c (with_implied weak kept own)) floor
-            shown.met.0) in
-        met_if_found G.basics is_total floor c is_method (
-          subst (Finds _ it) is_like (
-            finds_implied it weak kept own (λ g. drop kept (weak.stated g).outlives)
-              (by_use G has_consequence weakens) gives code))
+  abbrev pub named_in_table : Named → Named
+  named_in_table it = (in_table it.0, it.1)
 
-    abbrev pub by_implied : Shown G α [ c ]
-    by_implied = record { height = shown.height; met = (met_by_implied, tt) }
+  same_lookup :
+      (target : CallTarget) → IsInTable target → looked_up (in_table target) ≡ looked_up target
+  same_lookup (CallTarget.a_function f) found =
+      let first = length f.generic_args - own in
+      known_method (known_items G) (get_or f.generic_args (first - 1) (a_const 0)) trait index
+        (drop first f.generic_args) f found
+  same_lookup _ never = absurd never
+
+  pub pointee_in_table : (how : Calling) (β : Lifetime) (it : Named)
+      → IsInTable it.0
+      → IsCallableDuring how β it
+      → IsCallableDuring how β (named_in_table it)
+  pointee_in_table how β it found callable = (callable.0,
+      subst (λ lookup. Finds lookup (only_during how β) (as_called how callable.0 it.1))
+        (sym (same_lookup it.0 found)) callable.1)

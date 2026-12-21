@@ -1,115 +1,157 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2018 Michael Jendrusch. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Michael Jendrusch, Kim Morrison, Bhavik Mehta, Jakob von Raumer
 -- Modified by Anthropic, 2026-12-13
 --
--- # A Cartesian closed category with zero object is trivial
---
--- A Cartesian closed category with zero object is trivial: it is equivalent to the category with
--- one object and one morphism.
---
--- ## References
---
--- * https://mathoverflow.net/a/136480
+-- # Lemmas which are consequences of monoidal coherence
 
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    HasInitial, initial-hom_ext, unique_from_initial, ⊥_
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-has_initial, HasZeroObject-unique_to, HasZeroObject-zero', 𝟘ᶜ
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
-from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
-    CartesianMonoidalCategory, CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
-    SemiCartesianMonoidalCategory-to_monoidal_category
-use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.SemiCartesianMonoidalCategory
-from mathlib.CategoryTheory.Monoidal.Category use ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᵢ◌, ◌⊗ᶜ⟨◌⟩◌
-from mathlib.CategoryTheory.Monoidal.Closed.Basic use
-    MonoidalClosed, MonoidalClosed-closed, ihom, ihom-adjunction
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.PUnit.Functor
-use mathlib.Core.Core.Subsingleton
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-encodes, PUnit, in_eq, of_true, refl, Π_encodes, ∃_encodes, ≡_encodes, 𝟘, ◌≐◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Equiv-has_trans, PUnit-coded, Trans-trans, Unique, Unique-inhabited, Unique-subsingleton,
-    default, eq_iff_true_of_Subsingletonᵖ
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Monoidal.Category use
+    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌,
+    ◌▷ᵢ◌
+from mathlib.Prelude.Base use Coded, ap, refl, sym, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete, Discrete-coded, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, discrete_category, 𝟭, ⌜◌⌝ₛ, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-mod Iso where
-  pub from mathlib.CategoryTheory.HomCongr.Iso use hom_congr
-  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm
+    Category, Category-to_category_struct, CategoryStruct-comp, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Monoidal.PureCoherence.Monoidal
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+pub mod MonoidalCategory where
+  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
+      id-tensor_hom, left_unitor-inv-whisker_right, left_unitor-whisker_right,
+      pentagon_hom-inv-inv-inv-hom, pentagon_inv-hom-hom-hom-inv, pentagon_inv-inv-hom-hom-inv,
+      tensor_hom-id, whisker_left-right_unitor-inv
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃cmC : CartesianMonoidalCategory 𝒞⦄ where
-  -- If a Cartesian closed category has an initial object which is isomorphic to the terminal
-  -- object, then each homset has exactly one element.
-  abbrev pub unique_homset_of_initial_iso_unit :
-      ⦃mcC : MonoidalClosed 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄ (i : ⊥_ 𝒞 ≅⟨ 𝒞 ⟩ 𝟙ᵗ ⌜ 𝒞 ⌝ᵐ) (X Y : C)
-      → Unique (X ⟶⟨ 𝒞 ⟩ Y)
-  unique_homset_of_initial_iso_unit i X Y = Equiv.unique (
-      Trans-trans ⦃i = Equiv.has_trans⦄ {a = ⟨ X ⟶⟨ 𝒞 ⟩ Y ⟩} {b = ⟨ X ⊗ᶜ⟨ ⌜ 𝒞 ⌝ᵐ ⟩ ⊥_ 𝒞 ⟶⟨ 𝒞 ⟩ Y ⟩}
-        {c = ⟨ ⊥_ 𝒞 ⟶⟨ 𝒞 ⟩ (ihom 𝒞 X).obj Y ⟩}
-        (Trans-trans ⦃i = Equiv.has_trans⦄ {a = ⟨ X ⟶⟨ 𝒞 ⟩ Y ⟩}
-          {b = ⟨ X ⊗ᶜ⟨ ⌜ 𝒞 ⌝ᵐ ⟩ 𝟙ᵗ ⌜ 𝒞 ⌝ᵐ ⟶⟨ 𝒞 ⟩ Y ⟩} {c = ⟨ X ⊗ᶜ⟨ ⌜ 𝒞 ⌝ᵐ ⟩ ⊥_ 𝒞 ⟶⟨ 𝒞 ⟩ Y ⟩}
-          (Iso.hom_congr (Iso.symm (ρ_ ⌜ 𝒞 ⌝ᵐ X)) (Iso.refl 𝒞 Y))
-          (Iso.hom_congr (Iso.refl 𝒞 X ⊗ᵢ Iso.symm i) (Iso.refl 𝒞 Y)))
-        (Adjunction.hom_equiv (ihom-adjunction 𝒞 X) (⊥_ 𝒞) Y))
+pub mod MonoidalCategory where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ where
+    pub left_unitor-tensor-hom'' : (X Y : C)
+        → (α_ monC (𝟙ᵗ monC) X Y).hom ≫ (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).hom ≡ (λ_ monC X).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y
+    left_unitor-tensor-hom'' X Y = rw (tensor_hom-id, left_unitor-whisker_right)
 
-  pub unique_homset_of_zero-inv-hom-id : ⦃zoC : HasZeroObject 𝒞⦄
-      → (default ⦃i = (HasZeroObject.unique_from (𝟙ᵗ ⌜ 𝒞 ⌝ᵐ)).to_inhabited⦄
-            ≫ default {α = 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ ⊥_ 𝒞})
-          ≫ default
-        ≐ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ ⌜ 𝒞 ⌝ᵐ)
-  unique_homset_of_zero-inv-hom-id =
-      let instance icmC =
-        SemiCartesianMonoidalCategory.unique_hom_tensor_unit ⦃𝒞 = 𝒞⦄ (𝟙ᵗ ⌜ 𝒞 ⌝ᵐ) in
-      in_eq (of_true (simp (Category.assoc, eq_iff_true_of_Subsingletonᵖ)))
+    pub left_unitor-tensor-hom''_assoc : (X Y : C) {Z : C} (h : X ⊗ᶜ⟨ monC ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+        → (α_ monC (𝟙ᵗ monC) X Y).hom ≫ (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).hom ≫ h
+          ≡ ((λ_ monC X).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y) ≫ h
+    left_unitor-tensor-hom''_assoc X Y h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (left_unitor-tensor-hom'' X Y) h
 
--- If a Cartesian closed category has a zero object, each homset has exactly one element.
-abbrev pub unique_homset_of_zero {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-    ⦃mcC : MonoidalClosed 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (X Y : C)
-    → Unique (X ⟶⟨ 𝒞 ⟩ Y)
-unique_homset_of_zero {C} 𝒞 X Y =
-    let instance i𝒞 = 𝒞 in
-    let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-    unique_homset_of_initial_iso_unit
-      (record {
-        hom = default ⦃i = _⦄;
-        inv =
-            default ⦃i = (HasZeroObject.unique_from ⦃𝒞 = 𝒞⦄ (𝟙ᵗ ⌜ 𝒞 ⌝ᵐ)).to_inhabited⦄
-            ≫ default ⦃i = _⦄;
-        hom_inv_id' = in_eq (initial-hom_ext _ _);
-        inv_hom_id' = unique_homset_of_zero-inv-hom-id;
-      })
-      X Y
+    pub left_unitor-tensor-hom' : (X Y : C)
+        → (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).hom
+          ≡ (α_ monC (𝟙ᵗ monC) X Y).inv ≫ ((λ_ monC X).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y)
+    left_unitor-tensor-hom' X Y =
+        rw (tensor_hom-id, left_unitor-whisker_right, Iso.inv-hom-id_assoc)
 
--- A Cartesian closed category with a zero object is equivalent to the category with one object and
--- one morphism.
-unfoldable pub equiv_punit {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-    ⦃mcC : MonoidalClosed 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-    → 𝒞 ≌ ⌜ Discrete (PUnit {μ}) ⌝ₛ
-equiv_punit {C} 𝒞 =
-    let instance i𝒞 = 𝒞 in
-    let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-    record {
-      functor = Functor.star 𝒞;
-      inverse = Functor.from_punit 𝒞 𝟘;
-      unit_iso =
-          NatIso.of_components
-            (λ X. record {
-              hom = default ⦃i = (unique_homset_of_zero 𝒞 X 𝟘).to_inhabited⦄;
-              inv = default ⦃i = (unique_homset_of_zero 𝒞 𝟘 X).to_inhabited⦄;
-              hom_inv_id' =
-                  let instance u = unique_homset_of_zero 𝒞 X X in in_eq (Subsingleton.elim _ _);
-              inv_hom_id' = in_eq (Subsingleton.elim _ _);
-            })
-            λ X Y x. let instance u = unique_homset_of_zero 𝒞 X 𝟘 in in_eq (Subsingleton.elim _ _);
-      counit_iso = Functor.punit_ext (Functor.from_punit 𝒞 𝟘 ⋙ Functor.star 𝒞) (𝟭 _);
-      functor_unit_iso_comp' = λ X. in_eq refl;
-    }
+    pub left_unitor-tensor-hom'_assoc : (X Y : C) {Z : C} (h : X ⊗ᶜ⟨ monC ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+        → (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).hom ≫ h
+          ≡ (α_ monC (𝟙ᵗ monC) X Y).inv ≫ ((λ_ monC X).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y) ≫ h
+    left_unitor-tensor-hom'_assoc X Y h =
+        Reassoc.eq-whisker' (left_unitor-tensor-hom' X Y) h ∙ Category.assoc _ _ h
+
+    pub left_unitor-tensor-inv' : (X Y : C)
+        → (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv
+          ≡ ((λ_ monC X).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y) ≫ (α_ monC (𝟙ᵗ monC) X Y).hom
+    left_unitor-tensor-inv' X Y = simp (tensor_hom-id, left_unitor-inv-whisker_right,
+        Iso.inv-hom-id, Category.assoc, Category.comp-id)
+
+    pub left_unitor-tensor-inv'_assoc :
+        (X Y : C) {Z : C} (h : 𝟙ᵗ monC ⊗ᶜ⟨ monC ⟩ X ⊗ᶜ⟨ monC ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+        → (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv ≫ h
+          ≡ ((λ_ monC X).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y) ≫ (α_ monC (𝟙ᵗ monC) X Y).hom ≫ h
+    left_unitor-tensor-inv'_assoc X Y h = simp (left_unitor-tensor-inv', Category.assoc)
+
+    pub id-tensor-right_unitor-inv : (X Y : C)
+        → 𝟙⟨ 𝒞 ⟩ X ⊗ₘ (ρ_ monC Y).inv ≡ (ρ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv ≫ (α_ monC X Y (𝟙ᵗ monC)).hom
+    id-tensor-right_unitor-inv X Y = rw (id-tensor_hom, whisker_left-right_unitor-inv)
+
+    pub id-tensor-right_unitor-inv_assoc :
+        (X Y : C) {Z : C} (h : X ⊗ᶜ⟨ monC ⟩ Y ⊗ᶜ⟨ monC ⟩ 𝟙ᵗ monC ⟶⟨ 𝒞 ⟩ Z)
+        → (𝟙⟨ 𝒞 ⟩ X ⊗ₘ (ρ_ monC Y).inv) ≫ h
+          ≡ (ρ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv ≫ (α_ monC X Y (𝟙ᵗ monC)).hom ≫ h
+    id-tensor-right_unitor-inv_assoc X Y h =
+        Reassoc.eq-whisker' (id-tensor-right_unitor-inv X Y) h ∙ Category.assoc _ _ h
+
+    pub left_unitor-inv-tensor-id : (X Y : C)
+        → (λ_ monC X).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y ≡ (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv ≫ (α_ monC (𝟙ᵗ monC) X Y).inv
+    left_unitor-inv-tensor-id X Y = rw (tensor_hom-id, left_unitor-inv-whisker_right)
+
+    pub left_unitor-inv-tensor-id_assoc :
+        (X Y : C) {Z : C} (h : (𝟙ᵗ monC ⊗ᶜ⟨ monC ⟩ X) ⊗ᶜ⟨ monC ⟩ Y ⟶⟨ 𝒞 ⟩ Z)
+        → ((λ_ monC X).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Y) ≫ h
+          ≡ (λ_ monC (X ⊗ᶜ⟨ monC ⟩ Y)).inv ≫ (α_ monC (𝟙ᵗ monC) X Y).inv ≫ h
+    left_unitor-inv-tensor-id_assoc X Y h =
+        Reassoc.eq-whisker' (left_unitor-inv-tensor-id X Y) h ∙ Category.assoc _ _ h
+
+    pub pentagon_inv-inv-hom : (W X Y Z : C)
+        → (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z).inv
+            ≫ ((α_ monC W X Y).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z)
+            ≫ (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z).hom
+          ≡ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z).hom) ≫ (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z)).inv
+    pentagon_inv-inv-hom W X Y Z = rw (tensor_hom-id, id-tensor_hom, pentagon_inv-inv-hom-hom-inv)
+
+    pub pentagon_inv-inv-hom_assoc :
+        (W X Y Z₁ : C) {Z₂ : C} (h : (W ⊗ᶜ⟨ monC ⟩ X) ⊗ᶜ⟨ monC ⟩ Y ⊗ᶜ⟨ monC ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+        → (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z₁).inv
+            ≫ ((α_ monC W X Y).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z₁)
+            ≫ (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z₁).hom
+            ≫ h
+          ≡ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z₁).hom) ≫ (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z₁)).inv ≫ h
+    pentagon_inv-inv-hom_assoc W X Y Z₁ h =
+        sym (
+          Category.assoc _ _ h
+          ∙ ap (◌≫◌ (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z₁).inv) (Category.assoc _ _ h))
+        ∙ Reassoc.eq-whisker' (pentagon_inv-inv-hom W X Y Z₁) h
+        ∙ Category.assoc _ _ h
+
+    pub unitors_equal : (λ_ monC (𝟙ᵗ monC)).hom ≡ (ρ_ monC (𝟙ᵗ monC)).hom
+    unitors_equal =
+        Monoidal.mk-eq_of_naturality _ (ρ_ monC (𝟙ᵗ monC)) refl refl
+          (Monoidal.naturality_left_unitor (ρ_ monC (𝟙ᵗ monC)))
+          (Monoidal.naturality_right_unitor (ρ_ monC (𝟙ᵗ monC)))
+
+    pub unitors_inv_equal : (λ_ monC (𝟙ᵗ monC)).inv ≡ (ρ_ monC (𝟙ᵗ monC)).inv
+    unitors_inv_equal =
+        let U = 𝟙ᵗ monC in
+        let e = Iso.symm (α_ monC U U U) ≪≫ ρ_ monC U ▷ᵢ U ≪≫ ρ_ monC U in
+        Monoidal.mk-eq_of_naturality (ρ_ monC U) e refl refl
+          (Monoidal.naturality_inv e (ρ_ monC U) (Monoidal.naturality_left_unitor (ρ_ monC U)))
+          (Monoidal.naturality_inv e (ρ_ monC U) (Monoidal.naturality_right_unitor (ρ_ monC U)))
+
+    pub pentagon_hom-inv : {W X Y Z : C}
+        → (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z)).hom ≫ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z).inv)
+          ≡ (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z).inv
+            ≫ ((α_ monC W X Y).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z)
+            ≫ (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z).hom
+    pentagon_hom-inv {W} {Z} =
+        rw (id-tensor_hom W, tensor_hom-id _ Z) (sym pentagon_inv-hom-hom-hom-inv)
+
+    pub pentagon_hom-inv_assoc :
+        {W X Y Z₁ Z₂ : C} (h : W ⊗ᶜ⟨ monC ⟩ (X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+        → (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z₁)).hom ≫ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z₁).inv) ≫ h
+          ≡ (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z₁).inv
+            ≫ ((α_ monC W X Y).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z₁)
+            ≫ (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z₁).hom
+            ≫ h
+    pentagon_hom-inv_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' pentagon_hom-inv h
+        ∙ Category.assoc _ _ h
+        ∙ ap (CategoryStruct-comp _) (Category.assoc _ _ h)
+
+    pub pentagon_inv-hom : (W X Y Z : C)
+        → (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z).inv ≫ ((α_ monC W X Y).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z)
+          ≡ (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z)).hom
+            ≫ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z).inv)
+            ≫ (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z).inv
+    pentagon_inv-hom W X Y Z =
+        rw (id-tensor_hom W, tensor_hom-id _ Z) (sym pentagon_hom-inv-inv-inv-hom)
+
+    pub pentagon_inv-hom_assoc :
+        (W X Y Z₁ : C) {Z₂ : C} (h : (W ⊗ᶜ⟨ monC ⟩ X ⊗ᶜ⟨ monC ⟩ Y) ⊗ᶜ⟨ monC ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+        → (α_ monC (W ⊗ᶜ⟨ monC ⟩ X) Y Z₁).inv ≫ ((α_ monC W X Y).hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z₁) ≫ h
+          ≡ (α_ monC W X (Y ⊗ᶜ⟨ monC ⟩ Z₁)).hom
+            ≫ (𝟙⟨ 𝒞 ⟩ W ⊗ₘ (α_ monC X Y Z₁).inv)
+            ≫ (α_ monC W (X ⊗ᶜ⟨ monC ⟩ Y) Z₁).inv
+            ≫ h
+    pentagon_inv-hom_assoc W X Y Z₁ h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' (pentagon_inv-hom W X Y Z₁) h
+        ∙ Category.assoc _ _ h
+        ∙ ap (CategoryStruct-comp _) (Category.assoc _ _ h)

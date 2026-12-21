@@ -1,85 +1,134 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The same obligation as accept/universe/HcomVTypeLineFacesByValue.core.antt for the HAND-WRITTEN coe
--- at a formal composite type (docs/kernel/universe.md "Formal composite types", coercion: App. B
--- p.164): along the type line x. hcom s s' (Type 0)[ξ ↦ z.B] A,
--- under an x-free tube ξ it must be coe along that tube's far end, and under an x-free s = s' coe
--- along the cap line — the faces φ ⊢ F ≡ B[s'/z] and s=s' ⊢ F ≡ A of the type. Here those
--- equations are made true AFTER the generic computation: the coercion sits in the tube of an
--- outer hcom on a fresh p (bound in the dimension to be instantiated), let-bound and put by in_s in
--- a Sub type with face p = 0, so it is evaluated generically, the resulting value is instantiated
--- by substitution, and the result is compared at Bool with the reduced line's coercion written out
--- independently:
---  (1) H1 j x = hcom 0 x (Type 0) [j = 1 ↦ z. V z Bool Bool id] Bool; coe 0 1 (x. H1 j x) true at
---      bound j, read through cap; then j := 1 — ξ holds, the line is x. V x Bool Bool id, so the
---      value is true transported along ua(id) (≡ true by uaβ) and, under the now-true tube, read
---      back by coe 1 0 along ua(id), which with the contractibility proof c abstract is the center
---      ((c true).0).0 ("Coercion at V": under r = 1, O is C.fst) — agree1J; and j := 0 — no tube
---      holds anywhere, and the value must be what the term gives at 0, a coercion into the tubeless
---      composite (agree1J0: substitution and evaluation commute);
---  (2) H2 i j x = hcom i 1 (Type 0) [j = 1 ↦ …] (V i Bool Bool id), CONSTANT in x — no regularity,
---      so the rule runs in full with its ∀x.(s = s') tube live — coe 0 1 (x. H2 i j x) (m i j) at
---      bound i, then i := 1: s = s' holds, the line is x. Bool, a closed sort, so the result must be
---      m 1 j itself (agree2I; docs/kernel/kan-data.md "Coercion"); then j := 1 as well, two
---      substitutions into one value (agree2IJ); and j := 1 alone — ξ holds, the line is
---      x. (V z Bool Bool id)[z := 1] = x. Bool again, and the cap under the true tube is the coercion
---      back along z. V z … (agree2J).
--- Why this is the value route: the composite is bound by a let where p is generic (written as in_s's own argument, its
--- TERM would be evaluated with the face assumed). So it is evaluated at the generic branch (the tube is a
--- lazy binder whose body, an application of obs1/obs2, is forced at a generic dimension) and only
--- afterward restricted, which substitutes into the built value. Witness where neither the right-
--- hand side nor the term at the instantiated end enters a V rule — agree1J0 (no V type anywhere at
--- j = 0), agree2I and agree2IJ (right-hand sides m 1 j, m 1 1): `antt check --timings` lists the
--- prelude's coe:V/along, resp. hcom:V / coe:V/across, among the bodies they unfold — the rule's
--- inner operations on the V tube and cap, reached only through the generic computation — and the
--- same statements under a hypothesis [p = 0] → … unfold none. agree1J and agree2J are value-route
--- by the same construction; there timings cannot tell, since the line at j = 1, resp. agree2J's
--- right-hand side, enters coe:V/along on its own.
+-- VALUE pins, not only canonicity: coe along lines of formal composite types over Bool whose tube
+-- is N, the univalence line of `not`, with every composite running 1 ⇝ 0 so that a box's
+-- side-to-cap coercion coe 0 1 (z. N z) is FORWARD transport along ua not — which computes to
+-- `not` under an abstract contractibility proof c (docs/kernel/universe.md "Coercion at V":
+-- coe 0 1 (x. V x A B e) a ≡ coe 0 1 (_.B) (e.fun a), and coe at the closed sort Bool is the
+-- identity, docs/kernel/kan-data.md "Coercion"; backward it would go through the center of
+-- contraction, a neutral here). So a box over b has cap `not b` (capBx) and is b under its face
+-- (bxFace). Four orientations of the line through such composites (universe.md "Formal composite
+-- types", coercion: App. B p.164, universe.rs coe_fcom): the tube on the line variable itself
+-- (K1), s' the line variable (K2), s the line variable with cap N x (K3), and a CONSTANT line
+-- (kconst — no regularity, so the rule runs in full with every ∀x.ξ true). In each the boolean read
+-- off the result is `not` applied exactly once to true, i.e. false: t1, the generic-j t2–t4, and
+-- their j = 0 instances t2at0–t4at0, where K c 0 ≡ N c 0 ≡ Bool and the coercion must agree with
+-- the type line's face. Asserted in-file by reflexivity paths; independent of the contractibility
+-- proof, which the forward rule never inspects (accept/universe/UaNot.core.antt pins the bare
+-- transport). The backward directions (k1bwd, k1bwdOnBox, k2bwd/k2bwdCap, k3bwd) are kept as
+-- typing-only: under the abstract c they go through the center of contraction and stay neutral.
 
 data Bool : Type 0 where
   true  : Bool
   false : Bool
 
--- the identity equivalence on Bool under an ABSTRACT contractibility proof c: forward transport
--- along its univalence line computes (uaβ never inspects c), and vproj observes V values at Bool
-IdIsEquiv : Type 0
-IdIsEquiv = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool (λ x. x) b)
+not : Bool → Bool
+not = λ b. elim Bool {0} (λ _. Bool) false true b
 
-idEq : IdIsEquiv → Equiv {0} Bool Bool
-idEq = λ c. record { 0 = λ x. x; 1 = c }
+IsEquivNot : Type 0
+IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
 
-H1 : IdIsEquiv → (j x : 𝕀) → Type 0
-H1 = λ c (j x : 𝕀). hcom 0 x (Type 0) [j = 1 ↦ z. V z Bool Bool (idEq c)] Bool
+notEquiv : IsEquivNot → Equiv {0} Bool Bool
+notEquiv = λ c. record { 0 = not; 1 = c }
 
-obs1 : (c : IdIsEquiv) (j : 𝕀) → Bool
-obs1 = λ c (j : 𝕀). cap 0 1 Bool [j = 1 ↦ z. V z Bool Bool (idEq c)] (coe 0 1 (x. H1 c j x) true)
+uaNot : IsEquivNot → Path (Type 0) Bool Bool
+uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
 
--- j := 1 afterward
-agree1J : (c : IdIsEquiv) (p : 𝕀) → Sub Bool [p = 0 ↦ ((c true).0).0]
-agree1J = λ c (p : 𝕀). let v : Bool = hcom 0 1 Bool [p = 0 ↦ j. obs1 c j] (obs1 c 0) in in_s v
+N : IsEquivNot → 𝕀 → Type 0
+N = λ c (z : 𝕀). uaNot c @ z
 
--- j := 0 afterward: the value computed at bound j, instantiated at 0, against the term at 0
-agree1J0 : (c : IdIsEquiv) (p : 𝕀)
-         → Sub Bool [p = 0 ↦ cap 0 1 Bool [] (coe 0 1 (x. hcom 0 x (Type 0) [] Bool) true)]
-agree1J0 = λ c (p : 𝕀). let v : Bool = hcom 1 0 Bool [p = 0 ↦ j. obs1 c j] (obs1 c 1) in in_s v
+-- K c j: composite 1⇝0 with the ua tube on j = 0; K c 0 ≡ N c 0 ≡ Bool
+K : IsEquivNot → 𝕀 → Type 0
+K = λ c (j : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. N c z] Bool
 
--- (2) s = s' after the fact
-H2 : IdIsEquiv → (i j x : 𝕀) → Type 0
-H2 = λ c (i j x : 𝕀). hcom i 1 (Type 0) [j = 1 ↦ z. V z Bool Bool (idEq c)] (V i Bool Bool (idEq c))
+bx : (c : IsEquivNot) (j : 𝕀) (b : Bool) → K c j
+bx = λ c (j : 𝕀) b. box 1 0 Bool [j = 0 ↦ (z. N c z) b] (not b)
 
-obs2 : (c : IdIsEquiv) (m : (i j : 𝕀) → H2 c i j 0) (j i : 𝕀) → Bool
-obs2 = λ c m (j i : 𝕀). vproj i Bool Bool (idEq c) (cap i 1 (V i Bool Bool (idEq c)) [j = 1 ↦ z. V z Bool Bool (idEq c)] (coe 0 1 (x. H2 c i j x) (m i j)))
+capBx : (c : IsEquivNot) (j : 𝕀) (b : Bool) → Path Bool (cap 1 0 Bool [j = 0 ↦ z. N c z] (bx c j b)) (not b)
+capBx = λ c (j : 𝕀) b. ⟨_⟩ not b
 
-agree2I : (c : IdIsEquiv) (m : (i j : 𝕀) → H2 c i j 0) (j p : 𝕀) → Sub Bool [p = 0 ↦ m 1 j]
-agree2I = λ c m (j p : 𝕀). let v : Bool = hcom 0 1 Bool [p = 0 ↦ i. obs2 c m j i] (obs2 c m j 0) in in_s v
+-- under the face the box is its side
+bxFace : (c : IsEquivNot) (b : Bool) → Path Bool (bx c 0 b) b
+bxFace = λ c b. ⟨_⟩ b
 
--- i := 1 and then j := 1, both into the one generically built value
-agree2IJ : (c : IdIsEquiv) (m : (i j : 𝕀) → H2 c i j 0) (p q : 𝕀) → Sub Bool [p = 0 ∧ q = 0 ↦ m 1 1]
-agree2IJ = λ c m (p q : 𝕀). let v : Bool = hcom 0 1 Bool [q = 0 ↦ j. hcom 0 1 Bool [p = 0 ↦ i. obs2 c m j i] (obs2 c m j 0)]
-                 (hcom 0 1 Bool [p = 0 ↦ i. obs2 c m 0 i] (obs2 c m 0 0)) in in_s v
+-- K1 x: tube on the line variable itself. K1 0 = Bool, K1 1 = hcom 1 0 Type [] Bool (empty composite)
+K1 : IsEquivNot → 𝕀 → Type 0
+K1 = λ c (x : 𝕀). hcom 1 0 (Type 0) [x = 0 ↦ z. N c z] Bool
 
--- j := 1 alone (ξ true, x-free): the line becomes x. Bool, the cap the coercion back along ua(id)
-agree2J : (c : IdIsEquiv) (m : (i j : 𝕀) → H2 c i j 0) (i p : 𝕀)
-        → Sub Bool [p = 0 ↦ vproj i Bool Bool (idEq c) (coe 1 i (z. V z Bool Bool (idEq c)) (m i 1))]
-agree2J = λ c m (i p : 𝕀). let v : Bool = hcom 0 1 Bool [p = 0 ↦ j. obs2 c m j i] (obs2 c m 0 i) in in_s v
+k1fwd : IsEquivNot → Bool → hcom 1 0 (Type 0) [] Bool
+k1fwd = λ c b. coe 0 1 (x. K1 c x) b
+
+k1fwdCap : IsEquivNot → Bool → Bool
+k1fwdCap = λ c b. cap 1 0 Bool [] (k1fwd c b)
+
+k1bwd : IsEquivNot → hcom 1 0 (Type 0) [] Bool → Bool
+k1bwd = λ c t. coe 1 0 (x. K1 c x) t
+
+k1bwdOnBox : IsEquivNot → Bool → Bool
+k1bwdOnBox = λ c b. k1bwd c (box 1 0 Bool [] b)
+
+-- K2 x: s' is the line variable. K2 1 = Bool; K2 0 = K c j
+K2 : IsEquivNot → 𝕀 → 𝕀 → Type 0
+K2 = λ c (j x : 𝕀). hcom 1 x (Type 0) [j = 0 ↦ z. N c z] Bool
+
+k2bwd : (c : IsEquivNot) (j : 𝕀) → Bool → K c j
+k2bwd = λ c (j : 𝕀) b. coe 1 0 (x. K2 c j x) b
+
+k2bwdCap : (c : IsEquivNot) (j : 𝕀) → Bool → Bool
+k2bwdCap = λ c (j : 𝕀) b. cap 1 0 Bool [j = 0 ↦ z. N c z] (k2bwd c j b)
+
+k2fwd : (c : IsEquivNot) (j : 𝕀) → Bool → Bool
+k2fwd = λ c (j : 𝕀) b. coe 0 1 (x. K2 c j x) (bx c j b)
+
+-- K3 x: s is the line variable, cap N x. K3 0 = Bool (s = s'); K3 1 = K c j
+K3 : IsEquivNot → 𝕀 → 𝕀 → Type 0
+K3 = λ c (j x : 𝕀). hcom x 0 (Type 0) [j = 0 ↦ z. N c z] (N c x)
+
+k3fwd : (c : IsEquivNot) (j : 𝕀) → Bool → K c j
+k3fwd = λ c (j : 𝕀) b. coe 0 1 (x. K3 c j x) b
+
+k3fwdCap : (c : IsEquivNot) (j : 𝕀) → Bool → Bool
+k3fwdCap = λ c (j : 𝕀) b. cap 1 0 Bool [j = 0 ↦ z. N c z] (k3fwd c j b)
+
+k3bwd : (c : IsEquivNot) (j : 𝕀) → Bool → Bool
+k3bwd = λ c (j : 𝕀) b. coe 1 0 (x. K3 c j x) (bx c j b)
+
+-- K along a constant line (no regularity: computes through the rule with every ∀x.ξ true)
+kconst : (c : IsEquivNot) (j : 𝕀) → Bool → K c j
+kconst = λ c (j : 𝕀) b. coe 0 1 (x. K c j) (bx c j b)
+
+kconstCap : (c : IsEquivNot) (j : 𝕀) → Bool → Bool
+kconstCap = λ c (j : 𝕀) b. cap 1 0 Bool [j = 0 ↦ z. N c z] (kconst c j b)
+
+t1 : IsEquivNot → Bool
+t1 = λ c. k1fwdCap c true
+t2 : (c : IsEquivNot) (j : 𝕀) → Bool
+t2 = λ c (j : 𝕀). k2fwd c j true
+t3 : (c : IsEquivNot) (j : 𝕀) → Bool
+t3 = λ c (j : 𝕀). k3fwdCap c j true
+t4 : (c : IsEquivNot) (j : 𝕀) → Bool
+t4 = λ c (j : 𝕀). kconstCap c j true
+-- faces at j = 0 of the three (there K ≡ Bool and the coercion must agree with the type's face)
+t2at0 : (c : IsEquivNot) → Bool
+t2at0 = λ c. k2fwd c 0 true
+t3at0 : (c : IsEquivNot) → Bool
+t3at0 = λ c. k3fwdCap c 0 true
+t4at0 : (c : IsEquivNot) → Bool
+t4at0 = λ c. kconstCap c 0 true
+
+-- each reads off `not` applied exactly once to true
+t1False : (c : IsEquivNot) → Path Bool (t1 c) false
+t1False = λ c. ⟨_⟩ false
+t2False : (c : IsEquivNot) (j : 𝕀) → Path Bool (t2 c j) false
+t2False = λ c (j : 𝕀). ⟨_⟩ false
+t3False : (c : IsEquivNot) (j : 𝕀) → Path Bool (t3 c j) false
+t3False = λ c (j : 𝕀). ⟨_⟩ false
+t4False : (c : IsEquivNot) (j : 𝕀) → Path Bool (t4 c j) false
+t4False = λ c (j : 𝕀). ⟨_⟩ false
+t2at0False : (c : IsEquivNot) → Path Bool (t2at0 c) false
+t2at0False = λ c. ⟨_⟩ false
+t3at0False : (c : IsEquivNot) → Path Bool (t3at0 c) false
+t3at0False = λ c. ⟨_⟩ false
+t4at0False : (c : IsEquivNot) → Path Bool (t4at0 c) false
+t4at0False = λ c. ⟨_⟩ false

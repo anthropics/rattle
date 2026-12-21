@@ -1,789 +1,1495 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2024 Junyan Xu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Yaël Dillies
+-- Authors: Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Directed indexed families and sets
+-- # Definition of direct systems, inverse systems, and cardinalities in specific inverse systems
 --
--- This file defines directed indexed families and directed sets. An indexed family/set is
--- directed iff each pair of elements has a shared upper bound.
+-- The first part of this file concerns directed systems: `DirectLimit` is defined as the quotient
+-- of the disjoint union (`Sigma` type) by an equivalence relation (`Setoid`). Recursion and
+-- induction principles for constructing functions from and to `DirectLimit` and proving things
+-- about elements in `DirectLimit`.
 --
--- ## Main declarations
+-- In the second part we compute the cardinality of each node in an inverse system `F i` indexed by
+-- a well-order in which every map between successive nodes has constant fiber `X i`, and every
+-- limit node is the `limit` of the inverse subsystem formed by all previous nodes. (We in fact
+-- construct a bijection rather than stating the result in terms of `Cardinal.mk`.)
 --
--- * `Directed r f`: Predicate stating that the indexed family `f` is `r`-directed.
--- * `DirectedOn r s`: Predicate stating that the set `s` is `r`-directed.
--- * `IsDirected α r`: mixin stating that `α` is `r`-directed. Follows the style of the unbundled
---   relation classes such as `Std.Total`.
+-- The most tricky part of the whole argument happens at limit nodes: if `i : ι` is a limit, what we
+-- have in hand is a family of bijections `F j ≃ ((l : Set.Iio j) → X l)` for every `j < i`, which
+-- we would like to "glue" up to a bijection `F i ≃ ((l : Set.Iio i) → X l)`. In these comments we
+-- write PiLT X i for `(l : Set.Iio i) → X l`, and they form an inverse system just like the `F i`.
+-- Observe that at a limit node `i`, PiLT X i is actually the inverse limit of PiLT X j over all
+-- `j < i` (`InverseSystem.pi_lt_lim`). If the family of bijections F j ≃ PiLT X j is natural
+-- (`InverseSystem.IsNatEquiv`), we immediately obtain a bijection between the limits limit F i ≃
+-- PiLT X i (`InverseSystem.inv_lim_equiv`), and we just need an additional bijection
+-- `F i ≃ limit F i` to obtain the desired extension F i ≃ PiLT X i to the limit node `i`. (We do
+-- have such a bijection, for example, when we consider a directed system of algebraic structures
+-- (say fields) `K i`, and `F` is the inverse system of homomorphisms `K i ⟶ K` into a specific
+-- field `K`.)
 --
--- ## References
--- * [Gierz et al, *A Compendium of Continuous Lattices*][GierzEtAl1980]
+-- Now our task reduces to the recursive construction of a *natural* family of bijections for each
+-- `i`. We can prove that a natural family over all `l ≤ i` (`Set.Iic i`) extends to a natural
+-- family over `Set.Iic (Order.succ i)`, but at a limit node, recursion stops working: we have
+-- natural families over all `Set.Iic j` for each `j < i`, but we need to know that they glue
+-- together to form a natural family over all `l < i` (`Set.Iio i`). This intricacy did not occur to
+-- the author when he thought he had a proof and set out to formalize it. Fortunately he was able to
+-- figure out an additional `compat` condition (compatibility with the bijections
+-- `F (Order.succ i) ≃ F i × X i` in the `X` component) that guarantees uniqueness
+-- (`InverseSystem.unique_PEquivOn`) and hence gluability (well-definedness): see
+-- `InverseSystem.p_equiv_on_glue`. Instead of just a family of natural families, we actually
+-- construct a family of the stronger `InverseSystem.PEquivOn`s that bundles the `compat` condition,
+-- in order for the inductive argument to work.
+--
+-- It is possible to circumvent the introduction of the `compat` condition using Zorn's lemma; if
+-- there is a chain of natural families (i.e. for any two families in the chain, one is an extension
+-- of the other) over lower sets (which are all of the form `Set.Iic`, `Set.Iio`, or `Set.univ`), we
+-- can clearly take the union to get a natural family that extends them all. If a maximal natural
+-- family has domain `Set.Iic i` or `Set.Iio i` (`i` a limit), we already know how to extend it one
+-- step further to `Set.Iic (Order.succ i)` or `Set.Iic i` respectively, so it must be the case that
+-- the domain is everything. However, the author chose the `compat` approach in the end because it
+-- constructs the distinguished bijection that is compatible with the projections to all `X i`.
 
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Logic.Basic use Mathlib-em, exists_exists_and-eq-andᵖ
-from mathlib.Basic.Nontrivial.Defs use Nontrivial, exists_pair-ne
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Or
-from mathlib.Core.Data.Function use Injective, Surjective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.Order.Lemmas use Std-refl
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.Core.PropLemmas use forall_apply_eq_imp_iff₂ᵖ, forall_exists_indexᵖ
-from mathlib.Core.SimpLemmas use and_impᵖ
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
+from mathlib.Batteries.Logic use eq_rec_constant
+from mathlib.Core.Core use
+    HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere, Quotient, Quotient-coded, Setoid, Setoid-r,
+    Sigma, cast_mk, dite-eq_left, dite-eq_right, has_equiv_of_setoid, ◌≈◌
+use mathlib.Core.Core.Lean
+use mathlib.Core.Core.Sigma
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Ext.Prod
+from mathlib.Core.Prelude use DecidableEq, dite, infer_instance, ◌≍◌, ◌⊆◌, ⟮◌，◌⟯
+from mathlib.Core.SimpLemmas use dite-eq_left_of_eq-true
+use mathlib.Data.Quot.Quot
 from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_insert, Set-has_membership, ◌''◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use ◌×ˢ◌
-from mathlib.Instances.Parts.Order use basics, lattices, readings
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Function.Basic.Injective
-from mathlib.Logic.Function.Defs use ◌on◌
+from mathlib.Data.Set.Defs use Set, Set-has_inter, Set-has_le, Set-has_membership, set_of
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like, Equiv-equiv_like-coe
 use mathlib.Order as Up
-from mathlib.Order.Basic use Pi-preorder
-use mathlib.Order.Basic.Order
-from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderBot-to_bot, OrderTop, Pi-has_bot, bot-le
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
-    inf-le_left, inf-le_right, le-sup_left, le-sup_right
-from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Basic use Subtype-linear_order, eq-or-lt_of_le
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_decidable_eq, le_total
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, Preorder, ge_antisymm, ge_trans, le_antisymm, le_rfl, le_trans, lt_of_le_of_ne,
-    lt_of_le_of_ne'
-from mathlib.Order.Defs.Unbundled use IsTrans, refl', total_of, trans_of
-from mathlib.Order.Max use
-    IsBot, IsBotᵖ, IsMax, IsMaxᵖ, IsMin, IsMinᵖ, IsTop, IsTopᵖ, not-IsMax_iff, not-IsMin_iff
-from mathlib.Order.Monotone.Defs use Antitone, AntitoneOn, Monotone, MonotoneOn
-use mathlib.Order.Monotone.Defs.AntitoneOn
-use mathlib.Order.Monotone.Defs.MonotoneOn
-from mathlib.Order.Notation use ⊥ₒ
-from mathlib.Order.OrderDual use
-    OrderDual, OrderDual-coded, OrderDual-has_le, OrderDual-nontrivial, OrderDual-partial_order, ◌ᵒᵈ
-from mathlib.Order.RelClasses use Le-total
+    PartialOrder, Preorder, le_of_lt, le_rfl, le_trans, lt-or-eq_of_le, lt_of_le_of_lt,
+    lt_of_le_of_ne, lt_of_lt_of_le, lt_trans, ne_of_lt
+from mathlib.Order.Defs.Unbundled use IsLowerSet
+from mathlib.Order.Directed use IsDirectedOrder, exists_ge-ge
+use mathlib.Order.Directed.IsDirected
+from mathlib.Order.Max use IsMax, IsMaxᵖ
+from mathlib.Order.RelClasses use WellFoundedLt, is_trans_le
+from mathlib.Order.SuccPred.Basic use SuccOrder
+use mathlib.Order.SuccPred.Limit.SuccOrder
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Le, Mere, Subtype, by_prf, code_of, dec, enc, iff_by, in_all, in_and, in_ex,
-    in_true, insert, logic, mere, obtain, or_elim, or_inl, or_inr, out_and, out_ex, recode, subst,
-    sym, Ω, ↔-true, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∅, ∥∥₁_map, ⊤ᵖ, ↥◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟪◌⟫
-use std.Logic.Iff
-pub mod Antitone where
-  pub from mathlib.Order.Monotone.Defs.Antitone use «unfold»
-pub mod IsBot where
-  pub from mathlib.Order.Max.IsBot use is_min, «unfold»
-pub mod IsMax where
-  pub from mathlib.Order.Max.IsMax use not-lt, to_dual, «unfold»
-pub mod IsMin where
-  pub from mathlib.Order.Max.IsMin use not-lt, to_dual, «unfold»
-pub mod IsTop where
-  pub from mathlib.Order.Max.IsTop use is_max, «unfold»
-pub mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+    Coded, El, Enc, H, Mere, Nonempty, Subtype, ap, ap₂, back, by_prf, code_of, codes, dec, enc,
+    eq_self, fun_ext, fun_ext⁻, heq_of_eq, in_all, in_all₃, in_and, in_eq, in_ex, in_not, in_refl,
+    obtain, obtain₃, or_elim, out_all, out_eq, out_ex, out_not, path_j, recode, refl, subst,
+    subst⁻¹, sym, witness₃, Π_coded, Π_encodes, Π_proof_encodes, Π_reads, Ω, ↔_mpr, ↔_symm, ∀ᵖ, ∀₂ᵖ,
+    ∀₃ᵖ, ∃ᵖ, ∃₂, ∃₃, ∃₃ᵖ, ∃₄, ≡_reads, ¬ᵖ◌, ↥◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from std.Equiv use ◌≃◌
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Core.Classical.Classical use choose, choose_spec
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_set, pi_congr_set_apply
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, coded, eq_symm_apply, ext, mk, symm, symm_apply_apply
+  pub from mathlib.Logic.Equiv.Prod.Equiv use prod_congr, prod_congr_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+mod IsLowerSet where
+  pub from mathlib.Order.Defs.Unbundled.IsLowerSet use «unfold»
+  pub from mathlib.Order.UpperLower.Basic.IsLowerSet use iic, iio, inter
 
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use not_mem-empty
-  pub from mathlib.Data.Set.Image.Set use exists_range_iffᵖ, forall_mem-rangeᵖ
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton_iff, pair_comm
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-imageᵖ, range
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
+mod Order where
+  pub from mathlib.Order.SuccPred.Basic.Order use
+      le-succ, le-succ_iff_eq-or-le, le_of_lt-succ, lt-succ_iff_of_not-IsMax, lt-succ_of_not-IsMax,
+      succ-eq-succ_iff_of_not-IsMax, succ-le_iff_of_not-IsMax
+  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccPrelimit
+  unfoldable pub from mathlib.Order.SuccPred.Basic.Order use succ
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton, «unfold»
+  pub mod IsSuccPrelimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccPrelimit use mid, succ-lt
 
-pub mod Std where
-  pub from mathlib.Core.Core.Std use Refl, Total
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded, ind, induction_on₂, induction_on₃, rec_on, sound
+  pub from mathlib.Data.Quot.Quotient use eq
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use hrec_on₂
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, wrap
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic, Iio, Ioo
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere, insert
-  pub from mathlib.Core.Prelude use id
+  pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ κ} {α : Type ℓ} {ι : Type κ} (r : α → α → Ω) (f : ι → α) where
-  unfoldable pub Directedᵖ : Ω
-  Directedᵖ = code_of ((x y : ι) → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z)))
+-- A directed system is a functor from a category (directed poset) to another category.
+pub record DirectedSystem {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ (F : ι → Type κ)
+    (f : (i j : ι) → i ≤ j → F i → F j) : Type (ℓ ⊔ κ) where
+  pub map_self' : (i : ι) (x : F i) → f i i (le_rfl {α = ι}) x ≐ x
+  pub map_map' : (k j i : ι) (hij : i ≤ j) (hjk : j ≤ k) (x : F i)
+      → f j k hjk (f i j hij x) ≐ f i k (le_trans {α = ι} hij hjk) x
 
-  -- A family of elements of `α` is directed (with respect to a relation ≼ on `α`)
-  -- if there is a member of the family ≼-above any pair in the family.
-  abbrev pub Directed : Type 0
-  Directed = El Directedᵖ
+abbrev pub DirectedSystemᵖ {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ (F : ι → Type κ)
+    (f : (i j : ι) → i ≤ j → F i → F j)
+    → Ω
+DirectedSystemᵖ F f = ⟪ DirectedSystem F f ⟫
 
-mod _ {ℓ} {α : Type ℓ} (r : α → α → Ω) (s : Set α) where
-  unfoldable pub DirectedOnᵖ : Ω
-  DirectedOnᵖ =
-      code_of ((x : α) → x ∈ s → (y : α) → y ∈ s → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z)))
+pub mod DirectedSystem where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ} where
+    mod _ {f : (i j : ι) → i ≤ j → F i → F j} where
+      instance abbrev pub encodes : Enc (DirectedSystem F f)
+      encodes = by_prf λ x _ _. x
 
-  -- A subset of `α` is directed if there is an element of the set ≼-above any
-  -- pair of elements in the set.
-  abbrev pub DirectedOn : Type 0
-  DirectedOn = El DirectedOnᵖ
+      pub mk :
+          (map_self : (i : ι) (x : F i) → f i i le_rfl x ≐ x)
+          (map_map : (k j i : ι) (hij : i ≤ j) (hjk : j ≤ k) (x : F i)
+            → f j k hjk (f i j hij x) ≐ f i k (le_trans hij hjk) x)
+          → DirectedSystem F f
+      mk map_self map_map = record { map_self' = map_self; map_map' = map_map }
 
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {s : Set α} where
-    pub iff_Directed : DirectedOn r s ↔ Directed r λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
-    unfolding DirectedOnᵖ Directedᵖ
-    iff_Directed =
-        (λ d. in_all₂ λ x y.
-            let D : (x : α)
-                → x ∈ s
-                → (y : α) → y ∈ s
-                → ∥ ((z : α) × (z ∈ s × (El (r x z) × El (r y z)))) ∥₁ =
-              dec d in
-            obtain (D x.0 x.1 y.0 y.1) λ z hz. in_ex (z, hz.0) (in_and hz.1.0 hz.1.1),
-          λ d. enc (go2 d))
-      where
-        go2 :
-            Directed r (λ (b : Subtype λ x. x ∈ᵖ s). b.0)
-            → (x : α) → x ∈ s
-            → (y : α) → y ∈ s
-            → ∥ ((z : α) × (z ∈ s × (El (r x z) × El (r y z)))) ∥₁
-        go2 d x hx y hy =
-            obtain (out_ex (d ⬝ (x, hx) ⬝ (y, hy))) λ z hz. ∣ (z.0, (z.1, out_and hz)) ∣₁
+    mod _ ⦃cF : (a : ι) → Coded (F a)⦄ {f : (i j : ι) → i ≤ j → F i → F j} where
+      pub intro :
+          (map_self : (i : ι) (x : F i) → f i i le_rfl x ≡ x)
+          (map_map : (k j i : ι) (hij : i ≤ j) (hjk : j ≤ k) (x : F i)
+            → f j k hjk (f i j hij x) ≡ f i k (le_trans hij hjk) x)
+          → DirectedSystem F f
+      intro map_self map_map = record {
+        map_self' = recode map_self;
+        map_map' = λ k j i hij hjk. recode (map_map k j i hij hjk);
+      }
 
-    pub Directed-val : DirectedOn r s → Directed r λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
-    Directed-val h = grind iff_Directed
+      pub map_self : ⦃dsFf : DirectedSystem F f⦄ {i : ι} (x : F i) → f i i le_rfl x ≡ x
+      map_self ⦃dsFf⦄ {i} x = out_eq (dsFf.map_self' i x)
 
-  pub range {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
-      → DirectedOn r (Set.range f) ↔ Directed r f
-  unfolding DirectedOnᵖ Directedᵖ
-  range = iff_by (simp (Set.exists_range_iffᵖ, Set.forall_mem-rangeᵖ))
+      pub map-map : ⦃dsFf : DirectedSystem F f⦄ {k j i : ι} (hij : i ≤ j) (hjk : j ≤ k) (x : F i)
+          → f j k hjk (f i j hij x) ≡ f i k (le_trans hij hjk) x
+      map-map ⦃dsFf⦄ {k} {j} {i} hij hjk x = out_eq (dsFf.map_map' k j i hij hjk x)
 
-pub mod Directed where
-  pub DirectedOn-range {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
-      → Directed r f
-      → DirectedOn r (Set.range f)
-  DirectedOn-range h = grind DirectedOn.range
+pub from DirectedSystem use encodes as DirectedSystem-encodes
 
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub image {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {s : Set β} {f : β → α}
-        → DirectedOn r (f '' s) ↔ DirectedOn (Order.Preimageᵖ f r) s
-    unfolding DirectedOnᵖ Order.Preimageᵖ
-    image = iff_by (
-        simp (exists_exists_and-eq-andᵖ, forall_apply_eq_imp_iff₂ᵖ, Set.mem-imageᵖ,
-          forall_exists_indexᵖ, and_impᵖ))
+-- A copy of `DirectedSystem.map_self` specialized to `FunLike`.
+pub DirectedSystem-map_self' {ℓ κ μ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄
+    {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+    (f : (i j : ι) (h : i ≤ j) → T i j h)
+    ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄
+    ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ {i : ι} (x : F i)
+    → ⟦ f i i le_rfl ⟧⟨ flT i i le_rfl ⟩ x ≡ x
+DirectedSystem-map_self' {F} f x =
+    DirectedSystem.map_self {F = F} {f = λ a b c. DFunLike.coe (f a b c)} x
 
-    pub fold :
-        {r : α → α → Ω} {s : Set α}
-        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z)))
-        → DirectedOn r s
-    unfolding DirectedOnᵖ
-    fold h = enc h
+pub mod DirectedSystem where
+  -- A copy of `map-map` specialized to `FunLike`.
+  pub map-map' {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄
+      {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+      (f : (i j : ι) (h : i ≤ j) → T i j h)
+      ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄
+      ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ {i j k : ι} (hij : i ≤ j)
+      (hjk : j ≤ k) (x : F i)
+      → ⟦ f j k hjk ⟧⟨ flT j k hjk ⟩ (⟦ f i j hij ⟧⟨ flT i j hij ⟩ x)
+        ≡ ⟦ f i k (le_trans hij hjk) ⟧⟨ flT i k (le_trans hij hjk) ⟩ x
+  map-map' {F} f hij hjk x = map-map {F = F} {f = λ a b c. DFunLike.coe (f a b c)} hij hjk x
 
-    pub «unfold» : {r : α → α → Ω} {s : Set α} (h : DirectedOn r s) (x : α)
-        → x ∈ s
-        → (y : α) → y ∈ s
-        → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z))
-    unfolding DirectedOnᵖ
-    «unfold» h = dec h
+pub mod DirectLimit where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+      ⦃cF : (a : ι) → Coded (F a)⦄ {T : (i j : ι) → i ≤ j → Type μ}
+      ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄ (f : (i j : ι) (h : i ≤ j) → T i j h)
+      ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+      ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ where
+    pub setoid-iseqv : Lean.Equivalence λ (x y : Sigma F).
+        ∃₃ᵖ λ (i : ι) (hx : x.fst ≤ i) (hy : y.fst ≤ i).
+          ⟦ f x.fst i hx ⟧⟨ flT x.fst i hx ⟩ x.snd ≡ᵖ ⟦ f y.fst i hy ⟧⟨ flT y.fst i hy ⟩ y.snd
+    setoid-iseqv = record {
+      refl' = λ x. in_ex x.fst (in_ex le_rfl (in_ex le_rfl in_refl));
+      symm' = λ x y p. obtain (out_ex p) λ i h.
+          obtain (out_ex h) λ hx h.
+            obtain (out_ex h) λ hy e. in_ex i (in_ex hy (in_ex hx (in_eq (sym (out_eq e)))));
+      trans' = λ x y z p q.
+          obtain₃
+            {P = λ j a b.
+              ⟦ f x.fst j a ⟧⟨ flT x.fst j a ⟩ x.snd ≡ ⟦ f y.fst j b ⟧⟨ flT y.fst j b ⟩ y.snd}
+            (dec p)
+            λ j hx y1 e.
+              obtain₃
+                {P = λ k a b.
+                  ⟦ f y.fst k a ⟧⟨ flT y.fst k a ⟩ y.snd ≡ ⟦ f z.fst k b ⟧⟨ flT z.fst k b ⟩ z.snd}
+                (dec q)
+                λ k y2 hz e'. obtain (exists_ge-ge j k) λ i (hji, hki). in_ex i (
+                  in_ex (le_trans (dec hx) hji) (
+                    in_ex (le_trans (dec hz) hki) (
+                      rw (← DirectedSystem.map-map' {F = F} f (dec hx) hji x.snd,
+                          ← DirectedSystem.map-map' {F = F} f (dec hz) hki z.snd, e, ← e',
+                          DirectedSystem.map-map' {F = F} f (dec y1) hji y.snd,
+                          DirectedSystem.map-map' {F = F} f (dec y2) hki y.snd)
+                        in_refl)));
+    }
 
-    pub mono' :
-        {r r' : α → α → Ω} {s : Set α} (hs : DirectedOn r s)
-        (h : (a : α) → a ∈ s → (b : α) → b ∈ s → El (r a b) → El (r' a b))
-        → DirectedOn r' s
-    unfolding DirectedOnᵖ
-    mono' {r'} {s} hs h = enc go
-      where
-        go : (x : α)
-            → x ∈ s
-            → (y : α) → y ∈ s
-            → ∥ ((z : α) × (z ∈ s × (El (r' x z) × El (r' y z)))) ∥₁
-        go x hx y hy =
-            obtain («unfold» hs x hx y hy)
-              λ z hz. ∣ (z, (hz.0, (h x hx z hz.0 hz.1.0, h y hy z hz.0 hz.1.1))) ∣₁
+    -- The setoid on the sigma type defining the direct limit.
+    abbrev pub setoid : Setoid (Sigma F)
+    setoid = record {
+      r = λ x y. ∃₃ᵖ λ (i : ι) (hx : x.fst ≤ i) (hy : y.fst ≤ i).
+          ⟦ f x.fst i hx ⟧⟨ flT x.fst i hx ⟩ x.snd ≡ᵖ ⟦ f y.fst i hy ⟧⟨ flT y.fst i hy ⟩ y.snd;
+      iseqv' = setoid-iseqv;
+    }
 
-    pub mono :
-        {r r' : α → α → Ω} {s : Set α} (h : DirectedOn r s)
-        (H : (a b : α) → El (r a b) → El (r' a b))
-        → DirectedOn r' s
-    mono h H = search mono'
+    pub r_of_le : (x : Sigma F) (i : ι) (h : x.fst ≤ i)
+        → Setoid-r ⦃i = setoid⦄ x (Sigma.mk i (⟦ f x.fst i h ⟧⟨ flT x.fst i h ⟩ x.snd))
+    r_of_le x i h = in_ex i (
+        in_ex h (
+          in_ex le_rfl
+            (in_eq (sym (DirectedSystem-map_self' {F = F} f (DFunLike.coe (f x.fst i h) x.snd))))))
 
-pub mod Directed where
-  pub comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {r : α → α → Ω} {f : ι → β} {g : β → α}
-      → Directed r (g ∘ f) ↔ Directed (Order.Preimageᵖ g r) f
-  unfolding Directedᵖ Order.Preimageᵖ
-  comp = grind
+-- The direct limit of a directed system.
+abbrev pub DirectLimit {ℓ κ μ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ (F : ι → Type κ) ⦃cF : (a : ι) → Coded (F a)⦄
+    {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+    (f : (i j : ι) (h : i ≤ j) → T i j h)
+    ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+    ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+    → Type (ℓ ⊔ κ)
+DirectLimit F f = Quotient (DirectLimit.setoid {F = F} f)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
-      ⦃cκ : Coded κ⦄ {r : α → α → Ω} {f : ι → κ} (hf : Surjective f) {g : κ → α} where
-    pub comp_iff_of_Surjective : Directed r (g ∘ f) ↔ Directed r g
-    unfolding Directedᵖ
-    comp_iff_of_Surjective =
-        (λ d. in_all₂ λ k l. obtain (Surjective.unfold hf k) λ i hi.
-            obtain (Surjective.unfold hf l) λ j hj. obtain (out_ex (d ⬝ i ⬝ j)) λ z hz.
-              in_ex (f z) (
-                in_and (subst (λ w'. El (r (g w') (g (f z)))) hi (out_and hz).0)
-                  (subst (λ w'. El (r (g w') (g (f z)))) hj (out_and hz).1)),
-          λ d. in_all₂ λ i j. obtain (out_ex (d ⬝ f i ⬝ f j)) λ z hz.
-            obtain (Surjective.unfold hf z) λ w' hw. in_ex w' (
-              in_and (subst (λ v'. El (r (g (f i)) (g v'))) (sym hw) (out_and hz).0)
-                (subst (λ v'. El (r (g (f j)) (g v'))) (sym hw) (out_and hz).1)))
+pub mod DirectLimit where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+      ⦃cF : (a : ι) → Coded (F a)⦄ where
+    mod _ {μ} {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+        {f : (i j : ι) (h : i ≤ j) → T i j h}
+        ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ where
+      abbrev pub coded : Coded (DirectLimit F f)
+      coded = Quotient.coded
 
-    pub comp_of_Surjective : Directed r g → Directed r (g ∘ f)
-    comp_of_Surjective h = grind Up.Directed.Directed.comp_iff_of_Surjective
+      pub eq_of_le : (x : Sigma F) (i : ι) (h : x.fst ≤ i)
+          → Quotient.mk (setoid f) x
+            ≡ Quotient.mk (setoid f) (Sigma.mk i (⟦ f x.fst i h ⟧⟨ flT x.fst i h ⟩ x.snd))
+      eq_of_le x i h = Quotient.sound ⦃s = setoid f⦄ (record { out = r_of_le f x i h })
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} where
-    pub fold : {f : ι → α} (h : (x y : ι) → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z)))
-        → Directed r f
-    unfolding Directedᵖ
-    fold h = enc h
+    pub mk_apply {μ} :
+        {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+        {f : (i j : ι) (h : i ≤ j) → T i j h}
+        ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ (i j : ι) (x : F i)
+        (h : i ≤ j)
+        → Quotient.mk (setoid {F = F} f) (Sigma.mk j (⟦ f i j h ⟧⟨ flT i j h ⟩ x))
+          ≡ Quotient.mk (setoid f) (Sigma.mk i x)
+    mk_apply i j x h = sym (eq_of_le (Sigma.mk i x) j h)
 
-    pub «unfold» : {f : ι → α} (h : Directed r f) (x y : ι)
-        → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z))
-    unfolding Directedᵖ
-    «unfold» h = dec h
+    mod _ {μ} {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+        (f : (i j : ι) (h : i ≤ j) → T i j h)
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+        ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄ where
+      pub induction {ν} :
+          {C : DirectLimit F f → Type ν} ⦃mC : (a : DirectLimit F f) → Mere (C a)⦄
+          (ih : (i : ι) (x : F i) → C (Quotient.mk (setoid f) (Sigma.mk i x))) (x : DirectLimit F f)
+          → C x
+      induction {C} ih x = Quotient.ind {motive = C} (λ a. ih a.fst a.snd) x
 
-    pub mono :
-        {s : α → α → Ω} {f : ι → α} (H : (a b : α) → El (r a b) → El (s a b)) (h : Directed r f)
-        → Directed s f
-    unfolding Directedᵖ
-    mono H h = in_all λ a. in_all λ b.
-        obtain (out_ex (h ⬝ a ⬝ b))
-          λ c hc. in_ex c (in_and (H _ _ (out_and hc).0) (H _ _ (out_and hc).1))
+      pub exists_eq-mk :
+          (z : DirectLimit F f) → ∃₂ λ (i : ι) (x : F i). z ≡ Quotient.mk (setoid f) (Sigma.mk i x)
+      exists_eq-mk z = dec (
+          Quotient.ind
+            {motive = λ q. El (∃ᵖ λ i. ∃ᵖ λ x. q ≡ᵖ Quotient.mk (setoid f) (Sigma.mk i x))}
+            (λ a. in_ex a.fst (in_ex a.snd in_refl)) z)
 
-  pub mono_comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → α → Ω) {ι : Type μ}
-      ⦃cι : Coded ι⦄ {rb : β → β → Ω} {g : α → β} {f : ι → α}
-      (hg : (x y : α) → El (r x y) → El (rb (g x) (g y))) (hf : Directed r f)
-      → Directed rb (g ∘ f)
-  unfolding Directedᵖ Order.Preimageᵖ
-  mono_comp r hg hf = grind (mono, comp)
+      pub exists_eq-mk₂ : (z w : DirectLimit F f)
+          → ∃₃ λ (i : ι) (x y : F i).
+            z ≡ Quotient.mk (setoid f) (Sigma.mk i x) × w ≡ Quotient.mk (setoid f) (Sigma.mk i y)
+      exists_eq-mk₂ z w =
+          Quotient.induction_on₂
+            {motive = λ x x'. ∃₃ λ (i : ι) (x'' y : F i).
+              x ≡ Quotient.mk (setoid f) (Sigma.mk i x'')
+              × x' ≡ Quotient.mk (setoid f) (Sigma.mk i y)}
+            z w
+            λ x y. obtain (exists_ge-ge x.fst y.fst) λ i (hxi, hyi).
+              witness₃ i (⟦ f x.fst i hxi ⟧⟨ flT x.fst i hxi ⟩ x.snd)
+                (⟦ f y.fst i hyi ⟧⟨ flT y.fst i hyi ⟩ y.snd) (eq_of_le x i hxi, eq_of_le y i hyi)
 
-pub mod DirectedOn where
-  pub mono_comp {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {rb : β → β → Ω}
-      {g : α → β} {s : Set α} (hg : (x y : α) → El (r x y) → El (rb (g x) (g y)))
-      (hf : DirectedOn r s)
-      → DirectedOn rb (g '' s)
-  unfolding Order.Preimageᵖ
-  mono_comp hg hf = grind (image, mono)
+      pub exists_eq-mk₃ : (w u v : DirectLimit F f)
+          → ∃₄ λ (i : ι) (x y z : F i).
+            w ≡ Quotient.mk (setoid f) (Sigma.mk i x)
+            × (u ≡ Quotient.mk (setoid f) (Sigma.mk i y)
+                × v ≡ Quotient.mk (setoid f) (Sigma.mk i z))
+      exists_eq-mk₃ w u v =
+          Quotient.induction_on₃
+            {motive = λ x x' x''. ∃₄ λ (i : ι) (x₃ y z : F i).
+              x ≡ Quotient.mk (setoid f) (Sigma.mk i x₃)
+              × (x' ≡ Quotient.mk (setoid f) (Sigma.mk i y)
+                  × x'' ≡ Quotient.mk (setoid f) (Sigma.mk i z))}
+            w u v
+            λ x y z. obtain (IsDirected.of₃ ◌≤ᵖ◌ x.fst y.fst z.fst) λ i (hxi, (hyi, hzi)). ∣ (i,
+              witness₃ (⟦ f x.fst i hxi ⟧⟨ flT x.fst i hxi ⟩ x.snd)
+                (⟦ f y.fst i hyi ⟧⟨ flT y.fst i hyi ⟩ y.snd)
+                (⟦ f z.fst i hzi ⟧⟨ flT z.fst i hzi ⟩ z.snd)
+                (eq_of_le x i hxi, (eq_of_le y i hyi, eq_of_le z i hzi))) ∣₁
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub on_fun_iff {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {f : β → α} {s : Set β}
-        → DirectedOn (r on f) s ↔ DirectedOn r (f '' s)
-    unfolding DirectedOnᵖ Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-    on_fun_iff {β} {r} {f} {s} = (mono_comp λ x y h. h, λ d. enc (go d))
-      where
-        go :
-            DirectedOn r (f '' s)
-            → (x : β) → x ∈ s
-            → (y : β) → y ∈ s
-            → ∥ ((z : β) × (z ∈ s × (El (r (f x) (f z)) × El (r (f y) (f z))))) ∥₁
-        go d x hx y hy =
-            obtain («unfold» d (f x) (Set.mem-image_of_mem f hx) (f y) (Set.mem-image_of_mem f hy))
-              λ w hw.
-                let t : ∥ ((a : β) × (a ∈ s × f a ≡ w)) ∥₁ = dec hw.0 in
-                obtain t λ z hz. ∣ (z, (hz.0, (subst (λ v'. El (r (f x) v')) (sym hz.1) hw.1.0,
-                  subst (λ v'. El (r (f y) v')) (sym hz.1) hw.1.1))) ∣₁
+    mod _ {μ} {T : (i j : ι) → i ≤ j → Type μ} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+        (f : (i j : ι) (h : i ≤ j) → T i j h)
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄
+        ⦃doι : IsDirectedOrder ι⦄ where
+      pub induction₂ {ν} :
+          ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          {C : DirectLimit F f → DirectLimit F f → Type ν}
+          ⦃mC : (a a' : DirectLimit F f) → Mere (C a a')⦄
+          (ih : (i : ι) (x y : F i)
+            → C (Quotient.mk (setoid f) (Sigma.mk i x)) (Quotient.mk (setoid f) (Sigma.mk i y)))
+          (x y : DirectLimit F f)
+          → C x y
+      induction₂ ih x y =
+          obtain (exists_eq-mk₂ f x y)
+            λ i r. obtain r λ a r2. obtain r2 λ b pq. rw (pq.0, pq.1) (ih i a b)
 
-    -- A set stable by supremum is `≤`-directed.
-    pub of_sup-mem : ⦃lα : SemilatticeSup α⦄ {S : Set α} (H : (i j : α) → i ∈ S → j ∈ S → i ⊔ j ∈ S)
-        → DirectedOn ◌≤ᵖ◌ S
-    unfolding DirectedOnᵖ
-    of_sup-mem {S} H = enc go
-      where
-        go : (a : α)
-            → a ∈ S
-            → (b : α) → b ∈ S
-            → ∥ ((z : α) × (z ∈ S × (El (a ≤ᵖ z) × El (b ≤ᵖ z)))) ∥₁
-        go a ha b hb = ∣ (a ⊔ b, (H a b ha hb, (le-sup_left, le-sup_right))) ∣₁
+      pub induction₃ {ν} :
+          ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          {C : DirectLimit F f → DirectLimit F f → DirectLimit F f → Type ν}
+          ⦃mC : (a a' a'' : DirectLimit F f) → Mere (C a a' a'')⦄
+          (ih : (i : ι) (x y z : F i)
+            → C
+                (Quotient.mk (setoid f) (Sigma.mk i x))
+                (Quotient.mk (setoid f) (Sigma.mk i y))
+                (Quotient.mk (setoid f) (Sigma.mk i z)))
+          (x y z : DirectLimit F f)
+          → C x y z
+      induction₃ ih x y z = obtain (exists_eq-mk₃ f x y z) λ i r.
+          obtain r
+            λ a r2. obtain r2 λ b r3. obtain r3 λ c pq. rw (pq.0, pq.1.0, pq.1.1) (ih i a b c)
 
-pub mod Directed where
-  pub extend-bot {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄ {e : ι → β} {f : ι → α} (hf : Directed ◌≤ᵖ◌ f)
-      (he : Injective e)
-      → Directed ◌≤ᵖ◌ (Function.extend e f ⊥ₒ)
-  extend-bot {ι} {e} hf he = fold λ a b.
-      or_elim (Or.symm (Mathlib-em (∃ λ (i : ι). e i ≡ a)))
-        (λ ha. ∣ (b, simp (Function.extend_apply' _ _ _ ha, bot-le, Std.le_refl, logic) tt) ∣₁)
-        λ h. obtain h λ i h. rw (← h) (
-          or_elim (Or.symm (Mathlib-em (∃ λ (i : ι). e i ≡ b)))
-            (λ hb.
-              ∣ (e i, simp (Std.le_refl, Function.extend_apply' _ _ _ hb, bot-le, logic) tt) ∣₁)
-            λ h. obtain h λ j h. rw (← h) (
-              obtain («unfold» hf i j) λ k (hi, hj).
-                ∣ (e k, simp (Injective.extend_apply he, ↔-true hi, ↔-true hj, logic) tt) ∣₁))
+      pub mk-Injective :
+          ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          (h : (i j : ι) (hij : i ≤ j) → Injective ⟦ f i j hij ⟧⟨ flT i j hij ⟩) (i : ι)
+          → Injective {β = Quotient (setoid {F = F} f)}
+              λ (x : F i). Quotient.mk (setoid f) (Sigma.mk i x)
+      mk-Injective h i = Injective.fold λ a b e. obtain (out_ex ((Quotient.eq ⦃r = _⦄).0 e)) λ k r2.
+          obtain (out_ex r2)
+            λ h1 r3. obtain (out_ex r3) λ h2 q. Injective.unfold (h i k h1) a b (out_eq q)
 
-pub mod DirectedOn where
-  -- A set stable by infimum is `≥`-directed.
-  pub of_inf-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {S : Set α}
-      (H : (i j : α) → i ∈ S → j ∈ S → i ⊓ j ∈ S)
-      → DirectedOn ◌≥ᵖ◌ S
-  of_inf-mem H = fold λ x hx y hy. ∣ (x ⊓ y, (H x y hx hy, (inf-le_left, inf-le_right {b = y}))) ∣₁
+      -- "Nullary map" to construct an element in the direct limit.
+      unfoldable pub map₀ :
+          ⦃neι : Nonempty ι⦄ ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          (ih : (i : ι) → F i)
+          → DirectLimit F f
+      map₀ ih =
+          Quotient.mk (setoid f) (Sigma.mk (Classical.arbitrary ι) (ih (Classical.arbitrary ι)))
 
-pub mod Std where
-  pub mod Total where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub directed {κ} :
-          {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} ⦃totalr : Total r⦄ (f : ι → α) → Directed r f
-      unfolding Directedᵖ
-      directed {ι} {r} f = enc go
-        where
-          go : (i j : ι) → ∥ ((z : ι) × (El (r (f i) (f z)) × El (r (f j) (f z)))) ∥₁
-          go i j =
-              or_elim (total_of r (f i) (f j)) (λ h. ∣ (j, (h, refl' {r = r} (f j))) ∣₁)
-                λ h. ∣ (i, (refl' {r = r} (f i), h)) ∣₁
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ where
+    mod _ {κ μ} {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {T : (i j : ι) → i ≤ j → Type μ}
+        ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄ (f : (i j : ι) (h : i ≤ j) → T i j h)
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄
+        ⦃doι : IsDirectedOrder ι⦄ where
+      pub map₀_def :
+          ⦃neι : Nonempty ι⦄ ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          (ih : (i : ι) → F i)
+          (compat : (i j : ι) (h : i ≤ j) → ⟦ f i j h ⟧⟨ flT i j h ⟩ (ih i) ≡ ih j) (i : ι)
+          → map₀ f ih ≡ Quotient.mk (setoid f) (Sigma.mk i (ih i))
+      unfolding map₀
+      map₀_def ⦃neι⦄ ih compat i = obtain (exists_ge-ge (Classical.choice neι) i) λ j h.
+          Quotient.sound ⦃s = setoid f⦄
+            (dec (in_ex j (in_ex h.0 (in_ex h.1 (in_eq (compat _ j h.0 ∙ sym (compat i j h.1)))))))
 
-      pub directed_on : {r : α → α → Ω} ⦃totalr : Total r⦄ (s : Set α) → DirectedOn r s
-      directed_on {r} s = DirectedOn.fold λ a ha b hb.
-          or_elim (total_of r a b) (λ h. ∣ (b, (hb, (h, refl' {r = r} b))) ∣₁)
-            λ h. ∣ (a, (ha, (refl' {r = r} a, h))) ∣₁
+      -- To define a function from the direct limit, it suffices to provide one function from each
+      -- component subject to a compatibility condition.
+      unfoldable pub lift {ν} :
+          {C : Type ν} ⦃cC : Coded C⦄
+          ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          (ih : (i : ι) → F i → C)
+          (compat : (i j : ι) (h : i ≤ j) (x : F i) → ih i x ≐ ih j (⟦ f i j h ⟧⟨ flT i j h ⟩ x))
+          (z : DirectLimit F f)
+          → C
+      lift {C} ih compat z =
+          Quotient.rec_on ⦃s = _⦄ {motive = λ _. C} z (λ x. ih x.fst x.snd)
+            let instance ihι = setoid {F = F} f in
+              λ x y x'. obtain₃ (dec x'.out) λ k hxk hyk eq. in_eq (
+                eq_rec_constant (ih x.fst x.snd) (in_eq (Quotient.sound x'))
+                ∙ out_eq (compat _ k (dec hxk) _)
+                ∙ ap (ih k) eq
+                ∙ sym (out_eq (compat _ k (dec hyk) _)))
 
-pub mod DirectedOn where
-  pub of_LinearOrder {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (s : Set α) → DirectedOn ◌≤ᵖ◌ s
-  of_LinearOrder s = Std.Total.directed_on _
+    mod _ {κ μ ν} {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {T : (i j : ι) → i ≤ j → Type μ}
+        ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄ (f : (i j : ι) (h : i ≤ j) → T i j h)
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+        {C : Type ν} ⦃cC : Coded C⦄
+        ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+        (ih : (i : ι) → F i → C)
+        (compat : (i j : ι) (h : i ≤ j) (x : F i)
+          → ih i x ≐ ih j (⟦ f i j h ⟧⟨ flT i j h ⟩ x)) where
+      pub lift_def : (x : Sigma F) → lift f ih compat (Quotient.mk (setoid f) x) ≡ ih x.fst x.snd
+      unfolding lift Quotient.mk
+      lift_def x = refl
 
--- `IsDirected α r` states that for any elements `a`, `b` there exists an element `c` such that
--- `r a c` and `r b c`.
-pub record IsDirected {ℓ} (α : Type ℓ) (r : α → α → Ω) : Type ℓ where
-  -- For every pair of elements `a` and `b` there is a `c` such that `r a c` and `r b c`
-  pub directed' : (a b : α) → El (∃ᵖ λ (c : α). r a c ∧ᵖ r b c)
+      pub lift-Injective : (h : (i : ι) → Injective (ih i)) → Injective (lift f ih compat)
+      unfolding lift Injectiveᵖ cast_mk
+      lift-Injective h = in_all₂ λ a b.
+          induction₂ f
+            {C = λ a b. El (
+              lift f ih (λ i j h. out_all (enc (compat i j h))) a
+                ≡ᵖ lift f ih (λ i j h. out_all (enc (compat i j h))) b
+              →ᵖ a ≡ᵖ b)}
+            (λ i x y. in_all λ e. in_eq (
+              ap (λ z. Quotient.mk (setoid f) (Sigma.mk i z))
+                (Injective.unfold (h i) x y (out_eq e))))
+            a b
 
-abbrev pub IsDirectedᵖ {ℓ} : (α : Type ℓ) (r : α → α → Ω) → Ω
-IsDirectedᵖ α r = ⟪ IsDirected α r ⟫
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F₁ : ι → Type ℓ₂}
+      ⦃cF₁ : (a : ι) → Coded (F₁ a)⦄ {F₂ : ι → Type ℓ₃} ⦃cF₂ : (a : ι) → Coded (F₂ a)⦄
+      {T₁ : (i j : ι) → i ≤ j → Type ℓ₄} ⦃cT₁ : (i j : ι) (a : i ≤ j) → Coded (T₁ i j a)⦄
+      (f₁ : (i j : ι) (h : i ≤ j) → T₁ i j h)
+      ⦃flT₁ : (i j : ι) (h : i ≤ j) → FunLike (T₁ i j h) (F₁ i) (F₁ j)⦄
+      {T₂ : (i j : ι) → i ≤ j → Type ℓ₅} ⦃cT₂ : (i j : ι) (a : i ≤ j) → Coded (T₂ i j a)⦄
+      ⦃dsF₁ι : DirectedSystem F₁ λ x₁ x₂ x₃. ⟦ f₁ x₁ x₂ x₃ ⟧⟨ flT₁ x₁ x₂ x₃ ⟩⦄
+      (f₂ : (i j : ι) (h : i ≤ j) → T₂ i j h)
+      ⦃flT₂ : (i j : ι) (h : i ≤ j) → FunLike (T₂ i j h) (F₂ i) (F₂ j)⦄ ⦃doι : IsDirectedOrder ι⦄
+      ⦃dsF₂ι : DirectedSystem F₂ λ x₁ x₂ x₃. ⟦ f₂ x₁ x₂ x₃ ⟧⟨ flT₂ x₁ x₂ x₃ ⟩⦄
+      (ih : (i : ι) → F₁ i → F₂ i)
+      (compat : (i j : ι) (h : i ≤ j) (x : F₁ i)
+        → ⟦ f₂ i j h ⟧⟨ flT₂ i j h ⟩ (ih i x) ≐ ih j (⟦ f₁ i j h ⟧⟨ flT₁ i j h ⟩ x)) where
+    -- To define a function from the direct limit, it suffices to provide one function from each
+    -- component subject to a compatibility condition.
+    unfoldable pub map : (z : DirectLimit F₁ f₁) → DirectLimit F₂ f₂
+    map z =
+        lift f₁ (λ i x. Quotient.mk (setoid f₂) (Sigma.mk i (ih i x)))
+          (let instance s = setoid {F = F₂} f₂ in
+            λ j k h x. in_eq (Quotient.sound (
+                obtain (exists_ge-ge j k) λ i (hji, hki). dec (
+                  in_ex i (
+                    in_ex hji (
+                      in_ex hki (
+                        simp (out_eq (compat j i hji x),
+                            out_eq (compat k i hki (⟦ f₁ j k h ⟧⟨ flT₁ j k h ⟩ x)))
+                          (in_eq (simp (DirectedSystem.map-map' {F = F₁} f₁ h hki x) refl)))))))))
+          z
 
-pub mod IsDirected where
-  mod _ {ℓ} {α : Type ℓ} {r : α → α → Ω} where
-    instance abbrev pub encodes : Enc (IsDirected α r)
+    pub map_def : (x : Sigma F₁)
+        → Up.DirectedInverseSystem.DirectLimit.map f₁ f₂ ih compat (Quotient.mk (setoid f₁) x)
+          ≡ Quotient.mk (setoid f₂) (Sigma.mk x.fst (ih x.fst x.snd))
+    unfolding lift map Quotient.mk
+    map_def x = refl
+
+  unfoldable pub lift₂_aux {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F₁ : ι → Type ℓ₂}
+      ⦃cF₁ : (a : ι) → Coded (F₁ a)⦄ {F₂ : ι → Type ℓ₃} ⦃cF₂ : (a : ι) → Coded (F₂ a)⦄
+      {T₁ : (i j : ι) → i ≤ j → Type ℓ₄} ⦃cT₁ : (i j : ι) (a : i ≤ j) → Coded (T₁ i j a)⦄
+      (f₁ : (i j : ι) (h : i ≤ j) → T₁ i j h)
+      ⦃flT₁ : (i j : ι) (h : i ≤ j) → FunLike (T₁ i j h) (F₁ i) (F₁ j)⦄
+      {T₂ : (i j : ι) → i ≤ j → Type ℓ₅} ⦃cT₂ : (i j : ι) (a : i ≤ j) → Coded (T₂ i j a)⦄
+      ⦃dsF₁ι : DirectedSystem F₁ λ x₁ x₂ x₃. ⟦ f₁ x₁ x₂ x₃ ⟧⟨ flT₁ x₁ x₂ x₃ ⟩⦄
+      (f₂ : (i j : ι) (h : i ≤ j) → T₂ i j h)
+      ⦃flT₂ : (i j : ι) (h : i ≤ j) → FunLike (T₂ i j h) (F₂ i) (F₂ j)⦄ ⦃doι : IsDirectedOrder ι⦄
+      {C : Type ℓ₆} ⦃cC : Coded C⦄
+      ⦃dsF₂ι : DirectedSystem F₂ λ x₁ x₂ x₃. ⟦ f₂ x₁ x₂ x₃ ⟧⟨ flT₂ x₁ x₂ x₃ ⟩⦄
+      (ih : (i : ι) → F₁ i → F₂ i → C)
+      (compat : (i j : ι) (h : i ≤ j) (x : F₁ i) (y : F₂ i)
+        → ih i x y ≐ ih j (⟦ f₁ i j h ⟧⟨ flT₁ i j h ⟩ x) (⟦ f₂ i j h ⟧⟨ flT₂ i j h ⟩ y))
+      (z : Sigma F₁) (w : Sigma F₂)
+      → Subtype λ (x : C). ∀₃ᵖ λ (i : ι) (hzi : z.fst ≤ i) (hwi : w.fst ≤ i).
+        x ≡ᵖ ih i
+          (⟦ f₁ z.fst i hzi ⟧⟨ flT₁ z.fst i hzi ⟩ z.snd)
+          (⟦ f₂ w.fst i hwi ⟧⟨ flT₂ w.fst i hwi ⟩ w.snd)
+  lift₂_aux {F₁} {F₂} f₁ ⦃flT₁⦄ f₂ ⦃flT₂⦄ ih compat z w =
+      let j = Classical.choose (enc (exists_ge-ge z.fst w.fst)) in
+      let p = Classical.choose_spec (enc (exists_ge-ge z.fst w.fst)) in
+      (ih j (⟦ f₁ z.fst j (p ⬝₀) ⟧⟨ flT₁ z.fst j (p ⬝₀) ⟩ z.snd)
+          (⟦ f₂ w.fst j (p ⬝₁) ⟧⟨ flT₂ w.fst j (p ⬝₁) ⟩ w.snd),
+        in_all₃ λ k hzk hwk. obtain (exists_ge-ge j k) λ i (hji, hki). in_eq (
+          out_eq (compat j i hji _ _)
+          ∙ ap₂ (ih i)
+              (DirectedSystem.map-map' {F = F₁} f₁ (p ⬝₀) hji z.snd
+                ∙ sym (DirectedSystem.map-map' {F = F₁} f₁ hzk hki z.snd))
+              (DirectedSystem.map-map' {F = F₂} f₂ (p ⬝₁) hji w.snd
+                ∙ sym (DirectedSystem.map-map' {F = F₂} f₂ hwk hki w.snd))
+          ∙ sym (out_eq (compat k i hki _ _))))
+
+  mod _ {ℓ₁} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ where
+    mod _ {ℓ₂ ℓ₃} {F₁ : ι → Type ℓ₂} ⦃cF₁ : (a : ι) → Coded (F₁ a)⦄ {F₂ : ι → Type ℓ₃}
+        ⦃cF₂ : (a : ι) → Coded (F₂ a)⦄ where
+      mod _ {ℓ₄ ℓ₅ ℓ₆} {T₁ : (i j : ι) → i ≤ j → Type ℓ₄}
+          ⦃cT₁ : (i j : ι) (a : i ≤ j) → Coded (T₁ i j a)⦄ (f₁ : (i j : ι) (h : i ≤ j) → T₁ i j h)
+          ⦃flT₁ : (i j : ι) (h : i ≤ j) → FunLike (T₁ i j h) (F₁ i) (F₁ j)⦄
+          {T₂ : (i j : ι) → i ≤ j → Type ℓ₅} ⦃cT₂ : (i j : ι) (a : i ≤ j) → Coded (T₂ i j a)⦄
+          ⦃dsF₁ι : DirectedSystem F₁ λ x₁ x₂ x₃. ⟦ f₁ x₁ x₂ x₃ ⟧⟨ flT₁ x₁ x₂ x₃ ⟩⦄
+          (f₂ : (i j : ι) (h : i ≤ j) → T₂ i j h)
+          ⦃flT₂ : (i j : ι) (h : i ≤ j) → FunLike (T₂ i j h) (F₂ i) (F₂ j)⦄
+          ⦃doι : IsDirectedOrder ι⦄ {C : Type ℓ₆} ⦃cC : Coded C⦄
+          ⦃dsF₂ι : DirectedSystem F₂ λ x₁ x₂ x₃. ⟦ f₂ x₁ x₂ x₃ ⟧⟨ flT₂ x₁ x₂ x₃ ⟩⦄
+          (ih : (i : ι) → F₁ i → F₂ i → C)
+          (compat : (i j : ι) (h : i ≤ j) (x : F₁ i) (y : F₂ i)
+            → ih i x y ≐ ih j (⟦ f₁ i j h ⟧⟨ flT₁ i j h ⟩ x) (⟦ f₂ i j h ⟧⟨ flT₂ i j h ⟩ y)) where
+        pub lift₂-respects :
+            let instance k = setoid {F = F₁} f₁ in
+            let instance l = setoid {F = F₂} f₂ in
+            (x : Sigma F₁) (x' : Sigma F₂) (x'' : Sigma F₁) (x₃ : Sigma F₂)
+            → x ≈ x''
+            → x' ≈ x₃
+            → (lift₂_aux f₁ f₂ ih compat x x').0 ≍ (lift₂_aux f₁ f₂ ih compat x'' x₃).0
+        lift₂-respects x x' x'' x₃ p q =
+            let L = lift₂_aux f₁ f₂ ih compat in
+            obtain (out_ex p.out) λ j h. obtain (out_ex h) λ hx h. obtain (out_ex h) λ hyj jeq.
+              obtain (out_ex q.out) λ k h. obtain (out_ex h) λ hyk h. obtain (out_ex h) λ hz keq.
+                heq_of_eq (
+                  obtain (exists_ge-ge j k) λ i (hji, hki).
+                    rw (out_eq ((L x x').1 ⬝ i ⬝ le_trans (dec hx) hji ⬝ le_trans (dec hyk) hki),
+                      out_eq ((L x'' x₃).1 ⬝ i ⬝ le_trans (dec hyj) hji ⬝ le_trans (dec hz) hki),
+                      ← DirectedSystem.map-map' {F = F₁} f₁ (dec hx) hji x.snd, out_eq jeq,
+                      ← DirectedSystem.map-map' {F = F₂} f₂ (dec hz) hki x₃.snd, ← out_eq keq,
+                      DirectedSystem.map-map' {F = F₁} f₁ (dec hyj) hji x''.snd,
+                      DirectedSystem.map-map' {F = F₂} f₂ (dec hyk) hki x'.snd))
+
+        -- To define a binary function from the direct limit, it suffices to provide one binary
+        -- function from each component subject to a compatibility condition.
+        unfoldable pub lift₂ : (z : DirectLimit F₁ f₁) (w : DirectLimit F₂ f₂) → C
+        lift₂ z w =
+            Quotient.hrec_on₂ ⦃sa = _⦄ ⦃sb = _⦄ {φ = λ _ _. C} z w
+              (λ x₁ x₂. (lift₂_aux f₁ f₂ ih compat x₁ x₂).0) lift₂-respects
+
+        pub lift₂_def₂ : (x : Sigma F₁) (y : Sigma F₂) (i : ι) (hxi : x.fst ≤ i) (hyi : y.fst ≤ i)
+            → Up.DirectedInverseSystem.DirectLimit.lift₂ f₁ f₂ ih compat
+                (Quotient.mk (setoid f₁) x)
+                (Quotient.mk (setoid f₂) y)
+              ≡ ih i
+                  (⟦ f₁ x.fst i hxi ⟧⟨ flT₁ x.fst i hxi ⟩ x.snd)
+                  (⟦ f₂ y.fst i hyi ⟧⟨ flT₂ y.fst i hyi ⟩ y.snd)
+        unfolding lift₂ Quot.hrec_on₂ Quotient.hrec_on₂
+        lift₂_def₂ x y i hxi hyi =
+            out_eq ((lift₂_aux f₁ f₂ ih (λ a b h p q. compat a b h p q) x y).1 ⬝ i ⬝ hxi ⬝ hyi)
+
+        pub lift₂_def : (i : ι) (x : F₁ i) (y : F₂ i)
+            → Up.DirectedInverseSystem.DirectLimit.lift₂ f₁ f₂ ih compat
+                (Quotient.mk (setoid f₁) (Sigma.mk i x))
+                (Quotient.mk (setoid f₂) (Sigma.mk i y))
+              ≡ ih i x y
+        lift₂_def i x y =
+            Up.DirectedInverseSystem.DirectLimit.lift₂_def₂ f₁ f₂ ih compat (Sigma.mk i x)
+              (Sigma.mk i y) i le_rfl le_rfl
+            ∙ ap₂ (ih i) (DirectedSystem-map_self' {F = F₁} f₁ x)
+                (DirectedSystem-map_self' {F = F₂} f₂ y)
+
+      mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {F : ι → Type ℓ₄} ⦃cF : (a : ι) → Coded (F a)⦄
+          {T₁ : (i j : ι) → i ≤ j → Type ℓ₅} ⦃cT₁ : (i j : ι) (a : i ≤ j) → Coded (T₁ i j a)⦄
+          (f₁ : (i j : ι) (h : i ≤ j) → T₁ i j h)
+          ⦃flT₁ : (i j : ι) (h : i ≤ j) → FunLike (T₁ i j h) (F₁ i) (F₁ j)⦄
+          {T₂ : (i j : ι) → i ≤ j → Type ℓ₆} ⦃cT₂ : (i j : ι) (a : i ≤ j) → Coded (T₂ i j a)⦄
+          ⦃dsF₁ι : DirectedSystem F₁ λ x₁ x₂ x₃. ⟦ f₁ x₁ x₂ x₃ ⟧⟨ flT₁ x₁ x₂ x₃ ⟩⦄
+          (f₂ : (i j : ι) (h : i ≤ j) → T₂ i j h)
+          ⦃flT₂ : (i j : ι) (h : i ≤ j) → FunLike (T₂ i j h) (F₂ i) (F₂ j)⦄
+          {T : (i j : ι) → i ≤ j → Type ℓ₇} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+          ⦃dsF₂ι : DirectedSystem F₂ λ x₁ x₂ x₃. ⟦ f₂ x₁ x₂ x₃ ⟧⟨ flT₂ x₁ x₂ x₃ ⟩⦄
+          (f : (i j : ι) (h : i ≤ j) → T i j h)
+          ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+          ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+          (ih : (i : ι) → F₁ i → F₂ i → F i)
+          (compat : (i j : ι) (h : i ≤ j) (x : F₁ i) (y : F₂ i)
+            → ⟦ f i j h ⟧⟨ flT i j h ⟩ (ih i x y)
+              ≐ ih j (⟦ f₁ i j h ⟧⟨ flT₁ i j h ⟩ x) (⟦ f₂ i j h ⟧⟨ flT₂ i j h ⟩ y)) where
+        pub map₂-compat : (j k : ι) (h : j ≤ k) (x : F₁ j) (y : F₂ j)
+            → Quotient.mk (setoid {F = F} f) (Sigma.mk j (ih j x y))
+              ≐ Quotient.mk
+                  (setoid f)
+                  (Sigma.mk k (ih k (⟦ f₁ j k h ⟧⟨ flT₁ j k h ⟩ x) (⟦ f₂ j k h ⟧⟨ flT₂ j k h ⟩ y)))
+        map₂-compat =
+            let instance ihι = setoid {F = F} f in
+            λ j k h x y. in_eq (Quotient.sound (
+                obtain (exists_ge-ge j k) λ i (hji, hki). dec (
+                  in_ex i (
+                    in_ex hji (
+                      in_ex hki (
+                        in_eq (
+                          out_eq (compat j i hji x y)
+                          ∙ ap₂ (ih i) (sym (DirectedSystem.map-map' {F = F₁} f₁ h hki x))
+                              (sym (DirectedSystem.map-map' {F = F₂} f₂ h hki y))
+                          ∙ sym (out_eq (compat k i hki _ _)))))))))
+
+        -- To define a function from the direct limit, it suffices to provide one function from each
+        -- component subject to a compatibility condition.
+        unfoldable pub map₂ : DirectLimit F₁ f₁ → DirectLimit F₂ f₂ → DirectLimit F f
+        map₂ a b =
+            lift₂ f₁ f₂ (λ i x y. Quotient.mk (setoid f) (Sigma.mk i (ih i x y))) map₂-compat a b
+
+    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {F₁ : ι → Type ℓ₂} ⦃cF₁ : (a : ι) → Coded (F₁ a)⦄ {F₂ : ι → Type ℓ₃}
+        ⦃cF₂ : (a : ι) → Coded (F₂ a)⦄ {F : ι → Type ℓ₄} ⦃cF : (a : ι) → Coded (F a)⦄
+        {T₁ : (i j : ι) → i ≤ j → Type ℓ₅} ⦃cT₁ : (i j : ι) (a : i ≤ j) → Coded (T₁ i j a)⦄
+        (f₁ : (i j : ι) (h : i ≤ j) → T₁ i j h)
+        ⦃flT₁ : (i j : ι) (h : i ≤ j) → FunLike (T₁ i j h) (F₁ i) (F₁ j)⦄
+        {T₂ : (i j : ι) → i ≤ j → Type ℓ₆} ⦃cT₂ : (i j : ι) (a : i ≤ j) → Coded (T₂ i j a)⦄
+        ⦃dsF₁ι : DirectedSystem F₁ λ x₁ x₂ x₃. ⟦ f₁ x₁ x₂ x₃ ⟧⟨ flT₁ x₁ x₂ x₃ ⟩⦄
+        (f₂ : (i j : ι) (h : i ≤ j) → T₂ i j h)
+        ⦃flT₂ : (i j : ι) (h : i ≤ j) → FunLike (T₂ i j h) (F₂ i) (F₂ j)⦄
+        {T : (i j : ι) → i ≤ j → Type ℓ₇} ⦃cT : (i j : ι) (a : i ≤ j) → Coded (T i j a)⦄
+        ⦃dsF₂ι : DirectedSystem F₂ λ x₁ x₂ x₃. ⟦ f₂ x₁ x₂ x₃ ⟧⟨ flT₂ x₁ x₂ x₃ ⟩⦄
+        (f : (i j : ι) (h : i ≤ j) → T i j h)
+        ⦃flT : (i j : ι) (h : i ≤ j) → FunLike (T i j h) (F i) (F j)⦄ ⦃doι : IsDirectedOrder ι⦄
+        ⦃dsFι : DirectedSystem F λ x₁ x₂ x₃. ⟦ f x₁ x₂ x₃ ⟧⟨ flT x₁ x₂ x₃ ⟩⦄
+        (ih : (i : ι) → F₁ i → F₂ i → F i)
+        (compat : (i j : ι) (h : i ≤ j) (x : F₁ i) (y : F₂ i)
+          → ⟦ f i j h ⟧⟨ flT i j h ⟩ (ih i x y)
+            ≐ ih j (⟦ f₁ i j h ⟧⟨ flT₁ i j h ⟩ x) (⟦ f₂ i j h ⟧⟨ flT₂ i j h ⟩ y)) where
+      pub map₂_def₂ : (x : Sigma F₁) (y : Sigma F₂) (i : ι) (hxi : x.fst ≤ i) (hyi : y.fst ≤ i)
+          → map₂ f₁ f₂ f ih compat (Quotient.mk (setoid f₁) x) (Quotient.mk (setoid f₂) y)
+            ≡ Quotient.mk (setoid f) (
+                Sigma.mk i (
+                  ih i
+                    (⟦ f₁ x.fst i hxi ⟧⟨ flT₁ x.fst i hxi ⟩ x.snd)
+                    (⟦ f₂ y.fst i hyi ⟧⟨ flT₂ y.fst i hyi ⟩ y.snd)))
+      unfolding map₂
+      map₂_def₂ x y i hxi hyi =
+          lift₂_def₂ f₁ f₂ (λ i x y. Quotient.mk (setoid f) (Sigma.mk i (ih i x y)))
+            (λ i j h x y.
+              dec (map₂-compat f₁ f₂ f ih (λ i j h. dec (enc (compat i j h))) i j h x y))
+            x y i hxi hyi
+
+      pub map₂_def : (i : ι) (x : F₁ i) (y : F₂ i)
+          → map₂ f₁ f₂ f ih compat
+              (Quotient.mk (setoid f₁) (Sigma.mk i x))
+              (Quotient.mk (setoid f₂) (Sigma.mk i y))
+            ≡ Quotient.mk (setoid f) (Sigma.mk i (ih i x y))
+      unfolding map₂
+      map₂_def i x y =
+          lift₂_def f₁ f₂ (λ a p q. Quotient.mk (setoid f) (Sigma.mk a (ih a p q)))
+            (λ a b h p q.
+              map₂-compat f₁ f₂ f ih (λ a' b' h' p' q'. compat a' b' h' p' q') a b h p q)
+            i x y
+
+-- An inverse system indexed by a preorder is a contravariant functor from the preorder
+-- to another category. It is dual to `DirectedSystem`.
+pub record InverseSystem {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+    (f : (i j : ι) → i ≤ j → F j → F i) : Type (ℓ ⊔ κ) where
+  pub map_self' : (i : ι) (x : F i) → f i i (le_rfl {α = ι}) x ≐ x
+  pub map_map' : (k j i : ι) (hkj : k ≤ j) (hji : j ≤ i) (x : F i)
+      → f k j hkj (f j i hji x) ≐ f k i (le_trans {α = ι} hkj hji) x
+
+abbrev pub InverseSystemᵖ {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+    (f : (i j : ι) → i ≤ j → F j → F i)
+    → Ω
+InverseSystemᵖ f = ⟪ InverseSystem f ⟫
+
+pub mod InverseSystem where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ} where
+    instance abbrev pub encodes : {f : (i j : ι) → i ≤ j → F j → F i} → Enc (InverseSystem f)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (IsDirected α r)
+    instance pub mere : {f : (i j : ι) → i ≤ j → F j → F i} → Mere (InverseSystem f)
     mere = Root.mere λ x _ _. x
 
-    pub mk : (directed : (a b : α) → El (∃ᵖ λ (c : α). r a c ∧ᵖ r b c)) → IsDirected α r
-    mk directed = record { directed' = directed }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub intro : (directed : (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)) → IsDirected α r
-    intro directed = mk (recode directed)
-
-    pub directed : ⦃i : IsDirected α r⦄ (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)
-    directed ⦃i⦄ = recode i.directed'
-
-pub from IsDirected use encodes as IsDirected-encodes, mere as IsDirected-mere
-
-mod _ {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ where
-  abbrev pub IsDirectedOrderᵖ : Ω
-  IsDirectedOrderᵖ = IsDirectedᵖ α ◌≤ᵖ◌
-
-  -- A class for an `IsDirected` relation `≤`.
-  abbrev pub IsDirectedOrder : Type ℓ
-  IsDirectedOrder = IsDirected α ◌≤ᵖ◌
-
-  abbrev pub IsCodirectedOrderᵖ : Ω
-  IsCodirectedOrderᵖ = IsDirectedᵖ α λ x₁ x₂. x₂ ≤ᵖ x₁
-
-  -- A class for an `IsDirected` relation `≥`.
-  abbrev pub IsCodirectedOrder : Type ℓ
-  IsCodirectedOrder = IsDirected α λ x₁ x₂. x₂ ≤ᵖ x₁
-
-pub mod IsDirected where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) ⦃dirαr : IsDirected α r⦄ where
-    pub of : (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)
-    of a b = grind directed
-
-    pub of₃ :
-        ⦃transαr : IsTrans α r⦄ (a b c : α) → ∃ λ (d : α). El (r a d) × (El (r b d) × El (r c d))
-    of₃ a b c = obtain (of a b) λ e he.
-        obtain (of e c) λ g hg. ∣ (g, (trans_of r he.0 hg.0, (trans_of r he.1 hg.0, hg.1))) ∣₁
-
-  pub on_fun {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
-      → IsDirected ι (r on f) ↔ Directed r f
-  on_fun = (λ h. Directed.fold (directed ⦃i = h⦄), λ h. mk λ a b. enc (Directed.unfold h a b))
-
-pub mod Directed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub id : ⦃dirαr : IsDirected α r⦄ → Directed r Root.id
-    id = fold (IsDirected.of r)
-
-    pub id_iff : Directed r Root.id ↔ IsDirected α r
-    id_iff = Iff.symm IsDirected.on_fun
-
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub univ : ⦃dirαr : IsDirected α r⦄ → DirectedOn r Set.univ
-    unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-    univ = fold λ a _ b _. obtain (IsDirected.of r a b) λ c hc. ∣ (c, (in_true, hc)) ∣₁
-
-    pub univ_iff : DirectedOn r Set.univ ↔ IsDirected α r
-    unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-    univ_iff =
-        (λ h.
-            IsDirected.intro λ a b. obtain («unfold» h a in_true b in_true) λ c hc. ∣ (c, hc.1) ∣₁,
-          λ d. univ ⦃dirαr = d⦄)
-
-pub mod Std where
-  pub mod Total where
-    instance pub to_is_directed {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃totalr : Total r⦄ → IsDirected α r
-    to_is_directed = Directed.id_iff.0 (directed _)
-
-  from Total use to_is_directed as Total-to_is_directed
-
-pub from Std.Total use to_is_directed as Std-Total-to_is_directed
-
-pub mod IsDirected where
-  pub mono {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (s : α → α → Ω) ⦃dirαr : IsDirected α r⦄
-      (h : (a b : α) → El (r a b) → El (s a b))
-      → IsDirected α s
-  mono {r} s h =
-      mk λ a b. obtain (directed {r = r} a b) λ c hc. in_ex c (in_and (h a c hc.0) (h b c hc.1))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-  pub exists_ge-ge : ⦃doα : IsDirectedOrder α⦄ (a b : α) → ∃ λ (c : α). a ≤ c × b ≤ c
-  exists_ge-ge a b = ∥∥₁_map (IsDirected.of (λ x y. x ≤ᵖ y) a b) λ (c, h). (c, (h.0, h.1))
-
-  pub exists_le-le : ⦃coα : IsCodirectedOrder α⦄ (a b : α) → ∃ λ (c : α). c ≤ a × c ≤ b
-  exists_le-le a b = ∥∥₁_map (IsDirected.of (λ x y. x ≥ᵖ y) a b) λ (c, h). (c, (h.0, h.1))
-
-pub mod OrderDual where
-  instance pub is_directed_ge {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ ⦃doα : IsDirectedOrder α⦄ → IsCodirectedOrder (α ᵒᵈ)
-  unfolding OrderDual ◌≤ᵖ◌
-  is_directed_ge ⦃doα⦄ = IsDirected.mk doα.directed'
-
-  instance pub is_directed_le {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ ⦃coα : IsCodirectedOrder α⦄ → IsDirectedOrder (α ᵒᵈ)
-  unfolding OrderDual ◌≤ᵖ◌
-  is_directed_le ⦃coα⦄ = IsDirected.mk coα.directed'
-
-pub from OrderDual use
-    is_directed_ge as OrderDual-is_directed_ge, is_directed_le as OrderDual-is_directed_le
-
-pub mod Directed where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃leα : Le α⦄ where
-    -- A monotone function on an upward-directed type is directed.
-    pub of_IsDirected-le :
-        ⦃doα : IsDirectedOrder α⦄ {f : α → β} {r : β → β → Ω}
-        (H : (i j : α) → i ≤ j → El (r (f i) (f j)))
-        → Directed r f
-    of_IsDirected-le H = mono_comp (λ x y. x ≤ᵖ y) H id
-
-    -- An antitone function on a downward-directed type is directed.
-    pub of_IsDirected-ge :
-        ⦃coα : IsCodirectedOrder α⦄ {f : α → β} {r : β → β → Ω}
-        (H : (j i : α) → j ≤ i → El (r (f i) (f j)))
-        → Directed r f
-    of_IsDirected-ge H = mono_comp (λ x y. y ≤ᵖ x) (λ x y. H y x) id
-
-pub mod Monotone where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
-    pub Directed-ge : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-        → Monotone f
-        → Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f
-    Directed-ge h = Directed.of_IsDirected-ge (Monotone.unfold h)
-
-    pub Directed-le :
-        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} → Monotone f → Directed ◌≤ᵖ◌ f
-    Directed-le h = Directed.of_IsDirected-le (Monotone.unfold h)
-
-pub mod Antitone where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
-    pub Directed-le : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
-        → Directed ◌≤ᵖ◌ f
-    Directed-le hf = Directed.of_IsDirected-ge (Antitone.unfold hf)
-
-    pub Directed-ge : ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
-        → Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f
-    Directed-ge hf = Directed.of_IsDirected-le (Antitone.unfold hf)
-
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
-    pub iff_IsDirectedOrder : DirectedOn ◌≤ᵖ◌ s ↔ IsDirectedOrder (↥ s)
-    unfolding ◌≤ᵖ◌
-    iff_IsDirectedOrder =
-        Iff.trans iff_Directed (λ h. IsDirected.mk λ a b. enc (Directed.unfold h a b),
-          λ h. Directed.fold (IsDirected.directed ⦃i = h⦄))
-
-    pub iff_IsCodirectedOrder : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s ↔ IsCodirectedOrder (↥ s)
-    unfolding ◌≤ᵖ◌
-    iff_IsCodirectedOrder =
-        Iff.trans iff_Directed (λ h. IsDirected.mk λ a b. enc (Directed.unfold h a b),
-          λ h. Directed.fold (IsDirected.directed ⦃i = h⦄))
-
-    pub of_IsDirectedOrder : IsDirectedOrder (↥ s) → DirectedOn ◌≤ᵖ◌ s
-    of_IsDirectedOrder h = grind iff_IsDirectedOrder
-
-    pub of_IsCodirectedOrder : IsCodirectedOrder (↥ s) → DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s
-    of_IsCodirectedOrder h = grind iff_IsCodirectedOrder
-
-    pub is_directed_order : DirectedOn ◌≤ᵖ◌ s → IsDirectedOrder (↥ s)
-    is_directed_order h = grind iff_IsDirectedOrder
-
-    pub is_codirected_order : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s → IsCodirectedOrder (↥ s)
-    is_codirected_order h = grind iff_IsCodirectedOrder
-
-  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → DirectedOn r ∅
-  empty = fold λ x hx. absurd (Set.not_mem-empty x hx)
-
-pub mod Set where
-  pub mod Subsingleton where
-    pub directed_on {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃reflr : Std.Refl r⦄ {s : Set α}
-        (h : Subsingleton s)
-        → DirectedOn r s
-    directed_on {r} h = DirectedOn.fold λ x hx y hy. ∣ (x, (hx, (refl' {r = r} x,
-        subst (λ z. El (r z x)) (Set.Subsingleton.unfold h x hx y hy) (refl' {r = r} x)))) ∣₁
-
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃reflr : Std.Refl r⦄ where
-    pub insert :
-        (a : α) {s : Set α} (hd : DirectedOn r s)
-        (ha : (b : α) → b ∈ s → ∃ λ (c : α). c ∈ s × (El (r a c) × El (r b c)))
-        → DirectedOn r (Root.insert a s)
-    insert a {s} hd ha = fold λ x hx y hy.
-        or_elim (Set.mem-insert_iff.0 hx)
-          (λ ex.
-            or_elim (Set.mem-insert_iff.0 hy)
-              (λ ey.
-                rw (ex, ey) (∣ (a, (Set.mem-insert a s, (refl' {r = r} a, refl' {r = r} a))) ∣₁))
-              λ hy'. rw ex (
-                ∥∥₁_map (ha y hy')
-                  λ (c, (hc, (h1, h2))). (c, (Set.mem-insert_of_mem a hc, (h1, h2)))))
-          λ hx'.
-            or_elim (Set.mem-insert_iff.0 hy)
-              (λ ey. rw ey (
-                ∥∥₁_map (ha x hx')
-                  λ (c, (hc, (h1, h2))). (c, (Set.mem-insert_of_mem a hc, (h2, h1)))))
-              λ hy'.
-                ∥∥₁_map («unfold» hd x hx' y hy')
-                  λ (c, (hc, h)). (c, (Set.mem-insert_of_mem a hc, h))
-
-    pub singleton : (a : α) → DirectedOn r ｛ a ｝ˢ
-    singleton a = search (Set.Subsingleton.directed_on, Set.Subsingleton.singleton)
-
-    pub pair : {a b : α} (hab : El (r a b)) → DirectedOn r ｛ a ， b ｝ˢ
-    pair {a} {b} hab = insert a (singleton b) λ c hc. ∣ (c, (hc,
-        (subst (λ z. El (r a z)) (sym (Set.mem-singleton_iff.0 hc)) hab, refl' {r = r} c))) ∣₁
-
-    pub pair' : {a b : α} (hab : El (r a b)) → DirectedOn r ｛ b ， a ｝ˢ
-    pair' {a} {b} hab = rw (Set.pair_comm b a) (pair hab)
-
-pub mod IsMax where
-  pub is_top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ {a : α} (h : IsMax a)
-      → IsTop a
-  unfolding IsTopᵖ
-  is_top {a} h = in_all λ b. obtain (exists_ge-ge a b) λ c hc. le_trans hc.1 (IsMax.unfold h c hc.0)
-
-pub mod IsMin where
-  pub is_bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄ {a : α}
-      (h : IsMin a)
-      → IsBot a
-  unfolding IsBotᵖ
-  is_bot {a} h = in_all λ b. obtain (exists_le-le a b) λ c hc. ge_trans hc.1 (IsMin.unfold h c hc.0)
-
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub is_top_of_is_max :
-        (hd : DirectedOn ◌≤ᵖ◌ s) {m : α} (hm : m ∈ s) (hmax : (a : α) → a ∈ s → m ≤ a → a ≤ m)
-        (a : α)
-        → a ∈ s
-        → a ≤ m
-    is_top_of_is_max hd {m} hm hmax a h =
-        obtain («unfold» hd m hm a h) λ x hx. le_trans hx.1.1 (hmax x hx.0 hx.1.0)
-
-    pub is_bot_of_is_min :
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s) {m : α} (hm : m ∈ s)
-        (hmin : (a : α) → a ∈ s → a ≤ m → m ≤ a) (a : α)
-        → a ∈ s
-        → m ≤ a
-    is_bot_of_is_min hd {m} hm hmin a h =
-        obtain («unfold» hd m hm a h) λ x hx. ge_trans hx.1.1 (hmin x hx.0 hx.1.0)
-
-pub mod IsTop where
-  pub or_exists_gt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ (a : α)
-      → IsTop a ∨₁ ∃ λ (b : α). a < b
-  or_exists_gt a =
-      or_elim (Mathlib-em (El (IsMaxᵖ a))) (λ m. or_inl (IsMax.is_top m))
-        λ n. or_inr (not-IsMax_iff.0 n)
-
-pub mod IsBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄ where
-    pub or_exists_lt : (a : α) → IsBot a ∨₁ ∃ λ (b : α). b < a
-    or_exists_lt a =
-        or_elim (Mathlib-em (El (IsMinᵖ a))) (λ m. or_inl (IsMin.is_bot m))
-          λ n. or_inr (not-IsMin_iff.0 n)
-
-    pub iff_IsMin : {a : α} → IsBot a ↔ IsMin a
-    iff_IsMin = search (IsMin.is_bot, is_min)
-
-pub mod IsTop where
-  pub iff_IsMax {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ {a : α}
-      → IsTop a ↔ IsMax a
-  iff_IsMax = search (IsMax.is_top, is_max)
-
-pub mod Monotone where
-  -- If `f` is monotone, `g` is antitone, and `f ≤ g`, then for all `a`, `b` we have `f a ≤ g b`.
-  pub forall_le_of_Antitone {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f g : α → β} (hf : Monotone f) (hg : Antitone g)
-      (h : f ≤ g) (m n : α)
-      → f m ≤ g n
-  unfolding ◌≤ᵖ◌
-  forall_le_of_Antitone {β} {f} {g} hf hg h m n = obtain (exists_ge-ge m n) λ k hk.
-      let hk' : f k ≤ g k = h ⬝ k in
-      le_trans {α = β} (Monotone.unfold hf m k hk.0)
-        (le_trans {α = β} hk' (Antitone.unfold hg n k hk.1))
-
-mod _ {ℓ} (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄ where
-  pub exists_lt_of_directed_ge : ⦃coβ : IsCodirectedOrder β⦄ → ∃₂ λ (a b : β). a < b
-  exists_lt_of_directed_ge = obtain (exists_pair-ne β) λ a e. obtain e λ b hne.
-      or_elim (IsBot.or_exists_lt a)
-        (λ ha. ∣ (a, ∣ (b, lt_of_le_of_ne (IsBot.unfold ha b) hne) ∣₁) ∣₁)
-        λ e2. obtain e2 λ c hc. ∣ (c, ∣ (a, hc) ∣₁) ∣₁
-
-  pub exists_lt_of_directed_le : ⦃doβ : IsDirectedOrder β⦄ → ∃₂ λ (a b : β). b < a
-  exists_lt_of_directed_le = obtain (exists_pair-ne β) λ a e. obtain e λ b hne.
-      or_elim (IsTop.or_exists_gt a)
-        (λ ha. ∣ (a, ∣ (b, lt_of_le_of_ne' (IsTop.unfold ha b) hne) ∣₁) ∣₁)
-        λ e2. obtain e2 λ c hc. ∣ (c, ∣ (a, hc) ∣₁) ∣₁
-
-pub mod IsMin where
-  pub not-IsMax {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
-      ⦃coβ : IsCodirectedOrder β⦄ {b : β} (hb : IsMin b)
-      → ¬ IsMax b
-  unfolding IsBotᵖ
-  not-IsMax {β} {b} hb hb' = obtain (exists_lt_of_directed_ge β) λ a e. obtain e λ c hac.
-      let t : b ≤ a = is_bot hb ⬝ a in
-      let eq : a ≡ b = ge_antisymm t (IsMax.unfold hb' a t) in
-      IsMax.not-lt hb' (subst (λ z. z < c) eq hac)
-
-pub mod IsMax where
-  pub not-IsMin {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
-      ⦃doβ : IsDirectedOrder β⦄ {b : β} (hb : IsMax b)
-      → ¬ IsMin b
-  not-IsMin {β} {b} hb hb' = obtain (exists_lt_of_directed_le β) λ a e. obtain e λ c hac.
-      let t : a ≤ b = IsTop.unfold (is_top hb) a in
-      let eq : a ≡ b = le_antisymm t (IsMin.unfold hb' a t) in
-      IsMin.not-lt hb' (subst (λ z. c < z) eq hac)
-
-  pub not-IsMin' {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
-      ⦃coβ : IsCodirectedOrder β⦄ {b : β} (hb : IsMax b)
-      → ¬ IsMin b
-  not-IsMin' hb hb' = not-IsMin (IsMin.to_dual hb') (to_dual hb)
-
-pub mod IsMin where
-  pub not-IsMax' {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
-      ⦃doβ : IsDirectedOrder β⦄ {b : β} (hb : IsMin b)
-      → ¬ IsMax b
-  not-IsMax' hb hb' = not-IsMax (IsMax.to_dual hb') (to_dual hb)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄
-    ⦃oα : Preorder α⦄ where
-  -- If `f` is monotone and antitone on a directed order, then `f` is constant.
-  pub constant_of_Monotone-Antitone :
-      ⦃doα : IsDirectedOrder α⦄ {f : α → β} (hf : Monotone f) (hf' : Antitone f) (a b : α)
-      → f a ≡ f b
-  constant_of_Monotone-Antitone hf hf' a b =
-      let t = Monotone.forall_le_of_Antitone hf hf' le_rfl in le_antisymm (t a b) (t b a)
-
-  -- If `f` is monotone and antitone on a directed set `s`, then `f` is constant on `s`.
-  pub constant_of_MonotoneOn-AntitoneOn :
-      {f : α → β} {s : Set α} (hf : MonotoneOn f s) (hf' : AntitoneOn f s) (hs : DirectedOn ◌≤ᵖ◌ s)
-      {a : α}
-      → a ∈ s
-      → {b : α} → b ∈ s
-      → f a ≡ f b
-  constant_of_MonotoneOn-AntitoneOn hf hf' hs {a} h₁ {b} h₂ =
-      obtain (DirectedOn.unfold hs a h₁ b h₂) λ c p.
-        le_antisymm
-          (le_trans (MonotoneOn.unfold hf a h₁ c p.0 p.1.0)
-            (AntitoneOn.unfold hf' b h₂ c p.0 p.1.1))
-          (le_trans (MonotoneOn.unfold hf b h₂ c p.0 p.1.1)
-            (AntitoneOn.unfold hf' a h₁ c p.0 p.1.0))
-
-pub mod SemilatticeSup where
-  instance pub is_directed_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ → IsDirectedOrder α
-  is_directed_order = IsDirected.mk λ a b. in_ex (a ⊔ b) (in_and le-sup_left le-sup_right)
-
-pub from SemilatticeSup use is_directed_order as SemilatticeSup-is_directed_order
-
-pub mod SemilatticeInf where
-  instance pub is_codirected_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ → IsCodirectedOrder α
-  is_codirected_order = IsDirected.mk λ a b. in_ex (a ⊓ b) (in_and inf-le_left inf-le_right)
-
-pub from SemilatticeInf use is_codirected_order as SemilatticeInf-is_codirected_order
-
-pub mod OrderBot where
-  instance pub is_codirected_order {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ ⦃oα : OrderBot α⦄ → IsCodirectedOrder α
-  is_codirected_order ⦃oα⦄ = IsDirected.mk λ a b. in_ex ⊥ₒ (in_and (oα.bot_le' a) (oα.bot_le' b))
-
-pub from OrderBot use is_codirected_order as OrderBot-is_codirected_order
-
-pub mod OrderTop where
-  instance pub is_directed_order {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ ⦃oα : OrderTop α⦄ → IsDirectedOrder α
-  is_directed_order ⦃oα⦄ = IsDirected.mk λ a b. in_ex oα.top (in_and (oα.le_top' a) (oα.le_top' b))
-
-pub from OrderTop use is_directed_order as OrderTop-is_directed_order
-
-pub mod DirectedOn where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      {r : (i : ι) → α i → α i → Ω} where
-    pub proj :
-        {d : Set ((i : ι) → α i)} (hd : DirectedOn (λ x y. ∀ᵖ λ (i : ι). r i (x i) (y i)) d) (i : ι)
-        → DirectedOn (r i) ((λ a. a i) '' d)
-    proj hd i = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. h ⬝ i)
-
-    pub pi : {d : (i : ι) → Set (α i)} (hd : (i : ι) → DirectedOn (r i) (d i))
-        → DirectedOn (λ x y. ∀ᵖ λ (i : ι). r i (x i) (y i)) (Set.pi Set.univ d)
-    unfolding Set Set.pi Set.univ ◌∈ᵖ◌
-    pi {d} hd = fold λ a ha b hb.
-        let x : (i : ι)
-            → Classical.choose (enc
-                («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))
-                ∈ d i
-              × (El (
-                    r i (a i) (
-                      Classical.choose (enc
-                        («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))))
-                  × El (
-                      r i (b i) (
-                        Classical.choose (enc
-                          («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))))) =
-          λ i. dec (Classical.choose_spec (enc
-              («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))) in
-        ∣ (λ i. Classical.choose (enc
-              («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true))),
-          (in_all₂ λ i _. (x i).0, (in_all λ i. (x i).1.0, in_all λ i. (x i).1.1))) ∣₁
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω}
-      {r₂ : β → β → Ω} where
-    pub fst : {d : Set (α × β)} (hd : DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) d)
-        → DirectedOn r ((λ a. a.0) '' d)
-    fst hd = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. (out_and h).0)
-
-    pub snd : {d : Set (α × β)} (hd : DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) d)
-        → DirectedOn r₂ ((λ a. a.1) '' d)
-    snd hd = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. (out_and h).1)
-
-    pub prod : {d₁ : Set α} {d₂ : Set β} (h₁ : DirectedOn r d₁) (h₂ : DirectedOn r₂ d₂)
-        → DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) (d₁ ×ˢ d₂)
-    unfolding Set.Unwrapᵖ Set.prod ◌∈ᵖ◌
-    prod h₁ h₂ = fold λ p hp q hq.
-        obtain («unfold» h₁ p.0 (out_and hp).0 q.0 (out_and hq).0) λ x hx.
-          obtain («unfold» h₂ p.1 (out_and hp).1 q.1 (out_and hq).1)
-            λ y hy. ∣ ((x, y), (in_and hx.0 hy.0, (in_and hx.1.0 hy.1.0, in_and hx.1.1 hy.1.1))) ∣₁
+    mod _ ⦃cF : (a : ι) → Coded (F a)⦄ {f : (i j : ι) → i ≤ j → F j → F i} where
+      pub intro :
+          (map_self : (i : ι) (x : F i) → f i i le_rfl x ≡ x)
+          (map_map : (k j i : ι) (hkj : k ≤ j) (hji : j ≤ i) (x : F i)
+            → f k j hkj (f j i hji x) ≡ f k i (le_trans hkj hji) x)
+          → InverseSystem f
+      intro map_self map_map = record {
+        map_self' = recode map_self;
+        map_map' = λ k j i hkj hji. recode (map_map k j i hkj hji);
+      }
+
+      pub map_self : ⦃isf : InverseSystem f⦄ {i : ι} (x : F i) → f i i le_rfl x ≡ x
+      map_self ⦃isf⦄ {i} x = out_eq (isf.map_self' i x)
+
+      pub map-map : ⦃isf : InverseSystem f⦄ {k j i : ι} (hkj : k ≤ j) (hji : j ≤ i) (x : F i)
+          → f k j hkj (f j i hji x) ≡ f k i (le_trans hkj hji) x
+      map-map ⦃isf⦄ {k} {j} {i} hkj hji x = out_eq (isf.map_map' k j i hkj hji x)
+
+  pub mk {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+      {f : (i j : ι) → i ≤ j → F j → F i}
+      (map_self : (i : ι) (x : F i) → f i i (le_rfl {α = ι}) x ≐ x)
+      (map_map : (k j i : ι) (hkj : k ≤ j) (hji : j ≤ i) (x : F i)
+        → f k j hkj (f j i hji x) ≐ f k i (le_trans {α = ι} hkj hji) x)
+      → InverseSystem f
+  mk map_self map_map = record { map_self' = map_self; map_map' = map_map }
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃oι : Preorder ι⦄ where
+    -- The inverse limit of an inverse system of types.
+    unfoldable pub limit {κ} : {F : ι → Type κ} (f : (i j : ι) → i ≤ j → F j → F i) (i : ι)
+        → Set ((l : ↥ (Set.Iio i)) → F l.0)
+    limit f i = set_of λ F. ∀₃ᵖ λ (j k : ↥ (Set.Iio i)) (h : j.0 ≤ k.0). f j.0 k.0 h (F k) ≡ᵖ F j
+
+    -- For a family of types `X` indexed by a preorder `ι` and an element `i : ι`,
+    -- `PiLt X i` is the product of all the types indexed by elements below `i`.
+    abbrev pub PiLt {κ} : (X : ι → Type κ) (i : ι) → Type (ℓ ⊔ κ)
+    PiLt X i = (l : ↥ (Set.Iio i)) → X l.0
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    mod _ ⦃oι : Preorder ι⦄ where
+      pub mod PiLt where
+        abbrev pub coded {κ} :
+            {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ {i : ι} → Coded (PiLt X i)
+        coded = Π_coded
+
+      pub pi_lt_proj-mem-Iio_of_le {κ} : {i j : ι} (h : i ≤ j) (l : ↥ (Set.Iio i)) → l.0 ∈ Set.Iio j
+      unfolding Set Set.Iio ◌∈ᵖ◌
+      pi_lt_proj-mem-Iio_of_le h l = lt_of_lt_of_le l.1 h
+
+      -- The projection from a Pi type to the Pi type over an initial segment of its indexing type.
+      abbrev pub pi_lt_proj {κ} : {X : ι → Type κ} {i j : ι} (h : i ≤ j) (f : PiLt X j) → PiLt X i
+      pi_lt_proj h f l = f (l.0, pi_lt_proj-mem-Iio_of_le {κ} h l)
+
+      pub pi_lt_proj_intro {κ} :
+          {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ {i j : ι} (h : i ≤ j) {l : ↥ (Set.Iio j)}
+          {f : PiLt X j} (hl : l.0 < i)
+          → f l ≡ pi_lt_proj h f (l.0, unfold Set Set.Iio ◌∈ᵖ◌ in hl)
+      pi_lt_proj_intro h hl = refl
+
+    mod _ {κ μ} ⦃oι : Preorder ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ (f : (i j : ι) → i ≤ j → F j → F i) {s : Set ι}
+        (equiv : (j : ↥ s) → F j.0 ≃ PiLt X j.0) where
+      unfoldable pub IsNatEquivᵖ : Ω
+      IsNatEquivᵖ = code_of (
+          (j k : ι) (hj : j ∈ s) (hk : k ∈ s) (h : k ≤ j) (x : F j)
+          → ⟦ equiv (k, hk) ⟧ (f k j h x) ≡ pi_lt_proj {X = X} h (⟦ equiv (j, hj) ⟧ x))
+
+      -- The predicate that says a family of equivalences between `F j` and `PiLt X j`
+      -- is a natural transformation.
+      abbrev pub IsNatEquiv : Type 0
+      IsNatEquiv = El IsNatEquivᵖ
+
+    mod _ {κ} ⦃oι : LinearOrder ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ {i : ι}
+        (hi : Order.IsSuccPrelimit i) where
+      -- If `i` is a limit in a well-ordered type indexing a family of types,
+      -- then `PiLt X i` is the limit of all `PiLt X j` for `j < i`.
+      unfoldable pub pi_lt_lim : PiLt X i ≃ ↥ (limit {F = PiLt X} (λ _ _. pi_lt_proj) i)
+      unfolding limit Set Set.Iio Set.Ioo ◌∈ᵖ◌ ◌≤ᵖ◌
+      pi_lt_lim =
+          Equiv.mk (λ f. (λ j. pi_lt_proj {X = X} (le_of_lt j.1) f, in_all₃ λ _ _ _. in_refl))
+            (λ f l.
+              f.0 ((Order.IsSuccPrelimit.mid hi l.1).0, (Order.IsSuccPrelimit.mid hi l.1).1 ⬝₁)
+                (l.0, (Order.IsSuccPrelimit.mid hi l.1).1 ⬝₀))
+            (in_all λ _. in_refl)
+            (in_all λ f. in_eq (Subtype.ext (
+                fun_ext λ j. fun_ext λ l.
+                  or_elim
+                    (le_total j ((Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).0,
+                      (Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).1 ⬝₁))
+                    (λ le i.
+                      out_eq
+                        (f.1
+                          ⬝ j
+                          ⬝ ((Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).0,
+                              (Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).1 ⬝₁)
+                          ⬝ le)
+                        i l)
+                    λ le. sym λ k.
+                      out_eq ⦃c = PiLt.coded {X = X}⦄
+                        (f.1
+                          ⬝ ((Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).0,
+                              (Order.IsSuccPrelimit.mid hi (lt_trans l.1 j.1)).1 ⬝₁)
+                          ⬝ j
+                          ⬝ le)
+                        k (l.0,
+                          (Order.IsSuccPrelimit.mid hi (lt_of_lt_of_le l.1 (le_of_lt j.1))).1 ⬝₀))))
+
+      pub pi_lt_lim_apply : (f : PiLt X i)
+          → ⟦ pi_lt_lim ⟧ f ≡ (λ j. pi_lt_proj (unfold Set Set.Iio ◌∈ᵖ◌ in le_of_lt j.1) f,
+              unfold limit Set Set.Iio ◌∈ᵖ◌ in in_all₃ λ _ _ _. in_refl)
+      unfolding DFunLike.coe pi_lt_lim
+      pi_lt_lim_apply f = refl
+
+    pub pi_lt_lim_symm_apply {κ} :
+        ⦃oι : LinearOrder ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ {i : ι}
+        (hi : Order.IsSuccPrelimit i) {f : ↥ (limit {F = PiLt X} (λ _ _. pi_lt_proj) i)}
+        (k : ↥ (Set.Iio i)) {l : ↥ (Set.Iio i)} (hl : l.0 < k.0)
+        → ⟦ Equiv.symm (pi_lt_lim {X = X} hi) ⟧ f l ≡ f.0 k (l.0, unfold Set Set.Iio ◌∈ᵖ◌ in hl)
+    unfolding DFunLike.coe pi_lt_lim
+    pi_lt_lim_symm_apply hi {f} k {l} hl =
+        ap (λ g. g.0 k (l.0, hl)) (Equiv.apply_symm_apply (pi_lt_lim hi) f)
+
+    mod _ {κ} {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : PartialOrder ι⦄
+        ⦃dι : DecidableEq ι⦄ {i : ι} where
+      -- Splitting off the `X i` factor from the Pi type over `set_of λ j. j ≤ᵖ i`.
+      unfoldable pub pi_split_le : PiLt X i × X i ≃ ((j : ↥ (Set.Iic i)) → X j.0)
+      unfolding Set Set.Iic Set.Iio ◌∈ᵖ◌
+      pi_split_le =
+          Equiv.mk
+            (λ f j.
+              dite (j.0 ≡ᵖ i) (λ h. Eq.rec {motive = λ x _. X x} f.1 (in_eq (sym (dec h))))
+                λ h. f.0 (j.0, lt_of_le_of_ne j.1 (dec h)))
+            (λ f. (λ j. f (j.0, le_of_lt j.1), f (i, le_rfl)))
+            (in_all λ f. in_eq (
+              Prod.ext
+                (fun_ext λ j.
+                  dite-eq_right {c = j.0 ≡ᵖ i} (λ e. ne_of_lt j.1 (dec e))
+                    {t = λ h. Eq.rec {motive = λ x _. X x} f.1 {b = j.0} (in_eq (sym (dec h)))}
+                    {e = λ h. f.0 (j.0, lt_of_le_of_ne (le_of_lt j.1) (dec h))})
+                (dite-eq_left in_refl
+                    {t = λ h.
+                      Eq.rec {a = i} {motive = λ x _. X x} f.1 {b = i} (in_eq (sym (dec h)))}
+                    {e = λ h. f.0 (i, lt_of_le_of_ne le_rfl (dec h))}
+                  ∙ Eq.rec_refl ι cι i (λ x _. X x) f.1 _)))
+            (in_all λ g. in_eq (
+              fun_ext λ j.
+                dite (j.0 ≡ᵖ i)
+                  (λ h.
+                    dite-eq_left h
+                      {t = λ h.
+                        Eq.rec {motive = λ x _. X x} (g (i, le_rfl)) {b = j.0}
+                          (in_eq (sym (dec h)))}
+                      {e = λ h. g (j.0, le_of_lt (lt_of_le_of_ne j.1 (dec h)))}
+                    ∙ tr g j.0 (sym (dec h)) j.1)
+                  λ n.
+                    dite-eq_right {c = j.0 ≡ᵖ i} (out_not n)
+                      {t = λ h.
+                        Eq.rec {motive = λ x _. X x} (g (i, le_rfl)) {b = j.0}
+                          (in_eq (sym (dec h)))}
+                      {e = λ h. g (j.0, le_of_lt (lt_of_le_of_ne j.1 (dec h)))}))
+        where
+          tr : (g : (j : ↥ Set.Iic i) → X j.0) (b : ι) (p : i ≡ b) (hb : El (b ≤ᵖ i))
+              → Eq.rec {motive = λ x _. X x} (g (i, le_rfl)) (in_eq p) ≡ g (b, hb)
+          tr g b p hb =
+              path_j
+                (λ b p.
+                  (hb : El (b ≤ᵖ i))
+                  → Eq.rec {motive = λ x _. X x} (g (i, le_rfl)) (in_eq p) ≡ g (b, hb))
+                (λ hb. Eq.rec_refl ι cι i (λ x _. X x) _ _) p hb
+
+      pub pi_split_le-eq :
+          {f : PiLt X i × X i} → ⟦ pi_split_le ⟧ f (i, unfold Set Set.Iic ◌∈ᵖ◌ in le_rfl) ≡ f.1
+      unfolding DFunLike.coe pi_split_le
+      pi_split_le-eq {f} =
+          dite-eq_left_of_eq-true {dc = infer_instance} (eq_self i)
+          ∙ Eq.rec_refl ι cι i (λ x _. X x) f.1 in_refl
+
+      pub pi_split_le-lt : {f : PiLt X i × X i} {j : ι} (hj : j < i)
+          → ⟦ pi_split_le ⟧ f (j, unfold Set Set.Iic ◌∈ᵖ◌ in le_of_lt hj)
+            ≡ f.0 (j, unfold Set Set.Iio ◌∈ᵖ◌ in hj)
+      unfolding DFunLike.coe pi_split_le
+      pi_split_le-lt hj = rw (dite-eq_right λ e. ne_of_lt hj (out_eq e)) refl
+
+    -- Extend a family of bijections to `PiLt` by one step.
+    unfoldable pub pi_equiv_succ {κ μ} :
+        {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ {i : ι}
+        (equiv : (j : ↥ (Set.Iic i)) → F j.0 ≃ PiLt X j.0) (e : F (Order.succ i) ≃ F i × X i)
+        (hi : ¬ IsMax i) (j : ↥ (Set.Iic (Order.succ i)))
+        → F j.0 ≃ PiLt X j.0
+    unfolding Set Set.Iic Set.Iio ◌∈ᵖ◌
+    pi_equiv_succ {F} {X} {i} equiv e hi j =
+        ⟦ pi_split_le {X = λ i. F i ≃ PiLt X i} {i = Order.succ i} ⟧
+          (λ j. equiv (j.0, (Order.lt-succ_iff_of_not-IsMax hi).0 j.1),
+            Equiv.trans e (
+              Equiv.trans (Equiv.prod_congr (equiv (i, le_rfl)) (Equiv.refl (X i))) (
+                Equiv.trans (pi_split_le {X = X}) (
+                  Equiv.pi_congr_set {W = X} {s = Set.Iic i} {t = Set.Iio (Order.succ i)}
+                    (in_eq (Set.ext λ _. ↔_symm (Order.lt-succ_iff_of_not-IsMax hi)))))))
+          j
+
+  pub pi_equiv_succ_self {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ {i : ι}
+      (equiv : (j : ↥ (Set.Iic i)) → F j.0 ≃ PiLt X j.0) (e : F (Order.succ i) ≃ F i × X i)
+      (hi : ¬ IsMax i) {x : F (Order.succ i)}
+      → ⟦ pi_equiv_succ equiv e hi (Order.succ i, unfold Set Set.Iic ◌∈ᵖ◌ in le_rfl) ⟧ x
+          (i, unfold Set Set.Iio ◌∈ᵖ◌ in Order.lt-succ_of_not-IsMax hi)
+        ≡ (⟦ e ⟧ x).1
+  unfolding DFunLike.coe Equiv.refl Equiv.trans pi_equiv_succ Set.Unwrapᵖ
+  pi_equiv_succ_self {F} {X} {i} equiv e hi {x} =
+      ap
+        (λ (E : F (Order.succ i) ≃ PiLt X (Order.succ i)).
+          ⟦ E ⟧ x (i, Order.lt-succ_of_not-IsMax hi))
+        (pi_split_le-eq {X = λ j. F j ≃ PiLt X j})
+      ∙ Equiv.pi_congr_set_apply
+          (in_eq (
+            Set.ext
+              λ y. ((Order.lt-succ_iff_of_not-IsMax hi).1, (Order.lt-succ_iff_of_not-IsMax hi).0)))
+          (⟦ pi_split_le {X = X} {i = i} ⟧
+            (⟦ Equiv.prod_congr (equiv (i, le_rfl)) (Equiv.refl (X i)) ⟧ (⟦ e ⟧ x)))
+          (i, Order.lt-succ_of_not-IsMax hi)
+      ∙ pi_split_le-eq {X = X}
+      ∙ ap (λ (g : F i × X i → PiLt X i × X i). (g (⟦ e ⟧ x)).1)
+          (Equiv.prod_congr_apply (equiv (i, le_rfl)) (Equiv.refl (X i)))
+
+  pub mod IsNatEquiv where
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
+        ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        {f : (i j : ι) → i ≤ j → F j → F i} {s : Set ι}
+        {equiv : (j : ↥ s) → F j.0 ≃ PiLt X j.0} where
+      pub fold :
+          (h : (j k : ι) (hj : j ∈ s) (hk : k ∈ s) (h : k ≤ j) (x : F j)
+            → ⟦ equiv (k, hk) ⟧ (f k j h x) ≡ pi_lt_proj h (⟦ equiv (j, hj) ⟧ x))
+          → IsNatEquiv f equiv
+      unfolding IsNatEquivᵖ
+      fold h =
+          enc
+            ⦃d = Π_encodes
+              ⦃a = λ _.
+                Π_encodes
+                  ⦃a = λ _. Π_proof_encodes ⦃a = λ _. Π_proof_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄⦄⦄
+            h
+
+      pub «unfold» : (h : IsNatEquiv f equiv)
+          → (j k : ι) (hj : j ∈ s) (hk : k ∈ s) (h : k ≤ j) (x : F j)
+          → ⟦ equiv (k, hk) ⟧ (f k j h x) ≡ pi_lt_proj h (⟦ equiv (j, hj) ⟧ x)
+      unfolding IsNatEquivᵖ
+      «unfold» h =
+          dec
+            ⦃d = Π_encodes
+              ⦃a = λ _.
+                Π_encodes
+                  ⦃a = λ _. Π_proof_encodes ⦃a = λ _. Π_proof_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄⦄⦄
+            h
+
+    pub pi_equiv_succ {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ {i : ι}
+        {f : (i j : ι) → i ≤ j → F j → F i} {equiv : (j : ↥ (Set.Iic i)) → F j.0 ≃ PiLt X j.0}
+        {e : F (Order.succ i) ≃ F i × X i} (hi : ¬ IsMax i) ⦃isf : InverseSystem f⦄
+        (H : (x : F (Order.succ i)) → (⟦ e ⟧ x).0 ≡ f i (Order.succ i) (Order.le-succ i) x)
+        (nat : IsNatEquiv f equiv)
+        → IsNatEquiv f (InverseSystem.pi_equiv_succ equiv e hi)
+    unfolding DFunLike.coe Equiv.refl Equiv.trans InverseSystem.pi_equiv_succ Order.succ Set Set.Iic
+        Set.Iio ◌∈ᵖ◌
+    pi_equiv_succ {ι} {F} {X} ⦃cX⦄ {i} {f} {equiv} {e} hi H n = fold λ j k hj hk h x.
+        or_elim (Order.le-succ_iff_eq-or-le.0 (le hj))
+          (λ pj.
+            or_elim (Order.le-succ_iff_eq-or-le.0 (le hk))
+              (λ pk.
+                subst (λ k'. (a : k' ∈ I) (b : k' ≤ j) → T j k' hj a b x) (pj ∙ sym pk)
+                  (λ a b. ap ⟦ E (j, a) ⟧ (map_self {f = f} x)) hk h)
+              λ a.
+                subst (λ j'. (c : j' ∈ I) (b : k ≤ j') (y : F j') → T j' k c hk b y) (sym pj)
+                  (λ c h x. fun_ext λ l.
+                    let m = lt_of_lt_of_le (li l) h in
+                    let o = lt_of_lt_of_le (li l) a in
+                    ap (λ z. ⟦ z ⟧ (f k s h x) l) (g k a hk)
+                    ∙ ap (λ y. ⟦ equiv (k, a) ⟧ y l)
+                        (sym (map-map {f = f} a (Order.le-succ i) x) ∙ ap (f k i a) (sym (H x)))
+                    ∙ fun_ext⁻ («unfold» n i k le_rfl a a (⟦ e ⟧ x).0) l
+                    ∙ sym (
+                        fun_ext⁻
+                          (ap (λ z. ⟦ z ⟧ x) (pi_split_le-eq {X = λ i. F i ≃ PiLt X i} {i = s}))
+                          (l.0, m)
+                        ∙ Equiv.pi_congr_set_apply {W = X} (in_eq st) _ (l.0, m)
+                        ∙ pi_split_le-lt {X = X} ⦃cX = cX⦄ {i = i} o
+                        ∙ ap (λ φ. (φ (⟦ e ⟧ x)).0 (l.0, o))
+                            (Equiv.prod_congr_apply (equiv (i, le_rfl)) (Equiv.refl (X i)))))
+                  hj h x)
+          λ a.
+            ap (λ z. ⟦ z ⟧ (f k j h x)) (g k (le_trans h a) hk)
+            ∙ «unfold» n j k a (le_trans h a) h x
+            ∙ ap (λ z. pi_lt_proj h (⟦ z ⟧ x)) (sym (g j a hj))
+      where
+        s : ι
+        s = Order.succ i
+
+        I : Set ι
+        I = Set.Iic s
+
+        E : (j : ↥ I) → F j.0 ≃ PiLt X j.0
+        E = InverseSystem.pi_equiv_succ equiv e hi
+
+        T : (j k : ι) → j ∈ I → k ∈ I → k ≤ j → F j → Type (ℓ ⊔ μ)
+        T j k a b h x = ⟦ E (k, b) ⟧ (f k j h x) ≡ pi_lt_proj h (⟦ E (j, a) ⟧ x)
+
+        le : {a b : ι} → a ∈ Set.Iic b → a ≤ b
+        le h = h
+
+        li : {b : ι} (l : ↥ (Set.Iio b)) → l.0 < b
+        li l = l.1
+
+        st : Set.Iic i ≡ Set.Iio s
+        st = Set.ext λ _. ↔_symm (Order.lt-succ_iff_of_not-IsMax hi)
+
+        g : (k : ι) (a : k ≤ i) (b : k ∈ I) → E (k, b) ≡ equiv (k, a)
+        g k a b = pi_split_le-lt {X = λ i. F i ≃ PiLt X i} ((Order.lt-succ_iff_of_not-IsMax hi).1 a)
+
+  -- A natural family of bijections below a limit ordinal
+  -- induces a bijection at the limit ordinal.
+  unfoldable pub inv_lim_equiv {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ {i : ι} {f : (i j : ι) → i ≤ j → F j → F i}
+      {equiv : (j : ↥ (Set.Iio i)) → F j.0 ≃ PiLt X j.0} (nat : IsNatEquiv f equiv)
+      → ↥ (limit f i) ≃ ↥ (limit {F = PiLt X} (λ _ _. pi_lt_proj) i)
+  unfolding limit Set ◌∈ᵖ◌
+  inv_lim_equiv {equiv} nat =
+      Equiv.mk
+        (λ t. (λ l. ⟦ equiv l ⟧ (t.0 l),
+          in_all₃ λ x x' h. in_eq (sym (
+              rw (← out_eq (t.1 ⬝ x ⬝ x' ⬝ h))
+                (IsNatEquiv.unfold nat x'.0 x.0 x'.1 x.1 h (t.0 x'))))))
+        (λ t. (λ l. ⟦ Equiv.symm (equiv l) ⟧ (t.0 l),
+          in_all₃ λ x x' h. in_eq (
+            ↔_mpr (Equiv.eq_symm_apply _) (
+              subst⁻¹ (◌≡ t.0 x)
+                (IsNatEquiv.unfold nat x'.0 x.0 x'.1 x.1 h (⟦ Equiv.symm (equiv x') ⟧ (t.0 x')))
+                (rw (← out_eq (t.1 ⬝ x ⬝ x' ⬝ h)) (simp Equiv.apply_symm_apply))))))
+        (in_all λ t. in_eq (Subtype.ext (fun_ext λ x. Equiv.symm_apply_apply (equiv x) _)))
+        (in_all λ t. in_eq (Subtype.ext (fun_ext λ x. Equiv.apply_symm_apply (equiv x) _)))
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄
+      {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ {i : ι}
+      {f : (i j : ι) → i ≤ j → F j → F i} {equiv : (j : ↥ (Set.Iio i)) → F j.0 ≃ PiLt X j.0} where
+    pub inv_lim_equiv_symm_apply_coe :
+        (nat : IsNatEquiv f equiv) (t : ↥ (limit {F = PiLt X} (λ _ _. pi_lt_proj) i))
+        (l : ↥ (Set.Iio i))
+        → (⟦ Equiv.symm (inv_lim_equiv nat) ⟧ t).0 l ≡ ⟦ Equiv.symm (equiv l) ⟧ (t.0 l)
+    unfolding DFunLike.coe inv_lim_equiv
+    inv_lim_equiv_symm_apply_coe ℕ# t l = search
+
+    pub inv_lim_equiv_apply_coe :
+        (nat : IsNatEquiv f equiv) (t : ↥ (limit f i)) (l₁ : ↥ (Set.Iio i)) (l₂ : ↥ (Set.Iio l₁.0))
+        → (⟦ inv_lim_equiv nat ⟧ t).0 l₁ l₂ ≡ ⟦ equiv l₁ ⟧ (t.0 l₁) l₂
+    unfolding DFunLike.coe inv_lim_equiv
+    inv_lim_equiv_apply_coe ℕ# t l₁ l₂ = search
+
+    -- Extend a natural family of bijections to a limit ordinal.
+    unfoldable pub pi_equiv_lim :
+        (nat : IsNatEquiv f equiv) (equiv_lim : F i ≃ ↥ (limit f i)) (hi : Order.IsSuccPrelimit i)
+        (j : ↥ (Set.Iic i))
+        → F j.0 ≃ PiLt X j.0
+    pi_equiv_lim nat equiv_lim hi j =
+        ⟦ pi_split_le {X = λ j. F j ≃ PiLt X j} {i = i} ⟧ (equiv,
+            Equiv.trans equiv_lim
+              (Equiv.trans (inv_lim_equiv nat) (Equiv.symm (pi_lt_lim {X = X} hi))))
+          j
+
+  pub mod IsNatEquiv where
+    pub pi_equiv_lim {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ {i : ι}
+        {f : (i j : ι) → i ≤ j → F j → F i} {equiv : (j : ↥ (Set.Iio i)) → F j.0 ≃ PiLt X j.0}
+        (nat : IsNatEquiv f equiv) {equiv_lim : F i ≃ ↥ (limit f i)} (hi : Order.IsSuccPrelimit i)
+        ⦃isf : InverseSystem f⦄
+        (H : (x : F i) (l : ↥ (Set.Iio i))
+          → (⟦ equiv_lim ⟧ x).0 l ≡ f l.0 i (unfold Set Set.Iio ◌∈ᵖ◌ in le_of_lt l.1) x)
+        → IsNatEquiv f (InverseSystem.pi_equiv_lim nat equiv_lim hi)
+    unfolding DFunLike.coe Equiv.trans InverseSystem.pi_equiv_lim Set Set.Iic Set.Iio ◌∈ᵖ◌
+    pi_equiv_lim {ι} {F} {X} ⦃oι⦄ {i} {f} {equiv} n {equiv_lim} hi H =
+        let E = InverseSystem.pi_equiv_lim n equiv_lim hi in
+        let D = λ (a b : ι). oι.to_decidable_eq a b in
+        let Y = λ (m : ι). F m ≃ PiLt X m in
+        fold λ j k hj hk h t.
+          or_elim (eq-or-lt_of_le (dec {P = j ≤ i} hj))
+            (λ e.
+              subst
+                (λ m.
+                  (v : m ∈ Set.Iic i) (u : F m) (q : k ≤ m)
+                  → ⟦ E (k, hk) ⟧ (f k m q u) ≡ pi_lt_proj q (⟦ E (m, v) ⟧ u))
+                (sym e)
+                (λ v u q.
+                  or_elim (eq-or-lt_of_le (dec {P = k ≤ i} hk))
+                    (λ d.
+                      subst
+                        (λ m.
+                          (w : m ∈ Set.Iic i) (r : m ≤ i)
+                          → ⟦ E (m, w) ⟧ (f m i r u) ≡ pi_lt_proj r (⟦ E (i, v) ⟧ u))
+                        (sym d) (λ w r. ap (λ x. ⟦ E (i, w) ⟧ x) (map_self {f = f} u)) hk q)
+                    λ c. fun_ext λ l.
+                      let p : l.0 < k = l.1 in
+                      ap (λ (g : Y k). ⟦ g ⟧ (f k i q u) l) (pi_split_le-lt {X = Y} ⦃dι = D⦄ c)
+                      ∙ ap (λ x. ⟦ equiv (k, c) ⟧ x l) (sym (H u (k, c)))
+                      ∙ sym (inv_lim_equiv_apply_coe n (⟦ equiv_lim ⟧ u) (k, c) l)
+                      ∙ sym (
+                          pi_lt_lim_symm_apply {X = X} hi
+                            {f = ⟦ inv_lim_equiv n ⟧ (⟦ equiv_lim ⟧ u)} (k, c)
+                            {l = (l.0, lt_of_lt_of_le p q)} p)
+                      ∙ ap (λ (g : Y i). pi_lt_proj q (⟦ g ⟧ u) l)
+                          (sym (pi_split_le-eq {X = Y} ⦃dι = D⦄)))
+                hj t h)
+            λ b.
+              let c = lt_of_le_of_lt h b in
+              ap (λ (g : Y k). ⟦ g ⟧ (f k j h t)) (pi_split_le-lt {X = Y} ⦃dι = D⦄ c)
+              ∙ InverseSystem.IsNatEquiv.unfold n j k b c h t
+              ∙ sym (ap (λ (g : Y j). pi_lt_proj h (⟦ g ⟧ t)) (pi_split_le-lt {X = Y} ⦃dι = D⦄ b))
+
+  -- A natural partial family of bijections to `PiLt` satisfying a compatibility
+  -- condition.
+  pub record PEquivOn {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ}
+      ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃oι : LinearOrder ι⦄ (f : (i j : ι) → i ≤ j → F j → F i) ⦃oι' : SuccOrder ι⦄
+      (equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i) (s : Set ι)
+      : Type (ℓ ⊔ κ ⊔ μ) where
+    -- A partial family of bijections between `F` and `PiLt X` defined on some set in
+    -- `ι`.
+    pub equiv : (i : ↥ s) → F i.0 ≃ PiLt X i.0
+    -- It is a natural family of bijections.
+    pub nat' : IsNatEquiv {X = X} f equiv
+    -- It is compatible with a family of bijections relating `F (Order.succ i)` to `F i`.
+    pub compat' : (i : ι) (hsi : Order.succ i ∈ s) (hi : ¬ IsMax i) (x : F (Order.succ i))
+        → ⟦ equiv (Order.succ i, hsi) ⟧ x
+            (i, unfold Set Set.Iio ◌∈ᵖ◌ in Order.lt-succ_of_not-IsMax hi)
+          ≐ (⟦ equiv_succ i (in_not hi) ⟧ x).1
+
+  pub mod PEquivOn where
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄
+        {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ where
+      instance pub coded :
+          {f : (i j : ι) → i ≤ j → F j → F i} ⦃oι' : SuccOrder ι⦄
+          {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s : Set ι}
+          → Coded (PEquivOn f equiv_succ s)
+      coded = hlevel (codes, Subtype.coded, Equiv.coded)
+
+      mod _ ⦃oι' : SuccOrder ι⦄ {f : (i j : ι) → i ≤ j → F j → F i}
+          {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s : Set ι} where
+        pub compat :
+            (o : PEquivOn f equiv_succ s) {i : ι} (hsi : Order.succ i ∈ s) (hi : ¬ IsMax i)
+            (x : F (Order.succ i))
+            → ⟦ o.equiv (Order.succ i, hsi) ⟧ x
+                (i, unfold Set Set.Iio ◌∈ᵖ◌ in Order.lt-succ_of_not-IsMax hi)
+              ≡ (⟦ equiv_succ i (in_not hi) ⟧ x).1
+        compat o {i} hsi hi x = out_eq (o.compat' i hsi hi x)
+
+        pub ext : {x y : PEquivOn f equiv_succ s} (equiv : x.equiv ≡ y.equiv) → x ≡ y
+        ext {x} equiv i = record x {
+          equiv = equiv i;
+          nat' = rw (back equiv i) x.nat';
+          compat' = rw (back equiv i) x.compat';
+        }
+
+    pub nat {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ {f : (i j : ι) → i ≤ j → F j → F i}
+        ⦃oι' : SuccOrder ι⦄ {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i}
+        {s : Set ι} (e : PEquivOn f equiv_succ s)
+        → IsNatEquiv {X = X} f e.equiv
+    nat e = e.nat'
+
+    pub ext_iff {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄
+        {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s : Set ι}
+        {x y : PEquivOn f equiv_succ s}
+        → x ≡ y ↔ x.equiv ≡ y.equiv
+    ext_iff = (ap λ o. o.equiv, ext)
+
+  from PEquivOn use coded as PEquivOn-coded
+
+  abbrev pub PEquivOn-equiv {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄
+      {f : (i j : ι) → i ≤ j → F j → F i}
+      {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s : Set ι}
+      (o : PEquivOn f equiv_succ s) (i : ↥ s)
+      → F i.0 ≃ PiLt X i.0
+  PEquivOn-equiv o i = o.equiv i
+
+  pub mod PEquivOn where
+    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+      -- Restrict a partial family of bijections to a smaller set.
+      unfoldable pub restrict {κ μ} :
+          {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+          ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄
+          {f : (i j : ι) → i ≤ j → F j → F i}
+          {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s t : Set ι}
+          (e : PEquivOn f equiv_succ t) (h : s ⊆ t)
+          → PEquivOn f equiv_succ s
+      unfolding Set Set.Iio ◌∈ᵖ◌ ◌≤ᵖ◌
+      restrict e h = record {
+        equiv = λ i. e.equiv (i.0, Set.Subset.unfold h i.0 i.1);
+        nat' = IsNatEquiv.fold λ x x' x'' x₃.
+            IsNatEquiv.unfold e.nat' x x' (Set.Subset.unfold h x x'') (Set.Subset.unfold h x' x₃);
+        compat' = λ i x hi. recode (compat e (Set.Subset.unfold h (Order.succ i) x) hi);
+      }
+
+      pub restrict-equiv {κ μ} :
+          {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+          ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄
+          {f : (i j : ι) → i ≤ j → F j → F i}
+          {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s t : Set ι}
+          (e : PEquivOn f equiv_succ t) (h : s ⊆ t) (i : ↥ s)
+          → (restrict e h).equiv i ≡ e.equiv (i.0, unfold ◌≤ᵖ◌ in Set.Subset.unfold h i.0 i.1)
+      unfolding restrict
+      restrict-equiv e h i = refl
+
+  pub unique_PEquivOn {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄
+      {f : (i j : ι) → i ≤ j → F j → F i}
+      {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s : Set ι}
+      (hs : IsLowerSet s) {e₁ e₂ : PEquivOn f equiv_succ s}
+      → e₁ ≡ e₂
+  unique_PEquivOn {ι} {F} {f} {equiv_succ} {s} hs {e₁} {e₂} = PEquivOn.ext (
+      fun_ext λ i. Equiv.ext λ x. fun_ext λ l. out_eq (
+        SuccOrder.prelimit_rec_on i.0
+          {motive = λ j. El (
+            ∀ᵖ λ (h : El (j ∈ᵖ s)). ∀ᵖ λ (x : F j).
+              ∀ᵖ λ (l : ↥ (Set.Iio j)). ⟦ e₁.equiv (j, h) ⟧ x l ≡ᵖ ⟦ e₂.equiv (j, h) ⟧ x l)}
+          (λ a nmax ih. in_all₃ λ h x (j, hj).
+            let le = Order.le-succ a in
+            or_elim (eq-or-lt_of_le ((Order.lt-succ_iff_of_not-IsMax (dec nmax)).0 (oi hj)))
+              (λ p. in_eq (
+                subst
+                  (λ k.
+                    (hk : _)
+                    → ⟦ e₁.equiv (Order.succ a, h) ⟧ x (k, hk)
+                      ≡ ⟦ e₂.equiv (Order.succ a, h) ⟧ x (k, hk))
+                  (sym p)
+                  (λ _.
+                    out_eq (e₁.compat' a h (dec nmax) x)
+                    ∙ sym (out_eq (e₂.compat' a h (dec nmax) x)))
+                  hj))
+              λ hlt.
+                let hi = IsLowerSet.unfold hs _ a le h in
+                in_eq (g le h hi x (j, hj) hlt λ y l. out_eq (ih ⬝ hi ⬝ y ⬝ l)))
+          (λ a lim ih. in_all₃ λ h x l.
+            let m = Order.IsSuccPrelimit.mid lim (oi l.1) in
+            let hm : El (l.0 <ᵖ m.0 ∧ᵖ m.0 <ᵖ a) =
+              unfold Set.Ioo Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in m.1 in
+            let le = le_of_lt (hm ⬝₁) in
+            let hk = IsLowerSet.unfold hs a m.0 le h in
+            in_eq (g le h hk x l (hm ⬝₀) λ y l'. out_eq (ih m.0 (hm ⬝₁) ⬝ hk ⬝ y ⬝ l')))
+        ⬝ i.1
+        ⬝ x
+        ⬝ l))
+    where
+      oi : {j a : ι} → j ∈ Set.Iio a → j < a
+      oi h = unfold Set.Iio Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in h
+
+      g : {a k : ι}
+          → k ≤ a
+          → (h : a ∈ s) (hk : k ∈ s) (x : F a) (l : ↥ (Set.Iio a)) → l.0 < k
+          → ((y : F k) (l' : ↥ (Set.Iio k)) → ⟦ e₁.equiv (k, hk) ⟧ y l' ≡ ⟦ e₂.equiv (k, hk) ⟧ y l')
+          → ⟦ e₁.equiv (a, h) ⟧ x l ≡ ⟦ e₂.equiv (a, h) ⟧ x l
+      g {a} {k} le h hk x l hl ih =
+          let l' : ↥ (Set.Iio k) = (l.0, unfold Set.Iio Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in hl) in
+          let n = λ (e : PEquivOn f equiv_succ s).
+            pi_lt_proj_intro le {f = ⟦ e.equiv (a, h) ⟧ x} hl
+            ∙ fun_ext⁻ (sym (IsNatEquiv.unfold e.nat' a k h hk le x)) l' in
+          n e₁ ∙ ih (f k a le x) l' ∙ sym (n e₂)
+
+  pub mod PEquivOn where
+    pub apply_eq {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄
+        ⦃wflι : WellFoundedLt ι⦄ {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i} {s t : Set ι}
+        (h : IsLowerSet (s ∩ t)) {e₁ : PEquivOn f equiv_succ s} {e₂ : PEquivOn f equiv_succ t}
+        {i : ι} {his : i ∈ s} {hit : i ∈ t}
+        → e₁.equiv (i, his) ≡ e₂.equiv (i, hit)
+    unfolding restrict Set Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
+    apply_eq h {e₁} {e₂} {i} {his} {hit} =
+        ap (λ e. PEquivOn-equiv e ⟮ i ， in_and his hit ⟯)
+          (unique_PEquivOn h {e₁ = restrict e₁ Set.inter-subset_left}
+            {e₂ = restrict e₂ Set.inter-subset_right})
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- Extend a partial family of bijections by one step.
+    unfoldable pub p_equiv_on_succ {κ μ} :
+        {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ {i : ι} {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i}
+        ⦃isf : InverseSystem f⦄ (hi : ¬ IsMax i) (e : PEquivOn f equiv_succ (Set.Iic i))
+        (H : (i : ι) (hi : ¬ IsMax i) (x : F (Order.succ i))
+          → (⟦ equiv_succ i (in_not hi) ⟧ x).0 ≐ f i (Order.succ i) (Order.le-succ i) x)
+        → PEquivOn f equiv_succ (Set.Iic (Order.succ i))
+    unfolding pi_equiv_succ Set Set.Iio ◌∈ᵖ◌
+    p_equiv_on_succ {F} {X} {i} {equiv_succ} hi e H = record {
+      equiv = pi_equiv_succ {F = F} {X = X} e.equiv (equiv_succ i (in_not hi)) hi;
+      nat' = IsNatEquiv.pi_equiv_succ hi (dec (in_all (H i hi))) e.nat';
+      compat' = λ j s m x.
+          or_elim (lt-or-eq_of_le (Set.mem-Iic.0 s))
+            (λ lt. in_eq (
+              ap
+                (λ (E : F (Order.succ j) ≃ PiLt X (Order.succ j)).
+                  ⟦ E ⟧ x (j, Order.lt-succ_of_not-IsMax m))
+                (pi_split_le-lt {X = λ j. F j ≃ PiLt X j} lt)
+              ∙ out_eq (e.compat' j (Set.mem-Iic.1 (Order.le_of_lt-succ lt)) m x)))
+            λ eq.
+              subst
+                (λ k.
+                  (s : Order.succ k ∈ Set.Iic (Order.succ i)) (m : ¬ IsMax k) (x : F (Order.succ k))
+                  → ⟦ pi_equiv_succ {F = F} {X = X} e.equiv (equiv_succ i (in_not hi)) hi
+                        (Order.succ k, s) ⟧
+                      x (k, Order.lt-succ_of_not-IsMax m)
+                    ≐ (⟦ equiv_succ k (in_not m) ⟧ x).1)
+                (sym ((Order.succ-eq-succ_iff_of_not-IsMax m hi).0 eq)) base s m x;
+    }
+      where
+        base : (s : Order.succ i ∈ Set.Iic (Order.succ i)) (m : ¬ IsMax i) (x : F (Order.succ i))
+            → ⟦ pi_equiv_succ e.equiv (equiv_succ i (in_not hi)) hi (Order.succ i, s) ⟧ x
+                (i, Order.lt-succ_of_not-IsMax m)
+              ≐ (⟦ equiv_succ i (in_not m) ⟧ x).1
+        base s m x = in_eq (pi_equiv_succ_self e.equiv (equiv_succ i (in_not hi)) hi)
+
+    pub p_equiv_on_glue-le_of_mem-Iio :
+        ⦃oι : LinearOrder ι⦄ {i : ι} (j : ↥ (Set.Iio i)) (x : ι) → x ∈ Set.Iio j.0 → x ≤ j.0
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    p_equiv_on_glue-le_of_mem-Iio j _ = le_of_lt
+
+    pub p_equiv_on_glue-mem-limit {κ μ} :
+        {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄ {i : ι}
+        {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i}
+        (e : (j : ↥ (Set.Iio i)) → PEquivOn f equiv_succ (Set.Iic j.0))
+        → ◌∈◌ {α = (l : ↥ (Set.Iio i)) → PiLt (λ j. F j ≃ PiLt X j) l.0}
+            (λ j.
+              (PEquivOn.restrict {s = Set.Iio j.0}
+                (e j)
+                unfold Set Set.Iic Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                  enc (p_equiv_on_glue-le_of_mem-Iio j)).equiv)
+            (limit (λ _ _. pi_lt_proj {X = λ j. F j ≃ PiLt X j}) i)
+    unfolding limit Set Set.Iic Set.Iio ◌∈ᵖ◌ ◌≤ᵖ◌
+    p_equiv_on_glue-mem-limit e = in_all₃ λ x x' h. in_eq (
+        fun_ext λ x''.
+          PEquivOn.apply_eq (IsLowerSet.inter (IsLowerSet.iio x'.0) (IsLowerSet.iio x.0))
+            {e₁ = PEquivOn.restrict (e x') (Set.Subset.fold λ _. le_of_lt)}
+            {e₂ = PEquivOn.restrict (e x) (Set.Subset.fold λ _. le_of_lt)})
+
+    -- Glue partial families of bijections at a limit ordinal,
+    -- obtaining a partial family over a right-open interval.
+    unfoldable pub p_equiv_on_glue {κ μ} :
+        {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄ {i : ι}
+        {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i}
+        (hi : Order.IsSuccPrelimit i)
+        (e : (j : ↥ (Set.Iio i)) → PEquivOn f equiv_succ (Set.Iic j.0))
+        → PEquivOn f equiv_succ (Set.Iio i)
+    unfolding PEquivOn.restrict limit Set Set.Iic Set.Iio Set.Ioo Set.Subsetᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+    p_equiv_on_glue {F} {X} {i} {f} hi e = record {
+      equiv =
+          ⟦ Equiv.symm (pi_lt_lim {X = λ j. F j ≃ PiLt X j} hi) ⟧
+            (λ j.
+                (PEquivOn.restrict {s = Set.Iio j.0} (e j)
+                  (enc (p_equiv_on_glue-le_of_mem-Iio j))).equiv,
+              p_equiv_on_glue-mem-limit e);
+      nat' = IsNatEquiv.fold λ j k hj hk h x.
+          let m = Order.IsSuccPrelimit.mid hi hj in
+          let n : ↥ Set.Iio i = (m.0, m.1 ⬝₁) in
+          let a = lt_of_le_of_lt h (m.1 ⬝₀) in
+          let r =
+            PEquivOn.restrict {s = Set.Iio n.0} (e n) (enc (p_equiv_on_glue-le_of_mem-Iio n)) in
+          ap (λ (E : F k ≃ PiLt X k). ⟦ E ⟧ (f k j h x))
+            (pi_lt_lim_symm_apply {X = λ j. F j ≃ PiLt X j} hi n a)
+          ∙ IsNatEquiv.unfold r.nat' j k (m.1 ⬝₀) a h x
+          ∙ ap (λ (E : F j ≃ PiLt X j). pi_lt_proj h (⟦ E ⟧ x))
+              (sym (pi_lt_lim_symm_apply {X = λ j. F j ≃ PiLt X j} hi n (m.1 ⬝₀)));
+      compat' =
+          unfold Set Set.Iio ◌∈ᵖ◌ in
+          λ n hj hn x.
+            let k = Order.IsSuccPrelimit.mid hi hj in
+            rw (pi_lt_lim_symm_apply hi (k.0, k.1 ⬝₁) (dec (k.1 ⬝₀))) (
+              in_eq
+                (PEquivOn.compat (e (k.0, k.1 ⬝₁)) (dec (le_of_lt {b = k.0} (dec (k.1 ⬝₀)))) hn x));
+    }
+
+    pub p_equiv_on_lim-le_of_mem-Iio {κ μ} :
+        ⦃oι : LinearOrder ι⦄ {i : ι} (l : ↥ (Set.Iio i)) → l.0 ≤ i
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    p_equiv_on_lim-le_of_mem-Iio l = le_of_lt l.1
+
+    -- Extend `p_equiv_on_glue` by one step, obtaining a partial family over a
+    -- right-closed interval.
+    unfoldable pub p_equiv_on_lim {κ μ} :
+        {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄ {i : ι}
+        {f : (i j : ι) → i ≤ j → F j → F i}
+        {equiv_succ : (i : ι) → El (¬ᵖ IsMaxᵖ i) → F (Order.succ i) ≃ F i × X i}
+        (hi : Order.IsSuccPrelimit i)
+        (e : (j : ↥ (Set.Iio i)) → PEquivOn f equiv_succ (Set.Iic j.0)) ⦃isf : InverseSystem f⦄
+        (equiv_lim : F i ≃ ↥ (limit f i))
+        (H : (x : F i) (l : ↥ (Set.Iio i))
+          → (⟦ equiv_lim ⟧ x).0 l ≐ f l.0 i (p_equiv_on_lim-le_of_mem-Iio {κ, μ} l) x)
+        → PEquivOn f equiv_succ (Set.Iic i)
+    p_equiv_on_lim {F} {X} ⦃oι⦄ hi e equiv_lim H = record {
+      equiv = pi_equiv_lim (p_equiv_on_glue hi e).nat' equiv_lim hi;
+      nat' = IsNatEquiv.pi_equiv_lim (p_equiv_on_glue hi e).nat' hi (recode H);
+      compat' =
+          unfold pi_equiv_lim Set Set.Iic Set.Iio ◌∈ᵖ◌ in
+          λ j hsj hj x.
+            let g = p_equiv_on_glue hi e in
+            let h =
+              Order.IsSuccPrelimit.succ-lt hi ((Order.succ-le_iff_of_not-IsMax hj).0 (dec hsj)) in
+            in_eq (
+              ap (λ E. ⟦ E ⟧ x (j, Order.lt-succ_of_not-IsMax hj))
+                (pi_split_le-lt {X = λ j. F j ≃ PiLt X j} ⦃dι = λ a b. oι.to_decidable_eq a b⦄ h)
+              ∙ PEquivOn.compat g (dec h) hj x);
+    }
+
+    pub global_equiv_aux-le_of_mem-Iio {κ μ} :
+        ⦃oι : LinearOrder ι⦄ (i : ι) (l : ↥ (Set.Iio i)) → l.0 ≤ i
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    global_equiv_aux-le_of_mem-Iio i l = le_of_lt l.1
+
+    mod _ {κ μ} {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄
+        ⦃oι' : SuccOrder ι⦄ {f : (i j : ι) → i ≤ j → F j → F i} ⦃isf : InverseSystem f⦄
+        (equiv_succ : (i : ι)
+          → El (¬ᵖ IsMaxᵖ i)
+          → Subtype λ (e : F (Order.succ i) ≃ F i × X i).
+            ∀ᵖ λ (x : F (Order.succ i)). (⟦ e ⟧ x).0 ≡ᵖ f i (Order.succ i) (Order.le-succ i) x)
+        (equiv_lim : (i : ι)
+          → Order.IsSuccPrelimit i
+          → Subtype λ (e : F i ≃ ↥ (limit f i)). ∀₂ᵖ λ (x : F i) (l : ↥ (Set.Iio i)).
+            (⟦ e ⟧ x).0 l ≡ᵖ f l.0 i (global_equiv_aux-le_of_mem-Iio {κ, μ} i l) x)
+        (i : ι) where
+      unfoldable pub global_equiv_aux : PEquivOn f (λ i hi. (equiv_succ i hi).0) (Set.Iic i)
+      unfolding Set Set.Iio ◌∈ᵖ◌
+      global_equiv_aux =
+          SuccOrder.prelimit_rec_on i
+            {motive = λ x. PEquivOn f (λ i hi. (equiv_succ i hi).0) (Set.Iic x)}
+            (λ _ hi e. p_equiv_on_succ (out_not hi) e λ i hi. out_all (equiv_succ i (in_not hi)).1)
+            λ i hi e. p_equiv_on_lim hi (λ j. e j.0 j.1) (equiv_lim i hi).0 (dec (equiv_lim i hi).1)
+
+      -- Over a well-ordered type, construct a family of bijections by transfinite recursion.
+      unfoldable pub global_equiv : F i ≃ PiLt X i
+      unfolding Set Set.Iic ◌∈ᵖ◌
+      global_equiv =
+          (Up.DirectedInverseSystem.InverseSystem.global_equiv_aux equiv_succ equiv_lim i).equiv
+            (i, le_rfl)
+
+    mod _ {κ μ} {F : ι → Type κ} ⦃cF : (a : ι) → Coded (F a)⦄ {X : ι → Type μ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃oι : LinearOrder ι⦄ ⦃wflι : WellFoundedLt ι⦄
+        ⦃oι' : SuccOrder ι⦄ {f : (i j : ι) → i ≤ j → F j → F i} ⦃isf : InverseSystem f⦄
+        (equiv_succ : (i : ι)
+          → El (¬ᵖ IsMaxᵖ i)
+          → Subtype λ (e : F (Order.succ i) ≃ F i × X i).
+            ∀ᵖ
+              λ (x : F (Order.succ i)). (⟦ e ⟧ x).0 ≡ᵖ f i (Order.succ i) (Order.le-succ i) x) where
+      pub global_equiv_naturality :
+          (equiv_lim : (i : ι)
+            → Order.IsSuccPrelimit i
+            → Subtype λ (e : F i ≃ ↥ (limit f i)). ∀₂ᵖ λ (x : F i) (l : ↥ (Set.Iio i)).
+              (⟦ e ⟧ x).0 l ≡ᵖ f l.0 i (unfold Set Set.Iio ◌∈ᵖ◌ in le_of_lt l.1) x)
+          {i j : ι} (h : i ≤ j) (x : F j)
+          → ⟦ global_equiv equiv_succ equiv_lim i ⟧ (f i j h x)
+            ≡ pi_lt_proj h (⟦ global_equiv equiv_succ equiv_lim j ⟧ x)
+      unfolding global_equiv
+      global_equiv_naturality equiv_lim {i} {j} h x =
+          DFunLike.congr_fun {β = λ _. PiLt X i}
+            (PEquivOn.apply_eq (IsLowerSet.inter (IsLowerSet.iic i) (IsLowerSet.iic j))
+              {e₁ = global_equiv_aux equiv_succ equiv_lim i}
+              {e₂ = global_equiv_aux equiv_succ equiv_lim j})
+            (f i j h x)
+          ∙ IsNatEquiv.unfold {equiv = (global_equiv_aux equiv_succ equiv_lim j).equiv}
+              (global_equiv_aux equiv_succ equiv_lim j).nat' j i le_rfl h h x
+
+      pub global_equiv_compatibility :
+          (equiv_lim : (i : ι)
+            → Order.IsSuccPrelimit i
+            → Subtype λ (e : F i ≃ ↥ (limit f i)). ∀₂ᵖ λ (x : F i) (l : ↥ (Set.Iio i)).
+              (⟦ e ⟧ x).0 l ≡ᵖ f l.0 i (unfold Set Set.Iio ◌∈ᵖ◌ in le_of_lt l.1) x)
+          {i : ι} (hi : ¬ IsMax i) (x : F (Order.succ i))
+          → ⟦ global_equiv equiv_succ equiv_lim (Order.succ i) ⟧ x
+              (i, unfold Set Set.Iio ◌∈ᵖ◌ in Order.lt-succ_of_not-IsMax hi)
+            ≡ (⟦ (equiv_succ i (in_not hi)).0 ⟧ x).1
+      unfolding global_equiv global_equiv_aux Order.succ Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      global_equiv_compatibility equiv_lim {i} hi x =
+          PEquivOn.compat (global_equiv_aux equiv_succ equiv_lim (Order.succ i))
+            (le_rfl {a = Order.succ i}) hi x
+
+pub from InverseSystem use encodes as InverseSystem-encodes, mere as InverseSystem-mere
+pub from InverseSystem.PEquivOn use coded as InverseSystem-PEquivOn-coded
 
 -- ── rulesets
-pub ruleset simps = (DirectedOn.of_LinearOrder)
+pub ruleset simps = (InverseSystem.pi_lt_lim_apply, InverseSystem.inv_lim_equiv_symm_apply_coe,
+    DirectLimit.lift_def, InverseSystem.PEquivOn.restrict-equiv, InverseSystem.pi_split_le-eq,
+    InverseSystem.inv_lim_equiv_apply_coe, DirectLimit.mk_apply)

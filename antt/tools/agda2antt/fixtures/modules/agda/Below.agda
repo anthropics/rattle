@@ -1,57 +1,30 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Named modules that the file needs, and that need the file.
-module Below where
+-- Names that are spelled like a module, or like the antt library.
+module Namesakes where
 
 open import Base
 
-data Coin : Set where
-  penny pound : Coin
+T : ℕ
+T = two
 
-unit : ℕ
-unit = one
+module N where
+  record R : Set where
+    field
+      N k : ℕ
 
-Purse : ℕ
-Purse = three
+  p : R
+  p = record { N = T ; k = one }
 
-module Purse where
-  worth : Coin → ℕ
-  worth penny = unit
-  worth pound = plus unit two
+  agda2antt-modules : ℕ
+  agda2antt-modules = R.N p
 
-  P : ℕ
-  P = worth pound
+module T where
+  x y z : ℕ
+  x = one
+  y = suc x
+  z = suc y
 
-  under : let Q = P in {P : ℕ} → P ≡ Q → ℕ
-  under {P} _ = suc P
-
-record Pair : Set where
-  constructor pair
-  field
-    fst snd : ℕ
-
-  sum : ℕ
-  sum = plus fst (plus snd snd)
-
-  swap : Pair
-  swap = record { fst = snd ; snd = fst }
-
-  rich : ℕ
-  rich = plus sum Purse.P
-
-flip : Coin → Coin
-flip penny = pound
-flip pound = penny
-
-label : let u = unit in {Purse unit : ℕ} → Purse ≡ Purse.P → unit ≡ u → ℕ
-label {Purse} {unit} _ _ = plus Purse unit
-
-rich-is : Pair.rich (Pair.swap (pair one zero)) ≡ plus two three
-rich-is = refl
-
-label-is : label refl refl ≡ plus (Purse.worth (flip pound)) Purse
-label-is = refl
-
-under-is : Purse.under refl ≡ suc three
-under-is = refl
+u : ℕ
+u = suc N.agda2antt-modules

@@ -1,935 +1,1829 @@
--- Copyright (c) 2024 Jakob von Raumer. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jakob von Raumer
+-- Authors: Kim Morrison, Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # (Co)limits on the (strict) Grothendieck Construction
+-- # Categorical images
 --
--- * Shows that if a functor `G : Grothendieck F ⥤ ℋ`, with `F : 𝒞 ⥤ Cat`, has a colimit, and every
---   fiber of `G` has a colimit, then so does the fiberwise colimit functor `𝒞 ⥤ ℋ`.
--- * Vice versa, if each fiber of `G` has a colimit and the fiberwise colimit functor has a colimit,
---   then `G` has a colimit.
--- * Shows that colimits of functors on the Grothendieck construction are colimits of
---   "fibered colimits", i.e. of applying the colimit to each fiber of the functor.
--- * Derives `HasColimitsOfShape (Grothendieck F) H` with `F : 𝒞 ⥤ Cat` from the presence of
---   colimits on each fiber shape `F.obj X` and on the base category `C`.
+-- We define the categorical image of `f` as a factorization `f ≡ e ≫ m` through a monomorphism `m`,
+-- so that `m` factors through the `m'` in any other such factorization.
+--
+-- ## Main definitions
+--
+-- * A `MonoFactorization` is a factorization `f ≡ e ≫ m`, where `m` is a monomorphism
+-- * `IsImage F` means that a given mono factorization `F` has the universal property of the image.
+-- * `HasImage f` means that there is some image factorization for the morphism `f : X ⟶ Y`.
+--   * In this case, `image f` is some image object (selected with choice),
+--     `image-ι f : image f ⟶ Y` is the monomorphism `m` of the factorization and
+--     `factor_thru_image f : X ⟶ image f` is the morphism `e`.
+-- * `HasImages C` means that every morphism in `C` has an image.
+-- * Let `f : X ⟶ Y` and `g : P ⟶ Q` be morphisms in `C`, which we will represent as objects of the
+--   arrow category `Arrow C`. Then `sq : f ⟶ g` is a commutative square in `C`. If `f` and `g` have
+--   images, then `HasImageMap sq` represents the fact that there is a morphism
+--   `i : image f ⟶ image g` making the diagram
+--
+--   X ----→ image f ----→ Y
+--   |         |           |
+--   |         |           |
+--   ↓         ↓           ↓
+--   P ----→ image g ----→ Q
+--
+--   commute, where the top row is the image factorization of `f`, the bottom row is the image
+--   factorization of `g`, and the outer rectangle is the commutative square `sq`.
+-- * If a category `HasImages`, then `HasImageMaps` means that every commutative square admits an
+--   image map.
+-- * If a category `HasImages`, then `HasStrongEpiImages` means that the morphism to the image is
+--   always a strong epimorphism.
+--
+-- ## Main statements
+--
+-- * When `C` has equalizers, the morphism `e` appearing in an image factorization is an
+--   epimorphism.
+-- * When `C` has strong epi images, then these images admit image maps.
 
+from mathlib.Algebra.Group.Monoid use sq
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, Epi, Mono, cancel_Mono,
+    cancel_Mono-id, cancel_Monoᵖ, epi_comp, mono_comp, mono_id, 𝟙ᶜ, ⌜◌⌝, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Cat use Cat-category, Cat-coded, Cat-str
-use mathlib.CategoryTheory.Category.Cat.Cat
-from mathlib.CategoryTheory.ConcreteCategory.Bundled use
-    Bundled-coded, Bundled-α, Bundled-α-coded, ↥ᴮ◌
-use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom-map, eq_to_hom_refl, eq_to_hom_trans, eq_to_hom_trans_assoc, eq_to_iso
-from mathlib.CategoryTheory.Grothendieck use
-    Grothendieck, Grothendieck-Hom-coded, Grothendieck-category, Grothendieck-coded, Grothendieckᶜ
-use mathlib.CategoryTheory.Grothendieck.Grothendieck
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Category.Basic.Mono
+from mathlib.CategoryTheory.CommSq use CommSq
+use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Comma.Basic use Comma-coded, comma_category
+use mathlib.CategoryTheory.Comma.Basic.Comma
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌⟹◌
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Functor.EpiMono use Functor-preserves_monomorphisms_of_is_right_adjoint
+use mathlib.CategoryTheory.Functor.EpiMono.Adjunction
+from mathlib.CategoryTheory.Iso use IsIso, IsIso-inv_is_iso, as_iso, ◌≅⟨◌⟩◌
+use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.LiftingProperties.Basic use sq_has_lift_of_has_lifting_property
+from mathlib.CategoryTheory.Limits.HasLimits use
+    HasLimit, HasLimit-encodes, has_limit_of_has_limits_of_shape, limit-lift-π_assoc
 use mathlib.CategoryTheory.Limits.Shapes as Up
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair use WalkingPair-coded
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    HasEqualizer-of, HasEqualizers, WalkingParallelPair, WalkingParallelPair-coded, equalizer,
+    equalizer-condition, equalizer-lift, equalizer-ι, equalizer-ι_mono, parallel_pair,
+    walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback-of, HasPullbacks, pullback, pullback-fst, pullback-lift, pullback-lift-fst,
+    pullback-lift-fst_assoc, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono use pullback-snd_of_mono
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
+    StrongEpi, StrongEpi-encodes, StrongEpi-epi, StrongEpi-llp, StrongMono-mono, strong_epi_comp,
+    strong_epi_of_is_iso, strong_mono_of_is_iso
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
 use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Products.Basic use evaluation
+from mathlib.CategoryTheory.Types.Basic use
+    TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe, types, types_congr_hom
+from mathlib.Combinatorics.Quiver.Basic use
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
 use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subsingleton
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El-encodes, H, Unwrap, ap, ap₂, dec, enc, fun_ext, in_eq, out_eq, refl, sym, Π_encodes,
-    ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-coded, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    Cocone, Functor-category, Functor-coded, HasColimit, HasColimitsOfShape, IsColimit,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colim, colim_map, colimit,
-    colimit-comp-cocone_point_unique_up_to_iso-hom, colimit-desc, colimit-eq_to_hom-comp-ι,
-    colimit-hom_ext, colimit-is_colimit, colimit-map-desc, colimit-pre, colimit-pre-desc, colimit-w,
-    colimit-ι, colimit-ι-desc, colimit-ι-desc_assoc, colimit-ι-pre, colimit-ι-pre_assoc,
-    has_colimit_of_has_colimits_of_shape, ι-colim_map, ι-colim_map_assoc, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌,
-    ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Coded, El, Enc, Mere, Nonempty, U, U-coded, ap, back, by_fields, by_prf, codes, conn_and, dec,
+    enc, fun_ext, in_all₃, in_and, in_eq, in_ex, in_refl, law, out_eq, path_j, refl, subst, sym,
+    via, Σ_coded, Ω, ↔_mp, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Inhabited, Subsingleton, eq_iff_true_of_Subsingleton
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, comp-map, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use
-      associator, associator-hom-app, category, left_unitor
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_right, whisker_left, whisker_right, whisker_right-app, whiskering_left
-  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use cast_to_cat_of
-pub mod HasColimit where
-  pub from mathlib.CategoryTheory.Limits.HasLimits.HasColimit use mk', of_iso
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+pub mod Epi where
+  pub from mathlib.CategoryTheory.Category.Basic.Epi use intro, of_Epi, of_Epi_fac
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use
+      IsEquivalence, as_equivalence, fun-inv-map, inv
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
+      map_mono, preserves_monomorphisms_of_is_right_adjoint
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, hom-inv-id_assoc, is_iso_hom, is_iso_inv
+  pub from mathlib.CategoryTheory.NatIso.Iso use inv-hom-id-app, inv-hom-id-app_assoc
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      epimorphisms, epimorphisms-infer_property, monomorphisms, monomorphisms-infer_property
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+      FunctorialFactorizationData
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+pub mod StrongEpi where
+  pub from mathlib.CategoryTheory.Limits.Shapes.StrongEpi.StrongEpi use coded, mk'
 
-pub mod HasColimit where
-  pub ι-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
-      (X : C)
-      → HasColimit (Grothendieck.ι F X ⋙ G)
-  ι-comp ⦃cC⦄ ⦃𝒞⦄ ⦃cH⦄ ⦃ℋ⦄ {F} G X =
-      unfold Bundled-α CategoryStruct-id in
-      of_iso ⦃cJ = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒥 = _⦄ ⦃cC = cH⦄ ⦃𝒞 = ℋ⦄ (
-        Iso.symm ⦃𝒞 = _⦄ (
-          Functor.left_unitor ⦃cC = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒞 = _⦄ ⦃cD = cH⦄ ⦃𝒟 = ℋ⦄
-            (Grothendieck.ι ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ F X ⋙ G))
-        ≪≫ Functor.iso_whisker_right ⦃cC = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒞 = _⦄
-            ⦃cD = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒟 = _⦄ ⦃cE = cH⦄ ⦃ℰ = ℋ⦄
-            (eq_to_iso
-              ⦃cC = Functor.coded ⦃cC = Bundled.α-coded {s = F.obj X}⦄
-                ⦃cD = Bundled.α-coded {s = F.obj X}⦄⦄
-              _
-              (in_eq (
-                ap (λ (a : Cat.Hom (F.obj X) (F.obj X)). a.to_functor)
-                  λ i.
-                    ⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = Cat.coded⦄⦄
-                      (sym (Functor.map-id ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cD = Cat.coded⦄ ⦃𝒟 = _⦄ F X) i))))
-            (Grothendieck.ι ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ F X ⋙ G))
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
 
-mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
-  mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
-      {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
-    pub fiberwise_colimit-map-id : (X : C)
-        → let instance iX = HasColimit.ι-comp G X in
-          colim_map (
-              Functor.whisker_right (Grothendieck.ι_nat_trans {ℓ₁, ℓ₂, ℓ₃, ℓ₄} (𝟙⟨ 𝒞 ⟩ X)) G
-              ≫ (Functor.associator (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor (Grothendieck.ι F X) G).hom)
-            ≫ colimit-pre (Grothendieck.ι F X ⋙ G) (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor
-          ≐ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F X ⋙ G))
-    unfolding CategoryStruct-comp CategoryStruct-id
-    fiberwise_colimit-map-id X =
-        let instance iX = HasColimit.ι-comp G X in
-        let instance c = Bundled.coded ⦃cc = λ a. let instance ca = a.coded in Category.coded⦄ in
-        let ι₀ = Grothendieck.ι F X in
-        let I = ι₀ ⋙ G in
-        let S = Cat.str (F.obj X) in
-        let T = S.to_category_struct in
-        let L : S ⥤ S = (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = c⦄⦄ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor in
-        let ν : ι₀ ⟹ L ⋙ ι₀ = Grothendieck.ι_nat_trans (𝟙⟨ 𝒞 ⟩ X) in
-        let α : I ⟹ L ⋙ I = Functor.whisker_right ν G ≫ (Functor.associator L ι₀ G).hom in
-        let loop : (a b : ↥ᴮ F.obj X) (p : a ≐ b) (s : b ≐ a)
-            → eq_to_hom T p ≫ eq_to_hom T s ≡ 𝟙⟨ S ⟩ a =
-          λ a b p s.
-            ap (λ k. eq_to_hom T p ≫ k) (sym (Category.comp-id (eq_to_hom T s)))
-            ∙ eq_to_hom_trans_assoc p s (𝟙⟨ S ⟩ a)
-            ∙ Category.comp-id _
-            ∙ eq_to_hom_refl a (in_eq (out_eq p ∙ out_eq s)) in
-        in_eq (
-          colimit-hom_ext λ d.
-            let hj : L.obj d ≡ d =
-              ap (λ (φ : F.obj X ⟶⟨ Cat.category ⟩ F.obj X). (⇓ φ).to_functor.obj d)
-                (Functor.map-id F X)
-              ∙ unfold Functor.cast_to_cat_of in refl in
-            let q = ap ι₀.obj (sym hj) in
-            ι-colim_map_assoc α d (colimit-pre I L)
-            ∙ ap (λ k. (⇓ α).app d ≫ k) (colimit-ι-pre I L d)
-            ∙ ap (λ k. k ≫ colimit-ι I (L.obj d))
-                (Category.comp-id (G $₁ (⇓ ν).app d)
-                  ∙ ap (λ k. G $₁ k)
-                      (sym (
-                        Grothendieck.eq_to_hom-eq (in_eq q)
-                        ∙ ap ⇑ (
-                            Grothendieck.ext _ ((⇓ ν).app d).out
-                              (eq_to_hom_refl ⦃catC = _⦄ X (in_eq (ap (λ s. s.base) q)))
-                              (loop _ _ _ _))))
-                  ∙ eq_to_hom-map G (in_eq q))
-            ∙ colimit-eq_to_hom-comp-ι I hj
-            ∙ sym (Category.comp-id (colimit-ι I d)))
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    pub fiberwise_colimit-map-comp : (X : C)
-        → let instance iX = HasColimit.ι-comp G X in
-          (Y : C)
-          → let instance iY = HasColimit.ι-comp G Y in
-            (Z : C)
-            → let instance iZ = HasColimit.ι-comp G Z in
-              (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-              → colim_map (
-                    Functor.whisker_right (Grothendieck.ι_nat_trans (f ≫ g)) G
-                    ≫ (Functor.associator (⇓ (F $₁ (f ≫ g))).to_functor (Grothendieck.ι F Z) G).hom)
-                  ≫ colimit-pre (Grothendieck.ι F Z ⋙ G) (⇓ (F $₁ (f ≫ g))).to_functor
-                ≐ (colim_map (
-                      Functor.whisker_right (Grothendieck.ι_nat_trans f) G
-                      ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
-                    ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor)
-                  ≫ colim_map (
-                      Functor.whisker_right (Grothendieck.ι_nat_trans g) G
-                      ≫ (Functor.associator (⇓ (F $₁ g)).to_functor (Grothendieck.ι F Z) G).hom)
-                  ≫ colimit-pre (Grothendieck.ι F Z ⋙ G) (⇓ (F $₁ g)).to_functor
-    fiberwise_colimit-map-comp X Y Z f g =
-        let instance c = Bundled.coded ⦃cc = λ a. Category.coded {ℓ₃, ℓ₄} ⦃c_obj = a.coded⦄⦄ in
-        let instance cX : Coded (↥ᴮ F.obj X) = Bundled.α-coded in
-        let instance cY : Coded (↥ᴮ F.obj Y) = Bundled.α-coded in
-        let hc = HasColimit.ι-comp G in
-        let instance iX = hc X in
-        let instance iY = hc Y in
-        let instance iZ = hc Z in
-        let fg : X ⟶⟨ 𝒞 ⟩ Z = ◌≫◌ f g in
-        let Ef : Cat.str (F.obj X) ⥤ Cat.str (F.obj Y) = (⇓ (F $₁ f)).to_functor in
-        let Eg : Cat.str (F.obj Y) ⥤ Cat.str (F.obj Z) = (⇓ (F $₁ g)).to_functor in
-        let Efg : Cat.str (F.obj X) ⥤ Cat.str (F.obj Z) = (⇓ (F $₁ fg)).to_functor in
-        let ιX = Grothendieck.ι F X in
-        let ιY = Grothendieck.ι F Y in
-        let ιZ = Grothendieck.ι F Z in
-        let GX : Cat.str (F.obj X) ⥤ ℋ = ιX ⋙ G in
-        let GY : Cat.str (F.obj Y) ⥤ ℋ = ιY ⋙ G in
-        let GZ : Cat.str (F.obj Z) ⥤ ℋ = ιZ ⋙ G in
-        let ιf : ιX ⟹ Ef ⋙ ιY = Grothendieck.ι_nat_trans f in
-        let ιg : ιY ⟹ Eg ⋙ ιZ = Grothendieck.ι_nat_trans g in
-        let ιfg : ιX ⟹ Efg ⋙ ιZ = Grothendieck.ι_nat_trans fg in
-        let αf : ◌⟹◌ GX (Ef ⋙ GY) =
-          ◌≫◌ (Functor.whisker_right ιf G) (Functor.associator Ef ιY G).hom in
-        let αg : ◌⟹◌ GY (Eg ⋙ GZ) =
-          ◌≫◌ (Functor.whisker_right ιg G) (Functor.associator Eg ιZ G).hom in
-        let αfg : ◌⟹◌ GX (Efg ⋙ GZ) =
-          ◌≫◌ (Functor.whisker_right ιfg G) (Functor.associator Efg ιZ G).hom in
-        let pf = colimit-pre GY Ef in
-        let pg = colimit-pre GZ Eg in
-        let hj : (d : ↥ᴮ F.obj X) → Eg.obj (Ef.obj d) ≡ Efg.obj d = λ d.
-          let h : Efg.obj d ≡ Eg.obj (Ef.obj d) =
-            rw (Functor.map-comp F f g) (Cat.Hom.comp-obj (F $₁ f) (F $₁ g) d) in
-          sym h in
-        let instance cZ : Coded (↥ᴮ F.obj Z) = Bundled.α-coded in
-        let S = Grothendieck.category ˢᵗ in
-        let gk : (d : ↥ᴮ F.obj X)
-            → ◌≫◌ ((⇓ ιfg).app d) (eq_to_hom S (in_eq (ap ιZ.obj (sym (hj d)))))
-              ≡ ◌≫◌ ((⇓ ιf).app d) ((⇓ ιg).app (Ef.obj d)) =
-          λ d.
-            let P = ap ιZ.obj (sym (hj d)) in
-            let E0 : Grothendieck.Hom (ιZ.obj (Efg.obj d)) (ιZ.obj (Eg.obj (Ef.obj d))) = record {
-              base = eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ s. s.base) P));
-              fiber =
-                  eq_to_hom (Cat.str (F.obj Z) ˢᵗ) (Grothendieck.eq_to_hom-eq-fiber-eq (in_eq P));
+-- A factorization of a morphism `f ≡ e ≫ m`, with `m` monic.
+pub record MonoFactorization {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type (ℓ ⊔ κ) where
+  pub I : C
+  pub m : I ⟶⟨ 𝒞 ⟩ Y
+  pub m_mono : Mono m
+  pub e : X ⟶⟨ 𝒞 ⟩ I
+  pub fac' : e ≫ m ≐ f
+
+pub mod MonoFactorization where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → Coded (MonoFactorization f)
+  coded =
+      by_fields (_ × (_ × (_ × (_ × _)))) (λ s. (s.I, (s.m, (s.m_mono, (s.e, s.fac')))))
+        (λ t. record { I = t.0; m = t.1.0; m_mono = t.1.1.0; e = t.1.1.1.0; fac' = t.1.1.1.1 })
+        (λ _. Id.refl) ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. Σ_coded ⦃a = Mono.coded⦄⦄⦄⦄
+
+  abbrev pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (I : C) (m : I ⟶⟨ 𝒞 ⟩ Y)
+      ⦃m_mono : Mono m⦄ (e : X ⟶⟨ 𝒞 ⟩ I) (fac : e ≫ m ≐ f)
+      → MonoFactorization f
+  mk I m ⦃m_mono⦄ e fac = record { I = I; m = m; m_mono = m_mono; e = e; fac' = fac }
+
+pub from MonoFactorization use coded as MonoFactorization-coded
+
+pub MonoFactorization-m_mono {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (s : MonoFactorization f)
+    → Mono s.m
+MonoFactorization-m_mono s = s.m_mono
+
+pub mod MonoFactorization where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (s : MonoFactorization f) where
+    pub fac : s.e ≫ s.m ≡ f
+    fac = dec s.fac'
+
+    pub fac_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.e ≫ s.m ≫ h ≡ f ≫ h
+    fac_assoc h = sym (Category.assoc s.e s.m h) ∙ Reassoc.eq-whisker' fac h
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    -- The obvious factorization of a monomorphism through itself.
+    abbrev pub self : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → MonoFactorization f
+    self f ⦃monof⦄ = record {
+      I = X;
+      m = f;
+      m_mono = monof;
+      e = 𝟙⟨ 𝒞 ⟩ X;
+      fac' = unfold law in 𝒞.id_comp' X Y f;
+    }
+
+    instance abbrev pub inhabited :
+        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Inhabited (MonoFactorization f)
+    inhabited f = record { default = self f }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    -- The morphism `m` in a factorization `f ≡ e ≫ m` through a monomorphism is uniquely
+    -- determined.
+    pub ext : {F F' : MonoFactorization f} (hI : F.I ≐ F'.I) (hm : F.m ≡ eq_to_hom (𝒞 ˢᵗ) hI ≫ F'.m)
+        → F ≡ F'
+    ext {F} {F'} hI hm =
+        let instance iF = F.m_mono in
+        let x : (m : F'.I ⟶⟨ 𝒞 ⟩ Y) (mm : Mono m) (e : X ⟶⟨ 𝒞 ⟩ F'.I) (fe : e ≫ m ≡ f)
+              (hI : F.I ≡ F'.I)
+            → F.m ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq hI) ≫ m
+            → F ≡ record { I = F'.I; m = m; m_mono = mm; e = e; fac' = in_eq fe } =
+          rw (← (out_eq hI)) λ m _ e fe _ hm.
+            let p : F.m ≡ m =
+              hm ∙ ap (λ k. k ≫ m) (eq_to_hom_refl {ℓ, κ} _ in_refl) ∙ Category.id-comp m in
+            let q : F.e ≡ e = (cancel_Mono F.m).0 (rw (fac F, p, fe)) in
+            λ i. record {
+              I = F.I;
+              m = p i;
+              m_mono = rw (back p i) F.m_mono;
+              e = q i;
+              fac' = rw (back p i, back q i) F.fac';
             } in
-            ap (◌≫◌ ((⇓ ιfg).app d)) (Grothendieck.eq_to_hom-eq (in_eq P))
-            ∙ unfold CategoryStruct-comp Grothendieck.comp in
-              ap ⇑ (
-                Grothendieck.ext (Grothendieck.comp (⇓ ((⇓ ιfg).app d)) E0)
-                  (Grothendieck.comp (⇓ ((⇓ ιf).app d)) (⇓ ((⇓ ιg).app (Ef.obj d))))
-                  (ap (fg ≫◌) (eq_to_hom_refl Z (in_eq (ap (λ s. s.base) P))) ∙ Category.comp-id fg)
-                  (aux (⇓ (F $₁ E0.base)).to_functor Eg (Efg.obj d) (Ef.obj d) _ _ _ _)) in
-        let key : (d : ↥ᴮ F.obj X)
-            → ◌≫◌ ((⇓ αfg).app d) (eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d)))))
-              ≡ ◌≫◌ ((⇓ αf).app d) ((⇓ αg).app (Ef.obj d)) =
-          λ d.
-            let e1 =
-              NatTrans.comp-app (Functor.whisker_right ιfg G) (Functor.associator Efg ιZ G).hom d
-              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιfg G d) (Functor.associator-hom-app Efg ιZ G d)
-              ∙ Category.comp-id (G $₁ (⇓ ιfg).app d) in
-            let e2 =
-              NatTrans.comp-app (Functor.whisker_right ιf G) (Functor.associator Ef ιY G).hom d
-              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιf G d) (Functor.associator-hom-app Ef ιY G d)
-              ∙ Category.comp-id (G $₁ (⇓ ιf).app d) in
-            let e3 =
-              NatTrans.comp-app (Functor.whisker_right ιg G) (Functor.associator Eg ιZ G).hom
-                (Ef.obj d)
-              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιg G (Ef.obj d))
-                  (Functor.associator-hom-app Eg ιZ G (Ef.obj d))
-              ∙ Category.comp-id (G $₁ (⇓ ιg).app (Ef.obj d)) in
-            ap (◌≫ eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d))))) e1
-            ∙ ap ((G $₁ (⇓ ιfg).app d) ≫◌) (sym (eq_to_hom-map G (in_eq (ap ιZ.obj (sym (hj d))))))
-            ∙ sym (Functor.map-comp G _ _)
-            ∙ ap (λ h. G $₁ h) (gk d)
-            ∙ Functor.map-comp G _ _
-            ∙ sym (ap (◌≫ (⇓ αg).app (Ef.obj d)) e2 ∙ ap ((G $₁ (⇓ ιf).app d) ≫◌) e3) in
-        in_eq (
-          colimit-hom_ext λ d.
-            let a = (⇓ αfg).app d in
-            let k = colimit-ι GZ (Eg.obj (Ef.obj d)) in
-            ι-colim_map_assoc αfg d (colimit-pre GZ Efg)
-            ∙ ap (a ≫◌) (colimit-ι-pre GZ Efg d ∙ sym (colimit-eq_to_hom-comp-ι GZ (hj d)))
-            ∙ sym (Category.assoc a (eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d))))) k)
-            ∙ ap (◌≫ k) (key d)
-            ∙ Category.assoc ((⇓ αf).app d) ((⇓ αg).app (Ef.obj d)) k
-            ∙ sym (
-                ap (colimit-ι GX d ≫◌) (Category.assoc (colim_map αf) pf (colim_map αg ≫ pg))
-                ∙ ι-colim_map_assoc αf d (pf ≫ colim_map αg ≫ pg)
-                ∙ ap ((⇓ αf).app d ≫◌) (
-                    colimit-ι-pre_assoc GY Ef d (colim_map αg ≫ pg)
-                    ∙ ι-colim_map_assoc αg (Ef.obj d) pg
-                    ∙ ap ((⇓ αg).app (Ef.obj d) ≫◌) (colimit-ι-pre GZ Eg (Ef.obj d)))))
-      where
-        aux :
-            {A B D : Type ℓ₃} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cD : Coded D⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄
-            ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (K : 𝒜 ⥤ 𝒟) (L : ℬ ⥤ 𝒟) (x : A)
-            (y : B) {P Q : D} (a : P ≐ Q) (b : Q ≐ K.obj x) (c : K.obj x ≐ L.obj y)
-            (e : P ≐ L.obj y)
-            → eq_to_hom (𝒟 ˢᵗ) a ≫ (eq_to_hom (𝒟 ˢᵗ) b ≫ ((K $₁ (𝟙⟨ 𝒜 ⟩ x)) ≫ eq_to_hom (𝒟 ˢᵗ) c))
-              ≡ eq_to_hom (𝒟 ˢᵗ) e ≫ ((L $₁ (𝟙⟨ ℬ ⟩ y)) ≫ 𝟙⟨ 𝒟 ⟩ (L.obj y))
-        aux ⦃𝒟⦄ K L x y a b c e =
-            ap (eq_to_hom (𝒟 ˢᵗ) a ≫◌) (
-              ap (eq_to_hom (𝒟 ˢᵗ) b ≫◌) (
-                ap (◌≫ eq_to_hom (𝒟 ˢᵗ) c) (Functor.map-id K x)
-                ∙ Category.id-comp (eq_to_hom (𝒟 ˢᵗ) c)))
-            ∙ eq_to_hom_trans_assoc a b (eq_to_hom (𝒟 ˢᵗ) c)
-            ∙ eq_to_hom_trans (in_eq (out_eq a ∙ out_eq b)) c
-            ∙ sym (
-                ap (eq_to_hom (𝒟 ˢᵗ) e ≫◌) (
-                  ap (◌≫ 𝟙⟨ 𝒟 ⟩ (L.obj y)) (Functor.map-id L y)
-                  ∙ Category.id-comp (𝟙⟨ 𝒟 ⟩ (L.obj y)))
-                ∙ Category.comp-id (eq_to_hom (𝒟 ˢᵗ) e))
+        x F'.m F'.m_mono F'.e (fac F') (out_eq hI) hm
 
-    -- A functor taking a colimit on each fiber of a functor `G : Grothendieck F ⥤ ℋ`.
-    abbrev pub fiberwise_colimit : 𝒞 ⥤ ℋ
-    fiberwise_colimit = record {
-      obj = λ X. let instance iX = HasColimit.ι-comp G X in colimit (Grothendieck.ι F X ⋙ G);
-      map = λ X.
-          let instance iX = HasColimit.ι-comp G X in
-          λ Y.
-            let instance iY = HasColimit.ι-comp G Y in
-            λ f.
-              colim_map (
-                Functor.whisker_right (Grothendieck.ι_nat_trans f) G
-                ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
-              ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor;
-      map_id' = fiberwise_colimit-map-id;
-      map_comp' = fiberwise_colimit-map-comp;
+    mod _ (F : MonoFactorization f) {Y' : C} (g : Y ⟶⟨ 𝒞 ⟩ Y') ⦃monog : Mono g⦄ where
+      -- Any mono factorization of `f` gives a mono factorization of `f ≫ g` when `g` is a mono.
+      abbrev pub comp_mono : MonoFactorization (f ≫ g)
+      comp_mono = record {
+        I = F.I;
+        m = F.m ≫ g;
+        m_mono = mono_comp F.m ⦃monog = F.m_mono⦄ g;
+        e = F.e;
+        fac' = unfold law in in_eq (fac_assoc F g);
+      }
+
+      pub comp_mono-e : comp_mono.e ≡ F.e
+      comp_mono-e = refl
+
+      pub comp_mono-m : comp_mono.m ≡ F.m ≫ g
+      comp_mono-m = refl
+
+      pub comp_mono-I : comp_mono.I ≡ F.I
+      comp_mono-I = refl
+
+    mod _ {Y' : C} {g : Y ⟶⟨ 𝒞 ⟩ Y'} ⦃isog : IsIso g⦄ (F : MonoFactorization (f ≫ g)) where
+      -- A mono factorization of `f ≫ g`, where `g` is an isomorphism,
+      -- gives a mono factorization of `f`.
+      abbrev pub of_comp_iso : MonoFactorization f
+      of_comp_iso = record {
+        I = F.I;
+        m = F.m ≫ CategoryTheory.inv g;
+        m_mono = mono_comp F.m ⦃monog = F.m_mono⦄ (CategoryTheory.inv g);
+        e = F.e;
+        fac' =
+            unfold law in
+            in_eq (rw (fac_assoc, Category.assoc, IsIso.hom-inv-id, Category.comp-id));
+      }
+
+      pub of_comp_iso-e : of_comp_iso.e ≡ F.e
+      of_comp_iso-e = refl
+
+      pub of_comp_iso-m : of_comp_iso.m ≡ F.m ≫ CategoryTheory.inv g
+      of_comp_iso-m = refl
+
+      pub of_comp_iso-I : of_comp_iso.I ≡ F.I
+      of_comp_iso-I = refl
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (F : MonoFactorization f) where
+    -- Any mono factorization of `f` gives a mono factorization of `g ≫ f`.
+    abbrev pub iso_comp : {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X) → MonoFactorization (g ≫ f)
+    iso_comp {X'} g = record {
+      I = F.I;
+      m = F.m;
+      m_mono = F.m_mono;
+      e = g ≫ F.e;
+      fac' = unfold law in in_eq (rw (out_eq (𝒞.assoc' X' X F.I Y g F.e F.m), out_eq F.fac'));
     }
 
-    pub fiberwise_colimit-obj : (X : C)
-        → fiberwise_colimit.obj X ≡ colimit (Grothendieck.ι F X ⋙ G) ⦃colF = HasColimit.ι-comp G X⦄
-    fiberwise_colimit-obj X = refl
-
-    pub fiberwise_colimit-map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance iX = HasColimit.ι-comp G X in
-          let instance iY = HasColimit.ι-comp G Y in
-          fiberwise_colimit $₁ f
-          ≡ colim_map (
-              Functor.whisker_right (Grothendieck.ι_nat_trans f) G
-              ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
-            ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor
-    fiberwise_colimit-map f = refl
-
-  mod _ {ℓ₃ ℓ₄} (F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}) where
-    pub fiberwise_colim-naturality {ℓ₅ ℓ₆} :
-        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
-        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
-        {X Y : Grothendieckᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F ⥤ ℋ} (α : X ⟹ Y) (c₁ c₂ : C) (f : c₁ ⟶⟨ 𝒞 ⟩ c₂)
-        → fiberwise_colimit {ℓ₃, ℓ₄, ℓ₅, ℓ₆} X $₁ f
-            ≫ colim (Cat.str (F.obj c₂)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c₂) α
-          ≐ colim (Cat.str (F.obj c₁)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c₁) α
-            ≫ fiberwise_colimit {ℓ₃, ℓ₄, ℓ₅, ℓ₆} Y $₁ f
-    fiberwise_colim-naturality H {X} {Y} α c₁ c₂ f =
-        let ι₁ = Grothendieck.ι F c₁ in
-        let ι₂ = Grothendieck.ι F c₂ in
-        let ιt = Grothendieck.ι_nat_trans f in
-        in_eq (
-          colimit-hom_ext λ j.
-            let Φ : Cat.str (F.obj c₁) ⥤ Cat.str (F.obj c₂) = (⇓ (F $₁ f)).to_functor in
-            let g = (⇓ ιt).app j in
-            let wr_x = Functor.whisker_right ιt X in
-            let as_x = (Functor.associator Φ ι₂ X).hom in
-            let wr_y = Functor.whisker_right ιt Y in
-            let as_y = (Functor.associator Φ ι₂ Y).hom in
-            let θX = wr_x ≫ as_x in
-            let θY = wr_y ≫ as_y in
-            let w₁ = Functor.whisker_left ι₁ α in
-            let w₂ = Functor.whisker_left ι₂ α in
-            let a = (⇓ α).app (ι₁.obj j) in
-            let eX : (⇓ θX).app j ≡ X $₁ g =
-              NatTrans.comp-app wr_x as_x j
-              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιt X j) (Functor.associator-hom-app Φ ι₂ X j)
-              ∙ Category.comp-id _ in
-            let eY : (⇓ θY).app j ≡ Y $₁ g =
-              NatTrans.comp-app wr_y as_y j
-              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιt Y j) (Functor.associator-hom-app Φ ι₂ Y j)
-              ∙ Category.comp-id _ in
-            ap (colimit-ι (ι₁ ⋙ X) j ≫◌) (Category.assoc _ _ _)
-            ∙ ι-colim_map_assoc θX j _
-            ∙ ap ((⇓ θX).app j ≫◌) (colimit-ι-pre_assoc (ι₂ ⋙ X) Φ j _ ∙ ι-colim_map w₂ (Φ.obj j))
-            ∙ ap (◌≫ ((⇓ w₂).app (Φ.obj j) ≫ colimit-ι (ι₂ ⋙ Y) (Φ.obj j))) eX
-            ∙ NatTrans.naturality_assoc (⇓ α) g _
-            ∙ ap (a ≫◌) (ap (◌≫ colimit-ι (ι₂ ⋙ Y) (Φ.obj j)) (sym eY))
-            ∙ sym (
-                ι-colim_map_assoc w₁ j _
-                ∙ ap (a ≫◌)
-                    (ι-colim_map_assoc θY j _ ∙ ap ((⇓ θY).app j ≫◌) (colimit-ι-pre (ι₂ ⋙ Y) Φ j))))
-
-    -- Similar to `colimit` and `colim`, taking fiberwise colimits is a functor
-    -- `(Grothendieck F ⥤ ℋ) ⥤ (𝒞 ⥤ ℋ)` between functor categories.
-    abbrev pub fiberwise_colim {ℓ₅ ℓ₆} :
-        {H : Type ℓ₅} ⦃cH : Coded H⦄ (ℋ : Category {ℓ₅, ℓ₆} H)
-        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
-        → (Grothendieckᶜ F ⥤ᶜ ℋ) ⥤ 𝒞 ⥤ᶜ ℋ
-    fiberwise_colim {H} ℋ ⦃cosFH⦄ =
-        let instance iℋ = ℋ in
-        record {
-          obj = λ G. fiberwise_colimit G;
-          map = λ _ _ α. ⇑ (record {
-            app = λ c. colim (Cat.str (F.obj c)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c) α;
-            naturality' = enc (fiberwise_colim-naturality H α);
-          });
-          map_id' =
-              unfold CategoryStruct-id in
-              λ G. in_eq (NatTrans.ext' (
-                  fun_ext
-                    λ x. Functor.map-id (colim (Cat.str (F.obj x)) ℋ) (Grothendieck.ι F x ⋙ G)));
-          map_comp' =
-              unfold CategoryStruct-comp in
-              λ X Y Z α β. in_eq (NatTrans.ext' (
-                  fun_ext λ x.
-                    Functor.map-comp (colim (Cat.str (F.obj x)) ℋ)
-                      (Functor.whisker_left (Grothendieck.ι F x) α)
-                      (Functor.whisker_left (Grothendieck.ι F x) β)));
-        }
-
-    pub fiberwise_colim-map-app {ℓ₅ ℓ₆} :
-        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
-        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ {X Y : Grothendieckᶜ F ⥤ ℋ}
-        (α : X ⟹ Y) (c : C)
-        → (⇓ (fiberwise_colim ℋ $₁ α)).app c
-          ≡ colim (Cat.str (F.obj c)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c) α
-    fiberwise_colim-map-app H α c = refl
-
-    pub fiberwise_colim-obj {ℓ₅ ℓ₆} :
-        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
-        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (G : Grothendieckᶜ F ⥤ ℋ)
-        → (fiberwise_colim ℋ).obj G ≡ fiberwise_colimit G
-    fiberwise_colim-obj H G = refl
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
-    ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} where
-  mod _ (G : Grothendieckᶜ F ⥤ ℋ)
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
-    pub nat_trans_into_forget_comp_fiberwise_colimit-naturality :
-        (x x' : Grothendieck {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) (f : x ⟶⟨ Grothendieckᶜ F ⟩ x')
-        → G $₁ f
-            ≫ colimit-ι (Grothendieck.ι F x'.base ⋙ G) ⦃colF = HasColimit.ι-comp G x'.base⦄ x'.fiber
-          ≐ colimit-ι (Grothendieck.ι F x.base ⋙ G) ⦃colF = HasColimit.ι-comp G x.base⦄ x.fiber
-            ≫ (Grothendieck.forget {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F ⋙ fiberwise_colimit G) $₁ f
-    nat_trans_into_forget_comp_fiberwise_colimit-naturality x x' f =
-        let instance i = HasColimit.ι-comp G x.base in
-        let instance i' = HasColimit.ι-comp G x'.base in
-        let E = (⇓ (F $₁ (⇓ f).base)).to_functor in
-        let P = Grothendieck.ι F x'.base ⋙ G in
-        in_eq (
-          ap (λ g. G $₁ g ≫ colimit-ι P x'.fiber) key
-          ∙ step2
-          ∙ sym (
-              ι-colim_map_assoc
-                (Functor.whisker_right (Grothendieck.ι_nat_trans (⇓ f).base) G
-                  ≫ (Functor.associator E (Grothendieck.ι F x'.base) G).hom)
-                x.fiber (colimit-pre P E)
-              ∙ ap₂ ◌≫◌ (unfold CategoryStruct-comp in Category.comp-id _)
-                  (colimit-ι-pre P E x.fiber)))
-      where
-        dd : {X Y : C} → Unwrap (F.obj X ⟶⟨ Cat.category ⟩ F.obj Y)
-        dd = Quiver.Hom-unwrap-cast
-
-        merge :
-            {X Y Z W : ↥ᴮ F.obj x'.base} (a : X ≐ Z) (b : X ≐ Y) (c : Y ≐ Z)
-            (h : Z ⟶⟨ Cat.str (F.obj x'.base) ⟩ W)
-            → eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) a ≫ h
-              ≡ eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) b
-                ≫ eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) c
-                ≫ h
-        merge a b c h = sym (eq_to_hom_trans_assoc (dec b) (dec c) h)
-
-        key :
-            f ≡ (⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
-              ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber
-        key =
-            unfold CategoryStruct-comp Grothendieck.comp in
-            ap ⇑ (
-              Grothendieck.ext (⇓ f)
-                (⇓ (
-                  (⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
-                  ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber))
-                (sym (Category.comp-id _))
-                (rw (Functor.map-id (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ x'.base)).to_functor _, Category.id-comp _)
-                  (merge _ _ _ _)))
-
-        step2 : ⦃i' : HasColimit (Grothendieck.ι F x'.base ⋙ G)⦄
-            → G
-                  $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
-                      ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber)
-                ≫ colimit-ι (Grothendieck.ι F x'.base ⋙ G) x'.fiber
-              ≡ G $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber)
-                ≫ colimit-ι
-                    (Grothendieck.ι F x'.base ⋙ G)
-                    ((⇓ (F $₁ (⇓ f).base)).to_functor.obj x.fiber)
-        step2 =
-            rw (Functor.map-comp G _ _, Category.assoc)
-              (ap ((G $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber)) ≫◌)
-                (colimit-w (Grothendieck.ι F x'.base ⋙ G) (⇓ f).fiber))
-
-    -- Every functor `G : Grothendieck F ⥤ ℋ` induces a natural transformation from `G` to the
-    -- composition of the forgetful functor on `Grothendieck F` with the fiberwise colimit on `G`.
-    unfoldable pub nat_trans_into_forget_comp_fiberwise_colimit :
-        G ⟹ Grothendieck.forget F ⋙ fiberwise_colimit G
-    nat_trans_into_forget_comp_fiberwise_colimit = ⇑ (record {
-      app =
-          λ X. colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = HasColimit.ι-comp G X.base⦄ X.fiber;
-      naturality' = enc nat_trans_into_forget_comp_fiberwise_colimit-naturality;
-    })
-      where
-        dd : {X Y : C} → Unwrap (F.obj X ⟶⟨ Cat.category ⟩ F.obj Y)
-        dd =
-            Quiver.Hom-unwrap-cast ⦃cV = Bundled.coded ⦃cc = λ a. Category.coded ⦃c_obj = a.coded⦄⦄⦄
-
-        merge :
-            {c : C} {X Y Z W : ↥ᴮ F.obj c} (a : X ≐ Z) (b : X ≐ Y) (e : Y ≐ Z)
-            (h : Z ⟶⟨ Cat.str (F.obj c) ⟩ W)
-            → eq_to_hom (Cat.str (F.obj c) ˢᵗ) a ≫ h
-              ≡ eq_to_hom (Cat.str (F.obj c) ˢᵗ) b ≫ eq_to_hom (Cat.str (F.obj c) ˢᵗ) e ≫ h
-        merge a b e h = sym (eq_to_hom_trans_assoc (dec b) (dec e) h)
-
-    pub nat_trans_into_forget_comp_fiberwise_colimit-app : (X : Grothendieck F)
-        → (⇓ nat_trans_into_forget_comp_fiberwise_colimit).app X
-          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = _⦄ X.fiber
-    unfolding nat_trans_into_forget_comp_fiberwise_colimit
-    nat_trans_into_forget_comp_fiberwise_colimit-app X = refl
-
-  mod _ {G : Grothendieckᶜ F ⥤ ℋ}
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
-    -- A cocone on a functor `G : Grothendieck F ⥤ ℋ` induces a cocone on the fiberwise colimit
-    -- on `G`.
-    abbrev pub cocone_fiberwise_colimit_of_cocone : (c : Cocone G) → Cocone (fiberwise_colimit G)
-    cocone_fiberwise_colimit_of_cocone c = record {
-      pt = c.pt;
-      ι = record {
-        out = record {
-          app = λ X.
-              let instance iX = HasColimit.ι-comp G X in
-              colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) c);
-          naturality' =
-              unfold CategoryStruct-comp in
-              enc
-                {P = (x x' : C) (f : x ⟶⟨ 𝒞 ⟩ x')
-                  → fiberwise_colimit G $₁ f
-                      ≫ colimit-desc (Grothendieck.ι F x' ⋙ G) ⦃colF = HasColimit.ι-comp G x'⦄
-                          (Cocone.whisker (Grothendieck.ι F x') c)
-                    ≐ colimit-desc (Grothendieck.ι F x ⋙ G) ⦃colF = HasColimit.ι-comp G x⦄
-                        (Cocone.whisker (Grothendieck.ι F x) c)
-                      ≫ (Functor.const 𝒞 ℋ).obj c.pt $₁ f}
-                λ x x' f.
-                  let instance ix = HasColimit.ι-comp G x in
-                  let instance ix' = HasColimit.ι-comp G x' in
-                  let L = (F $₁ f).out.to_functor in
-                  let α =
-                    Functor.whisker_right (Grothendieck.ι_nat_trans f) G
-                    ≫ (Functor.associator L (Grothendieck.ι F x') G).hom in
-                  let W = Cocone.whisker (Grothendieck.ι F x') c in
-                  in_eq (
-                    colimit-hom_ext λ j.
-                      ap (colimit-ι (Grothendieck.ι F x ⋙ G) j ≫◌) (
-                        Category.assoc (colim_map α) (colimit-pre (Grothendieck.ι F x' ⋙ G) L)
-                          (colimit-desc (Grothendieck.ι F x' ⋙ G) W))
-                      ∙ ι-colim_map_assoc α j (
-                          colimit-pre (Grothendieck.ι F x' ⋙ G) L
-                          ≫ colimit-desc (Grothendieck.ι F x' ⋙ G) W)
-                      ∙ ap (λ h. α.out.app j ≫ colimit-ι (L ⋙ Grothendieck.ι F x' ⋙ G) j ≫ h)
-                          (colimit-pre-desc (Grothendieck.ι F x' ⋙ G) L W)
-                      ∙ ap (α.out.app j ≫◌) (colimit-ι-desc (Cocone.whisker L W) j)
-                      ∙ ap (◌≫ c.ι.out.app ((Grothendieck.ι F x').obj (L.obj j)))
-                          (Category.comp-id (G $₁ (Grothendieck.ι_nat_trans f).out.app j))
-                      ∙ NatTrans.naturality c.ι.out ((Grothendieck.ι_nat_trans f).out.app j)
-                      ∙ sym (
-                          ap (◌≫ (Functor.const 𝒞 ℋ).obj c.pt $₁ f)
-                            (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F x) c) j))
-                      ∙ Category.assoc (colimit-ι (Grothendieck.ι F x ⋙ G) j)
-                          (colimit-desc (Grothendieck.ι F x ⋙ G)
-                            (Cocone.whisker (Grothendieck.ι F x) c))
-                          ((Functor.const 𝒞 ℋ).obj c.pt $₁ f));
-        };
-      };
+    -- Copying a mono factorization to another mono factorization with propositionally equal
+    -- `m` and `e` fields.
+    abbrev pub copy :
+        (m : F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.I) (hm : m ≐ F.m) (he : e ≐ F.e) → MonoFactorization f
+    copy m e hm he = record {
+      I = F.I;
+      m = m;
+      m_mono = unfold law in rw (out_eq hm) F.m_mono;
+      e = e;
+      fac' = unfold law in rw (out_eq hm, out_eq he) F.fac';
     }
 
-    pub cocone_fiberwise_colimit_of_cocone-ι-app : (c : Cocone G) (X : C)
-        → let instance iX = HasColimit.ι-comp G X in
-          (⇓ (cocone_fiberwise_colimit_of_cocone c).ι).app X
-          ≡ colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) c)
-    cocone_fiberwise_colimit_of_cocone-ι-app c X = refl
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (F : MonoFactorization f) {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X) where
+      pub iso_comp-I : (iso_comp F g).I ≡ F.I
+      iso_comp-I = refl
 
-    pub cocone_fiberwise_colimit_of_cocone-pt :
-        (c : Cocone G) → (cocone_fiberwise_colimit_of_cocone c).pt ≡ c.pt
-    cocone_fiberwise_colimit_of_cocone-pt c = refl
+      pub iso_comp-e : (iso_comp F g).e ≡ g ≫ F.e
+      iso_comp-e = refl
 
-    pub is_colimit_cocone_fiberwise_colimit_of_cocone-fac :
-        {c : Cocone G} (hc : IsColimit c) (s : Cocone (fiberwise_colimit G)) (c' : C)
-        → (⇓ (cocone_fiberwise_colimit_of_cocone c).ι).app c'
-            ≫ hc.desc (
-                Cocone.mk s.pt (
-                  nat_trans_into_forget_comp_fiberwise_colimit G
-                  ≫ Functor.whisker_left (Grothendieck.forget {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) s.ι))
-          ≐ (⇓ s.ι).app c'
-    unfolding nat_trans_into_forget_comp_fiberwise_colimit
-    is_colimit_cocone_fiberwise_colimit_of_cocone-fac {c} hc s c' =
-        let instance i = HasColimit.ι-comp G c' in
-        in_eq (
-          colimit-hom_ext λ j.
-            colimit-ι-desc_assoc (Cocone.whisker (Grothendieck.ι F c') c) j _
-            ∙ IsColimit.fac hc _ _
-            ∙ unfold CategoryStruct-comp in refl)
+      pub iso_comp-m : (iso_comp F g).m ≡ F.m
+      iso_comp-m = refl
 
-    -- If `c` is a colimit cocone on `G : Grothendieck F ⥤ ℋ`, then the induced cocone on the
-    -- fiberwise colimit on `G` is a colimit cocone, too.
-    unfoldable pub is_colimit_cocone_fiberwise_colimit_of_cocone :
-        {c : Cocone G} (hc : IsColimit c) → IsColimit (cocone_fiberwise_colimit_of_cocone c)
-    is_colimit_cocone_fiberwise_colimit_of_cocone {c} hc = record {
-      desc = λ s. hc.desc (co s);
-      fac' = is_colimit_cocone_fiberwise_colimit_of_cocone-fac hc;
-      uniq' =
-          unfold CategoryStruct-comp nat_trans_into_forget_comp_fiberwise_colimit in
-          λ s _ hm. in_eq (
-            IsColimit.hom_ext hc λ X.
-              let this = hm X.base in
-              simp (IsColimit.fac hc (co s)) (
-                simp (← this,
-                  colimit-ι-desc_assoc ⦃colF = HasColimit.ι-comp G X.base⦄
-                    (Cocone.whisker (Grothendieck.ι F X.base) c))));
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X) ⦃isog : IsIso g⦄
+        (F : MonoFactorization (g ≫ f)) where
+      -- A mono factorization of `g ≫ f`, where `g` is an isomorphism,
+      -- gives a mono factorization of `f`.
+      abbrev pub of_iso_comp : MonoFactorization f
+      of_iso_comp = record {
+        I = F.I;
+        m = F.m;
+        m_mono = F.m_mono;
+        e = CategoryTheory.inv g ≫ F.e;
+        fac' = unfold law in in_eq (rw (Category.assoc, fac, IsIso.inv-hom-id_assoc));
+      }
+
+      pub of_iso_comp-e : of_iso_comp.e ≡ CategoryTheory.inv g ≫ F.e
+      of_iso_comp-e = refl
+
+      pub of_iso_comp-m : of_iso_comp.m ≡ F.m
+      of_iso_comp-m = refl
+
+      pub of_iso_comp-I : of_iso_comp.I ≡ F.I
+      of_iso_comp-I = refl
+
+    mod _ {f g : Arrow 𝒞} (F : MonoFactorization (Arrow.hom f)) (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+        ⦃isosq : IsIso sq⦄ where
+      -- If `f` and `g` are isomorphic arrows, then a mono factorization of `f`
+      -- gives a mono factorization of `g`
+      abbrev pub of_arrow_iso : MonoFactorization (Arrow.hom g)
+      of_arrow_iso =
+          let instance iF = F.m_mono in
+          let instance iisosq = Arrow.is_iso_right sq in
+          let instance iisosq' = Arrow.is_iso_left sq in
+          record {
+            I = F.I;
+            m = F.m ≫ Arrow.Hom.right sq;
+            m_mono = mono_comp F.m (Arrow.Hom.right sq);
+            e = CategoryTheory.inv (Arrow.Hom.left sq) ≫ F.e;
+            fac' =
+                unfold law in in_eq (simp (Category.assoc, fac_assoc, IsIso.inv-comp-eq, Arrow.w));
+          }
+
+      pub of_arrow_iso-m : of_arrow_iso.m ≡ F.m ≫ Arrow.Hom.right sq
+      of_arrow_iso-m = refl
+
+      pub of_arrow_iso-e :
+          of_arrow_iso.e ≡ CategoryTheory.inv (Arrow.Hom.left sq) ⦃I = Arrow.is_iso_left sq⦄ ≫ F.e
+      of_arrow_iso-e = refl
+
+      pub of_arrow_iso-I : of_arrow_iso.I ≡ F.I
+      of_arrow_iso-I = refl
+
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (F : MonoFactorization f) {I' : C} (e : F.I ≅⟨ 𝒞 ⟩ I') where
+      -- Given a mono factorization `X ⟶ I ⟶ Y` of an arrow `f`, an isomorphism `I ≅ I'` gives a new
+      -- mono factorization `X ⟶ I' ⟶ Y` of `f`.
+      abbrev pub of_iso_i : MonoFactorization f
+      of_iso_i =
+          let instance ie = Iso.is_iso_inv e in
+          let instance iF = F.m_mono in
+          record {
+            I = I';
+            m = e.inv ≫ F.m;
+            m_mono = mono_comp e.inv F.m;
+            e = F.e ≫ e.hom;
+            fac' = unfold law in in_eq (rw (Category.assoc, Iso.hom-inv-id_assoc, fac));
+          }
+
+      pub of_iso_i-m : of_iso_i.m ≡ e.inv ≫ F.m
+      of_iso_i-m = refl
+
+      pub of_iso_i-e : of_iso_i.e ≡ F.e ≫ e.hom
+      of_iso_i-e = refl
+
+      pub of_iso_i-I : of_iso_i.I ≡ I'
+      of_iso_i-I = refl
+
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (F : MonoFactorization f) (m : F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.I)
+        (hm : m ≐ F.m) (he : e ≐ F.e) where
+      pub copy-m : (copy F m e hm he).m ≡ m
+      copy-m = refl
+
+      pub copy-e : (copy F m e hm he).e ≡ e
+      copy-e = refl
+
+      pub copy-I : (copy F m e hm he).I ≡ F.I
+      copy-I = refl
+
+    pub fac_apply {μ} :
+        {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} {f : F ⟹ G} {X : C} (H : MonoFactorization f) (x : (F.obj X).carrier)
+        → ⟦ (⇓ H.m).app X ⟧ (⟦ (⇓ H.e).app X ⟧ x) ≡ ⟦ (⇓ f).app X ⟧ x
+    fac_apply {F} {G} {f} {X} H x =
+        simp
+          (← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+              ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ {X = _},
+            types_congr_hom ⦃cX = (F.obj X).coded⦄ ⦃cY = (G.obj X).coded⦄
+              {f = (⇓ H.e).app X ≫ (⇓ H.m).app X} {g = (⇓ f).app X}
+              (unfold CategoryStruct-comp in
+                λ i. (fac ⦃cC = Functor.coded ⦃cC = cC⦄ ⦃cD = U-coded {μ}⦄⦄ ⦃𝒞 = _⦄ H i).out.app X)
+              x)
+
+pub from MonoFactorization use inhabited as MonoFactorization-inhabited
+
+-- Data exhibiting that a given factorization through a mono is initial.
+pub record IsImage {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+    (F : MonoFactorization f) : Type (ℓ ⊔ κ) where
+  pub lift : (F' : MonoFactorization f) → F.I ⟶⟨ 𝒞 ⟩ F'.I
+  pub lift_fac' : (F' : MonoFactorization f) → lift F' ≫ F'.m ≐ F.m
+
+pub mod IsImage where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {F : MonoFactorization f} where
+    instance pub coded : Coded (IsImage F)
+    coded = hlevel (codes, Quiver.Hom-coded, MonoFactorization.coded)
+
+    pub lift_fac : (s : IsImage F) (F' : MonoFactorization f) → s.lift F' ≫ F'.m ≡ F.m
+    lift_fac s = dec (enc s.lift_fac')
+
+    pub lift_fac_assoc : (s : IsImage F) (F' : MonoFactorization f) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+        → s.lift F' ≫ F'.m ≫ h ≡ F.m ≫ h
+    lift_fac_assoc s F' h =
+        sym (Category.assoc (s.lift F') F'.m h) ∙ Reassoc.eq-whisker' (lift_fac s F') h
+
+    pub fac_lift : (hF : IsImage F) (F' : MonoFactorization f) → F.e ≫ hF.lift F' ≡ F'.e
+    fac_lift hF F' = (cancel_Mono F'.m ⦃monof = MonoFactorization-m_mono F'⦄).0 (
+        Category.assoc F.e (hF.lift F') F'.m
+        ∙ ap (F.e ≫◌) (lift_fac hF F')
+        ∙ MonoFactorization.fac F
+        ∙ sym (MonoFactorization.fac F'))
+
+    pub fac_lift_assoc : (hF : IsImage F) (F' : MonoFactorization f) {Z : C} (h : F'.I ⟶⟨ 𝒞 ⟩ Z)
+        → F.e ≫ hF.lift F' ≫ h ≡ F'.e ≫ h
+    fac_lift_assoc hF F' h =
+        sym (Category.assoc F.e (hF.lift F') h) ∙ Reassoc.eq-whisker' (fac_lift hF F') h
+
+  -- The trivial factorization of a monomorphism satisfies the universal property.
+  unfoldable pub self {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+      → IsImage (MonoFactorization.self f)
+  self f = record { lift = λ F'. F'.e; lift_fac' = λ F'. simp (out_eq F'.fac') in_refl }
+
+  pub self_lift {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃monof : Mono f⦄ (F' : MonoFactorization f)
+      → (self f).lift F' ≡ F'.e
+  unfolding self
+  self_lift f F' = refl
+
+  instance abbrev pub inhabited {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+      → Inhabited (IsImage (MonoFactorization.self f))
+  inhabited f = record { default = self f }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {F F' : MonoFactorization f} (hF : IsImage F)
+        (hF' : IsImage F') where
+      -- Two factorizations through monomorphisms satisfying the universal property
+      -- must factor through isomorphic objects.
+      unfoldable pub iso_ext : F.I ≅⟨ 𝒞 ⟩ F'.I
+      iso_ext = record {
+        hom = hF.lift F';
+        inv = hF'.lift F;
+        hom_inv_id' = in_eq (
+            ↔_mp (cancel_Mono _ ⦃monof = F.m_mono⦄)
+              (rw (Category.assoc, lift_fac, lift_fac, Category.id-comp)));
+        inv_hom_id' = in_eq (
+            ↔_mp (cancel_Mono _ ⦃monof = F'.m_mono⦄)
+              (rw (Category.assoc, lift_fac, lift_fac, Category.id-comp)));
+      }
+
+      pub iso_ext-hom : iso_ext.hom ≡ hF.lift F'
+      unfolding iso_ext
+      iso_ext-hom = refl
+
+      pub iso_ext-inv : iso_ext.inv ≡ hF'.lift F
+      unfolding iso_ext
+      iso_ext-inv = refl
+
+      pub iso_ext-hom-m : iso_ext.hom ≫ F'.m ≡ F.m
+      iso_ext-hom-m = simp (lift_fac, Up.Images.IsImage.iso_ext-hom)
+
+      pub iso_ext-inv-m : iso_ext.inv ≫ F.m ≡ F'.m
+      iso_ext-inv-m = simp (lift_fac, Up.Images.IsImage.iso_ext-inv)
+
+      pub e-iso_ext-hom : F.e ≫ iso_ext.hom ≡ F'.e
+      e-iso_ext-hom = simp (fac_lift, Up.Images.IsImage.iso_ext-hom)
+
+      pub e-iso_ext-inv : F'.e ≫ iso_ext.inv ≡ F.e
+      e-iso_ext-inv = simp (fac_lift, Up.Images.IsImage.iso_ext-inv)
+
+    mod _ {f g : Arrow 𝒞} {F : MonoFactorization (Arrow.hom f)} (hF : IsImage F)
+        (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) ⦃isosq : IsIso sq⦄ where
+      -- If `f` and `g` are isomorphic arrows, then a mono factorization of `f` that is an image
+      -- gives a mono factorization of `g` that is an image
+      unfoldable pub of_arrow_iso : IsImage (MonoFactorization.of_arrow_iso F sq)
+      of_arrow_iso = record {
+        lift = λ F'. hF.lift (MonoFactorization.of_arrow_iso F' (CategoryTheory.inv sq));
+        lift_fac' = λ F'.
+            via (lift_fac hF (MonoFactorization.of_arrow_iso F' (CategoryTheory.inv sq)))
+              (simp (Arrow.inv_right, ← Category.assoc, IsIso.comp-inv-eqᵖ));
+      }
+
+      pub of_arrow_iso-lift : (F' : MonoFactorization (Arrow.hom g))
+          → of_arrow_iso.lift F'
+            ≡ hF.lift (MonoFactorization.of_arrow_iso F' (CategoryTheory.inv sq))
+      unfolding of_arrow_iso
+      of_arrow_iso-lift F' = refl
+
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {F : MonoFactorization f} (hF : IsImage F) {I' : C}
+        (e : F.I ≅⟨ 𝒞 ⟩ I') where
+      -- Given a mono factorization `X ⟶ I ⟶ Y` of an arrow `f` that is an image and an isomorphism
+      -- `I ≅ I'`, the induced mono factorization by the isomorphism is also an image.
+      unfoldable pub of_iso_i : IsImage (MonoFactorization.of_iso_i F e)
+      of_iso_i = record {
+        lift = λ F'. e.inv ≫ hF.lift F';
+        lift_fac' = λ _. simp (Category.assoc, lift_fac) in_refl;
+      }
+
+      pub of_iso_i-lift : (F' : MonoFactorization f) → of_iso_i.lift F' ≡ e.inv ≫ hF.lift F'
+      unfolding CategoryStruct-comp of_iso_i
+      of_iso_i-lift F' = refl
+
+  -- Copying a mono factorization to another mono factorization with propositionally equal fields
+  -- preserves the property of being an image.
+  -- This is useful when one needs precise control of the `m` and `e` fields.
+  unfoldable pub copy {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {F : MonoFactorization f}
+      (hF : IsImage F) (m : F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.I) (hm : m ≐ F.m) (he : e ≐ F.e)
+      → IsImage (MonoFactorization.copy F m e hm he)
+  copy ⦃𝒞⦄ {X} {Y} {F} hF m e hm he = record {
+    lift = hF.lift;
+    lift_fac' = λ F'. in_eq (
+        path_j
+          (λ (m : F.I ⟶⟨ 𝒞 ⟩ Y) h.
+            hF.lift F' ≫ F'.m
+            ≡ (MonoFactorization.copy F m e (rw (← h) in_refl) (rw (out_eq he) in_refl)).m)
+          (path_j
+            (λ (e : X ⟶⟨ 𝒞 ⟩ F.I) h.
+              hF.lift F' ≫ F'.m ≡ (MonoFactorization.copy F F.m e in_refl (rw (← h) in_refl)).m)
+            (simp (out_eq (hF.lift_fac' F'))) (sym (out_eq he)))
+          (sym (out_eq hm)));
+  }
+
+  pub copy-lift {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {F : MonoFactorization f} (hF : IsImage F) (m : F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.I)
+      (hm : m ≐ F.m) (he : e ≐ F.e) (F' : MonoFactorization f)
+      → (copy hF m e hm he).lift F' ≡ hF.lift F'
+  unfolding copy
+  copy-lift hF m e hm he F' = refl
+
+pub from IsImage use coded as IsImage-coded, inhabited as IsImage-inhabited
+
+-- Data exhibiting that a morphism `f` has an image.
+pub record ImageFactorization {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type (ℓ ⊔ κ) where
+  pub F : MonoFactorization f
+  pub is_image : IsImage F
+
+pub mod ImageFactorization where
+  instance pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → Coded (ImageFactorization f)
+  coded = hlevel (codes, MonoFactorization.coded, IsImage.coded)
+
+  instance abbrev pub inhabited {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+      → Inhabited (ImageFactorization f)
+  inhabited f = record {
+    default = record { F = MonoFactorization.self f; is_image = IsImage.self f };
+  }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {f g : Arrow 𝒞} (F : ImageFactorization (Arrow.hom f)) (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+        ⦃isosq : IsIso sq⦄ where
+      -- If `f` and `g` are isomorphic arrows, then an image factorization of `f`
+      -- gives an image factorization of `g`
+      abbrev pub of_arrow_iso : ImageFactorization (Arrow.hom g)
+      of_arrow_iso = record {
+        F = MonoFactorization.of_arrow_iso F.F sq;
+        is_image = IsImage.of_arrow_iso F.is_image sq;
+      }
+
+      pub of_arrow_iso-F : of_arrow_iso.F ≡ MonoFactorization.of_arrow_iso F.F sq
+      of_arrow_iso-F = refl
+
+      pub of_arrow_iso-is_image : of_arrow_iso.is_image ≡ IsImage.of_arrow_iso F.is_image sq
+      of_arrow_iso-is_image = refl
+
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (F : ImageFactorization f) {I' : C} (e : F.F.I ≅⟨ 𝒞 ⟩ I') where
+      -- Given an image factorization `X ⟶ I ⟶ Y` of an arrow `f`, an isomorphism `I ≅ I'` induces a
+      -- new image factorization `X ⟶ I' ⟶ Y` of `f`.
+      abbrev pub of_iso_i : ImageFactorization f
+      of_iso_i = record {
+        F = MonoFactorization.of_iso_i F.F e;
+        is_image = IsImage.of_iso_i F.is_image e;
+      }
+
+      pub of_iso_i-is_image : of_iso_i.is_image ≡ IsImage.of_iso_i F.is_image e
+      of_iso_i-is_image = refl
+
+      pub of_iso_i-F : of_iso_i.F ≡ MonoFactorization.of_iso_i F.F e
+      of_iso_i-F = refl
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (F : ImageFactorization f) where
+    pub copy-m-eq : (m : F.F.I ⟶⟨ 𝒞 ⟩ Y) (hm : m ≐ F.F.m) → m ≐ F.F.m
+    copy-m-eq m hm = hm
+
+    pub copy-e-eq : (e : X ⟶⟨ 𝒞 ⟩ F.F.I) (he : e ≐ F.F.e) → e ≐ F.F.e
+    copy-e-eq e he = he
+
+    -- Copying an image factorization to another image factorization with propositionally equal
+    -- `m` and `e` fields.
+    abbrev pub copy : (m : F.F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.F.I) (hm : m ≐ F.F.m) (he : e ≐ F.F.e)
+        → ImageFactorization f
+    copy m e hm he = record {
+      F = MonoFactorization.copy F.F m e (copy-m-eq m hm) (copy-e-eq e he);
+      is_image = IsImage.copy F.is_image m e (copy-m-eq m hm) (copy-e-eq e he);
     }
-      where
-        co : Cocone (fiberwise_colimit G) → Cocone G
-        co s = record {
-          pt = s.pt;
-          ι =
-              nat_trans_into_forget_comp_fiberwise_colimit G
-              ≫ Functor.whisker_left (Grothendieck.forget F) s.ι;
-        }
 
-  mod _ {G : Grothendieckᶜ F ⥤ ℋ}
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
-    pub cocone_of_cocone_fiberwise_colimit-naturality :
-        (c : Cocone (fiberwise_colimit G)) (X Y : Grothendieck {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F)
-        (x : X ⟶⟨ Grothendieckᶜ F ⟩ Y)
-        → G $₁ x
-            ≫ colimit-ι (Grothendieck.ι F Y.base ⋙ G) ⦃colF = HasColimit.ι-comp G Y.base⦄ Y.fiber
-            ≫ (⇓ c.ι).app Y.base
-          ≐ (colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = HasColimit.ι-comp G X.base⦄ X.fiber
-              ≫ (⇓ c.ι).app X.base)
-            ≫ (Functor.const (Grothendieckᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) ℋ).obj c.pt $₁ x
-    cocone_of_cocone_fiberwise_colimit-naturality c X Y x =
-        let instance i = HasColimit.ι-comp G in
-        let b = x.out.base in
-        let φ = x.out.fiber in
-        let I = Grothendieck.ι F Y.base in
-        let E = (⇓ (F $₁ b)).to_functor in
-        let n = (⇓ (Grothendieck.ι_nat_trans {F = F} b)).app X.fiber in
-        let m = I $₁ φ in
-        in_eq (sym (
-          Category.comp-id _
-          ∙ l (sym (Cocone.w c b) ∙ Category.assoc _ _ _)
-          ∙ ι-colim_map_assoc {G = Grothendieck.ι F X.base ⋙ G} _ X.fiber _
-          ∙ l (
-              sym (Category.assoc _ _ _)
-              ∙ r (colimit-ι-pre (I ⋙ G) E X.fiber ∙ sym (colimit-w (I ⋙ G) φ))
-              ∙ Category.assoc _ _ _)
-          ∙ r (
-              NatTrans.comp-app {F = Grothendieck.ι F X.base ⋙ G} {H = E ⋙ I ⋙ G} _ _ X.fiber
-              ∙ Category.comp-id _)
-          ∙ sym (Category.assoc _ _ _)
-          ∙ r (l (Functor.comp-map I G φ) ∙ sym (Functor.map-comp G n m))
-          ∙ sym (r (
-              ap (λ f. G $₁ ⇑ f)
-                (Grothendieck.ext x.out (⇓ (n ≫ m))
-                  (sym (Grothendieck.comp-base n m ∙ Category.comp-id b))
-                  (sym (
-                    Grothendieck.comp-fiber n m
-                    ∙ l' (
-                        ap (λ z. z ≫ (⇓ m).fiber)
-                          (Functor.map-id (⇓ (F $₁ (⇓ m).base)).to_functor _)
-                        ∙ Category.id-comp (⇓ m).fiber)
-                    ∙ t _ _ _ _)))))))
-      where
-        l : {P Q R : H} {f : P ⟶⟨ ℋ ⟩ Q} {g h : Q ⟶⟨ ℋ ⟩ R} → g ≡ h → f ≫ g ≡ f ≫ h
-        l {f} = ap λ z. f ≫ z
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (F : ImageFactorization f) (m : F.F.I ⟶⟨ 𝒞 ⟩ Y) (e : X ⟶⟨ 𝒞 ⟩ F.F.I) (hm : m ≐ F.F.m)
+      (he : e ≐ F.F.e) where
+    pub copy-is_image :
+        (copy F m e hm he).is_image
+        ≡ IsImage.copy F.is_image m e
+            (unfold law in rw (out_eq hm) in_refl)
+            unfold law in rw (out_eq he) in_refl
+    copy-is_image = refl
 
-        r : {P Q R : H} {f g : P ⟶⟨ ℋ ⟩ Q} {h : Q ⟶⟨ ℋ ⟩ R} → f ≡ g → f ≫ h ≡ g ≫ h
-        r {h} = ap λ z. z ≫ h
+    pub copy-F :
+        (copy F m e hm he).F
+        ≡ MonoFactorization.copy F.F m e
+            (unfold law in rw (out_eq hm) in_refl)
+            unfold law in rw (out_eq he) in_refl
+    copy-F = refl
 
-        l' :
-            {c₀ : C} {P Q R : ↥ᴮ (F.obj c₀)} {f : P ⟶⟨ Cat.str (F.obj c₀) ⟩ Q}
-            {g h : Q ⟶⟨ Cat.str (F.obj c₀) ⟩ R}
-            → g ≡ h
-            → f ≫ g ≡ f ≫ h
-        l' {f} = ap λ z. f ≫ z
+pub from ImageFactorization use
+    coded as ImageFactorization-coded, inhabited as ImageFactorization-inhabited
 
-        t :
-            {c₀ : C} {A B E Z : ↥ᴮ (F.obj c₀)} (p : A ≐ E) (q : A ≐ B) (r : B ≐ E)
-            (f : E ⟶⟨ Cat.str (F.obj c₀) ⟩ Z)
-            → eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) q ≫ eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) r ≫ f
-              ≡ eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) p ≫ f
-        t p q r f = eq_to_hom_trans_assoc q r f
+-- `HasImage f` means that there exists an image factorization of `f`.
+pub record HasImage {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type 0 where
+  pub exists_image' : Nonempty (ImageFactorization f)
 
-    -- For a functor `G : Grothendieck F ⥤ ℋ`, every cocone over `fiberwise_colimit G` induces a
-    -- cocone over `G` itself.
-    abbrev pub cocone_of_cocone_fiberwise_colimit : (c : Cocone (fiberwise_colimit G)) → Cocone G
-    cocone_of_cocone_fiberwise_colimit c = record {
-      pt = c.pt;
-      ι = ⇑ (record {
-        app = λ X.
-            let instance iX : HasColimit (Grothendieck.ι F X.base ⋙ G) =
-              HasColimit.ι-comp G X.base in
-            colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber ≫ (⇓ c.ι).app X.base;
-        naturality' = enc (cocone_of_cocone_fiberwise_colimit-naturality c);
-      });
-    }
+abbrev pub HasImageᵖ {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Ω
+HasImageᵖ f = ⟪ HasImage f ⟫
 
-    pub cocone_of_cocone_fiberwise_colimit-ι-app :
-        (c : Cocone (fiberwise_colimit G)) (X : Grothendieck F)
-        → (⇓ (cocone_of_cocone_fiberwise_colimit c).ι).app X
-          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = _⦄ X.fiber ≫ (⇓ c.ι).app X.base
-    cocone_of_cocone_fiberwise_colimit-ι-app c X = refl
+pub mod HasImage where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    instance abbrev pub encodes : Enc (HasImage f)
+    encodes = by_prf λ x _ _. x
 
-    pub cocone_of_cocone_fiberwise_colimit-pt :
-        (c : Cocone (fiberwise_colimit G)) → (cocone_of_cocone_fiberwise_colimit c).pt ≡ c.pt
-    cocone_of_cocone_fiberwise_colimit-pt c = refl
+    pub mk' : (exists_image : Nonempty (ImageFactorization f)) → HasImage f
+    mk' exists_image = record { exists_image' = exists_image }
 
-    pub is_colimit_cocone_of_fiberwise_cocone-naturality : (s : Cocone G) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → fiberwise_colimit G $₁ f
-            ≫ colimit-desc
-                (Grothendieck.ι F Y ⋙ G)
-                ⦃colF = HasColimit.ι-comp G Y⦄
-                (Cocone.whisker (Grothendieck.ι F Y) s)
-          ≐ colimit-desc
-              (Grothendieck.ι F X ⋙ G)
-              ⦃colF = HasColimit.ι-comp G X⦄
-              (Cocone.whisker (Grothendieck.ι F X) s)
-            ≫ (Functor.const 𝒞 ℋ).obj s.pt $₁ f
-    is_colimit_cocone_of_fiberwise_cocone-naturality s X Y f =
-        let instance iX = HasColimit.ι-comp G X in
-        let instance iY = HasColimit.ι-comp G Y in
-        -- the transformation that fiberwise_colimit G $₁ f is built from
-        let α : Grothendieck.ι F X ⋙ G ⟹ (⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G =
-          Functor.whisker_right (Grothendieck.ι_nat_trans {ℓ₁, ℓ₂, ℓ₃, ℓ₄} f) G
-          ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom in
-        in_eq (
-          colimit-hom_ext {F = Grothendieck.ι F X ⋙ G} λ d.
-            ap (colimit-ι (Grothendieck.ι F X ⋙ G) d ≫◌) (
-              Category.assoc _ _ _
-              ∙ ap (colim_map α ≫◌) (
-                  colimit-pre-desc (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor
-                    ⦃colEF = colFG X Y f⦄ (Cocone.whisker (Grothendieck.ι F Y) s))
-              ∙ colimit-map-desc ⦃colF = colFG X Y f⦄
-                  (Cocone.whisker (⇓ (F $₁ f)).to_functor (Cocone.whisker (Grothendieck.ι F Y) s))
-                  α)
-            ∙ colimit-ι-desc {F = Grothendieck.ι F X ⋙ G} _ d
-            ∙ sym (
-                sym (Category.assoc (colimit-ι (Grothendieck.ι F X ⋙ G) d) _ _)
-                ∙ ap (◌≫ 𝟙⟨ ℋ ⟩ s.pt) (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F X) s) d)
-                ∙ sym (
-                    rw (NatTrans.comp-app, NatTrans.comp-app, Category.assoc, Category.id-comp,
-                        NatTrans.naturality (⇓ s.ι))
-                      refl)))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub exists_image : {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃i : HasImage f⦄ → Nonempty (ImageFactorization f)
+    exists_image ⦃i⦄ = dec i.exists_image'
 
-    -- If a cocone `c` over a functor `G : Grothendieck F ⥤ ℋ` is a colimit, then the induced cocone
-    -- `cocone_of_cocone_fiberwise_colimit c`
-    unfoldable pub is_colimit_cocone_of_fiberwise_cocone :
-        {c : Cocone (fiberwise_colimit G)} (hc : IsColimit c)
-        → IsColimit (cocone_of_cocone_fiberwise_colimit c)
-    is_colimit_cocone_of_fiberwise_cocone {c} hc = record {
-      desc = λ s. hc.desc (record {
-        pt = s.pt;
-        ι = ⇑ (record {
-          app = λ X.
-              let instance iX = HasColimit.ι-comp G X in
-              colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) s);
-          naturality' = enc (is_colimit_cocone_of_fiberwise_cocone-naturality s);
-        });
-      });
-      fac' = λ s j. in_eq (
+    pub mk : {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (F : ImageFactorization f) → HasImage f
+    mk F = search Nonempty.intro
+
+    pub of_Arrow-iso :
+        {f g : Arrow 𝒞} ⦃h : HasImage (Arrow.hom f)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) ⦃isosq : IsIso sq⦄
+        → HasImage (Arrow.hom g)
+    of_Arrow-iso sq =
+        mk' (Nonempty.intro (ImageFactorization.of_arrow_iso (Nonempty.some exists_image) sq))
+
+pub from HasImage use encodes as HasImage-encodes
+
+instance pub mono_has_image {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+    → HasImage f
+mono_has_image f = HasImage.mk (record { F = MonoFactorization.self f; is_image = IsImage.self f })
+
+pub mod Image {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃imagef : HasImage f⦄ where
+  -- Some image factorization of `f` through a monomorphism (selected with choice).
+  unfoldable pub image_factorization : ImageFactorization f
+  image_factorization = Classical.choice imagef.exists_image'
+
+  -- Some factorization of `f` through a monomorphism (selected with choice).
+  abbrev pub mono_factorization : MonoFactorization f
+  mono_factorization = (image_factorization).F
+
+  -- The witness of the universal property for the chosen factorization of `f` through
+  -- a monomorphism.
+  unfoldable pub is_image : IsImage mono_factorization
+  is_image = (image_factorization).is_image
+
+pub mod Limits where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃imagef : HasImage f⦄ where
+    -- The categorical image of a morphism.
+    abbrev pub image : C
+    image = (Image.mono_factorization f).I
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃imagef : HasImage f⦄ where
+  -- The inclusion of the image of a morphism into the target.
+  unfoldable pub image-ι : (Limits.image f) ⟶⟨ 𝒞 ⟩ Y
+  image-ι = (Image.mono_factorization f).m
+
+  pub image-as_ι : (Image.mono_factorization f).m ≡ image-ι
+  unfolding Image.image_factorization image-ι
+  image-as_ι = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  instance pub mono_image_ι : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → Mono (image-ι f)
+  unfolding image-ι
+  mono_image_ι f = search MonoFactorization-m_mono
+
+  -- The map from the source to the image of a morphism.
+  unfoldable pub factor_thru_image :
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → X ⟶⟨ 𝒞 ⟩ Limits.image f
+  factor_thru_image f = (Image.mono_factorization f).e
+
+  -- Rewrite in terms of the `factor_thru_image` interface.
+  pub as_factor_thru_image :
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → (Image.mono_factorization f).e ≡ factor_thru_image f
+  unfolding Image.image_factorization factor_thru_image
+  as_factor_thru_image f = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  mod _ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ where
+    pub image-fac : factor_thru_image f ≫ image-ι f ≡ f
+    unfolding image-ι factor_thru_image
+    image-fac = simp MonoFactorization.fac
+
+    pub image-fac_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → factor_thru_image f ≫ image-ι f ≫ h ≡ f ≫ h
+    image-fac_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' image-fac h
+
+  mod _ {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ (F' : MonoFactorization f) where
+    -- Any other factorization of the morphism `f` through a monomorphism receives a map from the
+    -- image.
+    unfoldable pub image-lift : Limits.image f ⟶⟨ 𝒞 ⟩ F'.I
+    image-lift = (Image.is_image f).lift F'
+
+    pub image-lift_fac : image-lift ≫ F'.m ≡ image-ι f
+    unfolding Image.is_image image-lift image-ι
+    image-lift_fac = simp IsImage.lift_fac
+
+    pub image-lift_fac_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → image-lift ≫ F'.m ≫ h ≡ image-ι f ≫ h
+    image-lift_fac_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' image-lift_fac h
+
+    pub image-fac_lift : factor_thru_image f ≫ image-lift ≡ F'.e
+    unfolding image-lift factor_thru_image
+    image-fac_lift = simp IsImage.fac_lift
+
+    pub image-fac_lift_assoc :
+        {Z : C} (h : F'.I ⟶⟨ 𝒞 ⟩ Z) → factor_thru_image f ≫ image-lift ≫ h ≡ F'.e ≫ h
+    image-fac_lift_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' image-fac_lift h
+
+  pub image-is_image-lift : {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ (F : MonoFactorization f)
+      → (Image.is_image f).lift F ≡ image-lift F
+  unfolding Image.is_image image-lift
+  image-is_image-lift F = refl
+
+pub mod IsImage where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃imagef : HasImage f⦄ {F : MonoFactorization f} (hF : IsImage F) where
+    pub lift-ι : hF.lift (Image.mono_factorization f) ≫ image-ι f ≡ F.m
+    unfolding image-ι
+    lift-ι = simp lift_fac
+
+    pub lift-ι_assoc :
+        {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → hF.lift (Image.mono_factorization f) ≫ image-ι f ≫ h ≡ F.m ≫ h
+    lift-ι_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lift-ι h
+
+pub image-lift-mk-factor_thru_image {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+    ⦃imagef : HasImage f⦄
+    → image-lift (
+          MonoFactorization.mk
+            (Limits.image f)
+            (image-ι f)
+            (factor_thru_image f)
+            unfold law in in_eq (rw image-fac))
+        ≫ image-ι f
+      ≡ image-ι f
+image-lift-mk-factor_thru_image = image-lift_fac _
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub image-lift-mk-factor_thru_image_assoc :
+      {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+      → image-lift (
+            MonoFactorization.mk
+              (Limits.image f)
+              (image-ι f)
+              (factor_thru_image f)
+              unfold law in in_eq (rw image-fac))
+          ≫ image-ι f
+          ≫ h
+        ≡ image-ι f ≫ h
+  image-lift-mk-factor_thru_image_assoc h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' image-lift-mk-factor_thru_image h
+
+  pub image-lift-mk-comp :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄ ⦃imagefg : HasImage (f ≫ g)⦄
+      (h : Y ⟶⟨ 𝒞 ⟩ Limits.image g) (H : (f ≫ h) ≫ image-ι g ≡ f ≫ g)
+      → image-lift (
+            MonoFactorization.mk
+              (Limits.image g)
+              (image-ι g)
+              (f ≫ h)
+              unfold law in in_eq (rw (Category.assoc, rw Category.assoc at H)))
+          ≫ image-ι g
+        ≡ image-ι (f ≫ g)
+  image-lift-mk-comp f g h H = image-lift_fac _
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub image-lift-mk-comp_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃imageg : HasImage g⦄ ⦃imagefg : HasImage (f ≫ g)⦄
+      (h₁ : Y ⟶⟨ 𝒞 ⟩ Limits.image g) (H : (f ≫ h₁) ≫ image-ι g ≡ f ≫ g) {Z₂ : C} (h₂ : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → image-lift (
+            MonoFactorization.mk
+              (Limits.image g)
+              (image-ι g)
+              (f ≫ h₁)
+              unfold law in in_eq (rw (Category.assoc, rw Category.assoc at H)))
+          ≫ image-ι g
+          ≫ h₂
+        ≡ image-ι (f ≫ g) ≫ h₂
+  image-lift-mk-comp_assoc f g h₁ H h₂ =
+      sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (image-lift-mk-comp f g h₁ H) h₂
+
+  instance pub image-lift_mono :
+      {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ (F' : MonoFactorization f) → Mono (image-lift F')
+  unfolding image-ι
+  image-lift_mono {f} F' =
+      Mono.of_Mono (image-lift F') F'.m
+        ⦃monogf = rw (image-lift_fac F') (Image.mono_factorization f).m_mono⦄
+
+pub mod HasImage where
+  pub uniq {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃imagef : HasImage f⦄ (F' : MonoFactorization f) (l : Limits.image f ⟶⟨ 𝒞 ⟩ F'.I)
+      (w : l ≫ F'.m ≡ image-ι f)
+      → l ≡ image-lift F'
+  uniq F' l w = grind (MonoFactorization-m_mono, image-lift_fac, cancel_Mono)
+
+-- If `HasImage g`, then `HasImage (f ≫ g)` when `f` is an isomorphism.
+instance pub has_image_comp_of_is_iso {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃isof : IsIso f⦄ (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄
+    → HasImage (f ≫ g)
+has_image_comp_of_is_iso f g = HasImage.mk' (Nonempty.intro (record {
+  F = record {
+    I = Limits.image g;
+    m = image-ι g;
+    m_mono = mono_image_ι g;
+    e = f ≫ factor_thru_image g;
+    fac' = in_eq (rw (Category.assoc, image-fac g));
+  };
+  is_image = record {
+    lift = λ F'. image-lift {f = g} (record {
+      I = F'.I;
+      m = F'.m;
+      m_mono = F'.m_mono;
+      e = CategoryTheory.inv f ≫ F'.e;
+      fac' = in_eq (rw (Category.assoc, MonoFactorization.fac F', IsIso.inv-hom-id_assoc f g));
+    });
+    lift_fac' = λ F'. in_eq (image-lift_fac {f = g} _);
+  };
+}))
+
+-- `HasImages` asserts that every morphism has an image.
+pub record HasImages {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  pub has_image : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → HasImage ⦃𝒞 = 𝒞⦄ f
+
+abbrev pub HasImagesᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+HasImagesᵖ 𝒞 = ⟪ HasImages 𝒞 ⟫
+
+pub mod HasImages where
+  instance abbrev pub encodes {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (HasImages 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (has_image : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → HasImage f)
+      → HasImages 𝒞
+  mk has_image = record { has_image = has_image }
+
+pub from HasImages use encodes as HasImages-encodes
+
+instance pub HasImages-has_image {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : HasImages 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → HasImage f
+HasImages-has_image ⦃i⦄ {X} {Y} f = i.has_image X Y f
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃monof : Mono f⦄ where
+  -- The image of a monomorphism is isomorphic to the source.
+  unfoldable pub image_mono_iso_source : Limits.image f ≅⟨ 𝒞 ⟩ X
+  image_mono_iso_source = IsImage.iso_ext (Image.is_image f) (IsImage.self f)
+
+  pub image_mono_iso_source-inv-ι : image_mono_iso_source.inv ≫ image-ι f ≡ f
+  unfolding factor_thru_image image_mono_iso_source
+  image_mono_iso_source-inv-ι = rw (IsImage.iso_ext-inv, IsImage.self_lift) (image-fac f)
+
+  pub image_mono_iso_source-inv-ι_assoc :
+      {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → image_mono_iso_source.inv ≫ image-ι f ≫ h ≡ f ≫ h
+  image_mono_iso_source-inv-ι_assoc h =
+      sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' image_mono_iso_source-inv-ι h
+
+  pub image_mono_iso_source-hom_self : image_mono_iso_source.hom ≫ f ≡ image-ι f
+  image_mono_iso_source-hom_self =
+      ap ((image_mono_iso_source).hom ≫◌) (sym image_mono_iso_source-inv-ι)
+      ∙ rw (← Category.assoc, Iso.hom-inv-id, Category.id-comp)
+
+  pub image_mono_iso_source-hom_self_assoc :
+      {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → image_mono_iso_source.hom ≫ f ≫ h ≡ image-ι f ≫ h
+  image_mono_iso_source-hom_self_assoc h =
+      sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' image_mono_iso_source-hom_self h
+
+-- This is the proof that `factor_thru_image f` is an epimorphism
+-- from https://en.wikipedia.org/wiki/Image_%28category_theory%29, which is in turn taken from:
+-- Mitchell, Barry (1965), Theory of categories, MR 0202787, p.12, Proposition 10.1
+pub image-ext {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃imagef : HasImage f⦄ {W : C} {g h : Limits.image f ⟶⟨ 𝒞 ⟩ W}
+    ⦃limitgh : HasLimit (parallel_pair g h)⦄ (w : factor_thru_image f ≫ g ≡ factor_thru_image f ≫ h)
+    → g ≡ h
+image-ext ⦃𝒞⦄ f {g} {h} w =
+    let q = equalizer-ι g h in
+    let ι = image-ι f in
+    let F : MonoFactorization f = record {
+      I = equalizer g h;
+      m = q ≫ ι;
+      m_mono = mono_comp q ⦃monog = equalizer-ι_mono⦄ ι;
+      e = equalizer-lift (factor_thru_image f) (in_eq w);
+      fac' = in_eq (
+          limit-lift-π_assoc (Fork.of_ι (factor_thru_image f) (in_eq w)) WalkingParallelPair.zero ι
+          ∙ image-fac f);
+    } in
+    let k = image-lift F in
+    let t : k ≫ q ≡ 𝟙⟨ 𝒞 ⟩ (Limits.image f) =
+      (cancel_Mono-id ι).0 (rw (Category.assoc) (image-lift_fac F)) in
+    sym (Category.id-comp g)
+    ∙ rw (← t, Category.assoc, equalizer-condition g h, ← Category.assoc, t) (Category.id-comp h)
+
+instance pub epi_factor_thru_image_of_has_limit {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃imagef : HasImage f⦄
+    ⦃h : (Z : C) (g h : Limits.image f ⟶⟨ 𝒞 ⟩ Z) → HasLimit (parallel_pair g h)⦄
+    → Epi (factor_thru_image f)
+epi_factor_thru_image_of_has_limit f = Epi.intro λ Z a b. image-ext f
+
+pub mod Epi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃imagef : HasImage f⦄ where
+    pub image_of_Epi : ⦃E : Epi f⦄ → Epi (image-ι f)
+    image_of_Epi ⦃E⦄ = of_Epi (factor_thru_image f) (image-ι f) ⦃epifg = rw (← image-fac f) at E⦄
+
+    pub of_Epi-image : ⦃epif : Epi (image-ι f)⦄ ⦃epif' : Epi (factor_thru_image f)⦄ → Epi f
+    of_Epi-image = rw (← image-fac f) (epi_comp (factor_thru_image f) (image-ι f))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  -- An equation between morphisms gives a comparison map between the images
+  -- (which momentarily we prove is an iso).
+  unfoldable pub image-eq_to_hom :
+      {X Y : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ ⦃imagef' : HasImage f'⦄ (h : f ≐ f')
+      → Limits.image f ⟶⟨ 𝒞 ⟩ Limits.image f'
+  image-eq_to_hom {f'} h = image-lift (
+      MonoFactorization.mk (Limits.image f') (image-ι f') (factor_thru_image f')
+        (rw (out_eq h) (in_eq (image-fac f'))))
+
+pub mod Limits where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_iso_eq_to_hom :
+        {X Y : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ ⦃imagef' : HasImage f'⦄ (h : f ≐ f')
+        → IsIso (image-eq_to_hom h)
+    unfolding image-eq_to_hom
+    is_iso_eq_to_hom {f} {f'} h =
+        let a = image-eq_to_hom h in
+        let b = image-eq_to_hom (in_eq (sym (out_eq h))) in
+        IsIso.mk (
+          in_ex b (
+            in_and
+              (in_eq (
+                (cancel_Mono (image-ι f)).0 (
+                  Category.assoc a b _
+                  ∙ ap (a ≫◌) (image-lift_fac _)
+                  ∙ image-lift_fac _
+                  ∙ sym (Category.id-comp _))))
+              (in_eq (
+                (cancel_Mono (image-ι f')).0 (
+                  Category.assoc b a _
+                  ∙ ap (b ≫◌) (image-lift_fac _)
+                  ∙ image-lift_fac _
+                  ∙ sym (Category.id-comp _))))))
+
+pub from Limits use is_iso_eq_to_hom as Limits-is_iso_eq_to_hom
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  -- An equation between morphisms gives an isomorphism between the images.
+  unfoldable pub image-eq_to_iso :
+      {X Y : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ ⦃imagef' : HasImage f'⦄ (h : f ≐ f')
+      → Limits.image f ≅⟨ 𝒞 ⟩ Limits.image f'
+  image-eq_to_iso h = as_iso (image-eq_to_hom h)
+
+  -- As long as the category has equalizers,
+  -- the image inclusion maps commute with `image-eq_to_iso`.
+  pub image-eq_fac :
+      ⦃equC : HasEqualizers 𝒞⦄ {X Y : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄
+      ⦃imagef' : HasImage f'⦄ (h : f ≐ f')
+      → image-ι f ≡ (image-eq_to_iso h).hom ≫ image-ι f'
+  unfolding image-eq_to_hom image-eq_to_iso
+  image-eq_fac h = sym (image-lift_fac _)
+
+  -- The comparison map `image (f ≫ g) ⟶ image g`.
+  unfoldable pub image-pre_comp :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄
+      → Limits.image (f ≫ g) ⟶⟨ 𝒞 ⟩ Limits.image g
+  image-pre_comp f g = image-lift (
+      MonoFactorization.mk (Limits.image g) (image-ι g) (f ≫ factor_thru_image g)
+        (in_eq (rw (Category.assoc, image-fac))))
+
+  pub image-pre_comp-ι :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄
+      → image-pre_comp f g ≫ image-ι g ≡ image-ι (f ≫ g)
+  unfolding image-pre_comp
+  image-pre_comp-ι f g = image-lift_fac _
+
+  pub image-pre_comp-ι_assoc :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z₁ : C} (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄ {Z₂ : C} (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → image-pre_comp f g ≫ image-ι g ≫ h ≡ image-ι (f ≫ g) ≫ h
+  image-pre_comp-ι_assoc f g h =
+      rw (← Category.assoc _ _ h) (Reassoc.eq-whisker' (image-pre_comp-ι f g) h)
+
+  pub image-factor_thru_image-pre_comp :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄
+      → factor_thru_image (f ≫ g) ≫ image-pre_comp f g ≡ f ≫ factor_thru_image g
+  unfolding CategoryStruct-comp image-pre_comp
+  image-factor_thru_image-pre_comp f g = simp (image-fac_lift)
+
+  pub image-factor_thru_image-pre_comp_assoc :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z₁ : C} (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄ {Z₂ : C} (h : Limits.image g ⟶⟨ 𝒞 ⟩ Z₂)
+      → factor_thru_image (f ≫ g) ≫ image-pre_comp f g ≫ h ≡ f ≫ factor_thru_image g ≫ h
+  image-factor_thru_image-pre_comp_assoc f g h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (image-factor_thru_image-pre_comp f g) h
+      ∙ Category.assoc _ _ h
+
+  -- `image-pre_comp f g` is a monomorphism.
+  instance pub image-pre_comp_mono :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imageg : HasImage g⦄
+      ⦃imagefg : HasImage (f ≫ g)⦄
+      → Mono (image-pre_comp f g)
+  image-pre_comp_mono f g =
+      Mono.of_Mono (image-pre_comp f g) (image-ι g)
+        ⦃monogf = rw (image-pre_comp-ι f g) (mono_image_ι (f ≫ g))⦄
+
+  -- The two step comparison map
+  --   `image (f ≫ (g ≫ h)) ⟶ image (g ≫ h) ⟶ image h`
+  -- agrees with the one step comparison map
+  --   `image (f ≫ (g ≫ h)) ≅ image ((f ≫ g) ≫ h) ⟶ image h`.
+  pub image-pre_comp-comp :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) {W : C} (h : Z ⟶⟨ 𝒞 ⟩ W)
+      ⦃imagegh : HasImage (g ≫ h)⦄ ⦃imagefg : HasImage (f ≫ g ≫ h)⦄ ⦃imageh : HasImage h⦄
+      ⦃imagefg' : HasImage ((f ≫ g) ≫ h)⦄
+      → image-pre_comp f (g ≫ h) ≫ image-pre_comp g h
+        ≡ image-eq_to_hom (in_eq (sym (Category.assoc f g h))) ≫ image-pre_comp (f ≫ g) h
+  unfolding image-eq_to_hom image-pre_comp
+  image-pre_comp-comp f g h = (cancel_Mono (image-ι h)).0 (
+      Category.assoc _ _ _
+      ∙ ap (image-pre_comp f (g ≫ h) ≫◌) (image-lift_fac _)
+      ∙ image-lift_fac _
+      ∙ sym (
           Category.assoc _ _ _
-          ∙ ap
-              (colimit-ι (Grothendieck.ι F j.base ⋙ G) ⦃colF = HasColimit.ι-comp G j.base⦄ j.fiber
-                ≫◌)
-              (IsColimit.fac hc _ j.base)
-          ∙ colimit-ι-desc ⦃colF = HasColimit.ι-comp G j.base⦄ _ j.fiber);
-      uniq' = λ s m hm. in_eq (
-          IsColimit.hom_ext hc λ X.
-            let instance i = HasColimit.ι-comp G X in
-            colimit-hom_ext {F = Grothendieck.ι F X ⋙ G} (λ d.
-              sym (Category.assoc _ _ m)
-              ∙ hm (record { base = X; fiber = d })
-              ∙ sym (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F X) s) d))
-            ∙ sym (IsColimit.fac hc _ X));
+          ∙ ap (image-eq_to_hom (in_eq (sym (Category.assoc f g h))) ≫◌) (image-lift_fac _)
+          ∙ image-lift_fac _))
+
+  -- `image-pre_comp f g` is an epimorphism when `f` is an epimorphism
+  -- (we need `C` to have equalizers to prove this).
+  instance pub image-pre_comp_epi_of_epi :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃equC : HasEqualizers 𝒞⦄
+      ⦃imageg : HasImage g⦄ ⦃imagefg : HasImage (f ≫ g)⦄ ⦃epif : Epi f⦄
+      → Epi (image-pre_comp f g)
+  image-pre_comp_epi_of_epi f g = Epi.of_Epi_fac (image-factor_thru_image-pre_comp f g)
+
+instance pub has_image_iso_comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C}
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃isof : IsIso f⦄ ⦃imageg : HasImage g⦄
+    → HasImage (f ≫ g)
+unfolding image-ι
+has_image_iso_comp f g = HasImage.mk record {
+  F = MonoFactorization.iso_comp (Image.mono_factorization g) f;
+  is_image = record {
+    lift = λ F'. image-lift (MonoFactorization.of_iso_comp f F');
+    lift_fac' = λ F'. in_eq (image-lift_fac (MonoFactorization.of_iso_comp f F'));
+  };
+}
+
+-- `image-pre_comp f g` is an isomorphism when `f` is an isomorphism
+-- (we need `C` to have equalizers to prove this).
+instance pub image-is_iso_precomp_iso {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z)
+    ⦃equC : HasEqualizers 𝒞⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ ⦃imageg : HasImage g⦄
+    → IsIso (image-pre_comp f g)
+unfolding image-pre_comp
+image-is_iso_precomp_iso g f =
+    let fact_fg =
+      MonoFactorization.mk (Limits.image (f ≫ g)) (image-ι (f ≫ g))
+        (CategoryTheory.inv f ≫ factor_thru_image (f ≫ g))
+        (in_eq (rw (Category.assoc, image-fac, IsIso.inv-hom-id_assoc))) in
+    let fact_g =
+      MonoFactorization.mk (Limits.image g) (image-ι g) (f ≫ factor_thru_image g)
+        (in_eq (rw (Category.assoc, image-fac))) in
+    let la : factor_thru_image (f ≫ g) ≫ image-pre_comp f g ≫ image-lift fact_fg
+        ≡ (f ≫ factor_thru_image g) ≫ image-lift fact_fg =
+      image-fac_lift_assoc fact_g (image-lift fact_fg) in
+    let lb : factor_thru_image (f ≫ g) ≫ image-pre_comp f g ≡ f ≫ factor_thru_image g =
+      image-fac_lift fact_g in
+    IsIso.mk (
+      in_ex (image-lift fact_fg) (
+        in_and
+          (in_eq (
+            image-ext (f ≫ g) (
+              simp (la, Category.assoc, image-fac_lift fact_fg, IsIso.hom-inv-id_assoc,
+                Category.comp-id))))
+          (in_eq (
+            image-ext g (
+              simp (image-fac_lift_assoc fact_fg, Category.assoc, lb, IsIso.inv-hom-id_assoc,
+                Category.comp-id))))))
+
+instance pub has_image_comp_iso {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C}
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+    → HasImage (f ≫ g)
+has_image_comp_iso f g = HasImage.mk (record {
+  F = MonoFactorization.comp_mono (Image.mono_factorization f) g;
+  is_image = record {
+    lift = λ F'. image-lift (MonoFactorization.of_comp_iso F');
+    lift_fac' = λ F'.
+        rw (← Category.comp-id (image-lift (MonoFactorization.of_comp_iso F') ≫ F'.m),
+            ← IsIso.inv-hom-id g, ← Category.assoc)
+          (in_eq (
+            ap (λ x. x ≫ g)
+              let this : (image-lift (MonoFactorization.of_comp_iso F') ≫ F'.m)
+                      ≫ CategoryTheory.inv g
+                    ≡ image-lift (MonoFactorization.of_comp_iso F')
+                      ≫ (MonoFactorization.of_comp_iso F').m =
+                  simp (Category.assoc, MonoFactorization.of_comp_iso-m) in
+                rw (this, image-lift_fac (MonoFactorization.of_comp_iso F'), image-as_ι)));
+  };
+})
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
+  -- Postcomposing by an isomorphism induces an isomorphism on the image.
+  unfoldable pub image-comp_iso :
+      {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃equC : HasEqualizers 𝒞⦄ ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+      → Limits.image f ≅⟨ 𝒞 ⟩ Limits.image (f ≫ g)
+  image-comp_iso g = record {
+    hom = image-lift (MonoFactorization.of_comp_iso (Image.mono_factorization (f ≫ g)));
+    inv = image-lift (MonoFactorization.comp_mono (Image.mono_factorization f) g);
+    hom_inv_id' =
+        unfold factor_thru_image in
+        in_eq (
+          image-ext f (
+            simp
+              (image-fac_lift_assoc
+                  (MonoFactorization.of_comp_iso (Image.mono_factorization (f ≫ g)))
+                  (image-lift (MonoFactorization.comp_mono (Image.mono_factorization f) g)),
+                image-fac_lift (MonoFactorization.comp_mono (Image.mono_factorization f) g),
+                as_factor_thru_image f, Category.comp-id (factor_thru_image f))));
+    inv_hom_id' =
+        unfold factor_thru_image in
+        in_eq (
+          image-ext (f ≫ g) (
+            simp
+              (image-fac_lift_assoc (MonoFactorization.comp_mono (Image.mono_factorization f) g)
+                  (image-lift (MonoFactorization.of_comp_iso (Image.mono_factorization (f ≫ g)))),
+                image-fac_lift (MonoFactorization.of_comp_iso (Image.mono_factorization (f ≫ g))),
+                Category.comp-id (factor_thru_image (f ≫ g)))));
+  }
+
+  pub image-comp_iso-hom-comp-image-ι :
+      {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃equC : HasEqualizers 𝒞⦄ ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+      → (image-comp_iso g).hom ≫ image-ι (f ≫ g) ≡ image-ι f ≫ g
+  unfolding image-comp_iso factor_thru_image
+  image-comp_iso-hom-comp-image-ι g = image-ext f (
+      simp (image-fac_lift_assoc (MonoFactorization.of_comp_iso (Image.mono_factorization (f ≫ g))),
+        image-fac, image-fac_assoc))
+
+  pub image-comp_iso-hom-comp-image-ι_assoc :
+      {Z₁ : C} (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃equC : HasEqualizers 𝒞⦄ ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+      {Z₂ : C} (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → (image-comp_iso g).hom ≫ image-ι (f ≫ g) ≫ h ≡ image-ι f ≫ g ≫ h
+  image-comp_iso-hom-comp-image-ι_assoc g h =
+      sym (Category.assoc _ _ _)
+      ∙ Reassoc.eq-whisker' (image-comp_iso-hom-comp-image-ι g) h
+      ∙ Category.assoc _ _ _
+
+  pub image-comp_iso-inv-comp-image-ι :
+      {Z : C} (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃equC : HasEqualizers 𝒞⦄ ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+      → (image-comp_iso g).inv ≫ image-ι f ≡ image-ι (f ≫ g) ≫ CategoryTheory.inv g
+  unfolding CategoryStruct-comp image-comp_iso factor_thru_image
+  image-comp_iso-inv-comp-image-ι g = image-ext (f ≫ g) (
+      simp (image-fac_lift_assoc, image-fac, image-fac_assoc, Category.assoc, IsIso.hom-inv-id,
+        Category.comp-id))
+
+  pub image-comp_iso-inv-comp-image-ι_assoc :
+      {Z₁ : C} (g : Y ⟶⟨ 𝒞 ⟩ Z₁) ⦃equC : HasEqualizers 𝒞⦄ ⦃imagef : HasImage f⦄ ⦃isog : IsIso g⦄
+      {Z₂ : C} (h : Y ⟶⟨ 𝒞 ⟩ Z₂)
+      → (image-comp_iso g).inv ≫ image-ι f ≫ h ≡ image-ι (f ≫ g) ≫ CategoryTheory.inv g ≫ h
+  image-comp_iso-inv-comp-image-ι_assoc g h =
+      sym (Category.assoc _ _ _)
+      ∙ Reassoc.eq-whisker' (image-comp_iso-inv-comp-image-ι g) h
+      ∙ Category.assoc _ _ _
+
+instance pub has_image_hom_mk {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄
+    → HasImage (Arrow.hom (Arrow.mk f))
+has_image_hom_mk f = search
+
+-- An image map is a morphism `Limits.image (Arrow.hom f) ⟶ Limits.image (Arrow.hom g)` fitting into
+-- a commutative square and satisfying the obvious commutativity conditions.
+pub record ImageMap {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    : Type κ where
+  pub map : Limits.image (Arrow.hom f) ⟶⟨ 𝒞 ⟩ Limits.image (Arrow.hom g)
+  pub map_ι' : map ≫ image-ι (Arrow.hom g) ≐ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq
+
+pub mod ImageMap where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+      ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄
+      {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} where
+    instance abbrev pub coded : Coded (ImageMap sq)
+    coded =
+        by_fields (_ × _) (λ s. (s.map, s.map_ι')) (λ t. record { map = t.0; map_ι' = t.1 })
+          λ _. Id.refl
+
+    pub map-ι : (s : ImageMap sq)
+        → s.map ≫ image-ι (Arrow.hom g) ≡ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq
+    map-ι s = dec s.map_ι'
+
+pub from ImageMap use coded as ImageMap-coded
+
+instance abbrev pub inhabited_image_map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄
+    → Inhabited (ImageMap (𝟙⟨ Arrowᶜ 𝒞 ⟩ f))
+inhabited_image_map ⦃𝒞⦄ {f} = record {
+  default = record {
+    map = 𝟙⟨ 𝒞 ⟩ (Limits.image (Arrow.hom f));
+    map_ι' = unfold law in in_eq (rw (Category.id-comp, Arrow.id_right, Category.comp-id));
+  };
+}
+
+pub mod ImageMap where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+      ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ where
+    pub map-ι_assoc :
+        {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} (s : ImageMap sq) {Z : C} (h : Arrow.right g ⟶⟨ 𝒞 ⟩ Z)
+        → s.map ≫ image-ι (Arrow.hom g) ≫ h ≡ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq ≫ h
+    map-ι_assoc s h =
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (dec s.map_ι') h ∙ Category.assoc _ _ _
+
+    pub factor-map : (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (m : ImageMap sq)
+        → factor_thru_image (Arrow.hom f) ≫ m.map
+          ≡ Arrow.Hom.left sq ≫ factor_thru_image (Arrow.hom g)
+    factor-map sq m = (cancel_Mono (image-ι (Arrow.hom g)) ⦃monof = mono_image_ι _⦄).0 (
+        rw (Category.assoc, map-ι m, image-fac_assoc, Category.assoc, image-fac) (sym (Arrow.w sq)))
+
+    pub factor-map_assoc :
+        (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (m : ImageMap sq) {Z : C} (h : Limits.image (Arrow.hom g) ⟶⟨ 𝒞 ⟩ Z)
+        → factor_thru_image (Arrow.hom f) ≫ m.map ≫ h
+          ≡ Arrow.Hom.left sq ≫ factor_thru_image (Arrow.hom g) ≫ h
+    factor-map_assoc sq m h =
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (factor-map sq m) h ∙ Category.assoc _ _ _
+
+    -- To give an image map for a commutative square with `f` at the top and `g` at the bottom, it
+    -- suffices to give a map between any mono factorization of `f` and any image factorization of
+    -- `g`.
+    unfoldable pub transport :
+        (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (F : MonoFactorization (Arrow.hom f))
+        {F' : MonoFactorization (Arrow.hom g)} (hF' : IsImage F') {map : F.I ⟶⟨ 𝒞 ⟩ F'.I}
+        (map_ι : map ≫ F'.m ≐ F.m ≫ Arrow.Hom.right sq)
+        → ImageMap sq
+    transport sq F hF' {map} map_ι = record {
+      map = image-lift F ≫ map ≫ hF'.lift (Image.mono_factorization (Arrow.hom g));
+      map_ι' = in_eq (simp (Category.assoc, IsImage.lift-ι, out_eq map_ι, image-lift_fac_assoc));
     }
 
-pub mod HasColimit where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
-      ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} where
-    pub fiberwise_colimit :
-        (G : Grothendieckᶜ F ⥤ ℋ)
-        ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
-        ⦃colG : HasColimit G⦄
-        → HasColimit (Up.Grothendieck.fiberwise_colimit G)
-    fiberwise_colimit G = HasColimit.mk' (Nonempty.intro (record {
-      cocone = _;
-      is_colimit = is_colimit_cocone_fiberwise_colimit_of_cocone (colimit-is_colimit G);
-    }))
+-- `HasImageMap sq` means that there is an `ImageMap` for the square `sq`.
+pub record HasImageMap {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    : Type 0 where
+  pub has_image_map' : Nonempty (ImageMap sq)
 
-  -- We can infer that a functor `G : Grothendieck F ⥤ ℋ`, with `F : 𝒞 ⥤ Cat`, has a colimit from
-  -- the fact that each of its fibers has a colimit and that these fiberwise colimits, as a functor
-  -- `𝒞 ⥤ ℋ` have a colimit.
-  pub of_HasColimit-fiberwise_colimit_of_HasColimit {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
-      ⦃colG : HasColimit (Up.Grothendieck.fiberwise_colimit G)⦄
-      → HasColimit G
-  of_HasColimit-fiberwise_colimit_of_HasColimit G = mk' (Nonempty.intro (record {
-    cocone = _;
-    is_colimit = is_colimit_cocone_of_fiberwise_cocone (colimit-is_colimit
-          (Up.Grothendieck.fiberwise_colimit G));
-  }))
+abbrev pub HasImageMapᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    → Ω
+HasImageMapᵖ sq = ⟪ HasImageMap sq ⟫
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
-    ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ where
-  mod _ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
-      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
-      ⦃colG : HasColimit (fiberwise_colimit G)⦄ where
-    -- For every functor `G` on the Grothendieck construction `Grothendieck F`, if `G` has a colimit
-    -- and every fiber of `G` has a colimit, then taking this colimit is isomorphic to first taking
-    -- the fiberwise colimit and then the colimit of the resulting functor.
-    unfoldable pub colimit_fiberwise_colimit_iso :
-        colimit (fiberwise_colimit G)
-        ≅⟨ ℋ ⟩ colimit G ⦃colF = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G⦄
-    colimit_fiberwise_colimit_iso =
-        let instance icolG = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
-        IsColimit.cocone_point_unique_up_to_iso (colimit-is_colimit (fiberwise_colimit G))
-          (is_colimit_cocone_fiberwise_colimit_of_cocone (colimit-is_colimit G))
+pub mod HasImageMap where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+      ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ where
+    instance abbrev pub encodes : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} → Enc (HasImageMap sq)
+    encodes = by_prf λ x _ _. x
 
-    pub ι-colimit_fiberwise_colimit_iso-hom : (X : C) (d : ↥ᴮ (F.obj X))
-        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
-          let instance iX = HasColimit.ι-comp G X in
-          colimit-ι (Grothendieck.ι F X ⋙ G) d
-            ≫ colimit-ι (fiberwise_colimit G) X
-            ≫ colimit_fiberwise_colimit_iso.hom
-          ≡ colimit-ι G (record { base = X; fiber = d })
-    unfolding colimit_fiberwise_colimit_iso
-    ι-colimit_fiberwise_colimit_iso-hom X d =
-        ap (colimit-ι (Grothendieck.ι F X ⋙ G) ⦃colF = _⦄ d ≫◌)
-          (colimit-comp-cocone_point_unique_up_to_iso-hom {F = fiberwise_colimit G} _ X)
-        ∙ colimit-ι-desc {F = Grothendieck.ι F X ⋙ G} ⦃colF = _⦄ _ d
+    instance pub mere : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} → Mere (HasImageMap sq)
+    mere = Root.mere λ x _ _. x
 
-    pub ι-colimit_fiberwise_colimit_iso-hom_assoc :
-        (X : C) (d : ↥ᴮ (F.obj X)) {Z : H} (h : colimit G ⦃colF = _⦄ ⟶⟨ ℋ ⟩ Z)
-        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
-          let instance iX = HasColimit.ι-comp G X in
-          colimit-ι (Grothendieck.ι F X ⋙ G) d
-            ≫ colimit-ι (fiberwise_colimit G) X
-            ≫ colimit_fiberwise_colimit_iso.hom
-            ≫ h
-          ≡ colimit-ι G (record { base = X; fiber = d }) ≫ h
-    ι-colimit_fiberwise_colimit_iso-hom_assoc X d h =
-        rw (← Category.assoc, ← Category.assoc)
-          (Reassoc.eq-whisker' (rw Category.assoc (ι-colimit_fiberwise_colimit_iso-hom X d)) h)
+    pub has_image-map : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} ⦃i : HasImageMap sq⦄ → Nonempty (ImageMap sq)
+    has_image-map ⦃i⦄ = dec i.has_image_map'
 
-    pub ι-colimit_fiberwise_colimit_iso-inv : (X : Grothendieck F)
-        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
-          let instance iX = HasColimit.ι-comp G X.base in
-          colimit-ι G X ≫ colimit_fiberwise_colimit_iso.inv
-          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber ≫ colimit-ι (fiberwise_colimit G) X.base
-    ι-colimit_fiberwise_colimit_iso-inv X =
-        (Iso.comp-inv-eq colimit_fiberwise_colimit_iso).1
-          (sym (Category.assoc _ _ _ ∙ ι-colimit_fiberwise_colimit_iso-hom X.base X.fiber))
+    pub mk : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} (m : ImageMap sq) → HasImageMap sq
+    mk m = search Nonempty.intro
 
-    pub ι-colimit_fiberwise_colimit_iso-inv_assoc :
-        (X : Grothendieck F) {Z : H} (h : colimit (fiberwise_colimit G) ⟶⟨ ℋ ⟩ Z)
-        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
-          let instance iX = HasColimit.ι-comp G X.base in
-          colimit-ι G X ≫ colimit_fiberwise_colimit_iso.inv ≫ h
-          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber
-            ≫ colimit-ι (fiberwise_colimit G) X.base
-            ≫ h
-    ι-colimit_fiberwise_colimit_iso-inv_assoc X h =
-        rw (← Category.assoc, ← Category.assoc)
-          (Reassoc.eq-whisker' (ι-colimit_fiberwise_colimit_iso-inv X) h)
+    pub transport :
+        (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (F : MonoFactorization (Arrow.hom f))
+        {F' : MonoFactorization (Arrow.hom g)} (hF' : IsImage F') (map : F.I ⟶⟨ 𝒞 ⟩ F'.I)
+        (map_ι : map ≫ F'.m ≡ F.m ≫ Arrow.Hom.right sq)
+        → HasImageMap sq
+    transport sq F hF' map map_ι = record {
+      has_image_map' = enc (Nonempty.intro (ImageMap.transport sq F hF' (in_eq map_ι)));
+    }
 
-  instance pub has_colimits_of_shape_grothendieck :
-      ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
-      ⦃cosFH : (X : C) → HasColimitsOfShape (Cat.str (F.obj X)) ℋ⦄
-      → HasColimitsOfShape (Grothendieckᶜ F) ℋ
-  has_colimits_of_shape_grothendieck =
-      HasColimitsOfShape.mk λ G. HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G
+    -- Obtain an `ImageMap` from a `HasImageMap` instance.
+    unfoldable pub image_map : (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) ⦃imsq : HasImageMap sq⦄ → ImageMap sq
+    image_map sq ⦃imsq⦄ = Classical.choice imsq.has_image_map'
 
-mod _ {ℓ₁} {C : Type ℓ₁} ⦃cC : Coded C⦄ where
-  -- The isomorphism `colimit_fiberwise_colimit_iso` induces an isomorphism of functors
-  -- `(𝒥 ⥤ 𝒞) ⥤ 𝒞` between `fiberwise_colim F H ⋙ colim` and `colim`.
-  unfoldable pub fiberwise_colim_comp_colim_iso {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (𝒞 : Category {ℓ₁, ℓ₂} C) {H : Type ℓ₅} ⦃cH : Coded H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
-      (ℋ : Category {ℓ₅, ℓ₆} H) ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
-      ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄
-      → let instance i𝒞 = 𝒞 in fiberwise_colim F ℋ ⋙ colim 𝒞 ℋ ≅ᶠ colim (Grothendieckᶜ F) ℋ
-  fiberwise_colim_comp_colim_iso 𝒞 ⦃cH⦄ {F} ℋ =
+pub from HasImageMap use encodes as HasImageMap-encodes, mere as HasImageMap-mere
+
+instance pub has_image_map_of_is_iso {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    ⦃isosq : IsIso sq⦄
+    → HasImageMap sq
+unfolding image-ι
+has_image_map_of_is_iso {f} {g} sq =
+    let inv_sq = CategoryTheory.inv sq in
+    let fact = MonoFactorization.of_arrow_iso (Image.mono_factorization (Arrow.hom g)) inv_sq in
+    let lift = image-lift fact in
+    let inv_right = Arrow.Hom.right inv_sq in
+    HasImageMap.mk (record {
+      map = lift;
+      map_ι' =
+          rw
+            (← cancel_Monoᵖ inv_right
+                ⦃monof = StrongMono-mono
+                  ⦃i = strong_mono_of_is_iso inv_right ⦃isof = Arrow.is_iso_right inv_sq⦄⦄⦄,
+              Category.assoc lift (image-ι (Arrow.hom g)) inv_right,
+              ← MonoFactorization.of_arrow_iso-m (Image.mono_factorization (Arrow.hom g)) inv_sq,
+              image-lift_fac fact, Category.assoc, ← Comma.comp_right {f = inv_sq} {g = sq},
+              IsIso.hom-inv-id sq, Comma.id_right, Category.comp-id (image-ι (Arrow.hom f)))
+            in_refl;
+    })
+
+pub mod HasImageMap where
+  instance pub comp {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g h : Arrow 𝒞}
+      ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄
+      ⦃imageh : HasImage (Arrow.hom h)⦄ (sq1 : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (sq2 : g ⟶⟨ Arrowᶜ 𝒞 ⟩ h)
+      ⦃h' : HasImageMap sq1⦄ ⦃h'' : HasImageMap sq2⦄
+      → HasImageMap (sq1 ≫ sq2)
+  comp sq1 sq2 = mk record {
+    map = (image_map sq1).map ≫ (image_map sq2).map;
+    map_ι' = in_eq (rw (Category.assoc, ImageMap.map-ι, ImageMap.map-ι_assoc, Arrow.comp_right));
+  }
+
+pub from HasImageMap use comp as HasImageMap-comp
+
+pub mod ImageMap where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+      ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ where
+    pub ext : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} {x y : ImageMap sq} (map : x.map ≡ y.map) → x ≡ y
+    ext {sq} {x} map i = record {
+      map = map i;
+      map_ι' =
+          subst (λ m. El (m ≫ image-ι (Arrow.hom g) ≡ᵖ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq))
+            (λ j. conn_and map i j) x.map_ι';
+    }
+
+    pub ext_iff : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} {x y : ImageMap sq} → x ≡ y ↔ x.map ≡ y.map
+    ext_iff = (ap λ z. z.map, ext)
+
+    pub map_uniq_aux :
+        {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g}
+        (map : Limits.image (Arrow.hom f) ⟶⟨ 𝒞 ⟩ Limits.image (Arrow.hom g))
+        (map_ι : map ≫ image-ι (Arrow.hom g) ≡ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq)
+        (map' : Limits.image (Arrow.hom f) ⟶⟨ 𝒞 ⟩ Limits.image (Arrow.hom g))
+        (map_ι' : map' ≫ image-ι (Arrow.hom g) ≡ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq)
+        → map ≡ map'
+    map_uniq_aux map map_ι map' map_ι' =
+        (cancel_Mono (image-ι (Arrow.hom g))).0 (map_ι ∙ sym map_ι')
+
+    pub map_uniq : {sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} (F G : ImageMap sq) → F.map ≡ G.map
+    map_uniq {sq} F G = map_uniq_aux {sq = sq} _ (map-ι F) _ (map-ι G)
+
+    instance pub subsingleton : (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) → Subsingleton (ImageMap sq)
+    subsingleton sq = Subsingleton.intro λ a b. in_eq (ext (map_uniq a b))
+
+pub from ImageMap use subsingleton as ImageMap-subsingleton
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {f g : Arrow 𝒞} ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄
+      (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) ⦃imsq : HasImageMap sq⦄ where
+    -- The map on images induced by a commutative square.
+    abbrev pub image-map : Limits.image (Arrow.hom f) ⟶⟨ 𝒞 ⟩ Limits.image (Arrow.hom g)
+    image-map = (HasImageMap.image_map sq).map
+
+    pub image-factor-map :
+        factor_thru_image (Arrow.hom f) ≫ image-map
+        ≡ Arrow.Hom.left sq ≫ factor_thru_image (Arrow.hom g)
+    image-factor-map = simp ImageMap.factor-map
+
+    pub image-map-ι : image-map ≫ image-ι (Arrow.hom g) ≡ image-ι (Arrow.hom f) ≫ Arrow.Hom.right sq
+    image-map-ι = simp ImageMap.map-ι
+
+  pub image-map-hom_mk'-ι :
+      {X Y P Q : C} {k : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagek : HasImage k⦄ {l : P ⟶⟨ 𝒞 ⟩ Q} ⦃imagel : HasImage l⦄
+      {m : X ⟶⟨ 𝒞 ⟩ P} {n : Y ⟶⟨ 𝒞 ⟩ Q} (w : m ≫ l ≐ k ≫ n)
+      ⦃immn : HasImageMap (Arrow.hom_mk' m n w)⦄
+      → image-map (Arrow.hom_mk' m n w) ≫ image-ι l ≡ image-ι k ≫ n
+  unfolding Arrow.hom_mk' CategoryStruct-comp image-ι
+  image-map-hom_mk'-ι w = simp image-map-ι
+
+-- Image maps for composable commutative squares induce an image map in the composite square.
+unfoldable pub image_map_comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    ⦃imsq : HasImageMap sq⦄ {h : Arrow 𝒞} ⦃imageh : HasImage (Arrow.hom h)⦄
+    (sq' : g ⟶⟨ Arrowᶜ 𝒞 ⟩ h) ⦃imsq' : HasImageMap sq'⦄
+    → ImageMap (sq ≫ sq')
+image_map_comp sq sq' = record {
+  map = image-map sq ≫ image-map sq';
+  map_ι' =
+      simp Arrow.comp_right (in_eq (simp (Category.assoc, ImageMap.map-ι, ImageMap.map-ι_assoc)));
+}
+
+pub image-map-comp {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {f g : Arrow 𝒞}
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imageg : HasImage (Arrow.hom g)⦄ (sq : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    ⦃imsq : HasImageMap sq⦄ {h : Arrow 𝒞} ⦃imageh : HasImage (Arrow.hom h)⦄
+    (sq' : g ⟶⟨ Arrowᶜ 𝒞 ⟩ h) ⦃imsq' : HasImageMap sq'⦄ ⦃imsqsq' : HasImageMap (sq ≫ sq')⦄
+    → image-map (sq ≫ sq') ≡ image-map sq ≫ image-map sq'
+unfolding image_map_comp
+image-map-comp sq sq' =
+    ap (λ m. m.map)
+      ((eq_iff_true_of_Subsingleton (HasImageMap.image_map (sq ≫ sq')) (image_map_comp sq sq')).1
+        tt)
+
+-- The identity `image f ⟶ image f` fits into the commutative square represented by the identity
+-- morphism `𝟙ᶜ f` in the arrow category.
+unfoldable pub image_map_id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (f : Arrow 𝒞)
+    ⦃imagef : HasImage (Arrow.hom f)⦄
+    → ImageMap (𝟙⟨ Arrowᶜ 𝒞 ⟩ f)
+image_map_id ⦃𝒞⦄ f = record {
+  map = 𝟙⟨ 𝒞 ⟩ (Limits.image (Arrow.hom f));
+  map_ι' = in_eq (rw (Category.id-comp, Arrow.id_right, Category.comp-id));
+}
+
+pub image-map-id {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (f : Arrow 𝒞)
+    ⦃imagef : HasImage (Arrow.hom f)⦄ ⦃imf : HasImageMap (𝟙⟨ Arrowᶜ 𝒞 ⟩ f)⦄
+    → image-map (𝟙⟨ Arrowᶜ 𝒞 ⟩ f) ≡ 𝟙⟨ 𝒞 ⟩ (Limits.image (Arrow.hom f))
+unfolding image_map_id
+image-map-id f =
+    ap (λ m. m.map)
+      ((eq_iff_true_of_Subsingleton (HasImageMap.image_map (𝟙ᶜ f)) (image_map_id f)).1 tt)
+
+-- If a category `HasImageMaps`, then all commutative squares induce morphisms on images.
+pub record HasImageMaps {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    ⦃imaC : HasImages 𝒞⦄ : Type (ℓ ⊔ κ) where
+  pub has_image_map :
+      let instance i𝒞 = 𝒞 in (f g : Arrow 𝒞) (st : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) → HasImageMap st
+
+abbrev pub HasImageMapsᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃imaC : HasImages 𝒞⦄ → Ω
+HasImageMapsᵖ 𝒞 = ⟪ HasImageMaps 𝒞 ⟫
+
+pub mod HasImageMaps {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  instance abbrev pub encodes {κ} :
+      {𝒞 : Category {ℓ, κ} C} ⦃imaC : HasImages 𝒞⦄ → Enc (HasImageMaps 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} ⦃imaC : HasImages 𝒞⦄ → Mere (HasImageMaps 𝒞)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄
+      (has_image_map : (f g : Arrow 𝒞) (st : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) → HasImageMap st)
+      → HasImageMaps 𝒞
+  mk has_image_map = record { has_image_map = has_image_map }
+
+pub from HasImageMaps use encodes as HasImageMaps-encodes, mere as HasImageMaps-mere
+
+instance pub HasImageMaps-has_image_map {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ ⦃i : HasImageMaps 𝒞⦄
+    {f g : Arrow 𝒞} (st : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+    → HasImageMap st
+HasImageMaps-has_image_map ⦃i⦄ {f} {g} st = dec (enc i.has_image_map ⬝ f ⬝ g ⬝ st)
+
+pub mod Limits where
+  -- The functor from the arrow category of `C` to `C` itself that maps a morphism to its image
+  -- and a commutative square to the induced morphism on images.
+  abbrev pub im {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃imaC : HasImages 𝒞⦄
+      ⦃imC : HasImageMaps 𝒞⦄
+      → Arrowᶜ 𝒞 ⥤ 𝒞
+  im 𝒞 =
       let instance i𝒞 = 𝒞 in
-      let instance iℋ = ℋ in
-      NatIso.of_components (λ G. colimit_fiberwise_colimit_iso G)
-        λ X Y x. in_eq (
-          colimit-hom_ext {F = (fiberwise_colim F ℋ).obj X} λ j.
-            let instance i = HasColimit.ι-comp X j in
-            colimit-hom_ext ⦃𝒥 = Cat.str (F.obj j)⦄ {F = Grothendieck.ι F j ⋙ X} λ d.
-              ap (colimit-ι (Grothendieck.ι F j ⋙ X) d ≫◌) (
-                ι-colim_map_assoc ⦃cJ = cC⦄
-                  ⦃colG = has_colimit_of_has_colimits_of_shape ((fiberwise_colim F ℋ).obj X)⦄
-                  ((fiberwise_colim F ℋ) $₁ x) j _)
-              ∙ ι-colim_map_assoc ⦃cJ = Bundled.α-coded⦄ ⦃𝒥 = Cat.str (F.obj j)⦄
-                  {G = Grothendieck.ι F j ⋙ X} _ d _
-              ∙ ap (x.out.app ((Grothendieck.ι F j).obj d) ≫◌)
-                  (ι-colimit_fiberwise_colimit_iso-hom Y j d)
-              ∙ sym (
-                  ι-colimit_fiberwise_colimit_iso-hom_assoc X j d _
-                  ∙ ι-colim_map ⦃colF = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit Y⦄
-                      ⦃colG = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit X⦄ x _))
+      record {
+        obj = λ f. image (Arrow.hom f);
+        map = λ _ _ st. image-map st;
+        map_id' = unfold law in λ X. in_eq (image-map-id X);
+        map_comp' = unfold law in λ _ _ _ f g. in_eq (image-map-comp f g);
+      }
 
-  mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
-      ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (X : Grothendieckᶜ F ⥤ ℋ) where
-    pub fiberwise_colim_comp_colim_iso-inv-app :
-        (⇓ (fiberwise_colim_comp_colim_iso 𝒞 {F = F} ℋ).inv).app X
-        ≡ (colimit_fiberwise_colimit_iso X).inv
-    unfolding fiberwise_colim_comp_colim_iso
-    fiberwise_colim_comp_colim_iso-inv-app = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄
+    ⦃imC : HasImageMaps 𝒞⦄ where
+  pub im-map : {X Y : Arrow 𝒞} (st : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y) → Limits.im 𝒞 $₁ st ≡ image-map st
+  im-map st = refl
 
-    pub fiberwise_colim_comp_colim_iso-hom-app :
-        (⇓ (fiberwise_colim_comp_colim_iso 𝒞 {F = F} ℋ).hom).app X
-        ≡ (colimit_fiberwise_colimit_iso X).hom
-    unfolding fiberwise_colim_comp_colim_iso
-    fiberwise_colim_comp_colim_iso-hom-app = refl
+  pub im-obj : (f : Arrow 𝒞) → (Limits.im 𝒞).obj f ≡ Limits.image (Arrow.hom f)
+  im-obj f = refl
 
-  -- Composing `fiberwise_colim F H` with the evaluation functor `(evaluation C H).obj c` is
-  -- naturally isomorphic to precomposing the Grothendieck inclusion `Grothendieck.ι` to `colim`.
-  unfoldable pub fiberwise_colim_comp_evaluation_iso {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (𝒞 : Category {ℓ₁, ℓ₂} C) {H : Type ℓ₅} ⦃cH : Coded H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
-      (ℋ : Category {ℓ₅, ℓ₆} H) ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (c : C)
-      → let instance i𝒞 = 𝒞 in
-        fiberwise_colim F ℋ ⋙ (evaluation 𝒞 ℋ).obj c
-        ≅ᶠ (Functor.whiskering_left (Cat.str (F.obj c)) (Grothendieckᶜ F) ℋ).obj
-            (Grothendieck.ι F c)
-          ⋙ colim (Cat.str (F.obj c)) ℋ
-  fiberwise_colim_comp_evaluation_iso 𝒞 {F} ℋ ⦃cosFH⦄ c =
-      let instance i𝒞 = 𝒞 in
-      Iso.refl ((Grothendieckᶜ F ⥤ᶜ ℋ) ⥤ᶜ ℋ) (fiberwise_colim F ℋ ⋙ (evaluation 𝒞 ℋ).obj c)
+-- A strong epi-mono factorization is a decomposition `f ≡ e ≫ m` with `e` a strong epimorphism
+-- and `m` a monomorphism.
+pub record StrongEpiMonoFactorization {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
+  pub to_mono_factorization : MonoFactorization f
+  pub open to_mono_factorization use *
+  pub e_strong_epi : StrongEpi to_mono_factorization.e
 
-  mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
-      ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (c : C)
-      (X : Grothendieckᶜ F ⥤ ℋ) where
-    pub fiberwise_colim_comp_evaluation_iso-inv-app :
-        (⇓ (fiberwise_colim_comp_evaluation_iso 𝒞 {F = F} ℋ c).inv).app X
-        ≡ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F c ⋙ X))
-    unfolding CategoryStruct-id fiberwise_colim_comp_evaluation_iso
-    fiberwise_colim_comp_evaluation_iso-inv-app = refl
+pub mod StrongEpiMonoFactorization where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → Coded (StrongEpiMonoFactorization f)
+  coded =
+      by_fields (_ × _) (λ s. (s.to_mono_factorization, s.e_strong_epi))
+        (λ t. record { to_mono_factorization = t.0; e_strong_epi = t.1 }) (λ _. Id.refl)
+        ⦃c = Σ_coded ⦃b = λ _. StrongEpi.coded⦄⦄
 
-    pub fiberwise_colim_comp_evaluation_iso-hom-app :
-        (⇓ (fiberwise_colim_comp_evaluation_iso 𝒞 {F = F} ℋ c).hom).app X
-        ≡ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F c ⋙ X))
-    unfolding CategoryStruct-id fiberwise_colim_comp_evaluation_iso
-    fiberwise_colim_comp_evaluation_iso-hom-app = refl
+pub from StrongEpiMonoFactorization use coded as StrongEpiMonoFactorization-coded
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub StrongEpiMonoFactorization-e_strong_epi :
+      {f : X ⟶⟨ 𝒞 ⟩ Y} (s : StrongEpiMonoFactorization f) → StrongEpi s.e
+  StrongEpiMonoFactorization-e_strong_epi s = s.e_strong_epi
+
+  instance abbrev pub strong_epi_mono_factorization_inhabited :
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃sef : StrongEpi f⦄ → Inhabited (StrongEpiMonoFactorization f)
+  strong_epi_mono_factorization_inhabited f ⦃sef⦄ = record {
+    default = record {
+      to_mono_factorization = record {
+        I = Y;
+        m = 𝟙⟨ 𝒞 ⟩ Y;
+        m_mono = mono_id Y;
+        e = f;
+        fac' = unfold law in 𝒞.comp_id' X Y f;
+      };
+      e_strong_epi = sef;
+    };
+  }
+
+pub mod StrongEpiMonoFactorization where
+  -- A mono factorization coming from a strong epi-mono factorization always has the universal
+  -- property of the image.
+  unfoldable pub to_mono_is_image {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (F : StrongEpiMonoFactorization f)
+      → IsImage F.to_mono_factorization
+  to_mono_is_image {f} F =
+      let instance iF = F.e_strong_epi in
+      record {
+        lift = λ G. let instance iG = G.m_mono in CommSq.lift (sq G);
+        lift_fac' = λ G. let instance iG = G.m_mono in in_eq (CommSq.fac_right (sq G));
+      }
+    where
+      sq : (G : MonoFactorization f) → CommSq G.e F.e G.m F.m
+      sq G = CommSq.mk (rw (out_eq F.fac', out_eq G.fac') in_refl)
+
+-- A category has strong epi-mono factorizations if every morphism admits a strong epi-mono
+-- factorization.
+pub record HasStrongEpiMonoFactorizations {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+    : Type (ℓ ⊔ κ) where
+  pub has_fac' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (StrongEpiMonoFactorization ⦃𝒞 = 𝒞⦄ f)
+
+abbrev pub HasStrongEpiMonoFactorizationsᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+HasStrongEpiMonoFactorizationsᵖ 𝒞 = ⟪ HasStrongEpiMonoFactorizations 𝒞 ⟫
+
+pub mod HasStrongEpiMonoFactorizations where
+  instance abbrev pub encodes {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (HasStrongEpiMonoFactorizations 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  pub mk' {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      (has_fac : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (StrongEpiMonoFactorization f))
+      → HasStrongEpiMonoFactorizations 𝒞
+  mk' has_fac = record { has_fac' = has_fac }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub has_fac : ⦃i : HasStrongEpiMonoFactorizations 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → Nonempty (StrongEpiMonoFactorization f)
+    has_fac ⦃i⦄ {X} {Y} f = i.has_fac' X Y f
+
+    pub mk : (d : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → StrongEpiMonoFactorization f)
+        → HasStrongEpiMonoFactorizations 𝒞
+    mk d = mk' λ X Y f. Nonempty.intro (d X Y f)
+
+pub from HasStrongEpiMonoFactorizations use encodes as HasStrongEpiMonoFactorizations-encodes
+
+instance pub has_images_of_has_strong_epi_mono_factorizations {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄
+    → HasImages 𝒞
+has_images_of_has_strong_epi_mono_factorizations = HasImages.mk (dec (
+      in_all₃ λ X Y f.
+        let F' = Classical.choice (HasStrongEpiMonoFactorizations.has_fac f) in
+        enc (HasImage.mk (record {
+          F = F'.to_mono_factorization;
+          is_image = StrongEpiMonoFactorization.to_mono_is_image F';
+        }))))
+
+-- A category has strong epi images if it has all images and `factor_thru_image f` is a strong
+-- epimorphism for all `f`.
+pub record HasStrongEpiImages {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    ⦃imaC : HasImages 𝒞⦄ : Type (ℓ ⊔ κ) where
+  pub strong_factor_thru_image :
+      let instance i𝒞 = 𝒞 in (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → StrongEpi (factor_thru_image f)
+
+abbrev pub HasStrongEpiImagesᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃imaC : HasImages 𝒞⦄ → Ω
+HasStrongEpiImagesᵖ 𝒞 = ⟪ HasStrongEpiImages 𝒞 ⟫
+
+pub mod HasStrongEpiImages {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  instance abbrev pub encodes {κ} :
+      {𝒞 : Category {ℓ, κ} C} ⦃imaC : HasImages 𝒞⦄ → Enc (HasStrongEpiImages 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} ⦃imaC : HasImages 𝒞⦄ → Mere (HasStrongEpiImages 𝒞)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄
+      (strong_factor_thru_image : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → StrongEpi (factor_thru_image f))
+      → HasStrongEpiImages 𝒞
+  mk strong_factor_thru_image = record { strong_factor_thru_image = strong_factor_thru_image }
+
+pub from HasStrongEpiImages use
+    encodes as HasStrongEpiImages-encodes, mere as HasStrongEpiImages-mere
+
+instance pub HasStrongEpiImages-strong_factor_thru_image {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄
+    ⦃i : HasStrongEpiImages 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → StrongEpi (factor_thru_image f)
+HasStrongEpiImages-strong_factor_thru_image ⦃i⦄ {X} {Y} f =
+    dec (enc i.strong_factor_thru_image ⬝ X ⬝ Y ⬝ f)
+
+pub mod StrongEpi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    -- If there is a single strong epi-mono factorization of `f`, then every image factorization is
+    -- a strong epi-mono factorization.
+    pub of_StrongEpiMonoFactorization :
+        (F : StrongEpiMonoFactorization f) {F' : MonoFactorization f} (hF' : IsImage F')
+        → StrongEpi F'.e
+    of_StrongEpiMonoFactorization F hF' =
+        let instance i =
+          Iso.is_iso_hom (IsImage.iso_ext (StrongEpiMonoFactorization.to_mono_is_image F) hF') in
+        rw (← IsImage.e-iso_ext-hom (StrongEpiMonoFactorization.to_mono_is_image F) hF')
+          (strong_epi_comp F.e _ ⦃sef = StrongEpiMonoFactorization-e_strong_epi F⦄)
+
+    pub factor_thru_image_of_StrongEpiMonoFactorization :
+        ⦃imagef : HasImage f⦄ (F : StrongEpiMonoFactorization f) → StrongEpi (factor_thru_image f)
+    unfolding factor_thru_image
+    factor_thru_image_of_StrongEpiMonoFactorization F =
+        of_StrongEpiMonoFactorization F (Image.is_image f)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  -- If we constructed our images from strong epi-mono factorizations, then these images are
+  -- strong epi images.
+  instance pub has_strong_epi_images_of_has_strong_epi_mono_factorizations :
+      ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ → HasStrongEpiImages 𝒞
+  has_strong_epi_images_of_has_strong_epi_mono_factorizations = HasStrongEpiImages.mk λ _ _ f.
+      StrongEpi.factor_thru_image_of_StrongEpiMonoFactorization ⦃imagef = _⦄
+        (Classical.choice (HasStrongEpiMonoFactorizations.has_fac f))
+
+  -- A category with strong epi images has image maps.
+  instance pub has_image_maps_of_has_strong_epi_images :
+      ⦃imaC : HasImages 𝒞⦄ ⦃seiC : HasStrongEpiImages 𝒞⦄ → HasImageMaps 𝒞
+  has_image_maps_of_has_strong_epi_images = HasImageMaps.mk λ f g st. HasImageMap.mk (record {
+    map = CommSq.lift (
+        CommSq.mk {f = Arrow.Hom.left st ≫ factor_thru_image (Arrow.hom g)}
+          {g = factor_thru_image (Arrow.hom f)} {h = image-ι (Arrow.hom g)}
+          {i = image-ι (Arrow.hom f) ≫ Arrow.Hom.right st}
+          (in_eq (rw (Category.assoc, image-fac, Arrow.w, image-fac_assoc))));
+    map_ι' = in_eq (rw CommSq.fac_right);
+  })
+
+  -- If a category has images, equalizers and pullbacks, then images are automatically strong epi
+  -- images.
+  instance pub has_strong_epi_images_of_has_pullbacks_of_has_equalizers :
+      ⦃imaC : HasImages 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ ⦃equC : HasEqualizers 𝒞⦄ → HasStrongEpiImages 𝒞
+  has_strong_epi_images_of_has_pullbacks_of_has_equalizers = HasStrongEpiImages.mk λ _ _ f.
+      StrongEpi.mk' λ _ _ h h_mono x y.
+        let instance ih_mono = pullback-snd_of_mono {g = y} ⦃monof = h_mono⦄ in
+        λ sq.
+          CommSq.HasLift.mk'
+            let mk₁ =
+                MonoFactorization.mk (pullback h y) (pullback-snd h y ≫ image-ι f)
+                  (pullback-lift x (factor_thru_image f) (in_eq (CommSq.w sq)))
+                  (in_eq (
+                    limit-lift-π_assoc
+                      (PullbackCone.mk x (factor_thru_image f) (in_eq (CommSq.w sq)))
+                      WalkingCospan.right (image-ι f)
+                    ∙ image-fac f)) in
+              record {
+                l = image-lift mk₁ ≫ pullback-fst h y;
+                fac_left' =
+                    in_eq (
+                      simp (image-fac_lift_assoc mk₁, pullback-lift-fst _ _ (in_eq (CommSq.w sq))));
+                fac_right' = in_eq (
+                    image-ext f (
+                      ap (factor_thru_image f ≫◌) (Category.assoc _ _ h)
+                      ∙ image-fac_lift_assoc mk₁ _
+                      ∙ pullback-lift-fst_assoc _ _ (in_eq (CommSq.w sq)) h
+                      ∙ CommSq.w sq));
+              }
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {I' : C} (e : X ⟶⟨ 𝒞 ⟩ I')
+    (m : I' ⟶⟨ 𝒞 ⟩ Y) (comm : e ≫ m ≐ f) ⦃see : StrongEpi e⦄ ⦃monom : Mono m⦄ where
+  -- If `C` has strong epi mono factorizations, then the image is unique up to isomorphism, in that
+  -- if `f` factors as a strong epi followed by a mono, this factorization is essentially the image
+  -- factorization.
+  unfoldable pub image-iso_strong_epi_mono :
+      I' ≅⟨ 𝒞 ⟩ Limits.image f ⦃imagef = HasImages-has_image f⦄
+  image-iso_strong_epi_mono =
+      let l = HasImages-has_image f in
+      let F : StrongEpiMonoFactorization f = record {
+        to_mono_factorization = record { I = I'; m = m; m_mono = monom; e = e; fac' = comm };
+        e_strong_epi = see;
+      } in
+      IsImage.iso_ext (StrongEpiMonoFactorization.to_mono_is_image F)
+        (Image.is_image f ⦃imagef = l⦄)
+
+  pub image-iso_strong_epi_mono-hom-comp-ι :
+      image-iso_strong_epi_mono.hom ≫ image-ι f ⦃imagef = _⦄ ≡ m
+  unfolding IsImage.iso_ext image-iso_strong_epi_mono image-ι
+  image-iso_strong_epi_mono-hom-comp-ι =
+      IsImage.lift_fac (StrongEpiMonoFactorization.to_mono_is_image _)
+        (Image.mono_factorization f ⦃imagef = _⦄)
+
+  pub image-iso_strong_epi_mono-inv-comp-Mono :
+      image-iso_strong_epi_mono.inv ≫ m ≡ image-ι f ⦃imagef = _⦄
+  unfolding IsImage.iso_ext image-iso_strong_epi_mono image-lift
+  image-iso_strong_epi_mono-inv-comp-Mono =
+      image-lift_fac ⦃imagef = _⦄
+        (record { I = I'; m = m; m_mono = monom; e = e; fac' = rw (← (out_eq comm)) in_refl })
+
+-- A category with strong epi mono factorizations admits functorial epi/mono factorizations.
+unfoldable pub functorial_epi_mono_factorization_data {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄
+    → MorphismProperty.FunctorialFactorizationData ⦃𝒞 = 𝒞⦄
+        (MorphismProperty.epimorphisms 𝒞)
+        (MorphismProperty.monomorphisms 𝒞)
+functorial_epi_mono_factorization_data 𝒞 =
+    let instance i𝒞 = 𝒞 in
+    record {
+      Z = Limits.im 𝒞;
+      i = ⇑ (record {
+        app = λ f. factor_thru_image (Arrow.hom f) ⦃imagef = HasImages-has_image (Arrow.hom f)⦄;
+        naturality' = in_all₃ λ _ _ _. in_eq (simp (ImageMap.factor-map ⦃𝒞 = 𝒞⦄ _));
+      });
+      p = ⇑ (record {
+        app = λ f. image-ι (Arrow.hom f) ⦃imagef = HasImages-has_image (Arrow.hom f)⦄;
+        naturality' = in_all₃ λ _ _ _. in_eq (simp (ImageMap.map-ι ⦃𝒞 = 𝒞⦄ {sq = _}));
+      });
+      fac' = in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, image-fac)));
+      hi' = λ x. MorphismProperty.epimorphisms-infer_property _;
+      hp' = λ x.
+          MorphismProperty.monomorphisms-infer_property _
+            ⦃hf = mono_image_ι (Arrow.hom x) ⦃imagef = HasImages-has_image (Arrow.hom x)⦄⦄;
+    }
+
+pub mod Functor where
+  pub HasStrongEpiMonoFactorizations-imp_of_IsEquivalence {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃h : HasStrongEpiMonoFactorizations 𝒞⦄
+      ⦃equF : IsEquivalence F⦄
+      → HasStrongEpiMonoFactorizations 𝒟
+  HasStrongEpiMonoFactorizations-imp_of_IsEquivalence ⦃cC⦄ ⦃cD⦄ ⦃𝒞⦄ ⦃𝒟⦄ F ⦃h⦄ ⦃equF⦄ =
+      HasStrongEpiMonoFactorizations.mk' ⦃𝒞 = 𝒟⦄ λ X Y f.
+        let s =
+          Nonempty.some (HasStrongEpiMonoFactorizations.has_fac ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ (inv F $₁ f)) in
+        let m = s.to_mono_factorization in
+        let c = (as_equivalence F).counit_iso in
+        let hY = (⇓ c.hom).app Y in
+        let cX = (⇓ c.inv).app X in
+        Nonempty.intro (record {
+          to_mono_factorization = record {
+            I = F.obj m.I;
+            m = F $₁ m.m ≫ hY;
+            m_mono =
+                mono_comp (F $₁ m.m)
+                  ⦃monog = map_mono F ⦃pmF = preserves_monomorphisms_of_is_right_adjoint F⦄ m.m
+                    ⦃monof = m.m_mono⦄⦄
+                  hY
+                  ⦃monof = StrongMono-mono
+                    ⦃i = strong_mono_of_is_iso hY ⦃isof = NatIso.hom_app_is_iso c Y⦄⦄⦄;
+            e = cX ≫ F $₁ m.e;
+            fac' = in_eq (
+                simp (Category.assoc ⦃c_obj = cD⦄ ⦃i = 𝒟⦄, ← map-comp_assoc F,
+                  MonoFactorization.fac m, fun-inv-map F X Y f, Iso.inv-hom-id-app c Y,
+                  Category.comp-id ⦃c_obj = cD⦄ ⦃i = 𝒟⦄ f, Iso.inv-hom-id-app_assoc c X));
+          };
+          e_strong_epi =
+              strong_epi_comp cX (F $₁ m.e)
+                ⦃sef = strong_epi_of_is_iso cX ⦃isof = NatIso.inv_app_is_iso c X⦄⦄
+                ⦃seg = Adjunction.strong_epi_map_of_is_equivalence {F = F} m.e
+                  ⦃h = s.e_strong_epi⦄⦄;
+        })
 
 -- ── rulesets
-pub ruleset simps = (ι-colimit_fiberwise_colimit_iso-hom, ι-colimit_fiberwise_colimit_iso-hom_assoc,
-    ι-colimit_fiberwise_colimit_iso-inv, ι-colimit_fiberwise_colimit_iso-inv_assoc,
-    fiberwise_colim_comp_evaluation_iso-inv-app, nat_trans_into_forget_comp_fiberwise_colimit-app,
-    fiberwise_colim_comp_evaluation_iso-hom-app, fiberwise_colim_comp_colim_iso-inv-app,
-    fiberwise_colim_comp_colim_iso-hom-app)
+pub ruleset unmarked = (MonoFactorization-m_mono, StrongEpiMonoFactorization-e_strong_epi)
+
+pub ruleset simps = (MonoFactorization.fac, IsImage.lift_fac, MonoFactorization.fac_assoc,
+    image-lift_fac, image-as_ι, image-iso_strong_epi_mono-inv-comp-Mono, IsImage.iso_ext-hom,
+    image-iso_strong_epi_mono-hom-comp-ι, IsImage.fac_lift, image-fac, image-fac_lift,
+    image-fac_lift_assoc, image-fac_assoc, image-comp_iso-hom-comp-image-ι,
+    image-comp_iso-hom-comp-image-ι_assoc, ImageMap.map-ι, ImageMap.map-ι_assoc, image-map-id,
+    IsImage.lift-ι, image-lift_fac_assoc, IsImage.iso_ext-inv, image-factor_thru_image-pre_comp,
+    image-factor_thru_image-pre_comp_assoc, image-map-comp, MonoFactorization.fac_apply,
+    ImageMap.factor-map, IsImage.copy-lift, image-lift-mk-comp, image-pre_comp-ι,
+    IsImage.lift-ι_assoc, image-lift-mk-factor_thru_image, as_factor_thru_image,
+    ImageMap.factor-map_assoc, image-is_image-lift, IsImage.self_lift, image_mono_iso_source-inv-ι,
+    image_mono_iso_source-inv-ι_assoc, image-lift-mk-comp_assoc, IsImage.lift_fac_assoc,
+    image_mono_iso_source-hom_self, image_mono_iso_source-hom_self_assoc, IsImage.fac_lift_assoc,
+    image-pre_comp-ι_assoc, image-comp_iso-inv-comp-image-ι, image-comp_iso-inv-comp-image-ι_assoc,
+    IsImage.of_arrow_iso-lift, IsImage.of_iso_i-lift, image-lift-mk-factor_thru_image_assoc)

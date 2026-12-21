@@ -1,250 +1,252 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Going through the entries between two gaps, from both ends.
+//! A balanced tree, whatever order its keys are in. Both `BTreeMap` and the dialect's map wrap one.
 
-ghost { from Rattle.std.specs.Collections.RawTree use within };
-ghost { from Rattle.std.specs.Collections.Sides use entries_after, keys_after };
+ghost { from Rattle.std.specs.Collections.Nodes.Balance use IsShort, IsTree };
+ghost { from Rattle.std.specs.Collections.Nodes use shape_of };
 
-use super::leaves::{FIRST, LAST};
-use super::position::Path;
-use super::runs::Run;
-use super::{Position, RawMap};
-use crate::vec;
-use core::hint::select_unpredictable;
+use super::node::{LEAST, Node};
+use super::search::{NO_TREND, Trend};
+use super::{IntoEntries, Position};
+use crate::alloc::out_of_memory;
+use crate::collections::focus::Held;
+use crate::collections::ord_key::{ByOrd, Key, Query};
+use crate::collections::{OrdKey, OrdQuery};
 use core::marker::Model;
+use core::mem::{self, needs_drop};
 
-/// Its parts are in the order of their keys. It goes down from the root for each run, so it needs no stack.
-#[derive_where(Clone, Copy)]
-pub(super) struct Entries<'a, K, V> {
-    front: Run<'a, K, V>,
-    map: &'a RawMap<K, V>,
-    /// The entries that neither end has taken are between these two gaps.
-    start: Position,
-    end: Position,
-    back: Run<'a, K, V>,
-    /// Whether the back has taken all of `front`. After that it takes only half, since both ends may be in use.
-    has_met: bool,
+pub(crate) struct RawMap<K, V> {
+    pub(super) root: Node<K, V>,
+    pub(super) len: usize,
+    pub(super) insertions: Trend,
+    pub(super) removals: Trend,
+
+    pub(super) ghost is_tree: { IsTree (shape_of root) },
+    pub(super) ghost counts: { len ≡ length root.all },
 }
 
-impl<'a, K, V> Model for Entries<'a, K, V> {
-    ghost Value = { List (K × V) };
-    ghost Entries = { λ front map start end back _. front ++ (within map.now start.field-0 end.field-0 ++ back) };
+impl<K, V> Model for RawMap<K, V> {
+    ghost Value = { specs.raw_tree.RawMap K V };
+    ghost RawMap = {
+        λ root len _ _. record { entries = root.all; len = len; rank = root.rank; shape = shape_of root }
+    };
 }
 
-impl<'a, K, V> Entries<'a, K, V> {
-    #[inline(always)]
-    pub(super) fn new(map: &'a RawMap<K, V>) -> Self
-        ensures { result ≡ map.now.entries }
-    {
-        let (front, start) = map.end_run(FIRST);
-        Entries::of_parts(front, map, start, Position::last(), Run::empty())
-    }
+unsafe impl<#[may_dangle] K: Drop, #[may_dangle] V: Drop> Drop for RawMap<K, V> {
+    ghost dropped = { λ it. specs.dropping.AllEntries it.entries K-Drop.dropped V-Drop.dropped };
 
-    #[inline(always)]
-    pub(super) fn between(map: &'a RawMap<K, V>, start: Position, end: Position) -> Self
-        ensures { result ≡ within map.now start.field-0 end.field-0 }
-    {
-        if map.root.children.len() > 0 {
-            return Entries::of_parts(Run::empty(), map, start, end, Run::empty());
+    #[inline]
+    fn drop(&mut self)
+        total_if {
+            specs.dropping.AllEntries self.entries (K-Drop.drop-total_if this-call) (V-Drop.drop-total_if this-call)
         }
-        let (leaf, path) = (&map.root.entries, Path::root());
-        let count = leaf.len();
-        let front = Run::new(leaf, path.index_of(start, count), path.index_of(end, count));
-        Entries::of_parts(front, map, end, end, Run::empty())
-    }
-
-    #[inline(always)]
-    pub(super) fn of_parts(
-        front: Run<'a, K, V>,
-        map: &'a RawMap<K, V>,
-        start: Position,
-        end: Position,
-        back: Run<'a, K, V>,
-    ) -> Self
-        ensures { result ≡ front ++ (within map.now start.field-0 end.field-0 ++ back) }
-    {
-        Entries {
-            front,
-            map,
-            start,
-            end,
-            back,
-            has_met: false,
+        panics_only_if {
+            specs.dropping.AnyPanics self.entries (K-Drop.drop-allows this-call) (V-Drop.drop-allows this-call)
         }
-    }
-
-    /// Every entry comes by way of `front`, so an optimizer makes an inner loop of each run, and can vectorize that.
-    /// No call borrows a field, so they can all stay in registers.
-    #[inline(always)]
-    pub(super) fn next(&mut self) -> Option<(&'a K, &'a V)>
-        ensures { specs.iter.YieldsFirstBy specs.btree.both_now self.old result self.new }
-    {
-        loop {
-            if let Some(entry) = self.front.next() {
-                return Some(entry);
-            }
-            if self.start.0 < self.end.0 {
-                (self.front, self.start) = self.map.first_run(self.start, self.end);
-            } else if self.back.is_empty() {
-                return None;
-            } else {
-                (self.front, self.back) = (self.back, Run::empty());
+        spec defaults {
+            record {
+                ends = λ bounds _ it _. ((bounds.0).0 it.0, (bounds.1.0).0 it.1);
+                panics = λ (_, it, _, cause). elim cause [
+                    | inl key ↦ inl (inl (it.0, key))
+                    | inr value ↦ inr (inl (inl (it.1, value)))
+                ];
             }
         }
-    }
-
-    #[inline(always)]
-    pub(super) fn next_back(&mut self) -> Option<(&'a K, &'a V)>
-        ensures { specs.iter.YieldsLastBy specs.btree.both_now self.old result self.new }
     {
-        loop {
-            if let Some(entry) = self.back.next_back() {
-                return Some(entry);
-            }
-            if self.start.0 < self.end.0 {
-                (self.back, self.end) = self.map.last_run(self.start, self.end);
-            } else if !self.has_met {
-                self.has_met = true;
-                (self.back, self.front) = (self.front, Run::empty());
-                return self.back.next_back();
-            } else if self.front.is_empty() {
-                return None;
-            } else {
-                self.back = self.front.give_half();
-            }
+        // A smaller map is one leaf, which drops in order by itself.
+        if self.len > 2 * LEAST && (needs_drop::<K>() || needs_drop::<V>()) {
+            self.root.clear();
+            self.len = 0;
         }
     }
 }
 
-/// A run is part of a leaf, or one entry of another node. Each comes with the gap between it and the rest.
 impl<K, V> RawMap<K, V> {
-    #[inline(never)]
-    fn first_run(&self, start: Position, end: Position) -> (Run<'_, K, V>, Position)
-        requires { start.field-0 < end.field-0 }
-        ensures { within self.now start.field-0 end.field-0 ≡ result.0 ++ within self.now result.1.field-0 end.field-0 }
-        ensures moves { start.field-0 < result.1.field-0 }
+    pub(crate) const fn new() -> RawMap<K, V>
+        ensures valid { (cmp : _) → specs.raw_tree.IsValid cmp result }
+        ensures empty { result.entries ≡ [] }
+        ensures len { result.len ≡ 0 }
     {
-        let (mut node, mut path, mut until) = (&self.root, Path::root(), end);
-        loop {
-            let count = node.entries.len();
-            // Unlike `index_of`, this doesn't wait for the count. Past an inner node's last child, the run is empty.
-            let digit = path.digit_of(start);
-            if node.children.len() as u64 <= digit {
-                let from = digit.min(count as u64) as usize;
-                let to = path.index_of(end, count);
-                return (Run::new(&node.entries, from, to), until);
-            }
-            let index = digit as usize;
-            path = path.to_child(index);
-            // Only the last child has no entry after it.
-            until = select_unpredictable(index < count, path.last(), until);
-            if until.0 == start.0 {
-                return (Run::new(&node.entries, index, index + 1), start.after());
-            }
-            node = vec::at(&node.children, index);
+        RawMap {
+            root: Node::new(),
+            len: 0,
+            insertions: NO_TREND,
+            removals: NO_TREND,
         }
     }
 
-    /// A walk often takes only the map's last entry, so that needs no call.
-    #[inline(always)]
-    fn last_run(&self, start: Position, end: Position) -> (Run<'_, K, V>, Position)
-        requires { start.field-0 < end.field-0 }
-        ensures {
-            within self.now start.field-0 end.field-0 ≡ within self.now start.field-0 result.1.field-0 ++ result.0
-        }
-        ensures moves { result.1.field-0 < end.field-0 }
+    pub(crate) fn destroy_empty(self)
+        requires { length self.entries ≡ 0 }
     {
-        if end.0 == Position::last().0 {
-            let (run, gap) = self.end_run(LAST);
-            if start.0 <= gap.0 {
-                return (run, gap);
-            }
-        }
-        self.find_last_run(start, end)
+        let Node { entries, children } = self.into_root();
+        entries.destroy_empty();
+        children.destroy_empty();
     }
 
-    #[inline(never)]
-    fn find_last_run(&self, start: Position, end: Position) -> (Run<'_, K, V>, Position)
-        requires { start.field-0 < end.field-0 }
-        ensures {
-            within self.now start.field-0 end.field-0 ≡ within self.now start.field-0 result.1.field-0 ++ result.0
+    pub(crate) fn len(&self) -> usize
+        ensures entries {
+            (cmp : _) → specs.raw_tree.IsValid cmp self.now → result ≡ length self.now.entries
         }
-        ensures moves { result.1.field-0 < end.field-0 }
+        ensures len { result ≡ self.now.len }
+        ensures none { result ≡ 0 → self.now.entries ≡ [] }
+        ensures fits { length self.now.entries < 2 ^ 63 }
     {
-        let (mut node, mut path) = (&self.root, Path::root());
-        loop {
-            let count = node.entries.len();
-            let index = path.index_of(end, count);
-            if node.children.len() == 0 {
-                let from = path.index_of(start, count);
-                return (Run::new(&node.entries, from, index), path.first());
-            }
-            if path.after(index).0 == end.0 {
-                return (Run::new(&node.entries, index - 1, index), end.before());
-            }
-            node = vec::at(&node.children, index);
-            path = path.to_child(index);
-        }
+        self.len
     }
 
-    #[inline(always)]
-    pub(crate) fn first_keys(&self) -> (&[K], Position)
-        ensures { specs.btree.keys self.now.entries ≡ result.0.now ++ keys_after self.now result.1.field-0 }
+    pub(crate) fn is_empty(&self) -> bool
+        ensures { result ≡ eqb self.now.len 0 }
     {
-        let (run, gap) = self.end_run(FIRST);
-        (run.keys(), gap)
+        self.len == 0
     }
 
-    #[inline(never)]
-    pub(crate) fn next_keys(&self, gap: Position) -> (&[K], Position)
-        ensures { keys_after self.now gap.field-0 ≡ result.0.now ++ keys_after self.now result.1.field-0 }
-        ensures ends { length result.0.now ≡ 0 → keys_after self.now result.1.field-0 ≡ [] }
+    pub(crate) fn clear(&mut self)
+    where
+        K: Drop,
+        V: Drop,
+        ensures { (self.new.entries ≡ []) × (self.new.len ≡ 0) }
+        ensures drops { specs.dropping.AllEntries self.old.entries K-Drop.dropped V-Drop.dropped }
     {
-        let (run, gap) = self.refilled(Run::empty(), gap);
-        (run.keys(), gap)
+        *self = RawMap::new();
     }
 
-    /// Takes a run and the gap that follows it. If the run is empty, it moves on to the next one.
-    #[inline(always)]
-    pub(super) fn refilled<'a>(
-        &'a self,
-        mut run: Run<'a, K, V>,
-        mut gap: Position,
-    ) -> (Run<'a, K, V>, Position)
-        ensures { run ++ entries_after self.now gap.field-0 ≡ result.0 ++ entries_after self.now result.1.field-0 }
-        ensures ends { length result.0 ≡ 0 → entries_after self.now result.1.field-0 ≡ [] }
+    #[inline]
+    pub(crate) fn into_entries(self) -> IntoEntries<K, V>
+        ensures all { (result.left ≡ self.entries) × (result.len ≡ self.len) }
+        ensures fits { result.len < 2 ^ 64 }
     {
-        while run.is_empty() && !gap.is_last() {
-            (run, gap) = self.first_run(gap, Position::last());
-        }
-        (run, gap)
+        let len = self.len();
+        IntoEntries::new(self.into_root(), len)
+    }
+
+    #[inline]
+    pub(super) fn into_root(mut self) -> Node<K, V>
+        ensures { (result.all ≡ self.entries) × IsTree (shape_of result) }
+    {
+        let root = mem::replace(&mut self.root, Node::new());
+        self.len = 0;
+        unsafe { mem::forget_linear(self) };
+        root
     }
 }
 
 impl<K: Ord, V> RawMap<K, V> {
-    /// Compares each key with the next, and counts them.
-    pub(crate) fn is_valid(&self) -> bool
+    #[inline]
+    pub(crate) fn get<Q: OrdQuery>(&self, key: Q) -> Option<&V>
+    where
+        K: OrdKey<Q>,
         ensures {
-            let is_valid = specs.raw_tree.IsValid K-Ord.cmp self.now in
-            (result ≡ true → is_valid) × (is_valid → result ≡ true)
+            specs.raw_tree.IsValid K-Ord.cmp self.now
+            → specs.btree.seen result
+                ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.entries
         }
     {
-        let mut entries = Entries::new(self);
-        let mut left = self.len;
-        let Some(mut last) = entries.next() else {
-            return left == 0
-        };
-        while left > 0 {
-            left -= 1;
-            let Some(next) = entries.next() else {
-                return left == 0
-            };
-            if !K::cmp(last.0, next.0).is_lt() {
-                return false;
-            }
-            last = next;
-        }
-        false
+        Some(self.get_key_value(key)?.1)
     }
+
+    #[inline]
+    pub(crate) fn get_mut<Q: OrdQuery>(&mut self, key: Q) -> Option<&mut V>
+    where
+        K: OrdKey<Q>,
+        ensures {
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            → specs.raw_tree.Lends K-Ord.cmp self.old self.new (specs.against Q-Ord.cmp K-Borrow.borrowed key) result
+        }
+    {
+        self.get_mut_by(Query(key))
+    }
+
+    #[inline]
+    pub(super) fn hold(&mut self, key: &K, position: &mut Position) -> Option<Held<'_, K, V>>
+        ensures {
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            → specs.raw_tree.IsValid K-Ord.cmp self.new
+              × specs.raw_tree.Locates (K-Ord.cmp key.now) self.old self.new position.new.field-0 result
+        }
+    {
+        self.hold_by(Key(key, ByOrd), position)
+    }
+}
+
+impl<K: Ord + Drop, V: Drop> RawMap<K, V> {
+    /// If the key is present, this keeps the stored key and returns the old value.
+    pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V>
+        ensures {
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            → (result ≡ specs.btree.lookup (K-Ord.cmp key) self.old.entries)
+              × specs.raw_tree.Alters K-Ord.cmp self.old self.new (K-Ord.cmp key) (Some (key, value)) (Some value)
+        }
+        ensures drops { (old : V) → result ≡ Some old → K-Drop.dropped key }
+    {
+        self.insert_by(key, value, ByOrd)
+    }
+
+    pub(super) fn try_put(&mut self, key: K, value: V) -> Result<Option<V>, (K, V)>
+        ensures puts {
+            (old : _) → result ≡ Ok old → specs.raw_tree.IsValid K-Ord.cmp self.old
+            → (old ≡ specs.btree.lookup (K-Ord.cmp key) self.old.entries)
+              × specs.raw_tree.Alters K-Ord.cmp self.old self.new (K-Ord.cmp key) (Some (key, value)) (Some value)
+        }
+        ensures drops { (old : V) → result ≡ Ok (Some old) → K-Drop.dropped key }
+        ensures refused {
+            (entry : _) → result ≡ Err entry
+            → (entry ≡ (key, value)) × (self.new.entries ≡ self.old.entries)
+              × specs.raw_tree.KeepsValid self.old self.new
+        }
+        ensures absent {
+            (entry : _) → result ≡ Err entry → specs.raw_tree.IsValid K-Ord.cmp self.old
+            → specs.btree.lookup (K-Ord.cmp key) self.old.entries ≡ None
+        }
+    {
+        self.try_put_by(key, value, ByOrd)
+    }
+
+    pub(crate) fn remove<Q: OrdQuery>(&mut self, key: Q) -> Option<V>
+    where
+        K: OrdKey<Q>,
+        ensures {
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            → (result ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.old.entries)
+              × specs.raw_tree.Alters K-Ord.cmp self.old self.new (specs.against Q-Ord.cmp K-Borrow.borrowed key)
+                  None None
+        }
+        ensures drops {
+            specs.raw_tree.IsValid K-Ord.cmp self.old → (stored : K)
+            → specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.old.entries ≡ Some stored
+            → K-Drop.dropped stored
+        }
+    {
+        let (_, value) = self.remove_entry(key)?;
+        Some(value)
+    }
+}
+
+/// Follows the removal of an entry from the root's tree.
+#[inline]
+pub(super) fn lose_one<K: Drop, V: Drop>(root: &mut Node<K, V>, len: &mut usize)
+    requires { IsShort (shape_of root.old) }
+    ensures keeps { root.new.all ≡ root.old.all }
+    ensures shape { IsTree (shape_of root.new) }
+    ensures len { len.new ≡ len.old - 1 }
+{
+    root.shrink();
+    *len = one_fewer(*len);
+}
+
+#[inline]
+pub(super) fn one_more(len: usize) -> usize
+    ensures { result ≡ len + 1 }
+{
+    if len == !0 {
+        out_of_memory();
+    }
+    len + 1
+}
+
+#[inline]
+pub(super) fn one_fewer(len: usize) -> usize
+    ensures { result ≡ len - 1 }
+{
+    if len == 0 { 0 } else { len - 1 }
 }

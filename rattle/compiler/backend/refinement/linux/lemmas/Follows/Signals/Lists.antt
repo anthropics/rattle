@@ -1,153 +1,345 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas about the kernel's lists of threads and signals.
+-- Leaving the kernel after a change of mask. The thread dies of any signal that it finds.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Group use AreApart, all_let_through, listing
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
+from Rattle.linux.specs.Lemmas.Clock use is_at_clock
+from Rattle.linux.specs.Lemmas.Follows.Calls use Finishes, HasResult, Never, Resumed, entering
+from Rattle.linux.specs.Lemmas.Follows.Follows use Stay, Then, Wp
+from Rattle.linux.specs.Lemmas.Follows.Group use
+    Feels, IsSole, Mood, calm, cornered, dying, has_signal, heard_out, hurried, is_doomed,
+    is_threatened, looked
+from Rattle.linux.specs.Lemmas.Follows.Rules use
+    unchanged, wp_bind, wp_get_modify, wp_if, wp_modify, wp_pure, wp_request, wp_weaken
+from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Signals.Cornered use
+    dequeued, looks, looks_again, never_returns, not_so, restarts, takes_in_turn, way_out,
+    way_out_dies, when_restored
+from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use contains_without
+from Rattle.linux.specs.Lemmas.Follows.Signals.Quiet use
+    calm_not_cut, has_to_deliver, hurried_is_cornered, need_not_deliver, quiet_delivers,
+    quiet_is_cornered, quiet_not_woken, task_is
+from Rattle.linux.specs.Lemmas.Follows.Signals.Remove use task_is_plain
+from Rattle.linux.specs.Lemmas.Follows.Signals.Return use
+    any_loop_dies, exit_leaving_dies, ordinary_after, restored, restores_mask, resumes_with,
+    then_resumes, wp_deliver, wp_exit_to_user, wp_refresh, wp_return_live, wp_unless_ending
+from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use learns, sees_as
+from Rattle.linux.specs.Lemmas.Follows.Signals.Taking use spared_if_none
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use alike, ignores
+from Rattle.linux.specs.Lemmas.Services use register
+from Rattle.x86_processor.specs.Instruction use Registers
+from Rattle.x86_processor.specs.Lemmas.User.Thread use IsContext
 from RattleLanguage.Options use is_some
-from X86.Init use eqBits, eqNat, if◌then◌else◌, ◌!=◌, ◌==◌, ◌∈◌
-from X86.Proofs.Basics use and_left, and_right, by_cases, by_option
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use from_bits
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Kernel use Service
+from RattleThreads.Machine use answered, entered, in_kernel
+from X86.Base.Bits use Bits, toNat
+use X86.Base.Table
+from X86.Init use Option, eqBits, eqNat, !◌, ◌!=◌, ◌#◌
+from X86.Proofs.Basics use by_cases, by_option
+from X86.Proofs.Unfold use all
+from X86.State.Regs use UserRegs, eqGpr, rax
 use X86.Std.List
 use X86.Std.Option
+use X86User.Abi.Sysno
+from X86User.Linux.Choose use choose
+from X86User.Linux.Interface use KernelChoice, SigInfo
+from X86User.Linux.Monad use M, callNumber, forM, negErrno
+from X86User.Linux.Return use
+    deliverSignal, exitLeaving, exitOrDeliver, restoreMaskThen, syscallReturn
+from X86User.Linux.Signal.Pending use
+    State-mustDeliver, State-signalPending, dequeueSignal, nameWoken
 use X86User.Linux.State
-from X86User.Linux.State use KernelTask, KernelTask-new, SeccompFilter-allowAll, State
+from X86User.Linux.State use KernelTask, State
+from X86User.Machine.Entry use clobber
 from X86User.Machine.Interface use U64
-from X86User.Proofs.Basics use all_of_mem, of_find?
-from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from X86User.Machine.KernelOps use get
+from X86User.Machine.KernelProg use KernelReq
+from X86User.Proofs.Basics use of_find?
+from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
+from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some
-from std.Path use refl, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub listing_thread : (tasks : List KernelTask) (slot : ℕ) (it : KernelTask)
-    → listing tasks slot ≡ some it
-    → it.thread ≡ slot
-listing_thread [] _ it found = absurd (none-ne-some it found)
-listing_thread (first ∷ rest) slot it found = grind_qf (listing_thread rest slot it)
+pub call_number : {registers : Registers} {context : UserRegs}
+    → IsContext registers context
+    → callNumber context ≡ register registers rax % 2 ^ 32
+call_number {context} is_context =
+    let low_half : callNumber context ≡ toNat (Table.get context.gpr rax) % 2 ^ 32 =
+      unfold callNumber all in omega only in
+    low_half
+    ∙ ap (λ (word : U64). toNat word % 2 ^ 32)
+        (is_context.same_gpr rax (λ never. cc only never) λ never. cc only never)
 
-is_counted : (it : ℕ) (items : List ℕ) → it ∈ items → 1 ≤ List.countP (◌== it) items
-is_counted _ _ ◌∈◌.head = grind_qf
-is_counted it (_ ∷ rest) (◌∈◌.tail member) = grind_qf only (is_counted it rest member)
+hurried_or_dying : (mood : Mood) → is_doomed mood ≡ true → (mood ≡ hurried) ⊎ (mood ≡ dying)
+hurried_or_dying hurried _ = inl refl
+hurried_or_dying dying _ = inr refl
+hurried_or_dying _ never = absurd (false≢true never)
 
-pub once_is_apart :
-    (items : List ℕ) → ((it : ℕ) → it ∈ items → List.countP (◌== it) items ≤ 1) → AreApart items
-once_is_apart [] _ = List.Pairwise.nil
-once_is_apart (first ∷ rest) once =
-    List.Pairwise.cons
-      (λ other member same. grind_qf only (same, once first ◌∈◌.head, is_counted other rest member))
-      (once_is_apart rest λ it member. grind_qf only (once it (◌∈◌.tail member)))
+erases_none : (test : SigInfo → Bool)
+    → ((it : SigInfo) → test it ≡ false)
+    → (signals : List SigInfo) → List.eraseP test signals ≡ signals
+erases_none _ _ [] = refl
+erases_none test never (first ∷ rest) = grind_qf only (never first, erases_none test never rest)
 
-abbrev pub updated : (slot : ℕ) → (KernelTask → KernelTask) → List KernelTask → List KernelTask
-updated slot f tasks = List.map (λ (it : KernelTask). if it.thread == slot then f it else it) tasks
+mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup)
+    (awake : sleeps_on stay.local.task ≡ none) where
+  abbrev feeling : Mood → Stay setup
+  feeling mood = record stay { local.mood = mood }
 
-abbrev pub removed : (slot : ℕ) → List KernelTask → List KernelTask
-removed slot tasks = List.filter (λ it. it.thread != slot) tasks
+  abbrev calmed : Stay setup
+  calmed = feeling calm
 
-mod _ (slot : ℕ) (f : KernelTask → KernelTask)
-    (same_thread : (it : KernelTask) → (f it).thread ≡ it.thread) where
-  pub updated_own : (tasks : List KernelTask)
-      → listing (updated slot f tasks) slot ≡ Option.map f (listing tasks slot)
-  updated_own [] = refl
-  updated_own (first ∷ rest) = grind_qf only (updated_own rest, same_thread first)
+  abbrev doomed : Stay setup
+  doomed = feeling dying
 
-  pub updated_other : (other : ℕ)
-      → other ≢ slot
-      → (tasks : List KernelTask) → listing (updated slot f tasks) other ≡ listing tasks other
-  updated_other _ _ [] = refl
-  updated_other other differ (first ∷ rest) =
-      grind_qf only (differ, updated_other other differ rest, same_thread first)
+  names_woken : {Returns : Unit {0} → Stay setup → Type 0} (kernel : State) (signals : List SigInfo)
+      → Returns tt calmed
+      → Wp slot Returns Never (forM (nameWoken slot kernel) signals) calmed
+  unfolding forM nameWoken choose
+  names_woken _ [] holds = wp_pure holds
+  names_woken kernel (_ ∷ rest) holds = wp_bind _ _ (
+      wp_bind _ _ (
+        wp_request (KernelReq.choose (KernelChoice.upTo _)) λ _ _. wp_modify _ λ now sees.
+          (calmed.local, ignores {old = now.kernel} (alike refl refl) (unchanged sees),
+            names_woken kernel rest holds)))
 
-pub updated_lets_through : (slot : ℕ) (f : KernelTask → KernelTask)
-    → ((it : KernelTask) → (f it).seccomp ≡ it.seccomp)
-    → (tasks : List KernelTask) (number : ℕ) (args : List U64)
-    → all_let_through tasks number args ≡ true
-    → all_let_through (updated slot f tasks) number args ≡ true
-updated_lets_through _ _ _ [] _ _ _ = refl
-updated_lets_through slot f same (first ∷ rest) number args holds =
-    let first_passes : Option.isNone (first.seccomp number args) ≡ true = and_left _ _ holds in
-    let later = updated_lets_through slot f same rest number args (and_right _ _ holds) in
-    by_cases (first.thread == slot) (λ own. rw (own, same first, first_passes) later)
-      λ other. rw (other, first_passes) later
+  mod _ {Returns : UserRegs → Stay setup → Type 0} (context : UserRegs)
+      (returns : (junk : Bits 896) → Returns (clobber context junk) calmed) where
+    leaves : Wp slot Returns Never (exitLeaving slot context) calmed
+    unfolding exitLeaving forM
+    leaves = wp_bind _ _ (
+        wp_unless_ending {stay = calmed} awake λ now sees _. wp_bind _ _ (
+          names_woken now.kernel _ (
+            wp_return_live now.kernel context (task_is_plain now.kernel slot sees.scene.group).2
+              returns)))
 
-pub own_lets_through : (kernel : State) (slot number : ℕ) (args : List U64)
-    → all_let_through kernel.tasks number args ≡ true
-    → Option.isNone ((State.task kernel slot).seccomp number args) ≡ true
-unfolding State.task KernelTask-new SeccompFilter-allowAll
-own_lets_through kernel slot _ _ holds =
-    by_option (listing kernel.tasks slot) (λ missing. rw missing)
-      λ _ found. rw found (all_of_mem _ (of_find? _ kernel.tasks found).0 holds)
+    restores : (more : M UserRegs)
+        → Wp slot Returns Never more doomed
+        → Wp slot Returns Never more (feeling cornered)
+        → Wp slot Returns Never (restoreMaskThen slot context more) (feeling looked)
+    unfolding restoreMaskThen Feels
+    restores more dies takes = wp_bind _ _ (
+        wp_get_modify _ λ now sees.
+          let h = sees.knows.mood in
+          let own = State.task now.kernel slot in
+          let none_saved : own.savedMask ≡ none =
+            ap (λ (it : KernelTask). it.savedMask) (task_is now.kernel slot h.0 h.1)
+            ∙ (sees.scene.group.masks h.0 (of_find? _ now.kernel.tasks h.1).0).0 in
+          let differs = λ (mask : U64). mask != own.blocked in
+          let is_due = looks_again slot now.kernel in
+          let (listed, same) = when_restored now.kernel slot sees.scene.group h.0 h.1 in
+          let no_area = (task_is_plain now.kernel slot sees.scene.group).2 in
+          by_option now.kernel.groupExit
+            (λ alive.
+              by_cases (is_threatened now.kernel.pending h.0)
+                (λ (threatened : is_threatened now.kernel.pending h.0 ≡ true).
+                  let alone : IsSole slot now.kernel.current = elim h.3 [
+                    | inl (_, spared) ↦ not_so (spared alive) threatened
+                    | inr it ↦ it
+                  ] in
+                  let must : State-mustDeliver now.kernel slot ≡ true =
+                    has_to_deliver now.kernel slot sees.scene.group h.0 h.1 alone threatened in
+                  ((feeling cornered).local,
+                    restores_mask (feeling looked) sees cornered
+                      (restored h.0, listed, h.2, λ _. (alone, same ∙ threatened)),
+                    wp_if is_due _ _ (λ _. wp_refresh now.kernel more no_area takes)
+                      λ never. absurd (grind_qf only (never, must))))
+                λ spared. (calmed.local,
+                  restores_mask (feeling looked) sees calm (restored h.0, listed, h.2,
+                    grind_qf only (contains_without slot slot now.kernel.spuriouslyWoken), (refl,
+                    λ _ _. same ∙ spared)),
+                  wp_if is_due _ _
+                    (not_so λ i.
+                      Option.any differs (none_saved i)
+                      || need_not_deliver now.kernel slot sees.scene.group h.0 h.1 h.2 (λ _. spared)
+                          alive i)
+                    λ _. leaves))
+            λ _ ending. (doomed.local,
+              restores_mask (feeling looked) sees dying (ap is_some ending),
+              wp_if is_due _ _ (λ _. wp_refresh now.kernel more no_area dies)
+                λ _. exit_leaving_dies {stay = doomed} awake refl context))
 
-pub removed_own : (slot : ℕ) (tasks : List KernelTask) → listing (removed slot tasks) slot ≡ none
-removed_own _ [] = refl
-removed_own slot (first ∷ rest) = grind_qf (removed_own slot rest)
+    delivers : Wp slot Returns Never (deliverSignal slot context) (feeling heard_out)
+    unfolding deliverSignal dequeueSignal Feels
+    delivers = wp_deliver _ _ λ left.
+        looks stay awake (λ _. context) heard_out (suc left)
+          λ now sees.
+            let h = sees.knows.mood in
+            ((h.0, h.1, h.2),
+              λ nothing.
+                let same : (dequeued now.kernel slot sees.scene.group).pending
+                    ≡ now.kernel.pending =
+                  erases_none _ (λ it. rw nothing) now.kernel.pending in
+                (looked, (h.0, h.1, ap (λ pending. has_signal pending (toNat h.0.tid)) same ∙ h.2,
+                    elim h.4 [
+                      | inl late ↦ inl (late,
+                          λ alive.
+                            ap (λ pending. is_threatened pending h.0) same
+                            ∙ spared_if_none now.kernel slot sees.scene.group h.0 h.1 nothing alive)
+                      | inr alone ↦ inr alone
+                    ]),
+                  restores _ (any_loop_dies {stay = doomed} awake refl [] (λ _. context) (suc left))
+                    (takes_in_turn stay awake (λ _. context) left)))
 
-pub removed_other : (slot other : ℕ)
-    → other ≢ slot
-    → (tasks : List KernelTask) → listing (removed slot tasks) other ≡ listing tasks other
-removed_other _ _ _ [] = refl
-removed_other slot other differ (first ∷ rest) = grind_qf (removed_other slot other differ rest)
+  abbrev MayResume : UserRegs → (result : U64) → Type 0
+  MayResume context result =
+      (junk : Bits 896)
+      → Resumed slot (clobber (record context { gpr = Table.set context.gpr rax result }) junk)
+          calmed
 
-pub contains_without : (slot other : ℕ) (threads : List ℕ)
-    → List.contains (List.filter (◌!= slot) threads) other
-      ≡ (other != slot && List.contains threads other)
-contains_without _ _ [] = grind_qf
-contains_without slot other (first ∷ rest) = grind_qf (contains_without slot other rest)
+  resumes : (registers : Registers) (service : Service) (context : UserRegs) (result : U64)
+      → IsContext registers context
+      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
+      → Finishes slot
+          (λ task. task ≡ in_kernel registers service (answered (from_bits i64 (toNat result))))
+          calmed
+      → MayResume context result
+  resumes registers service context result is_context in_code finishes junk =
+      (ordinary_after context.tiles context (Table.set context.gpr rax result) junk
+          is_context.is_ordinary,
+        then_resumes registers service calmed _ _
+          (rw in_code (resumes_with registers context result junk is_context)) finishes)
 
-mod _ {A : Type 0} (test other : A → Bool) where
-  pub all_filter :
-      (items : List A) → List.all items test ≡ true → List.all (List.filter other items) test ≡ true
-  all_filter [] _ = refl
-  all_filter (first ∷ rest) holds = grind_qf (all_filter rest)
+  -- It returns, unless a signal is due.
+  returns_if_calm : (mood : Mood) {now : Scene setup}
+      → Sees slot (feeling mood).local now
+      → Feels now.world slot calm now.kernel.current
+      → (context : UserRegs) (result : U64) (waited : Bool) → MayResume context result
+      → Then slot
+          (feeling mood)
+          now now.kernel now.events
+          (Wp slot (Resumed slot) Never (way_out slot context result waited now.kernel))
+  unfolding exitOrDeliver
+  returns_if_calm mood {now} first is_calm context result waited returns =
+      let sees = sees_as first calm is_calm in
+      let is_cut = (State.task now.kernel slot).sigpending in
+      let uncut = calm_not_cut sees refl in
+      let after = record context { gpr = Table.set context.gpr rax result } in
+      by_cases (State-mustDeliver now.kernel slot)
+        (λ due.
+          never_returns (feeling mood) awake first
+            (quiet_is_cornered sees refl (quiet_delivers sees refl due)) context result waited)
+        λ none_due. (calmed.local, learns (feeling mood) first calm is_calm,
+          wp_if (is_cut && restarts context result) _ _
+            (not_so λ i. uncut i && restarts context result)
+            λ _. wp_refresh now.kernel _ (task_is_plain now.kernel slot first.scene.group).2 (
+              wp_if (is_cut && waited) _ _ (not_so λ i. uncut i && waited) λ _.
+                wp_if (is_cut || State-mustDeliver now.kernel slot) _ _
+                  (not_so λ i. uncut i || none_due i)
+                  λ _.
+                    wp_if (List.contains now.kernel.spuriouslyWoken slot) _ _
+                      (not_so (quiet_not_woken sees refl))
+                      λ _.
+                        wp_if (State-signalPending now.kernel slot) _ _ (λ _. leaves after returns)
+                          λ _. wp_exit_to_user {stay = calmed} awake after λ _ _ _. returns))
 
-  pub all_erase :
-      (items : List A) → List.all items test ≡ true → List.all (List.eraseP other items) test ≡ true
-  all_erase [] _ = refl
-  all_erase (first ∷ rest) holds = grind_qf (all_erase rest)
+  pub wp_masked_returns : (registers : Registers) (service : Service) (context : UserRegs)
+      → IsContext registers context
+      → register registers rax ≡ Sysno.number Sysno.rt_sigprocmask
+      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
+      → Finishes slot
+          (λ task. task ≡ in_kernel registers service (answered (from_bits i64 (toNat (0 # 64)))))
+          calmed
+      → Wp slot (Resumed slot) Never (syscallReturn slot context (0 # 64)) (feeling heard_out)
+  unfolding syscallReturn exitOrDeliver get Feels
+  wp_masked_returns registers service context is_context number in_code finishes =
+      let after = record context { gpr = Table.set context.gpr rax (0 # 64) } in
+      let returns = resumes registers service context (0 # 64) is_context in_code finishes in
+      let is_done : restarts context (0 # 64) ≡ false =
+        unfold x86_user-specs-Proofs-Unfold-all in refl in
+      wp_bind _ _ (
+        wp_get_modify (λ it. it)
+          λ now sees.
+            let kernel = now.kernel in
+            let h = sees.knows.mood in
+            let is_cut = (State.task kernel slot).sigpending in
+            let is_marked =
+              ap (λ (it : KernelTask). it.sigpending) (sym (task_is kernel slot h.0 h.1)) in
+            let waited =
+              ! Sysno.among [ Sysno.kill, Sysno.rt_sigqueueinfo, Sysno.rt_sigprocmask ]
+                (callNumber context) in
+            let has_not_waited : waited ≡ false =
+              rw (call_number is_context, number) unfold x86_user-specs-Proofs-Unfold-all in refl in
+            let is_prompt : is_cut && waited ≡ false = grind_qf only has_not_waited in
+            let Exits = Wp slot (Resumed slot) Never (exitOrDeliver slot after waited kernel) in
+            let if_cut : is_cut ≡ true → Exits (feeling heard_out) = λ cut.
+              wp_if (is_cut && waited) _ _ (not_so is_prompt) λ _.
+                wp_if (is_cut || State-mustDeliver kernel slot) _ _ (λ _. delivers after returns)
+                  λ never. absurd (grind_qf only (cut, never)) in
+            by_cases is_cut
+              (λ cut. ((feeling heard_out).local, unchanged sees,
+                wp_if (is_cut && restarts context (0 # 64)) _ _
+                  (λ never. absurd (grind_qf only (never, is_done)))
+                  λ _.
+                    wp_refresh kernel _ (task_is_plain kernel slot sees.scene.group).2
+                      (if_cut cut)))
+              λ uncut.
+                let (asleep, at_ease) = h.3 (is_marked ∙ uncut) in
+                returns_if_calm heard_out sees (h.0, h.1, h.2, asleep, (is_marked ∙ uncut, at_ease))
+                  context (0 # 64) waited returns)
 
-  pub any_filter :
-      (items : List A) → List.any (List.filter other items) test ≡ true → List.any items test ≡ true
-  any_filter [] holds = holds
-  any_filter (first ∷ rest) holds = grind_qf (any_filter rest)
+wp_call_returns :
+    {setup : Setup} {slot : ℕ} (registers : Registers) (service : Service) (context : UserRegs)
+    (result : U64) (stay : Stay setup)
+    → IsContext registers context
+    → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
+    → HasResult slot registers service result stay
+    → Wp slot (Resumed slot) Never (syscallReturn slot context result) stay
+unfolding syscallReturn get
+wp_call_returns _ _ context result stay _ _ (awake, inl doomed) = wp_bind _ _ (
+    wp_get_modify (λ it. it)
+      λ now sees. elim (hurried_or_dying stay.local.mood doomed) [
+        | inl is_hurried ↦
+            never_returns stay awake sees (hurried_is_cornered sees is_hurried) context result _
+        | inr is_dying ↦ (stay.local, unchanged sees,
+            way_out_dies awake is_dying now.kernel (task_is_plain now.kernel _ sees.scene.group).2
+              context result _)
+      ])
+wp_call_returns {slot} registers service context result stay is_context in_code
+      (awake, inr (is_calm, finishes)) =
+    let same : calmed {slot = slot} stay awake ≡ stay =
+      λ i. record stay { local.mood = sym is_calm i } in
+    let returns =
+      resumes stay awake registers service context result is_context in_code
+        (subst (Finishes slot _) (sym same) finishes) in
+    subst (Wp slot (Resumed slot) Never (syscallReturn slot context result)) same (
+      wp_bind _ _ (
+        wp_get_modify (λ it. it)
+          λ _ sees. returns_if_calm stay awake calm sees sees.knows.mood context result _ returns))
 
-  pub any_erase :
-      (items : List A) → List.any (List.eraseP other items) test ≡ true → List.any items test ≡ true
-  any_erase [] holds = holds
-  any_erase (first ∷ rest) holds = grind_qf (any_erase rest)
+-- ## After any call
 
-  pub filter_keeps_any :
-      ((it : A) → test it ≡ true → other it ≡ true)
-      → (items : List A) → List.any (List.filter other items) test ≡ List.any items test
-  filter_keeps_any _ [] = refl
-  filter_keeps_any each (first ∷ rest) = grind_qf only (each first, filter_keeps_any each rest)
+mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) where
+  abbrev pub MayReturn : (result : U64) → Stay setup → Type 0
+  MayReturn result stay =
+      (context : UserRegs)
+      → IsContext registers context
+      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
+      → Wp slot (Resumed slot) Never (syscallReturn slot context result) stay
 
-  pub erase_keeps_any : (known : A → Bool)
-      → ((it : A) → known it ≡ true → test it ≡ true → other it ≡ false)
-      → (items : List A) → List.all items known ≡ true
-      → List.any (List.eraseP other items) test ≡ List.any items test
-  erase_keeps_any _ _ [] _ = refl
-  erase_keeps_any known each (first ∷ rest) holds =
-      grind_qf only (holds, each first, erase_keeps_any known each rest)
+  abbrev pub ServesAndReturns : Service → M U64 → Type 0
+  ServesAndReturns service program =
+      Wp slot MayReturn (λ code. MayReturn (negErrno code)) program
+        (entering setup id (in_kernel registers service entered))
 
-  -- `other` implies `test` among the known items.
-  mod _ (known : A → Bool)
-      (each : (it : A) → known it ≡ true → other it ≡ true → test it ≡ true) where
-    pub none_passes : (items : List A)
-        → List.all items known ≡ true
-        → List.any items test ≡ false
-        → List.any items other ≡ false
-    none_passes [] _ _ = refl
-    none_passes (first ∷ rest) holds fails =
-        grind_qf only (holds, fails, each first, none_passes rest)
-
-pub same_or_not : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
-same_or_not _ _ = omega
-
-pub the_value :
-    {A : Type 0} (found : Option A) → is_some found ≡ true → (it : A) × (found ≡ some it)
-the_value (some it) _ = (it, refl)
-the_value none never = absurd (false≢true never)
-
-pub none_or_some : {A : Type 0} (found : Option A) → (found ≡ none) ⊎ (is_some found ≡ true)
-none_or_some none = inl refl
-none_or_some (some _) = inr refl
+pub then_returns :
+    {setup : Setup} {slot : ℕ} {id : ThreadId} {registers : Registers} {service : Service}
+    {program : M U64}
+    → Wp slot
+        (HasResult slot registers service)
+        (λ code. HasResult slot registers service (negErrno code))
+        program
+        (entering setup id (in_kernel registers service entered))
+    → ServesAndReturns setup slot id registers service program
+then_returns {registers} {service} serves =
+    wp_weaken serves
+      (λ result last it context is_context in_code.
+        wp_call_returns registers service context result last is_context in_code it)
+      λ code last it context is_context in_code.
+        wp_call_returns registers service context (negErrno code) last is_context in_code it

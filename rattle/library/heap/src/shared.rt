@@ -1,75 +1,77 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What all heaps share.
+//! Sizes, and the bins that group them.
 
-use crate::queue::Link;
-use crate::segment::Segment;
-use crate::vacant::Spares;
-use core::marker::Owns;
-use core::operations;
+/// A segment is aligned to this, so masking a block's address finds it. It is the size of a huge page.
+pub const SEGMENT: usize = 2097152;
+pub const SEGMENT_SHIFT: usize = 21;
+pub const SMALL_PAGE_SHIFT: usize = 16;
+pub const MAX_PAGES: usize = 32;
+pub const MEDIUM_PAGE_SHIFT: usize = 19;
+pub const MEDIUM_PAGES: usize = 4;
 
-pub(crate) struct Shared {
-    next_id: usize,
-    spare_segment: *mut Segment,
-    spare_heap: *mut u8,
-    spares: Spares,
-}
+/// The last page of a segment is shorter by this. A mapping of one huge page's size gets a huge page, so a
+/// segment declines that by leaving it out.
+pub const TAIL: usize = 16;
+pub const EXTENT: usize = SEGMENT - TAIL;
 
-unsafe impl Owns for Shared {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.shared_definition Self-mir };
-}
+/// The first page of a segment is shorter by this.
+pub const HEADER: usize = 4608;
 
-unsafe impl Sync for Shared {}
+/// A large block's mapping is a multiple of this.
+pub const MAPPING_UNIT: usize = 524288;
 
-static SHARED: Shared = Shared {
-    next_id: 1,
-    spare_segment: 0 as *mut Segment,
-    spare_heap: 0 as *mut u8,
-    spares: Spares {
-        first: 0 as *mut Link,
-        count: 0,
-        limit: 0,
-        given_up: 0,
-        steps: 0,
-        fewest: 0,
-        in_use: 0 as *mut Spares,
-    },
-};
+/// Every block is aligned to this.
+pub const MIN_BLOCK: usize = 16;
+pub const MAX_DIRECT: usize = 1024;
+pub const MAX_SMALL: usize = 8192;
 
-/// No id is used twice, so a heap that finds its own in a segment owns the segment.
-/// It is 0 if none is left.
-pub fn new_id() -> usize
-    ensures* { specs.maybe_new_log result }
+const FIRST_SPACED: usize = 65;
+
+/// The queue of full pages comes after the bins' queues.
+pub const FULL: usize = 97;
+pub const QUEUES: usize = 98;
+
+/// Bins are 16 bytes apart up to `MAX_DIRECT`, and then four to each doubling.
+#[inline]
+pub fn bin_of(size: usize) -> usize
+    requires { size ≤ specs.max_size }
+    ensures { specs.IsBinFor size result × (size ≤ 1024 → specs.IsTightBin size result) }
 {
-    let next = &raw const SHARED.next_id as *mut usize;
-    let mut id = 1;
-    while id != !0 {
-        let found = unsafe { operations::compare_exchange(next, id, id + 1) };
-        if found == id {
-            return id;
-        }
-        id = found;
+    if size <= MAX_DIRECT { (size + 15) / MIN_BLOCK } else { spaced_bin_of(size) }
+}
+
+fn spaced_bin_of(size: usize) -> usize
+    requires { 1024 < size × size ≤ specs.max_size }
+    ensures { specs.IsBinFor size result }
+{
+    let mut doubling = 0;
+    while (2048 << doubling) < size {
+        doubling += 1;
     }
-    0
+    FIRST_SPACED + 4 * doubling + (size - 1 - (1024 << doubling)) / (256 << doubling)
 }
 
-pub fn spare_segment() -> *mut *mut Segment
-    ensures* { specs.spare_segment result }
+pub fn block_size(bin: usize) -> usize
+    requires { bin < specs.full }
+    ensures { (result ≡ specs.bin_size bin) × specs.IsBlockSize result × result ≤ specs.max_size }
 {
-    &raw const SHARED.spare_segment as *mut *mut Segment
+    if bin == 0 {
+        MIN_BLOCK
+    } else if bin < FIRST_SPACED {
+        bin * MIN_BLOCK
+    } else {
+        let step = bin - FIRST_SPACED;
+        (5 + step % 4) * (256 << (step / 4))
+    }
 }
 
-pub fn spares() -> *mut Spares
-    ensures* { specs.shared_spares result }
+/// Whether every block has this alignment, which is a power of two.
+#[inline]
+pub fn is_natural(align: usize) -> bool
+    requires { 0 < align }
+    ensures { (result ≡ true) ↔ specs.IsNatural align }
 {
-    &raw const SHARED.spares as *mut Spares
-}
-
-pub fn spare_heap() -> *mut *mut u8
-    ensures* { specs.spare result specs.local_mapped }
-{
-    &raw const SHARED.spare_heap as *mut *mut u8
+    align <= MIN_BLOCK
 }

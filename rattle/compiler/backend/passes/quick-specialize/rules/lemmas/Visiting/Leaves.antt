@@ -1,306 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calls that stay, and statements that are only copied.
+-- A body inside a statement may leave for the same places as the statement.
 
-from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 use Rattle.specializer_rules.specs.Alike
-from Rattle.specializer_rules.specs.Alike use CanMention, IsLikeCopy, IsLikeRow, SameTerm
-from Rattle.specializer_rules.specs.Building use
-    IsLaid, IsWorld, Lasts, Scene, State, World, has_list, no_index, side_of
-from Rattle.specializer_rules.specs.Following use Widens, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use
-    arguments_are_alike, copies_one_form, copy_is_alike, copy_is_spelled, is_called,
-    list_is_spelled, locals_alike, operands_are_known
-from Rattle.specializer_rules.specs.Lemmas.Calls use by_calling
-from Rattle.specializer_rules.specs.Lemmas.Values use by_same_leaf
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Binding use
-    can_name, no_variable, one_step, other_value, plainly
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Going use
-    IsElsewhere, IsLive, comes_assigned, next_of
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Operands use
-    IsRebound, operands_agree, operands_are_ready, operands_stand
+from Rattle.specializer_rules.specs.Building use Scene
 use Rattle.specializer_rules.specs.Moves
-from Rattle.specializer_rules.specs.Moves use HasAssigned, Names, Next, Performed
-from Rattle.specializer_rules.specs.Open use row
 from Rattle.specializer_rules.specs.Visiting use
-    Agree, Comes, GainsExits, Guest, IsGuest, IsVisit, Visit, after_statement
-from RattleDenotation.Context use has_type
-from RattleDenotation.Denotation use Flow, normally
-from RattleDenotation.Expressions use Locals, update
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Body, FunctionRef, Operand, Statement, call, skip, ◌⨾◌
+    Accepts, Carried, Ending, Ends, HasSet, IsReturnedTo, IsTarget, IsVisit, Receives, Visit,
+    WillFault, itself, joined, last, threaded
+from RattleDenotation.Denotation use Flow, exiting, returning
+from RattleDenotation.Expressions use Locals
 use RattleLanguage.Value
 from RattleLanguage.Value use Value
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_bind
-from RattleMirOptimizer.Proofs.Hiding.Relation use
-    Grows, Hides, Known, KnowsValue, Relation, Secrets, knowing
-from RattleMirOptimizer.Proofs.Locals.Simplify use update_same
-from RattleMirOptimizer.Proofs.Locals.Simulation use Fits
-from RattleSpecializer.Code use Instruction, Op, by_itself, is_address
-from RattleSpecializer.Leaves use Mention, of_term, of_type
+from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code
 use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use
-    Acts, AreOperands, CanRun, Copies, Each, Frame, HasType, IsMention, Ready, also, at, local_of
-from native.List use length
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from RattleSpecializer.Meaning use AreAmong, Ready, Target, at
+from RattleTrees.Proofs.Tree use pure-bind
+from native.List use get_elem?
+from std.List use ◌∷◌
 from std.Option use some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-can_mention : (world : World)
-    → IsWorld world
-    → (old : Frame) (terms owns : List ℕ) (mentions : List Mention)
-    → Each (SameTerm world.frame old) terms owns
-    → Each (IsMention old) owns mentions
-    → Each (CanMention world.frame) terms mentions
-can_mention world is_world old (term ∷ terms) (_ ∷ owns) (first ∷ mentions) alike are =
-    (elim first as (CanMention world.frame term) [
-      | of_type _ ↦ can_name world is_world term
-      | of_term _ ↦ is_world.terms term
-    ],
-      can_mention world is_world old terms owns mentions alike.1 are.1)
-can_mention _ _ _ [] [] [] _ _ = tt
-can_mention _ _ _ _ [] (_ ∷ _) _ never = absurd never
-can_mention _ _ _ _ (_ ∷ _) [] _ never = absurd never
-can_mention _ _ _ [] (_ ∷ _) _ never _ = absurd never
-can_mention _ _ _ (_ ∷ _) [] _ never _ = absurd never
+mod _ (scene : Scene) (visit : Visit scene.Index) (other : Scene) (own : Visit other.Index) where
+  abbrev pub inner : Scene
+  inner = record other { setting = scene.setting; world = scene.world }
 
-mod _ (scene : Scene) (is_world : IsWorld scene.world) (visit : Visit scene.Index)
-    (is_visit : IsVisit scene visit) (state later : State) (ready own : Ready) (rest : Body)
-    (here : ℕ) (lasts : Lasts state later × GainsExits state later λ _. ⊥)
-    (can : CanRun visit.guest.frame own here) where
-  abbrev world : World
-  world = scene.world
+  abbrev pub within : Visit other.Index
+  within = record own {
+    guest = visit.guest;
+    ending = visit.ending;
+    base = visit.base;
+    only = visit.only;
+    limit = visit.limit;
+  }
 
-  abbrev guest : Guest
-  guest = visit.guest
+  pub record Nests : Type 0 where
+    pub index : other.Index → scene.Index
+    pub ghost : own.Ghost → visit.Ghost
+    pub deeper : ℕ → ℕ
+    pub wrap : own.Ghost → Code Flow → Code Flow
+    pub before : AreAmong scene.before other.before
+    pub starts : (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals)
+        → own.Start i g now l
+        → visit.Start (index i) (ghost g) now l
+    pub exiting_then : (g : own.Ghost) (depth : ℕ) (m : Locals)
+        → own.then g (exiting (deeper depth) m) ≡ wrap g (visit.then (ghost g) (exiting depth m))
+    pub returning_then : (g : own.Ghost) (x : Value)
+        → own.then g (returning x) ≡ wrap g (visit.then (ghost g) (returning x))
+    pub still_faults : (g : own.Ghost) (left : Code Flow) → WillFault left → WillFault (wrap g left)
+    pub targets : (depth : ℕ) (it : Target)
+        → get_elem? scene.around depth ≡ some it
+        → (found : ℕ) × (get_elem? other.around found ≡ some it)
+          × ((i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals) (left : Code Flow)
+              → Carried inner within i g now l
+              → scene.Lands it.0 (index i) now l left
+              → other.Lands it.0 i now l (wrap g left))
+    pub returns :
+        (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals) (x : Value)
+        (left : Code Flow)
+        → Carried inner within i g now l
+        → scene.Returns (index i) now x left
+        → other.Returns i now x (wrap g left)
 
-  abbrev new : Frame
-  new = scene.world.frame
+  mod _ (nests : Nests) where
+    pub carried_outside : (i : other.Index) (g : own.Ghost) (now : Secrets) (l : Locals)
+        → Carried inner within i g now l
+        → Carried scene visit (nests.index i) (nests.ghost g) now l
+    carried_outside i g _ _ (earlier, first, start, later) =
+        (earlier, first, nests.starts i g earlier first start, later)
 
-  abbrev old : Frame
-  old = visit.guest.frame
+    pub still_accepts : (depth target : ℕ) (there : Ready)
+        → Accepts scene visit depth target there
+        → Accepts inner within (nests.deeper depth) target there
+    still_accepts depth _ _ it =
+        let (found, is, lands) = nests.targets it.new_depth _ it.found in
+        record {
+          new_depth = found;
+          there = it.there;
+          found = is;
+          covered = λ ready (closed, among).
+              it.covered ready (closed, λ value p. among value (nests.before value p));
+          lands = λ i now l _ (g, m, carried, agree, left).
+              subst (other.Lands _ i now l)
+                (sym (left ∙ pure-bind _ (own.then g) ∙ nests.exiting_then g depth m))
+                (lands i g now l _ carried (
+                  it.lands _ now l _ (nests.ghost g, m, carried_outside i g now l carried, agree,
+                    sym (pure-bind (exiting depth m) (visit.then (nests.ghost g))))));
+        }
 
-  abbrev it : Instruction
-  it = at visit.guest.frame here
+    still_receives : (number : ℕ) → Receives scene visit number → Receives inner within number
+    still_receives _ it = record {
+      term = it.term;
+      is_typed = it.is_typed;
+      is_earlier = it.is_earlier;
+      takes = it.takes;
+      refuses = λ g x wrong.
+          subst WillFault (sym (nests.returning_then g x))
+            (nests.still_faults g _ (it.refuses (nests.ghost g) x wrong));
+    }
 
-  abbrev is_guest : IsGuest world guest
-  is_guest = is_visit.is_guest
+    still_target : (target number : ℕ) (there : Ready) (P : Locals → Value → Type 0)
+        → IsTarget scene visit target there (HasSet scene visit number P)
+        → IsTarget inner within target there (HasSet inner within number P)
+    still_target target _ there _ it =
+        let (found, is, lands) = nests.targets it.depth (target, there) it.found in
+        record {
+          depth = found;
+          found = is;
+          lands = λ i now l _ (g, x, carried, known, typed_so, extra, left).
+              subst (other.Lands target i now l) (sym (left ∙ nests.returning_then g x)) (
+                lands i g now l _ carried (
+                  it.lands _ now l _ (nests.ghost g, x, carried_outside i g now l carried, known,
+                    typed_so, extra, refl)));
+        }
 
-  abbrev same : new.context.declarations ≡ old.context.declarations
-  same = is_visit.is_guest.same_program
+    pub still_ends : (ending : Ending) → Ends scene visit ending → Ends inner within ending
+    still_ends itself (returns, _) =
+        (λ i g now l x carried known.
+            subst (other.Returns i now x) (sym (nests.returning_then g x)) (
+              nests.returns i g now l x _ carried
+                (returns _ _ now l x (carried_outside i g now l carried) known)),
+          tt)
+    still_ends last it = it
+    still_ends (joined number done) (takes, _, there, among, target) = (still_receives number takes,
+        tt, there, λ value p. nests.before value (among value p),
+        still_target done number there _ target)
+    still_ends (threaded number done test) (takes, _, can, arms) = (still_receives number takes, tt,
+        record { has_key = can.has_key; has_arms = can.has_arms },
+        λ index p.
+          let it = arms index p in
+          record {
+            there = it.there;
+            covered = λ ready (closed, among).
+                it.covered ready (closed, λ value q. among value (nests.before value q));
+            is_target = still_target _ number it.there _ it.is_target;
+          })
 
-  abbrev Live : Body → Type 1
-  Live body = IsLive scene is_world visit is_visit state ready own body here
+    -- It has no target of its own.
+    pub same_targets :
+        (own.around ≡ visit.around) × ((depth : ℕ) → nests.deeper depth ≡ depth)
+        → IsVisit scene visit
+        → IsVisit inner within
+    same_targets (same, level) it = record {
+      is_guest = it.is_guest;
+      exits = λ depth target there found.
+          subst (λ at. Accepts inner within at target there) (level depth)
+            (still_accepts depth target there (it.exits depth target there (rw same at found)));
+      returns = still_ends visit.ending it.returns;
+      apart = rw same it.apart;
+      not_returned_to = rw same it.not_returned_to;
+    }
 
-  abbrev Done : Type 1
-  Done = Comes scene visit state later ready (also here own) rest (suc here) no_index
+    pub one_more_target : (here : ℕ) (there : Ready)
+        → (own.around ≡ (here, there) ∷ visit.around)
+          × ((depth : ℕ) → nests.deeper depth ≡ suc depth)
+        → Accepts inner within 0 here there
+        → ((depth : ℕ) (it : Target)
+            → get_elem? scene.around depth ≡ some it
+            → it.0 < visit.guest.binding here)
+        → IsVisit scene visit
+        → IsVisit inner within
+    one_more_target here there (same, level) accepts is_new it = record {
+      is_guest = it.is_guest;
+      exits = λ depth target found is. exits depth target found (rw same at is);
+      returns = still_ends visit.ending it.returns;
+      apart = rw same apart;
+      not_returned_to = rw same (elim [
+        | zero ↦ λ target is. rw (← some-injective _ _ is) (not_returned visit.ending it.returns)
+        | suc depth ↦ it.not_returned_to depth
+      ]);
+    }
+      where
+        earlier : (depth : ℕ) (target : Target)
+            → get_elem? visit.around depth ≡ some target
+            → visit.guest.binding target.0 < visit.guest.binding here
+        earlier depth target found =
+            let accepted = it.exits depth target.0 target.1 found in
+            is_new accepted.new_depth _ accepted.found
 
-  abbrev step_after : Next scene.Index
-  step_after = next_of scene is_world visit is_visit own rest
+        exits : (depth target : ℕ) (found : Ready)
+            → get_elem? ((here, there) ∷ visit.around) depth ≡ some (target, found)
+            → Accepts inner within depth target found
+        exits zero target found is =
+            subst (λ (at : Target). Accepts inner within 0 at.0 at.1)
+              (some-injective (here, there) (target, found) is) accepts
+        exits (suc depth) target found is =
+            subst (λ at. Accepts inner within at target found) (level depth)
+              (still_accepts depth target found (it.exits depth target found is))
 
-  quiet : Lasts state later × GainsExits state later (IsElsewhere scene is_world visit is_visit)
-  quiet = (lasts.0,
-      λ target p q. elim (lasts.1 target p q) [
-        | inl earlier ↦ inl earlier
-        | inr never ↦ absurd never
-      ])
+        apart : (depth second : ℕ) (a b : Target)
+            → (get_elem? ((here, there) ∷ visit.around) depth ≡ some a)
+              × (get_elem? ((here, there) ∷ visit.around) second ≡ some b)
+            → visit.guest.binding a.0 ≡ visit.guest.binding b.0
+            → depth ≡ second
+        apart zero zero _ _ _ _ = refl
+        apart zero (suc second) _ b (p, q) equal = absurd (
+            omega only (earlier second b q, equal,
+              ap (λ (x : Target). visit.guest.binding x.0) (some-injective _ _ p)))
+        apart (suc depth) zero a _ (p, q) equal = absurd (
+            omega only (earlier depth a p, equal,
+              ap (λ (x : Target). visit.guest.binding x.0) (some-injective _ _ q)))
+        apart (suc depth) (suc second) a b found equal =
+            ap suc (it.apart depth second a b found equal)
 
-  abbrev IsCopy : Instruction → Type 0
-  IsCopy row = IsLikeRow new old row it × IsRebound world guest row it
-
-  laid : (term : ℕ)
-      → SameTerm new old term it.ty
-      → HasType old (local_of old here) it.ty
-      → IsLaid new term
-  laid _ alike (_, _, (value, has, _, _, layout)) =
-      (value, alike value has, ap (λ program. is_some (layout_of program value)) same ∙ layout)
-
-  mod _ (is_row : here < length old.listing) (is_kept : it.folds ≡ false) where
-    abbrev position : ℕ
-    position = length state.out
-
-    abbrev BothGot : Secrets → (l m : Locals) → Relation Flow Flow
-    BothGot now l m after u v =
-        (more : Known) × (x : Value) × (after ≡ knowing now more)
-        × Widens now more
-        × KnowsValue more x
-        × Fits old.context old.types (local_of old here) x
-        × (u ≡ normally (update l (local_of new position) x))
-        × (v ≡ normally (update m (local_of old here) x))
-
-    performs : (s t : Statement)
-        → Live (t ⨾ rest)
-        → IsCopy (at new position) × ((at new position).folds ≡ false)
-        → position < length new.listing
-        → Acts new position s
-        → ((now : Secrets) (l m : Locals)
-            → Agree world guest own now l m
-            → Hides scene.setting
-                (BothGot now l m)
-                now
-                (run (side_of new) (s ⨾ skip) l)
-                (run (side_of old) (t ⨾ skip) m))
-        → Performed scene state later position
-        → Names scene state later ready
-            (HasAssigned scene state later ready step_after (local_of old here) position)
-            position
-    performs s t live ((like, rebound), unfolded) inside acts both performed =
-        performed ready _ _ s (live.under_way, live.is_reachable, tt) (acts, unfolded,
-            operands_are_ready world is_world guest is_guest own here can _ rebound ready
-              live.are_bound like.op)
-          λ _. record {
-            runs = λ next handles now l left falls.
-                let (_, _, (g, m, carried, agree, is)) = falls in
-                hides_at refl (is ∙ one_step guest t rest m (visit.then g)) (
-                  hides_bind (both now l m agree)
-                    λ after u v (more, x, is_after, widens, known, fit, is_u, is_v).
-                      handles after u _ (now, l, left, x, falls, is_u, (g, now, l, m, x,
-                        (carried, agree),
-                        rw is_after (record {
-                          widens = widens;
-                          same_blocks = refl;
-                          values = λ at p.
-                              other_value new l at position x
-                                (live.under_way.are_ready.written at p).0;
-                          variables = λ number p _.
-                              no_variable new l number position x
-                                (omega only (p, is_world.counted));
-                        }),
-                        rw is_after known, fit,
-                        record {
-                          operand = Operand.copy (local_of new position);
-                          is_operand =
-                              Meaning.of_position (omega only (inside, is_world.is_small.0))
-                                unfolded;
-                          reads = update_same l (local_of new position) x;
-                        },
-                        ap (after_statement scene visit rest g) is_v)));
-          }
-
-    typed_row : (op : Op)
-        → (it.op ≡ op) × (is_address op ≡ false)
-        → (at new position).op ≡ it.op
-        → position < length new.listing
-        → SameTerm new old (at new position).ty it.ty × HasType old (local_of old here) it.ty
-        → HasType new (local_of new position) (at new position).ty
-    typed_row _ (is, plain) like inside (alike, has_type) =
-        (is_world.values position inside).1 (ap is_address (like ∙ is) ∙ plain)
-          (laid _ alike has_type)
-
-    pub copies_call : (name : FunctionRef) (arguments : List Operand)
-        → Live (call (local_of old here) name arguments ⨾ rest)
-        → (it.op ≡ Op.call)
-          × Meaning.Names old it.c name
-          × AreOperands old it.a it.b arguments
-          × HasType old (local_of old here) it.ty
-        → old.reading.name it.c ≡ some by_itself
-        → let row = at new (length state.out) in
-          IsLikeRow new old row it
-            × IsRebound world guest row it
-            × SameTerm new old row.ty it.ty
-            × (row.folds ≡ false)
-          → new.reading.callee row.c ≡ old.reading.callee it.c
-          → length state.out < length new.listing
-          → Performed scene state later (length state.out)
-          → Names scene state later ready
-              (HasAssigned scene state later ready step_after
-                (local_of old here)
-                (length state.out))
-              (length state.out)
-    copies_call name arguments live (is_call, names, operands, has_type) itself_named
-          (like, rebound, alike, unfolded) same_callee inside =
-        let row = at new position in
-        let stands =
-          operands_stand world is_world guest is_guest own here can row rebound ready
-            live.are_bound in
-        let (news, spelled) =
-          list_is_spelled new old same row it arguments (ap has_list is_call) (like, stands)
-            operands in
-        let called = is_called old names in
-        let (written, are_written) =
-          is_world.arguments row.c called.callee (same_callee ∙ called.has_callee) in
-        let new_name =
-          Meaning.the_function called.callee written (same_callee ∙ called.has_callee)
-            (is_world.names row.c) are_written in
-        let now_called = is_called new new_name in
-        let typed_here = typed_row Op.call (is_call, refl) like.op inside (alike, has_type) in
-        performs _ _ live ((like, rebound), unfolded) inside
-          (Meaning.calls (like.op ∙ is_call) new_name spelled typed_here)
-          λ now l m agree.
-            (by_calling scene.setting (side_of new) (side_of old)
-                (λ at a b. (at ≡ now) × (a ≡ l) × (b ≡ m)) (BothGot now l m) (local_of new position)
-                (local_of old here) (FunctionRef.function called.callee.id written) name news
-                arguments now_called.named called.named (now_called.is_named, called.is_named)
-                (inl (
-                  plainly new row.c _ now_called (is_world.names row.c)
-                  ∙ some-injective _ _ (sym now_called.has_callee ∙ same_callee ∙ called.has_callee)
-                  ∙ sym (plainly old it.c _ called itself_named)))
-                (locals_alike new old same _ _ row.ty it.ty alike typed_here has_type) same
-                (λ _ _ _ values (p, q, r) reads.
-                  rw (p, q)
-                    ((arguments_are_alike new old same row it l m news arguments
-                          (ap has_list is_call) (like, stands,
-                            operands_agree world is_world guest is_guest own here can row rebound
-                              now l m agree)
-                          spelled operands).keeps
-                        values (rw r at reads),
-                      operands_are_known now.known old.context m arguments values agree.knows
-                        (rw r at reads)))
-                λ _ more _ _ x (p, q, r) grows known fit.
-                  let grown : Grows now more = subst (λ at. Grows at more) p grows in
-                  (more, x, ap (λ at. knowing at more) p,
-                    record { keeps = grown.keeps; hides = λ _. grown.hides }, known, fit, rw q refl,
-                    rw r refl)).runs
-              now l m (refl, refl, refl)
-
-    pub copies_other : (s : Statement) (copy : Copies old here s)
-        → Live (s ⨾ rest)
-        → (it.op ≡ Op.other) × HasType old (local_of old here) it.ty
-        → let row = at new (length state.out) in
-          IsLikeRow new old row it
-            × IsRebound world guest row it
-            × SameTerm new old row.ty it.ty
-            × (row.folds ≡ false)
-          → IsLikeCopy new old row it copy.source
-          → length state.out < length new.listing
-          → guest.binding here ≡ length state.out
-          → Performed scene state later (length state.out)
-          → Done
-    copies_other s copy live (is_other, has_type) (like, rebound, alike, unfolded) like_copy inside
-          is_bound performed =
-        let row = at new position in
-        let (t, spelled) =
-          copy_is_spelled new old same position here copy is_other
-            (operands_stand world is_world guest is_guest own here can row rebound ready
-              live.are_bound)
-            like_copy (can_mention world is_world old _ _ _ like_copy.mentions copy.mentions) in
-        let typed_here = typed_row Op.other (is_other, refl) like.op inside (alike, has_type) in
-        comes_assigned scene is_world visit is_visit live is_row is_kept later
-          (rw is_bound (
-            performs t s live ((like, rebound), unfolded) inside
-              (Meaning.copies (like.op ∙ is_other) spelled typed_here)
-              (λ now l m agree.
-                (by_same_leaf scene.setting (side_of new) (side_of old)
-                    (λ at a b. (at ≡ now) × (a ≡ l) × (b ≡ m)) (BothGot now l m) t s
-                    spelled.new_parts copy.new_parts
-                    (copies_one_form new old same position here spelled copy like_copy)
-                    (λ _ _ _ (p, q, r).
-                      rw (p, q, r)
-                        (copy_is_alike new old same position here now l m agree.knows spelled copy
-                          is_other like_copy
-                          (operands_agree world is_world guest is_guest own here can row rebound now
-                            l m agree)
-                          (rw (spelled.target, copy.target)
-                            (locals_alike new old same _ _ row.ty it.ty alike typed_here
-                              has_type))))
-                    λ _ more _ _ x (p, q, r) widens known fit. (more, x,
-                      ap (λ at. knowing at more) p, subst (λ at. Widens at more) p widens, known,
-                      rw copy.target at fit, rw (q, spelled.target) refl,
-                      rw (r, copy.target) refl)).runs
-                  now l m (refl, refl, refl))
-              performed))
-          quiet
+        not_returned : (ending : Ending)
+            → Ends scene visit ending
+            → ¬ (IsReturnedTo ending (visit.guest.binding here))
+        not_returned (joined _ _) (_, _, _, _, target) is =
+            omega only (is_new target.depth _ target.found, is)
+        not_returned (threaded _ done test) (_, _, _, arms) (after, inside) =
+            let index = done + test.b - visit.guest.binding here in
+            let target = (arms index (omega only (after, inside))).is_target in
+            omega only (is_new target.depth _ target.found, after, inside)
+        not_returned itself _ never = never
+        not_returned last _ never = never

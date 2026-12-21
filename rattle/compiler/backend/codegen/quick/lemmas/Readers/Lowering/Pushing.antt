@@ -1,328 +1,308 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows from the operations that a function has pushed.
+-- Making rooms and variables.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
-from Rattle.flat.specs.Adding use Has
-from Rattle.flat.specs.Internal.Data use NoVariable, Writes
-from Rattle.flat.specs.Internal.Fine use AreFine, IsIdle, IsSide, MayFollow, Refines, WasMade
-from Rattle.flat.specs.Internal.Lines use Pushed, going_out, in_order, word_register
-from Rattle.flat.specs.Lemmas.Fine.Adding use refines_itself, refines_then, still_has_operands
-from Rattle.flat.specs.Lemmas.Fine.Refining use
-    follows_grows, last_is_live, refines_alike, still_live
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use idles_in_place
+pub mod Housing
+pub mod Padding
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Data use
+    AddsRoom, Goes, IsFit, IsMade, IsRoomIn, NoVariable, Runs, Writes, made_of
+from Rattle.flat.specs.Internal.Existing use ScopeExists
+from Rattle.flat.specs.Internal.Fine use AreFine, Refines
+use Rattle.flat.specs.Internal.Shape
+from Rattle.flat.specs.Lemmas.Fine.Adding use refines_then, side_stays
+from Rattle.flat.specs.Lemmas.Fine.Entries use object_makes, variable_refines
+from Rattle.flat.specs.Lemmas.Fine.Refining use refines_alike
+from Rattle.flat.specs.Lemmas.Fine.Words use idle_after_one
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_then, is_further
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use aside_is_free
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
+    appends_by, has_op, idles_in_place, runs_nowhere, runs_on, writes_by
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use builds_both
-from Rattle.flat.specs.Lemmas.Tables.Building use adds_plain, follows_itself
-from Rattle.flat.specs.Lemmas.Tables.Entries use builds_symbol
-from Rattle.flat.specs.Open use AddsSymbol, Builds, IsStart, Pushes, count, is_plain
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, listed_at, op_found
-from Rattle.flat_ir.specs.Program use Program, gives_value, is_jump_to, is_loop, op_at
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use is_set_of
+from Rattle.flat.specs.Lemmas.Tables.Building use
+    builds, builds_object, follows_pushes, same_floats, same_values
+from Rattle.flat.specs.Lemmas.Tables.Entries use builds_variable
+from Rattle.flat.specs.Lemmas.Tables.Opening use opens_alike
+from Rattle.flat.specs.Open use AddsObject, AddsVariable, Builds, count, marker, unknown
+from Rattle.flat.types use
+    builder-Builder as Builder, builder-Knowledge as Knowledge, builder-Link as Link,
+    data-Lowerer as Lowerer
+from Rattle.flat_ir.specs.Program use Encloses, directly, lasting
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
+    covers_itself, moves_less, moves_nothing, moves_to, moves_when_ready
+from Rattle.flat_rules.specs.Lemmas.Reading.Objects use inside_is_shared
+from Rattle.flat_rules.specs.Lemmas.Reading.Operations use moves_frame
 from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.flat_rules.specs.Reading.Lines use AreAt
-from Rattle.flat_stages.specs.Building use Begins
-from Rattle.object.types use symbol-Symbol as Symbol
-from RattleLanguage.Options use all
-from RattleLists.Elements use at_end, front_or_back, is_below, passes_at, still_at
-from native.Bool use eqb
+from Rattle.flat_rules.specs.Reading.Moving use IsNew, nothing
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Known
+from Rattle.x64_refinement.specs.Convention use padded
+from RattleLists.Cases use by_test
+from RattleLists.Elements use at_end, front_or_end, still_at
+from native.Bool use eqb, ltb
 from native.List use get_elem?, length, length-append
-from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Bool use Bool, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, refl, sym, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub pushed_nothing : (l : Lowerer) → Pushed l l [] []
-pushed_nothing l = record { is = rw (append-nil l.b.ops, append-nil l.b.symbols) }
+-- ## Rooms
 
-mod _ {old middle : Lowerer} {ops : List Op} {symbols : List Symbol}
-    (pushed : Pushed old middle ops symbols) where
-  pub pushed_op : (b : Builder) (op : Op)
-      → b ≡ record middle.b { ops = b.ops }
-      → Pushes middle.b b [ op ]
-      → Pushed old (record middle { b = b }) (ops ++ [ op ]) symbols
-  pushed_op _ op keeps pushes = record {
-    is = rw (keeps, pushes, pushed.is, append_assoc old.b.ops ops [ op ]);
-  }
+pub builds_scope :
+    (b : Builder) (scope : ℕ) → Builds b (record b { scope = scope }) (λ _. Unit) λ _. Unit
+builds_scope b scope =
+    let new = record b { scope = scope } in
+    let follows =
+      follows_pushes b new [] (sym (append-nil b.ops)) (same_floats b new refl)
+        (λ _ _ found. found, λ _ _ found. found) in
+    builds follows (same_values follows (refl, refl))
+      λ whole ends was _. (opens_alike b new refl true whole ends was, tt)
 
-  pub pushed_symbol : (b : Builder) (symbol : Symbol) (index : ℕ)
-      → AddsSymbol middle.b b symbol index
-      → Pushed old (record middle { b = b }) ops (symbols ++ [ symbol ])
-  pushed_symbol _ symbol _ added = record {
-    is = rw (added.keeps, added.adds, pushed.is, append_assoc old.b.symbols symbols [ symbol ]);
-  }
+pub scope_refines : (b : Builder) (scope : ℕ) → AreFine b → Refines b (record b { scope = scope })
+scope_refines b scope fine =
+    refines_alike b _ (builds_scope b scope).follows (refl, fine.rooms) fine
 
-  pub symbol_count : length middle.b.symbols ≡ length old.b.symbols + length symbols
-  symbol_count = rw pushed.is (length-append old.b.symbols symbols)
+-- ## Links
 
-  pub pushed_count : count middle.b ≡ count old.b + length ops
-  pushed_count = rw pushed.is (length-append old.b.ops ops)
+mod _ (b : Builder) (links : List Link) where
+  builds_links : Builds b (record b { links = links }) (λ _. Unit) λ _. Unit
+  builds_links =
+      let new = record b { links = links } in
+      let follows =
+        follows_pushes b new [] (sym (append-nil b.ops)) (same_floats b new refl)
+          (λ _ _ found. found, λ _ _ found. found) in
+      builds follows (same_values follows (refl, refl))
+        λ whole ends was _. (opens_alike b new refl true whole ends was, tt)
 
-pub pushed_then : {old middle new : Lowerer} {ops more : List Op} {symbols : List Symbol}
-    → Pushed old middle ops symbols
-    → Pushed middle new more []
-    → Pushed old new (ops ++ more) symbols
-pushed_then {old} {ops} {more} {symbols} early late = record {
-  is =
-      rw
-        (late.is, early.is, append_assoc old.b.ops ops more, append-nil (old.b.symbols ++ symbols));
+  pub links_refine : AreFine b → Refines b (record b { links = links })
+  links_refine fine = refines_alike b _ builds_links.follows (refl, fine.rooms) fine
+
+pub runs_linking :
+    (l : Lowerer) (links : List Link) {MaySet : ℕ → Type 0}
+    {Does : (it : Run) → Known → MirState → Type 1}
+    → ((it : Run) (known : Known) (now : MirState) → Does it known now)
+    → Runs l (record l { b.links = links }) MaySet Does
+runs_linking l links does = record {
+  writes =
+      writes_by l (record l.b { links = links }) (builds_links l.b links)
+        (links_refine l.b links, λ idle. idle)
+        (appends_by l.b _ [] (sym (append-nil l.b.ops)) λ _ _ never. absurd (cc only never))
+        ((omega only, omega only, omega only), refl, refl) λ it _ _ known now. does it known now;
+  same_reach = refl;
 }
 
-pub in_order-append : (first : ℕ) (values : List ℕ) (last : ℕ)
-    → in_order first (values ++ [ last ])
-      ≡ in_order first values ++ [ going_out (word_register (first + length values)) last ]
-in_order-append first [] _ = let same : first + 0 ≡ first = omega only in rw same
-in_order-append first (_ ∷ rest) last =
-    let same : first + suc (length rest) ≡ suc first + length rest = omega only in
-    rw (same, in_order-append (suc first) rest last)
-
-pub length-in_order : (first : ℕ) (values : List ℕ) → length (in_order first values) ≡ length values
-length-in_order _ [] = refl
-length-in_order first (_ ∷ rest) = ap suc (length-in_order (suc first) rest)
-
-abbrev pub with_ops : Builder → List Op → Builder
-with_ops b ops = record b { ops = b.ops ++ ops }
-
-abbrev pub ArePlain : List Op → Type 0
-ArePlain ops = all (λ (op : Op). is_plain op.kind) ops ≡ true
-
-builds_nothing : (b : Builder) → Builds b b (λ _. Unit) λ _. Unit
-builds_nothing b = record {
-  follows = follows_itself b;
-  values = λ it. it;
-  back = λ _ it. it;
-  on = λ _ _ was _. (was, tt);
-}
-
-pub builds_ops :
-    (b : Builder) (ops : List Op) → ArePlain ops → Builds b (with_ops b ops) (λ _. Unit) λ _. Unit
-builds_ops b [] _ = rw (append-nil b.ops) (builds_nothing b)
-builds_ops b (first ∷ rest) plain =
-    let middle = with_ops b [ first ] in
-    rw (← append_assoc b.ops [ first ] rest) (
-      builds_both (adds_plain b middle first refl (grind_qf only plain) refl).builds
-        (builds_ops middle rest (grind_qf only plain)))
-
-builds_symbols : (b : Builder) (symbols : List Symbol)
-    → Builds b (record b { symbols = b.symbols ++ symbols }) (λ _. Unit) λ _. Unit
-builds_symbols b [] = rw (append-nil b.symbols) (builds_nothing b)
-builds_symbols b (first ∷ rest) =
-    let middle = record b { symbols = b.symbols ++ [ first ] } in
-    rw (← append_assoc b.symbols [ first ] rest) (
-      builds_both
-        (builds_symbol b middle first _ (record { is_next = refl; adds = refl; keeps = refl }))
-        (builds_symbols middle rest))
-
-pub still_has : (old new : Builder) (ops : List Op) (index : ℕ)
-    → new.ops ≡ old.ops ++ ops
-    → (program_of new).is_float ≡ (program_of old).is_float
-    → Has old index
-    → Has new index
-still_has old new ops index pushed floats has whole shaped begins =
-    let earlier : Begins (program_of old) whole = record {
-      ops = λ position op found.
-          elim (begins.ops position op (rw pushed (still_at old.ops ops position found))) [
-            | inl there ↦ inl there
-            | inr (last, jumps, dropped) ↦
-                inr
-                  (omega only (last, is_below old.ops position found, ap length pushed,
-                      length-append old.ops ops),
-                    jumps, dropped)
-          ];
-      floats = rw (← floats) begins.floats;
-    } in
-    let (below, gives) = has whole shaped earlier in
-    (omega only (below, ap length pushed, length-append old.ops ops), gives)
-
-new_is_plain : (b : Builder) (ops : List Op) (position : ℕ)
-    → ArePlain ops
-    → count b ≤ position
-    → is_plain (op_at (program_of (with_ops b ops)) position).kind ≡ true
-new_is_plain b ops position plain later =
-    let part = program_of (with_ops b ops) in
-    unless_false _ λ is_not.
-      let inside = is_inside part position λ kind. cc only (rw kind at is_not) in
-      elim (front_or_back b.ops ops position (listed_at part position inside)) [
-        | inl front ↦ omega only (is_below b.ops position front, later)
-        | inr (index, _, back) ↦ cc only (is_not, passes_at _ ops index plain back)
-      ]
-  where
-    unless_false : (test : Bool) → ¬ (test ≡ false) → test ≡ true
-    unless_false test never = grind_qf only never
-
-pub are_at : (whole : Program) (front ops : List Op)
-    → ArePlain ops
-    → ((position : ℕ) (op : Op)
-        → get_elem? (front ++ ops) position ≡ some op
-        → (get_elem? whole.ops position ≡ some op) ⊎ (op.kind ≡ Kind.Jump))
-    → AreAt whole (length front) ops
-are_at _ _ [] _ _ = tt
-are_at whole front (first ∷ rest) plain begins =
-    let joined = append_assoc front [ first ] rest in
-    let found = still_at (front ++ [ first ]) rest (length front) (at_end front first) in
-    let longer : length (front ++ [ first ]) ≡ suc (length front) =
-      omega only (length-append front [ first ]) in
-    (elim (begins (length front) first (rw (← joined) found)) [
-      | inl there ↦ there
-      | inr jumps ↦ absurd (grind_qf only (rw jumps at plain))
-    ],
-      rw (← longer)
-        (are_at whole (front ++ [ first ]) rest (grind_qf only plain) (rw joined begins)))
-
-pub are_at-append : (whole : Program) (position : ℕ) (front back : List Op)
-    → AreAt whole position (front ++ back)
-    → AreAt whole position front × AreAt whole (position + length front) back
-are_at-append _ position [] _ all =
-    let same : position + 0 ≡ position = omega only in (tt, rw same all)
-are_at-append whole position (_ ∷ rest) back (first, others) =
-    let (early, late) = are_at-append whole (suc position) rest back others in
-    let same : position + suc (length rest) ≡ suc position + length rest = omega only in
-    ((first, early), rw same late)
-
-pub last_side : (b : Builder) (front : List Op) (last : Op) (index : ℕ) (is_float : Bool)
-    → b.ops ≡ front ++ [ last ]
-    → index ≡ length front
-    → (gives_value last.kind ≡ true) × (eqb last.class 16 ≡ is_float)
-    → IsSide b is_float index
-last_side b front last _ _ pushed is_last (gives, class) =
-    let same = op_found (program_of b) (length front) last (rw pushed (at_end front last)) in
-    rw is_last (record {
-      is_there = (omega only (ap length pushed, length-append front [ last ]), inl (rw same gives),
-          last_is_live b _ (omega only (ap length pushed, length-append front [ last ])));
-      side = rw same (grind_qf only class);
-    })
-
-abbrev pub MayAllFollow : Builder → List Op → Type 0
-MayAllFollow _ [] = Unit
-MayAllFollow b (first ∷ rest) = MayFollow b first × MayAllFollow b rest
-
-pub may_all_follow-append : (b : Builder) (front back : List Op)
-    → MayAllFollow b front
-    → MayAllFollow b back
-    → MayAllFollow b (front ++ back)
-may_all_follow-append _ [] _ _ late = late
-may_all_follow-append b (_ ∷ rest) back (first, others) late =
-    (first, may_all_follow-append b rest back others late)
-
-pub may_follow_later : {old new : Builder} (op : Op)
-    → Refines old new
-    → is_plain op.kind ≡ true
-    → MayFollow old op
-    → MayFollow new op
-may_follow_later {old} {new} op refines plain may =
-    let (first, second, last) = may.has_operands.come_first in
-    let later = λ (value : ℕ) (was : WasMade old value).
-      let (inside, same) = refines.values value was in
-      let is : WasMade new value = (inside, rw same was.1) in is in
-    let moved =
-      still_has_operands (program_of old) (program_of new) op
-        ((refines.values _ first).1, (refines.values _ second).1, (refines.values _ last).1)
-        (λ uses. absurd (never_uses op plain uses)) (length old.ops) refines.objects
-        (λ _. (follows_grows refines.follows).sizes op.c) may.has_operands in
-    record {
-      is_valid = may.is_valid;
-      has_operands = record {
-        come_first = (later _ first, later _ second, later _ last);
-        byte_meets_constant = moved.byte_meets_constant;
-        frame_exists = moved.frame_exists;
-        sides_are_right = moved.sides_are_right;
-        class_is_true = moved.class_is_true;
-      };
-      has_variable = λ uses. absurd (never_uses op plain uses);
-      are_live = (still_live refines _ may.are_live.0, still_live refines _ may.are_live.1,
-          still_live refines _ may.are_live.2);
-    }
-  where
-    never_uses :
-        (op : Op) → is_plain op.kind ≡ true → ¬ ((op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set))
-    never_uses _ plain (inl kind) = cc only (rw kind at plain)
-    never_uses _ plain (inr kind) = cc only (rw kind at plain)
-
-pub refines_ops : (old b : Builder) (ops : List Op)
-    → Refines old b
-    → ArePlain ops × MayAllFollow old ops
-    → Refines old (with_ops b ops)
-refines_ops _ b [] refines _ = rw (append-nil b.ops) refines
-refines_ops old b (first ∷ rest) refines (plain, (may, others)) =
-    let middle = with_ops b [ first ] in
-    let is_plain : is_plain first.kind ≡ true = grind_qf only plain in
-    rw (← append_assoc b.ops [ first ] rest) (
-      refines_ops old middle rest
-        (refines_then refines (
-          (adds_plain b middle first refl is_plain refl).fine refines.are_fine
-            (may_follow_later first refines is_plain may)))
-        (grind_qf only plain, others))
-
-pub writes_pushed :
-    {old new : Lowerer} {Deed : Run → Type 1} (ops : List Op) (symbols : List Symbol)
-    → Pushed old new ops symbols
-    → ArePlain ops × (AreFine old.b → MayAllFollow old.b ops)
-    → (IsIdle old.b → IsIdle (with_ops old.b ops))
-    → ((it : Run)
-        → AreAt it.program (count old.b) ops
-        → IsStart (old.b.symbols ++ symbols) it.program.symbols
-        → Deed it)
+-- The innermost room is no part of what is written, but of what may be kept.
+writes_inward : {old new : Lowerer} {Deed : Run → Type 1} (inner : ℕ)
+    → (inner ≡ old.inner) ⊎ (¬ (old.inner ≡ lasting) × Encloses new.b.objects old.inner inner)
     → Writes old new NoVariable Deed
-writes_pushed {old} ops symbols pushed (plain, may) idles does = rw pushed.is (record {
-  extends = record {
-    words = λ _ _ found. found;
-    values = λ index.
-        still_has old.b (record (with_ops old.b ops) { symbols = old.b.symbols ++ symbols }) ops
-          index refl refl;
-    refines = λ fine.
-        let pushing = refines_ops old.b old.b ops (refines_itself old.b fine) (plain, may fine) in
-        refines_then pushing (
-          refines_alike _ _ (builds_symbols (with_ops old.b ops) symbols).follows
-            (refl, pushing.are_fine.rooms) pushing.are_fine);
-    idles = λ idle.
-        idles_in_place (builds_symbols (with_ops old.b ops) symbols).follows (sym (append-nil _))
-          (idles idle);
-    ops = omega only (length-append old.b.ops ops);
-    variables = omega only;
-    targets = omega only;
-    objects = omega only;
-    numbers = (refl, refl);
-    result = (refl, refl);
-    rooms = λ _ _ found. found;
-    inner = inl refl;
-  };
-  appends = record {
-    ops = λ index _ found. still_at old.b.ops ops index found;
-    sets = λ variable position later is_set.
-        let op = op_at (program_of (with_ops old.b ops)) position in
-        absurd (never_sets variable op (new_is_plain old.b ops position plain later) is_set);
-    loops_close = λ label start later starts.
-        let op = op_at (program_of (with_ops old.b ops)) start in
-        absurd (never_loops label op (new_is_plain old.b ops start plain later) starts);
-  };
-  aims = λ label from later is_jump.
-      let op = op_at (program_of (with_ops old.b ops)) from in
-      absurd (never_jumps label op (new_is_plain old.b ops from plain later) is_jump);
-  builds = builds_both (builds_ops old.b ops plain) (builds_symbols (with_ops old.b ops) symbols);
-  does = λ it ends _.
-      does it
-        (are_at it.program old.b.ops ops plain λ position op found.
-          elim (ends.is_end.begins.ops position op found) [
-            | inl there ↦ inl there
-            | inr (_, jumps, _) ↦ inr jumps
-          ])
-        ends.is_end.symbols;
-})
-  where
-    never_sets :
-        (variable : ℕ) (op : Op) → is_plain op.kind ≡ true → ¬ (is_set_of variable op ≡ true)
-    never_sets _ record { kind = Kind.Set; .. } never _ = cc only never
-    never_sets _ _ _ never = cc only never
+    → Writes old (record new { inner = inner }) NoVariable Deed
+writes_inward _ inward writes =
+    let was = writes.extends in
+    record {
+      extends = record {
+        words = was.words;
+        values = was.values;
+        refines = was.refines;
+        idles = was.idles;
+        ops = was.ops;
+        variables = was.variables;
+        targets = was.targets;
+        objects = was.objects;
+        numbers = was.numbers;
+        result = was.result;
+        rooms = was.rooms;
+        inner = inward;
+      };
+      appends = writes.appends;
+      aims = writes.aims;
+      builds = writes.builds;
+      does = λ it ends. writes.does it (record {
+        is_end = ends.is_end;
+        few_words = ends.few_words;
+        few_variables = ends.few_variables;
+      });
+    }
 
-    never_jumps : (label : ℕ) (op : Op) → is_plain op.kind ≡ true → ¬ (is_jump_to label op ≡ true)
-    never_jumps _ record { kind = Kind.Jump; .. } never _ = cc only never
-    never_jumps _ record { kind = Kind.Branch; .. } never _ = cc only never
-    never_jumps _ _ _ never = cc only never
+pub adds_room : (l : Lowerer) (b : Builder) (outer inner size result : ℕ)
+    → AddsObject (record l.b { scope = outer }) b (padded size) 8 result
+    → ((outer ≡ lasting) × (inner ≡ l.inner))
+      ⊎ (¬ (outer ≡ lasting) × (outer ≡ l.inner) × (inner ≡ b.scope) × ScopeExists l.b outer)
+    → (b.scope < 2 ^ 32) × (size ≤ 2 ^ 24)
+    → AreFine l.b
+    → AddsRoom l (record l { b = record b { scope = l.b.scope }; inner = inner }) outer size result
+adds_room l b outer inner size result added place (small, few) fine =
+    let outside = record l.b { scope = outer } in
+    let last = record b { scope = l.b.scope } in
+    let object = length l.b.objects in
+    let op = record (marker Kind.Frame object) { x = 1 } in
+    let pushes : b.ops ≡ l.b.ops ++ [ op ] = rw added.is_next.1 at added.pushes in
+    let out = scope_refines l.b outer fine in
+    let room_fits : Shape.IsRoom object (record { size = padded size; align = 8; outer = outer }) =
+      record {
+        is_inner = elim place [
+          | inl (lasts, _) ↦ inr (omega only lasts)
+          | inr (_, _, _, exists) ↦ grind_qf only exists
+        ];
+        has_alignment = omega only;
+        divides = refl;
+        is_small = omega only few;
+        lasting = λ _. omega only;
+      } in
+    let (made, side) =
+      object_makes outside b (padded size) 8 result out.are_fine (small, room_fits) added in
+    let back = scope_refines b l.b.scope made.are_fine in
+    let more : length b.objects ≡ object + 1 = ap length added.adds ∙ length-append l.b.objects _ in
+    let room : IsRoomIn outer last result object size = record {
+      has = side_stays back side;
+      op = rw (added.is_next.0, pushes) (at_end l.b.ops op);
+      room = rw added.adds (at_end l.b.objects _);
+    } in
+    record {
+      keeps = rw added.keeps refl;
+      inner = elim place [
+        | inl (lasts, same) ↦ rw lasts same
+        | inr (differs, _, same, _) ↦ grind_qf only (differs, same, added.is_next.1)
+      ];
+      is_next = (added.is_next.0, more);
+      pushes = pushes;
+      is_room = room;
+      runs = record {
+        writes =
+            writes_inward inner
+              (elim place [
+                | inl (_, same) ↦ inl same
+                | inr (differs, is, same, _) ↦
+                    inr (rw (← is, same, added.is_next.1) (differs, directly room.room))
+              ])
+              (writes_by l last
+                (builds_both (builds_scope l.b outer) (
+                  builds_both (builds_object outside b _ _ result added)
+                    (builds_scope b l.b.scope)))
+                (λ _. refines_then out (refines_then made back),
+                  idle_after_one l.b last op pushes (λ kind. cc only kind, λ kind. cc only kind))
+                (appends_by l.b last [ op ] pushes λ index own found.
+                  elim (front_or_end [] op index found) [
+                    | inl never ↦ absurd (cc only never)
+                    | inr (_, same) ↦ rw (← same) ((λ kind. cc only kind,
+                          λ _ never. absurd (cc only never)),
+                        λ _ never. absurd (cc only never))
+                  ])
+                ((rw added.keeps (omega only), rw added.keeps (omega only), omega only more), refl,
+                  rw added.keeps refl)
+                λ it ends _ _ now.
+                  let next : count b ≡ suc (count l.b) =
+                    omega only (ap length pushes, length-append l.b.ops [ op ]) in
+                  let found =
+                    has_op (count l.b) op ends.is_end (rw pushes (at_end l.b.ops op))
+                      λ kind. cc only kind in
+                  let exists = ends.is_end.objects object _ room.room in
+                  let is_new : IsNew it (made_of l) (object + 1) object = (omega only,
+                    elim place [
+                      | inl (lasts, _) ↦ inl (_, exists, lasts)
+                      | inr (differs, is, _, _) ↦ inr (
+                          inr
+                            (λ other own there.
+                                ends.is_end.objects other own
+                                  (rw added.adds (still_at l.b.objects _ other there)),
+                              rw (← is) differs, rw (← is) (directly exists)))
+                    ]) in
+                  moves_when_ready it λ ready. moves_to it (ap some next) (
+                    moves_less it (covers_itself it _ _) (λ _ _ _ _. tt)
+                      (λ _ _ regs bytes _ changes _.
+                        aside_is_free it ends.is_end room regs bytes (ready,
+                            elim place [
+                              | inl (lasts, _) ↦ inl (_, exists, lasts)
+                              | inr (differs, is, _, _) ↦ inr (
+                                  inside_is_shared it outer object
+                                    (rw is (
+                                      ready.is_within.roots.1 λ other own there.
+                                        ends.is_end.objects other own
+                                          (rw added.adds (still_at l.b.objects _ other there))))
+                                    (differs, directly exists))
+                            ])
+                          (changes.same.0 ∙ changes.has_base))
+                      (moves_frame it op found (object + 1) (refl, refl) is_new)));
+        same_reach = rw added.keeps refl;
+      };
+    }
 
-    never_loops : (label : ℕ) (op : Op) → is_plain op.kind ≡ true → ¬ (is_loop label op ≡ true)
-    never_loops _ record { kind = Kind.Loop; .. } never _ = cc only never
-    never_loops _ _ _ never = cc only never
+mod _ {old new : Lowerer} {size result : ℕ} (added : AddsRoom old new old.inner size result) where
+  pub added_is_made : IsMade old new result (length old.b.objects) size
+  added_is_made = record {
+    is_room = added.is_room;
+    is_open =
+        by_test (eqb old.inner lasting) (λ lasts. inl (grind_qf only (lasts, added.inner)))
+          λ other. inr (grind_qf only other, inl (grind_qf only (other, added.inner)));
+  }
+
+  pub added_is_innermost : (old.inner ≡ lasting) ⊎ (new.inner ≡ length old.b.objects)
+  added_is_innermost = grind_qf only added.inner
+
+-- ## New variables
+
+pub record AddsSome (old new : Lowerer) (kind : Bool) (done : ℕ) : Type 1 where
+  pub keeps : new ≡ record old { b.variables = new.b.variables }
+  pub has_count : length new.b.variables ≡ length old.b.variables + done
+  pub each : (index : ℕ)
+      → index < done
+      → (known : Knowledge) × (get_elem? new.b.variables (length old.b.variables + index)
+          ≡ some known)
+        × (known.is_float ≡ kind)
+        × (length old.b.variables + index < 2 ^ 32)
+  pub runs :
+      Runs old new NoVariable
+        λ it known now. Goes old new it known now nothing (λ _ _. Unit) λ _ _. Unit
+
+pub adds_none : (l : Lowerer) (kind : Bool) → AddsSome l l kind 0
+adds_none l _ = record {
+  keeps = refl;
+  has_count = omega only;
+  each = λ _ never. absurd (omega only never);
+  runs = runs_nowhere l λ it _ _ _. moves_nothing it λ _ _ _ _. tt;
+}
+
+pub adds_one_more : {old from : Lowerer} (b : Builder) (kind : Bool) (done result : ℕ)
+    → IsFit old.b
+    → AddsSome old from kind done
+    → AddsVariable from.b b kind result × (result < 2 ^ 32)
+    → AddsSome old (record from { b = b }) kind (done + 1)
+adds_one_more {old} {from} b kind done result fit some_added (added, small) =
+    let more : length b.variables ≡ length from.b.variables + 1 =
+      ap length added.adds ∙ length-append from.b.variables _ in
+    let same : count b ≡ count from.b = rw added.keeps refl in
+    let no_ops : b.ops ≡ from.b.ops ++ [] = rw added.keeps (sym (append-nil from.b.ops)) in
+    let step : Runs from (record from { b = b }) NoVariable
+        (λ it known now.
+          Goes from (record from { b = b }) it known now nothing (λ _ _. Unit) λ _ _. Unit) =
+      record {
+        writes =
+            writes_by from b (builds_variable from.b b kind result added)
+              (λ fine. variable_refines from.b b fine kind result added,
+                idles_in_place (builds_variable from.b b kind result added).follows no_ops)
+              (appends_by from.b b [] no_ops λ _ _ never. absurd (cc only never)) ((omega only more,
+                  rw added.keeps (omega only), rw added.keeps (omega only)),
+                rw added.keeps refl, rw added.keeps refl)
+              λ it _ _ _ _. moves_to it (ap some same) (moves_nothing it λ _ _ _ _. tt);
+        same_reach = rw added.keeps refl;
+      } in
+    record {
+      keeps = rw (added.keeps, some_added.keeps) refl;
+      has_count = omega only (more, some_added.has_count);
+      each = λ index inside.
+          by_test (ltb index done)
+            (λ is_old.
+              let (known, found, side, fits) = some_added.each index (grind_qf only is_old) in
+              (known, rw added.adds (still_at from.b.variables _ _ found), side, fits))
+            λ is_new.
+              let last : length old.b.variables + index ≡ length from.b.variables =
+                grind_qf only (is_new, inside, some_added.has_count) in
+              (unknown kind, rw (last, added.adds) (at_end from.b.variables _), refl,
+                omega only (last, small, added.is_next));
+      runs = runs_on some_added.runs step λ it _ _ _ early late.
+          goes_then it (made_of from) (λ _ _. Unit) (is_further it some_added.runs.writes.extends)
+            (covers_itself it _ _, covers_itself it _ _) (record { lasts = λ _ _ _ _ _ _. tt })
+            (λ _ _ _ _. (tt, tt)) early (λ _ _ _ _. tt) late;
+    }

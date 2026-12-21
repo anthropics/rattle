@@ -1,152 +1,337 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Jack McKoen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Jack McKoen, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Small classes of morphisms
+-- # Left and right lifting properties
 --
--- A class of morphisms `W : MorphismProperty C` is `μ`-small
--- if the corresponding set in `Set (Arrow C)` is.
+-- Given a morphism property `T`, we define the left and right lifting property with respect to `T`.
+--
+-- We show that the left lifting property is stable under retracts, cobase change, coproducts,
+-- and composition, with dual statements for the right lifting property.
 
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nonempty.Classical
+use mathlib.CategoryTheory.Adjunction.Basic.Equivalence
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.LiftingProperties.Adjunction.Adjunction
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, HasLiftingProperty-encodes, HasLiftingProperty-mere,
+    HasLiftingProperty-of_comp_left, HasLiftingProperty-of_comp_right,
+    HasLiftingProperty-of_left_iso, HasLiftingProperty-of_right_iso, HasLiftingPropertyᵖ
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+use mathlib.CategoryTheory.LiftingProperties.Basic.RetractArrow
+from mathlib.CategoryTheory.LiftingProperties.Limits use
+    has_lifting_property_map, has_lifting_property_sigma_map
+use mathlib.CategoryTheory.LiftingProperties.Limits.IsPullback
+use mathlib.CategoryTheory.LiftingProperties.Limits.IsPushout
 from mathlib.CategoryTheory.MorphismProperty.Basic use
     MorphismProperty, MorphismProperty-complete_boolean_algebra
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Surjective
+from mathlib.CategoryTheory.MorphismProperty.Retract use MorphismProperty-respects_iso
+use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.Instances.Parts.Order use basics, orders
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink, small_self, small_sigma
-use mathlib.Order.SetNotation.Set
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection
+use mathlib.Order.GaloisConnection.Defs.GaloisConnection
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.OrderDual.OrderDual
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, Enc, Mere, U, U-coded, ap, by_prf, enc, fun_ext, mere, obtain,
-    obtain₃, out_eq, refl, subst, subst⁻¹, sym, witness₃, Π_coded, Σ_coded, Ω, Ω_coded, ∃_encodes,
-    ∃₄, ∥∥₁_mere, ≡_encodes, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    Coded, El, Nonempty, dec, enc, fun_ext, in_all, in_all₃, in_all₄, in_all₅, in_eq, propext, sym,
+    ⇓, ∀₃ᵖ, ◌→ᵖ◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_sup,
-    CompleteSemilatticeSup-to_sup_set, Equiv-equiv_like-coe, Set, Set-Elem-sort, Set-has_membership,
-    Sigma, Sigma-coded, i_sup, ⋃◌, ⨆◌
+    Antitone, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order,
+    OrderDual-coded, OrderDual-partial_order, Unit', i_sup-le, le_antisymm, le_refl, le_trans,
+    nonempty_of_inhabited, ◌∘◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Quiver-Hom-coded, ◌ˢᵗ, ◌⟶⟨◌⟩◌
+    Category, Category-to_category_struct, Discrete, Discrete-coded, Functor-category,
+    Functor-coded, IsIso, IsIso-id, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, discrete_category,
+    ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use std.Logic.Iff
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
+
 pub mod MorphismProperty where
   pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      ext, i_sup-of_homs, of_homs, of_homs-mk, of_homs_iff, to_set-i_sup
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use to_set
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+      of_homs, of_homs-cases_on, of_homs-mk
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      IsStableUnderBaseChange, IsStableUnderCobaseChange, IsStableUnderCoproducts,
+      IsStableUnderCoproductsOfShape, IsStableUnderProductsOfShape, colimits_of_shape,
+      colimits_of_shape-le, colimits_of_shape_monotone, le-coproducts, le-pushouts, pushouts,
+      pushouts-Monotone
+  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
+      IsStableUnderRetracts, le-retracts, retracts, retracts-Monotone, retracts-le
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use coproducts
+
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
+
+  pub mod ContainsIdentities where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
+        mk
+
+  pub mod IsMultiplicative where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
+        mk
+
+  pub mod IsStableUnderBaseChange where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderBaseChange use
+        mk
+
+  pub mod IsStableUnderCobaseChange where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCobaseChange use
+        iff_pushouts-le, mk
+
+  pub mod IsStableUnderComposition where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
+        mk
+
+  pub mod IsStableUnderCoproducts where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproducts use
+        mk
+
+  pub mod IsStableUnderCoproductsOfShape where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderCoproductsOfShape use
+        mk
+
+  pub mod IsStableUnderProductsOfShape where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderProductsOfShape use
+        mk
+
+  pub mod IsStableUnderRetracts where
+    pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty.IsStableUnderRetracts use
+        mk
 
 pub mod MorphismProperty where
-  -- A class of morphisms `W : MorphismProperty C` is `μ`-small
-  -- if the corresponding set in `Set (Arrow C)` is.
-  pub record IsSmall {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
-      : Type 0 where
-    pub small_to_set : Small {ℓ ⊔ κ, μ} (↥ (to_set W))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (T : MorphismProperty (𝒞 ˢᵗ)) where
+    -- Given `T : MorphismProperty C`, this is the class of morphisms that have the
+    -- left lifting property (llp) with respect to `T`.
+    unfoldable pub llp : MorphismProperty (𝒞 ˢᵗ)
+    llp _ _ f = ∀₃ᵖ λ (X Y : C) (g : X ⟶⟨ 𝒞 ⟩ Y). T X Y g →ᵖ HasLiftingPropertyᵖ f g
 
-  abbrev pub IsSmallᵖ {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ)) → Ω
-  IsSmallᵖ W = ⟪ IsSmall {ℓ, κ, μ} W ⟫
+    -- Given `T : MorphismProperty C`, this is the class of morphisms that have the
+    -- right lifting property (rlp) with respect to `T`.
+    unfoldable pub rlp : MorphismProperty (𝒞 ˢᵗ)
+    rlp _ _ f = ∀₃ᵖ λ (X Y : C) (g : X ⟶⟨ 𝒞 ⟩ Y). T X Y g →ᵖ HasLiftingPropertyᵖ g f
 
-  pub mod IsSmall where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes {μ} : Enc (IsSmall {ℓ, κ, μ} W)
-      encodes = by_prf λ x _ _. x
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub llp_of_IsIso :
+        (T : MorphismProperty (𝒞 ˢᵗ)) {A B : C} (i : A ⟶⟨ 𝒞 ⟩ B) ⦃isoi : IsIso i⦄ → El (llp T A B i)
+    unfolding llp
+    llp_of_IsIso T i = in_all₄ λ X Y g _. enc (HasLiftingProperty.of_left_iso i g)
 
-      instance pub mere {μ} : Mere (IsSmall {ℓ, κ, μ} W)
-      mere = Root.mere λ x _ _. x
+    pub rlp_of_IsIso :
+        (T : MorphismProperty (𝒞 ˢᵗ)) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → El (rlp T X Y f)
+    unfolding rlp
+    rlp_of_IsIso T f = in_all₄ λ A B g _. enc (HasLiftingProperty.of_right_iso f g)
 
-      pub mk {μ} : (small_to_set : Small {ℓ ⊔ κ, μ} (↥ (to_set W))) → IsSmall {ℓ, κ, μ} W
-      mk small_to_set = record { small_to_set = small_to_set }
+    instance pub llp_is_stable_under_retracts :
+        (T : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderRetracts (llp T)
+    unfolding llp
+    llp_is_stable_under_retracts T = IsStableUnderRetracts.mk λ X Y Z W f g r hg.
+        in_all₄ λ X' Y' p t.
+          enc (RetractArrow.left_lifting_property r p ⦃lpfg = dec (hg ⬝ X' ⬝ Y' ⬝ p ⬝ t)⦄)
 
-  from IsSmall use encodes as IsSmall-encodes, mere as IsSmall-mere
+    instance pub rlp_is_stable_under_retracts :
+        (T : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderRetracts (rlp T)
+    unfolding rlp
+    rlp_is_stable_under_retracts T = IsStableUnderRetracts.mk λ X Y Z W f g h hg.
+        in_all₄ λ A B k hk.
+          enc (RetractArrow.right_lifting_property h k ⦃lpgf = dec (hg ⬝ A ⬝ B ⬝ k ⬝ hk)⦄)
 
-  instance pub IsSmall-small_to_set {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)} ⦃i : IsSmall {ℓ, κ, μ} W⦄
-      → Small {ℓ ⊔ κ, μ} (↥ (to_set W))
-  IsSmall-small_to_set ⦃i⦄ = i.small_to_set
+    instance pub llp_is_stable_under_cobase_change :
+        (T : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderCobaseChange (llp T)
+    unfolding llp
+    llp_is_stable_under_cobase_change T = IsStableUnderCobaseChange.mk λ A A' B B' f g f' g' h hf.
+        in_all₄
+          λ X Y p t. enc (IsPushout.has_lifting_property h p ⦃lpfg' = dec (hf ⬝ X ⬝ Y ⬝ p ⬝ t)⦄)
 
-  instance pub is_small_of_homs {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃smallι : Small {μ, ν} ι⦄ {A B : ι → C} (f : (i : ι) → A i ⟶⟨ 𝒞 ⟩ B i)
-      → IsSmall {ℓ, κ, ν} (of_homs f)
-  unfolding to_set Set ◌∈ᵖ◌
-  is_small_of_homs {ι} f =
-      let φ : ι → ↥ to_set (of_homs f) = λ i. (Arrow.mk (f i), of_homs-mk i) in
-      IsSmall.mk (
-        Small.of_Surjective {f = φ} (
-          Surjective.fold λ b.
-            obtain ((of_homs_iff f (Arrow.hom b.0)).0 b.1)
-              λ i hi. ∣ (i, Subtype.ext (sym hi ∙ Arrow.mk-eq b.0)) ∣₁))
+    instance pub rlp_is_stable_under_base_change :
+        (T : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderBaseChange (rlp T)
+    unfolding rlp
+    rlp_is_stable_under_base_change T = IsStableUnderBaseChange.mk λ X Y Y' S f g f' g' h hg.
+        in_all₄
+          λ A B k hk. enc (IsPullback.has_lifting_property h k ⦃lpf'g = dec (hg ⬝ A ⬝ B ⬝ k ⬝ hk)⦄)
 
-  pub mod IsSmall where
-    pub iff_eq-of_homs {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
-        → IsSmall {ℓ, κ, μ} W
-          ↔ ∃₄ λ (ι : U {μ}) (A B : ι.carrier → C) (f : (i : ι.carrier) → A i ⟶⟨ 𝒞 ⟩ B i).
-            W ≡ of_homs f
-    unfolding to_set Set ◌∈ᵖ◌
-    iff_eq-of_homs W =
-        (λ a.
-            let M = ↥ to_set W in
-            let e = equiv_shrink M ⦃smallα = a.small_to_set⦄ in
-            let t = Equiv.symm e in
-            let S = Shrink M ⦃smallα = a.small_to_set⦄ in
-            let g = λ (i : S). Arrow.hom (⟦ t ⟧ i).0 in
-            ∣ (⟨ S ⟩,
-              witness₃ (λ (i : S). Arrow.left (⟦ t ⟧ i).0) (λ (i : S). Arrow.right (⟦ t ⟧ i).0) g
-                (ext W (of_homs g) λ _ _ f.
-                  (λ hf. (of_homs_iff g f).1 (
-                      ∣ (⟦ e ⟧ (Arrow.mk f, hf),
-                        sym (
-                          Arrow.mk-eq _
-                          ∙ ap (λ (z : M). z.0) (Equiv.symm_apply_apply e (Arrow.mk f, hf)))) ∣₁),
-                    λ q. obtain ((of_homs_iff g f).0 q) λ i hi.
-                      subst (λ z. z ∈ to_set W) (sym (hi ∙ Arrow.mk-eq _)) (⟦ t ⟧ i).1))) ∣₁,
-          λ a. obtain a λ w.
-            let instance cw = w.coded in
-            λ h. obtain₃ h λ _ _ w h. subst⁻¹ IsSmall h (is_small_of_homs w))
+    instance pub llp_is_multiplicative : (T : MorphismProperty (𝒞 ˢᵗ)) → IsMultiplicative (llp T)
+    unfolding llp
+    llp_is_multiplicative T =
+        IsMultiplicative.mk
+          ⦃to_contains_identities = ContainsIdentities.mk (dec
+              (in_all₅ λ X A B p _. enc (HasLiftingProperty.of_left_iso (𝟙⟨ 𝒞 ⟩ X) p)))⦄
+          ⦃to_is_stable_under_composition = IsStableUnderComposition.mk (dec (
+              in_all₅ λ X Y Z f g. in_all₂ λ hi hj. in_all₄ λ A B p hp. enc (
+                HasLiftingProperty.of_comp_left f g p ⦃lpip = dec (hi ⬝ A ⬝ B ⬝ p ⬝ hp)⦄
+                  ⦃lpi'p = dec (hj ⬝ A ⬝ B ⬝ p ⬝ hp)⦄)))⦄
 
-  abbrev pub is_small_i_sup-cases_sigma {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} (W : α → MorphismProperty (𝒞 ˢᵗ))
-      (motive : Sigma (λ (i : α). ↥ (to_set (W i))) → Type ν)
-      (x : Sigma λ (i : α). ↥ (to_set (W i)))
-      (h₁ : (i : α) (f : ↥ (to_set (W i))) → motive (Sigma.mk i f))
-      → motive x
-  is_small_i_sup-cases_sigma W motive x h₁ = h₁ x.fst x.snd
+    instance pub rlp_is_multiplicative : (T : MorphismProperty (𝒞 ˢᵗ)) → IsMultiplicative (rlp T)
+    unfolding rlp
+    rlp_is_multiplicative T =
+        IsMultiplicative.mk
+          ⦃to_contains_identities = ContainsIdentities.mk (dec
+              (in_all₅ λ X A B p _. enc (HasLiftingProperty.of_right_iso (𝟙⟨ 𝒞 ⟩ X) p)))⦄
+          ⦃to_is_stable_under_composition = IsStableUnderComposition.mk (dec (
+              in_all₅ λ X Y Z f g. in_all₂ λ hi hj. in_all₄ λ A B p hp. enc (
+                HasLiftingProperty.of_comp_right g f p ⦃lpip = dec (hj ⬝ A ⬝ B ⬝ p ⬝ hp)⦄
+                  ⦃lpip' = dec (hi ⬝ A ⬝ B ⬝ p ⬝ hp)⦄)))⦄
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ}
-      ⦃cα : Coded α⦄ where
-    instance pub is_small_i_sup {ν} :
-        (W : α → MorphismProperty (𝒞 ˢᵗ)) ⦃smallα : Small {μ, ν} α⦄
-        ⦃smallW : (a : α) → IsSmall {ℓ, κ, ν} (W a)⦄
-        → IsSmall {ℓ, κ, ν} (⨆ W)
-    is_small_i_sup W = IsSmall.mk (
-        rw to_set-i_sup (
-          Small.of_Surjective
-            {f = λ x.
-              is_small_i_sup-cases_sigma W (λ _. ↥ ⋃ λ (i : α). to_set (W i)) x
-                λ i f. (f.0, Set.mem-i_union.1 (∣ (i, f.1) ∣₁))}
-            (Surjective.fold λ (f, hf).
-              obtain (simp Set.mem-i_union at hf) λ i hf. ∣ (Sigma.mk i (f, hf), refl) ∣₁)))
+    instance pub llp_is_stable_under_coproducts_of_shape {μ} :
+        (T : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄
+        → IsStableUnderCoproductsOfShape (llp T) J
+    unfolding llp
+    llp_is_stable_under_coproducts_of_shape T J =
+        IsStableUnderCoproductsOfShape.mk _ J λ A B i j f hf. in_all₄ λ X Y p hp. enc (
+          has_lifting_property_sigma_map ⦃copA = i⦄ ⦃copB = j⦄ f p
+            ⦃lpfp = λ k. dec (hf k ⬝ X ⬝ Y ⬝ p ⬝ hp)⦄)
 
-    instance pub is_small_i_sup_of_small {ν} :
-        ⦃smallα : Small {μ, ν} α⦄ (W : α → MorphismProperty (𝒞 ˢᵗ))
-        ⦃smallW : (i : α) → IsSmall {ℓ, κ, ν} (W i)⦄
-        → IsSmall {ℓ, κ, ν} (⨆ W)
-    is_small_i_sup_of_small W ⦃smallW⦄ =
-        let c = λ (i : α). enc ((IsSmall.iff_eq-of_homs (W i)).0 (smallW i)) in
-        let d1 = λ (i : α). Classical.indefinite_description _ (c i) in
-        let instance cD = λ (a : α). (d1 a).0.coded in
-        let d2 = λ (i : α). Classical.indefinite_description _ (d1 i).1 in
-        let d3 = λ (i : α). Classical.indefinite_description _ (d2 i).1 in
-        let d4 = λ (i : α). Classical.indefinite_description _ (d3 i).1 in
-        subst⁻¹ IsSmall (ap i_sup (fun_ext λ i. out_eq (d4 i).1) ∙ i_sup-of_homs λ i. (d4 i).0)
-          (is_small_of_homs _)
+    instance pub is_stable_under_coproducts_llp {μ} :
+        (T : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderCoproducts {ℓ, κ, μ} (llp T)
+    is_stable_under_coproducts_llp T =
+        IsStableUnderCoproducts.mk λ J. llp_is_stable_under_coproducts_of_shape T J.carrier ⦃cJ = _⦄
 
-pub from MorphismProperty.IsSmall use
-    encodes as MorphismProperty-IsSmall-encodes, mere as MorphismProperty-IsSmall-mere
+    instance pub rlp_is_stable_under_products_of_shape {μ} :
+        (T : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄
+        → IsStableUnderProductsOfShape (rlp T) J
+    unfolding rlp
+    rlp_is_stable_under_products_of_shape T J =
+        IsStableUnderProductsOfShape.mk (rlp T) J λ X₁ X₂ i j f hf. in_all₄ λ A B p hp. enc (
+          has_lifting_property_map ⦃proA = i⦄ ⦃proB = j⦄ f p
+            ⦃lppf = λ k. dec (hf k ⬝ A ⬝ B ⬝ p ⬝ hp)⦄)
+
+    pub le-llp_iff_le-rlp : (T T' : MorphismProperty (𝒞 ˢᵗ)) → T ≤ llp T' ↔ T' ≤ rlp T
+    unfolding llp rlp ◌≤ᵖ◌
+    le-llp_iff_le-rlp T T' =
+        (λ h.
+            in_all₃ λ A B p.
+              in_all λ hp. in_all₃ λ X Y i. in_all λ hi. h ⬝ X ⬝ Y ⬝ i ⬝ hi ⬝ A ⬝ B ⬝ p ⬝ hp,
+          λ h.
+            in_all₃ λ A B i.
+              in_all λ hi. in_all₃ λ X Y p. in_all λ hp. h ⬝ X ⬝ Y ⬝ p ⬝ hp ⬝ A ⬝ B ⬝ i ⬝ hi)
+
+    pub gc-llp-rlp :
+        GaloisConnection
+          (OrderDual.to_dual· {α = MorphismProperty (𝒞 ˢᵗ)} ∘ llp)
+          (rlp ∘ OrderDual.of_dual·)
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
+    gc-llp-rlp = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ x x'. le-llp_iff_le-rlp x' x
+
+    pub le-llp-rlp : (T : MorphismProperty (𝒞 ˢᵗ)) → T ≤ llp (rlp T)
+    le-llp-rlp T = (le-llp_iff_le-rlp T (rlp T)).1 (le_refl (rlp T))
+
+    pub rlp-llp-rlp : (T : MorphismProperty (𝒞 ˢᵗ)) → rlp (llp (rlp T)) ≡ rlp T
+    unfolding llp rlp
+    rlp-llp-rlp T = fun_ext λ X. fun_ext λ Y. fun_ext λ f.
+        propext (λ h. in_all₄ λ A B g hg. h ⬝ A ⬝ B ⬝ g ⬝ (in_all₄ λ P Q k hk. hk ⬝ A ⬝ B ⬝ g ⬝ hg),
+          λ h. in_all₄ λ A B g hg. hg ⬝ X ⬝ Y ⬝ f ⬝ h)
+
+    pub llp-rlp-llp : (T : MorphismProperty (𝒞 ˢᵗ)) → llp (rlp (llp T)) ≡ llp T
+    unfolding llp rlp
+    llp-rlp-llp T = fun_ext λ X. fun_ext λ Y. fun_ext λ f.
+        propext (λ h. in_all₄ λ A B g hg. h ⬝ A ⬝ B ⬝ g ⬝ (in_all₄ λ P Q k hk. hk ⬝ A ⬝ B ⬝ g ⬝ hg),
+          λ h. in_all₄ λ A B g hg. hg ⬝ X ⬝ Y ⬝ f ⬝ h)
+
+    pub Antitone-rlp : Antitone (rlp ⦃𝒞 = 𝒞⦄)
+    Antitone-rlp =
+        Antitone.fold λ a b h. (le-llp_iff_le-rlp a (rlp b)).0 (le_trans h (le-llp-rlp b))
+
+    pub Antitone-llp : Antitone (llp ⦃𝒞 = 𝒞⦄)
+    unfolding llp ◌≤ᵖ◌
+    Antitone-llp =
+        Antitone.fold
+          λ a b h. in_all₄ λ X Y f hf. in_all₄ λ P Q k hk. hf ⬝ P ⬝ Q ⬝ k ⬝ (h ⬝ P ⬝ Q ⬝ k ⬝ hk)
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ (T : MorphismProperty (𝒞 ˢᵗ)) where
+      pub pushouts-le-llp-rlp : pushouts T ≤ llp (rlp T)
+      unfolding ◌≤ᵖ◌
+      pushouts-le-llp-rlp = dec (
+          in_all₄ λ A B i hi.
+            IsStableUnderCobaseChange.iff_pushouts-le.0 (llp_is_stable_under_cobase_change (rlp T))
+            ⬝ A
+            ⬝ B
+            ⬝ i
+            ⬝ (Monotone.unfold pushouts-Monotone T _ (le-llp-rlp T) ⬝ A ⬝ B ⬝ i ⬝ hi))
+
+      pub rlp-pushouts : rlp (pushouts T) ≡ rlp T
+      rlp-pushouts =
+          le_antisymm (Antitone.unfold Antitone-rlp T (pushouts T) (le-pushouts T))
+            ((le-llp_iff_le-rlp (pushouts T) (rlp T)).0 pushouts-le-llp-rlp)
+
+      pub colimits_of_shape-Discrete-le-llp-rlp {μ} :
+          (J : Type μ) ⦃cJ : Coded J⦄ → colimits_of_shape T ⌜ Discrete J ⌝ₛ ≤ llp (rlp T)
+      colimits_of_shape-Discrete-le-llp-rlp J =
+          le_trans (colimits_of_shape_monotone (le-llp-rlp T) (Discrete J)) colimits_of_shape-le
+
+      pub coproducts-le-llp-rlp {μ} : coproducts {ℓ, κ, μ} T ≤ llp (rlp T)
+      unfolding coproducts
+      coproducts-le-llp-rlp =
+          i_sup-le λ J. colimits_of_shape-Discrete-le-llp-rlp J.carrier ⦃cJ = J.coded⦄
+
+      pub rlp-coproducts {μ} : rlp (coproducts {ℓ, κ, μ} T) ≡ rlp T
+      rlp-coproducts =
+          le_antisymm (Antitone.unfold Antitone-rlp T (coproducts T) (le-coproducts T))
+            ((le-llp_iff_le-rlp (coproducts T) (rlp T)).0 coproducts-le-llp-rlp)
+
+      pub retracts-le-llp-rlp : retracts T ≤ llp (rlp T)
+      retracts-le-llp-rlp =
+          le_trans (Monotone.unfold retracts-Monotone T (llp (rlp T)) (le-llp-rlp T))
+            (retracts-le (llp (rlp T)))
+
+      pub rlp-retracts : rlp (retracts T) ≡ rlp T
+      rlp-retracts =
+          le_antisymm (Antitone.unfold Antitone-rlp T (retracts T) (le-retracts T))
+            ((le-llp_iff_le-rlp (retracts T) (rlp T)).0 retracts-le-llp-rlp)
+
+    mod _ {μ} (ι : Type μ) ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B)
+        (p : X ⟶⟨ 𝒞 ⟩ Y) where
+      pub rlp-of_homs_iff_HasLiftingProperty :
+          El (rlp (of_homs λ (_ : ι). i) X Y p) ↔ HasLiftingProperty i p
+      unfolding rlp
+      rlp-of_homs_iff_HasLiftingProperty =
+          (λ hp. dec (hp ⬝ A ⬝ B ⬝ i ⬝ of_homs-mk (Classical.arbitrary ι)),
+            λ a. in_all₄ λ _ _ _ x.
+              enc (of_homs-cases_on {motive = λ _ _ g _. HasLiftingProperty g p} x λ _. a))
+
+      pub llp-of_homs_iff_HasLiftingProperty :
+          El (llp (of_homs λ (_ : ι). p) A B i) ↔ HasLiftingProperty i p
+      unfolding llp
+      llp-of_homs_iff_HasLiftingProperty =
+          (λ hp. dec (hp ⬝ X ⬝ Y ⬝ p ⬝ of_homs-mk (Classical.arbitrary ι)),
+            λ a. in_all₄ λ _ _ _ x.
+              enc (of_homs-cases_on {motive = λ _ _ g _. HasLiftingProperty i g} x λ _. a))
+
 pub from MorphismProperty use
-    IsSmall-small_to_set as MorphismProperty-IsSmall-small_to_set,
-    is_small_of_homs as MorphismProperty-is_small_of_homs,
-    is_small_i_sup as MorphismProperty-is_small_i_sup,
-    is_small_i_sup_of_small as MorphismProperty-is_small_i_sup_of_small
+    llp_is_stable_under_retracts as MorphismProperty-llp_is_stable_under_retracts,
+    rlp_is_stable_under_retracts as MorphismProperty-rlp_is_stable_under_retracts,
+    llp_is_stable_under_cobase_change as MorphismProperty-llp_is_stable_under_cobase_change,
+    rlp_is_stable_under_base_change as MorphismProperty-rlp_is_stable_under_base_change,
+    llp_is_multiplicative as MorphismProperty-llp_is_multiplicative,
+    rlp_is_multiplicative as MorphismProperty-rlp_is_multiplicative,
+    llp_is_stable_under_coproducts_of_shape as MorphismProperty-llp_is_stable_under_coproducts_of_shape,
+    is_stable_under_coproducts_llp as MorphismProperty-is_stable_under_coproducts_llp,
+    rlp_is_stable_under_products_of_shape as MorphismProperty-rlp_is_stable_under_products_of_shape
+
+pub mod Functor where
+  pub HasLiftingProperty-iff_of_IsEquivalence {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) ⦃equG : IsEquivalence G⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B)
+      (p : X ⟶⟨ 𝒞 ⟩ Y)
+      → HasLiftingProperty (G $₁ i) (G $₁ p) ↔ HasLiftingProperty i p
+  HasLiftingProperty-iff_of_IsEquivalence G {X} {Y} i p =
+      let e = as_equivalence G in
+      let s = Iso.symm e.unit_iso in
+      Iff.trans (Adjunction.HasLiftingProperty-iff (Equivalence.to_adjunction e) _ _) (
+        simp (← MorphismProperty.rlp-of_homs_iff_HasLiftingProperty Unit') (
+          MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.rlp (MorphismProperty.of_homs λ _. i))
+            (Arrow.iso_mk (Iso.app s X) (Iso.app s Y)
+              (in_eq (sym (NatTrans.naturality (⇓ e.unit_iso.inv) p))))))
+
+-- ── rulesets
+pub ruleset simps = (MorphismProperty.llp-rlp-llp, MorphismProperty.rlp-pushouts,
+    MorphismProperty.rlp-retracts, MorphismProperty.rlp-llp-rlp, MorphismProperty.rlp-coproducts)

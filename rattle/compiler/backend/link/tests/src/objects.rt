@@ -1,42 +1,64 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An object's round trip is proved. That damage is noticed is only tested.
+//! Small objects to link.
 
-use crate::programs::{declare, define, returns};
-use object::{Batch, Object};
+use base::{ItemId, Name};
+use link::Error;
+use object::{
+    Code, Contents, Data, Declaration, Definition, Field, Object, Pointer, Relocation, Rope,
+    Runtime, Symbol,
+};
 use pool::Pool;
 
-fn chunks(pool: &Pool) -> Vec<Vec<u8>> {
-    let batches = vec![
-        Batch::new(vec![define("a", returns())]),
-        Batch::new(vec![define("b", returns())]),
-    ];
-    let object = Object::from_batches(batches, vec![declare("c")]);
-    object.to_chunks(pool).expect("it is small")
-}
-
-#[test]
-fn a_damaged_or_short_object_is_refused() {
-    let pool = Pool::new(1);
-    let file: Vec<u8> = chunks(&pool).concat();
-    assert!(Object::from_bytes(&file, &pool).is_some());
-
-    for index in 0..file.len() {
-        let mut damaged = file.clone();
-        damaged[index] ^= 1;
-        assert!(Object::from_bytes(&damaged, &pool).is_none());
-        assert!(Object::from_bytes(&file[..index], &pool).is_none());
+pub fn symbol(name: &str) -> Symbol {
+    if name.starts_with("local") {
+        Symbol::ThreadLocal(ItemId::root(name))
+    } else {
+        Symbol::Static(ItemId::root(name))
     }
 }
 
-#[test]
-fn swapped_blocks_are_refused() {
-    let pool = Pool::new(1);
-    let mut parts = chunks(&pool);
-    assert!(parts.len() == 4);
-    parts.swap(0, 1);
+pub fn declare(name: &str) -> Declaration {
+    Declaration::new(symbol(name), Name::new(name), b"current".to_vec())
+}
 
-    let file: Vec<u8> = parts.concat();
-    assert!(Object::from_bytes(&file, &pool).is_none());
+pub fn define(name: &str, contents: Contents) -> Definition {
+    Definition::new(declare(name), contents)
+}
+
+pub fn returns() -> Contents {
+    Contents::Code(Code::new(vec![0xc3], Vec::new()))
+}
+
+pub fn jumps_to(target: Symbol) -> Contents {
+    Contents::Code(Code::new(
+        vec![0xe9, 0, 0, 0, 0],
+        vec![Relocation::new(1, Field::Near, target)],
+    ))
+}
+
+/// A constant that points five bytes into `target`.
+pub fn points_into(target: Symbol) -> Contents {
+    Contents::Constant(Data::new(vec![0; 8], vec![Pointer::new(0, target, 5)], 8))
+}
+
+pub fn object_of(definitions: Vec<Definition>) -> Object {
+    Object::new(definitions, Vec::new())
+}
+
+/// Links the objects, and after them one that defines the start.
+pub fn link_on(threads: usize, objects: Vec<Object>) -> Result<Vec<u8>, Error> {
+    Ok(link_sparse(threads, objects)?.to_vec())
+}
+
+pub fn link_sparse(threads: usize, mut objects: Vec<Object>) -> Result<Rope, Error> {
+    let start = Declaration::new(
+        Symbol::Runtime(Runtime::Start),
+        Name::new("_start"),
+        Vec::new(),
+    );
+    objects.push(object_of(vec![Definition::new(start, returns())]));
+
+    link::link(&objects, &Pool::new(threads))
 }

@@ -1,429 +1,404 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The parts that splitting makes are well formed.
+-- How the steps of propagation follow each other.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as MirTy
-from Rattle.mir_optimizer.specs.Lemmas.Layouts use laid_at, laid_both, laid_if_each
-from Rattle.mir_optimizer.specs.Lemmas.Lists use mapped_at
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Separating use
-    in_prefix, just_added, own_prefix, prefix_twice
-from Rattle.mir_optimizer.specs.Lemmas.Promote.Checking use as_field, same_definition
-from Rattle.mir_optimizer.specs.Locals.Splitting use
-    AreFields, Each, Fewer, HaveLayouts, IsPlanned, IsRow, Planned, added_by, all_numbered,
-    flattened, numbered, part_from, part_if, part_in, parts_in, splitting_by
-from Rattle.mir_optimizer.specs.Promote.Plans use HasLayout
-from Rattle.mir_optimizer.specs.Propagating.Separating use IsPrefix
-from Rattle.mir_optimizer.specs.Terms use AreLaidOut, HasOutline
-from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPart use Part as Pieces
-from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPlan use Plan
-from RattleDenotation.Context use Context, concrete, type_layout
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use bind, is_some, repeat, traverse
-from RattleLanguage.Proofs.Options use bind_found, index_in_bounds, only_if_found
-from RattleLanguage.Syntax use Local, Ty, TypeDefinition
-from RattleLanguage.Types use Concrete, array_of, from_args, instance_of, instantiate, variants_of
-from RattleLists.Elements use passes_at
-from RattleMirOptimizer.Operands use EachBy, both_empty, both_next
-from RattleMirOptimizer.Proofs.Lists use found_in_snoc
-from RattleMirOptimizer.Proofs.Locals.Aggregates use each_backward, each_of_traverse
-from RattleMirOptimizer.Proofs.Locals.Numbers use is_some-only_if
-from RattleMirOptimizer.Split use
-    HasType, IsWellFormed, Part, Slot, Splitting, field_slot, has_parts, local_in, tag_slot
-from RattlePlans.Proofs.Growing use field_is_laid
-from RattlePlans.Proofs.Trees use as_many
-from native.Bool use ltb
-from native.List use get_elem?, get_elem? as slice_get, get_or, length, length-append, length-map
-from std.Bool use cond, true, ◌&&◌
-from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use
-    Option, Option as Maybe, none, none as None, none-ne-some, some, some as Some, some-injective
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, ◌<◌
+from Rattle.mir.specs.Bodies use Body as Packed, body_of
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use all_then
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Taming use tame_arm_added
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use typed_arm_added
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use
+    next_text, takes_arm, writes_both, writes_inside, writes_nothing
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Branches use adds_arm, next_arm_lem, with_arm
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Exits use inside_of_steps
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Foreseeing use adds_later, adds_nothing
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Holding use still_within
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Propagation use
+    no_steps, steps_by, steps_in_turns, steps_twice
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Readiness use joined_if, keeps_later, lists_dropped
+from Rattle.mir_optimizer.specs.Propagating.Facts use History
+from Rattle.mir_optimizer.specs.Propagating.Knowledge use seen
+from Rattle.mir_optimizer.specs.Propagating.Propagation use
+    Inside, IsReady, KeepsScope, NotesOf, Steps, arms_left
+from Rattle.mir_optimizer.specs.Steps.Propagating use
+    Did, Ends, Finishes, HasArms, InArm, Joins, Ready, Run, at, in_target, state_at, steps,
+    with_rest
+from Rattle.mir_optimizer.specs.Terms use KeepsItems, Known
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use
+    FactsIn, Holding, IfFactsIn, IsClosed
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use StaysTyped
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame, StaysTame
+from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote, first_arm, other_arms
+from Rattle.mir_optimizer.specs.Traversal.Writing use text, texts
+from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateBodiesArms use Arms
+from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateBodiesClosing use Closing
+from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event
+from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateJoin use Join
+from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagatePropagator use Propagator
+from Rattle.mir_optimizer.types use
+    passes-propagate-bodies-Outside as Outside, walk-Branch as Branch, writer-Writer as Writer
+from Rattle.stack.specs.Machine use Goes
+from Rattle.stack.types use step-Step as Step
+from RattleDenotation.Coroutine use append
+from RattleLanguage.Syntax use Body, Local, Statement, block, loop, skip, ◌⨾◌
+from RattleLemmas.Options use IfSome
+from RattleLists.Ends use length_next
+from RattleMirOptimizer.Propagate use cut_short, of_last_turn
+from native.List use drop, length
+from std.Bool use Bool, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option as Maybe, none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub each_with : {A : Type 0} (P : ℕ → A → Type 0) (items more : List A) (index : ℕ) (last : A)
-    → more ≡ items ++ [ last ]
-    → length items ≡ index
-    → Each P items
-    → P index last
-    → Each P more
-each_with P items _ _ last same is_last each holds other item found =
-    elim (found_in_snoc items other last item (ap (λ it. get_elem? it other) (sym same) ∙ found)) [
-      | inl h ↦ each other item h
-      | inr h ↦ subst₂ P (sym is_last ∙ h.0) h.1 holds
-    ]
+pub items_later : (a b c : Known) → KeepsItems a b → KeepsItems b c → KeepsItems a c
+items_later _ _ _ first second = (second.0 ∙ first.0, omega only (first.1, second.1))
 
-each_length : {A B : Type 0} {R : A → B → Type 0} {left : List A} {right : List B}
-    → EachBy R left right
-    → length left ≡ length right
-each_length both_empty = refl
-each_length (both_next _ rest) = ap suc (each_length rest)
-
-each_by_index : {A B : Type 0} {R : A → B → Type 0} (left : List A) (right : List B)
-    → length left ≡ length right
-    → ((index : ℕ) (a : A) (b : B)
-        → get_elem? left index ≡ some a
-        → get_elem? right index ≡ some b
-        → R a b)
-    → EachBy R left right
-each_by_index [] [] _ _ = both_empty
-each_by_index (a ∷ left) (b ∷ right) same each =
-    both_next (each 0 a b refl refl)
-      (each_by_index left right (omega only same) λ index. each (suc index))
-each_by_index _ _ same _ = absurd (omega only same)
-
-abbrev IsType : Context → MirTy → Concrete → Type 0
-IsType c ty own = concrete c (ty_of ty) ≡ some own
-
-record Outlined (c : Context) (ty : MirTy) (it : TypeDefinition) : Type 0 where
-  whole : Concrete
-  is_type : IsType c ty whole
-  is_aggregate : has_parts whole ≡ true
-  rows : (variants : List (List Concrete))
-      → variants_of c.declarations whole ≡ some variants
-      → EachBy
-          (λ (written : List Ty) (own : List Concrete). length written ≡ length own)
-          it.variants variants
-
-outlined : (c : Context) (ty : MirTy) (it : TypeDefinition) → HasOutline c ty it → Outlined c ty it
-outlined _ _ _ (inr (count, (element, is), is_struct)) = record {
-  whole = array_of element count;
-  is_type = is;
-  is_aggregate = refl;
-  rows = λ variants found.
-      rw (is_struct, ← some-injective [ repeat count element ] variants found)
-        (both_next (as_many count _ element) both_empty);
+pub did_nothing : (now : Run) → Ready now.self now.terms skip → Did now skip now true
+did_nothing now it = record {
+  learns = (skip, writes_nothing (text now.out), no_steps _);
+  items = (refl, omega only);
+  scope = (record { is_ready = it.ready; same_room = refl }, λ own. own);
+  tame = λ own. own;
+  notes = λ targets _. adds_nothing targets _;
+  typed = λ count more. ((it.typed count more).0, λ own. own);
 }
-outlined c _ it (inl (id, arguments, is, defined)) = record {
-  whole = instance_of id arguments;
-  is_type = is;
-  is_aggregate = refl;
-  rows = λ variants found.
-      let (_, _, has_variants) =
-        bind_found (instantiate c.declarations it.generics (from_args arguments)) _
-          (rw defined at found) in
-      lengths (each_of_traverse _ it.variants variants has_variants);
-}
-  where
-    lengths : {f : Ty → Option Concrete} {written : List (List Ty)} {own : List (List Concrete)}
-        → EachBy (λ a b. traverse f a ≡ some b) written own
-        → EachBy (λ a b. length a ≡ length b) written own
-    lengths both_empty = both_empty
-    lengths (both_next {a} {b} first rest) =
-        both_next (each_length (each_of_traverse _ a b first)) (lengths rest)
 
-field_types_lem :
-    (c : Context) (ty : MirTy) (rows : List (List MirTy)) (it : AreFields c ty rows)
-    (outline : Outlined c ty it.0) (variants : List (List Concrete))
-    → variants_of c.declarations outline.whole ≡ some variants
-    → EachBy (EachBy (IsType c)) rows variants
-field_types_lem c ty rows (first, defined, count, _, each) outline variants found =
-    let pairs = outline.rows variants found in
-    each_by_index rows variants (count ∙ each_length pairs) λ variant row types has_row has_types.
-      let (other, is_other, written, has_written, width_is, fields) = each variant row has_row in
-      let (own, has_own, as_long) = each_backward pairs variant types has_types in
-      each_by_index row types
-        (width_is
-          ∙ ap length (
-              some-injective written own (
-                sym has_written
-                ∙ ap (λ (it : TypeDefinition). get_elem? it.variants variant)
-                    (same_definition c ty other first is_other defined)
-                ∙ has_own))
-          ∙ as_long)
-        λ index a b has_a has_b. fields index a has_a outline.whole b outline.is_type (
-          ap
-            (λ (all : Option (List (List Concrete))).
-              bind all λ list. bind (get_elem? list variant) λ inner. get_elem? inner index)
-            found
-          ∙ ap (λ (inner : Option (List Concrete)). bind inner λ list. get_elem? list index)
-              has_types
-          ∙ has_b)
-
-numbered_at : (y : Local) (row : List MirTy) (first index : ℕ)
-    → get_elem? (numbered first row) index ≡ some y
-    → (y ≡ first + index) × (index < length row)
-numbered_at y [] _ _ found = absurd (none-ne-some y found)
-numbered_at y (_ ∷ _) first zero found = (omega only (some-injective first y found), omega)
-numbered_at y (_ ∷ rest) first (suc index) found =
-    let it = numbered_at y rest (suc first) index found in (omega only it.0, omega only it.1)
-
-all_numbered-length :
-    (rows : List (List MirTy)) (first : ℕ) → length (all_numbered first rows) ≡ length rows
-all_numbered-length [] _ = refl
-all_numbered-length (row ∷ rest) first = ap suc (all_numbered-length rest (first + length row))
-
-abbrev IsFieldAt : List (List MirTy) → (first variant index : ℕ) → Local → Type 0
-IsFieldAt rows first variant index y =
-    bind (get_elem? (all_numbered first rows) variant) (λ locals. get_elem? locals index) ≡ some y
-
-field_bounds : (y index : ℕ) (rows : List (List MirTy)) (first variant : ℕ)
-    → IsFieldAt rows first variant index y
-    → (first ≤ y) × (y < first + length (flattened rows))
-field_bounds y _ [] _ _ found = absurd (none-ne-some y found)
-field_bounds y index (row ∷ rest) first zero found =
-    let it = numbered_at y row first index found in
-    (omega only it.0, omega only (it.0, it.1, length-append row (flattened rest)))
-field_bounds y index (row ∷ rest) first (suc variant) found =
-    let it = field_bounds y index rest (first + length row) variant found in
-    (omega only it.0, omega only (it.1, length-append row (flattened rest)))
-
-fields_are_apart : (y index other : ℕ) (rows : List (List MirTy)) (first a b : ℕ)
-    → IsFieldAt rows first a index y
-    → IsFieldAt rows first b other y
-    → (a ≡ b) × (index ≡ other)
-fields_are_apart y _ _ [] _ _ _ found _ = absurd (none-ne-some y found)
-fields_are_apart y index other (row ∷ _) first zero zero p q =
-    (refl, omega only ((numbered_at y row first index p).0, (numbered_at y row first other q).0))
-fields_are_apart y index other (row ∷ rest) first zero (suc b) p q =
-    let it = numbered_at y row first index p in
-    absurd (omega only (it.0, it.1, (field_bounds y other rest (first + length row) b q).0))
-fields_are_apart y index other (row ∷ rest) first (suc a) zero p q =
-    let it = numbered_at y row first other q in
-    absurd (omega only (it.0, it.1, (field_bounds y index rest (first + length row) a p).0))
-fields_are_apart y index other (row ∷ rest) first (suc a) (suc b) p q =
-    let it = fields_are_apart y index other rest (first + length row) a b p q in (ap suc it.0, it.1)
-
-mod _ (ty : MirTy) (first : Local) (rows : List (List MirTy)) (y : Local) where
-  slot_bounds : (slot : Slot)
-      → local_in (part_from ty first rows) slot ≡ some y
-      → (first ≤ y) × (y < first + length (added_by rows))
-  slot_bounds tag_slot found =
-      let same = (only_if_found (ltb 1 (length rows)) first found).1 in
-      (omega only same, omega only same)
-  slot_bounds (field_slot variant index) found =
-      let it = field_bounds y index rows (suc first) variant found in
-      (omega only it.0, omega only it.1)
-
-  slots_are_apart : (a b : Slot)
-      → local_in (part_from ty first rows) a ≡ some y
-      → local_in (part_from ty first rows) b ≡ some y
-      → a ≡ b
-  slots_are_apart tag_slot tag_slot _ _ = refl
-  slots_are_apart tag_slot (field_slot variant index) p q = absurd (
-      omega only ((only_if_found (ltb 1 (length rows)) first p).1,
-        (field_bounds y index rows (suc first) variant q).0))
-  slots_are_apart (field_slot variant index) tag_slot p q = absurd (
-      omega only ((only_if_found (ltb 1 (length rows)) first q).1,
-        (field_bounds y index rows (suc first) variant p).0))
-  slots_are_apart (field_slot a index) (field_slot b other) p q =
-      let it = fields_are_apart y index other rows (suc first) a b p q in ap₂ field_slot it.0 it.1
-
--- The locals from `first` on have these types.
-abbrev Lies : List Ty → (first : Local) → List MirTy → Type 0
-Lies _ _ [] = ⊤
-Lies types first (ty ∷ rest) =
-    (get_elem? types first ≡ some (ty_of ty)) × Lies types (suc first) rest
-
-lies_added : (last added old : List MirTy) (first : ℕ)
-    → length old ≡ first
-    → IsPrefix (old ++ added) last
-    → Lies (map ty_of last) first added
-lies_added _ [] _ _ _ _ = tt
-lies_added last (ty ∷ rest) old first is_first prefix =
-    let later = subst (λ it. IsPrefix it last) (sym (append_assoc old [ ty ] rest)) prefix in
-    (ap (get_elem? (map ty_of last)) (sym is_first)
-        ∙ in_prefix (prefix_twice {a = old ++ [ ty ]} (record { more = rest; joined = refl }) later)
-            (length old) (ty_of ty) (just_added ty old),
-      lies_added last rest (old ++ [ ty ]) (suc first)
-        (omega only (is_first, length-append old [ ty ])) later)
-
-row_lies : (s : Splitting) (rest : List MirTy) {row : List MirTy} {types : List Concrete}
-    → EachBy (IsType s.context) row types
-    → (first next : ℕ) → first + length row ≡ next
-    → Lies s.new_types first (row ++ rest)
-    → EachBy (HasType s) (numbered first row) types × Lies s.new_types next rest
-row_lies s rest both_empty first next is_next lies = (both_empty,
-    subst (λ it. Lies s.new_types it rest) (let same : first ≡ next = omega only is_next in same)
-      lies)
-row_lies s rest (both_next {a} means others) first next is_next lies =
-    let it = row_lies s rest others (suc first) next (omega only is_next) lies.1 in
-    (both_next (record { written = ty_of a; is_written = lies.0; means = means }) it.0, it.1)
-
-rows_lie : (s : Splitting) {rows : List (List MirTy)} {variants : List (List Concrete)}
-    → EachBy (EachBy (IsType s.context)) rows variants
-    → (first : ℕ) → Lies s.new_types first (flattened rows)
-    → EachBy (EachBy (HasType s)) (all_numbered first rows) variants
-rows_lie _ both_empty _ _ = both_empty
-rows_lie s (both_next {a = row} {old = rest} types others) first lies =
-    let it = row_lies s (flattened rest) types first (first + length row) refl lies in
-    both_next it.0 (rows_lie s others (first + length row) it.1)
-
-pub prefix_length :
-    {old new : List MirTy} (it : IsPrefix old new) → length new ≡ length old + length it.more
-prefix_length {old} it = ap length it.joined ∙ length-append old it.more
-
-or_found : {A : Type 0} (items : List A) (index : ℕ) (other item : A)
-    → get_elem? items index ≡ some item
-    → get_or items index other ≡ item
-or_found [] _ _ item found = absurd (none-ne-some item found)
-or_found (first ∷ _) zero _ item found = some-injective first item found
-or_found (_ ∷ rest) (suc index) other item found = or_found rest index other item found
-
-mod _ (c : Context) (ty : MirTy) (laid : HasLayout c ty) where
-  row_is_laid : (variant : ℕ) (row : List MirTy) → IsRow c ty variant row → AreLaidOut c row
-  row_is_laid variant row (it, defined, own, has_own, width, each) =
-      laid_if_each c row λ index field found.
-        field_is_laid c (ty_of ty) (ty_of field) it variant index laid defined
-          (omega only (width, index_in_bounds row index field found,
-            ap length (or_found it.variants variant [] own has_own)))
-          (as_field c ty variant index field (each index field found))
-
-rows_are_laid : (c : Context) (rows : List (List MirTy))
-    → Each (λ _. AreLaidOut c) rows
-    → AreLaidOut c (flattened rows)
-rows_are_laid _ [] _ = refl
-rows_are_laid c (row ∷ rest) each =
-    laid_both c row (flattened rest) (each 0 row refl)
-      (rows_are_laid c rest λ index. each (suc index))
-
-with_last_part : (last : Maybe Pieces) (part : Part) (parts : List (Maybe Pieces)) (x : Local)
-    → parts_in (parts ++ [ last ]) x ≡ some part
-    → (parts_in parts x ≡ some part) ⊎ ((length parts ≡ x) × (part_if (Some last) ≡ some part))
-with_last_part _ _ [] zero found = inr (refl, found)
-with_last_part _ part [] (suc _) found = absurd (none-ne-some part found)
-with_last_part _ _ (_ ∷ _) zero found = inl found
-with_last_part last part (_ ∷ rest) (suc x) found = elim (with_last_part last part rest x found) [
-  | inl h ↦ inl h
-  | inr h ↦ inr (ap suc h.0, h.1)
-]
-
-mod _ {c : Context} {types locals : List MirTy} {parts : List (Maybe Pieces)}
-    (it : Planned c types parts locals) where
-  pub still_planned :
-      {fewer : List (Maybe Pieces)} → Fewer parts fewer → Planned c types fewer locals
-  still_planned earlier = record {
-    prefix = it.prefix;
-    each = λ x part found. it.each x part (earlier x part found);
-    are_apart = λ x x' y part part' slot slot' p q.
-        it.are_apart x x' y part part' slot slot' (earlier x part p) (earlier x' part' q);
-    laid = it.laid;
+mod _ (first : Statement) (rest : Body) (old : Run) where
+  pub ready_for_first :
+      Ready old.self old.terms (first ⨾ rest) → Ready old.self old.terms (first ⨾ skip)
+  ready_for_first it = record {
+    ready = it.ready;
+    names = (it.names.0, it.names.1, tt);
+    tame = (it.tame.0, tt);
+    typed = λ count more. let (held, own) = it.typed count more in (held, (own.0, own.1, tt));
   }
 
-  pub planned_whole : Planned c types (parts ++ [ None ]) locals
-  planned_whole = still_planned λ x part found. elim (with_last_part None part parts x found) [
-    | inl h ↦ h
-    | inr h ↦ absurd (none-ne-some part h.1)
-  ]
-
-  pub planned_part : (ty : MirTy) (rows : List (List MirTy)) (pieces : Pieces)
-      → slice_get types (length parts) ≡ Some ty
-      → AreFields c ty rows
-      → part_in pieces ≡ part_from ty (length locals) rows
-      → Planned c types (parts ++ [ Some pieces ]) (locals ++ added_by rows)
-  planned_part ty rows pieces has_ty fields is_made = record {
-    prefix = prefix_twice it.prefix grows;
-    each = λ x part found. elim (by_cases x part found) [
-      | inl h ↦ λ last others first prefix bound.
-          it.each x part h last others first (prefix_twice grows prefix)
-            (omega only (bound, length-append locals (added_by rows)))
-      | inr h ↦ subst₂ (IsPlanned c types (locals ++ added_by rows)) h.0 h.1 is_planned
-    ];
-    are_apart = λ x x' y part part' slot slot' p q has_y has_y'. elim (by_cases x part p) [
-      | inl a ↦ elim (by_cases x' part' q) [
-        | inl b ↦ it.are_apart x x' y part part' slot slot' a b has_y has_y'
-        | inr b ↦ absurd (not_both x y part slot slot' a has_y (in_made y part' slot' b.1 has_y'))
-      ]
-      | inr a ↦ elim (by_cases x' part' q) [
-        | inl b ↦ absurd (not_both x' y part' slot' slot b has_y' (in_made y part slot a.1 has_y))
-        | inr b ↦ (sym a.0 ∙ b.0,
-            slots_are_apart ty (length locals) rows y slot slot' (in_made y part slot a.1 has_y)
-              (in_made y part' slot' b.1 has_y'))
-      ]
-    ];
-    laid = λ laid.
-        let own = laid_at c types (length parts) ty laid has_ty in
-        laid_both c locals (added_by rows) (it.laid laid) (
-          rows_are_laid c rows
-            λ variant row found. row_is_laid c ty own variant row (fields.4 variant row found));
+  pub ready_for_rest : (now : Run) (goes_on : Bool)
+      → Ready old.self old.terms (first ⨾ rest)
+      → Did old (first ⨾ skip) now goes_on
+      → Ready now.self now.terms rest
+  ready_for_rest now _ it did = record {
+    ready = did.scope.0.is_ready;
+    names = rw did.scope.0.same_room it.names.2;
+    tame = subst (λ depth. IsTame depth rest) (sym did.learns.2.by.follows.depth) it.tame.1;
+    typed = λ count more.
+        ((did.typed count more).0, (it.typed count (still_within did.items more)).1.2);
   }
-    where
-      made : Part
-      made = part_from ty (length locals) rows
 
-      grows : IsPrefix locals (locals ++ added_by rows)
-      grows = record { more = added_by rows; joined = refl }
+  pub did_both :
+      (now : Run) → Did old (first ⨾ skip) now true → Finishes old (first ⨾ rest) now rest
+  did_both now one new _ other = record {
+    learns =
+        let (a, wrote, step) = one.learns in
+        let (b, writes, later) = other.learns in
+        (append a b, writes_both (text old.out) a b wrote writes, steps_twice step later);
+    items = items_later old.terms now.terms new.terms one.items other.items;
+    scope = keeps_later old.out now.out new.out one.scope other.scope;
+    tame = λ own.
+        subst (StaysTame now.out new.out) one.learns.2.by.follows.depth other.tame (one.tame own);
+    notes = λ targets given.
+        adds_later targets (one.notes targets (given.0, given.1, tt)) (other.notes targets given.2);
+    typed = λ count more.
+        let (held, next) = other.typed count more in
+        (held, λ own. next ((one.typed count (still_within other.items more)).1 own));
+  }
 
-      by_cases : (x : Local) (part : Part)
-          → parts_in (parts ++ [ Some pieces ]) x ≡ some part
-          → (parts_in parts x ≡ some part) ⊎ ((length parts ≡ x) × (made ≡ part))
-      by_cases x part found = elim (with_last_part (Some pieces) part parts x found) [
-        | inl h ↦ inl h
-        | inr h ↦ inr (h.0, sym is_made ∙ some-injective _ part h.1)
-      ]
+  pub did_stop : (now : Run) → Did old (first ⨾ skip) now false → Did old (first ⨾ rest) now false
+  did_stop now it = record {
+    learns =
+        let (written, wrote, step) = it.learns in
+        (written, wrote, steps_by _ _ step λ _ _ _ _. cut_short rest);
+    items = it.items;
+    scope = it.scope;
+    tame = it.tame;
+    notes = λ targets given. it.notes targets (given.0, given.1, tt);
+    typed = it.typed;
+  }
 
-      in_made : (y : Local) (part : Part) (slot : Slot)
-          → made ≡ part
-          → local_in part slot ≡ some y
-          → local_in made slot ≡ some y
-      in_made _ _ slot same found = ap (λ own. local_in own slot) same ∙ found
+-- The count of what turns may add matters to nothing here.
+mod _ (old : Run) (self : Propagator) (same : self ≡ record old.self { spare = self.spare }) where
+  pub ready_with_spare :
+      IsReady self → (code : Body) → Ready old.self old.terms code → Ready self old.terms code
+  ready_with_spare ready _ it = record {
+    ready = ready;
+    names = rw same it.names;
+    tame = rw same it.tame;
+    typed = rw same it.typed;
+  }
 
-      not_both : (x y : Local) (part : Part) (slot other : Slot)
-          → parts_in parts x ≡ some part
-          → local_in part slot ≡ some y
-          → local_in made other ≡ some y
-          → ⊥
-      not_both x y part slot other found a b =
+  pub finishes_with_spare : {first : Run} {code rest : Body}
+      → Finishes first code old rest
+      → Finishes first code (at self old.terms old.out) rest
+  finishes_with_spare {rest} finishes new goes_on did =
+      let it = subst (λ s. Did (at s old.terms old.out) rest new goes_on) same did in
+      finishes new goes_on (record {
+        learns = it.learns;
+        items = it.items;
+        scope = (record { is_ready = it.scope.0.is_ready; same_room = it.scope.0.same_room },
+            it.scope.1);
+        tame = it.tame;
+        notes = it.notes;
+        typed = it.typed;
+      })
+
+pub joins_in_order : {old before : Run} {code rest : Body} {first : Statement}
+    → Finishes old code before (first ⨾ rest)
+    → Joins old code before first rest
+joins_in_order {before} {rest} {first} finishes = record {
+  goes_on = λ now did new goes_on later.
+      finishes new goes_on (did_both first rest before now did new goes_on later);
+  stops = λ now did. finishes now false (did_stop first rest before now did);
+}
+
+-- One turn of a loop comes first, as a block.
+mod _ (inner rest : Body) (old : Run) where
+  pub ready_for_turn :
+      Ready old.self old.terms (loop inner ⨾ rest)
+      → Ready old.self old.terms (block inner ⨾ loop inner ⨾ rest)
+  ready_for_turn it = record {
+    ready = it.ready;
+    names = (it.names.0, it.names.1, it.names);
+    tame = (it.tame.0, it.tame);
+    typed = λ count more. let (held, own) = it.typed count more in (held, (own.0, own.1, own));
+  }
+
+  did_turn : (now : Run)
+      → Did old (block inner ⨾ skip) now true
+      → Finishes old (loop inner ⨾ rest) now (loop inner ⨾ rest)
+  did_turn now one new goes_on other =
+      let both = did_both (block inner) (loop inner ⨾ rest) old now one new goes_on other in
+      record {
+        learns =
+            let (a, wrote, step) = one.learns in
+            let (b, writes, later) = other.learns in
+            (append a b, writes_both (text old.out) a b wrote writes, steps_in_turns step later);
+        items = both.items;
+        scope = both.scope;
+        tame = both.tame;
+        notes = λ targets given. both.notes targets (given.0, given.1, given);
+        typed = both.typed;
+      }
+
+  did_last_turn :
+      (now : Run) → Did old (block inner ⨾ skip) now false → Did old (loop inner ⨾ rest) now false
+  did_last_turn now it = record {
+    learns =
+        let (written, wrote, step) = it.learns in
+        (written, wrote, steps_by _ _ step λ _ _ _ _. of_last_turn rest);
+    items = it.items;
+    scope = it.scope;
+    tame = it.tame;
+    notes = λ targets given. it.notes targets (given.0, given.1, tt);
+    typed = it.typed;
+  }
+
+  pub joins_after_turn : {first : Run} {code : Body}
+      → Finishes first code old (loop inner ⨾ rest)
+      → Joins first code old (block inner) (loop inner ⨾ rest)
+  joins_after_turn finishes = record {
+    goes_on =
+        λ now did new goes_on later. finishes new goes_on (did_turn now did new goes_on later);
+    stops = λ now did. finishes now false (did_last_turn now did);
+  }
+
+pub goes_with_rest :
+    (old : Run) (body rest : Packed) (before : Run) (first : Statement) (now : Run)
+    (step : Step Packed Closing Bool)
+    → Ready before.self before.terms (first ⨾ body_of rest)
+    → Joins old (body_of body) before first (body_of rest)
+    → Ends before (first ⨾ skip) now step
+    → Goes steps old body now (with_rest step rest)
+goes_with_rest _ _ rest before first now (Step.Done true) ready joins did =
+    (ready_for_rest first (body_of rest) before now true ready did, joins.goes_on now did)
+goes_with_rest _ _ _ _ _ now (Step.Done false) _ joins did = joins.stops now did
+goes_with_rest _ _ _ before first _ (Step.Tail _) ready joins ends = (ends.0,
+    λ new goes_on did. record {
+      before = before;
+      statement = first;
+      ready = ready;
+      joins = joins;
+      was = ends.1 new goes_on did;
+    })
+goes_with_rest _ _ _ before first _ (Step.Call _ _) ready joins ends = (ends.0,
+    λ new goes_on did. record {
+      before = before;
+      statement = first;
+      ready = ready;
+      joins = joins;
+      was = ends.1 new goes_on did;
+    })
+
+pub ready_in_target : (self : Propagator) (terms : Known) (inner : Body)
+    → Ready self terms (block inner ⨾ skip)
+    → Ready (in_target self) terms inner
+ready_in_target self _ inner it = record {
+  ready = record {
+    is_sized = it.ready.is_sized;
+    assigned = it.ready.assigned;
+    counters = it.ready.counters;
+    kept = it.ready.kept;
+  };
+  names = it.names.1;
+  tame =
+      let deeper : suc (length self.is_exited) ≡ length (self.is_exited ++ [ false ]) =
+        omega only (length_next self.is_exited false) in
+      subst (λ depth. IsTame depth inner) deeper it.tame.0;
+  typed = λ count more. let (held, own) = it.typed count more in (held, own.1);
+}
+
+-- Of the body of a block or a loop.
+pub record DidInside (old : Run) (code : Body) (new : Run) (goes_on is_exited : Bool) : Type 0 where
+  pub learns : Wrote old.out new.out (Inside (state_at old) (state_at new) goes_on is_exited code)
+  pub steps :
+      Steps
+        (record (state_at old) { exited = old.self.is_exited ++ [ false ] })
+        (record (state_at new) { exited = new.self.is_exited ++ [ is_exited ] })
+        goes_on code learns.0
+  pub items : KeepsItems old.terms new.terms
+  pub scope : KeepsScope old.self new.self old.out new.out
+  pub tame : StaysTame old.out new.out (suc (length old.self.is_exited))
+  pub notes : NotesOf old.self new.self code
+  pub typed : Holding new.terms new.self (StaysTyped old.out new.out)
+
+mod _ (old : Run) (code : Body) (ended : Run) (goes_on : Bool)
+    (did : Did (at (in_target old.self) old.terms old.out) code ended goes_on) where
+  pub has_target : 0 < length ended.self.is_exited
+  has_target = omega only (did.learns.2.by.follows.depth, length_next old.self.is_exited false)
+
+  pub did_inside : (left : Propagator) (is_exited : Bool)
+      → ended.self ≡ record left { is_exited = left.is_exited ++ [ is_exited ] }
+      → DidInside old code (at left ended.terms ended.out) goes_on is_exited
+  did_inside left is_exited same =
+      let new = at left ended.terms ended.out in
+      let it =
+        subst
+          (λ self.
+            Did (at (in_target old.self) old.terms old.out) code (at self new.terms new.out)
+              goes_on)
+          same did in
+      let ready = it.scope.0 in
+      let depth : length (old.self.is_exited ++ [ false ]) ≡ suc (length old.self.is_exited) =
+        omega only (length_next old.self.is_exited false) in
+      record {
+        learns = (it.learns.0, it.learns.1,
+            inside_of_steps (state_at old) (state_at new) is_exited it.learns.2);
+        steps = it.learns.2;
+        items = it.items;
+        scope =
+            (record {
+              is_ready = record {
+                is_sized = ready.is_ready.is_sized;
+                assigned = ready.is_ready.assigned;
+                counters = ready.is_ready.counters;
+                kept = ready.is_ready.kept;
+              };
+              same_room = ready.same_room;
+            },
+              it.scope.1);
+        tame = subst (StaysTame old.out new.out) depth it.tame;
+        notes = it.notes;
+        typed = it.typed;
+      }
+
+pub no_arm_left : (it : Branch) → None ≡ first_arm it → (other_arms it ≡ it) × (arms_left it ≡ [])
+no_arm_left record { on_true = Some _; .. } never = absurd cc
+no_arm_left record { on_true = None; keyed = _ ∷ _; .. } never = absurd cc
+no_arm_left record { on_true = None; keyed = []; otherwise = Some _; .. } never = absurd cc
+no_arm_left record { on_true = None; keyed = []; otherwise = None; .. } _ = (refl, refl)
+
+-- The end of an arm.
+closed_if : (goes_on : Bool) (join : Join) (value : Maybe Operand) (more : List Local)
+    → IfSome join.only IsClosed
+    → IfSome value IsClosed
+    → IfSome (with_arm goes_on join value more).only IsClosed
+closed_if false _ _ _ before _ = before
+closed_if true record { is_reached = true; .. } _ _ _ _ = tt
+closed_if true record { is_reached = false; .. } _ _ _ own = own
+
+pub arm_added :
+    (first : Run) (code : Body) (outside : Outside) (value : Maybe Operand) (arms : Arms)
+    (now : Run) (goes_on : Bool) (was : InArm first code outside value arms now goes_on)
+    (next : Arms) (facts : History) (out : Writer)
+    → next.join ≡ with_arm goes_on arms.join value (drop outside.assignments now.self.assigned)
+    → ((later earlier : List Event)
+        → now.self.knowledge.facts.events ≡ later ++ earlier
+        → length earlier ≡ outside.mark
+        → facts.events ≡ earlier)
+    → facts.count ≡ now.self.knowledge.facts.count
+    → IfFactsIn now.self.knowledge.facts (λ count. FactsIn count facts)
+    → next.written ≡ arms.written ++ [ now.out.body ]
+    → out.body ≡ outside.body
+    → HasArms first was.whole
+        (record arms { join = next.join; written = next.written })
+        (at (record now.self { knowledge.facts = facts }) now.terms out)
+arm_added first _ outside value arms now goes_on was next facts _ joins events count typed closes
+      outer =
+    let so_far = was.so_far in
+    let s = state_at was.before in
+    let (written, wrote, inside) = was.did.learns in
+    let old = arms.written in
+    let last = now.out.body in
+    let takes = takes_arm was.earlier was.is_first was.others in
+    let ready = was.did.scope.0 in
+    let room = was.same_room ∙ so_far.ready.same_room in
+    let join =
+      joins
+      ∙ ap (λ start. with_arm goes_on arms.join value (drop start now.self.assigned))
+          was.opens.assignments in
+    record {
+      branch = so_far.branch;
+      replaced = so_far.replaced;
+      tested = so_far.tested;
+      kind = so_far.kind;
+      done = so_far.done ++ [ was.arm ];
+      all =
+          append_assoc so_far.done [ was.arm ] _
+          ∙ ap (λ rest. so_far.done ++ rest)
+              (sym (next_arm_lem was.earlier _ _ was.is_first was.others))
+          ∙ so_far.all;
+      same = outer ∙ was.opens.outer ∙ so_far.same;
+      count =
           omega only
-            (((it.each x part found locals (λ _. none) (length locals) own_prefix omega).is_new slot
-                y a).1,
-              (slot_bounds ty (length locals) rows y other b).0)
-
-      is_planned : IsPlanned c types (locals ++ added_by rows) (length parts) made
-      is_planned last others first prefix bound =
-          let lies = lies_added last (added_by rows) locals (length locals) refl prefix in
-          let outline = outlined c ty fields.0 fields.1 in
-          record {
-            own = outline.whole;
-            of_local = mapped_at ty_of types (length parts) has_ty;
-            of_type = outline.is_type;
-            has_parts = outline.is_aggregate;
-            has_fields = λ variants found.
-                rows_lie
-                  (record {
-                    context = c;
-                    old_types = map ty_of types;
-                    new_types = map ty_of last;
-                    parts = others;
-                    first_temporary = first;
-                  })
-                  (field_types_lem c ty rows fields outline variants found) (suc (length locals))
-                  lies.1;
-            has_tag = λ _ found.
-                ap (get_elem? (map ty_of last))
-                  (sym (only_if_found (ltb 1 (length rows)) (length locals) found).1)
-                ∙ lies.0;
-            tag_fits =
-                subst (λ count. count ≤ cond (is_some made.tag) (2 ^ 32) 1)
-                  (sym (all_numbered-length rows (suc (length locals))))
-                  (subst (λ has_tag. length rows ≤ cond has_tag (2 ^ 32) 1)
-                    (sym (is_some-only_if (ltb 1 (length rows)) (length locals)))
-                    (grind_qf only fields.3));
-            is_new = λ slot y found.
-                let h = slot_bounds ty (length locals) rows y slot found in
-                (omega only (h.0, prefix_length it.prefix, length-map types ty_of),
-                  omega only (h.1, bound, length-append locals (added_by rows)));
-          }
-
-pub is_well_formed : {c : Context} {locals last : List MirTy} (plan : Plan)
-    → Planned c plan.types plan.parts locals
-    → plan.first_temporary ≡ length locals
-    → IsPrefix locals last
-    → IsWellFormed (splitting_by c plan last)
-is_well_formed {last} plan it is_first prefix = record {
-  in_order = omega only (is_first, prefix_length it.prefix, length-map plan.types ty_of);
-  each = λ x part found. it.each x part found last _ _ prefix (omega only is_first);
-  are_apart = it.are_apart;
-}
-
-pub parts_are_laid : {c : Context} {locals : List MirTy} (plan : Plan)
-    → Planned c plan.types plan.parts locals
-    → AreLaidOut c plan.types
-    → HaveLayouts c plan
-parts_are_laid {c} {locals} plan it laid x part found =
-    let is_part = it.each x part found locals (λ _. none) (length locals) own_prefix omega in
-    ap₂ ◌&&◌
-      (passes_at (λ ty. is_some (type_layout c ty)) (map ty_of plan.types) x laid is_part.of_local)
-      refl
+            (so_far.count, length_next so_far.done was.arm, ap length closes, length_next old last);
+      learns =
+          rw (join, next_text old last closes (writes_inside written was.opens.inner wrote))
+            (adds_arm s (state_at now) (seen was.assumed) arms.test arms.join was.arm written
+              goes_on facts.events value was.assumes inside
+              (λ later h. events later s.knowledge.facts h (sym was.opens.mark)) _ so_far.done
+              (texts old) so_far.learns);
+      items = items_later first.terms was.before.terms now.terms so_far.items was.did.items;
+      ready = record {
+        is_ready = record {
+          is_sized = count ∙ ready.is_ready.is_sized;
+          assigned = ready.is_ready.assigned;
+          counters = ready.is_ready.counters;
+          kept = ready.is_ready.kept;
+        };
+        same_room = ready.same_room ∙ room;
+      };
+      left = (rw takes at so_far.left).1;
+      joined = rw joins (
+          joined_if _ goes_on arms.join value _ so_far.joined (
+            lists_dropped _ outside.assignments _
+              (rw (ready.same_room ∙ room) at ready.is_ready.assigned)));
+      closed = rw joins (closed_if goes_on arms.join value _ so_far.closed was.closed);
+      scope =
+          all_then _ (texts old) (body_of last) (next_text old last closes refl) so_far.scope
+            (rw room at (was.did.scope.1 (rw was.opens.inner tt)));
+      tame_left = (rw takes at so_far.tame_left).1;
+      tame =
+          tame_arm_added _ old last closes
+            (rw so_far.learns.by.follows.depth at (was.did.tame (rw was.opens.inner tt)))
+            so_far.tame;
+      notes = λ targets given.
+          let (before, left) = so_far.notes targets given in
+          let (own, rest) = rw takes at left in
+          (adds_later targets before (was.did.notes targets own), rest);
+      typed = λ limit more.
+          let (left, done) = (so_far.typed limit (still_within was.did.items more)).1 in
+          let ((held, scratch), own) = was.did.typed limit more in
+          ((typed limit held, scratch), ((rw takes at left).1,
+            typed_arm_added limit old last closes (own (rw was.opens.inner tt)) done));
+    }

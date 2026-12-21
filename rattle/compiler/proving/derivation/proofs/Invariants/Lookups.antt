@@ -2,51 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Lookups {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Mentions {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.body.specs.Ranges use HasPlace
 from Rattle.body.specs.Reading use read
 use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Arms use ArmFits
-from Rattle.derivation.specs.Handles.Lookups use Fits
+from Rattle.derivation.specs.Handles.Mentions use AreIn, StayIn
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Quantifiers use AllWithin
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub lookups-are_below : goal.lookups-are_below-given {0}
-lookups-are_below = record {
-  loop-key = λ now.
-      loops.Counted now.key-iterator-initial now.key-iterator
-        λ key-index. AllWithin (λ key. key < now.count) now.keys.now 0 key-index;
+abbrev pub mentions-mentioned_at : goal.mentions-mentioned_at-given {0}
+mentions-mentioned_at = record {
+  loop-mention =
+      λ now. loops.Counted now.mention-iterator-initial now.mention-iterator λ mention-index. Unit;
 }
 
-abbrev pub lookups-arms_fit : goal.lookups-arms_fit-given {0}
-lookups-arms_fit = record {
-  loop-arm = λ now.
-      loops.Counted now.arm-iterator-initial now.arm-iterator
-        λ arm-index. AllWithin (ArmFits (read now.function) now.variants) now.arms.now 0 arm-index;
-}
-
-abbrev pub lookups-called_by : goal.lookups-called_by-given {0}
-lookups-called_by = record {
-  loop-callee = λ now.
-      loops.Counted now.callee-iterator-initial now.callee-iterator
-        λ callee-index. length now.called ≡ callee-index;
-}
-
-abbrev pub lookups-impl-Lookups-a-all_fit : goal.lookups-impl-Lookups-a-all_fit-given {0}
-lookups-impl-Lookups-a-all_fit = record {
+abbrev pub mentions-mentions_in : goal.mentions-mentions_in-given {0}
+mentions-mentions_in = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          AllWithin (λ node. Fits (read now.function) now.self.now node.statement)
-            (read now.function).tables.nodes 0 index-at;
+        now.index λ index-at. AreIn (read now.function) now.mentions;
 }
 
-abbrev pub lookups-kinds_of : goal.lookups-kinds_of-given {0}
-lookups-kinds_of = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.kinds ≡ index-at;
+abbrev pub mentions-push_mentions : goal.mentions-push_mentions-given {0}
+mentions-push_mentions = record {
+  loop-variable = λ now.
+      loops.Counted now.variable-iterator-initial now.variable-iterator
+        λ variable-index. StayIn (read now.function) now.args.mentions.old now.mentions.old;
+}
+
+abbrev pub mentions-push_operands : goal.mentions-push_operands-given {0}
+mentions-push_operands = record {
+  loop-operand = λ now.
+      loops.Counted now.operand-iterator-initial now.operand-iterator
+        λ operand-index. StayIn (read now.function) now.args.mentions.old now.mentions.old;
+}
+
+abbrev pub mentions-push_place : goal.mentions-push_place-given {0}
+mentions-push_place = record {
+  loop-function = λ now.
+      HasPlace (read now.function) now.rest
+      × StayIn (read now.function) now.args.mentions.old now.mentions.old;
 }

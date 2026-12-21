@@ -1,156 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the check of a body finds.
+-- What each step of `check_body` needs and finds. The state is the promoted pointers in scope.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.mir.specs.Meaning use operand_of
-from Rattle.mir.types use rvalue-Operand as WrittenOperand, rvalue-Projection as Projection
-from Rattle.mir_optimizer.specs.Promote.Plans use Has, IsOutside, as_maybe, plan_of, use_of
+from Prim.Native.Nat use ℕ
+from Rattle.mir.specs.Bodies use arms_with, body_of, statement_of
+from Rattle.mir_optimizer.specs.Promote.Checking use
+    AreLasting, AreOfParts, ArmsSoFar, IsSole, SwitchChecks, and_test, left_if, tag_of, test_of,
+    tests_of
+from Rattle.mir_optimizer.specs.Promote.Plans use Has, HasLocal, plan_of
+from Rattle.mir_optimizer.specs.Traversal.Scoping use NamesOnly, WholeNames
+from Rattle.mir_optimizer.specs.Traversal.Taming use AreTame, IsTame
+from Rattle.mir_optimizer.specs.Traversal.Walking use Everywhere, InEachArm
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteCheckAround use Around
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteCheckFrame use Frame
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteCheckRest use Rest
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteCheckSwitch use Switch
 from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromotePlan use Plan as Table
 from Rattle.mir_optimizer.types use
-    passes-promote-check-Tag as Tag, passes-promote-plan-Access as Access,
+    passes-promote-check-Frame as Frame-variants, passes-promote-check-Tag as Tag,
     passes-promote-tested-Test as Test
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use any, find, is_some
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Arms, Body, Local, Statement
-from RattleMirOptimizer.Promote.Parts use arm_for
-from RattlePlans.Checks use
-    Checks, Fewer, Inside, IsKept, IsSafe, Outlast, Spares, UseIsSafe, tag_read
-from RattlePlans.Plan use PartId, Plan, Tests, use_in, with_test
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List as Items, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, Option as Maybe, none, none as None, some, some as Some
+from Rattle.stack.specs.Pieces use Ends, Pieces
+from Rattle.stack.types use step-Step as Step
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleLanguage.Syntax use Arms, Body, Local
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Results use IfErr
+from RattlePlans.Checks use Checks, ChecksInside
+from std.Bool use Bool, cond
+from std.List use List as Items, ◌++◌
+from std.Option use Option, none, none as None
 from std.Path use ◌≡◌
 
-abbrev pub has : ℕ → Items ℕ → Bool
-has number = any (eqb number)
+abbrev pub arms_left : Switch → Arms
+arms_left it = arms_with body_of it.arms it.last
 
-abbrev pub is_field : Projection → Bool
-is_field (Projection.Field _ _) = true
-is_field _ = false
+abbrev pub past_arm : Switch → (taken : Items ℕ) (goes_on : Bool) → Switch
+past_arm it taken goes_on = record it { going_on = cond goes_on (it.going_on ++ taken) it.going_on }
 
-abbrev pub pushed_if : {A : Type 0} → Bool → A → Items A → Items A
-pushed_if wanted item items = cond wanted (items ++ [ item ]) items
+abbrev pub scope_around : Frame → Items Local → Items Local
+scope_around (Frame-variants.Storage _ has_entered) scope = left_if has_entered scope
+scope_around _ scope = scope
 
-abbrev pub tests_of : Items Test → Tests
-tests_of tests id variant = any (λ (it : Test). eqb it.part id && eqb it.variant variant) tests
+mod _ (plan : Table) where
+  abbrev pub CanWalk : Body → Type 0
+  CanWalk body = Everywhere (NamesOnly (HasLocal plan)) body × ((depth : ℕ) × IsTame depth body)
 
-abbrev pub AreOfParts : Table → Items Test → Type 0
-AreOfParts plan tests = (id variant : ℕ) → tests_of tests id variant ≡ true → Has plan id
+  pub record CanCheck (it : Rest) : Type 0 where
+    pub known : AreOfParts plan it.known
+    pub previous : IfSome it.previous λ tag. Has plan tag.part
+    pub body : CanWalk (body_of it.body)
 
-abbrev pub test_of : Option Test → Maybe (PartId × ℕ)
-test_of = as_maybe λ (it : Test). (it.part, it.variant)
+  pub record CanGoOn (it : Around) : Type 0 where
+    pub known : AreOfParts plan it.known
+    pub tag : IfSome it.tag λ tag. Has plan tag.part
+    pub names : WholeNames (HasLocal plan) (statement_of it.statement)
+    pub later : CanWalk (body_of it.later)
 
-abbrev pub tag_of : Option Tag → Maybe (Local × PartId)
-tag_of = as_maybe λ (it : Tag). (it.local, it.part)
+  pub record CanSwitch (it : Switch) : Type 0 where
+    pub tested : IfSome it.tested (Has plan)
+    pub names : InEachArm (NamesOnly (HasLocal plan)) (arms_left it)
+    pub tame : (depth : ℕ) × AreTame depth (arms_left it)
 
-abbrev pub and_test : Items Test → Option Test → Items Test
-and_test tests None = tests
-and_test tests (Some test) = tests ++ [ test ]
+  abbrev pub CanResume : Frame → Type 0
+  CanResume (Frame-variants.Inner around) = CanGoOn around
+  CanResume (Frame-variants.Storage around _) = CanGoOn around
+  CanResume (Frame-variants.OnTrue around on_false) = CanGoOn around × CanWalk (body_of on_false)
+  CanResume (Frame-variants.Arm around switch _) = CanGoOn around × CanSwitch switch
+  CanResume (Frame-variants.LastArm around switch) =
+      CanGoOn around × IfSome switch.tested (Has plan)
 
-abbrev pub AreLasting : Table → (before : Items Test) → Statement → (after : Items Test) → Type 0
-AreLasting plan before statement after =
-    Fewer (tests_of after) (tests_of before) × Outlast (plan_of plan) (tests_of after) statement
+  -- In each of these, the flag says whether control may reach the end of the body.
+  mod _ (scope : Items Local) where
+    abbrev pub Checked : Rest → Bool → Type 0
+    Checked it =
+        Checks (plan_of plan) scope (tests_of it.known) (tag_of it.previous) (body_of it.body)
 
-abbrev pub written_by : Option Access → Option ℕ
-written_by (Some (Access.Store id _)) = Some id
-written_by (Some (Access.Clear id)) = Some id
-written_by (Some (Access.Begin id)) = Some id
-written_by _ = None
+    abbrev pub LaterChecked : Around → (passed : Option Test) → Bool → Type 0
+    LaterChecked it passed goes_on =
+        (known : Items Test) × AreLasting plan (and_test it.known passed)
+          (statement_of it.statement) known
+        × Checked (record { body = it.later; known = known; previous = it.tag }) goes_on
 
-abbrev pub SparesAll : Table → PartId → Statement → Type 0
-SparesAll plan id statement =
-    Spares (plan_of plan) id statement × Inside (Spares (plan_of plan) id) statement
+    abbrev pub CheckedFrom : Around → (previous : Option Tag) → Bool → Type 0
+    CheckedFrom it previous goes_on =
+        (passed : Option Test) × ChecksInside (plan_of plan) scope (tests_of it.known)
+          (tag_of previous) (statement_of it.statement) (test_of passed)
+        × LaterChecked it passed goes_on
 
--- The part lies under none of those that are written.
-abbrev pub IsClearOf : Table → (written : Items ℕ) → PartId → Type 0
-IsClearOf plan written id = (i it : ℕ) → get_elem? written i ≡ Some it → IsOutside plan it id
+    abbrev pub OtherArmsChecked : Around → Switch → Bool → Type 0
+    OtherArmsChecked around it goes_on =
+        (arms : Arms)
+        → ArmsSoFar (plan_of plan) scope (tests_of around.known) it.tested arms (arms_left it)
+            it.left it.going_on
+        → (passed : Option Test) × SwitchChecks (plan_of plan) scope (tests_of around.known)
+            it.tested arms passed
+          × LaterChecked around passed goes_on
 
-abbrev pub is_key : (bits : ℕ) → Items ℕ → Bool
-is_key bits keys = is_some (find (eqb bits) keys)
+  abbrev pub CheckedAfter : Items Local → Frame → (inner_goes_on goes_on : Bool) → Type 0
+  CheckedAfter scope (Frame-variants.Inner around) _ goes_on =
+      LaterChecked scope around None goes_on
+  CheckedAfter scope (Frame-variants.Storage around has_entered) _ goes_on =
+      LaterChecked (left_if has_entered scope) around None goes_on
+  CheckedAfter scope (Frame-variants.OnTrue around on_false) _ goes_on =
+      (other : Bool) × Checks (plan_of plan) scope (tests_of around.known) none (body_of on_false)
+        other
+      × LaterChecked scope around None goes_on
+  CheckedAfter scope (Frame-variants.Arm around switch taken) inner goes_on =
+      OtherArmsChecked scope around (past_arm switch taken inner) goes_on
+  CheckedAfter scope (Frame-variants.LastArm around switch) inner goes_on =
+      (passed : Option Test) × IsSole switch.tested (past_arm switch switch.left inner).going_on
+        passed
+      × LaterChecked scope around passed goes_on
 
-abbrev pub Filters : (all keys : Items ℕ) → Bool → (kept : Items ℕ) → Type 0
-Filters variants keys wanted kept =
-    (bits : ℕ) → has bits variants ≡ true → is_key bits keys ≡ wanted → has bits kept ≡ true
+  abbrev pub Gives :
+      (scope : Items Local) → (Bool → Type 0) → (new : Items Local) → Result Bool ℕ → Type 0
+  Gives scope P new (Ok goes_on) = (new ≡ scope) × P goes_on
+  Gives _ _ _ (Err part) = Has plan part
 
-abbrev pub IsVariant : Plan → (tested : Option ℕ) (bits : ℕ) → Type 0
-IsVariant _ None _ = ⊥
-IsVariant plan (Some id) bits = bits < plan.variants id
+  abbrev pub After : Items Local → Frame → Result Bool ℕ → Bool → Type 0
+  After scope frame (Ok inner) = CheckedAfter scope frame inner
+  After _ _ (Err _) = λ _. ⊥
 
-abbrev pub IsSole : (tested : Option ℕ) → Items ℕ → Option Test → Type 0
-IsSole _ _ None = ⊤
-IsSole tested variants (Some test) = (tested ≡ Some test.part) × (variants ≡ [ test.variant ])
+  abbrev pub checking : Pieces (Items Local) Rest Frame (Result Bool ℕ)
+  checking = record {
+    Pre = λ _ it. CanCheck it;
+    Post = λ old it. Gives old (Checked old it);
+    Resumes = λ _ frame given. CanResume frame × IfErr given (Has plan);
+    After = λ old frame given. Gives (scope_around frame old) (After old frame given);
+  }
 
-abbrev pub IsTested : Table → Option Tag → WrittenOperand → PartId → Type 0
-IsTested plan previous source id =
-    (local : Local) × (tag_of previous ≡ some (local, id))
-    × (operand_of source ≡ Syntax.copy local)
-    × (0 < (plan_of plan).variants id)
-
--- If the tested part has these bits for its variant, then it passes this test.
-abbrev pub Passes : Plan → (tested : Option ℕ) (bits : ℕ) → Option Test → Type 0
-Passes _ _ _ None = ⊤
-Passes plan tested bits (Some test) =
-    (tested ≡ Some test.part) × (IsVariant plan tested bits → bits ≡ test.variant)
-
-abbrev pub tag_in : Access → Option Tag
-tag_in (Access.ReadVariant local part) = Some (record { local = local; part = part })
-tag_in _ = None
-
-abbrev pub entered : (root : Option ℕ) → Local → Items Local → Items Local
-entered None _ scope = scope
-entered (Some _) pointer scope = pointer ∷ scope
-
-abbrev pub outer_of : Items Local → Items Local
-outer_of [] = []
-outer_of (_ ∷ outer) = outer
-
-abbrev pub left_if : (has_entered : Bool) → Items Local → Items Local
-left_if has_entered scope = cond has_entered (outer_of scope) scope
-
-abbrev pub AreKept : Table → Items Local → Type 0
-AreKept plan locals =
-    (i local : ℕ) → get_elem? locals i ≡ Some local → IsKept (plan_of plan) (Syntax.copy local)
-
-abbrev pub IsChecked : Table → Body → Type 0
-IsChecked plan body = (goes_on : Bool) × Checks (plan_of plan) [] (λ _ _. false) none body goes_on
-
-mod _ (plan : Plan) (scope : Items Local) (tests : Tests) where
-  abbrev pub AccessIsSafe : Access → Type 0
-  AccessIsSafe it = UseIsSafe plan scope tests Syntax.unreachable (some (use_of it))
-
-  abbrev pub IsSafeAndReads : Statement → Option Tag → Type 0
-  IsSafeAndReads statement tag =
-      IsSafe plan scope tests statement × (tag_of tag ≡ tag_read plan (use_in plan statement))
-
-  abbrev pub ArmChecks : (tested : Option ℕ) (taken before after : Items ℕ) → Body → Type 0
-  ArmChecks tested taken before after body =
-      (passed : Option Test) × (goes_on : Bool) × IsSole tested taken passed
-      × Checks plan scope (with_test (test_of passed) tests) none body goes_on
-      × (after ≡ cond goes_on (before ++ taken) before)
-
-  -- The arm for these bits has been checked, and if it goes on then `Then` holds.
-  pub record BitsCheck (tested : Option ℕ) (bits : ℕ) (body : Body) (Then : Type 0) : Type 0 where
-    pub passed : Option Test
-    pub goes_on : Bool
-    pub passes : Passes plan tested bits passed
-    pub checks : Checks plan scope (with_test (test_of passed) tests) none body goes_on
-    pub then : goes_on ≡ true → Then
-
-  -- Each number leads to an arm that has been checked, or to one of the rest.
-  abbrev pub ArmsSoFar : (tested : Option ℕ) (arms rest : Arms) (left going_on : Items ℕ) → Type 0
-  ArmsSoFar tested arms rest left going_on =
-      (bits : ℕ)
-      → BitsCheck tested bits (arm_for arms bits)
-          (IsVariant plan tested bits → has bits going_on ≡ true)
-        ⊎ ((arm_for rest bits ≡ arm_for arms bits)
-            × (IsVariant plan tested bits → has bits left ≡ true))
-
-  abbrev pub SwitchChecks : (tested : Option ℕ) → Arms → Option Test → Type 0
-  SwitchChecks tested arms more =
-      (bits : ℕ) → BitsCheck tested bits (arm_for arms bits) (Passes plan tested bits more)
+  abbrev pub EndsIn : (scope : Items Local)
+      → (Bool → Type 0)
+      → (now : Items Local) → Step Rest Frame (Result Bool ℕ)
+      → Type 0
+  EndsIn scope P = Ends checking (Gives scope P)

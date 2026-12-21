@@ -1,28 +1,75 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.rings.types use
-    Block, Block-Type, Expr, Expr-option, Expr-option-none, Expr-option-some, Rose, Rose-list,
-    Rose-list-cons, Rose-list-nil, make
+//! Clauses and specs see inside recursive types, also where those recur through each other.
 
-abbrev mutual
-  pub count : Rose → ℕ
-  count (make _ children) = count_all children + 1
+#[derive(Clone, Drop, PartialEq)]
+pub struct Rose {
+    pub value: u32,
+    pub children: Vec<Rose>,
+}
 
-  pub count_all : Rose-list → ℕ
-  count_all Rose-list-nil = 0
-  count_all (Rose-list-cons first rest) = count first + count_all rest
+pub fn bud(value: u32) -> Rose
+    ensures { specs.count result ≡ 1 }
+{
+    Rose {
+        value,
+        children: Vec::new(),
+    }
+}
 
--- How many blocks are around its last expression.
-abbrev mutual
-  pub depth : {T : Type 0} → Expr T → ℕ
-  depth (Block block) = depth_in block + 1
-  depth _ = 0
+pub fn width(rose: &Rose) -> usize
+    ensures {
+        elim rose.now [ types.make _ children ↦ result ≡ length (types.Rose-list-view children) ]
+    }
+{
+    rose.children.len()
+}
 
-  pub depth_in : {T : Type 0} → Block-Type T → ℕ
-  depth_in (make _ _ last) = depth_of last
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Expr<T> {
+    Atom(T),
+    Call(Box<Expr<T>>, Vec<Expr<T>>),
+    Block(Block<T>),
+    Empty,
+}
 
-  pub depth_of : {T : Type 0} → Expr-option T → ℕ
-  depth_of Expr-option-none = 0
-  depth_of (Expr-option-some last) = depth last
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Statement<U> {
+    Let { name: u8, value: Option<Expr<U>> },
+    Cases(Vec<(u8, Block<U>)>),
+    Empty,
+}
+
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Block<T> {
+    statements: Vec<Statement<T>>,
+    pub label: u8,
+    last: Option<Box<Expr<T>>>,
+}
+
+pub fn around<T>(label: u8, inner: Expr<T>) -> Expr<T>
+    ensures { specs.depth result ≡ specs.depth inner + 1 }
+{
+    Expr::Block(Block {
+        statements: Vec::new(),
+        label,
+        last: Some(Box::new(inner)),
+    })
+}
+
+pub fn name_of<T>(statement: &Statement<T>) -> u8
+    ensures {
+        elim statement.now [
+          | types.Let name _ ↦ result ≡ name
+          | types.Cases _ ↦ result ≡ 1
+          | types.Statement::Empty ↦ result ≡ 0
+        ]
+    }
+{
+    match statement {
+        Statement::Let { name, .. } => *name,
+        Statement::Cases(_) => 1,
+        Statement::Empty => 0,
+    }
+}

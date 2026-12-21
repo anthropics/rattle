@@ -1,107 +1,200 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Sem.CallStack's `Stack`: the names of that namespace, written `Stack.top`, `Stack.plug_on`.
-from seplogic.Sem.Prog use Prog, bind, bind_assoc, op, ret
-from std.Nat use one, zero, ℕ, ◌+◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
-mod Stack {κ v} where
+-- seplogic.Sem.FUpd — clauses for atomic steps under `wp`
+from seplogic.Bi.Basic use Equiv-iff, SepProp, exists
+from seplogic.Bi.Class use
+    BiUpdate-frame_right, BiUpdate-mono, BiUpdate-trans, exists_intro, wand_intro
+from seplogic.Bi.DerivedLaws use
+    exists_mono, sep_assoc, sep_exists_right, sep_mono_left, sep_mono_right, sep_right_comm,
+    wand_elim_left, wand_elim_right, wand_mono_right
+from seplogic.Bi.FUpd use fupd_frame_right, fupd_intro, fupd_mono, fupd_trans
+use seplogic.Bi.Instance.SepProp
+from seplogic.Bi.Model use fupd⟪◌⟫, ◌-∗⟪◌⟫◌, ◌∗⟪◌⟫◌, ⟨upd⟩⟪◌⟫◌
+from seplogic.Ra.Basic use to_pcs
+from seplogic.Ra.Pcs use Pcs
+from seplogic.Ra.Ura use Ura, to_ra
+from seplogic.Sem.Wpt use Frameable, SWpt
+from std.Path use Path, refl
 
-pub data Stack (E : Type κ → Type v) (K : Type κ) : Type κ → Type ((κ + 1) ⊔ v) where
-  nil : Stack E K Unit
-  cons : {β γ : Type κ} → K → (β → Prog E γ) → Stack E K γ → Stack E K β
+mod _ {ℓ} {M : Type ℓ} (𝓤 : Ura M) {Mask : Type ℓ} (Fr : Mask → SepProp M 𝓤.op) where
+  open 𝓤 use op as ◌·◌
 
-mod _ {E : Type κ → Type v} {K : Type κ} where
-  unfoldable pub top : {β : Type κ} → Stack E K β → Option K
-  top {β} s = elim s as (λ (β' : Type κ) (_ : Stack E K β'). Option K) [
-    | nil ↦ none
-    | cons {β = β'} {γ = γ'} t k s' ↦ some t
-  ]
+  infixl 70 ◌·◌
+  abbrev 𝓟 : Pcs M
+  𝓟 = to_pcs (to_ra 𝓤)
 
-  plug_on : {β : Type κ} → Stack E K β → Prog E β → Prog E Unit
-  unfolding bind
-  plug_on {β} s = elim s as (λ (β' : Type κ) (_ : Stack E K β'). Prog E β' → Prog E Unit) [
-    | nil ↦ λ p. p
-    | cons {β = β'} {γ = γ'} t k (s' → ih) ↦ λ p. ih (bind p k)
-  ]
+  abbrev SProp : Type _
+  SProp = SepProp M ◌·◌
 
-  pub plug : {β : Type κ} → Prog E β → Stack E K β → Prog E Unit
-  unfolding plug_on
-  plug b s = plug_on s b
+  from seplogic.Bi.Notation 𝓤 use ◌⊢◌, ◌⨾◌
 
-  pub depth : {β : Type κ} → Stack E K β → ℕ
-  depth {β} s = elim s as (λ (β' : Type κ) (_ : Stack E K β'). ℕ) [
-    | nil ↦ zero
-    | cons {β = β'} {γ = γ'} t k (s' → ih) ↦ ih + one
-  ]
+  abbrev ◌∗◌ : SProp → SProp → SProp
+  P ∗ Q = P ∗⟪ 𝓤.is_ura ⟫ Q
 
-  pub depth-cons : {β γ : Type κ} (t : K) (k : β → Prog E γ) (s : Stack E K γ)
-      → depth (cons t k s) ≡ depth s + one
-  unfolding depth
-  depth-cons t k s = refl
+  abbrev ◌-∗◌ : SProp → SProp → SProp
+  P -∗ Q = P -∗⟪ 𝓤.is_ura ⟫ Q
 
-  pub top-cons :
-      {β γ : Type κ} (t : K) (k : β → Prog E γ) (s : Stack E K γ) → top (cons t k s) ≡ some t
-  unfolding top
-  top-cons t k s = refl
+  abbrev ⟨upd⟩◌ : SProp → SProp
+  ⟨upd⟩ P = ⟨upd⟩⟪◌⟫◌ 𝓤.is_ura P
 
-  pub plug-cons : {β γ : Type κ} (b : Prog E β) (t : K) (k : β → Prog E γ) (s : Stack E K γ)
-      → plug b (cons t k s) ≡ plug (bind b k) s
-  unfolding plug
-  plug-cons b t k s = refl
+  abbrev ⟨◌⇛◌⟩◌ : Mask → Mask → SProp → SProp
+  ⟨ E₁ ⇛ E₂ ⟩ P = fupd⟪◌⟫ 𝓤.is_ura Fr E₁ E₂ P
 
-  pub plug-ret-cons : {β γ : Type κ} (a : β) (t : K) (k : β → Prog E γ) (s : Stack E K γ)
-      → plug (ret a) (cons t k s) ≡ plug (k a) s
-  unfolding plug
-  plug-ret-cons a t k s = refl
+  abbrev ∃ᴹ : (Mask → SProp) → SProp
+  ∃ᴹ Φ = exists ◌·◌ Φ
 
-  pub plug-bind : {α β : Type κ} (p : Prog E α) (k : α → Prog E β) (s : Stack E K β)
-      → plug (bind p k) s ≡ bind p λ x. plug (k x) s
-  unfolding plug
-  plug-bind {α} {β} p k s = plug_bind s α p k
+  abbrev W : Type ℓ → Type _
+  W β = SWpt ◌·◌ β
+
+  infixr 35 ◌∗◌
+  infixr 30 ◌-∗◌
+  infix 90 ⟨upd⟩◌ ⟨◌⇛◌⟩◌
+  pub fupd_idem_eq : (E : Mask) (P : SProp) → Path SProp (⟨ E ⇛ E ⟩ ⟨ E ⇛ E ⟩ P) (⟨ E ⇛ E ⟩ P)
+  unfolding fupd⟪◌⟫
+  fupd_idem_eq E P =
+      (Equiv-iff ◌·◌ {P = ⟨ E ⇛ E ⟩ ⟨ E ⇛ E ⟩ P} {Q = ⟨ E ⇛ E ⟩ P}).0
+        (fupd_trans (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E} {E₂ = E} {E₃ = E}
+            {P = P},
+          fupd_intro (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E = E} {P = ⟨ E ⇛ E ⟩ P})
+
+  -- the body's continuation: each post behind the closing update from E' back to E
+  abbrev close : (E : Mask) {β : Type ℓ} → (β → SProp) → Mask → β → SProp
+  close E {β} Q E' x = ⟨ E' ⇛ E ⟩ Q x
+
+  pub atomically_fun : (E : Mask) {β : Type ℓ} → W β → (β → SProp) → SProp
+  atomically_fun E {β} w Q = Fr E -∗ ⟨upd⟩ ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')
+
+  pub atomically_fun_mono : (E : Mask) {β : Type ℓ} (w : W β) {Q Q' : β → SProp}
+      → ((x : β) → Q x ⊢ Q' x)
+      → atomically_fun E w Q ⊢ atomically_fun E w Q'
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ fupd⟪◌⟫ ⟨upd⟩⟪◌⟫◌ atomically_fun
+  atomically_fun_mono E {β} w {Q} {Q'} hQ = wand_mono_right (SepProp.inst_bi 𝓤) {P = Fr E} (
+      BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) (
+        exists_mono (SepProp.inst_bi 𝓤) {Φ = λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')}
+          {Ψ = λ (E' : Mask). Fr E' ∗ w.apply (close E Q' E')}
+          λ E'. sep_mono_right (SepProp.inst_bi 𝓤) {P = Fr E'} (
+            w.mono (close E Q E') (close E Q' E') λ x.
+              fupd_mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E'} {E₂ = E}
+                (hQ x))))
+
+  pub atomically : (E : Mask) {β : Type ℓ} → W β → W β
+  unfolding atomically_fun
+  atomically E {β} w = record {
+    apply = atomically_fun E w;
+    mono = λ Q Q' hQ. atomically_fun_mono E w {Q = Q} {Q' = Q'} hQ;
+  }
+
+  pub atomically_apply : (E : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp)
+      → Path SProp
+          ((atomically E w).apply Q)
+          (Fr E -∗ ⟨upd⟩ ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply λ x. ⟨ E' ⇛ E ⟩ Q x)
+  unfolding atomically
+  atomically_apply E w Q = refl
+
+  pub atomically_intro_at : (E : Mask) {β : Type ℓ} (E' : Mask) (w : W β) (Q : β → SProp)
+      → ⟨ E ⇛ E' ⟩ w.apply (λ x. ⟨ E' ⇛ E ⟩ Q x) ⊢ (atomically E w).apply Q
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ fupd⟪◌⟫ ⟨upd⟩⟪◌⟫◌ atomically
+  atomically_intro_at E {β} E' w Q = wand_mono_right (SepProp.inst_bi 𝓤) {P = Fr E} (
+      BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) (
+        exists_intro (SepProp.inst_bi 𝓤) {Φ = λ (E'' : Mask). Fr E'' ∗ w.apply (close E Q E'')} E'))
+
+  pub atomically_intro :
+      (E : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp) → w.apply Q ⊢ (atomically E w).apply Q
+  unfolding fupd⟪◌⟫
+  atomically_intro E {β} w Q =
+      w.mono Q (λ x. ⟨ E ⇛ E ⟩ Q x)
+        (λ x. fupd_intro (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E = E} {P = Q x})
+      ⨾ fupd_intro (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E = E}
+          {P = w.apply λ x. ⟨ E ⇛ E ⟩ Q x}
+      ⨾ atomically_intro_at E E w Q
+
+  pub atomically_elim : (E : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp)
+      → Fr E ∗ (atomically E w).apply Q
+        ⊢ ⟨upd⟩ ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply λ x. ⟨ E' ⇛ E ⟩ Q x
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ atomically
+  atomically_elim E {β} w Q =
+      wand_elim_right (SepProp.inst_bi 𝓤) {P = Fr E}
+        {Q = ⟨upd⟩ ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')}
+
+  pub atomically-fupd : (E₁ E₂ : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp)
+      → ⟨ E₁ ⇛ E₂ ⟩ (atomically E₂ w).apply (λ x. ⟨ E₂ ⇛ E₁ ⟩ Q x) ⊢ (atomically E₁ w).apply Q
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ fupd⟪◌⟫ ⟨upd⟩⟪◌⟫◌ atomically
+  atomically-fupd E₁ E₂ {β} w Q = wand_mono_right (SepProp.inst_bi 𝓤) {P = Fr E₁} (
+      BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+        (atomically_elim E₂ w λ x. ⟨ E₂ ⇛ E₁ ⟩ Q x)
+      ⨾ BiUpdate-trans (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = mid}
+      ⨾ BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) (
+          exists_mono (SepProp.inst_bi 𝓤)
+            {Φ = λ (E' : Mask). Fr E' ∗ w.apply λ x. ⟨ E' ⇛ E₂ ⟩ ⟨ E₂ ⇛ E₁ ⟩ Q x}
+            {Ψ = λ (E' : Mask). Fr E' ∗ w.apply (close E₁ Q E')}
+            λ E'. sep_mono_right (SepProp.inst_bi 𝓤) {P = Fr E'} (
+              w.mono (λ x. ⟨ E' ⇛ E₂ ⟩ ⟨ E₂ ⇛ E₁ ⟩ Q x) (close E₁ Q E')
+                λ x.
+                  fupd_trans (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E'} {E₂ = E₂}
+                    {E₃ = E₁} {P = Q x})))
     where
-      -- the induction, stack first, the body's answer type in the motive (the elaborator's `elim` is a checked form, so the generalized statement is a declaration)
-      plug_bind : (s : Stack E K β) (α : Type κ) (p : Prog E α) (k : α → Prog E β)
-          → plug (bind p k) s ≡ bind p λ x. plug (k x) s
-      plug_bind s =
-          elim s
-            as (λ (β' : Type κ) (s' : Stack E K β').
-              (α' : Type κ) (p' : Prog E α') (k' : α' → Prog E β')
-              → plug (bind p' k') s' ≡ bind p' λ x. plug (k' x) s') [
-                | nil ↦ λ α' p' k'. refl
-                | cons {β = β'} {γ = γ'} t k'' (s' → ih) ↦ λ α' p' k'.
-                    ap {B = Prog E Unit} (λ (q : Prog E γ'). plug q s') (bind_assoc p' k' k'')
-                    ∙ ih α' p' λ x. bind (k' x) k''
-              ]
+      mid : SProp
+      mid = ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply λ x. ⟨ E' ⇛ E₂ ⟩ ⟨ E₂ ⇛ E₁ ⟩ Q x
 
-  pub plug-op : {α β : Type κ} (e : E β) (k : β → Prog E α) (s : Stack E K α)
-      → plug (op e k) s ≡ op e λ x. plug (k x) s
-  unfolding plug
-  plug-op {α} {β} e k s = plug_op s β e k
+  pub atomically-fupd_same : (E : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp)
+      → ⟨ E ⇛ E ⟩ (atomically E w).apply Q ⊢ (atomically E w).apply Q
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ fupd⟪◌⟫ ⟨upd⟩⟪◌⟫◌ atomically
+  atomically-fupd_same E {β} w Q =
+      wand_intro (SepProp.inst_bi 𝓤) {P = ⟨ E ⇛ E ⟩ (atomically E w).apply Q} {Q = Fr E}
+        {R = ⟨upd⟩ body}
+        (wand_elim_left (SepProp.inst_bi 𝓤) {P = Fr E} {Q = ⟨upd⟩ (Fr E ∗ (atomically E w).apply Q)}
+          ⨾ BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+              {P = Fr E ∗ (atomically E w).apply Q} {Q = ⟨upd⟩ body}
+              (wand_elim_right (SepProp.inst_bi 𝓤) {P = Fr E} {Q = ⟨upd⟩ body})
+          ⨾ BiUpdate-trans (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = body})
     where
-      plug_op : (s : Stack E K α) (β : Type κ) (e : E β) (k : β → Prog E α)
-          → plug (op e k) s ≡ op e λ x. plug (k x) s
-      plug_op s =
-          elim s
-            as (λ (α' : Type κ) (s' : Stack E K α').
-              (β' : Type κ) (e' : E β') (k' : β' → Prog E α')
-              → plug (op e' k') s' ≡ op e' λ x. plug (k' x) s') [
-                | nil ↦ λ β' e' k'. refl
-                | cons {β = α'} {γ = γ'} t k'' (s' → ih) ↦ λ β' e' k'. ih β' e' λ x. bind (k' x) k''
-              ]
+      body : SProp
+      body = ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')
 
-mod _ (E : Type κ → Type v) {K : Type κ} where
-  pub top-nil : top {E = E} {K = K} {β = Unit} nil ≡ none
-  unfolding top
-  top-nil = refl
+  pub atomically-bupd : (E : Mask) {β : Type ℓ} (w : W β) (Q : β → SProp)
+      → ⟨upd⟩ (atomically E w).apply Q ⊢ (atomically E w).apply Q
+  unfolding SepProp.inst_bi_update ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ ⟨upd⟩⟪◌⟫◌ atomically
+  atomically-bupd E {β} w Q =
+      wand_intro (SepProp.inst_bi 𝓤) {P = ⟨upd⟩ (atomically E w).apply Q} {Q = Fr E}
+        {R = ⟨upd⟩ body}
+        (BiUpdate-frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+            {P = (atomically E w).apply Q} {R = Fr E}
+          ⨾ BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+              {P = (atomically E w).apply Q ∗ Fr E} {Q = ⟨upd⟩ body}
+              (wand_elim_left (SepProp.inst_bi 𝓤) {P = Fr E} {Q = ⟨upd⟩ body})
+          ⨾ BiUpdate-trans (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = body})
+    where
+      body : SProp
+      body = ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')
 
-mod _ {E : Type κ → Type v} (K : Type κ) where
-  pub plug-nil : (b : Prog E Unit) → plug {K = K} b nil ≡ b
-  unfolding plug
-  plug-nil b = refl
-
-mod _ (E : Type κ → Type v) (K : Type κ) where
-  pub depth-nil : depth {E = E} {K = K} {β = Unit} nil ≡ zero
-  unfolding depth
-  depth-nil = refl
+  pub atomically-Frameable :
+      (E : Mask) {β : Type ℓ} (w : W β) → Frameable 𝓟 w → Frameable 𝓟 (atomically E w)
+  unfolding ◌-∗⟪◌⟫◌ ◌∗⟪◌⟫◌ fupd⟪◌⟫ ⟨upd⟩⟪◌⟫◌ atomically
+  atomically-Frameable E {β} w hw = λ Q R.
+      wand_intro (SepProp.inst_bi 𝓤) {P = (atomically E w).apply Q ∗ R} {Q = Fr E}
+        {R = ⟨upd⟩ body λ a. Q a ∗ R}
+        ((sep_right_comm (SepProp.inst_bi 𝓤) {P = (atomically E w).apply Q} {Q = R} {R = Fr E}).mp
+          ⨾ sep_mono_left (SepProp.inst_bi 𝓤) {P = (atomically E w).apply Q ∗ Fr E}
+              {P' = ⟨upd⟩ body Q} {Q = R}
+              (wand_elim_left (SepProp.inst_bi 𝓤) {P = Fr E} {Q = ⟨upd⟩ body Q})
+          ⨾ BiUpdate-frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = body Q} {R = R}
+          ⨾ BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = body Q ∗ R}
+              {Q = body λ a. Q a ∗ R}
+              ((sep_exists_right (SepProp.inst_bi 𝓤)
+                  {Φ = λ (E' : Mask). Fr E' ∗ w.apply (close E Q E')} {Q = R}).mp
+                ⨾ exists_mono (SepProp.inst_bi 𝓤)
+                    {Φ = λ (E' : Mask). (Fr E' ∗ w.apply (close E Q E')) ∗ R}
+                    {Ψ = λ (E' : Mask). Fr E' ∗ w.apply (close E (λ a. Q a ∗ R) E')}
+                    λ E'.
+                      (sep_assoc (SepProp.inst_bi 𝓤) {P = Fr E'} {Q = w.apply (close E Q E')}
+                        {R = R}).mp
+                      ⨾ sep_mono_right (SepProp.inst_bi 𝓤) {P = Fr E'} (
+                          hw (close E Q E') R
+                          ⨾ w.mono (λ x. close E Q E' x ∗ R) (close E (λ a. Q a ∗ R) E')
+                              λ x.
+                                fupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr
+                                  {E₁ = E'} {E₂ = E} {P = Q x} {R = R})))
+    where
+      body : (β → SProp) → SProp
+      body Q₀ = ∃ᴹ λ (E' : Mask). Fr E' ∗ w.apply (close E Q₀ E')

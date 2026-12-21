@@ -1,170 +1,213 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where blocks should end, by the symbols that occur before and after.
+//! The header of a dynamic block (RFC 1951, 3.2.7).
 
-use crate::tokens::{ALL, END, NEAR};
+use common::order;
+use crate::codes::assign;
+use crate::lengths::code_lengths;
+use crate::sink::Sink;
 
-/// The most marks.
-const MARKS: usize = 256;
+/// The most lengths that both codes have together.
+pub(crate) const BOTH: usize = 286 + 30;
 
-// What a header takes, for itself and for each symbol that occurs, in 256ths of a bit.
-const HEADER: u32 = 150 * 256;
-const SYMBOL: u32 = 870;
-
-/// Places among the tokens at which a block may end, the first at the start, and how often each symbol
-/// had been seen at each.
+/// The lengths of a block's two codes as runs, and the code for those.
 #[derive(Drop)]
-pub(crate) struct Marks {
-    places: [usize; MARKS],
-    rows: Vec<[u32; ALL]>,
-    ghost some: { (1 ≤ length rows) × (length rows ≤ types.cuts-MARKS) },
+pub(crate) struct Header<'a> {
+    pub(crate) lengths: &'a [u8],
+    /// How many bits it takes.
+    pub(crate) cost: u32,
+    // A symbol of the code length alphabet in five bits, and its extra bits above them.
+    runs: [u16; BOTH],
+    count: usize,
+    // The lengths of the code length code as they are written, how many, and by their symbols.
+    triples: [u8; 19],
+    sent: usize,
+    code: [u8; 19],
+    words: [u16; 19],
+    ghost unrolls: { (count ≤ types.header-BOTH) × specs.Unrolls (take count runs) lengths.now },
+    ghost placed: { specs.AreTriples triples sent × (code ≡ specs.length_code (take sent triples)) },
+    ghost coded: { specs.Assigns code words × specs.All (specs.HasWord code) (take count runs) },
 }
 
-/// About the logarithm to base 2 of a number below 2^24, in 256ths.
-#[inline(always)]
-pub fn log(x: u32) -> u32 {
-    let line = (((x & 0xff_ffff) as i32 as f32).to_bits() >> 15).wrapping_sub(127 << 8);
-    let part = line & 255;
-    line.wrapping_add(part.wrapping_mul(256 - part).wrapping_mul(88) >> 16)
-}
-
-/// About what the symbols between two rows take under a code of their own, in 256ths of a bit.
-#[inline(always)]
-fn weigh(a: &[u32; ALL], b: &[u32; ALL], from: usize, to: usize) -> u32
-    requires { to ≤ types.tokens-ALL }
+/// How many lengths from `at` on are `value`, up to `most`.
+fn same_run(lengths: &[u8], at: usize, value: u8, most: usize) -> usize
+    requires { at ≤ length lengths.now }
+    ensures within { (result ≤ most) × (at + result ≤ length lengths.now) }
+    ensures same { take (at + result) lengths.now ≡ take at lengths.now ++ specs.replicate result value }
 {
-    let (mut k, mut all, mut top, mut less) = (from, 0u32, 0u32, 0u32);
-    'symbols: while k < to {
-        let count = b[k].wrapping_sub(a[k]);
-        all = all.wrapping_add(count);
-        top = if count > top { count } else { top };
-        let gain = count.wrapping_mul(log(count));
-        less = less.wrapping_add(if count == 0 {
-            0
-        } else {
-            gain.wrapping_sub(SYMBOL)
-        });
-        k += 1;
+    let mut n = 0;
+    'same: while n < most && n < lengths.len() - at && lengths[at + n] == value {
+        n += 1;
     }
-    if top > all / 2 {
-        // That symbol has a code of one bit, and the others share the rest.
-        let rest = all.wrapping_sub(top);
-        let both = rest
-            .wrapping_mul(log(rest))
-            .wrapping_add(top.wrapping_mul(log(top)));
-        return both.wrapping_add(all << 8).wrapping_sub(less);
-    }
-    all.wrapping_mul(log(all)).wrapping_sub(less)
+    n
 }
 
-impl Marks {
-    pub(crate) fn new() -> Marks {
-        Marks {
-            places: [0; MARKS],
-            rows: vec![[0; ALL]],
+/// The run that starts at `at`, and how many lengths it stands for.
+fn next_run(lengths: &[u8], at: usize) -> (u16, usize)
+    requires inside { at < length lengths.now }
+    requires short { specs.at lengths.now at ≤ 15 }
+    ensures run { specs.IsRun (take at lengths.now) result.0 (take (at + result.1) lengths.now) }
+    ensures within { (1 ≤ result.1) × (at + result.1 ≤ length lengths.now) }
+{
+    let value = lengths[at];
+    if value == 0 {
+        let n = same_run(lengths, at, 0, 138);
+        if n >= 11 {
+            return (18 + (n as u16 - 11) * 32, n);
+        }
+        if n >= 3 {
+            return (17 + (n as u16 - 3) * 32, n);
+        }
+    } else if at > 0 && lengths[at - 1] == value {
+        let n = same_run(lengths, at, value, 6);
+        if n >= 3 {
+            return (16 + (n as u16 - 3) * 32, n);
         }
     }
+    (value as u16, 1)
+}
 
-    pub(crate) fn len(&self) -> usize
-        ensures { (result ≡ length self.now.rows) × (1 ≤ result) × (result ≤ types.cuts-MARKS) }
+/// Returns how many runs there are, or `None` if a length is over 15.
+fn all_runs(lengths: &[u8], runs: &mut [u16; BOTH], seen: &mut [u32; 32]) -> Option<usize>
+    requires { length lengths.now ≤ types.header-BOTH }
+    ensures { specs.IfSome result (λ n. (n ≤ types.header-BOTH) × specs.Unrolls (take n runs.new) lengths.now) }
+{
+    let (mut at, mut count) = (0, 0);
+    'runs: while at < lengths.len() {
+        if lengths[at] > 15 {
+            return None;
+        }
+        let (run, n) = next_run(lengths, at);
+        runs[count] = run;
+        let symbol = (run % 32) as usize;
+        seen[symbol] = seen[symbol].wrapping_add(1);
+        count += 1;
+        at += n;
+    }
+    Some(count)
+}
+
+/// The lengths of a good code for symbols that occur so often, in the order in which they are written,
+/// and how many have to be written.
+fn triples_for(seen: &[u32; 32]) -> ([u8; 19], usize)
+    ensures { specs.AreTriples result.0 result.1 }
+{
+    let (mut lengths, mut triples) = ([0u8; 19], [0u8; 19]);
+    code_lengths(&seen[..19], 7, &mut lengths);
+    let (mut i, mut sent) = (0, 4);
+    'places: while i < 19 {
+        triples[i] = lengths[order(i)] % 8;
+        if triples[i] > 0 && i >= 4 {
+            sent = i + 1;
+        }
+        i += 1;
+    }
+    (triples, sent)
+}
+
+/// The lengths by their symbols, as a reader finds them.
+fn placed(triples: &[u8]) -> [u8; 19]
+    requires { length triples.now ≤ 19 }
+    ensures { result ≡ specs.length_code triples.now }
+{
+    let (mut lengths, mut i) = ([0u8; 19], 0);
+    'triples: while i < triples.len() {
+        lengths[order(i)] = triples[i];
+        i += 1;
+    }
+    lengths
+}
+
+/// How many bits the runs take, if each has a code.
+fn cost_of(runs: &[u16], code: &[u8; 19]) -> Option<u32>
+    ensures { specs.IfSome result (λ _. specs.All (specs.HasWord code.now) runs.now) }
+{
+    let (mut i, mut bits) = (0, 0u32);
+    'runs: while i < runs.len() {
+        let symbol = (runs[i] % 32) as usize;
+        if symbol > 18 || code[symbol] == 0 {
+            return None;
+        }
+        bits = bits.wrapping_add(code[symbol] as u32 + run_extra(symbol) as u32);
+        i += 1;
+    }
+    Some(bits)
+}
+
+#[inline(always)]
+fn run_extra(symbol: usize) -> usize
+    ensures value { result ≡ specs.run_extra symbol }
+    ensures bound { result ≤ 7 }
+{
+    if symbol < 16 {
+        0
+    } else if symbol == 16 {
+        2
+    } else if symbol == 17 {
+        3
+    } else {
+        7
+    }
+}
+
+impl<'a> Header<'a> {
+    /// The header for these lengths of the two codes, one after the other.
+    pub(crate) fn new(lengths: &'a [u8]) -> Option<Header<'a>>
+        requires { length lengths.now ≤ types.header-BOTH }
+        ensures { specs.IfSome result (λ h. h.lengths.now ≡ lengths.now) }
     {
-        self.rows.len()
+        let (mut runs, mut seen, mut words) = ([0u16; BOTH], [0u32; 32], [0u16; 19]);
+        let Some(count) = all_runs(lengths, &mut runs, &mut seen) else {
+            return None
+        };
+        let (triples, sent) = triples_for(&seen);
+        let code = placed(&triples[..sent]);
+        let Some(cost) = cost_of(&runs[..count], &code) else {
+            return None
+        };
+        if !assign(&code, &mut words) {
+            return None;
+        }
+        let cost = cost.wrapping_add(14 + 3 * sent as u32);
+        Some(Header {
+            lengths,
+            cost,
+            runs,
+            count,
+            triples,
+            sent,
+            code,
+            words,
+        })
     }
 
-    pub(crate) fn place(&self, mark: usize) -> usize {
-        self.places[mark % MARKS]
-    }
-
-    /// Adds a mark, in place of the last if there are too many.
-    pub(crate) fn add(&mut self, place: usize, seen: &[u32; ALL]) {
-        self.rows.truncate(MARKS - 1);
-        self.places[self.rows.len()] = place;
-        self.rows.push(*seen);
-    }
-
-    /// Drops the marks before this one, and counts places from it on.
-    pub(crate) fn start_at(&mut self, first: usize)
-        requires { first < length self.old.rows }
+    /// The first `near` lengths are those of the literal/length code.
+    pub(crate) fn write(&self, near: usize, sink: &mut Sink)
+        requires counts { specs.IsSplit near (length self.now.lengths.now) }
+        requires codes { specs.WillDo (take near self.now.lengths.now) (drop near self.now.lengths.now) }
+        ensures {
+            (head : List ℕ) × (sink.new ≡ specs.and sink.old head)
+            × specs.IsHeader head (take near self.now.lengths.now) (drop near self.now.lengths.now)
+        }
     {
-        let (start, mut mark) = (self.places[first], first);
-        'marks: while mark < self.rows.len() {
-            self.places[mark - first] = self.places[mark].wrapping_sub(start);
-            self.rows[mark - first] = self.rows[mark];
-            mark += 1;
+        sink.put((near - 257) as u64, 5);
+        sink.put((self.lengths.len() - near - 1) as u64, 5);
+        sink.put((self.sent - 4) as u64, 4);
+        let mut i = 0;
+        'triples: while i < self.sent {
+            sink.put(self.triples[i] as u64, 3);
+            i += 1;
         }
-        self.rows.truncate(mark - first);
-    }
-
-    /// How often each symbol occurs in a block from a mark on.
-    pub(crate) fn since(&self, mark: usize, seen: &[u32; ALL]) -> [u32; ALL]
-        requires { mark < length self.now.rows }
-    {
-        let (before, mut counts, mut k) = (&self.rows[mark], [0u32; ALL], 0);
-        'symbols: while k < ALL {
-            counts[k] = seen[k].wrapping_sub(before[k]);
-            k += 1;
+        i = 0;
+        'runs: while i < self.count {
+            let symbol = (self.runs[i] % 32) as usize;
+            let len = self.code[symbol] as usize;
+            sink.put(
+                self.words[symbol] as u64 | ((self.runs[i] / 32) as u64) << len,
+                (len + run_extra(symbol)) as u64,
+            );
+            i += 1;
         }
-        counts[END] = 1;
-        counts
-    }
-
-    pub(crate) fn between(&self, from: usize, to: usize) -> [u32; ALL]
-        requires { (from < length self.now.rows) × (to < length self.now.rows) }
-    {
-        self.since(from, &self.rows[to])
-    }
-
-    /// About what a block between two marks takes, less its extra bits.
-    fn price(&self, from: usize, to: usize) -> u32 {
-        let last = self.rows.len() - 1;
-        let (a, b) = (&self.rows[from.min(last)], &self.rows[to.min(last)]);
-        weigh(a, b, 0, NEAR)
-            .wrapping_add(weigh(a, b, NEAR, ALL))
-            .wrapping_add(HEADER)
-    }
-
-    /// For each mark at which a block starts, the mark at which it ends. Neighbors are joined while that
-    /// costs no bits, the best first.
-    pub(crate) fn plan(&self) -> [u8; MARKS] {
-        let last = self.rows.len() - 1;
-        let (mut next, mut alone, mut joint) = ([0u8; MARKS], [0u32; MARKS], [0u32; MARKS]);
-        let mut mark = 0;
-        'parts: while mark < last {
-            next[mark] = mark as u8 + 1;
-            if last > 1 {
-                alone[mark] = self.price(mark, mark + 1);
-                joint[mark] = self.price(mark, mark + 2);
-            }
-            mark += 1;
-        }
-        let mut left = last;
-        'joins: while left > 1 {
-            let (mut best, mut before_best, mut gain) = (last, last, 0);
-            let (mut before, mut at, mut turns) = (last, 0, left);
-            'pairs: while turns > 1 {
-                let after = next[at] as usize;
-                let more = alone[at] as i64 + alone[after] as i64 - joint[at] as i64;
-                if more >= gain {
-                    (best, before_best, gain) = (at, before, more);
-                }
-                (before, at) = (at, after);
-                turns -= 1;
-            }
-            if best == last {
-                break;
-            }
-            let end = next[next[best] as usize];
-            next[best] = end;
-            alone[best] = joint[best];
-            if (end as usize) < last {
-                joint[best] = self.price(best, next[end as usize] as usize);
-            }
-            if before_best < last {
-                joint[before_best] = self.price(before_best, end as usize);
-            }
-            left -= 1;
-        }
-        next
     }
 }

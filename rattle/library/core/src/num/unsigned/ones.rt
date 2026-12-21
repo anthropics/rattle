@@ -1,48 +1,40 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The lowest and the highest bit that is set.
+//! The place of the highest bit that is set.
 
-use super::each_unsigned;
+use crate::intrinsics;
 
-macro_rules! ones {
-    ($($T:ident, $Signed:ident, $at:path, $least:literal, $width:expr, $half:expr;)*) => {$(
+macro_rules! highest_place {
+    ($($T:ident $width:expr;)*) => {$(
         impl $T {
             #[inline]
-            pub const fn lowest_one(self) -> Option<u32>
-                ensures { specs.bits.IsLowestOne result self }
+            pub(crate) const fn highest_place(self) -> u32
+                requires { 0 < self }
+                ensures { (2 ^ result ≤ self) × (self < 2 ^ result * 2) }
             {
-                if self == 0 { None } else { Some(self.trailing_zeros()) }
-            }
-
-            #[inline]
-            pub const fn highest_one(self) -> Option<u32>
-                ensures { specs.unsigned.IsLog result (0 < self) 2 self }
-            {
-                self.checked_ilog2()
-            }
-
-            #[inline]
-            pub const fn isolate_lowest_one(self) -> $T {
-                self & self.wrapping_neg()
-            }
-
-            #[inline]
-            pub const fn isolate_highest_one(self) -> $T {
-                // Modulo the width, this amount is the highest one's place.
-                self & $T::wrapping_shl(1, !self.leading_zeros())
-            }
-
-            /// The fewest bits that hold it.
-            #[inline]
-            pub const fn bit_width(self) -> u32
-                ensures { specs.bits.IsWidth result self }
-            {
-                let bits: u32 = $width;
-                bits - self.leading_zeros()
+                let (bits, zeros): (u32, $T) = ($width, intrinsics::leading_zeros(self));
+                bits - 1 - zeros as u32
             }
         }
     )*};
 }
 
-each_unsigned!(ones);
+highest_place! {
+    u8 8;
+    u16 16;
+    u32 32;
+    u64 64;
+    usize if !0usize == 0xffff_ffff { 32 } else { 64 };
+}
+
+impl u128 {
+    #[inline]
+    pub(crate) const fn highest_place(self) -> u32
+        requires { 0 < self }
+        ensures { (2 ^ result ≤ self) × (self < 2 ^ result * 2) }
+    {
+        let high = (self >> 64) as u64;
+        if high == 0 { (self as u64).highest_place() } else { high.highest_place() + 64 }
+    }
+}

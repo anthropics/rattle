@@ -1,45 +1,64 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! "rest" in an `async fn`. A future's type can't hold a formula, so it starts anew after each `await`.
+//! The locals that an `await` copies to the frame.
 
-use super::Items;
-use crate::Role;
-use crate::builder::Builder;
-use crate::handles::{Point, Statement};
-use crate::terms::expr::{Expr, Node};
+use crate::builder::{Binding, Builder};
+use crate::handles::{Point, Statement, Variable};
+use crate::terms::expr::Expr;
 
 impl<'a> Builder<'a> {
-    /// Gives it up before a statement that awaits, so that all the paths through that one agree.
-    pub(crate) fn leave_rest_before(&mut self, point: Point<'a>) {
-        if !self.is_async() || !self.has_the_body() || !self.holds_a_rest() {
-            return;
-        }
-        for inner in point.whole().points() {
-            if matches!(self.function.statement(inner), Statement::Await(..)) {
-                return self.start_rest();
-            }
-        }
+    /// Whether an `await` copies this local to the frame, which it does even once it is spent.
+    pub(crate) fn is_saved(&self, variable: Variable<'a>) -> bool {
+        self.is_async()
+            && self.is_in_local(variable)
+            && self.state.binding(variable).is_some()
+            // A released slice or `&mut dyn` can't be retired.
+            && !self.is_wide_mut(self.function.places().of(variable))
+            && self.is_kept_by_an_await(variable)
     }
 
-    /// The author's `NAME-rest`, whose type is `family` of the generics. It is given at this function's.
-    pub(crate) fn rest_of_future(
-        &mut self,
-        items: &Items<'a>,
-        name: &str,
-        family: Expr<'a>,
-    ) -> Expr<'a> {
-        let (x, name) = (self.exprs, format!("{name}-rest"));
-        let stated = x.global(&self.modules.invariants, &self.written_name(&name));
-        let formula = x.add(Node::LetInstance(x.the("declarations"), stated));
+    pub(crate) fn is_kept_by_an_await(&self, variable: Variable<'a>) -> bool {
+        for point in self.function.body().points() {
+            if let Statement::Await(it, _) = self.function.statement(point)
+                && self.function.variables(it.kept).contains(&variable)
+            {
+                return true;
+            }
+        }
+        false
+    }
 
-        let ty = x.apply(family, &[self.future_generics(items)]);
-        self.declare(
-            &format!("{name}-check"),
-            Role::Check,
-            x.pi(x.common("declarations"), x.library("Declarations"), ty),
-            x.function(&["declarations"], formula),
-        );
-        x.apply(formula, &[x.the("generics")])
+    /// A local that can't be retired was held until its last `await`. One that is partly moved or lent isn't
+    /// retired after that either, since a later statement may go behind a `&mut` of its type.
+    pub(crate) fn is_past_saving(
+        &mut self,
+        binding: &Binding<'a>,
+        key: Expr<'a>,
+        before: Point<'a>,
+    ) -> bool {
+        self.is_saved(binding.variable)
+            && !self.is_released(binding)
+            && (!self.may_retire(binding, key)
+                || self.is_partly_away(binding, key)
+                    && !self.may_be_kept_from(binding.variable, before))
+    }
+
+    /// No `await` follows a cancel branch, and each one in a loop may run again.
+    fn may_be_kept_from(&self, variable: Variable<'a>, start: Point<'a>) -> bool {
+        let (mut first, mut is_kept) = (start.index(), false);
+        for point in self.function.body().points() {
+            let is_around = point.index() < start.index()
+                && start.index() < self.function.end_of(point).index();
+            match self.function.statement(point) {
+                Statement::Await(..) if is_around => return false,
+                Statement::Loop(_) if is_around => first = first.min(point.index()),
+                Statement::Await(it, _) if first <= point.index() => {
+                    is_kept |= self.function.variables(it.kept).contains(&variable)
+                }
+                _ => {}
+            }
+        }
+        is_kept
     }
 }

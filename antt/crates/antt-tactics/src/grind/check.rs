@@ -1,1140 +1,868 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Values at which the hypotheses hold and the goal fails, checked by the typing rules.
-//!
-//! A *trial* gives each variable a closed term of its type, guided by what the open case tells, and builds a refutation of the goal
-//! at these terms. If the plain trials fail, small values are assumed for what stuck calls and products wait on, so that they compute.
+//! The choice of a lemma's keys: the calls at which it is taken. A call *shows* the variables that stand in it.
 
-use super::closed::{End, is_closed};
-use super::courses::How;
-use super::proof::V;
-use super::read::quoted;
-use super::says::Says;
-use super::search::Goal;
-use super::splits::Split;
-use super::terms::{Head, N};
-use super::trail::and_defaults;
-use super::{Call, Search};
+use super::Search;
+use super::keys::{Key, Lemma, With};
+use super::says::{Predicate, Says, St};
+use super::terms::{Code, Head, N};
 use crate::int::Int;
-use crate::omega::kit::{K, Numerals};
-use antt_values::moved::{Puts, Reach};
-use antt_values::{Binder, ConId, Cx, DataId, Entry, Level, Map, Node, Set, Tag, Tm, Val, View};
+use antt_values::cube::FIELDS;
+use antt_values::data::any_node;
+use antt_values::{BitSet, Map, Node, Set, Tag, Val};
 
-/// The steps of the plain check: so many times those of the search, between the first two bounds; at the third it is cut off.
-const TIMES: u64 = 4;
-const SHARE: [u64; 3] = [30_000, 300_000, 500_000];
-/// The steps for trials at other values, where they are cut off, and how many steps the call must have left for them.
-const OTHERS: [u64; 3] = [120_000, 420_000, 840_000];
-/// The steps of all checks ahead of the late means, beside an eighth of those that the search has taken.
-const EARLY: u64 = 2_000;
-/// The steps of a search for a closed proof; once failed ones have taken `IN_VAIN`, a trial makes no more.
-const A_PROOF: u64 = 10_000;
-const IN_VAIN: u64 = 1_000;
-/// The steps that the trials at one state of the case have for seeking lists.
-const LISTS: u64 = 8_000;
-/// The greatest number at which a recursion is run, the longest list, and how deep constructors are guessed.
-const RECURS: i128 = 12;
-const LONGEST: usize = 64;
-const GUESSED: u32 = 24;
-/// How many trials one state of the case gets.
-const TRIALS: usize = 10;
+/// A call under more connectives than this is not found.
+const CONNECTIVES: u32 = 16;
 
-pub struct Checked {
-    /// a closed value for each variable of the context in hand, by level; `NONE` for what a case has bound and has none
-    pub values: Vec<Val>,
-    /// the levels of variables that the text cannot name and that the failure involves
-    pub unnamed: Vec<u32>,
+/// A lemma while its keys are chosen.
+struct Choice<'l> {
+    it: &'l Lemma,
+    /// for each term, the arguments that stand in it, and what bars it
+    shown: Map<N, (BitSet, Bar)>,
+    /// the variables that a key has to show
+    wanted: BitSet,
+    /// the terms that the end states, and those that the premises state
+    end: Vec<N>,
+    premises: Vec<N>,
+    /// its text hands a function a λ that names its variable
+    writes_a_lambda: bool,
 }
 
-pub enum Unchecked {
-    NotFound,
-    RanOn,
+/// How often an unread value in a lemma is read further.
+const STRETCHES: u32 = 25;
+
+/// What keeps a call from being a key, the weakest first.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Bar {
+    None,
+    ALambda,
+    /// a value that stands far down
+    Far,
+    Unread,
 }
 
-/// What guides the choice of a value.
-#[derive(Clone, Copy)]
-pub enum Hint {
-    /// it stands for this term of the case
-    Term(N),
-    /// small, and as a rule another one for each number
-    Nth(u32),
+fn within(a: &BitSet, b: &BitSet) -> bool {
+    a.less(b).is_empty()
 }
 
-// A trial's *style*, a set of these, says how it chooses what the case does not tell.
-/// Numbers and data are the least that serve, not all different.
-const LEAST: u32 = 1;
-/// Data starts from its second value, and so do records.
-const FULL: u32 = 2;
-/// A function gives at all other arguments what it gives at its first call.
-const AS_THE_FIRST: u32 = 4;
-/// What the case tells is passed over.
-const BLIND: u32 = 8;
-/// A type with elements has just one.
-const ONE_ELEMENT: u32 = 16;
-/// The arguments of `-`, `min` and `max` are those of the case's values, however large.
-const MADE_UP: u32 = 32;
-/// This bit and those above it, one for each type variable in the order of choice: the type has elements.
-const INHABITED: u32 = 64;
-
-#[derive(Clone, Copy)]
-enum Given {
-    Not,
-    InHand,
-    Is(Tm, Val),
+/// The variables in `⦃ ⦄`.
+fn marked(it: &Lemma) -> BitSet {
+    BitSet::from_iter(it.variables().filter(|&k| it.args[k].in_brackets))
 }
 
-pub struct Trial<'t, 'c, 'a, 'h> {
-    pub s: &'t mut Search<'c, 'a, 'h>,
-    pub empty: Cx,
-    style: u32,
-    /// the styles that would have changed a choice
-    chosen: u32,
-    until: u64,
-    /// the steps that are left for seeking lists
-    for_lists: u64,
-    /// by level: the closed term and its type
-    levels: Vec<Given>,
-    classes: Map<N, Given>,
-    puts: Puts,
-    reach: Reach,
-    /// values all of whose variables have been given
-    walked: Set<Val>,
-    /// a power or a shift is in sight
-    powers: bool,
-    /// for each proof that was split on: which case this is, and what it binds
-    taken: Map<N, (usize, Vec<N>)>,
-    /// pairs that have to differ
-    apart: Vec<(N, N)>,
-    /// the next value for a number of which the case tells nothing, for one on which a recursion waits, for records and for data
-    next_number: Int,
-    small: i128,
-    records: u32,
-    next_of: Map<DataId, u32>,
-    guessed: u32,
-    /// a stuck type has got no term, which other values will not mend
-    stuck: bool,
-    /// a record of which the case tells nothing has got no term
-    unopened: bool,
-    /// the steps of searches that failed
-    in_vain: u64,
+pub fn key(stage: u8, calls: &[N]) -> Key {
+    let calls = calls.to_vec();
+    Key {
+        stage,
+        calls,
+        ..Key::default()
+    }
 }
 
 impl Search<'_, '_, '_> {
-    /// Each variable of the context is a term in which nothing is open or still to come, and the part of the goal names no sealed
-    /// constant or axiom.
-    fn may_be_checked(&mut self, goal: Goal) -> bool {
-        let tops = self.terms_of(goal.part);
-        let all = self.all_within(&tops);
-        if all.iter().any(|&n| matches!(self.head(n), Head::Const(..))) || self.types_are_equated()
-        {
-            return false;
+    /// The arguments that the type names, of a lemma whose holes begin at `first`.
+    pub(super) fn holes_of(&mut self, ty: Val, first: u32) -> BitSet {
+        if !self.tc.names_a_rigid(ty) {
+            return BitSet::default();
         }
-        let tc = &mut *self.tc;
-        let all = tc.m.all_entries(self.cx);
-        let odd = |it: &(Entry, Val, Val)| !matches!(it.0, Entry::Var | Entry::Let | Entry::Dead);
-        let unknown = |l| tc.has_a_value_to_come(l);
-        let odd = all.iter().any(odd) || (0..self.call.cx.depth).any(unknown);
-        let blanks = tc.m.open_blanks() != [0; 2];
-        let open = |it: &(Entry, Val, Val)| [it.1, it.2].map(|v| tc.m.first_open(v)) != [None; 2];
-        !(odd || blanks && all.iter().any(open))
+        let ty = self.read(ty, Val::NONE);
+        self.shown_in(ty, first, &mut Map::default()).0
     }
 
-    /// A fact is a path between types or families. Terms are then met at other types than their own.
-    fn types_are_equated(&mut self) -> bool {
-        Vec::from(&*self.facts.all).into_iter().any(|it| {
-            let Says::Eq(a, _) = self.says(it.says) else {
-                return false;
-            };
-            let mut end = self.type_head(a);
-            while let Some((dom, pi)) = self.tc.term_pi(end) {
-                end = self.end_at_a_variable(pi, dom);
-            }
-            self.force(end).as_universe().is_some()
-        })
-    }
-
-    fn searched(&self) -> u64 {
-        (self.steps() + self.how.steps).saturating_sub(self.until)
-    }
-
-    /// A short check, once on the way to a case. All such checks together take a small part of the search's steps.
-    pub fn check_early(&mut self, goal: Goal) -> Option<Checked> {
-        let (began, steps) = (self.steps(), EARLY + self.searched() / 8);
-        let steps = steps.checked_sub(self.checked_early)?;
-        let first = !std::mem::replace(&mut self.way.checked.0, true);
-        (first && self.may_be_checked(goal)).then_some(())?;
-        let found = self.cut_off(2 * steps, |s| s.trials(goal, began + steps, 2));
-        self.checked_early += self.steps() - began;
-        if let Some(Err(false)) = found {
-            self.checked_early = u64::MAX;
-        }
-        found?.ok().map(|it| self.for_here(it))
-    }
-
-    /// The check of the case that is left open.
-    pub fn check_values(&mut self, goal: Goal) -> Result<Checked, Unchecked> {
-        if !self.may_be_checked(goal) {
-            return Err(Unchecked::NotFound);
-        }
-        let began = self.steps();
-        let steps = (TIMES * self.searched()).clamp(SHARE[0], SHARE[1]);
-        let plain = self.cut_off(SHARE[2], |s| s.trials(goal, began + steps, TRIALS));
-        let cheap = self.steps() - began < SHARE[0] && self.tc.room() >= OTHERS[2];
-        match plain {
-            None => Err(Unchecked::RanOn),
-            Some(Ok(it)) => Ok(self.for_here(it)),
-            Some(Err(true)) if cheap && !self.call.for_search => {
-                let until = self.steps() + OTHERS[0];
-                let found = self.cut_off(OTHERS[1], |s| s.at_other_values(goal, until));
-                (found.flatten().map(|it| self.for_here(it))).ok_or(Unchecked::NotFound)
-            }
-            Some(Err(_)) => Err(Unchecked::NotFound),
-        }
-    }
-
-    /// What `work` gives, unless it runs on or nests too deep. The case is put back.
-    fn cut_off<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (mark, until, tries, used) = (self.mark(), self.until, self.tries, self.used);
-        let steps = self.tc.for_a_step(steps);
-        (self.until, self.tries) = (self.steps() + steps, tries + 1);
-        let within = |s: &mut Self| crate::tc::within(s, |s| s.tc, steps, work);
-        let done = crate::tc::not_too_deep(self, |s| s.tc, within);
-        (self.until, self.tries, self.used) = (until, tries, used);
-        self.back(&mark);
-        done?
-    }
-
-    /// Keeps the values of the context in hand, which a trial may have extended.
-    fn for_here(&self, mut it: Checked) -> Checked {
-        it.values.truncate(self.cx.depth as usize);
-        it
-    }
-
-    /// Runs trials one after the other, each new style differing where a trial has had to choose. `Err`: whether other values may serve.
-    fn trials(&mut self, goal: Goal, until: u64, most: usize) -> Result<Checked, bool> {
-        self.is_cheap_to_run().then_some(()).ok_or(true)?;
-        let (mut styles, mut k) = (vec![0], 0);
-        let mut for_lists = LISTS.min(until.saturating_sub(self.steps()) / 4);
-        while let Some(&style) = styles.get(k).filter(|_| k < most) {
-            let mut trial = Trial::new(self, goal, style, [until, for_lists]);
-            if let Some(found) = trial.run(goal) {
-                return Ok(found);
-            }
-            let chosen = trial.chosen;
-            for_lists = trial.for_lists;
-            let (stuck, unopened) = (trial.stuck, trial.unopened && style & BLIND == 0);
-            if stuck || styles[0] != 0 || unopened && most < TRIALS {
-                self.how.checks &= !stuck;
-                return Err(false);
-            } else if unopened {
-                styles = vec![BLIND | LEAST; k + 2];
-            }
-            let (chosen, types) = (chosen | BLIND, chosen & !(INHABITED - 1));
-            let first = [
-                LEAST,
-                FULL,
-                AS_THE_FIRST,
-                BLIND | LEAST,
-                MADE_UP,
-                types,
-                ONE_ELEMENT,
-            ];
-            for it in first.into_iter().chain((0..8).map(|k| INHABITED << k)) {
-                let idle = it & chosen == 0 || style & LEAST != 0 && it & (FULL | MADE_UP) != 0;
-                if !(idle || styles.contains(&(style | it))) {
-                    styles.push(style | it);
-                }
-            }
-            k += 1;
-        }
-        Err(true)
-    }
-
-    /// No recursion waits on a large number, and no power is too long to write.
-    fn is_cheap_to_run(&mut self) -> bool {
-        (0..self.equal.seen.len()).all(|k| {
-            let n = self.equal.seen[k];
-            self.toil(1);
-            let told = |s: &mut Self, n| s.told_value(n);
-            if let Some(on) = self.recurs_on_a_number(n) {
-                return told(self, on).is_none_or(|it| it <= Int::from(RECURS));
-            }
-            !self.may_be_long(n) || {
-                let [base, by] = [0, 1].map(|k| told(self, self.kid(n, k)).unwrap_or(Int::ONE));
-                !self.costs_too_much(self.operation(n) == Some(K::Pow), &base, &by)
-            }
-        })
-    }
-
-    fn recurs_on_a_number(&mut self, n: N) -> Option<N> {
-        let stuck = matches!(self.head(n), Head::Elim(_)) && self.form(self.kid(n, 0)).is_none();
-        let on = stuck.then(|| self.kid(n, 0))?;
-        (self.is_a_number(on) && self.recurs(n)).then_some(on)
-    }
-
-    /// A power or a left shift.
-    pub fn may_be_long(&self, n: N) -> bool {
-        let Head::Op(d) = self.head(n) else {
-            return false;
-        };
-        self.operation(n) == Some(K::Pow) || self.tc.name_of(d.0).ends_with("shift_left")
-    }
-
-    /// Trials with small values assumed for the lists on which calls wait, and for the numbers under products and recursions.
-    fn at_other_values(&mut self, goal: Goal, until: u64) -> Option<Checked> {
-        let (mut lists, mut factors, mut subjects, mut long) =
-            (Vec::new(), Vec::new(), Vec::new(), false);
-        for n in self.equal.seen.so_far() {
-            long |= self.may_be_long(n);
-            let unknown = |s: &Self, it: &N| s.form(*it).is_none();
-            if let Some(on) = self.recurs_on_a_number(n) {
-                subjects.push(self.root(on));
-            } else if matches!(self.head(n), Head::Elim(_)) && unknown(self, &self.kid(n, 0)) {
-                lists.push(self.root(self.kid(n, 0)));
-            } else if self.operation(n) == Some(K::Mul)
-                && self.kids(n).iter().all(|&it| self.numeral(it).is_none())
-            {
-                factors.extend(
-                    (self.kids(n).iter().filter(|it| unknown(self, it))).map(|&it| self.root(it)),
-                );
-            }
-        }
-        if long || !subjects.is_empty() {
-            factors.clear();
-        }
-        let (at_bounds, numbers) = (!factors.is_empty(), [factors, subjects].concat());
-        let sizes = [Some(2), Some(1), Some(0), Some(3), None];
-        sizes
-            .into_iter()
-            .filter(|it| !(lists.is_empty() && numbers.is_empty()) && (at_bounds || it.is_some()))
-            .find_map(|size| {
-                let mark = self.mark();
-                let found = self
-                    .assume_values(&lists, (&numbers, at_bounds), size)
-                    .and_then(|()| self.trials(goal, until, TRIALS / 2).ok());
-                self.back(&mark);
-                found
-            })
-    }
-
-    /// `size`: the length of the lists, and what the numbers exceed; with none, the numbers are at their greatest. The proofs of what
-    /// is assumed are made up, and no term is written from them. Only factors may be large.
-    fn assume_values(
-        &mut self,
-        lists: &[N],
-        (numbers, factors): (&[N], bool),
-        size: Option<u32>,
-    ) -> Option<()> {
-        for &n in numbers {
-            let least = match size {
-                Some(it) => Some(Int::from(i128::from(it) + 1)),
-                None => self.greatest(n).ok()?,
-            };
-            let Some(least) = least.filter(|_| self.form(n).is_none()) else {
+    fn shown_in(&mut self, n: N, first: u32, known: &mut Map<N, (BitSet, Bar)>) -> (BitSet, Bar) {
+        let (mut todo, mut left) = (vec![n], STRETCHES);
+        while let Some(&n) = todo.last() {
+            let far = matches!(self.head(n), Head::Unread(_)) && left > 0;
+            let further = far.then(|| self.read_on(n)).filter(|&it| it != n);
+            let parts = Vec::from_iter(self.kids(n).iter().copied().chain(further));
+            let open = |it: &&N| self.node(**it).holes && !known.contains_key(it);
+            let before = todo.len();
+            todo.extend(parts.iter().filter(open));
+            if todo.len() > before {
                 continue;
+            }
+            todo.pop();
+            left -= u32::from(far);
+            let mut all = (BitSet::default(), Bar::None);
+            match self.head(n) {
+                Head::Hole(l) if l >= first => all.0.add((l - first) as usize),
+                Head::Unread(_) if further.is_some() => all.1 = Bar::Far,
+                Head::Unread(_) => all.1 = Bar::Unread,
+                Head::Code(Code::Lam, _)
+                    if self.fields(n).iter().any(|&it| self.node(it).holes) =>
+                {
+                    all.1 = Bar::ALambda
+                }
+                _ => {}
+            }
+            for its in parts.iter().filter_map(|it| known.get(it)) {
+                all = (all.0.or(&its.0), if its.1 > all.1 { its.1 } else { all.1 });
+            }
+            known.insert(n, all);
+            self.toil(1);
+        }
+        known[&n].clone()
+    }
+
+    /// The terms that the statement compares or applies, as written.
+    fn terms_stated(&mut self, it: St, deep: u32, into: &mut Vec<N>) {
+        let (mut todo, mut seen) = (vec![(it, deep)], Set::default());
+        while let Some((it, deep)) = todo.pop() {
+            if deep > CONNECTIVES || !seen.insert(it) {
+                continue;
+            }
+            self.owes(1);
+            let apart = match self.says(it) {
+                Says::Implies(..) | Says::Sum => true,
+                Says::Each => self.predicate(it) != Some(Predicate::OfFunctions),
+                _ => false,
             };
-            let (mark, least) = (self.mark(), self.numeral_term(&least));
-            let assumed = self.term(least);
-            self.see(least);
-            self.know_an_order(least, n, assumed);
-            if self.settle().is_err() || self.clash().is_some() {
-                self.back(&mark);
-            }
-        }
-        for &n in numbers {
-            if let (None, Some(value)) = (self.form(n), self.told_value(n)) {
-                (factors || value <= Int::from(RECURS)).then_some(())?;
-                let value = self.numeral_term(&value);
-                self.assume_equal(n, value)?;
-            }
-        }
-        for &n in lists {
-            let ty = self.type_head(n);
-            if let (None, Some(size), true) = (self.form(n), size, self.is_a_leaf(n))
-                && let Some(it) = self.a_list_of_numbers(ty, size)
-            {
-                let (mark, it) = (self.mark(), self.read(it, ty));
-                if self.assume_equal(n, it).is_none() {
-                    self.back(&mark);
+            match self.says(it) {
+                _ if apart => todo.extend(self.inner(it).iter().rev().map(|&p| (p, deep + 1))),
+                Says::Le(a, b) | Says::Eq(a, b) => into.extend([a, b]),
+                Says::Empty | Says::Cube | Says::ForAll => {}
+                _ => {
+                    // (a type that is a match is known by what it waits on and by the parts of its cases, unless it is applied to a variable)
+                    let ty = self.type_term(it);
+                    let (head, args) = self.spine(ty);
+                    let waits = matches!(self.head(head), Head::Elim(_))
+                        && !args.iter().any(|&x| self.node(x).holes);
+                    let on = waits.then(|| self.kid(head, 0));
+                    let bare = |it| matches!(self.head(it), Head::Hole(_) | Head::Var(..));
+                    let on = on.filter(|&it| !bare(it));
+                    into.push(on.unwrap_or(ty));
+                    if on.is_some() {
+                        into.extend(self.kids(self.kid(head, 1)));
+                    }
                 }
             }
         }
-        Some(())
     }
 
-    fn assume_equal(&mut self, n: N, value: N) -> Option<()> {
-        let assumed = self.converts(n, value);
-        self.see(value);
-        self.join(assumed);
-        (self.settle().is_ok() && self.clash().is_none()).then_some(())
+    /// Whether it is a call; and the parts in which further calls are sought.
+    pub(super) fn as_a_call(&self, n: N) -> (bool, Vec<N>) {
+        self.probe();
+        match self.head(n) {
+            Head::App => {
+                let (f, mut args) = self.spine(n);
+                let fixed = !matches!(self.head(f), Head::Hole(_));
+                args.splice(..0, self.as_a_call(f).1);
+                (fixed, args)
+            }
+            Head::Op(_) => (self.summands(n).is_none(), self.kids(n).to_vec()),
+            Head::Elim(_) => (
+                true,
+                [&[self.kid(n, 0)], self.kids(self.kid(n, 1))].concat(),
+            ),
+            Head::Data(d, ..) => (d != self.kit.le.0, self.kids(n).to_vec()),
+            Head::Record(..) | Head::Const(..) => (true, self.kids(n).to_vec()),
+            Head::Suc | Head::Proj(_) => (false, self.kids(n).to_vec()),
+            Head::Con(_) | Head::Rec(_) => (false, self.fields(n).to_vec()),
+            Head::Path => (false, self.kids(n)[1..].to_vec()),
+            _ => (false, Vec::new()),
+        }
     }
 
-    /// For a type of lists: the constructor with no field, the other one, and the place of the rest among its fields.
-    fn as_lists(&mut self, ty: Val) -> Option<(ConId, ConId, usize)> {
-        let (data, _) = self.data_of(ty)?;
-        let ([a, b], true) = (
-            &data.info().cons[..],
-            data.info().plain && data.sorts.len() == 1,
-        ) else {
+    /// The calls in these terms that `takes` accepts, in the order of the text: the outermost, or with `inner` the innermost.
+    fn calls_in(
+        &mut self,
+        all: &[N],
+        inner: bool,
+        takes: &mut dyn FnMut(&mut Self, N) -> bool,
+    ) -> Vec<N> {
+        let mut todo = Vec::from_iter(all.iter().rev().map(|&n| (n, None)));
+        let mut seen = Set::default();
+        let (mut found, mut met) = (Vec::new(), 0);
+        while let Some((n, left)) = todo.pop() {
+            self.toil(1);
+            if let Some(before) = left {
+                found.extend((met == before).then_some(n));
+                met += 1;
+                continue;
+            } else if !self.node(n).holes {
+                continue;
+            } else if !seen.insert(n) {
+                met += usize::from(found.contains(&n));
+                continue;
+            }
+            let (call, parts) = self.as_a_call(n);
+            match (call && takes(self, n), inner) {
+                (true, false) => found.push(n),
+                (taken, _) => {
+                    todo.extend(taken.then_some((n, Some(met))));
+                    todo.extend(parts.into_iter().rev().map(|it| (it, None)));
+                }
+            }
+        }
+        found
+    }
+
+    pub(super) fn keys_of(&mut self, it: &Lemma) -> Vec<Key> {
+        let mut wanted = BitSet::from_iter(it.variables());
+        // (a type variable is told by the type of a variable that has it)
+        for k in it.variables().filter(|&k| it.args[k].a_type) {
+            if (it.variables()).any(|j| !it.args[j].a_type && it.args[j].names.has(k)) {
+                wanted.remove(k);
+            }
+        }
+        let (mut end, mut premises) = (Vec::new(), Vec::new());
+        self.terms_stated(it.end, 0, &mut end);
+        // (a predicate whose fields state no term is known by its name)
+        if end.is_empty() && self.predicate(it.end).is_some() {
+            end.push(self.type_term(it.end));
+        }
+        for p in it.premises() {
+            self.terms_stated(p, 0, &mut premises);
+        }
+        let (ty, terms) = (self.force(it.ty), self.tc.m.terms);
+        let hands = |it: Node| match it {
+            Node::App(f, args) if !matches!(terms.node(f), Node::Elim(..)) => (args.iter())
+                .any(|&x| matches!(terms.node(x), Node::Lam(_, t) if terms.mentions(t, 0, 1))),
+            _ => false,
+        };
+        let writes_a_lambda = ty.tag() == Tag::Pi
+            && any_node(terms, self.tc.m.text_in(ty), &mut Set::default(), hands);
+        let mut c = Choice {
+            it,
+            shown: Map::default(),
+            wanted: wanted.clone(),
+            end,
+            premises,
+            writes_a_lambda,
+        };
+        if it.variables().next().is_none() {
+            return self.keys_for_levels(&mut c);
+        }
+        if it.inside {
+            c.end = self.inside_the_end(it.end);
+            return self.early_keys(&mut c);
+        }
+        let mut keys = self.early_keys(&mut c);
+        let (end, last) = (c.end.clone(), self.last_keys(&mut c, &keys));
+        // (calls that have computed away are keys as they are written)
+        if keys.is_empty() && it.listed {
+            let written = (end.iter()).filter_map(|&n| self.writings(n).first().copied());
+            (c.end, c.wanted) = (written.collect(), wanted);
+            let with = With::WiderFits;
+            let more = match c.end.is_empty() {
+                true => Vec::new(),
+                false => self.early_keys(&mut c),
+            };
+            keys.extend(more.into_iter().map(|it| Key { with, ..it }));
+        }
+        keys.extend(last);
+        // (a match whose cases name a variable is known by these too)
+        if self.says(it.end) == Says::Opaque {
+            let ty = self.type_term(it.end);
+            let head = self.spine(ty).0;
+            if matches!(self.head(head), Head::Elim(_))
+                && self.node(self.kid(head, 1)).holes
+                && within(&c.wanted.clone(), &self.shows(&mut c, ty).0)
+                && keys.iter().all(|it| it.calls != [ty])
+            {
+                keys.push(key(2, &[ty]));
+            }
+        }
+        // (where both sides are in sight, congruence joins them)
+        if keys.iter().any(|it| it.calls.len() > 1) && self.is_a_congruence(it) {
+            keys.retain(|it| it.calls.len() < 2);
+        }
+        keys
+    }
+
+    /// Its end is an equation whose sides differ only where premises equate them.
+    fn is_a_congruence(&mut self, it: &Lemma) -> bool {
+        let Says::Eq(a, b) = self.says(it.end) else {
+            return false;
+        };
+        let (mut todo, mut met) = (vec![(a, b)], Set::default());
+        for p in it.premises() {
+            if let Says::Eq(a, b) = self.says(p) {
+                met.extend([(a, b), (b, a)]);
+            }
+        }
+        while let Some((a, b)) = todo.pop().filter(|_| !met.is_empty()) {
+            self.toil(1);
+            if a == b || !met.insert((a, b)) {
+                continue;
+            }
+            let plain = |s: &mut Self, k| s.kid(a, k) == s.kid(b, k) || !s.is_leaned_on(a, k);
+            let parts = self.kids(a).len();
+            if self.head(a) != self.head(b)
+                || parts != self.kids(b).len()
+                || !(0..parts).all(|k| plain(self, k))
+            {
+                return false;
+            }
+            todo.extend(self.side_by_side(a, b));
+        }
+        !met.is_empty()
+    }
+
+    fn early_keys(&mut self, c: &mut Choice) -> Vec<Key> {
+        let (it, stated) = (c.it, [&c.end[..], &c.premises].concat());
+        let mut keys = Vec::new();
+        if !it.listed {
+            keys = self.innermost(c, &stated, 1);
+            let repeats = keys.iter().filter(|it| self.repeats_a_number(it.calls[0]));
+            let more = Vec::from_iter(repeats.map(|it| Key {
+                by_values: true,
+                ..key(3, &it.calls)
+            }));
+            keys.extend(more);
+            if !keys.is_empty() {
+                let first = self.calls_in(&c.end.clone(), false, &mut |_, _| true);
+                keys.extend(self.looked_up(c, first.first()));
+                keys.extend(self.as_a_known_value(c));
+            }
+        }
+        if keys.is_empty() {
+            let barred = |s: &mut Self, c: &mut Choice| {
+                stated.iter().any(|&n| s.shows(c, n).1 == Bar::ALambda)
+            };
+            let bar = match it.listed && barred(self, c) {
+                true => Bar::ALambda,
+                false => Bar::Far,
+            };
+            keys = self.by_the_rules(c, &stated, bar);
+            if bar == Bar::ALambda {
+                let later = self.by_the_rules(c, &stated, Bar::Far).into_iter();
+                let new =
+                    Vec::from_iter(later.filter(|it| keys.iter().all(|had| had.calls != it.calls)));
+                keys.extend(new.into_iter().map(|it| Key {
+                    stage: it.stage.max(2),
+                    ..it
+                }));
+            }
+        }
+        // (else a key need not show the variables in `⦃ ⦄`)
+        if keys.is_empty() && c.wanted.meets(&marked(it)) {
+            let whole = c.wanted.clone();
+            c.wanted = whole.less(&marked(it));
+            keys = self.by_the_rules(c, &stated, Bar::Far);
+            c.wanted = whole;
+        }
+        if !it.listed {
+            let (shorter, near) = (self.cut_short(&keys), self.near_numbers(&keys));
+            keys.extend(shorter.into_iter().chain(near));
+        }
+        if keys.iter().all(|it| it.is.is_empty()) {
+            let all = self.calls_in(&stated, false, &mut |s, n| s.shows(c, n).1 < Bar::Far);
+            let late = self.by_values(c, &all).into_iter();
+            keys.extend(
+                late.filter(|it| !it.is.is_empty())
+                    .map(|it| Key { stage: 5, ..it }),
+            );
+        }
+        if stated.iter().any(|&n| self.shows(c, n).1 == Bar::Far) {
+            let far = self.by_the_rules(c, &stated, Bar::Unread).into_iter();
+            let with = With::WiderFits;
+            let far = far.filter(|it| keys.iter().all(|had| had.calls != it.calls));
+            let far = Vec::from_iter(far.map(|it| Key { with, ..it }));
+            keys.extend(far);
+        }
+        keys
+    }
+
+    /// The keys of stages 3, 5 and 6, for late means.
+    fn last_keys(&mut self, c: &mut Choice, had: &[Key]) -> Vec<Key> {
+        let (mut keys, it, wanted) = (Vec::new(), c.it, c.wanted.clone());
+        let settled = self.settled(c, None).0;
+        let left = wanted.less(&BitSet::from_iter(settled.iter().map(|it| it.0 as usize)));
+        if had.is_empty() || left.is_empty() {
+            let values = c
+                .premises
+                .iter()
+                .filter(|&&n| matches!(self.head(n), Head::Con(_)) && self.node(n).holes);
+            let values = Vec::from_iter(values.copied());
+            let calls = match left.is_empty() {
+                true => Some(Vec::new()),
+                false => self.covering(c, &values, &left),
+            };
+            keys.extend(calls.map(|calls| Key {
+                settled,
+                ..key(5, &calls)
+            }));
+            let whole = Vec::from_iter(it.premises().filter(|&p| self.says(p) == Says::ForAll));
+            let whole = Vec::from_iter(whole.into_iter().map(|p| self.type_term(p)));
+            keys.extend(
+                whole
+                    .into_iter()
+                    .find(|&n| within(&wanted, &self.shows(c, n).0))
+                    .map(|n| key(3, &[n])),
+            );
+        }
+        if it.listed {
+            let unmarked = it.args.iter().filter(|it| !it.in_brackets);
+            let whole = |&p: &St| matches!(self.says(p), Says::Opaque | Says::Record);
+            let stuck = Vec::from_iter(unmarked.filter_map(|it| it.premise).filter(whole));
+            let mut stuck = Vec::from_iter(stuck.into_iter().map(|p| self.type_term(p)));
+            stuck.retain(|&n| self.as_a_call(n).0);
+            keys.extend(self.covering(c, &stuck, &wanted).map(|it| key(5, &it)));
+        }
+        if it.listed || it.args.iter().any(|it| it.in_brackets) {
+            let end = c.end.clone();
+            c.wanted = wanted.less(&marked(it));
+            keys.extend(self.innermost(c, &end, 6));
+            let first = self
+                .calls_in(&end, false, &mut |s, n| s.shows(c, n).1 < Bar::Far)
+                .first()
+                .copied();
+            if let Some(first) = first.filter(|&n| had.iter().all(|it| it.calls != [n])) {
+                let settled = self.settled(c, Some(first)).0;
+                let told = self
+                    .shows(c, first)
+                    .0
+                    .or(&BitSet::from_iter(settled.iter().map(|it| it.0 as usize)));
+                keys.extend(within(&c.wanted, &told).then(|| Key {
+                    settled,
+                    ..key(6, &[first])
+                }));
+            }
+        }
+        keys.retain(|it| had.iter().all(|had| had.calls != it.calls));
+        keys
+    }
+
+    /// The variables that the term shows, and its bar. A term that names a field of the lemma's end is barred.
+    fn shows(&mut self, c: &mut Choice, n: N) -> (BitSet, Bar) {
+        let (shown, bar) = match self.node(n).holes {
+            true => self.shown_in(n, c.it.first, &mut c.shown),
+            false => (BitSet::default(), Bar::None),
+        };
+        let foreign = shown.last().is_some_and(|k| k >= c.it.args.len());
+        let unfolded = bar == Bar::ALambda && !c.writes_a_lambda;
+        let bar = if unfolded { Bar::None } else { bar };
+        (shown, if foreign { Bar::Unread } else { bar })
+    }
+
+    /// The terms in the fields of a dependent record, or in what a truncation holds.
+    fn inside_the_end(&mut self, end: St) -> Vec<N> {
+        let held = self.truncates(end).map(|it| self.stated(it.0));
+        let (it, mut all) = (held.unwrap_or(end), Vec::new());
+        match self.says(it) {
+            Says::Record => {
+                let head = self.former(it);
+                for field in self.each_entry(head, FIELDS) {
+                    let field = self.stated(field);
+                    self.terms_stated(field, 1, &mut all);
+                }
+            }
+            _ => self.terms_stated(it, 1, &mut all),
+        }
+        all
+    }
+
+    /// For a lemma with levels and no variable: each constant that stands at levels of the lemma's own.
+    fn keys_for_levels(&mut self, c: &mut Choice) -> Vec<Key> {
+        let all = self.over_holes(&[&c.end[..], &c.premises].concat());
+        let named = |&n: &N| matches!(self.head(n), Head::Const(..)) && self.node(n).holes;
+        Vec::from_iter(all.into_iter().filter(named).map(|it| key(1, &[it])))
+    }
+
+    /// Each innermost call that shows all that is wanted, the last first.
+    fn innermost(&mut self, c: &mut Choice, among: &[N], stage: u8) -> Vec<Key> {
+        let all = &mut |s: &mut Self, n| {
+            let (shown, bar) = s.shows(c, n);
+            bar < Bar::Far && !shown.is_empty() && within(&c.wanted, &shown)
+        };
+        let calls = self.calls_in(among, true, all);
+        Vec::from_iter(calls.iter().rev().map(|&it| key(stage, &[it])))
+    }
+
+    /// The keys of a listed lemma, or of one with no other key, passing over calls that are barred by `bar` or more.
+    fn by_the_rules(&mut self, c: &mut Choice, stated: &[N], bar: Bar) -> Vec<Key> {
+        let (it, of_the_end) = (c.it, c.end.clone());
+        let calls = |s: &mut Self, c: &mut Choice, among: &[N]| {
+            s.calls_in(among, false, &mut |s, n| {
+                let its = s.shows(c, n);
+                its.1 < bar && !its.0.is_empty()
+            })
+        };
+        let (end, all) = (calls(self, c, &of_the_end), calls(self, c, stated));
+        let unmarked = c.wanted.less(&marked(it));
+        let shows = |n: &&N| within(&unmarked, &self.shows(c, **n).0);
+        let first = end.first().or_else(|| all.iter().find(shows));
+        let mut keys = self.looked_up(c, first);
+        let showing = |s: &mut Self, c: &mut Choice, among: &[N], wanted: &BitSet| {
+            (among.iter().copied()).find(|&n| within(wanted, &s.shows(c, n).0))
+        };
+        let wanted = c.wanted.clone();
+        if let Some(main) = showing(self, c, &end, &wanted) {
+            keys.insert(0, key(1, &[main]));
+            keys.extend(self.read_after_a_write(c, main));
+            keys.extend(self.repeats_a_number(main).then(|| Key {
+                by_values: true,
+                ..key(3, &[main])
+            }));
+            return keys;
+        } else if (self.equated(it)).is_some_and(|two| within(&wanted, &BitSet::from_iter(two))) {
+            return keys;
+        }
+        let (settled, from_below) = match end.first() {
+            Some(&first) => self.settled(c, Some(first)),
+            None => Default::default(),
+        };
+        let left = wanted.less(&BitSet::from_iter(settled.iter().map(|it| it.0 as usize)));
+        let deeper = end.first().and_then(|&first| {
+            let (top, tall) = (self.top(first), self.node(first).height);
+            let mut deeper = all[end.len()..].to_vec();
+            deeper.retain(|&n| self.top(n) == top && self.node(n).height > tall);
+            showing(self, c, &deeper, &left)
+        });
+        let first = showing(self, c, &end[..end.len().min(1)], &left);
+        let one = deeper.or(first).or_else(|| showing(self, c, &all, &left));
+        let several = match one.is_some() {
+            true => None,
+            false => self.covering(c, &all, &left),
+        };
+        if let Some(calls) = one.map(|it| vec![it]).or(several) {
+            let fixed = one.and_then(|one| self.fixed_by(it, one));
+            keys.extend(fixed.map(|_| key(2, &calls)));
+            let settled = settled.clone();
+            keys.insert(
+                0,
+                Key {
+                    settled,
+                    known_equal: fixed,
+                    ..key(1, &calls)
+                },
+            );
+            if from_below {
+                let at_the_greatest = Key {
+                    at_the_greatest: true,
+                    stage: 2,
+                    ..keys[0].clone()
+                };
+                keys.push(at_the_greatest);
+            }
+        }
+        let two = (end.len() == 2)
+            .then(|| self.covering(c, &end, &wanted))
+            .flatten();
+        let unsettled = || (!settled.is_empty()).then(|| self.covering(c, &all, &wanted))?;
+        let late = two
+            .or_else(unsettled)
+            .filter(|it| keys.iter().all(|had| had.calls != *it));
+        keys.extend(late.map(|it| key(2, &it)));
+        let (none, by_values) = (keys.is_empty(), self.by_values(c, &all));
+        keys.extend(by_values.into_iter().map(|it| Key {
+            stage: if none { it.stage } else { 5 },
+            ..it
+        }));
+        keys.extend(none.then(|| self.at_an_edge(c, &all)).flatten());
+        keys.extend(none.then(|| self.by_applied_variables(c, &all)).flatten());
+        keys
+    }
+
+    /// Leaves arguments in `⦃ ⦄` to the look-up: the innermost calls in `first` that show all others.
+    fn looked_up(&mut self, c: &mut Choice, first: Option<&N>) -> Vec<Key> {
+        let marked = marked(c.it);
+        let some = (c.it.args.iter()).any(|it| it.in_brackets && it.premise.is_none());
+        let (Some(&first), true) = (first, some) else {
+            return Vec::new();
+        };
+        let whole = std::mem::take(&mut c.wanted);
+        c.wanted = whole.less(&marked);
+        let mut keys = self.innermost(c, &[first], 1);
+        keys.retain(|it| it.calls[0] != first || !within(&whole, &c.shown[&first].0));
+        c.wanted = whole;
+        keys
+    }
+
+    /// For an end `x ≡ y` between variables that are no numbers: their places.
+    pub(super) fn equated(&mut self, it: &Lemma) -> Option<[usize; 2]> {
+        let Says::Eq(a, b) = self.says(it.end) else {
             return None;
         };
-        let (swapped, first) = (!a.fields.is_empty(), data.first_con.0);
-        let (end, more) = if swapped { (b, a) } else { (a, b) };
-        let mut recs =
-            (more.recs.iter().enumerate()).filter_map(|(k, it)| Some((k, it.as_ref()?.doms)));
-        let ((rest, 0), None, true) = (recs.next()?, recs.next(), end.fields.is_empty()) else {
-            return None;
-        };
-        let [end, more] = [swapped, !swapped].map(|second| ConId(first + u32::from(second)));
-        (more != self.kit.suc).then_some((end, more, rest))
+        let (a, b) = (self.place(it, a)?, self.place(it, b)?);
+        (!self.is_a_number(it.args[a].hole)).then_some([a, b])
     }
 
-    /// `size - 1 ∷ … ∷ 0 ∷ []`, if the elements are numbers.
-    fn a_list_of_numbers(&mut self, ty: Val, size: u32) -> Option<Val> {
-        let (end, more, rest) = self.as_lists(ty)?;
-        let (m, nat) = (&mut *self.tc.m, self.kit.nat.0);
-        let (at, fields) = (m.con_ref(more).at, m.con_ref(more).fields as usize);
-        let plain = !m.con_of(more).3.dependent.contains(&true);
-        let a_number = |k| {
-            let its = m.entry_type(ty, at, k, |_, _| Val::STAR);
-            let its = m.force(its);
-            matches!(m.view(its), View::Data(d, ..) if d == nat)
+    /// The place of a bare variable among the lemma's arguments.
+    pub(super) fn place(&self, it: &Lemma, n: N) -> Option<usize> {
+        match self.head(n) {
+            Head::Hole(l) => l
+                .checked_sub(it.first)
+                .map(|k| k as usize)
+                .filter(|&k| k < it.args.len()),
+            _ => None,
+        }
+    }
+
+    /// What premises tell of the variables that the first call does not show, and whether one is told by a bound from below.
+    /// With no call: what equations tell, in fields of premises too, but for large numerals.
+    fn settled(&mut self, c: &mut Choice, first: Option<N>) -> (Vec<(u32, N)>, bool) {
+        let types = BitSet::from_iter(c.it.variables().filter(|&k| c.it.args[k].a_type));
+        let shown = first.map(|it| self.shows(c, it).0).unwrap_or_default();
+        let (mut known, mut all, mut from_below) = (shown.or(&types), Vec::new(), false);
+        let mut premises = Vec::from_iter(c.it.premises());
+        for p in c.it.premises().filter(|_| first.is_none()) {
+            if self.says(p) == Says::Each {
+                premises.extend(self.parts(p).iter());
+            }
+        }
+        let large = |s: &Self, n| s.numeral(n).is_some_and(|it| *it > Int::from(16));
+        loop {
+            let mut found = None;
+            for &p in &premises {
+                let (sides, order) = match self.says(p) {
+                    // (values of a constructor with one field tell by that)
+                    Says::Eq(a, b)
+                        if let (&[x], &[y], Head::Con(_)) =
+                            (self.fields(a), self.fields(b), self.head(a))
+                            && self.head(a) == self.head(b) =>
+                    {
+                        ([(x, y), (y, x)], false)
+                    }
+                    Says::Eq(a, b) if first.is_some() || !(large(self, a) || large(self, b)) => {
+                        ([(a, b), (b, a)], false)
+                    }
+                    Says::Le(a, b) if first.is_some() => ([(b, a), (a, b)], true),
+                    _ => continue,
+                };
+                for (below, (x, by)) in [true, false].into_iter().zip(sides) {
+                    let x = self.place(c.it, x).filter(|&x| !known.has(x));
+                    if let Some(x) = x.filter(|_| within(&self.shows(c, by).0, &known))
+                        && found.is_none_or(|(_, _, was, _)| was && !order)
+                    {
+                        found = Some((x, by, order, below));
+                    }
+                }
+            }
+            let Some((x, by, order, below)) = found else {
+                return (all, from_below);
+            };
+            known.add(x);
+            all.push((x as u32, by));
+            from_below |= order && below;
+        }
+    }
+
+    /// The calls that are the first to show some wanted variable, if together they show all.
+    fn covering(&mut self, c: &mut Choice, all: &[N], wanted: &BitSet) -> Option<Vec<N>> {
+        let (mut left, mut calls) = (wanted.clone(), Vec::new());
+        for &n in all {
+            let shown = self.shows(c, n).0;
+            let leads = calls.is_empty() && !matches!(self.head(n), Head::Op(_));
+            let plain = (shown.iter()).all(|k| self.is_an_enumeration(c.it.args[k].ty));
+            if shown.meets(&left) && (leads || !plain) {
+                left = left.less(&shown);
+                calls.push(n);
+            }
+        }
+        (left.is_empty() && !calls.is_empty()).then_some(calls)
+    }
+
+    fn is_an_enumeration(&mut self, ty: Val) -> bool {
+        let head = self.force(ty);
+        let bare = |it: &antt_values::globals::Con| it.fields.is_empty() && it.dims == 0;
+        (self.data_of(head)).is_some_and(|it| it.0.cons.iter().all(bare))
+    }
+
+    /// For a premise `norm x ≡ x` whose call is the key: the variable.
+    fn fixed_by(&mut self, it: &Lemma, call: N) -> Option<N> {
+        it.premises().find_map(|p| match self.says(p) {
+            Says::Eq(a, x) | Says::Eq(x, a)
+                if a == call && self.place(it, x).is_some() && self.spine(a).1.contains(&x) =>
+            {
+                Some(x)
+            }
+            _ => None,
+        })
+    }
+
+    /// For `get (set l i v) j ≡ get l j`: the inner call together with the right side.
+    fn read_after_a_write(&mut self, c: &mut Choice, main: N) -> Option<Key> {
+        let Says::Eq(a, b) = self.says(c.it.end) else {
+            return None;
         };
-        (plain && (0..fields).filter(|&k| k != rest).all(a_number)).then_some(())?;
-        let first = m.con_value(end, &[]);
-        Some((0..size).fold(first, |list, n| {
-            let each = |k| if k == rest { list } else { Val::nat(n.into()) };
-            m.con_value(more, &Vec::from_iter((0..fields).map(each)))
+        let (f, g) = (self.spine(a).0, self.spine(b).0);
+        (a == main && matches!(self.head(f), Head::Elim(_)) && self.top(f) == self.top(g))
+            .then_some(())?;
+        let inner = self.kid(f, 0);
+        let both = self.shows(c, inner).0.or(&self.shows(c, b).0);
+        (self.as_a_call(inner).0 && within(&c.wanted, &both)).then(|| key(2, &[inner, b]))
+    }
+
+    /// `h x x` or `h (g x) x`, with `x` a number.
+    fn repeats_a_number(&mut self, call: N) -> bool {
+        let (mut todo, mut met) = (vec![call], Set::default());
+        while let Some(n) = todo.pop() {
+            let new = met.insert(n);
+            match self.head(n) {
+                Head::Hole(_) if !new && self.is_a_number(n) => return true,
+                Head::Op(_) if n != call => {}
+                _ if new && self.node(n).holes => todo.extend(self.as_a_call(n).1),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// For keys whose last arguments name no variable: the calls short of them.
+    fn cut_short(&self, keys: &[Key]) -> Vec<Key> {
+        let short = |mut n: N| {
+            while self.head(n) == Head::App && !self.node(self.kid(n, 1)).holes {
+                n = self.kid(n, 0);
+            }
+            n
+        };
+        let early = keys.iter().filter(|it| it.stage == 1);
+        let all = early.map(|it| (it, Vec::from_iter(it.calls.iter().map(|&n| short(n)))));
+        let shorter = all.filter(|it| it.0.calls != it.1);
+        Vec::from_iter(shorter.map(|(it, calls)| Key {
+            calls,
+            stage: 4,
+            ..it.clone()
         }))
     }
 
-    /// A variable, under applications and projections alone.
-    fn is_a_leaf(&self, mut n: N) -> bool {
-        while matches!(self.head(n), Head::App | Head::Proj(_)) {
-            n = self.kid(n, 0);
-        }
-        matches!(self.head(n), Head::Var(..))
-    }
-}
-
-impl<'t, 'c, 'a, 'h> Trial<'t, 'c, 'a, 'h> {
-    fn new(
-        s: &'t mut Search<'c, 'a, 'h>,
-        goal: Goal,
-        style: u32,
-        [until, for_lists]: [u64; 2],
-    ) -> Self {
-        let mut apart = Vec::from_iter(s.denied().iter().map(|it| (it.0, it.1)));
-        if let Says::Eq(a, b) = s.says(goal.part) {
-            apart.push((a, b));
-        }
-        let mut taken = Map::default();
-        for step in s.way.path.so_far() {
-            if let Split::Sum(says, by) | Split::Family(says, by) = step.of
-                && let Some(whole) = s.value_at_hand(by)
-            {
-                let (whole, vars) = (s.read(whole, s.ty(says)), step.vars.iter());
-                let vars = vars.map(|&x| (s.proofs.var(x).val, s.proofs.var(x).ty));
-                let vars = Vec::from_iter(vars)
-                    .into_iter()
-                    .map(|(x, ty)| s.read(x, ty));
-                taken.insert(whole, (step.k, vars.collect()));
+    /// For keys with an argument that is a number and names no variable: the same keys, fitting where the values agree.
+    fn near_numbers(&mut self, keys: &[Key]) -> Vec<Key> {
+        let mut all = Vec::new();
+        for it in keys.iter().filter(|it| it.stage == 1) {
+            let args = Vec::from_iter(it.calls.iter().flat_map(|&n| self.as_a_call(n).1));
+            if (args.into_iter()).any(|x| !self.node(x).holes && self.is_a_number(x)) {
+                all.push(Key {
+                    by_values: true,
+                    stage: 5,
+                    ..it.clone()
+                });
             }
         }
-        let (mut next_number, mut powers) = (Int::ZERO, false);
-        for n in s.equal.seen.so_far() {
-            powers |= s.may_be_long(n);
-            if let Some(it) = s.told_value(n).filter(|it| it.bits() <= 16) {
-                next_number = next_number.max(&it + &Int::ONE);
-            }
-        }
-        let (empty, records) = (Cx::empty(s.call.cx.env.lv), (style & FULL != 0).into());
-        let levels = vec![Given::Not; s.cx.depth as usize];
-        and_defaults! {
-            Trial { empty, levels, s, style, until, for_lists, taken, powers, apart, next_number, records, }
-            chosen classes puts reach walked small next_of guessed stuck unopened in_vain
-        }
+        all
     }
 
-    fn is(&self, style: u32) -> bool {
-        self.style & style != 0
+    /// For an end `f … d ≡ x` in which `d` and `x` are variables of one type, no numbers, and nothing else names `d`: their places.
+    fn any_default(&mut self, it: &Lemma) -> Option<(usize, usize)> {
+        let Says::Eq(call, x) = self.says(it.end) else {
+            return None;
+        };
+        (self.head(call) == Head::App).then_some(())?;
+        let (d, x) = (self.place(it, self.kid(call, 1))?, self.place(it, x)?);
+        let [of_d, of_x] = [d, x].map(|k| self.read(it.args[k].ty, Val::NONE));
+        let named = |s: &mut Self, p| s.holes_of(s.ty(p), it.first).has(d);
+        let idle = !it.premises().any(|p| named(self, p));
+        (d != x && of_d == of_x && idle && !self.is_a_number(it.args[d].hole)).then_some((d, x))
     }
 
-    pub fn has_steps(&self) -> Option<()> {
-        (self.s.steps() <= self.until).then_some(())
-    }
-
-    pub fn eval(&mut self, t: Tm) -> Val {
-        self.s.tc.m.later_in(self.empty.env, t)
-    }
-
-    fn run(&mut self, goal: Goal) -> Option<Checked> {
-        // (a large record is the likeliest to get no value)
-        let (call, binders, cx) = (self.s.call, self.s.way.bound.so_far(), self.s.cx);
-        for l in 0..call.cx.depth {
-            let ty = self.s.tc.m.type_at(cx, l);
-            let (head, value) = (self.force(ty), self.s.tc.m.value_at(cx, l));
-            if self.s.is_a_record(head) && !self.s.in_type_0(head) && self.closed(value).is_none() {
-                self.unopened = true;
-                return None;
-            }
-        }
-        let given = |it: &Self, l: &u32| matches!(it.levels[*l as usize], Given::Is(..));
-        let before = Vec::from_iter((0..call.cx.depth).filter(|l| given(self, l)));
-        // (the part that is open tells soonest whether the values serve)
-        let part = self.s.ty(goal.part);
-        if !self.is(BLIND) {
-            self.refuted(part, &[])?;
-        }
-        let known = [&self.s.tc.written, &self.s.tc.reach, &before];
-        let unnamed = |l: &u32| given(self, l) && !known.iter().any(|it| it.contains(l));
-        let unnamed = (0..call.cx.depth).filter(unnamed).collect();
-        let no = self.refuted(call.goal, &binders)?;
-        let mut values = Vec::new();
-        for l in 0..cx.depth {
-            let needed = l < call.cx.depth;
-            let value = self.s.tc.m.value_at(cx, l);
-            values.push(match self.s.tc.m.entry_at(cx, l) {
-                Entry::Dead => Val::NONE,
-                // (what is out of sight assumes nothing)
-                _ if !self.s.tc.in_sight(l) => Val::NONE,
-                _ => self.closed(value).or((!needed).then_some(Val::NONE))?,
-            });
-        }
-        ((self.s.tc.check_what_is_made(no.0, no.1, self.s.kit.absurd)).ok())
-            .map(|()| Checked { values, unnamed })
-    }
-
-    /// A proof of ⊥, under a variable of the type at the values.
-    fn refuted(&mut self, ty: Val, binders: &[V]) -> Option<(Cx, Tm)> {
-        let ty = self.closed(ty)?;
-        let cx = self.s.tc.m.assume_so(self.empty, ty, false).0;
-        let it = self.mk(Node::Var(0));
-        Some((cx, self.against(cx, it, ty, binders)?))
-    }
-
-    /// The value with closed values for its variables, which are chosen as they are met.
-    fn closed(&mut self, v: Val) -> Option<Val> {
-        Some(self.at_the_values(v, true)?).filter(|&it| is_closed(it))
-    }
-
-    /// The same; if not `whole`, a variable that has no value stays.
-    fn at_the_values(&mut self, v: Val, whole: bool) -> Option<Val> {
-        let (mut work, mut met, mut all) = (vec![v], Set::default(), Vec::new());
-        while let Some(v) = work.pop() {
-            if is_closed(v) || self.walked.contains(&v) || !met.insert(v) {
+    /// From premises `o ≡ some v`: the value, if no call names a variable; else calls that show the rest, where `o` is known to be
+    /// such a value.
+    fn by_values(&mut self, c: &mut Choice, all: &[N]) -> Vec<Key> {
+        let (mut keys, mut late, mut left) = (Vec::new(), key(3, &[]), c.wanted.clone());
+        let mut sides = Vec::new();
+        for p in c.it.premises() {
+            let Says::Eq(a, b) = self.says(p) else {
                 continue;
-            }
-            all.extend(whole.then_some(v));
-            self.s.toil(1);
-            match v.tag() {
-                Tag::Var => (self.level(self.s.tc.m.aux(v)).is_some() || !whole).then_some(())?,
-                _ => work.extend(self.s.tc.m.parts(v).iter().rev()),
-            }
-        }
-        all.into_iter().for_each(|it| _ = self.walked.insert(it));
-        Some(self.s.tc.m.put(v, &mut self.puts, &mut self.reach))
-    }
-
-    /// The term for the variable of this level, which has been checked, and its type.
-    fn level(&mut self, l: u32) -> Option<(Tm, Val)> {
-        self.s.descend();
-        match *self.levels.get(l as usize)? {
-            Given::Is(t, ty) => return Some((t, ty)),
-            Given::InHand => return None,
-            Given::Not => self.levels[l as usize] = Given::InHand,
-        }
-        let x = self.s.tc.m.value_at(self.s.cx, l);
-        let ty = self.s.tc.m.type_at(self.s.cx, l);
-        let before = (
-            std::mem::take(&mut self.stuck),
-            std::mem::take(&mut self.unopened),
-        );
-        let given = (x.tag() == Tag::Var).then_some(()).and_then(|()| {
-            let (closed, hint) = (self.closed(ty)?, self.s.read(x, ty));
-            let t = self.value(closed, Hint::Term(hint))?;
-            self.s.tc.check_what_is_made(self.empty, t, closed).ok()?;
-            let value = self.eval(t);
-            self.puts.add(self.s.tc.m, x, value);
-            Some((t, closed))
-        });
-        self.stuck = before.0 || self.stuck && given.is_none();
-        self.unopened = before.1 || self.unopened && given.is_none();
-        self.levels[l as usize] = given.map_or(Given::Not, |it| Given::Is(it.0, it.1));
-        given
-    }
-
-    /// The term for a binder of the goal, if it has this type.
-    pub fn of_a_binder(&mut self, x: V, ty: Val) -> Option<Tm> {
-        let (t, its) = self.level(self.s.proofs.var(x).level)?;
-        self.s.tc.m.conv_ty(0, its, ty).then_some(t)
-    }
-
-    /// A closed term of a closed type.
-    pub fn value(&mut self, ty: Val, hint: Hint) -> Option<Tm> {
-        self.s.descend();
-        self.has_steps()?;
-        let ty = self.force(ty);
-        is_closed(ty).then_some(())?;
-        let n = match hint {
-            Hint::Term(_) if self.is(BLIND) => return self.made(ty, None),
-            Hint::Term(n) if self.is_of_another_type(n, ty) => return self.made(ty, None),
-            Hint::Term(n) if self.s.is_added(n) => n,
-            _ => return self.made(ty, Some(hint)),
-        };
-        let root = self.s.root(n);
-        match self.classes.get(&root).copied() {
-            Some(Given::Is(t, its)) if its == ty || self.s.tc.m.conv_ty(0, its, ty) => {
-                return Some(t);
-            }
-            Some(Given::InHand) if self.is_a_number(ty) => return self.made(ty, Some(hint)),
-            Some(Given::InHand) => return None,
-            Some(Given::Is(..)) => return self.made(ty, None),
-            _ => self.classes.insert(root, Given::InHand),
-        };
-        let it = self.computed(ty, n).or_else(|| self.made(ty, Some(hint)));
-        (self.classes).insert(root, it.map_or(Given::Not, |t| Given::Is(t, ty)));
-        it
-    }
-
-    /// Where types are equal by other means than a fact, a term of data may still be met at another type than its own.
-    fn is_of_another_type(&mut self, n: N, ty: Val) -> bool {
-        let its = self.s.type_head(n);
-        let [View::Data(d, ..), View::Data(e, ..)] = [its, ty].map(|it| self.s.view(it)) else {
-            return (its.tag() == Tag::Data) != (ty.tag() == Tag::Data) && !its.neutral();
-        };
-        d != e || its != ty && (self.closed(its)).is_none_or(|its| !self.s.tc.m.conv_ty(0, its, ty))
-    }
-
-    fn is_a_number(&self, ty: Val) -> bool {
-        matches!(self.s.view(ty), View::Data(d, ..) if d == self.s.kit.nat.0)
-    }
-
-    /// What a term of the class computes to at the values, if one is more than an unknown.
-    fn computed(&mut self, ty: Val, n: N) -> Option<Tm> {
-        let form = self.s.form(n);
-        let by_parts = |it| matches!(it, Head::Con(_) | Head::Rec(_) | Head::Num(_));
-        if form.is_some_and(|it| by_parts(self.s.head(it))) {
-            return None;
-        }
-        form.into_iter().chain(self.s.class(n)).find_map(|it| {
-            (!self.s.is_a_leaf(it)).then_some(())?;
-            let v = match self.s.head(it) {
-                Head::Op(_) | Head::Suc => self.of_its_parts(it)?,
-                _ => self.closed(self.s.shown(it))?,
             };
-            let head = self.force(v);
-            let v = if head.neutral() { v } else { head };
-            (self.s.tc.is_of(self.empty, v, ty)).then(|| quoted(self.s.tc.m, self.empty, v, ty))?
-        })
-    }
-
-    fn of_its_parts(&mut self, n: N) -> Option<Val> {
-        let mut parts = Vec::new();
-        for part in self.s.kids(n).to_vec() {
-            let ty = self.s.type_of(part);
-            let ty = self.closed(ty)?;
-            let it = self.value(ty, Hint::Term(part))?;
-            parts.push(self.eval(it));
+            for (side, value) in [(a, b), (b, a)] {
+                let shown = self.shows(c, value).0;
+                let built = |n| matches!(self.head(n), Head::Con(_));
+                if !built(value) || built(side) || shown.is_empty() {
+                    continue;
+                } else if all.is_empty() && within(&c.wanted, &shown) {
+                    keys.push(key(1, &[value]));
+                    keys.extend(self.as_a_known_value(c).filter(|it| it.is[0].0 == side));
+                } else if shown.meets(&left) {
+                    left = left.less(&shown);
+                    late.is.push((side, value));
+                    sides.extend(self.as_a_call(side).0.then_some(side));
+                }
+            }
         }
-        Some(self.s.rebuilt(n, &parts))
-    }
-
-    /// A term by the form of the type. With no hint nothing is known of it.
-    fn made(&mut self, ty: Val, hint: Option<Hint>) -> Option<Tm> {
-        let term = match hint {
-            Some(Hint::Term(n)) => Some(n),
-            _ => None,
+        // (the calls that are to have the values go first; later they are made from what the others show)
+        let own = match left.is_empty() {
+            true => Some(Vec::new()),
+            false => self.covering(c, &[&sides[..], all].concat(), &left),
         };
-        let at_once = match self.s.view(ty) {
-            View::Data(d, ..) if d == self.s.kit.nat.0 => return Some(self.number(hint)),
-            View::Data(d, _, _, args) if d == self.s.kit.le.0 => {
-                match (self.numeral(args.get(0)), self.numeral(args.get(1))) {
-                    (Some(a), Some(b)) => return (a <= b).then(|| self.order(&a, &b))?,
-                    _ => None,
-                }
-            }
-            View::Data(d, ..) => return self.data(ty, d, hint),
-            View::Type(l) => return self.a_type(l, hint),
-            View::Record(..) | View::RecTy(..) => {
-                let own = self.s.tc.m.labels(ty);
-                let labels = self.s.tc.m.terms.labels(own);
-                // (beside a path between types the term may be of another type)
-                let term = term.filter(|&n| {
-                    let its = self.s.type_head(n);
-                    self.s.is_a_record(its) && self.s.tc.m.labels(its) == own
-                });
-                let users = term.map_or(Vec::new(), |n| self.s.users(n));
-                let form = term.and_then(|n| self.s.form(n));
-                let form = form.filter(|&it| {
-                    matches!(self.s.head(it), Head::Rec(_))
-                        && self.s.fields(it).len() == labels.len()
-                });
-                let hint = match hint {
-                    Some(Hint::Nth(k)) => Hint::Nth(k),
-                    _ if self.is(LEAST) || form.is_some() || !users.is_empty() => Hint::Nth(0),
-                    _ => {
-                        self.chosen |= LEAST | FULL;
-                        self.records += 1;
-                        Hint::Nth(self.records - 1)
-                    }
-                };
-                let made = self.fields(ty, &mut |it, k| {
-                    let named = (users.iter()).find(|&&u| it.s.head(u) == Head::Proj(labels[k]));
-                    let its = form.map(|form| it.s.fields(form)[k]).or(named.copied());
-                    let its = its.or_else(|| {
-                        let whole = it.s.shown(term.filter(|_| !it.taken.is_empty())?);
-                        let field = it.s.tc.m.proj(whole, labels[k]);
-                        Some(it.s.read(field, Val::NONE))
-                    });
-                    its.map_or(hint, Hint::Term)
-                });
-                if made.is_some() || form.is_some() || !users.is_empty() {
-                    return made;
-                }
-                let found = self.proved_within(IN_VAIN, ty);
-                self.unopened |= found.is_none();
-                return found;
-            }
-            View::Pi(..) => match self.function(ty, term) {
-                Ok(it) => return it,
-                Err(()) => None,
-            },
-            View::Ext(..) if let Some([of, a, b]) = self.s.path_of(ty) => {
-                if self.s.tc.m.conv(0, of, a, b) {
-                    let it = quoted(self.s.tc.m, self.empty, a, of)?;
-                    return Some(self.mk(Node::ExtLam(it)));
-                }
-                // (closed data that does not convert is not equal)
-                let (of, ends) = (self.force(of), [a, b].map(|it| self.force(it)));
-                let plain = matches!(self.s.view(of), View::Data(d, ..) if self.s.tc.m.data(d).info().closed);
-                if !ends.iter().any(|it| it.neutral()) {
-                    return (!plain).then(|| self.proved(ty))?;
-                }
-                None
-            }
-            _ => None,
-        };
-        let found = at_once.or_else(|| self.proved(ty));
-        self.stuck |= found.is_none()
-            && !matches!(ty.tag(), Tag::Pi | Tag::Obj if self.s.path_of(ty).is_none());
-        found
-    }
-
-    fn number(&mut self, hint: Option<Hint>) -> Tm {
-        let n = match hint {
-            Some(Hint::Nth(k)) => Int::from(i128::from(k)),
-            Some(Hint::Term(n)) if let Some(it) = self.s.told_value(n) => it,
-            _ if self.is(LEAST) => Int::ZERO,
-            Some(Hint::Term(n)) if self.powers || self.is_recurred_on(n) => {
-                (self.chosen, self.small) = (self.chosen | LEAST, self.small + 1);
-                Int::from(self.small - 1)
-            }
-            Some(Hint::Term(n)) if self.is(MADE_UP) && self.is_compared(n) => self.s.value(n),
-            _ => {
-                let compared = matches!(hint, Some(Hint::Term(n)) if self.is_compared(n));
-                self.chosen |= LEAST | (MADE_UP * u32::from(compared));
-                let next = &self.next_number + &Int::ONE;
-                std::mem::replace(&mut self.next_number, next)
-            }
-        };
-        self.s.tc.numeral(&n)
-    }
-
-    fn is_recurred_on(&mut self, n: N) -> bool {
-        let (all, s) = (self.s.users(n), &mut *self.s);
-        (all.into_iter()).any(|it| s.recurs_on_a_number(it).is_some_and(|on| s.same(on, n)))
-    }
-
-    fn is_compared(&self, n: N) -> bool {
-        let compares = |&it: &N| matches!(self.s.operation(it), Some(K::Sub | K::Min | K::Max));
-        self.s.users(n).iter().any(compares)
-    }
-
-    /// A type with elements if the case has one at hand; else as the style says.
-    fn a_type(&mut self, level: Level, hint: Option<Hint>) -> Option<Tm> {
-        let at_hand = match hint {
-            Some(Hint::Term(n)) => {
-                let it = self.s.stated(self.s.shown(n));
-                self.s.at_hand(it).is_some()
-            }
-            _ => false,
-        };
-        let inhabited = at_hand || {
-            let bit = INHABITED.unbounded_shl((self.chosen / INHABITED).count_ones());
-            self.chosen |= bit;
-            self.is(bit)
-        };
-        let (level, kit) = (self.s.tc.m.solved_level(level), &self.s.kit);
-        let (low, unit) = (
-            if inhabited { kit.nat.1 } else { kit.bottom.1 },
-            self.unit(level)?,
-        );
-        self.chosen |= ONE_ELEMENT * u32::from(inhabited);
-        Some(if inhabited && self.is(ONE_ELEMENT) {
-            unit
-        } else if level == self.s.tc.m.level_nat(0) {
-            low
-        } else {
-            let labels = self.s.tc.m.out().positions(2);
-            self.mk(Node::RecTy(labels, &[unit, low]))
-        })
-    }
-
-    fn data(&mut self, ty: Val, d: DataId, hint: Option<Hint>) -> Option<Tm> {
-        let (k, term) = match hint {
-            Some(Hint::Nth(k)) => (k, None),
-            Some(Hint::Term(n)) => (0, Some(n)),
-            None => (0, None),
-        };
-        if let Some(form) = term.and_then(|n| self.s.form(n))
-            && let Head::Con(c) = self.s.head(form)
+        let others = self
+            .covering(c, all, &left)
+            .filter(|it| Some(it) != own.as_ref());
+        // (where the end holds at any default, the value itself serves as one; that brings the call into sight)
+        if let Some((default, value)) = self.any_default(c.it)
+            && late.is.iter().any(|it| self.shows(c, it.1).0.has(value))
+            && let Some(calls) = self.covering(c, &sides, &left.less(&BitSet::from_iter([default])))
         {
-            let fields = self.s.fields(form).to_vec();
-            self.s.tc.builds(c, ty).then_some(())?;
-            return self.constructed(ty, c, &|k| Hint::Term(fields[k]));
+            keys.push(Key {
+                is: late.is.clone(),
+                by_values: true,
+                settled: vec![(default as u32, c.it.args[value].hole)],
+                ..key(4, &calls)
+            });
         }
-        if let Some((k, fields)) = term.and_then(|n| self.taken.get(&n).cloned()) {
-            let (View::Data(_, sort, ..), data) = (self.s.view(ty), self.s.tc.m.data(d)) else {
+        for (stage, calls) in [(3, own), (5, others)] {
+            let (is, by_values) = (late.is.clone(), true);
+            let calls = calls.filter(|_| !is.is_empty());
+            keys.extend(calls.map(|it| Key {
+                is,
+                by_values,
+                ..key(stage, &it)
+            }));
+        }
+        keys
+    }
+
+    /// From a premise `o ≡ some v` in which `o` names no variable: late, `o` comes into sight for its value.
+    fn as_a_known_value(&mut self, c: &mut Choice) -> Option<Key> {
+        c.it.premises().find_map(|p| {
+            let Says::Eq(side, value) = self.says(p) else {
                 return None;
             };
-            let mut own = (data.cons.iter().zip(data.first_con.0..)).filter(|it| it.0.sort == sort);
-            return self.constructed(ty, ConId(own.nth(k)?.1), &|k| Hint::Term(fields[k]));
-        }
-        if let found @ Some(_) = term.and_then(|n| self.a_list(ty, n)) {
-            return found;
-        }
-        if matches!(hint, Some(Hint::Nth(_))) {
-            return self.nth(ty, d, k);
-        }
-        let first = match self.is(LEAST) {
-            true => 0,
-            false => (self.next_of.get(&d).copied()).unwrap_or(self.is(FULL).into()),
-        };
-        self.chosen |= FULL | (LEAST * u32::from(first > 0));
-        let others = Vec::from_iter(term.into_iter().flat_map(|n| self.apart_from(ty, n)));
-        let found = (first..first + 1 + others.len() as u32).find_map(|k| {
-            let it = self.nth(ty, d, k)?;
-            let value = self.eval(it);
-            (!others
-                .iter()
-                .any(|&other| self.s.tc.m.conv(0, ty, value, other)))
-            .then_some((k, it))
-        });
-        let (k, it) = found.or_else(|| Some((first, self.nth(ty, d, 0)?)))?;
-        self.next_of.insert(d, k + 1);
-        Some(it)
-    }
-
-    /// The values so far of the terms from which this one has to differ.
-    fn apart_from(&mut self, ty: Val, n: N) -> Vec<Val> {
-        let mut others = Vec::new();
-        for (a, b) in self.apart.clone() {
-            let other = [(a, b), (b, a)].into_iter().find(|it| self.s.same(it.0, n));
-            let given = |it: &N| match self.classes.get(&self.s.root(*it)) {
-                Some(Given::Is(..)) => true,
-                Some(Given::InHand) => false,
-                _ => self.s.form(*it).is_some(),
-            };
-            let other = other.map(|it| it.1).filter(given);
-            if let Some(it) = other.and_then(|it| self.value(ty, Hint::Term(it))) {
-                others.push(self.eval(it));
-            }
-        }
-        others
-    }
-
-    /// A small value, as a rule another one for each `k`: first the constructors with no field, then `k` goes into a field.
-    fn nth(&mut self, ty: Val, d: DataId, k: u32) -> Option<Tm> {
-        let (View::Data(_, sort, ..), data) = (self.s.view(ty), self.s.tc.m.data(d)) else {
-            return None;
-        };
-        let own =
-            (0..data.cons.len()).filter(|&c| data.cons[c].sort == sort && data.cons[c].dims == 0);
-        let recurs = |c: &usize| data.info().cons[*c].recs.iter().any(Option::is_some);
-        let mut all = Vec::from_iter(own);
-        all.sort_by_key(|c| (!data.cons[*c].fields.is_empty(), recurs(c)));
-        let bare = (all.iter().filter(|&&c| data.cons[c].fields.is_empty())).count();
-        let turned = match all.len() > bare {
-            true => (k as usize).min(bare),
-            false => k as usize % bare.max(1),
-        };
-        all.rotate_left(turned);
-        (self.guessed < GUESSED).then_some(())?;
-        self.guessed += 1;
-        let found = all.into_iter().find_map(|c| {
-            let recs = &data.info().cons[c].recs;
-            let takes = recs.iter().position(Option::is_none).unwrap_or(0);
-            let left = (k + 1).saturating_sub(
-                bare as u32 + u32::from(recs.get(takes).is_some_and(Option::is_some)),
-            );
-            let left = if bare == 0 { k } else { left };
-            let hint = |at| Hint::Nth(if at == takes { left } else { 0 });
-            self.constructed(ty, ConId(data.first_con.0 + c as u32), &hint)
-        });
-        self.guessed -= 1;
-        found
-    }
-
-    /// The calls on the term whose values the case tells: each as a value over the term alone, with what it must be and its type.
-    fn targets(&mut self, n: N) -> Vec<(Val, Val, Val)> {
-        let mut work = self.s.users(n);
-        work.retain(|&it| {
-            matches!(self.s.head(it), Head::Elim(_)) && self.s.same(self.s.kid(it, 0), n)
-        });
-        let mut found = Vec::new();
-        while let Some(call) = work.pop() {
-            let applied = |it: &N| self.s.head(*it) == Head::App && self.s.kid(*it, 0) == call;
-            work.extend(Vec::from_iter(self.s.users_of(call).filter(applied)));
-            let told = self.s.form(call).is_some()
-                || self.s.is_a_number(call) && self.s.told_value(call).is_some();
-            let ty = self.s.type_of(call);
-            let wanted = (told && self.s.is_seen(call))
-                .then(|| self.closed(ty))
-                .flatten();
-            let wanted = wanted.and_then(|ty| match self.is_a_number(ty) {
-                true => Some((self.number(Some(Hint::Term(call))), ty)),
-                false => Some((self.value(ty, Hint::Term(call))?, ty)),
-            });
-            if let Some((wanted, ty)) = wanted {
-                let call = self.at_the_values(self.s.node(call).val, false);
-                found.extend(call.map(|it| (it, self.eval(wanted), ty)));
-            }
-        }
-        found
-    }
-
-    /// A list at which the calls on it have the values that the case tells, if it tells any.
-    fn a_list(&mut self, ty: Val, n: N) -> Option<Tm> {
-        let (end, more, rest) = self.s.as_lists(ty).filter(|_| !self.is(LEAST))?;
-        let targets = self.targets(n);
-        (!targets.is_empty()).then_some(())?;
-        self.chosen |= LEAST;
-        let mut unknowns = Vec::new();
-        for it in self.s.class(n) {
-            let it = self.s.node(it).val;
-            unknowns.push(self.s.tc.m.put(it, &mut self.puts, &mut self.reach));
-        }
-        let missed = |it: &mut Self, list: Tm| {
-            let list = it.eval(list);
-            let by = Vec::from_iter(unknowns.iter().map(|&x| (x, list)));
-            let misses = |&&(call, wanted, ty): &&(Val, Val, Val)| {
-                let call = it.s.tc.m.replaced(call, &by);
-                let call = it.force(call);
-                is_closed(call) && !it.s.tc.m.conv(0, ty, call, wanted)
-            };
-            Vec::from_iter(targets.iter().filter(misses).copied())
-        };
-        for &(_, wanted, its) in &targets {
-            if self.s.tc.m.conv_ty(0, its, ty) {
-                let whole = quoted(self.s.tc.m, self.empty, wanted, ty)?;
-                if missed(self, whole).is_empty() {
-                    return Some(whole);
-                }
-            }
-        }
-        let empty = self.mk(Node::Con(end, &[]));
-        let link = self.constructed(ty, more, &|_| Hint::Nth(0))?;
-        let link = self.s.tc.m.terms.children(link).to_vec();
-        let at = self.s.tc.m.con_ref(more).at;
-        let of_links = |it: &mut Self, links: &[Vec<Tm>]| {
-            links.iter().rev().fold(empty, |list, link| {
-                let mut link = link.clone();
-                link[rest] = list;
-                it.mk(Node::Con(more, &link))
+            let fits = matches!(self.head(value), Head::Con(_)) && !self.node(side).holes;
+            (fits && within(&c.wanted.clone(), &self.shows(c, value).0)).then(|| Key {
+                is: vec![(side, value)],
+                by_values: true,
+                ..key(6, &[])
             })
-        };
-        let mut now = self.s.steps();
-        for length in 0..=LONGEST {
-            let since = self.s.steps() - std::mem::replace(&mut now, self.s.steps());
-            self.for_lists = self.for_lists.saturating_sub(since);
-            (self.for_lists > 0).then_some(())?;
-            let mut links = vec![link.clone(); length];
-            let mut list = of_links(self, &links);
-            let mut left = missed(self, list);
-            // (an element that a call reads is put at the first place where that mends the call)
-            while let Some(&(_, wanted, its)) = left.first() {
-                let fits = (0..link.len()).filter(|&k| k != rest).find(|&k| {
-                    let field = self
-                        .s
-                        .tc
-                        .m
-                        .entry_type(ty, at, k, |m, j| m.later_in(self.empty.env, link[j]));
-                    self.s.tc.m.conv_ty(0, field, its)
-                });
-                let mended = fits.and_then(|k| {
-                    let element = quoted(self.s.tc.m, self.empty, wanted, its)?;
-                    (0..length)
-                        .filter(|&j| links[j][k] == link[k])
-                        .find_map(|j| {
-                            let mut new = links.clone();
-                            new[j][k] = element;
-                            let it = of_links(self, &new);
-                            let now = missed(self, it);
-                            (now.len() < left.len()).then_some((new, it, now))
-                        })
-                });
-                let Some(it) = mended else { break };
-                (links, list, left) = it;
-            }
-            if left.is_empty() {
-                return Some(list);
-            }
-        }
-        None
+        })
     }
 
-    /// A table of the calls in sight, or a function from an argument that is refuted. `Err`: the form does not tell.
-    fn function(&mut self, ty: Val, term: Option<N>) -> Result<Option<Tm>, ()> {
-        let (mut cx, mut end, mut subjects) = (self.empty, ty, Vec::new());
-        if self.s.tc.term_pi(ty).is_none() {
-            // (a function of a dimension: one that does not vary)
-            let plain =
-                self.s.tc.m.pi_dom(ty) == Val::INTERVAL && !self.s.tc.mentions_its_variable(ty);
-            let end = plain.then(|| self.s.tc.m.pi_cod(ty, Val::ZERO));
-            let body = end.and_then(|it| self.value(it, Hint::Nth(0)));
-            return Ok(body.map(|it| self.mk(Node::Lam(Binder::Dim, it))));
-        }
-        while let Some((dom, pi)) = self.s.tc.term_pi(end) {
-            let x;
-            (cx, x) = self.s.tc.m.assume_so(cx, dom, false);
-            subjects.push((x, dom));
-            end = self.s.tc.m.pi_cod(pi, x);
-        }
-        end = self.force(end);
-        let (arity, fixed) = (cx.depth, is_closed(end));
-        let mut body = (fixed.then(|| self.tabled(ty, term, (cx, &subjects), end))).flatten();
-        let mut told = fixed;
-        for &(x, dom) in &subjects {
-            if body.is_none() {
-                let (it, dom) = (self.s.tc.m.quote(cx, x), self.force(dom));
-                told &= is_closed(dom);
-                let no = self.against(cx, it, dom, &[]);
-                body = no.and_then(|no| self.absurd(cx, (no, self.s.kit.absurd), end));
+    /// A late key: premises that apply a variable show the rest, once calls have told that variable.
+    fn by_applied_variables(&mut self, c: &mut Choice, all: &[N]) -> Option<Key> {
+        let (mut then, mut left, mut heads) = (Vec::new(), c.wanted.clone(), BitSet::default());
+        for n in c.premises.clone() {
+            let head = self.place(c.it, self.spine(n).0);
+            if let Some(k) = head.filter(|&k| c.it.args[k].a_type && self.head(n) == Head::App) {
+                left = left.less(&self.shows(c, n).0);
+                heads.add(k);
+                then.push(n);
             }
         }
-        match body {
-            None if !told => Err(()),
-            _ => Ok(body.map(|it| self.s.tc.m.out().lams(arity, it))),
-        }
+        let calls = self.covering(c, all, &left.or(&heads))?;
+        (!then.is_empty()).then(|| Key {
+            then,
+            by_values: true,
+            ..key(5, &calls)
+        })
     }
 
-    fn tabled(
-        &mut self,
-        ty: Val,
-        term: Option<N>,
-        (cx, subjects): (Cx, &[(Val, Val)]),
-        end: Val,
-    ) -> Option<Tm> {
-        let mut calls = Vec::from_iter(term);
-        for _ in subjects {
-            let s = &*self.s;
-            let above = |&f: &N| {
-                let users = s.users(f).into_iter();
-                users.filter(move |&it| s.head(it) == Head::App && s.same(s.kid(it, 0), f))
-            };
-            let mut met = Set::default();
-            calls = (calls
-                .iter()
-                .filter(|&&f| met.insert(s.root(f)))
-                .flat_map(above))
-            .collect();
-        }
-        let mut rows = Vec::new();
-        for call in calls {
-            let args = self.s.spine(call).1;
-            let (mut values, mut rest) = (Vec::new(), ty);
-            for &arg in &args[args.len().saturating_sub(subjects.len())..] {
-                let Some((dom, pi)) = self.s.tc.term_pi(rest) else {
-                    break;
-                };
-                let Some(it) = self.value(dom, Hint::Term(arg)) else {
-                    break;
-                };
-                values.push(self.eval(it));
-                rest = self.s.tc.m.pi_cod(pi, values[values.len() - 1]);
+    /// Where several calls leave a variable unshown: it is put at the edge of a bound from above, or at another variable of its type.
+    fn at_an_edge(&mut self, c: &mut Choice, all: &[N]) -> Option<Key> {
+        let (it, mut settled, mut shown) = (c.it, Vec::new(), BitSet::default());
+        for &n in all {
+            let its = self.shows(c, n).0;
+            // (a call over enumerations alone does not count)
+            if !its.iter().all(|k| self.is_an_enumeration(it.args[k].ty)) {
+                shown = shown.or(&its);
             }
-            let seen = values.len() == subjects.len() && self.s.is_seen(call);
-            rows.extend(
-                (seen.then(|| self.value(end, Hint::Term(call))).flatten()).map(|it| (values, it)),
-            );
         }
-        self.chosen |= AS_THE_FIRST * u32::from(!rows.is_empty());
-        let first = (rows.first().filter(|_| self.is(AS_THE_FIRST))).map(|it| it.1);
-        let otherwise = first
-            .or_else(|| self.value(end, Hint::Nth(0)))
-            .or(rows.first().map(|it| it.1))?;
-        let level = self.s.tc.m.sort_of(0, end).level().ok()?;
-        let ty = quoted(self.s.tc.m, self.empty, end, Val::NONE)?;
-        self.table(
-            cx,
-            subjects,
-            rows,
-            End {
-                ty,
-                level,
-                otherwise,
-                loose: false,
-            },
-        )
-    }
-
-    /// A proof by a search of its own, which has the closed lemmas of the list.
-    pub fn proved(&mut self, ty: Val) -> Option<Tm> {
-        self.proved_within(A_PROOF, ty)
-    }
-
-    fn proved_within(&mut self, steps: u64, ty: Val) -> Option<Tm> {
-        let of = self.s.call;
-        let steps = steps.min(self.until.saturating_sub(self.s.steps()));
-        let began = (self.in_vain < IN_VAIN).then_some(self.s.steps())?;
-        let closed = |it: &&super::list::Listed| {
-            it.is_a_lemma && self.s.tc.m.terms.loose(it.function.term) == 0
-        };
-        let list = of.list.iter().filter(closed).cloned().collect();
-        let call = Call {
-            kit: of.kit.clone(),
-            pieces: Vec::new(),
-            any_term: Default::default(),
-            plain: Default::default(),
-            chose_past_a_cut: Default::default(),
-            cx: of.cx,
-            goal: ty,
-            ground: false,
-            for_search: true,
-            steps,
-            list,
-        };
-        let how = How {
-            steps,
-            checks: false,
-            tells: false,
-            goes_on: false,
-            ..self.s.how
-        };
-        let mut search = Search::new(self.s.tc, &call, how);
-        let found = search.a_try(steps, |s| {
-            let goal = s.stated(ty);
-            // (the late means, where a value is to be chosen or a proof in a family to be taken apart)
-            let late = match s.says(goal) {
-                Says::Implies(it, _) if s.former(it).tag() == Tag::Data => {
-                    let it = s.former(it);
-                    !s.tc.m.indices(it).is_empty()
-                }
-                Says::ForAll => s.held_inside(goal).a_value,
-                _ => false,
-            };
-            if late {
-                s.stages = s.tries;
-            }
-            let proof = s.prove(goal)?;
-            s.cx = call.cx;
-            s.written(proof)
-        });
-        let t = found.ok().filter(|&t| self.s.tc.m.terms.loose(t) == 0);
-        let t = t.filter(|&t| self.s.tc.check(self.empty, t, ty).is_ok());
-        self.in_vain += u64::from(t.is_none()) * (self.s.steps() - began);
-        t
+        for k in c.wanted.less(&shown).iter() {
+            let x = it.args[k].hole;
+            let edge = it.premises().find_map(|p| match self.says(p) {
+                Says::Le(a, b) if within(&self.shows(c, b).0, &shown) => self.at_the_edge(a, x, b),
+                _ => None,
+            });
+            let closed = it.args[k].names.is_empty() && !self.is_a_number(x);
+            let mut ty = |j: usize| self.read(it.args[j].ty, Val::NONE);
+            let alike = (shown.iter()).find(|&j| closed && ty(j) == ty(k));
+            settled.push((k as u32, edge.or(alike.map(|j| it.args[j].hole))?));
+        }
+        let calls = self.covering(c, all, &c.wanted.and(&shown))?;
+        (calls.len() > 1).then(|| Key {
+            settled,
+            ..key(2, &calls)
+        })
     }
 }

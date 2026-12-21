@@ -2,77 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Compact {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Mark {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Compacting use
-    Adding, AreRanks, Copying, ListsVariables, SameTables, anew
-from Rattle.specializer.specs.Lemmas.Sweep.Unmoved use AreUnmoved
-from Rattle.specializer_passes.specs.Copying use Changes
-from native.List use get_or, length
-from std.Bool use Bool
-from std.Logic use ◌⊎◌
+from Rattle.specializer.specs.Internal.Sweeping use
+    Covers, HasRoom, Input, IsAt, IsBetween, IsDone, NeedsUpTo, ReadsMore, SameSizes, UsesMore
+from native.List use length
+from std.Bool use false
 from std.Path use ◌≡◌
 
-abbrev pub sweep-compact-compact : goal.sweep-compact-compact-given {0}
-sweep-compact-compact = record {
-  loop-here = λ now.
-      loops.Ranged now.here-initial (λ at. now.here-initial ≤ now.here-end → at ≤ now.here-end)
-        now.here
-        λ here-at.
-          SameTables now.args.store.old now.store.old
-          × Copying now.args.source.now now.args.plan.now now.args.numbers.old.variables
-              now.args.store.old now.store.old here-at now.count now.measures
-              now.numbers.old.instructions
-          × (now.numbers.old.variables ≡ now.args.numbers.old.variables)
-          × (length now.store.old.lists ≡ length now.args.store.old.lists)
-          × Adding now.args.source.now now.args.store.old now.store.old
-          × (length now.args.store.old.instructions ≤ length now.store.old.instructions)
-          × ((now.measures.free ≤ now.count) × (now.count ≤ here-at));
+abbrev pub sweep-mark-choose : goal.sweep-mark-choose-given {0}
+sweep-mark-choose = record {
+  loop-is_open = λ now.
+      Covers now.plan.old (length now.args.code.now)
+      × ((now.args.variables ≤ length now.plan.old.is_read)
+          × (now.args.variables ≤ length now.plan.old.dropped_in))
+      × ((given : Input now.args.code.now now.args.lists.now)
+          → (given.count ≡ now.args.parameters) × (given.variables ≡ now.args.variables)
+          → IsBetween now.args.code.now now.args.lists.now given now.plan.old
+            × (now.is_open ≡ false
+                → IsDone now.args.code.now now.args.lists.now given now.plan.old));
 }
 
-abbrev pub sweep-compact-copy_unmoved : goal.sweep-compact-copy_unmoved-given {0}
-sweep-compact-copy_unmoved = record {
-  loop-here = λ now.
-      loops.Ranged now.here-initial (λ at. now.here-initial ≤ now.here-end → at ≤ now.here-end)
-        now.here
-        λ here-at.
-          (SameTables now.args.store.old now.store.old
-            × Copying now.args.source.now now.args.plan.now now.args.numbers.old.variables
-                now.args.store.old now.store.old here-at here-at now.measures.old
-                now.numbers.old.instructions
-            × (now.numbers.old.variables ≡ now.args.numbers.old.variables)
-            × (length now.store.old.lists ≡ length now.args.store.old.lists)
-            × Adding now.args.source.now now.args.store.old now.store.old
-            × (length now.args.store.old.instructions ≤ length now.store.old.instructions)
-            × (now.measures.old.free ≤ here-at))
-          × AreUnmoved now.numbers.old.instructions
-          × (length now.numbers.old.instructions ≡ here-at);
+abbrev pub sweep-mark-mark : goal.sweep-mark-mark-given {0}
+sweep-mark-mark = record {
+  loop-position = λ now.
+      SameSizes now.args.plan.old now.plan.old
+      × ((now.position ≤ length now.args.code.now)
+          × (0 < now.position → now.scan.loop_end < length now.args.code.now))
+      × ((given : Input now.args.code.now now.args.lists.now)
+          → HasRoom now.args.code.now now.args.lists.now given now.args.plan.old
+          → IsBetween now.args.code.now now.args.lists.now given now.args.plan.old
+          → IsAt now.args.code.now now.args.lists.now given now.plan.old now.scan now.position);
 }
 
-abbrev pub sweep-compact-move_list : goal.sweep-compact-move_list-given {0}
-sweep-compact-move_list = record {
+abbrev pub sweep-mark-need_all : goal.sweep-mark-need_all-given {0}
+sweep-mark-need_all = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
         λ index-at.
-          (length now.lists.old ≡ length now.lists-initial.old)
-          × ((test : ℕ → Bool)
-              → AreRanks test now.args.earlier.now
-              → Changes (anew test) now.args.list.start index-at now.lists-initial.old
-                  now.lists.old)
-          × ((index : ℕ)
-              → (index < now.args.list.start) ⊎ (index-at ≤ index)
-              → get_or now.lists.old index 0 ≡ get_or now.lists-initial.old index 0);
+          (length now.is_used.old ≡ length now.is_used-initial.old)
+          × (now.args.list.start ≤ index-at
+              → NeedsUpTo now.args.lists.now now.args.list.start index-at now.is_used-initial.old
+                  now.is_used.old);
 }
 
-abbrev pub sweep-compact_variables : goal.sweep-compact_variables-given {0}
-sweep-compact_variables = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          ListsVariables now.args.variables.now now.args.is_read.now now.lists-initial.old
-            now.lists.old now.numbers.old index-at;
+abbrev pub sweep-mark-read_all_set : goal.sweep-mark-read_all_set-given {0}
+sweep-mark-read_all_set = record {
+  loop-here = λ now.
+      (length now.is_read.old ≡ length now.args.is_read.old)
+      × ReadsMore now.args.is_read.old now.is_read.old;
+}
+
+abbrev pub sweep-mark-use_all_storage : goal.sweep-mark-use_all_storage-given {0}
+sweep-mark-use_all_storage = record {
+  loop-here = λ now.
+      SameSizes now.args.plan.old now.plan.old
+      × UsesMore now.args.code.now now.args.plan.old now.plan.old;
 }

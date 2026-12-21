@@ -2,56 +2,50 @@
 
 -- Lemmas that a definition of this library is built from. They aren't trusted.
 
-mod SepDerived {𝓁} where
+mod SepQuantifiers {κ (𝓁 ≥ κ)} where
 from RattleAssertions.Assertion {𝓁} use
-    Assertion, Objective, Resources, emp, exists₀, exists₁, seen, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
-from RattleAssertions.Quantifiers use exists, truth
-from RattleAssertions.Views use ◌⊆◌
-from RattleMachine.History use View, join
+    Assertion, Objective, Resources, all₀, exists₀, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers {κ, 𝓁} use exists, for_any, given
+from RattleMachine.History use View
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, at_join, at_mono, at_objective, at_seen, at_split, by_views, itself, join_⊆, mono,
-    second, to_view, ⊆_refl, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, exists_objective, for_each, for_each_beside, there_is
-from std.Bool use false, true
-from std.Logic use ∥∥₁_map
+    applied, assuming, at_exists₁, choosing₁, for_all₁, for_each₁, from_view, itself, mono,
+    objective_by, picking₁, ◌⨾◌
 
 mod _ ⦃R : Resources⦄ where
-  pub on_left : {P : Assertion} (Q : Assertion) → P ⊢ P or Q
-  unfolding ◌or◌
-  on_left Q = choosing _ true itself
+  pub choosing : {P : Assertion} {X : Type κ} (Φ : X → Assertion) (x : X) → P ⊢ Φ x → P ⊢ exists Φ
+  unfolding exists₀
+  choosing Φ x = choosing₁ _ (record { lower = record { lower = x } })
 
-  pub on_right : {Q : Assertion} (P : Assertion) → Q ⊢ P or Q
-  unfolding ◌or◌
-  on_right P = choosing _ false itself
+  pub there_is : {X : Type κ} (Φ : X → Assertion) (x : X) → Φ x ⊢ exists Φ
+  there_is Φ x = choosing _ x itself
 
-  pub either : {P Q S : Assertion} → P ⊢ S → Q ⊢ S → P or Q ⊢ S
-  unfolding ◌or◌
-  either f g = for_each (elim [ true ↦ f | false ↦ g ])
+  pub for_each :
+      {X : Type κ} {Φ : X → Assertion} {Q : Assertion} → ((x : X) → Φ x ⊢ Q) → exists Φ ⊢ Q
+  unfolding exists₀
+  for_each e = for_each₁ λ x. e x.lower.lower
 
-  pub seen_at : (U V : View) → seen U at V ⊢ truth (U ⊆ V)
-  unfolding seen ◌at◌ exists₀ exists₁ emp
-  seen_at U V = record {
-    at_view = λ _. record {
-      apply = λ _ h. ∥∥₁_map h λ t. (record { lower = record { lower = t.lower } }, tt);
-    };
-  }
+  pub for_all :
+      {X : Type κ} {P : Assertion} {Φ : X → Assertion} → ((x : X) → P ⊢ Φ x) → P ⊢ for_any Φ
+  unfolding all₀
+  for_all e = for_all₁ λ x. e x.lower.lower
 
-  pub or_objective : {P Q : Assertion} → Objective P → Objective Q → Objective (P or Q)
-  unfolding ◌or◌
-  or_objective p q = exists_objective (elim [ true ↦ p | false ↦ q ])
+  pub picking : {X : Type κ} (Φ : X → Assertion) (x : X) → for_any Φ ⊢ Φ x
+  unfolding all₀
+  picking Φ x = picking₁ _ (record { lower = record { lower = x } })
 
-  -- Whatever a thread has, it has at some view that it has seen.
-  pub release : {P : Assertion} → P ⊢ exists λ V. P at V ∗ seen V
-  release {P} = by_views _ _ λ V.
-      alone
-      ⨾ mono (to_view _ (at_objective _ _)) (at_seen ⊆_refl)
-      ⨾ at_join _ _ _
-      ⨾ at_mono _ (there_is (λ W. P at W ∗ seen W) V)
+  pub give : {fact : Type κ} {P : Assertion} → fact → P ⊢ given fact P
+  give x = choosing _ x itself
 
-  pub seen_both : (U V : View) → seen U ∗ seen V ⊢ seen (join U V)
-  seen_both U V = by_views _ _ λ W.
-      at_split _ _ _
-      ⨾ mono (seen_at _ _) (seen_at _ _)
-      ⨾ for_each_beside _ _ λ p. second _ ⨾ for_each λ q. at_seen (join_⊆ p q)
+  pub for_each_beside : {X : Type κ} {Q : Assertion} (Φ : X → Assertion) (F : Assertion)
+      → ((x : X) → Φ x ∗ F ⊢ Q)
+      → exists Φ ∗ F ⊢ Q
+  for_each_beside {Q} Φ F h = mono (for_each λ x. assuming (Φ x) F Q (h x)) itself ⨾ applied _
+
+  pub at_exists : (X : Type κ) (Φ : X → Assertion) (V : View) → exists Φ at V ⊢ exists λ x. Φ x at V
+  unfolding exists₀
+  at_exists X Φ V = at_exists₁ _ _ _
+
+  pub exists_objective :
+      {X : Type κ} {Φ : X → Assertion} → ((x : X) → Objective (Φ x)) → Objective (exists Φ)
+  exists_objective o =
+      objective_by _ λ V. at_exists _ _ _ ⨾ for_each λ x. choosing _ x (from_view _ (o x))

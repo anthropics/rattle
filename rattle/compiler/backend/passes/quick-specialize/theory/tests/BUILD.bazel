@@ -1,26 +1,24 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "tests",
-    deps = [
-        "//compiler/backend/passes/common/theory",
-        "//compiler/backend/passes/common/theory/tests",
-        "//compiler/backend/refinement/behavior",
-        "//compiler/backend/refinement/instances",
-        "//compiler/backend/passes/quick-specialize/theory",
-        "//compiler/backend/abi/tables/model",
-        "//logic/guarantees",
-        "//logic/linux/calls",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/machine/tests",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-    ],
-)
+{
+  "name": "RattleSpecializerTests",
+  "mounts": {
+    "RattleBehavior": "../../../../refinement/behavior",
+    "RattleDenotation": "../../../../../../logic/semantics/denotation",
+    "RattleGuarantees": "../../../../../../logic/guarantees",
+    "RattleIeee": "../../../../../../logic/semantics/ieee",
+    "RattleInstances": "../../../../refinement/instances",
+    "RattleIntegers": "../../../../../../logic/semantics/integers",
+    "RattleLanguage": "../../../../../../logic/semantics/language",
+    "RattleLinux": "../../../../../../logic/linux/calls",
+    "RattleMachine": "../../../../../../logic/semantics/machine",
+    "RattleMachineTests": "../../../../../../logic/semantics/machine/tests",
+    "RattleMemory": "../../../../../../logic/semantics/memory",
+    "RattleMirOptimizer": "../../../common/theory",
+    "RattleMirOptimizerTests": "../../../common/theory/tests",
+    "RattleSpecializer": "..",
+    "RattleTables": "../../../../abi/tables/model",
+    "RattleTrees": "../../../../../../logic/semantics/trees",
+    "native": "../../../../../../antt/lib/native",
+    "std": "../../../../../../antt/lib"
+  },
+  "native-extensions": ["nat", "char", "string"]
+}

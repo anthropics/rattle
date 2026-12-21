@@ -1,382 +1,334 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The typing rules: introductions are checked, eliminations inferred. A refusal does not return.
-use crate::check_cube::*;
-use crate::check_data::*;
+//! The typing rules of systems, subtypes, extension types, Kan operations, V and composites.
 use crate::prelude::*;
 use crate::scope::*;
-use crate::{cof, data, globals, level, native};
-use store::{get, put};
+use crate::{cof, kan};
 
-// Sorts. The sort of a type is its UNIV, and that of a pretype PRE.
-
-/// A Π over what is no type, whose domain has been checked.
-fn sort_of_product(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, dom: T) -> T {
-    let (next, pre) = (s.next, mk0(m, PRE, 0));
-    assume(m, cx, s, dom, dom);
-    body(m, g, cx, s, dom, kid(t, 1), pre);
-    forget(s, next);
-    pre
+/// The two sides of a SPLIT have the type under their faces, and agree where both hold.
+pub fn sides(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let phi = on_face(m, g, cx, s, kid(t, 0), kid(t, 1), ty);
+    let psi = on_face(m, g, cx, s, kid(t, 2), kid(t, 3), ty);
+    let both = mk2(m, CAND, 0, phi, psi);
+    let (a, b) = (val(m, s, t, 1), val(m, s, t, 3));
+    agree_under(m, g, cx, both, ty, a, b)
 }
 
-/// A text under a variable of `dom`, which may be a hypothesis.
-#[inline(always)]
-fn body(m: &mut M, g: &G, cx: T, s: &mut Scope, dom: T, t: T, ty: T) {
-    if former(dom) == PRF {
-        let prf = expose(m, dom);
-        assert!(tag(prf) == PRF);
-        check_under(m, g, cx, s, kid(prf, 0), t, ty)
-    } else {
-        knot::check(m, g, cx, s, t, ty)
-    }
+fn is_system_on(face: T, t: T) -> bool {
+    tag(t) == SPLIT
+        && tag(face) == COR
+        && same(kid(face, 0), kid(t, 0))
+        && same(kid(face, 1), kid(t, 2))
 }
 
-/// The sort of a domain; SORT of 𝕀, 𝔽 and [φ].
-fn sort_of_domain(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    if tag(t) == PRF {
-        checked_as(m, g, cx, s, kid(t, 0), COFT);
-    } else if tag(t) != DIMT && tag(t) != COFT {
-        return knot::sort_of(m, g, cx, s, t);
+/// `face` is a cofibration, whose value is the answer, and `t` has the type under it. Each row of a system is checked once.
+pub fn on_face(m: &mut M, g: &G, cx: T, s: &mut Scope, face: T, t: T, ty: T) -> T {
+    if is_system_on(face, t) {
+        knot::sides(m, g, cx, s, t, ty);
+        return later(m, &s.terms, face);
     }
-    mk0(m, SORT, 0)
+    let phi = checked_as(m, g, cx, s, face, COFT);
+    check_under(m, g, cx, s, phi, t, ty);
+    phi
 }
 
-fn sort_of_pi(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    let first = sort_of_domain(m, g, cx, s, kid(t, 0));
-    let (next, dom) = (s.next, val(m, s, t, 0));
-    if tag(first) != UNIV {
-        return sort_of_product(m, g, cx, s, t, dom);
-    }
-    assume(m, cx, s, dom, dom);
-    let rest = knot::sort_of(m, g, cx, s, kid(t, 1));
-    forget(s, next);
-    if tag(rest) == UNIV {
-        level::max(m, first, rest)
-    } else {
-        rest
-    }
+fn check_split(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let (phi, psi) = (val(m, s, t, 0), val(m, s, t, 2));
+    let either = mk2(m, COR, 0, phi, psi);
+    want(cof::holds(m, cx, either), COFIBRATION_NOT_ENTAILED);
+    sides(m, g, cx, s, t, ty)
 }
 
-/// The telescope has `n` entries, which are types; the answer is the least UNIV of them all.
-fn telescope(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, n: usize) -> T {
-    advice::stack(&m.adv);
-    if n == 0 {
-        assert!(tag(t) == NIL);
-        return level::zero(m);
+/// The value, as it stands, is not 𝕀, 𝔽 or [φ].
+fn no_binder_sort(v: T) -> bool {
+    let k = former(v);
+    if k == DIMT
+        || k == COFT
+        || k == PRF
+        || k == BVAR
+        || k == CLO
+        || k == WCLO
+        || k == THE
+        || k == LET
+    {
+        return false;
     }
-    assert!(tag(t) == PI);
-    let first = kan_type(m, g, cx, s, kid(t, 0), EXPECTED_TYPE);
-    let (next, dom) = (s.next, val(m, s, t, 0));
-    assume(m, cx, s, dom, dom);
-    let rest = telescope(m, g, cx, s, kid(t, 1), n - 1);
-    forget(s, next);
-    level::max(m, first, rest)
+    k != APP && k != CASES || len(text(v)) > 1
 }
 
-/// The labels differ: advice gives the place of each in their order, and a label is found again at its place.
-pub fn distinct(labels: T) {
-    let order = advice::check::order(labels);
-    assert!(order.len() == len(labels));
-    let mut i = 0;
-    while i < len(labels) {
-        assert!(order[i] < len(labels));
-        if i > 0 {
-            want(
-                aux(kid(labels, order[i - 1])) < aux(kid(labels, order[i])),
-                INVALID_RECORD_TYPE,
-            )
+pub fn check_system(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let form = knot::opened(m, g, cx, ty);
+    want(no_binder_sort(form), TYPE_MISMATCH);
+    check_split(m, g, cx, s, t, form)
+}
+
+/// A row whose face holds, if there is one.
+fn live_row(m: &mut M, cx: T, s: &Scope, mut t: T) -> T {
+    while tag(t) == SPLIT {
+        let (phi, psi) = (val(m, s, t, 0), val(m, s, t, 2));
+        if cof::holds(m, cx, phi) {
+            t = kid(t, 1)
+        } else {
+            want(cof::holds(m, cx, psi), COFIBRATION_NOT_ENTAILED);
+            t = kid(t, 3)
         }
-        i += 1;
     }
+    t
 }
 
-fn sort_of_term(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    let ty = knot::infer(m, g, cx, s, t);
-    let k = headed(m, g, cx, ty, UNIV, EXPECTED_TYPE);
-    assert!(top(k) == 0);
+pub fn sort_of_split(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let row = live_row(m, cx, s, t);
+    let k = knot::sort_of(m, g, cx, s, row);
+    check_split(m, g, cx, s, t, k);
     k
 }
 
-fn sort_rule(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    match tag(t) {
-        PI => sort_of_pi(m, g, cx, s, t),
-        SUB => sort_of_sub(m, g, cx, s, t),
-        SPLIT => sort_of_split(m, g, cx, s, t),
-        DATA1 => crate::check_open::sort_of_data(m, g, cx, s, t),
-        _ => no!(EXPECTED_TYPE),
+pub fn sort_of_sub(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let a = checked_as(m, g, cx, s, kid(t, 0), PRE);
+    on_face(m, g, cx, s, kid(t, 1), kid(t, 2), a);
+    mk0(m, PRE, 0)
+}
+
+pub fn check_in_s(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let sub = headed(m, g, cx, ty, SUB, TYPE_MISMATCH);
+    let x = checked(m, g, cx, s, kid(t, 0), kid(sub, 0));
+    agree_under(m, g, cx, kid(sub, 1), kid(sub, 0), x, kid(sub, 2))
+}
+
+pub fn infer_out_s(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let ty = knot::infer(m, g, cx, s, kid(t, 0));
+    kid(headed(m, g, cx, ty, SUB, TYPE_MISMATCH), 0)
+}
+
+/// A dimension of a face, where the bound ones are at these ends.
+fn is_one(r: T, ends: &Vec<bool>) -> bool {
+    if tag(r) == BVAR {
+        want((aux(r) as usize) < ends.len(), EXT_BOUNDARY_SCOPE);
+        ends[aux(r) as usize]
+    } else if tag(r) == I1 {
+        true
+    } else {
+        want(tag(r) == I0, EXT_BOUNDARY_SCOPE);
+        false
     }
 }
 
-// Inference.
+/// The text is a cofibration on the bound dimensions alone; the answer is whether it holds at these ends.
+fn holds_at(m: &mut M, face: T, ends: &Vec<bool>) -> bool {
+    advice::stack(&m.adv);
+    advice::tick(&mut m.adv, 1);
+    if tag(face) == CEQ {
+        is_one(kid(face, 0), ends) == is_one(kid(face, 1), ends)
+    } else if tag(face) == CAND {
+        holds_at(m, kid(face, 0), ends) & holds_at(m, kid(face, 1), ends)
+    } else if tag(face) == COR {
+        holds_at(m, kid(face, 0), ends) | holds_at(m, kid(face, 1), ends)
+    } else if tag(face) == TOP {
+        true
+    } else {
+        want(tag(face) == BOT, EXT_BOUNDARY_SCOPE);
+        false
+    }
+}
 
-/// The levels of a constant, and its type as a text under them.
-#[inline(always)]
-fn declared(m: &mut M, g: &G, s: &Scope, c: T) -> (T, T) {
-    assert!(!is_none(kid(c, 0)));
-    (
-        level::put_in(m, s.terms.lv, kid(c, 0)),
-        globals::type_text(m, g, c),
+/// The EXT of the dimensions that follow.
+fn inner_ext(t: T) -> T {
+    assert!(
+        tag(kid(t, 0)) == EXT
+            && aux(kid(t, 0)) + 1 == aux(t)
+            && tag(kid(t, 1)) == BOT
+            && tag(kid(t, 2)) == ABORT
+    );
+    kid(t, 0)
+}
+
+/// The faces of the extension type are on its own `n` dimensions, and can hold.
+fn own_faces(m: &mut M, mut t: T, n: usize) {
+    while aux(t) != 0 {
+        t = inner_ext(t);
+    }
+    let ends = advice::check::ends_on(&mut m.adv, kid(t, 1), kid(t, 2), n);
+    assert!(ends.len() == n);
+    want(
+        tag(kid(t, 1)) == BOT || holds_at(m, kid(t, 1), &ends),
+        EXT_BOUNDARY_SCOPE,
     )
 }
 
-#[inline(never)]
-fn constant(m: &mut M, g: &G, s: &Scope, t: T) -> T {
-    let (lv, ty) = declared(m, g, s, t);
-    at_levels(m, lv, ty)
-}
-
-/// An application of a constant, whose type is read where it stands.
-fn infer_call(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    let (lv, ty) = declared(m, g, s, kid(t, 0));
-    let e = empty(m, lv);
-    let (i, rest) = run_of_arguments(m, g, cx, s, t, 1, e, ty);
-    arguments(m, g, cx, s, t, i, rest)
-}
-
-#[inline(never)]
-fn infer_app(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    if advice::check::is_constant(kid(t, 0)) {
-        return infer_call(m, g, cx, s, t);
-    }
-    let ty = knot::infer(m, g, cx, s, kid(t, 0));
-    arguments(m, g, cx, s, t, 1, ty)
-}
-
-#[inline(never)]
-fn infer_proj(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    let ty = knot::infer(m, g, cx, s, kid(t, 0));
-    let (ty, r) = (knot::whnf(m, g, cx, ty), val(m, s, t, 0));
-    let field = data::field_type(m, g, cx, ty, r, aux(t));
-    want(!is_none(field), EXPECTED_RECORD);
-    field
-}
-
-/// Of [type, term, …].
-#[inline(never)]
-fn infer_the(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    let ty = checked_as(m, g, cx, s, kid(t, 0), PRE);
-    knot::check(m, g, cx, s, kid(t, 1), ty);
-    ty
-}
-
-fn infer_univ(m: &mut M, s: &Scope, t: T) -> T {
-    let u = later(m, &s.terms, t);
-    let u = expose(m, u);
-    assert!(tag(u) == UNIV);
-    level::succ(m, u)
-}
-
-fn infer_literal(m: &mut M, g: &G, cx: T, s: &Scope, t: T) -> T {
-    let v = later(m, &s.terms, t);
-    let v = expose(m, v);
-    native::infer(m, g, cx, v)
-}
-
-/// Both kids are dimensions, or both cofibrations.
-fn infer_cof(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, sort: u8) -> T {
-    let ty = mk0(m, sort, 0);
-    knot::check(m, g, cx, s, kid(t, 0), ty);
-    knot::check(m, g, cx, s, kid(t, 1), ty);
-    mk0(m, COFT, 0)
-}
-
-fn infer_rec_ty(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    distinct(kid(t, 0));
-    telescope(m, g, cx, s, kid(t, 1), len(kid(t, 0)))
-}
-
-#[inline(never)]
-fn infer_rare(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    match tag(t) {
-        UNIV => infer_univ(m, s, t),
-        PI => kan_type(m, g, cx, s, t, TYPE_MISMATCH),
-        RECTY => infer_rec_ty(m, g, cx, s, t),
-        NAT | BIG | CHAR | STR => infer_literal(m, g, cx, s, t),
-        I0 | I1 => mk0(m, DIMT, 0),
-        TOP | BOT | SYM => mk0(m, COFT, 0),
-        CEQ => infer_cof(m, g, cx, s, t, DIMT),
-        CAND | COR => infer_cof(m, g, cx, s, t, COFT),
-        OUTS => infer_out_s(m, g, cx, s, t),
-        EXT => infer_ext(m, g, cx, s, t),
-        EAPP => infer_eapp(m, g, cx, s, t),
-        COE => infer_coe(m, g, cx, s, t),
-        HCOM => infer_hcom(m, g, cx, s, t),
-        VTY => infer_v(m, g, cx, s, t),
-        VPROJ => infer_vproj(m, g, cx, s, t),
-        CAP => infer_cap(m, g, cx, s, t),
-        _ => infer_data(m, g, cx, s, t),
-    }
-}
-
-#[inline(always)]
-fn infer_rule(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    match tag(t) {
-        APP | CASES => infer_app(m, g, cx, s, t),
-        DEF | RECORD | DATA | PATHCON | ELIM => constant(m, g, s, t),
-        PROJ => infer_proj(m, g, cx, s, t),
-        THE => infer_the(m, g, cx, s, t),
-        _ => infer_rare(m, g, cx, s, t),
-    }
-}
-
-// Checking.
-
-/// The φ of `λ[φ].` is the one that its type asks for.
-fn written_face(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, dom: T) {
-    let (phi, prf) = (checked_as(m, g, cx, s, kid(t, 0), COFT), expose(m, dom));
-    want(cof::equivalent(m, cx, phi, kid(prf, 0)), TYPE_MISMATCH)
-}
-
-/// A LAM or a LAMP, whose body is kid `at`.
-fn check_lam(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, at: usize, ty: T) {
-    let pi = headed(m, g, cx, ty, PI, EXPECTED_FUNCTION);
-    let (next, dom) = (s.next, part(m, pi, 0));
-    advice::check::binder_fits(t, former(dom));
-    if at == 1 {
-        written_face(m, g, cx, s, t, dom)
-    }
-    let x = assume(m, cx, s, dom, pi);
-    let cod = inst(m, pi, 1, x);
-    body(m, g, cx, s, dom, kid(t, at), cod);
-    forget(s, next)
-}
-
-#[expect(unused_variables)]
-fn check_star(m: &mut M, g: &G, cx: T, ty: T) {
-    let prf = expose(m, ty);
-    want(tag(prf) == PRF, CANNOT_INFER);
-    want(cof::holds(m, cx, kid(prf, 0)), COFIBRATION_NOT_ENTAILED)
-}
-
-fn check_rule(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
-    match tag(t) {
-        LAM => check_lam(m, g, cx, s, t, 0, ty),
-        LAMP => check_lam(m, g, cx, s, t, 1, ty),
-        CON => check_con(m, g, cx, s, t, ty),
-        REC => check_rec(m, g, cx, s, t, ty),
-        TUPLE => check_tuple(m, g, cx, s, t, ty),
-        STAR => check_star(m, g, cx, ty),
-        ELAM => check_elam(m, g, cx, s, t, ty),
-        INS => check_in_s(m, g, cx, s, t, ty),
-        SPLIT => check_system(m, g, cx, s, t, ty),
-        VIN => check_vin(m, g, cx, s, t, ty),
-        BOX => check_box(m, g, cx, s, t, ty),
-        _ => no!(COFIBRATION_NOT_ENTAILED),
-    }
-}
-
-// The three judgments. A mode is none (infer), SORT (find the sort), or the type that is asked; the answer is the type or sort.
-
-fn judge_let(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, mode: T) -> T {
-    let ty = infer_the(m, g, cx, s, t);
-    let (next, v) = (s.next, val(m, s, t, 1));
-    define(s, ty, v);
-    let answer = if is_none(mode) {
-        knot::infer(m, g, cx, s, kid(t, 2))
-    } else if tag(mode) == SORT {
-        knot::sort_of(m, g, cx, s, kid(t, 2))
+/// The parts of an EXT, under its dimension and those that follow.
+fn ext_parts(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    advice::stack(&m.adv);
+    let (next, dim) = (s.next, mk0(m, DIMT, 0));
+    assume(m, cx, s, dim, dim);
+    let k = if aux(t) == 0 {
+        let k = kan_type(m, g, cx, s, kid(t, 0), EXPECTED_TYPE);
+        let a = val(m, s, t, 0);
+        on_face(m, g, cx, s, kid(t, 1), kid(t, 2), a);
+        k
     } else {
-        knot::check(m, g, cx, s, kid(t, 2), mode);
-        mode
+        ext_parts(m, g, cx, s, inner_ext(t))
     };
     forget(s, next);
-    answer
-}
-
-#[inline(always)]
-fn rule(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, mode: T) -> T {
-    if tag(t) == LET {
-        judge_let(m, g, cx, s, t, mode)
-    } else if is_none(mode) {
-        infer_rule(m, g, cx, s, t)
-    } else if tag(mode) == SORT {
-        sort_rule(m, g, cx, s, t)
-    } else {
-        check_rule(m, g, cx, s, t, mode);
-        mode
-    }
-}
-
-/// The judgment in the scope of just the variables that the text names, where its answer is kept.
-#[inline(never)]
-fn remembered(m: &mut M, g: &G, cx: T, s: &Scope, t: T, mode: T) -> T {
-    let (v, types) = (close(m, &s.terms, t), close(m, &s.types, t));
-    let cx = cof::narrow(cx, marks(v) | marks(types) | marks(mode));
-    let known = get(&m.memo, MEMO_CHECK, cx, v, types, mode);
-    if !is_none(known) {
-        return known;
-    }
-    let mut own = scope_of(m, v, types);
-    let answer = rule(m, g, cx, &mut own, text(v), mode);
-    end_scope(m, own);
-    put(&mut m.memo, MEMO_CHECK, cx, v, types, mode, answer);
-    answer
-}
-
-#[inline(always)]
-fn once(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, mode: T) -> T {
-    if advice::check::worth(&mut m.adv, t) {
-        remembered(m, g, cx, s, t, mode)
-    } else {
-        rule(m, g, cx, s, t, mode)
-    }
-}
-
-#[inline(always)]
-pub fn infer(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    if tag(t) == BVAR {
-        type_of_index(s, aux(t) as usize)
-    } else {
-        infer_node(m, g, cx, s, t)
-    }
-}
-
-#[inline(never)]
-fn infer_node(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    once(m, g, cx, s, t, none())
-}
-
-pub fn sort_of(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
-    if advice::check::is_form(t) {
-        let mode = mk0(m, SORT, 0);
-        once(m, g, cx, s, t, mode)
-    } else {
-        sort_of_term(m, g, cx, s, t)
-    }
-}
-
-/// `ty` may be PRE.
-pub fn check(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
-    if tag(ty) == PRE {
-        sort_of(m, g, cx, s, t);
-    } else if advice::check::is_checked(t, ty) {
-        assert!(!is_none(ty) && tag(ty) != SORT);
-        once(m, g, cx, s, t, ty);
-    } else {
-        let found = infer(m, g, cx, s, t);
-        same_type(m, g, cx, found, ty, TYPE_MISMATCH)
-    }
-}
-
-/// The closed text `ty` is a type (the answer is its UNIV) or a pretype (PRE).
-pub fn is_type(m: &mut M, g: &G, cx: T, ty: T) -> T {
-    let mut s = scope_of(m, none(), none());
-    let k = sort_of(m, g, cx, &mut s, ty);
-    end_scope(m, s);
     k
 }
 
-/// The closed text `t` is an element of the closed text `ty`, which is known to be a type or pretype.
-pub fn element(m: &mut M, g: &G, cx: T, ty: T, t: T) {
-    let mut s = scope_of(m, none(), none());
-    let ty = later(m, &s.terms, ty);
-    check(m, g, cx, &mut s, t, ty);
-    end_scope(m, s)
+pub fn infer_ext(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    own_faces(m, t, aux(t) as usize + 1);
+    ext_parts(m, g, cx, s, t)
 }
 
-/// `ty` is a type or pretype, and `t` an element.
-pub fn definition(m: &mut M, g: &G, cx: T, ty: T, t: T) {
-    is_type(m, g, cx, ty);
-    element(m, g, cx, ty, t)
+pub fn check_elam(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let ext = headed(m, g, cx, ty, EXT, EXPECTED_PATH);
+    advice::check::cube_whole(t, text(ext));
+    let (next, dim) = (s.next, mk0(m, DIMT, 0));
+    let i = assume(m, cx, s, dim, ext);
+    let (a, phi, u) = (inst(m, ext, 0, i), inst(m, ext, 1, i), inst(m, ext, 2, i));
+    let body = checked(m, g, cx, s, kid(t, 0), a);
+    agree_under(m, g, cx, phi, a, body, u);
+    forget(s, next)
+}
+
+pub fn infer_eapp(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let ty = knot::infer(m, g, cx, s, kid(t, 0));
+    let ext = headed(m, g, cx, ty, EXT, EXPECTED_PATH);
+    want(aux(t) == aux(text(ext)), EXPECTED_PATH);
+    let r = checked_as(m, g, cx, s, kid(t, 1), DIMT);
+    inst(m, ext, 0, r)
+}
+
+/// The text is a line of types; the answer is its value.
+fn line_of_types(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    assert!(tag(t) == LAM);
+    let (next, dim) = (s.next, mk0(m, DIMT, 0));
+    assume(m, cx, s, dim, dim);
+    kan_type(m, g, cx, s, kid(t, 0), NOT_KAN);
+    forget(s, next);
+    later(m, &s.terms, t)
+}
+
+/// The premises that COE and LCOE share, and their type.
+pub fn infer_coe(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let from = checked_as(m, g, cx, s, kid(t, 0), DIMT);
+    let to = checked_as(m, g, cx, s, kid(t, 1), DIMT);
+    let line = line_of_types(m, g, cx, s, kid(t, 2));
+    let start = app(m, line, from);
+    knot::check(m, g, cx, s, kid(t, 3), start);
+    app(m, line, to)
+}
+
+/// Of [r, s, _, φ, N, …]: the tube N lies in `ty` and meets the value `cap`.
+pub fn tube(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T, cap: T) {
+    let r = checked_as(m, g, cx, s, kid(t, 0), DIMT);
+    checked_as(m, g, cx, s, kid(t, 1), DIMT);
+    let dim = mk0(m, DIMT, 0);
+    let lines = mk2(m, PI, 0, dim, ty);
+    let phi = on_face(m, g, cx, s, kid(t, 3), kid(t, 4), lines);
+    let n = val(m, s, t, 4);
+    let start = app(m, n, r);
+    agree_under(m, g, cx, phi, ty, start, cap)
+}
+
+pub fn infer_hcom(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    kan_type(m, g, cx, s, kid(t, 2), NOT_KAN);
+    let a = val(m, s, t, 2);
+    let cap = checked(m, g, cx, s, kid(t, 5), a);
+    tube(m, g, cx, s, t, a, cap);
+    a
+}
+
+fn at_zero(m: &mut M, r: T) -> T {
+    let zero = mk0(m, I0, 0);
+    mk2(m, CEQ, 0, r, zero)
+}
+
+/// Of [r, A, B, e, …]: they make a V type; the answer is its UNIV.
+pub fn infer_v(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let r = checked_as(m, g, cx, s, kid(t, 0), DIMT);
+    let k = kan_type(m, g, cx, s, kid(t, 2), EXPECTED_TYPE);
+    let phi = at_zero(m, r);
+    check_under(m, g, cx, s, phi, kid(t, 1), k);
+    let (a, b) = (val(m, s, t, 1), val(m, s, t, 2));
+    let equiv = kan::equiv_type(m, g, a, b);
+    check_under(m, g, cx, s, phi, kid(t, 3), equiv);
+    k
+}
+
+/// The same; the answer is the type.
+fn v_type(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    infer_v(m, g, cx, s, t);
+    let (r, a, b, e) = (
+        val(m, s, t, 0),
+        val(m, s, t, 1),
+        val(m, s, t, 2),
+        val(m, s, t, 3),
+    );
+    mk4(m, VTY, 0, r, a, b, e)
+}
+
+pub fn infer_vproj(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let v = v_type(m, g, cx, s, t);
+    knot::check(m, g, cx, s, kid(t, 4), v);
+    val(m, s, t, 2)
+}
+
+fn same_v(m: &mut M, g: &G, cx: T, v: T, ty: T) {
+    if !same(v, ty) && !knot::conv_ty(m, g, cx, v, ty) {
+        no!(advice::check::other_v(v, knot::whnf(m, g, cx, ty)))
+    }
+}
+
+pub fn check_vin(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let v = v_type(m, g, cx, s, t);
+    same_v(m, g, cx, v, ty);
+    let (r, a, b, e) = (
+        val(m, s, t, 0),
+        val(m, s, t, 1),
+        val(m, s, t, 2),
+        val(m, s, t, 3),
+    );
+    let y = checked(m, g, cx, s, kid(t, 5), b);
+    let phi = at_zero(m, r);
+    check_under(m, g, cx, s, phi, kid(t, 4), a);
+    let (f, x) = (mk1(m, PROJ, 0, e), val(m, s, t, 4));
+    let image = app(m, f, x);
+    agree_under(m, g, cx, phi, b, image, y)
+}
+
+/// Of [r, s, A, φ, B, …]: they make a composite type, which is the answer.
+fn composite(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let k = kan_type(m, g, cx, s, kid(t, 2), EXPECTED_TYPE);
+    advice::check::writable(k);
+    let a = val(m, s, t, 2);
+    tube(m, g, cx, s, t, k, a);
+    let (from, to, phi, b) = (
+        val(m, s, t, 0),
+        val(m, s, t, 1),
+        val(m, s, t, 3),
+        val(m, s, t, 4),
+    );
+    mk5(m, FCOM, 0, from, to, a, phi, b)
+}
+
+pub fn infer_cap(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T) -> T {
+    let f = composite(m, g, cx, s, t);
+    knot::check(m, g, cx, s, kid(t, 5), f);
+    val(m, s, t, 2)
+}
+
+pub fn check_box(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    let f = composite(m, g, cx, s, t);
+    same_type(m, g, cx, f, ty, ANNOTATION_MISMATCH);
+    let (from, to, a, b) = (
+        val(m, s, t, 0),
+        val(m, s, t, 1),
+        val(m, s, t, 2),
+        val(m, s, t, 4),
+    );
+    let cap = checked(m, g, cx, s, kid(t, 6), a);
+    let far = app(m, b, to);
+    let phi = on_face(m, g, cx, s, kid(t, 3), kid(t, 5), far);
+    let side = val(m, s, t, 5);
+    let back = mk4(m, COE, 0, to, from, b, side);
+    agree_under(m, g, cx, phi, a, back, cap)
 }

@@ -1,13 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, apQ, ncQ, the, R2, r0, r1
-abbrev pub f·hand : (p : ℕ × ℕ) → R2 p → ℕ
-f·hand p x = (elim x as (λ y _. (p° : ℕ × ℕ) (q : Id (ℕ × ℕ) y p°) → ℕ)
-  [ r0 a b ↦ λ p° q. J (ℕ × ℕ) (a , b) (λ p' _. ℕ) zero p° q
-  | r1 a b (t → h) ↦ λ p° q. J (ℕ × ℕ) (suc a , b) (λ p' _. ℕ) (suc (h (a , b) refl)) p° q ]) p refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (a b : ℕ) → Id ℕ (f·hand (a , b) (r0 a b)) zero
-cl-1 a b = refl
-abbrev cl-2 : (a b : ℕ) (t : R2 (a , b)) → Id ℕ (f·hand (suc a , b) (r1 a b t)) (suc (f·hand (a , b) t))
-cl-2 a b t = refl
+{
+ "functions": [
+  "f"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 reach",
+  "7.0 Binder is asked at a record type",
+  "7.6 scrutinee's side, at a record type",
+  "7.6 w a reach's copy",
+  "7.9 J",
+  "9.4",
+  "11"
+ ],
+ "derivation": "ind node on x with reach p (Σ° = p°), Δ₂ empty. r0: a , b , p° , q : Id (ℕ × ℕ) (a , b) p°: the place holds a tuple: Field no; Binder: u IS the copy p°; the block a , b stands before it; p° ≔ (a , b) by J, Ξ empty; leaf zero. r1: the same at (suc a , b); leaf suc (h (a , b) refl).",
+ "term_by": "a hand"
+}

@@ -1,25 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, AtP, atp, apQ, ncQ, the
-abbrev pub rs·hand : (p : ℕ × ℕ) → AtP p → ℕ
-rs·hand p x = (the ((c₁ c₂ : ℕ) (x₁ : AtP (c₁ , c₂)) → ℕ)
-  (λ c₁ c₂ x₁. (elim c₁ as (λ x'. (c₂' : ℕ) (x₂ : AtP (x' , c₂')) → ℕ)
-     [ zero ↦ λ c₂' x₂. (elim x₂ as (λ y x'. Id (ℕ × ℕ) y (zero , c₂') → ℕ)
-         [ atp a₁ b₁ ↦ λ q. ncQ ℕ (λ _. ℕ) ℕ (a₁ , b₁) (zero , c₂') q (λ q₁ q₂ α.
-             J' (Id (ℕ × ℕ) (a₁ , b₁) (zero , c₂')) (apQ ℕ (λ _. ℕ) (a₁ , b₁) (zero , c₂') q₁ q₂) (λ e' _. ℕ)
-               (J' ℕ zero (λ a' q'. (b₂ : ℕ) (q₂' : Id ℕ (J ℕ a' (λ k _. ℕ) b₂ zero q') c₂') → ℕ)
-                  (λ b₂ q₂'. J' ℕ c₂' (λ b₃ _. ℕ) c₂' b₂ q₂') a₁ q₁ b₁ q₂)
-               q α) ]) refl
-     | suc a ↦ λ c₂' x₂. (elim x₂ as (λ y x'. Id (ℕ × ℕ) y (suc a , c₂') → ℕ)
-         [ atp a₁ b₁ ↦ λ q. ncQ ℕ (λ _. ℕ) ℕ (a₁ , b₁) (suc a , c₂') q (λ q₁ q₂ α.
-             J' (Id (ℕ × ℕ) (a₁ , b₁) (suc a , c₂')) (apQ ℕ (λ _. ℕ) (a₁ , b₁) (suc a , c₂') q₁ q₂) (λ e' _. ℕ)
-               (J' ℕ (suc a) (λ a' q'. (b₂ : ℕ) (q₂' : Id ℕ (J ℕ a' (λ k _. ℕ) b₂ (suc a) q') c₂') → ℕ)
-                  (λ b₂ q₂'. J' ℕ c₂' (λ b₃ _. ℕ) a b₂ q₂') a₁ q₁ b₁ q₂)
-               q α) ]) refl ]) c₂ x₁))
-  p.0 p.1 x
--- the clauses, stated of the hand-written term
-abbrev rs-cl1 : (b : ℕ) → Id ℕ (rs·hand (zero , b) (atp zero b)) b
-rs-cl1 b = refl
-abbrev rs-cl2 : (a b : ℕ) → Id ℕ (rs·hand (suc a , b) (atp (suc a) b)) a
-rs-cl2 a b = refl
+{
+ "functions": [
+  "rs"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "8.1",
+  "5.1",
+  "5.2",
+  "7.2",
+  "7.5 case 2",
+  "7.9",
+  "9.2",
+  "9.4"
+ ],
+ "derivation": "Opening of p (8.1, Ξ = x); split c₁ (no index, Δ₂ = c₂ , x₁); in each case split x₂ (Δ₂ empty); case atp: Record on q (Ξ empty); Field case 2 a₁ ≔ zero / suc a by J' (Ξ = b₁ , q₂); Field case 2 b₂ ≔ c₂' by J' (Ξ empty). Leaves c₂' and a.",
+ "term_by": "a hand",
+ "note": "The clauses stand in a comment in the text and again in the derivation, which says the first clause is required (without it: MissingCase at zero). 7.2's ap and outer J are named as the abbrevs apQ and ncQ (in the Prelude) instead of being written out at each use as 9.6 says; they unfold by β to 7.2's term. The opening is spelled with the helper 'the'; section 8 is not in the digest, so it is checked only against 9.4's row (components in field order, then Ξ)."
+}

@@ -1,733 +1,462 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tokens. The lexer also knows the two whitespace-sensitive rules of the format: a projection
-//! `t.f` has no white space around the dot and a binder's dot has some after it, and a
-//! declaration starts at a line that begins in column 0 (handled by [`blocks`]).
+//! antt's textual core format — the file syntax fixtures and people use to talk to the kernel
+//! until an elaborator exists (`docs/kernel/interface.md` gives its shape; this documentation
+//! describes the grammar). This crate is *outside* the trusted base: it
+//! turns text into kernel terms ([`antt_terms::syntax`]) and submits them through
+//! [`antt_terms::Globals::add_definition`], which re-checks everything.
+//!
+//! # The format
+//!
+//! Core files are named `*.core.antt`, the kernel fixtures included; plain `.antt` is the surface
+//! language's. The extension alone decides which front end `antt check` and the editor
+//! (`crate::ide`) use; a fixture's `-- expect:` first line pins its verdict and nothing else.
+//!
+//! A file is a sequence of declarations in Agda's layout: a declaration starts on a line that
+//! begins in column 0 and continues over following indented (or blank) lines. Before the first
+//! declaration stand comments and blank lines only. Each definition
+//! is a type signature followed by its defining equation:
+//!
+//! ```text
+//! id {α} : (A : Type α) → A → A          -- {α β …}: prenex universe-level parameters
+//! id = λ A x. x
+//! ```
+//! A declaration without level parameters is written without the braces: `id {} : …` is an error.
+//!
+//! Terms (see `docs/kernel/core.md`, "Raw syntax"; every definition is explicit, there are no
+//! implicit arguments and no inference beyond bidirectional checking):
+//!
+//! ```text
+//! Type ℓ                       universes; ℓ ::= n | α | α + n | (ℓ) | (ℓ) + n | ℓ ⊔ ℓ  (one + per atom)
+//! (x : A) → B    A → B         Π; also (x y : A) → B (one A for both, as in Agda)
+//! λ x y. t                     λ; white space after the dot is required (a space, the line's end, a
+//!                              block comment), as after every dot that ends a binder's names
+//! f x                          application
+//! c {ℓ, ℓ}                     a definition applied to level arguments
+//! let x : A = t in u           local definition
+//! the A t                      ascription: the only way to give a λ or a record literal a type
+//! {x : A; y : B}               record type with named fields (a dependent telescope, possibly
+//!                              empty — `{}` is a unit type —, each in scope in the later types by its name)
+//! (a : A) × (b : B) × C        the positional record type: fields 0, 1, 2, …, a component
+//!   A × B                      written (a : A) when a later one mentions it; flat — one n-field
+//!                              telescope, so A × (B × C) is a different, nested, type —;
+//!                              binds tighter than →: A × B → C is a function from the pair
+//!                              (printed back as (A × B) → C, for the reader's sake) and a
+//!                              binder is in scope in the later components only, never past a
+//!                              following →. So a product whose LAST component is named may not
+//!                              stand before an arrow: (a : A) × (b : B) → C is a Parse error,
+//!                              and brackets say which is meant, ((a : A) × (b : B)) → C or
+//!                              (a : A) × ((b : B) → C). Looser than ∨ ∧ = and application. This is
+//!                              the surface language's Σ notation and the form `antt print`
+//!                              writes; {0 : A; 1 : B} spells the same type with braces (a
+//!                              numeral inside a field's type is an interval endpoint: a later
+//!                              field means a numbered one by its name in quotes, "0")
+//! record {x = t; y = u}        record literal; record {0 = t; 1 = u} at a positional type
+//! t.x                          projection (no space or line's end on either side of the dot; a
+//!                              comment that touches the dot does not part it from t: t {- c -}.x);
+//!                              a dot that is neither this nor a binder's is an error. (x).c is always
+//!                              this, whatever the name x means: see X.c below
+//! ?  ?3                        a hole: a metavariable, which the kernel refuses
+//! elim X {ℓ̄, κ} ps P̄ m̄ ē x     a data type's eliminator: the declaration's level arguments then
+//!                              the motive's universe κ; parameters, one motive per sort, one
+//!                              method per constructor (declaration order), X's index terms ē,
+//!                              the scrutinee
+//! c t̄    c {ℓ̄} ps t̄ r̄        a point constructor applied to exactly its fields (no parameters), which are the
+//!                              arguments of the application that its name heads. Parentheses end that:
+//!                              (c t̄) u is c t̄ applied to u, and (c) t gives c no field;
+//!                              a constructor with dimensions — a constant with the declaration's
+//!                              level arguments — applied to the parameters, its fields, its dimensions
+//! X.c t̄  X.c {ℓ̄} ps t̄ r̄      the same, the constructor written by its sort X (no space around
+//!                              the dot): always allowed, and required where constructors of
+//!                              several declarations in view bear the name c — the bare name is then an
+//!                              `AmbiguousName` error (nothing here is resolved by type); the
+//!                              printer writes X.c in exactly those places. Only a name that itself stands
+//!                              before the dot is read so: (X).c is a projection from the type former X
+//! \nat 5    \string "x"       a native literal: a backslash, the extension's name, one space, the literal as the extension prints it. As an
+//!                              argument it stands in parentheses. A text can't enable an extension: the caller binds it, as `antt-core` does
+//!                              and `antt check` does not (`docs/core-checker.md`)
+//! -- …    {- … -}              comments; {- … -} nest, as in the surface language
+//! ```
+//!
+//! The cubical forms (`docs/kernel/cubical.md`). This is the CORE format: every annotation the
+//! kernel's terms carry is written, and a λ says what sort of variable it binds; the surface
+//! language will have one λ, infer the path annotations, and none of this is its syntax.
+//!
+//! ```text
+//! 𝕀   0   1                    the interval pretype and its endpoints
+//! 𝔽   r = s  φ ∧ ψ  φ ∨ ψ  ⊤  ⊥  cofibrations (an equation only where a cofibration can stand,
+//!                              never as a `let`'s or a definition's `=`)
+//! Υ c                          the proposition symbol that `symbol c` declares: a cofibration. It
+//!                              binds as an application does, Υ c ∧ Υ d, g (Υ c), and like Type ℓ it
+//!                              ends the application that it begins: Υ c x is a Parse error
+//! [ φ ]   *                    the proof pretype of φ and its inhabitant
+//! (i : 𝕀) → A   (φ : 𝔽) → A   [φ] → A      lines, cofibration-generic types, partial elements
+//! λ x (i j : 𝕀) (φ : 𝔽). t     λ binders: bare = term variable, annotated with a sort otherwise
+//! λ [φ]. t                     λ over a proof of φ (the proof is `*` in t)
+//! Ext (i j. A) [φ ↦ u | …]          the extension type: n-cubes in A with the given faces; i j bind in A AND the faces
+//! PathP (i. A) a₀ a₁   Path A a₀ a₁     its path spelling: Ext (i. A) [i=0 ↦ a₀ | i=1 ↦ a₁]
+//! ⟨i j⟩ t                      dimension abstraction (distinct from λ (i : 𝕀) in the core)
+//! e @ r s                      extension application; binds looser than application. Every atom after @ is a
+//!                              dimension, so what is applied further stands in parentheses: (e @ r s) x
+//! Sub A [φ ↦ u]   in_s t   out_s t   the cubical subtype, its introduction, its elimination
+//! [ φ₁ ↦ t₁ | φ₂ ↦ t₂ ]   []    a partial element by cases (checked where φ₁ ∨ φ₂ holds)
+//! coe r s (i. A) t             coercion along the line i. A from r to s
+//! fcoe r s (z. X ps ē) t       formal coercion between the indices of an indexed sort (a value)
+//! tcoe r s (z. X ps) ⟨ē⟩ t     total-space coercion along a parameter line (stuck on neutrals);
+//!                              several index terms are separated by commas, ⟨e₀, e₁⟩
+//! hcom r s A [φ ↦ i. u | …] b   homogeneous composition: tubes i. u on faces φ, cap b
+//! ```
+//!
+//! The universe (`docs/kernel/universe.md`). `Fiber`, `IsContr` and `Equiv` name the kernel's
+//! built-in prelude (level-polymorphic: `Equiv {ℓ} A B`), present in every session as the
+//! definitions `Prim.Fiber`, `Prim.IsContr`, `Prim.Equiv` of the built-in module `Prim`, which
+//! every file sees open as its outermost scope: the bare names reach them unless the file (or an
+//! earlier load) declares its own, which then shadows them from that point on; `Prim.Fiber`
+//! reaches the builtin regardless (unless `Prim` itself is a local or a declaration — a definition,
+//! sort, record or constructor — there, which hides the module as in the surface); the printer
+//! writes their kernel names, `Prim.Equiv {ℓ} A B`.
+//!
+//! ```text
+//! V r A B e                    the V type: A at r = 0, B at r = 1, glued along e : Equiv A B
+//! vin r A B e u v              its element, carrying the type's data: u : A under r = 0, v : B with e.0 u ≡ v there
+//! vproj r A B e t              its projection to B, carrying the type's data (e.0 t at r = 0, t at r = 1)
+//! hcom r s (Type ℓ) [φ ↦ i. B | …] A    at a universe hcom is the formal composite TYPE
+//! box r s A [φ ↦ (i. B) u | …] a   its element, carrying the type's data: cap a : A, side u : B[s] under φ in the tube i. B
+//! cap r s A [φ ↦ i. B | …] t   its projection to the cap type, carrying the type's data
+//! ```
+//!
+//! A proposition symbol (`docs/kernel/sealed.md`) is declared by the word `symbol`, its name and,
+//! after the word `≤`, its bound, a cofibration read as any term is (it may run over indented
+//! lines). With no `≤` the bound is `⊤`. `≤` is no reserved word: it is expected at that one place,
+//! and is a name like any other everywhere else. A sealed constant is one declaration too, a type
+//! signature after the word `sealed`, with no defining equation:
+//!
+//! ```text
+//! symbol υf                                -- symbol υk ≤ Υ υf ∧ Υ υg with a bound
+//! δf : ℕ → ℕ
+//! δf = λ n. suc n
+//! sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]       -- sealed f {α β} : … with level parameters
+//! ```
+//!
+//! An axiom is one declaration as well, a type signature after the word `axiom`, with no defining
+//! equation (`docs/kernel/interface.md`, `add_assumed_definition`; `docs/kernel/theory.md`, Δ5):
+//!
+//! ```text
+//! axiom choice : (n : ℕ) → P n             -- axiom pick {α β} : … with level parameters
+//! ```
+//!
+//! The name is admitted by its type alone. That type may be what a definition's type may be: a type or a pretype in the empty
+//! context, and no binder sort (`𝕀`, `𝔽` and `[φ]` are refused, also right of an arrow). Nothing unfolds the name. A reference to it, at its
+//! level arguments, is equal to what a variable of that type would be equal to: itself at equal level arguments, with η at its type,
+//! and at an extension type or a subtype its faces hold. (What a comparison costs can differ from a variable's.) A `name = …` line
+//! after it is refused as any equation with no signature is.
+//!
+//! A reference to a sealed constant, `f`, has the type `ℕ → ℕ`, not the subtype: it is read as `out_s` of the
+//! constant. So `out_s f` is ill typed, and
+//! `in_s f` is the element of the subtype.
+//!
+//! Data declarations (`docs/kernel/signatures.md`; sorts with index telescopes and
+//! higher constructors):
+//!
+//! ```text
+//! data List {α} (A : Type α) : Type α where     -- level parameters, uniform parameters, the
+//!   nil  : List A                               -- signature's universe; then one constructor
+//!   cons : A → List A → List A                  -- per line at a common indentation, each
+//!                                               -- ending in the sort at exactly its parameters
+//! data Vec (A : Type 0) : (n : ℕ) → Type 0 where  -- an INDEXED family: the index telescope
+//!   vnil  : Vec A zero                             -- after the colon, before the universe; a
+//!   vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)  -- target is the sort at its parameters
+//!                                                  -- then one term per index
+//! data S¹ : Type 0 where                        -- a PATH constructor: fields, then ONE
+//!   base : S¹                                   -- dimension `(i : 𝕀)`, the target, then both
+//!   loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]   -- faces; it is a CONSTANT applied to the
+//!                                               -- declaration's parameters, its fields and its
+//!                                               -- dimension: `loop i`, `squash A x y i`, `eq {ℓ} A R a b r i`
+//! data Even | Odd : Type 0 where                -- a mutual family: one block, several sorts
+//!   ezero : Even                                -- (sharing parameters, universe and — in this
+//!   esuc  : Odd → Even                          -- form — the declared type), the target saying
+//!   osuc  : Even → Odd                          -- which sort a constructor builds (a choice for
+//!                                               -- this core format; the surface language's is not this)
+//! data Tree (A : Type 0) : Type 0               -- … or with a declared type PER SORT, so that
+//!    | Forest : ℕ → Type 0 where                -- index telescopes may differ (one universe;
+//!   node  : A → (n : ℕ) → Forest A n → Tree A   -- level parameters and parameters are written
+//!   fnil  : Forest A zero                       -- once, on the first sort)
+//!   fcons : (n : ℕ) → Tree A → Forest A n → Forest A (suc n)
+//! ```
+//! Inside the declaration a sort stands at the declaration's own level parameters: `List A`, or
+//! `List {ℓ} A` with `ℓ` equal to `α` as a level (`α ⊔ 0` is); at any other level it is an error.
+//! One of its own constructors with dimensions takes the level arguments there as anywhere
+//! (`seg {α} A a j` in a later face): left out, it is an error.
+//! Each constructor type is resolved as an ordinary term with the sorts in scope, then each
+//! argument is classified: *recursive* when its type, after its own binders, is a sort applied
+//! to exactly the parameters and then its index terms (those binders are its infinitary domains,
+//! `(P s → W S P)`); *external* when no sort occurs in it; anything else — a sort to the left of
+//! an arrow, under another type former or inside an index term, or a later argument type or
+//! index term mentioning a recursive argument — is refused as `NotStrictlyPositive`, the shapes
+//! `docs/kernel/signatures.md`'s language cannot express; a parameter that varies in a target is
+//! a `Parse` error saying to declare it an index. A dimension in a target's index term is
+//! `NotStrictlyPositive` as well. Two more refusals are `Parse` errors of this layer, where the
+//! kernel's own kind would be `InvalidSignature`: the sorts of one block declared in two universes,
+//! and a target with fewer index terms than its sort's telescope is long.
+//!
+//! Record declarations (`docs/kernel/signatures.md`; nominal and non-recursive):
+//!
+//! ```text
+//! record Sigma {α β} (A : Type α) (B : A → Type β) : Type (α ⊔ β) where
+//!   fst : A                                     -- level parameters, parameters, the declared
+//!   snd : B fst                                 -- universe; then one named field per line, each
+//!                                               -- in the scope of the parameters and earlier fields
+//! ```
+//! The record's own name is not in scope in its fields (a field mentioning it is an unbound
+//! name: records are not recursive — use `data`). The declared type is used applied to level
+//! arguments and parameters, `Sigma {0, 0} ℕ B`; its literals and projections are the ordinary
+//! `record {fst = t; snd = u}` and `p.fst` above.
+//!
+//! White space is the space and the newline. A text, its comments included, holds those two and
+//! characters a reader can count on seeing where they stand; any other is a lexical error that stops the
+//! file ([`lexer::is_forbidden`], the surface language's rule too).
+//! Identifiers are runs of characters other than white space, the double quote, the backslash and `( ) { } : ; , . = → λ × ⊔ ? | [ ]
+//! @ ↦ ∧ ∨ ⊤ ⊥ ⟨ ⟩` (each token has one, Unicode, spelling), so `+_comm` and `is-equiv` are names; `+` alone is the level operator and `*` alone
+//! the proof term. A word of ASCII digits alone is a number, written as one writes it: `0`, or digits that do not begin with `0`. One with a leading zero is a
+//! `Parse` error where it stands, right after a dot too (`r.07`). So is one of 2³² or more, which is too large to read and is never cut down to a smaller
+//! number (docs/listing.md, "A number has one spelling too"). Between double quotes, on one line, stands a name whatever it holds: `"Core.Path.refl"`,
+//! `"let"`, `"7"`, and `""`, the empty name. A character that cannot stand for itself there (the double
+//! quote, the backslash, the line end, and whatever no text may hold) is written `\u{H}`, its code in
+//! lower-case hexadecimal, and no other character is: `"a\u{22}b"` ([`names`]; docs/listing.md, "Names"). Reserved: `let in the Type record 𝕀 𝔽 Υ Ext PathP Path Sub in_s out_s coe fcoe tcoe hcom V vin
+//! vproj box cap data where elim sealed symbol axiom`, and — for later stages — `com`.
+//!
+//! Names resolve innermost-first: local binders and record fields in scope, then earlier
+//! top-level definitions, sorts, records and constructors, then — outermost — the kernel's
+//! built-in module `Prim` (`Fiber`, `IsContr`, `Equiv`; `Prim.X` names them wherever `Prim` is
+//! not itself bound nearer). `x@k`, written with no white space, is the name `x` with a MARK: it means the
+//! binding of that spelling after `k` ≥ 1 nearer ones have been passed over, so that a name which a label
+//! or a field hides can still be meant: `{c : D; z : E c@1}` (docs/listing.md, "What a name means in core
+//! text"). A definition is not in scope in its own
+//! type or body, nor is any later one — there is no recursion in the core. Definition, sort and
+//! record names are unique; a declaration's sorts and constructors take distinct names, but
+//! constructors of different declarations may share one (`zero` of ℕ and of Bin, `nil` of List
+//! and of Vec; `docs/kernel/signatures.md` "Names"), and `X.c` — read as a constructor, not a
+//! projection, exactly when `X` names a sort here (a local `X` shadows it, and that sort's
+//! constructors are then written `X@1.c`) — says which; inside a data
+//! declaration its own sorts qualify the constructors read so far. The name after `elim` stands
+//! where only a sort can, so no local variable hides it; and it names a sort of an earlier
+//! declaration, since the one being read has no eliminator yet (`UnboundName`). The name after `Υ` stands
+//! where only an entry of the table of definitions can, so no local variable hides it either. It is ONE name, bare or in quotes:
+//! `Υ c@1` (a mark), `Υ c {0}` (level arguments), `Υ (c)` (brackets) and `Υ x.where.unfolds` (a dotted name) are
+//! `Parse` errors. It is looked up among the definitions by its whole spelling, and one that is no
+//! earlier entry's there is `UnboundName`; one that is an entry's and no symbol's the kernel refuses
+//! (`ExpectedCofibration`). The module `Prim` is not open there. A bare `_` reaches
+//! no local binder but a label of a record type or a declared record's field. Beyond those it is a name like any other: it reaches a sort of the
+//! declaration being read, an item already declared under that spelling, and a constructor of the declaration being
+//! read that has been read so far.
 
-use crate::ast::Span;
-pub use crate::invisible_table::Invisible;
-use crate::invisible_table::{INVISIBLE, UNICODE_VERSION};
-use crate::{FrontError, FrontErrorKind};
+// (Cargo's lint table says so too, for the whole workspace. A build that does not go through Cargo never reads that table,
+// and Rattle's Bazel build compiles this crate: `docs/packaging.md` section 7.)
+#![forbid(unsafe_code)]
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Tok {
-    Ident(String),
-    /// `x@k`, written with no white space: the name `x` past `k` nearer bindings of its spelling.
-    Marked(String, u32),
-    /// `.f` written immediately after the preceding token.
-    Proj(String),
-    Num(u32),
-    /// `\nat 5`, without the backslash: a native extension's name, a space, and a literal as that extension writes it.
-    Lit(String),
-    LParen,
-    RParen,
-    LBrace,
-    RBrace,
-    Colon,
-    Semi,
-    Comma,
-    Eq,
-    Arrow,
-    Lambda,
-    Dot,
-    Max,
-    Plus,
-    Bar,
-    Hole,
-    // ---- the cubical forms ----
-    LBrack,
-    RBrack,
-    At,
-    MapsTo,
-    And,
-    Or,
-    Top,
-    Bot,
-    LAngle,
-    RAngle,
-    Star,
-    KwI,
-    KwCof,
-    /// `Υ`, before the name of a definition: its proposition symbol.
-    KwSym,
-    KwExt,
-    KwPathP,
-    KwPath,
-    KwCoe,
-    KwFCoe,
-    KwTCoe,
-    KwHCom,
-    KwV,
-    KwVIn,
-    KwVProj,
-    KwBox,
-    KwCap,
-    KwInS,
-    KwOutS,
-    KwSub,
-    /// `×` — the positional record type former (the surface language's Σ notation).
-    Times,
-    /// A word reserved for a later stage's syntax.
-    Reserved(String),
-    KwLet,
-    KwIn,
-    KwThe,
-    KwType,
-    KwRecord,
-    KwSealed,
-    KwSymbol,
-    KwAxiom,
-}
+pub mod ast;
+pub mod binary;
+pub mod copy;
+pub mod data;
+pub mod digest;
+pub mod door;
+pub mod hashed;
+pub mod ide;
+mod invisible_table;
+pub mod lexer;
+pub mod lines;
+pub mod names;
+pub mod parser;
+pub mod pool;
+pub mod print;
+pub mod quoted;
+pub mod readback;
+pub mod refusal;
+pub mod scope;
+pub mod session;
+pub mod show;
+pub mod wire;
+pub mod words;
 
-impl Tok {
-    pub fn describe(&self) -> String {
-        match self {
-            Tok::Ident(x) => format!("identifier `{x}`"),
-            Tok::Marked(x, k) => format!("marked name `{x}@{k}`"),
-            Tok::Proj(f) => format!("projection `.{f}`"),
-            Tok::Num(n) => format!("number {n}"),
-            Tok::Lit(_) => "native literal (as an argument it stands in parentheses)".into(),
-            Tok::LParen => "`(`".into(),
-            Tok::RParen => "`)`".into(),
-            Tok::LBrace => "`{`".into(),
-            Tok::RBrace => "`}`".into(),
-            Tok::Colon => "`:`".into(),
-            Tok::Semi => "`;`".into(),
-            Tok::Comma => "`,`".into(),
-            Tok::Eq => "`=`".into(),
-            Tok::Arrow => "`→`".into(),
-            Tok::Lambda => "`λ`".into(),
-            Tok::Dot => "`.`".into(),
-            Tok::Max => "`⊔`".into(),
-            Tok::Plus => "`+`".into(),
-            Tok::Hole => "`?`".into(),
-            Tok::Bar => "`|`".into(),
-            Tok::LBrack => "`[`".into(),
-            Tok::RBrack => "`]`".into(),
-            Tok::At => "`@`".into(),
-            Tok::MapsTo => "`↦`".into(),
-            Tok::And => "`∧`".into(),
-            Tok::Or => "`∨`".into(),
-            Tok::Top => "`⊤`".into(),
-            Tok::Bot => "`⊥`".into(),
-            Tok::LAngle => "`⟨`".into(),
-            Tok::RAngle => "`⟩`".into(),
-            Tok::Star => "`*`".into(),
-            Tok::KwI => "`𝕀`".into(),
-            Tok::KwCof => "`𝔽`".into(),
-            Tok::KwSym => "`Υ`".into(),
-            Tok::KwExt => "`Ext`".into(),
-            Tok::KwPathP => "`PathP`".into(),
-            Tok::KwPath => "`Path`".into(),
-            Tok::KwCoe => "`coe`".into(),
-            Tok::KwFCoe => "`fcoe`".into(),
-            Tok::KwTCoe => "`tcoe`".into(),
-            Tok::KwHCom => "`hcom`".into(),
-            Tok::KwV => "`V`".into(),
-            Tok::KwVIn => "`vin`".into(),
-            Tok::KwVProj => "`vproj`".into(),
-            Tok::KwBox => "`box`".into(),
-            Tok::KwCap => "`cap`".into(),
-            Tok::KwInS => "`in_s`".into(),
-            Tok::KwOutS => "`out_s`".into(),
-            Tok::KwSub => "`Sub`".into(),
-            Tok::Times => "`×`".into(),
-            Tok::Reserved(w) => format!("`{w}` (a word reserved for a later stage)"),
-            Tok::KwLet => "`let`".into(),
-            Tok::KwIn => "`in`".into(),
-            Tok::KwThe => "`the`".into(),
-            Tok::KwType => "`Type`".into(),
-            Tok::KwRecord => "`record`".into(),
-            Tok::KwSealed => "`sealed`".into(),
-            Tok::KwSymbol => "`symbol`".into(),
-            Tok::KwAxiom => "`axiom`".into(),
-        }
-    }
-}
+#[cfg(test)]
+mod tests;
 
-/// Identifier characters: any character a text may hold that is not white space, one of the
-/// reserved punctuation marks or the backslash. So `ℕ`, `is-equiv`, `x'`, `α₁` are all identifiers.
-pub(crate) fn is_ident_char(c: char) -> bool {
-    c != ' ' && c != '\n' && c != '\\' && !is_forbidden(c) && !PUNCTUATION.contains(c)
-}
+pub use antt_bytes::{atoms, checksum, hash, items, straight};
+pub use pool::{Pool, Schedule};
+pub use session::{Item, Outcome, Session, Timing};
 
-/// The number that `word` is, if it is made of ASCII digits alone; `None` if it is not. A number has one spelling, wherever it stands: `0`, or digits that do not begin
-/// with `0`, and it fits 32 bits (docs/listing.md, "A number has one spelling too"). `Err`: the words of the lexical error for any other such word.
-fn number(word: &str) -> Result<Option<u32>, String> {
-    if word.is_empty() || !word.bytes().all(|b| b.is_ascii_digit()) {
-        return Ok(None);
-    }
-    let as_a_name = || format!("For a name with these digits, write `\"{word}\"`");
-    const LIMIT: &str = "a number is less than 4294967296";
-    if word.len() > 1 && word.starts_with('0') {
-        let plain = match word.trim_start_matches('0') {
-            "" => "0",
-            rest => rest,
-        };
-        // (no number is proposed that is itself too large)
-        return Err(match plain.parse::<u32>() {
-            Ok(_) => format!(
-                "the number {word} begins with a zero: write `{plain}`. {}",
-                as_a_name()
-            ),
-            Err(_) => format!(
-                "the number {word} begins with a zero, and is too large: {LIMIT}. {}",
-                as_a_name()
-            ),
-        });
-    }
-    match word.parse::<u32>() {
-        Ok(n) => Ok(Some(n)),
-        Err(_) => Err(format!(
-            "the number {word} is too large: {LIMIT}. {}",
-            as_a_name()
-        )),
-    }
-}
-
-/// The token of a word that is no name and no number.
-pub(crate) fn keyword(word: &str) -> Option<Tok> {
-    Some(match word {
-        "let" => Tok::KwLet,
-        "in" => Tok::KwIn,
-        "the" => Tok::KwThe,
-        "Type" => Tok::KwType,
-        "record" => Tok::KwRecord,
-        "sealed" => Tok::KwSealed,
-        "symbol" => Tok::KwSymbol,
-        "axiom" => Tok::KwAxiom,
-        // `+` is an identifier character (Agda's `+_comm`); alone it is the level operator
-        "+" => Tok::Plus,
-        // reserved words: no text may use them as names
-        "data" | "where" | "elim" | "com" => Tok::Reserved(word.to_string()),
-        // the cubical forms
-        "𝕀" => Tok::KwI,
-        "𝔽" => Tok::KwCof,
-        "Υ" => Tok::KwSym,
-        "*" => Tok::Star,
-        "Ext" => Tok::KwExt,
-        "PathP" => Tok::KwPathP,
-        "Path" => Tok::KwPath,
-        "coe" => Tok::KwCoe,
-        "fcoe" => Tok::KwFCoe,
-        "tcoe" => Tok::KwTCoe,
-        "hcom" => Tok::KwHCom,
-        // the universe
-        "V" => Tok::KwV,
-        "vin" => Tok::KwVIn,
-        "vproj" => Tok::KwVProj,
-        "box" => Tok::KwBox,
-        "cap" => Tok::KwCap,
-        "in_s" => Tok::KwInS,
-        "out_s" => Tok::KwOutS,
-        "Sub" => Tok::KwSub,
-        _ => return None,
-    })
-}
-
-/// The reserved punctuation marks: each ends a word. What each begins, [`piece`] says.
-pub const PUNCTUATION: &str = "(){}:;,.=→λ×⊔?|[]@↦∧∨⊤⊥⟨⟩\"";
-
-/// Why a reader cannot count on seeing `c` where it stands, if they cannot: its class in the
-/// generated table (`invisible_table.rs`, which says what each class is).
-pub fn invisible(c: char) -> Option<Invisible> {
-    if c.is_ascii() {
-        return None;
-    }
-    let c = u32::from(c);
-    let at = INVISIBLE.partition_point(|&(_, last, _)| last < c);
-    match INVISIBLE.get(at) {
-        Some(&(first, _, class)) if first <= c => Some(class),
-        _ => None,
-    }
-}
-
-/// True if `c` may not appear anywhere in antt text, core or surface, code or comment. People review
-/// antt text by eye, so a text holds only what a reader sees: the space, the newline, and
-/// characters that are neither control characters, nor other white space, nor [`invisible`].
-pub fn is_forbidden(c: char) -> bool {
-    match c.is_ascii() {
-        true => c != '\n' && c.is_ascii_control(),
-        false => c.is_control() || c.is_whitespace() || invisible(c).is_some(),
-    }
-}
-
-/// The error message for `c`, if it [`is_forbidden`]: which character, why it is refused, and what
-/// to do.
-pub fn forbidden(c: char) -> Option<String> {
-    if !is_forbidden(c) {
-        return None;
-    }
-    let code = u32::from(c);
-    Some(match (c, invisible(c)) {
-        ('\t', _) => "tab character (U+0009): write spaces".into(),
-        ('\r', _) => "carriage return (U+000D): use LF line endings".into(),
-        ('\u{FEFF}', _) => "byte-order mark (U+FEFF): save the file as UTF-8 without a BOM, or delete it if it is not the file's first character".into(),
-        (_, Some(Invisible::Format)) => format!(
-            "format control U+{code:04X}: it can change how the text around it is drawn, and may draw nothing itself; delete it"
-        ),
-        (_, Some(Invisible::Ignorable)) => {
-            format!("invisible character U+{code:04X}: displays draw nothing for it; delete it")
-        }
-        (_, Some(Invisible::Blank)) => format!(
-            "blank character U+{code:04X}: it has no glyph of its own but is not white space; write a space, or delete it"
-        ),
-        (_, Some(Invisible::PrivateUse)) => format!(
-            "private-use code point U+{code:04X}: what is drawn for it depends on the font; use an assigned character"
-        ),
-        (_, Some(Invisible::Unassigned)) => format!(
-            "U+{code:04X} is not a character in Unicode {UNICODE_VERSION}, the version antt reads text by; use one that is (for a character of a later version, see tools/invisible-characters/README.md in antt's source)"
-        ),
-        (_, Some(Invisible::RightToLeft)) => format!(
-            "right-to-left character U+{code:04X}: displays lay out such characters, and the numbers and symbols next to them, from right to left, so a line can read in another order than it is written; use a left-to-right character (mathematics' ℵ ℶ ℷ ℸ are U+2135..2138)"
-        ),
-        (_, None) if c.is_control() => {
-            format!("control character U+{code:04X}: it is not drawn; delete it")
-        }
-        (_, None) => {
-            format!("whitespace character U+{code:04X}: only space and newline are allowed")
-        }
-    })
-}
-
-/// Which character `c` is, if it [`is_forbidden`]: the first clause of [`forbidden`]'s message,
-/// without the advice, which is about text (for a caller that meets `c` elsewhere: in a file's name).
-pub fn forbidden_what(c: char) -> Option<String> {
-    let message = forbidden(c)?;
-    let clause = message.split([':', ';']).next().unwrap_or(&message);
-    Some(clause.to_string())
-}
-
-/// Refuses `src` at the first character of it that [`is_forbidden`]. The whole text is read, which
-/// the lexer does not do: it passes over what a comment holds.
-pub fn check_characters(src: &str) -> Result<(), FrontError> {
-    match src.char_indices().find(|&(_, c)| is_forbidden(c)) {
-        None => Ok(()),
-        Some((at, c)) => Err(FrontError {
-            kind: FrontErrorKind::Parse,
-            message: forbidden(c).expect("it is forbidden"),
-            pos: Some(line_col(src, at)),
-            span: Some((at, at + c.len_utf8())),
-            definition: None,
-            limit: None,
-        }),
-    }
-}
-
-/// Where the block comment that opens at `open` ends: the offset just past the `-}` that closes
-/// it, or `None` if `src` ends first. `src[open..]` starts with `{-`. Block comments nest, as in the
-/// surface language: a `{-` inside one opens another, which needs its own `-}`. The two characters
-/// of an opener are used up by it, so `{-}` opens a comment and does not close it.
-pub(crate) fn block_comment_end(src: &str, open: usize) -> Option<usize> {
-    assert!(
-        src[open..].starts_with("{-"),
-        "asked where a block comment ends from a place where none opens"
-    );
-    // (by bytes: all three characters are ASCII, and no byte of a longer character is)
-    let bytes = src.as_bytes();
-    let (mut depth, mut i) = (0usize, open);
-    while i + 1 < bytes.len() {
-        match (bytes[i], bytes[i + 1]) {
-            (b'{', b'-') => depth += 1,
-            (b'-', b'}') if depth == 1 => return Some(i + 2),
-            (b'-', b'}') => depth -= 1,
-            _ => {
-                i += 1;
-                continue;
-            }
-        }
-        i += 2;
-    }
-    None
-}
-
-/// What one piece of a core text is. Most are a token, or the white space or a comment between
-/// tokens; a dot and the quoted name that touches it are two pieces and one token, and an unclosed
-/// quote or comment, a stray dot and a character that can start nothing are the lexer's errors.
+/// What went wrong in the front end or, through it, in the kernel. Reject fixtures pin the
+/// kind: `Parse`, `UnboundName`, `AmbiguousName`, `NotStrictlyPositive`, or a kernel
+/// [`antt_terms::ErrorKind`] by its name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Piece {
-    /// one space or newline
-    Space,
-    /// `-- …` to the end of its line, or `{- … -}`
-    Comment,
-    /// a `{-` that nothing closes: it runs to the end of the text
-    UnclosedComment,
-    /// `?`, `?0`
-    Hole,
-    /// `"…"`, closed on the line it starts on
-    Quoted,
-    /// a `"` with no second one on its line: it runs to the end of the line
-    UnclosedQuote,
-    /// `\nat 5`, `\string "…"`: a backslash, a word, one space, and a word that begins with a digit or a quoted text with its escapes
-    Literal,
-    /// `.f`, the dot touching what stands before it
-    Projection,
-    /// one of the reserved punctuation marks, a binder's dot and the dot before a quoted field's
-    /// name among them
-    Punctuation,
-    /// a dot that neither ends a binder's names nor begins a projection
-    StrayDot,
-    /// a run of identifier characters: a name, a keyword or a number
-    Word,
-    /// one character that can start nothing
-    Other,
+pub enum FrontErrorKind {
+    /// Lexical or syntactic error.
+    Parse,
+    /// A name that is neither a local binder, a level parameter, nor an earlier definition.
+    UnboundName,
+    /// A bare constructor name that constructors of several sorts in view bear: the core format
+    /// resolves nothing by type, so it must be written by its sort, `X.c`.
+    AmbiguousName,
+    /// A data declaration mentions its own sort other than as the target of a constructor
+    /// argument, or mentions a recursive argument in a later type — the shapes the signature
+    /// language of `docs/kernel/signatures.md` has no way to express (strict positivity).
+    NotStrictlyPositive,
+    /// The text is nested deeper than the reading thread's stack can follow (the parser's own
+    /// recursion, probed against the session's stack budget — the refusal the kernel gives a
+    /// too-deep value, one stage earlier; named `ResourceLimit` like the kernel's). Also the kind
+    /// of the editor's diagnostic when an analysis could not begin ([`not_analyzed`]) or go on.
+    ResourceLimit,
+    /// The kernel rejected a definition.
+    Kernel(antt_terms::ErrorKind),
 }
 
-/// The piece of `src` that starts at `i`, and where it ends. `i` is where a piece starts: the start
-/// of the text, of a line outside any comment, or the end of the piece before.
-///
-/// This is the ONE place that says where a token or a comment starts and ends. The lexer, the cut
-/// of a file into declarations ([`blocks`]) and the editor's scan for comments all walk a text by
-/// it, so they cannot disagree on whether a `--` or a `{-` opens a comment: it does where a piece
-/// starts, and not inside a word (`a--b`), a quoted name (`"{-"`) or a projection (`x.--`). No piece
-/// but a block comment runs over a line's end.
-pub(crate) fn piece(src: &str, i: usize) -> (Piece, usize) {
-    let rest = &src[i..];
-    let c = rest.chars().next().expect("a piece starts inside the text");
-    let run = |from: &str, keep: fn(char) -> bool| -> usize {
-        (from.chars().take_while(|&c| keep(c)))
-            .map(char::len_utf8)
-            .sum()
-    };
-    let line = || rest.find('\n').unwrap_or(rest.len());
-    match c {
-        ' ' | '\n' => (Piece::Space, i + 1),
-        _ if rest.starts_with("--") => (Piece::Comment, i + line()),
-        _ if rest.starts_with("{-") => match block_comment_end(src, i) {
-            Some(end) => (Piece::Comment, end),
-            None => (Piece::UnclosedComment, src.len()),
-        },
-        '?' => (Piece::Hole, i + 1 + run(&rest[1..], |c| c.is_ascii_digit())),
-        // (one scan, which stops at the closing quote: a printed body is one long line of quoted
-        // names, and looking for the line's end at each of them would be quadratic in it)
-        '"' => match rest[1..].find(['"', '\n']) {
-            Some(len) if rest.as_bytes()[1 + len] == b'"' => (Piece::Quoted, i + 2 + len),
-            Some(len) => (Piece::UnclosedQuote, i + 1 + len),
-            None => (Piece::UnclosedQuote, src.len()),
-        },
-        '\\' => {
-            let ext = run(&rest[1..], is_ident_char);
-            let text = rest[1 + ext..].strip_prefix(' ').filter(|_| ext > 0);
-            let len = text.and_then(
-                |text| match text.starts_with(|c: char| c.is_ascii_digit()) {
-                    true => Some(run(text, is_ident_char)),
-                    false => crate::quoted::extent(text),
-                },
-            );
-            match len {
-                Some(len) => (Piece::Literal, i + 2 + ext + len),
-                None => (Piece::Other, i + 1),
-            }
+impl FrontErrorKind {
+    /// The name fixtures use: `Parse`, `UnboundName`, or the kernel kind's variant name.
+    pub fn name(self) -> String {
+        match self {
+            FrontErrorKind::Parse => "Parse".into(),
+            FrontErrorKind::UnboundName => "UnboundName".into(),
+            FrontErrorKind::AmbiguousName => "AmbiguousName".into(),
+            FrontErrorKind::NotStrictlyPositive => "NotStrictlyPositive".into(),
+            FrontErrorKind::ResourceLimit => "ResourceLimit".into(),
+            FrontErrorKind::Kernel(k) => format!("{k:?}"),
         }
-        // `t.f`: the dot touches what stands before it and an identifier follows immediately (a
-        // quoted one is a piece of its own, which the lexer joins to the dot).
-        // (the previous CHARACTER, not byte: a name's last UTF-8 byte can be 0x85, which read as
-        // a char of its own is a Unicode space)
-        // A dot that ends a binder's names has white space after it: a space, the line's or the
-        // text's end, a block comment. A dot that is neither is stray.
-        '.' => {
-            let touching = (src[..i].chars().next_back()).is_some_and(|p| !p.is_whitespace());
-            let after = &rest[1..];
-            match run(after, is_ident_char) {
-                len if touching && len > 0 => (Piece::Projection, i + 1 + len),
-                _ if touching && after.starts_with('"') => (Piece::Punctuation, i + 1),
-                _ if after.is_empty() || after.starts_with([' ', '\n']) => {
-                    (Piece::Punctuation, i + 1)
-                }
-                _ if after.starts_with("{-") => (Piece::Punctuation, i + 1),
-                _ => (Piece::StrayDot, i + 1),
-            }
-        }
-        _ if is_ident_char(c) => (Piece::Word, i + run(rest, is_ident_char)),
-        _ if PUNCTUATION.contains(c) => (Piece::Punctuation, i + c.len_utf8()),
-        _ => (Piece::Other, i + c.len_utf8()),
     }
 }
 
-/// Lex the block `full[base..end]` of the file `full` (spans are absolute offsets into `full`).
-/// `base` is 0 or the start of a line outside any comment, as a block's start is.
-pub fn lex(full: &str, base: usize, end: usize) -> Result<Vec<(Tok, Span)>, FrontError> {
-    lex_with_comments(full, base, end).map(|l| l.tokens)
+/// What a front door says when a session's term arena cannot be reserved: the size asked for in
+/// all, then the operating system's reason for refusing one of the arena's tables (so the two sizes
+/// differ). It names no remedy: only the caller knows whether a flag sizes its session.
+pub fn arena_refused(
+    arena: antt_terms::syntax::ArenaCapacity,
+    why: &antt_terms::ReserveError,
+) -> String {
+    format!(
+        "cannot open a session's term arena ({} term nodes, {} of address space in all): {why}",
+        arena.nodes,
+        reserved_size(arena)
+    )
 }
 
-/// Tokens with their spans, and the spans of the comments between them.
-pub struct Lexed {
-    pub tokens: Vec<(Tok, Span)>,
-    pub comments: Vec<Span>,
-}
-
-/// [`lex`], also returning the spans of the comments it skipped (for the editor: comments are
-/// trivia to the parser but tokens to a highlighter).
-pub fn lex_with_comments(full: &str, base: usize, end: usize) -> Result<Lexed, FrontError> {
-    let mut comments: Vec<Span> = Vec::new();
-    let src = &full[..end];
-    let mut out: Vec<(Tok, Span)> = Vec::new();
-    let mut i = base;
-    let err = |at: usize, msg: String| FrontError {
-        kind: FrontErrorKind::Parse,
-        message: msg,
-        pos: Some(line_col(full, at)),
-        span: Some((at, at + full[at..].chars().next().map_or(1, char::len_utf8))),
-        definition: None,
-        limit: None,
-    };
-    while i < src.len() {
-        let (piece, end) = piece(src, i);
-        let (start, text) = (i, &src[i..end]);
-        let span = Span { start, end };
-        i = end;
-        let tok = match piece {
-            Piece::Space => continue,
-            Piece::Comment => {
-                comments.push(span);
-                continue;
-            }
-            Piece::UnclosedComment => {
-                return Err(err(
-                    start,
-                    "unterminated block comment (comments nest: each `{-` inside one needs its own `-}`)"
-                        .into(),
-                ));
-            }
-            // a hole, optionally numbered as the printer writes metas: ?, ?0, ?17
-            Piece::Hole => Tok::Hole,
-            Piece::UnclosedQuote => {
-                return Err(err(
-                    start,
-                    if src[start + 1..].contains('"') {
-                        "a quoted name must end on the line it starts on".into()
-                    } else {
-                        "a quoted name is not closed before the end of the text".into()
-                    },
-                ));
-            }
-            // a QUOTED name: what stands up to the next double quote spells one identifier, whatever
-            // delimiters or keyword it would otherwise be ([`crate::names`]: how a surface module's
-            // qualified and operator names — `"Core.Path.refl"`, `"◌×'◌"` — travel through this
-            // format). Touching a preceding dot it is a projection, `x."f"`.
-            Piece::Quoted => {
-                let name = &text[1..text.len() - 1];
-                if let Some((k, message)) = name
-                    .char_indices()
-                    .find_map(|(k, c)| Some((k, forbidden(c)?)))
-                {
-                    return Err(err(start + 1 + k, message));
-                }
-                // (`""` is the empty name; `\u{H}` a character that cannot stand for itself)
-                let name = crate::names::of_pieces(name)
-                    .map_err(|(k, message)| err(start + 1 + k, message))?;
-                if matches!(out.last(), Some((Tok::Dot, dot)) if dot.end == start) {
-                    out.pop();
-                    out.push((
-                        Tok::Proj(name.into_owned()),
-                        Span {
-                            start: start - 1,
-                            end,
-                        },
-                    ));
-                    continue;
-                }
-                Tok::Ident(name.into_owned())
-            }
-            Piece::Literal => Tok::Lit(text[1..].into()),
-            // (a word after a dot is kept as it is written, `r.in`. A word of digits alone is held to the one spelling that a number has)
-            Piece::Projection => {
-                number(&text[1..]).map_err(|message| err(start + 1, message))?;
-                Tok::Proj(text[1..].to_string())
-            }
-            Piece::StrayDot => {
-                let words = "a dot must be followed by white space (it ends a binder's names: `λ x. t`) or, with no white space on either side, by a field's name (a projection: `t.f`)".to_string();
-                return Err(err(start, words));
-            }
-            Piece::Punctuation => match text.chars().next().expect("a piece is not empty") {
-                '(' => Tok::LParen,
-                ')' => Tok::RParen,
-                '{' => Tok::LBrace,
-                '}' => Tok::RBrace,
-                ':' => Tok::Colon,
-                ';' => Tok::Semi,
-                ',' => Tok::Comma,
-                '=' => Tok::Eq,
-                '→' => Tok::Arrow,
-                'λ' => Tok::Lambda,
-                '⊔' => Tok::Max,
-                '|' => Tok::Bar,
-                '[' => Tok::LBrack,
-                ']' => Tok::RBrack,
-                '@' => Tok::At,
-                '↦' => Tok::MapsTo,
-                '∧' => Tok::And,
-                '∨' => Tok::Or,
-                '⊤' => Tok::Top,
-                '⊥' => Tok::Bot,
-                '⟨' => Tok::LAngle,
-                '⟩' => Tok::RAngle,
-                '×' => Tok::Times,
-                '.' => Tok::Dot,
-                c => unreachable!("`{c}` is no punctuation"),
-            },
-            // a MARK: `@` with a name's last character (or closing quote) right before it and a digit right
-            // after it. `x@k` is one token, the name `x` past `k` nearer bindings of its spelling
-            // (docs/listing.md, "What a name means in core text"). Everywhere else `@` is the
-            // extension application's.
-            Piece::Word
-                if text.starts_with(|c: char| c.is_ascii_digit())
-                    && matches!(&out[..], [.., (Tok::Ident(_), x), (Tok::At, at)]
-                        if x.end == at.start && at.end == start) =>
-            {
-                let written = !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit());
-                let Some(k) = text.parse::<u32>().ok().filter(|_| written) else {
-                    return Err(err(
-                        start,
-                        format!(
-                            "after `@` a mark has a number from 1 to 4294967295, as one writes it, not `{text}` (an extension application is written with spaces: `p @ r`)"
-                        ),
-                    ));
-                };
-                out.pop();
-                let Some((Tok::Ident(x), name)) = out.pop() else {
-                    unreachable!("matched above")
-                };
-                out.push((
-                    Tok::Marked(x, k),
-                    Span {
-                        start: name.start,
-                        end,
-                    },
-                ));
-                continue;
-            }
-            Piece::Word => {
-                let word = text;
-                match keyword(word) {
-                    Some(tok) => tok,
-                    None => match number(word).map_err(|message| err(start, message))? {
-                        Some(n) => Tok::Num(n),
-                        None => Tok::Ident(word.to_string()),
-                    },
-                }
-            }
-            Piece::Other => {
-                let c = text.chars().next().expect("a piece is not empty");
-                let unexpected = || {
-                    match c {
-                    '\\' => "a backslash begins a native literal, `\\nat 5` or `\\string \"x\"` (with one space, on one line), or, in a quoted name, an escape, `\"a\\u{22}b\"`".into(),
-                    _ => format!("unexpected character `{c}`"),
-                }
-                };
-                return Err(err(start, forbidden(c).unwrap_or_else(unexpected)));
-            }
-        };
-        out.push((tok, span));
+/// The address space an arena of this capacity reserves in all, in GiB, or in MiB when "0.0 GiB"
+/// would say nothing.
+fn reserved_size(arena: antt_terms::syntax::ArenaCapacity) -> String {
+    let total = antt_terms::syntax::ArenaCapacity::reserved_bytes(arena);
+    if total < (1 << 30) / 10 {
+        format!("{:.1} MiB", total as f64 / (1u64 << 20) as f64)
+    } else {
+        format!("{:.1} GiB", total as f64 / (1u64 << 30) as f64)
     }
-    Ok(Lexed {
-        tokens: out,
-        comments,
+}
+
+/// What an editor's front end adds after the kernel's "the session's term arena is full" refusal,
+/// whose remedy is a flag `antt info` and `antt lsp` do not take; `None` for any other message.
+/// `arena` is what the session was opened with.
+pub fn editor_arena_full_note(
+    message: &str,
+    arena: antt_terms::syntax::ArenaCapacity,
+) -> Option<String> {
+    // (once per message: a text that already carries the note is left alone)
+    if !message.contains("the session's term arena is full")
+        || message.contains("take no `--arena-nodes`")
+    {
+        return None;
+    }
+    let default = antt_terms::syntax::ArenaCapacity::LARGE.nodes;
+    Some(if arena.nodes < default {
+        " (but `antt info` and the editor's `antt lsp` take no `--arena-nodes`: their arena is a \
+         quarter of the `ulimit -v` address-space limit, so raise that limit and run them \
+         again)"
+            .to_string()
+    } else {
+        format!(
+            " (but `antt info` and the editor's `antt lsp` take no `--arena-nodes`: their arena is \
+             fixed at {default} term nodes, `antt check`'s default; `antt check --arena-nodes N` with \
+             N above that checks the file with a larger one)"
+        )
     })
 }
 
-/// The line starts of one source text, for converting byte offsets to 1-based (line, column)
-/// pairs — columns counted in characters — and back. Building it is one pass over the text;
-/// each query is then a binary search plus a scan of the one line it lands on. Anything that
-/// positions many offsets in the same text builds one map and queries it — a session builds one
-/// per text it loads and every clause's parser shares it (the parser splits a `data` block's
-/// constructors at line starts, token by token); the free functions [`line_col`] and
-/// [`offset_of`] below build a map per call, which is right for the one-off position of an
-/// error and quadratic in a loop.
-pub struct LineMap<'a> {
-    src: &'a str,
-    /// Byte offset of the first character of each line; line 1 starts at 0.
-    starts: Vec<usize>,
+/// What an editor's front end adds after any message that names `--step-limit` or `--memory-limit`
+/// as a remedy (a refusal at either limit, after which the front end has put the flag, and the other messages that suggest
+/// one): `antt lsp` takes neither and `antt info` the first only. `None` otherwise, or if it is there already.
+pub fn editor_limit_flag_note(message: &str) -> Option<&'static str> {
+    ((message.contains("--step-limit") || message.contains("--memory-limit"))
+        && !message.contains("takes neither `--step-limit` nor `--memory-limit`"))
+    .then_some(
+        " (`antt info` takes only `--step-limit`, and the editor's `antt lsp` takes neither \
+         `--step-limit` nor `--memory-limit`: `antt check` with the flag checks the file with a larger \
+         limit)",
+    )
 }
 
-impl<'a> LineMap<'a> {
-    pub fn new(src: &'a str) -> LineMap<'a> {
-        let mut starts = vec![0];
-        starts.extend(
-            src.bytes()
-                .enumerate()
-                .filter_map(|(i, b)| (b == b'\n').then_some(i + 1)),
-        );
-        LineMap { src, starts }
+/// `message` as an editor's front end shows it: unchanged, or with the note after it when
+/// [`editor_arena_full_note`] or [`editor_limit_flag_note`] has one for it.
+pub fn with_editor_note(mut message: String, arena: antt_terms::syntax::ArenaCapacity) -> String {
+    if let Some(note) = editor_arena_full_note(&message, arena) {
+        message.push_str(&note);
     }
+    if let Some(note) = editor_limit_flag_note(&message) {
+        message.push_str(note);
+    }
+    message
+}
 
-    /// 1-based line of a byte offset (an offset past the end is clamped to it).
-    pub fn line(&self, off: usize) -> usize {
-        let off = off.min(self.src.len());
-        match self.starts.binary_search(&off) {
-            Ok(i) => i + 1,
-            Err(i) => i,
+/// The one diagnostic an editor's front end shows when a limit of the session was met outside any
+/// declaration, so that the analysis could not go on: the kernel's text ([`with_editor_note`]).
+pub fn analysis_stopped(
+    limit: &antt_terms::store::ResourceLimitExceeded,
+    arena: antt_terms::syntax::ArenaCapacity,
+) -> String {
+    with_editor_note(
+        format!(
+            "this file's analysis stopped, so nothing else is shown for it: {}",
+            words::for_the_command(limit)
+        ),
+        arena,
+    )
+}
+
+/// The one diagnostic an editor's front end shows when it could not open its session, which no
+/// flag sizes: [`arena_refused`], said as a fact about antt and not about the file.
+pub fn not_analyzed(
+    arena: antt_terms::syntax::ArenaCapacity,
+    why: &antt_terms::ReserveError,
+) -> String {
+    format!(
+        "nothing in this file was checked: {}. antt reserves those {} before analyzing any file, \
+         whatever the file's size; raise the limit to go on",
+        arena_refused(arena, why),
+        reserved_size(arena)
+    )
+}
+
+/// A front-end error with a source position (1-based line and column) where one is known, and
+/// the name of the definition being read or admitted when it happened, if any.
+#[derive(Clone, Debug)]
+pub struct FrontError {
+    pub kind: FrontErrorKind,
+    pub message: String,
+    /// (line, column), 1-based, of where the error is — for the command line.
+    pub pos: Option<(usize, usize)>,
+    /// The byte range of the offending text, when known — for the language server.
+    pub span: Option<(usize, usize)>,
+    pub definition: Option<String>,
+    /// For a refusal that a limit raised ([`FrontErrorKind::ResourceLimit`], or the kernel's kind of that name), where it is known:
+    /// which limit was met. Such a refusal finds nothing wrong in the input.
+    pub limit: Option<antt_terms::store::Resource>,
+}
+
+impl std::fmt::Display for FrontError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // (a name that the message states may hold a line end)
+        let message = names::one_line(&self.message);
+        match self.pos {
+            Some((l, c)) => write!(f, "{l}:{c}: {}: {message}", self.kind.name()),
+            None => write!(f, "{}: {message}", self.kind.name()),
         }
     }
-
-    /// 1-based line and column (in characters) of a byte offset. Never panics: an offset past
-    /// the end counts as the end, and one inside a multi-byte character as that character's first
-    /// byte. (The text is sliced here, and the offset may not belong to this text: its file can
-    /// have changed on disk since the span was taken, or the span can come from a cache file
-    /// someone rewrote.)
-    pub fn line_col(&self, off: usize) -> (usize, usize) {
-        let mut off = off.min(self.src.len());
-        while !self.src.is_char_boundary(off) {
-            off -= 1;
-        }
-        let line = self.line(off);
-        let col = self.src[self.starts[line - 1]..off].chars().count() + 1;
-        (line, col)
-    }
-
-    /// The byte offset of 1-based (line, column); a column past the line's end is its end, a
-    /// line past the last is `None`.
-    pub fn offset_of(&self, line: usize, col: usize) -> Option<usize> {
-        if line == 0 || col == 0 || line > self.starts.len() {
-            return None;
-        }
-        let start = self.starts[line - 1];
-        let end = match self.starts.get(line) {
-            Some(next) => next - 1, // the line's own '\n'
-            None => self.src.len(),
-        };
-        Some(
-            self.src[start..end]
-                .char_indices()
-                .nth(col - 1)
-                .map_or(end, |(i, _)| start + i),
-        )
-    }
 }
 
-/// The byte offset of 1-based (line, column), as [`LineMap::offset_of`]; for a one-off query.
-pub fn offset_of(src: &str, line: usize, col: usize) -> Option<usize> {
-    LineMap::new(src).offset_of(line, col)
-}
-
-/// 1-based line and column (in characters) of a byte offset, as [`LineMap::line_col`]; for a
-/// one-off query such as an error's position — in a loop, build one [`LineMap`].
-pub fn line_col(src: &str, off: usize) -> (usize, usize) {
-    LineMap::new(src).line_col(off)
-}
-
-/// Split a file into declaration blocks: a block starts at each piece that begins a line and is
-/// not white space or a comment, and runs until the next such piece. The pieces are the lexer's
-/// own ([`piece`]). Returns `(byte offset, text)` pairs.
-pub fn blocks(src: &str) -> Vec<(usize, &str)> {
-    let mut starts = Vec::new();
-    let mut i = 0;
-    while i < src.len() {
-        let (piece, end) = piece(src, i);
-        let trivia = matches!(
-            piece,
-            Piece::Space | Piece::Comment | Piece::UnclosedComment
-        );
-        if !trivia && (i == 0 || src.as_bytes()[i - 1] == b'\n') {
-            starts.push(i);
-        }
-        i = end;
-    }
-    let mut out = Vec::with_capacity(starts.len());
-    for (k, &s) in starts.iter().enumerate() {
-        let e = starts.get(k + 1).copied().unwrap_or(src.len());
-        out.push((s, &src[s..e]));
-    }
-    out
-}
+impl std::error::Error for FrontError {}

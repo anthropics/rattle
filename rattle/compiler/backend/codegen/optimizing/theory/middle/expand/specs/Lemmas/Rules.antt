@@ -1,129 +1,214 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Ways to expand a line or an end. Each is a lemma, and a new way needs no new definition.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.expand_theory.specs.Expanded use
-    After, Agree, Becomes, Closes, Flows, Jumps, Leaps, Passes, lands, steps, there
-from Rattle.expand_theory.specs.Lemmas.Effects use copied, store_nothing
-from Rattle.mid.specs.Graph use Code, End, Graph, branch, jump, plain, return
-from Rattle.mid.specs.Meaning use
-    Effect, Regs, apply, assign, effect, finish, goto, havoc, nothing, set, state, step, write
-from Rattle.mid.types use Addr, Inst, Operand
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Lemmas.Uses use All-map, Same, same_effect, same_next, same_words
+-- The steps of the running state, so that a function's proof of the pass only calls them.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.expand_theory.specs.Expanded use Walk, ends, passes as on_call, several, walks
+from Rattle.expand_theory.specs.Lemmas.Rules use kept, passes
+from Rattle.expand_theory.specs.Running use
+    Begun, Closed, Does, Expands, Goes, Into, Lines, Olds, Partway, Passed, PassedMany, Waited
+from Rattle.ids.types use Class
+from Rattle.lower_build.specs.Emits use Emits, InTables, Pushed, Whole, fresh_row, push_row
+from Rattle.lower_build.specs.Lemmas.Pushes use Emits-fresh, Emits-none, Emits-push, Emits-then
+from Rattle.lower_build.specs.Lemmas.Steps use Extends-back
+from Rattle.lower_build.specs.Written use Extends, Grows, Hand, HandAt, Open, Written
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, call, line_of, plain
+from Rattle.mid.specs.Grown use empty_block, labeled, no_block, opened
+from Rattle.mid.specs.TheConstants use INSTS
+from Rattle.mid.types use Func, Inst, Reg-Type as Reg
 from Rattle.simplify_theory.specs.Swept use Needed
-from Rattle.simplify_theory.specs.Uses use All, end_inputs, inputs
-from Rattle.wide_run.specs.Run use Mem, go, ret, stuck as wide_run-specs-Run-stuck
-from RattleLemmas.Memory use update
-from RattleLemmas.Proofs.Memory use update_other
-from RattleLemmas.Tests use Passes as T
+from Rattle.simplify_theory.specs.Uses use line_inputs
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, get_or-set_same, length
 from std.Bool use Bool
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some, some-injective
+from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (old : ℕ → Bool) where
-  pub Agree-update :
-      (ρ ρ' : Regs) (d v : ℕ) → Agree old ρ ρ' → Agree old (update ρ d v) (update ρ' d v)
-  unfolding update
-  Agree-update ρ ρ' d v h r t = rw (h r t)
+-- what a clause of build::push says, for a line that is no call
+pub Emits-line : (o o' : Func) (i : Inst)
+    → length o.insts ≡ INSTS
+    → (Whole o' → (o' ≡ push_row o i) × (o.ninsts < INSTS))
+    → InTables o i
+    → line_of o i ≡ plain i
+    → Lines o o' [ plain i ]
+Emits-line o o' i size pushed tables line =
+    (λ whole.
+        let (at_o', room) = pushed whole in
+        let free : o.ninsts < length o.insts = omega in
+        let e : Emits o (push_row o i) [ plain i ] = rw (← line) (Emits-push o i free tables) in
+        subst (λ (x : Func). Emits o x [ plain i ]) (sym at_o') e whole,
+      λ whole.
+        let at_o' = (pushed whole).0 in
+        (ap (λ (x : Func). x.blocks) at_o', ap (λ (x : Func). x.nblocks) at_o', (rw at_o' omega,
+          ap (λ (x : Func). x.area) at_o', ap (λ (x : Func). x.params) at_o')))
 
-  -- a register of the target's own takes any value
-  pub Agree-fresh :
-      (ρ ρ' : Regs) (d v : ℕ) → (T (old d) → ⊥) → Agree old ρ ρ' → Agree old ρ (update ρ' d v)
-  Agree-fresh ρ ρ' d v new h r t = h r t ∙ sym (update_other ρ' d v r λ e. new (rw (← e) t))
+-- a new register, then the line that writes it
+pub Into-fresh : (o g o' : Func) (c : Class) (i : Inst) (r : Reg)
+    → (Whole g → (g ≡ fresh_row o c) × (r.id ≡ o.nregs))
+    → Lines g o' (plain i ∷ [])
+    → Into o o' i r
+Into-fresh o g o' c i r fresh e =
+    ((λ whole.
+          let at_g = (fresh (e.0 whole).0).0 in
+          let first : Emits o g [] =
+            subst (λ (x : Func). Emits o x []) (sym at_g) (Emits-fresh o c) in
+          Emits-then o g o' [] [ plain i ] first e.0 whole,
+        λ whole.
+          let at_g = (fresh (e.0 whole).0).0 in
+          let y = e.1 whole in
+          (y.0 ∙ ap (λ (x : Func). x.blocks) at_g, y.1 ∙ ap (λ (x : Func). x.nblocks) at_g,
+            (omega (ap (λ (x : Func). x.nregs) at_g, y.2.0), y.2.1 ∙ ap (λ (x : Func). x.area) at_g,
+            y.2.2 ∙ ap (λ (x : Func). x.params) at_g))),
+      λ whole.
+        let y = e.0 whole in
+        let (at_g, named) = fresh y.0 in
+        let more : g.nregs ≡ o.nregs + 1 = ap (λ (x : Func). x.nregs) at_g in (omega, omega y.2))
 
-  pub Agree-assign :
-      (ρ ρ' : Regs) (rs ws : List ℕ) → Agree old ρ ρ' → Agree old (assign ρ rs ws) (assign ρ' rs ws)
-  Agree-assign ρ ρ' [] ws h = h
-  Agree-assign ρ ρ' (r ∷ rs) [] h =
-      Agree-assign (update ρ r 0) (update ρ' r 0) rs [] (Agree-update ρ ρ' r 0 h)
-  Agree-assign ρ ρ' (r ∷ rs) (w ∷ ws) h =
-      Agree-assign (update ρ r w) (update ρ' r w) rs ws (Agree-update ρ ρ' r w h)
+pub Begun-Lines : (o o' : Func) (ls : List Line) (h : ℕ) → Lines o o' ls → Begun o h → Begun o' h
+Begun-Lines o o' ls h e b whole =
+    let x = e.0 whole in let y = e.1 whole in let before = b x.0 in rw y.0 (omega x.1.counts.0)
 
-  pub same_inputs : (area : ℕ) (ρ ρ' : Regs) (read : List Operand)
-      → Agree old ρ ρ'
-      → Needed old read
-      → All (Same area ρ ρ') read
-  same_inputs area ρ ρ' read h =
-      All-map _ (Same area ρ ρ') read (elim [ Operand.Reg r ↦ h r.id | Operand.Imm n ↦ λ u. refl ])
+pub Begun-label : (o o' : Func) (h : ℕ)
+    → (Whole o' → (o' ≡ labeled o) × (o.nblocks < length o.blocks))
+    → Begun o h
+    → Begun o' h
+Begun-label o o' h at b whole =
+    let (is, room) = at whole in
+    let earlier = b (rw is at whole) in
+    rw is (elim (ℕ_discrete h o.nblocks) [
+      | yes same ↦ rw (same, get_or-set_same o.blocks o.nblocks empty_block no_block room) omega
+      | no other ↦ rw (get_or-set_other o.blocks o.nblocks h empty_block no_block other) earlier
+    ])
 
-  pub passes : (G G' : Graph) (args : List Operand) → Needed old args → Passes old G G' args
-  passes G G' args read ρ ρ' agree =
-      sym (same_words 0 ρ ρ' args (same_inputs 0 ρ ρ' args agree read))
+pub Begun-opened : (o : Func) (l : ℕ) → l < length o.blocks → Begun (opened o l) l
+Begun-opened o l room whole = rw (get_or-set_same o.blocks l _ no_block room) omega
 
-  mod _ (G G' : Graph) where
-    -- the target's line does what the source's does
-    done : (i : Inst) (c : Code) (ρ ρ' : Regs) (area : ℕ) (m : Mem) (e : Effect)
-        → Agree old ρ ρ'
-        → effect area ρ' m i ≡ some e
-        → Flows G' (After old c ρ area m e) (state (plain i ∷ c.0, c.1) ρ' area) m
-    unfolding step
-    done i c ρ ρ' area m nothing agree p =
-        steps _ m (ap (apply c ρ' area m) p) λ z. there (refl, refl, refl, agree, refl)
-    done i c ρ ρ' area m (set d v) agree p =
-        steps _ m (ap (apply c ρ' area m) p)
-          λ z. there (refl, refl, refl, Agree-update ρ ρ' d v agree, refl)
-    done i c ρ ρ' area m (havoc d) agree p =
-        steps _ m (ap (apply c ρ' area m) p)
-          λ z. there (z 0 % 2 ^ 64, omega, (refl, refl, refl, Agree-update ρ ρ' d _ agree, refl))
-    done i c ρ ρ' area m (write w) agree p =
-        steps _ w (ap (apply c ρ' area m) p) λ z. there (refl, refl, refl, agree, refl)
+pub lines_none : (o : Func) → Lines o o []
+lines_none o = (Emits-none o, λ whole. (refl, refl, (omega, refl, refl)))
 
-    -- a line stays as it is, where it reads what the source's registers hold
-    pub kept :
-        (i : Inst) (c : Code) → Needed old (inputs i) → Becomes old G G' i (plain i ∷ c.0, c.1) c
-    kept i c read area ρ ρ' m e agree bytes p =
-        done i c ρ ρ' area m e agree
-          (sym (same_effect area ρ ρ' m i (same_inputs area ρ ρ' (inputs i) agree read)) ∙ p)
+pub Lines-then :
+    (o g o' : Func) (ls ks : List Line) → Lines o g ls → Lines g o' ks → Lines o o' (ls ++ ks)
+Lines-then o g o' ls ks a b = (Emits-then o g o' ls ks a.0 b.0,
+    λ whole.
+      let y = b.1 whole in
+      let x = a.1 (b.0 whole).0 in
+      (y.0 ∙ x.0, y.1 ∙ x.1, (omega (x.2.0, y.2.0), y.2.1 ∙ x.2.1, y.2.2 ∙ x.2.2)))
 
-    -- a line that does nothing goes
-    pub no_line : (c : Code) → Becomes old G G' Inst.Nop c c
-    unfolding effect
-    no_line c area ρ ρ' m e agree bytes p =
-        subst (λ (x : Effect). Flows G' (After old c ρ area m x) (state c ρ' area) m)
-          (some-injective _ _ p) (there (refl, refl, refl, agree, refl))
+-- lines went to the block in hand: it went on with them
+pub Hand-lines : (w w' : Written) (ls : List Line) (G : Graph) (c : Code)
+    → w'.here ≡ w.here
+    → w'.lines ≡ w.lines ++ ls
+    → Hand w' G c
+    → Hand w G (ls ++ c.0, c.1)
+Hand-lines w w' ls G c here lines h = at w.here w.lines w'.lines lines (rw here at h)
+  where
+    at : (o : Option ℕ) (xs ys : List Line)
+        → ys ≡ xs ++ ls
+        → HandAt o ys G c
+        → HandAt o xs G (ls ++ c.0, c.1)
+    at none xs ys e k = tt
+    at (some l) xs ys e k =
+        rw e at k ∙ ap (λ (z : List Line). some (z, c.1)) (append_assoc xs ls c.0)
 
-    -- so does a copy of no bytes
-    pub no_copy :
-        (d a : Addr) (apart : Bool) (c : Code) → Becomes old G G' (Inst.Copy d a 0 apart) c c
-    no_copy d a apart c area ρ ρ' m e agree bytes p =
-        let k = copied area ρ m d a 0 apart e p in
-        rw k.is (there (refl, refl, refl, agree, store_nothing m k.w _ _ k.wrote))
+pub Open-Pushed : (w w' : Written) (ls : List Line) → Pushed w w' ls → Open w → Open w'
+Open-Pushed w w' ls p o l e = rw p.ended (o l (rw p.here at e))
 
-    -- the target goes where the source does
-    pub Jumps-kept : (e : End)
-        → ((ρ : Regs) (area : ℕ) (m : Mem) → step G' [] e ρ area m ≡ goto G' ρ area m (next e ρ))
-        → Needed old (end_inputs e)
-        → Jumps old G G' e ([], e)
-    Jumps-kept e leaving read area ρ ρ' m l b b' agree p q q' =
-        let same =
-          sym (same_next area ρ ρ' e (same_inputs area ρ ρ' (end_inputs e) agree read)) ∙ p in
-        steps _ m
-          (leaving ρ' area m
-            ∙ ap (goto G' ρ' area m) same
-            ∙ ap
-                (λ (o : Option Code). elim o [
-                  | none ↦ wide_run-specs-Run-stuck
-                  | some x ↦ go (λ z. state x ρ' area) m
-                ])
-                q')
-          λ z. there (refl, refl, refl, agree, refl)
+pub Waited-Pushed : (w w' : Written) (ls : List Line) → Pushed w w' ls → Waited w w'
+Waited-Pushed w w' ls p x k = (rw p.ended k.0, λ e. k.1 (rw p.here at e), rw p.named k.2)
 
-    pub jump_kept : (l : ℕ) → Leaps old G G' l ([], jump l)
-    unfolding step finish
-    jump_kept l area ρ ρ' m b agree bytes words q =
-        lands l q bytes
-          λ b' q'. Jumps-kept (jump l) (λ ρ₁ area₁ m₁. refl) tt area ρ ρ' m l b b' agree refl q q'
+pub Grows-Pushed : (w w' : Written) (ls : List Line) → Pushed w w' ls → Grows w w'
+Grows-Pushed w w' ls p = (λ l c e. rw p.ended e, p.area)
 
-    pub branch_kept : (t : _) (a b : ℕ)
-        → Needed old (end_inputs (branch t a b))
-        → Jumps old G G' (branch t a b) ([], branch t a b)
-    unfolding step finish
-    branch_kept t a b = Jumps-kept (branch t a b) λ ρ area m. refl
+pub Goes-Lines : (o o' : Func) (h : Option ℕ) (ls : List Line)
+    → Lines o o' ls
+    → Goes o o' h λ w w'. Pushed w w' ls × (w'.here ≡ w.here)
+Goes-Lines o o' h ls e whole =
+    let x = e.0 whole in
+    (x.0, x.1, (e.1 whole).2,
+      λ w s op at.
+        let y = x.3 w s in
+        (y.0, y.1, Open-Pushed w y.0 ls y.2 op, Grows-Pushed w y.0 ls y.2,
+          Waited-Pushed w y.0 ls y.2, (y.2, y.2.here)))
 
-    pub return_kept :
-        (vs : List Operand) → Needed old vs → Closes old G G' (return vs) ([], return vs)
-    unfolding step finish
-    return_kept vs read area ρ ρ' m agree = there (refl, ap ret (passes G G' vs read ρ ρ' agree))
+mod _ (old : ℕ → Bool) (G : Graph) where
+  pub walk-line : (G' : Graph) (e : End) (x : Line) (rest : List Line) (c₀ c : Code)
+      → Does old G G' x c₀ c
+      → Walk old G G' e rest c
+      → Walk old G G' e (x ∷ rest) c₀
+  walk-line G' e (plain i) rest c₀ c d k = walks i c d k
+  walk-line G' e (call g args results) rest c₀ c d k = on_call g args results c d.0 d.1 k
+
+  -- a block starts with nothing done
+  pub Partway-start :
+      (l : ℕ) (e : End) (w : Written) → w.here ≡ some l → w.lines ≡ [] → Partway old G l e [] w
+  Partway-start l e w here none_yet G' ext c h = (c, rw (here, none_yet) at h, λ rest k. k)
+
+  pub Partway-many : (l : ℕ) (e : End) (ls : List Line) (i : Inst) (is : List Inst) (w w' : Written)
+      → Grows w w'
+      → Partway old G l e ls w
+      → PassedMany old G (i ∷ is) w w'
+      → Partway old G l e (ls ++ (plain i ∷ map plain is)) w'
+  Partway-many l e ls i is w w' g part passed G' ext c h =
+      let (c₀, h₀, many) = passed G' ext c h in
+      let (b, found, leads) = part G' (Extends-back w w' G' g ext) c₀ h₀ in
+      (b, found,
+        λ rest k.
+          rw (append_assoc ls (plain i ∷ map plain is) rest)
+            (leads (plain i ∷ (map plain is ++ rest)) (several i is c many k)))
+
+  pub Partway-step : (l : ℕ) (e : End) (ls : List Line) (x : Line) (w w' : Written)
+      → Grows w w'
+      → Partway old G l e ls w
+      → Passed old G x w w'
+      → Partway old G l e (ls ++ x ∷ []) w'
+  Partway-step l e ls x w w' g part passed G' ext c h =
+      let (c₀, h₀, does) = passed G' ext c h in
+      let (b, found, leads) = part G' (Extends-back w w' G' g ext) c₀ h₀ in
+      (b, found,
+        λ rest k.
+          rw (append_assoc ls [ x ] rest) (leads (x ∷ rest) (walk-line G' e x rest c₀ c does k)))
+
+  pub Partway-End : (l : ℕ) (e : End) (ls : List Line) (w w' : Written)
+      → Grows w w'
+      → Partway old G l e ls w
+      → Closed old G e w w'
+      → (G' : Graph) → Extends w' G'
+      → (b : Code) × (get_elem? G'.blocks l ≡ some b) × Walk old G G' e ls b
+  Partway-End l e ls w w' g part closed G' ext =
+      let (c₀, h₀, closes) = closed G' ext in
+      let (b, found, leads) = part G' (Extends-back w w' G' g ext) c₀ h₀ in
+      (b, found, rw (append-nil ls) at (leads [] (ends closes)))
+
+  -- the lines that the target has in place of x
+  pub Passed-lines : (x : Line) (w w' : Written) (ls : List Line)
+      → Pushed w w' ls
+      → ((G' : Graph) (c : Code) → Does old G G' x (ls ++ c.0, c.1) c)
+      → Passed old G x w w'
+  Passed-lines x w w' ls p does G' ext c h =
+      ((ls ++ c.0, c.1), Hand-lines w w' ls G' c p.here p.lines h, does G' c)
+
+  -- a line stays as it is
+  pub Line-kept : (x : Line)
+      → Needed old (line_inputs x)
+      → (G' : Graph) (c : Code) → Does old G G' x (x ∷ c.0, c.1) c
+  Line-kept (plain i) read G' c = kept old G G' i c read
+  Line-kept (call g args results) read G' c = (refl, passes old G G' args read)
+
+-- a line written in place of x, in the block in hand
+pub Expands-Lines : (o o' : Func) (h : ℕ) (x : Line) (ls : List Line)
+    → Lines o o' ls
+    → (Whole o'
+        → (old : ℕ → Bool) (G G' : Graph) (c : Code) → Olds old o.nregs
+        → Needed old (line_inputs x)
+        → Does old G G' x (ls ++ c.0, c.1) c)
+    → Expands o o' h h x
+Expands-Lines o o' h x ls e does whole =
+    let y = Goes-Lines o o' (some h) ls e whole in
+    (y.0, y.1, y.2,
+      λ w s op at.
+        let z = y.3 w s op at in
+        (z.0, z.1, z.2, z.3, z.4, (z.5.1 ∙ at,
+          λ old G below read.
+            Passed-lines old G x w z.0 ls z.5.0 λ G' c. does whole old G G' c below read)))

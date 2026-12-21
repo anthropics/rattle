@@ -1,29 +1,32 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which passes run.
+//! Names the passes that can refuse a function.
 
-#[derive(Clone, Copy)]
-pub struct Options {
-    pub simplifies: bool,
-    pub unrolls: bool,
-    pub vectorizes: bool,
-    /// Joins pairs of 128-bit instructions.
-    pub doubles: bool,
-    pub splits_live_ranges: bool,
-    /// Writes the common last lines of blocks once.
-    pub shares_tails: bool,
+ghost { from Rattle.refusal.types use Outcome };
+ghost { from RattleLemmas.Results use IsOk };
+ghost { from RattleLemmas.Tests use IsTrue };
+
+use refusal::Outcome;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pass {
+    Lower,
+    Simplify,
+    Expand,
+    Select,
+    Allocate,
+    CheckAllocation,
 }
 
-impl Options {
-    pub fn usual() -> Options {
-        Options {
-            simplifies: true,
-            unrolls: true,
-            vectorizes: true,
-            doubles: true,
-            splits_live_ranges: true,
-            shares_tails: true,
-        }
-    }
+pub fn check(pass: Pass, outcome: Outcome) -> Result<(), Pass>
+    ensures { IsOk result → outcome ≡ Outcome.Ok }
+{
+    if is_ok(outcome) { Ok(()) } else { Err(pass) }
+}
+
+pub fn is_ok(outcome: Outcome) -> bool
+    ensures { IsTrue result → outcome ≡ Outcome.Ok }
+{
+    matches!(outcome, Outcome::Ok)
 }

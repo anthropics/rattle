@@ -1,10 +1,12 @@
 -- expect: accept
--- theory: J5.i
+-- theory: J5.i, L1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J5 with C3: the cofibration that λ [ψ]. writes is the form's φ up to
--- equality of cofibrations, not letter for letter. (χ is not used: it is there for the refused
--- fixtures beside this one.)
+-- docs/kernel/theory.md, J5 and L1: under ⊥, [] is a form (X1) and the element of it. (Raw text
+-- under ⊥ is not typed, and is read as []: R3, "No visit".) The form [⊥] → [] has this element, and there is no * to apply it to.
+-- (Empty is not used: it is there for the refused fixture beside this one.)
 
-row : (φ ψ χ : 𝔽) (A : Type 0) (a : A) → [φ ∧ ψ] → A
-row = λ (φ ψ χ : 𝔽) A a. λ [ψ ∧ φ]. a
+data Empty : Type 0 where
+
+row : [⊥] → []
+row = λ [⊥]. []

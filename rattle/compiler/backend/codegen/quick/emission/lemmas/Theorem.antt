@@ -1,137 +1,301 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code that encodes the chosen lines is written for its program.
+-- A jump back that runs a copy of the loop's head.
 
 from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.flat_emission.specs.Internal use
-    Acts, Call, Holds, Midway, Stage, StepsFrom, coasting, frame, function, landing, starting,
-    stopped, stuck
-from Rattle.flat_emission.specs.Lemmas.Accesses use at_atomic, at_barrier, at_write
-from Rattle.flat_emission.specs.Lemmas.Calls use at_call, at_return
+    Acts, Call, Copies, IsAtLine, IsOpen, Midway, StepsFrom, frame, line_of
 from Rattle.flat_emission.specs.Lemmas.Jumps use
-    acts_stuck, after_landing, at_branch, at_jump, at_label, at_mark, at_unreachable
-from Rattle.flat_emission.specs.Lemmas.Opening use opens
-from Rattle.flat_emission.specs.Lemmas.Seeing use acts_midway
-from Rattle.flat_emission.specs.Lemmas.Simple use at_simple
-from Rattle.flat_emission.specs.Lemmas.Tables use at_table, coasts_on
-from Rattle.flat_emission.specs.Lemmas.Turns use at_turn, copies_on
-from Rattle.flat_ir.specs.Lemmas.Equations use halts_past
-from Rattle.flat_ir.specs.Meaning use State
-from Rattle.flat_ir.specs.Program use op_at
+    IsAhead, LeadsTo, at_target, binding, branch_goes, falls_through, following, jump_found, lands,
+    passes_target
+from Rattle.flat_emission.specs.Lemmas.Labels use
+    bound_at, is_landing, leads_by_jump, mark_is_behind
+from Rattle.flat_emission.specs.Lemmas.Lines use
+    AreAt, back_is_at, front_is_at, head_is_at, own_are_at, tail_is_at
+from Rattle.flat_emission.specs.Lemmas.Moves use simple_step
+from Rattle.flat_emission.specs.Lemmas.Onward use acts_alone, forgets_incoming, shows_passed
+from Rattle.flat_emission.specs.Lemmas.Seeing use
+    Matches, holds_at, leads_by_lines, matches_shown, seen, sees, shows_matched, still_matches,
+    still_open
+from Rattle.flat_emission.specs.Lemmas.Simple use simple_goes_on
+from Rattle.flat_ir.specs.Lemmas.Equations use branch_step, jump_step
+from Rattle.flat_ir.specs.Meaning use State, jumping, perform, test
+from Rattle.flat_ir.specs.Program use is_loop, op_at
+from Rattle.flat_ir.types use Kind, Op
 from Rattle.flat_machine.specs.Internal.Selected use
-    IsChosen, IsSelected, simply, to_bind, to_branch, to_call, to_jump, to_mark, to_return, to_stop,
-    to_sync, to_table, to_turn, to_wait, to_write
-from Rattle.flat_machine.specs.Internal.Shows use Setup, Waiting
-from Rattle.flat_machine.specs.Lines use IsEncoded, Line
-from Rattle.flat_stages.specs.Stages use IsWritten
-from Rattle.o3_interface.specs.Emitted use Emitted
-from Rattle.o3_interface.specs.Frame use AvoidsSpills, Shows
+    EndsWith, IsCopied, Settles, loops, mark, repeats, tests_again
+from Rattle.flat_machine.specs.Internal.Shows use Waiting, settled
+from Rattle.flat_machine.specs.Lines use Line, branch, jump
+from Rattle.flat_machine.specs.Live use jumps
+from Rattle.o3_interface.specs.Emitted use Runs
+use Rattle.o3_interface.specs.Frame as Stack
+from Rattle.o3_interface.specs.Frame use AvoidsSpills
 from Rattle.o3_interface.specs.Held use Held
-from Rattle.object.specs.Code use Code
 from Rattle.wide_run.specs.Run use Bytes
 from Rattle.x86_processor.specs.Instruction use Registers
 from RattleFunction.Processor use Cpu
+from RattleLanguage.Options use is_some
+from RattleLanguage.Proofs.Options use bind_found
 from native.List use length
-from std.Bool use false
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-by_choice : (it : Call) (now : State) (after : Waiting)
-    → IsChosen it.setup now.position
-        (op_at it.setup.program now.position)
-        (it.selected.waiting now.position)
-        (it.selected.own now.position)
-        after
-    → it.selected.waiting (suc now.position) ≡ after
-    → StepsFrom it now
-by_choice it now _ (simply kind does) same = at_simple it now kind (rw same does)
-by_choice it now _ (to_write kind does) same = at_write it now kind (rw same does)
-by_choice it now _ (to_sync kind does) same = at_atomic it now kind does same
-by_choice it now _ (to_wait kind does) same = at_barrier it now kind does same
-by_choice it now _ (to_call kind is_due does) same =
-    at_call it now kind does λ comes_back. same ∙ is_due comes_back
-by_choice it now _ (to_return kind does) _ = at_return it now kind does
-by_choice it now _ (to_bind kind does) same = at_label it now kind does same
-by_choice it now _ (to_jump kind does) _ = at_jump it now kind does
-by_choice it now _ (to_branch kind does) same = at_branch it now kind does same
-by_choice it now _ (to_mark kind does) same = at_mark it now kind does same
-by_choice it now _ (to_turn head copy kind copied does) _ =
-    at_turn it now head copy kind copied does
-by_choice it now _ (to_table key labels kind run does) _ = at_table it now key labels kind run does
-by_choice it now _ (to_stop kind) _ = at_unreachable it now kind
+mod _ (it : Call) (now : State) where
+  abbrev op : Op
+  op = op_at it.setup.program now.position
 
-mod _ (it : Call) (rank : ℕ) (held : Held) (now : State) (bytes : Bytes) (cpu : Cpu Registers)
-    (avoids : AvoidsSpills (frame it) held) (shows : Shows (frame it) bytes cpu) where
-  is_over :
-      length it.setup.program.ops ≤ now.position
-      → now.gives_up ≡ false
-      → Acts it (Midway it) rank now held bytes cpu
-  is_over past goes_on = rw (halts_past it.setup.program it.setup.placement now _ past goes_on) tt
+  pub at_turn : (head : ℕ) (copy : List Line)
+      → (op.kind ≡ Kind.Jump) × (is_loop op.c (op_at it.setup.program head) ≡ true)
+      → IsCopied it.setup now.position 17 head settled copy
+      → EndsWith it.setup
+          (it.selected.own now.position)
+          copy
+          (Settles it.setup now.position false (it.selected.waiting now.position))
+      → StepsFrom it now
+  at_turn head copy (kind, at_loop) copied (first, has_lines, settles) rank held bytes cpu avoids
+        start =
+      let memory = seen it held bytes in
+      let core = start.is_at.core in
+      let opened = start.is_at.is_open in
+      let matches = matches_shown it start.is_at.is_shown start.shows in
+      let listed =
+        subst (AreAt it (line_of it now.position)) has_lines
+          (own_are_at it now.position start.is_inside) in
+      let is_jump : jumps op ≡ true = rw kind refl in
+      elim (acts_alone it.setup.program it.setup.placement now memory
+        (jumping it.setup.program it.setup.placement now op.c) start.is_at.shows.goes_on
+        (rw kind refl) (jump_step _ _ now _ op kind)) [
+          | inl halts ↦ rw halts tt
+          | inr done ↦
+              let (to, found, own) = jump_found it now done.own done.is_found in
+              let there = is_landing it now.position to start.is_reached is_jump found in
+              let same : head ≡ to =
+                it.setup.is_shaped.binds_once op.c head to (inr at_loop)
+                  (grind_qf only there.direction) in
+              rw (done.acts, own)
+                λ readable writable within grants.
+                  (leads_by_lines it {count = 0} now memory core settles
+                      (front_is_at it _ first copy listed) (ap is_some start.has_not_sent)
+                      start.is_at.shows
+                      (sees it opened held bytes readable writable avoids within grants matches)
+                      done.sends_nothing
+                      λ new (shows, keeps). record {
+                        out = λ _ last _ shown. Runs.arrives (λ _. 0, 17,
+                            inr (omega only start.is_ranked),
+                            (shows_matched it shown (
+                              still_matches it opened held bytes avoids _ new memory keeps matches),
+                            inr (inr (record {
+                              from = now.position;
+                              left = 17;
+                              before = settled;
+                              lines = copy;
+                              is_copied = rw same at copied;
+                              is_ranked = omega only;
+                              is_reached =
+                                  inl (grind_qf only (rw same at at_loop), there.is_reached.0);
+                              has_not_sent = start.has_not_sent;
+                              line = line_of it now.position + length first;
+                              is_late = (start.is_inside, omega only);
+                              are_at = back_is_at it _ first copy listed;
+                              is_at = record {
+                                core = new;
+                                is_shown = shown;
+                                is_open = still_open it opened held bytes avoids _ new memory keeps;
+                                shows = shows_passed it.setup shows (
+                                    passes_target it now to new done.sends_nothing is_jump found
+                                      there shows);
+                              };
+                            }))));
+                      }).out
+                    0 cpu omega start.is_at.is_shown
+        ]
 
-  by_stage :
-      2 * (length it.setup.program.ops - now.position) + 40 ≤ rank
-      → Stage it now cpu
-      → Acts it (Midway it) rank now held bytes cpu
-  by_stage ranked (starting (reached, unsent) is_at) =
-      let count = length it.setup.program.ops in
-      let cases : (now.position < count) ⊎ (count ≤ now.position) = grind_qf in
-      elim cases [
-        | inl inside ↦
-            by_choice it now _ (it.selected.is_chosen now.position inside reached) refl rank held
-              bytes cpu avoids
-              (record {
-                is_inside = inside;
-                is_reached = reached;
-                has_not_sent = unsent;
-                is_ranked = ranked;
-                shows = shows;
-                is_at = is_at;
-              })
-        | inr past ↦ is_over past is_at.shows.goes_on
-      ]
-  by_stage ranked (landing kind next is_at) =
-      after_landing it now rank held bytes cpu kind next is_at shows ranked
-  by_stage ranked (coasting coasts) = coasts_on it now rank held bytes cpu coasts shows ranked
-  by_stage _ (stopped (past, goes_on)) = is_over past goes_on
-  by_stage _ (stuck (kind, goes_on)) = acts_stuck it now kind goes_on rank held bytes cpu
+  mod _ (rank : ℕ) (held : Held) (bytes : Bytes) (cpu : Cpu Registers)
+      (avoids : AvoidsSpills (frame it) held) (seems : Stack.Shows (frame it) bytes cpu)
+      (copies : Copies it rank now cpu) where
+    is_reached : ¬ (op.kind ≡ Kind.Loop) → it.selected.is_reached now.position ≡ true
+    is_reached other = elim copies.is_reached [
+      | inl loop ↦ absurd (other loop.0)
+      | inr reached ↦ reached
+    ]
 
-is_emitted : (it : Call) → Emitted (frame it) (function it)
-is_emitted it = record {
-  Holds = Holds it (Midway it);
-  shows = λ _ _ _ _ holds. holds.0;
-  opens = opens it (Midway it);
-  performs = λ rank held now bytes cpu avoids (shows, stage). elim stage [
-    | inl (ranked, between) ↦ by_stage it rank held now bytes cpu avoids shows ranked between
-    | inr (inl (ranked, _, midway)) ↦
-        acts_midway it rank now held bytes cpu (midway rank held bytes avoids shows ranked)
-    | inr (inr copies) ↦ copies_on it now rank held bytes cpu avoids shows copies
-  ];
-}
+    by_copy : {left : ℕ} {before : Waiting} {lines : List Line}
+        → IsCopied it.setup copies.from left now.position before lines
+        → left ≤ rank
+        → AreAt it copies.line lines
+        → IsAtLine it copies.line before now cpu
+        → Acts it (Midway it) rank now held bytes cpu
+    by_copy (loops {left = left} {rest = rest} kind copied) ranked listed is_at =
+        let bound = binding it now (inr kind) in
+        elim (acts_alone it.setup.program it.setup.placement now (seen it held bytes) _
+          is_at.shows.goes_on bound.is_alone (bound.steps _)) [
+            | inl halts ↦ rw halts tt
+            | inr done ↦
+                let quietly = forgets_incoming it.setup is_at.shows in
+                rw (done.acts, ← some-injective _ _ done.is_found)
+                  λ _ _ _ _. Runs.arrives (λ _. 0, left, inr (omega only ranked), (seems,
+                    inr (inr (record {
+                      from = copies.from;
+                      left = left;
+                      before = settled;
+                      lines = rest;
+                      is_copied = rw bound.is_next.0 copied;
+                      is_ranked = omega only;
+                      is_reached = inr (
+                          rw bound.is_next.0 (elim copies.is_reached [
+                            | inl loop ↦ loop.1
+                            | inr reached ↦
+                                it.selected.falls now.position reached bound.falls
+                                  λ table. cc only (table.0, kind)
+                          ]));
+                      has_not_sent = bound.is_next.1 ∙ copies.has_not_sent;
+                      line = copies.line;
+                      is_late = copies.is_late;
+                      are_at = listed;
+                      is_at = record {
+                        core = is_at.core;
+                        is_shown = is_at.is_shown;
+                        is_open = is_at.is_open;
+                        shows =
+                            shows_passed it.setup quietly
+                              (bound.passes _ quietly done.sends_nothing);
+                      };
+                    }))))
+          ]
+    by_copy (repeats {left = left} {after = after} own rest simple does copied) ranked listed
+          is_at =
+        let memory = seen it held bytes in
+        let matches = matches_shown it is_at.is_shown seems in
+        let reached =
+          it.selected.falls now.position (is_reached λ never. cc only (rw never at simple))
+            (simple_goes_on it.setup op simple) λ table. cc only (rw table.0 at simple) in
+        elim (simple_step it.setup is_at.shows memory simple) [
+          | inl halts ↦ rw halts tt
+          | inr (next, later, steps, advances) ↦ rw steps λ readable writable within grants.
+              (leads_by_lines it {count = 0} now memory is_at.core does
+                  (front_is_at it _ own rest listed) (ap is_some copies.has_not_sent) is_at.shows
+                  (sees it is_at.is_open held bytes readable writable avoids within grants matches)
+                  (next, later, steps)
+                  λ new done. record {
+                    out = λ _ last _ shown.
+                        let (junk, shows, keeps) = done next later steps in
+                        let (moved, unsent) = advances junk in
+                        Runs.arrives (junk, left, inr (omega only ranked),
+                          (shows_matched it shown (
+                            still_matches it is_at.is_open held bytes avoids _ new later keeps
+                              matches),
+                          inr (inr (record {
+                            from = copies.from;
+                            left = left;
+                            before = after;
+                            lines = rest;
+                            is_copied = rw moved copied;
+                            is_ranked = omega only;
+                            is_reached = inr (rw moved reached);
+                            has_not_sent = unsent ∙ copies.has_not_sent;
+                            line = copies.line + length own;
+                            is_late = (copies.is_late.0, omega only copies.is_late.1);
+                            are_at = back_is_at it _ own rest listed;
+                            is_at = record {
+                              core = new;
+                              is_shown = shown;
+                              is_open =
+                                  still_open it is_at.is_open held bytes avoids _ new later keeps;
+                              shows = shows;
+                            };
+                          }))));
+                  }).out
+                0 cpu omega is_at.is_shown
+        ]
+    by_copy (tests_again first other (marked, early) tests opposes) _ listed is_at =
+        let memory = seen it held bytes in
+        let kind = marked.0.0 in
+        let matches = matches_shown it is_at.is_shown seems in
+        let reached = is_reached λ never. cc only (never, kind) in
+        let is_jump : jumps op ≡ true = rw kind refl in
+        let (to, found) = it.setup.is_shaped.jumps_land op.c now.position (grind_qf only kind) in
+        let there = is_landing it now.position to reached is_jump found in
+        let label = mark it.setup now.position in
+        let after =
+          bound_at it now.position label (λ never. cc only (never, kind))
+            (it.selected.marks now.position reached marked) in
+        let line = copies.line + length first in
+        let back = branch other label in
+        let last = back_is_at it _ first [ back, jump op.c ] listed in
+        let is_back = head_is_at it line back [ jump op.c ] last in
+        let is_out =
+          head_is_at it (suc line) (jump op.c) [] (tail_is_at it line back [ jump op.c ] last) in
+        let next = it.behaves.address (suc line) in
+        elim (acts_alone it.setup.program it.setup.placement now memory _ is_at.shows.goes_on
+          (rw kind refl) (branch_step _ _ now _ op kind)) [
+            | inl halts ↦ rw halts tt
+            | inr done ↦
+                let (taken, tested, chosen) =
+                  bind_found (test it.setup.program it.setup.placement now op) _ done.is_found in
+                let acts =
+                  done.acts
+                  ∙ ap (λ own. perform own memory) (branch_goes it now to found taken _ chosen) in
+                rw acts λ readable writable within grants.
+                  (leads_by_lines it {count = 0} now memory is_at.core tests
+                      (front_is_at it _ first [ back, jump op.c ] listed)
+                      (ap is_some copies.has_not_sent) is_at.shows
+                      (sees it is_at.is_open held bytes readable writable avoids within grants
+                        matches)
+                      (_, _, acts)
+                      λ new (flags, shows, keeps).
+                        let still : IsOpen it new × Matches it bytes new =
+                          (still_open it is_at.is_open held bytes avoids _ new memory keeps,
+                            still_matches it is_at.is_open held bytes avoids _ new memory keeps
+                              matches) in
+                        leads_by_jump it (IsAhead it now line) back label _ next
+                          (cond (not taken) (it.behaves.label label) next)
+                          (it.behaves.each _ back is_back after.is_bound) shows.fits
+                          (rw (opposes new, flags, tested) refl) grind_qf
+                          λ count _ why.
+                            let ran : 0 < count = elim why [
+                              | inl ran ↦ ran
+                              | inr (later, ahead, is_here) ↦ absurd (
+                                  mark_is_behind it now.position copies.from later
+                                    (early, copies.is_late.0) (omega only (ahead, copies.is_late.1))
+                                    is_here)
+                            ] in
+                            elim taken
+                              as (λ b.
+                                LeadsTo it now rank bytes readable writable
+                                  (cond b (at_target it now to) (following it now)) count
+                                  (cond (not b) (it.behaves.label label) next) new) [
+                                    | true ↦
+                                        leads_by_jump it (IsAhead it now (suc line)) (jump op.c)
+                                          op.c _ _ (it.behaves.label op.c)
+                                          (it.behaves.each _ (jump op.c) is_out there.is_bound)
+                                          shows.fits refl (inl refl)
+                                          λ more grows _.
+                                            lands it now rank bytes readable writable to 0 more new
+                                              (omega only (early, copies.is_late.0),
+                                                λ never. absurd (omega only (never, ran, grows)))
+                                              (copies.has_not_sent, done.sends_nothing) is_jump
+                                              found there still shows
+                                              (inl (omega only (ran, grows)))
+                                    | false ↦ record {
+                                      out = λ _ later grows shown. Runs.arrives (λ _. 0,
+                                          2 * (length it.setup.program.ops - suc now.position) + 40,
+                                          inl (omega only (ran, grows)),
+                                          holds_at it (Midway it) (suc now.position)
+                                            (following it now) bytes new later
+                                            (refl, copies.has_not_sent) after.is_reached.0 still
+                                            (rw after.is_reached.1 (
+                                              shows_passed it.setup shows (
+                                                falls_through it now kind new shows
+                                                  done.sends_nothing)))
+                                            (rw (← after.address) shown));
+                                    }
+                                  ]).out
+                    0 cpu omega is_at.is_shown
+          ]
 
-pub selected_is_written : (setup : Setup) (lines : List Line) (code : Code)
-    → IsSelected setup lines
-    → IsEncoded lines code
-    → 0 < length code.bytes
-    → IsWritten setup.program code
-selected_is_written setup lines _ selected encoded has_bytes =
-    let laid = setup.is_allocated.is_laid_out in
-    record {
-      placement = setup.placement;
-      is_placement = laid.is_placement;
-      hides_unused = laid.hides_unused;
-      has_bytes = has_bytes;
-      is_emitted = λ linked x86 entry is_loaded start.
-          let it : Call = record {
-            setup = setup;
-            lines = lines;
-            selected = selected;
-            linked = linked;
-            x86 = x86;
-            entry = entry;
-            behaves = encoded linked x86 entry is_loaded;
-            start = start;
-          } in
-          ((frame it).base, is_emitted it);
-    }
+    pub copies_on : Acts it (Midway it) rank now held bytes cpu
+    copies_on = by_copy copies.is_copied copies.is_ranked copies.are_at copies.is_at

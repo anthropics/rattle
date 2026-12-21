@@ -1,331 +1,221 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Printing a finite float and parsing the text gives the same float back.
-
+-- The goals of `print_float::rounded`.
+from RattleGenerated.Prelude use ThisTarget
+mod Rounded {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.crate.proofs.Numbers.Floats.Digits use digits_joined, value-append
-from Rattle.core.crate.proofs.Numbers.Floats.Fewest use IsInside, rescaled, shortest_is_inside
-from Rattle.core.crate.proofs.Numbers.Floats.Patterns use shape, signed, unsigned
-from Rattle.core.crate.proofs.Numbers.Floats.Rounding use nearest_above, nearest_below, nearest_tie
-from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos, tens_eq
-from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
-from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, minus, of_natural, value_after
-from Rattle.core.specs.Numbers.FloatDigits use
-    halfway_above, halfway_below, last_digits, scale, shortest, text, unit, without_exponent
-from Rattle.core.specs.Numbers.FloatText use
-    begins, digits_len, float_of, nearest, number, point, unsigned_float_of, without_point,
-    without_sign
-from Rattle.core.specs.Numbers.Rounding use
-    IsJustAbove, IsNearest, IsSignificand, IsSize, scaled_bits
-from RattleIeee.Bits use hid, of_bits, ones, top
-from RattleIeee.Float use Float, Format, low, with_sign
-from RattleIeee.Round use round
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.crate.proofs.Numbers.Floats.Limbs use weight_in_bits
+from Rattle.core.crate.proofs.Numbers.Floats.Places use
+    by_limbs, by_word, ends_by, few_before, first_digit, fits_digits, fits_limbs, has_room,
+    tens_mono
+from Rattle.core.crate.proofs.Numbers.Floats.Quotients use quotient_of
+from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos
+from Rattle.core.specs.Lemmas.Numbers.Decimal use last_digit
+from Rattle.core.specs.Numbers.Decimal use digit, of_natural
+from Rattle.core.specs.Numbers.FloatPlaces use halved
+from Rattle.core.specs.Numbers.Limbs use IsQuotient
+from RattleSep.Proofs.Ieee.Numbers use pow_pos
 from native.Bool use eqb, ltb
-from native.Decide use dec_le
-from native.List use drop-length, drop_left, length, lengths, take-length, take_left
-from native.Nat use
-    add-sub_of_le, div-add-mod', div-div-eq-div-mul, dvd-mul_right, eq-or-lt_of_le, lt_of_not-le,
-    mod-eq-sub-mod, mod-eq_of_lt, mod-lt, mod-mod_of_dvd, mul-le-mul_right, mul-pos, pow-add,
-    pow-succ'
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌
+from native.List use drop, drop_of_length-le, get_elem?, set
+from native.Nat use div-add-mod', eq-zero-or-pos, mul-pos, pow-suc
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- From the text to a fraction
+-- ---- Places
 
-digits_len-append : (digits rest : List ℕ)
-    → AreDigits digits
-    → digits_len (digits ++ rest) ≡ length digits + digits_len rest
-digits_len-append [] _ _ = omega only
-digits_len-append (_ ∷ digits) rest are_digits =
-    grind_qf only (are_digits.0, digits_len-append digits rest are_digits.1)
+pub str-print_float-rounded-impl-Magnitude-first_place-overflow_sub-result :
+    needs.str-print_float-rounded-impl-Magnitude-first_place-overflow_sub-result-goal
+str-print_float-rounded-impl-Magnitude-first_place-overflow_sub-result it =
+    let fits = it.invariant_of-self.fits in
+    few_before it.scaled-whole.ensures.value _ fits.0 fits.1 it.ilog10.ensures.value.1
 
--- Digits, and then a tail that is empty or is a point and the digits of the fraction.
-number_of_parts : (whole tail fraction : List ℕ)
-    → AreDigits whole
-    → whole ≢ []
-    → AreDigits fraction
-    → (digits_len tail ≡ 0) × (without_point tail ≡ fraction)
-    → number (whole ++ tail)
-      ≡ some (record {
-        digits = value_after 0 (whole ++ fraction);
-        up = 0;
-        down = length fraction + 0;
-      })
-number_of_parts whole tail fraction whole_digits not_empty fraction_digits parted =
-    let before : digits_len (whole ++ tail) ≡ length whole =
-      omega only (digits_len-append whole tail whole_digits, parted.0) in
-    let after : digits_len fraction ≡ length fraction =
-      omega only (rw append-nil at (digits_len-append fraction [] fraction_digits)) in
-    let some_digit : ltb 0 (length whole + length fraction) ≡ true =
-      grind only (lengths, not_empty) in
-    rw (before, take_left whole tail, drop_left whole tail, parted.1)
-      (rw (after, take-length fraction, drop-length fraction, some_digit))
+pub str-print_float-rounded-impl-Magnitude-first_place-returns :
+    needs.str-print_float-rounded-impl-Magnitude-first_place-returns-goal
+str-print_float-rounded-impl-Magnitude-first_place-returns it =
+    let fits = it.invariant_of-self.fits in
+    let scaled = it.scaled-whole.ensures.value in
+    let log = it.ilog10.ensures.value in
+    let positive : 0 < it.fields_of-self.significand = omega only it.if-significand-eq0.is in
+    rw it.fields_of-self.is
+      (λ none. absurd (omega only (none, mul-pos positive (pow_pos it.fields_of-self.twos))),
+        λ _. first_digit scaled _ (few_before scaled _ fits.0 fits.1 log.1) log.1 log.2)
 
--- These are the last `count` digits of n.
-record AreLast (count n : ℕ) (digits : List ℕ) : Type 0 where
-  are_digits : AreDigits digits
-  len : length digits ≡ count
-  value : n / 10 ^ count * 10 ^ count + value_after 0 digits ≡ n
+pub str-print_float-rounded-impl-Magnitude-needed_place-returns :
+    needs.str-print_float-rounded-impl-Magnitude-needed_place-returns-goal
+str-print_float-rounded-impl-Magnitude-needed_place-returns it =
+    let self = it.fields_of-self in
+    (grind_qf, λ earlier. elim (eq-zero-or-pos self.significand) [
+      | inl none ↦ rw (self.is, none) (omega only)
+      | inr positive ↦
+          let last : it.if-place-last.value ≡ 309 + (1074 - self.twos) = grind_qf in
+          rw (self.is, last) (ends_by self.significand self.twos)
+    ])
 
-last_digits_are_last : (count n : ℕ) → AreLast count n (last_digits count n)
-last_digits_are_last zero _ = record { are_digits = tt; len = refl; value = omega only }
-last_digits_are_last (suc count) n =
-    let front = last_digits count (n / 10) in
-    let earlier = last_digits_are_last count (n / 10) in
-    record {
-      are_digits = digits_joined front [ digit (n % 10) ] earlier.are_digits (omega only);
-      len = grind only (lengths, earlier.len);
-      value =
-          rw (value-append front [ digit (n % 10) ], pow-succ' 10 count,
-              ← div-div-eq-div-mul n 10 (10 ^ count))
-            (omega only earlier.value);
-    }
+pub str-print_float-rounded-impl-Magnitude-needed_place-returns-clause-room :
+    needs.str-print_float-rounded-impl-Magnitude-needed_place-returns-clause-room-goal
+str-print_float-rounded-impl-Magnitude-needed_place-returns-clause-room it =
+    let self = it.fields_of-self in
+    let fits = it.invariant_of-self.fits in
+    rw self.is (has_room self.significand self.twos it.if-place-last.value fits.0 fits.1 grind_qf)
 
-abbrev after_whole : (places n : ℕ) → List ℕ
-after_whole places n = cond (eqb places 0) [] (point ∷ last_digits places n)
+-- ---- In a word
 
-after_whole_parts : (places n : ℕ)
-    → (digits_len (after_whole places n) ≡ 0)
-      × (without_point (after_whole places n) ≡ last_digits places n)
-after_whole_parts zero _ = (refl, refl)
-after_whole_parts (suc places) _ =
-    let some_place : eqb (suc places) 0 ≡ false = grind_qf only in rw some_place (refl, refl)
+pub str-print_float-rounded-impl-Magnitude-rounded_word-returns-then-known-gt19 :
+    needs.str-print_float-rounded-impl-Magnitude-rounded_word-returns-then-known-gt19-goal
+str-print_float-rounded-impl-Magnitude-rounded_word-returns-then-known-gt19 it =
+    let halves = it.scaled-halves.result.0 in
+    let count = it.finest_place-known.result - it.args.place in
+    let many = tens_mono 20 count (omega only it.if-known-gt19.is) in
+    let cut =
+      quotient_of halves (10 ^ count) 0 halves _ (omega only (many, it.scaled-halves.ensures.fits)) (omega only) refl in
+    let found = by_word it.args.place it.if-place-known.is it.scaled-halves.ensures.value cut in
+    λ digits is. rw it.fields_of-self.is (rw (← found) (grind_qf only is))
 
--- The digits of n, with a point before the last `places` of them.
-number_with_places : (places n : ℕ)
-    → number (of_natural (n / 10 ^ places) ++ after_whole places n)
-      ≡ some (record { digits = n; up = 0; down = places })
-number_with_places places n =
-    let whole = is_numeral (n / 10 ^ places) in
-    let last = last_digits_are_last places n in
-    let value : value_after 0 (of_natural (n / 10 ^ places) ++ last_digits places n) ≡ n =
-      rw (value-append _ (last_digits places n), whole.2, last.len) last.value in
-    let down : length (last_digits places n) + 0 ≡ places = omega only last.len in
-    rw (number_of_parts _ _ _ whole.1 whole.0 last.are_digits (after_whole_parts places n), value,
-      down)
+pub str-print_float-rounded-impl-Magnitude-rounded_word-returns :
+    needs.str-print_float-rounded-impl-Magnitude-rounded_word-returns-goal
+str-print_float-rounded-impl-Magnitude-rounded_word-returns it =
+    let halves = it.scaled-halves.result.0 in
+    let unit = it.ten_to-unit.result in
+    let is_exact = eqb (it.kept.result * unit) halves in
+    let cut : IsQuotient halves (10 ^ (it.finest_place-known.result - it.args.place)) it.kept.result is_exact =
+      rw (← it.ten_to-unit.ensures.value)
+        (record { value = it.kept.is; rest = rw it.kept.is (grind_qf only (div-add-mod' halves unit)) }) in
+    let found =
+      it.halved.ensures.value ∙ by_word it.args.place it.if-place-known.is it.scaled-halves.ensures.value cut in
+    λ digits is. let same : digits ≡ it.halved.result = cc only is in rw it.fields_of-self.is (same ∙ found)
 
--- Zeros are added only to a number that has no point.
-padding_unseen :
-    (n place : ℕ) → after_whole (place - 309) n ≡ after_whole (place - 309) (n * 10 ^ (309 - place))
-padding_unseen n place = elim (dec_le place 309) [
-  | no after ↦
-      let no_zeros : 309 - place ≡ 0 = omega only after in
-      ap (after_whole (place - 309)) (rw no_zeros (omega only))
-  | yes before ↦ let no_places : place - 309 ≡ 0 = omega only before in rw no_places
-]
+-- ---- In limbs
 
--- A text that begins with a digit has no sign.
-digit_first : (digits rest : List ℕ)
-    → digits ≢ []
-    → AreDigits digits
-    → (without_sign (digits ++ rest) ≡ digits ++ rest) × (begins minus (digits ++ rest) ≡ false)
-digit_first [] _ not_empty _ = absurd (not_empty refl)
-digit_first (_ ∷ _) _ _ are_digits = grind_qf only are_digits.0
+halved_last : (front last halves : ℕ) (is_exact : Bool)
+    → front * 4 + last ≡ halves
+    → front * 2 + halved last is_exact * 1 ≡ halved halves is_exact
+halved_last _ _ _ _ all = grind_qf only all
 
--- The text of the digits n, whose last is at `place`, is read as their value, rounded.
-mod _ (f : Format) (n place : ℕ) where
-  abbrev padded : ℕ
-  padded = n * 10 ^ (309 - place)
+pub str-print_float-rounded-impl-Magnitude-spell_rounded-of_word-number-requires :
+    needs.str-print_float-rounded-impl-Magnitude-spell_rounded-of_word-number-requires-goal
+str-print_float-rounded-impl-Magnitude-spell_rounded-of_word-number-requires it =
+    let self = it.fields_of-self in
+    (omega, rw it.saturating_sub-2.ensures.value
+      (fits_limbs self.significand self.twos it.args.place (self.twos + 64 * it.limbs.result - 1073)
+        (rw self.is at it.requires) omega))
 
-  abbrev rounded : Float
-  rounded = round f false padded (10 ^ (place - 309))
+pub str-print_float-rounded-impl-Magnitude-spell_rounded-spell_halved-requires :
+    needs.str-print_float-rounded-impl-Magnitude-spell_rounded-spell_halved-requires-goal
+str-print_float-rounded-impl-Magnitude-spell_rounded-spell_halved-requires it =
+    let self = it.fields_of-self in
+    let found =
+      by_limbs self.significand self.twos it.args.place (self.twos + 64 * it.limbs.result - 1073) it.limbs.result omega
+        (rw (it.of_word-number.ensures.value, it.saturating_sub-2.ensures.value) at it.drop_limbs.ensures.value)
+        (rw it.saturating_sub-3.ensures.value at it.drop_digits.ensures.value) in
+    rw (it.is_exact.is, found) (fits_digits _ it.args.place (rw self.is at it.requires))
 
-  unsigned_value : unsigned_float_of f (without_exponent n place) ≡ some rounded
-  unfolding nearest
-  unsigned_value =
-      let times_one : padded * 10 ^ 0 ≡ padded = omega only in
-      rw (padding_unseen n place, number_with_places (place - 309) padded, times_one)
+pub str-print_float-rounded-impl-Magnitude-spell_rounded-returns-clause-spells :
+    needs.str-print_float-rounded-impl-Magnitude-spell_rounded-returns-clause-spells-goal
+str-print_float-rounded-impl-Magnitude-spell_rounded-returns-clause-spells it =
+    let self = it.fields_of-self in
+    let found =
+      by_limbs self.significand self.twos it.args.place (self.twos + 64 * it.limbs.result - 1073) it.limbs.result omega
+        (rw (it.of_word-number.ensures.value, it.saturating_sub-2.ensures.value) at it.drop_limbs.ensures.value)
+        (rw it.saturating_sub-3.ensures.value at it.drop_digits.ensures.value) in
+    rw self.is (rw (it.is_exact.is, found) at it.spell_halved.ensures.spells)
 
-  positive_value : float_of f (without_exponent n place) ≡ some (with_sign false rounded)
-  unfolding float_of
-  positive_value =
-      let whole = is_numeral (padded / 10 ^ (place - 309)) in
-      let plain = digit_first _ (after_whole (place - 309) n) whole.0 whole.1 in
-      rw (plain.0, plain.1, unsigned_value)
+pub str-print_float-rounded-spell_halved-multiply_add-requires :
+    needs.str-print_float-rounded-spell_halved-multiply_add-requires-goal
+str-print_float-rounded-spell_halved-multiply_add-requires it =
+    let all = halved_last _ _ _ it.args.is_exact it.divide-last.ensures.value in
+    rw (it.halved.ensures.value, it.divide-last.ensures.unit, weight_in_bits 74) (omega only (all, it.requires))
 
-  negative_value : float_of f (minus ∷ without_exponent n place) ≡ some (with_sign true rounded)
-  unfolding float_of
-  negative_value = rw unsigned_value
+-- ---- Spelling
 
--- ---- A fraction between the halfway points is rounded to the float
+written : (bytes : List ℕ) (i byte : ℕ) {old : ℕ}
+    → get_elem? bytes i ≡ some old
+    → drop i (set bytes i byte) ≡ byte ∷ drop (suc i) bytes
+written [] _ _ there = absurd (cc only there)
+written (_ ∷ _) zero _ _ = refl
+written (_ ∷ rest) (suc i) byte there = written rest i byte there
 
-mod _ (f : Format) (n t : ℕ) (t_pos : 0 < t) where
-  -- In steps of 2 ^ k least floats, n / t is `amount / step k`.
-  abbrev amount : ℕ
-  amount = n * 2 ^ low f
+tenfold : (count : ℕ) → 0 < count → 10 ^ count ≡ 10 ^ (count - 1) * 10
+tenfold count positive =
+    ap (λ i. 10 ^ i) {x = count} {y = suc (count - 1)} (omega only positive) ∙ pow-suc 10 (count - 1)
 
-  abbrev step : ℕ → ℕ
-  step k = t * 2 ^ k
+-- The group has at least one of the number's digits.
+abbrev IsGrouped : (number front group count : ℕ) → Type 0
+IsGrouped number front group count = (front * 10 ^ count + group ≡ number) × (group < 10 ^ count) × (0 < count)
 
-  mod _ (m k : ℕ) (significand : IsSignificand f m k) (reach : k ≤ low f + 1065) where
-    step_pos : 0 < step k
-    step_pos = mul-pos t_pos (omega only)
+regrouped : (old group count front last : ℕ)
+    → count ≡ 0
+    → group < 10 ^ count
+    → front * 10 ^ 19 + last ≡ old
+    → last < 10 ^ 19
+    → IsGrouped (old * 10 ^ count + group) front last 19
+regrouped old group count front last none small all fits =
+    (rw none (omega only (all, rw none at small)), fits, omega only)
 
-    -- From m up to the halfway point, which counts if m is even.
-    falls_back :
-        m * step k ≤ amount
-        → 4 * amount + m % 2 ≤ (4 * m + 2) * step k
-        → IsNearest f n t (scaled_bits f m k)
-    falls_back from to =
-        let near : IsJustAbove f n t m k = record {
-          significand = significand;
-          reach = reach;
-          from = from;
-          below = omega only (to, step_pos);
-        } in
-        let half : 2 * amount ≤ (2 * m + 1) * step k = omega only to in
-        elim (eq-or-lt_of_le half) [
-          | inl tie ↦
-              let even : m + m % 2 ≡ m = omega only (tie, to) in
-              rw even at (nearest_tie f n t m k t_pos near tie)
-          | inr less ↦ nearest_below f n t m k t_pos near less
-        ]
+pub str-print_float-rounded-spell-loop-group-init :
+    needs.str-print_float-rounded-spell-loop-group-init-goal
+str-print_float-rounded-spell-loop-group-init it =
+    let same : it.args.number.old.value * 10 ^ 0 + 0 ≡ it.args.number.old.value = omega only in
+    let none : drop 767 it.args.buffer.old ≡ [] = drop_of_length-le it.args.buffer.old {i = 767} omega in
+    (omega only, omega only, omega only, rw same it.requires, rw (same, none, append-nil))
 
-    -- From the halfway point, which counts if m + 1 is even, up to m + 1.
-    goes_on :
-        (4 * m + 2) * step k + (m + 1) % 2 ≤ 4 * amount
-        → amount < (m + 1) * step k
-        → IsNearest f n t (scaled_bits f (m + 1) k)
-    goes_on from below =
-        let near : IsJustAbove f n t m k = record {
-          significand = significand;
-          reach = reach;
-          from = omega only from;
-          below = below;
-        } in
-        let half : (2 * m + 1) * step k ≤ 2 * amount = omega only from in
-        elim (eq-or-lt_of_le half) [
-          | inl tie ↦
-              let odd : m + m % 2 ≡ m + 1 = omega only (tie, from) in
-              rw odd at (nearest_tie f n t m k t_pos near (sym tie))
-          | inr more ↦ nearest_above f n t m k t_pos near more
-        ]
+pub str-print_float-rounded-spell-returns-then-is_zero-clause-spells :
+    needs.str-print_float-rounded-spell-returns-then-is_zero-clause-spells-goal
+str-print_float-rounded-spell-returns-then-is_zero-clause-spells it =
+    let now = it.loop-group in
+    let next = it.if-count-eq0 in
+    let rest = now.number.value * 10 ^ now.count + now.group in
+    let grouped : IsGrouped rest next.number.value next.group next.count = elim next.branch [
+      | inl way ↦
+          let divided = way.divide-group.ensures in
+          rw (way.number-is, way.group-is, way.count-is)
+            (regrouped _ _ _ _ _ way.if-count-eq0.is now.invariant.2 divided.value divided.rest)
+      | inr way ↦
+          rw (way.number-is, way.group-is, way.count-is) (refl, now.invariant.2, omega only way.if-count-eq0.is)
+    ] in
+    let none : next.number.value ≡ 0 = grind_qf only (it.is_zero.ensures.value, it.if-is_zero.is) in
+    let all : rest ≡ next.group = omega only (rw none at grouped.0) in
+    let short : ltb next.group 10 ≡ true = grind_qf only it.if-group-lt10.is in
+    let end : suc (now.end - 1) ≡ now.end = omega only now.invariant.0 in
+    rw (it.end-buffer, written now.buffer _ (48 + next.group % 10) it.element-buffer.is, end)
+      (rw (all, last_digit next.group, short) at now.invariant.4)
 
-  -- The float below m is m - 1 at the same exponent. If m is the least normal significand,
-  -- it is 2 * m - 1 at the exponent below.
-  nearest_from_below : (is_narrow : Bool) (m k : ℕ)
-      → is_narrow ≡ (eqb m (hid f) && ltb 0 k)
-      → IsSignificand f m k
-      → k ≤ low f + 1065
-      → halfway_below m is_narrow * step k + m % 2 ≤ 4 * amount
-      → amount < m * step k
-      → IsNearest f n t (scaled_bits f m k)
-  nearest_from_below _ zero _ _ _ _ _ below = absurd (omega only below)
-  nearest_from_below false (suc j) k wide significand reach from below =
-      let next : j + 1 ≡ suc j = omega only in
-      let end : halfway_below (suc j) false ≡ 4 * j + 2 = omega only in
-      let neighbor : IsSignificand f j k = grind_qf only (significand, wide) in
-      rw next at (goes_on j k neighbor reach (rw next (rw end at from)) (rw next below))
-  nearest_from_below true (suc _) zero narrow _ _ _ _ = absurd (grind_qf only narrow)
-  nearest_from_below true (suc j) (suc k) narrow _ reach from below =
-      let power : suc j ≡ hid f = grind_qf only narrow in
-      let end : halfway_below (suc j) true ≡ 4 * j + 3 = omega only in
-      let neighbor : IsSignificand f (2 * j + 1) k = omega only (power, (shape f).twice) in
-      let same : scaled_bits f (2 * j + 1 + 1) k ≡ scaled_bits f (suc j) (suc k) =
-        omega only power in
-      rw same at (
-        goes_on (2 * j + 1) k neighbor (omega only reach) (omega only (rw end at from))
-          (omega only below))
-
-  nearest_of_inside : (is_narrow : Bool) (m k : ℕ)
-      → is_narrow ≡ (eqb m (hid f) && ltb 0 k)
-      → IsSignificand f m k
-      → k ≤ low f + 1065
-      → IsInside (halfway_below m is_narrow) (halfway_above m) (m % 2) (step k) (4 * amount)
-      → IsNearest f n t (scaled_bits f m k)
-  nearest_of_inside is_narrow m k test significand reach between =
-      elim (dec_le (m * step k) amount) [
-        | no below ↦
-            nearest_from_below is_narrow m k test significand reach between.from
-              (lt_of_not-le below)
-        | yes from ↦ falls_back m k significand reach from between.to
-      ]
-
--- The printer counts in quarters of 2 ^ -1074 in either format. This counts the same ends in
--- quarters of the format's own least float, 2 ^ -least, with the digits as a fraction.
-as_fraction : {lo hi edge : ℕ} (n place k least : ℕ)
-    → edge ≤ 1
-    → least ≤ 1074
-    → IsInside lo hi edge (scale (k + (1074 - least)) place) (n * unit)
-    → IsInside lo hi edge (10 ^ (place - 309) * 2 ^ k) (4 * (n * 10 ^ (309 - place) * 2 ^ least))
-as_fraction n place k least bit bound =
-    let gap = 1074 - least in
-    let twos : 2 ^ least * 2 ^ gap ≡ 2 ^ 1074 = rw (← pow-add 2 least gap, add-sub_of_le bound) in
-    rescaled _ _ (2 ^ gap * 10 ^ 309) (10 ^ (309 - place)) bit
-      (mul-pos (omega only) (ten_to_pos 309)) (ten_to_pos _)
-      (rw (pow-add 2 k gap)
-        (omega only (tens_eq (2 ^ k * 2 ^ gap) (place - 309) 309 place (309 - place) (omega only))))
-      (omega only (ap (λ power. n * 10 ^ (309 - place) * power) twos))
-
--- ---- The float
-
-abbrev significand_of : Format → (field fraction : ℕ) → ℕ
-significand_of f field fraction = cond (eqb field 0) fraction (hid f + fraction)
-
--- The hidden digit stands for the 1 that is taken off the field.
-fields_add_up : (f : Format) (field fraction : ℕ)
-    → (field - 1) * hid f + significand_of f field fraction ≡ field * hid f + fraction
-fields_add_up _ zero _ = refl
-fields_add_up _ (suc k) _ =
-    let back : suc k - 1 ≡ k = omega only in
-    let normal : eqb (suc k) 0 ≡ false = grind_qf only in rw (back, normal) (omega only)
-
-abbrev digits_of_fields : Format → (field fraction : ℕ) → ℕ × ℕ
-digits_of_fields f field fraction =
-    shortest (significand_of f field fraction) (eqb fraction 0 && ltb 1 field)
-      (field - 1 + (1074 - low f))
-
-digits_round_back : (f : Format) (field fraction : ℕ)
-    → field < ones f
-    → fraction < hid f
-    → let it = digits_of_fields f field fraction in
-      IsNearest f (it.0 * 10 ^ (309 - it.1)) (10 ^ (it.1 - 309)) (field * hid f + fraction)
-digits_round_back f field fraction finite short =
-    let m = significand_of f field fraction in
-    let it = digits_of_fields f field fraction in
-    let significand : IsSignificand f m (field - 1) = grind_qf only (short, (shape f).twice) in
-    let bits : scaled_bits f m (field - 1) ≡ field * hid f + fraction =
-      omega only (fields_add_up f field fraction, short, mul-le-mul_right (hid f) finite) in
-    rw bits at (
-      nearest_of_inside f _ _ (ten_to_pos _) _ m (field - 1) (grind_qf only) significand
-        (omega only (finite, (shape f).field, (shape f).range))
-        (as_fraction it.0 it.1 (field - 1) (low f) (omega only) (shape f).least.1
-          (shortest_is_inside m _ _)))
-
-pub reads_back : (f : Format) (bits : ℕ)
-    → bits < 2 * top f
-    → bits % top f / hid f < ones f
-    → float_of f (text f bits) ≡ some (of_bits f bits)
-unfolding text IsNearest IsSize
-reads_back f bits fits finite =
-    let size = bits % top f in
-    let field = size / hid f in
-    let fraction = bits % hid f in
-    let fields : field * hid f + fraction ≡ size =
-      rw (← mod-mod_of_dvd (hid f) bits (dvd-mul_right (hid f) (suc (ones f))))
-        (div-add-mod' size (hid f)) in
-    let it = digits_of_fields f field fraction in
-    let back =
-      rw fields at (digits_round_back f field fraction finite (mod-lt bits (omega only))) in
-    let is_finite : eqb field (ones f) ≡ false = grind_qf only finite in
-    elim (dec_le (top f) bits) [
-      | no unset ↦
-          let positive : bits < top f = lt_of_not-le unset in
-          let no_sign : ltb bits (top f) ≡ true = grind_qf only positive in
-          let same : size ≡ bits = mod-eq_of_lt positive in
-          rw (is_finite, no_sign)
-            (positive_value f it.0 it.1
-              ∙ cc only (back.0, unsigned f size back.1, ap (of_bits f) same))
-      | yes negative ↦
-          let sign : ltb bits (top f) ≡ false = grind_qf only negative in
-          let once : bits - top f < top f = omega only (negative, fits) in
-          let same : top f + size ≡ bits =
-            omega only (negative, mod-eq-sub-mod negative, mod-eq_of_lt once) in
-          rw (is_finite, sign)
-            (negative_value f it.0 it.1
-              ∙ cc only (back.0, signed f size back.1, ap (of_bits f) same))
-    ]
+pub str-print_float-rounded-spell-loop-group-preserved :
+    needs.str-print_float-rounded-spell-loop-group-preserved-goal
+str-print_float-rounded-spell-loop-group-preserved it =
+    let now = it.loop-group in
+    let next = it.if-count-eq0 in
+    let rest = now.number.value * 10 ^ now.count + now.group in
+    let grouped : IsGrouped rest next.number.value next.group next.count = elim next.branch [
+      | inl way ↦
+          let divided = way.divide-group.ensures in
+          rw (way.number-is, way.group-is, way.count-is)
+            (regrouped _ _ _ _ _ way.if-count-eq0.is now.invariant.2 divided.value divided.rest)
+      | inr way ↦
+          rw (way.number-is, way.group-is, way.count-is) (refl, now.invariant.2, omega only way.if-count-eq0.is)
+    ] in
+    let (all, small, _) = rw (tenfold next.count grouped.2) at grouped in
+    let front : next.number.value * 10 ^ (next.count - 1) + next.group / 10 ≡ rest / 10 = omega only all in
+    let last : rest % 10 ≡ next.group % 10 = omega only all in
+    let large : 10 ≤ rest = elim it.not-then-group-lt10.branch [
+      | inl way ↦ omega only (all, way.if-group-lt10.is)
+      | inr way ↦
+          let more : 0 < next.number.value = grind_qf only (way.is_zero.ensures.value, way.if-is_zero.is) in
+          omega only (all, mul-pos more (ten_to_pos (next.count - 1)))
+    ] in
+    let long : ltb rest 10 ≡ false = grind_qf only large in
+    let end : suc (now.end - 1) ≡ now.end = omega only now.invariant.0 in
+    let fits : rest / 10 < 10 ^ (now.end - 1) = omega only (now.invariant.3, tenfold now.end now.invariant.0) in
+    let room : 0 < now.end - 1 = elim (eq-zero-or-pos (now.end - 1)) [
+      | inl none ↦ absurd (omega only (large, rw none at fits))
+      | inr more ↦ more
+    ] in
+    rw (it.end.is, it.group.is, it.count.is, front)
+      (room, omega only now.invariant.1, omega only small, fits,
+        rw (written now.buffer _ (48 + next.group % 10) it.element-buffer.is, end)
+          (sym (append_assoc (of_natural (rest / 10)) [ digit (next.group % 10) ] (drop now.end now.buffer))
+            ∙ rw (last_digit rest, long, last) at now.invariant.4))

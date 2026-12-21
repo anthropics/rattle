@@ -1,51 +1,50 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What `cat` claims of its system calls.
+//! Copies its input to its output. The input may never end.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-pub from Rattle.std.specs.System.Io use Own, all_calls
-from Rattle.std.specs.System.Io use Exchange, bytes_in, bytes_out, is_transfer
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Options use all
-from native.List use length
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
+#![never_panics]
 
-abbrev pub is_copying : Exchange → Bool
-is_copying call = is_transfer "read" 0 call || is_transfer "write" 1 call
+use std::io::{self, Errno};
 
--- It has written all that it has read but `waiting`, and has done nothing else.
-abbrev pub Lags : List Exchange → (waiting : List ℕ) → Type 0
-Lags calls waiting =
-    (all is_copying calls ≡ true) × (bytes_out 1 calls ++ waiting ≡ bytes_in 0 calls)
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
 
--- The output is a prefix of the input, and at most one buffer behind.
-abbrev pub Copying : List Exchange → Type 0
-Copying calls = (waiting : List ℕ) × Lags calls waiting × (length waiting ≤ 4096)
+/// A write may take only some of the bytes.
+fn write_all(mut bytes: &[u8]) -> Result<(), Errno>
+    requires io { specs.Behind io.old bytes.now × (length bytes.now ≤ 4096) }
+    always io { specs.Own specs.Copying io.log }
+    ensures io { elim result [ Ok _ ↦ specs.Behind io.new [] | Err _ ↦ specs.HasFailed io.new ] }
+{
+    while bytes.len() > 0 {
+        let written = io::write(OUTPUT, bytes)?;
+        bytes = bytes.split_at(written).1;
+    }
+    Ok(())
+}
 
-abbrev pub has_succeeded : Exchange → Bool
-has_succeeded call = elim call.result [ pos _ ↦ true | negsuc _ ↦ false ]
+fn copy() -> Result<(), Errno>
+    requires io { specs.Behind io.old [] }
+    always io { specs.Own specs.Copying io.log }
+    ensures io { elim result [ Ok _ ↦ specs.IsDone io.new | Err _ ↦ specs.HasFailed io.new ] }
+{
+    let mut buffer = [0; 4096];
+    loop {
+        let count = io::read(INPUT, &mut buffer)?;
+        if count == 0 {
+            return Ok(());
+        }
+        write_all(buffer.split_at(count).0)?;
+    }
+}
 
--- No call has failed either. After a failure, a read can give 0 before the input's end.
-abbrev pub Behind : List Exchange → (waiting : List ℕ) → Type 0
-Behind calls waiting = Lags calls waiting × (all has_succeeded calls ≡ true)
-
-abbrev pub EndsWith : List Exchange → (Exchange → Type 0) → Type 0
-EndsWith calls Holds =
-    (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls) × Holds last
-
-abbrev pub HasFailed : List Exchange → Type 0
-HasFailed calls =
-    EndsWith calls λ last. (is_copying last ≡ true) × (error : ℕ) × (last.result ≡ negsuc error)
-
--- The input has ended, and the output is all of it.
-abbrev pub IsDone : List Exchange → Type 0
-IsDone calls =
-    EndsWith calls (λ last. (is_transfer "read" 0 last ≡ true) × (last.result ≡ pos 0))
-    × Behind calls []
-
-abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
-Exits status calls = ((status ≡ 0) × IsDone calls) ⊎ ((status ≡ 1) × HasFailed calls)
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Copying io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+{
+    match copy() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

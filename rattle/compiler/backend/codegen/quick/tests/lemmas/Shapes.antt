@@ -1,447 +1,370 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A search that finds a small program's `IsShaped` by evaluation.
+-- Rules for code that has no frame: each move of the program against the instructions for it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat_ir.specs.Program use
-    AreBetween, IsOperand, IsShaped, Program, find_target, gives_value, has_right_sides,
-    has_true_class, is_jump_to, is_label, is_loop, is_loop_end, is_silent, is_valid, key_of,
-    kind_at, nothing, object_size, op_at, target, third
-from Rattle.flat_ir.types use Kind, Op, Room
-from Rattle.flat_tests.specs.Samples use aborting, promoted, storing_forever, subtracting, swapped
-from RattleLanguage.Options use is_some, ◌>>=◌
-from RattleLanguage.Proofs.Options use index_in_bounds
-from native.Decide use dec_le, dec_lt, ℕ_discrete
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, false, false≢true, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Is
+from Rattle.assembler.specs.Follows use Shows as ShowsCore
+from Rattle.assembler.specs.Loaded use HasText, IsUserAddress, Linked
+from Rattle.assembler.specs.Machine use
+    CanExecute, Core, access_of, destination, effective, execute, register_number, set_flags,
+    unknown_flags, xmm_number
+from Rattle.assembler_theory.specs.Lemmas.Encodes use number-lt, xmm_number-lt
+from Rattle.assembler_theory.specs.Lemmas.Words use stored-eq
+from Rattle.flat_ir.specs.Meaning use
+    Move, State, goes, halts, meaning, move, perform, returns, writes
+from Rattle.flat_ir.specs.Operators use x86_floats
+from Rattle.flat_ir.specs.Program use Placement, Program, names_of
+from Rattle.flat_tests.specs.Lemmas.Placements use hiding_all
+from Rattle.o3_interface.specs.Boundary use IsAtEntry, entry_words
+from Rattle.o3_interface.specs.Compiled use X86, host_of, scene_of
+from Rattle.o3_interface.specs.Emitted use
+    Emitted, HoldsNext, Performs, Runs, arrives, assumes, executes
+from Rattle.o3_interface.specs.Frame use CpuOf, Frame, Scene, Shows, core, frame_at, space
+from Rattle.o3_interface.specs.Held use Held, memory_of
+from Rattle.o3_refinement_tests.specs.Lemmas.Running use
+    From, cpu_with, image_has_bytes, may_read_return, placed, run, shows_itself
+from Rattle.o3_refinement_tests.specs.Lemmas.Words use allowed_at
+from Rattle.parts.specs.Lemmas.Rows use encodes
+from Rattle.parts.specs.Spells use bytes_of
+from Rattle.wide_run.specs.Run use Bytes, Junk, perm_of, store
+from Rattle.x64.specs.Exec use exec
+from Rattle.x64.types use Inst, Rel
+from Rattle.x64_performs.specs.Lemmas.Performs use view
+from Rattle.x64_refinement.specs.Convention use callee_saved
+from Rattle.x64_refinement.specs.Instructions use
+    Address, Bits64, Instruction, R8, R9, Rax, Rcx, Rdi, Rdx, Register, Ret, Rsi, Rsp, Store, Xmm,
+    Xmm0
+from Rattle.x86_processor.specs.Lemmas.Attempt use permissions
+use Rattle.x86_processor.specs.Lemmas.Execute
+from Rattle.x86_processor.specs.Lemmas.Execute use HasInst, core_of, runs_baseline, shows_its_core
+use Rattle.x86_processor.specs.Lemmas.Rows
+from RattleFunction.Processor use plain
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Memory use allowed, can_write, store_bytes
+from RattleLemmas.Processor use at
+from RattleLemmas.Widths use FitsSigned, w8
+from RattleLemmas.Words use displace
+from package.X86.Init use if◌then◌else◌
+from native.Bool use ltb
+from native.List use length
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none
+from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## Searching for proofs
+abbrev pub frameless : Placement
+frameless = hiding_all 0 false
 
-mod _ {A : Type 0} where
-  abbrev decided : Dec A → Option A
-  decided (yes it) = some it
-  decided (no _) = none
+abbrev pub short_jump : (distance : ℤ) → Inst
+short_jump distance = Inst.Jmp (Rel.Short distance)
 
-  abbrev refuted : Dec A → Option (¬ A)
-  refuted (yes _) = none
-  refuted (no never) = some never
+pub record JumpsTo (linked : Linked) (from target : ℕ) : Type 0 where
+  pub distance : ℤ
+  pub is_near : FitsSigned w8 distance
+  pub has_text : HasText linked.text from (bytes_of (short_jump distance))
+  pub lands : displace (from + length (bytes_of (short_jump distance))) distance ≡ target
+  pub is_low : IsUserAddress target
 
-  abbrev which : (option : Option A) → Option ((it : A) × (option ≡ some it))
-  which none = none
-  which (some it) = some (it, refl)
+low_half : (is_wide : Bool) (whole low high : ℕ)
+    → whole % 2 ^ (if is_wide then 512 else 256)
+      ≡ (low + 2 ^ 128 * high) % 2 ^ (if is_wide then 512 else 256)
+    → whole % 2 ^ 128 % 2 ^ 64 ≡ low % 2 ^ 64
+low_half true _ _ _ same = omega
+low_half false _ _ _ same = omega
 
-  abbrev if_some : {P : A → Type 0} (option : Option A)
-      → ((it : A) → Option (P it))
-      → Option ((it : A) → option ≡ some it → P it)
-  if_some none _ = some λ it never. absurd (none-ne-some it never)
-  if_some {P} (some own) each =
-      each own >>= λ holds. some λ it same. subst P (some-injective own it same) holds
+low_bytes : (is_wide : Bool) (whole low high : ℕ)
+    → whole % 2 ^ (if is_wide then 512 else 256)
+      ≡ (low + 2 ^ 128 * high) % 2 ^ (if is_wide then 512 else 256)
+    → (whole % 2 ^ 128 + 2 ^ 128 * (whole / 2 ^ 128)) % 256 ^ 32 ≡ (low + 2 ^ 128 * high) % 256 ^ 32
+low_bytes true _ _ _ same = omega
+low_bytes false _ _ _ same = omega
 
-  found : (option : Option A) → is_some option ≡ true → A
-  found (some it) _ = it
-  found none never = absurd (false≢true never)
+mod _ {linked : Linked} (x86 : X86 linked) (program : Program) (entry : ℕ) where
+  abbrev pub scene : Scene
+  scene = scene_of (host_of x86) (names_of program) x86_floats entry 0 (meaning program frameless)
 
-mod _ {A B : Type 0} where
-  abbrev assuming : Dec A → Option B → Option (A → B)
-  assuming (yes _) then = then >>= λ it. some λ _. it
-  assuming (no never) _ = some λ it. absurd (never it)
+  mod _ (readable writable : ℕ → Bool) (Goal : ℕ → CpuOf scene → Type 0) where
+    from_core : {count address : ℕ} {it : Core} (cpu : CpuOf scene)
+        → ShowsCore scene.host.chip cpu.registers address it
+        → cpu.bytes ≡ it.bytes
+        → From scene readable writable Goal count address it
+        → Runs scene readable writable Goal count cpu
+    from_core {count} cpu shows has_bytes rest =
+        subst⁻¹
+          (λ bytes. Runs scene readable writable Goal count (cpu_with scene cpu.registers bytes))
+          has_bytes (rest.reaches cpu.registers shows)
 
-  abbrev both : Option A → Option B → Option (A × B)
-  both first second = first >>= λ a. second >>= λ b. some (a, b)
+    -- The assembler has no short jump, so this goes by the processor's own rule.
+    run_short_jump : {count from target : ℕ} {it : Core}
+        → JumpsTo linked from target
+        → From scene readable writable Goal (suc count) target (set_flags unknown_flags it)
+        → From scene readable writable Goal count from it
+    unfolding exec
+    run_short_jump {from} {target} {it} jump rest = record {
+      reaches = λ registers shows. assumes λ sane _.
+          let cpu = cpu_with scene registers it.bytes in
+          let jumping = short_jump jump.distance in
+          let code : HasInst x86.machine x86.setting.image from jumping
+              (from + length (bytes_of jumping)) =
+            record {
+              bytes = bytes_of jumping;
+              in_image = λ i inside.
+                  let found = x86.is_linked.has_code _ _ (jump.has_text.byte i inside) in
+                  (found.0, found.1, image_has_bytes scene it.bytes sane _ _ found.0);
+              ends = (refl, jump.has_text.in_user_space);
+              encodes =
+                  ((encodes jumping jump.is_near tt).0, record { fit = jump.is_near; real = tt });
+              can_run = runs_baseline x86.machine jumping refl refl;
+              is_simple = refl;
+            } in
+          let is_low : ltb target (2 ^ 47) ≡ true = grind_qf only jump.is_low in
+          let rights = permissions x86.setting.image (plain readable writable) in
+          let (may_run, steps) =
+            Execute.executes {after = at target (record (core_of cpu) { perm = rights })}
+              (plain readable writable) code
+              (subst (λ here. Rows.Shows x86.machine view (core_of cpu) here cpu) shows.is_at
+                (shows_its_core x86.machine cpu))
+              tt (rw (jump.lands, is_low)) in
+          executes may_run λ later went.
+            let now = steps later went in
+            from_core later
+              (record {
+                is_at = now.rip;
+                register =
+                    fun_ext (λ r. now.gpr (register_number r) (number-lt r)) ∙ shows.register;
+                xmm =
+                    fun_ext (λ x.
+                      low_half x86.machine.config.xcr0.zmmHi256 _ _ _
+                        (now.vec (xmm_number x) (omega only (xmm_number-lt x))).0)
+                    ∙ shows.xmm;
+                wide =
+                    low_bytes x86.machine.config.xcr0.zmmHi256 _ _ _ (now.vec 15 omega).0
+                    ∙ shows.wide;
+                flags = x86.follows.has_unknown_flags later.registers;
+              })
+              (fun_ext now.bytes) rest;
+    }
 
-  abbrev either : Option A → Option B → Option (A ⊎ B)
-  either (some it) _ = some (inl it)
-  either none second = second >>= λ it. some (inr it)
+  mod _ (start : CpuOf scene) where
+    abbrev pub first : Core
+    first = core scene start
 
-abbrev is_set : (test : Bool) → Dec (test ≡ true)
-is_set true = yes refl
-is_set false = no false≢true
+    abbrev pub frame : Frame scene
+    frame = frame_at scene start (first.register Rsp)
 
-abbrev passes : (test : Bool) → Option (test ≡ true)
-passes test = decided (is_set test)
+    abbrev pub moves : State → Move
+    moves now = move program frameless now (space frame).symbol
 
-abbrev below : (low high : ℕ) → Option (low < high)
-below low high = decided (dec_lt low high)
+    pub record IsIntact (it : Core) : Type 0 where
+      pub stack : it.register Rsp ≡ first.register Rsp
+      pub saved : map it.register callee_saved ≡ map first.register callee_saved
+      pub bytes : it.bytes ≡ first.bytes
 
-abbrev equal : (left right : ℕ) → Option (left ≡ right)
-equal left right = decided (ℕ_discrete left right)
+    -- A jump ends at a `Head`, where the proof starts again.
+    mod _ (Head : State → (address : ℕ) → Core → Type 0) where
+      -- The code at this address makes the move, after `rank` moves that take no instruction.
+      pub data Does : (rank : ℕ) → Move → (address : ℕ) → Core → Type 0 where
+        is_stuck : {rank address : ℕ} {it : Core} → Does rank halts address it
+        is_silent : {rank address : ℕ} {next : Junk → State} {it : Core} (junk : Junk)
+            → Does rank (moves (next junk)) address it
+            → Does (suc rank) (goes next) address it
+        computes : {rank from to : ℕ} {next : Junk → State} {it : Core} (i : Instruction)
+            → Is i (placed linked) from to
+            → CanExecute i to it × (access_of i it ≡ none)
+            → ((result : ℕ) → (execute i to result it).bytes ≡ it.bytes)
+            → ((result : ℕ)
+                → Does rank (moves (next λ _. 0)) (destination i to it) (execute i to result it))
+            → Does 0 (goes next) from it
+        stores :
+            {rank from to place bits : ℕ} {later : State} {it : Core} (address : Address)
+            (source : Register)
+            → Is (Store Bits64 address source) (placed linked) from to
+            → (place ≡ effective address it) × (bits ≡ it.register source)
+            → Does rank (moves later) to (execute (Store Bits64 address source) to 0 it)
+            → Does 0 (writes 8 place bits later) from it
+        jumps : {from target : ℕ} {next : Junk → State} {it : Core}
+            → JumpsTo linked from target
+            → Head (next λ _. 0) target (set_flags unknown_flags it)
+            → Does 0 (goes next) from it
+        leaves : {from to result second float third fourth fifth sixth seventh : ℕ} {it : Core}
+            → Is Ret (placed linked) from to
+            → IsIntact it
+            → (result ≡ it.register Rax) × (second ≡ it.register Rdx) × (float ≡ it.xmm Xmm0)
+            → (third ≡ it.register Rcx) × (fourth ≡ it.register Rsi) × (fifth ≡ it.register Rdi)
+              × (sixth ≡ it.register R8) × (seventh ≡ it.register R9)
+            → Does 0 (returns [ result, second, float, third, fourth, fifth, sixth, seventh ]) from
+                it
 
-mod _ {P : ℕ → Type 0} where
-  one_more : (count : ℕ) → ((i : ℕ) → i < count → P i) → P count → (i : ℕ) → i < suc count → P i
-  one_more count earlier last i inside = elim (dec_lt i count) [
-    | yes early ↦ earlier i early
-    | no late ↦ subst P (omega only (inside, late)) last
-  ]
+      record Holds (rank : ℕ) (now : State) (bytes : Bytes) (cpu : CpuOf scene) : Type 0 where
+        is_entered : IsAtEntry frame
+        address : ℕ
+        seen : Core
+        does : Does rank (moves now) address seen
+        shows : ShowsCore scene.host.chip cpu.registers address seen
+        has_bytes : cpu.bytes ≡ seen.bytes
+        agrees : Shows frame bytes cpu
 
-  abbrev every : (count : ℕ) → ((i : ℕ) → Option (P i)) → Option ((i : ℕ) → i < count → P i)
-  every zero _ = some λ _ never. absurd (omega only never)
-  every (suc count) each =
-      each count >>= λ last. every count each >>= λ earlier. some (one_more count earlier last)
+      mod _
+          (again : (now : State) (address : ℕ) (it : Core)
+            → Head now address it
+            → (rank : ℕ) × Does rank (moves now) address it)
+          (is_entered : IsAtEntry frame) (held : Held) (bytes : Bytes) where
+        abbrev Agrees : Bytes → Core → Type 0
+        Agrees shown it = Shows frame shown (record start { bytes = it.bytes })
 
-  abbrev any_below : (count : ℕ) → ((i : ℕ) → Option (P i)) → Option ((i : ℕ) × P i)
-  any_below zero _ = none
-  any_below (suc count) each = elim (each count) [
-    | some it ↦ some (count, it)
-    | none ↦ any_below count each
-  ]
+        after_instruction :
+            {rank count address : ℕ} {readable writable : ℕ → Bool} {shown : Bytes} {it : Core}
+            (next : Junk → State)
+            → (later : ℕ) × Does later (moves (next λ _. 0)) address it
+            → Agrees shown it
+            → From scene readable writable
+                (HoldsNext frame (meaning program frameless) Holds rank next shown)
+                (suc count)
+                address it
+        after_instruction _ (later, does) agrees = record {
+          reaches = λ _ shows. arrives (λ _. 0, later, inl (omega only),
+              record {
+                is_entered = is_entered;
+                address = _;
+                seen = _;
+                does = does;
+                shows = shows;
+                has_bytes = refl;
+                agrees = agrees;
+              });
+        }
 
--- ## Operations
+        agrees_after_store : (place bits : ℕ) (address : Address) (source : Register) (it : Core)
+            → (place ≡ effective address it) × (bits ≡ it.register source)
+            → Agrees bytes it
+            → Agrees (store_bytes bytes 8 place bits) (execute (Store Bits64 address source) 0 0 it)
+        unfolding store_bytes
+        agrees_after_store _ _ address source it (same_place, same_word) agrees byte outside =
+            sym (
+              ap (λ (memory : Bytes). memory byte)
+                (stored-eq 8 (effective address it) (it.register source) _ it.bytes refl))
+            ∙ rw (same_place, same_word, agrees byte outside)
 
-same_kind : Discrete Kind
-same_kind = hlevel
+        performs : {rank address : ℕ} {action : Move} {it : Core} (cpu : CpuOf scene)
+            → Does rank action address it
+            → ShowsCore scene.host.chip cpu.registers address it
+            → cpu.bytes ≡ it.bytes
+            → Agrees bytes it
+            → Performs frame
+                (meaning program frameless)
+                Holds rank held bytes cpu
+                (perform action (memory_of (space frame) held bytes))
+        unfolding store
+        performs _ is_stuck _ _ _ = tt
+        performs _ (is_silent {rank} junk does) shows has_bytes agrees = λ _ _ _ _. arrives (junk,
+            rank, inr (omega only),
+            record {
+              is_entered = is_entered;
+              address = _;
+              seen = _;
+              does = does;
+              shows = shows;
+              has_bytes = has_bytes;
+              agrees = rw has_bytes agrees;
+            })
+        performs cpu (computes {next} i code can keeps rest) shows has_bytes agrees =
+            λ readable writable _ _. from_core readable writable _ cpu shows has_bytes (
+              run scene readable writable _ i code (λ _. (can.0, rw can.1 tt))
+                λ result _. after_instruction next (_, rest result) (rw (keeps result) agrees))
+        performs cpu (stores {place} {bits} {later} {it} address source code same does) shows
+              has_bytes agrees =
+            let permission = perm_of (memory_of (space frame) held bytes) in
+            by_test (allowed can_write permission 8 place)
+              (λ may. rw may λ readable writable within _.
+                let is_writable : (byte : ℕ)
+                    → place ≤ byte
+                    → byte < place + 8
+                    → writable byte ≡ true =
+                  λ byte above below.
+                    (within byte).1
+                      (allowed_at can_write permission 8 place may byte above below) in
+                from_core readable writable _ cpu shows has_bytes (
+                  run scene readable writable _ (Store Bits64 address source) code
+                    (λ sane. (tt,
+                      rw (← same.0) (record {
+                        each = is_writable;
+                        is_low = omega only (
+                            sane.1 place
+                              (grind_qf only (is_writable place (omega only) (omega only))));
+                      })))
+                    λ _ _.
+                      after_instruction (λ _. later) (_, does)
+                        (agrees_after_store place bits address source it same agrees)))
+              λ refused. rw refused tt
+        performs cpu (jumps {next} jump head) shows has_bytes agrees = λ readable writable _ _.
+            from_core readable writable _ cpu shows has_bytes (
+              run_short_jump readable writable _ jump
+                (after_instruction next (again _ _ _ head) agrees))
+        performs cpu (leaves {it} code intact words more) shows has_bytes agrees =
+            λ readable writable grants. from_core readable writable _ cpu shows has_bytes (
+              run scene readable writable _ Ret code
+                (λ sane.
+                  rw (intact.stack, intact.bytes) (is_entered.is_called.can_return,
+                      may_read_return frame readable writable _ is_entered refl grants sane.0))
+                λ _ _. record {
+                  reaches = λ _ now.
+                      let has = λ (r : Register). ap (λ (all : Register → ℕ). all r) now.register in
+                      arrives (record {
+                        shows = agrees;
+                        is_back = record {
+                          is_at = now.is_at ∙ rw (intact.stack, intact.bytes);
+                          has_popped = has Rsp ∙ ap (◌+ 8) intact.stack;
+                          keeps_registers =
+                              ap (λ (all : Register → ℕ). map all callee_saved) now.register
+                              ∙ intact.saved;
+                        };
+                        has_results = rw (words.0, words.1, words.2, more.0, more.1, more.2, more.3,
+                            more.4, has Rax, has Rdx, has Rcx, has Rsi, has Rdi, has R8, has R9,
+                            ap (λ (all : Xmm → ℕ). all Xmm0) now.xmm);
+                      });
+                })
 
-abbrev is_nothing : Kind → Bool
-is_nothing Kind.Nothing = true
-is_nothing _ = false
-
-past_the_end : {A : Type 0} (list : List A) (default : A) (index : ℕ)
-    → length list ≤ index
-    → get_or list index default ≡ default
-past_the_end [] _ _ _ = refl
-past_the_end (_ ∷ _) _ zero never = absurd (omega only never)
-past_the_end (_ ∷ rest) default (suc index) late = past_the_end rest default index (omega only late)
-
--- Only an operation's own label passes.
-record IsByLabel (test : (label : ℕ) → Op → Bool) : Type 0 where
-  own : (label : ℕ) (op : Op) → test label op ≡ true → label ≡ op.c
-  not_nothing : (label : ℕ) → test label nothing ≡ false
-
-abbrev binds : (label : ℕ) → Op → Bool
-binds label op = is_label label op || is_loop label op
-
-loops : IsByLabel is_loop
-loops = record { own = λ _ _ passed. grind_qf only passed; not_nothing = λ _. refl }
-
-loop_ends : IsByLabel is_loop_end
-loop_ends = record { own = λ _ _ passed. grind_qf only passed; not_nothing = λ _. refl }
-
-labels : IsByLabel is_label
-labels = record { own = λ _ _ passed. grind_qf only passed; not_nothing = λ _. refl }
-
-jumps : IsByLabel is_jump_to
-jumps = record { own = λ _ _ passed. grind_qf only passed; not_nothing = λ _. refl }
-
-binders : IsByLabel binds
-binders = record { own = λ _ _ passed. grind_qf only passed; not_nothing = λ _. refl }
-
-in_either : (first second : Bool) → (first ≡ true) ⊎ (second ≡ true) → first || second ≡ true
-in_either _ _ one = grind_qf only one
-
-mod _ (program : Program) where
-  abbrev count : ℕ
-  count = length program.ops
-
-  beyond : (P : ℕ → Op → Type 0)
-      → ((position : ℕ) → P position nothing)
-      → ((position : ℕ) → position < count → P position (op_at program position))
-      → (position : ℕ) → P position (op_at program position)
-  beyond P outside inside position = elim (dec_lt position count) [
-    | yes early ↦ inside position early
-    | no late ↦
-        subst⁻¹ (P position) (past_the_end program.ops nothing position (omega only late))
-          (outside position)
-  ]
-
-  abbrev everywhere : (P : ℕ → Op → Type 0)
-      → ((position : ℕ) → P position nothing)
-      → ((position : ℕ) (op : Op) → Option (P position op))
-      → Option ((position : ℕ) → P position (op_at program position))
-  everywhere P outside each =
-      every count (λ position. each position (op_at program position)) >>= λ inside.
-      some (beyond P outside inside)
-
-  abbrev of_kind : {P : ℕ → Type 0} (kind : Kind)
-      → is_nothing kind ≡ false
-      → ((position : ℕ) → Option (P position))
-      → Option ((position : ℕ) → kind_at program position ≡ kind → P position)
-  of_kind {P} kind differs each =
-      everywhere (λ position op. op.kind ≡ kind → P position)
-        (λ _ same. absurd (false≢true (sym differs ∙ ap is_nothing (sym same))))
-        λ position op. assuming (same_kind op.kind kind) (each position)
-
-  mod _ {test : ℕ → Op → Bool} (by_label : IsByLabel test) where
-    abbrev with_label : {P : ℕ → Type 0} (label : ℕ)
-        → ((position : ℕ) → Option (P position))
-        → Option ((position : ℕ) → test label (op_at program position) ≡ true → P position)
-    with_label {P} label each =
-        everywhere (λ position op. test label op ≡ true → P position)
-          (λ _ passed. absurd (false≢true (sym (by_label.not_nothing label) ∙ passed)))
-          λ position op. assuming (is_set (test label op)) (each position)
-
-    any_label : (P : ℕ → ℕ → Type 0)
-        → ((position : ℕ)
-            → let op = op_at program position in test op.c op ≡ true → P op.c position)
-        → (label position : ℕ) → test label (op_at program position) ≡ true
-        → P label position
-    any_label P each label position passed =
-        let op = op_at program position in
-        let same = by_label.own label op passed in
-        subst⁻¹ (λ it. P it position) same
-          (each position (subst (λ it. test it op ≡ true) same passed))
-
-    abbrev labeled : {P : ℕ → ℕ → Type 0}
-        → ((label position : ℕ) → Option (P label position))
-        → Option
-            ((label position : ℕ) → test label (op_at program position) ≡ true → P label position)
-    labeled {P} each =
-        everywhere (λ position op. test op.c op ≡ true → P op.c position)
-          (λ _ passed. absurd (false≢true (sym (by_label.not_nothing 0) ∙ passed)))
-          (λ position op. assuming (is_set (test op.c op)) (each op.c position))
-        >>= λ all. some (any_label P all)
-
-  abbrev each_room : {P : ℕ → Room → Type 0}
-      → ((object : ℕ) (room : Room) → Option (P object room))
-      → Option (
-          (object : ℕ) (room : Room) → get_elem? program.objects object ≡ some room → P object room)
-  each_room each =
-      every (length program.objects)
-        (λ object. if_some (get_elem? program.objects object) (each object))
-      >>= λ all. some λ object room is_there.
-        all object (index_in_bounds program.objects object room is_there) room is_there
-
-  abbrev has_kind : (position : ℕ) (kind : Kind) → Option (kind_at program position ≡ kind)
-  has_kind position kind = decided (same_kind (kind_at program position) kind)
-
-  abbrev operand : (position index : ℕ) → Option (IsOperand program position index)
-  operand position index = both (below index position) (
-      either (passes (gives_value (kind_at program index)))
-        (either (has_kind index Kind.Constant) (has_kind index Kind.Frame)))
-
-  abbrev between : (kind : Kind) (from to : ℕ) → Option (AreBetween program kind from to)
-  between kind from to =
-      every to (λ it.
-        assuming (dec_lt from it)
-          (either (passes (is_silent (op_at program it))) (has_kind it kind)))
-      >>= λ all. some λ it above inside. all it inside above
-
-  abbrev meets_constant : (position : ℕ)
-      → Option (
-          (op_at program position).width ≡ 1
-          → kind_at program (op_at program position).b ≡ Kind.Constant)
-  meets_constant position =
-      assuming (ℕ_discrete (op_at program position).width 1)
-        (has_kind (op_at program position).b Kind.Constant)
-
-  mod _
-      (starts : get_elem? program.ops 0
-        ≡ some (record nothing { kind = Kind.Constant; class = 0 })) where
-    any_is_operand : (position : ℕ) → 0 < position → IsOperand program position 0
-    any_is_operand _ inside = (inside, inr (inl (first_kind program.ops starts)))
-      where
-        first_kind : (ops : List Op)
-            → get_elem? ops 0 ≡ some (record nothing { kind = Kind.Constant; class = 0 })
-            → (get_or ops 0 nothing).kind ≡ Kind.Constant
-        first_kind [] never = absurd (none-ne-some _ never)
-        first_kind (first ∷ _) same = ap (λ (op : Op). op.kind) (some-injective first _ same)
-
-    -- It asks more of keys than it has to: all outgoing words have different ones.
-    abbrev shape : Option (IsShaped program)
-    shape =
-        both (below count (2 ^ 31))
-          (both (below (length program.objects) (2 ^ 31)) (below program.stack_parameters (2 ^ 28)))
-        >>= λ is_small.
-            everywhere
-              (λ position op.
-                0 < position
-                → IsOperand program position op.a
-                  × IsOperand program position op.b
-                  × IsOperand program position (third op))
-              (λ position inside. let any = any_is_operand position inside in (any, any, any))
-              (λ position op. assuming (dec_lt 0 position) (
-                operand position op.a >>= λ a.
-                operand position op.b >>= λ b. operand position (third op) >>= λ c. some (a, b, c)))
-            >>= λ operands.
-                everywhere (λ _ op. is_valid op ≡ true) (λ _. refl) (λ _ op. passes (is_valid op))
-                >>= λ are_valid.
-                    everywhere (λ _ op. has_true_class program op ≡ true) (λ _. refl)
-                      (λ _ op. passes (has_true_class program op))
-                    >>= λ classes_are_true.
-                        everywhere (λ _ op. has_right_sides program op ≡ true) (λ _. refl)
-                          (λ _ op. passes (has_right_sides program op))
-                        >>= λ sides_are_right.
-                            of_kind Kind.Compare refl meets_constant >>= λ compares.
-                            of_kind Kind.Branch refl meets_constant >>= λ branches.
-                            of_kind Kind.Frame refl (λ position.
-                              let op = op_at program position in
-                              both (below op.c (length program.objects))
-                                (decided (dec_le op.d (object_size program.objects op.c))))
-                            >>= λ frames.
-                                of_kind Kind.Incoming refl (λ position. any_below position λ from.
-                                  both (below from position) (
-                                    both (between Kind.Incoming from position)
-                                      (either (equal from 0) (has_kind from Kind.Call))))
-                                >>= λ come_first.
-                                    of_kind Kind.Outgoing refl (λ position. any_below count λ to.
-                                      both (below position to) (
-                                        both (between Kind.Outgoing position to) (
-                                          either (has_kind to Kind.Call)
-                                            (has_kind to Kind.Return))))
-                                    >>= λ go_last.
-                                        of_kind Kind.Outgoing refl (λ first.
-                                          of_kind Kind.Outgoing refl λ second.
-                                            assuming (dec_lt first second) (
-                                              refuted (
-                                                ℕ_discrete (key_of (op_at program first))
-                                                  (key_of (op_at program second)))))
-                                        >>= λ keys_differ.
-                                            labeled jumps
-                                              (λ label from. which (target program from label))
-                                            >>= λ jumps_land.
-                                                labeled loops (λ outer start.
-                                                  with_label loop_ends outer λ end.
-                                                    labeled jumps λ label from.
-                                                      with_label labels label λ to.
-                                                        assuming (dec_lt start to) (
-                                                          assuming (dec_lt to end)
-                                                            (below start from)))
-                                                >>= λ one_way_in.
-                                                    labeled binders (λ label first.
-                                                      with_label binders label (equal first))
-                                                    >>= λ binds_once.
-                                                        labeled loops (λ label _.
-                                                          any_below count λ end.
-                                                            passes
-                                                            (is_loop_end label (op_at program end)))
-                                                        >>= λ loops_end.
-                                                            labeled loop_ends (λ label end.
-                                                            both
-                                                            (any_below count λ start.
-                                                            both
-                                                            (passes
-                                                            (is_loop label (op_at program start)))
-                                                            (below start end))
-                                                            (with_label loop_ends label
-                                                            λ other. equal other end))
-                                                            >>= λ ends_once.
-                                                            labeled loops (λ outer start.
-                                                            with_label loop_ends outer λ end.
-                                                            labeled loops λ inner inner_start.
-                                                            with_label loop_ends inner λ inner_end.
-                                                            assuming (dec_lt start inner_start) (
-                                                            either (below end inner_start)
-                                                            (below inner_end end)))
-                                                            >>= λ loops_nest.
-                                                            labeled loops (λ label start.
-                                                            with_label loop_ends label λ end.
-                                                            with_label jumps label λ from.
-                                                            both (below start from)
-                                                            (below from end))
-                                                            >>= λ stay_inside.
-                                                            labeled jumps (λ label from.
-                                                            with_label labels label (below from))
-                                                            >>= λ go_forward.
-                                                            each_room (λ object room.
-                                                            either (below room.outer object) (
-                                                            decided
-                                                            (dec_le (2 ^ 32 - 3) room.outer)))
-                                                            >>= λ scopes.
-                                                            each_room (λ _ room.
-                                                            both
-                                                            (both (below 0 room.align)
-                                                            (equal (64 % room.align) 0))
-                                                            (both
-                                                            (decided (dec_le room.size (2 ^ 25)))
-                                                            (assuming
-                                                            (ℕ_discrete room.outer (2 ^ 32 - 2))
-                                                            (both (decided (dec_le room.align 8))
-                                                            (equal (room.size % 8) 0)))))
-                                                            >>= λ aligned. some (record {
-                                                            is_small = (is_small.0, is_small.1.0,
-                                                            is_small.1.1);
-                                                            starts_with_any = starts;
-                                                            operands_come_first = operands;
-                                                            are_valid =
-                                                            λ position _. are_valid position;
-                                                            bytes_meet_constants = λ position.
-                                                            elim [
-                                                              | inl it ↦ compares position it
-                                                              | inr it ↦ branches position it
-                                                            ];
-                                                            classes_are_true = classes_are_true;
-                                                            sides_are_right = sides_are_right;
-                                                            frames_exist = λ position is_it.
-                                                            (frames position is_it).0;
-                                                            frames_point_inside = λ position is_it.
-                                                            (frames position is_it).1;
-                                                            words_come_first = λ position is_it.
-                                                            let (from, it) =
-                                                            come_first position is_it in
-                                                            (from, it.0, it.1.0, it.1.1);
-                                                            words_go_last = λ position is_it.
-                                                            let (to, it) = go_last position is_it in
-                                                            (to, it.0, it.1.0, it.1.1);
-                                                            keys_differ =
-                                                            λ first second order are _.
-                                                            keys_differ first are.0 second are.1
-                                                            order;
-                                                            jumps_land = jumps_land;
-                                                            loops_have_one_way_in =
-                                                            λ outer start end label from to loop
-                                                            jumps_to is_label inside.
-                                                            one_way_in outer start loop.starts end
-                                                            loop.ends label from jumps_to to
-                                                            is_label inside.0 inside.1;
-                                                            binds_once =
-                                                            λ label first second one other.
-                                                            binds_once label first
-                                                            (in_either _ _ one) second
-                                                            (in_either _ _ other);
-                                                            loops_end = λ label start is_start.
-                                                            let (end, is_end) =
-                                                            loops_end label start is_start in
-                                                            (end,
-                                                            record {
-                                                            starts = is_start;
-                                                            ends = is_end;
-                                                            });
-                                                            ends_once = λ label end is_end.
-                                                            let ((start, it), alone) =
-                                                            ends_once label end is_end in
-                                                            (start,
-                                                            record { starts = it.0; ends = is_end },
-                                                            it.1, alone);
-                                                            loops_nest =
-                                                            λ outer inner start end inner_start
-                                                            inner_end loop other.
-                                                            loops_nest outer start loop.starts end
-                                                            loop.ends inner inner_start other.starts
-                                                            inner_end other.ends;
-                                                            jumps_stay_inside =
-                                                            λ label start end from loop.
-                                                            stay_inside label start loop.starts end
-                                                            loop.ends from;
-                                                            jumps_go_forward =
-                                                            λ label from to jumps_to.
-                                                            go_forward label from jumps_to to;
-                                                            scopes_come_first = scopes;
-                                                            are_aligned = λ object room is_there.
-                                                            let it = aligned object room is_there in
-                                                            (it.0.0, it.0.1, it.1.0, it.1.1);
-                                                            })
-
--- ## The samples
-
-pub subtracting_is_shaped : IsShaped subtracting
-unfolding dec_le dec_lt find_target same_kind ℕ_discrete
-subtracting_is_shaped = found (shape subtracting refl) refl
-
-pub storing_forever_is_shaped : IsShaped storing_forever
-unfolding dec_le dec_lt find_target same_kind ℕ_discrete
-storing_forever_is_shaped = found (shape storing_forever refl) refl
-
-pub promoted_is_shaped : IsShaped promoted
-unfolding dec_le dec_lt find_target same_kind ℕ_discrete
-promoted_is_shaped = found (shape promoted refl) refl
-
-pub swapped_is_shaped : IsShaped swapped
-unfolding dec_le dec_lt find_target same_kind ℕ_discrete
-swapped_is_shaped = found (shape swapped refl) refl
-
-pub aborting_is_shaped : IsShaped aborting
-unfolding dec_le dec_lt find_target same_kind ℕ_discrete
-aborting_is_shaped = found (shape aborting refl) refl
+      pub is_emitted :
+          ((now : State) (address : ℕ) (it : Core)
+            → Head now address it
+            → (rank : ℕ) × Does rank (moves now) address it)
+          → (rank : ℕ)
+          → Does rank
+              (moves
+                ((meaning program frameless).enter (first.register Rsp) (entry_words frame) λ _. 0))
+              entry first
+          → Emitted frame (meaning program frameless)
+      is_emitted again rank begins = record {
+        Holds = Holds;
+        shows = λ _ _ _ _ holds. holds.agrees;
+        opens = λ _ _ is_entered _. arrives (
+            inr
+              (record {
+                is_placed = record {
+                  is_aligned = λ never. absurd (omega only never);
+                  is_inside =
+                      omega only
+                        (is_entered.is_called.has_limit, is_entered.is_called.is_above_limit);
+                };
+                keeps_bytes = λ _ _. refl;
+              },
+                rank, λ _. 0,
+                record {
+                  is_entered = is_entered;
+                  address = entry;
+                  seen = first;
+                  does = begins;
+                  shows =
+                      subst (λ here. ShowsCore scene.host.chip start.registers here first)
+                        is_entered.is_at (shows_itself scene start);
+                  has_bytes = refl;
+                  agrees = λ _ _. refl;
+                }));
+        performs = λ _ held _ bytes cpu _ holds.
+            performs again holds.is_entered held bytes cpu holds.does holds.shows holds.has_bytes
+              (rw (← holds.has_bytes) holds.agrees);
+      }

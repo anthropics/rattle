@@ -1,261 +1,124 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Constructions.Sum — the disjoint sum of two algebras (paper Lemma 17)
-use collections.Part
-from collections.Part use Part, get, map, not_mem-none, ◌∈◌
+-- seplogic.Ra.Equiv — an algebra carried along an equivalence of types
+pub mod UEmb
+from collections.Equiv use apply_symm_apply, injective, symm, symm_apply_apply
+from collections.Part use Part, eq-some_iff, map, mem-map_iff, some, ◌∈◌
 from seplogic.Ra.Basic use IsCore, IsRa
 from seplogic.Ra.Pcs use
-    Idem, IsPcs, Pcs, le, le_of_eq, le_of_op, le_refl, mem-op_comm, mk', op_assoc_left, ≼_prop
-from std.Logic use inl, inr, ∥∥₁_elim, ∨₁_prop, ◌↔◌, ◌⊎◌
+    Idem, IsPcs, Pcs, le, le_of_eq, le_of_op, mem-op_comm, mk', op_assoc_left, ≼_prop
+from seplogic.Ra.Ura use IsUra, mem-one-op
+from std.Equiv use ◌≃◌
+from std.Logic use ∥∥₁_elim, ∨₁_prop, ◌↔◌
 use std.Logic.Or
-from std.Path use Path, PathP, ap, refl, subst, sym, ◌∙◌, ◌≡◌
-from std.Sum use inl-injective, inl-ne-inr, inr-injective, inr-ne-inl, ⊎_set
+from std.Path use Path, ap, fun_ext, subst, sym, ◌∙◌, ◌≡◌
 
--- ════════════════════════════════ Disjoint sum (the binary coproduct, Lemma 17) ════════════════════════════════
-mod _ {ℓ} {A B : Type ℓ} (◌·ᴬ◌ : A → A → Part {ℓ, ℓ} A) (◌·ᴮ◌ : B → B → Part {ℓ, ℓ} B) where
-  infixl 70 ◌·ᴬ◌ ◌·ᴮ◌
-  unfoldable pub op : A ⊎ B → A ⊎ B → Part {ℓ, ℓ} (A ⊎ B)
-  unfolding Part.none
-  op (inl a) (inl a') = map inl (a ·ᴬ a')
-  op (inl a) (inr b) = Part.none
-  op (inr b) (inl a) = Part.none
-  op (inr b) (inr b') = map inr (b ·ᴮ b')
+mod _ {ℓ} {X Y : Type ℓ} (◌·ʸ◌ : Y → Y → Part {ℓ, ℓ} Y) (e : X ≃ Y) where
+  infixl 70 ◌·ʸ◌
+  abbrev e⁻¹ : Y → X
+  e⁻¹ y = (symm e).0 y
 
-  infixl 70 ◌·⁺◌
-  abbrev ◌·⁺◌ : A ⊎ B → A ⊎ B → Part (A ⊎ B)
-  x ·⁺ y = op x y
+  pub of_equiv-op : X → X → Part {ℓ, ℓ} X
+  of_equiv-op x x' = map e⁻¹ (e.0 x ·ʸ e.0 x')
 
-  pub inl-op-inl : (a a' : A) → inl a ·⁺ inl a' ≡ map inl (a ·ᴬ a')
-  unfolding op
-  inl-op-inl a a' = refl
+  infixl 70 ◌·ˣ◌
+  abbrev ◌·ˣ◌ : X → X → Part X
+  x ·ˣ x' = of_equiv-op x x'
 
-  pub inr-op-inr : (b b' : B) → inr b ·⁺ inr b' ≡ map inr (b ·ᴮ b')
-  unfolding op
-  inr-op-inr b b' = refl
+  pub of_equiv-mem-op_iff : {x x' z : X} → (z ∈ x ·ˣ x') ↔ (e.0 z ∈ e.0 x ·ʸ e.0 x')
+  unfolding of_equiv-op
+  of_equiv-mem-op_iff {x} {x'} {z} =
+      (λ m.
+          subst (λ (y : Y). y ∈ e.0 x ·ʸ e.0 x')
+            (sym (apply_symm_apply e (t m).0) ∙ ap (λ (w : X). e.0 w) (t m).2) (t m).1,
+        λ h. (mem-map_iff e⁻¹ (e.0 x ·ʸ e.0 x')).1 (e.0 z, h, symm_apply_apply e z))
+    where
+      t : z ∈ x ·ˣ x' → (w : Y) × (w ∈ e.0 x ·ʸ e.0 x') × (e⁻¹ w ≡ z)
+      t m = (mem-map_iff e⁻¹ (e.0 x ·ʸ e.0 x')).0 m
 
-  pub inl-op-inr : (a : A) (b : B) → inl a ·⁺ inr b ≡ Part.none
-  unfolding op
-  inl-op-inr a b = refl
+  pub of_equiv-le_iff : {x x' : X} → le ◌·ˣ◌ x x' ↔ le ◌·ʸ◌ (e.0 x) (e.0 x')
+  unfolding of_equiv-op
+  of_equiv-le_iff {x} {x'} =
+      (λ h.
+          Or.elim ∨₁_prop h (λ p. le_of_eq ◌·ʸ◌ (ap (λ (w : X). e.0 w) p))
+            λ hc.
+              ∥∥₁_elim hc (≼_prop ◌·ʸ◌ (e.0 x) (e.0 x'))
+                λ t. le_of_op ◌·ʸ◌ (of_equiv-mem-op_iff.0 t.1),
+        λ h.
+          Or.elim ∨₁_prop h (λ p. le_of_eq ◌·ˣ◌ (injective e x x' p))
+            λ hc. ∥∥₁_elim hc (≼_prop ◌·ˣ◌ x x') λ t. le_of_op ◌·ˣ◌ (from t))
+    where
+      -- a frame c in Y for e x ≼ e x' is the frame e⁻¹ c in X (e (e⁻¹ c) = c)
+      from : (t : (c : Y) × (e.0 x' ∈ e.0 x ·ʸ c)) → x' ∈ x ·ˣ e⁻¹ t.0
+      from t =
+          (of_equiv-mem-op_iff {x = x} {x' = e⁻¹ t.0} {z = x'}).1
+            (subst (λ (y : Y). e.0 x' ∈ e.0 x ·ʸ y) (sym (apply_symm_apply e t.0)) t.1)
 
-  pub inr-op-inl : (a : A) (b : B) → inr b ·⁺ inl a ≡ Part.none
-  unfolding op
-  inr-op-inl a b = refl
+  mod _ (𝓟 : IsPcs Y ◌·ʸ◌) where
+    -- X is a set because Y is and e⁻¹ ∘ e is the identity: the square between e ∘ p and e ∘ q that Y's set-hood gives, taken back through e⁻¹,
+    -- is a square between (e⁻¹ ∘ e) ∘ p and (e⁻¹ ∘ e) ∘ q, transported along e⁻¹ ∘ e ≡ id
+    set_x : IsSet X
+    set_x x x' p q =
+        subst (λ (φ : X → X). Path (φ x ≡ φ x') (λ j. φ (p j)) λ j. φ (q j))
+          (fun_ext λ z. symm_apply_apply e z)
+          λ i j. e⁻¹ (𝓟.is_set (e.0 x) (e.0 x') (λ j. e.0 (p j)) (λ j. e.0 (q j)) i j)
 
-  pub inl-mem-inl-op-inl_iff :
-      {a a' c : A} → (◌∈◌ {α = A ⊎ B} (inl c) (inl a ·⁺ inl a')) ↔ (c ∈ a ·ᴬ a')
-  unfolding op
-  inl-mem-inl-op-inl_iff {a} {a'} {c} =
-      (λ m. subst (λ (z : A). z ∈ a ·ᴬ a') (inl-injective (get (a ·ᴬ a') m.0) c m.1) (m.0, refl),
-        λ h. (h.0, ap {B = A ⊎ B} inl h.1))
+    𝓟♭ : Pcs Y
+    𝓟♭ = record { op = ◌·ʸ◌; is_pcs = 𝓟 }
 
-  pub inr-mem-inr-op-inr_iff :
-      {b b' c : B} → (◌∈◌ {α = A ⊎ B} (inr c) (inr b ·⁺ inr b')) ↔ (c ∈ b ·ᴮ b')
-  unfolding op
-  inr-mem-inr-op-inr_iff {b} {b'} {c} =
-      (λ m. subst (λ (z : B). z ∈ b ·ᴮ b') (inr-injective (get (b ·ᴮ b') m.0) c m.1) (m.0, refl),
-        λ h. (h.0, ap {B = A ⊎ B} inr h.1))
-
-  pub Idem-inl : {a : A} → Idem ◌·⁺◌ (inl a) ↔ Idem ◌·ᴬ◌ a
-  unfolding op
-  Idem-inl = inl-mem-inl-op-inl_iff
-
-  pub Idem-inr : {b : B} → Idem ◌·⁺◌ (inr b) ↔ Idem ◌·ᴮ◌ b
-  unfolding op
-  Idem-inr = inr-mem-inr-op-inr_iff
-
-  pub inl-le-inl : {a a' : A} → le ◌·ᴬ◌ a a' → le ◌·⁺◌ (inl a) (inl a')
-  unfolding op
-  inl-le-inl {a} {a'} h =
-      Or.elim ∨₁_prop h (λ e. le_of_eq ◌·⁺◌ (ap {B = A ⊎ B} inl e))
-        λ hc. ∥∥₁_elim hc (≼_prop ◌·⁺◌ (inl a) (inl a')) λ t.
-          le_of_op ◌·⁺◌ {c = inl t.0} ((inl-mem-inl-op-inl_iff {a = a} {a' = t.0} {c = a'}).1 t.1)
-
-  pub inr-le-inr : {b b' : B} → le ◌·ᴮ◌ b b' → le ◌·⁺◌ (inr b) (inr b')
-  unfolding op
-  inr-le-inr {b} {b'} h =
-      Or.elim ∨₁_prop h (λ e. le_of_eq ◌·⁺◌ (ap {B = A ⊎ B} inr e))
-        λ hc. ∥∥₁_elim hc (≼_prop ◌·⁺◌ (inr b) (inr b')) λ t.
-          le_of_op ◌·⁺◌ {c = inr t.0} ((inr-mem-inr-op-inr_iff {b = b} {b' = t.0} {c = b'}).1 t.1)
-
-  mod _ (𝓟ᴬ : IsPcs A ◌·ᴬ◌) (𝓟ᴮ : IsPcs B ◌·ᴮ◌) where
-    set_s : IsSet (A ⊎ B)
-    set_s = ⊎_set 𝓟ᴬ.is_set 𝓟ᴮ.is_set
-
-    𝓟ᴬ♭' : Pcs A
-    𝓟ᴬ♭' = record { op = ◌·ᴬ◌; is_pcs = 𝓟ᴬ }
-
-    𝓟ᴮ♭' : Pcs B
-    𝓟ᴮ♭' = record { op = ◌·ᴮ◌; is_pcs = 𝓟ᴮ }
-
-    pub inst_pcs : IsPcs (A ⊎ B) ◌·⁺◌
-    unfolding op 𝓟ᴬ♭' 𝓟ᴮ♭'
-    inst_pcs = mk' ◌·⁺◌ set_s comm assoc
+    pub Pcs-of_equiv : IsPcs X ◌·ˣ◌
+    unfolding of_equiv-op 𝓟♭
+    Pcs-of_equiv = mk' ◌·ˣ◌ set_x comm assoc
       where
-        comm : (x y c : A ⊎ B) → c ∈ x ·⁺ y → c ∈ y ·⁺ x
-        comm (inl a) (inl a') c m = (w.0, ap {B = A ⊎ B} inl w.1 ∙ m.1)
+        comm : (a b c : X) → c ∈ a ·ˣ b → c ∈ b ·ˣ a
+        comm a b c m = of_equiv-mem-op_iff.1 ((mem-op_comm 𝓟♭).0 (of_equiv-mem-op_iff.0 m))
+
+        assoc :
+            (a b c ab d : X) → ab ∈ a ·ˣ b → d ∈ ab ·ˣ c → (bc : X) × (bc ∈ b ·ˣ c) × (d ∈ a ·ˣ bc)
+        assoc a b c ab d hab hd = (e⁻¹ s.0,
+            (of_equiv-mem-op_iff {x = b} {x' = c} {z = e⁻¹ s.0}).1
+              (subst (λ (y : Y). y ∈ e.0 b ·ʸ e.0 c) (sym (apply_symm_apply e s.0)) s.1),
+            (of_equiv-mem-op_iff {x = a} {x' = e⁻¹ s.0} {z = d}).1
+              (subst (λ (y : Y). e.0 d ∈ e.0 a ·ʸ y) (sym (apply_symm_apply e s.0)) s.2))
           where
-            w : get (a ·ᴬ a') m.0 ∈ a' ·ᴬ a
-            w = (mem-op_comm 𝓟ᴬ♭').0 (m.0, refl)
-        comm (inl a) (inr b) c m = absurd (not_mem-none c m)
-        comm (inr b) (inl a) c m = absurd (not_mem-none c m)
-        comm (inr b) (inr b') c m = (w.0, ap {B = A ⊎ B} inr w.1 ∙ m.1)
-          where
-            w : get (b ·ᴮ b') m.0 ∈ b' ·ᴮ b
-            w = (mem-op_comm 𝓟ᴮ♭').0 (m.0, refl)
+            s : (bc : Y) × (bc ∈ e.0 b ·ʸ e.0 c) × (e.0 d ∈ e.0 a ·ʸ bc)
+            s = op_assoc_left 𝓟♭ (of_equiv-mem-op_iff.0 hab) (of_equiv-mem-op_iff.0 hd)
 
-        assoc : (x y z xy d : A ⊎ B)
-            → xy ∈ x ·⁺ y
-            → d ∈ xy ·⁺ z
-            → (yz : A ⊎ B) × (yz ∈ y ·⁺ z) × (d ∈ x ·⁺ yz)
-        assoc (inl a) (inl a') z xy d hxy hd =
-            go_a z (subst (λ (w : A ⊎ B). d ∈ w ·⁺ z) (sym hxy.1) hd)
-          where
-            -- xy = inl c with c ∈ a ·ᴬ a'; then split on z
-            c : A
-            c = get (a ·ᴬ a') hxy.0
-
-            hc : c ∈ a ·ᴬ a'
-            hc = (hxy.0, refl)
-
-            go_a :
-                (z : A ⊎ B) → d ∈ inl c ·⁺ z → (yz : A ⊎ B) × (yz ∈ inl a' ·⁺ z) × (d ∈ inl a ·⁺ yz)
-            go_a (inl a'') hd' = (inl s.0, (s.1.0, ap {B = A ⊎ B} inl s.1.1), (s.2.0,
-                ap {B = A ⊎ B} inl s.2.1 ∙ hd'.1))
-              where
-                s : (ce : A) × (ce ∈ a' ·ᴬ a'') × (get (c ·ᴬ a'') hd'.0 ∈ a ·ᴬ ce)
-                s = op_assoc_left 𝓟ᴬ♭' hc (hd'.0, refl)
-            go_a (inr b'') hd' = absurd (not_mem-none d hd')
-        assoc (inl a) (inr b) z xy d hxy hd = absurd (not_mem-none xy hxy)
-        assoc (inr b) (inl a) z xy d hxy hd = absurd (not_mem-none xy hxy)
-        assoc (inr b) (inr b') z xy d hxy hd =
-            go_b z (subst (λ (w : A ⊎ B). d ∈ w ·⁺ z) (sym hxy.1) hd)
-          where
-            c : B
-            c = get (b ·ᴮ b') hxy.0
-
-            hc : c ∈ b ·ᴮ b'
-            hc = (hxy.0, refl)
-
-            go_b :
-                (z : A ⊎ B) → d ∈ inr c ·⁺ z → (yz : A ⊎ B) × (yz ∈ inr b' ·⁺ z) × (d ∈ inr b ·⁺ yz)
-            go_b (inr b'') hd' = (inr s.0, (s.1.0, ap {B = A ⊎ B} inr s.1.1), (s.2.0,
-                ap {B = A ⊎ B} inr s.2.1 ∙ hd'.1))
-              where
-                s : (ce : B) × (ce ∈ b' ·ᴮ b'') × (get (c ·ᴮ b'') hd'.0 ∈ b ·ᴮ ce)
-                s = op_assoc_left 𝓟ᴮ♭' hc (hd'.0, refl)
-            go_b (inl a'') hd' = absurd (not_mem-none d hd')
-
-    pub le-inl : {x : A ⊎ B} {a : A}
-        → le ◌·⁺◌ x (inl a)
-        → (a' : A) × (Path (A ⊎ B) x (inl a')) × le ◌·ᴬ◌ a' a
-    unfolding op
-    le-inl {x} {a} h =
-        Or.elim (tp x) h (λ e. (a, e, le_refl ◌·ᴬ◌ a)) λ hc. ∥∥₁_elim hc (tp x) λ t. frame x t.0 t.1
+  mod _ (𝓡 : IsRa Y ◌·ʸ◌) where
+    pub of_equiv : IsRa X ◌·ˣ◌
+    unfolding of_equiv-op
+    of_equiv = record { is_pcs = Pcs-of_equiv 𝓡.is_pcs; mi = mi' }
       where
-        tp : (x : A ⊎ B) → IsProp ((a' : A) × (Path (A ⊎ B) x (inl a')) × le ◌·ᴬ◌ a' a)
-        tp x s t = λ i. (e i, pth i, lle i)
+        mi' : (x i : X) → le ◌·ˣ◌ i x → Idem ◌·ˣ◌ i → (m : X) × IsCore ◌·ˣ◌ x m
+        mi' x i hle hid = (e⁻¹ c.0, (back_le c.0 x c.1.0, back-mem c.0 c.1.1, greatest))
           where
-            e : s.0 ≡ t.0
-            e = inl-injective s.0 t.0 (sym s.1 ∙ t.1)
+            c : (m : Y) × IsCore ◌·ʸ◌ (e.0 x) m
+            c = 𝓡.mi (e.0 x) (e.0 i) (of_equiv-le_iff.0 hle) (of_equiv-mem-op_iff.0 hid)
 
-            pth : PathP (λ i. Path (A ⊎ B) x (inl (e i))) s.1 t.1
-            pth = λ i.
-                set_s x (inl (e i)) (coe 0 i (k. Path (A ⊎ B) x (inl (e k))) s.1)
-                  (coe 1 i (k. Path (A ⊎ B) x (inl (e k))) t.1) i
+            -- e (e⁻¹ m) = m, so statements about e⁻¹ m in X are statements about m in Y
+            back_le : (m : Y) (x₁ : X) → le ◌·ʸ◌ m (e.0 x₁) → le ◌·ˣ◌ (e⁻¹ m) x₁
+            back_le m x₁ h =
+                (of_equiv-le_iff {x = e⁻¹ m} {x' = x₁}).1
+                  (subst (λ (y : Y). le ◌·ʸ◌ y (e.0 x₁)) (sym (apply_symm_apply e m)) h)
 
-            lle : PathP (λ i. le ◌·ᴬ◌ (e i) a) s.2 t.2
-            lle = λ i.
-                ≼_prop ◌·ᴬ◌ (e i) a (coe 0 i (k. le ◌·ᴬ◌ (e k) a) s.2)
-                  (coe 1 i (k. le ◌·ᴬ◌ (e k) a) t.2) i
+            back-mem : (m : Y) → Idem ◌·ʸ◌ m → Idem ◌·ˣ◌ (e⁻¹ m)
+            back-mem m h =
+                (of_equiv-mem-op_iff {x = e⁻¹ m} {x' = e⁻¹ m} {z = e⁻¹ m}).1
+                  (subst (λ (y : Y). Idem ◌·ʸ◌ y) (sym (apply_symm_apply e m)) h)
 
-        frame : (x c : A ⊎ B)
-            → ◌∈◌ {α = A ⊎ B} (inl a) (x ·⁺ c)
-            → (a' : A) × (Path (A ⊎ B) x (inl a')) × le ◌·ᴬ◌ a' a
-        frame (inl a') (inl c) m = (a', refl,
-            Or.inr ∣ (c,
-              subst (λ (z : A). z ∈ a' ·ᴬ c) (inl-injective (get (a' ·ᴬ c) m.0) a m.1)
-                (m.0, refl)) ∣₁)
-        frame (inl a') (inr c) m = absurd (not_mem-none {α = A ⊎ B} (inl a) m)
-        frame (inr b') (inl c) m = absurd (not_mem-none {α = A ⊎ B} (inl a) m)
-        frame (inr b') (inr c) m = absurd (inr-ne-inl m.1)
+            greatest : (j : X) → le ◌·ˣ◌ j x → Idem ◌·ˣ◌ j → le ◌·ˣ◌ j (e⁻¹ c.0)
+            greatest j hj hjd = (of_equiv-le_iff {x = j} {x' = e⁻¹ c.0}).1 (
+                subst (λ (y : Y). le ◌·ʸ◌ (e.0 j) y) (sym (apply_symm_apply e c.0))
+                  (c.1.2 (e.0 j) (of_equiv-le_iff.0 hj) (of_equiv-mem-op_iff.0 hjd)))
 
-    pub le-inr : {x : A ⊎ B} {b : B}
-        → le ◌·⁺◌ x (inr b)
-        → (b' : B) × (Path (A ⊎ B) x (inr b')) × le ◌·ᴮ◌ b' b
-    unfolding op
-    le-inr {x} {b} h =
-        Or.elim (tp x) h (λ e. (b, e, le_refl ◌·ᴮ◌ b)) λ hc. ∥∥₁_elim hc (tp x) λ t. frame x t.0 t.1
+  mod _ (εʸ : Y) (𝓤 : IsUra Y ◌·ʸ◌ εʸ) where
+    pub Ura-of_equiv : IsUra X ◌·ˣ◌ (e⁻¹ εʸ)
+    unfolding of_equiv-op
+    Ura-of_equiv = record { is_ra = of_equiv 𝓤.is_ra; one-op = one-op' }
       where
-        tp : (x : A ⊎ B) → IsProp ((b' : B) × (Path (A ⊎ B) x (inr b')) × le ◌·ᴮ◌ b' b)
-        tp x s t = λ i. (e i, pth i, lle i)
-          where
-            e : s.0 ≡ t.0
-            e = inr-injective s.0 t.0 (sym s.1 ∙ t.1)
-
-            pth : PathP (λ i. Path (A ⊎ B) x (inr (e i))) s.1 t.1
-            pth = λ i.
-                set_s x (inr (e i)) (coe 0 i (k. Path (A ⊎ B) x (inr (e k))) s.1)
-                  (coe 1 i (k. Path (A ⊎ B) x (inr (e k))) t.1) i
-
-            lle : PathP (λ i. le ◌·ᴮ◌ (e i) b) s.2 t.2
-            lle = λ i.
-                ≼_prop ◌·ᴮ◌ (e i) b (coe 0 i (k. le ◌·ᴮ◌ (e k) b) s.2)
-                  (coe 1 i (k. le ◌·ᴮ◌ (e k) b) t.2) i
-
-        frame : (x c : A ⊎ B)
-            → ◌∈◌ {α = A ⊎ B} (inr b) (x ·⁺ c)
-            → (b' : B) × (Path (A ⊎ B) x (inr b')) × le ◌·ᴮ◌ b' b
-        frame (inr b') (inr c) m = (b', refl,
-            Or.inr ∣ (c,
-              subst (λ (z : B). z ∈ b' ·ᴮ c) (inr-injective (get (b' ·ᴮ c) m.0) b m.1)
-                (m.0, refl)) ∣₁)
-        frame (inr b') (inl c) m = absurd (not_mem-none {α = A ⊎ B} (inr b) m)
-        frame (inl a') (inr c) m = absurd (not_mem-none {α = A ⊎ B} (inr b) m)
-        frame (inl a') (inl c) m = absurd (inl-ne-inr m.1)
-
-  mod _ (𝓡ᴬ : IsRa A ◌·ᴬ◌) (𝓡ᴮ : IsRa B ◌·ᴮ◌) where
-    pub inst_ra : IsRa (A ⊎ B) ◌·⁺◌
-    inst_ra = record { is_pcs = inst_pcs 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs; mi = mi' }
-      where
-        mi' : (x j : A ⊎ B) → le ◌·⁺◌ j x → Idem ◌·⁺◌ j → (m : A ⊎ B) × IsCore ◌·⁺◌ x m
-        mi' (inl a) j hle hid =
-            (inl i.0, (inl-le-inl {a = i.0} {a' = a} i.1.0, (Idem-inl {a = i.0}).1 i.1.1, greatest))
-          where
-            w : (a' : A) × (Path (A ⊎ B) j (inl a')) × le ◌·ᴬ◌ a' a
-            w = le-inl 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs {x = j} {a = a} hle
-
-            i : (i : A) × IsCore ◌·ᴬ◌ a i
-            i =
-                𝓡ᴬ.mi a w.0 w.2
-                  ((Idem-inl {a = w.0}).0 (subst (λ (y : A ⊎ B). Idem ◌·⁺◌ y) w.1 hid))
-
-            greatest : (x : A ⊎ B) → le ◌·⁺◌ x (inl a) → Idem ◌·⁺◌ x → le ◌·⁺◌ x (inl i.0)
-            greatest x hx hxd =
-                subst (λ (y : A ⊎ B). le ◌·⁺◌ y (inl i.0)) (sym u.1)
-                  (inl-le-inl {a = u.0} {a' = i.0} (
-                    i.1.2 u.0 u.2
-                      ((Idem-inl {a = u.0}).0 (subst (λ (y : A ⊎ B). Idem ◌·⁺◌ y) u.1 hxd))))
-              where
-                u : (a' : A) × (Path (A ⊎ B) x (inl a')) × le ◌·ᴬ◌ a' a
-                u = le-inl 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs {x = x} {a = a} hx
-        mi' (inr b) j hle hid =
-            (inr i.0, (inr-le-inr {b = i.0} {b' = b} i.1.0, (Idem-inr {b = i.0}).1 i.1.1, greatest))
-          where
-            w : (b' : B) × (Path (A ⊎ B) j (inr b')) × le ◌·ᴮ◌ b' b
-            w = le-inr 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs {x = j} {b = b} hle
-
-            i : (i : B) × IsCore ◌·ᴮ◌ b i
-            i =
-                𝓡ᴮ.mi b w.0 w.2
-                  ((Idem-inr {b = w.0}).0 (subst (λ (y : A ⊎ B). Idem ◌·⁺◌ y) w.1 hid))
-
-            greatest : (x : A ⊎ B) → le ◌·⁺◌ x (inr b) → Idem ◌·⁺◌ x → le ◌·⁺◌ x (inr i.0)
-            greatest x hx hxd =
-                subst (λ (y : A ⊎ B). le ◌·⁺◌ y (inr i.0)) (sym u.1)
-                  (inr-le-inr {b = u.0} {b' = i.0} (
-                    i.1.2 u.0 u.2
-                      ((Idem-inr {b = u.0}).0 (subst (λ (y : A ⊎ B). Idem ◌·⁺◌ y) u.1 hxd))))
-              where
-                u : (b' : B) × (Path (A ⊎ B) x (inr b')) × le ◌·ᴮ◌ b' b
-                u = le-inr 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs {x = x} {b = b} hx
+        one-op' : (x : X) → e⁻¹ εʸ ·ˣ x ≡ some x
+        one-op' x = eq-some_iff.1 (
+            (of_equiv-mem-op_iff {x = e⁻¹ εʸ} {x' = x} {z = x}).1 (
+              subst (λ (y : Y). e.0 x ∈ y ·ʸ e.0 x) (sym (apply_symm_apply e εʸ))
+                (mem-one-op (record { op = ◌·ʸ◌; one = εʸ; is_ura = 𝓤 }) (e.0 x))))

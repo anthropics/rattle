@@ -1,798 +1,528 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Has the generator prove each function that it can, from the author's answers.
-
-pub(crate) mod answers;
-pub(crate) mod by_hand;
-pub mod inferred;
+//! Answers a function's goals one at a time, from `proofs/` or by a tactic.
 
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-ghost { from Rattle.body.specs.Ranges use IsInRange };
-ghost { from Rattle.borrowck.specs.Ids.Rows use StartBelow };
-ghost { from Rattle.known.specs.Handles use function_in };
-ghost { from RattleLemmas.Quantifiers use All };
 
-mod attempts;
-mod confined;
-mod heaviest;
-mod libraries;
-mod marks;
-pub(crate) mod order;
-pub(crate) mod parametric;
-mod refused;
-pub(crate) mod skeletons;
-pub(crate) mod tactics;
-mod trimming;
-mod upcasts;
-
-use crate::Crate;
-use crate::closures::inferring::BodyLevels;
-use crate::error::{Error, from_borrowck};
-use crate::generated::answers::Answers;
-use crate::headers::Headers;
+use crate::generated::marks::WrittenMarks;
+use crate::generated::refused::Refused;
+use crate::generated::skeletons::Skeleton;
+use crate::generated::tactics::{default_tactic, how_to_ask};
 use crate::hiding::Hiding;
-use crate::select::Selected;
-use crate::theorem::words::Words;
-use antt::{File, LargeModule, Location, Mentions, Module, Project, Term};
-use attempts::{Attempted, Gates, Generator, Outcome};
-use base::{ItemId, Name, Span};
-use body::{Function, Ranged};
-use borrowck::Solution;
-pub use confined::explain_confined;
-use elaborate::{Elaborated, TypedBody};
-use goals::{Callee, Offer, Plan, Planned};
-use known::{Listing, Marks, admit_all};
-use libraries::Libraries;
-use limits::PROVED_ITEMS_PER_THREAD;
-use parallel::cuts;
-use pool::Pool;
-use proof_terms::{Admitted, Contracts, Proof, Shared, Unread, Unsupported, Written};
+use crate::{Crate, Error};
+use antt::{Fields, File, Location, Module, Signature, Term};
+use base::{ItemId, ItemPath, Name, Span};
+use goals::{Library, Plan, Planned};
+use proof_terms::{Goal, Proof, SharedGoal};
+use statements::Inferred;
 use std::collections::{BTreeMap, BTreeSet};
-use trimming::Trimming;
-use types::{ClosedItems, FunctionRef, Items, Tested};
-use upcasts::prove_upcasts;
 
-/// What the author still has to write for a function.
+/// A goal of a function whose goals are answered one at a time.
 #[derive(Drop)]
-enum Owed {
-    /// With the goals, as text.
-    Answers(String),
-    /// By the compiler, whose fault stopped the generator.
-    Mending(Location, &'static str),
-    /// A change to the source, with the message that asks for it.
-    Edit(Location, &'static str),
-    /// With what stopped the generator.
-    WholeProof(Location, &'static str),
+struct Tried {
+    /// Where antt reports the tactic's call.
+    key: Location,
+    known_text: String,
+    text: String,
+    /// Its name and whether it takes a record, unless `proofs/` or the generator has its answer.
+    open: Option<(String, bool)>,
+    /// antt's reason, once the call has failed.
+    refusal: Option<String>,
+    /// Whether antt found no tactic for the call.
+    lacks_tactic: bool,
 }
 
 #[derive(Drop)]
-pub struct Debt {
+struct Attempt {
     name: Name,
-    /// A whole proof is named after this.
-    goal: Name,
     location: Location,
-    /// For each statement that has no rule.
-    advice: Vec<(Location, String)>,
-    owed: Owed,
-    /// Whether its proof may fail though the generator is right.
-    is_lenient: bool,
-    /// Whether it is a closure's method that needs more of lifetimes than its contract gives.
-    lacks_bound: bool,
-    /// See [`Proof::doubt`].
-    doubt: Option<&'static str>,
-    /// See [`crate::generated::parametric::missing_for`].
-    lemmas: Vec<String>,
+    given_text: String,
+    goals: Vec<Tried>,
+    /// A static has none.
+    skeleton: Option<Skeleton>,
 }
 
-pub struct Generated {
-    pub given: Module,
-    pub needs: LargeModule,
-    /// With what `needs` mentions.
-    pub mentions: Option<Mentions>,
-    /// Any other function's is the author's own.
-    pub theorems: BTreeMap<String, Term>,
-    pub debts: Vec<Debt>,
-}
-
-impl Drop for Generated {
-    #[partial]
-    fn drop(&mut self)
-        total_if { ⊤ }
-        panics_only_if { AnttMayPanic };
-}
-
-/// A function's bodies, each with its borrows. A closure's comes before its maker's.
 #[derive(Drop)]
-pub struct SolvedItem<'a> {
-    pub item: &'a Elaborated,
-    pub bodies: Vec<(&'a (ItemId, TypedBody), Solution)>,
-    /// The same bodies, in the item's order.
-    pub ranged: Vec<Ranged<'a>>,
+pub struct Answers {
+    /// What `proofs/` declares, each with its module.
+    written: BTreeMap<String, ItemPath>,
+    calls: Module,
+    attempts: Vec<Attempt>,
+    call_count: u32,
+    /// The names of the answers that tactics give to goals that functions share, and those calls.
+    answered: BTreeSet<String>,
+    shared_attempts: Vec<Attempt>,
+    /// Where each of the crate's statics is written.
+    statics: BTreeMap<ItemId, Location>,
+    marks: WrittenMarks,
+    pub(super) refused: Refused,
 }
 
-/// One goal that the generator is to prove.
-#[derive(Drop)]
-pub struct Wanted<'a> {
-    function: Planned,
-    callee: Callee<'a>,
-    goal: String,
-    location: Option<Location>,
-}
-
-/// By the body that has them.
-pub type AllWanted<'a> = BTreeMap<ItemId, Vec<Wanted<'a>>>;
-
-impl Wanted<'_> {
-    #[never_panics]
-    fn is_among(&self, names: &[String]) -> bool {
-        let name = self.function.name();
-        names.iter().any(|it| it.as_str() == name)
-    }
-}
-
-/// It skips each goal that has a proof among `by_hand`. One that is in scope but isn't selected gets
-/// its goals, and needs no answers. In a trial, it gets only what the files' words lead to.
-pub fn generate<'a>(
-    source: &'a Crate<'_>,
-    solved: &'a [SolvedItem<'a>],
-    leveled: &'a [BodyLevels],
-    plan: &'a Plan<'a>,
-    selected: &Selected<'a, 'a>,
-    wanted: &'a AllWanted<'a>,
-    early: Vec<Option<Attempted<'a>>>,
-    trial: Option<&Words>,
-    by_hand: &BTreeSet<String>,
-    headers: &Headers,
-    declared: &'a [String],
-    mentioned: &'a [String],
-    closures: &'a Contracts,
-    invariants: &[File],
-    mentions: Option<Mentions>,
-    answers: &mut Answers,
-    hiding: &mut Hiding,
-    project: &mut Project,
-    pool: &Pool,
-) -> Generated
-    panics_only_if { AnttMayPanic }
-{
-    let mut out = Libraries::new(plan.krate(), invariants, mentions, project);
-    crate::generated::parametric::state_goals(plan, headers, &mut out.given, &mut out.needs);
-    crate::theorem::sizes::state_goals(plan, headers, &mut out.given);
-    out.flush(plan.krate(), hiding, pool);
-
-    answers.read_marks(source);
-    answers.refused.add_files(invariants);
-    let proved = not_by_hand(plan, selected, by_hand, headers);
-    let trimming = trial.map(|words| Trimming::new(plan.krate(), words));
-    let generator = Generator {
-        source,
-        plan,
-        wanted,
-        declared,
-        mentioned,
-    };
-    let items = with_levels(solved, leveled);
-    let (theorems, debts) = prove_all(
-        generator, closures, &items, early, &proved, trimming, &mut out, answers, hiding, project,
-        pool,
-    );
-
-    let (given, needs, mentions) = out.finish(project, pool);
-    Generated {
-        given,
-        needs,
-        mentions,
-        theorems,
-        debts,
-    }
-}
-
-/// The pool attempts a round of items, whose proofs are then added in order. A round's proofs are all in
-/// memory at once.
-fn prove_all<'a>(
-    generator: Generator<'a, '_>,
-    closures: &Contracts,
-    items: &[(&'a SolvedItem<'a>, &'a BodyLevels)],
-    mut early: Vec<Option<Attempted<'a>>>,
-    proved: &BTreeMap<ItemId, Vec<Wanted<'_>>>,
-    mut trimming: Option<Trimming<'_>>,
-    out: &mut Libraries,
-    answers: &mut Answers,
-    hiding: &mut Hiding,
-    project: &mut Project,
-    pool: &Pool,
-) -> (BTreeMap<String, Term>, Vec<Debt>)
-    panics_only_if { AnttMayPanic }
-{
-    let (plan, mut theorems, mut debts) = (generator.plan, BTreeMap::new(), Vec::new());
-    let (gates, mut shared) = (Gates::new(plan.closed()), Shared::new());
-
-    for round in cuts(items.len(), round_size(pool)) {
-        let done = std::mem::replace(&mut early, Vec::new());
-        let attempted = generator.attempt_all(round.within(items), done, closures, &gates, pool);
-        for Attempted { item, outcomes } in attempted {
-            prove_upcasts(
-                plan,
-                item,
-                generator.wanted,
-                &mut out.needs,
-                &mut theorems,
-                &mut debts,
-            );
-            for outcome in outcomes {
-                let (goal, is_proved) = (outcome.goal, proved.contains_key(&outcome.body));
-                let mut stated = Module::new();
-                let (proof, debt) = answer(plan, outcome, is_proved, &mut stated, answers);
-                if let Some(debt) = debt {
-                    debts.push(debt);
-                }
-                let Ok(proof) = proof else {
-                    continue;
-                };
-
-                let stated = stated.take_definitions();
-                if let Some(trimming) = &mut trimming {
-                    trimming.add(plan, goal, stated, proof, is_proved, out, &mut theorems);
-                    continue;
-                }
-                for it in stated {
-                    out.needs.add(it);
-                }
-                let (given, needs) = (&mut out.given, &mut out.needs);
-                add_proof(plan, goal, proof, given, needs, &mut shared, &mut theorems);
+impl Answers {
+    pub fn new(krate: &str, proofs: &[File], locations: &BTreeMap<ItemId, Location>) -> Self
+        panics_only_if { AnttMayPanic }
+    {
+        let mut written = BTreeMap::new();
+        for file in proofs {
+            let module = module_of(krate, file.path());
+            for name in file.public_functions() {
+                written.insert(name, module.clone());
             }
         }
-        parallel::drop_all(pool, shared.take_repeats());
-        out.flush(plan.krate(), hiding, pool);
-        out.send(project, pool);
-    }
-    (theorems, debts)
-}
 
-#[never_panics]
-fn round_size(pool: &Pool) -> usize {
-    pool.threads().saturating_mul(PROVED_ITEMS_PER_THREAD)
-}
-
-#[never_panics]
-fn with_levels<'a>(
-    solved: &'a [SolvedItem<'a>],
-    leveled: &'a [BodyLevels],
-) -> Vec<(&'a SolvedItem<'a>, &'a BodyLevels)> {
-    let mut items = Vec::new();
-    for it in solved.iter().zip(leveled.iter()) {
-        items.push(it);
-    }
-    items
-}
-
-#[never_panics]
-fn add_proof(
-    plan: &Plan<'_>,
-    goal: &Wanted<'_>,
-    proof: Proof,
-    given: &mut Module,
-    needs: &mut Module,
-    shared: &mut Shared,
-    theorems: &mut BTreeMap<String, Term>,
-) {
-    let (function, location) = (&goal.function, goal.location);
-    if goal.callee.function.get().is_async() {
-        for (method, theorem) in proof.of_future(plan, function) {
-            theorems.insert(method, theorem);
-        }
-    }
-    theorems.insert(
-        goal.goal.clone(),
-        proof.add_to(
-            plan,
-            function,
-            given,
-            needs,
-            shared,
-            location,
-            location.map(|it| generators_part(it)),
-            location.map(|it| invariants_part(it)),
-        ),
-    );
-}
-
-/// A body that the author wrote comes with a debt.
-#[never_panics]
-fn answer(
-    plan: &Plan<'_>,
-    outcome: Outcome<'_>,
-    is_proved: bool,
-    needs: &mut Module,
-    answers: &mut Answers,
-) -> (Result<Proof, Unsupported>, Option<Debt>) {
-    let Outcome {
-        goal,
-        mut proof,
-        authored,
-        is_lenient,
-        lacks_bound,
-        ..
-    } = outcome;
-    let Some(start) = goal.location else {
-        return (proof, None);
-    };
-    match &mut proof {
-        Ok(proof) => answers.fill(plan, &goal.function, start, is_proved, proof, needs),
-        Err(_) => answers.refused.add(goal.function.name(), start),
-    }
-    let Some((file, advice)) = authored else {
-        return (proof, None);
-    };
-
-    let debt = Debt {
-        name: Name::new(goal.function.name()),
-        goal: Name::new(goal.goal.as_str()),
-        location: start,
-        advice,
-        owed: owed(&proof, start, file),
-        is_lenient,
-        lacks_bound,
-        doubt: proof.as_ref().ok().and_then(|it| it.doubt),
-        lemmas: crate::generated::parametric::missing_for(plan, &goal.function),
-    };
-    (proof, Some(debt))
-}
-
-#[never_panics]
-pub fn not_by_hand<'a>(
-    plan: &Plan<'_>,
-    selected: &Selected<'_, 'a>,
-    by_hand: &BTreeSet<String>,
-    headers: &Headers,
-) -> BTreeMap<ItemId, Vec<Wanted<'a>>> {
-    let mut wanted = BTreeMap::new();
-    for it in &selected.functions {
-        let (function, callee) = (it.function, it.callee);
-        if plan.is_table_reader(function.id()) {
-            continue;
+        let mut statics = BTreeMap::new();
+        for (id, location) in locations {
+            statics.insert(*id, *location);
+            statics.insert(lower::value_id(*id), *location);
         }
 
-        let written = plan.written_as(function.id());
-        let location = headers.locations.get(&written).copied();
-        let mut goals = vec![Wanted {
-            function: function.clone(),
-            callee,
-            goal: function.goal_name(it.first_offer),
-            location,
-        }];
-        if callee.has_second_contract() {
-            goals.push(Wanted {
-                function: function.for_second_proof(),
-                callee,
-                goal: function.goal_name(Offer::Io),
-                location: location.map(|own| second_location(own)),
+        let calls = statements::module_for_any_target();
+        Answers {
+            written,
+            calls,
+            attempts: Vec::new(),
+            call_count: 0,
+            answered: BTreeSet::new(),
+            shared_attempts: Vec::new(),
+            statics,
+            marks: WrittenMarks::none(),
+            refused: Refused::new(proofs),
+        }
+    }
+
+    pub fn read_marks(&mut self, source: &Crate<'_>) {
+        self.marks = WrittenMarks::of(source);
+    }
+
+    /// States each goal, and has the proof cite `NAME-GOAL` for it, unless `NAME` answers them all.
+    #[never_panics]
+    pub fn fill(
+        &mut self,
+        plan: &Plan<'_>,
+        function: &Planned,
+        location: Location,
+        is_proved: bool,
+        proof: &mut Proof,
+        needs: &mut Module,
+    ) {
+        let (id, name) = (function.id(), function.name());
+        let is_whole = self.written.contains_key(&String::from(name));
+        let answers_any = self.answers_any(name, &proof.each_goal);
+
+        if !proof.each_goal.is_empty() && keeps_goals_unasked(plan, id) {
+            proof.goals = format!("{KEPT_INSIDE}{}", proof.goals);
+            proof.given_text = format!("{KEPT_INSIDE}{}", proof.given_text);
+        }
+
+        needs.set_signature(plan.signature_of(id));
+        self.calls.set_signature(plan.signature_of(id));
+
+        let (opaque, mut goals) = (plan.opaque_below(id), Vec::new());
+        for it in std::mem::replace(&mut proof.each_goal, Vec::new()) {
+            let Goal {
+                name: goal,
+                claim,
+                has_record,
+                by_default,
+                known_text,
+                text,
+            } = it;
+            let (answer, key) = (format!("{name}-{goal}"), self.next_key(location));
+
+            let sort = if proof.parameters.contains(&"generics") {
+                Term::UniverseAboveLevel(1)
+            } else {
+                Term::UniverseOfBody
+            };
+            needs.define(
+                &format!("{answer}-goal"),
+                plan.for_any(&opaque, sort),
+                claim,
+                Some(location),
+            );
+            if is_whole || !is_proved {
+                continue;
+            }
+
+            let (mut module, mut open) = (Library::Proofs.path(plan.krate()), None);
+            if let Some(written) = self.written.get(&answer) {
+                module = written.clone();
+            } else {
+                if answers_any {
+                    proof.goals.push_str(&format!("-- `{answer}` is missing\n"));
+                }
+
+                if by_default.is_none() {
+                    open = Some((goal.clone(), has_record));
+                }
+
+                let mut call = match take_shared(&mut proof.shared_goals, &goal) {
+                    Some(shared) => self.answer_once(plan.krate(), location, shared),
+                    None => default_tactic(plan.krate(), name),
+                };
+                self.calls.set_signature(plan.signature_of(id));
+                if has_record {
+                    call = Term::lambda("known", call);
+                }
+                for parameter in proof.parameters.iter().rev() {
+                    call = Term::lambda(parameter, call);
+                }
+
+                let ty = plan.for_any(
+                    &opaque,
+                    function.cite(Library::Needs, &format!("{goal}-goal")),
+                );
+                self.calls
+                    .define_opaque(&answer, ty, by_default.unwrap_or(call), Some(key));
+                module = Library::Answers.path(plan.krate());
+            }
+
+            proof.answered_in.push((goal, module));
+
+            // Copies, so that the pool's threads can give back the memory where they made these.
+            goals.push(Tried {
+                key,
+                known_text: known_text.clone(),
+                text: text.clone(),
+                open,
+                refusal: None,
+                lacks_tactic: false,
             });
         }
 
-        goals.retain(|it| !by_hand.contains(&format!("{}-by_hand", it.goal)));
-        wanted.insert(written, goals);
+        self.attempts.push(Attempt {
+            name: Name::new(name),
+            location,
+            given_text: proof.given_text.clone(),
+            goals,
+            skeleton: Some(Skeleton::of(function, proof)),
+        });
     }
-    wanted
-}
 
-#[never_panics]
-fn goals_of<'s, 'a>(wanted: &'s BTreeMap<ItemId, Vec<Wanted<'a>>>, id: ItemId) -> &'s [Wanted<'a>] {
-    match wanted.get(&id) {
-        Some(goals) => goals.as_slice(),
-        None => &[],
-    }
-}
-
-/// Tests bodies against the items that their proofs are about.
-#[derive(Drop)]
-struct Gate<'t> {
-    items: ClosedItems<'t>,
-    tested: Tested<'t>,
-    ghost are_same: { tested.items.now ≡ items.items.now },
-}
-
-impl<'t> Gate<'t> {
+    /// The answer in `proofs/`, or else one from a call for each part. Another crate's static is reported at
+    /// the first function that borrows it.
     #[never_panics]
-    fn new(items: ClosedItems<'t>) -> Self {
-        Gate {
-            items,
-            tested: Tested::new(items.get()),
+    fn answer_once(&mut self, krate: &str, borrower: Location, shared: SharedGoal) -> Term {
+        if let Some(module) = self.written.get(&shared.answer) {
+            return Term::global(module, &shared.answer);
+        }
+        let cited = Library::Answers.cite(krate, &shared.answer);
+        if !self.answered.insert(shared.answer.clone()) {
+            return cited;
+        }
+
+        self.calls.set_signature(Signature::plain());
+        let location = self
+            .statics
+            .get(&shared.subject)
+            .copied()
+            .unwrap_or(borrower);
+        let (mut products, mut goals) = (Vec::new(), Vec::new());
+        let SharedGoal { answer, parts, .. } = shared;
+        for claims in parts {
+            let mut each = Vec::new();
+            for part in claims {
+                let ((claim, text), key) = (part, self.next_key(location));
+                let name = format!("{answer}-{}-{}", products.len(), each.len());
+                let call = default_tactic(krate, &answer);
+                self.calls.define_opaque(&name, claim, call, Some(key));
+                each.push(Library::Answers.cite(krate, &name));
+                goals.push(Tried {
+                    key,
+                    known_text: String::new(),
+                    text: format!("  {text}\n"),
+                    open: None,
+                    refusal: None,
+                    lacks_tactic: false,
+                });
+            }
+            products.push(nested(each));
+        }
+
+        let all = nested(products);
+        let ty = Library::Needs.cite(krate, &format!("{answer}-goal"));
+        self.calls.define_opaque(&answer, ty, all, Some(location));
+        self.shared_attempts.push(Attempt {
+            name: Name::new(&answer),
+            location,
+            given_text: String::new(),
+            goals,
+            skeleton: None,
+        });
+        cited
+    }
+
+    #[never_panics]
+    pub fn take_calls(&mut self) -> Module {
+        std::mem::replace(&mut self.calls, Module::new())
+    }
+
+    /// Makes one error of each function's failed calls.
+    #[never_panics]
+    pub fn explain(&mut self, errors: Vec<Error>) -> Vec<Error> {
+        let mut explained = Vec::new();
+        for error in self.refused.without_mentions(errors) {
+            if let Some(advice) = self.advise_on_unexported(&error) {
+                explained.push(advice);
+            } else if let Some(advice) = self.advise_on_namesake(&error) {
+                explained.push(advice);
+            }
+            if !self.note_refusal(&error) {
+                explained.push(error);
+            }
+        }
+
+        for attempt in &self.attempts {
+            let left = attempt.goals_left();
+            if !left.is_empty() {
+                explained.push(Error::TacticFailed(attempt.location, attempt.name.clone(), left));
+            }
+        }
+        for attempt in &self.shared_attempts {
+            let (left, name) = (attempt.goals_left(), attempt.name.as_str());
+            if !left.is_empty() {
+                let text = format!(
+                    "these invariants of its values aren't proved\n{left}answer them all in proofs/, as `pub {name} : {name}-goal`"
+                );
+                explained.push(Error::NoRule(attempt.location, text));
+            }
+        }
+        explained
+    }
+
+    /// For a name that a file of `proofs/` declares, and that antt didn't find.
+    #[never_panics]
+    fn advise_on_unexported(&self, error: &Error) -> Option<Error> {
+        let Error::Antt(antt::Error::Undefined { location, message }) = error else {
+            return None;
+        };
+        let (_, rest) = message.split_once(".crate.proofs` doesn't export `")?;
+        let (name, _) = rest.split_once("`")?;
+        self.written.get(&String::from(name))?;
+
+        let text = format!(
+            "`pub {name}` in proofs/ counts as a proof of this, but Lib.antt doesn't export it; export it, or rename it if it is something else"
+        );
+        Some(Error::NoRule(*location, text))
+    }
+
+    /// For a lemma that has a function's name, and not its answer's type.
+    #[never_panics]
+    fn advise_on_namesake(&self, error: &Error) -> Option<Error> {
+        let Error::Antt(antt::Error::Rejected { location, message }) = error else {
+            return None;
+        };
+        for attempt in &self.attempts {
+            let name = attempt.name.as_str();
+            if attempt.location.file() == location.file()
+                && attempt.location.span().start() == location.span().start()
+                && self.written.contains_key(&String::from(name))
+                && message.contains(format!("{name}-needs").as_str())
+            {
+                let text = format!(
+                    "`pub {name}` in proofs/ counts as the answer to this function's goals; rename it if it is something else"
+                );
+                return Some(Error::NoRule(*location, text));
+            }
+        }
+        None
+    }
+
+    /// Ends each report of a function's goals with what its author could write first.
+    #[never_panics]
+    pub fn add_skeletons(&self, errors: &mut [Error], plan: &Plan<'_>, hiding: &Hiding) {
+        for error in errors {
+            match error {
+                Error::Unanswered(_, name, text) | Error::TacticFailed(_, name, text) => {
+                    for attempt in &self.attempts {
+                        if attempt.name == *name {
+                            text.push_str(&attempt.skeletons(plan, hiding, &self.marks));
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
     #[never_panics]
-    fn marks(&self) -> Marks {
-        self.tested.marks()
+    fn answers_any(&self, function: &str, goals: &[Goal]) -> bool {
+        for goal in goals {
+            if self
+                .written
+                .contains_key(&format!("{function}-{}", goal.name))
+            {
+                return true;
+            }
+        }
+        false
     }
 
+    /// A location that is longer than any of a function's own parts numbers a call.
     #[never_panics]
-    fn admit<'a>(
-        &mut self,
-        marks: &'a mut Marks,
-        listing: &'a mut Listing,
-        function: FunctionRef<'a>,
-        body: &'a TypedBody,
-    ) -> Option<Admitted<'a>>
-    where
-        't: 'a,
-    {
-        let items = self.items;
-        let sources = [(function.id(), source_of(body))];
-        let admission = admit_all(&mut self.tested, marks, listing, &[], &sources)?;
-        Some(Admitted::new(items, function, admission.bodies[0].1))
+    fn next_key(&mut self, function: Location) -> Location {
+        self.call_count = self.call_count.saturating_add(1);
+        let len = self.call_count.saturating_add(super::LONGEST_PART);
+        Location::new(function.file(), Span::new(function.span().start(), len))
+    }
+
+    /// Whether the error is a call's.
+    #[never_panics]
+    fn note_refusal(&mut self, error: &Error) -> bool {
+        match error {
+            Error::Antt(antt::Error::Rejected { location, message }) => {
+                note_among(&mut self.attempts, *location, message)
+                    || note_among(&mut self.shared_attempts, *location, message)
+            }
+            // No function's debt covers a static that has no tactic.
+            Error::Antt(antt::Error::Undefined { location, message }) => {
+                note_no_tactic(&mut self.attempts, *location);
+                note_among(&mut self.shared_attempts, *location, message)
+            }
+            _ => false,
+        }
     }
 }
 
 #[never_panics]
-fn source_of(body: &TypedBody) -> known::Source<'_>
-    ensures { IsInRange (function_in result) }
-{
-    let function = body.function();
-    match body.coroutine() {
-        None => known::Source::Function(function),
-        Some(it) => known::Source::Coroutine(it),
-    }
-}
-
-/// `items` are those that the bodies were checked against, before the proofs change any.
-#[never_panics]
-pub fn solve_all<'a>(
-    items: &Items,
-    functions: &'a [Elaborated],
-    pool: &Pool,
-) -> Result<Vec<SolvedItem<'a>>, Vec<Error>> {
-    let tasks = parallel::tasks(pool, functions, SOLVED_IN_A_TASK);
-    let mut all = Vec::new();
-    for solved in pool.map(&tasks, |task| solve_each(items, *task)) {
-        all.append(&mut solved?);
-    }
-    Ok(all)
-}
-
-/// A task tests for itself the items that its functions reach, so it shouldn't be too short.
-const SOLVED_IN_A_TASK: usize = 128;
-
-#[never_panics]
-fn solve_each<'a>(
-    items: &Items,
-    functions: &'a [Elaborated],
-) -> Result<Vec<SolvedItem<'a>>, Vec<Error>> {
-    let (tested, mut all) = (&mut Tested::new(items), Vec::new());
-    for item in functions {
-        all.push(solve(tested, item)?);
-    }
-    Ok(all)
-}
-
-#[never_panics]
-fn solve<'a>(tested: &mut Tested<'_>, item: &'a Elaborated) -> Result<SolvedItem<'a>, Vec<Error>> {
-    let bodies = item.bodies();
-    let functions = functions_of(bodies);
-    match borrowck::solve_item(tested, item.items(), &functions) {
-        Ok(solutions) => Ok(SolvedItem {
-            item,
-            bodies: beside(bodies, solutions),
-            ranged: ranged(&functions),
-        }),
-        Err(errors) => Err(from_borrowck(&errors)),
-    }
-}
-
-#[never_panics]
-fn functions_of(bodies: &[(ItemId, TypedBody)]) -> Vec<(ItemId, &Function)>
-    ensures { length result ≡ length bodies.now }
-{
-    let mut functions = Vec::new();
-    for (id, body) in bodies {
-        functions.push((*id, body.function()));
-    }
-    functions
-}
-
-#[never_panics]
-fn ranged<'a>(functions: &[(ItemId, &'a Function)]) -> Vec<Ranged<'a>>
-    requires { All (λ it. IsInRange it.1.now) functions.now }
-{
-    let mut all = Vec::new();
-    for &(_, function) in functions {
-        all.push(Ranged::proved(function));
-    }
-    all
-}
-
-#[never_panics]
-fn beside(
-    bodies: &[(ItemId, TypedBody)],
-    solutions: Vec<(usize, Solution)>,
-) -> Vec<(&(ItemId, TypedBody), Solution)>
-    requires { StartBelow solutions (length bodies.now) }
-{
-    let mut all = Vec::new();
-    for (position, solution) in solutions {
-        all.push((&bodies[position], solution));
-    }
-    all
-}
-
-#[never_panics]
-fn written<'a>(
-    item: &'a Elaborated,
-    source: &'a Crate<'_>,
-    id: ItemId,
-    location: Option<&Location>,
-    has_given: bool,
-    declared: &'a [String],
-    closures: &'a Contracts,
-    unread: Option<Unread<'a>>,
-) -> Option<Written<'a>> {
-    let start = *location?;
-    let file_number = source.file_of_body(id, start);
-    let file = source.file(file_number)?;
-    Some(Written {
-        file: file.source(),
-        file_number,
-        start,
-        lines: file.lines(),
-        macros: file.macros(),
-        claims: item.clauses(),
-        has_given,
-        declared,
-        closures,
-        unread,
-    })
-}
-
-/// `start` is where the function is.
-#[never_panics]
-fn owed(proof: &Result<Proof, Unsupported>, start: Location, file: u32) -> Owed {
-    let refusal = match proof {
-        Ok(it) => return Owed::Answers(it.goals.clone()),
-        Err(it) => it,
-    };
-
-    let statement = statement_at(refusal.2, start, file);
-    if refusal.is_flaw() {
-        Owed::Mending(statement, refusal.1)
-    } else if refusal.needs_an_edit() {
-        Owed::Edit(statement, refusal.1)
-    } else {
-        Owed::WholeProof(statement, refusal.1)
-    }
-}
-
-/// One that nobody wrote has a span at 0, and is reported where its function starts.
-#[never_panics]
-fn statement_at(span: Option<Span>, start: Location, file: u32) -> Location {
-    match span {
-        Some(span) if span.start() > 0 => Location::new(file, span),
-        _ => start,
-    }
-}
-
-/// Whether the generator has no proof of the function that starts there.
-#[never_panics]
-pub fn is_refused(debts: &[Debt], function: Location) -> bool {
-    for debt in debts {
-        if debt.location == function && !matches!(debt.owed, Owed::Answers(_)) {
-            return true;
+fn note_among(attempts: &mut [Attempt], key: Location, message: &String) -> bool {
+    for attempt in attempts {
+        for goal in &mut attempt.goals {
+            if goal.key == key {
+                goal.refusal = Some(message.clone());
+                return true;
+            }
         }
     }
     false
 }
 
-/// Turns antt's report of something that the author hasn't written into what they have to write.
-#[never_panics]
-pub fn explain(errors: Vec<Error>, debts: &[Debt]) -> Vec<Error> {
-    let (mut explained, mut told) = (Vec::new(), Vec::new());
-    for error in blame_generator(errors, debts, &mut told) {
-        // Derived methods may share a location, and their goals are answered for them.
-        let owing = debts.iter().find(|debt| is_unpaid(debt, &error)
-            && !matches!(debt.owed, Owed::Answers(_)));
-        let Some(debt) = owing.or(debts.iter().find(|debt| is_unpaid(debt, &error))) else {
-            explained.push(error);
-            continue;
-        };
+fn note_no_tactic(attempts: &mut [Attempt], key: Location) {
+    for attempt in attempts {
+        for goal in &mut attempt.goals {
+            goal.lacks_tactic |= goal.key == key && goal.open.is_some();
+        }
+    }
+}
 
-        if !told.contains(&debt.name) {
-            told.push(debt.name.clone());
-            // No proof by hand helps where the source has to change.
-            if !matches!(debt.owed, Owed::Edit(..)) {
-                for (statement, text) in &debt.advice {
-                    explained.push(Error::NoRule(*statement, text.clone()));
+impl Attempt {
+    #[never_panics]
+    fn goals_left(&self) -> String {
+        let (mut text, mut known) = (String::new(), self.given_text.clone());
+        for goal in &self.goals {
+            known.push_str(&goal.known_text);
+            if let Some(reason) = &goal.refusal {
+                text.push_str(&std::mem::replace(&mut known, String::new()));
+                text.push_str(&goal.text);
+
+                // Any other reason is only that of the first call.
+                if reason.contains("does not follow") {
+                    for line in reason.lines() {
+                        text.push_str(&format!("  -- {}\n", line.trim()));
+                    }
                 }
             }
-            if !debt.advice.is_empty() && matches!(debt.owed, Owed::WholeProof(..)) {
-                continue;
-            }
-            explained.push(match &debt.owed {
-                Owed::Answers(goals) => Error::Unanswered(
-                    debt.location,
-                    debt.name.clone(),
-                    goals.clone(),
-                ),
-                Owed::Mending(statement, what) => Error::GeneratorBug(
-                    *statement,
-                    debt.goal.clone(),
-                    String::from(*what),
-                ),
-                Owed::Edit(statement, what) => Error::NoRule(*statement, String::from(*what)),
-                Owed::WholeProof(statement, what) => Error::Unsupported(
-                    *statement,
-                    debt.goal.clone(),
-                    *what,
-                ),
-            });
         }
+        text
     }
-    explained
-}
 
-/// A second proof's locations start a byte later, so that antt's reports tell the two apart.
-#[never_panics]
-pub fn second_location(function: Location) -> Location {
-    Location::new(
-        function.file(),
-        Span::new(function.span().start().saturating_add(1), 0),
-    )
-}
-
-/// A function's own location is empty, and that of its generated definitions is one byte long.
-#[never_panics]
-pub fn generators_part(function: Location) -> Location {
-    Location::new(function.file(), Span::new(function.span().start(), 1))
-}
-
-/// That of its checks of generic invariants, or of a thread local's type, is two.
-#[never_panics]
-pub fn invariants_part(function: Location) -> Location {
-    Location::new(function.file(), Span::new(function.span().start(), 2))
-}
-
-const LONGEST_PART: u32 = 3;
-
-/// That of an upcast to a trait whose clauses mention `self` is the longest.
-#[never_panics]
-fn upcasts_part(function: Location) -> Location {
-    Location::new(
-        function.file(),
-        Span::new(function.span().start(), LONGEST_PART),
-    )
-}
-
-#[never_panics]
-fn blame_upcast(error: Error, debts: &[Debt]) -> Error {
-    for debt in debts {
-        if rejection_at(upcasts_part(debt.location), &error).is_some() {
-            let text =
-                "no proof can be generated yet for an upcast to a trait with a clause that reads `self`";
-            return Error::NoRule(debt.location, String::from(text));
-        }
-    }
-    error
-}
-
-/// Makes one error of each function's rejected definitions, and adds the function to `told`. They are left
-/// out while something that the author states is rejected, since that may be their cause.
-#[never_panics]
-fn blame_generator(errors: Vec<Error>, debts: &[Debt], told: &mut Vec<Name>) -> Vec<Error> {
-    let is_misstated = errors.iter().any(|error| {
-        debts
-            .iter()
-            .any(|debt| rejection_at(debt.location, error).is_some())
-    });
-    let mut kept = Vec::new();
-    for error in blame_invariants(errors, debts, told) {
-        let Some((debt, reason)) = find_generators_fault(debts, &error) else {
-            kept.push(blame_upcast(error, debts));
-            continue;
+    #[never_panics]
+    fn skeletons(&self, plan: &Plan<'_>, hiding: &Hiding, marks: &WrittenMarks) -> String {
+        let Some(skeleton) = &self.skeleton else {
+            return String::new();
         };
-
-        if !is_misstated && !told.contains(&debt.name) {
-            told.push(debt.name.clone());
-            kept.push(if debt.is_lenient {
-                let what = "a closure or a future that outlives a borrow in its type";
-                Error::Unsupported(debt.location, debt.goal.clone(), what)
-            } else if debt.lacks_bound {
-                let what =
-                    "a closure whose captures can be dropped or cloned only at some lifetimes";
-                Error::Unsupported(debt.location, debt.goal.clone(), what)
-            } else if let Some(what) = limit_in(reason).or(debt.doubt) {
-                Error::Unsupported(debt.location, debt.goal.clone(), what)
-            } else {
-                Error::GeneratorBug(debt.location, debt.goal.clone(), String::from(reason))
-            });
-        }
-    }
-    kept
-}
-
-/// What is unsupported, if antt gave up on a proof and found nothing wrong with it.
-#[never_panics]
-fn limit_in(reason: &str) -> Option<&'static str> {
-    if reason.contains("step limit") || reason.contains("outgrew the memory limit") {
-        Some(
-            "a function whose proof exceeds antt's step or memory limit; split it into smaller ones",
-        )
-    } else if reason.contains("deep recursion") {
-        Some(
-            "a function whose proof nests too deeply for antt, as with a constant index of many millions",
-        )
-    } else {
-        None
-    }
-}
-
-/// The function whose generated definitions an error is in, and why they were rejected. A closure's
-/// methods share a location, and one that lacks a bound is the likely cause.
-#[never_panics]
-fn find_generators_fault<'d, 'e>(
-    debts: &'d [Debt],
-    error: &'e Error,
-) -> Option<(&'d Debt, &'e str)> {
-    let mut first = None;
-    for debt in debts {
-        if let Some(reason) = rejection_at(generators_part(debt.location), error) {
-            if debt.lacks_bound {
-                return Some((debt, reason));
+        let (mut unpromised, mut first) = (Vec::new(), None);
+        for open in self.open_goals() {
+            match skeleton.unpromised(&open.0) {
+                Some(it) => unpromised.push(it),
+                None => first = first.or(Some(open)),
             }
-            first = first.or(Some((debt, reason)));
         }
-    }
-    first
-}
 
-/// The same for each function that meets a limit which only antt can see.
-#[never_panics]
-fn blame_invariants(errors: Vec<Error>, debts: &[Debt], told: &mut Vec<Name>) -> Vec<Error> {
-    let mut kept = Vec::new();
-    for error in errors {
-        let is_its = |debt: &Debt| rejection_at(invariants_part(debt.location), &error).is_some();
-        let Some(debt) = debts.iter().find(|debt| is_its(debt)) else {
-            kept.push(error);
-            continue;
-        };
-
-        if !told.contains(&debt.name) {
-            told.push(debt.name.clone());
-            kept.push(if debt.lemmas.is_empty() {
-                Error::Unsupported(debt.location, debt.goal.clone(), parametric::SUCH_A_TYPE)
+        let mut text = skeleton.marks(plan, marks, &unpromised);
+        text.push_str(&skeleton.given(plan, hiding));
+        if let Some((goal, has_record)) = first {
+            if self.goals.iter().any(|it| it.lacks_tactic)
+                && let Some(advice) = how_to_ask(plan)
+            {
+                text.push_str(&format!("{advice}or "));
+            } else if self.goals.iter().any(|it| it.refusal.is_some()) {
+                text.push_str("if a goal is false, fix the code, its contract or an invariant\n");
+                text.push_str("otherwise ");
+            }
+            let each = if unpromised.is_empty() {
+                "each"
             } else {
-                // It is left for `parametric::explain_uses`.
-                error
-            });
+                "each other"
+            };
+            text.push_str(&format!("answer {each} goal in proofs/, like this:\n"));
+            text.push_str(&skeleton.answer(plan, hiding, goal, *has_record));
         }
+        text
     }
-    kept
-}
 
-/// The first line of antt's message.
-#[never_panics]
-pub fn rejection_at<'a>(wanted: Location, error: &'a Error) -> Option<&'a str> {
-    match error {
-        Error::Antt(antt::Error::Rejected { location, message }) if *location == wanted => message
-            .lines()
-            .next(),
-        Error::Antt(antt::Error::Undefined { location, message })
-            if *location == wanted && !is_the_authors(message) => message.lines().next(),
-        _ => None,
+    /// With no tactic, none is refused.
+    #[never_panics]
+    fn open_goals(&self) -> Vec<&(String, bool)> {
+        let (mut all, mut refused) = (Vec::new(), Vec::new());
+        for goal in &self.goals {
+            if let Some(open) = &goal.open {
+                all.push(open);
+                if goal.refusal.is_some() {
+                    refused.push(open);
+                }
+            }
+        }
+        if refused.is_empty() { all } else { refused }
     }
 }
 
-#[never_panics]
-fn is_the_authors(missing: &str) -> bool {
-    missing.contains(".crate.proofs") || missing.contains(".crate.invariants")
-}
+const KEPT_INSIDE: &str =
+    "-- this closure is passed as `Unconditional`, as to `map` or `filter`, or has a `prove!`, so its goals have to hold at any argument\n-- a `for` loop or `fold` knows which items it is given\n";
 
+/// Whether it is a closure with no clause, of which only the `post` is inferred.
 #[never_panics]
-fn is_unpaid(debt: &Debt, error: &Error) -> bool {
-    let Error::Antt(antt::Error::Undefined { location, message }) = error else {
+fn keeps_goals_unasked(plan: &Plan<'_>, id: ItemId) -> bool {
+    let summaries = plan.summaries();
+    let Some(item) = plan.closed().find(id) else {
         return false;
     };
-    // Derived methods may share a location.
-    is_the_authors(message)
-        && !matches!(&debt.owed, Owed::Answers(goals) if goals.is_empty())
-        && location.file() == debt.location.file()
-        && location.span().start() == debt.location.span().start()
+    statements::inferred_of(summaries, item) == Some(Inferred::Post)
+        && summaries.find(id).is_some_and(|it| it.written.is_empty())
+}
+
+#[never_panics]
+fn nested(mut parts: Vec<Term>) -> Term {
+    let mut all = Term::record_value(Fields::Empty);
+    while let Some(part) = parts.pop() {
+        all = Term::pair(part, all);
+    }
+    all
+}
+
+#[never_panics]
+fn take_shared(shared: &mut Vec<SharedGoal>, goal: &str) -> Option<SharedGoal> {
+    let (mut found, mut others) = (None, Vec::new());
+    while let Some(it) = shared.pop() {
+        if it.goal == goal {
+            found = Some(it);
+        } else {
+            others.push(it);
+        }
+    }
+    *shared = others;
+    found
+}
+
+/// The module of a file in `proofs/`.
+#[never_panics]
+pub(crate) fn module_of(krate: &str, file: &str) -> ItemPath {
+    let mut module = Library::Proofs.path(krate);
+    for name in file.strip_suffix(".antt").unwrap_or(file).split('/') {
+        if name != "Lib" {
+            module = module.child(name);
+        }
+    }
+    module
 }

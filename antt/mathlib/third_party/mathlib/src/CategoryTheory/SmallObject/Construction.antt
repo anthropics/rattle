@@ -1,911 +1,1299 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Construction for the small object argument
+-- # Cardinals that are suitable for the small object argument
 --
--- Given a family of morphisms `f i : A i ⟶ B i` in a category `C`,
--- we define a functor
--- `SmallObject.functor f : Arrow S ⥤ Arrow S` which sends
--- an object given by arrow `πX : X ⟶ S` to the pushout `SmallObject.functor_obj f πX`:
--- ```
--- ∐ SmallObject.functor_obj_src_family f πX ⟶              X
+-- In this file, given a class of morphisms `I : MorphismProperty C` and a regular cardinal
+-- `κ : Cardinal {μ}`, we define a class `MorphismProperty.IsCardinalForSmallObjectArgument I κ`
+-- which requires certain smallness properties (`I` is `μ`-small, `C` is locally `μ`-small), the
+-- existence of certain colimits (pushouts, coproducts of size `μ`, and the condition
+-- `HasIterationOfShape (Ordinal.ToType (Cardinal.ord κ)) 𝒞` about the existence of colimits indexed
+-- by limit ordinal smaller than or equal to `Cardinal.ord κ`), and the technical assumption that if
+-- `A` is the a morphism in `I`, then the functor `Hom(A, _)` should commute with the filtering
+-- colimits corresponding to relative `I`-cell complexes. (This last condition shall hold when `κ`
+-- is the successor of an infinite cardinal `c` such that all these objects `A` are `c`-presentable,
+-- see `mathlib.CategoryTheory.Presentable.Basic`.)
 --
---                     |                                    |
---                     |                                    |
---                     v                                    v
+-- Given `I : MorphismProperty C`, we shall say that `I` permits
+-- the small object argument if there exists `κ` such that
+-- `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds. See the file
+-- `mathlib.CategoryTheory.SmallObject.Basic` for the definition of this class
+-- `MorphismProperty.HasSmallObjectArgument` and an outline of the proof.
 --
--- ∐ SmallObject.functor_obj_tgt_family f πX ⟶ SmallObject.functor_obj f πX
--- ```
--- where the morphism on the left is a coproduct (of copies of maps `f i`)
--- indexed by a type `SmallObject.FunctorObjIndex f πX` which parametrizes the
--- diagrams of the form
--- ```
--- A i ⟶ X
---  |    |
---  |    |
---  v    v
--- B i ⟶ S
--- ```
+-- ## Main results
 --
--- The morphism `SmallObject.ι_functor_obj f πX : X ⟶ SmallObject.functor_obj f πX` is part of
--- a natural transformation `SmallObject.ε f : 𝟭 (Arrow C) ⟶ functor f S`.
--- The main idea in this construction is that for any commutative square
--- as above, there may not exist a lifting `B i ⟶ X`, but the construction
--- provides a tautological morphism `B i ⟶ SmallObject.functor_obj f πX`
--- (see `SmallObject.ι_functor_obj_extension`).
+-- Assuming `MorphismProperty.IsCardinalForSmallObjectArgument I κ`, any morphism `f : X ⟶ Y` is
+-- factored as `SmallObject.ι_obj I κ f ≫ SmallObject.π_obj I κ f ≡ f`. It is shown that
+-- `SmallObject.ι_obj I κ f` is a relative `I`-cell complex (see
+-- `SmallObject.relative_cell_complex_ι_obj`) and that `SmallObject.π_obj I κ f` has the right
+-- lifting property with respect to `I` (see `SmallObject.rlp-π_obj`). This construction is obtained
+-- by iterating to the power `Ordinal.ToType (Cardinal.ord κ)` the functor `Arrow C ⥤ Arrow C`
+-- defined in the file `mathlib.CategoryTheory.SmallObject.Construction`. This factorization is
+-- functorial in `f` and gives the property `MorphismProperty.HasFunctorialFactorization
+-- (MorphismProperty.llp (MorphismProperty.rlp I)) (MorphismProperty.rlp I)`. Finally, the lemma
+-- `SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument` (and its primed version) shows that the
+-- morphisms in `MorphismProperty.llp (MorphismProperty.rlp I)` are exactly the retracts of the
+-- transfinite compositions (of shape `Ordinal.ToType (Cardinal.ord κ)`) of pushouts of coproducts
+-- of morphisms in `I`.
 --
 -- ## References
 -- - https://ncatlab.org/nlab/show/small+object+argument
 
 from mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells use AttachCells
 use mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells.AttachCells
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.AlgebraicTopology.RelativeCellComplex.Basic use RelativeCellComplex
+use mathlib.AlgebraicTopology.RelativeCellComplex.Basic.RelativeCellComplex
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Fact
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
 from mathlib.CategoryTheory.CommSq use CommSq
 use mathlib.CategoryTheory.CommSq.CommSq
 from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrowᶜ
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Comma.Basic.Comma
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct-of, coproduct_is_coproduct, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall
+use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, HasLiftingProperty-encodes
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+from mathlib.CategoryTheory.Limits.Comma use
+    Arrow-has_colimits_of_shape, Arrow-preserves_colimits_of_shape_left_func,
+    Arrow-preserves_colimits_of_shape_right_func
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use evaluation_preserves_colimits_of_shape
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Preorder use
+    preserves_well_order_continuous_of_shape_comp,
+    preserves_well_order_continuous_of_shape_evaluation,
+    preserves_well_order_continuous_of_shape_left_func,
+    preserves_well_order_continuous_of_shape_right_func
+from mathlib.CategoryTheory.Limits.Shapes.Preorder.HasIterationOfShape use
+    Arrow-has_iteration_of_shape, Functor-has_iteration_of_shape, HasIterationOfShape,
+    HasIterationOfShape-has_colimits_of_shape
+use mathlib.CategoryTheory.Limits.Shapes.Preorder.TransfiniteCompositionOfShape.TransfiniteCompositionOfShape
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproducts
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPushout, HasPushout-of, HasPushouts, pushout, pushout-condition, pushout-desc,
-    pushout-hom_ext, pushout-inl, pushout-inl-desc, pushout-inl-desc_assoc, pushout-inr,
-    pushout-inr-desc, pushout-inr-desc_assoc, pushout-map, pushout-map-condition
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
+    HasPushout, HasPushout-encodes, HasPushout-of, HasPushouts
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
 from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
     WidePushoutShape-category, WidePushoutShape-coded
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use basics, categories
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_prod
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Shrink-coded, Small, equiv_shrink, small_sigma
+use mathlib.CategoryTheory.Limits.Types.Colimits.Types
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.MorphismProperty.IsSmall use MorphismProperty-IsSmall-small_to_set
+from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
+from mathlib.CategoryTheory.Products.Basic use evaluation
+use mathlib.CategoryTheory.SmallObject as Up
+from mathlib.CategoryTheory.SmallObject.Construction use
+    SmallObject-FunctorObjIndex-coded, SmallObject-FunctorObjIndex-small
+from mathlib.CategoryTheory.Yoneda use coyoneda
+use mathlib.Core.Core.Quotient
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Category use basics, categories, complete_lattices, sets, subtypes
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, equiv_shrink
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Max use not-IsMax
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Nat use Nat-order_bot
+from mathlib.Order.Shrink use Shrink-linear_order, Shrink-preorder, Shrink-well_founded_lt
+use mathlib.Order.Shrink.Shrink
+from mathlib.Order.SuccPred.Nat use Nat-succ_order
+from mathlib.Order.WellFounded use ULift-well_founded_lt
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_fields, dec, enc, in_eq, in_refl, law, obtain, out_eq, refl, subst, sym, ⇓, ∃,
-    ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Sigma
+    Coded, El, Enc, Mere, ap, ap₂, by_prf, dec, enc, fun_ext, in_all, in_all₃, in_all₄, in_and,
+    in_eq, in_ex, law, obtain, obtain₂, out_not, recode, refl, subst, sym, Ω, ℕ, ⇑, ⇓, ↥◌, ◌<ᵖ◌,
+    ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Fact, LinearOrder-to_partial_order,
+    Nat-linear_order, Nat-preorder, Nat-well_founded_lt, OrderBot, Quotient, RelIso-coded,
+    SemilatticeInf-to_partial_order, Set, Subtype-well_founded_lt, ULift-linear_order,
+    is_well_order_lt, le_antisymm, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
     Category, CategoryStruct-comp, CategoryStruct-id, Discrete, HasColimit-encodes,
-    HasColimitsOfShape, colimit-ι-desc, colimit-ι-desc_assoc, has_colimit_of_has_colimits_of_shape,
-    whisker-eq, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+    HasColimitsOfShape, HasColimitsOfShape-encodes, IsIso, PreservesColimit, as_iso, cancel_Epi,
+    cancel_Mono, comp_preserves_colimits_of_shape, has_colimit_of_has_colimits_of_shape,
+    is_colimit_of_preserves, types, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, ℵ₀
+from mathlib.SetTheory.Cardinal.Regular use Cardinal-IsRegular-encodes
+from mathlib.SetTheory.Ordinal.Basic use
+    Ordinal-ToType-succ_order, Ordinal-coded, Ordinal-linear_order, Ordinal-lt_wf, Ordinal-small_iio
+use mathlib.SetTheory.Ordinal.Basic.Ordinal
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use
+      Fact-IsRegular-aleph0, IsRegular, IsRegularᵖ
+  pub from mathlib.SetTheory.Ordinal.Arithmetic.Cardinal use
+      no_max_order, order_bot_aleph0_ord_to_type
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord, ord-aleph0
+
+  pub mod IsRegular where
+    pub from mathlib.SetTheory.Cardinal.Regular.Cardinal.IsRegular use aleph0-le
+
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp, map-id, mk
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  unfoldable pub from mathlib.CategoryTheory.Functor.Const.Functor use const_comp
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use
+      hom-inv-id, hom-inv-id_assoc, inv-hom-id_assoc, refl, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use inv-hom-id-app
 
 mod Limits where
   pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits use span
 
   pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
-        desc, hom_ext, map, map', ι, ι-comp-map', ι-map, ι-map_assoc
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use map
+
+pub mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      isomorphisms, isomorphisms-iff, of_homs-hom_family, of_homs-le_iff, of_homs-mk
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+      FunctorialFactorizationData, HasFunctorialFactorization
+  pub from mathlib.CategoryTheory.MorphismProperty.IsSmall.MorphismProperty use
+      IsSmall, IsSmall-small_to_set
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      colimits_of_shape-colim_map, coproducts, coproducts_of_Small, pushouts, pushouts-mk
+  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use retracts-Monotone
+  pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
+      TransfiniteCompositionOfShape, transfinite_compositions,
+      transfinite_compositions_of_shape-eq_of_OrderIso,
+      transfinite_compositions_of_shape-le-transfinite_compositions
+  pub from mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.MorphismProperty use
+      retracts-transfinite_composition-pushouts-coproducts-le-llp-rlp,
+      retracts-transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp,
+      transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      functor_category, hom_family, to_set
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+      llp, rlp
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use retracts
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
+      transfinite_compositions_of_shape
+
+  pub mod HasFunctorialFactorization where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFunctorialFactorization use
+        mk
+
+  pub mod TransfiniteCompositionOfShape where
+    pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty.TransfiniteCompositionOfShape use
+        is_iso, is_iso_app_incl, is_iso_map_f, of_le
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+mod Order where
+  pub from mathlib.Order.SuccPred.Basic.Order use le-succ, succ
+  unfoldable pub from mathlib.Order.Basic.Order use Preimageᵖ
 
 pub mod SmallObject where
-  -- Given a family of morphisms `f i : A i ⟶ B i` and a morphism `πX : X ⟶ S`,
-  -- this type parametrizes the commutative squares with a morphism `f i` on the left
-  -- and `πX` on the right.
-  pub record FunctorObjIndex {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} {A B : I → C}
-      (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S) : Type (κ ⊔ μ) where
-    -- an element in the index type
-    pub i : I
-    -- the top morphism in the square
-    pub t : A i ⟶⟨ 𝒞 ⟩ X
-    -- the bottom morphism in the square
-    pub b : B i ⟶⟨ 𝒞 ⟩ S
-    pub w' : t ≫ πX ≐ f i ≫ b
+  pub from mathlib.CategoryTheory.SmallObject.Construction.SmallObject use
+      FunctorObjIndex, attach_cells_ι_functor_obj_of_small, functor_obj, functor_obj-IsPushout,
+      functor_obj_left, functor_obj_top, ι_functor_obj, ι_functor_obj_extension', π_functor_obj
+  pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject use SuccStruct
+  unfoldable pub from mathlib.CategoryTheory.SmallObject.Construction.SmallObject use ε
 
   pub mod FunctorObjIndex where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} where
-      instance abbrev pub coded :
-          ⦃cI : Coded I⦄ {A B : I → C} {f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i} {S X : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-          → Coded (FunctorObjIndex f πX)
-      coded =
-          by_fields (_ × (_ × (_ × _))) (λ s. (s.i, (s.t, (s.b, s.w'))))
-            (λ t. record { i = t.0; t = t.1.0; b = t.1.1.0; w' = t.1.1.1 }) λ _. Id.refl
-
-      abbrev pub mk :
-          {A B : I → C} {f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i} {S X : C} {πX : X ⟶⟨ 𝒞 ⟩ S} (i : I)
-          (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b)
-          → FunctorObjIndex f πX
-      mk i t b w = record { i = i; t = t; b = b; w' = w }
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-        {A B : I → C} {f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i} {S X : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        (s : FunctorObjIndex f πX) where
-      pub w : s.t ≫ πX ≡ f s.i ≫ s.b
-      w = dec s.w'
-
-      pub w_assoc : {Z : C} (h : S ⟶⟨ 𝒞 ⟩ Z) → s.t ≫ πX ≫ h ≡ f s.i ≫ s.b ≫ h
-      w_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (dec s.w') h ∙ Category.assoc _ _ _
-
-  from FunctorObjIndex use coded as FunctorObjIndex-coded
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} {A B : I → C}
-      (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S) (x : FunctorObjIndex f πX) where
-    -- The family of objects `A x.i` parametrized by `x : FunctorObjIndex f πX`.
-    abbrev pub functor_obj_src_family : C
-    functor_obj_src_family = A x.i
-
-    -- The family of objects `B x.i` parametrized by `x : FunctorObjIndex f πX`.
-    abbrev pub functor_obj_tgt_family : C
-    functor_obj_tgt_family = B x.i
-
-    -- The family of the morphisms `f x.i : A x.i ⟶ B x.i`
-    -- parametrized by `x : FunctorObjIndex f πX`.
-    abbrev pub functor_obj_left_family : functor_obj_src_family ⟶⟨ 𝒞 ⟩ functor_obj_tgt_family
-    functor_obj_left_family = f x.i
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ}
-      ⦃cI : Coded I⦄ where
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄ where
-      -- The top morphism in the pushout square in the definition of the pushout object attached to
-      -- `f` and `πX`.
-      abbrev pub functor_obj_top : ∐⟨ 𝒞 ⟩ (functor_obj_src_family f πX) ⟶⟨ 𝒞 ⟩ X
-      functor_obj_top = Limits.Sigma.desc λ (x : FunctorObjIndex f πX). x.t
-
-      -- The left morphism in the pushout square in the definition of the pushout object attached to
-      -- `f` and `πX`.
-      abbrev pub functor_obj_left :
-          ∐⟨ 𝒞 ⟩ (functor_obj_src_family f πX) ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX)
-      functor_obj_left = Limits.Sigma.map (functor_obj_left_family f πX)
-
-      -- The functor `SmallObject.functor f : Arrow C ⥤ Arrow C` that is part of
-      -- the small object argument for a family of morphisms `f`, on an object given
-      -- as a morphism `πX : X ⟶ S`.
-      abbrev pub functor_obj : ⦃pusfπX : HasPushout functor_obj_top functor_obj_left⦄ → C
-      functor_obj = pushout functor_obj_top functor_obj_left
-
-      -- The canonical morphism `X ⟶ functor_obj f πX`.
-      abbrev pub ι_functor_obj :
-          ⦃pusfπX : HasPushout functor_obj_top functor_obj_left⦄ → X ⟶⟨ 𝒞 ⟩ functor_obj
-      ι_functor_obj = pushout-inl functor_obj_top functor_obj_left
-
-      -- The canonical morphism
-      -- `∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX) ⟶ functor_obj f πX`.
-      abbrev pub ρ_functor_obj : ⦃pusfπX : HasPushout functor_obj_top functor_obj_left⦄
-          → ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX) ⟶⟨ 𝒞 ⟩ functor_obj
-      ρ_functor_obj = pushout-inr functor_obj_top functor_obj_left
-
-      pub functor_obj_comm : ⦃pusfπX : HasPushout functor_obj_top functor_obj_left⦄
-          → functor_obj_top ≫ ι_functor_obj ≡ functor_obj_left ≫ ρ_functor_obj
-      functor_obj_comm = pushout-condition
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄ where
-      pub functor_obj_comm_assoc :
-          ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄ {Z : C}
-          (h : functor_obj f πX ⟶⟨ 𝒞 ⟩ Z)
-          → functor_obj_top f πX ≫ ι_functor_obj f πX ≫ h
-            ≡ functor_obj_left f πX ≫ ρ_functor_obj f πX ≫ h
-      functor_obj_comm_assoc h =
-          rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (functor_obj_comm f πX) h)
-
-      pub functor_obj-IsPushout :
-          ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-          → IsPushout
-              (functor_obj_top f πX)
-              (functor_obj_left f πX)
-              (ι_functor_obj f πX)
-              (ρ_functor_obj f πX)
-      functor_obj-IsPushout = IsPushout.of_HasPushout _ _
-
-      -- The canonical projection on the base object.
-      abbrev pub π'_functor_obj : ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX) ⟶⟨ 𝒞 ⟩ S
-      π'_functor_obj = Limits.Sigma.desc λ (x : FunctorObjIndex f πX). x.b
-
-      pub π_functor_obj-desc_w : functor_obj_top f πX ≫ πX ≐ functor_obj_left f πX ≫ π'_functor_obj
-      π_functor_obj-desc_w = in_eq (
-          Limits.Sigma.hom_ext _ _ λ b.
-            colimit-ι-desc_assoc (Cofan.mk X λ y. y.t) (Discrete.mk b) πX
-            ∙ FunctorObjIndex.w b
-            ∙ sym (
-                Limits.Sigma.ι-map_assoc (functor_obj_left_family f πX) b _
-                ∙ ap (f b.i ≫◌) (colimit-ι-desc (Cofan.mk S λ y. y.b) (Discrete.mk b))))
-
-      -- The canonical projection on the base object.
-      unfoldable pub π_functor_obj :
-          ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-          → functor_obj f πX ⟶⟨ 𝒞 ⟩ S
-      π_functor_obj = pushout-desc πX π'_functor_obj π_functor_obj-desc_w
-
-    pub ρ_functor_obj-π :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        → ρ_functor_obj f πX ≫ π_functor_obj f πX ≡ π'_functor_obj f πX
-    unfolding π_functor_obj
-    ρ_functor_obj-π f πX = pushout-inr-desc _ _ (π_functor_obj-desc_w f πX)
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄ where
-      pub ρ_functor_obj-π_assoc : {Z : C} (h : S ⟶⟨ 𝒞 ⟩ Z)
-          → ρ_functor_obj f πX ≫ π_functor_obj f πX ≫ h ≡ π'_functor_obj f πX ≫ h
-      ρ_functor_obj-π_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (ρ_functor_obj-π f πX) h
-
-      pub ι_functor_obj-π_functor_obj : ι_functor_obj f πX ≫ π_functor_obj f πX ≡ πX
-      unfolding π_functor_obj
-      ι_functor_obj-π_functor_obj = pushout-inl-desc _ _ (π_functor_obj-desc_w f πX)
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄ where
-      pub ι_functor_obj-π_functor_obj_assoc :
-          {Z : C} (h : S ⟶⟨ 𝒞 ⟩ Z) → ι_functor_obj f πX ≫ π_functor_obj f πX ≫ h ≡ πX ≫ h
-      ι_functor_obj-π_functor_obj_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (ι_functor_obj-π_functor_obj f πX) h
-
-      -- The morphism `ι_functor_obj f πX : X ⟶ functor_obj f πX` is obtained
-      -- by attaching `f`-cells.
-      abbrev pub attach_cells_ι_functor_obj : AttachCells {ℓ, κ, μ, κ ⊔ μ} f (ι_functor_obj f πX)
-      attach_cells_ι_functor_obj = record {
-        ι = ⟨ FunctorObjIndex f πX ⟩;
-        π = λ x. x.i;
-        cofan₁ =
-            Cofan.mk {f = λ i. A i.i} (∐⟨ 𝒞 ⟩ λ (i : FunctorObjIndex f πX). A i.i)
-              (Limits.Sigma.ι 𝒞 λ i. A i.i);
-        cofan₂ =
-            Cofan.mk {f = λ i. B i.i} (∐⟨ 𝒞 ⟩ λ (i : FunctorObjIndex f πX). B i.i)
-              (Limits.Sigma.ι 𝒞 λ i. B i.i);
-        is_colimit₁ = coproduct_is_coproduct 𝒞 λ i. A i.i;
-        is_colimit₂ = coproduct_is_coproduct 𝒞 λ i. B i.i;
-        m = functor_obj_left f πX;
-        hm' = unfold law in λ i. in_eq (Limits.Sigma.ι-map (functor_obj_left_family f πX) i);
-        g₁ = functor_obj_top f πX;
-        g₂ = ρ_functor_obj f πX;
-        is_pushout' =
-            unfold law in IsPushout.of_HasPushout (functor_obj_top f πX) (functor_obj_left f πX);
-      }
-
-      pub attach_cells_ι_functor_obj-π :
-          (x : FunctorObjIndex f πX) → attach_cells_ι_functor_obj.π x ≡ x.i
-      attach_cells_ι_functor_obj-π x = refl
-
-      pub attach_cells_ι_functor_obj-m : attach_cells_ι_functor_obj.m ≡ functor_obj_left f πX
-      attach_cells_ι_functor_obj-m = refl
-
-      pub attach_cells_ι_functor_obj-is_colimit₁ :
-          attach_cells_ι_functor_obj.is_colimit₁ ≡ coproduct_is_coproduct 𝒞 λ i. A i.i
-      attach_cells_ι_functor_obj-is_colimit₁ = refl
-
-      pub attach_cells_ι_functor_obj-g₁ : attach_cells_ι_functor_obj.g₁ ≡ functor_obj_top f πX
-      attach_cells_ι_functor_obj-g₁ = refl
-
-      pub attach_cells_ι_functor_obj-cofan₂ :
-          attach_cells_ι_functor_obj.cofan₂ ≡ Cofan.mk
-            (∐⟨ 𝒞 ⟩ λ (i : FunctorObjIndex f πX). B i.i)
-            (Limits.Sigma.ι 𝒞 λ i. B i.i)
-      attach_cells_ι_functor_obj-cofan₂ = refl
-
-      pub attach_cells_ι_functor_obj-is_colimit₂ :
-          attach_cells_ι_functor_obj.is_colimit₂ ≡ coproduct_is_coproduct 𝒞 λ i. B i.i
-      attach_cells_ι_functor_obj-is_colimit₂ = refl
-
-      pub attach_cells_ι_functor_obj-g₂ : attach_cells_ι_functor_obj.g₂ ≡ ρ_functor_obj f πX
-      attach_cells_ι_functor_obj-g₂ = refl
-
-      pub attach_cells_ι_functor_obj-ι : attach_cells_ι_functor_obj.ι ≡ ⟨ FunctorObjIndex f πX ⟩
-      attach_cells_ι_functor_obj-ι = refl
-
-      pub attach_cells_ι_functor_obj-cofan₁ :
-          attach_cells_ι_functor_obj.cofan₁ ≡ Cofan.mk
-            (∐⟨ 𝒞 ⟩ λ (i : FunctorObjIndex f πX). A i.i)
-            (Limits.Sigma.ι 𝒞 λ i. A i.i)
-      attach_cells_ι_functor_obj-cofan₁ = refl
-
-  pub mod FunctorObjIndex where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-        {A B : I → C} where
-      mod _ (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-          ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-          ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-          (x : FunctorObjIndex f πX) where
-        pub comm :
-            f x.i ≫ Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πX) x ≫ ρ_functor_obj f πX
-            ≡ x.t ≫ ι_functor_obj f πX
-        comm =
-            sym (Limits.Sigma.ι-map_assoc (functor_obj_left_family f πX) x _)
-            ∙ sym (whisker-eq _ (functor_obj_comm f πX))
-            ∙ colimit-ι-desc_assoc _ _ _
-
-        pub comm_assoc : {Z : C} (h : functor_obj f πX ⟶⟨ 𝒞 ⟩ Z)
-            → f x.i ≫ Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πX) x ≫ ρ_functor_obj f πX ≫ h
-              ≡ x.t ≫ ι_functor_obj f πX ≫ h
-        comm_assoc h = simp Category.assoc at (Reassoc.eq-whisker' comm h)
-
-      instance pub small {ν} :
-          (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-          ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄ ⦃smallI : Small {μ, ν} I⦄
-          → Small {κ ⊔ μ, ν} (FunctorObjIndex f πX)
-      small f {S} {X} πX =
-          Small.of_Injective {β = Sigma λ (i : I). (A i ⟶⟨ 𝒞 ⟩ X) × (B i ⟶⟨ 𝒞 ⟩ S)} (
-            Injective.fold λ x y h.
-              subst
-                (λ z.
-                  (w : z.snd.0 ≫ πX ≐ f z.fst ≫ z.snd.1)
-                  → record { i = z.fst; t = z.snd.0; b = z.snd.1; w' = w } ≡ y)
-                (sym h) (λ _. refl) x.w')
-
-  from FunctorObjIndex use small as FunctorObjIndex-small
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} where
-    instance pub small_ι_attach_cells_ι_functor_obj {ν} :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄ ⦃smallI : Small {μ, ν} I⦄
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        → Small {κ ⊔ μ, ν} (attach_cells_ι_functor_obj f πX).ι.carrier
-    small_ι_attach_cells_ι_functor_obj f πX = FunctorObjIndex.small f πX
-
-    -- The morphism `ι_functor_obj f πX : X ⟶ functor_obj f πX` is obtained by
-    -- attaching `f`-cells, and the index type can be chosen to be in `Type ν` if the category is
-    -- `ν`-locally small and the index type for `f` is `ν`-small.
-    unfoldable pub attach_cells_ι_functor_obj_of_small {ν} :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} (πX : X ⟶⟨ 𝒞 ⟩ S)
-        ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄ ⦃smallI : Small {μ, ν} I⦄
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        → AttachCells {ℓ, κ, μ, ν} f (ι_functor_obj f πX)
-    attach_cells_ι_functor_obj_of_small f πX =
-        let instance cpusfπX = (attach_cells_ι_functor_obj f πX).ι.coded in
-        AttachCells.reindex (attach_cells_ι_functor_obj f πX)
-          (Equiv.symm (equiv_shrink (attach_cells_ι_functor_obj f πX).ι.carrier))
-
-    -- The canonical morphism `∐⟨ 𝒞 ⟩ (functor_obj_src_family f πX) ⟶ ∐⟨ 𝒞 ⟩
-    -- (functor_obj_src_family f πY)` induced by a morphism `Arrow.mk πX ⟶ Arrow.mk πY`.
-    unfoldable pub functor_map_src :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        → ∐⟨ 𝒞 ⟩ (functor_obj_src_family f πX) ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ (functor_obj_src_family f πY)
-    functor_map_src f {πX} {πY} τ =
-        Limits.Sigma.map' {f = functor_obj_src_family f πY}
-          (λ (x : FunctorObjIndex f πX). record {
-            i = x.i;
-            t = x.t ≫ Arrow.Hom.left τ;
-            b = x.b ≫ Arrow.Hom.right τ;
-            w' = in_eq (
-                simp (Category.assoc x.t (Arrow.Hom.left τ) πY, Arrow.w_mk_right τ,
-                  FunctorObjIndex.w_assoc x (Arrow.Hom.right τ)));
-          })
-          λ x. 𝟙⟨ 𝒞 ⟩ (functor_obj_src_family f πX x)
-
-    pub ι-functor_map_src-w :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY) (i : I) (t : A i ⟶⟨ 𝒞 ⟩ X)
-        (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b) (b' : B i ⟶⟨ 𝒞 ⟩ T)
-        (hb' : b ≫ Arrow.Hom.right τ ≐ b') (t' : A i ⟶⟨ 𝒞 ⟩ Y) (ht' : t ≫ Arrow.Hom.left τ ≐ t')
-        → t' ≫ πY ≐ f i ≫ b'
-    ι-functor_map_src-w f {πX} {πY} τ i t b w b' hb' t' ht' =
-        let this = Arrow.Hom.w τ in
-        rw (← out_eq hb',
-            ← rw (Category.assoc t πX (Arrow.Hom.right τ), Category.assoc) at
-              (Reassoc.eq-whisker' (out_eq w) (Arrow.Hom.right τ)),
-            ← out_eq ht', Category.assoc t (Arrow.Hom.left τ) πY, this)
-          in_refl
-
-    pub ι-functor_map_src :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄ (i : I)
-        (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b) (b' : B i ⟶⟨ 𝒞 ⟩ T)
-        (hb' : b ≫ Arrow.Hom.right τ ≡ b') (t' : A i ⟶⟨ 𝒞 ⟩ Y) (ht' : t ≫ Arrow.Hom.left τ ≡ t')
-        → Limits.Sigma.ι 𝒞 (functor_obj_src_family f πX) (record { i = i; t = t; b = b; w' = w })
-            ≫ functor_map_src f τ
-          ≡ Limits.Sigma.ι 𝒞 (functor_obj_src_family f πY) (record {
-            i = i;
-            t = t';
-            b = b';
-            w' = ι-functor_map_src-w f τ i t b w b' (in_eq hb') t' (in_eq ht');
-          })
-    unfolding functor_map_src
-    ι-functor_map_src f {πX} {πY} τ i t b w b' hb' t' ht' =
-        let G = functor_obj_src_family f πX in
-        let s = Limits.Sigma.ι 𝒞 G (record { i = i; t = t; b = b; w' = w }) ≫ functor_map_src f τ in
-        let F = functor_obj_src_family f πY in
-        subst
-          (λ b''.
-            (p : El (t' ≫ πY ≡ᵖ f i ≫ b''))
-            → s ≡ Limits.Sigma.ι 𝒞 F (record { i = i; t = t'; b = b''; w' = p }))
-          hb'
-          (subst
-            (λ t''.
-              (p : El (t'' ≫ πY ≡ᵖ f i ≫ b ≫ Arrow.Hom.right τ))
-              → s ≡ Limits.Sigma.ι 𝒞 F
-                  (record { i = i; t = t''; b = b ≫ Arrow.Hom.right τ; w' = p }))
-            ht' λ p. Limits.Sigma.ι-comp-map' {g = G} _ _ _ ∙ Category.id-comp _)
-          _
-
-    pub ι-functor_map_src_assoc :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄ (i : I)
-        (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b) (b' : B i ⟶⟨ 𝒞 ⟩ T)
-        (hb' : b ≫ Arrow.Hom.right τ ≡ b') (t' : A i ⟶⟨ 𝒞 ⟩ Y) (ht' : t ≫ Arrow.Hom.left τ ≡ t')
-        {Z : C} (h : ∐⟨ 𝒞 ⟩ (functor_obj_src_family f πY) ⟶⟨ 𝒞 ⟩ Z)
-        → Limits.Sigma.ι 𝒞 (functor_obj_src_family f πX) (record { i = i; t = t; b = b; w' = w })
-            ≫ functor_map_src f τ
-            ≫ h
-          ≡ Limits.Sigma.ι 𝒞 (functor_obj_src_family f πY) (record {
-            i = i;
-            t = t';
-            b = b';
-            w' = ι-functor_map_src-w f τ i t b w b' (in_eq hb') t' (in_eq ht');
-          })
-            ≫ h
-    ι-functor_map_src_assoc f τ i t b w b' hb' t' ht' h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (ι-functor_map_src f τ i t b w b' hb' t' ht') h
-
-    pub functor_map_src-functor_obj_top :
-        ⦃cI : Coded I⦄ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        → functor_map_src f τ ≫ functor_obj_top f πY ≡ functor_obj_top f πX ≫ Arrow.Hom.left τ
-    functor_map_src-functor_obj_top f {X} {Y} {πX} {πY} τ =
-        Limits.Sigma.hom_ext _ _ λ (b : FunctorObjIndex f πX).
-          ι-functor_map_src_assoc f τ b.i b.t b.b (dec b.w') (b.b ≫ Arrow.Hom.right τ) refl
-            (b.t ≫ Arrow.Hom.left τ) refl _
-          ∙ colimit-ι-desc (Cofan.mk Y λ (y : FunctorObjIndex f πY). y.t) (
-              Discrete.mk
-                (FunctorObjIndex.mk b.i (b.t ≫ Arrow.Hom.left τ) (b.b ≫ Arrow.Hom.right τ) _))
-          ∙ sym (
-              colimit-ι-desc_assoc (Cofan.mk X λ (y : FunctorObjIndex f πX). y.t) (Discrete.mk b)
-                (Arrow.Hom.left τ))
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ}
-      ⦃cI : Coded I⦄ where
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄ where
-      pub functor_map_src-functor_obj_top_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-          → functor_map_src f τ ≫ functor_obj_top f πY ≫ h
-            ≡ functor_obj_top f πX ≫ Arrow.Hom.left τ ≫ h
-      functor_map_src-functor_obj_top_assoc h =
-          sym (Category.assoc _ _ _)
-          ∙ Reassoc.eq-whisker' (functor_map_src-functor_obj_top f τ) h
-          ∙ Category.assoc _ _ _
-
-      -- The canonical morphism `∐⟨ 𝒞 ⟩ functor_obj_tgt_family f πX ⟶ ∐⟨ 𝒞 ⟩
-      -- functor_obj_tgt_family f πY` induced by a morphism `Arrow.mk πX ⟶ Arrow.mk πY`.
-      unfoldable pub functor_map_tgt :
-          ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX) ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πY)
-      functor_map_tgt =
-          Limits.Sigma.map' {f = functor_obj_tgt_family f πY}
-            (λ (x : FunctorObjIndex f πX). record {
-              i = x.i;
-              t = x.t ≫ Arrow.Hom.left τ;
-              b = x.b ≫ Arrow.Hom.right τ;
-              w' = in_eq (
-                  simp (Category.assoc x.t (Arrow.Hom.left τ) πY, Arrow.w_mk_right τ,
-                    FunctorObjIndex.w_assoc x (Arrow.Hom.right τ)));
-            })
-            λ x. 𝟙⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX x)
-
-    pub ι-functor_map_tgt :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄ (i : I)
-        (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b) (b' : B i ⟶⟨ 𝒞 ⟩ T)
-        (hb' : b ≫ Arrow.Hom.right τ ≡ b') (t' : A i ⟶⟨ 𝒞 ⟩ Y) (ht' : t ≫ Arrow.Hom.left τ ≡ t')
-        → Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πX) (record { i = i; t = t; b = b; w' = w })
-            ≫ functor_map_tgt f τ
-          ≡ Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πY) (record {
-            i = i;
-            t = t';
-            b = b';
-            w' = ι-functor_map_src-w f τ i t b w b' (in_eq hb') t' (in_eq ht');
-          })
-    unfolding functor_map_tgt
-    ι-functor_map_tgt f {πX} {πY} τ i t b w b' hb' t' ht' =
-        let G = functor_obj_tgt_family f πX in
-        let s = Limits.Sigma.ι 𝒞 G (record { i = i; t = t; b = b; w' = w }) ≫ functor_map_tgt f τ in
-        let F = functor_obj_tgt_family f πY in
-        subst
-          (λ b''.
-            (p : El (t' ≫ πY ≡ᵖ f i ≫ b''))
-            → s ≡ Limits.Sigma.ι 𝒞 F (record { i = i; t = t'; b = b''; w' = p }))
-          hb'
-          (subst
-            (λ t''.
-              (p : El (t'' ≫ πY ≡ᵖ f i ≫ b ≫ Arrow.Hom.right τ))
-              → s ≡ Limits.Sigma.ι 𝒞 F
-                  (record { i = i; t = t''; b = b ≫ Arrow.Hom.right τ; w' = p }))
-            ht' λ p. Limits.Sigma.ι-comp-map' {g = G} _ _ _ ∙ Category.id-comp _)
-          _
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄ where
-      pub ι-functor_map_tgt_assoc :
-          (i : I) (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (w : t ≫ πX ≐ f i ≫ b) (b' : B i ⟶⟨ 𝒞 ⟩ T)
-          (hb' : b ≫ Arrow.Hom.right τ ≡ b') (t' : A i ⟶⟨ 𝒞 ⟩ Y) (ht' : t ≫ Arrow.Hom.left τ ≡ t')
-          {Z : C} (h : ∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πY) ⟶⟨ 𝒞 ⟩ Z)
-          → Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πX) (record { i = i; t = t; b = b; w' = w })
-              ≫ functor_map_tgt f τ
-              ≫ h
-            ≡ Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πY) (record {
-              i = i;
-              t = t';
-              b = b';
-              w' = ι-functor_map_src-w f τ i t b w b' (in_eq hb') t' (in_eq ht');
-            })
-              ≫ h
-      ι-functor_map_tgt_assoc i t b w b' hb' t' ht' h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (ι-functor_map_tgt f τ i t b w b' hb' t' ht') h
-
-      pub functor_map_comm :
-          functor_obj_left f πX ≫ functor_map_tgt f τ ≡ functor_map_src f τ ≫ functor_obj_left f πY
-      functor_map_comm = Limits.Sigma.hom_ext _ _ λ x.
-          Limits.Sigma.ι-map_assoc (functor_obj_left_family f πX) x _
-          ∙ whisker-eq _ (
-              ι-functor_map_tgt f τ x.i x.t x.b x.w' (x.b ≫ Arrow.Hom.right τ) refl
-                (x.t ≫ Arrow.Hom.left τ) refl)
-          ∙ sym (
-              ι-functor_map_src_assoc f τ x.i x.t x.b x.w' (x.b ≫ Arrow.Hom.right τ) refl
-                (x.t ≫ Arrow.Hom.left τ) refl (functor_obj_left f πY)
-              ∙ Limits.Sigma.ι-map (functor_obj_left_family f πY) _)
-
-      pub functor_map-eq₁ :
-          functor_obj_top f πX ≫ Arrow.Hom.left τ ≐ functor_map_src f τ ≫ functor_obj_top f πY
-      functor_map-eq₁ = in_eq (simp functor_map_src-functor_obj_top)
-
-      -- The functor `SmallObject.functor f S : Arrow S ⥤ Arrow S` that is part of
-      -- the small object argument for a family of morphisms `f`, on morphisms.
-      unfoldable pub functor_map :
-          ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-          ⦃pusfπY : HasPushout (functor_obj_top f πY) (functor_obj_left f πY)⦄
-          → functor_obj f πX ⟶⟨ 𝒞 ⟩ functor_obj f πY
-      functor_map =
-          pushout-map (functor_obj_top f πX) (functor_obj_left f πX) (functor_obj_top f πY)
-            (functor_obj_left f πY) (Arrow.Hom.left τ) (functor_map_tgt f τ) (functor_map_src f τ)
-            (in_eq (simp functor_map_src-functor_obj_top)) (in_eq functor_map_comm)
-
-    pub functor_map-π :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        ⦃pusfπY : HasPushout (functor_obj_top f πY) (functor_obj_left f πY)⦄
-        → functor_map f τ ≫ π_functor_obj f πY ≡ π_functor_obj f πX ≫ Arrow.Hom.right τ
-    unfolding functor_map π_functor_obj
-    functor_map-π f {S} {T} {πX} {πY} τ =
-        pushout-hom_ext
-          (pushout-inl-desc_assoc _ _
-              (pushout-map-condition (functor_obj_top f πX) (functor_obj_left f πX)
-                (functor_obj_top f πY) (functor_obj_left f πY) (Arrow.Hom.left τ)
-                (functor_map_tgt f τ) (functor_map_src f τ) (functor_map-eq₁ f τ)
-                (in_eq (functor_map_comm f τ)))
-              _
-            ∙ Category.assoc _ _ _
-            ∙ ap (Arrow.Hom.left τ ≫◌) (pushout-inl-desc _ _ (π_functor_obj-desc_w f πY))
-            ∙ Arrow.w_mk_right τ
-            ∙ sym (pushout-inl-desc_assoc _ _ (π_functor_obj-desc_w f πX) _))
-          (pushout-inr-desc_assoc _ _
-              (pushout-map-condition (functor_obj_top f πX) (functor_obj_left f πX)
-                (functor_obj_top f πY) (functor_obj_left f πY) (Arrow.Hom.left τ)
-                (functor_map_tgt f τ) (functor_map_src f τ) (functor_map-eq₁ f τ)
-                (in_eq (functor_map_comm f τ)))
-              _
-            ∙ Category.assoc _ _ _
-            ∙ ap (functor_map_tgt f τ ≫◌) (pushout-inr-desc _ _ (π_functor_obj-desc_w f πY))
-            ∙ Limits.Sigma.hom_ext _ _ (λ x.
-              ι-functor_map_tgt_assoc f τ x.i x.t x.b x.w' (x.b ≫ Arrow.Hom.right τ) refl
-                (x.t ≫ Arrow.Hom.left τ) refl (π'_functor_obj f πY)
-              ∙ colimit-ι-desc (Cofan.mk T λ (y : FunctorObjIndex f πY). y.b) (
-                  Discrete.mk
-                    (FunctorObjIndex.mk x.i (x.t ≫ Arrow.Hom.left τ) (x.b ≫ Arrow.Hom.right τ) _))
-              ∙ sym (
-                  colimit-ι-desc_assoc (Cofan.mk S λ (y : FunctorObjIndex f πX). y.b)
-                    (Discrete.mk x) (Arrow.Hom.right τ)))
-            ∙ sym (pushout-inr-desc_assoc _ _ (π_functor_obj-desc_w f πX) _))
-
-    pub functor_map-π_assoc :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        ⦃pusfπY : HasPushout (functor_obj_top f πY) (functor_obj_left f πY)⦄ {Z : C}
-        (h : T ⟶⟨ 𝒞 ⟩ Z)
-        → functor_map f τ ≫ π_functor_obj f πY ≫ h ≡ π_functor_obj f πX ≫ Arrow.Hom.right τ ≫ h
-    functor_map-π_assoc f τ h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (functor_map-π f τ) h
-        ∙ Category.assoc _ _ _
-
-    pub functor_map-id :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S : C} (X : C) {πX : X ⟶⟨ 𝒞 ⟩ S}
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        → functor_map f (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk πX)) ≡ 𝟙⟨ 𝒞 ⟩ (functor_obj f πX)
-    unfolding CategoryStruct-id functor_map
-    functor_map-id f X {πX} ⦃pusfπX⦄ =
-        pushout-hom_ext
-          (colimit-ι-desc {F = Limits.span (functor_obj_top f πX) (functor_obj_left f πX)}
-              ⦃colF = dec pusfπX.out⦄ _ WalkingSpan.left
-            ∙ Category.id-comp _
-            ∙ sym (Category.comp-id _))
-          (colimit-ι-desc {F = Limits.span (functor_obj_top f πX) (functor_obj_left f πX)}
-              ⦃colF = dec pusfπX.out⦄ _ WalkingSpan.right
-            ∙ Reassoc.eq-whisker' tgt_id _
-            ∙ Category.id-comp _
-            ∙ sym (Category.comp-id _))
-      where
-        tgt_id :
-            functor_map_tgt f (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk πX))
-            ≡ 𝟙⟨ 𝒞 ⟩ (∐⟨ 𝒞 ⟩ (functor_obj_tgt_family f πX))
-        tgt_id = Limits.Sigma.hom_ext _ _ λ x.
-            sym (Category.comp-id _)
-            ∙ Category.assoc _ _ _
-            ∙ ι-functor_map_tgt_assoc f (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk πX)) x.i x.t x.b x.w' x.b
-                (Category.comp-id x.b) x.t (Category.comp-id x.t) (𝟙⟨ 𝒞 ⟩ _)
-
-    pub ι_functor_obj_naturality :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        ⦃pusfπY : HasPushout (functor_obj_top f πY) (functor_obj_left f πY)⦄
-        → ι_functor_obj f πX ≫ functor_map f τ ≡ Arrow.Hom.left τ ≫ ι_functor_obj f πY
-    unfolding functor_map
-    ι_functor_obj_naturality f {πX} τ ⦃pusfπX⦄ =
-        colimit-ι-desc {F = Limits.span (functor_obj_top f πX) (functor_obj_left f πX)}
-          ⦃colF = dec pusfπX.out⦄ _ WalkingSpan.left
-
-    pub ι_functor_obj_naturality_assoc :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S T X Y : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        {πY : Y ⟶⟨ 𝒞 ⟩ T} (τ : Arrow.mk πX ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk πY)
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃cosfπY : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πY) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄
-        ⦃pusfπY : HasPushout (functor_obj_top f πY) (functor_obj_left f πY)⦄ {Z : C}
-        (h : functor_obj f πY ⟶⟨ 𝒞 ⟩ Z)
-        → ι_functor_obj f πX ≫ functor_map f τ ≫ h ≡ Arrow.Hom.left τ ≫ ι_functor_obj f πY ≫ h
-    ι_functor_obj_naturality_assoc f τ h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (ι_functor_obj_naturality f τ) h
-        ∙ Category.assoc _ _ _
-
-    pub ι_functor_obj_extension :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄ {i : I}
-        (t : A i ⟶⟨ 𝒞 ⟩ X) (b : B i ⟶⟨ 𝒞 ⟩ S) (sq : CommSq t (f i) πX b)
-        → ∃ λ (l : B i ⟶⟨ 𝒞 ⟩ functor_obj f πX).
-          f i ≫ l ≡ t ≫ ι_functor_obj f πX × l ≫ π_functor_obj f πX ≡ b
-    ι_functor_obj_extension f {πX} {i} t b sq =
-        ∣ (Limits.Sigma.ι 𝒞 (functor_obj_tgt_family f πX)
-              (record { i = i; t = t; b = b; w' = in_eq (CommSq.w sq) })
-            ≫ ρ_functor_obj f πX,
-          (FunctorObjIndex.comm f πX (record { i = i; t = t; b = b; w' = in_eq (CommSq.w sq) }),
-          simp (Category.assoc, ρ_functor_obj-π, colimit-ι-desc))) ∣₁
-
-    -- Variant of `ι_functor_obj_extension` where the diagram involving
-    -- `functor_obj f πX` is replaced by an isomorphic diagram.
-    pub ι_functor_obj_extension' :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) {S X : C} {πX : X ⟶⟨ 𝒞 ⟩ S}
-        ⦃cosfπX : HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        ⦃pusfπX : HasPushout (functor_obj_top f πX) (functor_obj_left f πX)⦄ {X' S' Z' : C}
-        (πX' : X' ⟶⟨ 𝒞 ⟩ S') (ι' : X' ⟶⟨ 𝒞 ⟩ Z') (πZ' : Z' ⟶⟨ 𝒞 ⟩ S') (fac' : ι' ≫ πZ' ≡ πX')
-        (eX : X' ≅⟨ 𝒞 ⟩ X) (eS : S' ≅⟨ 𝒞 ⟩ S) (eZ : Z' ≅⟨ 𝒞 ⟩ functor_obj f πX)
-        (commι : ι' ≫ eZ.hom ≡ eX.hom ≫ ι_functor_obj f πX)
-        (commπ : πZ' ≫ eS.hom ≡ eZ.hom ≫ π_functor_obj f πX) {i : I} (t : A i ⟶⟨ 𝒞 ⟩ X')
-        (b : B i ⟶⟨ 𝒞 ⟩ S') (fac : t ≫ πX' ≡ f i ≫ b)
-        → ∃ λ (l : B i ⟶⟨ 𝒞 ⟩ Z'). f i ≫ l ≡ t ≫ ι' × l ≫ πZ' ≡ b
-    ι_functor_obj_extension' f {πX} πX' ι' πZ' fac' eX eS eZ commι commπ t b fac =
-        obtain
-          (ι_functor_obj_extension f (t ≫ eX.hom) (b ≫ eS.hom) (
-            CommSq.intro (
-              Category.assoc t eX.hom πX
-              ∙ ap (λ z. t ≫ z)
-                  (ap (λ z. eX.hom ≫ z) (sym (ι_functor_obj-π_functor_obj f πX))
-                    ∙ sym (Category.assoc _ _ _)
-                    ∙ ap (λ z. z ≫ π_functor_obj f πX) (sym commι)
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (λ z. ι' ≫ z) (sym commπ)
-                    ∙ sym (Category.assoc _ _ _)
-                    ∙ ap (λ z. z ≫ eS.hom) fac')
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (λ z. z ≫ eS.hom) fac
-              ∙ Category.assoc _ _ _)))
-          λ l hl. ∣ (l ≫ eZ.inv,
-            (sym (Category.assoc _ _ _)
-              ∙ ap (λ z. z ≫ eZ.inv) (hl.0 ∙ Category.assoc _ _ _ ∙ ap (λ z. t ≫ z) (sym commι))
-              ∙ Category.assoc _ _ _
-              ∙ ap (λ z. t ≫ z)
-                  (Category.assoc _ _ _
-                    ∙ ap (λ z. ι' ≫ z) (Iso.hom-inv-id eZ)
-                    ∙ Category.comp-id ι'),
-            sym (Category.comp-id _)
-              ∙ ap (λ z. ((l ≫ eZ.inv) ≫ πZ') ≫ z) (sym (Iso.hom-inv-id eS))
-              ∙ sym (Category.assoc _ eS.hom eS.inv)
-              ∙ ap (λ z. z ≫ eS.inv)
-                  (Category.assoc _ _ _
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (λ z. l ≫ z)
-                        (ap (λ z. eZ.inv ≫ z) commπ ∙ Iso.inv-hom-id_assoc eZ (π_functor_obj f πX))
-                    ∙ hl.1)
-              ∙ Category.assoc b eS.hom eS.inv
-              ∙ ap (λ z. b ≫ z) (Iso.hom-inv-id eS)
-              ∙ Category.comp-id b)) ∣₁
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) ⦃pusC : HasPushouts 𝒞⦄
-        ⦃cosfC : (X S : C) (πX : X ⟶⟨ 𝒞 ⟩ S)
-          → HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄ where
-      pub functor-map_w : {π₁ π₂ : Arrow 𝒞} (τ : π₁ ⟶⟨ Arrowᶜ 𝒞 ⟩ π₂)
-          → functor_map f τ ≫ Arrow.hom (Arrow.mk (π_functor_obj f (Arrow.hom π₂)))
-            ≐ Arrow.hom (Arrow.mk (π_functor_obj f (Arrow.hom π₁))) ≫ Arrow.Hom.right τ
-      functor-map_w τ = in_eq (functor_map-π _ _)
-
-      pub functor-map-comp :
-          (π₁ π₂ π₃ : Arrow 𝒞) (τ : π₁ ⟶⟨ Arrowᶜ 𝒞 ⟩ π₂) (τ' : π₂ ⟶⟨ Arrowᶜ 𝒞 ⟩ π₃)
-          → Arrow.hom_mk
-              (functor_map f (τ ≫ τ'))
-              (Arrow.Hom.right (τ ≫ τ'))
-              (functor-map_w (τ ≫ τ'))
-            ≐ Arrow.hom_mk (functor_map f τ) (Arrow.Hom.right τ) (functor-map_w τ)
-              ≫ Arrow.hom_mk (functor_map f τ') (Arrow.Hom.right τ') (functor-map_w τ')
-      unfolding CategoryStruct-comp functor_map
-      functor-map-comp π₁ π₂ π₃ τ τ' = in_eq (
-          Arrow.hom_ext _ _
-            (pushout-hom_ext
-              ((m (τ ≫ τ')).0
-                ∙ Category.assoc _ _ _
-                ∙ ap (Arrow.Hom.left τ ≫◌) (sym (m τ').0)
-                ∙ sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ functor_map f τ') (sym (m τ).0)
-                ∙ Category.assoc _ _ _)
-              ((m (τ ≫ τ')).1
-                ∙ tgt
-                ∙ ap (functor_map_tgt f τ ≫◌) (sym (m τ').1)
-                ∙ sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ functor_map f τ') (sym (m τ).1)
-                ∙ Category.assoc _ _ _))
-            refl)
-        where
-          m : {π π' : Arrow 𝒞} (σ : π ⟶⟨ Arrowᶜ 𝒞 ⟩ π')
-              → pushout-inl (functor_obj_top f (Arrow.hom π)) (functor_obj_left f (Arrow.hom π))
-                    ≫ functor_map f σ
-                  ≡ Arrow.Hom.left σ
-                    ≫ pushout-inl
-                        (functor_obj_top f (Arrow.hom π'))
-                        (functor_obj_left f (Arrow.hom π'))
-                × pushout-inr (functor_obj_top f (Arrow.hom π)) (functor_obj_left f (Arrow.hom π))
-                    ≫ functor_map f σ
-                  ≡ functor_map_tgt f σ
-                    ≫ pushout-inr
-                        (functor_obj_top f (Arrow.hom π'))
-                        (functor_obj_left f (Arrow.hom π'))
-          m {π} {π'} σ =
-              let e = out_eq (
-                pushout-map-condition (functor_obj_top f (Arrow.hom π))
-                  (functor_obj_left f (Arrow.hom π)) (functor_obj_top f (Arrow.hom π'))
-                  (functor_obj_left f (Arrow.hom π')) (Arrow.Hom.left σ) (functor_map_tgt f σ)
-                  (functor_map_src f σ) (functor_map-eq₁ f σ) (in_eq (functor_map_comm f σ))) in
-              (pushout-inl-desc _ _ (in_eq e), pushout-inr-desc _ _ (in_eq e))
-
-          tgt :
-              functor_map_tgt f (τ ≫ τ')
-                ≫ pushout-inr (functor_obj_top f (Arrow.hom π₃)) (functor_obj_left f (Arrow.hom π₃))
-              ≡ functor_map_tgt f τ
-                ≫ functor_map_tgt f τ'
-                ≫ pushout-inr (functor_obj_top f (Arrow.hom π₃)) (functor_obj_left f (Arrow.hom π₃))
-          tgt = Limits.Sigma.hom_ext _ _ λ x.
-              ι-functor_map_tgt_assoc f (τ ≫ τ') x.i x.t x.b x.w' _ refl _ refl _
-              ∙ sym (
-                  ι-functor_map_tgt_assoc f τ x.i x.t x.b x.w' _ refl _ refl _
-                  ∙ ι-functor_map_tgt_assoc f τ' x.i (x.t ≫ Arrow.Hom.left τ)
-                      (x.b ≫ Arrow.Hom.right τ)
-                      (in_eq (
-                        Category.assoc _ _ _
-                        ∙ ap (x.t ≫◌) (Arrow.w τ)
-                        ∙ sym (Category.assoc _ _ _)
-                        ∙ ap (◌≫ Arrow.Hom.right τ) (out_eq x.w')
-                        ∙ Category.assoc _ _ _))
-                      (x.b ≫ Arrow.Hom.right τ ≫ Arrow.Hom.right τ') (Category.assoc _ _ _)
-                      (x.t ≫ Arrow.Hom.left (τ ≫ τ')) (Category.assoc _ _ _) _)
-
-    mod _ {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) ⦃pusC : HasPushouts 𝒞⦄
-        ⦃cosfC : (X S : C) (πX : X ⟶⟨ 𝒞 ⟩ S)
-          → HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄ where
-      -- The functor `Arrow C ⥤ Arrow C` that is constructed in order to apply the small
-      -- object argument to a family of morphisms `f i : A i ⟶ B i`, see the introduction
-      -- of the file `mathlib.CategoryTheory.SmallObject.Construction`
-      abbrev pub functor : Arrowᶜ 𝒞 ⥤ Arrowᶜ 𝒞
-      functor = record {
-        obj = λ π. Arrow.mk (π_functor_obj f (Arrow.hom π));
-        map =
-            λ _ _ τ. Arrow.hom_mk (functor_map f τ) (Arrow.Hom.right τ) (in_eq (functor_map-π _ _));
-        map_id' =
-            unfold CategoryStruct-id in
-            λ g. in_eq (Arrow.hom_ext _ _ (functor_map-id f g.left) refl);
-        map_comp' = functor-map-comp f;
-      }
-
-      pub functor-obj : (π : Arrow 𝒞) → functor.obj π ≡ Arrow.mk (π_functor_obj f (Arrow.hom π))
-      functor-obj π = refl
-
-      pub functor-map : {π₁ π₂ : Arrow 𝒞} (τ : π₁ ⟶⟨ Arrowᶜ 𝒞 ⟩ π₂)
-          → functor $₁ τ ≡ Arrow.hom_mk (functor_map f τ) (Arrow.Hom.right τ) (functor-map_w f τ)
-      functor-map τ = refl
-
-      pub ε-app_w : (π : Arrow 𝒞)
-          → ι_functor_obj f (Arrow.hom π) ≫ Arrow.hom ((functor).obj π)
-            ≐ Arrow.hom ((𝟭 (Arrowᶜ 𝒞)).obj π) ≫ 𝟙⟨ 𝒞 ⟩ (Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj π))
-      ε-app_w π = in_eq (
-          simp (ι_functor_obj-π_functor_obj {C = C} {I = I} {A = λ x. A x} {B = λ x. B x},
-            Category.comp-id {obj = C} {X = Arrow.left ((𝟭 (Arrowᶜ 𝒞)).obj π)}
-              {Y = Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj π)}))
-
-    -- The canonical natural transformation `𝟭 (Arrow C) ⟶ functor f`.
-    unfoldable pub ε :
-        {A B : I → C} (f : (i : I) → A i ⟶⟨ 𝒞 ⟩ B i) ⦃pusC : HasPushouts 𝒞⦄
-        ⦃cosfC : (X S : C) (πX : X ⟶⟨ 𝒞 ⟩ S)
-          → HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        → 𝟭 (Arrowᶜ 𝒞) ⟹ functor f
-    ε f = record {
-      out = record {
-        app = λ π.
-            Arrow.hom_mk (ι_functor_obj f (Arrow.hom π))
-              (𝟙⟨ 𝒞 ⟩ (Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj π)))
-              (in_eq (ι_functor_obj-π_functor_obj f (Arrow.hom π) ∙ sym (Category.comp-id _)));
-        naturality' =
-            unfold CategoryStruct-comp in
-            enc
-              {P = (X Y : Arrow 𝒞) (f' : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y)
-                → 𝟭 (Arrowᶜ 𝒞) $₁ f'
-                    ≫ Arrow.hom_mk (ι_functor_obj f (Arrow.hom Y))
-                        (𝟙⟨ 𝒞 ⟩ (Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj Y))) (ε-app_w f Y)
-                  ≐ Arrow.hom_mk (ι_functor_obj f (Arrow.hom X))
-                      (𝟙⟨ 𝒞 ⟩ (Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj X))) (ε-app_w f X)
-                    ≫ functor f $₁ f'}
-              λ X Y f'. in_eq (
-                Arrow.hom_ext _ _ (sym (ι_functor_obj_naturality f f'))
-                  (Category.comp-id _ ∙ sym (Category.id-comp _)));
-      };
+    pub from mathlib.CategoryTheory.SmallObject.Construction.SmallObject.FunctorObjIndex use small
+
+  pub mod SuccStruct where
+    pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct use
+        of_nat_trans, prop-arrow_iso
+    pub from mathlib.CategoryTheory.SmallObject.TransfiniteIteration.SmallObject.SuccStruct use
+        iteration, iteration_functor, iteration_functor-map-succ, iteration_functor_obj_succ_iso,
+        prop_iteration_functor-map-succ, transfinite_composition_of_shape_ι_iteration, ι_iteration
+    unfoldable pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct use
+        prop
+
+mod ULift where
+  pub from mathlib.Order.Hom.Basic.ULift use order_iso
+  pub from mathlib.Order.Lattice.ULift use linear_order
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+pub mod MorphismProperty where
+  -- Given `I : MorphismProperty C` and a regular cardinal `κ : Cardinal {ℓ₃}`, this property
+  -- asserts the technical conditions which allow to proceed to the small object argument by doing a
+  -- construction by transfinite induction indexed by the well-ordered type
+  -- `Ordinal.ToType (Cardinal.ord κ)`.
+  pub record IsCardinalForSmallObjectArgument {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃})
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      : Type (ℓ₁ ⊔ ℓ₂ ⊔ (ℓ₃ + 1)) where
+    pub is_small' : IsSmall {ℓ₁, ℓ₂, ℓ₃} I
+    pub locally_small' : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞
+    pub has_pushouts' : HasPushouts 𝒞
+    pub has_coproducts' : HasCoproducts {ℓ₁, ℓ₂, ℓ₃} 𝒞
+    pub has_iteration_of_shape' : HasIterationOfShape (Ordinal.ToType (Cardinal.ord κ)) 𝒞
+    pub preserves_colimit' :
+        let instance i = (Ordinal.linear_order {ℓ₃}).to_lt in
+        let instance j = Ordinal.lt_wf {ℓ₃} in
+        (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B)
+        → El (I A B i)
+        → (f : X ⟶⟨ 𝒞 ⟩ Y)
+          (hf : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₁ ⊔ ℓ₂, ℓ₃} ⦃wflJ = Shrink.well_founded_lt⦄
+            {α = λ _. ↥ (to_set I)} {A = λ _ i. Arrow.left i.0} {B = λ _ i. Arrow.right i.0}
+            (λ (_ : Ordinal.ToType (Cardinal.ord κ)). hom_family I)
+            f)
+        → PreservesColimit hf.F ((coyoneda 𝒞).obj (A ᵒᵖ₀))
+
+  abbrev pub IsCardinalForSmallObjectArgumentᵖ {ℓ₁ ℓ₂ ℓ₃} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      → Ω
+  IsCardinalForSmallObjectArgumentᵖ I κ = ⟪ IsCardinalForSmallObjectArgument I κ ⟫
+
+  pub mod IsCardinalForSmallObjectArgument where
+    mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+      mod _ {ℓ₃} {I : MorphismProperty (𝒞 ˢᵗ)} {κ : Cardinal {ℓ₃}}
+          ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄ where
+        instance abbrev pub encodes : Enc (IsCardinalForSmallObjectArgument I κ)
+        encodes = by_prf λ x _ _. x
+
+        instance pub mere : Mere (IsCardinalForSmallObjectArgument I κ)
+        mere = Root.mere λ x _ _. x
+
+        pub mk :
+            (is_small : IsSmall {ℓ₁, ℓ₂, ℓ₃} I) (locally_small : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞)
+            (has_pushouts : HasPushouts 𝒞) (has_coproducts : HasCoproducts {ℓ₁, ℓ₂, ℓ₃} 𝒞)
+            (has_iteration_of_shape : HasIterationOfShape (Ordinal.ToType (Cardinal.ord κ)) 𝒞)
+            (preserves_colimit : (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B)
+              → El (I A B i)
+              → (f : X ⟶⟨ 𝒞 ⟩ Y)
+                (hf : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₁ ⊔ ℓ₂, ℓ₃} ⦃wflJ = Shrink.well_founded_lt⦄
+                  (λ (_ : Ordinal.ToType (Cardinal.ord κ)). hom_family I)
+                  f)
+              → PreservesColimit hf.F ((coyoneda 𝒞).obj (A ᵒᵖ₀)))
+            → IsCardinalForSmallObjectArgument I κ
+        mk is_small locally_small has_pushouts has_coproducts has_iteration_of_shape
+              preserves_colimit =
+            record {
+              is_small' = is_small;
+              locally_small' = locally_small;
+              has_pushouts' = has_pushouts;
+              has_coproducts' = has_coproducts;
+              has_iteration_of_shape' = has_iteration_of_shape;
+              preserves_colimit' = preserves_colimit;
+            }
+
+      pub is_small {ℓ₃} :
+          {I : MorphismProperty (𝒞 ˢᵗ)} (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+          ⦃i : IsCardinalForSmallObjectArgument I κ⦄
+          → IsSmall {ℓ₁, ℓ₂, ℓ₃} I
+      is_small κ ⦃i⦄ = i.is_small'
+
+      mod _ {ℓ₃} (I : MorphismProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃})
+          ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+          ⦃i : IsCardinalForSmallObjectArgument I κ⦄ where
+        pub locally_small : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞
+        locally_small = i.locally_small'
+
+        pub has_pushouts : HasPushouts 𝒞
+        has_pushouts = i.has_pushouts'
+
+        pub has_coproducts : HasCoproducts {ℓ₁, ℓ₂, ℓ₃} 𝒞
+        has_coproducts = i.has_coproducts'
+
+      pub has_iteration_of_shape {ℓ₃} :
+          (I : MorphismProperty (𝒞 ˢᵗ)) {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+          ⦃i : IsCardinalForSmallObjectArgument I κ⦄
+          → HasIterationOfShape (Ordinal.ToType (Cardinal.ord κ)) 𝒞
+      has_iteration_of_shape I ⦃i⦄ = i.has_iteration_of_shape'
+
+      pub preserves_colimit {ℓ₃} :
+          {I : MorphismProperty (𝒞 ˢᵗ)} {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+          ⦃cfsoaIκ : IsCardinalForSmallObjectArgument I κ⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B)
+          → El (I A B i)
+          → (f : X ⟶⟨ 𝒞 ⟩ Y)
+            (hf : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₁ ⊔ ℓ₂, ℓ₃} ⦃wflJ = Shrink.well_founded_lt⦄
+              (λ (_ : Ordinal.ToType (Cardinal.ord κ)). hom_family I)
+              f)
+          → PreservesColimit hf.F ((coyoneda 𝒞).obj (A ᵒᵖ₀))
+      preserves_colimit ⦃cfsoaIκ⦄ {A} {B} {X} {Y} i = cfsoaIκ.preserves_colimit' A B X Y i
+
+  from IsCardinalForSmallObjectArgument use
+      encodes as IsCardinalForSmallObjectArgument-encodes,
+      mere as IsCardinalForSmallObjectArgument-mere
+
+pub from MorphismProperty.IsCardinalForSmallObjectArgument use
+    encodes as MorphismProperty-IsCardinalForSmallObjectArgument-encodes,
+    mere as MorphismProperty-IsCardinalForSmallObjectArgument-mere
+
+pub mod SmallObject where
+  -- The class of morphisms in `Arrow C` which on the left side are
+  -- pushouts of coproducts of morphisms in `I`, and which are
+  -- isomorphisms on the right side.
+  unfoldable pub prop_arrow {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      → MorphismProperty ((Arrowᶜ 𝒞) ˢᵗ)
+  prop_arrow ⦃𝒞⦄ I x x' f =
+      MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ, κ, μ} I) (Arrow.left x)
+        (Arrow.left x') (Arrow.Hom.left f)
+      ∧ᵖ MorphismProperty.isomorphisms 𝒞 (Arrow.right x) (Arrow.right x') (Arrow.Hom.right f)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (I : MorphismProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄ where
+    pub is_small : MorphismProperty.IsSmall {ℓ₁, ℓ₂, ℓ₃} I
+    is_small = search MorphismProperty.IsCardinalForSmallObjectArgument.is_small
+
+    pub locally_small : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞
+    locally_small = search MorphismProperty.IsCardinalForSmallObjectArgument.locally_small
+
+    pub has_iteration_of_shape : HasIterationOfShape (Ordinal.ToType (Cardinal.ord κ)) 𝒞
+    has_iteration_of_shape =
+        search MorphismProperty.IsCardinalForSmallObjectArgument.has_iteration_of_shape
+
+    pub has_pushouts : HasPushouts 𝒞
+    has_pushouts = search MorphismProperty.IsCardinalForSmallObjectArgument.has_pushouts
+
+    pub has_coproducts : HasCoproducts {ℓ₁, ℓ₂, ℓ₃} 𝒞
+    has_coproducts = search MorphismProperty.IsCardinalForSmallObjectArgument.has_coproducts
+
+    pub preserves_colimit :
+        {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (hi : El (I A B i)) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (hf : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₁ ⊔ ℓ₂, ℓ₃} ⦃wflJ = Shrink.well_founded_lt⦄
+          (λ (_ : Ordinal.ToType (Cardinal.ord κ)). MorphismProperty.hom_family I)
+          f)
+        → PreservesColimit hf.F ((coyoneda 𝒞).obj (A ᵒᵖ₀))
+    preserves_colimit i hi f hf =
+        MorphismProperty.IsCardinalForSmallObjectArgument.preserves_colimit i hi f hf
+
+    pub HasColimitsOfShape-Discrete : (X Y : C) (p : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimitsOfShape ⌜ Discrete (FunctorObjIndex (MorphismProperty.hom_family I) p) ⌝ₛ 𝒞
+    HasColimitsOfShape-Discrete X Y p =
+        let instance i = MorphismProperty.IsSmall-small_to_set ⦃i = is_small⦄ in
+        let s = FunctorObjIndex.small (MorphismProperty.hom_family I) p ⦃lsC = locally_small⦄ in
+        HasColimitsOfShape.of_Equivalence
+          (Equivalence.symm (Discrete.equivalence
+              (equiv_shrink (FunctorObjIndex (MorphismProperty.hom_family I) p) ⦃smallα = s⦄)))
+          ⦃cosJC = dec (
+            (has_coproducts).out
+            ⬝ ⟨ Shrink (FunctorObjIndex (MorphismProperty.hom_family I) p) ⦃smallα = s⦄ ⟩)⦄
+
+    -- The successor structure on `Arrow C ⥤ Arrow C` corresponding
+    -- to the iterations of the natural transformation
+    -- `ε : 𝟭 (Arrow C) ⟶ SmallObject.functor (MorphismProperty.hom_family I)`
+    -- (see the file `mathlib.CategoryTheory.SmallObject.Construction`).
+    abbrev pub succ_struct : SuccStruct (Arrowᶜ 𝒞 ⥤ᶜ Arrowᶜ 𝒞)
+    succ_struct =
+        let instance icfsoaIκ = has_pushouts in
+        let instance icfsoaIκ' = HasColimitsOfShape-Discrete in
+        SuccStruct.of_nat_trans (ε (MorphismProperty.hom_family I))
+
+    -- For the successor structure `succ_struct I κ` on `Arrow C ⥤ Arrow C`,
+    -- the morphism from an object to its successor induces
+    -- morphisms in `C` which consists in attaching `I`-cells.
+    unfoldable pub attach_cells_of_succ_struct_prop :
+        {F G : Arrowᶜ 𝒞 ⥤ Arrowᶜ 𝒞} {φ : F ⟹ G} (h : El (SuccStruct.prop succ_struct F G φ))
+        (f : Arrow 𝒞)
+        → AttachCells {ℓ₁, ℓ₂, ℓ₁ ⊔ ℓ₂, ℓ₃}
+            (MorphismProperty.hom_family I)
+            (Arrow.Hom.left ((⇓ φ).app f))
+    unfolding ε
+    attach_cells_of_succ_struct_prop {F} h f =
+        let instance if' =
+          HasColimitsOfShape-Discrete (Arrow.left (F.obj f)) (Arrow.right (F.obj f))
+            (Arrow.hom (F.obj f)) in
+        let instance icfsoaIκ = has_pushouts in
+        let instance icfsoaIκ' = locally_small in
+        let instance icfsoaIκ'' = is_small in
+        AttachCells.of_arrow_iso
+          (attach_cells_ι_functor_obj_of_small (MorphismProperty.hom_family I) (Arrow.hom (F.obj f))
+            ⦃pusfπX = recode (has_colimit_of_has_colimits_of_shape (
+                Limits.span (functor_obj_top (MorphismProperty.hom_family I) (Arrow.hom (F.obj f)))
+                  (functor_obj_left (MorphismProperty.hom_family I) (Arrow.hom (F.obj f)))))⦄)
+          (Functor.map_iso
+            (Functor.map_arrow ((evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj f ⋙ Arrow.left_func 𝒞))
+            (Iso.symm (SuccStruct.prop-arrow_iso h)))
+
+    pub succ_struct_prop_le-prop_arrow :
+        SuccStruct.prop succ_struct
+        ≤ MorphismProperty.functor_category (prop_arrow {ℓ₁, ℓ₂, ℓ₃} I) (Arrowᶜ 𝒞)
+    unfolding Limits.Sigma.map MorphismProperty.functor_category prop_arrow SuccStruct.prop ε
+    succ_struct_prop_le-prop_arrow = (MorphismProperty.of_homs-le_iff _ _).1 λ F. in_all λ x.
+        let instance ls = locally_small in
+        let instance sm = is_small in
+        let instance hc = HasColimitsOfShape-Discrete _ _ (Arrow.hom (F.obj x)) in
+        let instance hp = has_pushouts in
+        let g = functor_obj_left (MorphismProperty.hom_family I) (Arrow.hom (F.obj x)) in
+        in_and
+          (MorphismProperty.pushouts-mk _
+            (functor_obj-IsPushout (MorphismProperty.hom_family I) (Arrow.hom (F.obj x)))
+            (subst (λ P. El (MorphismProperty.coproducts P _ _ g))
+              (MorphismProperty.of_homs-hom_family I)
+              (MorphismProperty.coproducts_of_Small _ g (
+                MorphismProperty.colimits_of_shape-colim_map _
+                  (in_all λ j. MorphismProperty.of_homs-mk j.as'.i)))))
+          ((MorphismProperty.isomorphisms-iff _).1
+            (IsIso.intro (∣ (𝟙⟨ 𝒞 ⟩ _, (Category.id-comp _, Category.id-comp _)) ∣₁)))
+
+    -- The functor `⌜ Ordinal.ToType (Cardinal.ord κ) ⌝ₛ ⥤ Arrowᶜ 𝒞 ⥤ᶜ Arrowᶜ 𝒞` corresponding to
+    -- the iterations of the successor structure `succ_struct I κ`.
+    abbrev pub iteration_functor : ⌜ Ordinal.ToType (Cardinal.ord κ) ⌝ₛ ⥤ Arrowᶜ 𝒞 ⥤ᶜ Arrowᶜ 𝒞
+    iteration_functor =
+        let instance i = (Ordinal.linear_order {ℓ₃}).to_lt in
+        let instance j = Ordinal.lt_wf {ℓ₃} in
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt in
+        SuccStruct.iteration_functor succ_struct (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = l⦄
+
+    -- The colimit of `iteration_functor I κ`.
+    abbrev pub iteration : Arrowᶜ 𝒞 ⥤ Arrowᶜ 𝒞
+    iteration =
+        let instance i = (Ordinal.linear_order {ℓ₃}).to_lt in
+        let instance j = Ordinal.lt_wf {ℓ₃} in
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt ⦃smallα = Ordinal.small_iio (Cardinal.ord κ)⦄ in
+        SuccStruct.iteration succ_struct (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = l⦄
+
+    -- The natural "inclusion" `𝟭 (Arrow C) ⟶ iteration I κ`.
+    abbrev pub ι_iteration : 𝟭 (Arrowᶜ 𝒞) ⟹ iteration
+    ι_iteration =
+        let instance i = (Ordinal.linear_order {ℓ₃}).to_lt in
+        let instance j = Ordinal.lt_wf {ℓ₃} in
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt ⦃smallα = Ordinal.small_iio (Cardinal.ord κ)⦄ in
+        SuccStruct.ι_iteration succ_struct (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = l⦄
+
+    -- The morphism `ι_iteration I κ` is a transfinite composition of shape
+    -- `Ordinal.ToType (Cardinal.ord κ)` of morphisms satisfying
+    -- `SmallObject.SuccStruct.prop (succ_struct I κ)`.
+    abbrev pub transfinite_composition_of_shape_succ_struct_prop_ι_iteration :
+        MorphismProperty.TransfiniteCompositionOfShape
+          (SuccStruct.prop succ_struct)
+          (Ordinal.ToType (Cardinal.ord κ))
+          ⦃wflJ = Shrink.well_founded_lt⦄
+          ι_iteration
+    transfinite_composition_of_shape_succ_struct_prop_ι_iteration =
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt in
+        SuccStruct.transfinite_composition_of_shape_ι_iteration succ_struct
+          (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = l⦄
+
+    pub transfinite_composition_of_shape_succ_struct_prop_ι_iteration-F :
+        transfinite_composition_of_shape_succ_struct_prop_ι_iteration.F ≡ iteration_functor
+    transfinite_composition_of_shape_succ_struct_prop_ι_iteration-F = refl
+
+    -- For any `f : Arrow C`, the map `Arrow.Hom.right ((ι_iteration I κ).app f)` is a
+    -- transfinite composition of isomorphisms.
+    abbrev pub transfinite_composition_of_shape_ι_iteration_app_right : (f : Arrow 𝒞)
+        → MorphismProperty.TransfiniteCompositionOfShape
+            (MorphismProperty.isomorphisms 𝒞)
+            (Ordinal.ToType (Cardinal.ord κ))
+            ⦃wflJ = Shrink.well_founded_lt⦄
+            (Arrow.Hom.right ((⇓ ι_iteration).app f))
+    transfinite_composition_of_shape_ι_iteration_app_right f = record {
+      to_transfinite_composition_of_shape =
+          let instance icfsoaIκ = has_iteration_of_shape in
+          TransfiniteCompositionOfShape.map ⦃wflJ = _⦄
+            (transfinite_composition_of_shape_succ_struct_prop_ι_iteration
+              ).to_transfinite_composition_of_shape
+            ((evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj f ⋙ Arrow.right_func 𝒞)
+            ⦃pwocosJF = preserves_well_order_continuous_of_shape_comp
+              (Ordinal.ToType (Cardinal.ord κ)) ((evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj f)
+              (Arrow.right_func 𝒞)
+              ⦃pwocosJG₁ = preserves_well_order_continuous_of_shape_evaluation
+                (Ordinal.ToType (Cardinal.ord κ)) (Arrow 𝒞) f⦄⦄
+            ⦃pcosJF = comp_preserves_colimits_of_shape ((evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj f)
+              (Arrow.right_func 𝒞) ⦃pcosJF = evaluation_preserves_colimits_of_shape f⦄⦄;
+      map_mem' =
+          unfold MorphismProperty.functor_category prop_arrow ◌≤ᵖ◌ in
+          λ j hj.
+            (succ_struct_prop_le-prop_arrow
+              ⬝ _
+              ⬝ _
+              ⬝ _
+              ⬝ (transfinite_composition_of_shape_succ_struct_prop_ι_iteration).map_mem' j hj)
+            ⬝ f ⬝₁;
     }
 
-    pub ε-app :
-        {A B : I → C} (f : (a : I) → A a ⟶⟨ 𝒞 ⟩ B a) ⦃pusC : HasPushouts 𝒞⦄
-        ⦃cosfC : (X S : C) (πX : X ⟶⟨ 𝒞 ⟩ S)
-          → HasColimitsOfShape ⌜ Discrete (FunctorObjIndex f πX) ⌝ₛ 𝒞⦄
-        (π : Arrow 𝒞)
-        → (⇓ (ε f)).app π
-          ≡ Arrow.hom_mk
-              (ι_functor_obj f (Arrow.hom π))
-              (𝟙⟨ 𝒞 ⟩ (Arrow.right ((𝟭 (Arrowᶜ 𝒞)).obj π)))
-              (ε-app_w f π)
-    unfolding ε
-    ε-app f π = refl
+    pub is_iso_right_app_arrow_ι_iteration :
+        (f : Arrow 𝒞) → IsIso (Arrow.Hom.right ((⇓ ι_iteration).app f))
+    is_iso_right_app_arrow_ι_iteration f =
+        MorphismProperty.TransfiniteCompositionOfShape.is_iso ⦃wflJ = _⦄
+          (transfinite_composition_of_shape_ι_iteration_app_right f)
 
-pub from SmallObject.FunctorObjIndex use
-    coded as SmallObject-FunctorObjIndex-coded, small as SmallObject-FunctorObjIndex-small
-pub from SmallObject use
-    small_ι_attach_cells_ι_functor_obj as SmallObject-small_ι_attach_cells_ι_functor_obj
+    pub is_iso_right_app : {j₁ j₂ : Ordinal.ToType (Cardinal.ord κ)} (φ : j₁ ⟶ₛ j₂) (f : Arrow 𝒞)
+        → IsIso (Arrow.Hom.right ((⇓ (iteration_functor $₁ φ)).app f))
+    is_iso_right_app φ f =
+        MorphismProperty.TransfiniteCompositionOfShape.is_iso_map_f ⦃wflJ = _⦄
+          (transfinite_composition_of_shape_ι_iteration_app_right f) φ
+
+    -- For any `f : Arrow C`, the object `Arrow.right ((iteration I κ).obj f)` identifies
+    -- to `Arrow.right f`.
+    unfoldable pub iteration_obj_right_iso :
+        (f : Arrow 𝒞) → Arrow.right f ≅⟨ 𝒞 ⟩ Arrow.right (iteration.obj f)
+    iteration_obj_right_iso f =
+        as_iso (Arrow.Hom.right ((⇓ ι_iteration).app f))
+          ⦃isof = is_iso_right_app_arrow_ι_iteration f⦄
+
+    pub iteration_obj_right_iso-hom :
+        (f : Arrow 𝒞) → (iteration_obj_right_iso f).hom ≡ Arrow.Hom.right ((⇓ ι_iteration).app f)
+    unfolding iteration_obj_right_iso
+    iteration_obj_right_iso-hom f = refl
+
+    -- For any `f : Arrow C` and `j : Ordinal.ToType (Cardinal.ord κ)`, the object
+    -- `Arrow.right (((iteration_functor I κ).obj j).obj f)` identifies to
+    -- `Arrow.right f`.
+    unfoldable pub iteration_functor_obj_obj_right_iso :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ))
+        → Arrow.right ((iteration_functor.obj j).obj f) ≅⟨ 𝒞 ⟩ Arrow.right f
+    iteration_functor_obj_obj_right_iso f j =
+        as_iso ((⇓ (transfinite_composition_of_shape_ι_iteration_app_right f).incl).app j)
+          ⦃isof = MorphismProperty.TransfiniteCompositionOfShape.is_iso_app_incl ⦃wflJ = _⦄
+            (transfinite_composition_of_shape_ι_iteration_app_right f) j⦄
+        ≪≫ Iso.symm (iteration_obj_right_iso f)
+
+    pub iteration_functor_obj_obj_right_iso-ι_iteration-app_right :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ))
+        → (iteration_functor_obj_obj_right_iso f j).hom ≫ Arrow.Hom.right ((⇓ ι_iteration).app f)
+          ≡ (⇓ (transfinite_composition_of_shape_ι_iteration_app_right f).incl).app j
+    unfolding iteration_functor_obj_obj_right_iso iteration_obj_right_iso
+    iteration_functor_obj_obj_right_iso-ι_iteration-app_right f j =
+        Category.assoc _ _ _
+        ∙ ap₂ ◌≫◌ refl (IsIso.inv-hom-id _ ⦃I = is_iso_right_app_arrow_ι_iteration f⦄)
+        ∙ Category.comp-id _
+
+    pub iteration_functor_obj_obj_right_iso-ι_iteration-app_right_assoc :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ)) {Z : C}
+        (h : Arrow.right (iteration.obj f) ⟶⟨ 𝒞 ⟩ Z)
+        → (iteration_functor_obj_obj_right_iso f j).hom
+            ≫ Arrow.Hom.right ((⇓ ι_iteration).app f)
+            ≫ h
+          ≡ (⇓ (transfinite_composition_of_shape_ι_iteration_app_right f).incl).app j ≫ h
+    iteration_functor_obj_obj_right_iso-ι_iteration-app_right_assoc f j h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' (iteration_functor_obj_obj_right_iso-ι_iteration-app_right f j) h
+
+    pub prop_iteration_functor-map-succ : (j : Ordinal.ToType (Cardinal.ord κ))
+        → El (
+            SuccStruct.prop succ_struct
+              (iteration_functor.obj j)
+              (iteration_functor.obj (Order.succ j))
+              (iteration_functor $₁ hom_of_le (Order.le-succ j)))
+    prop_iteration_functor-map-succ j =
+        SuccStruct.prop_iteration_functor-map-succ succ_struct ⦃wflJ = _⦄ ⦃iosJC = _⦄ j (
+          not-IsMax
+            ⦃nmoα = Cardinal.no_max_order (Cardinal.IsRegular.aleph0-le (dec (Fact.elim hκ)))⦄ j)
+
+    -- For any `f : Arrow C` and `j : Ordinal.ToType (Cardinal.ord κ)`, the morphism
+    -- `((iteration_functor I κ) $₁ (hom_of_le (Order.le-succ j))).app f` identifies to a
+    -- morphism given by `SmallObject.ε (MorphismProperty.hom_family I)`.
+    unfoldable pub iteration_functor_map_succ_app_arrow_iso :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ))
+        → let instance i = has_pushouts in
+          let instance k = HasColimitsOfShape-Discrete in
+          Arrow.mk ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f)
+          ≅⟨ Arrowᶜ (Arrowᶜ 𝒞) ⟩
+            Arrow.mk ((⇓ (ε (MorphismProperty.hom_family I))).app ((iteration_functor.obj j).obj f))
+    iteration_functor_map_succ_app_arrow_iso f j =
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt in
+        let m =
+          not-IsMax
+            ⦃nmoα = Cardinal.no_max_order
+              (dec {P = Cardinal.IsRegular κ} (Fact.elim hκ)).aleph0_le'⦄
+            j in
+        Arrow.iso_mk
+          (Iso.refl (Arrowᶜ 𝒞)
+            (Arrow.left (Arrow.mk ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f))))
+          (Functor.map_iso ((evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj f)
+            (SuccStruct.iteration_functor_obj_succ_iso succ_struct ⦃wflJ = l⦄ j m))
+          (in_eq (
+            rw (Category.id-comp,
+                ap (λ g. (⇓ g).app f)
+                  (SuccStruct.iteration_functor-map-succ succ_struct ⦃wflJ = l⦄ j m),
+                NatTrans.comp-app, Category.assoc, Iso.inv-hom-id-app, Category.comp-id)
+              refl steps 80000000))
+
+    pub iteration_functor_map_succ_app_arrow_iso-hom_left :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ))
+        → Arrow.Hom.left (iteration_functor_map_succ_app_arrow_iso f j).hom
+          ≡ 𝟙⟨ Arrowᶜ 𝒞 ⟩
+              (Arrow.left (Arrow.mk ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f)))
+    unfolding Arrow.iso_mk Comma.iso_mk iteration_functor_map_succ_app_arrow_iso
+    iteration_functor_map_succ_app_arrow_iso-hom_left f j = refl
+
+    pub iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ))
+        → Arrow.Hom.right (Arrow.Hom.right (iteration_functor_map_succ_app_arrow_iso f j).hom)
+            ≫ Arrow.Hom.right ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f)
+          ≡ 𝟙⟨ 𝒞 ⟩ (
+              Arrow.right (Arrow.right (Arrow.mk
+                ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f))))
+    unfolding Arrow.iso_mk CategoryStruct-comp CategoryStruct-id Comma.iso_mk
+        iteration_functor_map_succ_app_arrow_iso ε
+    iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp f j =
+        let instance ii = is_iso_right_app (hom_of_le (Order.le-succ j)) f in
+        let p = Arrow.Hom.right ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f) in
+        let hrr =
+          Arrow.Hom.right (Arrow.Hom.right (iteration_functor_map_succ_app_arrow_iso f j).hom) in
+        let h : p ≫ hrr ≡ 𝟙⟨ 𝒞 ⟩ _ =
+          sym (
+            Functor.congr_map (Arrow.right_func 𝒞)
+              (Arrow.Hom.w (iteration_functor_map_succ_app_arrow_iso f j).hom))
+          ∙ Category.comp-id (𝟙⟨ 𝒞 ⟩ (Arrow.right (((iteration_functor).obj j).obj f))) in
+        (cancel_Epi p).0 (
+          sym (Category.assoc p hrr p)
+          ∙ ap (◌≫ p) h
+          ∙ Category.id-comp p
+          ∙ sym (Category.comp-id p))
+
+    pub iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp_assoc :
+        (f : Arrow 𝒞) (j : Ordinal.ToType (Cardinal.ord κ)) {Z : C}
+        (h : Arrow.right ((iteration_functor.obj (Order.succ j)).obj f) ⟶⟨ 𝒞 ⟩ Z)
+        → Arrow.Hom.right (Arrow.Hom.right (iteration_functor_map_succ_app_arrow_iso f j).hom)
+            ≫ Arrow.Hom.right ((⇓ (iteration_functor $₁ hom_of_le (Order.le-succ j))).app f)
+            ≫ h
+          ≡ h
+    iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp_assoc f j h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' (iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp f j) h
+        ∙ Category.id-comp h
+
+    -- The intermediate object in the factorization given by the
+    -- small object argument.
+    abbrev pub obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → C
+    obj f = Arrow.left ((iteration).obj (Arrow.mk f))
+
+    -- The "inclusion" morphism in the factorization given by
+    -- the small object argument.
+    abbrev pub ι_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → X ⟶⟨ 𝒞 ⟩ obj f
+    ι_obj f = Arrow.Hom.left ((⇓ ι_iteration).app (Arrow.mk f))
+
+    -- The "projection" morphism in the factorization given by
+    -- the small object argument.
+    unfoldable pub π_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → obj f ⟶⟨ 𝒞 ⟩ Y
+    π_obj f =
+        Arrow.hom ((iteration).obj (Arrow.mk f))
+        ≫ CategoryTheory.inv (Arrow.Hom.right ((⇓ ι_iteration).app (Arrow.mk f)))
+            ⦃I = is_iso_right_app_arrow_ι_iteration (Arrow.mk f)⦄
+
+    pub π_obj-ι_iteration-app_right : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → π_obj f ≫ Arrow.Hom.right ((⇓ ι_iteration).app (Arrow.mk f))
+          ≡ Arrow.hom (iteration.obj (Arrow.mk f))
+    unfolding π_obj
+    π_obj-ι_iteration-app_right f =
+        Category.assoc _ _ _
+        ∙ ap₂ ◌≫◌ refl (IsIso.inv-hom-id _ ⦃I = is_iso_right_app_arrow_ι_iteration (Arrow.mk f)⦄)
+        ∙ Category.comp-id _
+
+    pub π_obj-ι_iteration-app_right_assoc :
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h : Arrow.right (iteration.obj (Arrow.mk f)) ⟶⟨ 𝒞 ⟩ Z)
+        → π_obj f ≫ Arrow.Hom.right ((⇓ ι_iteration).app (Arrow.mk f)) ≫ h
+          ≡ Arrow.hom (iteration.obj (Arrow.mk f)) ≫ h
+    π_obj-ι_iteration-app_right_assoc f h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (π_obj-ι_iteration-app_right f) h
+
+    pub ι_obj-π_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → ι_obj f ≫ π_obj f ≡ f
+    unfolding π_obj
+    ι_obj-π_obj f =
+        let s = (⇓ ι_iteration).app (Arrow.mk f) in
+        let j = is_iso_right_app_arrow_ι_iteration (Arrow.mk f) in
+        Arrow.w_assoc s (CategoryTheory.inv (Arrow.Hom.right s) ⦃I = j⦄)
+        ∙ ap (f ≫◌) (IsIso.hom-inv-id (Arrow.Hom.right s) ⦃I = j⦄)
+        ∙ Category.comp-id f
+
+    pub ι_obj-π_obj_assoc :
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → ι_obj f ≫ π_obj f ≫ h ≡ f ≫ h
+    ι_obj-π_obj_assoc f h =
+        rw (Category.assoc (ι_obj f) (π_obj f) h) at (Reassoc.eq-whisker' (ι_obj-π_obj f) h)
+
+    -- The morphism `ι_obj I κ f` is a relative `I`-cell complex.
+    abbrev pub relative_cell_complex_ι_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₁ ⊔ ℓ₂, ℓ₃} ⦃wflJ = Shrink.well_founded_lt⦄
+            (λ (_ : Ordinal.ToType (Cardinal.ord κ)). MorphismProperty.hom_family I)
+            (ι_obj f)
+    relative_cell_complex_ι_obj f =
+        let instance icfsoaIκ = has_iteration_of_shape in
+        let l = Shrink.well_founded_lt ⦃smallα = Ordinal.small_iio (Cardinal.ord κ)⦄ in
+        let succ_prop = transfinite_composition_of_shape_succ_struct_prop_ι_iteration in
+        let h = succ_prop in
+        let x =
+          let obj₁ = (evaluation (Arrowᶜ 𝒞) (Arrowᶜ 𝒞)).obj (Arrow.mk f) in
+          TransfiniteCompositionOfShape.map ⦃wflJ = _⦄ h.to_transfinite_composition_of_shape
+            (obj₁ ⋙ Arrow.left_func 𝒞)
+            ⦃pwocosJF = preserves_well_order_continuous_of_shape_comp
+              (Ordinal.ToType (Cardinal.ord κ)) obj₁ (Arrow.left_func 𝒞)
+              ⦃pwocosJG₁ = preserves_well_order_continuous_of_shape_evaluation
+                (Ordinal.ToType (Cardinal.ord κ)) (Arrow 𝒞) (Arrow.mk f)⦄⦄
+            ⦃pcosJF = comp_preserves_colimits_of_shape obj₁ (Arrow.left_func 𝒞)
+              ⦃pcosJF = evaluation_preserves_colimits_of_shape (Arrow.mk f)⦄⦄ in
+        record {
+          to_transfinite_composition_of_shape = x;
+          attach_cells = λ j hj.
+              attach_cells_of_succ_struct_prop (succ_prop.map_mem' j (out_not hj)) (Arrow.mk f);
+        }
+
+    pub transfinite_compositions_of_shape-ι_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → El (
+            MorphismProperty.transfinite_compositions_of_shape
+              (MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ₁, ℓ₂, ℓ₃} I))
+              (Ordinal.ToType (Cardinal.ord κ))
+              ⦃wflJ = Shrink.well_founded_lt⦄
+              X
+              (obj f)
+              (ι_obj f))
+    unfolding MorphismProperty.transfinite_compositions_of_shape
+    transfinite_compositions_of_shape-ι_obj f = Nonempty.intro (
+        MorphismProperty.TransfiniteCompositionOfShape.of_le ⦃wflJ = _⦄
+          (RelativeCellComplex.transfinite_composition_of_shape ⦃wflJ = _⦄ _
+            (relative_cell_complex_ι_obj f))
+          (rw MorphismProperty.of_homs-hom_family
+            (Std.le_refl (MorphismProperty.pushouts (MorphismProperty.coproducts I)))))
+
+    pub llp-rlp-ι_obj : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → El (MorphismProperty.llp (MorphismProperty.rlp I) X (obj f) (ι_obj f))
+    unfolding ◌≤ᵖ◌
+    llp-rlp-ι_obj f =
+        MorphismProperty.transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp I
+          (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = Shrink.well_founded_lt⦄
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ transfinite_compositions_of_shape-ι_obj f
+
+  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (I : MorphismProperty (𝒞 ˢᵗ)) where
+    mod _ {ℓ₃} {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+        ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+        ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (j : Ordinal.ToType (Cardinal.ord κ)) where
+      pub relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape :
+          HasColimitsOfShape
+            ⌜ Discrete (
+              FunctorObjIndex
+                (MorphismProperty.hom_family I)
+                (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f)))) ⌝ₛ
+            𝒞
+      relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape =
+          HasColimitsOfShape-Discrete I κ
+            (Arrow.left (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+            (Arrow.right (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+            (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+
+      pub relative_cell_complex_ι_obj_f_obj_succ_iso-has_pushout :
+          let instance ij = relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape in
+          HasPushout
+            (functor_obj_top
+              (MorphismProperty.hom_family I)
+              (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f))))
+            (functor_obj_left
+              (MorphismProperty.hom_family I)
+              (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f))))
+      relative_cell_complex_ι_obj_f_obj_succ_iso-has_pushout =
+          let instance ij = relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape in
+          recode (
+            has_colimit_of_has_colimits_of_shape ⦃cosJC = has_pushouts I κ⦄ (
+              Limits.span
+                (functor_obj_top (MorphismProperty.hom_family I)
+                  (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f))))
+                (functor_obj_left (MorphismProperty.hom_family I)
+                  (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f))))))
+
+    mod _ {ℓ₃} (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+        ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+        ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄ where
+      -- When `ι_obj I κ f` is considered as a relative `I`-cell complex,
+      -- the object at the `j`th step is obtained by applying the construction
+      -- `SmallObject.functor_obj`.
+      unfoldable pub relative_cell_complex_ι_obj_f_obj_succ_iso :
+          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (j : Ordinal.ToType (Cardinal.ord κ))
+          → (relative_cell_complex_ι_obj I κ f).F.obj (Order.succ j)
+            ≅⟨ 𝒞 ⟩
+              functor_obj
+                (MorphismProperty.hom_family I)
+                (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+                ⦃cosfπX = relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape f j⦄
+                ⦃pusfπX = relative_cell_complex_ι_obj_f_obj_succ_iso-has_pushout f j⦄
+      relative_cell_complex_ι_obj_f_obj_succ_iso f j =
+          Functor.map_iso (Arrow.right_func (Arrowᶜ 𝒞) ⋙ Arrow.left_func 𝒞)
+            (iteration_functor_map_succ_app_arrow_iso I κ (Arrow.mk f) j)
+
+      pub ι_functor_obj-eq : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (j : Ordinal.ToType (Cardinal.ord κ))
+          → let instance ij = relative_cell_complex_ι_obj_f_obj_succ_iso-has_pushout f j in
+            let instance i = relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape f j in
+            ι_functor_obj
+              (MorphismProperty.hom_family I)
+              (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+            ≡ (relative_cell_complex_ι_obj I κ f).F $₁ hom_of_le (Order.le-succ j)
+              ≫ (relative_cell_complex_ι_obj_f_obj_succ_iso f j).hom
+      unfolding Arrow.iso_mk CategoryStruct-comp CategoryStruct-id Comma.iso_mk
+          iteration_functor_map_succ_app_arrow_iso relative_cell_complex_ι_obj_f_obj_succ_iso ε
+      ι_functor_obj-eq f j =
+          let h =
+            ap (λ z. Arrow.Hom.left z)
+              (Arrow.Hom.w (iteration_functor_map_succ_app_arrow_iso I κ (Arrow.mk f) j).hom) in
+          sym (Category.id-comp ⦃i = 𝒞⦄ _) ∙ h
+
+      pub π_functor_obj-eq : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (j : Ordinal.ToType (Cardinal.ord κ))
+          → let instance ij = relative_cell_complex_ι_obj_f_obj_succ_iso-has_pushout f j in
+            let instance i = relative_cell_complex_ι_obj_f_obj_succ_iso-has_colimits_of_shape f j in
+            π_functor_obj
+              (MorphismProperty.hom_family I)
+              (Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f)))
+            ≡ (relative_cell_complex_ι_obj_f_obj_succ_iso f j).inv
+              ≫ (⇓ (relative_cell_complex_ι_obj I κ f).incl).app (Order.succ j)
+              ≫ π_obj I κ f
+              ≫ (iteration_functor_obj_obj_right_iso I κ (Arrow.mk f) j).inv
+      unfolding CategoryStruct-comp CategoryStruct-id Functor.const_comp
+          relative_cell_complex_ι_obj_f_obj_succ_iso ε
+      π_functor_obj-eq {X} {Y} f j =
+          let instance ii = is_iso_right_app_arrow_ι_iteration I κ (Arrow.mk f) in
+          let c = transfinite_composition_of_shape_succ_struct_prop_ι_iteration I κ in
+          co (relative_cell_complex_ι_obj_f_obj_succ_iso f j)
+            (iteration_functor_obj_obj_right_iso I κ (Arrow.mk f) j)
+            (π_obj-ι_iteration-app_right I κ f) (λ g h. (cancel_Mono _).0)
+            (iteration_functor_obj_obj_right_iso-ι_iteration-app_right I κ (Arrow.mk f) j)
+            (Arrow.Hom.w
+              (Arrow.Hom.right (iteration_functor_map_succ_app_arrow_iso I κ (Arrow.mk f) j).hom))
+            (ap (λ τ. Arrow.Hom.right ((⇓ τ).app (Arrow.mk f)))
+                (NatTrans.naturality (⇓ c.incl) (hom_of_le (Order.le-succ j)))
+              ∙ Category.comp-id _
+              ∙ sym (Category.comp-id _))
+            (iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp_assoc I κ (Arrow.mk f) j
+              _)
+            (sym (Arrow.Hom.w ((⇓ ((⇓ c.incl).app (Order.succ j))).app (Arrow.mk f)))
+              ∙ ap (◌≫ Arrow.hom ((iteration I κ).obj (Arrow.mk f))) (sym (Category.comp-id _)))
+        where
+          co :
+              {A F T Y X Z U : C} (e : A ≅⟨ 𝒞 ⟩ F) (R : T ≅⟨ 𝒞 ⟩ Y) {p : F ⟶⟨ 𝒞 ⟩ T}
+              {n : A ⟶⟨ 𝒞 ⟩ X} {o : X ⟶⟨ 𝒞 ⟩ Y} {ι : Y ⟶⟨ 𝒞 ⟩ Z} {ij : T ⟶⟨ 𝒞 ⟩ Z} {t : X ⟶⟨ 𝒞 ⟩ Z}
+              {s : A ⟶⟨ 𝒞 ⟩ U} {r : U ⟶⟨ 𝒞 ⟩ T} {x : T ⟶⟨ 𝒞 ⟩ U} {b : U ⟶⟨ 𝒞 ⟩ Z}
+              → o ≫ ι ≡ t
+              → ((g h : F ⟶⟨ 𝒞 ⟩ Y) → g ≫ ι ≡ h ≫ ι → g ≡ h)
+              → R.hom ≫ ι ≡ ij
+              → e.hom ≫ p ≡ s ≫ r
+              → x ≫ b ≡ ij
+              → r ≫ x ≫ b ≡ b
+              → s ≫ b ≡ n ≫ t
+              → p ≡ e.inv ≫ n ≫ o ≫ R.inv
+          co e R {p} {n} {o} {ι} {s} {r} {x} {b} H1 M H2 G1 G2 G3 G4 =
+              sym (Category.comp-id p)
+              ∙ ap (p ≫◌) (
+                  sym (
+                    sym (ap (R.hom ≫◌) (Category.comp-id R.inv))
+                    ∙ Iso.hom-inv-id_assoc R (𝟙⟨ 𝒞 ⟩ _)))
+              ∙ sym (Category.assoc p R.hom R.inv)
+              ∙ ap (◌≫ R.inv) (
+                  M _ _ (
+                    Category.assoc p R.hom ι
+                    ∙ ap (p ≫◌) H2
+                    ∙ sym (Iso.inv-hom-id_assoc e _)
+                    ∙ ap (e.inv ≫◌) (
+                        ap (λ u. e.hom ≫ p ≫ u) (sym G2)
+                        ∙ sym (Category.assoc e.hom p (x ≫ b))
+                        ∙ ap (◌≫ (x ≫ b)) G1
+                        ∙ Category.assoc s r (x ≫ b)
+                        ∙ ap (s ≫◌) G3
+                        ∙ G4)
+                    ∙ ap (λ u. e.inv ≫ n ≫ u) (sym H1)
+                    ∙ sym (ap (e.inv ≫◌) (Category.assoc n o ι))
+                    ∙ sym (Category.assoc e.inv (n ≫ o) ι)))
+              ∙ Category.assoc e.inv (n ≫ o) R.inv
+              ∙ ap (e.inv ≫◌) (Category.assoc n o R.inv)
+
+      pub has_right_lifting_property-π_obj :
+          {X Y A B : C} (i : A ⟶⟨ 𝒞 ⟩ B) (hi : El (I A B i)) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → HasLiftingProperty i (π_obj I κ f)
+      unfolding DFunLike.coe MorphismProperty.hom_family MorphismProperty.to_set Set Set.Unwrapᵖ
+          ◌∈ᵖ◌
+      has_right_lifting_property-π_obj {A} i hi f =
+          let c = relative_cell_complex_ι_obj I κ f in
+          let p = π_obj I κ f in
+          HasLiftingProperty.mk λ g b sq. CommSq.HasLift.mk (
+            obtain₂
+              (Types.jointly_surjective _
+                (is_colimit_of_preserves ((coyoneda 𝒞).obj (A ᵒᵖ₀)) c.is_colimit
+                  ⦃pcKF = preserves_colimit I κ i hi _ c⦄)
+                g)
+              λ j t ht.
+                let ι = (⇓ c.incl).app in
+                let s = hom_of_le (Order.le-succ j) in
+                let nat : c.F $₁ s ≫ ι (Order.succ j) ≡ ι j =
+                  NatTrans.naturality (⇓ c.incl) s ∙ Category.comp-id _ in
+                let e = relative_cell_complex_ι_obj_f_obj_succ_iso f j in
+                obtain
+                  (ι_functor_obj_extension' (MorphismProperty.hom_family I)
+                    {πX = Arrow.hom (((iteration_functor I κ).obj j).obj (Arrow.mk f))} ⦃cosfπX = _⦄
+                    ⦃pusfπX = _⦄ (ι j ≫ p) (c.F $₁ s) (ι (Order.succ j) ≫ p)
+                    (sym (Category.assoc _ _ _) ∙ ap (◌≫ p) nat) (Iso.refl 𝒞 _)
+                    (Iso.symm (iteration_functor_obj_obj_right_iso I κ (Arrow.mk f) j)) e
+                    (sym (Category.id-comp _ ∙ ι_functor_obj-eq f j))
+                    (Category.assoc _ _ _
+                      ∙ sym (Iso.hom-inv-id_assoc e _)
+                      ∙ ap (e.hom ≫◌) (sym (π_functor_obj-eq f j)))
+                    {i = (Arrow.mk i, hi)} t b
+                    (sym (Category.assoc _ _ _) ∙ ap (◌≫ p) ht ∙ CommSq.w sq))
+                  λ l hl. Nonempty.intro (
+                    CommSq.LiftStruct.mk (l ≫ ι (Order.succ j))
+                      (in_eq (
+                        sym (Category.assoc _ _ _)
+                        ∙ ap (◌≫ ι (Order.succ j)) hl.0
+                        ∙ Category.assoc _ _ _
+                        ∙ ap (t ≫◌) nat
+                        ∙ ht))
+                      (in_eq (Category.assoc _ _ _ ∙ hl.1))))
+
+      pub rlp-π_obj :
+          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → El (MorphismProperty.rlp I (obj I κ f) Y (π_obj I κ f))
+      unfolding MorphismProperty.rlp
+      rlp-π_obj f = in_all₄ λ A B i hi. enc (has_right_lifting_property-π_obj i hi f)
+
+      -- The functoriality of the intermediate object in the
+      -- factorization of the small object argument.
+      unfoldable pub obj_map : {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+          → obj I κ (Arrow.hom f) ⟶⟨ 𝒞 ⟩ obj I κ (Arrow.hom g)
+      obj_map φ = Arrow.Hom.left (iteration I κ $₁ φ)
+
+      pub obj_map-id : (f : Arrow 𝒞) → obj_map (𝟙⟨ Arrowᶜ 𝒞 ⟩ f) ≡ 𝟙⟨ 𝒞 ⟩ (obj I κ (Arrow.hom f))
+      unfolding obj_map
+      obj_map-id f =
+          unfold CategoryStruct-id in ap Arrow.Hom.left (Functor.map-id (iteration I κ) f)
+
+      pub obj_map-comp : {f g h : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (ψ : g ⟶⟨ Arrowᶜ 𝒞 ⟩ h)
+          → obj_map (φ ≫ ψ) ≡ obj_map φ ≫ obj_map ψ
+      unfolding obj_map
+      obj_map-comp φ ψ =
+          unfold CategoryStruct-comp in ap Arrow.Hom.left (Functor.map-comp (iteration I κ) φ ψ)
+
+      pub obj_map-comp_assoc :
+          {f g h₁ : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) (ψ : g ⟶⟨ Arrowᶜ 𝒞 ⟩ h₁) {Z : C}
+          (h₂ : obj I κ (Arrow.hom h₁) ⟶⟨ 𝒞 ⟩ Z)
+          → obj_map (φ ≫ ψ) ≫ h₂ ≡ obj_map φ ≫ obj_map ψ ≫ h₂
+      obj_map-comp_assoc φ ψ h₂ =
+          rw (Category.assoc (obj_map φ) (obj_map ψ) h₂) at
+            (Reassoc.eq-whisker' (obj_map-comp φ ψ) h₂)
+
+      pub ι_obj_naturality : {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+          → ι_obj I κ (Arrow.hom f) ≫ obj_map φ ≡ Arrow.Hom.left φ ≫ ι_obj I κ (Arrow.hom g)
+      unfolding CategoryStruct-comp obj_map
+      ι_obj_naturality φ =
+          Functor.congr_map (Arrow.left_func 𝒞) (sym (NatTrans.naturality (⇓ (ι_iteration I κ)) φ))
+
+      pub ι_obj_naturality_assoc :
+          {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) {Z : C} (h : obj I κ (Arrow.hom g) ⟶⟨ 𝒞 ⟩ Z)
+          → ι_obj I κ (Arrow.hom f) ≫ obj_map φ ≫ h ≡ Arrow.Hom.left φ ≫ ι_obj I κ (Arrow.hom g) ≫ h
+      ι_obj_naturality_assoc φ h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' (ι_obj_naturality φ) h
+          ∙ Category.assoc _ _ h
+
+      pub π_obj_naturality : {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+          → obj_map φ ≫ π_obj I κ (Arrow.hom g) ≡ π_obj I κ (Arrow.hom f) ≫ Arrow.Hom.right φ
+      unfolding CategoryStruct-comp obj_map π_obj
+      π_obj_naturality {f} {g} φ =
+          let e₁ =
+            as_iso (Arrow.Hom.right ((⇓ (ι_iteration I κ)).app f))
+              ⦃isof = is_iso_right_app_arrow_ι_iteration I κ f⦄ in
+          let e₂ =
+            as_iso (Arrow.Hom.right ((⇓ (ι_iteration I κ)).app g))
+              ⦃isof = is_iso_right_app_arrow_ι_iteration I κ g⦄ in
+          let a = Arrow.Hom.left (iteration I κ $₁ φ) in
+          let r = Arrow.Hom.right (iteration I κ $₁ φ) in
+          let p = Arrow.hom ((iteration I κ).obj g) in
+          let q = Arrow.hom ((iteration I κ).obj f) in
+          let h₁ = Arrow.Hom.w (iteration I κ $₁ φ) in
+          let h₂ : Arrow.Hom.right φ ≫ e₂.hom ≡ e₁.hom ≫ r =
+            ap Arrow.Hom.right (NatTrans.naturality (⇓ (ι_iteration I κ)) φ) in
+          let k : r ≫ e₂.inv ≡ e₁.inv ≫ Arrow.Hom.right φ =
+            ap (◌≫ e₂.inv) (sym (Iso.inv-hom-id_assoc e₁ r) ∙ ap (e₁.inv ≫◌) (sym h₂))
+            ∙ Category.assoc e₁.inv (Arrow.Hom.right φ ≫ e₂.hom) e₂.inv
+            ∙ ap (e₁.inv ≫◌) (
+                Category.assoc (Arrow.Hom.right φ) e₂.hom e₂.inv
+                ∙ ap (Arrow.Hom.right φ ≫◌) (Iso.hom-inv-id e₂)
+                ∙ Category.comp-id (Arrow.Hom.right φ)) in
+          sym (Category.assoc a p e₂.inv)
+          ∙ eq-whisker h₁ e₂.inv
+          ∙ Category.assoc q r e₂.inv
+          ∙ ap (q ≫◌) k
+          ∙ sym (Category.assoc q e₁.inv (Arrow.Hom.right φ))
+
+      pub π_obj_naturality_assoc :
+          {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) {Z : C} (h : Arrow.right g ⟶⟨ 𝒞 ⟩ Z)
+          → obj_map φ ≫ π_obj I κ (Arrow.hom g) ≫ h
+            ≡ π_obj I κ (Arrow.hom f) ≫ Arrow.Hom.right φ ≫ h
+      π_obj_naturality_assoc φ h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' (π_obj_naturality φ) h
+          ∙ Category.assoc _ _ h
+
+      pub functorial_factorization_data-map-id :
+          (X : Arrow 𝒞) → obj_map (𝟙⟨ Arrowᶜ 𝒞 ⟩ X) ≐ 𝟙⟨ 𝒞 ⟩ (obj I κ (Arrow.hom X))
+      functorial_factorization_data-map-id X = in_eq (obj_map-id X)
+
+      pub functorial_factorization_data-map-comp :
+          (X Y Z : Arrow 𝒞) (f : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y) (g : Y ⟶⟨ Arrowᶜ 𝒞 ⟩ Z)
+          → obj_map (f ≫ g) ≐ obj_map f ≫ obj_map g
+      functorial_factorization_data-map-comp _ _ _ f g = in_eq (obj_map-comp f g)
+
+      pub functorial_factorization_data-naturality : (X Y : Arrow 𝒞) (f : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y)
+          → Arrow.left_func 𝒞 $₁ f ≫ ι_obj I κ (Arrow.hom Y)
+            ≐ ι_obj I κ (Arrow.hom X)
+              ≫ Functor.mk
+                  (λ (f : Arrow 𝒞). obj I κ (Arrow.hom f))
+                  (λ _ _ φ. obj_map φ)
+                  (unfold law in
+                    λ _. in_eq (rw Up.IsCardinalForSmallObjectArgument.SmallObject.obj_map-id))
+                  (unfold law in
+                    λ _ _ _ _ _.
+                      in_eq (rw Up.IsCardinalForSmallObjectArgument.SmallObject.obj_map-comp))
+                $₁ f
+      functorial_factorization_data-naturality = λ _ Y f.
+          coe 1 0
+            (i.
+              Arrow.Hom.left ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f
+                ≫⟨ 𝒞 ⟩ ι_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ Y.hom
+              ≐ ι_obj_naturality f i)
+            (in_eq
+              {a = Arrow.Hom.left ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f
+                ≫⟨ 𝒞 ⟩ ι_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ Y.hom}
+              {b = Arrow.Hom.left ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f
+                ≫⟨ 𝒞 ⟩ ι_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ Y.hom}
+              λ _.
+                Arrow.Hom.left ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f
+                ≫⟨ 𝒞 ⟩ ι_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ Y.hom)
+
+      pub functorial_factorization_data-p_naturality : (X Y : Arrow 𝒞) (f : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y)
+          → Functor.mk
+                  (λ (f : Arrow 𝒞). obj I κ (Arrow.hom f))
+                  (λ _ _ φ. obj_map φ)
+                  (unfold law in
+                    λ _. in_eq (rw Up.IsCardinalForSmallObjectArgument.SmallObject.obj_map-id))
+                  (unfold law in
+                    λ _ _ _ _ _.
+                      in_eq (rw Up.IsCardinalForSmallObjectArgument.SmallObject.obj_map-comp))
+                $₁ f
+              ≫ π_obj I κ (Arrow.hom Y)
+            ≐ π_obj I κ (Arrow.hom X) ≫ Arrow.right_func 𝒞 $₁ f
+      functorial_factorization_data-p_naturality = λ X _ f.
+          coe 1 0
+            (i.
+              π_obj_naturality f i
+              ≐ π_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ X.hom
+                ≫⟨ 𝒞 ⟩ Arrow.Hom.right ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f)
+            (in_eq
+              {a = π_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ X.hom
+                ≫⟨ 𝒞 ⟩ Arrow.Hom.right ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f}
+              {b = π_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ X.hom
+                ≫⟨ 𝒞 ⟩ Arrow.Hom.right ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f}
+              λ _.
+                π_obj ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ I κ ⦃hκ = hκ⦄ ⦃oκ = oκ⦄ ⦃cfsoaIκ = cfsoaIκ⦄ X.hom
+                ≫⟨ 𝒞 ⟩ Arrow.Hom.right ⦃cT = cC⦄ ⦃𝒯 = 𝒞⦄ f)
+
+  pub functorial_factorization_data-fac {ℓ₁ ℓ₂ ℓ₃} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄
+      → ⇑
+            {F = Arrow.left_func 𝒞 ⟹ record {
+              obj = λ f. obj I κ (Arrow.hom f);
+              map = λ _ _ φ. obj_map I κ φ;
+              map_id' = unfold law in λ _. in_eq (rw obj_map-id);
+              map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw obj_map-comp);
+            }}
+            (NatTrans-mk
+              (λ f. ι_obj I κ (Arrow.hom f))
+              (enc (functorial_factorization_data-naturality I κ)))
+          ≫ ⇑ (
+              NatTrans-mk
+                (λ f. π_obj I κ (Arrow.hom f))
+                (enc (functorial_factorization_data-p_naturality I κ)))
+        ≐ Arrow.left_to_right 𝒞
+  unfolding CategoryStruct-comp
+  functorial_factorization_data-fac I κ =
+      in_eq (NatTrans.ext' (fun_ext λ f. ι_obj-π_obj I κ (Arrow.hom f)))
+
+  -- The functorial factorization `ι_obj I κ f ≫ π_obj I κ (Arrow.hom f) ≡ f`
+  -- with `ι_obj I κ f` in `MorphismProperty.llp (MorphismProperty.rlp I)` and
+  -- `π_obj I κ (Arrow.hom f)` in `MorphismProperty.rlp I`.
+  abbrev pub functorial_factorization_data {ℓ₁ ℓ₂ ℓ₃} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄
+      → MorphismProperty.FunctorialFactorizationData
+          (MorphismProperty.llp (MorphismProperty.rlp I))
+          (MorphismProperty.rlp I)
+  functorial_factorization_data I κ = record {
+    Z = record {
+      obj = λ f. obj I κ (Arrow.hom f);
+      map = λ _ _ φ. obj_map I κ φ;
+      map_id' = functorial_factorization_data-map-id I κ;
+      map_comp' = functorial_factorization_data-map-comp I κ;
+    };
+    i = ⇑ (record {
+      app = λ f. ι_obj I κ (Arrow.hom f);
+      naturality' = enc (functorial_factorization_data-naturality I κ);
+    });
+    p = ⇑ (record {
+      app = λ f. π_obj I κ (Arrow.hom f);
+      naturality' = enc (functorial_factorization_data-p_naturality I κ);
+    });
+    fac' = functorial_factorization_data-fac I κ;
+    hi' = unfold law in λ f. llp-rlp-ι_obj I κ (Arrow.hom f);
+    hp' = unfold law in λ f. rlp-π_obj I κ (Arrow.hom f);
+  }
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (I : MorphismProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄ where
+    pub functorial_factorization_data-i-app :
+        (f : Arrow 𝒞) → (⇓ (functorial_factorization_data I κ).i).app f ≡ ι_obj I κ (Arrow.hom f)
+    functorial_factorization_data-i-app f = refl
+
+    pub functorial_factorization_data-Z-obj :
+        (f : Arrow 𝒞) → (functorial_factorization_data I κ).Z.obj f ≡ obj I κ (Arrow.hom f)
+    functorial_factorization_data-Z-obj f = refl
+
+    pub functorial_factorization_data-Z-map : {X Y : Arrow 𝒞} (φ : X ⟶⟨ Arrowᶜ 𝒞 ⟩ Y)
+        → (functorial_factorization_data I κ).Z $₁ φ ≡ obj_map I κ φ
+    functorial_factorization_data-Z-map φ = refl
+
+    pub functorial_factorization_data-p-app :
+        (f : Arrow 𝒞) → (⇓ (functorial_factorization_data I κ).p).app f ≡ π_obj I κ (Arrow.hom f)
+    functorial_factorization_data-p-app f = refl
+
+    pub has_functorial_factorization :
+        MorphismProperty.HasFunctorialFactorization
+          (MorphismProperty.llp (MorphismProperty.rlp I))
+          (MorphismProperty.rlp I)
+    has_functorial_factorization = MorphismProperty.HasFunctorialFactorization.mk (Nonempty.intro
+          (functorial_factorization_data I κ))
+
+    -- If `κ` is a suitable cardinal for the small object argument for `I : MorphismProperty C`,
+    -- then the class `MorphismProperty.llp (MorphismProperty.rlp I)` is exactly the class of
+    -- morphisms that are retracts of transfinite compositions (of shape
+    -- `Ordinal.ToType (Cardinal.ord κ)`) of pushouts of coproducts of maps in `I`.
+    pub llp-rlp_of_IsCardinalForSmallObjectArgument' :
+        MorphismProperty.llp (MorphismProperty.rlp I)
+        ≡ MorphismProperty.retracts (
+            MorphismProperty.transfinite_compositions_of_shape
+              (MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ₁, ℓ₂, ℓ₃} I))
+              (Ordinal.ToType (Cardinal.ord κ))
+              ⦃wflJ = Shrink.well_founded_lt⦄)
+    unfolding CategoryStruct-comp CategoryStruct-id MorphismProperty.llp MorphismProperty.retracts
+        ◌≤ᵖ◌
+    llp-rlp_of_IsCardinalForSmallObjectArgument' =
+        le_antisymm
+          (in_all₃ λ X Y f. in_all λ hf.
+            let hl : HasLiftingProperty f (π_obj I κ f) =
+              dec (hf ⬝ _ ⬝ _ ⬝ π_obj I κ f ⬝ rlp-π_obj I κ f) in
+            let sq : CommSq (ι_obj I κ f) f (π_obj I κ f) (𝟙⟨ 𝒞 ⟩ Y) =
+              CommSq.intro (rw (ι_obj-π_obj I κ f, Category.comp-id f) refl) in
+            let instance hs = hl.sq_has_lift' _ _ sq in
+            let i : Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk (ι_obj I κ f) =
+              Arrow.hom_mk (𝟙⟨ 𝒞 ⟩ X) (CommSq.lift sq)
+                (in_eq (Category.id-comp _ ∙ sym (CommSq.fac_left sq))) in
+            let r : Arrow.mk (ι_obj I κ f) ⟶⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk f =
+              Arrow.hom_mk (𝟙⟨ 𝒞 ⟩ X) (π_obj I κ f)
+                (in_eq (Category.id-comp f ∙ sym (ι_obj-π_obj I κ f))) in
+            in_ex _ (
+              in_ex _ (
+                in_ex (ι_obj I κ f) (
+                  in_ex
+                    (record {
+                      i = i;
+                      r = r;
+                      retract' = in_eq (
+                          Arrow.hom_ext (i ≫ r) (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk f))
+                            (Category.id-comp (𝟙⟨ 𝒞 ⟩ X)) (CommSq.fac_right sq));
+                    })
+                    (transfinite_compositions_of_shape-ι_obj I κ f)))))
+          (MorphismProperty.retracts-transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp
+            I _ ⦃wflJ = _⦄)
+
+  pub llp-rlp_of_IsCardinalForSmallObjectArgument-aleph0 {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      ⦃cfsoaI : MorphismProperty.IsCardinalForSmallObjectArgument {ℓ, κ, μ} I ℵ₀
+        ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄ ⦃oκ = Cardinal.order_bot_aleph0_ord_to_type⦄⦄
+      → MorphismProperty.llp (MorphismProperty.rlp I)
+        ≡ MorphismProperty.retracts (
+            MorphismProperty.transfinite_compositions_of_shape
+              (MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ, κ, μ} I))
+              ℕ)
+  unfolding Order.Preimageᵖ Ordinal.lift Ordinal.omega0 Ordinal.type Quotient Quotient.mk ◌<ᵖ◌
+  llp-rlp_of_IsCardinalForSmallObjectArgument-aleph0 I ⦃cfsoaI⦄ =
+      rw
+        (llp-rlp_of_IsCardinalForSmallObjectArgument' I ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
+          ⦃oκ = Cardinal.order_bot_aleph0_ord_to_type⦄ ⦃cfsoaIκ = cfsoaI⦄)
+        (ap MorphismProperty.retracts (
+          sym (
+            MorphismProperty.transfinite_compositions_of_shape-eq_of_OrderIso _
+              ⦃oJ''''' = Cardinal.order_bot_aleph0_ord_to_type⦄ ⦃wflJ' = _⦄
+              (OrderIso.trans (OrderIso.symm ULift.order_iso) (
+                OrderIso.of_rel_iso_lt (Nonempty.some (
+                  (Ordinal.type-eq ⦃woαr = is_well_order_lt ⦃oα = ULift.linear_order⦄⦄
+                      ⦃woβs = is_well_order_lt ⦃wflα = Shrink.well_founded_lt⦄⦄).0
+                    (Ordinal.type-ulift (λ (x₁ x₂ : ℕ). x₁ <ᵖ x₂) ⦃woαr = is_well_order_lt⦄
+                      ∙ ap Ordinal.lift Ordinal.type-Nat-lt
+                      ∙ Ordinal.lift-omega0
+                      ∙ sym Cardinal.ord-aleph0
+                      ∙ sym (Ordinal.type-ToType _)))))))))
+
+  -- If `κ` is a suitable cardinal for the small object argument for `I : MorphismProperty C`, then
+  -- the class `MorphismProperty.llp (MorphismProperty.rlp I)` is exactly the class of morphisms
+  -- that are retracts of transfinite compositions of pushouts of coproducts of maps in `I`.
+  pub llp-rlp_of_IsCardinalForSmallObjectArgument {ℓ₁ ℓ₂ ℓ₃} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+      ⦃oκ : OrderBot (Ordinal.ToType (Cardinal.ord κ))⦄
+      ⦃cfsoaIκ : MorphismProperty.IsCardinalForSmallObjectArgument I κ⦄
+      → MorphismProperty.llp (MorphismProperty.rlp I)
+        ≡ MorphismProperty.retracts (
+            MorphismProperty.transfinite_compositions {ℓ₁, ℓ₂, ℓ₃}
+              (MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ₁, ℓ₂, ℓ₃} I)))
+  llp-rlp_of_IsCardinalForSmallObjectArgument I κ =
+      let W = MorphismProperty.pushouts (MorphismProperty.coproducts I) in
+      le_antisymm
+        (rw (llp-rlp_of_IsCardinalForSmallObjectArgument' I κ) (
+          Monotone.unfold MorphismProperty.retracts-Monotone _ _ (
+            MorphismProperty.transfinite_compositions_of_shape-le-transfinite_compositions W
+              (Ordinal.ToType (Cardinal.ord κ)) ⦃wflJ = Shrink.well_founded_lt⦄)))
+        (MorphismProperty.retracts-transfinite_composition-pushouts-coproducts-le-llp-rlp I)
 
 -- ── rulesets
-pub ruleset simps = (SmallObject.FunctorObjIndex.w, SmallObject.FunctorObjIndex.w_assoc,
-    SmallObject.functor_map_src-functor_obj_top, SmallObject.functor_map-id,
-    SmallObject.ι_functor_obj-π_functor_obj, SmallObject.ι_functor_obj-π_functor_obj_assoc,
-    SmallObject.ρ_functor_obj-π, SmallObject.ρ_functor_obj-π_assoc, SmallObject.functor_map-π,
-    SmallObject.ι_functor_obj_naturality, SmallObject.ι_functor_obj_naturality_assoc,
-    SmallObject.functor_map_src-functor_obj_top_assoc, SmallObject.functor_map-π_assoc,
-    SmallObject.ε-app)
+pub ruleset unmarked =
+    (SmallObject.is_iso_right_app_arrow_ι_iteration, SmallObject.is_iso_right_app)
+
+pub ruleset simps = (SmallObject.iteration_obj_right_iso-hom,
+    SmallObject.π_obj-ι_iteration-app_right,
+    SmallObject.iteration_functor_obj_obj_right_iso-ι_iteration-app_right,
+    SmallObject.iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp,
+    SmallObject.iteration_functor_map_succ_app_arrow_iso-hom_right_right_comp_assoc,
+    SmallObject.obj_map-id, SmallObject.ι_obj-π_obj, SmallObject.obj_map-comp,
+    SmallObject.ι_obj_naturality, SmallObject.π_obj_naturality, SmallObject.π_obj_naturality_assoc,
+    SmallObject.iteration_functor_map_succ_app_arrow_iso-hom_left, SmallObject.ι_obj-π_obj_assoc,
+    SmallObject.iteration_functor_obj_obj_right_iso-ι_iteration-app_right_assoc,
+    SmallObject.π_obj-ι_iteration-app_right_assoc, SmallObject.ι_obj_naturality_assoc)

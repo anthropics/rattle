@@ -1,12 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Opaque definitions (docs/elaborator/s4 §4.14; docs/kernel/sealed.md; Gratzer, Sterling, Angiuli, Coquand, Birkedal, "Controlling
--- unfolding in type theory", §2.1, §2.2).
---   double       is opaque: nothing sees its clauses unless it says so
---   double-one   says so: its BODY is read with `double` unfolded, so `refl` will do. Its statement is read with nothing unfolded
---   use          names the lemma where nothing unfolds: the lemma's statement is all that it needs
---   stuck        two mentions of `double` at one argument are equal, unfolded or not
+-- docs/elaborator/s4 §4.14; docs/kernel/cubical.md, the cubical subtype: a seal is a subtype `A [ψ ↦ u]`, and its base may be a pretype.
+--   cube        is opaque at the type of lines, an extension type with no face
+--   line        is opaque at `(i : 𝕀) → ℕ`, a pretype
+--   part        is opaque at a partial element's type
+--   line-at     unfolds `line`, and computes with it at a dimension
+--   stuck       elsewhere two mentions at one dimension are equal, and that is all
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -18,16 +18,18 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
+cube : (i : 𝕀) → ℕ [ ]
+cube i = zero
 
-abbrev double-one : double (suc zero) ≡ suc (suc zero)
-unfolding double
-double-one = refl
+line : (i : 𝕀) → ℕ
+line i = zero
 
-abbrev «use» : double (suc zero) ≡ suc (suc zero)
-«use» = double-one
+part : (φ : 𝔽) → [ φ ] → ℕ
+part φ = [ φ ↦ zero ]
 
-abbrev stuck : (n : ℕ) → double n ≡ double n
-stuck n = refl
+abbrev line-at : (i : 𝕀) → line i ≡ zero
+unfolding line
+line-at i = refl
+
+abbrev stuck : (i : 𝕀) → line i ≡ line i
+stuck i = refl

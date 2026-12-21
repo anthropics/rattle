@@ -1,201 +1,303 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Claiming the stack that Linux made, as far down as `RLIMIT_STACK` and the machine's memory allow.
+//! What a program needs in order to run on x86-64 Linux with no libc: a way to start, and a routine
+//! for each MIR operation that calls the kernel.
 //!
-//! Linux grows this stack on demand, and may refuse to. Growing it once, before `main` runs, means
-//! that all of it above the limit in `r15` can be used.
+//! A routine is called like any function. It uses at most 16 bytes of stack, or a page more to read a
+//! clock. That much is reserved below the stack's limit, so it never overflows.
 
-ghost { from Rattle.assembler.specs.Assembler use Appends };
-ghost { from Rattle.assembler.specs.Labels use IsMade, SettlesWithin };
-ghost { use Rattle.runtime.specs.Launch as spec };
+#![targets("x86_64-linux")]
+#![total]
 
-use crate::linux::{self, SYS_GETRLIMIT, SYS_RT_SIGPROCMASK, SYS_SYSINFO};
-use crate::{at, pages, thread};
-use assembler::AluOp::{Add, Cmp, Sub};
-use assembler::Instruction::{Alu, Cmov, Lea, Load, Mov, MovAbs, ShiftImm};
-use assembler::Register::{R8, R9, R10, R12, R13, R14, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp};
-use assembler::RelativeOp::{Jump, JumpIf};
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::{Assembler, Condition, Label, ShiftOp, Width};
+ghost { from Rattle.assembler.specs.Assembler use Appends, Fragment, Is, Meets };
+ghost { from Rattle.assembler.specs.Labels use SettlesWithin };
+ghost { from Rattle.assembler.types use Ud2 };
+ghost { from Rattle.runtime.specs.Launch use StartCode };
+ghost {
+  from Rattle.runtime.specs.Object use
+    CountsReserve, HasAllowedCalls, HasReport, IsRoutineOf, IsRuntimeWith, IsSettings, breakpoint,
+    call_named as call_named_, ignore_action, routine_for, wanted_by, wants_clock
+};
+ghost { from Rattle.runtime.specs.Routines use AreFew, ClearsIfOdd, FillsTables };
+ghost { from Rattle.runtime.specs.Vdso use CallCode };
+ghost { use RattleBehavior.Budget as budget };
+ghost { from RattleLinux.SystemCalls use allowed };
+ghost { from std.List use map };
 
-/// The most room that Linux is sure to leave, about 21 TiB: a sixth of the address space, less
-/// the guard gap, the stack's two random shifts and the heap's.
-pub const MAX_STACK_BYTES: u64 = ((1 << 47) - 4096) / 6
-    - ((1 << 20) + 0x3f_ffff * 4096 + 8192 + (1 << 30));
+mod calls;
+mod config;
+mod fills;
+mod futex;
+mod inputs;
+mod launch;
+mod library;
+mod linux;
+mod pages;
+mod report;
+mod slots;
+mod thread;
+mod vdso;
+mod wanted;
 
-/// Offsets in the answer of `sysinfo`, which counts in bytes on 64-bit Linux.
-const TOTAL_MEMORY: i32 = 32;
+use assembler::{Address, Assembler, Instruction, Register, Source, Width};
+use base::{ItemId, Name};
+pub use config::RuntimeConfig;
+pub use fills::{Fills, Hole};
+pub use launch::MAX_STACK_BYTES;
+pub use library::set_up_library;
+use object::{Code, Contents, Declaration, Definition, Object, Runtime, Symbol};
+pub use pages::map_stack;
+pub use thread::{
+    enter_region, find_region_size, find_stack_end, find_thread_pointer, load_stack_size,
+};
+pub use wanted::Calls;
 
-const TOTAL_SWAP: i32 = 64;
-
-const RLIMIT_STACK: i32 = 3;
-
-/// `rt_sigprocmask` reads the set at `rsi`, and only then refuses this operation with `EINVAL`.
-const NO_SUCH_OPERATION: i32 = 3;
-
-const EINVAL: i32 = 22;
-
-/// At least what lies between the program's path and the top of the stack. The proofs count it loosely.
-const BYTES_ABOVE_PATH: i32 = 9216;
-
-/// Puts in `rbp` an address at or above the top of the stack. `rbx` has the first stack pointer,
-/// where Linux put the number of arguments, their addresses and those of the environment variables.
-/// Each list ends with a null. The program's path follows the last of those strings.
-///
-/// On the way it puts the arguments' start in `rdx`, their end in `rcx`, and the variables' end in
-/// `r8`. The same three for the lists go in `r9`, `r10` and `rdi`.
-pub fn find_top(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.FindsTop }
-    ensures settles { SettlesWithin asm.old asm.new 1024 }
-{
-    asm.emit(Lea(Rdi, at(Rbx, 8)));
-    asm.emit(Mov(R9, Reg(Rdi)));
-    asm.emit(Mov(Rdx, Mem(at(Rdi, 0))));
-    asm.emit(Mov(Rsi, Imm(0)));
-    keep_highest(asm);
-    asm.emit(Mov(R8, Reg(Rsi)));
-    skip_string(asm);
-    asm.emit(Mov(Rcx, Reg(Rsi)));
-    asm.emit(Mov(R10, Reg(Rdi)));
-
-    // With no variables, the last argument is the last string.
-    asm.emit(Mov(Rsi, Reg(R8)));
-    keep_highest(asm);
-    skip_string(asm);
-    asm.emit(Mov(R8, Reg(Rsi)));
-
-    skip_string(asm);
-    asm.emit(Alu(Add, Rsi, Imm(BYTES_ABOVE_PATH)));
-    pages::round_down_to_pages(asm);
-    asm.emit(Mov(Rbp, Reg(Rsi)));
+/// Who starts a program.
+#[derive(Clone, Copy)]
+pub enum Starter {
+    Linux,
+    Libc,
 }
 
-/// Moves `rdi` past a list of addresses, and raises `rsi` to the highest.
-fn keep_highest(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.KeepsHighest }
-    ensures settles { SettlesWithin asm.old asm.new 128 }
+/// An object that calls `main` and exits with its result. The caller checks that `main` is a
+/// function that isn't generic, takes nothing and returns a `u8`. Each stack keeps `reserve` bytes
+/// below its limit.
+pub fn object(
+    main: Declaration,
+    calls: &Calls,
+    fills: &Fills,
+    defaults: RuntimeConfig,
+    reserve: u32,
+) -> Object
+    requires fits { reserve < 2 ^ 31 }
+    requires few { AreFew fills.now.ids fills.now.holes }
+    ensures {
+        CountsReserve defaults reserve
+        → IsRuntimeWith fills.now.ids fills.now.holes
+            (wanted_by calls.now)
+            main.symbol defaults reserve result
+    }
 {
-    let next = asm.label_here();
-    asm.emit(Mov(Rax, Mem(at(Rdi, 0))));
-    asm.emit(Alu(Add, Rdi, Imm(8)));
-    asm.emit(Alu(Cmp, Rax, Reg(Rsi)));
-    asm.emit(Cmov(Condition::Above, Rsi, Rax));
-    asm.emit(Alu(Cmp, Rax, Imm(0)));
-    asm.jump(JumpIf(Condition::NotEqual), next);
+    let (stack, tables) = (defaults.stack_size(), table_bytes(defaults.table_space()));
+    let start = thread::start(
+        calls.has_clock(),
+        main.symbol(),
+        stack,
+        tables,
+        reserve as i32,
+        fills,
+    );
+    with_start(main, calls, fills, start, tables, reserve)
 }
 
-/// Moves `rsi` past the next zero byte.
-fn skip_string(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.SkipsString }
-    ensures settles { SettlesWithin asm.old asm.new 128 }
+/// The same for a link with no theorem, whose program libc may start.
+pub fn unproved_object(
+    main: Declaration,
+    starter: Starter,
+    calls: &Calls,
+    fills: &Fills,
+    defaults: RuntimeConfig,
+    reserve: u32,
+) -> Object
+    requires fits { reserve < 2 ^ 31 }
+    requires few { AreFew fills.now.ids fills.now.holes }
 {
-    let next = asm.label_here();
-    asm.emit(Load(Rax, Width::Bits8, at(Rsi, 0)));
-    asm.emit(Alu(Add, Rsi, Imm(1)));
-    asm.emit(Alu(Cmp, Rax, Imm(0)));
-    asm.jump(JumpIf(Condition::NotEqual), next);
+    let (stack, tables) = (defaults.stack_size(), table_bytes(defaults.table_space()));
+    let start = match starter {
+        Starter::Linux => thread::start(
+            calls.has_clock(),
+            main.symbol(),
+            stack,
+            tables,
+            reserve as i32,
+            fills,
+        ),
+        Starter::Libc => thread::start_hosted(
+            calls.has_clock(),
+            main.symbol(),
+            stack,
+            tables,
+            reserve as i32,
+            fills,
+        ),
+    };
+    with_start(main, calls, fills, start, tables, reserve)
 }
 
-/// Linux writes its answer at `rdi`, into the settings, which are filled in later.
-pub fn ask_for_memory(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.AsksForMemory }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
+/// At least a page. The linker refuses a size that is too large.
+fn table_bytes(asked: u64) -> u64
+    ensures { (4096 ≤ result) × (result ≤ 2 ^ 47) }
 {
-    thread::load_settings(asm, Rdi);
-    linux::call(asm, SYS_SYSINFO);
+    asked.max(4096).min(pages::ADDRESS_SPACE_BYTES)
 }
 
-/// Puts the default in `r13`, and the most to claim in `r14`. That is the machine's memory and swap.
-/// Linux usually grants that at no cost. Strict overcommit refuses it, up to a ratio of about 100.
-pub fn pick_most(asm: &mut Assembler, default: u64)
-    ensures appends { Appends asm.old asm.new (spec.PicksMost default) }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
+fn with_start(
+    main: Declaration,
+    calls: &Calls,
+    fills: &Fills,
+    start: Code,
+    tables: u64,
+    reserve: u32,
+) -> Object
+    requires { (reserve < 2 ^ 31) × (4096 ≤ tables) × (tables ≤ 2 ^ 47) }
+    ensures {
+        (defaults : budget.RuntimeConfig)
+        → Meets start (
+            StartCode
+              (wants_clock (wanted_by calls.now))
+              main.symbol defaults.stack_size tables
+              (pos reserve)
+              (FillsTables fills.now.ids fills.now.holes))
+        → CountsReserve defaults reserve
+        → IsRuntimeWith fills.now.ids fills.now.holes
+            (wanted_by calls.now)
+            main.symbol defaults reserve result
+    }
 {
-    asm.emit(MovAbs(R13, default.min(MAX_STACK_BYTES)));
-    asm.emit(Mov(R14, Mem(at(Rdi, TOTAL_MEMORY))));
-    asm.emit(Mov(Rax, Mem(at(Rdi, TOTAL_SWAP))));
-    asm.emit(Alu(Add, R14, Reg(Rax)));
-    asm.emit(Alu(Cmp, R14, Reg(R13)));
-    asm.emit(Cmov(Condition::Below, R14, R13));
-    asm.emit(MovAbs(Rcx, MAX_STACK_BYTES));
-    asm.emit(Alu(Cmp, R14, Reg(Rcx)));
-    asm.emit(Cmov(Condition::Above, R14, Rcx));
+    let mut definitions = vec![
+        routine(Runtime::Start, "_start", start),
+        routine(Runtime::Overflow, "_overflow", breakpoint()),
+        routine(Runtime::MapPages, "_map_pages", pages::map(reserve as i32)),
+        routine(Runtime::UnmapPages, "_unmap_pages", pages::unmap()),
+        routine(Runtime::Spawn, "_spawn", thread::spawn(reserve as i32)),
+        routine(Runtime::Wait, "_wait", futex::wait()),
+        routine(Runtime::Wake, "_wake", futex::wake()),
+        routine(Runtime::IgnoreAction, "_ignore_action", ignore_action()),
+        routine(Runtime::Panic, "_panic", ud2()),
+        routine(Runtime::RemapPages, "_remap_pages", pages::remap()),
+        settings(tables),
+        inputs::bounds(),
+    ];
+    definitions.append(&mut report_if_wanted(calls));
+    definitions.append(&mut system_calls(calls::CALLS, calls));
+    Object::new(definitions, imports(main, fills))
 }
 
-/// Linux writes the limit at `rsi`, also into the settings.
-pub fn ask_for_limit(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.AsksForLimit }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
-{
-    asm.emit(Mov(Rdi, Imm(RLIMIT_STACK)));
-    thread::load_settings(asm, Rsi);
-    linux::call(asm, SYS_GETRLIMIT);
+/// Those that a program may make.
+pub fn system_call_names() -> Vec<String> {
+    names_of(calls::CALLS)
 }
 
-/// Puts the size to try first in `r12`, and the size for other threads in `r14`. Both are the limit.
-/// If that is above the most to claim, they are the most and the default.
-pub fn pick_sizes(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.PicksSizes }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
-{
-    asm.emit(Mov(R12, Mem(at(Rsi, 0))));
-    asm.emit(Alu(Cmp, Rax, Imm(0)));
-    asm.emit(Cmov(Condition::Less, R12, R13));
-    asm.emit(Alu(Cmp, R12, Reg(R14)));
-    asm.emit(Cmov(Condition::Above, R12, R14));
-    asm.emit(Mov(R14, Reg(R12)));
-    asm.emit(Cmov(Condition::Above, R14, R13));
+fn names_of(calls: &[(&str, u16, u8)]) -> Vec<String> {
+    let mut names = Vec::with_capacity(calls.len());
+    for call in calls {
+        names.push(String::from(call.0));
+    }
+    names
 }
 
-/// Grows the stack to `r12` bytes below `rbp`, and leaves its lowest address in `r13`. Each time
-/// that Linux refuses, it tries half the size, and at most the default. It leaves the size for other
-/// threads in `r12`.
-pub fn claim_stack(asm: &mut Assembler, reserve: i32, failed: Label)
-    requires { IsMade asm.old failed }
-    ensures appends { Appends asm.old asm.new (spec.ClaimsStack reserve failed) }
-    ensures settles { SettlesWithin asm.old asm.new 1024 }
-{
-    let claimed = asm.new_label();
-    let to_claimed = claimed.label();
-
-    let again = asm.label_here();
-    probe(asm, reserve, failed);
-    asm.emit(Alu(Cmp, Rax, Imm(-EINVAL)));
-    asm.jump(JumpIf(Condition::Equal), to_claimed);
-
-    asm.emit(ShiftImm(ShiftOp::Shr, R12, 1));
-    asm.emit(Alu(Cmp, R12, Reg(R13)));
-    asm.emit(Cmov(Condition::Above, R12, R13));
-    asm.jump(Jump, again);
-
-    asm.bind(claimed);
-    asm.emit(Mov(R13, Reg(Rbx)));
-    asm.emit(Alu(Cmp, R12, Reg(R14)));
-    asm.emit(Cmov(Condition::Above, R12, R14));
+fn imports(main: Declaration, fills: &Fills) -> Vec<Declaration> {
+    let mut all = fills.imports.clone();
+    all.push(main);
+    all
 }
 
-/// Has Linux read the lowest page, so that a refusal is an error and not a fault. The stack ends
-/// a page above that, at `rbx`. It jumps to `failed` if that leaves no room for a call.
-fn probe(asm: &mut Assembler, reserve: i32, failed: Label)
-    requires { IsMade asm.old failed }
-    ensures appends { Appends asm.old asm.new (spec.Probes reserve failed) }
-    ensures settles { SettlesWithin asm.old asm.new 512 }
+fn routine<level l>(symbol: Runtime, name: &str, code: Code) -> Definition
+where
+    l >= 1,
+    logic l
+    ensures { (fragment : Fragment) → Meets code fragment → IsRoutineOf symbol fragment result }
 {
-    asm.emit(Mov(Rsi, Reg(R12)));
-    pages::round_down_to_pages(asm);
-    asm.emit(Mov(Rbx, Reg(Rbp)));
-    asm.emit(Alu(Sub, Rbx, Reg(Rsi)));
-    asm.emit(Mov(Rsi, Reg(Rbx)));
-    asm.emit(Alu(Add, Rbx, Imm(4096)));
+    let declaration = Declaration::new(Symbol::Runtime(symbol), Name::new(name), Vec::new());
+    Definition::new(declaration, Contents::Code(code))
+}
 
-    asm.emit(Lea(Rcx, at(Rbx, reserve)));
-    asm.emit(Alu(Add, Rcx, Imm(16)));
-    asm.emit(Alu(Cmp, Rcx, Reg(Rsp)));
-    asm.jump(JumpIf(Condition::Above), failed);
+fn settings(tables: u64) -> Definition
+    requires { tables ≤ 2 ^ 47 }
+    ensures { IsSettings tables result }
+{
+    let symbol = Symbol::Runtime(Runtime::Settings);
+    let declaration = Declaration::new(symbol, Name::new("_settings"), Vec::new());
+    Definition::new(declaration, Contents::Zeroed(slots::END as u64 + tables, 8))
+}
 
-    asm.emit(Mov(Rdi, Imm(NO_SUCH_OPERATION)));
-    asm.emit(Mov(Rdx, Imm(0)));
-    asm.emit(Mov(R10, Imm(linux::SIGNAL_SET_BYTES)));
-    linux::call(asm, SYS_RT_SIGPROCMASK);
+/// `ud2` kills the process with SIGILL, even if that signal is blocked or ignored.
+fn ud2() -> Code
+    ensures { Meets result (Is Ud2) }
+{
+    let mut asm = Assembler::new();
+    asm.emit(Instruction::Ud2);
+    asm.finish_short()
+}
+
+/// `int3` kills the process with SIGTRAP, so an overflow can't be mistaken for a panic. A `ud2`
+/// follows it, in case a debugger goes on.
+fn breakpoint() -> Code
+    ensures { result ≡ breakpoint }
+{
+    Code::new(vec![0xcc, 0x0f, 0x0b], Vec::new())
+}
+
+/// A `struct sigaction` whose handler is `SIG_IGN`. It lies among the code, which never changes.
+fn ignore_action() -> Code
+    ensures { result ≡ ignore_action }
+{
+    let mut bytes = vec![1];
+    bytes.resize(32, 0);
+    Code::new(bytes, Vec::new())
+}
+
+fn report_if_wanted(wanted: &Calls) -> Vec<Definition>
+    ensures { HasReport (wanted_by wanted.now) result }
+{
+    let id = ItemId::root("report");
+    if !wanted.has(id) {
+        return Vec::new();
+    }
+    vec![routine(Runtime::SystemCall(id), "_report", report::code())]
+}
+
+fn system_calls(calls: &[(&str, u16, u8)], wanted: &Calls) -> Vec<Definition>
+    requires { map (λ call. (call.0.now, call.1, call.2)) calls.now ≡ map routine_for allowed }
+    ensures { HasAllowedCalls (wanted_by wanted.now) result }
+{
+    let mut definitions = Vec::new();
+    for call in calls {
+        if wanted.has(ItemId::root(call.0)) {
+            definitions.push(system_call(call.0, call.1, call.2));
+        }
+    }
+    definitions
+}
+
+fn system_call(name: &str, number: u16, narrow: u8) -> Definition
+    ensures { IsRoutineOf (call_named_ name.now) (CallCode number narrow) result }
+{
+    let mut asm = Assembler::new();
+
+    if number == linux::SYS_CLOCK_GETTIME {
+        vdso::try_clock(&mut asm);
+    }
+
+    // A seccomp filter sees the upper half of a `u32`'s register, which a caller may leave dirty.
+    clear_if_odd(&mut asm, narrow, Register::Rdi);
+    clear_if_odd(&mut asm, narrow / 2, Register::Rsi);
+    clear_if_odd(&mut asm, narrow / 4, Register::Rdx);
+    clear_if_odd(&mut asm, narrow / 8, Register::Rcx);
+    clear_if_odd(&mut asm, narrow / 16, Register::R8);
+    clear_if_odd(&mut asm, narrow / 32, Register::R9);
+
+    // The kernel takes its fourth argument in another register than a function does.
+    asm.emit(Instruction::Mov(Register::R10, Source::Reg(Register::Rcx)));
+    linux::call(&mut asm, number);
+    asm.emit(Instruction::Ret);
+
+    let symbol = Runtime::SystemCall(ItemId::root(name));
+    routine(symbol, &format!("_{name}"), asm.finish_short())
+}
+
+fn clear_if_odd(asm: &mut Assembler, bits: u8, register: Register)
+    ensures appends { Appends asm.old asm.new (ClearsIfOdd bits register) }
+    ensures settles { SettlesWithin asm.old asm.new 16 }
+{
+    if bits % 2 == 1 {
+        asm.emit(Instruction::ZeroExtend(register, Width::Bits32));
+    }
+}
+
+fn at(base: Register, offset: i32) -> Address
+    ensures { result ≡ record { base = base; offset = offset } }
+{
+    Address { base, offset }
 }

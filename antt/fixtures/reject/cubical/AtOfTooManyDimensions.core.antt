@@ -1,8 +1,12 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Every atom after `@` is a dimension (docs/kernel/extension-types.md, section 12), so in `p @ i a` the term variable `a` stands at a
--- place for a dimension. The walk refuses that before anything is typed (docs/kernel/raw-terms.md).
--- twin: accept/cubical/AtOfSeveralDimensionsTakesItsTypesBoundary.core.antt; its `applied`; broken: the parentheses
-bad : (A : Type 0) (a : A) (p : Path (A → A) (λ x. x) (λ x. x)) (i : 𝕀) → A
-bad = λ A a p (i : 𝕀). p @ i a
+-- The right end of `⟨i⟩ p @ i` is the right end of the type of `p`, `true`, and the type asks for `false`
+-- (docs/kernel/extension-types.md, section 12).
+-- twin: accept/cubical/AtOnAVariableTakesItsTypesBoundary.core.antt; its `eta`; broken: the right end that the type asks for
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
+
+bad : (p : Path Bool true true) → Path Bool true false
+bad = λ p. ⟨i⟩ p @ i

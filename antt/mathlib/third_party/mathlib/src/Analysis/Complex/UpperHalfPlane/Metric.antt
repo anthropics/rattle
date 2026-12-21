@@ -1,969 +1,1264 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2021 Alex Kontorovich and Heather Macbeth and Marc Masdeu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Alex Kontorovich, Heather Macbeth, Marc Masdeu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Metric on the upper half-plane
+-- # Group action on the upper half-plane
 --
--- In this file we define a `MetricSpace` structure on the `UpperHalfPlane`. We use hyperbolic
--- (Poincaré) distance given by `dist z w ≡ # 2 * Real.arsinh (dist z.coe' w.coe' / (# 2 * √
--- (UpperHalfPlane.im z * UpperHalfPlane.im w)))` instead of the induced Euclidean distance because
--- the hyperbolic distance is invariant under holomorphic automorphisms of the upper half-plane.
---
--- We also prove that a metric ball/closed ball/sphere in Poincaré metric is a Euclidean ball/closed
--- ball/sphere with another center and radius.
+-- We equip the upper half-plane with the structure of a `Gl (Fin 2) ℝ` action by fractional linear
+-- transformations (composing with complex conjugation when needed to extend the action from the
+-- positive-determinant subgroup, so that the matrix with rows (-1, 0) and (0, 1) acts as z ↦ -conj
+-- z.)
 
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use add-div, one-add-div
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-use mathlib.Algebra.Field.Defs.Field
-use mathlib.Algebra.Field.Defs.Semifield
-use mathlib.Algebra.Order.Floor.Defs.FloorRing
-use mathlib.Algebra.Order.Floor.Defs.FloorSemiring
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two'
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.Field.Basic use Field-to_grind_field, div-add'
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+from mathlib.Algebra.Group.Invertible.Basic use unit_of_invertible
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
 from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
 from mathlib.Algebra.Order.Positive.Ring use Positive-monoid_subtype_lt
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use cmp-mul-pos_left, mul_self_nonneg
-use mathlib.Algebra.Ring.CharZero.CharZero
-use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Algebra.Order.Ring.Abs use abs-one
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_iff
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg, mul_self_pos, sq_nonneg
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Parity.Even
+use mathlib.Algebra.Ring.Pi.Pi
+from mathlib.Algebra.Ring.Units use Units-has_neg
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
+from mathlib.Analysis.Complex.Norm use Complex-has_norm
 from mathlib.Analysis.Complex.UpperHalfPlane.Basic use
-    UpperHalfPlane-add_action, UpperHalfPlane-can_lift, UpperHalfPlane-coded,
-    UpperHalfPlane-pos_real_action, ℍ
-from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction use UpperHalfPlane-sl_action
-from mathlib.Analysis.Complex.UpperHalfPlane.Topology use UpperHalfPlane-topological_space
-use mathlib.Analysis.Normed.Field.Basic.NormedDivisionRing
-use mathlib.Analysis.Normed.Field.Basic.NormedField
-from mathlib.Analysis.Normed.Group.AddTorsor use SeminormedAddCommGroup-to_normed_add_torsor
-from mathlib.Analysis.Normed.MulAction use dist-smul₀
-use mathlib.Analysis.Normed.Ring.Basic.NormMulClass
-use mathlib.Analysis.Normed.Ring.Basic.NormedCommRing
+    UpperHalfPlane-add_action, UpperHalfPlane-coded, UpperHalfPlane-pos_real_action, ℍ
+from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use mk as UpperHalfPlane-mk
+use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
+use mathlib.Analysis.RcLike.Basic.RcLike
 from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real-coded
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Batteries.Tactic.Trans.Trans
-from mathlib.Core.Data.Ord.Basic use Ordering-coded
-from mathlib.Data.Ordering.Basic use cmp
-from mathlib.Geometry.Euclidean.Inversion.Basic use mul-dist-le-mul-dist-add-mul-dist
-from mathlib.Instances.Parts.Analysis use
-    actions, add_actions, basics, cancel_orders, complex_numbers, domains, fins, groups_with_zero,
-    lattices, metric_spaces, naturals, real_numbers, topological_rings
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix-unwrap-cast
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Eq
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
+use mathlib.Core.Prelude.Function
+from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Parity use Fintype-card_fin_two
+use mathlib.Data.Matrix.Basic.RingHom
+from mathlib.Data.Matrix.Mul use
+    Matrix-non_unital_non_assoc_ring, Matrix-semiring, dot_product, ◌*ₘ◌
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Init use NnRat-coded
+from mathlib.Data.ZMod.Defs use Fin-comm_monoid, Fin-ne_zero_hadd_nat, Fin-non_unital_comm_ring
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded, Matrix-unwrap-cast
+from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs use Gl
+use mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl
+from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Projective use
+    Matrix-ProjGenLinGroup-coded, Matrix-ProjGenLinGroup-group
 from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
-    Matrix-SpecialLinearGroup-unwrap-cast, Sl, Sl-monoid
-use mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.ModularGroup
-from mathlib.Order.Compare use
-    cmp-eq-cmp_symm, eq_iff_eq_of_cmp-eq-cmp, le_iff_le_of_cmp-eq-cmp, lt_iff_lt_of_cmp-eq-cmp
-use mathlib.Order.Compare.Lt
-use mathlib.Order.Monotone.Basic.StrictMonoOn
+    Matrix-SpecialLinearGroup-coded, Matrix-SpecialLinearGroup-unwrap-cast,
+    Matrix-SpecialLinearGroup-wrap-cast, Sl, Sl-group, Sl-has_neg
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSemigroupAction-to_vadd,
-    AddZero-to_add, AddZeroClass-to_add_zero, Algebra-id, CommMagma-to_mul, CommMonoid-to_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_semiring,
-    CommRing-to_non_unital_comm_ring, CommSemigroup-to_comm_magma, CommSemiring-to_semiring,
-    Distrib-left_distrib_class, Distrib-to_mul, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    DivisionSemiring-to_semiring, Field-to_division_ring, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid,
-    HasDistribNeg-to_involutive_neg, Int-comm_ring, InvOneClass-to_inv, InvolutiveNeg-to_neg,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    IsStrictOrderedRing-to_zero_le_one_class, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe, MulOne-to_mul,
-    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    AddAction-to_add_semigroup_action, AddCancelCommMonoid-to_add_left_cancel_monoid,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommGroupWithOne-to_add_group_with_one,
+    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one, AddSemigroupAction-to_vadd,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_division_comm_monoid,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    Fin-has_of_nat, FloorRing-to_floor_semiring, FloorSemiring-char_zero, Group-to_div_inv_monoid,
+    GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, Int-comm_ring,
+    Int-has_nat_cast, Int-has_neg, InvOneClass-to_inv, InvolutiveNeg-to_neg,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
+    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
+    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe, MulAction,
+    MulAction-to_semigroup_action, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-add_monoid_with_one, Nat-ne_zero_succ,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_semiring, RingHom-fun_like-coe,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs,
-    abs-eq-zero, abs_of_nonneg, abs_of_pos, add-sub_assoc,
-    add_right_reflect_le_of_add_left_reflect_le, cmp-add_right, cmp-sub-zero, conj,
-    distrib_of_semiring, div-div-div_comm, div-eq-zero_iffᵖ, div-le-div_iff_of_pos_right,
-    div-le-div_of_nonneg_right, div-le_iff₀, div-le_iff₀', div-mul-div_comm, div-mul-eq-div-div,
-    div-mul-eq-div-div-swap, div-mul-eq-mul-div, div-one, div-pos, div-pow, div_left_inj', div_self,
-    inv-neg, is_right_cancel_add_of_add_right_reflect_le, le-abs_self, le-div_iff₀,
-    le-mul_of_one-le_right, lt-add_of_pos_left, lt-div_iff₀', mul-add, mul-div, mul-div-mul_left,
-    mul-div_cancel_left₀, mul-div_cancel₀, mul-eq-zero, mul-eq-zeroᵖ, mul-le-mul_of_nonneg_left,
-    mul-mul-mul_comm, mul-neg_of_pos_of_neg, mul-one, mul-pos, mul-pow, mul-sub, mul-zero,
-    mul_assoc, mul_comm, mul_left_comm, mul_nonneg, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, neg-div, neg-neg, of_nat_at_least_two, one-pos, pow-pos,
-    pow_left_StrictMonoOn₀, sq-eq-sq₀, sub-le-sub_left, sub-le_comm, sub-le_iff_le-add,
-    sub-lt_iff_lt-add, sub-pos, sub_nonneg, sub_self, two-ne-zero, two-ne-zero', zero-add, zero-div,
-    zero-pow, #◌
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
+    Pi-add_comm_group, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_non_assoc_ring, Ring-to_semiring,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomInvPair-star_ring_end,
+    RingHomInvPair-triples₂, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-monoid, Units-mul_one_class,
+    ZPow-to_pow, abs-pos, abs_of_nonpos, abs_of_pos, add-zero, add_comm, algebra_map, conj,
+    distrib_of_semiring, div-eq-div_iff, div-eq-mul-inv, div-inv-eq-mul, div-mul-eq-mul-div,
+    div-ne-zero, div-one, div-pos, inv-eq_of_mul-eq-one_right, inv-neg, map-add, map-mul, map-neg,
+    map-one, mul-div, mul-div_cancel_left₀, mul-eq-zero, mul-inv_cancel₀, mul-ne-zero,
+    mul-neg_of_neg_of_pos, mul-neg_of_pos_of_neg, mul-one, mul-pos, mul-pos_iff_of_pos_left,
+    mul-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-add_rev, neg-div,
+    neg-div-neg-eq, neg-eq-zero, neg-eq-zeroᵖ, neg-mul, neg-neg, neg-zero, one-div, one-mul,
+    one-ne-zero, one-ne-zeroᵖ, one-pow, sq, sub-zero, sub_self, zero-add, zero-le-one, zero-lt-one,
+    zero-mul, zero-ne-one, zpow-one, ℤ↑, #◌, ∣◌∣, ◌ˣ, ◌→*◌
 from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
-    NormedAddCommGroup-to_normed_add_group, NormedAddGroup-to_is_isometric_vadd,
-    NormedAddGroup-to_is_isometric_vadd_right, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_mul_class,
-    NormedField-to_field, NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
-    Real-add_comm_group, Real-decidable_lt, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_field, SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, dist-eq-norm, dist-inv-inv₀,
-    norm, norm-eq-zero, ℂ, ℝ, ℝ#, 𝟘ℝ, 𝟙ℝ
+    Complex-add_comm_group, Complex-add_comm_monoid, Complex-char_zero, Complex-coded,
+    Complex-comm_ring, Complex-div_inv_monoid, Complex-field, Complex-has_int_cast, Complex-has_inv,
+    Complex-star_ring, NormMulClass-to_no_zero_divisors, NormedAlgebra-to_algebra,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, RcLike-to_normed_algebra, Real-add_comm_group,
+    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-decidable_lt, Real-div_inv_monoid,
+    Real-field, Real-has_int_cast, Real-has_le, Real-has_lt, Real-has_mul, Real-has_neg,
+    Real-has_one, Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-nontrivial,
+    Real-normed_field, Real-partial_order, Real-preorder, Real-zero_le_one_class,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, ℂ, ℝ, 𝟘ℝ, 𝟙ℝ, ‖◌‖,
+    ↑ℂ◌
 from mathlib.Prelude.Base use
-    #', El, Fin, Subtype, ap, ap_left, ap₂, by_em, dec, eq-false, fun_ext, iff_by, in_eq, in_refl,
-    le_of_le_of_eq, obtain, obtain₂, or_elim, recode, refl, subst, subst⁻¹, sym, ℕ, ℕ#, ⇓, ⊥ᵖ, 𝟘, 𝟙,
-    -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌/⟬◌⟭◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ⟦◌⟧
+    #', Coded, El, El-coded, El-encodes, El-mere, Fin, SameCode-refl, Subtype, U-coded, ap, ap₂,
+    by_em, dec, fun_ext, fun_ext⁻, in_eq, in_true, law, logic, obtain, of_false, or_elim, out_eq,
+    out_false, propext, recode, refl, subst, sym, Π_coded, Π_encodes, Σ_coded, ℚ_coded, ℤ, ℤ_coded,
+    →_encodes, ↔-false, ⇑, ⇓, ∃₂, ∃₃, ∥∥₁_mere, ∨-false, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙,
+    -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∎, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡◌,
+    ◌≡⟨◌⟩◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, Set-has_membership,
-    false-or, has_trans_eq, le_antisymm, le_of_lt, le_trans, lt-or-ge, lt_of_le_of_lt,
-    lt_of_lt_of_le, lt_trans, mt, ne_of_gt, not-le_of_gt, or-false, or_self, ◌''◌, ◌*⟨◌⟩◌
+    DistribLattice-to_lattice, EquivLike-to_fun_like, Fin-coded, Fin-decidable_eq, Fin-fintype,
+    Fin-unique, Lattice-to_semilattice_inf, LinearOrder-to_partial_order, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    distrib_lattice_of_linear_order, infer_instance, ite-eq_left, ite-eq_left_of_eq-true,
+    ite-eq_right, ite-eq_right_of_eq-false, ite_congr, le_of_lt, le_of_not-gt, lt-or-gt_of_ne,
+    lt_asymm, lt_of_le_of_ne, ne_of_gt, not-lt, if◌then◌else◌, ◌∘◌
 from mathlib.Prelude.Topology use
-    Continuous, Dist, Dist-dist, EMetricSpace-to_pseudo_emetric_space, Filter-inf_set,
-    Prod-topological_space, ProperSpace, TopologicalSpace-partial_order, ball, closed_ball,
-    continuous-fst, continuous-snd, dist, dist_comm, dist_nonneg, dist_self, dist_triangle,
-    dist_triangle_right, le_of_nhds-le-nhds, nhds-induced, sphere
+    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.FieldSimp use field_simp, in_field
-from mathlib.SolverAdapter.Order use by_numbers, over_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith, nlinarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Topology.Compactness.Compact.IsEmbedding
-from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zeroᵖ, dist-pos
-use mathlib.Topology.MetricSpace.Defs.MetricSpace
-from mathlib.Topology.MetricSpace.IsometricSMul use IsIsometricSMul, dist-add_left, dist-neg-neg
-use mathlib.Topology.MetricSpace.IsometricSMul.IsIsometricSMul
-from mathlib.Topology.MetricSpace.Isometry use Isometry
-use mathlib.Topology.MetricSpace.Isometry.Isometry
-use mathlib.Topology.MetricSpace.ProperSpace.IsCompact
-use mathlib.Topology.MetricSpace.ProperSpace.ProperSpace
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.Topology.Algebra.Algebra.Equiv use
+    ContinuousAlgEquiv-add_hom_class, ContinuousAlgEquiv-coded, ContinuousAlgEquiv-equiv_like,
+    ContinuousAlgEquiv-equiv_like-coe, ContinuousAlgEquiv-mul_hom_class,
+    ContinuousAlgEquiv-ring_hom_class, ◌≃A⟨◌⟩◌
+use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
 use std.Logic.Iff
 mod Complex where
-  pub from mathlib.Algebra.Star.Basic.Complex use conj-conj
-  pub from mathlib.Analysis.Complex.Basic.Complex use dist-conj_comm, normed_field
-  pub from mathlib.Analysis.Complex.Norm.Complex use
-      abs-im-le-norm, dist-eq, dist-mk, dist_of_re-eq, dist_self_conj, norm-mul, norm_def, sq-norm
+  pub from mathlib.Analysis.Complex.Basic.Complex use normed_algebra
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul'
   pub from mathlib.Basic.Complex.Basic.Complex use
-      coded, conj-eq_iff_im, inv-im, mk, mul-re, norm_sq-conj, norm_sq-mul, norm_sq-sub
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul, neg, norm_sq, sub
-mod Continuous where
-  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Continuous use arsinh
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Continuous.Continuous use comp, const
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Continuous use
-      dist, iff_Continuous-dist
-  pub from mathlib.Topology.Order.Defs.Continuous use id_iff_le
+      I, add-im, conj-of_real, div-im, div-of_real-im, div-of_real-re, ext_iff, mul-im, mul-re,
+      norm_sq-pos, of_real, of_real-add, of_real-div, of_real-eq-zero, of_real-inv, of_real-mul,
+      of_real-neg, of_real-one, of_real-sub, of_real-zero, of_real_inj
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use conj_cae
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use add, mul, mul_aux, norm_sq
+  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use conj_ae
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use elim0
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use val
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-succ
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-singleton
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-zero
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
 
-mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, le-basis_iff
+mod Matrix where
+  pub from mathlib.Data.Fin.VecNotation.Matrix use cons-val-Fin-one
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use
+      diagonal_apply_eq, diagonal_apply_ne, one_apply_eq, one_apply_ne
+  pub from mathlib.Data.Matrix.Mul.Matrix use mul_apply
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
+      det, det-Fin-two, det-Fin-two_of, det-neg
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Projective.Matrix use ProjGenLinGroup
+  pub from mathlib.LinearAlgebra.Matrix.Notation.Matrix use cons-val', mul-Fin-two, one-Fin-two
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use diagonal_ring_hom, scalar
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix use
+      unit_of_det_invertible
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix use SpecialLinearGroup
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
-  pub from mathlib.Data.Nat.Init.Nat use at_least_two_hadd
+  pub mod ProjGenLinGroup where
+    pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Projective.Matrix.ProjGenLinGroup use
+        mk, mk-smul, mul_action_of_gl
+
+pub mod ModularGroup where
+  pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.ModularGroup use T, coe-T-zpow
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.ModularGroup use S
+
+mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Hom.MulAction use comp_hom, comp_hom-smul_def
+  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive
+
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use
+        intro, of_orbit, of_smul-eq
 
 mod NeZero where
   pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
   pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
-
-mod Ordering where
-  pub from mathlib.Base.Std.Types.Ordering use gt
-
-mod Positivity where
-  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_nonneg_of_pos
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Positivity use
-      sinh_nonneg_of_nonneg
-  pub from mathlib.Tactic.Positivity.Core.Positivity use pos_of_IsNat
-
 mod Real where
-  pub from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use floor_ring
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-pos, exp-sub
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use
-      cosh, cosh-abs, cosh-pos, cosh-sq, cosh-sq', cosh-sub-sinh, cosh-two-mul, cosh-zero, sinh,
-      sinh-add, sinh-add-cosh, sinh-lt-cosh, tanh, tanh-eq-sinh-div-cosh
-  pub from mathlib.Analysis.Normed.Field.Basic.Real use normed_field
-  pub from mathlib.Analysis.Normed.Ring.Basic.Real use normed_comm_ring
-  pub from mathlib.Analysis.Real.Sqrt.Real use
-      mul_self_sqrt, sq-sqrt, sqrt-div, sqrt-eq-zero'ᵖ, sqrt-mul, sqrt-mul_self_eq-abs,
-      sqrt-pos_of_pos, sqrt-sq, sqrt-sq-eq-abs
-  pub from mathlib.Analysis.SpecialFunctions.Arsinh.Real use
-      arsinh, arsinh-eq-zero_iff-prop_ext_eq-zero, arsinh-le-arsinh, arsinh-zero, sinh-arsinh
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      cosh-log, exp-log, log, log-div, log-exp, log-pos, lt-log_iff_exp-lt, sinh-log
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Real use
-      abs-sinh, cosh-StrictMonoOn, one-le-cosh, self_le-sinh_iff, sinh-le-sinh, sinh-neg_iff,
-      sinh_inj
-  pub from mathlib.Basic.Real.Basic.Real use
-      div_inv_monoid, field, has_mul, is_strict_ordered_ring, linear_order, partial_order, preorder,
-      ring, semiring
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
-  pub from mathlib.Base.Real.Cut.Real use coded
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-mul, sqrt-mul_self, sqrt-ne-zero'
+  pub from mathlib.Basic.Real.Basic.Real use add_group, decidable_lt
 
-  pub mod Continuous where
-    pub from mathlib.Analysis.Real.Sqrt.Real.Continuous use sqrt
+mod Sl where
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map_gl, to_gl
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use map
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use coe_to_gl-det, det-map_gl
+  pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use
+      Fin-two_exists_eq-mk_of_apply_zero-one-eq-zero, coe-Int-neg
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-mul, val-one
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
 
 pub mod UpperHalfPlane where
   pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
-      coe-im, coe_injᵖ, ext_re-im, im-ne-zero, im-pos, mk-im, ne-zero, pos-Real-im, vadd-im
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane use
-      exists_Sl2-smul-eq_of_apply_zero-one-eq-zero, exists_Sl2-smul-eq_of_apply_zero-one-ne-zero,
-      modular_S-smul
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
-      Continuous-coe, Continuous-im, IsEmbedding-coe, topological_space
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use im, re
-
-mod Root where
-  pub from mathlib.Prelude.Topology use dist_comm, dist_triangle
+      coe-pos-Real-smul, coe-vadd, ext, ext_iff, im-inv-neg-coe-pos, im-ne-zero, im-pos, re-add-im
+  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use I, im, re
 
 pub mod UpperHalfPlane where
-  instance abbrev pub has_dist : Dist ℍ
-  has_dist = record {
-    dist = λ z w. # 2 * Real.arsinh (dist z.coe' w.coe' / (# 2 * √ (im z * im w)));
+  -- Numerator of the formula for a fractional linear transformation
+  unfoldable pub num : (g : Gl (Fin 2) ℝ) (z : ℂ) → ℂ
+  unfolding Matrix
+  num g z = ↑ℂ (g.val (#' 0) (#' 0)) * z + ↑ℂ (g.val (#' 0) (#' 1))
+
+  -- Denominator of the formula for a fractional linear transformation
+  unfoldable pub denom : (g : Gl (Fin 2) ℝ) (z : ℂ) → ℂ
+  unfolding Matrix
+  denom g z = ↑ℂ (g.val (#' 1) (#' 0)) * z + ↑ℂ (g.val (#' 1) (#' 1))
+
+  pub num-neg : (g : Gl (Fin 2) ℝ) (z : ℂ) → num (- g) z ≡ - num g z
+  unfolding num
+  num-neg g z =
+      ap₂ ◌+◌ (ap (◌* z) (Complex.of_real-neg _) ∙ neg-mul _ _) (Complex.of_real-neg _)
+      ∙ add_comm _ _
+      ∙ sym (neg-add_rev _ _)
+
+  pub denom-neg : (g : Gl (Fin 2) ℝ) (z : ℂ) → denom (- g) z ≡ - denom g z
+  unfolding denom
+  denom-neg g z =
+      ap₂ ◌+◌ (ap (◌* z) (Complex.of_real-neg _) ∙ neg-mul _ _) (Complex.of_real-neg _)
+      ∙ add_comm _ _
+      ∙ sym (neg-add_rev _ _)
+
+  pub linear_ne-zero_of_im : {cd : Fin 2 → ℝ} {z : ℂ} (hz : z.im ≢ 𝟘) (h : cd ≢ 𝟘)
+      → ↑ℂ (cd (#' 0)) * z + ↑ℂ (cd (#' 1)) ≢ 𝟘
+  linear_ne-zero_of_im {cd} hz h =
+      Contrapose.contrapose₄
+        (λ h.
+          let this : cd (#' 0) ≡ 𝟘 =
+            simp (Complex.add-im, Complex.mul-im, zero-mul {M₀ = ℝ} _, add-zero {M = ℝ} _,
+                mul-eq-zero {M₀ = ℝ} {a = _}, ↔-false hz, ∨-false, logic)
+              at (ap (λ s. s.im) h) in
+          fun_ext (
+            Fin.cases this (
+              Fin.cases
+                (simp (this, zero-mul {M₀ = ℂ} _, zero-add {M = ℂ} _, Complex.of_real-eq-zero) at h)
+                λ x. Fin.elim0 x)))
+        h
+
+  pub linear_ne-zero :
+      {cd : Fin 2 → ℝ} (τ : ℍ) (h : cd ≢ 𝟘) → ↑ℂ (cd (#' 0)) * τ.coe' + ↑ℂ (cd (#' 1)) ≢ 𝟘
+  unfolding Complex.mul_aux im
+  linear_ne-zero τ h = linear_ne-zero_of_im (im-ne-zero τ) h
+
+  pub denom-ne-zero_of_im : (g : Gl (Fin 2) ℝ) {z : ℂ} (hz : z.im ≢ 𝟘) → denom g z ≢ 𝟘
+  unfolding Matrix denom
+  denom-ne-zero_of_im g hz = linear_ne-zero_of_im {cd = g.val (#' 1)} hz λ H.
+      Units.ne-zero (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g) (
+        rw (Gl.val-det_apply g, Matrix.det-Fin-two, fun_ext⁻ H (#' 0), fun_ext⁻ H (#' 1),
+            mul-zero ⦃i = mul_zero_class_of_semiring⦄, mul-zero ⦃i = mul_zero_class_of_semiring⦄,
+            sub_self ⦃gG = Real.add_group⦄)
+          refl)
+
+  pub denom-ne-zero : (g : Gl (Fin 2) ℝ) (z : ℍ) → denom g z.coe' ≢ 𝟘
+  unfolding Complex.mul_aux denom im
+  denom-ne-zero g z = denom-ne-zero_of_im g (im-ne-zero z)
+
+  pub norm_sq-denom-pos :
+      (g : Gl (Fin 2) ℝ) {z : ℂ} (hz : z.im ≢ 𝟘) → 𝟘 < ⟦ Complex.norm_sq ⟧ (denom g z)
+  norm_sq-denom-pos g hz = grind (nat_arith, denom-ne-zero_of_im, Complex.norm_sq-pos)
+
+  pub norm_sq-denom-ne-zero :
+      (g : Gl (Fin 2) ℝ) {z : ℂ} (hz : z.im ≢ 𝟘) → ⟦ Complex.norm_sq ⟧ (denom g z) ≢ 𝟘
+  norm_sq-denom-ne-zero g hz = grind (nat_arith, norm_sq-denom-pos, ne_of_gt)
+
+  pub denom-cocycle : (g h : Gl (Fin 2) ℝ) {z : ℂ} (hz : z.im ≢ 𝟘)
+      → denom (g * h) z ≡ denom g (num h z / denom h z) * denom h z
+  unfolding denom num Units-computes
+  denom-cocycle g h {z} hz =
+      rw (e (#' 0), e (#' 1))
+        (simp (Complex.of_real-add, Complex.of_real-mul)
+          (field_simp (in_field ℂ ⨾ hD) (reify terms) found tt))
+    where
+      e : (k : Fin 2)
+          → (g * h).val (#' 1) k
+            ≡ g.val (#' 1) (#' 0) * h.val (#' 0) k + g.val (#' 1) (#' 1) * h.val (#' 1) k
+      e k =
+          Matrix.mul_apply {M = g.val} {N = h.val}
+          ∙ Fin.sum-univ-succ _
+          ∙ ap₂ ◌+◌ refl (rw Finset.univ-Unique (Finset.sum-singleton _ _))
+
+      hD : ↑ℂ (h.val (#' 1) (#' 0)) * z + ↑ℂ (h.val (#' 1) (#' 1)) ≢ 𝟘
+      hD = denom-ne-zero_of_im h hz
+
+  pub moebius-im : (g : Gl (Fin 2) ℝ) (z : ℂ)
+      → (num g z / denom g z).im ≡ (Gl.det· g).val * z.im / ⟦ Complex.norm_sq ⟧ (denom g z)
+  unfolding Complex.add denom num
+  moebius-im g z =
+      simp (Complex.div-im, Complex.mul-re, Complex.mul-im, Gl.val-det_apply, Matrix.det-Fin-two)
+        (by_field (reify terms) tt)
+
+  abbrev pub σ-cast :
+      (x : let l = (Complex.normed_algebra ⦃algR = NormedAlgebra.id ℝ⦄).to_algebra in
+        ◌≃A⟨◌⟩◌ ℂ ℝ ⦃algRA = l⦄ ℂ ⦃algRB = l⦄)
+      → ℂ ≃A⟨ ℝ ⟩ ℂ
+  σ-cast x = record {
+    to_alg_equiv = record {
+      to_equiv = x.to_equiv;
+      map_mul'' = x.map_mul'';
+      map_add'' = x.map_add'';
+      commutes'' = x.commutes'';
+    };
+    continuous_to_fun' = x.continuous_to_fun';
+    continuous_inv_fun' = x.continuous_inv_fun';
   }
 
-  pub dist-eq :
-      (z w : ℍ) → dist z w ≡ # 2 * Real.arsinh (dist z.coe' w.coe' / (# 2 * √ (im z * im w)))
-  unfolding dist
-  dist-eq z w = refl
+  -- Automorphism of `ℂ`: the identity if `𝟘 < Matrix.det g` and conjugation otherwise.
+  unfoldable pub σ : (g : Gl (Fin 2) ℝ) → ℂ ≃A⟨ ℝ ⟩ ℂ
+  σ g = if 𝟘 <ᵖ (Gl.det· g).val then ContinuousAlgEquiv.refl ℝ ℂ else σ-cast Complex.conj_cae
 
-  pub sinh-half-dist :
-      (z w : ℍ) → Real.sinh (dist z w / # 2) ≡ dist z.coe' w.coe' / (# 2 * √ (im z * im w))
-  sinh-half-dist z w = rw (dist-eq z w,
-      mul-div_cancel_left₀ (Real.arsinh _)
-        (two-ne-zero ⦃onα = of_nat_at_least_two⦄ ⦃h = CharZero.NeZero-two⦄),
-      Real.sinh-arsinh)
-
-  pub cosh-half-dist : (z w : ℍ)
-      → Real.cosh (dist z w / # 2) ≡ dist z.coe' (⟦ conj ℂ ⟧ w.coe') / (# 2 * √ (im z * im w))
-  unfolding DFunLike.coe im
-  cosh-half-dist z w =
-      (sq-eq-sq₀ (le_of_lt (Real.cosh-pos _))
-          (Positivity.div_nonneg_of_nonneg_of_pos (dist_nonneg {α = ℂ}) (mul-pos h2 hs))).0
-        (Real.cosh-sq' _
-          ∙ ap (λ t. 𝟙 + t ^ₙ 2) (sinh-half-dist z w)
-          ∙ alg _ _ _ _ (Real.sq-sqrt (le_of_lt hP)) hs (
-              r _ _ (N z.coe' + N w.coe') z.coe'.re z.coe'.im w.coe'.re w.coe'.im
-                (ap (λ t. t ^ₙ 2) (Complex.dist-eq _ _)
-                  ∙ Complex.sq-norm _
-                  ∙ Complex.norm_sq-sub _ _
-                  ∙ ap (λ t. N z.coe' + N w.coe' - # 2 * t) (Complex.mul-re _ _))
-                (ap (λ t. t ^ₙ 2) (Complex.dist-eq _ _)
-                  ∙ Complex.sq-norm _
-                  ∙ Complex.norm_sq-sub _ _
-                  ∙ ap₂ (λ x y. N z.coe' + x - # 2 * y) (Complex.norm_sq-conj _)
-                      (ap (λ u. (z.coe' * u).re) (Complex.conj-conj _))
-                  ∙ ap (λ t. N z.coe' + N w.coe' - # 2 * t) (Complex.mul-re _ _))))
+  pub σ-conj : (g : Gl (Fin 2) ℝ) (z : ℂ) → ⟦ σ g ⟧ (⟦ conj ℂ ⟧ z) ≡ ⟦ conj ℂ ⟧ (⟦ σ g ⟧ z)
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ
+  σ-conj g z =
+      by_em (El (𝟘 <ᵖ (Gl.det· g).val))
+        (λ p. subst Q (sym (ite-eq_left {h = Real.decidable_lt 𝟘 (Gl.det· g).val} p)) refl)
+        λ n.
+          subst Q {x = σ-cast Complex.conj_cae}
+            (sym (ite-eq_right n {t = ContinuousAlgEquiv.refl ℝ ℂ})) refl
     where
-      N : ℂ → ℝ
-      N u = ⟦ Complex.norm_sq ⟧ u
+      Q : (ℂ ≃A⟨ ℝ ⟩ ℂ) → Type 0
+      Q s = ⟦ s ⟧ (⟦ conj ℂ ⟧ z) ≡ ⟦ conj ℂ ⟧ (⟦ s ⟧ z)
 
-      h2 : 𝟘 {α = ℝ} < # 2
-      h2 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
+  pub σ-of_real : (g : Gl (Fin 2) ℝ) (y : ℝ) → ⟦ σ g ⟧ (↑ℂ y) ≡ ↑ℂ y
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ
+  σ-of_real g y =
+      by_em (El (𝟘 <ᵖ (Gl.det· g).val))
+        (λ p.
+          ap (λ s. ⟦ s ⟧ (↑ℂ y))
+            (ite-eq_left {h = Real.decidable_lt 𝟘 (Gl.det· g).val} p {e = σ-cast Complex.conj_cae}))
+        λ n.
+          ap (λ s. ⟦ s ⟧ (↑ℂ y)) {y = σ-cast Complex.conj_cae}
+            (ite-eq_right n {t = ContinuousAlgEquiv.refl ℝ ℂ})
+          ∙ Complex.conj-of_real y
 
-      hP : 𝟘 < im z * im w
-      hP = mul-pos (im-pos z) (im-pos w)
+  mod _ (g h : Gl (Fin 2) ℝ) (z : ℂ) where
+    pub σ-num : ⟦ σ g ⟧ (num h z) ≡ num h (⟦ σ g ⟧ z)
+    unfolding num
+    σ-num =
+        map-add (σ g) _ _
+        ∙ ap₂ ◌+◌ (map-mul (σ g) _ _ ∙ ap₂ ◌*◌ (σ-of_real g _) refl) (σ-of_real g _)
 
-      hs : 𝟘 < √ (im z * im w)
-      hs = Real.sqrt-pos_of_pos hP
+    pub σ-denom : ⟦ σ g ⟧ (denom h z) ≡ denom h (⟦ σ g ⟧ z)
+    unfolding denom
+    σ-denom =
+        map-add (σ g) _ _
+        ∙ ap₂ ◌+◌ (map-mul (σ g) _ _ ∙ ap (◌* ⟦ σ g ⟧ z) (σ-of_real g _)) (σ-of_real g _)
 
-      alg : (a b s P : ℝ)
-          → s ^ₙ 2 ≡ P
-          → 𝟘 < s
-          → a ^ₙ 2 + # 4 * P ≡ b ^ₙ 2
-          → 𝟙 + (a / (# 2 * s)) ^ₙ 2 ≡ (b / (# 2 * s)) ^ₙ 2
-      alg a b s P hs' hn hab' =
-          let e : (# 2 * s) ^ₙ 2 + a ^ₙ 2 ≡ a ^ₙ 2 + # 4 * s ^ₙ 2 = by_ring (reify terms) tt in
-          ap (𝟙 +◌) (div-pow _ _ _)
-          ∙ one-add-div (ne_of_gt (pow-pos (mul-pos h2 hn) 2))
-          ∙ ap (λ t. t / (# 2 * s) ^ₙ 2) (e ∙ ap (λ p. a ^ₙ 2 + # 4 * p) hs' ∙ hab')
-          ∙ sym (div-pow _ _ _)
-
-      r : (x y p r1 i1 r2 i2 : ℝ)
-          → x ≡ p - # 2 * (r1 * r2 - i1 * (- i2))
-          → y ≡ p - # 2 * (r1 * r2 - i1 * i2)
-          → x + # 4 * (i1 * i2) ≡ y
-      r x y p r1 i1 r2 i2 hx hy = rw (hx, hy) (by_ring (reify terms) tt)
-
-  pub tanh-half-dist :
-      (z w : ℍ) → Real.tanh (dist z w / # 2) ≡ dist z.coe' w.coe' / dist z.coe' (⟦ conj ℂ ⟧ w.coe')
-  tanh-half-dist z w = rw (Real.tanh-eq-sinh-div-cosh, sinh-half-dist, cosh-half-dist,
-      div-div-div_comm {α = ℝ},
-      div_self (ne_of_gt (
-          mul-pos (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄)
-            (Real.sqrt-pos_of_pos (mul-pos (im-pos z) (im-pos w))))),
-      div-one {G = ℝ})
-
-  pub exp-half-dist : (z w : ℍ)
-      → Real.exp (dist z w / # 2)
-        ≡ (dist z.coe' w.coe' + dist z.coe' (⟦ conj ℂ ⟧ w.coe')) / (# 2 * √ (im z * im w))
-  exp-half-dist z w = rw (← Real.sinh-add-cosh, sinh-half-dist, cosh-half-dist, add-div {K = ℝ})
-
-  pub cosh-dist :
-      (z w : ℍ) → Real.cosh (dist z w) ≡ 𝟙 + dist z.coe' w.coe' ^ₙ 2 / (# 2 * im z * im w)
-  unfolding dist
-  cosh-dist z w =
-      rw (Real.cosh-two-mul, Real.cosh-sq', Real.sinh-arsinh, div-pow {α = ℝ} _, mul-pow {M = ℝ} _,
-          Real.sq-sqrt (le_of_lt (mul-pos (im-pos z) (im-pos w))))
-        (by_field {K = ℝ} (reify terms) tt)
-
-  pub sinh-half-dist-add-dist : (a b c : ℍ)
-      → Real.sinh ((dist a b + dist b c) / # 2)
-        ≡ (dist a.coe' b.coe' * dist c.coe' (⟦ conj ℂ ⟧ b.coe')
-            + dist b.coe' c.coe' * dist a.coe' (⟦ conj ℂ ⟧ b.coe'))
-          / (# 2 * √ (im a * im c) * dist b.coe' (⟦ conj ℂ ⟧ b.coe'))
-  sinh-half-dist-add-dist a b c =
-      rw (add-div (dist a b) (dist b c) (# 2), Real.sinh-add, sinh-half-dist a b,
-          sinh-half-dist b c, cosh-half-dist a b, cosh-half-dist b c, E,
-          Complex.dist_self_conj b.coe', coe-im b, abs_of_pos (im-pos b),
-          Real.sqrt-mul (le_of_lt (im-pos a)) (im b), Real.sqrt-mul (le_of_lt (im-pos b)) (im c),
-          Real.sqrt-mul (le_of_lt (im-pos a)) (im c))
-        (alg2 _ _ _ _ _ _ _ _ (n a) (n b) (n c) (Real.mul_self_sqrt (le_of_lt (im-pos b))))
+  pub σ-neg : (g : Gl (Fin 2) ℝ) → σ (- g) ≡ σ g
+  unfolding σ
+  σ-neg g = ite_congr (ap (𝟘 <ᵖ◌) e) (λ _. refl) λ _. refl
     where
-      E : dist b.coe' (⟦ conj ℂ ⟧ c.coe') ≡ dist c.coe' (⟦ conj ℂ ⟧ b.coe')
-      E = Root.dist_comm {α = ℂ} _ _ ∙ Complex.dist-conj_comm c.coe' b.coe'
+      c : Path ℝ ((- 𝟙) ^ Fintype.card (Fin 2)) 𝟙
+      c = ap (λ m. (- 𝟙) ^ m) (Fintype.card-Fin 2) ∙ Even.neg-pow {α = ℝ} Even.two 𝟙 ∙ one-pow 2
 
-      n : (x : ℍ) → √ (im x) ≢ 𝟘
-      n x = ne_of_gt (Real.sqrt-pos_of_pos (im-pos x))
+      e : Path ℝ (Gl.det· (- g)).val (Gl.det· g).val
+      e =
+          Gl.val-det_apply {R = ℝ} (- g)
+          ∙ Matrix.det-neg {R = ℝ} g.val
+          ∙ ap (λ k. k * Matrix.det g.val) c
+          ∙ one-mul (Matrix.det g.val)
+          ∙ sym (Gl.val-det_apply {R = ℝ} g)
 
-      alg2 : (x y p q sa sb sc B : ℝ)
-          → sa ≢ 𝟘
-          → sb ≢ 𝟘
-          → sc ≢ 𝟘
-          → sb * sb ≡ B
-          → x / (# 2 * (sa * sb)) * (y / (# 2 * (sb * sc)))
-              + p / (# 2 * (sa * sb)) * (q / (# 2 * (sb * sc)))
-            ≡ (x * y + q * p) / (# 2 * (sa * sc) * (# 2 * B))
-      alg2 x y p q sa sb sc B h1 h2 h3 hb =
-          rw (← hb) (field_simp (in_field ℝ ⨾ h1 ⨾ h2 ⨾ h3) (reify terms) found tt)
+  pub σ-sq : (g : Gl (Fin 2) ℝ) (z : ℂ) → ⟦ σ g ⟧ (⟦ σ g ⟧ z) ≡ z
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ
+  σ-sq g z =
+      by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val))
+        (λ p. rw (ite-eq_left p {α = ℂ ≃A⟨ ℝ ⟩ ℂ}))
+        λ n. rw (ite-eq_right n {α = ℂ ≃A⟨ ℝ ⟩ ℂ},
+          RingHomCompTriple.comp_apply
+            ⦃rhctσ₁₂ = RingHomInvPair.triples₂ {σ₁₂ = conj ℂ} {σ₂₁ = conj ℂ}⦄ {x = z})
 
-  pub dist_comm : (z w : ℍ) → dist z w ≡ dist w z
-  dist_comm z w = rw (dist-eq z w, dist-eq w z, Root.dist_comm z.coe', mul_comm (im z))
+  pub σ-im-ne-zero : {g : Gl (Fin 2) ℝ} {z : ℂ} → (⟦ σ g ⟧ z).im ≢ 𝟘 ↔ z.im ≢ 𝟘
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ
+  σ-im-ne-zero {g} {z} =
+      let d = (Gl.det· g).val in
+      let c = ◌<ᵖ◌ mathlib.Basic.Real.Basic.𝟘ℝ d in
+      by_em (El c)
+        (λ p.
+          subst (λ e. (⟦ e ⟧ z).im ≢ 𝟘 ↔ z.im ≢ 𝟘)
+            (sym (
+              ite-eq_left
+                {h = record {
+                  decide = (Classical.prop_decidable c).decide;
+                  reflects_decide' =
+                      (Real.decidable_lt mathlib.Basic.Real.Basic.𝟘ℝ d).reflects_decide';
+                }}
+                p {e = σ-cast Complex.conj_cae}))
+            Iff.rfl)
+        λ n.
+          subst (λ e. (⟦ e ⟧ z).im ≢ 𝟘 ↔ z.im ≢ 𝟘)
+            {x = record {
+              to_alg_equiv = record {
+                to_equiv =
+                    (λ x. record {
+                      re = (Complex.conj_cae.to_equiv.0 x).re;
+                      im = (Complex.conj_cae.to_equiv.0 x).im;
+                    },
+                      Complex.conj_cae.to_equiv.1);
+                map_mul'' = Complex.conj_cae.map_mul'';
+                map_add'' = Complex.conj_cae.map_add'';
+                commutes'' = Complex.conj_cae.commutes'';
+              };
+              continuous_to_fun' = Complex.conj_cae.continuous_to_fun';
+              continuous_inv_fun' = Complex.conj_cae.continuous_inv_fun';
+            }}
+            (sym (ite-eq_right n {t = ContinuousAlgEquiv.refl ℝ ℂ})) (Iff.not neg-eq-zero)
 
-  pub metric_space_aux-dist_comm : (z w : ℍ) → Dist-dist z w ≐ Dist-dist w z
-  unfolding dist
-  metric_space_aux-dist_comm = recode dist_comm
+  pub σ-mul : (g g' : Gl (Fin 2) ℝ) (z : ℂ) → ⟦ σ (g * g') ⟧ z ≡ ⟦ σ g ⟧ (⟦ σ g' ⟧ z)
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ Units-computes
+  σ-mul g g' z =
+      let D : Gl (Fin 2) ℝ → ℝ = λ x. (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ x).val in
+      let L : (x : Gl (Fin 2) ℝ) → 𝟘 < D x → σ x ≡ ContinuousAlgEquiv.refl ℝ ℂ =
+        λ x p. ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. p)) in
+      let R : (x : Gl (Fin 2) ℝ) → ¬ (𝟘 < D x) → σ x ≡ σ-cast Complex.conj_cae = λ x n.
+        ite-eq_right_of_eq-false {dc = infer_instance} _ _
+          (propext (λ y. absurd (n y), λ e. absurd (out_false e))) in
+      let F : ℂ ≃A⟨ ℝ ⟩ ℂ → ℂ = λ s. ⟦ s ⟧ z in
+      let G : ℂ ≃A⟨ ℝ ⟩ ℂ → ℂ ≃A⟨ ℝ ⟩ ℂ → ℂ = λ s t. ⟦ s ⟧ (⟦ t ⟧ z) in
+      let e : D (g * g') ≡ D g * D g' =
+        ap {A = ℝ ˣ} (λ u. u.val) (map-mul {F = Gl (Fin 2) ℝ →* ℝ ˣ} Gl.det g g') in
+      let c0 : 𝟘 < D g * D g' → 𝟘 < D (g * g') = λ x. rw e x in
+      let n0 : D g * D g' < 𝟘 → ¬ (𝟘 < D (g * g')) = λ x y. lt_asymm x (rw e at y) in
+      let w : ⟦ σ-cast Complex.conj_cae ⟧ (⟦ σ-cast Complex.conj_cae ⟧ z) ≡ z =
+        ap (λ t. record { re = z.re; im = t }) (neg-neg z.im) in
+      or_elim (lt-or-gt_of_ne (Units.ne-zero (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g)))
+        (λ h.
+          or_elim (lt-or-gt_of_ne (Units.ne-zero (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g')))
+            (λ h'.
+              let pp : 𝟘 < D g * D g' = nlinarith (over_field ℝ ⨾ h ✕ h') (reify terms) found tt in
+              ap F (L (g * g') (c0 pp))
+              ∙ sym w
+              ∙ sym (ap₂ G (R g (lt_asymm h)) (R g' (lt_asymm h'))))
+            λ h'.
+              ap F (R (g * g') (n0 (mul-neg_of_neg_of_pos h h')))
+              ∙ sym (ap₂ G (R g (lt_asymm h)) (L g' h')))
+        λ h.
+          or_elim (lt-or-gt_of_ne (Units.ne-zero (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g')))
+            (λ h'.
+              ap F (R (g * g') (n0 (mul-neg_of_pos_of_neg h h')))
+              ∙ sym (ap₂ G (L g h) (R g' (lt_asymm h'))))
+            λ h'. ap F (L (g * g') (c0 (mul-pos h h'))) ∙ sym (ap₂ G (L g h) (L g' h'))
 
-  pub dist-le_iff_le-sinh : {z w : ℍ} {r : ℝ}
-      → dist z w ≤ r ↔ dist z.coe' w.coe' / (# 2 * √ (im z * im w)) ≤ Real.sinh (r / # 2)
-  dist-le_iff_le-sinh {z} {w} =
-      Iff.trans (Iff.symm (div-le-div_iff_of_pos_right (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄)))
-        (Iff.trans (Iff.symm Real.sinh-le-sinh) (rw (sinh-half-dist z w) Iff.rfl))
+  pub σ-mul_comm : (g h : Gl (Fin 2) ℝ) (z : ℂ) → ⟦ σ g ⟧ (⟦ σ h ⟧ z) ≡ ⟦ σ h ⟧ (⟦ σ g ⟧ z)
+  unfolding Complex.conj_cae ContinuousAlgEquiv.refl σ
+  σ-mul_comm g h z =
+      let L : (x : Gl (Fin 2) ℝ)
+          → El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ x).val)
+          → σ x ≡ ContinuousAlgEquiv.refl ℝ ℂ =
+        λ x p. ite-eq_left p {e = σ-cast Complex.conj_cae} in
+      let R : (x : Gl (Fin 2) ℝ)
+          → ¬ El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ x).val)
+          → σ x ≡ σ-cast Complex.conj_cae =
+        λ x p. ite-eq_right p {t = ContinuousAlgEquiv.refl ℝ ℂ} in
+      let G : ℂ ≃A⟨ ℝ ⟩ ℂ → ℂ ≃A⟨ ℝ ⟩ ℂ → ℂ = λ s t. ⟦ s ⟧ (⟦ t ⟧ z) in
+      by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val))
+        (λ a.
+          by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ h).val))
+            (λ b. ap₂ G (L g a) (L h b) ∙ sym (ap₂ G (L h b) (L g a)))
+            λ b. ap₂ G (L g a) (R h b) ∙ sym (ap₂ G (R h b) (L g a)))
+        λ a.
+          by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ h).val))
+            (λ b. ap₂ G (R g a) (L h b) ∙ sym (ap₂ G (L h b) (R g a)))
+            λ b. ap₂ G (R g a) (R h b) ∙ sym (ap₂ G (R h b) (R g a))
 
-  pub dist-eq_iff_eq-sinh : {z w : ℍ} {r : ℝ}
-      → dist z w ≡ r ↔ dist z.coe' w.coe' / (# 2 * √ (im z * im w)) ≡ Real.sinh (r / # 2)
-  dist-eq_iff_eq-sinh {z} {w} =
-      Iff.trans
-        (Iff.symm (div_left_inj'
-            (two-ne-zero' ℝ ⦃onα = of_nat_at_least_two⦄ ⦃h = CharZero.NeZero-two⦄)))
-        (Iff.trans (Iff.symm Real.sinh_inj) (rw (sinh-half-dist z w) Iff.rfl))
+  mod _ (g : Gl (Fin 2) ℝ) (z : ℂ) where
+    pub norm-σ : ‖ ⟦ σ g ⟧ z ‖ ≡ ‖ z ‖
+    unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl σ
+    norm-σ =
+        let L : El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val)
+            → σ g ≡ ContinuousAlgEquiv.refl ℝ ℂ =
+          λ p. ite-eq_left p {e = σ-cast Complex.conj_cae} in
+        let R : ¬ El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val) → σ g ≡ σ-cast Complex.conj_cae =
+          λ p. ite-eq_right p {t = ContinuousAlgEquiv.refl ℝ ℂ} in
+        let F : ℂ ≃A⟨ ℝ ⟩ ℂ → ℝ = λ s. ‖ ⟦ s ⟧ z ‖ in
+        by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val)) (λ h. ap F (L h))
+          λ n. ap F (R n) ∙ RcLike.norm-conj z
 
-  pub dist-eq_iff_eq-sq-sinh : {z w : ℍ} {r : ℝ} (hr : 𝟘 ≤ r)
-      → dist z w ≡ r ↔ dist z.coe' w.coe' ^ₙ 2 / (# 4 * im z * im w) ≡ Real.sinh (r / # 2) ^ₙ 2
-  dist-eq_iff_eq-sq-sinh {z} {w} hr = Iff.trans dist-eq_iff_eq-sinh (
-      Iff.trans
-        (Iff.symm (
-          sq-eq-sq₀
-            (Positivity.div_nonneg_of_nonneg_of_pos (dist_nonneg {α = ℂ})
-              (mul-pos two (Real.sqrt-pos_of_pos p)))
-            (Positivity.sinh_nonneg_of_nonneg (Positivity.div_nonneg_of_nonneg_of_pos hr two))))
-        (rw (div-pow {α = ℝ} _, mul-pow {M = ℝ} _, Real.sq-sqrt (le_of_lt p), mul_assoc {G = ℝ} _)
-          (iff_by (simp (by_ring {R = ℝ} {s = # 2 ^ₙ 2} {t = # 4} (reify terms) tt)))))
-    where
-      two : 𝟘 < ℝ# 2
-      two = by_numbers (over_field ℝ) (reify terms) tt
+    -- Fractional linear transformation, also known as the Moebius transformation
+    unfoldable pub smul_aux' : ℂ
+    smul_aux' = ⟦ σ g ⟧ (num g z / denom g z)
 
-      p : 𝟘 < im z * im w
-      p = mul-pos (im-pos z) (im-pos w)
+    pub smul_aux'-im : smul_aux'.im ≡ ∣ (Gl.det· g).val ∣ * z.im / ⟦ Complex.norm_sq ⟧ (denom g z)
+    unfolding AlgEquiv.refl Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl DFunLike.coe
+        Equiv.refl MulEquiv.refl RingEquiv.refl smul_aux' σ
+    smul_aux'-im =
+        let F : ℂ ≃A⟨ ℝ ⟩ ℂ → ℝ = λ s. (⟦ s ⟧ (num g z / denom g z)).im in
+        let N : ℝ = ⟦ Complex.norm_sq ⟧ (denom g z) in
+        by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val))
+          (λ h.
+            ap F (
+              ite-eq_left
+                {h = record {
+                  decide = (Classical.prop_decidable (◌<ᵖ◌ 𝟘ℝ (Gl.det· g).val)).decide;
+                  reflects_decide' = (Real.decidable_lt 𝟘ℝ (Gl.det· g).val).reflects_decide';
+                }}
+                h)
+            ∙ moebius-im g z
+            ∙ ap (λ (a : ℝ). a * z.im / N) (sym (abs_of_pos h)))
+          λ n.
+            ap F
+              {y = record {
+                to_alg_equiv = record {
+                  to_equiv =
+                      (λ x. record {
+                        re = (Complex.conj_cae.to_equiv.0 x).re;
+                        im = (Complex.conj_cae.to_equiv.0 x).im;
+                      },
+                        Complex.conj_cae.to_equiv.1);
+                  map_mul'' = Complex.conj_cae.map_mul'';
+                  map_add'' = Complex.conj_cae.map_add'';
+                  commutes'' = Complex.conj_cae.commutes'';
+                };
+                continuous_to_fun' = Complex.conj_cae.continuous_to_fun';
+                continuous_inv_fun' = Complex.conj_cae.continuous_inv_fun';
+              }}
+              (ite-eq_right n {t = ContinuousAlgEquiv.refl ℝ ℂ})
+            ∙ ap (λ (a : ℝ). - a) (moebius-im g z)
+            ∙ sym (neg-div N ((Gl.det· g).val * z.im))
+            ∙ sym (ap (λ (a : ℝ). a / N) (neg-mul {α = ℝ} (Gl.det· g).val z.im))
+            ∙ ap (λ (a : ℝ). a * z.im / N) (sym (abs_of_nonpos (le_of_not-gt n)))
 
-  pub dist_triangle : (a b c : ℍ) → dist a c ≤ dist a b + dist b c
-  dist_triangle a b c = dist-le_iff_le-sinh.1 (
-      rw (sinh-half-dist-add-dist a b c, div-mul-eq-div-div {α = ℝ} (_ + _) _ _)
-        ((le-div_iff₀ hD).1 (
-          g _ _ _ _ (
-            div-le-div_of_nonneg_right
-              (mul-dist-le-mul-dist-add-mul-dist {V = ℂ} a.coe' b.coe' c.coe' (⟦ conj ℂ ⟧ b.coe'))
-              (le_of_lt hS)))))
-    where
-      g : (x y S D : ℝ) → x * D / S ≤ y → x / S * D ≤ y
-      g x y S D p = rw (div-mul-eq-mul-div x S D) p
-
-      h2 : 𝟘 {α = ℝ} < # 2
-      h2 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
-
-      hS : 𝟘 < # 2 * √ (im a * im c)
-      hS = mul-pos h2 (Real.sqrt-pos_of_pos (mul-pos (im-pos a) (im-pos c)))
-
-      hD : 𝟘 < dist b.coe' (⟦ conj ℂ ⟧ b.coe')
-      hD = dist-pos.1 λ e. im-ne-zero b (sym (coe-im b) ∙ Complex.conj-eq_iff_im.0 (sym e))
-
-  pub dist-le-dist-coe-div-sqrt : (z w : ℍ) → dist z w ≤ dist z.coe' w.coe' / √ (im z * im w)
-  dist-le-dist-coe-div-sqrt z w = dist-le_iff_le-sinh.1 (
-      rw (← div-mul-eq-div-div-swap {α = ℝ} _) (
-        Real.self_le-sinh_iff.1 (
-          Positivity.div_nonneg_of_nonneg_of_pos (dist_nonneg {x = z.coe'} {y = w.coe'}) (
-            mul-pos {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt)
-              (Real.sqrt-pos_of_pos (mul-pos (im-pos z) (im-pos w)))))))
-
-  pub metric_space_aux-dist-triangle : (a b c : ℍ) → Dist-dist a c ≤ Dist-dist a b + Dist-dist b c
-  unfolding dist
-  metric_space_aux-dist-triangle = dist_triangle
-
-  -- An auxiliary `MetricSpace` structure on the upper half-plane. We replace it later.
-  abbrev pub metric_space_aux : MetricSpace ℍ
-  metric_space_aux =
-      MetricSpace.of_defaults
-        (λ z. rw (dist_self z.coe', zero-div {G₀ = ℝ} _, Real.arsinh-zero, mul-zero (ℝ# 2)) in_refl)
-        metric_space_aux-dist_comm metric_space_aux-dist-triangle
-        λ z w h. coe 0 1 (i. El (false-or (z ≡ᵖ w) i)) (
-          coe 0 1
-            (i.
-              El
-                let h₂ =
-                    OfNat.of_nat-ne-zeroᵖ ⦃cR = Real.coded⦄
-                      ⦃mR = (Ring.to_add_group_with_one ⦃i = Real.ring⦄).to_add_monoid_with_one⦄
-                      ⦃czR = FloorSemiring.char_zero ⦃cα = Real.coded⦄ ⦃sα = Real.ring.to_semiring⦄
-                        ⦃oα = Real.partial_order⦄
-                        ⦃sα' = FloorRing.to_floor_semiring ⦃cα = Real.coded⦄ ⦃rα = Real.ring⦄
-                          ⦃oα = Real.linear_order⦄ ⦃rα' = Real.floor_ring⦄⦄⦄
-                      2 ⦃altn = Nat.at_least_two_hadd (ℕ# 1) ⦃nzn = Nat.ne_zero_succ {n = ℕ# 0}⦄⦄ in
-                  h₂ i
-                  ∨ᵖ (coe 1 0
-                        (j.
-                          Real.arsinh-eq-zero_iff-prop_ext_eq-zero
-                            {x = dist
-                                ⦃i = (NormedCommRing.to_seminormed_comm_ring
-                                  ⦃β = NormedField.to_normed_comm_ring ⦃cα = Complex.coded⦄
-                                    ⦃fα = Complex.normed_field⦄⦄).to_dist⦄
-                                z.coe' w.coe'
-                              /⟬ Real.div_inv_monoid.to_div ⟭
-                                (ℝ# 2 *⟨ Real.has_mul ⟩ √ (im z *⟨ Real.has_mul ⟩ im w))}
-                            j
-                          ≡ z ≡ᵖ w)
-                        (coe 1 0
-                          (j.
-                            div-eq-zero_iffᵖ ⦃cG₀ = Real.coded⦄
-                              ⦃gG₀ = DivisionSemiring.to_group_with_zero
-                                ⦃i = Semifield.to_division_semiring
-                                  ⦃i = Field.to_semifield ⦃fK = Real.field⦄⦄⦄⦄
-                              {a = dist
-                                ⦃i = (NormedCommRing.to_seminormed_comm_ring
-                                  ⦃β = NormedField.to_normed_comm_ring ⦃cα = Complex.coded⦄
-                                    ⦃fα = Complex.normed_field⦄⦄).to_dist⦄
-                                z.coe' w.coe'}
-                              {b = ℝ# 2 *⟨ Real.has_mul ⟩ √ (im z *⟨ Real.has_mul ⟩ im w)} j
-                            ≡ z ≡ᵖ w)
-                          (coe 0 1
-                            (j.
-                              dist
-                                    ⦃i = (NormedCommRing.to_seminormed_comm_ring
-                                      ⦃β = NormedField.to_normed_comm_ring ⦃cα = Complex.coded⦄
-                                        ⦃fα = Complex.normed_field⦄⦄).to_dist⦄
-                                    z.coe' w.coe'
-                                  ≡ᵖ 𝟘ℝ
-                                ∨ᵖ ℝ# 2 *⟨ Real.has_mul ⟩ √ (im z *⟨ Real.has_mul ⟩ im w) ≡ᵖ 𝟘ℝ
-                              ≡ or-false (z ≡ᵖ w) j)
-                            λ i.
-                              (coe 0 1
-                                  (k.
-                                    dist ⦃i = Complex.normed_field.to_dist⦄ z.coe' w.coe' ≡ᵖ 𝟘ℝ
-                                    ≡ coe_injᵖ {a = z} {b = w} k)
-                                  (dist-eq-zeroᵖ ⦃cγ = Complex.coded⦄
-                                    ⦃metγ = Complex.normed_field.to_metric_space⦄ {x = z.coe'}
-                                    {y = w.coe'}))
-                                i
-                              ∨ᵖ (coe 1 0
-                                    (k.
-                                      mul-eq-zeroᵖ ⦃cM₀ = Real.coded⦄
-                                        ⦃mzM₀ = mul_zero_class_of_semiring ⦃sα = Real.semiring⦄⦄
-                                        ⦃nzdM₀ = NormMulClass.to_no_zero_divisors ⦃cα = Real.coded⦄
-                                          ⦃rα = Real.normed_comm_ring.to_normed_ring⦄
-                                          ⦃nmα = NormedDivisionRing.to_norm_mul_class
-                                            ⦃rα = NormedField.to_normed_division_ring
-                                              ⦃fα = Real.normed_field⦄⦄⦄⦄
-                                        {a = ℝ# 2} {b = √ (im z *⟨ Real.has_mul ⟩ im w)} k
-                                      ≡ ⊥ᵖ)
-                                    (coe 0 1
-                                      (k.
-                                        ℝ# 2 ≡ᵖ 𝟘ℝ ∨ᵖ √ (im z *⟨ Real.has_mul ⟩ im w) ≡ᵖ 𝟘ℝ
-                                        ≡ or_self ⊥ᵖ k)
-                                      λ i.
-                                        h₂ i
-                                        ∨ᵖ (coe 0 1
-                                              (l.
-                                                √ (im z *⟨ Real.has_mul ⟩ im w) ≡ᵖ 𝟘ℝ
-                                                ≡ eq-false
-                                                    (not-le_of_gt ⦃cα = Real.coded⦄
-                                                      ⦃oα = Real.preorder⦄
-                                                      (mul-pos ⦃cα = Real.coded⦄
-                                                        ⦃mzα = mul_zero_class_of_semiring
-                                                          ⦃sα = Real.semiring⦄⦄
-                                                        ⦃oα = Real.preorder⦄
-                                                        ⦃pmsmα = IsStrictOrderedRing-to_pos_mul_strict_mono
-                                                          ⦃sR = Real.semiring⦄
-                                                          ⦃oR = Real.partial_order⦄
-                                                          ⦃i = Real.is_strict_ordered_ring⦄⦄
-                                                        (im-pos z) (im-pos w)))
-                                                    l)
-                                              (Real.sqrt-eq-zero'ᵖ))
-                                            i))
-                                  i)))
-                      i)
-            (coe 0 1
-              (i. El (
-                mul-eq-zeroᵖ ⦃cM₀ = Real.coded⦄
-                  ⦃mzM₀ = mul_zero_class_of_semiring ⦃sα = Real.semiring⦄⦄
-                  ⦃nzdM₀ = NormMulClass.to_no_zero_divisors ⦃cα = Real.coded⦄
-                    ⦃rα = Real.normed_comm_ring.to_normed_ring⦄
-                    ⦃nmα = NormedDivisionRing.to_norm_mul_class
-                      ⦃rα = NormedField.to_normed_division_ring ⦃fα = Real.normed_field⦄⦄⦄⦄
-                  {a = ℝ# 2}
-                  {b = Real.arsinh (
-                    dist
-                      ⦃i = (NormedCommRing.to_seminormed_comm_ring
-                        ⦃β = NormedField.to_normed_comm_ring ⦃cα = Complex.coded⦄
-                          ⦃fα = Complex.normed_field⦄⦄).to_dist⦄
-                      z.coe' w.coe'
-                    /⟬ Real.div_inv_monoid.to_div ⟭
-                      (ℝ# 2 *⟨ Real.has_mul ⟩ √ (im z *⟨ Real.has_mul ⟩ im w)))}
-                  i))
-              (in_eq h)))
-
-  pub cosh-dist' : (z w : ℍ)
-      → Real.cosh (dist z w) ≡ ((re z - re w) ^ₙ 2 + im z ^ₙ 2 + im w ^ₙ 2) / (# 2 * im z * im w)
-  unfolding Complex.norm_sq Complex.sub DFunLike.coe im re
-  cosh-dist' z w =
-      cosh-dist z w
-      ∙ ap (𝟙ℝ +◌) (ap_left ◌/◌ (ap_left {B = ℕ} ◌^◌ (Complex.dist-eq _ _) ∙ Complex.sq-norm _))
-      ∙ field_simp (in_field ℝ ⨾ ne_of_gt (im-pos w) ⨾ ne_of_gt (im-pos z)) (reify terms) found tt
-
-  -- Euclidean center of the circle with center `z` and radius `r` in the hyperbolic metric.
-  unfoldable pub center : (z : ℍ) (r : ℝ) → ℍ
-  center z r = record {
-    coe' = record { re = re z; im = im z * Real.cosh r };
-    coe_im_pos' = mul-pos (im-pos z) (Real.cosh-pos r);
+  -- Fractional linear transformation, also known as the Moebius transformation
+  unfoldable pub smul_aux : (g : Gl (Fin 2) ℝ) (z : ℍ) → ℍ
+  smul_aux g z = record {
+    coe' = smul_aux' g z.coe';
+    coe_im_pos' =
+        unfold im in
+        rw smul_aux'-im (
+          div-pos (mul-pos (abs-pos.1 (Units.ne-zero (Gl.det· g))) (im-pos z))
+            (norm_sq-denom-pos g (im-ne-zero z)));
   }
 
-  pub center-re : (z : ℍ) (r : ℝ) → re (center z r) ≡ re z
-  unfolding center re
-  center-re z r = refl
+  mod _ (g h : Gl (Fin 2) ℝ) (z : ℍ) where
+    pub denom-cocycle' :
+        denom (g * h) z.coe' ≡ ⟦ σ h ⟧ (denom g (smul_aux h z).coe') * denom h z.coe'
+    unfolding denom smul_aux smul_aux' im
+    denom-cocycle' =
+        simp (map-add {M = ℂ} {N = ℂ} {F = ℂ ≃A⟨ ℝ ⟩ ℂ} _,
+            map-mul {M = ℂ} {N = ℂ} {F = ℂ ≃A⟨ ℝ ⟩ ℂ} _, σ-of_real, σ-sq)
+          (denom-cocycle g h {z = z.coe'} (im-ne-zero z))
 
-  pub center-im : (z : ℍ) (r : ℝ) → im (center z r) ≡ im z * Real.cosh r
-  unfolding center im
-  center-im z r = refl
+    pub mul-smul' : smul_aux (g * h) z ≡ smul_aux g (smul_aux h z)
+    unfolding Matrix denom num smul_aux smul_aux' im Units-computes
+    mul-smul' = ext (
+        ap (λ x. ⟦ σ (g * h) ⟧ x)
+          ((div-eq-div_iff (denom-ne-zero_of_im (g * h) hz)
+              (denom-ne-zero_of_im g (hu' z.coe' hz))).1
+            (E z.coe' hz))
+        ∙ σ-mul g h _
+        ∙ ap (λ x. ⟦ σ g ⟧ x)
+            (map-div₀ (σ h) _ _ ∙ ap₂ (λ p q. p / q) (σ-num h g _) (σ-denom h g _)))
+      where
+        hz : z.coe'.im ≢ 𝟘
+        hz = im-ne-zero z
 
-  pub center-zero : (z : ℍ) → center z 𝟘 ≡ z
-  center-zero z = ext_re-im (center-re z 𝟘) (rw (center-im, Real.cosh-zero, mul-one))
+        mul_e : (i k : Fin 2)
+            → (g * h).val i k ≡ g.val i (#' 0) * h.val (#' 0) k + g.val i (#' 1) * h.val (#' 1) k
+        mul_e i k =
+            Matrix.mul_apply {M = g.val} {N = h.val}
+            ∙ Fin.sum-univ-succ _
+            ∙ ap (◌+◌ (g.val i (#' 0) * h.val (#' 0) k))
+                (rw Finset.univ-Unique (Finset.sum-singleton _ _))
 
-  pub dist-coe-center-sq : (z w : ℍ) (r : ℝ)
-      → dist z.coe' (center w r).coe' ^ₙ 2
-        ≡ # 2 * im z * im w * (Real.cosh (dist z w) - Real.cosh r) + (im w * Real.sinh r) ^ₙ 2
-  unfolding Complex.norm_sq Complex.sub DFunLike.coe center im re
-  dist-coe-center-sq z w r =
-      rw (Complex.dist-eq, Complex.sq-norm, n2, cosh-dist' z w) (alg4 _ _ _ _ _ _ H hS)
+        ng : (i : Fin 2) (u : ℂ)
+            → ↑ℂ ((g * h).val i (#' 0)) * u + ↑ℂ ((g * h).val i (#' 1))
+              ≡ ↑ℂ (g.val i (#' 0)) * (↑ℂ (h.val (#' 0) (#' 0)) * u + ↑ℂ (h.val (#' 0) (#' 1)))
+                + ↑ℂ (g.val i (#' 1)) * (↑ℂ (h.val (#' 1) (#' 0)) * u + ↑ℂ (h.val (#' 1) (#' 1)))
+        ng i u = simp (mul_e, Complex.of_real-add, Complex.of_real-mul) (by_ring (reify terms) tt)
+
+        alg : (a b c d N D : ℂ)
+            → D ≢ 𝟘
+            → (a * N + b * D) * (c * (N / D) + d) ≡ (a * (N / D) + b) * (c * N + d * D)
+        alg a b c d N D hD = rw (mul-div c N D, div-add' (c * N) d D hD, mul-div a N D,
+            div-add' (a * N) b D hD, mul-div (a * N + b * D) (c * N + d * D) D,
+            div-mul-eq-mul-div (a * N + b * D) D (c * N + d * D))
+
+        hu' : (u : ℂ) → u.im ≢ 𝟘 → (num h u / denom h u).im ≢ 𝟘
+        hu' u hu =
+            rw (moebius-im h u) (
+              div-ne-zero (mul-ne-zero (Units.ne-zero (Gl.det· h)) hu) (norm_sq-denom-ne-zero h hu))
+
+        E : (u : ℂ)
+            → u.im ≢ 𝟘
+            → num (g * h) u * denom g (num h u / denom h u)
+              ≡ num g (num h u / denom h u) * denom (g * h) u
+        E u hu =
+            ap
+              (◌* (
+                Complex.add
+                  (◌*◌ ⦃i = MulOne-to_mul {M = ℂ}⦄ (↑ℂ g.val (#' 1) (#' 0))
+                    (◌/◌ (num h u) (denom h u)))
+                  (↑ℂ g.val (#' 1) (#' 1))))
+              (ng (#' 0) u)
+            ∙ alg (↑ℂ (g.val (#' 0) (#' 0))) (↑ℂ (g.val (#' 0) (#' 1))) (↑ℂ (g.val (#' 1) (#' 0)))
+                (↑ℂ (g.val (#' 1) (#' 1))) (num h u) _ (denom-ne-zero_of_im h hu)
+            ∙ ap
+                (Complex.add
+                  (◌*◌ ⦃i = MulOne-to_mul {M = ℂ}⦄ (↑ℂ g.val (#' 0) (#' 0))
+                    (◌/◌ (num h u) (denom h u)))
+                  (↑ℂ g.val (#' 0) (#' 1)) *◌)
+                (sym (ng (#' 1) u))
+
+  pub gl_action-one-smul : (z : ℍ) → smul_aux 𝟙 z ≐ z
+  unfolding ContinuousAlgEquiv.refl DFunLike.coe denom num smul_aux smul_aux' σ
+  gl_action-one-smul z = in_eq (
+      ext
+        let pc : El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ 𝟙).val) =
+            subst (λ x. El (◌<ᵖ◌ 𝟘 x.val))
+              (sym (map-one {M = Gl (Fin 2) ℝ} {N = ℝ ˣ} (Gl.det {n = Fin 2} {R = ℝ})))
+              (zero-lt-one ⦃h = NeZero.one⦄) in
+          let hs : σ 𝟙 ≡ ContinuousAlgEquiv.refl ℝ ℂ =
+            ite-eq_left_of_eq-true _ (σ-cast Complex.conj_cae)
+              (Eq.prop_intro (λ _. in_true) λ _. pc) in
+          let n10 : ¬ Path (Fin 2) (#' 1) (#' 0) = λ e. Nat.succ-ne-zero 0 (ap Fin.val e) in
+          let n01 : ¬ Path (Fin 2) (#' 0) (#' 1) = λ e. n10 (sym e) in
+          ap (λ e. ⟦ e ⟧ (num 𝟙 z.coe' / denom 𝟙 z.coe')) hs
+          ∙ simp Units.val-one (
+              simp (Matrix.one_apply_eq {α = ℝ} (#' 0),
+                  Matrix.one_apply_eq {n = Fin 2} {α = ℝ} (#' 1), Matrix.one_apply_ne {α = ℝ} n01,
+                  Matrix.one_apply_ne {α = ℝ} n10)
+                (simp (Complex.of_real-one, Complex.of_real-zero, zero-mul {M₀ = ℂ},
+                    one-mul {M = ℂ}, add-zero {M = ℂ}, zero-add {M = ℂ}, div-one {G = ℂ})
+                  refl)))
+
+  -- Action of `Gl (Fin 2) ℝ` on the upper half-plane, with GL(2, ℝ)⁺ acting by Moebius
+  -- transformations in the usual way, extended to all of `Gl (Fin 2) ℝ` using complex conjugation.
+  instance abbrev pub gl_action : MulAction (Gl (Fin 2) ℝ) ℍ
+  gl_action = record {
+    to_semigroup_action = record {
+      to_smul = record { smul = smul_aux };
+      mul_smul' = unfold law in recode mul-smul';
+    };
+    one_smul' = gl_action-one-smul;
+  }
+
+  pub coe-smul : (g : Gl (Fin 2) ℝ) (z : ℍ) → (g • z).coe' ≡ ⟦ σ g ⟧ (num g z.coe' / denom g z.coe')
+  unfolding smul_aux smul_aux'
+  coe-smul g z = refl
+
+  pub coe-smul_of_det-pos : {g : Gl (Fin 2) ℝ} (hg : 𝟘 < (Gl.det· g).val) (z : ℍ)
+      → (g • z).coe' ≡ num g z.coe' / denom g z.coe'
+  unfolding smul_aux smul_aux' σ
+  coe-smul_of_det-pos hg z = rw (ite-eq_left hg {α = ℂ ≃A⟨ ℝ ⟩ ℂ}, ContinuousAlgEquiv.refl_apply)
+
+  pub denom-cocycle-σ : (g h : Gl (Fin 2) ℝ) (z : ℍ)
+      → denom (g * h) z.coe' ≡ ⟦ σ h ⟧ (denom g (h • z).coe') * denom h z.coe'
+  denom-cocycle-σ g h z = denom-cocycle' _ _ _
+
+  pub gl_pos-smul_def : {g : Gl (Fin 2) ℝ} (hg : 𝟘 < (Gl.det· g).val) (z : ℍ)
+      → g • z
+        ≡ UpperHalfPlane-mk
+            (num g z.coe' / denom g z.coe')
+            unfold im in rw (← coe-smul_of_det-pos hg) (im-pos (g • z))
+  gl_pos-smul_def hg z = ext (coe-smul_of_det-pos hg z)
+
+  mod _ (g : Gl (Fin 2) ℝ) (z : ℍ) where
+    pub re-smul : re (g • z) ≡ (num g z.coe' / denom g z.coe').re
+    unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl smul_aux smul_aux' σ re
+    re-smul =
+        let L : El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val)
+            → σ g ≡ ContinuousAlgEquiv.refl ℝ ℂ =
+          λ p. ite-eq_left p {e = σ-cast Complex.conj_cae} in
+        let R : ¬ El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val) → σ g ≡ σ-cast Complex.conj_cae =
+          λ p. ite-eq_right p {t = ContinuousAlgEquiv.refl ℝ ℂ} in
+        let F : ℂ ≃A⟨ ℝ ⟩ ℂ → ℝ = λ s. (⟦ s ⟧ (num g z.coe' / denom g z.coe')).re in
+        by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val)) (λ p. ap F (L p)) λ n. ap F (R n)
+
+    pub im-smul : im (g • z) ≡ ∣ (num g z.coe' / denom g z.coe').im ∣
+    unfolding AlgEquiv.refl Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.refl DFunLike.coe
+        Equiv.refl MulEquiv.refl RingEquiv.refl smul_aux smul_aux' σ im
+    im-smul =
+        let q0 : 𝟘 < im (g • z) = im-pos (g • z) in
+        let F : ℂ ≃A⟨ ℝ ⟩ ℂ → ℝ = λ s. (⟦ s ⟧ (num g z.coe' / denom g z.coe')).im in
+        by_em (El (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ g).val))
+          (λ p.
+            let e : im (g • z) ≡ (num g z.coe' / denom g z.coe').im = ap F (
+              ite-eq_left
+                {h = record {
+                  decide = (Classical.prop_decidable (◌<ᵖ◌ 𝟘ℝ (Gl.det· g).val)).decide;
+                  reflects_decide' = (Real.decidable_lt 𝟘ℝ (Gl.det· g).val).reflects_decide';
+                }}
+                p) in
+            e ∙ sym (abs_of_pos (subst (λ (t : ℝ). 𝟘 < t) e q0)))
+          λ n.
+            let e : im (g • z) ≡ - (num g z.coe' / denom g z.coe').im =
+              ap F
+                {y = record {
+                  to_alg_equiv = record {
+                    to_equiv =
+                        (λ x. record {
+                          re = (Complex.conj_cae.to_equiv.0 x).re;
+                          im = (Complex.conj_cae.to_equiv.0 x).im;
+                        },
+                          Complex.conj_cae.to_equiv.1);
+                    map_mul'' = Complex.conj_cae.map_mul'';
+                    map_add'' = Complex.conj_cae.map_add'';
+                    commutes'' = Complex.conj_cae.commutes'';
+                  };
+                  continuous_to_fun' = Complex.conj_cae.continuous_to_fun';
+                  continuous_inv_fun' = Complex.conj_cae.continuous_inv_fun';
+                }}
+                (ite-eq_right n {t = ContinuousAlgEquiv.refl ℝ ℂ}) in
+            e ∙ sym (abs_of_nonpos (le_of_lt (Left.neg-pos_iff.0 (subst (λ (t : ℝ). 𝟘 < t) e q0))))
+
+    pub im-smul-eq-div-norm_sq :
+        im (g • z) ≡ ∣ (Gl.det· g).val ∣ * im z / ⟦ Complex.norm_sq ⟧ (denom g z.coe')
+    unfolding smul_aux im
+    im-smul-eq-div-norm_sq = smul_aux'-im g z.coe'
+
+    pub c-mul-im-sq-le-norm_sq-denom :
+        (⇓ g.val (#' 1) (#' 0) * im z) ^ₙ 2 ≤ ⟦ Complex.norm_sq ⟧ (denom g z.coe')
+    unfolding Complex.add Complex.norm_sq DFunLike.coe denom im re
+    c-mul-im-sq-le-norm_sq-denom =
+        let c : ℝ = g.val (#' 1) (#' 0) in
+        let d : ℝ = g.val (#' 1) (#' 1) in
+        _
+        ≤≡⟨ linarith (over_field ℝ ⨾ sq_nonneg (c * re z + d)) (reify terms) found tt ⟩
+          (c * im z) ^ₙ 2 + (c * re z + d) ^ₙ 2
+        ≡⟨ simp (Complex.mul-re, zero-mul {M₀ = ℝ} _, sub-zero {G = ℝ} _, Complex.mul-im,
+              add-zero {M = ℝ} _)
+            (by_ring (reify terms) tt) ⟩
+          ⟦ Complex.norm_sq ⟧ (denom g z.coe') ∎
+
+    pub neg-smul : - g • z ≡ g • z
+    unfolding smul_aux smul_aux'
+    neg-smul = ext (simp (σ-neg, num-neg, denom-neg, neg-div-neg-eq {R = ℂ} _))
+
+  pub num-one : (z : ℍ) → num 𝟙 z.coe' ≡ z.coe'
+  unfolding num
+  num-one z =
+      rw (Matrix.diagonal_apply_eq, Matrix.diagonal_apply_ne _ λ e. zero-ne-one (ap Fin.val e),
+          add-zero, one-mul)
+        refl
+
+  pub denom-one : (z : ℍ) → denom 𝟙 z.coe' ≡ 𝟙
+  unfolding denom
+  denom-one z = rw (Matrix.one_apply_ne (simp (↔-false one-ne-zero, logic) tt),
+      Matrix.one_apply_eq _, zero-mul _, zero-add _)
+
+  mod _ (u : ℝ ˣ) (z : ℍ) where
+    pub num-scalar : num (⟦ Gl.scalar (Fin 2) {R = ℝ} ⟧ u) z.coe' ≡ ↑ℂ u.val * z.coe'
+    unfolding DFunLike.coe Function.const Gl.scalar Matrix.diagonal_ring_hom Matrix.scalar
+        MonoidHom.mk' Pi.const_ring_hom Units.map num
+    num-scalar =
+        rw (Matrix.diagonal_apply_eq, Matrix.diagonal_apply_ne _ λ e. zero-ne-one (ap Fin.val e),
+            Complex.of_real-zero, add-zero)
+          refl
+
+    pub denom-scalar : denom (⟦ Gl.scalar (Fin 2) {R = ℝ} ⟧ u) z.coe' ≡ ↑ℂ u.val
+    unfolding DFunLike.coe Function.const Gl.scalar Matrix.diagonal_ring_hom Matrix.scalar
+        MonoidHom.mk' Pi.const_ring_hom Units.map denom
+    denom-scalar =
+        rw (Matrix.diagonal_apply_eq, Matrix.diagonal_apply_ne _ λ e. one-ne-zero (ap Fin.val e),
+            Complex.of_real-zero, zero-mul, zero-add)
+          refl
+
+    pub gl_scalar-smul : ⟦ Gl.scalar (Fin 2) {R = ℝ} ⟧ u • z ≡ z
+    unfolding Units-computes
+    gl_scalar-smul = ext (
+        rw (coe-smul_of_det-pos hg z, num-scalar, denom-scalar)
+          (mul-div_cancel_left₀ _ λ e. Units.ne-zero u (Complex.of_real-eq-zero.0 e)))
+      where
+        hg : 𝟘 < (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ (⟦ Gl.scalar (Fin 2) {R = ℝ} ⟧ u)).val
+        hg =
+            rw (Gl.det-scalar {n = Fin 2} {R = ℝ} u, Fintype.card-Fin)
+              (sq-pos_iff.1 (Units.ne-zero u))
+
+  instance pub is_pretransitive_general_linear_group_fin :
+      MulAction.IsPretransitive (Gl (Fin 2) ℝ) ℍ
+  unfolding Complex.add Complex.mul Complex.mul_aux DFunLike.coe Equiv.refl Fin.cases Fin.cons
+      Fin.induction Fin.induction-go Matrix.of Matrix.vec_cons denom num im re
+  is_pretransitive_general_linear_group_fin = MulAction.IsPretransitive.intro λ z w.
+      let g : Gl (Fin 2) ℝ =
+        Gl.mk_of_det_ne_zero
+          (Matrix.of·
+            ((im w ::ᵥ (im z * re w - im w * re z) ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ im z ::ᵥ []ᵥ) ::ᵥ []ᵥ))
+          (rw (Matrix.det-Fin-two_of, mul-zero _, sub-zero _)
+            λ e. or_elim (mul-eq-zero.0 e) (im-ne-zero w) (im-ne-zero z)) in
+      ∣ (g,
+        ext (
+          rw
+            (coe-smul_of_det-pos
+              (rw (Gl.val-det_apply, Gl.val-mk_of_det_ne_zero, Matrix.det-Fin-two_of, mul-zero _,
+                  sub-zero _)
+                ((mul-pos_iff_of_pos_left (im-pos w)).1 (im-pos z)))
+              z)
+            (key z.coe' w.coe' g (Gl.val-mk_of_det_ne_zero _ _) (im-ne-zero z)))) ∣₁
     where
-      h2 : 𝟘 {α = ℝ} < # 2
-      h2 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
+      hD : (c : ℂ) → ↑ℂ 𝟘 * c + ↑ℂ c.im ≡ ↑ℂ c.im
+      hD c =
+          Complex.ext_iff.1
+            (let e : 𝟘 * c.re - 𝟘 * c.im + c.im ≡ c.im = by_ring (reify terms) tt in e,
+              by_ring (reify terms) tt)
 
-      H : # 2 * im z * im w ≢ 𝟘
-      H = ne_of_gt (mul-pos (mul-pos h2 (im-pos z)) (im-pos w))
+      nr : (c d : ℂ) → (↑ℂ d.im * c + ↑ℂ (c.im * d.re - d.im * c.re)).re ≡ c.im * d.re
+      nr c d =
+          let t : d.im * c.re - 𝟘 * c.im + (c.im * d.re - d.im * c.re) ≡ c.im * d.re =
+            by_ring (reify terms) tt in
+          t
 
-      hS : Real.sinh r ^ₙ 2 ≡ Real.cosh r ^ₙ 2 - 𝟙
-      hS = rw (Real.cosh-sq r) (by_ring (reify terms) tt)
+      ni : (c d : ℂ) → (↑ℂ d.im * c + ↑ℂ (c.im * d.re - d.im * c.re)).im ≡ c.im * d.im
+      ni c d = let t : d.im * c.im + 𝟘 * c.re + 𝟘 ≡ c.im * d.im = by_ring (reify terms) tt in t
 
-      n2 :
-          ⟦ Complex.norm_sq ⟧ (z.coe' - (center w r).coe')
-          ≡ (re z - re w) * (re z - re w)
-            + (im z - im w * Real.cosh r) * (im z - im w * Real.cosh r)
-      n2 = refl
+      key :
+          (c d : ℂ) (g : Gl (Fin 2) ℝ)
+          (hg : g.val ≡ Matrix.of·
+              ((d.im ::ᵥ (c.im * d.re - d.im * c.re) ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ c.im ::ᵥ []ᵥ) ::ᵥ []ᵥ))
+          (hz : c.im ≢ 𝟘)
+          → num g c / denom g c ≡ d
+      key c d g hg hz =
+          rw (hg, hD c)
+            (Complex.ext_iff.1 (rw (Complex.div-of_real-re, nr c d, mul-div_cancel_left₀ d.re hz),
+              rw (Complex.div-of_real-im, ni c d, mul-div_cancel_left₀ d.im hz)))
 
-      alg4 : (x y u v C S : ℝ)
-          → # 2 * u * v ≢ 𝟘
-          → S ^ₙ 2 ≡ C ^ₙ 2 - 𝟙
-          → (x - y) * (x - y) + (u - v * C) * (u - v * C)
-            ≡ # 2 * u * v * (((x - y) ^ₙ 2 + u ^ₙ 2 + v ^ₙ 2) / (# 2 * u * v) - C) + (v * S) ^ₙ 2
-      alg4 x y u v C S hn hs =
-          rw (mul-pow v S 2, hs, mul-sub (# 2 * u * v) _ C, mul-div_cancel₀ _ hn)
+  instance abbrev pub mul_action : MulAction (Matrix.ProjGenLinGroup (Fin 2) ℝ) ℍ
+  mul_action = Matrix.ProjGenLinGroup.mul_action_of_gl (recode gl_scalar-smul)
+
+  pub pgl_mk-smul :
+      (g : Gl (Fin 2) ℝ) (z : ℍ) → ⟦ Matrix.ProjGenLinGroup.mk {n = Fin 2} {R = ℝ} ⟧ g • z ≡ g • z
+  pgl_mk-smul g z = Matrix.ProjGenLinGroup.mk-smul (recode gl_scalar-smul) g z
+
+  instance pub is_pretransitive_proj_gen_lin_group_fin :
+      MulAction.IsPretransitive (Matrix.ProjGenLinGroup (Fin 2) ℝ) ℍ
+  is_pretransitive_proj_gen_lin_group_fin =
+      MulAction.IsPretransitive.of_smul-eq (DFunLike.coe Matrix.ProjGenLinGroup.mk) pgl_mk-smul
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℝ⦄ where
+    instance abbrev pub sl_action : MulAction (Sl (Fin 2) R) ℍ
+    sl_action = MulAction.comp_hom {M = Gl (Fin 2) ℝ} ℍ (Sl.map_gl ℝ)
+
+    pub coe-SpecialLinearGroup_apply : (g : Sl (Fin 2) R) (z : ℍ)
+        → (g • z).coe'
+          ≡ (↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 0) (#' 0))) * z.coe'
+              + ↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 0) (#' 1))))
+            / (↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 1) (#' 0))) * z.coe'
+                + ↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 1) (#' 1))))
+    unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix Sl.map Sl.map_gl
+        Sl.to_gl denom num
+    coe-SpecialLinearGroup_apply g z =
+        rw (coe-smul_of_det-pos (simp Sl.det-map_gl (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) z)
+
+    pub SpecialLinearGroup-apply : (g : Sl (Fin 2) R) (z : ℍ)
+        → g • z
+          ≡ UpperHalfPlane-mk
+              ((↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 0) (#' 0))) * z.coe'
+                  + ↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 0) (#' 1))))
+                / (↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 1) (#' 0))) * z.coe'
+                    + ↑ℂ (⟦ algebra_map R ℝ ⟧ (⇓ (⇓ g).0 (#' 1) (#' 1)))))
+              unfold Matrix Matrix.SpecialLinearGroup im in
+                rw (← coe-SpecialLinearGroup_apply g z) (im-pos (g • z))
+    SpecialLinearGroup-apply g z = ext (coe-SpecialLinearGroup_apply g z)
+
+  pub modular_S-smul :
+      (z : ℍ) → ModularGroup.S • z ≡ UpperHalfPlane-mk ((- z.coe') ⁻¹) (im-inv-neg-coe-pos z)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+      Matrix.vec_cons ModularGroup.S
+  modular_S-smul z = ext_iff.1 (
+      rw (coe-SpecialLinearGroup_apply {R = ℤ} ModularGroup.S z) (
+        simp (Int.cast-neg {R = ℝ}, Int.cast-zero {R = ℝ}, Int.cast-one {R = ℝ},
+            Complex.of_real-neg, zero-mul {M₀ = ℂ}, zero-add {M = ℂ}, add-zero {M = ℂ},
+            one-mul {M = ℂ}, neg-div {R = ℂ}, one-div {G = ℂ}, inv-neg {R = ℂ})
+          refl))
+
+  pub modular_T-zpow-smul : (z : ℍ) (n : ℤ) → ModularGroup.T ^ n • z ≡ ℤ↑ {R = ℝ} n +ᵥ z
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+      Matrix.vec_cons
+  modular_T-zpow-smul z n = ext_iff.1 (
+      rw (coe-vadd (ℤ↑ n) z, add_comm {G = ℂ} (↑ℂ ℤ↑ n) z.coe',
+          coe-SpecialLinearGroup_apply {R = ℤ}, ModularGroup.coe-T-zpow)
+        (simp (Int.cast-zero {R = ℝ}, Int.cast-one {R = ℝ}, zero-mul {M₀ = ℂ}, one-mul {M = ℂ},
+            zero-add {M = ℂ}, div-one {G = ℂ})
+          refl))
+
+  pub modular_T-smul : (z : ℍ) → ModularGroup.T • z ≡ 𝟙ℝ +ᵥ z
+  modular_T-smul z =
+      ap (λ g. g • z) (sym (zpow-one ModularGroup.T))
+      ∙ modular_T-zpow-smul z (# 1)
+      ∙ ap (λ r. r +ᵥ z) (Int.cast-one {R = ℝ})
+
+  pub exists_Sl2-smul-eq_of_apply_zero-one-eq-zero :
+      (g : Sl (Fin 2) ℝ) (hc : ⇓ (⇓ g).0 (#' 1) (#' 0) ≡ 𝟘)
+      → ∃₂
+          λ (u : Subtype λ (x : ℝ). 𝟘 <ᵖ x) (v : ℝ). (g •◌) ≡ (λ (x : ℍ). v +ᵥ x) ∘ λ (x : ℍ). u • x
+  exists_Sl2-smul-eq_of_apply_zero-one-eq-zero g hc =
+      obtain (Sl.Fin-two_exists_eq-mk_of_apply_zero-one-eq-zero g hc) λ p q. obtain q λ b r.
+        obtain r λ ha e.
+          let hp : 𝟘 < p * p =
+            (mul_self_pos
+                ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+                  ⦃lcaN = AddLeftCancelMonoid.to_is_left_cancel_add⦄⦄).1
+              (dec ha) in
+          ∣ ((p * p, hp),
+            ∣ (b * p,
+              fun_ext λ x. ext (
+                rw (e, coe-SpecialLinearGroup_apply, coe-vadd, coe-pos-Real-smul)
+                  unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go
+                      Matrix.SpecialLinearGroup Matrix.of Matrix.vec_cons in
+                    key p b x.coe')) ∣₁) ∣₁
+    where
+      key : (p b : ℝ) (z : ℂ)
+          → (↑ℂ p * z + ↑ℂ b) / (↑ℂ 𝟘 * z + ↑ℂ (p ⁻¹))
+            ≡ ↑ℂ (b * p) + ◌•◌ ⦃i = mathlib.Algebra.Algebra.Defs.Algebra-to_smul⦄ (p * p) z
+      key p b z =
+          rw (Complex.Real-smul', Complex.of_real-zero, zero-mul z, zero-add (↑ℂ (p ⁻¹)),
+              Complex.of_real-inv p, div-inv-eq-mul, Complex.of_real-mul b p,
+              Complex.of_real-mul p p)
             (by_ring (reify terms) tt)
 
-  pub dist-coe-center : (z w : ℍ) (r : ℝ)
-      → dist z.coe' (center w r).coe'
-        ≡ √ (# 2 * im z * im w * (Real.cosh (dist z w) - Real.cosh r) + (im w * Real.sinh r) ^ₙ 2)
-  dist-coe-center z w r = rw (← Real.sqrt-sq dist_nonneg, dist-coe-center-sq)
-
-  pub cmp-dist-eq-cmp-dist-coe-center : (z w : ℍ) (r : ℝ)
-      → cmp (dist z w) r ≡ cmp (dist z.coe' (center w r).coe') (im w * Real.sinh r)
-  unfolding Set Set.Ici ◌∈ᵖ◌
-  cmp-dist-eq-cmp-dist-coe-center z w r =
-      let instance i = metric_space_aux in
-      or_elim (lt-or-ge r 𝟘)
-        (λ hr₀. dec (
-          Trans.simple {r = ◌≐◌} {a = cmp (dist z w) r} {b = Ordering.gt}
-            (in_eq (Lt.lt-cmp-eq-gt (lt_of_lt_of_le hr₀ (dist_nonneg {x = z}))))
-            (in_eq (sym (Lt.lt-cmp-eq-gt (
-                lt_of_lt_of_le (mul-neg_of_pos_of_neg (im-pos w) (Real.sinh-neg_iff.1 hr₀))
-                  (dist_nonneg {x = z.coe'})))))))
-        λ hr₀.
-          let hr₀' : 𝟘 ≤ im w * Real.sinh r =
-            mul_nonneg (le_of_lt (im-pos w)) (Positivity.sinh_nonneg_of_nonneg hr₀) in
-          let hzw₀ : 𝟘 < # 2 * im z * im w =
-            mul-pos (mul-pos {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt) (im-pos z))
-              (im-pos w) in
-          simp (← StrictMonoOn.cmp-map-eq Real.cosh-StrictMonoOn (dist_nonneg {x = z}) hr₀,
-              ← StrictMonoOn.cmp-map-eq (pow_left_StrictMonoOn₀ {M₀ = ℝ} (two-ne-zero {α = ℕ}))
-                (dist_nonneg) hr₀',
-              dist-coe-center-sq)
-            (rw (← cmp-mul-pos_left hzw₀ (Real.cosh (dist z w)) (Real.cosh r),
-              ← cmp-sub-zero (# 2 * im z * im w * Real.cosh (dist z w))
-                (# 2 * im z * im w * Real.cosh r),
-              ← mul-sub {α = ℝ} _,
-              ← cmp-add_right (# 2 * im z * im w * (Real.cosh (dist z w) - Real.cosh r)) 𝟘
-                ((im w * Real.sinh r) ^ₙ 2),
-              zero-add {M = ℝ} _))
-
-  pub dist-eq_iff_dist-coe-center-eq :
-      {z w : ℍ} {r : ℝ} → dist z w ≡ r ↔ dist z.coe' (center w r).coe' ≡ im w * Real.sinh r
-  dist-eq_iff_dist-coe-center-eq {z} {w} {r} =
-      eq_iff_eq_of_cmp-eq-cmp (cmp-dist-eq-cmp-dist-coe-center z w r)
-
-  pub dist_self_center : (z : ℍ) (r : ℝ) → dist z.coe' (center z r).coe' ≡ im z * (Real.cosh r - 𝟙)
-  unfolding center im re
-  dist_self_center z r =
-      Complex.dist_of_re-eq (sym (center-re z r))
-      ∙ Root.dist_comm z.coe'.im (center z r).coe'.im
-      ∙ Real.dist-eq _ _
-      ∙ abs_of_nonneg (sub_nonneg.1
-          (le-mul_of_one-le_right (le_of_lt (im-pos z)) (Real.one-le-cosh r)))
-      ∙ sym (mul-sub (im z) (Real.cosh r) 𝟙 ∙ ap (λ x. im z * Real.cosh r - x) (mul-one (im z)))
-
-  pub dist-center-dist :
-      (z w : ℍ) → dist z.coe' (center w (dist z w)).coe' ≡ im w * Real.sinh (dist z w)
-  dist-center-dist z w = dist-eq_iff_dist-coe-center-eq.0 refl
-
-  pub dist-lt_iff_dist-coe-center-lt :
-      {z w : ℍ} {r : ℝ} → dist z w < r ↔ dist z.coe' (center w r).coe' < im w * Real.sinh r
-  dist-lt_iff_dist-coe-center-lt {z} {w} {r} =
-      lt_iff_lt_of_cmp-eq-cmp (cmp-dist-eq-cmp-dist-coe-center z w r)
-
-  pub lt-dist_iff_lt-dist-coe-center :
-      {z w : ℍ} {r : ℝ} → r < dist z w ↔ im w * Real.sinh r < dist z.coe' (center w r).coe'
-  lt-dist_iff_lt-dist-coe-center {z} {w} {r} =
-      lt_iff_lt_of_cmp-eq-cmp (cmp-eq-cmp_symm.0 (cmp-dist-eq-cmp-dist-coe-center z w r))
-
-  pub dist-le_iff_dist-coe-center-le :
-      {z w : ℍ} {r : ℝ} → dist z w ≤ r ↔ dist z.coe' (center w r).coe' ≤ im w * Real.sinh r
-  dist-le_iff_dist-coe-center-le {z} {w} {r} =
-      le_iff_le_of_cmp-eq-cmp (cmp-dist-eq-cmp-dist-coe-center z w r)
-
-  pub le-dist_iff_le-dist-coe-center :
-      {z w : ℍ} {r : ℝ} → r ≤ dist z w ↔ im w * Real.sinh r ≤ dist z.coe' (center w r).coe'
-  le-dist_iff_le-dist-coe-center {z} {w} {r} =
-      le_iff_le_of_cmp-eq-cmp (cmp-eq-cmp_symm.0 (cmp-dist-eq-cmp-dist-coe-center z w r))
-
-  -- For two points on the same vertical line, the distance is equal to the distance between the
-  -- logarithms of their imaginary parts.
-  pub dist_of_re-eq :
-      {z w : ℍ} (h : re z ≡ re w) → dist z w ≡ dist (Real.log (im z)) (Real.log (im w))
-  unfolding center re
-  dist_of_re-eq {z} {w} h = dist-eq_iff_dist-coe-center-eq.1 (
-      Complex.dist_of_re-eq h
-      ∙ K _ (Real.dist-eq _ _ ∙ ap abs (sym (Real.log-div (im-ne-zero z) (im-ne-zero w)))))
+  pub exists_Sl2-smul-eq_of_apply_zero-one-ne-zero :
+      (g : Sl (Fin 2) ℝ) (hc : ⇓ (⇓ g).0 (#' 1) (#' 0) ≢ 𝟘)
+      → ∃₃ λ (u : Subtype λ (x : ℝ). 𝟘 <ᵖ x) (v w : ℝ).
+        (g •◌)
+        ≡ (λ (x : ℍ). w +ᵥ x) ∘ (λ (x : ℍ). ModularGroup.S • x) ∘ (λ (x : ℍ). v +ᵥ x) ∘ λ (x : ℍ).
+            u • x
+  exists_Sl2-smul-eq_of_apply_zero-one-ne-zero g hc =
+      let a = ⇓ (⇓ g).0 (#' 0) (#' 0) in
+      let b = ⇓ (⇓ g).0 (#' 0) (#' 1) in
+      let c = ⇓ (⇓ g).0 (#' 1) (#' 0) in
+      let d = ⇓ (⇓ g).0 (#' 1) (#' 1) in
+      let u : Subtype λ (r : ℝ). 𝟘 <ᵖ r =
+        (c * c, lt_of_le_of_ne (mul_self_nonneg c) λ e. mul-ne-zero hc hc (sym e)) in
+      ∣ (u,
+        ∣ (c * d,
+          ∣ (a / c,
+            fun_ext λ z.
+              let s = (c * d) +ᵥ (u • z) in
+              let h = denom-ne-zero (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ g) z in
+              let L : (g • z).coe' ≡ ↑ℂ (a / c) + (- (↑ℂ (c * d) + ↑ℂ (c * c) * z.coe')) ⁻¹ =
+                rw (coe-SpecialLinearGroup_apply g z) (
+                  simp (Algebra.algebra_map_self_apply a, Algebra.algebra_map_self_apply b,
+                      Algebra.algebra_map_self_apply c, Algebra.algebra_map_self_apply d)
+                    (rw (Complex.of_real-div a c, Complex.of_real-mul c d, Complex.of_real-mul c c)
+                      (key (↑ℂ a) (↑ℂ b) (↑ℂ c) (↑ℂ d) z.coe'
+                        (λ e. hc (Complex.of_real_inj.0 (e ∙ sym Complex.of_real-zero)))
+                        (unfold DFunLike.coe Matrix Sl.to_gl denom in h)
+                        (rw (← Complex.of_real-mul a d, ← Complex.of_real-mul b c,
+                            ← Complex.of_real-sub (a * d) (b * c))
+                          (ap Complex.of_real (sym (Matrix.det-Fin-two (⇓ g).0) ∙ out_eq (⇓ g).1)
+                            ∙ Complex.of_real-one))))) in
+              ext (
+                L
+                ∙ sym (
+                    coe-vadd (a / c) (ModularGroup.S • s)
+                    ∙ ap (λ y. ↑ℂ (a / c) + y)
+                        (ap (λ y. y.coe') (modular_S-smul s)
+                          ∙ ap (λ y. (- y) ⁻¹)
+                              (coe-vadd (c * d) (u • z)
+                                ∙ ap (λ y. ↑ℂ (c * d) + y)
+                                    (coe-pos-Real-smul u z ∙ Complex.Real-smul')))))) ∣₁) ∣₁) ∣₁
     where
-      hE : (p q a b : ℝ) → q * a ≡ p → p - q * ((a + b) / # 2) ≡ q * ((a - b) / # 2)
-      hE p q a b e = rw (← e) (by_field (reify terms) tt)
+      key : (a b c d z : ℂ)
+          → c ≢ 𝟘
+          → c * z + d ≢ 𝟘
+          → a * d - b * c ≡ 𝟙
+          → (a * z + b) / (c * z + d) ≡ a / c + (- (c * d + c * c * z)) ⁻¹
+      key a b c d z h k e =
+          let q : (c * d + c * c * z) * (c ⁻¹ * (c * z + d) ⁻¹)
+              ≡ c * c ⁻¹ * ((c * z + d) * (c * z + d) ⁻¹) =
+            by_ring (reify terms) tt in
+          let R : (a * z + b) * (c * z + d) ⁻¹ * (c * c ⁻¹)
+              ≡ a * c ⁻¹ * ((c * z + d) * (c * z + d) ⁻¹)
+                + - (c ⁻¹ * (c * z + d) ⁻¹) * (a * d - b * c) =
+            by_ring (reify terms) tt in
+          rw (div-eq-mul-inv (a * z + b) (c * z + d), div-eq-mul-inv a c,
+              inv-neg {a = c * d + c * c * z},
+              inv-eq_of_mul-eq-one_right
+                (simp (mul-inv_cancel₀ h, mul-inv_cancel₀ k, one-mul) at q))
+            (simp (mul-inv_cancel₀ h, mul-inv_cancel₀ k, e, mul-one {M = ℂ}) at R)
 
-      hq : 𝟘 < im z / im w
-      hq = div-pos (im-pos z) (im-pos w)
+  pub to_sl2_r-det-eq-one : (z : ℍ)
+      → Matrix.det (Matrix.of· !⟨ (!⟨ √ (im z) ， re z / √ (im z) ⟩) ， (!⟨ 𝟘 ， 𝟙 / √ (im z) ⟩) ⟩) ≐ 𝟙
+  to_sl2_r-det-eq-one z = in_eq (
+      simp (one-div {G = ℝ} _, Matrix.det-Fin-two_of,
+        mul-inv_cancel₀ (Real.sqrt-ne-zero'.1 (im-pos z)), mul-zero {M₀ = ℝ} _, sub-zero {G = ℝ} _))
 
-      K : (r : ℝ)
-          → r ≡ abs (Real.log (im z / im w))
-          → dist z.coe'.im (im w * Real.cosh r) ≡ im w * Real.sinh r
-      K r e =
-          ap (λ t. dist t (im w * Real.cosh r)) (coe-im z)
-          ∙ Real.dist-eq _ _
-          ∙ rw (e, Real.cosh-abs, ← Real.abs-sinh, Real.cosh-log hq, Real.sinh-log hq)
-              (ap abs (hE _ _ _ ((im z / im w) ⁻¹) (mul-div_cancel₀ _ (im-ne-zero w)))
-                ∙ abs-mul _ _
-                ∙ ap (λ t. t * abs ((im z / im w - (im z / im w) ⁻¹) / # 2))
-                    (abs_of_pos (im-pos w)))
-
-  -- Hyperbolic distance between two points is greater than or equal to the distance between the
-  -- logarithms of their imaginary parts.
-  pub dist-log-im-le : (z w : ℍ) → dist (Real.log (im z)) (Real.log (im w)) ≤ dist z w
-  unfolding Complex.sub im re
-  dist-log-im-le z w =
-      subst (λ t. t ≤ dist z w)
-        (dist_of_re-eq {z = record { coe' = Complex.mk 𝟘 (im z); coe_im_pos' = im-pos z }}
-          {w = record { coe' = Complex.mk 𝟘 (im w); coe_im_pos' = im-pos w }} refl)
-        (rw (dist-eq, dist-eq)
-          (mul-le-mul_of_nonneg_left
-            (Real.arsinh-le-arsinh.1 (
-              div-le-div_of_nonneg_right hle
-                (le_of_lt (mul-pos two (Real.sqrt-pos_of_pos (mul-pos (im-pos z) (im-pos w)))))))
-            (le_of_lt two)))
-    where
-      two : 𝟘 {α = ℝ} < # 2
-      two = Positivity.pos_of_IsNat {n = 2} (NormNum.IsNat.of_nat ℝ refl) refl
-
-      hle : dist (Complex.mk 𝟘 (im z)) (Complex.mk 𝟘 (im w)) ≤ dist z.coe' w.coe'
-      hle =
-          rw (Complex.dist-mk 𝟘 (im z) 𝟘 (im w), sub_self (𝟘 {α = ℝ}),
-              zero-pow {M₀ = ℝ} {n = 2} two-ne-zero, zero-add ((im z - im w) ^ₙ 2),
-              Real.sqrt-sq-eq-abs (im z - im w), dist-eq-norm z.coe' w.coe')
-            (Complex.abs-im-le-norm (z.coe' - w.coe'))
-
-  pub im-le-im-mul-exp-dist : (z w : ℍ) → im z ≤ im w * Real.exp (dist z w)
-  im-le-im-mul-exp-dist z w = (div-le_iff₀' (im-pos w)).0 (
-      rw (Real.exp-sub, Real.exp-log (im-pos z), Real.exp-log (im-pos w)) at
-        (Real.exp-le-exp.1 (le_trans (le-abs_self _) (rw Real.dist-eq at (dist-log-im-le z w)))))
-
-  pub im-div-exp-dist-le : (z w : ℍ) → im z / Real.exp (dist z w) ≤ im w
-  im-div-exp-dist-le z w = (div-le_iff₀ (Real.exp-pos _)).1 (im-le-im-mul-exp-dist z w)
-
-  -- An upper estimate on the complex distance between two points in terms of the hyperbolic
-  -- distance and the imaginary part of one of the points.
-  pub dist-coe-le : (z w : ℍ) → dist z.coe' w.coe' ≤ im w * (Real.exp (dist z w) - 𝟙)
-  dist-coe-le z w =
-      rw (← Real.sinh-add-cosh, add-sub_assoc {G = mathlib.Base.Real.Cut.Real}, mul-add {R = ℝ},
-          ← dist-center-dist, ← dist_self_center)
-        (dist_triangle_right {α = ℂ} _ _ _)
-
-  -- An upper estimate on the complex distance between two points in terms of the hyperbolic
-  -- distance and the imaginary part of one of the points.
-  pub le-dist-coe : (z w : ℍ) → im w * (𝟙 - Real.exp (- dist z w)) ≤ dist z.coe' w.coe'
-  le-dist-coe z w =
-      _
-      ≡≤⟨ rw (dist-center-dist, dist_self_center, ← Real.cosh-sub-sinh) (by_ring (reify terms) tt) ⟩
-        dist z.coe' (center w (dist z w)).coe'
-        - dist w.coe'
-            (center w (dist z w)).coe' ≤∎⟨ (sub-le_iff_le-add.1
-              (Root.dist_triangle z.coe' w.coe' (center w (dist z w)).coe')) ⟩
-
-  pub metric_space-topology-eq : topological_space ≐ metric_space_aux.to_topological_space
-  unfolding Set.Subsetᵖ ball ◌∈ᵖ◌ dist
-  metric_space-topology-eq =
-      let instance m = metric_space_aux in
+  -- Map from `ℍ` to SL(2, ℝ), giving a continuous section of the map `λ g. g • I`.
+  unfoldable pub to_sl2_r : (z : ℍ) → Sl (Fin 2) ℝ
+  unfolding Matrix.SpecialLinearGroup
+  to_sl2_r z = (Matrix.of· !⟨ (!⟨ √ (im z) ， re z / √ (im z) ⟩) ， (!⟨ 𝟘 ， 𝟙 / √ (im z) ⟩) ⟩,
       in_eq (
-        le_antisymm (Continuous.id_iff_le.0 ((Continuous.iff_Continuous-dist ⦃tβ = _⦄).1 cd)) (
-          le_of_nhds-le-nhds λ z. rw (nhds-induced (λ (w : ℍ). w.coe') z) (
-            (Filter.HasBasis.le-basis_iff Metric.nhds-basis-ball
-                (Filter.HasBasis.comap (λ (w : ℍ). w.coe') Metric.nhds-basis-ball)).1
-              λ R hR. ∣ (Real.log (R / im z + 𝟙), (Real.log-pos (h₁ z R hR),
-                unfold Set ◌≤ᵖ◌ in Set.Subset.fold (key z R hR))) ∣₁)))
-    where
-      cd : Continuous λ (x : ℍ × ℍ). metric_space_aux.dist x.0 x.1
-      cd = subst Continuous (sym (fun_ext λ x. dist-eq x.0 x.1)) (
-          Continuous.mul Continuous.const (
-            Continuous.arsinh (
-              Continuous.div
-                (Continuous.dist (Continuous.comp Continuous-coe continuous-fst)
-                  (Continuous.comp Continuous-coe continuous-snd))
-                (Continuous.mul Continuous.const (
-                  Continuous.comp Real.Continuous.sqrt (
-                    Continuous.mul (Continuous.comp Continuous-im continuous-fst)
-                      (Continuous.comp Continuous-im continuous-snd))))
-                λ x. ne_of_gt (
-                  mul-pos (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl)
-                    (Real.sqrt-pos_of_pos (mul-pos (im-pos x.0) (im-pos x.1)))))))
+        simp (one-div {G = ℝ} _, Matrix.det-Fin-two_of,
+          mul-inv_cancel₀ (Real.sqrt-ne-zero'.1 (im-pos z)), mul-zero {M₀ = ℝ} _,
+          sub-zero {G = ℝ} _)))
 
-      h₁ : (z : ℍ) (R : ℝ) → 𝟘 < R → 𝟙 < R / im z + 𝟙
-      h₁ z R hR = lt-add_of_pos_left 𝟙 (div-pos hR (im-pos z))
+  pub to_sl2_r_apply : (z : ℍ)
+      → to_sl2_r z
+        ≡ ⇑ (Matrix.of· !⟨ !⟨ √ (im z) ， re z / √ (im z) ⟩ ， !⟨ 𝟘 ， 𝟙 / √ (im z) ⟩ ⟩,
+            to_sl2_r-det-eq-one z)
+  unfolding to_sl2_r
+  to_sl2_r_apply z = refl
 
-      key : (z : ℍ) (R : ℝ)
-          → 𝟘 < R
-          → (w : ℍ) → dist w z < Real.log (R / im z + 𝟙)
-          → dist w.coe' z.coe' < R
-      key z R hR w hw = lt_of_le_of_lt (dist-coe-le w z) (
-          (lt-div_iff₀' (im-pos z)).0 (
-            sub-lt_iff_lt-add.1
-              ((Real.lt-log_iff_exp-lt (lt_trans (one-pos ⦃h = NeZero.one⦄) (h₁ z R hR))).0 hw)))
+  pub coe-to_sl2_r : (z : ℍ)
+      → (⇓ (to_sl2_r z)).0 ≡ Matrix.of· !⟨ !⟨ √ (im z) ， re z / √ (im z) ⟩ ， !⟨ 𝟘 ， 𝟙 / √ (im z) ⟩ ⟩
+  unfolding to_sl2_r
+  coe-to_sl2_r z = refl
 
-  -- The hyperbolic metric on the upper half plane.
-  instance abbrev pub metric_space : MetricSpace ℍ
-  metric_space = record {
-    to_pseudo_metric_space =
-        record ((MetricSpace.replace_topology metric_space_aux
-          metric_space-topology-eq).to_pseudo_metric_space) {
-            to_uniform_space =
-                record ((MetricSpace.replace_topology metric_space_aux
-                  metric_space-topology-eq).to_uniform_space) {
-                    to_topological_space = topological_space;
-                  };
-          };
-    eq_of_dist_eq_zero' =
-        (MetricSpace.replace_topology metric_space_aux
-          metric_space-topology-eq).eq_of_dist_eq_zero';
-  }
+  pub to_sl2_r-smul-I : (z : ℍ) → to_sl2_r z • I ≡ z
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+      Matrix.vec_cons I
+  to_sl2_r-smul-I z =
+      let hle : 𝟘 ≤ im z = le_of_lt (im-pos z) in
+      let hs : ↑ℂ (√ (im z)) ≢ 𝟘 =
+        λ e. Real.sqrt-ne-zero'.1 (im-pos z) (Complex.of_real-eq-zero.0 e) in
+      let him : ↑ℂ (im z) ≡ ↑ℂ (√ (im z)) * ↑ℂ (√ (im z)) =
+        ap Complex.of_real (sym (Real.sqrt-mul_self hle) ∙ Real.sqrt-mul hle (im z))
+        ∙ Complex.of_real-mul _ _ in
+      let h : (↑ℂ (√ (im z)) * Complex.I + ↑ℂ (re z / √ (im z)))
+            / (↑ℂ 𝟘 * Complex.I + ↑ℂ (𝟙 / √ (im z)))
+          ≡ z.coe' =
+        rw (← re-add-im z) (
+          simp (Complex.of_real-div, Complex.of_real-zero, zero-mul {M₀ = ℂ}, zero-add {M = ℂ}, him)
+            (field_simp (in_field ℂ ⨾ hs) (reify terms) found tt)) in
+      ext (rw (coe-SpecialLinearGroup_apply {R = ℝ} (to_sl2_r z) I, coe-to_sl2_r z) h)
 
-  pub im-pos_of_dist-center-le :
-      {z : ℍ} {r : ℝ} {w : ℂ} (h : dist w (center z r).coe' ≤ im z * Real.sinh r) → 𝟘 < w.im
-  unfolding Complex.sub center
-  im-pos_of_dist-center-le {z} {r} {w} h =
-      lt_of_lt_of_le (rw mul-sub at (mul-pos (im-pos z) (sub-pos.1 (Real.sinh-lt-cosh r)))) (
-        le_trans
-          (sub-le-sub_left (subst (λ (t : ℝ). t ≤ im z * Real.sinh r) (Root.dist_comm w _) h) _)
-          (sub-le_comm.0 (
-            le_trans (le-abs_self _)
-              (le_of_le_of_eq (Complex.abs-im-le-norm _) (sym (dist-eq-norm {E = ℂ} _ _))))))
+  -- SL(2, ℝ) acts transitively on the upper half-plane.
+  instance pub is_pretransitive_sl2_r : MulAction.IsPretransitive (Sl (Fin 2) ℝ) ℍ
+  is_pretransitive_sl2_r =
+      MulAction.IsPretransitive.of_orbit λ z. ∣ (to_sl2_r z, to_sl2_r-smul-I z) ∣₁
 
-  pub image-coe-closed_ball : (z : ℍ) (r : ℝ)
-      → (λ a. a.coe') '' closed_ball z r ≡ closed_ball (center z r).coe' (im z * Real.sinh r)
-  unfolding Set Set.image closed_ball ◌∈ᵖ◌
-  image-coe-closed_ball z r = Set.ext λ x.
-      (λ a.
-          obtain {P = λ w. w ∈ closed_ball z r × w.coe' ≡ x} (dec a)
-            λ (w : ℍ) (hw, e). rw (← e) (dec ((dist-le_iff_dist-coe-center-le {z = w}).0 (dec hw))),
-        λ hw.
-          obtain {P = λ w. w.coe' ≡ x}
-            (CanLift.prf {cond = λ z. 𝟘 <ᵖ z.im} x
-              (im-pos_of_dist-center-le {z = z} {r = r} {w = x} (dec hw)))
-            λ (w : ℍ) e. rw (← e) (
-              Set.mem-image_of_mem (λ (a : ℍ). a.coe') {x = w}
-                (dec (dist-le_iff_dist-coe-center-le.1 (dec (rw (← e) at hw))))))
-
-  pub image-coe-ball :
-      (z : ℍ) (r : ℝ) → (λ a. a.coe') '' ball z r ≡ ball (center z r).coe' (im z * Real.sinh r)
-  unfolding Set Set.image ball closed_ball ◌∈ᵖ◌ ◌≤ᵖ◌
-  image-coe-ball z r = Set.ext λ w.
-      (λ a. obtain {P = λ v. v ∈ ball z r × v.coe' ≡ w} (dec a) λ (v : ℍ) (hw, e).
-          subst (◌∈ ball (center z r).coe' (im z * Real.sinh r)) e
-            (dec ((dist-lt_iff_dist-coe-center-lt {z = v}).0 (dec hw))),
-        λ hw.
-          obtain {P = λ v. v.coe' ≡ w}
-            (CanLift.prf {cond = λ z. 𝟘 <ᵖ z.im} w (
-              im-pos_of_dist-center-le {z = z} {r = r} {w = w}
-                (dec (Set.Subset.unfold Metric.ball-subset-closed_ball w hw))))
-            λ (v : ℍ) e. subst (◌∈ (λ a. a.coe') '' ball z r) e (
-              Set.mem-image_of_mem (λ (a : ℍ). a.coe') {x = v}
-                (dec (dist-lt_iff_dist-coe-center-lt.1 (dec
-                    (subst⁻¹ (◌∈ ball (center z r).coe' (im z * Real.sinh r)) e hw))))))
-
-  pub image-coe-sphere :
-      (z : ℍ) (r : ℝ) → (λ a. a.coe') '' sphere z r ≡ sphere (center z r).coe' (im z * Real.sinh r)
-  unfolding Set Set.image closed_ball sphere ◌∈ᵖ◌ ◌≤ᵖ◌
-  image-coe-sphere z r = Set.ext λ w.
-      (λ a. obtain {P = λ v. v ∈ sphere z r × v.coe' ≡ w} (dec a) λ (v : ℍ) (hw, e).
-          subst (◌∈ sphere (center z r).coe' (im z * Real.sinh r)) e
-            (dec (in_eq ((dist-eq_iff_dist-coe-center-eq {z = v}).0 (dec hw)))),
-        λ hw.
-          obtain {P = λ v. v.coe' ≡ w}
-            (CanLift.prf {cond = λ z. 𝟘 <ᵖ z.im} w (
-              im-pos_of_dist-center-le {z = z} {r = r} {w = w}
-                (dec (Set.Subset.unfold Metric.sphere-subset-closed_ball w hw))))
-            λ (v : ℍ) e. subst (◌∈ (λ a. a.coe') '' sphere z r) e (
-              Set.mem-image_of_mem (λ (a : ℍ). a.coe') {x = v}
-                (dec (in_eq (dist-eq_iff_dist-coe-center-eq.1 (dec
-                    (subst⁻¹ (◌∈ sphere (center z r).coe' (im z * Real.sinh r)) e hw)))))))
-
-  instance pub proper_space : ProperSpace ℍ
-  proper_space = ProperSpace.mk λ z r.
-      (IsEmbedding.IsCompact-iff IsEmbedding-coe).1
-        (rw (image-coe-closed_ball z r) (IsCompact.closed_ball _ _))
-
-  pub Isometry-vertical_line : (a : ℝ)
-      → Isometry {β = ℍ}
-          λ (y : ℝ). record { coe' = Complex.mk a (Real.exp y); coe_im_pos' = Real.exp-pos y }
-  unfolding im re
-  Isometry-vertical_line a = Isometry.of_dist-eq λ y₁ y₂.
-      dist_of_re-eq
-        {z = record { coe' = Complex.mk a (Real.exp y₁); coe_im_pos' = Real.exp-pos y₁ }}
-        {w = record { coe' = Complex.mk a (Real.exp y₂); coe_im_pos' = Real.exp-pos y₂ }} refl
-      ∙ ap₂ dist (Real.log-exp y₁) (Real.log-exp y₂)
-
-  pub Isometry-Real-vadd : (a : ℝ) → Isometry λ (x : ℍ). a +ᵥ x
-  unfolding dist
-  Isometry-Real-vadd a = Isometry.of_dist-eq λ _ _. simp (dist-add_left {M = ℂ} _, vadd-im)
-
-  pub Isometry-pos-mul : (a : Subtype λ (x : ℝ). 𝟘 <ᵖ x) → Isometry λ (x : ℍ). a • x
-  unfolding Complex.mul DFunLike.coe dist norm
-  Isometry-pos-mul a = Isometry.of_dist-eq λ y₁ y₂. simp pos-Real-im (
-      ap (ℝ# 2 *◌) (
-        ap Real.arsinh (
-          rw (dist-smul₀ {α = ℝ} {β = ℂ} _, mul-mul-mul_comm {G = ℝ} _,
-              Real.sqrt-mul (mul_self_nonneg a.0) (im y₁ * im y₂), Real.sqrt-mul_self_eq-abs,
-              mul_left_comm {G = ℝ} _)
-            (mul-div-mul_left (dist y₁.coe' y₂.coe') (# 2 * √ (im y₁ * im y₂))
-              (mt abs-eq-zero.0 (ne_of_gt (dec a.1)))))))
-
-  -- SL(2, ℝ) acts on the upper half plane as an isometry.
-  instance pub is_isometric_smul_special_linear_group_fin : IsIsometricSMul (Sl (Fin 2) ℝ) ℍ
-  is_isometric_smul_special_linear_group_fin = IsIsometricSMul.mk λ g.
-      by_em (⇓ (⇓ g).0 (#' 1) (#' 0) ≡ 𝟘)
-        (λ hc. obtain₂ (exists_Sl2-smul-eq_of_apply_zero-one-eq-zero g hc) λ u v h.
-          subst Isometry (sym h) (Isometry.comp (Isometry-Real-vadd v) (Isometry-pos-mul u)))
-        λ hc. obtain (exists_Sl2-smul-eq_of_apply_zero-one-ne-zero g hc) λ u h1. obtain h1 λ v h2.
-          obtain h2 λ w h. subst Isometry (sym h) (
-            Isometry.comp (Isometry-Real-vadd w)
-              (Isometry.comp h₀ (Isometry.comp (Isometry-Real-vadd v) (Isometry-pos-mul u))))
-    where
-      negim : (w : ℂ) → (- w).im ≡ - w.im
-      negim w = unfold Complex.neg in refl
-
-      im_s : (y : ℍ) → im (ModularGroup.S • y) ≡ im y / ⟦ Complex.norm_sq ⟧ y.coe'
-      im_s y =
-          ap im (modular_S-smul y)
-          ∙ mk-im _ _
-          ∙ ap (λ t. t.im) (inv-neg {a = y.coe'})
-          ∙ negim _
-          ∙ ap (λ t. - t) (Complex.inv-im y.coe' ∙ neg-div _ _)
-          ∙ neg-neg _
-          ∙ ap (λ t. t / ⟦ Complex.norm_sq ⟧ y.coe') (coe-im y)
-
-      k : (d s N : ℝ) → N ≢ 𝟘 → d / N / (# 2 * (s / N)) ≡ d / (# 2 * s)
-      k d s N hN =
-          ap (λ t. d / N / t) (mul-div (# 2) s N)
-          ∙ div-div-div_comm d N _ N
-          ∙ ap (λ t. d / (# 2 * s) / t) (div_self hN)
-          ∙ div-one _
-
-      h₀ : Isometry λ (z : ℍ). ModularGroup.S • z
-      h₀ = Isometry.of_dist-eq λ y₁ y₂.
-          dist-eq _ _
-          ∙ ap (λ t. # 2 * Real.arsinh t)
-              (ap₂ (λ p q. p / (# 2 * q))
-                  (ap₂ dist (ap (λ t. t.coe') (modular_S-smul y₁) ∙ inv-neg {a = y₁.coe'})
-                      (ap (λ t. t.coe') (modular_S-smul y₂) ∙ inv-neg {a = y₂.coe'})
-                    ∙ dist-neg-neg {G = ℂ} _ _
-                    ∙ dist-inv-inv₀ (ne-zero y₁) (ne-zero y₂))
-                  (ap₂ (λ p q. √ (p * q)) (im_s y₁) (im_s y₂)
-                    ∙ ap (λ t. √ t) (div-mul-div_comm _ _ _ _)
-                    ∙ Real.sqrt-div (le_of_lt (mul-pos (im-pos y₁) (im-pos y₂))) _
-                    ∙ ap (λ t. √ (im y₁ * im y₂) / t)
-                        (ap (λ t. √ t) (sym (Complex.norm_sq-mul y₁.coe' y₂.coe'))
-                          ∙ sym (Complex.norm_def _)
-                          ∙ Complex.norm-mul y₁.coe' y₂.coe'))
-                ∙ k _ _ _ λ e.
-                  or_elim (mul-eq-zero.0 e) (λ a. ne-zero y₁ (norm-eq-zero.0 a))
-                    λ b. ne-zero y₂ (norm-eq-zero.0 b))
-          ∙ sym (dist-eq y₁ y₂)
+  -- GL(2, ℝ) acts transitively on the upper half-plane.
+  instance pub is_pretransitive_gl2_r : MulAction.IsPretransitive (Gl (Fin 2) ℝ) ℍ
+  is_pretransitive_gl2_r =
+      MulAction.IsPretransitive.of_smul-eq (λ g. ⟦ Sl.map_gl {n = Fin 2} {R = ℝ} ℝ ⟧ g)
+        λ g z. sym (MulAction.comp_hom-smul_def (Sl.map_gl ℝ) g z)
 
 pub from UpperHalfPlane use
-    has_dist as UpperHalfPlane-has_dist, metric_space as UpperHalfPlane-metric_space,
-    proper_space as UpperHalfPlane-proper_space,
-    is_isometric_smul_special_linear_group_fin as UpperHalfPlane-is_isometric_smul_special_linear_group_fin
+    gl_action as UpperHalfPlane-gl_action,
+    is_pretransitive_general_linear_group_fin as UpperHalfPlane-is_pretransitive_general_linear_group_fin,
+    mul_action as UpperHalfPlane-mul_action,
+    is_pretransitive_proj_gen_lin_group_fin as UpperHalfPlane-is_pretransitive_proj_gen_lin_group_fin,
+    sl_action as UpperHalfPlane-sl_action,
+    is_pretransitive_sl2_r as UpperHalfPlane-is_pretransitive_sl2_r,
+    is_pretransitive_gl2_r as UpperHalfPlane-is_pretransitive_gl2_r
+
+pub mod UpperHalfPlane where
+  -- The matrix with rows (-1, 0) and (0, 1), which defines an anti-holomorphic involution of `ℍ`
+  -- via τ ↦ -conj τ.
+  unfoldable pub J : Gl (Fin 2) ℝ
+  J = Gl.mk_of_det_ne_zero (Matrix.of· !⟨ (!⟨ - 𝟙 ， 𝟘 ⟩) ， (!⟨ 𝟘 ， 𝟙 ⟩) ⟩) (
+      of_false (
+        simp (Matrix.det-Fin-two_of, mul-one {M = ℝ} _, mul-zero {M₀ = ℝ} _, sub-zero {G = ℝ} _,
+          neg-eq-zeroᵖ {α = ℝ} {a = _}, one-ne-zeroᵖ {α = ℝ} ⦃h = NeZero.char_zero_one⦄)))
+
+  pub coe-J-smul : (τ : ℍ) → (J • τ).coe' ≡ - ⟦ conj ℂ ⟧ τ.coe'
+  unfolding smul_aux smul_aux' σ
+  coe-J-smul τ =
+      ap₂ (λ s w. ⟦ s ⟧ w) hσ hq
+      ∙ hc (- τ.coe')
+      ∙ map-neg ⦃amhF = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class⦄ (conj ℂ)
+          τ.coe'
+    where
+      hc : (z : ℂ) → ⟦ σ-cast Complex.conj_cae ⟧ z ≡ ⟦ conj ℂ ⟧ z
+      hc z = unfold Complex.conj_ae Complex.conj_cae DFunLike.coe in refl
+
+      d : (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ J).val ≡ - 𝟙
+      d =
+          unfold J in
+          Gl.val-det_apply _
+          ∙ ap Matrix.det (Gl.val-mk_of_det_ne_zero _ _)
+          ∙ Matrix.det-Fin-two_of (- 𝟙) 𝟘 𝟘 𝟙
+          ∙ ap₂ ◌-◌ (mul-one (- 𝟙)) (mul-zero 𝟘)
+          ∙ sub-zero {G = ℝ} (- 𝟙)
+
+      hσ : σ J ≡ σ-cast Complex.conj_cae
+      hσ =
+          ite-eq_right_of_eq-false {c = ◌<ᵖ◌ (𝟘 {α = ℝ}) (Gl.det· {n = Fin 2} {R = ℝ} J).val}
+            {dc = infer_instance} _ _
+            (rw d (
+              propext (λ h. absurd ((not-lt {α = ℝ}).1 zero-le-one (Left.neg-pos_iff.0 h)),
+                λ e. absurd (out_false e))))
+
+      n : (num J τ.coe' ≡ ↑ℂ (- 𝟙) * τ.coe' + ↑ℂ 𝟘) × (denom J τ.coe' ≡ ↑ℂ 𝟘 * τ.coe' + ↑ℂ 𝟙)
+      n =
+          unfold DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix
+            Matrix.of Matrix.vec_cons J denom num in
+          (ap (λ M. ↑ℂ (M (#' 0) (#' 0)) * τ.coe' + ↑ℂ (M (#' 0) (#' 1)))
+              (Gl.val-mk_of_det_ne_zero _ _),
+            ap (λ M. ↑ℂ (M (#' 1) (#' 0)) * τ.coe' + ↑ℂ (M (#' 1) (#' 1)))
+              (Gl.val-mk_of_det_ne_zero _ _))
+
+      hq : num J τ.coe' / denom J τ.coe' ≡ - τ.coe'
+      hq =
+          rw (n.0, n.1, Complex.of_real-neg 𝟙, neg-mul (↑ℂ 𝟙) τ.coe', one-mul τ.coe',
+              add-zero (- τ.coe'), zero-mul τ.coe', zero-add {M = ℂ} 𝟙, div-one (- τ.coe'))
+            refl
+
+  pub val-J : J.val ≡ Matrix.of· !⟨ !⟨ - 𝟙 ， 𝟘 ⟩ ， !⟨ 𝟘 ， 𝟙 ⟩ ⟩
+  unfolding Gl.mk' Gl.mk_of_det_ne_zero Matrix.unit_of_det_invertible J unit_of_invertible
+  val-J = refl
+
+  pub J-sq : J ^ₙ 2 ≡ 𝟙
+  J-sq =
+      rw (sq J)
+        (Units.ext (Units.val-mul J J ∙ ap₂ ◌*◌ hJ hJ ∙ e ∙ sym (Matrix.one-Fin-two {α = ℝ})))
+    where
+      hJ : J.val ≡ Matrix.of· ((- 𝟙 {α = ℝ} ::ᵥ 𝟘 ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ)
+      hJ = unfold J in Gl.val-mk_of_det_ne_zero _ _
+
+      e :
+          Matrix.of· ((- 𝟙 {α = ℝ} ::ᵥ 𝟘 ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ)
+            *ₘ Matrix.of· ((- 𝟙 {α = ℝ} ::ᵥ 𝟘 ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ)
+          ≡ Matrix.of· ((𝟙 {α = ℝ} ::ᵥ 𝟘 ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ)
+      e = rw (Matrix.mul-Fin-two (- 𝟙) 𝟘 𝟘 𝟙 (- 𝟙) 𝟘 𝟘 𝟙) (
+          simp (mul-zero {M₀ = ℝ}, zero-mul {M₀ = ℝ}, mul-one {M = ℝ}, neg-mul {α = ℝ},
+              one-mul {M = ℝ}, neg-neg {G = ℝ}, neg-zero {G = ℝ}, add-zero {M = ℝ},
+              zero-add {M = ℝ})
+            refl)
+
+  pub det-J : Gl.det· J ≡ - 𝟙
+  unfolding J
+  det-J = Units.ext (
+      rw (Gl.val-det_apply J, Gl.val-mk_of_det_ne_zero, Matrix.det-Fin-two_of, mul-one, mul-zero 𝟘,
+          sub-zero {G = ℝ})
+        refl)
+
+  pub sigma-J : σ J ≡ σ-cast Complex.conj_cae
+  unfolding J σ
+  sigma-J =
+      ite-eq_right
+        (λ hp.
+          linarith
+            (over_field ℝ
+              ⨾ rw (Gl.val-det_apply, Gl.val-mk_of_det_ne_zero, Matrix.det-Fin-two_of) at hp)
+            (reify terms) found tt)
+        {t = ContinuousAlgEquiv.refl ℝ ℂ}
+
+  pub denom-J : (τ : ℂ) → denom J τ ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+      Matrix.vec_cons J denom
+  denom-J τ = rw Gl.val-mk_of_det_ne_zero (simp (zero-mul {M₀ = ℂ}, zero-add {M = ℂ}) refl)
+
+  pub denom-J-mul : (g : Gl (Fin 2) ℝ) (τ : ℂ) → denom (J * g) τ ≡ denom g τ
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Gl.mk'
+      Gl.mk_of_det_ne_zero Matrix.of Matrix.unit_of_det_invertible Matrix.vec_cons J denom
+      dot_product unit_of_invertible Units-computes
+  denom-J-mul g τ = ap₂ (λ a b. ↑ℂ a * τ + ↑ℂ b) (e (#' 0)) (e (#' 1))
+    where
+      e : (j : Fin 2) → (J * g).val (#' 1) j ≡ g.val (#' 1) j
+      e j =
+          rw (Fin.sum-univ-succ {M = ℝ}, Finset.univ-Unique {α = Fin 1}, Finset.sum-singleton,
+              zero-mul {M₀ = ℝ}, zero-add {M = ℝ}, one-mul {M = ℝ})
+            refl
+
+pub mod ModularGroup where
+  pub sl_moeb : (g : Sl (Fin 2) ℤ) (z : ℍ)
+      → g • z
+        ≡ ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g) • z
+  unfolding DFunLike.coe Sl.map_gl
+  sl_moeb g z = refl
+
+  mod _ (g : Sl (Fin 2) ℤ) (z : ℍ) where
+    pub Sl-neg-smul : - g • z ≡ g • z
+    unfolding DFunLike.coe Sl.to_gl
+    Sl-neg-smul =
+        sl_moeb (- g) z
+        ∙ rw Sl.coe-Int-neg (
+            ap (◌• z) (Units.ext {α = Matrix (Fin 2) (Fin 2) ℝ} refl) ∙ UpperHalfPlane.neg-smul _ z)
+        ∙ sym (sl_moeb g z)
+
+    pub im-smul-eq-div-norm_sq :
+        UpperHalfPlane.im (g • z)
+        ≡ UpperHalfPlane.im z
+          / ⟦ Complex.norm_sq ⟧ (
+              UpperHalfPlane.denom
+                (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g))
+                z.coe')
+    unfolding DFunLike.coe Sl.map_gl
+    im-smul-eq-div-norm_sq =
+        let G = ⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g in
+        let N =
+          ⟦ Complex.norm_sq ⟧ (UpperHalfPlane.denom (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ G) z.coe') in
+        UpperHalfPlane.im-smul-eq-div-norm_sq (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ G) z
+        ∙ ap (λ a. ∣ a.val ∣ * UpperHalfPlane.im z / N) (Sl.coe_to_gl-det G)
+        ∙ ap (λ a. a * UpperHalfPlane.im z / N) abs-one
+        ∙ ap (λ a. a / N) (one-mul _)
+
+    pub denom_apply :
+        UpperHalfPlane.denom
+          (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g))
+          z.coe'
+        ≡ ℤ↑ (⇓ (⇓ g).0 (#' 1) (#' 0)) * z.coe' + ℤ↑ (⇓ (⇓ g).0 (#' 1) (#' 1))
+    unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix Sl.map Sl.to_gl
+        UpperHalfPlane.denom
+    denom_apply = refl
+
+  pub denom-S : (z : ℍ)
+      → UpperHalfPlane.denom
+          (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ S))
+          z.coe'
+        ≡ z.coe'
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.map
+      Matrix.of Matrix.vec_cons S RingHom.map_matrix Sl.map Sl.to_gl UpperHalfPlane.denom
+  denom-S z = simp (Matrix.cons-val', Matrix.cons-val-Fin-one, Int.cast-one {R = ℂ},
+      Int.cast-zero {R = ℂ}, one-mul {M = ℂ} _, add-zero {M = ℂ} _)
 
 -- ── rulesets
-pub ruleset simps = (UpperHalfPlane.dist-center-dist, UpperHalfPlane.center-im,
-    UpperHalfPlane.center-re, UpperHalfPlane.dist_self_center, UpperHalfPlane.center-zero)
+pub ruleset simps = (UpperHalfPlane.σ-of_real, UpperHalfPlane.σ-sq, UpperHalfPlane.denom-J,
+    UpperHalfPlane.σ-neg, UpperHalfPlane.denom-ne-zero, UpperHalfPlane.coe-to_sl2_r,
+    UpperHalfPlane.to_sl2_r-smul-I, ModularGroup.denom-S, UpperHalfPlane.num-scalar,
+    UpperHalfPlane.denom-scalar, UpperHalfPlane.gl_scalar-smul, UpperHalfPlane.num-neg,
+    UpperHalfPlane.denom-neg, UpperHalfPlane.neg-smul, UpperHalfPlane.num-one,
+    UpperHalfPlane.norm-σ, UpperHalfPlane.denom-J-mul, UpperHalfPlane.denom-one,
+    UpperHalfPlane.val-J, ModularGroup.sl_moeb, UpperHalfPlane.det-J, UpperHalfPlane.pgl_mk-smul,
+    UpperHalfPlane.J-sq, UpperHalfPlane.sigma-J, ModularGroup.Sl-neg-smul)

@@ -3,29 +3,26 @@
 -- Authors: Kenny Lau, Michael Howes, Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # The abelianization of a finite group is finite
+-- Casts for `mathlib.GroupTheory.Abelianization.Finite`.
 
-use mathlib.Data.Fintype.EquivFin.Quotient
+from mathlib.Base.Sets.Iter use Coded
 from mathlib.GroupTheory.Abelianization.Defs use Abelianization
-use mathlib.GroupTheory.Abelianization.FiniteCasts.Fintype
 from mathlib.GroupTheory.Commutator.Basic use commutator
-from mathlib.GroupTheory.Coset.Card use QuotientGroup-fintype
-use mathlib.GroupTheory.Coset.Card.QuotientGroup
-from mathlib.GroupTheory.Coset.Defs use QuotientGroup-left_rel_decidable
-from mathlib.Prelude.Algebra use Group, HasQuotient-Quotient, Subgroup-set_like
-from mathlib.Prelude.Base use Coded, El-coded, Σ_coded, ◌∈ᵖ◌
-from mathlib.Prelude.Basic use
-    DecidablePred, Finite, Fintype, Quotient-finite, SetLike-has_membership
+from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
+from mathlib.Prelude.Algebra use Group, ◌⧸◌
+from mathlib.Prelude.Basic use Finset, Finset-set_like, Fintype, SetLike-has_membership
 
-pub mod Abelianization where
-  instance abbrev pub fintype {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃ftG : Fintype G⦄
-      ⦃dG : DecidablePred λ (x : G). x ∈ᵖ commutator G⦄
-      → Fintype (Abelianization G)
-  fintype {G} = Fintype.via_abelianization (QuotientGroup.fintype (commutator G))
+pub mod Fintype where
+  unfoldable abbrev pub cast_to_abelianization {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (x : Finset (α ⧸ commutator α))
+      → Finset (Abelianization α)
+  unfolding Abelianization
+  cast_to_abelianization x = x
 
-  instance pub finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ → Finite (Abelianization G)
-  finite = unfold Abelianization HasQuotient-Quotient in Quotient.finite _
-
-pub from Abelianization use fintype as Abelianization-fintype, finite as Abelianization-finite
+  abbrev pub via_abelianization {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (x : Fintype (α ⧸ commutator α))
+      → Fintype (Abelianization α)
+  via_abelianization x = record {
+    elems = cast_to_abelianization x.elems;
+    complete' = unfold Abelianization in x.complete';
+  }

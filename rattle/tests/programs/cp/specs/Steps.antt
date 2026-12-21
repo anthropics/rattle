@@ -1,65 +1,91 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from Rattle.cp.specs.Claim use
-    Copying, EndsAtEnd, IsCopied, MayGiveUp, NoneFailed, OpensTarget, WasEmptied, all_read,
-    all_written, errors, source
-from Rattle.std.specs.System.Files use AreFiles
-from Rattle.std.specs.System.Fs.Clauses use Ghost, IsOpen, Progress
-from Rattle.std.specs.Lemmas.Fs use AllClosed, Means
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
-from RattleDescriptions.Io.Sessions use Log, history
-from RattleGenerated.Prelude use Err, Ok, Result
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+//! Copies the file `in` to the file `out`. `named` takes the paths as arguments.
 
-abbrev pub IsClaim {κ} : Ghost {κ} → Type κ
-IsClaim ghost = Means ghost Copying
+#![never_panics]
 
-abbrev pub FromNowOn : Run → (Fact : Log → Type 0) → Type 0
-FromNowOn run Fact = (now : Log) → MayBe run now → Fact now
+use std::fs::logged::Logged;
+use std::fs::{File, Metadata, OpenOptions};
+use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt;
 
-abbrev pub Unless : {A E : Type 0} → Result A E → Run → (Success : Type 0) → Type 0
-Unless (Ok _) _ Success = Success
-Unless (Err _) run _ = FromNowOn run MayGiveUp
+fn can_copy(source: &Metadata, target: &Metadata) -> bool
+    ensures { result ≡ specs.can_copy source.now target.now }
+{
+    let is_same = source.dev() == target.dev() && source.ino() == target.ino();
+    !is_same && !source.is_dir()
+}
 
-pub record JustOpened (from to : Session) : Type 0 where
-  pub first : Exchange
-  pub second : Exchange
-  pub opens_source : IsOpen source first
-  pub opens_target : OpensTarget second
-  pub is_source : record { run = from.run; id = 1; calls = [ first ] } ≡ from
-  pub is_target : record { run = from.run; id = 2; calls = [ second ] } ≡ to
+/// Two paths may name one file, and then emptying the target would destroy the source.
+fn empty(from: &mut File, to: &mut File) -> io::Result<()>
+    requires claim { specs.IsClaim File-ghosts.allows }
+    requires opened { specs.JustOpened from.old.session to.old.session }
+    ensures stay { specs.IsSame from.old.session from.new.session × specs.IsSame to.old.session to.new.session }
+    ensures emptied { specs.Unless result from.old.session.run (specs.InStep from.new.session to.new.session) }
+{
+    let source = Logged::metadata(from)?;
+    let target = Logged::metadata(to)?;
+    if !can_copy(&source, &target) {
+        return Err(io::Error::from(ErrorKind::InvalidInput));
+    }
+    Logged::set_len(to, 0)
+}
 
-abbrev pub HasEmptied : Run → Type 0
-HasEmptied run = FromNowOn run λ now. WasEmptied (history 2 now)
+/// A write may take only some of the bytes.
+fn write_all(to: &mut File, mut bytes: &[u8]) -> io::Result<()>
+    requires claim { specs.IsClaim File-ghosts.allows }
+    requires was_read { specs.ComesNext to.old.session bytes.now }
+    ensures stays { specs.IsSame to.old.session to.new.session }
+    ensures wrote { specs.Unless result to.old.session.run (specs.Wrote to.old.session bytes.now to.new.session []) }
+{
+    while bytes.len() > 0 {
+        let written = to.write(bytes)?;
+        bytes = bytes.split_at(written).1;
+    }
+    Ok(())
+}
 
-abbrev pub ComesNext : (to : Session) (bytes : List ℕ) → Type 0
-ComesNext to bytes =
-    (to.id ≡ 2)
-    × HasEmptied to.run
-    × FromNowOn to.run λ now.
-      (more : List ℕ) × ((all_written to.calls ++ bytes) ++ more ≡ all_read (history 1 now))
+fn copy_all(from: &mut File, to: &mut File) -> io::Result<()>
+    requires claim { specs.IsClaim File-ghosts.allows }
+    requires opened { specs.JustOpened from.old.session to.old.session }
+    ensures stay { specs.IsSame from.old.session from.new.session × specs.IsSame to.old.session to.new.session }
+    ensures copied { specs.Unless result from.old.session.run (specs.AtEnd from.new.session to.new.session) }
+{
+    empty(from, to)?;
 
-abbrev pub Wrote : (old : Session) (bytes : List ℕ) (new : Session) (waiting : List ℕ) → Type 0
-Wrote old bytes new waiting =
-    (all_written new.calls ++ waiting ≡ all_written old.calls ++ bytes)
-    × (errors "write" new.calls ≡ errors "write" old.calls)
+    let mut buffer = [0; 4096];
+    loop {
+        let count = from.read(&mut buffer)?;
+        if count == 0 {
+            return Ok(());
+        }
+        write_all(to, buffer.split_at(count).0)?;
+    }
+}
 
-pub record InStep (from to : Session) : Type 0 where
-  pub one_run : to.run ≡ from.run
-  pub is_source : from.id ≡ 1
-  pub is_target : to.id ≡ 2
-  pub is_logged : HasMade from
-  pub has_emptied : HasEmptied from.run
-  pub is_level : all_written to.calls ≡ all_read from.calls
-  pub none_failed : NoneFailed from.calls to.calls
+/// Each `?` drops the files that are open, which closes them.
+fn copy() -> io::Result<()>
+    requires io { length io.old ≡ 0 }
+    always io { specs.Kept specs.Copying io.log }
+    ensures io { specs.Finished result (specs.progress this-call.ends io.new) }
+{
+    let mut from = File::open("in")?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true);
+    let mut to = options.open("out")?;
+    copy_all(&mut from, &mut to)?;
+    to.close()?;
+    Ok(())
+}
 
-abbrev pub AtEnd : (from to : Session) → Type 0
-AtEnd from to = InStep from to × EndsAtEnd from.calls
-
-abbrev pub Finished : {A E : Type 0} → Result A E → Progress → Type 0
-Finished result dir =
-    AllClosed dir × Unless result dir.run (FromNowOn dir.run λ now. AreFiles now → IsCopied now)
+#[never_panics]
+fn main() -> u8
+    always io { specs.Kept specs.Copying io.log }
+    ensures io { specs.Exits result io.log }
+{
+    match copy() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

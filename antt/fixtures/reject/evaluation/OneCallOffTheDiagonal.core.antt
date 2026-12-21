@@ -1,21 +1,19 @@
 -- expect: reject [TypeMismatch] thm
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A call is one node with the same call under the same branch. A formal coercion from i to j is its argument where i = j, and nowhere else.
--- twin: accept/evaluation/OneCallUnderItsFaceAgain.core.antt; its `onTheDiagonal`; broken: the last use is off the face.
+-- A call is one node with the same call UNDER THE SAME BRANCH. The one made under i = 0 has come to `a`; off the face it has not.
 data T : Type 0 where
   a : T
   b : T
 
-data Fam : T → Type 0 where
-  mk : (t : T) → Fam t
+id : T → T
+id = λ x. x
 
-move : (r s : 𝕀) → Fam a → Fam a
-move = λ (r s : 𝕀) u. fcoe r s (k. Fam a) u
-
-thm : (i j : 𝕀) (u : Fam a) (Q : Fam a → Type 0) → Q u → T
-thm = λ (i j : 𝕀) u Q q.
-  let f : (r s : 𝕀) → Fam a → Fam a = move in
-  let on : [i = j] → Q (f i j u) = λ [i = j]. q in
-  let off : Q (f i j u) = q in
+thm : (p : Path T a b) (i : 𝕀) (Q : T → Type 0) → Q a → T
+thm = λ p (i : 𝕀) Q q.
+  let x : T = p @ i in
+  let f : T → T = id in
+  let computes-x : [i = 0] → Q (f x) = λ [i = 0]. q in
+  let on : [i = 0] → Q (f x) = λ [i = 0]. q in
+  let off : Q (f x) = q in
   a

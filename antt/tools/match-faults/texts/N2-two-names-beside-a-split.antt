@@ -1,14 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same beside a second argument that is split.
+-- The same in a `where` function.
 -- FAULTS: m1t m1 m1p mL
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : P → Bool → ℕ
-f (mk a b) true = a
-f (mk a b) false = b
+abbrev f : P → ℕ
+f p = h p
+  where
+  h : P → ℕ
+  h (mk a b) = a
 
-ok : Id ℕ (f (mk zero n1) true) zero
+ok : Id ℕ (f (mk zero n1)) zero
 ok = refl

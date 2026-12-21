@@ -1,7 +1,7 @@
-error: interpreting this needs more room for the parts of one value than `--max-interpreted-elements` allows
-  --> computed_array.rt:15:1
-   |
-15 | static MARKED: [u8; 1 << 29] = marked();
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// A function's constant can't call the function, even where the call would end.
+const fn count(left: u8) -> u8 {
+    if left == 0 { 1 } else { const { count(0) } }
+}

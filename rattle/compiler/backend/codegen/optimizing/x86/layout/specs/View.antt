@@ -1,396 +1,569 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What a move is to the processor, read from the frame's numbers.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.abi_theory.specs.Signed use places_at
-use Rattle.block_order.specs.Shape
-from Rattle.block_order.specs.Shape use row_of, self_move
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.specs.TheConstants use FNS
-from Rattle.ids.specs.Words use Bounded, stack_of
-from Rattle.ids.types use FnId, Label, Run, Signatures
-from Rattle.low_func.specs.Named use CallFits, SignatureFits, no_signature
-from Rattle.machine.types use Reg, Size, Width
-from Rattle.wide_low.specs.Edges use edge_at
-from Rattle.wide_low.specs.Graph use end_of, jmp
-from Rattle.wide_low.specs.Grown use Sized
-from Rattle.wide_low.types use Inst, Loc, Term
-from Rattle.wide_run.specs.Places use Places, Where
-from Rattle.wide_run.specs.Steps use Act
-from Rattle.wide_x64_low.specs.Low use Block, Code as Block_code, Func, LowInst, LowTerm, graph
-from Rattle.x64.types use
-    Coding, Cond, Inst as Machine, Mem-Type as Mem, Op-Type as Op, Rm, Xm, vector-Long as Long
-from Rattle.x64_asm.specs.Fine use Below
-from Rattle.x64_asm.specs.Steps use Suits, row
-from Rattle.x64_asm.specs.TheConstants use LABELS
-from Rattle.x64_asm.types use Code, Item
-from Rattle.x64_layout.types use
-    frame-Fitted as Fitted, frame-Frame as Frame, lower_inst-Place as Place
-from Rattle.x64_layout_theory.specs.Agrees use Apart, Layout
-from Rattle.x64_layout_theory.specs.Frames use
-    OpFits, RmFits, XmFits, placed_of, read_of, read_xm_of
-from Rattle.x64_layout_theory.specs.Laid use
-    At, Begins, Each, IsHome, Item_at, Loads, Opens, Passes, Spares, call_item, rax, rsp_reg
-from Rattle.x64_layout_theory.specs.Running use
-    Cleared, Does, Finished, Grew, Leaves, NoCalls, Plain, Pushes, PushesAll, PushesOp, Runs,
-    TableAt, TableRows, homes, items_of
-from RattleIntegers.Integer use pos
-from RattleLemmas.Tests use Passes as T
-from native.Bool use eqb
-from native.List use get_elem?, get_or
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map
-from std.Logic use ◌⊎◌
-from std.Option use Option, Option as Std-Option, some
-from std.Path use ◌≡◌
+//! Spill slots numbered apart. Some processors are slow when a slot is loaded soon after a store to
+//! a word 1024 bytes off. So a slot moves away from such a word that is stored just before the slot
+//! is loaded, or loaded just after it is stored. `check_alloc` runs after this search.
 
-abbrev pub rm_place : Rm → Place
-rm_place (Rm.Reg r) = Place.Gpr r
-rm_place (Rm.Mem q) = Place.Word q
+ghost { from Rattle.block_order.specs.Shape use row_of };
+ghost { from Rattle.wide_low.specs.Edges use edge_count };
+ghost { from Rattle.wide_low.specs.Grown use Sized };
+ghost { from Rattle.wide_low.specs.TheConstants use BLOCKS };
+ghost { from Rattle.x64_layout.specs.View use Shaped };
 
-abbrev pub xm_place : Xm → Place
-xm_place (Xm.Xmm x) = Place.Xmm x
-xm_place (Xm.Mem q) = Place.Vector q
+use crate::frame::Fitted;
+use crate::{frame, shape};
+use block_order::graph;
+use ids::Signatures;
+use low_func::regs::Locs;
+use low_func::rename::Renaming;
+use low_func::target::{Fold, Machine};
+use low_func::{regs, rows};
+use machine::{Reg, Width};
+use support::{run, sort};
+use wide_low::{BLOCKS, INSTS, Loc};
+use wide_x64_low::{FIRST_VIRTUAL, Func, Inst};
+use x64::{AluOp, Long, Mem, Op, RSP, Rm};
+use x64_machine::X64;
+use x64_support::imm_width;
 
--- every place of the frame that a location names can be reached
-abbrev pub LocFits : Frame → Loc → Type 0
-LocFits f (Loc.Gpr r) = RmFits f.cells (Rm.Reg r)
-LocFits f (Loc.Xmm x) = XmFits f.vectors f.span (Xm.Xmm x)
-LocFits f (Loc.In k) = f.top + 8 + 8 * k < 2 ^ 31
-LocFits f (Loc.Out k) = 8 * k < 2 ^ 31
+/// A function with more slots keeps its numbers.
+const SLOTS: usize = 256;
 
-abbrev pub place_of : Frame → Loc → Place
-place_of f (Loc.Gpr r) = rm_place (read_of f.cells (Rm.Reg r))
-place_of f (Loc.Xmm x) = xm_place (read_xm_of f.vectors f.span (Xm.Xmm x))
-place_of f (Loc.In k) = Place.Word (Mem.Base rsp_reg (pos (f.top + 8 + 8 * k)))
-place_of f (Loc.Out k) = Place.Word (Mem.Base rsp_reg (pos (8 * k)))
+/// How many words 1024 bytes hold.
+const KEYS: usize = 128;
 
-abbrev pub move_of : Place → Place → Std-Option Op
-move_of (Place.Gpr d) (Place.Gpr s) = Std-Option.some (Op.Mov Size.S64 d (Rm.Reg s))
-move_of (Place.Gpr d) (Place.Word q) = Std-Option.some (Op.Mov Size.S64 d (Rm.Mem q))
-move_of (Place.Gpr d) (Place.Xmm x) = Std-Option.none
-move_of (Place.Gpr d) (Place.Vector q) = Std-Option.none
-move_of (Place.Xmm d) (Place.Xmm s) = Std-Option.some (Op.Movaps d s)
-move_of (Place.Xmm d) (Place.Vector q) = Std-Option.some (Op.VecLoad d q)
-move_of (Place.Xmm d) (Place.Gpr r) = Std-Option.none
-move_of (Place.Xmm d) (Place.Word q) = Std-Option.none
-move_of (Place.Word p) (Place.Gpr s) = Std-Option.some (Op.Store Width.W64 p s)
-move_of (Place.Word p) (Place.Xmm x) = Std-Option.none
-move_of (Place.Word p) (Place.Word q) = Std-Option.none
-move_of (Place.Word p) (Place.Vector q) = Std-Option.none
-move_of (Place.Vector p) (Place.Xmm s) = Std-Option.some (Op.VecStore p s)
-move_of (Place.Vector p) (Place.Gpr r) = Std-Option.none
-move_of (Place.Vector p) (Place.Word q) = Std-Option.none
-move_of (Place.Vector p) (Place.Vector q) = Std-Option.none
+/// An access names a row: a slot, a word of the area modulo `KEYS`, or one of the next two. This is
+/// what a call stores.
+const CALL: usize = SLOTS + KEYS;
 
-abbrev pub Real_move : Std-Option Op → Type 0
-Real_move (Std-Option.some o) = Unit {0}
-Real_move Std-Option.none = ⊥
+/// Anything else.
+const OTHER: usize = CALL + 1;
 
--- every place that an instruction names can be reached, and the processor has each move
-abbrev pub InstFits : Frame → LowInst → Type 0
-InstFits f Inst.Nop = Unit {0}
-InstFits f (Inst.Havoc d) = Unit {0}
-InstFits f (Inst.Address d at) = Unit {0}
-InstFits f (Inst.Op o) = OpFits f.cells f.vectors f.span o
-InstFits f (Inst.Move d s) =
-    LocFits f d
-    × LocFits f s
-    × (T (self_move d s) ⊎ Real_move (move_of (place_of f d) (place_of f s)))
-InstFits f (Inst.Call g) = g.id < FNS
+/// How many rows of `clashes` each slot has, which is more than `OTHER`.
+const ROWS: usize = 512;
 
--- A move takes as much of a vector register as the function uses.
-abbrev pub at_span : ℕ → Op → Op
-at_span u (Op.Mov s d p) = Op.Mov s d p
-at_span u (Op.Const d v) = Op.Const d v
-at_span u (Op.Store w m r) = Op.Store w m r
-at_span u (Op.StoreImm m i) = Op.StoreImm m i
-at_span u (Op.Movzx n d p) = Op.Movzx n d p
-at_span u (Op.Movsx n s d p) = Op.Movsx n s d p
-at_span u (Op.Movsxd d p) = Op.Movsxd d p
-at_span u (Op.Lea s d m) = Op.Lea s d m
-at_span u (Op.Prefetch m) = Op.Prefetch m
-at_span u (Op.Alu op w d p) = Op.Alu op w d p
-at_span u (Op.AluTo op w p r) = Op.AluTo op w p r
-at_span u (Op.AluImm op p i) = Op.AluImm op p i
-at_span u (Op.Test w p r) = Op.Test w p r
-at_span u (Op.Unary op w p) = Op.Unary op w p
-at_span u (Op.Shift op s p n) = Op.Shift op s p n
-at_span u (Op.ShiftCl op s p) = Op.ShiftCl op s p
-at_span u (Op.Imul s d p) = Op.Imul s d p
-at_span u (Op.ImulImm s d p z) = Op.ImulImm s d p z
-at_span u (Op.Wide op s p) = Op.Wide op s p
-at_span u (Op.Cdq s) = Op.Cdq s
-at_span u (Op.Set c p) = Op.Set c p
-at_span u (Op.Cmov c s d p) = Op.Cmov c s d p
-at_span u (Op.FloatLoad t d m) = Op.FloatLoad t d m
-at_span u (Op.FloatStore t m x) = Op.FloatStore t m x
-at_span u (Op.Movaps d x) = cond (eqb u 16) (Op.Movaps d x) (Op.Long (Long.Move d x))
-at_span u (Op.VecLoad d m) = cond (eqb u 16) (Op.VecLoad d m) (Op.Long (Long.Load d m))
-at_span u (Op.VecStore m x) = cond (eqb u 16) (Op.VecStore m x) (Op.Long (Long.Store m x))
-at_span u (Op.ToXmm s d r) = Op.ToXmm s d r
-at_span u (Op.FromXmm s d x) = Op.FromXmm s d x
-at_span u (Op.FloatArith op t d x p) = Op.FloatArith op t d x p
-at_span u (Op.Fma t d x p) = Op.Fma t d x p
-at_span u (Op.MixLanes t d x p) = Op.MixLanes t d x p
-at_span u (Op.Ucomis t x p) = Op.Ucomis t x p
-at_span u (Op.IntToFloat t s d x p) = Op.IntToFloat t s d x p
-at_span u (Op.FloatToInt t s d p) = Op.FloatToInt t s d p
-at_span u (Op.FloatToFloat t d x p) = Op.FloatToFloat t d x p
-at_span u (Op.Vector by d x p) = Op.Vector by d x p
-at_span u (Op.ShiftLanes op w d x n) = Op.ShiftLanes op w d x n
-at_span u (Op.Pshufd d x n) = Op.Pshufd d x n
-at_span u (Op.Signs w d x) = Op.Signs w d x
-at_span u (Op.Bits op s d p) = Op.Bits op s d p
-at_span u (Op.Three op s d p r) = Op.Three op s d p r
-at_span u (Op.Rorx s d p n) = Op.Rorx s d p n
-at_span u (Op.Mulx s h l p) = Op.Mulx s h l p
-at_span u (Op.TestImm p i) = Op.TestImm p i
-at_span u (Op.Bit op s d r) = Op.Bit op s d r
-at_span u (Op.Long l) = Op.Long l
+/// How many recent stores are considered.
+const STORES: usize = 16;
 
-abbrev pub MovedCode : Frame → Code → Code → Std-Option Op → Type 0
-MovedCode f c c' (Std-Option.some o) = PushesOp c c' (at_span f.span o)
-MovedCode f c c' Std-Option.none = c' ≡ c
+/// The most words by which a frame may grow.
+const MAX_SPARE: usize = 16;
 
--- the code of one instruction
-abbrev pub Called : Signatures → Code → Code → FnId → Type 0
-Called sigs c c' g = (b : Code) × Cleared c b × (via : Bool) × Pushes b c' (call_item via g)
+/// How many words below its caller's frame a callee is taken to store.
+const CALLEE_WORDS: usize = 16;
 
--- nothing comes before a call that is written in line
-abbrev pub CallItems : Signatures → Code → Code → FnId → Type 0
-CallItems sigs c c' g =
-    (((get_or sigs.of g.id no_signature).in_line ≡ false) × Called sigs c c' g)
-    ⊎ (((get_or sigs.of g.id no_signature).in_line ≡ true) × Pushes c c' (Item.Call g))
+/// How many blocks are read past an edge that the first walk did not take.
+const MAX_FOLLOWED: u32 = 4;
 
-abbrev pub Emitted : Signatures → Frame → Code → Code → LowInst → Type 0
-Emitted sigs f c c' Inst.Nop = c' ≡ c
-Emitted sigs f c c' (Inst.Havoc d) = c' ≡ c
-Emitted sigs f c c' (Inst.Address d at) = Pushes c c' (Item.Address d at)
-Emitted sigs f c c' (Inst.Op o) = PushesOp c c' (placed_of f.cells f.vectors f.span o)
-Emitted sigs f c c' (Inst.Move d s) =
-    ((d ≡ s) × (c' ≡ c)) ⊎ MovedCode f c c' (move_of (place_of f d) (place_of f s))
-Emitted sigs f c c' (Inst.Call g) =
-    CallItems sigs c c' g
-    ⊎ ((p : Act) × ((places_at sigs g.id).step ≡ some p)
-        × Suits p (places_at sigs g.id)
-        × PushesAll (row p) c c')
+/// How many lines of each are read.
+const MAX_LINES: u32 = 64;
 
--- rsp is a multiple of 16 in the body, where the area or a callee relies on it
-abbrev pub AlignedFor : Func → ℕ → Type 0
-AlignedFor f top = ((0 < f.area) ⊎ ¬ (NoCalls f)) → (top + 8) % 16 ≡ 0
+/// How many lines of rare blocks one line of another block is worth.
+const USUAL: u32 = 4;
 
-abbrev pub layout_of : Func → Frame → ℕ → Layout
-layout_of f fr incoming = record {
-  outgoing = f.outgoing;
-  area = f.area;
-  vectors = fr.vectors;
-  nvectors = f.nxmms - 32;
-  cells = fr.cells;
-  ncells = f.nregs - 32;
-  top = fr.top;
-  incoming = incoming;
-  span = fr.span;
-  lowered = fr.lowered;
+const PLACES: usize = SLOTS + MAX_SPARE;
+
+#[derive(Clone, Copy)]
+pub struct Stored {
+    pub row: u16,
+    pub depth: u8,
 }
 
--- an operation stands only in a function whose vector cells hold all that it reads
-pub record LongsAt (f : Func) (s : ℕ) : Type 0 where
-  pub longs :
-      (i : ℕ) (l : Long) → i < f.ninsts → get_elem? f.insts i ≡ some (Inst.Op (Op.Long l)) → s ≡ 32
+/// The last stores, the newest at `at`.
+#[derive(Clone, Copy)]
+pub struct Recent {
+    pub stores: [Stored; STORES],
+    pub at: usize,
+}
 
--- what a frame that fits gives
-abbrev pub FitOf : Func → ℕ → Fitted → Type 0
-FitOf f incoming Fitted.TooLarge = Unit {0}
-FitOf f incoming (Fitted.Frame fr) =
-    Apart (layout_of f fr incoming)
-    × (fr.top + 8 + 8 * incoming + 64 < 2 ^ 31)
-    × AlignedFor f fr.top
-    × LongsAt f fr.span
-    × (fr.lowered ≡ true → incoming ≡ 0)
+const NOTHING: Recent = Recent {
+    stores: [Stored {
+        row: OTHER as u16,
+        depth: 0,
+    }; STORES],
+    at: 0,
+};
 
--- where an end may go
-abbrev pub EndFits : Func → LowTerm → Type 0
-EndFits f (Term.Jmp l) = l.id < f.nblocks
-EndFits f (Term.Jcc k a b) = (a.id < f.nblocks) × (b.id < f.nblocks)
-EndFits f (Term.JccEither k k' a b) = (a.id < f.nblocks) × (b.id < f.nblocks)
-EndFits f (Term.Table i b t cases) =
-    (cases.first + cases.len ≤ f.ncases)
-    × ((k : ℕ) → k < cases.len → (edge_at f (Term.Table i b t cases) k).id < f.nblocks)
-    × ¬ (b.n ≡ i.n)
-    × ¬ (b.n ≡ t.n)
-    × ¬ (b.n ≡ 4)
-    × ¬ (t.n ≡ 4)
-EndFits f Term.Ret = Unit {0}
-EndFits f Term.Trap = Unit {0}
+impl Recent {
+    fn push(&mut self, row: usize, depth: u8) {
+        self.at = (self.at % STORES + 1) % STORES;
+        self.stores[self.at] = Stored {
+            row: (row % ROWS) as u16,
+            depth,
+        };
+    }
+}
 
--- the default that the generated statements give `get_or` for the table of blocks
-abbrev pub no_block : Block
-no_block = Shape.no_block Cond
+#[derive(Drop)]
+pub struct Scratch {
+    /// How often each slot would clash with each row, if their distances agreed.
+    pub clashes: [u32; SLOTS * ROWS],
+    pub exits: [Recent; BLOCKS],
+    /// The block from which the first walk enters each block.
+    pub entered: [Option<u32>; BLOCKS],
+    /// The row of the slot that lies at each place.
+    pub holders: [u16; PLACES],
+    pub places: [u16; SLOTS],
+    pub costs: [u64; SLOTS],
+    pub locs: Locs,
+}
 
--- the tables have their size, and each block's rows and edges lie within them
-pub record Shaped (f : Func) : Type 0 where
-  pub sized : Sized f
-  pub whole : f.full ≡ false
-  pub blocks : 0 < f.nblocks
-  pub runs : (b : ℕ) → b < f.nblocks → (row_of f b).insts.first + (row_of f b).insts.len ≤ f.ninsts
-  pub ends : (b : ℕ) → b < f.nblocks → EndFits f (row_of f b).term
+fn area_row(mem: Mem) -> usize {
+    match mem {
+        Mem::Base { base, disp } if base.n == RSP.n && disp >= 0 && disp % 8 == 0 => {
+            SLOTS + disp as usize / 8 % KEYS
+        }
+        _ => OTHER,
+    }
+}
 
--- a block as the graph has it
-abbrev pub code_of : Func → ℕ → Block_code
-code_of f b = (rows f.insts (row_of f b).insts, end_of f (row_of f b).term)
+/// The row of an operand in memory.
+fn row_of(rm: Rm) -> Option<usize> {
+    match rm {
+        Rm::Mem { mem } => Some(area_row(mem)),
+        Rm::Reg { reg } if reg.n >= FIRST_VIRTUAL => Some((reg.n - FIRST_VIRTUAL) as usize % SLOTS),
+        Rm::Reg { .. } => None,
+    }
+}
 
--- What writing a block relies on, for any account π of how each function's words travel and any layout F that stands for the frame.
-pub record Ready (π : ℕ → Places) (s : Signatures) (f : Func) (fr : Frame) (F : Layout)
-    : Type 0 where
-  pub top : F.top ≡ fr.top
-  pub lowered : F.lowered ≡ fr.lowered
-  pub span : F.span ≡ fr.span
-  pub lines : (i : ℕ) (x : LowInst) (c c' : Code)
-      → i < f.ninsts
-      → get_elem? f.insts i ≡ some x
-      → Emitted s fr c c' x
-      → Does π (graph f) F f.nblocks c c' x
-  pub loads : (g : FnId) (w : Width) → Loads w (places_at s g.id) → Loads w (π g.id)
-  pub passes : (i : ℕ) (g : FnId)
-      → i < f.ninsts
-      → get_elem? f.insts i ≡ some (Inst.Call g)
-      → (f.area ≡ 0) ⊎ (get_or s.leaves g.id false ≡ true)
-      → fr.lowered ≡ false
-      → stack_of (rows s.ats (get_or s.of g.id no_signature).params) ≡ 0
-      → (get_or s.of g.id no_signature).in_line ≡ false
-      → Passes F (π g.id)
+fn row_at(loc: Loc) -> Option<usize> {
+    match loc {
+        Loc::Gpr { reg } => row_of(Rm::Reg { reg }),
+        Loc::Out { nth } => Some(SLOTS + nth as usize % KEYS),
+        Loc::Xmm { xmm } if xmm.n < FIRST_VIRTUAL => None,
+        Loc::Xmm { .. } | Loc::In { .. } => Some(OTHER),
+    }
+}
 
--- the table of a block that ends in one, wherever its label stands
-abbrev pub Stands : (ℕ → Places) → Func → Layout → List Label → List Item → Type 0
-Stands π f F labels items =
-    (b : ℕ) (cases : Run) (ri ra rt : Reg)
-    → b < f.nblocks
-    → (row_of f b).term ≡ Term.Table ri ra rt cases
-    → (j : ℕ) → Item_at items j (Item.Here (get_or labels b (record { id = 0 })))
-    → TableAt π (graph f) F f.nblocks items (get_or labels b (record { id = 0 }))
-        (map (λ c. c.to.id) (rows f.cases cases))
+/// Narrower accesses don't count.
+fn if_wide(w: Width, row: usize) -> usize {
+    match w {
+        Width::W32 | Width::W64 => row,
+        Width::W8 | Width::W16 => OTHER,
+    }
+}
 
--- the code from c to c' does a jump to the given block, and is empty if none is given
-abbrev pub Reaches :
-    (ℕ → Places) → Func → Layout → List Label → Code → Code → Option ℕ → Std-Option Label → Type 0
-Reaches π f F labels c c' next Std-Option.none = c' ≡ c
-Reaches π f F labels c c' next (Std-Option.some to) =
-    Grew c c' × Leaves π (graph f) F f.nblocks c c' (Stands π f F labels) next (jmp to.id)
+impl Scratch {
+    fn note(&mut self, slot: usize, row: usize, weight: u32) {
+        if slot < SLOTS && row < OTHER {
+            let at = slot * ROWS + row;
+            self.clashes[at] = self.clashes[at].saturating_add(weight);
+        }
+    }
 
-abbrev pub CallsFit : Signatures → Func → Type 0
-CallsFit s f = (i : ℕ) → i < f.ninsts → CallFits s (get_or f.insts i Inst.Nop)
+    fn load(&mut self, recent: &Recent, row: Option<usize>, depth: u8) {
+        let Some(loaded) = row else {
+            return;
+        };
+        if loaded == OTHER {
+            return;
+        }
+        for age in 0..STORES {
+            let stored = recent.stores[(recent.at % STORES + STORES - age) % STORES];
+            if stored.row as usize == loaded {
+                return;
+            }
+            let weight = 2 << (3 * graph::heat(stored.depth.min(depth)).min(6) as u32);
+            self.note(loaded, stored.row as usize, weight);
+            self.note(stored.row as usize, loaded, weight);
+        }
+    }
 
--- what writing a block asks of the function and the frame
-pub record Sits (s : Signatures) (f : Func) (fr : Frame) : Type 0 where
-  pub shaped : Shaped f
-  pub top : fr.top < 2 ^ 31
-  pub lines : (i : ℕ) → i < f.ninsts → InstFits fr (get_or f.insts i Inst.Nop)
-  pub signed : CallsFit s f
-  pub calls : (i : ℕ) (g : FnId)
-      → i < f.ninsts
-      → get_or f.insts i Inst.Nop ≡ Inst.Call g
-      → SignatureFits s g × Bounded (rows s.ats (get_or s.of g.id no_signature).params)
+    fn change(&mut self, recent: &mut Recent, w: Width, dst: Rm, depth: u8) {
+        if let Some(row) = row_of(dst) {
+            self.load(recent, Some(if_wide(w, row)), depth);
+            recent.push(if_wide(w, row), depth);
+        }
+    }
 
--- the block ends in a call of g and a return, where the function has no stack object or gives it up, and did not lower rsp, and the callee takes no word on the stack
-pub record Tails (s : Signatures) (f : Func) (fr : Frame) (b : ℕ) (g : FnId) : Type 0 where
-  pub ret : (row_of f b).term ≡ Term.Ret
-  pub area : (f.area ≡ 0) ⊎ (get_or s.leaves g.id false ≡ true)
-  pub in_place : fr.lowered ≡ false
-  pub lines : 0 < (row_of f b).insts.len
-  pub last :
-      get_or f.insts ((row_of f b).insts.first + ((row_of f b).insts.len - 1)) Inst.Nop
-      ≡ Inst.Call g
-  pub words : stack_of (rows s.ats (get_or s.of g.id no_signature).params) ≡ 0
-  pub jumps : (get_or s.of g.id no_signature).in_line ≡ false
+    fn op(&mut self, recent: &mut Recent, op: Op, depth: u8) {
+        match op {
+            Op::Mov { src, .. } | Op::Cmov { src, .. } => self.load(recent, row_of(src), depth),
+            Op::Const { dst, .. } => {
+                if let Some(row) = row_of(Rm::Reg { reg: dst }) {
+                    recent.push(row, depth);
+                }
+            }
+            Op::AluTo { op, w, dst, .. } if op != AluOp::Cmp => self.change(recent, w, dst, depth),
+            Op::AluImm { op, dst, imm } if op != AluOp::Cmp => {
+                self.change(recent, imm_width(imm), dst, depth);
+            }
+            Op::Unary { w, dst, .. } => self.change(recent, w, dst, depth),
+            Op::Shift { dst, .. } | Op::ShiftCl { dst, .. } => {
+                self.change(recent, Width::W64, dst, depth);
+            }
+            Op::Store { w, dst, .. } => recent.push(if_wide(w, area_row(dst)), depth),
+            Op::StoreImm { dst, imm } => {
+                recent.push(if_wide(imm_width(imm), area_row(dst)), depth);
+            }
+            Op::Set { dst, .. } => self.change(recent, Width::W8, dst, depth),
+            Op::FloatStore { .. }
+            | Op::VecStore { .. }
+            | Op::Long {
+                op: Long::Store { .. },
+            } => recent.push(OTHER, depth),
+            _ => {}
+        }
+    }
 
--- where the loop over a block's lines stops: before the last line, where the block ends in a call that is a jump
-abbrev pub Stops : Std-Option FnId → ℕ → ℕ → Type 0
-Stops Std-Option.none k n = k ≡ n
-Stops (Std-Option.some g) k n = k + 1 ≡ n
+    #[inline(always)]
+    fn walk(&mut self, f: &Func, recent: &mut Recent, b: usize, most: u32)
+        requires { Sized f.now × (b < BLOCKS) }
+    {
+        let block = f.blocks[b];
+        if !run::within(block.insts, INSTS) {
+            return;
+        }
+        for k in 0..block.insts.len.min(most) {
+            match f.insts[(block.insts.first + k) as usize] {
+                Inst::Move { dst, src } => {
+                    self.load(recent, row_at(src), block.depth);
+                    if let Some(row) = row_at(dst) {
+                        recent.push(row, block.depth);
+                    }
+                }
+                Inst::Call { .. } => {
+                    recent.push(CALL, block.depth);
+                    recent.push(OTHER, block.depth);
+                }
+                Inst::Op { op } => self.op(recent, op, block.depth),
+                Inst::Nop | Inst::Havoc { .. } | Inst::Address { .. } => {}
+            }
+        }
+    }
 
-abbrev pub TailOf : Signatures → Func → Frame → ℕ → Std-Option FnId → Type 0
-TailOf s f fr b Std-Option.none = Unit {0}
-TailOf s f fr b (Std-Option.some g) = Tails s f fr b g
+    /// A block is entered from the last of the deepest blocks before it that lead to it.
+    fn walk_forward(&mut self, f: &Func)
+        requires { Shaped f.now × (f.now.nblocks ≤ BLOCKS) }
+    {
+        for b in 0..f.nblocks {
+            let mut recent = match self.entered[b] {
+                Some(from) => self.exits[from as usize % BLOCKS],
+                None => NOTHING,
+            };
+            self.walk(f, &mut recent, b, u32::MAX);
+            self.exits[b] = recent;
+            let depth = f.blocks[b].depth;
+            for k in 0..edges_of(f, b) {
+                let to = edge_to(f, b, k);
+                let is_deeper = match self.entered[to] {
+                    Some(from) => f.blocks[from as usize % BLOCKS].depth <= depth,
+                    None => true,
+                };
+                if to > b && is_deeper {
+                    self.entered[to] = Some(b as u32);
+                }
+            }
+        }
+    }
 
--- a block as LayoutCx::block writes it: its label, and its code after that, which has no label at all
-pub record BlockAt (s : Signatures) (f : Func) (fr : Frame) (labels : List Label) (c c' : Code)
-    (block : Label) (next : Option ℕ) : Type 0 where
-  pub after : Code
-  pub label : Pushes c after (Item.Here block)
-  pub plain : Plain LABELS after c'
-  pub runs : (π : ℕ → Places) (F : Layout)
-      → Ready π s f fr F
-      → Runs π (graph f) F f.nblocks after c' (Stands π f F labels) next (code_of f block.id)
+    fn follow(&mut self, f: &Func, from: usize, to: usize)
+        requires { Shaped f.now × (from < BLOCKS) }
+    {
+        let mut recent = self.exits[from];
+        let mut next = Some(to);
+        for counter in 0..MAX_FOLLOWED {
+            if let Some(at) = next {
+                if at < f.nblocks {
+                    self.walk(f, &mut recent, at, MAX_LINES);
+                    next = likely_after(f, at);
+                }
+            }
+        }
+    }
 
-abbrev pub label_at : List Label → ℕ → Label
-label_at labels b = get_or labels b (record { id = 0 })
+    fn walk_other_edges(&mut self, f: &Func)
+        requires { Shaped f.now × (f.now.nblocks ≤ BLOCKS) }
+    {
+        for b in 0..f.nblocks {
+            for k in 0..edges_of(f, b) {
+                let to = edge_to(f, b, k);
+                if self.entered[to] != Some(b as u32) {
+                    self.follow(f, b, to);
+                }
+            }
+        }
+    }
 
--- a block that ends in a table
-abbrev pub EndsInTable : Func → ℕ → Type 0
-EndsInTable f b =
-    (b < f.nblocks)
-    × ((cases : Run) × (ri : Reg) × (ra : Reg) × (rt : Reg) × ((row_of f b).term
-          ≡ Term.Table ri ra rt cases))
+    /// What the slot would cost at the place, where place 0 is word `first` of the frame.
+    fn cost(&self, slot: usize, first: u32, place: usize) -> u64
+        requires { place < 272 }
+    {
+        let rows = slot % SLOTS * ROWS;
+        let word = first as usize + place;
+        let key = word % KEYS;
+        let mut sum: u64 = 0;
+        if word >= KEYS {
+            sum = self.clashes[rows + SLOTS + key] as u64;
+        }
+        if key == KEYS - 1 {
+            sum = sum.saturating_add(self.clashes[rows + CALL] as u64);
+        } else if key >= KEYS - CALLEE_WORDS {
+            sum = sum.saturating_add(self.clashes[rows + CALL] as u64 / 2);
+        }
+        let mut other = place % KEYS;
+        while other < PLACES {
+            if other != place {
+                let row = self.holders[other] as usize % ROWS;
+                sum = sum.saturating_add(self.clashes[rows + row] as u64);
+            }
+            other += KEYS;
+        }
+        sum
+    }
 
--- the table of a block, where it ends in one
-abbrev pub cases_of : Func → Run → List ℕ
-cases_of f cases = map (λ c. c.to.id) (rows f.cases cases)
+    fn dearest(&self, nslots: usize) -> Option<usize>
+        requires { nslots ≤ 256 }
+    {
+        let mut found = None;
+        let mut most = 0;
+        for slot in 0..nslots {
+            if self.costs[slot] > most {
+                most = self.costs[slot];
+                found = Some(slot);
+            }
+        }
+        found
+    }
 
-abbrev pub TableIn : Func → List Label → Code → ℕ → Type 0
-TableIn f labels c b =
-    (cases : Run) (ri ra rt : Reg)
-    → (row_of f b).term ≡ Term.Table ri ra rt cases
-    → (row : ℕ) × TableRows (graph f) f.nblocks c (get_or labels b (record { id = 0 }))
-        (cases_of f cases) row
+    /// Moves the slot to the first of the cheapest free places.
+    fn shift(&mut self, slot: usize, first: u32, nslots: usize)
+        requires { (slot < 256) × (nslots ≤ 256) }
+    {
+        let from = self.places[slot] as usize % PLACES;
+        let mut best = from;
+        let mut least = self.cost(slot, first, from);
+        let mut place = 0;
+        while place < nslots + MAX_SPARE && least > 0 {
+            if self.holders[place] as usize == OTHER {
+                let cost = self.cost(slot, first, place);
+                if cost < least {
+                    least = cost;
+                    best = place;
+                }
+            }
+            place += 1;
+        }
+        self.holders[from] = OTHER as u16;
+        self.holders[best] = slot as u16;
+        self.places[slot] = best as u16;
+    }
 
--- what LayoutCx::table adds for the block b: its table, whose label is the only one
-pub record TableWrote (f : Func) (labels : List Label) (c c' : Code) (b : ℕ) : Type 0 where
-  pub plain : Plain f.nblocks c c'
-  pub table : TableIn f labels c' b
-  pub only :
-      c'.full ≡ false
-      → (i : ℕ) (l : Label) → c.nitems ≤ i
-      → i < c'.nitems
-      → get_elem? c'.items i ≡ some (Item.Here l)
-      → EndsInTable f b × (l ≡ label_at labels b)
+    /// Returns one past the last place in use.
+    fn choose(&mut self, first: u32, nslots: usize) -> u32
+        requires { nslots ≤ 256 }
+    {
+        for slot in 0..nslots {
+            self.costs[slot] = self.cost(slot, first, slot);
+        }
+        for counter in 0..nslots {
+            if let Some(found) = self.dearest(nslots) {
+                let slot = found % SLOTS;
+                self.costs[slot] = 0;
+                self.shift(slot, first, nslots);
+            }
+        }
+        let mut end = 0;
+        for slot in 0..nslots {
+            end = end.max(self.places[slot] as u32 + 1);
+        }
+        end
+    }
 
--- The labels of the tables are below m, no labels of blocks, and one to a table.
-pub record TableLabels (f : Func) (labels : List Label) (m : ℕ) : Type 0 where
-  pub blocks : f.nblocks ≤ m
-  pub fresh : (b : ℕ)
-      → EndsInTable f b
-      → (f.nblocks ≤ (label_at labels b).id) × ((label_at labels b).id < m)
-  pub apart :
-      (a b : ℕ) → EndsInTable f a → EndsInTable f b → label_at labels a ≡ label_at labels b → a ≡ b
+    fn clear(&mut self, nslots: usize, nblocks: usize)
+        requires { (nslots ≤ 256) × (nblocks ≤ BLOCKS) }
+    {
+        for row in 0..nslots * ROWS {
+            self.clashes[row] = 0;
+        }
+        for place in 0..PLACES {
+            self.holders[place] = if place < nslots { place } else { OTHER } as u16;
+        }
+        for slot in 0..nslots {
+            self.places[slot] = slot as u16;
+        }
+        for b in 0..nblocks {
+            self.entered[b] = None;
+        }
+    }
 
-abbrev pub Fresh : Func → List Label → Code → Type 0
-Fresh f labels c = c.full ≡ false → TableLabels f labels c.nlabels
+    fn moved(&self, loc: Loc) -> Loc {
+        match loc {
+            Loc::Gpr { reg } if reg.n >= FIRST_VIRTUAL => {
+                let place = self.places[(reg.n - FIRST_VIRTUAL) as usize % SLOTS];
+                let n = FIRST_VIRTUAL + place as u32;
+                Loc::Gpr { reg: Reg { n } }
+            }
+            _ => loc,
+        }
+    }
 
--- what the pass's code does, once the list is finished
-pub record Serving (π : ℕ → Places) (f : Func) (F : Layout) (ps : List Where) (items : List Item)
-    : Type 0 where
-  pub blocks : (b i : ℕ)
-      → homes f.nblocks items b ≡ some i
-      → (code : Block_code) × (get_elem? (graph f).blocks b ≡ some code)
-        × IsHome π (graph f) items F (homes f.nblocks items) i code
-  pub first : ℕ
-  pub begins : Begins items ps F.lowered first
-  pub start : ℕ
-  pub opens : Opens items ps F.top first start
-  pub entry : At π (graph f) items F (homes f.nblocks items) start [] (jmp 0)
+    /// A slot stands only at the operand that folds.
+    fn renamed(&self, inst: Inst) -> Inst {
+        match inst {
+            Inst::Move { dst, src } => Inst::Move {
+                dst: self.moved(dst),
+                src: self.moved(src),
+            },
+            Inst::Havoc { dst } => Inst::Havoc {
+                dst: self.moved(dst),
+            },
+            Inst::Op { op } => match X64::fold(op) {
+                Fold::Read { loc } | Fold::Written { loc } => {
+                    let mut names = Renaming::new();
+                    names.add(loc, self.moved(loc));
+                    Inst::Op {
+                        op: X64::renamed(op, &names),
+                    }
+                }
+                Fold::None => inst,
+            },
+            Inst::Nop | Inst::Call { .. } | Inst::Address { .. } => inst,
+        }
+    }
+}
 
--- what write leaves
-pub record Wrote (s : Signatures) (f : Func) (fr : Frame) (c : Code) : Type 0 where
-  pub frame : c.frame ≡ fr.top + 8 + cond fr.lowered 64 0
-  pub named :
-      c.full ≡ false
-      → (i : ℕ) (x : Item) → i < c.nitems
-      → get_elem? c.items i ≡ some x
-      → Below c.nlabels x
-  pub serves : (π : ℕ → Places) (F : Layout)
-      → Ready π s f fr F
-      → (ps : List Where) → Each (Spares 0) ps
-      → Finished c c
-      → Serving π f F ps (items_of c)
+pub(crate) fn edges_of(f: &Func, b: usize) -> u32
+    requires { Sized f.now × (b < BLOCKS) }
+    ensures { result ≡ edge_count (row_of f.now b).term }
+{
+    regs::edges(&rows::block(f, b).term)
+}
+
+/// The row of the block's `k`th successor.
+fn edge_to(f: &Func, b: usize, k: u32) -> usize
+    requires { Shaped f.now × (b < f.now.nblocks) × (k < edge_count (row_of f.now b).term) }
+    ensures { result < BLOCKS }
+{
+    regs::edge(f, &rows::block(f, b).term, k).id as usize % BLOCKS
+}
+
+/// The deeper of a block's successors, or else the earlier.
+fn likely_after(f: &Func, b: usize) -> Option<usize>
+    requires { Shaped f.now × (b < f.now.nblocks) }
+{
+    let edges = edges_of(f, b);
+    if edges == 0 {
+        return None;
+    }
+    let one = edge_to(f, b, 0);
+    if edges != 2 {
+        return Some(one);
+    }
+    let other = edge_to(f, b, 1);
+    let (here, there) = (f.blocks[one].depth, f.blocks[other].depth);
+    if there > here || (there == here && other < one) {
+        Some(other)
+    } else {
+        Some(one)
+    }
+}
+
+/// How much a line counts, where bytes of code that runs are to be saved. After allocation only a
+/// rare block outside loops has depth 0.
+pub(crate) fn weight(depth: u8) -> u32 {
+    if depth == 0 { 1 } else { USUAL }
+}
+
+/// The places that may be cells: both of a move's, and the operand that folds.
+pub(crate) fn may_be_cells(inst: Inst) -> [Loc; 2] {
+    let none = Loc::Gpr { reg: RSP };
+    match inst {
+        Inst::Move { dst, src } => [dst, src],
+        Inst::Op { op } => match X64::fold(op) {
+            Fold::Read { loc } | Fold::Written { loc } => [loc, none],
+            Fold::None => [none, none],
+        },
+        _ => [none, none],
+    }
+}
+
+impl Scratch {
+    fn count(&mut self, loc: Loc, weight: u32) {
+        match row_at(loc) {
+            Some(slot) if slot < SLOTS => {
+                self.costs[slot] = self.costs[slot].saturating_add(weight as u64);
+            }
+            _ => {}
+        }
+    }
+
+    fn count_uses(&mut self, f: &Func, b: usize)
+        requires { Sized f.now × (b < BLOCKS) }
+    {
+        let block = f.blocks[b];
+        if !run::within(block.insts, INSTS) {
+            return;
+        }
+        for k in 0..block.insts.len {
+            let [one, other] = may_be_cells(f.insts[(block.insts.first + k) as usize]);
+            self.count(one, weight(block.depth));
+            self.count(other, weight(block.depth));
+        }
+    }
+
+    fn rename(&self, f: &mut Func)
+        requires { Sized f.old }
+        ensures { Sized f.new }
+    {
+        for k in 0..f.ninsts {
+            f.insts[k] = self.renamed(f.insts[k]);
+        }
+    }
+}
+
+/// Numbers the slots by how many lines name them, the most first, so that a byte holds the
+/// distance to those.
+pub fn by_use(f: &mut Func, s: &mut Scratch)
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    let nslots = f.nregs.saturating_sub(FIRST_VIRTUAL) as usize;
+    if nslots < 2 || nslots > SLOTS {
+        return;
+    }
+    for slot in 0..nslots {
+        s.costs[slot] = 0;
+    }
+    for b in 0..f.nblocks {
+        s.count_uses(f, b);
+    }
+    // A key has its slot in the low byte.
+    for slot in 0..nslots {
+        s.costs[slot] = !s.costs[slot] << 8 | slot as u64;
+    }
+    sort::sort(&mut s.costs[..nslots]);
+    for place in 0..nslots {
+        s.places[(s.costs[place] & 0xff) as usize] = place as u16;
+    }
+    s.rename(f);
+}
+
+pub fn spread(f: &mut Func, sigs: &Signatures, s: &mut Scratch)
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    let nslots = f.nregs.saturating_sub(FIRST_VIRTUAL) as usize;
+    if nslots == 0 || nslots > SLOTS || f.nblocks > BLOCKS || f.nxmms < FIRST_VIRTUAL {
+        return;
+    }
+    if !shape::own_fits(f, sigs) {
+        return;
+    }
+    let incoming = ids_func::stack_words(sigs, sigs.of[f.id.id as usize].params);
+    let Fitted::Frame { frame } = frame::fit(f, incoming) else {
+        return;
+    };
+    if (frame.top as usize) < 8 * (KEYS - CALLEE_WORDS) {
+        return;
+    }
+    if !shape::fits(f, sigs, &mut s.locs) {
+        return;
+    }
+    s.clear(nslots, f.nblocks);
+    s.walk_forward(f);
+    s.walk_other_edges(f);
+    let end = s.choose(frame.cells / 8, nslots);
+    f.nregs = FIRST_VIRTUAL.saturating_add(end);
+    s.rename(f);
+}

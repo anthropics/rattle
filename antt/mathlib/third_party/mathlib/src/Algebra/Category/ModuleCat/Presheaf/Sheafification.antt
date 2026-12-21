@@ -3,826 +3,1395 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The sheafification functor for presheaves of modules
+-- # The associated sheaf of a presheaf of modules
 --
--- In this file, we construct a functor
--- `PresheafOfModules.sheafification α : PresheafOfModules R₀ ⥤ SheafOfModules R` for a locally
--- bijective morphism `α : R₀ ⟶ R.obj` where `R₀` is a presheaf of rings and `R` a sheaf of rings.
--- In particular, if `α` is the identity of `R.obj`, we obtain the sheafification functor
--- `PresheafOfModules R.obj ⥤ SheafOfModules R`.
+-- In this file, given a presheaf of modules `M₀` over a presheaf of rings `R₀`, we construct the
+-- associated sheaf of `M₀`. More precisely, if `R` is a sheaf of rings and `α : R₀ ⟶ R.obj` is
+-- locally bijective, and `A` is the sheafification of the underlying presheaf of abelian groups of
+-- `M₀`, i.e. we have a locally bijective map `φ : PresheafOfModules.presheaf M₀ ⟶ A.obj`, then we
+-- endow `A` with the structure of a sheaf of modules over `R`: this is
+-- `PresheafOfModules.sheafify α φ`.
+--
+-- In many applications, the morphism `α` shall be the identity, but this more
+-- general construction allows the sheafification of both the presheaf of rings
+-- and the presheaf of modules.
 
 from mathlib.Algebra.Category.Grp.Basic use
     Ab, AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-str
-from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat-carrier
-use mathlib.Algebra.Category.ModuleCat.Basic.LinearMap
+from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use of as AddCommGrpCat-of
+from mathlib.Algebra.Category.Grp.Limits use AddCommGrpCat-forget_preserves_limits_of_size
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ↥ᴹ◌
 from mathlib.Algebra.Category.ModuleCat.Presheaf use
-    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded,
-    PresheafOfModules-faithful_functor_opposite_ab_to_presheaf, PresheafOfModules-preadditive,
+    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModules-map,
     PresheafOfModulesᶜ
-from mathlib.Algebra.Category.ModuleCat.Presheaf.Abelian use
-    PresheafOfModules-is_normal_mono_category
-from mathlib.Algebra.Category.ModuleCat.Presheaf.Limits use
-    PresheafOfModules-to_presheaf_preserves_finite_limits
 from mathlib.Algebra.Category.ModuleCat.Sheaf use
-    SheafOfModules, SheafOfModules-category, SheafOfModules-coded,
-    SheafOfModules-faithful_sheaf_add_comm_grp_cat_to_sheaf,
-    SheafOfModules-reflects_isomorphisms_presheaf, SheafOfModulesᶜ
-from mathlib.Algebra.Category.ModuleCat.Sheaf.Limits use
-    SheafOfModules-Finite-has_finite_limits, SheafOfModules-preserves_finite_limits_to_sheaf
+    PresheafOfModules-IsLocallyInjective-encodes, PresheafOfModules-IsLocallySurjective-encodes,
+    SheafOfModules, SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
 use mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules
 from mathlib.Algebra.Category.Ring.Basic use
     RingCat, RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
-    RingCat-concrete_category, RingCat-ring
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-from mathlib.Algebra.Ring.Defs use Ring-to_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-coded
+    RingCat-concrete_category, RingCat-concrete_category-coe, RingCat-ring,
+    RingCat-ring_obj_forget_ring_hom_carrier
+from mathlib.Algebra.Group.Action.Defs use mul-smul, one-smul
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, map-add, map-mul,
+    map-one, map-zero, ◌→+◌
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+use mathlib.Algebra.GroupWithZero.Action.Defs as GroupWithZeroAction
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
+from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup
+from mathlib.Algebra.Module.Defs use Module, add-smul
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-right_ids
+from mathlib.Algebra.Ring.Defs use
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Opposite.Opposite
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Functor.EpiMono use
-    Functor-reflects_epimorphisms_of_faithful, Functor-reflects_monomorphisms_of_faithful
-from mathlib.CategoryTheory.Functor.ReflectsIso.Balanced use
-    reflects_isomorphisms_of_reflects_monomorphisms_of_reflects_epimorphisms
-from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use
-    ReflectsIsomorphisms-of_comp, reflects_isomorphisms_comp
-use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteLimits, ReflectsFiniteLimits, comp_preserves_finite_limits,
-    reflects_finite_limits_of_reflects_isomorphisms
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
-    regular_mono_category_of_normal_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    strong_mono_category_of_regular_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use balanced_of_strong_mono_category
-use mathlib.CategoryTheory.NatIso.NatTrans
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.LocallyBijective use
-    GrothendieckTopology-is_locally_injective_to_sheafify,
-    GrothendieckTopology-is_locally_surjective_to_sheafify
-use mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sheafification use
-    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
-    is_iso_sheafification_adjunction_counit, preserves_finite_limits_presheaf_to_sheaf',
-    presheaf_to_sheaf, sheafification_adjunction, sheafify, to_sheafify, to_sheafify_naturality
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    WalkingMulticospan-coded, WalkingMulticospan-small_category
+use mathlib.CategoryTheory.Opposites.Category
+from mathlib.CategoryTheory.Sites.Grothendieck use
+    GrothendieckTopology, GrothendieckTopology-coded, GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.LocallyInjective use Presheaf-IsLocallyInjective-encodes
+from mathlib.CategoryTheory.Sites.LocallySurjective use Presheaf-IsLocallySurjective-encodes
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-complete_lattice
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
+from mathlib.CategoryTheory.Sites.Whiskering use
+    has_sheaf_compose_of_preserves_multicospan, sheaf_compose
+use mathlib.CategoryTheory.Sites.Whiskering.Sheaf
+use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
 from mathlib.Instances.Parts.Limits use
-    categories, encodings, equivs, module_categories, monoid_homs, semirings
+    basics, categories, class_codes, complete_lattices, equivs, linear_maps, module_categories,
+    modules, monoid_homs, rings, type_categories
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, ap, in_eq, refl, subst, sym, ↔_mp, ↔_mpr, ⇓, ↥₁◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injectiveᵖ
+    Coded, El, Nonempty, ap, ap₂, back, by_fields, dec, enc, in_eq, law, obtain, out_eq, out_ex,
+    recode, refl, subst⁻¹, sym, ⇑, ⇓, ∀ᵖ, ∀₃ᵖ, 𝟘, 𝟙, ↥₁◌, ◌*◌, ◌+◌, ◌•◌, ◌→ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Injectiveᵖ, SemilatticeInf-to_min, Set-has_membership, Subsingleton, Unique, Unique-inhabited,
+    default, unique_of_subsingleton, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, IsIso,
-    Preadditive-preadditive_has_zero_morphisms, 𝟭, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
-    ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-coded, CategoryStruct-comp, NatTrans, PreservesLimitsOfShape-preserves_limit,
+    PreservesLimitsOfSize-preserves_limits_of_shape, op-comp, 𝟙ᶜ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
 from std.Equiv use ◌≃◌
 mod AddCommGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+      carrier-coded, carrier_coded, coded, coe-comp, concrete_category, forget, hom_coded,
+      hom_fun_like
   unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
       carrier-unwrap, carrier-wrap
-  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
-      carrier-type, carrier_coded, category, coded, concrete_category, hom_coded, hom_fun_like
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use WEqualsLocallyBijective
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use
+      IsLocallyInjective, IsLocallySurjective, WEqualsLocallyBijective
 mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add
   unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
   unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
-mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      hom_equiv-unit, hom_equiv_naturality_left_symm, hom_equiv_symm_id, is_left_adjoint
-  pub from mathlib.CategoryTheory.Adjunction.FullyFaithful.Adjunction use
-      fully_faithful_r_of_is_iso_counit
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      hom_equiv, mk', mk_of_hom_equiv
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, map-Injective
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, congr_map, map-comp
+  pub from mathlib.CategoryTheory.Types.Basic.Functor use map-id_apply
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
 
   pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use faithful, full
-    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        hom_equiv
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use hom_equiv
+
+mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
+      intersection_covering, pullback_stable
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+      WEqualsLocallyBijective, W_of_is_locally_bijective
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
 
 mod ModuleCat where
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier-unwrap, carrier-wrap
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use carrier-coded
+  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use restrict_scalars
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
   pub mod RestrictScalars where
     unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
-        map', map'-cast, map'-cast_hom
+        map'
+
+pub mod NatTrans where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+mod ObjectProperty where
+  pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use is_local-hom_equiv_apply
+  unfoldable pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use
+      is_local-hom_equiv
+
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+        property
 
 mod Presheaf where
-  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use IsLocallyInjective
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use IsLocallySurjective
+  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use
+      IsLocallyInjective, equalizer_sieve-mem
+  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
+      IsLocallySurjective, image_sieve-mem
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSeparated, IsSheaf, IsSheafᵖ
+  unfoldable pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use equalizer_sieve
+  unfoldable pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use image_sieve
+
+  pub mod IsSeparated where
+    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSeparated use «unfold»
+
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use is_sheaf_for
+
+mod RingCat where
+  pub from mathlib.Algebra.Category.Ring.Basic.RingCat use
+      carrier-coded, carrier_coded, coded, comp_apply, concrete_category, forget, hom_coded,
+      hom_fun_like
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.RingCat use
+      IsLocallyInjective, IsLocallySurjective
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.Ring.Basic.RingCat.Hom use hom
 
 pub mod PresheafOfModules where
   pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
-      category, coded, presheaf, to_presheaf
+      category, coded, map-smul, module_carrier_obj, of_presheaf, presheaf, to_presheaf
   pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
       restrict_scalars
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules use sheafify
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules use
+      IsLocallyInjective, IsLocallySurjective
   unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
-      hom_mk, hom_mk-cast, of_presheaf-cast_map_hom, presheaf-cast_map_hom
+      hom_mk, of_presheaf-cast_map_hom, presheaf-cast_map_hom
   unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRingsCasts.PresheafOfModules use
       restrict_scalars_obj-cast_map_hom
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules use
-      sheafify_hom_equiv, sheafify_hom_equiv', sheafify_map, to_sheafify, to_sheafify-cast
   unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules use
       hom_equiv_of_is_locally_bijective
   unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.ChangeOfRings.PresheafOfModules use
       restrict_hom_equiv_of_is_locally_surjective
 
-mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.Quiver use Hom-cast_ab
+pub mod Presieve where
+  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use
+      FamilyOfElements, IsAmalgamation-restrict
+  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
+      complete_lattice-inf-le_left, complete_lattice-inf-le_right
 
-mod RingCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.RingCat use
-      IsLocallyInjective, IsLocallySurjective
+  pub mod FamilyOfElements where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
+        Compatible, IsAmalgamation, restrict, restrict-map
+    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presieve.FamilyOfElements use
+        local_preimage
+    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use map
+
+    pub mod Compatible where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use fold
+
+    pub mod IsAmalgamation where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
+          «unfold»
+      pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presieve.FamilyOfElements.IsAmalgamation use
+          map-local_preimage
+
+  pub mod IsSheafFor where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use is_amalgamation
+
+pub mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-op, Hom-unop
 
 mod Root where
-  pub from mathlib.CategoryTheory.Sites.Sheafification use
-      to_sheafify, sheafify, sheafification_adjunction
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs use smul-add
+  pub from mathlib.Algebra.Module.Defs use add-smul
+  pub from mathlib.Algebra.Group.Action.Defs use mul-smul
+
+pub mod Presieve where
+  pub mod FamilyOfElements where
+    -- The scalar multiplication of family of elements of a presheaf of modules `M` over `R`
+    -- by a family of elements of `R`.
+    unfoldable pub smul {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {M : PresheafOfModules {ℓ, κ, μ, ν} R} {X : C} {P : Presieve 𝒞 X}
+        (r : FamilyOfElements (R ⋙ RingCat.forget) P)
+        (m : FamilyOfElements (PresheafOfModules.presheaf M ⋙ AddCommGrpCat.forget) P)
+        → FamilyOfElements (PresheafOfModules.presheaf M ⋙ AddCommGrpCat.forget) P
+    smul r m Y f hf = ⇑ (r Y f hf • ⇓ (m Y f hf))
 
 pub mod PresheafOfModules where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞} where
-    instance pub reflects_isomorphisms_to_sheaf {μ ν} : {R : Sheaf J ⌜ RingCat {μ} ⌝}
-        → Functor.ReflectsIsomorphisms (SheafOfModules.to_sheaf {ℓ, κ, μ, ν} R)
-    reflects_isomorphisms_to_sheaf {R} =
-        let this : Functor.ReflectsIsomorphisms
-            (SheafOfModules.to_sheaf R ⋙ sheaf_to_presheaf J ⌜ AddCommGrpCat ⌝) =
-          reflects_isomorphisms_comp (SheafOfModules.forget R) (to_presheaf R.obj) in
-        ReflectsIsomorphisms-of_comp (SheafOfModules.to_sheaf R)
-          (sheaf_to_presheaf J ⌜ AddCommGrpCat ⌝) ⦃riFG = this⦄
+  pub mod Sheafify where
+    pub app-eq_of_IsLocallyInjective {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R₀ R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ AddCommGrpCat ⌝}
+        (φ : presheaf M₀ ⟹ A) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        (hA : Presheaf.IsSeparated J A (λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂) ↥₁◌) {Y : C}
+        (r₀ r₀' : ↥₁ (R₀.obj (Y ᵒᵖ₀))) (m₀ m₀' : ↥ᴹ (M₀.obj (Y ᵒᵖ₀)))
+        (hr₀ : ⟦ (⇓ α).app (Y ᵒᵖ₀) ⟧ r₀ ≡ ⟦ (⇓ α).app (Y ᵒᵖ₀) ⟧ r₀')
+        (hm₀ : ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ m₀) ≡ ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ m₀'))
+        → ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ (r₀ • m₀)) ≡ ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ (r₀' • m₀'))
+    unfolding Presheaf.equalizer_sieve Sieve.inter
+    app-eq_of_IsLocallyInjective {C} {J} {R₀} {R} α {M₀} φ hA {Y} r₀ r₀' m₀ m₀' hr₀ hm₀ =
+        Presheaf.IsSeparated.unfold hA Y _
+          (GrothendieckTopology.intersection_covering J
+            (Presheaf.equalizer_sieve-mem {FD = λ R S. ↥₁ R →+* ↥₁ S} {CD = ↥₁◌} J α r₀ r₀' hr₀)
+            (Presheaf.equalizer_sieve-mem {FD = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CD = ↥₁◌} J φ (⇑ m₀)
+              (⇑ m₀') hm₀))
+          _ _
+          λ Z g hg.
+            rw (← NatTrans.naturality_apply {C = C ᵒᵖ} {D = Ab} {CD = ↥₁◌} φ (g ᵒᵖ₁) (⇑ (r₀ • m₀)),
+                ← NatTrans.naturality_apply {C = C ᵒᵖ} {D = Ab} {CD = ↥₁◌} φ (g ᵒᵖ₁)
+                  (⇑ (r₀' • m₀')))
+              let h1 : ⟦ R₀ $₁ g ᵒᵖ₁ ⟧ r₀ ≡ ⟦ R₀ $₁ g ᵒᵖ₁ ⟧ r₀' = out_eq (hg ⬝₀) in
+                let h20 = out_eq (hg ⬝₁) in
+                let h2 : ⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ m₀
+                    ≡ ⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ m₀' =
+                  unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk'
+                    DFunLike.coe ModuleCat-carrier presheaf-cast_map_hom in
+                  h20 in
+                let e0 : ⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ (r₀ • m₀)
+                    ≡ ⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ (r₀' • m₀') =
+                  rw (PresheafOfModules.map-smul M₀ (g ᵒᵖ₁) r₀ m₀,
+                    PresheafOfModules.map-smul M₀ (g ᵒᵖ₁) r₀' m₀', h1, h2) in
+                let e1 : ⟦ presheaf M₀ $₁ g ᵒᵖ₁ ⟧ (⇑ (r₀ • m₀))
+                    ≡ ⟦ presheaf M₀ $₁ g ᵒᵖ₁ ⟧ (⇑ (r₀' • m₀')) =
+                  unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk'
+                    DFunLike.coe ModuleCat-carrier presheaf-cast_map_hom in
+                  e0 in
+                ap (λ x. ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ x) e1
 
-    pub sheafification-fac {μ ν} :
-        {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-        {X Y : PresheafOfModules {ℓ, κ, μ, ν} R₀} (f : X ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ Y)
-        → to_presheaf R₀ $₁ f ≫ Root.to_sheafify J (presheaf Y)
-          ≐ Root.to_sheafify J (presheaf X)
-            ≫ (⇓ ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝) $₁ f)).hom
-    sheafification-fac {R₀} f = in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ f))
+pub mod Presieve where
+  pub mod FamilyOfElements where
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R₀ R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ AddCommGrpCat {ν} ⌝}
+        (φ : PresheafOfModules.presheaf M₀ ⟹ A) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ where
+      pub IsCompatible-map-smul_aux :
+          (hA : Presheaf.IsSeparated J A (λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂) ↥₁◌) {X : C}
+          (r : ↥₁ (R.obj (X ᵒᵖ₀))) (m : ↥₁ (A.obj (X ᵒᵖ₀))) {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+          (g : Z ⟶⟨ 𝒞 ⟩ Y) (r₀ : ↥₁ (R₀.obj (Y ᵒᵖ₀))) (r₀' : ↥₁ (R₀.obj (Z ᵒᵖ₀)))
+          (m₀ : ↥ᴹ (M₀.obj (Y ᵒᵖ₀))) (m₀' : ↥ᴹ (M₀.obj (Z ᵒᵖ₀)))
+          (hr₀ : ⟦ (⇓ α).app (Y ᵒᵖ₀) ⟧ r₀ ≡ ⟦ R $₁ f ᵒᵖ₁ ⟧ r)
+          (hr₀' : ⟦ (⇓ α).app (Z ᵒᵖ₀) ⟧ r₀' ≡ ⟦ R $₁ (f ᵒᵖ₁ ≫ g ᵒᵖ₁) ⟧ r)
+          (hm₀ : ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ m₀) ≡ ⟦ A $₁ f ᵒᵖ₁ ⟧ m)
+          (hm₀' : ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ m₀') ≡ ⟦ A $₁ (f ᵒᵖ₁ ≫ g ᵒᵖ₁) ⟧ m)
+          → ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ (r₀ • m₀))))
+            ≡ ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (r₀' • m₀'))
+      IsCompatible-map-smul_aux hA r m {Y} {Z} f g r₀ r₀' m₀ m₀' hr₀ hr₀' hm₀ hm₀' =
+          ap (λ x. ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ x))) (PresheafOfModules.map-smul M₀ (g ᵒᵖ₁) r₀ m₀)
+          ∙ ap (λ x. ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ x)) (unfold ModuleCat-carrier in refl)
+          ∙ PresheafOfModules.Sheafify.app-eq_of_IsLocallyInjective α φ hA (⟦ R₀ $₁ g ᵒᵖ₁ ⟧ r₀) r₀'
+              (⇓ (⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ m₀)) m₀'
+              (NatTrans.naturality_apply {FD = λ R S. ↥₁ R →+* ↥₁ S} {CD = ↥₁◌} α (g ᵒᵖ₁) r₀
+                ∙ rw (hr₀, hr₀', Functor.map-comp R, RingCat.comp_apply) refl)
+              let n =
+                  NatTrans.naturality_apply {FD = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CD = ↥₁◌} φ (g ᵒᵖ₁)
+                    (⇑ m₀) in
+                let h : ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ m₀)))
+                    ≡ ⟦ A $₁ g ᵒᵖ₁ ⟧ (⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ m₀)) =
+                  unfold AddMonoidHom.mk' DFunLike.coe PresheafOfModules.presheaf-cast_map_hom in
+                  n in
+                h ∙ rw (hm₀, hm₀', Functor.map-comp A, AddCommGrpCat.coe-comp) refl
 
-    mod _ {μ ν} {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-        ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ where
-      pub sheafification-map-id : (M₀ : PresheafOfModules R₀)
-          → sheafify_map α
-              (Root.to_sheafify J (presheaf M₀))
-              (Root.to_sheafify J (presheaf M₀))
-              (𝟙⟨ PresheafOfModulesᶜ R₀ ⟩ M₀)
-              ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝)
-                $₁ 𝟙⟨ PresheafOfModulesᶜ R₀ ⟩ M₀)
-              (in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ 𝟙⟨ PresheafOfModulesᶜ R₀ ⟩ M₀)))
-            ≐ 𝟙⟨ SheafOfModulesᶜ R ⟩ (
-                sheafify α {M₀ = M₀} {A = (presheaf_to_sheaf J ⌜ Ab {ν} ⌝).obj (presheaf M₀)}
-                  (Root.to_sheafify J (presheaf M₀)))
-      unfolding AddMonoidHom.mk' CategoryStruct-id DFunLike.coe hom_mk sheafify_map
-      sheafification-map-id M₀ =
-          let A = (presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝).obj (presheaf M₀) in
-          let φ = mathlib.CategoryTheory.Sites.Sheafification.to_sheafify J (presheaf M₀) in
-          let S = sheafify α φ in
-          subst
-            (λ t.
-              (fc : _)
-              → sheafify_map α φ φ (𝟙⟨ category ⟩ M₀) t fc ≐ 𝟙⟨ SheafOfModules.category ⟩ S)
-            (sym (Functor.map-id (to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝) M₀))
-            (λ fc. in_eq (SheafOfModules.hom_ext (
-                Injective.unfold (Functor.map-Injective (to_presheaf R.obj)) _ _
-                  unfold AddCommGrpCat-carrier ModuleCat-carrier in refl)))
-            _
+      pub IsCompatible-map-smul :
+          (hA : Presheaf.IsSeparated J A (λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂) ↥₁◌) {X : C}
+          (r : ↥₁ (R.obj (X ᵒᵖ₀))) (m : ↥₁ (A.obj (X ᵒᵖ₀))) {P : Presieve 𝒞 X}
+          (r₀ : FamilyOfElements (R₀ ⋙ RingCat.forget) P)
+          (m₀ : FamilyOfElements (PresheafOfModules.presheaf M₀ ⋙ AddCommGrpCat.forget) P)
+          (hr₀ : IsAmalgamation {P = R ⋙ RingCat.forget}
+            (map r₀ (Functor.whisker_right α RingCat.forget))
+            r)
+          (hm₀ : IsAmalgamation {P = A ⋙ AddCommGrpCat.forget}
+            (map m₀ (Functor.whisker_right φ AddCommGrpCat.forget))
+            m)
+          → Compatible {P = A ⋙ AddCommGrpCat.forget}
+              (map (smul {M = M₀} r₀ m₀) (Functor.whisker_right φ AddCommGrpCat.forget))
+      unfolding smul map
+      IsCompatible-map-smul hA {X} r m {P} r₀ m₀ hr₀ hm₀ =
+          Compatible.fold λ Y₁ Y₂ Z g₁ g₂ f₁ f₂ h₁ h₂ fac.
+            let e = sym op-comp ∙ ap Quiver.Hom-op fac ∙ op-comp in
+            let d = D f₁ g₁ h₁ in
+            unfold AddMonoidHom.mk' DFunLike.coe in
+            sym (K g₁ (r₀ Y₁ f₁ h₁ • ⇓ (m₀ Y₁ f₁ h₁)))
+            ∙ IsCompatible-map-smul_aux hA r m f₁ g₁ _ _ _ _ (H f₁ h₁).0 d.0 (H f₁ h₁).1 d.1
+            ∙ sym (
+                IsCompatible-map-smul_aux hA r m f₂ g₂ _ _ _ _ (H f₂ h₂).0
+                  (d.0 ∙ ap (λ k. ⟦ R $₁ k ⟧ r) e) (H f₂ h₂).1 (d.1 ∙ ap (λ k. ⟦ A $₁ k ⟧ m) e))
+            ∙ K g₂ (r₀ Y₂ f₂ h₂ • ⇓ (m₀ Y₂ f₂ h₂))
+        where
+          K : {Y Z : C} (g : Z ⟶⟨ 𝒞 ⟩ Y) (x : ↥ᴹ M₀.obj (Y ᵒᵖ₀))
+              → ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ x)))
+                ≡ ⟦ A $₁ g ᵒᵖ₁ ⟧ (⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ x))
+          K g x =
+              let n =
+                NatTrans.naturality_apply {FD = λ a b. ↥₁ a →+ ↥₁ b} {CD = ↥₁◌} φ (g ᵒᵖ₁) (⇑ x) in
+              unfold AddMonoidHom.mk' DFunLike.coe PresheafOfModules.presheaf-cast_map_hom in n
 
-      pub sheafification-map-comp :
-          (X Y Z : PresheafOfModules R₀) (x : X ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ Y)
-          (x' : Y ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ Z)
-          → sheafify_map {R = R} α
-              (Root.to_sheafify J (presheaf X))
-              (Root.to_sheafify J (presheaf Z))
-              (x ≫ x')
-              ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝) $₁ (x ≫ x'))
-              (in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ (x ≫ x'))))
-            ≐ sheafify_map {R = R} α
-                (Root.to_sheafify J (presheaf X))
-                (Root.to_sheafify J (presheaf Y))
-                x
-                ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝) $₁ x)
-                (in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ x)))
-              ≫ sheafify_map α
-                  (Root.to_sheafify J (presheaf Y))
-                  (Root.to_sheafify J (presheaf Z))
-                  x'
-                  ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝) $₁ x')
-                  (in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ x')))
-      unfolding AddMonoidHom.mk' CategoryStruct-comp DFunLike.coe Injectiveᵖ hom_mk sheafify_map
-      sheafification-map-comp X Y Z x x' = in_eq (SheafOfModules.hom_ext (
-            Injective.unfold (Functor.map-Injective (to_presheaf _)) _ _
-              let e = ObjectProperty.hom_ext_iff.0 (
-                  Functor.map-comp (to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝) x x') in
-                unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp
-                  LinearMap.cast_to_module_cat_of hom_mk-cast Quiver.Hom-cast_ab in
-                e))
+          H : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (h : El (P Y f))
+              → ⟦ (⇓ α).app (Y ᵒᵖ₀) ⟧ (r₀ Y f h) ≡ ⟦ R $₁ f ᵒᵖ₁ ⟧ r
+                × ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ (⇓ (m₀ Y f h))) ≡ ⟦ A $₁ f ᵒᵖ₁ ⟧ m
+          H f h = (unfold DFunLike.coe in sym (IsAmalgamation.unfold hr₀ _ f h),
+              let n = sym (IsAmalgamation.unfold hm₀ _ f h) in
+                unfold DFunLike.coe PresheafOfModules.presheaf-cast_map_hom in n)
 
-  -- Given a locally bijective morphism `α : R₀ ⟶ R.obj` where `R₀` is a presheaf of rings and `R` a
-  -- sheaf of rings (i.e. `R` identifies to the sheafification of `R₀`), this is the associated
-  -- sheaf of modules functor `PresheafOfModules {_, _, _, ν} R₀ ⥤ SheafOfModules {_, _, _, ν} R`.
-  abbrev pub sheafification {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
+          D : {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) (h : El (P Y f))
+              → ⟦ (⇓ α).app (Z ᵒᵖ₀) ⟧ (⟦ R₀ $₁ g ᵒᵖ₁ ⟧ (r₀ Y f h)) ≡ ⟦ R $₁ (f ᵒᵖ₁ ≫ g ᵒᵖ₁) ⟧ r
+                × ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧
+                    (⇑ (⇓ (⟦ PresheafOfModules-map M₀ (g ᵒᵖ₁) ⟧ (⇓ (m₀ Y f h)))))
+                  ≡ ⟦ A $₁ (f ᵒᵖ₁ ≫ g ᵒᵖ₁) ⟧ m
+          D f g h =
+              (NatTrans.naturality_apply {FD = λ a b. ↥₁ a →+* ↥₁ b} {CD = ↥₁◌} α (g ᵒᵖ₁) (r₀ _ f h)
+                  ∙ rw ((H f h).0, Functor.map-comp R, RingCat.comp_apply) refl,
+                K g _ ∙ rw ((H f h).1, Functor.map-comp A, AddCommGrpCat.coe-comp) refl)
+
+pub mod PresheafOfModules where
+  pub mod Sheafify where
+    -- Assuming `α : R₀ ⟶ R.obj` is the sheafification map of a presheaf of rings `R₀` and
+    -- `φ : presheaf M₀ ⟶ A.obj` is the sheafification map of the underlying sheaf of
+    -- abelian groups of a presheaf of modules `M₀` over `R₀`, then given `r : R.obj.obj X` and
+    -- `m : A.obj.obj X`, this structure contains the data of `x : A.obj.obj X` along with the
+    -- property which makes `x` a good candidate for the definition of the scalar multiplication
+    -- `r • m`.
+    pub record SMulCandidate {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        {J : GrothendieckTopology 𝒞} {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+        (α : R₀ ⟹ R.obj) {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+        {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝} (φ : presheaf M₀ ⟹ A.obj) {X : C ᵒᵖ}
+        (r : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X)) : Type ν where
+      -- The candidate for the scalar product `r • m`.
+      pub x : ↥₁ (A.obj.obj X)
+      pub h' : El (
+          ∀₃ᵖ λ (Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (r₀ : ↥₁ (R₀.obj Y)).
+            ⟦ (⇓ α).app Y ⟧ r₀ ≡ᵖ ⟦ R.obj $₁ f ⟧ r
+            →ᵖ ∀ᵖ λ (m₀ : ↥ᴹ (M₀.obj Y)).
+              ⟦ (⇓ φ).app Y ⟧ (⇑ m₀) ≡ᵖ ⟦ A.obj $₁ f ⟧ m
+              →ᵖ ⟦ A.obj $₁ f ⟧ x ≡ᵖ ⟦ (⇓ φ).app Y ⟧ (⇑ (r₀ • m₀)))
+
+    pub mod SMulCandidate where
+      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+          {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} where
+        instance abbrev pub coded {ν} :
+            {α : R₀ ⟹ R.obj} {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+            {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝} {φ : presheaf M₀ ⟹ A.obj} {X : C ᵒᵖ}
+            {r : ↥₁ (R.obj.obj X)} {m : ↥₁ (A.obj.obj X)}
+            → Coded (SMulCandidate {R = R} α {A = A} φ {X = X} r m)
+        coded =
+            by_fields (_ × _) (λ s. (s.x, s.h')) (λ t. record { x = t.0; h' = t.1 }) λ _. Id.refl
+
+        pub mk'-map-eq-app_smul {ν} :
+            (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+            {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat ⌝}
+            (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ {X : C ᵒᵖ}
+            (r : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X)) (S : Sieve 𝒞 X.unop)
+            (hS : S ∈ ⟦ J ⟧ X.unop) (r₀ : Presieve.FamilyOfElements (R₀ ⋙ RingCat.forget) S.arrows)
+            (m₀ : Presieve.FamilyOfElements (presheaf M₀ ⋙ AddCommGrpCat.forget) S.arrows)
+            (hr₀ : Presieve.FamilyOfElements.IsAmalgamation {P = R.obj ⋙ RingCat.forget}
+              (Presieve.FamilyOfElements.map r₀ (Functor.whisker_right α RingCat.forget))
+              r)
+            (hm₀ : Presieve.FamilyOfElements.IsAmalgamation {P = A.obj ⋙ AddCommGrpCat.forget}
+              (Presieve.FamilyOfElements.map m₀ (Functor.whisker_right φ AddCommGrpCat.forget))
+              m)
+            (a : ↥₁ (A.obj.obj X))
+            (ha : Presieve.FamilyOfElements.IsAmalgamation {P = A.obj ⋙ AddCommGrpCat.forget}
+              (Presieve.FamilyOfElements.map
+                (Presieve.FamilyOfElements.smul {M = M₀} r₀ m₀)
+                (Functor.whisker_right φ AddCommGrpCat.forget))
+              a)
+            (Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (a₀ : ↥₁ (R₀.obj Y))
+            → ⟦ (⇓ α).app Y ⟧ a₀ ≡ ⟦ R.obj $₁ f ⟧ r
+            → (b₀ : ↥ᴹ (M₀.obj Y)) → ⟦ (⇓ φ).app Y ⟧ (⇑ b₀) ≡ ⟦ A.obj $₁ f ⟧ m
+            → ⟦ A.obj $₁ f ⟧ a ≐ ⟦ (⇓ φ).app Y ⟧ (⇑ (a₀ • b₀))
+        unfolding CategoryStruct-comp Presieve.FamilyOfElements.smul Presieve.FamilyOfElements.map
+            Sieve.pullback
+        mk'-map-eq-app_smul α {M₀} {A} φ {X} r m S hS r₀ m₀ hr₀ hm₀ a ha Y f a₀ ha₀ b₀ hb₀ =
+            let sA = Sheaf.is_separated A in
+            in_eq (
+              Presheaf.IsSeparated.unfold sA Y.unop _
+                (GrothendieckTopology.pullback_stable J (Quiver.Hom-unop f) hS) _ _
+                λ Z g hg.
+                  let t = k Z g hg in
+                  t.0
+                  ∙ app-eq_of_IsLocallyInjective α φ sA _ _ _ _ t.1 t.2
+                  ∙ ap (λ x. ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ x) (sym t.3)
+                  ∙ NatTrans.naturality_apply ⦃conDFD = AddCommGrpCat.concrete_category⦄ φ (g ᵒᵖ₁)
+                      (⇑ (a₀ • b₀)))
+          where
+            k : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y.unop) (hg : El (S.arrows Z (g ≫ Quiver.Hom-unop f)))
+                → (⟦ A.obj $₁ g ᵒᵖ₁ ⟧ (⟦ A.obj $₁ f ⟧ a)
+                    ≡ ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧
+                        (⇑ (r₀ Z (g ≫ Quiver.Hom-unop f) hg • ⇓ (m₀ Z (g ≫ Quiver.Hom-unop f) hg))))
+                  × (⟦ (⇓ α).app (Z ᵒᵖ₀) ⟧ (r₀ Z (g ≫ Quiver.Hom-unop f) hg)
+                      ≡ ⟦ (⇓ α).app (Z ᵒᵖ₀) ⟧ (⟦ R₀ $₁ g ᵒᵖ₁ ⟧ a₀))
+                  × (⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (m₀ Z (g ≫ Quiver.Hom-unop f) hg)))
+                      ≡ ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (⟦ presheaf M₀ $₁ g ᵒᵖ₁ ⟧ (⇑ b₀)))))
+                  × (⟦ presheaf M₀ $₁ g ᵒᵖ₁ ⟧ (⇑ (a₀ • b₀))
+                      ≡ ⇑ (⟦ R₀ $₁ g ᵒᵖ₁ ⟧ a₀ • ⇓ (⟦ presheaf M₀ $₁ g ᵒᵖ₁ ⟧ (⇑ b₀))))
+            k Z g hg =
+                (sym (
+                      ConcreteCategory.comp_apply ⦃i = AddCommGrpCat.concrete_category⦄ (A.obj $₁ f)
+                        (A.obj $₁ g ᵒᵖ₁) a)
+                    ∙ ap
+                        (λ (u : A.obj.obj X ⟶ A.obj.obj (Z ᵒᵖ₀)).
+                          ⟦ hom⟨ AddCommGrpCat.concrete_category ⟩ u ⟧ a)
+                        (sym (Functor.map-comp A.obj f (g ᵒᵖ₁)))
+                    ∙ unfold DFunLike.coe in
+                      Presieve.FamilyOfElements.IsAmalgamation.unfold ha Z _ hg,
+                  let h' : ⟦ (⇓ α).app (Z ᵒᵖ₀) ⟧ (r₀ Z (g ≫ Quiver.Hom-unop f) hg)
+                        ≡ ⟦ R.obj $₁ (f ≫ g ᵒᵖ₁) ⟧ r =
+                      unfold DFunLike.coe in
+                      sym (Presieve.FamilyOfElements.IsAmalgamation.unfold hr₀ Z _ hg) in
+                    h'
+                    ∙ ap (λ (u : R.obj.obj X ⟶ R.obj.obj (Z ᵒᵖ₀)). ⟦ u ⟧ r)
+                        (Functor.map-comp R.obj f (g ᵒᵖ₁))
+                    ∙ RingCat.comp_apply (R.obj $₁ f) (R.obj $₁ g ᵒᵖ₁) r
+                    ∙ ap (λ x. ⟦ R.obj $₁ g ᵒᵖ₁ ⟧ x) (sym ha₀)
+                    ∙ sym (RingCat.comp_apply ((⇓ α).app Y) (R.obj $₁ g ᵒᵖ₁) a₀)
+                    ∙ ap (λ (u : R₀.obj Y ⟶ R.obj.obj (Z ᵒᵖ₀)). ⟦ u ⟧ a₀)
+                        (sym (NatTrans.naturality (⇓ α) (g ᵒᵖ₁)))
+                    ∙ RingCat.comp_apply _ _ a₀,
+                  let h' : ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ (m₀ Z (g ≫ Quiver.Hom-unop f) hg)))
+                        ≡ ⟦ A.obj $₁ (f ≫ g ᵒᵖ₁) ⟧ m =
+                      unfold AddCommGrpCat-carrier DFunLike.coe in
+                      sym (Presieve.FamilyOfElements.IsAmalgamation.unfold ⦃cC = _⦄ hm₀ Z _ hg) in
+                    h'
+                    ∙ ap (λ (u : A.obj.obj X ⟶ A.obj.obj (Z ᵒᵖ₀)). ⟦ u ⟧ m)
+                        (Functor.map-comp A.obj f (g ᵒᵖ₁))
+                    ∙ ConcreteCategory.comp_apply ⦃i = AddCommGrpCat.concrete_category⦄ (A.obj $₁ f)
+                        (A.obj $₁ g ᵒᵖ₁) m
+                    ∙ ap (λ x. ⟦ A.obj $₁ g ᵒᵖ₁ ⟧ x) (sym hb₀)
+                    ∙ sym (
+                        NatTrans.naturality_apply ⦃conDFD = AddCommGrpCat.concrete_category⦄ φ
+                          (g ᵒᵖ₁) (⇑ b₀))
+                    ∙ unfold AddCommGrpCat-carrier in refl,
+                  let w : ↥ᴹ (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R₀ $₁ g ᵒᵖ₁)))).obj
+                          (M₀.obj (Z ᵒᵖ₀))
+                        → ↥₁ (presheaf M₀).obj (Z ᵒᵖ₀) =
+                      λ x. ⇑ (⇓ x) in
+                    let e = ap w (PresheafOfModules.map-smul M₀ (g ᵒᵖ₁) a₀ b₀) in
+                    unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
+                    e)
+
+        -- Constructor for `SMulCandidate`.
+        unfoldable pub mk' {ν} :
+            (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+            {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+            (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ {X : C ᵒᵖ}
+            (r : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X)) (S : Sieve 𝒞 X.unop)
+            (hS : S ∈ ⟦ J ⟧ X.unop) (r₀ : Presieve.FamilyOfElements (R₀ ⋙ RingCat.forget) S.arrows)
+            (m₀ : Presieve.FamilyOfElements (presheaf M₀ ⋙ AddCommGrpCat.forget) S.arrows)
+            (hr₀ : Presieve.FamilyOfElements.IsAmalgamation {P = R.obj ⋙ RingCat.forget}
+              (Presieve.FamilyOfElements.map r₀ (Functor.whisker_right α RingCat.forget))
+              r)
+            (hm₀ : Presieve.FamilyOfElements.IsAmalgamation {P = A.obj ⋙ AddCommGrpCat.forget}
+              (Presieve.FamilyOfElements.map m₀ (Functor.whisker_right φ AddCommGrpCat.forget))
+              m)
+            (a : ↥₁ (A.obj.obj X))
+            (ha : Presieve.FamilyOfElements.IsAmalgamation {P = A.obj ⋙ AddCommGrpCat.forget}
+              (Presieve.FamilyOfElements.map
+                (Presieve.FamilyOfElements.smul {M = M₀} r₀ m₀)
+                (Functor.whisker_right φ AddCommGrpCat.forget))
+              a)
+            → SMulCandidate {R = R} α {A = A} φ {X = X} r m
+        mk' α {A} φ r m S hS r₀ m₀ hr₀ hm₀ a ha = record {
+          x = a;
+          h' = enc (mk'-map-eq-app_smul α {A = A} φ r m S hS r₀ m₀ hr₀ hm₀ a ha);
+        }
+
+        instance pub nonempty {ν} :
+            (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+            ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+            {A : Sheaf J ⌜ AddCommGrpCat ⌝} (φ : presheaf M₀ ⟹ A.obj)
+            ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+            ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ {X : C ᵒᵖ} (r : ↥₁ (R.obj.obj X))
+            (m : ↥₁ (A.obj.obj X))
+            → Nonempty (SMulCandidate {R = R} α {A = A} φ r m)
+        unfolding DFunLike.coe Presheaf.image_sieve Sieve.inter
+        nonempty α {M₀} {A} φ {X} r m = Nonempty.intro (
+            mk' α φ r m S h p q a b _ (
+              Presieve.IsSheafFor.is_amalgamation
+                (Presheaf.IsSheaf.is_sheaf_for
+                  (ObjectProperty.FullSubcategory.property
+                    ((sheaf_compose J AddCommGrpCat.forget).obj A))
+                  S h)
+                (Presieve.FamilyOfElements.IsCompatible-map-smul α φ (Sheaf.is_separated A) r m p q
+                  a b)))
+          where
+            S : Sieve 𝒞 X.unop
+            S =
+                Presheaf.image_sieve {flFA = RingCat.hom_fun_like} α r
+                ⊓ Presheaf.image_sieve {flFA = AddCommGrpCat.hom_fun_like} φ m
+
+            h : S ∈ ⟦ J ⟧ X.unop
+            h =
+                GrothendieckTopology.intersection_covering J
+                  (Presheaf.image_sieve-mem J {FA = λ a b. ↥₁ a →+* ↥₁ b} {CA = ↥₁◌} α r)
+                  (Presheaf.image_sieve-mem J {FA = λ a b. ↥₁ a →+ ↥₁ b} {CA = ↥₁◌} φ m)
+
+            p : Presieve.FamilyOfElements (R₀ ⋙ RingCat.forget) S.arrows
+            p =
+                Presieve.FamilyOfElements.restrict {P = R₀ ⋙ RingCat.forget}
+                  (Presieve.complete_lattice-inf-le_left _ _ _)
+                  (Presieve.FamilyOfElements.local_preimage (Functor.whisker_right α RingCat.forget)
+                    r)
+
+            q : Presieve.FamilyOfElements (presheaf M₀ ⋙ AddCommGrpCat.forget) S.arrows
+            q =
+                Presieve.FamilyOfElements.restrict
+                  {P = presheaf ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ M₀ ⋙ AddCommGrpCat.forget {ν}}
+                  (Presieve.complete_lattice-inf-le_right _ _ _)
+                  (Presieve.FamilyOfElements.local_preimage
+                    (Functor.whisker_right φ AddCommGrpCat.forget) m)
+
+            a :
+                Presieve.FamilyOfElements.IsAmalgamation {P = R.obj ⋙ RingCat.forget}
+                  (Presieve.FamilyOfElements.map p (Functor.whisker_right α RingCat.forget))
+                  r
+            a =
+                subst⁻¹
+                  (λ z.
+                    Presieve.FamilyOfElements.IsAmalgamation
+                      {P = record {
+                        obj = λ x. record {
+                          carrier = ((R.obj ⋙ RingCat.forget).obj x).carrier;
+                          coded = ((R.obj ⋙ RingCat.forget).obj x).coded;
+                        };
+                        map = (R.obj ⋙ RingCat.forget).map;
+                        map_id' = (R.obj ⋙ RingCat.forget).map_id';
+                        map_comp' = (R.obj ⋙ RingCat.forget).map_comp';
+                      }}
+                      z r)
+                  (Presieve.FamilyOfElements.restrict-map
+                    {Q = record {
+                      obj = λ x. record {
+                        carrier = ((R.obj ⋙ RingCat.forget).obj x).carrier;
+                        coded = ((R.obj ⋙ RingCat.forget).obj x).coded;
+                      };
+                      map = (R.obj ⋙ RingCat.forget).map;
+                      map_id' = (R.obj ⋙ RingCat.forget).map_id';
+                      map_comp' = (R.obj ⋙ RingCat.forget).map_comp';
+                    }}
+                    _ _ _)
+                  (Presieve.IsAmalgamation-restrict _ _ r (
+                    Presieve.FamilyOfElements.IsAmalgamation.map-local_preimage
+                      (Functor.whisker_right α RingCat.forget) r))
+
+            b :
+                Presieve.FamilyOfElements.IsAmalgamation {P = A.obj ⋙ AddCommGrpCat.forget}
+                  (Presieve.FamilyOfElements.map q (Functor.whisker_right φ AddCommGrpCat.forget))
+                  m
+            b =
+                subst⁻¹
+                  (λ z.
+                    Presieve.FamilyOfElements.IsAmalgamation
+                      {P = record {
+                        obj = λ x. record {
+                          carrier = ((A.obj ⋙ AddCommGrpCat.forget {ν}).obj x).carrier;
+                          coded = ((A.obj ⋙ AddCommGrpCat.forget {ν}).obj x).coded;
+                        };
+                        map = (A.obj ⋙ AddCommGrpCat.forget {ν}).map;
+                        map_id' = (A.obj ⋙ AddCommGrpCat.forget {ν}).map_id';
+                        map_comp' = (A.obj ⋙ AddCommGrpCat.forget {ν}).map_comp';
+                      }}
+                      z m)
+                  (Presieve.FamilyOfElements.restrict-map
+                    {Q = record {
+                      obj = λ x. record {
+                        carrier = ((A.obj ⋙ AddCommGrpCat.forget {ν}).obj x).carrier;
+                        coded = ((A.obj ⋙ AddCommGrpCat.forget {ν}).obj x).coded;
+                      };
+                      map = (A.obj ⋙ AddCommGrpCat.forget {ν}).map;
+                      map_id' = (A.obj ⋙ AddCommGrpCat.forget {ν}).map_id';
+                      map_comp' = (A.obj ⋙ AddCommGrpCat.forget {ν}).map_comp';
+                    }}
+                    _ _ _)
+                  (Presieve.IsAmalgamation-restrict _ _ m (
+                    Presieve.FamilyOfElements.IsAmalgamation.map-local_preimage
+                      (Functor.whisker_right φ AddCommGrpCat.forget) m))
+
+        instance pub subsingleton {ν} :
+            (α : R₀ ⟹ R.obj) ⦃lsJα : RingCat.IsLocallySurjective J α⦄
+            {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat ⌝}
+            (φ : presheaf M₀ ⟹ A.obj) ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ {X : C ᵒᵖ}
+            (r : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X))
+            → Subsingleton (SMulCandidate {R = R} α {A = A} φ r m)
+        unfolding Presheaf.image_sieve Sieve.inter
+        subsingleton α {M₀} {A} φ {X} r m = Subsingleton.intro λ a b. in_eq (q a b)
+          where
+            wu : {Y : C ᵒᵖ} (z : ↥₁ (presheaf M₀).obj Y) → AddCommGrpCat.carrier-wrap (⇓ z) ≡ z
+            wu z = unfold AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap in refl
+
+            e : (a b : SMulCandidate {R = R} α {A = A} φ r m) → a.x ≡ b.x
+            e a b =
+                Presheaf.IsSeparated.unfold
+                  (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) X.unop _
+                  (GrothendieckTopology.intersection_covering J
+                    (Presheaf.image_sieve-mem J {FA = λ R' S'. ↥₁ R' →+* ↥₁ S'} {CA = ↥₁◌} α r)
+                    (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m))
+                  a.x b.x
+                  λ Y f hf. obtain (out_ex (hf ⬝₀)) λ r₀ hr₀. obtain (out_ex (hf ⬝₁)) λ m₀ hm₀.
+                    let hm : _ = rw (← wu m₀) at hm₀ in
+                    out_eq (a.h' ⬝ (Y ᵒᵖ₀) ⬝ (f ᵒᵖ₁) ⬝ r₀ ⬝ hr₀ ⬝ ⇓ m₀ ⬝ hm)
+                    ∙ sym (out_eq (b.h' ⬝ (Y ᵒᵖ₀) ⬝ (f ᵒᵖ₁) ⬝ r₀ ⬝ hr₀ ⬝ ⇓ m₀ ⬝ hm))
+
+            q : (a b : SMulCandidate {R = R} α {A = A} φ r m) → a ≡ b
+            q a b = λ i. record a { x = e a b i; h' = rw (back (e a b) i) a.h' }
+
+        instance abbrev pub unique {ν} :
+            (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+            ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+            {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝} (φ : presheaf M₀ ⟹ A.obj)
+            ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+            ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ {X : C ᵒᵖ} (r : ↥₁ (R.obj.obj X))
+            (m : ↥₁ (A.obj.obj X))
+            → Unique (SMulCandidate {R = R} α {A = A} φ {X = X} r m)
+        unique α φ r m = unique_of_subsingleton (Nonempty.some (nonempty α φ r m))
+
+      mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+          {J : GrothendieckTopology 𝒞} {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+          {α : R₀ ⟹ R.obj} {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+          {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝} {φ : presheaf M₀ ⟹ A.obj} {X : C ᵒᵖ}
+          {r : ↥₁ (R.obj.obj X)} {m : ↥₁ (A.obj.obj X)}
+          (s : SMulCandidate {ℓ, κ, μ, ν} {C = C} {J = J} {R₀ = R₀} {R = R} α {M₀ = M₀} {A = A} φ
+            {X = X} r m) where
+        pub h : {Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (r₀ : ↥₁ (R₀.obj Y))
+            → ⟦ (⇓ α).app Y ⟧ r₀ ≡ ⟦ R.obj $₁ f ⟧ r
+            → (m₀ : ↥ᴹ (M₀.obj Y)) → ⟦ (⇓ φ).app Y ⟧ (⇑ m₀) ≡ ⟦ A.obj $₁ f ⟧ m
+            → ⟦ A.obj $₁ f ⟧ s.x ≡ ⟦ (⇓ φ).app Y ⟧ (⇑ (r₀ • m₀))
+        h {Y} f r₀ h₁ m₀ h₂ = out_eq (s.h' ⬝ Y ⬝ f ⬝ r₀ ⬝ in_eq h₁ ⬝ m₀ ⬝ in_eq h₂)
+
+    from SMulCandidate use
+        coded as SMulCandidate-coded, nonempty as SMulCandidate-nonempty,
+        subsingleton as SMulCandidate-subsingleton, unique as SMulCandidate-unique
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
+        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄ where
+      mod _ {ν} {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+          (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+          ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ {X : C ᵒᵖ} (r : ↥₁ (R.obj.obj X))
+          (m : ↥₁ (A.obj.obj X)) where
+        -- The (unique) element in `SMulCandidate α φ r m`.
+        unfoldable pub smul_candidate : SMulCandidate {R = R} α {A = A} φ r m
+        smul_candidate = default
+
+        -- The scalar multiplication on the sheafification of a presheaf of modules.
+        unfoldable pub smul : ↥₁ (A.obj.obj X)
+        smul = (smul_candidate).x
+
+        pub map-smul-eq :
+            {Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (r₀ : ↥₁ (R₀.obj Y))
+            (hr₀ : ⟦ (⇓ α).app Y ⟧ r₀ ≡ ⟦ R.obj $₁ f ⟧ r) (m₀ : ↥ᴹ (M₀.obj Y))
+            (hm₀ : ⟦ (⇓ φ).app Y ⟧ (⇑ m₀) ≡ ⟦ A.obj $₁ f ⟧ m)
+            → ⟦ A.obj $₁ f ⟧ (
+                mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.Sheafify.smul
+                  {R = R} α {A = A} φ r m)
+              ≡ ⟦ (⇓ φ).app Y ⟧ (⇑ (r₀ • m₀))
+        unfolding smul
+        map-smul-eq {Y} f r₀ hr₀ m₀ hm₀ =
+            out_eq ((smul_candidate).h' ⬝ Y ⬝ f ⬝ r₀ ⬝ in_eq hr₀ ⬝ m₀ ⬝ in_eq hm₀)
+
+      mod _ {ν} {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+          (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+          ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ {X : C ᵒᵖ} where
+        pub one-smul : (m : ↥₁ (A.obj.obj X)) → smul {A = A} φ 𝟙 m ≡ m
+        unfolding Presheaf.image_sieve
+        one-smul m =
+            Presheaf.IsSeparated.unfold {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌}
+              (Sheaf.is_separated A) X.unop _
+              (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m) _ _
+              λ Y f hf. obtain (out_ex hf) λ m₀ hm₀.
+                let h : ⟦ (⇓ φ).app (Y ᵒᵖ₀) ⟧ (⇑ (⇓ m₀)) ≡ ⟦ A.obj $₁ f ᵒᵖ₁ ⟧ m =
+                  unfold presheaf-cast_map_hom in
+                  out_eq ⦃c = AddCommGrpCat.carrier-coded {s = A.obj.obj (Y ᵒᵖ₀)}⦄ hm₀ in
+                map-smul-eq φ 𝟙 m (f ᵒᵖ₁) 𝟙 (map-one _ ∙ sym (map-one _)) (⇓ m₀) h
+                ∙ rw
+                    (mathlib.Algebra.Group.Action.Defs.one-smul (↥₁ R₀.obj (Y ᵒᵖ₀))
+                      ⦃actMα = GroupWithZeroAction.DistribMulAction-to_mul_action⦄ (⇓ m₀))
+                    h
+
+        pub zero-smul : (m : ↥₁ (A.obj.obj X)) → smul {A = A} φ 𝟘 m ≡ 𝟘
+        unfolding Presheaf.image_sieve
+        zero-smul m =
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) X.unop _
+              (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m) _ _
+              λ Z f hf. obtain (out_ex hf) λ m₀ hm₀.
+                let h : ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ (⇓ m₀)) ≡ ⟦ A.obj $₁ Quiver.Hom-op f ⟧ m =
+                  unfold AddCommGrpCat-carrier in
+                  out_eq ⦃c = AddCommGrpCat.carrier_coded (A.obj.obj (Z ᵒᵖ₀))⦄ hm₀ in
+                map-smul-eq φ _ m (Quiver.Hom-op f) 𝟘 (map-zero _ ∙ sym (map-zero _)) (⇓ m₀) h
+                ∙ rw
+                    (mathlib.Algebra.GroupWithZero.Action.Defs.zero-smul (↥₁ (R₀.obj (Z ᵒᵖ₀)))
+                      (⇓ m₀))
+                    (map-zero _ ∙ sym (map-zero _))
+
+        pub smul-zero : (r : ↥₁ (R.obj.obj X)) → smul {A = A} φ r 𝟘 ≡ 𝟘
+        unfolding Presheaf.image_sieve
+        smul-zero r =
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) X.unop _
+              (Presheaf.image_sieve-mem J {FA = λ R S. ↥₁ R →+* ↥₁ S} {CA = ↥₁◌} α r) _ _
+              λ Z f hf. obtain (out_ex hf) λ r₀ hr₀.
+                map-smul-eq φ r 𝟘 (Quiver.Hom-op f) r₀ (dec hr₀) 𝟘 (map-zero _ ∙ sym (map-zero _))
+                ∙ ap (λ x. ⟦ (⇓ φ).app (Opposite.op Z) ⟧ (⇑ x))
+                    (mathlib.Algebra.GroupWithZero.Action.Defs.smul-zero r₀)
+                ∙ map-zero _
+                ∙ sym (map-zero _)
+
+        pub smul-add : (r : ↥₁ (R.obj.obj X)) (m m' : ↥₁ (A.obj.obj X))
+            → smul {A = A} φ r (m + m') ≡ smul {A = A} φ r m + smul {A = A} φ r m'
+        unfolding Presheaf.image_sieve Sieve.inter
+        smul-add r m m' =
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) X.unop _
+              (GrothendieckTopology.intersection_covering J
+                (GrothendieckTopology.intersection_covering J
+                  (Presheaf.image_sieve-mem J {FA = λ R S. ↥₁ R →+* ↥₁ S} {CA = ↥₁◌} α r)
+                  (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m))
+                (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m'))
+              _ _
+              λ Z f hf. obtain (out_ex (hf ⬝₀ ⬝₀)) λ r₀ hr₀. obtain (out_ex (hf ⬝₀ ⬝₁)) λ m₀ hm₀.
+                obtain (out_ex (hf ⬝₁)) λ m₀' hm₀'.
+                  let Y = Z ᵒᵖ₀ in
+                  let g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y = f ᵒᵖ₁ in
+                  let e = out_eq hr₀ in
+                  let a = ⇓ m₀ in
+                  let b = ⇓ m₀' in
+                  let h = F Y g m₀ m (dec hm₀) in
+                  let h' = F Y g m₀' m' (dec hm₀') in
+                  let k = AddMonoidHom.map-add (⇓ (A.obj $₁ g)).hom' in
+                  map-smul-eq φ r (m + m') g r₀ e (a + b) (P Y a b ∙ ap₂ ◌+◌ h h' ∙ sym (k m m'))
+                  ∙ ap (λ z. ⟦ (⇓ φ).app Y ⟧ (⇑ z)) (Root.smul-add r₀ a b)
+                  ∙ P Y (r₀ • a) (r₀ • b)
+                  ∙ sym (
+                      k _ _
+                      ∙ ap₂ ◌+◌ (map-smul-eq φ r m g r₀ e a h) (map-smul-eq φ r m' g r₀ e b h'))
+          where
+            F : (Y : C ᵒᵖ) (g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (x : ↥₁ ((presheaf M₀).obj Y)) (n : ↥₁ A.obj.obj X)
+                → ⟦ (⇓ φ).app Y ⟧ x ≡ ⟦ A.obj $₁ g ⟧ n
+                → ⟦ (⇓ φ).app Y ⟧ (⇑ (⇓ x)) ≡ ⟦ A.obj $₁ g ⟧ n
+            F Y g x n h = unfold AddCommGrpCat-carrier in h
+
+            P : (Y : C ᵒᵖ) (x y : ↥ᴹ M₀.obj Y)
+                → ⟦ (⇓ φ).app Y ⟧ (⇑ (x + y)) ≡ ⟦ (⇓ φ).app Y ⟧ (⇑ x) + ⟦ (⇓ φ).app Y ⟧ (⇑ y)
+            P Y x y =
+                let q = AddMonoidHom.map-add (⇓ ((⇓ φ).app Y)).hom' (⇑ x) (⇑ y) in
+                unfold AddCommGrpCat-carrier in q
+
+        pub add-smul : (r r' : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X))
+            → smul {A = A} φ (r + r') m ≡ smul {A = A} φ r m + smul {A = A} φ r' m
+        unfolding Presheaf.image_sieve Sieve.inter
+        add-smul r r' m =
+            let mem = Presheaf.image_sieve-mem J {FA = λ x y. ↥₁ x →+* ↥₁ y} {CA = ↥₁◌} α in
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) X.unop _
+              (GrothendieckTopology.intersection_covering J
+                (GrothendieckTopology.intersection_covering J (mem r) (mem r'))
+                (Presheaf.image_sieve-mem J {FA = λ x y. ↥₁ x →+ ↥₁ y} {CA = ↥₁◌} φ m))
+              _ _
+              λ Z f hf. obtain (out_ex (hf ⬝₀ ⬝₀)) λ r₀ hr₀. obtain (out_ex (hf ⬝₀ ⬝₁)) λ r₀' hr₀'.
+                obtain (out_ex (hf ⬝₁)) λ m₀ hm₀.
+                  let Y = Z ᵒᵖ₀ in
+                  let g = f ᵒᵖ₁ in
+                  let p = (⇓ φ).app Y in
+                  let h = out_eq hr₀ in
+                  let h' = out_eq hr₀' in
+                  let n : ↥ᴹ M₀.obj Y = unfold AddCommGrpCat-carrier in m₀ in
+                  let hn : ⟦ p ⟧ (⇑ n) ≡ ⟦ A.obj $₁ g ⟧ m =
+                    unfold AddCommGrpCat-carrier in
+                    out_eq ⦃c = AddCommGrpCat.carrier_coded (A.obj.obj Y)⦄ hm₀ in
+                  map-smul-eq {M₀ = M₀} {A = A} φ (r + r') m g (r₀ + r₀')
+                    (map-add _ r₀ r₀' ∙ ap₂ ◌+◌ h h' ∙ sym (map-add _ r r')) n hn
+                  ∙ ap (λ x. ⟦ p ⟧ (⇑ x)) (Root.add-smul r₀ r₀' n)
+                  ∙ ap (λ x. ⟦ p ⟧ x) (wadd (r₀ • n) (r₀' • n))
+                  ∙ AddMonoidHom.map-add p.out.hom' (⇑ (r₀ • n)) (⇑ (r₀' • n))
+                  ∙ ap₂ ◌+◌ (sym (map-smul-eq {M₀ = M₀} {A = A} φ r m g r₀ h n hn))
+                      (sym (map-smul-eq {M₀ = M₀} {A = A} φ r' m g r₀' h' n hn))
+                  ∙ sym (AddMonoidHom.map-add (A.obj $₁ g).out.hom' _ _)
+          where
+            wadd : {Y : C ᵒᵖ} (a b : ↥ᴹ M₀.obj Y)
+                → Path (↥₁ (presheaf M₀).obj Y) (⇑ (a + b)) (⇑ a + ⇑ b)
+            wadd a b = unfold AddCommGrpCat-carrier in refl
+
+        pub mul-smul : (r r' : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X))
+            → smul {A = A} φ (r * r') m ≡ smul {A = A} φ r (smul {A = A} φ r' m)
+        unfolding Presheaf.image_sieve Sieve.inter
+        mul-smul r r' m =
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} A) X.unop _
+              (GrothendieckTopology.intersection_covering J
+                (GrothendieckTopology.intersection_covering J
+                  (Presheaf.image_sieve-mem J {FA = λ R S. ↥₁ R →+* ↥₁ S} {CA = ↥₁◌} α r)
+                  (Presheaf.image_sieve-mem J {FA = λ R S. ↥₁ R →+* ↥₁ S} {CA = ↥₁◌} α r'))
+                (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ m))
+              _ _
+              λ Z f hf. obtain (out_ex (hf ⬝₀ ⬝₀)) λ r₀ hr₀. obtain (out_ex (hf ⬝₀ ⬝₁)) λ r₀' hr₀'.
+                obtain (out_ex (hf ⬝₁)) λ w hw.
+                  let w' = ⇓ w in
+                  let a = r₀ in
+                  let b = r₀' in
+                  let hw' = out_eq hw in
+                  map-smul-eq φ (r * r') m (f ᵒᵖ₁) (r₀ * r₀')
+                    (map-mul (hom⟨ RingCat.concrete_category ⟩ ((⇓ α).app (Z ᵒᵖ₀))) r₀ r₀'
+                      ∙ ap₂ ◌*◌ (out_eq hr₀) (out_eq hr₀')
+                      ∙ sym (map-mul (hom⟨ RingCat.concrete_category ⟩ (R.obj $₁ f ᵒᵖ₁)) r r'))
+                    w' (unfold presheaf-cast_map_hom in hw')
+                  ∙ ap (λ x. ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ x))
+                      (Root.mul-smul
+                        ⦃i = mathlib.Algebra.Group.Action.Defs.MulAction-to_semigroup_action
+                          ⦃i = GroupWithZeroAction.DistribMulAction-to_mul_action⦄⦄
+                        a b w')
+                  ∙ sym (
+                      map-smul-eq φ r (smul φ r' m) (f ᵒᵖ₁) r₀ (out_eq hr₀) (r₀' • w') (
+                        sym (
+                          map-smul-eq φ r' m (f ᵒᵖ₁) r₀' (out_eq hr₀') w'
+                            unfold presheaf-cast_map_hom in hw')))
+
+      mod _ {ν} {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+          (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+          ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ (X : C ᵒᵖ) where
+        -- The module structure on the sections of the sheafification of the underlying
+        -- presheaf of abelian groups of a presheaf of modules.
+        abbrev pub «module» : Module (↥₁ (R.obj.obj X)) (↥₁ (A.obj.obj X))
+        «module» = record {
+          to_distrib_mul_action = record {
+            to_mul_action = record {
+              to_semigroup_action = record {
+                to_smul = record { smul = λ r m. smul {M₀ = M₀} {A = A} φ {X = X} r m };
+                mul_smul' =
+                    unfold law in recode (mul-smul {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+              };
+              one_smul' = unfold law in recode (one-smul {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+            };
+            smul_zero' = unfold law in recode (smul-zero {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+            smul_add' = unfold law in recode (smul-add {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+          };
+          add_smul' = unfold law in recode (add-smul {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+          zero_smul' = unfold law in recode (zero-smul {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄ {X = X});
+        }
+
+        pub map-smul : {Y : C ᵒᵖ} (π : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (r : ↥₁ (R.obj.obj X)) (m : ↥₁ (A.obj.obj X))
+            → ⟦ A.obj $₁ π ⟧ (smul {A = A} φ r m)
+              ≡ smul {A = A} φ (⟦ R.obj $₁ π ⟧ r) (⟦ A.obj $₁ π ⟧ m)
+        unfolding Presheaf.image_sieve Sieve.inter
+        map-smul {Y} π r m =
+            Presheaf.IsSeparated.unfold
+              (Sheaf.is_separated ⦃conAFA = AddCommGrpCat.concrete_category⦄ A) Y.unop _
+              (GrothendieckTopology.intersection_covering J
+                (Presheaf.image_sieve-mem J {FA = λ R S. ↥₁ R →+* ↥₁ S} {CA = ↥₁◌} α
+                  (⟦ R.obj $₁ π ⟧ r))
+                (Presheaf.image_sieve-mem J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂} {CA = ↥₁◌} φ
+                  (⟦ A.obj $₁ π ⟧ m)))
+              _ _
+              λ Z f hf. obtain (out_ex (hf ⬝₀)) λ r₀ hr₀. obtain (out_ex (hf ⬝₁)) λ m₀ hm₀.
+                let m₁ : ↥ᴹ M₀.obj (Z ᵒᵖ₀) = unfold AddCommGrpCat-carrier AddCommGrpCat-of in m₀ in
+                let h₁ = out_eq hr₀ in
+                let h₂ : ⟦ (⇓ φ).app (Z ᵒᵖ₀) ⟧ (⇑ m₁) ≡ ⟦ A.obj $₁ f ᵒᵖ₁ ⟧ (⟦ A.obj $₁ π ⟧ m) =
+                  unfold AddCommGrpCat-carrier AddCommGrpCat-of in
+                  out_eq ⦃c = AddCommGrpCat.carrier_coded (A.obj.obj (Opposite.op Z))⦄ hm₀ in
+                let cA : (x : ↥₁ A.obj.obj X)
+                    → ⟦ A.obj $₁ (π ≫ f ᵒᵖ₁) ⟧ x ≡ ⟦ A.obj $₁ f ᵒᵖ₁ ⟧ (⟦ A.obj $₁ π ⟧ x) =
+                  λ x. rw (Functor.map-comp A.obj π (f ᵒᵖ₁)) (
+                    ConcreteCategory.comp_apply ⦃i = AddCommGrpCat.concrete_category⦄ (A.obj $₁ π)
+                      (A.obj $₁ f ᵒᵖ₁) x) in
+                let cR : ⟦ R.obj $₁ (π ≫ f ᵒᵖ₁) ⟧ r ≡ ⟦ R.obj $₁ f ᵒᵖ₁ ⟧ (⟦ R.obj $₁ π ⟧ r) =
+                  rw (Functor.map-comp R.obj π (f ᵒᵖ₁))
+                    (RingCat.comp_apply (R.obj $₁ π) (R.obj $₁ f ᵒᵖ₁) r) in
+                sym (cA (smul φ r m))
+                ∙ map-smul-eq φ r m (π ≫ f ᵒᵖ₁) r₀ (h₁ ∙ sym cR) m₁ (h₂ ∙ sym (cA m))
+                ∙ sym (map-smul-eq φ (⟦ R.obj $₁ π ⟧ r) (⟦ A.obj $₁ π ⟧ m) (f ᵒᵖ₁) r₀ h₁ m₁ h₂)
+
+  from Sheafify.SMulCandidate use
+      coded as Sheafify-SMulCandidate-coded, nonempty as Sheafify-SMulCandidate-nonempty,
+      subsingleton as Sheafify-SMulCandidate-subsingleton, unique as Sheafify-SMulCandidate-unique
+
+  -- Assuming `α : R₀ ⟶ R.obj` is the sheafification map of a presheaf of rings `R₀`
+  -- and `φ : presheaf M₀ ⟶ A.obj` is the sheafification map of the underlying
+  -- sheaf of abelian groups of a presheaf of modules `M₀` over `R₀`, this is
+  -- the sheaf of modules over `R` which is obtained by endowing the sections of
+  -- `A.obj` with a scalar multiplication.
+  abbrev pub sheafify {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
       ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-      → PresheafOfModulesᶜ {ℓ, κ, μ, ν} R₀ ⥤ SheafOfModulesᶜ {ℓ, κ, μ, ν} R
-  sheafification {J} {R₀} α ⦃welbJ⦄ = record {
-    obj = λ M₀.
-        sheafify α {A = (presheaf_to_sheaf J ⌜ Ab ⌝).obj (presheaf M₀)}
-          (Root.to_sheafify J (presheaf M₀));
-    map = λ X Y f.
-        sheafify_map α (Root.to_sheafify J (presheaf X)) (Root.to_sheafify J (presheaf Y)) f
-          ((to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝) $₁ f) (sheafification-fac f);
-    map_id' = sheafification-map-id α ⦃welbJ = welbJ⦄;
-    map_comp' = sheafification-map-comp α ⦃welbJ = welbJ⦄;
+      {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat ⌝}
+      (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+      ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+      → SheafOfModules {ℓ, κ, μ, ν} R
+  sheafify {R} α {A} φ = record {
+    val =
+        of_presheaf A.obj ⦃modRM = Sheafify.module {R = R} α {A = A} φ⦄
+          λ X Y. recode (Sheafify.map-smul {R = R} α {A = A} φ X {Y = Y});
+    is_sheaf' =
+        unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in A.property';
   }
 
-  pub sheafification-map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ {X Y : PresheafOfModules R₀}
-      (f : X ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ Y)
-      → sheafification {R = R} α $₁ f
-        ≡ sheafify_map α
-            (Root.to_sheafify J (presheaf X))
-            (Root.to_sheafify J (presheaf Y))
-            f
-            (presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝ $₁ to_presheaf R₀ $₁ f)
-            (in_eq (to_sheafify_naturality J (to_presheaf R₀ $₁ f)))
-  sheafification-map α f = refl
-
-  unfoldable abbrev pub sheafification_comp_to_sheaf-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category α⦄ {a : GrothendieckTopology catα}
-      {b : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {c : Sheaf a ⌜ RingCat ⌝} {d : b ⟹ c.obj}
-      ⦃liad : RingCat.IsLocallyInjective a d⦄ ⦃lsad : RingCat.IsLocallySurjective a d⦄
-      ⦃welba : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a⦄
-      ⦃h : HasWeakSheafify a ⌜ AddCommGrpCat {ν} ⌝⦄
-      (x : sheafification d ⋙ SheafOfModules.to_sheaf c
-        ≅ᶠ sheafification d ⋙ SheafOfModules.to_sheaf {ℓ, κ, μ, ν} c)
-      → sheafification d ⋙ SheafOfModules.to_sheaf c
-        ≅ᶠ to_presheaf b ⋙ presheaf_to_sheaf a ⌜ AddCommGrpCat {ν} ⌝
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap hom_mk hom_mk-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
-      sheafify_map Quiver.Hom-cast_ab
-  sheafification_comp_to_sheaf-cast {α} ⦃cα⦄ ⦃catα⦄ {a} {b} {c} {d} ⦃liad⦄ ⦃lsad⦄ ⦃welba⦄ ⦃h⦄ x = x
-
-  -- The sheafification of presheaves of modules commutes with the functor which
-  -- forgets the module structures.
-  unfoldable pub sheafification_comp_to_sheaf {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-      → sheafification α ⋙ SheafOfModules.to_sheaf R
-        ≅ᶠ to_presheaf R₀ ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {ν} ⌝
-  sheafification_comp_to_sheaf α = sheafification_comp_to_sheaf-cast (Iso.refl _ _)
-
-  unfoldable abbrev pub sheafification_comp_forget_comp_to_presheaf-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category α⦄ {a : GrothendieckTopology catα}
-      {b : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {c : Sheaf a ⌜ RingCat ⌝} {d : b ⟹ c.obj}
-      ⦃liad : RingCat.IsLocallyInjective a d⦄ ⦃lsad : RingCat.IsLocallySurjective a d⦄
-      ⦃welba : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a⦄
-      ⦃h : HasWeakSheafify a ⌜ AddCommGrpCat {ν} ⌝⦄
-      (x : sheafification d ⋙ SheafOfModules.forget c ⋙ to_presheaf c.obj
-        ≅ᶠ sheafification d ⋙ SheafOfModules.forget {ℓ, κ, μ, ν} c ⋙ to_presheaf c.obj)
-      → sheafification d ⋙ SheafOfModules.forget c ⋙ to_presheaf c.obj
-        ≅ᶠ to_presheaf b
-          ⋙ presheaf_to_sheaf a ⌜ AddCommGrpCat ⌝
-          ⋙ sheaf_to_presheaf a ⌜ AddCommGrpCat {ν} ⌝
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap hom_mk hom_mk-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
-      sheafify_map Quiver.Hom-cast_ab
-  sheafification_comp_forget_comp_to_presheaf-cast {α} ⦃cα⦄ ⦃catα⦄ {a} {b} {c} {d} ⦃liad⦄ ⦃lsad⦄
-        ⦃welba⦄ ⦃h⦄ x =
-      x
-
-  -- The sheafification of presheaves of modules commutes with the functor which
-  -- forgets the module structures.
-  unfoldable pub sheafification_comp_forget_comp_to_presheaf {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-      → sheafification α ⋙ SheafOfModules.forget R ⋙ to_presheaf R.obj
-        ≅ᶠ to_presheaf R₀
-          ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝
-          ⋙ sheaf_to_presheaf J ⌜ AddCommGrpCat {ν} ⌝
-  sheafification_comp_forget_comp_to_presheaf ⦃𝒞⦄ {R₀} {R} α ⦃welbJ⦄ ⦃wsJ⦄ =
-      sheafification_comp_forget_comp_to_presheaf-cast ⦃welba = welbJ⦄ (
-        Iso.refl (PresheafOfModulesᶜ R₀ ⥤ᶜ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ Ab ⌝)
-          (sheafification α ⦃wsJ = wsJ⦄ ⋙ SheafOfModules.forget R ⋙ to_presheaf R.obj))
-
-  -- The bijection between types of morphisms which is part of the adjunction
-  -- `PresheafOfModules.sheafification_adjunction`.
-  unfoldable pub sheafification_hom_equiv {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ {P : PresheafOfModules R₀}
-      {F : SheafOfModules {ℓ, κ, μ, ν} R}
-      → (sheafification α).obj P ⟶⟨ SheafOfModulesᶜ R ⟩ F
-        ≃ P ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj ((SheafOfModules.forget R).obj F)
-  sheafification_hom_equiv {C} ⦃cC⦄ ⦃𝒞⦄ {J} {R₀} {R} α ⦃liJα⦄ ⦃lsJα⦄ ⦃welbJ⦄ ⦃wsJ⦄ {P} {F} =
-      let presheaf₁ = presheaf {ℓ, κ, μ, ν} {C = C} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {R = R₀} P in
-      sheafify_hom_equiv {ℓ, κ, μ, ν} {C = C} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {J = J} {R₀ = R₀} {R = R} α
-        ⦃liJα = liJα⦄ ⦃lsJα = lsJα⦄ {M₀ = P}
-        {A = (presheaf_to_sheaf {ℓ, κ, ν + 1, ν} {C = C} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ J {A = Ab {ν}}
-            ⦃cA = AddCommGrpCat.coded {ν}⦄ (⌜◌⌝ {ν} (Ab {ν}) ⦃i = AddCommGrpCat.category {ν}⦄)
-            ⦃wsJA = wsJ⦄).obj
-          presheaf₁}
-        (Root.to_sheafify {ℓ, κ, ν + 1, ν} {C = C} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ J {D = Ab {ν}}
-          ⦃cD = AddCommGrpCat.coded {ν}⦄ ⦃𝒟 = AddCommGrpCat.category {ν}⦄ ⦃wsJD = wsJ⦄ presheaf₁)
-        ⦃liJφ = GrothendieckTopology.is_locally_injective_to_sheafify {ℓ, κ, ν + 1, ν, ν, ν} {C = C}
-          ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {A = Ab {ν}} ⦃cA = AddCommGrpCat.coded {ν}⦄
-          ⦃𝒜 = AddCommGrpCat.category {ν}⦄
-          {FA = λ x₁ x₂.
-            let s₁ = ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ x₁ in
-            let s₂ = ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ x₂ in
-            ◌→+◌ {ν, ν} s₁
-              ⦃azM = AddZeroClass.to_add_zero {ν} {M = s₁}
-                ⦃i = AddMonoid.to_add_zero_class {ν} {M = s₁}
-                  ⦃i = SubNegMonoid-to_add_monoid
-                    ⦃i = AddGroup-to_sub_neg_monoid
-                      ⦃i = AddCommGroup-to_add_group ⦃i = AddCommGrpCat-str {ν} x₁⦄⦄⦄⦄⦄⦄
-              s₂
-              ⦃azN = AddZeroClass.to_add_zero {ν} {M = s₂}
-                ⦃i = AddMonoid.to_add_zero_class {ν} {M = s₂}
-                  ⦃i = SubNegMonoid-to_add_monoid
-                    ⦃i = AddGroup-to_sub_neg_monoid
-                      ⦃i = AddCommGroup-to_add_group ⦃i = AddCommGrpCat-str {ν} x₂⦄⦄⦄⦄⦄⦄}
-          ⦃cFA = AddCommGrpCat.hom_coded {ν}⦄
-          {CA = λ a. ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ a}
-          ⦃cCA = AddCommGrpCat.carrier_coded {ν}⦄ ⦃flFA = AddCommGrpCat.hom_fun_like {ν}⦄
-          ⦃conAFA = AddCommGrpCat.concrete_category {ν}⦄ {J = J} ⦃welbJA = welbJ⦄ ⦃wsJA = wsJ⦄
-          presheaf₁⦄
-        ⦃lsJφ = GrothendieckTopology.is_locally_surjective_to_sheafify {ℓ, κ, ν + 1, ν, ν, ν}
-          {C = C} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {A = Ab {ν}} ⦃cA = AddCommGrpCat.coded {ν}⦄
-          ⦃𝒜 = AddCommGrpCat.category {ν}⦄
-          {FA = λ x₁ x₂.
-            let s₁ = ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ x₁ in
-            let s₂ = ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ x₂ in
-            ◌→+◌ {ν, ν} s₁
-              ⦃azM = AddZeroClass.to_add_zero {ν} {M = s₁}
-                ⦃i = AddMonoid.to_add_zero_class {ν} {M = s₁}
-                  ⦃i = SubNegMonoid-to_add_monoid
-                    ⦃i = AddGroup-to_sub_neg_monoid
-                      ⦃i = AddCommGroup-to_add_group ⦃i = AddCommGrpCat-str {ν} x₁⦄⦄⦄⦄⦄⦄
-              s₂
-              ⦃azN = AddZeroClass.to_add_zero {ν} {M = s₂}
-                ⦃i = AddMonoid.to_add_zero_class {ν} {M = s₂}
-                  ⦃i = SubNegMonoid-to_add_monoid
-                    ⦃i = AddGroup-to_sub_neg_monoid
-                      ⦃i = AddCommGroup-to_add_group ⦃i = AddCommGrpCat-str {ν} x₂⦄⦄⦄⦄⦄⦄}
-          ⦃cFA = AddCommGrpCat.hom_coded {ν}⦄
-          {CA = λ a. ↥₁◌ {ν} {F = AddCommGrpCat {ν}} ⦃d = AddCommGrpCat.carrier-type {ν}⦄ a}
-          ⦃cCA = AddCommGrpCat.carrier_coded {ν}⦄ ⦃flFA = AddCommGrpCat.hom_fun_like {ν}⦄
-          ⦃conAFA = AddCommGrpCat.concrete_category {ν}⦄ {J = J} ⦃welbJA = welbJ⦄ ⦃wsJA = wsJ⦄
-          presheaf₁⦄
-        ⦃welbJ = welbJ⦄ {F = F}
-
-  unfoldable abbrev pub to_presheaf-map-sheafification_hom_equiv_def-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {a₃ : Sheaf a₁ ⌜ RingCat ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
-      ⦃welba₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a₁⦄
-      ⦃h : HasWeakSheafify a₁ ⌜ AddCommGrpCat {ν} ⌝⦄ {a₅ : PresheafOfModules a₂}
-      {a₆ : SheafOfModules {ℓ, κ, μ, ν} a₃}
-      (x : (to_presheaf a₃.obj).obj ((sheafification {R = a₃} a₄).obj a₅).val
-        ⟹ (to_presheaf a₃.obj).obj a₆.val)
-      → Root.sheafify a₁ (presheaf a₅) ⟹ (to_presheaf a₃.obj).obj a₆.val
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap of_presheaf-cast_map_hom presheaf-cast_map_hom
-  to_presheaf-map-sheafification_hom_equiv_def-cast {α} ⦃cα⦄ ⦃catα⦄ {a₁} {a₂} {a₃} {a₄} ⦃lia₁a₄⦄
-        ⦃lsa₁a₄⦄ ⦃welba₁⦄ ⦃h⦄ {a₅} {a₆} x =
-      x
-
-  unfoldable abbrev pub to_presheaf-map-sheafification_hom_equiv_def-cast_hom {ℓ κ μ ν} :
+  unfoldable abbrev pub to_sheafify-cast {ℓ κ μ ν} :
       {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
       {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : SheafOfModules {ℓ, κ, μ, ν} a₃}
-      (x : presheaf a₅ ⟹ (to_presheaf a₃.obj).obj a₆.val)
-      → (to_presheaf a₂).obj a₅
-        ⟹ (to_presheaf a₂).obj ((restrict_scalars a₄).obj ((SheafOfModules.forget a₃).obj a₆))
-  unfolding AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier
-  to_presheaf-map-sheafification_hom_equiv_def-cast_hom x = x
-
-  pub to_presheaf-map-sheafification_hom_equiv_def {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ {P : PresheafOfModules R₀}
-      {F : SheafOfModules {ℓ, κ, μ, ν} R} (f : (sheafification α).obj P ⟶⟨ SheafOfModulesᶜ R ⟩ F)
-      → to_presheaf R₀ $₁ ⟦ sheafification_hom_equiv α {P = P} {F = F} ⟧ f
-        ≡ to_presheaf-map-sheafification_hom_equiv_def-cast_hom {a₆ = F} (
-            Root.to_sheafify J (presheaf P)
-            ≫ to_presheaf-map-sheafification_hom_equiv_def-cast {a₆ = F}
-                (to_presheaf R.obj $₁ (⇓ f).val))
-  unfolding AddMonoidHom.mk' CategoryStruct-comp Equiv.trans Functor.FullyFaithful.hom_equiv
-      ModuleCat.RestrictScalars.map' sheafification_hom_equiv hom_equiv_of_is_locally_bijective
-      hom_mk restrict_hom_equiv_of_is_locally_surjective sheafify_hom_equiv sheafify_hom_equiv'
-      to_sheafify
-  to_presheaf-map-sheafification_hom_equiv_def α f = refl
-
-  unfoldable abbrev pub to_presheaf-map-sheafification_hom_equiv-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
       ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
-      ⦃welba₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a₁⦄
-      ⦃h : HasWeakSheafify a₁ ⌜ AddCommGrpCat {ν} ⌝⦄ {a₅ : PresheafOfModules a₂}
-      {a₆ : SheafOfModules a₃}
-      (x : (SheafOfModules.to_sheaf a₃).obj ((sheafification a₄).obj a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝ ⟩ (SheafOfModules.to_sheaf a₃).obj a₆)
-      → (presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝).obj (presheaf a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat {ν} ⌝ ⟩ (SheafOfModules.to_sheaf a₃).obj a₆
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap of_presheaf-cast_map_hom presheaf-cast_map_hom
-  to_presheaf-map-sheafification_hom_equiv-cast {α} ⦃cα⦄ ⦃catα⦄ {a₁} {a₂} {a₃} {a₄} ⦃lia₁a₄⦄
-        ⦃lsa₁a₄⦄ ⦃welba₁⦄ ⦃h⦄ {a₅} {a₆} x =
-      x
-
-  unfoldable abbrev pub to_presheaf-map-sheafification_hom_equiv-cast_hom {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : SheafOfModules {ℓ, κ, μ, ν} a₃}
-      (x : presheaf a₅
-        ⟹ (sheaf_to_presheaf a₁ ⌜ AddCommGrpCat {ν} ⌝).obj ((SheafOfModules.to_sheaf a₃).obj a₆))
-      → (to_presheaf a₂).obj a₅
-        ⟹ (to_presheaf a₂).obj ((restrict_scalars a₄).obj ((SheafOfModules.forget a₃).obj a₆))
-  unfolding AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier
-  to_presheaf-map-sheafification_hom_equiv-cast_hom x = x
-
-  pub to_presheaf-map-sheafification_hom_equiv {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ {P : PresheafOfModules R₀}
-      {F : SheafOfModules R} (f : (sheafification α).obj P ⟶⟨ SheafOfModulesᶜ R ⟩ F)
-      → to_presheaf R₀ $₁ ⟦ sheafification_hom_equiv α {P = P} {F = F} ⟧ f
-        ≡ to_presheaf-map-sheafification_hom_equiv-cast_hom {a₆ = F} (
-            ⟦ Adjunction.hom_equiv
-                (Root.sheafification_adjunction J ⌜ AddCommGrpCat {ν} ⌝)
-                (presheaf P)
-                ((SheafOfModules.to_sheaf R).obj F) ⟧
-              (to_presheaf-map-sheafification_hom_equiv-cast (SheafOfModules.to_sheaf R $₁ f)))
-  unfolding AddMonoidHom.mk' Adjunction.hom_equiv DFunLike.coe
-  to_presheaf-map-sheafification_hom_equiv α f =
-      to_presheaf-map-sheafification_hom_equiv_def α f
-      ∙ unfold AddCommGrpCat-carrier ModuleCat-carrier in refl
-
-  unfoldable abbrev pub to_sheaf-map-sheafification_hom_equiv_symm-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
-      ⦃welba₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a₁⦄
-      ⦃h : HasWeakSheafify a₁ ⌜ AddCommGrpCat {ν} ⌝⦄ {a₅ : PresheafOfModules a₂}
-      {a₆ : SheafOfModules a₃}
-      (x : (presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝).obj (presheaf a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝ ⟩ (SheafOfModules.to_sheaf a₃).obj a₆)
-      → (SheafOfModules.to_sheaf a₃).obj ((sheafification a₄).obj a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat {ν} ⌝ ⟩ (SheafOfModules.to_sheaf a₃).obj a₆
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap of_presheaf-cast_map_hom presheaf-cast_map_hom
-  to_sheaf-map-sheafification_hom_equiv_symm-cast {α} ⦃cα⦄ ⦃catα⦄ {a₁} {a₂} {a₃} {a₄} ⦃lia₁a₄⦄
-        ⦃lsa₁a₄⦄ ⦃welba₁⦄ ⦃h⦄ {a₅} {a₆} x =
-      x
-
-  unfoldable abbrev pub to_sheaf-map-sheafification_hom_equiv_symm-cast_hom {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : SheafOfModules {ℓ, κ, μ, ν} a₃}
-      (x : (to_presheaf a₂).obj a₅
-        ⟹ (to_presheaf a₂).obj ((restrict_scalars a₄).obj ((SheafOfModules.forget a₃).obj a₆)))
+      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝}
+      {a₇ : presheaf a₅ ⟹ a₆.obj} ⦃lia₁a₇ : AddCommGrpCat.IsLocallyInjective a₁ a₇⦄
+      ⦃lsa₁a₇ : AddCommGrpCat.IsLocallySurjective a₁ a₇⦄ (x : presheaf a₅ ⟹ a₆.obj)
       → presheaf a₅
-        ⟹ (sheaf_to_presheaf a₁ ⌜ AddCommGrpCat {ν} ⌝).obj ((SheafOfModules.to_sheaf a₃).obj a₆)
+        ⟹ presheaf ((restrict_scalars a₄).obj (sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇).val)
+  unfolding AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier
+  to_sheafify-cast x = x
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
+      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄ where
+    -- The canonical morphism from a presheaf of modules to its associated sheaf.
+    unfoldable pub to_sheafify {ν} :
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        → M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj (sheafify {R = R} α {A = A} φ).val
+    unfolding AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' LinearMap.cast_to_module_cat_of
+        to_sheafify-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
+        restrict_scalars_obj-cast_map_hom
+    to_sheafify {M₀} {A} φ ⦃lsJφ⦄ =
+        hom_mk ⦃cC = cC⦄
+          (to_sheafify-cast ⦃cα = cC⦄ {a₃ = R} ⦃lsa₁a₄ = lsJα⦄ {a₅ = M₀} {a₆ = A} ⦃lsa₁a₇ = lsJφ⦄ φ)
+          λ X r m.
+            let e = λ (x : ↥₁ A.obj.obj X).
+              Functor.map-id_apply ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃𝒞 = Category.opposite ⦃cC = cC⦄⦄
+                ⦃cD = AddCommGrpCat.coded⦄ A.obj X ⦃cF = AddCommGrpCat.hom_coded⦄ {carrier = ↥₁◌}
+                ⦃c_carrier = AddCommGrpCat.carrier_coded⦄ ⦃f = AddCommGrpCat.hom_fun_like⦄ x in
+            let h =
+              Sheafify.map-smul-eq ⦃cC = cC⦄ α {M₀ = M₀} φ _ _ (𝟙ᶜ ⦃catC = _⦄ X) r
+                (sym (
+                  Functor.map-id_apply ⦃cC = Opposite.coded ⦃cα = cC⦄⦄
+                    ⦃𝒞 = Category.opposite ⦃cC = cC⦄⦄ ⦃cD = RingCat.coded⦄ R.obj X
+                    {F = λ R S. ↥₁ R →+* ↥₁ S} ⦃cF = RingCat.hom_coded⦄ {carrier = ↥₁◌}
+                    ⦃c_carrier = RingCat.carrier_coded⦄ ⦃f = RingCat.hom_fun_like⦄ _))
+                m (sym (e _)) in
+            in_eq (sym h ∙ e _)
+
+    pub to_sheafify-app_apply {ν} :
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄ (X : C ᵒᵖ) (x : ↥ᴹ (M₀.obj X))
+        → ⟦ ModuleCat.Hom.hom (⇓ ((⇓ (to_sheafify {A = A} φ)).app X)) ⟧ x
+          ≡ ⇑ (⇑ (⟦ (⇓ φ).app X ⟧ (⇑ x)))
+    unfolding DFunLike.coe to_sheafify to_sheafify-cast hom_mk
+    to_sheafify-app_apply φ X x = refl
+
+  unfoldable abbrev pub to_presheaf-map-to_sheafify-cast {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
+      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
+      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
+      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝}
+      {a₇ : presheaf a₅ ⟹ a₆.obj} ⦃lia₁a₇ : AddCommGrpCat.IsLocallyInjective a₁ a₇⦄
+      ⦃lsa₁a₇ : AddCommGrpCat.IsLocallySurjective a₁ a₇⦄ (x : presheaf a₅ ⟹ a₆.obj)
+      → (to_presheaf a₂).obj a₅
+        ⟹ (to_presheaf a₂).obj
+            ((restrict_scalars a₄).obj (sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇).val)
+  unfolding AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier
+  to_presheaf-map-to_sheafify-cast x = x
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} where
+    pub to_presheaf-map-to_sheafify {ν} :
+        (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+        {A : Sheaf J ⌜ AddCommGrpCat ⌝} (φ : presheaf M₀ ⟹ A.obj)
+        ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        → to_presheaf R₀ $₁ to_sheafify {R = R} α {A = A} φ ≡ to_presheaf-map-to_sheafify-cast φ
+    unfolding to_presheaf-map-to_sheafify-cast to_sheafify to_sheafify-cast hom_mk
+    to_presheaf-map-to_sheafify α φ = refl
+
+    instance pub is_locally_injective_to_sheafify {ν} :
+        (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+        {A : Sheaf J ⌜ AddCommGrpCat ⌝} (φ : presheaf M₀ ⟹ A.obj)
+        ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        → IsLocallyInjective J (to_sheafify {R = R} α {A = A} φ)
+    unfolding AddMonoidHom.mk' to_sheafify hom_mk
+    is_locally_injective_to_sheafify α φ ⦃liJφ⦄ =
+        dec unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in enc liJφ
+
+    instance pub is_locally_surjective_to_sheafify {ν} :
+        (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+        {A : Sheaf J ⌜ AddCommGrpCat ⌝} (φ : presheaf M₀ ⟹ A.obj)
+        ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        → IsLocallySurjective J (to_sheafify {R = R} α {A = A} φ)
+    unfolding AddMonoidHom.mk' to_sheafify hom_mk
+    is_locally_surjective_to_sheafify α φ ⦃lsJφ⦄ =
+        dec unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in enc lsJφ
+
+    pub sheafify_hom_equiv'-restrict_scalars-IsSheaf {ν} :
+        (α : R₀ ⟹ R.obj) {F : PresheafOfModules {ℓ, κ, μ, ν} R.obj}
+        (hF : Presheaf.IsSheaf J (presheaf F))
+        → Presheaf.IsSheaf J (presheaf ((restrict_scalars α).obj F))
+    sheafify_hom_equiv'-restrict_scalars-IsSheaf α hF =
+        unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in hF
+
+    -- The bijection `((sheafify α φ).val ⟶ F) ≃ (M₀ ⟶ (restrict_scalars α).obj F)`
+    -- which is part of the universal property of the sheafification of the presheaf of modules
+    -- `M₀`, when `F` is a presheaf of modules which is a sheaf.
+    unfoldable pub sheafify_hom_equiv' {ν} :
+        (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
+        ⦃lsJα : RingCat.IsLocallySurjective J α⦄ {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀}
+        {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝} (φ : presheaf M₀ ⟹ A.obj)
+        ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄ ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄ {F : PresheafOfModules R.obj}
+        (hF : Presheaf.IsSheaf J (presheaf F))
+        → (sheafify {R = R} α {A = A} φ).val ⟶⟨ PresheafOfModulesᶜ R.obj ⟩ F
+          ≃ M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj F
+    sheafify_hom_equiv' α {A} φ hF =
+        Equiv.trans
+          (restrict_hom_equiv_of_is_locally_surjective α {M₁ = (sheafify α {A = A} φ).val} hF)
+          (hom_equiv_of_is_locally_bijective (to_sheafify α φ)
+            (sheafify_hom_equiv'-restrict_scalars-IsSheaf α hF))
+
+  unfoldable abbrev pub comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf
+        {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
+      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
+      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
+      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝}
+      {a₇ : presheaf a₅ ⟹ a₆.obj} ⦃lia₁a₇ : AddCommGrpCat.IsLocallyInjective a₁ a₇⦄
+      ⦃lsa₁a₇ : AddCommGrpCat.IsLocallySurjective a₁ a₇⦄
+      {a₈ : PresheafOfModules {ℓ, κ, μ, ν} a₃.obj}
+      (x : (to_presheaf a₃.obj).obj (sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇ ⦃liJφ = lia₁a₇⦄).val
+        ⟹ (to_presheaf a₃.obj).obj a₈)
+      → a₆.obj ⟹ (to_presheaf a₃.obj).obj a₈
+  unfolding AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier
+  comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf x = x
+
+  unfoldable abbrev pub comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
+      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
+      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : PresheafOfModules {ℓ, κ, μ, ν} a₃.obj}
+      (x : (to_presheaf a₂).obj a₅ ⟹ (to_presheaf a₂).obj ((restrict_scalars a₄).obj a₆))
+      → presheaf a₅ ⟹ (to_presheaf a₃.obj).obj a₆
   unfolding AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier
-  to_sheaf-map-sheafification_hom_equiv_symm-cast_hom x = x
+  comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast x = x
 
   mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
       {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
       ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ where
-    pub to_sheaf-map-sheafification_hom_equiv_symm :
-        {P : PresheafOfModules R₀} {F : SheafOfModules R}
-        (g : P
-          ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj ((SheafOfModules.forget R).obj F))
-        → SheafOfModules.to_sheaf R $₁ ⟦ Equiv.symm (sheafification_hom_equiv α {P = P} {F = F}) ⟧ g
-          ≡ to_sheaf-map-sheafification_hom_equiv_symm-cast (
-              ⟦ Equiv.symm (
-                  Adjunction.hom_equiv
-                    (Root.sheafification_adjunction J ⌜ AddCommGrpCat {ν} ⌝)
-                    (presheaf P)
-                    ((SheafOfModules.to_sheaf R).obj F)) ⟧
-                (to_sheaf-map-sheafification_hom_equiv_symm-cast_hom {a₆ = F}
-                  (to_presheaf R₀ $₁ g)))
-    to_sheaf-map-sheafification_hom_equiv_symm {P} {F} g =
-        let adj = Root.sheafification_adjunction J ⌜ AddCommGrpCat {ν} ⌝ in
-        let X = presheaf P in
-        let Y = (SheafOfModules.to_sheaf R).obj F in
-        let a = Adjunction.hom_equiv adj X Y in
-        let inj = Injective.unfold (Equiv.injective a) in
-        let unit = Adjunction.hom_equiv-unit adj X Y in
-        let back =
-          ap (λ z. to_presheaf R₀ $₁ z)
-            (Equiv.apply_symm_apply (sheafification_hom_equiv α {P = P} {F = F}) g) in
-        let cancel = Equiv.apply_symm_apply a in
-        unfold AddMonoidHom.mk' CategoryStruct-comp DFunLike.coe Equiv.trans
-          Functor.FullyFaithful.hom_equiv ModuleCat.RestrictScalars.map' sheafification_hom_equiv
-          hom_equiv_of_is_locally_bijective hom_mk restrict_hom_equiv_of_is_locally_surjective
-          sheafify_hom_equiv sheafify_hom_equiv' to_sheafify AddCommGrpCat-carrier
-          AddMonoidHom.cast_of_add_comm_grp LinearMap.cast_to_module_cat_of ModuleCat-carrier
-          ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
-          to_sheaf-map-sheafification_hom_equiv_symm-cast
-          to_sheaf-map-sheafification_hom_equiv_symm-cast_hom hom_mk-cast of_presheaf-cast_map_hom
-          presheaf-cast_map_hom restrict_scalars_obj-cast_map_hom to_sheafify-cast in
-        inj _ _ (unit _ ∙ back ∙ sym (cancel _))
+      {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+      (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+      ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄ where
+    pub comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom :
+        {F : PresheafOfModules R.obj} (hF : Presheaf.IsSheaf J (presheaf F))
+        (f : M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj F)
+        → φ
+            ≫ comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf {a₃ = R}
+                (to_presheaf R.obj $₁ ⟦ Equiv.symm (sheafify_hom_equiv' {R = R} α {A = A} φ hF) ⟧ f)
+          ≡ comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast {a₃ = R} (to_presheaf R₀ $₁ f)
+    unfolding Equiv.trans ModuleCat.RestrictScalars.map' sheafify_hom_equiv' to_sheafify
+        hom_equiv_of_is_locally_bijective hom_mk restrict_hom_equiv_of_is_locally_surjective
+    comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom {F} hF f =
+        unfold AddCommGrpCat-carrier AddMonoidHom.mk' CategoryStruct-comp DFunLike.coe
+          ModuleCat-carrier in
+        Functor.congr_map ⦃cC = coded {ℓ, κ, μ, ν} ⦃cC = cC⦄⦄
+          ⦃cD = Functor.coded ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃cD = AddCommGrpCat.coded⦄⦄ ⦃𝒟 = _⦄
+          (to_presheaf ⦃cC = cC⦄ R₀)
+          (Equiv.apply_symm_apply ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
+            (sheafify_hom_equiv' ⦃cC = cC⦄ {R = R} α ⦃liJα = liJα⦄ ⦃lsJα = lsJα⦄ {M₀ = M₀} {A = A} φ
+              ⦃liJφ = liJφ⦄ ⦃lsJφ = lsJφ⦄ {F = F} hF)
+            f)
 
-    pub sheafification_adjunction-hom_equiv_naturality_left_symm :
-        (P₀ Q₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀) (N : SheafOfModules {ℓ, κ, μ, ν} R)
-        (f : P₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ Q₀)
-        (g : Q₀
-          ⟶⟨ PresheafOfModulesᶜ R₀ ⟩
-            (SheafOfModules.forget {ℓ, κ, μ, ν} R ⋙ restrict_scalars α).obj N)
-        → ⟦ Equiv.symm (sheafification_hom_equiv α {P = P₀} {F = N}) ⟧ (f ≫ g)
-          ≐ sheafification α $₁ f ≫ ⟦ Equiv.symm (sheafification_hom_equiv α {P = Q₀} {F = N}) ⟧ g
-    unfolding AddMonoidHom.mk' hom_mk sheafify_map
-    sheafification_adjunction-hom_equiv_naturality_left_symm P₀ Q₀ N f g =
-        let T = SheafOfModules.to_sheaf R in
-        let s = to_presheaf R₀ in
-        in_eq (
-          Injective.unfold (Functor.map-Injective T) _ _ (
-            to_sheaf-map-sheafification_hom_equiv_symm (f ≫ g)
-            ∙ rw (Functor.map-comp s f g) (
-                unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in
-                Adjunction.hom_equiv_naturality_left_symm ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃cD = _⦄ ⦃𝒟 = _⦄
-                  (mathlib.CategoryTheory.Sites.Sheafification.sheafification_adjunction ⦃cC = cC⦄ J
-                    ⦃cA = AddCommGrpCat.coded⦄ ⌜ AddCommGrpCat ⌝)
-                  (s $₁ f) (s $₁ g))
-            ∙ sym (
-                Functor.map-comp T _ _
-                ∙ ap (λ z. T $₁ (sheafification α $₁ f) ≫ z)
-                    (to_sheaf-map-sheafification_hom_equiv_symm g))))
+    -- The bijection
+    -- `(sheafify α φ ⟶ F) ≃ (M₀ ⟶ (restrict_scalars α).obj ((SheafOfModules.forget _).obj F))`
+    -- which is part of the universal property of the sheafification of the presheaf of modules
+    -- `M₀`, for any sheaf of modules `F`, see `PresheafOfModules.sheafification_adjunction`
+    unfoldable pub sheafify_hom_equiv : {F : SheafOfModules R}
+        → sheafify α {A = A} φ ⟶⟨ SheafOfModulesᶜ R ⟩ F
+          ≃ M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ (restrict_scalars α).obj ((SheafOfModules.forget R).obj F)
+    sheafify_hom_equiv {F} =
+        Equiv.trans
+          (Functor.FullyFaithful.hom_equiv (SheafOfModules.fully_faithful_forget R)
+            {X = sheafify α φ})
+          (sheafify_hom_equiv' α φ F.is_sheaf')
 
-    pub sheafification_adjunction-hom_equiv_naturality_right :
-        (P₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀) (M N : SheafOfModules {ℓ, κ, μ, ν} R)
-        (f : (sheafification α).obj P₀ ⟶⟨ SheafOfModulesᶜ R ⟩ M) (g : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
-        → ⟦ sheafification_hom_equiv α {P = P₀} {F = N} ⟧ (f ≫ g)
-          ≐ ⟦ sheafification_hom_equiv α {P = P₀} {F = M} ⟧ f
-            ≫ (SheafOfModules.forget {ℓ, κ, μ, ν} R ⋙ restrict_scalars α) $₁ g
-    unfolding AddCommGrpCat-carrier AddMonoidHom.mk' CategoryStruct-comp DFunLike.coe Equiv.trans
-        Functor.FullyFaithful.hom_equiv ModuleCat-carrier ModuleCat.RestrictScalars.map'
-        sheafification_hom_equiv hom_equiv_of_is_locally_bijective
-        restrict_hom_equiv_of_is_locally_surjective sheafify_hom_equiv sheafify_hom_equiv'
-    sheafification_adjunction-hom_equiv_naturality_right = λ P₀ _ N _ _. in_eq (
-        Injective.unfold ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
-          (Functor.map-Injective ⦃cC = coded {ℓ, κ, μ, ν} ⦃cC = cC⦄⦄
-            ⦃cD = Functor.coded ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃cD = AddCommGrpCat.coded⦄⦄ ⦃𝒟 = _⦄
-            {X = P₀}
-            {Y = (SheafOfModules.forget {ℓ, κ, μ, ν} ⦃cC = cC⦄ R ⋙ restrict_scalars ⦃cC = cC⦄ α).obj
-              N}
-            (to_presheaf {ℓ, κ, μ, ν} ⦃cC = cC⦄ R₀))
-          _ _ refl)
-
-  -- Given a locally bijective morphism `α : R₀ ⟶ R.obj` where `R₀` is a presheaf of rings and `R` a
-  -- sheaf of rings, this is the adjunction `sheafification {_, _, _, ν} α ⊣
-  -- SheafOfModules.forget R ⋙ restrict_scalars α`.
-  unfoldable pub sheafification_adjunction {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-      → sheafification α ⊣ SheafOfModules.forget {ℓ, κ, μ, ν} R ⋙ restrict_scalars α
-  sheafification_adjunction α ⦃wsJ⦄ = Adjunction.mk_of_hom_equiv (record {
-    hom_equiv = λ _ _. sheafification_hom_equiv α;
-    hom_equiv_naturality_left_symm' =
-        sheafification_adjunction-hom_equiv_naturality_left_symm α ⦃wsJ = wsJ⦄;
-    hom_equiv_naturality_right' = sheafification_adjunction-hom_equiv_naturality_right α;
-  })
-
-  pub sheafification_adjunction-hom_equiv_apply {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ {P : PresheafOfModules R₀}
-      {F : SheafOfModules {ℓ, κ, μ, ν} R} (f : (sheafification α).obj P ⟶⟨ SheafOfModulesᶜ R ⟩ F)
-      → ⟦ Adjunction.hom_equiv (sheafification_adjunction α) P F ⟧ f
-        ≡ ⟦ sheafification_hom_equiv α {P = P} {F = F} ⟧ f
-  unfolding Adjunction.hom_equiv Adjunction.mk' Adjunction.mk_of_hom_equiv CategoryStruct-comp
-      CategoryStruct-id Equiv.trans Functor.FullyFaithful.hom_equiv ModuleCat.RestrictScalars.map'
-      sheafification_adjunction sheafification_hom_equiv hom_equiv_of_is_locally_bijective
-      restrict_hom_equiv_of_is_locally_surjective sheafify_hom_equiv sheafify_hom_equiv'
-  sheafification_adjunction-hom_equiv_apply α f = refl
-
-  unfoldable abbrev pub to_presheaf-map-sheafification_adjunction-unit-app-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {a₃ : Sheaf a₁ ⌜ RingCat ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
-      ⦃welba₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a₁⦄
-      ⦃h : HasWeakSheafify a₁ ⌜ AddCommGrpCat {ν} ⌝⦄ {a₅ : PresheafOfModules a₂}
-      (x : presheaf a₅ ⟹ Root.sheafify a₁ (presheaf a₅))
-      → (to_presheaf a₂).obj ((𝟭 (PresheafOfModulesᶜ a₂)).obj a₅)
-        ⟹ (to_presheaf a₂).obj (
-            (sheafification a₄ ⋙ SheafOfModules.forget {ℓ, κ, μ, ν} a₃ ⋙ restrict_scalars a₄).obj
-              a₅)
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap of_presheaf-cast_map_hom presheaf-cast_map_hom
-      restrict_scalars_obj-cast_map_hom
-  to_presheaf-map-sheafification_adjunction-unit-app-cast {α} ⦃cα⦄ ⦃catα⦄ {a₁} {a₂} {a₃} {a₄}
-        ⦃lia₁a₄⦄ ⦃lsa₁a₄⦄ ⦃welba₁⦄ ⦃h⦄ {a₅} x =
-      x
-
-  pub to_presheaf-map-sheafification_adjunction-unit-app {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj)
-      ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ (M₀ : PresheafOfModules R₀)
-      → to_presheaf R₀ $₁ (⇓ (sheafification_adjunction {R = R} α ⦃welbJ = welbJ⦄).unit).app M₀
-        ≡ to_presheaf-map-sheafification_adjunction-unit-app-cast (Root.to_sheafify J (presheaf M₀))
-  unfolding AddMonoidHom.mk' Adjunction.mk' Adjunction.mk_of_hom_equiv Equiv.trans
-      Functor.FullyFaithful.hom_equiv ModuleCat.RestrictScalars.map' sheafification_adjunction
-      sheafification_hom_equiv hom_equiv_of_is_locally_bijective hom_mk
-      restrict_hom_equiv_of_is_locally_surjective sheafify_hom_equiv sheafify_hom_equiv' to_sheafify
-  to_presheaf-map-sheafification_adjunction-unit-app α M₀ =
-      unfold CategoryStruct-comp CategoryStruct-id in refl
-
-  unfoldable abbrev pub to_sheaf-map-sheafification_adjunction-counit-app-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
-      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
-      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
-      ⦃welba₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} a₁⦄
-      ⦃h : HasWeakSheafify a₁ ⌜ AddCommGrpCat {ν} ⌝⦄ {a₅ : SheafOfModules a₃}
-      (x : (sheaf_to_presheaf a₁ ⌜ AddCommGrpCat ⌝ ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝).obj
-          ((SheafOfModules.to_sheaf a₃).obj a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝ ⟩
-          (𝟭 (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)).obj ((SheafOfModules.to_sheaf a₃).obj a₅))
-      → (SheafOfModules.to_sheaf a₃).obj
-          (((SheafOfModules.forget a₃ ⋙ restrict_scalars a₄) ⋙ sheafification a₄).obj a₅)
-        ⟶⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat {ν} ⌝ ⟩
-          (SheafOfModules.to_sheaf a₃).obj ((𝟭 (SheafOfModulesᶜ a₃)).obj a₅)
-  unfolding AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap AddCommGrpCat.carrier-wrap
-      AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk' DFunLike.coe
-      LinearMap.cast_to_module_cat_of ModuleCat-carrier ModuleCat.carrier-unwrap
-      ModuleCat.carrier-wrap of_presheaf-cast_map_hom presheaf-cast_map_hom
-      restrict_scalars_obj-cast_map_hom
-  to_sheaf-map-sheafification_adjunction-counit-app-cast {α} ⦃cα⦄ ⦃catα⦄ {a₁} {a₂} {a₃} {a₄}
-        ⦃lia₁a₄⦄ ⦃lsa₁a₄⦄ ⦃welba₁⦄ ⦃h⦄ {a₅} x =
-      x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞} where
-    mod _ {μ} {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} where
-      pub to_sheaf-map-sheafification_adjunction-counit-app {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄ (M : SheafOfModules R)
-          → SheafOfModules.to_sheaf R
-              $₁ (⇓ (sheafification_adjunction {R = R} α ⦃welbJ = welbJ⦄).counit).app M
-            ≡ to_sheaf-map-sheafification_adjunction-counit-app-cast ⦃lia₁a₄ = liJα⦄ {a₅ = M} (
-                (⇓ (Root.sheafification_adjunction J ⌜ AddCommGrpCat {ν} ⌝).counit).app
-                  ((SheafOfModules.to_sheaf R).obj M))
-      unfolding AddMonoidHom.mk' Adjunction.mk' Adjunction.mk_of_hom_equiv sheafification_adjunction
-      to_sheaf-map-sheafification_adjunction-counit-app α ⦃lsJα⦄ ⦃welbJ⦄ ⦃wsJ⦄ M =
-          unfold AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
-          let s =
-            SheafOfModules.forget ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ R
-            ⋙ restrict_scalars ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {R = R₀} {R' = R.obj} α in
-          to_sheaf-map-sheafification_hom_equiv_symm ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ α ⦃lsJα = lsJα⦄
-            ⦃welbJ = welbJ⦄ {P = s.obj M}
-            {F = (𝟭 (SheafOfModules.category ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {R = R})).obj M}
-            (𝟙⟨ category ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ {R = R₀} ⟩ (s.obj M))
-          ∙ unfold AddCommGrpCat-carrier CategoryStruct-id ModuleCat-carrier in
-            rw
-              (← Adjunction.hom_equiv_symm_id ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃cD = _⦄ ⦃𝒟 = _⦄
-                (mathlib.CategoryTheory.Sites.Sheafification.sheafification_adjunction ⦃cC = cC⦄
-                  ⦃𝒞 = 𝒞⦄ J ⦃cA = _⦄ ⌜ AddCommGrpCat {ν} ⌝ ⦃wsJA = wsJ⦄)
-                ((SheafOfModules.to_sheaf ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ R).obj M))
-              refl
-
-      instance pub is_left_adjoint_sheaf {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-          → Functor.IsLeftAdjoint (sheafification {R = R} α ⦃welbJ = welbJ⦄)
-      is_left_adjoint_sheaf α = Adjunction.is_left_adjoint (sheafification_adjunction α)
-
-      instance pub is_iso_functor_sheaf {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-          → IsIso (sheafification_adjunction {R = R} α ⦃welbJ = welbJ⦄).counit
-      unfolding AddMonoidHom.mk'
-      is_iso_functor_sheaf α =
-          ↔_mpr
-            (NatTrans.IsIso-iff_IsIso-app ⦃𝒞 = SheafOfModules.category {R = R}⦄
-              ⦃𝒟 = SheafOfModules.category {R = R}⦄ _)
-            λ F.
-              ↔_mp (IsIso.iff_of_reflects_iso _ (SheafOfModules.to_sheaf R))
-                unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
-                  rw (to_sheaf-map-sheafification_adjunction-counit-app α F) (
-                    is_iso_sheafification_adjunction_counit ⦃cC = cC⦄ ⦃cD = _⦄
-                      ((SheafOfModules.to_sheaf ⦃cC = cC⦄ R).obj F))
-
-      instance pub full_sheaf {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-          → Functor.Full (SheafOfModules.forget {ℓ, κ, μ, ν} R ⋙ restrict_scalars α)
-      full_sheaf α = Functor.FullyFaithful.full (Adjunction.fully_faithful_r_of_is_iso_counit
-            (sheafification_adjunction α))
-
-      instance pub faithful_sheaf {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-          → Functor.Faithful (SheafOfModules.forget {ℓ, κ, μ, ν} R ⋙ restrict_scalars α)
-      faithful_sheaf α = Functor.FullyFaithful.faithful (
-          Adjunction.fully_faithful_r_of_is_iso_counit (sheafification_adjunction α))
-
-      instance pub preserves_finite_limits_sheafify_to_sheaf {ν} :
-          (α : R₀ ⟹ R.obj) ⦃liJα : RingCat.IsLocallyInjective J α⦄
-          ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-          ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-          → PreservesFiniteLimits (sheafification α ⋙ SheafOfModules.to_sheaf {ℓ, κ, μ, ν} R)
-      unfolding hom_mk sheafify_map
-      preserves_finite_limits_sheafify_to_sheaf α =
-          unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
-          comp_preserves_finite_limits ⦃cC = coded ⦃cC = cC⦄⦄ ⦃cD = _⦄ ⦃𝒟 = _⦄ ⦃cE = _⦄ ⦃ℰ = _⦄
-            (to_presheaf ⦃cC = cC⦄ R₀)
-            (presheaf_to_sheaf ⦃cC = cC⦄ J ⦃cA = _⦄ ⌜ AddCommGrpCat ⌝
-              ⦃wsJA = has_weak_sheafify_of_has_sheafify ⦃cC = cC⦄ J AddCommGrpCat ⦃cA = _⦄⦄)
-            ⦃pflG = preserves_finite_limits_presheaf_to_sheaf' ⦃cC = cC⦄ J AddCommGrpCat ⦃cA = _⦄⦄
-
-    instance pub reflects_isomorphisms_to_sheaf' {μ ν} : {R : Sheaf J ⌜ RingCat {μ} ⌝}
-        → Functor.ReflectsIsomorphisms (SheafOfModules.to_sheaf {ℓ, κ, μ, ν} R)
-    reflects_isomorphisms_to_sheaf' = reflects_isomorphisms_to_sheaf
-
-    instance pub reflects_finite_limits_sheaf {μ ν} : {R : Sheaf J ⌜ RingCat {μ} ⌝}
-        → ReflectsFiniteLimits (SheafOfModules.to_sheaf {ℓ, κ, μ, ν} R)
-    reflects_finite_limits_sheaf {R} =
-        reflects_finite_limits_of_reflects_isomorphisms (SheafOfModules.to_sheaf R)
-
-    instance pub preserves_finite_limits_sheaf {μ ν} :
-        {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat ⌝} {R : Sheaf J ⌜ RingCat ⌝} (α : R₀ ⟹ R.obj)
-        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
-        ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {ν} ⌝⦄
-        → PreservesFiniteLimits (sheafification {ℓ, κ, μ, ν} {R = R} α)
-    preserves_finite_limits_sheaf {R} α =
-        PreservesFiniteLimits.of_reflects_of_preserves _ (SheafOfModules.to_sheaf R)
-
+pub from PresheafOfModules.Sheafify.SMulCandidate use
+    coded as PresheafOfModules-Sheafify-SMulCandidate-coded,
+    nonempty as PresheafOfModules-Sheafify-SMulCandidate-nonempty,
+    subsingleton as PresheafOfModules-Sheafify-SMulCandidate-subsingleton,
+    unique as PresheafOfModules-Sheafify-SMulCandidate-unique
 pub from PresheafOfModules use
-    reflects_isomorphisms_to_sheaf as PresheafOfModules-reflects_isomorphisms_to_sheaf,
-    is_left_adjoint_sheaf as PresheafOfModules-is_left_adjoint_sheaf,
-    is_iso_functor_sheaf as PresheafOfModules-is_iso_functor_sheaf,
-    full_sheaf as PresheafOfModules-full_sheaf, faithful_sheaf as PresheafOfModules-faithful_sheaf,
-    preserves_finite_limits_sheafify_to_sheaf as PresheafOfModules-preserves_finite_limits_sheafify_to_sheaf,
-    reflects_isomorphisms_to_sheaf' as PresheafOfModules-reflects_isomorphisms_to_sheaf',
-    reflects_finite_limits_sheaf as PresheafOfModules-reflects_finite_limits_sheaf,
-    preserves_finite_limits_sheaf as PresheafOfModules-preserves_finite_limits_sheaf
+    is_locally_injective_to_sheafify as PresheafOfModules-is_locally_injective_to_sheafify,
+    is_locally_surjective_to_sheafify as PresheafOfModules-is_locally_surjective_to_sheafify
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_ab {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : GrothendieckTopology catα}
+      {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj}
+      ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄ ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄
+      {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝}
+      {a₇ : PresheafOfModules.presheaf a₅ ⟹ a₆.obj}
+      ⦃lia₁a₇ : AddCommGrpCat.IsLocallyInjective a₁ a₇⦄
+      ⦃lsa₁a₇ : AddCommGrpCat.IsLocallySurjective a₁ a₇⦄ {a₈ : PresheafOfModules {ℓ, κ, μ, ν} a₂}
+      {a₉ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝} {a₁₀ : PresheafOfModules.presheaf a₈ ⟹ a₉.obj}
+      ⦃lia₁a₁₀ : AddCommGrpCat.IsLocallyInjective a₁ a₁₀⦄
+      ⦃lsa₁a₁₀ : AddCommGrpCat.IsLocallySurjective a₁ a₁₀⦄ (x : a₆.obj ⟹ a₉.obj)
+      → PresheafOfModules.presheaf
+          (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇).val
+        ⟹ PresheafOfModules.presheaf
+            (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₈} {A = a₉} a₁₀).val
+  unfolding AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier
+  Hom-cast_ab x = x
+
+pub mod NatTrans where
+  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+      {a₁ : GrothendieckTopology catα} {a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {a₃ : Sheaf a₁ ⌜ RingCat {μ} ⌝} {a₄ : a₂ ⟹ a₃.obj} ⦃lia₁a₄ : RingCat.IsLocallyInjective a₁ a₄⦄
+      ⦃lsa₁a₄ : RingCat.IsLocallySurjective a₁ a₄⦄ {a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂}
+      {a₆ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝} {a₇ : PresheafOfModules.presheaf a₅ ⟹ a₆.obj}
+      ⦃lia₁a₇ : AddCommGrpCat.IsLocallyInjective a₁ a₇⦄
+      ⦃lsa₁a₇ : AddCommGrpCat.IsLocallySurjective a₁ a₇⦄ {a₈ : PresheafOfModules {ℓ, κ, μ, ν} a₂}
+      {a₉ : Sheaf a₁ ⌜ AddCommGrpCat {ν} ⌝} {a₁₀ : PresheafOfModules.presheaf a₈ ⟹ a₉.obj}
+      ⦃lia₁a₁₀ : AddCommGrpCat.IsLocallyInjective a₁ a₁₀⦄
+      ⦃lsa₁a₁₀ : AddCommGrpCat.IsLocallySurjective a₁ a₁₀⦄ where
+    unfoldable abbrev pub cast_sheafify_presheaf :
+        {a₁₁ : α ᵒᵖ} (x : a₆.obj.obj a₁₁ ⟶ a₉.obj.obj a₁₁)
+        → (PresheafOfModules.presheaf
+              (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇
+                ⦃liJφ = lia₁a₇⦄).val).obj
+            a₁₁
+          ⟶ (PresheafOfModules.presheaf
+                (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₈} {A = a₉} a₁₀
+                  ⦃liJφ = lia₁a₁₀⦄).val).obj
+              a₁₁
+    unfolding AddCommGrpCat-carrier ModuleCat-carrier
+    cast_sheafify_presheaf x = x
+
+    abbrev pub via_nat_trans_sheafify :
+        (x : ((catα ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat {ν} ⌝).Hom a₆.obj a₉.obj).carrier)
+        → NatTrans
+            (PresheafOfModules.presheaf
+              (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₅} {A = a₆} a₇ ⦃liJφ = lia₁a₇⦄).val)
+            (PresheafOfModules.presheaf
+              (PresheafOfModules.sheafify {R = a₃} a₄ {M₀ = a₈} {A = a₉} a₁₀ ⦃liJφ = lia₁a₁₀⦄).val)
+    via_nat_trans_sheafify x = record {
+      app = λ X.
+          mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.NatTrans.cast_sheafify_presheaf
+            {a₃ = a₃} ⦃lsa₁a₄ = lsa₁a₄⦄ {a₇ = a₇} {a₉ = a₉} (x.app X);
+      naturality' =
+          unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
+          x.naturality';
+    }
+
+pub mod PresheafOfModules where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {R₀ : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {R : Sheaf J ⌜ RingCat {μ} ⌝} (α : R₀ ⟹ R.obj) where
+    pub sheafify_map-hom-map-smul {ν} :
+        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
+        {M₀' : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A' : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ' : presheaf M₀' ⟹ A'.obj) ⦃liJφ' : AddCommGrpCat.IsLocallyInjective J φ'⦄
+        ⦃lsJφ' : AddCommGrpCat.IsLocallySurjective J φ'⦄ (τ₀ : M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ M₀')
+        (τ : A ⟶⟨ Sheafᶜ J ⌜ AddCommGrpCat {ν} ⌝ ⟩ A')
+        (fac : to_presheaf R₀ $₁ τ₀ ≫ φ' ≐ φ ≫ (⇓ τ).hom) (X : C ᵒᵖ)
+        → let instance iX =
+            module_carrier_obj (sheafify {R = R} α {M₀ = M₀'} {A = A'} φ' ⦃liJφ = liJφ'⦄).val X in
+          (r : ↥₁ (R.obj.obj X))
+          (m : ↥ᴹ ((sheafify {R = R} α {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄).val.obj X))
+          → ⟦ (⇓ (
+                  Quiver.Hom-cast_ab {a₃ = R} ⦃lsa₁a₄ = lsJα⦄ {a₅ = M₀} {a₆ = A} ⦃lia₁a₇ = liJφ⦄
+                    {a₈ = M₀'} {a₉ = A'} {a₁₀ = φ'}
+                    (⇓ τ).hom)).app
+                X ⟧
+              (⇑ (r • m))
+            ≐ r
+              • ⟦ (⇓ (
+                      Quiver.Hom-cast_ab {a₃ = R} ⦃lsa₁a₄ = lsJα⦄ {a₅ = M₀} {a₆ = A} ⦃lia₁a₇ = liJφ⦄
+                        {a₈ = M₀'} {a₉ = A'} {a₁₀ = φ'}
+                        (⇓ τ).hom)).app
+                    X ⟧
+                  (⇑ m)
+    sheafify_map-hom-map-smul {M₀} {A} φ {M₀'} {A'} φ' τ₀ τ fac X r m = in_eq (
+        rw key
+          let h =
+              LinearMap.map-smul ⦃sR = _⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄
+                (ModuleCat.Hom.hom (f.out.app X).out) r m in
+            unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk'
+              DFunLike.coe LinearMap.cast_to_module_cat_of ModuleCat-carrier in
+            h)
+      where
+        S' : SheafOfModules {ℓ, κ, μ, ν} R
+        S' = sheafify {R = R} α {M₀ = M₀'} {A = A'} φ'
+
+        f : (sheafify {R = R} α {M₀ = M₀} {A = A} φ).val ⟶⟨ category ⟩ S'.val
+        f =
+            ⟦ Equiv.symm (sheafify_hom_equiv' {R = R} α {A = A} φ S'.is_sheaf') ⟧
+              (τ₀ ≫ to_sheafify {R = R} α {M₀ = M₀'} {A = A'} φ')
+
+        key : Quiver.Hom-cast_ab τ.out.hom ≡ to_presheaf R.obj $₁ f
+        key =
+            let 𝒟 = 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat {ν} ⌝ in
+            let w =
+              GrothendieckTopology.W_of_is_locally_bijective J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂}
+                {CA = ↥₁◌} φ in
+            let e = ObjectProperty.is_local-hom_equiv_apply w A'.obj A'.property' in
+            let t = to_sheafify {R = R} α {M₀ = M₀'} {A = A'} φ' in
+            let g = to_presheaf ⦃cC = cC⦄ R.obj $₁ f in
+            unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
+            Injective.unfold ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
+              (Equiv.injective ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄
+                (ObjectProperty.is_local-hom_equiv ⦃𝒞 = 𝒟⦄ w A'.obj A'.property'))
+              τ.out.hom g
+              (e τ.out.hom
+                ∙ sym (out_eq ⦃c = Quiver.Hom-coded⦄ fac)
+                ∙ ap (◌≫◌ ⦃catC = 𝒟.to_category_struct⦄ (to_presheaf ⦃cC = cC⦄ R₀ $₁ τ₀))
+                    (sym (to_presheaf-map-to_sheafify ⦃cC = cC⦄ {R = R} α {M₀ = M₀'} {A = A'} φ'))
+                ∙ sym (
+                    Functor.map-comp ⦃cC = coded ⦃cC = cC⦄⦄
+                      ⦃cD = Functor.coded ⦃cC = Opposite.coded ⦃cα = cC⦄⦄
+                        ⦃cD = AddCommGrpCat.coded⦄⦄
+                      ⦃𝒟 = 𝒟⦄ (to_presheaf ⦃cC = cC⦄ R₀) τ₀ t)
+                ∙ sym (
+                    comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom ⦃cC = cC⦄ {R = R} α {M₀ = M₀}
+                      {A = A} φ {F = S'.val} S'.is_sheaf' (τ₀ ≫ t))
+                ∙ sym (e g))
+
+    -- The morphism of sheaves of modules `sheafify α φ ⟶ sheafify α φ'`
+    -- induced by morphisms `τ₀ : M₀ ⟶ M₀'` and `τ : A ⟶ A'`
+    -- which satisfy `τ₀.hom ≫ φ' ≡ φ ≫ τ.val`.
+    unfoldable pub sheafify_map {ν} :
+        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
+        {M₀' : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A' : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ' : presheaf M₀' ⟹ A'.obj) ⦃liJφ' : AddCommGrpCat.IsLocallyInjective J φ'⦄
+        ⦃lsJφ' : AddCommGrpCat.IsLocallySurjective J φ'⦄ (τ₀ : M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ M₀')
+        (τ : A ⟶⟨ Sheafᶜ J ⌜ AddCommGrpCat {ν} ⌝ ⟩ A')
+        (fac : to_presheaf R₀ $₁ τ₀ ≫ φ' ≐ φ ≫ (⇓ τ).hom)
+        → sheafify α {A = A} φ ⟶⟨ SheafOfModulesᶜ {ℓ, κ, μ, ν} R ⟩ sheafify α {A = A'} φ'
+    sheafify_map φ φ' τ₀ τ fac = ⇑ (SheafOfModules.Hom.mk
+          (hom_mk (Quiver.Hom-cast_ab (⇓ τ).hom) (sheafify_map-hom-map-smul φ φ' τ₀ τ fac)))
+
+    pub sheafify_map-val-map-smul {ν} :
+        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
+        {M₀' : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A' : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ' : presheaf M₀' ⟹ A'.obj) ⦃liJφ' : AddCommGrpCat.IsLocallyInjective J φ'⦄
+        ⦃lsJφ' : AddCommGrpCat.IsLocallySurjective J φ'⦄ (τ₀ : M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ M₀')
+        (τ : A ⟶⟨ Sheafᶜ J ⌜ AddCommGrpCat {ν} ⌝ ⟩ A')
+        (fac : to_presheaf R₀ $₁ τ₀ ≫ φ' ≐ φ ≫ (⇓ τ).hom) (X : C ᵒᵖ)
+        → let instance iX =
+            module_carrier_obj (sheafify {R = R} α {M₀ = M₀'} {A = A'} φ' ⦃liJφ = liJφ'⦄).val X in
+          (r : ↥₁ (R.obj.obj X))
+          (m : ↥ᴹ ((sheafify {R = R} α {M₀ = M₀} {A = A} φ ⦃liJφ = liJφ⦄).val.obj X))
+          → ⟦ (NatTrans.via_nat_trans_sheafify {a₃ = R} ⦃lia₁a₄ = liJα⦄ {a₅ = M₀} {a₆ = A} {a₇ = φ}
+                  {a₈ = M₀'} {a₉ = A'} ⦃lsa₁a₁₀ = lsJφ'⦄
+                  (⇓ (⇓ τ).hom)).app
+                X ⟧
+              (⇑ (r • m))
+            ≐ r
+              • ⟦ (NatTrans.via_nat_trans_sheafify {a₃ = R} ⦃lia₁a₄ = liJα⦄ {a₅ = M₀} {a₆ = A}
+                      {a₇ = φ} {a₈ = M₀'} {a₉ = A'} ⦃lsa₁a₁₀ = lsJφ'⦄
+                      (⇓ (⇓ τ).hom)).app
+                    X ⟧
+                  (⇑ m)
+    unfolding AddMonoidHom.mk' CategoryStruct-comp DFunLike.coe Equiv.of_bijective Injectiveᵖ
+        ObjectProperty.is_local-hom_equiv
+    sheafify_map-val-map-smul {M₀} {A} φ {M₀'} {A'} φ' τ₀ τ fac X r m =
+        let hA' : Presheaf.IsSheaf J (presheaf (sheafify {J = J} {R = R} α {A = A'} φ').val) =
+          (sheafify {J = J} {R = R} α {A = A'} φ').is_sheaf' in
+        let f =
+          ⟦ Equiv.symm (sheafify_hom_equiv' {R = R} α {M₀ = M₀} {A = A} φ hA') ⟧
+            (τ₀ ≫ to_sheafify {R = R} α {M₀ = M₀'} {A = A'} φ') in
+        let g : A.obj ⟹ A'.obj =
+          unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp
+            LinearMap.cast_to_module_cat_of ModuleCat-carrier NatTrans.cast_sheafify_presheaf
+            comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast
+            comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf
+            to_presheaf-map-to_sheafify-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
+            restrict_scalars_obj-cast_map_hom in
+          to_presheaf ⦃cC = cC⦄ R.obj $₁ f in
+        let e : φ ≫ (⇓ τ).hom ≡ φ ≫ g =
+          sym (out_eq fac)
+          ∙ unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp
+              LinearMap.cast_to_module_cat_of ModuleCat-carrier NatTrans.cast_sheafify_presheaf
+              comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast
+              comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf
+              to_presheaf-map-to_sheafify-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
+              restrict_scalars_obj-cast_map_hom in
+            ap
+              (◌≫◌
+                ⦃catC = (◌⥤ᶜ◌ ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃cD = AddCommGrpCat.coded⦄
+                  (◌ᵒᵖᶜ ⦃cC = cC⦄ 𝒞) ⌜ Ab ⌝).to_category_struct⦄
+                (to_presheaf ⦃cC = cC⦄ R₀ $₁ τ₀))
+              (sym (to_presheaf-map-to_sheafify ⦃cC = cC⦄ {R = R} α {M₀ = M₀'} {A = A'} φ'))
+            ∙ sym (
+                Functor.map-comp ⦃cC = coded ⦃cC = cC⦄⦄
+                  ⦃cD = Functor.coded ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃cD = AddCommGrpCat.coded⦄⦄
+                  ⦃𝒟 = _⦄ (to_presheaf ⦃cC = cC⦄ R₀) τ₀
+                  (to_sheafify ⦃cC = cC⦄ {R = R} α {M₀ = M₀'} {A = A'} φ'))
+            ∙ sym (
+                comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom ⦃cC = cC⦄ {R = R} α {M₀ = M₀}
+                  {A = A} φ hA' (τ₀ ≫ to_sheafify ⦃cC = cC⦄ {R = R} α {M₀ = M₀'} {A = A'} φ')) in
+        let key : (⇓ τ).hom ≡ g =
+          Injective.unfold
+            (Equiv.injective (
+              ObjectProperty.is_local-hom_equiv
+                (GrothendieckTopology.W_of_is_locally_bijective J {FA = λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂}
+                  ⦃cFA = AddCommGrpCat.hom_coded⦄ {CA = ↥₁◌} φ)
+                A'.obj (ObjectProperty.FullSubcategory.property A')))
+            _ _ e in
+        let L =
+          LinearMap.map-smul ⦃cR = RingCat.carrier-coded⦄ ⦃cM = ModuleCat.carrier-coded⦄
+            ⦃cM₂ = ModuleCat.carrier-coded⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄
+            (ModuleCat.Hom.hom (f.out.app X).out) r m in
+        in_eq (
+          rw key
+            unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp
+                LinearMap.cast_to_module_cat_of ModuleCat-carrier NatTrans.cast_sheafify_presheaf
+                comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast
+                comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom-cast_to_presheaf
+                to_presheaf-map-to_sheafify-cast of_presheaf-cast_map_hom presheaf-cast_map_hom
+                restrict_scalars_obj-cast_map_hom in
+              L)
+
+    pub sheafify_map-val {ν} :
+        ⦃liJα : RingCat.IsLocallyInjective J α⦄ ⦃lsJα : RingCat.IsLocallySurjective J α⦄
+        {M₀ : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ : presheaf M₀ ⟹ A.obj) ⦃liJφ : AddCommGrpCat.IsLocallyInjective J φ⦄
+        ⦃lsJφ : AddCommGrpCat.IsLocallySurjective J φ⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, ν} J⦄
+        {M₀' : PresheafOfModules {ℓ, κ, μ, ν} R₀} {A' : Sheaf J ⌜ AddCommGrpCat {ν} ⌝}
+        (φ' : presheaf M₀' ⟹ A'.obj) ⦃liJφ' : AddCommGrpCat.IsLocallyInjective J φ'⦄
+        ⦃lsJφ' : AddCommGrpCat.IsLocallySurjective J φ'⦄ (τ₀ : M₀ ⟶⟨ PresheafOfModulesᶜ R₀ ⟩ M₀')
+        (τ : A ⟶⟨ Sheafᶜ J ⌜ AddCommGrpCat {ν} ⌝ ⟩ A')
+        (fac : to_presheaf R₀ $₁ τ₀ ≫ φ' ≐ φ ≫ (⇓ τ).hom)
+        → (⇓ (sheafify_map φ φ' τ₀ τ fac)).val
+          ≡ hom_mk
+              (Quiver.Hom-cast_ab {a₃ = R} {a₅ = M₀} {a₆ = A} {a₈ = M₀'} {a₉ = A'} {a₁₀ = φ'}
+                (⇓ τ).hom)
+              unfold AddCommGrpCat-carrier AddMonoidHom.mk' DFunLike.coe ModuleCat-carrier in
+                sheafify_map-val-map-smul φ φ' τ₀ τ fac
+    unfolding sheafify_map hom_mk
+    sheafify_map-val φ φ' τ₀ τ fac = refl
 
 -- ── rulesets
-pub ruleset simps = (PresheafOfModules.to_sheaf-map-sheafification_adjunction-counit-app,
-    PresheafOfModules.to_presheaf-map-sheafification_adjunction-unit-app)
+pub ruleset simps = (PresheafOfModules.to_presheaf-map-to_sheafify,
+    PresheafOfModules.sheafify_map-val, PresheafOfModules.to_sheafify-app_apply)

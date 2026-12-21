@@ -1,56 +1,53 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the survey of a body keeps true of its tables.
+-- The locals that a statement reads, as they are added to a list.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.mir_optimizer.specs.Terms use IsTypeBelow
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use Reading
-from Rattle.mir_optimizer.specs.Traversal.Scoping use Lists, Needs, below
-from Rattle.mir_optimizer.specs.Traversal.Walking use Visits
-from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteProposeSurvey use Survey
-from Rattle.mir_optimizer.types use
-    passes-promote-propose-Candidate as Candidate, passes-promote-propose-Step as Step
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Quantifiers use All
-from native.List use length
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mir.types use rvalue-Projection as Projection
+from RattleLanguage.Options use any
+use RattleLanguage.Syntax
+from RattleLanguage.Syntax use Local, Operand, Statement
+from RattleMirOptimizer.Promote.Reads use
+    callee_operands, operands_of, table_operands, vector_operands
+from RattlePlans.Checks use mentioned
+from native.Bool use eqb
+from std.Bool use Bool, false, ◌||◌
+from std.List use List as Items, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub StartsBelow : (count : ℕ) → Step → Type 0
-StartsBelow count (Step.From pointer) = below count pointer
-StartsBelow _ _ = ⊤
+abbrev pub reads : Local → Operand → Bool
+reads local (Syntax.copy other) = eqb local other
+reads _ (Syntax.constant _ _) = false
 
-abbrev pub CandidateIn : (count : ℕ) → Candidate → Type 0
-CandidateIn count (Candidate.Unused ty) = IsTypeBelow count ty
-CandidateIn count (Candidate.Storage ty) = IsTypeBelow count ty
-CandidateIn count (Candidate.Cleared ty) = IsTypeBelow count ty
-CandidateIn count (Candidate.Covered outer inner) =
-    IsTypeBelow count outer × IsTypeBelow count inner
-CandidateIn _ _ = ⊤
+abbrev pub AddsReads : (old new : Items Local) → Items Operand → Type 0
+AddsReads old new operands =
+    (local : Local) → any (eqb local) new ≡ any (eqb local) old || any (reads local) operands
 
-pub record IsSound (it : Survey) : Type 0 where
-  pub steps : All (StartsBelow (length it.candidates)) it.steps
-  pub types : All (CandidateIn it.term_count) it.candidates
-  pub reads : Lists (below (length it.candidates)) it.reads
+abbrev pub step_operands : Projection → Items Operand
+step_operands (Projection.Element index) = [ operand_of index ]
+step_operands (Projection.Further count) = [ operand_of count ]
+step_operands _ = []
 
-abbrev pub StaysSound : (old new : Survey) → Type 0
-StaysSound old new =
-    IsSound new
-    × (length new.candidates ≡ length old.candidates)
-    × (new.term_count ≡ old.term_count)
+abbrev pub read_by : Statement → Items Operand
+read_by (Syntax.assign _ rvalue) = operands_of rvalue
+read_by (Syntax.vector _ operation) = vector_operands operation
+read_by (Syntax.bulk _ _ sources) = sources
+read_by (Syntax.call _ callee arguments) = callee_operands callee ++ arguments
+read_by (Syntax.with_storage _ _ _) = []
+read_by statement = mentioned statement
 
-abbrev pub surveying : Needs Survey
-surveying = record { IsSound = IsSound; Allows = λ it. below (length it.candidates) }
+abbrev pub tables_in : Items Syntax.GenericArg → Items Operand
+tables_in [] = []
+tables_in (first ∷ rest) = table_operands first ++ tables_in rest
 
--- The numbers of candidates and of terms don't change.
-abbrev pub counting : Visits Survey
-counting = record {
-  worlds = record {
-    World = ℕ × ℕ;
-    Fits = λ counts it. (length it.candidates ≡ counts.0) × (it.term_count ≡ counts.1);
-  };
-  Seen = λ _ _. ⊤;
-}
+abbrev pub tables_for : Syntax.FunctionRef → Items Operand
+tables_for (Syntax.function _ arguments) = tables_in arguments
+tables_for (Syntax.method _ _ _ arguments) = tables_in arguments
+tables_for _ = []
 
-abbrev pub survey_reading : Reading Survey
-survey_reading count it = it.term_count ≤ count
+-- The tables that it passes as generic arguments, which `read_by` leaves out.
+abbrev pub passed_by : Statement → Items Operand
+passed_by (Syntax.call _ callee _) = tables_for callee
+passed_by (Syntax.assign _ (Syntax.function_pointer callee)) = tables_for callee
+passed_by _ = []

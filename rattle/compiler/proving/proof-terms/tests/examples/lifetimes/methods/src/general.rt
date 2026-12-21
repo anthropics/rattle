@@ -1,75 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An impl's method may be more general than its trait's.
+//! Lifetimes in traits and their methods.
 
-pub trait Named {
-    fn name(&self) -> &str;
-}
+mod fixed;
+mod general;
 
-#[derive(Clone, Copy)]
-pub struct Anonymous;
+pub trait Choose<'a> {
+    fn choose(&self, offered: &'a u8) -> &'a u8;
 
-impl Named for Anonymous {
-    fn name(&self) -> &'static str {
-        "anonymous"
+    fn choose_twice(&self, offered: &'a u8) -> &'a u8 {
+        self.choose(self.choose(offered))
     }
 }
 
 #[derive(Clone, Copy)]
-pub struct Label<'a>(&'a str);
+pub struct Accept;
 
-impl<'a> Named for Label<'a> {
-    fn name(&self) -> &'a str {
-        self.0
+/// Only the trait has this lifetime.
+impl<'a> Choose<'a> for Accept {
+    fn choose(&self, offered: &'a u8) -> &'a u8 {
+        offered
     }
 }
 
-fn width<N: Named>(named: &N) -> usize {
-    named.name().len()
-}
-
-fn widths(text: &str) -> (usize, usize, usize) {
-    let object: &dyn Named = &Anonymous;
-    (width(&Label(text)), Label(text).name().len(), object.name().len())
-}
-
-pub trait Pick {
-    fn pick<'a>(first: &'a u8, second: &'a u8) -> &'a u8;
-}
-
-impl Pick for Anonymous {
-    fn pick<'a, 'b>(_: &'a u8, second: &'b u8) -> &'b u8 {
-        second
-    }
-}
-
-fn picked(given: &u8) -> u8 {
+fn by_an_impl() -> u8 {
     let local = 1;
-    *Anonymous::pick(given, &local)
+    *Accept.choose_twice(&local)
 }
 
-fn pick_by<P: Pick>(given: &u8) -> &u8 {
-    P::pick(given, given)
+fn by_a_bound<C: for<'unused, 'a> Choose<'a>>(chooser: &C) -> u8 {
+    let local = 1;
+    *chooser.choose(&local)
 }
 
-pub trait Visitor<'a> {
-    fn visit(&mut self, word: &'a str);
-
-    fn visit_twice(&mut self, word: &'a str) {
-        self.visit(word);
-        self.visit(word);
-    }
+fn at_one_lifetime<'a, C: Choose<'a>>(chooser: &C, offered: &'a u8) -> &'a u8 {
+    chooser.choose(offered)
 }
 
-/// Each call picks a lifetime where the trait has its own.
-impl Visitor<'_> for Anonymous {
-    fn visit(&mut self, _: &str) {}
+fn at_each_lifetime<C: for<'a> Choose<'a>>(chooser: &C) -> (u8, u8, u8) {
+    let local = 1;
+    (
+        by_a_bound(&Accept),
+        by_a_bound(chooser),
+        *at_one_lifetime(chooser, &local),
+    )
 }
 
-fn at_fewer_lifetimes(given: &u8, word: &str) -> u8 {
-    let mut visitor = Anonymous;
-    let object: &mut dyn Visitor<'_> = &mut visitor;
-    object.visit_twice(word);
-    *pick_by::<Anonymous>(given)
+pub trait Sink<T>: Clone {
+    fn put(&self, item: T);
+    fn flush(&self);
+}
+
+/// Neither `flush` nor `clone` mentions the lifetime.
+fn by_any_method<S: for<'a, 'unused> Sink<&'a u8> + Drop>(sink: &S) {
+    let local = 1;
+    sink.put(&local);
+    sink.clone().flush();
+}
+
+pub trait Store {
+    fn slot<K>(&mut self, key: &K) -> &mut u8;
+}
+
+fn by_a_generic_method<S: Store>(store: &mut S) -> &mut u8 {
+    let key = true;
+    store.slot(&key)
 }

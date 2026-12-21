@@ -19,55 +19,23 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of the instructions that manage x87 and vector state.
+-- Forms of string instructions.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Config.Feature
-use X86.Config.Feature.{avx}
-use X86.Decode.Head.MandatoryPrefix.{np}
-use X86.Decode.Line.{WBit, mmx, sse, vex256, vexAvx128}
-use X86.Decode.Line.When.{digit, has, mandatory, memory, modrm, noRex2}
-use X86.Encode.Field.{mem, opSize32or64}
-use X86.Encode.Form.{Form, op, vector, vectorIf}
+use X86.Encode.Field.{addressSize, dataSeg, opSizeOrByte}
+use X86.Encode.Form.{Form, op}
+use X86.Encode.GeneralField.{rep, times}
+use X86.Encode.Operands.{Operands}
 use X86.Init.{List, [], ◌∷◌}
-use X86.Syntax.System.{RestoreOp, StateInstr}
-use X86.Syntax.System.SaveOp.{xsave, xsavec, xsaveopt, xsaves}
-use X86.Syntax.System.StateInstr.{
-  emms, fxrstor, fxsave, ldmxcsr, stmxcsr, vldmxcsr, vstmxcsr, vzeroall, vzeroupper, xgetbv, xrstor,
-  xsave, xsetbv,
-}
+use X86.Syntax.General.{StringInstr, StringOp}
+use X86.Syntax.General.StringOp.{cmps, lods, movs, scas, stos}
 
-unfoldable pub stateForms : StateInstr → List Form
-stateForms (ldmxcsr src) =
-    vectorIf [ memory, digit 2 ] np 0x0FAE [ sse [ Feature.sse ] ] [ mem src ]
-stateForms (vldmxcsr src) = vectorIf [ memory, digit 2 ] np 0x0FAE [ vexAvx128 ] [ mem src ]
-stateForms (stmxcsr dst) =
-    vectorIf [ memory, digit 3 ] np 0x0FAE [ sse [ Feature.sse ] ] [ mem dst ]
-stateForms (vstmxcsr dst) = vectorIf [ memory, digit 3 ] np 0x0FAE [ vexAvx128 ] [ mem dst ]
-stateForms vzeroupper = vector np 0x0F77 [ vexAvx128 ] []
-stateForms vzeroall = vector np 0x0F77 [ vex256 [ avx ] WBit.wig ] []
-stateForms emms = vector np 0x0F77 [ mmx [ Feature.mmx ] ] []
-stateForms (fxsave sz dst) =
-    op 0x0FAE [ mandatory np, memory, digit 0, has Feature.fxsave ] [ opSize32or64 sz, mem dst ]
-stateForms (fxrstor sz src) =
-    op 0x0FAE [ mandatory np, memory, digit 1, has Feature.fxsave ] [ opSize32or64 sz, mem src ]
-stateForms (xsave xsave sz dst) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 4, has Feature.xsave ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsaveopt sz dst) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 6, has Feature.xsaveopt ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsavec sz dst) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 4, has Feature.xsavec ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xsave xsaves sz dst) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 5, has Feature.xsaves ]
-      [ opSize32or64 sz, mem dst ]
-stateForms (xrstor RestoreOp.xrstor sz src) =
-    op 0x0FAE [ mandatory np, noRex2, memory, digit 5, has Feature.xsave ]
-      [ opSize32or64 sz, mem src ]
-stateForms (xrstor RestoreOp.xrstors sz src) =
-    op 0x0FC7 [ mandatory np, noRex2, memory, digit 3, has Feature.xsaves ]
-      [ opSize32or64 sz, mem src ]
-stateForms xgetbv = op 0x0F01 [ mandatory np, modrm 0xD0, has Feature.xsave ] []
-stateForms xsetbv = op 0x0F01 [ mandatory np, modrm 0xD1, has Feature.xsave ] []
+unfoldable pub stringOp : (sizes : List Operands) → StringOp → List Form
+stringOp sizes (movs s n) = op 0xA4 [] (dataSeg s ∷ times n ∷ sizes)
+stringOp sizes (stos n) = op 0xAA [] (times n ∷ sizes)
+stringOp sizes (lods s n) = op 0xAC [] (dataSeg s ∷ times n ∷ sizes)
+stringOp sizes (cmps s r) = op 0xA6 [] (dataSeg s ∷ rep r ∷ sizes)
+stringOp sizes (scas r) = op 0xAE [] (rep r ∷ sizes)
+
+unfoldable pub stringForms : (i : StringInstr) → List Form
+stringForms i = stringOp [ opSizeOrByte i.size, addressSize i.addressSize ] i.op

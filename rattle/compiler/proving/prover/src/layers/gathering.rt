@@ -1,219 +1,184 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adds each layer's libraries to its crate's check.
+//! The order in which a verdict links the layers. A wrong one fails to check.
 
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+use crate::{Error, Theorem};
+use base::{ItemId, Name};
+use codegen::Named;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Divided, Layers, Place, declared_for_others, divide, is_linked};
-use crate::headers::Headers;
-use crate::hiding::Hiding;
-use crate::instances::Leveled;
-use crate::layouts::typing::{
-    Defined, define_headers, define_linked_header, header_lists, header_table,
-};
-use crate::link::items::for_slices;
-use crate::select::{Selected, among};
-use crate::{Contracts, Error, Theorem, link};
-use antt::{Module, Project};
-use base::{IdVec, ItemId, Name, checked};
-use goals::{Library, Opaque, Plan};
-use std::collections::BTreeSet;
+/// A crate, and a chain of uses from one of its items to another crate's.
+pub type Chain = (Name, Vec<Name>);
 
-#[derive(Clone, Copy)]
-pub struct Gathering<'g> {
-    pub contracts: &'g [Contracts],
-    pub opaque: &'g [Opaque],
-    pub hidden_parts: &'g [Name],
-    /// Those of the parts that `proofs/` gives.
-    pub laws: &'g [Name],
-    pub is_sliced: bool,
-    pub type_depth: u32,
+/// Puts each layer after those that it imports from, and otherwise keeps their order. Each has its old position.
+#[never_panics]
+pub fn stack(layers: &[Theorem]) -> Result<Vec<(usize, &Theorem)>, Vec<Error>> {
+    let owners = Owners::new(layers);
+    owners.check_defined(layers)?;
+    let mut waiting = BTreeMap::new();
+    for (index, layer) in layers.iter().enumerate() {
+        waiting.insert(index, owners.waiting(index, layer));
+    }
+
+    let mut stacked = Vec::new();
+    while let Some(index) = first_ready(&waiting)
+        && let Some(ready) = waiting.remove(&index)
+    {
+        stacked.push((index, ready.layer));
+    }
+    if waiting.is_empty() {
+        Ok(stacked)
+    } else {
+        Err(vec![Error::NeedsItself(owners.cycle_in(&waiting))])
+    }
 }
 
-impl Gathering<'_> {
-    pub fn add(
-        mut self,
-        plan: &Plan<'_>,
-        selected: &Selected<'_, '_>,
-        headers: &Headers,
-        hiding: &mut Hiding,
-        project: &mut Project,
-    ) -> Result<Layers, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        let mut defined = add_headers(plan, selected, headers, project)?;
-        let (lower, upper) = divide(&*plan, selected);
+#[derive(Drop)]
+struct Waiting<'a> {
+    layer: &'a Theorem,
+    /// Each layer that it imports from, with one such import.
+    below: BTreeMap<usize, ItemId>,
+}
 
-        let mut first = IdVec::new();
-        for layer in lower {
-            if self.is_sliced {
-                return Err(vec![Error::SlicedDefinition]);
+type AllWaiting<'a> = BTreeMap<usize, Waiting<'a>>;
+
+#[never_panics]
+fn first_ready(waiting: &AllWaiting<'_>) -> Option<usize> {
+    for (index, it) in waiting {
+        if blocker(it, waiting).is_none() {
+            return Some(*index);
+        }
+    }
+    None
+}
+
+#[never_panics]
+fn blocker(blocked: &Waiting<'_>, waiting: &AllWaiting<'_>) -> Option<(usize, ItemId)> {
+    for (index, import) in &blocked.below {
+        if waiting.contains_key(index) {
+            return Some((*index, *import));
+        }
+    }
+    None
+}
+
+/// The layer and the name of each item.
+#[derive(Drop)]
+struct Owners<'a> {
+    functions: BTreeMap<ItemId, (usize, &'a Name)>,
+    declarations: BTreeMap<ItemId, (usize, &'a Name)>,
+}
+
+impl<'a> Owners<'a> {
+    #[never_panics]
+    fn new(layers: &'a [Theorem]) -> Self {
+        let (mut functions, mut declarations) = (BTreeMap::new(), BTreeMap::new());
+        for (index, it) in layers.iter().enumerate() {
+            add_all(index, it.mir.functions(), &mut functions);
+            add_all(index, it.mir.declarations(), &mut declarations);
+            for (id, name) in it.inherited.as_slice() {
+                functions.insert(*id, (index, name));
             }
-            let ids: BTreeSet<ItemId> = BTreeSet::from_iter(layer.selected.mir.ids().into_iter());
-            first.push(self.add_layer(plan, layer, among(&defined, &ids), hiding, project)?);
-            defined.retain(|it| !ids.contains(&it.id()));
-            self.hidden_parts = &[];
         }
-
-        let mut last = self.add_layer(plan, upper, defined, hiding, project)?;
-        last.left_out = IdVec::from_vec(selected.left_out.clone());
-        last.linked = IdVec::from_vec(declared_for_others(plan));
-        Ok((first, last))
+        Owners {
+            functions,
+            declarations,
+        }
     }
 
-    fn add_layer(
-        self,
-        plan: &Plan<'_>,
-        layer: Divided<'_, '_>,
-        headers: Vec<Defined>,
-        hiding: &mut Hiding,
-        project: &mut Project,
-    ) -> Result<Theorem, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        let (place, mir) = (layer.place, &layer.selected.mir);
-        let (krate, parts) = (place.krate, self.hidden_parts);
+    #[never_panics]
+    fn find(&self, id: ItemId) -> Option<&(usize, &'a Name)> {
+        self.functions.get(&id).or(self.declarations.get(&id))
+    }
 
-        let (lists, named) = header_lists(krate, mir, &headers);
-        let code = link::code_module(
-            link::code_of(krate, self.contracts, mir),
-            lists,
-            header_table(krate, self.contracts, mir, &headers),
+    #[never_panics]
+    fn check_defined(&self, layers: &[Theorem]) -> Result<(), Vec<Error>> {
+        for declaring in layers {
+            for (id, name) in declaring.linked.as_slice() {
+                let is_used = |it: &Theorem| it.used.as_slice().iter().any(|need| need.0 == *id);
+                if self.find(*id).is_none() && layers.iter().any(is_used) {
+                    return Err(vec![Error::NotDefined(name.clone())]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// It remembers the nearest function, which explains more than a type would.
+    #[never_panics]
+    fn waiting(&self, own: usize, layer: &'a Theorem) -> Waiting<'a> {
+        let mut below = BTreeMap::new();
+        for owners in [&self.declarations, &self.functions] {
+            for (id, _) in layer.used.as_slice().iter().rev() {
+                if let Some((index, _)) = owners.get(id)
+                    && *index != own
+                {
+                    below.insert(*index, *id);
+                }
+            }
+        }
+        Waiting { layer, below }
+    }
+
+    /// It starts at a lower layer. Each of these layers waits for another.
+    #[never_panics]
+    fn cycle_in(&self, waiting: &AllWaiting<'a>) -> Vec<Chain> {
+        let (mut next, mut seen) = (waiting.keys().next().copied(), BTreeSet::new());
+        while let Some(index) = next
+            && seen.insert(index)
+            && let Some((_, below, _)) = step(index, waiting)
+        {
+            next = Some(below);
+        }
+
+        let (mut before, mut after, mut seen) = (Vec::new(), Vec::new(), BTreeSet::new());
+        while let Some(index) = next
+            && seen.insert(index)
+            && let Some((layer, below, import)) = step(index, waiting)
+        {
+            if layer.lower.is_some() || !after.is_empty() {
+                after.push(self.chain(layer, import));
+            } else {
+                before.push(self.chain(layer, import));
+            }
+            next = Some(below);
+        }
+        after.append(&mut before);
+        after
+    }
+
+    #[never_panics]
+    fn chain(&self, layer: &'a Theorem, import: ItemId) -> Chain {
+        let mut users: BTreeMap<ItemId, ItemId> = BTreeMap::from_iter(
+            layer.used.as_slice().iter().copied(),
         );
-        project.add_module(place.path(Library::Code), code);
-
-        let sliced = if self.is_sliced {
-            Some(headers.as_slice())
-        } else {
-            None
-        };
-        let (mut gathered, leveled, items) = link::layer_theorem(
-            plan,
-            &layer,
-            self.opaque,
-            self.contracts,
-            sliced,
-        ).map_err(|error| vec![error])?;
-        link::define_parts(krate, parts, self.laws, &mut gathered);
-        let linked = if self.is_sliced {
-            None
-        } else {
-            Some(for_the_verdict(place, parts, &leveled, &mut gathered))
-        };
-        hiding.add(project, place.path(Library::Gathered), gathered);
-
-        let hidden = self.opaque.iter().filter(|it| plan.level_count(it.id()) == 0
-            && mir.declaration(it.id()).is_some());
-        let opaque_count = checked::to_u32(hidden.count());
-        if let Some(linked) = linked {
-            hiding.add(project, place.path(Library::Link), linked);
-            project.export(&place.path(Library::Link));
-            project.export(&place.path(Library::Code));
-        } else {
-            let passed = for_slices(krate, &items, parts, &leveled, opaque_count);
-            project.add_module(place.path(Library::Items), passed);
-            project.export(&place.path(Library::Items));
+        let (mut names, mut next) = (Vec::new(), Some(import));
+        while let Some(id) = next {
+            if let Some((_, name)) = self.find(id) {
+                names.push(Name::new(name.as_str()));
+            }
+            next = users.remove(&id);
         }
-
-        let Divided {
-            selected,
-            needs,
-            ..
-        } = layer;
-        let inherited = inherited_methods(&selected);
-        let Selected { mir, .. } = selected;
-        Ok(Theorem {
-            krate: Name::new(krate),
-            mir,
-            left_out: IdVec::new(),
-            opaque_count,
-            hidden_parts: IdVec::from_vec(parts.to_vec()),
-            headers: IdVec::from_vec(headers),
-            named: IdVec::from_vec(named),
-            typing: IdVec::new(),
-            typed_with: None,
-            type_depth: self.type_depth,
-            leveled,
-            used: IdVec::from_vec(needs),
-            items: IdVec::from_vec(items),
-            is_sliced: self.is_sliced,
-            linked: IdVec::new(),
-            lower: place.lower,
-            assembly: IdVec::new(),
-            inherited: IdVec::from_vec(inherited),
-            foreign: IdVec::new(),
-        })
+        names.reverse();
+        (layer.krate.clone(), names)
     }
-}
-
-/// Passes on what the verdict cites. An interface with the rest would have every function's goal.
-///
-/// The theorem moves here, since antt hashes all of a proof whose own library isn't exported.
-#[never_panics]
-fn for_the_verdict(
-    place: Place<'_>,
-    parts: &[Name],
-    leveled: &Leveled,
-    gathered: &mut Module,
-) -> Module {
-    let (library, mut generated) = (
-        place.path(Library::Gathered),
-        statements::module_for_any_target(),
-    );
-    for definition in gathered.take_definitions() {
-        if definition.name.as_str() == "theorem" {
-            generated.add(definition);
-        } else {
-            gathered.add(definition);
-        }
-    }
-    for name in ["contents", "imports", "export_table", "ids", "has_ids"] {
-        generated.pass_on(&library, &Name::new(name));
-    }
-    for name in parts.iter().chain(leveled.definitions()) {
-        generated.pass_on(&library, name);
-    }
-    generated
 }
 
 #[never_panics]
-fn inherited_methods(selected: &Selected<'_, '_>) -> Vec<(ItemId, Name)> {
-    let mut all = Vec::new();
-    for it in &selected.functions {
-        if it.callee.is_shared_default() {
-            all.push((
-                it.function.id(),
-                Name::new(it.callee.item().path().as_str()),
-            ));
-        }
-    }
-    all
+fn step<'a>(index: usize, waiting: &AllWaiting<'a>) -> Option<(&'a Theorem, usize, ItemId)> {
+    let blocked = waiting.get(&index)?;
+    let (below, import) = blocker(blocked, waiting)?;
+    Some((blocked.layer, below, import))
 }
 
-/// Those of the crate's items, and of what it defines for the crates below it.
-fn add_headers(
-    plan: &Plan<'_>,
-    selected: &Selected<'_, '_>,
-    headers: &Headers,
-    project: &mut Project,
-) -> Result<Vec<Defined>, Vec<Error>>
-    panics_only_if { AnttMayPanic }
-{
-    let mut ids = selected.mir.ids();
-    ids.retain(|id| is_linked(plan.items(), *id));
-    ids.extend(headers.locations.keys().copied());
-
-    let (library, mut generated) = (Library::Headers.path(plan.krate()), Module::new());
-    generated.take_level();
-    let mut defined = define_headers(&mut generated, plan.items(), &ids)?;
-    for (id, _) in declared_for_others(plan) {
-        if let Some(ty) = plan.declared(id) {
-            defined.push(define_linked_header(&mut generated, ty));
-        }
+#[never_panics]
+fn add_all<'a, T>(
+    index: usize,
+    items: &'a [Named<T>],
+    owners: &mut BTreeMap<ItemId, (usize, &'a Name)>,
+) {
+    for it in items {
+        owners.insert(it.id(), (index, it.name()));
     }
-    link::stubs::define_code_headers(plan.items(), &selected.mir, &mut generated, &mut defined);
-    project.export(&library);
-    project.add_module(library, generated);
-    Ok(defined)
 }

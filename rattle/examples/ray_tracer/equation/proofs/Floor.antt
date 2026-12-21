@@ -1,180 +1,190 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Under a white sky the irradiance is π, so the floor's color solves the equation.
+-- Every path shows the floor's color, unless one die's last face sends it along the floor.
 
-from Rattle.darboux.specs.Darboux use ∫
-from Rattle.darboux.specs.Fundamental use fundamental, ∫-const
-from Rattle.equation.specs.Equation use
-    1/π, Channel, cross, cut_off, gather, over_pixel, red, ∫Ω, ◌!◌
-from Rattle.equation.specs.Furnace use FloorShowsItsColor, floor, furnace
-from Rattle.lemmas.specs.Floats use rat-neg
+use Prim.Native.Nat as Nat
+from Rattle.darboux.specs.Darboux use mean
+from Rattle.darboux.specs.Fundamental use In-of_Piece
+from Rattle.darboux.specs.Mean use mean-const, mean_telescopes
+from Rattle.equation.crate.proofs.Expectation use 𝔼-const
+from Rattle.equation.crate.proofs.Floor use
+    InView, eye, in_view, is_floor, never_returns, up, view, view_length
+from Rattle.equation.specs.Bias use path, 𝔼
+from Rattle.equation.specs.Equation use Channel, red, ◌!◌
+from Rattle.equation.specs.Furnace use FloorHasLittleSpread, floor, furnace
 from Rattle.lemmas.specs.Lengths use
-    aims, coordinates, direction, in_cube, length-≤, length_nonneg, unit_of
+    InCube, coordinates, length_nonneg, loosely, same_vec, unit_squared
 from Rattle.lemmas.specs.Prelude use
-    In, Thing, Vec, atom, color, fixed, follows, inl, inr, length, linear, max, mul-inv, neg, of_≡,
-    point, rat, refl, subst, subst⁻¹, suc, to_≡, vec, whole, whole_nonneg, ℕ, ℝ, ℝ_archimedean,
-    ℝ_complete, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌·◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
+    In, Thing, Vec, ap, atom, color, follows, fun_ext, inl, inr, length, linear, neg, of_≡, subst⁻¹,
+    suc, to_≡, vec, whole, whole-suc, whole_mono, zero, ℕ, ℝ, ℝ_field, ≤_of_<, ≤_stable, ≤_trans, 𝟘,
+    𝟙, ◌&◌, ◌*◌, ◌-◌, ◌/◌, ◌·◌, ◌∙◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
 from Rattle.lemmas.specs.Reals use by_margin
-from Rattle.optics.specs.Light use Escapes, Reaches, on_sphere, sunlight, things
-from Rattle.optics.specs.May use May, only, ◌>>=◌, ◌∈◌
+from Rattle.optics.specs.Light use
+    Dice, Reaches, after, black, on_sphere, radiance, sunlight, things
+from Rattle.optics.specs.May use ◌>>=◌, ◌∈◌
+from Rattle.optics.specs.Picture use sample
 from Rattle.optics.specs.Solids use
     IsNormal, Passes, Ray, StartsIn, Strikes, Touches, aim, along, block, grown
-from reals.Analysis.Deriv use scaled, times
-from reals.Analysis.Derivative use HasDeriv-of_Deriv
-from reals.Analysis.Pi use In-π, cos_nonneg, sin-π/2, π, π_irrational
-from reals.Analysis.Trig use cos, sin, sin-zero, sin_deriv
-from reals.Field.FieldLaws use mul_comm, not-≤_of_<
-from reals.Field.Size use mul_cancel
-from std.List use mem-cons_self, mem-singleton
+from Rattle.optics.specs.Throws use Throw
+from native.List use get_or
+from reals.Field.FieldLaws use not-≤_of_<
+from reals.Field.Stable use by_cases
+from std.List use mem-cons_self
 
-abbrev pub up : Vec
-up = vec 𝟘 𝟘 𝟙
+abbrev IsShade : Vec → Type 0
+IsShade light = light ∈ block black (vec 𝟙 𝟙 𝟙)
 
-abbrev pub eye : Vec
-eye = point furnace.camera.eye
+mod _ (ε : ℝ) (small : In 𝟘 (whole 3 / 100_000) ε) (sun : Vec) where
+  unfolding follows aim grown Passes Touches Strikes StartsIn sunlight radiance on_sphere
 
-abbrev pub InView : Vec → Type 0
-InView v = v ∈ block (vec 𝟘 𝟘 (neg 𝟙 / 4)) (vec (𝟙 / 8) (𝟙 / 8) (neg 𝟙 / 4))
+  no_sun : (p n light : Vec) → light ∈ sunlight ε furnace sun p n → light ∈ block black black
+  no_sun _ _ _ (_, _, inl (_, is)) = rw (← is) (linear tt (reify atom))
+  no_sun _ _ _ (_, _, inr (_, _, (_, _, (_, is)))) = rw (← is) (linear tt (reify atom))
 
-abbrev pub view : (a b : ℝ) → Vec
-view a b =
-    point furnace.camera.corner
-    ⊕ point furnace.camera.right ⊛ ((𝟘 + a) / 1)
-    ⊕ point furnace.camera.down ⊛ ((𝟘 + b) / 1)
+  any_path : (left : ℕ) (dice : Dice) (ray : Ray) (light : Vec)
+      → light ∈ radiance ε furnace sun left dice ray
+      → IsShade light
+  any_path zero _ _ _ is = rw (← is) (linear tt (reify atom))
+  any_path (suc left) _ _ _ (inl (_, is)) = rw (← is) (linear tt (reify atom))
+  any_path (suc left) _ _ _ (inr (inl (_, _, (_, is)))) = rw (← is) (linear tt (reify atom))
+  any_path (suc left) dice _ _ (inr (inr (_, member, ((_, p, n), _, (_, (light, bounce, is)))))) =
+      let shade : IsShade light = elim bounce [
+        | inl (_, (next, _, seen)) ↦ any_path left (after 3 dice) next light seen
+        | inr (_, (direct, lit, (rest, (next, _, seen), both))) ↦ rw (← both) (
+            linear (no_sun p n direct lit & any_path left (after 3 dice) next rest seen)
+              (reify atom))
+      ] in
+      rw (← is, is_floor member) (linear shade (reify atom))
 
-pub is_floor : {it : Thing} → it ∈ things furnace → it ≡ floor
-is_floor = (mem-singleton hlevel).0
+  aimed_near : (p v : Vec) (ray : Ray) → ray ∈ aim ε p v → InCube ε (ray.toward ⊛ length v ⊖ v)
+  aimed_near p v ray aimed = linear (aimed.2 & coordinates (ray.toward ⊛ length v ⊖ v)) (reify atom)
+
+  sees_sky : (left : ℕ) (dice : Dice) (p v light : Vec)
+      → IsNormal (grown floor.shape ε) p up
+      → ε ≺ v.z
+      → light ∈ (aim ε p v >>= radiance ε furnace sun (suc left) dice)
+      → color furnace.sky ≡ light
+  sees_sky left dice p v light normal steep (ray, aimed, seen) = elim seen [
+    | inl (_, is) ↦ is
+    | inr (inl (it, member, ((_, t, touch), _))) ↦ absurd (misses it t member touch)
+    | inr (inr (it, member, ((t, _, _), _, ((_, strike), _)))) ↦
+        absurd (misses it t member strike.0)
+  ]
+    where
+      misses : (it : Thing) (t : ℝ) → it ∈ things furnace → ¬ Touches ε ray it.shape t
+      misses it t member touch =
+          let falls =
+            never_returns ray.from ray.toward (rw aimed.0 normal) (rw (is_floor member) at touch) in
+          linear (falls ✕ length_nonneg v & steep & aimed_near p v ray aimed) (reify atom)
+
+  mod _ (v : Vec) (ray : Ray) (seen : InView v) (aimed : ray ∈ aim ε eye v) where
+    from_eye : ray.from ∈ block eye eye
+    from_eye = subst⁻¹ (block eye eye) aimed.0 (linear tt (reify atom))
+
+    stops_soon : (t : ℝ) → Reaches furnace ray t → t ≤ whole 3 / 8
+    stops_soon t reaches = ≤_stable _ _ λ far.
+        let facts =
+          far & small & seen & from_eye & view_length v seen & aimed_near eye v ray aimed in
+        reaches floor mem-cons_self (length v * whole 17 / 16)
+          (by_margin 8 (linear facts (reify atom)), by_margin 8 (linear facts (reify atom)))
+          (linear facts (reify atom))
+
+    -- The floor goes on to every side of p and below it, which leaves one normal.
+    lands_on_top :
+        (t : ℝ) (p n : Vec) → Reaches furnace ray t → Strikes ε ray floor.shape t p n → n ≡ up
+    lands_on_top t p n reaches ((ahead, _), close, (inside, unit, behind), _) =
+        let speed = rw aimed.1 at (coordinates ray.toward) in
+        let facts =
+          small
+          & from_eye
+          & stops_soon t reaches
+          & speed ✕ ≤_of_< _ _ ahead
+          & close
+          & coordinates (p ⊖ along ray t)
+          & inside in
+        let step : (x y z : ℝ) → (x ≤± 𝟙) × (y ≤± 𝟙) × In 𝟘 𝟙 z → 𝟘 ≤ vec x y z · n = λ x y z h.
+          linear (behind (p ⊖ vec x y z ⊛ (𝟙 / 16)) (linear (facts & h) (reify atom)))
+            (reify atom) in
+        let x = step 𝟙 𝟘 𝟘 (linear tt (reify atom)) & step (neg 𝟙) 𝟘 𝟘 (linear tt (reify atom)) in
+        let y = step 𝟘 𝟙 𝟘 (linear tt (reify atom)) & step 𝟘 (neg 𝟙) 𝟘 (linear tt (reify atom)) in
+        let z = step 𝟘 𝟘 𝟙 (linear tt (reify atom)) & (rw unit at (coordinates n)).2 in
+        same_vec
+          (linear (x & y & z & x ✕ x & y ✕ y & z ✕ z & of_≡ (unit_squared n unit)) (reify atom))
+
+    most_paths : (left : ℕ) (dice : Dice) (light : Vec)
+        → (whole 65536 * dice 0 ≤ whole 65535) × (𝟘 ≤ dice 2)
+        → light ∈ radiance ε furnace sun (suc (suc left)) dice ray
+        → light ≡ color floor.color
+    most_paths _ _ _ _ (inl (free, _)) = absurd (linear (stops_soon 𝟙 (free 𝟙)) (reify atom))
+    most_paths _ _ _ _ (inr (inl (_, member, (starts, _)))) =
+        absurd (linear (small & from_eye & (rw (is_floor member) at starts.0)) (reify atom))
+    most_paths left dice _ fair
+          (inr (inr (_, member, ((t, p, n), _, ((reaches, hit), (_, bounce, is)))))) =
+        elim bounce [
+          | inl (glossy, _) ↦
+              absurd (not-≤_of_< _ _ glossy (rw (is_floor member) (linear fair (reify atom))))
+          | inr (_, (direct, lit, (rest, onward, both))) ↦
+              let strike : Strikes ε ray floor.shape t p n = rw (is_floor member) at hit in
+              let top = lands_on_top t p n reaches strike in
+              let sky =
+                sees_sky left (after 3 dice) p (n ⊕ on_sphere (dice 0) (dice 1)) rest
+                  (rw top at strike.2)
+                  (λ k. linear (k & small & fair & of_≡ (ap (◌· up) top)) (reify atom)) onward in
+              rw (← is, ← both, ← sky, is_floor member)
+                (same_vec (linear (no_sun p n direct lit) (reify atom)))
+        ]
+
+one_die : (count i : ℕ) (f : ℕ → ℝ)
+    → i Nat.< count
+    → 𝔼 65536 count (λ throw. f (get_or throw i 0)) ≡ mean 65536 f
+unfolding 𝔼
+one_die zero i f h = absurd omega
+one_die (suc count) zero f h = ap (mean 65536) (fun_ext λ die. 𝔼-const 65536 count (f die) omega)
+one_die (suc count) (suc i) f h = mean-const 65536 _ omega ∙ one_die count i f omega
+
+-- 1 on the last face, and 0 on the others.
+abbrev last : ℕ → ℝ
+last die = whole (suc die Nat.- 65535) - whole (die Nat.- 65535)
 
 mod _ where
-  unfolding follows aim grown Passes Touches Strikes StartsIn
+  unfolding follows path sample
 
-  pub in_view : {a b : ℝ} → In 𝟘 𝟙 a → In 𝟘 𝟙 b → InView (view a b)
-  in_view h k = linear (h & k & of_≡ (rat-neg (8192 // 1))) (reify atom)
+  shades : (c : Channel) (u v : Vec) → IsShade u × IsShade v → u ! c - v ! c ≤ 𝟙
+  shades red _ _ h = linear h (reify atom)
+  shades _ _ _ h = linear h (reify atom)
 
-  pub view_length : (v : Vec) → InView v → In (𝟙 / 4) (𝟙 / 3) (length v)
-  view_length v (x, y, z) = (linear (z & coordinates v) (reify atom),
-      length-≤ v (linear tt (reify atom))
-        (linear (x & y & z & x.0 ✕ x.1 & y.0 ✕ y.1 & z.0 ✕ z.1) (reify atom)))
+  one_path : (c : Channel) (throw : Throw) (a : ℝ)
+      → a ∈ path furnace c 0 0 4 65536 (whole 3 / 100_000) throw
+      → (light : Vec) × (light ! c ≡ a)
+        × IsShade light
+        × (get_or throw 4 0 Nat.< 65535 → light ≡ color floor.color)
+  one_path c throw a (ε, small, (dice, _, (pieces, (light, (ray, aimed, seen), is)))) =
+      let die = λ (i : ℕ) (h : i Nat.< 16). In-of_Piece 65536 _ (dice i) (pieces i h) in
+      (light, is, any_path ε small _ 4 _ ray light seen,
+        λ early.
+          most_paths ε small _ (view (dice 0) (dice 1)) ray (in_view (die 0 omega) (die 1 omega))
+            (loosely (linear small (reify atom)) aimed) 2 (after 4 dice) light
+            (≤_trans _ _ _ (pieces 4 omega).1.1 (whole_mono ℝ _ _ early), (die 6 omega).0) seen)
 
-  pub never_returns : {ε t : ℝ} (p ω : Vec)
-      → IsNormal (grown floor.shape ε) p up
-      → Touches ε (record { from = p; toward = ω }) floor.shape t
-      → ω.z ≤ 𝟘
-  never_returns {t} p ω (_, _, behind) (ahead, inside) =
-      mul_cancel t _ _ (not-≤_of_< _ _ ahead) (linear (behind (p ⊕ ω ⊛ t) inside) (reify atom))
-
-  exact_aim : (p v : Vec)
-      → 𝟙 / 4 ≤ length v
-      → (ω : Vec) × (record { from = p; toward = ω } ∈ aim 𝟘 p v)
-        × (v ∈ block (ω ⊛ length v) (ω ⊛ length v))
-  exact_aim p v long =
-      let (ω, unit, along_v) = direction v (by_margin 2 (linear long (reify atom))) in
-      (ω, aims p ω v v (unit, along_v) (in_cube (v ⊖ v) (linear tt (reify atom))),
-        subst⁻¹ (λ u. v ∈ block u u) along_v (linear tt (reify atom)))
-
-  escapes : (ray : Ray) → ((t : ℝ) → ¬ Touches 𝟘 ray floor.shape t) → Escapes furnace ray
-  escapes ray misses _ it member =
-      rw (is_floor member) λ s between inside. misses s (between.0, inside)
-
-  ∫₀¹ : (f : ℝ → May ℝ) (y : ℝ) → ((x : ℝ) → In 𝟘 𝟙 x → y ∈ f x) → y ∈ ∫ 𝟘 𝟙 f
-  ∫₀¹ f y has =
-      subst (∫ 𝟘 𝟙 f) (to_≡ (linear tt (reify atom)))
-        (∫-const 𝟘 𝟙 y f (whole_nonneg ℝ 1) λ x h not. not (has x h))
-
-  ∫Ω_cosine : (f : Vec → May ℝ) → ((ω : Vec) → 𝟘 ≤ ω.z → ¬ ¬ (ω.z ∈ f ω)) → π ∈ ∫Ω up f
-  unfolding ∫Ω
-  ∫Ω_cosine f has = (east, tt,
-      ((unit_of east (to_≡ (linear tt (reify atom))), to_≡ (linear tt (reify atom))),
-      subst (∫ 𝟘 (π / 2) ring) ends (
-        fundamental _ _ _ _ ring (linear In-π (reify atom))
-          (HasDeriv-of_Deriv _ _ _ _ (scaled π (times (sin_deriv _ _) (sin_deriv _ _))))
-          λ θ h not. not (subst (ring θ) (to_≡ (linear tt (reify atom))) (around θ h)))))
-    where
-      east : Vec
-      east = vec 𝟙 𝟘 𝟘
-
-      ω : (θ φ : ℝ) → Vec
-      ω θ φ = (east ⊛ cos φ ⊕ cross up east ⊛ sin φ) ⊛ sin θ ⊕ up ⊛ cos θ
-
-      ring : ℝ → May ℝ
-      ring θ = ∫ 𝟘 (whole 2 * π) λ φ. do only ((← f (ω θ φ)) * sin θ)
-
-      around : (θ : ℝ) → In 𝟘 (π / 2) θ → (whole 2 * π - 𝟘) * (cos θ * sin θ) ∈ ring θ
-      around θ h = ∫-const _ _ _ _ (linear In-π (reify atom)) λ φ _ not.
-          has (ω θ φ) (linear (cos_nonneg θ (linear h (reify atom))) (reify atom))
-            λ is. not (_, is, to_≡ (linear tt (reify atom)))
-
-      ends : π * (sin (π / 2) * sin (π / 2)) - π * (sin 𝟘 * sin 𝟘) ≡ π
-      ends = rw (mul_comm π (rat (1 // 2)), sin-π/2, sin-zero) (to_≡ (linear tt (reify atom)))
-
-  white : (c : Channel) → color furnace.sky ! c ≡ 𝟙
-  white red = to_≡ (linear tt (reify atom))
-  white _ = to_≡ (linear tt (reify atom))
-
-  shaded : (c : Channel) (mirror cosine : ℝ)
-      → color floor.glow ! c
-          + color floor.color ! c
-            * (𝟘 / 255 * mirror
-                + (𝟙 - 𝟘 / 255) * ((color furnace.sun.color ⊛ cosine) ! c + 1/π * π))
-        ≡ color floor.color ! c
-  shaded red _ _ = to_≡ (linear (of_≡ (mul-inv π (π_irrational _))) (reify atom))
-  shaded _ _ _ = to_≡ (linear (of_≡ (mul-inv π (π_irrational _))) (reify atom))
-
-  -- A ray along the floor starts in it and is black, but its cosine is zero.
-  sky_above : (c : Channel) (left : ℕ) (sun p ω : Vec)
-      → IsNormal (grown floor.shape 𝟘) p up
-      → 𝟘 ≤ ω.z
-      → ¬ ¬ (
-          ω.z ∈ do
-            only
-                ((← cut_off furnace c (suc left) sun (record { from = p; toward = ω })) * (ω · up)))
-  unfolding gather
-  sky_above c left sun p ω normal rises not =
-      let free =
-        escapes (record { from = p; toward = ω })
-          λ t touch. not (𝟘, inr (inl (floor, mem-cons_self, ((normal.0, t, touch), refl))),
-            to_≡ (linear (rises & never_returns p ω normal touch) (reify atom))) in
-      not (𝟙, inl (free, white c), to_≡ (linear tt (reify atom)))
-
-  floor_seen : (c : Channel) (left : ℕ) (sun v : Vec)
-      → 𝟙 / 4 ≤ sun.z
-      → InView v
-      → color floor.color ! c ∈ (aim 𝟘 eye v >>= cut_off furnace c (suc (suc left)) sun)
-  unfolding gather sunlight
-  floor_seen c left sun v high seen =
-      let long = (view_length v seen).0 in
-      let (ω, aimed, arrives) = exact_aim eye v long in
-      let ray : Ray = record { from = eye; toward = ω } in
-      let p = along ray (length v) in
-      let falls : ω.z ≺ 𝟘 = λ k. linear (k ✕ length_nonneg v & arrives & seen) (reify atom) in
-      let reaches : Reaches furnace ray (length v) = λ it member.
-        rw (is_floor member) λ s between inside.
-          linear (not-≤_of_< _ _ between.1 ✕ falls & inside & arrives & seen) (reify atom) in
-      let normal : IsNormal (grown floor.shape 𝟘) p up = (linear (arrives & seen) (reify atom),
-        unit_of up (to_≡ (linear tt (reify atom))),
-        λ q inside. linear (inside & arrives & seen) (reify atom)) in
-      let strikes : Strikes 𝟘 ray floor.shape (length v) p up =
-        ((by_margin 2 (linear long (reify atom)), normal.0),
-          in_cube (p ⊖ p) (linear tt (reify atom)), normal, linear falls (reify atom)) in
-      let leaves = λ (u : Vec) (rises : 𝟘 ≺ u.z).
-        escapes (record { from = p; toward = u })
-          λ t touch. rises (never_returns p u normal touch) in
-      let (sunward, at_sun, reaches_sun) =
-        exact_aim p sun (linear (high & coordinates sun) (reify atom)) in
-      let sunny =
-        leaves sunward λ k. linear (k ✕ length_nonneg sun & reaches_sun & high) (reify atom) in
-      (ray, aimed,
-        inr (
-          inr (floor, mem-cons_self, ((length v, p, up), tt, ((reaches, strikes), (𝟙,
-            inl (leaves (ω ⊖ up ⊛ (whole 2 * (ω · up))) λ k. linear (k & falls) (reify atom),
-              white c),
-            (π, ∫Ω_cosine _ λ u. sky_above c left sun p u normal, (_,
-            (record { from = p; toward = sunward }, at_sun, inl (sunny, refl)),
-            shaded c 𝟙 (max (sunward · up) 𝟘)))))))))
-
-  pub floor_shows_its_color : FloorShowsItsColor
-  unfolding over_pixel on_sphere
-  floor_shows_its_color c = ∫₀¹ _ _ λ u h. ∫₀¹ _ _ λ v k. ∫₀¹ _ _ λ a j. ∫₀¹ _ _ λ b _.
-      floor_seen c 2 (point furnace.sun.center ⊕ on_sphere a b ⊛ fixed furnace.sun.radius)
-        (view u v) (linear j (reify atom)) (in_view h k)
+  pub floor_has_little_spread : FloorHasLittleSpread
+  floor_has_little_spread = (λ throw. last (get_or throw 4 0),
+      one_die 16 4 last omega
+        ∙ mean_telescopes 65536 (λ die. whole {R = ℝ} (die Nat.- 65535))
+        ∙ to_≡ (linear tt (reify atom)),
+      λ c throw a b (one, other).
+        let (u, is_a, shade_u, mostly_u) = one_path c throw a one in
+        let (v, is_b, shade_v, mostly_v) = one_path c throw b other in
+        let die = get_or throw 4 0 in
+        let grows = λ (n : ℕ). whole_mono ℝ n (suc die Nat.- 65535) in
+        rw (← is_a, ← is_b)
+          (by_cases (die Nat.< 65535) (≤_stable _ _)
+            (λ early.
+              rw (mostly_u early, mostly_v early)
+                (linear (grows (die Nat.- 65535) omega) (reify atom)))
+            λ late.
+              linear
+                (shades c u v (shade_u, shade_v)
+                  & grows (suc (die Nat.- 65535)) omega
+                  & of_≡ (whole-suc (die Nat.- 65535)))
+                (reify atom)))

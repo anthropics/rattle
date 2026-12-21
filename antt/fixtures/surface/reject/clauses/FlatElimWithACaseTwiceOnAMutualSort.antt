@@ -1,17 +1,27 @@
--- expect: reject [OverlappingClauses] u
+-- expect: reject [CannotInfer] w
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An `elim` on one sort of a `mutual` signature with one constructor's case twice and another's missing: as many cases as constructors, at
--- the goal `Unit`, which is also what stands at the other sort where a flat `elim` is placed directly (matches §4.8, 1). Were the
--- constructor without a case padded like one of the other sort, the term would be well typed with `c1` uncovered.
-mutual
-  data C : Type 0 where
-    c0 : C
-    c1 : D → C
+-- A `where`-bound function is determined where it stands, by the block's own text: its type (docs/elaborator/s4 §4.12) and
+-- its body. It is lifted to a definition of its own before the right-hand side that uses it is read. Here `g`'s field `b`
+-- is a blank that only the clause's right-hand side settles (as `foo n h`).
+-- Admitted, `g`'s body would come to mention `h`, whose type names `g`: no admission order keeps both as
+-- references. What the clause compiler's elaboration of a right-hand side settles in a helper need not be what the text
+-- says (matches §9.7).
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-  data D : Type 0 where
-    d0 : D
-    d1 : C → D
+pub record R : Type 0 where
+  pub a : ℕ
+  pub b : ℕ
 
-abbrev u : C → Unit {0}
-u x = elim x [ c0 ↦ tt | c0 ↦ tt ]
+abbrev foo : (n : ℕ) → Id ℕ n n → ℕ
+foo n p = n
+
+abbrev w : ℕ → ℕ
+w zero = zero
+w (suc n) = let p : Id ℕ g.b (foo n h) = refl in g.a where
+  g : R
+  g = record { a = n ; b = _ }
+  h : Id ℕ g.a n
+  h = refl

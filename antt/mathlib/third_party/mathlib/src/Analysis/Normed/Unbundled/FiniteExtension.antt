@@ -1,401 +1,269 @@
--- Copyright (c) 2025 María Inés de Frutos-Fernández. All rights reserved.
+-- Copyright (c) 2023 María Inés de Frutos-Fernández. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: María Inés de Frutos-Fernández
 -- Modified by Anthropic, 2026-12-13
 --
--- # `Basis.norm`
+-- # `IsUltrametricDist.alg_norm_of_alg_equiv` and `IsUltrametricDist.invariant_extension`
 --
--- In this file, we prove [BGR, Lemma 3.2.1./3][bosch-guntzer-remmert] : if `K` is a normed field
--- with a nonarchimedean power-multiplicative norm and L/K is a finite extension, then there exists
--- at least one power-multiplicative `K`-algebra norm on `L` extending the norm on `K`.
+-- Let `K` be a nonarchimedean normed field and L/K be a finite algebraic extension. In the
+-- comments, `‖ ⬝ ‖` denotes any power-multiplicative `K`-algebra norm on `L` extending the norm on
+-- `K`.
 --
 -- ## Main Definitions
--- * `Basis.norm` : the function sending an element `x : L` to the maximum of the norms of its
---   coefficients with respect to the `K`-basis `B` of `L`.
+--
+-- * `IsUltrametricDist.alg_norm_of_alg_equiv` : given `σ : L ≃ₐ⟨ K ⟩ L`, the function `L → ℝ`
+--   sending `x : L` to `‖ σ x ‖` is a `K`-algebra norm on `L`.
+-- * `IsUltrametricDist.invariant_extension` : the function `L → ℝ` sending `x : L` to the maximum
+--   of `‖ σ x ‖` over all `σ : L ≃ₐ⟨ K ⟩ L` is a `K`-algebra norm on `L`.
 --
 -- ## Main Results
--- * `Basis.norm-mul-le-const-mul-norm` : For any `K`-basis of `L`, `Basis.norm B` is bounded with
---   respect to multiplication. That is, `∃ λ (c : ℝ). c > 𝟘` such that
---   `(x y : L) → Basis.norm B (x * y) ≤ c * Basis.norm B x * Basis.norm B y`.
--- * `exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional` : if `K` is a normed field with
---   a nonarchimedean power-multiplicative norm and L/K is a finite extension, then there exists at
---   least one power-multiplicative `K`-algebra norm on `L` extending the norm on `K`. This is [BGR,
---   Lemma 3.2.1./3].
+-- * `IsUltrametricDist.IsPowMul-alg_norm_of_alg_equiv` : `IsUltrametricDist.alg_norm_of_alg_equiv`
+--   is power-multiplicative.
+-- * `IsUltrametricDist.IsNonarchimedean-alg_norm_of_alg_equiv` :
+--   `IsUltrametricDist.alg_norm_of_alg_equiv` is nonarchimedean.
+-- * `IsUltrametricDist.alg_norm_of_alg_equiv_extends` : `IsUltrametricDist.alg_norm_of_alg_equiv`
+--   extends the norm on `K`.
+-- * `IsUltrametricDist.IsPowMul-invariant_extension` : `IsUltrametricDist.invariant_extension` is
+--   power-multiplicative.
+-- * `IsUltrametricDist.IsNonarchimedean-invariant_extension` :
+--   `IsUltrametricDist.invariant_extension` is nonarchimedean.
+-- * `IsUltrametricDist.invariant_extension_extends` : `IsUltrametricDist.invariant_extension`
+--   extends the norm on `K`.
 --
 -- ## References
 -- * [S. Bosch, U. Güntzer, R. Remmert, *Non-Archimedean Analysis*][bosch-guntzer-remmert]
 --
 -- ## Tags
 --
--- `Basis.norm`, nonarchimedean
+-- `IsUltrametricDist.alg_norm_of_alg_equiv`, `IsUltrametricDist.invariant_extension`, norm,
+-- nonarchimedean
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.BigOperators.Finprod use map-finset_sum
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Order.Hom.Basic use map-zero-le
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_hom_class, AlgEquiv-add_monoid_hom_class
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+from mathlib.Algebra.Order.Hom.Basic use apply_nonneg, map-add-le-add, map-mul-le-mul
+from mathlib.Algebra.Order.Hom.GroupNorm use
+    AddGroupSeminormClass-to_nonneg_hom_class, AddGroupSeminormClass-to_subadditive_hom_class,
+    AddGroupSeminormClass-to_zero_hom_class, eq-zero_of_map-eq-zero, map-neg-eq-map,
+    map-pos_of_ne-zero
 from mathlib.Algebra.Order.Hom.RingNorm use
-    MulRingNormClass-to_mul_ring_seminorm_class, MulRingNormClass-to_ring_norm_class,
-    MulRingSeminormClass-to_monoid_with_zero_hom_class, RingNormClass-to_ring_seminorm_class,
-    RingSeminormClass-to_nonneg_hom_class
+    RingNormClass-to_add_group_norm_class, RingNormClass-to_ring_seminorm_class,
+    RingSeminormClass-to_submultiplicative_hom_class
 from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedean
-from mathlib.Analysis.Normed.Unbundled.AlgebraNorm use AlgebraNorm, AlgebraNorm-fun_like-coe
-from mathlib.Analysis.Normed.Unbundled.RingSeminorm use
-    MulRingNorm-coded, MulRingNorm-fun_like, MulRingNorm-mul_ring_norm_class, RingSeminorm,
-    RingSeminorm-fun_like-coe, RingSeminorm-has_zero
-use mathlib.Analysis.Normed.Unbundled.RingSeminorm.NormedField
-use mathlib.Analysis.Normed.Unbundled.RingSeminorm.RingSeminorm
-from mathlib.Analysis.Normed.Unbundled.SeminormFromBounded use
-    seminorm_from_bounded, seminorm_from_bounded-IsNonarchimedean, seminorm_from_bounded-one-le,
-    seminorm_from_bounded_of_mul_apply, seminorm_from_bounded_of_mul_is_mul
-from mathlib.Analysis.Normed.Unbundled.SmoothingSeminorm use
-    smoothing_seminorm, smoothing_seminorm_apply_of_map-mul-eq-mul, smoothing_seminorm_of_mul
-from mathlib.Base.Encode use the
+use mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Analysis.Normed.Module.Seminorm.Basic use map-smul-eq-mul
+from mathlib.Analysis.Normed.Unbundled.AlgebraNorm use
+    AlgebraNorm, AlgebraNorm-add_group_seminorm_class, AlgebraNorm-algebra_norm_class,
+    AlgebraNorm-coded, AlgebraNorm-fun_like, AlgebraNorm-fun_like-coe, AlgebraNorm-ring_norm_class,
+    AlgebraNormClass-to_seminorm_class
+use mathlib.Analysis.Normed.Unbundled.AlgebraNorm.AlgebraNormClass
+from mathlib.Analysis.Normed.Unbundled.FiniteExtension use
+    exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Fintype.Prod use Prod-fintype
+use mathlib.Basic.Real.Basic.IsPowMul
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Fintype.Order.Finite
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
 from mathlib.Instances.Parts.Analysis use
-    algebra_homs, algebras, basics, domains, fields, finsupps, lattices, normed_fields,
-    ordered_rings, real_field, sets
-from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+    algebra_homs, basics, complete_lattices, fields, normed_fields, ordered_monoids
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndepOn
-use mathlib.Order.Defs.Prop.Pi
-from mathlib.Order.MinMax use le-max_of_le_left, le-max_of_le_right
+from mathlib.LinearAlgebra.FreeModule.Finite.Matrix use Finite-alg_hom
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_sup-le
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
+from mathlib.Order.MinMax use max-le-max
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra,
-    Algebra-to_module, CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, Finsupp-add_comm_group, LinearEquiv-add_equiv_class,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_ring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Ring,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semigroup-to_mul, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid, algebra_map, map-add, map-neg,
-    map-one, map-zero, mul-le-mul, mul-one, mul-smul_comm, mul_assoc, mul_comm, one-ne-zero,
-    smul-mul_assoc, zero-lt-one, ∑◌, ◌→+*◌
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddGroup-to_subtraction_monoid, AddSemigroup-to_add, AddZero-to_zero, AlgEquiv-inhabited,
+    Algebra, Algebra-to_module, Algebra-to_smul, CommRing-to_comm_semiring, DivisionRing-to_ring,
+    Field, Field-to_comm_ring, Finite-alg_equiv, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, Module-to_distrib_mul_action, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Real-conditionally_complete_linear_order, Real-sup_set,
+    Ring-to_non_assoc_ring, Semifield-to_comm_semiring,
+    SemilinearMapClass-to_mul_action_semi_hom_class, SubNegMonoid-to_add_monoid, add-le-add,
+    algebra_map, is_domain_of_semifield, map-add, map-mul, map-neg, map-pow, map-zero, mul-le-mul,
+    ◌≃ₐ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
     IsPowMul, NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedField,
-    NormedField-to_field, NormedField-to_norm, Real-field, SeminormedAddGroup-to_norm, norm,
-    norm-mul, norm-neg, norm-one, norm-zero, norm_nonneg, ℝ, ‖◌‖
+    NormedField-to_field, NormedField-to_norm, Real-has_le, Real-has_mul,
+    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-linear_order, Real-partial_order,
+    Real-preorder, Real-semiring, SeminormedCommRing-to_comm_ring,
+    SeminormedRing-to_pseudo_metric_space, norm_nonneg, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, by_em, fun_ext, fun_ext⁻, in_eq, in_refl, max, nonempty_elim, obtain,
-    obtain₂, or_elim, refl, subst, sym, witness₂, ↔_mp, ∃, ∃₂, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌<◌,
-    ◌•◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, ap, dec, enc, fun_ext, in_eq, refl, sym, ↔_mp, ◌*◌, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finset-set_like, Fintype, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order,
-    classical, id, ite-eq_left, ite-eq_right, le-max_iff, le_antisymm, le_trans, lt_of_lt_of_le,
-    ◌→₀◌, ｛◌｝ˢ
-pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use index_Nonempty
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use sum-repr
-  pub from mathlib.LinearAlgebra.Basis.VectorSpace.Basis use coe-extend, extend, subset-extend
-  pub from mathlib.LinearAlgebra.Finsupp.VectorSpace.Basis use repr-smul'
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Basis use repr-algebra_map
+    ConditionallyCompletePartialOrderSup-to_partial_order, SemilatticeInf-to_partial_order, i_sup,
+    i_sup_congr, le_rfl, le_trans, lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited, ⨆◌
+use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.Topology.MetricSpace.Ultra.Basic use IsUltrametricDist
+pub mod IsUltrametricDist where
+  pub from mathlib.Analysis.Normed.Group.Ultra.IsUltrametricDist use IsNonarchimedean-norm
+mod Real where
+  pub from mathlib.Basic.Real.Pointwise.Real use mul-i_sup_of_nonneg
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.Real use i_sup-pow
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Algebra.Order.GroupWithZero.Finset.Finset use mul₀-sup'
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      exists_mem-eq-sup', le-sup', le-sup'_iff, le-sup'_of_le, sup', sup'-const, sup'-le_iff,
-      sup'_congr
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+pub mod IsUltrametricDist where
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : NormedField K⦄ {L : Type κ} ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃h_fin : FiniteDimensional K L⦄
+      ⦃hu : IsUltrametricDist K⦄ (σ : L ≃ₐ⟨ K ⟩ L) where
+    pub alg_norm_of_alg_equiv-smul' : (x : K) (y : L)
+        → ⟦ Classical.choose (enc (
+                exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                  IsNonarchimedean-norm)) ⟧
+            (⟦ σ ⟧ (x • y))
+          ≐ ‖ x ‖
+            * ⟦ Classical.choose (enc (
+                    exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                      IsNonarchimedean-norm)) ⟧
+                (⟦ σ ⟧ y)
+    unfolding DFunLike.coe
+    alg_norm_of_alg_equiv-smul' x y = in_eq (
+        simp
+          (map-smul {Y = L}
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id K}⦄ σ x y,
+            map-smul-eq-mul {F = AlgebraNorm K L} {𝕜 = K} {E = L})
+          refl)
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
-
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use coe-finset_sum
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use coe-add
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single_apply
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
-
-mod IsNonarchimedean where
-  pub from mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean use fold, «unfold»
-  pub from mathlib.Algebra.Order.Ring.IsNonarchimedean.IsNonarchimedean use Finset-image-add, add-le
-  pub from mathlib.Analysis.Normed.Unbundled.SmoothingSeminorm.IsNonarchimedean use smoothing_fun
-
-mod IsPowMul where
-  pub from mathlib.Analysis.Normed.Unbundled.SmoothingSeminorm.IsPowMul use smoothing_fun
-
-mod LinearIndepOn where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn use singleton
-  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndepOn use extend
-
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod Root where
-  pub from mathlib.Prelude.Analysis use norm_nonneg
-  unfoldable pub from mathlib.Prelude.Analysis use norm
-
-pub mod Basis where
-  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : NormedField K⦄
-      ⦃rL : Ring L⦄ ⦃algKL : Algebra K L⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
-      ⦃neι : Nonempty ι⦄ where
-    -- The function sending an element `x : L` to the maximum of the norms of its coefficients
-    -- with respect to the `K`-basis `B` of `L`.
-    unfoldable pub norm : (B : Basis ι K L) (x : L) → ℝ
-    norm B x = Finset.sup' Finset.univ Finset.univ-Nonempty λ (i : ι). ‖ ⟦ ⟦ B.repr ⟧ x ⟧ i ‖
-
-    -- The norm of a coefficient x_i is less than or equal to the norm of `x`.
-    pub norm-repr-le-norm : (B : Basis ι K L) {x : L} (i : ι) → ‖ ⟦ ⟦ B.repr ⟧ x ⟧ i ‖ ≤ norm B x
-    unfolding norm
-    norm-repr-le-norm B {x} i = Finset.le-sup' (λ i. ‖ ⟦ ⟦ B.repr ⟧ x ⟧ i ‖) (Finset.mem-univ i)
-
-    -- For any `K`-basis of `L`, we have `norm B 𝟘 ≡ 𝟘`.
-    pub norm-zero : (B : Basis ι K L) → norm B 𝟘 ≡ 𝟘
-    unfolding norm DFunLike.coe
-    norm-zero B =
-        Finset.sup'_congr Finset.univ-Nonempty refl
-          (λ _ _. simp (map-zero, the (mathlib.Prelude.Analysis.norm-zero {E = K})) refl)
-        ∙ Finset.sup'-const _ _
-
-    -- For any `K`-basis of `L`, and any `x : L`, we have `norm B (- x) ≡ norm B x`.
-    pub norm-neg : (B : Basis ι K L) (x : L) → norm B (- x) ≡ norm B x
-    unfolding norm DFunLike.coe Finsupp.map_range Finsupp.on_finset
-    norm-neg B x = Finset.sup'_congr Finset.univ-Nonempty refl λ j _.
-        ap (λ v. ‖ ⟦ v ⟧ j ‖) (map-neg {H = ι →₀ K} B.repr x)
-        ∙ mathlib.Prelude.Analysis.norm-neg {E = K} _
-
-    -- For any `K`-basis of `L`, and any `x : L`, we have `𝟘 ≤ norm B x`.
-    pub norm_nonneg : (B : Basis ι K L) (x : L) → 𝟘 ≤ norm B x
-    norm_nonneg B x =
-        nonempty_elim neι λ i. le_trans (Root.norm_nonneg {E = K} _) (norm-repr-le-norm B i)
-
-    -- For any `K`-basis `B` of `L` containing `𝟙`, `norm B` extends the norm on `K`.
-    pub norm_extends : {B : Basis ι K L} {i : ι} (hBi : ⟦ B ⟧ᵇ i ≡ 𝟙) (x : K)
-        → norm B (⟦ algebra_map K L ⟧ x) ≡ ‖ x ‖
-    unfolding norm
-    norm_extends {i} hBi x = simp (repr-algebra_map hBi x) (
-        le_antisymm
-          ((Finset.sup'-le_iff _ _).1 λ b _. rw (Finsupp.single_apply ⦃daa' = classical⦄) (
-            by_em (El (i ≡ᵖ b)) (λ h. rw (ite-eq_left h) (Std.le_refl ‖ x ‖))
-              λ h.
-                rw (ite-eq_right h, the (mathlib.Prelude.Analysis.norm-zero {E = K}))
-                  (mathlib.Prelude.Analysis.norm_nonneg x)))
-          (Finset.le-sup'_of_le _ (Finset.mem-univ i) (
-            rw (Finsupp.single_apply ⦃daa' = classical⦄, ite-eq_left in_refl) (Std.le_refl ‖ x ‖))))
-
-    -- For any `K`-basis of `L`, if the norm on `K` is nonarchimedean, then so is `norm B`.
-    pub norm-IsNonarchimedean :
-        {B : Basis ι K L} (hna : IsNonarchimedean (Root.norm {E = K})) → IsNonarchimedean (norm B)
-    unfolding norm
-    norm-IsNonarchimedean {B} hna = IsNonarchimedean.fold λ x y.
-        obtain
-          (Finset.exists_mem-eq-sup' (Finset.univ-Nonempty {α = ι})
-            λ i. ‖ ⟦ ⟦ B.repr ⟧ (x + y) ⟧ i ‖)
-          λ ixy (_, hixy).
-            let hxy : ‖ ⟦ ⟦ B.repr ⟧ (x + y) ⟧ ixy ‖
-                ≤ max ‖ ⟦ ⟦ B.repr ⟧ x ⟧ ixy ‖ ‖ ⟦ ⟦ B.repr ⟧ y ⟧ ixy ‖ =
-              rw (map-add B.repr x y, Finsupp.coe-add (⟦ B.repr ⟧ x) (⟦ B.repr ⟧ y))
-                (IsNonarchimedean.unfold hna (⟦ ⟦ B.repr ⟧ x ⟧ ixy) (⟦ ⟦ B.repr ⟧ y ⟧ ixy)) in
-            let e : norm B (x + y) ≡ ‖ ⟦ ⟦ B.repr ⟧ (x + y) ⟧ ixy ‖ = hixy in
-            rw e (
-              or_elim (↔_mp le-max_iff hxy)
-                (λ hx.
-                  le-max_of_le_left {c = norm B y} (le_trans hx (norm-repr-le-norm B {x = x} ixy)))
-                λ hy.
-                  le-max_of_le_right {b = norm B x} (le_trans hy (norm-repr-le-norm B {x = y} ixy)))
-
-    -- For any `K`-basis of `L`, `norm B` is bounded with respect to multiplication. That is,
-    -- `∃ λ (c : ℝ). c > 𝟘` such that
-    -- `(x y : L) → norm B (x * y) ≤ c * norm B x * norm B y`.
-    pub norm-mul-le-const-mul-norm :
-        {B : Basis ι K L} {i : ι} (hBi : ⟦ B ⟧ᵇ i ≡ 𝟙) (hna : IsNonarchimedean (Root.norm {E = K}))
-        → ∃₂ λ (c : ℝ) (_ : 𝟘 < c). (x y : L) → norm B (x * y) ≤ c * norm B x * norm B y
-    norm-mul-le-const-mul-norm {B} {i} hBi hna =
-        obtain (Finset.exists_mem-eq-sup' H λ (p : ι × ι). norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1)) λ c hc.
-          witness₂ (norm B (⟦ B ⟧ᵇ c.0 * ⟦ B ⟧ᵇ c.1)) (lt_of_lt_of_le pos (hM c hc.1 (i, i)))
-            (main _ (hM c hc.1))
+    -- Given a normed field `K`, a finite algebraic extension L/K and `σ : L ≃ₐ⟨ K ⟩ L`, the
+    -- function `L → ℝ` sending `x : L` to `‖ σ x ‖`, where `‖ ⬝ ‖` is any power-multiplicative
+    -- algebra norm on `L` extending the norm on `K`, is an algebra norm on `K`.
+    unfoldable pub alg_norm_of_alg_equiv : AlgebraNorm K L
+    alg_norm_of_alg_equiv = record {
+      to_ring_norm = record {
+        to_ring_seminorm = record {
+          to_add_group_seminorm = record {
+            to_fun = λ x. ⟦ f ⟧ (⟦ σ ⟧ x);
+            map_zero'' = in_eq (rw (map-zero, map-zero));
+            add_le'' = λ x y. simp map-add (map-add-le-add f (⟦ σ ⟧ x) (⟦ σ ⟧ y));
+            neg'' = λ x. in_eq (
+                simp (map-neg {H = L} σ x, map-neg-eq-map {F = AlgebraNorm K L} {α = L} {β = ℝ} _));
+          };
+          mul_le'' = λ x y. simp map-mul (map-mul-le-mul f (⟦ σ ⟧ x) (⟦ σ ⟧ y));
+        };
+        eq_zero_of_map_eq_zero'' =
+            λ _ hx. in_eq (↔_mp EmbeddingLike.map-eq-zero_iff (eq-zero_of_map-eq-zero f hx));
+      };
+      smul'' = enc alg_norm_of_alg_equiv-smul';
+    }
       where
-        H : Finset.Nonempty (Finset.univ {α = ι × ι})
-        H = Finset.Nonempty.fold (∣ ((i, i), Finset.mem-univ (i, i)) ∣₁)
+        f : AlgebraNorm K L
+        f = Classical.choose (enc (
+              exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                IsNonarchimedean-norm))
 
-        hM : (c : ι × ι)
-            → Finset.sup' Finset.univ H (λ (p : ι × ι). norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1))
-              ≡ norm B (⟦ B ⟧ᵇ c.0 * ⟦ B ⟧ᵇ c.1)
-            → (p : ι × ι) → norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1) ≤ norm B (⟦ B ⟧ᵇ c.0 * ⟦ B ⟧ᵇ c.1)
-        hM c e p =
-            subst (λ v. norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1) ≤ v) e
-              (Finset.le-sup' (λ (q : ι × ι). norm B (⟦ B ⟧ᵇ q.0 * ⟦ B ⟧ᵇ q.1)) (Finset.mem-univ p))
+    pub alg_norm_of_alg_equiv_apply : (x : L)
+        → ⟦ alg_norm_of_alg_equiv ⟧ x
+          ≡ ⟦ Classical.choose (enc (
+                  exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                    IsNonarchimedean-norm)) ⟧
+              (⟦ σ ⟧ x)
+    unfolding DFunLike.coe alg_norm_of_alg_equiv
+    alg_norm_of_alg_equiv_apply x = refl
 
-        pos : 𝟘 < norm B (⟦ B ⟧ᵇ i * ⟦ B ⟧ᵇ i)
-        pos =
-            let e : ⟦ B ⟧ᵇ i * ⟦ B ⟧ᵇ i ≡ ⟦ algebra_map K L ⟧ 𝟙 =
-              ap (⟦ B ⟧ᵇ i *◌) hBi
-              ∙ mul-one (⟦ B ⟧ᵇ i)
-              ∙ hBi
-              ∙ sym (map-one {M = K} {N = L} (algebra_map K L)) in
-            let q : norm B (⟦ B ⟧ᵇ i * ⟦ B ⟧ᵇ i) ≡ 𝟙 =
-              ap (norm B) e ∙ norm_extends hBi 𝟙 ∙ norm-one {α = K} in
-            subst (λ v. 𝟘 < v) (sym q) (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : NormedField K⦄ {L : Type κ} ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃h_fin : FiniteDimensional K L⦄
+      ⦃hu : IsUltrametricDist K⦄ (σ : L ≃ₐ⟨ K ⟩ L) where
+    -- The algebra norm `alg_norm_of_alg_equiv` is power-multiplicative.
+    pub IsPowMul-alg_norm_of_alg_equiv : IsPowMul ⟦ alg_norm_of_alg_equiv σ ⟧
+    unfolding DFunLike.coe alg_norm_of_alg_equiv
+    IsPowMul-alg_norm_of_alg_equiv = IsPowMul.fold λ x n hn.
+        simp (map-pow {G = L} {H = L} {F = L ≃ₐ⟨ K ⟩ L}) (
+          IsPowMul.unfold
+            (Classical.choose_spec
+              (enc (
+                exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                  IsNonarchimedean-norm)) ⬝₀)
+            (⟦ σ ⟧ x) n hn)
 
-        bound : (z : L) (C : ℝ) → ((j : ι) → ‖ ⟦ ⟦ B.repr ⟧ z ⟧ j ‖ ≤ C) → norm B z ≤ C
-        bound z C h =
-            let e : norm B z
-                ≡ Finset.sup' Finset.univ Finset.univ-Nonempty (λ (j : ι). ‖ ⟦ ⟦ B.repr ⟧ z ⟧ j ‖) =
-              unfold norm in refl in
-            obtain
-              (Finset.exists_mem-eq-sup' Finset.univ-Nonempty λ (j : ι). ‖ ⟦ ⟦ B.repr ⟧ z ⟧ j ‖)
-              λ j hj. subst (λ v. v ≤ C) (sym (e ∙ hj.1)) (h j)
+    -- The algebra norm `alg_norm_of_alg_equiv` is nonarchimedean.
+    pub IsNonarchimedean-alg_norm_of_alg_equiv : IsNonarchimedean ⟦ alg_norm_of_alg_equiv σ ⟧
+    unfolding DFunLike.coe alg_norm_of_alg_equiv
+    IsNonarchimedean-alg_norm_of_alg_equiv = IsNonarchimedean.fold λ x y.
+        simp (map-add {M = L} {N = L} {F = L ≃ₐ⟨ K ⟩ L}) (
+          IsNonarchimedean.unfold
+            (Classical.choose_spec
+              (enc (
+                exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                  IsNonarchimedean-norm)) ⬝₁ ⬝₁)
+            (⟦ σ ⟧ x) (⟦ σ ⟧ y))
 
-        na : (g : ι → K) → ∃ λ (k : ι). ‖ ∑ g ‖ ≤ ‖ g k ‖
-        na g =
-            ∥∥₁_map
-              (IsNonarchimedean.Finset-image-add g hna Finset.univ λ a.
-                unfold DFunLike.coe NormedField.to_mul_ring_norm in
-                map-zero-le (NormedField.to_mul_ring_norm K) a)
-              λ (k, hk). (k, hk.1)
+    -- The algebra norm `alg_norm_of_alg_equiv` extends the norm on `K`.
+    pub alg_norm_of_alg_equiv_extends :
+        (x : K) → ⟦ alg_norm_of_alg_equiv σ ⟧ (⟦ algebra_map K L ⟧ x) ≡ ‖ x ‖
+    unfolding DFunLike.coe alg_norm_of_alg_equiv
+    alg_norm_of_alg_equiv_extends x = simp (AlgEquiv.commutes {R = K} {A₁ = L} {A₂ = L}) (
+        dec (
+          Classical.choose_spec
+            (enc (
+              exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional h_fin
+                IsNonarchimedean-norm)) ⬝₁ ⬝₀
+          ⬝ x))
 
-        ev : (a : ι → K) (g : ι → L) (j : ι)
-            → ⟦ ⟦ B.repr ⟧ (∑ λ (k : ι). a k • g k) ⟧ j ≡ ∑ λ (k : ι). a k * ⟦ ⟦ B.repr ⟧ (g k) ⟧ j
-        ev a g j =
-            let p : ⟦ B.repr ⟧ (∑ λ (k : ι). a k • g k) ≡ ∑ λ (k : ι). a k • ⟦ B.repr ⟧ (g k) =
-              map-finset_sum B.repr (λ k. a k • g k)
-              ∙ Finset.sum_congr refl λ k _. LinearEquiv.map-smul B.repr (a k) (g k) in
-            ap (λ (f : ι →₀ K). ⟦ f ⟧ j) p
-            ∙ fun_ext⁻ (Finsupp.coe-finset_sum Finset.univ λ k. a k • ⟦ B.repr ⟧ (g k)) j
-            ∙ Finset.sum_apply {M = λ _. K} j Finset.univ (λ k. ⟦ a k • ⟦ B.repr ⟧ (g k) ⟧)
-            ∙ Finset.sum_congr refl
-                λ k _. unfold DFunLike.coe Finsupp.map_range Finsupp.on_finset in refl
+  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : NormedField K⦄ (L : Type κ) ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃h_fin : FiniteDimensional K L⦄
+      ⦃hu : IsUltrametricDist K⦄ where
+    -- The function `L → ℝ` sending `x : L` to the maximum of
+    -- `⟦ alg_norm_of_alg_equiv σ ⟧ x` over all `σ : L ≃ₐ⟨ K ⟩ L` is an algebra norm
+    -- on `L`.
+    unfoldable pub invariant_extension : AlgebraNorm K L
+    invariant_extension = record {
+      to_ring_norm = record {
+        to_ring_seminorm = record {
+          to_add_group_seminorm = record {
+            to_fun = λ x. ⨆ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ alg_norm_of_alg_equiv σ ⟧ x;
+            map_zero'' = in_eq (simp (map-zero, ci_sup-const));
+            add_le'' = λ x y. ci_sup-le λ σ.
+                le_trans (map-add-le-add (alg_norm_of_alg_equiv σ) x y)
+                  (add-le-add (Finite.le-ci_sup_of_le σ le_rfl) (Finite.le-ci_sup_of_le σ le_rfl));
+            neg'' = λ _. in_eq (simp (map-neg-eq-map _));
+          };
+          mul_le'' = λ x y. ci_sup-le λ σ. le_trans (map-mul-le-mul (alg_norm_of_alg_equiv σ) x y) (
+              mul-le-mul (Finite.le-ci_sup_of_le σ le_rfl) (Finite.le-ci_sup_of_le σ le_rfl)
+                (apply_nonneg (alg_norm_of_alg_equiv σ) y)
+                (Finite.le-ci_sup_of_le σ (apply_nonneg (alg_norm_of_alg_equiv σ) x)));
+        };
+        eq_zero_of_map_eq_zero'' = λ x. Contrapose.contrapose₁ λ hx. ne_of_gt (
+            lt_of_lt_of_le
+              (map-pos_of_ne-zero (alg_norm_of_alg_equiv AlgEquiv.refl) λ x. hx (in_eq x))
+              (Finite.le-ci_sup (λ σ. ⟦ alg_norm_of_alg_equiv σ ⟧ x) AlgEquiv.refl));
+      };
+      smul'' = in_all₂ λ r _.
+          in_eq
+            (simp (AlgebraNormClass.map-smul-eq-mul _, Real.mul-i_sup_of_nonneg (norm_nonneg r)));
+    }
 
-        lin : (z t : L) (j : ι)
-            → ⟦ ⟦ B.repr ⟧ (z * t) ⟧ j
-              ≡ ∑ λ (k : ι). ⟦ ⟦ B.repr ⟧ z ⟧ k * ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * t) ⟧ j
-        lin z t j =
-            let e : z * t ≡ ∑ λ (k : ι). ⟦ ⟦ B.repr ⟧ z ⟧ k • (⟦ B ⟧ᵇ k * t) =
-              ap (◌* t) (sym (sum-repr B z))
-              ∙ Finset.sum-mul Finset.univ (λ k. ⟦ ⟦ B.repr ⟧ z ⟧ k • ⟦ B ⟧ᵇ k) t
-              ∙ Finset.sum_congr refl λ k _. smul-mul_assoc (⟦ ⟦ B.repr ⟧ z ⟧ k) (⟦ B ⟧ᵇ k) t in
-            ap (λ r. ⟦ ⟦ B.repr ⟧ r ⟧ j) e ∙ ev (λ k. ⟦ ⟦ B.repr ⟧ z ⟧ k) (λ k. ⟦ B ⟧ᵇ k * t) j
+    pub invariant_extension_apply :
+        (x : L) → ⟦ invariant_extension ⟧ x ≡ ⨆ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ alg_norm_of_alg_equiv σ ⟧ x
+    unfolding DFunLike.coe invariant_extension i_sup
+    invariant_extension_apply x = refl
 
-        rlin : (z t : L) (j : ι)
-            → ⟦ ⟦ B.repr ⟧ (z * t) ⟧ j
-              ≡ ∑ λ (l : ι). ⟦ ⟦ B.repr ⟧ t ⟧ l * ⟦ ⟦ B.repr ⟧ (z * ⟦ B ⟧ᵇ l) ⟧ j
-        rlin z t j =
-            let e : z * t ≡ ∑ λ (l : ι). ⟦ ⟦ B.repr ⟧ t ⟧ l • (z * ⟦ B ⟧ᵇ l) =
-              ap (z *◌) (sym (sum-repr B t))
-              ∙ Finset.mul-sum Finset.univ (λ l. ⟦ ⟦ B.repr ⟧ t ⟧ l • ⟦ B ⟧ᵇ l) z
-              ∙ Finset.sum_congr refl λ l _. mul-smul_comm (⟦ ⟦ B.repr ⟧ t ⟧ l) z (⟦ B ⟧ᵇ l) in
-            ap (λ r. ⟦ ⟦ B.repr ⟧ r ⟧ j) e ∙ ev (λ l. ⟦ ⟦ B.repr ⟧ t ⟧ l) (λ l. z * ⟦ B ⟧ᵇ l) j
+    -- The algebra norm `invariant_extension` is power-multiplicative.
+    pub IsPowMul-invariant_extension : IsPowMul ⟦ invariant_extension ⟧
+    IsPowMul-invariant_extension = IsPowMul.fold λ x n hn.
+        invariant_extension_apply (x ^ n)
+        ∙ i_sup_congr (λ σ. IsPowMul.unfold (IsPowMul-alg_norm_of_alg_equiv σ) x n hn)
+        ∙ sym (Real.i_sup-pow (λ σ. apply_nonneg (alg_norm_of_alg_equiv σ) x) n)
+        ∙ ap (λ y. y ^ n) (sym (invariant_extension_apply x))
 
-        A : (M : ℝ)
-            → ((p : ι × ι) → norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1) ≤ M)
-            → (k : ι) (t : L) (j : ι) → ‖ ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * t) ⟧ j ‖ ≤ M * norm B t
-        A M h k t j =
-            obtain (na λ l. ⟦ ⟦ B.repr ⟧ t ⟧ l * ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * ⟦ B ⟧ᵇ l) ⟧ j) λ l hl.
-              let q =
-                mul-le-mul (norm-repr-le-norm B l) (le_trans (norm-repr-le-norm B j) (h (k, l)))
-                  (Root.norm_nonneg {E = K} (⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * ⟦ B ⟧ᵇ l) ⟧ j))
-                  (norm_nonneg B t) in
-              let s : ‖ ⟦ ⟦ B.repr ⟧ t ⟧ l * ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * ⟦ B ⟧ᵇ l) ⟧ j ‖
-                  ≤ M * norm B t =
-                subst (λ v. v ≤ M * norm B t)
-                  (sym (norm-mul (⟦ ⟦ B.repr ⟧ t ⟧ l) (⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * ⟦ B ⟧ᵇ l) ⟧ j)))
-                  (subst
-                    (λ v. ‖ ⟦ ⟦ B.repr ⟧ t ⟧ l ‖ * ‖ ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * ⟦ B ⟧ᵇ l) ⟧ j ‖ ≤ v)
-                    (mul_comm (norm B t) M) q) in
-              subst (λ v. ‖ v ‖ ≤ M * norm B t) (sym (rlin (⟦ B ⟧ᵇ k) t j)) (le_trans hl s)
+    -- The algebra norm `invariant_extension` is nonarchimedean.
+    pub IsNonarchimedean-invariant_extension : IsNonarchimedean ⟦ invariant_extension ⟧
+    unfolding DFunLike.coe invariant_extension
+    IsNonarchimedean-invariant_extension = IsNonarchimedean.fold λ x y. ci_sup-le λ σ.
+        le_trans (IsNonarchimedean.unfold (IsNonarchimedean-alg_norm_of_alg_equiv σ) x y)
+          (max-le-max (Finite.le-ci_sup_of_le σ le_rfl) (Finite.le-ci_sup_of_le σ le_rfl))
 
-        main : (M : ℝ)
-            → ((p : ι × ι) → norm B (⟦ B ⟧ᵇ p.0 * ⟦ B ⟧ᵇ p.1) ≤ M)
-            → (x y : L) → norm B (x * y) ≤ M * norm B x * norm B y
-        main M h x y = bound (x * y) (M * norm B x * norm B y) λ j.
-            obtain (na λ k. ⟦ ⟦ B.repr ⟧ x ⟧ k * ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * y) ⟧ j) λ k hk.
-              let q =
-                mul-le-mul (norm-repr-le-norm B k) (A M h k y j)
-                  (Root.norm_nonneg {E = K} (⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * y) ⟧ j)) (norm_nonneg B x) in
-              let s : ‖ ⟦ ⟦ B.repr ⟧ x ⟧ k * ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * y) ⟧ j ‖
-                  ≤ M * norm B x * norm B y =
-                subst (λ v. v ≤ M * norm B x * norm B y)
-                  (sym (norm-mul (⟦ ⟦ B.repr ⟧ x ⟧ k) (⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * y) ⟧ j)))
-                  (subst (λ v. ‖ ⟦ ⟦ B.repr ⟧ x ⟧ k ‖ * ‖ ⟦ ⟦ B.repr ⟧ (⟦ B ⟧ᵇ k * y) ⟧ j ‖ ≤ v)
-                    (sym (
-                      ap (◌* norm B y) (mul_comm M (norm B x)) ∙ mul_assoc (norm B x) M (norm B y)))
-                    q) in
-              subst (λ v. ‖ v ‖ ≤ M * norm B x * norm B y) (sym (lin x y j)) (le_trans hk s)
+    -- The algebra norm `invariant_extension` extends the norm on `K`.
+    pub invariant_extension_extends :
+        (x : K) → ⟦ invariant_extension ⟧ (⟦ algebra_map K L ⟧ x) ≡ ‖ x ‖
+    unfolding DFunLike.coe invariant_extension
+    invariant_extension_extends x =
+        ap i_sup (fun_ext λ σ. alg_norm_of_alg_equiv_extends σ x) ∙ ci_sup-const
 
-    -- For any `k : K`, `y : L`, we have
-    -- `norm B ((algebra_map K L) k * y) ≡ norm B ((algebra_map K L) k) * norm B y`.
-    pub norm-smul : {B : Basis ι K L} {i : ι} (hBi : ⟦ B ⟧ᵇ i ≡ 𝟙) (k : K) (y : L)
-        → norm B (⟦ algebra_map K L ⟧ k * y) ≡ norm B (⟦ algebra_map K L ⟧ k) * norm B y
-    unfolding norm
-    norm-smul {B} hBi k y =
-        rw (norm_extends hBi)
-          let e1 : norm B (⟦ algebra_map K L ⟧ k * y)
-                ≡ Finset.sup' Finset.univ Finset.univ-Nonempty
-                    (λ (j : ι). ‖ k ‖ * ‖ ⟦ ⟦ B.repr ⟧ y ⟧ j ‖) =
-              ap (Finset.sup' Finset.univ Finset.univ-Nonempty)
-                (fun_ext λ j. rw (repr-smul' B j k y, norm-mul {α = K}) refl) in
-            e1
-            ∙ sym (
-                Finset.mul₀-sup' (mathlib.Prelude.Analysis.norm_nonneg k)
-                  (λ (j : ι). ‖ ⟦ ⟦ B.repr ⟧ y ⟧ j ‖) Finset.univ Finset.univ-Nonempty)
-
--- If `K` is a nonarchimedean normed field L/K is a finite extension, then there exists a
--- power-multiplicative nonarchimedean `K`-algebra norm on `L` extending the norm on `K`.
-pub exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : NormedField K⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ (hfd : FiniteDimensional K L) (hna : IsNonarchimedean (norm {E = K}))
-    → ∃ λ (f : AlgebraNorm K L).
-      IsPowMul ⟦ f ⟧ × (((x : K) → ⟦ f ⟧ (⟦ algebra_map K L ⟧ x) ≡ ‖ x ‖) × IsNonarchimedean ⟦ f ⟧)
-unfolding DFunLike.coe RingSeminorm.to_ring_norm seminorm_from_bounded smoothing_seminorm
-exists_IsNonarchimedean-pow-mul-seminorm_of_FiniteDimensional {K} {L} hfd hna =
-    let h : LinearIndepOn K id ｛ 𝟙 {α = L} ｝ˢ =
-      LinearIndepOn.singleton (one-ne-zero ⦃h = NeZero.one⦄) in
-    let B = Basis.extend h in
-    let instance i = FiniteDimensional.fintype_basis_index ⦃fdKV = hfd⦄ B in
-    let instance j = Basis.index_Nonempty B in
-    let m : 𝟙 ∈ LinearIndepOn.extend h (Set.subset-univ _) =
-      Set.Subset.unfold (unfold ◌≤ᵖ◌ in Basis.subset-extend h) 𝟙 (Set.mem-singleton 𝟙) in
-    let u = fun_ext⁻ (Basis.coe-extend h) (𝟙, m) in
-    let g : (x : L) → 𝟘 ≤ Basis.norm B x = λ x.
-      unfold Basis.norm in
-      (Finset.le-sup'_iff Finset.univ-Nonempty).1
-        (∣ ((𝟙, m), (Finset.mem-univ _, norm_nonneg {E = K} _)) ∣₁) in
-    let na = Basis.norm-IsNonarchimedean {B = B} hna in
-    obtain₂ (Basis.norm-mul-le-const-mul-norm u hna) λ c hc d.
-      let f =
-        seminorm_from_bounded {f = Basis.norm B} (in_eq (Basis.norm-zero B)) (Pi.le_def.1 g) d
-          (λ a b. IsNonarchimedean.add-le g na) λ x. in_eq (Basis.norm-neg B x) in
-      let f1 = seminorm_from_bounded-one-le (Pi.le_def.1 g) d in
-      let fn = seminorm_from_bounded-IsNonarchimedean (Pi.le_def.1 g) d na in
-      let s = Basis.norm-smul u in
-      let hk = λ (k : K). seminorm_from_bounded_of_mul_is_mul (Pi.le_def.1 g) d (s k) in
-      let F' = smoothing_seminorm f f1 fn in
-      let e = λ (k : K).
-        smoothing_seminorm_apply_of_map-mul-eq-mul f f1 fn (hk k)
-        ∙ seminorm_from_bounded_of_mul_apply (Pi.le_def.1 g) d (s k)
-        ∙ Basis.norm_extends u k in
-      ∣ (record {
-        to_ring_norm = RingSeminorm.to_ring_norm F' λ q. one-ne-zero ⦃h = NeZero.one⦄ (
-            sym (
-              subst (λ (z : L). ⟦ F' ⟧ z ≡ 𝟙)
-                (map-one {M = K} {N = L} {F = K →+* L} (algebra_map K L)) (e 𝟙 ∙ norm-one {α = K}))
-            ∙ ap (λ (μ : RingSeminorm L). ⟦ μ ⟧ 𝟙) q
-            ∙ refl);
-        smul'' = in_all₂ λ k y. in_eq (
-            ap (λ (z : L). ⟦ F' ⟧ z) (Algebra.smul_def k y)
-            ∙ smoothing_seminorm_of_mul f f1 fn (hk k) y
-            ∙ ap (◌* ⟦ F' ⟧ y) (e k));
-      },
-        (IsPowMul.smoothing_fun f f1, (e, IsNonarchimedean.smoothing_fun f f1 fn))) ∣₁
+-- ── rulesets
+pub ruleset simps = (IsUltrametricDist.invariant_extension_apply)

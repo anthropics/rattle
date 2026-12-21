@@ -1,17 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Le2, lr, ls
-abbrev pub sd·hand : (a c : ℕ) → Le2 (suc a) c → Le2 a c
-sd·hand a c x = (elim x as (λ y₁ y₂ x'. (a° c° : ℕ) (q₁ : Id ℕ y₁ (suc a°)) (q₂ : Id ℕ y₂ c°) → Le2 a° c°)
-  [ lr n ↦ λ a° c° q₁ q₂. J' ℕ (suc a°) (λ n' _. (q₂' : Id ℕ n' c°) → Le2 a° c°)
-      (λ q₂'. J ℕ (suc a°) (λ c' _. Le2 a° c') (ls a° a° (lr a°)) c° q₂') n q₁ q₂
-  | ls n m (t → h) ↦ λ a° c° q₁ q₂. J' ℕ (suc a°) (λ n' _. (m₁ : ℕ) (t₁ : Le2 n' m₁) (h₁ : (a''' c''' : ℕ) → Id ℕ n' (suc a''') → Id ℕ m₁ c''' → Le2 a''' c''') (q₂' : Id ℕ (suc m₁) c°) → Le2 a° c°)
-      (λ m₁ t₁ h₁ q₂'. J ℕ (suc m₁) (λ c' _. (t₂ : Le2 (suc a°) m₁) (h₂ : (a''' c''' : ℕ) → Id ℕ (suc a°) (suc a''') → Id ℕ m₁ c''' → Le2 a''' c''') → Le2 a° c')
-         (λ t₂ h₂. ls a° m₁ (h₂ a° m₁ refl refl)) c° q₂' t₁ h₁)
-      n q₁ m t h q₂ ]) a c refl refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (a : ℕ) → Id (Le2 a (suc a)) (sd·hand a (suc a) (lr (suc a))) (ls a a (lr a))
-cl-1 a = refl
-abbrev cl-2 : (a m : ℕ) (t : Le2 (suc a) m) → Id (Le2 a (suc m)) (sd·hand a (suc m) (ls (suc a) m t)) (ls a m (sd·hand a m t))
-cl-2 a m t = refl
+{
+ "functions": [
+  "sd"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 reach",
+  "3.9 order",
+  "6.3 Σ° left out",
+  "6.3 block",
+  "7.5 case 2",
+  "7.6 block",
+  "7.9 J",
+  "7.9 J'",
+  "9.4"
+ ],
+ "derivation": "ind x, reach Σ = a , c. lr n: q₁ Field case 2, n ≔ suc a° by J', Σ° left out, Ξ = q₂; q₂ (place (2) holds the solved n) Binder, w = c°, block empty, c° ≔ suc a° by J, Ξ empty. ls n m (t → h): q₁ Field case 2, n ≔ suc a° by J', Σ° left out, Ξ = m , t , h , q₂; q₂ Binder, w = c°, block {m₁} left out, c° ≔ suc m₁ by J, Ξ = t₁ , h₁; leaf ls a° m₁ (h₂ a° m₁ refl refl).",
+ "term_by": "a hand",
+ "note": "The reach (section 11) is taken from the derivation, since the digest does not carry section 11. No Heads or Refute step, so no level padding. The goal does not name x, so no carrying x̂ appears."
+}

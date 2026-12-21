@@ -1,596 +1,416 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The search for a witness, among the bounds in scope and the impls. A witness may need others,
-//! so it is a [`Machine`].
-
-mod assumed;
-pub(crate) mod by_impl;
-pub(crate) mod by_rule;
+//! Finding a witness among the facts in scope about a type.
 
 ghost { from Rattle.resolve.specs.Scopes use IsReady, items_of };
-ghost { from Rattle.resolve.specs.Terms use Adds, IsBound, IsFact, IsOneOf };
-ghost { from Rattle.stack.types use step-Step as Step };
+ghost { from Rattle.resolve.specs.Terms use Adds, AreFacts, IsBound, IsFact };
+ghost { from Rattle.types.specs.Known use AddsNothing };
 ghost { from Rattle.types.specs.Table use Has };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from std.Option use get_or as unwrap_or };
 
-use super::family::Clauses;
-use super::witness::is_generic;
 use crate::Error;
-use crate::scope::search::by_impl::{Candidates, Conditions, Contents, Matching};
-use crate::scope::{Fact, Scope, Searching};
-use crate::terms::{TraitBound, are_same, trait_arguments};
-pub(super) use assumed::About;
-use base::ItemId;
-use stack::{Machine, Step};
-use std::collections::HashMap;
+use crate::scope::bound::sharing::are_identical;
+use crate::scope::projection::{Opened, is_taken, opened_at};
+use crate::scope::search::{Found, Frame, Next, Task, Wanted, met_by};
+use crate::scope::witness::{fixed_parts, has_lifetimes_of, is_same_bound};
+use crate::scope::{Fact, Scope};
+use crate::terms::{are_same, out_of_binder};
+use base::SmallVec;
+use stack::Step;
+use traits::Repeats;
 use types::proved::Inference;
-use types::{Head, Interner, Item, Ty};
-use walk::Postorder;
+use types::{Head, Lifetime, Ty};
 
-/// A bound to meet.
-#[derive(Clone, Copy)]
-pub(crate) struct Wanted {
-    pub(super) bound: TraitBound,
-    /// Whether its subject is no newer than the subject that needs it, as a part of that is.
-    is_within: bool,
-    /// Whether another bound needs it, and so uses only its witness and its levels.
-    is_needed: bool,
-}
-
-impl Wanted {
-    pub(super) fn new(bound: TraitBound) -> Self
-        ensures { result.bound ≡ bound }
-    {
-        Wanted {
-            bound,
-            is_within: false,
-            is_needed: false,
-        }
-    }
-
-    /// Another bound, which this one needs.
-    pub(super) fn needing(&self, types: &Inference, bound: TraitBound) -> Self
-        requires { Has types.now.table self.now.bound.ty × Has types.now.table bound.ty }
-        ensures { result.bound ≡ bound }
-    {
-        Wanted {
-            bound,
-            is_within: types.child(bound.ty, 0).index() <= types.child(self.bound.ty, 0).index(),
-            is_needed: true,
-        }
-    }
-
-    /// Whether anything reads the associated types of the impl that meets it.
-    pub(super) fn uses_bindings(&self, types: &Inference) -> bool
-        requires { Has types.now.table self.now.bound.ty }
-    {
-        let bound = self.bound.ty;
-        let has_bindings = trait_arguments(types, bound).len() < types.children(bound).len();
-        !self.is_needed || (has_bindings && types.table().has_levels())
-    }
-
-    pub(super) fn trait_id(&self) -> ItemId
-        ensures { result ≡ self.now.bound.trait_id }
-    {
-        self.bound.trait_id
-    }
-}
-
-/// A way to find a fact.
-#[derive(Clone, Copy)]
-pub(crate) enum Task<'a> {
-    Any(Wanted),
-    Impl(Wanted),
-    Default(Wanted),
-    Marker(Wanted),
-    Match(&'a Item, Wanted),
-    /// For a part of an impl's witness: the chosen impl, or else the default.
-    Part(Option<&'a Item>, TraitBound),
-    /// For the bounds of the generic associated type that has this witness.
-    Bounds(Ty),
-    /// For the same bound, with each projection replaced whose value is known.
-    Reduce(Wanted),
-}
-
-/// What a task keeps while it waits for a fact, named for that fact. Each step moves one, so the
-/// large ones are boxed.
+/// The facts about a type, as far as they are gathered.
 #[derive(Drop)]
-pub(crate) enum Frame<'a> {
-    Impl(Wanted),
-    Bounds(Wanted, Box<About>),
-    /// With the fact to use if no impl is found.
-    Supertrait(Wanted, Box<About>, Fact),
-    Marker(Wanted),
-    Candidate(Candidates),
-    Content(Contents),
-    Condition(Conditions<'a>),
-    Argument(Box<Matching<'a>>),
-    Values(Box<Matching<'a>>),
-    Reduced(Wanted),
-    /// With the projection that the fact's witness replaces.
-    Projected(Wanted, Ty),
-    Clause(Box<Clauses<'a>>),
+pub(crate) struct About {
+    pub(super) ty: Ty,
+    /// The facts to choose from. The supertraits of each chosen fact join them.
+    facts: SmallVec<Fact>,
+    next_fact: usize,
+    pub(super) chosen: SmallVec<Fact>,
+    /// An index among the parts of the last chosen fact.
+    next_part: u32,
+    part_count: u32,
+    repeats: Repeats,
+    /// Whether the type's inner bounds are still to join the facts.
+    awaits_inner_bounds: bool,
 }
 
-pub(crate) type Found = Result<Option<Fact>, Error>;
-
-pub(crate) type Next<'a> = Step<Task<'a>, Frame<'a>, Found>;
-
-impl<'a> Machine<Task<'a>> for Searching<'_, 'a> {
-    ghost { from Rattle.resolve.specs.Steps.Search use witness_search };
-
-    type Frame = Frame<'a>;
-
-    type Value = Found;
-
-    ghost contract = { witness_search };
-
-    fn start(&mut self, task: Task<'a>) -> Next<'a> {
-        let before = shared(self.types);
-        let next = self.scope.start_search(self.types, &task, self.first_type);
-        self.open.note_call(&next);
-        self.first_type = self
-            .first_type
-            .saturating_add(refund(self.types, before, &next));
-        next
-    }
-
-    fn resume(&mut self, frame: Frame<'a>, found: Found) -> Next<'a> {
-        self.open.end_call();
-        let before = shared(self.types);
-        let next = self
-            .scope
-            .resume_search(self.types, frame, found, &mut self.open);
-        self.open.note_call(&next);
-        self.first_type = self
-            .first_type
-            .saturating_add(refund(self.types, before, &next));
-        next
-    }
-}
-
-fn shared(types: &Inference) -> u64 {
-    types.spent().saturating_sub(u64::from(types.count()))
-}
-
-/// How many of the types that a step shared don't count toward the limit. A bound that doubles in
-/// size still reaches it.
-fn refund(types: &Inference, before: u64, next: &Next<'_>) -> u64 {
-    let more = shared(types).saturating_sub(before);
-    match next {
-        Step::Done(_) => more,
-        Step::Call(Task::Any(wanted), _) if wanted.is_within => {
-            more.min(u64::from(limits::GOAL_TYPES_PER_LEVEL))
-        }
-        _ => 0,
-    }
-}
-
-/// The bound of each `Task::Any` that has yet to end.
-#[derive(Drop)]
-pub(crate) struct OpenGoals {
-    copies: Option<Box<Copies>>,
-    goals: Vec<Ty>,
-    /// How many goals were open at each call that has yet to end.
-    calls: Vec<usize>,
-}
-
-/// Identical bounds have the same copy here.
-#[derive(Drop)]
-struct Copies {
-    table: Interner,
-    /// The copies made so far of parts that have children, by index, so no part is copied twice.
-    of_parts: HashMap<u32, Ty>,
-}
-
-impl Copies {
-    fn new() -> Self {
-        Copies {
-            table: Interner::new(0),
-            of_parts: HashMap::new(),
-        }
-    }
-
-    fn copy(&mut self, types: &Inference, bound: Ty) -> Ty
-        requires { Has types.now.table bound }
+impl About {
+    pub(super) fn new(known: &[Fact], ty: Ty) -> Self
+        ensures { (result.ty ≡ ty) × (result.facts ≡ known.now) × (result.chosen ≡ []) }
     {
-        let mut walk = Postorder::new(bound);
-        loop {
-            match walk.step() {
-                walk::Step::Enter(part) => match self.known(part) {
-                    Some(copy) => walk.finish(copy),
-                    None => walk.open(part, types.children(part)),
-                },
-                walk::Step::Leave(part) => {
-                    let copy = self.add(types, part, walk.results(), part != bound);
-                    walk.finish(copy);
-                }
-                walk::Step::Done => return walk.result(),
-            }
-        }
-    }
-
-    fn known(&self, part: Ty) -> Option<Ty> {
-        self.of_parts.get(&part.index()).copied()
-    }
-
-    fn add(&mut self, types: &Inference, ty: Ty, children: &[Ty], is_part: bool) -> Ty
-        requires { Has types.now.table ty }
-    {
-        let (head, lifetimes, levels) = (types.head(ty), types.lifetimes(ty), types.levels(ty));
-        let Some(copy) = self
-            .table
-            .try_add_with_levels(head, lifetimes, levels, children)
-        else {
-            types.note_flaw();
-            return ty;
-        };
-        if is_part && !children.is_empty() {
-            self.of_parts.insert(ty.index(), copy);
-        }
-        copy
-    }
-}
-
-impl OpenGoals {
-    pub(super) fn new() -> Self {
-        OpenGoals {
-            copies: None,
-            goals: Vec::new(),
-            calls: Vec::new(),
-        }
-    }
-
-    /// Also says whether the bound was open already.
-    fn enter(&mut self, types: &Inference, bound: Ty) -> bool
-        requires { Has types.now.table bound }
-    {
-        let copies = self.copies.get_or_insert_with(|| Box::new(Copies::new()));
-        let goal = copies.copy(types, bound);
-        let was_open = self.goals.as_slice().contains(&goal);
-        self.goals.push(goal);
-        was_open
-    }
-
-    fn note_call(&mut self, next: &Next<'_>) {
-        if let Step::Call(..) = next {
-            self.calls.push(self.goals.len());
-        }
-    }
-
-    fn end_call(&mut self) {
-        if let Some(count) = self.calls.pop() {
-            self.goals.truncate(count);
+        About {
+            ty,
+            facts: SmallVec::from_slice(known),
+            next_fact: 0,
+            chosen: SmallVec::new(),
+            next_part: 0,
+            part_count: 0,
+            repeats: Repeats::new(),
+            awaits_inner_bounds: false,
         }
     }
 }
 
 impl<'a> Scope<'a> {
-    ghost { from Rattle.resolve.specs.Steps.Search use IsFound, IsFrame, IsNext, IsTask };
+    ghost { from Rattle.resolve.specs.Steps.Search use IsAbout, IsFound, IsNext, IsTask };
 
-    pub(super) fn search(&self, types: &mut Inference, task: Task<'a>) -> Found
-        requires ready { IsReady self.now types.old }
-        requires task { IsTask (items_of self.now) types.old.table task }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IsFound (items_of self.now) types.new.table result }
-    {
-        let first_type = types.spent();
-        stack::run(
-            &mut Searching {
-                scope: self,
-                types,
-                first_type,
-                open: OpenGoals::new(),
-            },
-            task,
-        )
-    }
-
-    fn start_search(&self, types: &mut Inference, task: &Task<'a>, first_type: u64) -> Next<'a>
-        requires ready { IsReady self.now types.old }
-        requires task { IsTask (items_of self.now) types.old.table task.now }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IsNext (items_of self.now) types.new.table result }
-    {
-        // A search that grows or takes exponential time keeps making types, so this ends it.
-        let most = self.items().limits().max_goal_types();
-        let is_too_long = types.spent() > first_type.saturating_add(u64::from(most));
-        match *task {
-            Task::Any(_) | Task::Part(..) | Task::Bounds(_) | Task::Reduce(_) if is_too_long =>
-                Step::Done(Err(give_up(types))),
-            Task::Any(wanted) => Step::Call(self.reducing(wanted.bound), Frame::Reduced(wanted)),
-            Task::Reduce(wanted) => self.reduce(types, wanted),
-            Task::Impl(wanted) => Step::or_error(self.find_impl(types, wanted)),
-            Task::Default(wanted) => or_unmet(self.find_default(types, wanted)),
-            Task::Marker(wanted) => or_unmet(self.find_marker(types, wanted)),
-            Task::Match(item, wanted) => or_unmet(self.match_impl(types, item, wanted)),
-            Task::Part(chosen, bound) => or_unmet(self.find_part(types, chosen, bound)),
-            Task::Bounds(of_type) => Step::or_error(self.find_bounds(types, of_type)),
-        }
-    }
-
-    fn resume_search(
-        &self,
-        types: &mut Inference,
-        frame: Frame<'a>,
-        found: Found,
-        open: &mut OpenGoals,
-    ) -> Next<'a>
-        requires ready { IsReady self.now types.old }
-        requires frame { IsFrame (items_of self.now) types.old.table frame }
-        requires found { IsFound (items_of self.now) types.old.table found }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IsNext (items_of self.now) types.new.table result }
-    {
-        if matches!(found, Err(Error::Reached(_))) {
-            return Step::Done(found);
-        }
-
-        let fact = fact_in(found);
-        match frame {
-            Frame::Impl(wanted) => Step::or_error(self.after_impl(types, wanted, found)),
-            Frame::Bounds(wanted, about) => Step::or_error(self.after_bounds(
-                types,
-                wanted,
-                Box::into_inner(about),
-                found,
-            )),
-            Frame::Supertrait(wanted, about, part) => Step::or_error(self.after_supertrait(
-                types,
-                wanted,
-                Box::into_inner(about),
-                fact.unwrap_or(part),
-            )),
-            Frame::Reduced(wanted) => Step::or_error(self.after_reduced(types, wanted, fact, open)),
-            Frame::Projected(wanted, part) => self.after_projected(types, wanted, part, fact),
-            Frame::Values(matching) => or_unmet(self.after_values(
-                types,
-                Box::into_inner(matching),
-                fact,
-            )),
-            Frame::Marker(wanted) => or_unmet(self.after_marker(types, wanted, fact)),
-            Frame::Candidate(others) => or_unmet(self.after_candidate(types, others, fact)),
-            Frame::Content(contents) => or_unmet(self.after_content(types, contents, fact)),
-            Frame::Condition(rule) => or_unmet(self.after_condition(types, rule, fact)),
-            Frame::Argument(matching) => or_unmet(self.after_argument(
-                types,
-                Box::into_inner(matching),
-                fact,
-            )),
-            Frame::Clause(clauses) => or_unmet(self.after_clause(
-                types,
-                Box::into_inner(clauses),
-                fact,
-            )),
-        }
-    }
-
-    pub(super) fn find_fact(&self, types: &mut Inference, bound: TraitBound) -> Result<Fact, Error>
-        requires ready { IsReady self.now types.old }
-        requires bound { IsBound (items_of self.now) types.old.table bound }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IfOk result (IsFact (items_of self.now) types.new.table) }
-    {
-        self.search(types, Task::Any(Wanted::new(bound)))?
-            .ok_or(Error::UnmetBound)
-    }
-
-    pub(super) fn reducing(&self, bound: TraitBound) -> Task<'a>
-        ensures {
-            (table : _)
-            → IsBound (items_of self.now) table bound
-            → IsTask (items_of self.now) table result
-        }
-    {
-        Task::Reduce(Wanted::new(bound))
-    }
-
-    fn after_reduced(
+    /// Looks among the facts in scope about the bound's subject.
+    pub(super) fn find_assumed(
         &self,
         types: &mut Inference,
         wanted: Wanted,
-        reduced: Option<Fact>,
-        open: &mut OpenGoals,
-    ) -> Result<Next<'a>, Error>
-        requires ready { IsReady self.now types.old }
-        requires bound { IsBound (items_of self.now) types.old.table wanted.bound }
-        requires reduced { IfSome reduced (IsFact (items_of self.now) types.old.table) }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IfOk result (IsNext (items_of self.now) types.new.table) }
-    {
-        let bound = match reduced {
-            Some(fact) => fact.shown(),
-            None => wanted.bound,
-        };
-        self.find_any(types, Wanted { bound, ..wanted }, open)
-    }
-
-    fn find_any(
-        &self,
-        types: &mut Inference,
-        wanted: Wanted,
-        open: &mut OpenGoals,
     ) -> Result<Next<'a>, Error>
         requires ready { IsReady self.now types.old }
         requires bound { IsBound (items_of self.now) types.old.table wanted.bound }
         ensures keeps { Adds (items_of self.now) types.old types.new }
         ensures has { IfOk result (IsNext (items_of self.now) types.new.table) }
     {
-        // A witness can't be a part of itself.
-        if open.enter(types, wanted.bound.ty) {
-            return Ok(Step::Done(Ok(None)));
+        let subject = types.child(wanted.bound.ty, 0);
+        let known = self.facts_where(types, self.is_on_returned(types, wanted.bound.ty));
+        let about = About::new(known.as_slice(), subject);
+        if !matches!(types.head(subject), Head::Part(_)) {
+            return self.choose_assumed(types, wanted, about);
         }
 
-        if self.tries_impl_first(types, wanted) {
-            return Ok(Step::Call(Task::Impl(wanted), Frame::Impl(wanted)));
+        let witness = types.child(subject, 0);
+        match types.head(witness) {
+            Head::Apply(_) => Ok(Step::Call(
+                Task::Bounds(witness),
+                Frame::Bounds(wanted, Box::new(about)),
+            )),
+            _ => self.after_bounds(types, wanted, about, Ok(None)),
         }
-        self.find_assumed(types, wanted)
     }
 
-    fn tries_impl_first(&self, types: &Inference, wanted: Wanted) -> bool
-        requires ready { IsReady self.now types.now }
-        requires bound { IsBound (items_of self.now) types.now.table wanted.bound }
-    {
-        !is_generic(types, wanted.bound.ty)
-            && !self.is_on_returned(types, wanted.bound.ty)
-            && !self.definitions.only_chooses_code(wanted.trait_id())
-    }
-
-    fn after_impl(
+    pub(super) fn after_bounds(
         &self,
         types: &mut Inference,
         wanted: Wanted,
-        by_impl: Found,
+        mut about: About,
+        bounds: Found,
     ) -> Result<Next<'a>, Error>
         requires ready { IsReady self.now types.old }
         requires bound { IsBound (items_of self.now) types.old.table wanted.bound }
-        requires by_impl { IsFound (items_of self.now) types.old.table by_impl }
+        requires about { IsAbout (items_of self.now) types.old.table about }
+        requires bounds { IsFound (items_of self.now) types.old.table bounds }
         ensures keeps { Adds (items_of self.now) types.old types.new }
         ensures has { IfOk result (IsNext (items_of self.now) types.new.table) }
     {
-        match by_impl? {
-            Some(fact) => Ok(met_by(fact)),
-            None => self.find_assumed(types, wanted),
-        }
+        self.push_declared_bounds(types, bounds?, &mut about)?;
+        about.awaits_inner_bounds = true;
+        self.choose_assumed(types, wanted, about)
     }
 
-    pub(super) fn search_or(
+    pub(super) fn after_supertrait(
         &self,
         types: &mut Inference,
-        task: Task<'a>,
-        otherwise: Fact,
-    ) -> Result<Fact, Error>
+        wanted: Wanted,
+        mut about: About,
+        supertrait: Fact,
+    ) -> Result<Next<'a>, Error>
         requires ready { IsReady self.now types.old }
-        requires task { IsTask (items_of self.now) types.old.table task }
-        requires otherwise { IsFact (items_of self.now) types.old.table otherwise }
+        requires bound { IsBound (items_of self.now) types.old.table wanted.bound }
+        requires about { IsAbout (items_of self.now) types.old.table about }
+        requires supertrait { IsFact (items_of self.now) types.old.table supertrait }
         ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IfOk result (IsFact (items_of self.now) types.new.table) }
+        ensures has { IfOk result (IsNext (items_of self.now) types.new.table) }
     {
-        match self.search(types, task) {
-            Ok(Some(fact)) => Ok(fact),
-            Err(Error::Reached(limit)) => Err(Error::Reached(limit)),
-            _ => Ok(otherwise),
-        }
+        about.facts.push(supertrait);
+        self.choose_assumed(types, wanted, about)
     }
 
-    /// If the witness is an impl, how to find the one that it has for a part, where this scope can
-    /// tell.
-    pub(super) fn part_impl(
+    fn choose_assumed(
         &self,
-        types: &Inference,
-        whole: Fact,
-        index: u32,
-        bound: TraitBound,
-    ) -> Option<Task<'a>>
-        requires ready { IsReady self.now types.now }
-        requires whole { IsFact (items_of self.now) types.now.table whole }
-        requires bound { IsBound (items_of self.now) types.now.table bound }
-        ensures { IfSome result (IsTask (items_of self.now) types.now.table) }
+        types: &mut Inference,
+        wanted: Wanted,
+        mut about: About,
+    ) -> Result<Next<'a>, Error>
+        requires ready { IsReady self.now types.old }
+        requires bound { IsBound (items_of self.now) types.old.table wanted.bound }
+        requires about { IsAbout (items_of self.now) types.old.table about }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (IsNext (items_of self.now) types.new.table) }
     {
-        let Head::Impl(id) = types.head(whole.witness) else {
-            return None;
-        };
-
-        let supertrait = self.definitions.supertrait(whole.trait_id, index);
-        let chosen = self
-            .chosen_impl(types, supertrait.is_some(), bound.ty)
-            .ok()?;
-        if chosen.is_none() && self.is_own_blanket(types, whole) {
-            return Some(Task::Any(Wanted::new(bound)));
+        if let Some((by_impl, part)) = self.gather(types, &mut about, None)? {
+            return Ok(Step::Call(by_impl, Frame::Supertrait(wanted, Box::new(about), part)));
         }
 
-        let is_here = self.trait_of_own_impl(types, id).is_some();
-        if is_here || (chosen.is_none() && self.definitions.namesakes(id).is_empty()) {
-            Some(Task::Part(chosen, bound))
-        } else {
-            None
-        }
-    }
-
-    /// Inside a blanket impl, its supertraits come from its bounds.
-    fn is_own_blanket(&self, types: &Inference, whole: Fact) -> bool
-        requires ready { IsReady self.now types.now }
-        requires whole { IsFact (items_of self.now) types.now.table whole }
-    {
-        for fact in self.facts() {
-            if are_same(types, fact.witness, whole.witness) {
-                return matches!(types.head(types.child(whole.bound, 0)), Head::Parameter(_));
+        for &fact in about.chosen.as_slice() {
+            if is_same_bound(types, fact.shown(), wanted.bound)
+                && has_lifetimes_of(types, fact.bound, wanted.bound.ty)
+            {
+                return Ok(met_by(fact));
             }
         }
-        false
+
+        // Trying the impls again would double the work at each depth.
+        if self.tries_impl_first(types, wanted) {
+            return Ok(Step::Done(Ok(None)));
+        }
+        Ok(Step::Tail(Task::Impl(wanted)))
     }
 
-    fn find_part(
+    /// The bounds in scope on a type, with their supertraits.
+    pub(crate) fn facts_about(
         &self,
         types: &mut Inference,
-        chosen: Option<&'a Item>,
-        bound: TraitBound,
-    ) -> Option<Next<'a>>
+        known: &[Fact],
+        ty: Ty,
+    ) -> Result<SmallVec<Fact>, Error>
         requires ready { IsReady self.now types.old }
-        requires chosen { IfSome chosen (λ it. IsOneOf (items_of self.now) it.now) }
-        requires bound { IsBound (items_of self.now) types.old.table bound }
+        requires known { AreFacts (items_of self.now) types.old.table known.now }
+        requires has { Has types.old.table ty }
         ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IfSome result (IsNext (items_of self.now) types.new.table) }
+        ensures has { IfOk result (AreFacts (items_of self.now) types.new.table) }
     {
-        let wanted = Wanted::new(bound);
-        match chosen {
-            Some(item) => self.match_impl(types, item, wanted),
-            None => self.find_default(types, wanted),
-        }
+        self.facts_toward(types, known, ty, None)
     }
 
-    /// For a supertrait, one with the enclosing impl's name comes before an imported one.
-    fn chosen_impl(
+    /// The same, but with a name it leaves out the supertraits that lead to no part of that name.
+    pub(crate) fn facts_toward(
         &self,
-        types: &Inference,
-        is_supertrait: bool,
-        bound: Ty,
-    ) -> Result<Option<&'a Item>, Error>
-        requires ready { IsReady self.now types.now }
-        requires has { Has types.now.table bound }
-        ensures { IfOk result (λ it. IfSome it (λ found. IsOneOf (items_of self.now) found.now)) }
+        types: &mut Inference,
+        known: &[Fact],
+        ty: Ty,
+        name: Option<&str>,
+    ) -> Result<SmallVec<Fact>, Error>
+        requires ready { IsReady self.now types.old }
+        requires known { AreFacts (items_of self.now) types.old.table known.now }
+        requires has { Has types.old.table ty }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (AreFacts (items_of self.now) types.new.table) }
     {
-        if is_supertrait
-            && let Some(name) = self.own_name
-            && let Some(item) = self.namesake_for(types, name, bound)?
-        {
-            return Ok(Some(item));
+        let mut about = About::new(known, ty);
+        if matches!(types.head(ty), Head::Part(_)) {
+            let bounds = self.search(types, Task::Bounds(types.child(ty, 0)))?;
+            self.push_declared_bounds(types, bounds, &mut about)?;
         }
-        self.import_for(types, bound)
+
+        while let Some((by_impl, part)) = self.gather(types, &mut about, name)? {
+            let fact = self.search_or(types, by_impl, part)?;
+            about.facts.push(fact);
+        }
+        Ok(std::mem::replace(&mut about.chosen, SmallVec::new()))
+    }
+
+    /// The bounds on an associated type, given the fact that has them if the type is generic.
+    fn push_declared_bounds(
+        &self,
+        types: &mut Inference,
+        bounds: Option<Fact>,
+        about: &mut About,
+    ) -> Result<(), Error>
+        requires ready { IsReady self.now types.old }
+        requires bounds { IfSome bounds (IsFact (items_of self.now) types.old.table) }
+        requires about { IsAbout (items_of self.now) types.old.table about.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures about { IsAbout (items_of self.now) types.new.table about.new }
+    {
+        if let Some(fact) = bounds {
+            return self.push_parts(types, fact, &[], &mut about.facts);
+        }
+
+        let ty = out_of_bound(types, about.ty);
+        match self.owner_of(types, ty) {
+            Some(owner) => self.push_parts(
+                types,
+                owner.fact,
+                owner.taken.as_slice(),
+                &mut about.facts,
+            ),
+            None => Ok(()),
+        }
+    }
+
+    /// Adds the inner bounds of each witness that the type is taken from. They follow all the other
+    /// facts, as they do in the trait solver.
+    fn push_implied_bounds(&self, types: &mut Inference, about: &mut About)
+        requires ready { IsReady self.now types.old }
+        requires about { IsAbout (items_of self.now) types.old.table about.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures about { IsAbout (items_of self.now) types.new.table about.new }
+    {
+        if !about.awaits_inner_bounds || about.next_fact < about.facts.len() {
+            return;
+        }
+        about.awaits_inner_bounds = false;
+
+        let mut whole = out_of_bound(types, about.ty);
+        while let Some(owner) = self.owner_of(types, whole) {
+            self.push_inner_parts(types, owner.fact, owner.taken.as_slice(), &mut about.facts);
+            whole = owner.fact.witness;
+        }
+    }
+
+    /// The fact that a type or a witness is a part of, if any.
+    fn owner_of(&self, types: &mut Inference, part: Ty) -> Option<Opened>
+        requires ready { IsReady self.now types.old }
+        requires has { Has types.old.table part }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfSome result (λ it. IsFact (items_of self.now) types.new.table it.fact) }
+    {
+        if !matches!(types.head(part), Head::Part(_)) {
+            return None;
+        }
+        let (witness, taken) = (
+            types.child(part, 0),
+            SmallVec::from_slice(types.lifetimes(part)),
+        );
+        let closed = self.bound_of(types, witness)?;
+        let bound = opened_at(self.items(), types, closed, taken.as_slice());
+        Some(Opened {
+            fact: Fact::new(bound, witness),
+            taken,
+        })
+    }
+
+    fn push_inner_parts(
+        &self,
+        types: &mut Inference,
+        fact: Fact,
+        taken: &[Lifetime],
+        facts: &mut SmallVec<Fact>,
+    )
+        requires ready { IsReady self.now types.old }
+        requires fact { IsFact (items_of self.now) types.old.table fact }
+        requires facts { AreFacts (items_of self.now) types.old.table facts.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures facts { AreFacts (items_of self.now) types.new.table facts.new }
+    {
+        for &index in self.items().present_trait(fact.trait_id).inner_bounds() {
+            if let Some(part) = self.part_fact_at(types, fact, taken, index) {
+                facts.push(part);
+            }
+        }
+    }
+
+    pub(super) fn push_parts(
+        &self,
+        types: &mut Inference,
+        fact: Fact,
+        taken: &[Lifetime],
+        facts: &mut SmallVec<Fact>,
+    ) -> Result<(), Error>
+        requires ready { IsReady self.now types.old }
+        requires fact { IsFact (items_of self.now) types.old.table fact }
+        requires facts { AreFacts (items_of self.now) types.old.table facts.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures facts { AreFacts (items_of self.now) types.new.table facts.new }
+    {
+        for index in 0..self.part_count(fact.trait_id)? {
+            if let Some(part) = self.part_fact_at(types, fact, taken, index) {
+                facts.push(part);
+            }
+        }
+        Ok(())
+    }
+
+    /// Chooses the facts about the type. It stops at a supertrait that needs a task.
+    pub(super) fn gather(
+        &self,
+        types: &mut Inference,
+        about: &mut About,
+        name: Option<&str>,
+    ) -> Result<Option<(Task<'a>, Fact)>, Error>
+        requires ready { IsReady self.now types.old }
+        requires about { IsAbout (items_of self.now) types.old.table about.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures about { IsAbout (items_of self.now) types.new.table about.new }
+        ensures has {
+            IfOk result (λ found. IfSome found (λ it.
+              IsTask (items_of self.now) types.new.table it.0
+              × IsFact (items_of self.now) types.new.table it.1))
+        }
+    {
+        loop {
+            if let Some(supertrait) = self.push_supertraits(types, about, name) {
+                return Ok(Some(supertrait));
+            }
+            self.push_implied_bounds(types, about);
+            let facts = about.facts.as_slice();
+            if about.next_fact >= facts.len() {
+                return Ok(None);
+            }
+            let fact = facts[about.next_fact];
+            about.next_fact += 1;
+            if are_same(types, types.child(fact.bound, 0), about.ty) {
+                about.chosen.push(fact);
+                about.next_part = 0;
+                about.part_count = self.part_count(fact.trait_id)?;
+            }
+        }
+    }
+
+    /// Stops at a supertrait whose impl has the values of its associated types. The caller pushes what
+    /// the task finds, or else the fact.
+    pub(super) fn push_supertraits(
+        &self,
+        types: &mut Inference,
+        about: &mut About,
+        name: Option<&str>,
+    ) -> Option<(Task<'a>, Fact)>
+        requires ready { IsReady self.now types.old }
+        requires about { IsAbout (items_of self.now) types.old.table about.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures about { IsAbout (items_of self.now) types.new.table about.new }
+        ensures has {
+            IfSome result (λ it.
+              IsTask (items_of self.now) types.new.table it.0
+              × IsFact (items_of self.now) types.new.table it.1)
+        }
+    {
+        let &fact = about.chosen.as_slice().last()?;
+        let subject = self.first_subject(types, about.chosen.as_slice(), fact);
+        while about.next_part < about.part_count {
+            let index = about.next_part;
+            about.next_part += 1;
+            if let Some(id) = self.definitions.supertrait(fact.trait_id, index)
+                && self.definitions.may_lead_to(id, name)
+                && !(about.repeats.is_repeat(self.items(), id, subject)
+                    && fixed_parts(types, fact.bound, index).is_empty())
+                && let Some(part) = self.part_fact(types, fact, index)
+            {
+                match self.part_impl(types, fact, index, part.shown()) {
+                    // Under a `for<..>` the impl's types vary with a lifetime that has no name here.
+                    Some(_) if !matches!(types.head(part.bound), Head::Bound { binds: 0, .. }) => {}
+                    Some(by_impl) => return Some((by_impl, part)),
+                    None => about.facts.push(part),
+                }
+            }
+        }
+        None
+    }
+
+    /// The first copy of a fact's subject, lifetimes included.
+    fn first_subject(&self, types: &Inference, chosen: &[Fact], fact: Fact) -> Ty
+        requires chosen { AreFacts (items_of self.now) types.now.table chosen.now }
+        requires fact { IsFact (items_of self.now) types.now.table fact }
+    {
+        let subject = types.child(fact.bound, 0);
+        for earlier in chosen {
+            let copy = types.child(earlier.bound, 0);
+            if are_identical(types, &[copy], &[subject]) {
+                return copy;
+            }
+        }
+        subject
     }
 }
 
-pub(super) fn met_by<'a>(fact: Fact) -> Next<'a>
-    ensures { result ≡ Step.Done (Ok (Some fact)) }
+/// A bound's subject is under that bound's binder.
+fn out_of_bound(types: &mut Inference, subject: Ty) -> Ty
+    requires { Has types.old.table subject }
+    ensures keeps { AddsNothing types.old.table types.new.table }
+    ensures has { Has types.new.table result }
 {
-    Step::Done(Ok(Some(fact)))
-}
-
-/// This error ends the whole search. A header is refused even if a caller falls back.
-#[cold]
-fn give_up(types: &Inference) -> Error {
-    types.give_up();
-    Error::Reached(limits::Limit::SearchDepth)
-}
-
-pub(super) fn or_unmet(step: Option<Next<'_>>) -> Next<'_>
-    ensures { result ≡ unwrap_or step (Step.Done (Ok None)) }
-{
-    match step {
-        Some(step) => step,
-        None => Step::Done(Ok(None)),
-    }
-}
-
-/// Counts an error as no fact.
-fn fact_in(found: Found) -> Option<Fact>
-    ensures { IfSome result (λ it. found ≡ Ok (Some it)) }
-{
-    match found {
-        Ok(fact) => fact,
-        Err(_) => None,
+    if is_taken(types, subject) {
+        out_of_binder(types, subject, 0)
+    } else {
+        subject
     }
 }

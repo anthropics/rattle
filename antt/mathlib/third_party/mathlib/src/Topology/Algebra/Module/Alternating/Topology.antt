@@ -1,940 +1,719 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo, Yury Kudryashov, Frédéric Dupuis,
+--   Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topology on continuous alternating maps
+-- # Theory of topological modules
 --
--- In this file we define `UniformSpace` and `TopologicalSpace` structures
--- on the space of continuous alternating maps between topological vector spaces.
---
--- The structures are induced by those on `ContinuousMultilinearMap`s,
--- and most of the lemmas follow from the corresponding lemmas about `ContinuousMultilinearMap`s.
+-- We use the class `ContinuousSMul` for topological (semi) modules and topological vector spaces.
 
-from mathlib.Algebra.Group.Action.Units use Units-has_smul, Units-smul_comm_class_right
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.LocallyConvex.Bounded.Bornology
-use mathlib.Analysis.LocallyConvex.Bounded.Tendsto
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul, one-smul
+from mathlib.Algebra.Group.Action.Units use Units-is_scalar_tower
+from mathlib.Algebra.Group.Basic use add-eq_left
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    Monoid-to_semigroup, add-zero
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_is_commutative, AddSemigroup-to_add
+use mathlib.Algebra.Group.Semigroup.AddCommMagma
+from mathlib.Algebra.Group.Submonoid.BigOperators use sum-mem
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoid-set_like-coe
+from mathlib.Algebra.Group.Units.Defs use IsUnitᵖ, Units-group, ◌ˣ
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, smul-zero, zero-smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+from mathlib.Algebra.Module.Defs use Module, neg-smul
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Quotient use HasQuotient-Quotient, HasQuotient-Quotient-coded, ◌⧸◌
+use mathlib.Algebra.Quotient.HasQuotient
+from mathlib.Algebra.Ring.Defs use
+    IsDomain, NonAssocRing-to_non_unital_non_assoc_ring, Ring, Ring-to_add_comm_group,
+    Ring-to_non_assoc_ring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Fintype.Perm use Equiv-fintype
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, equivs, fields, linear_maps, modules, monoid_homs, normed_fields,
-    product_spaces, separation
-use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
-use mathlib.Order.Filter.Bases.Basic.Filter
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddGroup-int_smul_comm_class',
-    AddMonoid-nat_smul_comm_class', AddMonoidHomClass-to_add_hom_class, AddZero-to_zero,
-    Algebra-to_smul, CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_comm_monoid,
-    DistribMulAction, DivisionRing-to_ring, Field-to_comm_ring, Function-has_smul, Int-monoid,
-    IsScalarTower, IsScalarTower-to_smul_comm_class', Module, Monoid, Monoid-to_semigroup,
-    Nat-semiring, NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group, Pi-has_zero,
-    SMulCommClass, SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupAction-to_smul,
-    Semiring, SubNegMonoid-to_add_monoid, Units-coded, ZSMul-to_smul, map-add, smul_comm, ∑◌,
-    ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAlgebra, NormedAlgebra-to_algebra, NormedField,
-    NormedField-to_field, SeminormedRing-to_pseudo_metric_space
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Quot.Quot
+use mathlib.GroupTheory.Congruence.Defs.AddCon
+use mathlib.GroupTheory.GroupAction.Defs.AddAction
+from mathlib.GroupTheory.GroupAction.Hom use MulActionHomClass, MulActionSemiHomClass, map-smulₛₗ
+from mathlib.GroupTheory.GroupAction.SubMulAction use SMulMemClass, SetLike-smul
+from mathlib.Instances.Parts.Ring use
+    basics, complete_lattices, finsets, function_orders, linear_maps, modules, rings, sets,
+    subgroups, submodules, units
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-has_quotient
+from mathlib.Order.Atoms use IsCoatom
+use mathlib.Order.Atoms.IsCoatom
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Defs use Filter, NeBot, NeBot-mere, Tendsto, Tendstoᵖ, ◌×ᶠ◌
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, in_eq, in_refl, refl, sym, Ω, ℕ, ↔_mpr, 𝟘, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, Fintype, MapsToᵖ, Quotient-coded, Set, id, set_of, ◌∘◌
-from mathlib.Prelude.Topology use
-    AddMonoid-continuous_const_smul_nat, CompleteSpace, Continuous,
-    ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-add_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_map_class,
-    ContinuousLinearMap-continuous_semilinear_map_class, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    ContinuousSemilinearMapClass-to_semilinear_map_class, Filter-has_membership, IsClosed,
-    IsClosedEmbedding, IsCoherentWith, IsEmbedding, IsTopologicalAddGroup, IsUniformEmbedding,
-    IsUniformInducing, SeparationQuotient, SeparationQuotient-t2_space, T1Space-t0_space, T2Space,
-    TopologicalSpace, UniformContinuous, UniformSpace, map-Continuous, nhds-induced, uniformity,
-    ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-from mathlib.Topology.Algebra.Group.ZPow use continuous-zsmul
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, Summableᵘ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-use mathlib.Topology.Algebra.Module.Alternating as Up
-from mathlib.Topology.Algebra.Module.Alternating.Basic use
-    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
-    ContinuousAlternatingMap-add_comm_monoid, ContinuousAlternatingMap-coded,
-    ContinuousAlternatingMap-distrib_mul_action, ContinuousAlternatingMap-fun_like,
-    ContinuousAlternatingMap-fun_like-coe, ContinuousAlternatingMap-has_module,
-    ContinuousAlternatingMap-has_smul, ContinuousAlternatingMap-has_zero,
-    ContinuousAlternatingMap-smul_comm_class
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap, ContinuousMultilinearMap-add_comm_group,
-    ContinuousMultilinearMap-add_comm_monoid, ContinuousMultilinearMap-add_monoid,
-    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
-    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_add,
-    ContinuousMultilinearMap-has_module, ContinuousMultilinearMap-has_smul,
-    ContinuousMultilinearMap-is_smul_apply, ContinuousMultilinearMap-smul_comm_class
-from mathlib.Topology.Algebra.Module.Multilinear.Topology use
-    ContinuousMultilinearMap-continuous_const_smul, ContinuousMultilinearMap-continuous_eval_const,
-    ContinuousMultilinearMap-continuous_smul, ContinuousMultilinearMap-is_topological_add_group,
-    ContinuousMultilinearMap-is_uniform_add_group, ContinuousMultilinearMap-topological_space,
-    ContinuousMultilinearMap-uniform_continuous_const_smul, ContinuousMultilinearMap-uniform_space
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.SeparationQuotient.Basic use
-    SeparationQuotient-add_comm_group, SeparationQuotient-add_comm_monoid,
-    SeparationQuotient-continuous_const_smul, SeparationQuotient-has_module,
-    SeparationQuotient-is_uniform_add_group
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul
-use mathlib.Topology.Coherent.IsCoherentWith
-use mathlib.Topology.Defs.Induced.TopologicalSpace
-from mathlib.Topology.Defs.Sequences use SequentialSpace
-from mathlib.Topology.Hom.ContinuousEvalConst use
-    ContinuousEvalConst, continuous-coe_fun, continuous-eval-const
-use mathlib.Topology.Hom.ContinuousEvalConst.ContinuousEvalConst
-from mathlib.Topology.Inseparable use SeparationQuotient-topological_space
-use mathlib.Topology.Separation.Hausdorff.T2Space
-from mathlib.Topology.Separation.Regular use T3Space, t3_space_of_regular_space
-use mathlib.Topology.UniformSpace.Basic.UniformSpace
-from mathlib.Topology.UniformSpace.Pi use Pi-uniform_space
-from mathlib.Topology.UniformSpace.Separation use SeparationQuotient-uniform_space
-from mathlib.Topology.UniformSpace.UniformEmbedding use SeparationQuotient-complete_space
-use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
-from std.Logic use ◌≢◌
+    Coded, Fin, SMul, Subtype, ap, dec, fun_ext, in_all, in_and, in_eq, in_ex, in_refl,
+    nonempty_elim, obtain, obtain₂, or_elim, out_and, out_eq, out_ex, recode, refl, subst, ⇑, ⇓, ∀ᵖ,
+    𝟘, 𝟙, -◌, ↥◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-to_partial_order, DecidableEq, Fin-countable, Fin-fintype, Finite,
+    Finset, FunLike, Injectiveᵖ, MapsTo, MapsToᵖ, Nat-countable, Nontrivial,
+    SemilatticeInf-to_partial_order, Set, Set-Unwrap-cast, Set-distrib_lattice, Set-wrap-cast,
+    SetLike, exists_ne, id, ite-eq_left, le_antisymm, set_of, ⊤, ◌⁻¹'◌, ◌⊆◌, ⟦◌⟧⟨◌⟩, ⨆◌
+from mathlib.Topology.Algebra.ConstMulAction use
+    ContinuousConstSMul, Pi-continuous_const_smul, continuous-const-smul
+from mathlib.Topology.Algebra.Group.Defs use
+    ContinuousNeg, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add
+from mathlib.Topology.Algebra.Group.Quotient use
+    QuotientAddGroup-is_topological_add_group, QuotientAddGroup-t3_space
+use mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup
+from mathlib.Topology.Algebra.Group.Subgroup use AddSubgroup-is_topological_add_group_subtype_mem
+from mathlib.Topology.Algebra.Monoid use Pi-continuous_add, add_monoid_hom_of_mem_closure_range_coe
+use mathlib.Topology.Algebra.Monoid.AddSubmonoid
+from mathlib.Topology.Algebra.Monoid.Defs use
+    ContinuousAdd, separately_continuous_add_of_continuous_add
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, continuous-smul
+from mathlib.Topology.Algebra.Ring.Basic use
+    IsSemitopologicalRing-to_is_topological_add_group, IsTopologicalRing,
+    IsTopologicalRing-to_is_semitopological_ring
+from mathlib.Topology.Bases use SeparableSpace
+from mathlib.Topology.Closure use closure_minimal, closure_mono, mem-closure_iff, subset-closure
+use mathlib.Topology.Closure.Dense
+from mathlib.Topology.Constructions use Pi-topological_space, Quot-topological_space
+use mathlib.Topology.Constructions.IsOpen
+use mathlib.Topology.Constructions.IsQuotientMap
+from mathlib.Topology.Constructions.SumProd use
+    Prod-topological_space, continuous-fst, continuous-snd, nhds-prod-eq
+from mathlib.Topology.Defs.Basic use
+    Continuous, Continuous-mere, Dense, IsClosed, IsOpen, IsOpenMap, IsOpenQuotientMap, IsOpenᵖ,
+    TopologicalSpace, closure, interior
+from mathlib.Topology.Defs.Filter use ContinuousAtᵖ, nhds_within, 𝓝≠◌, 𝓝◌, 𝓝⟨◌⟩
+from mathlib.Topology.Defs.Induced use IsQuotientMap, Subtype-topological_space
+from mathlib.Topology.Neighborhoods use
+    mem-closure_of_Tendsto, mem-interior_iff_mem-nhds, mem_of_mem-nhds
+from mathlib.Topology.NhdsWithin use closure-pi-Set, self_mem-nhds_within
+from mathlib.Topology.Separation.Hausdorff use T2Space
+from mathlib.Topology.Separation.Regular use T3Space
+from mathlib.Topology.UniformSpace.Basic use Subtype-uniform_space
+from mathlib.Topology.UniformSpace.Cauchy use CompleteSpace
+from mathlib.Topology.UniformSpace.Defs use UniformSpace, UniformSpace-to_topological_space
+from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+use mathlib.Topology.UniformSpace.UniformEmbedding.IsComplete
+use std.Logic.Iff
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add'
+  unfoldable pub from mathlib.Algebra.Module.Hom.AddMonoidHom use smul
+mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use normal_of_is_add_commutative
+  pub from mathlib.Topology.Algebra.Group.Subgroup.AddSubgroup use
+      is_topological_add_group_subtype_mem
 mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Neighborhood.Continuous use of_ContinuousAt-zero₂
   pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum
-  pub from mathlib.Topology.Continuous.Continuous use comp, id, id'
-  pub from mathlib.Topology.Hom.ContinuousEvalConst.Continuous use eval-const
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, induced_rng
-pub mod ContinuousAlternatingMap where
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      ext, range-to_continuous_multilinear_map, to_continuous_multilinear_map-Injective
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      apply_add_hom, comp_continuous_linear_map, comp_continuous_linear_mapₗ, restrict_scalars,
-      to_continuous_multilinear_map_linear
-pub mod ContinuousLinearEquiv where
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearEquiv use
-      continuous_alternating_map_congr_left_equiv, continuous_alternating_map_congr_right_equiv
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      symm, to_continuous_linear_map, trans
-pub mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe-Injective, cont, continuous, map-add, map-smul, to_linear_map-add, to_linear_map-smul
-  pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      IsEmbedding-postcomp
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousLinearMap use
-      comp_continuous_alternating_map, comp_continuous_alternating_mapₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
-      comp_continuous_multilinear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousLinearMap use
-      comp_continuous_multilinear_map_l
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      precomp
-pub mod ContinuousMultilinearMap where
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousMultilinearMap use
-      alternatization, alternatization_apply_apply,
-      alternatization_apply_to_continuous_multilinear_map
-  pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
-      HasBasis-nhds-zero_of_basis, IsUniformEmbedding-restrict_scalars, IsUniformInducing-postcomp,
-      UniformContinuous-coe-fun, complete_space, topological_space, uniform_space
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      restrict_scalars
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
-      comp_continuous_linear_map_l, dom_dom_congr_l
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, inv_fun
-
-  pub mod Perm where
-    pub from mathlib.GroupTheory.Perm.Sign.Equiv.Perm use sign, sign·
-
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul, smul
+  pub from mathlib.Topology.Constructions.Continuous use apply, quot-mk
+  pub from mathlib.Topology.Continuous.Continuous use comp, const, id
+pub mod ContinuousNeg where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousNeg use mk
+pub mod ContinuousSMul where
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousSMul use mk
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
+  pub from mathlib.Order.Filter.Map.Filter use mem-map
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-pi-single
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
   pub from mathlib.Data.Fintype.Defs.Finset use univ
-
-mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use map
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use tsum-eq
-
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+pub mod IsClosed where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsClosed use set_of_pred-map-smul
+  pub from mathlib.Topology.Closure.IsClosed use
+      closure, closure-eq, closure-subset_iff, of_closure-subset
   pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
-
-mod IsEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsEmbedding use to_is_inducing
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use Continuous-iff, continuous
-
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed use complete_space_coe
 mod IsInducing where
   pub from mathlib.Topology.Algebra.ConstMulAction.IsInducing use continuous_const_smul
-  pub from mathlib.Topology.Algebra.Group.Basic.IsInducing use is_topological_add_group
   pub from mathlib.Topology.Algebra.MulAction.IsInducing use continuous_smul
-
-mod IsUniformEmbedding where
-  pub from mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding use
-      is_uniform_inducing, mk, to_is_uniform_inducing
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformEmbedding use
-      comp, is_embedding, of_comp_iff
-
-mod IsUniformInducing where
-  pub from mathlib.Topology.Algebra.IsUniformGroup.Constructions.IsUniformInducing use
-      is_uniform_add_group
-  pub from mathlib.Topology.Algebra.UniformMulAction.IsUniformInducing use
-      uniform_continuous_const_smul
-  pub from mathlib.Topology.UniformSpace.Defs.IsUniformInducing use intro
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use
-      CompleteSpace-congr, comp, of_comp_iff, uniform_continuous
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smulₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
-
-mod SeparationQuotient where
-  pub from mathlib.Topology.Algebra.SeparationQuotient.Section.SeparationQuotient use
-      mk-out_clm, out_clm
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.SeparationQuotient use
-      IsUniformInducing-mk
-  unfoldable pub from mathlib.Topology.Algebra.SeparationQuotient.Basic.SeparationQuotient use
-      mk_clm
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsInducing use mk
+mod IsOpenQuotientMap where
+  pub from mathlib.Topology.Constructions.SumProd.IsOpenQuotientMap use prod_map
+  pub from mathlib.Topology.Maps.OpenQuotient.IsOpenQuotientMap use Continuous-comp_iff, id
+pub mod LinearMap where
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use pi_apply_eq-sum-univ
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use single
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use image-subset
+  pub from mathlib.Data.Set.Operations.MapsTo use fold
+  pub from mathlib.Topology.Continuous.MapsTo use closure
+pub mod Module where
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  unfoldable pub from mathlib.Algebra.Module.End.Module use to_add_monoid_end
+mod Or where
+  pub from mathlib.Core.Core.Or use symm
+  pub from mathlib.Core.SimpLemmas.Or use imp
+mod Prod where
+  pub from mathlib.Base.Data.Prod use coded
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use mk'
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use map'
 
 mod Set where
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton, wrap
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-pi, mem-range_self, mem-univ
+  pub from mathlib.Data.Set.Prod.Set use univ-prod
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, range
 
-mod UniformContinuous where
-  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp
-  pub from mathlib.Topology.UniformSpace.Pi.UniformContinuous use pi
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
-mod Root where
-  pub from mathlib.Prelude.Algebra use map-add
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod ContinuousAlternatingMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄
-      ⦃mod𝕜F : Module 𝕜 F⦄ where
-    mod _ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ where
-      instance abbrev pub topological_space : TopologicalSpace (ContinuousAlternatingMap 𝕜 E F ι)
-      topological_space =
-          TopologicalSpace.induced (λ a. a.to_continuous_multilinear_map)
-            ContinuousMultilinearMap.topological_space
+pub mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      add-mem_iff_right, smul-mem, smul-mem_iff', to_add_subgroup
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-top_iff', mem-i_sup_of_mem
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, mem-map_of_mem
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Submodule use span-eq-i_union_nat
+  pub from mathlib.LinearAlgebra.Pi.Submodule use i_sup-map-single-le
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use has_quotient, quotient_rel
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, subset-span
+  unfoldable pub from mathlib.LinearAlgebra.Pi.Submodule use pi
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
 
-      pub IsClosed-range-to_continuous_multilinear_map :
-          ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃t2F : T2Space F⦄
-          → IsClosed
-              (Set.range λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map)
-      unfolding Set Set.singleton ◌∈ᵖ◌
-      IsClosed-range-to_continuous_multilinear_map = rw range-to_continuous_multilinear_map (
-          simp Set.of_pred_forall (
-            IsClosed.i_inter λ v. IsClosed.i_inter λ i. IsClosed.i_inter λ j. IsClosed.i_inter λ _.
-              IsClosed.i_inter λ _. IsClosed.preimage (continuous-eval-const v) IsClosed.singleton))
+  pub mod Quotient where
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
-    mod _ ⦃uF : UniformSpace F⦄ ⦃uagF : IsUniformAddGroup F⦄ where
-      instance abbrev pub uniform_space : UniformSpace (ContinuousAlternatingMap 𝕜 E F ι)
-      uniform_space =
-          record (UniformSpace.comap
-            (λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map)
-            ContinuousMultilinearMap.uniform_space) { to_topological_space = topological_space }
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use id, inf, ne_bot, principal-principal
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+  pub from mathlib.Topology.Algebra.MulAction.Tendsto use zero-smul-const
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_of_Tendsto-nhds
 
-      pub IsUniformEmbedding-to_continuous_multilinear_map :
-          IsUniformEmbedding
-            λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map
-      unfolding uniformity
-      IsUniformEmbedding-to_continuous_multilinear_map =
-          IsUniformEmbedding.mk (IsUniformInducing.intro refl)
-            to_continuous_multilinear_map-Injective
+pub mod TopologicalSpace where
+  pub from mathlib.Topology.Bases.TopologicalSpace use IsSeparable
+  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpen-inter
+  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use coinduced-IsOpen-s_union, induced
 
-      pub UniformContinuous-to_continuous_multilinear_map :
-          UniformContinuous
-            λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map
-      UniformContinuous-to_continuous_multilinear_map =
-          search (IsUniformEmbedding-to_continuous_multilinear_map,
-            IsUniformInducing.uniform_continuous, IsUniformEmbedding.to_is_uniform_inducing)
+  pub mod IsSeparable where
+    pub from mathlib.Topology.Bases.TopologicalSpace.IsSeparable use
+        i_union, image, of_SeparableSpace, pi, prod
 
-      pub UniformContinuous-coe-fun : ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-          → UniformContinuous (⟦◌⟧ {F = ContinuousAlternatingMap 𝕜 E F ι})
-      unfolding DFunLike.coe
-      UniformContinuous-coe-fun =
-          UniformContinuous.comp ContinuousMultilinearMap.UniformContinuous-coe-fun
-            UniformContinuous-to_continuous_multilinear_map
+pub mod ContinuousSMul where
+  pub of_nhds-zero {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
+      (hmul : Tendsto (λ (p : R × M). p.0 • p.1) (𝓝 𝟘 ×ᶠ 𝓝 𝟘) (𝓝 𝟘))
+      (hmulleft : (m : M) → Tendsto (λ (a : R). a • m) (𝓝 𝟘) (𝓝 𝟘))
+      (hmulright : (a : R) → Tendsto (λ (m : M). a • m) (𝓝 𝟘) (𝓝 𝟘))
+      → ContinuousSMul R M
+  unfolding AddMonoidHom.smul ContinuousAtᵖ DistribMulAction.to_add_monoid_end
+      Module.to_add_monoid_end
+  of_nhds-zero {R} {M} hmul hmulleft hmulright = mk (
+      Continuous.of_ContinuousAt-zero₂ AddMonoidHom.smul
+        (rw (nhds-prod-eq, smul-zero {M = R} {A = M} 𝟘) hmul)
+        (λ a. rw (smul-zero {M = R} {A = M} a) (hmulright a)) λ m. rw (zero-smul R m) (hmulleft m))
 
-      pub UniformContinuous-eval-const : ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (x : ι → E)
-          → UniformContinuous λ (f : ContinuousAlternatingMap 𝕜 E F ι). ⟦ f ⟧ x
-      UniformContinuous-eval-const x = UniformContinuous.pi.0 UniformContinuous-coe-fun x
+pub mod ContinuousNeg where
+  -- A topological module over a ring has continuous negation.
+  pub of_ContinuousConstSMul {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃ccsmRM : ContinuousConstSMul R M⦄
+      → ContinuousNeg M
+  of_ContinuousConstSMul R M = mk (
+      subst Continuous (fun_ext λ (x : M). neg-smul {R = R} 𝟙 x ∙ ap (λ y. - y) (one-smul R x))
+        (continuous-const-smul {Γ = R} (- 𝟙)))
 
-      instance pub is_uniform_add_group : IsUniformAddGroup (ContinuousAlternatingMap 𝕜 E F ι)
-      unfolding to_continuous_multilinear_map_linear DFunLike.coe
-      is_uniform_add_group =
-          IsUniformInducing.is_uniform_add_group
-            (to_continuous_multilinear_map_linear {R = ℕ} {A = 𝕜} {M = E} {N = F} {ι = ι})
-            (IsUniformEmbedding.to_is_uniform_inducing
-              IsUniformEmbedding-to_continuous_multilinear_map)
+pub mod Subtype where
+  instance pub continuous_const_smul {ℓ κ μ} :
+      {S : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃slSM : SetLike S M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃smulRM : SMul R M⦄ ⦃smmS : SMulMemClass S R M⦄
+      ⦃ccsmRM : ContinuousConstSMul R M⦄ (s : S)
+      → ContinuousConstSMul R (Subtype λ (x : M). x ∈ᵖ s)
+  unfolding ◌∈ᵖ◌
+  continuous_const_smul s = IsInducing.continuous_const_smul IsInducing.subtype_val id λ c x. refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃uF : UniformSpace F⦄ ⦃uagF : IsUniformAddGroup F⦄ where
-    instance pub uniform_continuous_const_smul {ℓ₅} :
-        {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃actMF : DistribMulAction M F⦄
-        ⦃sc𝕜 : SMulCommClass 𝕜 M F⦄ ⦃ccsmMF : ContinuousConstSMul M F⦄
-        → UniformContinuousConstSMul M (ContinuousAlternatingMap 𝕜 E F ι)
-    uniform_continuous_const_smul =
-        IsUniformInducing.uniform_continuous_const_smul
-          (IsUniformEmbedding.to_is_uniform_inducing
-            IsUniformEmbedding-to_continuous_multilinear_map)
-          λ _ _. refl
+pub from Subtype use continuous_const_smul as Subtype-continuous_const_smul
 
-    pub IsUniformInducing-postcomp {ℓ₅} :
-        {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃uG : UniformSpace G⦄
-        ⦃uagG : IsUniformAddGroup G⦄ ⦃mod𝕜G : Module 𝕜 G⦄ (g : F →L⟨ 𝕜 ⟩ G)
-        (hg : IsUniformInducing ⟦ g ⟧)
-        → IsUniformInducing (ContinuousLinearMap.comp_continuous_alternating_map {M = E} {ι = ι} g)
-    unfolding ContinuousLinearMap.comp_continuous_alternating_map
-    IsUniformInducing-postcomp g hg =
-        (IsUniformInducing.of_comp_iff (
-            IsUniformEmbedding.to_is_uniform_inducing
-              IsUniformEmbedding-to_continuous_multilinear_map)).0
-          (IsUniformInducing.comp (ContinuousMultilinearMap.IsUniformInducing-postcomp g hg) (
-            IsUniformEmbedding.to_is_uniform_inducing
-              IsUniformEmbedding-to_continuous_multilinear_map))
+pub mod Submodule where
+  -- If `M` is a topological module over `R` and `𝟘` is a limit of invertible elements of `R`, then
+  -- `⊤` is the only submodule of `M` with a nonempty interior.
+  -- This is the case, e.g., if `R` is a nontrivially normed field.
+  pub eq-top_of_Nonempty-interior' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃caM : ContinuousAdd M⦄ ⦃modRM : Module R M⦄ ⦃csmRM : ContinuousSMul R M⦄
+      ⦃neR : NeBot (𝓝⟨ set_of (λ (x : R). IsUnitᵖ x) ⟩ 𝟘)⦄ (s : Submodule R M)
+      (hs : Set.Nonempty (interior ⟦ s ⟧))
+      → s ≡ ⊤
+  unfolding IsUnitᵖ Set Set.Nonemptyᵖ Set.Unwrapᵖ Set.inter Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  eq-top_of_Nonempty-interior' {R} {M} ⦃neR⦄ s hs = eq-top_iff'.1 λ x.
+      obtain (Set.Nonempty.unfold hs) λ y hy.
+        let h2 = mem-interior_iff_mem-nhds.0 hy in
+        let th = rw (add-zero y) at (
+          Tendsto.add {x = 𝓝⟨ set_of IsUnitᵖ ⟩ 𝟘} (Tendsto.const-nhds {α = R} {x = y}) (
+            Tendsto.zero-smul-const (Tendsto.nhds_within_of_Tendsto-nhds {l = 𝓝 𝟘} Tendsto.id)
+              x)) in
+        obtain
+          (out_ex (
+            Filter.Nonempty-of_mem ⦃hf = neR⦄ (
+              Filter.inter-mem {f = 𝓝⟨ set_of IsUnitᵖ ⟩ 𝟘} (Filter.mem-map.0 (th ⬝ ⟦ s ⟧ ⬝ h2))
+                self_mem-nhds_within)))
+          λ c hc.
+            let (hu, r) = out_and hc in
+            obtain (IsUnit.unfold r) λ u' e.
+              let hu' = rw (← e) at hu in
+              let hs' : y ∈ s = mem_of_mem-nhds {s = ⟦ s ⟧} h2 in
+              simp (smul-mem_iff' {G = R ˣ} {M = M} _ _) at (simp (add-mem_iff_right _ hs') at hu')
 
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃uF : UniformSpace F⦄ ⦃uagF : IsUniformAddGroup F⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-      ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ where
-    pub complete_space : (h : IsCoherentWith {X = ι → E} (set_of λ s. Bornology.IsVonNBoundedᵖ 𝕜 s))
-        → CompleteSpace (ContinuousAlternatingMap 𝕜 E F ι)
-    unfolding ContinuousLinearMap.comp_continuous_alternating_map
-        ContinuousLinearMap.comp_continuous_multilinear_map DFunLike.coe
-        LinearMap.comp_multilinear_map SeparationQuotient.mk_clm
-    complete_space h =
-        (IsUniformInducing.CompleteSpace-congr
-            (IsUniformInducing-postcomp (SeparationQuotient.mk_clm 𝕜 F)
-              SeparationQuotient.IsUniformInducing-mk)
-            (Surjective.fold λ f.
-              ∣ (ContinuousLinearMap.comp_continuous_alternating_map
-                  (SeparationQuotient.out_clm 𝕜 F) f,
-                ext λ _. simp (SeparationQuotient.mk-out_clm _)) ∣₁)).1
-          let instance c = ContinuousMultilinearMap.complete_space {F = SeparationQuotient F} h in
-            (CompleteSpace.iff_IsComplete-range (
-                IsUniformEmbedding.is_uniform_inducing
-                  IsUniformEmbedding-to_continuous_multilinear_map)).1
-              (IsClosed.is_complete IsClosed-range-to_continuous_multilinear_map)
+pub mod Module where
+  -- Let `R` be a topological ring such that zero is not an isolated point (e.g., a nontrivially
+  -- normed field). Let `M` be a nontrivial module over `R` such that `c • x ≡ 𝟘` implies
+  -- `c ≡ 𝟘 ∨₁ x ≡ 𝟘`. Then `M` has no isolated points. We formulate this using `NeBot (𝓝≠ x)`.
+  pub punctured_nhds-NeBot {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃caM : ContinuousAdd M⦄ ⦃modRM : Module R M⦄ ⦃csmRM : ContinuousSMul R M⦄ ⦃domR : IsDomain R⦄
+      ⦃ntM : Nontrivial M⦄ ⦃h : NeBot (𝓝≠ (𝟘 {α = R}))⦄ ⦃tfRM : IsTorsionFree R M⦄ (x : M)
+      → NeBot (𝓝≠ x)
+  unfolding nhds_within
+  punctured_nhds-NeBot R M ⦃h⦄ x = obtain (exists_ne {α = M} 𝟘) λ y hy. Tendsto.ne_bot (
+      Tendsto.inf
+        (rw (add-zero x) at (
+          Tendsto.add (Tendsto.const-nhds {x = x})
+            (Tendsto.zero-smul-const (Tendsto.id {α = R}) y)))
+        (Tendsto.principal-principal.1 λ c hc. (Set.mem-compl_iff _ _).1 λ e.
+          or_elim (smul-eq-zero.0 (add-eq_left.0 (Set.mem-singleton_iff.0 e)))
+            (λ h. (Set.mem-compl_iff _ _).0 hc (Set.mem-singleton_iff.1 h)) hy))
 
-    instance pub complete_space_of_sequential_space :
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃seqιE : SequentialSpace (ι → E)⦄
-        → CompleteSpace (ContinuousAlternatingMap 𝕜 E F ι)
+pub mod ContinuousSMul where
+  pub inducedₛₗ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M₁ : Type ℓ₃} ⦃cM₁ : Coded M₁⦄
+      {M₂' : Type ℓ₄} ⦃cM₂' : Coded M₂'⦄ ⦃smulRM₁ : SMul R M₁⦄ ⦃smulSM₂' : SMul S M₂'⦄
+      ⦃u : TopologicalSpace R⦄ ⦃u' : TopologicalSpace S⦄ ⦃t' : TopologicalSpace M₂'⦄
+      ⦃csmSM₂' : ContinuousSMul S M₂'⦄ {F' : Type ℓ₅} ⦃cF' : Coded F'⦄ ⦃flF' : FunLike F' M₁ M₂'⦄
+      {φ : R → S} ⦃mashF' : MulActionSemiHomClass F' φ M₁ M₂'⦄ (f' : F') (hφ : Continuous φ)
+      → ContinuousSMul R M₁ ⦃tX = TopologicalSpace.induced ⟦ f' ⟧⟨ flF' ⟩ t'⦄
+  inducedₛₗ {R} {S} {F'} {φ} f' hφ =
+      IsInducing.continuous_smul ⦃tY = _⦄ (IsInducing.mk ⦃tX = _⦄ in_refl) hφ
+        λ c x. map-smulₛₗ {F = F'} {M = R} {N = S} {φ = φ} f' c x
+
+pub continuous_smul-induced {ℓ κ μ ν} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
+    ⦃smulRM₁ : SMul R M₁⦄ ⦃smulRM₂ : SMul R M₂⦄ ⦃u : TopologicalSpace R⦄ ⦃t : TopologicalSpace M₂⦄
+    ⦃csmRM₂ : ContinuousSMul R M₂⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃flF : FunLike F M₁ M₂⦄
+    ⦃mahF : MulActionHomClass F R M₁ M₂⦄ (f : F)
+    → ContinuousSMul R M₁ ⦃tX = TopologicalSpace.induced ⟦ f ⟧⟨ flF ⟩ t⦄
+continuous_smul-induced f = search (ContinuousSMul.inducedₛₗ, Continuous.id)
+
+pub mod TopologicalSpace where
+  pub mod IsSeparable where
+    -- The span of a separable subset with respect to a separable scalar ring is again separable.
+    pub span {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃sepR : SeparableSpace R⦄ ⦃caM : ContinuousAdd M⦄ ⦃csmRM : ContinuousSMul R M⦄ {s : Set M}
+        (hs : IsSeparable s)
+        → IsSeparable ⟦ Submodule.span R s ⟧
     unfolding Set ◌∈ᵖ◌
-    complete_space_of_sequential_space = complete_space (
-        IsCoherentWith.of_seq
-          λ u x hux. dec (Bornology.IsVonNBounded.insert x (Tendsto.IsVonNBounded-range 𝕜 hux)))
+    span {R} {M} {s} hs = rw (Submodule.span-eq-i_union_nat s) (
+        i_union λ n.
+          image
+            (rw Set.univ-prod at
+              (pi {α = λ (_ : Fin n). R × M} λ i. prod (of_SeparableSpace Set.univ) hs))
+            (Continuous.finset_sum Finset.univ λ i _.
+              Continuous.smul (Continuous.comp continuous-fst (Continuous.apply i))
+                (Continuous.comp continuous-snd (Continuous.apply i))))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃uF : UniformSpace F⦄ ⦃uagF : IsUniformAddGroup F⦄ (𝕜' : Type ℓ₅) ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜'𝕜 : NormedAlgebra 𝕜' 𝕜⦄ ⦃mod𝕜'E : Module 𝕜' E⦄
-      ⦃st𝕜' : IsScalarTower 𝕜' 𝕜 E⦄ ⦃mod𝕜'F : Module 𝕜' F⦄ ⦃st𝕜'' : IsScalarTower 𝕜' 𝕜 F⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ where
-    pub IsUniformEmbedding-restrict_scalars :
-        IsUniformEmbedding (restrict_scalars 𝕜' {M = E} {N = F} {ι = ι} {A = 𝕜})
-    unfolding restrict_scalars
-    IsUniformEmbedding-restrict_scalars =
-        (IsUniformEmbedding.of_comp_iff IsUniformEmbedding-to_continuous_multilinear_map).0 (
-          IsUniformEmbedding.comp (ContinuousMultilinearMap.IsUniformEmbedding-restrict_scalars 𝕜')
-            IsUniformEmbedding-to_continuous_multilinear_map)
+pub mod Submodule where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    instance pub is_topological_add_group :
+        ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃tagM : IsTopologicalAddGroup M⦄ (S : Submodule R M)
+        → IsTopologicalAddGroup (↥ S)
+    unfolding SetLike.coe ◌∈ᵖ◌
+    is_topological_add_group S =
+        AddSubgroup.is_topological_add_group_subtype_mem (to_add_subgroup S)
 
-    pub UniformContinuous-restrict_scalars :
-        UniformContinuous (restrict_scalars 𝕜' {M = E} {N = F} {ι = ι} {A = 𝕜})
-    UniformContinuous-restrict_scalars =
-        search (Up.Topology.ContinuousAlternatingMap.IsUniformEmbedding-restrict_scalars,
-          IsUniformInducing.uniform_continuous, IsUniformEmbedding.to_is_uniform_inducing)
+    mod _ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        ⦃ccsmRM : ContinuousConstSMul R M⦄ where
+      pub MapsTo-smul-closure :
+          (s : Submodule R M) (c : R) → MapsTo (c •◌) (closure ⟦ s ⟧) (closure ⟦ s ⟧)
+      unfolding ◌∈ᵖ◌
+      MapsTo-smul-closure s c =
+          MapsTo.closure (MapsTo.fold λ x. smul-mem s c) (continuous-const-smul c)
 
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ where
-    pub IsEmbedding-to_continuous_multilinear_map :
-        IsEmbedding λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map
-    IsEmbedding-to_continuous_multilinear_map = IsUniformEmbedding.is_embedding ⦃uα = _⦄ ⦃uβ = _⦄ (
-        IsUniformEmbedding-to_continuous_multilinear_map
-          ⦃uF = IsTopologicalAddGroup.right_uniform_space F⦄
-          ⦃uagF = IsUniformAddGroup.of_AddCommGroup⦄)
+      pub smul-closure-subset : (s : Submodule R M) (c : R) → c • closure ⟦ s ⟧ ⊆ closure ⟦ s ⟧
+      smul-closure-subset s c = grind (MapsTo-smul-closure, MapsTo.image-subset)
 
-    instance pub is_topological_add_group : IsTopologicalAddGroup (ContinuousAlternatingMap 𝕜 E F ι)
-    unfolding to_continuous_multilinear_map_linear DFunLike.coe
-    is_topological_add_group =
-        IsInducing.is_topological_add_group
-          (to_continuous_multilinear_map_linear {R = ℕ} {A = 𝕜} {M = E} {N = F} {ι = ι})
-          (IsEmbedding.to_is_inducing IsEmbedding-to_continuous_multilinear_map)
-
-    pub Continuous-to_continuous_multilinear_map :
-        Continuous λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map
-    Continuous-to_continuous_multilinear_map =
-        search (IsEmbedding-to_continuous_multilinear_map, IsEmbedding.continuous)
-
-  instance pub continuous_const_smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄
-      ⦃actMF : DistribMulAction M F⦄ ⦃sc𝕜 : SMulCommClass 𝕜 M F⦄ ⦃ccsmMF : ContinuousConstSMul M F⦄
-      → ContinuousConstSMul M (ContinuousAlternatingMap 𝕜 E F ι)
-  continuous_const_smul =
-      IsInducing.continuous_const_smul
-        (IsEmbedding.to_is_inducing IsEmbedding-to_continuous_multilinear_map) id λ c x. refl
-
-  instance pub continuous_smul {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜F : ContinuousSMul 𝕜 F⦄
-      → ContinuousSMul 𝕜 (ContinuousAlternatingMap 𝕜 E F ι)
-  continuous_smul =
-      IsInducing.continuous_smul
-        (IsEmbedding.to_is_inducing IsEmbedding-to_continuous_multilinear_map) Continuous.id
-        λ c x. refl
-
-  pub HasBasis-nhds-zero_of_basis {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄ {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄ {p : ι' → Ω} {b : ι' → Set F}
-      (h : Filter.HasBasis (𝓝 𝟘) p b)
-      → Filter.HasBasis
-          (𝓝 (𝟘 {α = ContinuousAlternatingMap 𝕜 E F ι}))
-          (λ (Si : Set (ι → E) × ι'). Bornology.IsVonNBoundedᵖ 𝕜 Si.0 ∧ᵖ p Si.1)
-          λ Si. set_of λ f. MapsToᵖ ⟦ f ⟧ Si.0 (b Si.1)
-  unfolding DFunLike.coe Set.wrap ◌∈ᵖ◌
-  HasBasis-nhds-zero_of_basis {𝕜} {ι} {E} {F} h =
-      rw
-        (nhds-induced (λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map) 𝟘)
-        (Filter.HasBasis.comap _ (ContinuousMultilinearMap.HasBasis-nhds-zero_of_basis h))
-
-  pub HasBasis-nhds-zero {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄
-      → Filter.HasBasis
-          (𝓝 (𝟘 {α = ContinuousAlternatingMap 𝕜 E F ι}))
-          (λ (SV : Set (ι → E) × Set F). Bornology.IsVonNBoundedᵖ 𝕜 SV.0 ∧ᵖ SV.1 ∈ᵖ 𝓝 (𝟘 {α = F}))
-          λ SV. set_of λ f. MapsToᵖ ⟦ f ⟧ SV.0 SV.1
-  HasBasis-nhds-zero = HasBasis-nhds-zero_of_basis (Filter.basis_sets _)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ (R : Type ℓ₅) ⦃cR : Coded R⦄
-      ⦃sR : Semiring R⦄ ⦃modRF : Module R F⦄ ⦃ccsmRF : ContinuousConstSMul R F⦄
-      ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄ where
-    -- The inclusion of *alternating* continuous multilinear maps into continuous multilinear maps
-    -- as a continuous linear map.
-    unfoldable pub to_continuous_multilinear_map_clm :
-        ContinuousAlternatingMap 𝕜 E F ι →L⟨ R ⟩ ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F
-    unfolding to_continuous_multilinear_map_linear
-    to_continuous_multilinear_map_clm = record {
-      to_linear_map = to_continuous_multilinear_map_linear;
-      cont' = Continuous.induced_dom;
-    }
-
-    pub to_continuous_multilinear_map_clm_apply :
-        ⟦ to_continuous_multilinear_map_clm ⟧ ≡ λ s. s.to_continuous_multilinear_map
-    unfolding to_continuous_multilinear_map_clm DFunLike.coe
-    to_continuous_multilinear_map_clm_apply = refl
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ where
-    pub IsClosedEmbedding-to_continuous_multilinear_map : ⦃t2F : T2Space F⦄
-        → IsClosedEmbedding
-            λ (a : ContinuousAlternatingMap 𝕜 E F ι). a.to_continuous_multilinear_map
-    IsClosedEmbedding-to_continuous_multilinear_map =
-        search
-          (IsClosed-range-to_continuous_multilinear_map, IsEmbedding-to_continuous_multilinear_map)
-
-    instance pub continuous_eval_const :
-        ContinuousEvalConst (ContinuousAlternatingMap 𝕜 E F ι) (ι → E) F
-    unfolding DFunLike.coe
-    continuous_eval_const =
-        ContinuousEvalConst.of_Continuous-forget Continuous-to_continuous_multilinear_map λ g. refl
-
-    instance pub t2_space : ⦃t2F : T2Space F⦄ → T2Space (ContinuousAlternatingMap 𝕜 E F ι)
-    t2_space =
-        T2Space.of_Injective-Continuous (DFunLike.coe-Injective {α = ι → E} {β = λ _. F})
-          continuous-coe_fun
-
-    instance pub t3_space : ⦃t2F : T2Space F⦄ → T3Space (ContinuousAlternatingMap 𝕜 E F ι)
-    t3_space = t3_space_of_regular_space
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ where
-    mod _ {ℓ₅} ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {𝕜' : Type ℓ₅} ⦃c𝕜' : Coded 𝕜'⦄
-        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜'𝕜 : NormedAlgebra 𝕜' 𝕜⦄ ⦃mod𝕜'E : Module 𝕜' E⦄
-        ⦃st𝕜' : IsScalarTower 𝕜' 𝕜 E⦄ ⦃mod𝕜'F : Module 𝕜' F⦄ ⦃st𝕜'' : IsScalarTower 𝕜' 𝕜 F⦄ where
-      pub IsEmbedding-restrict_scalars :
-          IsEmbedding (restrict_scalars 𝕜' {M = E} {N = F} {ι = ι} {A = 𝕜})
-      IsEmbedding-restrict_scalars = IsUniformEmbedding.is_embedding ⦃uα = _⦄ ⦃uβ = _⦄ (
-          IsUniformEmbedding-restrict_scalars ⦃uF = IsTopologicalAddGroup.right_uniform_space F⦄
-            ⦃uagF = IsUniformAddGroup.of_AddCommGroup⦄ 𝕜')
-
-      pub Continuous-restrict_scalars :
-          Continuous (restrict_scalars 𝕜' {M = E} {N = F} {ι = ι} {A = 𝕜})
-      Continuous-restrict_scalars = search (IsEmbedding-restrict_scalars, IsEmbedding.continuous)
-
-    mod _ {ℓ₅} ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (𝕜' : Type ℓ₅) ⦃c𝕜' : Coded 𝕜'⦄
-        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜'𝕜 : NormedAlgebra 𝕜' 𝕜⦄ ⦃mod𝕜'E : Module 𝕜' E⦄
-        ⦃st𝕜' : IsScalarTower 𝕜' 𝕜 E⦄ ⦃mod𝕜'F : Module 𝕜' F⦄ ⦃st𝕜'' : IsScalarTower 𝕜' 𝕜 F⦄
-        ⦃ccsm𝕜'F : ContinuousConstSMul 𝕜' F⦄ where
-      -- `ContinuousAlternatingMap.restrict_scalars` as a `ContinuousLinearMap`.
-      unfoldable pub restrict_scalars_clm :
-          ContinuousAlternatingMap 𝕜 E F ι →L⟨ 𝕜' ⟩ ContinuousAlternatingMap 𝕜' E F ι
-      unfolding restrict_scalars ContinuousMultilinearMap.restrict_scalars DFunLike.coe
-          MultilinearMap.restrict_scalars
-      restrict_scalars_clm = record {
-        to_linear_map = record {
-          to_add_hom = record { to_fun = restrict_scalars 𝕜'; map_add'' = λ _ _. in_refl };
-          map_smul'' = in_all₂ λ _ _. in_refl;
-        };
-        cont' = Continuous-restrict_scalars;
+      -- The (topological-space) closure of a submodule of a topological `R`-module `M` is itself
+      -- a submodule.
+      unfoldable pub topological_closure :
+          ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) → Submodule R M
+      unfolding AddSubmonoid.topological_closure MapsToᵖ SetLike.coe
+      topological_closure s = record {
+        to_add_submonoid = AddSubmonoid.topological_closure s.to_add_submonoid;
+        smul_mem'' = in_all (MapsTo-smul-closure s);
       }
 
-      pub restrict_scalars_clm_apply : ⟦ restrict_scalars_clm ⟧ ≡ restrict_scalars 𝕜'
-      unfolding restrict_scalars_clm DFunLike.coe
-      restrict_scalars_clm_apply = refl
+      pub topological_closure-coe :
+          ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) → ⟦ topological_closure s ⟧ ≡ closure ⟦ s ⟧
+      unfolding topological_closure
+      topological_closure-coe s = refl
 
-    mod _ {ℓ₅} {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜G : Module 𝕜 G⦄
-        ⦃tG : TopologicalSpace G⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄
-        (f : G →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F)
-        (hf : (x : G) (v : ι → E) (i j : ι) → v i ≡ v j → i ≢ j → ⟦ ⟦ f ⟧ x ⟧ v ≐ 𝟘) where
-      -- Given a continuous linear map taking values in the space of continuous multilinear maps
-      -- such that all of its values are alternating maps,
-      -- lift it to a continuous linear map taking values in the space of continuous alternating
-      -- maps.
-      unfoldable pub lift_clm : G →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E F ι
-      lift_clm = record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = λ x. record {
-              to_continuous_multilinear_map = ⟦ f ⟧ x;
-              map_eq_zero_of_eq'' = unfold DFunLike.coe in hf x;
-            };
-            map_add'' =
-                unfold DFunLike.coe in
-                λ x y. in_eq (
-                  Injective.unfold to_continuous_multilinear_map-Injective _ _
-                    (ContinuousLinearMap.map-add f x y));
-          };
-          map_smul'' =
-              unfold DFunLike.coe in
-              in_all₂ λ m x. in_eq (
-                Injective.unfold to_continuous_multilinear_map-Injective _ _
-                  (ContinuousLinearMap.map-smul f m x));
-        };
-        cont' = unfold DFunLike.coe in Continuous.induced_rng.1 (map-Continuous f);
-      }
+      pub le-topological_closure :
+          ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) → s ≤ topological_closure s
+      unfolding AddSubmonoid.topological_closure Set Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe
+          topological_closure closure ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      le-topological_closure s = in_all λ x. subset-closure {s = ⟦ s ⟧} ⬝ x
 
-      pub lift_clm_apply : (x : G) (v : ι → E) → ⟦ ⟦ lift_clm ⟧ x ⟧ v ≡ ⟦ ⟦ f ⟧ x ⟧ v
-      unfolding lift_clm DFunLike.coe
-      lift_clm_apply x v = refl
+      pub closure-subset-topological_closure-span :
+          ⦃caM : ContinuousAdd M⦄ (s : Set M) → closure s ⊆ ⟦ topological_closure (span R s) ⟧
+      closure-subset-topological_closure-span s =
+          rw topological_closure-coe (closure_mono subset-span)
 
-pub from ContinuousAlternatingMap use
-    topological_space as ContinuousAlternatingMap-topological_space,
-    uniform_space as ContinuousAlternatingMap-uniform_space,
-    is_uniform_add_group as ContinuousAlternatingMap-is_uniform_add_group,
-    uniform_continuous_const_smul as ContinuousAlternatingMap-uniform_continuous_const_smul,
-    complete_space_of_sequential_space as ContinuousAlternatingMap-complete_space_of_sequential_space,
-    is_topological_add_group as ContinuousAlternatingMap-is_topological_add_group,
-    continuous_const_smul as ContinuousAlternatingMap-continuous_const_smul,
-    continuous_smul as ContinuousAlternatingMap-continuous_smul,
-    continuous_eval_const as ContinuousAlternatingMap-continuous_eval_const,
-    t2_space as ContinuousAlternatingMap-t2_space, t3_space as ContinuousAlternatingMap-t3_space
+      pub IsClosed-topological_closure :
+          ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) → IsClosed ⟦ topological_closure s ⟧
+      unfolding topological_closure
+      IsClosed-topological_closure s = IsClosed.closure
 
-pub mod ContinuousMultilinearMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄
-      ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ where
-    pub alternatization_l-map-smul' : (c : 𝕜) (g : ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F)
-        → ⟦ alternatization {R = 𝕜} {M = E} {N = F} {ι = ι} ⟧ (c • g)
-          ≐ ⟦ RingHom.id 𝕜 ⟧ c • ⟦ alternatization {R = 𝕜} {M = E} {N = F} {ι = ι} ⟧ g
-    unfolding DFunLike.coe
-    alternatization_l-map-smul' c g = in_eq (
-        ContinuousAlternatingMap.ext λ v.
-          alternatization_apply_apply (c • g) v
-          ∙ Finset.sum_congr refl (λ σ _. sym (smul_comm c (⟦ Equiv.Perm.sign {α = ι} ⟧ σ) _))
-          ∙ sym (Finset.smul-sum {M = 𝕜})
-          ∙ ap (c •◌) (sym (alternatization_apply_apply g v)))
+      pub topological_closure_minimal :
+          ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) {t : Submodule R M} (h : s ≤ t)
+          (ht : IsClosed ⟦ t ⟧)
+          → topological_closure s ≤ t
+      unfolding Set.Subsetᵖ topological_closure closure ∀ᵖ
+      topological_closure_minimal s h ht = closure_minimal h ht
 
-    -- alternatization of a continuous multilinear map to a continuous alternating map, as a
-    -- continuous linear map.
-    unfoldable pub alternatization_l :
-        ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E F ι
-    unfolding dom_dom_congr_l DFunLike.coe
-    alternatization_l = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = ⟦ alternatization {M = E} {ι = ι} ⦃modRN = mod𝕜F⦄ ⟧;
-          map_add'' = λ g h. in_eq (map-add (alternatization {M = E} {ι = ι} ⦃modRN = mod𝕜F⦄) g h);
-        };
-        map_smul'' = enc alternatization_l-map-smul';
-      };
-      cont' =
-          ↔_mpr
-            (Continuous.induced_rng {β = ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F}
-              {f = λ a. a.to_continuous_multilinear_map})
-            (simp alternatization_apply_to_continuous_multilinear_map (
-              Continuous.finset_sum Finset.univ λ σ _.
-                Continuous.comp
-                  (continuous-zsmul {G = ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F}
-                    (Equiv.Perm.sign· σ).val)
-                  (ContinuousLinearMap.continuous (dom_dom_congr_l σ))));
-    }
+      pub topological_closure_mono : ⦃caM : ContinuousAdd M⦄ {s t : Submodule R M} (h : s ≤ t)
+          → topological_closure s ≤ topological_closure t
+      unfolding Set.Subsetᵖ topological_closure closure ∀ᵖ
+      topological_closure_mono h = closure_mono h
 
-    pub alternatization_l_apply : (g : ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) F) (v : ι → E)
-        → ⟦ ⟦ alternatization_l ⟧ g ⟧ v
-          ≡ ∑ λ (σ : Equiv.Perm ι). Equiv.Perm.sign· σ • ⟦ g ⟧ (v ∘ ⟦ σ ⟧)
-    unfolding alternatization_l DFunLike.coe
-    alternatization_l_apply g v = alternatization_apply_apply g v
+pub from Submodule use is_topological_add_group as Submodule-is_topological_add_group
 
-pub mod ContinuousAlternatingMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄
-      {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : AddCommGroup E'⦄ ⦃mod𝕜E' : Module 𝕜 E'⦄
-      ⦃tE' : TopologicalSpace E'⦄ (f : E →L⟨ 𝕜 ⟩ E') where
-    pub comp_continuous_linear_map_clm-cont :
-        Continuous (comp_continuous_linear_mapₗ {N = F} {ι = ι} f).to_fun
-    unfolding comp_continuous_linear_map comp_continuous_linear_mapₗ
-        ContinuousMultilinearMap.comp_continuous_linear_map_l DFunLike.coe
-    comp_continuous_linear_map_clm-cont =
-        (IsEmbedding.Continuous-iff IsEmbedding-to_continuous_multilinear_map).1 (
-          Continuous.comp
-            (map-Continuous
-              (ContinuousMultilinearMap.comp_continuous_linear_map_l {F = F} λ (_ : ι). f))
-            Continuous-to_continuous_multilinear_map)
+pub mod IsClosed where
+  -- The topological closure of a closed submodule `s` is equal to `s`.
+  pub Submodule-topological_closure-eq {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      ⦃ccsmRM : ContinuousConstSMul R M⦄ ⦃caM : ContinuousAdd M⦄ {s : Submodule R M}
+      (hs : IsClosed ⟦ s ⟧)
+      → Submodule.topological_closure s ≡ s
+  unfolding Submodule.topological_closure
+  Submodule-topological_closure-eq hs = SetLike.ext' (closure-eq hs)
 
-    -- Composition of a continuous alternating map and a continuous linear map
-    -- as a bundled continuous linear map.
+pub mod Submodule where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    -- A subspace is dense iff its topological closure is the entire space.
+    pub Dense-iff_topological_closure-eq-top {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
+        ⦃caM : ContinuousAdd M⦄ {s : Submodule R M}
+        → Dense ⟦ s ⟧ ↔ topological_closure s ≡ ⊤
+    unfolding topological_closure
+    Dense-iff_topological_closure-eq-top = Iff.trans Dense.iff_closure-eq SetLike.coe-Set-eq
+
+    instance pub topological_closure-complete_space {κ} :
+        ⦃sR : Semiring R⦄ {M' : Type κ} ⦃cM' : Coded M'⦄ ⦃mM' : AddCommMonoid M'⦄
+        ⦃modRM' : Module R M'⦄ ⦃uM' : UniformSpace M'⦄ ⦃caM' : ContinuousAdd M'⦄
+        ⦃ccsmRM' : ContinuousConstSMul R M'⦄ ⦃cplM' : CompleteSpace M'⦄ (U : Submodule R M')
+        → CompleteSpace (↥ (topological_closure U))
+    unfolding Set topological_closure closure
+    topological_closure-complete_space U = IsClosed.complete_space_coe ⦃hs = IsClosed.closure⦄
+
+    -- A maximal proper subspace of a topological module (i.e a `Submodule` satisfying `IsCoatom`)
+    -- is either closed or dense.
+    pub IsClosed-or-Dense_of_IsCoatom {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
+        ⦃caM : ContinuousAdd M⦄ (s : Submodule R M) (hs : IsCoatom s)
+        → IsClosed ⟦ s ⟧ ∨₁ Dense ⟦ s ⟧
+    unfolding AddSubmonoid.topological_closure SetLike.coe topological_closure
+    IsClosed-or-Dense_of_IsCoatom ⦃ccsmRM⦄ s hs =
+        Or.imp (λ h. rw (← h) IsClosed.closure)
+          (Dense-iff_topological_closure-eq-top ⦃ccsmRM = ccsmRM⦄ {s = s}).1
+          (Or.symm ((IsCoatom.le_iff hs).0 (le-topological_closure s)))
+
+pub from Submodule use
+    topological_closure-complete_space as Submodule-topological_closure-complete_space
+
+pub mod Subtype where
+  instance pub complete_space_mem_submodule {ℓ κ} :
+      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃uM : UniformSpace M⦄ ⦃modRM : Module R M⦄ ⦃cplM : CompleteSpace M⦄ (K : Submodule R M)
+      ⦃c : IsClosed ⟦ K ⟧⦄
+      → CompleteSpace (↥ K)
+  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  complete_space_mem_submodule K ⦃c⦄ = IsComplete.CompleteSpace-coe (IsClosed.is_complete c)
+
+pub from Subtype use complete_space_mem_submodule as Subtype-complete_space_mem_submodule
+
+pub mod Submodule where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    -- If `s i` is a family of submodules, each is in its module,
+    -- then the closure of their span in the indexed product of the modules
+    -- is the product of their closures.
     --
-    -- Note that for general topological vector spaces,
-    -- this function does not need to be continuous in `f`.
-    unfoldable pub comp_continuous_linear_map_clm :
-        ContinuousAlternatingMap 𝕜 E' F ι →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E F ι
-    comp_continuous_linear_map_clm =
-        let x : ContinuousAlternatingMap 𝕜 E' F ι →ₗ⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E F ι =
-          comp_continuous_linear_mapₗ f in
-        record { to_linear_map = x; cont' = comp_continuous_linear_map_clm-cont }
+    -- In case of a finite index type, this statement immediately follows from
+    -- `Submodule.i_sup-map-single`. However, the statement is true for an infinite index type as
+    -- well.
+    pub closure-coe-i_sup-map-single {μ} :
+        {M : ι → Type μ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) → AddCommMonoid (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄
+        ⦃tM : (i : ι) → TopologicalSpace (M i)⦄ ⦃dι : DecidableEq ι⦄
+        (s : (i : ι) → Submodule R (M i))
+        → closure ⟦ ⨆ (λ (i : ι). map (LinearMap.single R M i) (s i)) ⟧
+          ≡ Set.pi Set.univ λ i. closure ⟦ s i ⟧
+    unfolding DFunLike.coe LinearMap.single Set Set.Nonemptyᵖ Set.Subsetᵖ Set.inter Set.pi
+        SetLike.coe pi ◌∈ᵖ◌ ◌≤ᵖ◌
+    closure-coe-i_sup-map-single {M} s =
+        rw (← closure-pi-Set Set.univ λ i. ⟦ s i ⟧)
+          (le_antisymm (closure_mono h1) (closure_minimal h2 IsClosed.closure))
+      where
+        h1 : ⟦ ⨆ (λ i. map (LinearMap.single R M i) (s i)) ⟧ ⊆ Set.pi Set.univ λ i. ⟦ s i ⟧
+        h1 =
+            Monotone.unfold SetLike.coe_mono (⨆ λ i. map (LinearMap.single R M i) (s i))
+              (pi Set.univ s) i_sup-map-single-le
 
-    pub comp_continuous_linear_map_clm_apply : (g : ContinuousAlternatingMap 𝕜 E' F ι)
-        → ⟦ comp_continuous_linear_map_clm ⟧ g ≡ comp_continuous_linear_map g f
-    unfolding comp_continuous_linear_map_clm comp_continuous_linear_mapₗ DFunLike.coe
-    comp_continuous_linear_map_clm_apply g = refl
+        mem : (t : Finset ι) (x : (i : ι) → M i) (hx : x ∈ Set.pi Set.univ λ i. ⟦ s i ⟧)
+            → ∑∈ t (λ i. Pi.single i (x i)) ∈ ⨆ λ i. map (LinearMap.single R M i) (s i)
+        mem t x hx =
+            sum-mem {S = ⨆ λ i. map (LinearMap.single R M i) (s i)} {t = t}
+              {f = λ i. Pi.single i (x i)}
+              λ i _. mem-i_sup_of_mem i (mem-map_of_mem (hx ⬝ i ⬝ Set.mem-univ i))
 
-  -- The application of a multilinear map as a `ContinuousLinearMap`.
-  unfoldable pub apply {ℓ κ μ ν} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (E : Type μ) ⦃cE : Coded E⦄
-      (F : Type ν) ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (m : ι → E)
-      → ContinuousAlternatingMap 𝕜 E F ι →L⟨ 𝕜 ⟩ F
-  unfolding DFunLike.coe
-  apply 𝕜 E F m = record {
-    to_linear_map = record {
-      to_add_hom = record { to_fun = λ c. ⟦ c ⟧ m; map_add'' = λ _ _. in_refl };
-      map_smul'' = in_all₂ λ _ _. in_refl;
+        h2 :
+            Set.pi Set.univ (λ i. ⟦ s i ⟧) ⊆ closure ⟦ ⨆ (λ i. map (LinearMap.single R M i) (s i)) ⟧
+        h2 = Set.Subset.fold λ x hx. mem-closure_iff.1 λ U hU hxU.
+            obtain₂ (IsOpen.pi_iff.0 hU x hxU) λ t V (hV, hVU). Set.Nonempty.fold (
+              ∣ (∑∈ t λ i. Pi.single i (x i),
+                in_and
+                  (Set.Subset.unfold hVU (∑∈ t λ i. Pi.single i (x i)) (
+                    (Set.mem-pi {s = ⟦ t ⟧} {t = V} {f = ∑∈ t λ i. Pi.single i (x i)}).1 λ i hi.
+                      rw (Finset.sum_apply, Finset.sum-pi-single i x t, ite-eq_left hi)
+                        (hV i hi).1))
+                  (mem t x hx)) ∣₁)
+
+    -- If `s i` is a family of submodules, each is in its module,
+    -- then the closure of their span in the indexed product of the modules
+    -- is the product of their closures.
+    --
+    -- In case of a finite index type, this statement immediately follows from
+    -- `Submodule.i_sup-map-single`. However, the statement is true for an infinite index type as
+    -- well.
+    --
+    -- This version is stated in terms of `topological_closure`,
+    -- thus assumes that `M i`s are topological modules over `R`.
+    -- However, the statement is true without assuming continuity of the operations,
+    -- see `closure-coe-i_sup-map-single` above.
+    pub topological_closure-i_sup-map-single {μ} :
+        {M : ι → Type μ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) → AddCommMonoid (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄
+        ⦃tM : (i : ι) → TopologicalSpace (M i)⦄ ⦃dι : DecidableEq ι⦄
+        ⦃caM : (i : ι) → ContinuousAdd (M i)⦄ ⦃ccsmRM : (i : ι) → ContinuousConstSMul R (M i)⦄
+        (s : (i : ι) → Submodule R (M i))
+        → topological_closure (⨆ λ (i : ι). map (LinearMap.single R M i) (s i))
+          ≡ pi Set.univ λ i. topological_closure (s i)
+    unfolding Injectiveᵖ topological_closure pi
+    topological_closure-i_sup-map-single s =
+        out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (closure-coe-i_sup-map-single s))
+
+pub mod LinearMap where
+  pub Continuous-on_pi {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃finι : Finite ι⦄ ⦃sR : Semiring R⦄ ⦃tR : TopologicalSpace R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄
+      ⦃csmRM : ContinuousSMul R M⦄ (f : (ι → R) →ₗ⟨ R ⟩ M)
+      → Continuous ⟦ f ⟧
+  Continuous-on_pi {ι} f = nonempty_elim (Nonempty.fintype ι) λ fi.
+      rw
+        (fun_ext
+          (pi_apply_eq-sum-univ ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ ⦃ftι = fi⦄ f))
+        (Continuous.finset_sum _ λ i _. Continuous.fun-smul (Continuous.apply i) Continuous.const)
+
+mod _ {ℓ κ μ ν} {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ {R : Type μ}
+    ⦃cR : Coded R⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃t2M₂ : T2Space M₂⦄
+    ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+    ⦃modRM₁ : Module R M₁⦄ ⦃modSM₂ : Module S M₂⦄ ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄
+    ⦃caM₂ : ContinuousAdd M₂⦄ {σ : R →+* S} (f : M₁ → M₂)
+    (hf : f ∈ closure (Set.range (⟦◌⟧ {F = M₁ →ₛₗ⟨ σ ⟩ M₂}))) where
+  -- Constructs a bundled linear map from a function and a proof that this function belongs to the
+  -- closure of the set of linear maps.
+  unfoldable pub linear_map_of_mem_closure_range_coe : M₁ →ₛₗ⟨ σ ⟩ M₂
+  linear_map_of_mem_closure_range_coe = record {
+    to_add_hom = record {
+      to_fun = (add_monoid_hom_of_mem_closure_range_coe f hf).to_fun;
+      map_add'' = recode (AddMonoidHom.map-add' (add_monoid_hom_of_mem_closure_range_coe f hf));
     };
-    cont' = Continuous.eval-const Continuous.id' m;
+    map_smul'' =
+        unfold Set add_monoid_hom_of_mem_closure_range_coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        Set.Subset.unfold
+          ((IsClosed.closure-subset_iff (IsClosed.set_of_pred-map-smul M₁ M₂ ⟦ σ ⟧)).1 (
+            Set.range-subset_iff.1 (
+              recode {P = (f : M₁ →ₛₗ⟨ σ ⟩ M₂) (c : R) (x : M₁) → ⟦ f ⟧ (c • x) ≡ ⟦ σ ⟧ c • ⟦ f ⟧ x}
+                (map-smulₛₗ {φ = ⟦ σ ⟧}))))
+          (add_monoid_hom_of_mem_closure_range_coe f hf).to_fun hf;
   }
 
-  pub apply_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tagF : IsTopologicalAddGroup F⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {m : ι → E} {c : ContinuousAlternatingMap 𝕜 E F ι}
-      → ⟦ apply 𝕜 E F m ⟧ c ≡ ⟦ c ⟧ m
-  unfolding apply DFunLike.coe
-  apply_apply = refl
+  pub linear_map_of_mem_closure_range_coe_apply :
+      ⟦ linear_map_of_mem_closure_range_coe ⟧
+      ≡ (add_monoid_hom_of_mem_closure_range_coe f hf).to_fun
+  unfolding DFunLike.coe linear_map_of_mem_closure_range_coe
+  linear_map_of_mem_closure_range_coe_apply = refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-      {α : Type ℓ₅} ⦃cα : Coded α⦄ where
-    pub HasSum-eval :
-        {p : α → ContinuousAlternatingMap 𝕜 E F ι} {q : ContinuousAlternatingMap 𝕜 E F ι}
-        (h : HasSumᵘ p q) (m : ι → E)
-        → HasSumᵘ (λ (a : α). ⟦ p a ⟧ m) (⟦ q ⟧ m)
-    unfolding apply_add_hom DFunLike.coe
-    HasSum-eval h m = HasSum.map h (apply_add_hom {R = 𝕜} {N = F} m) (continuous-eval-const m)
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M₁ : Type ℓ₁} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₂} ⦃cM₂ : Coded M₂⦄ {α : Type ℓ₃}
+    ⦃cα : Coded α⦄ {R : Type ℓ₄} ⦃cR : Coded R⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄
+    ⦃tM₂ : TopologicalSpace M₂⦄ ⦃t2M₂ : T2Space M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+    ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modSM₂ : Module S M₂⦄
+    ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄ ⦃caM₂ : ContinuousAdd M₂⦄ {σ : R →+* S} {l : Filter α}
+    (f : M₁ → M₂) (g : α → M₁ →ₛₗ⟨ σ ⟩ M₂) ⦃nel : NeBot l⦄
+    (h : Tendsto (λ a. ⟦ g a ⟧) l (𝓝 f)) where
+  -- Construct a bundled linear map from a pointwise limit of linear maps
+  unfoldable pub linear_map_of_tendsto : M₁ →ₛₗ⟨ σ ⟩ M₂
+  linear_map_of_tendsto =
+      linear_map_of_mem_closure_range_coe f
+        (mem-closure_of_Tendsto h (Eventually.of_forall λ x. Set.mem-range_self (g x)))
 
-    pub tsum-eval :
-        ⦃t2F : T2Space F⦄ {p : α → ContinuousAlternatingMap 𝕜 E F ι} (hp : Summableᵘ p) (m : ι → E)
-        → ⟦ ∑' p ⟧ m ≡ ∑' λ (a : α). ⟦ p a ⟧ m
-    tsum-eval hp m = sym (HasSum.tsum-eq (HasSum-eval (Summable.has_sum hp) m))
+  pub linear_map_of_tendsto_apply : ⟦ linear_map_of_tendsto ⟧ ≡ f
+  unfolding DFunLike.coe add_monoid_hom_of_mem_closure_range_coe linear_map_of_mem_closure_range_coe
+      linear_map_of_tendsto
+  linear_map_of_tendsto_apply = refl
 
-pub mod ContinuousLinearMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (E : Type ℓ₂) ⦃cE : Coded E⦄ (F : Type ℓ₃)
-      ⦃cF : Coded F⦄ (G : Type ℓ₄) ⦃cG : Coded G⦄ (ι : Type ℓ₅) ⦃cι : Coded ι⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄
-      ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-      ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜G : Module 𝕜 G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃tagG : IsTopologicalAddGroup G⦄
-      ⦃ccsm𝕜G : ContinuousConstSMul 𝕜 G⦄ where
-    pub comp_continuous_alternating_map_clm-cont : (g : F →L⟨ 𝕜 ⟩ G)
-        → Continuous (⟦ comp_continuous_alternating_mapₗ 𝕜 E F G {ι = ι} ⟧ g).to_fun
-    unfolding comp_continuous_alternating_map comp_continuous_alternating_mapₗ
-        comp_continuous_multilinear_map_l DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-    comp_continuous_alternating_map_clm-cont g =
-        (IsEmbedding.Continuous-iff
-            ContinuousAlternatingMap.IsEmbedding-to_continuous_multilinear_map).1
-          (Continuous.comp
-            (map-Continuous (⟦ comp_continuous_multilinear_map_l 𝕜 (λ (_ : ι). E) F G ⟧ g))
-            ContinuousAlternatingMap.Continuous-to_continuous_multilinear_map)
+pub mod LinearMap where
+  pub IsClosed-range-coe {ℓ κ μ ν} :
+      (M₁ : Type ℓ) ⦃cM₁ : Coded M₁⦄ (M₂ : Type κ) ⦃cM₂ : Coded M₂⦄ {R : Type μ} ⦃cR : Coded R⦄
+      {S : Type ν} ⦃cS : Coded S⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃t2M₂ : T2Space M₂⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₁ : Module R M₁⦄
+      ⦃modSM₂ : Module S M₂⦄ ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄ ⦃caM₂ : ContinuousAdd M₂⦄
+      (σ : R →+* S)
+      → IsClosed (Set.range (⟦◌⟧ {F = M₁ →ₛₗ⟨ σ ⟩ M₂}))
+  unfolding DFunLike.coe Set Set.range add_monoid_hom_of_mem_closure_range_coe
+      linear_map_of_mem_closure_range_coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  IsClosed-range-coe M₁ M₂ σ = IsClosed.of_closure-subset (dec
+        (Set.Subset.fold λ g hg. in_ex (linear_map_of_mem_closure_range_coe g hg) in_refl))
 
-    pub comp_continuous_alternating_map_clm-continuous :
-        Continuous {Y = ContinuousAlternatingMap 𝕜 E F ι →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E G ι}
-          λ (g : F →L⟨ 𝕜 ⟩ G). record {
-            to_linear_map = ⟦ comp_continuous_alternating_mapₗ 𝕜 E F G {ι = ι} ⟧ g;
-            cont' = comp_continuous_alternating_map_clm-cont g;
-          }
-    unfolding ContinuousAlternatingMap.to_continuous_multilinear_map_clm comp
-        comp_continuous_alternating_map comp_continuous_alternating_mapₗ
-        comp_continuous_multilinear_map_l precomp DFunLike.coe LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ
-    comp_continuous_alternating_map_clm-continuous =
-        (IsEmbedding.Continuous-iff (
-            IsEmbedding-postcomp {ρ = RingHom.id 𝕜}
-              (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜)
-              ContinuousAlternatingMap.IsEmbedding-to_continuous_multilinear_map)).1
-          (map-Continuous (
-            precomp {ρ = RingHom.id 𝕜} (ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) G)
-              (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜)
-            ∘L comp_continuous_multilinear_map_l 𝕜 (λ (_ : ι). E) F G))
+pub mod QuotientModule {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+    ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄ where
+  pub Quotient-topological_space-IsOpen-univ : (S : Submodule R M)
+      → IsOpen
+          (Quotient.mk' ⦃s = Submodule.quotient_rel S⦄ ⁻¹' ⇑ λ a. ⇓ (Set.univ {α = M ⧸ S}) (⇑ a))
+  unfolding IsOpenᵖ Set Set.univ ◌∈ᵖ◌
+  Quotient-topological_space-IsOpen-univ S = tM.is_open_univ'
 
-    -- `ContinuousLinearMap.comp_continuous_alternating_map` as a bundled continuous bilinear map.
-    --
-    -- Given a continuous linear map `g : F →L⟨ 𝕜 ⟩ G` and a continuous alternating map
-    -- `f : ContinuousAlternatingMap 𝕜 E F ι`, it returns the continuous alternating map `g ∘ f`.
-    -- This function is continuous in `f` (for each `g`) and in `g` (as a function taking values in
-    -- continuous linear maps). Note that for a general topological vector space, the map is not
-    -- guaranteed to be continuous in `(g, f)`.
-    unfoldable pub comp_continuous_alternating_map_clm :
-        (F →L⟨ 𝕜 ⟩ G)
-        →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E F ι
-        →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E G ι
-    comp_continuous_alternating_map_clm = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = m;
-          map_add'' = λ x y. in_eq (
-              Injective.unfold coe-Injective _ _ (
-                Root.map-add (comp_continuous_alternating_mapₗ 𝕜 E F G) x y
-                ∙ sym (to_linear_map-add (m x) (m y))));
-        };
-        map_smul'' = in_all₂ λ c x. in_eq (
-            Injective.unfold coe-Injective _ _ (
-              LinearMap.map-smulₛₗ (comp_continuous_alternating_mapₗ 𝕜 E F G) c x
-              ∙ sym (to_linear_map-smul (⟦ RingHom.id 𝕜 ⟧ c) (m x))));
-      };
-      cont' = comp_continuous_alternating_map_clm-continuous;
-    }
-      where
-        m :
-            (F →L⟨ 𝕜 ⟩ G)
-            → ContinuousAlternatingMap 𝕜 E F ι →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E G ι
-        m g = record {
-          to_linear_map = ⟦ comp_continuous_alternating_mapₗ 𝕜 E F G {ι = ι} ⟧ g;
-          cont' = comp_continuous_alternating_map_clm-cont g;
-        }
+  instance abbrev pub Quotient-topological_space : (S : Submodule R M) → TopologicalSpace (M ⧸ S)
+  Quotient-topological_space S =
+      let instance iS = Submodule.quotient_rel S in
+      record {
+        IsOpen = λ s. IsOpenᵖ (Quotient.mk' {α = M} ⁻¹' ⇑ λ a. ⇓ s (⇑ a));
+        is_open_univ' = Quotient-topological_space-IsOpen-univ S;
+        is_open_inter' =
+            unfold HasQuotient-Quotient IsOpenᵖ Set Set.inter ◌∈ᵖ◌ in
+            let instance iS' =
+              Submodule.quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ ⦃rR = rR⦄ ⦃gM = gM⦄ ⦃modRM = modRM⦄ S in
+            λ x x'.
+              TopologicalSpace.IsOpen-inter ⦃cX = cM⦄ ⦃i = tM⦄ (Quotient.mk' ⁻¹' x)
+                (Quotient.mk' ⁻¹' x');
+        is_open_s_union' =
+            unfold HasQuotient-Quotient Set in
+            let instance iS' =
+              Submodule.quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ ⦃rR = rR⦄ ⦃gM = gM⦄ ⦃modRM = modRM⦄ S in
+            TopologicalSpace.coinduced-IsOpen-s_union Quotient.mk' tM;
+      }
 
-    pub comp_continuous_alternating_map_clm_apply_apply :
-        (g : F →L⟨ 𝕜 ⟩ G) (f : ContinuousAlternatingMap 𝕜 E F ι)
-        → ⟦ ⟦ comp_continuous_alternating_map_clm ⟧ g ⟧ f ≡ comp_continuous_alternating_map g f
-    unfolding comp_continuous_alternating_map_clm comp_continuous_alternating_mapₗ DFunLike.coe
-        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-    comp_continuous_alternating_map_clm_apply_apply g f = refl
+pub from QuotientModule use Quotient-topological_space as QuotientModule-Quotient-topological_space
 
-pub mod ContinuousLinearEquiv where
-  mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅} {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {ι : Type ℓ₅}
-        ⦃cι : Coded ι⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜G : Module 𝕜 G⦄
-        ⦃tG : TopologicalSpace G⦄ ⦃tagG : IsTopologicalAddGroup G⦄
-        ⦃ccsm𝕜G : ContinuousConstSMul 𝕜 G⦄ (g : F ≃L⟨ 𝕜 ⟩ G) where
-      -- `ContinuousLinearMap.comp_continuous_alternating_map` as a bundled continuous linear equiv.
-      --
-      -- Given a continuous linear equivalence `g : F ≃L⟨ 𝕜 ⟩ G`,
-      -- this function returns the equivalence between continuous alternating maps with codomain `F`
-      -- and continuous alternating maps with codomain `G`
-      -- that acts by composing these maps with `g`.
-      unfoldable pub continuous_alternating_map_congr_right :
-          ContinuousAlternatingMap 𝕜 E F ι ≃L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E G ι
-      unfolding continuous_alternating_map_congr_right_equiv
-          ContinuousLinearMap.comp_continuous_alternating_map_clm
-          ContinuousLinearMap.comp_continuous_alternating_mapₗ DFunLike.coe LinearMap.mk₂
-          LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-      continuous_alternating_map_congr_right =
-          let L =
-            ⟦ ContinuousLinearMap.comp_continuous_alternating_map_clm 𝕜 E F G ι ⟧
-              (to_continuous_linear_map g) in
-          let e = continuous_alternating_map_congr_right_equiv g in
-          record {
-            to_linear_equiv = record {
-              to_linear_map = record {
-                to_add_hom = record {
-                  to_fun = e.0;
-                  map_add'' = L.to_linear_map.to_add_hom.map_add'';
-                };
-                map_smul'' = L.to_linear_map.map_smul'';
-              };
-              inv_fun = Equiv.inv_fun e;
-              left_inv' = equiv_left e;
-              right_inv' = equiv_right e;
-            };
-            continuous_to_fun' = L.cont';
-            continuous_inv_fun' =
-                (⟦ ContinuousLinearMap.comp_continuous_alternating_map_clm 𝕜 E G F ι ⟧
-                  (to_continuous_linear_map (symm g))).cont';
-          }
+pub mod Submodule where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄ (S : Submodule R M) where
+    pub IsOpenMap-mk_q : ⦃caM : ContinuousAdd M⦄ → IsOpenMap ⟦ mk_q S ⟧
+    unfolding DFunLike.coe Quotient.mk mk_q
+    IsOpenMap-mk_q =
+        QuotientAddGroup.IsOpenMap-coe ⦃cG = cM⦄ ⦃tG = tM⦄
+          ⦃scaG = separately_continuous_add_of_continuous_add ⦃cM = cM⦄ ⦃tM = tM⦄ ⦃addM = _⦄⦄
 
-      pub continuous_alternating_map_congr_right_apply : (a : ContinuousAlternatingMap 𝕜 E F ι)
-          → ⟦ continuous_alternating_map_congr_right ⟧ a
-            ≡ ContinuousLinearMap.comp_continuous_alternating_map (to_continuous_linear_map g) a
-      unfolding continuous_alternating_map_congr_right continuous_alternating_map_congr_right_equiv
-          DFunLike.coe
-      continuous_alternating_map_congr_right_apply a = refl
+    pub IsOpenQuotientMap-mk_q : ⦃caM : ContinuousAdd M⦄ → IsOpenQuotientMap ⟦ mk_q S ⟧
+    unfolding DFunLike.coe Quotient.mk mk_q
+    IsOpenQuotientMap-mk_q =
+        QuotientAddGroup.IsOpenQuotientMap-mk ⦃cG = cM⦄ ⦃tG = tM⦄
+          ⦃scaG = separately_continuous_add_of_continuous_add ⦃cM = cM⦄ ⦃tM = tM⦄ ⦃addM = _⦄⦄
 
-    pub continuous_alternating_map_congr_right_symm {ℓ₃ ℓ₄ ℓ₅} :
-        {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-        ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-        ⦃tagF : IsTopologicalAddGroup F⦄ ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ ⦃gG : AddCommGroup G⦄
-        ⦃mod𝕜G : Module 𝕜 G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tagG : IsTopologicalAddGroup G⦄
-        ⦃ccsm𝕜G : ContinuousConstSMul 𝕜 G⦄ (g : F ≃L⟨ 𝕜 ⟩ G)
-        → symm (continuous_alternating_map_congr_right {ι = ι} g)
-          ≡ continuous_alternating_map_congr_right (symm g)
-    unfolding continuous_alternating_map_congr_right continuous_alternating_map_congr_right_equiv
-        symm DFunLike.coe
-    continuous_alternating_map_congr_right_symm g = refl
+    pub IsQuotientMap-mk_q : IsQuotientMap ⟦ mk_q S ⟧
+    unfolding AddAction.orbit_rel DFunLike.coe mathlib.Core.Core.Quotient.mk Set
+        Submodule.Quotient.mk mk_q
+    IsQuotientMap-mk_q = IsQuotientMap.quot-mk ⦃cX = cM⦄ ⦃tX = tM⦄
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {E' : Type ℓ₃}
-      ⦃cE' : Coded E'⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ where
-    mod _ {ℓ₅} {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE' : AddCommGroup E'⦄
-        ⦃mod𝕜E' : Module 𝕜 E'⦄ ⦃tE' : TopologicalSpace E'⦄ ⦃gF : AddCommGroup F⦄
-        ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ (f : E ≃L⟨ 𝕜 ⟩ E') where
-      -- Given a continuous linear isomorphism between the domains,
-      -- generate a continuous linear isomorphism between the spaces of continuous alternating maps.
-      --
-      -- This is `ContinuousAlternatingMap.comp_continuous_linear_map` as an equivalence,
-      -- and is the continuous version of `AlternatingMap.dom_l_congr`.
-      unfoldable pub continuous_alternating_map_congr_left :
-          ContinuousAlternatingMap 𝕜 E F ι ≃L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E' F ι
-      unfolding ContinuousAlternatingMap.comp_continuous_linear_map_clm
-          ContinuousAlternatingMap.comp_continuous_linear_mapₗ
-          continuous_alternating_map_congr_left_equiv
-      continuous_alternating_map_congr_left =
-          let e = continuous_alternating_map_congr_left_equiv {N = F} {ι = ι} f in
-          let g =
-            ContinuousAlternatingMap.comp_continuous_linear_map_clm {ι = ι} {F = F}
-              (to_continuous_linear_map (symm f)) in
-          record {
-            to_linear_equiv = record {
-              to_linear_map = g.to_linear_map;
-              inv_fun = Equiv.inv_fun e;
-              left_inv' = equiv_left e;
-              right_inv' = equiv_right e;
-            };
-            continuous_to_fun' = ContinuousLinearMap.cont g;
-            continuous_inv_fun' = ContinuousLinearMap.cont (
-                ContinuousAlternatingMap.comp_continuous_linear_map_clm {ι = ι} {F = F}
-                  (to_continuous_linear_map f));
-          }
+    pub Continuous-mk_q : Continuous ⟦ mk_q S ⟧
+    unfolding DFunLike.coe mathlib.Core.Core.Quotient.mk Set Submodule.Quotient.mk mk_q
+    Continuous-mk_q = Continuous.quot-mk ⦃cX = cM⦄ ⦃tX = _⦄
 
-      pub continuous_alternating_map_congr_left_apply : (g : ContinuousAlternatingMap 𝕜 E F ι)
-          → ⟦ continuous_alternating_map_congr_left ⟧ g
-            ≡ ContinuousAlternatingMap.comp_continuous_linear_map g
-                (to_continuous_linear_map (symm f))
-      unfolding continuous_alternating_map_congr_left DFunLike.coe
-      continuous_alternating_map_congr_left_apply g = refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tM : TopologicalSpace M⦄ where
+    instance pub is_topological_add_group_quotient :
+        (S : Submodule R M) ⦃tagM : IsTopologicalAddGroup M⦄ → IsTopologicalAddGroup (M ⧸ S)
+    unfolding AddCon.Quotient HasQuotient-Quotient
+    is_topological_add_group_quotient S =
+        QuotientAddGroup.is_topological_add_group ⦃cG = cM⦄ ⦃tG = _⦄
+          (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ S)
+          ⦃norN = AddSubgroup.normal_of_is_add_commutative ⦃cG = cM⦄
+            ⦃acG = AddCommMagma.to_is_commutative ⦃cG = cM⦄⦄ _⦄
 
-    mod _ {ℓ₅ ℓ₆} {G : Type ℓ₅} ⦃cG : Coded G⦄ {ι : Type ℓ₆} ⦃cι : Coded ι⦄ ⦃f𝕜 : NormedField 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE' : AddCommGroup E'⦄
-        ⦃mod𝕜E' : Module 𝕜 E'⦄ ⦃tE' : TopologicalSpace E'⦄ ⦃gF : AddCommGroup F⦄
-        ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃ccsm𝕜F : ContinuousConstSMul 𝕜 F⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜G : Module 𝕜 G⦄
-        ⦃tG : TopologicalSpace G⦄ ⦃tagG : IsTopologicalAddGroup G⦄
-        ⦃ccsm𝕜G : ContinuousConstSMul 𝕜 G⦄ (e : E ≃L⟨ 𝕜 ⟩ E') (e' : F ≃L⟨ 𝕜 ⟩ G) where
-      -- Continuous linear equivalences between the domains and the codomains
-      -- generate a continuous linear equivalence between the spaces of continuous alternating maps.
-      unfoldable pub continuous_alternating_map_congr :
-          ContinuousAlternatingMap 𝕜 E F ι ≃L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 E' G ι
-      continuous_alternating_map_congr =
-          trans (continuous_alternating_map_congr_left e)
-            (continuous_alternating_map_congr_right e')
+    instance pub continuous_smul_quotient :
+        (S : Submodule R M) ⦃tR : TopologicalSpace R⦄ ⦃tagM : IsTopologicalAddGroup M⦄
+        ⦃csmRM : ContinuousSMul R M⦄
+        → ContinuousSMul R (M ⧸ S)
+    unfolding DFunLike.coe Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk
+        Set Submodule.Quotient.mk mk_q
+    continuous_smul_quotient S ⦃csmRM⦄ =
+        let q = HasQuotient.Quotient-coded {i = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄} in
+        let p = Prod.coded R ⦃cα = cR⦄ M ⦃cβ = cM⦄ in
+        ContinuousSMul.mk ⦃cM = cR⦄ ⦃cX = q⦄ ⦃smulMX = _⦄ ⦃tX = _⦄ (
+          (IsOpenQuotientMap.Continuous-comp_iff ⦃cX = p⦄ ⦃cY = Prod.coded R ⦃cα = cR⦄ _ ⦃cβ = q⦄⦄
+              ⦃cZ = q⦄ ⦃tX = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄
+              (IsOpenQuotientMap.prod_map ⦃cX = cR⦄ ⦃cY = cR⦄ ⦃cW = q⦄ ⦃cZ = cM⦄ ⦃tW = _⦄
+                (IsOpenQuotientMap.id ⦃cX = cR⦄) (IsOpenQuotientMap-mk_q ⦃cR = cR⦄ ⦃cM = cM⦄ S))).0
+            (Continuous.comp ⦃tX = _⦄ ⦃tZ = _⦄ (Continuous.quot-mk ⦃cX = cM⦄)
+              (continuous-smul ⦃cM = cR⦄ ⦃cX = cM⦄ ⦃smulMX = _⦄ ⦃i = csmRM⦄)))
 
-      pub continuous_alternating_map_congr_apply : (x : ContinuousAlternatingMap 𝕜 E F ι)
-          → ⟦ continuous_alternating_map_congr ⟧ x
-            ≡ ContinuousLinearMap.comp_continuous_alternating_map (to_continuous_linear_map e') (
-                ContinuousAlternatingMap.comp_continuous_linear_map x
-                  (to_continuous_linear_map (symm e)))
-      unfolding continuous_alternating_map_congr continuous_alternating_map_congr_left
-          continuous_alternating_map_congr_right continuous_alternating_map_congr_right_equiv trans
-          DFunLike.coe LinearEquiv.trans
-      continuous_alternating_map_congr_apply x = refl
+    instance pub t3_quotient_of_is_closed :
+        (S : Submodule R M) ⦃tagM : IsTopologicalAddGroup M⦄ ⦃cloS : IsClosed ⟦ S ⟧⦄
+        → T3Space (M ⧸ S)
+    unfolding HasQuotient-Quotient SetLike.coe
+    t3_quotient_of_is_closed S =
+        QuotientAddGroup.t3_space ⦃cG = cM⦄ ⦃tG = _⦄ (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ S)
+          ⦃norN = AddSubgroup.normal_of_is_add_commutative ⦃cG = cM⦄
+            ⦃acG = AddCommMagma.to_is_commutative ⦃cG = cM⦄⦄ _⦄
 
-      pub coe-continuous_alternating_map_congr :
-          to_continuous_linear_map continuous_alternating_map_congr
-          ≡ ⟦ ContinuousLinearMap.comp_continuous_alternating_map_clm 𝕜 E' F G ι ⟧
-              (to_continuous_linear_map e')
-            ∘L ContinuousAlternatingMap.comp_continuous_linear_map_clm (to_continuous_linear_map
-                (symm e))
-      unfolding ContinuousAlternatingMap.comp_continuous_linear_map_clm
-          ContinuousAlternatingMap.comp_continuous_linear_mapₗ continuous_alternating_map_congr
-          continuous_alternating_map_congr_left continuous_alternating_map_congr_right
-          continuous_alternating_map_congr_right_equiv to_continuous_linear_map trans
-          ContinuousLinearMap.comp_continuous_alternating_map_clm ContinuousLinearMap.comp
-          ContinuousLinearMap.comp_continuous_alternating_mapₗ DFunLike.coe LinearEquiv.trans
-          LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-      coe-continuous_alternating_map_congr = refl
+pub from Submodule use
+    is_topological_add_group_quotient as Submodule-is_topological_add_group_quotient,
+    continuous_smul_quotient as Submodule-continuous_smul_quotient,
+    t3_quotient_of_is_closed as Submodule-t3_quotient_of_is_closed
 
 -- ── rulesets
-pub ruleset fun_prop = (ContinuousAlternatingMap.Continuous-to_continuous_multilinear_map,
-    ContinuousAlternatingMap.Continuous-restrict_scalars)
+pub ruleset fun_prop = (Submodule.Continuous-mk_q)
 
-pub ruleset continuity = (ContinuousAlternatingMap.Continuous-to_continuous_multilinear_map,
-    ContinuousAlternatingMap.Continuous-restrict_scalars)
+pub ruleset continuity_of_module_basic = (Submodule.Continuous-mk_q)
 
-pub ruleset simps = (ContinuousLinearEquiv.continuous_alternating_map_congr_apply,
-    ContinuousLinearEquiv.continuous_alternating_map_congr_right_symm,
-    ContinuousAlternatingMap.to_continuous_multilinear_map_clm_apply,
-    ContinuousAlternatingMap.restrict_scalars_clm_apply,
-    ContinuousAlternatingMap.comp_continuous_linear_map_clm_apply,
-    ContinuousLinearMap.comp_continuous_alternating_map_clm_apply_apply,
-    ContinuousLinearEquiv.continuous_alternating_map_congr_left_apply,
-    ContinuousLinearEquiv.continuous_alternating_map_congr_right_apply,
-    ContinuousAlternatingMap.lift_clm_apply, ContinuousAlternatingMap.apply_apply)
+pub ruleset simps = (Submodule.topological_closure-coe, linear_map_of_mem_closure_range_coe_apply,
+    linear_map_of_tendsto_apply)
+
+pub ruleset gcongr = (Submodule.topological_closure_mono)
+
+pub ruleset grw_rules = (Submodule.topological_closure_mono)

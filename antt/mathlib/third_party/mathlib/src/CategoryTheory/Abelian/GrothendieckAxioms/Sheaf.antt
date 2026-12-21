@@ -1,171 +1,175 @@
--- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Joël Riou
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # AB axioms in sheaf categories
---
--- If `J` is a Grothendieck topology on a small category `C : Type κ`,
--- and `A : Type ℓ₁` (with `Category {_, κ} A`) is a Grothendieck abelian category,
--- then `Sheaf J A` is a Grothendieck abelian category.
+-- # The category of sheaves of modules is Grothendieck abelian
 
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_finite_limits, Abelian-to_preadditive
-from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic use
-    Ab5OfSize, Ab5OfSize-of_shape, HasExactColimitsOfShape, HasExactLimitsOfShape
+from mathlib.Algebra.Category.Grp.Basic use
+    AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
+    AddCommGrpCat-category, AddCommGrpCat-coded, AddCommGrpCat-concrete_category,
+    AddCommGrpCat-forget_reflects_isos, AddCommGrpCat-str
+from mathlib.Algebra.Category.Grp.Colimits use AddCommGrpCat-has_colimits_of_shape
+from mathlib.Algebra.Category.Grp.FilteredColimits use
+    AddCommGrpCat-FilteredColimits-forget_preserves_filtered_colimits
+from mathlib.Algebra.Category.Grp.Limits use
+    AddCommGrpCat-forget_creates_limit, AddCommGrpCat-forget_preserves_limits,
+    AddCommGrpCat-forget_preserves_limits_of_shape, AddCommGrpCat-has_limit,
+    AddCommGrpCat-has_limits, AddCommGrpCat-has_limits_of_shape
+from mathlib.Algebra.Category.ModuleCat.Presheaf use
+    PresheafOfModules-category, PresheafOfModules-coded
+from mathlib.Algebra.Category.ModuleCat.Presheaf.Abelian use PresheafOfModules-abelian
+from mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits use
+    PresheafOfModules-has_colimits_of_shape
+from mathlib.Algebra.Category.ModuleCat.Presheaf.Generator use PresheafOfModules-has_separator
+from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification use
+    PresheafOfModules-faithful_sheaf, PresheafOfModules-full_sheaf,
+    PresheafOfModules-preserves_finite_limits_sheaf
+from mathlib.Algebra.Category.ModuleCat.Sheaf use
+    SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
+from mathlib.Algebra.Category.ModuleCat.Sheaf.Abelian use SheafOfModules-abelian
+from mathlib.Algebra.Category.ModuleCat.Sheaf.Colimits use SheafOfModules-has_colimits_of_shape
+from mathlib.Algebra.Category.ModuleCat.Sheaf.Limits use SheafOfModules-Finite-has_finite_limits
+from mathlib.Algebra.Category.Ring.Basic use
+    RingCat, RingCat-category, RingCat-coded, RingCat-concrete_category
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic use Ab5OfSize-of_shape
 use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab5OfSize
 use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Adjunction
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactColimitsOfShape
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactLimitsOfShape
-from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.FunctorCategory use
-    Functor-has_exact_colimits_of_shape, Functor-has_exact_limits_of_shape
+from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.PresheafOfModules use
+    PresheafOfModules-is_grothendieck_abelian
 from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic use
-    IsGrothendieckAbelian, IsGrothendieckAbelian-ab5_of_size, IsGrothendieckAbelian-has_colimits,
-    IsGrothendieckAbelian-has_filtered_colimits_of_size, IsGrothendieckAbelian-has_separator,
-    IsGrothendieckAbelian-locally_small
+    IsGrothendieckAbelian, IsGrothendieckAbelian-ab5_of_size,
+    IsGrothendieckAbelian-has_filtered_colimits_of_size
 use mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic.IsGrothendieckAbelian
-from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrowᶜ
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.EssentiallySmall use
-    EssentiallySmall, Functor-locally_small, SmallModel-coded, equiv_small_model,
-    locally_small_full_subcategory, small_category_small_model
-from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use reflects_isomorphisms_of_full_and_faithful
-from mathlib.CategoryTheory.Generator.Sheaf use Sheaf-has_separator
-from mathlib.CategoryTheory.Limits.Filtered use
-    HasFilteredColimitsOfSize, has_colimits_of_shape_of_has_filtered_colimits
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+from mathlib.CategoryTheory.Filtered.Basic use
+    is_cofiltered_of_directed_ge_nonempty, is_filtered_op_of_is_cofiltered
+use mathlib.CategoryTheory.Generator.Basic.HasSeparator
+from mathlib.CategoryTheory.Limits.Creates use preserves_limit_of_creates_limit_and_has_limit
 use mathlib.CategoryTheory.Limits.Filtered.HasFilteredColimitsOfSize
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    functor_category_has_colimits_of_shape, functor_category_has_limits_of_shape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, reflects_finite_colimits_of_reflects_isomorphisms,
-    reflects_finite_limits_of_reflects_isomorphisms
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use HasFiniteColimits, HasFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproducts, HasCoproducts-encodes
-from mathlib.CategoryTheory.Sites.Abelian use sheaf_is_abelian
-from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology use
-    Functor-locally_cover_dense_of_is_cover_dense
-from mathlib.CategoryTheory.Sites.Equivalence use
-    Equivalence-is_cover_dense, has_sheafify_essentially_small_site
-from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Limits use
-    Sheaf-has_colimits_of_shape, Sheaf-has_finite_colimits, Sheaf-has_finite_limits,
-    Sheaf-has_limits_of_shape, Sheaf-preserves_finite_limits_functor_opposite
-from mathlib.CategoryTheory.Sites.LocallyFullyFaithful use
-    Functor-IsLocallyFaithful-of_faithful, Functor-IsLocallyFull-of_full
-from mathlib.CategoryTheory.Sites.Sheaf use Sheafᶜ, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sheafification use
-    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
-    preserves_finite_limits_presheaf_to_sheaf', sheafification_adjunction
-from mathlib.Prelude.Base use Coded, El-encodes, dec, enc, in_all, Π_encodes
-from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded, ◌ᵒᵖ
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
+from mathlib.CategoryTheory.Limits.Preserves.Filtered use
+    PreservesFilteredColimitsOfSize-preserves_filtered_colimits
+from mathlib.CategoryTheory.Limits.Shapes.Countable use
+    has_countable_limits_of_has_limits, has_finite_limits_of_has_countable_limits
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    WalkingMulticospan-coded, WalkingMulticospan-small_category
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
+from mathlib.CategoryTheory.Sites.Grothendieck use
+    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-inhabited,
+    GrothendieckTopology-Cover-preorder, GrothendieckTopology-Cover-semilattice_inf
+from mathlib.CategoryTheory.Sites.LeftExact use has_sheafify_of_preserves_limits_forget
+from mathlib.CategoryTheory.Sites.LocallyBijective use
+    GrothendieckTopology-w_equals_locally_bijective
+from mathlib.CategoryTheory.Sites.LocallyInjective use Presheaf-is_locally_injective
+from mathlib.CategoryTheory.Sites.LocallySurjective use Presheaf-is_locally_surjective_of_iso
+from mathlib.CategoryTheory.Sites.PreservesSheafification use
+    GrothendieckTopology-preserves_sheafification_forget
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf
+from mathlib.CategoryTheory.Sites.Sheafification use HasSheafify, has_weak_sheafify_of_has_sheafify
+from mathlib.CategoryTheory.Sites.Whiskering use has_sheaf_compose_of_preserves_multicospan
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddMonoidHom-coded, AddMonoidHom-fun_like, AddZeroClass-to_add_zero, SubNegMonoid-to_add_monoid,
+    ◌→+◌
+from mathlib.Prelude.Base use
+    Coded, El-coded, El-encodes, SameCode-refl, U-coded, Π_coded, Π_encodes, Σ_coded, ≡_encodes, ↥₁◌
+from mathlib.Prelude.Basic use
+    Opposite-coded, Opposite-small, Set-has_membership, nonempty_of_inhabited
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Comma-coded, Discrete, Discrete-coded, Functor-category,
-    Functor-coded, HasColimitsOfShape, HasColimitsOfShape-encodes, HasLimitsOfShape,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    ObjectProperty-faithful_ι, ObjectProperty-full_ι, PreservesColimitsOfShape, SmallCategory,
-    discrete_category, has_colimits_of_shape_of_has_colimits, ⌜◌⌝ₛ
-mod Functor where
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology.Functor use
-      sheaf_induced_topology_equiv_of_is_cover_dense
-  pub from mathlib.CategoryTheory.Sites.InducedTopology.Functor use induced_topology
-pub mod Sheaf where
-  pub from mathlib.CategoryTheory.Generator.Sheaf.Sheaf use has_separator
-  pub from mathlib.CategoryTheory.Sites.Limits.Sheaf use has_colimits_of_shape
+    Category-opposite, Functor-category, IsIso-id, SmallCategory, types, 𝟙ᶜ, ⌜◌⌝, ◌⟹◌
+mod AddCommGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+      carrier_coded, hom_coded, hom_fun_like
+  pub from mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat use
+      forget_preserves_limits_of_shape, has_limit
 
-pub mod Sheaf where
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ where
-    instance pub has_exact_colimits_of_shape_of_finite_limits {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {K : Type ℓ₃} ⦃cK : Coded K⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₅} A⦄
-        ⦃𝒦 : Category {ℓ₃, ℓ₆} K⦄ (J : GrothendieckTopology 𝒞) ⦃flA : HasFiniteLimits 𝒜⦄
-        ⦃cosKA : HasColimitsOfShape 𝒦 𝒜⦄ ⦃ecosKA : HasExactColimitsOfShape 𝒦 𝒜⦄
-        ⦃wsJA : HasWeakSheafify J 𝒜⦄ ⦃pcosKJ : PreservesColimitsOfShape 𝒦 (sheaf_to_presheaf J 𝒜)⦄
-        → HasExactColimitsOfShape 𝒦 (Sheafᶜ J 𝒜)
-    has_exact_colimits_of_shape_of_finite_limits J =
-        HasExactColimitsOfShape.domain_of_Functor _ (sheaf_to_presheaf J _)
+mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+      WEqualsLocallyBijective, w_equals_locally_bijective
+  pub from mathlib.CategoryTheory.Sites.PreservesSheafification.GrothendieckTopology use
+      preserves_sheafification_forget
 
-    instance pub has_exact_limits_of_shape {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {K : Type ℓ₃} ⦃cK : Coded K⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₅} A⦄
-        ⦃𝒦 : Category {ℓ₃, ℓ₆} K⦄ (J : GrothendieckTopology 𝒞) ⦃fcA : HasFiniteColimits 𝒜⦄
-        ⦃losKA : HasLimitsOfShape 𝒦 𝒜⦄ ⦃elosKA : HasExactLimitsOfShape 𝒦 𝒜⦄
-        ⦃wsJA : HasWeakSheafify J 𝒜⦄ ⦃pfcJA : PreservesFiniteColimits (sheaf_to_presheaf J 𝒜)⦄
-        → HasExactLimitsOfShape 𝒦 (Sheafᶜ J 𝒜)
-    has_exact_limits_of_shape J = HasExactLimitsOfShape.domain_of_Functor _ (sheaf_to_presheaf J _)
+  pub mod Cover where
+    pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use index
 
-    instance pub has_filtered_colimits_of_size {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (J : GrothendieckTopology 𝒞)
-        ⦃fcosA : HasFilteredColimitsOfSize {ℓ₂, ℓ₄, ℓ₅, ℓ₆} 𝒜⦄ ⦃sheJA : HasSheafify J 𝒜⦄
-        → HasFilteredColimitsOfSize {ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄, ℓ₁ ⊔ ℓ₄, ℓ₅, ℓ₆} (Sheafᶜ J 𝒜)
-    has_filtered_colimits_of_size J = HasFilteredColimitsOfSize.mk λ K i j.
-        has_colimits_of_shape ⦃cK = K.coded⦄ ⦃𝒦 = i⦄
-          ⦃cosKD = has_colimits_of_shape_of_has_filtered_colimits K.carrier ⦃cI = K.coded⦄ ⦃ℐ = i⦄
-            ⦃filI = j⦄⦄
+mod PresheafOfModules where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
+      faithful_sheaf, full_sheaf, preserves_finite_limits_sheaf, sheafification_adjunction
+  pub from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.PresheafOfModules.PresheafOfModules use
+      is_grothendieck_abelian
 
-    instance pub has_exact_colimits_of_shape {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {K : Type ℓ₃} ⦃cK : Coded K⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₅} A⦄
-        ⦃𝒦 : Category {ℓ₃, ℓ₆} K⦄ (J : GrothendieckTopology 𝒞) ⦃flA : HasFiniteLimits 𝒜⦄
-        ⦃cosKA : HasColimitsOfShape 𝒦 𝒜⦄ ⦃ecosKA : HasExactColimitsOfShape 𝒦 𝒜⦄
-        ⦃sheJA : HasSheafify J 𝒜⦄
-        → HasExactColimitsOfShape 𝒦 (Sheafᶜ J 𝒜)
-    has_exact_colimits_of_shape {K} ⦃𝒜⦄ J =
-        Adjunction.has_exact_colimits_of_shape (sheafification_adjunction J 𝒜) K
+pub mod SheafOfModules where
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Abelian.SheafOfModules use abelian
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Colimits.SheafOfModules use
+      has_colimits_of_shape
 
-    instance pub ab5of_size {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (J : GrothendieckTopology 𝒞)
-        ⦃flA : HasFiniteLimits 𝒜⦄ ⦃fcosA : HasFilteredColimitsOfSize {ℓ₂, ℓ₄, ℓ₅, ℓ₆} 𝒜⦄
-        ⦃aosA : Ab5OfSize 𝒜 ⦃fcosC = fcosA⦄⦄ ⦃sheJA : HasSheafify J 𝒜⦄
-        → Ab5OfSize {ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄, ℓ₁ ⊔ ℓ₄, ℓ₅, ℓ₆} (Sheafᶜ J 𝒜)
-    ab5of_size J = Ab5OfSize.mk λ K.
-        let instance cK = K.coded in
-        λ x x'.
-          let instance ix' = x' in
-          has_exact_colimits_of_shape ⦃𝒦 = x⦄ J
-            ⦃cosKA = has_colimits_of_shape_of_has_filtered_colimits K.carrier ⦃ℐ = x⦄ ⦃filI = x'⦄⦄
+pub mod SheafOfModules where
+  is_grothendieck_abelian-w_equals_locally_bijective {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ (J : GrothendieckTopology 𝒞)
+      → GrothendieckTopology.WEqualsLocallyBijective J
+          ⌜ AddCommGrpCat {ℓ} ⌝
+          (λ x₁ x₂. ↥₁ x₁ →+ ↥₁ x₂)
+          ⦃cFA = AddCommGrpCat.hom_coded⦄
+          (AddCommGrpCat-carrier {ℓ})
+          ⦃cCA = AddCommGrpCat.carrier_coded⦄
+          ⦃flFA = AddCommGrpCat.hom_fun_like⦄
+  is_grothendieck_abelian-w_equals_locally_bijective J =
+      GrothendieckTopology.w_equals_locally_bijective J ⦃flFD = AddCommGrpCat.hom_fun_like⦄
+        ⦃wsJD = has_weak_sheafify_of_has_sheafify J AddCommGrpCat
+          ⦃sheJA = has_sheafify_of_preserves_limits_forget J AddCommGrpCat
+            ⦃flFD = AddCommGrpCat.hom_fun_like⦄ ⦃h = λ P X S. Multiequalizer.HasMultiequalizer.of⦄⦄⦄
+        ⦃psJD = GrothendieckTopology.preserves_sheafification_forget J
+          ⦃flFD = AddCommGrpCat.hom_fun_like⦄⦄
 
-  instance pub is_grothendieck_abelian {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ (J : GrothendieckTopology 𝒞) (A : Type κ)
-      ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, μ} A⦄ ⦃abA : Abelian 𝒜⦄
-      ⦃gaA : IsGrothendieckAbelian {κ, μ, ℓ} 𝒜⦄ ⦃sheJA : HasSheafify J 𝒜⦄
-      → IsGrothendieckAbelian {κ ⊔ ℓ ⊔ μ, ℓ ⊔ μ, ℓ} (Sheafᶜ J 𝒜)
-  is_grothendieck_abelian J A ⦃𝒜⦄ =
-      IsGrothendieckAbelian.mk (locally_small_full_subcategory _ _)
-        (has_filtered_colimits_of_size J) (ab5of_size J)
-        (has_separator J A ⦃copA = h⦄ ⦃sepA = IsGrothendieckAbelian-has_separator {κ, μ, ℓ}⦄
-          ⦃copA' = h⦄)
-    where
-      h : HasCoproducts {κ, μ, ℓ} 𝒜
-      h = dec (
-          in_all λ K.
-            let instance cK = K.coded in
-            enc {P = HasColimitsOfShape ⌜ Discrete K.carrier ⌝ₛ 𝒜}
-              has_colimits_of_shape_of_has_colimits)
+  pub is_grothendieck_abelian-has_sheafify {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ (J : GrothendieckTopology 𝒞)
+      → HasSheafify J ⌜ AddCommGrpCat {ℓ} ⌝
+  is_grothendieck_abelian-has_sheafify J =
+      has_sheafify_of_preserves_limits_forget J AddCommGrpCat {CD = ↥₁◌}
+        ⦃flFD = λ X Y. mathlib.Algebra.Group.Hom.Defs.AddMonoidHom.fun_like⦄
+        ⦃h = λ P X S. Multiequalizer.HasMultiequalizer.of⦄
 
-  pub IsGrothendieckAbelian-of_EssentiallySmall {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞⦄
-      (J : GrothendieckTopology 𝒞) (A : Type ℓ₄) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₄, ℓ₅} A⦄
-      ⦃abA : Abelian 𝒜⦄ ⦃gaA : IsGrothendieckAbelian {ℓ₄, ℓ₅, ℓ₃} 𝒜⦄
-      ⦃losCA : (X : C ᵒᵖ)
-        → HasLimitsOfShape
-            (StructuredArrowᶜ X (Functor.op (equiv_small_model {ℓ₁, ℓ₂, ℓ₃} 𝒞).inverse))
-            𝒜⦄
-      ⦃sheCJ : HasSheafify
-        (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₃} 𝒞).inverse J)
-        𝒜⦄
-      → let instance i = has_sheafify_essentially_small_site J A ⦃𝒜 = 𝒜⦄ ⦃esC = esC⦄ in
-        IsGrothendieckAbelian {ℓ₄ ⊔ ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₅, ℓ₃} (Sheafᶜ J 𝒜)
-  IsGrothendieckAbelian-of_EssentiallySmall ⦃𝒞⦄ ⦃esC⦄ J A ⦃𝒜⦄ =
-      let instance isheCJ = has_sheafify_essentially_small_site J A ⦃𝒜 = 𝒜⦄ ⦃esC = esC⦄ in
-      let instance iesC = Equivalence.full_inverse (equiv_small_model 𝒞 ⦃esC = esC⦄) in
-      let instance iesC' = Equivalence.is_equivalence_inverse (equiv_small_model 𝒞 ⦃esC = esC⦄) in
-      let instance iesC'' = Equivalence.faithful_inverse (equiv_small_model 𝒞 ⦃esC = esC⦄) in
-      IsGrothendieckAbelian.of_Equivalence (
-        Functor.sheaf_induced_topology_equiv_of_is_cover_dense
-          (equiv_small_model 𝒞 ⦃esC = esC⦄).inverse J 𝒜)
+  instance pub is_grothendieck_abelian {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ {J : GrothendieckTopology 𝒞}
+      (R : Sheaf J ⌜ RingCat {ℓ} ⌝)
+      → let instance s =
+          has_sheafify_of_preserves_limits_forget J AddCommGrpCat
+            ⦃h = λ P X S.
+              let F = MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P) in
+              record { out = HasLimit.enc F (AddCommGrpCat.has_limit F) }⦄
+            ⦃plosD = λ X S. AddCommGrpCat.forget_preserves_limits_of_shape {ℓ, ℓ, ℓ}⦄ in
+        IsGrothendieckAbelian {ℓ + 1, ℓ, ℓ}
+          (SheafOfModulesᶜ R)
+          ⦃abC = abelian R ⦃welbJ = GrothendieckTopology.w_equals_locally_bijective J⦄⦄
+  is_grothendieck_abelian {J} R =
+      let instance hs : HasSheafify J ⌜ AddCommGrpCat {ℓ} ⌝ =
+        has_sheafify_of_preserves_limits_forget J AddCommGrpCat {CD = ↥₁◌}
+          ⦃flFD = λ X Y. mathlib.Algebra.Group.Hom.Defs.AddMonoidHom.fun_like⦄
+          ⦃h = λ P X S. Multiequalizer.HasMultiequalizer.of⦄ in
+      let w = is_grothendieck_abelian-w_equals_locally_bijective J in
+      let p = PresheafOfModules.is_grothendieck_abelian R.obj in
+      let α : R.obj ⟹ R.obj =
+        𝟙ᶜ ⦃catC = mathlib.CategoryTheory.Category.Basic.Category-to_category_struct⦄ R.obj in
+      let adj = PresheafOfModules.sheafification_adjunction α ⦃welbJ = w⦄ in
+      let fu = PresheafOfModules.full_sheaf α ⦃welbJ = w⦄ in
+      let fa = PresheafOfModules.faithful_sheaf α ⦃welbJ = w⦄ in
+      let pf = PresheafOfModules.preserves_finite_limits_sheaf α ⦃welbJ = w⦄ in
+      let hf = HasFilteredColimitsOfSize.mk λ I i x.
+        has_colimits_of_shape R ⦃welbJ = w⦄ I.carrier ⦃cK = I.coded⦄ ⦃𝒦 = i⦄
+          ⦃cosKR = p.has_filtered_colimits_of_size.HasColimitsOfShape' I i x⦄ in
+      IsGrothendieckAbelian.mk ⦃abC = _⦄
+        (mathlib.CategoryTheory.EssentiallySmall.locally_small_self _) hf
+        (Ab5OfSize.mk ⦃fcosC = hf⦄ λ K i j.
+          let instance ck = K.coded in
+          let instance ii = i in
+          let instance jj = j in
+          Adjunction.has_exact_colimits_of_shape adj ⦃fullG = fu⦄ ⦃faiG = fa⦄ K.carrier
+            ⦃cosJD = hf.HasColimitsOfShape' K i j⦄ ⦃pflF = pf⦄)
+        (HasSeparator.of_Adjunction ⦃faiG = fa⦄ adj)
 
-pub from Sheaf use
-    has_exact_colimits_of_shape_of_finite_limits as Sheaf-has_exact_colimits_of_shape_of_finite_limits,
-    has_exact_limits_of_shape as Sheaf-has_exact_limits_of_shape,
-    has_filtered_colimits_of_size as Sheaf-has_filtered_colimits_of_size,
-    has_exact_colimits_of_shape as Sheaf-has_exact_colimits_of_shape,
-    ab5of_size as Sheaf-ab5of_size, is_grothendieck_abelian as Sheaf-is_grothendieck_abelian
+pub from SheafOfModules use is_grothendieck_abelian as SheafOfModules-is_grothendieck_abelian

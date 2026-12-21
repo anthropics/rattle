@@ -1,16 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `&Box<u8, Global>` has no method `borrow` in scope
+  --> globs.rs:15:11
+   |
+15 |     boxed.borrow()
+   |           ^^^^^^
 
-// A glob brings the dialect's trait in place of the library's.
-
-mod accepted {
-    use std::borrow::*;
-
-    fn inside(boxed: &Box<u8>) -> &u8 {
-        boxed.borrow()
-    }
-}
-
-fn without_the_glob(boxed: &Box<u8>) -> &u8 {
-    boxed.borrow()
-}
+found 1 error

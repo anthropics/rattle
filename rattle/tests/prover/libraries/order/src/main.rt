@@ -1,10 +1,6 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Its claim cites one added library, and its dependency's cites another.
+load("//bazel:antt.bzl", "antt_library")
 
-fn main() -> u8
-    ensures { result ≡ specs.twice 6 }
-{
-    carton::eggs()
-}
+antt_library(name = "pairs")

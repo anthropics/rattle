@@ -1,288 +1,255 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `grind` and `grind_qf` (s4 §4.13): one search over equality, arithmetic on ℕ, cases and instances of lemmas.
-//!
-//! A *call* (courses.rs) makes searches. A *search* reads values as terms (terms.rs) and types as statements (says.rs), takes the
-//! goal apart (goal.rs), and in each *case* goes through its *means*, its ways of making progress, in a fixed order (search.rs).
-//! What a case adds is undone when it is left (trail.rs). A proof is noted as a graph (proof.rs), and written as a term at the end
-//! (write.rs).
-//!
-//! *The text* is what the author wrote: the goal, the list and the hypotheses. A proof is *at hand* if it is among the facts of the
-//! case. A term is *in sight* once the case counts it among those that lemmas, splits and arithmetic may use. *The values* are
-//! numbers that satisfy all constraints known in the case. A *try* is work on a share of the steps whose failure does not end the
-//! search. A *count* is a limit, of steps, splits, instances and the like (told.rs).
+//! Other readings of a lemma: at the instances that the types in sight have, at a successor, and with keys inside its end.
 
-mod anew;
-mod asked;
-mod cases;
-mod check;
-mod chosen;
-mod closed;
-mod code;
-mod compute;
-mod courses;
-mod equal;
-mod factors;
-mod facts;
-mod forced;
-mod goal;
-mod instances;
-mod keys;
-mod learn;
-mod levels;
-mod lines;
-mod list;
-mod matching;
-mod near;
-mod numbers;
-mod plain;
-mod powers;
-mod premises;
-mod probe;
-mod products;
-mod proof;
-mod propositions;
-mod read;
-mod returns;
-mod says;
-mod search;
-mod sets;
-mod shown;
-mod sought;
-mod splits;
-mod sums;
-mod terms;
-mod told;
-mod trail;
-mod witness;
-mod write;
-
-use crate::lemma::Lemma;
-use crate::matcher::HeldBack;
-use crate::omega::kit::{Kit, Piece};
-use crate::{Given, Made, No, Res, Tc};
-use antt_tree::syntax::TmId;
-use antt_values::{Cx, Tm, Val};
-use courses::{How, Met};
+use super::facts::From;
+use super::keys::{Anew, Lemma, Put, With};
+use super::says::Says;
+use super::terms::{Head, N};
+use super::trail::kept;
+use super::trail::{Number, Once, undone};
+use super::{Search, Try};
+use antt_values::{BitSet, Sort, Tag, Val};
 use std::rc::Rc;
 
-pub use plain::{asks_for_no_value, is_plainly_a_proposition};
-pub use told::nested_too_deep;
+/// How many choices of types are tried for one lemma, and the steps that all look-ups for them may take.
+const CHOICES: usize = 64;
+const SHARE: u64 = 200_000;
 
-/// How many steps a search has if the call names none. A question of `search`'s never has more.
-pub const STEPS: u64 = 4_000_000;
-
-/// What a call's options are when left out. There is one, `steps`, which is read from `tc.options[0]`.
-pub const OPTIONS: [u64; 1] = [STEPS];
-
-/// How long a chain of instances may grow, where each lemma is taken at a term that the instance before it has brought.
-/// `search` passes its own depth instead if that is less.
-pub const GENERATIONS: u8 = 5;
-
-/// The prelude's lemmas that a proof may use without their being listed. `Tc::built_in` finds them by these names.
-pub(crate) const FOR_PROPOSITIONS: [&str; 2] = ["Prim.∥∥₁_rec", "Prim.Derive.is_prop→PathP"];
-
-/// What all searches of a call start from.
-struct Call {
-    kit: Kit,
-    pieces: Vec<Piece>,
-    cx: Cx,
-    goal: Val,
-    /// it is a call of `grind_qf`
-    ground: bool,
-    for_search: bool,
-    /// the steps of one search, which a refusal at that count names
-    steps: u64,
-    list: Vec<list::Listed>,
-    /// the answer of `takes_any_term`, once it is asked
-    any_term: std::cell::OnceCell<bool>,
-    /// the same of `is_plain`
-    plain: std::cell::OnceCell<bool>,
-    /// a value was tried after work on an earlier one had been broken off, of which a note tells
-    chose_past_a_cut: std::cell::Cell<bool>,
-}
-
-/// Why work ended short of a proof.
-enum Stop {
-    Count(told::Count),
-    Outside(told::Outside),
-    /// A case is left open. There is no refusal where none would be told, as in a try.
-    Open(Option<Box<told::Left>>),
-}
-
-impl Stop {
-    /// Values have been checked at which the goal fails, so nothing more is tried.
-    fn is_final(&self) -> bool {
-        matches!(self, Stop::Open(Some(it)) if it.0.goal_fails)
+undone! {
+    pub struct InUse {
+        /// the types of the terms in sight, how many terms have been looked at, and how many types and lemmas there were at the last look
+        types: Once<N>,
+        seen: Number,
+        done: Number,
+        read: Once<(u32, Vec<N>)>,
+        /// the means and the number of lemmas at the last look for keys inside
+        insides: Number,
     }
 }
 
-type Try<T = ()> = Result<T, Stop>;
-
-/// One search.
-struct Search<'c, 'a, 'h> {
-    tc: &'c mut Tc<'a, 'h>,
-    call: &'c Call,
-    kit: Kit,
-    ground: bool,
-    how: How,
-    met: Met,
-    /// the count of steps at which the call ends, and at which the work in hand ends
-    ceiling: u64,
-    until: u64,
-    /// the counts of steps at which the order of splits in hand began, and past which no split is made in it (`begun_anew`); how much
-    /// it had closed when `gets_on` last asked
-    round: (u64, u64, u64),
-    /// `until` outside all tries, and by how much tries were let run longer
-    ends: u64,
-    allowed: u64,
-    /// the address of the stack when the search began
-    began_at: usize,
-    /// the bytes of its tables of which the machine has been told
-    held: usize,
-    /// how many tries stand around the work in hand
-    tries: u32,
-    /// `tries` inside the innermost try of a late stage, and the steps that each stage has taken in vain
-    stages: u32,
-    spent_late: [u64; 5],
-    /// the steps of the turns at a whole equation that failed
-    lost_whole: u64,
-    /// how often the classes of terms that are alike may have changed
-    changes: u64,
-    used: search::Used,
-    broken: told::Broken,
-    /// a try was broken off inside one computation, which ends the search
-    ran_on: bool,
-    /// `where_nothing_waits`
-    hurries: [bool; 3],
-    /// bookkeeping that is not yet paid for, in looks
-    toiled: std::cell::Cell<u64>,
-    /// the value by which a refusal shows a term
-    spellings: antt_values::Map<terms::N, Val>,
-    chain: facts::Chain,
-    /// the steps that checks of values ahead of the late means have taken; `MAX` once they are given up
-    checked_early: u64,
-    /// in a probe, the instances that were concluded
-    uses: Vec<probe::Use>,
-    /// the refusal for a case that was closed by more means, which stands if the search fails after all
-    first_no: Option<Box<No>>,
-    // What lasts for the search.
-    terms: terms::Terms,
-    statements: says::Statements,
-    proofs: proof::Proofs,
-    of_lines: lines::Kept,
-    /// a proof of an equation whose parts are being proved, by the place at which that began
-    whole: Option<(proof::Under, proof::P)>,
-    of_premises: premises::Kept,
-    of_witnesses: witness::Kept,
-    of_propositions: propositions::Kept,
-    of_numbers: numbers::Kept,
-    of_products: products::Kept,
-    of_lemmas: keys::Kept,
-    of_instances: instances::Kept,
-    of_matching: matching::Kept,
-    of_sought: sought::Kept,
-    of_splits: splits::Kept,
-    lessons: learn::Lessons,
-    distances: near::Distances,
-    // What a case changes.
-    cx: Cx,
-    way: search::Way,
-    cuts: told::Cuts,
-    equal: equal::Equal,
-    computed: compute::Computed,
-    lines: lines::Lines,
-    sought: sought::Sought,
-    facts: facts::Facts,
-    premises: premises::Premises,
-    propositions: propositions::Propositions,
-    witnesses: witness::Witnesses,
-    numbers: numbers::Numbers,
-    products: products::Products,
-    lemmas: keys::InUse,
-    instances: instances::Instances,
-    splits: splits::Splits,
-}
-
-impl<'c, 'a, 'h> Search<'c, 'a, 'h> {
-    fn new(tc: &'c mut Tc<'a, 'h>, call: &'c Call, how: How) -> Self {
-        macro_rules! with_the_default_for {
-            ($($field:ident)*) => {
-                Search {
-                    ceiling: tc.ceiling(),
-                    until: tc.steps() + how.steps,
-                    tc,
-                    call,
-                    kit: call.kit.clone(),
-                    ground: call.ground,
-                    how,
-                    cx: call.cx,
-                    began_at: antt_values::limit::stack_address(),
-                    round: (0, u64::MAX, 0),
-                    $($field: Default::default(),)*
-                }
+impl Search<'_, '_, '_> {
+    /// See [`Lemma::bundles`]; its terms are those from `from` on.
+    pub(super) fn bundles_of(&mut self, it: &Lemma, from: usize) -> BitSet {
+        let mut all = BitSet::default();
+        for n in (from as u32..self.terms.len() as u32).map(N) {
+            let of = matches!(self.head(n), Head::Proj(_)).then(|| self.place(it, self.kid(n, 0)));
+            let Some(k) = of
+                .flatten()
+                .filter(|&k| it.args[k].in_brackets && !all.has(k))
+            else {
+                continue;
             };
+            let mut named = BitSet::from_iter([k]);
+            for j in (0..=k).rev() {
+                if named.has(j) {
+                    named = named.or(&it.args[j].names);
+                }
+            }
+            let told = |j: usize| {
+                it.args[j].in_brackets || self.force(it.args[j].ty).as_universe().is_some()
+            };
+            if named.iter().all(told) {
+                all = all.or(&named);
+            }
         }
-        with_the_default_for! {
-            met held ends allowed tries stages changes spent_late lost_whole used broken ran_on hurries toiled spellings chain checked_early
-            uses first_no terms statements proofs of_lines whole of_premises of_witnesses
-            of_propositions of_numbers of_products of_lemmas of_instances of_matching of_sought
-            of_splits lessons distances way cuts equal computed lines sought facts premises
-            propositions witnesses numbers products lemmas instances splits
+        all
+    }
+
+    /// A lemma on the fields of an instance fits no term once the instance has unfolded to a record, so it is read again at what the
+    /// look-up finds for the types in sight.
+    pub fn at_instances(&mut self) -> Try<bool> {
+        let all = self.lemmas.all.iter().filter(|it| !it.bundles.is_empty());
+        let all = Vec::from_iter(all.cloned());
+        if all.is_empty() {
+            return Ok(false);
+        }
+        while let Some(&n) = self.equal.seen.get(self.lemmas.anew.seen.at()) {
+            self.lemmas.anew.seen.0 += 1;
+            self.note_the_types(n);
+        }
+        let types = self.lemmas.anew.types.all().to_vec();
+        let now = (types.len() << 16 | all.len()) as u64;
+        if std::mem::replace(&mut self.lemmas.anew.done.0, now) == now {
+            return Ok(false);
+        }
+        let mut some = false;
+        for it in all {
+            let (began, mut choices) = (self.steps(), vec![Vec::new()]);
+            for _ in it.bundles.iter().filter(|&k| !it.args[k].in_brackets) {
+                let longer = |had: &Vec<N>| {
+                    Vec::from_iter(types.iter().map(|&ty| [&had[..], &[ty]].concat()))
+                };
+                choices = choices.iter().flat_map(longer).collect();
+                choices.retain(|at| self.has_instances(&it, at));
+                choices.truncate(CHOICES);
+            }
+            for at in choices {
+                let key = (it.number, at);
+                if self.lemmas.anew.read.insert(key.clone()) {
+                    let read = self.anew(key, |s, at| s.at_types(&it, at))?;
+                    some |= read.map_or(Ok(false), |it| self.comes_into_use(it, From::Instance))?;
+                }
+            }
+            self.of_lemmas.spent_anew += self.steps() - began;
+        }
+        Ok(some)
+    }
+
+    /// Whether the look-up finds what these first types ask for.
+    fn has_instances(&mut self, it: &Lemma, types: &[N]) -> bool {
+        let key = (it.number, types.to_vec());
+        let known = self.of_lemmas.found.get(&key).copied();
+        let look = || self.of_lemmas.spent_anew < SHARE && self.instances_for(it, types).is_some();
+        let has = known.unwrap_or_else(look);
+        self.of_lemmas.found.insert(key, has);
+        self.toil(1);
+        has
+    }
+
+    fn anew(
+        &mut self,
+        key: (u32, Vec<N>),
+        read: impl FnOnce(&mut Self, &[N]) -> Try<Option<Rc<Lemma>>>,
+    ) -> Try<Option<Rc<Lemma>>> {
+        Ok(kept!(self.of_lemmas.anew, key, {
+            self.has_steps()?;
+            read(self, &key.1)?
+        }))
+    }
+
+    /// Notes the type of the term unless it is a function, the term itself if it is a type, and the type of its last argument if that
+    /// is a function.
+    fn note_the_types(&mut self, n: N) {
+        let argument = (self.head(n) == Head::App).then(|| self.kid(n, 1));
+        for (n, functions) in [(Some(n), false), (argument, true)] {
+            let Some((n, ty)) = n.and_then(|n| Some((n, self.type_of(n).some()?))) else {
+                continue;
+            };
+            let head = self.force(ty);
+            if head.as_universe().is_some() {
+                self.lemmas.anew.types.insert(n);
+            } else if (head.tag() == Tag::Pi) == functions
+                && matches!(self.tc.m.sort_of(self.cx.depth, ty), Sort::Kan(_))
+            {
+                let ty = self.read(ty, Val::NONE);
+                self.lemmas.anew.types.insert(ty);
+            }
         }
     }
 
-    /// A term of the goal, not yet checked.
-    fn run(&mut self) -> Try<(proof::P, Tm)> {
-        self.terms.brought.by_the_text = true;
-        self.hurries = self.where_nothing_waits();
-        let goal = self.stated(self.call.goal);
-        self.know_the_text()?;
-        let proof = self.prove(goal)?;
-        self.cx = self.call.cx;
-        Ok((proof, self.written(proof)?))
+    fn at_types(&mut self, it: &Lemma, types: &[N]) -> Try<Option<Rc<Lemma>>> {
+        let Some((whole, levels, anew)) = self.instances_for(it, types) else {
+            return Ok(None);
+        };
+        let marks = Vec::from_iter(it.args.iter().map(|it| it.in_brackets));
+        let how = [it.listed, false, false];
+        self.lemma(it.of, whole, (&marks, &levels), how, Some(anew))
     }
-}
 
-/// Runs a call written in the text: of `grind_qf` if `ground`, else of `grind`. The members of `arith` come in `given.list` or,
-/// if the module has the set in scope, in `given.own`.
-pub fn grind(tc: &mut Tc, given: Given, ground: bool) -> Res<Made> {
-    let outer = std::mem::replace(&mut tc.m.comparisons_nest, true);
-    let work = || courses::of_the_text(tc, given, ground);
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
-    tc.m.comparisons_nest = outer;
-    done.unwrap_or_else(|it| std::panic::resume_unwind(it))
-}
+    /// The lemma's type, its open levels and what stands for its arguments, with these types for its first type arguments.
+    fn instances_for<'l>(
+        &mut self,
+        it: &'l Lemma,
+        types: &[N],
+    ) -> Option<(Val, Vec<u32>, Anew<'l>)> {
+        let places = it.bundles.iter().filter(|&k| !it.args[k].in_brackets);
+        let (given, mut fixed) = (Vec::from_iter(places.zip(types)), Vec::new());
+        for &(k, &ty) in &given {
+            let at = self.force(it.args[k].ty).as_universe();
+            let own = at
+                .and_then(|l| self.tc.m.terms.atom(l))
+                .filter(|p| p.1 == 0 && it.levels.contains(&p.0));
+            if let (Some((p, _)), Sort::Kan(l)) =
+                (own, self.tc.m.sort_of(self.cx.depth, self.node(ty).val))
+            {
+                fixed.push((p, l));
+            }
+        }
+        let mut levels = it.levels.clone();
+        levels.retain(|p| fixed.iter().all(|it| it.0 != *p));
+        let open = Vec::from_iter(levels.iter().map(|&p| (p, self.tc.m.level_param(p))));
+        let whole = self.lemma_at(it, &[&fixed[..], &open].concat())?.1;
+        let (mut ty, mut put) = (whole, Vec::new());
+        for k in 0..=it.bundles.last()? {
+            let (dom, pi) = self.tc.term_pi(ty)?;
+            let told = |j| put[j] != Put::Hole;
+            let v = match given.iter().find(|it| it.0 == k) {
+                Some(&(_, &ty)) => Some(Some(self.shown(ty)).filter(|&v| self.lies_in(v, dom))?),
+                None if it.bundles.has(k)
+                    && it.args[k].in_brackets
+                    && it.args[k].names.iter().all(told) =>
+                {
+                    self.is_in_scope(dom).then_some(())?;
+                    Some(self.look_up_here(dom)?)
+                }
+                None => None,
+            };
+            put.push(v.map_or(Put::Hole, Put::Given));
+            ty = (self.tc.m).pi_cod(pi, v.unwrap_or(self.node(it.args[k].hole).val));
+        }
+        Some((whole, levels, (it, fixed, put)))
+    }
 
-/// What `closes` answers.
-pub enum Closed {
-    /// a proof in the given context, which `search` may use unchecked
-    Proof(Tm),
-    /// no search was made: the goal is data such as ℕ or a list and no statement, or members of `arith` are missing
-    NotRead,
-    /// the refusal, for `search` to quote; `goal_fails` marks a false goal, and `Class::BoundMet` a search that ended at a limit
-    Refused(Box<No>),
-    /// a single computation ran far past the steps, and was broken off
-    RanOn,
-}
+    /// Brings the lemma into use with `put` for its arguments, once.
+    fn read_again(&mut self, it: &Lemma, which: u32, put: Vec<Put>, inside: bool) -> Try<bool> {
+        let key = (it.number, vec![N(u32::MAX), N(which)]);
+        if !self.lemmas.anew.read.insert(key.clone()) {
+            return Ok(false);
+        }
+        let marks = Vec::from_iter(it.args.iter().map(|it| it.in_brackets));
+        let how = [it.listed, it.large, inside];
+        let anew = Some((it, it.fixed.clone(), put));
+        let read = self.anew(key, |s, _| {
+            s.lemma(it.of, it.ty, (&marks, &it.levels), how, anew)
+        })?;
+        read.map_or(Ok(false), |it| self.comes_into_use(it, From::Instance))
+    }
 
-/// An entry of `search`'s list that is a function: the lemma; for each argument, whether it stands in `⦃ ⦄`; the type, with pattern
-/// levels (`Tc::pattern_level`) for the lemma's own; the number of those levels; the text of the entry, if it has no mark `←`.
-pub type ForASearch = (Lemma, Rc<[bool]>, Val, usize, Option<TmId>);
+    /// Reads a function at hand at the successor of a number variable, if a key waits on that or the function ends in a dependent record.
+    pub fn at_successors(&mut self) -> Try<bool> {
+        let mut some = false;
+        for it in self
+            .lemmas
+            .all
+            .so_far()
+            .into_iter()
+            .filter(|it| !it.listed && it.number == it.origin)
+        {
+            let heads = (it.keys.iter().flat_map(|key| &key.calls)).map(|&n| self.spine(n).0);
+            let matches = heads.filter(|&f| matches!(self.head(f), Head::Elim(_)));
+            let waited = Vec::from_iter(matches.map(|f| self.kid(f, 0)));
+            let a_pair = self.says(it.end) == Says::Record;
+            for k in it.variables() {
+                let x = it.args[k].hole;
+                if (a_pair || waited.contains(&x)) && self.is_a_number(x) {
+                    let put = [vec![Put::Hole; k], vec![Put::Successor]].concat();
+                    some |= self.read_again(&it, k as u32, put, false)?;
+                }
+            }
+        }
+        Ok(some)
+    }
 
-/// The limits of a question: its steps, the longest chain of instances, and the thousandths of every other count that it has.
-pub type Bounds = (u64, u8, u64);
-
-/// Answers a question of `search`'s: a proof of the type in its context (`at`), from the hypotheses in `tc.reach` and the listed
-/// functions. The first switch turns on `Means::more` from the start, the second the reading of code up to the parts that name no
-/// binder. `wanted` is set on a switch whose means might serve.
-pub fn closes(
-    tc: &mut Tc,
-    at: (Cx, Val),
-    given: (&[Piece], &[ForASearch]),
-    switches: [&HeldBack; 2],
-    bounds: Bounds,
-) -> Res<Closed> {
-    courses::for_a_search(tc, at, given, switches, bounds)
+    /// With the means for it, a lemma that ends in a dependent record or a truncation gets keys inside its end.
+    pub(super) fn for_their_insides(&mut self) -> Try<bool> {
+        let now = self.epoch() << 32 | self.lemmas.all.len() as u64;
+        if std::mem::replace(&mut self.lemmas.anew.insides.0, now) == now {
+            return Ok(false);
+        }
+        let mut some = false;
+        for it in self.lemmas.all.so_far().into_iter().filter(|it| !it.inside) {
+            let with = match self.says(it.end) {
+                Says::Record => With::WiderFits,
+                Says::Opaque if self.truncates(it.end).is_some() => With::Proofs,
+                _ => continue,
+            };
+            if self.is_in_use(with) {
+                let put = it.args.iter().map(|it| it.put).collect();
+                some |= self.read_again(&it, u32::MAX, put, true)?;
+            }
+        }
+        Ok(some)
+    }
 }

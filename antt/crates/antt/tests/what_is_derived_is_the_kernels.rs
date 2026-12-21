@@ -1,54 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a session derives from a declaration, for prints, hashes and the export, is what the kernel takes it to be.
+//! A caller of the Rust API (`docs/kernel/interface.md`) can do what no text can: hand a door (an entry point that
+//! admits a declaration) a level that no text spells. The door has to refuse.
 
-use antt_terms::globals::Statement;
+use antt_elab::session::kernel::judged;
+use antt_terms::data::{DataSig, SortSig};
 use antt_terms::level::{Level, LevelParam};
-use antt_terms::syntax::{ConRef, SortRef, Tm};
+use antt_terms::record::RecordSig;
+use antt_terms::syntax::Tm;
+use antt_terms::{Error, ErrorKind, Globals};
 
+/// `u ⊔ v` in a declaration over `u` alone: in `t : Type ((u ⊔ v) + 1) = Type (u ⊔ v)`, and as the
+/// universe that a record and a data declaration state for themselves. Every level is to be in scope
+/// (`docs/kernel/interface.md`, "The scope pass"). A text cannot say it, since its reader knows no
+/// level name that is not declared. Over both `u` and `v` each is admitted.
 #[test]
-fn the_kernel_types_formers_eliminators_and_constructors_so() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/accept");
-    let folders = std::fs::read_dir(root).unwrap();
-    let files = folders.flat_map(|it| std::fs::read_dir(it.unwrap().path()).unwrap());
-    let files = files.map(|it| it.unwrap().path());
-    let files = Vec::from_iter(files.filter(|it| it.extension().is_some_and(|it| it == "antt")));
-    let asked = antt_terms::with_large_stack(move |stack| {
-        let mut asked = 0;
-        for file in files {
-            let mut session = antt_elab::session::kernel::core_session(stack);
-            let text = std::fs::read_to_string(&file).unwrap();
-            session.load(&text).unwrap();
-            let (g, ts) = (session.globals(), session.globals().terms());
-            let own = |n| {
-                let each = |k| ts.level(Level::param(LevelParam(k), 0));
-                ts.level_args(&Vec::from_iter((0..n).map(each)))
-            };
-            for d in g.datas().iter().flatten() {
-                let (data, n) = (d.id, d.level_params);
-                let mut all = Vec::new();
-                for (sort, it) in (0..).zip(&d.sorts) {
-                    let s = SortRef { data, sort };
-                    all.push((it.formation_ty, ts.add(Tm::DataTy(s, own(n)))));
-                    all.push((it.elim_ty, ts.add(Tm::Elim(s, own(n + 1)))));
-                }
-                for (con, it) in (0..).zip(&d.cons) {
-                    all.push((it.ctor_ty, it.ctor_tm));
-                    let whole = || ts.add(Tm::PathCon(ConRef { data, con }, own(n)));
-                    all.extend(it.path.as_ref().map(|it| (it.fn_ty, whole())));
-                }
-                let names = d.level_names.iter().map(|it| &**it);
-                let names = Vec::from_iter(names.chain(["the motive's"]));
-                for (ty, tm) in all {
-                    let said = g.judge(&names, Statement::Holds { ty, tm });
-                    let of = &d.sorts[0].name;
-                    assert!(matches!(said, Ok(Some(_))), "{file:?}, {of}: {said:?}");
-                    asked += 1;
-                }
-            }
+fn a_level_over_a_parameter_that_the_declaration_lacks_is_refused() {
+    let u_or_v = || Level::param(LevelParam(0), 0).max(&Level::param(LevelParam(1), 0));
+    let names = |over: &[&str]| over.iter().map(|&name| name.to_string()).collect();
+    let definition = |over: &[&str]| {
+        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+        let ts = g.terms();
+        let above = ts.add(Tm::Type(ts.level(u_or_v().plus(1).expect("a small level"))));
+        let universe = ts.add(Tm::Type(ts.level(u_or_v())));
+        g.add_definition("t", over, above, universe).map(drop)
+    };
+    let record = |over: &[&str]| {
+        let sig = RecordSig {
+            name: "R".into(),
+            level_names: names(over),
+            level: u_or_v(),
+            params: vec![],
+            fields: vec![],
+        };
+        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
+            .add_record(&sig)
+            .map(drop)
+    };
+    let data = |over: &[&str]| {
+        let sort = SortSig {
+            name: "D".into(),
+            indices: vec![],
+        };
+        let sig = DataSig {
+            level_names: names(over),
+            level: u_or_v(),
+            params: vec![],
+            sorts: vec![sort],
+            cons: vec![],
+        };
+        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
+            .add_data(&sig)
+            .map(drop)
+    };
+    let hold = |what: &str, over_u: Result<(), Error>, over_both: Result<(), Error>| {
+        match over_u {
+            Ok(()) => panic!("{what} over u alone was admitted"),
+            Err(e) => assert_eq!(e.kind, ErrorKind::LevelScope, "{what} over u alone: {e}"),
         }
-        asked
-    });
-    assert!(asked > 3000, "{asked}");
+        if let Err(e) = over_both {
+            panic!("{what} over u and v was refused: {e}");
+        }
+    };
+    hold("a definition", definition(&["u"]), definition(&["u", "v"]));
+    hold("a record", record(&["u"]), record(&["u", "v"]));
+    hold("a data declaration", data(&["u"]), data(&["u", "v"]));
 }

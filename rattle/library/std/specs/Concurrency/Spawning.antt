@@ -1,375 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rows of `thread.rt`'s functions. `work` is what the bound `F: FnOnce() -> T` says of a call.
-from Prim.Native.Nat use ℕ, ◌≤◌
+-- What a `JoinHandle` means.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
 from Rattle.alloc.specs.Heap use allocation
 from Rattle.core.specs.Threads.Levels use Level
-from Rattle.core.specs.Unsafe.Limits use IsUnlimited
+from Rattle.core.specs.Unsafe.Memory use value_at
 from Rattle.os.specs.Local use exit_limit
-from Rattle.std.specs.Concurrency.Latch use end_token, fsetter, latch_debts
-from Rattle.std.specs.Concurrency.Thread use
-    Child, Flag, Handle, MayJoin, child_level, exit_level_at, fdone, first_field, foutcome,
-    fulfills, handle_of, joinable, promises
-from RattleAssertions.Shares use Share, whole
-from RattleDescriptions.Callable use AllOutlive, Callable, Stated
-from RattleDescriptions.Calls use Ambient, Asked, ThisCall, Wanted, no_cost, panic
-from RattleDescriptions.Mode use Effects, rank_cost, unbounded_with
-from RattleDescriptions.Rows use OneRowEach, Rows
-from RattleLanguage.Types use Declarations
+from Rattle.std.specs.Concurrency.Latch use Signal, fwaiter
+use Rattle.std.types as types
+from RattleAssertions.Shares use half, whole
+from RattleDescriptions.Calls use ThisCall
+from RattleLanguage.Syntax use Ty, u32
+from RattleLanguage.Types use Concrete, Declarations
 from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
-from RattleOwnership.Atom use has_obligations
+from RattleOwnership.Builtin use Scalar
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula use Formula, Row, falive, fatom, feither, fown, fpoints, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fobservation, fsome
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Model use Model, left_of, listed, nil
-from RattleOwnership.Name use Name, arg_0, args, concrete_of, nothing
-from RattleOwnership.Needs use Home
-from RattleOwnership.Stage use Extent, ending_at
+from RattleOwnership.Formula use Definition, Formula, fatom, finvariant, fown, fvariable, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome
+from RattleOwnership.Formula.Forms use ffalse
+from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
+from RattleOwnership.Name use Name
+from RattleOwnership.References use variant
+from RattleOwnership.Stage use Extent, ending_at, unbounded, up_to
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use raw_pointer_type, unit_type, usize_type
-from RattleSpecs.Accounts use Thread, new_thread
-from RattleSpecs.Contract use frunning
-from RattleSpecs.Forms.Needs use Offers
-from RattleSpecs.Forms.Picking use Contract, row_of
-from RattleSpecs.Tables use AreCovered
-from RattleSpecs.Termination use returns
-from RattleSpecs.Thread use fthread
-from RattleSpecs.Threads use fwound_up
-from RattleSpecs.Witness use froom
-from RattleTriples.Fold use MayCall
-from RattleTriples.Measure use Measure, above_all, at_depth, bounded, no_calls
-from RattleTriples.Obligations use Obligation
-from std.Bool use cond, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use Lift, ◌⊎◌
+pub from RattleSpecs.Accounts use MayDetach
+from RattleTriples.Measure use Depth
+from std.Bool use Bool, cond, true
+from std.List use [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub closure_of {𝓁} : Stated {𝓁} → Name {𝓁}
-closure_of work = arg_0 work.parameters
+-- A new thread's level is the highest that its parent may wait for.
+abbrev pub child_level : (lock_limit : ℕ) → Level
+child_level limit = limit - 1
 
-abbrev pub above_every_rank {𝓁} : Measure
-above_every_rank = above_all λ rank. rank_cost {𝓁} rank no_cost no_calls
+-- A total thread's destructors may take the locks that its closure may.
+abbrev pub exit_level_at : (is_total : Bool) (lock_limit : ℕ) → Extent
+exit_level_at is_total limit = cond is_total (up_to (limit - exit_limit 0)) unbounded
 
--- ---- A thread may also drop its own result, of which `ends` and `allows` speak
+abbrev pub starting_at : (lock_limit : ℕ) (exit_level : Extent) → ThisCall → ThisCall
+starting_at limit level this =
+    record this { lock_limit = limit; alive = ending_at level; depth = Depth.unbounded }
 
-mod _ {𝓁} {V : Type 0} (ends : ThisCall → V → Type 𝓁) (allows : ThisCall → V → Effects {𝓁}) where
-  abbrev pub with_drop : Stated {𝓁} → Stated {𝓁}
-  with_drop work = record work {
-    IsTotal = λ call given. work.IsTotal call given × ((value : V) → ends call value);
-    Allows = λ call given it. work.Allows call given it ⊎ ((value : V) × allows call value it);
+-- The call that a new thread makes in total code, if nobody joins it.
+abbrev pub detached_call : ThisCall → ThisCall
+detached_call this = starting_at this.lock_limit (exit_level_at true this.lock_limit) this
+
+-- The same for one that is joined.
+abbrev pub child_call : ThisCall → ThisCall
+child_call this = detached_call (record this { lock_limit = child_level this.lock_limit })
+
+-- The same for one that needn't end.
+abbrev pub endless_call : ThisCall → ThisCall
+endless_call this = starting_at this.lock_limit unbounded this
+
+-- A detached thread has its caller's limit, but its exit level depends on whether the call is total.
+abbrev pub InEitherMode {𝓁} : ThisCall → (ThisCall → Type 𝓁) → Type 𝓁
+InEitherMode this P =
+    (is_total : Bool) × P (starting_at this.lock_limit (exit_level_at is_total this.lock_limit) this)
+
+-- A partial call starts owing nothing, so there it may be made with any limit.
+abbrev pub AtSomeLimit {𝓁} : ThisCall → (ThisCall → Type 𝓁) → Type 𝓁
+AtSomeLimit this P = (z : ℕ × Extent) × P (starting_at z.0 z.1 this)
+
+pub record Handle : Type 0 where
+  -- It has one only if its work is total. It is on `lock_limit`'s scale, where the heap is at 0 and a
+  -- mutex of level n is at n + 1.
+  pub level : Option Level
+  -- A ghost variable, which is `nil` until it lists the thread's result.
+  pub outcome : ℕ
+
+abbrev pub level_in : (code : ℕ) → Option Level
+level_in zero = none
+level_in (suc level) = some level
+
+abbrev pub handle_of : Model → Handle
+handle_of m = record { level = level_in (number_of (left_of m)); outcome = number_of (right_of m) }
+
+abbrev pub first_field : Model → Model
+first_field m = left_of (right_of m)
+
+-- For a `total_if`.
+abbrev pub MayJoin : Option Level → (lock_limit : ℕ) → Type 0
+MayJoin none _ = ⊥
+MayJoin (some level) limit = level < limit
+
+-- ---- The result
+
+abbrev pub foutcome {𝓁} : Handle → Model → Formula {𝓁}
+foutcome h = fvariable h.outcome (half whole)
+
+-- The thread has returned this.
+abbrev pub fulfills {𝓁} : Handle → (result : Model) → Formula {𝓁}
+fulfills h result = foutcome h (pair result nil)
+
+abbrev pub IfReturned {𝓁} : (Model → Type 𝓁) → (outcome : Model) → Type 𝓁
+IfReturned Post (pair result _) = Post result
+IfReturned Post (number _) = Unit {𝓁}
+
+abbrev pub fpromise {𝓁} : Handle → (Ends → Model → Type 𝓁) → Formula {𝓁}
+fpromise h Post = fsome Model λ x. foutcome h x ⋆ fobservation (λ π. IfReturned (Post π) x)
+
+-- Whatever the thread returns satisfies Post.
+abbrev pub promises {𝓁} : Handle → (Post : Ends → Model → Type 𝓁) → Formula {𝓁}
+promises h Post = finvariant (fpromise h Post)
+
+-- The same two, for a handle that is inside a value. A refused spawn has none, and so promises nothing.
+abbrev pub promising {𝓁} : (Is : Ends → Handle → Type 0) (Post : Ends → Model → Type 𝓁) → Formula {𝓁}
+promising Is Post =
+    fsome Model λ m.
+      fobservation (λ π. (h : Handle) → Is π h → h ≡ handle_of m) ⋆ promises (handle_of m) Post
+
+abbrev pub fulfilling {𝓁} : (handle : Ends → Handle) (result : Model) → Formula {𝓁}
+fulfilling handle result =
+    fsome Model λ m. fobservation (λ π. handle π ≡ handle_of m) ⋆ fulfills (handle_of m) result
+
+abbrev pub or_any : Option Handle → Handle
+or_any (some h) = h
+or_any none = record { level = none; outcome = 0 }
+
+-- ---- Ownership
+
+abbrev pub Flag {𝓁} : Name {𝓁}
+Flag = Scalar (Ty.int u32)
+
+abbrev pub child_value : Concrete → (is_done result : Pointer) → Value
+child_value c is_done result = aggregate c 0 (to_values [ ptr is_done, ptr result ])
+
+mod _ ⦃D : Declarations⦄ where
+  -- What a thread hands over as it ends.
+  abbrev pub fdone {𝓁} : Name {𝓁} → Handle → (result : Pointer) → Formula {𝓁}
+  fdone T h result = fsome Model λ m. value_at T result m ⋆ fulfills h m
+
+  pub record Child (h : Handle) (v : Value) : Type 0 where
+    pub type : Concrete
+    pub signal : Signal
+    pub result : Pointer
+    pub value_is : child_value type signal.latch.flag result ≡ v
+    pub level_is : h.level ≡ signal.latch.level
+
+  -- The right to join a thread, and so to get back the token ρ that keeps its borrows alive.
+  abbrev pub joinable {𝓁} : Name {𝓁} → Handle → (ρ : Token) → Value → Formula {𝓁}
+  joinable T h ρ v = fsome (Child h v) λ child.
+      fwaiter child.signal ρ (fdone T h child.result)
+      ⋆ allocation Flag child.signal.latch.flag 1
+      ⋆ allocation T child.result 1
+
+  -- Nobody needs a handle's token back, since its thread borrows nothing.
+  abbrev pub definition {𝓁} : Name {𝓁} → Definition {𝓁}
+  definition T = record {
+    owned = λ m v.
+        fsome ((c : Concrete) × (child : Value) × (aggregate c 0 (to_values [ child ]) ≡ v))
+          λ z. fsome Token λ ρ. joinable T (handle_of m) ρ z.1;
+    lent = λ _ _ _. ffalse;
+    pinned = none;
   }
 
-  abbrev pub then_drops : Callable {𝓁} → Callable {𝓁}
-  then_drops work = record work { stated = λ g. with_drop (work.stated g) }
-
--- The same clauses, of a `Task`, whose first field is the closure.
-abbrev pub in_task {𝓁} : (task : Name {𝓁}) → Stated {𝓁} → Stated {𝓁}
-in_task task work =
-    let own = λ (given : Model). listed [ first_field (left_of given), nil ] in
-    record work {
-      parameters = args task nothing;
-      Requires = λ call given. work.Requires call (own given);
-      Ensures = λ call given. work.Ensures call (own given);
-      IsTotal = λ call given. work.IsTotal call (own given);
-      Allows = λ call given. work.Allows call (own given);
-    }
-
-abbrev pub tasks {𝓁} : {V : Type 0} (task : Name {𝓁}) (ends : ThisCall → V → Type 𝓁)
-    (allows : ThisCall → V → Effects {𝓁}) → Callable {𝓁} → Callable {𝓁}
-tasks task ends allows work =
-    record work { stated = λ g. in_task task (with_drop ends allows (work.stated g)) }
-
--- That of the walk over a thread's destructors.
-abbrev pub walk_measure {𝓁} : Measure
-walk_measure = at_depth (bounded 1 2) (above_every_rank {𝓁})
-
--- ---- The closure's clauses, given its model and the rest of its call
-
-mod _ {𝓁} (work : Stated {𝓁}) (m : Model) (wanted : Wanted) (limit : ℕ) (ambient : Ambient)
-    (π : Ends) where
-  abbrev pub its_call : ThisCall
-  its_call = record { ends = π; lock_limit = limit; alive = ambient.alive; depth = ambient.depth }
-
-  abbrev pub IsReady : Type 𝓁
-  IsReady =
-      let arguments = listed [ m, nil ] in
-      work.Requires its_call arguments
-      × (wanted.is_total ≡ true → work.IsTotal its_call arguments)
-      × AreCovered (work.Allows its_call arguments) wanted.may
-      × AllOutlive {𝓁} work.outlives
-
-  abbrev pub MayReturn : (result : Model) → Type 𝓁
-  MayReturn = work.Ensures its_call (listed [ m, nil ])
-
--- A partial call starts owing nothing, so it may wait at any level. No caller with a limit may start or join a thread.
-abbrev pub MayWaitAt : Asked → Option Level → Thread → Type 0
-MayWaitAt asked level t =
-    Offers asked.needs t
-    × (asked.wanted.is_total ≡ true → MayJoin level asked.lock_limit)
-    × IsUnlimited asked.wanted.may
-
--- Only a total call's thread is sure to end, so only that one has a level.
-abbrev pub level_for : Asked → Option Level
-level_for asked = cond asked.wanted.is_total (some (child_level asked.lock_limit)) none
-
-abbrev pub limit_for : Asked → ℕ
-limit_for asked = cond asked.wanted.is_total (child_level asked.lock_limit) asked.lock_limit
-
-abbrev pub exit_level_for : Asked → Extent
-exit_level_for asked = exit_level_at asked.wanted.is_total (limit_for asked)
-
--- A new thread's first call has every thread local, and the exit level that its lock limit gives.
-abbrev pub IsFirstCall : Asked → Type 0
-IsFirstCall asked =
-    asked.needs.alive ≡ ending_at (exit_level_at asked.wanted.is_total asked.lock_limit)
-
--- A thread that is bound to end owes a farewell from its start. Any other has a share.
-abbrev pub last_debts : (farewell : Option Obligation) → List Obligation
-last_debts none = []
-last_debts (some o) = [ o ]
-
-abbrev pub first_share : (farewell : Option Obligation) → Option Share
-first_share none = some whole
-first_share (some _) = none
-
-abbrev pub child_thread :
-    (id : ℕ) → Home → List Obligation → (farewell : Option Obligation) → Extent → Thread
-child_thread id home debts farewell level = record (new_thread id home whole) {
-  owes = debts ++ last_debts farewell;
-  running = first_share farewell;
-  alive = ending_at level;
-}
-
-abbrev pub MayOwe : Asked → (farewell : Option Obligation) → Type 0
-MayOwe _ none = Unit {0}
-MayOwe asked (some o) =
-    (asked.wanted.is_total ≡ true) × asked.lock_limit ≤ o.futex.level × exit_limit 0 ≤ o.futex.level
-
--- A closure, and a token for what it borrows.
-pub record Lent (during : Lifetime) : Type 0 where
-  pub model : Model
-  pub value : Value
-  pub token : Token
-  pub lasts : token.lifetime ⊑ during
-
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  -- ---- The parent
-
-  -- The same contract, with any stack size as a first argument.
-  abbrev pub with_stack : Contract {0, 𝓁} → Contract {0, 𝓁}
-  with_stack c = record {
-    parameters = usize_type ∷ c.parameters;
-    result = c.result;
-    Ghost = Value × c.Ghost;
-    arguments = λ g. g.0 ∷ c.arguments g.1;
-    fold = λ g. c.fold g.1;
-    during = λ g. c.during g.1;
-    Suits = λ g. c.Suits g.1;
-    pre = λ g. c.pre g.1;
-    post = λ g. c.post g.1;
+  -- A `JoinHandle` has that, and its claim on a cell that it shares with its thread.
+  abbrev pub handle_definition {𝓁} : (self : Concrete) → Name {𝓁} → Definition {𝓁}
+  handle_definition self T = record {
+    owned = λ m v.
+        fsome (Model × (held : Value) × (aggregate self 0 (to_values [ held ]) ≡ v))
+          λ z. fown (types.thread-orphans-Held-name T) (variant 0 [ variant 1 [ m ], z.0 ]) z.1;
+    lent = λ _ _ _. ffalse;
+    pinned = none;
   }
-
-  abbrev pub fstarted :
-      Stated {𝓁} → Model → Wanted → (limit : ℕ) → Ambient → Option Level → Token → Value → Formula {𝓁}
-  fstarted work m wanted limit ambient level ρ v = fsome ℕ λ outcome.
-      let h : Handle = record { level = level; outcome = outcome } in
-      joinable work.result h ρ v ⋆ promises h (MayReturn work m wanted limit ambient)
-
-  -- It keeps the token. The new thread's level has to be above what a destructor may wait for.
-  abbrev pub start_contract : (child : Name {𝓁}) → Stated {𝓁} → Asked → Contract {0, 𝓁}
-  start_contract child work asked = record {
-    parameters = [ concrete_of (closure_of work) ];
-    result = concrete_of child;
-    Ghost = Lent asked.during;
-    arguments = λ g. [ g.value ];
-    fold = λ _. asked.needs.fold;
-    during = λ _. [];
-    Suits = λ _. MayWaitAt asked (some (exit_limit 0));
-    pre = λ g.
-        fown (closure_of work) g.model g.value
-        ⋆ fobservation (
-            IsReady work g.model asked.wanted (limit_for asked)
-              (unbounded_with {𝓁} (ending_at (exit_level_for asked))))
-        ⋆ falive g.token;
-    post = λ g.
-        fstarted work g.model asked.wanted (limit_for asked)
-          (unbounded_with {𝓁} (ending_at (exit_level_for asked))) (level_for asked) g.token;
-  }
-
-  abbrev pub starts : (child : Name {𝓁}) (work : Callable {𝓁}) → Rows {𝓁}
-  starts child work asked =
-      OneRowEach work.Ghost λ g. row_of (with_stack (start_contract child (work.stated g) asked))
-
-  -- The result is `Ok` of the child, or `Err` of the closure with all that the call was given.
-  abbrev pub try_start_contract : (result : Name {𝓁}) → Stated {𝓁} → Asked → Contract {0, 𝓁}
-  try_start_contract result work asked =
-      let start = start_contract result work asked in
-      let c = concrete_of result in
-      record start {
-        post = λ g v.
-            feither
-              (fsome ((child : Value) × (aggregate c 0 (to_values [ child ]) ≡ v))
-                λ z. start.post g z.0)
-              (fgiven (aggregate c 1 (to_values [ g.value ]) ≡ v) (start.pre g));
-      }
-
-  abbrev pub tries_to_start : (result : Name {𝓁}) (work : Callable {𝓁}) → Rows {𝓁}
-  tries_to_start result work asked =
-      OneRowEach work.Ghost
-        λ g. row_of (with_stack (try_start_contract result (work.stated g) asked))
-
-  -- Like `start_contract`, for `spawn`. This gives the handle's level, which its clauses can't.
-  abbrev pub spawn_contract : (handle : Name {𝓁}) → Stated {𝓁} → Asked → Contract {0, 𝓁}
-  spawn_contract handle work asked = record {
-    parameters = [ concrete_of (closure_of work) ];
-    result = concrete_of handle;
-    Ghost = Model × Value;
-    arguments = λ g. [ g.1 ];
-    fold = λ _. asked.needs.fold;
-    during = λ _. [];
-    Suits = λ _. MayWaitAt asked (some (exit_limit 0));
-    pre = λ g.
-        fown (closure_of work) g.0 g.1
-        ⋆ fobservation (
-            IsReady work g.0 asked.wanted (limit_for asked)
-              (unbounded_with {𝓁} (ending_at (exit_level_for asked))));
-    post = λ g v. fsome ((m : Model) × (level_for asked ≡ (handle_of m).level)) λ z.
-        fown handle z.0 v
-        ⋆ promises (handle_of z.0) (
-            MayReturn work g.0 asked.wanted (limit_for asked)
-              (unbounded_with {𝓁} (ending_at (exit_level_for asked))));
-  }
-
-  abbrev pub spawns : (handle : Name {𝓁}) (work : Callable {𝓁}) → Rows {𝓁}
-  spawns handle work asked =
-      OneRowEach work.Ghost λ g. row_of (spawn_contract handle (work.stated g) asked)
-
-  abbrev pub spawns_with_stack : (handle : Name {𝓁}) (work : Callable {𝓁}) → Rows {𝓁}
-  spawns_with_stack handle work asked =
-      OneRowEach work.Ghost λ g. row_of (with_stack (spawn_contract handle (work.stated g) asked))
-
-  abbrev pub finish_contract : (child T : Name {𝓁}) → Asked → Contract {0, 𝓁}
-  finish_contract child T asked = record {
-    parameters = [ concrete_of child ];
-    result = concrete_of T;
-    Ghost = Handle × Token × Value;
-    arguments = λ g. [ g.2 ];
-    fold = λ _. asked.needs.fold;
-    during = λ _. [];
-    Suits = λ g. MayWaitAt asked g.0.level;
-    pre = λ g. joinable T g.0 g.1 g.2;
-    post = λ g v. fsome Model λ m. fown T m v ⋆ fulfills g.0 m ⋆ falive g.1;
-  }
-
-  abbrev pub finishes : (child T : Name {𝓁}) → Rows {𝓁}
-  finishes child T asked = OneRowEach (Unit {0}) λ _. row_of (finish_contract child T asked)
-
-  abbrev pub wait_contract : (child T : Name {𝓁}) → Asked → Contract {0, 𝓁}
-  wait_contract child T asked = record (finish_contract child T asked) {
-    result = unit_type;
-    post = λ g _. fsome (Child g.0 g.2) λ it.
-        let flag = it.signal.latch.flag in
-        (fdone T g.0 it.result ⋆ falive g.1 ⋆ froom Flag flag)
-        ⋆ allocation Flag flag 1
-        ⋆ allocation T it.result 1;
-  }
-
-  abbrev pub waits : (child T : Name {𝓁}) → Rows {𝓁}
-  waits child T asked = OneRowEach (Unit {0}) λ _. row_of (wait_contract child T asked)
-
-  -- What is left of `finish` after the wait.
-  abbrev pub take_contract : (child T : Name {𝓁}) → Asked → Contract {0, 𝓁}
-  take_contract child T asked = record (finish_contract child T asked) {
-    Suits = λ _ t. Offers asked.needs t × IsUnlimited asked.wanted.may;
-    pre = λ g. (wait_contract child T asked).post g g.2;
-  }
-
-  abbrev pub takes : (child T : Name {𝓁}) → Rows {𝓁}
-  takes child T asked = OneRowEach (Unit {0}) λ _. row_of (take_contract child T asked)
-
-  -- ---- The new thread
-
-  pub record Job (during : Lifetime) : Type 𝓁 where
-    pub level : Option Level
-    pub address : Pointer
-    pub closure : Lent during
-    pub outcome : ℕ
-    pub value : Value
-    pub child : Child (record { level = level; outcome = outcome }) value
-
-  -- All that it is given, besides its token and its own state.
-  abbrev pub fjob : {during : Lifetime} (J : Name {𝓁}) → Stated {𝓁} → Asked → Job during → Formula {𝓁}
-  fjob J work asked job =
-      let h : Handle = record { level = job.level; outcome = job.outcome } in
-      let c = concrete_of J in
-      let m = job.closure.model in
-      fpoints c whole job.address (aggregate c 0 (to_values [ job.closure.value, job.value ]))
-      ⋆ allocation J job.address 1
-      ⋆ fown (closure_of work) m job.closure.value
-      ⋆ fobservation (IsReady work m asked.wanted asked.lock_limit asked.ambient)
-      ⋆ froom work.result job.child.result
-      ⋆ (promises h (MayReturn work m asked.wanted asked.lock_limit asked.ambient) ⋆ foutcome h nil)
-      ⋆ fsetter job.child.signal job.closure.token (fdone work.result h job.child.result)
-
-  abbrev pub MayRunAt : Asked → Option Level → Type 0
-  MayRunAt asked level =
-      (cond asked.wanted.is_total (some asked.lock_limit) none ≡ level)
-      × MayCall asked.needs.fold (returns (walk_measure {𝓁}))
-      × (asked.wanted.is_total ≡ true → exit_limit 0 ≤ asked.lock_limit)
-      × IsFirstCall asked
-
-  -- With a level, it starts out owing a wake-up. It ends without its token, which its last store gives away.
-  abbrev pub run_row : (J : Name {𝓁}) → Stated {𝓁} → Asked → Row {𝓁}
-  run_row J work asked = record {
-    Ghost =
-        (job : Job asked.during) × (id : ℕ) × Home
-        × MayRunAt asked job.level
-        × (farewell : Option Obligation) × MayOwe asked farewell;
-    claim = λ z. record { thread = z.1; fold = asked.needs.fold };
-    parameters = [ raw_pointer_type ];
-    result = unit_type;
-    pre = λ z arguments.
-        let signal = z.0.child.signal in
-        let t = child_thread z.1 z.2 (latch_debts signal.latch) z.4 asked.needs.alive.exit_level in
-        fgiven ([ ptr z.0.address ] ≡ arguments)
-          (frunning (end_token signal z.0.closure.token) t (fjob J work asked z.0));
-    post = λ z _. fwound_up z.1 z.2 ⋆ fatom (has_obligations z.1 (last_debts z.4));
-  }
-
-  abbrev pub runs : (J : Name {𝓁}) (work : Callable {𝓁}) → Rows {𝓁}
-  runs J work asked = OneRowEach work.Ghost λ g. run_row J (work.stated g) asked
-
-  -- ---- A thread that nobody joins. It owes no wake-up.
-
-  abbrev pub fdetached_job : Stated {𝓁} → Asked → Pointer × Model × Value → Formula {𝓁}
-  fdetached_job work asked (address, m, v) =
-      fpoints (concrete_of (closure_of work)) whole address v
-      ⋆ allocation (closure_of work) address 1
-      ⋆ fown (closure_of work) m v
-      ⋆ fobservation (IsReady work m asked.wanted asked.lock_limit asked.ambient)
-
-  abbrev pub MayRunDetached : Asked → Type 0
-  MayRunDetached asked =
-      [] ⊑ asked.during × MayCall asked.needs.fold (returns (walk_measure {𝓁})) × IsFirstCall asked
-
-  abbrev pub detached_row : Stated {𝓁} → Asked → Row {𝓁}
-  detached_row work asked = record {
-    Ghost =
-        (Pointer × Model × Value)
-        × (id : ℕ) × Home
-        × Lift {0, 𝓁} (MayRunDetached asked)
-        × (farewell : Option Obligation) × MayOwe asked farewell;
-    claim = λ z. record { thread = z.1; fold = asked.needs.fold };
-    parameters = [ raw_pointer_type ];
-    result = unit_type;
-    pre = λ z arguments. fgiven ([ ptr (z.0).0 ] ≡ arguments) (
-        fthread (child_thread z.1 z.2 [] z.4 asked.needs.alive.exit_level)
-        ⋆ fdetached_job work asked z.0);
-    post = λ z _. fwound_up z.1 z.2 ⋆ fatom (has_obligations z.1 (last_debts z.4));
-  }
-
-  abbrev pub runs_detached : (work : Callable {𝓁}) → Rows {𝓁}
-  runs_detached work asked = OneRowEach work.Ghost λ g. detached_row (work.stated g) asked

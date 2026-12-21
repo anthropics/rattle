@@ -1,168 +1,206 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What Linux's reply leaves in a call's buffers.
+-- Each reuse of a live number keeps a close of its own, as calls begin and end.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
-    AreWithin, Rules, split_within, target_of
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Scatter use
-    AreInside, AreLow, all_scattered, targets_in
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use
-    length_of_numbers, numbers_are_bytes, or_false, same_length, take_all
-from Rattle.linux.specs.Lemmas.Operands use Room, span
-from Rattle.linux.specs.Observe use numbers
-from RattleLanguage.Bytes use Range, in_range
-from RattleLanguage.Options use all
-from RattleLists.Cases use both_true, both_true as and_right
-from RattleThreads.Kernel use filled_with, fits_buffers
-from X86.Base.Bits use Byte, toNat
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Atomic.Picks use Reuses
+from Rattle.linux.specs.Lemmas.Follows.Table use
+    AreBacked, IsAmong, Jobs, closers_in, how_many, is_closing, own_in, reuses_in, weigh
+from RattleLinuxDescriptors.Proofs.Steps use bit
+from X86.Base.Prelude use compareNat, ◌<ᵇ◌
+from X86.Init use eqNat, ◌!=◌, ◌==◌
+from X86.Proofs.Basics use by_cases
 use X86.Std.List
-from X86User.Linux.External.Marshal use
-    Marshalled, OutBuffer, OutBuffer-fits, totalSize, wellFormedReply
-from X86User.Linux.Interface use SyscallReply
-from X86User.Linux.Monad use isErrno
-from X86User.Machine.Interface use U64
-from native.Bool use eqb, leb, ltb
-from native.List use get_or, length
-from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
-from std.List use List, [], drop, map, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from X86User.Linux.Descriptors use FdTable-settle
+from X86User.Linux.State use FdWork, eqFdState
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌≡◌
 
-abbrev pub AllRules : List (Room U64) → Type 0
-AllRules [] = Unit {0}
-AllRules (_ ∷ rest) = Rules × AllRules rest
+pub is_its_length : (items : List ℕ) → List.length items ≡ how_many items
+is_its_length [] = refl
+is_its_length (_ ∷ rest) = omega only (is_its_length rest)
 
-abbrev pub targets_for : (rooms : List (Room U64)) → AllRules rooms → List OutBuffer
-targets_for [] _ = []
-targets_for (room ∷ rest) rules = target_of room rules.0 ∷ targets_for rest rules.1
+pub filter_weighs : {A : Type 0} (test : A → Bool) (items : List A)
+    → List.length (List.filter test items) ≡ weigh test items
+filter_weighs _ [] = refl
+filter_weighs test (first ∷ rest) =
+    let later = filter_weighs test rest in
+    by_cases (test first) (λ it. rw it (omega only later)) λ it. rw it (omega only later)
 
-abbrev pub HasTargets : List Marshalled → List (Room U64) → Type 0
-HasTargets args rooms = (rules : AllRules rooms) × (targets_in args ≡ targets_for rooms rules)
+weigh_filtered : (kept test : ℕ → Bool) (items : List ℕ)
+    → weigh test (List.filter kept items) ≡ weigh (λ it. kept it && test it) items
+weigh_filtered _ _ [] = refl
+weigh_filtered kept test (first ∷ rest) =
+    let later = weigh_filtered kept test rest in
+    by_cases (kept first) (λ it. rw it (omega only later)) λ it. rw it (omega only later)
 
-abbrev pub limits_in : List Marshalled → List ℕ
-limits_in = List.filterMap λ (it : Marshalled). it.maxResult
+mod _ (number : ℕ) where
+  pub with_more : (few many : List ℕ)
+      → IsAmong few many
+      → (reuses : Reuses) (earlier : ℕ) → AreBacked number few reuses earlier
+      → AreBacked number many reuses earlier
+  with_more _ _ _ [] _ _ = tt
+  with_more few many among (_ ∷ rest) _ (here, later) =
+      (λ same. ((here same).0, λ test. omega only ((here same).1 test, among test)),
+        with_more few many among rest _ later)
 
-abbrev pub first_size : List Range → ℕ
-first_size [] = 0
-first_size (part ∷ _) = part.size
+  pub with_reuse : (closers : List ℕ) (last : ℕ × List ℕ) (reuses : Reuses) (earlier : ℕ)
+      → (last.0 == number ≡ true
+          → earlier + reuses_in number reuses < how_many last.1 × IsAmong last.1 closers)
+      → AreBacked number closers reuses earlier
+      → AreBacked number closers (reuses ++ [ last ]) earlier
+        × (reuses_in number (reuses ++ [ last ]) ≡ reuses_in number reuses + bit (last.0 == number))
+  with_reuse _ _ [] _ fits _ = ((λ same. (omega only (fits same).0, (fits same).1), tt), omega)
+  with_reuse closers last (first ∷ rest) earlier fits (here, later) =
+      let next =
+        with_reuse closers last rest (earlier + bit (first.0 == number))
+          (λ same. (omega only (fits same).0, (fits same).1)) later in
+      ((here, next.0), omega only next.1)
 
-abbrev pub each_fits : (result : U64) → List OutBuffer → List (List Byte) → Bool
-each_fits _ [] [] = true
-each_fits result (first ∷ rest) (bytes ∷ written) =
-    OutBuffer-fits first result bytes && each_fits result rest written
-each_fits _ _ _ = false
+-- ## When a slot's call ends
 
-abbrev pub are_filled : (result : ℕ) → List (Room U64) → (received : List (List ℕ)) → Bool
-are_filled _ [] _ = true
-are_filled result (room ∷ rest) received =
-    leb (room.least result) (length (get_or received 0 []))
-    && are_filled result rest (drop 1 received)
+mod _ (slot : ℕ) where
+  abbrev pub without : List ℕ → List ℕ
+  without = List.filter λ (it : ℕ). it != slot
 
--- MIR receives these bytes where Linux writes those, if `Known` holds of memory.
-pub record Fills (Known : (ℕ → ℕ) → Type 0) (result : U64) (rooms : List (Room U64))
-    (written : List (OutBuffer × List Byte)) (received : List (List ℕ)) : Type 0 where
-  pub fits : fits_buffers (map (span toNat) rooms) received ≡ true
-  pub is_enough : isErrno result ≡ false → are_filled (toNat result) rooms received ≡ true
-  pub is_stored : (old : ℕ → ℕ)
-      → Known old
-      → all_scattered written old ≡ filled_with (map (span toNat) rooms) received old
+  abbrev pub mentions : List ℕ → ℕ
+  mentions = weigh λ (it : ℕ). it == slot
 
--- Linux's targets stand for MIR's rooms.
-pub record StandFor (filled : List Range) (Known : (ℕ → ℕ) → Type 0)
-    (shown : List (List ℕ) → List (List ℕ)) (rooms : List (Room U64)) (targets : List OutBuffer)
-    : Type 0 where
-  pub are_inside : AreInside filled (List.flatMap (λ (it : OutBuffer). it.ranges) targets)
-  pub fills : (result : U64) (written : List (List Byte))
-      → each_fits result targets written ≡ true
-      → Fills Known result rooms (List.zip targets written) (shown (map numbers written))
+  abbrev pub others_in : Jobs → Jobs
+  others_in = List.filter λ (it : ℕ × FdWork). it.0 != slot
 
-mod _ (room : Room U64) (rules : Rules) where
-  pub is_between : (result : U64) (bytes : List Byte)
-      → OutBuffer-fits (target_of room rules) result bytes ≡ true
-      → length bytes ≤ room.size
-        × (isErrno result ≡ false → room.least (toNat result) ≤ length bytes)
-  unfolding OutBuffer-fits totalSize
-  is_between _ bytes fits = (grind_qf only (fits, same_length bytes),
-      λ succeeds. grind_qf only (fits, succeeds, same_length bytes))
+  pub splits_off : (items : List ℕ) → how_many items ≡ how_many (without items) + mentions items
+  splits_off [] = refl
+  splits_off (first ∷ rest) =
+      let later = splits_off rest in
+      by_cases (first == slot) (λ it. rw it (omega only later)) λ it. rw it (omega only later)
 
-abbrev pub ArePlain : (filled : List Range) → List (Room U64) → List OutBuffer → Type 0
-ArePlain filled = StandFor filled (λ _. Unit {0}) λ outputs. outputs
+  pub never_mentioned : (items : List ℕ) → mentions items ≡ 0 → without items ≡ items
+  never_mentioned [] _ = refl
+  never_mentioned (first ∷ rest) never =
+      by_cases (first == slot) (λ it. absurd (omega only (never, ap bit it)))
+        λ it. rw it (ap (first ∷◌) (never_mentioned rest (omega only never)))
 
-abbrev pub may_be_filled : Room U64 → Bool
-may_be_filled room = ltb 0 room.size || eqb (toNat room.start) 1
+  pub is_mentioned : (items : List ℕ) → List.contains items slot ≡ 0 <ᵇ mentions items
+  is_mentioned [] = refl
+  is_mentioned (_ ∷ rest) = grind_qf only (is_mentioned rest)
 
-pub plain_targets : (filled : List Range) (rooms : List (Room U64)) (rules : AllRules rooms)
-    → AreLow filled
-    → AreWithin (map (span toNat) rooms) filled
-    → all may_be_filled rooms ≡ true
-    → ArePlain filled rooms (targets_for rooms rules)
-plain_targets _ [] _ _ _ _ = record {
-  are_inside = tt;
-  fills = λ _. elim [
-    | [] ↦ λ _. record { fits = refl; is_enough = λ _. refl; is_stored = λ _ _. refl }
-    | _ ∷ _ ↦ λ never. absurd (false≢true never)
-  ];
-}
-plain_targets filled (room ∷ rest) rules is_low within have_bytes =
-    let parts = split_within (span toNat room) (map (span toNat) rest) filled within in
-    let later = plain_targets filled rest rules.1 is_low parts.1 (grind_qf only have_bytes) in
-    let start = toNat room.start in
-    record {
-      are_inside =
-          (record {
-            writes = refl;
-            starts_low = grind_qf only (have_bytes, is_low start, parts.0 start);
-            within = λ address here.
-                parts.0 address (or_false (in_range (span toNat room) address) here);
-          },
-            later.are_inside);
-      fills = λ result. elim [
-        | [] ↦ λ never. absurd (false≢true never)
-        | bytes ∷ written ↦ λ do_fit.
-            let here = OutBuffer-fits (target_of room rules.0) result bytes in
-            let others = each_fits result (targets_for rest rules.1) written in
-            let size = is_between room rules.0 result bytes ((both_true here others do_fit).0) in
-            let next = later.fills result written ((and_right here others do_fit).1) in
-            let with_first = λ (old : ℕ → ℕ) (own : List Byte).
-              filled_with [ span toNat room ] [ numbers own ] old in
-            record {
-              fits =
-                  grind_qf only
-                    (numbers_are_bytes bytes, size.0, length_of_numbers bytes, next.fits);
-              is_enough = λ succeeds.
-                  grind_qf only (size.1 succeeds, length_of_numbers bytes, next.is_enough succeeds);
-              is_stored = λ old _.
-                  ap
-                    (λ own.
-                      all_scattered (List.zip (targets_for rest rules.1) written)
-                        (with_first old own))
-                    (take_all room.size bytes size.0)
-                  ∙ next.is_stored (with_first old bytes) tt;
-            }
-      ];
-    }
+  pub has_none_left : (jobs : Jobs) → own_in slot (others_in jobs) ≡ []
+  has_none_left [] = refl
+  has_none_left (first ∷ rest) =
+      by_cases (first.0 == slot) (λ it. rw it (has_none_left rest))
+        λ it. rw it (rw it (has_none_left rest))
 
-in_parts : (result : U64) (targets : List OutBuffer) (written : List (List Byte))
-    → each_fits result targets written ≡ (
-        eqb (List.length targets) (List.length written)
-        && List.all (List.zip targets written) λ it. OutBuffer-fits it.0 result it.1)
-in_parts result (_ ∷ rest) (_ ∷ written) = grind_qf only (in_parts result rest written)
-in_parts _ [] [] = refl
-in_parts _ _ _ = grind_qf
+  pub others_are_left : (other : ℕ)
+      → eqb slot other ≡ false
+      → (jobs : Jobs) → own_in other jobs ≡ own_in other (others_in jobs)
+  others_are_left _ _ [] = refl
+  others_are_left other differ (first ∷ rest) =
+      let later = others_are_left other differ rest in
+      by_cases (first.0 == slot)
+        (λ it.
+          let apart : first.0 == other ≡ false = grind_qf only (it, differ) in rw (it, apart) later)
+        λ it. rw it (ap (λ (own : List FdWork). cond (first.0 == other) (first.1 ∷ own) own) later)
 
-mod _ (allowed : U64 → Bool) (args : List Marshalled) where
-  pub reply_is_bounded : (given : SyscallReply)
-      → wellFormedReply allowed args given ≡ true
-      → isErrno given.result ≡ false
-      → (allowed given.result ≡ true)
-        × (List.all (limits_in args) (λ most. leb (toNat given.result) most) ≡ true)
-  unfolding wellFormedReply
-  reply_is_bounded _ holds succeeds = grind_qf only (holds, succeeds)
+  pub had_none : (jobs : Jobs) → own_in slot jobs ≡ [] → jobs ≡ others_in jobs
+  had_none [] _ = refl
+  had_none (first ∷ rest) never =
+      by_cases (first.0 == slot) (λ it. let wrong = rw it at never in absurd (cc only wrong))
+        λ it. rw it (ap (first ∷◌) (had_none rest (rw it at never)))
 
-  pub reply_fits : (given : SyscallReply)
-      → wellFormedReply allowed args given ≡ true
-      → each_fits given.result (targets_in args) given.outputs ≡ true
-  unfolding wellFormedReply
-  reply_fits given holds =
-      grind_qf only (holds, in_parts given.result (targets_in args) given.outputs)
+  mod _ (number : ℕ) where
+    pub closers_left :
+        (jobs : Jobs) → closers_in number (others_in jobs) ≡ without (closers_in number jobs)
+    closers_left [] = refl
+    closers_left (first ∷ rest) =
+        let later = closers_left rest in
+        by_cases (first.0 == slot)
+          (λ own.
+            rw own
+              (by_cases (is_closing number first.1) (λ it. rw it (rw own later)) λ it. rw it later))
+          λ other. rw other (
+            by_cases (is_closing number first.1) (λ it. rw it (rw other (ap (first.0 ∷◌) later)))
+              λ it. rw it later)
+
+    pub own_closes : (jobs : Jobs)
+        → mentions (closers_in number jobs) ≡ weigh (is_closing number) (own_in slot jobs)
+    own_closes [] = refl
+    own_closes (first ∷ rest) =
+        let later = own_closes rest in
+        by_cases (first.0 == slot)
+          (λ own.
+            by_cases (is_closing number first.1)
+              (λ it. rw (own, it) (grind_qf only (own, it, later)))
+              λ it. rw (own, it) (grind_qf only (own, it, later)))
+          λ own.
+            by_cases (is_closing number first.1)
+              (λ it. rw (own, it) (grind_qf only (own, it, later))) λ it. rw (own, it) later
+
+    abbrev pub is_spared : Reuses → Bool
+    is_spared reuses =
+        List.contains
+          (List.map (λ (it : ℕ × List ℕ). it.0)
+            (List.filter (λ (it : ℕ × List ℕ). List.contains it.1 slot) reuses))
+          number
+
+    pub spared_by : (first : ℕ × List ℕ) (rest : Reuses)
+        → is_spared (first ∷ rest)
+          ≡ (List.contains first.1 slot && first.0 == number || is_spared rest)
+    spared_by first _ =
+        by_cases (List.contains first.1 slot) (λ it. rw it (grind_qf only tt)) λ it. rw it
+
+    mod _ (closers : List ℕ) (once : mentions closers ≤ 1) where
+      pub only_if_closing : (reuses : Reuses) (earlier : ℕ)
+          → AreBacked number closers reuses earlier
+          → bit (is_spared reuses) ≤ mentions closers
+      only_if_closing [] _ _ = omega
+      only_if_closing (first ∷ rest) _ (here, later) =
+          let others = only_if_closing rest _ later in
+          rw (spared_by first rest) (
+            by_cases (first.0 == number)
+              (λ same. grind_qf only (others, is_mentioned first.1, (here same).1 λ it. it == slot))
+              λ other. grind_qf only (others, other))
+
+      pub settles : (reuses : Reuses) (done : List ℕ) (earlier fewer : ℕ)
+          → earlier ≡ fewer + bit (List.contains done number)
+          → AreBacked number closers reuses earlier
+          → AreBacked number (without closers) (FdTable-settle slot done reuses) fewer
+            × (reuses_in number (FdTable-settle slot done reuses)
+                  + bit (not (List.contains done number) && is_spared reuses)
+                ≡ reuses_in number reuses)
+      unfolding FdTable-settle
+      settles [] _ _ _ _ _ = (tt, grind_qf only tt)
+      settles (first ∷ rest) done earlier fewer so_far (here, later) =
+          let is_it = first.0 == number in
+          let was_done : not is_it
+                || eqb (bit (List.contains done first.0)) (bit (List.contains done number))
+              ≡ true =
+            by_cases is_it
+              (λ same.
+                let is_same : first.0 ≡ number = grind_qf only same in
+                grind_qf only (ap (λ (it : ℕ). List.contains done it) is_same))
+              λ other. grind_qf only other in
+          rw (spared_by first rest) (
+            by_cases (List.contains first.1 slot && not (List.contains done first.0))
+              (λ goes.
+                let next =
+                  settles rest (first.0 ∷ done) (earlier + bit is_it) fewer
+                    (grind_qf only (goes, was_done, so_far)) later in
+                rw goes (next.0, grind_qf only (goes, was_done, next.1)))
+              λ stays.
+                let next =
+                  settles rest done (earlier + bit is_it) (fewer + bit is_it) (omega only so_far)
+                    later in
+                rw stays
+                  ((λ same.
+                        let (enough, among) = here same in
+                        (grind_qf only (same, stays, was_done, so_far, enough, once,
+                            among λ it. it == slot, is_mentioned first.1, splits_off first.1),
+                          λ test. omega only (among λ it. it != slot && test it,
+                            weigh_filtered (λ it. it != slot) test first.1,
+                            weigh_filtered (λ it. it != slot) test closers)),
+                      next.0),
+                    grind_qf only (stays, was_done, next.1)))

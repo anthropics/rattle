@@ -1,72 +1,77 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Places, as `place` follows them.
+//! Assignments that name no open type.
 
-ghost { from Rattle.layout.specs.Internal.Functions use IsCurrent };
-ghost { from Rattle.to_mid.specs.Internal.Typing use shape_at_end };
-ghost { from RattleLemmas.Options use IfSome };
+use super::{Context, calls, intrinsics, operators, places};
+use mir::{List, Local, Operand, Rvalue};
 
-use super::Context;
-use layout::ShapeId;
-use mir::{Local, Operand, Place, Projection};
-
-/// Where a place's projections lead.
-#[derive(Clone, Copy)]
-enum End {
-    /// One of them doesn't apply.
-    Stuck,
-    /// To a field or an element whose type the function doesn't name.
-    Unnamed,
-    At(ShapeId),
-}
-
-fn arrive(found: Option<ShapeId>) -> End
-    ensures { shape_at_end result ≡ found }
-{
-    match found {
-        Some(shape) => End::At(shape),
-        None => End::Unnamed,
-    }
-}
-
-fn project(context: &Context<'_>, from: End, projection: Projection) -> End
-    requires { IfSome (shape_at_end from) (IsCurrent context.now.layouts.now) }
-    ensures { IfSome (shape_at_end result) (IsCurrent context.now.layouts.now) }
-{
-    match (from, projection) {
-        (_, Projection::Unaligned) | (End::At(_), Projection::Further(_)) => from,
-        (End::At(shape), Projection::Field(variant, index)) => {
-            match context.field_offset(shape, variant, index as u64) {
-                Some(_) => arrive(context.layouts.field(shape, variant, index as u64)),
-                None => End::Stuck,
-            }
+pub(super) fn assign(context: &Context<'_>, local: Local, rvalue: &Rvalue<'_>) -> bool {
+    match rvalue {
+        Rvalue::Unary(op, ty, operand) => operators::unary(context, *op, *ty, *operand),
+        Rvalue::Binary(op, ty, left, right) => operators::binary(context, *op, *ty, *left, *right),
+        Rvalue::MulAdd(_, ty, ..) => operators::mul_add(context, *ty),
+        Rvalue::Cast(from, to, operand)
+        | Rvalue::TruncatingCast(from, to, operand)
+        | Rvalue::SaturatingCast(from, to, operand)
+        | Rvalue::RoundingCast(_, from, to, operand) => {
+            operators::cast(context, *from, *to, *operand)
         }
-        (End::At(shape), Projection::Element(_)) if context.has_parts(shape) => arrive(
-            context.layouts.element(shape),
-        ),
-        _ => End::Stuck,
+
+        Rvalue::Construct(_, variant, fields) => construct(context, local, *variant, fields),
+        Rvalue::Extract(whole, variant, index) => {
+            offset_in(context, *whole, *variant, *index).is_some()
+        }
+        Rvalue::VariantOf(whole) => has_fields(context, *whole, 0, 0),
+        Rvalue::Load(place) => places::is_located(context, place),
+        Rvalue::AddressOf(place) => places::is_located(context, place),
+        Rvalue::VariantAt(place) => places::variant_at(context, place),
+
+        Rvalue::FunctionPointer(function) => calls::has_descriptor(context, function),
+        Rvalue::Intrinsic(intrinsic, operands) => {
+            intrinsics::closed(context, local, intrinsic, operands.len())
+        }
+        _ => true,
     }
 }
 
-fn follow(context: &Context<'_>, place: &Place<'_>) -> End
-    ensures { IfSome (shape_at_end result) (IsCurrent context.now.layouts.now) }
-{
-    let mut end = arrive(context.layouts.shape(place.ty));
-    for projection in place.projections.clone() {
-        end = project(context, end, projection);
-    }
-    end
+pub(super) fn offset_in(
+    context: &Context<'_>,
+    whole: Operand,
+    variant: u32,
+    index: u32,
+) -> Option<u64> {
+    context.field_offset(context.shape_of(whole)?, variant, index as u64)
 }
 
-/// Whether it has an address. Tables lead through an open type.
-pub(super) fn is_located(context: &Context<'_>, place: &Place<'_>) -> bool {
-    context.layouts.shape(place.ty).is_none() || !matches!(follow(context, place), End::Stuck)
+/// Whether it is a struct, an enum or an array, and the variant has room for this many.
+pub(super) fn has_fields(
+    context: &Context<'_>,
+    whole: Operand,
+    variant: u32,
+    count: usize,
+) -> bool {
+    let Some(shape) = context.shape_of(whole) else {
+        return false;
+    };
+    match count.checked_sub(1) {
+        Some(last) => context.field_offset(shape, variant, last as u64).is_some(),
+        None => context.has_parts(shape),
+    }
 }
 
-pub(super) fn variant_at(context: &Context<'_>, place: &Place<'_>) -> bool {
-    match follow(context, place) {
-        End::At(shape) => context.has_parts(shape),
-        _ => false,
+/// No value has a field of its own type.
+fn construct(
+    context: &Context<'_>,
+    local: Local,
+    variant: u32,
+    fields: &List<'_, Operand>,
+) -> bool {
+    let whole = Operand::Copy(local);
+    for field in fields.clone() {
+        if field == whole {
+            return false;
+        }
     }
+    has_fields(context, whole, variant, fields.len())
 }

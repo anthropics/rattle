@@ -1,130 +1,43 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `TwoSquare`.
+-- What the library has under `TypeCat`.
 
-pub from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
-pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use
-    coded, equiv_nat_trans_apply, equiv_nat_trans_symm_apply, h_comp-app, h_comp_v_comp_h_comp,
-    h_id-app, mk, nat_trans, op, prod-app, v_comp-app, v_id-app, whisker_bottom-app,
-    whisker_left-app, whisker_right-app, whisker_top-app
-unfoldable pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use
-    equiv_nat_trans, h_comp, h_id, prod, v_comp, v_id, whisker_bottom, whisker_left, whisker_right,
-    whisker_top
-pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
-    CostructuredArrowDownward, GuitartExact, GuitartExactᵖ, IsConnected-rightward_iff_downward,
-    StructuredArrowRightward, costructured_arrow_downward_precomp,
-    costructured_arrow_downward_precomp-map, costructured_arrow_downward_precomp-obj,
-    costructured_arrow_rightward, costructured_arrow_rightward-Final_iff_of_iso,
-    costructured_arrow_rightward-map, costructured_arrow_rightward-obj, equivalence_j,
-    equivalence_j-counit_iso, equivalence_j-functor, equivalence_j-inverse, equivalence_j-unit_iso,
-    final_costructured_arrow, guitart_exact_id, guitart_exact_of_is_equivalence_of_is_iso,
-    initial_structured_arrow, is_connected_costructured_arrow, is_connected_structured_arrow,
-    structured_arrow_downward, structured_arrow_downward-Initial_iff_of_iso,
-    structured_arrow_downward-map, structured_arrow_downward-obj
-pub from mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare use
-    h_comp', h_comp'-app, whisker_horizontal, whisker_horizontal-app
-pub from mathlib.CategoryTheory.GuitartExact.KanExtension.TwoSquare use
-    HasPointwiseLeftKanExtension-iff, HasPointwiseLeftKanExtensionAt-iff,
-    HasPointwiseRightKanExtension-iff, HasPointwiseRightKanExtensionAt-iff,
-    IsIso-lan_base_change-app_iff, IsIso-ran_base_change-app_iff, has_left_kan_extension,
-    has_pointwise_left_kan_extension, has_pointwise_right_kan_extension, has_right_kan_extension,
-    is_iso_functor_lan_base_change, is_iso_functor_ran_base_change, is_iso_lan_base_change_app,
-    is_iso_ran_base_change_app, lan_base_change-app, ran_base_change-app
-unfoldable pub from mathlib.CategoryTheory.GuitartExact.KanExtension.TwoSquare use
-    lan_base_change, ran_base_change
-pub from mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare use
-    guitart_exact_id', guitart_exact_of_is_equivalence_of_is_iso', guitart_exact_opposite_op,
-    structured_arrow_rightward_op_equivalence-counit_iso,
-    structured_arrow_rightward_op_equivalence-functor,
-    structured_arrow_rightward_op_equivalence-functor-map_left_right,
-    structured_arrow_rightward_op_equivalence-functor-obj-hom_right,
-    structured_arrow_rightward_op_equivalence-functor-obj_left_hom,
-    structured_arrow_rightward_op_equivalence-functor-obj_left_left_as,
-    structured_arrow_rightward_op_equivalence-functor-obj_left_right,
-    structured_arrow_rightward_op_equivalence-functor-obj_right_as,
-    structured_arrow_rightward_op_equivalence-inverse,
-    structured_arrow_rightward_op_equivalence-inverse-map,
-    structured_arrow_rightward_op_equivalence-inverse-obj,
-    structured_arrow_rightward_op_equivalence-unit_iso,
-    structured_arrow_rightward_op_equivalence_functor,
-    structured_arrow_rightward_op_equivalence_inverse
-unfoldable pub from mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare use
-    structured_arrow_rightward_op_equivalence
-pub from mathlib.CategoryTheory.GuitartExact.Over.TwoSquare use over_post
-pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare use
-    v_comp', v_comp'-app, whisker_vertical, whisker_vertical-app
-unfoldable pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare use
-    structured_arrow_downward_comp
-pub mod CostructuredArrowDownward where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.CostructuredArrowDownward use
-      coded, mk, mk_surjective
-pub mod EquivalenceJ where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.EquivalenceJ use
-      functor, functor-map, functor-obj, inverse, inverse-map, inverse-obj
-pub mod GuitartExact where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use
-      IsConnected-rightward, encodes, iff_Final, iff_Initial, iff_IsConnected-downward,
-      iff_IsConnected-rightward, mere, mk
-  pub from mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.GuitartExact use
-      h_comp, h_comp', h_comp'_iff_of_EssSurj, h_comp'_iff_of_equivalences, h_comp_iff_of_EssSurj,
-      h_comp_iff_of_equivalences, of_h_comp, of_h_comp', whisker_horizontal, whisker_horizontal_iff,
-      whisker_horizontal_of_is_iso_functor
-  pub from mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.GuitartExact use op_iff
-  pub from mathlib.CategoryTheory.GuitartExact.Prod.TwoSquare.GuitartExact use prod
-  pub from mathlib.CategoryTheory.GuitartExact.Quotient.TwoSquare.GuitartExact use
-      quotient_of_Nonempty-LeftHomotopy, quotient_of_Nonempty-RightHomotopy
-  pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact use
-      of_v_comp, of_v_comp', v_comp, v_comp', v_comp'_iff_of_EssSurj, v_comp'_iff_of_equivalences,
-      v_comp_iff_of_EssSurj, v_comp_iff_of_equivalences, whisker_vertical, whisker_vertical_iff,
-      whisker_vertical_of_is_iso_functor
-  unfoldable pub from mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.GuitartExact use
-      costructured_arrow_rightward_comp
-pub mod StructuredArrowRightward where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use
-      coded, mk, mk_surjective
-  pub from mathlib.CategoryTheory.GuitartExact.Prod.TwoSquare.StructuredArrowRightward use
-      prod_equivalence, prod_equivalence-counit_iso, prod_equivalence-functor,
-      prod_equivalence-functor-map, prod_equivalence-functor-obj, prod_equivalence-functor_obj,
-      prod_equivalence-functor_obj-fst, prod_equivalence-functor_obj-snd, prod_equivalence-inverse,
-      prod_equivalence-inverse-map, prod_equivalence-inverse-obj, prod_equivalence-inverse_obj,
-      prod_equivalence-inverse_obj-hom_left, prod_equivalence-inverse_obj_left_as,
-      prod_equivalence-inverse_obj_right_hom, prod_equivalence-inverse_obj_right_left,
-      prod_equivalence-inverse_obj_right_right_as, prod_equivalence-unit_iso,
-      prod_equivalence_functor, prod_equivalence_inverse
+pub from mathlib.CategoryTheory.Action.Concrete.TypeCat use end_equiv_apply, end_equiv_symm_apply
+unfoldable pub from mathlib.CategoryTheory.Action.Concrete.TypeCat use end_equiv
+pub from mathlib.CategoryTheory.EquivalenceRelation.TypeCat use
+    Equivalence-of_EquivalenceRelation, IsTrans-of_TransitiveRelation, ROfRel, Rel-OfPair,
+    Rel-OfPair-fold, Rel-OfPair-unfold, Rel-OfPairᵖ, jointly_mono₂, p₁_of_rel, p₂_of_rel,
+    refl_of_ReflexiveRelation, symm_of_SymmetricRelation
+unfoldable pub from mathlib.CategoryTheory.EquivalenceRelation.TypeCat use
+    EquivalenceRelation-of_equivalence, ReflexiveRelation-of_refl, SymmetricRelation-of_symmetric,
+    TransitiveRelation-of_is_trans
+pub from mathlib.CategoryTheory.Sites.LocallyBijective.TypeCat use WEqualsLocallyBijective
+pub from mathlib.CategoryTheory.Sites.LocallyInjective.TypeCat use IsLocallyInjective
+pub from mathlib.CategoryTheory.Sites.LocallySurjective.TypeCat use IsLocallySurjective
+pub from mathlib.CategoryTheory.Types.Basic.TypeCat use
+    Fun, Fun-to_fun, Hom, congr_arg, hom-of_hom, hom_equiv_apply, hom_equiv_symm_apply, of_hom,
+    of_hom-eq, of_hom-hom, of_hom_apply
+unfoldable pub from mathlib.CategoryTheory.Types.Basic.TypeCat use hom_equiv
+pub mod Fun where
+  pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+      coded, coe-mk, comp, comp_apply, concrete_category, ext, ext_iff, fun_like, id, id_apply, mk,
+      mk_apply, to_fun_apply
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use hom_equiv
+pub mod Hom where
+  pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use coded, ext, ext_iff, hom
+pub mod ROfRel where
+  pub from mathlib.CategoryTheory.EquivalenceRelation.TypeCat.ROfRel use coded
 
 -- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.equiv_nat_trans_apply,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.equiv_nat_trans_symm_apply,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.h_comp-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.h_id-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.prod-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.v_comp-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.v_id-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.whisker_bottom-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.whisker_left-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.whisker_right-app,
-    mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare.whisker_top-app,
-    mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.equivalence_j-counit_iso,
-    mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.equivalence_j-unit_iso,
-    mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.GuitartExact.whisker_horizontal_iff,
-    mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.h_comp'-app,
-    mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.whisker_horizontal-app,
-    mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.structured_arrow_rightward_op_equivalence-counit_iso,
-    mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.structured_arrow_rightward_op_equivalence-unit_iso,
-    mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.structured_arrow_rightward_op_equivalence_functor,
-    mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.structured_arrow_rightward_op_equivalence_inverse,
-    mathlib.CategoryTheory.GuitartExact.Prod.TwoSquare.StructuredArrowRightward.prod_equivalence-counit_iso,
-    mathlib.CategoryTheory.GuitartExact.Prod.TwoSquare.StructuredArrowRightward.prod_equivalence-unit_iso,
-    mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact.whisker_vertical_iff,
-    mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.v_comp'-app,
-    mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.whisker_vertical-app)
-
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.final_costructured_arrow,
-      mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.initial_structured_arrow,
-      mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.is_connected_costructured_arrow,
-      mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.is_connected_structured_arrow,
-      mathlib.CategoryTheory.GuitartExact.HorizontalComposition.TwoSquare.GuitartExact.h_comp',
-      mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.guitart_exact_opposite_op,
-      mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact.v_comp')
+pub ruleset simps = (mathlib.CategoryTheory.Action.Concrete.TypeCat.end_equiv_apply,
+    mathlib.CategoryTheory.Action.Concrete.TypeCat.end_equiv_symm_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.coe-mk,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.comp_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.id_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.to_fun_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.hom_equiv_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.hom_equiv_symm_apply,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.of_hom-eq,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.of_hom-hom,
+    mathlib.CategoryTheory.Types.Basic.TypeCat.of_hom_apply)

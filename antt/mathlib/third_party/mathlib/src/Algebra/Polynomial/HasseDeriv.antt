@@ -1,567 +1,750 @@
--- Copyright (c) 2021 Johan Commelin. All rights reserved.
+-- Copyright (c) 2025 Concordance Inc. dba Harmonic. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Hasse derivative of polynomials
+-- # Homogenize a univariate polynomial
 --
--- The `k`th Hasse derivative of a polynomial ∑ a_i X^i is ∑ (i choose k) a_i X^(i-k). It is a
--- variant of the usual derivative, and satisfies
--- `k ! * (Polynomial.hasse_deriv k f) ≡ (Polynomial.derivative ^⟨ k ⟩) f`. The main benefit is that
--- is gives an atomic way of talking about expressions such as
--- `Polynomial.eval r ((Polynomial.derivative ^⟨ k ⟩) f) / k !`, that occur in Taylor expansions,
--- for example.
+-- In this file we define a function `Polynomial.homogenize p n`
+-- that takes a polynomial `p` and a natural number `n`
+-- and returns a homogeneous bivariate polynomial of degree `n`.
 --
--- ## Main declarations
+-- If `n` is at least the degree of `p`, then evaluating `Polynomial.homogenize p n` at (x, 1) gives
+-- `Polynomial.eval x p`.
 --
--- In the following, we write `D k` for the `k`-th Hasse derivative `Polynomial.hasse_deriv k`.
---
--- * `Polynomial.hasse_deriv`: the `k`-th Hasse derivative of a polynomial
--- * `Polynomial.hasse_deriv-zero`: the `0`th Hasse derivative is the identity
--- * `Polynomial.hasse_deriv-one`: the `1`st Hasse derivative is the usual derivative
--- * `Polynomial.factorial-smul-hasse_deriv`: the identity
---   `k ! • (D k f) ≡ (Polynomial.derivative ^⟨ k ⟩) f`
--- * `Polynomial.hasse_deriv-comp`: the identity D k ∘ D l = (k + l choose k) • D (k + l)
--- * `Polynomial.hasse_deriv-mul`:
---   the "Leibniz rule" `D k (f * g) ≡ ∑∈ (antidiagonal k) λ ij. D ij.0 f * D ij.1 g`
---
--- For the identity principle, see `Polynomial.eq-zero_of_hasse_deriv-eq-zero`
--- in `mathlib.Algebra.Polynomial.Taylor`.
---
--- ## Reference
---
--- https://math.fontein.de/2009/08/12/the-hasse-derivative/
+-- We use `MvPolynomial (Fin 2) R` to represent bivariate polynomials instead of R[X][Y] (i.e.,
+-- `Polynomial (Polynomial R)`), because this library has a theory about homogeneous multivariate
+-- polynomials, but not about homogeneous bivariate polynomials encoded as R[X][Y].
 
-from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatLemmas use associative_max as Nat-associative_max
-from mathlib.Algebra.Arithmetic.NatMinMax use commutative_max
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
-from mathlib.Algebra.Group.Action.Defs use one-smul
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add, map-mul
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_zero, AddZeroClass-to_add_zero,
-    HasUniqueDiv, Monoid-to_npow, NPow-to_pow, NSMul-to_smul, is_add_torsion_free_ofhas_unique_div,
-    mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-semigroup
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, CommMagma-to_mul,
-    Semigroup-to_mul, mul_assoc, mul_comm
-use mathlib.Algebra.Group.Semigroup.Commute
-from mathlib.Algebra.Group.Torsion use nsmul-eq-zero_iff
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddMonoid-nat_smul_comm_class, AddMonoid-nat_smul_comm_class', DistribMulAction-to_distrib_smul,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup,
-    mul-zero, zero-mul
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_monoid, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module, mul_action_nat_of_add_monoid
-use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra-add_monoid, AddMonoidAlgebra-distrib_smul, AddMonoidAlgebra-smul_zero_class
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
 from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
 use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd-to_exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le
-from mathlib.Algebra.Order.Sub.Defs use add-tsub_cancel_right
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-eq_iff_eq-add_of_le
-from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_non_unital_comm_semiring, Distrib-left_distrib_class,
-    Distrib-right_distrib_class, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    NonUnitalSemiring-to_semigroup_with_zero, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, add-mul,
-    distrib_of_semiring, mul-add, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    nsmul-eq-mul
-from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHomClass-to_mul_hom_class, RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class,
-    RingHomClass-to_non_unital_ring_hom_class, ◌→+*◌
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-from mathlib.Base.Encode use the
-from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
 from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Nat.Cast.Basic use map-nat_cast
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Instances.Parts.Ring use basics, naturals, polynomials, set_like
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
+use mathlib.Data.Prod.Basic.Prod
+from mathlib.Data.ZMod.Defs use Fin-comm_monoid, Fin-ne_zero_hadd_nat, Fin-non_unital_comm_ring
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, basics, cancel_orders, class_codes, fields, fins, finsets, finsupps, integers,
+    linear_ordered_monoids, modules, monoid_algebras, monoid_homs, naturals, ordered_monoids,
+    orders, polynomials
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_add,
+    AddZero-to_zero, Algebra, Algebra-id, CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field, Finsupp-add_monoid,
+    Finsupp-add_zero_class, GroupWithZero-to_div_inv_monoid, Int-has_add, InvOneClass-to_inv,
+    Module, Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-add_cancel_comm_monoid, Nat-comm_semiring, Nat-mul_one_class, NegZeroClass-to_neg,
+    NoZeroDivisors, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    SMulZeroClass-to_smul, Semifield, Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup,
+    Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_sub, add-zero, algebra_map,
+    div-eq-mul-inv, div-one, div-pow, dvd-mul_right, ite-add-ite, map-add, map-mul, map-neg,
+    map-one, map-pow, map-sub, map-sum, mul-one, mul-zero, one-mul, one-ne-zero, one-pow, pow-add,
+    pow-one, pow-sub₀, pow-zero, zero-mul, ∏∈, ∑∈, 𝐗, ◌[X], ◌→+*◌, ◌→ₗ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, in_not, in_true, or_elim, out_eq,
-    out_false, propext, refl, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤◌, ⟦◌⟧
+    #', Coded, El, Fin, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_eq, logic, no_confusion_of_nat,
+    obtain, or_elim, out_eq, out_ex, out_false, refl, subst, suc, sym, zero, ℕ, ↔-false, 𝟘, 𝟙, -◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Finset-set_like, Finsupp-fun_like-coe, Lattice-to_semilattice_inf,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order, classical,
-    classical_eq, distrib_lattice_of_linear_order, infer_instance, ite-eq_left,
-    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_iff, ite-eq_right_of_eq-false, ite_self,
-    le_of_lt, le_trans, lt_of_le_of_lt, not-le, not-lt, if◌then◌else◌
-from mathlib.Solve.Logic use ite_cases
+    False-is_empty, Finset, LinearOrder-to_partial_order, implies_congr_ctx, ite-eq_left,
+    ite-eq_right, le-or-gt, le_rfl, le_trans, right_eq-ite_iff, if◌then◌else◌, ◌→₀◌
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_semiring
+mod AddMonoidAlgebra where
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff_equiv, single
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
+      coeff_linear_equiv, lsingle
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-two, sum-univ-two
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-eq-single, sum-eq-zero, sum_congr
+      prod-cons, sum-add_distrib, sum-cons, sum-eq-single, sum-eq-zero, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      prod-empty, sum-const-zero, sum-empty, sum_nbij'
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
   pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
-  pub from mathlib.Data.Finset.Fold.Finset use fold-max-le
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Data.Finset.Insert.Finset use cons_induction, forall_mem-cons
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Erase.Finset use erase
+
+  pub mod Nat where
+    pub from mathlib.Algebra.BigOperators.NatAntidiagonal.Finset.Nat use
+        sum-antidiagonal-eq-sum-range-succ-mk
+
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
+      prod, prod-Fintype, prod-add_index', prod-single_index, sum, sum-Fintype
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use update-eq-add-single
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use
+      coe-update, single-eq_of_ne, single-eq_same, single-zero
+  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree-eq-sum, degree-single, weight_apply
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single, update
+  unfoldable pub from mathlib.Data.Finsupp.Weight.Finsupp use degree, weight
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
+
+mod Grind where
+  pub mod Fin where
+    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq, val-OfNat-of_nat
+
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use erase
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+
+  pub mod Nat where
+    unfoldable pub from mathlib.Data.Multiset.NatAntidiagonal.Multiset.Nat use antidiagonal
+
+mod MvPolynomial where
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
+      C-mul', C-mul-X-pow-eq-monomial, C·, X, X-pow-eq-monomial, as_sum, coeff-monomial,
+      coeff_add_monoid_hom-map-add', coeff_add_monoid_hom-map-zero', mem-support_iff, monomial-eq,
+      monomial-eq-zero, monomial-single-add, monomial-zero, monomial·, smul-monomial, sum_def,
+      support
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
+      aeval, aeval-X, aeval-monomial, aeval-sum, aeval_def, aeval·, eval, eval-X, eval-monomial,
+      eval-sum, eval₂, eval₂-C, eval₂-X, eval₂-add, eval₂-mul, eval₂-pow, eval₂-zero, map,
+      map-monomial, map·
+  pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial use IsHomogeneous
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, monomial
+  unfoldable pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial use IsHomogeneousᵖ
+  unfoldable pub from mathlib.RingTheory.MvPolynomial.WeightedHomogeneous.MvPolynomial use
+      IsWeightedHomogeneousᵖ
+
+  pub mod IsHomogeneous where
+    pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial.IsHomogeneous use
+        X-pow, degree-eq-sum-deg-support, monomial, mul, sum
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use sub-eq-zero_of_le, sub_self
+  pub from mathlib.Algebra.Arithmetic.Nat use add-sub_of_le, lt-succ_iff, zero-mul
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
   pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
   pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast-Commute
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-succ, cast-zero
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      choose, choose-eq-zero_iff, choose-eq-zero_of_lt, choose-mul, choose-one_right,
-      choose-succ_right_eq, choose-zero_right, choose_self, choose_symm_add
-  pub from mathlib.Data.Nat.Choose.Vandermonde.Nat use add-choose-eq
   unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+
+mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use one_apply
+  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
+
 pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      C-eq-algebra_map, aeval-X_left, aeval_def, aeval·
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C-mul-X-pow-eq-monomial, C_1, coeff-monomial, ext, induction_on', lhom_ext', mem-support_iff,
-      monomial, monomial-eq-zero_iff, monomial-mul-monomial, monomial-one-one-eq-X,
-      monomial-zero_left, monomial-zero_right, monomial·, not_mem-support_iff, smul-monomial, sum,
-      sum-monomial-eq, sum-monomial_index, sum_def, support
-  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use nat_degree-sum-le
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-smul, coeff-sum, lsum, lsum_apply
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree, nat_degree-monomial
+      X-pow-eq-monomial, coeff-monomial, coeff-monomial_same, ext, induction_on', mem-support_iff,
+      monomial·, sum, sum_def, support
+  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use nat_degree-prod-le
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use C-mul', coeff-add, coeff-smul
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-mul
   pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      eq-C_of_nat_degree-le-zero, le-nat_degree_of_ne-zero
+      coeff-eq-zero_of_nat_degree-lt
   pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use le-nat_degree_of_mem-supp
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use coeff-derivative, derivative·
-  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use map-nat_degree-eq-sub
+  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use induction_with_nat_degree-le
   pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval, eval₂, eval₂-C, eval₂-X-pow, eval₂-add, eval₂-mul, eval₂-zero, map
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use eval-eq-sum-range'
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, coeff
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use degree, nat_degree
+
+mod WithBot where
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot_d
 
 pub mod Polynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- The `k`th Hasse derivative of a polynomial ∑ a_i X^i is ∑ (i choose k) a_i X^(i-k). It
-    -- satisfies `k ! * (hasse_deriv k f) ≡ (derivative ^⟨ k ⟩) f`.
-    unfoldable pub hasse_deriv : (k : ℕ) → R [X] →ₗ⟨ R ⟩ R [X]
-    hasse_deriv k = lsum λ i. monomial (i - k) ∘ₗ DistribSMul.to_linear_map R R (Nat.choose i k)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+    -- Given a polynomial `p` and a number `n ≥ nat_degree p`,
+    -- returns a homogeneous bivariate polynomial `q` of degree `n` such that q(x, 1) = p(x).
+    --
+    -- It is defined as ∑_{k + l = n} a_k X_0^k X_1^l, where a_k is the `k`th coefficient of `p`.
+    unfoldable pub homogenize : (p : R [X]) (n : ℕ) → MvPolynomial (Fin 2) R
+    homogenize p n = ∑∈ (antidiagonal n) λ kl.
+        MvPolynomial.monomial· (Finsupp.update (Finsupp.single (#' 0) kl.0) (#' 1) kl.1)
+          (⟦ coeff p ⟧ kl.0)
 
-    pub hasse_deriv_apply : (k : ℕ) (f : R [X])
-        → ⟦ hasse_deriv k ⟧ f ≡ sum f λ i r. monomial· (i - k) (ℕ↑ (Nat.choose i k) * r)
-    unfolding DFunLike.coe hasse_deriv
-    hasse_deriv_apply k f =
-        lsum_apply _ f
-        ∙ ap (sum f) (
-            fun_ext λ i. fun_ext λ r. ap (DFunLike.coe (monomial {R = R} (i - k))) (
-              DistribSMul.to_linear_map_apply R R (Nat.choose i k) r
-              ∙ nsmul-eq-mul (Nat.choose i k) r))
+    pub homogenize-zero : (n : ℕ) → homogenize 𝟘 n ≡ 𝟘
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe homogenize coeff
+    homogenize-zero n =
+        Finset.sum_congr refl (λ x _. MvPolynomial.monomial-zero) ∙ Finset.sum-const-zero
 
-    pub hasse_deriv-coeff : (k : ℕ) (f : R [X]) (n : ℕ)
-        → ⟦ coeff (⟦ hasse_deriv k ⟧ f) ⟧ n ≡ ℕ↑ (Nat.choose (n + k) k) * ⟦ coeff f ⟧ (n + k)
-    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe coeff
-    hasse_deriv-coeff k f n =
-        rw (hasse_deriv_apply, coeff-sum, sum_def,
-            Finset.sum-eq-single {M = R} {s = support f}
-              {f = λ n'. ⟦ coeff (monomial· (n' - k) (ℕ↑ (Nat.choose n' k) * ⟦ coeff f ⟧ n')) ⟧ n}
-              (n + k)
-              (λ i _ hink. rw coeff-monomial (
-                by_em (i < k)
-                  (λ hik. simp (Nat.choose-eq-zero_of_lt hik, the (Nat.cast-zero {R = R}),
-                    zero-mul {M₀ = R} _, ite_self))
-                  λ hik. dec (
-                    by_cases_on
-                      (enc hink
-                        & in_not hik
-                        & enc (ite_cases (i - k ≡ᵖ n) (ℕ↑ (Nat.choose i k) * ⟦ coeff f ⟧ i) 𝟘))
-                      (reify atomₛ) (omega only nat_arith))))
-              λ h. simp (let a : ⟦ coeff f ⟧ (n + k) ≡ 𝟘 = not_mem-support_iff.0 h in a,
-                mul-zero {M₀ = R} _, monomial-zero_right),
-            coeff-monomial)
-          (ite-eq_left {h = Nat.decidable_eq (n + k - k) n}
-            (in_eq (simp (add-tsub_cancel_right {α = ℕ} _))) {e = 𝟘})
+    pub homogenize-add :
+        (p q : R [X]) (n : ℕ) → homogenize (p + q) n ≡ homogenize p n + homogenize q n
+    unfolding homogenize
+    homogenize-add p q n =
+        Finset.sum_congr refl (λ x _.
+          ap (MvPolynomial.monomial· (Finsupp.update (Finsupp.single (#' 0) x.0) (#' 1) x.1))
+            (coeff-add p q x.0)
+          ∙ map-add (MvPolynomial.monomial (Finsupp.update (Finsupp.single (#' 0) x.0) (#' 1) x.1))
+              _ _)
+        ∙ Finset.sum-add_distrib
 
-    pub hasse_deriv-zero' : (f : R [X]) → ⟦ hasse_deriv 0 ⟧ f ≡ f
-    unfolding Nat.sub
-    hasse_deriv-zero' f =
-        hasse_deriv_apply 0 f
-        ∙ ap (sum f) (
-            fun_ext λ i. fun_ext λ r.
-              ap (λ c. monomial· i (c * r))
-                (ap (ℕ↑ {R = R}) (Nat.choose-zero_right i) ∙ Nat.cast-one)
-              ∙ ap (monomial· i) (one-mul r))
-        ∙ sum-monomial-eq f
+    pub homogenize-smul {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSR : Module S R⦄ (c : S) (p : R [X])
+        (n : ℕ)
+        → homogenize (c • p) n ≡ c • homogenize p n
+    unfolding homogenize
+    homogenize-smul {S} c p n =
+        Finset.sum_congr refl (λ x _. rw (coeff-smul, MvPolynomial.smul-monomial) refl)
+        ∙ sym (Finset.smul-sum {M = S})
 
-    pub hasse_deriv-zero : hasse_deriv 0 ≡ LinearMap.id
-    unfolding DFunLike.coe
-    hasse_deriv-zero = LinearMap.ext hasse_deriv-zero'
+    -- `homogenize` as a bundled linear map.
+    unfoldable pub homogenize_lm : (n : ℕ) → R [X] →ₗ⟨ R ⟩ MvPolynomial (Fin 2) R
+    homogenize_lm n = record {
+      to_add_hom = record {
+        to_fun = λ p. homogenize p n;
+        map_add'' = λ x₁ x₂. in_eq (homogenize-add x₁ x₂ n);
+      };
+      map_smul'' = unfold DFunLike.coe in in_all₂ λ x₁ x₂. in_eq (homogenize-smul x₁ x₂ n);
+    }
 
-    pub hasse_deriv-eq-zero_of_lt-nat_degree :
-        (p : R [X]) (n : ℕ) (h : nat_degree p < n) → ⟦ hasse_deriv n ⟧ p ≡ 𝟘
-    hasse_deriv-eq-zero_of_lt-nat_degree p n h =
-        rw (hasse_deriv_apply, sum_def)
-          (Finset.sum-eq-zero λ x hx.
-            rw (Nat.choose-eq-zero_of_lt (lt_of_le_of_lt (le-nat_degree_of_mem-supp x hx) h),
-              Nat.cast-zero {R = R}, zero-mul (⟦ coeff p ⟧ x), monomial-zero_right))
+    pub homogenize_lm_apply : (n : ℕ) (p : R [X]) → ⟦ homogenize_lm n ⟧ p ≡ homogenize p n
+    unfolding DFunLike.coe Finset.sum Multiset.sum homogenize homogenize_lm
+    homogenize_lm_apply n p = refl
 
-    pub hasse_deriv-one' : (f : R [X]) → ⟦ hasse_deriv 1 ⟧ f ≡ derivative· f
-    unfolding DFunLike.coe derivative
-    hasse_deriv-one' f = rw (hasse_deriv_apply 1 f) (
-        ap (sum f) (
-          fun_ext λ i. fun_ext λ r.
-            rw (Nat.choose-one_right i, Commute.eq (Nat.cast-Commute i r))
-              (sym C-mul-X-pow-eq-monomial)))
+    pub homogenize-finset_sum {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ (s : Finset ι) (p : ι → R [X]) (n : ℕ)
+        → homogenize (∑∈ s p) n ≡ ∑∈ s λ i. homogenize (p i) n
+    unfolding DFunLike.coe homogenize_lm
+    homogenize-finset_sum s p n = map-sum (homogenize_lm n) p s
 
-    pub hasse_deriv-one : hasse_deriv 1 ≡ derivative
-    hasse_deriv-one = search (hasse_deriv-one', LinearMap.ext)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+    pub homogenize-map {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (f : R →+* S) (p : R [X]) (n : ℕ)
+        → homogenize (map f p) n ≡ MvPolynomial.map· f (homogenize p n)
+    unfolding homogenize
+    homogenize-map f p n =
+        rw (map-sum (MvPolynomial.map f))
+          (Finset.sum_congr refl λ x _. rw (coeff-map, MvPolynomial.map-monomial) refl)
 
-    pub hasse_deriv-monomial : (k n : ℕ) (r : R)
-        → ⟦ hasse_deriv k ⟧ (monomial· n r) ≡ monomial· (n - k) (ℕ↑ (Nat.choose n k) * r)
-    hasse_deriv-monomial k n r = ext λ i.
-        hasse_deriv-coeff k _ i
-        ∙ by_em (n ≡ i + k)
-            (λ e.
-              ap (ℕ↑ (Nat.choose (i + k) k) *◌) (
-                coeff-monomial
-                ∙ ite-eq_left_of_eq-true {dc = infer_instance} _ _
-                    (propext (λ _. in_true, λ _. in_eq e)))
-              ∙ ap (λ m. ℕ↑ (Nat.choose m k) * r) (sym e)
-              ∙ sym (
-                  coeff-monomial
-                  ∙ ite-eq_left_of_eq-true {c = n - k ≡ᵖ i} {dc = infer_instance} _ _
-                      (propext (λ _. in_true, λ _. in_eq (rw e (add-tsub_cancel_right i k))))))
-            λ ne.
-              let Q : (if n - k ≡ᵖ i then ℕ↑ (Nat.choose n k) * r else 𝟘) ≡ 𝟘 =
-                by_em (k ≤ n)
-                  (λ hkn.
-                    ite-eq_right (λ x. ne ((tsub-eq_iff_eq-add_of_le hkn).0 (dec x)))
-                      {t = ℕ↑ (Nat.choose n k) * r})
-                  λ nkn.
-                    ap (λ x. if n - k ≡ᵖ i then x else 𝟘)
-                      (ap (◌* r) (ap ℕ↑ (Nat.choose-eq-zero_of_lt (not-le.0 nkn)) ∙ Nat.cast-zero)
-                        ∙ zero-mul r)
-                    ∙ ite_self 𝟘 in
-              ap (ℕ↑ (Nat.choose (i + k) k) *◌)
-                (coeff-monomial ∙ ite-eq_right (λ x. ne (dec x)) {t = r})
-              ∙ mul-zero _
-              ∙ sym (coeff-monomial ∙ Q)
+    pub homogenize-C-mul :
+        (c : R) (p : R [X]) (n : ℕ) → homogenize (𝐂 c * p) n ≡ MvPolynomial.C· c * homogenize p n
+    homogenize-C-mul c p n = simp (C-mul', homogenize-smul _, MvPolynomial.C-mul') refl
 
-    pub hasse_deriv-C : (k : ℕ) (r : R) (hk : 0 < k) → ⟦ hasse_deriv k ⟧ (𝐂 r) ≡ 𝟘
-    hasse_deriv-C k r hk = rw (← monomial-zero_left, hasse_deriv-monomial,
-        Nat.choose-eq-zero_of_lt hk, Nat.cast-zero {R = R}, zero-mul r, monomial-zero_right)
-
-    pub hasse_deriv_apply_one : (k : ℕ) (hk : 0 < k) → ⟦ hasse_deriv k ⟧ 𝟙 ≡ 𝟘
-    hasse_deriv_apply_one k hk = rw (← C_1 {R = R}, hasse_deriv-C k 𝟙 hk)
-
-    pub hasse_deriv-X : (k : ℕ) (hk : 1 < k) → ⟦ hasse_deriv k ⟧ 𝐗 ≡ 𝟘
-    hasse_deriv-X k hk = rw (← monomial-one-one-eq-X {R = R}, hasse_deriv-monomial,
-        Nat.choose-eq-zero_of_lt hk, Nat.cast-zero {R = R}, zero-mul {M₀ = R} 𝟙,
-        monomial-zero_right)
-
-  pub hasse_deriv-map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
-      (f : R →+* S) (k : ℕ) (p : R [X])
-      → ⟦ hasse_deriv {R = S} k ⟧ (map f p) ≡ map f (⟦ hasse_deriv {R = R} k ⟧ p)
-  hasse_deriv-map f k p = ext λ n.
-      rw (hasse_deriv-coeff, coeff-map, coeff-map, hasse_deriv-coeff, map-mul f, map-nat_cast f)
-
-  pub factorial-smul-hasse_deriv {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (k : ℕ)
-      → ⟦ k ! • hasse_deriv {R = R} k ⟧ ≡ derivative· ^⟨ k ⟩
-  unfolding Nat.factorial
-  factorial-smul-hasse_deriv {R} zero = fun_ext λ f.
-      ap (λ g. ⟦ 0 ! • g ⟧ f) (hasse_deriv-zero {R = R})
-      ∙ unfold DFunLike.coe Nat.iterate in one-smul ℕ f
-  factorial-smul-hasse_deriv {R} (suc k) = fun_ext λ f. ext λ n.
-      rw (c, hasse_deriv-coeff, Function.iterate-succ_apply',
-          ← fun_ext⁻ (factorial-smul-hasse_deriv k) f, coeff-derivative {R = R}, c,
-          hasse_deriv-coeff {R = R}, e n, ← Nat.cast-succ {R = R} n)
-        (m n _)
-    where
-      c : (a : ℕ) (g : R [X] →ₗ⟨ R ⟩ R [X]) (x : R [X]) (i : ℕ)
-          → ⟦ coeff (⟦ a • g ⟧ x) ⟧ i ≡ ℕ↑ a * ⟦ coeff (⟦ g ⟧ x) ⟧ i
-      c a g x i =
-          let s : ⟦ a • g ⟧ x ≡ a • ⟦ g ⟧ x = unfold DFunLike.coe in refl in
-          ap (λ p. ⟦ coeff p ⟧ i) s
-          ∙ coeff-smul a (⟦ g ⟧ x) i
-          ∙ nsmul-eq-mul a (⟦ coeff (⟦ g ⟧ x) ⟧ i)
-
-      e : (n : ℕ) → n + 1 + k ≡ n + suc k
-      e n = omega nat_arith
-
-      u' : (a b : ℕ) (y : R) → ℕ↑ a * y * ℕ↑ b ≡ ℕ↑ (a * b) * y
-      u' a b y =
-          rw (mul_assoc, ← Commute.eq (Nat.cast-Commute b y), ← mul_assoc, Nat.cast-mul a b) refl
-
-      t : (n : ℕ)
-          → suc k * k ! * Nat.choose (n + suc k) (suc k) ≡ k ! * Nat.choose (n + suc k) k * suc n
-      t n =
-          let q : n + suc k - k ≡ suc n = omega nat_arith in
-          rw (mul_comm (suc k) (k !), mul_assoc (k !) (suc k),
-              mul_comm (suc k) (Nat.choose (n + suc k) (suc k)),
-              Nat.choose-succ_right_eq (n + suc k) k, q, ← mul_assoc (k !))
-            refl
-
-      m : (n : ℕ) (y : R)
-          → ℕ↑ ((suc k) !) * (ℕ↑ (Nat.choose (n + suc k) (suc k)) * y)
-            ≡ ℕ↑ (k !) * (ℕ↑ (Nat.choose (n + suc k) k) * y) * ℕ↑ (suc n)
-      m n y =
-          rw (← mul_assoc {G = R}, ← mul_assoc {G = R}, ← Nat.cast-mul {α = R},
-              ← Nat.cast-mul {α = R}, u')
-            (ap (λ j. ℕ↑ j * y) (t n))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub hasse_deriv-comp : (k l : ℕ)
-        → hasse_deriv {R = R} k ∘ₗ hasse_deriv l ≡ Nat.choose (k + l) k • hasse_deriv (k + l)
-    hasse_deriv-comp k l = lhom_ext' λ n. LinearMap.ext_ring (
-        LinearMap.comp_apply _ _ 𝟙
-        ∙ LinearMap.comp_apply _ _ _
-        ∙ ap (λ x. ⟦ hasse_deriv {R = R} k ⟧ x) (hm l n 𝟙 ∙ ap (monomial· (n - l)) (mul-one _))
-        ∙ hm k (n - l) _
-        ∙ ap (monomial· (n - l - k)) (sym (Nat.cast-mul _ _))
-        ∙ ap₂ (λ a b. monomial· a (ℕ↑ b)) (q n) (key n)
-        ∙ sym (
-            LinearMap.comp_apply _ _ 𝟙
-            ∙ LinearMap.smul_apply (Nat.choose (◌+◌ k l) k) (hasse_deriv {R = R} (◌+◌ k l)) _
-            ∙ ap (λ x. Nat.choose (k + l) k • x) (hm (k + l) n 𝟙)
-            ∙ smul-monomial {S = ℕ} _ _ _
-            ∙ ap (monomial· (n - (k + l))) (
-                nsmul-eq-mul _ _
-                ∙ ap (λ x. ℕ↑ (Nat.choose (k + l) k) * x) (mul-one _)
-                ∙ sym (Nat.cast-mul _ _))))
-      where
-        hm : (j m : ℕ) (a : R)
-            → ⟦ hasse_deriv {R = R} j ⟧ (monomial· m a)
-              ≡ monomial· (m - j) (ℕ↑ (Nat.choose m j) * a)
-        hm j m a =
-            hasse_deriv_apply j _
-            ∙ sum-monomial_index a _ ((monomial-eq-zero_iff _ _).1 (mul-zero _))
-
-        q : (n : ℕ) → n - l - k ≡ n - (k + l)
-        q n = omega nat_arith
-
-        key : (n : ℕ)
-            → Nat.choose (n - l) k * Nat.choose n l ≡ Nat.choose (k + l) k * Nat.choose n (k + l)
-        key n =
-            by_em (n < k + l)
-              (λ h.
-                by_em (n < l)
-                  (λ h2.
-                    rw (Nat.choose-eq-zero_of_lt h2, Nat.choose-eq-zero_of_lt h) (omega nat_arith))
-                  λ h2.
-                    let t : n - l < k = omega nat_arith in
-                    rw (Nat.choose-eq-zero_of_lt t, Nat.choose-eq-zero_of_lt h) (omega nat_arith))
-              λ h.
-                let hs : l ≤ k + l = omega nat_arith in
-                let e : k + l - l ≡ k = omega nat_arith in
-                mul_comm (Nat.choose (◌-◌ n l) k) (Nat.choose n l)
-                ∙ sym (rw e at (Nat.choose-mul {n = n} hs))
-                ∙ ap (λ x. Nat.choose n (k + l) * x) (sym Nat.choose_symm_add)
-                ∙ mul_comm (Nat.choose n (◌+◌ k l)) (Nat.choose (◌+◌ k l) k)
-
-    pub nat_degree-hasse_deriv-le :
-        (p : R [X]) (n : ℕ) → nat_degree (⟦ hasse_deriv {R = R} n ⟧ p) ≤ nat_degree p - n
-    nat_degree-hasse_deriv-le p n =
-        rw (hasse_deriv_apply n p, sum_def)
-          (le_trans (nat_degree-sum-le _ _) (
-            (Finset.fold-max-le _).1 (Nat.zero-le _,
-              λ x hx.
-                let hxp : x - n ≤ nat_degree p - n =
-                  omega (nat_arith, le-nat_degree_of_ne-zero (mem-support_iff.0 hx)) in
-                rw
-                  (nat_degree-monomial ⦃dR = classical_eq⦄ (x - n)
-                    (ℕ↑ (Nat.choose x n) * ⟦ coeff p ⟧ x))
-                  (by_em (El (ℕ↑ (Nat.choose x n) * ⟦ coeff p ⟧ x ≡ᵖ 𝟘))
-                    (λ e.
-                      rw (ite-eq_left_of_eq-true {α = ℕ} _ _ (propext (λ _. in_true, λ _. e)))
-                        (Nat.zero-le _))
-                    λ e.
-                      rw
-                        (ite-eq_right_of_eq-false {α = ℕ} _ _
-                          (propext (λ h. absurd (e h), λ h. absurd (out_false h))))
-                        hxp))))
-
-    pub hasse_deriv-nat_degree-eq-C :
-        (f : R [X]) → ⟦ hasse_deriv {R = R} (nat_degree f) ⟧ f ≡ 𝐂 (leading_coeff f)
-    unfolding leading_coeff
-    hasse_deriv-nat_degree-eq-C f =
+    pub homogenize-monomial : {m n : ℕ} (h : m ≤ n) (r : R)
+        → homogenize (monomial· m r) n
+          ≡ MvPolynomial.monomial· (Finsupp.update (Finsupp.single (#' 0) m) (#' 1) (n - m)) r
+    unfolding homogenize
+    homogenize-monomial {m} {n} h r =
         rw
-          (eq-C_of_nat_degree-le-zero
-              (rw (Nat.sub_self (nat_degree f)) at (nat_degree-hasse_deriv-le f (nat_degree f))),
-            hasse_deriv-coeff, zero-add {M = ℕ} (nat_degree f), Nat.choose_self,
-            Nat.cast-one {R = R}, one-mul (⟦ coeff f ⟧ (nat_degree f)))
-
-    pub nat_degree-hasse_deriv : ⦃udR : HasUniqueDiv R⦄ (p : R [X]) (n : ℕ)
-        → nat_degree (⟦ hasse_deriv {R = R} n ⟧ p) ≡ nat_degree p - n
-    nat_degree-hasse_deriv p n =
-        map-nat_degree-eq-sub (λ f. hasse_deriv-eq-zero_of_lt-nat_degree f n)
-          λ m c hc.
-            rw (hasse_deriv-monomial, nat_degree-monomial ⦃dR = λ a b. classical⦄)
-              ((ite-eq_right_iff ⦃dp = _⦄).1 λ h.
-                by_em (m < n) (λ lt. sym (Nat.sub-eq-zero_of_le (le_of_lt lt)))
-                  λ nl.
-                    let h' : Nat.choose m n • c ≡ 𝟘 = rw nsmul-eq-mul (out_eq h) in
-                    or_elim (nsmul-eq-zero_iff.0 h') (λ e. absurd (hc e))
-                      λ e. absurd (nl (Nat.choose-eq-zero_iff.0 e)))
-
-    pub hasse_deriv-mul : (k : ℕ) (f g : R [X])
-        → ⟦ hasse_deriv {R = R} k ⟧ (f * g)
-          ≡ ∑∈
-              (antidiagonal k)
-              λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ f * ⟦ hasse_deriv {R = R} ij.1 ⟧ g
-    hasse_deriv-mul k f g =
-        induction_on'
-          {motive = λ p.
-            ⟦ hasse_deriv {R = R} k ⟧ (p * g)
-            ≡ ∑∈ (antidiagonal k)
-                λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ p * ⟦ hasse_deriv {R = R} ij.1 ⟧ g}
-          f (λ p q. addf p q g)
-          λ m r.
-            induction_on'
-              {motive = λ q.
-                ⟦ hasse_deriv {R = R} k ⟧ (monomial· m r * q)
-                ≡ ∑∈ (antidiagonal k) λ ij.
-                  ⟦ hasse_deriv {R = R} ij.0 ⟧ (monomial· m r) * ⟦ hasse_deriv {R = R} ij.1 ⟧ q}
-              g (addg (monomial· m r)) λ n. H m n r
+          (Finset.sum-eq-single (m, n - m) z
+              λ e. absurd (e (HasAntidiagonal.mem-antidiagonal.1 (Nat.add-sub_of_le h))),
+            coeff-monomial_same m r)
       where
-        addf : (p q h : R [X])
-            → ⟦ hasse_deriv {R = R} k ⟧ (p * h)
-              ≡ ∑∈
-                  (antidiagonal k)
-                  (λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ p * ⟦ hasse_deriv {R = R} ij.1 ⟧ h)
-            → ⟦ hasse_deriv {R = R} k ⟧ (q * h)
-              ≡ ∑∈
-                  (antidiagonal k)
-                  (λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ q * ⟦ hasse_deriv {R = R} ij.1 ⟧ h)
-            → ⟦ hasse_deriv {R = R} k ⟧ ((p + q) * h)
-              ≡ ∑∈
-                  (antidiagonal k)
-                  λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ (p + q) * ⟦ hasse_deriv {R = R} ij.1 ⟧ h
-        addf p q h hp hq =
-            rw (add-mul p q h,
-                map-add {M = R [X]} {N = R [X]} (hasse_deriv {R = R} k) (p * h) (q * h), hp, hq)
-              (sym (
-                Finset.sum_congr refl (λ ij _.
-                  rw (map-add {M = R [X]} {N = R [X]} (hasse_deriv {R = R} ij.0) p q,
-                      add-mul (⟦ hasse_deriv {R = R} ij.0 ⟧ p) (⟦ hasse_deriv {R = R} ij.0 ⟧ q)
-                        (⟦ hasse_deriv {R = R} ij.1 ⟧ h))
-                    refl)
-                ∙ Finset.sum-add_distrib))
+        z : (b : ℕ × ℕ)
+            → b ∈ antidiagonal n
+            → b ≢ (m, n - m)
+            → MvPolynomial.monomial·
+                (Finsupp.update (Finsupp.single (#' {α = Fin 2} 0) b.0) (#' 1) b.1)
+                (⟦ coeff (monomial· m r) ⟧ b.0)
+              ≡ 𝟘
+        z b hb e = MvPolynomial.monomial-eq-zero.1 (
+            by_em (El (m ≡ᵖ b.0))
+              (λ c. absurd (
+                e
+                  let a : m ≡ b.0 = dec c in
+                    let q : n - b.0 ≡ b.1 =
+                      omega (nat_arith, HasAntidiagonal.mem-antidiagonal.0 hb) in
+                    rw (a, q) (sym Prod.mk-eta)))
+              λ c. rw (coeff-monomial {R = R} {a = r} {m = b.0} {n = m},
+                ite-eq_right {c = m ≡ᵖ b.0} {h = Nat.decidable_eq m b.0} c {α = R} {t = r} {e = 𝟘}))
 
-        addg : (h p q : R [X])
-            → ⟦ hasse_deriv {R = R} k ⟧ (h * p)
-              ≡ ∑∈
-                  (antidiagonal k)
-                  (λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ h * ⟦ hasse_deriv {R = R} ij.1 ⟧ p)
-            → ⟦ hasse_deriv {R = R} k ⟧ (h * q)
-              ≡ ∑∈
-                  (antidiagonal k)
-                  (λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ h * ⟦ hasse_deriv {R = R} ij.1 ⟧ q)
-            → ⟦ hasse_deriv {R = R} k ⟧ (h * (p + q))
-              ≡ ∑∈
-                  (antidiagonal k)
-                  λ ij. ⟦ hasse_deriv {R = R} ij.0 ⟧ h * ⟦ hasse_deriv {R = R} ij.1 ⟧ (p + q)
-        addg h p q hp hq =
-            rw (mul-add h p q,
-                map-add {M = R [X]} {N = R [X]} (hasse_deriv {R = R} k) (h * p) (h * q), hp, hq)
-              (sym (
-                Finset.sum_congr refl (λ ij _.
-                  rw (map-add {M = R [X]} {N = R [X]} (hasse_deriv {R = R} ij.1) p q,
-                      mul-add (⟦ hasse_deriv {R = R} ij.0 ⟧ h) (⟦ hasse_deriv {R = R} ij.1 ⟧ p)
-                        (⟦ hasse_deriv {R = R} ij.1 ⟧ q))
-                    refl)
-                ∙ Finset.sum-add_distrib))
+    pub homogenize-monomial_of_lt : {m n : ℕ} (h : n < m) (r : R) → homogenize (monomial· m r) n ≡ 𝟘
+    unfolding homogenize
+    homogenize-monomial_of_lt {m} {n} h r = Finset.sum-eq-zero λ x hx.
+        rw (coeff-monomial,
+            ite-eq_right λ e.
+              absurd
+                let a : m ≡ x.0 = dec e in
+                  let b : x.0 + x.1 ≡ n = HasAntidiagonal.mem-antidiagonal.0 hx in
+                  grind (a, b, h, nat_arith))
+          MvPolynomial.monomial-zero
 
-        aux2 : (m n : ℕ) (r s : R) (x : ℕ × ℕ)
-            → x.0 ≤ m
-            → x.1 ≤ n
-            → monomial·
-                (m - x.0 + (n - x.1))
-                (ℕ↑ (Nat.choose m x.0) * r * (ℕ↑ (Nat.choose n x.1) * s))
-              ≡ monomial·
-                  (m + n - (x.0 + x.1))
-                  (ℕ↑ (Nat.choose m x.0) * ℕ↑ (Nat.choose n x.1) * (r * s))
-        aux2 m n r s x hm hn =
-            let e : m - x.0 + (n - x.1) ≡ m + n - (x.0 + x.1) = omega nat_arith in
-            rw (e, mul_assoc (ℕ↑ (Nat.choose m x.0)) r (ℕ↑ (Nat.choose n x.1) * s),
-                ← mul_assoc r (ℕ↑ (Nat.choose n x.1)) s,
-                ← Commute.eq (Nat.cast-Commute (Nat.choose n x.1) r),
-                mul_assoc (ℕ↑ (Nat.choose n x.1)) r s,
-                mul_assoc (ℕ↑ (Nat.choose m x.0)) (ℕ↑ (Nat.choose n x.1)) (r * s))
+    pub homogenize-X-pow : {m n : ℕ} (h : m ≤ n)
+        → homogenize (𝐗 {R = R} ^ m) n ≡ MvPolynomial.X (#' 0) ^ m * MvPolynomial.X (#' 1) ^ (n - m)
+    homogenize-X-pow {m} {n} h = rw (X-pow-eq-monomial {R = R} m, homogenize-monomial h 𝟙,
+        Finsupp.update-eq-add-single (Finsupp.single-eq_of_ne one-ne-zero) (n - m),
+        MvPolynomial.monomial-single-add,
+        ← MvPolynomial.X-pow-eq-monomial {R = R} {σ = Fin 2} {e = n - m} {n = 𝟙})
+
+    pub homogenize-X : {n : ℕ} (hn : n ≢ 0)
+        → homogenize (𝐗 {R = R}) n ≡ MvPolynomial.X (#' 0) * MvPolynomial.X (#' 1) ^ (n - 1)
+    homogenize-X hn = rw (← pow-one (𝐗 {R = R}), homogenize-X-pow (Nat.one-le_iff_ne-zero.1 hn),
+        pow-one (MvPolynomial.X {R = R} (#' {α = Fin 2} 0)))
+
+    pub homogenize-C :
+        (c : R) (n : ℕ) → homogenize (𝐂 c) n ≡ MvPolynomial.C· c * MvPolynomial.X (#' 1) ^ n
+    unfolding DFunLike.coe Finset.empty Finset.erase Finsupp.single Finsupp.update Function.update
+        List.elem List.erase List.insert Multiset.cons Multiset.erase Multiset.ndinsert
+        Multiset.of_list Multiset.zero Nat.sub Pi.single C
+    homogenize-C c n =
+        let e : Finsupp.update (Finsupp.single (#' {α = Fin 2} 0) 0) (#' 1) (n - 0)
+            ≡ Finsupp.single (#' 1) n =
+          ap (λ (f : Fin 2 →₀ ℕ). Finsupp.update f (#' 1) n)
+            (Finsupp.single-zero (#' {α = Fin 2} 0)) in
+        homogenize-monomial (Nat.zero-le n) c
+        ∙ ap (λ s. MvPolynomial.monomial· s c) e
+        ∙ sym MvPolynomial.C-mul-X-pow-eq-monomial
+
+    pub homogenize-one : (n : ℕ) → homogenize {R = R} 𝟙 n ≡ MvPolynomial.X (#' 1) ^ n
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle
+        Finsupp.single_add_hom MvPolynomial.C MvPolynomial.monomial
+    homogenize-one n =
+        rw (map-one {M = R} {N = R [X]} {F = R →+* (R [X])} C,
+            one-mul (MvPolynomial.X {R = R} (#' {α = Fin 2} 1) ^ n))
+          at (homogenize-C 𝟙 n)
+
+    pub coeff-homogenize : (p : R [X]) (n : ℕ) (m : Fin 2 →₀ ℕ)
+        → ⟦ (homogenize p n).coeff ⟧ m
+          ≡ (if ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ᵖ n then ⟦ coeff p ⟧ (⟦ m ⟧ (#' 0)) else 𝟘)
+    coeff-homogenize p n m =
+        induction_on'
+          {motive = λ q.
+            ⟦ (homogenize q n).coeff ⟧ m
+            ≡ (if ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ᵖ n then ⟦ coeff q ⟧ (⟦ m ⟧ (#' 0)) else 𝟘)}
+          p
+          (λ a b ha hb. rw (homogenize-add a b n,
+            out_eq (MvPolynomial.coeff_add_monoid_hom-map-add' m _ _), ha, hb, coeff-add,
+            ite-add-ite, add-zero))
+          λ k c. rw coeff-monomial (
+            or_elim (le-or-gt k n)
+              (λ h. rw (homogenize-monomial h c, MvPolynomial.coeff-monomial) (mono k c h))
+              λ h.
+                rw (homogenize-monomial_of_lt h c,
+                    out_eq (MvPolynomial.coeff_add_monoid_hom-map-zero' m))
+                  (z k c λ t q. omega (nat_arith, t, q, h)))
+      where
+        ne01 : #' {α = Fin 2} 0 ≢ #' 1
+        ne01 e = out_false (no_confusion_of_nat (λ (i : Fin 2). i.val) e)
+
+        u0 : (k : ℕ)
+            → ⟦ Finsupp.update (Finsupp.single (#' {α = Fin 2} 0) k) (#' 1) (n - k) ⟧ (#' 0) ≡ k
+        u0 k =
+            fun_ext⁻ (Finsupp.coe-update (Finsupp.single (#' 0) k) (#' 1) (n - k)) (#' 0)
+            ∙ Function.update_of_ne ne01 (n - k) ⟦ Finsupp.single (#' {α = Fin 2} 0) k ⟧
+            ∙ Finsupp.single-eq_same
+
+        u1 : (k : ℕ)
+            → ⟦ Finsupp.update (Finsupp.single (#' {α = Fin 2} 0) k) (#' 1) (n - k) ⟧ (#' 1) ≡ n - k
+        u1 k =
+            fun_ext⁻ (Finsupp.coe-update (Finsupp.single (#' 0) k) (#' 1) (n - k)) (#' 1)
+            ∙ Function.update_self (#' 1) (n - k) ⟦ Finsupp.single (#' {α = Fin 2} 0) k ⟧
+
+        gx : (k : ℕ)
+            → k ≤ n
+            → ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ n
+            → k ≡ ⟦ m ⟧ (#' 0)
+            → (v : ℕ) (hv : v < 2)
+            → ⟦ Finsupp.update (Finsupp.single (#' {α = Fin 2} 0) k) (#' 1) (n - k) ⟧ (Fin.mk v hv)
+              ≡ ⟦ m ⟧ (Fin.mk v hv)
+        gx k h t q zero hv = u0 k ∙ q
+        gx k h t q (suc zero) hv =
+            let r : n - k ≡ ⟦ m ⟧ (#' 1) = omega (nat_arith, h, t, q) in u1 k ∙ r
+        gx k h t q (suc (suc v)) hv = absurd (omega (nat_arith, hv))
+
+        z : (k : ℕ) (c : R)
+            → (⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ n → k ≡ ⟦ m ⟧ (#' 0) → ⊥)
+            → 𝟘 ≡ (
+                if ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ᵖ n
+                then (if k ≡ᵖ ⟦ m ⟧ (#' 0) then c else 𝟘)
+                else 𝟘)
+        z k c f = right_eq-ite_iff.1 λ t. right_eq-ite_iff.1 λ q. absurd (f (out_eq t) (out_eq q))
+
+        mono : (k : ℕ) (c : R)
+            → k ≤ n
+            → (if Finsupp.update (Finsupp.single (#' 0) k) (#' 1) (n - k) ≡ᵖ m then c else 𝟘) ≡ (
+                if ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ᵖ n
+                then (if k ≡ᵖ ⟦ m ⟧ (#' 0) then c else 𝟘)
+                else 𝟘)
+        mono k c h =
+            by_em (El (Finsupp.update (Finsupp.single (#' 0) k) (#' 1) (n - k) ≡ᵖ m))
+              (λ s.
+                let e0 : k ≡ ⟦ m ⟧ (#' 0) =
+                  sym (u0 k) ∙ ap (λ (f : Fin 2 →₀ ℕ). ⟦ f ⟧ (#' 0)) (out_eq s) in
+                let e1 : ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ n = omega (nat_arith, h, e0,
+                  sym (u1 k) ∙ ap (λ (f : Fin 2 →₀ ℕ). ⟦ f ⟧ (#' 1)) (out_eq s)) in
+                rw (ite-eq_left s, ite-eq_left (in_eq e0), ite-eq_left (in_eq e1)))
+              λ ns.
+                rw (ite-eq_right ns)
+                  (z k c λ t q. ns (in_eq (Finsupp.ext λ i. gx k h t q i.val (Fin.law i))))
+
+    pub eq-zero_of_homogenize-eq-zero :
+        {p : R [X]} {n : ℕ} (hn : nat_degree p ≤ n) (h : homogenize p n ≡ 𝟘) → p ≡ 𝟘
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe coeff
+    eq-zero_of_homogenize-eq-zero {p} {n} hn h = ext λ i.
+        or_elim (le-or-gt i (nat_degree p))
+          (λ H.
+            let s = Finsupp.single (#' 0) i in
+            let ne : #' 0 ≢ #' 1 = λ e. subst t (ap (λ k. k.val) e) tt in
+            let m = Finsupp.update s (#' 1) (n - i) in
+            let c : ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ n =
+              rw (Finsupp.coe-update, Function.update_of_ne ne (n - i) ⟦ s ⟧, Function.update_self,
+                  Finsupp.single-eq_same)
+                (Nat.add-sub_of_le (le_trans H hn)) in
+            let e : ⟦ (homogenize p n).coeff ⟧ m ≡ ⟦ coeff p ⟧ i = rw (coeff-homogenize,
+              ite-eq_left (in_eq c), Finsupp.coe-update, Function.update_of_ne ne (n - i) ⟦ s ⟧,
+              Finsupp.single-eq_same) in
+            rw (← e, h))
+          coeff-eq-zero_of_nat_degree-lt
+      where
+        t : ℕ → Type 0
+        t zero = Unit
+        t (suc k) = ⊥
+
+    pub homogenize-eq-zero_iff :
+        {p : R [X]} {n : ℕ} (hn : nat_degree p ≤ n) → homogenize p n ≡ 𝟘 ↔ p ≡ 𝟘
+    homogenize-eq-zero_iff hn =
+        grind (nat_arith, implies_congr_ctx, eq-zero_of_homogenize-eq-zero, homogenize-zero)
+
+    pub eval₂-homogenize_of_eq-one {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ {p : R [X]} {n : ℕ}
+        (hn : nat_degree p ≤ n) (f : R →+* S) (g : Fin 2 → S) (hg : g (#' 1) ≡ 𝟙)
+        → MvPolynomial.eval₂ f g (homogenize p n) ≡ eval₂ f (g (#' 0)) p
+    eval₂-homogenize_of_eq-one {p} {n} hn f g hg = out_eq (
+        induction_with_nat_degree-le
+          (λ q. El (MvPolynomial.eval₂ f g (homogenize q n) ≡ᵖ eval₂ f (g (#' 0)) q)) n
+          (in_eq (rw (homogenize-zero, MvPolynomial.eval₂-zero, eval₂-zero)))
+          (λ k r _ hk. in_eq (
+            ap (MvPolynomial.eval₂ f g)
+              (homogenize-C-mul r (𝐗 ^ k) n ∙ ap (MvPolynomial.C· r *◌) (homogenize-X-pow hk))
+            ∙ MvPolynomial.eval₂-mul f g
+            ∙ ap₂ ◌*◌ (MvPolynomial.eval₂-C f g r) (
+                MvPolynomial.eval₂-mul f g
+                ∙ ap₂ ◌*◌ (MvPolynomial.eval₂-pow f g ∙ ap (◌^ k) (MvPolynomial.eval₂-X f g (#' 0)))
+                    (MvPolynomial.eval₂-pow f g
+                      ∙ ap (◌^ (n - k)) (MvPolynomial.eval₂-X f g (#' 1) ∙ hg)
+                      ∙ one-pow (n - k))
+                ∙ mul-one (g (#' 0) ^ k))
+            ∙ sym (
+                eval₂-mul f (g (#' 0))
+                ∙ ap₂ ◌*◌ (eval₂-C f (g (#' 0))) (eval₂-X-pow f (g (#' 0))))))
+          (λ f₁ g₁ _ _ ih₁ ih₂.
+            in_eq (rw (homogenize-add, MvPolynomial.eval₂-add, eval₂-add, out_eq ih₁, out_eq ih₂)))
+          p hn)
+
+    pub aeval-homogenize_of_eq-one {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ {p : R [X]} {n : ℕ}
+        (hn : nat_degree p ≤ n) (g : Fin 2 → A) (hg : g (#' 1) ≡ 𝟙)
+        → MvPolynomial.aeval· g (homogenize p n) ≡ aeval· (g (#' 0)) p
+    aeval-homogenize_of_eq-one {A} {p} {n} hn g hg =
+        rw (MvPolynomial.aeval_def g (homogenize p n), aeval_def (g (#' 0)) p)
+          (eval₂-homogenize_of_eq-one hn (algebra_map R A) g hg)
+
+    -- If deg p ≤ n, then `homogenize p n` evaluated at (x, 1) equals p evaluated at x.
+    pub aeval-homogenize-X-one : (p : R [X]) {n : ℕ} (hn : nat_degree p ≤ n)
+        → MvPolynomial.aeval· !⟨ 𝐗 ， 𝟙 ⟩ (homogenize p n) ≡ p
+    unfolding AlgHom.id DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go
+        Matrix.vec_cons
+    aeval-homogenize-X-one p hn = rw (aeval-homogenize_of_eq-one hn _ refl, aeval-X_left) refl
+
+    pub IsHomogeneous-homogenize :
+        {n : ℕ} (p : R [X]) → MvPolynomial.IsHomogeneous (homogenize p n) n
+    unfolding homogenize
+    IsHomogeneous-homogenize {n} p = MvPolynomial.IsHomogeneous.sum _ _ n λ kl hkl.
+        MvPolynomial.IsHomogeneous.monomial _ (
+          rw
+            (Finsupp.update-eq-add-single
+                (Finsupp.single-eq_of_ne λ e. out_false (no_confusion_of_nat (λ i. i.val) e)) kl.1,
+              map-add, Finsupp.degree-single, Finsupp.degree-single)
+            (HasAntidiagonal.mem-antidiagonal.0 hkl))
+
+    pub homogenize-eq_of_IsHomogeneous :
+        {p : R [X]} {n : ℕ} {q : MvPolynomial (Fin 2) R} (hq : MvPolynomial.IsHomogeneous q n)
+        (hpq : MvPolynomial.aeval· !⟨ 𝐗 ， 𝟙 ⟩ q ≡ p)
+        → homogenize p n ≡ q
+    unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go
+        Finsupp.linear_combination Finsupp.lsum Finsupp.weight LinearMap.smul_right
+        LinearMap.to_add_monoid_hom Matrix.vec_cons MvPolynomial.IsHomogeneousᵖ
+        MvPolynomial.IsWeightedHomogeneousᵖ
+    homogenize-eq_of_IsHomogeneous {n} {q} hq hpq =
+        rw (← hpq, MvPolynomial.as_sum q, MvPolynomial.aeval-sum, homogenize-finset_sum)
+          (Finset.sum_congr refl λ m hm.
+            rw (MvPolynomial.aeval-monomial, ← C-eq-algebra_map, homogenize-C-mul,
+                MvPolynomial.monomial-eq)
+              (ap₂ ◌*◌ refl (
+                rw (← wt m (out_eq (hq ⬝ m ⬝ enc (MvPolynomial.mem-support_iff.0 hm))) Pi.one_apply)
+                  (key m))))
+      where
+        wt : (m : Fin 2 →₀ ℕ) {w : Fin 2 → ℕ}
+            → ⟦ Finsupp.weight {R = ℕ} w ⟧ m ≡ n
+            → ((i : Fin 2) → w i ≡ 𝟙)
+            → ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) ≡ n
+        wt m {w} hs h1 =
+            rw (← hs, Finsupp.weight_apply {R = ℕ} w m,
+                Finsupp.sum-Fintype m (λ i c. c • w i) λ i. Nat.zero-mul (w i), Fin.sum-univ-two,
+                h1 (#' 0), h1 (#' 1))
+              (ap₂ ◌+◌ (sym (mul-one (⟦ m ⟧ (#' 0)))) (sym (mul-one (⟦ m ⟧ (#' 1)))))
+
+        e0 : (𝐗 ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ) (#' 0) ≡ 𝐗
+        e0 = refl
+
+        e1 : (𝐗 ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ) (#' 1) ≡ 𝟙
+        e1 = refl
+
+        key : (m : Fin 2 →₀ ℕ)
+            → homogenize
+                (Finsupp.prod m λ i k. (𝐗 ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ) i ^ k)
+                (⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1))
+              ≡ Finsupp.prod m λ i e. MvPolynomial.X {R = R} i ^ e
+        key m =
+            let le0 : ⟦ m ⟧ (#' 0) ≤ ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) = omega nat_arith in
+            let sb : ⟦ m ⟧ (#' 0) + ⟦ m ⟧ (#' 1) - ⟦ m ⟧ (#' 0) ≡ ⟦ m ⟧ (#' 1) = omega nat_arith in
+            rw
+              (Finsupp.prod-Fintype {M = ℕ} m
+                  (λ i k. (𝐗 ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ {α = R [X]}) i ^ k) λ i. pow-zero _,
+                Finsupp.prod-Fintype m (λ i e. MvPolynomial.X {R = R} i ^ e) λ i. pow-zero _,
+                Fin.prod-univ-two, Fin.prod-univ-two, e0, e1, one-pow {M = R [X]},
+                mul-one {M = R [X]}, homogenize-X-pow le0, sb)
               refl
 
-        z : (t : R) → ℕ↑ 0 * t ≡ 𝟘
-        z t = ap (◌* t) Nat.cast-zero ∙ zero-mul t
+    pub homogenize-mul : (p q : R [X]) {m n : ℕ} (hm : nat_degree p ≤ m) (hn : nat_degree q ≤ n)
+        → homogenize (p * q) (m + n) ≡ homogenize p m * homogenize q n
+    homogenize-mul p q hm hn =
+        homogenize-eq_of_IsHomogeneous
+          (MvPolynomial.IsHomogeneous.mul (IsHomogeneous-homogenize p) (IsHomogeneous-homogenize q))
+          (simp (map-mul _, aeval-homogenize-X-one _ hm, aeval-homogenize-X-one _ hn))
 
-        aux : (m n : ℕ) (r s : R) (x : ℕ × ℕ)
-            → x ∈ antidiagonal k
-            → monomial·
-                (m - x.0 + (n - x.1))
-                (ℕ↑ (Nat.choose m x.0) * r * (ℕ↑ (Nat.choose n x.1) * s))
-              ≡ monomial· (m + n - k) (ℕ↑ (Nat.choose m x.0) * ℕ↑ (Nat.choose n x.1) * (r * s))
-        aux m n r s x hx = rw (← (HasAntidiagonal.mem-antidiagonal.0 hx)) (
-            by_em (m < x.0)
-              (λ hm. rw (Nat.choose-eq-zero_of_lt hm) (
-                ap (monomial· (m - x.0 + (n - x.1)))
-                  (ap (◌* (ℕ↑ (Nat.choose n x.1) * s)) (z r) ∙ zero-mul _)
-                ∙ monomial-zero_right _
-                ∙ sym (
-                    ap (monomial· (m + n - (x.0 + x.1))) (ap (◌* (r * s)) (z _) ∙ zero-mul _)
-                    ∙ monomial-zero_right _)))
-              λ hm.
-                by_em (n < x.1)
-                  (λ hn. rw (Nat.choose-eq-zero_of_lt hn) (
-                    ap (monomial· (m - x.0 + (n - x.1)))
-                      (ap ((ℕ↑ (Nat.choose m x.0) * r) *◌) (z s) ∙ mul-zero _)
-                    ∙ monomial-zero_right _
-                    ∙ sym (
-                        ap (monomial· (m + n - (x.0 + x.1))) (
-                          ap (◌* (r * s)) (ap (ℕ↑ (Nat.choose m x.0) *◌) Nat.cast-zero ∙ mul-zero _)
-                          ∙ zero-mul _)
-                        ∙ monomial-zero_right _)))
-                  λ hn. aux2 m n r s x (not-lt.0 hm) (not-lt.0 hn))
+    pub homogenize-finset_prod {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {s : Finset ι} {p : ι → R [X]} {n : ι → ℕ}
+        (h : (i : ι) → i ∈ s → nat_degree (p i) ≤ n i)
+        → homogenize (∏∈ s p) (∑∈ s n) ≡ ∏∈ s λ i. homogenize (p i) (n i)
+    homogenize-finset_prod {ι} {s} {p} {n} h =
+        Finset.cons_induction
+          {motive = λ s.
+            ((i : ι) → i ∈ s → nat_degree (p i) ≤ n i)
+            → homogenize (∏∈ s p) (∑∈ s n) ≡ ∏∈ s λ i. homogenize (p i) (n i)}
+          (λ _. simp (Finset.prod-empty, Finset.sum-empty, homogenize-one,
+            pow-zero {M = MvPolynomial (Fin 2) R} _))
+          (λ _ s hi ihs h.
+            let h₃ = simp (Finset.forall_mem-cons hi) at h in
+            rw (Finset.prod-cons {f = p} hi, Finset.sum-cons, Finset.prod-cons,
+              homogenize-mul _ _ h₃.0 (le_trans (nat_degree-prod-le s p) (Finset.sum-le-sum h₃.1)),
+              ihs h₃.1))
+          s h
 
-        cs : (m n : ℕ)
-            → ℕ↑ (Nat.choose (m + n) k)
-              ≡ ∑∈ (antidiagonal k) λ x. ℕ↑ {R = R} (Nat.choose m x.0) * ℕ↑ (Nat.choose n x.1)
-        cs m n =
-            rw (Nat.add-choose-eq m n k, Nat.cast-sum)
-              (Finset.sum_congr refl λ x _. Nat.cast-mul _ _)
+    pub homogenize-dvd : ⦃nzdR : NoZeroDivisors R⦄ {p q : R [X]} (h : p ∣ q)
+        → homogenize p (nat_degree p) ∣ homogenize q (nat_degree q)
+    unfolding ◌∣ᵖ◌
+    homogenize-dvd {p} h = obtain (out_ex h) λ r e. rw (out_eq e) (
+        by_em (p ≡ 𝟘) (λ hp. rw (hp, zero-mul r, homogenize-zero) (dvd-zero _))
+          λ hp.
+            by_em (r ≡ 𝟘) (λ hr. rw (hr, mul-zero p, homogenize-zero) (dvd-zero _))
+              λ hr. rw (nat_degree-mul hp hr, homogenize-mul p r le_rfl le_rfl) (dvd-mul_right _ _))
 
-        H : (m n : ℕ) (r s : R)
-            → ⟦ hasse_deriv {R = R} k ⟧ (monomial· m r * monomial· n s)
-              ≡ ∑∈ (antidiagonal k) λ ij.
-                ⟦ hasse_deriv {R = R} ij.0 ⟧ (monomial· m r)
-                * ⟦ hasse_deriv {R = R} ij.1 ⟧ (monomial· n s)
-        H m n r s =
-            rw (monomial-mul-monomial m n r s, hasse_deriv-monomial k (m + n) (r * s))
-              (sym (
-                Finset.sum_congr refl (λ x hx.
-                  rw (hasse_deriv-monomial x.0 m r, hasse_deriv-monomial x.1 n s,
-                      monomial-mul-monomial (m - x.0) (n - x.1) (ℕ↑ (Nat.choose m x.0) * r)
-                        (ℕ↑ (Nat.choose n x.1) * s))
-                    (aux m n r s x hx))
-                ∙ sym (
-                    map-sum (monomial {R = R} (m + n - k))
-                      (λ x. ℕ↑ (Nat.choose m x.0) * ℕ↑ (Nat.choose n x.1) * (r * s))
-                      (antidiagonal k))
-                ∙ ap (monomial· (m + n - k)) (
-                    sym (
-                      Finset.sum-mul (antidiagonal k)
-                        (λ x. ℕ↑ (Nat.choose m x.0) * ℕ↑ (Nat.choose n x.1)) (r * s))
-                    ∙ ap (◌* (r * s)) (sym (cs m n)))))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : R [X]) where
+    pub homogenize-neg : (n : ℕ) → homogenize (- p) n ≡ - homogenize p n
+    unfolding DFunLike.coe homogenize_lm
+    homogenize-neg n = map-neg (homogenize_lm {R = R} n) p
+
+    pub homogenize-sub :
+        (q : R [X]) (n : ℕ) → homogenize (p - q) n ≡ homogenize p n - homogenize q n
+    unfolding DFunLike.coe homogenize_lm
+    homogenize-sub q n = map-sub (homogenize_lm {R = R} n) p q
+
+  pub eval-homogenize {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Semifield K⦄ {p : K [X]} {n : ℕ} (hn : nat_degree p ≤ n)
+      (x : Fin 2 → K) (hx : x (#' 1) ≢ 𝟘)
+      → ⟦ MvPolynomial.eval x ⟧ (homogenize p n) ≡ eval (x (#' 0) / x (#' 1)) p * x (#' 1) ^ n
+  unfolding homogenize
+  eval-homogenize {K} {p} {n} hn x hx =
+      let e : eval (x (#' 0) / x (#' 1)) p * x (#' 1) ^ n
+          ≡ ∑∈ (Finset.range (suc n))
+              (λ i. ⟦ coeff p ⟧ i * (x (#' 0) / x (#' 1)) ^ i * x (#' 1) ^ n) =
+        ap (λ z. z * x (#' 1) ^ n) (eval-eq-sum-range' (Nat.lt-succ_iff.1 hn) (x (#' 0) / x (#' 1)))
+        ∙ Finset.sum-mul (Finset.range (suc n)) _ (x (#' 1) ^ n) in
+      rw e (
+        MvPolynomial.eval-sum (antidiagonal n) _ x
+        ∙ Finset.Nat.sum-antidiagonal-eq-sum-range-succ-mk _ n
+        ∙ Finset.sum_congr refl λ k hk.
+          let ne1 : #' 1 ≢ #' 0 = one-ne-zero {α = Fin 2} in
+          rw (MvPolynomial.eval-monomial,
+              Finsupp.update-eq-add-single (Finsupp.single-eq_of_ne ne1) (n - k),
+              Finsupp.prod-add_index' (λ a. pow-zero (x a)) λ a. pow-add (x a),
+              Finsupp.prod-single_index (pow-zero (x (#' 0))),
+              Finsupp.prod-single_index (pow-zero (x (#' 1))),
+              pow-sub₀ (x (#' 1)) hx (Nat.lt-succ_iff.0 (Finset.mem-range.0 hk)))
+            (alg _ _ _ k))
+    where
+      alg2 : (a y z w : K) → a * (y * (z * w)) ≡ a * (y * w) * z
+      alg2 a y z w = by_semiring (reify terms) tt
+
+      alg : (a b c : K) (k : ℕ) → a * (b ^ k * (c ^ n * (c ^ k) ⁻¹)) ≡ a * (b / c) ^ k * c ^ n
+      alg a b c k = rw (div-pow b c k, div-eq-mul-inv) (alg2 a (b ^ k) (c ^ n) ((c ^ k) ⁻¹))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃sR : CommSemiring R⦄ (p : R [X]) where
+      -- Given a polynomial `p : R [X]`, this is the vector `!⟨ p₀ ， p₁ ⟩` of homogeneous bivariate
+      -- polynomials of degree `Polynomial.nat_degree p` such that p(x) = p₀(x,1)/p₁(x,1) and `p₁`
+      -- is a monomial.
+      unfoldable pub to_tuple_mv_polynomial : Fin 2 → MvPolynomial (Fin 2) R
+      to_tuple_mv_polynomial a =
+          !⟨ homogenize p (nat_degree p) ， MvPolynomial.X (#' 1) ^ nat_degree p ⟩ a
+
+      pub to_tuple_mv_polynomial-zero-eq :
+          to_tuple_mv_polynomial (#' 0) ≡ homogenize p (nat_degree p)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Finset.sum Matrix.vec_cons
+          Multiset.Nat.antidiagonal Multiset.foldr Multiset.map Multiset.sum homogenize
+          to_tuple_mv_polynomial nat_degree
+      to_tuple_mv_polynomial-zero-eq = refl
+
+      pub to_tuple_mv_polynomial-one-eq :
+          to_tuple_mv_polynomial (#' 1) ≡ MvPolynomial.X (#' 1) ^ nat_degree p
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+          to_tuple_mv_polynomial degree nat_degree WithBot.rec_bot_coe WithBot.unbot_d npow_rec
+      to_tuple_mv_polynomial-one-eq = refl
+
+      pub IsHomogeneous-to_tuple_mv_polynomial :
+          (i : Fin 2) → MvPolynomial.IsHomogeneous (to_tuple_mv_polynomial i) (nat_degree p)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+          to_tuple_mv_polynomial
+      IsHomogeneous-to_tuple_mv_polynomial i = go i.val (Fin.law i)
+        where
+          go : (k : ℕ) (h : k < 2)
+              → MvPolynomial.IsHomogeneous (to_tuple_mv_polynomial (Fin.mk k h)) (nat_degree p)
+          go zero h = IsHomogeneous-homogenize p
+          go (suc zero) h = MvPolynomial.IsHomogeneous.X-pow (#' 1) _
+          go (suc (suc k)) h = absurd (omega nat_arith)
+
+      pub eval-X-to_tuple_mv_polynomial-zero-eq :
+          MvPolynomial.aeval· !⟨ 𝐗 ， 𝟙 ⟩ (to_tuple_mv_polynomial (#' 0))
+          ≡ p * MvPolynomial.aeval· !⟨ 𝐗 ， 𝟙 ⟩ (to_tuple_mv_polynomial (#' 1))
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+          to_tuple_mv_polynomial
+      eval-X-to_tuple_mv_polynomial-zero-eq =
+          aeval-homogenize-X-one p le_rfl
+          ∙ sym (
+              ap (p *◌) (
+                map-pow {H = R [X]}
+                  (MvPolynomial.aeval {R = R} {σ = Fin 2}
+                    (𝐗 {R = R} ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ {α = R [X]}))
+                  (MvPolynomial.X {R = R} (#' {α = Fin 2} 1)) (nat_degree p)
+                ∙ ap (◌^ nat_degree p) (
+                    MvPolynomial.aeval-X {R = R} (𝐗 {R = R} ::ᵥ 𝟙 {α = R [X]} ::ᵥ []ᵥ {α = R [X]})
+                      (#' {α = Fin 2} 1))
+                ∙ one-pow {M = R [X]} _)
+              ∙ mul-one p)
+
+    pub eval-eq-div-eval-to_tuple_mv_polynomial : ⦃fR : Field R⦄ (p : R [X]) (x : R)
+        → eval x p
+          ≡ ⟦ MvPolynomial.eval !⟨ x ， 𝟙 ⟩ ⟧ (to_tuple_mv_polynomial p (#' 0))
+            / ⟦ MvPolynomial.eval !⟨ x ， 𝟙 ⟩ ⟧ (to_tuple_mv_polynomial p (#' 1))
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+        to_tuple_mv_polynomial
+    eval-eq-div-eval-to_tuple_mv_polynomial p x =
+        simp (Matrix.cons-val-zero {α = MvPolynomial (Fin 2) R}, Matrix.cons-val-zero {α = R},
+          eval-homogenize {p = _} (Std.le_refl _) !⟨ x ， 𝟙 ⟩
+            (simp (↔-false (one-ne-zero {α = R} ⦃h = NeZero.one⦄), logic) tt),
+          div-one {G = R} _, one-pow {M = R}, mul-one {M = R} _,
+          map-pow {G = MvPolynomial (Fin 2) R} {H = R} _, MvPolynomial.eval-X)
+
+    pub sum-eq-nat_degree_of_mem-support-homogenize :
+        ⦃sR : CommSemiring R⦄ (p : R [X]) {s : Fin 2 →₀ ℕ}
+        (hs : s ∈ MvPolynomial.support (homogenize p (nat_degree p)))
+        → ⟦ s ⟧ (#' 0) + ⟦ s ⟧ (#' 1) ≡ nat_degree p
+    unfolding DFunLike.coe Finsupp.degree
+    sum-eq-nat_degree_of_mem-support-homogenize p {s} hs = sym (
+        rw (← Fin.sum-univ-two ⟦ s ⟧, ← Finsupp.degree-eq-sum s)
+          (MvPolynomial.IsHomogeneous.degree-eq-sum-deg-support (IsHomogeneous-homogenize p) hs))
+
+    -- Summing a function over the coefficients of the homogenization of a polynomial `p` (of degree
+    -- `Polynomial.nat_degree p`) gives the same result as summing over the coefficients of `p`.
+    pub finsupp_sum-homogenize-eq {κ} :
+        ⦃sR : CommSemiring R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (p : R [X])
+        {f : R → M}
+        → Finsupp.sum (homogenize p (nat_degree p)).coeff (λ _ c. f c) ≡ sum p λ _. f
+    finsupp_sum-homogenize-eq p {f} =
+        rw (MvPolynomial.sum_def, sum_def)
+          (Finset.sum_nbij' (λ s. ⟦ s ⟧ (#' 0)) u
+            (λ s hs. mem-support_iff.1 (rw (← c s hs) (MvPolynomial.mem-support_iff.0 hs))) hj hl
+            (λ k _. v0 k) λ s hs. ap f (c s hs))
+      where
+        u : ℕ → Fin 2 →₀ ℕ
+        u k = Finsupp.update (Finsupp.single (#' 0) k) (#' 1) (nat_degree p - k)
+
+        v0 : (k : ℕ) → ⟦ u k ⟧ (#' 0) ≡ k
+        v0 k = rw (Finsupp.coe-update,
+            Function.update_of_ne λ e. out_false (no_confusion_of_nat (λ (i : Fin 2). i.val) e),
+            Finsupp.single-eq_same)
+
+        v1 : (k : ℕ) → ⟦ u k ⟧ (#' 1) ≡ nat_degree p - k
+        v1 k = rw (Finsupp.coe-update, Function.update_self)
+
+        c : (s : Fin 2 →₀ ℕ)
+            → s ∈ MvPolynomial.support (homogenize p (nat_degree p))
+            → ⟦ (homogenize p (nat_degree p)).coeff ⟧ s ≡ ⟦ coeff p ⟧ (⟦ s ⟧ (#' 0))
+        c s hs = rw (coeff-homogenize,
+            ite-eq_left (in_eq (sum-eq-nat_degree_of_mem-support-homogenize p hs)))
+
+        hj : (k : ℕ) → k ∈ support p → u k ∈ MvPolynomial.support (homogenize p (nat_degree p))
+        hj k hk =
+            let e : ⟦ u k ⟧ (#' 0) + ⟦ u k ⟧ (#' 1) ≡ nat_degree p =
+              rw (v0 k, v1 k) (Nat.add-sub_of_le (le-nat_degree_of_mem-supp k hk)) in
+            MvPolynomial.mem-support_iff.1
+              (rw (coeff-homogenize, ite-eq_left (in_eq e), v0 k) (mem-support_iff.0 hk))
+
+        fin2 : (a : Fin 2) → a ≢ #' 0 → a ≢ #' 1 → ⊥
+        fin2 a h0 h1 =
+            let e0 : a.val ≢ 0 = λ e.
+              h0
+                ((Grind.Fin.eq_iff_val-eq a (#' 0)).1 (e ∙ sym (Grind.Fin.val-OfNat-of_nat 2 0))) in
+            let e1 : a.val ≢ 1 = λ e.
+              h1
+                ((Grind.Fin.eq_iff_val-eq a (#' 1)).1 (e ∙ sym (Grind.Fin.val-OfNat-of_nat 2 1))) in
+            omega (nat_arith, e0, e1, Fin.is_lt a)
+
+        hl : (s : Fin 2 →₀ ℕ)
+            → s ∈ MvPolynomial.support (homogenize p (nat_degree p))
+            → u (⟦ s ⟧ (#' 0)) ≡ s
+        hl s hs = Finsupp.ext λ a.
+            by_em (a ≡ #' 1)
+              (λ e.
+                rw (e, v1 (⟦ s ⟧ (#' 0)))
+                  (omega (nat_arith, sum-eq-nat_degree_of_mem-support-homogenize p hs)))
+              λ n1. by_em (a ≡ #' 0) (λ e. rw (e, v0 (⟦ s ⟧ (#' 0)))) λ n0. absurd (fin2 a n0 n1)
 
 -- ── rulesets
-pub ruleset simps = (Polynomial.hasse_deriv-zero, Polynomial.hasse_deriv-one,
-    Polynomial.hasse_deriv-monomial, Polynomial.hasse_deriv-map)
+pub ruleset simps = (Polynomial.homogenize-add, Polynomial.IsHomogeneous-homogenize,
+    Polynomial.homogenize-monomial, Polynomial.homogenize-C, Polynomial.homogenize-one,
+    Polynomial.homogenize-smul, Polynomial.homogenize-neg, Polynomial.homogenize-finset_sum,
+    Polynomial.homogenize-C-mul, Polynomial.homogenize-X-pow, Polynomial.homogenize-zero,
+    Polynomial.aeval-homogenize-X-one, Polynomial.homogenize-sub, Polynomial.homogenize-X,
+    Polynomial.homogenize_lm_apply)

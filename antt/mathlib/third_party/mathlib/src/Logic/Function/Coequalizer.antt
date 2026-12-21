@@ -1,141 +1,112 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Coequalizer of a pair of functions
+-- # Propositional classes on several maps
 --
--- The coequalizer of two functions `f g : α → β` is the pair (`μ`, `p : β → μ`) that
--- satisfies the following universal property: Every function `u : β → γ`
--- with `u ∘ f ≡ u ∘ g` factors uniquely via `p`.
+-- This file contains classes that are used in the definition of
+-- equivariant maps in the spirit what was initially developed
+-- by Frédéric Dupuis and Heather Macbeth for linear maps.
 --
--- In this file we define the coequalizer and provide the basic API.
+-- * `CompTriple φ ψ χ`, which expresses that `ψ ∘ φ ≡ χ`
+-- * `CompTriple.IsId φ`, which expresses that `φ ≡ id`
 
-from mathlib.Base.Notation use Unwrap, Wrap
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Base use basics
+from mathlib.Core.Data.Function use RightInverse
+use mathlib.Core.Data.Function.RightInverse
+from mathlib.Core.Prelude use id, ◌∘◌
 from mathlib.Prelude.Base use
-    Coded, El, Mere, Quot, Quot-coded, enc, in_eq, out_eq, prf, refl, unbox, Ω, ◌≐◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use Surjective, ◌∘◌
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-  pub from mathlib.Base.Mere.Prf use «open»
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, lift, mk, sound
-  pub from mathlib.Core.Core.Quot use exists_rep
+    Coded, Enc, Mere, ap, by_prf, dec, fun_ext⁻, in_eq, in_refl, refl, Π_coded, Ω, ≡_encodes, ◌≐◌,
+    ◌≡◌, ⟪◌⟫
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Function where
-  pub mod Coequalizer where
-    pub mod Rel where
-      pub data Relᴰ {ℓ κ} {α : Type ℓ} {β : Type κ} (f g : α → β) : β → β → Type (ℓ ⊔ κ) where
-        introᴰ : (x : α) → Relᴰ f g (f x) (g x)
+-- Class of composing triples
+pub record CompTriple {ℓ κ μ} {M : Type ℓ} {N : Type κ} {P : Type μ} (φ : M → N) (ψ : N → P)
+    (χ : M → P) : Type 0 where
+  -- The maps form a commuting triangle
+  pub comp_eq' : ψ ∘ φ ≐ χ
 
-    pub from Rel use Relᴰ
+abbrev pub CompTripleᵖ {ℓ κ μ} :
+    {M : Type ℓ} {N : Type κ} {P : Type μ} (φ : M → N) (ψ : N → P) (χ : M → P) → Ω
+CompTripleᵖ φ ψ χ = ⟪ CompTriple φ ψ χ ⟫
 
-    unfoldable pub Relᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (f g : α → β) → β → β → Ω
-    Relᵖ f g a b = ⟪ Relᴰ f g a b ⟫
+pub mod CompTriple where
+  mod _ {ℓ κ μ} {M : Type ℓ} {N : Type κ} {P : Type μ} {φ : M → N} {ψ : N → P} {χ : M → P} where
+    instance abbrev pub encodes : Enc (CompTriple φ ψ χ)
+    encodes = by_prf λ x _ _. x
 
-    pub mod Rel where
-      pub «open» {ℓ κ κ'} :
-          {α : Type ℓ} {β : Type κ} {f g : α → β} {a b : β} {Goal : Type κ'} ⦃mGoal : Mere Goal⦄
-          → El (Relᵖ f g a b)
-          → (Relᴰ f g a b → Goal)
-          → Goal
-      unfolding Relᵖ
-      «open» = Prf.open
+    instance pub mere : Mere (CompTriple φ ψ χ)
+    mere = Root.mere λ x _ _. x
 
-    -- The relation generating the equivalence relation used for defining `Function.Coequalizer`.
-    abbrev pub Rel {ℓ κ} : {α : Type ℓ} {β : Type κ} (f g : α → β) → β → β → Type 0
-    Rel f g a b = El (Relᵖ f g a b)
+    pub mk : (comp_eq : ψ ∘ φ ≐ χ) → CompTriple φ ψ χ
+    mk comp_eq = record { comp_eq' = comp_eq }
 
-    pub mod Rel where
-      pub close {ℓ κ} :
-          {α : Type ℓ} {β : Type κ} {f g : α → β} {a b : β} → Relᴰ f g a b → Rel f g a b
-      unfolding Relᵖ
-      close = prf
+  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {P : Type μ} ⦃cP : Coded P⦄
+      {φ : M → N} {ψ : N → P} {χ : M → P} where
+    pub intro : (comp_eq : ψ ∘ φ ≡ χ) → CompTriple φ ψ χ
+    intro comp_eq = mk (in_eq comp_eq)
 
-      pub intro {ℓ κ} : {α : Type ℓ} {β : Type κ} {f g : α → β} (x : α) → Rel f g (f x) (g x)
-      unfolding Relᵖ
-      intro x = prf (introᴰ x)
+    pub comp-eq : ⦃i : CompTriple φ ψ χ⦄ → ψ ∘ φ ≡ χ
+    comp-eq ⦃i⦄ = dec i.comp_eq'
 
-      pub rec {ℓ κ μ} :
-          {α : Type ℓ} {β : Type κ} {f g : α → β} {motive : (a a' : β) → Rel f g a a' → Type μ}
-          ⦃m_motive : (a a' : β) (t : Rel f g a a') → Mere (motive a a' t)⦄
-          (intro : (x : α) → motive (f x) (g x) (Rel.intro x)) {a b : β} (t : Rel f g a b)
-          → motive a b t
-      unfolding Relᵖ
-      rec {f} {g} {motive} intro {a} {b} t = unbox (
-          Prf.ind
-            (λ (t : Relᴰ f g a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
-              | introᴰ x ↦ prf (intro x)
-            ])
-            t)
+  -- Class of Id maps
+  pub record IsId {ℓ} {M : Type ℓ} (σ : M → M) : Type 0 where
+    pub eq_id' : σ ≐ id
 
-  -- The coequalizer of two functions `f g : α → β` is the pair (`μ`, `p : β → μ`) that
-  -- satisfies the following universal property: Every function `u : β → γ`
-  -- with `u ∘ f ≡ u ∘ g` factors uniquely via `p`.
-  unfoldable pub Coequalizer {ℓ κ} : {α : Type ℓ} {β : Type κ} (f g : α → β) → Type κ
-  Coequalizer f g = Quot (Coequalizer.Relᵖ f g)
+  abbrev pub IsIdᵖ {ℓ} : {M : Type ℓ} (σ : M → M) → Ω
+  IsIdᵖ σ = ⟪ IsId σ ⟫
 
-  pub mod Coequalizer where
-    instance unfoldable abbrev pub coded {ℓ κ} :
-        {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {f g : α → β} → Coded (Coequalizer f g)
-    unfolding Coequalizer
-    coded {f} {g} = Quot.coded (Relᵖ f g)
+  pub mod IsId where
+    instance abbrev pub encodes {ℓ} : {M : Type ℓ} {σ : M → M} → Enc (IsId σ)
+    encodes = by_prf λ x _ _. x
 
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {f g : α → β} where
-      unfoldable abbrev pub wrap : (x : Quot (Coequalizer.Relᵖ f g)) → Coequalizer f g
-      unfolding Coequalizer
-      wrap x = x
+    instance pub mere {ℓ} : {M : Type ℓ} {σ : M → M} → Mere (IsId σ)
+    mere = Root.mere λ x _ _. x
 
-      unfoldable abbrev pub unwrap : (x : Coequalizer f g) → Quot (Coequalizer.Relᵖ f g)
-      unfolding Coequalizer
-      unwrap x = x
+    pub mk {ℓ} : {M : Type ℓ} {σ : M → M} (eq_id : σ ≐ id) → IsId σ
+    mk eq_id = record { eq_id' = eq_id }
 
-      instance abbrev pub wrap-cast : Wrap (Coequalizer f g)
-      wrap-cast = record { Inner = Quot (Coequalizer.Relᵖ f g); fn = wrap }
+    pub intro {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ {σ : M → M} (eq_id : σ ≡ id) → IsId σ
+    intro eq_id = record { eq_id' = in_eq eq_id }
 
-      instance abbrev pub unwrap-cast : Unwrap (Coequalizer f g)
-      unwrap-cast = record { Inner = Quot (Coequalizer.Relᵖ f g); fn = unwrap }
+    pub eq-id {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ {σ : M → M} ⦃i : IsId σ⦄ → σ ≡ id
+    eq-id ⦃i⦄ = dec i.eq_id'
 
-    -- The canonical projection to the coequalizer.
-    unfoldable pub mk {ℓ κ} : {α : Type ℓ} {β : Type κ} (f g : α → β) (x : β) → Coequalizer f g
-    unfolding Coequalizer
-    mk f g x = Quot.mk (Relᵖ f g) x
+  from IsId use encodes as IsId-encodes, mere as IsId-mere
 
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f g : α → β) where
-      pub condition : (x : α) → mk f g (f x) ≡ mk f g (g x)
-      unfolding mk
-      condition x = Quot.sound (Rel.intro x)
+  instance pub is_id_id {ℓ} : {M : Type ℓ} → IsId {M = M} id
+  is_id_id = IsId.mk in_refl
 
-      pub mk-Surjective : Surjective (mk f g)
-      unfolding Coequalizer mk
-      mk-Surjective = Surjective.fold Quot.exists_rep
+  instance pub comp_id {ℓ κ} :
+      {N : Type ℓ} ⦃cN : Coded N⦄ {P : Type κ} {φ : N → N} ⦃idφ : IsId φ⦄ {ψ : N → P}
+      → CompTriple φ ψ ψ
+  comp_id {φ} = mk (in_eq (rw (IsId.eq-id {σ = φ}) refl))
 
-      -- Any map `u : β → γ` with `u ∘ f ≡ u ∘ g` factors via `mk`.
-      unfoldable pub desc {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ (u : β → γ) (hu : u ∘ f ≐ u ∘ g) → Coequalizer f g → γ
-      unfolding Coequalizer
-      desc u hu a =
-          Quot.lift u
-            (enc {P = (x x' : β) → Rel f g x x' → u x ≐ u x'} λ x x' x''. in_eq (
-              Rel.open x''
-                (λ d. elim d as (λ a a' _. x ≡ a → x' ≡ a' → u x ≡ u x') [
-                  | Rel.introᴰ e ↦ λ h. rw h λ h. rw h λ i. out_eq hu i e
-                ])
-                refl refl))
-            a
+  instance pub id_comp {ℓ κ} :
+      {M : Type ℓ} {N : Type κ} ⦃cN : Coded N⦄ {φ : M → N} {ψ : N → N} ⦃idψ : IsId ψ⦄
+      → CompTriple φ ψ φ
+  id_comp {φ} {ψ} = mk (in_eq (ap (λ g. g ∘ φ) (IsId.eq-id {σ = ψ})))
 
-      pub desc-mk {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (u : β → γ) (hu : u ∘ f ≐ u ∘ g) (x : β)
-          → desc u hu (mk f g x) ≡ u x
-      unfolding desc mk
-      desc-mk u hu x = refl
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
+    -- `φ`, `ψ` and `ψ ∘ φ` for a `CompTriple`.
+    pub comp {μ} : {P : Type μ} ⦃cP : Coded P⦄ {φ : M → N} {ψ : N → P} → CompTriple φ ψ (ψ ∘ φ)
+    comp = mk in_refl
 
-  from Coequalizer use coded as Coequalizer-coded
+    pub comp-inv :
+        {φ : M → N} {ψ : N → M} (h : RightInverse φ ψ) {χ : M → M} ⦃idχ : IsId χ⦄ → CompTriple φ ψ χ
+    comp-inv h = grind (RightInverse.id, IsId.eq-id)
 
-pub from Function.Coequalizer use
-    wrap-cast as Function-Coequalizer-wrap-cast, unwrap-cast as Function-Coequalizer-unwrap-cast
-unfoldable pub from Function.Coequalizer use coded as Function-Coequalizer-coded
+    pub comp_apply {μ} :
+        {P : Type μ} ⦃cP : Coded P⦄ {φ : M → N} {ψ : N → P} {χ : M → P} (h : CompTriple φ ψ χ)
+        (x : M)
+        → ψ (φ x) ≡ χ x
+    comp_apply h x = fun_ext⁻ (comp-eq ⦃i = h⦄) x
+
+pub from CompTriple use
+    encodes as CompTriple-encodes, is_id_id as CompTriple-is_id_id, comp_id as CompTriple-comp_id,
+    id_comp as CompTriple-id_comp, mere as CompTriple-mere
+pub from CompTriple.IsId use encodes as CompTriple-IsId-encodes, mere as CompTriple-IsId-mere
 
 -- ── rulesets
-pub ruleset simps = (Function.Coequalizer.desc-mk)
+pub ruleset simps = (CompTriple.comp-eq)

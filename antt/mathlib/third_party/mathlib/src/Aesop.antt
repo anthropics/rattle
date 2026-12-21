@@ -1,4 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2021 Jannis Limperg. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Jannis Limperg
+-- Modified by Anthropic, 2026-12-13
 
-pub mod BuiltinRules
+from mathlib.Base.Std.Types use PEmpty
+
+pub mod Aesop where
+  pub BuiltinRules-not_intro {ℓ} : {P : Type ℓ} (h : P → ⊥) → ¬ P
+  BuiltinRules-not_intro h = search
+
+  pub BuiltinRules-PEmpty-false {ℓ} : (h : PEmpty {ℓ}) → ⊥
+  BuiltinRules-PEmpty-false h = grind

@@ -1,39 +1,37 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.forgetting.crate.needs {𝓁} as needs
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use ftrue
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, ◌>>=◌, ◌>>◌
-from RattleTypes.Observing use observed_mono
-from RattleTyping.Entry {𝓁} use Entry
-from std.List use [], ◌∷◌
-from std.Path use refl
+//! Calls that forget an `ensures*`, and pass closures that have no precondition.
 
-pub answers : needs.answers-needs
-answers = record { asks-requires-clause-small = λ _. omega }
+use std::mem::size_of;
+use std::thread;
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  pub in_a_branch-size_of-second* :
-      (e : Entry needs.in_a_branch-subject) → needs.in_a_branch-size_of-second*-goal e
-  in_a_branch-size_of-second* _ _ _ _ old _ _ = record {
-    kept = mean ftrue;
-    gives = λ _ _. by do
-      begin [ "alive", "known", "kept" ]
-      have [] [ "required" ] itself
-      finish [ "alive", "required", "kept" ] itself;
-    takes = λ _ _ _ _. by do
-      begin [ "alive", "known", "_", "kept" ]
-      finish [ "alive", "known", "kept" ] (
-          mono itself
-            (choosing _ old (mono (observed_mono λ _ _. (tt, record { lower = refl })) itself)));
-  }
+pub fn on_a_thread() -> bool {
+    thread::spawn(|| true).join()
+}
+
+pub async fn later() -> usize {
+    size_of::<u8>()
+}
+
+/// Only the second call keeps its `ensures*`.
+pub fn in_a_branch(is_wanted: bool) -> usize {
+    let first = size_of::<u8>();
+    if is_wanted {
+        let second = size_of::<u16>();
+        return second;
+    }
+    first
+}
+
+pub fn asks<F: FnOnce(u8), G: FnOnce(u8, u8)>(first: F, second: G, number: u8) -> (F, G)
+    requires always { (a b : ℕ) (it : F) → F-FnOnce.pre it a × G-FnOnce.pre second (a, b) }
+    requires small { number < 2 }
+{
+    (first, second)
+}
+
+/// Only `small` is a goal.
+pub fn answers() {
+    asks(|_| {}, |_, _| {}, 1);
+}

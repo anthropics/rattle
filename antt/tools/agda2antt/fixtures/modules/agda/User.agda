@@ -1,38 +1,42 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Another file, which names all of these.
-module User where
+-- Named modules that cannot be antt modules.
+module Woven where
 
 open import Base
-import Above
-import Below
-import Namesakes
-import OnlyRecord
-import Other
-import Woven
 
-grow : Above.Scale.Size → Above.Scale.Size
-grow Above.Scale.small = Above.Scale.large
-grow Above.Scale.large = Above.Scale.large
+module First where
+  a b c : ℕ
+  a = one
+  b = suc a
+  c = suc b
 
-two-modules : plus Above.Scale.one Other.Scale.step ≡ plus two (plus three three)
-two-modules = refl
+between : ℕ
+between = First.b
 
-open-purse : Other.Purse → ℕ
-open-purse Other.P = Below.Purse.P
+module Second where
+  a b c : ℕ
+  a = between
+  b = suc a
+  c = suc b
 
-type-and-module : plus two (open-purse Other.P) ≡ Above.Scale.weight (grow Above.Scale.small)
-type-and-module = refl
+parts : ℕ → ℕ
+parts n = plus a (plus b c)
+  module parts where
+  a b c : ℕ
+  a = n
+  b = suc n
+  c = Second.c
 
-passed-on : Below.Purse.worth (Below.flip Below.penny) ≡ plus Below.unit (Below.Pair.sum (Below.pair zero one))
-passed-on = refl
+data Tag : Set where
+  Mark : Tag
 
-boxed : OnlyRecord.Box.thrice (OnlyRecord.box one) ≡ Woven.First.c
-boxed = refl
+module Mark where
+  a b c : Tag
+  a = Mark
+  b = a
+  c = b
 
-namesakes : plus Namesakes.T Namesakes.T.x ≡ Namesakes.u
-namesakes = refl
-
-dashes : plus Woven.Second.b Above.Few.a ≡ Above.Above.own
-dashes = refl
+parts-is : parts one ≡ plus three (plus two two)
+parts-is = refl

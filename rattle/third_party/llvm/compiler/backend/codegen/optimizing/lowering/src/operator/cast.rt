@@ -7,390 +7,396 @@
 //===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Casts among floats and integers of up to 64 bits.
+//! Operators on floats.
 
-ghost { from Rattle.machine.types use Size };
+ghost { use Rattle.mid.specs.Meaning as Mid };
 ghost { from Rattle.mid.specs.Meaning use operand };
 ghost { use Rattle.o3_tracking.specs.Floats };
-ghost { from Rattle.to_mid.specs.Internal.Existing use Has, Makes };
-ghost { from Rattle.to_mid.specs.Internal.Temporaries use Gives, GivesIf, GivesIn, floats_of };
-ghost { use Rattle.to_mid.specs.Internal.Words };
-ghost { from Rattle.to_mid.specs.Internal.Words.Scalars use low_bit };
+ghost { from Rattle.to_mid.specs.Internal.Assigning use Declines };
+ghost { from Rattle.to_mid.specs.Internal.Existing use Has, HasTest, Makes, MakesTest };
+ghost { from Rattle.to_mid.specs.Internal.Temporaries use Computes, Gives, GivesIn, floats_of };
+ghost { from Rattle.to_mid.specs.Internal.Words.Scalars use is_for_floats };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleLemmas.Widths use of_bool as bool_byte };
 
+use crate::Declined;
 use crate::builder::{Builder, Word, number, word};
-use crate::operator::float::{power_of_two, sign_bit};
-use crate::operator::integer::{is_less, is_strict};
-use crate::operator::{float, integer};
-use crate::scalar::{I64, Int, U8, bytes_in};
-use crate::vector;
 use ids::Class;
-use machine::{Float, Size, Width};
-use mid::{BinOp, FloatCond, FloatOp, Inst, LaneOp, VectorOp};
-use mir::Mode;
+use machine::{Float, FloatUn};
+use mid::{BinOp, FloatCond, FloatOp, Inst, Test, ThreeOp};
+use mir::{BinaryOp, Rounding, UnaryOp};
 
-fn is_u64(int: Int) -> bool
-    ensures { result ≡ Floats.is_u64 int.width int.signed }
+pub fn sign_bit(format: Float) -> u64
+    ensures { result ≡ Floats.sign_bit format }
 {
-    !int.signed && matches!(int.width, Width::W64)
-}
-
-/// Mid converts only signed integers, so an unsigned one takes a size with a bit to spare.
-fn conversion_size(int: Int) -> Size
-    ensures { result ≡ Floats.conversion_size int.width int.signed }
-{
-    match int.width {
-        Width::W8 | Width::W16 => Size::S32,
-        Width::W32 if int.signed => Size::S32,
-        Width::W32 | Width::W64 => Size::S64,
+    match format {
+        Float::F32 => 0x8000_0000,
+        Float::F64 => 0x8000_0000_0000_0000,
     }
 }
 
-/// A number that an unsigned type has isn't negative, so an exact cast keeps its bits.
-fn keeps_bits(mode: Mode, from: Int, to: Int) -> bool
-    ensures { result ≡ Words.keeps_bits from to mode }
+pub(crate) fn canonical_nan(format: Float) -> u64
+    ensures { result ≡ Floats.canonical_nan format }
 {
-    is_strict(mode) && !(from.signed && to.signed)
+    match format {
+        Float::F32 => 0x7FC0_0000,
+        Float::F64 => 0x7FF8_0000_0000_0000,
+    }
 }
 
-pub(crate) fn int_to_int(out: &mut Builder, mode: Mode, from: Int, to: Int, value: Word) -> Word
-    requires { Has out.old value }
+pub fn power_of_two(format: Float, exponent: u64) -> u64
+    requires { exponent ≤ 64 }
+    ensures { result ≡ Floats.power_of_two format exponent }
+{
+    match format {
+        Float::F32 => (exponent + 127) << 23,
+        Float::F64 => (exponent + 1023) << 52,
+    }
+}
+
+/// The largest number below one half.
+fn almost_half(format: Float) -> u64
+    ensures { result ≡ Floats.almost_half format }
+{
+    match format {
+        Float::F32 => 0x3EFF_FFFF,
+        Float::F64 => 0x3FDF_FFFF_FFFF_FFFF,
+    }
+}
+
+pub(crate) fn float_binary(
+    out: &mut Builder,
+    op: BinaryOp,
+    format: Float,
+    left: Word,
+    right: Word,
+) -> Word
+    requires { Has out.old left × Has out.old right }
     ensures value {
-        GivesIf out.old out.new result
-          (λ regs. Words.can_cast from to mode (operand regs value))
-          λ regs. Words.cast from to mode (operand regs value)
+        Floats.covers_binary op ≡ true
+        → GivesIn out.old out.new result
+            (λ world regs. Floats.can_operate (floats_of world) format op (operand regs left))
+            λ world regs.
+              Floats.operate (floats_of world) format op (operand regs left) (operand regs right)
     }
+    ensures declined { Floats.covers_binary op ≡ false → Declines out.old out.new }
     ensures exists { Makes out.old out.new result }
 {
-    if let Mode::Saturating = mode {
-        let clamped = clamp(out, from, to, value);
-        return wrap(out, from, to, clamped);
-    }
+    match op {
+        BinaryOp::Add(_) => float_arithmetic(out, FloatOp::Add, format, left, right),
+        BinaryOp::Sub(_) => float_arithmetic(out, FloatOp::Sub, format, left, right),
+        BinaryOp::Mul(_) => float_arithmetic(out, FloatOp::Mul, format, left, right),
+        BinaryOp::Div(_) => float_arithmetic(out, FloatOp::Div, format, left, right),
+        BinaryOp::Min(_) => {
+            let takes_right = float_test(out, FloatCond::Lt, format, right, left);
+            pick(out, takes_right, format, left, right)
+        }
+        BinaryOp::Max(_) => {
+            let takes_right = float_test(out, FloatCond::Lt, format, left, right);
+            pick(out, takes_right, format, left, right)
+        }
 
-    if !keeps_bits(mode, from, to) {
-        wrap(out, from, to, value)
-    } else if bytes_in(to.width) < bytes_in(from.width) {
-        out.assume_fits(to.width, value)
-    } else {
-        value
+        BinaryOp::Eq => float_compare(out, FloatCond::Eq, format, left, right),
+        BinaryOp::Ne => float_compare(out, FloatCond::Ne, format, left, right),
+        BinaryOp::Lt => float_compare(out, FloatCond::Lt, format, left, right),
+        BinaryOp::Le => float_compare(out, FloatCond::Le, format, left, right),
+        BinaryOp::Gt => float_compare(out, FloatCond::Lt, format, right, left),
+        BinaryOp::Ge => float_compare(out, FloatCond::Le, format, right, left),
+        _ => out.decline(Declined::Operator),
     }
 }
 
-/// The mask changes nothing, and tells the optimizer that a stored `bool` is 0 or 1.
-pub(crate) fn bool_to_int(out: &mut Builder, mode: Mode, to: Int, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIf out.old out.new result
-          (λ regs. Words.can_cast Words.u8 to mode (low_bit (operand regs value)))
-          λ regs. Words.cast Words.u8 to mode (low_bit (operand regs value))
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let bit = out.binary(BinOp::And, Size::S32, value, number(1));
-    int_to_int(out, mode, U8, to, bit)
-}
+/// How many lines back a number is looked for.
+const NEAR: usize = 64;
 
-fn wrap(out: &mut Builder, from: Int, to: Int, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value { Gives out.old out.new result λ regs. Words.wrap from to (operand regs value) }
-    ensures exists { Makes out.old out.new result }
-{
-    if bytes_in(to.width) < bytes_in(from.width) {
-        return out.truncate(to.width, value);
-    }
-    if bytes_in(to.width) == bytes_in(from.width) || !from.signed {
-        return value;
-    }
-
-    let extended = out.sign_extend(from.width, to.size(), value);
-    integer::narrow(out, to, extended)
-}
-
-/// The nearest number that both types have, as a `from`.
-fn clamp(out: &mut Builder, from: Int, to: Int, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value { Gives out.old out.new result λ regs. Words.clamp from to (operand regs value) }
-    ensures exists { Makes out.old out.new result }
-{
-    let ceiling = to.largest().min(from.largest());
-    let largest = number(ceiling);
-    let capped = out.select(Class::Int, is_less(from, largest, value), largest, value);
-    if !from.signed {
-        return capped;
-    }
-
-    let floor = if to.signed {
-        from.all_ones() - ceiling
-    } else {
-        0
+/// The number that the block's last lines gave the word. Lines of other kinds write new registers.
+fn known_number(out: &Builder, value: Word) -> Option<u64> {
+    let own = match value {
+        Word::Imm { bits } => return Some(bits),
+        Word::Reg { reg } => reg,
     };
-    let smallest = number(floor);
-    out.select(
-        Class::Int,
-        is_less(from, capped, smallest),
-        smallest,
-        capped,
-    )
+    for &line in out.pending.iter().rev().take(NEAR) {
+        match line {
+            Inst::Move {
+                dst,
+                src: Word::Imm { bits },
+            } if dst.id == own.id => return Some(bits),
+            Inst::Move { dst, .. }
+            | Inst::Load { dst, .. }
+            | Inst::Lea { dst, .. }
+            | Inst::Zext { dst, .. }
+            | Inst::Havoc { dst }
+                if dst.id == own.id => return None,
+            Inst::Call { .. } => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
-pub(crate) fn float_to_float(out: &mut Builder, from: Float, to: Float, value: Word) -> Word
+fn is_nan(format: Float, bits: u64) -> bool {
+    let infinity = match format {
+        Float::F32 => 0x7F80_0000,
+        Float::F64 => 0x7FF0_0000_0000_0000,
+    };
+    bits & !sign_bit(format) > infinity
+}
+
+/// Whether the operands should change places, since only the second may come from memory, where
+/// numbers lie. Of two NaNs the processor gives the first, so a NaN stays where it is.
+pub(crate) fn is_better_turned(
+    out: &Builder,
+    op: BinaryOp,
+    format: Float,
+    left: Word,
+    right: Word,
+) -> bool
+    ensures { IsTrue result → Floats.commutes op ≡ true }
+{
+    match op {
+        BinaryOp::Add(_) | BinaryOp::Mul(_) => match known_number(out, left) {
+            Some(bits) => !is_nan(format, bits) && known_number(out, right).is_none(),
+            None => false,
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn float_unary(out: &mut Builder, op: UnaryOp, format: Float, value: Word) -> Word
     requires { Has out.old value }
     ensures value {
-        Gives out.old out.new result λ regs. Floats.float_to_float from to (operand regs value)
+        is_for_floats op ≡ true
+        → GivesIn out.old out.new result
+            (λ world regs. Floats.can_apply (floats_of world) format op (operand regs value))
+            λ world regs. Floats.apply (floats_of world) format op (operand regs value)
     }
+    ensures declined { is_for_floats op ≡ false → Declines out.old out.new }
     ensures exists { Makes out.old out.new result }
 {
-    if from == to {
-        return value;
+    match op {
+        UnaryOp::Neg => {
+            let src = out.register(Class::Float, value);
+            let dst = out.next_register();
+            word(out.define(
+                Class::Float,
+                Inst::FloatNeg {
+                    f: format,
+                    dst,
+                    src,
+                },
+            ))
+        }
+        UnaryOp::Abs(_) => magnitude(out, format, value),
+        UnaryOp::IsNan => float_compare(out, FloatCond::Ne, format, value, value),
+        UnaryOp::Canonical => unless_nan(out, format, value, value, number(canonical_nan(format))),
+        UnaryOp::Sqrt(_) => float_function(out, FloatUn::Sqrt, format, value),
+        UnaryOp::ToWhole(_, rounding) => round(out, rounding, format, value),
+        _ => out.decline(Declined::IllTyped),
     }
-
-    let src = out.register(Class::Float, value);
-    let dst = out.next_register();
-    word(out.define(Class::Float, Inst::FloatToFloat { to, dst, src }))
 }
 
-pub(crate) fn int_to_float(out: &mut Builder, from: Int, to: Float, value: Word) -> Word
+fn float_function(out: &mut Builder, op: FloatUn, format: Float, value: Word) -> Word
     requires { Has out.old value }
     ensures value {
         GivesIn out.old out.new result
-          (λ world regs.
-            Floats.can_convert_int (floats_of world) to from.width from.signed (operand regs value))
+          (λ world regs. Floats.is_clean format (operand regs value))
+          λ world regs. Floats.function (floats_of world) format op (operand regs value)
+    }
+    ensures exists { Makes out.old out.new result }
+{
+    float_arithmetic(out, FloatOp::Of { op }, format, value, value)
+}
+
+fn round(out: &mut Builder, rounding: Rounding, format: Float, value: Word) -> Word
+    requires { Has out.old value }
+    ensures value {
+        GivesIn out.old out.new result
+          (λ world regs. Floats.can_round (floats_of world) format rounding (operand regs value))
+          λ world regs. Floats.round (floats_of world) format rounding (operand regs value)
+    }
+    ensures exists { Makes out.old out.new result }
+{
+    match rounding {
+        Rounding::TowardZero => float_function(out, FloatUn::Trunc, format, value),
+        Rounding::TowardNegative => float_function(out, FloatUn::Floor, format, value),
+        Rounding::TowardPositive => float_function(out, FloatUn::Ceil, format, value),
+        Rounding::TiesEven => float_function(out, FloatUn::RoundEven, format, value),
+
+        // x86 lacks this one, so move almost a half away from zero and then truncate.
+        Rounding::TiesAway => {
+            let step = copy_sign(out, format, number(almost_half(format)), format, value);
+            let moved = float_arithmetic(out, FloatOp::Add, format, value, step);
+            float_function(out, FloatUn::Trunc, format, moved)
+        }
+    }
+}
+
+pub(crate) fn mul_add(
+    out: &mut Builder,
+    format: Float,
+    first: Word,
+    second: Word,
+    third: Word,
+) -> Word
+    requires { Has out.old first × Has out.old second × Has out.old third }
+    ensures value {
+        GivesIn out.old out.new result
+          (λ world regs. Floats.is_clean format (operand regs third))
           λ world regs.
-            Floats.int_to_float (floats_of world) to from.width from.signed (operand regs value)
+            Floats.mul_add
+              (floats_of world)
+              format
+              (operand regs first)
+              (operand regs second)
+              (operand regs third)
     }
     ensures exists { Makes out.old out.new result }
 {
-    if is_u64(from) {
-        return u64_to_float(out, to, value);
-    }
-
-    let extended = integer::extend(out, from, from.size(), value);
-    signed_to_float(out, conversion_size(from), to, extended)
+    let a = out.register(Class::Float, first);
+    let b = out.register(Class::Float, second);
+    let c = out.register(Class::Float, third);
+    let dst = out.next_register();
+    word(out.define(
+        Class::Float,
+        Inst::Three {
+            op: ThreeOp::Fma { f: format },
+            dst,
+            a,
+            b,
+            c,
+        },
+    ))
 }
 
-fn u64_to_float(out: &mut Builder, to: Float, value: Word) -> Word
+/// The sign comes from a float that may have the other format.
+pub(crate) fn copy_sign(
+    out: &mut Builder,
+    format: Float,
+    value: Word,
+    sign_format: Float,
+    sign: Word,
+) -> Word
+    requires { Has out.old value × Has out.old sign }
+    ensures value {
+        Gives out.old out.new result
+          λ regs. Floats.copy_sign format (operand regs value) sign_format (operand regs sign)
+    }
+    ensures exists { Makes out.old out.new result }
+{
+    let aligned = align_sign(out, format, sign_format, sign);
+    let magnitude = magnitude(out, format, value);
+    let bit = out.whole(BinOp::And, aligned, number(sign_bit(format)));
+    out.whole(BinOp::Or, magnitude, bit)
+}
+
+fn align_sign(out: &mut Builder, format: Float, sign_format: Float, sign: Word) -> Word
+    requires { Has out.old sign }
+    ensures value {
+        Gives out.old out.new result λ regs. Floats.aligned format sign_format (operand regs sign)
+    }
+    ensures exists { Makes out.old out.new result }
+{
+    match (format, sign_format) {
+        (Float::F32, Float::F64) => out.whole(BinOp::Shr, sign, number(32)),
+        (Float::F64, Float::F32) => out.whole(BinOp::Shl, sign, number(32)),
+        _ => sign,
+    }
+}
+
+fn magnitude(out: &mut Builder, format: Float, value: Word) -> Word
     requires { Has out.old value }
     ensures value {
-        GivesIn out.old out.new result
-          (λ world regs. Floats.can_convert_u64 (floats_of world) to (operand regs value))
-          λ world regs. Floats.u64_to_float (floats_of world) to (operand regs value)
+        Gives out.old out.new result λ regs. Floats.magnitude format (operand regs value)
     }
     ensures exists { Makes out.old out.new result }
 {
-    match to {
-        Float::F32 => by_half(out, to, value),
-        Float::F64 => by_parts(out, value),
-    }
+    out.whole(BinOp::And, value, number(sign_bit(format) - 1))
 }
 
-/// Each half of the number becomes the low digits of a float, the low one of 2^52 and the high one
-/// of 2^84. Taking both powers from the second is exact, so only the sum rounds.
-fn by_parts(out: &mut Builder, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIn out.old out.new result
-          (λ world regs. Floats.can_join_parts (floats_of world) (operand regs value))
-          λ world regs. Floats.by_parts (floats_of world) (operand regs value)
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let tops = out.in_class(Class::Float, number(0x4530_0000_4330_0000));
-    let halves = out.in_class(Class::Float, value);
-    let low = zip(out, VectorOp::ZipLow, halves, tops);
-    let high = zip(out, VectorOp::ZipHigh, halves, tops);
-    let powers = number(0x4530_0000_0010_0000);
-    let lowered = float::float_arithmetic(out, FloatOp::Sub, Float::F64, high, powers);
-    float::float_arithmetic(out, FloatOp::Add, Float::F64, low, lowered)
-}
-
-fn zip(out: &mut Builder, op: VectorOp, left: Word, right: Word) -> Word
+pub(crate) fn float_arithmetic(
+    out: &mut Builder,
+    op: FloatOp,
+    f: Float,
+    left: Word,
+    right: Word,
+) -> Word
     requires { Has out.old left × Has out.old right }
     ensures value {
         GivesIn out.old out.new result
-          (λ _ _. true)
-          λ world regs. Floats.zip (floats_of world) op (operand regs left) (operand regs right)
+          (λ world regs. Floats.is_clean f (operand regs left))
+          λ world regs.
+            Floats.arithmetic (floats_of world) f op (operand regs left) (operand regs right)
     }
     ensures exists { Makes out.old out.new result }
 {
-    vector::line(
-        out,
+    let lhs = out.register(Class::Float, left);
+    let rhs = out.register(Class::Float, right);
+    let dst = out.next_register();
+    word(out.define(
         Class::Float,
-        LaneOp::Vector { op },
-        Width::W32,
-        left,
-        right,
-    )
+        Inst::FloatBin {
+            op,
+            f,
+            dst,
+            lhs,
+            rhs,
+        },
+    ))
 }
 
-/// A large one is halved, keeping its lowest bit so that it rounds the same way, and doubled.
-fn by_half(out: &mut Builder, to: Float, value: Word) -> Word
-    requires { Has out.old value }
+pub(crate) fn float_test(
+    out: &mut Builder,
+    cond: FloatCond,
+    f: Float,
+    left: Word,
+    right: Word,
+) -> Test
+    requires { Has out.old left × Has out.old right }
     ensures value {
-        GivesIn out.old out.new result
-          (λ _ regs.
-            Floats.is_clean to
-              (Floats.signed_to_float to Size.S64 (Floats.fitting (operand regs value))))
-          λ world regs. Floats.by_half (floats_of world) to (operand regs value)
+        Computes out.old out.new
+          (λ _. true)
+          λ regs. Mid.test regs result ≡ Floats.test f cond (operand regs left) (operand regs right)
+    }
+    ensures exists { MakesTest out.old out.new result }
+{
+    let lhs = out.register(Class::Float, left);
+    let rhs = out.register(Class::Float, right);
+    Test::Float { cond, f, lhs, rhs }
+}
+
+fn float_compare(out: &mut Builder, cond: FloatCond, format: Float, left: Word, right: Word) -> Word
+    requires { Has out.old left × Has out.old right }
+    ensures value {
+        Gives out.old out.new result
+          λ regs. bool_byte (Floats.test format cond (operand regs left) (operand regs right))
     }
     ensures exists { Makes out.old out.new result }
 {
-    let is_large = is_less(I64, value, number(0));
-    let shifted = out.whole(BinOp::Shr, value, number(1));
-    let lowest = out.whole(BinOp::And, value, number(1));
-    let half = out.whole(BinOp::Or, shifted, lowest);
-
-    let fitting = out.select(Class::Int, is_large, half, value);
-    let converted = signed_to_float(out, Size::S64, to, fitting);
-    let doubled = float::float_arithmetic(out, FloatOp::Add, to, converted, converted);
-    out.select(Class::Float, is_large, doubled, converted)
+    let holds = float_test(out, cond, format, left, right);
+    out.flag(holds)
 }
 
-pub(crate) fn signed_to_float(out: &mut Builder, s: Size, f: Float, value: Word) -> Word
-    requires { Has out.old value }
+/// Also takes the right one if the left is a NaN.
+fn pick(out: &mut Builder, takes_right: Test, format: Float, left: Word, right: Word) -> Word
+    requires { HasTest out.old takes_right × Has out.old left × Has out.old right }
     ensures value {
-        Gives out.old out.new result λ regs. Floats.signed_to_float f s (operand regs value)
+        Gives out.old out.new result λ regs.
+          Floats.pick format (Mid.test regs takes_right) (operand regs left) (operand regs right)
     }
     ensures exists { Makes out.old out.new result }
 {
-    let src = out.register(Class::Int, value);
-    let dst = out.next_register();
-    word(out.define(Class::Float, Inst::IntToFloat { f, s, dst, src }))
+    let picked = out.select(Class::Float, takes_right, right, left);
+    unless_nan(out, format, left, picked, right)
 }
 
-/// Rounds toward zero. The result is arbitrary if it doesn't fit.
-pub(crate) fn float_to_int(out: &mut Builder, from: Float, to: Int, value: Word) -> Word
-    requires { Has out.old value }
+fn unless_nan(out: &mut Builder, format: Float, tested: Word, usual: Word, on_nan: Word) -> Word
+    requires { Has out.old tested × Has out.old usual × Has out.old on_nan }
     ensures value {
-        GivesIn out.old out.new result
-          (λ _ regs. Floats.can_convert_float from to.width to.signed (operand regs value))
-          λ world regs.
-            Floats.float_to_int (floats_of world) from to.width to.signed (operand regs value)
+        Gives out.old out.new result λ regs.
+          Floats.unless_nan format (operand regs tested) (operand regs usual) (operand regs on_nan)
     }
     ensures exists { Makes out.old out.new result }
 {
-    if is_u64(to) {
-        return float_to_u64(out, from, value);
-    }
-
-    let signed = float_to_signed(out, from, conversion_size(to), value);
-    out.truncate(to.width, signed)
-}
-
-fn float_to_u64(out: &mut Builder, from: Float, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIn out.old out.new result
-          (λ _ regs. Floats.is_clean from (operand regs value))
-          λ world regs. Floats.float_to_u64 (floats_of world) from (operand regs value)
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let signed = float_to_signed(out, from, Size::S64, value);
-    let limit = number(power_of_two(from, 63));
-    let excess = float::float_arithmetic(out, FloatOp::Sub, from, value, limit);
-    let rest = float_to_signed(out, from, Size::S64, excess);
-    let large = out.whole(BinOp::Xor, rest, number(I64.smallest()));
-
-    let fits = float::float_test(out, FloatCond::Lt, from, value, limit);
-    out.select(Class::Int, fits, signed, large)
-}
-
-fn float_to_signed(out: &mut Builder, f: Float, s: Size, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIn out.old out.new result
-          (λ _ _. true)
-          λ world regs. Floats.float_to_signed (floats_of world) f s (operand regs value)
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let src = out.register(Class::Float, value);
-    let dst = out.next_register();
-    word(out.define(Class::Int, Inst::FloatToInt { f, s, dst, src }))
-}
-
-/// The first number above the type's range.
-fn range_end(format: Float, int: Int) -> u64
-    ensures { result ≡ Floats.range_end format int.width int.signed }
-{
-    power_of_two(format, int.last_bit() + !int.signed as u64)
-}
-
-fn range_start(format: Float, int: Int) -> u64
-    ensures { result ≡ Floats.range_start format int.width int.signed }
-{
-    if int.signed {
-        sign_bit(format) | range_end(format, int)
-    } else {
-        0
-    }
-}
-
-fn digits(format: Float) -> u64
-    ensures { result ≡ Floats.digits format }
-{
-    match format {
-        Float::F32 => 24,
-        Float::F64 => 53,
-    }
-}
-
-/// Whether the format has the type's largest number.
-fn has_top(format: Float, int: Int) -> bool
-    ensures { result ≡ Floats.has_top format int.width int.signed }
-{
-    int.last_bit() + !int.signed as u64 <= digits(format)
-}
-
-fn range_top(format: Float, int: Int) -> u64
-    requires { Floats.has_top format int.width int.signed ≡ true }
-    ensures { result ≡ Floats.range_top format int.width int.signed }
-{
-    let places = int.last_bit() + !int.signed as u64;
-    range_end(format, int) - (1 << (digits(format) - places))
-}
-
-/// A NaN is above nothing, so it starts as the type's smallest number.
-pub(crate) fn saturate_float(out: &mut Builder, from: Float, to: Int, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIn out.old out.new result
-          (λ _ regs. Floats.can_convert_float from to.width to.signed (operand regs value))
-          λ world regs.
-            Floats.saturate (floats_of world) from to.width to.signed (operand regs value)
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let start = number(range_start(from, to));
-    let is_above = float::float_test(out, FloatCond::Lt, from, start, value);
-    let raised = out.select(Class::Float, is_above, value, start);
-    let capped = cap(out, from, to, raised);
-    if !to.signed {
-        return capped;
-    }
-
-    let is_number = float::float_test(out, FloatCond::Le, from, value, value);
-    out.select(Class::Int, is_number, capped, number(0))
-}
-
-/// Converts a number that isn't below the type's range.
-fn cap(out: &mut Builder, from: Float, to: Int, value: Word) -> Word
-    requires { Has out.old value }
-    ensures value {
-        GivesIn out.old out.new result
-          (λ _ regs. Floats.can_convert_float from to.width to.signed (operand regs value))
-          λ world regs. Floats.cap (floats_of world) from to.width to.signed (operand regs value)
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    if has_top(from, to) {
-        let top = number(range_top(from, to));
-        let is_below = float::float_test(out, FloatCond::Lt, from, value, top);
-        let inside = out.select(Class::Float, is_below, value, top);
-        return float_to_int(out, from, to, inside);
-    }
-
-    let converted = float_to_int(out, from, to, value);
-    let end = number(range_end(from, to));
-    let is_high = float::float_test(out, FloatCond::Le, from, end, value);
-    out.select(Class::Int, is_high, number(to.largest()), converted)
+    let is_number = float_test(out, FloatCond::Le, format, tested, tested);
+    out.select(Class::Float, is_number, usual, on_nan)
 }

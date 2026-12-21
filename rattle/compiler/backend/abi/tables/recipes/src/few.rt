@@ -1,120 +1,171 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Short lists, and steps on vectors that are reused.
+//! A term, or what a slot holds, in the one form from which a graph's nodes are made.
 
-ghost { from Rattle.recipes.specs.Short use Short };
-ghost { from native.List use replicate };
+ghost {
+  from Rattle.recipes.specs.Graphs use
+    ask_formula, formula, formula_of, named_formula, term_formula, wanted_operation, wanted_shape,
+    wanted_subject
+};
+ghost { from Rattle.recipes.specs.Ranges use HasRange };
+ghost { from Rattle.recipes.types use form-Shape as Shape };
 
-use std::marker::Model;
+use crate::graph::Operation;
+use crate::slots::{Ask, Wanted};
+use base::ItemId;
+use mir::{List, Term, TermIndex, Ty};
 
-/// How many items to make room for in a `Few` that spills. The allocator still counts the block as small.
-const SPILLED_ROOM: usize = 40;
+#[derive(Clone, Copy)]
+pub enum Shape {
+    /// It is just its subject.
+    Subject,
+    /// It is a type with no parameters.
+    Plain(ItemId),
+    Node,
+    /// The operation's one input is this number.
+    Counted(u64),
+    /// It is its subject, as the result of a step of its own.
+    Copied,
+}
 
-/// A list that allocates only once it has more than `INLINE` items.
 #[derive(Drop)]
-pub struct Few<T: Copy, const INLINE: usize> {
-    inline: [T; INLINE],
-    /// How many of those are in use, which is none once it has spilled.
-    count: usize,
-    spilled: Vec<T>,
-    ghost invariant: {
-        count ≤ INLINE
-          × (length inline ≡ INLINE)
-          × (0 < length spilled → count ≡ 0)
-    },
-}
-
-impl<T: Copy, const INLINE: usize> Model for Few<T, INLINE> {
-    ghost Value = { Short T };
-
-    ghost Few = {
-        λ inline count spilled. record { items = take count inline ++ spilled }
-    };
-}
-
-impl<T: Copy, const INLINE: usize> Few<T, INLINE> {
-    /// Nothing reads `filler`.
-    #[inline(always)]
-    pub fn new(filler: T) -> Self
-        ensures items { result.items ≡ [] }
-    {
-        Few {
-            inline: [filler; INLINE],
-            count: 0,
-            spilled: Vec::new(),
-        }
-    }
-
-    #[inline(always)]
-    pub fn as_slice(&self) -> &[T]
-        ensures value { result.now ≡ self.now.items }
-    {
-        if self.spilled.len() == 0 {
-            &self.inline[..self.count]
-        } else {
-            self.spilled.as_slice()
-        }
-    }
-
-    #[inline(always)]
-    pub fn push(&mut self, item: T)
-        ensures items { self.new.items ≡ self.old.items ++ [ item ] }
-    {
-        let count = self.count;
-        if self.spilled.len() > 0 {
-            self.spilled.push(item);
-        } else if count < INLINE {
-            self.inline[count] = item;
-            self.count = count + 1;
-        } else {
-            spill(&mut self.spilled, &self.inline[..count], item);
-            self.count = 0;
-        }
-    }
-}
-
-fn spill<T: Copy>(spilled: &mut Vec<T>, inline: &[T], item: T)
-    ensures { spilled.new ≡ spilled.old ++ inline.now ++ [ item ] }
-{
-    make_room(spilled, SPILLED_ROOM);
-    spilled.extend_from_copies(inline);
-    spilled.push(item);
+pub struct Form<'a> {
+    pub shape: Shape,
+    pub operation: Operation,
+    pub subject: Ty,
+    pub terms: List<'a, TermIndex>,
+    pub path: &'a [(u32, u32)],
 }
 
 #[inline(always)]
-pub fn push_all<T: Copy>(items: &mut Vec<T>, more: &[T])
-    ensures { items.new ≡ items.old ++ more.now }
+pub fn form_of<'a>(term: &'a Term<'_>) -> Form<'a>
+    ensures { (formula_of result ≡ term_formula term.now) × HasRange term.now }
 {
-    for item in more {
-        items.push(*item);
+    match term {
+        Term::Type(ty) => unary(Shape::Subject, Operation::MaybeUninit, *ty),
+        Term::FixedArray(ty, count) => unary(Shape::Counted(*count), Operation::Array, *ty),
+        Term::FixedSimd(ty, count) => unary(Shape::Counted(*count as u64), Operation::Simd, *ty),
+        Term::MaybeUninit(ty) => unary(Shape::Node, Operation::MaybeUninit, *ty),
+        Term::Named(id, terms) => named(*id, terms.clone()),
+        Term::Const(n) => unary(Shape::Node, Operation::Const(*n), Ty::Unit),
+        Term::Array(ty, count) => applied(Operation::Array, Ty::Term(*ty), only(count)),
+        Term::Simd(ty, count) => applied(Operation::Simd, Ty::Term(*ty), only(count)),
+        Term::Impl(id, terms) => applied(Operation::Impl(*id), Ty::Unit, terms.clone()),
+        Term::Part(witness, index) => unary(
+            Shape::Node,
+            Operation::Part(*index),
+            Ty::Term(*witness),
+        ),
+        Term::Apply(witness, terms) => {
+            applied(Operation::MoreArguments, Ty::Term(*witness), terms.clone())
+        }
     }
 }
 
-/// Replaces the items by `count` of this one.
-#[inline]
-pub fn fill<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
-    ensures { items.new ≡ replicate count item }
+/// With `is_free`, a term's own step fills the slot.
+#[inline(always)]
+pub fn form_for(ask: &Ask, is_free: bool) -> Form<'_>
+    ensures { formula_of result ≡ ask_formula ask.now is_free }
 {
-    items.clear();
-    items.resize_with_copies(count, item);
-}
-
-/// Does nothing if it has already allocated.
-#[inline]
-pub fn make_room<T: Drop>(items: &mut Vec<T>, count: usize)
-    ensures { items.new ≡ items.old }
-{
-    if items.capacity() == 0 {
-        items.reserve(count);
+    Form {
+        shape: shape_for(ask.wanted, is_free),
+        operation: operation_for(ask.wanted),
+        subject: subject_for(ask.wanted),
+        terms: List::new(ask.arguments.as_slice()),
+        path: ask.path.as_slice(),
     }
 }
 
-#[inline]
-pub fn with_room<T: Drop>(count: usize) -> Vec<T>
-    ensures { result ≡ [] }
+fn shape_for(wanted: Wanted, is_free: bool) -> Shape
+    ensures { result ≡ wanted_shape wanted is_free }
 {
-    let mut items = Vec::new();
-    items.reserve(count);
-    items
+    match wanted {
+        Wanted::Nothing => Shape::Subject,
+        Wanted::Term(_) => if is_free {
+            Shape::Subject
+        } else {
+            Shape::Copied
+        },
+        _ => Shape::Node,
+    }
+}
+
+fn operation_for(wanted: Wanted) -> Operation
+    ensures { result ≡ wanted_operation wanted }
+{
+    match wanted {
+        Wanted::Nothing | Wanted::Term(_) => Operation::MaybeUninit,
+        Wanted::Offset(_) => Operation::Offset,
+        Wanted::Field(_) => Operation::Field,
+        Wanted::Callee(id) => Operation::Function(id),
+        Wanted::Method(_, index) => Operation::Method(index),
+        Wanted::Vtable(_) => Operation::Vtable,
+        Wanted::Constant(_, index) => Operation::Constant(index),
+    }
+}
+
+fn subject_for(wanted: Wanted) -> Ty
+    ensures { result ≡ wanted_subject wanted }
+{
+    match wanted {
+        Wanted::Nothing | Wanted::Callee(_) => Ty::Unit,
+        Wanted::Term(term) => Ty::Term(term),
+        Wanted::Offset(term) => Ty::Term(term),
+        Wanted::Field(term) => Ty::Term(term),
+        Wanted::Method(term, _) => Ty::Term(term),
+        Wanted::Vtable(term) => Ty::Term(term),
+        Wanted::Constant(term, _) => Ty::Term(term),
+    }
+}
+
+#[inline(always)]
+fn unary<'a>(shape: Shape, operation: Operation, subject: Ty) -> Form<'a>
+    ensures { formula_of result ≡ formula shape operation subject [] }
+{
+    with_terms(shape, operation, subject, List::empty())
+}
+
+#[inline(always)]
+pub fn applied(operation: Operation, subject: Ty, terms: List<'_, TermIndex>) -> Form<'_>
+    ensures { formula_of result ≡ formula Shape.Node operation subject terms }
+{
+    with_terms(Shape::Node, operation, subject, terms)
+}
+
+#[inline(always)]
+fn named(id: ItemId, terms: List<'_, TermIndex>) -> Form<'_>
+    ensures { formula_of result ≡ named_formula id terms }
+{
+    let shape = if terms.len() == 0 {
+        Shape::Plain(id)
+    } else {
+        Shape::Node
+    };
+    with_terms(shape, Operation::Named(id), Ty::Unit, terms)
+}
+
+#[inline(always)]
+fn with_terms(
+    shape: Shape,
+    operation: Operation,
+    subject: Ty,
+    terms: List<'_, TermIndex>,
+) -> Form<'_>
+    ensures { formula_of result ≡ formula shape operation subject terms }
+{
+    Form {
+        shape,
+        operation,
+        subject,
+        terms,
+        path: &[],
+    }
+}
+
+#[inline(always)]
+fn only(term: &TermIndex) -> List<'_, TermIndex>
+    ensures { result ≡ [ term.now ] }
+{
+    List::new(std::slice::from_ref(term))
 }

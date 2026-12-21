@@ -1,957 +1,461 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2023 Bolton Bailey. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Johan Commelin, Mario Carneiro
+-- Authors: Bolton Bailey, Yaël Dillies, Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Renaming variables of polynomials
+-- # The Schwartz-Zippel lemma
 --
--- This file establishes the `MvPolynomial.rename` operation on multivariate polynomials,
--- which modifies the set of variables.
+-- This file contains a proof of the
+-- [Schwartz-Zippel](https://en.wikipedia.org/wiki/Schwartz%E2%80%93Zippel_lemma) lemma.
 --
--- ## Main declarations
+-- This lemma tells us that the probability that a nonzero multivariable polynomial over an integral
+-- domain evaluates to zero at a random point is bounded by the degree of the polynomial over the
+-- size of the field, or more generally, that a nonzero multivariable polynomial over any integral
+-- domain has a low probability of being zero when evaluated at points drawn at random from some
+-- finite subset of the field. This lemma is useful as a probabilistic polynomial identity test.
 --
--- * `MvPolynomial.rename`
--- * `MvPolynomial.rename_equiv`
+-- ## Main results
 --
--- ## Notation
+-- - `MvPolynomial.schwartz_zippel_sup-sum`: Sharper version of Schwartz-Zippel for a dependent
+--   product of sets `S i`, with the RHS being the supremum of ∑_i degᵢ s / |S i| ranging over
+--   monomials `s` of the polynomial.
+-- - `MvPolynomial.schwartz_zippel_sum-degree_of`: Schwartz-Zippel for a dependent product of sets
+--   `S i`, with the RHS being the sum of degᵢ p / |S i|.
+-- - `MvPolynomial.schwartz_zippel_total_degree`:
+--   Nondependent version of `MvPolynomial.schwartz_zippel_sup-sum`, with the RHS being
+--   `MvPolynomial.total_degree p / ♯ S`.
 --
--- As in other polynomial files, we typically use the notation:
+-- ## References
 --
--- + `σ τ α : Type ℓ` (indexing the variables)
---
--- + `R S : Type ℓ` `CommSemiring R` `CommSemiring S` (the coefficients)
---
--- + `s : σ →₀ ℕ`, a function from `σ` to `ℕ` which is zero away from a finite set.
---   This will give rise to a monomial in `MvPolynomial σ R` which mathematicians might call X^s.
---
--- + `r : R` elements of the coefficient ring
---
--- + `i : σ`, with corresponding monomial `X i`, often denoted X_i by mathematicians
---
--- + `p : MvPolynomial σ α`
+-- * [demillo_lipton_1978]
+-- * [schwartz_1980]
+-- * [zippel_1979]
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, algebra_map
-from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.NonUnitalHom use NonUnitalAlgSemiHomClass-to_mul_hom_class
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid, Finsupp-add_zero_class
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, map-add, map-mul, map-zero
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, MulOne-to_mul
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
-from mathlib.Algebra.GroupWithZero.Basic use zero-pow
-from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero_of_right
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-use mathlib.Algebra.Module.TransferInstance.AddEquiv
-use mathlib.Algebra.MvPolynomial as Up
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.Field.Basic use add-div
+from mathlib.Algebra.Field.Rat use NnRat-has_div, NnRat-semifield
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra-coded, AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-semiring
 from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical, classical_eq, diteᶜ
-from mathlib.Core.Core use dite-eq_left, ite-eq_left, ite-eq_right
-from mathlib.Core.Data.Function use Injective, LeftInverse, RightInverse, Surjective
-use mathlib.Core.Data.Function.HasRightInverse
-use mathlib.Core.Data.Function.RightInverse
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Prelude use
-    Decidable, DecidableEq, Nat-decidable_eq, id, if◌then◌else◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, （◌，◌）
-from mathlib.Core.SimpLemmas use dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, ite-cond_congr
-from mathlib.Data.Finset.Defs use Finset
-from mathlib.Data.Finsupp.Defs use ◌→₀◌
-from mathlib.Data.Set.Defs use Set
-use mathlib.Data.Subtype.Subtype
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, complete_lattices, equivs, finsets, finsupps, monoid_algebras, semirings,
-    sets
-from mathlib.Logic.Embedding.Basic use ◌↪◌
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Function.Basic.LeftInverse
-use mathlib.Logic.Function.Basic.Surjective
-from mathlib.Order.BourbakiWitt use ChainCompletePartialOrder-to_partial_order
-from mathlib.Order.RelClasses use subset_trans
+from mathlib.Algebra.Order.Field.Rat use NnRat-linear_ordered_comm_group_with_zero
+from mathlib.Algebra.Order.Ring.NnRat use
+    NnRat-canonically_ordered_add, NnRat-is_strict_ordered_ring, NnRat-ordered_sub
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-has_union
+from mathlib.Data.Finsupp.Lex use Finsupp-Lex-linear_order, Finsupp-Lex-order_bot
+from mathlib.Data.NnRat.Defs use
+    NnRat-add_cancel_comm_monoid, NnRat-char_zero, NnRat-comm_semiring, NnRat-has_sub,
+    NnRat-linear_order, NnRat-nontrivial, NnRat-order_bot
+from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+use mathlib.Logic.Embedding.Basic.Equiv
+from mathlib.Order.Fin.Basic use Fin-linear_order
+from mathlib.Order.Lex use Lex-coded
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelMonoid-to_is_left_cancel_add, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-coded,
+    AlgEquiv-equiv_like, AlgEquiv-fun_like, AlgEquiv-fun_like-coe, AlgEquiv-ring_equiv_class,
+    Algebra-id, CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_add,
+    Distrib-to_mul, DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Fin-has_of_nat, Finsupp-add_monoid, Finsupp-add_zero_class,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, IsDomain,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_is_ordered_add_monoid,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_zero_le_one_class,
+    LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_npow,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHomClass-to_zero_hom_class,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
+    Nat-add_comm_monoid, Nat-add_monoid, Nat-canonically_ordered_add, Nat-comm_monoid,
+    Nat-comm_semiring, Nat-has_add, Nat-has_le, Nat-has_mul, Nat-is_ordered_add_monoid,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class, Nat-ne_zero_succ,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Polynomial-coded, Polynomial-has_zero,
+    Polynomial-semiring, Ring-to_add_group_with_one, RingEquivClass-to_ring_hom_class,
+    RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class,
+    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, add-le-add, add-zero, add_comm, distrib_of_semiring,
+    div-le-div_of_nonneg_right, div-zero, is_bot_zero_class, mul-div-mul_left_le,
+    mul-div-mul_right_le, mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    smul-eq-mul, zero-div, zero-le, ℕ↑, ∑∈, ∏◌, ∑◌, ◌[X]
 from mathlib.Prelude.Base use
-    Coded, El, Fin, ap, ap₂, by_em, dec, enc, fun_ext, in_all, in_eq, in_ex, in_refl, insert,
-    is_false, is_true, obtain, obtain₂, or_inl, or_inr, out_eq, out_ex, out_false, propext, recode,
-    refl, subst, suppose_not, sym, witness₂, witness₃, ℕ, ℤ, ∃, ∃ᵖ, ∃₂, ∃₃, ∃₄, ∅, ⊥ᵖ, 𝟘, ↥◌, ◌*◌,
-    ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
+    #', Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, Fin, IntCast-coded,
+    Inv-coded, Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
+    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
+    Unit-mere, VAdd-coded, Zero-coded, absurd', ap, ap₂, by_em, enc, fun_ext, in_and, in_eq,
+    in_left, in_not, in_right, logic, or_elim, out_eq, out_false, out_not, out_or, refl, subst, suc,
+    sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded,
+    ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘,
+    ¬ᵖ◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    And-decidable, DecidableEq, DistribLattice-to_lattice, Embedding-fun_like-coe,
+    Equiv-equiv_like-coe, EquivLike-to_embedding_like, EquivLike-to_fun_like, False-decidable,
+    Fin-coded, Fin-decidable_eq, Fin-fintype, Fin-is_empty', Finset, Finset-coded,
+    Finset-has_empty_collection, Finset-partial_order, Finset-set_like, Finsupp-coded,
+    Finsupp-fun_like-coe, Finsupp-has_zero, Fintype-decidable_pi_fintype,
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, Le-le-refl, Monotoneᵖ, Nat-linear_order,
+    Nat-partial_order, Nat-preorder, Not-decidable, Or-decidable, PartialOrder-to_preorder,
+    Preorder-to_le, Prod-decidable_eq, SemilatticeInf-to_partial_order, SetLike-has_membership,
+    classical_eq, distrib_lattice_of_linear_order, le_of_lt, le_refl, le_trans, ◌→₀◌, ◌∘◌, ♯◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use
-      map_domain_alg_hom-comp, map_domain_alg_hom-id, map_domain_alg_hom_apply
-  pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use
-      map_domain-Injective, map_domain-single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use map_domain_alg_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_add_equiv, coeff_equiv, single, single_add_hom, single_zero_ring_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use
-      map_domain, map_domain_ring_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
-      coeff_linear_equiv, lsingle
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes', comp_apply, ext, id_apply
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  pub from mathlib.Core.Classical.Classical use prop_decidable
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      injective, mk, refl, self_comp_symm, symm, symm_apply_apply, symm_comp_self
-  pub from mathlib.Logic.Equiv.Set.Equiv use of_injective_symm_apply
-  pub from mathlib.Logic.Equiv.Sum.Equiv use sum_comm, sum_comm_apply
-  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use succ
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-succ, sum-univ-succ
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons, cons_equiv, cons_equiv_apply
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use tail
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-eq-zero
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mem_of_subset
-  pub from mathlib.Data.Finset.Filter.Finset use filter-subset
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-insert_self
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
-      mem-union, subset-union_left, subset-union_right
-  pub from mathlib.Data.Finset.Preimage.Finset use image-preimage, mem-preimage, preimage
-  pub from mathlib.Data.Finset.Sum.Finset use mem-to_right, to_right
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Algebra.BigOperators.Field.Finset use sum-div
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      card-bi_union-le, prod-const, sum-const
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use prod-nat_cast
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      sum-le-sum, sum-le-sum_of_subset_of_nonneg
+  pub from mathlib.Algebra.Order.Group.Finset.Finset use sup-add
+  pub from mathlib.Algebra.Order.GroupWithZero.Finset.Finset use sup-div₀
+  pub from mathlib.Data.Fin.Tuple.Finset.Finset use
+      card-cons_equiv-filter-pi_finset, filter-pi_finset-eq-map-cons_equiv
+  pub from mathlib.Data.Finset.Basic.Finset use filter-and, filter-union_right
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-empty, card-image-le, card-le-card, card-map, card-union-add-card-inter
+  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty-or-Nonempty
+  pub from mathlib.Data.Finset.Filter.Finset use
+      filter, filter-false, filter-filter, filter-subset, filter_congr, mem-filter,
+      monotone_filter_right
+  pub from mathlib.Data.Finset.Image.Finset use filter-image, filter-map
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup_of_le, sup, sup-eq-zero, sup-le
+  pub from mathlib.Data.Finset.Prod.Finset use product-eq-bi_union_right
+  pub from mathlib.Data.Finset.Union.Finset use filter-bi_union
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
+
 mod Finsupp where
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      comap_domain, emb_domain-eq-map_domain, map_domain-Injective, map_domain-add_monoid_hom-comp,
-      map_domain-add_monoid_hom-id, map_domain-add_monoid_hom_apply, map_domain-comap_domain,
-      map_domain-single, map_domain-support, map_domain-support_of_Injective, map_domain-zero
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use emb_domain, mem-support_iff
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod, sum
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain, map_domain-add_monoid_hom
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum, sum-Fintype
+  pub from mathlib.Data.Finsupp.Fin.Finsupp use cons, cons-succ, cons-zero
+
 mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, eq_iffᵖ, «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use card-pi_finset
+  pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
+  pub from mathlib.Data.Fintype.Pi.Fintype use pi_finset
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+
 mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  pub from mathlib.Data.Finset.Card.Multiset use to_finset-card-le
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+
 pub mod MvPolynomial where
   pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-C, AlgHom-ext, C·, RingHom-ext', coeff-monomial, constant_coeff, constant_coeff-C,
-      constant_coeff-X, ext, induction_on, induction_on', mem-support_iff, monomial·,
-      not_mem-support_iff
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval-X, aeval-monomial, aeval·, eval₂, eval₂-C, eval₂-X, eval₂-add, eval₂-mul, map, map-C,
-      map-X, map·
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X, monomial, support
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval, eval, eval₂_hom
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use not-subset, subset-univ
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff, preimage-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use map-comp-map
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map, swap
+      C-ne-zero, eq-C_of_IsEmpty, mem-support_iff, support, support-Nonempty
+  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use degree_of, monomial-le-degree_of
+  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
+      eval-eq-eval-mv-eval', fin_succ_equiv, mem-support-coeff-fin_succ_equiv,
+      nat_degree-fin_succ_equiv
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval, eval-C
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use total_degree
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_refl, le_trans
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
+  pub from mathlib.Algebra.Order.Ring.Finset.Nat use cast-finset_sup
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos', cast_nonneg', mono_cast
+
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff-eq-zero, nat_degree
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use
+      nat_degree-map_of_leading_coeff-ne-zero
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use card-roots', mem-roots'
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
+
+  pub mod IsRoot where
+    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
 
 pub mod MvPolynomial where
-  -- Rename all the variables in a multivariable polynomial.
-  unfoldable pub rename {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : CommSemiring R⦄ (f : σ → τ)
-      → MvPolynomial σ R →ₐ⟨ R ⟩ MvPolynomial τ R
-  rename {R} f = AddMonoidAlgebra.map_domain_alg_hom R R (Finsupp.map_domain-add_monoid_hom f)
+  schwartz_zippel-eq-le : {a b : ℚ≥0} → a ≡ b → a ≤ b
+  schwartz_zippel-eq-le {a} e = subst (λ q. a ≤ q) e (le_refl a)
 
-  abbrev pub rename· {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ {τ : Type μ}
-      ⦃cτ : Coded τ⦄ (f : σ → τ) (p : MvPolynomial σ R)
-      → MvPolynomial τ R
-  rename· {R} {τ} f p = ⟦ rename {R = R} f ⟧ p
+  schwartz_zippel-split : {a b c : ℕ} {D U V W : ℚ≥0}
+      → a ≡ b + c
+      → ℕ↑ {R = ℚ≥0} b / D ≤ U
+      → ℕ↑ {R = ℚ≥0} c / D ≤ V
+      → U + V ≤ W
+      → ℕ↑ {R = ℚ≥0} a / D ≤ W
+  schwartz_zippel-split h hb hc huv =
+      rw (h, Nat.cast-add, add-div) (le_trans (add-le-add hb hc) huv)
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ where
-    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (f : σ → τ) where
-      pub rename-C : (r : R) → rename· f (C· r) ≡ C· r
-      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-          DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom rename C monomial
-      rename-C r = simp (AddMonoidAlgebra.map_domain_alg_hom_apply _ _,
-          AddMonoidAlgebra.map_domain-single, Finsupp.map_domain-add_monoid_hom_apply,
-          Finsupp.map_domain-zero)
+  schwartz_zippel-first_le : {a b c k : ℕ} {Q T U : ℚ≥0}
+      → b ≡ c * k
+      → a ≤ b
+      → Q ≡ ℕ↑ c * T
+      → ℕ↑ {R = ℚ≥0} k / T ≤ U
+      → ℕ↑ {R = ℚ≥0} a / Q ≤ U
+  schwartz_zippel-first_le hb hab hQ ih =
+      le_trans
+        (div-le-div_of_nonneg_right (Monotone.unfold (Nat.mono_cast {α = ℚ≥0}) _ _ hab) zero-le)
+        (rw (hb, hQ, Nat.cast-mul) (le_trans (mul-div-mul_left_le zero-le) ih))
 
-      pub rename-X : (i : σ) → rename· f (X {R = R} i) ≡ X (f i)
-      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-          DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom rename X monomial
-      rename-X i =
-          rw
-            (AddMonoidAlgebra.map_domain_alg_hom_apply R R (Finsupp.map_domain-add_monoid_hom f)
-                (X i),
-              AddMonoidAlgebra.map_domain-single, Finsupp.map_domain-add_monoid_hom_apply,
-              Finsupp.map_domain-single {α = σ} {β = τ} {M = ℕ})
-            refl
+  schwartz_zippel-second_le : {a d P : ℕ} {Q c T : ℚ≥0}
+      → a ≤ d * P
+      → ℕ↑ {R = ℚ≥0} P ≡ T
+      → Q ≡ c * T
+      → ℕ↑ {R = ℚ≥0} a / Q ≤ ℕ↑ d / c
+  schwartz_zippel-second_le h hP hQ = rw hQ (
+      le_trans
+        (div-le-div_of_nonneg_right (Monotone.unfold (Nat.mono_cast {α = ℚ≥0}) _ _ h) zero-le)
+        (rw (Nat.cast-mul, hP) (mul-div-mul_right_le zero-le)))
 
-      pub rename-zero : rename· {R = R} f 𝟘 ≡ 𝟘
-      unfolding AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.map_domain
-          AddMonoidAlgebra.map_domain_alg_hom AddMonoidAlgebra.map_domain_ring_hom DFunLike.coe
-          Finset.empty Finset.sum Finsupp.map_domain Finsupp.sum List.foldr Multiset.foldr
-          Multiset.map Multiset.sum Multiset.zero rename
-      rename-zero = refl
+  schwartz_zippel-sum-cons : {n : ℕ} (d : ℕ) (i : Fin n →₀ ℕ) (T : Fin (suc n) → ℚ≥0)
+      → let instance z = ne_zero_nat_hadd_right {n = n} {m = 1} in
+        ∑ (λ (j : Fin (suc n)). ℕ↑ {R = ℚ≥0} (⟦ Finsupp.cons d i ⟧ j) / T j)
+        ≡ ∑ (λ (j : Fin n). ℕ↑ {R = ℚ≥0} (⟦ i ⟧ j) / T (Fin.succ j)) + ℕ↑ d / T (#' 0)
+  schwartz_zippel-sum-cons {n} d i T =
+      let instance z = ne_zero_nat_hadd_right {n = n} {m = 1} in
+      simp (Fin.sum-univ-succ, Finsupp.cons-zero, Finsupp.cons-succ) (add_comm _ _)
 
-    mod _ {μ ν} {R : Type μ} ⦃cR : Coded R⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-        ⦃sS : CommSemiring S⦄ (f : R →+* S) (g : σ → τ) where
-      pub map-rename : (p : MvPolynomial σ R) → map· f (rename· g p) ≡ rename· g (map· f p)
-      map-rename p =
-          induction_on p
-            (λ a. rw (rename-C g a, map-C f a, map-C {σ = σ} f a, rename-C g (⟦ f ⟧ a)))
-            (λ p q hp hq.
-              ap (λ x. ⟦ map {σ = τ} f ⟧ x) (map-add (rename {R = R} g) p q)
-              ∙ map-add (map {σ = τ} f) (⟦ rename {R = R} g ⟧ p) (⟦ rename {R = R} g ⟧ q)
-              ∙ ap₂ ◌+◌ hp hq
-              ∙ sym (map-add (rename {R = S} g) (⟦ map {σ = σ} f ⟧ p) (⟦ map {σ = σ} f ⟧ q))
-              ∙ ap (λ x. ⟦ rename {R = S} g ⟧ x) (sym (map-add (map {σ = σ} f) p q)))
-            λ p n hp.
-              ap (λ x. ⟦ map {σ = τ} f ⟧ x) (map-mul (rename {R = R} g) p (X n))
-              ∙ map-mul (map {σ = τ} f) (⟦ rename {R = R} g ⟧ p) (⟦ rename {R = R} g ⟧ (X n))
-              ∙ ap₂ ◌*◌ hp (
-                  ap (λ x. ⟦ map {σ = τ} f ⟧ x) (rename-X g n)
-                  ∙ map-X f (g n)
-                  ∙ sym (rename-X g n)
-                  ∙ ap (λ x. ⟦ rename {R = S} g ⟧ x) (sym (map-X f n)))
-              ∙ sym (map-mul (rename {R = S} g) (⟦ map {σ = σ} f ⟧ p) (⟦ map {σ = σ} f ⟧ (X n)))
-              ∙ ap (λ x. ⟦ rename {R = S} g ⟧ x) (sym (map-mul (map {σ = σ} f) p (X n)))
-
-      pub map-comp-rename :
-          RingHom.comp (map f) (rename g).to_ring_hom ≡ RingHom.comp (rename g).to_ring_hom (map f)
-      unfolding DFunLike.coe
-      map-comp-rename = RingHom.ext map-rename
-
-    mod _ {μ ν} {α : Type μ} ⦃cα : Coded α⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-        (f : σ → τ) (g : τ → α) where
-      pub rename-rename : (p : MvPolynomial σ R) → rename· g (rename· f p) ≡ rename· (g ∘ f) p
-      unfolding rename
-      rename-rename p =
-          rw (Finsupp.map_domain-add_monoid_hom-comp {M = ℕ} g f,
-              AddMonoidAlgebra.map_domain_alg_hom-comp {R = R} {A = R}
-                (Finsupp.map_domain-add_monoid_hom {M = ℕ} f)
-                (Finsupp.map_domain-add_monoid_hom {M = ℕ} g),
-              AlgHom.comp_apply)
-            refl
-
-      pub rename-comp-rename : AlgHom.comp (rename g) (rename {R = R} f) ≡ rename (g ∘ f)
-      unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-      rename-comp-rename = AlgHom.ext rename-rename
-
-  pub rename-id {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      → rename id ≡ AlgHom.id R (MvPolynomial σ R)
-  unfolding rename
-  rename-id = grind (AddMonoidAlgebra.map_domain_alg_hom-id, Finsupp.map_domain-add_monoid_hom-id)
-
-  pub rename-id_apply {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      (p : MvPolynomial σ R)
-      → rename· id p ≡ p
-  unfolding AlgHom.id DFunLike.coe
-  rename-id_apply p = rw rename-id refl
-
-  mod _ {ℓ κ μ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : CommSemiring R⦄ where
-    pub rename-monomial : (f : σ → τ) (d : σ →₀ ℕ) (r : R)
-        → rename· f (monomial· d r) ≡ monomial· (Finsupp.map_domain f d) r
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle
-        Finsupp.single_add_hom rename monomial
-    rename-monomial f d r = simp (AddMonoidAlgebra.map_domain_alg_hom_apply _ _,
-        AddMonoidAlgebra.map_domain-single, Finsupp.map_domain-add_monoid_hom_apply)
-
-    pub rename-eq-aeval : (f : σ → τ) → rename {R = R} f ≡ aeval (X ∘ f)
-    rename-eq-aeval f = search (rename-X, aeval-X, ext, AlgHom-ext)
-
-    pub rename-Injective : (f : σ → τ) (hf : Injective f) → Injective (rename· {R = R} f)
-    unfolding AddMonoidAlgebra.map_domain_alg_hom AddMonoidAlgebra.map_domain_ring_hom DFunLike.coe
-        Finsupp.map_domain-add_monoid_hom rename
-    rename-Injective f hf = AddMonoidAlgebra.map_domain-Injective (Finsupp.map_domain-Injective hf)
-
-    pub rename-eq-zero_iff_of_Injective :
-        (p : MvPolynomial σ R) {f : σ → τ} (hf : Injective f) → rename· f p ≡ 𝟘 ↔ p ≡ 𝟘
-    rename-eq-zero_iff_of_Injective p {f} hf =
-        (λ h. (Injective.eq_iff (rename-Injective f hf)).0 (h ∙ sym (rename-zero f)),
-          λ h. rw h (rename-zero f))
-
-    pub rename-LeftInverse :
-        {f : σ → τ} {g : τ → σ} (hf : LeftInverse f g) → LeftInverse (rename· {R = R} f) (rename· g)
-    unfolding AlgHom.id DFunLike.coe
-    rename-LeftInverse {f} {g} hf =
-        in_all λ x. in_eq (simp (rename-rename g f x, LeftInverse.comp-eq-id {f = f} hf, rename-id))
-
-  pub rename-RightInverse {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : CommSemiring R⦄ {f : σ → τ} {g : τ → σ} (hf : RightInverse f g)
-      → RightInverse (rename· {R = R} f) (rename· g)
-  rename-RightInverse hf = rename-LeftInverse hf
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ where
-    pub rename-Surjective {μ} :
-        {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (f : σ → τ) (hf : Surjective f)
-        → Surjective (rename· {R = R} f)
-    rename-Surjective f hf =
-        obtain (HasRightInverse.unfold (Surjective.has_right_inverse hf))
-          λ g hg. RightInverse.surjective (rename-RightInverse hg)
-
-    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {f : σ → τ} (hf : Injective f) where
-      -- Given a function between sets of variables `f : σ → τ` that is injective with proof `hf`,
-      -- `kill_compl hf` is the `AlgHom` from `MvPolynomial τ R` to `MvPolynomial σ R`
-      -- that is left inverse to `rename f` from `MvPolynomial σ R` to `MvPolynomial τ R`
-      -- and sends the variables in the complement of the range of `f` to `𝟘`.
-      unfoldable pub kill_compl : MvPolynomial τ R →ₐ⟨ R ⟩ MvPolynomial σ R
-      kill_compl = aeval λ i.
-          diteᶜ (i ∈ᵖ Set.range f) (λ h. X (⟦ Equiv.symm (Equiv.of_injective f hf) ⟧ (i, h))) λ _. 𝟘
-
-      pub kill_compl-C : (r : R) → ⟦ kill_compl ⟧ (C· r) ≡ C· r
-      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-          AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe Finsupp.lsingle Finsupp.single
-          Finsupp.single_add_hom C monomial
-      kill_compl-C r = AlgHom-C kill_compl r
-
-      pub kill_compl-comp-rename :
-          AlgHom.comp kill_compl (rename f) ≡ AlgHom.id R (MvPolynomial σ R)
-      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AlgHom.id DFunLike.coe
-          Equiv.of_injective Equiv.of_left_inverse Finsupp.lsingle Finsupp.single
-          Finsupp.single_add_hom Function.inv_fun Function.update kill_compl X monomial Pi.single
-          Set Set.range ◌∈ᵖ◌ ◌≡ᵖ◌
-      kill_compl-comp-rename = AlgHom-ext λ i.
-          rw (AlgHom.comp_apply kill_compl (rename f) (X {R = R} i), rename-X {R = R} f i, aeval-X,
-              dite-eq_left {c = f i ∈ᵖ Set.range f} {h = _}
-                unfold Set.Unwrapᵖ Set.range Set.wrap ◌∈ᵖ◌ in in_ex i in_refl)
-            (ap (X {R = R}) (Equiv.of_injective_symm_apply hf i))
-
-      pub kill_compl-rename-app : (p : MvPolynomial σ R) → ⟦ kill_compl ⟧ (rename· f p) ≡ p
-      kill_compl-rename-app p =
-          sym (AlgHom.comp_apply kill_compl (rename f) p)
-          ∙ ap (λ φ. ⟦ φ ⟧ p) kill_compl-comp-rename
-          ∙ AlgHom.id_apply p
-
-    pub kill_compl-map {μ ν} :
-        {R : Type μ} ⦃cR : Coded R⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-        ⦃sS : CommSemiring S⦄ {f : σ → τ} (hf : Injective f) (φ : R →+* S) (p : MvPolynomial τ R)
-        → ⟦ kill_compl {R = S} hf ⟧ (map· φ p) ≡ map· φ (⟦ kill_compl {R = R} hf ⟧ p)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
-        AddMonoidAlgebra.single_add_hom AddMonoidAlgebra.single_zero_ring_hom DFunLike.coe
-        Equiv.add_equiv Finsupp.lsingle Finsupp.single_add_hom kill_compl C monomial
-        RingHomClass.to_ring_hom
-    kill_compl-map {R} {S} {f} hf φ p =
-        let e : RingHom.comp
-              (RingHomClass.to_ring_hom {α = MvPolynomial τ S} {β = MvPolynomial σ S}
-                (kill_compl {R = S} hf))
-              (map φ)
-            ≡ RingHom.comp (map {σ = σ} φ) (RingHomClass.to_ring_hom (kill_compl {R = R} hf)) =
-          RingHom-ext'
-            (RingHom.ext λ r.
-              ap (λ q. ⟦ kill_compl {R = S} hf ⟧ q) (map-C φ r)
-              ∙ AlgHom-C (kill_compl {R = S} hf) (⟦ φ ⟧ r)
-              ∙ sym (ap (map· φ) (AlgHom-C (kill_compl {R = R} hf) r) ∙ map-C φ r))
-            λ i.
-              by_em (i ∈ Set.range f)
-                (λ h.
-                  ap (λ q. ⟦ kill_compl {R = S} hf ⟧ q) (map-X φ i)
-                  ∙ aeval-X _ i
-                  ∙ dite-eq_left_of_eq-true {α = MvPolynomial σ S} {dc = classical}
-                      {t = λ x. X (⟦ Equiv.symm (Equiv.of_injective f hf) ⟧ (i, x))} {e = λ x. 𝟘}
-                      (is_true h)
-                  ∙ sym (
-                      ap (map· φ) (
-                        aeval-X _ i
-                        ∙ dite-eq_left_of_eq-true {α = MvPolynomial σ R} {dc = classical}
-                            {t = λ x. X (⟦ Equiv.symm (Equiv.of_injective f hf) ⟧ (i, x))}
-                            {e = λ x. 𝟘} (is_true h))
-                      ∙ map-X φ _))
-                λ h.
-                  ap (λ q. ⟦ kill_compl {R = S} hf ⟧ q) (map-X φ i)
-                  ∙ aeval-X _ i
-                  ∙ dite-eq_right_of_eq-false {dc = classical} {e = λ x. 𝟘} (is_false h)
-                  ∙ sym (
-                      ap (map· φ) (
-                        aeval-X _ i
-                        ∙ dite-eq_right_of_eq-false {dc = classical} {e = λ x. 𝟘} (is_false h))
-                      ∙ map-zero
-                          ⦃flF = RingHom.fun_like {α = MvPolynomial σ R} {β = MvPolynomial σ S}⦄
-                          (map φ)) in
-        ap (λ g. ⟦ g ⟧ p) e
-
-    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {f : σ → τ} (hf : Injective f) where
-      pub kill_compl-monomial-map_domain : {s : σ →₀ ℕ} {c : R}
-          → ⟦ kill_compl {R = R} hf ⟧ (monomial· (Finsupp.map_domain f s) c) ≡ monomial· s c
-      kill_compl-monomial-map_domain {s} {c} =
-          rw (← rename-monomial f s c) (kill_compl-rename-app hf _)
-
-      pub kill_compl-monomial-eq-zero_of_not_mem-range :
-          {s : τ →₀ ℕ} (c : R) {a : τ} (ha : a ∈ s.support) (hs : a ∉ Set.range f)
-          → ⟦ kill_compl {R = R} hf ⟧ (monomial· s c) ≡ 𝟘
-      unfolding Finsupp.prod kill_compl
-      kill_compl-monomial-eq-zero_of_not_mem-range c {a} ha hs =
-          let hc : (a ∈ᵖ Set.range f) ≡ ⊥ᵖ =
-            propext (λ e. absurd (hs e), λ b. absurd (out_false b)) in
-          rw aeval-monomial (
-            mul-eq-zero_of_right _ (
-              Finset.prod-eq-zero ha (
-                rw (dite-eq_right_of_eq-false {α = MvPolynomial σ R} hc)
-                  (zero-pow (Finsupp.mem-support_iff.0 ha)))))
-
-      pub kill_compl-monomial-eq-zero_of_not-subset :
-          {s : τ →₀ ℕ} (c : R) (hs : ¬ ⟦ s.support ⟧ ⊆ Set.range f)
-          → ⟦ kill_compl {R = R} hf ⟧ (monomial· s c) ≡ 𝟘
-      unfolding ◌∈ᵖ◌
-      kill_compl-monomial-eq-zero_of_not-subset c hs =
-          obtain (Set.not-subset.0 hs) λ a p. kill_compl-monomial-eq-zero_of_not_mem-range c p.0 p.1
-
-      pub kill_compl-monomial-eq-monomial-comap_domain_of_subset :
-          {s : τ →₀ ℕ} (c : R) (hs : ⟦ s.support ⟧ ⊆ Set.range f)
-          → ⟦ kill_compl {R = R} hf ⟧ (monomial· s c)
-            ≡ monomial· (Finsupp.comap_domain f s (Injective.inj_on hf)) c
-      kill_compl-monomial-eq-monomial-comap_domain_of_subset {s} c hs =
-          subst
-            (λ x.
-              ⟦ kill_compl {R = R} hf ⟧ (monomial· x c)
-              ≡ monomial· (Finsupp.comap_domain f s (Injective.inj_on hf)) c)
-            (Finsupp.map_domain-comap_domain f hf s hs)
-            (rw Up.Rename.MvPolynomial.kill_compl-monomial-map_domain)
-
-      pub kill_compl-monomial :
-          {s : τ →₀ ℕ} {c : R} ⦃dsf : Decidable (⟦ s.support ⟧ ⊆ᵖ Set.range f)⦄
-          → ⟦ kill_compl {R = R} hf ⟧ (monomial· s c) ≡ (
-              if ⟦ s.support ⟧ ⊆ᵖ Set.range f
-              then monomial· (Finsupp.comap_domain f s (Injective.inj_on hf)) c
-              else 𝟘)
-      kill_compl-monomial {s} {c} ⦃dsf⦄ =
-          by_em (El (⟦ s.support ⟧ ⊆ᵖ Set.range f))
-            (λ h.
-              rw
-                (ite-eq_left {c = (⟦ s.support ⟧) ⊆ᵖ (Set.range f)} {h = dsf} h
-                  {α = MvPolynomial σ R})
-                (kill_compl-monomial-eq-monomial-comap_domain_of_subset c h))
-            λ n.
-              rw
-                (ite-eq_right {c = (⟦ s.support ⟧) ⊆ᵖ (Set.range f)} {h = dsf} n
-                  {α = MvPolynomial σ R})
-                (kill_compl-monomial-eq-zero_of_not-subset c n)
-
-      pub coeff-kill_compl : {p : MvPolynomial τ R} {s : σ →₀ ℕ}
-          → ⟦ (⟦ kill_compl {R = R} hf ⟧ p).coeff ⟧ s ≡ ⟦ p.coeff ⟧ (Finsupp.map_domain f s)
-      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.on_finset Finsupp.zip_with
-      coeff-kill_compl {p} {s} =
-          let instance iσ = classical_eq {α = σ} in
-          let instance iτ = classical_eq {α = τ} in
-          dec (
-            induction_on'
-              {P = λ p.
-                El (
-                  ⟦ (⟦ kill_compl {R = R} hf ⟧ p).coeff ⟧ s
-                  ≡ᵖ ⟦ p.coeff ⟧ (Finsupp.map_domain f s))}
-              p
-              (λ u r.
-                let instance iu = classical {p = ⟦ u.support ⟧ ⊆ᵖ Set.range f} in
-                let m = Finsupp.comap_domain f u (Injective.inj_on hf) in
-                by_em (⟦ u.support ⟧ ⊆ Set.range f)
-                  (λ h.
-                    let e = Finsupp.map_domain-comap_domain f hf u h in
-                    in_eq (
-                      ap (λ (x : MvPolynomial σ R). ⟦ x.coeff ⟧ s) {y = monomial· m r}
-                        (kill_compl-monomial ∙ ite-eq_left h {e = 𝟘})
-                      ∙ coeff-monomial s _ r
-                      ∙ ite-cond_congr (
-                          propext (λ x. in_eq (sym e ∙ ap (Finsupp.map_domain f) (out_eq x)),
-                            λ y. in_eq (
-                              Injective.unfold (Finsupp.map_domain-Injective hf) _ s
-                                (e ∙ out_eq y))))
-                      ∙ sym (coeff-monomial _ u r)))
-                  λ h. in_eq (
-                    ap (λ (x : MvPolynomial σ R). ⟦ x.coeff ⟧ s) {y = 𝟘}
-                      (kill_compl-monomial ∙ ite-eq_right (λ x. h (dec x)) {t = monomial· m r})
-                    ∙ sym (
-                        coeff-monomial _ u r
-                        ∙ ite-eq_right
-                            (λ x. h (
-                              subst (λ (z : τ →₀ ℕ). ⟦ z.support ⟧ ⊆ Set.range f) (sym (out_eq x))
-                                (subset_trans (SetLike.coe-subset-coe.1 Finsupp.map_domain-support)
-                                  (subst (λ (t : Set τ). t ⊆ Set.range f) (sym Finset.coe-image)
-                                    (Set.image-subset_iff.1 (
-                                      subst (λ (t : Set σ). ⟦ s.support ⟧ ⊆ t)
-                                        (sym (Set.preimage-range f)) (Set.subset-univ _)))))))
-                            {t = r})))
-              λ p q a b. in_eq (
-                ap (λ x. ⟦ x.coeff ⟧ s) (map-add ⦃ahF = AlgHom.add_hom_class⦄ (kill_compl hf) p q)
-                ∙ ap₂ (λ x y. x + y) (out_eq a) (out_eq b)))
-
-      pub support-kill_compl : {p : MvPolynomial τ R}
-          → support (⟦ kill_compl {R = R} hf ⟧ p)
-            ≡ Finset.preimage
-                (support p)
-                (Finsupp.map_domain f)
-                (Injective.inj_on (Finsupp.map_domain-Injective hf))
-      support-kill_compl = Finset.ext λ x. Iff.trans mem-support_iff (
-          Iff.trans (rw coeff-kill_compl Iff.rfl)
-            (Iff.symm (Iff.trans Finset.mem-preimage mem-support_iff)))
-
-    mod _ {μ} (R : Type μ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (f : σ ≃ τ) where
-      -- `rename e` is an equivalence when `e` is.
-      unfoldable pub rename_equiv : MvPolynomial σ R ≃ₐ⟨ R ⟩ MvPolynomial τ R
-      rename_equiv = record {
-        to_equiv =
-            Equiv.mk (rename· ⟦ f ⟧) (rename· ⟦ Equiv.symm f ⟧)
-              (in_all λ _. rw (rename-rename, Equiv.symm_comp_self f, rename-id_apply) in_refl)
-              (in_all λ _. rw (rename-rename, Equiv.self_comp_symm f, rename-id_apply) in_refl);
-        map_mul'' =
-            unfold DFunLike.coe in recode (MonoidHom.map-mul' (rename {R = R} ⟦ f ⟧).to_monoid_hom);
-        map_add'' =
-            unfold DFunLike.coe in recode (RingHom.map-add' (rename {R = R} ⟦ f ⟧).to_ring_hom);
-        commutes'' =
-            unfold DFunLike.coe in
-            enc
-              {P = (r : R)
-                → (rename ⟦ f ⟧).to_fun (⟦ algebra_map R (MvPolynomial σ R) ⟧ r)
-                  ≡ ⟦ algebra_map R (MvPolynomial τ R) ⟧ r}
-              (AlgHom.commutes' (rename ⟦ f ⟧));
-      }
-
-      pub rename_equiv_apply : (a : MvPolynomial σ R) → ⟦ rename_equiv ⟧ a ≡ rename· ⟦ f ⟧ a
-      unfolding DFunLike.coe rename_equiv
-      rename_equiv_apply a = refl
-
-  pub rename_equiv_refl {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      → rename_equiv R (Equiv.refl σ) ≡ AlgEquiv.refl
-  unfolding AlgEquiv.refl AlgHom.id DFunLike.coe
-  rename_equiv_refl {σ} R =
-      AlgEquiv.ext λ a. rw (rename_equiv_apply R (Equiv.refl σ) a, rename-id {σ = σ} {R = R}) refl
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ where
-    pub rename_equiv_symm {μ} : (R : Type μ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (f : σ ≃ τ)
-        → AlgEquiv.symm (rename_equiv R f) ≡ rename_equiv R (Equiv.symm f)
-    unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm rename_equiv RingEquiv.symm
-    rename_equiv_symm R f = refl
-
-    pub rename_equiv_trans {μ ν} :
-        {α : Type μ} ⦃cα : Coded α⦄ (R : Type ν) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (e : σ ≃ τ)
-        (f : τ ≃ α)
-        → AlgEquiv.trans (rename_equiv R e) (rename_equiv R f) ≡ rename_equiv R (Equiv.trans e f)
-    unfolding AlgEquiv.trans DFunLike.coe Equiv.trans MulEquiv.trans rename_equiv RingEquiv.trans
-    rename_equiv_trans R e f = AlgEquiv.ext λ p. rename-rename ⟦ e ⟧ ⟦ f ⟧ p
-
-    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ where
-      pub eval₂-rename {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ (f : R →+* S)
-          (k : σ → τ) (g : τ → S) (p : MvPolynomial σ R)
-          → eval₂ f g (rename· k p) ≡ eval₂ f (g ∘ k) p
-      eval₂-rename f k g p =
-          induction_on {motive = λ q. eval₂ f g (rename· k q) ≡ eval₂ f (g ∘ k) q} p
-            (λ a. rw (rename-C k a, eval₂-C f g a, eval₂-C f (g ∘ k) a))
-            (λ p q hp hq.
-              rw (map-add {F = MvPolynomial σ R →ₐ⟨ R ⟩ MvPolynomial τ R} (rename k) p q,
-                eval₂-add f g, eval₂-add f (g ∘ k), hp, hq))
-            λ p n hp.
-              rw (map-mul {F = MvPolynomial σ R →ₐ⟨ R ⟩ MvPolynomial τ R} (rename k) p (X n),
-                rename-X k n, eval₂-mul f g, eval₂-mul f (g ∘ k), eval₂-X f g, eval₂-X f (g ∘ k),
-                hp)
-
-      pub eval-rename : ⦃sR : CommSemiring R⦄ (k : σ → τ) (g : τ → R) (p : MvPolynomial σ R)
-          → ⟦ eval g ⟧ (rename· k p) ≡ ⟦ eval (g ∘ k) ⟧ p
-      unfolding DFunLike.coe Finsupp.sum eval eval₂_hom
-      eval-rename k g p = eval₂-rename (RingHom.id R) k g p
-
-      pub eval₂_hom-rename {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ (f : R →+* S)
-          (k : σ → τ) (g : τ → S) (p : MvPolynomial σ R)
-          → ⟦ eval₂_hom f g ⟧ (rename· k p) ≡ ⟦ eval₂_hom f (g ∘ k) ⟧ p
-      unfolding DFunLike.coe eval₂_hom
-      eval₂_hom-rename f k g p = eval₂-rename f k g p
-
-      pub aeval-rename {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ (k : σ → τ)
-          (g : τ → S) (p : MvPolynomial σ R) ⦃algRS : Algebra R S⦄
-          → aeval· g (rename· k p) ≡ aeval· (g ∘ k) p
-      unfolding DFunLike.coe aeval
-      aeval-rename {S} k g p = eval₂_hom-rename (algebra_map R S) k g p
-
-      pub aeval-comp-rename {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ (k : σ → τ)
-          (g : τ → S) ⦃algRS : Algebra R S⦄
-          → AlgHom.comp (aeval g) (rename {R = R} k) ≡ aeval (g ∘ k)
-      unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-      aeval-comp-rename k g = AlgHom.ext λ p. aeval-rename k g p
-
-      pub rename-eval₂ :
-          ⦃sR : CommSemiring R⦄ (k : σ → τ) (p : MvPolynomial σ R) (g : τ → MvPolynomial σ R)
-          → rename· k (eval₂ C (g ∘ k) p) ≡ eval₂ C (rename· k ∘ g) (rename· k p)
-      rename-eval₂ k p g =
-          let f = rename {R = R} k in
-          let r = ⟦ f ⟧ in
-          let L = eval₂ C (g ∘ k) in
-          let T = eval₂ C (r ∘ g) in
-          let ma = map-add f in
-          let mm = map-mul f in
-          induction_on p
-            (λ a.
-              ap r (eval₂-C C (g ∘ k) a)
-              ∙ rename-C k a
-              ∙ sym (ap T (rename-C k a) ∙ eval₂-C C (r ∘ g) a))
-            (λ p q hp hq.
-              ap r (eval₂-add C (g ∘ k))
-              ∙ ma (L p) _
-              ∙ ap₂ ◌+◌ hp hq
-              ∙ sym (ap T (ma p q) ∙ eval₂-add C (r ∘ g)))
-            λ p n hp.
-              ap r (eval₂-mul C (g ∘ k))
-              ∙ mm (L p) _
-              ∙ ap₂ ◌*◌ hp (ap r (eval₂-X C (g ∘ k) n))
-              ∙ sym (
-                  ap T (mm p (X n) ∙ ap (◌*◌ (r p)) (rename-X k n))
-                  ∙ eval₂-mul C (r ∘ g)
-                  ∙ ap (◌*◌ (T (r p))) (eval₂-X C (r ∘ g) (k n)))
-
-      pub rename-prod-mk-eval₂ :
-          ⦃sR : CommSemiring R⦄ (p : MvPolynomial σ R) (j : τ) (g : σ → MvPolynomial σ R)
-          → rename· (（◌，◌） j) (eval₂ C g p) ≡ eval₂ C (λ x. rename· (（◌，◌） j) (g x)) p
-      rename-prod-mk-eval₂ p j g =
-          induction_on
-            {motive = λ q. ⟦ rename {τ = τ × σ} {R = R} (（◌，◌） j) ⟧ (eval₂ C g q) ≡ eval₂ C G q} p
-            (λ a. ap R' (eval₂-C C g a) ∙ rename-C (（◌，◌） j) a ∙ sym (eval₂-C C G a))
-            (λ p q hp hq.
-              ap R' (eval₂-add C g)
-              ∙ map-add (rename (（◌，◌） j)) _ _
-              ∙ ap₂ ◌+◌ hp hq
-              ∙ sym (eval₂-add C G))
-            λ p n hp.
-              ap R' (eval₂-mul C g)
-              ∙ map-mul (rename (（◌，◌） j)) _ _
-              ∙ ap₂ ◌*◌ hp (ap R' (eval₂-X C g n))
-              ∙ sym (eval₂-mul C G ∙ ap (eval₂ C G p *◌) (eval₂-X C G n))
-        where
-          R' : MvPolynomial σ R → MvPolynomial (τ × σ) R
-          R' x = ⟦ rename {τ = τ × σ} {R = R} (（◌，◌） j) ⟧ x
-
-          G : σ → MvPolynomial (τ × σ) R
-          G x = R' (g x)
-
-      pub eval₂-rename-prod-mk {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ (f : R →+* S)
-          (g : σ × τ → S) (i : σ) (p : MvPolynomial τ R)
-          → eval₂ f g (rename· (（◌，◌） i) p) ≡ eval₂ f (λ j. g (i, j)) p
-      eval₂-rename-prod-mk f g i p =
-          induction_on {motive = λ q. eval₂ f g (rename· (（◌，◌） i) q) ≡ eval₂ f (λ j. g (i, j)) q} p
-            (λ a. rw (rename-C {σ = τ} {τ = σ × τ} {R = R} (（◌，◌） i) a, eval₂-C f g a,
-              eval₂-C f (λ j. g (i, j)) a))
-            (λ p q hp hq.
-              rw
-                (map-add {F = MvPolynomial τ R →ₐ⟨ R ⟩ MvPolynomial (σ × τ) R} (rename (（◌，◌） i)) p
-                    q,
-                  eval₂-add f g, eval₂-add f λ j. g (i, j), hp, hq))
-            λ p n hp.
-              rw
-                (map-mul {F = MvPolynomial τ R →ₐ⟨ R ⟩ MvPolynomial (σ × τ) R} (rename (（◌，◌） i)) p
-                    (X n),
-                  rename-X {σ = τ} {τ = σ × τ} {R = R} (（◌，◌） i) n, eval₂-mul f g,
-                  eval₂-mul f λ j. g (i, j), hp, eval₂-X f g (i, n), eval₂-X f (λ j. g (i, j)) n)
-
-      pub eval-rename-prod-mk : ⦃sR : CommSemiring R⦄ (g : σ × τ → R) (i : σ) (p : MvPolynomial τ R)
-          → ⟦ eval g ⟧ (rename· (（◌，◌） i) p) ≡ ⟦ eval (λ (j : τ). g (i, j)) ⟧ p
-      unfolding DFunLike.coe eval eval₂_hom
-      eval-rename-prod-mk g i p = eval₂-rename-prod-mk (RingHom.id R) g i p
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    -- Every polynomial is a polynomial in finitely many variables.
-    pub exists_Finset-rename : (p : MvPolynomial σ R)
-        → ∃₂ λ (s : Finset σ) (q : MvPolynomial (↥ s) R). p ≡ rename· (λ a. a.0) q
-    exists_Finset-rename p =
-        let instance i = d in
-        dec (
-          induction_on
-            {motive = λ p. El (
-              ∃ᵖ λ (s : Finset σ).
-                ∃ᵖ λ (q : MvPolynomial (↥ s) R). p ≡ᵖ ⟦ rename {R = R} (λ (a : ↥ s). a.0) ⟧ q)}
-            p
-            (λ r.
-              let e : Finset σ = ∅ in
-              in_ex e
-                (in_ex (⟦ C {R = R} {σ = ↥ e} ⟧ r) (in_eq (sym (rename-C (λ (a : ↥ e). a.0) r)))))
-            (λ p q hp hq. obtain (out_ex hp) λ s hs. obtain (out_ex hs) λ a ea.
-              obtain (out_ex hq) λ t ht. obtain (out_ex ht) λ b eb. in_ex (s ∪ t) (
-                in_ex
-                  (⟦ rename {σ = ↥ s} {τ = ↥ (s ∪ t)} {R = R}
-                        (λ x. (x.0, (Finset.mem-union).1 (or_inl x.1))) ⟧
-                      a
-                    + ⟦ rename {σ = ↥ t} {τ = ↥ (s ∪ t)} {R = R}
-                          (λ x. (x.0, (Finset.mem-union {s = s}).1 (or_inr x.1))) ⟧
-                        b)
-                  (in_eq (
-                    ap₂ ◌+◌ (out_eq ea ∙ sym (rename-rename _ (λ (x : ↥ (s ∪ t)). x.0) a))
-                      (out_eq eb ∙ sym (rename-rename _ (λ (x : ↥ (s ∪ t)). x.0) b))
-                    ∙ sym (map-add (rename {R = R} λ (x : ↥ (s ∪ t)). x.0) _ _)))))
-            λ p n hp. obtain (out_ex hp) λ s hs. obtain (out_ex hs) λ a ea. in_ex (insert n s) (
-              in_ex
-                (⟦ rename {σ = ↥ s} {τ = ↥ (insert n s)} {R = R}
-                      (λ x. (x.0, (Finset.mem-insert).1 (or_inr x.1))) ⟧
-                    a
-                  * X (n, Finset.mem-insert_self n s))
-                (in_eq (
-                  ap₂ ◌*◌ (out_eq ea ∙ sym (rename-rename _ (λ (x : ↥ (insert n s)). x.0) a))
-                    (sym (rename-X (λ (x : ↥ (insert n s)). x.0) (n, Finset.mem-insert_self n s)))
-                  ∙ sym (map-mul (rename {R = R} λ (x : ↥ (insert n s)). x.0) _ _)))))
-      where
-        d : DecidableEq σ
-        d a b = Classical.prop_decidable _
-
-    -- `exists_Finset-rename` for two polynomials at once: for any two polynomials `p₁`,
-    -- `p₂` in a polynomial semiring `MvPolynomial σ R` of possibly infinitely many variables,
-    -- `exists_Finset-rename₂` yields a finite subset `s` of `σ` such that both `p₁` and
-    -- `p₂` are contained in the polynomial semiring `MvPolynomial (↥ s) R` of finitely many
-    -- variables.
-    pub exists_Finset-rename₂ : (p₁ p₂ : MvPolynomial σ R)
-        → ∃₃ λ (s : Finset σ) (q₁ q₂ : MvPolynomial (↥ s) R).
-          p₁ ≡ rename· (λ a. a.0) q₁ × p₂ ≡ rename· (λ a. a.0) q₂
-    unfolding ◌≤ᵖ◌
-    exists_Finset-rename₂ p₁ p₂ =
-        let instance iσ = classical_eq {α = σ} in
-        obtain₂ (exists_Finset-rename p₁) λ s₁ q₁ h. rw h (
-          obtain₂ (exists_Finset-rename p₂) λ s₂ q₂ h. rw h (
-            witness₃ (s₁ ∪ s₂) (rename· (λ x. (x.0, Finset.subset-union_left ⬝ x.0 ⬝ x.1)) q₁)
-              (rename· (λ x. (x.0, Finset.subset-union_right {s₁ = s₁} ⬝ x.0 ⬝ x.1)) q₂)
-              (simp rename-rename, simp rename-rename)))
-
-    -- Every polynomial is a polynomial in finitely many variables.
-    pub exists_Fin-rename : (p : MvPolynomial σ R)
-        → ∃₄ λ (n : ℕ) (f : Fin n → σ) (_ : Injective f) (q : MvPolynomial (Fin n) R).
-          p ≡ rename· f q
-    exists_Fin-rename p = obtain (exists_Finset-rename p) λ s h. obtain h λ q e.
-        ∣ (Fintype.card (↥ s),
-          ∣ ((λ a. a.0) ∘ ⟦ Equiv.symm (Fintype.equiv_fin (↥ s)) ⟧,
-            ∣ (Injective.comp Subtype.val-Injective
-                (Equiv.injective (Equiv.symm (Fintype.equiv_fin (↥ s)))),
-              ∣ (⟦ rename {R = R} ⟦ Fintype.equiv_fin (↥ s) ⟧ ⟧ q,
-                e
-                  ∙ sym (
-                      rename-rename _ _ q
-                      ∙ ap (λ h. ⟦ rename {R = R} h ⟧ q)
-                          (fun_ext λ a.
-                            ap (λ b. b.0)
-                              (Equiv.symm_apply_apply (Fintype.equiv_fin (↥ s)) a)))) ∣₁) ∣₁) ∣₁) ∣₁
-
-  -- Every polynomial in `σ ⊎ τ` is a polynomial in all of the variables from `σ` and finitely many
-  -- of the variables from `τ`.
+  -- The **Schwartz-Zippel lemma**
   --
-  -- Unlike `exists_Finset-rename`, which compacts the whole variable type, the variables
-  -- from `σ` are left untouched.
-  pub exists_Finset_right_rename {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : CommSemiring R⦄ (p : MvPolynomial (σ ⊎ τ) R)
-      → ∃₂ λ (t : Finset τ) (q : MvPolynomial (σ ⊎ ↥ t) R). p ≡ rename· (Sum.map id λ a. a.0) q
-  unfolding Sum.map
-  exists_Finset_right_rename {σ} {τ} {R} p = obtain₂ (exists_Finset-rename p) λ s q hq.
-      witness₂ (Finset.to_right s) (⟦ rename {R = R} (f s) ⟧ q) (
-        hq
-        ∙ sym (
-            rename-rename (f s) (Sum.map id λ a. a.0) q
-            ∙ ap (λ g. ⟦ rename {R = R} g ⟧ q) (fun_ext (e s))))
+  -- For a nonzero multivariable polynomial `p` over an integral domain, the probability that `p`
+  -- evaluates to zero at points drawn at random from a product of finite subsets `S i` of the
+  -- integral domain is bounded by the supremum of ∑_i degᵢ s / |S i| ranging over monomials `s` of
+  -- `p`.
+  pub schwartz_zippel_sup-sum {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃dR : DecidableEq R⦄ {n : ℕ}
+      {p : MvPolynomial (Fin n) R} (hp : p ≢ 𝟘) (S : Fin n → Finset R)
+      → ℕ↑ {R = ℚ≥0} (♯ (Finset.filter (λ x. ⟦ eval x ⟧ p ≡ᵖ 𝟘) (Fintype.pi_finset S)))
+          / ∏ (λ (i : Fin n). ℕ↑ (♯ (S i)))
+        ≤ Finset.sup (support p) λ s. ∑ λ (i : Fin n). ℕ↑ (⟦ s ⟧ i) / ℕ↑ (♯ (S i))
+  unfolding Fin.tail Polynomial.leading_coeff
+  schwartz_zippel_sup-sum {R} {n = zero} {p} hp S =
+      le_trans
+        (schwartz_zippel-eq-le (
+          ap (λ k. ℕ↑ {R = ℚ≥0} k / ∏ λ (i : Fin 0). ℕ↑ (♯ S i)) h0
+          ∙ ap (λ q. q / ∏ λ (i : Fin 0). ℕ↑ {R = ℚ≥0} (♯ S i)) Nat.cast-zero
+          ∙ zero-div _))
+        zero-le
     where
-      f : (s : Finset (σ ⊎ τ)) → ↥ s → σ ⊎ ↥ Finset.to_right s
-      f s (Sum.inl a, _) = Sum.inl a
-      f s (Sum.inr b, hb) = Sum.inr (b, Finset.mem-to_right.1 hb)
+      c0 : ⟦ p.coeff ⟧ 𝟘 ≢ 𝟘
+      c0 = C-ne-zero.0 λ e. hp (eq-C_of_IsEmpty p ∙ e)
 
-      e : (s : Finset (σ ⊎ τ)) (x : ↥ s) → Sum.map id (λ a. a.0) (f s x) ≡ x.0
-      e s (Sum.inl a, _) = refl
-      e s (Sum.inr b, _) = refl
+      h0 : ♯ Finset.filter (λ (x : Fin 0 → R). ⟦ eval x ⟧ p ≡ᵖ 𝟘) (Fintype.pi_finset S) ≡ 0
+      h0 =
+          ap Finset.card (
+            Finset.filter_congr (λ x _.
+              (λ h. enc (c0
+                    (sym (eval-C _) ∙ ap (λ q. ⟦ eval x ⟧ q) (sym (eq-C_of_IsEmpty p)) ∙ out_eq h)),
+                λ f. absurd' f (in_not out_false)))
+            ∙ Finset.filter-false _)
+          ∙ Finset.card-empty
+  schwartz_zippel_sup-sum {R} {n = suc n} {p} hp S =
+      schwartz_zippel-split split
+        (schwartz_zippel-first_le (Finset.card-cons_equiv-filter-pi_finset S Zk)
+          (Finset.card-le-card (Finset.monotone_filter_right _ λ _ _ h. h ⬝₀))
+          (Fin.prod-univ-succ _)
+          (schwartz_zippel_sup-sum {n = n} {p = pk} hpk0 λ i. S (Fin.succ i)))
+        (schwartz_zippel-second_le cB (Finset.prod-nat_cast _ _) (Fin.prod-univ-succ _))
+        (le_trans (schwartz_zippel-eq-le (Finset.sup-add (support-Nonempty.1 hpk0) _ _)) (
+          Finset.sup-le λ i hi.
+            Finset.le-sup_of_le (memc i hi)
+              (schwartz_zippel-eq-le (sym (schwartz_zippel-sum-cons _ _ λ j. ℕ↑ (♯ S j))))))
+    where
+      P : (MvPolynomial (Fin n) R) [X]
+      P = ⟦ fin_succ_equiv R n ⟧ p
 
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ where
-    mod _ {κ μ} {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-      -- Every polynomial in `σ ⊎ τ` is a polynomial in finitely many of the variables from `σ` and
-      -- all of the variables from `τ`.
-      --
-      -- Unlike `exists_Finset-rename`, which compacts the whole variable type, the
-      -- variables from `τ` are left untouched.
-      pub exists_Finset_left_rename : (p : MvPolynomial (σ ⊎ τ) R)
-          → ∃₂
-              λ (t : Finset σ) (q : MvPolynomial (↥ t ⊎ τ) R). p ≡ rename· (Sum.map (λ a. a.0) id) q
-      unfolding Sum.map Sum.swap
-      exists_Finset_left_rename p =
-          obtain₂ (exists_Finset_right_rename (⟦ rename {R = R} (Sum.swap {α = σ} {β = τ}) ⟧ p))
-            λ t q hq. witness₂ t (⟦ rename {R = R} (Sum.swap {α = τ} {β = ↥ t}) ⟧ q) (
-              Injective.unfold
-                (rename-Injective Sum.swap
-                  (rw (Equiv.sum_comm_apply σ τ) at (Equiv.injective (Equiv.sum_comm σ τ))))
-                _ _
-                (hq
-                  ∙ rw (rename-rename, rename-rename)
-                      (ap (λ g. ⟦ rename {R = R} g ⟧ q) (fun_ext (e t)))))
-        where
-          e : (t : Finset σ) (x : τ ⊎ ↥ t)
-              → Sum.map id (λ a. a.0) x ≡ Sum.swap (Sum.map (λ a. a.0) id (Sum.swap x))
-          e t (Sum.inl a) = refl
-          e t (Sum.inr b) = refl
+      pk : MvPolynomial (Fin n) R
+      pk = Polynomial.leading_coeff P
 
-      -- Every polynomial in `σ ⊎ τ` is a polynomial in all of the variables from `σ` and finitely
-      -- many of the variables from `τ`.
-      --
-      -- Unlike `exists_Fin-rename`, which reindexes the whole variable type along an
-      -- injection `Fin n → σ ⊎ τ`, the variables from `σ` are left untouched: only the right
-      -- summand is compacted.
-      pub exists_Fin_right_rename : (p : MvPolynomial (σ ⊎ τ) R)
-          → ∃₄ λ (n : ℕ) (f : Fin n → τ) (_ : Injective f) (q : MvPolynomial (σ ⊎ Fin n) R).
-            p ≡ rename· (Sum.map id f) q
-      exists_Fin_right_rename p = obtain (exists_Finset_right_rename p) λ t h. obtain h λ q hq.
-          let e = Fintype.equiv_fin (↥ t) in
-          ∣ (Fintype.card (↥ t),
-            ∣ (λ i. (⟦ Equiv.symm e ⟧ i).0,
-              ∣ (Injective.comp Subtype.val-Injective (Equiv.injective (Equiv.symm e)),
-                ∣ (⟦ rename {R = R} (Sum.map {α = σ} id ⟦ e ⟧) ⟧ q,
-                  rw (hq, rename-rename,
-                      Sum.map-comp-map {α = σ} id (λ i. (⟦ Equiv.symm e ⟧ i).0) id ⟦ e ⟧)
-                    (ap (λ g. ⟦ rename {R = R} (Sum.map {α = σ} id g) ⟧ q)
-                      (fun_ext
-                        λ a. ap (λ x. x.0) (sym (Equiv.symm_apply_apply e a))))) ∣₁) ∣₁) ∣₁) ∣₁
+      d0 : ℕ
+      d0 = let instance z = ne_zero_nat_hadd_right {n = n} {m = 1} in degree_of (#' 0) p
 
-      -- Every polynomial in `σ ⊎ τ` is a polynomial in finitely many of the variables from `σ` and
-      -- all of the variables from `τ`.
-      --
-      -- Unlike `exists_Fin-rename`, which reindexes the whole variable type along an
-      -- injection `Fin n → σ ⊎ τ`, the variables from `τ` are left untouched: only the left summand
-      -- is compacted.
-      pub exists_Fin_left_rename : (p : MvPolynomial (σ ⊎ τ) R)
-          → ∃₄ λ (n : ℕ) (f : Fin n → σ) (_ : Injective f) (q : MvPolynomial (Fin n ⊎ τ) R).
-            p ≡ rename· (Sum.map f id) q
-      exists_Fin_left_rename p = obtain (exists_Finset_left_rename p) λ t h. obtain h λ q hq.
-          let e = Fintype.equiv_fin (↥ t) in
-          ∣ (Fintype.card (↥ t),
-            ∣ (λ i. (⟦ Equiv.symm e ⟧ i).0,
-              ∣ (Injective.comp Subtype.val-Injective (Equiv.injective (Equiv.symm e)),
-                ∣ (⟦ rename {R = R} (Sum.map {β = τ} ⟦ e ⟧ id) ⟧ q,
-                  rw (hq, rename-rename,
-                      Sum.map-comp-map {β = τ} (λ i. (⟦ Equiv.symm e ⟧ i).0) id ⟦ e ⟧ id)
-                    (ap (λ g. ⟦ rename {R = R} (Sum.map {β = τ} g id) ⟧ q)
-                      (fun_ext
-                        λ a. ap (λ x. x.0) (sym (Equiv.symm_apply_apply e a))))) ∣₁) ∣₁) ∣₁) ∣₁
+      Z : (Fin (suc n) → R) → Ω
+      Z x = ⟦ eval x ⟧ p ≡ᵖ 𝟘
 
-      pub eval₂-cast-comp : (f : σ → τ) (c : ℤ →+* R) (g : τ → R) (p : MvPolynomial σ ℤ)
-          → eval₂ c (g ∘ f) p ≡ eval₂ c g (rename· f p)
-      eval₂-cast-comp f c g p = simp eval₂-rename
+      Zk : (Fin n → R) → Ω
+      Zk r = ⟦ eval r ⟧ pk ≡ᵖ 𝟘
 
-      pub coeff-rename-map_domain :
-          (f : σ → τ) (hf : Injective f) (φ : MvPolynomial σ R) (d : σ →₀ ℕ)
-          → ⟦ (rename· f φ).coeff ⟧ (Finsupp.map_domain f d) ≡ ⟦ φ.coeff ⟧ d
-      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.on_finset Finsupp.zip_with
-      coeff-rename-map_domain f hf φ d =
-          let instance i = classical_eq {α = τ} in
-          let instance j = classical_eq {α = σ} in
-          induction_on'
-            {P = λ ψ. ⟦ (⟦ rename {R = R} f ⟧ ψ).coeff ⟧ (Finsupp.map_domain f d) ≡ ⟦ ψ.coeff ⟧ d} φ
-            (λ u' r.
-              rw (rename-monomial f u' r,
-                  coeff-monomial (Finsupp.map_domain f d) (Finsupp.map_domain f u') r,
-                  coeff-monomial)
-                (simp (
-                  ite-cond_congr {x = r}
-                    (Injective.eq_iffᵖ (Finsupp.map_domain-Injective hf) {a = u'} {b = d}))))
-            λ _ _ a b.
-              simp
-                (map-add
-                    ⦃ahF = AlgHom.add_hom_class {R = R} {A = MvPolynomial σ R}
-                      {B = MvPolynomial τ R}⦄
-                    _,
-                  a, b)
+      -- split the zeros by whether the leading coefficient vanishes at the tail
+      split :
+          ♯ Finset.filter Z (Fintype.pi_finset S)
+          ≡ ♯ Finset.filter (λ x. Zk (Fin.tail x) ∧ᵖ Z x) (Fintype.pi_finset S)
+            + ♯ Finset.filter (λ x. ¬ᵖ Zk (Fin.tail x) ∧ᵖ Z x) (Fintype.pi_finset S)
+      split =
+          ap Finset.card (
+            sym (
+              Finset.filter-union_right _ _ _
+              ∙ Finset.filter_congr λ x _. (λ h. or_elim (out_or h) (λ a. a ⬝₁) λ b. b ⬝₁,
+                  λ h.
+                    by_em (El (Zk (Fin.tail x))) (λ q. in_left (in_and q h))
+                      λ nq. in_right (in_and (in_not nq) h))))
+          ∙ sym (add-zero _)
+          ∙ ap₂ ◌+◌ refl (
+              sym (
+                ap Finset.card (
+                  sym (Finset.filter-and _ _ _)
+                  ∙ Finset.filter_congr (λ x _.
+                    (λ h. enc (out_not ((h ⬝₁) ⬝₀) ((h ⬝₀) ⬝₀)), λ f. absurd' f (in_not out_false)))
+                  ∙ Finset.filter-false _)
+                ∙ Finset.card-empty))
+          ∙ Finset.card-union-add-card-inter _ _
 
-      pub coeff-rename-emb_domain : (f : σ ↪ τ) (φ : MvPolynomial σ R) (d : σ →₀ ℕ)
-          → ⟦ (rename· ⟦ f ⟧ φ).coeff ⟧ (Finsupp.emb_domain f d) ≡ ⟦ φ.coeff ⟧ d
-      coeff-rename-emb_domain f φ d =
-          rw (Finsupp.emb_domain-eq-map_domain f d)
-            (coeff-rename-map_domain ⟦ f ⟧ (Embedding.injective f) φ d)
+      good_tails : Finset (Fin n → R)
+      good_tails = Finset.filter (λ r. ¬ᵖ Zk r) (Fintype.pi_finset (Fin.tail S))
 
-      pub coeff-rename-eq-zero :
-          (f : σ → τ) (φ : MvPolynomial σ R) (d : τ →₀ ℕ)
-          (h : (u : σ →₀ ℕ) → Finsupp.map_domain f u ≡ d → ⟦ φ.coeff ⟧ u ≡ 𝟘)
-          → ⟦ (rename· f φ).coeff ⟧ d ≡ 𝟘
-      unfolding AddMonoidAlgebra.map_domain AddMonoidAlgebra.map_domain_alg_hom
-          AddMonoidAlgebra.map_domain_ring_hom DFunLike.coe Finsupp.map_domain-add_monoid_hom rename
-          support
-      coeff-rename-eq-zero f φ d h =
-          by_em (d ∈ support (⟦ rename {R = R} f ⟧ φ))
-            (λ H. absurd (
-              obtain
-                ((Finset.mem-image ⦃dβ = _⦄).0 (
-                  Finset.mem_of_subset (Finsupp.map_domain-support ⦃dβ = Classical.dec_eq (τ →₀ ℕ)⦄)
-                    H))
-                λ u hx. (Finsupp.mem-support_iff {f = φ.coeff}).0 hx.0 (h u hx.1)))
-            (not_mem-support_iff {p = ⟦ rename {R = R} f ⟧ φ}).0
+      hpk0 : pk ≢ 𝟘
+      hpk0 h = EmbeddingLike.map-ne-zero_iff.1 hp (Polynomial.leading_coeff-eq-zero.0 h)
 
-      pub coeff-rename-ne-zero :
-          (f : σ → τ) (φ : MvPolynomial σ R) (d : τ →₀ ℕ) (h : ⟦ (rename· f φ).coeff ⟧ d ≢ 𝟘)
-          → ∃ λ (u : σ →₀ ℕ). Finsupp.map_domain f u ≡ d × ⟦ φ.coeff ⟧ u ≢ 𝟘
-      coeff-rename-ne-zero f φ d h =
-          suppose_not
-            λ n. h (coeff-rename-eq-zero f φ d λ u e. suppose_not λ m. n (∣ (u, (e, m)) ∣₁))
+      memc : (i : Fin n →₀ ℕ) → i ∈ support pk → Finsupp.cons d0 i ∈ support p
+      memc i hi = rw (nat_degree-fin_succ_equiv p) at (mem-support-coeff-fin_succ_equiv.0 hi)
 
-    pub constant_coeff-rename {κ μ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {τ : Type μ} ⦃cτ : Coded τ⦄ (f : σ → τ)
-        (φ : MvPolynomial σ R)
-        → ⟦ constant_coeff {R = R} {σ = τ} ⟧ (rename· f φ) ≡ ⟦ constant_coeff {R = R} {σ = σ} ⟧ φ
-    constant_coeff-rename {R} {τ} f φ =
-        induction_on
-          {motive = λ q.
-            ⟦ constant_coeff {R = R} {σ = τ} ⟧ (⟦ rename {R = R} f ⟧ q)
-            ≡ ⟦ constant_coeff {R = R} {σ = σ} ⟧ q}
-          φ (λ a. rw (rename-C {R = R} f a, constant_coeff-C τ a, constant_coeff-C σ a))
-          (λ p q hp hq. rw (map-add (rename {R = R} f) p q,
-            map-add (constant_coeff {R = R} {σ = τ}), map-add (constant_coeff {R = R} {σ = σ}), hp,
-            hq))
-          λ p n hp. rw (map-mul (rename {R = R} f) p, map-mul (constant_coeff {R = R} {σ = τ}),
-            map-mul (constant_coeff {R = R} {σ = σ}), rename-X {R = R} f n,
-            constant_coeff-X R (f n), constant_coeff-X R n, hp)
+      hne : (xt : Fin n → R) → xt ∈ good_tails → ⟦ eval xt ⟧ pk ≢ 𝟘
+      hne xt h e = out_not (Finset.mem-filter.0 h).1 (in_eq e)
 
-    mod _ {κ μ} {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-      pub support-rename_of_Injective :
-          ⦃dτ : DecidableEq τ⦄ {p : MvPolynomial σ R} {f : σ → τ} (h : Injective f)
-          → support (rename· f p) ≡ Finset.image (Finsupp.map_domain f) (support p)
-      unfolding AddMonoidAlgebra.map_domain AddMonoidAlgebra.map_domain_alg_hom
-          AddMonoidAlgebra.map_domain_ring_hom DFunLike.coe Finsupp.map_domain-add_monoid_hom
-          Multiset.foldr Multiset.map Multiset.sum rename support
-      support-rename_of_Injective {p} h =
-          Finsupp.map_domain-support_of_Injective (Finsupp.map_domain-Injective h) p.coeff
+      hx0 : (xt : Fin n → R) → xt ∈ good_tails → Polynomial.map (eval xt) P ≢ 𝟘
+      hx0 xt h e = hne xt h (
+          sym (Polynomial.coeff-map {p = P} (eval xt) _)
+          ∙ ap (λ q. ⟦ Polynomial.coeff q ⟧ (Polynomial.nat_degree P)) e
+          ∙ Polynomial.coeff-zero _)
 
-      pub support-rename-kill_compl-subset : {p : MvPolynomial τ R} {f : σ → τ} (hf : Injective f)
-          → support (rename· f (⟦ kill_compl {R = R} hf ⟧ p)) ⊆ support p
-      support-rename-kill_compl-subset {f} hf =
-          rw (support-rename_of_Injective ⦃dτ = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ hf,
-              support-kill_compl hf, Finset.image-preimage,
-              λ (x : τ →₀ ℕ).
-                Classical.prop_decidable (Membership.memᵖ (Set.range (Finsupp.map_domain f)) x))
-            (Finset.filter-subset _ ⦃dp = _⦄ _)
+      -- for each good tail, the first coordinates of zeros are roots of a polynomial of
+      -- degree d0
+      per_x : (xt : Fin n → R)
+          → xt ∈ good_tails
+          → (s : Finset R) → ((a : R) → a ∈ s → ⟦ eval (Fin.cons {α = λ _. R} a xt) ⟧ p ≡ 𝟘)
+          → ♯ s ≤ d0
+      per_x xt h s hs =
+          Nat.le_trans
+            (Finset.card-le-card (
+              Finset.subset_iff.1 λ a ha. Multiset.mem-to_finset.1 (
+                Polynomial.mem-roots'.1 (hx0 xt h,
+                  Polynomial.IsRoot.fold (sym (eval-eq-eval-mv-eval' xt a p) ∙ hs a ha)))))
+            (Nat.le_trans (Multiset.to_finset-card-le _) (
+              Nat.le_trans (Polynomial.card-roots' _) (
+                subst (λ k. Polynomial.nat_degree (Polynomial.map (eval xt) P) ≤ k)
+                  (Polynomial.nat_degree-map_of_leading_coeff-ne-zero (eval xt) (hne xt h)
+                    ∙ nat_degree-fin_succ_equiv p)
+                  (Nat.le_refl _))))
 
--- ── rulesets
-pub ruleset simps = (MvPolynomial.rename-rename, MvPolynomial.rename-X,
-    MvPolynomial.kill_compl-rename-app, MvPolynomial.kill_compl-monomial-map_domain,
-    MvPolynomial.rename-id, MvPolynomial.rename-zero, MvPolynomial.rename_equiv_symm,
-    MvPolynomial.rename_equiv_apply, MvPolynomial.coeff-rename-map_domain,
-    MvPolynomial.coeff-rename-emb_domain, MvPolynomial.rename_equiv_trans,
-    MvPolynomial.rename-eq-zero_iff_of_Injective, MvPolynomial.constant_coeff-rename,
-    MvPolynomial.rename_equiv_refl)
+      cB2 : (d : ℕ) → ∑∈ good_tails (λ _. d) ≤ d * ∏ λ (i : Fin n). ♯ S (Fin.succ i)
+      cB2 d =
+          Nat.le_trans
+            (Finset.sum-le-sum_of_subset_of_nonneg (Finset.filter-subset _ _) λ _ _ _. zero-le)
+            (rw (Finset.sum-const, smul-eq-mul, Fintype.card-pi_finset, mul_comm _ d)
+              (Nat.le_refl _))
+
+      cB :
+          ♯ Finset.filter (λ x. ¬ᵖ Zk (Fin.tail x) ∧ᵖ Z x) (Fintype.pi_finset S)
+          ≤ d0 * ∏ λ (i : Fin n). ♯ S (Fin.succ i)
+      cB =
+          let C = Fin.cons_equiv λ (_ : Fin (suc n)). R in
+          let E = Equiv.to_embedding C in
+          subst (λ k. k ≤ d0 * ∏ λ (i : Fin n). ♯ S (Fin.succ i))
+            (sym (
+              ap Finset.card (
+                sym (Finset.filter-filter (λ x. ¬ᵖ Zk (Fin.tail x)) Z _)
+                ∙ ap (Finset.filter Z) (Finset.filter-pi_finset-eq-map-cons_equiv S λ r. ¬ᵖ Zk r)
+                ∙ Finset.filter-map)
+              ∙ Finset.card-map _
+              ∙ ap (λ t. ♯ Finset.filter (Z ∘ ⟦ E ⟧) t)
+                  (Finset.product-eq-bi_union_right ⦃dαβ = classical_eq⦄ _ _)
+              ∙ ap Finset.card (Finset.filter-bi_union ⦃dβ = classical_eq⦄ _ _ _)))
+            (Nat.le_trans (Finset.card-bi_union-le ⦃dM = classical_eq⦄) (
+              Nat.le_trans
+                (Finset.sum-le-sum λ xt hxt.
+                  subst (λ k. k ≤ d0) (sym (ap Finset.card (Finset.filter-image ⦃dβ = _⦄)))
+                    (Nat.le_trans (Finset.card-image-le ⦃dβ = classical_eq⦄) (
+                      per_x xt hxt _ λ a ha.
+                        ap (λ (x : Fin (suc n) → R). ⟦ eval x ⟧ p)
+                          (sym (
+                            Equiv.to_embedding_apply C (a, xt)
+                            ∙ fun_ext (Fin.cons_equiv_apply (λ _. R) (a, xt))))
+                        ∙ out_eq (Finset.mem-filter.0 ha).1)))
+                (cB2 _)))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃dR : DecidableEq R⦄
+      {n : ℕ} {p : MvPolynomial (Fin n) R} (hp : p ≢ 𝟘) where
+    -- The **Schwartz-Zippel lemma**
+    --
+    -- For a nonzero multivariable polynomial `p` over an integral domain, the probability that `p`
+    -- evaluates to zero at points drawn at random from a product of finite subsets `S i` of the
+    -- integral domain is bounded by the sum of degᵢ p / |S i|.
+    pub schwartz_zippel_sum-degree_of : (S : Fin n → Finset R)
+        → ℕ↑ {R = ℚ≥0} (♯ (Finset.filter (λ x. ⟦ eval x ⟧ p ≡ᵖ 𝟘) (Fintype.pi_finset S)))
+            / ∏ (λ (i : Fin n). ℕ↑ (♯ (S i)))
+          ≤ ∑ λ (i : Fin n). ℕ↑ (degree_of i p) / ℕ↑ (♯ (S i))
+    unfolding Monotoneᵖ
+    schwartz_zippel_sum-degree_of S = le_trans (schwartz_zippel_sup-sum hp S) (
+        Finset.sup-le λ s hs. Finset.sum-le-sum λ i _.
+          div-le-div_of_nonneg_right (Nat.mono_cast ⬝ _ ⬝ _ ⬝ monomial-le-degree_of i hs)
+            (Nat.cast_nonneg' _))
+
+    -- The **Schwartz-Zippel lemma**
+    --
+    -- For a nonzero multivariable polynomial `p` over an integral domain, the probability that `p`
+    -- evaluates to zero at points drawn at random from some finite subset `S` of the integral
+    -- domain is bounded by the degree of `p` over `♯ S`. This version presents this lemma in terms
+    -- of `Finset`.
+    pub schwartz_zippel_total_degree : (S : Finset R)
+        → ℕ↑ {R = ℚ≥0}
+              (♯ (Finset.filter (λ (f : Fin n → R). ⟦ eval f ⟧ p ≡ᵖ 𝟘) (Fintype.pi_finset λ _. S)))
+            / ℕ↑ (♯ S) ^ n
+          ≤ ℕ↑ (total_degree p) / ℕ↑ (♯ S)
+    unfolding Finset.card Finset.empty Fintype.card Multiset.card Multiset.of_list Multiset.zero
+        total_degree
+    schwartz_zippel_total_degree S =
+        let instance j = NeZero.one {M₀ = ℚ≥0} in
+        _
+        ≡≤⟨ simp (Finset.prod-const, Fintype.card-Fin) ⟩
+          ℕ↑ (♯ (Finset.filter (λ (f : Fin n → R). ⟦ eval f ⟧ p ≡ᵖ 𝟘) (Fintype.pi_finset λ _. S)))
+          / ∏ (λ (_ : Fin n). ℕ↑ (♯ S))
+        ≤≡⟨ schwartz_zippel_sup-sum hp (λ _. S) ⟩ _
+        ≡⟨ or_elim (Finset.eq-empty-or-Nonempty S)
+            (λ h. rw h (
+              simp (CharP.cast-eq-zero ℚ≥0 _, div-zero {G₀ = ℚ≥0} _, Finset.sum-const-zero,
+                  Finset.sup-eq-zero {α = ℚ≥0}, mem-support_iff, logic)
+                tt))
+            (λ hs.
+              rw
+                (Nat.cast-finset_sup {ι = Fin n →₀ ℕ} {R = ℚ≥0} (support p)
+                    λ (s : Fin n →₀ ℕ). Finsupp.sum s λ (_ : Fin n) (e : ℕ). e,
+                  Finset.sup-div₀ {ι = Fin n →₀ ℕ} {G₀ = ℚ≥0}
+                    (le_of_lt (Nat.cast-pos'.1 (Finset.Nonempty.card-pos hs))) (support p)
+                    λ (s : Fin n →₀ ℕ). ℕ↑ {R = ℚ≥0} (Finsupp.sum s λ (_ : Fin n) (e : ℕ). e))
+                (simp (← Finset.sum-div {ι = Fin n} {K = ℚ≥0} _,
+                  Finsupp.sum-Fintype _ (λ (_ : Fin n) (e : ℕ). e) λ _. refl,
+                  Nat.cast-sum {R = ℚ≥0} {ι = Fin n} _))) ⟩
+          ℕ↑ {R = ℚ≥0} (total_degree p) / ℕ↑ (♯ S) ∎

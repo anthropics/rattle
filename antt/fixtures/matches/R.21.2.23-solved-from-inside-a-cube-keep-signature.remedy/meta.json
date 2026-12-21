@@ -1,10 +1,7 @@
-{
- "functions": [
-  "fz1"
- ],
- "verdict": "admitted",
- "row": "21.2.23",
- "derivation": "Column 3 qualifies: split z; q (zero ≗ n): Binder n ≔ zero, Ξ = s; the leaf is a local elim on s.",
- "term_by": "a hand",
- "remedy_of": "R.21.2.23-solved-from-inside-a-cube-keep-signature"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, Bool, Susp, north, south, merid, Z0, z0
+
+abbrev pub fz1 : (n : ℕ) → Susp Bool → Z0 n → ℕ
+fz1 n s z0 = elim s [ north ↦ zero | south ↦ zero | merid a i ↦ zero ]

@@ -1,29 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected the end of the body
+ --> swallowed.rt:8:1
+  |
+8 | pub fn swallowed() {}
+  | ^
 
-// By its braces alone, this body ends only after `swallowed`.
-#[test]
-fn first() { prove!{ {- { -} ⊤ }; }
+error: a macro can't handle these tokens yet
+  --> swallowed.rt:15:14
+   |
+15 | fn third() { call!(k"a"); }
+   |              ^^^^^^^^^^^
 
-pub fn swallowed() {}
+error: a macro can't handle these tokens yet
+  --> swallowed.rt:20:15
+   |
+20 | fn fourth() { call!(k#"""#"); }
+   |               ^^^^^^^^^^^^^^
 
-#[test]
-fn second() { prove!{ {- } -} ⊤ }; }
+error: expected the end of the body
+  --> swallowed.rt:24:50
+   |
+24 | fn fifth() { fn inner() { prove!{ {- { -} ⊤ }; } }
+   |                                                  ^
 
-// These aren't tokens that the parser knows.
-#[test]
-fn third() { call!(k"a"); }
+error: `#[test]` goes before a function of a module
+  --> swallowed.rt:28:1
+   |
+28 | #[test]
+   | ^^^^^^^
 
-pub fn also_swallowed() {}
+error: expected `}`
+  --> swallowed.rt:29:46
+   |
+29 | fn sixth() { fn inner() { prove!{ {- } -} ⊤ }; } }
+   |                                              ^
 
-#[test]
-fn fourth() { call!(k#"""#"); }
-
-// And here, within an item in a body.
-#[test]
-fn fifth() { fn inner() { prove!{ {- { -} ⊤ }; } }
-
-pub fn swallowed_too() {}
-
-#[test]
-fn sixth() { fn inner() { prove!{ {- } -} ⊤ }; } }
+found 6 errors

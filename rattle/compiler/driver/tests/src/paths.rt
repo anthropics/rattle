@@ -1,126 +1,52 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a `#[path]` may not lead to.
+//! Which statics are writable.
 
-use driver::{Change, Session};
+use driver::Session;
 use engine::Mode;
 use files::Memory;
 use limits::{CompilationConfig, EffortConfig};
+use mir::Declaration;
 use pool::Pool;
 
-const ROOT: &str = "src/lib.rs";
+const ROOT: &str = "src/lib.rt";
 
-fn open() -> Session {
-    Session::new(
-        Mode::Incremental,
-        "app",
-        CompilationConfig::default(),
-        EffortConfig::default(),
-        Vec::new(),
-        &[],
-    )
-}
+const TYPES: &str = "
+#[lang = \"unsafe_cell\"] pub struct UnsafeCell<T>(T);
+pub struct Counter(UnsafeCell<u8>);
+pub enum Maybe<T> { Empty, Full(T) }
+";
 
-fn memory(files: &[(&str, &str)]) -> Memory {
-    let mut memory = Memory::new();
-    for (path, text) in files {
-        memory.insert(path, text.as_bytes().to_vec());
+/// The static's value is `Empty`, so only its type can tell.
+fn is_writable(ty: &str) -> bool {
+    let (mut files, pool) = (Memory::new(), Pool::new(1));
+    let text = format!("{TYPES} pub static S: Maybe<{ty}> = Maybe::Empty;");
+    files.insert(ROOT, text.as_bytes().to_vec());
+
+    let (limits, effort) = (CompilationConfig::default(), EffortConfig::default());
+    let mut session = Session::new(Mode::OneShot, "std", limits, effort, Vec::new(), &[]);
+    session.load(&files, ROOT, &pool).expect("it loads");
+    for batch in session.check(&pool).expect("it compiles") {
+        for declaration in batch.declarations() {
+            if let Declaration::Static(it) = &declaration.item().get() {
+                return it.writable;
+            }
+        }
     }
-    memory
+    panic!("there is no static")
 }
 
-fn load_error(files: &[(&str, &str)]) -> String {
-    match open().load(&memory(files), ROOT, &Pool::new(1)) {
-        Ok(()) => String::new(),
-        Err((_, error)) => format!("{error:?}"),
+#[test]
+fn plain_data_is_read_only() {
+    for ty in ["u64", "[Maybe<u8>; 1000]", "&'static Counter"] {
+        assert!(!is_writable(ty));
     }
 }
 
 #[test]
-fn a_path_stays_in_the_crate() {
-    for path in [
-        "../a.rs",
-        "b/../../a.rs",
-        "/a.rs",
-        "../src2/a.rs",
-        "b//a.rs",
-        "",
-    ] {
-        let root = format!("#[path = \"{path}\"] mod a;");
-        let files = [(ROOT, root.as_str()), ("a.rs", ""), ("src2/a.rs", "")];
-        assert_eq!(load_error(&files), "PathOutside");
+fn a_cell_or_a_very_long_array_is_writable() {
+    for ty in ["Counter", "[Maybe<Counter>; 2]", "[u8; 2000000]"] {
+        assert!(is_writable(ty));
     }
-    assert_eq!(load_error(&[(ROOT, "#[path] mod a;")]), "PathOutside");
-}
-
-#[test]
-fn a_path_leads_to_no_contract() {
-    let chosen = "#[cfg_attr(unix, path = \"b.rt\")] mod a;";
-    assert_eq!(
-        load_error(&[(ROOT, chosen), ("src/b.rt", "")]),
-        "PathToContracts"
-    );
-
-    let below = [
-        (ROOT, "#[path = \"b/c.rs\"] mod a;"),
-        ("src/b/c.rs", "mod d;"),
-        ("src/b/d.rt", ""),
-    ];
-    assert_eq!(load_error(&below), "PathToContracts");
-
-    let inline = "#[path = \"b\"] mod a { mod d; }";
-    assert_eq!(
-        load_error(&[(ROOT, inline), ("src/b/d.rt", "")]),
-        "PathToContracts"
-    );
-}
-
-#[test]
-fn an_rt_file_has_no_paths() {
-    let files = memory(&[
-        ("src/lib.rt", "#[path = \"b.rs\"] mod a;"),
-        ("src/a.rt", ""),
-        ("src/b.rs", ""),
-    ]);
-    let (mut session, pool) = (open(), Pool::new(1));
-    assert!(session.load(&files, "src/lib.rt", &pool).is_ok());
-    assert!(session.check(&pool).is_err());
-}
-
-#[test]
-fn a_cycle_is_refused() {
-    let files = [
-        (ROOT, "#[path = \"a.rs\"] mod a;"),
-        ("src/a.rs", "mod b { #[path = \"./../lib.rs\"] mod c; }"),
-    ];
-    assert_eq!(load_error(&files), "CyclicPath");
-}
-
-/// Each file is two modules of the one before.
-#[test]
-fn shared_files_are_counted() {
-    let mut files = memory(&[(ROOT, "#[path = \"0.rs\"] mod a;"), ("src/20.rs", "")]);
-    for level in 0..20u32 {
-        let next = level + 1;
-        let text = format!("#[path = \"{next}.rs\"] mod a; #[path = \"{next}.rs\"] mod b;");
-        files.insert(&format!("src/{level}.rs"), text.as_bytes().to_vec());
-    }
-    let loaded = open().load(&files, ROOT, &Pool::new(1));
-    assert!(matches!(loaded, Err((_, driver::LoadError::TooManyFiles))));
-}
-
-#[test]
-fn a_new_path_loads_the_crate_again() {
-    let mut files = memory(&[
-        (ROOT, "#[path = \"b.rs\"] mod a;"),
-        ("src/b.rs", ""),
-        ("src/c.rs", ""),
-    ]);
-    let mut session = open();
-    assert!(session.load(&files, ROOT, &Pool::new(1)).is_ok());
-    assert!(session.is_in_place(&files, 1));
-
-    files.insert(ROOT, b"#[path = \"c.rs\"] mod a;".to_vec());
-    assert!(session.read_again(&files, ROOT, 0) == Change::Structure);
 }

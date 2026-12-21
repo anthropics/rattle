@@ -1,9 +1,8 @@
 -- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- source: docs/listing.md ("What a name means in core text"): after `elim X` a `{` always begins the level arguments
-data D : Type 0 where
-  d : D
+-- A declaration without level parameters has one spelling, with no braces: `data P {}` is refused
+-- as `x {} : …` is.
 
-t : D → D
-t = λ x. elim D {} (λ _. D) d x
+data P {} : Type 0 where
+  p : P

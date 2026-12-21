@@ -1,37 +1,47 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#include <pthread.h>
-#include <signal.h>
-#include <stddef.h>
-#include <stdint.h>
+//! A library for a foreign `main`. It needs the heap, tables, a static's pointers and a thread.
 
-size_t name_length(size_t index);
-uint64_t triangle(uint64_t count);
-uint64_t root_on_a_thread(uint64_t value);
-size_t argument_count(void);
+use std::alloc::Heap;
+use std::thread;
 
-static size_t early_length;
+#[global_allocator]
+static HEAP: Heap = Heap;
 
-__attribute__((constructor)) static void before_main(void) { early_length = name_length(2); }
+static NAMES: [&str; 3] = ["zero", "one", "three"];
 
-static void *count_mistakes(void *unused) {
-    uintptr_t mistakes = 0;
-    for (uint64_t count = 0; count < 500; count++) mistakes += triangle(count) != count * (count + 1) / 2;
-    return (void *)mistakes;
+unsafe extern "C" {
+    #[link_name = "name_length"]
+    safe fn name_length_by_import(index: usize) -> usize;
 }
 
-int main(void) {
-    if (early_length != 5 || root_on_a_thread(49) != 10 || argument_count() != 0) return 1;
-    if (signal(SIGPIPE, SIG_DFL) != SIG_DFL) return 2;
+#[rust_path = "std::primitive"]
+extern "Rust" {
+    #[rust_name = "u64::isqrt"]
+    fn isqrt(value: u64) -> u64;
+}
 
-    pthread_t threads[8];
-    for (int index = 0; index < 8; index++) {
-        if (pthread_create(&threads[index], NULL, count_mistakes, NULL)) return 3;
-    }
-    for (int index = 0; index < 8; index++) {
-        void *mistakes;
-        if (pthread_join(threads[index], &mistakes) || mistakes) return 4;
-    }
-    return 0;
+fn numbered<T: Copy>(value: T, count: u64) -> Vec<(u64, T)> {
+    (0..count).map(|index| (index, value)).collect()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn name_length(index: usize) -> usize {
+    NAMES[index].len() + probes::stack_misalignment()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn triangle(count: u64) -> u64 {
+    numbered(1u8, count).iter().map(|(index, one)| *index + *one as u64).sum()
+}
+
+#[unsafe(export_name = "root_on_a_thread")]
+pub extern "C" fn root(value: u64) -> u64 {
+    thread::spawn(move || isqrt(value) + name_length_by_import(1) as u64).join()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn argument_count() -> usize {
+    std::env::args().count()
 }

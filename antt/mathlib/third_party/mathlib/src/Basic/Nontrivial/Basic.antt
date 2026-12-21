@@ -5,181 +5,185 @@
 --
 -- # Nontrivial types
 --
--- Results about `Nontrivial`.
+-- A type is *nontrivial* if it contains at least two elements. This is useful in particular for
+-- rings (where it is equivalent to the fact that zero is different from one) and for vector spaces
+-- (where it is equivalent to the fact that the dimension is positive).
+--
+-- We introduce a class `Nontrivial` formalizing this property.
+--
+-- Basic results about nontrivial types are in `mathlib.Basic.Nontrivial.Basic`.
 
-from mathlib.Basic.IsEmpty.Defs use IsEmpty
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.Basic.Nontrivial.Defs use
-    Nontrivial, Nontrivial-encodes, Nontrivial-mere, Nontrivial-to_nonempty, Nontrivialᵖ,
-    exists_pair-ne
-use mathlib.Basic.Nontrivial.Defs.Injective
-use mathlib.Basic.Nontrivial.Defs.Surjective
-from mathlib.Basic.Unique use Unique
-from mathlib.Core.Classical use diteᶜ
-from mathlib.Core.Core use Subsingleton
-from mathlib.Core.Prelude use Inhabited, default
-use mathlib.Data.Prod.Basic.Prod
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order, lt-or-gt_of_ne
-from mathlib.Order.Defs.PartialOrder use Preorder, le_of_eq, ne_of_lt
+use mathlib.Basic.Nontrivial as Up
+from mathlib.Core.Classical use not-not, not_forall
+from mathlib.Core.Core use Subsingleton, or_comm, true-ne-false
+from mathlib.Core.Data.Function use Injective, Surjective
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Prelude use DecidableEq
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Option, Subtype, ap, enc, in_eq, in_ex, in_not, no_confusion_of_nat, none,
-    obtain, or_elim, out_eq, out_false, some, suppose_not, Ω, ℕ, ∃₂, ∥∥₁_map, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌,
-    ◌⊎◌, ◌⬝◌
+    Bool, Coded, El, Enc, Mere, Nonempty, Zero, ap, by_em, by_prf, dec, enc, false, fun_ext, in_eq,
+    in_ex, mere, obtain, out_eq, subst, suppose_not, sym, true, Ω, ∃, ∃₂, ∃₂ᵖ, ∨_congr, ∨_em, ⊤ᵖ,
+    ⊥ᵖ, 𝟘, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ⟪◌⟫
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  pub from mathlib.Basic.Nonempty.Classical use arbitrary
-  pub from mathlib.Core.Prelude.Classical use of_nonempty
-pub mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use update-Injective
+pub mod Bool where
+  pub from mathlib.Base.Data.Bool use rec
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use ne, ne_iff'
+pub mod NeZero where
+  pub from mathlib.Core.Data.NeZero.NeZero use ne
 mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use «elim»
-pub mod Nontrivial where
-  pub from mathlib.Basic.Nontrivial.Defs.Nontrivial use
-      exists_pair-ne, iff_exists_ne, intro, mk, to_nonempty
-mod PSum where
-  pub from mathlib.Base.Std.Types.PSum use inr
-  pub from mathlib.Core.Core.PSum use inl-at
+  pub from mathlib.Base.Primitives.Nonempty use intro
 pub mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use «elim», intro
-pub mod Subtype where
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-pub mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Subsingleton use intro
+pub mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- Predicate class for expressing that a type is not reduced to a single element. In rings, this is
+-- equivalent to `𝟘 ≢ 𝟙`. In vector spaces, this is equivalent to positive dimension.
+pub record Nontrivial {ℓ} (α : Type ℓ) : Type 0 where
+  -- In a nontrivial type, there exists a pair of distinct terms.
+  pub exists_pair_ne' : El (∃₂ᵖ λ (x y : α). x ≢ᵖ y)
+
+abbrev pub Nontrivialᵖ {ℓ} : (α : Type ℓ) → Ω
+Nontrivialᵖ α = ⟪ Nontrivial α ⟫
 
 pub mod Nontrivial where
-  pub of_lt {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (x y : α) (h : x < y) → Nontrivial α
-  of_lt x y h = mk (in_ex x (in_ex y (enc (ne_of_lt h))))
+  instance abbrev pub encodes {ℓ} : {α : Type ℓ} → Enc (Nontrivial α)
+  encodes = by_prf λ x _ _. x
 
-pub exists_pair-lt {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ ⦃oα : LinearOrder α⦄ → ∃₂ λ (x y : α). x < y
-exists_pair-lt α = obtain (exists_pair-ne α) λ x r.
-    obtain r
-      λ y q. or_elim (lt-or-gt_of_ne q) (λ l. ∣ (x, ∣ (y, l) ∣₁) ∣₁) λ g. ∣ (y, ∣ (x, g) ∣₁) ∣₁
+  instance pub mere {ℓ} : {α : Type ℓ} → Mere (Nontrivial α)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ} : {α : Type ℓ} (exists_pair_ne : El (∃₂ᵖ λ (x y : α). x ≢ᵖ y)) → Nontrivial α
+  mk exists_pair_ne = record { exists_pair_ne' = exists_pair_ne }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub intro : (exists_pair_ne : ∃₂ λ (x y : α). x ≢ y) → Nontrivial α
+    intro exists_pair_ne = mk (enc exists_pair_ne)
+
+    pub exists_pair-ne : ⦃i : Nontrivial α⦄ → ∃₂ λ (x y : α). x ≢ y
+    exists_pair-ne ⦃i⦄ = dec i.exists_pair_ne'
+
+    pub iff : Nontrivial α ↔ ∃₂ λ (x y : α). x ≢ y
+    iff = (λ h. exists_pair-ne ⦃i = h⦄, λ h. mk (enc h))
+
+pub from Nontrivial use encodes as Nontrivial-encodes, mere as Nontrivial-mere
+
+pub exists_pair-ne {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ → ∃₂ λ (x y : α). x ≢ y
+exists_pair-ne α = Nontrivial.exists_pair-ne
+
+pub mod Injective where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ntα : Nontrivial α⦄
+      {f : α → β} (hf : Injective f) where
+    -- Pushforward a `Nontrivial` instance along an injective function.
+    pub nontrivial : Nontrivial β
+    nontrivial = Nontrivial.mk (
+        obtain (exists_pair-ne α) λ x h1. obtain h1 λ y h.
+          enc {P = ∥ ((a : β) × ∥ ((b : β) × a ≢ b) ∥₁) ∥₁} (∣ (f x, ∣ (f y, ne hf h) ∣₁) ∣₁))
+
+    -- An injective function from a nontrivial type has an argument at
+    -- which it does not take a given value.
+    pub exists_ne : (y : β) → ∃ λ (x : α). f x ≢ y
+    exists_ne y = obtain (exists_pair-ne α) λ x1 h1.
+        obtain h1 λ x2 hx. by_em (f x2 ≡ y) (λ h. ∣ (x1, (ne_iff' hf h).1 hx) ∣₁) λ n. ∣ (x2, n) ∣₁
+
+pub mod Decidable where
+  pub exists_ne {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ ⦃dα : DecidableEq α⦄ (x : α)
+      → ∃ λ (y : α). y ≢ x
+  exists_ne {α} x = obtain (exists_pair-ne α) λ y h1.
+      obtain h1
+        λ y' h. by_em (x ≡ y) (λ hx. ∣ (y', λ e. h (sym (e ∙ hx))) ∣₁) λ n. ∣ (y, λ e. n (sym e)) ∣₁
+
+pub exists_ne {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ (x : α) → ∃ λ (y : α). y ≢ x
+exists_ne {α} x = obtain (exists_pair-ne α) λ y h1.
+    obtain h1
+      λ y' h. by_em (x ≡ y) (λ hx. ∣ (y', λ e. h (sym (e ∙ hx))) ∣₁) λ n. ∣ (y, λ e. n (sym e)) ∣₁
 
 pub mod Nontrivial where
-  pub iff_lt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ → Nontrivial α ↔ ∃₂ λ (x y : α). x < y
-  iff_lt {α} = (λ h. exists_pair-lt α ⦃ntα = h⦄, λ e. obtain e λ x r. obtain r (of_lt x))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub of_ne : (x y : α) (h : x ≢ y) → Nontrivial α
+    of_ne x y h = mk (enc {P = ∥ ((a : α) × ∥ ((b : α) × a ≢ b) ∥₁) ∥₁} (∣ (x, ∣ (y, h) ∣₁) ∣₁))
 
-pub mod Subtype where
-  pub Nontrivial-iff_exists_ne {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (x : Subtype p)
-      → Nontrivial (Subtype p) ↔ ∃₂ λ (y : α) (_ : El (p y)). y ≢ x.0
-  Nontrivial-iff_exists_ne p x =
-      Iff.trans (Nontrivial.iff_exists_ne x)
-        (λ h. ∥∥₁_map h λ (y, n). (y.0, ∣ (y.1, λ e. n (ext_iff.1 e)) ∣₁),
-          λ h. obtain h λ y r. obtain r λ hp hn. ∣ ((y, hp), λ e. hn (ap (λ s. s.0) e)) ∣₁)
-
--- An inhabited type is either nontrivial, or has a unique element.
-unfoldable pub nontrivial_psum_unique {ℓ} :
-    (α : Type ℓ) ⦃inhα : Inhabited α⦄ → El (Nontrivialᵖ α) ⊎ Unique α
-nontrivial_psum_unique α ⦃inhα⦄ = diteᶜ (Nontrivialᵖ α) PSum.inl-at λ h. PSum.inr (record {
-  to_inhabited = inhα;
-  uniq' = λ x.
-      suppose_not λ H. out_false (h ⬝ enc (Nontrivial.mk (in_ex x (in_ex default (in_not H)))));
-})
-
-pub mod Option where
-  instance pub nontrivial {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ → Nontrivial (Option α)
-  nontrivial {α} = Nontrivial.mk (
-      in_ex none (
-        in_ex (some Classical.of_nonempty)
-          (in_not λ e. out_false (no_confusion_of_nat tag (out_eq e)))))
-    where
-      tag : Option α → ℕ
-      tag none = 0
-      tag (some _) = 1
-
-pub from Option use nontrivial as Option-nontrivial
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  instance pub nontrivial_prod_right : ⦃neα : Nonempty α⦄ ⦃ntβ : Nontrivial β⦄ → Nontrivial (α × β)
-  nontrivial_prod_right = Surjective.nontrivial Prod.snd-Surjective
-
-  instance pub nontrivial_prod_left : ⦃ntα : Nontrivial α⦄ ⦃neβ : Nonempty β⦄ → Nontrivial (α × β)
-  nontrivial_prod_left = Surjective.nontrivial Prod.fst-Surjective
-
-  instance pub nontrivial_sum : ⦃ntα : Nontrivial α⦄ → Nontrivial (α ⊎ β)
-  nontrivial_sum = obtain Nontrivial.exists_pair-ne λ a e. obtain e λ b h. Nontrivial.mk (
-      in_ex (Sum.inl a) (
-        in_ex (Sum.inl b)
-          (in_not λ q. h (ap (λ s. elim s [ Sum.inl x ↦ x | Sum.inr _ ↦ a ]) (out_eq q)))))
-
-pub mod Sum where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    instance pub nontrivial : ⦃ntβ : Nontrivial β⦄ → Nontrivial (α ⊎ β)
-    nontrivial = obtain Nontrivial.exists_pair-ne λ a e. obtain e λ b h. Nontrivial.mk (
-        in_ex (inr a)
-          (in_ex (inr b) (in_not λ q. h (ap (λ s. elim s [ inl _ ↦ a | inr x ↦ x ]) (out_eq q)))))
-
-    instance pub nontrivial_of_nonempty : ⦃neα : Nonempty α⦄ ⦃neβ : Nonempty β⦄ → Nontrivial (α ⊎ β)
-    nontrivial_of_nonempty = Nontrivial.intro (
-        ∣ (inl (Classical.arbitrary α),
-          ∣ (inr (Classical.arbitrary β),
-            λ e. out_false (no_confusion_of_nat (λ x. elim x [ inl _ ↦ 0 | inr _ ↦ 1 ]) e)) ∣₁) ∣₁)
-
-pub from Sum use nontrivial as Sum-nontrivial, nontrivial_of_nonempty as Sum-nontrivial_of_nonempty
-
-instance pub subsingleton_sum_of_is_empty {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ssα : Subsingleton α⦄
-    ⦃empβ : IsEmpty β⦄
-    → Subsingleton (α ⊎ β)
-subsingleton_sum_of_is_empty {α} {β} ⦃empβ⦄ = Subsingleton.intro λ x y. in_eq (go x y)
-  where
-    go : (x y : α ⊎ β) → x ≡ y
-    go (Sum.inl a) (Sum.inl b) = ap Sum.inl (Subsingleton.elim a b)
-    go (Sum.inl a) (Sum.inr b) = IsEmpty.elim empβ {p = λ _. Sum.inl a ≡ Sum.inr b} b
-    go (Sum.inr a) y = IsEmpty.elim empβ {p = λ _. Sum.inr a ≡ y} a
-
-pub mod Sum where
-  instance pub subsingleton_of_is_empty {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄
-      ⦃ssβ : Subsingleton β⦄
-      → Subsingleton (α ⊎ β)
-  subsingleton_of_is_empty {α} {β} ⦃empα⦄ = Subsingleton.intro λ x y. in_eq (go x y)
-    where
-      go : (x y : α ⊎ β) → x ≡ y
-      go (inr a) (inr b) = ap inr (Subsingleton.elim a b)
-      go (inr a) (inl b) = IsEmpty.elim empα {p = λ _. inr a ≡ inl b} b
-      go (inl a) y = IsEmpty.elim empα {p = λ _. inl a ≡ y} a
-
-pub from Sum use subsingleton_of_is_empty as Sum-subsingleton_of_is_empty
-
-pub mod Pi {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-  -- A pi type is nontrivial if it's nonempty everywhere and nontrivial somewhere.
-  pub Nontrivial-at : (i' : I) ⦃nef : (i : I) → Nonempty (f i)⦄ ⦃ntfi' : Nontrivial (f i')⦄
-      → Nontrivial ((i : I) → f i)
-  Nontrivial-at i' ⦃nef⦄ =
-      Injective.nontrivial
-        (Function.update-Injective ⦃dα = Classical.dec_eq I⦄ (λ i. Classical.choice (nef i)) i')
-
-  -- Provide an instance if `f default` is nontrivial.
-  --
-  -- If a different index has the non-trivial type, then use `Nontrivial-at` with that index.
-  instance pub nontrivial :
-      ⦃inhI : Inhabited I⦄ ⦃nef : (i : I) → Nonempty (f i)⦄ ⦃ntf : Nontrivial (f default)⦄
-      → Nontrivial ((i : I) → f i)
-  nontrivial = grind Nontrivial-at
-
-pub from Pi use nontrivial as Pi-nontrivial
+    pub iff_exists_ne : (x : α) → Nontrivial α ↔ ∃ λ (y : α). y ≢ x
+    iff_exists_ne x = (λ h. exists_ne ⦃ntα = h⦄ x, λ e. obtain e λ y. of_ne y x)
 
 pub mod Function where
-  instance pub nontrivial {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃h : Nonempty α⦄ ⦃ntβ : Nontrivial β⦄
-      → Nontrivial (α → β)
-  nontrivial ⦃h⦄ = record {
-    exists_pair_ne' =
-        Nonempty.elim h
-          λ a. (Pi.Nontrivial-at a ⦃nef = λ i. Nontrivial.to_nonempty⦄).exists_pair_ne';
-  }
+  pub Nontrivial-of_Nontrivial {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃ntαβ : Nontrivial (α → β)⦄
+      → Nontrivial β
+  Nontrivial-of_Nontrivial α β = obtain (exists_pair-ne (α → β)) λ f hf.
+      obtain hf
+        λ g h. obtain (not_forall.0 λ k. h (fun_ext k)) λ x n. Nontrivial.of_ne (f x) (g x) n
 
-pub from Function use nontrivial as Function-nontrivial
+pub mod Prop where
+  instance pub nontrivial : Nontrivial Ω
+  nontrivial = Nontrivial.mk (in_ex ⊤ᵖ (in_ex ⊥ᵖ (enc true-ne-false)))
+
+pub from Prop use nontrivial as Prop-nontrivial
+
+pub mod Nontrivial where
+  instance pub to_nonempty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ → Nonempty α
+  to_nonempty {α} = obtain (Up.Defs.exists_pair-ne α) λ x _. Nonempty.intro x
+
+pub from Nontrivial use to_nonempty as Nontrivial-to_nonempty
 
 pub mod Subsingleton where
-  pub le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃ssα : Subsingleton α⦄ (x y : α) → x ≤ y
-  le x y = le_of_eq (Subsingleton.elim x y)
+  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Subsingleton α ↔ ((x y : α) → x ≡ y)
+  iff = (λ s x y. out_eq (s.all_eq' x y), λ h. intro λ a b. in_eq (h a b))
+
+pub not-Nontrivial_iff_Subsingleton {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ → ¬ Nontrivial α ↔ Subsingleton α
+not-Nontrivial_iff_Subsingleton {α} =
+    (λ n.
+        Subsingleton.intro
+          λ a b. suppose_not λ ne. absurd (n (Nontrivial.of_ne a b λ e. ne (in_eq e))),
+      λ s n.
+        obtain (exists_pair-ne α ⦃ntα = n⦄) λ x h. obtain h λ y ne. ne (out_eq (s.all_eq' x y)))
+
+mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
+  pub not-Nontrivial : ⦃ssα : Subsingleton α⦄ → ¬ Nontrivial α
+  not-Nontrivial ⦃ssα⦄ n =
+      obtain (exists_pair-ne α ⦃ntα = n⦄) λ x h. obtain h λ y ne. ne (out_eq (ssα.all_eq' x y))
+
+  pub not-Subsingleton : ⦃ntα : Nontrivial α⦄ → ¬ Subsingleton α
+  not-Subsingleton = search Up.Defs.not-Nontrivial
+
+pub not-Subsingleton_iff_Nontrivial {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ → ¬ Subsingleton α ↔ Nontrivial α
+not-Subsingleton_iff_Nontrivial = simp (← not-Nontrivial_iff_Subsingleton) not-not
+
+pub mod Subsingleton where
+  -- A type is either a subsingleton or nontrivial.
+  pub or-Nontrivial {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Subsingleton α ∨₁ Nontrivial α
+  or-Nontrivial α =
+      simp (← not-Nontrivial_iff_Subsingleton, ∨_congr) (or_comm.1 (∨_em (Nontrivial α)))
+
+pub false_of_Nontrivial_of_Subsingleton {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ ⦃ssα : Subsingleton α⦄ → ⊥
+false_of_Nontrivial_of_Subsingleton α = search not-Nontrivial
+
+pub mod Surjective where
+  -- Pullback a `Nontrivial` instance along a surjective function.
+  pub nontrivial {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ntβ : Nontrivial β⦄ {f : α → β}
+      (hf : Surjective f)
+      → Nontrivial α
+  nontrivial {β} {f} hf = obtain (exists_pair-ne β) λ x h. obtain h λ y ne.
+      obtain (Surjective.unfold hf x) λ x' hx'.
+        obtain (Surjective.unfold hf y)
+          λ y' hy'. Nontrivial.of_ne x' y' λ H. ne (sym hx' ∙ ap f H ∙ hy')
+
+pub mod Bool where
+  instance pub nontrivial : Nontrivial Bool
+  nontrivial =
+      Nontrivial.intro
+        (∣ (true, ∣ (false, λ h. subst (λ b. rec {motive = λ _. Type 0} ⊥ Unit b) h tt) ∣₁) ∣₁)
+
+pub from Bool use nontrivial as Bool-nontrivial
+
+pub mod NeZero where
+  pub nontrivial {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ (a : α) ⦃nza : NeZero a⦄ → Nontrivial α
+  nontrivial a = Nontrivial.intro (∣ (a, ∣ (𝟘, ne a) ∣₁) ∣₁)

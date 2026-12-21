@@ -1,14 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this is borrowed while it is mutably borrowed
+ --> format_loans.rs:6:5
+  |
+6 |     format!("{} {}", lent, text)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: the borrow is at format_loans.rs:5:16
+  |
+5 |     let lent = &mut text;
+  |                ^^^^^^^^^
 
-fn shows_a_loan_and_its_lender(mut text: String) -> String {
-    let lent = &mut text;
-    format!("{} {}", lent, text)
-}
+error: this is borrowed while it is mutably borrowed
+  --> format_loans.rs:11:5
+   |
+11 |     println!("{} {}", lent, text);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: the borrow is at format_loans.rs:10:16
+   |
+10 |     let lent = &mut text;
+   |                ^^^^^^^^^
 
-fn prints_a_loan_and_its_lender(mut text: String) {
-    let lent = &mut text;
-    println!("{} {}", lent, text);
-}
-
-fn main() {}
+found 2 errors

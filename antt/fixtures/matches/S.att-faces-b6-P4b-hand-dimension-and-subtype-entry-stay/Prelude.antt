@@ -1,11 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true false : Bool
-pub data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+from fx.Prelude use ℕ, zero, suc, Bool, true, false, S¹, base, loop
+from fx.src use p4b
+from fx.hand use p4b·hand
+
+agree : (b : Bool) (k : 𝕀) (s : S¹ [ k = 0 ↦ base ]) → Id ℕ (p4b b k s) (p4b·hand b k s)
+agree b k s = refl

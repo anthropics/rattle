@@ -1,40 +1,29 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each impl lacks a member, has one too many, or overlaps another.
+//! Each `use` and each function names something that is missing or private.
 
 #![dialect(Rust)]
 
-// id: app::Speak::spare
+// id: absent
+// id: app::Absent
+// id: app::inner::Absent
+// id: low::Absent
+// id: low::nested::Absent
 
-trait Speak {
-    fn loud(&self) -> u8;
+mod inner {
+    struct Private;
 
-    fn soft(&self) -> u8 {
-        1
-    }
+    pub struct Public;
 }
 
-impl Speak for u8 {
-    fn soft(&self) -> u8 {
-        2
-    }
-}
+use absent::Public;
+use inner::Private;
+use low::Hidden;
+use low::nested::Absent as Other;
 
-impl Speak for u16 {
-    fn loud(&self) -> u8 {
-        3
-    }
+fn in_root(_: Absent) {}
 
-    fn spare(&self) -> u8 {
-        4
-    }
-}
+fn in_module(_: inner::Absent) {}
 
-trait Marker {}
-
-struct Local;
-
-impl Marker for Local {}
-
-impl Marker for Local {}
+fn in_dependency(_: low::Absent) {}

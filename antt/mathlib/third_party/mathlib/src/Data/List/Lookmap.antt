@@ -3,223 +3,271 @@
 -- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # `List.lookmap`
+-- # Map₂ Lemmas
+--
+-- This file contains additional lemmas about a number of list functions related to combining
+-- zipping Lists together. In particular, we include lemmas about:
+--
+-- * `List.map₂_left'`
+-- * `List.map₂_right'`
+-- * `List.zip_with`
+-- * `List.zip_left'`
+-- * `List.zip_right'`
 
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-use mathlib.Core.Data.Option.Instances.Option
-from mathlib.Instances.Parts.Base use basics, lists
-from mathlib.Prelude.Base use
-    Coded, El, List, Option, ap, dec, enc, in_all, in_and, in_eq, none, or_inl, refl, some, sym, Ω,
-    ∀ᵖ, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
-from mathlib.Prelude.Basic use Array, id, ◌~◌
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Core.Core use flip
+from mathlib.Prelude.Base use Coded, List, Option, ap, none, refl, some, ◌∙◌, ◌≡◌, ◌≤◌
+from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
-mod Array where
-  pub from mathlib.Core.Data.Array.Basic.Array use to_list_append
-  pub from mathlib.Core.Data.Array.Bootstrap.Array use to_list-push, to_list_append-eq
-  pub from mathlib.Core.Prelude.Array use push
+pub mod List where
+  pub from mathlib.Core.Prelude.List use length, map
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use
+      zip_left, zip_left', zip_right, zip_right', zip_with_left, zip_with_left', zip_with_right,
+      zip_with_right'
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use zip_with
+  unfoldable pub from mathlib.Data.List.Defs.List use map₂_left, map₂_left', map₂_right, map₂_right'
 
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      Pairwise, Pairwiseᵖ, Permᵖ, append-nil, append_assoc, map-cons, pairwise_cons
-  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons, length-map, map-id, mem-cons
-  pub from mathlib.Core.Data.List.Perm.List use perm-cons
-  pub from mathlib.Core.Prelude.List use length, map, to_array
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use lookmap, lookmap-go
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ where
+    -- ### Left map₂, primed version
 
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Basic.List.Perm use swap, trans, «unfold»
-    pub from mathlib.Core.Data.List.Perm.List.Perm use Pairwise-iff, refl
+    pub map₂_left'-nil_right :
+        (f : α → Option β → γ) (as' : List α) → map₂_left' f as' [] ≡ (map (λ a. f a none) as', [])
+    unfolding map₂_left'
+    map₂_left'-nil_right f [] = refl
+    map₂_left'-nil_right f (a ∷ as') = refl
 
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    lookmap-go-append : (f : α → Option α) (l : List α) (acc : Array α)
-        → lookmap-go f l acc ≡ Array.to_list_append acc (lookmap f l)
-    unfolding lookmap lookmap-go
-    lookmap-go-append f l acc = k l acc
+    -- ### Right-biased map₂ with remainder
+
+    pub map₂_right'-nil_left :
+        (f : Option α → β → γ) (bs : List β) → map₂_right' f [] bs ≡ (map (f none) bs, [])
+    unfolding map₂_left' map₂_right' flip
+    map₂_right'-nil_left f [] = refl
+    map₂_right'-nil_left f (b ∷ bs) = refl
+
+    pub map₂_right'-nil_right :
+        (f : Option α → β → γ) (as' : List α) → map₂_right' f as' [] ≡ ([], as')
+    unfolding map₂_left' map₂_right'
+    map₂_right'-nil_right f as' = refl
+
+    pub map₂_right'-nil-cons : (f : Option α → β → γ) (b : β) (bs : List β)
+        → map₂_right' f [] (b ∷ bs) ≡ (f none b ∷ map (f none) bs, [])
+    unfolding map₂_left' map₂_right' flip
+    map₂_right'-nil-cons f b bs = refl
+
+    pub map₂_right'-cons-cons : (f : Option α → β → γ) (a : α) (as' : List α) (b : β) (bs : List β)
+        → map₂_right' f (a ∷ as') (b ∷ bs)
+          ≡ (f (some a) b ∷ (map₂_right' f as' bs).0, (map₂_right' f as' bs).1)
+    unfolding map₂_left' map₂_right' flip
+    map₂_right'-cons-cons f a as' b bs = refl
+
+    -- ### `List.zip_with`
+
+    pub nil-zip_with : (f : α → β → γ) (l : List β) → zip_with f [] l ≡ []
+    unfolding zip_with
+    nil-zip_with f l = refl
+
+    pub zip_with-nil : (f : α → β → γ) (l : List α) → zip_with f l [] ≡ []
+    unfolding zip_with
+    zip_with-nil f [] = refl
+    zip_with-nil f (a ∷ l) = refl
+
+  pub zip_with-flip {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f : α → β → γ) (as' : List α) (bs : List β)
+      → zip_with (flip f) bs as' ≡ zip_with f as' bs
+  unfolding zip_with flip
+  zip_with-flip f [] [] = refl
+  zip_with-flip f [] (b ∷ bs) = refl
+  zip_with-flip f (a ∷ as') [] = refl
+  zip_with-flip f (a ∷ as') (b ∷ bs) = ap (λ t. f a b ∷ t) (zip_with-flip f as' bs)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### `List.zip_left'`
+
+    pub zip_left'-nil_right :
+        (as' : List α) → zip_left' {β = β} as' [] ≡ (map (λ a. (a, none)) as', [])
+    unfolding zip_left' zip_with_left'
+    zip_left'-nil_right [] = refl
+    zip_left'-nil_right (a ∷ as') = refl
+
+    pub zip_left'-nil_left : (bs : List β) → zip_left' {α = α} [] bs ≡ ([], bs)
+    unfolding zip_left' zip_with_left'
+    zip_left'-nil_left bs = refl
+
+    pub zip_left'-cons-nil : (a : α) (as' : List α)
+        → zip_left' {β = β} (a ∷ as') [] ≡ ((a, none) ∷ map (λ a. (a, none)) as', [])
+    unfolding zip_left' zip_with_left'
+    zip_left'-cons-nil a as' = refl
+
+    pub zip_left'-cons-cons : (a : α) (as' : List α) (b : β) (bs : List β)
+        → zip_left' (a ∷ as') (b ∷ bs) ≡ ((a, some b) ∷ (zip_left' as' bs).0, (zip_left' as' bs).1)
+    unfolding zip_left' zip_with_left'
+    zip_left'-cons-cons a as' b bs = refl
+
+    -- ### `List.zip_right'`
+
+    pub zip_right'-nil_left :
+        (bs : List β) → zip_right' {α = α} [] bs ≡ (map (λ b. (none, b)) bs, [])
+    unfolding zip_right' zip_with_left' zip_with_right' flip
+    zip_right'-nil_left [] = refl
+    zip_right'-nil_left (b ∷ bs) = refl
+
+    pub zip_right'-nil_right : (as' : List α) → zip_right' {β = β} as' [] ≡ ([], as')
+    unfolding zip_right' zip_with_left' zip_with_right'
+    zip_right'-nil_right as' = refl
+
+    pub zip_right'-nil-cons : (b : β) (bs : List β)
+        → zip_right' {α = α} [] (b ∷ bs) ≡ ((none, b) ∷ map (λ b. (none, b)) bs, [])
+    unfolding zip_right' zip_with_left' zip_with_right' flip
+    zip_right'-nil-cons b bs = refl
+
+    pub zip_right'-cons-cons : (a : α) (as' : List α) (b : β) (bs : List β)
+        → zip_right' (a ∷ as') (b ∷ bs)
+          ≡ ((some a, b) ∷ (zip_right' as' bs).0, (zip_right' as' bs).1)
+    unfolding zip_right' zip_with_left' zip_with_right' flip
+    zip_right'-cons-cons a as' b bs = refl
+
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → Option β → γ) (as' : List α) where
+      -- ### Left map₂
+
+      pub map₂_left-nil_right : map₂_left f as' [] ≡ map (λ a. f a none) as'
+      unfolding map₂_left
+      map₂_left-nil_right = go as'
+        where
+          go : (l : List α) → map₂_left f l [] ≡ map (λ a. f a none) l
+          go [] = refl
+          go (a ∷ l) = refl
+
+      pub map₂_left-eq-map₂_left' : (bs : List β) → map₂_left f as' bs ≡ (map₂_left' f as' bs).0
+      unfolding map₂_left map₂_left'
+      map₂_left-eq-map₂_left' bs = go as' bs
+        where
+          go : (l : List α) (m : List β) → map₂_left f l m ≡ (map₂_left' f l m).0
+          go [] m = refl
+          go (a ∷ l) [] = refl
+          go (a ∷ l) (b ∷ m) = ap (◌∷◌ (f a (some b))) (go l m)
+
+      pub map₂_left-eq-zip_with : (bs : List β)
+          → length as' ≤ length bs
+          → map₂_left f as' bs ≡ zip_with (λ a b. f a (some b)) as' bs
+      unfolding map₂_left zip_with
+      map₂_left-eq-zip_with bs h = go as' bs h
+        where
+          go : (l : List α) (m : List β)
+              → length l ≤ length m
+              → map₂_left f l m ≡ zip_with (λ a b. f a (some b)) l m
+          go [] [] _ = refl
+          go [] (b ∷ m) _ = refl
+          go (a ∷ l) [] k = absurd (omega nat_arith)
+          go (a ∷ l) (b ∷ m) k = ap (◌∷◌ (f a (some b))) (go l m (Nat.succ-le-succ_iff.0 k))
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f : Option α → β → γ) where
+    -- ### Right-biased map₂
+
+    pub map₂_right-nil_left : (bs : List β) → map₂_right f [] bs ≡ map (f none) bs
+    unfolding map₂_right flip
+    map₂_right-nil_left bs = map₂_left-nil_right (flip f) bs
+
+    pub map₂_right-nil_right : (as' : List α) → map₂_right f as' [] ≡ []
+    unfolding map₂_left map₂_right
+    map₂_right-nil_right as' = refl
+
+    pub map₂_right-nil-cons :
+        (b : β) (bs : List β) → map₂_right f [] (b ∷ bs) ≡ f none b ∷ map (f none) bs
+    unfolding map₂_left map₂_right flip
+    map₂_right-nil-cons b bs = refl
+
+    pub map₂_right-cons-cons : (a : α) (as' : List α) (b : β) (bs : List β)
+        → map₂_right f (a ∷ as') (b ∷ bs) ≡ f (some a) b ∷ map₂_right f as' bs
+    unfolding map₂_left map₂_right flip
+    map₂_right-cons-cons a as' b bs = refl
+
+    pub map₂_right-eq-map₂_right' :
+        (as' : List α) (bs : List β) → map₂_right f as' bs ≡ (map₂_right' f as' bs).0
+    unfolding map₂_right map₂_right'
+    map₂_right-eq-map₂_right' as' bs = map₂_left-eq-map₂_left' (flip f) bs as'
+
+    pub map₂_right-eq-zip_with : (as' : List α) (bs : List β) (h : length bs ≤ length as')
+        → map₂_right f as' bs ≡ zip_with (λ a b. f (some a) b) as' bs
+    unfolding map₂_right flip
+    map₂_right-eq-zip_with as' bs h =
+        map₂_left-eq-zip_with (flip f) bs as' h ∙ zip_with-flip (λ a. f (some a)) as' bs
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### `List.zip_left`
+
+    pub zip_left-nil_right : (as' : List α) → zip_left {β = β} as' [] ≡ map (λ a. (a, none)) as'
+    unfolding zip_left zip_with_left
+    zip_left-nil_right [] = refl
+    zip_left-nil_right (_ ∷ _) = refl
+
+    pub zip_left-nil_left : (bs : List β) → zip_left {α = α} [] bs ≡ []
+    unfolding zip_left zip_with_left
+    zip_left-nil_left bs = refl
+
+    pub zip_left-cons-nil : (a : α) (as' : List α)
+        → zip_left {β = β} (a ∷ as') [] ≡ (a, none) ∷ map (λ a. (a, none)) as'
+    unfolding zip_left zip_with_left
+    zip_left-cons-nil a as' = refl
+
+    pub zip_left-cons-cons : (a : α) (as' : List α) (b : β) (bs : List β)
+        → zip_left (a ∷ as') (b ∷ bs) ≡ (a, some b) ∷ zip_left as' bs
+    unfolding zip_left zip_with_left
+    zip_left-cons-cons a as' b bs = refl
+
+    pub zip_left-eq-zip_left' :
+        (as' : List α) (bs : List β) → zip_left as' bs ≡ (zip_left' as' bs).0
+    unfolding zip_left zip_left' zip_with_left zip_with_left'
+    zip_left-eq-zip_left' as' bs = go as' bs
       where
-        k : (l : List α) (acc : Array α)
-            → lookmap-go f l acc ≡ Array.to_list_append acc (lookmap f l)
-        k [] acc = rw (Array.to_list_append-eq, append-nil)
-        k (a ∷ l) acc =
-            elim (f a)
-              as (λ o.
-                elim o [
-                  | none ↦ lookmap-go f l (Array.push acc a)
-                  | some b ↦ Array.to_list_append acc (b ∷ l)
-                ]
-                ≡ Array.to_list_append acc (elim o [
-                  | none ↦ lookmap-go f l (Array.push (to_array []) a)
-                  | some b ↦ Array.to_list_append (to_array []) (b ∷ l)
-                ])) [
-                  | none ↦
-                      rw (k l (Array.push acc a), k l (Array.push (to_array []) a))
-                        (simp (Array.to_list_append-eq, Array.to_list-push, append_assoc) refl)
-                  | some b ↦ simp Array.to_list_append-eq refl
-                ]
+        go : (l : List α) (m : List β) → zip_left l m ≡ (zip_left' l m).0
+        go [] m = refl
+        go (a ∷ l) [] = refl
+        go (a ∷ l) (b ∷ m) = ap (◌∷◌ (a, some b)) (go l m)
 
-    pub lookmap-nil : (f : α → Option α) → lookmap f [] ≡ []
-    unfolding lookmap lookmap-go
-    lookmap-nil f = refl
+    -- ### `List.zip_right`
 
-    pub lookmap-cons-none : (f : α → Option α) {a : α} (l : List α) (h : f a ≡ none)
-        → lookmap f (a ∷ l) ≡ a ∷ lookmap f l
-    unfolding lookmap lookmap-go
-    lookmap-cons-none f {a} l h =
-        rw (h, lookmap-go-append f l (Array.push (to_array []) a), Array.to_list_append-eq) refl
+    pub zip_right-nil_left : (bs : List β) → zip_right {α = α} [] bs ≡ map (λ b. (none, b)) bs
+    unfolding zip_right zip_with_left zip_with_right flip
+    zip_right-nil_left [] = refl
+    zip_right-nil_left (_ ∷ _) = refl
 
-    pub lookmap-cons-some :
-        (f : α → Option α) {a b : α} (l : List α) (h : f a ≡ some b) → lookmap f (a ∷ l) ≡ b ∷ l
-    unfolding lookmap lookmap-go
-    lookmap-cons-some f l h = rw (h, Array.to_list_append-eq) refl
+    pub zip_right-nil_right : (as' : List α) → zip_right {β = β} as' [] ≡ []
+    unfolding zip_right zip_with_left zip_with_right
+    zip_right-nil_right as' = refl
 
-    pub lookmap-cons : (f : α → Option α) {a : α} {l : List α}
-        → lookmap f (a ∷ l)
-          ≡ (elim (f a) as (λ _. List α) [ none ↦ a ∷ lookmap f l | some b ↦ b ∷ l ])
-    lookmap-cons f {a} {l} = k (f a) refl
+    pub zip_right-nil-cons :
+        (b : β) (bs : List β) → zip_right {α = α} [] (b ∷ bs) ≡ (none, b) ∷ map (λ b. (none, b)) bs
+    unfolding zip_right zip_with_left zip_with_right flip
+    zip_right-nil-cons b bs = refl
+
+    pub zip_right-cons-cons : (a : α) (as' : List α) (b : β) (bs : List β)
+        → zip_right (a ∷ as') (b ∷ bs) ≡ (some a, b) ∷ zip_right as' bs
+    unfolding zip_right zip_with_left zip_with_right flip
+    zip_right-cons-cons a as' b bs = refl
+
+    pub zip_right-eq-zip_right' :
+        (as' : List α) (bs : List β) → zip_right as' bs ≡ (zip_right' as' bs).0
+    unfolding zip_right zip_right' zip_with_left zip_with_left' zip_with_right zip_with_right' flip
+    zip_right-eq-zip_right' as' bs = go as' bs
       where
-        k : (o : Option α)
-            → f a ≡ o
-            → lookmap f (a ∷ l)
-              ≡ (elim o as (λ _. List α) [ none ↦ a ∷ lookmap f l | some b ↦ b ∷ l ])
-        k none e = lookmap-cons-none f l e
-        k (some b) e = lookmap-cons-some f l e
-
-    pub lookmap-some : (l : List α) → lookmap some l ≡ l
-    unfolding lookmap lookmap-go
-    lookmap-some l = k l
-      where
-        k : (l : List α) → lookmap some l ≡ l
-        k [] = refl
-        k (x ∷ r) = lookmap-cons-some some r refl
-
-    pub lookmap-none : (l : List α) → lookmap (λ _. none) l ≡ l
-    unfolding lookmap lookmap-go
-    lookmap-none l = k l
-      where
-        k : (l : List α) → lookmap (λ _. none) l ≡ l
-        k [] = refl
-        k (x ∷ r) = lookmap-cons-none (λ _. none) r refl ∙ ap (λ t. x ∷ t) (k r)
-
-    pub lookmap_congr : {f g : α → Option α} {l : List α}
-        → ((a : α) → a ∈ l → f a ≡ g a)
-        → lookmap f l ≡ lookmap g l
-    unfolding lookmap lookmap-go
-    lookmap_congr {l = []} _ = refl
-    lookmap_congr {f} {g} {l = head ∷ tail} x =
-        let (H₁, H₂) = forall_mem-cons.0 x in
-        (elim (g head) as (λ x. g head ≡ x → lookmap f (head ∷ tail) ≡ lookmap g (head ∷ tail)) [
-          | none ↦ λ h. rw (lookmap-cons-none f {a = head} tail (rw (H₁, h)),
-              lookmap_congr {l = tail} H₂, lookmap-cons-none g {a = head} _ (rw h))
-          | some b ↦ λ h.
-              rw (lookmap-cons-some f {a = head} {b = b} tail (H₁ ∙ h), lookmap-cons-some _ _ h)
-        ])
-          refl
-
-    pub lookmap_of_forall_not :
-        (f : α → Option α) {l : List α} (H : (a : α) → a ∈ l → f a ≡ none) → lookmap f l ≡ l
-    lookmap_of_forall_not f {l} H = lookmap_congr H ∙ lookmap-none l
-
-    pub lookmap-map-eq {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ (f : α → Option α) (g : α → β)
-        (h : (a b : α) → b ∈ f a → g a ≡ g b) (l : List α)
-        → map g (lookmap f l) ≡ map g l
-    unfolding lookmap lookmap-go
-    lookmap-map-eq f g h l = k l
-      where
-        m : (a : α) (l : List α) (ih : map g (lookmap f l) ≡ map g l) (o : Option α) (e : f a ≡ o)
-            → map g (lookmap f (a ∷ l)) ≡ map g (a ∷ l)
-        m a l ih none e =
-            ap (map g) (lookmap-cons-none f l e) ∙ map-cons ∙ ap (λ t. g a ∷ t) ih ∙ sym map-cons
-        m a l ih (some b) e =
-            ap (map g) (lookmap-cons-some f l e)
-            ∙ map-cons
-            ∙ ap (λ t. t ∷ map g l) (sym (h a b (Option.mem_def.1 e)))
-            ∙ sym map-cons
-
-        k : (l : List α) → map g (lookmap f l) ≡ map g l
-        k [] = refl
-        k (a ∷ l) = m a l (k l) (f a) refl
-
-    pub lookmap-id' :
-        (f : α → Option α) (h : (a b : α) → b ∈ f a → a ≡ b) (l : List α) → lookmap f l ≡ l
-    lookmap-id' f h l = sym (map-id _) ∙ lookmap-map-eq f id h l ∙ map-id l
-
-    pub length-lookmap : (f : α → Option α) (l : List α) → length (lookmap f l) ≡ length l
-    length-lookmap f l =
-        sym (length-map λ _. tt)
-        ∙ ap length (lookmap-map-eq f (λ _. tt) (λ _ _ _. refl) l)
-        ∙ length-map {β = Unit {0}} λ _. tt
-
-    pub perm-lookmap :
-        (f : α → Option α) {l₁ l₂ : List α}
-        (H : Pairwise
-          (λ a b. ∀ᵖ λ (c : α). c ∈ᵖ f a →ᵖ ∀ᵖ λ (d : α). d ∈ᵖ f b →ᵖ a ≡ᵖ b ∧ᵖ c ≡ᵖ d)
-          l₁)
-        (p : l₁ ~ l₂)
-        → lookmap f l₁ ~ lookmap f l₂
-    unfolding ◌∈ᵖ◌
-    perm-lookmap f {l₁} {l₂} H p =
-        (G H p (λ x y h. enc (Sy x y (dec h)))
-            λ x y c d h hx hy. dec (h ⬝ c ⬝ in_eq hx ⬝ d ⬝ in_eq hy)).1
-          H
-      where
-        Sy : (x y : α)
-            → ((c : α) → c ∈ f x → (d : α) → d ∈ f y → x ≡ y × c ≡ d)
-            → (c : α) → c ∈ f y
-            → (d : α) → d ∈ f x
-            → y ≡ x × c ≡ d
-        Sy x y h c hc d hd = (sym (h d hd c hc).0, sym (h d hd c hc).1)
-
-        N : {a : α} (l : List α) → f a ≡ none → lookmap f (a ∷ l) ≡ a ∷ lookmap f l
-        N = lookmap-cons-none f
-
-        K : {a b : α} (l : List α) → f a ≡ some b → lookmap f (a ∷ l) ≡ b ∷ l
-        K = lookmap-cons-some f
-
-        C : {R : α → α → Ω} (x : α) (a b : List α)
-            → (a ~ b) × (Pairwise R a → lookmap f a ~ lookmap f b)
-            → (o : Option α) → f x ≡ o
-            → (x ∷ a ~ x ∷ b) × (Pairwise R (x ∷ a) → lookmap f (x ∷ a) ~ lookmap f (x ∷ b))
-        C x a b q none h = ((perm-cons x).1 q.0,
-            λ w. rw (N a h, N b h) ((perm-cons x).1 (q.1 (pairwise_cons.0 w).1)))
-        C x a b q (some c) h = ((perm-cons x).1 q.0, λ _. rw (K a h, K b h) ((perm-cons c).1 q.0))
-
-        W : {R : α → α → Ω}
-            → ((x y c d : α) → El (R x y) → f x ≡ some c → f y ≡ some d → x ≡ y × c ≡ d)
-            → (x y : α) (l : List α) (o : Option α) → f x ≡ o
-            → (o' : Option α) → f y ≡ o'
-            → Pairwise R (y ∷ x ∷ l)
-            → lookmap f (y ∷ x ∷ l) ~ lookmap f (x ∷ y ∷ l)
-        W _ x y l none hx none hy _ =
-            rw (N (x ∷ l) hy, N l hx, N (y ∷ l) hx, N l hy) (Perm.swap x y _)
-        W _ x y l none hx (some d) hy _ = rw (K (x ∷ l) hy, N (y ∷ l) hx, K l hy) (Perm.swap x d l)
-        W _ x y l (some c) hx none hy _ = rw (N (x ∷ l) hy, K l hx, K (y ∷ l) hx) (Perm.swap c y l)
-        W Q x y l (some c) hx (some d) hy w =
-            let q = Q y x d c ((pairwise_cons.0 w).0 x (mem-cons.1 (or_inl refl))) hy hx in
-            rw (K (x ∷ l) hy, K (y ∷ l) hx, q.0, q.1) (Perm.refl _)
-
-        Tr : {R : α → α → Ω}
-            → ((x y : α) → El (R x y) → El (R y x))
-            → (a b c : List α) → (a ~ b) × (Pairwise R a → lookmap f a ~ lookmap f b)
-            → (b ~ c) × (Pairwise R b → lookmap f b ~ lookmap f c)
-            → (a ~ c) × (Pairwise R a → lookmap f a ~ lookmap f c)
-        Tr S a b c i j =
-            (Perm.trans i.0 j.0, λ w. Perm.trans (i.1 w) (j.1 ((Perm.Pairwise-iff S i.0).0 w)))
-
-        G : {R : α → α → Ω}
-            → Pairwise R l₁
-            → l₁ ~ l₂
-            → ((x y : α) → El (R x y) → El (R y x))
-            → ((x y c d : α) → El (R x y) → f x ≡ some c → f y ≡ some d → x ≡ y × c ≡ d)
-            → (l₁ ~ l₂) × (Pairwise R l₁ → lookmap f l₁ ~ lookmap f l₂)
-        G {R} _ e S Q = dec (
-            Perm.unfold l₁ l₂ e.out
-              (λ a b. Permᵖ a b ∧ᵖ (Pairwiseᵖ R a →ᵖ Permᵖ (lookmap f a) (lookmap f b)))
-              (in_and (Perm.refl []).out (in_all λ _. (Perm.refl _).out))
-              (λ x a b i. enc (C {R = R} x a b (dec i) (f x) refl))
-              (λ x y l. in_and (Perm.swap x y l).out (enc (W Q x y l (f x) refl (f y) refl)))
-              λ a b c i j. enc (Tr {R = R} S a b c (dec i) (dec j)))
+        go : (l : List α) (m : List β) → zip_right l m ≡ (zip_right' l m).0
+        go [] [] = refl
+        go [] (b ∷ m) = refl
+        go (a ∷ l) [] = refl
+        go (a ∷ l) (b ∷ m) = ap (◌∷◌ (some a, b)) (go l m)
 
 -- ── rulesets
-pub ruleset simps =
-    (List.lookmap-cons-none, List.lookmap-cons-some, List.lookmap-nil, List.length-lookmap)
+pub ruleset simps = (List.map₂_right-nil-cons, List.zip_right-nil_left, List.zip_right'-nil_left,
+    List.map₂_right'-nil_left, List.zip_left'-cons-nil, List.map₂_left-nil_right,
+    List.zip_left-cons-cons, List.zip_left-cons-nil, List.zip_left'-cons-cons,
+    List.zip_right'-cons-cons, List.map₂_right-nil_left, List.zip_with-flip,
+    List.map₂_right-cons-cons, List.map₂_right'-cons-cons, List.map₂_right-nil_right,
+    List.zip_right'-nil_right, List.map₂_left'-nil_right, List.map₂_right'-nil-cons,
+    List.zip_left'-nil_right, List.zip_right-nil-cons, List.zip_left-nil_right,
+    List.zip_right-nil_right, List.zip_right-cons-cons, List.zip_right'-nil-cons,
+    List.zip_left'-nil_left, List.map₂_right'-nil_right, List.zip_left-nil_left)

@@ -1,239 +1,282 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `let` statements.
+//! Loops and labeled blocks.
 
-ghost { from Rattle.typeck.specs.Forms use Continues, HasLet, HasMatched };
+ghost { from Rattle.typeck.specs.Forms use Continues };
 ghost {
-  from Rattle.typeck.specs.Ids use Grows, HasAnyTy, HasExpr, HasOperand, HasStatement, HasTy
+  from Rattle.typeck.specs.Ids use Builds, Grows, HasAnyLabel, HasAnyTy, HasExpr, HasLabel, HasTy
 };
-ghost { from RattleLemmas.Options use IfSome };
 
-use super::{Let, Matched, OpenBlock, Source};
+use super::{Arms, Entered, Join, Source};
 use crate::checker::Checker;
 use crate::checker::patterns::has_ref;
-use crate::checker::slices::Operand;
 use crate::checker::steps::{Rest, Step};
-use crate::{Error, Expr, ExprKind, PatternKind, Statement};
-use syntax::Block;
-use types::{Head, Ty};
+use crate::context::{Frame, Target};
+use crate::{Expr, ExprKind, Label, Origin};
+use base::Span;
+use syntax::{Block, Ident};
+use types::Ty;
 
 impl<'src> Checker<'src> {
-    pub(super) fn annotated_let(
+    pub(crate) fn enter(
         &mut self,
-        pattern: syntax::Pattern<'src>,
-        annotation: Option<syntax::Type<'src>>,
-        fallback: Option<Block<'src>>,
-    ) -> Let<'src>
-        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result.written }
+        span: Span,
+        written: Option<Ident<'src>>,
+        is_loop: bool,
+        ty: Option<Ty>,
+    ) -> Entered
+        requires { HasAnyTy self.old.cx ty }
+        ensures { Grows self.old.cx self.new.cx × HasLabel self.new.cx result.label }
     {
-        let written = match annotation {
-            Some(ty) => Some(self.resolve_type(ty)),
-            None => None,
+        let name = match written {
+            Some(ident) => self.at(ident.span()),
+            None => Span::new(0, 0),
         };
-        Let {
-            pattern,
-            written,
-            fallback,
+        let target = Target {
+            outer: self.cx.frame().innermost,
+            is_loop,
+            needs_label: !is_loop,
+            ty,
+            is_reached: false,
+        };
+        let label = self.cx.add_target(name, target);
+        self.set_innermost(Some(label));
+        Entered {
+            span,
+            label,
+            outer_names: self.cx.names().len(),
+            was_unreachable: self.is_unreachable,
         }
     }
 
-    pub(super) fn let_without_value(&mut self, source: Let<'src>) -> Statement
-        requires { HasAnyTy self.old.cx source.written }
-        ensures { Grows self.old.cx self.new.cx × HasStatement self.new.cx result }
+    fn set_innermost(&mut self, innermost: Option<Label>)
+        requires { HasAnyLabel self.old.cx innermost }
+        ensures { self.new.cx ≡ self.old.cx }
     {
-        self.has_bare_let = true;
-        let ty = match source.written {
-            Some(ty) => ty,
-            None => self.fresh(),
-        };
-        let otherwise = match source.fallback {
-            Some(block) => Some(self.reject(self.at(block.span()), Error::ElseWithoutValue)),
-            None => None,
-        };
-        let subject = Matched {
-            value: None,
-            ty,
-            is_unsized: false,
-        };
-        self.end_let(source, subject, otherwise)
+        self.cx.set_frame(Frame {
+            innermost,
+            ..self.cx.frame()
+        });
     }
 
-    #[inline]
-    pub(super) fn let_value(
+    fn set_needs_label(&mut self, label: Label, needs_label: bool)
+        requires { HasLabel self.old.cx label }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        self.cx.set_target(
+            label,
+            Target {
+                needs_label,
+                ..self.cx.target(label)
+            },
+        );
+    }
+
+    /// For a loop that has no value.
+    pub(crate) fn leave(&mut self, entered: Entered)
+        requires { HasLabel self.old.cx entered.label }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        self.set_innermost(self.cx.target(entered.label).outer);
+        self.cx.truncate_names(entered.outer_names);
+        self.is_unreachable = entered.was_unreachable;
+    }
+
+    /// Gives `start`, with whether a `break` has reached it.
+    fn leave_with_value(&mut self, label: Label, start: Join) -> Join
+        requires { HasLabel self.old.cx label × HasTy self.old.cx start.ty }
+        ensures { (self.new.cx ≡ self.old.cx) × HasTy self.new.cx result.ty }
+    {
+        let target = self.cx.target(label);
+        self.set_innermost(target.outer);
+        Join {
+            is_reached: target.is_reached,
+            ..start
+        }
+    }
+
+    pub(crate) fn labeled_block(
         &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        initial: Source<'src>,
+        span: Span,
+        written: Option<Ident<'src>>,
+        block: Block<'src>,
+        expected: Option<Ty>,
     ) -> Step
-        requires { HasLet self.old.cx begun source }
+        requires { HasAnyTy self.old.cx expected }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        match (source.written, source.pattern.kind()) {
-            // A `ref` has to borrow the place itself, and not a coerced copy.
-            (Some(ty), _) if has_ref(source.pattern) => self.expr(
-                initial,
-                None,
-                Rest::LetPlace(begun, source, ty),
-            ),
-            (Some(ty), _) => {
-                let is_reborrowed = self.discards_reborrow(source.pattern, ty);
-                let rest = if is_reborrowed || self.owns_dyn(ty) {
-                    Rest::LetBox(begun, source, ty)
-                } else {
-                    Rest::LetAnnotated(begun, source, ty)
-                };
-                self.coerced(initial, ty, rest)
+        let start = self.new_join(expected);
+        let entered = self.enter(span, written, false, Some(start.ty));
+        let for_tail = if self.expects_nothing() {
+            expected
+        } else {
+            Some(start.ty)
+        };
+        self.block(block, for_tail, Rest::LabeledBlock(entered, start))
+    }
+
+    /// Whether the form around the current expression asks nothing of its type. Others, such as a `let`,
+    /// expect a type that is yet to be inferred, and a `break` decides that before the tail is checked.
+    fn expects_nothing(&self) -> bool {
+        let mut depth = 0usize;
+        while let Some(rest) = self.waiting_rest(depth) {
+            match rest {
+                Rest::Tail(_)
+                | Rest::BlockWithItems { .. }
+                | Rest::UnsafeBlock { .. }
+                | Rest::Unary(..) => depth = depth.saturating_add(1),
+                _ => return takes_any_type(rest),
             }
-            (None, syntax::PatternKind::Slice(_) | syntax::PatternKind::Or(_)) => self.scrutinee(
-                initial,
-                Rest::LetInferred(begun, source),
-            ),
-            (None, _) => self.expr(initial, None, Rest::LetInferred(begun, source)),
+        }
+        false
+    }
+
+    pub(crate) fn after_labeled_block(&mut self, entered: Entered, start: Join, value: Expr) -> Expr
+        requires {
+            HasLabel self.old.cx entered.label
+            × HasTy self.old.cx start.ty
+            × HasExpr self.old.cx value
+        }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let mut join = self.leave_with_value(entered.label, start);
+        let body = self.arrive_inside(&mut join, value);
+        self.is_unreachable = entered.was_unreachable;
+        let kind = ExprKind::Labeled(entered.label, self.coerce_jump(join, body));
+        self.cx.add(kind, self.joined(join), entered.span)
+    }
+
+    /// The tail is coerced while the block's variables are alive, even if it wasn't told its type.
+    fn arrive_inside(&mut self, join: &mut Join, block: Expr) -> Expr
+        requires { HasTy self.old.cx join.old.ty × HasExpr self.old.cx block }
+        ensures { Builds self.old.cx self.new.cx result × HasTy self.new.cx join.new.ty }
+    {
+        match self.cx.kind(block) {
+            ExprKind::Block(statements, tail) if !self.is_jump(block) && self.expects_nothing() => {
+                let value = self.arrive(join, tail);
+                let kind = ExprKind::Block(statements, value);
+                self.cx.add(kind, self.cx.ty(value), self.cx.span(block))
+            }
+            _ => self.arrive(join, block),
         }
     }
 
-    pub(crate) fn let_after_place(
+    pub(crate) fn plain_loop(
         &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        ty: Ty,
-        place: Expr,
+        span: Span,
+        written: Option<Ident<'src>>,
+        block: Block<'src>,
+        expected: Option<Ty>,
     ) -> Step
-        requires {
-            HasLet self.old.cx begun source × HasTy self.old.cx ty × HasExpr self.old.cx place
-        }
+        requires { HasAnyTy self.old.cx expected }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        self.expect(self.cx.span(place), self.cx.ty(place), ty);
-        self.let_after_value(begun, source, ty, Operand::sized(place))
+        let start = self.new_join(expected);
+        let entered = self.enter(span, written, true, Some(start.ty));
+        self.coerced_block(block, self.cx.unit(), Rest::LoopBody(entered, start))
     }
 
-    /// A shared reference is reborrowed unless its annotation names every lifetime.
-    fn discards_reborrow(&mut self, pattern: syntax::Pattern<'src>, ty: Ty) -> bool
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if !matches!(pattern.kind(), syntax::PatternKind::Wildcard)
-            || self.cx.head(ty) != Head::Reference(types::Access::Shared)
-        {
-            return false;
-        }
-        let mut elided = 0;
-        self.cx.bind_elided(ty, &mut elided);
-        elided > 0
-    }
-
-    /// A `Box<dyn ..>` or a shared reference is coerced even to its own type, so `let _: Box<dyn T> = b`
-    /// moves `b`, and `let _: &T = r` reads `r`.
-    pub(crate) fn let_after_box(
-        &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        ty: Ty,
-        boxed: Expr,
-    ) -> Step
+    pub(crate) fn loop_after_body(&mut self, entered: Entered, start: Join, body: Expr) -> Expr
         requires {
-            HasLet self.old.cx begun source × HasTy self.old.cx ty × HasExpr self.old.cx boxed
+            HasLabel self.old.cx entered.label
+            × HasTy self.old.cx start.ty
+            × HasExpr self.old.cx body
         }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let join = self.leave_with_value(entered.label, start);
+        self.is_unreachable = entered.was_unreachable;
+        let kind = ExprKind::Loop(Origin::AsIs, entered.label, body);
+        self.cx.add(kind, self.joined(join), entered.span)
+    }
+
+    /// `loop { if condition { body } else { break } }`
+    pub(crate) fn while_loop(
+        &mut self,
+        span: Span,
+        written: Option<Ident<'src>>,
+        source: Source<'src>,
+        block: Block<'src>,
+    ) -> Step
         ensures { Continues self.old.cx self.new.cx result }
     {
-        let mut value = boxed;
-        if self.cx.kind(boxed).is_place() {
-            value = self.cx.add(ExprKind::Value(boxed), ty, self.cx.span(boxed));
-        }
-        self.let_after_value(begun, source, ty, Operand::sized(value))
+        let entered = self.enter(span, written, true, None);
+        self.set_needs_label(entered.label, true);
+        self.condition(source, Rest::WhileCondition(entered, block))
     }
 
-    pub(crate) fn let_after_inferred(
+    pub(crate) fn while_after_condition(
         &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        initial: Operand,
+        entered: Entered,
+        block: Block<'src>,
+        condition: Expr,
     ) -> Step
-        requires { HasLet self.old.cx begun source × HasOperand self.old.cx initial }
+        requires { HasLabel self.old.cx entered.label × HasExpr self.old.cx condition }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        let mut value = initial;
-        if self.cx.is_too_large(self.cx.ty(initial.expr)) {
-            value.expr = self.reject(self.cx.span(initial.expr), Error::TypeTooLarge);
-        }
-        self.let_after_value(begun, source, self.cx.ty(value.expr), value)
+        self.set_needs_label(entered.label, false);
+        self.coerced_block(block, self.cx.unit(), Rest::WhileBody(entered, condition))
     }
 
-    /// `ty` is the type that the pattern matches.
-    pub(crate) fn let_after_value(
-        &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        ty: Ty,
-        value: Operand,
-    ) -> Step
+    pub(crate) fn while_after_body(&mut self, entered: Entered, condition: Expr, body: Expr) -> Expr
         requires {
-            HasLet self.old.cx begun source × HasTy self.old.cx ty × HasOperand self.old.cx value
+            HasLabel self.old.cx entered.label
+            × HasExpr self.old.cx condition
+            × HasExpr self.old.cx body
         }
-        ensures { Continues self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
     {
-        let subject = Matched {
-            value: Some(value.expr),
-            ty,
-            is_unsized: value.is_unsized,
-        };
-        if let Some(fallback) = source.fallback {
-            let rest = Rest::LetElse {
-                block: begun,
-                source,
-                subject,
-                was_unreachable: self.is_unreachable,
-            };
-            return self.coerced_block(fallback, self.cx.never(), rest);
-        }
-        let statement = self.end_let(source, subject, None);
-        self.after_statement(begun, statement)
+        self.leave(entered);
+
+        let (Entered { span, label, .. }, unit) = (entered, self.cx.unit());
+        let stop = self.plain_break(span, label);
+        let step = self.cx.add(ExprKind::If(condition, body, stop), unit, span);
+        self.cx
+            .add(ExprKind::Loop(Origin::While, label, step), unit, span)
     }
 
-    pub(crate) fn let_after_else(
-        &mut self,
-        begun: OpenBlock<'src>,
-        source: Let<'src>,
-        subject: Matched,
-        was_unreachable: bool,
-        otherwise: Expr,
-    ) -> Step
-        requires {
-            HasLet self.old.cx begun source
-            × HasMatched self.old.cx subject
-            × HasExpr self.old.cx otherwise
-        }
-        ensures { Continues self.old.cx self.new.cx result }
+    pub(crate) fn plain_break(&mut self, span: Span, label: Label) -> Expr
+        ensures { Builds self.old.cx self.new.cx result }
     {
-        self.is_unreachable = was_unreachable;
-        let statement = self.end_let(source, subject, Some(otherwise));
-        self.after_statement(begun, statement)
+        let nothing = self.unit(span);
+        let jump = self
+            .cx
+            .add(ExprKind::Break(label, nothing), self.cx.never(), span);
+        self.cx
+            .add(ExprKind::NeverToAny(jump), self.cx.unit(), span)
     }
+}
 
-    fn end_let(&mut self, source: Let<'src>, subject: Matched, otherwise: Option<Expr>) -> Statement
-        requires {
-            HasAnyTy self.old.cx source.written
-            × HasMatched self.old.cx subject
-            × IfSome otherwise (HasExpr self.old.cx)
-        }
-        ensures { Grows self.old.cx self.new.cx × HasStatement self.new.cx result }
-    {
-        let pattern = self.bind_scrutinee(source.pattern, subject.ty, subject.is_unsized);
-        if let Some(annotated) = source.written
-            && !matches!(
-                self.cx.pattern_kind(pattern),
-                PatternKind::Binding(_, None, None)
-            )
-        {
-            self.annotate_variables(pattern, annotated);
-        }
-        Statement::Let {
-            pattern,
-            written: source.written,
-            value: subject.value,
-            otherwise,
+fn takes_any_type(rest: Rest<'_>) -> bool {
+    match rest {
+        Rest::LetInferred(_, source) => has_ref(source.pattern),
+        Rest::Tested(_, pattern) => has_ref(pattern),
+        Rest::Scrutinee(_, arms, _) => any_has_ref(arms),
+        Rest::Pointer(..)
+        | Rest::IndexBase(..)
+        | Rest::Index(..)
+        | Rest::FieldBase(..)
+        | Rest::Borrowed(..)
+        | Rest::BinaryLeft(..)
+        | Rest::ComparedLeft(..)
+        | Rest::Cast(_)
+        | Rest::Callee(_)
+        | Rest::Receiver(..)
+        | Rest::Statement(_)
+        | Rest::IfBody(..)
+        | Rest::IfElse(..)
+        | Rest::ArmBody(..)
+        | Rest::LabeledBlock(..) => true,
+        _ => false,
+    }
+}
+
+fn any_has_ref(arms: Arms<'_>) -> bool {
+    for index in 0..arms.len() {
+        if has_ref(arms.element(index).pattern()) {
+            return true;
         }
     }
+    false
 }

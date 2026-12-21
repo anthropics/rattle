@@ -1,11 +1,8 @@
--- expect: reject [BoundaryMismatch] notId
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- coe along a CONSTANT line of a record type is accepted (accept/cubical/CoeRecordConstantLineTwin.core.antt)
--- but is NOT definitionally the identity — that would be regularity, which docs/kernel/cubical.md
--- lists under "Not definitional"; so the reflexive path below has the wrong endpoints.
-coeK : (A : Type 0) (t : {fst : A; snd : A}) → {fst : A; snd : A}
-coeK = λ A t. coe 0 1 (_. {fst : A; snd : A}) t
+-- What 𝕀 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here a coercion ends at `the 𝕀 1`. It would evaluate to one, so nothing but that grammar refuses it.
 
-notId : (A : Type 0) (t : {fst : A; snd : A}) → Path {fst : A; snd : A} (coeK A t) t
-notId = λ A t. ⟨k⟩ t
+t : (A : Type 0) (a : A) → A
+t = λ A a. coe 0 (the 𝕀 1) (z. A) a

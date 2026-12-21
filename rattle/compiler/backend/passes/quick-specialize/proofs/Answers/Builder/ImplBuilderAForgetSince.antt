@@ -2,78 +2,143 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplBuilderAForgetSince {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌
+mod ImplBuilderASet {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 from Rattle.base_slices.specs.Lemmas.Items use found_at
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Internal.Building use variable_of
-from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.types use builder-Variable as Variable
-from Rattle.specializer_rules.specs.Building use no_index
-from Rattle.specializer_rules.specs.Moves use without
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLists.Elements use is_below, mapped_at, or_is
-from RattleLists.Members use in_at
-from native.List use drop, drop-eq-get_or-cons, get_elem?, length-set, map-set, set
-from std.List use List, map, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Internal.Building use row_of, variable_of
+from Rattle.specializer.specs.Lemmas.Builder.Learning use
+    adds_set, appends_none, appends_set, has_learned, learning_is_dated, learning_touches,
+    no_leaf_with, writes_row, writes_unit
+from Rattle.specializer.specs.Lemmas.Builder.Terms use names_none, not_brought
+from Rattle.specializer.specs.Lemmas.Builder.Whole use
+    CanPush, exists_here, giving_none, stays_itself, whole_after_access, whole_after_push
+from Rattle.specializer.specs.Lemmas.Building use at_any
+from Rattle.specializer.types use code-Op as Op
+from native.List use length-map
+from std.Bool use false≢true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-drop_next : (trail : List ℕ) (position index : ℕ)
-    → get_elem? trail position ≡ some index
-    → drop position trail ≡ index ∷ drop (position + 1) trail
-drop_next trail position index found =
-    let next : position + 1 ≡ suc position = omega only in
-    drop-eq-get_or-cons trail position 0 (is_below trail position found)
-    ∙ rw (next, or_is trail position 0 found) refl
+pub builder-impl-Builder-a-set-returns-clause-whole :
+    goal.builder-impl-Builder-a-set-returns-clause-whole-goal
+builder-impl-Builder-a-set-returns-clause-whole known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let (whole, inside, there) = known.requires in
+      let it = row_of Op.Set 1 0 known.args.value 0 known.args.index in
+      let can : CanPush b it = record {
+        has_flags = inl refl;
+        ends_nothing = (λ never. cc only never, λ never. cc only never);
+        unlinked = λ never. absurd (false≢true never);
+        lists_last = λ never. absurd (false≢true never);
+        names = record {
+          operands = λ _. elim [
+            | inl same ↦ rw same (exists_here b known.args.value there)
+            | inr never ↦ absurd never
+          ];
+          variable = λ _. rw (length-map b.variables variable_of) inside;
+          arms = λ never. absurd (cc only never);
+          returned = λ never. absurd (cc only never);
+        };
+        term = names_none _ _ refl;
+      } in
+      giving_none (
+        whole_after_access b known.args.self.new it known.args.index known.args.value whole can
+          (rw (way.push.ensures.items, way.instruction.ensures.value) at way.know.ensures.value,
+            (whole_after_push b whole it can).still known.args.value there))
+  | inr way ↦
+      rw (ended_at known.args.self way.end-self) (stays_itself known.args.self.old known.requires.0)
+]
 
-forgets_one : (variables : List Variable) (index : ℕ) (entry : Variable)
-    → get_elem? variables index ≡ some entry
-    → map variable_of (set variables index (record entry { value = no_index }))
-      ≡ without index (map variable_of variables)
-forgets_one variables index _ found =
-    rw (mapped_at variable_of variables index found) (map-set variable_of variables index _)
+pub builder-impl-Builder-a-set-returns-clause-does :
+    goal.builder-impl-Builder-a-set-returns-clause-does-goal
+builder-impl-Builder-a-set-returns-clause-does known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      rw is (at_any _ (writes_row b known.args.index entry found known.args.value way.if-ty-ne0.is))
+  | inr way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      rw (ended_at known.args.self way.end-self)
+        (at_any _ (writes_unit b known.args.index entry found way.if-ty-ne0.is known.args.value))
+]
 
-pub builder-impl-Builder-a-forget_since-forget-requires :
-    goal.builder-impl-Builder-a-forget_since-forget-requires-goal
-builder-impl-Builder-a-forget_since-forget-requires known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let trail = known.args.self.old.trail in
-    let same : known.loop-position.self.trail ≡ trail =
-      ap (λ (b : Builder). b.trail) position-holds.0 in
-    let found =
-      found_at trail known.loop-position.position (rw same at known.item-index.ensures.value) in
-    omega only (known.requires _ (in_at trail known.loop-position.position found), position-holds.2)
+pub builder-impl-Builder-a-set-returns-clause-dated :
+    goal.builder-impl-Builder-a-set-returns-clause-dated-goal
+builder-impl-Builder-a-set-returns-clause-dated known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      rw is (learning_is_dated b known.args.index entry found _ _ refl)
+  | inr way ↦ grind_qf
+]
 
-pub builder-impl-Builder-a-forget_since-loop-position-preserved :
-    goal.builder-impl-Builder-a-forget_since-loop-position-preserved-goal
-builder-impl-Builder-a-forget_since-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    loops.ranged_at (known.loop-position.position + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let trail = known.args.self.old.trail in
-          let same : known.loop-position.self.trail ≡ trail =
-            ap (λ (b : Builder). b.trail) position-holds.0 in
-          let found =
-            found_at trail known.loop-position.position
-              (rw same at known.item-index.ensures.value) in
-          let rest =
-            rw (drop_next trail known.loop-position.position _ found) at position-holds.1 in
-          (rw (known.forget.ensures.value.is, position-holds.0) refl,
-            rw (known.forget.ensures.value.is,
-                forgets_one known.loop-position.self.variables _ known.forget.ensures.value.entry
-                  known.forget.ensures.value.was)
-              rest,
-            rw known.forget.ensures.value.is
-              (length-set known.loop-position.self.variables _ _ ∙ position-holds.2));
-    })
+pub builder-impl-Builder-a-set-returns-clause-adds :
+    goal.builder-impl-Builder-a-set-returns-clause-adds-goal
+builder-impl-Builder-a-set-returns-clause-adds known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      rw is (adds_set b known.args.index entry found known.args.value)
+  | inr way ↦ grind_qf
+]
 
-pub builder-impl-Builder-a-forget_since-returns-clause-forgets :
-    goal.builder-impl-Builder-a-forget_since-returns-clause-forgets-goal
-builder-impl-Builder-a-forget_since-returns-clause-forgets known = grind (usual, common_steps)
+pub builder-impl-Builder-a-set-returns-clause-appends :
+    goal.builder-impl-Builder-a-set-returns-clause-appends-goal
+builder-impl-Builder-a-set-returns-clause-appends known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      rw is (appends_set b known.args.index entry found known.args.value)
+  | inr way ↦ rw (ended_at known.args.self way.end-self) (appends_none known.args.self.old _)
+]
+
+pub builder-impl-Builder-a-set-returns-clause-no_leaf :
+    goal.builder-impl-Builder-a-set-returns-clause-no_leaf-goal
+builder-impl-Builder-a-set-returns-clause-no_leaf known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      let row = row_of Op.Set 1 0 known.args.value 0 known.args.index in
+      rw is (no_leaf_with b row (not_brought row refl))
+  | inr way ↦ grind_qf
+]
+
+pub builder-impl-Builder-a-set-returns-clause-touches :
+    goal.builder-impl-Builder-a-set-returns-clause-touches-goal
+builder-impl-Builder-a-set-returns-clause-touches known = elim known.if-ty-ne0.branch [
+  | inl way ↦
+      let b = known.args.self.old in
+      let entry = known.item-variable.result in
+      let found = found_at b.variables known.args.index known.item-variable.ensures.value in
+      let is =
+        has_learned b known.args.index entry found known.args.self.new way.borrow-push.new
+          (way.push.ensures.items, way.instruction.ensures.value, refl) way.know.ensures.value in
+      rw is (learning_touches b known.args.index entry found _ _ _ λ _. refl)
+  | inr way ↦ grind_qf
+]

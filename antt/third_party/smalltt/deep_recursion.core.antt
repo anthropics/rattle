@@ -1,40 +1,26 @@
+-- expect: accept
+-- nf: through
 -- Modified by Anthropic, 2026-12-13
+-- Kovács's pairTest: `dup`'s implicit at each `let` is solved to `Pair` of the previous one's,
+-- twice — a chain of solutions that doubled the term per level when inlined. Past a few levels
+-- each chained solution is admitted once as an auxiliary definition `pairTest10.@k` (see `antt
+-- report`'s "auxiliary") and named, folded, by the next and by the body
+-- (docs/elaborator/s5-metavariables.md §5.7, §5.9).
+data Unit : Type 0 where
+  tt : Unit
 
-Nat : Type 3
-Nat = (N : Type 2) → (N → N) → N → N
-add : Nat → Nat → Nat
-add = λ a b N s z. a N s (b N s z)
-mul : Nat → Nat → Nat
-mul = λ a b N s z. a N (b N s) z
-Eq {α} : (A : Type α) → A → A → Type (α + 1)
-Eq = λ A x y. (P : A → Type α) → P x → P y
-refl {α} : (A : Type α) → (x : A) → Eq {α} A x x
-refl = λ A x P px. px
-n2 : Nat
-n2 = λ N s z. s (s z)
-n5 : Nat
-n5 = λ N s z. s (s (s (s (s z))))
-n10 : Nat
-n10 = mul n2 n5
-n10b : Nat
-n10b = mul n5 n2
-n100 : Nat
-n100 = mul n10 n10
-n100b : Nat
-n100b = mul n10b n10b
-n10k : Nat
-n10k = mul n100 n100
-n10kb : Nat
-n10kb = mul n100b n100b
-n1M : Nat
-n1M = mul n10k n100
-n1Mb : Nat
-n1Mb = mul n10kb n100b
-n10M : Nat
-n10M = mul n1M n10
-n10Mb : Nat
-n10Mb = mul n1Mb n10b
-n5M : Nat
-n5M = mul n1M n5
-n10Ma : Nat
-n10Ma = add n5M n5M
+abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
+Pair A B = (P : Type ℓ) → (A → B → P) → P
+
+abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
+dup a = λ P p. p a a
+
+abbrev pairTest10 : Unit
+pairTest10 = let x0 = tt in let x1 = dup x0 in let x2 = dup x1 in let x3 = dup x2 in let x4 = dup x3 in let x5 = dup x4 in let x6 = dup x5 in let x7 = dup x6 in let x8 = dup x7 in let x9 = dup x8 in let x10 = dup x9 in x0
+
+abbrev fst {ℓ} : {A : Type ℓ} → Pair A A → A
+fst {A = A} p = p A (λ a b. a)
+
+-- a later declaration computing THROUGH the auxiliaries: ten projections back down the chain
+abbrev through : Unit
+through = let x0 = tt in let x1 = dup x0 in let x2 = dup x1 in let x3 = dup x2 in let x4 = dup x3 in let x5 = dup x4 in let x6 = dup x5 in let x7 = dup x6 in let x8 = dup x7 in let x9 = dup x8 in let x10 = dup x9 in fst (fst (fst (fst (fst (fst (fst (fst (fst (fst x10)))))))))

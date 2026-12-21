@@ -1,29 +1,18 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! The tests of an `Ordering` that allow a tie.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.operators.crate.needs {𝓁} as needs
+from std.Logic use inl, inr
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-use core::cmp::Ordering;
-
-pub fn each_case() -> bool
-    ensures { result ≡ true }
-{
-    Ordering::Less.is_le()
-        && Ordering::Equal.is_le()
-        && !Ordering::Greater.is_le()
-        && !Ordering::Less.is_ge()
-        && Ordering::Equal.is_ge()
-        && Ordering::Greater.is_ge()
-}
-
-pub fn is_at_most(a: u32, b: u32) -> bool
-    ensures { (result ≡ true) ↔ (a ≤ b) }
-{
-    a.cmp(&b).is_le()
-}
-
-pub fn is_at_least(a: u32, b: u32) -> bool
-    ensures { (result ≡ true) ↔ (b ≤ a) }
-{
-    a.cmp(&b).is_ge()
-}
+-- The caller may panic if a method of its fifth or sixth bound does.
+pub comparing-within-clamp-allowed : needs.comparing-within-clamp-allowed-goal
+comparing-within-clamp-allowed generics known = elim [
+  | inl is_greater ↦ absurd grind
+  | inr cause ↦ inr (inr (inr (inr (elim cause [
+      | inl it ↦ inl (inl (record { now = it.0 }, (record { now = it.1 }, it.2)))
+      | inr it ↦ inr (inl (inl it))
+    ]))))
+]

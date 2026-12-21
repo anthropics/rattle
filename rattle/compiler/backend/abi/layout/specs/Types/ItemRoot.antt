@@ -1,8 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.layout.specs.Types.MemoMeasured use Measured as Held0
-use Rattle.layout.types
+from Rattle.layout.specs.Internal.Places use Borrowing
 
-abbrev pub Root : Type 0
-Root = types.item-Root Held0
+abbrev pub Kept : Type 0 → Type 0
+Kept R = Borrowing R

@@ -1,47 +1,42 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s4 §4.11a K5: what `TT (node f)` computes to holds the call that a premise writes as `TF f`.
+-- s4 §4.11a K5: the premise of `c` binds a variable of the type of the goal's own, does not speak of it, and goes down.
 data N : Type 0 where
   z : N
-
-data L (A : Type 0) : Type 0 where
-
-mutual
-  data Tr : Type 0 where
-    node : Fo → Tr
-
-  data Fo : Type 0 where
-    fnil : Fo
-    fcons : Tr → Fo → Fo
 
 abbrev want : (X : Type 0) ⦃c : X⦄ → X
 want X ⦃c⦄ = c
 
-record P (A B : Type 0) : Type 0 where
-
-abbrev mutual
-  TT : Tr → Type 0
-  TT (node f) = L (TF f)
-
-  TF : Fo → Type 0
-  TF fnil = N
-  TF (fcons t f) = P (TT t) (TF f)
-
-record V (t : Tr) (A : Type 0) : Type 0 where
+record E (a : N) (X : Type 0) : Type 0 where
   v : N
 
-record W (f : Fo) (A : Type 0) : Type 0 where
+record C (a b : N) (X : Type 0) : Type 0 where
   v : N
 
-instance w0 : W fnil N
-w0 = record { v = z }
+record D (a : N) (X : Type 0) : Type 0 where
+  v : N
 
-instance wn : {f : Fo} ⦃a : W f (TF f)⦄ → V (node f) (TT (node f))
-wn = record { v = z }
+record G (a : N) (X : Type 0) : Type 0 where
+  v : N
 
-instance wc : {t : Tr} {f : Fo} ⦃a : V t (TT t)⦄ ⦃b : W f (TF f)⦄ → W (fcons t f) (TF (fcons t f))
-wc = record { v = z }
+record No : Type 0 where
+  v : N
 
-two-deep : (t : Tr) ⦃h : V t (TT t)⦄ → V (node (fcons t fnil)) (TT (node (fcons t fnil)))
-two-deep t = want _
+instance e : {a : N} {X : Type 0} ⦃p : (y : N) → C y a X⦄ → E a X
+e = record { v = z }
+
+instance c : {a b : N} {A : Type 0} ⦃p : (w : N) → D b (N → A)⦄ → C a b (N → A)
+c = record { v = z }
+
+instance d : {a : N} {X : Type 0} ⦃p : G a X⦄ → D a X
+d = record { v = z }
+
+instance g0 : {a : N} {X : Type 0} → G a X
+g0 = record { v = z }
+
+instance g : {a : N} {X : Type 0} ⦃n : No⦄ ⦃p : C a a X⦄ → G a X
+g = record { v = z }
+
+behind-two-binders : (B : Type 0) → (x : N) → E x (N → B)
+behind-two-binders B = want _

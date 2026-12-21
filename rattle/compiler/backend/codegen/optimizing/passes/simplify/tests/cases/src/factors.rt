@@ -1,112 +1,121 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A checked product of signed numbers of 32 bits is multiplied once.
+//! Loops that fork on their items, over lists whose addresses and lengths lie in memory.
 
-use crate::report;
+use crate::{report, simplified};
 use ids::{Class, Label};
-use machine::{Size, Width};
-use mid::{BinOp, Cond, Func, Inst, Operand, Reg, Term, Test};
+use machine::{Scale, Size, Width};
+use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Reg, Term, Test};
+use mid_func::build;
 use mid_func::operand::{imm, reg};
-use mid_func::{build, lanes};
 use o3_passes::Tables;
-use refusal::Outcome;
-use simplify::{Effort, simplify};
 
-fn bin(f: &mut Func, op: BinOp, s: Size, lhs: Reg, rhs: Operand) -> Reg {
-    let (dst, lhs) = (build::fresh(f, Class::Int), reg(lhs));
-    build::push(
-        f,
-        Inst::Bin {
-            op,
-            s,
-            dst,
-            lhs,
-            rhs,
-        },
-    );
+const LISTS: Reg = Reg { id: 0 };
+
+const TURNS: Reg = Reg { id: 1 };
+
+fn field(disp: i32) -> Addr {
+    let (base, index) = (Base::Reg { reg: LISTS }, Index::None);
+    Addr { base, index, disp }
+}
+
+fn item(list: Reg, nth: Reg) -> Addr {
+    let (reg, scale) = (nth, Scale::X8);
+    let (base, index) = (Base::Reg { reg: list }, Index::Scaled { reg, scale });
+    let disp = 0;
+    Addr { base, index, disp }
+}
+
+fn load(f: &mut Func, addr: Addr) -> Reg {
+    let (w, dst) = (Width::W64, build::fresh(f, Class::Int));
+    build::push(f, Inst::Load { w, dst, addr });
     dst
 }
 
-fn with_sign(f: &mut Func, src: Reg) -> Reg {
-    let (from, to, dst) = (Width::W32, Size::S64, build::fresh(f, Class::Int));
-    build::push(f, Inst::Sext { from, to, dst, src });
-    dst
+fn below(f: &mut Func, from: Label, lhs: Reg, rhs: Reg, yes: Label, no: Label) {
+    let (cond, w, lhs, rhs) = (Cond::Ult, Width::W64, reg(lhs), reg(rhs));
+    let test = Test::Int { cond, w, lhs, rhs };
+    build::end(f, from, Term::Branch { test, yes, no });
 }
 
-fn give(f: &mut Func, block: Label, value: Operand) {
-    build::start(f, block);
-    let first = f.noperands;
-    build::push_operand(f, value);
-    let values = support::run::from(first, first + 1);
-    build::end(f, block, Term::Return { values });
-}
-
-/// Returns `(first op number) * second`, or 0 if the product overflows.
-fn checked_product(f: &mut Func, op: BinOp, number: u64) {
+/// Raises the items of one list to those of another. With `checks`, it tests both lengths.
+fn raises(f: &mut Func, checks: bool) {
     build::clear(f);
-    let (first, second) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
-    build::push_result(f, first);
-    build::push_result(f, second);
-    f.params = support::run::from(0, 2);
-    let (entry, yes, no) = (build::label(f), build::label(f), build::label(f));
-    build::start(f, entry);
-    let factor = bin(f, op, Size::S32, first, imm(number));
-    let (left, right) = (with_sign(f, factor), with_sign(f, second));
-    let whole = bin(f, BinOp::Mul, Size::S64, left, reg(right));
-    let (from, low) = (Width::W32, build::fresh(f, Class::Int));
-    build::push(
-        f,
-        Inst::Zext {
-            from,
-            dst: low,
-            src: whole,
-        },
-    );
-    let kept = with_sign(f, low);
-    let test = Test::Int {
-        cond: Cond::Ne,
-        w: Width::W64,
-        lhs: reg(kept),
-        rhs: reg(whole),
-    };
-    build::end(f, entry, Term::Branch { test, yes, no });
-    give(f, yes, imm(0));
-    give(f, no, reg(low));
-}
-
-fn count(f: &Func, wanted: BinOp) -> u32 {
-    let mut found = 0;
-    for inst in &f.insts[..f.ninsts] {
-        found += matches!(*inst, Inst::Bin { op, .. } if op == wanted) as u32;
+    for _ in 0..2 {
+        let param = build::fresh(f, Class::Int);
+        build::push_result(f, param);
     }
-    found
+    f.params = support::run::from(0, 2);
+    let (entry, head, arm) = (build::label(f), build::label(f), build::label(f));
+    let (next, after, trap) = (build::label(f), build::label(f), build::label(f));
+    let (turn, mut at) = (build::fresh(f, Class::Int), build::label(f));
+
+    build::start(f, entry);
+    let (dst, src) = (turn, imm(0));
+    build::push(f, Inst::Move { dst, src });
+    build::end(f, entry, Term::Jump { to: head });
+    build::start(f, head);
+    below(f, head, turn, TURNS, at, after);
+    build::start(f, at);
+    for disp in [16, 40] {
+        if checks {
+            let (len, inside) = (load(f, field(disp)), build::label(f));
+            below(f, at, turn, len, inside, trap);
+            build::start(f, inside);
+            at = inside;
+        }
+    }
+    let (low, high) = (load(f, field(0)), load(f, field(24)));
+    let (was, src) = (load(f, item(low, turn)), load(f, item(high, turn)));
+    below(f, at, was, src, arm, next);
+    build::start(f, arm);
+    let (w, addr, src) = (Width::W64, item(low, turn), reg(src));
+    build::push(f, Inst::Store { w, addr, src });
+    build::end(f, arm, Term::Jump { to: next });
+    build::start(f, next);
+    let step = Inst::Bin {
+        op: BinOp::Add,
+        s: Size::S64,
+        dst: turn,
+        lhs: reg(turn),
+        rhs: imm(1),
+    };
+    build::push(f, step);
+    build::end(f, next, Term::Jump { to: head });
+    build::start(f, trap);
+    build::end(f, trap, Term::Stuck);
+    build::start(f, after);
+    let values = support::run::from(f.noperands, f.noperands);
+    build::end(f, after, Term::Return { values });
 }
 
-fn case(t: &mut Tables, name: &str, op: BinOp, number: u64) {
-    checked_product(t.function, op, number);
-    let effort = Effort {
-        unrolls: true,
-        vectorizes: false,
-        parts_exits: true,
-        unroll_growth: 0,
-    };
-    let outcome = simplify(
-        t.function,
-        t.middle.spare,
-        t.middle.saved,
-        t.middle.simplify,
-        t.equations,
-        effort,
-        lanes::NONE,
-    );
-    let f = &*t.function;
-    let is_once = count(f, BinOp::Mul) == 1 && count(f, BinOp::MulHighSigned) == 1;
-    let holds = matches!(outcome, Outcome::Ok) && is_once;
-    report(name, holds);
+/// Whether a block loads items and no field.
+fn loads_items_alone(f: &Func) -> bool {
+    for b in 0..f.nblocks {
+        let insts = f.blocks[b].insts;
+        let (mut items, mut fields) = (false, false);
+        for row in insts.first..insts.first + insts.len {
+            if let Inst::Load { addr, .. } = f.insts[row as usize] {
+                let is_field = matches!(addr.index, Index::None);
+                (items, fields) = (items || !is_field, fields || is_field);
+            }
+        }
+        if items && !fields {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn run(t: &mut Tables) {
-    case(t, "a factor that is not negative", BinOp::And, 0xff_ffff);
-    case(t, "a factor that is newer than the other", BinOp::Add, 1);
+    let cases = [
+        ("the fields leave a loop that forks", true),
+        ("they stay where too little would leave", false),
+    ];
+    for (name, checks) in cases {
+        raises(t.function, checks);
+        let is_done = simplified(t, true);
+        report(name, is_done && loads_items_alone(t.function) == checks);
+    }
 }

@@ -1,62 +1,53 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s5 §5.2 D4: `drop` does not read its proof, whose type has one element at most. The blank takes the argument that stands against it.
+-- docs/elaborator/s5 §5.3. The blank under `λ n` is pruned of `n`, which its type names only as it was recorded.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data ⊥ : Type 0 where
+data T : Type 0 where
+  t0 : T
 
-record El (n : ℕ) : Type 0 where
-  no : Path ℕ n zero → ⊥
+data Box (A : Type 0) : Type 0 where
+  box : A → Box A
 
-abbrev drop : (n : ℕ) → El n → ℕ
-drop n h = n
+data W (A : Type 0) : Box A → Type 0 where
+  w : (b : Box A) → W A b
 
-abbrev at_zero : ((a : ℕ) → El a → ℕ) → ((a : ℕ) → El a) → ℕ
-at_zero f h = f zero (h zero)
+abbrev un : Box T → T
+un (box a) = a
 
-lem : {n : ℕ} {h : El n} (P : ℕ → Type 0) → P (drop n h) → ℕ
-lem P p = zero
+bar : {p : Box T} → (ℕ → W T p) → Id T (un p) t0 → ℕ
+bar f e = zero
 
-mod _ (P : ℕ → Type 0) (n : ℕ) (h : El n) where
-  written : P (drop n h) → P (drop n h)
-  written p = let q : P (drop n _) = p in q
+at_any : {A : Type 0} (t : A) → W A (box t)
+at_any t = w (box t)
 
-  behind_another : P (drop n h) → P (drop n h)
-  behind_another p = let q : P (drop _ _) = p in q
+written : ℕ
+written = bar (λ n. at_any {A = T} _) refl
 
-  left_out : P (drop n h) → ℕ → ℕ
-  left_out p zero = lem P p
-  left_out p (suc m) = lem P p
+an_implicit_solved_since : ℕ
+an_implicit_solved_since = bar (λ n. at_any _) refl
 
-  in_a_signature : (p : P (drop n h)) → Path ℕ (lem P p) (lem P p) → ℕ
-  in_a_signature p e = zero
+behind_a_let : ℕ
+behind_a_let = bar (λ n. let u : _ = _ in at_any u) refl
 
-  nested : (k : El (drop n h)) → P (drop (drop n h) k) → ℕ
-  nested k p = let q : P (drop (drop n _) _) = p in zero
+abbrev Drops : ℕ → Type 0
+Drops n = T
 
-abbrev both : (n : ℕ) → El n → El n → ℕ
-both n h k = n
+at_a_call : (n : ℕ) (t : Drops n) → W T (box t)
+at_a_call n t = w (box t)
 
-two_in_one_call : (P : ℕ → Type 0) (n : ℕ) (h k : El n) → P (both n h k) → P (both n h k)
-two_in_one_call P n h k p = let q : P (both n _ _) = p in q
+a_call_that_drops_it : ℕ
+a_call_that_drops_it = bar (λ n. at_a_call n _) refl
 
-abbrev last : (T : Type 0) → T → (S : Type 0) → S → ℕ → ℕ
-last T a S s n = n
+abbrev ByCases : ℕ → ℕ → Type 0
+ByCases zero n = T
+ByCases (suc k) n = ℕ
 
--- The type of the `_` in `a` is known only once `w` has been given.
-after_another : (n : ℕ) (h k l : El n) (P : ℕ → Type 0) → ℕ
-after_another n h k l P =
-  let w : El n = _ in
-  let m : El n → Type 0 = _ in
-  let a : P (last (m w) _ (m w) k n) → P (last (El n) l ℕ (drop n w) n) = λ x. x in
-  let b : P (drop n w) → P (drop n h) = λ x. x in
-  n
+at_cases : (n : ℕ) (t : ByCases zero n) → W T (box t)
+at_cases n t = w (box t)
 
-applied : (P : ℕ → Type 0) (f : (a : ℕ) → El a → ℕ) (h : (a : ℕ) → El a) → P (at_zero f h) → P (at_zero f h)
-applied P f h p = let q : P (at_zero f _) = p in q
-
-under_a_binder : (P : (ℕ → ℕ) → Type 0) (h : (n : ℕ) → El n) → P (λ n. drop n (h n)) → P (λ n. drop n (h n))
-under_a_binder P h p = let q : P (λ n. drop n _) = p in q
+a_clause_that_drops_it : ℕ
+a_clause_that_drops_it = bar (λ n. at_cases n _) refl

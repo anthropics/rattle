@@ -1,599 +1,816 @@
--- Copyright (c) 2025 Bolton Bailey. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bolton Bailey
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Abstract Simplicial complexes
+-- # The simplicial nerve of a simplicial category
 --
--- In this file, we define abstract simplicial complexes.
--- An abstract simplicial complex is a downward-closed collection of nonempty finite sets
--- containing every singleton. These are defined first defining `PreAbstractSimplicialComplex`,
--- which does not require the presence of singletons, and then defining `AbstractSimplicialComplex`
--- as an extension.
+-- This file defines the simplicial nerve (sometimes called homotopy coherent nerve) of a simplicial
+-- category.
 --
--- This is related to the geometrical notion of simplicial complexes, which are then defined under
--- the name `Geometry.SimplicialComplex` using affine combinations in another file.
+-- We define the *simplicial thickening* of a linear order `J` as the simplicial category whose hom
+-- objects `i ⟶ j` are given by the nerve of the poset of "paths" from `i` to `j` in `J`. This is
+-- the poset of subsets of the interval [i, j] in `J`, containing the endpoints.
 --
--- ## Main declarations
+-- The simplicial nerve of a simplicial category `C` is then defined as the simplicial set whose
+-- `n`-simplices are given by the set of simplicial functors from the simplicial thickening of the
+-- linear order `Fin (n + 1)` to `C`.
 --
--- * `PreAbstractSimplicialComplex ι`: An abstract simplicial complex with vertices of type `ι`.
--- * `AbstractSimplicialComplex ι`: An abstract simplicial complex with vertices of type `ι` which
---   contains all singletons.
---
--- ## Notation
---
--- * `s ∈ K` means that `s` is a face of `K`.
--- * `K ≤ L` means that the faces of `K` are faces of `L`.
+-- ## References
+-- * [Jacob Lurie, *Higher Topos Theory*, Section 1.1.5][LurieHTT]
 
-from mathlib.Base.Solve use atoms, atomₛ, by_denial
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Order.Basic.PartialOrder
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.AlgebraicTopology.SimplicialCategory.Basic use SimplicialCategory
+from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet, SSetᶜ
+from mathlib.AlgebraicTopology.SimplicialSet.Nerve use nerve, nerve_equiv, nerve_map, nerve_map-app
+from mathlib.Base.Std.Lifts use ULift
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Enriched.Basic use
+    EnrichedCategory-comp, EnrichedCategory-id, EnrichedFunctor, EnrichedFunctor-coded, e_comp, e_id
+use mathlib.CategoryTheory.Enriched.Basic.EnrichedFunctor
+from mathlib.CategoryTheory.Enriched.Ordinary.Basic use
+    EnrichedOrdinaryCategory-hom_equiv, EnrichedOrdinaryCategory-to_enriched_category
+from mathlib.CategoryTheory.EqToHom use eq_to_hom_refl
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.InducedCategory use InducedCategory-Hom-coded
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
+use mathlib.CategoryTheory.Limits.Types.Products.Types
+from mathlib.CategoryTheory.Monoidal.Category use α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal
+from mathlib.CategoryTheory.Products.Basic use uniform_prod, ◌×ᶜ◌
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.PLift
+from mathlib.Instances.Parts.Limits use
+    basics, class_codes, complete_lattices, equivs, fins, monoidal_categories, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Le, Lt, Max, Min, ap, back, codes, dec, enc, iff_by, in_all₃, in_and, in_eq,
-    in_ex, in_left, in_refl, in_right, law, obtain, obtain₂, or_elim, out_eq, out_ex, out_iff,
-    out_or, refl, subst, sym, ↔_mp, ↔_mpr, ∃ᵖ, ∥∥₁_congr, ⊥ᵖ, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌∪◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, Fin, U, ap, back, by_fields, codes, dec_iff, enc, fun_ext, in_eq, in_refl, law, obtain,
+    or_elim, or_inl, or_inr, refl, ⇑, ⇓, ∨_congr, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧,
+    ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bot, ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice, CompleteSemilatticeInf,
-    CompleteSemilatticeSup, DecidableEq, Finset, Finset-coded, Finset-partial_order, InfSet,
-    Injective, Injectiveᵖ, IsConcreteLe, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLubᵖ, IsRelLowerSet,
-    IsRelLowerSetᵖ, PartialOrder, Set, Set-complete_atomic_boolean_algebra, Set-has_inter,
-    Set-has_le, Set-has_membership, Set-has_union, SetLike, SetLike-has_membership, SupSet, Top,
-    le_trans, lower_bounds, set_of, upper_bounds, ⊤, ⋂∈, ⋃∈, ◌''◌, ◌⊂ᵖ◌, ◌⊆ᵖ◌, ｛◌｝ᶠ
+    ConditionallyCompletePartialOrderSup-to_partial_order, LinearOrder, Opposite-coded,
+    SemilatticeInf-to_partial_order, Set, ULift-linear_order, forall_eq, le_trans,
+    or_iff_right_iff_imp, ◌''◌, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌→o◌, ◌∘◌, ｛◌｝ˢ
+from mathlib.Prelude.Category use
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct, CategoryStruct-comp,
+    CategoryStruct-id, Functor-category, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category, types, 𝟙ˡ, 𝟙ᶜ, 𝟙ₛ, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌,
+    ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶ₛ◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+from mathlib.SolverAdapter.Logic use by_tauto, prop
 use std.Logic.Iff
+use std.Logic.Or
+mod Functor where
+  pub from mathlib.CategoryTheory.ComposableArrows.Basic.Functor use map_composable_arrows-obj-obj
+  pub from mathlib.CategoryTheory.EqToHom.Functor use ext
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Products.Basic.Functor use prod'
+mod IsLimit where
+  unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
+      cone_point_unique_up_to_iso, lift_cone_morphism, unique_up_to_iso
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit use
+      assoc
 
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use coded
-  pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
-  pub from mathlib.Data.Finset.Image.Finset use image, image-Nonempty, subset-image_iff
-  pub from mathlib.Data.Finset.Insert.Finset use singleton-Nonempty, subset-singleton_iff
+mod Monoidal where
+  pub mod FunctorCategory where
+    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+        tensor_hom, whisker_left, whisker_right
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use ne-empty
-
-mod IsLub where
-  pub from mathlib.Order.Bounds.Image.IsLub use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsLub use bi_sup
-
-mod IsRelLowerSet where
-  pub from mathlib.Order.Defs.Unbundled.IsRelLowerSet use fold, «unfold»
-  pub from mathlib.Order.UpperLower.Relative.IsRelLowerSet use
-      empty, i_union₂, inter, mem_of_le, union
+mod SSet where
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet use hom_ext
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.Monoidal.SSet use unit_hom_equiv
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, inter-subset_left, inter-subset_right, mem-inter_iff, subset-inter,
-      subset-union_left, subset-union_right, union-subset
+      MemUnion-elim, mem-union, mem-union_left, mem-union_right, union-subset-union, union_assoc
   pub from mathlib.Data.Set.Defs.Set use coded, ext
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_inter-subset_of_mem, mem-bi_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred, mem-of_pred-eq
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter, union
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-id', image-singleton, image_congr, image_mono
+  pub from mathlib.Data.Set.Insert.Set use
+      eq_of_mem-singleton, mem-insert_iff, mem-singleton, mem-singleton_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use insert, singleton, union
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod SimplexCategory where
+  pub mod Hom where
+    unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
+        comp, id, mk, to_order_hom
 
--- An abstract simplicial complex is a collection of nonempty finite sets of points ("faces")
--- which is downward closed, i.e., any nonempty subset of a face is also a face.
-pub record PreAbstractSimplicialComplex {ℓ} (ι : Type ℓ) : Type ℓ where
-  -- the faces of this simplicial complex, given by their spanning vertices
-  pub faces : Set (Finset ι)
-  -- Faces are nonempty and downward closed: a non-empty subset of its spanning vertices spans
-  -- another face.
-  pub is_rel_lower_set_faces' : IsRelLowerSet faces Finset.Nonemptyᵖ
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
 
-pub mod PreAbstractSimplicialComplex where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    instance pub coded : Coded (PreAbstractSimplicialComplex ι)
-    coded = hlevel (codes, Finset.coded, Set.coded)
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use ext
 
-    pub ext : {x y : PreAbstractSimplicialComplex ι} (faces : x.faces ≡ y.faces) → x ≡ y
-    ext {x} faces i = record {
-      faces = faces i;
-      is_rel_lower_set_faces' = rw (back faces i) x.is_rel_lower_set_faces';
-    }
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use up
+  pub from mathlib.Order.Lattice.ULift use linear_order
 
-    pub ext_iff : {x y : PreAbstractSimplicialComplex ι} → x ≡ y ↔ x.faces ≡ y.faces
-    ext_iff = (ap λ s. s.faces, ext)
+-- A type synonym for a linear order `J`, will be equipped with a simplicial category structure.
+pub record SimplicialThickening {ℓ} (J : Type ℓ) ⦃oJ : LinearOrder J⦄ : Type ℓ where
+  -- The underlying object of the linear order.
+  pub as' : J
 
-    pub IsRelLowerSet-faces :
-        (s : PreAbstractSimplicialComplex ι) → IsRelLowerSet s.faces Finset.Nonemptyᵖ
-    IsRelLowerSet-faces s = dec s.is_rel_lower_set_faces'
+pub mod SimplicialThickening where
+  instance abbrev pub coded {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ → Coded (SimplicialThickening J)
+  coded = by_fields _ (λ s. s.as') (λ t. record { as' = t }) λ _. Id.refl
 
-  pub set_like-coe-Injective {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → Injective λ (K : PreAbstractSimplicialComplex ι). K.faces
-  set_like-coe-Injective ι = Injective.fold λ K _ x i. record {
-    faces = x i;
-    is_rel_lower_set_faces' = rw (back x i) K.is_rel_lower_set_faces';
-  }
+  abbrev pub mk {ℓ} : {J : Type ℓ} ⦃oJ : LinearOrder J⦄ (as' : J) → SimplicialThickening J
+  mk as' = record { as' = as' }
 
-  instance abbrev pub set_like {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → SetLike (PreAbstractSimplicialComplex ι) (Finset ι)
-  set_like ι = record { coe' = λ K. K.faces; coe_injective' = set_like-coe-Injective ι }
+pub from SimplicialThickening use coded as SimplicialThickening-coded
 
-  -- The complex consisting of only the faces present in both of its arguments.
-  instance abbrev pub has_min {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → Min (PreAbstractSimplicialComplex ι)
-  has_min ι = record {
-    min = λ K L. record {
-      faces = K.faces ∩ L.faces;
-      is_rel_lower_set_faces' =
-          IsRelLowerSet.inter K.is_rel_lower_set_faces' L.is_rel_lower_set_faces';
-    };
-  }
+pub mod SimplicialThickening where
+  -- A path from `i` to `j` in a linear order `J` is a subset of the interval [i, j] in `J`
+  -- containing the endpoints.
+  pub record Path {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (i j : J) : Type ℓ where
+    -- The underlying subset
+    pub I : Set J
+    pub left' : i ∈ I
+    pub right' : j ∈ I
+    pub left_le' : (k : J) → k ∈ I → i ≤ k
+    pub le_right' : (k : J) → k ∈ I → k ≤ j
 
-  -- The complex consisting of all faces present in either of its arguments.
-  instance abbrev pub has_max {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → Max (PreAbstractSimplicialComplex ι)
-  has_max ι = record {
-    max = λ K L. record {
-      faces = K.faces ∪ L.faces;
-      is_rel_lower_set_faces' =
-          IsRelLowerSet.union K.is_rel_lower_set_faces' L.is_rel_lower_set_faces';
-    };
-  }
+  pub mod Path where
+    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {i j : J} (s : Path i j) where
+      pub left : i ∈ s.I
+      left = s.left'
 
-  instance abbrev pub has_le {ℓ} : (ι : Type ℓ) → Le (PreAbstractSimplicialComplex ι)
-  has_le ι = record { le = λ K L. K.faces ⊆ᵖ L.faces }
+      pub right : j ∈ s.I
+      right = s.right'
 
-  instance abbrev pub has_lt {ℓ} : (ι : Type ℓ) ⦃cι : Coded ι⦄ → Lt (PreAbstractSimplicialComplex ι)
-  has_lt ι = record { lt = λ K L. K.faces ⊂ᵖ L.faces }
+      pub left_le : (k : J) → k ∈ s.I → i ≤ k
+      left_le = s.left_le'
 
-  instance pub is_concrete_le {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → IsConcreteLe (PreAbstractSimplicialComplex ι) (Finset ι)
-  unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  is_concrete_le ι = IsConcreteLe.mk λ _ _. iff_by refl
+      pub le_right : (k : J) → k ∈ s.I → k ≤ j
+      le_right = s.le_right'
 
-  instance abbrev pub partial_order {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → PartialOrder (PreAbstractSimplicialComplex ι)
-  partial_order ι = PartialOrder.lift (λ K. K.faces) (Injective.fold λ _ _. ext)
+    instance pub coded {ℓ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {i j : J} → Coded (Path i j)
+    coded = hlevel (codes, Set.coded)
 
-  instance abbrev pub sup_set {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → SupSet (PreAbstractSimplicialComplex ι)
-  sup_set ι = record {
-    s_sup = λ s. record {
-      faces = ⋃∈ s λ (K : PreAbstractSimplicialComplex ι). K.faces;
-      is_rel_lower_set_faces' = IsRelLowerSet.i_union₂ λ K _. K.is_rel_lower_set_faces';
-    };
-  }
-
-  instance abbrev pub inf_set {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → InfSet (PreAbstractSimplicialComplex ι)
-  inf_set ι = record {
-    s_inf = λ s. record {
-      faces =
-          ⋂∈ s (λ (K : PreAbstractSimplicialComplex ι). K.faces) ∩ set_of λ t. Finset.Nonemptyᵖ t;
-      is_rel_lower_set_faces' =
-          unfold law in
-          IsRelLowerSet.fold λ x h.
-            let (hx, hn) = (Set.mem-inter_iff x _ _).0 h in
-            (Set.mem-of_pred.0 hn,
-              λ b hb hbn.
-                (Set.mem-inter_iff b _ _).1
-                  (Set.mem-i_inter₂.1 λ K hK.
-                      IsRelLowerSet.mem_of_le K.is_rel_lower_set_faces' (Set.mem-i_inter₂.0 hx K hK)
-                        hb hbn,
-                    Set.mem-of_pred.1 hbn));
-    };
-  }
-
-  instance abbrev pub has_top {ℓ} : (ι : Type ℓ) → Top (PreAbstractSimplicialComplex ι)
-  has_top ι = record {
-    top = record {
-      faces = set_of λ s. Finset.Nonemptyᵖ s;
-      is_rel_lower_set_faces' =
-          unfold IsRelLowerSetᵖ Set ◌∈ᵖ◌ in in_all₂ λ _ hs. in_and hs (in_all₃ λ _ _ ht. ht);
-    };
-  }
-
-  instance abbrev pub has_bot {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → Bot (PreAbstractSimplicialComplex ι)
-  has_bot ι = record {
-    bot = record { faces = set_of λ _. ⊥ᵖ; is_rel_lower_set_faces' = IsRelLowerSet.empty };
-  }
-
-  instance abbrev pub set_like-coe {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ → CoeFun (PreAbstractSimplicialComplex ι)
-  set_like-coe {ι} = record { Arrow = Set (Finset ι); fn = SetLike.coe }
-
-  instance abbrev pub complete_semilattice_sup {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → CompleteSemilatticeSup (PreAbstractSimplicialComplex ι)
-  complete_semilattice_sup ι = record {
-    to_partial_order = partial_order ι;
-    to_sup_set = sup_set ι;
-    is_lub_s_sup' =
-        unfold Set.i_union SetLike.coe in
-        λ _. IsLub.of_image {f = λ y. ⟦ y ⟧} (λ _ _. SetLike.coe-subset-coe) IsLub.bi_sup;
-  }
-
-  instance abbrev pub complete_semilattice_inf {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → CompleteSemilatticeInf (PreAbstractSimplicialComplex ι)
-  complete_semilattice_inf ι = record {
-    to_partial_order = partial_order ι;
-    to_inf_set = inf_set ι;
-    is_glb_s_inf' =
-        unfold IsGlbᵖ IsGreatestᵖ Set Set.inter lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌ in
-        λ x.
-          in_and
-            (in_all₂ λ x' hK.
-              le_trans {c = x'.faces} Set.inter-subset_left (Set.bi_inter-subset_of_mem hK))
-            (in_all₂ λ K hK. Set.Subset.fold λ x ht.
-              in_and (Set.mem-i_inter₂.1 λ x'' hL. Set.Subset.unfold (hK ⬝ x'' ⬝ hL) x ht)
-                (IsRelLowerSet.unfold K.is_rel_lower_set_faces' x ht).0);
-  }
-
-  instance abbrev pub complete_lattice {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → CompleteLattice (PreAbstractSimplicialComplex ι)
-  complete_lattice ι =
-      let a = complete_semilattice_sup ι in
-      let b = complete_semilattice_inf ι in
-      record {
-        to_lattice = record {
-          to_semilattice_sup = record {
-            to_partial_order = a.to_partial_order;
-            sup = ◌⊔◌;
-            le_sup_left' = unfold ◌≤ᵖ◌ in λ _ _. Set.subset-union_left;
-            le_sup_right' = unfold ◌≤ᵖ◌ in λ _ _. Set.subset-union_right;
-            sup_le' = unfold ◌≤ᵖ◌ in λ _ _ _. Set.union-subset;
-          };
-          inf = ◌⊓◌;
-          inf_le_left' = unfold ◌≤ᵖ◌ in λ _ _. Set.inter-subset_left;
-          inf_le_right' = unfold ◌≤ᵖ◌ in λ _ _. Set.inter-subset_right;
-          le_inf' = unfold ◌≤ᵖ◌ in λ _ _ _. Set.subset-inter;
-        };
-        to_sup_set = a.to_sup_set;
-        is_lub_s_sup' = a.is_lub_s_sup';
-        to_inf_set = b.to_inf_set;
-        is_glb_s_inf' = b.is_glb_s_inf';
-        to_bounded_order = record {
-          to_order_top = record {
-            to_top = has_top ι;
-            le_top' =
-                unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                λ K. Set.Subset.fold λ x h. (IsRelLowerSet.unfold K.is_rel_lower_set_faces' x h).0;
-          };
-          to_order_bot = record {
-            to_bot = has_bot ι;
-            bot_le' = unfold ◌≤ᵖ◌ in λ _. Set.empty-subset _;
-          };
-        };
+    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
+      pub ext : {i j : J} {x y : Path i j} (I : x.I ≡ y.I) → x ≡ y
+      ext {x} I k = record {
+        I = I k;
+        left' = rw (back I k) x.left';
+        right' = rw (back I k) x.right';
+        left_le' = rw (back I k) x.left_le';
+        le_right' = rw (back I k) x.le_right';
       }
 
-  -- Map each vertex in each face of a PreAbstractSimplicialComplex through a function,
-  -- producing a new PreAbstractSimplicialComplex.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      (K : PreAbstractSimplicialComplex α) (f : α → β)
-      → PreAbstractSimplicialComplex β
-  map K f = record {
-    faces = (λ s. Finset.image f s) '' K.faces;
-    is_rel_lower_set_faces' = IsRelLowerSet.fold λ _ h. simp Set.mem-image (
-        obtain (simp Set.mem-image at h) λ s' (hs', right).
-          rw (← right)
-            (↔_mpr Finset.image-Nonempty (IsRelLowerSet.unfold K.is_rel_lower_set_faces' s' hs').0,
-              λ _ hts ht. obtain (↔_mp Finset.subset-image_iff hts) λ t' (ht', right').
-                rw (← right')
-                  let ht'' = rw (← right') at ht in
-                    ∣ (t',
-                      ((IsRelLowerSet.unfold K.is_rel_lower_set_faces' s' hs').1 t' ht'
-                        (↔_mp Finset.image-Nonempty ht''),
-                      refl)) ∣₁));
+      pub ext_iff : {i j : J} {x y : Path i j} → x ≡ y ↔ x.I ≡ y.I
+      ext_iff = (ap λ s. s.I, ext)
+
+      pub le : {i j : J} (f : Path i j) → i ≤ j
+      le {j} f = f.left_le' j f.right'
+
+      instance abbrev pub category : (i j : J) → Category {ℓ, ℓ} (Path i j)
+      category i j = record {
+        to_category_struct = record {
+          to_quiver = record {
+            Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ Set J ⌝ₛ {F = λ f. f.I} a a' ⟩;
+          };
+          id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ₛ X.I));
+          comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk (
+                ◌≫◌ ⦃catC = (Preorder.small_category (Set J)).to_category_struct⦄ (⇓ f).hom
+                  (⇓ g).hom));
+        };
+        id_comp' = unfold CategoryStruct-comp in λ _ _ _. in_refl;
+        comp_id' = unfold CategoryStruct-comp in λ _ _ _. in_refl;
+        assoc' = unfold CategoryStruct-comp in λ _ _ _ _ _ _ _. in_refl;
+      }
+
+  from Path use coded as Path-coded, category as Path-category
+
+  instance abbrev pub category_struct {ℓ} : (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
+      → CategoryStruct {ℓ, ℓ} (SimplicialThickening J)
+  category_struct J = record {
+    to_quiver = record { Hom = λ i j. ⟨ Path i.as' j.as' ⟩ };
+    id = λ i. record {
+      out = record {
+        I = ｛ i.as' ｝ˢ;
+        left' = Set.mem-singleton i.as';
+        right' = Set.mem-singleton i.as';
+        left_le' = unfold law in simp (Set.mem-singleton_iff, forall_eq) (Std.le_refl i.as');
+        le_right' = unfold law in simp (Set.mem-singleton_iff, forall_eq) (Std.le_refl i.as');
+      };
+    };
+    comp = λ i j k f g. record {
+      out = record {
+        I = (⇓ f).I ∪ (⇓ g).I;
+        left' = Set.mem-union_left _ (⇓ f).left';
+        right' = Set.mem-union_right _ (⇓ g).right';
+        left_le' =
+            unfold law in
+            λ l x.
+              or_elim ((Set.mem-union _ _ _).0 x) ((⇓ f).left_le' l)
+                λ h. le_trans (Path.le (⇓ f)) ((⇓ g).left_le' l h);
+        le_right' =
+            unfold law in
+            λ l x.
+              or_elim ((Set.mem-union _ _ _).0 x)
+                (λ h. le_trans ((⇓ f).le_right' l h) (Path.le (⇓ g))) ((⇓ g).le_right' l);
+      };
+    };
   }
 
-pub from PreAbstractSimplicialComplex use
-    coded as PreAbstractSimplicialComplex-coded, set_like as PreAbstractSimplicialComplex-set_like,
-    has_min as PreAbstractSimplicialComplex-has_min,
-    has_max as PreAbstractSimplicialComplex-has_max, has_le as PreAbstractSimplicialComplex-has_le,
-    has_lt as PreAbstractSimplicialComplex-has_lt,
-    is_concrete_le as PreAbstractSimplicialComplex-is_concrete_le,
-    partial_order as PreAbstractSimplicialComplex-partial_order,
-    sup_set as PreAbstractSimplicialComplex-sup_set,
-    inf_set as PreAbstractSimplicialComplex-inf_set,
-    has_top as PreAbstractSimplicialComplex-has_top,
-    has_bot as PreAbstractSimplicialComplex-has_bot,
-    set_like-coe as PreAbstractSimplicialComplex-set_like-coe,
-    complete_semilattice_sup as PreAbstractSimplicialComplex-complete_semilattice_sup,
-    complete_semilattice_inf as PreAbstractSimplicialComplex-complete_semilattice_inf,
-    complete_lattice as PreAbstractSimplicialComplex-complete_lattice
+  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
+    pub id-I : (i : SimplicialThickening J) → (⇓ (𝟙ᶜ {ℓ, ℓ} i)).I ≡ ｛ i.as' ｝ˢ
+    unfolding CategoryStruct-id
+    id-I i = refl
 
--- An `AbstractSimplicialComplex` is a `PreAbstractSimplicialComplex` which contains all singletons.
-pub record AbstractSimplicialComplex {ℓ} (ι : Type ℓ) ⦃cι : Coded ι⦄ : Type ℓ where
-  pub to_pre_abstract_simplicial_complex : PreAbstractSimplicialComplex ι
-  pub open to_pre_abstract_simplicial_complex use *
-  -- every singleton is a face
-  pub singleton_mem' : (v : ι) → ｛ v ｝ᶠ ∈ to_pre_abstract_simplicial_complex.faces
+    pub comp-I : {i j k : SimplicialThickening J} (f : Path i.as' j.as') (g : Path j.as' k.as')
+        → (⇓ (⇑ {F = i ⟶ˢ⟨ category_struct J ⟩ j} f ≫ ⇑ {F = j ⟶ˢ⟨ category_struct J ⟩ k} g)).I
+          ≡ f.I ∪ g.I
+    unfolding CategoryStruct-comp
+    comp-I f g = refl
 
-pub mod AbstractSimplicialComplex where
-  instance pub coded {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ → Coded (AbstractSimplicialComplex ι)
-  coded = hlevel (codes, PreAbstractSimplicialComplex.coded)
-
-  pub singleton-mem {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : AbstractSimplicialComplex ι) (v : ι)
-      → ｛ v ｝ᶠ ∈ s.to_pre_abstract_simplicial_complex.faces
-  singleton-mem s = s.singleton_mem'
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {x y : AbstractSimplicialComplex ι} where
-    pub ext : (faces : x.faces ≡ y.faces) → x ≡ y
-    ext faces =
-        let p = PreAbstractSimplicialComplex.ext faces in
-        λ i. record x {
-          to_pre_abstract_simplicial_complex = p i;
-          singleton_mem' = rw (back p i) x.singleton_mem';
-        }
-
-    pub ext_iff : x ≡ y ↔ x.faces ≡ y.faces
-    ext_iff = (λ h. rw h, ext)
-
-pub from AbstractSimplicialComplex use coded as AbstractSimplicialComplex-coded
-
-pub mod PreAbstractSimplicialComplex where
-  mod _ {ℓ} (ι : Type ℓ) ⦃cι : Coded ι⦄ (K : PreAbstractSimplicialComplex ι) where
-    -- Convert a `PreAbstractSimplicialComplex` in which every singleton is a face to an
-    -- `AbstractSimplicialComplex`.
-    unfoldable pub to_abstract_simplicial_complex :
-        (h : (v : ι) → ｛ v ｝ᶠ ∈ K.faces) → AbstractSimplicialComplex ι
-    to_abstract_simplicial_complex h = record {
-      to_pre_abstract_simplicial_complex = K;
-      singleton_mem' = h;
-    }
-
-    -- The closure of a `PreAbstractSimplicialComplex` to an `AbstractSimplicialComplex` by adding
-    -- all singletons.
-    unfoldable pub add_singletons : AbstractSimplicialComplex ι
-    unfolding Set Set.union ◌∈ᵖ◌
-    add_singletons = record {
-      to_pre_abstract_simplicial_complex = record {
-        faces = K.faces ∪ set_of λ s. ∃ᵖ λ (v : ι). s ≡ᵖ ｛ v ｝ᶠ;
-        is_rel_lower_set_faces' =
-            IsRelLowerSet.union {t = set_of λ s. ∃ᵖ λ (v : ι). s ≡ᵖ ｛ v ｝ᶠ}
-              K.is_rel_lower_set_faces'
-              (IsRelLowerSet.fold λ _ x. obtain (out_ex x) λ v hv.
-                (rw (out_eq hv) (Finset.singleton-Nonempty v),
-                  λ t hts ht.
-                    or_elim ((Finset.subset-singleton_iff {s = t} {a = v}).0 (rw (← out_eq hv) hts))
-                      (λ h. absurd (Finset.Nonempty.ne-empty ht h)) λ h. in_ex v (in_eq h)));
+  instance abbrev pub category_hom {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (i j : SimplicialThickening J)
+      → Category {ℓ, ℓ} (i ⟶ˢ⟨ category_struct J ⟩ j)
+  category_hom {J} i j = record {
+    to_category_struct = record {
+      to_quiver = record {
+        Hom = λ a x. ⟨ InducedCategory.Hom' ⌜ Set J ⌝ₛ {F = λ f. f.I} (⇓ a) (⇓ x) ⟩;
       };
-      singleton_mem' = λ v. in_right (in_ex v in_refl);
-    }
+      id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ₛ (⇓ X).I));
+      comp = λ _ _ _ a a'. ⇑ (InducedCategory.Hom.mk (
+            ◌≫◌ ⦃catC = (Preorder.small_category (Set J)).to_category_struct⦄ (⇓ a).hom
+              (⇓ a').hom));
+    };
+    id_comp' = λ _ _ f. in_eq refl;
+    comp_id' = λ _ _ f. in_eq refl;
+    assoc' = λ _ _ _ _ f g h. in_eq refl;
+  }
 
-pub mod AbstractSimplicialComplex where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    instance abbrev pub set_like : SetLike (AbstractSimplicialComplex ι) (Finset ι)
-    set_like = record {
-      coe' = λ K. K.faces;
-      coe_injective' =
-          unfold Injectiveᵖ in
-          enc {P = (x x' : AbstractSimplicialComplex ι) → x.faces ≡ x'.faces → x ≐ x'} λ _ _ x.
-            in_eq (ext (Set.ext λ _. out_iff (by_denial (reify atomₛ) (grind only (atoms, x)))));
-    }
+  pub hom_ext {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (i j : SimplicialThickening J)
+      (x y : i ⟶ˢ⟨ category_struct J ⟩ j) (h : (t : J) → t ∈ (⇓ x).I ↔ t ∈ (⇓ y).I)
+      → x ≡ y
+  hom_ext i j x y h = rw (Path.ext {y = ⇓ y} (Set.ext h))
 
-    -- The complex consisting of only the faces present in both of its arguments.
-    instance abbrev pub has_min : Min (AbstractSimplicialComplex ι)
-    has_min = record {
-      min = λ K L. record {
-        to_pre_abstract_simplicial_complex =
-            K.to_pre_abstract_simplicial_complex ⊓ L.to_pre_abstract_simplicial_complex;
-        singleton_mem' =
-            unfold Set Set.inter ◌∈ᵖ◌ in λ v. in_and (K.singleton_mem' v) (L.singleton_mem' v);
-      };
-    }
+  pub hom_ext_iff {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {i j : SimplicialThickening J}
+      {x y : i ⟶ˢ⟨ category_struct J ⟩ j}
+      → x ≡ y ↔ ((t : J) → t ∈ (⇓ x).I ↔ t ∈ (⇓ y).I)
+  hom_ext_iff {i} {j} {x} {y} = (λ h t. rw h Iff.rfl, hom_ext i j x y)
 
-    -- The complex consisting of all faces present in either of its arguments.
-    instance abbrev pub has_max : Max (AbstractSimplicialComplex ι)
-    has_max = record {
-      max = λ K L. record {
-        to_pre_abstract_simplicial_complex =
-            K.to_pre_abstract_simplicial_complex ⊔ L.to_pre_abstract_simplicial_complex;
-        singleton_mem' = unfold Set Set.union ◌∈ᵖ◌ in λ v. in_left (K.singleton_mem' v);
-      };
-    }
+  instance abbrev pub category {ℓ} :
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ → Category {ℓ, ℓ} (SimplicialThickening J)
+  category J = record {
+    to_category_struct = category_struct J;
+    id_comp' =
+        unfold CategoryStruct-comp CategoryStruct-id Set Set.insert Set.singleton Set.union ◌∈ᵖ◌ in
+        λ X Y f. in_eq (
+          hom_ext X Y _ f λ _.
+            simp (Set.mem-insert_iff, or_iff_right_iff_imp)
+              λ h. let h' : X.as' ∈ (⇓ f).I = (⇓ f).left' in rw h h');
+    comp_id' =
+        unfold CategoryStruct-comp CategoryStruct-id in
+        λ X Y f. in_eq (
+          hom_ext X Y _ f λ _.
+            simp (Set.union-singleton, Set.mem-insert_iff, or_iff_right_iff_imp)
+              λ h. let h' : Y.as' ∈ (⇓ f).I = (⇓ f).right' in rw h h');
+    assoc' =
+        unfold CategoryStruct-comp in
+        λ W _ _ Z _ _ _.
+          in_eq (
+            hom_ext W Z _ _
+              λ _. simp (Set.mem-union, ∨_congr) (dec_iff (by_tauto (reify prop) tt)));
+  }
 
-    instance abbrev pub has_le : Le (AbstractSimplicialComplex ι)
-    has_le = record { le = λ K L. K.faces ⊆ᵖ L.faces }
+  -- Composition of morphisms in `SimplicialThickening J`, as a functor
+  -- `(i ⟶ j) × (j ⟶ k) ⥤ (i ⟶ k)`
+  unfoldable pub comp_functor {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (i j k : SimplicialThickening J)
+      → ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ ×ᶜ ⌜ j ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ
+        ⥤ ⌜ i ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ
+  unfolding CategoryStruct-comp
+  comp_functor i j k = record {
+    obj = λ x. x.0 ≫ x.1;
+    map = λ _ _ f. ⇑ (InducedCategory.Hom.mk (⇑ (ULift.up (PLift.up⁰ (
+          Set.union-subset-union (⇓ (⇓ (⇓ f).0).hom).lower.down (⇓ (⇓ (⇓ f).1).hom).lower.down)))));
+    map_id' = λ _. in_refl;
+    map_comp' = λ _ _ _ _ _. in_refl;
+  }
 
-    instance abbrev pub has_lt : Lt (AbstractSimplicialComplex ι)
-    has_lt = record { lt = λ K L. K.faces ⊂ᵖ L.faces }
+  pub comp_functor-obj {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (i j k : SimplicialThickening J)
+      (x : (i ⟶ˢ⟨ category_struct J ⟩ j) × (j ⟶ˢ⟨ category_struct J ⟩ k))
+      → (comp_functor i j k).obj x ≡ x.0 ≫ x.1
+  unfolding comp_functor
+  comp_functor-obj i j k x = refl
 
-    instance pub is_concrete_le : IsConcreteLe (AbstractSimplicialComplex ι) (Finset ι)
-    unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    is_concrete_le = IsConcreteLe.mk λ _ _. iff_by refl
+  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
+    pub simplicial_category-naturality :
+        (x : SimplicialThickening J) (x' x'' : SimplexCategory ᵒᵖ) (x₃ : x' ⟶ₛ x'')
+        → 𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ $₁ x₃
+            ≫ ↾◌ ⦃cX = _⦄ ⦃cY = ((nerve ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj x'').coded⦄ (λ _.
+              (Functor.const ⌜ Fin (x''.unop.len + 1) ⌝ₛ ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj
+                (𝟙ᶜ x))
+          ≐ ↾◌ ⦃cX = ((𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ).obj x').coded⦄
+              ⦃cY = ((nerve ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj x').coded⦄
+              (λ _.
+                (Functor.const ⌜ Fin (x'.unop.len + 1) ⌝ₛ ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj
+                  (𝟙ᶜ x))
+            ≫ nerve ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ $₁ x₃
+    unfolding CategoryStruct-comp
+    simplicial_category-naturality x _ _ _ = in_refl
 
-    instance abbrev pub partial_order : PartialOrder (AbstractSimplicialComplex ι)
-    partial_order = PartialOrder.lift (λ K. K.faces) (Injective.fold λ _ _. ext)
+    pub simplicial_category-comp_naturality :
+        (i j k : SimplicialThickening J) (x x' : SimplexCategory ᵒᵖ) (x'' : x ⟶ₛ x')
+        → (nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ
+                ⊗ᶜ⟨ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩
+                  nerve ⌜ j ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ)
+              $₁ x''
+            ≫ ↾◌ ⦃cX = _⦄ ⦃cY = ((nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ).obj x').coded⦄
+                (λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k)
+          ≐ ↾◌
+              ⦃cX = ((nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ
+                  ⊗ᶜ⟨ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩
+                    nerve ⌜ j ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ).obj
+                x).coded⦄
+              ⦃cY = ((nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ).obj x).coded⦄
+              (λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k)
+            ≫ nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ $₁ x''
+    unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe Types.binary_product_limit
+    simplicial_category-comp_naturality i j k _ _ _ = in_refl
 
-    pub to_pre_abstract_simplicial_complex-Injective :
-        Injective λ (a : AbstractSimplicialComplex ι). a.to_pre_abstract_simplicial_complex
-    to_pre_abstract_simplicial_complex-Injective = Injective.fold λ _ _ h. ext (ap (λ a. a.faces) h)
+    pub simplicial_category-id-comp : (X Y : SimplicialThickening J)
+        → (λ_
+              ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ
+              (nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ)).inv
+            ≫ ⇑
+                {F = 𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ
+                  ⟹ nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ X ⌝ₛ}
+                (record {
+                  app = λ x. ↾◌ λ _.
+                      (Functor.const ⌜ Fin (x.unop.len + 1) ⌝ₛ ⌜ X ⟶ˢ⟨ category_struct J ⟩ X ⌝ₛ).obj
+                        (𝟙ᶜ X);
+                  naturality' = enc (simplicial_category-naturality X);
+                })
+              ▷ nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ
+            ≫ ⇑ (record {
+              app = λ x. ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor X X Y;
+              naturality' = enc (simplicial_category-comp_naturality X X Y);
+            })
+          ≐ 𝟙ˡ (nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ)
+    unfolding BinaryFan.IsLimit.lift' BinaryFan.left_unitor CategoryStruct-comp CategoryStruct-id
+        DFunLike.coe Monoidal.FunctorCategory.whisker_right comp_functor Types.binary_product_limit
+    simplicial_category-id-comp X Y = in_eq (
+        SSet.hom_ext λ n.
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext (
+              fun_ext λ x.
+                Functor.ext
+                  (λ k. hom_ext _ _ _ _ λ t.
+                    (λ h.
+                        Set.MemUnion-elim h
+                          (λ e. rw (Set.eq_of_mem-singleton e) (Quiver.Hom-unwrap (x.obj k)).left')
+                          λ e. e,
+                      Set.mem-union_right _))
+                  λ _ _ _. refl)))
 
-    pub to_pre_abstract_simplicial_complex-le_iff : {K L : AbstractSimplicialComplex ι}
-        → K.to_pre_abstract_simplicial_complex ≤ L.to_pre_abstract_simplicial_complex ↔ K ≤ L
-    unfolding ◌≤ᵖ◌
-    to_pre_abstract_simplicial_complex-le_iff = Iff.rfl
+    pub simplicial_category-comp-id : (X Y : SimplicialThickening J)
+        → (ρ_
+              ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ
+              (nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ)).inv
+            ≫ nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ
+              ◁ ⇑
+                  {F = 𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ
+                    ⟹ nerve ⌜ Y ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ}
+                  (record {
+                    app = λ x. ↾◌ λ _.
+                        (Functor.const
+                            ⌜ Fin (x.unop.len + 1) ⌝ₛ
+                            ⌜ Y ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ).obj
+                          (𝟙ᶜ Y);
+                    naturality' = enc (simplicial_category-naturality Y);
+                  })
+            ≫ ⇑ (record {
+              app = λ x. ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor X Y Y;
+              naturality' = enc (simplicial_category-comp_naturality X Y Y);
+            })
+          ≐ 𝟙ˡ (nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ Y ⌝ₛ)
+    unfolding BinaryFan.IsLimit.lift' BinaryFan.right_unitor CategoryStruct-comp CategoryStruct-id
+        DFunLike.coe Monoidal.FunctorCategory.whisker_left comp_functor Types.binary_product_limit
+    simplicial_category-comp-id X Y = in_eq (
+        SSet.hom_ext λ n.
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext (
+              fun_ext λ x.
+                Functor.ext
+                  (λ k. hom_ext _ _ _ _ λ t.
+                    (λ h.
+                        Set.MemUnion-elim h (λ e. e)
+                          λ e. rw (Set.eq_of_mem-singleton e) (Quiver.Hom-unwrap (x.obj k)).right',
+                      Set.mem-union_left _))
+                  λ _ _ _. refl)))
 
-    pub to_pre_abstract_simplicial_complex-lt_iff : {K L : AbstractSimplicialComplex ι}
-        → K.to_pre_abstract_simplicial_complex < L.to_pre_abstract_simplicial_complex ↔ K < L
-    unfolding ◌<ᵖ◌
-    to_pre_abstract_simplicial_complex-lt_iff = Iff.rfl
+    pub simplicial_category-assoc : (W X Y Z : SimplicialThickening J)
+        → let SSetCat = ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ in
+          let cat_struct = category_struct J in
+          let nerve₁ = nerve ⌜ W ⟶ˢ⟨ cat_struct ⟩ X ⌝ₛ in
+          let nerve₂ = nerve ⌜ X ⟶ˢ⟨ cat_struct ⟩ Y ⌝ₛ in
+          let nerve₃ = nerve ⌜ Y ⟶ˢ⟨ cat_struct ⟩ Z ⌝ₛ in
+          let nerve₄ = nerve ⌜ W ⟶ˢ⟨ cat_struct ⟩ Z ⌝ₛ in
+          let obj₁ = nerve₄.obj in
+          (α_ SSetCat nerve₁ nerve₂ nerve₃).inv
+            ≫ (let nerve₅ = nerve ⌜ W ⟶ˢ⟨ cat_struct ⟩ Y ⌝ₛ in
+                (let s₃ = nerve₁ ⊗ᶜ⟨ SSetCat ⟩ nerve₂ in
+                    ⇑ {F = s₃ ⟹ nerve₅} (record {
+                      app = λ x. ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor W X Y;
+                      naturality' = enc (simplicial_category-comp_naturality W X Y);
+                    }))
+                  ▷ nerve₃
+                ≫ ⇑ {F = nerve₅ ⊗ᶜ⟨ SSetCat ⟩ nerve₃ ⟹ nerve₄} (record {
+                  app = λ x.
+                      let instance cx = (obj₁ x).coded in
+                      ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor W Y Z;
+                  naturality' = enc (simplicial_category-comp_naturality W Y Z);
+                }))
+          ≐ nerve₁
+              ◁ ⇑ {F = nerve₂ ⊗ᶜ⟨ SSetCat ⟩ nerve₃ ⟹ nerve ⌜ X ⟶ˢ⟨ cat_struct ⟩ Z ⌝ₛ} (record {
+                app = λ x.
+                    let instance cx = (obj₁ x).coded in
+                    ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor X Y Z;
+                naturality' = enc (simplicial_category-comp_naturality X Y Z);
+              })
+            ≫ ⇑ (record {
+              app = λ x.
+                  let instance cx = (obj₁ x).coded in
+                  ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor W X Z;
+              naturality' = enc (simplicial_category-comp_naturality W X Z);
+            })
+    unfolding BinaryFan.IsLimit.lift BinaryFan.IsLimit.lift' CategoryStruct-id DFunLike.coe
+        IsLimit.assoc IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism
+        IsLimit.unique_up_to_iso Monoidal.FunctorCategory.whisker_left
+        Monoidal.FunctorCategory.whisker_right comp_functor Types.binary_product_limit
+    simplicial_category-assoc W X Y Z = in_eq (
+        SSet.hom_ext λ n. ap ⇑ (
+          TypeCat.Hom.ext (TypeCat.Fun.ext
+            (fun_ext λ x. Functor.ext (λ k. hom_ext _ _ _ _ ua) λ k l f. refl))))
+      where
+        ua : {a b c : Set J} (t : J) → t ∈ a ∪ b ∪ c ↔ t ∈ a ∪ (b ∪ c)
+        ua {a} {b} {c} t = rw (Set.union_assoc a b c) Iff.rfl
 
-    instance abbrev pub sup_set : SupSet (AbstractSimplicialComplex ι)
-    sup_set = record {
-      s_sup = λ s. record {
-        to_pre_abstract_simplicial_complex = record {
-          faces =
-              ⋃∈ s (λ (K : AbstractSimplicialComplex ι). K.faces)
-              ∪ set_of λ t. ∃ᵖ λ (v : ι). t ≡ᵖ ｛ v ｝ᶠ;
-          is_rel_lower_set_faces' =
-              unfold Set ◌∈ᵖ◌ in
-              IsRelLowerSet.union
-                (IsRelLowerSet.i_union₂
-                  λ (K : AbstractSimplicialComplex ι) _. K.is_rel_lower_set_faces')
-                (IsRelLowerSet.fold λ _ x. obtain (out_ex x) λ v hv.
-                  (rw (out_eq hv) (Finset.singleton-Nonempty v),
-                    λ t hts ht.
-                      or_elim (Finset.subset-singleton_iff.0 (rw (← out_eq hv) hts))
-                        (λ h. absurd (Finset.Nonempty.ne-empty ht h)) λ h. in_ex v (in_eq h)));
-        };
-        singleton_mem' = unfold Set Set.union ◌∈ᵖ◌ in λ v. in_right (in_ex v in_refl);
-      };
-    }
+    pub simplicial_category-hom_equiv-id : (X : SimplicialThickening J)
+        → ⟦ Equiv.trans (Equiv.symm (nerve_equiv ⌜ X ⟶ₛ X ⌝ₛ)) (
+              Equiv.symm ⦃cβ = ((nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ X ⌝ₛ).obj (⦋ 0 ⦌ ᵒᵖ₀)).coded⦄
+                (SSet.unit_hom_equiv (nerve ⌜ X ⟶ˢ⟨ category_struct J ⟩ X ⌝ₛ))) ⟧
+            (𝟙ₛ X)
+          ≐ e_id
+              (SSetᶜ {ℓ})
+              ⦃enrVC = record {
+                Hom = λ i j. nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ;
+                id = λ x. ⇑ (record {
+                  app = λ x'.
+                      ↾◌ ⦃cX = ((𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ).obj x').coded⦄
+                        ⦃cY = ((nerve ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj x').coded⦄
+                        λ _.
+                          (Functor.const
+                              ⌜ Fin (x'.unop.len + 1) ⌝ₛ
+                              ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj
+                            (𝟙ᶜ x);
+                  naturality' = enc (simplicial_category-naturality x);
+                });
+                comp = λ i j k. ⇑ (record {
+                  app = λ x.
+                      ↾◌
+                        ⦃cX = ((nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ
+                            ⊗ᶜ⟨ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩
+                              nerve ⌜ j ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ).obj
+                          x).coded⦄
+                        ⦃cY = ((nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ k ⌝ₛ).obj x).coded⦄
+                        λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k;
+                  naturality' = enc (simplicial_category-comp_naturality i j k);
+                });
+                id_comp' = simplicial_category-id-comp;
+                comp_id' = simplicial_category-comp-id;
+                assoc' = simplicial_category-assoc;
+              }⦄
+              X
+    unfolding DFunLike.coe Equiv.trans SSet.unit_hom_equiv e_id nerve_equiv
+    simplicial_category-hom_equiv-id _ = in_refl
 
-    instance abbrev pub inf_set : InfSet (AbstractSimplicialComplex ι)
-    inf_set = record {
-      s_inf = λ s. record {
-        to_pre_abstract_simplicial_complex = record {
-          faces =
-              ⋂∈ s (λ (K : AbstractSimplicialComplex ι). K.faces) ∩ set_of λ t. Finset.Nonemptyᵖ t;
-          is_rel_lower_set_faces' =
-              unfold law in
-              IsRelLowerSet.fold λ x x'.
-                let h = (Set.mem-inter_iff x _ _).0 x' in
-                (subst El Set.mem-of_pred-eq h.1,
-                  λ b hb hbn.
-                    (Set.mem-inter_iff b _ _).1
-                      (Set.mem-i_inter.1 λ K. Set.mem-i_inter.1 λ hK.
-                          (IsRelLowerSet.unfold K.is_rel_lower_set_faces' x
-                              (Set.mem-i_inter.0 (Set.mem-i_inter.0 h.0 K) hK)).1
-                            b hb hbn,
-                        subst El (sym Set.mem-of_pred-eq) hbn));
-        };
-        singleton_mem' =
+    pub simplicial_category-hom_equiv-comp :
+        (X Y Z : SimplicialThickening J) (f : X ⟶ₛ Y) (g : Y ⟶ₛ Z)
+        → let cat_struct = category_struct J in
+          ⟦ Equiv.trans (Equiv.symm (nerve_equiv ⌜ X ⟶ₛ Z ⌝ₛ)) (
+              let nerve₁ = nerve ⌜ X ⟶ˢ⟨ cat_struct ⟩ Z ⌝ₛ in
+              Equiv.symm ⦃cβ = (nerve₁.obj (⦋ 0 ⦌ ᵒᵖ₀)).coded⦄ (SSet.unit_hom_equiv nerve₁)) ⟧
+            (f ≫ g)
+          ≐ let SSetType = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ in
+            let SSetCat = ⌜ SSetType ⌝ᵐ in
+            let unit_obj = 𝟙ᵗ SSetCat in
+            (λ_ SSetCat unit_obj).inv
+            ≫ (⟦ Equiv.trans (Equiv.symm (nerve_equiv ⌜ X ⟶ₛ Y ⌝ₛ)) (
+                    let nerve₁ = nerve ⌜ X ⟶ˢ⟨ cat_struct ⟩ Y ⌝ₛ in
+                    Equiv.symm ⦃cβ = (nerve₁.obj (⦋ 0 ⦌ ᵒᵖ₀)).coded⦄ (SSet.unit_hom_equiv nerve₁)) ⟧
+                  f
+                ⊗ₘ ⟦ Equiv.trans (Equiv.symm (nerve_equiv ⌜ Y ⟶ₛ Z ⌝ₛ)) (
+                      let nerve₁ = nerve ⌜ Y ⟶ˢ⟨ cat_struct ⟩ Z ⌝ₛ in
+                      Equiv.symm ⦃cβ = (nerve₁.obj (⦋ 0 ⦌ ᵒᵖ₀)).coded⦄
+                        (SSet.unit_hom_equiv nerve₁)) ⟧
+                    g)
+            ≫ e_comp SSetType
+                ⦃enrVC = record {
+                  Hom = λ i j. nerve ⌜ i ⟶ˢ⟨ cat_struct ⟩ j ⌝ₛ;
+                  id = λ x. ⇑ (record {
+                    app = λ x'.
+                        let endo_hom = ⌜ x ⟶ˢ⟨ cat_struct ⟩ x ⌝ₛ in
+                        ↾◌ ⦃cX = (unit_obj.obj x').coded⦄ ⦃cY = ((nerve endo_hom).obj x').coded⦄
+                          λ _. (Functor.const ⌜ Fin (x'.unop.len + 1) ⌝ₛ endo_hom).obj (𝟙ᶜ x);
+                    naturality' = enc (simplicial_category-naturality x);
+                  });
+                  comp = λ i j k. ⇑ (record {
+                    app = λ x.
+                        ↾◌
+                          ⦃cX = ((nerve ⌜ i ⟶ˢ⟨ cat_struct ⟩ j ⌝ₛ
+                              ⊗ᶜ⟨ SSetCat ⟩ nerve ⌜ j ⟶ˢ⟨ cat_struct ⟩ k ⌝ₛ).obj
+                            x).coded⦄
+                          ⦃cY = ((nerve ⌜ i ⟶ˢ⟨ cat_struct ⟩ k ⌝ₛ).obj x).coded⦄
+                          λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k;
+                    naturality' = enc (simplicial_category-comp_naturality i j k);
+                  });
+                  id_comp' = simplicial_category-id-comp;
+                  comp_id' = simplicial_category-comp-id;
+                  assoc' = simplicial_category-assoc;
+                }⦄
+                X Y Z
+    unfolding BinaryFan.IsLimit.lift' DFunLike.coe Equiv.trans Monoidal.FunctorCategory.tensor_hom
+        SSet.unit_hom_equiv comp_functor Types.binary_product_limit e_comp nerve_equiv
+    simplicial_category-hom_equiv-comp _ _ _ _ _ = in_refl
+
+  instance abbrev pub simplicial_category {ℓ} : (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
+      → SimplicialCategory ⌜ SimplicialThickening J ⌝ₛ
+  simplicial_category J = record {
+    to_enriched_category = record {
+      Hom = λ i j. nerve ⌜ i ⟶ˢ⟨ S ⟩ j ⌝ₛ;
+      id = λ x. ⇑ (record {
+        app = λ x'.
+            ↾◌ ⦃cX = ((𝟙ᵗ ⌜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ ⌝ᵐ).obj x').coded⦄
+              λ _. (Functor.const ⌜ Fin (x'.unop.len + 1) ⌝ₛ ⌜ x ⟶ˢ⟨ S ⟩ x ⌝ₛ).obj (𝟙ᶜ x);
+        naturality' = enc (simplicial_category-naturality J x);
+      });
+      comp = λ i j k. ⇑ (record {
+        app = λ x. ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k;
+        naturality' = enc (simplicial_category-comp_naturality J i j k);
+      });
+      id_comp' = simplicial_category-id-comp J;
+      comp_id' = simplicial_category-comp-id J;
+      assoc' = simplicial_category-assoc J;
+    };
+    hom_equiv = λ i j.
+        Equiv.trans (Equiv.symm (nerve_equiv ⌜ i ⟶ₛ j ⌝ₛ))
+          (Equiv.symm (SSet.unit_hom_equiv (nerve ⌜ i ⟶ˢ⟨ S ⟩ j ⌝ₛ)));
+    hom_equiv_id' = simplicial_category-hom_equiv-id J;
+    hom_equiv_comp' = simplicial_category-hom_equiv-comp J;
+  }
+    where
+      S : CategoryStruct {ℓ, ℓ} (SimplicialThickening J)
+      S = category_struct J
+
+  mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
+    pub Hom_def : (i j : SimplicialThickening J)
+        → (simplicial_category J).Hom i j ≡ nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ
+    Hom_def i j = refl
+
+    pub hom_equiv_def : {i j : SimplicialThickening J}
+        → EnrichedOrdinaryCategory-hom_equiv (SSetᶜ {ℓ}) ⌜ SimplicialThickening J ⌝ₛ
+          ≡ Equiv.trans
+              (Equiv.symm (nerve_equiv ⌜ i ⟶ₛ j ⌝ₛ))
+              (Equiv.symm (SSet.unit_hom_equiv (nerve ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ)))
+    hom_equiv_def = refl
+
+    pub id-app : (x : SimplicialThickening J) (y : SimplexCategory ᵒᵖ)
+        → let instance i = (simplicial_category J).to_enriched_category in
+          (⇓ (EnrichedCategory-id (SSetᶜ {ℓ}) x)).app y
+          ≡ ↾◌ λ _.
+            (Functor.const ⌜ Fin (y.unop.len + 1) ⌝ₛ ⌜ x ⟶ˢ⟨ category_struct J ⟩ x ⌝ₛ).obj (𝟙ᶜ x)
+    id-app x y = refl
+
+    pub comp-app : (i j k : SimplicialThickening J) (x : SimplexCategory ᵒᵖ)
+        → let instance l = (simplicial_category J).to_enriched_category in
+          (⇓ (EnrichedCategory-comp (SSetᶜ {ℓ}) i j k)).app x
+          ≡ ↾◌ λ x. Functor.prod' x.0 x.1 ⋙ comp_functor i j k
+    comp-app i j k x = refl
+
+  -- Auxiliary definition for `SimplicialThickening.functor`
+  abbrev pub functor_map {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type ℓ} ⦃cK : Coded K⦄ ⦃oJ : LinearOrder J⦄
+      ⦃oK : LinearOrder K⦄ (f : J →o K) (i j : SimplicialThickening J)
+      → ⌜ i ⟶ˢ⟨ category_struct J ⟩ j ⌝ₛ
+        ⥤ ⌜ mk (⟦ f ⟧ i.as') ⟶ˢ⟨ category_struct K ⟩ mk (⟦ f ⟧ j.as') ⌝ₛ
+  functor_map f i j = record {
+    obj = λ I. record {
+      out = record {
+        I = ⟦ f ⟧ '' (⇓ I).I;
+        left' = Set.mem-image_of_mem ⟦ f ⟧ (⇓ I).left';
+        right' = Set.mem-image_of_mem ⟦ f ⟧ (⇓ I).right';
+        left_le' =
             unfold law in
-            λ v.
-              (Set.mem-inter_iff _ _ _).1
-                (Set.mem-i_inter.1 λ K. Set.mem-i_inter.1 λ _. K.singleton_mem' v,
-                  subst El (sym Set.mem-of_pred-eq) (Finset.singleton-Nonempty v));
+            λ k hk. obtain ((Set.mem-image ⟦ f ⟧ _ k).0 hk) λ x (hx, e).
+              rw (← e) (Monotone.unfold (OrderHom.monotone f) _ _ ((⇓ I).left_le' x hx));
+        le_right' =
+            unfold law in
+            λ k hk. obtain ((Set.mem-image ⟦ f ⟧ _ k).0 hk) λ x (hx, e).
+              rw (← e) (Monotone.unfold (OrderHom.monotone f) _ _ ((⇓ I).le_right' x hx));
       };
+    };
+    map = λ _ _ f. ⇑ (InducedCategory.Hom.mk (⇑ (ULift.up (PLift.up⁰
+          (Set.image_mono (⇓ (⇓ f).hom).lower.down)))));
+    map_id' = λ _. in_eq refl;
+    map_comp' = λ _ _ _ _ _. in_eq refl;
+  }
+
+  -- The simplicial thickening defines a functor from the category of linear orders to the category
+  -- of simplicial categories
+  abbrev pub functor {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type ℓ} ⦃cK : Coded K⦄ ⦃oJ : LinearOrder J⦄
+      ⦃oK : LinearOrder K⦄ (f : J →o K)
+      → EnrichedFunctor
+          (SSetᶜ {ℓ})
+          (SimplicialThickening J)
+          ⦃enrVC = (simplicial_category J).to_enriched_category⦄
+          (SimplicialThickening K)
+          ⦃enrVD = (simplicial_category K).to_enriched_category⦄
+  functor {J} {K} f = record {
+    obj = λ x. record { as' = ⟦ f ⟧ x.as' };
+    map = λ i j. nerve_map (functor_map f i j);
+    map_id' =
+        unfold CategoryStruct-comp CategoryStruct-id e_id nerve_map in
+        λ i. in_eq (
+          SSet.hom_ext λ n. ap ⇑ (
+            TypeCat.Hom.ext ⦃cX = (𝟙ᵗ ⌜ ⌜ U ⌝ ⌝ᵐ).coded⦄ (
+              TypeCat.Fun.ext ⦃cX = (𝟙ᵗ ⌜ ⌜ U ⌝ ⌝ᵐ).coded⦄ (
+                fun_ext λ x.
+                  Functor.ext (λ X. hom_ext _ _ _ _ λ t. rw Set.image-singleton Iff.rfl)
+                    λ _ _ _. refl))));
+    map_comp' =
+        unfold BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe
+          Monoidal.FunctorCategory.tensor_hom Types.binary_product_limit e_comp nerve_map in
+        let img : (g : J → K) (A B : Set J) (t : K) → t ∈ g '' (A ∪ B) ↔ t ∈ g '' A ∪ g '' B =
+          λ g A B t.
+            let mi = Set.mem-image g in
+            (λ h. obtain ((mi _ t).0 h) λ a p. (Set.mem-union t _ _).1 (
+                Or.imp (λ hA. (mi A t).1 (∣ (a, (hA, p.1)) ∣₁))
+                  (λ hB. (mi B t).1 (∣ (a, (hB, p.1)) ∣₁)) ((Set.mem-union a A B).0 p.0)),
+              λ h.
+                or_elim ((Set.mem-union t _ _).0 h)
+                  (λ hA.
+                    obtain ((mi A t).0 hA)
+                      λ a p. (mi _ t).1 (∣ (a, ((Set.mem-union a A B).1 (or_inl p.0), p.1)) ∣₁))
+                  λ hB.
+                    obtain ((mi B t).0 hB)
+                      λ a p. (mi _ t).1 (∣ (a, ((Set.mem-union a A B).1 (or_inr p.0), p.1)) ∣₁)) in
+        λ i j k. in_eq (
+          SSet.hom_ext λ n.
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext (
+                fun_ext λ x.
+                  Functor.ext
+                    (λ X.
+                      hom_ext _ _ _ _
+                        λ t. rw (comp_functor-obj, comp_functor-obj) (img ⟦ f ⟧ _ _ t))
+                    λ X Y h. refl)));
+  }
+
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type ℓ} ⦃cK : Coded K⦄ ⦃oJ : LinearOrder J⦄
+      ⦃oK : LinearOrder K⦄ (f : J →o K) where
+    pub functor-map :
+        (i j : SimplicialThickening J) → (functor f).map i j ≡ nerve_map (functor_map f i j)
+    functor-map i j = refl
+
+    pub functor-obj_as : (x : SimplicialThickening J) → ((functor f).obj x).as' ≡ ⟦ f ⟧ x.as'
+    functor-obj_as x = refl
+
+  pub functor-id {ℓ} : (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
+      → let instance i = (simplicial_category J).to_enriched_category in
+        functor OrderHom.id ≡ EnrichedFunctor.id (SSetᶜ {ℓ}) (SimplicialThickening J)
+  unfolding CategoryStruct-id DFunLike.coe OrderHom.id
+  functor-id J =
+      EnrichedFunctor.ext _ ⦃enrVC = _⦄ ⦃enrVD = _⦄ (λ _. refl)
+        λ i j.
+          ap ((functor OrderHom.id).map i j ≫◌) (eq_to_hom_refl _ in_refl)
+          ∙ Category.comp-id _
+          ∙ functor-map OrderHom.id i j
+          ∙ (SSet.hom_ext λ n.
+              rw (nerve_map-app (functor_map OrderHom.id i j) n, NatTrans.id-app _ n)
+                (ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
+                  (TypeCat.Fun.ext (
+                    fun_ext λ x.
+                      Functor.ext
+                        (λ X.
+                          rw
+                            (Functor.map_composable_arrows-obj-obj (functor_map OrderHom.id i j)
+                              n.unop.len x X)
+                            (ap Quiver.Hom-wrap
+                              (Path.ext (Set.image_congr (λ a _. refl) ∙ Set.image-id' _))))
+                        λ X Y h. refl))))
+
+  pub functor-comp {ℓ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type ℓ} ⦃cL : Coded L⦄
+      ⦃oJ : LinearOrder J⦄ ⦃oK : LinearOrder K⦄ ⦃oL : LinearOrder L⦄ (f : J →o K) (g : K →o L)
+      → let instance i = (simplicial_category J).to_enriched_category in
+        let instance j = (simplicial_category L).to_enriched_category in
+        functor (OrderHom.comp g f) ≡ EnrichedFunctor.comp SSet ⦃enrVD = _⦄ (functor f) (functor g)
+  unfolding DFunLike.coe OrderHom.comp nerve_map
+  functor-comp {J} {L} f g =
+      EnrichedFunctor.ext SSet ⦃enrVC = _⦄ ⦃enrVD = _⦄ (λ _. refl)
+        λ i j.
+          ap (λ e. (functor (OrderHom.comp g f)).map i j ≫ e) (eq_to_hom_refl _ in_refl)
+          ∙ Category.comp-id ((functor (OrderHom.comp g f)).map i j)
+          ∙ SSet.hom_ext λ n.
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext
+                (fun_ext λ x. Functor.ext (λ X. hom_ext _ _ _ _ (img _)) λ X Y h. refl))
+    where
+      img : (s : Set J) (t : L) → t ∈ (⟦ g ⟧ ∘ ⟦ f ⟧) '' s ↔ t ∈ ⟦ g ⟧ '' (⟦ f ⟧ '' s)
+      img s t = rw (Set.image-comp ⟦ g ⟧ ⟦ f ⟧ s) Iff.rfl
+
+pub from SimplicialThickening.Path use
+    coded as SimplicialThickening-Path-coded, category as SimplicialThickening-Path-category
+pub from SimplicialThickening use
+    category_struct as SimplicialThickening-category_struct,
+    category_hom as SimplicialThickening-category_hom, category as SimplicialThickening-category,
+    simplicial_category as SimplicialThickening-simplicial_category
+
+-- The simplicial nerve of a simplicial category `C` is defined as the simplicial set whose
+-- `n`-simplices are given by the set of simplicial functors from the simplicial thickening of
+-- the linear order `Fin (n + 1)` to `C`
+unfoldable pub simplicial_nerve {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃simC : SimplicialCategory 𝒞⦄ → SSet {ℓ ⊔ κ}
+unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe OrderHom.comp OrderHom.id
+    OrderHom.ulift_map SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
+    SimplexCategory.Hom.to_order_hom
+simplicial_nerve {C} 𝒞 ⦃simC⦄ =
+    let instance i𝒞 = 𝒞 in
+    let instance isimC = EnrichedOrdinaryCategory-to_enriched_category ⦃i = simC⦄ in
+    record {
+      obj = λ n.
+          let instance in' =
+            EnrichedOrdinaryCategory-to_enriched_category {κ + 1, κ, κ, κ} {V = SSet {κ}}
+              ⦃𝒞 = SimplicialThickening.category (ULift {κ, 0} (Fin (n.unop.len + 1)))⦄ in
+          ⟨ EnrichedFunctor (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)
+            (SimplicialThickening (ULift {κ, 0} (Fin (n.unop.len + 1)))) C ⟩;
+      map = λ X.
+          let instance iX =
+            EnrichedOrdinaryCategory-to_enriched_category {κ + 1, κ, κ, κ} {V = SSet {κ}}
+              ⦃𝒞 = SimplicialThickening.category (ULift {κ, 0} (Fin (X.unop.len + 1)))⦄ in
+          λ Y.
+            let instance iY =
+              EnrichedOrdinaryCategory-to_enriched_category {κ + 1, κ, κ, κ} {V = SSet {κ}}
+                ⦃𝒞 = SimplicialThickening.category (ULift {κ, 0} (Fin (Y.unop.len + 1)))⦄ in
+            λ f. ↾ EnrichedFunctor.comp (SSet {κ}) (
+              SimplicialThickening.functor (OrderHom.ulift_map (
+                SimplexCategory.Hom.to_order_hom {a = Y.unop} {b = X.unop}
+                  (⇓ (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f)))));
+      map_id' = λ i. in_eq (
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext (
+              fun_ext λ x.
+                ap (λ F. EnrichedFunctor.comp (SSet {κ}) ⦃enrVC = _⦄ ⦃enrVD = _⦄ ⦃enrVE = _⦄ F x)
+                  (SimplicialThickening.functor-id (ULift {κ, 0} (Fin (i.unop.len + 1)))
+                    ⦃oJ = ULift.linear_order⦄))));
+      map_comp' = λ X Y Z f g. in_eq (
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext (
+              fun_ext λ x.
+                ap (λ F. EnrichedFunctor.comp (SSet {κ}) ⦃enrVC = _⦄ ⦃enrVD = _⦄ ⦃enrVE = _⦄ F x)
+                  (SimplicialThickening.functor-comp
+                    (OrderHom.ulift_map (
+                      SimplexCategory.Hom.to_order_hom {a = Z.unop} {b = Y.unop}
+                        (⇓ (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ g))))
+                    (OrderHom.ulift_map (
+                      SimplexCategory.Hom.to_order_hom {a = Y.unop} {b = X.unop}
+                        (⇓ (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f))))))));
     }
-
-    instance abbrev pub has_top : Top (AbstractSimplicialComplex ι)
-    has_top = record {
-      top = record {
-        to_pre_abstract_simplicial_complex = ⊤;
-        singleton_mem' = unfold Set ◌∈ᵖ◌ in Finset.singleton-Nonempty;
-      };
-    }
-
-    pub top-to_pre_abstract_simplicial_complex :
-        (⊤ {α = AbstractSimplicialComplex ι}).to_pre_abstract_simplicial_complex ≡ ⊤
-    top-to_pre_abstract_simplicial_complex = refl
-
-    instance abbrev pub has_bot : Bot (AbstractSimplicialComplex ι)
-    has_bot = record {
-      bot = record {
-        to_pre_abstract_simplicial_complex = record {
-          faces = set_of λ s. ∃ᵖ λ (v : ι). s ≡ᵖ ｛ v ｝ᶠ;
-          is_rel_lower_set_faces' =
-              unfold Set ◌∈ᵖ◌ in
-              IsRelLowerSet.fold λ _ x. obtain (out_ex x) λ v hv.
-                (rw (out_eq hv) (Finset.singleton-Nonempty v),
-                  λ t hts ht.
-                    or_elim (Finset.subset-singleton_iff.0 (rw (← out_eq hv) hts))
-                      (λ h. absurd (Finset.Nonempty.ne-empty ht h)) λ h. in_ex v (in_eq h));
-        };
-        singleton_mem' = unfold Set ◌∈ᵖ◌ in λ v. in_ex v in_refl;
-      };
-    }
-
-    instance abbrev pub complete_semilattice_sup :
-        CompleteSemilatticeSup (AbstractSimplicialComplex ι)
-    complete_semilattice_sup = record {
-      to_partial_order = partial_order;
-      to_sup_set = sup_set;
-      is_lub_s_sup' =
-          unfold IsLeastᵖ IsLubᵖ Set Set.union lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ x. in_and (in_all₂ λ K hK. Set.Subset.fold λ a ht. in_left (Set.mem-bi_union hK ht)) (
-            in_all₂ λ L hL. Set.Subset.fold λ a ht.
-              or_elim (out_or ht)
-                (λ ht.
-                  obtain₂ (simp (Set.mem-i_union, ∥∥₁_congr) at ht)
-                    λ K hK htK. Set.Subset.unfold (hL ⬝ K ⬝ hK) a htK)
-                λ ht. obtain (out_ex ht) λ v hv. rw (out_eq hv) (L.singleton_mem' v));
-    }
-
-    instance abbrev pub complete_semilattice_inf :
-        CompleteSemilatticeInf (AbstractSimplicialComplex ι)
-    complete_semilattice_inf = record {
-      to_partial_order = partial_order;
-      to_inf_set = inf_set;
-      is_glb_s_inf' =
-          unfold IsGlbᵖ IsGreatestᵖ Set Set.inter lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ x.
-            in_and
-              (in_all₂ λ x' hK.
-                le_trans {c = x'.faces} Set.inter-subset_left (Set.bi_inter-subset_of_mem hK))
-              (in_all₂ λ K hK. Set.Subset.fold λ x ht.
-                in_and (Set.mem-i_inter₂.1 λ x'' hL. Set.Subset.unfold (hK ⬝ x'' ⬝ hL) x ht)
-                  (IsRelLowerSet.unfold K.is_rel_lower_set_faces' x ht).0);
-    }
-
-    instance abbrev pub complete_lattice : CompleteLattice (AbstractSimplicialComplex ι)
-    complete_lattice =
-        let sup_lat = complete_semilattice_sup in
-        record {
-          to_lattice = record {
-            to_semilattice_sup = record {
-              to_partial_order = sup_lat.to_partial_order;
-              sup = ◌⊔◌;
-              le_sup_left' =
-                  unfold ◌≤ᵖ◌ in λ x x'. Set.subset-union_left {s = x.faces} {t = x'.faces};
-              le_sup_right' =
-                  unfold ◌≤ᵖ◌ in λ x x'. Set.subset-union_right {s = x.faces} {t = x'.faces};
-              sup_le' =
-                  unfold ◌≤ᵖ◌ in
-                  λ x x' x''. Set.union-subset {s = x.faces} {t = x'.faces} {r = x''.faces};
-            };
-            inf = ◌⊓◌;
-            inf_le_left' =
-                unfold ◌≤ᵖ◌ in λ x x'. Set.inter-subset_left {s = x.faces} {t = x'.faces};
-            inf_le_right' =
-                unfold ◌≤ᵖ◌ in λ x x'. Set.inter-subset_right {s = x.faces} {t = x'.faces};
-            le_inf' =
-                unfold ◌≤ᵖ◌ in
-                λ x x' x''. Set.subset-inter {s = x'.faces} {t = x''.faces} {r = x.faces};
-          };
-          to_sup_set = sup_lat.to_sup_set;
-          is_lub_s_sup' = sup_lat.is_lub_s_sup';
-          to_inf_set = (complete_semilattice_inf).to_inf_set;
-          is_glb_s_inf' = (complete_semilattice_inf).is_glb_s_inf';
-          to_bounded_order = record {
-            to_order_top = record {
-              to_top = has_top;
-              le_top' =
-                  unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  λ K.
-                    Set.Subset.fold λ x ht. (IsRelLowerSet.unfold K.is_rel_lower_set_faces' x ht).0;
-            };
-            to_order_bot = record {
-              to_bot = has_bot;
-              bot_le' =
-                  unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  λ K.
-                    Set.Subset.fold
-                      λ _ ht. obtain (out_ex ht) λ v hv. rw (out_eq hv) (K.singleton_mem' v);
-            };
-          };
-        }
-
-pub from AbstractSimplicialComplex use
-    set_like as AbstractSimplicialComplex-set_like, has_min as AbstractSimplicialComplex-has_min,
-    has_max as AbstractSimplicialComplex-has_max, has_le as AbstractSimplicialComplex-has_le,
-    has_lt as AbstractSimplicialComplex-has_lt,
-    is_concrete_le as AbstractSimplicialComplex-is_concrete_le,
-    partial_order as AbstractSimplicialComplex-partial_order,
-    sup_set as AbstractSimplicialComplex-sup_set, inf_set as AbstractSimplicialComplex-inf_set,
-    has_top as AbstractSimplicialComplex-has_top, has_bot as AbstractSimplicialComplex-has_bot,
-    complete_semilattice_sup as AbstractSimplicialComplex-complete_semilattice_sup,
-    complete_semilattice_inf as AbstractSimplicialComplex-complete_semilattice_inf,
-    complete_lattice as AbstractSimplicialComplex-complete_lattice
 
 -- ── rulesets
-pub ruleset simps = (AbstractSimplicialComplex.to_pre_abstract_simplicial_complex-lt_iff,
-    AbstractSimplicialComplex.to_pre_abstract_simplicial_complex-le_iff)
+pub ruleset simps = (SimplicialThickening.comp_functor-obj)

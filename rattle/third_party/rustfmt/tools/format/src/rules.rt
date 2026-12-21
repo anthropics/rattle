@@ -1,412 +1,244 @@
 // Modified by Anthropic, 2026-12-14
 
-//! The layout rules, which turn a tree into a document.
-//!
-//! A rule writes to the document, and then plans what follows. Once it has planned something, or
-//! called a rule that may have, it has to plan the rest too, since a write would come too early.
+//! Blocks, lists of items, and the expressions that end in a block.
 
-mod blocks;
-mod chains;
-mod lists;
-mod plan;
-
-use crate::document::{Document, Gap, Mark, Piece};
-use crate::tree::Kind::{LogicClause, MacroBang, Syntax, Token, Verbatim, WhereClause};
-use crate::tree::{Kind, Node, is_opener, is_postfix};
-use plan::{Plan, Step};
+use super::chains::is_plain_call;
+use super::plan::{Plan, Step};
+use super::{BlankLine, Rules, is_closer, split_at_token};
+use crate::document::{Gap, INDENT, Mark, Piece, TOO_WIDE};
+use crate::tree::Kind::{Parenthesized, Syntax};
+use crate::tree::Node;
 use syntax::{Form, TokenKind};
 
-pub(crate) fn lay_out(file: &[Node<'_>]) -> Vec<u8> {
-    let document = Document::new();
-    let mut rules = Rules {
-        then: Plan::for_file(file),
-        position: 0,
-        previous: None,
-        last_group: document.here(),
-        overhang: 0,
-        document,
-    };
-    while let Some(step) = rules.then.next() {
-        rules.run(step);
-    }
-    rules.document.print()
-}
+/// The widest `if` or `let` with an `else` that stays on one line.
+const ELSE_WIDTH: usize = 50;
 
-#[derive(Drop)]
-struct Rules<'a> {
-    document: Document<'a>,
-    /// What runs after the current step.
-    then: Plan<'a>,
-    /// The tokens before this have had their comments written.
-    position: usize,
-    /// The token that the document ends in, unless it is empty or ends in a comment.
-    previous: Option<TokenKind>,
-    /// The group of the list or block that ended last.
-    last_group: Mark,
-    /// How much of the last list is on its first line, if its last element hangs below that.
-    overhang: usize,
-}
-
-/// What to do about a blank line before a token.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BlankLine {
-    Drop,
-    Keep,
-    Add,
-}
-
-/// How far a sequence has got.
+/// A `let` with an `else`, written as far as its `=`.
 #[derive(Clone, Copy)]
-struct Sequence<'a> {
-    form: Form,
-    /// The part that was written last, and those after it.
-    parts: &'a [Node<'a>],
-    bounds: Mark,
-    has_bounds: bool,
+pub(super) struct LetElse<'a> {
+    whole: Mark,
+    before_else: Mark,
+    value: &'a Node<'a>,
+}
+
+impl<'a> Plan<'a> {
+    fn braces(&mut self, node: &'a Node<'a>, may_join: bool) {
+        let [opener, entries @ .., closer] = node.parts.as_slice() else {
+            return self.sequence(Form::Block, node.parts.as_slice());
+        };
+        let line = if may_join {
+            Piece::Break(Gap::Space)
+        } else {
+            Piece::Gap(Gap::Line)
+        };
+
+        self.node(opener);
+        self.push(Piece::Indent);
+        self.entries(entries, line);
+        self.comments(closer, BlankLine::Drop);
+        self.push(Piece::Dedent);
+
+        if !entries.is_empty() {
+            self.push(line);
+        }
+        self.node(closer);
+    }
+
+    pub(super) fn entries(&mut self, entries: &'a [Node<'a>], line: Piece<'a>) {
+        for index in 0..entries.len() {
+            let entry = &entries[index];
+            if !entry.is(TokenKind::Comma) {
+                self.push(line);
+            }
+
+            if entry.is(TokenKind::End) {
+                return self.comments(entry, BlankLine::Drop);
+            }
+            if index > 0 {
+                self.comments(entry, blank_line(&entries[index - 1], entry));
+            }
+            self.add(Step::Statement(entry, index + 1 == entries.len()));
+        }
+    }
 }
 
 impl<'a> Rules<'a> {
-    fn run(&mut self, step: Step<'a>) {
-        match step {
-            Step::Push(piece) => self.push(piece),
-            Step::PushIfBroken(mark, piece) => self.document.push_if_broken(mark, piece),
-            Step::CloseWithin(group, limit) => self.document.close_within(group, limit),
-            Step::SetLastGroup(group) => self.last_group = group,
-            Step::Comments(node, blank_line) => self.comments(node, blank_line),
-            Step::Node(node) => self.node(node),
-            Step::Part(parent, node) => self.part(parent, node),
-            Step::LaterParts(form, parts) => self.later_parts(form, parts),
-            Step::NextPart(sequence) => self.next_part(sequence),
-            Step::Value(node) => self.value(node),
-            Step::MovablePair(line, first, second) => self.movable_pair(line, first, second),
-            Step::Body(node) => self.body(node),
-            Step::Statement(node, is_value) => self.statement(node, is_value),
-            Step::ElseIf(node) => self.if_else(node, false),
-            Step::Condition(parent, node) => self.condition(parent, node),
-            Step::LetValue(statement) => self.let_value(statement),
-            Step::BreakBeforeElse(group) => self.break_before_else(group),
-            Step::Operands(node, next) => self.then.operands(node, next),
-            Step::AfterReceiver(chain, receiver) => self.after_receiver(chain, receiver),
-            Step::AfterLink(chain, link, start) => self.after_link(chain, link, start),
-            Step::GroupedElements(form, inside, closer) => {
-                self.grouped_elements(form, inside, closer)
-            }
-            Step::CloseList(group, limit, spare) => self.close_list(group, limit, spare),
-            Step::HangingElements(elements) => self.hanging_elements(elements),
-            Step::CloseHanging(hanging) => self.close_hanging(hanging),
-        }
+    /// A block that is a value, and so may stay on one line.
+    pub(super) fn block(&mut self, node: &'a Node<'a>) {
+        let group = self.document.open();
+        self.then.braces(node, is_one_expression(node));
+        self.then.close(group);
+        self.then.add(Step::SetLastGroup(group));
     }
 
-    fn node(&mut self, node: &'a Node<'a>) {
-        self.comments(node, BlankLine::Drop);
-        let parts = node.parts.as_slice();
+    /// Statements, arms or items, each on a line of its own.
+    pub(super) fn body(&mut self, node: &'a Node<'a>) {
+        let group = self.document.open();
+        self.then.braces(node, false);
+        self.then.add(Step::SetLastGroup(group));
+    }
 
+    pub(super) fn statement(&mut self, node: &'a Node<'a>, is_value: bool) {
         match node.kind {
-            Token(_) | MacroBang | Verbatim => {
-                self.push(Piece::Text(node.first.text));
-                self.previous = Some(if node.kind == Verbatim {
-                    TokenKind::Unknown
-                } else {
-                    node.last
-                });
-            }
-            Kind::Parenthesized => self.then.sequence(Form::Tuple, parts),
-            Kind::Hint => self.then.sequence(Form::Attribute, parts),
-            WhereClause => self.then.where_clause(parts, true),
-            LogicClause => self.then.predicates(parts, Gap::Space, false),
-            Syntax(form) => self.form(form, node),
-        }
-    }
-
-    fn form(&mut self, form: Form, node: &'a Node<'a>) {
-        let parts = node.parts.as_slice();
-        match (form, parts) {
-            (Form::Block, _) => self.block(node),
-            (Form::If, _) => self.if_else(node, true),
-            (Form::While | Form::For | Form::Match, [keywords @ .., condition, body]) => {
-                self.then.sequence(form, keywords);
-                self.then.add(Step::Condition(form, condition));
-                self.then.add(Step::Body(body));
-            }
-            (Form::Arm, [head @ .., arrow, value]) => {
-                self.guarded_pattern(head);
-                self.then.spaced(arrow);
-                self.then.add(Step::Value(value));
-            }
-            (Form::StructLiteral | Form::StructPattern, [name, fields @ ..]) => {
-                self.then.node(name);
-                self.then.space();
-                self.then.list(form, fields);
-            }
-            // Its text in the syntax includes the white space after it.
-            (Form::ItemStatement, _) => {
-                self.then.sequence(form, parts);
-                self.then.push(Piece::Join);
-            }
-            (Form::LetStatement, _) => self.let_statement(parts),
-            (Form::Binary, [_, operator, _]) if !is_assignment(operator.kind) => {
-                self.operators(node)
-            }
-            (Form::OrPattern, _) => self.alternatives(parts),
-            _ if is_postfix(form) => self.postfix(parts),
-            _ if lists::is_list(form, node.first.kind) => self.then.list(form, parts),
-            _ => self.then.sequence(form, parts),
-        }
-    }
-
-    /// All of a sequence's parts but the first.
-    fn later_parts(&mut self, form: Form, parts: &'a [Node<'a>]) {
-        self.next_part(Sequence {
-            form,
-            parts,
-            bounds: self.document.here(),
-            has_bounds: false,
-        });
-    }
-
-    /// Picks the gap from the parts on either side.
-    fn next_part(&mut self, mut sequence: Sequence<'a>) {
-        let (form, [previous, rest @ ..]) = (sequence.form, sequence.parts) else {
-            return;
-        };
-        let [part, after @ ..] = rest else {
-            return;
-        };
-
-        match (previous.kind, part.kind) {
-            (_, Syntax(Form::Clause)) => {
-                self.push(Piece::Indent);
-                self.new_line();
-                if previous.kind == part.kind {
-                    self.comments(part, BlankLine::Keep);
+            Syntax(Form::Block) => self.body(node),
+            Syntax(Form::If) => self.if_else(node, is_value),
+            Syntax(Form::Statement) => {
+                for part in node.parts.as_slice() {
+                    self.then.add(Step::Statement(part, false));
                 }
-                self.node(part);
-                self.then.push(Piece::Dedent);
             }
-            (_, WhereClause) => {
-                self.new_line();
-                let ends_item = matches!(after, [next, ..] if next.is(TokenKind::Semicolon));
-                self.then.where_clause(part.parts.as_slice(), !ends_item);
-            }
-            (_, LogicClause) if form == Form::Function => {
-                self.then
-                    .predicates(part.parts.as_slice(), Gap::Line, false);
-            }
-            (_, Token(TokenKind::Semicolon)) => self.node(part),
-            (LogicClause, _) if form == Form::Function => {
-                self.new_line();
-                self.part(form, part);
-            }
-            (Syntax(Form::Clause | Form::Attribute) | WhereClause, _) if !is_generic(form) => {
-                self.new_line();
-                self.part(form, part);
-            }
-            (operator, _) if is_assignment(operator) && assigns(form) => self.value(part),
-            (_, Token(TokenKind::Plus)) => {
-                if !sequence.has_bounds {
-                    (sequence.bounds, sequence.has_bounds) = (self.document.open(), true);
-                }
-                self.then.indented(Piece::Break(Gap::Space), part);
-            }
-            (Token(TokenKind::Plus), _) => {
-                self.then.indented(Piece::Gap(Gap::Space), part);
-                self.then.close(sequence.bounds);
-            }
-            // Parameters break before a result type does.
-            (Token(TokenKind::Arrow), _) if form != Form::Closure => {
-                let parameters = self.last_group;
-                self.then.spaced(part);
-                self.then.close(parameters);
-            }
-            _ => {
-                if needs_space(form, previous.kind, part) {
-                    self.space();
-                }
-                self.part(form, part);
-            }
-        }
-
-        sequence.parts = rest;
-        self.then.add(Step::NextPart(sequence));
-    }
-
-    /// A node whose layout may depend on its parent.
-    fn part(&mut self, parent: Form, node: &'a Node<'a>) {
-        let is_braced = node.first.kind == TokenKind::OpenBrace;
-        match (parent, node.kind) {
-            (Form::Function | Form::Loop | Form::DoFinally, Syntax(Form::Block)) => self.body(node),
-            (Form::Enum | Form::Variant, _) if is_braced => {
-                self.then.list(parent, node.parts.as_slice())
-            }
-            (_, Syntax(Form::List)) if is_braced => self.body(node),
             _ => self.node(node),
         }
     }
 
-    /// What follows a `=` or a `=>`. It moves down if its first line doesn't fit.
-    fn value(&mut self, node: &'a Node<'a>) {
-        let moved = self.document.open();
-        self.break_before(node, Piece::Break(Gap::Space));
-        self.document.close(moved);
-        self.then.indented_if_broken(moved, node);
+    pub(super) fn if_else(&mut self, node: &'a Node<'a>, is_value: bool) {
+        let [keyword, condition, block, rest @ ..] = node.parts.as_slice() else {
+            return self.then.sequence(Form::If, node.parts.as_slice());
+        };
+        let may_join = is_value
+            && is_one_expression(block)
+            && matches!(rest, [_, otherwise] if is_one_expression(otherwise));
+
+        self.comments(node, BlankLine::Drop);
+        let group = self.document.open();
+        self.then.node(keyword);
+        self.then.add(Step::Condition(Form::If, condition));
+        self.then.braces(block, may_join);
+
+        if let [keyword, otherwise] = rest {
+            self.then.spaced(keyword);
+            self.then.space();
+            match otherwise.kind {
+                Syntax(Form::If) => self.then.add(Step::ElseIf(otherwise)),
+                _ => self.then.braces(otherwise, may_join),
+            }
+        }
+        if may_join {
+            self.then.add(Step::CloseWithin(group, ELSE_WIDTH));
+        }
     }
 
-    /// An operator or a keyword with what follows it. Both are indented if `line` breaks.
-    fn movable_pair(&mut self, line: Piece<'a>, first: &'a Node<'a>, second: &'a Node<'a>) {
-        let moved = self.break_before(first, line);
-        self.then.indented_if_broken(moved, first);
+    /// If a condition breaks, its `{` moves down, unless the last line is as short as `})`.
+    pub(super) fn condition(&mut self, parent: Form, node: &'a Node<'a>) {
+        self.space();
+        self.comments(node, BlankLine::Drop);
+
+        let group = self.document.open();
+        self.then.operands(node, None);
+        let short_line = if parent == Form::Match {
+            2 * INDENT
+        } else {
+            INDENT
+        };
+        self.then.push(Piece::BreakPast(Gap::Space, short_line));
+        self.then.close(group);
+    }
+
+    /// What an arm has before its `=>`.
+    pub(super) fn guarded_pattern(&mut self, parts: &'a [Node<'a>]) {
+        let (pattern, guard) = split_at_token(parts, TokenKind::If);
+        let group = self.document.open();
+        self.then.sequence(Form::Arm, pattern);
+
+        if let [keyword, condition] = guard {
+            let ends_in_list = matches!(pattern, [.., end] if is_closer(end.last));
+            let line = Piece::BreakPast(Gap::Space, if ends_in_list { INDENT } else { 0 });
+            self.then.add(Step::MovablePair(line, keyword, condition));
+            self.then.close(group);
+        }
+    }
+
+    pub(super) fn let_statement(&mut self, parts: &'a [Node<'a>]) {
+        let (head, otherwise) = split_at_token(parts, TokenKind::Else);
+        let (pattern, initializer) = split_at_token(head, TokenKind::Eq);
+        let ([equals, value], [keyword, block, semicolon]) = (initializer, otherwise) else {
+            return self.then.sequence(Form::LetStatement, parts);
+        };
+
+        let whole = self.document.open();
+        let before_else = self.document.open();
+        self.then.sequence(Form::LetStatement, pattern);
+        self.then.spaced(equals);
+        self.then.add(Step::LetValue(LetElse {
+            whole,
+            before_else,
+            value,
+        }));
+
+        self.then.node(keyword);
         self.then.space();
-        self.then.indented_if_broken(moved, second);
+        self.then.braces(block, is_one_expression(block));
+        self.then.node(semicolon);
+        self.then.add(Step::CloseWithin(whole, ELSE_WIDTH));
     }
 
-    /// Writes the comments before a node, unless they are written already.
-    fn comments(&mut self, node: &Node<'a>, mut blank_line: BlankLine) {
-        if node.first.position < self.position {
-            return;
-        }
-        self.position = node.first.position.saturating_add(1);
+    pub(super) fn let_value(&mut self, statement: LetElse<'a>) {
+        let value = statement.value;
+        let pattern_breaks = self.document.width_since(statement.whole) >= TOO_WIDE;
+        self.value(value);
 
-        let mut after_opener = starts_list(self.previous);
-        let mut newlines: usize = 0;
-        let mut rest = node.first.trivia;
-        while let [byte, after @ ..] = rest {
-            if *byte != b'/' {
-                newlines = newlines.saturating_add((*byte == b'\n') as usize);
-                rest = after;
-                continue;
-            }
-
-            let (comment, later) = rest.split_at(syntax::unit_len(rest));
-            if self.previous.is_some() && newlines == 0 {
-                self.push(Piece::TrailingComment(comment));
-            } else {
-                let is_apart = newlines > 1 && !after_opener;
-                self.push(Piece::Gap(if is_apart { Gap::BlankLine } else { Gap::Line }));
-                self.push(Piece::Text(comment));
-                blank_line = BlankLine::Keep;
-                after_opener = false;
-            }
-            self.new_line();
-            self.previous = None;
-            newlines = 0;
-            rest = later;
-        }
-
-        let is_apart = blank_line == BlankLine::Add
-            || (blank_line == BlankLine::Keep && newlines > 1);
-        if is_apart && !after_opener && !ends_element(node.first.kind) {
-            self.push(Piece::Gap(Gap::BlankLine));
-        }
+        let is_list = matches!(
+            value.kind,
+            Parenthesized | Syntax(Form::Tuple | Form::Array)
+        );
+        let group = if !pattern_breaks && (is_list || is_plain_call(value)) {
+            None
+        } else {
+            Some(statement.before_else)
+        };
+        self.then.add(Step::BreakBeforeElse(group));
     }
 
-    /// A comment before the node forces the break.
-    fn break_before(&mut self, node: &Node<'a>, piece: Piece<'a>) -> Mark {
-        if node.follows_comment() {
-            self.new_line();
-        }
-        let mark = self.document.here();
-        self.push(piece);
-        mark
-    }
-
-    fn space(&mut self) {
-        self.push(Piece::Gap(Gap::Space));
-    }
-
-    fn new_line(&mut self) {
-        self.push(Piece::Gap(Gap::Line));
-    }
-
-    fn push(&mut self, piece: Piece<'a>) {
-        self.document.push(piece);
+    /// Without a group to end, the break gets one of its own, so `) else {` stays together.
+    pub(super) fn break_before_else(&mut self, group: Option<Mark>) {
+        let group = match group {
+            Some(open) => open,
+            None => self.document.open(),
+        };
+        self.push(Piece::Break(Gap::Space));
+        self.document.close(group);
     }
 }
 
-fn needs_space(form: Form, left: Kind, right: &Node<'_>) -> bool {
-    use TokenKind as T;
+fn is_one_expression(node: &Node<'_>) -> bool {
+    node.has_form(Form::Block)
+        && !node.contains_comment
+        && node.parts.len() == 3
+        && !matches!(
+            node.parts[1].kind,
+            Syntax(Form::Statement | Form::LetStatement | Form::ItemStatement)
+        )
+}
 
-    match (left, right.kind) {
-        // In antt, `--` starts a comment.
-        (Token(T::Minus), _) => right.first.kind == T::Minus,
-        (Token(T::Dot), _) => false,
-        _ if right.first.kind == T::Dot => false,
-        (Token(T::At), _) | (_, Token(T::Eq)) => true,
-        (Token(T::Identifier), Kind::Parenthesized)
-            if matches!(form, Form::Attribute | Form::Tuple) => { false }
-        (MacroBang, Verbatim) => right.first.kind == T::OpenBrace,
-        (_, MacroBang | Token(T::Comma | T::Colon | T::ColonColon | T::DotDot | T::DotDotEq)) => {
-            false
-        }
-        (_, Token(T::CloseParen | T::OpenBracket | T::CloseBracket | T::Lt | T::Gt)) => false,
-        (Token(T::OpenParen | T::OpenBracket | T::Lt | T::ColonColon | T::Pound), _) => false,
-        (Token(T::And | T::Question | T::DotDot | T::DotDotEq), _) => false,
-        (Token(T::Bang), _) if form == Form::Impl => right.first.kind == T::OpenBrace,
-        (Token(T::Bang), _) => form != Form::Unary,
-        (Token(T::Star), _) => form == Form::Clause,
-        (_, Token(T::Star)) => form != Form::Clause,
-        (Token(T::Or), _) | (_, Token(T::Or)) => form != Form::List,
-        (_, Syntax(Form::List | Form::TupleFields)) =>
-            !matches!(right.first.kind, T::OpenParen | T::Lt),
-        _ => form != Form::Path && form != Form::Restricted,
+fn blank_line(previous: &Node<'_>, next: &Node<'_>) -> BlankLine {
+    match (next.kind, short_item(previous), short_item(next)) {
+        (_, Some(above), Some(below)) if above == below => BlankLine::Drop,
+        _ if has_no_body(previous) && has_no_body(next) => BlankLine::Keep,
+        (Syntax(Form::Item | Form::Attribute), _, _) => BlankLine::Add,
+        _ => BlankLine::Keep,
     }
 }
 
-fn is_generic(form: Form) -> bool {
-    matches!(
-        form,
-        Form::LifetimeParameter | Form::TypeParameter | Form::ConstParameter | Form::LevelParameter
-    )
+/// Whether it is a member or a declaration that ends in `;`, like a constant.
+fn has_no_body(node: &Node<'_>) -> bool {
+    node.last == TokenKind::Semicolon
+        && matches!(
+            node.parts.last(),
+            Some(Node {
+                kind: Syntax(
+                    Form::Ghost | Form::Const | Form::Static | Form::TypeAlias | Form::Function
+                ),
+                ..
+            })
+        )
 }
 
-fn assigns(form: Form) -> bool {
-    matches!(
-        form,
-        Form::Binary
-            | Form::LetStatement
-            | Form::Const
-            | Form::Static
-            | Form::TypeAlias
-            | Form::Variant
-    )
-}
-
-fn is_assignment(kind: Kind) -> bool {
-    use TokenKind as T;
-
-    matches!(
-        kind,
-        Token(T::Eq | T::PlusEq | T::MinusEq | T::StarEq | T::SlashEq | T::PercentEq)
-            | Token(T::AndEq | T::OrEq | T::CaretEq | T::ShlEq | T::ShrEq)
-    )
-}
-
-fn is_closer(token: TokenKind) -> bool {
-    matches!(
-        token,
-        TokenKind::CloseParen | TokenKind::CloseBracket | TokenKind::CloseBrace
-    )
-}
-
-fn starts_list(token: Option<TokenKind>) -> bool {
-    match token {
-        Some(token) => is_opener(token) || token == TokenKind::Lt,
-        None => false,
+/// The form of a `#![..]`, a `use` or a `mod name;`.
+fn short_item(node: &Node<'_>) -> Option<Form> {
+    match (node.kind, node.parts.last()?.kind) {
+        (Syntax(Form::Attribute), _) => Some(Form::Attribute),
+        (_, Syntax(form @ (Form::GhostUse | Form::Use | Form::Module)))
+            if node.last == TokenKind::Semicolon => Some(form),
+        _ => None,
     }
-}
-
-fn ends_element(token: TokenKind) -> bool {
-    is_closer(token) || token == TokenKind::Gt || token == TokenKind::Comma
-}
-
-/// The parts before the first such token, and the rest.
-fn split_at_token<'n, 'a>(
-    parts: &'n [Node<'a>],
-    token: TokenKind,
-) -> (&'n [Node<'a>], &'n [Node<'a>]) {
-    for index in 0..parts.len() {
-        if parts[index].is(token) {
-            return parts.split_at(index);
-        }
-    }
-    parts.split_at(parts.len())
 }

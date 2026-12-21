@@ -1,189 +1,148 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is proved of the reals with excluded middle, and in the last statement with choice: each statement, and the name of its proof.
-from Prim.Native.Nat use suc, ℕ, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
-from reals.Analysis.Continuous use HasDeriv, Pointwise, Uniform
-from reals.Analysis.Cover use Covers, FiniteCover
-from reals.Analysis.Integral use ∫
-from reals.Analysis.Partial use DerivAt
-from reals.Dedekind use ℝ
-use reals.Dedekind.Embed
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+-- There is one ordered field with suprema.
+from reals.Dedekind use Above, Below, ℝ, ℝ-IsCut
+from reals.Dedekind.CutOrder use Below-Above
+from reals.Dedekind.Embed use
+    Above-to_cut, Below-to_cut, to_cut, to_cut-add, to_cut-lt, to_cut-mul, to_cut-rat,
+    to_cut_injective, ≡_of_no_rat
+from reals.Dedekind.Real use ℝ_field
 from reals.Field.CompleteField use
-    Archimedean, Complete, Converges, In, OrderedField, rat, whole, 𝟘, 𝟙, ◌#◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌,
-    ◌≤±◌, ◌≤◌
+    Archimedean, OrderedField, inv, neg, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use
+    algebra, fold-rat, mul-inv, not-lt_of_≤, not-≤_of_<, rat-add, rat-mul, rat-pos, rat_mono, reify,
+    ≤_of_<, ≤_of_not-lt
+from reals.Field.Size use not-≤-sub, ◌≺◌
+from reals.Field.Strict use sub-pos
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ, ◌<◌ as ◌<ℚ◌
-use reals_classical.CauchyReal
-from reals_classical.CauchyReal use CloseFrom
-use reals_classical.Classical
-from reals_classical.Classical use ◌⁻¹
-use reals_classical.Compact
-use reals_classical.Fundamental
-use reals_classical.LeastUpperBound
+from reals.Rational.Rat use ℚ, ◌+◌ as ◌+ℚ◌, ◌<◌ as ◌<ℚ◌
+from reals.Rational.RatFacts use inv-pos, mul-inv_of_pos, zero-lt-one
+from reals.Rational.RatLaws use total
+from reals.Solver.Linear use lin, multiple, of_<, of_≡, over, refute, ◌&◌, ◌✕◌
+from reals.Solver.Poly use follows, var
+from reals.Solver.Ring use rat-neg
+from reals_classical.Classical use <_of_not-≤, merely
 from reals_classical.LeastUpperBound use HasSuprema
-use reals_classical.MeanValue
-use reals_classical.Onto
-use reals_classical.RealCover
-use reals_classical.Sequences
-use reals_classical.Sequential
-use reals_classical.Unique
-from std.Equiv use IsEquiv, ◌≃◌
-from std.Logic use ◌↔◌, ◌⊎◌
-from std.Path use ◌≡◌
-from std.Quot use Quot, mk
+from std.Equiv use IsEquiv, iso_to_equiv
+from std.Logic use inr, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop, ◌↔◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+mod Unique {ℓ} where
 
--- the order is total
-pub trichotomy : (x y : ℝ) → (x < y) ⊎ ((x ≡ y) ⊎ (y < x))
-trichotomy = Classical.trichotomy
+mod _ {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  ≤-sub : (p d m : R) → p + d ≤ m → p ≤ m - d
+  ≤-sub = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h unfold follows in tt
 
--- what is not 0 has an inverse
-pub mul-⁻¹ : (x : ℝ) → ¬ (x ≡ 𝟘) → x * x ⁻¹ ≡ 𝟙
-mul-⁻¹ = Classical.mul-⁻¹
+  neg-≤ : (x q : R) → neg x ≤ q → neg q ≤ x
+  neg-≤ = over (algebra R) 2 _ λ ρ. simp reify λ h. lin h unfold follows in tt
 
--- the inverse is total, and 0 at 0
-pub ⁻¹-zero : 𝟘 {R = ℝ} ⁻¹ ≡ 𝟘
-⁻¹-zero = Classical.⁻¹-zero ℝ
+  pos_of_above_inv : (d i n : R) → 𝟘 ≺ d → d * i ≡ 𝟙 → i ≺ n → 𝟘 ≺ n
+  pos_of_above_inv = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ)
+        λ h e k g. refute (of_< h ✕ of_< k & of_< h ✕ g & of_≡ e) unfold follows in tt
 
--- a real that is not negative has a whole part
-pub whole_part : (x : ℝ) → 𝟘 ≤ x → (n : ℕ) × (whole n ≤ x) × (x < whole (suc n))
-whole_part = Classical.whole_part
+  inv_below : (d i n e : R) → 𝟘 ≺ d → d * i ≡ 𝟙 → i ≺ n → n * e ≡ 𝟙 → 𝟘 ≺ e → e ≺ d
+  inv_below = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ)
+        λ h u k v p g.
+          refute
+            (of_< k ✕ of_< h ✕ of_< p & multiple (var 3) (of_≡ u) & multiple (var 0) (of_≡ v) & g)
+            unfold follows in tt
 
--- a set of any level that has a member and a bound has a least upper bound
-pub sup {κ} : HasSuprema {1, κ} ℝ
-sup = LeastUpperBound.sup
+  step_below : (q e x y : R) → q ≤ x → e ≺ y - x → q + e ≺ y
+  step_below =
+      over (algebra R) 4 _ λ ρ. simp reify λ h k g. refute (h & of_< k & g) unfold follows in tt
 
--- there is one ordered field with suprema
-pub unique {ℓ} : (R : Type ℓ) ⦃𝓕 : OrderedField R⦄
+mod _ {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ (sup : HasSuprema {ℓ, ℓ} R) where
+  -- the supremum of a set of rationals
+  pub sup-rat : (T : ℚ → Type 0)
+      → ∥ ((q : ℚ) × T q) ∥₁
+      → ∥ ((b : R) × ((q : ℚ) → T q → rat q ≤ b)) ∥₁
+      → (m : R) × ((q : ℚ) → T q → rat q ≤ m) × ((b : R) → ((q : ℚ) → T q → rat q ≤ b) → m ≤ b)
+  sup-rat T some bounded =
+      let bounds : (b : R)
+          → ((q : ℚ) → T q → rat q ≤ b)
+          → (x : R) → (q : ℚ) × T q × (rat q ≡ x)
+          → x ≤ b =
+        λ b h x (q, t, e). subst (λ w. w ≤ b) e (h q t) in
+      let (m, (upper, least)) =
+        sup (λ x. (q : ℚ) × T q × (rat q ≡ x)) (∥∥₁_map some λ (q, t). (rat q, (q, t, refl)))
+          (∥∥₁_map bounded λ (b, h). (b, bounds b h)) in
+      (m, λ q t. upper _ (q, t, refl), λ b h. least b (bounds b h))
+
+  -- a bounded set of rationals does not hold q + δ with each q
+  no_steps : (T : ℚ → Type 0) (δ : ℚ)
+      → Q.𝟘 <ℚ δ
+      → (q : ℚ) → T q
+      → (b : R) → ((p : ℚ) → T p → rat p ≤ b)
+      → ¬ ((p : ℚ) → T p → T (p +ℚ δ))
+  no_steps T δ d q t b h step =
+      let (m, upper, least) = sup-rat T ∣ (q, t) ∣₁ ∣ (b, h) ∣₁ in
+      not-≤-sub m _ (not-≤_of_< _ _ (rat-pos R δ d))
+        (least _ λ p s. ≤-sub _ _ m (subst (λ w. w ≤ m) (rat-add p δ) (upper _ (step p s))))
+
+  rat_above : (x : R) → ∥ ((q : ℚ) × (x < rat q)) ∥₁
+  rat_above x = merely λ n.
+      no_steps (λ _. Unit) Q.𝟙 zero-lt-one Q.𝟘 tt x (λ p _. ≤_of_not-lt _ x λ l. n (p, l)) λ _ _. tt
+
+  rat_inside : (d : R) → 𝟘 < d → ∥ ((δ : ℚ) × (Q.𝟘 <ℚ δ) × (rat δ ≺ d)) ∥₁
+  rat_inside d h = ∥∥₁_map (rat_above (inv d (inr h))) λ (n, k).
+      let p = not-≤_of_< _ _ h in
+      let e = mul-inv d (inr h) in
+      let l = not-≤_of_< _ _ k in
+      let N : Q.𝟘 <ℚ n = λ g. pos_of_above_inv d _ _ p e l (rat_mono R _ _ g) in
+      (Q.inv n, inv-pos n N,
+        inv_below d _ _ _ p e l (sym (rat-mul n _) ∙ ap rat (mul-inv_of_pos n N))
+          (not-≤_of_< _ _ (rat-pos R _ (inv-pos n N))))
+
+  rat_between : (x y : R) → x < y → ∥ ((q : ℚ) × (x < rat q) × (rat q < y)) ∥₁
+  rat_between x y h = ∥∥₁_elim (rat_inside (y - x) (sub-pos x y h)) ∥∥₁_prop λ (δ, d, small).
+      ∥∥₁_elim (rat_above (neg x)) ∥∥₁_prop λ (q, k). merely λ n.
+        no_steps (λ p. rat p ≤ x) δ d (Q.neg q)
+          (subst (λ w. w ≤ x) (sym (rat-neg (algebra R) q)) (neg-≤ x _ (≤_of_< _ _ k))) x (λ p s. s)
+          λ p s. ≤_of_not-lt _ x λ l. n (p +ℚ δ, l,
+            <_of_not-≤ _ y (subst (λ w. w ≺ y) (sym (rat-add p δ)) (step_below _ _ x y s small)))
+
+  -- outside this block: `let instance 𝓐 = archimedean sup in …`
+  instance pub archimedean : Archimedean R
+  archimedean = record { archimedean = rat_between }
+
+  -- the member of R that stands where x does
+  from_cut : (x : ℝ) → (r : R) × (to_cut r ≡ x)
+  from_cut x =
+      let bounds : (u : ℚ) → Above x u → (q : ℚ) → Below x q → rat {R = R} q ≤ rat u =
+        λ u U q l. rat_mono R q u (total u q (Below-Above x q u l U)) in
+      let (m, upper, least) =
+        sup-rat (Below x) (ℝ-IsCut x).some_lower
+          (∥∥₁_map (ℝ-IsCut x).some_upper λ (u, U). (rat u, bounds u U)) in
+      (m,
+        ≡_of_no_rat _ x (λ q l u. not-lt_of_≤ m _ (least _ (bounds q u)) ((Below-to_cut m q).0 l))
+          λ q u l. not-lt_of_≤ _ m (upper q l) ((Above-to_cut m q).0 u))
+
+pub unique : (R : Type ℓ) ⦃𝓕 : OrderedField R⦄
     → HasSuprema {ℓ, ℓ} R
     → (e : ℝ → R) × IsEquiv e
       × ((q : ℚ) → e (rat q) ≡ rat q)
       × ((x y : ℝ) → e (x + y) ≡ e x + e y)
       × ((x y : ℝ) → e (x * y) ≡ e x * e y)
       × ((x y : ℝ) → (x < y) ↔ (e x < e y))
-unique = Unique.unique
-
--- each complete Archimedean field is ℝ
-pub onto {ℓ} : (R : Type ℓ) ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ ⦃𝓒 : Complete R⦄
-    → (e : R → ℝ) × ((x : ℝ) → (r : R) × (e r ≡ x))
-      × ((q : ℚ) → e (rat q) ≡ rat q)
-      × ((x y : R) → e x + e y ≡ e (x + y))
-      × ((x y : R) → e x * e y ≡ e (x * y))
-      × ((x y : R) → (x < y) ↔ (e x < e y))
-onto R = (Embed.to_cut, Onto.onto R, Embed.to_cut-rat R, Embed.to_cut-add, Embed.to_cut-mul,
-    Embed.to_cut-lt)
-
--- ℝ is the Cauchy sequences of rationals up to coming close, and the class of a real holds the sequences that converge to it
-pub cauchy :
-    (e : ℝ ≃ Quot λ (s t : (u : ℕ → ℚ) × CloseFrom u u). CloseFrom s.0 t.0) × ((x : ℝ) (s : ℕ → ℚ)
-        (c : CloseFrom s s)
-      → Converges (λ n. rat (s n)) x
-      → e.0 x ≡ mk (s, c))
-cauchy = (CauchyReal.ℝ≃Cauchy, CauchyReal.ℝ≃Cauchy-limit)
-
--- intermediate values
-pub ivt : (a b : ℝ) (f : ℝ → ℝ)
-    → a ≤ b
-    → Pointwise a b f
-    → f a ≤ 𝟘
-    → 𝟘 ≤ f b
-    → (x : ℝ) × In a b x × (f x ≡ 𝟘)
-ivt = Compact.ivt
-
--- a greatest value is reached
-pub evt : (a b : ℝ) (f : ℝ → ℝ)
-    → a ≤ b
-    → Pointwise a b f
-    → (x : ℝ) × In a b x × ((y : ℝ) → In a b y → f y ≤ f x)
-evt = Compact.evt
-
--- Heine–Borel, for real ends and an index at any level
-pub heine_borel_real {κ} : (I : Type κ) (l r : I → ℝ) (a b : ℝ)
-    → a ≤ b
-    → ((x : ℝ) → In a b x → ∥ ((i : I) × (l i < x) × (x < r i)) ∥₁)
-    → ∥ (
-        (n : ℕ) × (pick : ℕ → I) × ((x : ℝ)
-          → In a b x
-          → ∥ ((k : ℕ) × (k ≤ℕ n) × (l (pick k) < x) × (x < r (pick k))) ∥₁)) ∥₁
-heine_borel_real = RealCover.heine_borel
-
--- with rational ends, as in the book
-pub heine_borel {ℓ} : (I : Type ℓ) (l r : I → ℚ) (a b : ℝ)
-    → a ≤ b
-    → ((x : ℝ) → In a b x → ∥ ((i : I) × (rat (l i) < x) × (x < rat (r i))) ∥₁)
-    → FiniteCover I l r a b
-heine_borel = Compact.heine_borel
-
--- a cover of each point is a cover that is built
-pub Covers-of_pointwise {ℓ} : (I : Type ℓ) (l r : I → ℚ) (a b : ℚ)
-    → ((x : ℝ) → rat a < x → x < rat b → ∥ ((i : I) × (rat (l i) < x) × (x < rat (r i))) ∥₁)
-    → a <ℚ b
-    → Covers I l r a b
-Covers-of_pointwise = Compact.Covers-of_pointwise
-
--- continuous at each point is uniformly continuous, so it has an integral
-pub Uniform-of_Pointwise : (a b : ℝ) (f : ℝ → ℝ) → a ≤ b → Pointwise a b f → Uniform a b f
-Uniform-of_Pointwise = Compact.Uniform-of_Pointwise
-
--- mean values: continuous from a to b, with a derivative inside
-pub mean_value : (a b : ℝ) (f f' : ℝ → ℝ)
-    → a < b
-    → Pointwise a b f
-    → ((x : ℝ) (h : In a b x) → a < x → x < b → DerivAt (λ y (k : In a b y). f y) x h (f' x))
-    → (c : ℝ) × (a < c) × (c < b) × (f b - f a ≡ f' c * (b - a))
-mean_value = MeanValue.mean_value_open
-
--- a uniformly continuous derivative at each point is a uniform derivative
-pub HasDeriv-of_DerivAt : (a b : ℝ) (F f : ℝ → ℝ)
-    → Uniform a b f
-    → ((x : ℝ) (h : In a b x) → DerivAt (λ y (k : In a b y). F y) x h (f x))
-    → HasDeriv a b F f
-HasDeriv-of_DerivAt = Fundamental.HasDeriv-of_DerivAt
-
--- the fundamental theorem, from a uniformly continuous derivative at each point, ends included
-pub fundamental : (a b : ℝ) (F f : ℝ → ℝ) (h : a ≤ b) (u : Uniform a b f)
-    → ((x : ℝ) (k : In a b x) → DerivAt (λ y (j : In a b y). F y) x k (f x))
-    → ∫ a b f h u ≡ F b - F a
-fundamental = Fundamental.fundamental
-
--- the same for an F that is defined from a to b alone
-pub fundamental_partial :
-    (a b : ℝ) (F : (x : ℝ) → In a b x → ℝ) (f : ℝ → ℝ) (h : a ≤ b) (u : Uniform a b f)
-    → ((x : ℝ) (k : In a b x) → DerivAt F x k (f x))
-    → (i : In a b a) (j : In a b b) → ∫ a b f h u ≡ F b j - F a i
-fundamental_partial = Fundamental.fundamental_partial
-
--- a sequence that rises under a bound converges
-pub Converges-of_mono : (s : ℕ → ℝ) (b : ℝ)
-    → ((n : ℕ) → s n ≤ s (suc n))
-    → ((n : ℕ) → s n ≤ b)
-    → (y : ℝ) × Converges s y × ((n : ℕ) → s n ≤ y) × (y ≤ b)
-Converges-of_mono = Sequences.Converges-of_mono
-
--- a bounded sequence has a subsequence that converges
-pub bolzano_weierstrass : (s : ℕ → ℝ) (a b : ℝ)
-    → ((n : ℕ) → In a b (s n))
-    → (φ : ℕ → ℕ) × ((n : ℕ) → φ n <ℕ φ (suc n)) × ((y : ℝ) × In a b y × Converges (λ n. s (φ n)) y)
-bolzano_weierstrass = Sequences.bolzano_weierstrass
-
--- some real is apart from all members of a sequence
-pub uncountable : (s : ℕ → ℝ) → (x : ℝ) × ((n : ℕ) → x # s n)
-uncountable = Sequences.uncountable
-
--- continuous along sequences at all points is continuous
-pub Pointwise-of_sequential : (a b : ℝ) (f : ℝ → ℝ)
-    → ((s : ℕ → ℝ) (x : ℝ)
-        → ((n : ℕ) → In a b (s n))
-        → In a b x
-        → Converges s x
-        → Converges (λ n. f (s n)) (f x))
-    → Pointwise a b f
-Pointwise-of_sequential = Sequential.Pointwise-of_sequential
-
--- at one point this takes choice
-pub continuous_at_of_sequential : (a b : ℝ) (f : ℝ → ℝ) (x : ℝ)
-    → ((s : ℕ → ℝ) → ((n : ℕ) → In a b (s n)) → Converges s x → Converges (λ n. f (s n)) (f x))
-    → (ε : ℚ) → Q.𝟘 <ℚ ε
-    → ∥ ((δ : ℚ) × (Q.𝟘 <ℚ δ) × ((y : ℝ) → In a b y → x - y ≤± rat δ → f x - f y ≤± rat ε)) ∥₁
-continuous_at_of_sequential = Sequential.continuous_at_of_sequential
+unique R sup =
+    let instance 𝓐 = archimedean sup in
+    let e : ℝ → R = λ x. (from_cut sup x).0 in
+    let back : (x : ℝ) → to_cut (e x) ≡ x = λ x. (from_cut sup x).1 in
+    (e,
+      (iso_to_equiv (record {
+        fun = e;
+        inv = to_cut;
+        rinv = λ r. to_cut_injective _ r (back _);
+        linv = back;
+      })).1,
+      λ q. to_cut_injective _ _ (back (rat q) ∙ sym (to_cut-rat R q)),
+      λ x y.
+        to_cut_injective _ _
+          (back (x + y) ∙ sym (ap₂ ◌+◌ (back x) (back y)) ∙ to_cut-add (e x) (e y)),
+      λ x y.
+        to_cut_injective _ _
+          (back (x * y) ∙ sym (ap₂ ◌*◌ (back x) (back y)) ∙ to_cut-mul (e x) (e y)),
+      λ x y. (λ h. (to_cut-lt (e x) (e y)).1 (subst₂ ◌<◌ (sym (back x)) (sym (back y)) h),
+        λ h. subst₂ ◌<◌ (back x) (back y) ((to_cut-lt (e x) (e y)).0 h)))

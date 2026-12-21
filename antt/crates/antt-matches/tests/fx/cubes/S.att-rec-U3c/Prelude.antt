@@ -1,19 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+from Prelude use ℕ, zero, suc, S¹, base, loop, W, w, B, lp2
 
-pub data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-pub data W : Type 0 where
-  w : ℕ → W
-
-abbrev pub B : ℕ → Type 0
-B = ℕ.Below {0} (λ _. S¹)
-
-abbrev pub lp2 : S¹ → S¹ → 𝕀 → S¹
-lp2 a b i = b
+abbrev pub fR : S¹ → W → S¹
+fR base (w zero) = base
+fR base (w (suc zero)) = base
+fR base (w (suc (suc m))) = base
+fR (loop i) (w zero) = loop i
+fR (loop i) (w (suc zero)) = loop i
+fR (loop i) (w (suc (suc m))) = lp2 (fR (loop i) (w m)) (loop i) i

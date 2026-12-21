@@ -1,356 +1,398 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the states of the two programs go together.
+-- An operation that is copied, and reaches out of the function.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use max, suc, ℕ, ◌+◌, ◌^◌
+from Rattle.flat_ir.specs.Lemmas.Equations use
+    atomic_step, barrier_step, call_step, copy_step, expose_step, return_step
+use Rattle.flat_ir.specs.Meaning
 from Rattle.flat_ir.specs.Meaning use
-    Move, State, calls, copies, goes, halts, is_as, is_float_value, move, onward, reads, returns,
-    value, writes
+    Move, State, about_to_send, after_call, calls, copies, forbidden, giving, goes, halts, onward,
+    pending, returns, stack_words, step, word, word_for
+from Rattle.flat_ir.specs.Operators use is_width
 from Rattle.flat_ir.specs.Program use
-    IsOperand, IsPlacement, IsShaped, Placement, Program, gives_value, kind_at, op_at, third
-from Rattle.flat_ir.specs.Words use Word, unknown
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_rules.specs.Cells use AreIn, Cells, IsMoreByte
-from Rattle.flat_rules.specs.Knowing use IsInformed
-from Rattle.flat_rules.specs.Lemmas.Marks use AreNamed
-from Rattle.flat_rules.specs.Lemmas.More use
-    HasMoreAs, IsMoreAs, StandsFor, StandsWhole, follows_some, unknown_as
-from Rattle.flat_rules.specs.Lemmas.Moving use slides_then
-from Rattle.flat_rules.specs.Lemmas.Pointing use same_word
-from Rattle.flat_rules.specs.Lemmas.Sound use are_before, given_value, same_value
-from Rattle.flat_rules.specs.Lockstep use
-    Again, Follows, Together, both_move, source_gives_up, source_goes, source_halts, source_reads,
-    source_rewrites
-from Rattle.flat_rules.specs.Rebuilt use Choice, IsRebuilding, Plan, Stays
-from Rattle.flat_stages.specs.Building use IsMore, IsSound, Slides, stays as at_once
-from Rattle.flat_stages.specs.Stages use HidesUnused
+    Program, atomic_call, indirect_call, never, parameter_keys, result_keys, symbol_call
+from Rattle.flat_ir.specs.Words use Word, is_marked, low_part, number_in, plain, unknown
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_rules.specs.Lemmas.More use StandsFor, same_as, word_more
+from Rattle.flat_rules.specs.Lemmas.Moving use is_past, or_halts, steps
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Copying use copies_quietly
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Falling
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Falling use Done, IsCopied, Turn
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Relating use
+    Case, HasValues, IsFine, Then, new_move, old_move, stands, stopped, then_fell
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Turning use
+    Decided, about_to, all_pending, both_give_up, both_send, fine_by, marked_more, moves_by,
+    same_stack, some_cond, sound_by, then, together, unless_marked
+from Rattle.flat_rules.specs.Lemmas.Words use number_in_more
+from Rattle.flat_rules.specs.Rebuilt use anew, may_be_copied
+from Rattle.flat_stages.specs.Building use IsSound, falls_through, stays
+from Rattle.wide_run.specs.Run use Junk
 from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from RattleLanguage.Options use only_if, ◌>>=◌
+from native.Bool use eqb, leb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub record Case : Type 0 where
-  pub old : Program
-  pub whole : Program
-  pub choice : Choice
-  pub plan : Plan
-  pub is_rebuilding : IsRebuilding old choice whole plan
-  pub are_shaped : IsShaped old × IsShaped whole
-  pub same_objects : whole.objects ≡ old.objects
-  pub same_parameters : whole.stack_parameters ≡ old.stack_parameters
-  pub placement : Placement
-  pub is_placement : IsPlacement old.objects placement
-  pub hides : HidesUnused whole placement
-  pub symbol : ℕ → ℕ
+mod _ {it : Case} {rank : ℕ} {s t : State} (turn : Turn it rank s t)
+    (copied : IsCopied turn (anew it.old it.choice it.whole it.plan (Falling.here turn))) where
+  abbrev here : Op
+  here = Falling.here turn
 
-abbrev pub AreMore : (less more : List (ℕ × Word)) → Type 0
-AreMore [] [] = Unit
-AreMore (first ∷ less) (other ∷ more) =
-    (first.0 ≡ other.0) × IsMore first.1 other.1 × AreMore less more
-AreMore _ _ = ⊥
+  abbrev copy : Op
+  copy = anew it.old it.choice it.whole it.plan here
 
-abbrev pub cleared : Program → Placement → State → State
-cleared program placement now = record (onward program placement now) {
-  values = λ index. cond (ltb index now.position) (now.values index) none;
-}
+  abbrev Kept : Kind → Type 0
+  Kept kind = here.kind ≡ kind → Done turn
 
-mod _ (it : Case) where
-  abbrev pub total : ℕ
-  total = length it.old.ops
+  -- With the words settled, both take the operation's step again.
+  again : (junk mine : Junk) (words : List ℕ)
+      → junk 0 ≡ mine 0
+      → let from = about_to_send it.old it.placement s junk words in
+        let to = about_to_send it.whole it.placement t mine words in
+        from.gives_up ≡ false
+        → (old_move it from ≡ or_halts (step it.old it.placement from it.symbol here))
+          × (new_move it to ≡ or_halts (step it.whole it.placement to it.symbol copy))
+  again junk mine words same running =
+      (steps it.old it.placement it.symbol (about_to_send it.old it.placement s junk words) running
+          turn.bound.0 turn.may,
+        moves_by it (about_to_send it.whole it.placement t mine words) copy
+          (Falling.is_here turn copied) (rw same at running) (Falling.may_too turn copied))
 
-  abbrev pub old_move : State → Move
-  old_move s = move it.old it.placement s it.symbol
+  -- After a call or a write that returns.
+  back : (later ready : State)
+      → falls_through here ≡ true
+      → (later.position ≡ suc s.position) × (ready.position ≡ suc t.position)
+      → (later ≡ record s {
+        position = later.position;
+        gives_up = false;
+        thread_pointer = later.thread_pointer;
+        values = later.values;
+        incoming = later.incoming;
+        outgoing = [];
+        sent = none;
+      })
+        × (ready ≡ record t {
+          position = ready.position;
+          gives_up = false;
+          thread_pointer = later.thread_pointer;
+          values = ready.values;
+          incoming = later.incoming;
+          outgoing = [];
+          sent = none;
+        })
+      → HasValues it later ready
+      → IsSound it.old it.placement it.symbol later × IsFine it ready
+      → Then it later ready
+  back later ready goes_on (next, also) (own, other) values (sound, fine) = then_fell it (
+      Falling.falls turn later ready (copied.on goes_on)
+        (next, Falling.further turn copied ready also)
+        (rw (own, other) refl, rw own refl, rw other refl)
+        (rw (own, other) turn.fell.is_alike.frame.0, rw other refl)
+        (values, Falling.store_stays turn (rw own (refl, refl)) (rw other (refl, refl)))
+        (λ _ _ came. rw other came, rw (own, other) tt) fine sound)
 
-  abbrev pub new_move : State → Move
-  new_move t = move it.whole it.placement t it.symbol
+  exposes : Kept Kind.Expose
+  exposes is_it =
+      let alike = turn.fell.is_alike in
+      let stands = Falling.first turn copied λ never. cc only (never, is_it) in
+      rw (expose_step it.old it.placement s it.symbol here is_it) (
+        then it (word it.old it.placement s here.a) _ λ less is_less.
+          let (more, is_more, has) =
+            word_more it.old it.whole it.placement s t stands less is_less in
+          let own =
+            λ (junk : Junk). record (onward it.old it.placement s) { gives_up = eqb (junk 0) 1 } in
+          let other = λ (junk : Junk). record (onward it.whole it.placement t) {
+            gives_up = eqb (junk 0) 1;
+          } in
+          unless_marked it t (is_marked 8 less) (is_marked 8 more) own other stays
+            (Falling.is_move turn copied
+              ∙ rw (expose_step it.whole it.placement t it.symbol copy is_it, is_more) refl)
+            (marked_more 8 omega has) refl
+            λ _ moves also mine.
+              let goes_on : falls_through here ≡ true = rw is_it refl in
+              let (rank_after, near) = then_fell it (
+                Falling.falls turn (own mine) (other mine) (copied.on goes_on)
+                  (refl, Falling.further turn copied (other mine) refl)
+                  (refl, turn.fell.sent.0, turn.fell.sent.1) alike.frame
+                  (Falling.nothing_new turn (own mine) (other mine)
+                      (λ never. cc only (never, is_it)) (refl, refl, refl),
+                    Falling.store_stays turn (refl, refl) (refl, refl))
+                  (Falling.none_arrived turn (own mine) (other mine) refl, alike.outgoing)
+                  (fine_by it t _ turn.fell.is_fine also mine
+                    (inr (refl, rw (Falling.same_op turn copied) goes_on)))
+                  (sound_by it s _ turn.fell.is_sound moves mine)) in
+              (mine, (rank_after, inl near)))
 
-  abbrev pub SlidesOn : (from to : State) → Type 0
-  SlidesOn = Slides it.whole it.placement it.symbol
+  waits : Kept Kind.Barrier
+  waits is_it =
+      let goes_on : falls_through here ≡ true = rw is_it refl in
+      let other = barrier_step it.whole it.placement t it.symbol copy is_it in
+      let moves = Falling.is_move turn copied ∙ ap or_halts other in
+      rw (barrier_step it.old it.placement s it.symbol here is_it) (record {
+        follows = λ own.
+            (together it t _ _ stays moves (refl, refl,
+                λ results _.
+                  let later = record (after_call it.old it.placement s) {
+                    thread_pointer = get_or results 0 0;
+                  } in
+                  let ready = record (after_call it.whole it.placement t) {
+                    thread_pointer = get_or results 0 0;
+                  } in
+                  back later ready goes_on (refl, refl)
+                    (rw turn.running refl, rw (Falling.also_running turn) refl)
+                    (Falling.nothing_new turn later ready (λ never. cc only (never, is_it))
+                      (refl, refl, refl))
+                    (sound_by it s _ turn.fell.is_sound own results,
+                      fine_by it t _ turn.fell.is_fine moves (λ never. omega only never) results
+                        (inr (refl, rw (Falling.same_op turn copied) goes_on))))).follows
+              own;
+      })
 
-  abbrev pub IsStaying : ℕ → Type 0
-  IsStaying = Stays it.old it.choice it.whole it.plan
+  gives_back : Kept Kind.Return
+  gives_back is_it =
+      let less = map (pending s.outgoing) result_keys in
+      let more = map (pending t.outgoing) result_keys in
+      rw (return_step it.old it.placement s it.symbol here is_it) (
+        both_send it t less more returns returns stays turn.fell.sent
+          (Falling.is_move turn copied
+            ∙ ap or_halts (return_step it.whole it.placement t it.symbol copy is_it))
+          (all_pending s.outgoing t.outgoing result_keys turn.fell.is_alike.outgoing)
+          (λ unmarked junk mine words same _ running.
+            let (own, other) = again junk mine words same running in
+            let from = about_to_send it.old it.placement s junk words in
+            let to = about_to_send it.whole it.placement t mine words in
+            rw (own, other, return_step it.old it.placement from it.symbol here is_it,
+                return_step it.whole it.placement to it.symbol copy is_it, unmarked.0, unmarked.1)
+              refl)
+          (turn.fell.is_sound, turn.fell.is_fine))
 
-  abbrev pub Has : (index : ℕ) → Word → State → Type 0
-  Has index word t =
-      HasMoreAs (is_float_value it.old it.placement index) word
-        (value it.whole it.placement t (it.plan.value index))
-      × ((is_float : Bool)
-          → is_as it.old it.placement is_float index ≡ true
-          → is_as it.whole it.placement is_float (it.plan.value index) ≡ true)
+  calls_out : Kept Kind.Call
+  calls_out is_it =
+      let alike = turn.fell.is_alike in
+      let same_c : copy.c ≡ here.c = rw is_it refl in
+      let stack = stack_words s.outgoing in
+      let keys = parameter_keys stack in
+      let may = eqb here.x 3 || it.placement.may_call in
+      let callee =
+        cond (eqb here.x 1 || eqb here.x 2) (indirect_call (eqb here.x 2) stack)
+          (symbol_call here.c stack) in
+      let is_real : ¬ (callee ≡ never) = grind_qf only in
+      let after = λ (program : Program) (now : State) (results : List ℕ).
+        record (after_call program it.placement now) {
+          position = cond (eqb here.x 3) (length program.ops) (suc now.position);
+          incoming = word_for result_keys results;
+        } in
+      let own_call = λ (now : State). call_step it.old it.placement now it.symbol here is_it in
+      let new_call = λ (now : State). call_step it.whole it.placement now it.symbol copy is_it in
+      let same = same_stack s.outgoing t.outgoing alike.outgoing in
+      rw (own_call s) (
+        by_test may
+          (λ allowed. rw allowed (
+            both_send it t (map (pending s.outgoing) keys) (map (pending t.outgoing) keys)
+              (λ words. calls callee words (after it.old s))
+              (λ words. calls callee words (after it.whole t)) stays turn.fell.sent
+              (Falling.is_move turn copied ∙ rw (new_call t, allowed, same, same_c) refl)
+              (all_pending s.outgoing t.outgoing keys alike.outgoing)
+              (λ unmarked junk mine words head (sound, fine) running.
+                let (own, other) = again junk mine words head running in
+                let from = about_to_send it.old it.placement s junk words in
+                let to = about_to_send it.whole it.placement t mine words in
+                let moves : old_move it from ≡ calls callee words (after it.old from) =
+                  own ∙ rw (own_call from, allowed, unmarked.0) refl in
+                let also : new_move it to ≡ calls callee words (after it.whole to) =
+                  other ∙ rw (new_call to, allowed, same, same_c, unmarked.1) refl in
+                rw (moves, also) (refl, refl,
+                    λ results _.
+                      by_test (eqb here.x 3)
+                        (λ for_good. (0,
+                          stopped (
+                            is_past it.old it.placement it.symbol (after it.old from results)
+                              running (rw for_good (omega only)))))
+                        λ comes_back.
+                          let goes_on : falls_through here ≡ true = rw (is_it, comes_back) refl in
+                          let next : (after it.whole to results).position ≡ suc t.position =
+                            rw comes_back refl in
+                          back (after it.old from results) (after it.whole to results) goes_on
+                            (rw comes_back refl, next)
+                            (rw running refl, rw (← head, running, alike.frame.1) refl)
+                            (Falling.nothing_new turn (after it.old from results)
+                              (after it.whole to results) (λ loop. cc only (loop, is_it))
+                              (refl, refl, refl))
+                            (sound_by it from _ sound moves results,
+                              fine_by it to _ fine also is_real results
+                                (inr (next, rw (Falling.same_op turn copied) goes_on)))))
+              (turn.fell.is_sound, turn.fell.is_fine)))
+          λ barred. rw barred (
+            together it t _ (forbidden it.whole it.placement t) stays
+              (Falling.is_move turn copied ∙ rw (new_call t, barred) refl) (both_give_up it s t)))
 
-  abbrev pub HasValues : (s t : State) → Type 0
-  HasValues s t =
-      (index : ℕ) (word : Word)
-      → IsStaying index × (gives_value (kind_at it.old index) ≡ true)
-      → s.values index ≡ some word
-      → Has index word t
+  syncs : Kept Kind.Atomic
+  syncs is_it =
+      let alike = turn.fell.is_alike in
+      let other_kind : ¬ (here.kind ≡ Kind.Constant) = λ never. cc only (never, is_it) in
+      let same_c : copy.c ≡ it.plan.value here.c = rw is_it refl in
+      let last : StandsFor it.old it.whole it.placement s t here.c copy.c = rw same_c (
+        stands it alike s.position here.c (Falling.is_later turn other_kind)
+          (inr (inr (rw is_it refl))) (rw is_it at copied.stay.2)) in
+      let fits = is_width here.width && leb here.x 4 && eqb here.class 8 in
+      let number = atomic_call here.x here.width in
+      let answer = λ (results : List ℕ).
+        cond (eqb here.x 1) unknown (low_part here.width (plain (get_or results 0 0)) unknown) in
+      let after = λ (program : Program) (now : State) (results : List ℕ).
+        giving program it.placement now (after_call program it.placement now) (answer results) in
+      let own_step = λ (now : State). atomic_step it.old it.placement now it.symbol here is_it in
+      let new_step = λ (now : State). atomic_step it.whole it.placement now it.symbol copy is_it in
+      let goes_on : falls_through here ≡ true = rw is_it refl in
+      rw (own_step s) (
+        then it (only_if fits tt) _ λ _ is_fit.
+          then it (word it.old it.placement s here.a) _ λ a is_a.
+            then it (word it.old it.placement s here.b) _ λ b is_b.
+              then it (word it.old it.placement s here.c) _ λ c is_c.
+                let (x, is_x, has_a) =
+                  word_more it.old it.whole it.placement s t (Falling.first turn copied other_kind)
+                    a is_a in
+                let (y, is_y, has_b) =
+                  word_more it.old it.whole it.placement s t (Falling.second turn copied other_kind)
+                    b is_b in
+                let (w, is_w, has_c) = word_more it.old it.whole it.placement s t last c is_c in
+                both_send it t [ a, b, c ] [ x, y, w ]
+                  (λ words. calls number words (after it.old s))
+                  (λ words. calls number words (after it.whole t)) stays turn.fell.sent
+                  (Falling.is_move turn copied ∙ rw (new_step t, is_fit, is_x, is_y, is_w) refl)
+                  (has_a, (has_b, (has_c, tt)))
+                  (λ unmarked junk mine words head (sound, fine) running.
+                    let (own, other) = again junk mine words head running in
+                    let from = about_to_send it.old it.placement s junk words in
+                    let to = about_to_send it.whole it.placement t mine words in
+                    let moves : old_move it from ≡ calls number words (after it.old from) =
+                      own ∙ rw (own_step from, is_fit, is_a, is_b, is_c, unmarked.0) refl in
+                    let also : new_move it to ≡ calls number words (after it.whole to) =
+                      other ∙ rw (new_step to, is_fit, is_x, is_y, is_w, unmarked.1) refl in
+                    rw (moves, also) (refl, refl,
+                        λ results _.
+                          back (after it.old from results) (after it.whole to results) goes_on
+                            (refl, refl) (rw running refl, rw (← head, running, alike.frame.1) refl)
+                            (Falling.has_given turn copied (after it.old from results)
+                              (after it.whole to results) _ _ (rw is_it refl, other_kind)
+                              (same_as _ _) (refl, refl, refl))
+                            (sound_by it from _ sound moves results,
+                              fine_by it to _ fine also (λ never. omega only never) results
+                                (inr (refl, rw (Falling.same_op turn copied) goes_on)))))
+                  (turn.fell.is_sound, turn.fell.is_fine))
 
-  -- The variables and the hidden objects.
-  pub record HasStore (s t : State) : Type 0 where
-    pub variables : (variable : ℕ)
-        → it.choice.is_read variable ≡ true
-        → IsMoreAs (it.old.is_float variable) (s.variables variable) (t.variables variable)
-    pub hidden : (object offset : ℕ)
-        → it.choice.cells object ≡ none
-        → IsMoreByte (s.hidden object offset) (t.hidden object offset)
-    pub cells : (object : ℕ) (cells : Cells)
-        → it.choice.cells object ≡ some cells
-        → AreIn cells (s.hidden object) t
+  abbrev may_copy : (at source : ℕ) → Bool
+  may_copy at source =
+      leb 16 here.d
+      && ltb (max at source + here.d) (2 ^ 63)
+      && (eqb at source || leb (at + here.d) source || leb (source + here.d) at)
 
-  abbrev pub HasArrived : (s t : State) → Type 0
-  HasArrived s t = (key n : ℕ) → s.incoming key ≡ some n → t.incoming key ≡ some n
-
-  pub record IsAlike (s t : State) : Type 0 where
-    pub frame : (t.base ≡ s.base) × (t.thread_pointer ≡ s.thread_pointer)
-    pub values : HasValues s t
-    pub store : HasStore s t
-    pub arrived : HasArrived s t
-    pub outgoing : AreMore s.outgoing t.outgoing
-
-  pub record IsFine (t : State) : Type 0 where
-    pub is_sound : IsSound it.whole it.placement it.symbol t
-    pub is_informed : IsInformed it.whole it.placement t
-    pub are_named : AreNamed it.whole t
-
-  -- Both have fallen into the code for a position.
-  pub record Fell (s t : State) : Type 0 where
-    pub is_reached : it.plan.is_reached s.position ≡ true
-    pub is_placed : (t.position ≡ it.plan.place s.position) × (s.position ≤ total)
-    pub gives_up : t.gives_up ≡ s.gives_up
-    pub sent : (s.sent ≡ none) × (t.sent ≡ none)
-    pub is_alike : IsAlike s t
-    pub is_sound : IsSound it.old it.placement it.symbol s
-    pub is_fine : IsFine t
-
-  pub data IsNear (rank : ℕ) (s t : State) : Type 0 where
-    stopped : old_move s ≡ halts → IsNear rank s t
-    fell : (ready : State)
-        → SlidesOn t ready
-        → Fell s ready
-        → 2 * (total - s.position) ≤ rank
-        → IsNear rank s t
-    -- It has jumped, and has the label's own step to take.
-    landed : (later ready : State)
-        → old_move s ≡ goes (λ _. later)
-        → SlidesOn t ready
-        → Fell later ready
-        → 2 * (total - later.position) < rank
-        → IsNear rank s t
-
-  abbrev pub Both : (Related : ℕ → State → State → Type 0) (source target : Move) → Type 0
-  Both = Together it.old it.whole it.placement it.symbol
-
-  abbrev pub Related : (rank : ℕ) (s t : State) → Type 0
-  Related rank s t =
-      IsNear rank s t
-      ⊎ ((ready : State) × SlidesOn t ready × Both IsNear (old_move s) (new_move ready))
-
-  abbrev pub Goal : (rank : ℕ) (s t : State) → Type 0
-  Goal = Follows it.old it.whole it.placement it.symbol Related
-
-  abbrev pub Then : (s t : State) → Type 0
-  Then = Again it.old it.whole it.placement it.symbol IsNear
-
-  pub related_after :
-      (source target : Move) → Both IsNear source target → Both Related source target
-  related_after (goes _) (goes _) both =
-      λ mine. let (junk, (rank, near)) = both mine in (junk, (rank, inl near))
-  related_after (reads _ _ _) (reads _ _ _) (size, address, both) = (size, address,
-      λ bits s found.
-        let (t, there, (rank, near)) = both bits s found in (t, there, (rank, inl near)))
-  related_after (writes _ _ _ _) (writes _ _ _ _) (size, address, bits, (rank, near)) =
-      (size, address, bits, (rank, inl near))
-  related_after (copies _ _ _ _) (copies _ _ _ _) (size, from, to, (rank, near)) =
-      (size, from, to, (rank, inl near))
-  related_after (calls _ _ _) (calls _ _ _) (number, words, both) = (number, words,
-      λ results are_words. let (rank, near) = both results are_words in (rank, inl near))
-  related_after (returns _) (returns _) same = same
-  related_after _ _ never = absurd never
-
-  pub then_fell : {s t : State} → Fell s t → Then s t
-  then_fell {s} {t} it_fell = (2 * (total - s.position), fell t at_once it_fell (omega only))
-
-  pub longer : {a b c : State} → SlidesOn a b → SlidesOn b c → SlidesOn a c
-  longer = slides_then it.whole it.placement it.symbol
-
-  related_earlier : {rank : ℕ} {s t u : State} → SlidesOn t u → Related rank s u → Related rank s t
-  related_earlier first related = elim related [
-    | inl (stopped stops) ↦ inl (stopped stops)
-    | inl (fell ready slides has bound) ↦ inl (fell ready (longer first slides) has bound)
-    | inl (landed later ready moves slides has bound) ↦
-        inl (landed later ready moves (longer first slides) has bound)
-    | inr (ready, slides, both) ↦ inr (ready, longer first slides, both)
+  abbrev paused : Program → State → Option (List ℕ) → (to from : Word) → Option Move
+  paused program now sent to from = elim sent [
+    | none ↦ some (goes λ junk. about_to_send program it.placement now junk [])
+    | some _ ↦ number_in 8 to >>= λ at. number_in 8 from >>= λ source.
+        only_if (may_copy at source)
+          (copies here.d source at (record (onward program it.placement now) { sent = none }))
   ]
 
-  pub follows_earlier : {rank : ℕ} {s t u : State} → SlidesOn t u → Goal rank s u → Goal rank s t
-  follows_earlier first follows = elim follows [
-    | source_halts stops ↦ source_halts stops
-    | both_move ready slides both ↦ both_move ready (longer first slides) both
-    | source_goes next junk ready less moves slides fewer related ↦
-        source_goes next junk ready less moves (longer first slides) fewer related
-    | source_reads size address next less moves fewer related ↦
-        source_reads size address next less moves fewer
-          λ bits later found. related_earlier first (related bits later found)
-    | source_rewrites next size address less moves fewer related ↦
-        source_rewrites next size address less moves fewer λ bits short.
-          let (junk, later, writes_it, near) = related bits short in
-          (junk, later, writes_it, related_earlier first near)
-    | source_gives_up next junk ready after other moves quits slides also stops ↦
-        source_gives_up next junk ready after other moves quits (longer first slides) also stops
-  ]
+  by_numbers : {own : Move} {Goal : Type 0} (to from : Option ℕ) (later : State)
+      → own ≡ or_halts (
+          to >>= λ at.
+          from >>= λ source. only_if (may_copy at source) (copies here.d source at later))
+      → ((at source : ℕ)
+          → to ≡ some at
+          → from ≡ some source
+          → may_copy at source ≡ true
+          → own ≡ copies here.d source at later
+          → Goal)
+      → (own ≡ halts) ⊎ Goal
+  by_numbers none _ _ stops _ = inl stops
+  by_numbers (some _) none _ stops _ = inl stops
+  by_numbers (some at) (some source) _ is_own each =
+      by_test (may_copy at source) (λ fits. inr (each at source refl refl fits (rw fits at is_own)))
+        λ clashes. inl (rw clashes at is_own)
 
-  -- ## Operands
+  moves_bytes : Kept Kind.Copy
+  moves_bytes is_it =
+      let alike = turn.fell.is_alike in
+      let other_kind : ¬ (here.kind ≡ Kind.Constant) = λ never. cc only (never, is_it) in
+      let own_step = λ (now : State). copy_step it.old it.placement now it.symbol here is_it in
+      let new_step = λ (now : State). copy_step it.whole it.placement now it.symbol copy is_it in
+      let goes_on : falls_through here ≡ true = rw is_it refl in
+      let (none_out, nor_here) = Falling.has_nothing_out turn (rw is_it refl) in
+      let pauses = λ (junk : Junk). about_to_send it.old it.placement s junk [] in
+      let resumes = λ (junk : Junk). about_to_send it.whole it.placement t junk [] in
+      rw (own_step s) (
+        then it (word it.old it.placement s here.a) _ λ a is_a.
+          then it (word it.old it.placement s here.b) _ λ b is_b.
+            let (x, is_x, has_a) =
+              word_more it.old it.whole it.placement s t (Falling.first turn copied other_kind) a
+                is_a in
+            let (y, is_y, has_b) =
+              word_more it.old it.whole it.placement s t (Falling.second turn copied other_kind) b
+                is_b in
+            let marked = is_marked 8 a || is_marked 8 b in
+            let also_marked = is_marked 8 x || is_marked 8 y in
+            subst (Decided it rank s t)
+              (some_cond marked _ _
+                ∙ ap
+                    (λ sent.
+                      cond marked (some (forbidden it.old it.placement s))
+                        (paused it.old s sent a b))
+                    (sym turn.fell.sent.0))
+              (unless_marked it t marked also_marked pauses resumes stays
+                (Falling.is_move turn copied
+                  ∙ rw (new_step t, is_x, is_y)
+                      (ap or_halts (
+                        ap
+                          (λ sent.
+                            cond also_marked (some (forbidden it.whole it.placement t))
+                              (paused it.whole t sent x y))
+                          turn.fell.sent.1
+                        ∙ sym (some_cond also_marked _ _))))
+                (λ either_is.
+                  grind_qf only (either_is, marked_more 8 omega has_a, marked_more 8 omega has_b))
+                refl
+                λ unmarked began also_began mine. (mine,
+                  about_to it s t mine mine [] refl λ running.
+                    let (own, other) = again mine mine [] refl running in
+                    let from = pauses mine in
+                    let to = resumes mine in
+                    let later = record (onward it.old it.placement from) { sent = none } in
+                    let ready = record (onward it.whole it.placement to) { sent = none } in
+                    let is_own = own ∙ rw (own_step from, is_a, is_b, unmarked.0) refl in
+                    by_numbers (number_in 8 a) (number_in 8 b) later is_own
+                      λ at source is_at is_source fits moves.
+                        let also : new_move it to ≡ copies here.d source at ready =
+                          other
+                          ∙ rw (new_step to, is_x, is_y, unmarked.1,
+                                number_in_more 8 at a x omega has_a is_at,
+                                number_in_more 8 source b y omega has_b is_source, fits)
+                              refl in
+                        rw (moves, also) (refl, refl, refl,
+                            back later ready goes_on (refl, refl) (rw (running, none_out) refl,
+                                rw (running, nor_here, alike.frame.1) refl)
+                              (Falling.nothing_new turn later ready (λ loop. cc only (loop, is_it))
+                                (refl, refl, refl))
+                              (sound_by it from _ (sound_by it s _ turn.fell.is_sound began mine)
+                                  moves,
+                                fine_by it to _
+                                  (fine_by it t _ turn.fell.is_fine also_began mine (inl refl)) also
+                                  (inr (refl, rw (Falling.same_op turn copied) goes_on)))))))
 
-  mod _ {s t : State} (alike : IsAlike s t) where
-    pub stands : (position index : ℕ)
-        → 0 < position
-        → (index ≡ (op_at it.old position).a)
-          ⊎ (index ≡ (op_at it.old position).b)
-          ⊎ (index ≡ third (op_at it.old position))
-        → IsStaying index
-        → StandsFor it.old it.whole it.placement s t index (it.plan.value index)
-    stands position index late which stays =
-        let (a, b, c) = it.are_shaped.0.operands_come_first position late in
-        let is_operand : IsOperand it.old position index = elim which [
-          | inl first ↦ rw first a
-          | inr (inl second) ↦ rw second b
-          | inr (inr last) ↦ rw last c
-        ] in
-        let any = it.is_rebuilding.starts.1 in
-        by_test (eqb index 0)
-          (λ equal.
-            let none_read : index ≡ 0 = grind_qf only equal in
-            rw (none_read, any)
-              (record {
-                follows = follows_some (same_word _);
-                is_as = λ _ _ _ _. refl;
-                any = λ _. refl;
-              }))
-          λ differs.
-            let later : 0 < index = grind_qf only differs in
-            let never_any : index ≡ 0 → it.plan.value index ≡ 0 =
-              λ same. absurd (omega only (same, later)) in
-            let static : (kind_at it.old index ≡ Kind.Constant)
-                  ⊎ (kind_at it.old index ≡ Kind.Frame)
-                → StandsFor it.old it.whole it.placement s t index (it.plan.value index) =
-              λ kind.
-                let (same, placed) = it.is_rebuilding.statics index (stays, later) kind in
-                let elsewhere : eqb (it.plan.value index) 0 ≡ false = grind_qf only placed in
-                record {
-                  follows = elim kind [
-                    | inl constant ↦
-                        rw (differs, elsewhere, same, constant) (follows_some (same_word _))
-                    | inr frame ↦
-                        rw (differs, elsewhere, same, frame, alike.frame.0)
-                          (follows_some (same_word _))
-                  ];
-                  is_as = λ _ _ _ side. rw (elsewhere, same) (rw differs at side);
-                  any = never_any;
-                } in
-            elim is_operand.1 [
-              | inl gives ↦
-                  let has = λ (word : Word) (found : value it.old it.placement s index ≡ some word).
-                    alike.values index word (stays, gives)
-                      (sym (given_value it.old it.placement it.symbol it.are_shaped.0 s index gives)
-                        ∙ found) in
-                  record {
-                    follows = λ word found.
-                        let (more, is_more, enough) = (has word found).0 in
-                        (more, is_more, enough.0);
-                    is_as = λ word found. (has word found).1;
-                    any = never_any;
-                  }
-              | inr kind ↦ static kind
-            ]
-
-    pub stands_whole : (position index : ℕ)
-        → 0 < position
-        → (index ≡ (op_at it.old position).a)
-          ⊎ (index ≡ (op_at it.old position).b)
-          ⊎ (index ≡ third (op_at it.old position))
-        → IsStaying index
-        → StandsWhole it.old it.whole it.placement s t index (it.plan.value index)
-    stands_whole position index late which stays side word other (found, also) =
-        let (a, b, c) = it.are_shaped.0.operands_come_first position late in
-        let is_operand : IsOperand it.old position index = elim which [
-          | inl first ↦ rw first a
-          | inr (inl second) ↦ rw second b
-          | inr (inr last) ↦ rw last c
-        ] in
-        by_test (eqb index 0)
-          (λ equal.
-            let blank : unknown ≡ word = some-injective _ _ (rw equal at found) in
-            rw (← blank) ((unknown_as true other).1 refl))
-          λ differs.
-            let is_float = rw differs at side in
-            let valid = it.are_shaped.0.are_valid index (grind_qf only differs) in
-            elim is_operand.1 [
-              | inl gives ↦
-                  let (more, is_more, enough) =
-                    (alike.values index word (stays, gives)
-                      (sym (given_value it.old it.placement it.symbol it.are_shaped.0 s index gives)
-                        ∙ found)).0 in
-                  rw (some-injective _ _ (sym also ∙ is_more)) (enough.1 is_float)
-              | inr (inl constant) ↦ absurd (grind_qf only (is_float, rw constant at valid))
-              | inr (inr frame) ↦ absurd (grind_qf only (is_float, rw frame at valid))
-            ]
-
-  -- ## Values that stay
-
-  pub values_stay : {s t : State} (later ready : State)
-      → Fell s t
-      → ¬ (kind_at it.old s.position ≡ Kind.Loop)
-      → ((index : ℕ) → ¬ (index ≡ s.position) → later.values index ≡ s.values index)
-      → ((index : ℕ) → index < t.position → ready.values index ≡ t.values index)
-        × (ready.base ≡ t.base)
-      → ((word : Word)
-          → IsStaying s.position × (gives_value (kind_at it.old s.position) ≡ true)
-          → later.values s.position ≡ some word
-          → Has s.position word ready)
-      → HasValues later ready
-  values_stay {s} {t} later ready it_fell no_loop same (kept, base) own index word stays found =
-      by_test (eqb index s.position)
-        (λ equal.
-          let here : index ≡ s.position = grind_qf only equal in
-          rw here (own word (rw here at stays) (rw here at found)))
-        λ differs.
-          let was = sym (same index (grind_qf only differs)) ∙ found in
-          let (more, sides) = it_fell.is_alike.values index word stays was in
-          let early =
-            are_before it.old it.placement it.symbol it.are_shaped.0 s it_fell.is_sound no_loop
-              index word was in
-          let placed =
-            it.is_rebuilding.are_early index s.position (stays.0, inl stays.1) early
-              it_fell.is_placed.1 in
-          (rw
-              (same_value it.whole it.placement it.symbol t ready _ base
-                (kept _ (omega only (placed, it_fell.is_placed.0))))
-              more,
-            sides)
-
-  -- ## The top of a loop
-
-  pub values_before : (s t : State)
-      → HasValues s t
-      → s.position ≤ total
-      → it.plan.place s.position ≤ t.position
-      → HasValues (cleared it.old it.placement s) (cleared it.whole it.placement t)
-  values_before s t values inside placed index word stays found =
-      by_test (ltb index s.position)
-        (λ early.
-          let (more, sides) = values index word stays (rw early at found) in
-          let before =
-            it.is_rebuilding.are_early index s.position (stays.0, inl stays.1) (grind_qf only early)
-              inside in
-          let kept : ltb (it.plan.value index) t.position ≡ true = grind_qf only (before, placed) in
-          (rw
-              (same_value it.whole it.placement it.symbol t (cleared it.whole it.placement t) _ refl
-                (rw kept refl))
-              more,
-            sides))
-        λ late. absurd (cc only (rw late at found))
+  pub copies_any : may_be_copied here.kind ≡ true → Done turn
+  copies_any = by here.kind refl
+    where
+      by : (kind : Kind) → here.kind ≡ kind → may_be_copied kind ≡ true → Done turn
+      by Kind.Atomic is_it _ = syncs is_it
+      by Kind.Copy is_it _ = moves_bytes is_it
+      by Kind.Expose is_it _ = exposes is_it
+      by Kind.Barrier is_it _ = waits is_it
+      by Kind.Call is_it _ = calls_out is_it
+      by Kind.Return is_it _ = gives_back is_it
+      by kind is_it may = copies_quietly turn copied kind may is_it

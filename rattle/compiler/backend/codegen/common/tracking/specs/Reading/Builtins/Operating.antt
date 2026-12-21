@@ -1,68 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code that does what MIR does to values in words.
+-- Code that calls one of the linker's routines.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Activation use Stands, setting
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, Reader, Taken
-from Rattle.o3_tracking.specs.Reading.Within use Finds
-from Rattle.o3_tracking.specs.Shared.Loans use AreHidden
-from Rattle.x64_refinement.specs.Convention use Holds, word_bytes
-from Rattle.x64_refinement.specs.Internal.Value.Typing use value_size
-from RattleDenotation.Operations use Call, Op
-from RattleLanguage.Value use Value, has_nan
-from RattleMachine.Thread use Computation
-from RattleTrees.Node use ◌⊕◌
-from RattleTrees.Tree use Tree, ◌>>=◌
-from std.Bool use false
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.o3_interface.specs.Names use Place, stack_words, to_symbol
+from Rattle.o3_tracking.specs.Arguments use places_of
+from Rattle.o3_tracking.specs.Reading.Calling use AreWhole, GetsWord, IsCall, callee_at
+from Rattle.o3_tracking.specs.Reading.Reader use Reader, Taken
+from Rattle.o3_tracking.specs.Words use word_in
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Convention use Passing, in_word, none_taken
+from native.List use length
+from std.List use List, [], map, ◌∷◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-mod _ (it : Reader) where
-  -- The word's low bytes are the value's.
-  abbrev pub IsIn : MirState → (word : ℕ) → Value → Type 0
-  IsIn now word value =
-      Holds (setting it.call).program.declarations (Stands it.call now) value (word_bytes word)
+abbrev pub words_only : (count : ℕ) → List Passing
+words_only zero = []
+words_only (suc count) = in_word ∷ words_only count
 
-  -- Its other bytes are zero.
-  abbrev pub IsExactlyIn : MirState → (word : ℕ) → Value → Type 0
-  IsExactlyIn now word value =
-      IsIn now word value × word < 256 ^ value_size (setting it.call).program.declarations value
+-- The row may have more places than these.
+pub record Carries (row : List Place) (words : List ℕ) (places : List Place) (given : List ℕ)
+    : Type 0 where
+  pub count : length words ≡ length row
+  pub same_stack : stack_words row ≡ stack_words places
+  pub each : (place : Place) (word : ℕ)
+      → word_in places given place ≡ some word
+      → word_in row words place ≡ some word
 
-  abbrev pub AreExactlyIn : MirState → it.Regs → List it.Word → List Value → Type 0
-  AreExactlyIn _ _ [] [] = Unit
-  AreExactlyIn now regs (first ∷ operands) (value ∷ values) =
-      IsExactlyIn now (it.operand regs first) value × AreExactlyIn now regs operands values
-  AreExactlyIn _ _ _ _ = ⊥
-
-  -- An operand of an action. Its other bytes may be anything.
-  abbrev pub IsInput : MirState → (word : ℕ) → Value → Type 0
-  IsInput now word value =
-      IsIn now word value
-      × it.IsWhole word
-      × (value_size (setting it.call).program.declarations value ≤ 8 → word < 2 ^ 64)
-
-  abbrev pub AreInputs : MirState → it.Regs → List it.Word → List Value → Type 0
-  AreInputs _ _ [] [] = Unit
-  AreInputs now regs (first ∷ operands) (value ∷ values) =
-      IsInput now (it.operand regs first) value × AreInputs now regs operands values
-  AreInputs _ _ _ _ = ⊥
-
-  abbrev pub AreEarly : Taken → List it.Word → Type 0
-  AreEarly _ [] = Unit
-  AreEarly taken (first ∷ rest) = it.IsEarly taken first × AreEarly taken rest
-
-  -- The code does what the action does, and leaves its value in `result`.
-  pub record Operates (taken : Taken) (from to : it.Code) (known : Known) (now : MirState)
-      (action : Tree (Op ⊕ Call) Value) (Given : Facts it) (result : it.Word) : Type 1 where
-    pub finds : (next : Value → Computation)
-        → AreHidden known.loans
-        → Finds it taken from to known now
-            (action >>= next)
-            Given next
-            (λ value _. has_nan value ≡ false)
-            λ value later regs _.
-              IsIn later (it.operand regs result) value × it.operand regs result < 2 ^ 64
+pub record CallsRuntime (it : Reader) (taken : Taken) (from to : it.Code) (routine : Runtime)
+    (sent : List it.Word) (result : it.Word) : Type 1 where
+  pub number : ℕ
+  pub action : (callee_at it number).action ≡ to_symbol (Symbol.Runtime routine)
+  pub is_call :
+      IsCall it taken from to number
+        (AreWhole it sent)
+        (λ regs words.
+          Carries
+            (callee_at it number).parameters
+            words
+            (places_of (words_only (length sent)) none_taken)
+            (map (it.operand regs) sent))
+        (GetsWord it number result)

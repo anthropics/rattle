@@ -2,72 +2,69 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Virt.VirtualApic
+public import X86.Insn.StepTrap
+public import X86.Machine.Processor
+public import X86.Virt.Common
 
-/-! A guest's accesses to its APIC page go to the backing page instead. APM 2 15.29.3. -/
+/-! The four branch records, which are followed in guests and in the kernels of their hosts.
+Task switches and events other than #DB make them unknown. APM 2 13.1.6 and 15.23. -/
 
 @[expose] public section
-namespace X86.Virt
-open Sem
-variable {α : Type}
+namespace X86
+open Insn Sem
 
-def toWindow : Translation → Translation
-  | .pageFault (.nested f) =>
-    if f.reachesApic then .ok (apicWindow + f.target.address % pageBytes)
-    else .pageFault (.nested f)
-  | a => a
+def Regs.forgetBranches (r : Regs) : Regs := { r with virt.branches := [] }
 
-/-- The place is in the window, but no register starts there. APM 2 16.3.2. -/
-def offRegister : Translation → Bool
-  | .ok a => apicWindow ≤ᵇ a && (a % 16 != 0 || a % pageBytes == 0)
-  | _ => false
+abbrev Regs.followsBranches (r : Regs) : Bool := r.efer.svme && r.debug.debugCtl.lbr
 
-def fromWindow (page : VirtualApic) (loc : Loc) : Loc := loc.map (· % pageBytes + page)
+def Regs.beforeEvent (r : Regs) : Regs := if r.followsBranches then r.forgetBranches else r
 
-def windowUse (loc : Loc) (reads writes : Bool) (t : Prog α) : Option (ApicUse × Prog α) :=
-  if loc.all (· <ᵇ apicWindow) then none else
-    some (⟨loc.headD 0 % pageBytes, loc.length, reads, writes, reads && writes⟩,
-      if loc.all (apicWindow ≤ᵇ ·) then t else .exit (.stuck .system))
+/-- The registers from which the work at an entry point starts. -/
+def Regs.before (r : Regs) : EntryPoint → Regs
+  | .instruction | .exception (.debug _) | .accepted (.diverted _) _ => r
+  | _ => r.beforeEvent
 
-/-- The request, moved to `page`, if it names the window. A load may have been read ahead. -/
-def inWindow (page : VirtualApic) : (q : Req) → Option (ApicUse × Prog q.Ans)
-  | .load loc => windowUse loc true false
-    (.ask (.virt (.isRam ((fromWindow page loc).headD 0))) fun _ =>
-      .ask (.load (fromWindow page loc)) fun v => .ret (Bits.zext _ v))
-  | .store kind bytes => windowUse bytes.loc false true
-    (Prog.request (.store kind (bytes.map fun x => (x.1 % pageBytes + page, x.2))))
-  | .rmw who loc f => windowUse loc true true
-    (.ask (.rmw who (fromWindow page loc) fun x => Bits.zext _ (f (Bits.zext _ x)))
-      fun v => .ret (Bits.zext _ v))
-  | _ => none
+namespace Virt
 
-/-- Each access is put to `admit`. A fault after a write is not modelled. -/
-def redirected (page : VirtualApic) (admit : ApicUse → Prog Unit)
-    (uses : List ApicUse) : Prog α → Prog (α × List ApicUse)
-  | .ret a => .ret (a, uses)
-  | .exit x => .exit (if uses.any (·.writes) then .stuck .system else x)
-  | .ask (.translate la acc) k =>
-    .ask (.translate la acc) fun a =>
-      match offRegister (toWindow a) with
-      | true => .exit (.stuck .system)
-      | false => redirected page admit uses (k (toWindow a))
-  | .ask q k =>
-    match inWindow page q with
-    | some x => (admit x.1).bind fun _ => x.2.bind fun a =>
-      redirected page admit (uses ++ [x.1]) (k a)
-    | none => .ask q fun a => redirected page admit uses (k a)
+/-- The bits above an address may hold flags. -/
+def branchRecord (x : Bits 64) : Sem (Bits 64) := do
+  disturb (~~~bitsBelow (← cpu).linearBits) x
 
-/-- Run an instruction whose accesses to the controller go to `page`, and return them. -/
-def throughApicPage (page : VirtualApic) (admit : ApicUse → Sem Unit)
-    (m : Sem Unit) : Sem (List ApicUse) := do
-  let prog ← detach do
-    watchingAccesses .debugTrapsInexact m
-    regs
-  let c ← cpu
+def readBranch (k : Nat) : Sem (Bits 64) := do orAny ((← regs).virt.branches.drop k).head?
+
+def branchNumber (index : Bits 32) : Option Nat :=
+  (List.range 4).find? (PlatformMsr.lastBranchAndInt.first + · == index.toNat)
+
+/-- Recording exists, and no counter's interrupt can stop it. -/
+def recordsSurely : Sem Bool := do
+  pure ((← cpu).reports .lbrVirt && !(← regs).debug.debugCtl.toBits.bit 11)
+
+def recordBranch : Sem Unit := do
+  let pair ← Sem.mapM branchRecord [(← startRegs).rip, (← regs).rip]
+  let sure ← recordsSurely
+  setVirt fun v => { v with branches := if sure then pair ++ v.branches.drop 2 else [] }
+
+/-- A far transfer drops the records first. -/
+def recordingFar (i : Instr) (m : Sem Unit) : Sem Unit := do
+  let next := (← regs).rip
+  persist Regs.forgetBranches
+  m
   let r ← regs
-  let ask := fun x => ((admit x).run c r).bind fun _ => .ret ()
-  let x ← lift (redirected page ask [] prog)
-  modifyRegs fun _ => x.1
-  pure x.2
+  let plain := r.rip != next && !i.switchedTask (← startRegs) r
+  when (r.debug.debugCtl.lbr && !r.runsPlainly && plain) recordBranch
 
-end X86.Virt
+def recording (i : Instr) (m : Sem Unit) : Sem Unit :=
+  match i.control with
+  | .near f => do
+    m
+    when ((← f.taken) || (← showsIf .untakenBranchTraps f.conditional)) recordBranch
+  | .farTransfer | .int | .syscall | .sysenter | .int1 | .uiret => recordingFar i m
+  | .xbegin | .mwait | .interruptible | .retried | .cfcmov _ | .plain => m
+
+def followingBranches (i : Instr) (m : Sem Unit) : Sem Unit := do
+  let r ← regs
+  if r.followsBranches then recording i m else m
+  when (r.efer.svme != (← regs).efer.svme) (modifyRegs Regs.forgetBranches)
+
+end Virt
+end X86

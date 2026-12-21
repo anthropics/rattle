@@ -1,46 +1,54 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A load of a word that a vector register holds.
+//! What the walk tells `expand` of a length in a register.
 
-ghost { from Rattle.simplify.specs.Rules.Inside use WordTaken };
-ghost { from Rattle.simplify.specs.Walk.Told use WalkOk, out_of };
+ghost { from Rattle.mid.specs.TheConstants use REGS };
+ghost { from Rattle.simplify.specs.Walk.Storing use Narrowed, Raised, reg_at };
 
-use crate::walk::lanes::moved;
-use crate::walk::memory::address::{Step, offset_addr};
-use crate::walk::memory::key_of;
-use crate::walk::state::{Dest, Walk};
-use crate::walk::tables::values::{class, def};
-use ids::Class;
-use machine::Width;
-use mid::{Addr, Inst, Operand, Reg};
+use crate::walk::tables::values::Values;
+use mid::{Addr, Base, Index, Lengths, REGS, Reg, Work};
 use mid_func::operand::reg;
-use support::word;
 
-/// The first word of a vector that was just stored, moved to a general register: a load would wait
-/// for the store. Only a word that a line on lanes made gains that, and a word with another below
-/// it may be the high word of a pair.
-pub fn first_word(w: &mut Walk, dst: Reg, width: Width, at: Addr) -> Option<Operand>
-    requires { WalkOk w.old × (dst.id < (out_of w.old).nregs) }
-    ensures { WordTaken w.old w.new dst width at result }
+/// The bytes that the register points at.
+pub fn at_reg(r: Reg) -> Addr
+    ensures { result ≡ reg_at r }
 {
-    if class(w.out, dst) != Class::Int || width != Width::W64 {
-        return None;
+    Addr {
+        base: Base::Reg { reg: r },
+        index: Index::None,
+        disp: 0,
     }
-    let own = key_of(w.version.nth, Class::Int, Width::W64, at);
-    if let Some(_) = w.t.table.find(&w.analyses.dom, &own, w.block) {
-        return None;
+}
+
+/// Lowers the most bytes of a copy that goes up or down to the most that `len` is known to hold.
+pub fn narrowed(v: &Values, len: Reg, within: Lengths) -> Lengths
+    requires { len.id < REGS }
+    ensures { Narrowed v.now len within result }
+{
+    let known = v.known_of(reg(len)).hi;
+    if known >= within.most || !matches!(within.work, Work::Up | Work::Down) {
+        return within;
     }
-    let key = key_of(w.version.nth, Class::Float, Width::W64, at);
-    let held = w.t.table.find(&w.analyses.dom, &key, w.block)?;
-    if let Step::To { addr } = offset_addr(at.base, at.index, at.disp, word::neg(8)) {
-        let below = key_of(w.version.nth, Class::Float, Width::W64, addr);
-        if let Some(_) = w.t.table.find(&w.analyses.dom, &below, w.block) {
-            return None;
-        }
+    Lengths {
+        work: within.work,
+        least: within.least,
+        most: known,
     }
-    let Inst::Lanes { .. } = def(w.out, &w.t.values, held) else {
-        return None;
-    };
-    Some(reg(moved(w, Dest::Reg { reg: dst }, held)))
+}
+
+/// Raises the fewest bytes to the least that `len` is known to hold.
+pub fn raised(v: &Values, len: Reg, within: Lengths) -> Lengths
+    requires { len.id < REGS }
+    ensures { Raised v.now len within result }
+{
+    let known = v.known_of(reg(len)).lo;
+    if known <= within.least as u64 || known > u32::MAX as u64 {
+        return within;
+    }
+    Lengths {
+        work: within.work,
+        least: known as u32,
+        most: within.most,
+    }
 }

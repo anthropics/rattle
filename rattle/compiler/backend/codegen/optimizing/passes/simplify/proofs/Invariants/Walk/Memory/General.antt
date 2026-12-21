@@ -2,21 +2,14 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod General {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Inside {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
 
-abbrev pub walk-memory-general-impl-Parts-has : goal.walk-memory-general-impl-Parts-has-given {0}
-walk-memory-general-impl-Parts-has = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub walk-memory-general-leaves : goal.walk-memory-general-leaves-given {0}
-walk-memory-general-leaves = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+abbrev pub walk-memory-inside-around_in : goal.walk-memory-inside-around_in-given {0}
+walk-memory-inside-around_in = record {
+  loop-by = λ now.
+      loops.Ranged now.by-initial (λ at. now.by-initial ≤ now.by-end → at ≤ now.by-end) now.by
+        λ by-at. Unit;
 }

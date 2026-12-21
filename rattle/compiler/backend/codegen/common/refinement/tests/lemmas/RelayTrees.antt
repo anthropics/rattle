@@ -1,259 +1,372 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `relay`'s tree comes to, one operation at a time.
+-- The code for `relay` does what `relaying` does.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
-from Rattle.o3_refinement_tests.specs.Lemmas.Trees use assigns, returns_value
-from Rattle.o3_refinement_tests.specs.Relay use relay
-from RattleDenotation.Context use Context, has_type, performs
-from RattleDenotation.Denotation use
-    Flow, after_iteration, and_then, finish_with, normally, or_fault, returned_value, returning,
-    run_action, run_body
-from RattleDenotation.Expressions use Locals, evaluate, update
-from RattleDenotation.Operations use
-    Builtin, BuiltinAnswer, Call, Invocation, Op, atomic, atomic_load, on_memory, on_world
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Is, RefersTo, RefersToSymbol
+from Rattle.assembler.specs.Follows use Shows as ShowsCore
+from Rattle.assembler.specs.Lemmas.Running use ends_low, symbol_is_low
+from Rattle.assembler.specs.Machine use Core, execute, load
+from Rattle.o3_interface.specs.Boundary use
+    AtReturn, HasOpened, IsAtEntry, Overflows, entry_words, pc
+from Rattle.o3_interface.specs.Emitted use Emitted, HoldsNext, Performs, Runs, arrives, assumes
+from Rattle.o3_interface.specs.Frame use
+    AvoidsSpills, CpuOf, Frame, GrantsFrame, IsSane, KeepsSpills, Scene, Shows, core, frame_at,
+    space
+from Rattle.o3_interface.specs.Held use Held, memory_of
+from Rattle.o3_refinement_tests.specs.Lemmas.Running use
+    From, cpu_with, image_has_bytes, is_called_again, placed, return_is_spill, run, run_branch,
+    run_branch_out, run_jump_out, same_return, shows_itself
+from Rattle.o3_refinement_tests.specs.Lemmas.Words use allowed_at, load_le-load, store_le-load_le
+from Rattle.o3_refinement_tests.specs.Relay use
+    Stage, calling, found, leaving, names, relaying, testing, waiting
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+use Rattle.wide_run.specs.Run
+from Rattle.wide_run.specs.Run use Act, Bytes, go, perm_of, stuck
+from Rattle.x64_refinement.specs.Convention use callee_saved
+from Rattle.x64_refinement.specs.Instructions use
+    Alu, Cmp, Equal, Imm, Jump, JumpIf, Lea, Less, Mem as InMemory, Mov, R15, Rax, Rdi, Reg,
+    Register, Rsp
+from Rattle.x64_refinement.specs.Internal.Frame use above, below
+use RattleFunction.Processor
 from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, read_number
-from RattleLanguage.MemoryOp use load
-from RattleLanguage.Options use bind, only_if
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body, FunctionId, Ty, acquire_release, u64, ◌⨾◌
-from RattleLanguage.Target use little_endian, x86_64
-from RattleLanguage.Types use Declarations, scalar
-from RattleLanguage.Value use Pointer, Value, bool, from_bits, int, ptr
-from RattleMachine.Thread use Computation
-from RattleTrees.Node use fault, op, ◌⊕◌
-from RattleTrees.Proofs.Tree use
-    again, bind_assoc, fault-bind, iterate_unfold, node-bind, pure-bind, step-bind, trigger-bind
-from RattleTrees.Tree use Tree, iterate, node, pure, step, trigger, ◌>>=◌
+from RattleLanguage.Bytes use range
+from RattleLanguage.Syntax use FunctionId
+from RattleLemmas.Memory use allowed, can_read, load_bytes
 from native.Bool use eqb
-from std.Bool use cond, false, not, true
-from std.List use List, [], ◌∷◌
+from native.List use get_or
+from std.Bool use Bool, cond, true
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some
-from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub word : ℕ → Value
-word n = int u64 (pos n)
+pub record HasCode (own : Scene) (other : FunctionId) : Type 0 where
+  pub compares : ℕ
+  pub checks : ℕ
+  pub again : ℕ
+  pub tests : ℕ
+  pub branches : ℕ
+  pub loads : ℕ
+  pub jumps : ℕ
+  pub end : ℕ
+  pub lea : Is (Lea Rax (below Rsp 16)) (placed own.linked) own.entry compares
+  pub compare : Is (Alu Cmp Rax (Reg R15)) (placed own.linked) compares checks
+  pub check :
+      RefersToSymbol
+        (JumpIf Less)
+        (Symbol.Runtime Runtime.Overflow)
+        (placed own.linked)
+        checks again
+  pub acquire : Is (Mov Rax (InMemory (above Rdi 0))) (placed own.linked) again tests
+  pub test : Is (Alu Cmp Rax (Imm (pos 0))) (placed own.linked) tests branches
+  pub branch : RefersTo (JumpIf Equal) again (placed own.linked) branches loads
+  pub load : Is (Mov Rdi (InMemory (above Rdi 0))) (placed own.linked) loads jumps
+  pub jump : RefersToSymbol Jump (Symbol.Function other) (placed own.linked) jumps end
 
-abbrev pub decode : Bytes → Option Value
-decode bytes = bind (read_number little_endian 8 bytes) λ bits. some (int u64 (from_bits u64 bits))
+mod _ (own : Scene) (other : FunctionId) (code : HasCode own other) where
+  abbrev scene : Scene
+  scene = record own { names = names other; area = 0 }
 
-abbrev pub types : List Ty
-types = [ Mir.raw_pointer, Mir.int u64, Mir.bool ]
+  mod _ (start : CpuOf scene) where
+    abbrev frame : Frame scene
+    frame = frame_at scene start ((core scene start).register Rsp)
 
-pub decodes : (bytes : Bytes) (n : ℕ)
-    → n < 2 ^ 64
-    → read_number little_endian 8 bytes ≡ some n
-    → decode bytes ≡ some (word n)
-decodes _ n is_word found =
-    let same : from_bits u64 n ≡ pos n = grind_qf only is_word in rw (found, same)
+    record Inside (at pointer : ℕ) (bytes : Bytes) (cpu : CpuOf scene) : Type 0 where
+      entry : IsAtEntry frame
+      is_at : pc scene cpu ≡ at
+      has_bytes : bytes ≡ cpu.bytes
+      rsp : (core scene cpu).register Rsp ≡ (core scene start).register Rsp
+      saved :
+          map (core scene cpu).register callee_saved ≡ map (core scene start).register callee_saved
+      spills : KeepsSpills frame 0 start.bytes cpu.bytes
+      rdi : (core scene cpu).register Rdi ≡ pointer
 
-mod _ (declarations : Declarations) (other : FunctionId) where
-  abbrev pub context : Context
-  context = record { declarations = declarations; environment = [] }
+    abbrev Holds : ℕ → Stage → Bytes → CpuOf scene → Type 0
+    Holds rank (waiting pointer) bytes cpu = Inside code.again pointer bytes cpu × (0 < rank)
+    Holds _ (testing pointer word) bytes cpu =
+        Inside code.tests pointer bytes cpu × ((core scene cpu).register Rax ≡ word)
+    Holds _ (found pointer) bytes cpu = Inside code.loads pointer bytes cpu
+    Holds _ (calling word) bytes cpu = Inside code.jumps word bytes cpu
+    Holds _ (leaving word) bytes cpu = AtReturn frame [ word ] bytes cpu
 
-  abbrev pub leave : Body
-  leave = Mir.return (Mir.copy 1) ⨾ Mir.skip
+    shown : {at pointer : ℕ} {bytes : Bytes} {cpu : CpuOf scene}
+        → Inside at pointer bytes cpu
+        → Shows frame bytes cpu
+    shown inside address _ = sym (ap (λ (it : Bytes). it address) inside.has_bytes)
 
-  abbrev pub pass_on : Body
-  pass_on = Mir.call 1 (Mir.function other []) [ Mir.copy 1 ] ⨾ leave
+    shows : (rank : ℕ) (s : Stage) (bytes : Bytes) (cpu : CpuOf scene)
+        → Holds rank s bytes cpu
+        → Shows frame bytes cpu
+    shows _ (waiting _) _ _ holds = shown holds.0
+    shows _ (testing _ _) _ _ holds = shown holds.0
+    shows _ (found _) _ _ holds = shown holds
+    shows _ (calling _) _ _ holds = shown holds
+    shows _ (leaving _) _ _ holds = holds.shows
 
-  abbrev pub read_it : Body
-  read_it = Mir.assign 1 (Mir.load (Mir.deref (Mir.copy 0) (Mir.int u64))) ⨾ pass_on
+    from_inside :
+        {at pointer : ℕ} {bytes : Bytes} {cpu : CpuOf scene} (readable writable : ℕ → Bool)
+        (Goal : ℕ → CpuOf scene → Type 0)
+        → Inside at pointer bytes cpu
+        → From scene readable writable Goal 0 at (core scene cpu)
+        → Runs scene readable writable Goal 0 cpu
+    from_inside {cpu} _ _ _ inside rest = rest.reaches cpu.registers (
+        subst (λ at. ShowsCore own.host.chip cpu.registers at (core scene cpu)) inside.is_at
+          (shows_itself scene cpu))
 
-  abbrev pub branch : Body
-  branch = Mir.cond (Mir.copy 2) read_it Mir.skip ⨾ Mir.skip
+    -- The registers are now these, and memory is the same.
+    still_inside :
+        {from pointer : ℕ} {bytes : Bytes} {cpu : CpuOf scene} (at new : ℕ) (s : Core)
+        (registers : own.host.chip.Registers)
+        → Inside from pointer bytes cpu
+        → ShowsCore own.host.chip registers at s
+        → s.register Rsp ≡ (core scene cpu).register Rsp
+        → map s.register callee_saved ≡ map (core scene cpu).register callee_saved
+        → s.register Rdi ≡ new
+        → Inside at new bytes (cpu_with scene registers cpu.bytes)
+    still_inside _ _ _ _ inside now rsp saved rdi = record {
+      entry = inside.entry;
+      is_at = now.is_at;
+      has_bytes = inside.has_bytes;
+      rsp = ap (λ (it : Register → ℕ). it Rsp) now.register ∙ rsp ∙ inside.rsp;
+      saved = ap (λ (it : Register → ℕ). map it callee_saved) now.register ∙ saved ∙ inside.saved;
+      spills = inside.spills;
+      rdi = ap (λ (it : Register → ℕ). it Rdi) now.register ∙ rdi;
+    }
 
-  abbrev pub compare : Body
-  compare =
-      Mir.assign 2 (Mir.binary Mir.ne (Mir.int u64) (Mir.copy 1) (Mir.constant (Mir.int u64) 0))
-      ⨾ branch
+    keeps_return : {at pointer : ℕ} {bytes : Bytes} {cpu : CpuOf scene}
+        → Inside at pointer bytes cpu
+        → (address : ℕ) → (core scene start).register Rsp ≤ address
+        → address < (core scene start).register Rsp + 8
+        → cpu.bytes address ≡ start.bytes address
+    keeps_return inside address high low =
+        inside.spills address omega (return_is_spill frame inside.entry refl address high low)
 
-  abbrev pub once : Body
-  once =
-      Mir.assign 1 (Mir.intrinsic (Mir.atomic_load acquire_release (Mir.int u64)) [ Mir.copy 0 ])
-      ⨾ compare
+    opens : (readable writable : ℕ → Bool)
+        → IsAtEntry frame
+        → GrantsFrame frame readable writable
+        → Runs scene readable writable
+            (λ _ cpu.
+              Overflows frame cpu
+              ⊎ (HasOpened frame cpu
+                  × (rank : ℕ) × (junk : Run.Junk) × Holds rank
+                      (relaying.enter frame.base (entry_words frame) junk)
+                      cpu.bytes cpu))
+            0 start
+    opens readable writable entry _ =
+        let first : Inside own.entry ((core scene start).register Rdi) start.bytes start = record {
+          entry = entry;
+          is_at = entry.is_at;
+          has_bytes = refl;
+          rsp = refl;
+          saved = refl;
+          spills = λ _ _ _. refl;
+          rdi = refl;
+        } in
+        let rsp = (core scene start).register Rsp in
+        let spilled = return_is_spill frame entry refl rsp omega omega in
+        assumes {cpu = start} λ sane _.
+          let is_low = sane.stack_is_mapped rsp (grind_qf only spilled) in
+          from_inside readable writable _ first (
+            run scene readable writable _ _ code.lea (λ _. (tt, tt))
+              λ _ _.
+                run scene readable writable _ _ code.compare (λ _. (tt, tt))
+                  λ _ _.
+                    run_branch_out scene readable writable _ code.check (symbol_is_low own.linked _)
+                      refl
+                      (λ _ _. record {
+                        reaches = λ _ now. arrives (inl (record { is_at = now.is_at }));
+                      })
+                      λ _. record {
+                        reaches = λ registers now. arrives (
+                            inr
+                              (record {
+                                is_placed = record {
+                                  is_aligned = λ never. absurd (omega only never);
+                                  is_inside =
+                                      omega only
+                                        (entry.is_called.has_limit, entry.is_called.is_above_limit);
+                                };
+                                keeps_bytes = λ _ _. refl;
+                              },
+                                1, λ _. 0, (still_inside _ _ _ registers first now refl refl refl,
+                                omega)));
+                      })
 
-  abbrev pub finally : Flow → Computation
-  finally flow = or_fault (returned_value context (Mir.int u64) flow)
+    mod _ (pointer : ℕ) (bytes : Bytes) (cpu : CpuOf scene)
+        (inside : Inside code.again pointer bytes cpu) (sane : IsSane own.host.setting cpu.bytes)
+        (seen : Bytes) (are_bytes : Run.AreBytes seen) (is_aligned : pointer % 8 ≡ 0)
+        (is_low : pointer + 8 < 2 ^ 47) where
+      abbrev rights : Processor.Rights
+      rights = Processor.atomic (Processor.reads (range pointer 8))
 
-  abbrev after_loop : Flow → Computation
-  after_loop flow = and_then (run_body context types Mir.skip) flow >>= finally
+      abbrev before : Core
+      before = record (core scene cpu) { bytes = seen }
 
-  abbrev iteration : Locals → Tree (Op ⊕ Call) (Locals ⊎ Flow)
-  iteration locals = run_body context types once locals >>= λ flow. pure (after_iteration flow)
+      acquires :
+          own.host.chip.MayRun own.host.setting.image rights (cpu_with scene cpu.registers seen)
+          × ((after : CpuOf scene)
+              → own.host.chip.Step own.host.setting.image rights
+                  (cpu_with scene cpu.registers seen)
+                  after
+              → ShowsCore own.host.chip after.registers code.tests
+                  (execute (Mov Rax (InMemory (above Rdi 0))) code.tests 0 before)
+                × (after.bytes ≡ seen))
+      acquires =
+          let address : ((core scene cpu).register Rdi + 0) % 2 ^ 64 ≡ pointer =
+            omega only (inside.rdi, is_low) in
+          let (may_run, goes) =
+            own.host.follows.executes own.host.setting.image (placed own.linked) rights _ code.again
+              code.tests cpu.registers before own.host.is_linked.has_code code.acquire
+              (record {
+                is_at = inside.is_at;
+                register = refl;
+                xmm = refl;
+                wide = refl;
+                flags = own.host.follows.has_unknown_flags _;
+              })
+              are_bytes (image_has_bytes scene cpu.bytes sane) tt
+              (ap (λ it. Processor.reads (range it 8)) address, omega only (address, is_aligned),
+                omega only (address, is_low))
+              tt in
+          (may_run, λ after went. ((goes after went).2, (goes after went).3))
 
-  abbrev pub head : Locals → Computation
-  head locals = iterate iteration locals >>= after_loop
+    loaded : (held : Held) (bytes : Bytes) (pointer word : ℕ)
+        → Run.load (memory_of (space frame) held bytes) 8 pointer ≡ some word
+        → (allowed can_read (perm_of (memory_of (space frame) held bytes)) 8 pointer ≡ true)
+          × (load_bytes bytes 8 pointer ≡ word)
+    unfolding Run.load
+    loaded _ _ _ _ is = grind_qf only is
 
-  abbrev after_once : Flow → Computation
-  after_once flow = again iteration (after_iteration flow) >>= after_loop
+    performs : (rank : ℕ) (held : Held) (s : Stage) (bytes : Bytes) (cpu : CpuOf scene)
+        → AvoidsSpills frame held
+        → Holds rank s bytes cpu
+        → Performs frame relaying Holds rank held bytes cpu
+            (relaying.act s (memory_of (space frame) held bytes))
+    performs rank _ (waiting pointer) bytes cpu _ (inside, is_ranked) = λ _ _ _ _. assumes λ sane _.
+        arrives (
+          inr ((shown inside,
+              λ seen _ are_bytes can.
+                let it =
+                  acquires pointer bytes cpu inside sane seen are_bytes can.is_aligned can.is_low in
+                (it.0,
+                  λ after went address.
+                    ap (λ (all : Bytes). all address) (it.1 after went).1
+                    ∙ sym (store_le-load_le 8 pointer seen are_bytes address))),
+            λ never. absurd (cc only never),
+            λ results after _ accessed _ _ _. assumes λ now _.
+              let can = accessed.can_access in
+              let are_bytes = accessed.are_bytes in
+              let (stepped, has_bytes) =
+                (acquires pointer bytes cpu inside sane accessed.seen are_bytes can.is_aligned
+                    can.is_low).1
+                  accessed.stepped accessed.step in
+              let registers : (core scene after).register ≡ _ =
+                ap own.host.chip.register accessed.same_registers ∙ stepped.register in
+              let address : ((core scene cpu).register Rdi + 0) % 2 ^ 64 ≡ pointer =
+                omega only (inside.rdi, can.is_low) in
+              arrives (λ _. 0, 0, inr is_ranked,
+                (record {
+                  entry = inside.entry;
+                  is_at = ap own.host.chip.program_counter accessed.same_registers ∙ stepped.is_at;
+                  has_bytes = refl;
+                  rsp = ap (λ (it : Register → ℕ). it Rsp) registers ∙ inside.rsp;
+                  saved = ap (λ (it : Register → ℕ). map it callee_saved) registers ∙ inside.saved;
+                  spills = λ it high spilled.
+                      accessed.kept_after it high spilled
+                      ∙ ap (λ (all : Bytes). all it) has_bytes
+                      ∙ accessed.kept_before it high spilled
+                      ∙ inside.spills it high spilled;
+                  rdi = ap (λ (it : Register → ℕ). it Rdi) registers ∙ inside.rdi;
+                },
+                ap (λ (it : Register → ℕ). it Rax) registers
+                  ∙ ap (λ it. load 8 it accessed.seen) address
+                  ∙ sym (load_le-load 8 pointer accessed.seen are_bytes)
+                  ∙ sym (ap (λ (it : List ℕ). get_or it 0 0) accessed.has_results)))))
+    performs rank _ (testing pointer word) bytes cpu _ (inside, has_word) = λ readable writable _ _.
+        let next = λ (_ : Run.Junk). cond (eqb word 0) (waiting pointer) (found pointer) in
+        from_inside readable writable (HoldsNext frame relaying Holds rank next bytes) inside (
+          run scene readable writable _ _ code.test (λ _. (tt, tt))
+            λ _ _.
+              run_branch scene readable writable _ code.branch (ends_low _ code.check) refl
+                (λ is_zero. record {
+                  reaches = λ registers now. arrives (λ _. 0, 1, inl omega,
+                      rw (sym (ap (λ n. eqb n 0) has_word) ∙ is_zero)
+                        (still_inside _ _ _ registers inside now refl refl inside.rdi, omega));
+                })
+                λ is_other. record {
+                  reaches = λ registers now. arrives (λ _. 0, 0, inl omega,
+                      rw (sym (ap (λ n. eqb n 0) has_word) ∙ is_other)
+                        (still_inside _ _ _ registers inside now refl refl inside.rdi));
+                })
+    performs rank held (found pointer) bytes cpu _ inside = by_load _ refl
+      where
+        by_load : (it : Option ℕ)
+            → Run.load (memory_of (space frame) held bytes) 8 pointer ≡ it
+            → Performs frame relaying Holds rank held bytes cpu (elim it as (λ _. Act Stage) [
+              | some word ↦ go (λ _. calling word) (memory_of (space frame) held bytes)
+              | none ↦ stuck
+            ])
+        by_load none _ = tt
+        by_load (some word) is = λ readable writable within _.
+            let (may, has_word) = loaded held bytes pointer word is in
+            let can = λ (address : ℕ) (high : pointer ≤ address) (low : address < pointer + 8).
+              (within address).0 (allowed_at can_read _ 8 pointer may address high low) in
+            assumes λ sane mapped.
+              let is_low = mapped pointer (grind_qf only (can pointer omega omega)) in
+              let address : ((core scene cpu).register Rdi + 0) % 2 ^ 64 ≡ pointer =
+                omega only (inside.rdi, is_low) in
+              from_inside readable writable
+                (HoldsNext frame relaying Holds rank (λ _. calling word) bytes) inside
+                (run scene readable writable _ _ code.load
+                  (λ _. (tt,
+                    record {
+                      each = λ it high low.
+                          can it (omega only (high, address)) (omega only (low, address));
+                      is_low = omega only (address, is_low);
+                    }))
+                  λ _ _. record {
+                    reaches = λ registers now. arrives (λ _. 0, 0, inl omega,
+                        still_inside _ _ _ registers inside now refl refl (
+                          ap (λ it. load 8 it cpu.bytes) address
+                          ∙ sym (load_le-load 8 pointer cpu.bytes sane.has_bytes)
+                          ∙ ap (λ it. load_bytes it 8 pointer) (sym inside.has_bytes)
+                          ∙ has_word));
+                  })
+    performs rank _ (calling word) bytes cpu _ inside = λ readable writable _ _.
+        from_inside readable writable _ inside (
+          run_jump_out scene readable writable _ code.jump (symbol_is_low own.linked _) λ _ _.
+            record {
+              reaches = λ registers now.
+                  let there = still_inside _ _ _ registers inside now refl refl inside.rdi in
+                  let before = cpu_with scene registers cpu.bytes in
+                  arrives (
+                    inr ((shown there,
+                        record {
+                          is_at = now.is_at;
+                          is_called =
+                              is_called_again scene start before inside.entry.is_called there.rsp
+                                there.saved (keeps_return there);
+                          has_words = ap (λ it. [ it ]) there.rdi;
+                          is_below = (omega only there.rsp, λ never. absurd (omega only never));
+                        }),
+                      λ _. omega,
+                      λ results after _ returned _ _ _. arrives (λ _. 0, 0, inl omega,
+                        record {
+                          shows = λ _ _. refl;
+                          is_back = record {
+                            is_at =
+                                returned.is_back.is_at
+                                ∙ same_return scene start before there.rsp (keeps_return there);
+                            has_popped = omega only (returned.is_back.has_popped, there.rsp);
+                            keeps_registers = returned.is_back.keeps_registers ∙ there.saved;
+                          };
+                          has_results =
+                              ap (λ (it : List ℕ). [ get_or it 0 0 ]) returned.has_results;
+                        })));
+            })
+    performs _ _ (leaving _) _ _ _ at_return = λ _ _ _. arrives at_return
 
-  abbrev after_branch : Flow → Computation
-  after_branch flow = and_then (run_body context types Mir.skip) flow >>= after_once
-
-  -- The value goes to local 1, and the body goes on.
-  abbrev pub storing : Locals → Body → (Flow → Computation) → Value → Computation
-  storing locals rest Then value =
-      finish_with context types locals 1 value >>= and_then (run_body context types rest) >>= Then
-
-  abbrev pub tests : Locals → Value → Computation
-  tests locals = storing locals compare after_once
-
-  abbrev pub acquired : Locals → Bytes → Computation
-  acquired locals bytes = or_fault (decode bytes) >>= storing locals compare after_once
-
-  abbrev pub loaded : Locals → Bytes → Computation
-  loaded locals bytes = or_fault (decode bytes) >>= storing locals pass_on after_branch
-
-  abbrev pub returned : Locals → Value → Computation
-  returned locals = storing locals leave after_branch
-
-  abbrev pub invocation : ℕ → Invocation
-  invocation n =
-      Invocation.call (record { id = other; generic_args = [] }) [ word n ] (scalar (Mir.int u64))
-
-  pub starts : (locals : Locals)
-      → (run_body context types (relay other).body locals >>= finally) ≡ head locals
-  starts locals = bind_assoc (iterate iteration locals) _ finally
-
-  regroup :
-      (first : Tree (Op ⊕ Call) Value) (locals : Locals) (rest : Body) (Then : Flow → Computation)
-      → (first
-          >>= finish_with context types locals 1
-          >>= and_then (run_body context types rest)
-          >>= Then)
-        ≡ (first >>= storing locals rest Then)
-  regroup first locals rest Then =
-      ap (λ it. it >>= Then)
-        (bind_assoc first (finish_with context types locals 1)
-          (and_then (run_body context types rest)))
-      ∙ bind_assoc first _ Then
-
-  performing : (o : Builtin) (result : BuiltinAnswer o → Option Value) (next : Value → Computation)
-      → (run_action (some (op (inl o) result)) >>= next)
-        ≡ node (op (inl o) λ answer. or_fault (result answer) >>= next)
-  performing o result next = node-bind (op (inl o) λ answer. or_fault (result answer)) next
-
-  is_word : (n : ℕ) → n < 2 ^ 64 → has_type context (word n) (Mir.int u64) ≡ true
-  is_word _ fits = grind_qf only fits
-
-  mod _ (is_x86 : declarations.target ≡ x86_64) (locals : Locals) (pointer : Pointer)
-      (has_pointer : locals 0 ≡ some (ptr pointer)) where
-    is_atomic :
-        evaluate context locals
-          (Mir.intrinsic (Mir.atomic_load acquire_release (Mir.int u64)) [ Mir.copy 0 ])
-        ≡ performs (on_world (atomic acquire_release atomic_load pointer 8)) decode
-    is_atomic = rw (has_pointer, is_x86)
-
-    pub acquires :
-        head locals
-        ≡ node
-            (op (inl (on_world (atomic acquire_release atomic_load pointer 8))) (acquired locals))
-    acquires =
-        let unrolled : head locals ≡ (run_body context types once locals >>= after_once) =
-          ap (λ it. it >>= after_loop) (iterate_unfold iteration locals)
-          ∙ bind_assoc (iteration locals) (again iteration) after_loop
-          ∙ bind_assoc (run_body context types once locals) _ _
-          ∙ ap (λ it. run_body context types once locals >>= it)
-              (fun_ext λ flow. pure-bind (after_iteration flow) _) in
-        unrolled
-        ∙ regroup _ locals compare after_once
-        ∙ ap (λ it. run_action it >>= storing locals compare after_once) is_atomic
-        ∙ performing (on_world (atomic acquire_release atomic_load pointer 8)) decode
-            (storing locals compare after_once)
-
-    mod _ (n : ℕ) (fits : n < 2 ^ 64) where
-      abbrev pub tested : Locals
-      tested = update (update locals 1 (word n)) 2 (bool (not (eqb n 0)))
-
-      is_load :
-          evaluate context tested (Mir.load (Mir.deref (Mir.copy 0) (Mir.int u64)))
-          ≡ performs (on_memory (load pointer 8 8)) decode
-      is_load = rw (has_pointer, is_x86)
-
-      compares :
-          storing locals compare after_once (word n)
-          ≡ (run_body context types branch tested >>= after_once)
-      compares =
-          let first = update locals 1 (word n) in
-          let flag = bool (not (eqb n 0)) in
-          let same : eqb (n + 0) (0 + 0) ≡ eqb n 0 = grind_qf in
-          assigns context types locals after_once compare 1 _ (word n) refl (is_word n fits)
-          ∙ (rw (is_word n fits, same)
-              (ap (λ it. it >>= and_then (run_body context types branch) >>= after_once)
-                (pure-bind flag (finish_with context types first 2))))
-          ∙ assigns context types first after_once branch 2 _ flag refl refl
-
-      branches : (run_body context types branch tested >>= after_once) ≡ (
-          cond (not (eqb n 0)) (run_body context types read_it tested) (pure (normally tested))
-          >>= after_branch)
-      branches =
-          bind_assoc _ (and_then (run_body context types Mir.skip)) after_once
-          ∙ ap (λ it. it >>= after_branch) (pure-bind (not (eqb n 0)) _)
-
-      pub goes_round :
-          eqb n 0 ≡ true → storing locals compare after_once (word n) ≡ step (head tested)
-      goes_round is_zero =
-          compares
-          ∙ branches
-          ∙ ap
-              (λ b.
-                cond (not b) (run_body context types read_it tested) (pure (normally tested))
-                >>= after_branch)
-              is_zero
-          ∙ pure-bind (normally tested) after_branch
-          ∙ pure-bind (normally tested) after_once
-          ∙ step-bind (iterate iteration tested) after_loop
-
-      pub loads :
-          eqb n 0 ≡ false
-          → storing locals compare after_once (word n)
-            ≡ node (op (inl (on_memory (load pointer 8 8))) (loaded tested))
-      loads is_other =
-          compares
-          ∙ branches
-          ∙ ap
-              (λ b.
-                cond (not b) (run_body context types read_it tested) (pure (normally tested))
-                >>= after_branch)
-              is_other
-          ∙ regroup _ tested pass_on after_branch
-          ∙ ap (λ it. run_action it >>= storing tested pass_on after_branch) is_load
-          ∙ performing (on_memory (load pointer 8 8)) decode (storing tested pass_on after_branch)
-
-  pub calls : (locals : Locals) (n : ℕ)
-      → n < 2 ^ 64
-      → storing locals pass_on after_branch (word n)
-        ≡ node (op (inr (invocation n)) (returned (update locals 1 (word n))))
-  calls locals n fits =
-      let inner = update locals 1 (word n) in
-      let rest = λ (it : Tree (Op ⊕ Call) Flow).
-        it >>= and_then (run_body context types leave) >>= after_branch in
-      assigns context types locals after_branch pass_on 1 _ (word n) refl (is_word n fits)
-      ∙ ap rest (pure-bind _ _ ∙ pure-bind _ _ ∙ pure-bind _ _)
-      ∙ regroup (trigger (inr (invocation n))) inner leave after_branch
-      ∙ trigger-bind (inr (invocation n)) (returned inner)
-
-  pub returns : (locals : Locals) (value : Value)
-      → has_type context value (Mir.int u64) ≡ true
-      → returned locals value ≡ pure value
-  returns locals value is_typed =
-      assigns context types locals after_branch leave 1 _ value refl is_typed
-      ∙ returns_value context types (update locals 1 value) after_branch Mir.skip (Mir.copy 1) value
-          refl
-      ∙ pure-bind (returning value) after_once
-      ∙ pure-bind (returning value) after_loop
-      ∙ pure-bind (returning value) finally
-      ∙ ap (λ b. or_fault (only_if b value)) is_typed
-
-  pub returns_badly : (locals : Locals) (value : Value)
-      → has_type context value (Mir.int u64) ≡ false
-      → returned locals value ≡ node fault
-  returns_badly locals value is_not =
-      let stops : finish_with context types locals 1 value ≡ node fault = rw is_not in
-      ap (λ it. it >>= and_then (run_body context types leave) >>= after_branch) stops
-      ∙ ap (λ it. it >>= after_branch) (fault-bind _)
-      ∙ fault-bind _
+    pub is_emitted : Emitted frame relaying
+    is_emitted = record { Holds = Holds; shows = shows; opens = opens; performs = performs }

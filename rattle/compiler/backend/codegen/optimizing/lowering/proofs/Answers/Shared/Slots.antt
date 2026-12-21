@@ -2,182 +2,182 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Slots {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Spots {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Safe
+pub mod Relay
+pub mod Answer
+pub mod LowerLeaf
+pub mod Lent
+pub mod Laid
+pub mod Inside
+pub mod Lasting
+pub mod Ceded
+pub mod Joining
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.mir.types as mir-types
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.recipes.specs.Lemmas.Asking use stays_plain
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.layout.specs.Lemmas.Ids use shape_is_current
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.to_mid.crate.needs {𝓁} as goal
-use Rattle.to_mid.crate.proofs.Help as help
-from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_both
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Needing use requires_no_more, requires_term
-from Rattle.to_mid.specs.Lemmas.Open.Offsets use one_more_offset, one_more_row
-from Rattle.to_mid.types use shared-wrapper-Chain as Chain
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from native.List use take_of_length-le
-from std.List use [], map-append, ◌∷◌
+from Rattle.to_mid.specs.Internal.Control.Overlays use built, copied, extracted
+from Rattle.to_mid.specs.Internal.Shared.Lending use loan_of, loans_of
+from Rattle.to_mid.specs.Internal.Slots use fixed
+from Rattle.to_mid.specs.Lemmas.Building.Writing use no_code, weaken, whole_start
+from Rattle.to_mid.specs.Lemmas.Control.Sights use spot_is_shared
+from Rattle.to_mid.types use loans-Loan as Loan
+from RattleLanguage.Options use is_some
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Rules use common_steps
+from RattleLists.Cases use by_test
+from RattleTables.Table use IsIn
+from native.List use set
+from std.Bool use false≢true, true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
+from std.Option use Option, none as None, some as Some
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub shared-slots-offsets_of-loop-term-preserved :
-    goal.shared-slots-offsets_of-loop-term-preserved-goal
-shared-slots-offsets_of-loop-term-preserved known =
-    let term-same : known.into_iter.result ≡ known.args.terms.now = grind_qf in
-    let term-loop = known.loop-term.invariant in
-    let term-holds = term-loop.holds in
-    let term-steps : known.loop-term.term-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let term-test = loops.counted_inside term-loop term-same term-steps in
-    loops.counted_step term-loop term-steps (
-      help.with_default (known).in-Some.field-0.now
-        (loops.counted_item term-loop term-same term-steps)
-        λ item-default item-spell.
-          let same_0 = item-spell in
-          let (more, are) =
-            (simp same_0 at (bridge.beside known.in-Some.field-0.now term-holds)).0 in
-          bridge.but known.in-Some.field-0.now (
-            simp same_0
-              ((asks_both more (
-                    (simp same_0 at
-                      (bridge.beside known.in-Some.field-0.now known.layout_slot.ensures.more)).0),
-                  rw (take_next-get_or known.args.terms.now term-loop.index item-default term-test,
-                      known.push.ensures.value, ← item-spell)
-                    (one_more_offset
-                      ((simp same_0 at (
-                        bridge.beside known.in-Some.field-0.now
-                          known.layout_slot.ensures.more.grows)).0)
-                      _ _ _ _ (stays_plain more.grows ∙ known.requires) are
-                      (rw known.in-Ok.is at known.layout_slot.ensures).asks)),
-                refl)))
+pub shared-spots-anchor-returns-then-room-eq0 : goal.shared-spots-anchor-returns-then-room-eq0-goal
+shared-spots-anchor-returns-then-room-eq0 known = bridge.but known.args.pass.new (
+    simp known.end-pass ((refl,
+        weaken (no_code known.args.pass.old.out) λ _ _ _ same.
+          inl ((simp known.end-pass at (bridge.beside known.args.pass.new known.if-room-eq0.is)).0,
+            same)),
+      refl))
 
-pub shared-slots-offsets_of-returns : goal.shared-slots-offsets_of-returns-goal
-shared-slots-offsets_of-returns known =
-    let term-same : known.into_iter.result ≡ known.args.terms.now = grind_qf in
-    let term-loop = known.loop-term.invariant in
-    let term-holds = term-loop.holds in
-    let term-steps : known.loop-term.term-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let term-test = loops.counted_ended term-loop term-same term-steps in
-    bridge.but known.args.slots.new (
-      simp known.end-slots
-        (rw (take_of_length-le known.args.terms.now term-test) at
-            ((simp known.end-slots at (bridge.beside known.args.slots.new term-holds)).0).1,
+pub shared-spots-anchor-returns : goal.shared-spots-anchor-returns-goal
+shared-spots-anchor-returns known = elim known.match-result_address.branch [
+  | inl way ↦ bridge.but known.args.pass.new (
+      simp (known.end-pass, way.pass-out-is) ((refl,
+            weaken
+              ((simp (known.end-pass, way.pass-out-is) at
+                (bridge.beside known.args.pass.new way.set.ensures.value)).0)
+              λ _ _ _ moves. inr (_,
+                (simp (known.end-pass, way.pass-out-is) at
+                  (bridge.beside known.args.pass.new way.in-Some.is)).0,
+                rw way.word.ensures.value at moves)),
           refl))
-
-pub shared-slots-offsets_of_chains-loop-chain-preserved :
-    goal.shared-slots-offsets_of_chains-loop-chain-preserved-goal
-shared-slots-offsets_of_chains-loop-chain-preserved known =
-    let chain-same : known.into_iter.result ≡ known.args.chains.now = grind_qf in
-    let chain-loop = known.loop-chain.invariant in
-    let chain-holds = chain-loop.holds in
-    let chain-steps : known.loop-chain.chain-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let chain-test = loops.counted_inside chain-loop chain-same chain-steps in
-    let chain-item =
-      loops.counted_item chain-loop chain-same chain-steps known.in-Some.field-0.now in
-    loops.counted_step chain-loop chain-steps
-      let (more, are) = chain-holds in
-        let chain = known.in-Some.field-0.now in
-        (asks_both more known.offsets_of.ensures.more,
-          rw (take_next-get_or known.args.chains.now chain-loop.index chain chain-test,
-              ← chain-item, map-append (λ (it : Chain). it.terms) _ [ chain ],
-              known.push.ensures.value)
-            (one_more_row known.offsets_of.ensures.more.grows _ _ _ _ are (
-              rw known.deref.ensures.value at
-                (rw known.in_ok-offsets_of.is at known.offsets_of.ensures).value)))
-
-pub shared-slots-offsets_of_chains-returns : goal.shared-slots-offsets_of_chains-returns-goal
-shared-slots-offsets_of_chains-returns known =
-    let chain-same : known.into_iter.result ≡ known.args.chains.now = grind_qf in
-    let chain-loop = known.loop-chain.invariant in
-    let chain-holds = chain-loop.holds in
-    let chain-steps : known.loop-chain.chain-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let chain-test = loops.counted_ended chain-loop chain-same chain-steps in
-    bridge.but known.args.slots.new (
-      simp known.end-slots
-        (rw (take_of_length-le known.args.chains.now chain-test) at
-            ((simp known.end-slots at (bridge.beside known.args.slots.new chain-holds)).0).1,
+  | inr way ↦ bridge.but known.args.pass.new (
+      simp (known.end-pass, way.pass-out-is)
+        (rw
+            ((simp (known.end-pass, way.pass-out-is) at
+              (bridge.beside known.args.pass.new way.decline.ensures.value)).0)
+            (refl,
+              record {
+                grows = omega only;
+                keeps = (whole_start _, refl);
+                back = λ _ _ before. absurd (cc only before.others.is_accepted);
+              }),
           refl))
+]
 
-pub shared-slots-require-returns-else-table_term :
-    goal.shared-slots-require-returns-else-table_term-goal
-shared-slots-require-returns-else-table_term known = bridge.but known.args.slots.new (
-    simp known.end-slots
-      (λ _ _.
-          requires_no_more known.args.ty
-            (rw known.in-None.is at known.table_term-term.ensures.value),
+pub shared-spots-are_in_place-loop-fields-preserved :
+    goal.shared-spots-are_in_place-loop-fields-preserved-goal
+shared-spots-are_in_place-loop-fields-preserved known = bridge.but known.index.result (
+    simp known.index.is
+      (λ rest. known.loop-fields.invariant (
+          rw (rw known.in-Some.is at known.next.ensures.value.lower) (elim [
+            | zero ↦ (rw known.if-not-is_in_place.is at known.is_in_place.ensures.value) refl zero
+            | suc index ↦
+                let same : known.loop-fields.index + suc index
+                    ≡ known.loop-fields.index + 1 + index =
+                  omega only in
+                rw same (rest index)
+          ])),
         refl))
 
-pub shared-slots-require-returns : goal.shared-slots-require-returns-goal
-shared-slots-require-returns known = λ _ _ before.
-    rw (rw known.in-Some.is at known.table_term-term.ensures.value)
-      (elim (known).if-is_passed.branch [
-        | inl v11 ↦
-            requires_term before _ v11.local.ensures.grows v11.local.ensures.is_required
-              v11.local.ensures.only
-        | inr v11 ↦
-            requires_term before _ v11.require.ensures.grows v11.require.ensures.is_required
-              v11.require.ensures.only
-      ])
+the_loan : (found : Option Loan) (local : ℕ) (loans : List Loan)
+    → is_some found ≡ true
+    → IfSome found (λ it. (it.local ≡ local) × IsIn (loan_of it) (loans_of loans))
+    → (it : Loan) × (it.local ≡ local) × IsIn (loan_of it) (loans_of loans)
+the_loan (Some it) _ _ _ (same, listed) = (it, same, listed)
+the_loan None _ _ never _ = absurd (false≢true never)
 
-pub shared-slots-slots_with_locals-loop-index-init :
-    goal.shared-slots-slots_with_locals-loop-index-init-goal
-shared-slots-slots_with_locals-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let (empty, owner, count, _) =
-        rw known.in_ok-slots.is at known.slots_for-slots.ensures.value in
-      bridge.but known.len.result (
-        simp known.len.ensures.value
-          (known.require.ensures.value _ [] (record {
-            is_plain = rw (owner, count);
-            each = λ _ _ never. absurd never;
-            only = λ _ listed. absurd (rw empty.1 at listed);
-          }),
-            refl));
-}
-
-pub shared-slots-slots_with_locals-loop-index-preserved :
-    goal.shared-slots-slots_with_locals-loop-index-preserved-goal
-shared-slots-slots_with_locals-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let same_1 = sym (
-            bridge.element_is known.args.tys.now known.loop-index.index known.element-tys.value
-              mir-types.Unit known.element-tys.is) in
-          bridge.but known.len.result (
-            simp (known.len.ensures.value, same_1, known.len-2.ensures.value)
-              (rw
-                  (take_next-get_or known.args.tys.now known.loop-index.index Ty.Unit (
-                    (simp (known.len.ensures.value, same_1, known.len-2.ensures.value) at
-                      (bridge.beside known.len.result known.loop-index-test.is)).0))
-                  (((simp (known.len.ensures.value, same_1, known.len-2.ensures.value) at
-                      (bridge.beside known.len.result known.require-2.ensures.value)).0)
-                    _ _
-                    ((simp (known.len.ensures.value, same_1, known.len-2.ensures.value) at
-                      (bridge.beside known.len.result index-holds)).0)),
-                refl));
-    })
-
-pub shared-slots-slots_with_locals-returns : goal.shared-slots-slots_with_locals-returns-goal
-shared-slots-slots_with_locals-returns known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (rw
-            (take_of_length-le known.args.tys.now (
-              (simp known.len.ensures.value at
-                (bridge.beside known.len.result known.loop-index-test.is)).0))
-            at ((simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0),
+pub shared-spots-is_kept-returns : goal.shared-spots-is_kept-returns-goal
+shared-spots-is_kept-returns known = elim known.match-find.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ kept is_gone gone.
+            let (same, is_spot) = (rw way.in-Some.is at known.find.ensures).found in
+            let is_it = rw same at (spot_is_shared (fixed known.args.pass.now) _ is_spot) in
+            let (loan, is_for, listed) =
+              the_loan _ _ _ (sym way.is_some.ensures.value ∙ kept)
+                way.find-in-Some.ensures.value in
+            by_test (is_gone known.args.local)
+              (λ lost. absurd (elim (gone known.args.local lost) [
+                | inl (_, none_lent) ↦ none_lent _ (rw way.deref.ensures.value at listed) is_for
+                | inr (own, _) ↦ cc only (own, is_it)
+              ]))
+              λ here. here,
           refl))
+  | inr way ↦ λ kept is_gone gone.
+      let is_unread = rw way.deref-in-None.ensures.value at way.is_set.ensures.value in
+      by_test (is_gone known.args.local)
+        (λ lost. absurd (elim (gone known.args.local lost) [
+          | inl (is_it, _) ↦ cc only (is_it, (rw way.in-None.is at known.find.ensures).missing refl)
+          | inr (_, away) ↦ elim way.after-if-not-is_set.branch [
+            | inl both ↦ grind_qf only (away, is_unread, both)
+            | inr either ↦ grind_qf only (kept, way.value-is, either.value-is)
+          ]
+        ]))
+        λ here. here
+]
+
+pub shared-spots-is_named-loop-fields-preserved :
+    goal.shared-spots-is_named-loop-fields-preserved-goal
+shared-spots-is_named-loop-fields-preserved known = λ (index, found).
+    known.loop-fields.invariant
+      (suc index, rw (rw known.in-Some.is at known.next.ensures.value.lower) found)
+
+pub shared-spots-is_set-returns : goal.shared-spots-is_set-returns-goal
+shared-spots-is_set-returns known = grind (usual, common_steps)
+
+pub shared-spots-spare-returns : goal.shared-spots-spare-returns-goal
+shared-spots-spare-returns known = grind_qf
+
+pub shared-spots-spared_by-returns-then-starts_at :
+    goal.shared-spots-spared_by-returns-then-starts_at-goal
+shared-spots-spared_by-returns-then-starts_at known = λ same.
+    copied known.in-Copy.field-0 (rw (known.in-Operand.is, known.in-Copy.is, same) refl)
+      ((rw known.if-starts_at.is at known.starts_at.ensures.value) refl)
+
+pub shared-spots-spared_by-find_offset-requires :
+    goal.shared-spots-spared_by-find_offset-requires-goal
+shared-spots-spared_by-find_offset-requires known =
+    shape_is_current known.args.pass.now.layouts.now _ _ known.shape_of-shape.ensures.value.2
+
+pub shared-spots-spared_by-returns-then-starts_at-2 :
+    goal.shared-spots-spared_by-returns-then-starts_at-2-goal
+shared-spots-spared_by-returns-then-starts_at-2 known = bridge.but known.start.result (
+    simp known.start.is
+      (λ same.
+          extracted known.in-Copy-rvalue.field-0 known.in-Extract.field-1 known.in-Extract.field-2
+            known.in-Some.field-0 _ known.shape_of-shape.result
+            (rw (known.in-Extract.is, known.in-Copy-rvalue.is, same) refl)
+            known.shape_of-shape.ensures.value
+            (rw known.in-Some.is at known.find_offset.ensures.value)
+            ((rw known.if-starts_at-then-offset-start.is at (
+                  (simp known.start.is at (
+                    bridge.beside known.start.result
+                      known.starts_at-then-offset-start.ensures.value)).0))
+                refl,
+              omega only (
+                (simp known.start.is at
+                  (bridge.beside known.start.result known.if-offset-start.is)).0)),
+        refl))
+
+pub shared-spots-spared_by-are_in_place-requires :
+    goal.shared-spots-spared_by-are_in_place-requires-goal
+shared-spots-spared_by-are_in_place-requires known =
+    shape_is_current known.args.pass.now.layouts.now _ _
+      known.shape_of-shape-in-Construct.ensures.value.2
+
+pub shared-spots-spared_by-returns-then-are_in_place :
+    goal.shared-spots-spared_by-returns-then-are_in_place-goal
+shared-spots-spared_by-returns-then-are_in_place known = λ same.
+    built (ty_of known.in-Construct.field-0) known.in-Construct.field-1 known.in-Construct.field-2
+      known.shape_of-shape-in-Construct.result (rw (known.in-Construct.is, same) refl)
+      (rw same at known.shape_of-shape-in-Construct.ensures.value)
+      (rw known.clone.ensures.value at
+        ((rw known.if-are_in_place.is at known.are_in_place.ensures.value) refl))
+      known.safe.ensures.value

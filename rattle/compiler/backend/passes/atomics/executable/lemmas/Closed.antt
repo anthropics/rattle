@@ -1,103 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program that is made plain stays closed.
+-- What the pass gives is `IsMadePlain`.
 
 from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Closed use
-    HasFunction, HasHeadOf, IsClosed, arms_names, body_names, generics_of, statement_names
-from RattleDenotation.Program use Program
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use
-    Arms, Body, Function, FunctionId, FunctionRef, Statement, Term, Ty, local_types
-from RattleMirOptimizer.Inlined use Functions, with_functions
-from RattleMirOptimizer.Operands use with_body
-from RattleOneThread.Plain use
-    IsMadePlain, PlainArms, PlainBody, PlainFunction, PlainStatement, both_missing, in_arm,
-    in_block, in_cond, in_loop, in_otherwise, in_storage, in_switch, in_witness, keeping,
-    made_plain, no_statements, plain_compare_exchange, plain_fetch, plain_swap, replacing, staying
-from RattleTables.Table use IsIn, Item, function_item
-from native.List use length
-from std.List use List, ◌++◌
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Program use code_of, function_entry, program_of
+from Rattle.codegen.types use unit-Named as Named
+from Rattle.mir.specs.Items use function_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.one_thread.specs.Pass use
+    ArePlainCrates, ArePlainItems, next_crate, next_item, no_crates, no_items
+from RattleGuarantees.Crates use all_code, with_id
+from RattleLanguage.Limits use CompilationConfig
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use x86_64
+from RattleMirOptimizer.Foreign use no_code_is_tame
+from RattleMirOptimizer.Inlined use with_functions
+from RattleOneThread.Plain use AlignsIntegers, IsMadePlain, PlainFunction, both_missing
+from native.Bool use eqb
+from std.Bool use Bool, false, true
+from std.List use List, map, ◌++◌, ◌∷◌
+from std.Option use Option, some
+from std.Path use refl, subst, sym, ◌≡◌
 
-mutual
-  same_statement_names : {count : ℕ} {types : List Ty} {old new : Statement}
-      → PlainStatement count types old new
-      → statement_names new ≡ statement_names old
-  same_statement_names (staying _) = refl
-  same_statement_names (in_storage inner) = same_body_names inner
-  same_statement_names (in_witness _ _) = refl
-  same_statement_names (in_cond first second) =
-      λ i. same_body_names first i ++ same_body_names second i
-  same_statement_names (in_switch arms) = same_arms_names arms
-  same_statement_names (in_block inner) = same_body_names inner
-  same_statement_names (in_loop inner) = same_body_names inner
+x86_64_aligns : AlignsIntegers x86_64
+x86_64_aligns Mir.u8 _ it = it
+x86_64_aligns _ _ it = it
 
-  same_body_names : {count : ℕ} {types : List Ty} {old new : Body}
-      → PlainBody count types old new
-      → body_names new ≡ body_names old
-  same_body_names no_statements = refl
-  same_body_names (keeping first rest) = λ i. same_statement_names first i ++ same_body_names rest i
-  same_body_names (replacing (plain_swap _ _ _ _ _ _ _ _) rest) = same_body_names rest
-  same_body_names (replacing (plain_fetch _ _ _ _ _ _ _ _ _ _ _ _) rest) = same_body_names rest
-  same_body_names (replacing (plain_compare_exchange _ _ _ _ _ _ _ _ _ _ _) rest) =
-      same_body_names rest
+abbrev Versions : (old new : List (ℕ × Mir.Function)) → Type 0
+Versions old new = (id : ℕ) → PlainFunction (with_id old id) (with_id new id)
 
-  same_arms_names : {count : ℕ} {types : List Ty} {old new : Arms}
-      → PlainArms count types old new
-      → arms_names new ≡ arms_names old
-  same_arms_names (in_arm first rest) = λ i. same_body_names first i ++ same_arms_names rest i
-  same_arms_names (in_otherwise inner) = same_body_names inner
+of_items : {old new : List (Named Function)} (a b : List (ℕ × Mir.Function))
+    → ArePlainItems old new
+    → Versions a b
+    → Versions (map function_entry old ++ a) (map function_entry new ++ b)
+of_items _ _ no_items rest = rest
+of_items a b (next_item {a = x} {b = y} {old} {new} first others) rest = λ id.
+    let later = of_items a b others rest id in
+    let f = function_of x.item in
+    let g = function_of y.item in
+    let olds = with_id (map function_entry old ++ a) id in
+    let news = with_id (map function_entry new ++ b) id in
+    let pick = λ (test : Bool) (it : Mir.Function) (other : Option Mir.Function).
+      elim test as (λ _. Option Mir.Function) [ true ↦ some it | false ↦ other ] in
+    subst (λ own. PlainFunction (pick (eqb x.id id) f olds) (pick (eqb own id) g news))
+      (sym first.same_id)
+      (elim (eqb x.id id) as (λ test. PlainFunction (pick test f olds) (pick test g news)) [
+        | true ↦ first.plain
+        | false ↦ later
+      ])
 
-same_look : {A : Type 0} (look : Function → A) {old new : Option Function}
-    → ((f : Function) (more : List Ty) (body : Body)
-        → PlainBody (length (local_types f)) (local_types f ++ more) f.body body
-        → look (with_body f more body) ≡ look f)
-    → PlainFunction old new
-    → bind new (λ f. some (look f)) ≡ bind old λ f. some (look f)
-same_look _ _ both_missing = refl
-same_look _ same (made_plain f more body _ plain) = ap some (same f more body plain)
+of_crates : {old new : List Crate}
+    → ArePlainCrates old new
+    → Versions (all_code (map code_of old)).functions (all_code (map code_of new)).functions
+of_crates no_crates = λ _. both_missing
+of_crates (next_crate items _ rest) = of_items _ _ items (of_crates rest)
 
-same_presence : {old new : Option Function} → PlainFunction old new → is_some new ≡ is_some old
-same_presence both_missing = refl
-same_presence (made_plain _ _ _ _ _) = refl
+same_code : {old new : List Crate}
+    → ArePlainCrates old new
+    → all_code (map code_of new)
+      ≡ record (all_code (map code_of old)) { functions = (all_code (map code_of new)).functions }
+same_code no_crates = refl
+same_code (next_crate {b} {new} _ same rest) =
+    let later = same_code rest in
+    λ i.
+      let own = code_of (record b { declarations = same i }) in
+      record {
+        types = own.types ++ (later i).types;
+        impls = own.impls ++ (later i).impls;
+        functions = (all_code (map code_of (b ∷ new))).functions;
+        statics = own.statics ++ (later i).statics;
+        thread_locals = own.thread_locals ++ (later i).thread_locals;
+      }
 
-mod _ (source : Program) (functions : Functions) (it : IsMadePlain source functions) where
-  abbrev target : Program
-  target = with_functions source functions
+mod _ (limits : CompilationConfig) (old new : List Crate) (it : ArePlainCrates old new) where
+  pub same_rest :
+      program_of limits (map code_of new)
+      ≡ with_functions
+          (program_of limits (map code_of old))
+          (program_of limits (map code_of new)).functions
+  same_rest = λ i.
+      let code = same_code it i in
+      record (program_of limits (map code_of new)) {
+        declarations = record (program_of limits (map code_of new)).declarations {
+          types = with_id code.types;
+          impls = with_id code.impls;
+          thread_locals = with_id code.thread_locals;
+        };
+        statics = code.statics;
+      }
 
-  still_there : (id : FunctionId) → HasFunction source id → HasFunction target id
-  still_there id has = same_presence (it.each id) ∙ has
-
-  same_head : (term : Term) → HasHeadOf source term → HasHeadOf target term
-  same_head (Term.named_term _ _) p = p
-  same_head _ p = p
-
-  same_generics : (item : Item) → generics_of target item ≡ generics_of source item
-  same_generics (function_item id) =
-      same_look (λ (f : Function). f.generics) (λ _ _ _ _. refl) (it.each id)
-  same_generics _ = refl
-
-  pub stays_closed : IsClosed source → IsClosed target
-  stays_closed closed = record {
-    terms = λ item generics term found listed.
-        same_head term (closed.terms item generics term (sym (same_generics item) ∙ found) listed);
-    methods = λ id own entry p q. still_there entry.0 (closed.methods id own entry p q);
-    bodies = λ caller id g arguments found listed.
-        let look = λ (f : Function). body_names f.body in
-        let same =
-          sym (same_look look (λ _ _ _ plain. same_body_names plain) (it.each caller))
-          ∙ ap (λ own. bind own λ f. some (look f)) found in
-        let (f, had, is) = bind_found (source.functions caller) (λ f. some (look f)) same in
-        still_there id (
-          closed.bodies caller id f arguments had (
-            subst (IsIn (FunctionRef.function id arguments))
-              (sym (some-injective (look f) (look g) is)) listed));
-    static_terms = λ item term p q. same_head term (closed.static_terms item term p q);
-    static_functions =
-        λ item entry p q. still_there entry.0 (closed.static_functions item entry p q);
-    static_values = closed.static_values;
-  }
+  pub is_plain :
+      IsMadePlain
+        (program_of limits (map code_of old))
+        (program_of limits (map code_of new)).functions
+  is_plain = record { is_tame = no_code_is_tame; aligns = x86_64_aligns; each = of_crates it }

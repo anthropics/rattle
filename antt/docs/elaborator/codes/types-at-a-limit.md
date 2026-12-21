@@ -1,57 +1,35 @@
-# The types of fields that `crates/antt-elab/src/matter/at_a_limit.rs` declares
+# The types of fields that `crates/antt-elab/src/matter/boundary_mismatch.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `Phase`
+## `ComparedOnAFace`
 
-What an elaboration's steps are spent on (`elab::Phase`).
+Which two things were compared on a face.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `clauses` | `Clauses` | the clause compiler | none |
-| `confirmation` | `Confirmation` | the check that the written clauses hold of what they were compiled to | none |
-| `signature` | `Signature` | the signature | none |
-| `terms` | `Terms` | terms, and whatever no other kind claims | none |
-| `unification` | `Unification` | every run of the unifier, with the solving that it sets off | none |
-| `zonking` | `Zonking` | putting solutions in the places of solved metavariables | none |
+| `part-and-an-earlier-part` | `PartAndAnEarlierPart` | a tube, a face or a part of what is written under `former`, and an earlier one of the same | `former: Former` |
+| `part-and-the-cap` | `PartAndTheCap` | a tube of a composition, which is written under `former`, and the cap | `former: Former` |
+| `term-and-the-faces-of-its-subtype` | `TermAndTheFacesOfItsSubtype` | a term that is checked into a cubical subtype, and what the type requires | none |
+| `what-meets-the-boundary-of-its-extension-type` | `WhatMeetsTheBoundaryOfItsExtensionType` | What is checked against an extension (path) type, and what the type requires. `what`: what is checked, as the caller names it: "this λ's body", "the `loop` case". | `what: NotYet` |
 
-## `Question`
+## `Plainly`
 
-What a task was deciding when it stopped.
+What a case gives at a face and what is wanted there, both taken with the match's index equations proved by `refl`. As they are compared the two are functions of those proofs, and are printed as that machinery.
 
-| Field | Type | What it is |
-|---|---|---|
-| `doing` | `NotYet` | the question, as it stands after "it stopped while" |
-| `about` | `NotYet` | what is told about that question |
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `differ` | `Differ` | the two are then printed differently, and otherwise than they are quoted `found`: what the case gives on the face. `required`: what is demanded there. `in_antts_notation`: `required` holds a form that is not known to print as it is written: an abstraction over a dimension, an item with an implicit argument, a projection, a tuple. The sentence says so. | `found: ShownTerm`; `required: ShownTerm`; `in_antts_notation: bool` |
+| `printed-alike` | `PrintedAlike` | the two are then printed alike: as they are compared they differ in the equations' proofs alone | `both: ShownTerm` |
 
-## `SpentOn`
+## `UnderEquations`
 
-So many of a task's steps went into one kind of work.
+Of a face's refusal at an indexed type.
 
 | Field | Type | What it is |
 |---|---|---|
-| `phase` | `Phase` | the kind of work |
-| `steps` | `u64` | the steps that went into it |
-
-## `Stretch`
-
-A stretch of the text, as antt writes one: `3:1–3:20`.
-
-| Field | Type | What it is |
-|---|---|---|
-| `from` | `Place` | where it begins; the place has the whole range |
-| `to` | `Option<Place>` | where it ends, one past its last character; none: a host's ticket, which is one place |
-
-## `WhereATaskStopped`
-
-Where a declaration's elaboration stood when a limit stopped it, and where its steps had gone.
-
-| Field | Type | What it is |
-|---|---|---|
-| `steps` | `u64` | the steps that the task had taken; fewer than the finding's `met` names, if the kernel's check met the step limit and this task is a second elaboration, cut short |
-| `at` | `Option<Stretch>` | the text that was being elaborated; none: no place was kept |
-| `deciding` | `Option<Question>` | what the task was deciding |
-| `phases` | `Vec<SpentOn>` | the steps of the task that stopped, by what they were spent on: all six kinds, in the order signature, terms, unification, clauses, confirmation, zonking; empty: the task kept none, or they do not add up to its steps. (The report's `steps.phases` adds up all the declaration's tasks, so it can hold more.) |
-| `compared` | `Option<NotYet>` | the comparison that it stopped in: its two types, and two calls that it had gone on to compute; before it, what the kernel's check had unfolded that holds a recursion |
+| `proofs` | `Vec<NamedItem>` | the names under which the two values show the equations' proofs |
+| `plainly` | `Option<Plainly>` | the two values in plain terms, where that says more than the two as they are quoted |
+| `moved` | `bool` | the end point is an `fcoe` or an `hcom`, the two values show a hypothesis, and no motive is written: the advice names a motive and a variable index |

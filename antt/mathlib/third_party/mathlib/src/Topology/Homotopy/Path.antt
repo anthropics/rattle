@@ -1,1055 +1,413 @@
--- Copyright (c) 2021 Shing Tak Lam. All rights reserved.
+-- Copyright (c) 2021 Praneeth Kolichala. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Shing Tak Lam
+-- Authors: Praneeth Kolichala
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homotopy between paths
+-- # Product of homotopies
 --
--- In this file, we define a `Path.Homotopy` between two `Path'`s. In addition, we define a relation
--- `Path.Homotopic` on `Path'`s, and prove that it is an equivalence relation.
+-- In this file, we introduce definitions for the product of
+-- homotopies. We show that the products of relative homotopies
+-- are still relative homotopies. Finally, we specialize to the case
+-- of path homotopies, and provide the definition for the product of path classes.
+-- We show various lemmas associated with these products, such as the fact that
+-- path products commute with path composition, and that projection is the inverse
+-- of products.
 --
 -- ## Definitions
 --
--- * `Path.Homotopy p₀ p₁` is the type of homotopies between paths `p₀` and `p₁`
--- * `Path.Homotopy.refl p` is the constant homotopy between `p` and itself
--- * `Path.Homotopy.symm F` is the `Path.Homotopy p₁ p₀` defined by reversing the homotopy
--- * `Path.Homotopy.trans F G`, where `F : Path.Homotopy p₀ p₁`, `G : Path.Homotopy p₁ p₂` is the
---   `Path.Homotopy p₀ p₂` defined by putting the first homotopy on [0, 1/2] and the second on [1/2,
---   1]
--- * `Path.Homotopy.hcomp F G`, where `F : Path.Homotopy p₀ q₀` and `G : Path.Homotopy p₁ q₁` is a
---   homotopy from the concatenation of `p₀` and `p₁` to the concatenation of `q₀` and `q₁`
--- * `Path.Homotopic p₀ p₁` is the relation saying that there is a homotopy between `p₀` and `p₁`
--- * `Path.Homotopic.setoid x₀ x₁` is the setoid on `Path'`s from `Path.Homotopic`
--- * `Path.Homotopic.Quotient x₀ x₁` is the quotient type from `Path x₀ x₀` by
---   `Path.Homotopic.setoid`
+-- ### General homotopies
+-- - Product of homotopies: Let f and g be a family of functions indexed on I, such that for each i
+--   ∈ I, fᵢ and gᵢ are maps from A to Xᵢ. Let `homotopies` be a family of homotopies from fᵢ to gᵢ
+--   for each i. Then the product of `homotopies` is the canonical homotopy from ∏ f to ∏ g, where ∏
+--   f is the product map from A to Πi, Xᵢ, and similarly for ∏ g.
+--
+-- - Relative product of homotopies: Same as the product of homotopies, but all homotopies are done
+--   relative to some set S ⊆ A.
+--
+-- - `ContinuousMap.Homotopy.prod F G` is the product of homotopies F and G,
+--   where F is a homotopy between f₀ and f₁, G is a homotopy between g₀ and g₁.
+--   The result F × G is a homotopy between (f₀ × g₀) and (f₁ × g₁).
+--   Again, all homotopies are done relative to S.
+--
+-- - `ContinuousMap.HomotopyRel.prod F G`: Same as `ContinuousMap.Homotopy.prod`, but
+--   all homotopies are done relative to some set S ⊆ A.
+--
+-- ### Path products
+-- - `Path.Homotopic.pi` The product of a family of path classes, where a path class is an
+--   equivalence class of paths up to path homotopy.
+--
+-- - `Path.Homotopic.prod` The product of two path classes.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
 from mathlib.Algebra.Order.Interval.Set.Instances use Set-Icc-has_one, Set-Icc-has_zero
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
-use mathlib.Analysis.Convex.Basic.Convex
-use mathlib.Analysis.Convex.Star.StarConvex
-from mathlib.Base.Encode use the
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-decidable_le, Real-field, Real-has_nat_cast, ℝ, ℝ#, 𝟘ℝ, 𝟙ℝ
-use mathlib.Basic.Real.Basic.Real
-from mathlib.Batteries.Logic use heq_iff_eq
-use mathlib.Core.Core.Lean
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Function
-use mathlib.Data.Nat.Cast.Order.Ring.Nat
-from mathlib.Instances.Parts.Topology use
-    basics, continuous_maps, fields, lattices, metric_spaces, ordered_modules, ordered_rings,
-    product_spaces, real_line, sets
-use mathlib.Logic.Function.Basic.Bijective
-use mathlib.Order.Defs.Unbundled.IsEquiv
-use mathlib.Order.Defs.Unbundled.IsPreorder
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, DivInvMonoid-to_inv, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv,
-    Module-to_distrib_mul_action, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
-    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, Nat-ne_zero_succ, Semiring-to_module,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-zero, inv_nonneg, mul-inv_cancel₀, one-div,
-    one-mul, sub-add_cancel, sub_self, zero-le-one, zero-le-oneᵖ, zero-mul, #◌
+use mathlib.Basic.Nonempty.Classical
+use mathlib.Core.Ext.Prod
+use mathlib.Data.Quot.Quot
+from mathlib.Instances.Parts.Topology use basics, metric_spaces, product_spaces, real_line, sets
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, Mere, Nonempty, Nonemptyᵖ, Unwrap, Wrap, ap, by_em, dec, fun_ext, fun_ext⁻,
-    heq_of_eq, in_all, in_and, in_eq, in_refl, nonempty_elim, of_true, or_elim, out_eq, out_or,
-    quot_ind, recode, refl, sym, Ω, ∀ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, dec, funext_iff, in_eq, nonempty_elim, out_all, out_eq, recode, refl, sym, 𝟘, 𝟙, ↥◌,
+    ◌∈◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, HasEquiv-Equivˢ⁰-encodes, Inhabited, Injective, IsEquiv,
-    LinearOrder-to_partial_order, Nat-at_least_two_hadd, Quotient, Quotient-coded,
-    SemilatticeInf-to_partial_order, Set, Setoid, Surjective, Surjectiveᵖ, and_self, default, dite,
-    dite-eq_left, dite-eq_right, has_equiv_of_setoid, ite-eq_left, ite-eq_right, le_of_lt, not-le,
-    smul_of_mul, if◌then◌else◌, ◌∘◌, ◌≈◌, ◌≍◌, （◌，◌）, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere, Set, has_equiv_of_setoid, pi_setoid, （◌，◌）,
+    ｛◌，◌｝ˢ
 from mathlib.Prelude.Topology use
-    Continuous, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, OrderTopology-to_order_closed_topology,
-    TopologicalSpace, continuous-Subtype-val, continuous-add, continuous-mul, continuous-snd,
-    continuous_if_le, map-Continuous, ◌→ᶜ◌
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Inhabit.Elab
-from mathlib.Topology.Connected.PathConnected use Joined, Joinedᵖ
+    ContinuousMap-fun_like-coe, TopologicalSpace, continuous-fst, continuous-snd, map-Continuous,
+    ◌→ᶜ◌
 from mathlib.Topology.Homotopy.Basic use
     ContinuousMap-Homotopy-coded, ContinuousMap-Homotopy-fun_like,
     ContinuousMap-Homotopy-fun_like-coe, ContinuousMap-Homotopy-homotopy_like,
-    ContinuousMap-HomotopyWith-coded, ContinuousMap-HomotopyWith-fun_like,
-    ContinuousMap-HomotopyWith-fun_like-coe
-from mathlib.Topology.Path use
-    Path', Path'-coded, Path-continuous_map_class, Path-fun_like, Path-fun_like-coe
-from mathlib.Topology.UnitInterval use
-    unit_interval, unit_interval-Continuous-symm, unit_interval-mul-pos-mem_iff,
-    unit_interval-nonneg, unit_interval-symm, unit_interval-symm_one, unit_interval-symm_zero,
-    unit_interval-two-mul-mem, unit_interval-two-mul-sub-one-mem,
-    unit_interval-two-mul-sub-one-mem_iff
+    ContinuousMap-HomotopyWith-coded, ContinuousMap-HomotopyWith-fun_like-coe
+from mathlib.Topology.Homotopy.Path use Path-Homotopic-Quotient-coded, Path-Homotopic-setoid
+from mathlib.Topology.Path use Path', Path'-coded
+from mathlib.Topology.UnitInterval use unit_interval
 mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id'
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-  pub from mathlib.Topology.Order.ProjIcc.Continuous use proj_icc
+  pub from mathlib.Topology.Constructions.Continuous use apply
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.Topology.Continuous.Continuous use comp, const, id'
 
 pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp, prod_swap, prod_swap_apply
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous, mk
-  pub from mathlib.Topology.Homotopy.Basic.ContinuousMap use
-      Homotopic, Homotopy, HomotopyRel, HomotopyWith
-  unfoldable pub from mathlib.Topology.CompactOpen.ContinuousMap use curry
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, fst
-  unfoldable pub from mathlib.Topology.ContinuousMap.Ordered.ContinuousMap use icc_extend
-  unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap use Homotopicᵖ
-  unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use
-      refl as Homotopy-refl
-  unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.HomotopyWith use
-      refl as HomotopyWith-refl
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use Continuous-to_fun, mk
+  pub from mathlib.Topology.Homotopy.Basic.ContinuousMap use Homotopy, HomotopyRel
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use pi, prod_mk
 
   pub mod Homotopy where
     pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use
-        apply_one, apply_zero, continuous, curry-one, curry-zero, homotopy_like
-    unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use
-        cast, curry, extend, symm
-
-  pub mod HomotopyRel where
-    pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.HomotopyRel use
-        coded, eq-fst, symm_symm, symm_trans, trans, trans_apply
-    unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.HomotopyRel use
-        cast, refl, symm
-
-  pub mod HomotopyWith where
-    pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.HomotopyWith use
-        apply_one, apply_zero, continuous-prod_mk_left
+        apply_one, apply_zero, homotopy_like
+    unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use pi
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map, map2
+  pub from mathlib.Basic.Nonempty.Nonempty use map2
 
 pub mod Path where
-  pub from mathlib.Topology.Path.Path use
-      coe-reparam, coe-to_continuous_map, ext, extend-one, extend-zero, extend_apply, map-coe,
-      reparam, source, target
-  unfoldable pub from mathlib.Topology.Path.Path use cast, extend, map, map', symm, trans
+  pub from mathlib.Topology.Homotopy.Path.Path use Homotopy
+  pub from mathlib.Topology.Path.Path use trans, trans_pi-eq-pi_trans, trans_prod-eq-prod_trans
+  unfoldable pub from mathlib.Topology.Homotopy.Path.Path.Homotopic use
+      Quotient as Homotopic-Quotient
+  unfoldable pub from mathlib.Topology.Homotopy.Path.Path use Homotopicᵖ
+  unfoldable pub from mathlib.Topology.Path.Path use map, map', pi, prod
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
-  unfoldable pub from mathlib.Data.Quot.Quot use map
+  pub mod Homotopic where
+    pub from mathlib.Topology.Homotopy.Path.Path.Homotopic use setoid
+
+    pub mod Quotient where
+      pub from mathlib.Topology.Homotopy.Path.Path.Homotopic.Quotient use
+          ind, ind₂, mk-map, mk_trans, trans
+      unfoldable pub from mathlib.Topology.Homotopy.Path.Path.Homotopic.Quotient use map, mk
 
 mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, mk'
-  pub from mathlib.Data.Quot.Quotient use eq, mk'', mk'-Surjective
+  pub from mathlib.Core.Core.Quotient use induction_on
+  pub from mathlib.Data.Quot.Quotient use choice, choice-eq, induction_on_pi
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use map, map₂
 
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton, mem-singleton_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use insert
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Order.Interval.Set.ProjIcc.Set use icc_extend
-
-  pub mod Icc where
-    pub from mathlib.Algebra.Order.Interval.Set.Instances.Set.Icc use coe-one, coe-zero
-
-mod Std where
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl, le_reflᵖ
-
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
-
-  pub mod Symm where
-    pub from mathlib.Core.Core.Std.Symm use mk
-
-mod Root where
-  pub from mathlib.Prelude.Base use refl
-  pub from mathlib.Prelude.Basic use Quotient
-
-  pub mod Path where
-    pub from mathlib.Topology.Path.Path use refl
-
-  pub mod Quotient where
-    pub from mathlib.Core.Core.Quotient use mk', mk
-    pub from mathlib.Data.Quot.Quotient use mk''
-
-pub mod Path where
-  -- The type of homotopies between two paths.
-  abbrev pub Homotopy {ℓ} :
-      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} (p₀ p₁ : Path' x₀ x₁) → Type ℓ
-  Homotopy p₀ p₁ = ContinuousMap.HomotopyRel p₀.to_continuous_map p₁.to_continuous_map ｛ 𝟘 ， 𝟙 ｝ˢ
-
-  pub mod Homotopy where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} where
-      mod _ {p₀ p₁ : Path' x₀ x₁} where
-        abbrev pub coded : Coded (Homotopy p₀ p₁)
-        coded = ContinuousMap.HomotopyRel.coded
-
-        pub coe_fn-Injective : Injective (⟦◌⟧ {F = Homotopy p₀ p₁})
-        coe_fn-Injective = DFunLike.coe-Injective
-
-        pub source : (F : Homotopy p₀ p₁) (t : ↥ unit_interval) → ⟦ F ⟧ (t, 𝟘) ≡ x₀
-        unfolding DFunLike.coe
-        source F t = ContinuousMap.HomotopyRel.eq-fst F t (Set.mem-insert 𝟘 ｛ 𝟙 ｝ˢ) ∙ Path.source p₀
-
-        pub target : (F : Homotopy p₀ p₁) (t : ↥ unit_interval) → ⟦ F ⟧ (t, 𝟙) ≡ x₁
-        unfolding DFunLike.coe
-        target F t =
-            ContinuousMap.HomotopyRel.eq-fst F t (Set.mem-insert_of_mem 𝟘 (Set.mem-singleton 𝟙))
-            ∙ Path.target p₀
-
-        -- Evaluating a path homotopy at an intermediate point, giving us a `Path'`.
-        unfoldable pub eval : (F : Homotopy p₀ p₁) (t : ↥ unit_interval) → Path' x₀ x₁
-        eval F t = record {
-          to_continuous_map = record {
-            to_fun = ⟦ ⟦ ContinuousMap.Homotopy.curry F.to_homotopy ⟧ t ⟧;
-            continuous_to_fun' = map-Continuous (⟦ ContinuousMap.Homotopy.curry F.to_homotopy ⟧ t);
-          };
-          source'' =
-              unfold ContinuousMap.Homotopy.curry ContinuousMap.curry DFunLike.coe Function.curry in
-              in_eq (simp source);
-          target'' =
-              unfold ContinuousMap.Homotopy.curry ContinuousMap.curry DFunLike.coe Function.curry in
-              in_eq (simp target);
-        }
-
-        pub eval_apply : (F : Homotopy p₀ p₁) (t a : ↥ unit_interval)
-            → ⟦ eval F t ⟧ a ≡ ⟦ ⟦ ContinuousMap.Homotopy.curry F.to_homotopy ⟧ t ⟧ a
-        unfolding DFunLike.coe eval
-        eval_apply F t a = mathlib.Prelude.Base.refl
-
-        pub eval-zero : (F : Homotopy p₀ p₁) → eval F 𝟘 ≡ p₀
-        unfolding DFunLike.coe
-        eval-zero F = ext (
-            fun_ext λ a.
-              eval_apply F 𝟘 a
-              ∙ ap (λ g. ⟦ g ⟧ a) (ContinuousMap.Homotopy.curry-zero F.to_homotopy))
-
-        pub eval-one : (F : Homotopy p₀ p₁) → eval F 𝟙 ≡ p₁
-        unfolding DFunLike.coe
-        eval-one F = ext (
-            fun_ext λ a.
-              eval_apply F 𝟙 a ∙ ap (λ g. ⟦ g ⟧ a) (ContinuousMap.Homotopy.curry-one F.to_homotopy))
-
-      -- Given a path `p`, we can define a `Homotopy p p` by `F (t, x) ≡ p x`.
-      unfoldable pub refl : (p : Path' x₀ x₁) → Homotopy p p
-      refl p = ContinuousMap.HomotopyRel.refl p.to_continuous_map ｛ 𝟘 ， 𝟙 ｝ˢ
-
-      pub refl_apply :
-          (p : Path' x₀ x₁) (x : ↥ unit_interval × ↥ unit_interval) → ⟦ refl p ⟧ x ≡ ⟦ p ⟧ x.1
-      unfolding ContinuousMap.Homotopy-refl ContinuousMap.HomotopyRel.refl
-          ContinuousMap.HomotopyWith-refl DFunLike.coe refl
-      refl_apply p x = mathlib.Prelude.Base.refl
-
-      -- Given a `Homotopy p₀ p₁`, we can define a `Homotopy p₁ p₀` by reversing the homotopy.
-      unfoldable pub symm : {p₀ p₁ : Path' x₀ x₁} (F : Homotopy p₀ p₁) → Homotopy p₁ p₀
-      symm F = ContinuousMap.HomotopyRel.symm F
-
 pub mod ContinuousMap where
-  pub mod HomotopyWith where
-    unfoldable abbrev pub cast_set {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {a b : α} {c d : Path' a b}
-        (x : Path.Homotopy c d)
-        → HomotopyWith c.to_continuous_map d.to_continuous_map λ f.
-          ∀ᵖ λ (x : ↥ unit_interval). x ∈ᵖ ｛ 𝟘 {α = ↥ unit_interval} ， 𝟙 ｝ˢ →ᵖ ⟦ f ⟧ x ≡ᵖ ⟦ c ⟧ x
-    unfolding DFunLike.coe
-    cast_set x = x
-
-pub mod Path where
-  pub mod Homotopy where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-      pub symm_apply :
-          {x₀ x₁ : X} {p₀ p₁ : Path' x₀ x₁} (F : Homotopy p₀ p₁)
-          (x : ↥ unit_interval × ↥ unit_interval)
-          → ⟦ symm {p₀ = p₀} {p₁ = p₁} F ⟧ x
-            ≡ ⟦ ContinuousMap.HomotopyWith.cast_set {c = p₀} {d = p₁} F ⟧
-                (unit_interval-symm x.0, x.1)
-      unfolding ContinuousMap.HomotopyWith.cast_set ContinuousMap.Homotopy.symm
-          ContinuousMap.HomotopyRel.symm symm
-      symm_apply F x = mathlib.Prelude.Base.refl
-
-      pub symm_symm : {x₀ x₁ : X} {p₀ p₁ : Path' x₀ x₁} (F : Homotopy p₀ p₁)
-          → symm {p₀ = p₁} {p₁ = p₀} (symm {p₀ = p₀} {p₁ = p₁} F) ≡ F
-      unfolding symm
-      symm_symm F = simp ContinuousMap.HomotopyRel.symm_symm
-
-      pub symm_Bijective : {x₀ x₁ : X} {p₀ p₁ : Path' x₀ x₁} → Bijective (symm {p₀ = p₀} {p₁ = p₁})
-      symm_Bijective {p₀} {p₁} = Bijective.iff_has_inverse.1 (
-          ∣ (symm {p₀ = p₁} {p₁ = p₀}, (recode (symm_symm {p₀ = p₀} {p₁ = p₁}),
-            recode (symm_symm {p₀ = p₁} {p₁ = p₀}))) ∣₁)
-
-      -- Given `Homotopy p₀ p₁` and `Homotopy p₁ p₂`, we can define a `Homotopy p₀ p₂` by
-      -- putting the first homotopy on [0, 1/2] and the second on [1/2, 1].
-      unfoldable pub trans :
-          {x₀ x₁ : X} {p₀ p₁ p₂ : Path' x₀ x₁} (F : Homotopy p₀ p₁) (G : Homotopy p₁ p₂)
-          → Homotopy p₀ p₂
-      trans F G = ContinuousMap.HomotopyRel.trans F G
-
-      pub trans_apply :
-          {x₀ x₁ : X} {p₀ p₁ p₂ : Path' x₀ x₁} (F : Homotopy p₀ p₁) (G : Homotopy p₁ p₂)
-          (x : ↥ unit_interval × ↥ unit_interval)
-          → ⟦ trans {p₀ = p₀} {p₁ = p₁} {p₂ = p₂} F G ⟧ x
-            ≡ dite
-                (x.0.0 ≤ᵖ 𝟙 / # 2)
-                (λ h. ⟦ F ⟧ ((# 2 * x.0.0, unit_interval-two-mul-mem x.0 h), x.1))
-                λ h. ⟦ G ⟧ ((# 2 * x.0.0 - 𝟙, unit_interval-two-mul-sub-one-mem x.0 h), x.1)
-      unfolding trans
-      trans_apply F G x = simp ContinuousMap.HomotopyRel.trans_apply mathlib.Prelude.Base.refl
-
-      pub symm_trans :
-          {x₀ x₁ : X} {p₀ p₁ p₂ : Path' x₀ x₁} (F : Homotopy p₀ p₁) (G : Homotopy p₁ p₂)
-          → symm {p₀ = p₀} {p₁ = p₂} (trans {p₀ = p₀} {p₁ = p₁} {p₂ = p₂} F G)
-            ≡ trans {p₀ = p₂} {p₁ = p₁} {p₂ = p₀}
-                (symm {p₀ = p₁} {p₁ = p₂} G)
-                (symm {p₀ = p₀} {p₁ = p₁} F)
-      unfolding symm trans
-      symm_trans F G = simp ContinuousMap.HomotopyRel.symm_trans
-
-      -- Casting a `Homotopy p₀ p₁` to a `Homotopy q₀ q₁` where `p₀ ≡ q₀` and `p₁ ≡ q₁`.
-      unfoldable pub cast :
-          {x₀ x₁ : X} {p₀ p₁ q₀ q₁ : Path' x₀ x₁} (F : Homotopy p₀ p₁) (h₀ : p₀ ≐ q₀) (h₁ : p₁ ≐ q₁)
-          → Homotopy q₀ q₁
-      cast {x₀} {x₁} F h₀ h₁ =
-          ContinuousMap.HomotopyRel.cast F
-            (in_eq (ap (λ (s : Path' x₀ x₁). s.to_continuous_map) (out_eq h₀)))
-            (in_eq (ap (λ (s : Path' x₀ x₁). s.to_continuous_map) (out_eq h₁)))
-
-      pub cast_apply :
-          {x₀ x₁ : X} {p₀ p₁ q₀ q₁ : Path' x₀ x₁} (F : Homotopy p₀ p₁) (h₀ : p₀ ≐ q₀) (h₁ : p₁ ≐ q₁)
-          (a : ↥ unit_interval × ↥ unit_interval)
-          → ⟦ cast F h₀ h₁ ⟧ a ≡ ⟦ ContinuousMap.HomotopyWith.cast_set {c = p₀} {d = p₁} F ⟧ a
-      unfolding ContinuousMap.HomotopyWith.cast_set ContinuousMap.Homotopy.cast
-          ContinuousMap.HomotopyRel.cast cast
-      cast_apply F h₀ h₁ a = mathlib.Prelude.Base.refl
-
-      -- If paths `p` and `q` are homotopic as paths `x ⟶ y`,
-      -- then they are homotopic as paths `x' ⟶ y'`, where `x' ≡ x` and `y' ≡ y`.
-      unfoldable pub path_cast :
-          {x x' y y' : X} {p q : Path' x y} (F : Homotopy p q) (hx : x' ≐ x) (hy : y' ≐ y)
-          → Homotopy (Path.cast p hx hy) (Path.cast q hx hy)
-      unfolding DFunLike.coe Path.cast
-      path_cast F hx hy = F
-
-    -- Suppose `p₀` and `q₀` are paths from `x₀` to `x₁`, `p₁` and `q₁` are paths from `x₁` to `x₂`.
-    -- Furthermore, suppose `F : Homotopy p₀ q₀` and `G : Homotopy p₁ q₁`. Then we can define
-    -- a homotopy from `Path.trans p₀ p₁` to `Path.trans q₀ q₁`.
-    unfoldable pub hcomp {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ x₂ : X} {p₀ q₀ : Path' x₀ x₁}
-        {p₁ q₁ : Path' x₁ x₂} (F : Homotopy p₀ q₀) (G : Homotopy p₁ q₁)
-        → Homotopy (Path.trans p₀ p₁) (Path.trans q₀ q₁)
-    hcomp {X} {x₀} {x₁} {x₂} {p₀} {q₀} {p₁} {q₁} F G = record {
-      to_homotopy = record {
-        to_continuous_map = record {
-          to_fun = λ x.
-              if x.1.0 ≤ᵖ 𝟙 / # 2
-              then ⟦ extend (eval {p₀ = p₀} {p₁ = q₀} F x.0) ⟧ (# 2 * x.1.0)
-              else ⟦ extend (eval {p₀ = p₁} {p₁ = q₁} G x.0) ⟧ (# 2 * x.1.0 - 𝟙);
-          continuous_to_fun' =
-              unfold ContinuousMap.Homotopy.curry ContinuousMap.curry DFunLike.coe Function.curry
-                eval extend Set.icc_extend in
-              let c : Continuous λ (x : ↥ unit_interval × ↥ unit_interval). x.1.0 =
-                Continuous.comp' continuous-Subtype-val continuous-snd in
-              continuous_if_le c (Continuous.const {y = 𝟙 / # 2})
-                (Continuous.continuous_on (
-                  Continuous.comp' (ContinuousMap.Homotopy.continuous F.to_homotopy) (
-                    Continuous.prod_mk (Continuous.fst Continuous.id')
-                      (Continuous.comp' Continuous.proj_icc (Continuous.const-mul c (# 2))))))
-                (Continuous.continuous_on (
-                  Continuous.comp' (ContinuousMap.Homotopy.continuous G.to_homotopy) (
-                    Continuous.prod_mk (Continuous.fst Continuous.id') (
-                      Continuous.comp' Continuous.proj_icc
-                        (Continuous.fun-sub (Continuous.const-mul c (# 2)) Continuous.const)))))
-                λ x hx.
-                  let P = eval {p₀ = p₀} {p₁ = q₀} F x.0 in
-                  let Q = eval {p₀ = p₁} {p₁ = q₁} G x.0 in
-                  let e : # 2 * (𝟙 / # 2) ≡ 𝟙 {α = ℝ} =
-                    rw one-div (mul-inv_cancel₀ (OfNat.of_nat-ne-zero 2)) in
-                  rw (hx, e, sub_self {G = ℝ},
-                      extend_apply P (Set.mem-Icc.1 (zero-le-one, Std.le_refl 𝟙)),
-                      extend_apply Q (Set.mem-Icc.1 (Std.le_refl 𝟘, zero-le-one)))
-                    (Path.target P ∙ sym (Path.source Q));
-        };
-        map_zero_left' =
-            unfold DFunLike.coe Path.trans in λ x. in_eq (rw (eval-zero F, eval-zero G) Root.refl);
-        map_one_left' =
-            unfold DFunLike.coe Path.trans in λ x. in_eq (rw (eval-one F, eval-one G) Root.refl);
-      };
-      prop'' =
-          unfold DFunLike.coe in
-          λ t.
-            let h0 : 𝟘 {α = ℝ} ≤ 𝟙 / # 2 = by_numbers (over_field ℝ) (reify terms) tt in
-            let h1 : ¬ (𝟙 {α = ℝ} ≤ 𝟙 / # 2) =
-              not-le.1 (by_numbers (over_field ℝ) (reify terms) tt) in
-            let e0 : # 2 * 𝟘 ≡ 𝟘 {α = ℝ} = by_ring (reify terms) tt in
-            let e1 : # 2 * 𝟙 - 𝟙 ≡ 𝟙 {α = ℝ} = by_ring (reify terms) tt in
-            in_all λ x. in_all λ hx.
-              or_elim (Set.mem-insert_iff.0 hx)
-                (λ h. in_eq (
-                  rw h (
-                    ite-eq_left {h = Real.decidable_le (𝟘 {α = ↥ unit_interval}).0 (𝟙 / # 2)} h0
-                    ∙ ap (λ y. ⟦ extend (eval {p₀ = p₀} {p₁ = q₀} F t) ⟧ y) e0
-                    ∙ extend-zero (eval F t)
-                    ∙ sym (out_eq (Path.trans p₀ p₁).source''))))
-                λ h. in_eq (
-                  rw (Set.mem-singleton_iff.0 h) (
-                    ite-eq_right h1 {t = ⟦ extend (eval F t) ⟧ (# 2 * (𝟙 {α = ↥ unit_interval}).0)}
-                    ∙ ap (λ y. ⟦ extend (eval {p₀ = p₁} {p₁ = q₁} G t) ⟧ y) e1
-                    ∙ extend-one (eval G t)
-                    ∙ sym (out_eq (Path.trans p₀ p₁).target'')));
-    }
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ x₂ : X}
-        {p₀ q₀ : Path' x₀ x₁} {p₁ q₁ : Path' x₁ x₂} (F : Homotopy p₀ q₀) (G : Homotopy p₁ q₁) where
-      pub hcomp_apply : (x : ↥ unit_interval × ↥ unit_interval)
-          → ⟦ hcomp {p₀ = p₀} {q₀ = q₀} {p₁ = p₁} {q₁ = q₁} F G ⟧ x
-            ≡ dite
-                (x.1.0 ≤ᵖ 𝟙 / # 2)
-                (λ h.
-                  ⟦ eval {p₀ = p₀} {p₁ = q₀} F x.0 ⟧ (# 2 * x.1.0, unit_interval-two-mul-mem x.1 h))
-                λ h.
-                  ⟦ eval {p₀ = p₁} {p₁ = q₁} G x.0 ⟧
-                    (# 2 * x.1.0 - 𝟙, unit_interval-two-mul-sub-one-mem x.1 h)
-      unfolding DFunLike.coe hcomp Set Set.Icc ◌∈ᵖ◌
-      hcomp_apply x =
-          by_em (x.1.0 ≤ 𝟙 / # 2)
-            (λ h.
-              rw (ite-eq_left h {α = X}, dite-eq_left h {α = X})
-                (extend_apply (eval {p₀ = p₀} {p₁ = q₀} F x.0) {t = # 2 * x.1.0} (
-                  (unit_interval-mul-pos-mem_iff (zero-lt-two ⦃h = NeZero.char_zero_one⦄)).1
-                    (dec (in_and (x.1.1 ⬝₀) h)))))
-            λ h.
-              rw (ite-eq_right (λ y. h (dec y)) {α = X}, dite-eq_right (λ y. h (dec y)) {α = X})
-                (extend_apply (eval {p₀ = p₁} {p₁ = q₁} G x.0) {t = # 2 * x.1.0 - 𝟙} (
-                  unit_interval-two-mul-sub-one-mem_iff.1 (dec
-                    (in_and (le_of_lt (not-le.0 h)) (x.1.1 ⬝₁)))))
-
-      pub hcomp-half : (t : ↥ unit_interval)
-          → ⟦ hcomp {p₀ = p₀} {q₀ = q₀} {p₁ = p₁} {q₁ = q₁} F G ⟧ (t, (𝟙 / # 2,
-              unfold Set Set.Icc ◌∈ᵖ◌ in
-                in_and
-                  (simp (one-div _, inv_nonneg) (Nat.of_nat_nonneg 2))
-                  (by_numbers (over_field ℝ) (reify terms) tt)))
-            ≡ x₁
-      unfolding DFunLike.coe hcomp Set Set.Icc ◌∈ᵖ◌
-      hcomp-half t =
-          let k : ⟦ extend (eval F t) ⟧ (ℝ# 2 * (𝟙 / ℝ# 2)) ≡ x₁ =
-            rw (one-div (ℝ# 2), mul-inv_cancel₀ (OfNat.of_nat-ne-zero {R = ℝ} 2))
-              (extend_apply (eval F t) (of_true (simp (the zero-le-oneᵖ, Std.le_reflᵖ, and_self)))
-                ∙ Path.target (eval F t)) in
-          ite-eq_left (by_numbers (over_field ℝ) (reify terms) tt)
-            {e = ⟦ extend (eval G t) ⟧ ((ℝ# 2 * (𝟙 / (# 2))) - 𝟙ℝ)}
-          ∙ k
-
-    pub reparam-symm_add_self :
-        (x : ↥ unit_interval × ↥ unit_interval) → (unit_interval-symm x.0).0 + x.0.0 ≐ 𝟙
-    unfolding unit_interval-symm
-    reparam-symm_add_self x = in_eq (simp (sub-add_cancel _))
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} where
-      -- Suppose `p` is a path, then we have a homotopy from `p` to `Path.reparam p f` by the
-      -- convexity of the unit interval.
-      unfoldable pub reparam :
-          (p : Path' x₀ x₁) (f : ↥ unit_interval → ↥ unit_interval) (hf : Continuous f)
-          (hf₀ : f 𝟘 ≐ 𝟘) (hf₁ : f 𝟙 ≐ 𝟙)
-          → Homotopy p (Path.reparam p f hf hf₀ hf₁)
-      reparam p f hf hf₀ hf₁ = record {
-        to_homotopy = record {
-          to_continuous_map = record {
-            to_fun = λ x. ⟦ p ⟧ ((unit_interval-symm x.0).0 * x.1.0 + x.0.0 * (f x.1).0,
-                StarConvex.unfold (Convex.unfold (Convex.icc {𝕜 = ℝ} 𝟘ℝ 𝟙) x.1.0 x.1.1) (f x.1).0
-                  (f x.1).1 (unit_interval-symm x.0).0 x.0.0
-                  (unit_interval-nonneg (unit_interval-symm x.0)) (unit_interval-nonneg x.0)
-                  (dec (reparam-symm_add_self x)));
-            continuous_to_fun' =
-                unfold unit_interval-symm in
-                let a : Continuous λ (x : ↥ unit_interval × ↥ unit_interval). x.0.0 =
-                  Continuous.comp' continuous-Subtype-val (Continuous.fst Continuous.id') in
-                let b : Continuous λ (x : ↥ unit_interval × ↥ unit_interval). x.1.0 =
-                  Continuous.comp' continuous-Subtype-val (Continuous.snd Continuous.id') in
-                let e : Continuous λ (x : ↥ unit_interval × ↥ unit_interval). (f x.1).0 =
-                  Continuous.comp' continuous-Subtype-val
-                    (Continuous.comp' hf (Continuous.snd Continuous.id')) in
-                Continuous.comp' (map-Continuous p) (
-                  Continuous.Subtype-mk
-                    (Continuous.comp' (continuous-add {M = ℝ}) (
-                      Continuous.prod_mk
-                        (Continuous.comp' (continuous-mul {M = ℝ}) (
-                          Continuous.prod_mk
-                            (Continuous.fun-sub (Continuous.const {y = 𝟙 {α = ℝ}}) a) b))
-                        (Continuous.comp' (continuous-mul {M = ℝ}) (Continuous.prod_mk a e))))
-                    _);
-          };
-          map_zero_left' =
-              unfold DFunLike.coe in
-              λ x. in_eq (
-                ap ⟦ p ⟧ (
-                  Subtype.ext (
-                    grind only (unit_interval-symm_zero, one-mul x.0, zero-mul (f x).0,
-                      add-zero x.0, El-prop))));
-          map_one_left' = λ x. in_eq (
-              ap ⟦ p ⟧ (
-                Subtype.ext {a2 = f x} (
-                  rw (unit_interval-symm_one, Set.Icc.coe-zero {R = ℝ}, Set.Icc.coe-one {R = ℝ})
-                    (by_ring (reify terms) tt)))
-              ∙ sym (fun_ext⁻ (coe-reparam p hf hf₀ hf₁) x)
-              ∙ sym (fun_ext⁻ (coe-to_continuous_map (Path.reparam p f hf hf₀ hf₁)) x));
-        };
-        prop'' =
-            unfold DFunLike.coe in
-            λ t.
-              let w0 : (a b : ℝ) → a * 𝟘 + b * 𝟘 ≡ 𝟘 = λ a b. by_ring (reify terms) tt in
-              let w1 : (a b : ℝ) → a * 𝟙 + b * 𝟙 ≡ a + b = λ a b. by_ring (reify terms) tt in
-              let ra : (unit_interval-symm t).0 * (𝟘 {α = ↥ unit_interval}).0 + t.0 * (f 𝟘).0 ≡ 𝟘 =
-                ap (λ z. (unit_interval-symm t).0 * (𝟘 {α = ↥ unit_interval}).0 + t.0 * z.0)
-                  (out_eq hf₀)
-                ∙ w0 (unit_interval-symm t).0 t.0 in
-              let rb : (y : ↥ unit_interval)
-                  → (unit_interval-symm t).0 * (𝟙 {α = ↥ unit_interval}).0 + t.0 * (f 𝟙).0 ≡ 𝟙 =
-                λ y.
-                  ap (λ z. (unit_interval-symm t).0 * (𝟙 {α = ↥ unit_interval}).0 + t.0 * z.0)
-                    (out_eq hf₁)
-                  ∙ w1 (unit_interval-symm t).0 t.0
-                  ∙ out_eq (reparam-symm_add_self (t, y)) in
-              in_all λ x. in_all λ hx.
-                or_elim (Set.mem-insert_iff.0 hx)
-                  (λ h. in_eq (rw h (ap (λ y. ⟦ p ⟧ y) (Subtype.ext ra))))
-                  λ h.
-                    in_eq (rw (Set.mem-singleton_iff.0 h) (ap (λ y. ⟦ p ⟧ y) (Subtype.ext (rb x))));
-      }
-
-      mod _ {p q : Path' x₀ x₁} (F : Homotopy p q) where
-        pub symm₂-Continuous-to_fun :
-            Continuous
-              λ (x : ↥ unit_interval × ↥ unit_interval). ⟦ F ⟧ (x.0, unit_interval-symm x.1)
-        unfolding DFunLike.coe
-        symm₂-Continuous-to_fun =
-            Continuous.comp' (ContinuousMap.Homotopy.continuous F.to_homotopy) (
-              Continuous.prod_mk (Continuous.fst Continuous.id')
-                (Continuous.comp' unit_interval-Continuous-symm (Continuous.snd Continuous.id')))
-
-        pub symm₂-eq_symm-on-boundary : (t x : ↥ unit_interval)
-            → x ∈ ｛ 𝟘 {α = ↥ unit_interval} ， 𝟙 ｝ˢ
-            → ⟦ ContinuousMap.mk
-                  (λ (x : ↥ unit_interval). ⟦ F ⟧ ((（ t ， x ）).0, unit_interval-symm (（ t ， x ）).1))
-                  (Continuous.comp symm₂-Continuous-to_fun
-                    (ContinuousMap.HomotopyWith.continuous-prod_mk_left {X = ↥ unit_interval} t)) ⟧
+  pub mod HomotopyRel where
+    mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+      mod _ {μ} {X : I → Type μ} ⦃cX : (a : I) → Coded (X a)⦄
+          ⦃tX : (i : I) → TopologicalSpace (X i)⦄ ⦃tA : TopologicalSpace A⦄
+          {f g : (i : I) → A →ᶜ X i} {S : Set A}
+          (homotopies : (i : I) → HomotopyRel (f i) (g i) S) where
+        pub pi-pi-eq-of_mem : (t : ↥ unit_interval) (x : A)
+            → x ∈ S
+            → ⟦ mk
+                  (λ (x : A). (Homotopy.pi λ (i : I). (homotopies i).to_homotopy).to_fun (t, x))
+                  (Continuous.comp {f = （◌，◌） t}
+                    (Continuous-to_fun
+                      (Homotopy.pi λ (i : I). (homotopies i).to_homotopy).to_continuous_map)
+                    (Continuous.prod_mk Continuous.const Continuous.id')) ⟧
                 x
-              ≐ ⟦ (Path.symm p).to_continuous_map ⟧ x
-        unfolding DFunLike.coe Path.symm Set Set.insert ◌∈ᵖ◌
-        symm₂-eq_symm-on-boundary t _ hx =
-            or_elim (out_or hx)
-              (λ hx. rw (out_eq hx) (
-                in_eq (
-                  ap (λ y. ⟦ F ⟧ (t, y)) unit_interval-symm_zero
-                  ∙ target {p₀ = p} {p₁ = q} F t
-                  ∙ sym (Path.target p)
-                  ∙ ap ⟦ p ⟧ (sym unit_interval-symm_zero))))
-              λ hx. rw (simp Set.mem-singleton_iff at hx) (
-                in_eq (
-                  ap (λ y. ⟦ F ⟧ (t, y)) unit_interval-symm_one
-                  ∙ source {p₀ = p} {p₁ = q} F t
-                  ∙ sym (Path.source p)
-                  ∙ ap ⟦ p ⟧ (sym unit_interval-symm_one)))
+              ≐ ⟦ ContinuousMap.pi f ⟧ x
+        unfolding Homotopy.pi ContinuousMap.pi DFunLike.coe
+        pi-pi-eq-of_mem t x hx = in_eq (funext_iff.1 λ i. dec ((homotopies i).prop'' t ⬝ x ⬝ hx))
 
-        -- Suppose `F : Homotopy p q`. Then we have a `Homotopy (Path.symm p) (Path.symm q)`
-        -- by reversing the second argument.
-        unfoldable pub symm₂ : Homotopy (Path.symm p) (Path.symm q)
-        symm₂ = record {
-          to_homotopy = record {
+        -- The relative product homotopy of `homotopies` between functions `f` and `g`
+        unfoldable pub pi : HomotopyRel (ContinuousMap.pi f) (ContinuousMap.pi g) S
+        pi =
+            let x : Homotopy (ContinuousMap.pi f) (ContinuousMap.pi g) =
+              Homotopy.pi λ i. (homotopies i).to_homotopy in
+            record { to_homotopy = x; prop'' = recode pi-pi-eq-of_mem }
+
+      pub pi_apply {μ} :
+          {X : I → Type μ} ⦃cX : (a : I) → Coded (X a)⦄ ⦃tX : (i : I) → TopologicalSpace (X i)⦄
+          ⦃tA : TopologicalSpace A⦄ {f g : (i : I) → A →ᶜ X i} {S : Set A}
+          (homotopies : (i : I) → HomotopyRel (f i) (g i) S) (a : ↥ unit_interval × A) (i : I)
+          → ⟦ pi homotopies ⟧ a i ≡ ⟦ homotopies i ⟧ a
+      unfolding pi Homotopy.pi ContinuousMap.pi DFunLike.coe
+      pi_apply homotopies a i = refl
+
+  pub mod Homotopy where
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄
+        {f₀ f₁ : A →ᶜ α} {g₀ g₁ : A →ᶜ β} (F : Homotopy f₀ f₁) (G : Homotopy g₀ g₁) where
+      -- The product of homotopies `F` and `G`,
+      -- where `F` takes `f₀` to `f₁` and `G` takes `g₀` to `g₁`
+      unfoldable pub prod : Homotopy (prod_mk f₀ g₀) (prod_mk f₁ g₁)
+      prod =
+          let instance if₁ = (homotopy_like {f₀ = f₀} {f₁ = f₁}).to_continuous_map_class in
+          let instance ig₁ = (homotopy_like {f₀ = g₀} {f₁ = g₁}).to_continuous_map_class in
+          record {
             to_continuous_map = record {
-              to_fun = λ x. ⟦ F ⟧ (x.0, unit_interval-symm x.1);
-              continuous_to_fun' =
-                  unfold DFunLike.coe in
-                  Continuous.comp' (ContinuousMap.Homotopy.continuous F.to_homotopy) (
-                    Continuous.prod_mk (Continuous.fst Continuous.id') (
-                      Continuous.comp' unit_interval-Continuous-symm
-                        (Continuous.snd Continuous.id')));
+              to_fun = λ t. (⟦ F ⟧ t, ⟦ G ⟧ t);
+              continuous_to_fun' = Continuous.prod_mk (map-Continuous F) (map-Continuous G);
             };
             map_zero_left' =
-                unfold DFunLike.coe Path.symm in
-                λ _. in_eq (simp ContinuousMap.HomotopyWith.apply_zero);
+                unfold prod_mk DFunLike.coe in λ x. in_eq (simp (apply_zero F x, apply_zero G x));
             map_one_left' =
-                unfold DFunLike.coe Path.symm in
-                λ _. in_eq (simp ContinuousMap.HomotopyWith.apply_one);
-          };
-          prop'' = recode symm₂-eq_symm-on-boundary;
-        }
+                unfold prod_mk DFunLike.coe in λ x. in_eq (simp (apply_one F x, apply_one G x));
+          }
 
-        pub symm₂_apply : (x : ↥ unit_interval × ↥ unit_interval)
-            → ⟦ symm₂ ⟧ x ≡ ⟦ F ⟧ (x.0, unit_interval-symm x.1)
-        unfolding DFunLike.coe symm₂
-        symm₂_apply x = mathlib.Prelude.Base.refl
+      pub prod_apply : (t : ↥ unit_interval × A) → ⟦ prod ⟧ t ≡ (⟦ F ⟧ t, ⟦ G ⟧ t)
+      unfolding prod DFunLike.coe
+      prod_apply t = refl
 
-    -- Given `F : Homotopy p q`, and `f : X →ᶜ Y`, we can define a homotopy from
-    -- `Path.map p (ContinuousMap.continuous f)` to `Path.map q (ContinuousMap.continuous f)`.
-    unfoldable pub map {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ {x₀ x₁ : X} {p q : Path' x₀ x₁} (F : Homotopy p q) (f : X →ᶜ Y)
-        → Homotopy
-            (Path.map p (ContinuousMap.continuous f))
-            (Path.map q (ContinuousMap.continuous f))
-    map {X} {Y} F f = record {
-      to_homotopy = record {
-        to_continuous_map = record {
-          to_fun = ⟦ f ⟧ ∘ ⟦ F ⟧;
-          continuous_to_fun' =
-              unfold DFunLike.coe in
-              Continuous.comp' (ContinuousMap.continuous f)
-                (ContinuousMap.continuous F.to_homotopy.to_continuous_map);
-        };
-        map_zero_left' =
-            unfold DFunLike.coe in
-            λ _.
-              in_eq (
-                simp
-                  (ContinuousMap.HomotopyWith.apply_zero {X = ↥ unit_interval} {Y = X}, map-coe));
-        map_one_left' =
-            unfold DFunLike.coe in
-            λ _.
-              in_eq (
-                simp (ContinuousMap.HomotopyWith.apply_one {X = ↥ unit_interval} {Y = X}, map-coe));
-      };
-      prop'' =
-          unfold DFunLike.coe Set Set.insert ◌∈ᵖ◌ in
-          λ _. in_all₂ λ _ hx.
-            or_elim (out_or hx)
-              (λ hx. in_eq (simp (out_eq hx, source {X = X}, Path.source {X = Y})))
-              λ hx.
-                in_eq
-                  (simp (simp Set.mem-singleton_iff at hx, target {X = X}, Path.target {X = Y}));
-    }
+  pub mod HomotopyRel where
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄
+        {f₀ f₁ : A →ᶜ α} {g₀ g₁ : A →ᶜ β} {S : Set A} (F : HomotopyRel f₀ f₁ S)
+        (G : HomotopyRel g₀ g₁ S) where
+      pub prod-prod-eq-of_mem : (t : ↥ unit_interval) (x : A)
+          → x ∈ S
+          → ⟦ mk
+                (λ (x : A). (Homotopy.prod F.to_homotopy G.to_homotopy).to_fun (t, x))
+                (Continuous.comp {f = （◌，◌） t}
+                  (Continuous-to_fun (Homotopy.prod F.to_homotopy G.to_homotopy).to_continuous_map)
+                  (Continuous.prod_mk Continuous.const Continuous.id')) ⟧
+              x
+            ≐ ⟦ prod_mk f₀ g₀ ⟧ x
+      unfolding Homotopy.prod prod_mk DFunLike.coe
+      prod-prod-eq-of_mem t x hx =
+          in_eq (Prod.ext (dec (F.prop'' t ⬝ x ⬝ hx)) (dec (G.prop'' t ⬝ x ⬝ hx)))
 
-    pub map_apply {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ {x₀ x₁ : X} {p q : Path' x₀ x₁} (F : Homotopy p q) (f : X →ᶜ Y)
-        (a : ↥ unit_interval × ↥ unit_interval)
-        → ⟦ map {p = p} {q = q} F f ⟧ a ≡ (⟦ f ⟧ ∘ ⟦ F ⟧) a
-    unfolding DFunLike.coe map
-    map_apply F f a = Root.refl
+      -- The relative product of homotopies `F` and `G`,
+      -- where `F` takes `f₀` to `f₁` and `G` takes `g₀` to `g₁`
+      unfoldable pub prod : HomotopyRel (prod_mk f₀ g₀) (prod_mk f₁ g₁) S
+      prod =
+          let x : Homotopy (prod_mk f₀ g₀) (prod_mk f₁ g₁) =
+            Homotopy.prod F.to_homotopy G.to_homotopy in
+          record { to_homotopy = x; prop'' = recode prod-prod-eq-of_mem }
 
-  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} (p₀ p₁ : Path' x₀ x₁) where
-    unfoldable pub Homotopicᵖ : Ω
-    Homotopicᵖ = Nonemptyᵖ (Homotopy p₀ p₁)
-
-    -- Two paths `p₀` and `p₁` are `Homotopic` if there exists a `Homotopy` between them.
-    abbrev pub Homotopic : Type 0
-    Homotopic = El Homotopicᵖ
-
-  pub mod Homotopic where
-    mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} {p₀ p₁ : Path' x₀ x₁} where
-      pub fold : (h : Nonempty (Homotopy p₀ p₁)) → Homotopic p₀ p₁
-      unfolding Homotopicᵖ
-      fold h = h
-
-      pub «unfold» : (h : Homotopic p₀ p₁) → Nonempty (Homotopy p₀ p₁)
-      unfolding Homotopicᵖ
-      «unfold» h = h
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-      mod _ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} where
-        pub refl : (p : Path' x₀ x₁) → Homotopic p p
-        unfolding Nonemptyᵖ Homotopicᵖ
-        refl p = Nonempty.intro (Homotopy.refl p)
-
-        pub symm : {p₀ p₁ : Path' x₀ x₁} (h : Homotopic p₀ p₁) → Homotopic p₁ p₀
-        unfolding Homotopicᵖ
-        symm {p₀} {p₁} h =
-            Nonempty.map (λ (F : Homotopy p₀ p₁). Homotopy.symm {p₀ = p₀} {p₁ = p₁} F) h
-
-        pub symm₂ : {p q : Path' x₀ x₁} (h : Homotopic p q) → Homotopic (Path.symm p) (Path.symm q)
-        unfolding Homotopicᵖ
-        symm₂ h = Nonempty.map Homotopy.symm₂ h
-
-        pub trans :
-            {p₀ p₁ p₂ : Path' x₀ x₁} (h₀ : Homotopic p₀ p₁) (h₁ : Homotopic p₁ p₂) → Homotopic p₀ p₂
-        unfolding Homotopicᵖ
-        trans {p₀} {p₁} {p₂} h₀ h₁ =
-            Nonempty.map2
-              (λ (F : Homotopy p₀ p₁) (G : Homotopy p₁ p₂).
-                Homotopy.trans {p₀ = p₀} {p₁ = p₁} {p₂ = p₂} F G)
-              h₀ h₁
-
-        pub equivalence : Lean.Equivalence {α = Path' x₀ x₁} Homotopicᵖ
-        equivalence = Lean.Equivalence.mk refl (λ x y. symm) λ x y z. trans
-
-        instance pub is_equiv : IsEquiv (Path' x₀ x₁) Homotopicᵖ
-        is_equiv =
-            IsEquiv.mk
-              ⦃to_is_preorder = IsPreorder.mk ⦃to_refl = Std.Refl.mk refl⦄
-                ⦃to_is_trans = IsTrans.mk λ a b c. trans⦄⦄
-              ⦃to_symm = Std.Symm.mk λ a b. symm⦄
-
-      pub map {κ} :
-          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-          {x₀ x₁ : X} {p q : Path' x₀ x₁} (h : Homotopic p q) (f : X →ᶜ Y)
-          → Homotopic
-              (Path.map p (ContinuousMap.continuous f))
-              (Path.map q (ContinuousMap.continuous f))
-      unfolding Homotopicᵖ
-      map h f = Nonempty.map (λ F. Homotopy.map F f) h
-
-      mod _ ⦃tX : TopologicalSpace X⦄ where
-        pub hcomp :
-            {x₀ x₁ x₂ : X} {p₀ p₁ : Path' x₀ x₁} {q₀ q₁ : Path' x₁ x₂} (hp : Homotopic p₀ p₁)
-            (hq : Homotopic q₀ q₁)
-            → Homotopic (Path.trans p₀ q₀) (Path.trans p₁ q₁)
-        unfolding Homotopicᵖ
-        hcomp hp hq = Nonempty.map2 Homotopy.hcomp hp hq
-
-        -- If paths `p` and `q` are homotopic as paths `x ⟶ y`,
-        -- then they are homotopic as paths `x' ⟶ y'`, where `x' ≡ x` and `y' ≡ y`.
-        pub path_cast :
-            {x₀ x₁ x₂ x₃ : X} {p q : Path' x₀ x₁} (hpq : Homotopic p q) (hsource : x₂ ≐ x₀)
-            (htarget : x₃ ≐ x₁)
-            → Homotopic (cast p hsource htarget) (cast q hsource htarget)
-        unfolding DFunLike.coe Homotopicᵖ cast
-        path_cast hpq hsource htarget = hpq
-
-        -- The setoid on `Path'`s defined by the equivalence relation `Homotopic`. That is, two
-        -- paths are equivalent if there is a `Homotopy` between them.
-        instance abbrev pub setoid : (x₀ x₁ : X) → Setoid (Path' x₀ x₁)
-        setoid x₀ x₁ = record { r = Homotopicᵖ; iseqv' = equivalence }
-
-        -- The quotient on `Path' x₀ x₁` by the equivalence relation `Homotopic`.
-        unfoldable pub Quotient : (x₀ x₁ : X) → Type ℓ
-        Quotient x₀ x₁ = Root.Quotient (setoid x₀ x₁)
-
-    pub mod Quotient where
-      mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {tX : TopologicalSpace X} {x₀ x₁ : X} where
-        instance unfoldable abbrev pub coded : Coded (Quotient ⦃tX = tX⦄ x₀ x₁)
-        unfolding Quotient
-        coded = mathlib.Core.Core.Quotient.coded
-
-        unfoldable abbrev pub wrap :
-            (x : Root.Quotient (setoid ⦃tX = tX⦄ x₀ x₁)) → Quotient ⦃tX = tX⦄ x₀ x₁
-        unfolding Quotient
-        wrap x = x
-
-      instance abbrev pub inhabited : Inhabited (Quotient (tt {0}) tt)
-      inhabited = record { default = wrap (Root.Quotient.mk' (Root.Path.refl tt)) }
-
-      mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ : X} where
-        -- The canonical map from `Path' x₀ x₁` to `Quotient x₀ x₁`.
-        unfoldable pub mk : (p : Path' x₀ x₁) → Quotient x₀ x₁
-        unfolding Quotient
-        mk p = mathlib.Core.Core.Quotient.mk' p
-
-        pub mk-Surjective : Surjective mk
-        unfolding Quotient mk Surjectiveᵖ
-        mk-Surjective = search mathlib.Data.Quot.Quotient.mk'-Surjective
-
-      unfoldable abbrev pub unwrap {ℓ} :
-          {X : Type ℓ} ⦃cX : Coded X⦄ {tX : TopologicalSpace X} {x₀ x₁ : X}
-          (x : Quotient ⦃tX = tX⦄ x₀ x₁)
-          → Root.Quotient (setoid ⦃tX = tX⦄ x₀ x₁)
-      unfolding Quotient
-      unwrap x = x
-
-      mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-        pub mk'-eq-mk : {x₀ x₁ : X} (p : Path' x₀ x₁) → Root.Quotient.mk' p ≡ unwrap (mk p)
-        unfolding mk
-        mk'-eq-mk p = mathlib.Prelude.Base.refl
-
-        pub mk''-eq-mk : {x₀ x₁ : X} (p : Path' x₀ x₁) → Root.Quotient.mk'' p ≡ unwrap (mk p)
-        unfolding mk
-        mk''-eq-mk p = mathlib.Prelude.Base.refl
-
-        pub exact : {x₀ x₁ : X} {p q : Path' x₀ x₁} (h : mk p ≡ mk q) → Homotopic p q
-        unfolding Quotient mk
-        exact h = mathlib.Data.Quot.Quotient.eq.0 h
-
-        pub eq : {x₀ x₁ : X} {p q : Path' x₀ x₁} → mk p ≡ mk q ↔ Homotopic p q
-        unfolding Quotient mk
-        eq = mathlib.Data.Quot.Quotient.eq ⦃r = _⦄
-
-        -- A reasoning principle for quotients that allows proofs about quotients to assume that all
-        -- values are constructed with `Path.Homotopic.Quotient.mk`.
-        pub ind {κ} :
-            {x y : X} {motive : Quotient x y → Type κ}
-            ⦃m_motive : (a : Quotient x y) → Mere (motive a)⦄
-            (mk : (a : Path' x y) → motive (Path.Homotopic.Quotient.mk a)) (q : Quotient x y)
-            → motive q
-        unfolding mathlib.Core.Core.Quotient.mk Path.Homotopic.Quotient.mk
-        ind {motive} mk q = quot_ind {β = motive} mk q
-
-        -- A reasoning principle for quotients that allows proofs about quotients to assume that all
-        -- values are constructed with `Path.Homotopic.Quotient.mk`. This is the two-variable
-        -- version of `ind`.
-        pub ind₂ {κ μ} :
-            {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {x₀ y₀ : X} {x₁ y₁ : Y}
-            {motive : Quotient x₀ y₀ → Quotient x₁ y₁ → Type μ}
-            ⦃m_motive : (a : Quotient x₀ y₀) (a' : Quotient x₁ y₁) → Mere (motive a a')⦄
-            (mk : (a : Path' x₀ y₀) (b : Path' x₁ y₁)
-              → motive (Path.Homotopic.Quotient.mk a) (Path.Homotopic.Quotient.mk b))
-            (q₀ : Quotient x₀ y₀) (q₁ : Quotient x₁ y₁)
-            → motive q₀ q₁
-        unfolding mathlib.Core.Core.Quotient.mk Path.Homotopic.Quotient.mk
-        ind₂ {motive} mk q₀ q₁ =
-            quot_ind {β = λ q₀. motive q₀ q₁}
-              (λ a. quot_ind {β = motive (Quot.mk Setoid.rᵖ a)} (mk a) q₁) q₀
-
-        -- The constant path homotopy class at a point. This is `Path.refl` descended to the
-        -- quotient.
-        unfoldable pub refl : (x : X) → Quotient x x
-        refl x = mk (Root.Path.refl x)
-
-        pub mk_refl : (x : X) → mk (Root.Path.refl x) ≡ refl x
-        unfolding refl
-        mk_refl x = mathlib.Prelude.Base.refl
-
-        -- The reverse of a path homotopy class. This is `Path.symm` descended to the quotient.
-        unfoldable pub symm : {x₀ x₁ : X} (P : Quotient x₀ x₁) → Quotient x₁ x₀
-        unfolding Quotient
-        symm P = mathlib.Data.Quot.Quotient.map Path.symm (λ _ _ h. dec (symm₂ h.out)) P
-
-        pub mk_symm : {x₀ x₁ : X} (P : Path' x₀ x₁) → mk (Path.symm P) ≡ symm (mk P)
-        unfolding mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk mk symm Quot.map
-        mk_symm P = mathlib.Prelude.Base.refl
-
-        pub cast-respects : {x y x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) (a b : Path' x y)
-            → a ≈ b
-            → Path.cast a hx hy ≈ Path.cast b hx hy
-        unfolding DFunLike.coe Homotopicᵖ Path.cast
-        cast-respects hx hy _ _ h = dec h.out
-
-        -- Cast a path homotopy class using equalities of endpoints.
-        unfoldable pub cast :
-            {x y : X} (γ : Quotient x y) {x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) → Quotient x' y'
-        unfolding Quotient
-        cast γ hx hy =
-            mathlib.Data.Quot.Quotient.map (λ p. Path.cast p hx hy) (cast-respects hx hy) γ
-
-        pub mk-cast : {x y : X} (P : Path' x y) {x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y)
-            → mk (Path.cast P hx hy) ≡ cast (mk P) hx hy
-        unfolding mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk cast mk Quot.map
-        mk-cast P hx hy = mathlib.Prelude.Base.refl
-
-        pub cast_rfl_rfl : {x y : X} (γ : Quotient x y) → cast γ in_refl in_refl ≡ γ
-        cast_rfl_rfl γ = dec (
-            ind {motive = λ g. El (cast g in_refl in_refl ≡ᵖ g)}
-              (λ a.
-                in_eq
-                  unfold mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk DFunLike.coe
-                      cast mk Path.cast Quot.map in
-                    Root.refl)
-              γ)
-
-        pub cast-cast :
-            {x y : X} (γ : Quotient x y) {x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) {x'' y'' : X}
-            (hx' : x'' ≐ x') (hy' : y'' ≐ y')
-            → cast (cast γ hx hy) hx' hy'
-              ≡ cast γ (in_eq (out_eq hx' ∙ dec hx)) (in_eq (out_eq hy' ∙ dec hy))
-        unfolding mathlib.Data.Quot.Quotient.map DFunLike.coe cast Path.cast Quot.map
-        cast-cast γ hx hy hx' hy' = out_eq ⦃c = coded⦄ (
-            Quot.ind
-              {β = λ q.
-                cast (cast q hx hy) hx' hy'
-                ≡ᵖ cast q (in_eq (out_eq hx' ∙ out_eq hx)) (in_eq (out_eq hy' ∙ out_eq hy))}
-              (λ _. in_refl) γ)
-
-        pub cast-heq :
-            {x y x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) {γ : Quotient x y} → cast γ hx hy ≍ γ
-        cast-heq {x} {y} {x'} {y'} hx hy {γ} =
-            let a : (e : x' ≡ x) → cast γ (in_eq e) hy ≍ γ = rw (out_eq hx) λ _.
-              let b : (e : y' ≡ y) → cast γ in_refl (in_eq e) ≍ γ =
-                rw (out_eq hy) λ _. heq_of_eq (cast_rfl_rfl γ) in
-              b (out_eq hy) in
-            a (out_eq hx)
-
-        -- The composition of path homotopy classes. This is `Path.trans` descended to the quotient.
-        unfoldable pub trans :
-            {x₀ x₁ x₂ : X} (P₀ : Quotient x₀ x₁) (P₁ : Quotient x₁ x₂) → Quotient x₀ x₂
-        unfolding Quotient
-        trans P₀ P₁ =
-            mathlib.Data.Quot.Quotient.map₂ Path.trans (λ _ _ hp _ _ hq. dec (hcomp hp.out hq.out))
-              P₀ P₁
-
-        pub mk_trans : {x₀ x₁ x₂ : X} (P₀ : Path' x₀ x₁) (P₁ : Path' x₁ x₂)
-            → mk (Path.trans P₀ P₁) ≡ trans (mk P₀) (mk P₁)
-        unfolding mathlib.Data.Quot.Quotient.map₂ mathlib.Core.Core.Quotient.mk mk trans
-        mk_trans P₀ P₁ = mathlib.Prelude.Base.refl
-
-      mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-          ⦃tY : TopologicalSpace Y⦄ {x₀ x₁ : X} where
-        -- The image of a path homotopy class `P₀` under a map `f`.
-        -- This is `Path.map` descended to the quotient.
-        unfoldable pub map : (P₀ : Quotient x₀ x₁) (f : X →ᶜ Y) → Quotient (⟦ f ⟧ x₀) (⟦ f ⟧ x₁)
-        unfolding Quotient
-        map P₀ f =
-            mathlib.Data.Quot.Quotient.map (λ q. Path.map q (ContinuousMap.continuous f))
-              (λ _ _ h. dec (Path.Homotopic.map h.out f)) P₀
-
-        pub mk-map : (P₀ : Path' x₀ x₁) (f : X →ᶜ Y)
-            → mk (Path.map P₀ (ContinuousMap.continuous f)) ≡ map (mk P₀) f
-        unfolding mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk map mk Quot.map
-        mk-map P₀ f = mathlib.Prelude.Base.refl
-
-      unfoldable abbrev pub map-comp-cast {ℓ κ μ} :
-          {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
-          ⦃tα₂ : TopologicalSpace α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃tα₃ : TopologicalSpace α₃⦄
-          {a b : α₁} {c : α₁ →ᶜ α₂} {d : α₂ →ᶜ α₃}
-          (x : Quotient (⟦ d ⟧ (⟦ c ⟧ a)) (⟦ d ⟧ (⟦ c ⟧ b)))
-          → Quotient (⟦ ContinuousMap.comp d c ⟧ a) (⟦ ContinuousMap.comp d c ⟧ b)
-      unfolding DFunLike.coe
-      map-comp-cast x = x
-
-      mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-          ⦃tY : TopologicalSpace Y⦄ where
-        pub map-comp {μ} :
-            {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {x₀ x₁ : X} {p : Quotient x₀ x₁}
-            {f : X →ᶜ Y} {g : Y →ᶜ Z}
-            → map p (ContinuousMap.comp g f) ≡ map-comp-cast (map (map p f) g)
-        unfolding mathlib.Data.Quot.Quotient.map DFunLike.coe map Path.map map' Quot.map
-        map-comp {p} {f} {g} =
-            out_eq ⦃c = coded⦄ (
-              Quot.ind {β = λ q. map q (ContinuousMap.comp g f) ≡ᵖ map (map q f) g} (λ _. in_refl)
-                p)
-
-        pub map-cast :
-            {x y : X} (p : Quotient x y) {x' y' : X} {hx : x' ≐ x} {hy : y' ≐ y} {f : X →ᶜ Y}
-            → map (cast p hx hy) f
-              ≡ cast (map p f) (in_eq (ap ⟦ f ⟧ (out_eq hx))) (in_eq (ap ⟦ f ⟧ (out_eq hy)))
-        unfolding mathlib.Prelude.Basic.Quotient mathlib.Data.Quot.Quotient.map DFunLike.coe cast
-            map Path.cast Path.map map' Quot.map
-        map-cast p {hx} {hy} {f} = out_eq ⦃c = coded⦄ (
-            Quot.ind
-              {β = λ q.
-                map (cast q hx hy) f
-                ≡ᵖ cast (map q f) (in_eq (ap ⟦ f ⟧ (out_eq hx))) (in_eq (ap ⟦ f ⟧ (out_eq hy)))}
-              (λ a. in_refl) p)
-
-    from Quotient use coded as Quotient-coded, inhabited as Quotient-inhabited
-
-    pub hpath_hext {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x₀ x₁ x₂ x₃ : X} {p₁ : Path' x₀ x₁}
-        {p₂ : Path' x₂ x₃} (hp : (t : ↥ unit_interval) → ⟦ p₁ ⟧ t ≡ ⟦ p₂ ⟧ t)
-        → Quotient.wrap (Root.Quotient.mk (setoid x₀ x₁) p₁)
-          ≍ Quotient.wrap (Root.Quotient.mk (setoid x₂ x₃) p₂)
-    unfolding Quotient
-    hpath_hext {x₀} {x₁} {x₂} {x₃} {p₁} {p₂} hp =
-        let a : (q : Path' x₂ x₃)
-            → ((t : ↥ unit_interval) → ⟦ p₁ ⟧ t ≡ ⟦ q ⟧ t)
-            → Root.Quotient.mk (setoid x₀ x₁) p₁ ≍ Root.Quotient.mk (setoid x₂ x₃) q =
-          rw (← (sym (source p₁) ∙ hp 𝟘 ∙ source p₂)) λ q h.
-            let b : (r : Path' x₀ x₃)
-                → ((t : ↥ unit_interval) → ⟦ p₁ ⟧ t ≡ ⟦ r ⟧ t)
-                → Root.Quotient.mk (setoid x₀ x₁) p₁ ≍ Root.Quotient.mk (setoid x₀ x₃) r =
-              rw (← (sym (target p₁) ∙ h 𝟙 ∙ target q))
-                λ _ k. heq_iff_eq.1 (ap (Root.Quotient.mk (setoid x₀ x₁)) (ext (fun_ext k))) in
-            b q h in
-        a p₂ hp
-
-  from Homotopic use is_equiv as Homotopic-is_equiv, setoid as Homotopic-setoid
-  from Homotopic.Quotient use
-      coded as Homotopic-Quotient-coded, inhabited as Homotopic-Quotient-inhabited
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {x₀ x₁ : X} (p : Path' x₀ x₁) where
-    -- A path `Path' x₀ x₁` generates a homotopy between constant functions `λ _. x₀` and `λ _. x₁`.
-    unfoldable pub to_homotopy_const :
-        ContinuousMap.Homotopy (ContinuousMap.const Y x₀) (ContinuousMap.const Y x₁)
-    to_homotopy_const = record {
-      to_continuous_map = ContinuousMap.comp p.to_continuous_map ContinuousMap.fst;
-      map_zero_left' =
-          unfold ContinuousMap.const ContinuousMap.fst DFunLike.coe in λ _. in_eq (source p);
-      map_one_left' =
-          unfold ContinuousMap.const ContinuousMap.fst DFunLike.coe in λ _. in_eq (target p);
-    }
-
-    pub to_homotopy_const_apply : (a : ↥ unit_interval × Y) → ⟦ to_homotopy_const ⟧ a ≡ ⟦ p ⟧ a.0
-    unfolding ContinuousMap.fst DFunLike.coe to_homotopy_const
-    to_homotopy_const_apply a = refl
-
-pub from Path.Homotopic use is_equiv as Path-Homotopic-is_equiv, setoid as Path-Homotopic-setoid
-unfoldable pub from Path.Homotopic.Quotient use coded as Path-Homotopic-Quotient-coded
-pub from Path.Homotopic.Quotient use inhabited as Path-Homotopic-Quotient-inhabited
-
-pub mod ContinuousMap where
-  pub mod Homotopic where
-    -- Two constant continuous maps with nonempty domain are homotopic if and only if their values
-    -- are joined by a path in the codomain.
-    pub const_iff {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ ⦃neY : Nonempty Y⦄ {x₀ x₁ : X}
-        → Homotopic (const Y x₀) (const Y x₁) ↔ Joined x₀ x₁
-    unfolding Homotopicᵖ const curry DFunLike.coe Function.curry Joinedᵖ
-    const_iff {X} {Y} ⦃neY⦄ =
-        let instance ihY = Elab.Tactic-nonempty_to_inhabited Y neY in
-        (λ x. nonempty_elim x λ H. Nonempty.intro (record {
-          to_continuous_map = ⟦ curry (comp H.to_continuous_map prod_swap) ⟧ default;
-          source'' = in_eq (simp (prod_swap_apply, Homotopy.apply_zero {X = Y} {Y = X}));
-          target'' = in_eq (simp (prod_swap_apply, Homotopy.apply_one {X = Y} {Y = X}));
-        }),
-          λ x. nonempty_elim x λ p. Nonempty.intro (Path.to_homotopy_const p))
-
-  pub mod Homotopy where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ {f g : X →ᶜ Y} (H : Homotopy f g) (x : X) where
-      -- Given a homotopy H from f to g, get the path traced by the point `x` as it moves from `f x`
-      -- to `g x`.
-      unfoldable pub eval_at : Path' (⟦ f ⟧ x) (⟦ g ⟧ x)
-      eval_at = record {
-        to_continuous_map = record {
-          to_fun = λ t. ⟦ H ⟧ (t, x);
-          continuous_to_fun' =
-              Continuous.comp' {f = λ t. (t, x)}
-                (map-Continuous ⦃i = homotopy_like.to_continuous_map_class⦄ H)
-                (Continuous.prod_mk Continuous.id' Continuous.const);
-        };
-        source'' = in_eq (apply_zero H x);
-        target'' = in_eq (apply_one H x);
-      }
-
-      pub eval_at_apply : (t : ↥ unit_interval) → ⟦ eval_at ⟧ t ≡ ⟦ H ⟧ (t, x)
-      unfolding eval_at DFunLike.coe
-      eval_at_apply t = refl
-
-      pub path_extend-eval_at : ⟦ Path.extend eval_at ⟧ ≡ λ t. ⟦ ⟦ extend H ⟧ t ⟧ x
-      unfolding eval_at curry extend icc_extend ContinuousMap.curry DFunLike.coe Function.curry
-          Path.extend Set.icc_extend
-      path_extend-eval_at = refl
+      pub prod_apply : (t : ↥ unit_interval × A) → ⟦ prod ⟧ t ≡ (⟦ F ⟧ t, ⟦ G ⟧ t)
+      unfolding Homotopy.prod prod DFunLike.coe
+      prod_apply t = refl
 
 pub mod Path where
   pub mod Homotopic where
-    pub mod Quotient where
-      mod _ {ℓ} {X : Type ℓ} {cX : Coded X} {tX : TopologicalSpace X} {x₀ x₁ : X} where
-        instance abbrev pub wrap-cast : Wrap (Quotient ⦃cX = cX⦄ ⦃tX = tX⦄ x₀ x₁)
-        wrap-cast = record {
-          Inner = Root.Quotient (setoid ⦃cX = cX⦄ ⦃tX = tX⦄ x₀ x₁);
-          fn = wrap ⦃cX = cX⦄;
-        }
+    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+      mod _ {κ} {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+          ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {as' bs : (i : ι) → X i} where
+        -- The product of a family of path homotopies. This is just a specialization of
+        -- `ContinuousMap.HomotopyRel`.
+        unfoldable pub pi_homotopy :
+            (γ₀ γ₁ : (i : ι) → Path' (as' i) (bs i)) (H : (i : ι) → Homotopy (γ₀ i) (γ₁ i))
+            → Homotopy (Path.pi γ₀) (Path.pi γ₁)
+        unfolding Path.pi
+        pi_homotopy γ₀ γ₁ H = ContinuousMap.HomotopyRel.pi {S = ｛ 𝟘 ， 𝟙 ｝ˢ} H
 
-        instance abbrev pub unwrap-cast : Unwrap (Quotient ⦃cX = cX⦄ ⦃tX = tX⦄ x₀ x₁)
-        unwrap-cast = record {
-          Inner = Root.Quotient (setoid ⦃cX = cX⦄ ⦃tX = tX⦄ x₀ x₁);
-          fn = unwrap ⦃cX = cX⦄;
-        }
+        -- The product of a family of path homotopy classes.
+        unfoldable pub pi :
+            (γ : (i : ι) → Homotopic-Quotient (as' i) (bs i)) → Homotopic-Quotient as' bs
+        unfolding Homotopic-Quotient Homotopicᵖ
+        pi γ =
+            mathlib.Data.Quot.Quotient.map Path.pi
+              (λ x y hxy.
+                nonempty_elim
+                  ((Classical.Nonempty-pi {α = λ i. Homotopy (x i) (y i)}).1 (out_all hxy.out))
+                  λ h. dec (Nonempty.intro (pi_homotopy x y h)))
+              (mathlib.Data.Quot.Quotient.choice γ)
 
-    from Quotient use wrap-cast as Quotient-wrap-cast, unwrap-cast as Quotient-unwrap-cast
+      pub pi-lift {κ} :
+          {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+          {as' bs : (i : ι) → X i} (γ : (i : ι) → Path' (as' i) (bs i))
+          → pi (λ i. Path.Homotopic.Quotient.mk (γ i)) ≡ Path.Homotopic.Quotient.mk (Path.pi γ)
+      unfolding pi Path.Homotopic.Quotient.mk Quot.map mathlib.Data.Quot.Quotient.map
+          mathlib.Core.Core.Quotient.mk
+      pi-lift {as'} {bs} γ =
+          rw (mathlib.Data.Quot.Quotient.choice-eq ⦃S = λ i. setoid (as' i) (bs i)⦄ γ) refl
 
-  from Homotopic.Quotient use
-      wrap-cast as Homotopic-Quotient-wrap-cast, unwrap-cast as Homotopic-Quotient-unwrap-cast
+      -- Composition and products commute.
+      -- This is `Path.trans_pi-eq-pi_trans` descended to path homotopy classes.
+      pub comp-pi-eq-pi-comp {κ} :
+          {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+          {as' bs cs : (i : ι) → X i} (γ₀ : (i : ι) → Homotopic-Quotient (as' i) (bs i))
+          (γ₁ : (i : ι) → Homotopic-Quotient (bs i) (cs i))
+          → Path.Homotopic.Quotient.trans (pi γ₀) (pi γ₁)
+            ≡ pi λ i. Path.Homotopic.Quotient.trans (γ₀ i) (γ₁ i)
+      unfolding Homotopic-Quotient Path.Homotopic.Quotient.mk
+      comp-pi-eq-pi-comp γ₀ γ₁ = out_eq (
+          mathlib.Data.Quot.Quotient.induction_on_pi
+            {p = λ g₁. El (
+              Path.Homotopic.Quotient.trans (pi γ₀) (pi g₁)
+              ≡ᵖ pi λ i. Path.Homotopic.Quotient.trans (γ₀ i) (g₁ i))}
+            γ₁
+            λ b.
+              mathlib.Data.Quot.Quotient.induction_on_pi
+                {p = λ g₀. El (
+                  Path.Homotopic.Quotient.trans (pi g₀) (pi λ i. Path.Homotopic.Quotient.mk (b i))
+                  ≡ᵖ pi
+                      λ i. Path.Homotopic.Quotient.trans (g₀ i) (Path.Homotopic.Quotient.mk (b i)))}
+                γ₀
+                λ a. in_eq (
+                  rw
+                    (pi-lift a, pi-lift b, ← Path.Homotopic.Quotient.mk_trans, trans_pi-eq-pi_trans)
+                    (simp (← Path.Homotopic.Quotient.mk_trans)
+                      (sym (pi-lift λ i. trans (a i) (b i))))))
 
-pub from Path.Homotopic.Quotient use
-    wrap-cast as Path-Homotopic-Quotient-wrap-cast,
-    unwrap-cast as Path-Homotopic-Quotient-unwrap-cast
+    unfoldable abbrev pub proj-cast {ℓ κ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : α₁ → Type κ} ⦃cα₂ : (a : α₁) → Coded (α₂ a)⦄
+        ⦃tα₂ : (i : α₁) → TopologicalSpace (α₂ i)⦄ {a b : (i : α₁) → α₂ i} {c : α₁}
+        (x : Homotopic-Quotient
+          (⟦ ContinuousMap.mk (λ (p : (i : α₁) → α₂ i). p c) (Continuous.apply c) ⟧ a)
+          (⟦ ContinuousMap.mk (λ (p : (i : α₁) → α₂ i). p c) (Continuous.apply c) ⟧ b))
+        → Homotopic-Quotient (a c) (b c)
+    unfolding DFunLike.coe
+    proj-cast x = x
+
+    -- Abbreviation for projection onto the ith coordinate.
+    abbrev pub proj {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {as' bs : (i : ι) → X i} (i : ι)
+        (p : Homotopic-Quotient as' bs)
+        → Homotopic-Quotient (as' i) (bs i)
+    proj {X} i p =
+        proj-cast {α₂ = X}
+          (Quotient.map p (record { to_fun = λ p. p i; continuous_to_fun' = Continuous.apply i }))
+
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {as' bs : (i : ι) → X i} where
+      -- Lemmas showing projection is the inverse of pi.
+      pub proj-pi : (i : ι) (paths : (i : ι) → Homotopic-Quotient (as' i) (bs i))
+          → proj i (pi paths) ≡ paths i
+      unfolding ContinuousMap.pi DFunLike.coe Path.Homotopic.Quotient.map Path.Homotopic.Quotient.mk
+          map map' Path.pi Quot.map mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk
+      proj-pi i paths = out_eq (
+          mathlib.Data.Quot.Quotient.induction_on_pi {s = λ x. setoid (as' x) (bs x)}
+            {p = λ ps. El (proj i (pi ps) ≡ᵖ ps i)} paths λ a. in_eq (rw (pi-lift a) refl))
+
+      pub pi-proj : (p : Homotopic-Quotient as' bs) → pi (λ i. proj i p) ≡ p
+      unfolding ContinuousMap.pi DFunLike.coe Path.Homotopic.Quotient.map Path.Homotopic.Quotient.mk
+          map map' Path.pi Quot.map mathlib.Data.Quot.Quotient.map mathlib.Core.Core.Quotient.mk
+      pi-proj p = out_eq (
+          mathlib.Core.Core.Quotient.induction_on {s = setoid as' bs}
+            {motive = λ q. El (pi (λ i. proj i q) ≡ᵖ q)} p
+            λ a. in_eq (pi-lift λ i. map a (Continuous.apply i)))
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ where
+      -- The product of homotopies h₁ and h₂.
+      -- This is `ContinuousMap.HomotopyRel.prod` specialized for path homotopies.
+      unfoldable pub prod_homotopy :
+          {a₁ a₂ : α} {b₁ b₂ : β} {p₁ p₁' : Path' a₁ a₂} {p₂ p₂' : Path' b₁ b₂}
+          (h₁ : Homotopy p₁ p₁') (h₂ : Homotopy p₂ p₂')
+          → Homotopy (Path.prod p₁ p₂) (Path.prod p₁' p₂')
+      unfolding Path.prod
+      prod_homotopy h₁ h₂ = ContinuousMap.HomotopyRel.prod {S = ｛ 𝟘 ， 𝟙 ｝ˢ} h₁ h₂
+
+      -- The product of path classes q₁ and q₂. This is `Path.prod` descended to the quotient.
+      unfoldable pub prod :
+          {a₁ a₂ : α} {b₁ b₂ : β} (q₁ : Homotopic-Quotient a₁ a₂) (q₂ : Homotopic-Quotient b₁ b₂)
+          → Homotopic-Quotient （ a₁ ， b₁ ） (a₂, b₂)
+      unfolding Homotopic-Quotient Homotopicᵖ
+      prod q₁ q₂ =
+          mathlib.Data.Quot.Quotient.map₂ Path.prod
+            (λ x x' h₁ x'' x₃ h₂. dec (Nonempty.map2 prod_homotopy h₁.out h₂.out)) q₁ q₂
+
+      pub prod-lift : {a₁ a₂ : α} {b₁ b₂ : β} (p₁ : Path' a₁ a₂) (p₂ : Path' b₁ b₂)
+          → prod (Path.Homotopic.Quotient.mk p₁) (Path.Homotopic.Quotient.mk p₂)
+            ≡ Path.Homotopic.Quotient.mk (Path.prod p₁ p₂)
+      unfolding prod Path.Homotopic.Quotient.mk mathlib.Data.Quot.Quotient.map₂
+          mathlib.Core.Core.Quotient.mk
+      prod-lift p₁ p₂ = refl
+
+      -- Products commute with path composition.
+      -- This is `Path.trans_prod-eq-prod_trans` descended to the quotient.
+      pub comp-prod-eq-prod-comp :
+          {a₁ a₂ a₃ : α} {b₁ b₂ b₃ : β} (q₁ : Homotopic-Quotient a₁ a₂)
+          (q₂ : Homotopic-Quotient b₁ b₂) (r₁ : Homotopic-Quotient a₂ a₃)
+          (r₂ : Homotopic-Quotient b₂ b₃)
+          → Quotient.trans (prod q₁ q₂) (prod r₁ r₂)
+            ≡ prod (Quotient.trans q₁ r₁) (Quotient.trans q₂ r₂)
+      comp-prod-eq-prod-comp q₁ q₂ r₁ r₂ = out_eq (
+          Quotient.ind₂
+            {motive = λ q₁ q₂. El (
+              Quotient.trans (prod q₁ q₂) (prod r₁ r₂)
+              ≡ᵖ prod (Quotient.trans q₁ r₁) (Quotient.trans q₂ r₂))}
+            (λ a b.
+              Quotient.ind₂
+                {motive = λ r₁ r₂. El (
+                  Quotient.trans (prod (Quotient.mk a) (Quotient.mk b)) (prod r₁ r₂)
+                  ≡ᵖ prod (Quotient.trans (Quotient.mk a) r₁) (Quotient.trans (Quotient.mk b) r₂))}
+                (λ c d. in_eq (
+                  rw (prod-lift a b, prod-lift c d, ← Quotient.mk_trans a c,
+                    ← Quotient.mk_trans b d, ← Quotient.mk_trans (Path.prod a b) (Path.prod c d),
+                    trans_prod-eq-prod_trans, prod-lift)))
+                r₁ r₂)
+            q₁ q₂)
+
+    unfoldable abbrev pub proj_left-cast {ℓ κ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+        ⦃tα₂ : TopologicalSpace α₂⦄ {a b : α₁ × α₂}
+        (x : Homotopic-Quotient
+          (⟦ ContinuousMap.mk (λ (a : α₁ × α₂). a.0) continuous-fst ⟧ a)
+          (⟦ ContinuousMap.mk (λ (a : α₁ × α₂). a.0) continuous-fst ⟧ b))
+        → Homotopic-Quotient a.0 b.0
+    unfolding DFunLike.coe
+    proj_left-cast x = x
+
+    -- Abbreviation for projection onto the left coordinate of a path class.
+    abbrev pub proj_left {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ {c₁ c₂ : α × β} (p : Homotopic-Quotient c₁ c₂)
+        → Homotopic-Quotient c₁.0 c₂.0
+    proj_left p =
+        proj_left-cast
+          (Quotient.map p (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-fst }))
+
+    unfoldable abbrev pub proj_right-cast {ℓ κ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+        ⦃tα₂ : TopologicalSpace α₂⦄ {a b : α₁ × α₂}
+        (x : Homotopic-Quotient
+          (⟦ ContinuousMap.mk (λ (a : α₁ × α₂). a.1) continuous-snd ⟧ a)
+          (⟦ ContinuousMap.mk (λ (a : α₁ × α₂). a.1) continuous-snd ⟧ b))
+        → Homotopic-Quotient a.1 b.1
+    unfolding DFunLike.coe
+    proj_right-cast x = x
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ where
+      -- Abbreviation for projection onto the right coordinate of a path class.
+      abbrev pub proj_right :
+          {c₁ c₂ : α × β} (p : Homotopic-Quotient c₁ c₂) → Homotopic-Quotient c₁.1 c₂.1
+      proj_right p =
+          proj_right-cast
+            (Quotient.map p (record { to_fun = λ a. a.1; continuous_to_fun' = continuous-snd }))
+
+      -- Lemmas showing projection is the inverse of product.
+      pub proj_left-prod :
+          {a₁ a₂ : α} {b₁ b₂ : β} (q₁ : Homotopic-Quotient a₁ a₂) (q₂ : Homotopic-Quotient b₁ b₂)
+          → proj_left (prod q₁ q₂) ≡ q₁
+      unfolding ContinuousMap.prod_mk DFunLike.coe map map' Path.prod
+      proj_left-prod q₁ q₂ = out_eq (
+          Quotient.ind₂ {motive = λ q₁ q₂. El (proj_left (prod q₁ q₂) ≡ᵖ q₁)}
+            (λ a b. in_eq (rw (prod-lift a b, ← Quotient.mk-map) refl)) q₁ q₂)
+
+      pub proj_right-prod :
+          {a₁ a₂ : α} {b₁ b₂ : β} (q₁ : Homotopic-Quotient a₁ a₂) (q₂ : Homotopic-Quotient b₁ b₂)
+          → proj_right (prod q₁ q₂) ≡ q₂
+      unfolding ContinuousMap.prod_mk DFunLike.coe map map' Path.prod
+      proj_right-prod q₁ q₂ = out_eq (
+          Quotient.ind₂ {motive = λ q₁ q₂. El (proj_right (prod q₁ q₂) ≡ᵖ q₂)}
+            (λ a b. in_eq (rw (prod-lift a b, ← Quotient.mk-map) refl)) q₁ q₂)
+
+      pub prod-proj_left-proj_right :
+          {a₁ a₂ : α} {b₁ b₂ : β} (p : Homotopic-Quotient （ a₁ ， b₁ ） (a₂, b₂))
+          → prod (proj_left p) (proj_right p) ≡ p
+      unfolding ContinuousMap.prod_mk DFunLike.coe map map' Path.prod
+      prod-proj_left-proj_right p = out_eq (
+          Quotient.ind {motive = λ q. El (prod (proj_left q) (proj_right q) ≡ᵖ q)}
+            (λ a. in_eq (rw (← Quotient.mk-map, ← Quotient.mk-map, prod-lift) refl)) p)
 
 -- ── rulesets
-pub ruleset simps = (Path.Homotopy.source, Path.Homotopy.target, Path.Homotopy.eval_apply,
-    Path.Homotopy.eval-zero, Path.Homotopy.eval-one, Path.Homotopic.Quotient.mk-cast,
-    Path.Homotopic.Quotient.cast_rfl_rfl, ContinuousMap.Homotopy.eval_at_apply,
-    Path.Homotopy.symm_symm, Path.Homotopic.Quotient.mk''-eq-mk, Path.Homotopic.Quotient.mk_refl,
-    ContinuousMap.Homotopic.const_iff, Path.to_homotopy_const_apply, Path.Homotopy.map_apply,
-    Path.Homotopy.refl_apply, Path.Homotopy.symm₂_apply, Path.Homotopy.symm_apply,
-    Path.Homotopic.Quotient.cast-cast, ContinuousMap.Homotopy.path_extend-eval_at,
-    Path.Homotopy.cast_apply, Path.Homotopic.Quotient.mk_symm, Path.Homotopic.Quotient.mk'-eq-mk,
-    Path.Homotopic.Quotient.mk_trans)
+pub ruleset simps = (Path.Homotopic.proj_left-prod, Path.Homotopic.prod-proj_left-proj_right,
+    ContinuousMap.Homotopy.prod_apply, Path.Homotopic.pi-proj, ContinuousMap.HomotopyRel.prod_apply,
+    ContinuousMap.HomotopyRel.pi_apply, Path.Homotopic.proj-pi, Path.Homotopic.proj_right-prod)

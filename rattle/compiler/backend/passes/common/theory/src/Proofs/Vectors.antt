@@ -1,575 +1,548 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Related vector operations do the same, unless the old one faults.
+-- Propagation: using what earlier statements put in locals to simplify later ones.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleDenotation.Context use Action, Context, concrete, gives, has_type, type_layout
-from RattleDenotation.Denotation use choose_nans, or_fault, run_action, run_actions
-from RattleDenotation.Expressions use Locals, evaluate, read
-from RattleDenotation.Vectors use
-    Plan, Vector, as_index, as_vector, becomes_bytes, build, for_lanes, is_active, lane_of,
-    lane_pointer, loads, plan_for, read_lane, read_lane_as, read_numbers, read_vector, shuffled,
-    stores
-from RattleLanguage.Options use bind, only_if, traverse
-from RattleLanguage.Proofs.Options use bind_found
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleDenotation.Context use Action, Context, concrete, type_layout
+from RattleDenotation.Coroutine use append
+from RattleDenotation.Expressions use Locals, evaluate, needed_align
+from RattleLanguage.Layout.Scalars use Layout
+from RattleLanguage.Options use bind, is_some
 from RattleLanguage.Syntax use
-    IntTy, Mask, Operand, Rvalue, Ty, VectorOp, copy, from_array, generic, shuffle, shuffle_by, u32,
-    unit, works_on_lanes
-from RattleLanguage.Types use Concrete, Declarations, Environment, array_of, scalar, simd_of
-from RattleLanguage.Value use Value, Values, aggregate, to_values
-from RattleMirOptimizer.Matching use Pairs, next_pair, no_pairs
-from RattleMirOptimizer.Proofs.Copying.Agreement use refines_unless
-from RattleMirOptimizer.Proofs.Copying.Guarded use source_is, target_is
-from RattleMirOptimizer.Proofs.Refinement use
-    drop_choice, refines_bind, refines_fault, refines_pure, refines_refl
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Refines, Same, Setting
-from RattleMirOptimizer.Proofs.Renaming use
-    Kept, kept_bind, kept_found, kept_then, mapped, unchanged, was_faulty, with_two
-from RattleMirOptimizer.Vectors use
-    SameMask, SameVector, same_all_ones_if, same_each_lane, same_first_lanes, same_fold,
-    same_from_array, same_gather, same_get_lane, same_lane_indices, same_masked_load,
-    same_masked_store, same_reinterpret, same_scatter, same_select, same_set_bits, same_set_lane,
-    same_sha256_rounds, same_sha256_schedule, same_shuffle, same_shuffle_by, same_swizzle,
-    same_to_array, same_to_bitmask, same_to_bools, same_top_bits, same_true_lanes
-from RattleTrees.Node use choose, fault, ω
-from RattleTrees.Proofs.Tree use fault-bind, node-bind, pure-bind
-from RattleTrees.Tree use node, pure, ◌>>=◌
+    AbortKind, Arms, Body, Function, Local, Mode, Operand, Place, Rvalue, Statement, Ty,
+    TypeDefinition, TypeId, VectorOp, abort, add, addr, address_of, assign, binary, block, bool,
+    constant, construct, copy, default_repr, deref, each_lane, element_of, exit, extract, field_of,
+    from_array, further, int, intrinsic, isize, label, lane_indices, load, local_types, loop, mul,
+    operand, return, shuffle, shuffle_by, skip, store, strict, switch, u32, u8, unaligned, unit,
+    unreachable, usize, variant_at, variant_of, vector, with_addr, with_storage, wrapping, ◌⨾◌
+from RattleLanguage.Types use Concrete, GenericArgs, array_of, instance_of, simd_of, variants_of
+from RattleLanguage.Value use bool, int, unit
+from RattleMirOptimizer.Operands use
+    DefinitionBy, EachBy, IsCond, IsSwitch, PlaceBy, RvalueBy, arm_for, have_layouts, is_among,
+    with_body
+from RattleMirOptimizer.Vectors use SameVector
 from native.Bool use eqb
 from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- What `each_lane` does in one lane.
-abbrev pub lane_action : Context → Locals → Rvalue → (count lane : ℕ) → Option Action
-lane_action context locals e count lane =
-    cond (works_on_lanes e) (evaluate context (λ local. bind (locals local) (lane_of count lane)) e)
-      none
+abbrev pub IsOrFaults : (common body : Body) → Type 0
+IsOrFaults common body = (body ≡ common) ⊎ (body ≡ (unreachable ⨾ skip))
 
--- A `vector` statement, given its destination's type and what follows.
-abbrev pub run_vector : {A : Type 0}
-    → Context
-    → Locals
-    → (destination : Option Ty) → VectorOp
-    → (Value → Code A)
-    → Code A
-run_vector context locals destination operation finish = do
-  nans ← choose_nans (bind (becomes_bytes operation) (read context locals))
-  plan ← or_fault (bind destination λ ty. plan_for context locals ty nans operation)
-  lanes ← run_actions plan.lanes
-  finish (plan.result lanes)
+-- What may be known of a local's value.
+pub data Fact : Type 0 where
+  equals : Operand → Fact
+  points_to : Place → Fact
+  has_variant : ℕ → Fact
+  has_count : ℕ → Fact  -- of fields
+  has_field : (variant index : ℕ) → Operand → Fact
+  -- The three steps of `addr(pointer) + count * size_of(ty)`.
+  is_address : (pointer : Operand) → Fact
+  is_scaled : (count : Operand) → Ty → (wraps : Bool) → Fact
+  is_further : (pointer count : Operand) → Ty → (wraps : Bool) → Fact
+  has_numbers : List ℕ → Fact  -- as its fields or lanes
+  has_lanes : List Operand → Fact  -- which are constants
 
-abbrev pub context_with : Declarations → Environment → Context
-context_with declarations terms = record { declarations = declarations; environment = terms }
+abbrev pub Facts : Type 0
+Facts = List (Local × Fact)
 
--- What makes two vector statements alike. The facts about types are trivial within one context.
-pub record VectorsAlike (declarations : Declarations) (old_terms new_terms : Environment)
-    (old new : Locals) (was is : Option Ty) (R : Operand → Operand → Type 0)
-    (Lanes : Rvalue → Rvalue → Type 0) : Type 0 where
-  pub reads : (a b : Operand)
-      → R a b
-      → Kept
-          (read (context_with declarations old_terms) old a)
-          (read (context_with declarations new_terms) new b)
-  pub lanes : (e f : Rvalue) (count lane : ℕ)
-      → Lanes e f
-      → Kept
-          (lane_action (context_with declarations old_terms) old e count lane)
-          (lane_action (context_with declarations new_terms) new f count lane)
-  pub destination : (ty : Ty)
-      → was ≡ some ty
-      → (own : Ty) × (is ≡ some own)
-        × (concrete (context_with declarations old_terms) ty
-            ≡ concrete (context_with declarations new_terms) own)
-  pub built_lanes : (ty lane : Ty) (count : ℕ)
-      → was ≡ some ty
-      → concrete (context_with declarations old_terms) ty ≡ some (simd_of (scalar lane) count)
-      → concrete (context_with declarations old_terms) lane
-        ≡ concrete (context_with declarations new_terms) lane
-  pub read_lanes : (a : Operand) (it : Vector)
-      → bind (read (context_with declarations old_terms) old a) as_vector ≡ some it
-      → concrete (context_with declarations old_terms) it.lane_type
-        ≡ concrete (context_with declarations new_terms) it.lane_type
+pub record Knows (facts : Facts) (x : Local) (fact : Fact) : Type 0 where
+  pub position : ℕ
+  pub found : get_elem? facts position ≡ some (x, fact)
 
-abbrev SamePlan : (old new : Option Plan) → Type 0
-SamePlan none _ = Unit
-SamePlan (some _) none = ⊥
-SamePlan (some p) (some q) = Pairs Kept p.lanes q.lanes × (p.result ≡ q.result)
+pub record Implies (more fewer : Facts) : Type 0 where
+  pub has : (x : Local) (fact : Fact) → Knows fewer x fact → Knows more x fact
 
-kept_lanes : (count : ℕ) (f g : ℕ → Option Action)
-    → ((lane : ℕ) → Kept (f lane) (g lane))
-    → Pairs Kept (for_lanes count f) (for_lanes count g)
-kept_lanes zero _ _ _ = no_pairs
-kept_lanes (suc count) _ _ each = next_pair (each 0) (kept_lanes count _ _ λ lane. each (suc lane))
+mod _ (x : Local) where
+  abbrev pub operand_ignores : Operand → Bool
+  operand_ignores (copy y) = not (eqb y x)
+  operand_ignores _ = true
 
-each_itself : (lanes : List (Option Action)) → Pairs Kept lanes lanes
-each_itself [] = no_pairs
-each_itself (_ ∷ rest) = next_pair (unchanged refl) (each_itself rest)
+  abbrev pub place_ignores : Place → Bool
+  place_ignores (deref a _) = operand_ignores a
+  place_ignores (field_of place _ _) = place_ignores place
+  place_ignores (element_of place a) = place_ignores place && operand_ignores a
+  place_ignores (further place a) = place_ignores place && operand_ignores a
+  place_ignores (unaligned place) = place_ignores place
 
-same_plan : {old new : Option Plan} → Kept old new → SamePlan old new
-same_plan {old = none} _ = tt
-same_plan {old = some p} h =
-    subst (SamePlan (some p)) (sym (kept_found h refl)) (each_itself p.lanes, refl)
+  abbrev pub ignores : Fact → Bool
+  ignores (equals a) = operand_ignores a
+  ignores (points_to place) = place_ignores place
+  ignores (has_variant _) = true
+  ignores (has_count _) = true
+  ignores (has_field _ _ a) = operand_ignores a
+  ignores (is_address pointer) = operand_ignores pointer
+  ignores (is_scaled count _ _) = operand_ignores count
+  ignores (is_further pointer count _ _) = operand_ignores pointer && operand_ignores count
+  ignores (has_numbers _) = true
+  ignores (has_lanes _) = true
 
-plan_after : {A : Type 0} {old new : Option A} (f g : A → Option Plan)
-    → Kept old new
-    → ((a : A) → old ≡ some a → SamePlan (f a) (g a))
-    → SamePlan (bind old f) (bind new g)
-plan_after {old = none} _ _ _ _ = tt
-plan_after {A} {old = some a} f g h next =
-    subst (λ (it : Option A). SamePlan (f a) (bind it g)) (sym (kept_found h refl)) (next a refl)
+abbrev pub type_of_element : Concrete → Option Concrete
+type_of_element (array_of element _) = some element
+type_of_element (simd_of lane _) = some lane
+type_of_element _ = none
 
-kept_given : {A B : Type 0} {old new : Option A} (f g : A → Option B)
-    → Kept old new
-    → ((a : A) → old ≡ some a → Kept (f a) (g a))
-    → Kept (bind old f) (bind new g)
-kept_given {old = none} _ _ _ _ = was_faulty refl
-kept_given {A} {old = some a} f g h next =
-    subst (λ (it : Option A). Kept (f a) (bind it g)) (sym (kept_found h refl)) (next a refl)
+mod _ (context : Context) where
+  abbrev pub type_of_field : (variant index : ℕ) → Concrete → Option Concrete
+  type_of_field variant index ty =
+      bind (variants_of context.declarations ty)
+        λ variants. bind (get_elem? variants variant) λ types. get_elem? types index
 
-mod _ {setting : Setting} where
-  lanes_refine : {olds news : List (Option Action)}
-      → Pairs Kept olds news
-      → Refines setting Same (run_actions news) (run_actions olds)
-  lanes_refine no_pairs = refines_refl _
-  lanes_refine (next_pair first rest) = refines_unless (mapped run_action first) λ value.
-      refines_bind (lanes_refine rest)
-        λ values others p. refines_pure (value ∷ values) (value ∷ others) (ap (λ it. value ∷ it) p)
+  abbrev pub type_of_place : Place → Option Concrete
+  type_of_place (deref _ ty) = concrete context ty
+  type_of_place (field_of place variant index) =
+      bind (type_of_place place) (type_of_field variant index)
+  type_of_place (element_of place _) = bind (type_of_place place) type_of_element
+  type_of_place (further place _) = type_of_place place
+  type_of_place (unaligned place) = type_of_place place
 
-  -- Each lane gives the value of an item, or faults.
-  lanes_give :
-      {B : Type 0} (value_of : B → Option Value) (items : List B) (f : ℕ → Option Action)
-      {news : List (Option Action)}
-      → Pairs Kept (for_lanes (length items) f) news
-      → ((lane : ℕ) (it : B)
-          → get_elem? items lane ≡ some it
-          → Kept (f lane) (bind (value_of it) gives))
-      → Refines setting
-          (λ new old. (new ≡ old) × (traverse value_of items ≡ some old))
-          (run_actions news)
-          (run_actions (for_lanes (length items) f))
-  lanes_give _ [] _ no_pairs _ = refines_pure [] [] (refl, refl)
-  lanes_give value_of (it ∷ rest) f (next_pair {b} {news} first others) each =
-      by_first (lanes_give value_of rest (λ lane. f (suc lane)) others λ lane. each (suc lane))
-        (f 0) refl
-    where
-      olds : List (Option Action)
-      olds = for_lanes (length rest) λ lane. f (suc lane)
+pub record IsPlaceOf (context : Context) (place : Place) (ty : Ty) : Type 0 where
+  pub is_aligned : needed_align place ≡ λ align. align
+  pub has_type :
+      (own : Concrete) → type_of_place context place ≡ some own → concrete context ty ≡ some own
 
-      then : List (Option Action) → Value → Code (List Value)
-      then lanes value = run_actions lanes >>= λ values. pure (value ∷ values)
+-- It has one variant, with a field, and asks nothing of its layout.
+pub record IsPlainStruct (it : TypeDefinition) : Type 0 where
+  pub first : Ty
+  pub others : List Ty
+  pub has_field : it.variants ≡ [ first ∷ others ]
+  pub is_plain : it.repr ≡ default_repr
 
-      by_first :
-          Refines setting
-            (λ new old. (new ≡ old) × (traverse value_of rest ≡ some old))
-            (run_actions news)
-            (run_actions olds)
-          → (found : Option Action) → f 0 ≡ found
-          → Refines setting
-              (λ new old. (new ≡ old) × (traverse value_of (it ∷ rest) ≡ some old))
-              (run_action b >>= then news)
-              (run_action (f 0) >>= then olds)
-      by_first _ none p =
-          source_is (ap (λ a. run_action a >>= then olds) p ∙ fault-bind (then olds)) refines_fault
-      by_first later (some _) p =
-          let (value, has_value, is) =
-            bind_found (value_of it) gives (kept_found (each 0 it refl) p) in
-          let given = λ (lanes : List (Option Action)) (a : Option Action) (q : a ≡ gives value).
-            ap (λ own. run_action own >>= then lanes) q ∙ pure-bind value (then lanes) in
-          target_is (given news b (kept_found first p ∙ sym is)) (
-            source_is (given olds (f 0) (p ∙ sym is)) (
-              refines_bind later λ values more (same, found).
-                refines_pure (value ∷ values) (value ∷ more) (ap (λ all. value ∷ all) same,
-                  λ i. bind (has_value i) λ a. bind (found i) λ all. some (a ∷ all))))
+-- So a pointer to an `outer` is also one to its first field, an `inner`.
+pub record StartsWith (context : Context) (outer inner : Ty) : Type 0 where
+  pub id : TypeId
+  pub arguments : GenericArgs
+  pub definition : TypeDefinition
+  pub is_named : concrete context outer ≡ some (instance_of id arguments)
+  pub is_defined : context.declarations.types id ≡ some definition
+  pub is_struct : IsPlainStruct definition
+  pub has_layout : is_some (type_layout context outer) ≡ true
+  pub has_type : (own : Concrete)
+      → bind
+          (variants_of context.declarations (instance_of id arguments))
+          (λ variants. bind (get_elem? variants 0) λ fields. get_elem? fields 0)
+        ≡ some own
+      → concrete context inner ≡ some own
 
-  plans_refine :
-      {A B : Type 0} {Q : A → B → Type 0} (finish' : Value → Code A) (finish : Value → Code B)
-      (old new : Option Plan)
-      → SamePlan old new
-      → ((plan : Plan) (values : List Value)
-          → new ≡ some plan
-          → Refines setting Q (finish' (plan.result values)) (finish (plan.result values)))
-      → Refines setting Q
-          (or_fault new >>= λ plan. run_actions plan.lanes >>= λ it. finish' (plan.result it))
-          (or_fault old >>= λ plan. run_actions plan.lanes >>= λ it. finish (plan.result it))
-  plans_refine _ _ none _ _ _ = source_is (fault-bind _) refines_fault
-  plans_refine _ _ (some _) none never _ = absurd never
-  plans_refine finish' finish (some p) (some q) (lanes, result) next = target_is (pure-bind q _) (
-      source_is (pure-bind p _) (
-        refines_bind (lanes_refine lanes)
-          λ values _ same. source_is (λ i. finish (result i (sym same i))) (next q values refl)))
+pub record IsArray (context : Context) (array element : Ty) (count : ℕ) : Type 0 where
+  pub own : Concrete
+  pub of_element : concrete context element ≡ some own
+  pub of_array : concrete context array ≡ some (array_of own count)
 
-mod _ {declarations : Declarations} {old_terms new_terms : Environment} {old new : Locals}
-    {was is : Option Ty} {R : Operand → Operand → Type 0} {Lanes : Rvalue → Rvalue → Type 0}
-    (alike : VectorsAlike declarations old_terms new_terms old new was is R Lanes) (ty own : Ty)
-    (declared : was ≡ some ty)
-    (same : concrete (context_with declarations old_terms) ty
-      ≡ concrete (context_with declarations new_terms) own)
-    (nans : ℕ) where
-  abbrev before : Context
-  before = context_with declarations old_terms
+pub record IsVector (context : Context) (vector lane : Ty) (count : ℕ) : Type 0 where
+  pub own : Concrete
+  pub of_lane : concrete context lane ≡ some own
+  pub of_vector : concrete context vector ≡ some (simd_of own count)
 
-  abbrev after : Context
-  after = context_with declarations new_terms
+pub record HasSize (context : Context) (ty : Ty) (size : ℕ) : Type 0 where
+  pub layout : Layout
+  pub of_type : type_layout context ty ≡ some layout
+  pub of_layout : layout.size ≡ size
 
-  abbrev SameLane : Ty → Type 0
-  SameLane lane = concrete before lane ≡ concrete after lane
+-- Whatever the locals hold, the expression faults or gives the operand's value.
+pub record FoldsTo (context : Context) (e : Rvalue) (a : Operand) : Type 0 where
+  pub always : (locals : Locals) (action : Action)
+      → evaluate context locals e ≡ some action
+      → evaluate context locals (operand a) ≡ some action
 
-  kept_vector : {a b : Operand}
-      → R a b
-      → Kept (read_vector before old ty nans a) (read_vector after new own nans b)
-  kept_vector r = kept_then as_vector (alike.reads _ _ r)
+-- The place once its index `i` has these bits. Past the end there is no element, so any may stand
+-- for it.
+pub data Picks (context : Context) (i : Local) (bits : ℕ) : Place → Place → Type 0 where
+  at_element : (base : Place) (index count : ℕ)
+      → ((own : Concrete)
+          → type_of_place context base ≡ some own
+          → (element : Concrete) × (own ≡ array_of element count))
+      → (bits ≡ index) ⊎ (count ≤ bits)
+      → Picks context i bits (element_of base (copy i)) (field_of base 0 index)
+  past_field : {p q : Place} (variant index : ℕ)
+      → Picks context i bits p q
+      → Picks context i bits (field_of p variant index) (field_of q variant index)
 
-  kept_lane : {a b : Operand}
-      → R a b
-      → (count lane : ℕ)
-      → Kept (read_lane before old ty nans a count lane) (read_lane after new own nans b count lane)
-  kept_lane r count lane = kept_then (lane_of count lane) (alike.reads _ _ r)
+-- How a step of a pointer computes its bytes and its address.
+abbrev pub step_mode : (wraps : Bool) → Mode
+step_mode wraps = cond wraps wrapping strict
 
-  kept_lane_as : (it : Ty)
-      → SameLane it
-      → {a b : Operand} → R a b
-      → (count lane : ℕ)
-      → Kept
-          (read_lane_as before old ty nans it a count lane)
-          (read_lane_as after new own nans it b count lane)
-  kept_lane_as _ p r count lane = kept_bind (kept_lane r count lane) λ value.
-      unchanged λ i. only_if (has_type (with_two declarations (p i) none) value (generic 0)) value
+mod _ (context : Context) (facts : Facts) where
+  -- What is known of an expression's value.
+  pub data Yields : Rvalue → Fact → Type 0 where
+    yields_equal : (a : Operand) → Yields (operand a) (equals a)
+    yields_pointer : (place : Place) → Yields (address_of place) (points_to place)
+    yields_variant : (ty : Ty) (variant : ℕ) (fields : List Operand)
+        → Yields (construct ty variant fields) (has_variant variant)
+    yields_count : (ty : Ty) (variant : ℕ) (fields : List Operand)
+        → Yields (construct ty variant fields) (has_count (length fields))
+    yields_field : (ty : Ty) (variant index : ℕ) (fields : List Operand) (a : Operand)
+        → get_elem? fields index ≡ some a
+        → Yields (construct ty variant fields) (has_field variant index a)
+    yields_address : (pointer : Operand) (others : List Operand)
+        → Yields (intrinsic addr (pointer ∷ others)) (is_address pointer)
+    yields_scaled : (count : Operand) (ty : Ty) (size : ℕ) (wraps : Bool)
+        → HasSize context ty size
+        → Yields
+            (binary (mul (step_mode wraps)) usize count (constant usize size))
+            (is_scaled count ty wraps)
+    yields_further : (start bytes : Local) (pointer count : Operand) (ty : Ty) (wraps : Bool)
+        → Knows facts start (is_address pointer)
+        → Knows facts bytes (is_scaled count ty wraps)
+        → Yields
+            (binary (add (step_mode wraps)) usize (copy start) (copy bytes))
+            (is_further pointer count ty wraps)
+    yields_bytes_further : (start : Local) (pointer bytes : Operand)
+        → Knows facts start (is_address pointer)
+        → Yields
+            (binary (add strict) usize (copy start) bytes)
+            (is_further pointer bytes (int u8) false)
 
-  kept_active : {m n : Mask}
-      → SameMask R m n
-      → (count lane : ℕ)
-      → Kept (is_active before old ty nans m count lane) (is_active after new own nans n count lane)
-  kept_active (same_true_lanes r) count lane = kept_then _ (kept_lane r count lane)
-  kept_active (same_top_bits r) count lane = kept_then _ (kept_lane r count lane)
-  kept_active (same_set_bits r) _ _ = kept_then _ (alike.reads _ _ r)
-  kept_active (same_first_lanes r) _ _ = kept_then _ (kept_then _ (alike.reads _ _ r))
+  -- A place behind the address of another starts from that other place.
+  pub data Composed : Place → Place → Type 0 where
+    from_address : (x : Local) (ty : Ty) (base : Place)
+        → Knows facts x (points_to base)
+        → IsPlaceOf context base ty
+        → Composed (deref (copy x) ty) base
+    from_pointer : (a : Operand) (ty : Ty) → Composed (deref a ty) (deref a ty)
+    first_field_of : {q : Place} (a : Operand) (ty outer : Ty)
+        → StartsWith context outer ty
+        → Composed (deref a outer) q
+        → Composed (deref a ty) (field_of q 0 0)
+    first_element_of : {q : Place} (a : Operand) (ty outer : Ty) (count : ℕ)
+        → IsArray context outer ty (suc count)
+        → is_some (type_layout context outer) ≡ true
+        → Composed (deref a outer) q
+        → Composed (deref a ty) (field_of q 0 0)
+    then_field : {p q : Place} (variant index : ℕ)
+        → Composed p q
+        → Composed (field_of p variant index) (field_of q variant index)
+    then_element :
+        {p q : Place} (a : Operand) → Composed p q → Composed (element_of p a) (element_of q a)
+    then_known_element : {p q : Place} (index : ℕ)
+        → Composed p q
+        → Composed (element_of p (constant usize index)) (field_of q 0 index)
+    -- Every index picks the same place, as in an array of one element.
+    then_picked : {p q r : Place} (i : Local)
+        → Composed p q
+        → ((bits : ℕ) → Picks context i bits q r)
+        → Composed p r
+    then_further : {p q : Place} (a : Operand) → Composed p q → Composed (further p a) (further q a)
+    then_unaligned : {p q : Place} → Composed p q → Composed (unaligned p) (unaligned q)
 
-  kept_address : (is_scattered : Bool) {a b : Operand}
-      → R a b
-      → (count lane size : ℕ)
-      → Kept
-          (lane_pointer before old ty nans is_scattered a count lane size)
-          (lane_pointer after new own nans is_scattered b count lane size)
-  kept_address true r count lane _ = kept_then _ (kept_lane r count lane)
-  kept_address false r _ _ _ = kept_then _ (kept_then _ (alike.reads _ _ r))
+  pub data Simplifies : Rvalue → Rvalue → Type 0 where
+    stays : (e : Rvalue) → Simplifies e e
+    folded : (e : Rvalue) (a : Operand) → FoldsTo context e a → Simplifies e (operand a)
+    known_field : (x : Local) (variant index : ℕ) (a : Operand)
+        → Knows facts x (has_field variant index a)
+        → Simplifies (extract (copy x) variant index) (operand a)
+    known_variant : (x : Local) (variant : ℕ)
+        → Knows facts x (has_variant variant)
+        → variant < 2 ^ 32
+        → Simplifies (variant_of (copy x)) (operand (constant (int u32) variant))
+    composed_load : {p q : Place} → Composed p q → Simplifies (load p) (load q)
+    composed_address : {p q : Place} → Composed p q → Simplifies (address_of p) (address_of q)
+    composed_variant : {p q : Place} → Composed p q → Simplifies (variant_at p) (variant_at q)
+    counted_address :
+        {q : Place} (address : Local) (pointer count : Operand) (ty : Ty) (wraps : Bool)
+        → Knows facts address (is_further pointer count ty wraps)
+        → Composed (further (deref pointer ty) count) q
+        → Simplifies (intrinsic with_addr [ pointer, copy address ]) (address_of q)
+    -- This is no rule of `Composed`, because `further` may wrap and the strict sum can't.
+    counted_element :
+        {q : Place} {array element step : Ty} {total step_size size : ℕ} (address : Local)
+        (pointer : Operand) (count first more : ℕ)
+        → Knows facts address (is_further pointer (constant usize count) step false)
+        → Composed (deref pointer element) (field_of q 0 first)
+        → IsPlaceOf context q array
+        → IsArray context array element total
+        → HasSize context step step_size
+        → HasSize context element size
+        → count * step_size ≡ more * size
+        → first + more < total
+        → Simplifies
+            (intrinsic with_addr [ pointer, copy address ])
+            (address_of (field_of q 0 (first + more)))
 
-  kept_layout : (it : Ty) → SameLane it → Kept (type_layout before it) (type_layout after it)
-  kept_layout _ p = kept_then _ (unchanged p)
+-- The facts after `x` is assigned: those that don't mention it, and what is `New` about it.
+pub record Assigned (x : Local) (New : Fact → Type 0) (before after : Facts) : Type 0 where
+  pub each : (y : Local) (fact : Fact)
+      → Knows after y fact
+      → (ignores x fact ≡ true) × (((y ≢ x) × Knows before y fact) ⊎ ((y ≡ x) × New fact))
 
-  kept_numbers : (it : IntTy) {a b : Operand}
-      → R a b
-      → Kept (read_numbers before old ty nans it a) (read_numbers after new own nans it b)
-  kept_numbers _ r = kept_then _ (kept_vector r)
+-- The local holds this variant, with what these operands read now as its fields.
+pub record IsBuilt (facts : Facts) (x : Local) (variant : ℕ) (fields : List Operand) : Type 0 where
+  pub of_variant : Knows facts x (has_variant variant)
+  pub of_count : Knows facts x (has_count (length fields))
+  pub each : (index : ℕ) (a : Operand)
+      → get_elem? fields index ≡ some a
+      → Knows facts x (has_field variant index a)
 
-  built : (f g : (lane_type : Ty) (count lane : ℕ) → Option Action)
-      → ((it : Ty) (count lane : ℕ) → SameLane it → Kept (f it count lane) (g it count lane))
-      → SamePlan (build before old ty nans f) (build after new own nans g)
-  built f g each = plan_after _ _ (unchanged same) (elim [
-    | simd_of (scalar it) count ↦ λ p.
-        (kept_lanes count _ _ λ lane. each it count lane (alike.built_lanes ty it count declared p),
-          refl)
-    | _ ↦ λ _. tt
-  ])
+abbrev pub NothingNew : Fact → Type 0
+NothingNew _ = ⊥
 
-  shuffles : {a b a' b' : Operand} (f g : (count lane : ℕ) → Option ℕ)
-      → R a b
-      → R a' b'
-      → ((count lane : ℕ) → Kept (f count lane) (g count lane))
-      → SamePlan (shuffled before old ty nans a a' f) (shuffled after new own nans b b' g)
-  shuffles _ _ r s index = built _ _ λ _ count lane _.
-      kept_bind (kept_vector r) λ _. kept_bind (kept_vector s) λ _. kept_then _ (index count lane)
+-- An operand of the old function, which has these locals, and what may stand for it.
+pub data Replaced (types : List Ty) (facts : Facts) : Operand → Operand → Type 0 where
+  by_itself : (a : Operand) → is_among types a ≡ true → Replaced types facts a a
+  by_fact : (x : Local) (a : Operand)
+      → x < length types
+      → Knows facts x (equals a)
+      → Replaced types facts (copy x) a
+  by_unit :
+      (x : Local) → get_elem? types x ≡ some unit → Replaced types facts (copy x) (constant unit 0)
 
-  both_load : (is_scattered : Bool) {m n : Mask} {a b a' b' : Operand}
-      → SameMask R m n
-      → R a b
-      → R a' b'
-      → SamePlan
-          (loads before old ty nans is_scattered m a a')
-          (loads after new own nans is_scattered n b b')
-  both_load is_scattered mask r s = built _ _ λ it count lane p.
-      kept_bind (kept_active mask count lane) λ _. kept_bind (kept_lane_as it p s count lane) λ _.
-        kept_bind (kept_layout it p)
-          λ layout. kept_then _ (kept_address is_scattered r count lane layout.size)
+abbrev pub can_branch_on : Ty → Bool
+can_branch_on bool = true
+can_branch_on (int _) = true
+can_branch_on usize = true
+can_branch_on isize = true
+can_branch_on _ = false
 
-  both_store : (is_scattered : Bool) {m n : Mask} {a b a' b' : Operand}
-      → SameMask R m n
-      → R a b
-      → R a' b'
-      → SamePlan
-          (stores before old ty nans is_scattered m a a')
-          (stores after new own nans is_scattered n b b')
-  both_store is_scattered {a'} mask r s = plan_after _ _ (kept_vector s) λ it found.
-      plan_after _ _ (kept_layout it.lane_type (alike.read_lanes a' it found)) λ layout _.
-        (kept_lanes (length it.values) _ _ λ lane.
-            kept_bind (kept_active mask (length it.values) lane)
-              λ _. kept_then _ (kept_address is_scattered r (length it.values) lane layout.size),
-          refl)
+abbrev pub is_whole : Ty → Bool
+is_whole (int _) = true
+is_whole usize = true
+is_whole isize = true
+is_whole _ = false
 
-  plans_alike : {from to : VectorOp}
-      → SameVector R Lanes from to
-      → SamePlan (plan_for before old ty nans from) (plan_for after new own nans to)
-  plans_alike (same_each_lane {e} {f} h) = built _ _ λ _ count lane _. alike.lanes e f count lane h
-  plans_alike (same_all_ones_if {e} {f} h) =
-      built _ _ λ _ count lane _. kept_then _ (alike.lanes e f count lane h)
-  plans_alike same_lane_indices = built _ _ λ _ _ _ _. unchanged refl
-  plans_alike (same_select mask r s) = built _ _ λ it count lane p.
-      kept_bind (kept_active mask count lane) λ _.
-        kept_bind (kept_lane_as it p r count lane) λ _. kept_then _ (kept_lane_as it p s count lane)
-  plans_alike (same_fold r s) =
-      same_plan (kept_bind (kept_vector s) λ _. kept_then _ (alike.reads _ _ r))
-  plans_alike (same_get_lane r s) =
-      same_plan (kept_bind (kept_vector r) λ _. kept_then _ (kept_then _ (alike.reads _ _ s)))
-  plans_alike (same_set_lane r s t) = built _ _ λ it count lane p.
-      kept_bind (kept_then _ (alike.reads _ _ s))
-        λ _. kept_bind (kept_lane_as it p r count lane) λ _. kept_then _ (alike.reads _ _ t)
-  plans_alike (same_shuffle r s) = shuffles _ _ r s λ _ _. unchanged refl
-  plans_alike (same_shuffle_by r s t) =
-      shuffles _ _ r s λ count lane. kept_then _ (kept_lane t count lane)
-  plans_alike (same_swizzle r s) = built _ _ λ _ count lane _.
-      kept_bind (kept_vector r) λ _. kept_then _ (kept_then _ (kept_lane s count lane))
-  plans_alike (same_to_bools mask) =
-      built _ _ λ _ count lane _. kept_then _ (kept_active mask count lane)
-  plans_alike (same_to_bitmask r) = same_plan (kept_then _ (kept_then _ (kept_vector r)))
-  plans_alike (same_from_array r) = same_plan (kept_then _ (alike.reads _ _ r))
-  plans_alike (same_to_array r) = same_plan (kept_then _ (alike.reads _ _ r))
-  plans_alike (same_reinterpret {a} r) = same_plan (
-      kept_given _ _ (kept_vector r) λ it found.
-        kept_bind (kept_then _ (kept_then _ (unchanged (alike.read_lanes a it found)))) λ _.
-          kept_bind (kept_then _ (unchanged same))
-            λ _. kept_then _ (kept_then _ (kept_then _ (alike.reads _ _ r))))
-  plans_alike (same_masked_load mask r s) = both_load false mask r s
-  plans_alike (same_gather mask r s) = both_load true mask r s
-  plans_alike (same_masked_store mask r s) = both_store false mask r s
-  plans_alike (same_scatter mask r s) = both_store true mask r s
-  plans_alike (same_sha256_rounds r s) = same_plan (
-      kept_bind (kept_then _ (kept_numbers u32 r))
-        λ _. kept_then _ (kept_then _ (kept_numbers u32 s)))
-  plans_alike (same_sha256_schedule r) = same_plan (kept_then _ (kept_then _ (kept_numbers u32 r)))
+-- A constant that no integer type reads as negative.
+pub data IsNumber : Operand → ℕ → Type 0 where
+  small : (ty : Ty) (bits : ℕ) → is_whole ty ≡ true → bits < 128 → IsNumber (constant ty bits) bits
 
-mod _ {declarations : Declarations} {old_terms new_terms : Environment} {old new : Locals}
-    {was is : Option Ty} {R : Operand → Operand → Type 0} {Lanes : Rvalue → Rvalue → Type 0}
-    (alike : VectorsAlike declarations old_terms new_terms old new was is R Lanes) where
-  abbrev earlier : Context
-  earlier = context_with declarations old_terms
+abbrev pub HasIndices : Facts → Local → List ℕ → Type 0
+HasIndices facts x numbers =
+    Knows facts x (has_numbers numbers)
+    ⊎ ((lanes : List Operand) × Knows facts x (has_lanes lanes) × EachBy IsNumber lanes numbers)
 
-  abbrev later : Context
-  later = context_with declarations new_terms
+mod _ (facts : Facts) (lane : ℕ) where
+  -- The constant that an operand is in this lane.
+  pub data InLane : Operand → Operand → Type 0 where
+    in_every_lane : (ty : Ty) (bits : ℕ) → InLane (constant ty bits) (constant ty bits)
+    in_known_lane : (x : Local) (lanes : List Operand) (a : Operand)
+        → Knows facts x (has_lanes lanes)
+        → get_elem? lanes lane ≡ some a
+        → InLane (copy x) a
 
-  for_destination : (from to : VectorOp) (nans : ℕ)
-      → ((ty own : Ty)
-          → was ≡ some ty
-          → concrete earlier ty ≡ concrete later own
-          → SamePlan (plan_for earlier old ty nans from) (plan_for later new own nans to))
-      → SamePlan
-          (bind was λ ty. plan_for earlier old ty nans from)
-          (bind is λ ty. plan_for later new ty nans to)
-  for_destination from to nans each = by_type was refl
-    where
-      by_type : (found : Option Ty)
-          → was ≡ found
-          → SamePlan
-              (bind found λ ty. plan_for earlier old ty nans from)
-              (bind is λ ty. plan_for later new ty nans to)
-      by_type none _ = tt
-      by_type (some ty) p =
-          let (own, declared, typed) = alike.destination ty p in
-          subst
-            (λ (it : Option Ty).
-              SamePlan (plan_for earlier old ty nans from)
-                (bind it λ u. plan_for later new u nans to))
-            (sym declared) (each ty own p typed)
+  abbrev pub FoldsInLane : Context → (locals : List Ty) → Rvalue → Operand → Type 0
+  FoldsInLane context locals e a =
+      (f : Rvalue) × RvalueBy
+        (λ old new. (it : Operand) × Replaced locals facts old it × InLane it new) e f
+      × FoldsTo context f a
 
-  mod _ {setting : Setting} {A B : Type 0} {Q : A → B → Type 0} (finish' : Value → Code A)
-      (finish : Value → Code B) where
-    -- The vector has the array's elements.
-    pub array_refines : {a b : Operand}
-        → R a b
-        → ((lane : Concrete) (count variant : ℕ) (values : Values)
-            → read later new b ≡ some (aggregate (array_of lane count) variant values)
-            → let value = aggregate (simd_of lane count) 0 values in
-              Refines setting Q (finish' value) (finish value))
-        → Refines setting Q
-            (run_vector later new is (from_array b) finish')
-            (run_vector earlier old was (from_array a) finish)
-    array_refines {a} {b} r next = refines_unless (unchanged refl) λ nans.
-        plans_refine finish' finish _ _
-          (for_destination (from_array a) (from_array b) nans
-            λ ty own p typed. plans_alike alike ty own p typed nans (same_from_array r))
-          λ plan values made.
-            let (ty, _, planned) = bind_found is _ made in
-            let (value, found, is_plan) = bind_found (read later new b) _ planned in
-            by_value value found plan values is_plan
-      where
-        by_value : (value : Value)
-            → read later new b ≡ some value
-            → (plan : Plan) (values : List Value)
-            → plan_for later (λ _. some value) unit 0 (from_array (copy 0)) ≡ some plan
-            → Refines setting Q (finish' (plan.result values)) (finish (plan.result values))
-        by_value (aggregate (array_of lane count) variant fields) found plan values same =
-            subst
-              (λ (it : Plan).
-                Refines setting Q (finish' (it.result values)) (finish (it.result values)))
-              (some-injective _ plan same) (next lane count variant fields found)
-        by_value _ _ plan _ never = absurd (none-ne-some plan never)
+-- The operation gives these constants, in lanes of this type.
+abbrev pub GivesLanes :
+    Context → (locals : List Ty) → Facts → (lane_type : Ty) → VectorOp → List Operand → Type 0
+GivesLanes _ _ _ ty lane_indices lanes =
+    (lane : ℕ) (a : Operand) → get_elem? lanes lane ≡ some a → (lane < 128) × (a ≡ constant ty lane)
+GivesLanes context locals facts _ (each_lane e) lanes =
+    (lane : ℕ) (a : Operand)
+    → get_elem? lanes lane ≡ some a
+    → FoldsInLane facts lane context locals e a
+GivesLanes _ _ _ _ _ _ = ⊥
 
-    -- The vector has the values of the items.
-    pub built_refines :
-        {from to : VectorOp} {C : Type 0} (value_of : C → Option Value) (items : List C) (ty : Ty)
-        (own : Concrete) (action : (lane_type : Ty) (count lane : ℕ) → Option Action)
-        → SameVector R Lanes from to
-        → bind (becomes_bytes from) (read earlier old) ≡ bind (becomes_bytes to) (read later new)
-        → ((nans : ℕ) → plan_for earlier old ty nans from ≡ build earlier old ty nans action)
-        → (was ≡ some ty) × (concrete earlier ty ≡ some (simd_of own (length items)))
-        → ((lane_type : Ty) (lane : ℕ) (it : C)
-            → own ≡ scalar lane_type
-            → get_elem? items lane ≡ some it
-            → Kept (action lane_type (length items) lane) (bind (value_of it) gives))
-        → ((lane_type : Ty) (values : List Value)
-            → traverse value_of items ≡ some values
-            → let value =
-                aggregate (simd_of (scalar lane_type) (length items)) 0 (to_values values) in
-              Refines setting Q (finish' value) (finish value))
-        → Refines setting Q
-            (run_vector later new is to finish')
-            (run_vector earlier old was from finish)
-    built_refines {from} {to} value_of items ty own action same bytes built (declared, typed) each
-          next =
-        refines_unless (unchanged (ap choose_nans bytes)) λ nans.
-          let planned =
-            ap (λ it. bind it λ u. plan_for earlier old u nans from) declared ∙ built nans in
-          source_is (ap (λ it. or_fault it >>= running finish) planned) (
-            by_lane nans own refl _ (
-              subst (λ it. SamePlan it (bind is λ u. plan_for later new u nans to)) planned
-                (for_destination from to nans λ u v p q. plans_alike alike u v p q nans same)))
-      where
-        running : {D : Type 0} → (Value → Code D) → Plan → Code D
-        running after plan = run_actions plan.lanes >>= λ it. after (plan.result it)
+-- The facts in the arm that is taken when the operand has these bits.
+pub data InArm (types : List Ty) (bits : ℕ) (facts : Facts) : Operand → Facts → Type 0 where
+  without_key : (a : Operand) → InArm types bits facts a facts
+  with_key : (x : Local) (ty : Ty)
+      → get_elem? types x ≡ some ty
+      → can_branch_on ty ≡ true
+      → InArm types bits facts (copy x) ((x, equals (constant ty bits)) ∷ facts)
 
-        plan_of : Ty → Plan
-        plan_of it = record {
-          lanes = for_lanes (length items) (action it (length items));
-          result = λ values. aggregate (simd_of (scalar it) (length items)) 0 (to_values values);
-        }
+-- The facts at some point, or `none` if control never gets there.
+abbrev pub Ending : Type 0
+Ending = Option Facts
 
-        by_plan : (it : Ty)
-            → own ≡ scalar it
-            → (other : Option Plan) → SamePlan (some (plan_of it)) other
-            → Refines setting Q
-                (or_fault other >>= running finish')
-                (or_fault (some (plan_of it)) >>= running finish)
-        by_plan _ _ none never = absurd never
-        by_plan it is_scalar (some q) (lanes, result) = target_is (pure-bind q _) (
-            source_is (pure-bind (plan_of it) _) (
-              refines_bind
-                (lanes_give value_of items _ lanes λ lane item. each it lane item is_scalar)
-                λ _ values (alike_values, found).
-                  target_is (λ i. finish' (sym result i (alike_values i))) (next it values found)))
+abbrev pub Covers : (more fewer : Ending) → Type 0
+Covers none _ = Unit
+Covers (some more) (some fewer) = Implies more fewer
+Covers (some _) none = ⊥
 
-        by_lane : (nans : ℕ) (lane : Concrete)
-            → own ≡ lane
-            → (other : Option Plan) → SamePlan (build earlier old ty nans action) other
-            → Refines setting Q
-                (or_fault other >>= running finish')
-                (or_fault (build earlier old ty nans action) >>= running finish)
-        by_lane nans (scalar it) p other h =
-            let is_plan : build earlier old ty nans action ≡ some (plan_of it) = rw (typed, p) in
-            source_is (ap (λ found. or_fault found >>= running finish) is_plan)
-              (by_plan it p other (subst (λ found. SamePlan found other) is_plan h))
-        by_lane nans _ p _ _ =
-            let no_plan : build earlier old ty nans action ≡ none = rw (typed, p) in
-            source_is
-              (ap (λ found. or_fault found >>= running finish) no_plan
-                ∙ fault-bind (running finish))
-              refines_fault
+-- The new function has the old one's locals, and then more.
+mod _ (context : Context) (old_types new_types : List Ty) where
+  -- `exits` has the facts that each enclosing block or loop expects, from the innermost.
+  pub data Propagated
+      : (exits : List Ending) (before : Facts) (old new : Body) → Ending → Type 0 where
+    nothing_left :
+        {exits : List Ending} {facts : Facts} → Propagated exits facts skip skip (some facts)
+    in_turn : {exits : List Ending} {facts middle : Facts} {a a' b b' : Body} {after : Ending}
+        → Propagated exits facts a a' (some middle)
+        → Propagated exits middle b b' after
+        → Propagated exits facts (append a b) (append a' b') after
+    cut_short : {exits : List Ending} {facts : Facts} {a a' : Body} (b : Body)
+        → Propagated exits facts a a' none
+        → Propagated exits facts (append a b) a' none
+    forgetting : {exits : List Ending} {facts fewer : Facts} {old new : Body} {more after : Ending}
+        → Implies facts fewer
+        → Propagated exits fewer old new more
+        → Covers more after
+        → Propagated exits facts old new after
+    of_assign : {exits : List Ending} {facts after : Facts} {e f g : Rvalue} (x : Local)
+        → RvalueBy (Replaced old_types facts) e f
+        → Simplifies context facts f g
+        → Assigned x (Yields context facts g) facts after
+        → Propagated exits facts (assign x e ⨾ skip) (assign x g ⨾ skip) (some after)
+    -- Later statements can then read `fresh`, which nothing else changes.
+    through_fresh :
+        {exits : List Ending} {facts middle after : Facts} {e f g : Rvalue} (x fresh : Local)
+        → RvalueBy (Replaced old_types facts) e f
+        → Simplifies context facts f g
+        → length old_types ≤ fresh
+        → get_elem? old_types x ≡ get_elem? new_types fresh
+        → Assigned fresh (Yields context facts g) facts middle
+        → Assigned x (Yields context middle (operand (copy fresh))) middle after
+        → Propagated exits facts
+            (assign x e ⨾ skip)
+            (assign fresh g ⨾ assign x (operand (copy fresh)) ⨾ skip)
+            (some after)
+    of_no_change : {exits : List Ending} {facts : Facts} {e f : Rvalue} (x : Local)
+        → RvalueBy (Replaced old_types facts) e f
+        → Simplifies context facts f (operand (copy x))
+        → Propagated exits facts (assign x e ⨾ skip) skip (some facts)
+    of_definition :
+        {exits : List Ending} {facts after : Facts} {old new : Local → Statement} (x : Local)
+        → DefinitionBy (Replaced old_types facts) old new
+        → Assigned x NothingNew facts after
+        → Propagated exits facts (old x ⨾ skip) (new x ⨾ skip) (some after)
+    of_known_lanes :
+        {exits : List Ending} {facts after : Facts} {a : Operand} (x array : Local) (variant : ℕ)
+        (fields : List Operand) (numbers : List ℕ)
+        → Replaced old_types facts a (copy array)
+        → IsBuilt facts array variant fields
+        → EachBy IsNumber fields numbers
+        → Assigned x (λ fact. fact ≡ has_numbers numbers) facts after
+        → Propagated exits facts
+            (vector x (from_array a) ⨾ skip)
+            (vector x (from_array (copy array)) ⨾ skip)
+            (some after)
+    of_folded_lanes :
+        {exits : List Ending} {facts after : Facts} {old new : VectorOp} (x : Local) (ty lane : Ty)
+        (lanes : List Operand)
+        → SameVector (Replaced old_types facts) (RvalueBy (Replaced old_types facts)) old new
+        → get_elem? old_types x ≡ some ty
+        → IsVector context ty lane (length lanes)
+        → GivesLanes context old_types facts lane old lanes
+        → Assigned x (λ fact. fact ≡ has_lanes lanes) facts after
+        → Propagated exits facts (vector x old ⨾ skip) (vector x new ⨾ skip) (some after)
+    of_known_shuffle :
+        {exits : List Ending} {facts after : Facts} {a a' b b' c : Operand} (x indices : Local)
+        (numbers : List ℕ)
+        → Replaced old_types facts a a'
+        → Replaced old_types facts b b'
+        → Replaced old_types facts c (copy indices)
+        → HasIndices facts indices numbers
+        → Assigned x NothingNew facts after
+        → Propagated exits facts
+            (vector x (shuffle_by a b c) ⨾ skip)
+            (vector x (shuffle a' b' numbers) ⨾ skip)
+            (some after)
+    of_store : {exits : List Ending} {facts : Facts} {p q r : Place} {a b : Operand}
+        → PlaceBy (Replaced old_types facts) p q
+        → Composed context facts q r
+        → Replaced old_types facts a b
+        → Propagated exits facts (store p a ⨾ skip) (store r b ⨾ skip) (some facts)
+    -- The value is built again right before its store, so that a backend can build it in place.
+    of_rebuilt_store :
+        {exits : List Ending} {facts : Facts} {p q r : Place} {a : Operand} (x : Local) (ty : Ty)
+        (variant : ℕ) (fields : List Operand)
+        → PlaceBy (Replaced old_types facts) p q
+        → Composed context facts q r
+        → Replaced old_types facts a (copy x)
+        → get_elem? new_types x ≡ some ty
+        → IsBuilt facts x variant fields
+        → Propagated exits facts
+            (store p a ⨾ skip)
+            (assign x (construct ty variant fields) ⨾ store r (copy x) ⨾ skip)
+            (some facts)
+    of_storage :
+        {exits : List Ending} {facts inside : Facts} {old new : Body} {after : Ending} (x : Local)
+        (ty : Ty)
+        → Assigned x NothingNew facts inside
+        → Propagated exits inside old new after
+        → Propagated exits facts (with_storage x ty old ⨾ skip) (with_storage x ty new ⨾ skip) after
+    of_cond :
+        {exits : List Ending} {facts if_true if_false : Facts} {a b : Operand}
+        {t t' f f' new : Body} {after : Ending}
+        → Replaced old_types facts a b
+        → InArm new_types 1 facts b if_true
+        → InArm new_types 0 facts b if_false
+        → Propagated exits if_true t t' after
+        → Propagated exits if_false f f' after
+        → IsCond b t' f' new
+        → Propagated exits facts (Statement.cond a t f ⨾ skip) new after
+    of_known_cond :
+        {exits : List Ending} {facts : Facts} {a : Operand} {t f new : Body} {after : Ending}
+        (ty : Ty) (bits : ℕ)
+        → Replaced old_types facts a (constant ty bits)
+        → Propagated exits facts (cond (eqb bits 1) t f) new after
+        → Propagated exits facts (Statement.cond a t f ⨾ skip) new after
+    of_switch :
+        {exits : List Ending} {facts : Facts} {a b : Operand} {old arms : Arms} {new : Body}
+        {after : Ending} (inside : (bits : ℕ) → Facts)
+        → Replaced old_types facts a b
+        → ((bits : ℕ) → InArm new_types bits facts b (inside bits))
+        → ((bits : ℕ) → Propagated exits (inside bits) (arm_for old bits) (arm_for arms bits) after)
+        → IsSwitch b arms new
+        → Propagated exits facts (switch a old ⨾ skip) new after
+    of_known_switch :
+        {exits : List Ending} {facts : Facts} {a : Operand} {new : Body} {after : Ending}
+        (arms : Arms) (ty : Ty) (bits : ℕ)
+        → Replaced old_types facts a (constant ty bits)
+        → Propagated exits facts (arm_for arms bits) new after
+        → Propagated exits facts (switch a arms ⨾ skip) new after
+    -- A switch goes if the arms that can be reached are the same.
+    of_common_arm :
+        {exits : List Ending} {facts : Facts} {a : Operand} {arms : Arms} {common new : Body}
+        {after : Ending}
+        → ((bits : ℕ) → IsOrFaults common (arm_for arms bits))
+        → Propagated exits facts common new after
+        → Propagated exits facts (switch a arms ⨾ skip) new after
+    -- A load at an index becomes a load for each index.
+    of_pick :
+        {exits : List Ending} {facts : Facts} {p : Place} {b : Operand} {arms : Arms} {new : Body}
+        {after : Ending} (x i : Local) (picked : (bits : ℕ) → Place)
+        → get_elem? old_types i ≡ some usize
+        → Replaced old_types facts (copy i) b
+        → ((bits : ℕ) → Picks context i bits p (picked bits))
+        → ((bits : ℕ)
+            → Propagated exits facts
+                (assign x (load (picked bits)) ⨾ skip)
+                (arm_for arms bits)
+                after)
+        → IsSwitch b arms new
+        → Propagated exits facts (assign x (load p) ⨾ skip) new after
+    of_block : {exits : List Ending} {facts : Facts} {old new : Body} {after : Ending}
+        → Propagated (after ∷ exits) facts old new after
+        → Propagated exits facts (block old ⨾ skip) (block new ⨾ skip) after
+    of_loop : {exits : List Ending} {facts : Facts} {old new : Body}
+        → Propagated (some facts ∷ exits) facts old new (some facts)
+        → Propagated exits facts (loop old ⨾ skip) (loop new ⨾ skip) none
+    -- One turn of a loop is written out. An exit to the loop's top is an exit from the block.
+    of_turn :
+        {exits : List Ending} {facts middle : Facts} {old rest first later : Body} {after : Ending}
+        → Propagated exits facts (block old ⨾ skip) first (some middle)
+        → Propagated exits middle (loop old ⨾ rest) later after
+        → Propagated exits facts (loop old ⨾ rest) (append first later) after
+    of_last_turn : {exits : List Ending} {facts : Facts} {old first : Body} (rest : Body)
+        → Propagated exits facts (block old ⨾ skip) first none
+        → Propagated exits facts (loop old ⨾ rest) first none
+    of_exit : {exits : List Ending} {facts : Facts} (depth : ℕ)
+        → ((wanted : Ending) → get_elem? exits depth ≡ some wanted → Covers (some facts) wanted)
+        → Propagated exits facts (exit depth ⨾ skip) (exit depth ⨾ skip) none
+    of_return : {exits : List Ending} {facts : Facts} {a b : Operand}
+        → Replaced old_types facts a b
+        → Propagated exits facts (return a ⨾ skip) (return b ⨾ skip) none
+    of_label : {exits : List Ending} {facts : Facts} (number : ℕ)
+        → Propagated exits facts (label number ⨾ skip) skip (some facts)
+    of_abort : {exits : List Ending} {facts : Facts} (kind : AbortKind)
+        → Propagated exits facts (abort kind ⨾ skip) (abort kind ⨾ skip) none
+    of_unreachable : {exits : List Ending} {facts : Facts}
+        → Propagated exits facts (unreachable ⨾ skip) (unreachable ⨾ skip) none
 
-    pub shuffle_refines : {a b a' b' : Operand} (indices : Operand) (numbers : List ℕ)
-        → R a b
-        → R a' b'
-        → ((count lane : ℕ)
-            → Kept
-                (bind (bind (read earlier old indices) (lane_of count lane)) as_index)
-                (cond (eqb (length numbers) count) (get_elem? numbers lane) none))
-        → ((value : Value) → Refines setting Q (finish' value) (finish value))
-        → Refines setting Q
-            (run_vector later new is (shuffle b b' numbers) finish')
-            (run_vector earlier old was (shuffle_by a a' indices) finish)
-    shuffle_refines {a} {b} {a'} {b'} indices numbers r s known next =
-        refines_unless (unchanged refl) λ nans.
-          plans_refine finish' finish _ _
-            (for_destination (shuffle_by a a' indices) (shuffle b b' numbers) nans
-              λ ty own p typed. shuffles alike ty own p typed nans _ _ r s known)
-            λ plan values _. next (plan.result values)
-
--- Both choose bits for the same NaNs, or the old operation has no plan.
-same_bytes :
-    {R : Operand → Operand → Type 0} {Lanes : Rvalue → Rvalue → Type 0} {from to : VectorOp}
-    (before after : Context) (old new : Locals)
-    → ((a b : Operand) → R a b → Kept (read before old a) (read after new b))
-    → SameVector R Lanes from to
-    → (bind (becomes_bytes from) (read before old) ≡ bind (becomes_bytes to) (read after new))
-      ⊎ ((ty : Ty) (nans : ℕ) → plan_for before old ty nans from ≡ none)
-same_bytes before _ old _ reads (same_reinterpret r) = elim (reads _ _ r) [
-  | was_faulty p ↦ inr λ ty nans. rw p
-  | unchanged p ↦ inl p
-]
-same_bytes before _ old _ reads (same_masked_store _ _ r) = elim (reads _ _ r) [
-  | was_faulty p ↦ inr λ ty nans. rw p
-  | unchanged p ↦ inl p
-]
-same_bytes before _ old _ reads (same_scatter _ _ r) = elim (reads _ _ r) [
-  | was_faulty p ↦ inr λ ty nans. rw p
-  | unchanged p ↦ inl p
-]
-same_bytes _ _ _ _ _ _ = inl refl
-
-pub vectors_refine :
-    {setting : Setting} {A B : Type 0} {Q : A → B → Type 0} {declarations : Declarations}
-    {old_terms new_terms : Environment} {old new : Locals} {was is : Option Ty}
-    {R : Operand → Operand → Type 0} {Lanes : Rvalue → Rvalue → Type 0} {from to : VectorOp}
-    (finish' : Value → Code A) (finish : Value → Code B)
-    → VectorsAlike declarations old_terms new_terms old new was is R Lanes
-    → SameVector R Lanes from to
-    → ((value : Value) → Refines setting Q (finish' value) (finish value))
-    → Refines setting Q
-        (run_vector (context_with declarations new_terms) new is to finish')
-        (run_vector (context_with declarations old_terms) old was from finish)
-vectors_refine {setting} {A} {B} {Q} {declarations} {old_terms} {new_terms} {old} {new} {was} {is}
-      {from} {to} finish' finish alike same next =
-    elim (same_bytes before after old new alike.reads same) [
-      | inl p ↦ refines_unless (unchanged (ap choose_nans p)) λ nans.
-          plans_refine finish' finish _ _
-            (for_destination alike from to nans
-              λ ty own p typed. plans_alike alike ty own p typed nans same)
-            λ plan values _. next (plan.result values)
-      | inr never ↦
-          any_nans _ _
-            λ nans. (λ i. or_fault (no_plan never nans was i) >>= running) ∙ fault-bind running
-    ]
-  where
-    before : Context
-    before = context_with declarations old_terms
-
-    after : Context
-    after = context_with declarations new_terms
-
-    running : Plan → Code B
-    running plan = run_actions plan.lanes >>= λ it. finish (plan.result it)
-
-    no_plan :
-        ((ty : Ty) (nans : ℕ) → plan_for before old ty nans from ≡ none)
-        → (nans : ℕ) (found : Option Ty)
-        → bind found (λ ty. plan_for before old ty nans from) ≡ none
-    no_plan _ _ none = refl
-    no_plan never nans (some ty) = never ty nans
-
-    any_nans : {t : Code A} (test : Bool) (k : ℕ → Code B)
-        → ((nans : ℕ) → k nans ≡ node fault)
-        → Refines setting Q t (cond test (node (choose ω pure)) (pure 0) >>= k)
-    any_nans true k faults =
-        source_is (node-bind (choose ω pure) k)
-          (drop_choice ω _ 0 (source_is (pure-bind 0 k ∙ faults 0) refines_fault))
-    any_nans false k faults = source_is (pure-bind 0 k ∙ faults 0) refines_fault
+-- The pass may turn `f` into `with_body f more body`.
+pub record IsPropagation (context : Context) (f : Function) (more : List Ty) (body : Body)
+    : Type 0 where
+  pub has_layouts : have_layouts context more ≡ true
+  pub ending : Ending
+  pub of_body :
+      Propagated context
+        (local_types f)
+        (local_types (with_body f more body))
+        [] [] f.body body ending

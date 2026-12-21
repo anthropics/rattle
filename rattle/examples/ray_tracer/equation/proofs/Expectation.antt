@@ -1,91 +1,180 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The mean over all throws is linear, and shifting the dice doesn't change it.
+-- Under a white sky the irradiance is π, so the floor's color solves the equation.
 
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.darboux.specs.Darboux use mean
-from Rattle.darboux.specs.Mean use mean-add, mean-const, mean-scale, mean_mono, mean_telescopes
-from Rattle.equation.specs.Bias use 𝔼
-from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, neg, of_≡, to_≡, ◌&◌
-from Rattle.lemmas.specs.Prelude use ≤_antisymm, ≤_of_≡
-from Rattle.optics.specs.Space use ℝ, ℝ_field, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-from Rattle.optics.specs.Throws use Throw
-from native.List use get_or
-from native.Nat use add-mod_right, add-zero, mod-eq_of_lt, zero-add
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.darboux.specs.Darboux use ∫
+from Rattle.darboux.specs.Fundamental use fundamental, ∫-const
+from Rattle.equation.specs.Equation use
+    1/π, Channel, cross, cut_off, gather, over_pixel, red, ∫Ω, ◌!◌
+from Rattle.equation.specs.Furnace use FloorShowsItsColor, floor, furnace
+from Rattle.lemmas.specs.Floats use rat-neg
+from Rattle.lemmas.specs.Lengths use
+    aims, coordinates, direction, in_cube, length-≤, length_nonneg, unit_of
+from Rattle.lemmas.specs.Prelude use
+    In, Thing, Vec, atom, color, fixed, follows, inl, inr, length, linear, max, mul-inv, neg, of_≡,
+    point, rat, refl, subst, subst⁻¹, suc, to_≡, vec, whole, whole_nonneg, ℕ, ℝ, ℝ_archimedean,
+    ℝ_complete, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌·◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
+from Rattle.lemmas.specs.Reals use by_margin
+from Rattle.optics.specs.Light use Escapes, Reaches, on_sphere, sunlight, things
+from Rattle.optics.specs.May use May, only, ◌>>=◌, ◌∈◌
+from Rattle.optics.specs.Solids use
+    IsNormal, Passes, Ray, StartsIn, Strikes, Touches, aim, along, block, grown
+from reals.Analysis.Deriv use scaled, times
+from reals.Analysis.Derivative use HasDeriv-of_Deriv
+from reals.Analysis.Pi use In-π, cos_nonneg, sin-π/2, π, π_irrational
+from reals.Analysis.Trig use cos, sin, sin-zero, sin_deriv
+from reals.Field.FieldLaws use mul_comm, not-≤_of_<
+from reals.Field.Size use mul_cancel
+from std.List use mem-cons_self, mem-singleton
 
-pub mean_same : (n : ℕ) {f g : ℕ → ℝ} → ((i : ℕ) → i Nat.< n → f i ≡ g i) → mean n f ≡ mean n g
-mean_same n {f} {g} same =
-    ≤_antisymm _ _ (mean_mono n f g λ i h. ≤_of_≡ _ _ (same i h))
-      (mean_mono n g f λ i h. ≤_of_≡ _ _ (sym (same i h)))
+abbrev pub up : Vec
+up = vec 𝟘 𝟘 𝟙
 
-mean_shifted :
-    (sides : ℕ) (f : ℕ → ℝ) (by : ℕ) → mean sides (λ i. f ((by Nat.+ i) Nat.% sides)) ≡ mean sides f
-unfolding follows
-mean_shifted sides f zero = mean_same sides λ i h. ap f (rw zero-add (mod-eq_of_lt h))
-mean_shifted sides f (suc by) =
-    let g = λ (i : ℕ). f ((by Nat.+ i) Nat.% sides) in
-    let wraps : g sides ≡ g 0 = rw (add-mod_right, add-zero) in
-    let steps : (i : ℕ) → f ((suc by Nat.+ i) Nat.% sides) ≡ g (suc i) =
-      λ i. ap (λ n. f (n Nat.% sides)) omega in
-    mean_same sides {g = λ i. g (suc i) - g i + g i}
-      (λ i _. to_≡ (linear (of_≡ (steps i)) (reify atom)))
-    ∙ rw (mean-add sides (λ i. g (suc i) - g i) g, mean_telescopes sides g)
-        (to_≡ (
-          linear (multiple (𝟙 / sides) (of_≡ wraps) & of_≡ (mean_shifted sides f by)) (reify atom)))
+abbrev pub eye : Vec
+eye = point furnace.camera.eye
 
-unfoldable pub throw_of : (count : ℕ) → (ℕ → ℕ) → Throw
-throw_of zero die = []
-throw_of (suc count) die = die 0 ∷ throw_of count λ i. die (suc i)
+abbrev pub InView : Vec → Type 0
+InView v = v ∈ block (vec 𝟘 𝟘 (neg 𝟙 / 4)) (vec (𝟙 / 8) (𝟙 / 8) (neg 𝟙 / 4))
 
-pub get_or-throw_of :
-    (count i : ℕ) (die : ℕ → ℕ) → i Nat.< count → get_or (throw_of count die) i 0 ≡ die i
-unfolding throw_of
-get_or-throw_of zero i die h = absurd omega
-get_or-throw_of (suc count) zero die h = refl
-get_or-throw_of (suc count) (suc i) die h = get_or-throw_of count i (λ j. die (suc j)) omega
+abbrev pub view : (a b : ℝ) → Vec
+view a b =
+    point furnace.camera.corner
+    ⊕ point furnace.camera.right ⊛ ((𝟘 + a) / 1)
+    ⊕ point furnace.camera.down ⊛ ((𝟘 + b) / 1)
 
-mod _ (sides : ℕ) where
-  unfolding 𝔼 throw_of
+pub is_floor : {it : Thing} → it ∈ things furnace → it ≡ floor
+is_floor = (mem-singleton hlevel).0
 
-  pub 𝔼-const : (count : ℕ) (k : ℝ) → 0 Nat.< sides → 𝔼 sides count (λ _. k) ≡ k
-  𝔼-const zero k many = refl
-  𝔼-const (suc count) k many = mean-const sides _ many ∙ 𝔼-const count k many
+mod _ where
+  unfolding follows aim grown Passes Touches Strikes StartsIn
 
-  pub 𝔼-add : (count : ℕ) (f g : Throw → ℝ)
-      → 𝔼 sides count (λ t. f t + g t) ≡ 𝔼 sides count f + 𝔼 sides count g
-  𝔼-add zero f g = refl
-  𝔼-add (suc count) f g =
-      mean_same sides (λ die _. 𝔼-add count (λ t. f (die ∷ t)) λ t. g (die ∷ t)) ∙ mean-add _ _ _
+  pub in_view : {a b : ℝ} → In 𝟘 𝟙 a → In 𝟘 𝟙 b → InView (view a b)
+  in_view h k = linear (h & k & of_≡ (rat-neg (8192 // 1))) (reify atom)
 
-  pub 𝔼-scale :
-      (count : ℕ) (k : ℝ) (f : Throw → ℝ) → 𝔼 sides count (λ t. k * f t) ≡ k * 𝔼 sides count f
-  𝔼-scale zero k f = refl
-  𝔼-scale (suc count) k f =
-      mean_same sides (λ die _. 𝔼-scale count k λ t. f (die ∷ t)) ∙ mean-scale _ _ _
+  pub view_length : (v : Vec) → InView v → In (𝟙 / 4) (𝟙 / 3) (length v)
+  view_length v (x, y, z) = (linear (z & coordinates v) (reify atom),
+      length-≤ v (linear tt (reify atom))
+        (linear (x & y & z & x.0 ✕ x.1 & y.0 ✕ y.1 & z.0 ✕ z.1) (reify atom)))
 
-  pub 𝔼_of_first : (few count : ℕ) (f : Throw → ℝ)
-      → (0 Nat.< sides) × (few Nat.≤ count)
-      → 𝔼 sides count (λ t. f (throw_of few λ i. get_or t i 0)) ≡ 𝔼 sides few f
-  𝔼_of_first zero count f h = 𝔼-const count _ h.0
-  𝔼_of_first (suc few) zero f h = absurd omega
-  𝔼_of_first (suc few) (suc count) f h =
-      mean_same sides λ die _. 𝔼_of_first few count (λ t. f (die ∷ t)) omega
+  pub never_returns : {ε t : ℝ} (p ω : Vec)
+      → IsNormal (grown floor.shape ε) p up
+      → Touches ε (record { from = p; toward = ω }) floor.shape t
+      → ω.z ≤ 𝟘
+  never_returns {t} p ω (_, _, behind) (ahead, inside) =
+      mul_cancel t _ _ (not-≤_of_< _ _ ahead) (linear (behind (p ⊕ ω ⊛ t) inside) (reify atom))
 
-  pub 𝔼_shifted : (count : ℕ) (by : ℕ → ℕ) (f : Throw → ℝ)
-      → 𝔼 sides count (λ t. f (throw_of count λ i. (by i Nat.+ get_or t i 0) Nat.% sides))
-        ≡ 𝔼 sides count f
-  𝔼_shifted zero by f = refl
-  𝔼_shifted (suc count) by f =
-      mean_same sides
-        (λ die _. 𝔼_shifted count (λ i. by (suc i)) λ t. f (((by 0 Nat.+ die) Nat.% sides) ∷ t))
-      ∙ mean_shifted sides (λ die. 𝔼 sides count λ t. f (die ∷ t)) (by 0)
+  exact_aim : (p v : Vec)
+      → 𝟙 / 4 ≤ length v
+      → (ω : Vec) × (record { from = p; toward = ω } ∈ aim 𝟘 p v)
+        × (v ∈ block (ω ⊛ length v) (ω ⊛ length v))
+  exact_aim p v long =
+      let (ω, unit, along_v) = direction v (by_margin 2 (linear long (reify atom))) in
+      (ω, aims p ω v v (unit, along_v) (in_cube (v ⊖ v) (linear tt (reify atom))),
+        subst⁻¹ (λ u. v ∈ block u u) along_v (linear tt (reify atom)))
 
-pub 𝔼-sub : (sides count : ℕ) (f : Throw → ℝ) (k : ℝ)
-    → 0 Nat.< sides
-    → 𝔼 sides count (λ t. f t - k) ≡ 𝔼 sides count f - k
-𝔼-sub sides count f k many =
-    𝔼-add sides count f (λ _. neg k) ∙ ap (𝔼 sides count f +◌) (𝔼-const sides count _ many)
+  escapes : (ray : Ray) → ((t : ℝ) → ¬ Touches 𝟘 ray floor.shape t) → Escapes furnace ray
+  escapes ray misses _ it member =
+      rw (is_floor member) λ s between inside. misses s (between.0, inside)
+
+  ∫₀¹ : (f : ℝ → May ℝ) (y : ℝ) → ((x : ℝ) → In 𝟘 𝟙 x → y ∈ f x) → y ∈ ∫ 𝟘 𝟙 f
+  ∫₀¹ f y has =
+      subst (∫ 𝟘 𝟙 f) (to_≡ (linear tt (reify atom)))
+        (∫-const 𝟘 𝟙 y f (whole_nonneg ℝ 1) λ x h not. not (has x h))
+
+  ∫Ω_cosine : (f : Vec → May ℝ) → ((ω : Vec) → 𝟘 ≤ ω.z → ¬ ¬ (ω.z ∈ f ω)) → π ∈ ∫Ω up f
+  unfolding ∫Ω
+  ∫Ω_cosine f has = (east, tt,
+      ((unit_of east (to_≡ (linear tt (reify atom))), to_≡ (linear tt (reify atom))),
+      subst (∫ 𝟘 (π / 2) ring) ends (
+        fundamental _ _ _ _ ring (linear In-π (reify atom))
+          (HasDeriv-of_Deriv _ _ _ _ (scaled π (times (sin_deriv _ _) (sin_deriv _ _))))
+          λ θ h not. not (subst (ring θ) (to_≡ (linear tt (reify atom))) (around θ h)))))
+    where
+      east : Vec
+      east = vec 𝟙 𝟘 𝟘
+
+      ω : (θ φ : ℝ) → Vec
+      ω θ φ = (east ⊛ cos φ ⊕ cross up east ⊛ sin φ) ⊛ sin θ ⊕ up ⊛ cos θ
+
+      ring : ℝ → May ℝ
+      ring θ = ∫ 𝟘 (whole 2 * π) λ φ. do only ((← f (ω θ φ)) * sin θ)
+
+      around : (θ : ℝ) → In 𝟘 (π / 2) θ → (whole 2 * π - 𝟘) * (cos θ * sin θ) ∈ ring θ
+      around θ h = ∫-const _ _ _ _ (linear In-π (reify atom)) λ φ _ not.
+          has (ω θ φ) (linear (cos_nonneg θ (linear h (reify atom))) (reify atom))
+            λ is. not (_, is, to_≡ (linear tt (reify atom)))
+
+      ends : π * (sin (π / 2) * sin (π / 2)) - π * (sin 𝟘 * sin 𝟘) ≡ π
+      ends = rw (mul_comm π (rat (1 // 2)), sin-π/2, sin-zero) (to_≡ (linear tt (reify atom)))
+
+  white : (c : Channel) → color furnace.sky ! c ≡ 𝟙
+  white red = to_≡ (linear tt (reify atom))
+  white _ = to_≡ (linear tt (reify atom))
+
+  shaded : (c : Channel) (mirror cosine : ℝ)
+      → color floor.glow ! c
+          + color floor.color ! c
+            * (𝟘 / 255 * mirror
+                + (𝟙 - 𝟘 / 255) * ((color furnace.sun.color ⊛ cosine) ! c + 1/π * π))
+        ≡ color floor.color ! c
+  shaded red _ _ = to_≡ (linear (of_≡ (mul-inv π (π_irrational _))) (reify atom))
+  shaded _ _ _ = to_≡ (linear (of_≡ (mul-inv π (π_irrational _))) (reify atom))
+
+  -- A ray along the floor starts in it and is black, but its cosine is zero.
+  sky_above : (c : Channel) (left : ℕ) (sun p ω : Vec)
+      → IsNormal (grown floor.shape 𝟘) p up
+      → 𝟘 ≤ ω.z
+      → ¬ ¬ (
+          ω.z ∈ do
+            only
+                ((← cut_off furnace c (suc left) sun (record { from = p; toward = ω })) * (ω · up)))
+  unfolding gather
+  sky_above c left sun p ω normal rises not =
+      let free =
+        escapes (record { from = p; toward = ω })
+          λ t touch. not (𝟘, inr (inl (floor, mem-cons_self, ((normal.0, t, touch), refl))),
+            to_≡ (linear (rises & never_returns p ω normal touch) (reify atom))) in
+      not (𝟙, inl (free, white c), to_≡ (linear tt (reify atom)))
+
+  floor_seen : (c : Channel) (left : ℕ) (sun v : Vec)
+      → 𝟙 / 4 ≤ sun.z
+      → InView v
+      → color floor.color ! c ∈ (aim 𝟘 eye v >>= cut_off furnace c (suc (suc left)) sun)
+  unfolding gather sunlight
+  floor_seen c left sun v high seen =
+      let long = (view_length v seen).0 in
+      let (ω, aimed, arrives) = exact_aim eye v long in
+      let ray : Ray = record { from = eye; toward = ω } in
+      let p = along ray (length v) in
+      let falls : ω.z ≺ 𝟘 = λ k. linear (k ✕ length_nonneg v & arrives & seen) (reify atom) in
+      let reaches : Reaches furnace ray (length v) = λ it member.
+        rw (is_floor member) λ s between inside.
+          linear (not-≤_of_< _ _ between.1 ✕ falls & inside & arrives & seen) (reify atom) in
+      let normal : IsNormal (grown floor.shape 𝟘) p up = (linear (arrives & seen) (reify atom),
+        unit_of up (to_≡ (linear tt (reify atom))),
+        λ q inside. linear (inside & arrives & seen) (reify atom)) in
+      let strikes : Strikes 𝟘 ray floor.shape (length v) p up =
+        ((by_margin 2 (linear long (reify atom)), normal.0),
+          in_cube (p ⊖ p) (linear tt (reify atom)), normal, linear falls (reify atom)) in
+      let leaves = λ (u : Vec) (rises : 𝟘 ≺ u.z).
+        escapes (record { from = p; toward = u })
+          λ t touch. rises (never_returns p u normal touch) in
+      let (sunward, at_sun, reaches_sun) =
+        exact_aim p sun (linear (high & coordinates sun) (reify atom)) in
+      let sunny =
+        leaves sunward λ k. linear (k ✕ length_nonneg sun & reaches_sun & high) (reify atom) in
+      (ray, aimed,
+        inr (
+          inr (floor, mem-cons_self, ((length v, p, up), tt, ((reaches, strikes), (𝟙,
+            inl (leaves (ω ⊖ up ⊛ (whole 2 * (ω · up))) λ k. linear (k & falls) (reify atom),
+              white c),
+            (π, ∫Ω_cosine _ λ u. sky_above c left sun p u normal, (_,
+            (record { from = p; toward = sunward }, at_sun, inl (sunny, refl)),
+            shaded c 𝟙 (max (sunward · up) 𝟘)))))))))
+
+  pub floor_shows_its_color : FloorShowsItsColor
+  unfolding over_pixel on_sphere
+  floor_shows_its_color c = ∫₀¹ _ _ λ u h. ∫₀¹ _ _ λ v k. ∫₀¹ _ _ λ a j. ∫₀¹ _ _ λ b _.
+      floor_seen c 2 (point furnace.sun.center ⊕ on_sphere a b ⊛ fixed furnace.sun.radius)
+        (view u v) (linear j (reify atom)) (in_view h k)

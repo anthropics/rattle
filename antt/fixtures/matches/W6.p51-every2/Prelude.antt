@@ -1,27 +1,11 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-abbrev pub the : (A : Type 0) → A → A
-the A x = x
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true : Bool
-  false : Bool
-pub data ⊥ : Type 0 where
-abbrev pub plus : ℕ → ℕ → ℕ
-plus zero n = n
-plus (suc m) n = suc (plus m n)
-pub data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-pub data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
-pub data List (A : Type 0) : Type 0 where
-  lnil : List A
-  lcons : A → List A → List A
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, List, lnil, lcons
+from fx.src use every2, skip
+from fx.hand use every2·hand, skip·hand
+
+agree-every2 : (A : Type 0) (n : ℕ) (z1· : Vec A n) → Id (List A) (every2 {A = A} {n = n} z1·) (every2·hand {A = A} {n = n} z1·)
+agree-every2 A n z1· = refl
+agree-skip : (A : Type 0) (n : ℕ) (z1· : Vec A (suc n)) → Id (List A) (skip {A = A} {n = n} z1·) (skip·hand {A = A} {n = n} z1·)
+agree-skip A n z1· = refl

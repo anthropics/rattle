@@ -1,240 +1,211 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the steps for a line, a block's end or a word of a call give the relation.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- Two neighboring lines of Mid that one step of Low does: what the step shows, and the `Joins`
+-- that it gives.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.ids.types use Class
 from Rattle.mid.specs.Graph use Graph as MidGraph, Line
-from Rattle.mid.specs.Meaning use Regs as Words
+from Rattle.mid.specs.Meaning use Effect, Regs as Words, effect, set
 from Rattle.mid.types use Inst as MidInst
 from Rattle.selected.specs.Chip use Chip
+from Rattle.selected.specs.Lemmas.Compare use ne_false
 from Rattle.selected.specs.Lemmas.Kit use
-    Houses-within, Keeps, Runs-Fit, Runs-map, StaysGeneral, StaysVector, Tidy, free_own, stood
-from Rattle.selected.specs.Lemmas.Lines use Gives, Value, sets
-from Rattle.selected.specs.Lemmas.Real use sp_low
-from Rattle.selected.specs.Lemmas.Registers use free_own_x
-from Rattle.selected.specs.Lemmas.Steps use ScratchingAll, ScratchingGeneral
-from Rattle.selected.specs.Selected use After, Becomes, Choice, Holds, Live, Moment, Runs
-from Rattle.selected.specs.Steps use
-    Above, Acts, Always, Below, Emits, HasIn, Moved, Now, Readied, RealV, Scene, Setting, SettingV,
-    Step, Values, above, under
+    Houses, Houses-within, Keeps, Keeps-here, Runs-Fit, Runs-map, StaysVector, settled
+from Rattle.selected.specs.Lemmas.Landing use Fitted, Moved-Keeps, run_at
+from Rattle.selected.specs.Lemmas.Lines use Gives, Value
+from Rattle.selected.specs.Lemmas.Steps use ScratchingAll
+from Rattle.selected.specs.Selected use
+    After, Choice, Holds, Joins, Live, Moment, Runs, Stands, Then
+from Rattle.selected.specs.Steps use Above, Acts, Emits, Step, above
 from Rattle.wide_low.specs.Graph use Graph
-from Rattle.wide_low.specs.Meaning use Regs
 from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_run.specs.Places use Places, stack
+from Rattle.wide_low.types use Inst
+from Rattle.wide_run.specs.Places use Places
 from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Tests use Passes-eqb_self, both_pass, both_pass as and_r, true_of_Passes
 from RattleLemmas.Tests use Passes
-from std.Bool use Bool, true
-from std.List use List, []
-from std.Logic use inl, inr, ⊎_elim, ◌≢◌
-from std.Path use subst, sym, ◌≡◌
+from native.Bool use eqb
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.List use List
+from std.Logic use ⊎_elim, ◌≢◌
+from std.Option use some
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+-- what is live but for d
+abbrev pub without : Live → ℕ → Live
+without live d r = live r && not (eqb r d)
+
+and_both : (a b : Bool) → Passes a → Passes b → Passes (a && b)
+and_both true true p q = tt
+and_both true false p q = absurd q
+and_both false b p q = absurd p
+
+without_is : (live : Live) (d r : ℕ) → Passes (live r) → r ≢ d → Passes (without live d r)
+without_is live d r a n = and_both (live r) (not (eqb r d)) a (rw (ne_false r d n) tt)
+
+pub without_was : (live : Live) (d r : ℕ) → Passes (without live d r) → Passes (live r)
+without_was live d r a = (both_pass (live r) (not (eqb r d)) a).0
+
+pub without_not : (live : Live) (d r : ℕ) → Passes (without live d r) → r ≢ d
+without_not live d r a e =
+    let b = (and_r (live r) (not (eqb r d)) a).1 in
+    rw (true_of_Passes (eqb r d) (subst (λ (q : ℕ). Passes (eqb q d)) (sym e) (Passes-eqb_self d)))
+      at b
+
+-- neither of the two lines is stuck, the second where the first has set d
+abbrev pub ActsBoth : MidInst → MidInst → ℕ → Value → Above → Type 0
+ActsBoth i j d f u =
+    Acts i u × Acts j (above u.scene u.area (update u.regs d (f u.area u.regs u.memory)) u.memory)
+
+mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (κ : Choice χ) (after : Live) (dl dh : ℕ) where
+  -- the vector register of dl houses no register but dl and dh
+  mates_alone :
+      dh ≡ dl + 1 → (r : ℕ) (c : Class) → r ≢ dl → r ≢ dh → Houses κ c (τ.first + dl) r → ⊥
+  mates_alone up r Class.Int n₁ n₂ h = h
+  mates_alone up r Class.Float n₁ n₂ h = n₁ omega
+  mates_alone up r Class.Low n₁ n₂ h = n₁ omega
+  mates_alone up r Class.High n₁ n₂ h = n₂ (omega h.0)
+
+  pub free_mates : dh ≡ dl + 1 → ¬ (StaysVector κ (without after dh) dl (τ.first + dl))
+  free_mates up s = mates_alone up s.0 (κ.class s.0) s.2 (without_not after dh s.0 s.1) s.3
 
 mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : MidGraph) (L : Graph τ)
     (κ : Choice χ) where
-  -- the step stands at the point after past, reads live registers, and takes none that must stay
-  pub record Fitted (past : List Line) (live : Live) (s : Step χ) : Type 0 where
-    pub scene : s.scene ≡ record { class = κ.class; outgoing = L.outgoing; earlier = past }
-    pub reads : (r : ℕ) → Passes (s.live r) → Passes (live r)
-    pub small : (r : ℕ) → Passes (live r) → r < κ.regs
-    pub tidy : Tidy κ
-    pub apart : τ.first + κ.regs ≤ κ.fresh
-    pub general : κ.fresh ≤ s.n
-    pub vectors : τ.first + κ.regs ≤ s.x
-
-  abbrev scene_at : List Line → Scene
-  scene_at past = record { class = κ.class; outgoing = L.outgoing; earlier = past }
-
-  has_in : (c : Class) (r v : ℕ) (t : Regs τ) (n x : ℕ)
-      → τ.first + r < n
-      → τ.first + r < x
-      → Holds π G L κ c t r v
-      → HasIn κ.class c r v (under t n x)
-  has_in Class.Int r v t n x a b h = (a, h)
-  has_in Class.Float r v t n x a b h = (b, h)
-  has_in Class.Low r v t n x a b h = (b, h)
-  has_in Class.High r v t n x a b h = λ l. (omega, h l)
-
-  -- the step runs from a moment
-  pub run_at :
-      {past : List Line} {live : Live} {P : Above → Below τ → Type 0}
-      {R : Above → Below τ → Below τ → Mem → Type 0} (s : Step χ)
-      → Fitted past live s
-      → Emits s P R
-      → Moment π G L κ past live λ area ρ m t first.
-        P (above (scene_at past) area ρ m) (under t s.n s.x)
-        → Runs s.code t m
-            λ t' m'. R (above (scene_at past) area ρ m) (under t s.n s.x) (under t' s.n' s.x') m'
-  run_at {past} {live} {P} {R} s f e area ρ m t first p st =
-      let a = f.apart in
-      let b = f.general in
-      let c = f.vectors in
+  -- i sets dl and j sets dh, its mate, and the code sets their vector register to both words
+  pub joined :
+      (past : List Line) (live after : Live) (i j : MidInst) (f g : Value) (code : List (Inst O))
+      (dl dh : ℕ)
+      → Gives i dl f
+      → Gives j dh g
+      → dh ≡ dl + 1
+      → ((r : ℕ) → Passes (after r) → r ≢ dl → r ≢ dh → Passes (live r))
+      → Moment π G L κ past live (λ area ρ m t first.
+        effect area ρ m i ≡ some (set dl (f area ρ m))
+        → effect area (update ρ dl (f area ρ m)) m j
+          ≡ some (set dh (g area (update ρ dl (f area ρ m)) m))
+        → Runs code t m λ t' m'.
+          (m' ≡ m)
+          × Keeps κ (without after dh) dl t t'
+          × (κ.class dl ≡ Class.Low)
+          × (κ.class dh ≡ Class.High)
+          × (t'.vec (τ.first + dl) % 2 ^ 64 ≡ f area ρ m)
+          × (t'.vec (τ.first + dl) / 2 ^ 64 ≡ g area (update ρ dl (f area ρ m)) m))
+      → Joins π G L κ past live i j code after
+  joined past live after i j f g code dl dh gives_i gives_j up more work area ρ m t first p st x q =
       subst
-        (λ (v : Scene).
-          (area : ℕ) (ρ : Words) (m : Mem) (t : Regs τ)
-          → Now χ (above v area ρ m) (under t s.n s.x)
-          → Values χ s.live (above v area ρ m) (under t s.n s.x)
-          → P (above v area ρ m) (under t s.n s.x)
-          → Runs s.code t m λ t' m'. R (above v area ρ m) (under t s.n s.x) (under t' s.n' s.x') m')
-        f.scene e.run area ρ m t
-        (record {
-          happened = p;
-          real = (omega, omega);
-          stack = st.stack;
-          fit = st.fit;
-          bytes = st.bytes;
-        })
-        λ r l.
-          let k = f.small r (f.reads r l) in
-          has_in (κ.class r) r (ρ r) t s.n s.x omega omega (st.values r (f.reads r l))
-
-  -- what must stay was in use, and is not what the step wrote
-  pub Moved-Keeps :
-      {past : List Line} {live : Live} {fl : Bool} {A B : ℕ → Type 0} {t t' : Regs τ} (s : Step χ)
-      (after : Live) (d : ℕ)
-      → Fitted past live s
-      → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
-      → ((g : ℕ) → A g → ¬ (StaysGeneral κ after d g))
-      → ((g : ℕ) → B g → ¬ (StaysVector κ after d g))
-      → Moved fl A B (under t s.n s.x) (under t' s.n' s.x')
-      → Keeps κ after d t t'
-  Moved-Keeps s after d f more fa fb k = record {
-    general = λ g y. k.general g (used g y) λ a. fa g a y;
-    vector = λ g y.
-        k.vector g
-          (omega ((Houses-within κ (κ.class y.0) g y.0 y.3).1, f.small y.0 (more y.0 y.1 y.2),
-            f.vectors))
-          λ a. fb g a y;
-  }
+        (λ (y : Effect). Then ρ m y λ ρ₁ m₁.
+          (e' : Effect)
+          → effect area ρ₁ m₁ j ≡ some e'
+          → Runs code t m (After π G L κ after ρ₁ area m₁ e' first))
+        (sym (gives_i area ρ m x q)) second
     where
-      used : (g : ℕ) → StaysGeneral κ after d g → g < s.n
-      used g (inl y) = omega (y.1, f.small y.0 (more y.0 y.2 y.3), f.apart, f.general)
-      used g (inr (inl y)) = omega (y.2, f.tidy.below y.0 y.1, f.general)
-      used g (inr (inr y)) = omega (y, sp_low τ, f.apart, f.general)
+      ρ₁ : Words
+      ρ₁ = update ρ dl (f area ρ m)
 
-  -- ---- a line that sets a register
-  pub Becomes-set :
-      (past : List Line) (live after : Live) (s : Step χ) (fl : Bool) (i : MidInst) (f : Value)
-      (d : ℕ)
-      → Fitted past live s
+      second : (y : Effect)
+          → effect area ρ₁ m j ≡ some y
+          → Runs code t m (After π G L κ after ρ₁ area m y first)
+      second y q' =
+          let is_y = gives_j area ρ₁ m y q' in
+          let q₁ : effect area ρ m i ≡ some (set dl (f area ρ m)) =
+            subst (λ (z : Effect). effect area ρ m i ≡ some z) (gives_i area ρ m x q) q in
+          let q₂ : effect area ρ₁ m j ≡ some (set dh (g area ρ₁ m)) =
+            subst (λ (z : Effect). effect area ρ₁ m j ≡ some z) is_y q' in
+          subst (λ (z : Effect). Runs code t m (After π G L κ after ρ₁ area m z first)) (sym is_y)
+            (Runs-map code t m _ _
+              (λ t' m' h.
+                let a = h.0 in
+                let less : (r : ℕ) → Passes (without after dh r) → r ≢ dl → Passes (live r) =
+                  λ r b n. more r (without_was after dh r b) n (without_not after dh r b) in
+                let st₁ : Stands π G L κ (without after dh) ρ₁ area m' t' first =
+                  settled π G L κ dl (f area ρ m) st h.1 h.2 a.1 less λ here. rw a.2 a.4 in
+                let down : dh - 1 ≡ dl = omega in
+                let own : Passes (after dh) → Holds π G L κ (κ.class dh) t' dh (g area ρ₁ m) =
+                  λ here. rw a.3 λ low. rw down a.5 in
+                (a.0,
+                  settled π G L κ dh (g area ρ₁ m) st₁ h.1 h.2 (Keeps-here κ after dh t')
+                    (λ r b n. without_is after dh r b n) own))
+              (Runs-Fit χ code t m _ st.fit st.bytes (work area ρ m t first p st q₁ q₂)))
+
+  -- i sets d and j sets e, and the code leaves each word where its register is held
+  pub joined_apart :
+      (past : List Line) (live after : Live) (i j : MidInst) (f g : Value) (code : List (Inst O))
+      (d e : ℕ)
       → Gives i d f
-      → d < κ.regs
-      → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
+      → Gives j e g
+      → ((r : ℕ) → Passes (after r) → r ≢ d → r ≢ e → Passes (live r))
+      → Moment π G L κ past live (λ area ρ m t first. Runs code t m λ t' m'.
+        (m' ≡ m)
+        × Keeps κ (without after e) d t t'
+        × Holds π G L κ (κ.class d) t' d (f area ρ m)
+        × Holds π G L κ (κ.class e) t' e (g area (update ρ d (f area ρ m)) m))
+      → Joins π G L κ past live i j code after
+  joined_apart past live after i j f g code d e gives_i gives_j more work area ρ m t first p st x
+        q =
+      subst
+        (λ (y : Effect). Then ρ m y λ ρ₁ m₁.
+          (e' : Effect)
+          → effect area ρ₁ m₁ j ≡ some e'
+          → Runs code t m (After π G L κ after ρ₁ area m₁ e' first))
+        (sym (gives_i area ρ m x q)) second
+    where
+      ρ₁ : Words
+      ρ₁ = update ρ d (f area ρ m)
+
+      second : (y : Effect)
+          → effect area ρ₁ m j ≡ some y
+          → Runs code t m (After π G L κ after ρ₁ area m y first)
+      second y q' =
+          subst (λ (z : Effect). Runs code t m (After π G L κ after ρ₁ area m z first))
+            (sym (gives_j area ρ₁ m y q'))
+            (Runs-map code t m _ _
+              (λ t' m' h.
+                let a = h.0 in
+                let less : (r : ℕ) → Passes (without after e r) → r ≢ d → Passes (live r) =
+                  λ r b n. more r (without_was after e r b) n (without_not after e r b) in
+                let st₁ : Stands π G L κ (without after e) ρ₁ area m' t' first =
+                  settled π G L κ d (f area ρ m) st h.1 h.2 a.1 less λ here. a.2 in
+                (a.0,
+                  settled π G L κ e (g area ρ₁ m) st₁ h.1 h.2 (Keeps-here κ after e t')
+                    (λ r b n. without_is after e r b n) λ here. a.3))
+              (Runs-Fit χ code t m _ st.fit st.bytes (work area ρ m t first p st)))
+
+  -- the same by a step
+  pub Joins-set :
+      (past : List Line) (live after : Live) (s : Step χ) (fl : Bool) (i j : MidInst) (f g : Value)
+      (dl dh : ℕ)
+      → Fitted π G L κ past live s
+      → Gives i dl f
+      → Gives j dh g
+      → dh ≡ dl + 1
+      → ((r : ℕ) → Passes (after r) → r ≢ dl → r ≢ dh → Passes (live r))
+      → ((area : ℕ) (ρ : Words) (m : Mem) (v : ℕ) → g area (update ρ dl v) m ≡ g area ρ m)
       → Emits s
-          (λ u w. Acts i u)
-          (Setting fl
-            (τ.first + d)
-            λ u w v. (u.scene.class d ≡ Class.Int) × (v ≡ f u.area u.regs u.memory))
-      → Becomes π G L κ past live i s.code after
-  Becomes-set past live after s fl i f d fit gives l more e =
-      sets π G L κ past live after i f s.code d gives more λ area ρ m t first p st q.
-        Runs-map s.code t m _ _
-          (λ t' m' h. (h.memory,
-            Moved-Keeps s after d fit more
-              (λ g a.
-                subst (λ (y : ℕ). ¬ (StaysGeneral κ after d y)) (sym a)
-                  (free_own κ fit.tidy after d l))
-              (λ g a. absurd a) h.but,
-            λ here. rw h.says.0 h.says.1))
-          (run_at s fit e area ρ m t first p st (_, q))
-
-  pub Becomes-set_v :
-      (past : List Line) (live after : Live) (s : Step χ) (fl : Bool) (i : MidInst) (f : Value)
-      (d : ℕ)
-      → Fitted past live s
-      → Gives i d f
-      → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
-      → Emits s
-          (λ u w. Acts i u)
-          (SettingV fl
-            (τ.first + d)
-            λ u w v. (u.scene.class d ≡ Class.Float) × (v ≡ f u.area u.regs u.memory))
-      → Becomes π G L κ past live i s.code after
-  Becomes-set_v past live after s fl i f d fit gives more e =
-      sets π G L κ past live after i f s.code d gives more λ area ρ m t first p st q.
-        Runs-map s.code t m _ _
-          (λ t' m' h. (h.memory,
-            Moved-Keeps s after d fit more (λ g a. absurd a)
-              (λ g a.
-                subst (λ (y : ℕ). ¬ (StaysVector κ after d y)) (sym a)
-                  (free_own_x κ after d h.says.0))
-              h.but,
-            λ here. rw h.says.0 h.says.1))
-          (run_at s fit e area ρ m t first p st (_, q))
-
-  -- ---- the same, where real vector registers may change too
-  real_free : (after : Live) (d g : ℕ) → RealV τ g → ¬ (StaysVector κ after d g)
-  real_free after d g low y = omega (low, (Houses-within κ (κ.class y.0) g y.0 y.3).0)
-
-  pub Becomes-scratch :
-      (past : List Line) (live after : Live) (s : Step χ) (fl : Bool) (i : MidInst) (f : Value)
-      (d : ℕ)
-      → Fitted past live s
-      → Gives i d f
-      → d < κ.regs
-      → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
-      → Emits s
-          (λ u w. Acts i u)
-          (ScratchingGeneral fl
-            (τ.first + d)
-            λ u w v. (u.scene.class d ≡ Class.Int) × (v ≡ f u.area u.regs u.memory))
-      → Becomes π G L κ past live i s.code after
-  Becomes-scratch past live after s fl i f d fit gives l more e =
-      sets π G L κ past live after i f s.code d gives more λ area ρ m t first p st q.
-        Runs-map s.code t m _ _
-          (λ t' m' h. (h.memory,
-            Moved-Keeps s after d fit more
-              (λ g a.
-                subst (λ (y : ℕ). ¬ (StaysGeneral κ after d y)) (sym a)
-                  (free_own κ fit.tidy after d l))
-              (real_free after d) h.but,
-            λ here. rw h.says.0 h.says.1))
-          (run_at s fit e area ρ m t first p st (_, q))
-
-  pub Becomes-scratch_v :
-      (past : List Line) (live after : Live) (s : Step χ) (fl : Bool) (i : MidInst) (f : Value)
-      (d : ℕ)
-      → Fitted past live s
-      → Gives i d f
-      → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
-      → Emits s
-          (λ u w. Acts i u)
-          (ScratchingAll fl
-            (τ.first + d)
-            λ u w v. (u.scene.class d ≡ Class.Float) × (v % 2 ^ 64 ≡ f u.area u.regs u.memory))
-      → Becomes π G L κ past live i s.code after
-  Becomes-scratch_v past live after s fl i f d fit gives more e =
-      sets π G L κ past live after i f s.code d gives more λ area ρ m t first p st q.
-        Runs-map s.code t m _ _
-          (λ t' m' h. (h.memory,
-            Moved-Keeps s after d fit more (λ g a. absurd a)
-              (λ g a.
-                ⊎_elim
-                  (λ b.
-                    subst (λ (y : ℕ). ¬ (StaysVector κ after d y)) (sym b)
-                      (free_own_x κ after d h.says.0))
-                  (real_free after d g) a)
-              h.but,
-            λ here. rw h.says.0 h.says.1))
-          (run_at s fit e area ρ m t first p st (_, q))
-
-  pub dead_end :
-      {past : List Line} {live : Live} (s : Step χ) → Fitted past live s → ¬ (Passes (live κ.regs))
-  dead_end s f t = omega (f.small κ.regs t)
-
-  -- ---- a line that needs no code, with code that writes new registers alone
-  pub Becomes-idle : (past : List Line) (live after : Live) (s : Step χ) (i : MidInst)
-      → Fitted past live s
-      → Becomes π G L κ past live i [] after
-      → Emits s Always (Readied true λ u w w'. Unit {0})
-      → Becomes π G L κ past live i s.code after
-  unfolding Runs
-  Becomes-idle past live after s i fit dead e area ρ m t first p st x q =
-      Runs-map s.code t m _ _
-        (λ t' m' h.
-          let keep : Keeps κ live κ.regs t t' =
-            Moved-Keeps s live κ.regs fit (λ r a n. a) (λ g a. absurd a) (λ g a. absurd a)
-              h.0.later in
-          subst (After π G L κ after ρ area m x first t') (sym h.0.memory) (
-            dead area ρ m t' first p
-              (stood π G L κ {m' = m} κ.regs st h.1 st.bytes keep (dead_end s fit) λ r a. a) x q))
-        (Runs-Fit χ s.code t m _ st.fit st.bytes (run_at s fit e area ρ m t first p st tt))
+          (λ u w. ActsBoth i j dl f u)
+          (ScratchingAll fl (τ.first + dl) λ u w v.
+            (u.scene.class dl ≡ Class.Low)
+            × (u.scene.class dh ≡ Class.High)
+            × (v % 2 ^ 64 ≡ f u.area u.regs u.memory)
+            × (v / 2 ^ 64 ≡ g u.area u.regs u.memory))
+      → Joins π G L κ past live i j s.code after
+  Joins-set past live after s fl i j f g dl dh fit gives_i gives_j up more blind e =
+      joined past live after i j f g s.code dl dh gives_i gives_j up more
+        λ area ρ m t first p st q q'.
+          Runs-map s.code t m _ _
+            (λ t' m' h.
+              let said = h.says in
+              let less : (r : ℕ) → Passes (without after dh r) → r ≢ dl → Passes (live r) =
+                λ r b n. more r (without_was after dh r b) n (without_not after dh r b) in
+              (h.memory,
+                Moved-Keeps π G L κ s (without after dh) dl fit less (λ o b. absurd b)
+                  (λ o b.
+                    ⊎_elim
+                      (λ e.
+                        subst (λ (z : ℕ). ¬ (StaysVector κ (without after dh) dl z)) (sym e)
+                          (free_mates κ after dl dh up))
+                      (λ r y. omega (r, (Houses-within κ (κ.class y.0) o y.0 y.3).0)) b)
+                  h.but,
+                said.0, said.1, said.2, said.3 ∙ sym (blind area ρ m (f area ρ m))))
+            (run_at π G L κ s fit e area ρ m t first p st ((_, q), (_, q')))

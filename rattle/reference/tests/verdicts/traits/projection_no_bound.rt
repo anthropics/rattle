@@ -3,8 +3,11 @@
 
 //= invalid: a bound doesn't hold
 
-trait A {
-    type X;
+fn g<T: Send + Copy>(_: T) {}
+fn main() -> u8 {
+    let p = 0usize as *const u8;
+    g(move || {
+        let _q = p;
+    });
+    0
 }
-struct W<T>(<T as A>::X);
-fn main() -> u8 { 0 }

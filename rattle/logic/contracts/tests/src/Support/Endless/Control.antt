@@ -1,294 +1,179 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A running function as data. Unlike its tree it computes, and a loop comes back to the same term.
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleDenotation.Context use Context, have_types
-from RattleDenotation.Denotation use
-    Flow, aborting, after_block, after_iteration, and_then, check_result, context_of, goes_on,
-    normally, or_fault, reserving, returned_value, run_body, run_function, run_statement
-from RattleDenotation.Expressions use Locals
+-- The states of a schedule that repeats, and each thread's step.
+
+from Prim.Native.Nat use zero, ℕ
+from RattleContractsTests.Support.Endless.Control use Activation, entry_of, node_at, tree_at
+from RattleContractsTests.Support.Endless.Word use asleep, is_defined_on, the_word, word_after
 from RattleDenotation.Operations use
-    Call, Invocation, Op, Room, call, for_frame, for_tables, reserve
-from RattleDenotation.Program use Program, enter, tree_for
-from RattleDenotation.Tables use builds_tables, late_method
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Syntax use
-    Body, Function, Statement, block, local_types, loop, seq, skip, type_overflow
-from RattleLanguage.Value use Value
-from RattleMachine.Thread use Computation
-from RattleMachineTests.Script use
-    Script, choose_script, op_script, ret_script, scripted_statement, tree_of
-from RattleTrees.Proofs.Tree use again, bind_assoc, iterate_unfold, node-bind, pure-bind, root-node
-from RattleTrees.Tree use
-    Node, Tree, choose, fin, iterate, map_children, node, op, pure, ret, root, step, ◌>>=◌, ◌⊕◌
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+    Call, Invocation, Op, atomic, await_reply, on_world, plain, reserve, spawn, system_call, wait,
+    wake
+from RattleDenotation.Platform use OpenCall
+from RattleDenotation.Program use Program
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Bytes use Bytes, read_number
+from RattleLanguage.MemoryOp use find_static
+from RattleLanguage.Options use bind, only_if, without
+from RattleLanguage.Syntax use acquire_release
+from RattleLanguage.Value use Pointer, Provenance, Value, int, no_provenance, ptr, to_block
+from RattleMachine.History use empty_history
+from RattleMachine.Machine use awaken, is_asleep, is_blocked
+from RattleMachine.Thread use Caller, Thread, at_node, new_thread
+from RattleMachine.World use Sleeper, World, atomic_answer, left_asleep
+from RattleMachineTests.Linux use counts, fallible, same_name, transfer
+from RattleMemory.Memory use ThreadId, pointer_into
+from RattleTrees.Tree use Node, choose, fin, op, pure, ret, root, ◌⊕◌
+from native.Bool use eqb, leb
+from native.List use get_elem?, length, set
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, ◌≡◌
 
-abbrev pub IfSome : {A : Type 0} → (A → Type 0) → Option A → Type 0
-IfSome P (some a) = P a
-IfSome P none = Unit {0}
+abbrev pub Suspended : Type 0
+Suspended = Value → Activation
 
-pub binding : {A B : Type 0} (P : B → Type 0) (o : Option A) (k : A → Option B)
-    → ((a : A) → o ≡ some a → IfSome P (k a))
-    → IfSome P (bind o k)
-binding P (some a) k h = h a refl
-binding P none k h = tt
+pub data Task : Type 0 where
+  unstarted : Invocation → Task
+  active : Activation → (callers : List Suspended) → Task
+  in_a_write : (file : ℕ) (next : ℤ → Activation) (callers : List Suspended) → Task
 
-pub if_some_then :
-    {A : Type 0} (P Q : A → Type 0) (o : Option A) → ((a : A) → P a → Q a) → IfSome P o → IfSome Q o
-if_some_then P Q (some a) f h = f a h
-if_some_then P Q none f h = tt
+abbrev pub empty_write : (file : ℕ) → OpenCall
+empty_write file = record {
+  row = fallible (transfer true) λ _ event. counts event.request.sent;
+  request = record { name = "write"; arguments = [ file, 0 ]; sent = [ [] ] };
+  filled = [];
+}
 
-abbrev pub prepend : Option Value → Locals → Locals
-prepend v rest zero = v
-prepend v rest (suc x) = rest x
+abbrev pub callers_of : List Suspended → List Caller
+callers_of [] = [ pure ]
+callers_of (caller ∷ rest) = (λ v. tree_at (caller v)) ∷ callers_of rest
 
--- The same locals, in a form that doesn't show how the first n were assigned.
-abbrev pub tidy : (n : ℕ) → Locals → Locals
-tidy zero l = l
-tidy (suc n) l = prepend (l 0) (tidy n λ x. l (suc x))
+abbrev pub thread_of : Task → Thread
+thread_of (unstarted i) = new_thread i
+thread_of (active a callers) = at_node (root (tree_at a)) (callers_of callers)
+thread_of (in_a_write file next callers) =
+    at_node (op (inl (on_world (await_reply (empty_write file)))) λ x. tree_at (next x))
+      (callers_of callers)
 
-tidy_same : (n : ℕ) (l : Locals) (x : ℕ) → tidy n l x ≡ l x
-tidy_same zero l x = refl
-tidy_same (suc n) l zero = refl
-tidy_same (suc n) l (suc x) = tidy_same n (λ y. l (suc y)) x
+pub record Moment : Type 0 where
+  pub tasks : List Task
+  pub held : Bytes
+  pub sleepers : List Sleeper
 
-pub data Frame : Type 0 where
-  before in_loop : Body → Frame
-  in_block : Frame
+abbrev pub moment : List Task → Bytes → List Sleeper → Moment
+moment tasks held sleepers = record { tasks = tasks; held = held; sleepers = sleepers }
 
-pub record Activation : Type 0 where
-  pub context : Context
-  pub function : Function
-  -- What is left of the current statement.
-  pub script : Script Flow
-  pub frames : List Frame
+abbrev pub only_sleepers : List Sleeper → World
+only_sleepers sleepers = record {
+  memory = [];
+  history = empty_history;
+  sleepers = sleepers;
+  trace = [];
+}
 
-abbrev pub after_reserving : (needed : Bool) → Room → Script Flow → Script Flow
-after_reserving true room script = op_script (inl (reserve room)) λ _. script
-after_reserving false _ script = script
+abbrev pub after_waking : (address : ℕ) (count : Option ℕ) → List Sleeper → List Sleeper
+after_waking address count sleepers =
+    let here = without (λ (it : Sleeper). not (eqb it.address address)) sleepers in
+    let elsewhere = without (λ (it : Sleeper). eqb it.address address) sleepers in
+    elim count [ some n ↦ left_asleep n (λ _. 0) here ++ elsewhere | none ↦ elsewhere ]
 
-mod _ (context : Context) (f : Function) where
-  abbrev pub iteration : Body → Locals → Tree (Op ⊕ Call) (Locals ⊎ Flow)
-  iteration body l = run_body context (local_types f) body l >>= λ flow. pure (after_iteration flow)
+abbrev pub threads_of : Moment → List Thread
+threads_of now = map thread_of now.tasks
 
-  abbrev pub resume : List Frame → Flow → Computation
-  resume [] flow = or_fault (returned_value context f.result flow)
-  resume (before body ∷ frames) flow =
-      and_then (run_body context (local_types f) body) flow >>= resume frames
-  resume (in_loop body ∷ frames) flow =
-      again (iteration body) (after_iteration flow) >>= resume frames
-  resume (in_block ∷ frames) flow = resume frames (after_block flow)
+abbrev pub if_equal : (m n : ℕ) → Option (Unit {0})
+if_equal m n = only_if (eqb m n) tt
 
-  abbrev pub rest_of : Script Flow × List Frame → Computation
-  rest_of c = tree_of c.0 >>= resume c.1
+abbrev pub if_the_word : Pointer → Option (Unit {0})
+if_the_word p = elim p.provenance [ to_block zero ↦ if_equal 4096 p.address | _ ↦ none ]
 
-  -- A loop may lie in blocks and loops, but not in a switch or a scope with storage.
-  abbrev pub begin : Statement → Locals → List Frame → Script Flow × List Frame
-  begin (loop body) l frames = (ret_script (normally l), before body ∷ in_loop body ∷ frames)
-  begin (block body) l frames = (ret_script (normally l), before body ∷ in_block ∷ frames)
-  begin s l frames = ((scripted_statement context (local_types f) s l).script, frames)
+pub are_equal : (m n : ℕ) → if_equal m n ≡ some tt → m ≡ n
+are_equal m n h =
+    let same : eqb m n ≡ true =
+      (elim (eqb m n) as (λ b. only_if b (tt {0}) ≡ some tt → b ≡ true) [
+        | true ↦ λ _. refl
+        | false ↦ λ e. absurd cc
+      ])
+        h in
+    grind
 
-  abbrev pub round_ends : Body → List Frame → Locals ⊎ Flow → Script Flow × List Frame
-  round_ends body frames (inl l) =
-      (choose_script (fin 0) λ _. ret_script (normally (tidy (length (local_types f)) l)),
-        before body ∷ in_loop body ∷ frames)
-  round_ends body frames (inr flow) = (ret_script flow, frames)
+pub is_the_word : (address : ℕ) (origin : Provenance)
+    → let p : Pointer = record { address = address; provenance = origin } in
+      if_the_word p ≡ some tt → the_word ≡ p
+is_the_word address (to_block zero) h = ap (pointer_into 0) (are_equal 4096 address h)
+is_the_word address _ h = absurd cc
 
-  abbrev pub unwind : Frame → Flow → List Frame → Script Flow × List Frame
-  unwind (before (seq s rest)) (normally l) frames =
-      let c = begin s l (before rest ∷ frames) in
-      (after_reserving (is_some (late_method s)) for_tables c.0, c.1)
-  unwind (before _) flow frames = (ret_script flow, frames)
-  unwind (in_loop body) flow frames = round_ends body frames (after_iteration flow)
-  unwind in_block flow frames = (ret_script (after_block flow), frames)
+abbrev pub null_pointer : Pointer
+null_pointer = record { address = 0; provenance = no_provenance }
 
-  loop_begins : (body : Body) (l : Locals) (frames : List Frame)
-      → rest_of (ret_script (normally l), before body ∷ in_loop body ∷ frames)
-        ≡ (iterate (iteration body) l >>= resume frames)
-  loop_begins body l frames =
-      let run = run_body context (local_types f) body l in
-      let later = λ (r : Locals ⊎ Flow). again (iteration body) r >>= resume frames in
-      pure-bind (normally l) _
-      ∙ sym (
-          ap (λ (t : Tree (Op ⊕ Call) Flow). t >>= resume frames)
-            (iterate_unfold (iteration body) l)
-          ∙ bind_assoc (iteration body l) (again (iteration body)) (resume frames)
-          ∙ bind_assoc run (λ flow. pure (after_iteration flow)) later
-          ∙ λ i. run >>= λ flow. pure-bind (after_iteration flow) later i)
+abbrev pub if_null : Pointer → Option (Unit {0})
+if_null p = elim p.provenance [ no_provenance ↦ if_equal 0 p.address | _ ↦ none ]
 
-  begins : (s : Statement) (l : Locals) (frames : List Frame)
-      → rest_of (begin s l frames) ≡ (run_statement context (local_types f) s l >>= resume frames)
-  begins (loop body) l frames = loop_begins body l frames
-  begins (block body) l frames =
-      let run = run_body context (local_types f) body l in
-      pure-bind (normally l) _
-      ∙ sym (
-          bind_assoc run (λ flow. pure (after_block flow)) (resume frames) ∙ λ i.
-          run >>= λ flow. pure-bind (after_block flow) (resume frames) i)
-  begins s l frames =
-      ap (λ (t : Tree (Op ⊕ Call) Flow). t >>= resume frames)
-        ((scripted_statement context (local_types f) s l).denotes tt)
+pub is_null : (address : ℕ) (origin : Provenance)
+    → let p : Pointer = record { address = address; provenance = origin } in
+      if_null p ≡ some tt → null_pointer ≡ p
+is_null address no_provenance h =
+    ap (λ a. record null_pointer { address = a }) (are_equal 0 address h)
+is_null address _ h = absurd cc
 
-  round_ended : (body : Body) (frames : List Frame) (r : Locals ⊎ Flow)
-      → rest_of (round_ends body frames r) ≡ (again (iteration body) r >>= resume frames)
-  round_ended body frames (inl l) =
-      node-bind _ _
-      ∙ ap step (
-          loop_begins body _ frames ∙ λ i.
-          iterate (iteration body) (λ x. tidy_same (length (local_types f)) l x i)
-          >>= resume frames)
-      ∙ sym (node-bind _ _)
-  round_ended body frames (inr flow) = refl
+mod _ (program : Program) (me : ThreadId) (now : Moment) where
+  abbrev pub moved : Activation → List Suspended → Moment
+  moved a callers = record now { tasks = set now.tasks me (active a callers) }
 
-  reserves_first :
-      (needed : Bool) (room : Room) (c : Script Flow × List Frame) (t : Tree (Op ⊕ Call) Flow)
-      (k : Flow → Computation)
-      → rest_of c ≡ (t >>= k)
-      → rest_of (after_reserving needed room c.0, c.1) ≡ (reserving needed room t >>= k)
-  reserves_first true room c t k e =
-      node-bind _ _ ∙ (λ i. node (op (inl (reserve room)) λ _. e i)) ∙ sym (node-bind _ _)
-  reserves_first false _ _ _ _ e = e
+  abbrev pub step_of : List Suspended → Node (Op ⊕ Call) Value Activation → Option Moment
+  step_of callers (choose (fin n) next) = some (moved (next (0, native.Nat.zero-lt-suc n)) callers)
+  step_of callers (ret v) = elim callers [
+    | caller ∷ rest ↦ some (moved (caller v) rest)
+    | [] ↦ none
+  ]
+  step_of callers (op (inr i) next) = bind (entry_of program i) λ a. some (moved a (next ∷ callers))
+  step_of callers (op (inl (reserve _)) next) = some (moved (next tt) callers)
+  step_of callers (op (inl (spawn i _)) next) =
+      some (moment ((moved (next true) callers).tasks ++ [ unstarted i ]) now.held now.sleepers)
+  step_of callers (op (inl (on_world (plain (find_static zero)))) next) =
+      some (moved (next the_word) callers)
+  step_of callers (op (inl (on_world (atomic acquire_release o p size))) next) =
+      bind (if_the_word p) λ _. bind (if_equal 4 size) λ _.
+        only_if (is_defined_on program.declarations.target.endianness o now.held) (
+          moment (moved (next (atomic_answer o now.held)) callers).tasks
+            (word_after program.declarations.target.endianness o now.held) now.sleepers)
+  step_of callers (op (inl (on_world (wait p expected false))) next) = bind (if_the_word p) λ _.
+      bind (read_number program.declarations.target.endianness 4 now.held) λ n.
+        some (record (moved (next tt) callers) {
+          sleepers = cond (eqb n expected) (asleep me ∷ now.sleepers) now.sleepers;
+        })
+  step_of callers (op (inl (on_world (wake address count))) next) =
+      some (record (moved (next tt) callers) { sleepers = after_waking address count now.sleepers })
+  step_of callers (op (inl (system_call name [ int _ (pos file), ptr p, int _ (pos zero) ])) next) =
+      bind (only_if (same_name "write" name) name) λ _. bind (program.system_calls "write") λ _.
+        bind (if_null p)
+          λ _. some (record now { tasks = set now.tasks me (in_a_write file next callers) })
+  step_of _ _ = none
 
-  unwinds : (frame : Frame) (flow : Flow) (frames : List Frame)
-      → rest_of (unwind frame flow frames) ≡ resume (frame ∷ frames) flow
-  unwinds (before (seq s rest)) (normally l) frames =
-      reserves_first (is_some (late_method s)) for_tables (begin s l (before rest ∷ frames))
-        (run_statement context (local_types f) s l) (resume (before rest ∷ frames))
-        (begins s l (before rest ∷ frames))
-      ∙ sym (bind_assoc _ _ _)
-  unwinds (before skip) (normally l) frames = refl
-  unwinds (before _) flow frames = refl
-  unwinds (in_loop body) flow frames = round_ended body frames (after_iteration flow)
-  unwinds in_block flow frames = pure-bind _ _
+  abbrev pub turn_of : Task → Option Moment
+  turn_of (unstarted i) = bind (entry_of program i) λ a. some (moved a [])
+  turn_of (active a callers) = bind (node_at a) (step_of callers)
+  turn_of (in_a_write _ next callers) =
+      bind (program.system_calls "write") λ _. some (moved (next (pos 0)) callers)
 
-  abbrev pub activation : Script Flow → List Frame → Activation
-  activation script frames = record {
-    context = context;
-    function = f;
-    script = script;
-    frames = frames;
-  }
+  abbrev pub woken : Moment
+  woken = record now { sleepers = (awaken me (only_sleepers now.sleepers)).sleepers }
 
-  abbrev pub next_node :
-      (fuel : ℕ) → Script Flow → List Frame → Option (Node (Op ⊕ Call) Value Activation)
-  next_node zero _ _ = none
-  next_node (suc fuel) (ret_script flow) [] =
-      bind (returned_value context f.result flow) λ v. some (ret v)
-  next_node (suc fuel) (ret_script flow) (frame ∷ frames) =
-      let c = unwind frame flow frames in next_node fuel c.0 c.1
-  next_node (suc fuel) (choose_script arity next) frames =
-      some (choose arity λ x. activation (next x) frames)
-  next_node (suc fuel) (op_script o next) frames = some (op o λ x. activation (next x) frames)
-  next_node (suc fuel) _ _ = none
+  abbrev pub wake_or_turn : (asleep blocked : Bool) → Task → Option Moment
+  wake_or_turn false _ task = turn_of task
+  wake_or_turn true blocked _ = only_if blocked woken
 
-abbrev pub tree_at : Activation → Computation
-tree_at a = rest_of a.context a.function (a.script, a.frames)
+  abbrev pub whole_turn : Task → Option Moment
+  whole_turn = let w = only_sleepers now.sleepers in wake_or_turn (is_asleep w me) (is_blocked w me)
 
-abbrev pub node_at : Activation → Option (Node (Op ⊕ Call) Value Activation)
-node_at a = next_node a.context a.function 100 a.script a.frames
+-- There may be at most `count` threads.
+abbrev pub tick : Program → (count : ℕ) → ThreadId → Moment → Option Moment
+tick program count me now =
+    bind (only_if (leb (length (threads_of now)) count) (tt {0}))
+      λ _. bind (get_elem? now.tasks me) (whole_turn program me now)
 
-abbrev pub IsRoot : Computation → Node (Op ⊕ Call) Value Activation → Type 0
-IsRoot t n = map_children tree_at n ≡ root t
-
-pub next_is_root :
-    (context : Context) (f : Function) (fuel : ℕ) (script : Script Flow) (frames : List Frame)
-    → IfSome (IsRoot (rest_of context f (script, frames))) (next_node context f fuel script frames)
-next_is_root context f zero _ _ = tt
-next_is_root context f (suc fuel) (ret_script flow) [] =
-    binding (IsRoot (rest_of context f (ret_script flow, [])))
-      (returned_value context f.result flow) (λ v. some (ret v))
-      λ v e.
-        sym (ap root (pure-bind flow (resume context f []) ∙ ap or_fault e) ∙ root-node (ret v))
-next_is_root context f (suc fuel) (ret_script flow) (frame ∷ frames) =
-    let c = unwind context f frame flow frames in
-    subst (λ t. IfSome (IsRoot t) (next_node context f fuel c.0 c.1))
-      (unwinds context f frame flow frames
-        ∙ sym (pure-bind flow (resume context f (frame ∷ frames))))
-      (next_is_root context f fuel c.0 c.1)
-next_is_root context f (suc fuel) (choose_script arity next) frames = sym (
-    ap root (node-bind (choose arity λ x. tree_of (next x)) (resume context f frames))
-    ∙ root-node (choose arity λ x. rest_of context f (next x, frames)))
-next_is_root context f (suc fuel) (op_script o next) frames = sym (
-    ap root (node-bind (op o λ x. tree_of (next x)) (resume context f frames))
-    ∙ root-node (op o λ x. rest_of context f (next x, frames)))
-next_is_root context f (suc fuel) _ _ = tt
-
--- ---- Calls
-
-abbrev pub begin_in : Context → Function → List Value → Option (Unit {0}) → Option Activation
-begin_in context f arguments checked = bind checked λ _.
-    bind (only_if (have_types context arguments f.parameters) (get_elem? arguments))
-      λ l. some (activation context f (ret_script (normally l)) [ before f.body ])
-
-abbrev pub after_prologue : Program → Function → Invocation → Option Activation
-after_prologue program f (call callee arguments result) =
-    bind (context_of program.declarations f callee.generic_args) λ context.
-      cond (goes_on context f arguments result)
-        (begin_in context f arguments (check_result context f result)) none
-
-abbrev pub with_room : (needed : Bool) → Room → Option Activation → Option Activation
-with_room needed room found =
-    bind found λ a. some (record a { script = after_reserving needed room a.script })
-
-abbrev pub entry_of : Program → Invocation → Option Activation
-entry_of program (call callee arguments result) = bind (program.functions callee.id) λ f.
-    with_room true for_frame (
-      with_room (builds_tables f) for_tables
-        (after_prologue program f (call callee arguments result)))
-
-abbrev Denotes : Computation → Option Activation → Type 0
-Denotes t = IfSome λ a. tree_at a ≡ t
-
-or_faults : {A : Type 0} (o : Option A) (k : A → Computation) (l : A → Option Activation)
-    → ((a : A) → Denotes (k a) (l a))
-    → Denotes (or_fault o >>= k) (bind o l)
-or_faults (some a) k l h = subst (λ t. Denotes t (l a)) (sym (pure-bind a k)) (h a)
-or_faults none k l h = tt
-
-makes_room : (needed : Bool) (room : Room) (t : Computation) (found : Option Activation)
-    → Denotes t found
-    → Denotes (reserving needed room t) (with_room needed room found)
-makes_room _ _ _ none _ = tt
-makes_room true room t (some a) e = node-bind _ _ ∙ λ i. node (op (inl (reserve room)) λ _. e i)
-makes_room false _ _ (some _) e = e
-
-pub enters : (program : Program) (i : Invocation)
-    → IfSome (λ a. tree_at a ≡ enter program i) (entry_of program i)
-enters program (call callee arguments result) =
-    let i = call callee arguments result in
-    let with_context = λ (f : Function) (context : Context).
-      cond (goes_on context f arguments result)
-        (begin_in context f arguments (check_result context f result)) none in
-    let with_function = λ (f : Function).
-      with_room true for_frame
-        (with_room (builds_tables f) for_tables (after_prologue program f i)) in
-    binding (λ a. tree_at a ≡ enter program i) (program.functions callee.id) with_function
-      λ f found.
-        subst (λ o. Denotes (tree_for program o i) (with_function f)) (sym found)
-          (makes_room true for_frame _
-            (with_room (builds_tables f) for_tables (after_prologue program f i))
-            (makes_room (builds_tables f) for_tables _ (after_prologue program f i) (
-              or_faults (context_of program.declarations f callee.generic_args) _ (with_context f)
-                λ context.
-                  let checked = check_result context f result in
-                  let typed =
-                    only_if (have_types context arguments f.parameters) (get_elem? arguments) in
-                  let start = λ (l : Locals).
-                    some (activation context f (ret_script (normally l)) [ before f.body ]) in
-                  elim (goes_on context f arguments result)
-                    as (λ b.
-                      Denotes
-                        (cond b (or_fault checked >>= λ _. run_function context f arguments)
-                          (aborting type_overflow))
-                        (cond b (begin_in context f arguments checked) none)) [
-                          | false ↦ tt
-                          | true ↦
-                              or_faults checked _ (λ _. bind typed start)
-                                λ _. or_faults typed _ start λ l. pure-bind (normally l) _
-                        ])))
+abbrev pub ticks : Program → (count : ℕ) (schedule : List ThreadId) → Moment → Option Moment
+ticks program count [] now = some now
+ticks program count (me ∷ rest) now = bind (tick program count me now) (ticks program count rest)

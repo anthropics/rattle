@@ -2,102 +2,140 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Numbers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+mod Paged {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Writer
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.encoding.crate.needs {𝓁} as goal
-from Rattle.encoding.specs.Lemmas.Filling use four_more, two_more
-from Rattle.encoding.specs.Numbers use AreBelow, number_at, number_below
+from Rattle.encoding.specs.Lemmas.Packing use length-words_of, words_of-rows
+from Rattle.encoding.specs.Lemmas.Paging use
+    is_at_in_whole, lies_in_rows, mirrors_front, mirrors_more, mirrors_nothing
+from Rattle.encoding.specs.Words use words_in, words_of
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLanguage.Proofs.Usable.Lists use get_or_at
-from RattleLemmas.Proofs.Lists.Appending use length-push
-from RattleLists.Cases use below_or_beyond
-from native.List use get_elem?, get_or, get_or-eq_default, length
-from std.Bool use false, true
-from std.List use List
+from RattleLemmas.Proofs.Quantifiers use Contains-append_left, Contains-push
+from RattleLemmas.Proofs.Rules use common_steps, elements
+from native.List use get_elem?, length
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some as Some
-from std.Path use refl, ◌≡◌
+from std.Path use ◌≡◌
 
-pub numbers-impl-Numbers-at-returns : goal.numbers-impl-Numbers-at-returns-goal
-unfolding number_below
-numbers-impl-Numbers-at-returns known = grind usual
+pub paged-impl-Pages-new-returns : goal.paged-impl-Pages-new-returns-goal
+paged-impl-Pages-new-returns known =
+    λ file. mirrors_nothing file _ _ (grind (usual, common_steps)) (grind usual)
 
-wide : (words : List ℕ) (index word : ℕ)
-    → get_elem? words (index / 2) ≡ Some word
-    → number_at true words index ≡ word / 2 ^ (index % 2 * 32) % 4294967296
-unfolding number_at
-wide words index word there = rw (get_or_at words (index / 2) word 0 there) refl
+pub paged-impl-Pages-room-returns-clause-mirrors :
+    goal.paged-impl-Pages-room-returns-clause-mirrors-goal
+paged-impl-Pages-room-returns-clause-mirrors known = λ file table was.
+    let inside = was.is_inside in
+    mirrors_front file table known.args.self.old known.args.self.new was (grind usual) (grind usual)
+      (grind (usual, common_steps)) (grind (usual, common_steps))
 
-narrow : (words : List ℕ) (index word : ℕ)
-    → get_elem? words (index / 4) ≡ Some word
-    → number_at false words index ≡ word / 2 ^ (index % 4 * 16) % 65536
-unfolding number_at
-narrow words index word there = rw (get_or_at words (index / 4) word 0 there) refl
+pub paged-impl-Pages-room-returns-clause-room : goal.paged-impl-Pages-room-returns-clause-room-goal
+paged-impl-Pages-room-returns-clause-room known = grind (usual, common_steps)
 
-pub numbers-impl-Numbers-get-returns : goal.numbers-impl-Numbers-get-returns-goal
-numbers-impl-Numbers-get-returns known = elim known.if-are_wide.branch [
-  | inl way ↦
-      let value = wide _ known.args.index _ way.get.ensures.value in
-      grind_qf (way.if-are_wide.is, value, way.value-is)
-  | inr way ↦
-      let value = narrow _ known.args.index _ way.get-else-are_wide.ensures.value in
-      grind_qf (way.if-are_wide.is, value, way.value-is)
-]
+pub paged-impl-Pages-add_page-returns : goal.paged-impl-Pages-add_page-returns-goal
+paged-impl-Pages-add_page-returns known = λ file end awaits.
+    let more =
+      mirrors_more file _ known.args.self.old known.args.self.new known.args.page
+        known.in_ok-len.field-0 end awaits (grind usual) (grind usual) (grind usual) (grind usual)
+        (grind usual) in
+    (more.0, more)
 
-quarter_below : (words : List ℕ) (limit index : ℕ)
-    → AreBelow words limit (length words)
-    → index < length words * 4
-    → number_at false words index < limit
-unfolding number_at
-quarter_below words limit index all inside =
-    let word = all (index / 4) (omega only inside) in
-    let part : (index % 4 ≡ 0) ⊎ ((index % 4 ≡ 1) ⊎ ((index % 4 ≡ 2) ⊎ (index % 4 ≡ 3))) = omega in
-    elim part [
-      | inl first ↦ rw first (omega only word.0)
-      | inr rest ↦ elim rest [
-        | inl second ↦ rw second word.1
-        | inr rest ↦ elim rest [ inl third ↦ rw third word.2 | inr last ↦ rw last word.3 ]
+pub paged-impl-Pages-record-returns : goal.paged-impl-Pages-record-returns-goal
+paged-impl-Pages-record-returns known = λ file table words mirrors holds.
+    let pages = known.args.self.now in
+    let page = known.args.place / 128 in
+    let starts = mirrors.has_starts in
+    let inside = holds.has_page in
+    elim known.match-get.branch [
+      | inl way ↦ elim way.match-get-in-Some.branch [
+        | inl unread ↦ rw (way.value-is, unread.value-is) record {}
+        | inr read ↦
+            let start = way.in-Some.field-0.now in
+            let found : get_elem? pages.starts page ≡ Some start = grind usual in
+            let had = mirrors.has_pages page start found (grind usual) in
+            rw (way.value-is, read.value-is)
+              (read.record_at.ensures.value words (
+                is_at_in_whole pages.bytes _ start (known.args.place % 128) words
+                  (omega only (had.0, mirrors.is_inside)) had.1 holds.is_at))
       ]
+      | inr way ↦ absurd (grind usual)
     ]
 
-pub numbers-impl-Numbers-are_below-returns : goal.numbers-impl-Numbers-are_below-returns-goal
-numbers-impl-Numbers-are_below-returns known = λ are index inside. elim known.if-are_wide.branch [
-  | inl way ↦ way.each_is_below.ensures.value (rw (← way.value-is) are) index inside
-  | inr way ↦ rw way.if-are_wide.is (
-      quarter_below _ _ index (way.quarters_are_below.ensures.value (rw (← way.value-is) are))
-        (omega only (inside, known.ranges.self-invariant.fit.0)))
-]
+pub paged-impl-Pages-record_at-returns-then-at-len :
+    goal.paged-impl-Pages-record_at-returns-then-at-len-goal
+paged-impl-Pages-record_at-returns-then-at-len known = λ words there.
+    let same : words_of known.as_chunks-rows.result.0.now ≡ words_in known.args.self.now.bytes =
+      rw (known.as_chunks-rows.ensures.chunks, known.deref.ensures.value, words_of-rows) in
+    let lies = lies_in_rows known.as_chunks-rows.result.0.now known.args.at words (rw same there) in
+    let fits = lies.fits in grind usual
 
-pub numbers-in_twos-loop-word-preserved : goal.numbers-in_twos-loop-word-preserved-goal
-numbers-in_twos-loop-word-preserved known =
-    let words = known.loop-word.words in
-    let word = known.loop-word.word in
-    let (count, earlier) = known.loop-word.invariant in
-    let next : (word + 1) % 2 ^ 64 ≡ word + 1 = grind_qf in
-    rw (known.wide_words.address_space, next, known.push.ensures.value)
-      (rw (length-push words _, count) refl,
-        rw (← count) (
-          two_more words known.args.numbers.now _ grind_qf grind_qf grind_qf
-            (rw (← count) at earlier)))
+pub paged-impl-Pages-record_at-returns : goal.paged-impl-Pages-record_at-returns-goal
+paged-impl-Pages-record_at-returns known = λ words there.
+    let same : words_of known.as_chunks-rows.result.0.now ≡ words_in known.args.self.now.bytes =
+      rw (known.as_chunks-rows.ensures.chunks, known.deref.ensures.value, words_of-rows) in
+    let lies = lies_in_rows known.as_chunks-rows.result.0.now known.args.at words (rw same there) in
+    let fits = lies.fits in
+    let count = lies.has_length in let all = lies.has_words in grind (usual, common_steps)
 
-pub numbers-in_fours-loop-word-preserved : goal.numbers-in_fours-loop-word-preserved-goal
-numbers-in_fours-loop-word-preserved known =
-    let words = known.loop-word.words in
-    let word = known.loop-word.word in
-    let (count, earlier) = known.loop-word.invariant in
-    let next : (word + 1) % 2 ^ 64 ≡ word + 1 = grind_qf in
-    rw (known.wide_words.address_space, next, known.push.ensures.value)
-      (rw (length-push words _, count) refl,
-        rw (← count) (
-          four_more words known.args.numbers.now _ known.requires grind_qf
-            (rw (← count) at earlier)))
+pub paged-impl-Pages-record_at-word_in-requires :
+    goal.paged-impl-Pages-record_at-word_in-requires-goal
+paged-impl-Pages-record_at-word_in-requires known =
+    grind (usual, length-words_of known.as_chunks-rows.result.0.now)
 
-pub numbers-are_narrow-returns : goal.numbers-are_narrow-returns-goal
-numbers-are_narrow-returns known = λ _ index. elim (below_or_beyond index known.loop-index.index) [
-  | inl inside ↦ known.loop-index.invariant index inside
-  | inr beyond ↦ grind_qf (get_or-eq_default known.args.numbers.now 0 {n = index})
-]
+pub paged-impl-Finder-repeated-loop-row-preserved :
+    goal.paged-impl-Finder-repeated-loop-row-preserved-goal
+paged-impl-Finder-repeated-loop-row-preserved known =
+    let row = known.loop-row.row in
+    let next : (row + 1) % 2 ^ 64 ≡ row + 1 = grind_qf in
+    rw (known.wide_words.address_space, next)
+      λ at key within one other.
+        let cases : (at + 1 < row) ⊎ (at + 1 ≡ row) = omega only within in
+        elim known.if-key-word_in.branch [
+          | inl way ↦
+              rw (way.repeated-is, way.push.ensures.value)
+                (elim cases [
+                  | inl less ↦
+                      Contains-append_left _ _ key (known.loop-row.invariant at key less one other)
+                  | inr here ↦
+                      let same : known.word_in-key.result ≡ key = grind_qf in
+                      rw same (Contains-push _ key)
+                ])
+          | inr way ↦ elim cases [
+            | inl less ↦ rw way.repeated-is (known.loop-row.invariant at key less one other)
+            | inr here ↦ let before : row - 1 ≡ at = omega only here in absurd grind_qf
+          ]
+        ]
 
-pub numbers-or_zero-returns : goal.numbers-or_zero-returns-goal
-numbers-or_zero-returns known =
-    grind (usual, get_or-eq_default known.args.numbers.now 0 {n = known.args.index})
+pub paged-impl-Finder-repeated-returns : goal.paged-impl-Finder-repeated-returns-goal
+paged-impl-Finder-repeated-returns known = λ ordered first second key before one other.
+    let keys = known.args.self.now.keys.keys in
+    let inside : second < length keys = grind only (elements, other) in
+    let low = ordered first (second - 1) omega omega in
+    let high = ordered (second - 1) second omega inside in
+    let last : second - 1 + 1 ≡ second = omega only before in
+    known.loop-row.invariant (second - 1) key grind_qf (grind elements) (rw last other)
+
+pub paged-impl-Finder-shared_with-merge-preserved :
+    goal.paged-impl-Finder-shared_with-merge-preserved-goal
+paged-impl-Finder-shared_with-merge-preserved known = λ these those here there key one other.
+    elim (known.merge.invariant these those here there key one other) [
+      | inl (this, that) ↦
+          let low = these _ here this (grind only (elements, one)) in
+          let high = those _ there that (grind only (elements, other)) in
+          elim known.if-a-b.branch [
+            | inl way ↦
+                let cases : (known.merge.this < here) ⊎ (known.merge.this ≡ here) =
+                  omega only this in
+                elim cases [
+                  | inl later ↦ inl (grind (usual, common_steps))
+                  | inr now ↦
+                      let same : known.word_in.result ≡ key = grind_qf in
+                      inr (rw (way.shared-is, way.push.ensures.value, same) (Contains-push _ key))
+                ]
+            | inr way ↦ inl (grind (usual, common_steps, elements))
+          ]
+      | inr was ↦ inr (elim known.if-a-b.branch [
+        | inl way ↦ rw (way.shared-is, way.push.ensures.value) (Contains-append_left _ _ key was)
+        | inr way ↦ rw way.shared-is was
+      ])
+    ]

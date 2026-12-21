@@ -2,90 +2,77 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Bits
+public import X86.Machine.Processor
 
-/-! The levels of the page-table tree and the fields of an entry. SDM 3A 5.3 to 5.5, APM 2 5.4.1. -/
+/-! State outside processors and memory: model-specific registers (MSRs), which processors may
+share, a clock per processor, and interrupt messages and TLB shootdowns on their way. Port input and
+output are left open for devices. -/
 
 @[expose] public section
 namespace X86
 
-/-- `pt` tables hold the entries for the smallest pages. -/
-inductive PageLevel
-  | pt | pd | pdpt | pml4 | pml5
-  /-- The four entries above `pd` for 32-bit addresses. They have no rights or accessed flag. -/
-  | paePdpt
-  /-- Tables of 4-byte entries. -/
-  | pt32 | pd32
-  deriving DecidableEq
+/-- The unit that holds a copy of a model-specific register. -/
+inductive MsrOwner (n : Nat)
+  | processor (i : Fin n)
+  | core (k : Nat)
+  | socket (k : Nat)
+  deriving DecidableEq, Hashable
 
-/-- An entry at this level decides `2 ^ shift` bytes. -/
-def PageLevel.shift : PageLevel → Nat
-  | .pt | .pt32 => 12
-  | .pd => 21
-  | .pd32 => 22
-  | .pdpt | .paePdpt => 30
-  | .pml4 => 39
-  | .pml5 => 48
+structure PendingShootdown (n : Nat) where
+  (issuer target : Fin n)
+  request : TlbFlush
+  /-- Only stale pages are left to drop. -/
+  expired : Bool
 
-def PageLevel.below : PageLevel → Option PageLevel
-  | .pt | .pt32 => none
-  | .pd => some .pt
-  | .pdpt | .paePdpt => some .pd
-  | .pml4 => some .pdpt
-  | .pml5 => some .pml4
-  | .pd32 => some .pt32
+/-- What lets the shootdown pass the buffered stores of processor `i`. -/
+def PendingShootdown.passing {n : Nat} (x : PendingShootdown n) (i : Fin n) : Choice :=
+  if i == x.issuer then .invlpgbPassesIssuer else .invlpgbPassesTarget
 
-/-- The address bits that index a table. -/
-def PageLevel.indexBits : PageLevel → Nat
-  | .paePdpt => 2
-  | .pt32 | .pd32 => 10
-  | _ => 9
+structure Platform (n : Nat) where
+  msr : Table (MsrOwner n) (Table (Bits 32) (Bits 64))
+  time : Table (Fin n) Nat
+  /-- Signals on their way, with their targets, oldest first. -/
+  inFlight : List (Fin n × ApicSignal)
+  shootdowns : List (PendingShootdown n)
 
-def PageLevel.is32 (level : PageLevel) : Bool := level == .pt32 || level == .pd32
+namespace Platform
+variable {n : Nat} (cfg : Config n) (s : Platform n)
 
-def PageLevel.entryBytes (level : PageLevel) : Nat := if level.is32 then 4 else 8
+def owner (i : Fin n) : MsrScope → MsrOwner n
+  | .processor => .processor i
+  | .core => .core (cfg.topology.core i)
+  | .socket => .socket (cfg.topology.socket (cfg.topology.core i))
 
-/-- A 4-byte entry is the lower half. -/
-abbrev PageEntry := Bits 64
+def getMsr (i : Fin n) (index : Bits 32) : Option (Bits 64) :=
+  (cfg.msrScope index).map fun scope => (s.msr.get (owner cfg i scope)).get index
 
-namespace PageEntry
+def setMsr (i : Fin n) (index : Bits 32) (v : Bits 64) : Platform n :=
+  match cfg.msrScope index with
+  | some scope =>
+    let h := owner cfg i scope
+    { s with msr := s.msr.set h ((s.msr.get h).set index v) }
+  | none => s
 
-/-- The bytes that an entry at `level` has, with zeros above. -/
-def trim (e : PageEntry) (level : PageLevel) : PageEntry :=
-  if level.is32 then Bits.zext 64 (Bits.zext 32 e) else e
+def targets (m : ApicMessage) : List (Fin n × ApicSignal) :=
+  ((List.finRange n).filter fun i => m.dest.includes (cfg.cpu i).apicId).map fun i => (i, m.signal)
 
-abbrev present (e : PageEntry) : Bool := Bits.bit e 0
-abbrev writable (e : PageEntry) : Bool := Bits.bit e 1
-abbrev user (e : PageEntry) : Bool := Bits.bit e 2
-abbrev accessed (e : PageEntry) : Bool := Bits.bit e 5
-abbrev dirty (e : PageEntry) : Bool := Bits.bit e 6
-/-- Above `pt`: the entry maps a large page instead of naming a table. -/
-abbrev large (e : PageEntry) : Bool := Bits.bit e 7
-abbrev global (e : PageEntry) : Bool := Bits.bit e 8
-abbrev noExecute (e : PageEntry) : Bool := Bits.bit e 63
-abbrev key (e : PageEntry) : Bits 4 := Bits.slice e 59 4
+def post (signals : List (Fin n × ApicSignal)) : Platform n :=
+  { s with inFlight := s.inFlight ++ signals }
 
-/-- The address held in bits `low` to 51. -/
-def frame (e : PageEntry) (low : Nat) : Nat := Bits.field e low (52 - low) * 2 ^ low
+/-- Whether `m` may reach processor `i` ahead of the signals sent `before` it. INIT may always
+pass a startup signal. -/
+def mayArrive (before : List (Fin n × ApicSignal)) (i : Fin n) (m : ApicSignal) : Bool :=
+  cfg.profile.allows .startupUnordered || !m.boots ||
+    before.all fun x => x.1 != i || (m == .init && x.2.boots)
 
-/-- A 4 MiB page of 32-bit paging has address bits 32 to 39 in bits 13 to 20 of its entry. -/
-def pageBase (e : PageEntry) (level : PageLevel) : Nat :=
-  match level with
-  | .pd32 => Bits.field e 13 8 * 2 ^ 32 + Bits.field e 22 10 * 2 ^ 22
-  | _ => e.frame level.shift
+def startShootdown (i : Fin n) (f : TlbFlush) : Platform n :=
+  { s with
+    shootdowns := s.shootdowns ++ (List.finRange n).map fun j =>
+      { issuer := i, target := j, request := f, expired := false } }
 
-/-- The index of the memory type of the table this entry names. -/
-def tableType (e : PageEntry) : Nat := Bits.field e 3 2
+def shootdownPending (i : Fin n) : Bool := s.shootdowns.any (·.issuer == i)
 
-/-- The index of the page's memory type. Its top bit, PAT, is bit 7 of the entry for a 4 KiB page
-and bit 12 for a larger one. SDM 3A 5.9.2. -/
-def pageType (e : PageEntry) (level : PageLevel) : Nat :=
-  e.tableType + 4 * Bits.field e (if level.shift == 12 then 7 else 12) 1
+def tick (i : Fin n) : Platform n := { s with time := s.time.set i (s.time.get i + 1) }
 
-def setAccessed (e : PageEntry) : PageEntry := e ||| 0x20#64
-
-/-- Also sets the accessed flag. -/
-def setDirty (e : PageEntry) : PageEntry := e ||| 0x60#64
-
-end PageEntry
+end Platform
 end X86

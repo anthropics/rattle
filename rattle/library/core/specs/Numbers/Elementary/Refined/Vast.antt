@@ -1,48 +1,55 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `gap.rt` says.
+-- What `nearest/roots.rt` says. Sizes are given as marks.
 
-from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.specs.Numbers.Elementary.Marks use IsPositive, place
-from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use IsModerate, IsRatio, power
-from Rattle.core.specs.Numbers.Elementary.Roots use units
-from reals.Dedekind.Real use ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use ◌-◌ as ◌-ℝ◌, ◌≤±◌
-from std.Bool use Bool, cond
-from std.Logic use ◌⊎◌
+from Prim.Native.Nat use max, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Elementary.Marks use digits, twos
+from RattleFloats.Ieee use fits
+from RattleFloats.Support.Numbers use ltb
+from RattleIeee.Bits use to_bits
+from RattleIeee.Float use Float, binary32, binary64, canonicalize
+from reals.Rational.Dec use T
+from std.Bool use Bool, false, true
 from std.Path use ◌≡◌
 
-abbrev pub AreGiven : (base exponent value : ℕ) → Type 0
-AreGiven base exponent value = IsPositive base × IsModerate exponent × IsPositive value
+pub data Root : Type 0 where
+  of_cube : (mark : ℕ) → Root
+  of_squares : (long short : ℕ) → Root
 
-abbrev pub IsExact : (base : ℕ) (is_negative : Bool) (exponent value : ℕ) → Type 0
-IsExact base s exponent value = power base s exponent -ℝ R.rat (place value) ≤± R.𝟘
+abbrev pub IsOrdered : Root → Type 0
+IsOrdered (of_cube _) = Unit
+IsOrdered (of_squares long short) = short ≤ long
 
-pub record Gap : Type 0 where
-  pub over : ℕ
-  pub under : ℕ
-  pub value : ℕ
-  pub p : ℕ
-  pub q : ℕ
+abbrev pub mark_of : Float → ℕ
+mark_of x = to_bits binary64 x % 2 ^ 63 * 2
 
-abbrev pub left : Gap → ℕ
-left it = units it.over ^ it.p *ℕ units 0x7fe0000000000000 ^ it.q
+abbrev pub sides : (x y : Float) → ℕ × ℕ
+sides x y = (max (mark_of x) (mark_of y), min (mark_of x) (mark_of y))
 
-abbrev pub right : Gap → ℕ
-right it = units it.under ^ it.p *ℕ units it.value ^ it.q
+abbrev pub IsNarrow : Float → Type 0
+IsNarrow x = T (fits binary32 (canonicalize x))
 
-abbrev pub IsInRange : Gap → Type 0
-IsInRange it =
-    (IsPositive it.over × IsPositive it.under × IsPositive it.value)
-    × ((0 <ℕ it.p) × (it.p ≤ℕ 2 ^ 64) × (0 <ℕ it.q) × (it.q ≤ℕ 2 ^ 116))
-    × ((it.over ≡ 0x7fe0000000000000) ⊎ (it.under ≡ 0x7fe0000000000000))
+abbrev pub halved : (x times : ℕ) → ℕ
+halved x times = (x - 1) / 2 ^ times + min x 1
 
-pub record IsGapOf (base : ℕ) (is_negative : Bool) (exponent value : ℕ) (it : Gap) : Type 0 where
-  pub range : IsInRange it
-  pub ratio : IsRatio exponent it.p it.q
-  pub marks :
-      (it.over ≡ cond is_negative 0x7fe0000000000000 base)
-      × (it.under ≡ cond is_negative base 0x7fe0000000000000)
-      × (it.value ≡ value)
+-- A mark's size, in units of 2 ^ -1075.
+abbrev pub units : ℕ → ℕ
+units mark = digits mark * 2 ^ twos mark
+
+unfoldable pub exceeds_cube : (mark bits : ℕ) → Bool
+exceeds_cube mark bits =
+    let tie = units (bits * 2 + 1) in ltb (tie * tie * tie) (units mark * 2 ^ 2150)
+
+unfoldable pub exceeds_square : (long short mark slack : ℕ) → Bool
+exceeds_square long short mark slack =
+    ltb (units mark * units mark) (units long * units long + units short * units short + slack)
+
+abbrev pub rounds_above : Root → (bits : ℕ) → Bool
+rounds_above (of_cube mark) bits = exceeds_cube mark bits
+rounds_above (of_squares long short) bits = exceeds_square long short (bits * 2 + 1) (bits % 2)
+
+pub record IsFound (root : Root) (bits : ℕ) : Type 0 where
+  pub within : bits ≤ 0x7ff0000000000000
+  pub above : 0 < bits → rounds_above root (bits - 1) ≡ true
+  pub below : bits < 0x7ff0000000000000 → rounds_above root bits ≡ false

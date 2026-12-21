@@ -3,32 +3,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
 -- tried in its place.
--- With ABodyOfSixtyFiveNodesIsNoCliff: `app`'s body has 64 nodes here and 65 there, and nothing else differs.
--- A rule that treats short bodies otherwise than long ones gives the two texts two verdicts.
+-- As AnAliasKeepsTheTurnFromItsArgument, with `one+ x = suc x`, a constructor's wrapper, under a matching `pred`.
+-- Here `wrap` does not rest on the alias: it unfolds first because it was admitted later.
 pub data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub data T : Type 0 where
-  leaf : T
-  un : T → T
-  node : T → T → T
+pub record Box : Type 0 where
+  pub val : ℕ
 
-pub record F : Type 0 where
-  pub ap : ℕ → T → ℕ
+abbrev one+ : ℕ → ℕ
+one+ x = suc x
 
-abbrev app : F → ℕ → ℕ
-app k x = k.ap x (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf (node leaf leaf)))))))))))))))))))))))))))))
+abbrev unbox : Box → ℕ
+unbox b = let c : Box = b in c.val
 
-abbrev wrap : F → ℕ → ℕ
-wrap k x = let z : ℕ = x in app k z
+abbrev box : ℕ → Box
+box n = record { val = n }
+
+abbrev add : ℕ → ℕ → ℕ
+add zero n = n
+add (suc m) n = suc (add m n)
+
+abbrev wrap : ℕ → ℕ
+wrap x = let z : ℕ = x in unbox (box z)
+
+abbrev pred : ℕ → ℕ
+pred zero = zero
+pred (suc n) = n
 
 abbrev dbl : ℕ → ℕ
 dbl zero = zero
 dbl (suc n) = suc (suc (dbl n))
 
-abbrev inst : F
-inst = record { ap = λ n _. n }
-
-abbrev t : Id ℕ (app inst (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (wrap inst (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
-t = refl
+abbrev t : (x : ℕ) → Id ℕ (pred (one+ (add (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) x))) (wrap (pred (one+ (add (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))) x))))
+t x = refl

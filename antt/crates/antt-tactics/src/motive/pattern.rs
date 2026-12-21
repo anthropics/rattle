@@ -1,328 +1,218 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The instances of a pattern. At a place the matcher proposes a value for each variable, its note. Here the notes are carried to the root
-//! and checked at their types, and the pattern with the notes put in is compared with the place.
+//! The occurrences of a term: the outermost places that have its type and convert with it become the motive's variable.
 
 use super::needs::Needs;
-use super::{Counted, Found, Pattern, Search};
-use crate::calls::Reading;
-use crate::matcher::{Binds, Ends, Key, LooksUp, Var, Vars};
-use crate::walk::{IN_THE_CASES, Is, MAY_HIDE, Order, PASSED_CASES};
-use crate::walk::{Place, Seeker, Seen, Ty, Walk};
-use crate::{Res, Tc};
-use antt_values::value::ATOMS;
-use antt_values::{Cx, Held, Map, Reach, Subst, Tm, Val, View};
+use super::turns::{self, Turns};
+use super::{Counted, Found, Search, Turn};
+use crate::calls::{Reading, Shown};
+use crate::matcher::{Ends, Frame};
+use crate::walk::{
+    IN_THE_CASES, Is, Order, PASSED_CASES, Place, Seeker, Seen, Step, Ty, Walk, typed_by_itself,
+};
+use crate::{Class, Kind as Refusal, No, Part, Res, Tc};
+use antt_values::{Cx, Entry, Kind, Map, Reach, Set, Subst, Tm, Val, View};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// A search ends at so many instances that are not late, not misread and have no note waiting for its type.
-const CONFIRMED: usize = 8;
-/// It ends at so many that are not late, confirmed or not.
-const NOTED: usize = 64;
-/// No more late instances than this are kept.
-const LATE: usize = 8;
+/// How many occurrences are reported with their places.
+const TOLD: usize = 16;
+/// From so many steps on, what a visit has computed is worth keeping for the next search.
+const DEAR: u64 = 256;
 
-/// The pattern, its type and its variables, restricted to the faces around the place in hand.
-#[derive(Clone)]
-struct Side {
-    a: Val,
+pub(crate) struct Term {
+    /// the term and its type, under the faces around the place in hand
+    pub(super) a: Val,
     ty: Val,
-    over: Rc<Pattern>,
-    ends: Rc<Ends>,
-    /// 0, or a number of its own for each entry into a face that may change values of the root
-    face: u32,
-}
-
-pub(crate) struct Instances<'x> {
-    root: Cx,
-    pattern: &'x Pattern,
-    side: Side,
+    /// the level of the motive's variable
+    level: u32,
+    /// each occurrence has a variable of its own, from the next level on
+    apart: bool,
     needs: Rc<RefCell<Needs>>,
-    /// the keys that an instance must have for the search to end at it; none in a reading with cases
-    first: Option<&'x [Key]>,
-    /// no further place is entered
-    enough: bool,
-    /// a late instance has all these keys, so only a fit that is not late can still come before it, and nothing is looked up
-    plainly: bool,
-    /// for each value whose visit is under way, the innermost last: the instance at the value itself
-    own: Vec<Option<Rc<Binds>>>,
-    found: Vec<Binds>,
-    passed_over: Option<(Key, Val)>,
-    /// by face, the values that have been checked, with their types
-    held: Map<u32, Map<Val, Val>>,
-    /// the last number that was given to a face
-    faces: u32,
+    /// `needs` may be used under the faces around the place in hand
+    passes: bool,
+    /// fields of stuck records are places
+    by_eta: bool,
+    /// in which fields the term may lie, for each value that faces have made of it
+    ends: Map<(Val, Val), Rc<Ends>>,
+    /// the fewest stuck calls around an occurrence that η has shown in the value in hand; `usize::MAX` if there is none
+    calls_around: usize,
+    /// whether a place's type converts with the term's, as faces have made that
+    types: Map<(Val, Val), bool>,
+    /// values whose visit was dear and changed nothing
+    dear: Set<Val>,
+    /// unchanged parts that [`Tc::left`] need not evaluate again: the term at its depth, and the value
+    left: Vec<((Tm, u32), Val)>,
     reach: Reach,
+    out: Counted,
+    pub(super) turns: Turns,
 }
 
-/// A place as the matcher meets it.
-#[derive(Clone, Copy)]
-struct At {
-    cx: Cx,
-    /// the root's context under the faces around the place
-    outer: Cx,
-    v: Val,
-    ty: Ty,
-}
-
-/// A proposal whose notes have passed.
-struct Stood {
-    b: Binds,
-    /// its notes as values of the root
-    outside: Vec<(Key, Val)>,
-    /// those that were checked at their types, as values of the place
-    held: Vec<(Key, Val)>,
-    /// nothing was left open, and the pattern converts with the place
-    compared: bool,
-}
-
-impl Stood {
-    /// The notes at the root, with the marks that the caller reads and no others.
-    fn at_the_root(self) -> Binds {
-        let (mut it, b) = (Binds::default(), self.b);
-        (it.terms, it.levels, it.waiting) = (self.outside, b.levels, b.waiting);
-        (it.late, it.doubtful, it.misread, it.idle) = (b.late, b.doubtful, b.misread, b.idle);
-        it
-    }
-}
-
-impl Instances<'_> {
-    /// The instance at a place whose value was `given` before it computed. If the matcher let binders through unread and the pattern is still open,
-    /// it may read under them with the checked notes put in. If that misfits, or its notes do not pass, the first reading stays and is marked `misread`.
-    fn instance(&mut self, tc: &mut Tc, at: At, given: Val) -> Option<Binds> {
-        let Side {
-            a, ty, ref over, ..
-        } = self.side.clone();
-        let vars = Vars::new(&over.terms, &over.levels, true);
-        let in_brackets = if self.plainly {
-            &[][..]
-        } else {
-            &over.in_brackets
+impl Term {
+    /// The types are compared first, since conversion at a type may be asked only of values that have it.
+    fn occurs(&mut self, tc: &mut Tc, p: &Place, v: Val) -> bool {
+        let (depth, own) = (p.cx.depth as usize, self.ty);
+        let Ty::Of(ty) = p.ty else {
+            return tc.m.force(own).as_universe().is_some() && tc.m.conv_ty(depth, v, self.a);
         };
-        let looks = LooksUp {
-            in_brackets,
-            ..LooksUp::default()
-        };
-        let (place, applied) = ((at.v, at.ty.val().some()), &mut (!self.plainly, false));
-        let mut b = looks.late_candidate(tc, at.cx, vars, (a, ty), place, applied)?;
-        b.idle =
-            over.first_alone.is_some() && (b.terms.iter()).any(|it| it.1 == at.v || it.1 == given);
-        let mut first = self.stands(tc, at, b.clone())?;
-        if first.compared || !b.unread || !over.under_binders {
-            return Some(first.at_the_root());
-        }
-        let side = tc.noted_in(at.outer, a, over, &first.held, &first.b.levels);
-        b.noted_in = true;
-        let more = tc.read_a_place_on(at.cx, vars, (side, at.v), &mut b);
-        b.noted_in = false;
-        let second = (more == Some(true))
-            .then(|| self.stands(tc, at, b))
-            .flatten();
-        first.b.misread = more != Some(false);
-        Some(second.unwrap_or(first).at_the_root())
+        let types = self.types.entry((ty, own));
+        *types.or_insert_with(|| tc.m.conv_ty(depth, ty, own)) && tc.m.conv(depth, own, v, self.a)
     }
 
-    /// The notes are checked in the order of the variables. If a variable's type is still open, the note's own type may give more notes, and the check
-    /// begins anew; else the variable waits. If nothing is left open, the pattern has to convert with the place.
-    fn stands(&mut self, tc: &mut Tc, at: At, mut b: Binds) -> Option<Stood> {
-        let Side {
-            a,
-            ty,
-            ref over,
-            face,
-            ..
-        } = self.side.clone();
-        let vars = Vars::new(&over.terms, &over.levels, true);
-        let mut asked = Vec::new();
-        let (outside, held) = 'anew: loop {
-            let outside = self.at_the_root(tc, at, &b)?;
-            let (mut held, mut held_outside) = (Vec::new(), Vec::new());
-            b.waiting.clear();
-            for (var, own) in over.terms.iter().zip(&self.pattern.terms) {
-                let Some(k) = b.terms.iter().position(|it| it.0 == var.key) else {
-                    continue;
-                };
-                let (x, there) = (b.terms[k].1, outside[k].1);
-                let of = tc.noted_in(at.outer, var.ty, over, &held, &b.levels);
-                if tc.is_open(at.outer, of) {
-                    if !asked.contains(&var.key)
-                        && let Some(its) = tc.type_in(at.cx, x)
-                    {
-                        asked.push(var.key);
-                        b.in_a_type = true;
-                        let more = tc.read_on(at.cx, vars, (var.ty, its), &mut b);
-                        b.in_a_type = false;
-                        if more == Some(true) {
-                            continue 'anew;
-                        }
-                        b.doubtful |= more.is_none();
+    /// In which fields of a stuck record the term may lie. It is applied and projected down to a type without η: there a field of a stuck
+    /// value equals only what is stuck and ends in the same projections.
+    fn ends(tc: &mut Tc, mut depth: u32, (mut a, mut ty): (Val, Val)) -> Ends {
+        let mut taken = Vec::new();
+        loop {
+            ty = tc.m.force(ty);
+            match tc.m.view(ty) {
+                View::Pi(..) => {
+                    let dom = tc.m.pi_dom(ty);
+                    let dom = tc.m.force(dom);
+                    let (class, x) = tc.m.variable(depth, dom);
+                    if class == Entry::Proof {
+                        return Ends::Anything;
                     }
-                    // (an unchecked note that names a dimension or a face may have its type under the face alone)
-                    let rests = there.flags() & ATOMS != 0;
-                    if face != 0 && rests && !self.infers(tc, there) {
-                        return None;
-                    }
-                    b.waiting.push(var.key);
-                    continue;
+                    taken.push(Frame::App(x));
+                    (a, ty, depth) = (tc.m.app(a, x), tc.m.pi_cod(ty, x), depth + 1);
                 }
-                let known = self.held.entry(face).or_default();
-                if !(tc.is_a_sort(at.outer, of, over)
-                    && tc.held_in_turn(at.cx, (x, of), known, true))
-                {
-                    return self.passes_over(tc, (var.key, there));
+                View::RecTy(..) | View::Record(..) => {
+                    let labels = tc.m.terms.labels(tc.m.labels(ty));
+                    let tells = |(k, &label)| {
+                        let of = tc.m.field_type(ty, a, k);
+                        (tc.m.only_element(depth, of).is_none()).then_some((label, of))
+                    };
+                    let Some((label, of)) = labels.iter().enumerate().find_map(tells) else {
+                        return Ends::Anything;
+                    };
+                    taken.push(Frame::Proj(label));
+                    (a, ty) = (tc.m.proj(a, label), of);
                 }
-                if face != 0 {
-                    self.holds_outside(tc, (own, there), &held_outside, &b)?;
-                }
-                held.push((var.key, x));
-                held_outside.push((var.key, there));
+                View::Data(..) | View::Type(_) => break,
+                _ if ty.stuck() => break,
+                _ => return Ends::Anything,
             }
-            break (outside, held);
-        };
-        let [a, ty] = [a, ty].map(|it| tc.noted_in(at.outer, it, over, &held, &b.levels));
-        let compared =
-            b.waiting.is_empty() && !tc.is_open(at.outer, a) && !tc.is_open(at.outer, ty);
-        if compared {
-            let depth = at.cx.depth as usize;
-            let same = match at.ty {
-                Ty::Unknown => false,
-                Ty::Type => tc.m.force(ty).as_universe().is_some() && tc.m.conv_ty(depth, a, at.v),
-                Ty::Of(of) => tc.m.conv_ty(depth, ty, of) && tc.m.conv(depth, of, a, at.v),
-            };
-            same.then_some(())?;
         }
-        Some(Stood {
-            b,
-            outside,
-            held,
-            compared,
-        })
-    }
-
-    /// The notes as values of the root; none if one names what is bound below it. A note from under a face, or whose value reaches below the root,
-    /// is read as a term and evaluated at the root.
-    fn at_the_root(&mut self, tc: &mut Tc, at: At, b: &Binds) -> Option<Vec<(Key, Val)>> {
-        let (depth, moved) = (self.root.depth, self.side.face != 0);
-        let outer =
-            |tc: &Tc, i| matches!(tc.m.view(i), View::Dim(l) | View::CofVar(l) if l < depth);
-        let carried = |&(key, x): &(Key, Val)| {
-            let stands = at.cx.depth == depth
-                || tc.m.reach(x, &mut self.reach) <= depth
-                    && tc.m.atoms_in(x).into_iter().all(|i| outer(tc, i));
-            if stands && !moved {
-                return Some((key, x));
-            }
-            let t = tc.reading(at.outer, x)?;
-            Some((key, tc.m.later_in(self.root.env, t)))
-        };
-        b.terms.iter().map(carried).collect()
-    }
-
-    /// Whether it has a type at the root.
-    fn infers(&self, tc: &mut Tc, v: Val) -> bool {
-        let t = tc.m.quote(self.root, v);
-        tc.infer(self.root, t).is_ok()
-    }
-
-    /// A note from under a face has to have its variable's type at the root too.
-    fn holds_outside(
-        &mut self,
-        tc: &mut Tc,
-        (var, x): (&Var, Val),
-        held: &[(Key, Val)],
-        b: &Binds,
-    ) -> Option<()> {
-        let of = tc.noted_in(self.root, var.ty, self.pattern, held, &b.levels);
-        let t = tc.m.quote(self.root, x);
-        match tc.check(self.root, t, of) {
-            Ok(()) => Some(()),
-            Err(_) => self.passes_over(tc, (var.key, x)),
+        let a = tc.m.force(a);
+        let spine = a.stuck().then(|| tc.spine(a)).flatten();
+        if (spine.as_ref()).is_some_and(|it| tc.m.kind(it.head) == Kind::Blank) {
+            return Ends::Anything;
+        }
+        // (an argument may be the variable up to conversion)
+        let alike =
+            |it: (&Frame, &Frame)| matches!(it, (Frame::App(_), Frame::App(_))) || it.0 == it.1;
+        let front = (spine.as_ref()).and_then(|it| {
+            let (front, rest) = it
+                .frames
+                .split_at(it.frames.len().checked_sub(taken.len())?);
+            rest.iter().zip(&taken).all(alike).then_some(front)
+        });
+        Ends::Fields {
+            fields: front.map_or(Vec::new(), Ends::last_fields),
+            frames: front.map(|it| it.len() as u32),
         }
     }
 
-    /// Drops the place, since the note has another type than its variable. The first such note is kept for the refusal; one from under a face only if it
-    /// has a type at the root.
-    fn passes_over<T>(&mut self, tc: &mut Tc, note: (Key, Val)) -> Option<T> {
-        if self.passed_over.is_none() && (self.side.face == 0 || self.infers(tc, note.1)) {
-            self.passed_over = Some(note);
-        }
-        None
+    /// η has shown an occurrence here.
+    fn is_in_a_record(w: &mut Walk<Self>) {
+        let (around, all) = (w.around.last(), &mut w.s.out.kept_around_a_record);
+        all.extend(around.filter(|d| !all.contains(d)));
+        w.s.calls_around = w.s.calls_around.min(w.around.len());
     }
 
-    /// Keeps the instance, and tells whether the search can end.
-    fn notes(&mut self, b: Binds) -> bool {
-        let firm = |b: &Binds| !b.misread && b.waiting.is_empty();
-        let whole = |keys: &[Key]| firm(&b) && keys.iter().all(|&k| b.of(k).is_some());
-        let (late, whole) = (b.late, self.first.is_some_and(whole));
-        self.plainly |= late && whole;
-        let plain = |all: &[Binds]| all.iter().filter(|it| !it.late).count();
-        if late && self.found.len() - plain(&self.found) >= LATE {
-            return false;
+    fn tells(w: &mut Walk<Self>, tc: &mut Tc, cx: Cx) {
+        if w.s.out.occurrences.len() < TOLD {
+            let here = w.told(tc, cx);
+            w.s.out.occurrences.push(here);
         }
-        self.found.push(b);
-        let confirmed = self.found.iter().filter(|it| !it.late && firm(it));
-        !late && (whole || confirmed.count() >= CONFIRMED || plain(&self.found) >= NOTED)
     }
 }
 
-impl Seeker for Instances<'_> {
-    const ORDER: Order = Order::Pattern;
-    const TRIES_UNTYPED: bool = true;
-    type Gauge = ();
-    type Kept = Option<Rc<Binds>>;
+impl Seeker for Term {
+    const ORDER: Order = Order::Term;
+    type Gauge = usize;
+    /// the value itself is an occurrence; η has shown one outside all stuck calls in the value; the type of the place
+    type Kept = (bool, bool, Ty);
 
     fn passes_by(w: &mut Walk<Self>, tc: &mut Tc, _: Cx, v: Val) -> bool {
-        w.stop = w.s.enough;
-        w.stop || !w.s.needs.borrow_mut().may_hold(tc, v, Ty::Unknown)
-    }
-
-    fn passes_a_front_by(w: &mut Walk<Self>, tc: &mut Tc, _: Cx, v: Val) -> bool {
-        !w.s.needs.borrow_mut().may_begin(tc, v)
+        w.s.passes && !w.s.needs.borrow_mut().may_hold(tc, v, Ty::Unknown)
+            || w.s.turns.passes_by(tc, v)
     }
 
     fn passes_by_at(w: &mut Walk<Self>, tc: &mut Tc, p: &Place) -> bool {
-        !w.s.needs.borrow_mut().may_hold(tc, p.v, p.ty)
+        w.s.passes && !w.s.needs.borrow_mut().may_hold(tc, p.v, p.ty)
     }
 
     fn at(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val, is: Is) -> Res<Option<Tm>> {
         tc.spend(1);
-        let at = At {
-            cx: p.cx,
-            outer: tc.m.outer(p.cx, w.s.root.depth),
-            v: tc.fold(v),
-            ty: p.ty,
-        };
-        if let Some(b) = w.s.instance(tc, at, p.v) {
-            if let (Is::Whole, Some(own)) = (is, w.s.own.last_mut()) {
-                *own = Some(Rc::new(b.clone()));
-            }
-            w.s.enough |= w.s.notes(b);
+        let (a, as_written) = (w.s.a, w.s.turns.reads_as_written());
+        if as_written && !turns::are_written_alike(w, tc, p.cx, v, a) || !w.s.occurs(tc, p, v) {
+            return Ok(None);
         }
-        Ok(None)
+        w.count = w.count.saturating_add(1);
+        Term::tells(w, tc, p.cx);
+        if is == Is::Field {
+            if w.s.out.in_a_whole_record.is_none() {
+                w.s.out.in_a_whole_record = Some(w.told(tc, p.cx));
+            }
+            Term::is_in_a_record(w);
+        }
+        // (with `apart` occurrence k has variable k, and those past the last share it; else `last` is 0)
+        let last = w.start.depth - 1 - w.s.level;
+        Ok(Some(
+            tc.var(p.cx, w.s.level + w.count.min(last.into()) as u32),
+        ))
     }
 
-    fn tries(_: &mut Walk<Self>, _: &mut Tc, _: Is) -> bool {
-        true
+    /// The term's type has to admit the frame that comes next.
+    fn tries(w: &mut Walk<Self>, tc: &mut Tc, is: Is) -> bool {
+        let ty = tc.m.force(w.s.ty);
+        tc.undetermined(ty)
+            || matches!(
+                (is, tc.m.view(ty)),
+                (Is::Applied, View::Pi(..))
+                    | (Is::AtDimensions, View::Ext(..))
+                    | (Is::Projected, View::RecTy(..) | View::Record(..))
+                    | (Is::Eliminated, View::Data(..))
+            )
     }
 
-    fn gauge(w: &mut Walk<Self>, _: &mut Tc) {
-        w.s.own.push(None);
+    fn gauge(w: &mut Walk<Self>, _: &mut Tc) -> usize {
+        std::mem::replace(&mut w.s.calls_around, usize::MAX)
     }
 
     fn keeps(
         w: &mut Walk<Self>,
-        _: &mut Tc,
-        _: &Place,
-        _: (),
-        _: Option<Tm>,
+        tc: &mut Tc,
+        p: &Place,
+        before: usize,
+        new: Option<Tm>,
     ) -> Option<Self::Kept> {
-        w.s.own.pop()
+        let itself = new.is_some_and(|t| t == tc.var(p.cx, w.s.level));
+        let by_eta = w.s.calls_around == w.around.len();
+        w.s.calls_around = w.s.calls_around.min(before);
+        // (with `apart` another place of a changed value gets other variables)
+        (!w.s.apart || new.is_none()).then_some((itself, by_eta, p.ty))
     }
 
-    fn again(w: &mut Walk<Self>, _: &mut Tc, _: &Place, seen: &Seen<Self::Kept>) -> bool {
-        if let Some(b) = &seen.own {
-            w.s.enough |= w.s.notes(Binds::clone(b));
+    fn again(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, seen: &Seen<Self::Kept>) -> bool {
+        // (as written, another writing of its type may show the term)
+        if w.s.turns.reads_as_written() && seen.new.is_none() && seen.own.2 != p.ty {
+            let v = tc.fold(p.v);
+            if !typed_by_itself(tc, v) {
+                return false;
+            }
+        }
+        if seen.own.1 {
+            Term::is_in_a_record(w);
+        }
+        if seen.own.0 {
+            Term::tells(w, tc, p.cx);
+        } else if seen.count > 0 {
+            w.trail.push(Step::Again(seen.count));
+            Term::tells(w, tc, p.cx);
+            w.trail.pop();
         }
         true
     }
@@ -333,136 +223,154 @@ impl Seeker for Instances<'_> {
         s: Subst,
         work: impl FnOnce(&mut Walk<'x, Self>, &mut Tc) -> T,
     ) -> T {
-        let (outer, depth) = (w.s.side.clone(), w.s.root.depth);
-        let assumes = tc.m.held_by(s) != Held::NONE
-            || tc.m.entries(s).any(|it| it.0 < depth || it.1 == Val::TOP);
-        if assumes {
-            let mut over = Pattern::clone(&outer.over);
-            (over.terms.iter_mut()).for_each(|it| it.ty = tc.m.subst(it.ty, s));
-            let [a, ty] = [outer.a, outer.ty].map(|it| tc.m.subst(it, s));
-            w.s.faces += 1;
-            let ends = Rc::new(tc.ends_of_an_instance(&over.terms, a));
-            let (over, face) = (Rc::new(over), w.s.faces);
-            w.s.side = Side {
-                a,
-                ty,
-                over,
-                ends,
-                face,
-            };
+        let outer = (w.s.a, w.s.ty, w.s.passes);
+        (w.s.a, w.s.ty) = (tc.m.subst(outer.0, s), tc.m.subst(outer.1, s));
+        if (w.s.a, w.s.ty) != (outer.0, outer.1) {
+            w.s.passes &= (w.s.needs.borrow_mut()).stand_under(tc, (w.s.a, w.s.ty));
         }
         let done = work(w, tc);
-        w.s.side = outer;
+        (w.s.a, w.s.ty, w.s.passes) = outer;
         done
     }
 
-    fn face(w: &Walk<Self>) -> u32 {
-        w.s.side.face
+    fn reads_functions_alike(w: &Walk<Self>) -> bool {
+        w.s.turns.reads_as_written()
     }
 
-    fn ends(w: &mut Walk<Self>, _: &mut Tc) -> Option<Rc<Ends>> {
-        Some(w.s.side.ends.clone())
+    fn anew(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val) -> Res<Option<Tm>> {
+        turns::anew(w, tc, p, v)
+    }
+
+    fn shown(w: &mut Walk<Self>, tc: &mut Tc, v: Val) -> Res<Shown> {
+        Ok(match w.s.turns.reads_as_written() {
+            true => tc.as_written(v),
+            false => tc.shown(v, w.reading),
+        })
+    }
+
+    fn took(w: &mut Walk<Self>, v: Val, steps: u64) {
+        if steps >= DEAR {
+            w.s.dear.insert(v);
+        }
+    }
+
+    fn leaves(w: &mut Walk<Self>, tc: &mut Tc, cx: Cx, v: Val, t: Tm) {
+        let worth = v.meta() || w.s.dear.contains(&v);
+        // (a value that was computed under a face is wrong outside it)
+        let here = w.face.outer == 0 && !(w.plain || w.s.apart);
+        if worth && here && tc.holds_in_the_call(cx, (t, v), &mut w.s.reach) {
+            tc.m.holds_beside(2 * size_of::<((Tm, u32), Val)>());
+            w.s.left.push(((t, cx.depth), v));
+        }
+    }
+
+    fn face(w: &Walk<Self>) -> u32 {
+        w.face.outer << 2 | u32::from(w.opened) << 1 | u32::from(w.s.turns.mark())
+    }
+
+    fn ends(w: &mut Walk<Self>, tc: &mut Tc) -> Option<Rc<Ends>> {
+        (w.s.by_eta && !w.s.turns.reads_as_written()).then_some(())?;
+        let it = (w.s.a, w.s.ty);
+        let find = || Rc::new(Term::ends(tc, w.start.depth, it));
+        Some(w.s.ends.entry(it).or_insert_with(find).clone())
+    }
+
+    fn writes_cases(w: &mut Walk<Self>, tc: &mut Tc, cx: Cx, t: Tm) -> Res {
+        if w.is_too_large(tc, (t, cx.depth), w.s.level) {
+            tc.matcher.cut_short.set(true);
+            let code = "rw-cases-are-too-large";
+            let no = No::new(Refusal::TacticRefused, Class::BoundMet, code, tc.at);
+            return Err(no.with("nodes", Part::Number(IN_THE_CASES.into())));
+        }
+        Ok(())
     }
 }
 
+/// The readings of a goal, in the order in which they are made.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    Computed,
+    Plain,
+    PlainWithCases,
+}
+
 impl Search<'_> {
-    /// The plain reading comes first. If it finds nothing: the one with cases, if some were passed by; then the computed one, if the target asks for it and it
-    /// may show more. Each of these has `IN_THE_CASES` steps, counts for nothing if it is cut, and marks its instances late. Last, for a caller that takes one
-    /// instance, if nothing was cut: the plain reading with the matcher's other roads, which stay on just if it finds an instance and cuts nothing.
-    pub(super) fn for_a_pattern(self, tc: &mut Tc, pattern: &Pattern) -> Res<Found> {
-        let ends = Rc::new(tc.ends_of_an_instance(&pattern.terms, self.target.a));
-        let needs = Needs::of(tc, &self);
-        let read = |tc: &mut Tc, how| self.instances(tc, (pattern, &ends, &needs), how);
-        let (mut plain, marks) = read(tc, (false, false))?;
-        if !plain.instances.is_empty() || self.target.held {
+    /// Only the last reading has a bound. If it is cut or refused, the plain one's account stands and says so.
+    pub(super) fn for_a_term(self, tc: &mut Tc) -> Res<Found> {
+        if self.target.held {
+            return Ok(self.read(tc, How::Plain)?.0);
+        }
+        let first = self.read(tc, How::Computed)?.0;
+        if first.body.is_some() || self.target.only.is_some() {
+            return Ok(first);
+        }
+        let (mut plain, passed) = self.read(tc, How::Plain)?;
+        if plain.body.is_some() || !passed {
             return Ok(plain);
         }
-        let due = [
-            marks & PASSED_CASES != 0,
-            marks & (PASSED_CASES | MAY_HIDE) != 0 && self.target.late,
-        ];
-        for computed in [false, true].into_iter().filter(|&it| due[usize::from(it)]) {
-            let Some(later) = tc.within(IN_THE_CASES, |tc| read(tc, (computed, true))) else {
-                plain.cut = true;
-                continue;
-            };
-            let mut later = later?.0;
-            if !later.instances.is_empty() {
-                later.instances.iter_mut().for_each(|it| it.late = true);
-                return Ok(later);
+        match tc.within(IN_THE_CASES, |tc| self.read(tc, How::PlainWithCases)) {
+            Some(Ok((last, _))) if last.body.is_some() => Ok(last),
+            last => {
+                plain.cut = !matches!(last, Some(Ok(_)));
+                Ok(plain)
             }
         }
-        let cut = |tc: &Tc| tc.matcher.cut_short.get();
-        let wanted = |tc: &Tc| tc.matcher.other_roads.wanted.take();
-        if pattern.first_alone.is_none()
-            || plain.cut
-            || cut(tc)
-            || !wanted(tc)
-            || !tc.may_try_again()
-        {
-            return Ok(plain);
-        }
-        tc.matcher.other_roads.on = true;
-        let last = tc.a_look(IN_THE_CASES, |tc| read(tc, (false, false)));
-        tc.matcher.cut_short.update(|was| was || last.is_none());
-        let last = last
-            .transpose()?
-            .filter(|it| !it.0.instances.is_empty() && !cut(tc));
-        tc.matcher.other_roads.on = last.is_some();
-        Ok(last.map_or(plain, |it| it.0))
     }
 
-    /// One reading of the goal, and the marks of what it left out.
-    fn instances(
-        self,
-        tc: &mut Tc,
-        (pattern, ends, needs): (&Pattern, &Rc<Ends>, &Rc<RefCell<Needs>>),
-        (computed, cases): (bool, bool),
-    ) -> Res<(Found, u8)> {
-        let side = Side {
-            a: self.target.a,
-            ty: self.target.ty,
-            over: Rc::new(pattern.clone()),
-            ends: ends.clone(),
-            face: 0,
-        };
-        let seeker = Instances {
-            root: self.root,
-            pattern,
-            side,
-            needs: needs.clone(),
-            first: pattern.first_alone.as_deref().filter(|_| !cases),
-            enough: false,
-            plainly: false,
-            own: Vec::new(),
-            found: Vec::new(),
-            passed_over: None,
-            held: Map::default(),
-            faces: 0,
+    pub(super) fn plainly(self, tc: &mut Tc) -> Option<Found> {
+        Some(
+            tc.a_look(IN_THE_CASES, |tc| self.read(tc, How::Plain))?
+                .ok()?
+                .0,
+        )
+    }
+
+    /// What the reading finds, and whether it left the cases of an eliminator unvisited.
+    fn read(self, tc: &mut Tc, how: How) -> Res<(Found, bool)> {
+        let (target, x) = (self.target, tc.m.value_at(self.start, self.root.depth));
+        let term = Term {
+            a: target.a,
+            ty: target.ty,
+            level: self.root.depth,
+            apart: self.start.depth > self.root.depth + 1,
+            needs: Needs::of(tc, &self),
+            passes: true,
+            by_eta: target.only != Some(Turn::Whole),
+            ends: Map::default(),
+            calls_around: usize::MAX,
+            types: Map::default(),
+            dear: Set::default(),
+            left: Vec::new(),
             reach: Reach::default(),
+            out: Counted::default(),
+            turns: Turns::new(tc, target.only, x),
         };
         let reading = Reading {
             opened: self.opened,
-            held: self.target.held,
-            computed,
-            by_clauses: false,
+            held: target.held,
+            computed: how == How::Computed,
+            by_clauses: true,
             round: false,
         };
-        let mut w = Walk::new(seeker, self.start, reading, (cases, false));
-        super::telling_what_is_open(tc, &mut w, self.goal)?;
+        let mut w = Walk::new(term, self.start, reading, (how != How::Plain, target.plain));
+        let body = super::telling_what_is_open(tc, &mut w, self.goal)?;
+        for (t, v) in w.s.left.drain(..).filter(|_| body.is_some()) {
+            tc.unchanged.insert(t, v);
+        }
         let out = Counted {
+            count: w.count,
             exposed: w.exposed,
             kept: w.kept,
-            ..Counted::default()
+            ..w.s.out
         };
         let found = Found {
+            body,
             out,
-            instances: w.s.found,
-            passed_over: w.s.passed_over,
             skipped: w.skipped,
             untyped: w.untyped,
+            by_arguments: w.s.turns.by_arguments,
             ..Found::default()
         };
-        Ok((found, w.marks))
+        Ok((found, w.marks & PASSED_CASES != 0))
     }
 }

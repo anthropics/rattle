@@ -1,7 +1,14 @@
-error: this is mutably borrowed while it is already borrowed
-  --> format_borrows.rs:12:35
-   |
-12 |     write!(text, "{} {}", x, bump(&mut x)).unwrap();
-   |                                   ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+fn shows_a_loan_and_its_lender(mut text: String) -> String {
+    let lent = &mut text;
+    format!("{} {}", lent, text)
+}
+
+fn prints_a_loan_and_its_lender(mut text: String) {
+    let lent = &mut text;
+    println!("{} {}", lent, text);
+}
+
+fn main() {}

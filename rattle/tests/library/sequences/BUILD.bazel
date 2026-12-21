@@ -1,125 +1,36 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+struct Meters(u8);
 
-# Don't regenerate an output with the compiler that it tests.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        output = name + ".stdout",
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
-        "disjoint",
-        "exact_chunks",
-        "impls",
-        "methods",
-        "parts",
-        "repeats",
-        "shrinking",
-    ]
-]
+impl PartialEq<u8> for Meters {
+    fn eq(&self, other: &u8) -> bool {
+        self.0 == *other
+    }
+}
 
-program_test(
-    name = "searches",
-    srcs = ["searches.rt"],
-    interpret = False,
-    optimize_too = True,
-    output = "searches.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "searches.rt",
-    deps = ["//library/std"],
-)
+/// The bound needs an impl, where a bare `==` would coerce the array to a slice.
+fn answers<A: PartialEq<B>, B>(left: A, right: B) -> (bool, bool) {
+    (left == right, left != right)
+}
 
-program_test(
-    name = "literals",
-    srcs = ["literals.rt"],
-    # It fills long vectors, which takes the interpreter too many steps.
-    interpret = False,
-    output = "literals.stdout",
-    root = "literals.rt",
-    deps = ["//library/std"],
-)
+fn compare<T: PartialEq<U>, U, const N: usize>(vector: Vec<T>, array: &[U; N]) {
+    let of_slice = answers::<&[T], &[U; N]>(&vector, array);
+    println!("{of_slice:?} {:?}", answers::<Vec<T>, &[U; N]>(vector, array));
+}
 
-program_test(
-    name = "remainders",
-    srcs = ["remainders.rt"],
-    output = "remainders.stdout",
-    root = "remainders.rt",
-    deps = ["//library/std"],
-)
+fn main() {
+    compare(vec![1u8, 2, 3], &[1u8, 2, 3]);
+    compare(vec![1u8, 2, 3], &[0u8, 2, 3]);
+    compare(vec![1u8, 2, 3], &[1u8, 2, 4]);
 
-program_test(
-    name = "swaps",
-    srcs = ["swaps.rt"],
-    output = "swaps.stdout",
-    root = "swaps.rt",
-    deps = ["//library/std"],
-)
+    compare(vec![1u8, 2], &[1u8, 2, 3]);
+    compare(vec![1u8, 2, 3, 4], &[1u8, 2, 3]);
+    compare(Vec::<u8>::new(), &[0u8; 0]);
+    compare(vec![1u8], &[0u8; 0]);
 
-program_test(
-    name = "rotations",
-    srcs = ["rotations.rt"],
-    output = "rotations.stdout",
-    root = "rotations.rt",
-    deps = ["//library/std"],
-)
-
-# The elements are larger than the stack, and too large for the interpreter.
-program_test(
-    name = "large_rotations",
-    srcs = ["large_rotations.rt"],
-    interpret = False,
-    output = "large_rotations.stdout",
-    root = "large_rotations.rt",
-    ulimits = ["-s 512"],
-    deps = ["//library/std"],
-)
-
-# Sixteen elements are larger than the stack.
-program_test(
-    name = "large_fills",
-    srcs = ["large_fills.rt"],
-    interpret = False,
-    optimize_too = True,
-    root = "large_fills.rt",
-    status = 23,
-    ulimits = ["-s 1024"],
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "counts",
-    srcs = ["counts.rs"],
-    output = "counts.stdout",
-    root = "counts.rs",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "part_counts",
-    srcs = ["part_counts.rs"],
-    output = "part_counts.stdout",
-    root = "part_counts.rs",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "ended_matches",
-    srcs = ["ended_matches.rs"],
-    output = "ended_matches.stdout",
-    root = "ended_matches.rs",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "against_arrays",
-    srcs = ["against_arrays.rs"],
-    output = "against_arrays.stdout",
-    root = "against_arrays.rs",
-    deps = ["//library/std"],
-)
+    compare(vec![Meters(5)], &[5u8]);
+    compare(vec![Meters(5)], &[6u8]);
+    compare(vec![f64::NAN], &[f64::NAN]);
+    compare(vec![0.0f64], &[-0.0f64]);
+}

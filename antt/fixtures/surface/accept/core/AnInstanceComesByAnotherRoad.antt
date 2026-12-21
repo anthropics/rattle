@@ -1,125 +1,106 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Last, `simp` and `rw` take an entry whose instance comes by another road than the goal's (docs/elaborator/s4 §4.13, "The matcher").
-data N : Type 0 where
-  z : N
+-- The look-up of an omitted `⦃x⦄` goes out of and into cubical subtypes, and takes the element of a type that has just one (docs/elaborator/s4-bidirectional-rules.md §4.11a).
+-- The wrong twin: reject/core/AnInstanceThatCouldBeWrittenIsNotPassedOver.antt.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-record Add (A : Type 0) : Type 0 where
-  add : A → A → A
+record C : Type 0 where
+  v : ℕ
 
-record Mon (A : Type 0) : Type 0 where
-  nil : A
-  add : A → A → A
+abbrev five : C
+five = record { v = 5 }
 
-record Rig (A : Type 0) : Type 0 where
-  to_add : Add A
+abbrev seven : C
+seven = record { v = 7 }
 
-record Rng (A : Type 0) : Type 0 where
-  to_rig : Rig A
+abbrev get : ⦃c : C⦄ → ℕ
+get ⦃c⦄ = c.v
 
-abbrev plus : {A : Type 0} ⦃p : Add A⦄ → A → A → A
-plus ⦃p⦄ a b = p.add a b
+abbrev at_five : (φ : 𝔽) ⦃c : C [ φ ↦ five ]⦄ → ℕ
+at_five φ ⦃c⦄ = c.v
 
-abbrev mon_add : {A : Type 0} ⦃m : Mon A⦄ → Add A
-mon_add ⦃m⦄ = record { add = m.add }
+record Of (n : ℕ) : Type 0 where
+  w : ℕ
 
-instance abbrev rng_rig : {A : Type 0} ⦃r : Rng A⦄ → Rig A
-rng_rig ⦃r⦄ = r.to_rig
+abbrev each : (n : ℕ) → Of n
+each n = record { w = n }
 
-sum : N → N → N
-sum a _ = a
+record One : Type 0 where
 
-instance abbrev numbers : Mon N
-numbers = record { nil = z; add = sum }
+record Ones : Type 0 where
+  one : One
+  more : ℕ → One
 
-abbrev own : Add N
-own = record { add = sum }
+record G (A : Type 0) : Type 0 where
+  g : ℕ
 
-double : {A : Type 0} ⦃p : Add A⦄ → A → A
-double a = plus a a
+abbrev g_of : (A : Type 0) ⦃x : G A⦄ → ℕ
+g_of A ⦃x⦄ = x.g
 
--- The lemma's record is built from its instance, under a sealed name.
-built : {A : Type 0} ⦃m : Mon A⦄ (a : A) → Path A (double ⦃p = mon_add⦄ a) (m.add a a)
-unfolding double
-built ⦃m⦄ a = λ _. m.add a a
+out_of_one : (φ : 𝔽) ⦃c : C [ φ ↦ five ]⦄ → Id ℕ get c.v
+out_of_one φ = refl
 
-built-simp : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a)
-built-simp a = simp built
+out_of_two : (φ ψ : 𝔽) ⦃c : (C [ φ ↦ five ]) [ ψ ↦ five ]⦄ → Id ℕ get (get ⦃c = c⦄)
+out_of_two φ ψ = refl
 
-built-at-a-type : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a)
-built-at-a-type a = simp (built {A = N})
+-- A written name also leaves two nested subtypes.
+at_its_own_type : ((C [ ]) [ ]) → ((C [ ]) [ ])
+at_its_own_type c = c
 
-built-rw : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a)
-built-rw a = rw built
+into_one : (φ : 𝔽) → Id ℕ (let instance c = five in at_five φ) 5
+into_one φ = refl
 
-built-last : (P : N → Type 0) (a : N) → P (sum a a) → P (double ⦃p = own⦄ a)
-built-last P a h = simp built h
+the_face_tells : (φ : 𝔽) ⦃c : C [ φ ↦ five ]⦄ ⦃d : C [ φ ↦ seven ]⦄ ⦃e : C⦄ → Id ℕ (at_five φ) c.v
+the_face_tells φ = refl
 
--- What is looked up is no record value.
-field : {A : Type 0} ⦃r : Rig A⦄ (a : A) → Path A (double ⦃p = r.to_add⦄ a) (r.to_add.add a a)
-unfolding double
-field ⦃r⦄ a = λ _. r.to_add.add a a
+to_fewer_faces : (i : 𝕀) ⦃c : C [ i = 0 ↦ five | i = 1 ↦ seven ]⦄ → Id ℕ (at_five (i = 0)) c.v
+to_fewer_faces i = refl
 
-stuck-simp : {A : Type 0} ⦃r : Rng A⦄ (a : A)
-    → Path A (double ⦃p = record { add = r.to_rig.to_add.add }⦄ a) (r.to_rig.to_add.add a a)
-stuck-simp a = simp field
+equal_on_the_face : (φ : 𝔽) ⦃c d : C [ φ ↦ five ]⦄ → [ φ ] → Id ℕ get 5
+equal_on_the_face φ = refl
 
-stuck-rw : {A : Type 0} ⦃r : Rng A⦄ (a : A)
-    → Path A (double ⦃p = record { add = r.to_rig.to_add.add }⦄ a) (r.to_rig.to_add.add a a)
-stuck-rw a = rw field
+abbrev at_each : (φ : 𝔽) ⦃f : ((n : ℕ) → Of n) [ φ ↦ each ]⦄ → ℕ
+at_each φ ⦃f⦄ = (f 3).w
 
--- The instance shows outside a binder, and its operation under it.
-at_nil : {A : Type 0} ⦃m : Mon A⦄ → (A → A) → A
-at_nil ⦃m⦄ f = f m.nil
+under_a_binder :
+    (φ : 𝔽) ⦃f : (n : ℕ) → Of n [ φ ↦ each n ]⦄ ⦃g : (n : ℕ) → Of n⦄ → Id ℕ (at_each φ) (f 3).w
+under_a_binder φ = refl
 
-at_nil-add : {A : Type 0} ⦃m : Mon A⦄ {f g : A → A}
-    → Path A (at_nil λ x. plus ⦃p = mon_add⦄ (f x) (g x)) (m.add (at_nil f) (at_nil g))
-unfolding at_nil
-at_nil-add ⦃m⦄ {f} {g} = λ _. m.add (f m.nil) (g m.nil)
+instance abbrev nat : G ℕ [ ]
+nat = record { g = 1 }
 
-under-a-binder : (f g : N → N)
-    → Path N (at_nil λ x. plus ⦃p = own⦄ (f x) (g x)) (sum (at_nil f) (at_nil g))
-under-a-binder f g = simp at_nil-add
+instance abbrev pair : {A B : Type 0} ⦃x : G A⦄ ⦃y : G B⦄ → G (A × B) [ ]
+pair ⦃x⦄ = record { g = suc x.g }
 
-computed-under-a-binder : (f g : N → N)
-    → Path N (at_nil λ x. sum (f x) (g x)) (sum (at_nil f) (at_nil g))
-computed-under-a-binder f g = simp at_nil-add
+with_premises : Id ℕ (g_of ((ℕ × ℕ) × ℕ)) 3
+with_premises = refl
 
--- Under few steps the next entry answers.
-abbrev passed-on : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a) → Path N (double ⦃p = own⦄ a) (sum a a)
-passed-on a h = first_of (simp built steps 100000, rw built steps 100000, assumption)
+instance abbrev over_one : ⦃u : One⦄ → G One
+over_one = record { g = 5 }
 
-it-is-the-hypothesis : (a : N) (h : Path N (double ⦃p = own⦄ a) (sum a a))
-    → Path (Path N (double ⦃p = own⦄ a) (sum a a)) (passed-on a h) h
-it-is-the-hypothesis a h = λ _. h
+instance abbrev over_ones : ⦃u : (i : 𝕀) → Ones⦄ ⦃v : Ones [ ]⦄ → G Ones
+over_ones = record { g = 6 }
 
--- Among listed terms the one is taken at which the entry fits plainly.
-record Tag : Type 0 where
-  tag : N
+record At (u : One) : Type 0 where
+  at : ℕ
 
-tagged : Tag → Add N → Mon N → N → N
-tagged _ _ _ a = a
+instance abbrev at_it : At (record {})
+at_it = record { at = 7 }
 
-tagged-is : (t : Tag) (m : Mon N) (a : N) → Path N (tagged t (mon_add ⦃m = m⦄) m a) a
-unfolding tagged
-tagged-is t m a = λ _. a
+instance abbrev over_an_argument : {u : One} ⦃a : At u⦄ → G C
+over_an_argument ⦃a⦄ = record { g = a.at }
 
-the-plain-fit : (s t : Tag) (P : N → N → Type 0) (a : N) → P (tagged s own numbers a) a
-    → P (tagged s own numbers a) (tagged t (mon_add ⦃m = numbers⦄) numbers a)
-the-plain-fit s t P a h = rw (tagged-is, s, t) h
+record H : Type 0 where
+  h : ℕ
 
--- An entry that is idle leaves no level open where the call answers by another road: the row goes on.
-an-idle-level : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a) → Path N (double ⦃p = own⦄ a) (sum a a)
-an-idle-level a h = first_of (rw (built, tt), assumption only h)
+abbrev h_of : ⦃x : H⦄ → ℕ
+h_of ⦃x⦄ = x.h
 
--- Where that road is not taken, an argument tells the lemma's type.
-mod _ (P : N → N → Type 0) (f : N → N) (e : (x : N) → Path N (f x) x) (a b : N) where
-  beside-another-entry : P (sum a a) b → P (double ⦃p = own⦄ a) (f b)
-  beside-another-entry h = simp (e, built a) h
+instance abbrev aside : ⦃x : G One⦄ → H
+aside ⦃x⦄ = record { h = x.g }
 
-  at-a-hypothesis : P (double ⦃p = own⦄ a) (f b) → P (sum a a) b
-  at-a-hypothesis h = simp (e, built a) at h
-
-  by-search : Path N (double ⦃p = own⦄ a) (sum a a)
-  by-search = search (built a)
+elements : Id (ℕ × ℕ × ℕ × ℕ) (g_of One, g_of Ones, g_of C, h_of) (5, 6, 7, 5)
+elements = refl

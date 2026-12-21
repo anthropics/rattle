@@ -1,46 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Binary numbers: the laws of addition that came from ℕ along the path, at closed numerals.
+-- Unary to binary and back along lib's path ℕ ≡ Bin.
+from natural.Natural.Arith use isEven
 from std.Binary use
-    +ᵇ-zero, +ᵇ_comm, +ᶠ_comm, Bin, b0, b1, b2, double-+, from_ℕᵇ, from_ℕᵇ-even, from_ℕᵇ-odd,
-    from_ℕᵇ-to_ℕᵇ, to_ℕᵇ, to_ℕᵇ-+ᶠ, to_ℕᵇ-from_ℕᵇ, to_ℕᵇ-sucᵇ, ◌+ᵇ◌, ◌+ᶠ◌
+    Bin, b0, b1, b2, double, from_ℕᵇ-even, from_ℕᵇ-odd, from_ℕᵇ-to_ℕᵇ, sucᵇ, to_ℕᵇ-from_ℕᵇ,
+    to_ℕᵇ-sucᵇ, ℕ≡Bin
+from std.Bool use Bool, false, true
 from std.Equiv use Fiber-path
-from std.Nat use ◌+◌
-from std.Path use ap, refl, ◌≡◌
+from std.Path use coe-coe, refl, transport, transport⁻¹, transport⁻¹-transport, ◌≡◌
 
-abbrev x : Bin
-x = b2 (b1 (b1 b0))
+to-binary : transport ℕ≡Bin 128 ≡ b2 (b1 (b1 (b1 (b1 (b1 (b1 b0))))))
+unfolding transport
+to-binary = refl
 
-abbrev y : Bin
-y = b1 (b2 (b1 b0))
+to-unary : transport⁻¹ ℕ≡Bin (b2 (b1 (b1 (b1 (b1 (b1 (b1 b0))))))) ≡ 128
+unfolding transport⁻¹
+to-unary = refl
 
-x-is : to_ℕᵇ x ≡ 8
-x-is = refl
+round-trip : transport⁻¹ ℕ≡Bin (transport ℕ≡Bin 128) ≡ 128
+round-trip = transport⁻¹-transport ℕ≡Bin 128
 
-round-trip : from_ℕᵇ (to_ℕᵇ x) ≡ x
-round-trip = from_ℕᵇ-to_ℕᵇ x
-
-round-trip-refl : round-trip ≡ refl
-unfolding round-trip from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ
+round-trip-refl : unfold transport transport⁻¹ in round-trip ≡ refl
+unfolding round-trip from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ Fiber-path
+    coe-coe transport⁻¹-transport
 round-trip-refl = refl
 
-carried-zero : x +ᵇ b0 ≡ x
-carried-zero = +ᵇ-zero x
+-- functions carried across
+doubleᵇ : Bin → Bin
+doubleᵇ = transport (λ i. ℕ≡Bin i → ℕ≡Bin i) double
 
-carried-comm : x +ᵇ y ≡ y +ᵇ x
-carried-comm = +ᵇ_comm x y
+isEvenᵇ : Bin → Bool
+isEvenᵇ = transport (λ i. ℕ≡Bin i → Bool) isEven
 
-fast-comm : x +ᶠ y ≡ y +ᶠ x
-fast-comm = +ᶠ_comm x y
+doubled : doubleᵇ (b2 (b1 (b1 (b1 (b1 (b1 (b1 b0))))))) ≡ b2 (b1 (b1 (b1 (b1 (b1 (b1 (b1 b0)))))))
+unfolding doubleᵇ transport
+doubled = refl
 
-value : to_ℕᵇ (x +ᶠ y) ≡ 8 + 9
-value = to_ℕᵇ-+ᶠ x y
+even : isEvenᵇ (b2 (b1 (b1 (b1 (b1 (b1 (b1 b0))))))) ≡ true
+unfolding isEvenᵇ transport
+even = refl
 
-value-refl : value ≡ refl
-unfolding value double-+ to_ℕᵇ-+ᶠ to_ℕᵇ-sucᵇ
-value-refl = refl
-
-carried-comm-refl : ap to_ℕᵇ carried-comm ≡ refl
-unfolding carried-comm +ᵇ_comm from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ
-    Fiber-path
-carried-comm-refl = refl
+odd : isEvenᵇ (sucᵇ (b2 (b1 (b1 (b1 (b1 (b1 (b1 b0)))))))) ≡ false
+unfolding isEvenᵇ transport
+odd = refl

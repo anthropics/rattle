@@ -1,68 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LatticeHom`.
+-- What the library has under `LaurentPolynomial`.
 
-pub from mathlib.Order.Birkhoff.LatticeHom use birkhoff_finset-Injective
-unfoldable pub from mathlib.Order.Birkhoff.LatticeHom use birkhoff_finset, birkhoff_set
-pub from mathlib.Order.Hom.Lattice use LatticeHom
-pub from mathlib.Order.Hom.Lattice.LatticeHom use
-    cancel_left, cancel_right, coded, coe-comp, coe-comp-inf-hom, coe-comp-inf-hom',
-    coe-comp-sup-hom, coe-comp-sup-hom', coe-copy, coe-fst, coe-id, coe-mk, coe-snd, coe-to_inf_hom,
-    coe-to_sup_hom, comp-id, comp_apply, comp_assoc, copy-eq, dual-comp, dual-id, dual_apply_to_fun,
-    dual_symm_apply_to_fun, ext, ext_iff, fst_apply, fun_like, id-comp, id_apply, inhabited,
-    lattice_hom_class, map-inf', mk, snd_apply, subtype_val-coe, subtype_val_apply, symm_dual-comp,
-    symm_dual-id, to_fun-eq-coe, to_inf_hom
-unfoldable pub from mathlib.Order.Hom.Lattice.LatticeHom use
-    comp, copy, dual, fst, id, snd, subtype_val
-pub from mathlib.Order.Hom.WithTopBot.LatticeHom use
-    coe-with_bot, coe-with_bot_with_top, coe-with_top, coe-with_top_with_bot, with_bot'-to_fun,
-    with_bot-comp, with_bot-id, with_bot_apply, with_bot_with_top'-to_fun, with_bot_with_top-comp,
-    with_bot_with_top-id, with_bot_with_top_apply, with_top'-to_fun, with_top-comp, with_top-id,
-    with_top_apply, with_top_with_bot'-to_fun, with_top_with_bot-comp, with_top_with_bot-id,
-    with_top_with_bot_apply
-unfoldable pub from mathlib.Order.Hom.WithTopBot.LatticeHom use
-    with_bot, with_bot', with_bot_with_top, with_bot_with_top', with_top, with_top',
-    with_top_with_bot, with_top_with_bot'
+pub from mathlib.Algebra.Polynomial.Laurent use LaurentPolynomial
+pub from mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial use
+    C-eq-algebra_map, C_apply, Commute-T, Involutive-invert, IsUnit-T, LeftInverse-trunc-to_laurent,
+    T-add, T-mul, T-pow, T-sub, T-zero, T_apply, algebra_map-X-pow, algebra_map-eq-to_laurent,
+    algebra_map_apply, algebra_polynomial, coded, coeff-to_laurent, degree-C, degree-C-ite,
+    degree-C-le, degree-C-mul-T, degree-C-mul-T-ite, degree-C-mul-T-le, degree-T, degree-T-le,
+    degree-eq-bot_iff, degree-zero, eval₂-C, eval₂-C-mul-T, eval₂-C-mul-T-n, eval₂-C-mul-T-neg-n,
+    eval₂-T, eval₂-T-n, eval₂-T-neg-n, eval₂-to_laurent, exists_T-pow, ext, ext_iff, has_module,
+    induction_on, induction_on', induction_on_mul-T, inv_of-T, invert-C, invert-T, invert-comp-C,
+    invert_apply, invert_symm, invertible_t, is_localization, is_scalar_tower_polynomial,
+    leval_apply, mk'-eq, mk'-mul-T, mk'-one-X, mk'-one-X-pow, mul-T_assoc,
+    reduce_to_Polynomial_of_mul-T, single-eq-C, single-eq-C-mul-T, single-zero-one-eq-one, smeval-C,
+    smeval-C-mul, smeval-C-mul-T-n, smeval-T-pow, smeval-add, smeval-eq-sum, smeval-one,
+    smeval-single, smeval-zero, smeval_congr, smul-eq-C-mul, support-C-mul-T,
+    support-coeff-C-mul-T_of_ne-zero, support-coeff-to_laurent, to_laurent-reverse, trunc-C-mul-T
+unfoldable pub from mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial use
+    C, T, degree, eval₂, invert, leval, smeval, trunc
+pub from mathlib.RingTheory.Bialgebra.MonoidAlgebra.LaurentPolynomial use
+    bialgebra, comul-T, counit-T
+pub from mathlib.RingTheory.Coalgebra.MonoidAlgebra.LaurentPolynomial use
+    coalgebra, comul-C, comul-C-mul-T, comul-C-mul-T_self, counit-C, counit-C-mul-T, is_cocomm
+pub from mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.LaurentPolynomial use
+    antipode-C, antipode-C-mul-T, antipode-T, hopf_algebra
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Hom.Lattice.LatticeHom.cancel_left,
-    mathlib.Order.Hom.Lattice.LatticeHom.cancel_right,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-comp,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-comp-inf-hom',
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-comp-sup-hom',
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-copy, mathlib.Order.Hom.Lattice.LatticeHom.coe-fst,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-id, mathlib.Order.Hom.Lattice.LatticeHom.coe-mk,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-snd,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-to_inf_hom,
-    mathlib.Order.Hom.Lattice.LatticeHom.coe-to_sup_hom,
-    mathlib.Order.Hom.Lattice.LatticeHom.comp-id, mathlib.Order.Hom.Lattice.LatticeHom.comp_apply,
-    mathlib.Order.Hom.Lattice.LatticeHom.comp_assoc, mathlib.Order.Hom.Lattice.LatticeHom.dual-comp,
-    mathlib.Order.Hom.Lattice.LatticeHom.dual-id,
-    mathlib.Order.Hom.Lattice.LatticeHom.dual_apply_to_fun,
-    mathlib.Order.Hom.Lattice.LatticeHom.dual_symm_apply_to_fun,
-    mathlib.Order.Hom.Lattice.LatticeHom.id-comp, mathlib.Order.Hom.Lattice.LatticeHom.id_apply,
-    mathlib.Order.Hom.Lattice.LatticeHom.subtype_val-coe,
-    mathlib.Order.Hom.Lattice.LatticeHom.subtype_val_apply,
-    mathlib.Order.Hom.Lattice.LatticeHom.symm_dual-comp,
-    mathlib.Order.Hom.Lattice.LatticeHom.symm_dual-id,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.coe-with_bot,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.coe-with_bot_with_top,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.coe-with_top,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.coe-with_top_with_bot,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot'-to_fun,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot-comp,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot-id,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot_apply,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot_with_top'-to_fun,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot_with_top-comp,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot_with_top-id,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_bot_with_top_apply,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top'-to_fun,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top-comp,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top-id,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top_apply,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top_with_bot'-to_fun,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top_with_bot-comp,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top_with_bot-id,
-    mathlib.Order.Hom.WithTopBot.LatticeHom.with_top_with_bot_apply)
+pub ruleset simps = (mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.C_apply,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.LeftInverse-trunc-to_laurent,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.T-mul,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.T-pow,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.T-zero,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.T_apply,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.coeff-to_laurent,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.degree-C-mul-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.degree-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.degree-eq-bot_iff,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.degree-zero,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.eval₂-C,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.eval₂-C-mul-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.eval₂-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.eval₂-to_laurent,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.invert-C,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.invert-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.invert-comp-C,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.invert_apply,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.invert_symm,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.leval_apply,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.mk'-eq,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.mk'-one-X,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.mul-T_assoc,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.single-eq-C-mul-T,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-C,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-C-mul,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-C-mul-T-n,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-T-pow,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-add,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-one,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.smeval-zero,
+    mathlib.Algebra.Polynomial.Laurent.LaurentPolynomial.trunc-C-mul-T,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.LaurentPolynomial.comul-T,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.LaurentPolynomial.counit-T,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.LaurentPolynomial.comul-C,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.LaurentPolynomial.comul-C-mul-T,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.LaurentPolynomial.counit-C,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.LaurentPolynomial.counit-C-mul-T,
+    mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.LaurentPolynomial.antipode-C,
+    mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.LaurentPolynomial.antipode-C-mul-T,
+    mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.LaurentPolynomial.antipode-T)

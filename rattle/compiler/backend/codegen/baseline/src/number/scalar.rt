@@ -1,312 +1,735 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Operators and casts on integers and Booleans. The left operand and the result are in `rax`.
+//! Places, and the fields and tags of structs, enums and arrays.
 
-ghost { from Rattle.mir.specs.Meaning use binary_op_of, operand_of, unary_op_of };
+ghost { from Rattle.assembler.types use instruction-Register as Register };
+ghost { from Rattle.layout.specs.Errors use to_maybe };
+ghost { from Rattle.layout.specs.Internal.Functions use IsCurrent };
+ghost { from Rattle.mir.specs.Meaning use operand_of, place_of, ty_of };
+ghost { from Rattle.mir.types use ty-Ty as Ty };
+ghost { from Rattle.x64_backend.specs.Bounds use IsNear, height };
+ghost {
+  from Rattle.x64_backend.specs.Frames.Currents use
+    HasFields, IsCurrentKnown, IsCurrentRepr, shape_of_known
+};
 ghost { from Rattle.x64_backend.specs.Emits use Adds, Agrees, Emits };
-ghost { from Rattle.x64_backend.specs.Meaning use repr_from, scalar_from };
-ghost { use Rattle.x64_refinement.specs.Internal.Codegen as shared };
-ghost { use Rattle.x64_refinement.specs.Internal.Frame };
-ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan };
-ghost { from Rattle.x64_refinement.specs.Internal.Number.Float use SetBit };
-ghost { use Rattle.x64_refinement.specs.Internal.Number.Scalar as spec };
-ghost { from RattleLemmas.Results use OnOk };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.x64_backend.specs.Meaning use repr_from };
+ghost { use Rattle.x64_backend.specs.Places as steps };
+ghost { from Rattle.x64_backend.specs.Places use known_at, known_from };
+ghost { from Rattle.x64_backend.types use place-Known as Known };
+ghost {
+  from Rattle.x64_refinement.specs.Internal.Codegen use
+    FindLocal, FindSource, WriteAny, local_address, source_address
+};
+ghost {
+  from Rattle.x64_refinement.specs.Internal.Frame use Plan, array_kind, local_repr, source_repr
+};
+ghost { from Rattle.x64_refinement.specs.Internal.Layouts use kind_of, shapes_of };
+ghost { use Rattle.x64_refinement.specs.Internal.Place as spec };
+ghost { from RattleLanguage.Syntax use generic };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Results use IfOk, MatchResult, OnOk };
+ghost { from std.List use map };
+ghost { from std.Option use none, some };
+
+pub mod open;
+pub mod run;
+pub mod tag;
 
 use crate::codegen::Codegen;
-use crate::frame::{Repr, Scalar};
-use crate::long::values::is_long;
+use crate::frame::{Repr, at, plus, shape_or_term};
+use crate::place::open::Path;
+use crate::place::tag::{read_key, read_variant, write_any_tag};
 use crate::refusal::Refusal;
-use assembler::Condition::*;
 use assembler::Instruction::*;
 use assembler::Register::*;
-use assembler::Source::{Imm, Reg};
-use assembler::{AluOp, Condition, ShiftOp, Source, Width};
-use mir::{BinaryOp, Format, IntTy, Mode, Operand, UnaryOp};
+use assembler::Source::Reg;
+use assembler::{Address, AluOp, Register, Source};
+use layout::{Kind, Layouts, ShapeId};
+use limits::MAX_DISPLACEMENT;
+use mir::{List, Local, Operand, Place, Projection, TermIndex, Ty};
 
-impl Scalar {
-    pub fn width(self) -> Width
-        ensures { result ≡ shared.scalar_width (scalar_from self) }
-    {
-        match self {
-            Scalar::Bool | Scalar::Int(IntTy::U8 | IntTy::I8) => Width::Bits8,
-            Scalar::Int(IntTy::U16 | IntTy::I16) => Width::Bits16,
-            Scalar::Int(IntTy::U32 | IntTy::I32) | Scalar::Float(Format::Binary32) => Width::Bits32,
-            Scalar::Int(_) | Scalar::Float(Format::Binary64) => Width::Bits64,
-        }
-    }
-
-    pub fn is_signed(self) -> bool
-        ensures { result ≡ shared.has_sign (scalar_from self) }
-    {
-        matches!(
-            self,
-            Scalar::Int(IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64 | IntTy::I128)
-        )
-    }
-
-    /// A constant's bits, extended to 64.
-    pub fn extended(self, bits: u64) -> u64
-        ensures { result ≡ shared.extended (scalar_from self) bits }
-    {
-        let sign_bit: u64 = match self {
-            Scalar::Int(IntTy::I8) => 0x80,
-            Scalar::Int(IntTy::I16) => 0x8000,
-            Scalar::Int(IntTy::I32) => 0x8000_0000,
-            _ => return bits,
-        };
-
-        if bits < sign_bit {
-            bits
-        } else {
-            bits.wrapping_sub(2 * sign_bit)
-        }
-    }
+/// How the code can find a type's layout.
+#[derive(Clone, Copy)]
+pub enum Known {
+    Shape(ShapeId),
+    /// The term's table is laid out.
+    Term(TermIndex),
+    /// The type has no fields, or the function doesn't name it.
+    Nothing,
 }
 
 impl<'a> Codegen<'a> {
-    /// Extends the low bits of `rax` to all 64.
-    pub fn extend(&mut self, scalar: Scalar)
-        ensures { Adds self.old self.new (shared.Extend (scalar_from scalar)) }
-    {
-        if scalar.is_signed() {
-            self.extend_if_signed(scalar);
-        } else {
-            self.zero_extend(scalar.width());
-        }
-    }
-
-    /// The same, when the high bits are already zero.
-    pub fn extend_if_signed(&mut self, scalar: Scalar)
-        ensures { Adds self.old self.new (shared.ExtendIfSigned (scalar_from scalar)) }
-    {
-        if let Scalar::Int(IntTy::I8 | IntTy::I16 | IntTy::I32) = scalar {
-            self.emit(SignExtend(Rax, scalar.width()));
-        }
-    }
-
-    pub fn zero_extend(&mut self, width: Width)
-        ensures { Adds self.old self.new (shared.ZeroExtendTo width) }
-    {
-        if !matches!(width, Width::Bits64) {
-            self.emit(ZeroExtend(Rax, width));
-        }
-    }
-
-    pub fn unary(&mut self, op: UnaryOp, scalar: Scalar) -> Result<(), Refusal>
+    pub fn load_place(&mut self, local: Local, place: Place<'_>) -> Result<(), Refusal>
         ensures {
             OnOk result
-              (Emits self.old self.new (λ plan. spec.Unary (unary_op_of op) (scalar_from scalar)))
+              (Emits self.old self.new (λ plan. spec.LoadPlace plan local (place_of place)))
         }
     {
-        match (op, scalar) {
-            (_, Scalar::Float(format)) => self.float_unary(op, format)?,
-            (UnaryOp::Neg, Scalar::Int(_)) => self.emit(Imul(Rax, Imm(-1))),
-            (UnaryOp::Not, Scalar::Bool) => self.emit(Alu(AluOp::Xor, Rax, Imm(1))),
-            (UnaryOp::Not, Scalar::Int(_)) => {
-                self.emit(Alu(AluOp::Xor, Rax, Imm(-1)));
-                self.extend(scalar);
-            }
-            _ => self.integer_unary(op, scalar)?,
-        }
+        let lays_out = !self.is_laid_out(&place, Operand::Copy(local))?;
+        let from = self.place(Rsi, place, lays_out)?;
+        self.read(local, from)?;
         Ok(())
     }
 
-    pub fn binary(&mut self, op: BinaryOp, scalar: Scalar, right: Operand) -> Result<(), Refusal>
+    pub fn store_place(&mut self, place: Place<'_>, value: Operand) -> Result<(), Refusal>
         ensures {
             OnOk result (
-              Emits self.old self.new (λ plan.
-                spec.Binary plan (binary_op_of op) (scalar_from scalar) (operand_of right)))
+              Emits self.old self.new
+                (λ plan. spec.StorePlace plan (place_of place) (operand_of value)))
         }
     {
-        match scalar {
-            Scalar::Float(format) => self.float_binary(op, format, right)?,
-            Scalar::Bool | Scalar::Int(_) => self.any_word_binary(op, scalar, right)?,
-        }
+        let lays_out = !self.is_laid_out(&place, value)?;
+        let to = self.place(Rdi, place, lays_out)?;
+        self.write_any(to, value)?;
         Ok(())
     }
 
-    fn any_word_binary(
+    pub fn address_of_place(&mut self, place: Place<'_>) -> Result<(), Refusal>
+        ensures {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.AddressOfPlace plan (place_of place)))
+        }
+    {
+        let address = self.place(Rsi, place, false)?;
+        self.emit(Lea(Rax, address));
+        Ok(())
+    }
+
+    /// Computes a place's address, with this base register. With `lays_out`, the code aborts if the
+    /// type has no layout, as MIR does at an access.
+    pub fn place(
         &mut self,
-        op: BinaryOp,
-        scalar: Scalar,
-        right: Operand,
-    ) -> Result<(), Refusal>
-        ensures {
+        base: Register,
+        place: Place<'_>,
+        lays_out: bool,
+    ) -> Result<Address, Refusal>
+        ensures emits {
             OnOk result (
-              Emits self.old self.new (λ plan.
-                spec.AnyWordBinary plan (binary_op_of op) (scalar_from scalar) (operand_of right)))
+              Emits self.old self.new
+                (λ plan. spec.PlaceCode plan base (place_of place) lays_out))
         }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it ≡ spec.place_address plan base (place_of place)
+        }
+        ensures near { IfOk result λ it. IsNear it }
     {
-        let repr = self.operand_repr(right)?;
-        if is_common(op) & is_scalar(repr) {
-            self.word_binary(op, scalar, right)?;
-            return Ok(());
-        }
-
-        self.expect_number(repr)?;
-        self.integer_binary(op, scalar, right)?;
-        Ok(())
+        let Ok(shape) = self.root(place.ty) else {
+            let (address, _, _path) = self.locate(base, place, lays_out)?;
+            return Ok(address);
+        };
+        self.load_scalar(base, place.pointer)?;
+        Ok(self.follow_to_address(base, at(base, 0), Known::Shape(shape), place.projections)?)
     }
 
-    pub fn expect_number(&self, repr: Repr) -> Result<(), Refusal>
-        ensures {
+    /// Also gives its type. That of an open place is its root's, and the path from there.
+    fn locate(
+        &mut self,
+        base: Register,
+        place: Place<'_>,
+        lays_out: bool,
+    ) -> Result<(Address, Known, Path), Refusal>
+        ensures emits {
             OnOk result (
-              (plan : Plan)
+              Emits self.old self.new
+                (λ plan. spec.PlaceCode plan base (place_of place) lays_out))
+        }
+        ensures near { IfOk result λ it. IsNear it.0 }
+        ensures found {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → (it.0 ≡ spec.place_address plan base (place_of place))
+                × (known_at it.1 it.2 ≡ spec.place_known plan (place_of place))
+        }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        let Place {
+            pointer,
+            ty,
+            projections,
+        } = place;
+        match self.root(ty) {
+            Ok(shape) => {
+                self.load_scalar(base, pointer)?;
+                let (address, last) = self.follow(
+                    base,
+                    at(base, 0),
+                    Known::Shape(shape),
+                    projections,
+                )?;
+                Ok((address, last, Vec::new()))
+            }
+            Err(term) => {
+                let needs_layout = self.needs_layout(projections.clone());
+                let path = open::locate(
+                    self,
+                    base,
+                    pointer,
+                    term,
+                    projections,
+                    lays_out | needs_layout,
+                )?;
+                Ok((at(base, 0), Known::Term(term), path))
+            }
+        }
+    }
+
+    fn root(&self, ty: Ty) -> Result<ShapeId, TermIndex>
+        ensures shape {
+            MatchResult result
+              (λ shape.
+                (plan : Plan) → Agrees plan self.now → plan.shapes.shape (ty_of ty) ≡ some shape)
+              λ term. (plan : Plan)
+                → Agrees plan self.now
+                → (ty ≡ Ty.Term term) × (plan.shapes.shape (generic term) ≡ none)
+        }
+        ensures current { IfOk result λ it. IsCurrentKnown self.now.frame.layouts (Known.Shape it) }
+    {
+        match shape_or_term(ty, self.layouts()) {
+            Ok(shape) => Ok(shape),
+            Err(term) => Err(term),
+        }
+    }
+
+    /// Whether any of a place's projections depends on a layout.
+    fn needs_layout(&self, projections: List<'_, Projection>) -> bool
+        ensures { result ≡ steps.lays_out_root false projections }
+    {
+        for projection in projections {
+            let Projection::Unaligned = projection else {
+                return true;
+            };
+        }
+        false
+    }
+
+    fn follow(
+        &mut self,
+        base: Register,
+        mut address: Address,
+        mut ty: Known,
+        projections: List<'_, Projection>,
+    ) -> Result<(Address, Known), Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts ty }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. steps.Follow plan base address (known_from ty) projections))
+        }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it.0 ≡ steps.last_address plan base address (known_from ty) projections
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it.1 ≡ steps.last_known plan (known_from ty) projections
+        }
+        ensures near { IfOk result λ it. IsNear address → IsNear it.0 }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        for projection in projections {
+            (address, ty) = self.project(base, address, ty, projection)?;
+        }
+        Ok((address, ty))
+    }
+
+    /// Like `follow`, but it doesn't look the last type up.
+    fn follow_to_address(
+        &mut self,
+        base: Register,
+        mut address: Address,
+        mut ty: Known,
+        mut projections: List<'_, Projection>,
+    ) -> Result<Address, Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts ty }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. steps.Follow plan base address (known_from ty) projections))
+        }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it ≡ steps.last_address plan base address (known_from ty) projections
+        }
+        ensures near { IfOk result λ it. IsNear address → IsNear it }
+    {
+        while let Some(projection) = projections.next() {
+            if let (Projection::Field(variant, index), 0) = (projection, projections.len()) {
+                return Ok(self.field_address(address, ty, variant, index as u64)?);
+            }
+            (address, ty) = self.project(base, address, ty, projection)?;
+        }
+        Ok(address)
+    }
+
+    fn project(
+        &mut self,
+        base: Register,
+        address: Address,
+        ty: Known,
+        projection: Projection,
+    ) -> Result<(Address, Known), Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts ty }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. steps.Project plan base address (known_from ty) projection))
+        }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it.0 ≡ steps.next_address plan base address (known_from ty) projection
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it.1 ≡ steps.next_known plan (known_from ty) projection
+        }
+        ensures near { IfOk result λ it. IsNear address → IsNear it.0 }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        match projection {
+            Projection::Field(variant, index) => Ok(self.field(
+                address,
+                ty,
+                variant,
+                index as u64,
+            )?),
+            Projection::Element(index) => Ok((address, self.element(base, ty, index)?)),
+            Projection::Further(count) => {
+                self.further(base, ty, count)?;
+                Ok((address, ty))
+            }
+            Projection::Unaligned => Ok((address, ty)),
+        }
+    }
+
+    /// Whether the prologue has laid out a place's type, since it is this operand's.
+    fn is_laid_out(&self, place: &Place<'_>, operand: Operand) -> Result<bool, Refusal>
+        ensures {
+            IfOk result λ it. (plan : Plan)
               → Agrees plan self.now
-              → shared.is_scalar (repr_from repr) || Frame.is_long plan.shapes (repr_from repr)
-                ≡ true)
+              → it ≡ spec.is_type_of
+                  (spec.copied_repr plan (operand_of operand))
+                  (place_of place.now)
         }
     {
-        if !is_scalar(repr) && !is_long(self, repr) {
-            return Err(Refusal::IllTyped);
+        let (Ty::Term(term), Operand::Copy(local)) = (place.ty, operand) else {
+            return Ok(false);
+        };
+        let Repr::Open(own) = self.source_repr(local)? else {
+            return Ok(false);
+        };
+
+        Ok(own == term && place.projections.len() == 0)
+    }
+
+    /// This may change the base register, unless the type is fixed and so fits in the frame.
+    pub fn field(
+        &mut self,
+        address: Address,
+        ty: Known,
+        variant: u32,
+        index: u64,
+    ) -> Result<(Address, Known), Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts ty }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.FieldCode plan address (known_from ty) variant index))
+        }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it.0 ≡ spec.field_address plan address (known_from ty) variant index
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it.1 ≡ spec.field_known plan (known_from ty) variant index
+        }
+        ensures near { IfOk result λ it. IsNear address → IsNear it.0 }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        let address = self.field_address(address, ty, variant, index)?;
+        match ty {
+            Known::Shape(shape) => Ok((
+                address,
+                known(self.layouts().field(shape, variant, index)),
+            )),
+            _ => Ok((address, Known::Nothing)),
+        }
+    }
+
+    /// The same, without the field's type.
+    pub fn field_address(
+        &mut self,
+        address: Address,
+        ty: Known,
+        variant: u32,
+        index: u64,
+    ) -> Result<Address, Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts ty }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.FieldCode plan address (known_from ty) variant index))
+        }
+        ensures address {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → it ≡ spec.field_address plan address (known_from ty) variant index
+        }
+        ensures near { IfOk result λ it. IsNear address → IsNear it }
+        ensures current { OnOk result (IsCurrentKnown self.new.frame.layouts ty) }
+    {
+        match ty {
+            Known::Shape(shape) => {
+                let Some(offset) = field_offset(self.layouts(), shape, variant, index) else {
+                    return Err(Refusal::IllTyped);
+                };
+                Ok(self.advance(address, offset))
+            }
+            Known::Term(term) => {
+                open::add_field(self, address.base, term, variant, index)?;
+                Ok(address)
+            }
+            Known::Nothing => Err(Refusal::IllTyped),
+        }
+    }
+
+    fn advance(&mut self, address: Address, bytes: u64) -> Address
+        ensures adds { Adds self.old self.new (spec.Advance address bytes) }
+        ensures address { result ≡ spec.advanced address bytes }
+        ensures near { IsNear address → IsNear result }
+    {
+        if is_near(address, bytes) {
+            return plus(address, bytes as u32);
+        }
+
+        let bytes = self.word(bytes, Rcx);
+        self.emit(Alu(AluOp::Add, address.base, bytes));
+        address
+    }
+
+    fn further(&mut self, base: Register, ty: Known, count: Operand) -> Result<(), Refusal>
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.FurtherCode plan base (known_from ty) (operand_of count)))
+        }
+        ensures frame { self.new.frame ≡ self.old.frame }
+    {
+        match ty {
+            Known::Shape(shape) => {
+                let size = self.word(self.layouts().layout(shape).size(), Rdx);
+                self.step_by(base, count, size)?;
+            }
+            Known::Term(_) | Known::Nothing => return Err(Refusal::IllTyped),
         }
         Ok(())
     }
 
-    pub fn word_binary(
+    pub fn step_by(&mut self, base: Register, count: Operand, size: Source) -> Result<(), Refusal>
+        ensures emits {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.StepBy plan base (operand_of count) size))
+        }
+        ensures frame { self.new.frame ≡ self.old.frame }
+    {
+        self.load_scalar(Rcx, count)?;
+        self.emit(Imul(Rcx, size));
+        self.emit(Alu(AluOp::Add, base, Reg(Rcx)));
+        Ok(())
+    }
+
+    fn element(&mut self, base: Register, array: Known, index: Operand) -> Result<Known, Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts array }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.ElementCode plan base (known_from array) (operand_of index)))
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it ≡ spec.element_known plan (known_from array)
+        }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it }
+    {
+        self.load_scalar(Rcx, index)?;
+        let element = self.scale_index(array)?;
+        self.emit(Alu(AluOp::Add, base, Reg(Rcx)));
+        Ok(element)
+    }
+
+    /// Multiplies `rcx` by the size of an array's element, and gives the element's type.
+    fn scale_index(&mut self, array: Known) -> Result<Known, Refusal>
+        requires { IsCurrentKnown self.old.frame.layouts array }
+        ensures emits {
+            OnOk result (Emits self.old self.new (λ plan. spec.Scale plan (known_from array)))
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it ≡ spec.element_known plan (known_from array)
+        }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it }
+    {
+        match array {
+            Known::Shape(shape) => {
+                let stride = self.layouts().layout(shape).size()
+                    / element_count(self.layouts().kind(shape))?.max(1);
+                let stride = self.word(stride, Rdx);
+                self.emit(Imul(Rcx, stride));
+                Ok(known(self.layouts().element(shape)))
+            }
+            Known::Term(_) | Known::Nothing => Err(Refusal::IllTyped),
+        }
+    }
+
+    /// Finds a local's bytes and type.
+    pub fn open(&mut self, base: Register, local: Local) -> Result<(Address, Known), Refusal>
+        ensures emits { OnOk result (Emits self.old self.new (λ plan. FindLocal plan base local)) }
+        ensures address {
+            IfOk result
+              λ it. (plan : Plan) → Agrees plan self.old → it.0 ≡ local_address plan base local
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it.1 ≡ spec.described (local_repr plan local)
+        }
+        ensures near { IfOk result λ it. IsNear it.0 }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        let ty = describe(self.operand_repr(Operand::Copy(local))?);
+        Ok((self.local_bytes(base, local)?, ty))
+    }
+
+    /// The same, to read it.
+    pub fn open_source(&mut self, base: Register, local: Local) -> Result<(Address, Known), Refusal>
+        ensures emits { OnOk result (Emits self.old self.new (λ plan. FindSource plan base local)) }
+        ensures address {
+            IfOk result
+              λ it. (plan : Plan) → Agrees plan self.old → it.0 ≡ source_address plan base local
+        }
+        ensures known {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → known_from it.1 ≡ spec.described (source_repr plan local)
+        }
+        ensures near { IfOk result λ it. IsNear it.0 }
+        ensures current { IfOk result λ it. IsCurrentKnown self.new.frame.layouts it.1 }
+    {
+        let ty = describe(self.source_repr(local)?);
+        Ok((self.source_bytes(base, local)?, ty))
+    }
+
+    pub fn construct(
         &mut self,
-        op: BinaryOp,
-        scalar: Scalar,
-        right: Operand,
+        local: Local,
+        variant: u32,
+        fields: List<'_, Operand>,
     ) -> Result<(), Refusal>
-        requires common { spec.is_common (binary_op_of op) ≡ true }
-        requires compiled { spec.IsCompiled (binary_op_of op) }
         ensures {
             OnOk result (
-              Emits self.old self.new (λ plan.
-                spec.WordBinary plan (binary_op_of op) (scalar_from scalar) (operand_of right)))
+              Emits self.old self.new
+                (λ plan. spec.Construct plan local variant (map operand_of fields)))
         }
     {
-        let right = self.source(right, Rcx)?;
-        self.word_operator(op, scalar.is_signed(), right);
-
-        if may_wrap(op) {
-            self.extend(scalar);
-        }
+        self.write_fields(local, variant, fields)?;
+        self.write_variant(local, variant)?;
         Ok(())
     }
 
-    fn word_operator(&mut self, op: BinaryOp, signed: bool, right: Source)
-        requires { spec.is_common (binary_op_of op) ≡ true }
-        ensures { Adds self.old self.new (spec.WordOperator signed right (binary_op_of op)) }
-    {
-        match op {
-            BinaryOp::Add(_) => self.emit(Alu(AluOp::Add, Rax, right)),
-            BinaryOp::Sub(_) => self.emit(Alu(AluOp::Sub, Rax, right)),
-            BinaryOp::Mul(_) => self.emit(Imul(Rax, right)),
-            BinaryOp::Div(_) => self.divide(signed, right),
-            BinaryOp::Rem(_) => {
-                self.divide(signed, right);
-                self.emit(Mov(Rax, Reg(Rdx)));
-            }
-
-            BinaryOp::BitAnd => self.emit(Alu(AluOp::And, Rax, right)),
-            BinaryOp::BitOr => self.emit(Alu(AluOp::Or, Rax, right)),
-            BinaryOp::BitXor => self.emit(Alu(AluOp::Xor, Rax, right)),
-            BinaryOp::Shl(_) => self.shift(ShiftOp::Shl, right),
-            BinaryOp::Shr(_) => self.shift(if signed { ShiftOp::Sar } else { ShiftOp::Shr }, right),
-
-            BinaryOp::Eq => self.compare(Equal, right),
-            BinaryOp::Ne => self.compare(NotEqual, right),
-            BinaryOp::Lt => self.compare(if signed { Less } else { Below }, right),
-            BinaryOp::Le => self.compare(if signed { LessOrEqual } else { BelowOrEqual }, right),
-            BinaryOp::Gt => self.compare(if signed { Greater } else { Above }, right),
-            BinaryOp::Ge => self.compare(if signed { GreaterOrEqual } else { AboveOrEqual }, right),
-
-            _ => unreachable!(),
+    pub fn write_variant(&mut self, local: Local, variant: u32) -> Result<(), Refusal>
+        ensures {
+            OnOk result (Emits self.old self.new (λ plan. spec.WriteVariant plan local variant))
         }
+    {
+        let start = self.local_bytes(Rsi, local)?;
+        let ty = describe(self.operand_repr(Operand::Copy(local))?);
+        write_any_tag(self, start, ty, variant)?;
+        Ok(())
     }
 
-    /// Leaves the quotient in `rax` and the remainder in `rdx`.
-    pub fn divide(&mut self, signed: bool, right: Source)
-        ensures { Adds self.old self.new (spec.Divide signed right) }
-    {
-        self.emit(Mov(Rcx, right));
-
-        if signed {
-            self.emit(Cqo);
-            self.emit(Idiv(Rcx));
-        } else {
-            self.emit(Mov(Rdx, Imm(0)));
-            self.emit(Div(Rcx));
+    fn write_fields(
+        &mut self,
+        local: Local,
+        variant: u32,
+        mut fields: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        ensures {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.WriteFields plan local variant (map operand_of fields) 0))
         }
-    }
-
-    fn shift(&mut self, op: ShiftOp, right: Source)
-        ensures { Adds self.old self.new (spec.ShiftBy op right) }
     {
-        self.emit(Mov(Rcx, right));
-        self.emit(Shift(op, Rax));
-    }
+        let count = fields.len();
 
-    pub fn compare(&mut self, condition: Condition, right: Source)
-        ensures { Adds self.old self.new (spec.CompareWith condition right) }
-    {
-        self.emit(Alu(AluOp::Cmp, Rax, right));
-        self.set(condition);
-    }
-
-    pub fn set(&mut self, condition: Condition)
-        ensures { Adds self.old self.new (SetBit condition) }
-    {
-        self.emit(Set(condition, Rax));
-        self.emit(ZeroExtend(Rax, Width::Bits8));
-    }
-
-    /// Gives the same number, or as near as the type has. An integer that doesn't fit is left as it is.
-    pub fn convert(&mut self, from: Scalar, to: Scalar)
-        ensures { Adds self.old self.new (spec.ConvertScalar (scalar_from from) (scalar_from to)) }
-    {
-        match (from, to) {
-            (Scalar::Float(from), Scalar::Float(to)) => self.float_to_float(from, to),
-            (Scalar::Float(from), Scalar::Int(to)) => self.float_to_int(from, to),
-            (Scalar::Int(from), Scalar::Float(to)) => self.int_to_float(from, to),
-            _ => {}
+        while let Some(value) = fields.next() {
+            let index = count - fields.len() - 1;
+            write_field(self, local, variant, index as u64, value)?;
         }
+        Ok(())
     }
 }
 
-fn is_scalar(repr: Repr) -> bool
-    ensures { result ≡ shared.is_scalar (repr_from repr) }
+pub fn variant_at(pass: &mut Codegen<'_>, place: Place<'_>) -> Result<(), Refusal>
+    ensures {
+        OnOk result (Emits pass.old pass.new (λ plan. spec.VariantAt plan (place_of place)))
+    }
 {
-    matches!(repr, Repr::Scalar(_))
+    let (address, ty, path) = pass.locate(Rsi, place, true)?;
+    read_variant(pass, address, ty, path.as_slice())?;
+    Ok(())
 }
 
-/// Any other operator's result is already in range, or is undefined.
-fn may_wrap(op: BinaryOp) -> bool
-    ensures { result ≡ spec.may_wrap (binary_op_of op) }
+pub fn key_at(pass: &mut Codegen<'_>, place: Place<'_>) -> Result<Option<ShapeId>, Refusal>
+    ensures emits {
+        IfOk result λ tags.
+          Emits pass.old pass.new (λ plan. spec.KeyAt plan (place_of place) (to_maybe tags))
+    }
+    ensures fields { IfOk result λ tags. IfSome tags (HasFields pass.new.frame.layouts) }
 {
-    match op {
-        BinaryOp::Add(mode) | BinaryOp::Sub(mode) | BinaryOp::Mul(mode) =>
-            matches!(mode, Mode::Wrapping),
-        BinaryOp::Shl(_) => true,
-        _ => false,
+    let (address, ty, path) = pass.locate(Rsi, place, true)?;
+    Ok(read_key(pass, address, ty, path.as_slice())?)
+}
+
+pub fn key_of(pass: &mut Codegen<'_>, operand: Operand) -> Result<Option<ShapeId>, Refusal>
+    ensures emits {
+        IfOk result λ tags.
+          Emits pass.old pass.new (λ plan. spec.KeyOf plan (operand_of operand) (to_maybe tags))
+    }
+    ensures fields { IfOk result λ tags. IfSome tags (HasFields pass.new.frame.layouts) }
+{
+    let Operand::Copy(local) = operand else {
+        return Err(Refusal::IllTyped);
+    };
+    let (start, ty) = pass.open_source(Rsi, local)?;
+
+    Ok(read_key(pass, start, ty, &[])?)
+}
+
+pub fn extract(
+    pass: &mut Codegen<'_>,
+    local: Local,
+    operand: Operand,
+    variant: u32,
+    index: u32,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          Emits pass.old pass.new
+            (λ plan. spec.Extract plan local (operand_of operand) variant index))
+    }
+{
+    let Operand::Copy(whole) = operand else {
+        return Err(Refusal::IllTyped);
+    };
+    let (start, ty) = pass.open_source(Rsi, whole)?;
+    let from = pass.field_address(start, ty, variant, index as u64)?;
+
+    pass.read(local, from)?;
+    Ok(())
+}
+
+/// Leaves a value's variant in `rax`.
+pub fn variant_of(pass: &mut Codegen<'_>, operand: Operand) -> Result<(), Refusal>
+    ensures {
+        OnOk result (Emits pass.old pass.new (λ plan. spec.VariantOf plan (operand_of operand)))
+    }
+{
+    let Operand::Copy(local) = operand else {
+        return Err(Refusal::IllTyped);
+    };
+    let (start, ty) = pass.open_source(Rsi, local)?;
+
+    read_variant(pass, start, ty, &[])?;
+    Ok(())
+}
+
+/// A local's type, which is laid out on entry.
+#[inline(always)]
+pub fn describe(repr: Repr) -> Known
+    ensures known { known_from result ≡ spec.described (repr_from repr) }
+    ensures current { (layouts : _) → IsCurrentRepr layouts repr → IsCurrentKnown layouts result }
+{
+    match repr {
+        Repr::Unit => Known::Nothing,
+        Repr::Scalar(_) => Known::Nothing,
+        Repr::Fixed(_, shape) => Known::Shape(shape),
+        Repr::Open(term) => Known::Term(term),
     }
 }
 
-/// The other operators are in `integer.rt`.
-fn is_common(op: BinaryOp) -> bool
-    ensures compiled { IsTrue result → spec.IsCompiled (binary_op_of op) }
-    ensures is { result ≡ spec.is_common (binary_op_of op) }
+fn write_field(
+    pass: &mut Codegen<'_>,
+    local: Local,
+    variant: u32,
+    index: u64,
+    value: Operand,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          Emits pass.old pass.new (λ plan.
+            spec.InField plan Register.Rdi local variant index
+              λ to. WriteAny plan to (operand_of value)))
+    }
 {
-    match op {
-        BinaryOp::Add(mode) | BinaryOp::Sub(mode) | BinaryOp::Mul(mode) =>
-            !matches!(mode, Mode::Saturating),
-        BinaryOp::Div(mode) | BinaryOp::Rem(mode) | BinaryOp::Shl(mode) | BinaryOp::Shr(mode) =>
-            matches!(mode, Mode::Strict),
-        _ => matches!(
-            op,
-            BinaryOp::BitAnd
-                | BinaryOp::BitOr
-                | BinaryOp::BitXor
-                | BinaryOp::Eq
-                | BinaryOp::Ne
-                | BinaryOp::Lt
-                | BinaryOp::Le
-                | BinaryOp::Gt
-                | BinaryOp::Ge
-        ),
+    let (start, ty) = pass.open(Rdi, local)?;
+    let to = pass.field_address(start, ty, variant, index)?;
+
+    pass.write_any(to, value)?;
+    Ok(())
+}
+
+/// Whether the type is a struct, an enum, an array or a vector.
+fn has_fields(layouts: &Layouts<'_>, shape: ShapeId) -> bool
+    requires { IsCurrent layouts.now shape }
+    ensures { result ≡ true → HasFields layouts.now shape }
+{
+    layouts.find_shape(shape).is_some()
+}
+
+/// `None` if the type has no such field.
+fn field_offset(layouts: &Layouts<'_>, shape: ShapeId, variant: u32, index: u64) -> Option<u64>
+    requires { IsCurrent layouts.now shape }
+    ensures { to_maybe result ≡ (shapes_of layouts.now).offset shape variant index }
+{
+    layouts.find_shape(shape)?.offset(variant, index)
+}
+
+#[inline(always)]
+fn known(shape: Option<ShapeId>) -> Known
+    ensures value { known_from result ≡ spec.known_of (to_maybe shape) }
+    ensures shape { shape_of_known result ≡ shape }
+{
+    match shape {
+        Some(shape) => Known::Shape(shape),
+        None => Known::Nothing,
+    }
+}
+
+fn is_near(address: Address, bytes: u64) -> bool
+    ensures value { result ≡ spec.is_near address bytes }
+    ensures bound { result ≡ true → height address + bytes ≤ spec.largest_offset }
+{
+    bytes <= MAX_DISPLACEMENT && address.offset <= (MAX_DISPLACEMENT - bytes) as i32
+}
+
+fn element_count(kind: Kind) -> Result<u64, Refusal>
+    ensures { IfOk result λ it. kind_of kind ≡ array_kind it }
+{
+    match kind {
+        Kind::Array(count) | Kind::Simd(count) => Ok(count),
+        _ => Err(Refusal::IllTyped),
     }
 }

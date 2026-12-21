@@ -1,60 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How `reduce_large` cuts a number of turns, with 126 digits after its point, into the nearest whole one and three parts.
-from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use signed, wrapped
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleFloats.Proofs.Whole use int
-from RattleFloats.Solve.Rat use atom, follows, lin
-from RattleIntegers.Integer use floor_div, magnitude
-from native.Bool use leb-eq-false_iff, ltb-eq-false_iff, ltb-eq-true_iff
-from native.Decide use dec_le
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ
-from reals.Rational.RatLaws use nat-add
-from std.Path use ap, ◌∙◌, ◌≡◌
+-- What `reduce` gives.
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Proofs.ErrorFree use Good
+from RattleFloats.Value use val
+from RattleIeee.Float use Float
+from reals.Analysis.Pi use π/2
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use rat, whole, ◌≤±◌
+from reals.Rational.Rat use abs, 𝟘, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
 
-abbrev pub fraction : ℕ → ℕ
-fraction n = wrapped (wrapped n * 4)
+-- What is left of x after k quarter turns.
+abbrev pub rest : Float → ℕ → ℝ
+rest x k = R.◌-◌ (rat (val x)) (R.◌*◌ (whole k) π/2)
 
-abbrev pub whole_turns : ℕ → ℕ
-whole_turns n = 4 * (n / 2 ^ 128) + (wrapped n + 2 ^ 125) / 2 ^ 126
-
-pub nearest_is :
-    (n other : ℕ) → wrapped (wrapped n + 2 ^ 125) / 2 ^ 126 ≡ (4 * other + whole_turns n) % 4
-nearest_is n other = omega
-
--- s is 1 if the fraction counts down from the next turn.
-abbrev pub Cut : (n s : ℕ) → Type 0
-Cut n s =
-    let f = fraction n in
-    let top = floor_div (signed f) (2 ^ 86) in
-    (n + s * 2 ^ 126
-      ≡ whole_turns n * 2 ^ 126
-        + f / 2 ^ 86 * 2 ^ 84
-        + f / 2 ^ 44 % 2 ^ 42 * 2 ^ 42
-        + f / 2 ^ 2 % 2 ^ 42)
-    × (int top ≡ Q.◌-◌ (nat (f / 2 ^ 86)) (nat (s * 2 ^ 42)))
-    × magnitude top ≤ 2 ^ 41
-    × (s * 2 ^ 42 ≤ f / 2 ^ 86 + 2 ^ 41)
-    × (f / 2 ^ 86 + 1 ≤ s * 2 ^ 42 + 2 ^ 41)
-
-no_less : (u : ℚ) → u ≡ Q.◌-◌ u (nat 0)
-no_less u = lin tt (reify atom) unfold follows in tt
-
-counted_down : (a u w : ℚ) → w ≡ Q.◌+◌ a u → Q.neg a ≡ Q.◌-◌ u w
-counted_down a u w e = lin e (reify atom) unfold follows in tt
-
-pub cut : (n : ℕ) → (s : ℕ) × Cut n s
-cut n = elim (dec_le (2 ^ 127) (fraction n)) [
-  | no h ↦
-      let below : fraction n < 2 ^ 127 = omega in
-      (0, rw ((ltb-eq-true_iff _ _).1 below) (omega, no_less _, omega, omega, omega))
-  | yes h ↦
-      let short : fraction n < 2 ^ 128 = omega in
-      let sum : 1 * 2 ^ 42 ≡ suc ((2 ^ 128 - suc (fraction n)) / 2 ^ 86) + fraction n / 2 ^ 86 =
-        omega in
-      (1,
-        rw ((ltb-eq-false_iff _ _).1 h, (leb-eq-false_iff _ _).1 short)
-          (omega, counted_down _ _ _ (ap nat sum ∙ nat-add _ _), omega, omega, omega))
-]
+pub record Reduced (x : Float) (turns : ℕ) (r : Double) (k : ℕ) : Type 0 where
+  pub turns_are : turns ≡ Nat.◌%◌ k 4
+  pub high : Good r.0
+  pub low : Good r.1
+  pub near : R.◌-◌ (rat (val r.0 + val r.1)) (rest x k) ≤± rat (1 // (2 ^ 90) * abs (val r.0) + 1 // (2 ^ 125))
+  pub most : abs (val r.0) ≤ 786 // 1000
+  pub low_most : abs (val r.1) ≤ 1 // (2 ^ 52) * abs (val r.0) + 1 // (2 ^ 77)
+  pub least : ((k ≡ 0) × (val r.0 ≡ val x) × (val r.1 ≡ 𝟘)) ⊎ (1 // (2 ^ 63) ≤ abs (val r.0))

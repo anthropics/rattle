@@ -1,170 +1,249 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Putting up to six words in the registers for arguments.
+-- Running words and commands inside a function.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Instructions use Rax, Rbp, Register
-from Rattle.assembler.specs.Lemmas.Running use same_address, set_register-same
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, register_number, set_register
-from Rattle.assembler.specs.Running use From, Goal
-from Rattle.x64_refinement.specs.Convention use word_register
-from RattleDenotation.Expressions use Locals, read
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Instructions use
+    JumpIndirect, LeaWide, Mem, Mov, R12, R13, R14, R15, Rax, Rbp, Rbx, Rsp
+from Rattle.assembler.specs.Lemmas.Running use assume_valid, same_address
+from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
+from Rattle.assembler.specs.Machine use Core, load
+from Rattle.assembler.specs.Running use From, Goal, Runner, World
+from RattleDenotation.Expressions use Locals
+from RattleFunction.Agreement use IsWellFormed
 use RattleFunction.Frames as Stack
-from RattleLanguage.Options use traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Operand
-from RattleLanguage.Value use Value
+from RattleFunction.Proofs.Blocks use by_test
 from RattleMachine.Thread use Thread
-from RattleMemory.Memory use Memory
-from RattleMini.Statements.Calls use Passed, as_word, pass, pass_all, put
+from RattleMini.Code use assemble, below, given, invalid
+from RattleMini.Commands use command_code, jump_over
+from RattleMini.Frames use image_depth
+from RattleMini.Item use Item
+from RattleMini.Statements.Calls use go_to
+from RattleMini.Words use Command, Word, address_of
+from RattleMini.X64 use into, is_working, item_address, jump_if_zero, word_code
+from RattleMiniProof.Activation.Changes use frame_fits, is_ordered, is_unreachable, with_scratch
 from RattleMiniProof.Activation.Trees use world_on
-from RattleMiniProof.Control.Claims use IsAt
-from RattleMiniProof.Control.Passing use
-    FitsWord, IsInWord, IsInside, put_runs, word_for, word_found
+use RattleMiniProof.Host as Host
 from RattleMiniProof.Host use runner_of
-from RattleMiniProof.Invariant use Activation, Heap, IsFrame, IsLaidOut, Scope, frame_pointer
-from RattleMiniProof.Machine.Placed use first_of, past, past-join, rest_of, size_of-nothing
-from RattleMiniProof.Machine.Processor use KeepsSaved
-from native.Bool use eqb, ltb
-from native.List use length, take
-from std.Bool use cond, false, true
-from std.List use List, [], ◌++◌ as append, ◌∷◌
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
+from RattleMiniProof.Invariant use
+    Activation, AgreeOutside, HasRegisters, Heap, IsLaidOut, IsOwed, Ready, Scope, frame_pointer,
+    is_temporary, rights_in, stack_pointer, the_frame
+from RattleMiniProof.Machine.Commands.Theorem use command_runs
+from RattleMiniProof.Machine.Meaning use CanCompute, CanRun, address_for, after, value
+from RattleMiniProof.Machine.Placed use
+    At, first_of, not_invalid, past, past-join, rest_of, size_of-nothing
+from RattleMiniProof.Machine.Processor use IsAside, IsAt, KeepsSaved, Kept, Station
+from RattleMiniProof.Machine.X64.Runs use Changed, changed_is_kept
+from RattleMiniProof.Machine.X64.Steps use step, step_jump
+from RattleMiniProof.Machine.X64.Theorem use jump_if_zero_runs, word_runs
+from native.Bool use ltb
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub traverse-take : {A B : Type 0} (f : A → Option B) (count : ℕ) (list : List A) (results : List B)
-    → traverse f list ≡ some results
-    → traverse f (take count list) ≡ some (take count results)
-traverse-take _ zero _ _ _ = refl
-traverse-take _ (suc _) [] results found = rw (← some-injective [] results found)
-traverse-take f (suc count) (first ∷ rest) results found =
-    let (b, head, more) = bind_found (f first) _ found in
-    let (others, tail, same) = bind_found (traverse f rest) _ more in
-    rw (← some-injective (b ∷ others) results same, head, traverse-take f count rest others tail)
+was_kept : {stack : ℕ} {s t : Core} → Changed stack 0 is_working s t → Kept stack 0 s t
+was_kept it =
+    changed_is_kept false Rax refl
+      (record { registers = λ r is_not. it.registers r (grind_qf only is_not); bytes = it.bytes })
 
-registers_differ : (i j : ℕ)
-    → j < i
-    → i < 6
-    → eqb (register_number (word_register j)) (register_number (word_register i)) ≡ false
-registers_differ zero _ never _ = absurd (omega only never)
-registers_differ (suc (suc (suc (suc (suc (suc _)))))) _ _ never = absurd (omega only never)
-registers_differ (suc _) zero _ _ = refl
-registers_differ (suc zero) (suc _) never _ = absurd (omega only never)
-registers_differ (suc (suc _)) (suc zero) _ _ = refl
-registers_differ (suc (suc zero)) (suc (suc _)) never _ = absurd (omega only never)
-registers_differ (suc (suc (suc _))) (suc (suc zero)) _ _ = refl
-registers_differ (suc (suc (suc zero))) (suc (suc (suc _))) never _ = absurd (omega only never)
-registers_differ (suc (suc (suc (suc _)))) (suc (suc (suc zero))) _ _ = refl
-registers_differ (suc (suc (suc (suc zero)))) (suc (suc (suc (suc _)))) never _ =
-    absurd (omega only never)
-registers_differ (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc zero)))) _ _ = refl
-registers_differ (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc (suc _))))) never _ =
-    absurd (omega only never)
+pub jump_over_runs :
+    {linked : Linked} {runner : Runner linked} {goal : Goal runner} {w : World runner} {s : Core}
+    (distance from to : ℕ)
+    → At linked.text (jump_over distance) from
+    → to ≡ past (jump_over distance) from + distance
+    → IsUserAddress to
+    → From goal w to s
+    → From goal w from s
+unfolding jump_over
+jump_over_runs zero _ _ _ lands _ rest = same_address (omega only (lands, size_of-nothing)) rest
+jump_over_runs (suc less) _ to code lands is_low rest =
+    step_jump (suc less) to code (λ sized. omega only (sized, lands)) is_low rest
 
-sets_neither : (i word : ℕ) (s : Core)
-    → KeepsSaved s (set_register (word_register i) word s)
-      × ((set_register (word_register i) word s).register Rax ≡ s.register Rax)
-sets_neither (suc (suc (suc (suc (suc _))))) _ _ = (λ r saved. grind_qf only saved, refl)
-sets_neither _ _ _ = (λ r saved. grind_qf only saved, refl)
+mod _ {linked : Linked} {this : Activation linked} where
+  pub still_has_registers :
+      {s t : Core} → HasRegisters this s → KeepsSaved s t → HasRegisters this t
+  still_has_registers has keeps = record {
+    rsp = keeps Rsp refl ∙ has.rsp;
+    rbp = keeps Rbp refl ∙ has.rbp;
+    others =
+        (λ i. [ keeps Rbx refl i, keeps R12 refl i, keeps R13 refl i, keeps R14 refl i,
+          keeps R15 refl i ])
+        ∙ has.others;
+  }
 
-pub record SetFrom (index : ℕ) (s t : Core) : Type 0 where
-  pub saved : KeepsSaved s t
-  pub rax : t.register Rax ≡ s.register Rax
-  pub bytes : t.bytes ≡ s.bytes
-  pub earlier : (j : ℕ) → j < index → t.register (word_register j) ≡ s.register (word_register j)
+  pub is_aside :
+      (address : ℕ) → is_temporary this address ≡ false → IsAside (stack_pointer this) 0 address
+  is_aside _ is_not = grind_qf only (is_not, (is_ordered this).has_reserve)
 
-mod _ {linked : Linked} (this : Activation linked) (memory : Memory) where
-  abbrev pub AreWords : (bytes : ℕ → ℕ) → List Passed → List Value → Type 0
-  AreWords _ [] [] = Unit
-  AreWords bytes (it ∷ others) (value ∷ rest) =
-      (IsInside this it × IsInWord this memory value (word_for this bytes it) × FitsWord value)
-      × AreWords bytes others rest
-  AreWords _ _ _ = ⊥
+  pub is_at : {s : Core}
+      → HasRegisters this s
+      → load 8 (frame_pointer this - image_depth) s.bytes ≡ linked.start
+      → IsAt (the_frame this) (stack_pointer this) s.bytes s
+  is_at has image = record {
+    pointer = has.rbp;
+    thread = cc only has.others;
+    stack_pointer = has.rsp;
+    image = image;
+    has_bytes = λ _ _. refl;
+  }
 
-  abbrev pub InRegisters : (register : Register → ℕ) (index : ℕ) → List Value → Type 0
-  InRegisters _ _ [] = Unit
-  InRegisters register index (value ∷ rest) =
-      (index < 6 × FitsWord value × IsInWord this memory value (register (word_register index)))
-      × InRegisters register (suc index) rest
+  mod _ {scope : Scope this} (frames : List Stack.Frame) (thread : Thread) (h : Heap)
+      {bytes other : ℕ → ℕ} (frame : IsLaidOut this scope h.memory bytes)
+      (well_formed : IsWellFormed this.host.setting h.memory other) where
+    abbrev pub station_of : Station (runner_of this.host) (world_on this frames thread h)
+    station_of =
+        let order = is_ordered this in
+        record {
+          frame = the_frame this;
+          fits = frame_fits this;
+          rights = rights_in this h;
+          stack = stack_pointer this;
+          has_room = omega only (order.has_reserve, order.has_frame, order.has_plan);
+          has_temporaries = λ address low high.
+              let is_hidden = is_unreachable frame well_formed address (
+                inr (inl (
+                  omega only (low, high, order.has_reserve, order.has_frame, order.has_plan,
+                    scope.has_top)))) in
+              grind_qf only is_hidden;
+          reads_image = λ address low high.
+              let is_hidden = is_unreachable frame well_formed address (
+                inl (inr
+                  (omega only (low, high, order.has_return, order.has_frame, order.has_plan)))) in
+              grind_qf only is_hidden;
+          reads = λ address may. (grind_qf only may, is_aside address (grind_qf only may));
+          writes = λ address may. (grind_qf only may, is_aside address (grind_qf only may),
+              grind_qf only (may, order.has_frame, order.has_plan));
+        }
 
-  pub words_found :
-      {scope : Scope this} {locals : Locals} {bytes : ℕ → ℕ} (operands : List Operand)
-      (passed : List Passed) (values : List Value)
-      → traverse (as_word this.context this.plan) operands ≡ some passed
-      → traverse (read this.context locals) operands ≡ some values
-      → IsFrame this scope locals memory bytes
-      → ((address : ℕ) → bytes address < 256)
-      → AreWords bytes passed values
-  words_found [] passed values found are_read _ _ =
-      rw (← some-injective [] passed found, ← some-injective [] values are_read) tt
-  words_found {locals} (first ∷ rest) passed values found are_read frame are_bytes =
-      let (it, is_it, more) = bind_found (as_word this.context this.plan first) _ found in
-      let (others, are_others, same) =
-        bind_found (traverse (as_word this.context this.plan) rest) _ more in
-      let (value, is_read, later) = bind_found (read this.context locals first) _ are_read in
-      let (last, are_last, equal) = bind_found (traverse (read this.context locals) rest) _ later in
-      rw (← some-injective (it ∷ others) passed same, ← some-injective (value ∷ last) values equal)
-        (word_found this first it value is_it is_read frame are_bytes,
-          words_found rest others last are_others are_last frame are_bytes)
+  mod _ {goal : Goal (runner_of this.host)} {frames : List Stack.Frame} {thread : Thread} {h : Heap}
+      {scope : Scope this} {from : ℕ} {s : Core} where
+    abbrev Reaching : (pc : ℕ) → Core → Type 0
+    Reaching = From goal (world_on this frames thread h)
 
-  pub with_more : {bytes : ℕ → ℕ} (passed more : List Passed) (values extra : List Value)
-      → AreWords bytes passed values
-      → AreWords bytes more extra
-      → AreWords bytes (append passed more) (append values extra)
-  with_more [] _ [] _ _ later = later
-  with_more (_ ∷ others) more (_ ∷ rest) extra first later =
-      (first.0, with_more others more rest extra first.1 later)
-  with_more [] _ (_ ∷ _) _ never _ = absurd never
-  with_more (_ ∷ _) _ [] _ never _ = absurd never
+    -- `frame` only says where MIR's blocks are.
+    pub run_command : (command : Command) {bytes : ℕ → ℕ}
+        → IsLaidOut this scope h.memory bytes
+        → At linked.text (command_code this.host.places command) from
+        → HasRegisters this s
+        → load 8 (frame_pointer this - image_depth) s.bytes ≡ linked.start
+        → CanRun (the_frame this) (rights_in this h) s.bytes command
+        → ((t : Core)
+            → HasRegisters this t
+            → AgreeOutside this t.bytes (after (the_frame this) command s.bytes)
+            → Reaching (past (command_code this.host.places command) from) t)
+        → Reaching from s
+    run_command command frame code has image can rest = assume_valid λ valid.
+        command_runs goal (station_of frames thread h frame valid.well_formed) command s.bytes from
+          s can code (is_at has image)
+          λ t (now, keeps).
+            rest t (still_has_registers has keeps)
+              λ address is_not. now.has_bytes address (is_aside address is_not)
 
-mod _ {linked : Linked} {this : Activation linked} {goal : Goal (runner_of this.host)}
-    {scope : Scope this} {h : Heap} {frames : List Stack.Frame} {thread : Thread} {bytes : ℕ → ℕ}
-    (frame : IsLaidOut this scope h.memory bytes) where
-  pub passes_all : (passed : List Passed) (values : List Value) (index from : ℕ) (s : Core)
-      → index + length values ≤ 6
-      → AreWords this h.memory s.bytes passed values
-      → IsAt this (pass_all index passed) from
-      → s.register Rbp ≡ frame_pointer this
-      → ((t : Core)
-          → SetFrom index s t
-          → InRegisters this h.memory t.register index values
-          → From goal (world_on this frames thread h) (past (pass_all index passed) from) t)
-      → From goal (world_on this frames thread h) from s
-  unfolding pass_all pass
-  passes_all [] [] _ _ s _ _ _ _ rest =
-      same_address (omega only size_of-nothing) (
-        rest s (record { saved = λ _ _. refl; rax = refl; bytes = refl; earlier = λ _ _. refl }) tt)
-  passes_all (it ∷ others) (value ∷ more) index from s fits words code has_rbp rest =
-      let r = word_register index in
-      let is_early : index < 6 = omega only fits in
-      let test : ltb index 6 ≡ true = grind_qf only is_early in
-      let same : pass index it ≡ put r it = rw test in
-      let word = word_for this s.bytes it in
-      let u = set_register r word s in
-      let kept = sets_neither index word s in
-      put_runs {scope = scope} r it (subst (λ c. IsAt this c from) same (first_of code)) has_rbp
-        frame words.0.0
-        (passes_all others more (suc index) _ u (omega only fits) words.1
-          (subst (λ c. IsAt this (pass_all (suc index) others) (past c from)) same (rest_of code))
-          (kept.0 Rbp refl ∙ has_rbp)
-          λ t set given.
-            same_address
-              (past-join _ _ from ∙ ap (λ c. past (pass_all (suc index) others) (past c from)) same)
-              (rest t
-                (record {
-                  saved = λ other is. set.saved other is ∙ kept.0 other is;
-                  rax = set.rax ∙ kept.1;
-                  bytes = set.bytes;
-                  earlier = λ j before.
-                      set.earlier j (omega only before)
-                      ∙ ap (λ b. cond b word (s.register (word_register j)))
-                          (registers_differ index j before is_early);
-                })
-                ((is_early, words.0.2,
-                    subst⁻¹ (IsInWord this h.memory value)
-                      (set.earlier index omega ∙ set_register-same r word s) words.0.1),
-                  given)))
-  passes_all [] (_ ∷ _) _ _ _ _ never _ _ _ = absurd never
-  passes_all (_ ∷ _) [] _ _ _ _ never _ _ _ = absurd never
+    pub run_owed : (command : Command) {changed : Locals}
+        → At linked.text (command_code this.host.places command) from
+        → IsOwed this scope command changed h s
+        → ((t : Core)
+            → Ready this scope changed h.memory t
+            → Reaching (past (command_code this.host.places command) from) t)
+        → Reaching from s
+    run_owed command code owed rest =
+        run_command command (owed.gives _ λ _ _. refl).is_laid_out code owed.registers
+          owed.has_image owed.can_run
+          λ t has same. rest t (record { registers = has; frame = owed.gives t.bytes same })
+
+    mod _ {locals : Locals} (ready : Ready this scope locals h.memory s) where
+      still_ready : {other : ℕ → ℕ} {t : Core}
+          → IsWellFormed this.host.setting h.memory other
+          → Kept (stack_pointer this) 0 s t
+          → Ready this scope locals h.memory t × AgreeOutside this t.bytes s.bytes
+      still_ready {t} well_formed kept =
+          let order = is_ordered this in
+          (record {
+            registers = still_has_registers ready.registers kept.registers;
+            frame = with_scratch ready.frame well_formed t.bytes λ address.
+                by_test (is_temporary this address)
+                  (λ is. inr (inl (
+                      grind_qf only
+                        (is, order.has_reserve, order.has_frame, order.has_plan, scope.has_top))))
+                  λ is_not. inl (kept.bytes address (is_aside address is_not));
+          },
+            λ address is_not. kept.bytes address (is_aside address is_not))
+
+      pub run_word : (word : Word)
+          → At linked.text (word_code this.host.places word 0) from
+          → CanCompute (the_frame this) (rights_in this h) s.bytes word
+          → ((t : Core)
+              → t.register Rax ≡ value (the_frame this) s.bytes word
+              → Ready this scope locals h.memory t
+              → AgreeOutside this t.bytes s.bytes
+              → Reaching (past (word_code this.host.places word 0) from) t)
+          → Reaching from s
+      run_word word code can rest = assume_valid λ valid.
+          word_runs goal (station_of frames thread h ready.frame.is_laid_out valid.well_formed)
+            s.bytes word 0 from s can (is_at ready.registers ready.frame.is_laid_out.has_image) code
+            λ t (has, kept).
+              let (still, same) = still_ready valid.well_formed kept in rest t has still same
+
+      pub run_test : (test : Word) (distance : ℕ)
+          → let code = jump_if_zero this.host.places test 0 distance in
+            At linked.text code from
+            → IsUserAddress (past code from + distance)
+            → CanCompute (the_frame this) (rights_in this h) s.bytes test
+            → (value (the_frame this) s.bytes test ≡ 0
+                → (t : Core) → Ready this scope locals h.memory t
+                → AgreeOutside this t.bytes s.bytes
+                → Reaching (past code from + distance) t)
+            → (¬ (value (the_frame this) s.bytes test ≡ 0)
+                → (t : Core) → Ready this scope locals h.memory t
+                → Reaching (past code from) t)
+            → Reaching from s
+      run_test test distance code is_low can if_zero if_not = assume_valid λ valid.
+          jump_if_zero_runs goal
+            (station_of frames thread h ready.frame.is_laid_out valid.well_formed) s.bytes test 0
+            from s can (is_at ready.registers ready.frame.is_laid_out.has_image) distance code
+            is_low
+            (λ is_zero t changed.
+              let (still, same) = still_ready valid.well_formed (was_kept changed) in
+              if_zero is_zero t still same)
+            λ is_not t changed. if_not is_not t (still_ready valid.well_formed (was_kept changed)).0
+
+      -- Code that names an item is valid only if the item has a place.
+      pub has_place : (item : Item) {at : ℕ}
+          → At linked.text (word_code this.host.places (address_of item) 0) at
+          → Host.IsAt linked.start this.host.places item
+              (value (the_frame this) s.bytes (address_of item))
+      unfolding into item_address value
+      has_place item code = by_place (this.host.places item) refl (rest_of code)
+        where
+          by_place : {at : ℕ} (found : Option ℕ)
+              → this.host.places item ≡ found
+              → At linked.text
+                  (elim found [
+                    | some offset ↦
+                        given
+                          (ltb offset (2 ^ 31))
+                          (assemble [ Mov Rax (Mem (below Rbp image_depth)), LeaWide Rax offset ])
+                    | none ↦ invalid
+                  ])
+                  at
+              → Host.IsAt linked.start this.host.places item (address_for (the_frame this) item)
+          by_place (some offset) same _ = (offset, same, rw same)
+          by_place none _ never = absurd (not_invalid never)
+
+      pub run_go_to : (item : Item)
+          → At linked.text (go_to this.host.places item) from
+          → ((address : ℕ) (t : Core)
+              → Host.IsAt linked.start this.host.places item address
+              → Reaching address t)
+          → Reaching from s
+      unfolding go_to CanCompute
+      run_go_to item code rest =
+          let placed = has_place item (first_of code) in
+          run_word (address_of item) (first_of code) tt λ t has _ _.
+            let is_low : t.register Rax < 2 ^ 47 =
+              omega only (has, placed.2, this.host.places_fit item placed.0 placed.1) in
+            step (JumpIndirect Rax) (rest_of code) is_low tt refl
+              (same_address (sym has) (rest _ t placed))

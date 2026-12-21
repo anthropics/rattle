@@ -1,285 +1,167 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Blocks {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.blocks.crate.needs {𝓁} use
-    impl-Blocks-a-new-invariant_of-result-goal, impl-Blocks-a-new-returns-clause-start-goal,
-    impl-Blocks-a-push-at-invariant_of-self, impl-Blocks-a-push-invariant_of-self-goal,
-    impl-Blocks-a-push-returns-clause-moves-goal,
-    impl-Blocks-a-literal-at-push-requires-clause-room,
-    impl-Blocks-a-literal-push-requires-clause-next-goal,
-    impl-Blocks-a-literal-returns-clause-moves-goal,
-    impl-Blocks-a-pair-at-push-requires-clause-room,
-    impl-Blocks-a-pair-push-requires-clause-next-goal, impl-Blocks-a-pair-returns-clause-moves-goal,
-    impl-Blocks-a-push_if-at-invariant_of-self, impl-Blocks-a-push_if-invariant_of-self-goal,
-    impl-Blocks-a-push_if-returns-clause-moves-goal, impl-Blocks-a-run-at-invariant_of-self,
-    impl-Blocks-a-run-invariant_of-self-goal, impl-Blocks-a-run-push_if-requires-clause-next-goal,
-    impl-Blocks-a-run-returns-clause-moves-goal, impl-Blocks-a-repeat-at-push-requires-clause-room,
-    impl-Blocks-a-repeat-push-requires-clause-next-goal,
-    impl-Blocks-a-repeat-returns-clause-moves-goal,
-    impl-Blocks-a-either-at-push-requires-clause-room,
-    impl-Blocks-a-either-push-requires-clause-next-goal,
-    impl-Blocks-a-either-returns-clause-moves-goal, impl-Blocks-a-finish-finish-requires-goal,
-    impl-Blocks-a-finish-returns-goal, store-write_stored-requires-clause-open-goal,
-    store-finish-requires-goal, store-returns-goal, impl-Blocks-a-write_rest-invariant_of-self-goal,
-    impl-Blocks-a-write_rest-returns-clause-room-goal, write_parts-at-span-requires,
-    write_parts-span-requires-goal, write_parts-overflow_add-to-goal,
-    write_parts-write_block-requires-clause-tokens-goal, write_parts-blocks-preserved-goal
-from Rattle.blocks.crate.proofs.BlockLaws use is_deflated, no_blocks, padded, padded_within
-from Rattle.blocks.crate.proofs.TokenLaws use
-    Stands, no_walk, pair_stands, span-nil, stands, walk_inside, walk_maybe, walk_on, walk_pairs,
-    walk_part, walk_tokens
-from Rattle.blocks.specs use
-    Decodes, IsAt, Progress, Stream, Walks, at, copy, deflate_bound, get_elem?, item, one, span,
-    token, two, width
+-- The loops of `codes`: what holds at each turn.
+
+from Rattle.blocks.specs use Counts, Firsts, IsWhole, Says, at
+from Rattle.format.specs.Bits use msb
+from Rattle.format.specs.Huffman use bl_count, count, next_code, word
 from Rattle.lemmas.specs.Base use
-    ap, drop, get_or-chunk, inl, inr, length, lengths, refl, some, subst, take, take-length, true,
-    ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌, ◌≤◌
-from Rattle.lemmas.specs.Paste use get_or-paste_at, paste, take-paste_below
-from native.List use get_elem?-eq-get_or
+    List, [], ap, cases_lt, cond, drop, drop_all, drop_more, eqb, get_or-replicate,
+    get_or-set_other, get_or-set_same, get_or_past, inl, inr, length, ltb, pow_mono, replicate, set,
+    shr_high, subst, suc, sym, take, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌, ◌≤◌
+from Rattle.lemmas.specs.Counts use
+    bl_count_is, bl_count_zero, count-cons, count-le-length, count-nil, count_more, next_code_step,
+    next_code_zero, used_is, whole_is
+from Rattle.lemmas.specs.HuffmanLaws use Code, Code-fits, code_at
+from Rattle.lemmas.specs.Turn use lsb-turn, turn, turn-lt, turn-mod, turn-split
+from native.List use length-drop
 
-pub store-write_stored-requires-clause-open : store-write_stored-requires-clause-open-goal
-store-write_stored-requires-clause-open known = rw known.new-sink.ensures.value.1 no_blocks
+-- ---- the lengths from v on are counted
 
-pub store-finish-requires : store-finish-requires-goal
-store-finish-requires known =
-    rw known.align.ensures.value (padded known.borrow-write_stored.new.bits)
+pub record Tallies (ls counts : List ℕ) (v : ℕ) : Type 0 where
+  pub inside : v ≤ length ls
+  pub short : (i : ℕ) → v ≤ i → at ls i ≤ 15
+  pub are : (l : ℕ) → l < 16 → at counts l ≡ count (drop v ls) l
 
-pub store-returns : store-returns-goal
-store-returns known =
-    let all = known.borrow-write_stored.new.bits in
-    let done = known.finish.ensures.value in
-    let is = done.2 ∙ ap (λ (s : Stream). s.bits) known.align.ensures.value in
-    let short =
-      padded_within all done.0 (deflate_bound (length known.args.input.now)) is
-        (omega (ap length known.new-sink.ensures.value.1)) in
-    let last : known.args.out.new ≡ known.borrow-align.new.last = grind_qf in
-    (rw (last, (done.1).1 (omega (ap length last)))
-        (is_deflated _ all done.0
-          (rw (known.len.ensures.value, take-length) at known.write_stored.ensures.blocks) is),
-      omega)
-
-pub impl-Blocks-a-new-invariant_of-result : impl-Blocks-a-new-invariant_of-result-goal
-impl-Blocks-a-new-invariant_of-result known = record {
-  room = omega;
-  waiting = no_walk known.args.input.now 0 omega;
-  written = rw known.new.ensures.value.1 no_blocks;
+pub tally_start : (ls : List ℕ) (v : ℕ) → v ≡ length ls → Tallies ls (replicate 16 0) v
+tally_start ls v e = record {
+  inside = omega;
+  short = λ i h. omega (get_or_past ls i 0 omega);
+  are = λ l h.
+      get_or-replicate 16 l 0 0 h ∙ sym (ap (λ xs. count xs l) (drop_all v ls omega) ∙ count-nil l);
 }
 
-pub impl-Blocks-a-new-returns-clause-start : impl-Blocks-a-new-returns-clause-start-goal
-impl-Blocks-a-new-returns-clause-start known = grind (lengths, span-nil)
+mod _ {ls counts : List ℕ} {v : ℕ} (t : Tallies ls counts v) where
+  pub tally_few : (l : ℕ) → l < 16 → at counts l ≤ length ls
+  tally_few l h = omega (t.are l h, count-le-length (drop v ls) l, length-drop v ls)
 
-pushed : (known : impl-Blocks-a-push-at-invariant_of-self)
-    → let f = known.fields_of-self in
-      let now = take (f.count + 1) known.borrow-deref_mut.new in
-      Walks f.input.now f.from now
-      × (span now ≡ span (take f.count f.tokens) + width (item known.args.token))
-pushed known =
-    let f = known.fields_of-self in
-    let next = known.requires.next in
-    rw (← known.deref_mut.ensures.after, known.end-value, known.deref_mut.ensures.before)
-      (walk_on f.input.now f.from f.count _ known.args.token _ f.tokens grind_qf refl
-        known.invariant_of-self.waiting (next.0,
-          subst (λ (p : Progress). IsAt p.input p.at (item known.args.token)) f.is next.1, refl))
+  pub tally_next : (u x c : ℕ)
+      → length counts ≡ 16
+      → u + 1 ≡ v
+      → at ls u ≡ x
+      → x ≤ 15
+      → at counts x ≡ c
+      → Tallies ls (set counts x (c + 1)) u
+  tally_next u x c long e is short was = record {
+    inside = omega t.inside;
+    short = λ i h. grind_qf (t.short i);
+    are = λ l h.
+        let more : count (drop u ls) l ≡ count (drop v ls) l + cond (eqb (at ls u) l) 1 0 =
+          ap (λ xs. count xs l) (drop_more ls u 0 (omega t.inside))
+          ∙ count-cons (at ls u) (drop (u + 1) ls) l
+          ∙ ap (λ n. count (drop n ls) l + cond (eqb (at ls u) l) 1 0) e in
+        grind_qf
+          (t.are l h, get_or-set_same counts x (c + 1) 0, get_or-set_other counts x l (c + 1) 0);
+  }
 
-pub impl-Blocks-a-push-invariant_of-self : impl-Blocks-a-push-invariant_of-self-goal
-impl-Blocks-a-push-invariant_of-self known = record {
-  room = grind_qf;
-  waiting = (pushed known).0;
-  written = known.invariant_of-self.written;
+  pub tally_done : length counts ≡ 16 → v ≡ 0 → Counts ls (set counts 0 0)
+  tally_done long e = record {
+    short = λ i. t.short i omega;
+    are = λ l h. grind_qf (t.are l h, ap (λ n. count (drop n ls) l) e, bl_count_zero ls,
+        bl_count_is ls l, get_or-set_same counts 0 0 0, get_or-set_other counts 0 l 0 0);
+  }
+
+-- ---- the first codes below n bits
+
+abbrev pub FirstsTo : (ls firsts : List ℕ) (n : ℕ) → Type 0
+FirstsTo ls firsts n = (l : ℕ) → l < n → at firsts l ≡ next_code ls l
+
+pub firsts_start : (ls : List ℕ) → FirstsTo ls (replicate 16 0) 1
+firsts_start ls l h = grind_qf (get_or-replicate 16 l zero zero, next_code_zero ls)
+
+pub firsts_next : (ls firsts : List ℕ) (n m x : ℕ)
+    → FirstsTo ls firsts n
+    → 1 ≤ n
+    → n < length firsts
+    → m ≡ n + 1
+    → x ≡ (next_code ls (n - 1) + bl_count ls (n - 1)) * 2
+    → FirstsTo ls (set firsts n x) m
+firsts_next ls firsts n m x f one inside e is l h = grind_qf (f l, next_code_step ls (n - 1),
+    get_or-set_same firsts n x 0 inside, get_or-set_other firsts n l x 0)
+
+mod _ (ls : List ℕ) (few : length ls ≤ 288) where
+  bl_count_few : (l : ℕ) → bl_count ls l ≤ 288
+  bl_count_few l = grind_qf (bl_count_zero ls, bl_count_is ls l, count-le-length ls l)
+
+  next_code_bound : (l : ℕ) → next_code ls l + 576 ≤ 576 * 2 ^ l
+  unfolding next_code
+  next_code_bound zero = omega
+  next_code_bound (suc l) = omega (next_code_bound l, bl_count_few l)
+
+  pub used_small : (l : ℕ) → l ≤ 15 → next_code ls l + bl_count ls l < 2 ^ 25
+  used_small l h = omega (next_code_bound l, bl_count_few l, pow_mono h)
+
+pub is_whole :
+    (ls : List ℕ) → ((v : ℕ) → at ls v ≤ 15) → next_code ls 15 + bl_count ls 15 ≡ 32768 → IsWhole ls
+is_whole ls short e =
+    (record { short = short; room = omega (used_is ls 15) }, grind_qf (whole_is ls, used_is ls 15))
+
+-- ---- the symbols below v have their codes
+
+pub record Assigning (ls next codes : List ℕ) (v : ℕ) : Type 0 where
+  pub next_are : (l : ℕ) → l < 16 → at next l ≡ next_code ls l + bl_count (take v ls) l
+  pub says : (u : ℕ) → u < v → Says (at codes u) (at ls u) (word ls u)
+
+pub assign_start : {ls next : List ℕ} (codes : List ℕ) → Firsts ls next → Assigning ls next codes 0
+assign_start codes f = record {
+  next_are = λ l h. grind_qf (f.are l h, bl_count_zero [], bl_count_is [] l, count-nil l);
+  says = λ u h. absurd omega;
 }
 
-pub impl-Blocks-a-push-returns-clause-moves : impl-Blocks-a-push-returns-clause-moves-goal
-impl-Blocks-a-push-returns-clause-moves known = grind_qf (pushed known.at-overflow_add-count).1
+in_turn : {ls : List ℕ}
+    → Code ls
+    → (v l : ℕ) → v < length ls
+    → at ls v ≡ l
+    → let c = next_code ls l + bl_count (take v ls) l in (c < 2 ^ l) × (msb l c ≡ word ls v)
+unfolding word code_at
+in_turn {ls} C v zero h e = (omega, ap (λ l. msb l (code_at ls v l)) (sym e))
+in_turn {ls} C v (suc b) h e = (Code-fits C v b (h, e), ap (λ l. msb l (code_at ls v l)) (sym e))
 
-literal_token : (known : impl-Blocks-a-literal-at-push-requires-clause-room)
-    → let a = known.args in Stands a.self.old.input a.self.old.at a.byte 1
-literal_token known =
-    let a = known.args in
-    stands a.self.old.input a.self.old.at _ (one a.byte) refl known.ranges.byte known.requires.next
+mod _ {ls next codes : List ℕ} {v : ℕ} (a : Assigning ls next codes v) (C : Code ls)
+    (inside : v < length ls) (l c : ℕ) (long : at ls v ≡ l) (is : at next l ≡ c) where
+  code_is : next_code ls l + bl_count (take v ls) l ≡ c
+  code_is = sym (a.next_are l (omega (C.short v))) ∙ is
 
-pub impl-Blocks-a-literal-push-requires-clause-next :
-    impl-Blocks-a-literal-push-requires-clause-next-goal
-impl-Blocks-a-literal-push-requires-clause-next known =
-    ((literal_token known).0, (literal_token known).1)
+  pub assign_fits : (l ≤ 15) × (c < 2 ^ l)
+  assign_fits = omega (C.short v, (in_turn C v l inside long).0, code_is)
 
-pub impl-Blocks-a-literal-returns-clause-moves : impl-Blocks-a-literal-returns-clause-moves-goal
-impl-Blocks-a-literal-returns-clause-moves known =
-    grind_qf (literal_token known.at-push-requires-clause-room).2
+  pub assign_next : (r w : ℕ)
+      → length next ≡ 16
+      → v < length codes
+      → w ≡ v + 1
+      → Says r l (msb l c)
+      → Assigning ls (set next l (c + cond (ltb 0 l) 1 0)) (set codes v r) w
+  assign_next r w sixteen room e s = subst (Assigning ls _ _) (sym e) (record {
+    next_are = λ k h.
+        let x = c + cond (ltb 0 l) 1 0 in
+        grind_qf (a.next_are k h, C.short v, count_more ls v k inside, bl_count_zero (take v ls),
+          bl_count_is (take v ls) k, bl_count_zero (take (v + 1) ls),
+          bl_count_is (take (v + 1) ls) k, get_or-set_same next l x 0,
+          get_or-set_other next l k x 0);
+    says = λ u h. elim (cases_lt u v) [
+      | inl less ↦ rw (get_or-set_other codes v u r 0 omega) (a.says u less)
+      | inr last ↦
+          let same : u ≡ v = omega in
+          rw
+            (same, get_or-set_same codes v r 0 room, ← (in_turn C v l inside long).1, long, code_is)
+            s
+    ];
+  })
 
-pushed_if : (known : impl-Blocks-a-push_if-at-invariant_of-self)
-    → let f = known.fields_of-self in
-      let now = take (f.count + known.args.more) known.borrow-deref_mut.new in
-      Walks f.input.now f.from now × (span now ≡ span (take f.count f.tokens) + known.args.more)
-pushed_if known =
-    let f = known.fields_of-self in
-    let a = known.args in
-    rw (← known.deref_mut.ensures.after, known.end-value, known.deref_mut.ensures.before)
-      (walk_maybe f.input.now f.from f.count a.more a.byte f.tokens grind_qf known.requires.room.1
-        known.invariant_of-self.waiting
-        λ more.
-          subst (λ (p : Progress). Stands p.input p.at a.byte 1) f.is
-            (stands a.self.old.input a.self.old.at _ (one a.byte) refl known.ranges.byte
-              (known.requires.next more)))
+-- ---- a code, turned round by its two bytes
 
-pub impl-Blocks-a-push_if-invariant_of-self : impl-Blocks-a-push_if-invariant_of-self-goal
-impl-Blocks-a-push_if-invariant_of-self known = record {
-  room = grind_qf;
-  waiting = (pushed_if known).0;
-  written = known.invariant_of-self.written;
-}
-
-pub impl-Blocks-a-push_if-returns-clause-moves : impl-Blocks-a-push_if-returns-clause-moves-goal
-impl-Blocks-a-push_if-returns-clause-moves known =
-    grind_qf (pushed_if known.at-overflow_add-count).1
-
-paired : (known : impl-Blocks-a-run-at-invariant_of-self)
-    → let f = known.fields_of-self in
-      let now = take (f.count + known.args.len / 2) known.borrow-deref_mut.new in
-      Walks f.input.now f.from now
-      × (span now ≡ span (take f.count f.tokens) + 2 * (known.args.len / 2))
-paired known =
-    let f = known.fields_of-self in
-    let input = f.input.now in
-    let next = known.args.next in
-    let pairs = known.pairs-chunk_at_mut in
-    let start = f.from + span (take f.count f.tokens) in
-    let fits : f.count + length pairs.result ≤ length f.tokens = grind_qf in
-    let new : known.borrow-deref_mut.new ≡ paste f.count f.tokens pairs.result = grind_qf in
-    let is : next ≡ take 16 (drop start input) = grind_qf in
-    let byte : (k : ℕ) → k < 16 → get_elem? input (start + k) ≡ some (at next k) = λ k h.
-      rw (is, get_or-chunk start 16 input k 0 h)
-        (get_elem?-eq-get_or input 0 (omega (ap length is, lengths))) in
-    let kept = ap (take f.count) new ∙ take-paste_below _ _ _ fits f.count omega in
-    rw (← kept) (
-      walk_pairs input f.from f.count _ _ (omega (ap length new, lengths))
-        (rw kept known.invariant_of-self.waiting)
-        λ j h.
-          let pair = pairs.ensures.value j omega in
-          rw kept (
-            stands input _ _ (two _ _)
-              (rw new
-                (get_or-paste_at _ _ _ fits _ omega omega ∙ ap (at pairs.result) omega ∙ pair.1))
-              pair.0 (byte (2 * j) omega, ap (get_elem? input) omega ∙ byte (2 * j + 1) omega)))
-
-pub impl-Blocks-a-run-invariant_of-self : impl-Blocks-a-run-invariant_of-self-goal
-impl-Blocks-a-run-invariant_of-self known = record {
-  room = grind_qf;
-  waiting = (paired known).0;
-  written = known.invariant_of-self.written;
-}
-
-pub impl-Blocks-a-run-push_if-requires-clause-next :
-    impl-Blocks-a-run-push_if-requires-clause-next-goal
-impl-Blocks-a-run-push_if-requires-clause-next known =
-    grind_qf (paired known.at-overflow_add-count).1
-
-pub impl-Blocks-a-run-returns-clause-moves : impl-Blocks-a-run-returns-clause-moves-goal
-impl-Blocks-a-run-returns-clause-moves known = grind_qf (paired known.at-overflow_add-count).1
-
-pair_token : (known : impl-Blocks-a-pair-at-push-requires-clause-room)
-    → let a = known.args in
-      Stands a.self.old.input a.self.old.at (a.one + (256 + a.two) * a.more * 2 ^ 23) (1 + a.more)
-pair_token known = pair_stands _ _ _ _ known.args.more omega known.requires.one known.requires.two
-
-pub impl-Blocks-a-pair-push-requires-clause-next : impl-Blocks-a-pair-push-requires-clause-next-goal
-impl-Blocks-a-pair-push-requires-clause-next known = ((pair_token known).0, (pair_token known).1)
-
-pub impl-Blocks-a-pair-returns-clause-moves : impl-Blocks-a-pair-returns-clause-moves-goal
-impl-Blocks-a-pair-returns-clause-moves known =
-    grind_qf (pair_token known.at-push-requires-clause-room).2
-
-repeat_token : (known : impl-Blocks-a-repeat-at-push-requires-clause-room)
-    → let a = known.args in
-      Stands a.self.old.input a.self.old.at
-        (token (copy a.len known.distance_symbol.result a.distance))
-        a.len
-repeat_token known =
-    let next = known.requires.next in
-    let far = known.distance_symbol in
-    stands _ _ _ (copy known.args.len far.result known.args.distance) refl
-      (next.long.0, next.long.1, far.ensures.bound, far.ensures.holds) next
-
-pub impl-Blocks-a-repeat-push-requires-clause-next :
-    impl-Blocks-a-repeat-push-requires-clause-next-goal
-impl-Blocks-a-repeat-push-requires-clause-next known =
-    ((repeat_token known).0, (repeat_token known).1)
-
-pub impl-Blocks-a-repeat-returns-clause-moves : impl-Blocks-a-repeat-returns-clause-moves-goal
-impl-Blocks-a-repeat-returns-clause-moves known =
-    grind_qf (repeat_token known.at-push-requires-clause-room).2
-
-either_token : (known : impl-Blocks-a-either-at-push-requires-clause-room)
-    → let a = known.args in Stands a.self.old.input a.self.old.at known.if-len-lt3.token a.len
-either_token known =
-    let a = known.args in
-    let far = known.distance_symbol in
-    elim known.if-len-lt3.branch [
-      | inl way ↦
-          let next = known.requires.literal way.if-len-lt3.is in
-          rw next.0
-            (stands _ _ _ (one a.byte) (way.token-is ∙ way.token.is) known.ranges.byte next.1)
-      | inr way ↦
-          let next = known.requires.repeat way.if-len-lt3.is in
-          stands _ _ _ (copy a.len far.result a.distance) (way.token-is ∙ known.repeat.is)
-            (next.long.0, next.long.1, far.ensures.bound, far.ensures.holds) next
-    ]
-
-pub impl-Blocks-a-either-push-requires-clause-next :
-    impl-Blocks-a-either-push-requires-clause-next-goal
-impl-Blocks-a-either-push-requires-clause-next known =
-    ((either_token known).0, (either_token known).1)
-
-pub impl-Blocks-a-either-returns-clause-moves : impl-Blocks-a-either-returns-clause-moves-goal
-impl-Blocks-a-either-returns-clause-moves known =
-    grind_qf (either_token known.at-push-requires-clause-room).2
-
-pub impl-Blocks-a-finish-finish-requires : impl-Blocks-a-finish-finish-requires-goal
-impl-Blocks-a-finish-finish-requires known =
-    rw known.align.ensures.value (padded known.borrow-write_block.new.bits)
-
-pub impl-Blocks-a-finish-returns : impl-Blocks-a-finish-returns-goal
-impl-Blocks-a-finish-returns known fits =
-    let input = known.args.self.input in
-    let all = known.borrow-write_block.new.bits in
-    let done = known.finish.ensures.value in
-    let closed : Decodes true all (take (length input) input) = grind_qf in
-    let last : known.args.self.last ≡ known.borrow-align.new.last = grind_qf in
-    rw (last, (done.1).1 (omega (ap length last)))
-      (is_deflated input all done.0 (rw take-length at closed)
-        (done.2 ∙ ap (λ (s : Stream). s.bits) known.align.ensures.value))
-
-pub impl-Blocks-a-write_rest-invariant_of-self : impl-Blocks-a-write_rest-invariant_of-self-goal
-impl-Blocks-a-write_rest-invariant_of-self known =
-    let inside = walk_inside _ _ _ known.invariant_of-self.waiting in
-    let none = no_walk known.fields_of-self.input.now known.args.to grind_qf in
-    record { room = grind_qf; waiting = grind_qf; written = grind_qf }
-
-pub impl-Blocks-a-write_rest-returns-clause-room : impl-Blocks-a-write_rest-returns-clause-room-goal
-impl-Blocks-a-write_rest-returns-clause-room known = grind_qf span-nil
-
-part_walks : (known : write_parts-at-span-requires)
-    → let part = known.index-part.result.now in
-      let rest = drop known.place-end.result known.args.tokens.now in
-      Walks known.args.input.now known.blocks.from part
-      × Walks known.args.input.now (known.blocks.from + span part) rest
-      × (span (drop known.blocks.done known.args.tokens.now) ≡ span part + span rest)
-part_walks known =
-    walk_part _ _ known.blocks.done known.place-end.result known.args.tokens.now _ omega
-      known.index-part.ensures.value known.blocks.invariant.0
-
-pub write_parts-span-requires : write_parts-span-requires-goal
-write_parts-span-requires known =
-    let w = (part_walks known).0 in (walk_tokens _ _ _ w, omega (walk_inside _ _ _ w))
-
-pub write_parts-overflow_add-to : write_parts-overflow_add-to-goal
-write_parts-overflow_add-to known = omega (walk_inside _ _ _ (part_walks known.at-span-requires).0)
-
-pub write_parts-write_block-requires-clause-tokens :
-    write_parts-write_block-requires-clause-tokens-goal
-write_parts-write_block-requires-clause-tokens known =
-    ((part_walks known.at-span-requires).0, omega)
-
-pub write_parts-blocks-preserved : write_parts-blocks-preserved-goal
-write_parts-blocks-preserved known = grind_qf (part_walks known.at-span-requires)
+pub turned : (code len : ℕ)
+    → len ≤ 16
+    → Says ((turn 8 (code % 256) * 256 + turn 8 (code / 256)) / 2 ^ (16 - len)) len (msb len code)
+turned code len h =
+    let j = 16 - len in
+    let is : (turn 8 (code % 256) * 256 + turn 8 (code / 256)) / 2 ^ j ≡ turn len code =
+      ap (λ x. x / 2 ^ j)
+        (ap (λ x. x * 256 + turn 8 (code / 256)) (turn-mod 8 code)
+          ∙ sym (turn-split 8 8 code)
+          ∙ ap (λ n. turn n code) {x = 16} {y = j + len} omega
+          ∙ turn-split j len code)
+      ∙ shr_high (turn len code) j _ (turn-lt j (code / 2 ^ len)) in
+    subst (λ x. Says x len (msb len code)) (sym is)
+      (record { fits = turn-lt len code; is = lsb-turn len code })

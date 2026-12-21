@@ -1,92 +1,70 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A position that names an entry leads to it, so following it ends and doesn't panic.
-from RattleGenerated.Prelude use ThisTarget
-mod Reached {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.std.crate.invariants.Settled {𝓁} use settled
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Places.Located {𝓁} use
-    digit_inside, has_child, in_child, in_own
-from Rattle.std.crate.proofs.Collections.Ordered.Shapes {𝓁} use is_smaller
-from Rattle.std.specs.Collections.Nodes use shape_of
-from Rattle.std.specs.Collections.Nodes.Places use Names
-from RattleOwnership.References use mut_now
-from std.Logic use inl, inr
-from std.Path use sym, ◌∙◌
+-- What the public types' proofs may know of a `RawMap`'s words, and how those come from its root's.
+mod Raw {𝓁} where
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use takes_all
+from Rattle.std.crate.proofs.Collections.Ordered.Places.Naming {𝓁} use names_entry as names_below
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Gaps {𝓁} use
+    place_first, place_fits, place_last, place_rises
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Runs {𝓁} use between_none, between_parts
+from Rattle.std.specs.Collections.Nodes use Node, shape_of
+from Rattle.std.specs.Collections.Nodes.Gaps use last, place as place_below
+from Rattle.std.specs.Collections.Nodes.Raw use IsAt, RawMap, index_at, place
+from Rattle.std.specs.Collections.RawTree use NamesEntry, within
+from native.List use length
+from std.List use [], ◌++◌
+from std.Path use refl, ◌≡◌
 
-pub collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-settled :
-    needs.collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-settled-goal
-collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-settled g _ ends models =
-    sym (settled g.K g.V ends (mut_now models.node)) ∙ settled g.K g.V _ (mut_now models.node)
+mod _ {K V : Type 0} (map : RawMap K V) where
+  pub names_entry : (position index : ℕ)
+      → IsAt map position index
+      → NamesEntry map position × (index_at map position ≡ index)
+  names_entry = names_below map.shape
 
-pub collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-smaller :
-    needs.collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-smaller-goal
-collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-smaller _ it =
-    grind (is_smaller it.fields_of-node.children it.loop-rest.digit it.at_mut-node.result.old grind)
+  pub first_place : place map 0 ≡ 0
+  unfolding place
+  first_place = grind only (place_first map.shape 57)
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-len-allowed :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-len-allowed-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-len-allowed _ it _ =
-    let f = it.fields_of-self in
-    inl λ levels index names.
-      let here : Names levels (shape_of it.args.self.old) it.split-digit.result.0 it.split-digit.result.1.field-0 index =
-        rw (it.split-digit.ensures.digit, it.split-digit.ensures.rest) names in
-      grind (digit_inside levels _ f.entries f.children _ _ index f.is here)
+  pub last_place : place map last ≡ length map.entries
+  unfolding place
+  last_place = refl
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-checked_index_mut-allowed :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-checked_index_mut-allowed-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-checked_index_mut-allowed _ it past =
-    let f = it.fields_of-self in
-    inl λ levels index names.
-      let here : Names levels (shape_of it.args.self.old) it.split-digit.result.0 it.split-digit.result.1.field-0 index =
-        rw (it.split-digit.ensures.digit, it.split-digit.ensures.rest) names in
-      has_child levels _ f.entries f.children _ _ index f.is here it.if-rest-ne0.is (grind past)
+  pub rising : (low high : ℕ) → low ≤ high → place map low ≤ place map high × place map high ≤ length map.entries
+  unfolding place
+  rising low high order = grind only (order, place_rises map.shape 57 low high order)
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-allowed :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-allowed-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-allowed _ it bounds cause =
-    let f = it.fields_of-self in
-    let child = it.checked_index_mut.result in
-    let at : HasAt f.children it.split-digit.result.0 child.old = grind in
-    elim cause [
-      | inl none ↦ inl λ levels index names.
-          let here : Names levels (shape_of it.args.self.old) it.split-digit.result.0 it.split-digit.result.1.field-0 index =
-            rw (it.split-digit.ensures.digit, it.split-digit.ensures.rest) names in
-          let (fewer, inner, there, _, _) =
-            in_child levels _ f.entries f.children _ _ index child.old f.is here it.if-rest-ne0.is at in
-          none fewer inner there
-      | inr panics ↦ inr (bounds panics)
-    ]
+  pub root_place : (root : Node K V) (len : ℕ)
+      → map ≡ record { entries = root.all; len = len; rank = root.rank; shape = shape_of root }
+      → (position : ℕ) → place map position ≡ place_below root 57 position
+  unfolding place
+  root_place root _ is position = grind only (is, place_last root 57 position, place_fits root 57 position)
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-smaller :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-smaller-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-remove_at-entry-smaller _ it _ =
-    grind (is_smaller it.fields_of-self.children it.split-digit.result.0 it.checked_index_mut.result.old grind)
+  pub none_within : (start end : ℕ) → end ≤ start → within map start end ≡ []
+  none_within start end order = between_none map.entries _ _ (rising end start order).0
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-allowed :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-allowed-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-assert!abort-else-digit-allowed _ it _ =
-    let f = it.fields_of-self in
-    inl λ levels index names.
-      let here : Names levels (shape_of it.args.self.old) it.split-digit.result.0 it.split-digit.result.1.field-0 index =
-        rw (it.split-digit.ensures.digit, it.split-digit.ensures.rest) names in
-      let (_, is, _) = in_own levels _ f.entries f.children _ _ index f.is here it.if-rest-ne0.is in
-      grind is
+  pub within_parts : (start middle end : ℕ) → start ≤ middle → middle ≤ end
+      → within map start end ≡ within map start middle ++ within map middle end
+  within_parts start middle end low high =
+      between_parts map.entries _ _ _ (rising start middle low).0 (rising middle end high).0
 
-pub collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-remove_at-entry-allowed :
-    needs.collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-remove_at-entry-allowed-goal
-collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-remove_at-entry-allowed _ it bounds cause = elim cause [
-  | inl none ↦ inl (rw it.fields_of-self.is (none 10))
-  | inr panics ↦ inr (bounds panics)
-]
+  pub all_within : (gap : ℕ) → map.entries ≡ within map 0 gap ++ within map gap last
+  all_within gap =
+      let count = length map.entries in
+      grind only (first_place, last_place, takes_all map.entries count omega,
+        between_parts map.entries 0 (place map gap) count omega (rising gap gap omega).1)
 
-pub collections-btree_map-editing-impl-Node-K-V-hold_at-returns-then-digit-len-clause-lends :
-    needs.collections-btree_map-editing-impl-Node-K-V-hold_at-returns-then-digit-len-clause-lends-goal
-collections-btree_map-editing-impl-Node-K-V-hold_at-returns-then-digit-len-clause-lends _ it levels index names =
-    let f = it.fields_of-node in
-    let (fewer, inner, here, _) = it.loop-rest.invariant.2 levels index names in
-    let stops = has_child fewer _ f.entries f.children _ _ inner f.is here in
-    let (_, is, _) = in_own fewer _ f.entries f.children _ _ inner f.is here (grind stops) in
-    absurd (grind (is, digit_inside fewer _ f.entries f.children _ _ inner f.is here))
+  pub same_place : (other : RawMap K V)
+      → other.shape ≡ map.shape
+      → length other.entries ≡ length map.entries
+      → (gap : ℕ) → place other gap ≡ place map gap
+  unfolding place
+  same_place _ shape count _ = grind only (shape, count)
+
+  pub same_name : (other : RawMap K V)
+      → other.shape ≡ map.shape
+      → (position same index : ℕ) → same ≡ position
+      → IsAt map position index
+      → IsAt other same index
+  same_name _ shape _ _ _ is names = rw (shape, is) names

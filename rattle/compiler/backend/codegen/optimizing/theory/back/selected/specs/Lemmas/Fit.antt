@@ -1,137 +1,142 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Numbers that fit what holds them stay so: at the start of a call, across a call, and through any
--- line.
-from Prim.Native.Nat use suc, suc-le-suc, ℕ, ◌<◌, ◌^◌
-from Rattle.selected.specs.Chip use Chip
-from Rattle.selected.specs.Selected use Fit
-from Rattle.wide_low.specs.Lemmas.Calls use after_either
-from Rattle.wide_low.specs.Meaning use
-    Regs, after_call, any_regs, clobber, core, from_core, get, holds_bits, keeps, put, put_both,
-    receive, receive_all, restored
-from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_low.types use Loc
-from Rattle.wide_run.specs.Places use Places, Where, gpr, stack, vec
-from Rattle.wide_run.specs.Run use AreBytes, AreWords, Junk, Mem
-from RattleIeee.Float use binary64
-from RattleLemmas.Instructions use perform
-from RattleLemmas.Processor use Core, IsWellFormed
-from RattleLemmas.Proofs.Memory use update-lt
-from RattleLemmas.Proofs.Tests use Passes-eqb_self, true_of_Passes
-from RattleLemmas.Proofs.Words use cond-lt, replace_low-lt
-from RattleLemmas.Widths use width_of
-from native.Bits use two-pow-pos
-from native.Bool use eqb, leb
-from native.List use get_or, length
-from native.Nat use mod-lt
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+-- How two floats compare: with a NaN not at all, and else in a total order.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌
+from RattleIeee.Compare use below, eq, level, lt
+from RattleIeee.Float use Float, down, fin, inf, is_nan, nan, up
+from RattleLemmas.Proofs.Tests use
+    Passes-eqb_self, Passes-ltb, eq_of_Passes-eqb, false_unless_Passes, lt_of_Passes-ltb,
+    true_of_Passes
+from native.Bool use eqb, ltb
+from native.Decide use dec_lt, ℕ_discrete
+from std.Bool use Bool, false, not, true, true≢false, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌≡◌
 
-mod _ {O C : Type 0} (τ : Target O C) where
-  pub any_Fit : (z : Junk) → Fit (any_regs τ z)
-  any_Fit z = record {
-    general = λ r. mod-lt _ (two-pow-pos 64);
-    vector = λ x. mod-lt _ (two-pow-pos 128);
-    arguments = λ k. mod-lt _ (two-pow-pos 64);
-    outgoing = λ k. mod-lt _ (two-pow-pos 64);
-  }
+-- three ways two numbers can stand
+order3 : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+order3 a b = elim (dec_lt a b) [
+  | yes l ↦ inl l
+  | no l ↦ elim (dec_lt b a) [ yes g ↦ inr (inr g) | no g ↦ inr (inl omega) ]
+]
 
-mod _ {O C : Type 0} {τ : Target O C} where
-  pub both-fit :
-      {t : Regs τ} → Fit t → (d : Loc) (v u : ℕ) → v < 2 ^ holds_bits d → Fit (put_both t d v u)
-  both-fit f (Loc.Gpr r) v u h = record {
-    general = update-lt _ r.n v _ f.general h;
-    vector = f.vector;
-    arguments = f.arguments;
-    outgoing = f.outgoing;
-  }
-  both-fit f (Loc.Xmm x) v u h = record {
-    general = f.general;
-    vector = update-lt _ x.n v _ f.vector h;
-    arguments = f.arguments;
-    outgoing = f.outgoing;
-  }
-  both-fit f (Loc.In k) v u h = record {
-    general = f.general;
-    vector = f.vector;
-    arguments = update-lt _ k v _ f.arguments h;
-    outgoing = f.outgoing;
-  }
-  both-fit f (Loc.Out k) v u h = record {
-    general = f.general;
-    vector = f.vector;
-    arguments = f.arguments;
-    outgoing = update-lt _ k v _ f.outgoing h;
-  }
+lt-true : (a b : ℕ) → a < b → ltb a b ≡ true
+lt-true a b h = true_of_Passes (ltb a b) (Passes-ltb a b h)
 
-  pub put-Fit : {t : Regs τ} → Fit t → (d : Loc) (v : ℕ) → v < 2 ^ holds_bits d → Fit (put t d v)
-  put-Fit f d v = both-fit f d v 0
+lt-false : (a b : ℕ) → ¬ (a < b) → ltb a b ≡ false
+lt-false a b h = false_unless_Passes (ltb a b) λ q. h (lt_of_Passes-ltb a b q)
 
-  pub get-Fit : {t : Regs τ} → Fit t → (s : Loc) → get t s < 2 ^ holds_bits s
-  get-Fit f (Loc.Gpr r) = f.general r.n
-  get-Fit f (Loc.Xmm x) = f.vector x.n
-  get-Fit f (Loc.In k) = f.arguments k
-  get-Fit f (Loc.Out k) = f.outgoing k
+eq-true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eq-true a b e = true_of_Passes (eqb a b) (rw e (Passes-eqb_self b))
 
-  pub receive-Fit : {t : Regs τ} → Fit t → (p : Where) (w : ℕ) → w < 2 ^ 64 → Fit (receive t p w)
-  receive-Fit f (gpr r) w h = put-Fit f (Loc.Gpr record { n = r }) w h
-  receive-Fit {t} f (vec x) w h =
-      both-fit f (Loc.Xmm record { n = x }) _ (t.high x)
-        (replace_low-lt (width_of binary64) (t.vec x) w (f.vector x) h)
-  receive-Fit f (stack k) w h = put-Fit f (Loc.In k) w h
+eq-false : (a b : ℕ) → ¬ (a ≡ b) → eqb a b ≡ false
+eq-false a b h = false_unless_Passes (eqb a b) λ q. h (eq_of_Passes-eqb a b q)
 
-  pub receive_all_Fit : {t : Regs τ}
-      → Fit t
-      → (ps : List Where) (ws : List ℕ) → AreWords ws
-      → Fit (receive_all t ps ws)
-  receive_all_Fit f [] ws h = f
-  receive_all_Fit {t} f (p ∷ ps) [] h =
-      receive_all_Fit {t = receive t p 0} (receive-Fit f p 0 (two-pow-pos 64)) ps [] h
-  receive_all_Fit {t} f (p ∷ ps) (w ∷ ws) h =
-      receive_all_Fit {t = receive t p w} (receive-Fit f p w (h 0)) ps ws λ i. h (suc i)
+beq_level : (s t : Bool) (b : ℕ) → level s b t b ≡ level t b s b
+beq_level true true b = refl
+beq_level true false b = refl
+beq_level false true b = refl
+beq_level false false b = refl
 
-  clobber-Fit : {t : Regs τ} → Fit t → (z : Junk) → Fit (clobber t z)
-  unfolding clobber
-  clobber-Fit f z = record {
-    general = λ r. cond-lt (keeps τ r) (f.general r) ((any_Fit τ z).general r);
-    vector = λ x. cond-lt (leb τ.first x) (f.vector x) ((any_Fit τ z).vector x);
-    arguments = f.arguments;
-    outgoing = (any_Fit τ z).outgoing;
-  }
+level_comm : (s : Bool) (a : ℕ) (t : Bool) (b : ℕ) → level s a t b ≡ level t b s a
+level_comm s a t b = elim (ℕ_discrete a b) [
+  | yes e ↦ rw e (beq_level s t b)
+  | no e ↦ rw (eq-false a b e, eq-false b a λ q. e (sym q))
+]
 
-  pub after_call-Fit : {t : Regs τ} (p : Places) → Fit t → (z : Junk) → Fit (after_call p t z)
-  after_call-Fit {t} p f z =
-      after_either Fit p t z
-        (record {
-          general = f.general;
-          vector = f.vector;
-          arguments = f.arguments;
-          outgoing = f.outgoing;
-        })
-        (clobber-Fit f z)
+and-false : (b : Bool) → (b && false) ≡ false
+and-false true = refl
+and-false false = refl
 
-  pub wf_of : {t : Regs τ} (m : Mem) → Fit t → AreBytes m.at → IsWellFormed (core t m)
-  wf_of m f b = (f.general, f.vector, b)
+-- a sum that is not 0: the two words do not stand for one zero
+and_none : (a b : ℕ) → ¬ (b + a ≡ 0) → (eqb a b && eqb a 0) ≡ false
+and_none a b z = elim (ℕ_discrete a 0) [
+  | yes e ↦ rw (e, eq-false 0 b λ q. z omega)
+  | no e ↦ rw (eq-false a 0 e, and-false (eqb a b))
+]
 
-mod _ {O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  -- what an operation leaves fits
-  pub op-Fit : (op : O) (t : Regs τ) (m : Mem) (c : Core τ.isa)
-      → Fit t
-      → AreBytes m.at
-      → perform (τ.meaning op) (core t m) ≡ some c
-      → Fit (from_core t c) × AreBytes c.mem
-  op-Fit op t m c f b e =
-      let k = χ.fits op (core t m) c (wf_of m f b) e in
-      (record { general = k.0; vector = k.1; arguments = f.arguments; outgoing = f.outgoing }, k.2)
+total_below :
+    (s : Bool) (a : ℕ) (t : Bool) (b : ℕ) → (below s a t b || level s a t b) ≡ not (below t b s a)
+total_below false a false b = elim (order3 a b) [
+  | inl l ↦ rw (lt-true a b l, lt-false b a λ g. omega)
+  | inr (inl e) ↦ rw (e, lt-false b b λ g. omega, eq-true b b refl)
+  | inr (inr g) ↦ rw (lt-false a b λ l. omega, eq-false a b λ q. omega, lt-true b a g)
+]
+total_below false a true b = elim (ℕ_discrete (b + a) 0) [
+  | yes z ↦ let a0 : a ≡ 0 = omega in let b0 : b ≡ 0 = omega in rw (a0, b0)
+  | no z ↦ rw (lt-true 0 (b + a) omega) (and_none a b z)
+]
+total_below true a false b = elim (ℕ_discrete (a + b) 0) [
+  | yes z ↦ let a0 : a ≡ 0 = omega in let b0 : b ≡ 0 = omega in rw (a0, b0)
+  | no z ↦ rw (lt-true 0 (a + b) omega)
+]
+total_below true a true b = elim (order3 a b) [
+  | inl l ↦ rw (lt-false b a λ g. omega, eq-false a b λ q. omega, lt-true a b l)
+  | inr (inl e) ↦ rw (e, lt-false b b λ g. omega, eq-true b b refl)
+  | inr (inr g) ↦ rw (lt-true b a g, lt-false a b λ l. omega)
+]
 
--- the saved registers, which a return compares with those at the entry, are as they were
-pub restored_by : (now first : ℕ → ℕ) (rs : List ℕ)
-    → ((i : ℕ) → i < length rs → now (get_or rs i 0) ≡ first (get_or rs i 0))
-    → restored now first rs ≡ true
-restored_by now first [] h = refl
-restored_by now first (r ∷ rs) h =
-    rw (h 0 omega, true_of_Passes (eqb (first r) (first r)) (Passes-eqb_self (first r)))
-      (restored_by now first rs λ i l. h (suc i) (suc-le-suc l))
+pub eq_comm : (x y : Float) → eq x y ≡ eq y x
+unfolding eq
+eq_comm (nan _ _ _) (nan _ _ _) = refl
+eq_comm (nan _ _ _) (inf t) = refl
+eq_comm (nan _ _ _) (fin t n d) = refl
+eq_comm (inf s) (nan _ _ _) = refl
+eq_comm (inf true) (inf true) = refl
+eq_comm (inf true) (inf false) = refl
+eq_comm (inf false) (inf true) = refl
+eq_comm (inf false) (inf false) = refl
+eq_comm (inf s) (fin t n d) = refl
+eq_comm (fin s m e) (nan _ _ _) = refl
+eq_comm (fin s m e) (inf t) = refl
+eq_comm (fin s m e) (fin t n d) = level_comm s (m * up e * down d) t (n * up d * down e)
+
+pub total : (x y : Float) → is_nan x ≡ false → is_nan y ≡ false → (lt x y || eq x y) ≡ not (lt y x)
+unfolding lt eq is_nan
+total (nan _ _ _) y a b = absurd (true≢false a)
+total (inf s) (nan _ _ _) a b = absurd (true≢false b)
+total (inf true) (inf true) a b = refl
+total (inf true) (inf false) a b = refl
+total (inf false) (inf true) a b = refl
+total (inf false) (inf false) a b = refl
+total (inf true) (fin t n d) a b = refl
+total (inf false) (fin t n d) a b = refl
+total (fin s m e) (nan _ _ _) a b = absurd (true≢false b)
+total (fin s m e) (inf true) a b = refl
+total (fin s m e) (inf false) a b = refl
+total (fin s m e) (fin t n d) a b = total_below s (m * up e * down d) t (n * up d * down e)
+
+pub nan_eq : (x y : Float) → (is_nan x || is_nan y) ≡ true → eq x y ≡ false
+unfolding eq is_nan
+nan_eq (nan _ _ _) y e = refl
+nan_eq (inf s) (nan _ _ _) e = refl
+nan_eq (inf s) (inf t) e = absurd (true≢false (sym e))
+nan_eq (inf s) (fin t n d) e = absurd (true≢false (sym e))
+nan_eq (fin s m x) (nan _ _ _) e = refl
+nan_eq (fin s m x) (inf t) e = absurd (true≢false (sym e))
+nan_eq (fin s m x) (fin t n d) e = absurd (true≢false (sym e))
+
+pub nan-lt : (x y : Float) → (is_nan x || is_nan y) ≡ true → lt x y ≡ false
+unfolding lt is_nan
+nan-lt (nan _ _ _) y e = refl
+nan-lt (inf s) (nan _ _ _) e = refl
+nan-lt (inf s) (inf t) e = absurd (true≢false (sym e))
+nan-lt (inf s) (fin t n d) e = absurd (true≢false (sym e))
+nan-lt (fin s m x) (nan _ _ _) e = refl
+nan-lt (fin s m x) (inf t) e = absurd (true≢false (sym e))
+nan-lt (fin s m x) (fin t n d) e = absurd (true≢false (sym e))
+
+pub nan_swap : (a b : Bool) → (a || b) ≡ true → (b || a) ≡ true
+nan_swap true true e = refl
+nan_swap true false e = refl
+nan_swap false true e = refl
+nan_swap false false e = e
+
+pub or_left_false : (a b : Bool) → (a || b) ≡ false → a ≡ false
+or_left_false true b e = e
+or_left_false false b e = refl
+
+pub or_right_false : (a b : Bool) → (a || b) ≡ false → b ≡ false
+or_right_false true b e = absurd (true≢false e)
+or_right_false false b e = e

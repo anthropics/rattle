@@ -2,76 +2,82 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Packs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Sums
-pub mod Search
-pub mod Order
-pub mod Late
-pub mod Handing
-pub mod Fields
-pub mod Counts
-pub mod Check
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.check_reshape.specs.Paths use code_at
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Grown use RowsGrew, Sized
-from Rattle.mid_func.specs.Filled use Room
+from Rattle.mid.specs.TheConstants use INSTS
 use Rattle.simplify.crate.given {𝓁} as goal
+from Rattle.simplify.specs.Checks.Packing use
+    AllTaken, ClearUpto, Movables, NoneTaken, PackedAt, TakenFit
+from Rattle.simplify.specs.Lemmas.Checking.Packing use SoFar, Upto
+from std.Path use ◌≡◌
 
-abbrev pub sink-packs-impl-Tables-copy_rows : goal.sink-packs-impl-Tables-copy_rows-given {0}
-sink-packs-impl-Tables-copy_rows = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
+abbrev pub sink-packs-check-are_movable : goal.sink-packs-check-are_movable-given {0}
+sink-packs-check-are_movable = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Movables now.f.now now.first k-at;
 }
 
-abbrev pub sink-packs-impl-Tables-note_uses : goal.sink-packs-impl-Tables-note_uses-given {0}
-sink-packs-impl-Tables-note_uses = record {
+abbrev pub sink-packs-check-block_holds : goal.sink-packs-check-block_holds-given {0}
+sink-packs-check-block_holds = record {
+  loop-left = λ now.
+      TakenFit now.t.old
+      × (now.x + now.left ≤ INSTS)
+      × (now.y + now.left ≤ INSTS)
+      × Upto now.source.now now.target.now (code_at now.source.now now.b).0
+          (code_at now.target.now now.b).0 now.x now.y now.left;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub sink-packs-check-closed_run : goal.sink-packs-check-closed_run-given {0}
+sink-packs-check-closed_run = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
 }
 
-abbrev pub sink-packs-impl-Tables-survey : goal.sink-packs-impl-Tables-survey-given {0}
-sink-packs-impl-Tables-survey = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Unit;
+abbrev pub sink-packs-check-holds : goal.sink-packs-check-holds-given {0}
+sink-packs-check-holds = record {
   loop-b = λ now.
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Room now.list;
+        λ b-at.
+          TakenFit now.t.old × ((j : ℕ) → j < b-at → PackedAt now.source.now now.target.now j);
 }
 
-abbrev pub sink-packs-impl-Tables-survey_rows : goal.sink-packs-impl-Tables-survey_rows-given {0}
-sink-packs-impl-Tables-survey_rows = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Room now.list.old;
-}
-
-abbrev pub sink-packs-impl-Tables-write_rows : goal.sink-packs-impl-Tables-write_rows-given {0}
-sink-packs-impl-Tables-write_rows = record {
-  loop-first =
-      λ now. Sized now.out.old × RowsGrew now.args.out.old now.out.old × (now.first ≤ now.end);
-  loop-first-measure = λ now. now.end - now.first;
-}
-
-abbrev pub sink-packs-impl-Tables-write_window : goal.sink-packs-impl-Tables-write_window-given {0}
-sink-packs-impl-Tables-write_window = record {
+abbrev pub sink-packs-check-impl-Taken-clear : goal.sink-packs-check-impl-Taken-clear-given {0}
+sink-packs-check-impl-Taken-clear = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
+        λ k-at. TakenFit now.self.old × NoneTaken now.self.old k-at;
 }
 
-abbrev pub sink-packs-movable_rows : goal.sink-packs-movable_rows-given {0}
-sink-packs-movable_rows = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+abbrev pub sink-packs-check-impl-Taken-is_all : goal.sink-packs-check-impl-Taken-is_all-given {0}
+sink-packs-check-impl-Taken-is_all = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. AllTaken now.self.now k-at;
 }
 
-abbrev pub sink-packs-pack : goal.sink-packs-pack-given {0}
-sink-packs-pack = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.spare.old;
+abbrev pub sink-packs-check-impl-Taken-is_clear :
+    goal.sink-packs-check-impl-Taken-is_clear-given {0}
+sink-packs-check-impl-Taken-is_clear = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          TakenFit now.self.old
+          × (now.self.old.lines ≡ now.self-initial.old.lines)
+          × ClearUpto now.f.now now.self-initial.old now.first now.nth k-at;
+}
+
+abbrev pub sink-packs-check-impl-Taken-takes_all :
+    goal.sink-packs-check-impl-Taken-takes_all-given {0}
+sink-packs-check-impl-Taken-takes_all = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          TakenFit now.self.old
+          × SoFar now.source.now now.target.now now.self.old.lines now.run.first now.y now.run.len
+              k-at;
 }

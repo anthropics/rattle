@@ -1,14 +1,20 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [BoundaryMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A composite is its closed cap only if EVERY side of the tube is that cap. The last side is q @ k, so the composite
--- is stuck (docs/kernel/kan-data.md "Composition"), and under i = 1 it is x.
--- Twin: accept/kan-data/LastSideOfATubeLeavesAClosedCapTwin.core.antt.
+-- At a plain declaration the eliminator has no equation on an hcom (docs/kernel/theory-data.md, row E3, "not plain"), so these two
+-- are stuck, each a composition under an eliminator. The caps are `nil` and `nil`, and the tubes are one path, under i = 0, where
+-- both types are List A. But one is made at List (P @ i) and the other at List (Q @ i). With P on both sides:
+-- accept/kan-data/StuckCompositionsAtTwoTypesUnderEliminatorsTwin.
+
+data List (A : Type 0) : Type 0 where
+  nil  : List A
+  cons : A → List A → List A
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
+  suc  : ℕ → ℕ
 
-claim : (x : ℕ) (q : Path ℕ zero x) (Q : ℕ → Type 0) (i : 𝕀)
-  → Q (hcom 0 1 ℕ [i = 0 ↦ k. zero | i = 1 ↦ k. q @ k] zero) → Q zero
-claim = λ x q Q (i : 𝕀) h. h
+t : (A B C : Type 0) (P : Path (Type 0) A B) (Q : Path (Type 0) A C) (p : Path (List A) nil nil) (i : 𝕀) → Path ℕ
+  (elim List {0} (P @ i) (λ _. ℕ) zero (λ _ _ n. n) (hcom 0 1 (List (P @ i)) [i = 0 ↦ y. p @ y] nil))
+  (elim List {0} (Q @ i) (λ _. ℕ) zero (λ _ _ n. n) (hcom 0 1 (List (Q @ i)) [i = 0 ↦ y. p @ y] nil))
+t = λ A B C P Q p (i : 𝕀). ⟨_⟩ elim List {0} (P @ i) (λ _. ℕ) zero (λ _ _ n. n) (hcom 0 1 (List (P @ i)) [i = 0 ↦ y. p @ y] nil)

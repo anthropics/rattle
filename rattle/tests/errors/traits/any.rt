@@ -1,42 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `fn(&u8) -> ()` doesn't implement `Any`, since `fn(&u8) -> ()` doesn't implement `Spelled`
+ --> any.rt:9:5
+  |
+9 |     TypeId::of::<fn(&u8)>()
+  |     ^^^^^^^^^^^^^^^^^^^^^^^
 
-//! What isn't `Any`.
+error: `Box<dyn Fn<(&u8,), Output = ()>>` doesn't implement `Any`, since `dyn Fn<(&u8,), Output = ()>` doesn't implement `Spelled`
+  --> any.rt:13:5
+   |
+13 |     TypeId::of::<Box<dyn Fn(&u8)>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-use std::any::{Any, TypeId};
+error: `T` doesn't implement `Any`, since `T` doesn't implement `Spelled`
+  --> any.rt:17:5
+   |
+17 |     TypeId::of::<T>()
+   |     ^^^^^^^^^^^^^^^^^
 
-fn of_a_function_pointer() -> TypeId {
-    TypeId::of::<fn(&u8)>()
-}
+error: this uses an `impl Trait` as `Any`, which its real type doesn't implement
+  --> any.rt:28:1
+   |
+28 | fn of_a_returned_type() -> TypeId {
+   | ^
 
-fn of_a_dyn() -> TypeId {
-    TypeId::of::<Box<dyn Fn(&u8)>>()
-}
+error: this uses an `impl Trait` as `Any`, which its real type doesn't implement
+  --> any.rt:32:1
+   |
+32 | fn of_one_inside_another() -> TypeId {
+   | ^
 
-fn with_no_bound<T: 'static>() -> TypeId {
-    TypeId::of::<T>()
-}
+error: `&dyn Of<T> + Of<u8> + Both<T>` doesn't implement `Any`, since `dyn Of<T> + Of<u8> + Both<T>` doesn't implement `Spelled`
+  --> any.rt:41:5
+   |
+41 |     TypeId::of::<&'static dyn Both<T>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn pointer() -> impl Copy + 'static {
-    of_a_dyn as fn() -> TypeId
-}
-
-fn id_of<T: Any>(_value: &T) -> TypeId {
-    TypeId::of::<T>()
-}
-
-fn of_a_returned_type() -> TypeId {
-    id_of(&pointer())
-}
-
-fn of_one_inside_another() -> TypeId {
-    id_of(&Some(pointer()))
-}
-
-trait Of<T> {}
-
-trait Both<T>: Of<T> + Of<u8> {}
-
-fn of_a_dyn_with_a_trait_twice<T: Any>() -> TypeId {
-    TypeId::of::<&'static dyn Both<T>>()
-}
+found 6 errors

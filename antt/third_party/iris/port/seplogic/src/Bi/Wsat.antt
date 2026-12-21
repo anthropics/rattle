@@ -1,819 +1,1333 @@
 -- Modified by Anthropic, 2026-12-14
 
--- seplogic.Bi.Wsat
+-- seplogic.ProofMode.Invariants
 from collections.BooleanAlgebra use
-    Disjoint-sdiff_self_right, GeneralizedBooleanAlgebra-Laws, sup-sdiff_cancel_right
+    Disjoint-sdiff_self_right, GeneralizedBooleanAlgebra-Laws, inf-sdiff_self_left, sdiff-le,
+    sup-inf-sdiff, sup-sdiff_cancel_right
 use collections.BooleanAlgebra.GeneralizedBooleanAlgebra
-use collections.BoundedOrder.OrderBot
-from collections.Disjoint use Disjoint, Disjoint-prop, Disjoint-self
+from collections.Disjoint use Disjoint, Disjoint-prop
 use collections.Finset
-from collections.Finset use
-    Finset, Mem, Mem-prop, SSubset, Subset, generalized_boolean_algebra_laws, inter, sdiff, union
-from collections.Function use update
-from collections.Part use Part, mem-map_iff, mem-some, ◌∈◌
-from collections.PartialOrder use Laws
+from collections.Finset use Finset, Mem, Mem-prop, erase, mem-union_left, mem-union_right, union
+from collections.Function use update, update_of_ne, update_self
 use collections.Set
-from collections.Set use Set, ◌∉◌, ◌∩◌, ◌∪◌, ◌⊆◌
-from seplogic.Bi.BUpd use bupd_mono, own-bupd-fp_upd₁
-from seplogic.Bi.Basic use SProp-set, SepProp, and, exists, or, pure, s_false
+from collections.Set use
+    Set, insert-eq, mem-union, not_mem-empty, singleton-subset_iff, ∈_prop, ◌∈◌ as ◌∈ˢ◌, ◌∩◌, ◌∪◌,
+    ◌⊆◌
+from seplogic.Bi.BUpd use bupd_frame_l, bupd_frame_r, bupd_intro, bupd_mono, bupd_trans
+from seplogic.Bi.Basic use
+    SProp-set, SepProp, and-elim_l, and-elim_r, and_intro, exists, exists_elim, false_elim, forall,
+    forall_elim, forall_intro, impl, impl_elim, impl_intro, or-intro_l, or-intro_r, pure,
+    pure_intro, s_false
 use seplogic.Bi.Basic.Entails
-from seplogic.Bi.BigOp use big_sep
-from seplogic.Bi.Classes use Persistent
+from seplogic.Bi.BigOp use big_sep, big_sep-empty, big_sep-erase, big_sep-insert, big_sep_congr
+from seplogic.Bi.Class use BiClass, BiUpdate
 use seplogic.Bi.Connectives as Bi
-from seplogic.Bi.Connectives use emp, own-one, own-op, own-op_elim, own-sep-OpDef, sep
-use seplogic.Bi.Instance
-from seplogic.Bi.Lift use Emb-LandsIn, IsFactor, Storable, UEmb-LandsIn
-use seplogic.Bi.Lift.SepProp
-use seplogic.Bi.Lift.Storable
-from seplogic.Bi.Persistently use persistently, persistently-own-Idem
-use seplogic.Bi.SProp.SepProp as SProp
-use seplogic.Ra.Auth
-from seplogic.Ra.Auth use
-    Auth, OpDef-frag-frag_iff, auth, auth-frag-le, auth_frag, fp_upd₁_of_LocalUpd, frag_hom-map-op,
-    one, op-auth-frag_of_le
-from seplogic.Ra.Basic use IsRa, to_pcs
-from seplogic.Ra.Constructions use Emb, UEmb
-use seplogic.Ra.Constructions.Emb
-use seplogic.Ra.Constructions.Opt
-from seplogic.Ra.IndexedSum use ISum, ISumConst
-use seplogic.Ra.IndexedSum.ISum
+from seplogic.Bi.Connectives use
+    affine, emp-sep_intro, sep-emp_elim, sep-emp_intro, sep_assoc, sep_assoc', sep_comm, sep_mono,
+    sep_mono_l, sep_mono_r, wand_elim, wand_intro
+from seplogic.Bi.FUpd use
+    fupd, fupd-Mask-eq, fupd_elim', fupd_frame_left, fupd_frame_right, fupd_mono, fupd_of_bupd,
+    fupd_trans
+use seplogic.Bi.Instance.SepProp
+use seplogic.Bi.Lift.SepProp as LiftSProp
+from seplogic.Bi.Persistently use persistently-sep_dup, persistently_elim
+from seplogic.Bi.Wsat use
+    Inv, Name-set, Reg, Reg-op, RegMap, RegMap-op, RegMap-ura, World, frame, frame_def,
+    inv-Persistent, own_d, own_d-singleton_twice, own_d_alloc, own_e, own_e-op, own_e-op',
+    own_e-singleton_twice, reg, reg-inv, reg_alloc, wsat
+from seplogic.Ra.Auth use auth
+from seplogic.Ra.Basic use to_pcs
+from seplogic.Ra.IndexedSum use FreshSupply
 use seplogic.Ra.IndexedSum.ISumOpt
-from seplogic.Ra.Instances use Share-fp_upd_alloc
-use seplogic.Ra.Instances.Ag
-from seplogic.Ra.Pcs use
-    FpUpd₁, LocalUpd, OpDef, Pcs, le, le_refl, mem-op_comm, op-le_left, op_assoc_left, ◌↝◌
-use seplogic.Ra.Share
-from seplogic.Ra.Share use OpDef-iff, mem-op_iff
-from seplogic.Ra.Ura use IsUra, Ura, one-le, to_ra
-from std.HLevel use hedberg, ×_prop
-from std.Logic use Lift, Lift-prop, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop, ◌≢◌
-from std.Option use Option, none, some
+from seplogic.Ra.Pcs use Pcs, mem-op_comm
+from seplogic.Ra.Ura use Ura, mem-one-op, to_ra
+from std.HLevel use hedberg, ¬_prop, ×_prop
+from std.Logic use Lift, Lift-prop, ∥∥₁_elim, ∥∥₁_map
+use std.Logic.Or
+from std.Option use none
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-mod _ {κ ℓs ℓm} {S : Type (κ ⊔ ℓs)} (◌≤◌ : S → S → Type κ) (◌<◌ : S → S → Type κ) (◌⊔◌ : S → S → S)
-    (◌⊓◌ : S → S → S) (◌∖◌ : S → S → S) (⊥ : S)
-    (𝓖 : GeneralizedBooleanAlgebra-Laws S ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥) {M : Type (κ ⊔ ℓs ⊔ ℓm)}
-    (𝓤ᴹ : Ura M) where
-  open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
-
-  infix 50 ◌≤◌ ◌<◌
-  infixl 68 ◌⊔◌
-  infixl 70 ◌·ᴹ◌ ◌∖◌
-  abbrev 𝓟ᴹ : Pcs M
-  𝓟ᴹ = to_pcs (to_ra 𝓤ᴹ)
-
-  pub 𝓟ᵒ : Laws S ◌≤◌ ◌<◌
-  𝓟ᵒ = 𝓖.is_distrib_lattice.is_lattice.is_semilattice_sup.is_partial_order
-
-  pub 𝓑ᵒ : OrderBot.Laws S ◌≤◌ ⊥
-  𝓑ᵒ = GeneralizedBooleanAlgebra.Laws-to_order_bot 𝓖
-
-  abbrev sh_op : S → S → Part S
-  sh_op = Share.op {κ, ℓs} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖
-
-  abbrev of : S → S
-  of = Share.of {κ, ℓs} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖
-
-  abbrev SPropᴹ : Type _
-  SPropᴹ = SepProp M ◌·ᴹ◌
-
-  from seplogic.Bi.Notation 𝓤ᴹ use ◌⊢◌, ◌⊣⊢◌, ◌∗◌
-
-  -- ⌜Disjoint s t⌝, lifted to M's level
-  abbrev ⌜disj⌝ : S → S → SPropᴹ
-  ⌜disj⌝ s t =
-      pure ◌·ᴹ◌ (Lift {κ ⊔ ℓs, κ ⊔ ℓs ⊔ ℓm} (Disjoint ◌≤◌ ⊥ s t))
-        (Lift-prop (Disjoint-prop ◌≤◌ ◌<◌ ⊥ 𝓟ᵒ 𝓑ᵒ s t))
-
-  mod _ (ι : Emb S M sh_op ◌·ᴹ◌) where
-    abbrev pub token : S → SPropᴹ
-    token s = Bi.own 𝓟ᴹ (ι.to_fun (of s))
-
-    pub token_def : (s : S) → token s ≡ Bi.own 𝓟ᴹ (ι.to_fun (of s))
-    token_def s = refl
-
-    pub token-op : {s t : S} → Disjoint ◌≤◌ ⊥ s t → token (s ⊔ t) ⊣⊢ token s ∗ token t
-    unfolding Share.of
-    token-op {s} {t} h = own-op 𝓟ᴹ {r = ι.to_fun s} {r' = ι.to_fun t} {rr' = ι.to_fun (s ⊔ t)} (
-        Emb.op_of_mem sh_op ◌·ᴹ◌ ι {x = s} {y = t} {z = s ⊔ t}
-          ((mem-op_iff {κ, ℓs} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 {s = s} {t = t} {u = s ⊔ t}).1 (h, refl)))
-
-    pub token-disjoint : {s t : S} → token s ∗ token t ⊢ ⌜disj⌝ s t
-    unfolding Share.of
-    token-disjoint {s} {t} = record {
-      apply = λ m h. record {
-        lower = (OpDef-iff {κ, ℓs} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 {s = s} {t = t}).0 (
-            (Emb.OpDef-iff sh_op ◌·ᴹ◌ ι {x = s} {y = t}).0
-              ((own-sep-OpDef 𝓟ᴹ {a = ι.to_fun s} {b = ι.to_fun t}).apply m h));
-      };
-    }
-
-    pub token-op' : {s t : S} → and ◌·ᴹ◌ (⌜disj⌝ s t) (token (s ⊔ t)) ⊣⊢ token s ∗ token t
-    token-op' {s} {t} =
-        (record { apply = λ m h. (token-op {s = s} {t = t} h.0.lower).0.apply m h.1 },
-          record { apply = λ m h. (d h m, (token-op {s = s} {t = t} (d h m).lower).1.apply m h) })
-      where
-        d : {m : M}
-            → (token s ∗ token t).holds m
-            → (m' : M) → Lift {κ ⊔ ℓs, κ ⊔ ℓs ⊔ ℓm} (Disjoint ◌≤◌ ⊥ s t)
-        d {m} h m' = (token-disjoint {s = s} {t = t}).apply m h
-
-    pub token_twice : {s : S} → s ≢ ⊥ → token s ∗ token s ⊢ s_false ◌·ᴹ◌
-    token_twice {s} hs = record {
-      apply = λ m h. absurd (hs (
-            (Disjoint-self ◌≤◌ ◌<◌ ⊥ 𝓟ᵒ 𝓑ᵒ {a = s}).0
-              ((token-disjoint {s = s} {t = s}).apply m h).lower));
-    }
-
-    pub token_weaken : {s t : S} → t ≤ s → token s ⊢ token t
-    token_weaken {s} {t} h =
-        subst (λ (u : S). token u ⊢ token t)
-          (sup-sdiff_cancel_right ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 {a = t} {b = s} h)
-          (Entails.trans ◌·ᴹ◌
-            (token-op {s = t} {t = s ∖ t}
-              (Disjoint-sdiff_self_right ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 {x = t} {y = s})).0
-            sep-emp_like)
-      where
-        sep-emp_like : token t ∗ token (s ∖ t) ⊢ token t
-        sep-emp_like = record {
-          apply = λ m k.
-              ∥∥₁_elim k ((token t).holds_prop m)
-                λ sp. (token t).mono sp.0 m (op-le_left ◌·ᴹ◌ sp.2) sp.3;
-        }
-
-mod _ {κ ℓs ℓn ℓm} {S : Type (κ ⊔ ℓs)} (◌≤◌ : S → S → Type κ) (◌<◌ : S → S → Type κ)
-    (◌⊔◌ : S → S → S) (◌⊓◌ : S → S → S) (◌∖◌ : S → S → S) (⊥ : S)
-    (𝓖 : GeneralizedBooleanAlgebra-Laws S ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥) {N : Type ℓn} (𝓤ᴺ : Ura N)
-    {M : Type (κ ⊔ ℓs ⊔ ℓn ⊔ ℓm)} (𝓤ᴹ : Ura M) where
+mod _ {ℓw ℓn ℓm} {Name : Type ℓw} (dec : (ι κ : Name) → Dec (ι ≡ κ)) {N : Type ℓn} (𝓤ᴺ : Ura N)
+    {M : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm)} (𝓤ᴹ : Ura M) (◌⊂◌ : Set Name → Set Name → Type ℓw)
+    (◌∖ˢ◌ : Set Name → Set Name → Set Name)
+    (𝓖ᴱ : GeneralizedBooleanAlgebra-Laws (Set Name) ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty)
+    (W : World {ℓw, ℓn, ℓm} dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ) where
   open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
   open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
 
-  abbrev sh_op' : S → S → Part S
-  sh_op' = Share.op {κ, ℓs} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖
+  infixl 70 ◌·ᴺ◌ ◌·ᴹ◌ ◌∖ˢ◌
+  -- masks: sets of names (Wsat's Eset)
+  abbrev Mask : Type _
+  Mask = Set {ℓw, ℓw} Name
 
-  pub token-Storable : (ι : Emb S M sh_op' ◌·ᴹ◌) (υ : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ)
-      → Emb-LandsIn sh_op' ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ ι υ
-      → (s : S)
-      → Storable {ℓn, κ ⊔ ℓs ⊔ ℓm} 𝓤ᴺ 𝓤ᴹ υ (token {κ, ℓs, ℓn ⊔ ℓm} ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 𝓤ᴹ ι s)
-  token-Storable ι υ h s =
-      Storable.own {ℓn, κ ⊔ ℓs ⊔ ℓm, κ ⊔ ℓs} 𝓤ᴺ 𝓤ᴹ υ ι h (Share.of ◌≤◌ ◌<◌ ◌⊔◌ ◌⊓◌ ◌∖◌ ⊥ 𝓖 s)
+  abbrev 𝓟 : Pcs M
+  𝓟 = to_pcs (to_ra 𝓤ᴹ)
 
-mod _ {ℓw} {Name : Type ℓw} (dec : (ι κ : Name) → Dec (ι ≡ κ)) where
-  -- the disabled tokens' algebra: shares of FINSETS of names (Ra/Share's Share at {ℓw, ℓw}; `collections`' constructive Finset laws)
-  abbrev pub Dset-op : Finset Name → Finset Name → Part {ℓw, ℓw} (Finset Name)
-  Dset-op =
-      Share.op {ℓw, ℓw} Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-        (generalized_boolean_algebra_laws dec)
+  abbrev SPropᴺ : Type _
+  SPropᴺ = SepProp N ◌·ᴺ◌
 
-  mod _ {ℓn} {N : Type ℓn} (𝓤ᴺ : Ura N) where
-    open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
+  abbrev SProp : Type (((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm) + 1)
+  SProp = SepProp M ◌·ᴹ◌
 
-    infixl 70 ◌·ᴺ◌
-    abbrev SPropᴺ : Type _
-    SPropᴺ = SepProp N ◌·ᴺ◌
+  from seplogic.Bi.Notation 𝓤ᴹ use ◌⊢◌, ◌⊣⊢◌, ◌∗◌, ◌-∗◌, ◌∧ₛ◌, ◌∨ₛ◌, ⟨upd⟩◌, emp, own, ◌⨾◌
 
-    abbrev pub RegMap : Type (ℓw ⊔ (ℓn + 1))
-    RegMap = ISumConst Name SPropᴺ
-
-    -- its pieces, named (the elaborator compares folded heads; the names are not needed for admission: built in one expression the instance is admitted too)
-    abbrev opᴮ : Name → SPropᴺ → SPropᴺ → Part SPropᴺ
-    opᴮ ι = Ag.op (SProp-set ◌·ᴺ◌)
-
-    𝓡ᴮ : (ι : Name) → IsRa SPropᴺ (opᴮ ι)
-    𝓡ᴮ ι = Ag.inst_ra (SProp-set ◌·ᴺ◌)
-
-    abbrev opˢ :
-        ISum (λ (ι : Name). SPropᴺ) → ISum (λ (ι : Name). SPropᴺ) → Part (ISum λ (ι : Name). SPropᴺ)
-    opˢ = ISum.op dec opᴮ
-
-    𝓡ˢ : IsRa (ISum λ (ι : Name). SPropᴺ) opˢ
-    𝓡ˢ = ISum.inst_ra dec opᴮ 𝓡ᴮ
-
-    unfoldable pub RegMap-op : RegMap → RegMap → Part {ℓw ⊔ (ℓn + 1), ℓw ⊔ (ℓn + 1)} RegMap
-    RegMap-op = Opt.op opˢ
-
-    pub RegMap-ura : IsUra RegMap RegMap-op none
-    unfolding RegMap-op
-    RegMap-ura = Opt.inst_ura opˢ 𝓡ˢ
-
-    abbrev pub Reg : Type (ℓw ⊔ (ℓn + 1))
-    Reg = Auth RegMap-op none RegMap-ura
-
-    unfoldable pub Reg-op : Reg → Reg → Part {ℓw ⊔ (ℓn + 1), ℓw ⊔ (ℓn + 1)} Reg
-    unfolding RegMap-ura 𝓡ˢ 𝓡ᴮ
-    Reg-op = Auth.op RegMap-op none RegMap-ura
-
-    unfoldable pub Reg-one : Reg
-    unfolding one
-    Reg-one = one RegMap-op none RegMap-ura
-
-    abbrev ●◌ : RegMap → Reg
-    ● x = auth RegMap-op none RegMap-ura x
-
-    abbrev ◯◌ : RegMap → Reg
-    ◯ y = Auth.frag RegMap-op none RegMap-ura y
-
-    infix 95 ●◌ ◯◌
-    abbrev single : Name → SPropᴺ → RegMap
-    single ι B = ISumOpt.single dec ι (some B)
-
-    abbrev restrict : Finset Name → (Name → SPropᴺ) → RegMap
-    restrict s I = ISumOpt.restrict dec s I
-
-    mod _ {ℓm} {M : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm)} (𝓤ᴹ : Ura M) where
-      open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
-
-      infixl 70 ◌·ᴹ◌
-      abbrev 𝓟ᴹ' : Pcs M
-      𝓟ᴹ' = to_pcs (to_ra 𝓤ᴹ)
-
-      abbrev SPropᴹ' : Type (((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm) + 1)
-      SPropᴹ' = SepProp M ◌·ᴹ◌
-
-      from seplogic.Bi.Notation 𝓤ᴹ use
-          ◌⊢◌ as ◌⊢'◌, ◌⊣⊢◌ as ◌⊣⊢'◌, ◌∗◌ as ◌∗'◌, ◌∧ₛ◌ as ◌∧'◌, ⟨upd⟩◌, own
-
-      abbrev lift : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ → SPropᴺ → SPropᴹ'
-      lift υ P = SepProp.lift 𝓤ᴺ 𝓤ᴹ υ P
-
-      pub record Registry : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm) where
-        pub up : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ
-        pub live : UEmb Reg M Reg-op Reg-one ◌·ᴹ◌ εᴹ
-
-      mod _ (G : Registry) where
-        up⋆ : N → M
-        up⋆ n = G.up.to_emb.to_fun n
-
-        abbrev live⋆ : Reg → M
-        live⋆ r = G.live.to_emb.to_fun r
-
-        unfoldable pub reg : Finset Name → (Name → SPropᴺ) → SPropᴹ'
-        reg s I = own (live⋆ (● restrict s I))
-
-        pub Inv : Name → SPropᴺ → SPropᴹ'
-        unfolding RegMap-ura
-        Inv ι P₀ = Bi.own 𝓟ᴹ' (
-            G.live.to_emb.to_fun
-              (Auth.frag RegMap-op none RegMap-ura (ISumOpt.single dec ι (some P₀))))
-
-        abbrev frag : Name → SPropᴺ → SPropᴹ'
-        frag ι B = Inv ι B
-
-        -- the pure facts the laws state, LIFTED to M's level: equality of bodies (Type (ℓn + 1)); membership of a name in a finset (Type ℓw)
-        abbrev ⌜◌≡ᴮ◌⌝ : SPropᴺ → SPropᴺ → SPropᴹ'
-        ⌜ B ≡ᴮ B' ⌝ =
-            pure ◌·ᴹ◌ (Lift (B ≡ B')) (Lift-prop {ℓn + 1, (ℓw + 1) ⊔ ℓm} (SProp-set ◌·ᴺ◌ B B'))
-
-        mod _ (ι : Name) where
-          frag-persistent : (B : SPropᴺ) → frag ι B ⊢' persistently (to_ra 𝓤ᴹ) (frag ι B)
-          unfolding Inv Reg-op
-          frag-persistent B = persistently-own-Idem (to_ra 𝓤ᴹ) {r = live⋆ (◯ single ι B)} (
-              Emb.op_of_mem Reg-op ◌·ᴹ◌ G.live.to_emb {x = ◯ single ι B} {y = ◯ single ι B}
-                {z = ◯ single ι B} in_reg)
-            where
-              -- the fragment of a single agreement entry is idempotent: in the map algebra, then in the registry
-              in_map : single ι B ∈ RegMap-op (single ι B) (single ι B)
-              in_map =
-                  (Opt.some-mem-op-some_iff opˢ {a = ISum.single dec ι B} {b = ISum.single dec ι B}
-                      {c = ISum.single dec ι B}).1
-                    ((ISum.single-op-single_iff dec opᴮ (λ ι'. (𝓡ᴮ ι').is_pcs) {i = ι} {a = B}
-                        {b = B} (ISum.single dec ι B)).1
-                      ((mem-map_iff (ISum.single {A = λ _. SPropᴺ} dec ι) (opᴮ ι B B)).1 (B,
-                        subst⁻¹ (λ (q : Part SPropᴺ). B ∈ q) (Ag.op_self (SProp-set ◌·ᴺ◌) B)
-                          (mem-some B),
-                        refl)))
-
-              in_reg : (◯ single ι B) ∈ Reg-op (◯ single ι B) (◯ single ι B)
-              in_reg =
-                  frag_hom-map-op RegMap-op none RegMap-ura (single ι B) (single ι B) (single ι B)
-                    in_map
-
-          pub inv-Persistent : (P₀ : SPropᴺ) → Persistent (Instance.SepProp.inst_bi 𝓤ᴹ) (Inv ι P₀)
-          inv-Persistent P₀ = frag-persistent P₀
-
-          frag-agree : (B B' : SPropᴺ) → frag ι B ∗' frag ι B' ⊢' ⌜ B ≡ᴮ B' ⌝
-          unfolding Inv Reg-op
-          frag-agree B B' = record {
-            apply = λ m h. record {
-              lower = bodies (
-                  (own-sep-OpDef 𝓟ᴹ' {a = live⋆ (◯ single ι B)} {b = live⋆ (◯ single ι B')}).apply m
-                    h);
-            };
-          }
-            where
-              bodies : OpDef ◌·ᴹ◌ (live⋆ (◯ single ι B)) (live⋆ (◯ single ι B')) → B ≡ B'
-              bodies h0 = (Ag.OpDef-iff (SProp-set ◌·ᴺ◌) {a = B} {b = B'}).0 atι
-                where
-                  in_map : OpDef RegMap-op (single ι B) (single ι B')
-                  in_map =
-                      (OpDef-frag-frag_iff RegMap-op none RegMap-ura {b₁ = single ι B}
-                          {b₂ = single ι B'}).0
-                        ((Emb.OpDef-iff Reg-op ◌·ᴹ◌ G.live.to_emb {x = ◯ single ι B}
-                            {y = ◯ single ι B'}).0
-                          h0)
-
-                  everywhere : (κ' : Name)
-                      → OpDef
-                          (Opt.op (opᴮ κ'))
-                          (ISumOpt.lookup (single ι B) κ')
-                          (ISumOpt.lookup (single ι B') κ')
-                  everywhere = (ISumOpt.OpDef-iff dec opᴮ (single ι B) (single ι B')).0 in_map
-
-                  atι : OpDef (Opt.op (opᴮ ι)) (some B) (some B')
-                  atι =
-                      subst (λ (x : Option SPropᴺ). OpDef (Opt.op (opᴮ ι)) (some B) x)
-                        (ISumOpt.lookup-single_self (λ (κ' : Name). SPropᴺ) dec ι (some B'))
-                        (subst
-                          (λ (x : Option SPropᴺ).
-                            OpDef (Opt.op (opᴮ ι)) x (ISumOpt.lookup (single ι B') ι))
-                          (ISumOpt.lookup-single_self (λ (κ' : Name). SPropᴺ) dec ι (some B))
-                          (everywhere ι))
-
-          pub inv-agree : (P₀ Q₀ : SPropᴺ) → Inv ι P₀ ∗' Inv ι Q₀ ⊢' ⌜ P₀ ≡ᴮ Q₀ ⌝
-          inv-agree P₀ Q₀ = frag-agree P₀ Q₀
-
-          pub inv-Storable : (P₀ : SPropᴺ) → Storable 𝓤ᴺ 𝓤ᴹ G.up (lift G.up P₀)
-          inv-Storable P₀ = Storable.lift 𝓤ᴺ 𝓤ᴹ G.up P₀
-
-          pub reg-inv : (P₀ : SPropᴺ) (s : Finset Name) (I : Name → SPropᴺ)
-              → reg s I ∗' Inv ι P₀
-                ⊢' pure ◌·ᴹ◌ (Lift (Mem s ι × (I ι ≡ P₀))) (
-                    Lift-prop {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm}
-                      (×_prop (Mem-prop s ι) (SProp-set ◌·ᴺ◌ (I ι) P₀)))
-                  ∧' reg s I
-          unfolding Inv Reg-op reg
-          reg-inv P₀ s I = record {
-            apply = λ m h.
-                (record {
-                  lower = facts (
-                      (own-sep-OpDef 𝓟ᴹ' {a = live⋆ (● restrict s I)}
-                          {b = live⋆ (◯ single ι P₀)}).apply
-                        m h);
-                },
-                  ∥∥₁_elim h ((reg s I).holds_prop m)
-                    λ sp. (reg s I).mono sp.0 m (op-le_left ◌·ᴹ◌ sp.2) sp.3);
-          }
-            where
-              -- the authority and the fragment compose, so the single entry lies below the registered map: ι ∈ s and P₀ ≼ I ι in Ag, i.e. equal
-              facts :
-                  OpDef ◌·ᴹ◌ (live⋆ (● restrict s I)) (live⋆ (◯ single ι P₀)) → Mem s ι × (I ι ≡ P₀)
-              facts h0 =
-                  (below.0, sym ((Ag.le_iff_eq (SProp-set ◌·ᴺ◌) {a = P₀} {b = I ι}).0 below.1))
-                where
-                  below : Mem s ι × le (opᴮ ι) P₀ (I ι)
-                  below =
-                      (ISumOpt.single-le-restrict_iff dec opᴮ (λ (κ' : Name). (𝓡ᴮ κ').is_pcs) s I ι
-                          P₀).0
-                        (auth-frag-le RegMap-op none RegMap-ura {a = restrict s I} {b = single ι P₀}
-                          ((Emb.OpDef-iff Reg-op ◌·ᴹ◌ G.live.to_emb {x = ● restrict s I}
-                              {y = ◯ single ι P₀}).0
-                            h0))
-
-          pub reg_alloc : (s : Finset Name) (I : Name → SPropᴺ)
-              → ¬ Mem s ι
-              → (P₀ : SPropᴺ)
-              → reg s I ⊢' ⟨upd⟩ (reg (Finset.insert dec ι s) (update dec I ι P₀) ∗' Inv ι P₀)
-          unfolding Inv Reg-op reg
-          reg_alloc s I hι P₀ =
-              Entails.trans ◌·ᴹ◌
-                (own-bupd-fp_upd₁ 𝓟ᴹ' {r = live⋆ (● restrict s I)} {r' = live⋆ both}
-                  (Emb.fp_upd₁ Reg-op ◌·ᴹ◌ G.live.to_emb {a = ● restrict s I} {b = both} in_reg))
-                (bupd_mono 𝓟ᴹ' {P = own (live⋆ both)} {P' = reg s' I' ∗' Inv ι P₀} (
-                  own-op_elim 𝓟ᴹ' {r = live⋆ (● restrict s' I')} {r' = live⋆ (◯ single ι P₀)}
-                    {rr' = live⋆ both}
-                    (Emb.op_of_mem Reg-op ◌·ᴹ◌ G.live.to_emb {x = ● restrict s' I'}
-                      {y = ◯ single ι P₀} {z = both} splits)))
-            where
-              s' : Finset Name
-              s' = Finset.insert dec ι s
-
-              I' : Name → SPropᴺ
-              I' = update dec I ι P₀
-
-              -- the local update in the map algebra: at ι nothing was registered (ι ∉ s), so the unit-to-(P₀, P₀) allocation applies there; elsewhere nothing moves
-              atι :
-                  LocalUpd
-                    (Opt.op (opᴮ ι))
-                    (ISumOpt.lookup (restrict s I) ι)
-                    none
-                    (some P₀)
-                    (some P₀)
-              atι =
-                  subst⁻¹
-                    (λ (x : Option SPropᴺ). LocalUpd (Opt.op (opᴮ ι)) x none (some P₀) (some P₀))
-                    (ISumOpt.lookup-restrict_out dec s I ι hι)
-                    (Opt.LocalUpd-alloc (opᴮ ι) (𝓡ᴮ ι).is_pcs {a' = P₀} {b' = P₀}
-                      (le_refl (opᴮ ι) P₀))
-
-              hl : LocalUpd RegMap-op (restrict s I) none (restrict s' I') (single ι P₀)
-              hl =
-                  ISumOpt.LocalUpd-restrict dec opᴮ (λ (κ' : Name). (𝓡ᴮ κ').is_pcs) s I ι none
-                    (some P₀) {a' = P₀} atι
-
-              -- the updated registry element: the new authority together with the new fragment
-              both : Reg
-              both = auth_frag RegMap-op none RegMap-ura (restrict s' I') (single ι P₀) hl.0
-
-              in_reg : FpUpd₁ Reg-op (● restrict s I) both
-              in_reg =
-                  fp_upd₁_of_LocalUpd RegMap-op none RegMap-ura {a = restrict s I} {b = none}
-                    {a' = restrict s' I'} {b' = single ι P₀}
-                    (one-le (record { op = RegMap-op; one = none; is_ura = RegMap-ura })
-                      (restrict s I))
-                    hl
-
-              splits : both ∈ Reg-op (● restrict s' I') (◯ single ι P₀)
-              splits =
-                  subst⁻¹ (λ (q : Part Reg). both ∈ q)
-                    (op-auth-frag_of_le RegMap-op none RegMap-ura {a = restrict s' I'}
-                      {b = single ι P₀} hl.0)
-                    (mem-some both)
-
-        pub InvAt : Name → SPropᴹ'
-        InvAt ι =
-            exists ◌·ᴹ◌
-              λ (B : Lift {ℓn + 1, (ℓw + 1) ⊔ ℓm} SPropᴺ). Inv ι B.lower ∗' lift G.up B.lower
-
-        mod _ (ι : Name) (P₀ : SPropᴺ) where
-          pub exists_inv_intro : Inv ι P₀ ∗' lift G.up P₀ ⊢' InvAt ι
-          unfolding InvAt
-          exists_inv_intro = record { apply = λ m h. ∣ (record { lower = P₀ }, h) ∣₁ }
-
-          pub exists_inv_elim : Inv ι P₀ ∗' InvAt ι ⊢' lift G.up P₀
-          unfolding InvAt
-          exists_inv_elim = record {
-            apply = λ m h. ∥∥₁_elim h ((lift G.up P₀).holds_prop m) λ s.
-                ∥∥₁_elim s.4 ((lift G.up P₀).holds_prop m)
-                  λ e. ∥∥₁_elim e.1 ((lift G.up P₀).holds_prop m) λ k. close m s e.0.lower k;
-          }
-            where
-              -- m = a₀ · a₁ with Inv ι P₀ at a₀; a₁ = b₀ · b₁ with Inv ι B at b₀ and lift up B at b₁: the two records meet at some c ∈ a₀ · b₀, so P₀ ≡ B, and b₁ ≼ m
-              close :
-                  (m : M)
-                  (s : (a₀ : M) × (a₁ : M) × (m ∈ a₀ ·ᴹ a₁)
-                    × (Inv ι P₀).holds a₀
-                    × (InvAt ι).holds a₁)
-                  (B : SPropᴺ)
-                  → (b₀ : M) × (b₁ : M) × (s.1 ∈ b₀ ·ᴹ b₁)
-                    × (Inv ι B).holds b₀
-                    × (lift G.up B).holds b₁
-                  → (lift G.up P₀).holds m
-              close m s B k =
-                  subst⁻¹ (λ (X : SPropᴺ). (lift G.up X).holds m) agree
-                    ((lift G.up B).mono k.1 m (op-le_left ◌·ᴹ◌ r.2) k.4)
-                where
-                  -- regroup: m ∈ a₀ · (b₀ · b₁) = (a₀ · b₀) · b₁
-                  r : (c : M) × (c ∈ k.0 ·ᴹ s.0) × (m ∈ k.1 ·ᴹ c)
-                  r = op_assoc_left 𝓟ᴹ' ((mem-op_comm 𝓟ᴹ').0 k.2) ((mem-op_comm 𝓟ᴹ').0 s.2)
-
-                  agree : P₀ ≡ B
-                  agree =
-                      ((frag-agree ι P₀ B).apply r.0
-                        ∣ (s.0, k.0, (mem-op_comm 𝓟ᴹ').0 r.1, s.3, k.3) ∣₁).lower
-
-      mod _ (◌⊂◌ : Set Name → Set Name → Type ℓw) (◌∖ˢ◌ : Set Name → Set Name → Set Name)
-          (𝓖ᴱ : GeneralizedBooleanAlgebra-Laws
-            (Set Name)
-            ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌
-            (Set.empty {ℓw, ℓw})) where
-        -- the enabled tokens' algebra: shares of SETS of names, under the section's laws 𝓖ᴱ
-        abbrev pub Eset : Type (ℓw + 1)
-        Eset = Set Name
-
-        abbrev pub Eset-op : Eset → Eset → Part {ℓw + 1, ℓw + 1} Eset
-        Eset-op = Share.op ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ
-
-        pub record World : Type (((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm) + 1) where
-          pub to_registry : Registry
-          pub enabled : UEmb Eset M Eset-op Set.empty ◌·ᴹ◌ εᴹ
-          pub disabled : UEmb (Finset Name) M Dset-op Finset.empty ◌·ᴹ◌ εᴹ
-          pub extra : SPropᴹ'
-
-        unfoldable pub Name-set : IsSet Name
-        Name-set = hedberg dec
-
-        abbrev ｛◌｝ˢ : Name → Eset
-        ｛ ι ｝ˢ = Set.singleton Name-set ι
-
-        abbrev ｛◌｝ᶠ : Name → Finset Name
-        ｛ ι ｝ᶠ = Finset.singleton ι
-
-        mod _ (W : World) where
-          abbrev R : Registry
-          R = W.to_registry
-
-          unfoldable pub own_e : Eset → SPropᴹ'
-          own_e E =
-              token {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb E
-
-          pub own_d : Finset Name → SPropᴹ'
-          own_d D =
-              token {ℓw, ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Subset SSubset (union dec) (inter dec)
-                (sdiff dec) Finset.empty (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb
-                D
-
-          unfoldable pub wsat : SPropᴹ'
-          wsat = exists ◌·ᴹ◌ λ (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name)).
-              exists ◌·ᴹ◌ λ (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ)).
-                reg R s.lower I.lower
-                ∗' big_sep 𝓤ᴹ s.lower
-                    λ (ι : Name). or ◌·ᴹ◌ (lift R.up (I.lower ι) ∗' own_d ｛ ι ｝ᶠ) (own_e ｛ ι ｝ˢ)
-
-          pub frame : Eset → SPropᴹ'
-          frame E = wsat ∗' own_e E ∗' W.extra
-
-          pub own_e_def : (E : Eset)
-              → own_e E
-                ≡ token {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                    W.enabled.to_emb E
-          unfolding own_e
-          own_e_def E = refl
-
-          pub own_d_def : (D : Finset Name)
-              → own_d D
-                ≡ token {ℓw, ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Subset SSubset
-                    (union dec)
-                    (inter dec)
-                    (sdiff dec)
-                    Finset.empty
-                    (generalized_boolean_algebra_laws dec)
-                    𝓤ᴹ W.disabled.to_emb D
-          unfolding own_d
-          own_d_def D = refl
-
-          pub wsat_def :
-              wsat ≡ exists ◌·ᴹ◌ λ (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name)).
-                exists ◌·ᴹ◌ λ (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ)).
-                  reg R s.lower I.lower
-                  ∗' big_sep 𝓤ᴹ s.lower
-                      λ (ι : Name). or ◌·ᴹ◌ (lift R.up (I.lower ι) ∗' own_d ｛ ι ｝ᶠ) (own_e ｛ ι ｝ˢ)
-          unfolding wsat
-          wsat_def = refl
-
-          pub frame_def : (E : Eset) → frame E ≡ wsat ∗' own_e E ∗' W.extra
-          unfolding frame
-          frame_def E = refl
-
-          abbrev ⌜disjᴱ⌝ : Eset → Eset → SPropᴹ'
-          ⌜disjᴱ⌝ E₁ E₂ =
-              pure ◌·ᴹ◌ (Lift {ℓw + 1, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Disjoint ◌⊆◌ Set.empty E₁ E₂)) (
-                Lift-prop (
-                  Disjoint-prop ◌⊆◌ ◌⊂◌ Set.empty
-                    𝓖ᴱ.is_distrib_lattice.is_lattice.is_semilattice_sup.is_partial_order
-                    (GeneralizedBooleanAlgebra.Laws-to_order_bot 𝓖ᴱ) E₁ E₂))
-
-          abbrev 𝓖ᴰ :
-              GeneralizedBooleanAlgebra-Laws
-                (Finset Name)
-                Subset SSubset
-                (union dec)
-                (inter dec)
-                (sdiff dec)
-                Finset.empty
-          𝓖ᴰ = generalized_boolean_algebra_laws dec
-
-          abbrev ⌜disjᴰ⌝ : Finset Name → Finset Name → SPropᴹ'
-          ⌜disjᴰ⌝ D₁ D₂ = pure ◌·ᴹ◌ (Lift (Disjoint Subset Finset.empty D₁ D₂)) (
-              Lift-prop (
-                Disjoint-prop Subset SSubset Finset.empty
-                  𝓖ᴰ.is_distrib_lattice.is_lattice.is_semilattice_sup.is_partial_order
-                  (GeneralizedBooleanAlgebra.Laws-to_order_bot 𝓖ᴰ) D₁ D₂))
-
-          pub own_e-op : (E₁ E₂ : Eset)
-              → Disjoint ◌⊆◌ Set.empty E₁ E₂
-              → own_e (E₁ ∪ E₂) ⊣⊢' own_e E₁ ∗' own_e E₂
-          unfolding own_e
-          own_e-op E₁ E₂ h =
-              token-op {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb {s = E₁} {t = E₂} h
-
-          pub own_e-disjoint : (E₁ E₂ : Eset) → own_e E₁ ∗' own_e E₂ ⊢' ⌜disjᴱ⌝ E₁ E₂
-          unfolding own_e 𝓑ᵒ 𝓟ᵒ
-          own_e-disjoint E₁ E₂ =
-              token-disjoint {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb {s = E₁} {t = E₂}
-
-          pub own_e-op' : (E₁ E₂ : Eset) → ⌜disjᴱ⌝ E₁ E₂ ∧' own_e (E₁ ∪ E₂) ⊣⊢' own_e E₁ ∗' own_e E₂
-          unfolding own_e 𝓑ᵒ 𝓟ᵒ
-          own_e-op' E₁ E₂ =
-              token-op' {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb {s = E₁} {t = E₂}
-
-          pub own_e-singleton_twice : (ι : Name) → own_e ｛ ι ｝ˢ ∗' own_e ｛ ι ｝ˢ ⊢' s_false ◌·ᴹ◌
-          unfolding own_e
-          own_e-singleton_twice ι =
-              token_twice {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb {s = ｛ ι ｝ˢ} (Set.singleton-ne-empty Name-set ι)
-
-          pub own_e_weaken : (E₁ E₂ : Eset) → E₂ ⊆ E₁ → own_e E₁ ⊢' own_e E₂
-          unfolding own_e
-          own_e_weaken E₁ E₂ h =
-              token_weaken {ℓw, ℓw + 1, (ℓn + 1) ⊔ ℓm} ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ 𝓤ᴹ
-                W.enabled.to_emb {s = E₁} {t = E₂} h
-
-          pub own_e-insert :
-              (ι : Name) (E : Eset) → ι ∉ E → own_e (Set.insert ι E) ⊣⊢' own_e ｛ ι ｝ˢ ∗' own_e E
-          own_e-insert ι E hι =
-              subst (λ (X : Eset). own_e X ⊣⊢' own_e ｛ ι ｝ˢ ∗' own_e E)
-                (sym (Set.insert-eq Name-set ι E))
-                (own_e-op ｛ ι ｝ˢ E ((Set.disjoint-singleton_left Name-set E {a = ι}).1 hι))
-
-          pub own_e-empty : own_e Set.empty ≡ emp ◌·ᴹ◌
-          unfolding own_e Share.of
-          own_e-empty = ap (λ (m : M). Bi.own 𝓟ᴹ' m) W.enabled.map-one ∙ own-one 𝓤ᴹ
-
-          pub own_d-op : (D₁ D₂ : Finset Name)
-              → Disjoint Subset Finset.empty D₁ D₂
-              → own_d (union dec D₁ D₂) ⊣⊢' own_d D₁ ∗' own_d D₂
-          unfolding own_d
-          own_d-op D₁ D₂ h =
-              token-op Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-                (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb {s = D₁} {t = D₂} h
-
-          pub own_d-disjoint : (D₁ D₂ : Finset Name) → own_d D₁ ∗' own_d D₂ ⊢' ⌜disjᴰ⌝ D₁ D₂
-          unfolding own_d 𝓑ᵒ 𝓟ᵒ
-          own_d-disjoint D₁ D₂ =
-              token-disjoint Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-                (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb {s = D₁} {t = D₂}
-
-          pub own_d-op' : (D₁ D₂ : Finset Name)
-              → ⌜disjᴰ⌝ D₁ D₂ ∧' own_d (union dec D₁ D₂) ⊣⊢' own_d D₁ ∗' own_d D₂
-          unfolding own_d 𝓑ᵒ 𝓟ᵒ
-          own_d-op' D₁ D₂ =
-              token-op' Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-                (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb {s = D₁} {t = D₂}
-
-          pub own_d-singleton_twice : (ι : Name) → own_d ｛ ι ｝ᶠ ∗' own_d ｛ ι ｝ᶠ ⊢' s_false ◌·ᴹ◌
-          unfolding own_d
-          own_d-singleton_twice ι =
-              token_twice Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-                (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb {s = ｛ ι ｝ᶠ}
-                (Finset.singleton-ne-empty ι)
-
-          pub own_d_weaken : (D₁ D₂ : Finset Name) → Subset D₂ D₁ → own_d D₁ ⊢' own_d D₂
-          unfolding own_d
-          own_d_weaken D₁ D₂ h =
-              token_weaken Subset SSubset (union dec) (inter dec) (sdiff dec) Finset.empty
-                (generalized_boolean_algebra_laws dec) 𝓤ᴹ W.disabled.to_emb {s = D₁} {t = D₂} h
-
-          pub own_d-insert : (ι : Name) (D : Finset Name)
-              → ¬ Mem D ι
-              → own_d (Finset.insert dec ι D) ⊣⊢' own_d ｛ ι ｝ᶠ ∗' own_d D
-          own_d-insert ι D hι =
-              subst (λ (X : Finset Name). own_d X ⊣⊢' own_d ｛ ι ｝ᶠ ∗' own_d D)
-                (sym (Finset.insert-eq dec ι D))
-                (own_d-op ｛ ι ｝ᶠ D ((Finset.disjoint-singleton_left D ι).1 hι))
-
-          pub own_d-empty : own_d Finset.empty ≡ emp ◌·ᴹ◌
-          unfolding own_d Share.of
-          own_d-empty = ap (λ (m : M). Bi.own 𝓟ᴹ' m) W.disabled.map-one ∙ own-one 𝓤ᴹ
-
-          pub own_d_alloc : (φ : Name → Type ℓw) (φp : (ι : Name) → IsProp (φ ι))
-              → ((s : Finset Name) → ∥ ((ι : Name) × (¬ Mem s ι) × φ ι) ∥₁)
-              → emp ◌·ᴹ◌
-                ⊢' ⟨upd⟩ (
-                    exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
-                      pure ◌·ᴹ◌
-                        (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower))
-                        (Lift-prop (φp ι.lower))
-                      ∧' own_d ｛ ι.lower ｝ᶠ)
-          unfolding own_d
-          own_d_alloc φ φp hφ =
-              Entails.trans ◌·ᴹ◌ start (bupd_mono 𝓟ᴹ' {P = Mid} {P' = Target} finish)
-            where
-              d : Finset Name → M
-              d t = W.disabled.to_emb.to_fun t
-
-              -- Share.fpUpd_alloc's targets (a singleton share at a fresh name satisfying φ), their images under the disabled-token embedding, and the two ends of the entailment
-              Bᵗ : Finset Name → Type ℓw
-              Bᵗ t = ∥ (
-                  (k : Name) × φ k
-                  × (Share.of {ℓw, ℓw} Subset SSubset (union dec) (inter dec) (sdiff dec)
-                        Finset.empty (generalized_boolean_algebra_laws dec) ｛ k ｝ᶠ
-                      ≡ t)) ∥₁
-
-              B' : M → Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm)
-              B' m' = ∥ ((t : Finset Name) × Bᵗ t × (d t ≡ m')) ∥₁
-
-              upd : ◌↝◌ ◌·ᴹ◌ (d Finset.empty) B'
-              upd =
-                  Emb.fp_upd Dset-op ◌·ᴹ◌ W.disabled.to_emb Finset.empty Bᵗ
-                    (Share-fp_upd_alloc dec φ hφ)
-
-              Target : SPropᴹ'
-              Target = exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
-                  pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower))
+  infix 20 ◌⊢◌ ◌⊣⊢◌
+  infixr 25 ◌-∗◌
+  -- the world's assertions (Wsat), at this section's parameters
+  abbrev own_eʷ : Mask → SProp
+  own_eʷ E = own_e dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E
+
+  abbrev own_dʷ : Finset Name → SProp
+  own_dʷ D = own_d dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W D
+
+  abbrev wsatʷ : SProp
+  wsatʷ = wsat dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W
+
+  abbrev frameʷ : Mask → SProp
+  frameʷ E = frame dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E
+
+  abbrev regʷ : Finset Name → (Name → SPropᴺ) → SProp
+  regʷ s I = reg dec 𝓤ᴺ 𝓤ᴹ W.to_registry s I
+
+  abbrev Invʷ : Name → SPropᴺ → SProp
+  Invʷ ι P₀ = Inv dec 𝓤ᴺ 𝓤ᴹ W.to_registry ι P₀
+
+  -- the registry's map algebra and its authoritative elements (Wsat's RegMap, Reg, ● x), the world's embedding of them
+  abbrev RegMapᵂ : Type _
+  RegMapᵂ = RegMap dec 𝓤ᴺ
+
+  abbrev Regᵂ : Type _
+  Regᵂ = Reg dec 𝓤ᴺ
+
+  abbrev ●ᴿ◌ : RegMapᵂ → Regᵂ
+  ●ᴿ x = auth (RegMap-op dec 𝓤ᴺ) none (RegMap-ura dec 𝓤ᴺ) x
+
+  infix 95 ●ᴿ◌
+  abbrev live⋆ : Regᵂ → M
+  live⋆ r = W.to_registry.live.to_emb.to_fun r
+
+  abbrev lift : SPropᴺ → SProp
+  lift P₀ = LiftSProp.lift 𝓤ᴺ 𝓤ᴹ W.to_registry.up P₀
+
+  abbrev ｛◌｝ˢ : Name → Mask
+  ｛ ι ｝ˢ = Set.singleton (hedberg dec) ι
+
+  abbrev ｛◌｝ᶠ : Name → Finset Name
+  ｛ ι ｝ᶠ = Finset.singleton ι
+
+  abbrev 𝔅 : BiClass SProp
+  𝔅 = SepProp.inst_bi 𝓤ᴹ
+
+  abbrev 𝔘 : BiUpdate 𝔅
+  𝔘 = SepProp.inst_bi_update 𝓤ᴹ
+
+  abbrev ⟦◌⸴◌⟧◌ : Mask → Mask → SProp → SProp
+  ⟦ E₁ ⸴ E₂ ⟧ P = fupd 𝔅 𝔘 frameʷ E₁ E₂ P
+
+  infix 90 ⟦◌⸴◌⟧◌
+  -- pure facts lifted to the world's universe
+  abbrev ⌜disj⌝ : Mask → Mask → SProp
+  ⌜disj⌝ E₁ E₂ =
+      pure ◌·ᴹ◌ (Lift {ℓw + 1, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Disjoint ◌⊆◌ Set.empty E₁ E₂)) (
+        Lift-prop (
+          Disjoint-prop ◌⊆◌ ◌⊂◌ Set.empty
+            𝓖ᴱ.is_distrib_lattice.is_lattice.is_semilattice_sup.is_partial_order
+            (GeneralizedBooleanAlgebra.Laws-to_order_bot 𝓖ᴱ) E₁ E₂))
+
+  abbrev InReg : Finset Name → (Name → SPropᴺ) → Name → SPropᴺ → Type _
+  InReg s I ι P₀ = Mem s ι × (I ι ≡ P₀)
+
+  abbrev ⌜inReg⌝ : Finset Name → (Name → SPropᴺ) → Name → SPropᴺ → SProp
+  ⌜inReg⌝ s I ι P₀ =
+      pure ◌·ᴹ◌ (Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (InReg s I ι P₀))
+        (Lift-prop (×_prop (Mem-prop s ι) (SProp-set ◌·ᴺ◌ (I ι) P₀)))
+
+  -- the masks' order structure, from the World section's laws
+  abbrev disjᴱ : Mask → Mask → Type _
+  disjᴱ E₁ E₂ = Disjoint ◌⊆◌ Set.empty E₁ E₂
+
+  union-sdiff_cancel : (E' E : Mask) → E' ⊆ E → E' ∪ (E ∖ˢ E') ≡ E
+  union-sdiff_cancel E' E h =
+      sup-sdiff_cancel_right ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ {a = E'} {b = E} h
+
+  -- {ι} ⊆ E for ι ∈ E
+  single-sub : (ι : Name) (E : Mask) → ι ∈ˢ E → ｛ ι ｝ˢ ⊆ E
+  single-sub ι E h = (singleton-subset_iff (hedberg dec) {a = ι} E).1 h
+
+  insert-sdiff_self : (ι : Name) (E : Mask) → ι ∈ˢ E → Set.insert ι (E ∖ˢ ｛ ι ｝ˢ) ≡ E
+  insert-sdiff_self ι E h =
+      insert-eq (hedberg dec) ι (E ∖ˢ ｛ ι ｝ˢ) ∙ union-sdiff_cancel ｛ ι ｝ˢ E (single-sub ι E h)
+
+  disj_sdiff : (E' E : Mask) → disjᴱ E' (E ∖ˢ E')
+  disj_sdiff E' E = Disjoint-sdiff_self_right ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ {x = E'} {y = E}
+
+  -- ── the laws used below, at this section's parameters and this file's aliases, each instantiated once (Connectives', BUpd's, FUpd's and Wsat's laws take the
+  -- model, its laws or the whole World section as arguments) ──
+  refl⊢ : (P : SProp) → P ⊢ P
+  refl⊢ P = Entails.refl ◌·ᴹ◌ P
+
+  assocˡ : (A B C : SProp) → (A ∗ B) ∗ C ⊢ A ∗ B ∗ C
+  assocˡ A B C = sep_assoc 𝓟 A B C
+
+  assocʳ : (A B C : SProp) → A ∗ B ∗ C ⊢ (A ∗ B) ∗ C
+  assocʳ A B C = sep_assoc' 𝓟 A B C
+
+  comm : (A B : SProp) → A ∗ B ⊢ B ∗ A
+  comm A B = sep_comm 𝓟 A B
+
+  monoˡ : {A A' : SepProp M ◌·ᴹ◌} (B : SProp) → A ⊢ A' → A ∗ B ⊢ A' ∗ B
+  monoˡ {A} {A'} B h = sep_mono_l 𝓟 {P = A} {P' = A'} B h
+
+  monoʳ : (A : SProp) {B B' : SepProp M ◌·ᴹ◌} → B ⊢ B' → A ∗ B ⊢ A ∗ B'
+  monoʳ A {B} {B'} h = sep_mono_r 𝓟 A {Q = B} {Q' = B'} h
+
+  mono₂ : {A A' B B' : SepProp M ◌·ᴹ◌} → A ⊢ A' → B ⊢ B' → A ∗ B ⊢ A' ∗ B'
+  mono₂ {A} {A'} {B} {B'} h h' = sep_mono 𝓟 {P = A} {P' = A'} {Q = B} {Q' = B'} h h'
+
+  -- the model is affine: either factor of a ∗ may be dropped
+  dropʳ : (A B : SProp) → A ∗ B ⊢ A
+  dropʳ A B = (monoʳ A {B = B} {B' = emp} (affine 𝓟 {P = B})) ⨾ (sep-emp_elim 𝓟 {P = A})
+
+  dropˡ : (A B : SProp) → A ∗ B ⊢ B
+  dropˡ A B = (comm A B) ⨾ (dropʳ B A)
+
+  emp_inˡ : (A : SProp) → A ⊢ emp ∗ A
+  emp_inˡ A = emp-sep_intro 𝓤ᴹ {P = A}
+
+  emp_inʳ : (A : SProp) → A ⊢ A ∗ emp
+  emp_inʳ A = sep-emp_intro 𝓤ᴹ {P = A}
+
+  upd_mono : {A B : SepProp M ◌·ᴹ◌} → A ⊢ B → ⟨upd⟩ A ⊢ ⟨upd⟩ B
+  upd_mono {A} {B} h = bupd_mono 𝓟 {P = A} {P' = B} h
+
+  upd_intro : (A : SProp) → A ⊢ ⟨upd⟩ A
+  upd_intro A = bupd_intro 𝓟 {P = A}
+
+  upd_trans : (A : SProp) → ⟨upd⟩ (⟨upd⟩ A) ⊢ ⟨upd⟩ A
+  upd_trans A = bupd_trans 𝓟 A
+
+  upd_frameʳ : (A B : SProp) → ⟨upd⟩ A ∗ B ⊢ ⟨upd⟩ (A ∗ B)
+  upd_frameʳ A B = bupd_frame_r 𝓟 A B
+
+  upd_frameˡ : (A B : SProp) → A ∗ ⟨upd⟩ B ⊢ ⟨upd⟩ (A ∗ B)
+  upd_frameˡ A B = bupd_frame_l 𝓟 A B
+
+  wand_i : {A : SepProp M ◌·ᴹ◌} (B : SProp) {C : SepProp M ◌·ᴹ◌} → A ∗ B ⊢ C → A ⊢ B -∗ C
+  wand_i {A} B {C} h = wand_intro 𝓟 {P = A} B {R = C} h
+
+  wand_e : (A B : SProp) → (A -∗ B) ∗ A ⊢ B
+  wand_e A B = wand_elim 𝓟 {P = A -∗ B} A {R = B} (refl⊢ (A -∗ B))
+
+  wand_e' : {A : SepProp M ◌·ᴹ◌} (B : SProp) {C : SepProp M ◌·ᴹ◌} → (A ⊢ B -∗ C) → A ∗ B ⊢ C
+  wand_e' {A} B {C} h = wand_elim 𝓟 {P = A} B {R = C} h
+
+  or_iˡ : (A B : SProp) → A ⊢ A ∨ₛ B
+  or_iˡ A B = or-intro_l ◌·ᴹ◌ {P = A} B
+
+  or_iʳ : (A B : SProp) → B ⊢ A ∨ₛ B
+  or_iʳ A B = or-intro_r ◌·ᴹ◌ A {Q = B}
+
+  exfalso : (A : SProp) → s_false ◌·ᴹ◌ ⊢ A
+  exfalso A = false_elim ◌·ᴹ◌ {P = A}
+
+  -- the update's laws at the world's frame
+  fupd_monoʷ : (E₁ E₂ : Mask) {A B : SepProp M ◌·ᴹ◌} → A ⊢ B → ⟦ E₁ ⸴ E₂ ⟧ A ⊢ ⟦ E₁ ⸴ E₂ ⟧ B
+  fupd_monoʷ E₁ E₂ {A} {B} h = fupd_mono 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A} {Q = B} h
+
+  fupd_transʷ : (E₁ E₂ E₃ : Mask) (A : SProp) → ⟦ E₁ ⸴ E₂ ⟧ (⟦ E₂ ⸴ E₃ ⟧ A) ⊢ ⟦ E₁ ⸴ E₃ ⟧ A
+  fupd_transʷ E₁ E₂ E₃ A = fupd_trans 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {E₃ = E₃} {P = A}
+
+  fupd_frameʳ : (E₁ E₂ : Mask) (A B : SProp) → ⟦ E₁ ⸴ E₂ ⟧ A ∗ B ⊢ ⟦ E₁ ⸴ E₂ ⟧ (A ∗ B)
+  fupd_frameʳ E₁ E₂ A B = fupd_frame_right 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A} {R = B}
+
+  fupd_frameˡ : (E₁ E₂ : Mask) (A B : SProp) → B ∗ ⟦ E₁ ⸴ E₂ ⟧ A ⊢ ⟦ E₁ ⸴ E₂ ⟧ (B ∗ A)
+  fupd_frameˡ E₁ E₂ A B = fupd_frame_left 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A} {R = B}
+
+  fupd-Mask_eqʷ :
+      {E₁ E₂ E₁' E₂' : Mask} (A : SProp) → E₁ ≡ E₁' → E₂ ≡ E₂' → ⟦ E₁ ⸴ E₂ ⟧ A ⊢ ⟦ E₁' ⸴ E₂' ⟧ A
+  fupd-Mask_eqʷ {E₁} {E₂} {E₁'} {E₂'} A h₁ h₂ =
+      fupd-Mask-eq 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A} {E₁' = E₁'} {E₂' = E₂'} h₁ h₂
+
+  fupd_of_bupdʷ :
+      (E₁ E₂ : Mask) (A B : SProp) → (frameʷ E₁ ∗ A ⊢ ⟨upd⟩ (frameʷ E₂ ∗ B)) → A ⊢ ⟦ E₁ ⸴ E₂ ⟧ B
+  unfolding SepProp.inst_bi_update
+  fupd_of_bupdʷ E₁ E₂ A B h = fupd_of_bupd 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A} {Q = B} h
+
+  fupd_elimʷ : (E₁ E₂ : Mask) (A : SProp) → ⟦ E₁ ⸴ E₂ ⟧ A ∗ frameʷ E₁ ⊢ ⟨upd⟩ (frameʷ E₂ ∗ A)
+  unfolding SepProp.inst_bi_update
+  fupd_elimʷ E₁ E₂ A = fupd_elim' 𝔅 𝔘 frameʷ {E₁ = E₁} {E₂ = E₂} {P = A}
+
+  -- the world's token laws (Wsat), at this section's parameters
+  own_e_opʷ : (E₁ E₂ : Mask) → disjᴱ E₁ E₂ → own_eʷ (E₁ ∪ E₂) ⊣⊢ own_eʷ E₁ ∗ own_eʷ E₂
+  own_e_opʷ E₁ E₂ hd = own_e-op dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E₁ E₂ hd
+
+  own_e_op'ʷ : (E₁ E₂ : Mask) → ⌜disj⌝ E₁ E₂ ∧ₛ own_eʷ (E₁ ∪ E₂) ⊣⊢ own_eʷ E₁ ∗ own_eʷ E₂
+  own_e_op'ʷ E₁ E₂ = own_e-op' dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E₁ E₂
+
+  own_e_twiceʷ : (ι : Name) → own_eʷ ｛ ι ｝ˢ ∗ own_eʷ ｛ ι ｝ˢ ⊢ s_false ◌·ᴹ◌
+  unfolding Name-set
+  own_e_twiceʷ ι = own_e-singleton_twice dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W ι
+
+  own_d_twiceʷ : (ι : Name) → own_dʷ ｛ ι ｝ᶠ ∗ own_dʷ ｛ ι ｝ᶠ ⊢ s_false ◌·ᴹ◌
+  own_d_twiceʷ ι = own_d-singleton_twice dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W ι
+
+  -- an equation of assertions as an entailment
+  cast : {P Q : SepProp M ◌·ᴹ◌} → P ≡ Q → P ⊢ Q
+  cast {P} {Q} e = subst (λ (X : SProp). P ⊢ X) e (Entails.refl ◌·ᴹ◌ P)
+
+  -- (A ∗ B) ∗ C regrouped to (A ∗ C) ∗ B
+  rcomm : (A B C : SProp) → (A ∗ B) ∗ C ⊢ (A ∗ C) ∗ B
+  rcomm A B C = (assocˡ A B C) ⨾ ((monoʳ A (comm B C)) ⨾ (assocʳ A C B))
+
+  -- the frame, unfolded and refolded (Wsat's frame_def: frame E = wsat ∗ own_e E ∗ extra), the first two factors grouped
+  frame_out : (E : Mask) → frameʷ E ⊢ (wsatʷ ∗ own_eʷ E) ∗ W.extra
+  frame_out E =
+      (cast {P = frameʷ E} {Q = wsatʷ ∗ own_eʷ E ∗ W.extra} (frame_def dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E))
+      ⨾ (assocʳ wsatʷ (own_eʷ E) W.extra)
+
+  frame_in : (E : Mask) → (wsatʷ ∗ own_eʷ E) ∗ W.extra ⊢ frameʷ E
+  frame_in E =
+      (assocˡ wsatʷ (own_eʷ E) W.extra)
+      ⨾ (cast {P = wsatʷ ∗ own_eʷ E ∗ W.extra} {Q = frameʷ E}
+          (sym (frame_def dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W E)))
+
+  -- P ⊢ X -∗ P: the model is affine
+  wand_discard : (X P : SProp) → P ⊢ X -∗ P
+  wand_discard X P = wand_i {A = P} X {C = P} (dropʳ P X)
+
+  -- the summands of world satisfaction over the registered names s
+  abbrev big : Finset Name → (Name → SPropᴺ) → SProp
+  big s I = big_sep 𝓤ᴹ s λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+
+  -- world satisfaction's two ∃ (over Lift), introduced and eliminated
+  wsat_intro : (s : Finset Name) (I : Name → SPropᴺ)
+      → regʷ s I ∗ big_sep 𝓤ᴹ s (λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+        ⊢ wsatʷ
+  unfolding Name-set Reg-op wsat
+  wsat_intro s I = record {
+    apply = λ m h. ∣ (record { lower = s }, ∣ (record { lower = I }, h) ∣₁) ∣₁;
+  }
+
+  wsat_elim : {Q : SepProp M ◌·ᴹ◌}
+      → ((s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name))
+            (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ))
+          → regʷ s.lower I.lower ∗ big s.lower I.lower ⊢ Q)
+      → wsatʷ ⊢ Q
+  unfolding Name-set Reg-op wsat
+  wsat_elim {Q} k = record {
+    apply = λ m h.
+        ∥∥₁_elim h (Q.holds_prop m) λ t. ∥∥₁_elim t.1 (Q.holds_prop m) λ u. (k t.0 u.0).apply m u.1;
+  }
+
+  pub own_e_split_mem :
+      (E : Mask) (ι : Name) → ι ∈ˢ E → own_eʷ E ⊣⊢ own_eʷ ｛ ι ｝ˢ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ)
+  own_e_split_mem E ι h =
+      subst (λ (X : Mask). own_eʷ X ⊣⊢ own_eʷ ｛ ι ｝ˢ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ))
+        (sym (insert-eq (hedberg dec) ι (E ∖ˢ ｛ ι ｝ˢ)) ∙ insert-sdiff_self ι E h)
+        (own_e_opʷ ｛ ι ｝ˢ (E ∖ˢ ｛ ι ｝ˢ) (disj_sdiff ｛ ι ｝ˢ E))
+
+  pub own_e_split_subset : (E E' : Mask) → E' ⊆ E → own_eʷ E ⊣⊢ own_eʷ E' ∗ own_eʷ (E ∖ˢ E')
+  own_e_split_subset E E' h =
+      subst (λ (X : Mask). own_eʷ X ⊣⊢ own_eʷ E' ∗ own_eʷ (E ∖ˢ E')) (union-sdiff_cancel E' E h)
+        (own_e_opʷ E' (E ∖ˢ E') (disj_sdiff E' E))
+
+  pub wsat_empty : own (live⋆ (●ᴿ none)) ⊢ wsatʷ
+  unfolding reg
+  wsat_empty =
+      Entails.trans ◌·ᴹ◌ {P = own (live⋆ (●ᴿ none))}
+        {Q = regʷ Finset.empty I₀
+          ∗ big_sep 𝓤ᴹ Finset.empty λ (κ : Name). (lift (I₀ κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ}
+        {R = wsatʷ} both (wsat_intro Finset.empty I₀)
+    where
+      I₀ : Name → SPropᴺ
+      I₀ ι = Bi.emp ◌·ᴺ◌
+
+      -- reg ∅ I₀ is the authority at the empty map (ISumOpt.restrict_empty), and big_sep ∅ is emp
+      both :
+          own (live⋆ (●ᴿ none))
+          ⊢ regʷ Finset.empty I₀
+            ∗ big_sep 𝓤ᴹ Finset.empty λ (κ : Name). (lift (I₀ κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+      both =
+          (emp_inʳ (own (live⋆ (●ᴿ none))))
+          ⨾ (mono₂
+              (cast {P = own (live⋆ (●ᴿ none))} {Q = regʷ Finset.empty I₀}
+                (ap (λ (r : RegMapᵂ). own (live⋆ (●ᴿ r))) (sym (ISumOpt.restrict-empty dec I₀))))
+              (cast {P = emp}
+                {Q = big_sep 𝓤ᴹ Finset.empty
+                  λ (κ : Name). (lift (I₀ κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ}
+                (sym
+                  (big_sep-empty 𝓤ᴹ λ (κ : Name). (lift (I₀ κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ))))
+
+  pub summands_erase : (s : Finset Name) (I : Name → SPropᴺ) (ι : Name)
+      → Mem s ι
+      → big_sep 𝓤ᴹ s (λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+        ≡ ((lift (I ι) ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+          ∗ big_sep 𝓤ᴹ (erase dec s ι) λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+  summands_erase s I ι hι =
+      big_sep-erase 𝓤ᴹ dec s ι hι λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+
+  pub summands_insert : (s : Finset Name) (I : Name → SPropᴺ) (ι : Name)
+      → ¬ Mem s ι
+      → (B : SPropᴺ)
+      → big_sep 𝓤ᴹ
+          (Finset.insert dec ι s)
+          (λ (κ : Name). (lift ((update dec I ι B) κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+        ≡ ((lift B ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+          ∗ big_sep 𝓤ᴹ s λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+  summands_insert s I ι hι B =
+      big_sep-insert 𝓤ᴹ dec s ι hι (λ (κ : Name). (lift (I' κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+      ∙ ap
+          (λ (B' : SPropᴺ).
+            ((lift B' ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+            ∗ big_sep 𝓤ᴹ s λ (κ : Name). (lift (I' κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+          (update_self dec ι B I)
+      ∙ ap (λ (X : SProp). ((lift B ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ X)
+          (big_sep_congr 𝓤ᴹ s (λ (κ : Name). (lift (I' κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+            (λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+            λ κ hκ.
+              ap (λ (B' : SPropᴺ). summand_at B' κ)
+                (update_of_ne dec {a = κ} {a' = ι}
+                  (λ (e : κ ≡ ι). hι (subst (λ (z : Name). Mem s z) e hκ)) B I))
+    where
+      I' : Name → SPropᴺ
+      I' = update dec I ι B
+
+      summand_at : SPropᴺ → Name → SProp
+      summand_at B' κ = (lift B' ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ
+
+  -- world satisfaction eliminated under a frame R
+  wsat_frame_elim : (R Q : SProp)
+      → ((s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name))
+            (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ))
+          → (regʷ s.lower I.lower ∗ big s.lower I.lower) ∗ R ⊢ Q)
+      → wsatʷ ∗ R ⊢ Q
+  wsat_frame_elim R Q k = wand_e' {A = wsatʷ} R {C = Q} (
+      wsat_elim {Q = R -∗ Q}
+        λ s I. wand_i {A = regʷ s.lower I.lower ∗ big s.lower I.lower} R {C = Q} (k s I))
+
+  -- Wsat's reg_inv at this section: the registry and an invariant token give ι ∈ s and I ι = P₀
+  reg-Invʷ : (ι : Name) (P₀ : SPropᴺ) (s : Finset Name) (I : Name → SPropᴺ)
+      → regʷ s I ∗ Invʷ ι P₀ ⊢ ⌜inReg⌝ s I ι P₀ ∧ₛ regʷ s I
+  reg-Invʷ ι P₀ s I = reg-inv dec 𝓤ᴺ 𝓤ᴹ W.to_registry ι P₀ s I
+
+  -- one name's summand, its body read off the registry: I ι = P₀ turns ι's summand into P₀'s
+  summand_eq : (I : Name → SPropᴺ) (ι : Name) (P₀ : SPropᴺ)
+      → I ι ≡ P₀
+      → ((lift (I ι) ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+        ≡ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+  summand_eq I ι P₀ e = ap (λ (B : SPropᴺ). (lift B ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) e
+
+  -- the summands over s with ι's first, at body P₀ (summands_erase and summand_eq)
+  big_split : (s : Finset Name) (I : Name → SPropᴺ) (ι : Name) (P₀ : SPropᴺ)
+      → InReg s I ι P₀
+      → big s I ≡ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I
+  big_split s I ι P₀ h =
+      summands_erase s I ι h.0
+      ∙ ap (λ (X : SProp). X ∗ big (erase dec s ι) I) (summand_eq I ι P₀ h.1)
+
+  -- wsat_inv_split's pieces: its target; the registry beside the invariant token yields the fact (reg-inv); with the fact the summands split at ι (big_split), the
+  -- fact itself holding at the unit
+  abbrev SplitTarget : Name → SPropᴺ → SProp
+  SplitTarget ι P₀ = exists ◌·ᴹ◌ λ (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name)).
+      exists ◌·ᴹ◌ λ (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ)).
+        ⌜inReg⌝ s.lower I.lower ι P₀
+        ∗ regʷ s.lower I.lower
+        ∗ (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s.lower ι) I.lower)
+
+  split_reg : (ι : Name) (P₀ : SPropᴺ) (s : Finset Name) (I : Name → SPropᴺ)
+      → (regʷ s I ∗ big s I) ∗ Invʷ ι P₀ ⊢ (⌜inReg⌝ s I ι P₀ ∧ₛ regʷ s I) ∗ big s I
+  split_reg ι P₀ s I =
+      (rcomm (regʷ s I) (big s I) (Invʷ ι P₀)) ⨾ (monoˡ (big s I) (reg-Invʷ ι P₀ s I))
+
+  split_finish :
+      (ι : Name) (P₀ : SPropᴺ) (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name))
+      (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ))
+      → (⌜inReg⌝ s.lower I.lower ι P₀ ∧ₛ regʷ s.lower I.lower) ∗ big s.lower I.lower
+        ⊢ SplitTarget ι P₀
+  split_finish ι P₀ s I = record {
+    apply = λ m h. ∥∥₁_map h λ sp. (s,
+        ∣ (I,
+          ∣ (εᴹ, m, mem-one-op 𝓤ᴹ m, record { lower = sp.3.0.lower },
+            ∣ (sp.0, sp.1, sp.2, sp.3.1,
+              subst (λ (X : SProp). X.holds sp.1) (big_split s.lower I.lower ι P₀ sp.3.0.lower)
+                sp.4) ∣₁) ∣₁) ∣₁);
+  }
+
+  -- the registry fact (Lift-ed) in a ∗, eliminated: the rest holds at a part of the resource, and assertions are upward closed
+  in_reg-sep_elim : (s : Finset Name) (I : Name → SPropᴺ) (ι : Name) (P₀ : SPropᴺ) (P Q : SProp)
+      → (InReg s I ι P₀ → P ⊢ Q)
+      → ⌜inReg⌝ s I ι P₀ ∗ P ⊢ Q
+  in_reg-sep_elim s I ι P₀ P Q k = record {
+    apply = λ m h. ∥∥₁_elim h (Q.holds_prop m) λ sp.
+        Q.mono sp.1 m (Or.inr ∣ (sp.0, (mem-op_comm 𝓟 {a = sp.0} {b = sp.1} {c = m}).0 sp.2) ∣₁)
+          ((k sp.3.lower).apply sp.1 sp.4);
+  }
+
+  -- a disjunction in a ∗, by cases
+  or-sep_elim : (A B C Q : SProp) → (A ∗ C ⊢ Q) → (B ∗ C ⊢ Q) → (A ∨ₛ B) ∗ C ⊢ Q
+  or-sep_elim A B C Q kA kB = record {
+    apply = λ m h. ∥∥₁_elim h (Q.holds_prop m) λ sp.
+        Or.elim (Q.holds_prop m) sp.3 (λ hA. kA.apply m ∣ (sp.0, sp.1, sp.2, hA, sp.4) ∣₁)
+          λ hB. kB.apply m ∣ (sp.0, sp.1, sp.2, hB, sp.4) ∣₁;
+  }
+
+  -- wsat_inv_split's conclusion eliminated under a frame R: for the registered names s and bodies I, the fact and the three resources
+  split_elim : (ι : Name) (P₀ : SPropᴺ) (R Q : SProp)
+      → ((s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → (regʷ s I ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I) ∗ R
+            ⊢ Q)
+      → SplitTarget ι P₀ ∗ R ⊢ Q
+  split_elim ι P₀ R Q k = wand_e' {A = SplitTarget ι P₀} R {C = Q} (record {
+    apply = λ m h.
+        ∥∥₁_elim h ((R -∗ Q).holds_prop m)
+          λ t. ∥∥₁_elim t.1 ((R -∗ Q).holds_prop m) λ u. (each t.0 u.0).apply m u.1;
+  })
+    where
+      each :
+          (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name))
+          (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ))
+          → ⌜inReg⌝ s.lower I.lower ι P₀
+              ∗ regʷ s.lower I.lower
+              ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+              ∗ big (erase dec s.lower ι) I.lower
+            ⊢ R -∗ Q
+      each s I =
+          in_reg-sep_elim s.lower I.lower ι P₀
+            (regʷ s.lower I.lower
+              ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+              ∗ big (erase dec s.lower ι) I.lower)
+            (R -∗ Q)
+            λ f.
+              wand_i
+                {A = regʷ s.lower I.lower
+                  ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+                  ∗ big (erase dec s.lower ι) I.lower}
+                R {C = Q} (k s.lower I.lower f)
+
+  -- an invariant token is duplicable (Wsat's inv-Persistent, through the persistence modality's laws)
+  inv_dup : (ι : Name) (P₀ : SPropᴺ) → Invʷ ι P₀ ⊢ Invʷ ι P₀ ∗ Invʷ ι P₀
+  inv_dup ι P₀ =
+      (inv-Persistent dec 𝓤ᴺ 𝓤ᴹ W.to_registry ι P₀)
+      ⨾ ((persistently-sep_dup (to_ra 𝓤ᴹ) (Invʷ ι P₀))
+          ⨾ (mono₂ (persistently_elim (to_ra 𝓤ᴹ) {P = Invʷ ι P₀})
+              (persistently_elim (to_ra 𝓤ᴹ) {P = Invʷ ι P₀})))
+
+  -- an ∃ on either side of a ∗ taken out
+  sep_exists_out : {α : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm)} (Φ : α → SProp) (R : SProp)
+      → exists ◌·ᴹ◌ Φ ∗ R ⊢ exists ◌·ᴹ◌ λ (x : α). Φ x ∗ R
+  sep_exists_out {α} Φ R = record {
+    apply = λ m h.
+        ∥∥₁_elim h ((exists ◌·ᴹ◌ λ (x : α). Φ x ∗ R).holds_prop m)
+          λ sp. ∥∥₁_map sp.3 λ t. (t.0, ∣ (sp.0, sp.1, sp.2, t.1, sp.4) ∣₁);
+  }
+
+  sep_exists_outʳ : {α : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm)} (R : SProp) (Φ : α → SProp)
+      → R ∗ exists ◌·ᴹ◌ Φ ⊢ exists ◌·ᴹ◌ λ (x : α). R ∗ Φ x
+  sep_exists_outʳ {α} R Φ = record {
+    apply = λ m h.
+        ∥∥₁_elim h ((exists ◌·ᴹ◌ λ (x : α). R ∗ Φ x).holds_prop m)
+          λ sp. ∥∥₁_map sp.4 λ t. (t.0, ∣ (sp.0, sp.1, sp.2, sp.3, t.1) ∣₁);
+  }
+
+  pub wsat_inv_split : (ι : Name) (P₀ : SPropᴺ)
+      → wsatʷ ∗ Invʷ ι P₀
+        ⊢ exists ◌·ᴹ◌ λ (s : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (Finset Name)).
+          exists ◌·ᴹ◌ λ (I : Lift {ℓw ⊔ (ℓn + 1), (ℓw + 1) ⊔ ℓm} (Name → SPropᴺ)).
+            ⌜inReg⌝ s.lower I.lower ι P₀
+            ∗ regʷ s.lower I.lower
+            ∗ (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+                ∗ big_sep 𝓤ᴹ
+                    (erase dec s.lower ι)
+                    λ (κ : Name). (lift (I.lower κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+  wsat_inv_split ι P₀ =
+      wsat_frame_elim (Invʷ ι P₀) (SplitTarget ι P₀)
+        λ s I. (split_reg ι P₀ s.lower I.lower) ⨾ (split_finish ι P₀ s I)
+
+  pub wsat_inv-join : (ι : Name) (P₀ : SPropᴺ) (s : Finset Name) (I : Name → SPropᴺ)
+      → InReg s I ι P₀
+      → regʷ s I
+          ∗ (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+              ∗ big_sep 𝓤ᴹ
+                  (erase dec s ι)
+                  λ (κ : Name). (lift (I κ) ∗ own_dʷ ｛ κ ｝ᶠ) ∨ₛ own_eʷ ｛ κ ｝ˢ)
+        ⊢ wsatʷ
+  wsat_inv-join ι P₀ s I h =
+      (cast {P = regʷ s I ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I}
+        {Q = regʷ s I ∗ big s I} (ap (λ (X : SProp). regʷ s I ∗ X) (sym (big_split s I ι P₀ h))))
+      ⨾ (wsat_intro s I)
+
+  pub own_i_open :
+      (ι : Name) (P₀ : SPropᴺ) → wsatʷ ∗ Invʷ ι P₀ ∗ own_eʷ ｛ ι ｝ˢ ⊢ wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ
+  own_i_open ι P₀ =
+      (assocʳ wsatʷ (Invʷ ι P₀) (own_eʷ ｛ ι ｝ˢ))
+      ⨾ ((monoˡ (own_eʷ ｛ ι ｝ˢ) (wsat_inv_split ι P₀))
+          ⨾ (split_elim ι P₀ (own_eʷ ｛ ι ｝ˢ) (wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) kopen))
+    where
+      -- the rest of world satisfaction, ι's summand supplied by the enabled token, is world satisfaction again
+      rejoin : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → big (erase dec s ι) I ∗ (own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I ⊢ wsatʷ
+      rejoin s I f =
+          (comm (big (erase dec s ι) I) ((own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I))
+          ⨾ ((assocˡ (own_eʷ ｛ ι ｝ˢ) (regʷ s I) (big (erase dec s ι) I))
+              ⨾ ((monoˡ (regʷ s I ∗ big (erase dec s ι) I)
+                    (or_iʳ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (own_eʷ ｛ ι ｝ˢ)))
+                  ⨾ ((comm ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+                        (regʷ s I ∗ big (erase dec s ι) I))
+                      ⨾ ((assocˡ (regʷ s I) (big (erase dec s ι) I)
+                            ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ))
+                          ⨾ ((monoʳ (regʷ s I) (
+                                comm (big (erase dec s ι) I)
+                                  ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)))
+                              ⨾ (wsat_inv-join ι P₀ s I f))))))
+
+      -- ι closed: its body and disabled token come out, the enabled token goes in
+      closed : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ big (erase dec s ι) I ∗ (own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I
+            ⊢ wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ
+      closed s I f =
+          (comm (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (big (erase dec s ι) I ∗ (own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I))
+          ⨾ (monoˡ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (rejoin s I f))
+
+      -- ι open: two enabled tokens of ι
+      opened : (s : Finset Name) (I : Name → SPropᴺ)
+          → (own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I ∗ (own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I
+            ⊢ wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ
+      opened s I =
+          (monoʳ (own_eʷ ｛ ι ｝ˢ) (comm (big (erase dec s ι) I) ((own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I)))
+          ⨾ ((monoʳ (own_eʷ ｛ ι ｝ˢ) (assocˡ (own_eʷ ｛ ι ｝ˢ) (regʷ s I) (big (erase dec s ι) I)))
+              ⨾ ((assocʳ (own_eʷ ｛ ι ｝ˢ) (own_eʷ ｛ ι ｝ˢ) (regʷ s I ∗ big (erase dec s ι) I))
+                  ⨾ ((monoˡ (regʷ s I ∗ big (erase dec s ι) I) (own_e_twiceʷ ι))
+                      ⨾ ((dropʳ (s_false ◌·ᴹ◌) (regʷ s I ∗ big (erase dec s ι) I))
+                          ⨾ (exfalso (wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ))))))
+
+      kopen : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → (regʷ s I ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+              ∗ own_eʷ ｛ ι ｝ˢ
+            ⊢ wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ
+      kopen s I f =
+          ((assocˡ (regʷ s I) (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+              (own_eʷ ｛ ι ｝ˢ))
+            ⨾ ((comm (regʷ s I) (
+                  (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+                  ∗ (own_eʷ ｛ ι ｝ˢ)))
+                ⨾ ((assocˡ (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+                      (own_eʷ ｛ ι ｝ˢ) (regʷ s I))
+                    ⨾ (assocˡ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) (big (erase dec s ι) I)
+                        ((own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I)))))
+          ⨾ (or-sep_elim (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (own_eʷ ｛ ι ｝ˢ)
+              (big (erase dec s ι) I ∗ (own_eʷ ｛ ι ｝ˢ) ∗ regʷ s I) (wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)
+              (closed s I f) (opened s I))
+
+  pub own_i_close :
+      (ι : Name) (P₀ : SPropᴺ) → wsatʷ ∗ Invʷ ι P₀ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ ⊢ wsatʷ ∗ own_eʷ ｛ ι ｝ˢ
+  own_i_close ι P₀ =
+      (assocʳ wsatʷ (Invʷ ι P₀) (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ))
+      ⨾ ((monoˡ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (wsat_inv_split ι P₀))
+          ⨾ (split_elim ι P₀ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ) kclose))
+    where
+      -- the rest of world satisfaction, ι's summand supplied by the body and the disabled token, is world satisfaction again
+      rejoin' : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → big (erase dec s ι) I ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I ⊢ wsatʷ
+      rejoin' s I f =
+          (comm (big (erase dec s ι) I) ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I))
+          ⨾ ((assocˡ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (regʷ s I) (big (erase dec s ι) I))
+              ⨾ ((monoˡ (regʷ s I ∗ big (erase dec s ι) I)
+                    (or_iˡ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (own_eʷ ｛ ι ｝ˢ)))
+                  ⨾ ((comm ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)
+                        (regʷ s I ∗ big (erase dec s ι) I))
+                      ⨾ ((assocˡ (regʷ s I) (big (erase dec s ι) I)
+                            ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ))
+                          ⨾ ((monoʳ (regʷ s I) (
+                                comm (big (erase dec s ι) I)
+                                  ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ)))
+                              ⨾ (wsat_inv-join ι P₀ s I f))))))
+
+      -- ι open: the body and disabled token go in, the enabled token comes out
+      opened' : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → (own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I
+            ⊢ wsatʷ ∗ own_eʷ ｛ ι ｝ˢ
+      opened' s I f =
+          (comm (own_eʷ ｛ ι ｝ˢ) (big (erase dec s ι) I ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I))
+          ⨾ (monoˡ (own_eʷ ｛ ι ｝ˢ) (rejoin' s I f))
+
+      -- two disabled tokens of ι
+      dd : (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ⊢ s_false ◌·ᴹ◌
+      dd =
+          (mono₂ (dropˡ (lift P₀) (own_dʷ ｛ ι ｝ᶠ)) (dropˡ (lift P₀) (own_dʷ ｛ ι ｝ᶠ)))
+          ⨾ (own_d_twiceʷ ι)
+
+      -- ι closed twice
+      closed' : (s : Finset Name) (I : Name → SPropᴺ)
+          → (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ big (erase dec s ι) I ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I
+            ⊢ wsatʷ ∗ own_eʷ ｛ ι ｝ˢ
+      closed' s I =
+          (monoʳ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)
+            (comm (big (erase dec s ι) I) ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I)))
+          ⨾ ((monoʳ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)
+                (assocˡ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (regʷ s I) (big (erase dec s ι) I)))
+              ⨾ ((assocʳ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)
+                    (regʷ s I ∗ big (erase dec s ι) I))
+                  ⨾ ((monoˡ (regʷ s I ∗ big (erase dec s ι) I) dd)
+                      ⨾ ((dropʳ (s_false ◌·ᴹ◌) (regʷ s I ∗ big (erase dec s ι) I))
+                          ⨾ (exfalso (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ))))))
+
+      kclose : (s : Finset Name) (I : Name → SPropᴺ)
+          → InReg s I ι P₀
+          → (regʷ s I ∗ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+              ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)
+            ⊢ wsatʷ ∗ own_eʷ ｛ ι ｝ˢ
+      kclose s I f =
+          ((assocˡ (regʷ s I) (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+              (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ))
+            ⨾ ((comm (regʷ s I) (
+                  (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+                  ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ)))
+                ⨾ ((assocˡ (((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) ∗ big (erase dec s ι) I)
+                      (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (regʷ s I))
+                    ⨾ (assocˡ ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∨ₛ own_eʷ ｛ ι ｝ˢ) (big (erase dec s ι) I)
+                        ((lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I)))))
+          ⨾ (or-sep_elim (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) (own_eʷ ｛ ι ｝ˢ)
+              (big (erase dec s ι) I ∗ (lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ regʷ s I) (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ)
+              (closed' s I) (opened' s I f))
+
+  -- Wsat's ownD_alloc and reg_alloc at this section
+  own_d_allocʷ : (ψ : Name → Type ℓw) (ψp : (κ : Name) → IsProp (ψ κ))
+      → ((t : Finset Name) → ∥ ((κ : Name) × (¬ Mem t κ) × ψ κ) ∥₁)
+      → emp ⊢ ⟨upd⟩ (
+          exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+            pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (ψ ι.lower)) (Lift-prop (ψp ι.lower))
+            ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ)
+  own_d_allocʷ ψ ψp hψ = own_d_alloc dec 𝓤ᴺ 𝓤ᴹ ◌⊂◌ ◌∖ˢ◌ 𝓖ᴱ W ψ ψp hψ
+
+  reg_allocʷ : (s : Finset Name) (I : Name → SPropᴺ) (κ : Name)
+      → ¬ Mem s κ
+      → (P₀ : SPropᴺ)
+      → regʷ s I ⊢ ⟨upd⟩ (regʷ (Finset.insert dec κ s) (update dec I κ P₀) ∗ Invʷ κ P₀)
+  reg_allocʷ s I κ hκ P₀ = reg_alloc dec 𝓤ᴺ 𝓤ᴹ W.to_registry κ s I hκ P₀
+
+  -- ownI_alloc's pieces. A φ no finite set exhausts is not exhausted together with the registered names s either:
+  oa_fresh : (φ : Name → Type ℓw)
+      → ((t : Finset Name) → ∥ ((κ : Name) × (¬ Mem t κ) × φ κ) ∥₁)
+      → (s t : Finset Name) → ∥ ((κ : Name) × (¬ Mem t κ) × (φ κ × (¬ Mem s κ))) ∥₁
+  oa_fresh φ hφ s t = ∥∥₁_map (hφ (union dec t s)) λ w. (w.0,
+      λ m. w.1 (mem-union_left dec t s w.0 m), (w.2, λ m. w.1 (mem-union_right dec t s w.0 m)))
+
+  -- the old summands with the new body and disabled token in front are the summands over insert ι s (summands_insert)
+  oa_big :
+      (P₀ : SPropᴺ) (s : Finset Name) (I : Name → SPropᴺ)
+      (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+      → ¬ Mem s ι.lower
+      → big s I ∗ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ)
+        ⊢ big (Finset.insert dec ι.lower s) (update dec I ι.lower P₀)
+  oa_big P₀ s I ι hs =
+      (comm (big s I) (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ))
+      ⨾ ((monoˡ (big s I) (or_iˡ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ) (own_eʷ ｛ ι.lower ｝ˢ)))
+          ⨾ (cast {P = ((lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ) ∨ₛ own_eʷ ｛ ι.lower ｝ˢ) ∗ big s I}
+              {Q = big (Finset.insert dec ι.lower s) (update dec I ι.lower P₀)}
+              (sym (summands_insert s I ι.lower hs P₀))))
+
+  oa_intro :
+      (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ))
+      (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+      → φ ι.lower
+      → wsatʷ ∗ Invʷ ι.lower P₀
+        ⊢ exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+          pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+          ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀)
+  oa_intro P₀ φ φp ι hφι = record { apply = λ m h. ∣ (ι, (record { lower = hφι }, h)) ∣₁ }
+
+  -- the enlarged registry and the summands over insert ι s are world satisfaction again; the invariant token and the fact remain
+  oa_assemble :
+      (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ)) (s : Finset Name)
+      (I : Name → SPropᴺ) (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+      → φ ι.lower
+      → ¬ Mem s ι.lower
+      → (regʷ (Finset.insert dec ι.lower s) (update dec I ι.lower P₀) ∗ Invʷ ι.lower P₀)
+          ∗ big s I
+          ∗ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ)
+        ⊢ exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+          pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+          ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀)
+  oa_assemble P₀ φ φp s I ι hφι hs =
+      (rcomm (regʷ (Finset.insert dec ι.lower s) (update dec I ι.lower P₀)) (Invʷ ι.lower P₀)
+        (big s I ∗ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ)))
+      ⨾ ((monoˡ (Invʷ ι.lower P₀) (
+            monoʳ (regʷ (Finset.insert dec ι.lower s) (update dec I ι.lower P₀))
+              (oa_big P₀ s I ι hs)))
+          ⨾ ((monoˡ (Invʷ ι.lower P₀)
+                (wsat_intro (Finset.insert dec ι.lower s) (update dec I ι.lower P₀)))
+              ⨾ (oa_intro P₀ φ φp ι hφι)))
+
+  -- with the fresh name's disabled token: register P₀ at it (reg_alloc) and reassemble
+  oa_go :
+      (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ)) (s : Finset Name)
+      (I : Name → SPropᴺ) (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+      → φ ι.lower
+      → ¬ Mem s ι.lower
+      → own_dʷ ｛ ι.lower ｝ᶠ ∗ (regʷ s I ∗ big s I) ∗ lift P₀
+        ⊢ ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))
+  oa_go P₀ φ φp s I ι hφι hs =
+      (comm (own_dʷ ｛ ι.lower ｝ᶠ) ((regʷ s I ∗ big s I) ∗ lift P₀))
+      ⨾ ((assocˡ (regʷ s I ∗ big s I) (lift P₀) (own_dʷ ｛ ι.lower ｝ᶠ))
+          ⨾ ((assocˡ (regʷ s I) (big s I) (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ))
+              ⨾ ((monoˡ (big s I ∗ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ)) (reg_allocʷ s I ι.lower hs P₀))
+                  ⨾ ((upd_frameʳ
+                        (regʷ (Finset.insert dec ι.lower s) (update dec I ι.lower P₀)
+                          ∗ Invʷ ι.lower P₀)
+                        (big s I ∗ (lift P₀ ∗ own_dʷ ｛ ι.lower ｝ᶠ)))
+                      ⨾ (upd_mono (oa_assemble P₀ φ φp s I ι hφι hs))))))
+
+  -- the fresh name's fact, eliminated
+  oa_each :
+      (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ)) (s : Finset Name)
+      (I : Name → SPropᴺ) (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+      → ((regʷ s I ∗ big s I) ∗ lift P₀)
+          ∗ (pure ◌·ᴹ◌
+                (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower × (¬ Mem s ι.lower)))
+                (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+              ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ)
+        ⊢ ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))
+  oa_each P₀ φ φp s I ι =
+      (comm ((regʷ s I ∗ big s I) ∗ lift P₀) (
+        pure ◌·ᴹ◌ (Lift (φ ι.lower × (¬ Mem s ι.lower))) (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+        ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ))
+      ⨾ (record {
+        apply = λ m h.
+            ∥∥₁_elim h
+              ((⟨upd⟩ (
+                  exists ◌·ᴹ◌ λ (κ : Lift Name).
+                    pure ◌·ᴹ◌ (Lift (φ κ.lower)) (Lift-prop (φp κ.lower))
+                    ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))).holds_prop
+                m)
+              λ sp.
+                (oa_go P₀ φ φp s I ι sp.3.0.lower.0 sp.3.0.lower.1).apply m
+                  ∣ (sp.0, sp.1, sp.2, sp.3.1, sp.4) ∣₁;
+      })
+
+  oa_each_all :
+      (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ)) (s : Finset Name)
+      (I : Name → SPropᴺ)
+      → ((regʷ s I ∗ big s I) ∗ lift P₀)
+          ∗ exists ◌·ᴹ◌ (λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+            pure ◌·ᴹ◌
+              (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower × (¬ Mem s ι.lower)))
+              (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+            ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ)
+        ⊢ ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))
+  oa_each_all P₀ φ φp s I =
+      (sep_exists_outʳ ((regʷ s I ∗ big s I) ∗ lift P₀) λ (ι : Lift Name).
+        pure ◌·ᴹ◌ (Lift (φ ι.lower × (¬ Mem s ι.lower))) (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+        ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ)
+      ⨾ (exists_elim ◌·ᴹ◌
+          {Q = ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (κ : Lift Name).
+              pure ◌·ᴹ◌ (Lift (φ κ.lower)) (Lift-prop (φp κ.lower)) ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))}
+          (λ (ι : Lift Name).
+            ((regʷ s I ∗ big s I) ∗ lift P₀)
+            ∗ (pure ◌·ᴹ◌ (Lift (φ ι.lower × (¬ Mem s ι.lower)))
+                  (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+                ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ))
+          (oa_each P₀ φ φp s I))
+
+  oa_k : (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (κ : Name) → IsProp (φ κ))
+      → ((t : Finset Name) → ∥ ((κ : Name) × (¬ Mem t κ) × φ κ) ∥₁)
+      → (s : Finset Name) (I : Name → SPropᴺ)
+      → (regʷ s I ∗ big s I) ∗ lift P₀
+        ⊢ ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (κ : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ κ.lower)) (Lift-prop (φp κ.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))
+  oa_k P₀ φ φp hφ s I =
+      (emp_inʳ ((regʷ s I ∗ big s I) ∗ lift P₀))
+      ⨾ ((monoʳ ((regʷ s I ∗ big s I) ∗ lift P₀) (
+            own_d_allocʷ (λ (κ : Name). φ κ × (¬ Mem s κ)) (λ κ. ×_prop (φp κ) ¬_prop)
+              (oa_fresh φ hφ s)))
+          ⨾ ((upd_frameˡ ((regʷ s I ∗ big s I) ∗ lift P₀) (
+                exists ◌·ᴹ◌ λ (ι : Lift Name).
+                  pure ◌·ᴹ◌ (Lift (φ ι.lower × (¬ Mem s ι.lower)))
+                    (Lift-prop (×_prop (φp ι.lower) ¬_prop))
+                  ∧ₛ own_dʷ ｛ ι.lower ｝ᶠ))
+              ⨾ ((upd_mono (oa_each_all P₀ φ φp s I))
+                  ⨾ (upd_trans (
+                      exists ◌·ᴹ◌ λ (κ : Lift Name).
+                        pure ◌·ᴹ◌ (Lift (φ κ.lower)) (Lift-prop (φp κ.lower))
+                        ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀))))))
+
+  pub own_i_alloc : (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (ι : Name) → IsProp (φ ι))
+      → ((s : Finset Name) → ∥ ((ι : Name) × (¬ Mem s ι) × φ ι) ∥₁)
+      → wsatʷ ∗ lift P₀
+        ⊢ ⟨upd⟩ (
+            exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀))
+  own_i_alloc P₀ φ φp hφ =
+      wsat_frame_elim (lift P₀)
+        (⟨upd⟩ (
+          exists ◌·ᴹ◌ λ (κ : Lift Name).
+            pure ◌·ᴹ◌ (Lift (φ κ.lower)) (Lift-prop (φp κ.lower)) ∧ₛ (wsatʷ ∗ Invʷ κ.lower P₀)))
+        λ s I. oa_k P₀ φ φp hφ s.lower I.lower
+
+  pub fupd_of_bupd_wsat : (E₁ E₂ : Mask) (P Q : SProp)
+      → ((wsatʷ ∗ own_eʷ E₁) ∗ P ⊢ ⟨upd⟩ ((wsatʷ ∗ own_eʷ E₂) ∗ Q))
+      → P ⊢ ⟦ E₁ ⸴ E₂ ⟧ Q
+  fupd_of_bupd_wsat E₁ E₂ P Q h = fupd_of_bupdʷ E₁ E₂ P Q (s₁ ⨾ s₂ ⨾ upd_mono s₃)
+    where
+      s₁ : frameʷ E₁ ∗ P ⊢ ((wsatʷ ∗ own_eʷ E₁) ∗ P) ∗ W.extra
+      s₁ = monoˡ P (frame_out E₁) ⨾ rcomm (wsatʷ ∗ own_eʷ E₁) W.extra P
+
+      s₂ : ((wsatʷ ∗ own_eʷ E₁) ∗ P) ∗ W.extra ⊢ ⟨upd⟩ (((wsatʷ ∗ own_eʷ E₂) ∗ Q) ∗ W.extra)
+      s₂ = monoˡ W.extra h ⨾ upd_frameʳ ((wsatʷ ∗ own_eʷ E₂) ∗ Q) W.extra
+
+      s₃ : ((wsatʷ ∗ own_eʷ E₂) ∗ Q) ∗ W.extra ⊢ frameʷ E₂ ∗ Q
+      s₃ = rcomm (wsatʷ ∗ own_eʷ E₂) Q W.extra ⨾ monoˡ Q (frame_in E₂)
+
+  pub fupd_of_extra :
+      (E : Mask) (P Q : SProp) → (W.extra ∗ P ⊢ ⟨upd⟩ (W.extra ∗ Q)) → P ⊢ ⟦ E ⸴ E ⟧ Q
+  fupd_of_extra E P Q h = fupd_of_bupdʷ E E P Q (s₁ ⨾ s₂ ⨾ upd_mono s₃)
+    where
+      s₁ : frameʷ E ∗ P ⊢ (wsatʷ ∗ own_eʷ E) ∗ (W.extra ∗ P)
+      s₁ = monoˡ P (frame_out E) ⨾ assocˡ (wsatʷ ∗ own_eʷ E) W.extra P
+
+      s₂ : (wsatʷ ∗ own_eʷ E) ∗ (W.extra ∗ P) ⊢ ⟨upd⟩ ((wsatʷ ∗ own_eʷ E) ∗ (W.extra ∗ Q))
+      s₂ = monoʳ (wsatʷ ∗ own_eʷ E) h ⨾ upd_frameˡ (wsatʷ ∗ own_eʷ E) (W.extra ∗ Q)
+
+      s₃ : (wsatʷ ∗ own_eʷ E) ∗ (W.extra ∗ Q) ⊢ frameʷ E ∗ Q
+      s₃ = assocʳ (wsatʷ ∗ own_eʷ E) W.extra Q ⨾ monoˡ Q (frame_in E)
+
+  pub fupd-Mask_frame_r' : (E₁ E₂ Ef : Mask) (P : SProp)
+      → disjᴱ E₁ Ef
+      → ⟦ E₁ ⸴ E₂ ⟧ (impl 𝓟 (⌜disj⌝ E₂ Ef) P) ⊢ ⟦ (E₁ ∪ Ef) ⸴ (E₂ ∪ Ef) ⟧ P
+  fupd-Mask_frame_r' E₁ E₂ Ef P hd =
+      fupd_of_bupdʷ (E₁ ∪ Ef) (E₂ ∪ Ef) (⟦ E₁ ⸴ E₂ ⟧ (impl 𝓟 (⌜disj⌝ E₂ Ef) P)) P (
+        (monoˡ (⟦ E₁ ⸴ E₂ ⟧ (impl 𝓟 (⌜disj⌝ E₂ Ef) P)) split₁)
+        ⨾ ((rcomm (frameʷ E₁) (own_eʷ Ef) (⟦ E₁ ⸴ E₂ ⟧ (impl 𝓟 (⌜disj⌝ E₂ Ef) P)))
+            ⨾ ((monoˡ (own_eʷ Ef) (comm (frameʷ E₁) (⟦ E₁ ⸴ E₂ ⟧ (impl 𝓟 (⌜disj⌝ E₂ Ef) P))))
+                ⨾ ((monoˡ (own_eʷ Ef) (fupd_elimʷ E₁ E₂ (impl 𝓟 (⌜disj⌝ E₂ Ef) P)))
+                    ⨾ ((upd_frameʳ (frameʷ E₂ ∗ impl 𝓟 (⌜disj⌝ E₂ Ef) P) (own_eʷ Ef))
+                        ⨾ (upd_mono fin))))))
+    where
+      -- the frame at E₁ ∪ Ef is the frame at E₁ beside Ef's enabled tokens
+      split₁ : frameʷ (E₁ ∪ Ef) ⊢ frameʷ E₁ ∗ own_eʷ Ef
+      split₁ =
+          (frame_out (E₁ ∪ Ef))
+          ⨾ ((monoˡ W.extra (monoʳ wsatʷ (own_e_opʷ E₁ Ef hd).0))
+              ⨾ ((monoˡ W.extra (assocʳ wsatʷ (own_eʷ E₁) (own_eʷ Ef)))
+                  ⨾ ((rcomm (wsatʷ ∗ own_eʷ E₁) (own_eʷ Ef) W.extra)
+                      ⨾ (monoˡ (own_eʷ Ef) (frame_in E₁)))))
+
+      -- the disjointness fact discharges the implication
+      by_fact : disjᴱ E₂ Ef → impl 𝓟 (⌜disj⌝ E₂ Ef) P ⊢ P
+      by_fact d =
+          (and_intro ◌·ᴹ◌ {P = impl 𝓟 (⌜disj⌝ E₂ Ef) P} {Q = impl 𝓟 (⌜disj⌝ E₂ Ef) P}
+            {R = ⌜disj⌝ E₂ Ef} (refl⊢ (impl 𝓟 (⌜disj⌝ E₂ Ef) P))
+            (pure_intro ◌·ᴹ◌
+              {φprop = Lift-prop (
+                Disjoint-prop ◌⊆◌ ◌⊂◌ Set.empty
+                  𝓖ᴱ.is_distrib_lattice.is_lattice.is_semilattice_sup.is_partial_order
+                  (GeneralizedBooleanAlgebra.Laws-to_order_bot 𝓖ᴱ) E₂ Ef)}
+              {P = impl 𝓟 (⌜disj⌝ E₂ Ef) P} (record { lower = d })))
+          ⨾ (impl_elim 𝓟 {P = impl 𝓟 (⌜disj⌝ E₂ Ef) P} (⌜disj⌝ E₂ Ef) {R = P}
+              (refl⊢ (impl 𝓟 (⌜disj⌝ E₂ Ef) P)))
+
+      -- a pure conjunct in the left factor, eliminated
+      fact_elim : (R Q : SProp)
+          → (disjᴱ E₂ Ef → own_eʷ (E₂ ∪ Ef) ∗ R ⊢ Q)
+          → (⌜disj⌝ E₂ Ef ∧ₛ own_eʷ (E₂ ∪ Ef)) ∗ R ⊢ Q
+      fact_elim R Q k = record {
+        apply = λ m h.
+            ∥∥₁_elim h (Q.holds_prop m)
+              λ sp. (k sp.3.0.lower).apply m ∣ (sp.0, sp.1, sp.2, sp.3.1, sp.4) ∣₁;
+      }
+
+      -- E₂'s and Ef's tokens join (they are disjoint, and the joined token says so)
+      join₂ : frameʷ E₂ ∗ own_eʷ Ef ⊢ (⌜disj⌝ E₂ Ef ∧ₛ own_eʷ (E₂ ∪ Ef)) ∗ wsatʷ ∗ W.extra
+      join₂ =
+          (monoˡ (own_eʷ Ef) (frame_out E₂))
+          ⨾ ((rcomm (wsatʷ ∗ own_eʷ E₂) W.extra (own_eʷ Ef))
+              ⨾ ((monoˡ W.extra (assocˡ wsatʷ (own_eʷ E₂) (own_eʷ Ef)))
+                  ⨾ ((monoˡ W.extra (monoʳ wsatʷ (own_e_op'ʷ E₂ Ef).1))
+                      ⨾ ((monoˡ W.extra (comm wsatʷ (⌜disj⌝ E₂ Ef ∧ₛ own_eʷ (E₂ ∪ Ef))))
+                          ⨾ (assocˡ (⌜disj⌝ E₂ Ef ∧ₛ own_eʷ (E₂ ∪ Ef)) wsatʷ W.extra)))))
+
+      -- with the fact: the implication yields P and the frame at E₂ ∪ Ef reassembles
+      close₂ :
+          disjᴱ E₂ Ef
+          → own_eʷ (E₂ ∪ Ef) ∗ (wsatʷ ∗ W.extra) ∗ impl 𝓟 (⌜disj⌝ E₂ Ef) P ⊢ frameʷ (E₂ ∪ Ef) ∗ P
+      close₂ d =
+          (monoʳ (own_eʷ (E₂ ∪ Ef)) (monoʳ (wsatʷ ∗ W.extra) (by_fact d)))
+          ⨾ ((assocʳ (own_eʷ (E₂ ∪ Ef)) (wsatʷ ∗ W.extra) P)
+              ⨾ ((monoˡ P (comm (own_eʷ (E₂ ∪ Ef)) (wsatʷ ∗ W.extra)))
+                  ⨾ ((monoˡ P (rcomm wsatʷ W.extra (own_eʷ (E₂ ∪ Ef))))
+                      ⨾ (monoˡ P (frame_in (E₂ ∪ Ef))))))
+
+      fin : (frameʷ E₂ ∗ impl 𝓟 (⌜disj⌝ E₂ Ef) P) ∗ own_eʷ Ef ⊢ frameʷ (E₂ ∪ Ef) ∗ P
+      fin =
+          (rcomm (frameʷ E₂) (impl 𝓟 (⌜disj⌝ E₂ Ef) P) (own_eʷ Ef))
+          ⨾ ((monoˡ (impl 𝓟 (⌜disj⌝ E₂ Ef) P) join₂)
+              ⨾ ((assocˡ (⌜disj⌝ E₂ Ef ∧ₛ own_eʷ (E₂ ∪ Ef)) (wsatʷ ∗ W.extra)
+                    (impl 𝓟 (⌜disj⌝ E₂ Ef) P))
+                  ⨾ (fact_elim ((wsatʷ ∗ W.extra) ∗ impl 𝓟 (⌜disj⌝ E₂ Ef) P) (frameʷ (E₂ ∪ Ef) ∗ P)
+                      close₂)))
+
+  pub fupd-Mask_frame_r :
+      (E₁ E₂ Ef : Mask) (P : SProp) → disjᴱ E₁ Ef → ⟦ E₁ ⸴ E₂ ⟧ P ⊢ ⟦ (E₁ ∪ Ef) ⸴ (E₂ ∪ Ef) ⟧ P
+  fupd-Mask_frame_r E₁ E₂ Ef P hd =
+      (fupd_monoʷ E₁ E₂ {A = P} {B = impl 𝓟 (⌜disj⌝ E₂ Ef) P} weaken)
+      ⨾ (fupd-Mask_frame_r' E₁ E₂ Ef P hd)
+    where
+      weaken : P ⊢ impl 𝓟 (⌜disj⌝ E₂ Ef) P
+      weaken = impl_intro 𝓟 {P = P} (⌜disj⌝ E₂ Ef) {R = P} (and-elim_l ◌·ᴹ◌ {P = P} (⌜disj⌝ E₂ Ef))
+
+  pub fupd-Mask_mono : (E₁ E₂ : Mask) (P : SProp) → E₁ ⊆ E₂ → ⟦ E₁ ⸴ E₁ ⟧ P ⊢ ⟦ E₂ ⸴ E₂ ⟧ P
+  fupd-Mask_mono E₁ E₂ P h =
+      fupd-Mask_frame_r E₁ E₁ (E₂ ∖ˢ E₁) P (disj_sdiff E₁ E₂)
+      ⨾ fupd-Mask_eqʷ {E₁ = E₁ ∪ (E₂ ∖ˢ E₁)} {E₂ = E₁ ∪ (E₂ ∖ˢ E₁)} {E₁' = E₂} {E₂' = E₂} P
+          (union-sdiff_cancel E₁ E₂ h) (union-sdiff_cancel E₁ E₂ h)
+
+  pub fupd-Mask_subseteq : (E₁ E₂ : Mask) → E₂ ⊆ E₁ → emp ⊢ ⟦ E₁ ⸴ E₂ ⟧ (⟦ E₂ ⸴ E₁ ⟧ emp)
+  fupd-Mask_subseteq E₁ E₂ h = fupd_of_bupd_wsat E₁ E₂ emp (⟦ E₂ ⸴ E₁ ⟧ emp) (
+      dropʳ (wsatʷ ∗ own_eʷ E₁) emp
+      ⨾ monoʳ wsatʷ (own_e_split_subset E₁ E₂ h).0
+      ⨾ assocʳ wsatʷ (own_eʷ E₂) (own_eʷ (E₁ ∖ˢ E₂))
+      ⨾ monoʳ (wsatʷ ∗ own_eʷ E₂) hclose
+      ⨾ upd_intro ((wsatʷ ∗ own_eʷ E₂) ∗ ⟦ E₂ ⸴ E₁ ⟧ emp))
+    where
+      -- the tokens in between, E₁ \ E₂, are the way back
+      hclose : own_eʷ (E₁ ∖ˢ E₂) ⊢ ⟦ E₂ ⸴ E₁ ⟧ emp
+      hclose = fupd_of_bupd_wsat E₂ E₁ (own_eʷ (E₁ ∖ˢ E₂)) emp (
+          assocˡ wsatʷ (own_eʷ E₂) (own_eʷ (E₁ ∖ˢ E₂))
+          ⨾ monoʳ wsatʷ (own_e_split_subset E₁ E₂ h).1
+          ⨾ emp_inʳ (wsatʷ ∗ own_eʷ E₁)
+          ⨾ upd_intro ((wsatʷ ∗ own_eʷ E₁) ∗ emp))
+
+  pub fupd-Mask_intro :
+      (E₁ E₂ : Mask) (P : SProp) → E₂ ⊆ E₁ → (⟦ E₂ ⸴ E₁ ⟧ emp -∗ P) ⊢ ⟦ E₁ ⸴ E₂ ⟧ P
+  fupd-Mask_intro E₁ E₂ P h =
+      emp_inˡ (⟦ E₂ ⸴ E₁ ⟧ emp -∗ P)
+      ⨾ monoˡ (⟦ E₂ ⸴ E₁ ⟧ emp -∗ P) (fupd-Mask_subseteq E₁ E₂ h)
+      ⨾ fupd_frameʳ E₁ E₂ (⟦ E₂ ⸴ E₁ ⟧ emp) (⟦ E₂ ⸴ E₁ ⟧ emp -∗ P)
+      ⨾ fupd_monoʷ E₁ E₂
+          (comm (⟦ E₂ ⸴ E₁ ⟧ emp) (⟦ E₂ ⸴ E₁ ⟧ emp -∗ P) ⨾ wand_e (⟦ E₂ ⸴ E₁ ⟧ emp) P)
+
+  pub fupd-Mask_intro_discard : (E₁ E₂ : Mask) (P : SProp) → E₂ ⊆ E₁ → P ⊢ ⟦ E₁ ⸴ E₂ ⟧ P
+  fupd-Mask_intro_discard E₁ E₂ P h =
+      (wand_discard (⟦ E₂ ⸴ E₁ ⟧ emp) P) ⨾ (fupd-Mask_intro E₁ E₂ P h)
+
+  pub fupd-Mask_weaken :
+      (E₁ E₂ E₃ : Mask) (P : SProp) → E₂ ⊆ E₁ → (⟦ E₂ ⸴ E₁ ⟧ emp -∗ ⟦ E₂ ⸴ E₃ ⟧ P) ⊢ ⟦ E₁ ⸴ E₃ ⟧ P
+  fupd-Mask_weaken E₁ E₂ E₃ P h = fupd-Mask_intro E₁ E₂ (⟦ E₂ ⸴ E₃ ⟧ P) h ⨾ fupd_transʷ E₁ E₂ E₃ P
+
+  pub fupd-Mask_frame : (E E' E₁ E₂ : Mask) (P : SProp)
+      → E₁ ⊆ E
+      → ⟦ E₁ ⸴ E₂ ⟧ (⟦ (E₂ ∪ (E ∖ˢ E₁)) ⸴ E' ⟧ P) ⊢ ⟦ E ⸴ E' ⟧ P
+  fupd-Mask_frame E E' E₁ E₂ P h =
+      fupd-Mask_frame_r E₁ E₂ (E ∖ˢ E₁) (⟦ (E₂ ∪ (E ∖ˢ E₁)) ⸴ E' ⟧ P) (disj_sdiff E₁ E)
+      ⨾ fupd-Mask_eqʷ {E₁ = E₁ ∪ (E ∖ˢ E₁)} {E₂ = E₂ ∪ (E ∖ˢ E₁)} {E₁' = E} {E₂' = E₂ ∪ (E ∖ˢ E₁)}
+          (⟦ (E₂ ∪ (E ∖ˢ E₁)) ⸴ E' ⟧ P) (union-sdiff_cancel E₁ E h) refl
+      ⨾ fupd_transʷ E (E₂ ∪ (E ∖ˢ E₁)) E' P
+
+  pub inv_alloc : (E : Mask) (P₀ : SPropᴺ) (φ : Name → Type ℓw) (φp : (ι : Name) → IsProp (φ ι))
+      → ((s : Finset Name) → ∥ ((ι : Name) × (¬ Mem s ι) × φ ι) ∥₁)
+      → lift P₀
+        ⊢ ⟦ E
+          ⸴ E
+          ⟧ (exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+              ∧ₛ Invʷ ι.lower P₀)
+  inv_alloc E P₀ φ φp hφ = fupd_of_bupd_wsat E E (lift P₀) Target (
+      (rcomm wsatʷ (own_eʷ E) (lift P₀))
+      ⨾ ((monoˡ (own_eʷ E) (own_i_alloc P₀ φ φp hφ))
+          ⨾ ((upd_frameʳ TargetW (own_eʷ E)) ⨾ (upd_mono fin))))
+    where
+      Target : SProp
+      Target = exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+          pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+          ∧ₛ Invʷ ι.lower P₀
+
+      TargetW : SProp
+      TargetW = exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+          pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+          ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀)
+
+      -- a pure conjunct moves into the right factor (a pure assertion holds at every resource)
+      pure_in : (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+          → pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀)
+            ⊢ wsatʷ
+              ∗ (pure ◌·ᴹ◌
+                    (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower))
                     (Lift-prop (φp ι.lower))
-                  ∧' own_d ｛ ι.lower ｝ᶠ
+                  ∧ₛ Invʷ ι.lower P₀)
+      pure_in ι = record {
+        apply =
+            λ m h. ∥∥₁_map h.1 λ sp. (sp.0, sp.1, sp.2, sp.3, (record { lower = h.0.lower }, sp.4));
+      }
 
-              Mid : SPropᴹ'
-              Mid = exists ◌·ᴹ◌ λ (m' : M). pure ◌·ᴹ◌ (B' m') ∥∥₁_prop ∧' own m'
+      intro : (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+          → pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+              ∧ₛ Invʷ ι.lower P₀
+            ⊢ Target
+      intro ι = record { apply = λ m h. ∣ (ι, h) ∣₁ }
 
-              start : emp ◌·ᴹ◌ ⊢' ⟨upd⟩ Mid
-              start = record {
-                apply = λ m u.
-                    (SProp.own-bupd (to_ra 𝓤ᴹ) {r = d Finset.empty} B' (λ m'. ∥∥₁_prop) upd).apply m
-                      (at_unit m);
-              }
-                where
-                  at_unit : (m : M) → (own (d Finset.empty)).holds m
-                  at_unit m = subst⁻¹ (λ (x : M). (own x).holds m) W.disabled.map-one (one-le 𝓤ᴹ m)
+      -- at the fresh name: world satisfaction joins the enabled tokens, the fact and the invariant token stay
+      each : (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name)
+          → (pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+                ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀))
+              ∗ own_eʷ E
+            ⊢ (wsatʷ ∗ own_eʷ E) ∗ Target
+      each ι =
+          (monoˡ (own_eʷ E) (pure_in ι))
+          ⨾ ((rcomm wsatʷ
+                (pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower))
+                    (Lift-prop (φp ι.lower))
+                  ∧ₛ Invʷ ι.lower P₀)
+                (own_eʷ E))
+              ⨾ (monoʳ (wsatʷ ∗ own_eʷ E) (intro ι)))
 
-              finish : Mid ⊢' Target
-              finish = record {
-                apply = λ m h. ∥∥₁_elim h (Target.holds_prop m) λ s. step₁ m s.0 s.1.0 s.1.1;
-              }
-                where
-                  step₃ : (m m' : M) (t₀ : Finset Name)
-                      → d t₀ ≡ m'
-                      → (own m').holds m
-                      → (k : Name) → φ k
-                      → Share.of {ℓw, ℓw} Subset SSubset
-                          (union dec)
-                          (inter dec)
-                          (sdiff dec)
-                          Finset.empty
-                          (generalized_boolean_algebra_laws dec)
-                          ｛ k ｝ᶠ
-                        ≡ t₀
-                      → (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name) × (Lift
-                            {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm}
-                            (φ ι.lower)
-                          × (own_d ｛ ι.lower ｝ᶠ).holds m)
-                  step₃ m m' t₀ e ho k hk ek = (record { lower = k }, (record { lower = hk },
-                      subst⁻¹ (λ (x : M). (own x).holds m) (ap d ek ∙ e) ho))
+      fin : TargetW ∗ own_eʷ E ⊢ (wsatʷ ∗ own_eʷ E) ∗ Target
+      fin =
+          (sep_exists_out
+            (λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower)) (Lift-prop (φp ι.lower))
+              ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀))
+            (own_eʷ E))
+          ⨾ (exists_elim ◌·ᴹ◌ {Q = (wsatʷ ∗ own_eʷ E) ∗ Target}
+              (λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+                (pure ◌·ᴹ◌ (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (φ ι.lower))
+                    (Lift-prop (φp ι.lower))
+                  ∧ₛ (wsatʷ ∗ Invʷ ι.lower P₀))
+                ∗ own_eʷ E)
+              each)
 
-                  step₂ : (m m' : M)
-                      → ((t₀ : Finset Name) × Bᵗ t₀ × (d t₀ ≡ m'))
-                      → (own m').holds m
-                      → Target.holds m
-                  step₂ m m' t ho = ∥∥₁_map t.1 λ k. step₃ m m' t.0 t.2 ho k.0 k.1 k.2
+  pub inv_alloc_fresh : (E : Mask) (P₀ : SPropᴺ) (fresh : FreshSupply Name) (avoid : Finset Name)
+      → lift P₀
+        ⊢ ⟦ E
+          ⸴ E
+          ⟧ (exists ◌·ᴹ◌ λ (ι : Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} Name).
+              pure ◌·ᴹ◌
+                (Lift {ℓw, (ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓm} (¬ Mem {ℓw} avoid ι.lower))
+                (Lift-prop ¬_prop)
+              ∧ₛ Invʷ ι.lower P₀)
+  inv_alloc_fresh E P₀ fresh avoid =
+      inv_alloc E P₀ (λ (ι : Name). ¬ Mem {ℓw} avoid ι) (λ ι. ¬_prop)
+        (ISumOpt.exists_not_mem-not_mem {ℓw} dec fresh avoid)
 
-                  step₁ : (m m' : M) → B' m' → (own m').holds m → Target.holds m
-                  step₁ m m' b ho = ∥∥₁_elim b (Target.holds_prop m) λ t. step₂ m m' t ho
+  -- inv_acc_strong's pieces. The invariant token beside the body and the disabled token closes ι again at any mask E' (own_i_close), growing it to insert ι E':
+  ias_inner : (ι : Name) (P₀ : SPropᴺ)
+      → (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀) ∗ lift P₀ ⊢ Invʷ ι P₀ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ
+  ias_inner ι P₀ =
+      (monoˡ (lift P₀) (comm (own_dʷ ｛ ι ｝ᶠ) (Invʷ ι P₀)))
+      ⨾ ((assocˡ (Invʷ ι P₀) (own_dʷ ｛ ι ｝ᶠ) (lift P₀))
+          ⨾ (monoʳ (Invʷ ι P₀) (comm (own_dʷ ｛ ι ｝ᶠ) (lift P₀))))
 
--- Along a factor inclusion υ : N' ↪ M that the registry's embedding lands in, a registry's records — and, when up lands in υ too, "whatever is registered at ι, and that
--- assertion" — are storable. Its own section: υ's SOURCE N' absorbs the bodies' universe (N' : Type ((ℓn + 1) ⊔ ℓn')) so that Storable.exists_below can collect
--- the ∃ over `Lift (SepProp N)` under it (storable_exists_inv needs it; storable-inv shares the section), and M absorbs N''s level; everything is re-bound with M : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓn' ⊔ ℓm).
-mod _ {ℓw ℓn ℓn' ℓm} {Name : Type ℓw} (dec : (ι κ : Name) → Dec (ι ≡ κ)) {N : Type ℓn} (𝓤ᴺ : Ura N)
-    {N' : Type ((ℓn + 1) ⊔ ℓn')} (𝓤ᴺ' : Ura N') {M : Type ((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓn' ⊔ ℓm)}
-    (𝓤ᴹ : Ura M) where
-  open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
-  open 𝓤ᴺ' use op as ◌·ᴺ'◌, one as εᴺ'
-  open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
+  ias_step : (ι : Name) (P₀ : SPropᴺ) (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask)
+      → (wsatʷ ∗ own_eʷ E'.lower) ∗ (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀) ∗ lift P₀
+        ⊢ ⟨upd⟩ ((wsatʷ ∗ own_eʷ (Set.insert ι E'.lower)) ∗ emp)
+  ias_step ι P₀ E' =
+      (rcomm wsatʷ (own_eʷ E'.lower) ((own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀) ∗ lift P₀))
+      ⨾ ((monoˡ (own_eʷ E'.lower) (monoʳ wsatʷ (ias_inner ι P₀)))
+          ⨾ ((monoˡ (own_eʷ E'.lower) (own_i_close ι P₀))
+              ⨾ ((assocˡ wsatʷ (own_eʷ ｛ ι ｝ˢ) (own_eʷ E'.lower))
+                  ⨾ ((monoʳ wsatʷ (own_e_op'ʷ ｛ ι ｝ˢ E'.lower).1)
+                      ⨾ ((monoʳ wsatʷ (
+                            and-elim_r ◌·ᴹ◌ (⌜disj⌝ ｛ ι ｝ˢ E'.lower)
+                              {Q = own_eʷ (｛ ι ｝ˢ ∪ E'.lower)}))
+                          ⨾ ((monoʳ wsatʷ (
+                                cast {P = own_eʷ (｛ ι ｝ˢ ∪ E'.lower)}
+                                  {Q = own_eʷ (Set.insert ι E'.lower)}
+                                  (ap (λ (X : Mask). own_eʷ X)
+                                    (sym (insert-eq (hedberg dec) ι E'.lower)))))
+                              ⨾ ((emp_inʳ (wsatʷ ∗ own_eʷ (Set.insert ι E'.lower)))
+                                  ⨾ (upd_intro
+                                      ((wsatʷ ∗ own_eʷ (Set.insert ι E'.lower)) ∗ emp)))))))))
 
-  infixl 70 ◌·ᴺ◌ ◌·ᴹ◌
-  abbrev Registry'' : Type _
-  Registry'' = Registry {ℓw, ℓn, ℓn' ⊔ ℓm} dec 𝓤ᴺ 𝓤ᴹ
+  ias_close : (ι : Name) (P₀ : SPropᴺ) (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask)
+      → (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀) ∗ lift P₀ ⊢ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp
+  ias_close ι P₀ E' =
+      fupd_of_bupd_wsat E'.lower (Set.insert ι E'.lower) ((own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀) ∗ lift P₀) emp
+        (ias_step ι P₀ E')
 
-  abbrev Reg-op'' : Reg dec 𝓤ᴺ → Reg dec 𝓤ᴺ → Part (Reg dec 𝓤ᴺ)
-  Reg-op'' = Reg-op dec 𝓤ᴺ
+  ias_closer : (ι : Name) (P₀ : SPropᴺ)
+      → own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀
+        ⊢ forall ◌·ᴹ◌ λ (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask).
+          lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp
+  ias_closer ι P₀ =
+      forall_intro ◌·ᴹ◌ {P = own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀}
+        {Φ = λ (E' : Lift Mask). lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp}
+        λ E'.
+          wand_i {A = own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀} (lift P₀)
+            {C = ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp} (ias_close ι P₀ E')
 
-  abbrev Reg-one'' : Reg dec 𝓤ᴺ
-  Reg-one'' = Reg-one dec 𝓤ᴺ
+  -- (W ∗ {ι} ∗ (E \ {ι})) ∗ Inv ∗ Inv regrouped for own_i_open; its result regrouped for the goal
+  ias_shuffle₁ : (E : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) ∗ Invʷ ι P₀ ∗ Invʷ ι P₀
+        ⊢ (wsatʷ ∗ Invʷ ι P₀ ∗ own_eʷ ｛ ι ｝ˢ) ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀
+  ias_shuffle₁ E ι P₀ =
+      (monoˡ (Invʷ ι P₀ ∗ Invʷ ι P₀) (assocʳ wsatʷ (own_eʷ ｛ ι ｝ˢ) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ))))
+      ⨾ ((assocˡ (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (Invʷ ι P₀ ∗ Invʷ ι P₀))
+          ⨾ ((monoʳ (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ) (assocʳ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (Invʷ ι P₀) (Invʷ ι P₀)))
+              ⨾ ((monoʳ (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ)
+                    (monoˡ (Invʷ ι P₀) (comm (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (Invʷ ι P₀))))
+                  ⨾ ((monoʳ (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ)
+                        (assocˡ (Invʷ ι P₀) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (Invʷ ι P₀)))
+                      ⨾ ((assocʳ (wsatʷ ∗ own_eʷ ｛ ι ｝ˢ) (Invʷ ι P₀)
+                            (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀))
+                          ⨾ ((monoˡ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀)
+                                (assocˡ wsatʷ (own_eʷ ｛ ι ｝ˢ) (Invʷ ι P₀)))
+                              ⨾ (monoˡ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀)
+                                  (monoʳ wsatʷ (comm (own_eʷ ｛ ι ｝ˢ) (Invʷ ι P₀))))))))))
 
-  abbrev Reg-op''' : RegMap dec 𝓤ᴺ → RegMap dec 𝓤ᴺ → Part (RegMap dec 𝓤ᴺ)
-  Reg-op''' = RegMap-op dec 𝓤ᴺ
+  ias_shuffle₂ : (E : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → (wsatʷ ∗ lift P₀ ∗ own_dʷ ｛ ι ｝ᶠ) ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀
+        ⊢ ⟨upd⟩ (
+            (wsatʷ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ))
+            ∗ lift P₀
+            ∗ forall ◌·ᴹ◌ λ (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask).
+              lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp)
+  ias_shuffle₂ E ι P₀ =
+      (monoˡ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀) (assocʳ wsatʷ (lift P₀) (own_dʷ ｛ ι ｝ᶠ)))
+      ⨾ ((assocˡ (wsatʷ ∗ lift P₀) (own_dʷ ｛ ι ｝ᶠ) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀))
+          ⨾ ((monoʳ (wsatʷ ∗ lift P₀) (assocʳ (own_dʷ ｛ ι ｝ᶠ) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (Invʷ ι P₀)))
+              ⨾ ((monoʳ (wsatʷ ∗ lift P₀)
+                    (monoˡ (Invʷ ι P₀) (comm (own_dʷ ｛ ι ｝ᶠ) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)))))
+                  ⨾ ((monoʳ (wsatʷ ∗ lift P₀)
+                        (assocˡ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (own_dʷ ｛ ι ｝ᶠ) (Invʷ ι P₀)))
+                      ⨾ ((assocʳ (wsatʷ ∗ lift P₀) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ))
+                            (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀))
+                          ⨾ ((monoˡ (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀)
+                                (rcomm wsatʷ (lift P₀) (own_eʷ (E ∖ˢ ｛ ι ｝ˢ))))
+                              ⨾ ((assocˡ (wsatʷ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ)) (lift P₀)
+                                    (own_dʷ ｛ ι ｝ᶠ ∗ Invʷ ι P₀))
+                                  ⨾ ((monoʳ (wsatʷ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ))
+                                        (monoʳ (lift P₀) (ias_closer ι P₀)))
+                                      ⨾ (upd_intro (
+                                          (wsatʷ ∗ own_eʷ (E ∖ˢ ｛ ι ｝ˢ))
+                                          ∗ lift P₀
+                                          ∗ forall ◌·ᴹ◌ λ (E' : Lift Mask).
+                                            lift P₀
+                                            -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp))))))))))
 
-  RegMap-ura'' : IsUra (RegMap dec 𝓤ᴺ) Reg-op''' none
-  RegMap-ura'' = RegMap-ura dec 𝓤ᴺ
+  pub inv_acc_strong : (E : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ι ∈ˢ E
+      → Invʷ ι P₀
+        ⊢ ⟦ E
+          ⸴ (E ∖ˢ ｛ ι ｝ˢ)
+          ⟧ (lift P₀
+              ∗ forall ◌·ᴹ◌ λ (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask).
+                lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp)
+  inv_acc_strong E ι P₀ hE =
+      fupd_of_bupd_wsat E (E ∖ˢ ｛ ι ｝ˢ) (Invʷ ι P₀)
+        (lift P₀
+          ∗ forall ◌·ᴹ◌ λ (E' : Lift Mask). lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp)
+        ((mono₂ (monoʳ wsatʷ (own_e_split_mem E ι hE).0) (inv_dup ι P₀))
+          ⨾ ((ias_shuffle₁ E ι P₀)
+              ⨾ ((monoˡ (own_eʷ (E ∖ˢ ｛ ι ｝ˢ) ∗ Invʷ ι P₀) (own_i_open ι P₀))
+                  ⨾ (ias_shuffle₂ E ι P₀))))
 
-  abbrev Inv'' : Registry'' → Name → SepProp N ◌·ᴺ◌ → SepProp M ◌·ᴹ◌
-  Inv'' G ι P₀ = Inv dec 𝓤ᴺ 𝓤ᴹ G ι P₀
+  pub inv_acc' : (E E' : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ι ∈ˢ E
+      → E' ≡ E ∖ˢ ｛ ι ｝ˢ
+      → Invʷ ι P₀ ⊢ ⟦ E ⸴ E' ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ E' ⸴ E ⟧ emp))
+  inv_acc' E E' ι P₀ hE hE' =
+      subst⁻¹ (λ (X : Mask). Invʷ ι P₀ ⊢ ⟦ E ⸴ X ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ X ⸴ E ⟧ emp))) hE' core
+    where
+      -- the closer family at E \ {ι} closes back to insert ι (E \ {ι}) = E
+      pick :
+          forall ◌·ᴹ◌ (λ (E' : Lift {ℓw + 1, (ℓn + 1) ⊔ ℓm} Mask).
+            lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp)
+          ⊢ lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp
+      pick =
+          (forall_elim ◌·ᴹ◌
+            (λ (E' : Lift Mask). lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp)
+            (record { lower = E ∖ˢ ｛ ι ｝ˢ }))
+          ⨾ (cast {P = lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ (Set.insert ι (E ∖ˢ ｛ ι ｝ˢ)) ⟧ emp}
+              {Q = lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp}
+              (ap (λ (X : Mask). lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ X ⟧ emp) (insert-sdiff_self ι E hE)))
 
-  abbrev InvAt'' : Registry'' → Name → SepProp M ◌·ᴹ◌
-  InvAt'' G ι = InvAt dec 𝓤ᴺ 𝓤ᴹ G ι
+      core : Invʷ ι P₀ ⊢ ⟦ E ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp))
+      core =
+          (inv_acc_strong E ι P₀ hE)
+          ⨾ (fupd_monoʷ E (E ∖ˢ ｛ ι ｝ˢ)
+              {A = lift P₀
+                ∗ forall ◌·ᴹ◌
+                    λ (E' : Lift Mask). lift P₀ -∗ ⟦ E'.lower ⸴ (Set.insert ι E'.lower) ⟧ emp}
+              {B = lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)} (monoʳ (lift P₀) pick))
 
-  abbrev Storableᵛ :
-      UEmb N' M ◌·ᴺ'◌ εᴺ' ◌·ᴹ◌ εᴹ → SepProp M ◌·ᴹ◌ → Type (((ℓn + 1) ⊔ (ℓw + 1) ⊔ ℓn' ⊔ ℓm) + 1)
-  Storableᵛ υ Q = Storable {(ℓn + 1) ⊔ ℓn', (ℓw + 1) ⊔ ℓm} 𝓤ᴺ' 𝓤ᴹ υ Q
+  pub inv_acc : (E : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ι ∈ˢ E
+      → Invʷ ι P₀ ⊢ ⟦ E ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp))
+  inv_acc E ι P₀ hE = inv_acc' E (E ∖ˢ ｛ ι ｝ˢ) ι P₀ hE refl
 
-  mod _ (G : Registry'') (υ : UEmb N' M ◌·ᴺ'◌ εᴺ' ◌·ᴹ◌ εᴹ)
-      (hlive : UEmb-LandsIn Reg-op'' Reg-one'' ◌·ᴺ'◌ εᴺ' ◌·ᴹ◌ εᴹ G.live υ) where
-    pub storable-inv : (ι : Name) (P₀ : SepProp N ◌·ᴺ◌) → Storableᵛ υ (Inv'' G ι P₀)
-    unfolding Inv RegMap-ura''
-    storable-inv ι P₀ =
-        Storable.own {(ℓn + 1) ⊔ ℓn', (ℓw + 1) ⊔ ℓm, ℓw ⊔ (ℓn + 1)} 𝓤ᴺ' 𝓤ᴹ υ G.live.to_emb hlive
-          (Auth.frag Reg-op''' none RegMap-ura'' (ISumOpt.single dec ι (some P₀)))
+  sdiff_anti : (E Ns : Mask) (ι : Name) → ι ∈ˢ Ns → (E ∖ˢ Ns) ⊆ (E ∖ˢ ｛ ι ｝ˢ)
+  sdiff_anti E Ns ι hι x hx =
+      Or.elim (∈_prop (E ∖ˢ ｛ ι ｝ˢ) x)
+        ((mem-union x (E ∩ ｛ ι ｝ˢ) (E ∖ˢ ｛ ι ｝ˢ)).0 (
+          subst⁻¹ (λ (X : Mask). x ∈ˢ X) (sup-inf-sdiff ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ E ｛ ι ｝ˢ)
+            (sdiff-le ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ {x = E} {y = Ns} x hx)))
+        (λ hin. absurd (
+          not_mem-empty ι (
+            subst (λ (X : Mask). ι ∈ˢ X)
+              (inf-sdiff_self_left ◌⊆◌ ◌⊂◌ ◌∪◌ ◌∩◌ ◌∖ˢ◌ Set.empty 𝓖ᴱ {x = Ns} {y = E})
+              (subst (λ (z : Name). z ∈ˢ E ∖ˢ Ns) hin.1 hx, hι))))
+        λ h. h
 
-    pub storable_exists_inv :
-        IsFactor ◌·ᴺ'◌ εᴺ' ◌·ᴹ◌ εᴹ υ
-        → UEmb-LandsIn ◌·ᴺ◌ εᴺ ◌·ᴺ'◌ εᴺ' ◌·ᴹ◌ εᴹ G.up υ
-        → (ι : Name) → Storableᵛ υ (InvAt'' G ι)
-    unfolding InvAt
-    storable_exists_inv f hup ι =
-        Storable.exists_below {ℓn + 1, ℓn', (ℓw + 1) ⊔ ℓm} 𝓤ᴺ' 𝓤ᴹ υ f {α = SepProp N ◌·ᴺ◌} body each
-      where
-        liftᵘ : SepProp N ◌·ᴺ◌ → SepProp M ◌·ᴹ◌
-        liftᵘ B = SepProp.lift 𝓤ᴺ 𝓤ᴹ G.up B
+  -- the closer at E \ {ι} composed with the way back from E \ Ns is a closer at E \ Ns
+  ias_reclose : (E Ns : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ((lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp) ∗ ⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp) ∗ lift P₀
+        ⊢ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp
+  ias_reclose E Ns ι P₀ =
+      (rcomm (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp) (⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp) (lift P₀))
+      ⨾ ((monoˡ (⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp) (wand_e (lift P₀) (⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)))
+          ⨾ ((comm (⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp) (⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp))
+              ⨾ ((fupd_frameʳ (E ∖ˢ Ns) (E ∖ˢ ｛ ι ｝ˢ) emp (⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp))
+                  ⨾ ((fupd_monoʷ (E ∖ˢ Ns) (E ∖ˢ ｛ ι ｝ˢ) {A = emp ∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp}
+                        {B = ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp} (dropˡ emp (⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)))
+                      ⨾ (fupd_transʷ (E ∖ˢ Ns) (E ∖ˢ ｛ ι ｝ˢ) E emp)))))
 
-        body : Lift {ℓn + 1, ℓn' ⊔ (ℓw + 1) ⊔ ℓm} (SepProp N ◌·ᴺ◌) → SepProp M ◌·ᴹ◌
-        body B = sep (to_pcs (to_ra 𝓤ᴹ)) (Inv'' G ι B.lower) (liftᵘ B.lower)
+  ias_conv : (E Ns : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ι ∈ˢ Ns
+      → lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)
+        ⊢ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ (E ∖ˢ Ns) ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp))
+  ias_conv E Ns ι P₀ hι =
+      (emp_inʳ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)))
+      ⨾ ((monoʳ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp))
+            (fupd-Mask_subseteq (E ∖ˢ ｛ ι ｝ˢ) (E ∖ˢ Ns) (sdiff_anti E Ns ι hι)))
+          ⨾ ((fupd_frameˡ (E ∖ˢ ｛ ι ｝ˢ) (E ∖ˢ Ns) (⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp)
+                (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)))
+              ⨾ (fupd_monoʷ (E ∖ˢ ｛ ι ｝ˢ) (E ∖ˢ Ns)
+                  {A = (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp))
+                    ∗ ⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp}
+                  {B = lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp)}
+                  ((assocˡ (lift P₀) (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)
+                      (⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp))
+                    ⨾ (monoʳ (lift P₀) (
+                        wand_i
+                          {A = (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)
+                            ∗ ⟦ (E ∖ˢ Ns) ⸴ (E ∖ˢ ｛ ι ｝ˢ) ⟧ emp}
+                          (lift P₀) {C = ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp} (ias_reclose E Ns ι P₀)))))))
 
-        each : (B : Lift (SepProp N ◌·ᴺ◌)) → Storableᵛ υ (body B)
-        each B =
-            Storable.sep {(ℓn + 1) ⊔ ℓn', (ℓw + 1) ⊔ ℓm} 𝓤ᴺ' 𝓤ᴹ υ (Inv'' G ι B.lower)
-              (liftᵘ B.lower) (storable-inv ι B.lower)
-              (Storable.of_lands_in {ℓn, (ℓn + 1) ⊔ ℓn', (ℓw + 1) ⊔ ℓm} 𝓤ᴺ 𝓤ᴺ' 𝓤ᴹ υ G.up hup f
-                {Q = liftᵘ B.lower} (Storable.lift 𝓤ᴺ 𝓤ᴹ G.up B.lower))
+  pub inv_acc_subset : (E Ns : Mask) (ι : Name) (P₀ : SPropᴺ)
+      → ι ∈ˢ Ns
+      → Ns ⊆ E
+      → Invʷ ι P₀ ⊢ ⟦ E ⸴ (E ∖ˢ Ns) ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp))
+  inv_acc_subset E Ns ι P₀ hι hE =
+      (inv_acc E ι P₀ (hE ι hι))
+      ⨾ ((fupd_monoʷ E (E ∖ˢ ｛ ι ｝ˢ) {A = lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ E ⟧ emp)}
+            {B = ⟦ (E ∖ˢ ｛ ι ｝ˢ) ⸴ (E ∖ˢ Ns) ⟧ (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp))}
+            (ias_conv E Ns ι P₀ hι))
+          ⨾ (fupd_transʷ E (E ∖ˢ ｛ ι ｝ˢ) (E ∖ˢ Ns) (lift P₀ ∗ (lift P₀ -∗ ⟦ (E ∖ˢ Ns) ⸴ E ⟧ emp))))

@@ -1,255 +1,162 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use base::{ItemId, Name};
-use limits::CompilationConfig;
-use mir::Operand::{Constant, Copy};
-use mir::{
-    BodyBuf, Declaration, Entry, Function, FunctionRef, GenericArg, Generics, Impl, List, Method,
-    MethodBuf, PackedDeclaration, PackedFunction, Repr, Rvalue, Statement, Term, TermBuf, Ty,
-    TypeDefinition, VariantBuf,
-};
-use specializer::{Declared, Defined, Hint, Library, Policy, Session, Shelf};
+use crate::program::{Program, Step, id};
+use base::ItemId;
+use mir::{IntTy, List, Term, Ty};
+use specializer::DEFAULT_FUEL;
 
-/// Each generic item has one parameter.
-#[derive(Drop)]
-pub struct Program {
-    functions: Vec<(ItemId, PackedFunction, bool)>,
-    declarations: Vec<(ItemId, PackedDeclaration)>,
+const BYTE: Ty = Ty::Int(IntTy::U8);
+
+fn pair(arguments: &[u32]) -> Term<'_> {
+    Term::Named(id("Pair", 0), List::new(arguments))
 }
 
-/// What a function does after its work. A term is named by its index.
-#[derive(Clone, Copy)]
-pub enum Step {
-    Call(ItemId, u32),
-    /// Calls it if the guard holds.
-    CallGuarded(ItemId, u32),
-    PointTo(ItemId, u32),
-    MakeTable(u32),
+fn witness(own: ItemId, arguments: &[u32]) -> Term<'_> {
+    Term::Impl(own, List::new(arguments))
 }
 
-pub fn id(name: &str, index: u64) -> ItemId {
-    ItemId::root(name).child(&format!("{}", index))
+fn make_table(program: &mut Program, first: ItemId) {
+    let terms = [Term::Type(BYTE), witness(first, &[0])];
+    program.function(id("main", 0), 0, &terms, &[Step::MakeTable(1)]);
 }
 
-fn generics(is_generic: bool, terms: &TermBuf) -> Generics<'_> {
-    Generics {
-        parameter_count: is_generic as u32,
-        terms: terms.as_list(),
+/// `main` points to functions with this much work each. It has about 1,100 instructions to spend.
+fn pointers(sizes: &[u32]) -> usize {
+    let (mut program, mut steps) = (Program::new(), Vec::new());
+    for (index, size) in sizes.iter().enumerate() {
+        let (entry, rest) = (id("entry", index as u64), id("rest", index as u64));
+        program.function(entry, size / 2, &[], &[Step::Call(rest, 0)]);
+        program.function(rest, size / 2, &[], &[]);
+        steps.push(Step::PointTo(entry, 0));
     }
+    program.function(id("main", 0), 0, &[Term::Type(BYTE)], &steps);
+    program.bought(16)
 }
 
-fn buffer(terms: &[Term<'_>]) -> TermBuf {
-    let mut buffer = TermBuf::new();
-    for term in terms {
-        buffer.push(term);
-    }
-    buffer
+#[test]
+fn a_large_callee_gets_what_the_others_leave() {
+    assert_eq!(pointers(&[800]), 1);
+    assert_eq!(pointers(&[800, 20, 20]), 3);
+    assert_eq!(pointers(&[2000]), 0);
 }
 
-fn push_step(body: &mut BodyBuf, step: Step) {
-    match step {
-        Step::Call(callee, term) => call(body, callee, term),
-        Step::CallGuarded(callee, term) => {
-            let (types, mut guarded) = ([GenericArg::Known(term)], BodyBuf::new());
-            let guard = FunctionRef::Function(id("guard", 0), List::new(&types));
-            body.push(&Statement::Call(3, guard, List::empty()));
-            call(&mut guarded, callee, term);
-            body.push_cond(Copy(3), &mut guarded, &mut BodyBuf::new());
-        }
-        Step::PointTo(callee, term) => {
-            let types = [GenericArg::Known(term)];
-            let name = FunctionRef::Function(callee, List::new(&types));
-            body.push(&Statement::Assign(2, Rvalue::FunctionPointer(name)));
-            pass_on(body);
-        }
-        Step::MakeTable(witness) => {
-            body.push(&Statement::Assign(2, Rvalue::TablePointer(witness)));
-            pass_on(body);
-        }
-    }
+#[test]
+fn a_callee_that_is_too_large_costs_the_others_little() {
+    assert_eq!(pointers(&[900, 900, 900, 900, 300]), 1);
 }
 
-fn call(body: &mut BodyBuf, callee: ItemId, term: u32) {
-    let types = [GenericArg::Known(term)];
-    let name = FunctionRef::Function(callee, List::new(&types));
-    body.push(&Statement::Call(1, name, List::new(&[Copy(0)])));
+#[test]
+fn supertraits_are_followed_to_their_end() {
+    let mut program = Program::new();
+    for level in 0..12u64 {
+        let (own, method) = (id("impl", level), id("method", level));
+        program.function(method, 1, &[], &[]);
+        let next = witness(id("impl", (level + 1).min(11)), &[0]);
+        program.implement(own, method, &[next], &[0, 1]);
+    }
+    make_table(&mut program, id("impl", 0));
+    assert_eq!(program.bought(DEFAULT_FUEL), 12);
 }
 
-fn pass_on(body: &mut BodyBuf) {
-    let sink = FunctionRef::Indirect(Copy(0));
-    body.push(&Statement::Call(1, sink, List::new(&[Copy(2)])));
+#[test]
+fn parts_that_grow_have_an_end() {
+    let mut program = Program::new();
+    let (own, method) = (id("impl", 0), id("method", 0));
+    program.function(method, 1, &[], &[]);
+    let terms = [pair(&[0, 0]), witness(own, &[1])];
+    program.implement(own, method, &terms, &[0, 2]);
+    make_table(&mut program, own);
+    assert_eq!(program.bought(DEFAULT_FUEL), 5);
 }
 
-impl Program {
-    /// It has the struct `Pair`, whose two parameters it doesn't hold.
-    pub fn new() -> Program {
-        let (terms, mut variants) = (TermBuf::new(), VariantBuf::new());
-        variants.push(&List::empty());
-        let pair = Declaration::Type(TypeDefinition {
-            generics: Generics {
-                parameter_count: 2,
-                terms: terms.as_list(),
-            },
-            variants: variants.as_list(),
-            repr: Repr::default(),
-            hides_niche: false,
-        });
-        Program {
-            functions: Vec::new(),
-            declarations: vec![(id("Pair", 0), PackedDeclaration::new(&pair))],
-        }
-    }
-
-    /// It has no parameters.
-    pub fn record(&mut self, own: ItemId, fields: &[Ty]) {
-        let (terms, mut variants) = (TermBuf::new(), VariantBuf::new());
-        variants.push(&List::new(fields));
-        let record = Declaration::Type(TypeDefinition {
-            generics: generics(false, &terms),
-            variants: variants.as_list(),
-            repr: Repr::default(),
-            hides_niche: false,
-        });
-        self.declarations
-            .push((own, PackedDeclaration::new(&record)));
-    }
-
-    /// Its work is this many calls through its parameter.
-    pub fn function(&mut self, own: ItemId, work: u32, terms: &[Term<'_>], steps: &[Step]) {
-        let (is_generic, terms, mut body) = (own != id("main", 0), buffer(terms), BodyBuf::new());
-        for _ in 0..work {
-            let sink = FunctionRef::Indirect(Copy(0));
-            body.push(&Statement::Call(1, sink, List::empty()));
-        }
-        for step in steps {
-            push_step(&mut body, *step);
-        }
-        body.push(&Statement::Return(Constant(Ty::Unit, 0)));
-        let function = PackedFunction::new(&Function {
-            generics: generics(is_generic, &terms),
-            parameters: List::new(&[Ty::NonNull]),
-            result: Ty::Unit,
-            variables: List::new(&[Ty::Unit, Ty::NonNull, Ty::Bool]),
-            entry: Entry::Start,
-            body: body.as_body(),
-        });
-        self.functions.push((own, function, is_generic));
-    }
-
-    /// It takes nothing and gives this answer. It alone may be inlined.
-    pub fn guard(&mut self, holds: bool) {
-        let (terms, mut body) = (TermBuf::new(), BodyBuf::new());
-        body.push(&Statement::Return(Constant(Ty::Bool, holds as u64)));
-        let function = PackedFunction::new(&Function {
-            generics: generics(true, &terms),
-            parameters: List::empty(),
-            result: Ty::Bool,
-            variables: List::empty(),
-            entry: Entry::Start,
-            body: body.as_body(),
-        });
-        self.functions.push((id("guard", 0), function, true));
-    }
-
-    /// A trait's own method, whose generic argument is the witness and whose `self` has this type.
-    pub fn provide(&mut self, own: ItemId, terms: &[Term<'_>], receiver: Ty) {
-        let (terms, mut body) = (buffer(terms), BodyBuf::new());
-        body.push(&Statement::Return(Constant(Ty::Unit, 0)));
-        let function = PackedFunction::new(&Function {
-            generics: Generics {
-                parameter_count: 2,
-                terms: terms.as_list(),
-            },
-            parameters: List::new(&[receiver]),
-            result: Ty::Unit,
-            variables: List::empty(),
-            entry: Entry::Start,
-            body: body.as_body(),
-        });
-        self.functions.push((own, function, true));
-    }
-
-    /// Its method is the trait's own, which gets its parameter and itself.
-    pub fn implement_by_default(&mut self, own: ItemId, method: ItemId) {
-        let terms = [Term::Impl(own, List::new(&[0]))];
-        self.declare_impl(own, method, &[0, 1], &terms, &[0]);
-    }
-
-    /// It has one method, which gets its parameter.
-    pub fn implement(&mut self, own: ItemId, method: ItemId, terms: &[Term<'_>], parts: &[u32]) {
-        self.declare_impl(own, method, &[0], terms, parts);
-    }
-
-    fn declare_impl(
-        &mut self,
-        own: ItemId,
-        method: ItemId,
-        arguments: &[u32],
-        terms: &[Term<'_>],
-        parts: &[u32],
-    ) {
-        let (terms, mut methods) = (buffer(terms), MethodBuf::new());
-        methods.push(&Method {
-            function: method,
-            arguments: List::new(arguments),
-        });
-        let declaration = Declaration::Impl(Impl {
-            trait_id: id("Trait", 0),
-            generics: generics(true, &terms),
-            parts: List::new(parts),
-            constants: List::empty(),
-            methods: methods.as_list(),
-        });
-        self.declarations
-            .push((own, PackedDeclaration::new(&declaration)));
-    }
-
-    /// How many copies `main` buys.
-    pub fn bought(&self, fuel: u32) -> usize {
-        let name = Name::new("item");
-        bought_from(&self.shelf(&name), fuel)
-    }
-
-    fn shelf<'a>(&'a self, name: &'a Name) -> Shelf<'a> {
-        let mut shelf = Shelf::new();
-        'declarations: for (own, declaration) in &self.declarations {
-            shelf.declare(*own, Declared { name, declaration });
-        }
-        'functions: for (own, body, is_generic) in &self.functions {
-            let hint = if *own == id("guard", 0) {
-                Hint::Unmarked
-            } else {
-                Hint::Never
-            };
-            let defined = Defined {
-                name,
-                header: None,
-                body: Some(body),
-                hint,
-                is_generic: *is_generic,
-            };
-            shelf.define(*own, defined);
-        }
-        shelf
-    }
+#[test]
+fn a_method_may_expose_itself_twice_at_larger_types() {
+    let mut program = Program::new();
+    let (own, method) = (id("impl", 0), id("method", 0));
+    let terms = [pair(&[0, 0]), witness(own, &[1])];
+    program.function(method, 1, &terms, &[Step::MakeTable(2)]);
+    program.implement(own, method, &[], &[0]);
+    make_table(&mut program, own);
+    assert_eq!(program.bought(DEFAULT_FUEL), 3);
 }
 
-fn bought_from<'s, 'a>(shelf: &'s Shelf<'a>, fuel: u32) -> usize {
-    let library = Library::new(shelf, Vec::new(), CompilationConfig::default());
-    bought_in(&library, fuel)
-}
-
-fn bought_in<'a>(library: &'a Library<'a, 'a>, fuel: u32) -> usize {
-    let mut session = Session::new(ItemId::root("app"), library, Policy::with_exposed(fuel));
-    assert!(is_written(&mut session));
-    let mut count = 0usize;
-    while session.next_exposed().is_some() {
-        count = count.wrapping_add(1);
+/// A pointer to a function at a balanced tree of pairs, whose leaves are arrays of different lengths.
+fn wide_type(leaves: u32) -> usize {
+    let mut links = Vec::new();
+    'links: for index in 1..leaves {
+        let left = index.wrapping_sub(1).wrapping_mul(2);
+        links.push([left, left.wrapping_add(1)]);
     }
-    count
+    let mut terms = Vec::new();
+    'leaves: for index in 0..leaves {
+        terms.push(Term::FixedArray(BYTE, index as u64));
+    }
+    'pairs: for link in &links {
+        terms.push(pair(link));
+    }
+    let (mut program, root) = (Program::new(), leaves.wrapping_mul(2).wrapping_sub(2));
+    program.function(id("callee", 0), 1, &[], &[]);
+    let steps = [Step::PointTo(id("callee", 0), root)];
+    program.function(id("main", 0), 0, &terms, &steps);
+    program.bought(DEFAULT_FUEL)
 }
 
-fn is_written(session: &mut Session<'_>) -> bool {
-    session.function(id("main", 0)).is_ok()
+#[test]
+fn the_terms_of_a_copy_are_paid_for() {
+    assert_eq!(wide_type(256), 1);
+    assert_eq!(wide_type(1024), 0);
+}
+
+/// A pointer to a function at a struct with this many fields.
+fn long_type(fields: usize) -> usize {
+    let mut program = Program::new();
+    program.record(id("Record", 0), &vec![BYTE; fields]);
+    program.function(id("callee", 0), 1, &[], &[]);
+    let terms = [Term::Named(id("Record", 0), List::empty())];
+    let steps = [Step::PointTo(id("callee", 0), 0)];
+    program.function(id("main", 0), 0, &terms, &steps);
+    program.bought(DEFAULT_FUEL)
+}
+
+#[test]
+fn the_fields_of_a_copy_are_paid_for() {
+    assert_eq!(long_type(4096), 1);
+    assert_eq!(long_type(32768), 0);
+}
+
+/// `main` calls a copy, which makes a `dyn` further down if its guard holds.
+fn guarded(holds: bool) -> usize {
+    let mut program = Program::new();
+    let (own, method) = (id("impl", 0), id("method", 0));
+    program.guard(holds);
+    program.function(method, 1, &[], &[]);
+    program.implement(own, method, &[], &[0]);
+    let (outer, inner) = (id("outer", 0), id("inner", 0));
+    program.function(inner, 1, &[witness(own, &[0])], &[Step::MakeTable(1)]);
+    program.function(outer, 0, &[], &[Step::CallGuarded(inner, 0)]);
+    let steps = [Step::Call(outer, 0)];
+    program.function(id("main", 0), 0, &[Term::Type(BYTE)], &steps);
+    program.bought(DEFAULT_FUEL)
+}
+
+#[test]
+fn nothing_is_bought_behind_a_guard_that_fails() {
+    assert_eq!(guarded(true), 1);
+    assert_eq!(guarded(false), 0);
+}
+
+fn provided(receiver: Ty) -> usize {
+    let mut program = Program::new();
+    let (own, method) = (id("impl", 0), id("method", 0));
+    program.provide(method, &[pair(&[0, 0])], receiver);
+    program.implement_by_default(own, method);
+    make_table(&mut program, own);
+    program.bought(DEFAULT_FUEL)
+}
+
+#[test]
+fn only_a_provided_method_that_takes_self_by_value_is_passed_over() {
+    assert_eq!(provided(Ty::Term(0)), 0);
+    assert_eq!(provided(Ty::Term(2)), 1);
 }

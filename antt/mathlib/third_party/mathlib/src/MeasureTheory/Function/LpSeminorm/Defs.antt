@@ -3,421 +3,471 @@
 -- Authors: Rémy Degenne, Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # ℒp space
---
--- This file describes properties of almost everywhere strongly measurable functions with finite
--- `p`-seminorm, denoted by `e_lp_norm f p μ` and defined for `p : ℝ≥0∞` as `𝟘` if `p ≡ 𝟘`, (∫ ‖f
--- a‖^p ∂μ)^(1/p) for `𝟘 < p < ∞` and `ess_sup ‖ f ‖ μ` for `p ≡ ∞`.
---
--- The proposition `MemLp f p μ` states that a function `f : α → E` has finite `p`-seminorm and is
--- almost everywhere strongly measurable.
---
--- ## Main definitions
---
--- * `e_lp_norm' f p μ` : (∫ ‖f a‖^p ∂μ)^(1/p) for `f : α → F` and `p : ℝ`, where `α`
---   is a measurable space and `F` is a normed group.
--- * `e_lp_norm_ess_sup f μ` : seminorm in ℒ∞, equal to the essential supremum `ess_sup ‖ f ‖ μ`.
--- * `e_lp_norm f p μ` : for `p : ℝ≥0∞`, seminorm in `ℒp`, equal to `𝟘` for `p ≡ 𝟘`, to
---   `e_lp_norm' f p μ` for `𝟘 < p < ∞` and to `e_lp_norm_ess_sup f μ` for `p ≡ ∞`.
--- * `MemLp f p μ` : property that the function `f` is almost everywhere strongly measurable and has
---   finite `p`-seminorm for the measure `μ` (`e_lp_norm f p μ < ∞`)
--- * `inhmg_e_lp_norm`: An inhomogeneous version of `e_lp_norm`, defined differently for `p < 𝟙`.
+-- # ℒp seminorms and indicator functions
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Analysis.Normed.Group.Basic use enorm-eq-zero
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, enorm-zero, norm-zero, of_real-norm
+from mathlib.Analysis.Normed.Group.Continuity use SeminormedAddGroup-to_eseminormed_add_monoid
 from mathlib.Analysis.Normed.Group.Defs use
-    ENorm, ENormedAddMonoid, ENormedAddMonoid-to_eseminormed_add_monoid,
-    ESeminormedAddMonoid-to_add_monoid, NormedAddCommGroup,
-    SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖ₑ
+    ContinuousENorm, ContinuousENorm-to_enorm, ESeminormedAddMonoid,
+    ESeminormedAddMonoid-to_add_monoid, ESeminormedAddMonoid-to_continuous_enorm,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, ‖◌‖, ‖◌‖ₑ
+from mathlib.Analysis.Normed.Group.Indicator use
+    enorm-indicator-eq-indicator-enorm, enorm-indicator-le_of_subset
+from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
+use mathlib.Analysis.Normed.Group.Real.Real
 from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ∞, ↑ℝ≥0∞◌
-from mathlib.Basic.NnReal.Defs use ℝ≥0, ↑ℝ◌
-use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add, EnnReal-coded,
+    EnnReal-comm_semiring, EnnReal-complete_linear_order, EnnReal-has_le, EnnReal-has_max,
+    EnnReal-has_zero, EnnReal-linear_order, EnnReal-order_bot, EnnReal-order_top,
+    EnnReal-partial_order, EnnReal-semilattice_sup, ℝ≥0∞, ∞
+use mathlib.Basic.Logic.Basic.Fact
 from mathlib.Basic.Real.Basic use
-    Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_lt, Real-has_one,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder,
-    Real-semiring, ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Analysis use
-    basics, extended_real_line, fields, linear_ordered_monoids, normed_groups, ordered_rings, orders
-from mathlib.MeasureTheory.Function.EssSup use ess_sup, ess_sup-dirac
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable, AeStronglyMeasurableᵖ, AeStronglyMeasurableᵖ⟬◌⟭
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use ∫⁻∂
-use mathlib.MeasureTheory.Measure.Dirac.Def.Measure
+    Real-add_comm_monoid, Real-add_group, Real-div_inv_monoid, Real-field, Real-has_le, Real-has_lt,
+    Real-has_one, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-lattice,
+    Real-linear_order, Real-partial_order, Real-preorder, Real-semiring, ℝ
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.MeasureTheory.Function.EssSup use ae-lt_of_ess_sup-lt, ess_sup, ess_sup_mono_ae
+from mathlib.MeasureTheory.Function.LpSeminorm.Basic use
+    e_lp_norm-exponent-zero, e_lp_norm-lt-top_iff_lintegral-rpow-enorm-lt-top,
+    e_lp_norm_ess_sup-const, e_lp_norm_ess_sup-measure-zero, e_lp_norm_mono, e_lp_norm_mono_enorm,
+    e_lp_norm_mono_measure, lintegral-rpow-enorm-lt-top_of_e_lp_norm-lt-top
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use
+    MemLp, MemLpᵖ, e_lp_norm, e_lp_norm-eq-lintegral-rpow-enorm-to_real, e_lp_norm-exponent-top,
+    e_lp_norm_ess_sup, e_lp_norm_of_not-AeStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral-add-compl₀, lintegral-indicator-const₀, lintegral-indicator₀,
+    set_lintegral_congr_fun₀, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Sub use exists_set_lintegral-compl-lt
+from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
+use mathlib.MeasureTheory.Measure.Restrict.Measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use Restrict-is_finite_measure
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.Restrict
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono_null
+use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, MulZeroClass-to_mul, inv-mul_cancel₀, inv-one,
-    inv-pos, nonpos_iff_eq-zero, one-div, one-div-one, one-ne-zero, pos_iff_ne-zero
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_div,
+    DivisionSemiring-to_group_with_zero, Field-to_semifield, IsOrderedAddMonoid-to_add_left_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, NegZeroClass-to_zero, Pi-has_sub,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Semifield-to_division_semiring, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    abs_of_nonneg, distrib_of_semiring, div-pos, div-zero, is_bot_zero_class, mul-one,
+    mul-one-div_cancel, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-div,
+    pos_iff_ne-zero, zero-le
 from mathlib.Prelude.Base use
-    Coded, El, by_em, dec, in_refl, of_eq-false, or_elim, out_false, propext, refl, Ω, 𝟘, 𝟙, ◌/◌,
-    ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El-encodes, El-mere, U-coded, ap, by_em, eq_comm, false-∨, fun_ext, in_all, in_eq, logic,
+    obtain, or_elim, out_all, out_not, subst, suppose_not, sym, ×_mere, Π_encodes, ℚ_coded, ↔-false,
+    ∀ᵖ, ∃, ∅, ∥∥₁_mere, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice,
     CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
     ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    LinearOrder-to_decidable_eq, LinearOrder-to_decidable_lt, classical, eq-or-ne, ite-eq_left,
-    ite-eq_right, ite-eq_right_of_eq-false, le-top, lt_of_le_of_ne, lt_self_iff_falseᵖ, ne_of_gt,
-    ne_of_lt, not-lt, top-le_iff, ⊤, ifᶜ◌then◌else◌, if◌then◌else◌
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, DecidablePred, EqOnᵖ,
+    LinearOrder-to_partial_order, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_le, Set-has_membership, eq-or-ne, le-sup_left, le-sup_right,
+    le-top, le_antisymm, le_of_eq, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, max-lt, ne_of_gt,
+    ne_of_lt, not-and, not-le, not-lt, not-ltᵖ, top_unique, ⊤, ◌ᶜ, ◌⊆◌
 from mathlib.Prelude.Measure use
-    AeMeasurable, BorelSpace, MeasurableSingletonClass, MeasurableSpace, Measure,
-    Measure-fun_like-coe, Measure⟬◌⟭
-from mathlib.Prelude.Topology use PseudoMetrizableSpace, TopologicalSpace
-use std.Logic.Iff
-pub mod AeStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      aemeasurable
+    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, ae_iff, measure-to_measurable, subset-to_measurable
+from mathlib.Prelude.Topology use
+    EventuallyLeᵖ, IsBoundedUnderᵖ, IsCoboundedUnderᵖ, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_uniform_space, TopologicalSpace, UniformSpace-to_topological_space, dist
+from mathlib.SolverAdapter.Linarith use by_numbers
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from std.Logic use ◌≢◌
 mod EnnReal where
   pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use
-      rpow-inv-rpow, rpow-mul, rpow-one, top-rpow_of_pos
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-ne-top, coe_inj, linear_order, one-ne-top, to_real-ne-zero, to_real-one, top-ne-zero
+      mul-rpow_of_nonneg, rpow-eq-zero_iff, rpow-inv-lt_iff, rpow-mul, rpow-one, rpow-zero,
+      zero-rpow_of_pos
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real, to_real-top, to_real_nonneg, zero-lt-top
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use add-lt-top
   pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-pos
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use rpow
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
-pub mod Function where
-  pub from mathlib.Algebra.Notation.Support.Function use mem-support, support
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+  pub from mathlib.MeasureTheory.Function.EssSup.EnnReal use
+      ess_sup-indicator-eq-ess_sup-restrict, ess_sup-piecewise
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real
 
--- ### ℒp seminorm
---
--- We define the ℒp seminorm, denoted by `e_lp_norm f p μ`. For real `p`, it is given by an integral
--- formula (for which we use the notation `e_lp_norm' f p μ`), and for `p ≡ ∞` it is
--- the essential supremum (for which we use the notation `e_lp_norm_ess_sup f μ`).
---
--- We also define a predicate `MemLp f p μ`, requesting that a function is almost everywhere
--- measurable and has finite `e_lp_norm f p μ`.
---
--- This paragraph is devoted to the basic properties of these definitions. It is constructed as
--- follows: for a given property, we prove it for `e_lp_norm'` and `e_lp_norm_ess_sup`
--- when it makes sense, deduce it for `e_lp_norm`, and translate it in terms of `MemLp`.
+mod Filter where
+  pub mod IsBounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use le_of_top
 
--- (∫ ‖f a‖^q ∂μ) ^ (1/q), which is a seminorm on the space of measurable functions for which
--- this quantity is finite.
---
--- Note: this is a purely auxiliary quantity; lemmas about `e_lp_norm'` should only be
--- used to prove results about `e_lp_norm`.
-unfoldable pub e_lp_norm' {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃enε : ENorm ε⦄ {msα : MeasurableSpace α} (f : α → ε)
-    (q : ℝ) (μ : Measure⟬ msα ⟭)
-    → ℝ≥0∞
-e_lp_norm' f q μ = ∫⁻∂ μ (λ a. ‖ f a ‖ₑ ^ q) ^ (𝟙 / q)
+  pub mod IsCobounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsCobounded use le_of_bot
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} where
-  pub e_lp_norm'-eq-lintegral-enorm :
-      ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ (f : α → ε) (q : ℝ) (μ : Measure α)
-      → e_lp_norm' f q μ ≡ ∫⁻∂ μ (λ a. ‖ f a ‖ₑ ^ q) ^ (𝟙 / q)
-  unfolding EnnReal.rpow e_lp_norm'
-  e_lp_norm'-eq-lintegral-enorm f q μ = refl
+mod Function where
+  pub from mathlib.Algebra.Group.Support.Function use support-sub
+  pub from mathlib.Algebra.Notation.Support.Function use support
 
-  -- seminorm for ℒ∞, equal to the essential supremum of `‖ f ‖`.
-  unfoldable pub e_lp_norm_ess_sup :
-      {m0 : MeasurableSpace α} ⦃enε : ENorm ε⦄ (f : α → ε) (μ : Measure⟬ m0 ⟭) → ℝ≥0∞
-  e_lp_norm_ess_sup f μ = ess_sup (λ x. ‖ f x ‖ₑ) μ
-
-  pub e_lp_norm_ess_sup-eq-ess_sup-enorm :
-      ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ (f : α → ε) (μ : Measure α)
-      → e_lp_norm_ess_sup f μ ≡ ess_sup (λ x. ‖ f x ‖ₑ) μ
-  unfolding e_lp_norm_ess_sup ess_sup
-  e_lp_norm_ess_sup-eq-ess_sup-enorm f μ = refl
-
-  pub e_lp_norm_ess_sup-dirac :
-      ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ ⦃msα : MeasurableSingletonClass α⦄
-      (f : α → ε) (a : α)
-      → e_lp_norm_ess_sup f (Measure.dirac a) ≡ ‖ f a ‖ₑ
-  unfolding e_lp_norm_ess_sup
-  e_lp_norm_ess_sup-dirac f a = ess_sup-dirac a
-
-  -- `ℒp` seminorm, for almost everywhere strongly measurable functions, equal to `𝟘` for `p ≡ 𝟘`,
-  -- to (∫ ‖f a‖^p ∂μ)^(1/p) for `𝟘 < p < ∞` and to `ess_sup ‖ f ‖ μ` for `p ≡ ∞`. For not almost
-  -- everywhere strongly measurable functions, it is defined to be ∞.
-  unfoldable pub e_lp_norm :
-      ⦃cε : Coded ε⦄ ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ {msα : MeasurableSpace α} (f : α → ε)
-      (p : ℝ≥0∞) (μ : Measure⟬ msα ⟭)
-      → ℝ≥0∞
-  e_lp_norm {msα} f p μ =
-      ifᶜ AeStronglyMeasurableᵖ⟬ msα ⟭ f μ
-      then if p ≡ᵖ 𝟘 then 𝟘
-        else if p ≡ᵖ ∞ then e_lp_norm_ess_sup f μ
-        else e_lp_norm' f (EnnReal.to_real p) μ
-      else ∞
-
-  pub e_lp_norm_of_not-AeStronglyMeasurable :
-      ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄
-      {μ : Measure α} {f : α → ε} {p : ℝ≥0∞} (h : ¬ AeStronglyMeasurable f μ)
-      → e_lp_norm f p μ ≡ ∞
-  unfolding e_lp_norm
-  e_lp_norm_of_not-AeStronglyMeasurable {μ} {f} h =
-      ite-eq_right_of_eq-false {dc = Classical.prop_decidable (AeStronglyMeasurableᵖ f μ)} _ _
-        (propext (λ e. absurd (h e), λ b. absurd (out_false b)))
-
-pub mod AeStronglyMeasurable where
-  pub of_e_lp_norm-ne-top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ {μ : Measure α} {f : α → ε} {p : ℝ≥0∞}
-      (h : e_lp_norm f p μ ≢ ∞)
-      → AeStronglyMeasurable f μ
-  of_e_lp_norm-ne-top {μ} {f} h =
-      by_em (AeStronglyMeasurable f μ) (λ a. a)
-        λ n. absurd (h (e_lp_norm_of_not-AeStronglyMeasurable n))
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ where
-  mod _ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ where
-    pub e_lp_norm-eq-e_lp_norm' :
-        {p : ℝ≥0∞} {μ : Measure α} (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞) {f : α → ε}
-        (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f p μ ≡ e_lp_norm' f (EnnReal.to_real p) μ
-    unfolding e_lp_norm
-    e_lp_norm-eq-e_lp_norm' {p} {μ} hp_ne_zero hp_ne_top {f} hf =
-        simp
-          (ite-eq_left {h = classical} hf
-            {t = if p ≡ᵖ 𝟘 then 𝟘
-              else if p ≡ᵖ ∞ then e_lp_norm_ess_sup f μ
-              else e_lp_norm' f (EnnReal.to_real p) μ}
-            {e = ∞})
-          (rw
-            (ite-eq_right {h = LinearOrder-to_decidable_eq {α = ℝ≥0∞} p 𝟘} (λ a. hp_ne_zero (dec a))
-                {t = 𝟘}
-                {e = if p ≡ᵖ ∞ then e_lp_norm_ess_sup f μ else e_lp_norm' f (EnnReal.to_real p) μ},
-              ite-eq_right λ a. hp_ne_top (dec a))
-            refl)
-
-    pub e_lp_norm-NnReal-eq-e_lp_norm' :
-        {μ : Measure α} {f : α → ε} {p : ℝ≥0} (hp : p ≢ 𝟘) (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f (↑ℝ≥0∞ p) μ ≡ e_lp_norm' f (↑ℝ p) μ
-    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.to_real
-        WithTop.rec_top_coe WithTop.untop_d
-    e_lp_norm-NnReal-eq-e_lp_norm' hp hf =
-        e_lp_norm-eq-e_lp_norm' (λ e. hp (EnnReal.coe_inj.0 e)) EnnReal.coe-ne-top hf
-
-    pub e_lp_norm-eq-lintegral-rpow-enorm-to_real :
-        {p : ℝ≥0∞} {μ : Measure α} (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞) {f : α → ε}
-        (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f p μ ≡ ∫⁻∂ μ (λ x. ‖ f x ‖ₑ ^ EnnReal.to_real p) ^ (𝟙 / EnnReal.to_real p)
-    e_lp_norm-eq-lintegral-rpow-enorm-to_real hp_ne_zero hp_ne_top hf =
-        rw (e_lp_norm-eq-e_lp_norm' hp_ne_zero hp_ne_top hf, e_lp_norm'-eq-lintegral-enorm)
-
-    pub e_lp_norm-NnReal-eq-lintegral :
-        {μ : Measure α} {f : α → ε} {p : ℝ≥0} (hp : p ≢ 𝟘) (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f (↑ℝ≥0∞ p) μ ≡ ∫⁻∂ μ (λ x. ‖ f x ‖ₑ ^ ↑ℝ p) ^ (𝟙 / ↑ℝ p)
-    unfolding e_lp_norm'
-    e_lp_norm-NnReal-eq-lintegral hp hf = e_lp_norm-NnReal-eq-e_lp_norm' hp hf
-
-    pub e_lp_norm-one-eq-lintegral-enorm :
-        {μ : Measure α} {f : α → ε} (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f 𝟙 μ ≡ ∫⁻∂ μ λ x. ‖ f x ‖ₑ
-    e_lp_norm-one-eq-lintegral-enorm hf =
-        rw
-          (e_lp_norm-eq-lintegral-rpow-enorm-to_real (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
-            EnnReal.coe-ne-top hf)
-          (simp (EnnReal.to_real-one, one-div-one {G = ℝ}, EnnReal.rpow-one) refl)
-
-    pub lintegral-enorm-le-e_lp_norm-one :
-        {μ : Measure α} {f : α → ε} → ∫⁻∂ μ (λ x. ‖ f x ‖ₑ) ≤ e_lp_norm f 𝟙 μ
-    lintegral-enorm-le-e_lp_norm-one {μ} {f} =
-        by_em (AeStronglyMeasurable f μ)
-          (λ hf. rw (e_lp_norm-one-eq-lintegral-enorm hf) (Std.le_refl _))
-          λ hf. rw (e_lp_norm_of_not-AeStronglyMeasurable hf) le-top
-
-    pub e_lp_norm-exponent-top : {μ : Measure α} {f : α → ε} (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f ∞ μ ≡ e_lp_norm_ess_sup f μ
-    unfolding e_lp_norm
-    e_lp_norm-exponent-top hf =
-        simp (ite-eq_left hf, ite-eq_right λ a. EnnReal.top-ne-zero (dec a), ite-eq_left in_refl)
-
-    pub e_lp_norm_ess_sup-le-e_lp_norm-top :
-        {μ : Measure α} {f : α → ε} → e_lp_norm_ess_sup f μ ≤ e_lp_norm f ∞ μ
-    e_lp_norm_ess_sup-le-e_lp_norm-top {μ} {f} =
-        by_em (AeStronglyMeasurable f μ) (λ hf. rw (e_lp_norm-exponent-top hf) (Std.le_refl _))
-          λ n. rw (e_lp_norm_of_not-AeStronglyMeasurable n) le-top
-
-  mod _ {m0 : MeasurableSpace α} ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ (f : α → ε) (p : ℝ≥0∞)
-      (μ : Measure⟬ m0 ⟭) where
-    unfoldable pub MemLpᵖ : Ω
-    MemLpᵖ = e_lp_norm f p μ <ᵖ ∞
-
-    -- The property that `f : α → E` is a.e. strongly measurable and (∫ ‖f a‖ ^ p ∂μ) ^ (1/p)
-    -- is finite if `p < ∞`, or `ess_sup ‖ f ‖ < ∞` if `p ≡ ∞`.
-    abbrev pub MemLp : Type 0
-    MemLp = El MemLpᵖ
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, empty
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
 
 pub mod MemLp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ {m0 : MeasurableSpace α}
-      ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ {f : α → ε} {p : ℝ≥0∞} {μ : Measure⟬ m0 ⟭} where
-    pub fold : (h : e_lp_norm f p μ < ∞) → MemLp f p μ
-    unfolding MemLpᵖ
-    fold h = h
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use
+      const, zero_iff_AeStronglyMeasurable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable, iff
 
-    pub «unfold» : (h : MemLp f p μ) → e_lp_norm f p μ < ∞
-    unfolding MemLpᵖ
-    «unfold» h = h
+mod Set where
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      comp-indicator-const, indicator, indicator-comp_of_zero, indicator-eq_self, indicator-univ,
+      indicator_of_mem, indicator_of_not_mem
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le_self
+  pub from mathlib.Data.Set.Basic.Set use union-subset
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃enε : ENorm ε⦄ where
-    pub iff : ⦃tε : TopologicalSpace ε⦄ {p : ℝ≥0∞} {μ : Measure α} {f : α → ε}
-        → MemLp f p μ ↔ e_lp_norm f p μ < ∞
-    unfolding MemLpᵖ
-    iff = grind
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-    pub aestrongly_measurable :
-        ⦃tε : TopologicalSpace ε⦄ {μ : Measure α} {f : α → ε} {p : ℝ≥0∞} (h : MemLp f p μ)
-        → AeStronglyMeasurable f μ
-    unfolding MemLpᵖ
-    aestrongly_measurable h = grind (AeStronglyMeasurable.of_e_lp_norm-ne-top, ne_of_lt)
-
-    pub aemeasurable :
-        ⦃msε : MeasurableSpace ε⦄ ⦃tε : TopologicalSpace ε⦄ ⦃pmε : PseudoMetrizableSpace ε⦄
-        ⦃borelε : BorelSpace ε⦄ {μ : Measure α} {f : α → ε} {p : ℝ≥0∞} (hf : MemLp f p μ)
-        → AeMeasurable f μ
-    aemeasurable hf = search (aestrongly_measurable, AeStronglyMeasurable.aemeasurable)
+mod Root where
+  pub mod MemLp where
+    pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use zero
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  mod _ {κ} {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ where
-    pub lintegral-rpow-enorm-eq-rpow-e_lp_norm' :
-        {q : ℝ} {μ : Measure α} {f : α → ε} (hq0_lt : 𝟘 < q)
-        → ∫⁻∂ μ (λ a. ‖ f a ‖ₑ ^ q) ≡ e_lp_norm' f q μ ^ q
-    lintegral-rpow-enorm-eq-rpow-e_lp_norm' {q} {μ} {f} hq0_lt =
-        rw (e_lp_norm'-eq-lintegral-enorm f q μ, ← EnnReal.rpow-mul, one-div {G = ℝ},
-          inv-mul_cancel₀ (ne_of_gt hq0_lt), EnnReal.rpow-one)
+  pub e_lp_norm-indicator-eq-e_lp_norm-restrict {κ} :
+      ⦃m0 : MeasurableSpace α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃tε : TopologicalSpace ε⦄
+      ⦃mε : ESeminormedAddMonoid ε⦄ {p : ℝ≥0∞} {μ : Measure α} {f : α → ε} {s : Set α}
+      (hs : NullMeasurableSet s μ)
+      → e_lp_norm (Set.indicator s f) p μ ≡ e_lp_norm f p (Measure.restrict μ s)
+  unfolding e_lp_norm_ess_sup
+  e_lp_norm-indicator-eq-e_lp_norm-restrict {ε} {p} {μ} {f} {s} hs =
+      let A = AeStronglyMeasurable.indicator_iff₀ hs in
+      by_em (AeStronglyMeasurable (Set.indicator s f) μ)
+        (λ hfi.
+          let hfr = A.0 hfi in
+          by_em (p ≡ 𝟘) (λ h0. rw (h0, e_lp_norm-exponent-zero hfi, e_lp_norm-exponent-zero hfr))
+            λ h0.
+              by_em (p ≡ ∞)
+                (λ ht.
+                  rw (ht, e_lp_norm-exponent-top hfi, e_lp_norm-exponent-top hfr)
+                    (simp (enorm-indicator-eq-indicator-enorm {α = α} {ε = ε} {s = s})
+                      (simp (EnnReal.ess_sup-indicator-eq-ess_sup-restrict hs))))
+                λ ht.
+                  rw (e_lp_norm-eq-lintegral-rpow-enorm-to_real h0 ht hfi,
+                      e_lp_norm-eq-lintegral-rpow-enorm-to_real h0 ht hfr,
+                      ← lintegral-indicator₀ hs)
+                    let e_f : ◌≡◌ (λ x. ‖ Set.indicator s f x ‖ₑ ^ EnnReal.to_real p)
+                          λ a. Set.indicator s (λ x. ‖ f x ‖ₑ ^ EnnReal.to_real p) a =
+                        simp enorm-indicator-eq-indicator-enorm (
+                          eq_comm.1 (rw (
+                            Set.indicator-comp_of_zero {g = ◌^ EnnReal.to_real p}
+                              (EnnReal.zero-rpow_of_pos (EnnReal.to_real-pos h0 ht))))) in
+                      ap (λ g. ∫⁻∂ μ g ^ (𝟙 / EnnReal.to_real p)) e_f)
+        λ hfi. rw (e_lp_norm_of_not-AeStronglyMeasurable hfi,
+          e_lp_norm_of_not-AeStronglyMeasurable λ h. hfi (A.1 h))
 
-    pub e_lp_norm-NnReal-pow-eq-lintegral :
-        ⦃tε : TopologicalSpace ε⦄ {μ : Measure α} {f : α → ε} {p : ℝ≥0} (hp : p ≢ 𝟘)
-        (hf : AeStronglyMeasurable f μ)
-        → e_lp_norm f (↑ℝ≥0∞ p) μ ^ ↑ℝ p ≡ ∫⁻∂ μ λ x. ‖ f x ‖ₑ ^ ↑ℝ p
-    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.to_real
-        WithTop.rec_top_coe WithTop.untop_d
-    e_lp_norm-NnReal-pow-eq-lintegral hp hf =
-        rw (e_lp_norm-eq-e_lp_norm' (λ e. hp (EnnReal.coe_inj.0 e)) EnnReal.coe-ne-top hf,
-            lintegral-rpow-enorm-eq-rpow-e_lp_norm' (NnReal.coe-pos.1 (pos_iff_ne-zero.1 hp)))
-          refl
+  pub e_lp_norm_ess_sup-indicator-eq-e_lp_norm_ess_sup-restrict {κ} :
+      {F : Type κ} ⦃cF : Coded F⦄ ⦃m0 : MeasurableSpace α⦄ ⦃gF : NormedAddCommGroup F⦄
+      {μ : Measure α} {f : α → F} {s : Set α} (hs : NullMeasurableSet s μ)
+      → e_lp_norm_ess_sup (Set.indicator s f) μ ≡ e_lp_norm_ess_sup f (Measure.restrict μ s)
+  unfolding e_lp_norm_ess_sup
+  e_lp_norm_ess_sup-indicator-eq-e_lp_norm_ess_sup-restrict {μ} {f} hs =
+      ap (λ h. ess_sup h μ) (fun_ext (enorm-indicator-eq-indicator-enorm f))
+      ∙ EnnReal.ess_sup-indicator-eq-ess_sup-restrict hs
 
-  -- Real-valued `ℒp` seminorm, equal to `𝟘` for `p ≡ 𝟘`, to (∫ ‖f a‖^p ∂μ)^(p⁻¹) for `𝟘 < p < ∞`
-  -- and to `ess_sup ‖ f ‖ μ` for `p ≡ ∞`.
-  --
-  -- This is well-defined only if `MemLp f p μ`. Otherwise, it equals `𝟘`.
-  unfoldable pub lp_norm {κ} :
-      {E : Type κ} ⦃cE : Coded E⦄ {m0 : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄ (f : α → E)
-      (p : ℝ≥0∞) (μ : Measure⟬ m0 ⟭)
-      → ℝ
-  lp_norm f p μ = EnnReal.to_real (e_lp_norm f p μ)
+  pub e_lp_norm-restrict-le {κ} :
+      ⦃m0 : MeasurableSpace α⦄ {ε' : Type κ} ⦃cε' : Coded ε'⦄ ⦃tε' : TopologicalSpace ε'⦄
+      ⦃cenε' : ContinuousENorm ε'⦄ (f : α → ε') (p : ℝ≥0∞) (μ : Measure α) (s : Set α)
+      → e_lp_norm f p (Measure.restrict μ s) ≤ e_lp_norm f p μ
+  e_lp_norm-restrict-le f p μ s = search (e_lp_norm_mono_measure, Measure.restrict-le_self)
 
-  -- An inhomogeneous version of the `e_lp_norm`; agreeing with it on `𝟙 ≤ p`, equal to ∫ ‖f a‖^p ∂μ
-  -- for `𝟘 < p ≤ 𝟙` and `⟦ μ ⟧ (Function.support λ x. ‖ f x ‖ₑ)` for `p ≡ 𝟘`.
-  --
-  -- Under this modification, the triangle inequality holds for all `p` and
-  -- is thus somethimes more convenient.
-  unfoldable pub inhmg_e_lp_norm {κ} :
-      {ε : Type κ} ⦃cε : Coded ε⦄ ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄
-      {msα : MeasurableSpace α} (f : α → ε) (p : ℝ≥0∞) (μ : Measure⟬ msα ⟭)
-      → ℝ≥0∞
-  inhmg_e_lp_norm {msα} f p μ =
-      let instance imsα = msα in
-      ifᶜ AeStronglyMeasurableᵖ f μ
-      then if p ≡ᵖ 𝟘 then ⟦ μ ⟧ (Function.support λ x. ‖ f x ‖ₑ)
-        else if p <ᵖ 𝟙 then ∫⁻∂ μ (λ a. ‖ f a ‖ₑ ^ EnnReal.to_real p)
-        else e_lp_norm f p μ
-      else ∞
+  mod _ {κ} ⦃m0 : MeasurableSpace α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃tε : TopologicalSpace ε⦄
+      ⦃mε : ESeminormedAddMonoid ε⦄ where
+    pub e_lp_norm-indicator-le :
+        {p : ℝ≥0∞} {μ : Measure α} {s : Set α} (f : α → ε) (hs : NullMeasurableSet s μ)
+        → e_lp_norm (Set.indicator s f) p μ ≤ e_lp_norm f p μ
+    unfolding ◌≤ᵖ◌
+    e_lp_norm-indicator-le {p} {μ} {s} f hs =
+        by_em (AeStronglyMeasurable f μ)
+          (λ hf. e_lp_norm_mono_enorm (AeStronglyMeasurable.indicator₀ hf hs) (
+            simp enorm-indicator-eq-indicator-enorm
+              (out_all (Set.indicator-le_self s λ a. ‖ f a ‖ₑ))))
+          λ hf.
+            rw (e_lp_norm_of_not-AeStronglyMeasurable hf)
+              (le-top {a = e_lp_norm (Set.indicator s f) p μ})
 
-  pub inhmg_e_lp_norm_of_not-AeStronglyMeasurable {κ} :
-      {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄ ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄
-      {μ : Measure α} {f : α → ε} {p : ℝ≥0∞} (h : ¬ AeStronglyMeasurable f μ)
-      → inhmg_e_lp_norm f p μ ≡ ∞
-  unfolding inhmg_e_lp_norm
-  inhmg_e_lp_norm_of_not-AeStronglyMeasurable h = simp (ite-eq_right h)
+    pub e_lp_norm_ess_sup-indicator-le : {μ : Measure α} (s : Set α) (f : α → ε)
+        → e_lp_norm_ess_sup (Set.indicator s f) μ ≤ e_lp_norm_ess_sup f μ
+    unfolding EventuallyLeᵖ IsBoundedUnderᵖ IsCoboundedUnderᵖ e_lp_norm_ess_sup ◌≤ᵖ◌
+    e_lp_norm_ess_sup-indicator-le s f =
+        ess_sup_mono_ae {β = ℝ≥0∞}
+          (Eventually.of_forall λ x.
+            rw enorm-indicator-eq-indicator-enorm (Set.indicator-le_self s (λ x. ‖ f x ‖ₑ) ⬝ x))
+          Filter.IsCobounded.le_of_bot Filter.IsBounded.le_of_top
 
-pub mod AeStronglyMeasurable where
-  pub of_inhmg_e_lp_norm-ne-top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ {μ : Measure α} {f : α → ε} {p : ℝ≥0∞}
-      (h : inhmg_e_lp_norm f p μ ≢ ∞)
-      → AeStronglyMeasurable f μ
-  of_inhmg_e_lp_norm-ne-top {μ} {f} h =
-      by_em (AeStronglyMeasurable f μ) (λ a. a)
-        λ n. absurd (h (inhmg_e_lp_norm_of_not-AeStronglyMeasurable n))
+    pub e_lp_norm_ess_sup-indicator-const-le :
+        {μ : Measure α} (s : Set α) (c : ε) → e_lp_norm_ess_sup (Set.indicator s λ _. c) μ ≤ ‖ c ‖ₑ
+    e_lp_norm_ess_sup-indicator-const-le {μ} s c =
+        or_elim (eq-or-ne μ 𝟘) (λ e. rw (e, e_lp_norm_ess_sup-measure-zero) zero-le)
+          λ h.
+            le_trans (e_lp_norm_ess_sup-indicator-le s λ _. c)
+              (le_of_eq (e_lp_norm_ess_sup-const c h))
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ where
-  pub inhmg_e_lp_norm-eq-e_lp_norm :
-      {p : ℝ≥0∞} {μ : Measure α} (hp : 𝟙 ≤ p) {f : α → ε} → inhmg_e_lp_norm f p μ ≡ e_lp_norm f p μ
-  unfolding inhmg_e_lp_norm
-  inhmg_e_lp_norm-eq-e_lp_norm {p} {μ} hp {f} =
-      by_em (AeStronglyMeasurable f μ)
-        (λ hf.
-          let p0 : p ≢ 𝟘 = λ x.
-            one-ne-zero {α = ℝ≥0∞} ⦃h = NeZero.char_zero_one⦄ (nonpos_iff_eq-zero.0 (rw x at hp)) in
-          simp (ite-eq_left {h = classical} hf {α = ℝ≥0∞},
-            ite-eq_right {h = EnnReal.linear_order.to_decidable_eq p 𝟘} (λ a. p0 (dec a))
-              {α = ℝ≥0∞},
-            ite-eq_right {h = EnnReal.linear_order.to_decidable_lt p 𝟙} (λ a. not-lt.1 hp (dec a))
-              {α = ℝ≥0∞}))
-        λ hf.
-          rw (inhmg_e_lp_norm_of_not-AeStronglyMeasurable hf,
-            e_lp_norm_of_not-AeStronglyMeasurable hf)
+    pub e_lp_norm_ess_sup-indicator-const-eq :
+        {μ : Measure α} (s : Set α) (c : ε) (hμs : ⟦ μ ⟧ s ≢ 𝟘)
+        → e_lp_norm_ess_sup (Set.indicator s λ _. c) μ ≡ ‖ c ‖ₑ
+    unfolding IsBoundedUnderᵖ e_lp_norm_ess_sup ◌≤ᵖ◌
+    e_lp_norm_ess_sup-indicator-const-eq s c hμs =
+        le_antisymm (e_lp_norm_ess_sup-indicator-const-le s c) (
+          suppose_not λ h.
+            let h' = ae_iff.0 (
+              ae-lt_of_ess_sup-lt (simp (not-le {α = ℝ≥0∞} {a = _}) at h)
+                Filter.IsBounded.le_of_top) in
+            hμs (
+              measure_mono_null
+                (Set.Subset.fold
+                  λ _ hx_mem. rw (Set.mem-of_pred-eq, Set.indicator_of_mem hx_mem) (le_refl ‖ c ‖ₑ))
+                (simp not-ltᵖ at h')))
 
-  pub inhmg_e_lp_norm-exponent-zero : {μ : Measure α} {f : α → ε} (hf : AeStronglyMeasurable f μ)
-      → inhmg_e_lp_norm f 𝟘 μ ≡ ⟦ μ ⟧ (Function.support λ x. ‖ f x ‖ₑ)
-  unfolding inhmg_e_lp_norm
-  inhmg_e_lp_norm-exponent-zero hf = simp (ite-eq_left {h = classical} hf {α = ℝ≥0∞},
-      ite-eq_left {h = _} (in_refl {A = ℝ≥0∞} {a = 𝟘}) {α = ℝ≥0∞})
+    pub e_lp_norm-indicator-const₀ :
+        {p : ℝ≥0∞} {μ : Measure α} {c : ε} {s : Set α} (hs : NullMeasurableSet s μ) (hp : p ≢ 𝟘)
+        (hp_top : p ≢ ∞)
+        → e_lp_norm (Set.indicator s λ _. c) p μ ≡ ‖ c ‖ₑ * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+    e_lp_norm-indicator-const₀ {p} {μ} {c} {s} hs hp hp_top =
+        let hp_pos = EnnReal.to_real-pos hp hp_top in
+        let a : ∫⁻∂ μ (λ x. ‖ Set.indicator s (λ _. c) x ‖ₑ ^ EnnReal.to_real p)
+            ≡ ∫⁻∂ μ (Set.indicator s λ _. ‖ c ‖ₑ ^ EnnReal.to_real p) =
+          simp (
+            Set.comp-indicator-const c (λ x. ‖ x ‖ₑ ^ EnnReal.to_real p)
+              (rw (enorm-zero, EnnReal.zero-rpow_of_pos hp_pos))) in
+        rw
+          (e_lp_norm-eq-lintegral-rpow-enorm-to_real hp hp_top
+              (AeStronglyMeasurable.indicator₀ AeStronglyMeasurable.const hs),
+            a, lintegral-indicator-const₀ hs,
+            EnnReal.mul-rpow_of_nonneg _ _
+              (le_of_lt (div-pos (by_numbers (over_field ℝ) (reify terms) tt) hp_pos)),
+            ← EnnReal.rpow-mul, mul-one-div_cancel (ne_of_gt hp_pos), EnnReal.rpow-one ‖ c ‖ₑ)
 
-pub mod Function where
-  pub support-enorm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃tε : TopologicalSpace ε⦄
-      ⦃mε : ENormedAddMonoid ε⦄ {f : α → ε}
-      → support (λ x. ‖ f x ‖ₑ) ≡ support f
-  support-enorm =
-      Set.ext λ x. Iff.trans mem-support (Iff.trans (Iff.not enorm-eq-zero) (Iff.symm mem-support))
+    pub e_lp_norm-indicator-const :
+        {p : ℝ≥0∞} {μ : Measure α} {c : ε} {s : Set α} (hs : NullMeasurableSet s μ) (hp : p ≢ 𝟘)
+        (hp_top : p ≢ ∞)
+        → e_lp_norm (Set.indicator s λ _. c) p μ ≡ ‖ c ‖ₑ * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+    e_lp_norm-indicator-const hs hp hp_top = simp e_lp_norm-indicator-const₀
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃enε : ENorm ε⦄ ⦃tε : TopologicalSpace ε⦄ {p : ℝ≥0∞} {μ : Measure α} (hp : p ≤ 𝟙) (hp' : p ≢ 𝟘)
-    {f : α → ε} where
-  pub inhmg_e_lp_norm-pow-eq-e_lp_norm :
-      inhmg_e_lp_norm f p μ ^ (EnnReal.to_real p) ⁻¹ ≡ e_lp_norm f p μ
-  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real e_lp_norm' NnReal.mk
-      NnReal.to_real WithTop.rec_top_coe WithTop.untop_d inhmg_e_lp_norm
-  inhmg_e_lp_norm-pow-eq-e_lp_norm =
-      by_em (AeStronglyMeasurable f μ)
-        (λ hf.
-          or_elim (eq-or-ne p 𝟙)
-            (λ h. rw h (
-              simp (ite-eq_left hf {α = ℝ≥0∞},
-                ite-eq_right {h = EnnReal.linear_order.to_decidable_eq 𝟙 𝟘}
-                  (λ a. one-ne-zero {α = ℝ≥0∞} ⦃h = NeZero.char_zero_one⦄ (dec a)) {α = ℝ≥0∞},
-                ite-eq_right {h = EnnReal.linear_order.to_decidable_lt 𝟙 𝟙}
-                  (of_eq-false (lt_self_iff_falseᵖ (𝟙 {α = ℝ≥0∞}))) {α = ℝ≥0∞},
-                the (inv-one {G = ℝ}), EnnReal.rpow-one)))
-            λ hp''. rw (e_lp_norm-eq-e_lp_norm' {p = p} hp' pt hf) (
-              simp (ite-eq_left hf {α = ℝ≥0∞},
-                ite-eq_right {h = EnnReal.linear_order.to_decidable_eq p 𝟘} (λ a. hp' (dec a))
-                  {α = ℝ≥0∞},
-                ite-eq_left {h = EnnReal.linear_order.to_decidable_lt p 𝟙} (lt_of_le_of_ne hp hp'')
-                  {α = ℝ≥0∞},
-                one-div {G = ℝ} _)))
-        λ hf. rw (inhmg_e_lp_norm_of_not-AeStronglyMeasurable hf,
-          EnnReal.top-rpow_of_pos ((inv-pos {G₀ = ℝ} {a = _}).1 (EnnReal.to_real-pos hp' pt)),
-          e_lp_norm_of_not-AeStronglyMeasurable hf)
+    pub e_lp_norm-indicator-const' :
+        {p : ℝ≥0∞} {μ : Measure α} {c : ε} {s : Set α} (hs : NullMeasurableSet s μ)
+        (hμs : ⟦ μ ⟧ s ≢ 𝟘) (hp : p ≢ 𝟘)
+        → e_lp_norm (Set.indicator s λ _. c) p μ ≡ ‖ c ‖ₑ * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+    e_lp_norm-indicator-const' {p} {c} {s} hs hμs hp =
+        by_em (p ≡ ⊤)
+          (λ h. rw (h,
+            e_lp_norm-exponent-top {α = α} {ε = ε}
+              (AeStronglyMeasurable.indicator₀ AeStronglyMeasurable.const hs),
+            e_lp_norm_ess_sup-indicator-const-eq s c hμs, EnnReal.to_real-top, div-zero {G₀ = ℝ},
+            EnnReal.rpow-zero, mul-one (‖ c ‖ₑ)))
+          (e_lp_norm-indicator-const hs hp)
+
+    pub e_lp_norm-indicator-const-le :
+        {μ : Measure α} (c : ε) {s : Set α} (p : ℝ≥0∞) (hs : NullMeasurableSet s μ)
+        → e_lp_norm (Set.indicator s λ _. c) p μ ≤ ‖ c ‖ₑ * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+    e_lp_norm-indicator-const-le {μ} c {s} p hs =
+        let hsc : AeStronglyMeasurable (Set.indicator s λ _. c) μ =
+          AeStronglyMeasurable.indicator₀ AeStronglyMeasurable.const hs in
+        or_elim (eq-or-ne p 𝟘) (λ e. rw (e, e_lp_norm-exponent-zero hsc) zero-le)
+          λ hp.
+            or_elim (eq-or-ne p ⊤)
+              (λ e.
+                rw (e, e_lp_norm-exponent-top hsc, EnnReal.to_real-top, div-zero {G₀ = ℝ},
+                    EnnReal.rpow-zero, mul-one {M = ℝ≥0∞})
+                  (e_lp_norm_ess_sup-indicator-const-le s c))
+              λ hpt.
+                le_trans
+                  (e_lp_norm_mono_enorm {ε' = ε} hsc
+                    (enorm-indicator-le_of_subset (subset-to_measurable μ s) λ _. c))
+                  (le_of_eq (
+                    e_lp_norm-indicator-const₀
+                      (MeasurableSet.null_measurable_set (MeasurableSet.to_measurable μ s)) hp hpt
+                    ∙ ap (λ t. ‖ c ‖ₑ * t ^ (𝟙 / EnnReal.to_real p)) (measure-to_measurable s)))
+
+pub mod MemLp where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {ε : Type κ} ⦃cε : Coded ε⦄
+      ⦃tε : TopologicalSpace ε⦄ ⦃mε : ESeminormedAddMonoid ε⦄ {p : ℝ≥0∞} {μ : Measure α} {s : Set α}
+      {f : α → ε} (hs : NullMeasurableSet s μ) where
+    pub indicator : (hf : MemLp f p μ) → MemLp (Set.indicator s f) p μ
+    unfolding MemLpᵖ
+    indicator hf = lt_of_le_of_lt (e_lp_norm-indicator-le f hs) hf
+
+    pub indicator_iff_restrict : MemLp (Set.indicator s f) p μ ↔ MemLp f p (Measure.restrict μ s)
+    unfolding MemLpᵖ
+    indicator_iff_restrict = (λ h. rw (e_lp_norm-indicator-eq-e_lp_norm-restrict hs) at h,
+        λ h. rw (← e_lp_norm-indicator-eq-e_lp_norm-restrict hs) at h)
+
+  pub indicator-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
+      ⦃gE : NormedAddCommGroup E⦄ {μ : Measure α} {s : Set α} (p : ℝ≥0∞)
+      (hs : NullMeasurableSet s μ) (c : E) (hμsc : c ≡ 𝟘 ∨₁ ⟦ μ ⟧ s ≢ ∞)
+      → MemLp (Set.indicator s λ _. c) p μ
+  indicator-const {μ} p hs c hμsc = (indicator_iff_restrict hs).1 (
+      or_elim hμsc (λ h. rw h Root.MemLp.zero)
+        λ hμ. const c ⦃fmμ = Restrict.is_finite_measure μ ⦃hs = Fact.mk (Ne.lt-top hμ)⦄⦄)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {ε : Type κ} ⦃cε : Coded ε⦄
+    ⦃tε : TopologicalSpace ε⦄ ⦃mε : ESeminormedAddMonoid ε⦄ {μ : Measure α} {s : Set α}
+    (f g : α → ε) ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (hs : NullMeasurableSet s μ) where
+  pub e_lp_norm_ess_sup-piecewise :
+      e_lp_norm_ess_sup (Set.piecewise s f g) μ
+      ≡ e_lp_norm_ess_sup f (Measure.restrict μ s) ⊔ e_lp_norm_ess_sup g (Measure.restrict μ (s ᶜ))
+  unfolding e_lp_norm_ess_sup
+  e_lp_norm_ess_sup-piecewise =
+      ap (λ h. ess_sup h μ)
+        (fun_ext λ x.
+          by_em (x ∈ s)
+            (λ hx. rw (Set.piecewise-eq_of_mem s f g hx,
+              Set.piecewise-eq_of_mem s (λ y. ‖ f y ‖ₑ) (λ y. ‖ g y ‖ₑ) hx))
+            λ hx. rw (Set.piecewise-eq_of_not_mem s f g hx,
+              Set.piecewise-eq_of_not_mem s (λ y. ‖ f y ‖ₑ) (λ y. ‖ g y ‖ₑ) hx))
+      ∙ EnnReal.ess_sup-piecewise hs
+
+  pub e_lp_norm-top-piecewise :
+      e_lp_norm (Set.piecewise s f g) ∞ μ
+      ≡ e_lp_norm f ∞ (Measure.restrict μ s) ⊔ e_lp_norm g ∞ (Measure.restrict μ (s ᶜ))
+  e_lp_norm-top-piecewise =
+      by_em (AeStronglyMeasurable (Set.piecewise s f g) μ)
+        (λ hfg.
+          let h = (AeStronglyMeasurable.piecewise_iff hs).0 hfg in
+          rw (e_lp_norm-exponent-top hfg, e_lp_norm-exponent-top h.0, e_lp_norm-exponent-top h.1)
+            e_lp_norm_ess_sup-piecewise)
+        λ n.
+          by_em (AeStronglyMeasurable f (Measure.restrict μ s))
+            (λ hf.
+              by_em (AeStronglyMeasurable g (Measure.restrict μ (s ᶜ)))
+                (λ hg. absurd (n ((AeStronglyMeasurable.piecewise_iff hs).1 (hf, hg))))
+                λ hg.
+                  rw (e_lp_norm_of_not-AeStronglyMeasurable n,
+                      e_lp_norm_of_not-AeStronglyMeasurable hg)
+                    (sym (top_unique le-sup_right)))
+            λ hf.
+              rw (e_lp_norm_of_not-AeStronglyMeasurable n, e_lp_norm_of_not-AeStronglyMeasurable hf)
+                (sym (top_unique le-sup_left))
+
+pub mod MemLp where
+  pub piecewise {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {ε : Type κ} ⦃cε : Coded ε⦄
+      ⦃tε : TopologicalSpace ε⦄ ⦃mε : ESeminormedAddMonoid ε⦄ {p : ℝ≥0∞} {μ : Measure α} {s : Set α}
+      {f g : α → ε} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (hs : NullMeasurableSet s μ)
+      (hf : MemLp f p (Measure.restrict μ s)) (hg : MemLp g p (Measure.restrict μ (s ᶜ)))
+      → MemLp (Set.piecewise s f g) p μ
+  unfolding EnnReal.to_real EqOnᵖ Set Set.piecewise ∀ᵖ ◌∈ᵖ◌
+  piecewise {p} {μ} {s} {f} {g} hs hf hg =
+      by_em (p ≡ 𝟘)
+        (λ h0.
+          subst (λ q. MemLp (Set.piecewise s f g) q μ) (sym h0) (zero_iff_AeStronglyMeasurable.1 A))
+        λ h0. iff.1 (
+          by_em (p ≡ ⊤)
+            (λ ht.
+              rw (ht, e_lp_norm-top-piecewise f g hs)
+                (max-lt (rw ht at (iff.0 hf)) (rw ht at (iff.0 hg))))
+            λ ht. (e_lp_norm-lt-top_iff_lintegral-rpow-enorm-lt-top h0 ht A).1 (
+              rw (← lintegral-add-compl₀ _ hs) (
+                EnnReal.add-lt-top.1
+                  (rw
+                      (set_lintegral_congr_fun₀ hs (
+                        in_all λ x. in_all λ hx. in_eq (
+                          ap (λ y. ‖ y ‖ₑ ^ EnnReal.to_real p) (Set.piecewise-eq_of_mem s f g hx))))
+                      (lintegral-rpow-enorm-lt-top_of_e_lp_norm-lt-top h0 ht (iff.0 hf)),
+                    rw
+                      (set_lintegral_congr_fun₀ (NullMeasurableSet.compl hs) (
+                        in_all λ x. in_all λ hx. in_eq (
+                          ap (λ y. ‖ y ‖ₑ ^ EnnReal.to_real p)
+                            (Set.piecewise-eq_of_not_mem s f g (out_not hx)))))
+                      (lintegral-rpow-enorm-lt-top_of_e_lp_norm-lt-top h0 ht (iff.0 hg))))))
     where
-      pt : p ≢ ⊤
-      pt e = EnnReal.one-ne-top (top-le_iff.0 (rw e at hp))
+      A : AeStronglyMeasurable (Set.piecewise s f g) μ
+      A = AeStronglyMeasurable.piecewise hs (aestrongly_measurable hf) (aestrongly_measurable hg)
 
-  pub inhmg_e_lp_norm-eq-e_lp_norm-pow : inhmg_e_lp_norm f p μ ≡ e_lp_norm f p μ ^ EnnReal.to_real p
-  inhmg_e_lp_norm-eq-e_lp_norm-pow = rw (← inhmg_e_lp_norm-pow-eq-e_lp_norm,
-      EnnReal.rpow-inv-rpow
-        (EnnReal.to_real-ne-zero.1 (hp', λ e. EnnReal.one-ne-top (top-le_iff.0 (rw e at hp))))
-        (inhmg_e_lp_norm f p μ))
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+    ⦃gβ : NormedAddCommGroup β⦄ {p : ℝ≥0∞} {s : Set α} (μ : Measure α) where
+  pub e_lp_norm-indicator-sub-le_of_dist_bdd :
+      (hp' : p ≢ ∞) (hs : NullMeasurableSet s μ) {f g : α → β} {c : ℝ} (hc : 𝟘 ≤ c)
+      (hfgm : AeStronglyMeasurable (Set.indicator s (f - g)) μ)
+      (hf : (x : α) → x ∈ s → dist (f x) (g x) ≤ c)
+      → e_lp_norm (Set.indicator s (f - g)) p μ
+        ≤ EnnReal.of_real c * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+  e_lp_norm-indicator-sub-le_of_dist_bdd hp' hs {f} {g} {c} hc hfgm hf =
+      by_em (p ≡ 𝟘) (λ hp. rw (hp, e_lp_norm-exponent-zero hfgm) zero-le)
+        λ hp.
+          let this : (x : α) → ‖ Set.indicator s (f - g) x ‖ ≤ ‖ Set.indicator s (λ _. c) x ‖ = λ x.
+            by_em (x ∈ s)
+              (λ hx.
+                rw (Set.indicator_of_mem hx (f - g), Set.indicator_of_mem hx λ _. c,
+                    Pi.sub_apply f g x, ← dist-eq-norm (f x) (g x), Real.norm-eq-abs c,
+                    abs_of_nonneg hc)
+                  (hf x hx))
+              λ hx.
+                rw (Set.indicator_of_not_mem hx (f - g), Set.indicator_of_not_mem hx λ _. c,
+                    norm-zero {E = β}, norm-zero {E = ℝ})
+                  (le_refl _) in
+          let h1 = e_lp_norm_mono {G = ℝ} hfgm this in
+          le_trans h1 (
+            rw (e_lp_norm-indicator-const hs hp hp', ← of_real-norm c, Real.norm-eq-abs c,
+                abs_of_nonneg hc)
+              (le_refl _))
 
-  pub inhmg_e_lp_norm-eq-lintegral : (hf : AeStronglyMeasurable f μ)
-      → inhmg_e_lp_norm f p μ ≡ ∫⁻∂ μ λ x. ‖ f x ‖ₑ ^ EnnReal.to_real p
-  inhmg_e_lp_norm-eq-lintegral hf =
-      let nt : p ≢ ⊤ = λ e. EnnReal.one-ne-top (top-le_iff.0 (rw e at hp)) in
-      rw (inhmg_e_lp_norm-eq-e_lp_norm-pow,
-        lintegral-rpow-enorm-eq-rpow-e_lp_norm' (EnnReal.to_real-pos hp' nt),
-        e_lp_norm-eq-e_lp_norm' hp' nt hf)
+  pub e_lp_norm-sub-le_of_dist_bdd :
+      (hp : p ≢ ∞) (hs : NullMeasurableSet s μ) {c : ℝ} (hc : 𝟘 ≤ c) {f g : α → β}
+      (hfgm : AeStronglyMeasurable (f - g) μ) (h : (x : α) → dist (f x) (g x) ≤ c)
+      (hs₁ : Function.support f ⊆ s) (hs₂ : Function.support g ⊆ s)
+      → e_lp_norm (f - g) p μ ≤ EnnReal.of_real c * ⟦ μ ⟧ s ^ (𝟙 / EnnReal.to_real p)
+  e_lp_norm-sub-le_of_dist_bdd hp hs hc {f} {g} hfgm h hs₁ hs₂ =
+      rw
+        (← (Set.indicator-eq_self.1
+            (le_trans (Function.support-sub f g) (Set.union-subset hs₁ hs₂))))
+        (e_lp_norm-indicator-sub-le_of_dist_bdd hp hs hc (AeStronglyMeasurable.indicator₀ hfgm hs)
+          λ x _. h x)
 
--- ── rulesets
-pub ruleset simps = (e_lp_norm-exponent-top, e_lp_norm_ess_sup-dirac)
+pub mod MemLp where
+  -- A single function that is `MemLp f p μ` is tight with respect to `μ`.
+  pub exists_e_lp_norm-indicator-compl-lt {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃gβ : NormedAddCommGroup β⦄ {p : ℝ≥0∞} {μ : Measure α} (hp_top : p ≢ ∞) {f : α → β}
+      (hf : MemLp f p μ) {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
+      → ∃ λ (s : Set α). MeasurableSet s × (⟦ μ ⟧ s < ∞ × e_lp_norm (Set.indicator (s ᶜ) f) p μ < ε)
+  unfolding MemLpᵖ
+  exists_e_lp_norm-indicator-compl-lt {p} hp_top hf hε =
+      let A = aestrongly_measurable hf in
+      or_elim (eq-or-ne p 𝟘)
+        (λ h. rw h (
+          ∣ (∅, (MeasurableSet.empty, (rw measure-empty EnnReal.zero-lt-top,
+            rw (Set.compl-empty, Set.indicator-univ, e_lp_norm-exponent-zero A)
+              (pos_iff_ne-zero.1 hε)))) ∣₁))
+        λ hp₀.
+          obtain
+            (exists_set_lintegral-compl-lt
+              (ne_of_lt ((e_lp_norm-lt-top_iff_lintegral-rpow-enorm-lt-top hp₀ hp_top A).0 hf))
+              (simp (EnnReal.rpow-eq-zero_iff, ↔-false hε, false-∨, not-and, not-lt {α = ℝ} {a = _},
+                  EnnReal.to_real_nonneg, logic)
+                tt))
+            λ s (hsm, (hs, hε')). ∣ (s, (hsm, (hs,
+              rw
+                (e_lp_norm-indicator-eq-e_lp_norm-restrict (MeasurableSet.null_measurable_set
+                      (MeasurableSet.compl hsm)),
+                  e_lp_norm-eq-lintegral-rpow-enorm-to_real hp₀ hp_top
+                    (AeStronglyMeasurable.restrict A),
+                  one-div (EnnReal.to_real p))
+                ((EnnReal.rpow-inv-lt_iff (EnnReal.to_real-pos hp₀ hp_top)).1 hε')))) ∣₁

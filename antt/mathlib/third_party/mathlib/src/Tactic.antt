@@ -1,31 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Mario Carneiro, Kim Morrison
+-- Modified by Anthropic, 2026-12-13
+--
+-- # Lemmas that translated proofs rest on: Abel
 
-pub mod Abel
-pub mod ApplyFun
-pub mod Bound
-pub mod CategoryTheory
-pub mod ComputeDegree
-pub mod Contrapose
-pub mod DepRewrite
-pub mod FieldSimp
-pub mod GCongr
-pub mod Group
-pub mod Inhabit
-pub mod IntervalCases
-pub mod Lift
-pub mod Linarith
-pub mod LinearCombination
-pub mod NoncommRing
-pub mod Nontriviality
-pub mod NormNum
-pub mod Positivity
-pub mod Push
-pub mod Qify
-pub mod Rify
-pub mod Ring
-pub mod SetNotationForOrder
-pub mod Simproc
-pub mod TermCongr
-pub mod ToDual
-pub mod Zify
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid, SubtractionMonoid-to_sub_neg_monoid,
+    sub-eq-add-neg
+from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_semigroup
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Prelude.Base use Coded, -◌, ◌+◌, ◌-◌, ◌≡◌
+
+pub mod Abel where
+  pub unfold_sub {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ (a b c : α) (h : a + - b ≡ c)
+      → a - b ≡ c
+  unfold_sub a b c h = rw (sub-eq-add-neg a b) h

@@ -1,522 +1,506 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code passes operands, some of which are open.
+-- The code calls, and the local gets the result.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use address, operand
-from Rattle.mid.types use Addr, Operand as Word
-from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mid.specs.Meaning use Regs, assign, operand
+from Rattle.mid.types use Addr, Operand as Word, Reg-Type as Reg
 from Rattle.mir.types use rvalue-Operand as Operand
 from Rattle.o3_graph.types use Graph, Target
-from Rattle.o3_rules.specs.Lemmas.Calls.Handing use
-    finds_both, none_are_handed, one_more_is_handed, stays_lasts, stays_wider
-from Rattle.o3_rules.specs.Lemmas.Calls.Open use handed_from_source
-from Rattle.o3_rules.specs.Lemmas.Following use is_now, knowing
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_interface.specs.Names use Place
+from Rattle.o3_rules.specs.Lemmas.Calls.Handing use in_program
+from Rattle.o3_rules.specs.Lemmas.Calls.Invoking use IsBack, still_assigned
+from Rattle.o3_rules.specs.Lemmas.Calls.Open use
+    fills_and_defines, lands_after, lands_closed, lands_open, waiting
+from Rattle.o3_rules.specs.Lemmas.Calls.Readying use lent_is_ours
+from Rattle.o3_rules.specs.Lemmas.Following use computes_given
+from Rattle.o3_rules.specs.Lemmas.Open.Delivering use room_is_offered
 from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_typed
 from Rattle.o3_rules.specs.Lemmas.Within use
-    both_last, finds_given, finds_less, finds_next, operand_lasts
-from Rattle.o3_tracking.specs.Admitting use is_closed
-from Rattle.o3_tracking.specs.Invoking use TakeAlike, TakesAlike
-from Rattle.o3_tracking.specs.Known use Known, Run, Scope, base, types
-from Rattle.o3_tracking.specs.Shared.Loans use Source
-use Rattle.o3_tracking.specs.Shared.Open
-from Rattle.o3_tracking.specs.Shared.Open use HasSource
-from Rattle.o3_tracking.specs.Within use Lasts
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed, taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds
-from Rattle.to_mid.specs.Internal.Calls use Adds, IsListed
-from Rattle.to_mid.specs.Internal.Calls.Invoking use Checks, IsPassedTo, PassesOperand
+    AllOf, assign_other, lasts_longer, operand_lasts, same_operand
+from Rattle.o3_rules.specs.Lemmas.Writing use all_are_clear, open_is_clear
+from Rattle.o3_tracking.specs.Activation use Stands, setting, the_start
+from Rattle.o3_tracking.specs.Arguments use result_places
+from Rattle.o3_tracking.specs.Homes use IsInMemory
+from Rattle.o3_tracking.specs.Invoking use AreEnough, Calls, Lands, Line, NamesResult, result_bytes
+from Rattle.o3_tracking.specs.Known use
+    IsPlaced, IsUnshared, Known, Run, Scope, Shows, base, lending, size_of, this
+from Rattle.o3_tracking.specs.Shared.Borrowing use Outlasts
+use Rattle.o3_tracking.specs.Shared.Loans as Tracked
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, Loans
+from Rattle.o3_tracking.specs.Shared.Open use
+    Defines, IsAddress, IsRoom, its_buffer, result_place, room_loan
+from Rattle.o3_tracking.specs.Statements use Computes
+from Rattle.o3_tracking.specs.Words use is_lent
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
+from Rattle.to_mid.specs.Internal.Calls use AreFrom
+from Rattle.to_mid.specs.Internal.Calls.Invoking use Checks, FinishesCall, IsReturnedBy
 from Rattle.to_mid.specs.Internal.Code use Writes
-from Rattle.to_mid.specs.Internal.Control.Walking use Serves, Walks
-from Rattle.to_mid.specs.Internal.Moves use Nowhere, nothing
-from Rattle.to_mid.specs.Internal.Shared.Calls use FindsRoom, HandsAll, HandsOne, IsStill, TellsTerm
-from Rattle.to_mid.specs.Internal.Shared.Copies use Sources
-from Rattle.to_mid.specs.Internal.Shared.Lending use loan_of, loans_of
-from Rattle.to_mid.specs.Internal.Shared.Open use IsOpenOperand
+from Rattle.to_mid.specs.Internal.Control.Walking use Walks
+from Rattle.to_mid.specs.Internal.Shared.Calls use
+    ForgetsLent, LandsDirectly, LandsThrough, LandsWhen, TellsTerm
+use Rattle.to_mid.specs.Internal.Shared.Copies
+from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of, source_of
 from Rattle.to_mid.specs.Internal.Shared.Orders use
-    IsFlag, IsTyped, TellsScalar, Way, applied, in_one_word
-from Rattle.to_mid.specs.Internal.Shared.Steps use Addresses, IsSharing
-from Rattle.to_mid.specs.Internal.Shared.Tables.Scalars use LoadsIfSet
-from Rattle.to_mid.specs.Internal.Slots use Course, Setting, fixed, setting
-from Rattle.to_mid.specs.Internal.Statements use Fits
-from Rattle.to_mid.specs.Internal.Temporaries use GivesIn, address_at, count, is_earlier
-from Rattle.to_mid.specs.Lemmas.Building.Acting use
-    acts_by_moving, acts_by_writing, is_early, still_there, ◌▸▸◌
-from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_none, same_slots
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use writes_advance
-from Rattle.to_mid.specs.Lemmas.Building.Finding.Passes use achieves_by_acting
-from Rattle.to_mid.specs.Lemmas.Building.Temporaries use always_in
-from Rattle.to_mid.specs.Lemmas.Calls.Completing use value_is_passed
-from Rattle.to_mid.specs.Lemmas.Calls.Handing use conclude_within, no_code, read_more
-from Rattle.to_mid.specs.Lemmas.Calls.Listing use listed_more, lists_nothing
-from Rattle.to_mid.specs.Lemmas.Calls.Open.Scalars use word_is_handed
-from Rattle.to_mid.specs.Lemmas.Control.Walking use achieving, arrive, gives_up, writes, ◌⊳◌
-from Rattle.to_mid.specs.Lemmas.Moving.Rules use moves_by_computing
-from Rattle.to_mid.specs.Lemmas.Moving.Tables.Parts use address_lasts
-from Rattle.to_mid.specs.Lemmas.Open.Frames.Defining use open_type_is
-from Rattle.to_mid.specs.Lemmas.Open.Frames.Locals use closed_unless_open
+    CallsInto, IsSmallSize, Order, Ordered, Room, TellsSmall
+from Rattle.to_mid.specs.Internal.Shared.Steps use IsSharing
+from Rattle.to_mid.specs.Internal.Shared.Tables.Scalars use StoresWords
+from Rattle.to_mid.specs.Internal.Slots use Course, Setting
+from Rattle.to_mid.specs.Internal.Statements use Fits, loans_in
+from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier_address
+from Rattle.to_mid.specs.Lemmas.Building.Acting use is_early
+from Rattle.to_mid.specs.Lemmas.Building.Asking use same_slots
+from Rattle.to_mid.specs.Lemmas.Building.Bridging use still_earlier
+from Rattle.to_mid.specs.Lemmas.Calls.Completing use result_is_passed
+from Rattle.to_mid.specs.Lemmas.Calls.Open.Handing use acting, arrive_within, finding
+from Rattle.to_mid.specs.Lemmas.Calls.Open.Scalars use size_in_context, stores_result
+from Rattle.to_mid.specs.Lemmas.Control.Walking use achieving, lends_freely, relends, writes, ◌⊳◌
+from Rattle.to_mid.specs.Lemmas.Moving.Freeing use unshared_is_free
+from Rattle.to_mid.specs.Lemmas.Moving.Values use kept_address
 from Rattle.to_mid.specs.Lemmas.Open.Frames.Stepping use still_sharing
 from Rattle.to_mid.types use
-    Declined, builder-Builder as Builder, call-arguments-Arguments as Arguments,
-    function-Lowering as Lowering, loans-Loan as Loan, loans-Need as Need, shared-Shared as Shared
-from Rattle.x64_refinement.specs.Convention use Passing, by_address, in_word, word_passing
-from RattleDenotation.Expressions use read
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use is_some
-from RattleLanguage.Proofs.Options use bind_found
+    builder-Builder as Builder, call-arguments-Arguments as Arguments,
+    function-Lowering as Lowering, loans-Source as Source, shared-Shared as Shared
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Convention use
+    Passing, Signature, by_address, in_many_words, not_passed, returning_by_size, type_size
+from RattleFunction.Agreement use IsWellFormed
+from RattleFunction.Processor use function
+from RattleFunction.Proofs.Blocks use by_test
+use RattleLanguage.Bytes as Image
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete, lookup
+from RattleLanguage.Types use Declarations, lookup
 from RattleLanguage.Value use Value
-from RattleTables.Table use IsIn
-from native.List use get_elem?, length, length-append, length-map
-from std.Bool use false, true
-from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
+from native.Bool use eqb, leb
+from native.List use drop, take
+from std.Bool use true
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option as prelude-Option, none as None, some, some as Some, some-injective
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use none, none as None, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Walks
+-- The pass, with the loans of another.
+abbrev lent_as : (other pass : Lowering) → Lowering
+lent_as other pass = record pass { loans = other.loans }
 
-mod _ {old new : Lowering} {before after : Shared} {Written : Deed} where
-  pub arrive_within : (Wanted : Deed)
-      → Walks old new before after Written
-      → ((it : Run) (graph : Graph) (from to : Code)
-          → Fits it graph old
-          → Serves it (fixed old) before
-          → new.out.depth ≤ it.call.scene.area
-          → Written it graph from to
-          → Wanted it graph from to)
-      → Walks old new before after Wanted
-  arrive_within _ walks implies = record {
-    nests = walks.nests;
-    is_walking = walks.is_walking;
-    same_kind = walks.same_kind;
-    adds = walks.adds;
-    achieves = conclude_within _ walks.achieves λ it graph from to fits _ has_depth written serves.
-        let (first, is_written) = written serves in
-        (first, implies it graph from to fits first has_depth is_written);
-  }
-
-pub acting : {pass : Lowering} {shared : Shared} {out : Builder} {Done : Deed}
-    → IsSharing pass shared
-    → Acts pass.out out Done
-    → Walks pass (record pass { out = out }) shared shared Done
-acting sharing acts =
-    achieving sharing.is_walking asks_none
-      (achieves_by_acting sharing.is_walking.is_ready refl acts)
-
-pub finding : {old new : Lowering} {shared : Shared} {result : Word} {Done : Deed}
+forgetting : {old : Lowering} {shared : Shared} (other : Lowering)
     → IsSharing old shared
-    → Finds old new result Done
-    → Walks old new shared shared Done
-finding sharing finds =
-    achieving sharing.is_walking finds.names (finds.achieves sharing.is_walking.is_ready)
+    → Walks old (lent_as other old) shared shared λ _ _ from to. (from ≡ to) × Unit {1}
+forgetting {old} other sharing =
+    relends sharing.is_walking (lent_as other old) (lends_freely _ sharing.is_generic)
 
-pub still_then : {a b c : Lowering} {s t : Shared}
-    → (IsSharing a s → IsSharing b t)
-    → IsStill a b s
-    → IsStill b c t
-    → IsStill a c s
-still_then goes_on first second = record {
-  loans = λ sharing. second.loans (goes_on sharing) ∙ first.loans sharing;
-  points = second.points ∙ first.points;
-}
+goes_by_word :
+    {it : Run} {local : ℕ} {room : Room} {target : Target} {descriptor : Word}
+    {arguments : Arguments} (order : Order it local room target descriptor arguments)
+    → order.way ≡ 1
+    → returning_by_size (type_size (setting it.call).program.declarations order.ty) ≡ order.passing
+goes_by_word order is_indirect =
+    ap (λ (own : Signature). own.result) (rw is_indirect at order.has_signature)
 
-pub still_on_course : (old new : Lowering) (shared : Shared)
-    → (setting new).course ≡ (setting old).course
-    → IsStill old new shared
-still_on_course _ _ _ same = record {
-  loans = λ _. ap (λ (it : Course). loans_of it.loans) same;
-  points = ap (λ (it : Course). it.resume_points) same;
-}
+-- ## A closed local
 
-pub still_finding : {old new : Lowering} {result : Word} {Done : Deed} (shared : Shared)
-    → Finds old new result Done
-    → IsStill old new shared
-still_finding _ finds = record {
-  loans = λ sharing.
-      ap (λ (it : Course). loans_of it.loans)
-        (finds.achieves sharing.is_walking.is_ready).keeps.same_course;
-  points = finds.same_points;
-}
-
-pub flag_lasts : (it : Run) (scope : Scope) (builder : Builder) (flag : Word) (ty : Concrete)
-    → is_earlier (count builder) flag ≡ true
-    → Lasts it scope (taken_by builder) (IsFlag it flag ty)
-flag_lasts it scope builder flag _ earlier =
-    operand_lasts it scope (taken_by builder) flag _ (is_early builder flag earlier)
-
--- ## Which operands are open
-
-pub tells_open :
-    (pass : Lowering) (shared : Shared) (source : Operand) (term : prelude-Option Mir.TermIndex)
-    → IsOpenOperand pass.layouts.now shared source term
-    → TellsTerm pass shared source term
-tells_open _ _ source None is_not =
-    λ is_generic _ serves. closed_unless_open source None (serves.if_shared is_generic) is_not refl
-tells_open pass _ _ (Some term) is_open = λ _ local is_generic serves is_copy.
-    let has = serves.if_shared is_generic in
-    let own = rw is_copy at is_open in
-    (has.knows_open local own.0 (Some term) own.1 own.2, open_type_is pass local term has own)
-
-mod _ (pass : Lowering) (shared : Shared) (source : Operand) where
-  pub tells_closed : (term : prelude-Option Mir.TermIndex)
-      → IsOpenOperand pass.layouts.now shared source term
-      → is_some term ≡ false
-      → TellsTerm pass shared source None
-  tells_closed None is_not _ = tells_open pass shared source None is_not
-  tells_closed (Some _) _ never = absurd (cc only never)
-
-  pub tells_some : (term : prelude-Option Mir.TermIndex)
-      → IsOpenOperand pass.layouts.now shared source term
-      → is_some term ≡ true
-      → (own : Mir.TermIndex) × TellsTerm pass shared source (Some own)
-  tells_some None _ never = absurd (cc only never)
-  tells_some (Some term) is_open _ = (term, tells_open pass shared source (Some term) is_open)
-
--- ## One operand
-
-mod _ (old new : Lowering) (shared : Shared) (arguments more : Arguments) (passing : Passing)
-    (source : Operand) (closed : TellsTerm old shared source None)
-    (passes : PassesOperand old new arguments more passing source) where
-  hands_closed : (way : Way)
-      → ((it : Run) (graph : Graph) (known : Known) (value : Value)
+mod _ (old forgot new : Lowering) (shared : Shared) (local : ℕ) (descriptor : Word)
+    (arguments : Arguments) (passing : Passing)
+    (forgets : ForgetsLent (loans_in old) (loans_in forgot) local None) where
+  lands_in_home : (target : Target) (Needs : Passing → Type 0)
+      → FinishesCall (lent_as forgot old) new local target (Some descriptor) passing arguments
+      → ((it : Run) (graph : Graph) (order : Order it local None target descriptor arguments)
           → Fits it graph old
-          → IsTyped it known
-          → is_closed it.plan.is_open (operand_of source) ≡ true
-          → read it.context known.locals (operand_of source) ≡ some value
-          → passing ≡ way value)
-      → HandsOne old new shared shared arguments more way source
-  hands_closed _ is_way = record {
-    listed = passing;
-    words = passes.words;
-    adds = passes.adds;
-    is_still = still_on_course old new shared (ap (λ (it : Setting). it.course) passes.same);
-    hands = λ sharing.
-        let walking = sharing.is_walking in
-        arrive _
-          (achieving walking (same_slots old new passes.same) (passes.hands walking.is_ready)) refl
-          λ it graph _ _ fits serves hands known value (typed, _) found.
-            let is_closed_source = closed sharing.is_generic it serves in
-            rw (← is_way it graph known value fits typed is_closed_source found)
-              (λ _. (refl, refl), λ now. hands known now value (rw is_closed_source, rw found));
-  }
-
-  pub hands_as_declared : HandsOne old new shared shared arguments more (λ _. passing) source
-  hands_as_declared = hands_closed _ λ _ _ _ _ _ _ _ _. refl
-
-  pub hands_as_typed :
-      IsPassedTo old Target.Descriptor source passing
-      → HandsOne old new shared shared arguments more in_one_word source
-  hands_as_typed passed = hands_closed _ λ _ _ _ value fits (_, _, settled) is_closed_source found.
-      value_is_passed fits Target.Descriptor settled source value passing is_closed_source found
-        passed
-
-pub hands_by_declining :
-    (pass : Lowering) (shared : Shared) (arguments : Arguments) (way : Way) (source : Operand)
-    (reason : Declined)
-    → HandsOne pass
-        (record pass { out.declined = Some reason })
-        shared shared arguments arguments way source
-hands_by_declining _ _ arguments _ _ reason = record {
-  listed = _;
-  words = [];
-  adds = record {
-    lists = lists_nothing arguments.slots arguments.locations;
-    has_words = sym (append-nil _);
-  };
-  is_still = record { loans = λ _. refl; points = refl };
-  hands = λ sharing. gives_up sharing.is_walking reason _;
-}
-
-still_addressing :
-    {old new : Lowering} {before after : Shared} {result : Addr} {Done : Deed} (out : Builder)
-    → Addresses old new before after result Done
-    → IsStill old (record new { out = out }) before
-still_addressing _ finds = record {
-  loans = λ _. rw finds.same_loans;
-  points = finds.steps.same_points;
-}
-
-pub hands_address :
-    (old middle : Lowering) (pointed out : Builder) (before after : Shared)
-    (arguments more : Arguments) (passing : Passing) (source : Operand) (start : Addr) (loan : Loan)
-    (pointer : Word)
-    → (term : Mir.TermIndex) × TellsTerm old before source (Some term)
-    → Sources old middle before after source Need.Argument start loan
-    → GivesIn middle.out pointed pointer (λ _ _. true) (λ world regs. address_at world regs start)
-    → is_earlier (count pointed) pointer ≡ true
-    → Adds arguments more in_word [ pointer ]
-    → Writes pointed out (Checks (passing ≡ by_address))
-    → HandsOne old (record middle { out = out }) before after arguments more (λ _. passing) source
-hands_address old middle _ out _ _ _ _ _ _ start loan pointer (_, is_open) sources points is_there
-      adds checks =
-    let finds = sources.finds in
-    record {
-      listed = in_word;
-      words = [ pointer ];
-      adds = adds;
-      is_still = still_addressing out finds;
-      hands = λ sharing.
-          let first = finds.steps.walks sharing in
-          let moving = acts_by_moving (moves_by_computing (always_in _ points) nothing Nowhere) in
-          let second = acting (still_sharing sharing first) (moving ▸▸ acts_by_writing checks) in
-          let last = writes_advance checks in
+          → Needs order.passing
+          → order.passing ≡ passing)
+      → LandsWhen old new shared shared local None target descriptor arguments Needs
+  lands_in_home _ _ finishes is_passing =
+      let course = ap (λ (it : Setting). it.course) finishes.0 in
+      (ap (λ (it : Course). it.resume_points) course,
+        λ sharing _.
+          let first = forgetting forgot sharing in
+          let second =
+            achieving first.is_walking (same_slots (lent_as forgot old) new finishes.0)
+              (finishes.1 first.is_walking.is_ready) in
           arrive_within _ (first ⊳ second)
-            λ it _ _ _ _ serves has_depth
-                (found_it, if_open, (_, moved, ((no_step, is_by_address), _))) known value
-                (_, among) found.
-              let (is_copy, sourced) =
-                if_open λ local same. (is_open it local sharing.is_generic serves same).0 in
-              let is_set : known.locals loan.local ≡ some value = rw is_copy at found in
-              let grows = first.achieves.advances in
-              rw (is_by_address, ← no_step) (λ _. (refl, refl),
-                  λ now tree.
-                    let (has_source, finds_it) =
-                      sourced.finds known now tree (among _) (rw is_set) in
-                    finds_less
-                      (finds_both (taken_by middle.out) found_it _ _
-                        (record {
-                          registers = grows.registers;
-                          depth =
-                              omega only
-                                (grows.depth, moving.advances.depth, last.depth, has_depth);
-                        })
-                        finds_it
-                        (λ scope _. address_lasts it scope middle.out start _ finds.is_there)
-                        λ later _.
-                          moved known later tree (λ _ _. Unit)
-                            (λ regs _. operand regs pointer ≡ address (base it) regs start)
-                            (λ _ _ _ _ _ _ _. tt) λ _ _ _ _ _ _ _ gave. gave.2)
-                      (λ _ _ _ given. given)
-                      λ _ later _ _. (tt, refl, tt,
-                        λ regs bytes _ (is_at, is_pointer).
-                          handed_from_source it known old.out.depth (taken_by out) later regs bytes
-                            (loan_of loan) value pointer
-                            (is_early out pointer (still_there pointer _ _ last.registers is_there))
-                            is_set sources.meets
-                            (subst⁻¹ (HasSource it known (loan_of loan)) (is_pointer ∙ is_at)
-                              has_source)));
-    }
-
-pub open_type : (it : Run) (known : Known) (local : ℕ) (term : Mir.TermIndex) (value : Value)
-    → IsTyped it known
-    → get_elem? (types it) local ≡ some (Mir.generic term)
-    → known.locals local ≡ some value
-    → (ty : Concrete) × (lookup it.context.environment term ≡ some ty)
-open_type it _ local term value (_, _, settled) has_term is_set =
-    let has = settled.values local value is_set in
-    let same : has.ty ≡ Mir.generic term = some-injective _ _ (sym has.exists ∙ has_term) in
-    let (_, _, layout, has_layout, _) =
-      image_of_typed it.context value (Mir.generic term) (rw same at has.is_typed) in
-    let (ty, is_ty, _) =
-      bind_found (lookup it.context.environment term) (layout_of it.context.declarations)
-        has_layout in
-    (ty, is_ty)
-
-takes_a_word : (ty : Concrete) → TakesAlike in_word (word_passing ty)
-takes_a_word ty =
-    let either : (passing : Passing)
-        → (passing ≡ in_word) ⊎ (passing ≡ by_address)
-        → TakesAlike in_word passing =
-      λ _. elim [ inl same ↦ rw same λ _. (refl, refl) | inr same ↦ rw same λ _. (refl, refl) ] in
-    either (word_passing ty) (grind_qf only)
-
-pub hands_word :
-    (old told middle : Lowering) (out : Builder) (before after : Shared)
-    (arguments more : Arguments) (source : Operand) (term : Mir.TermIndex) (flag passed : Word)
-    (start : Addr) (loan : Loan)
-    → TellsTerm old before source (Some term)
-    → TellsScalar old told term flag
-    → Sources told middle before after source Need.Argument start loan
-    → LoadsIfSet middle.out out flag start passed × (is_earlier (count out) passed ≡ true)
-    → Adds arguments more in_word [ passed ]
-    → HandsOne old (record middle { out = out }) before after arguments more in_one_word source
-hands_word old told middle out before _ _ _ _ term flag passed start loan is_open tells sources
-      loads adds =
-    record {
-      listed = in_word;
-      words = [ passed ];
-      adds = adds;
-      is_still =
-          still_then (λ sharing. still_sharing sharing (finding sharing tells))
-            (still_finding before tells) (still_addressing out sources.finds);
-      hands = λ sharing.
-          let first = finding sharing tells in
-          let finds = sources.finds in
-          let second = finds.steps.walks (still_sharing sharing first) in
-          let third =
-            acting (still_sharing sharing (first ⊳ second))
-              (word_is_handed flag start passed loads.0 loads.1) in
-          arrive_within _ (first ⊳ second ⊳ third)
-            λ it _ _ _ _ serves has_depth (at_load, (at_source, told_it, if_open), loaded) known
-                value (typed, among) found.
-              let (is_copy, sourced) =
-                if_open λ local same. (is_open it local sharing.is_generic serves same).0 in
-              let is_set : known.locals loan.local ≡ some value = rw is_copy at found in
-              let (opened, has_term) = is_open it loan.local sharing.is_generic serves is_copy in
-              let required =
-                (serves.if_shared sharing.is_generic).open_is_required loan.local term opened
-                  has_term in
-              let (ty, is_ty) = open_type it known loan.local term value typed has_term is_set in
-              let a = first.achieves.advances in
-              let b = second.achieves.advances in
-              let c = third.achieves.advances in
-              let static : IsIn (loan_of loan) _ → IsIn (loan_of loan) known.loans =
-                λ is_in. among _ (rw ((still_finding before tells).loans sharing) at is_in) in
-              (takes_a_word _,
-                λ now tree.
-                  finds_next (taken_by middle.out) at_load (λ _ _ _. Unit)
+            λ it graph _ _ fits serves _ (_, (no_step, _), (line, _, after, fits_after, invokes))
+                scope known now order (is_below, is_free) (_, among) needs.
+              let aimed = order.is_aimed in
+              let unshared = (serves.if_shared sharing.is_generic).is_unshared in
+              let it_invokes =
+                invokes scope.depth order.taken known now order.Found order.callee order.ty
+                  order.way order.passings order.values (is_below, order.has_depth)
+                  (record {
+                    is_free = unshared_is_free aimed.is_room unshared;
+                    has_type = aimed.has_type;
+                    is_way = aimed.is_way;
+                    points = λ state regs bytes found. (aimed.points state regs bytes found).0;
+                  })
+                  order.lists (rw (← is_passing it graph order fits needs) order.has_signature) in
+              let fits_before : (scope.depth ≤ old.out.depth)
+                  × (old.out.depth ≤ it.call.scene.area) =
+                omega only (is_below, fits_after) in
+              rw (no_step, ap (λ (own : Course). loans_of own.loans) course)
+                λ points rest first start lasts since settled.
+                  lands_closed {it = it} scope local line order.callee order.ty order.way
+                    order.values (loans_in forgot) is_free fits_before {after = after}
+                    (omega only (is_below, fits_after)) it_invokes
                     (record {
-                      registers = omega only (a.registers, b.registers);
-                      depth = omega only (a.depth, b.depth, c.depth, has_depth);
+                      are_among = λ loan listed. among loan (forgets.are_among loan listed);
+                      are_hidden = forgets.are_hidden;
+                      are_apart = forgets.are_apart;
+                      is_clear = all_are_clear it unshared local;
+                      spares_callers = λ address _ is_it above _ _.
+                          it_invokes.lends_below address (settled.is_placed, unshared) is_it above;
                     })
-                    (finds_both (taken_by told.out) at_source _ _
-                      (record {
-                        registers = a.registers;
-                        depth = omega only (a.depth, b.depth, c.depth, has_depth);
-                      })
-                      (told_it known now ty required is_ty tree)
-                      (λ scope _. flag_lasts it scope told.out flag ty tells.is_there)
-                      λ later _. (sourced.finds known later tree static (rw is_set)).1)
-                    (λ _ _ _. tt) (λ _ _ _ _ _ _ _ _ _ _. tt)
-                    (λ scope _ _.
-                      both_last _ _
-                        (flag_lasts it scope middle.out flag ty
-                          (still_there flag _ _ b.registers tells.is_there))
-                        (address_lasts it scope middle.out start _ finds.is_there))
-                    λ _ _ later _ _ _ _.
-                      finds_given _ (λ _ _ _ given. given.1)
-                        (loaded known later (loan_of loan) _ old.out.depth value ty tree is_set
-                          sources.meets (sourced.finds known later tree static (rw is_set)).0
-                          (rw has_term is_ty)));
-    }
+                    points rest first start lasts since settled)
 
--- ## Lists
+  pub lands_as_declared : (id : Mir.FunctionId)
+      → FinishesCall
+          (lent_as forgot old)
+          new local
+          (Target.Symbol (Symbol.Function id))
+          (Some descriptor)
+          passing arguments
+      → LandsDirectly old new shared shared local None id descriptor arguments passing
+  lands_as_declared _ finishes = lands_in_home _ _ finishes λ _ _ _ _ needs. needs
 
-pub hands_none : (pass : Lowering) (shared : Shared) (arguments : Arguments)
-    → IsListed arguments.slots arguments.locations []
-    → arguments.words ≡ []
-    → HandsAll pass pass shared shared arguments [] []
-hands_none pass shared _ lists has_none = record {
-  listed = [];
-  lists = lists;
-  count = refl;
-  is_still = still_on_course pass pass shared refl;
-  hands = λ sharing.
-      arrive _ (writes sharing.is_walking (no_code pass.out)) refl
-        λ it _ _ _ _ _ (same, _) known values others _ _. (tt,
-          λ now _ _ _ _ _ _ settled _ rest. rw same (
-            knowing _
-              (λ regs bytes shows. (shows,
-                rw has_none (none_are_handed it known _ _ now regs bytes (values ++ others))))
-              (rest tt now is_now settled tt)));
-}
+  pub lands_as_typed :
+      IsReturnedBy old Target.Descriptor local passing
+      → FinishesCall
+          (lent_as forgot old)
+          new local Target.Descriptor
+          (Some descriptor)
+          passing arguments
+      → LandsThrough old new shared shared local None descriptor arguments
+  lands_as_typed passed finishes = lands_in_home _ _ finishes λ _ _ order fits _. sym (
+      result_is_passed fits Target.Descriptor local order.ty passing order.is_aimed.is_room
+        order.is_aimed.has_type passed
+      ∙ goes_by_word order order.is_aimed.is_way)
 
-applied_more : (ways : List Way) (way : Way) (values : List Value) (value : Value)
-    → length ways ≡ length values
-    → (applied (ways ++ [ way ]) (values ++ [ value ]) ≡ applied ways values ++ [ way value ])
-      × (length (applied ways values) ≡ length values)
-applied_more [] _ [] _ _ = (refl, refl)
-applied_more (first ∷ rest) way (own ∷ others) value count =
-    let later = applied_more rest way others value (omega only count) in
-    (ap (first own ∷◌) later.0, omega only later.1)
-applied_more _ _ _ _ count = absurd (omega only count)
+-- ## An open local
 
-alike_more : (listed actual : List Passing) (first second : Passing)
-    → TakeAlike listed actual
-    → TakesAlike first second
-    → TakeAlike (listed ++ [ first ]) (actual ++ [ second ])
-alike_more [] [] _ _ _ last = (last, tt)
-alike_more (_ ∷ rest) (_ ∷ others) first second (own, alike) last =
-    (own, alike_more rest others first second alike last)
-alike_more _ _ _ _ never _ = absurd never
+apart_from : (register next : ℕ) (registers : List Reg)
+    → register < next
+    → AreFrom next registers
+    → AllOf (λ result. ¬ (register ≡ result)) (map (λ (own : Reg). own.id) registers)
+apart_from _ _ [] _ _ = tt
+apart_from register next (_ ∷ rest) early (is_next, others) =
+    (omega only (early, is_next), apart_from register (next + 1) rest (omega only early) others)
 
-pub hands_more :
-    {old middle new : Lowering} {before between after : Shared} {arguments more : Arguments}
-    {ways : List Way} {way : Way} {sources : List Operand} {source : Operand}
-    → HandsAll old middle before between arguments ways sources
-    → HandsOne middle new between after arguments more way source
-    → HandsAll old new before after more (ways ++ [ way ]) (sources ++ [ source ])
-hands_more {old} {middle} {new} {ways = ways} {way} {sources} {source} earlier last = record {
-  listed = earlier.listed ++ [ last.listed ];
-  lists = listed_more earlier.listed last.listed earlier.lists last.adds.lists;
-  count = omega only (earlier.count, length-append ways [ way ], length-append sources [ source ]);
-  is_still =
-      still_then (λ sharing. still_sharing sharing (earlier.hands sharing)) earlier.is_still
-        last.is_still;
-  hands = λ sharing.
-      let first = earlier.hands sharing in
-      let second = last.hands (still_sharing sharing first) in
-      let sooner_grows = first.achieves.advances in
-      let grows = second.achieves.advances in
-      arrive_within _ (first ⊳ second)
-        λ it _ _ _ _ _ has_depth (between, sooner, later) known values others (typed, among)
-            are_read.
-          let (early, value, is_split, were_read, is_last, as_many) =
-            read_more (read it.context known.locals) (map operand_of sources) (operand_of source)
-              values (rw (map-append operand_of sources [ source ]) at are_read) in
-          let (is_applied, counted) =
-            applied_more ways way early value
-              (omega only (earlier.count, as_many, length-map sources operand_of)) in
-          let (are_alike, hands_early) =
-            sooner known early (value ∷ others) (typed, among) were_read in
-          let (is_alike, hands_last) =
-            later known value (typed, rw (earlier.is_still.loans sharing) among) is_last in
-          rw (is_split, is_applied) (alike_more _ _ _ _ are_alike is_alike,
-              λ now tree.
-                finds_less
-                  (finds_both (taken_by middle.out) between _ _
-                    (record {
-                      registers = sooner_grows.registers;
-                      depth = omega only (sooner_grows.depth, grows.depth, has_depth);
-                    })
-                    (hands_early now tree)
-                    (λ scope is_below.
-                      stays_lasts scope (taken_by middle.out) is_below (omega only, omega only))
-                    λ state _. hands_last state tree)
-                  (λ _ _ _ given. given)
-                  λ _ state _ _. (tt, refl, tt,
-                    λ regs bytes _ (handed, own).
-                      rw (append_assoc early [ value ] others, last.adds.has_words)
-                        (one_more_is_handed it known old.out.depth (taken_by new.out) state regs
-                          bytes (applied ways early) (way value) early others value _ last.words
-                          counted
-                          (stays_wider handed old.out.depth (taken_by new.out) (omega only)
-                            (grows.registers, grows.depth))
-                          (stays_wider own old.out.depth (taken_by new.out) sooner_grows.depth
-                            (omega only, omega only)))));
-}
+mod _ {it : Run} {local : ℕ} {room : Addr} {within : Tracked.Source} {target : Target}
+    {descriptor : Word} {arguments : Arguments}
+    (order : Order it local (Some (room, within)) target descriptor arguments) {loans fewer : Loans}
+    (forgets : ForgetsLent loans fewer local (Some (room, within))) (scope : Scope) (known : Known)
+    (now : MirState) (among : AreAmong loans known.loans) (is_free : scope.owned local ≡ none)
+    {before called : Builder} {returned : Passing} {words : List Word}
+    (into : CallsInto before called room target descriptor arguments returned words) (line : Line)
+    (has_results : line.results ≡ map (λ (own : Reg). own.id) into.registers) {from back : Code}
+    (calls : Calls it local line scope.depth
+      (taken_by before)
+      from back known now
+      (Ordered order known scope.depth)
+      (function order.callee order.ty order.way)
+      order.values)
+    (at_start : calls.address ≡ order.start) where
+  abbrev Back : MirState → Regs → Bytes → Value → List ℕ → MirState → Bytes → Type 0
+  Back =
+      IsBack scope scope.depth (Ordered order known scope.depth) local line order.callee order.ty
+        order.way order.values fewer calls
 
--- ## The room
+  keeps_early : (regs : Regs) (results : List ℕ) (register : ℕ)
+      → register < count before
+      → assign regs line.results results register ≡ regs register
+  keeps_early regs results register early = assign_other regs line.results results register (
+      rw has_results (
+        apart_from register into.first into.registers (omega only (early, into.are_new.0))
+          into.are_new.1))
 
-pub needs_no_room : (pass : Lowering) (shared : Shared) (local : ℕ)
-    → TellsTerm pass shared (Operand.Copy local) None
-    → FindsRoom pass pass shared shared local None
-needs_no_room pass shared _ closed = record {
-  is_still = still_on_course pass pass shared refl;
-  is_there = tt;
-  finds = λ sharing.
-      arrive _ (writes sharing.is_walking (no_code pass.out)) refl λ it _ _ _ _ serves (same, _).
-        let is_closed_local = closed sharing.is_generic it serves in
-        (0, grind_qf only is_closed_local,
-          λ _ now _ _ _ _ _ _ settled _ rest.
-            rw same (knowing _ (λ _ _ shows. (shows, tt)) (rest tt now is_now settled tt)));
-}
+  spares_callers : (source : Tracked.Source) (address : ℕ) (loan : Tracked.Loan)
+      → IsRoom it local order.start source
+      → Outlasts loan source
+      → (loan.source ≡ Tracked.caller → IsPlaced it × IsUnshared it)
+      → is_lent
+          (this it)
+          now
+          (λ _. 0)
+          (function order.callee order.ty order.way)
+          order.values order.start address
+        ≡ true
+      → (the_start it.call).top ≤ address
+      → ¬ (loan.source ≡ Tracked.caller)
+  spares_callers _ address _ (its_buffer found) _ placed is_it above = λ from. omega only (above,
+      lent_is_ours it local line order.callee order.ty order.way order.values order.passings
+        order.passing order.start scope.depth order.has_signature order.is_aimed.has_type
+        (λ _. inl found) now (λ _. 0) address (placed from) is_it)
+  spares_callers _ _ _ (result_place _ _ _) outlasts _ _ _ = outlasts.0
 
-pub finds_room :
-    (old new : Lowering) (before after : Shared) (local : ℕ) (room : Addr) (within : Source)
-    → (term : Mir.TermIndex) × TellsTerm old before (Operand.Copy local) (Some term)
-    → Addresses old new before after room (λ it _ from to.
-      it.plan.is_open local ≡ true → Open.FindsRoom it (taken_by old.out) from to local within room)
-    → FindsRoom old new before after local (Some (room, within))
-finds_room _ new _ _ local _ _ (_, tells) finds = record {
-  is_still = still_addressing new.out finds;
-  is_there = finds.is_there;
-  finds = λ sharing. arrive _ (finds.steps.walks sharing) refl λ it _ _ _ _ serves if_open.
-      let is_open = (tells it local sharing.is_generic serves refl).0 in
-      let found = if_open is_open in (found.start, (is_open, found.is_room), found.finds);
-}
+  lands_in_room : (filled : Builder) {middle to : Code} {static after : Loans}
+      → static ≡ fewer
+      → NamesResult it local line
+          (function order.callee order.ty order.way)
+          order.values calls.address
+      → (scope.depth ≤ before.depth)
+        × (before.depth ≤ filled.depth)
+        × (filled.depth ≤ it.call.scene.area)
+      → ((ready : MirState) (regs : Regs) (bytes : Bytes) (value : Value) (results : List ℕ)
+            (later : MirState) (new any_bytes : Bytes) (image : Image.Bytes)
+          → Back ready regs bytes value results later new
+          → IsWellFormed (setting it.call) later.memory any_bytes
+          → ((i : ℕ)
+              → i < size_of it local
+              → Stands
+                  (this it)
+                  later
+                  (image i)
+                  (result_bytes order.passing order.start results new i))
+          → Computes it later back middle
+              (λ own last.
+                Shows it (waiting known fewer local) later own last
+                × ((own ≡ assign regs line.results results) × (last ≡ new)))
+              λ own last.
+                Shows it (waiting known fewer local) later own last
+                × IsInMemory
+                    (Stands (this it) later)
+                    (base it)
+                    it.pin own last order.start
+                    (size_of it local)
+                    image
+                × IsAddress it room order.start own last)
+      → Defines it (taken_by filled) middle to (room_loan local within) room static after
+      → Lands it scope []
+          (λ _. after)
+          local
+          (taken_by before)
+          from to known now
+          (Ordered order known scope.depth)
+          order.callee order.values order.ty
+  lands_in_room _ same_loans names depths fills defines points rest first start lasts since
+        settled =
+      let (is_open, is_room) = order.is_aimed.is_room in
+      let result = ap (λ (own : Signature). own.result) order.has_signature in
+      lands_open {it = it} scope local line order.callee order.ty order.way order.values fewer
+        is_free (omega only depths) (omega only depths) calls _ names
+        (record {
+          are_among = λ loan listed. among loan (forgets.are_among loan listed);
+          are_hidden = forgets.are_hidden;
+          are_apart = forgets.are_apart;
+          is_clear = open_is_clear it scope settled local is_open;
+          spares_callers = λ address loan is_it above listed.
+              spares_callers within address loan is_room (forgets.outlast loan listed)
+                (λ from.
+                  let lent = settled.lent loan (among loan (forgets.are_among loan listed)) in
+                  let (_, _, _, unshared) = rw from at lent.lies in (settled.is_placed, unshared))
+                (rw at_start at is_it) above;
+        })
+        (λ ready regs bytes value results later new any_bytes written image _ is_back valid typed
+            is_image spells.
+          fills_and_defines local value written image order.start within is_free typed is_image
+            (is_open, room_is_offered is_back.is_settled valid is_open is_room)
+            (forgets.are_apart, rw same_loans λ _ listed _. listed)
+            (fills ready regs bytes value results later new any_bytes image is_back valid
+              (rw (result, at_start) at spells))
+            defines)
+        points rest first start lasts since settled
+
+  room_stays :
+      {ready later : MirState} {regs : Regs} {bytes new : Bytes} {value : Value} {results : List ℕ}
+      → is_earlier_address (count before) room ≡ true
+      → Back ready regs bytes value results later new
+      → IsAddress it room order.start (assign regs line.results results) new
+  room_stays {ready} {regs = regs} {bytes} {results = results} is_there is_back =
+      kept_address (count before) (base it) regs _ room is_there (keeps_early regs results)
+      ∙ (order.is_aimed.points ready regs bytes is_back.was_ready.0.1.0).1
+
+pub lands_by_address :
+    (old forgot new : Lowering) (checked called : Builder) (shared : Shared) (local : ℕ)
+    (room : Addr) (within : Source) (id : Mir.FunctionId) (descriptor : Word)
+    (arguments : Arguments) (returned : Passing) (words : List Word)
+    → ForgetsLent (loans_in old) (loans_in forgot) local (Some (room, source_of within))
+    → Writes old.out checked (Checks (returned ≡ by_address))
+    → CallsInto checked called room
+        (Target.Symbol (Symbol.Function id))
+        descriptor arguments by_address words
+    → Copies.Defining
+        (record (lent_as forgot old) { out = called })
+        new shared shared
+        (room_loan local (source_of within))
+        room
+    → LandsDirectly old new shared shared local
+        (Some (room, within))
+        id descriptor arguments returned
+lands_by_address old forgot _ checked called _ local room _ _ _ _ _ _ forgets checks into ends =
+    (ends.same_points,
+      λ sharing is_there.
+        let first = forgetting forgot sharing in
+        let second = writes first.is_walking checks in
+        let third = acting (still_sharing sharing (first ⊳ second)) into.acts in
+        let fourth = ends.walks (still_sharing sharing (first ⊳ second ⊳ third)) in
+        let grows = second.achieves.advances in
+        arrive_within _ (first ⊳ second ⊳ third ⊳ fourth)
+          λ it _ _ _ _ _ has_depth (_,
+                (_, (_, (no_step, _), ((also, is_lent), _)), (line, has_results, calling)), defines)
+              scope known now order (is_below, is_free) (_, among) needs.
+            let (_, calls, at_start) = calling local scope.depth _ known now order in
+            let by_room = needs ∙ is_lent in
+            let level : checked.depth ≡ old.out.depth = checks.keeps.1 in
+            let early : is_earlier_address (count checked) room ≡ true =
+              still_earlier _ _ room grows.registers is_there in
+            rw (no_step, also)
+              λ points rest origin start lasts.
+                lands_in_room order forgets scope known now among is_free into line has_results
+                  calls at_start called refl
+                  (inr (inl (ap (λ (own : Signature). own.result) order.has_signature ∙ by_room)))
+                  (omega only (is_below, level, third.achieves.advances.depth,
+                    fourth.achieves.advances.depth, has_depth))
+                  (λ _ _ _ _ _ _ _ _ _ is_back _ spells. inl (refl,
+                    λ _ _ (shows, (is_set, same)). (shows, rw same (rw by_room at spells),
+                      rw is_set (
+                        room_stays order forgets scope known now among is_free into line has_results
+                          calls at_start early is_back))))
+                  (defines order.is_aimed.is_room.0) points rest origin start
+                  (lasts_longer (grows.registers, omega only level) lasts))
+
+parts : (total : ℕ) (places : List Place) → take total places ++ drop total places ≡ places
+parts zero _ = refl
+parts (suc _) [] = refl
+parts (suc total) (first ∷ rest) = ap (first ∷◌) (parts total rest)
+
+names_by_size : (size : ℕ) (results : List Place)
+    → results ≡ result_places (in_many_words 7)
+    → let way = returning_by_size size in
+      (((more : List Place) × (results ≡ result_places way ++ more))
+        × ¬ (way ≡ not_passed)
+        × AreEnough way size)
+      ⊎ (way ≡ by_address)
+      ⊎ (size ≡ 0)
+names_by_size size results places =
+    by_test (leb size 16)
+      (λ short.
+        by_test (eqb size 0) (λ empty. inr (inr (grind_qf only empty)))
+          λ some_bytes.
+            by_test (leb size 8)
+              (λ one. rw (short, some_bytes, one) (inl ((_, places), λ never. cc only never, tt)))
+              λ two. rw (short, some_bytes, two) (inl ((_, places), λ never. cc only never, tt)))
+      λ long.
+        by_test (leb size 56)
+          (λ few.
+            let small : size ≤ 56 = grind_qf only few in
+            rw (long, few)
+              (inl (first_of ((size + 7) / 8), λ never. cc only never, omega only small)))
+          λ large. rw (long, large) (inr (inl refl))
+  where
+    first_of :
+        (total : ℕ) → (more : List Place) × (results ≡ result_places (in_many_words total) ++ more)
+    first_of total = (drop total (result_places (in_many_words 7)),
+        places ∙ sym (parts total (result_places (in_many_words 7))))
+
+as_operands : (registers : List Reg) (regs : Regs)
+    → map (operand regs) (map Word.Reg registers) ≡ map regs (map (λ (own : Reg). own.id) registers)
+as_operands [] _ = refl
+as_operands (_ ∷ rest) regs = rw (as_operands rest regs) refl
+
+pub lands_by_word :
+    (old forgot told new : Lowering) (called stored : Builder) (shared : Shared) (local : ℕ)
+    (room : Addr) (within : Source) (term : Mir.TermIndex) (flag descriptor : Word)
+    (arguments : Arguments) (words : List Word)
+    → ForgetsLent (loans_in old) (loans_in forgot) local (Some (room, source_of within))
+    → TellsTerm old shared (Operand.Copy local) (Some term)
+    → TellsSmall (lent_as forgot old) told term flag
+    → CallsInto told.out called room Target.Descriptor descriptor arguments (in_many_words 7) words
+    → StoresWords called stored flag room words 7
+    → Copies.Defining
+        (record told { out = stored })
+        new shared shared
+        (room_loan local (source_of within))
+        room
+    → LandsThrough old new shared shared local (Some (room, within)) descriptor arguments
+lands_by_word old forgot told _ called stored _ local room within term flag descriptor arguments
+      words forgets is_open tells into stores ends =
+    (ends.same_points ∙ tells.same_points,
+      λ sharing is_there.
+        let first = forgetting forgot sharing in
+        let second = finding (still_sharing sharing first) tells in
+        let third = acting (still_sharing sharing (first ⊳ second)) into.acts in
+        let a = second.achieves.advances in
+        let b = third.achieves.advances in
+        let early : is_earlier_address (count told.out) room ≡ true =
+          still_earlier _ _ room a.registers is_there in
+        let fourth =
+          acting (still_sharing sharing (first ⊳ second ⊳ third))
+            (stores_result flag room words stores (still_earlier _ _ room b.registers early)) in
+        let fifth = ends.walks (still_sharing sharing (first ⊳ second ⊳ third ⊳ fourth)) in
+        let c = fourth.achieves.advances in
+        let d = fifth.achieves.advances in
+        let same_loans =
+          ap (λ (own : Course). loans_of own.loans)
+            (tells.achieves first.is_walking.is_ready).keeps.same_course in
+        arrive_within _ (first ⊳ second ⊳ third ⊳ fourth ⊳ fifth)
+          λ it _ _ _ _ serves has_depth (_,
+                (_, (at_call, (_, (no_step, _), told_it), (line, has_results, calling)), storing),
+                defines)
+              scope known now order (is_below, is_free) (_, among) _.
+            let aimed = order.is_aimed in
+            let (opened, has_term) = is_open it local sharing.is_generic serves refl in
+            let required =
+              (serves.if_shared sharing.is_generic).open_is_required local term opened has_term in
+            let is_ty : lookup it.context.environment term ≡ some order.ty =
+              rw has_term at aimed.has_type in
+            let flagged : Order it local (Some (room, source_of within)) Target.Descriptor
+                descriptor arguments =
+              record order {
+                Found = λ state regs bytes.
+                    order.Found state regs bytes × IsSmallSize it flag order.ty state regs bytes;
+                is_aimed = record {
+                  is_room = aimed.is_room;
+                  has_type = aimed.has_type;
+                  is_way = aimed.is_way;
+                  points = λ state regs bytes found. aimed.points state regs bytes found.0;
+                };
+              } in
+            let is_target : eqb local local ≡ true = grind_qf only in
+            let by_word =
+              ap (λ (all : Declarations). returning_by_size (type_size all order.ty))
+                (in_program it)
+              ∙ goes_by_word order aimed.is_way in
+            let size = size_in_context it local order.ty aimed.has_type in
+            rw no_step (
+              lands_after local order.callee order.values order.ty (taken_by told.out) at_call
+                order.Found _ (IsSmallSize it flag order.ty) (is_below,
+                  record {
+                    registers = a.registers;
+                    depth = omega only (a.depth, b.depth, c.depth, d.depth, has_depth);
+                  })
+                (told_it known now order.ty required is_ty)
+                (operand_lasts it scope (taken_by told.out) flag _
+                  (is_early told.out flag tells.is_there))
+                λ state.
+                  let (has_row, calls, at_start) =
+                    calling local scope.depth _ known state flagged in
+                  lands_in_room flagged forgets scope known state among is_free into line
+                    has_results calls at_start stored same_loans
+                    (rw (ap (λ (own : Signature). own.result) order.has_signature, ← by_word, size)
+                      (names_by_size _ _ has_row))
+                    (omega only (is_below, a.depth, b.depth, c.depth, d.depth, has_depth))
+                    (λ _ regs _ _ results later new any_bytes image is_back valid spells.
+                      let same_words =
+                        ap (map (operand (assign regs line.results results))) into.gives
+                        ∙ as_operands into.registers _
+                        ∙ rw (← has_results) (
+                            still_assigned regs line.results results calls.has_results.2
+                              (calls.has_results.0 ∙ sym is_back.are_words.1)) in
+                      computes_given it later _
+                        (λ _ _ (shows, (is_set, same)). (shows,
+                          rw (is_set, same)
+                            (same_operand (taken_by told.out) regs _ flag
+                                  (keeps_early flagged forgets scope known state among is_free into
+                                    line has_results calls at_start regs results)
+                                  (is_early told.out flag tells.is_there)
+                                ∙ is_back.was_ready.0.1.0.1,
+                              room_stays flagged forgets scope known state among is_free into line
+                                has_results calls at_start early is_back,
+                              rw same_words is_back.are_words.0, rw (same_words, by_word) spells)))
+                        (storing (lending scope (loans_in forgot)) _ later any_bytes local order.ty
+                          order.start image _ (omega only (is_below, a.depth, b.depth))
+                          is_back.is_settled valid (rw is_target) forgets.outlast aimed.is_room
+                          aimed.has_type).0)
+                    (defines aimed.is_room.0)))

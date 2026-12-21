@@ -1,52 +1,95 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The strongly connected components of the graph, by Kosaraju's algorithm.
+//! The cycles of calls, and the deepest stack.
 
+use crate::components;
 use crate::graph::Node;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Each component comes after those that it calls.
-pub fn in_order(nodes: &[Node<'_>]) -> Vec<Vec<usize>> {
-    let callees: Vec<Vec<usize>> = nodes.iter().map(|it| it.callees.clone()).collect();
-    let mut callers: Vec<Vec<usize>> = nodes.iter().map(|_| Vec::new()).collect();
-    for (caller, node) in nodes.iter().enumerate() {
-        for callee in &node.callees {
-            if let Some(own) = callers.get_mut(*callee) {
-                own.push(caller);
+/// The names of the functions in one cycle of calls, sorted.
+pub type Cycle<'a> = Vec<&'a str>;
+
+#[derive(Drop)]
+pub struct Measured<'a> {
+    pub cycles: BTreeSet<Cycle<'a>>,
+    /// The deepest stack, outermost call first, with the bytes from each call down. A cycle shows as
+    /// one of its functions.
+    pub deepest: Vec<(&'a str, u64)>,
+}
+
+/// `turns` says how often each cycle's frames can be on a stack at once. Others count once.
+pub fn measure<'a>(nodes: &[Node<'a>], turns: &BTreeMap<Cycle<'a>, u64>) -> Measured<'a> {
+    let mut cycles = BTreeSet::new();
+    let mut depths = vec![Depth::default(); nodes.len()];
+
+    for component in components::in_order(nodes) {
+        let (mut names, mut bytes, mut next) = (BTreeSet::new(), 0_u64, None);
+        let mut is_cycle = component.len() > 1;
+
+        for member in &component {
+            let Some(node) = nodes.get(*member) else {
+                continue;
+            };
+            names.insert(node.name);
+            bytes = bytes.saturating_add(node.frame_bytes);
+            is_cycle |= node.callees.contains(member);
+            // The component's own depths are still zero.
+            for callee in &node.callees {
+                next = deeper(next, *callee, &depths);
+            }
+        }
+
+        if is_cycle {
+            let cycle: Cycle<'a> = names.into_iter().collect();
+            bytes = bytes.saturating_mul(turns.get(&cycle).copied().unwrap_or(1));
+            cycles.insert(cycle);
+        }
+        let bytes = bytes.saturating_add(bytes_from(next, &depths));
+        for member in component {
+            if let Some(depth) = depths.get_mut(member) {
+                *depth = Depth { bytes, next };
             }
         }
     }
 
-    let (mut seen, mut finished) = (vec![false; nodes.len()], Vec::new());
-    for start in 0..nodes.len() {
-        finished.append(&mut postorder(&callees, start, &mut seen));
+    Measured {
+        cycles,
+        deepest: deepest(nodes, &depths),
     }
-
-    let (mut seen, mut components) = (vec![false; nodes.len()], Vec::new());
-    while let Some(start) = finished.pop() {
-        let component = postorder(&callers, start, &mut seen);
-        if !component.is_empty() {
-            components.push(component);
-        }
-    }
-    components.reverse();
-    components
 }
 
-/// Visits the nodes that `start` reaches and that weren't seen before.
-fn postorder(edges: &[Vec<usize>], start: usize, seen: &mut [bool]) -> Vec<usize> {
-    let (mut order, mut pending) = (Vec::new(), vec![(start, false)]);
+#[derive(Clone, Copy, Default)]
+struct Depth {
+    bytes: u64,
+    /// The callee outside this node's cycle whose stack is deepest.
+    next: Option<usize>,
+}
 
-    while let Some((node, is_finished)) = pending.pop() {
-        if is_finished {
-            order.push(node);
-        } else if let (Some(is_seen), Some(next)) = (seen.get_mut(node), edges.get(node))
-            && !*is_seen
-        {
-            *is_seen = true;
-            pending.push((node, true));
-            pending.extend(next.iter().map(|it| (*it, false)));
-        }
+fn bytes_from(node: Option<usize>, depths: &[Depth]) -> u64 {
+    node.and_then(|it| depths.get(it)).map_or(0, |it| it.bytes)
+}
+
+fn deeper(best: Option<usize>, other: usize, depths: &[Depth]) -> Option<usize> {
+    if bytes_from(Some(other), depths) > bytes_from(best, depths) {
+        Some(other)
+    } else {
+        best
     }
-    order
+}
+
+/// It may start at any function, so it covers every thread's stack.
+fn deepest<'a>(nodes: &[Node<'a>], depths: &[Depth]) -> Vec<(&'a str, u64)> {
+    let (mut path, mut next) = (Vec::new(), None);
+    for node in 0..nodes.len() {
+        next = deeper(next, node, depths);
+    }
+
+    while let Some(at) = next
+        && let (Some(node), Some(depth)) = (nodes.get(at), depths.get(at))
+    {
+        path.push((node.name, depth.bytes));
+        next = depth.next;
+    }
+    path
 }

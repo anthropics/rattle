@@ -1,12 +1,14 @@
-// Modified by Anthropic, 2026-12-13
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! lean-zip's greedy and lazy searches.
+load("//bazel:rules.bzl", "rattle_library")
 
-#![total]
-
-mod chains;
-mod greedy;
-mod lazy;
-
-pub use greedy::{direct, greedy};
-pub use lazy::{Effort, lazy};
+rattle_library(
+    name = "lean_optimal",
+    deps = [
+        "//examples/zlib/bytes",
+        "//examples/zlib/lemmas",
+        "//library/std",
+        "//third_party/lean-zip/lean_blocks",
+    ],
+)

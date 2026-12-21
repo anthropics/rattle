@@ -1,72 +1,57 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Bit patterns and the values of a format undo each other.
+-- Finite values compare as fractions, and comparisons chain.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌
-from RattleIeee.Bits use hid, nan_bits, of_bits, of_fields, ones, to_bits, top
-from RattleIeee.Float use Float, Format, binary32, binary64, is_nan
-from RattleIeee.Round use odd
-from RattleSep.Proofs.Ieee.Class use fits
-from RattleSep.Proofs.Ieee.Fields use
-    InFields, fields_of, of_fields-fits, pattern_of, to_bits-of_fields
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, down, fin, up
+from RattleIntegers.Integer use ℤ
+from RattleSep.Proofs.Ieee.Class use NotNan
+from RattleSep.Proofs.Ieee.Fits use down_pos
 from RattleTriples.Tests use T
-from native.Bool use eqb, leb
-from std.Bool use Bool, false, not, ◌&&◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.Nat use lt_of_mul-lt-mul_right, mul-le-mul_right, mul-lt-mul_of_pos_right
+from std.Bool use Bool, false, not, true
 
-pub two_fields : (f : Format) (b : ℕ) → b % top f / hid f * hid f + b % hid f ≡ b % top f
-two_fields binary32 _ = omega
-two_fields binary64 _ = omega
+-- A signed number is its credit less its debit.
+abbrev pub credit : Bool → ℕ → ℕ
+credit true _ = 0
+credit false a = a
 
-pattern-InFields : (f : Format) (b : ℕ) → InFields f (b % top f / hid f) (b % hid f)
-pattern-InFields binary32 _ = omega
-pattern-InFields binary64 _ = omega
+abbrev pub debit : Bool → ℕ → ℕ
+debit true a = a
+debit false _ = 0
 
--- A pattern of the format's width is its three fields put together.
-pattern_of-fields : (f : Format) (b : ℕ)
-    → b < 2 * top f
-    → pattern_of f (leb (top f) b) (b % top f / hid f) (b % hid f) ≡ b
-pattern_of-fields binary32 _ within = grind_qf
-pattern_of-fields binary64 _ within = grind_qf
+-- Over a common denominator, with each debit moved across, two values compare as these two sides.
+mod _ (s : Bool) (m : ℕ) (e : ℤ) (t : Bool) (n : ℕ) (d : ℤ) where
+  abbrev pub left_side : ℕ
+  left_side = credit s (m * up e) * down d + debit t (n * up d) * down e
 
--- Each field is read back from where it was put.
-abbrev ReadsBack : Format → Bool → ℕ → ℕ → Type 0
-ReadsBack f s x t =
-    let b = pattern_of f s x t in
-    (leb (top f) b ≡ s) × (b % top f / hid f ≡ x) × (b % hid f ≡ t) × (b < 2 * top f)
+  abbrev pub right_side : ℕ
+  right_side = credit t (n * up d) * down e + debit s (m * up e) * down d
 
-reads_back : (f : Format) (s : Bool) (x t : ℕ) → InFields f x t → ReadsBack f s x t
-reads_back binary32 _ _ _ within = grind_qf
-reads_back binary64 _ _ _ within = grind_qf
+  pub le_out : T (le (fin s m e) (fin t n d)) → left_side ≤ right_side
+  le_out passes = grind_qf
 
-mod _ (f : Format) (v : Float) (held : T (fits f v)) where
-  pub of_bits-to_bits : of_bits f (to_bits f v) ≡ v
-  of_bits-to_bits =
-      let (s, x, t, within, is_v) = fields_of f v held in
-      let back = reads_back f s x t within in
-      rw (← is_v, to_bits-of_fields f s x t within, back.0, back.1, back.2)
+  pub le_in : left_side ≤ right_side → T (le (fin s m e) (fin t n d))
+  le_in holds = grind_qf
 
-  pub to_bits-lt : to_bits f v < 2 * top f
-  to_bits-lt =
-      let (s, x, t, within, is_v) = fields_of f v held in
-      rw (← is_v, to_bits-of_fields f s x t within) (reads_back f s x t within).3
+  lt_out : T (lt (fin s m e) (fin t n d)) → left_side < right_side
+  lt_out passes = grind_qf
 
-pub to_bits-of_bits : (f : Format) (n : ℕ) → n < 2 * top f → to_bits f (of_bits f n) ≡ n
-to_bits-of_bits f n within =
-    to_bits-of_fields f _ _ _ (pattern-InFields f n) ∙ pattern_of-fields f n within
+  lt_in : left_side < right_side → T (lt (fin s m e) (fin t n d))
+  lt_in holds = grind_qf
 
-pub of_bits-fits : (f : Format) (b : ℕ) → T (fits f (of_bits f b))
-of_bits-fits f b = of_fields-fits f _ _ _ (pattern-InFields f b)
+-- Scale each fact by the denominator that it lacks, add them, and cancel the middle denominator.
+pub lt_of_lt_of_le : (x y z : Float) → T (lt x y) → T (le y z) → T (lt x z)
+lt_of_lt_of_le (fin s m e) (fin t n d) (fin u k c) first second =
+    let scaled_first = mul-lt-mul_of_pos_right (lt_out s m e t n d first) (down_pos c) in
+    let scaled_second = mul-le-mul_right (down e) (le_out t n d u k c second) in
+    lt_in s m e u k c (lt_of_mul-lt-mul_right (down d) (omega only (scaled_first, scaled_second)))
+lt_of_lt_of_le _ _ _ first second = grind_qf
 
-pub odd_no_nan : (d : ℕ) (s : Bool) (q k l : ℕ) → is_nan (odd d s q k l) ≡ false
-odd_no_nan _ _ zero _ _ = refl
-odd_no_nan _ _ (suc _) _ _ = refl
+pub le_of_not-lt : (x y : Float) → NotNan x → NotNan y → T (not (lt x y)) → T (le y x)
+le_of_not-lt _ _ x_number y_number not_below = grind_qf
 
-is_nan-of_fields : (f : Format) (s : Bool) (x t : ℕ)
-    → (eqb x (ones f) && not (eqb t 0)) ≡ is_nan (of_fields f s x t)
-is_nan-of_fields f s zero t = grind_qf (odd_no_nan _ s t 0 _)
-is_nan-of_fields f s (suc x) t = grind_qf (odd_no_nan _ s (hid f + t) x _)
-
-pub nan_bits_is : (f : Format) (n : ℕ) → nan_bits f n ≡ is_nan (of_bits f n)
-nan_bits_is f n = is_nan-of_fields f _ _ _
+pub le_right : (x y : Float) → T (le x y) → NotNan y
+le_right _ _ passes = grind_qf

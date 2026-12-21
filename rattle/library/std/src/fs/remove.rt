@@ -2,87 +2,73 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::fs::file::AT_FDCWD;
-use crate::fs::path::{Terminated, done};
+use crate::fs::path::{self, Terminated};
 use crate::fs::{AsPath, File};
 use crate::intrinsics;
 use crate::io;
 
-pub(super) const AT_REMOVEDIR: u32 = 0x200;
-
 #[partial]
 #[unconfined]
-pub fn remove_file<P: AsPath + Drop>(path: P) -> io::Result<()>
+pub fn rename<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<()>
     panics_only_if {
-        P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
+        (P-AsPath.to_path-allows this-call (record { now = from }) panic ⊎ P-Drop.drop-allows this-call from panic)
+        ⊎ (Q-AsPath.to_path-allows this-call (record { now = to }) panic ⊎ Q-Drop.drop-allows this-call to panic)
     }
 {
-    let name = Terminated::of(path.to_path().as_slice());
-    let answer = File::call_remove(name.string(), 0);
-    name.outcome(done(answer))
+    let old = Terminated::of(from.to_path().as_slice());
+    let new = Terminated::of(to.to_path().as_slice());
+    let answer = File::call_rename(old.string(), new.string());
+    old.or(new).outcome(path::done(answer))
 }
 
 impl File {
-    /// Unlike `fs::remove_file`, this keeps a claim.
+    /// Unlike `fs::rename`, this keeps a claim.
     #[partial]
-    pub fn remove<P: AsPath + Drop>(path: P) -> io::Result<()>
+    pub fn rename<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<()>
         panics_only_if {
-            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
+            (P-AsPath.to_path-allows this-call (record { now = from }) panic ⊎ P-Drop.drop-allows this-call from panic)
+            ⊎ (Q-AsPath.to_path-allows this-call (record { now = to }) panic ⊎ Q-Drop.drop-allows this-call to panic)
         }
         requires io {
-            specs.fs.IsPath (P-AsPath.text path)
+            specs.fs.IsPath (P-AsPath.text from)
+            × specs.fs.IsPath (Q-AsPath.text to)
             × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old
-                (specs.paths.IsRemoval (P-AsPath.text path ++ [ 0 ]))
+                (specs.paths.IsRename (P-AsPath.text from ++ [ 0 ]) (Q-AsPath.text to ++ [ 0 ]))
         }
         always io { specs.fs.Follows File-ghosts.allows io.log }
         ensures io {
-            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsRemoval (P-AsPath.text path ++ [ 0 ]))
+            specs.paths.Answers this-call.ends io.old io.new
+              (specs.paths.IsRename (P-AsPath.text from ++ [ 0 ]) (Q-AsPath.text to ++ [ 0 ]))
               λ call. result ≡ specs.paths.done (λ error. error) call.result
         }
     {
-        let name = Terminated::new(path);
-        let answer = File::call_remove(name.string(), 0);
-        name.outcome(done(answer))
-    }
-
-    /// Unlike `fs::remove_dir`, this keeps a claim.
-    #[partial]
-    pub fn remove_dir<P: AsPath + Drop>(path: P) -> io::Result<()>
-        panics_only_if {
-            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
-        }
-        requires io {
-            specs.fs.IsPath (P-AsPath.text path)
-            × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old
-                (specs.paths.IsDirRemoval (P-AsPath.text path ++ [ 0 ]))
-        }
-        always io { specs.fs.Follows File-ghosts.allows io.log }
-        ensures io {
-            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsDirRemoval (P-AsPath.text path ++ [ 0 ]))
-              λ call. result ≡ specs.paths.done (λ error. error) call.result
-        }
-    {
-        let name = Terminated::new(path);
-        let answer = File::call_remove(name.string(), AT_REMOVEDIR);
-        name.outcome(done(answer))
+        let old = Terminated::new(from);
+        let new = Terminated::new(to);
+        let answer = File::call_rename(old.string(), new.string());
+        old.or(new).outcome(path::done(answer))
     }
 
     #[partial]
     #[unconfined]
-    fn call_remove(path: &[u8], flags: u32) -> isize
-        requires { specs.fs.IsString path.now }
+    fn call_rename<'a>(from: &'a [u8], to: &'a [u8]) -> isize
+        requires { specs.fs.IsString from.now × specs.fs.IsString to.now }
         ensures { specs.io.IsAnswer result }
         panics_only_if { ⊥ }
-        requires io {
-            specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.paths.IsRemovalWith flags path.now)
-        }
+        requires io { specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.paths.IsRename from.now to.now) }
         always io { specs.fs.Follows File-ghosts.allows io.log }
         ensures io {
-            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsRemovalWith flags path.now)
+            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsRename from.now to.now)
               λ call. result ≡ call.result
         }
     {
-        let len = path.len();
-        let start = path.as_ptr();
-        unsafe { intrinsics::unlinkat(AT_FDCWD, start, flags, len) }
+        let from_len = from.len();
+        let from_start = from.as_ptr();
+        let to_len = to.len();
+        let to_start = to.as_ptr();
+        unsafe {
+            intrinsics::renameat2(
+                AT_FDCWD, from_start, AT_FDCWD, to_start, 0, from_len, to_len,
+            )
+        }
     }
 }

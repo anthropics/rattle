@@ -1,79 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the test of the used items establishes.
+-- What the steps of the pass that empties statics establish.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.codegen.specs.Program use
+    as_impl, as_static, as_thread_local, as_type, selected, without_id
 from Rattle.codegen.types use unit-Named as Named
+from Rattle.layout.specs.Internal.Memos use FixedItems, Includes
+from Rattle.layout.specs.Sources use Declares
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Items use function_of, impl_of, type_definition_of
+from Rattle.mir.specs.Items use function_of, impl_of, static_of
 from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from Rattle.mir.types use item-Declaration as Kinds
+from Rattle.pruned.specs.Vacated use whole
 from Rattle.pruning.specs.Names use in_declaration
-from Rattle.pruning.specs.Walk use in_statics
-from Rattle.std.specs.Collections.Hashed use Map
-from Rattle.std_lemmas.specs.Maps use get
-from RattleLanguage.Options use is_some
+from Rattle.pruning.specs.Selected use All
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Statement
-from RattlePruning.Fields use in_fields, is_among
-from RattlePruning.Names use in_function, in_term
-from RattlePruning.Selections use Selection, a_method, a_static, by_body, by_statement
+from RattleLanguage.Syntax use ImplConstant, Static
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Declarations
+from RattlePruning.Names use in_function
+from RattlePruning.Selections use by_body
+from RattlePruning.Vacated use
+    CanAlign, may_select, pointed_to, room_for, room_in, static_layout, zeros
 from RattleTables.Table use IsIn, gather
-from native.Bool use eqb
-from native.List use get_or, length
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub key_of : (trait index : ℕ) → ℕ
-key_of trait index = (trait * 0x9e37_79b9_7f4a_7c15 % 2 ^ 64 + index) % 2 ^ 64
+abbrev pub held_in : ImplConstant → List ℕ
+held_in (Mir.in_static id) = [ id ]
+held_in _ = []
 
-abbrev pub is_selected : Map ℕ Bool → Selection → Bool
-is_selected selected (a_method trait index) = is_some (get eqb selected (key_of trait index))
-is_selected _ (a_static _) = true
+abbrev pub statics_in : Declaration → List ℕ
+statics_in (Kinds.Static it) = pointed_to (static_of it).initial
+statics_in (Kinds.Impl it) = gather held_in (impl_of it).constants
+statics_in _ = []
 
-pub record All {A : Type 0} (test : A → Bool) (list : List A) : Type 0 where
-  pub at : (it : A) → IsIn it list → test it ≡ true
+abbrev pub id_of : Named Declaration → ℕ
+id_of it = elim it.item [ Kinds.Static own ↦ own.id | _ ↦ it.id ]
 
--- Marking those that are left would mark just these.
-pub record WillMark (marks : List Bool) (left all : List ℕ) : Type 0 where
-  pub at : (index : ℕ)
-      → index < length marks
-      → (get_or marks index false || is_among index left) ≡ is_among index all
+abbrev pub declarations_in : List Crate → List (Named Declaration)
+declarations_in = gather λ (it : Crate). it.declarations
 
-abbrev pub outside_bodies : Statement → List Selection
-outside_bodies (Mir.assign local rvalue) = by_statement (Mir.assign local rvalue)
-outside_bodies (Mir.vector local operation) = by_statement (Mir.vector local operation)
-outside_bodies (Mir.call local callee arguments) = by_statement (Mir.call local callee arguments)
-outside_bodies _ = []
+abbrev pub statics_of : List (Named Declaration) → List Static
+statics_of items = map without_id (selected as_static items)
 
-mod _ (used : ℕ → Bool) (selected : Selection → Bool) where
-  pub record FunctionFollows (it : Named Function) : Type 0 where
+abbrev pub IsStatic : Static → Declaration → Type 0
+IsStatic it declaration = as_static declaration ≡ some it
+
+abbrev pub AreDeclared : Declarations → List (Named Declaration) → Type 0
+AreDeclared program = Every λ (it : Named Declaration). Declares program it.id it.item
+
+pub record HasRoom (items : FixedItems) (it : Static) (room : ℕ) : Type 0 where
+  pub each : (program : Declarations)
+      → program.target ≡ x86_64
+      → Includes program items
+      → (room ≡ room_in (static_layout program it)) × CanAlign (static_layout program it)
+
+mod _ (used : ℕ → Bool) where
+  pub record FunctionShows (it : Named Function) : Type 0 where
     pub names : used it.id ≡ true → All used (in_function (function_of it.item))
-    pub selects : used it.id ≡ true → All selected (by_body (body_of it.item.body))
+    pub statics : used it.id ≡ true → All (may_select used) (by_body (body_of it.item.body))
 
-  -- The first of the methods has this index.
-  abbrev pub MethodsFollow : (trait index : ℕ) → List (ℕ × List ℕ) → Type 0
-  MethodsFollow _ _ [] = Unit
-  MethodsFollow trait index (first ∷ rest) =
-      (selected (a_method trait index) ≡ true → used first.0 ≡ true)
-      × MethodsFollow trait (suc index) rest
+  pub record DeclarationShows (it : Named Declaration) : Type 0 where
+    pub names : used (id_of it) ≡ true → All used (in_declaration it.item ++ statics_in it.item)
 
-  abbrev pub IsFollowed : Declaration → Type 0
-  IsFollowed (Kinds.Impl it) =
-      All used (gather in_term (impl_of it).generics.terms)
-      × MethodsFollow (impl_of it).trait 0 (impl_of it).methods
-  IsFollowed (Kinds.«Type» it) = All used (in_fields (type_definition_of it))
-  IsFollowed other = All used (in_declaration other)
+  pub record UnitShows (it : Crate) : Type 0 where
+    pub functions : Every FunctionShows it.functions
+    pub declarations : Every DeclarationShows it.declarations
 
-  pub record DeclarationFollows (it : Named Declaration) : Type 0 where
-    pub if_used : used it.id ≡ true → IsFollowed it.item
+  abbrev pub hidden_in : List Static → ℕ
+  hidden_in [] = 0
+  hidden_in (it ∷ rest) = cond (used it.id) 0 1 + hidden_in rest
 
-  pub record UnitFollows (it : Crate) : Type 0 where
-    pub statics : All used (in_statics it.declarations)
-    pub functions : Every FunctionFollows it.functions
-    pub declarations : Every DeclarationFollows it.declarations
+  abbrev pub vacated : (room : ℕ) (has_hole : Bool) → List Static → List Static
+  vacated _ _ [] = []
+  vacated room has_hole (it ∷ rest) =
+      cond (used it.id) it (zeros it.id (cond has_hole 0 room))
+      ∷ vacated room (not (used it.id) || has_hole) rest
+
+  abbrev pub holed : (has_hole : Bool) → List Static → Bool
+  holed has_hole [] = has_hole
+  holed has_hole (it ∷ rest) = holed (not (used it.id) || has_hole) rest
+
+  pub record Writes (room : ℕ) (before : Bool) (old new : List (Named Declaration)) (after : Bool)
+      : Type 0 where
+    pub types : selected as_type new ≡ selected as_type old
+    pub impls : selected as_impl new ≡ selected as_impl old
+    pub thread_locals : selected as_thread_local new ≡ selected as_thread_local old
+    pub statics : statics_of new ≡ vacated room before (statics_of old)
+    pub has_hole : after ≡ holed before (statics_of old)
+
+  pub record WritesAll (room : ℕ) (before : Bool) (old new : List Crate) (after : Bool)
+      : Type 0 where
+    pub rest : whole new ≡ record (whole old) { statics = (whole new).statics }
+    pub statics : (whole new).statics ≡ vacated room before (whole old).statics
+    pub has_hole : after ≡ holed before (whole old).statics
+
+pub record Measures (items : FixedItems) (used : ℕ → Bool) (count room : ℕ)
+    (seen : List (Named Declaration)) (new_count new_room : ℕ) : Type 0 where
+  pub counts : new_count ≡ count + hidden_in used (statics_of seen)
+  pub each : (program : Declarations)
+      → program.target ≡ x86_64
+      → Includes program items
+      → (new_room ≡ room + room_for program used (statics_of seen))
+        × ((it : Static)
+            → IsIn it (statics_of seen)
+            → used it.id ≡ false
+            → CanAlign (static_layout program it))

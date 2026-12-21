@@ -1,751 +1,871 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The forms of the cube: how they evaluate, and the rules that need no look at a type's former. The type of a neutral.
+//! Declarations: the rules that go by shape, and what is derived from a data declaration (theory-data.md, 17 to 19).
+//! All of it reads text that nothing has typed yet.
 
-use crate::globals::{ConId, DataId, DefId, RecId};
-use crate::kan::Rule;
+use crate::globals::{Con, ConId, Data, DataId, Decl, Field, Globals, ItemId, Tele};
+use crate::hash::{Map, Set};
+use crate::limit::{Limit, Meter, No, Res, limit, want};
 use crate::machine::Machine;
-use crate::term::{Labels, Name, Node, Tm};
-use crate::value::*;
+use crate::term::{Binder, Builder, Levels, Node, Pen, SYM, Terms, Tm};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::OnceLock;
 
-/// Which telescope of a type is meant: a constructor's fields by its place, or one of these.
-pub const FIELDS: u32 = u32::MAX - 1;
-pub const INDICES: u32 = u32::MAX;
-const RECORDS: &[Kind] = &[Kind::RecTy, Kind::Record];
-pub const SORTS: &[Kind] = &[Kind::Data, Kind::DataPart];
+pub struct DataInfo {
+    pub sorts: Box<[SortInfo]>,
+    /// the types of the parameters, motives and methods, which all eliminators take first
+    shared: OnceLock<Tele>,
+    /// its own levels and the motives' universe, as what is derived on demand names them
+    levels: (Levels, Tm),
+    pub cons: Box<[ConInfo]>,
+    /// no dimension and no index: composition goes through constructors
+    pub plain: bool,
+    /// no parameter and no index: coercion is the identity
+    pub closed: bool,
+}
 
-impl<'h> Machine<'h> {
-    /// A dimension or a cofibration. A large text is evaluated once for all its mentions.
-    fn atomic(&mut self, env: Env, t: Tm) -> Val {
-        let v = match self.terms.node(t) {
-            Node::Zero => return Val::ZERO,
-            Node::One => return Val::ONE,
-            _ if self.terms.weight(t) < u8::MAX => self.eval(env, t),
-            _ => self.close(Kind::Thunk, env, t),
-        };
-        self.force(v)
-    }
+/// Closed types. The eliminator's has one more level parameter, and is made when it is asked for.
+pub struct SortInfo {
+    pub former_ty: Tm,
+    elim_ty: OnceLock<Tm>,
+}
 
-    fn dimension(&mut self, env: Env, t: Tm) -> Val {
-        let r = self.atomic(env, t);
-        assert!(r.tag() == Tag::Dim);
-        r
-    }
+pub struct ConInfo {
+    /// under the parameters and all earlier fields
+    pub fields: Tele,
+    pub recs: Box<[Option<RecInfo>]>,
+    /// whether the field's type names an earlier field
+    pub dependent: Box<[bool]>,
+    /// whether a later field's type or the target names the field
+    pub named: Box<[bool]>,
+    /// under the parameters and the fields
+    pub target: Tele,
+    pub path: Option<PathInfo>,
+}
 
-    pub(crate) fn cofibration(&mut self, env: Env, t: Tm) -> Val {
-        let c = self.atomic(env, t);
-        assert!(self.is_cof(c));
-        c
-    }
+pub struct RecInfo {
+    pub sort: u32,
+    pub doms: u32,
+    /// under the parameters, all fields and the domains
+    pub indices: Tele,
+    /// λ ȳ. E ē (x ȳ), under the parameters, each sort's eliminator at its shared arguments, and all fields
+    pub hypothesis: Tm,
+}
 
-    fn holds(&mut self, env: Env, t: Tm) -> bool {
-        match self.terms.node(t) {
-            Node::Eq(r, s) => self.dimension(env, r) == self.dimension(env, s),
-            _ => self.cofibration(env, t) == Val::TOP,
+/// Of a constructor with dimensions.
+pub struct PathInfo {
+    /// closed
+    pub ty: Tm,
+    /// its end, under the parameters, the fields and the dimensions
+    pub target: Tm,
+}
+
+pub struct RecordInfo {
+    pub former_ty: Tm,
+}
+
+/// The rules of shape and the derivation, on trust too, as soon as the declaration is in the table.
+pub fn install(g: &Globals, pen: &mut Pen, meter: &mut Meter, item: ItemId) -> Res {
+    match &g.item(item.0).decl {
+        Decl::Def(_) | Decl::Symbol(_) => unreachable!(),
+        Decl::Record(record) => {
+            let mut b = g.terms.build(pen);
+            let universe = b.mk(Node::Type(record.universe));
+            let former_ty = b.pis(&record.params, universe);
+            record.derived.get_or_init(|| RecordInfo { former_ty });
+            Ok(())
+        }
+        Decl::Data(data) => {
+            let info = Deriver::new(g, pen, meter, DataId(item.0)).derive()?;
+            data.derived.get_or_init(|| info);
+            Ok(())
         }
     }
+}
 
-    /// The body of the first face that holds.
-    fn first_face(&mut self, env: Env, faces: &[[Tm; 2]]) -> Option<Val> {
-        self.meter.many(faces.len());
-        let [_, body] = faces.iter().find(|f| self.holds(env, f[0]))?;
-        Some(self.eval(env, *body))
-    }
-
-    /// A function of the dimension; of `z. f z`, f.
-    fn short_line(&mut self, env: Env, t: Tm) -> Val {
-        if let Node::App(f, &[z]) = self.terms.node(t)
-            && let (Node::Var(f @ 1..), Node::Var(0)) = (self.terms.node(f), self.terms.node(z))
-        {
-            return self.fetch(env, f - 1);
-        }
-        self.line(env, t)
-    }
-
-    /// The text under the first face that holds; if none does, pushes each face that can, with its line or partial element.
-    fn push_faces(
-        &mut self,
-        env: Env,
-        faces: impl Iterator<Item = [Tm; 2]>,
-        lines: bool,
-    ) -> Option<Tm> {
-        let mark = self.sp;
-        self.meter.many(faces.size_hint().0);
-        for [face, body] in faces {
-            match self.cofibration(env, face) {
-                Val::TOP => {
-                    self.sp = mark;
-                    return Some(body);
+impl Machine<'_> {
+    pub fn elim_type(&mut self, d: DataId, sort: u32) -> Tm {
+        let info = self.data_decl(d).info();
+        let cell = &info.sorts[sort as usize].elim_ty;
+        if cell.get().is_none() {
+            // No task is charged for what the first one makes, and none waits for another with a builder in hand.
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                if info.shared.get().is_none() {
+                    let meter = &mut self.meter.beside(ON_DEMAND);
+                    let made = Deriver::new(self.g, &mut self.pen, meter, d).shared();
+                    info.shared.get_or_init(|| made);
                 }
-                Val::BOT => {}
-                face => {
-                    self.push(face);
-                    self.push(Val::nat(body.0.into()));
+                let meter = &mut self.meter.beside(ON_DEMAND);
+                Deriver::new(self.g, &mut self.pen, meter, d).elim_type(info.shared.wait(), sort)
+            }));
+            let made = match made {
+                Err(payload) if payload.downcast_ref() != Some(&Limit::Steps) => {
+                    resume_unwind(payload)
                 }
-            }
-        }
-        for at in (mark + 1..self.sp).step_by(2) {
-            let body = Tm((self.slot(at).get() >> 1) as u32);
-            let body = if lines {
-                self.short_line(env, body)
-            } else {
-                self.delay(env, body)
+                made => made.unwrap_or(Tm(0)),
             };
-            self.slot(at).set(body.0);
+            cell.get_or_init(|| made);
         }
-        None
+        match *cell.wait() {
+            Tm(0) => limit(Limit::Rows),
+            known => known,
+        }
+    }
+}
+
+/// The rule by which an eliminator computes on a constructor: the fields' types, and the two sides, which abstract
+/// the dimensions. They stand under the shared arguments and each sort's eliminator at those.
+pub struct Rule {
+    pub fields: Vec<Tm>,
+    pub sides: [Tm; 2],
+}
+
+impl Machine<'_> {
+    /// Each sort's eliminator at the shared arguments, under those and the eliminators before it; and the rules.
+    pub fn rules_of(&mut self, d: DataId) -> (Vec<Tm>, Vec<Rule>) {
+        let meter = &mut self.meter.beside(u64::MAX);
+        let mut deriver = Deriver::new(self.g, &mut self.pen, meter, d);
+        let heads = Vec::from_iter((0..deriver.ns()).map(|sort| deriver.eliminator(sort)));
+        let rules = (self.g.data(d).cons.iter().zip(0..)).map(|(con, c)| deriver.rule(con, c));
+        (heads, rules.collect())
+    }
+}
+
+/// Whether some node of the term that has not been `seen` satisfies the test.
+pub fn any_node(
+    terms: &Terms,
+    t: Tm,
+    seen: &mut Set<Tm>,
+    mut test: impl FnMut(Node) -> bool,
+) -> bool {
+    let mut work = Vec::from_iter(seen.insert(t).then_some(t));
+    while let Some(t) = work.pop() {
+        if test(terms.node(t)) {
+            return true;
+        }
+        work.extend(terms.kids(t).map(|k| k.0).filter(|&k| seen.insert(k)));
+    }
+    false
+}
+
+pub fn spine(terms: &Terms, mut t: Tm) -> (Tm, Vec<Tm>) {
+    let mut runs = Vec::new();
+    while let Node::App(f, args) = terms.node(t) {
+        runs.push(args);
+        t = f;
+    }
+    runs.reverse();
+    (t, runs.concat())
+}
+
+/// The work that an eliminator's type may take; none is made (0) of a declaration that needs more.
+const ON_DEMAND: u64 = 1 << 24;
+const SIGNATURE: &str = "InvalidSignature";
+
+struct Deriver<'a> {
+    g: &'a Globals,
+    b: Builder<'a>,
+    meter: &'a mut Meter,
+    own: DataId,
+    data: &'a Data,
+    sym: u8,
+    /// the declaration's level parameters
+    levels: Levels,
+    motives: Tm,
+}
+
+/// Where a text is put: the length of the new context, and the position there of each variable of the old one,
+/// the outermost first. The parameters stay where they are.
+#[derive(Clone)]
+struct Place {
+    depth: u32,
+    params: u32,
+    of: Vec<u32>,
+}
+
+impl Place {
+    fn new(depth: u32, params: u32) -> Place {
+        let of = Vec::new();
+        Place { depth, params, of }
     }
 
-    /// Every node from `Interval` to `VProj` but `Ext`, and `Prim`.
-    pub fn eval_cube(&mut self, env: Env, t: Tm) -> Val {
-        let mark = self.sp;
-        match self.terms.node(t) {
-            Node::Interval => Val::INTERVAL,
-            Node::CofSort => Val::COF_SORT,
-            Node::Zero => Val::ZERO,
-            Node::One => Val::ONE,
-            Node::Top => Val::TOP,
-            Node::Bot => Val::BOT,
-            Node::Star => Val::STAR,
-            Node::Sym(p) if self.symbol_holds(env.lv.held(), p) => Val::TOP,
-            Node::Sym(p) => Val::imm(Imm::Symbol, p.0),
-            Node::Eq(r, s) => {
-                let (r, s) = (self.dimension(env, r), self.dimension(env, s));
-                self.cof_eq(r, s)
-            }
-            node @ (Node::And(a, b) | Node::Or(a, b)) => {
-                let (a, b) = (self.cofibration(env, a), self.cofibration(env, b));
-                match node {
-                    Node::And(..) => self.cof_and(a, b),
-                    _ => self.cof_or(a, b),
-                }
-            }
-            Node::PrfSort(c) => {
-                let c = self.cofibration(env, c);
-                self.mk(Kind::ProofSort, 0, [c])
-            }
-            Node::ExtLam(body) => {
-                let line = self.line(env, body);
-                self.mk(Kind::ExtLam, 0, [line])
-            }
-            Node::ExtApp(e, rs) => {
-                let e = self.eval(env, e);
-                for &r in rs {
-                    let r = self.dimension(env, r);
-                    self.push(r);
-                }
-                self.ext_app(e, self.pushed(mark), Val::NONE)
-            }
-            Node::Sub(a, c, u) => {
-                let parts = [
-                    self.later(env, a),
-                    self.cofibration(env, c),
-                    self.delay(env, u),
-                ];
-                self.mk(Kind::Sub, 0, parts)
-            }
-            Node::InS(x) => {
-                let x = self.later(env, x);
-                self.mk(Kind::InS, 0, [x])
-            }
-            Node::OutS(x) => {
-                let x = self.eval(env, x);
-                self.out_s(x)
-            }
-            Node::Sys(faces) => self
-                .first_face(env, faces)
-                .expect("a face of the system holds"),
-            node @ (Node::Coe([r, s, a, x])
-            | Node::FCoe([r, s, a, x])
-            | Node::TCoe([r, s, a, x], _)) => {
-                let (r, s) = (self.dimension(env, r), self.dimension(env, s));
-                if r == s {
-                    return self.later(env, x);
-                }
-                let (line, x) = (self.short_line(env, a), self.later(env, x));
-                match node {
-                    Node::Coe(_) => self.coe(r, s, line, x),
-                    Node::TCoe(_, ix) => {
-                        let indices = self.values(crate::eval::Args::Terms(env, ix));
-                        self.tcoe(r, s, line, indices, x)
-                    }
-                    _ => self.fcoe(r, s, line, x),
-                }
-            }
-            node @ (Node::HCom([r, s, a, x], tubes) | Node::Cap([r, s, a, x], tubes)) => {
-                let (r, s) = (self.dimension(env, r), self.dimension(env, s));
-                if r == s {
-                    return self.eval(env, x);
-                }
-                match (node, self.push_faces(env, tubes.iter().copied(), true)) {
-                    (Node::HCom(..), Some(tube)) => {
-                        let env = self.on_top(env, t);
-                        let env = self.bind(env, s);
-                        self.eval(env, tube)
-                    }
-                    (_, Some(tube)) => {
-                        let (line, x) = (self.short_line(env, tube), self.later(env, x));
-                        self.coe(s, r, line, x)
-                    }
-                    _ => {
-                        let (a, x) = (self.later(env, a), self.later(env, x));
-                        match node {
-                            Node::HCom(..) => self.hcom(r, s, a, x, self.pushed(mark)),
-                            _ => self.cap(r, s, a, self.pushed(mark), x),
-                        }
-                    }
-                }
-            }
-            Node::Box([r, s, _, cap], sides) => {
-                let (r, s) = (self.dimension(env, r), self.dimension(env, s));
-                if let Some(side) = self.push_faces(env, sides.iter().map(|x| [x[0], x[2]]), false)
-                {
-                    return self.eval(env, if r == s { cap } else { side });
-                }
-                let cap = self.later(env, cap);
-                self.mk_box(r, s, cap, self.pushed(mark))
-            }
-            Node::VIn([r, .., a, b]) | Node::V([r, a, b, _])
-                if let end @ (Val::ZERO | Val::ONE) = self.dimension(env, r) =>
-            {
-                self.eval(env, if end == Val::ZERO { a } else { b })
-            }
-            Node::VIn([r, .., u, v]) => {
-                let (r, u, v) = (
-                    self.dimension(env, r),
-                    self.delay(env, u),
-                    self.later(env, v),
-                );
-                self.vin(r, u, v)
-            }
-            Node::VProj([r, .., x]) if self.dimension(env, r) == Val::ONE => self.eval(env, x),
-            Node::VProj([r, .., e, x]) if self.dimension(env, r) == Val::ZERO => {
-                let (e, x) = (self.eval(env, e), self.later(env, x));
-                self.equiv_app(e, x)
-            }
-            node @ (Node::V([r, a, b, e]) | Node::VProj([r, a, b, e, _])) => {
-                let (r, a) = (self.dimension(env, r), self.delay(env, a));
-                let (b, e) = (self.later(env, b), self.delay(env, e));
-                match node {
-                    Node::VProj([.., x]) => {
-                        let x = self.eval(env, x);
-                        self.vproj(r, a, b, e, x)
-                    }
-                    _ => self.v_type(r, a, b, e),
-                }
-            }
-            Node::Prim(op, kids) => {
-                let args = self.values(crate::eval::Args::Terms(env, kids));
-                self.prim(op, args)
-            }
-            _ => unreachable!("a form of the cube"),
+    /// Under more binders of both contexts.
+    fn bound(&self, n: u32) -> Place {
+        let mut it = self.deeper(n);
+        it.of.extend(self.depth..it.depth);
+        it
+    }
+
+    /// Under more binders of the new context alone.
+    fn deeper(&self, n: u32) -> Place {
+        let depth = self.depth + n;
+        Place {
+            depth,
+            ..self.clone()
         }
     }
 
-    /// A `DimClo` or a `Native` at one argument.
-    pub fn inst_cube(&mut self, f: Val, a: Val) -> Val {
-        self.meter.probe();
-        let r = self.force(a);
-        match self.kind(f) {
-            Kind::DimClo => self.inst_dim_clo(f, r),
-            _ => self.inst_native(f, r),
-        }
+    fn len(&self) -> u32 {
+        self.params + self.of.len() as u32
     }
 
-    /// A `Moved`, `Coe`, `TCoe` or `HCom` cell, computed; the result may wait.
-    pub fn force_cube(&mut self, v: Val) -> Val {
-        match self.kind(v) {
-            Kind::Moved => self.carry_out(v),
-            Kind::Coe => self.compute_coe(v),
-            Kind::TCoe => {
-                let p = self.parts(v);
-                self.compute_tcoe(p.get(0), p.get(1), p.get(2), p.from(4), p.get(3))
-            }
-            _ => {
-                // a nest of composites is gone into by the cap, from this small frame
-                let ty = self.force(self.part(v, 2));
-                if ty.tag() == Tag::Data && self.data_decl(DataId(self.aux(ty))).info().plain {
-                    self.force(self.part(v, 3));
-                }
-                self.compute_hcom(v)
-            }
-        }
+    fn position(&self, k: u32) -> u32 {
+        k.checked_sub(self.params)
+            .map_or(k, |j| self.of[j as usize])
     }
+}
 
-    /// An `ExtApp`, `OutS`, `VProj` or `Cap` frame, made on `on`.
-    pub fn replay_cube(&mut self, frame: Val, on: Val) -> Val {
-        self.cube_frame(self.kind(frame), on, self.parts(frame))
-    }
-
-    /// The same from the frame's parts, the first of which is not read.
-    pub(crate) fn cube_frame(&mut self, kind: Kind, on: Val, parts: Run<'h>) -> Val {
-        let p = |k| parts.get(k);
-        match kind {
-            Kind::ExtApp => self.ext_app(on, parts.from(1), Val::NONE),
-            Kind::OutS => self.out_s(on),
-            Kind::VProj => self.vproj(p(1), p(2), p(3), p(4), on),
-            _ => self.cap(p(1), p(2), p(3), parts.from(4), on),
-        }
-    }
-
-    /// An extension type's parts at dimensions. Whoever asks puts `sp` back.
-    pub(crate) fn enter_ext(&mut self, ty: Val, dims: Run<'h>) -> (Env, Tm, &'h [[Tm; 2]]) {
-        self.as_kind(ty, &[Kind::Ext]);
-        let (env, t) = self.enter(ty);
-        let Node::Ext(n, family, faces) = self.terms.node(t) else {
-            unreachable!("an extension type")
-        };
-        assert!(dims.len() == n as usize);
-        (self.frame(env.lv, dims.iter()), family, faces)
-    }
-
-    pub(crate) fn family(&mut self, ty: Val, dims: Run<'h>) -> Val {
-        let mark = self.sp;
-        let (env, family, _) = self.enter_ext(ty, dims);
-        let v = self.eval(env, family);
-        self.sp = mark;
-        v
-    }
-
-    pub(crate) fn on_a_face(&mut self, ty: Val, dims: Run<'h>) -> Option<Val> {
-        let mark = self.sp;
-        let (env, _, faces) = self.enter_ext(ty, dims);
-        let v = self.first_face(env, faces);
-        self.sp = mark;
-        v
-    }
-
-    /// `e @ r̄`. `known`: the type of `e` in head form, if it is in hand.
-    pub fn ext_app(&mut self, e: Val, dims: Run<'h>, mut known: Val) -> Val {
-        let e = self.open(e);
-        if !e.neutral() {
-            let mut e = e;
-            for r in dims.iter() {
-                e = self.force(e);
-                e = self.app(self.as_kind(e, &[Kind::ExtLam]).get(0), r);
-            }
-            return e;
-        }
-        if known == Val::NONE {
-            known = self.type_of(e);
-            known = self.force(known);
-        }
-        self.on_a_face(known, dims)
-            .unwrap_or_else(|| self.mk_frame(Kind::ExtApp, 0, e, dims.iter()))
-    }
-
-    pub fn out_s(&mut self, v: Val) -> Val {
-        let v = self.open(v);
-        if !v.neutral() {
-            return self.as_kind(v, &[Kind::InS]).get(0);
-        }
-        let ty = self.type_of(v);
-        let ty = self.force(ty);
-        match self.as_kind(ty, &[Kind::Sub]).get(1) {
-            Val::TOP => self.app(self.part(ty, 2), Val::STAR),
-            _ => self.mk_frame(Kind::OutS, 0, v, []),
-        }
-    }
-
-    /// `a` and `e` are partial elements on r = 0.
-    pub fn v_type(&mut self, r: Val, a: Val, b: Val, e: Val) -> Val {
-        match r {
-            Val::ZERO => self.app(a, Val::STAR),
-            Val::ONE => b,
-            _ => self.mk(Kind::V, 0, [r, a, b, e]),
-        }
-    }
-
-    pub fn vin(&mut self, r: Val, u: Val, v: Val) -> Val {
-        match r {
-            Val::ZERO => self.app(u, Val::STAR),
-            Val::ONE => v,
-            _ => self.mk(Kind::VIn, 0, [r, u, v]),
-        }
-    }
-
-    /// e.0 u
-    pub fn equiv_app(&mut self, e: Val, u: Val) -> Val {
-        let f = self.proj(e, self.rules().first);
-        self.app(f, u)
-    }
-
-    pub fn vproj(&mut self, r: Val, a: Val, b: Val, e: Val, v: Val) -> Val {
-        if r == Val::ZERO {
-            let e = self.app(e, Val::STAR);
-            return self.equiv_app(e, v);
-        }
-        let v = self.open(v);
-        match r {
-            Val::ONE => v,
-            _ if v.neutral() => self.mk_frame(Kind::VProj, 0, v, [r, a, b, e]),
-            _ => self.as_kind(v, &[Kind::VIn]).get(2),
-        }
-    }
-
-    /// The line or partial element of the first face that holds.
-    pub(crate) fn live(&mut self, faces: Run) -> Option<Val> {
-        self.meter.words(faces.len());
-        let at = faces.iter().step_by(2).position(|c| c == Val::TOP)?;
-        Some(faces.get(2 * at + 1))
-    }
-
-    /// The faces that can still hold.
-    fn possible(faces: Run<'h>) -> impl Iterator<Item = Val> + 'h {
-        let pairs = (0..faces.len() / 2).map(move |k| [faces.get(2 * k), faces.get(2 * k + 1)]);
-        pairs.filter(|p| p[0] != Val::BOT).flatten()
-    }
-
-    pub fn mk_box(&mut self, r: Val, s: Val, cap: Val, sides: Run<'h>) -> Val {
-        match self.live(sides) {
-            _ if r == s => cap,
-            Some(side) => self.app(side, Val::STAR),
-            None => self.mk(
-                Kind::Box,
-                0,
-                [r, s, cap].into_iter().chain(Self::possible(sides)),
-            ),
-        }
-    }
-
-    pub fn cap(&mut self, r: Val, s: Val, ty: Val, tubes: Run<'h>, v: Val) -> Val {
-        if r == s {
-            return v;
-        }
-        if let Some(tube) = self.live(tubes) {
-            return self.coe(s, r, tube, v);
-        }
-        let v = self.open(v);
-        match v.neutral() {
-            true => self.mk_frame(
-                Kind::Cap,
-                0,
-                v,
-                [r, s, ty].into_iter().chain(Self::possible(tubes)),
-            ),
-            false => self.as_kind(v, &[Kind::Box]).get(2),
-        }
-    }
-
-    /// Put off, but where the ends meet, or the line shows itself constant at a universe or a closed declaration.
-    pub fn coe(&mut self, r: Val, s: Val, line: Val, arg: Val) -> Val {
-        let closed = |ty: Val| {
-            ty.tag() == Tag::Imm
-                || ty.tag() == Tag::Data && self.data_decl(DataId(self.aux(ty))).info().closed
-        };
-        if r == s || self.kind(line) == Kind::Delay && closed(self.part(line, 0)) {
-            arg
-        } else {
-            self.mk(Kind::Coe, 0, [r, s, line, arg])
-        }
-    }
-
-    /// Put off, but for the rules that read the ends and the faces alone. `tubes`: φ, line, φ, line…
-    pub fn hcom(&mut self, r: Val, s: Val, ty: Val, cap: Val, tubes: Run<'h>) -> Val {
-        match self.live(tubes) {
-            _ if r == s => cap,
-            Some(tube) => self.app(tube, s),
-            None => self.mk(
-                Kind::HCom,
-                0,
-                [r, s, ty, cap].into_iter().chain(Self::possible(tubes)),
-            ),
-        }
-    }
-
-    /// At a sort that has indices.
-    pub fn fcoe(&mut self, r: Val, s: Val, line: Val, arg: Val) -> Val {
-        if r == s {
-            arg
-        } else {
-            self.mk(Kind::FCoe, 0, [r, s, line, arg])
-        }
-    }
-
-    /// A constructor with dimensions at its parameters, fields and dimensions.
-    pub fn path_con(&mut self, c: ConId, lv: Lenv, all: Run<'h>) -> Val {
-        let (con, mark) = (self.g.con(c), self.sp);
-        let decl = &self.data_decl(con.data).cons[con.at as usize];
-        assert!(
-            all.iter()
-                .rev()
-                .take(decl.dims as usize)
-                .all(|r| r.tag() == Tag::Dim)
+impl<'a> Deriver<'a> {
+    fn new(g: &'a Globals, pen: &'a mut Pen, meter: &'a mut Meter, own: DataId) -> Deriver<'a> {
+        let (mut b, data, sym) = (g.terms.build(pen), g.data(own), g.sym(own.0));
+        let (levels, motives) = data.derived.get().map_or_else(
+            || {
+                // (so that the list lasts, which the check of what is derived names)
+                b.identity(data.levels + 1);
+                let kappa = b.level_param(data.levels);
+                (b.identity(data.levels), b.mk(Node::Type(kappa)))
+            },
+            |info| info.levels,
         );
-        let env = self.frame(lv, all.iter());
-        let face = self.first_face(env, &decl.boundary);
-        self.sp = mark;
-        face.unwrap_or_else(|| {
-            let sym = if self.g.sym(con.data.0) != 0 { SYM } else { 0 };
-            self.make(
-                Kind::PathCon,
-                Tag::Obj,
-                c.0,
-                sym,
-                [lv.word()].into_iter().chain(all.iter()),
-            )
+        Deriver {
+            g,
+            b,
+            meter,
+            own,
+            data,
+            sym,
+            levels,
+            motives,
+        }
+    }
+
+    fn np(&self) -> u32 {
+        self.data.params.len() as u32
+    }
+
+    fn ns(&self) -> u32 {
+        self.data.sorts.len() as u32
+    }
+
+    /// The variable at a position, counted from outside.
+    fn var(&mut self, depth: u32, position: u32) -> Tm {
+        self.b.var(depth - 1 - position)
+    }
+
+    fn vars(&mut self, depth: u32, positions: impl IntoIterator<Item = u32>) -> Vec<Tm> {
+        let all = Vec::from_iter(positions.into_iter().map(|p| self.var(depth, p)));
+        self.meter.tick(all.len() as u64);
+        all
+    }
+
+    /// The text at its new place. `outer` stands for one more variable, outside those that the place knows.
+    fn moved_with(&mut self, t: Tm, at: &Place, outer: Option<Tm>) -> Tm {
+        let (n, mask) = (self.g.terms.loose(t), self.g.terms.mask(t));
+        let used = |ix: u32| ix >= 63 || mask >> ix & 1 == 1;
+        if at.depth == at.len() && n <= at.depth {
+            return t;
+        }
+        if n > 64
+            && n <= at.len()
+            && let Some(copy) = self.copied(t, 0, at, &mut (n as usize / 4))
+        {
+            return copy;
+        }
+        let stays = |ix: u32| ix < at.len() && at.depth - at.position(at.len() - 1 - ix) == ix + 1;
+        self.meter.tick(n.into());
+        if (0..n).all(|ix| !used(ix) || stays(ix)) {
+            return t;
+        }
+        let entry = |ix: u32| match at.len().checked_sub(ix + 1) {
+            _ if !used(ix) => self.b.mk(Node::Nat(0)),
+            Some(k) => self.var(at.depth, at.position(k)),
+            None => outer.expect("a variable of the text"),
+        };
+        let env = Vec::from_iter((0..n).rev().map(entry));
+        match self.g.terms.node(t) {
+            Node::Var(_) => env[0],
+            _ => self.b.mk(Node::Moved(t, &env)),
+        }
+    }
+
+    /// The same by writing it anew under `d` binders of its own, unless that takes more than `fuel` nodes.
+    fn copied(&mut self, t: Tm, d: u32, at: &Place, fuel: &mut usize) -> Option<Tm> {
+        let terms = &self.g.terms;
+        if terms.loose(t) <= d {
+            return Some(t);
+        }
+        if let Node::Var(ix) = terms.node(t) {
+            return Some(self.var(at.depth + d, at.position(at.len() - 1 - (ix - d))));
+        }
+        self.meter.probe();
+        *fuel = fuel.checked_sub(terms.kids(t).count())?;
+        let kids = terms.kids(t).map(|(c, k)| self.copied(c, d + k, at, fuel));
+        let kids = kids.collect::<Option<Vec<_>>>()?;
+        self.meter.tick(kids.len() as u64);
+        Some(self.b.remake(t, &kids))
+    }
+
+    fn moved(&mut self, t: Tm, at: &Place) -> Tm {
+        self.moved_with(t, at, None)
+    }
+
+    fn all_moved(&mut self, ts: &[Tm], at: &Place) -> Vec<Tm> {
+        ts.iter().map(|&t| self.moved(t, at)).collect()
+    }
+
+    /// The sort at the parameters and these indices.
+    fn sort_at(&mut self, sort: u32, depth: u32, indices: &[Tm]) -> Tm {
+        let former = Node::Data(self.own, sort, self.levels);
+        let former = self.b.mk_flagged(former, self.sym);
+        let args = [&self.vars(depth, 0..self.np())[..], indices].concat();
+        self.b.app(former, &args)
+    }
+
+    /// A telescope at its new place, and the place under it.
+    fn tele(&mut self, tele: &[Tm], at: &Place) -> (Vec<Tm>, Place) {
+        self.meter.tick(at.of.len() as u64 / 16);
+        let (mut out, mut at) = (Vec::new(), at.clone());
+        for &t in tele {
+            out.push(self.moved(t, &at));
+            at.of.push(at.depth);
+            at.depth += 1;
+        }
+        (out, at)
+    }
+
+    fn field_type(&mut self, field: &Field, at: &Place) -> Tm {
+        match field {
+            &Field::Ext(t) => self.moved(t, at),
+            Field::Rec {
+                doms,
+                sort,
+                indices,
+            } => {
+                let (doms, inner) = self.tele(doms, at);
+                let indices = self.all_moved(indices, &inner);
+                let end = self.sort_at(*sort, inner.depth, &indices);
+                self.b.pis(&doms, end)
+            }
+        }
+    }
+
+    /// The domains ȳ of a recursive field x, and `h ē (x ȳ)` under them; h and x are given by position.
+    fn over(&mut self, doms: &[Tm], indices: &[Tm], at: &Place, h: u32, x: u32) -> (Vec<Tm>, Tm) {
+        let (doms, inner) = self.tele(doms, at);
+        let mut args = self.all_moved(indices, &inner);
+        let (x, ys) = (
+            self.var(inner.depth, x),
+            self.vars(inner.depth, at.depth..inner.depth),
+        );
+        args.push(self.b.app(x, &ys));
+        let h = self.var(inner.depth, h);
+        (doms, self.b.app(h, &args))
+    }
+
+    /// The indices of a sort and an element of it, as a telescope under `depth` variables.
+    fn family(&mut self, sort: u32, depth: u32) -> Vec<Tm> {
+        let indices = &self.data.sorts[sort as usize].indices;
+        let (mut doms, at) = self.tele(indices, &Place::new(depth, self.np()));
+        let indices = self.vars(at.depth, depth..at.depth);
+        doms.push(self.sort_at(sort, at.depth, &indices));
+        doms
+    }
+
+    fn shared(&mut self) -> Tele {
+        let mut shared = self.data.params.to_vec();
+        for sort in 0..self.ns() {
+            let doms = self.family(sort, self.np() + sort);
+            shared.push(self.b.pis(&doms, self.motives));
+        }
+        for (con, c) in self.data.cons.iter().zip(0..) {
+            shared.push(self.method(con, c).expect("a boundary that was read"));
+        }
+        shared.into()
+    }
+
+    fn elim_type(&mut self, shared: &[Tm], sort: u32) -> Tm {
+        let first = shared.len() as u32;
+        let doms = self.family(sort, first);
+        let depth = first + doms.len() as u32;
+        let (motive, args) = (
+            self.var(depth, self.np() + sort),
+            self.vars(depth, first..depth),
+        );
+        let end = self.b.app(motive, &args);
+        self.meter.tick(first.into());
+        self.b.pis(&[shared, &doms].concat(), end)
+    }
+
+    fn eliminator(&mut self, sort: u32) -> Tm {
+        let shared = self.np() + self.ns() + self.data.cons.len() as u32;
+        let indices = self.data.sorts[sort as usize].indices.len() as u32;
+        let levels = self.b.identity(self.data.levels + 1);
+        let head = Node::Elim(self.own, sort, levels, shared, indices);
+        let (head, args) = (
+            self.b.mk_flagged(head, self.sym),
+            self.vars(shared + sort, 0..shared),
+        );
+        self.b.app(head, &args)
+    }
+
+    fn rule(&mut self, con: &Con, c: u32) -> Rule {
+        let (np, ns) = (self.np(), self.ns());
+        let shared = np + ns + self.data.cons.len() as u32;
+        let (first, nf) = (shared + ns, con.fields.len() as u32);
+        let (mut at, mut beside) = (Place::new(first, np), Place::new(first + nf, np));
+        let (mut fields, mut args) = (Vec::new(), Vec::new());
+        for (field, k) in con.fields.iter().zip(first..) {
+            fields.push(self.field_type(field, &at));
+            args.push(self.var(beside.depth, k));
+            match field {
+                Field::Ext(_) => [&mut at, &mut beside].map(|place| place.of.push(k))[0],
+                Field::Rec {
+                    doms,
+                    sort,
+                    indices,
+                } => {
+                    let (_, body) = self.over(doms, indices, &beside, shared + sort, k);
+                    args.push(self.b.lams(doms.len() as u32, body));
+                }
+            }
+            at.depth += 1;
+        }
+        let method = self.var(beside.depth, np + ns + c);
+        let inner = at.deeper(con.dims);
+        let built = self.built(con, c, inner.depth, first..inner.depth);
+        let mut on = self.all_moved(&con.indices, &inner);
+        on.push(built);
+        let head = self.var(inner.depth, shared + con.sort);
+        let left = self.b.app(head, &on);
+        let left = (0..con.dims).fold(left, |t, _| self.b.mk(Node::ExtLam(t)));
+        let sides = [left, self.b.app(method, &args)];
+        Rule { fields, sides }
+    }
+
+    /// Constructor number c at the fields and dimensions that stand at these positions.
+    fn built(&mut self, con: &Con, c: u32, depth: u32, at: impl IntoIterator<Item = u32>) -> Tm {
+        let (id, own) = (ConId(self.data.first_con.0 + c), self.vars(depth, at));
+        if con.dims == 0 {
+            return self.b.mk(Node::Con(id, &own));
+        }
+        let constant = self.b.mk_flagged(Node::PathCon(id, self.levels), self.sym);
+        let params = self.vars(depth, 0..self.np());
+        self.b.app(constant, &[params, own].concat())
+    }
+
+    fn derive(mut self) -> Res<DataInfo> {
+        let (data, np) = (self.data, self.np());
+        want(self.ns() > 0, SIGNATURE)?;
+        let counted = |sort: u32, n| {
+            data.sorts
+                .get(sort as usize)
+                .is_some_and(|s| s.indices.len() == n)
+        };
+        let mut cons = Vec::new();
+        for (con, c) in data.cons.iter().zip(0..) {
+            want(counted(con.sort, con.indices.len()), SIGNATURE)?;
+            for field in &con.fields {
+                if let Field::Rec { sort, indices, .. } = field {
+                    want(counted(*sort, indices.len()), SIGNATURE)?;
+                }
+            }
+            if !con.boundary.is_empty() {
+                self.method(con, c)?;
+            }
+            cons.push(self.con(con));
+        }
+        let universe = self.b.mk(Node::Type(data.universe));
+        let mut sorts = Vec::new();
+        for sort in &data.sorts {
+            self.meter.tick(np.into());
+            let former_ty = self
+                .b
+                .pis(&[&data.params[..], &sort.indices].concat(), universe);
+            let elim_ty = OnceLock::new();
+            sorts.push(SortInfo { former_ty, elim_ty });
+        }
+        let indexed = data.sorts.iter().any(|s| !s.indices.is_empty());
+        Ok(DataInfo {
+            sorts: sorts.into(),
+            shared: OnceLock::new(),
+            levels: (self.levels, self.motives),
+            cons: cons.into(),
+            plain: !indexed && data.cons.iter().all(|c| c.dims == 0),
+            closed: !indexed && np == 0,
         })
     }
 
-    /// The constructor's place, its fields and its dimensions.
-    pub(crate) fn path_parts(&self, p: Val) -> (u32, Run<'h>, Run<'h>) {
-        let parts = self.as_kind(p, &[Kind::PathCon]);
-        let con = self.g.con(ConId(self.aux(p)));
-        let rest = parts.from(1 + self.data_decl(con.data).params.len());
-        (
-            con.at,
-            rest.to(con.fields as usize),
-            rest.from(con.fields as usize),
+    fn con(&mut self, con: &Con) -> ConInfo {
+        let (terms, np, ns, nf) = (&self.g.terms, self.np(), self.ns(), con.fields.len() as u32);
+        let (mut fields, mut recs, mut dependent) = (Vec::new(), Vec::new(), Vec::new());
+        // the parameters and the external fields so far: among the earlier fields, and among eliminators and all fields
+        let (mut at, mut beside) = (Place::new(np, np), Place::new(np + ns + nf, np));
+        for (field, k) in con.fields.iter().zip(0..) {
+            fields.push(self.field_type(field, &at));
+            let earlier = at.len() - np;
+            match field {
+                &Field::Ext(t) => {
+                    dependent.push(terms.mentions(self.meter, t, 0, earlier));
+                    recs.push(None);
+                    at.of.push(np + k);
+                    beside.of.push(np + ns + k);
+                }
+                Field::Rec {
+                    doms,
+                    sort,
+                    indices,
+                } => {
+                    let nd = doms.len() as u32;
+                    let mut parts = (doms.iter().zip(0..)).chain(indices.iter().map(|e| (e, nd)));
+                    dependent
+                        .push(parts.any(|(&t, d)| terms.mentions(self.meter, t, d, d + earlier)));
+                    let (_, body) = self.over(doms, indices, &beside, np + sort, np + ns + k);
+                    let under = at.deeper(nf - k).bound(nd);
+                    recs.push(Some(RecInfo {
+                        sort: *sort,
+                        doms: nd,
+                        indices: self.all_moved(indices, &under).into(),
+                        hypothesis: self.b.lams(nd, body),
+                    }));
+                }
+            }
+            at.depth += 1;
+        }
+        let path = (con.dims > 0).then(|| {
+            let at = at.deeper(con.dims);
+            let indices = self.all_moved(&con.indices, &at);
+            let end = self.sort_at(con.sort, at.depth, &indices);
+            self.meter.tick(np.into());
+            let dims = vec![self.b.mk(Node::Interval); con.dims as usize];
+            let ty = self
+                .b
+                .pis(&[&self.data.params, &fields[..], &dims].concat(), end);
+            PathInfo { ty, target: end }
+        });
+        let target = self.all_moved(&con.indices, &at);
+        let after = target.iter().fold(0, |mask, &e| mask | terms.mask(e));
+        ConInfo {
+            named: crate::check::named_later(terms, &fields, after).into(),
+            target: target.into(),
+            fields: fields.into(),
+            recs: recs.into(),
+            dependent: dependent.into(),
+            path,
+        }
+    }
+
+    /// The type of the method of constructor number c, under the parameters, the motives and the earlier methods.
+    fn method(&mut self, con: &Con, c: u32) -> Res<Tm> {
+        let (np, ns) = (self.np(), self.ns());
+        self.face_equations(con)?;
+        let (mut doms, mut at) = (Vec::new(), Place::new(np + ns + c, np));
+        let mut all = at.clone();
+        for field in &con.fields {
+            doms.push(self.field_type(field, &at));
+            all.of.push(at.depth);
+            at.depth += 1;
+            match field {
+                Field::Ext(_) => at.of.push(at.depth - 1),
+                Field::Rec {
+                    doms: ys,
+                    sort,
+                    indices,
+                } => {
+                    let (ys, end) = self.over(ys, indices, &at, np + sort, at.depth - 1);
+                    doms.push(self.b.pis(&ys, end));
+                    at.depth += 1;
+                }
+            }
+        }
+        all.depth = at.depth;
+        let whole = all.bound(con.dims);
+        let inner = whole.depth;
+        let built = self.built(con, c, inner, whole.of.clone());
+        let mut args = self.all_moved(&con.indices, &at.deeper(con.dims));
+        args.push(built);
+        let motive = self.var(inner, np + con.sort);
+        let mut end = self.b.app(motive, &args);
+        if con.dims > 0 {
+            let dims = (0..whole.len())
+                .map(|k| k >= whole.len() - con.dims)
+                .collect();
+            let (read, scopes, outside) = Default::default();
+            let mut reader = Reader {
+                d: self,
+                con,
+                c,
+                dims,
+                scope: 0,
+                scopes,
+                read,
+                outside,
+            };
+            let face = |&[xi, m]: &[Tm; 2]| Ok([xi, reader.read(m, &whole, 0)?]);
+            let faces = con.boundary.iter().map(face).collect::<Res<Vec<_>>>()?;
+            end = self.b.mk(Node::Ext(con.dims, end, &faces));
+        }
+        Ok(self.b.pis(&doms, end))
+    }
+
+    /// S6: each face is one equation over the constructor's dimensions, not constant, and none is given twice.
+    fn face_equations(&self, con: &Con) -> Res {
+        let (terms, nd) = (&self.g.terms, con.dims);
+        let end = |t| match terms.node(t) {
+            Node::Zero => Ok(nd),
+            Node::One => Ok(nd + 1),
+            Node::Var(ix) if ix < nd => Ok(ix),
+            _ => Err(No(SIGNATURE)),
+        };
+        let mut seen = Set::default();
+        for &[xi, _] in &con.boundary {
+            let Node::Eq(r, s) = terms.node(xi) else {
+                return Err(No(SIGNATURE));
+            };
+            let (r, s) = (end(r)?, end(s)?);
+            want(
+                r != s && r.min(s) < nd && seen.insert((r.min(s), r.max(s))),
+                SIGNATURE,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// Reads the boundary of constructor number c: S7's grammar (17.3) and the dependent reading (19.2) in one pass.
+struct Reader<'r, 'a> {
+    d: &'r mut Deriver<'a>,
+    con: &'r Con,
+    c: u32,
+    /// for each variable in scope, the outermost first, whether it is a dimension
+    dims: Vec<bool>,
+    /// a number for `dims`
+    scope: u32,
+    scopes: Map<(u32, bool), u32>,
+    read: Map<(Tm, u32, usize), Tm>,
+    /// nodes that name nothing of the declaration
+    outside: Set<Tm>,
+}
+
+impl Reader<'_, '_> {
+    /// Under `n` more variables.
+    fn under<T>(&mut self, dim: bool, n: usize, f: impl FnOnce(&mut Self) -> T) -> T {
+        let (outer, len) = (self.scope, self.dims.len());
+        self.d.meter.tick(4 * len as u64);
+        for _ in 0..n {
+            let next = self.scopes.len() as u32 + 1;
+            self.scope = *self.scopes.entry((self.scope, dim)).or_insert(next);
+            self.dims.push(dim);
+        }
+        let out = f(self);
+        self.dims.truncate(len);
+        self.scope = outer;
+        out
+    }
+
+    fn is_dim(&self, ix: u32) -> bool {
+        self.dims[self.dims.len() - 1 - ix as usize]
+    }
+
+    /// Nothing that the declaration declares occurs in the text, nor a recursive field.
+    fn keeps_off(&mut self, t: Tm) -> Res {
+        let (g, own) = (self.d.g, self.d.own);
+        let first = self.dims.len() as u32 - self.d.np();
+        let beyond = first.saturating_sub(g.terms.loose(t));
+        let mut fields = self.con.fields.iter().zip(0..).skip(beyond as usize);
+        self.d.meter.tick(fields.size_hint().0 as u64 / 4);
+        let field = fields.any(|(f, k)| {
+            let rec = matches!(f, Field::Rec { .. });
+            self.d.meter.tick(16 * u64::from(rec));
+            rec && g.terms.mentions(self.d.meter, t, first - 1 - k, first - k)
+        });
+        let declared = |n: Node<'_>| match n {
+            Node::Data(d, ..) | Node::Elim(d, ..) => d == own,
+            Node::Con(c, _) | Node::PathCon(c, _) => g.con(c).data == own,
+            _ => false,
+        };
+        want(
+            !field && !any_node(&g.terms, t, &mut self.outside, declared),
+            SIGNATURE,
         )
     }
 
-    /// The eliminator at a `PathCon`, `FHCom` or `FCoe`.
-    pub fn elim_cube(&mut self, sort: u32, cases: Val, indices: Run<'h>, on: Val) -> Val {
-        let (part, p) = (self.elim_part(cases, Some(sort)), self.parts(on));
-        match self.kind(on) {
-            Kind::FHCom => {
-                let [phi, n] = self.phi_n(p.from(4));
-                let motive = self.part(part, 2 + self.params(part).len() + sort as usize);
-                let motive = self.apps(motive, indices.iter());
-                let motive = self.force(motive);
-                let constant = self.kind(motive) == Kind::Clo
-                    && matches!(self.terms.node(Tm(self.aux(motive))), Node::Lam(_, t) if self.terms.mask(t) & 1 == 0);
-                let mut args = [
-                    p.get(0),
-                    p.get(1),
-                    part,
-                    p.get(2),
-                    phi,
-                    n,
-                    p.get(3),
-                    Val::NONE,
-                ];
-                if !constant || cfg!(antt_plain_way) {
-                    return self.rule(Rule::ElimFHCom, &args[..7]);
-                }
-                let ty = self.app(motive, Val::NONE);
-                args[7] = self.mk(Kind::Delay, 0, [ty]);
-                self.rule(Rule::RecFHCom, &args)
-            }
-            Kind::FCoe => self.rule(
-                Rule::ElimFCoe,
-                &[p.get(0), p.get(1), part, p.get(2), p.get(3)],
-            ),
-            _ => {
-                let (d, (at, fields, dims)) = (DataId(self.aux(part)), self.path_parts(on));
-                assert!(self.g.con(ConId(self.aux(on))).data == d);
-                let (data, mark) = (self.data_decl(d), self.sp);
-                let method =
-                    self.part(part, 2 + data.params.len() + data.sorts.len() + at as usize);
-                self.meter.many(fields.len());
-                self.push_fields(cases, d, &data.info().cons[at as usize], fields);
-                let cube = self.apps(method, self.pushed(mark).iter());
-                self.sp = mark;
-                self.ext_app(cube, dims, Val::NONE)
-            }
-        }
-    }
-
-    // Telescopes, and the type of a neutral.
-
-    /// Of a sort at its parameters, with or without its indices.
-    pub(crate) fn params(&self, ty: Val) -> Run<'h> {
-        self.as_kind(ty, &[Kind::Data, Kind::DataPart, Kind::ElimPart])
-            .from(2)
-            .to(self.data_decl(DataId(self.aux(ty))).params.len())
-    }
-
-    pub(crate) fn indices(&self, ty: Val) -> Run<'h> {
-        self.parts(ty).from(2 + self.params(ty).len())
-    }
-
-    /// The telescope `which` of a record or data type in head form, without its environment.
-    pub(crate) fn tele(&self, ty: Val, which: u32) -> &'h [Tm] {
-        self.as_kind(ty, if which == FIELDS { RECORDS } else { SORTS });
-        let id = self.aux(ty);
-        match (self.kind(ty), which) {
-            (Kind::Record, _) => &self.record_decl(RecId(id)).fields,
-            (Kind::RecTy, _) => match self.terms.node(Tm(id)) {
-                Node::RecTy(_, fields) => fields,
-                _ => unreachable!(),
-            },
-            (_, INDICES) => {
-                &self.data_decl(DataId(id)).sorts[(self.part(ty, 1).0 >> 1) as usize].indices
-            }
-            _ => &self.data_decl(DataId(id)).info().cons[which as usize].fields,
-        }
-    }
-
-    /// The environment of a type's telescopes. Whoever asks puts `sp` back.
-    pub(crate) fn enter_tele(&mut self, ty: Val) -> Env {
-        let lv = Lenv::of(self.part(ty, 0));
-        match self.kind(ty) {
-            Kind::RecTy => self.enter(ty).0,
-            Kind::Record => self.frame(lv, self.parts(ty).from(1).iter()),
-            _ => self.frame(lv, self.params(ty).iter()),
-        }
-    }
-
-    /// The type of entry `k`. `earlier` is asked for the entries that it names.
-    pub(crate) fn entry_type(
-        &mut self,
-        ty: Val,
-        which: u32,
-        k: usize,
-        mut earlier: impl FnMut(&mut Self, usize) -> Val,
-    ) -> Val {
-        let (entry, mark) = (self.tele(ty, which)[k], self.sp);
-        let mut env = self.enter_tele(ty);
-        env.top += k;
-        self.raise_sp(env.top);
-        for x in self.free(entry, false).filter(|&x| (x as usize) < k) {
-            self.tick();
-            let value = earlier(self, k - 1 - x as usize);
-            self.slot(env.top - 1 - x as usize).set(value.0);
-        }
-        let v = self.eval(env, entry);
-        self.sp = mark;
-        v
-    }
-
-    pub(crate) fn labels(&self, ty: Val) -> Labels {
-        self.as_kind(ty, RECORDS);
-        match (self.kind(ty), self.aux(ty)) {
-            (Kind::Record, r) => self.record_decl(RecId(r)).labels,
-            (_, t) => match self.terms.node(Tm(t)) {
-                Node::RecTy(labels, _) => labels,
-                _ => unreachable!("a record type"),
-            },
-        }
-    }
-
-    /// The type of field `k` of `record : ty`.
-    pub(crate) fn field_type(&mut self, ty: Val, record: Val, k: usize) -> Val {
-        let labels = self.terms.labels(self.labels(ty));
-        self.entry_type(ty, FIELDS, k, |m, j| m.proj(record, labels[j]))
-    }
-
-    /// What is left of a function type after these arguments, or with `dom` the domain that comes next.
-    pub(crate) fn along(&mut self, mut ty: Val, mut args: Run<'h>, dom: bool) -> Val {
-        let mark = self.sp;
-        while !args.is_empty() || dom {
-            ty = self.force(ty);
-            if args.is_empty() {
-                return self.pi_dom(ty);
-            }
-            assert!(ty.tag() == Tag::Pi);
-            let (mut env, mut t) = self.enter(ty);
-            while let Node::Pi(a, b) = self.terms.node(t) {
-                if args.is_empty() {
-                    if dom {
-                        ty = self.eval(env, a);
-                        self.sp = mark;
-                        return ty;
-                    }
-                    break;
-                }
-                self.tick();
-                (env, t, args) = (self.bind(env, args.get(0)), b, args.from(1));
-            }
-            ty = self.eval(env, t);
-            self.sp = mark;
-        }
-        ty
-    }
-
-    /// The type of the function in an application or a constant at arguments, and the arguments.
-    pub(crate) fn function(&mut self, v: Val) -> (Val, Run<'h>) {
-        let (id, parts) = (self.aux(v), self.parts(v));
-        let (lv, sort) = (Lenv::of(parts.get(0)), || (parts.get(1).0 >> 1) as usize);
-        let (ty, front) = match self.kind(v) {
-            Kind::App => return (self.type_of(parts.get(0)), parts.from(1)),
-            Kind::Rigid | Kind::Call | Kind::Op => {
-                return (self.def_type(DefId(id), lv), parts.from(1));
-            }
-            Kind::Record => (
-                self.record_decl(RecId(id))
-                    .derived
-                    .get()
-                    .expect("installed")
-                    .former_ty,
-                1,
-            ),
-            Kind::ElimPart => (self.elim_type(DataId(id), sort() as u32), 2),
-            Kind::Data | Kind::DataPart => {
-                (self.data_decl(DataId(id)).info().sorts[sort()].former_ty, 2)
-            }
-            _ => unreachable!("an application"),
+    fn external(&mut self, t: Tm, at: &Place) -> Res<Tm> {
+        use Node::*;
+        let term = match self.d.g.terms.node(t) {
+            Var(ix) => !self.is_dim(ix),
+            Zero | One | Star | Top | Bot | Sym(_) | Eq(..) | And(..) | Or(..) => false,
+            _ => true,
         };
-        let ty = self.later(Env { top: self.sp, lv }, ty);
-        (ty, parts.from(front))
+        want(term, SIGNATURE)?;
+        self.keeps_off(t)?;
+        Ok(self.d.moved(t, at))
     }
 
-    /// The motive of an `ElimPart` of this sort at indices and a scrutinee.
-    pub(crate) fn motive(&mut self, part: Val, sort: u32, indices: Run<'h>, on: Val) -> Val {
-        let motive = self.part(part, 2 + self.params(part).len() + sort as usize);
-        self.apps(motive, indices.iter().chain([on]))
-    }
-
-    /// The type of a neutral (extension-types.md, 12).
-    pub fn type_of(&mut self, n: Val) -> Val {
-        if n.tag() == Tag::Var {
-            return self.part(n, 0);
+    fn dim(&mut self, t: Tm, at: &Place) -> Res<Tm> {
+        match self.d.g.terms.node(t) {
+            Node::Zero | Node::One => Ok(t),
+            Node::Var(ix) if self.is_dim(ix) => Ok(self.d.moved(t, at)),
+            _ => Err(No(SIGNATURE)),
         }
-        assert!(n.neutral());
-        let known = if n.stuck() {
-            self.cell(n)
-        } else {
-            self.conv.types.get(n, n).unwrap_or(Val::NONE)
+    }
+
+    fn at_the_parameters(&self, args: &[Tm]) -> bool {
+        let (np, n) = (self.d.np(), self.dims.len() as u32);
+        let param = |(&a, k): (&Tm, u32)| matches!(self.d.g.terms.node(a), Node::Var(ix) if ix == n - 1 - k);
+        args.len() >= np as usize && args.iter().zip(0..np).all(param)
+    }
+
+    /// Of a sort of the declaration at the parameters and at indices ē: P ē x.
+    fn motive_at(&mut self, ty: Tm, at: &Place, x: Tm) -> Res<Tm> {
+        let (head, args) = spine(&self.d.g.terms, ty);
+        let Node::Data(d, sort, levels) = self.d.g.terms.node(head) else {
+            return Err(No(SIGNATURE));
         };
-        if known != Val::NONE && !cfg!(antt_plain_way) {
-            return known;
-        }
-        self.meter.probe();
-        self.tick();
-        let (kind, parts) = (self.kind(n), self.parts(n));
-        let ty = match kind {
-            Kind::Rigid | Kind::Call | Kind::Op | Kind::App => {
-                let (ty, args) = self.function(n);
-                self.along(ty, args, false)
-            }
-            Kind::Coe | Kind::StuckCoe => self.app(parts.get(2), parts.get(1)),
-            Kind::HCom | Kind::StuckHCom => parts.get(2),
-            Kind::TCoe | Kind::StuckTCoe => {
-                self.tcoe_type(parts.get(0), parts.get(1), parts.get(2), parts.from(4))
-            }
-            Kind::VProj | Kind::Cap => parts.get(3),
-            Kind::Thunk | Kind::Moved | Kind::Put => {
-                let n = self.open(n);
-                self.type_of(n)
-            }
-            Kind::Elim => {
-                let part = self.elim_part(parts.get(1), None);
-                self.motive(part, self.aux(n), parts.from(2), parts.get(0))
-            }
-            _ => {
-                let below = self.type_of(parts.get(0));
-                let below = self.force(below);
-                match kind {
-                    Kind::ExtApp => self.family(below, parts.from(1)),
-                    Kind::OutS => self.as_kind(below, &[Kind::Sub]).get(0),
-                    _ => {
-                        let labels = self.terms.labels(self.labels(below));
-                        self.meter.words(labels.len());
-                        let k = labels.iter().position(|&l| l == Name(self.aux(n)));
-                        self.field_type(below, parts.get(0), k.expect("a field"))
-                    }
+        let np = self.d.np();
+        let own = d == self.d.own && levels == self.d.levels && self.at_the_parameters(&args);
+        let count = || self.d.data.sorts[sort as usize].indices.len();
+        want(own && args.len() == np as usize + count(), SIGNATURE)?;
+        let index = |&e: &Tm| self.external(e, at);
+        let mut args = args[np as usize..]
+            .iter()
+            .map(index)
+            .collect::<Res<Vec<_>>>()?;
+        args.push(x);
+        let motive = self.d.var(at.depth, np + sort);
+        Ok(self.d.b.app(motive, &args))
+    }
+
+    /// The method of an earlier constructor at these fields, each recursive one followed by its reading.
+    fn method_at(&mut self, c: u32, args: &[Tm], at: &Place) -> Res<Tm> {
+        let mut out = Vec::new();
+        for (&a, field) in args.iter().zip(&self.d.data.cons[c as usize].fields) {
+            match field {
+                Field::Ext(_) => out.push(self.external(a, at)?),
+                Field::Rec { doms, .. } => {
+                    out.extend([self.d.moved(a, at), self.read(a, at, doms.len())?])
                 }
             }
-        };
-        match n.stuck() {
-            true => self.set_cell(n, ty),
-            false => {
-                #[cfg(antt_lower_at_once)]
-                self.audit(n, crate::held::Held::NONE, ty);
-                self.conv.types.put(n, n, ty)
-            }
         }
-        ty
+        let method = self.d.var(at.depth, self.d.np() + self.d.ns() + c);
+        Ok(self.d.b.app(method, &out))
+    }
+
+    /// The earlier constructor that this is, if it is one.
+    fn earlier(&self, c: ConId) -> Res<(u32, &'_ Con)> {
+        let c = self.d.g.con(c);
+        want(c.data == self.d.own && c.at < self.c, SIGNATURE)?;
+        Ok((c.at, &self.d.data.cons[c.at as usize]))
+    }
+
+    /// The reading of a boundary term that still takes `length` arguments.
+    fn read(&mut self, m: Tm, at: &Place, length: usize) -> Res<Tm> {
+        self.d.meter.probe();
+        let key = (m, self.scope, length);
+        if let Some(&known) = self.read.get(&key) {
+            return Ok(known);
+        }
+        let out = self.read_anew(m, at, length)?;
+        self.read.insert(key, out);
+        Ok(out)
+    }
+
+    fn read_anew(&mut self, m: Tm, at: &Place, length: usize) -> Res<Tm> {
+        let (terms, np, n) = (&self.d.g.terms, self.d.np(), at.len());
+        let (head, args) = spine(terms, m);
+        match terms.node(head) {
+            Node::Var(ix) => {
+                let field = (n - 1 - ix)
+                    .checked_sub(np)
+                    .and_then(|k| self.con.fields.get(k as usize));
+                let Some(Field::Rec { doms, .. }) = field else {
+                    return Err(No(SIGNATURE));
+                };
+                want(doms.len() == length + args.len(), SIGNATURE)?;
+                let args = args
+                    .iter()
+                    .map(|&a| self.external(a, at))
+                    .collect::<Res<Vec<_>>>()?;
+                let hypothesis = self.d.var(at.depth, at.position(n - 1 - ix) + 1);
+                Ok(self.d.b.app(hypothesis, &args))
+            }
+            Node::Lam(Binder::Term, _) if args.is_empty() && length > 0 => {
+                let (mut body, mut k) = (m, 0);
+                while let Node::Lam(Binder::Term, inner) = terms.node(body)
+                    && k < length
+                {
+                    (body, k) = (inner, k + 1);
+                }
+                let body =
+                    self.under(false, k, |r| r.read(body, &at.bound(k as u32), length - k))?;
+                Ok(self.d.b.lams(k as u32, body))
+            }
+            _ if length > 0 => Err(No(SIGNATURE)),
+            Node::Con(c, fields) if args.is_empty() => {
+                let (c, con) = self.earlier(c)?;
+                want(
+                    con.dims == 0 && con.fields.len() == fields.len(),
+                    "ConstructorArity",
+                )?;
+                self.method_at(c, fields, at)
+            }
+            Node::PathCon(c, levels) => {
+                let (c, con) = self.earlier(c)?;
+                let (first, dims) = (np as usize, np as usize + con.fields.len());
+                want(
+                    con.dims > 0 && args.len() == dims + con.dims as usize,
+                    "ConstructorArity",
+                )?;
+                want(
+                    levels == self.d.levels && self.at_the_parameters(&args),
+                    SIGNATURE,
+                )?;
+                let method = self.method_at(c, &args[first..dims], at)?;
+                let dims = args[dims..]
+                    .iter()
+                    .map(|&r| self.dim(r, at))
+                    .collect::<Res<Vec<_>>>()?;
+                Ok(self.d.b.mk(Node::ExtApp(method, &dims)))
+            }
+            // com in the motive along the composite's own filler
+            Node::HCom([from, to, ty, cap], tubes) if args.is_empty() => {
+                let far = self.d.b.var(n);
+                let filler = self.d.b.mk(Node::HCom([from, far, ty, cap], tubes));
+                let (r, s) = (self.dim(from, at)?, self.dim(to, at)?);
+                let (whole, z) = (self.d.moved_with(filler, at, Some(s)), self.d.b.var(0));
+                let landing = self.motive_at(ty, at, whole)?;
+                let line = self.d.moved_with(filler, &at.deeper(1), Some(z));
+                let line = self.motive_at(ty, &at.deeper(1), line)?;
+                let mut out = Vec::new();
+                for &[psi, body] in tubes {
+                    want(terms.flags(psi) & SYM == 0, SIGNATURE)?;
+                    // under its own face the filler is the tube
+                    let itself = self.d.moved(body, &at.deeper(1).bound(1));
+                    let along = self.motive_at(ty, &at.deeper(2), itself)?;
+                    let inner = self.under(true, 1, |r| r.read(body, &at.bound(1), 0))?;
+                    let end = self.dim(to, &at.deeper(1))?;
+                    let moved = self.d.b.mk(Node::Coe([z, end, along, inner]));
+                    out.push([self.d.moved(psi, at), moved]);
+                }
+                let cap = self.read(cap, at, 0)?;
+                let cap = self.d.b.mk(Node::Coe([r, s, line, cap]));
+                Ok(self.d.b.mk(Node::HCom([r, s, landing, cap], &out)))
+            }
+            // coe in the motive along the coercion's own filler
+            Node::FCoe([from, to, line, inner]) if args.is_empty() => {
+                want(spine(terms, line).1.len() > np as usize, SIGNATURE)?;
+                let (far, z) = (self.d.b.var(n), self.d.b.var(0));
+                let filler = self.d.b.mk(Node::FCoe([from, far, line, inner]));
+                let filled = self.d.moved_with(filler, &at.deeper(1), Some(z));
+                let motive = self.under(true, 1, |r| r.motive_at(line, &at.bound(1), filled))?;
+                let (r, s, inner) = (
+                    self.dim(from, at)?,
+                    self.dim(to, at)?,
+                    self.read(inner, at, 0)?,
+                );
+                Ok(self.d.b.mk(Node::Coe([r, s, motive, inner])))
+            }
+            _ => Err(No(SIGNATURE)),
+        }
     }
 }

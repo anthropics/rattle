@@ -3,893 +3,691 @@
 -- Authors: Jz Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Some results on tensor product of subalgebras
+-- # Some results on tensor product of submodules
 --
--- ## Linear maps induced by multiplication for subalgebras
+-- ## Linear maps induced by multiplication for submodules
 --
--- Let `R` be a commutative ring, `S` be a commutative `R`-algebra.
--- Let `A` and `B` be `R`-subalgebras in `S` (`Subalgebra R S`). We define some linear maps
--- induced by the multiplication in `S`, which are
--- mainly used in the definition of linearly disjointness.
+-- Let `R` be a commutative ring, `S` be an `R`-algebra (not necessarily commutative).
+-- Let `M` and `N` be `R`-submodules in `S` (`Submodule R S`). We define some linear maps
+-- induced by the multiplication in `S` (see also `LinearMap.mul'`), which are
+-- mainly used in the definition of linearly disjointness (`Submodule.LinearDisjoint`).
 --
--- - `Subalgebra.mul_map`: the natural `R`-algebra homomorphism `A ⊗⟨ R ⟩ B →ₐ⟨ R ⟩ S`
---   induced by the multiplication in `S`, whose image is `A ⊔ B` (`Subalgebra.mul_map-range`).
+-- - `Submodule.mul_map`: the natural `R`-linear map `M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ S`
+--   induced by the multiplication in `S`, whose image is `M * N` (`Submodule.mul_map-range`).
 --
--- - `Subalgebra.mul_map'`: the natural `R`-algebra homomorphism `A ⊗⟨ R ⟩ B →ₐ⟨ R ⟩ A ⊔ B` induced
---   by multiplication in `S`, which is surjective (`Subalgebra.mul_map'-Surjective`).
+-- - `Submodule.mul_map'`: the natural map `M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ M * N`
+--   induced by multiplication in `S`, which is surjective (`Submodule.mul_map'-Surjective`).
 --
--- - `Subalgebra.l_tensor_bot`, `Subalgebra.r_tensor_bot`: the natural isomorphism of `R`-algebras
---   between `i R ⊗⟨ R ⟩ A` and `A`, resp. `A ⊗⟨ R ⟩ i R` and `A`, induced by multiplication in `S`
---   here `i : R → S` is the structure map. They generalize `Algebra.TensorProduct.lid` and
---   `Algebra.TensorProduct.rid`, as `i R` is not necessarily isomorphic to `R`.
+-- - `Submodule.l_tensor_one`, `Submodule.r_tensor_one`: the natural isomorphism of `R`-modules
+--   between `i R ⊗⟨ R ⟩ N` and `N`, resp. `M ⊗⟨ R ⟩ i R` and `M`, induced by multiplication in `S`,
+--   here `i : R → S` is the structure map. They generalize `TensorProduct.lid` and
+--   `TensorProduct.rid`, as `i R` is not necessarily isomorphic to `R`.
 --
---   They are `Subalgebra` versions of `Submodule.l_tensor_one` and `Submodule.r_tensor_one`.
+--   Note that we use `⊥ₒ : Subalgebra R S` instead of `𝟙 : Submodule R S`.
+--
+-- There are also `Submodule.mul_left_map` and `Submodule.mul_right_map`, defined in earlier files.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-non_unital_alg_hom_class
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-is_scalar_tower_subtype_mem,
-    Subalgebra-partial_order, Subalgebra-set_like, Subalgebra-set_like-sort,
-    Subalgebra-subsemiring_class, Subalgebra-to_semiring
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-is_scalar_tower_subtype_mem
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
 use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Action.Defs use one-smul
+use mathlib.Algebra.Group.Commute.Defs.Commute
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, mul-one, one-mul
+use mathlib.Algebra.Group.Monoid.MulOneClass
+from mathlib.Algebra.Group.Semigroup use Commute, Commuteᵖ, SemiconjByᵖ, mul_comm
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∘ₛₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-smul
+from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_add
+from mathlib.Algebra.Opposites use MulOpposite
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-triples₂
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_add_comm_monoid
 use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use
-    AddSubmonoidWithOneClass-to_one_mem_class, SubsemiringClass-add_submonoid_with_one_class,
-    SubsemiringClass-to_add_submonoid_class
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.FunLike.Equiv.EquivLike
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
 use mathlib.Core.Prelude.List
 use mathlib.Data.Set.Operations.Set
 from mathlib.Instances.Parts.Ring use
-    basics, class_codes, direct_sums, equivs, set_like as set_like_instances, tensor_products
+    algebra_homs, algebras, basics, class_codes, direct_sums, equivs, finsupps, lattices, opposites,
+    semirings, subalgebras, submodules, tensor_products
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_one, AddSubmonoidClass-to_add_comm_monoid, AlgEquiv-coded,
-    AlgEquiv-equiv_like, AlgEquiv-fun_like-coe, AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like,
-    AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommSemiring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
-    Distrib-to_mul, DistribMulAction-to_mul_action, IsScalarTower-left, IsScalarTower-right,
-    IsScalarTower-to_smul_comm_class, LinearEquiv-coded, LinearEquiv-equiv_like, LinearMap-coded,
-    LinearMap-fun_like-coe, Module-to_distrib_mul_action, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MonoidHomClass-to_one_hom_class,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulAction-to_semigroup_action, MulOne-to_mul,
-    MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRingHomClass-to_mul_hom_class, OneMemClass-one,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
-    RingHomInvPair-ids, RingHomInvPair-triples₂, RingHomSurjective-ids, SemigroupAction-to_smul,
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort, Submodule-smul,
-    algebra_map, distrib_of_semiring, map-mul, map-one, mul-one, mul_comm,
-    mul_zero_one_class_of_semiring, one-mul, smul-mul-smul_comm, smul-smul, smul_comm_class_self,
-    ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌∘ₛₗ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, in_eq, obtain, out_eq, out_ex, refl, sym, ∃, ∥∥₁_map, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌∈ᵖ◌,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Subtype, ap, dec, in_eq, in_ex, in_refl, obtain, out_eq, out_ex, refl, subst,
+    subst⁻¹, sym, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌∈ᵖ◌, ◌∈ᵖ⟬◌⟭◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_lattice, EquivLike-to_fun_like, Injectiveᵖ,
-    Lattice-to_semilattice_sup, OrderBot-to_bot, OrderEmbedding-fun_like, PartialOrder-to_preorder,
-    Preorder-to_le, Quotient, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set,
-    Surjective, has_hmul, has_hsmul, smul_of_mul, ⊥ₒ, ⟦◌⟧⟨◌⟩
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-comm_semiring,
-    Algebra-TensorProduct-has_mul, Algebra-TensorProduct-left_algebra,
-    Algebra-TensorProduct-non_assoc_semiring, Algebra-TensorProduct-semiring
-from std.Path use subst₂
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    DecidableEq, Injectiveᵖ, OrderBot-to_bot, OrderEmbedding-fun_like, Quotient, Set, Surjective,
+    le_antisymm, ⊥ₒ, ◌∘◌, ⟦◌⟧⟨◌⟩
 mod AddCon where
   unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
   unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
-      ext, of_class-map_one, to_linear_map-Injective, to_linear_map_apply
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use
-      range_restrict, range_restrict-Surjective
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map, to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use
-      cod_restrict, range, subalgebra_map
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use id, mul-smul_comm, smul-mul_assoc, to_module
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      complete_lattice_subalgebra, mem-bot
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        algebra, ext, include_left_apply, include_right_apply, left_algebra, one_def, semiring,
-        tmul-mul-tmul
-    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use product_map-range
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_left, include_left_ring_hom, include_right
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_equiv_of_linear_equiv_tensor_product, alg_hom_of_linear_map_tensor_product, comm, lift,
-        map, product_map
-
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use commutes, smul_def, to_module
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use mem-bot, to_submodule-bot
+mod Finsupp where
+  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lhom_ext'
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
+      linear_combination, linear_combination-single
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm, to_linear_map-Injective
   unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
   unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply, id, id_apply
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict_apply
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_eq, of_submodule', of_submodules
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearEquiv use submodule_map
+mod LinearMap where
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use add_hom_class, ext, id
   pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
       Surjective-range_restrict, range_restrict
+  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'
   unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+      of_class, to_add_monoid_hom, to_add_monoid_hom'
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict
+      cod_restrict, dom_restrict, restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearMap use submodule_map
   unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
   unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₂, dom_restrict₁₂, dom_restrict₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
-
+      compl₂, compr₂ₛₗ, dom_restrict₁₂, dom_restrict₂, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, r_tensor
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+mod MulOpposite where
+  pub from mathlib.Algebra.Group.Opposite.MulOpposite use add_comm_monoid
+  pub from mathlib.Algebra.Opposites.MulOpposite use coded, has_add, has_mul, op
+  pub from mathlib.Algebra.Ring.Opposite.MulOpposite use semiring
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Opposite.MulOpposite use op_linear_equiv
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, map-mul, ring_hom_class
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-
-pub mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra, is_scalar_tower_subtype_mem, map, partial_order, range-val, set_like, to_semiring,
-      to_submodule
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use equiv_of_eq, val
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use partial_order
-  pub from mathlib.LinearAlgebra.TensorProduct.Submodule.Submodule use
-      comm_trans_l_tensor_one, comm_trans_r_tensor_one, l_tensor_one-one-tmul, l_tensor_one-tmul,
-      mul_map-one_left_eq, mul_map-one_right_eq, mul_map-tmul, r_tensor_one-tmul,
-      r_tensor_one-tmul-one
+pub mod Submodule where
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul, mul-le, mul-mem-mul
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_monoid, coded, has_module
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use pointwise_add
+  pub from mathlib.LinearAlgebra.Finsupp.LSum.Submodule use
+      mul_left_map, mul_left_map_apply_single, mul_right_map, mul_right_map_apply_single
+  pub from mathlib.LinearAlgebra.TensorProduct.SubmoduleCasts.Submodule use
+      mul_map-one_left_eq-cast, mul_map-one_right_eq-cast, mul_map-op-cast
+  unfoldable pub from mathlib.Algebra.Algebra.Operations.Submodule use equiv_opposite
   unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Submodule.Submodule use
-      l_tensor_one, mul_map, r_tensor_one
-
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Core.Prelude.Subtype use coded, property
   pub from mathlib.Data.Subtype.Subtype use val-Injective
-
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use add_comm_monoid, has_module
+  pub from mathlib.LinearAlgebra.DirectSum.Finsupp.TensorProduct use
+      finsupp_scalar_left, finsupp_scalar_left_symm_apply_single, finsupp_scalar_right,
+      finsupp_scalar_right_symm_apply_single
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use ext'
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
+      add_comm_monoid, has_add, has_module, induction_on, smul-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map_incl
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
       comm, lift, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use coded, mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr, map
 
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, map, mk
-
-mod Root where
-  pub mod TensorProduct where
-    pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map, map-tmul
-    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
-    pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use ext'
-
-pub mod Subalgebra where
-  pub l_tensor_bot-map-mul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ (A : Subalgebra R S)
-      (F : ↥ (⊥ₒ {α = Subalgebra R S}) ⊗⟨ R ⟩ ↥ A → ↥ A)
-      (hF : (r : R) (a : ↥ A)
-        → F (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ r ⊗ₜ⟨ R ⟩ a) ≡ r • a)
-      (x y : ↥ (⊥ₒ {α = Subalgebra R S})) (a b : ↥ A)
-      → F ((x * y) ⊗ₜ⟨ R ⟩ (a * b)) ≐ F (x ⊗ₜ⟨ R ⟩ a) * F (y ⊗ₜ⟨ R ⟩ b)
-  l_tensor_bot-map-mul {R} {S} A F hF x y a b =
-      let φ = algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) in
-      let onto : (z : ↥ (⊥ₒ {α = Subalgebra R S})) → ∃ λ (r : R). ⟦ φ ⟧ r ≡ z = λ z.
-        ∥∥₁_map (Set.mem-range.0 (Algebra.mem-bot.0 z.1))
-          λ (r, h). (r, Subtype.ext unfold DFunLike.coe in h) in
-      obtain (onto x) λ r hr. obtain (onto y) λ s hs.
-        let G = λ (z : ↥ (⊥ₒ {α = Subalgebra R S})) (c : ↥ A). F (z ⊗ₜ⟨ R ⟩ c) in
-        in_eq (
-          subst₂ (λ x y. G (x * y) (a * b) ≡ G x a * G y b) hr hs
-            (ap (λ z. G z (a * b)) (sym (RingHom.map-mul φ r s))
-              ∙ hF (r * s) (a * b)
-              ∙ sym (smul-mul-smul_comm r a s b)
-              ∙ sym (ap₂ ◌*◌ (hF r a) (hF s b))))
-
-  -- If `A` is a subalgebra of S/R, there is the natural `R`-algebra isomorphism between i(R) ⊗_R A
-  -- and `A` induced by multiplication in `S`, here `i : R → S` is the structure map. This
-  -- generalizes `Algebra.TensorProduct.lid` as i(R) is not necessarily isomorphic to `R`.
-  --
-  -- This is the `Subalgebra` version of `Submodule.l_tensor_one`
-  unfoldable pub l_tensor_bot {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ (A : Subalgebra R S)
-      → ↥ (⊥ₒ {α = Subalgebra R S}) ⊗⟨ R ⟩ ↥ A ≃ₐ⟨ R ⟩ ↥ A
-  unfolding DFunLike.coe Injectiveᵖ Set Set.range SetLike.coe ◌∈ᵖ◌
-  l_tensor_bot {R} {S} A =
-      let e = Submodule.l_tensor_one (⟦ to_submodule {R = R} {A = S} ⟧ A) in
-      Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product ⦃sA = _⦄ ⦃algRA = _⦄
-        ⦃algSA = _⦄ ⦃stR = is_scalar_tower_subtype_mem {R' = R} (⊥ₒ {α = Subalgebra R S})⦄ ⦃sB = _⦄
-        ⦃algRB = _⦄ ⦃sC = _⦄ ⦃algSC = _⦄ e
-        (l_tensor_bot-map-mul A e.to_fun Submodule.l_tensor_one-tmul)
-        (in_eq (Submodule.l_tensor_one-one-tmul _))
-
+pub mod Submodule where
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ where
-    pub l_tensor_bot-tmul : {A : Subalgebra R S} (x : R) (a : ↥ A)
-        → ⟦ l_tensor_bot A ⟧ (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ x ⊗ₜ⟨ R ⟩ a) ≡ x • a
-    unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product l_tensor_bot
-    l_tensor_bot-tmul x a = Submodule.l_tensor_one-tmul x a
+      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ (M N : Submodule R S) where
+    -- If `M` and `N` are submodules in an algebra `S` over `R`, there is the natural `R`-linear map
+    -- `M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ S` induced by multiplication in `S`.
+    unfoldable pub mul_map : ↥ M ⊗⟨ R ⟩ ↥ N →ₗ⟨ R ⟩ S
+    mul_map = TensorProduct.lift (LinearMap.dom_restrict₁₂ (LinearMap.mul R S) M N)
 
-    pub l_tensor_bot-one-tmul :
-        {A : Subalgebra R S} (a : ↥ A) → ⟦ l_tensor_bot A ⟧ (𝟙 ⊗ₜ⟨ R ⟩ a) ≡ a
-    unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product l_tensor_bot
-    l_tensor_bot-one-tmul a = Submodule.l_tensor_one-one-tmul a
-
-    pub l_tensor_bot_symm_apply :
-        {A : Subalgebra R S} (a : ↥ A) → ⟦ AlgEquiv.symm (l_tensor_bot A) ⟧ a ≡ 𝟙 ⊗ₜ⟨ R ⟩ a
-    unfolding AlgEquiv.symm Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        LinearEquiv.of_linear_map LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ MulEquiv.symm
-        RingEquiv.symm SetLike.coe l_tensor_bot Submodule.l_tensor_one TensorProduct.mk ◌∈ᵖ◌
-    l_tensor_bot_symm_apply a = refl
-
-    pub r_tensor_bot-map-mul {μ ν} :
-        {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃aA : Algebra R A⦄
-        ⦃sB : Semiring B⦄ ⦃aB : Algebra R B⦄ (g : A ⊗⟨ R ⟩ B → A)
-        (hg : (c : R) (a : A) → g (a ⊗ₜ⟨ R ⟩ ⟦ algebra_map R B ⟧ c) ≡ c • a) (x' y' : R) {x y : B}
-        (hx : ⟦ algebra_map R B ⟧ x' ≡ x) (hy : ⟦ algebra_map R B ⟧ y' ≡ y) (a b : A)
-        → g ((a * b) ⊗ₜ⟨ R ⟩ (x * y)) ≡ g (a ⊗ₜ⟨ R ⟩ x) * g (b ⊗ₜ⟨ R ⟩ y)
-    r_tensor_bot-map-mul {B} g hg x' y' hx hy a b = rw (← hx, ← hy,
-        ← RingHom.map-mul (algebra_map R B) x' y', hg, hg, hg, Algebra.mul-smul_comm,
-        Algebra.smul-mul_assoc, smul-smul, mul_comm x' y')
-
-    -- If `A` is a subalgebra of S/R, there is the natural `R`-algebra isomorphism between A ⊗_R
-    -- i(R) and `A` induced by multiplication in `S`, here `i : R → S` is the structure map. This
-    -- generalizes `Algebra.TensorProduct.rid` as i(R) is not necessarily isomorphic to `R`.
-    --
-    -- This is the `Subalgebra` version of `Submodule.r_tensor_one`
-    unfoldable pub r_tensor_bot :
-        (A : Subalgebra R S) → ↥ A ⊗⟨ R ⟩ ↥ (⊥ₒ {α = Subalgebra R S}) ≃ₐ⟨ R ⟩ ↥ A
-    unfolding DFunLike.coe Injectiveᵖ Set Set.range SetLike.coe ◌∈ᵖ◌
-    r_tensor_bot A =
-        let bt = ⊥ₒ {α = Subalgebra R S} in
-        let instance sa = to_semiring A in
-        let instance aa = algebra A in
-        let instance sb = to_semiring bt in
-        let instance ab = algebra bt in
-        let s = ⟦ to_submodule {R = R} {A = S} ⟧ A in
-        let r = Submodule.r_tensor_one s in
-        let m = algebra_map R (↥ bt) ⦃sA = sb⦄ ⦃i = ab⦄ in
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product ⦃sA = sa⦄ ⦃algRA = aa⦄
-          ⦃algSA = aa⦄ ⦃stR = is_scalar_tower_subtype_mem {R' = R} A⦄ ⦃sB = sb⦄ ⦃algRB = ab⦄
-          ⦃sC = sa⦄ ⦃algSC = aa⦄ r
-          (λ a b x y. obtain (out_ex ((Algebra.mem-bot).0 x.1)) λ x' hx.
-            obtain (out_ex ((Algebra.mem-bot).0 y.1)) λ y' hy. in_eq (
-              r_tensor_bot-map-mul {A = ↥ A} {B = ↥ bt} ⦃sA = sa⦄ ⦃aA = aa⦄ ⦃sB = sb⦄ ⦃aB = ab⦄
-                ⟦ r ⟧ (Submodule.r_tensor_one-tmul {M = s}) x' y'
-                (out_eq (Subtype.val-Injective ⬝ (⟦ m ⟧ x') ⬝ x ⬝ hx))
-                (out_eq (Subtype.val-Injective ⬝ (⟦ m ⟧ y') ⬝ y ⬝ hy)) a b))
-          (in_eq (Submodule.r_tensor_one-tmul-one _))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ where
-    pub r_tensor_bot-tmul : {A : Subalgebra R S} (x : R) (a : ↥ A)
-        → ⟦ r_tensor_bot A ⟧ (a ⊗ₜ⟨ R ⟩ ⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ x) ≡ x • a
-    unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product r_tensor_bot
-    r_tensor_bot-tmul x a = Submodule.r_tensor_one-tmul x a
-
-    pub r_tensor_bot-tmul-one :
-        {A : Subalgebra R S} (a : ↥ A) → ⟦ r_tensor_bot A ⟧ (a ⊗ₜ⟨ R ⟩ 𝟙) ≡ a
-    unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product r_tensor_bot
-    r_tensor_bot-tmul-one a = Submodule.r_tensor_one-tmul-one a
-
-    pub r_tensor_bot_symm_apply :
-        {A : Subalgebra R S} (a : ↥ A) → ⟦ AlgEquiv.symm (r_tensor_bot A) ⟧ a ≡ a ⊗ₜ⟨ R ⟩ 𝟙
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.symm
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product Equiv.refl FreeAddMonoid.lift
-        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-        LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl MulEquiv.symm Quotient
-        Quotient.lift_on' Quotient.mk RingEquiv.symm SetLike.coe r_tensor_bot Submodule.r_tensor_one
-        TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux
-        TensorProduct.mk TensorProduct.tmul ◌∈ᵖ◌
-    r_tensor_bot_symm_apply a = refl
-
-    pub comm_trans_l_tensor_bot : (A : Subalgebra R S)
-        → AlgEquiv.trans
-            (Algebra.TensorProduct.comm R (↥ A) (↥ (⊥ₒ {α = Subalgebra R S})))
-            (l_tensor_bot A)
-          ≡ r_tensor_bot A
-    unfolding AlgEquiv.to_linear_equiv AlgEquiv.trans AlgHom.of_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.comm
-        DFunLike.coe Equiv.trans LinearEquiv.trans MulEquiv.trans RingEquiv.trans SetLike.coe
-        l_tensor_bot r_tensor_bot ◌∈ᵖ◌
-    comm_trans_l_tensor_bot A =
-        Injective.unfold
-          (AlgEquiv.to_linear_equiv-Injective ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄) _ _
-          (Submodule.comm_trans_l_tensor_one (⟦ to_submodule {R = R} {A = S} ⟧ A))
-
-    pub comm_trans_r_tensor_bot : (A : Subalgebra R S)
-        → AlgEquiv.trans
-            (Algebra.TensorProduct.comm R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ A))
-            (r_tensor_bot A)
-          ≡ l_tensor_bot A
-    unfolding AlgEquiv.to_linear_equiv AlgEquiv.trans AlgHom.of_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.comm
-        Equiv.trans LinearEquiv.trans MulEquiv.trans RingEquiv.trans SetLike.coe l_tensor_bot
-        r_tensor_bot ◌∈ᵖ◌
-    comm_trans_r_tensor_bot A =
-        Injective.unfold
-          (AlgEquiv.to_linear_equiv-Injective ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄) _ _
-          (Submodule.comm_trans_r_tensor_one (⟦ to_submodule {R = R} {A = S} ⟧ A))
-
-pub mod Algebra where
-  pub mod TensorProduct where
-    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ}
-        ⦃cα₃ : Coded α₃⦄ ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄
-        ⦃sα₃ : Semiring α₃⦄ ⦃algα₁α₃ : Algebra α₁ α₃⦄ where
-      unfoldable abbrev pub linear_equiv_include_range-cast_tensor_range_map :
-          (x : ↥ (
-                LinearMap.range (AlgHom.to_linear_map
-                  (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃})))
-              ⊗⟨ α₁ ⟩
-                ↥ (
-                  LinearMap.range (AlgHom.to_linear_map (include_right {R = α₁} {A = α₂} {B = α₃})))
-            →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₃)
-          → ↥ (AlgHom.range (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃}))
-              ⊗⟨ α₁ ⟩ ↥ (AlgHom.range (include_right {R = α₁} {A = α₂} {B = α₃}))
-            →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₃
-      unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-          SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-      linear_equiv_include_range-cast_tensor_range_map x = x
-
-      unfoldable abbrev pub linear_equiv_include_range-cast_include_left_range :
-          (x : α₂
-            →ₗ⟨ α₁ ⟩
-              ↥ (
-                LinearMap.range (AlgHom.to_linear_map
-                  (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃}))))
-          → α₂ →ₗ⟨ α₁ ⟩ ↥ (AlgHom.range (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃}))
-      unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-          SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-      linear_equiv_include_range-cast_include_left_range x = x
-
-      unfoldable abbrev pub linear_equiv_include_range-cast_include_right_range :
-          (x : α₃
-            →ₗ⟨ α₁ ⟩
-              ↥ (LinearMap.range (AlgHom.to_linear_map (include_right {R = α₁} {A = α₂} {B = α₃}))))
-          → α₃ →ₗ⟨ α₁ ⟩ ↥ (AlgHom.range (include_right {R = α₁} {A = α₂} {B = α₃}))
-      unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-          SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-      linear_equiv_include_range-cast_include_right_range x = x
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ)
-        ⦃cT : Coded T⦄ ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄
-        ⦃sT : Semiring T⦄ ⦃algRT : Algebra R T⦄ where
-      pub linear_equiv_include_range-left_inverse :
-          Root.TensorProduct.map
-              (linear_equiv_include_range-cast_include_left_range (LinearMap.range_restrict (
-                AlgHom.to_linear_map (include_left {S = R} {A = S} {B = T}))))
-              (linear_equiv_include_range-cast_include_right_range (LinearMap.range_restrict (
-                AlgHom.to_linear_map (include_right {A = S} {B = T}))))
-            ∘ₛₗ⟨ RingHom.id R ⟩
-              linear_equiv_include_range-cast_tensor_range_map (
-                Submodule.mul_map
-                  (LinearMap.range (AlgHom.to_linear_map (include_left {S = R} {A = S} {B = T})))
-                  (LinearMap.range (AlgHom.to_linear_map (include_right {A = S} {B = T}))))
-          ≐ LinearMap.id
-      unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-          SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-      linear_equiv_include_range-left_inverse = in_eq (
-          Root.TensorProduct.ext' ⦃mM = _⦄ ⦃mN = _⦄ ⦃mP₂ = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄ ⦃modR₂P₂ = _⦄
-            λ x y.
-              let il = include_left {R = R} {S = R} {A = S} {B = T} in
-              let ir = include_right {R = R} {A = S} {B = T} in
-              let l = AlgHom.to_linear_map il in
-              let r = AlgHom.to_linear_map ir in
-              let f =
-                linear_equiv_include_range-cast_include_left_range (LinearMap.range_restrict l) in
-              let g =
-                linear_equiv_include_range-cast_include_right_range (LinearMap.range_restrict r) in
-              obtain (Surjective.unfold (LinearMap.Surjective-range_restrict l) x) λ a ha.
-                obtain (Surjective.unfold (LinearMap.Surjective-range_restrict r) y) λ b hb.
-                  let ex : x.0 ≡ a ⊗ₜ⟨ R ⟩ 𝟙 =
-                    sym (Subtype.ext_iff.0 ha)
-                    ∙ LinearMap.cod_restrict_apply _ l a
-                    ∙ AlgHom.to_linear_map_apply il a
-                    ∙ include_left_apply {S = R} a in
-                  let ey : y.0 ≡ 𝟙 ⊗ₜ⟨ R ⟩ b =
-                    sym (Subtype.ext_iff.0 hb)
-                    ∙ LinearMap.cod_restrict_apply _ r b
-                    ∙ AlgHom.to_linear_map_apply ir b
-                    ∙ include_right_apply b in
-                  ap
-                    (λ z.
-                      ⟦ Root.TensorProduct.map ⦃mM₂ = _⦄ ⦃mN₂ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₂N₂ = _⦄ f g ⟧
-                        z)
-                    (Submodule.mul_map-tmul _ _ x y
-                      ∙ ap₂ ◌*◌ ex ey
-                      ∙ tmul-mul-tmul {R = R} a 𝟙 𝟙 b
-                      ∙ ap₂ (Root.TensorProduct.tmul R) (mul-one a) (one-mul b))
-                  ∙ Root.TensorProduct.map-tmul ⦃mM₂ = _⦄ ⦃mN₂ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₂N₂ = _⦄ f g
-                      a b
-                  ∙ ap₂ (Root.TensorProduct.tmul R ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄) ha hb)
-
-      pub linear_equiv_include_range-right_inverse :
-          linear_equiv_include_range-cast_tensor_range_map (
-              Submodule.mul_map
-                (LinearMap.range (AlgHom.to_linear_map (include_left {S = R} {A = S} {B = T})))
-                (LinearMap.range (AlgHom.to_linear_map (include_right {A = S} {B = T}))))
-            ∘ₛₗ⟨ RingHom.id R ⟩
-              Root.TensorProduct.map
-                (linear_equiv_include_range-cast_include_left_range (LinearMap.range_restrict (
-                  AlgHom.to_linear_map (include_left {S = R} {A = S} {B = T}))))
-                (linear_equiv_include_range-cast_include_right_range (LinearMap.range_restrict (
-                  AlgHom.to_linear_map (include_right {A = S} {B = T}))))
-          ≐ LinearMap.id
-      linear_equiv_include_range-right_inverse =
-          let e = Root.TensorProduct.ext' (gen _ _ _ _ hl hr) in
-          in_eq
-            unfold AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-                SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌ in
-              e
-        where
-          gen :
-              (M N : Submodule R (S ⊗⟨ R ⟩ T)) (f : S →ₗ⟨ R ⟩ ↥ M) (g : T →ₗ⟨ R ⟩ ↥ N)
-              (hf : (x : S) → (⟦ f ⟧ x).0 ≡ x ⊗ₜ⟨ R ⟩ 𝟙) (hg : (y : T) → (⟦ g ⟧ y).0 ≡ 𝟙 ⊗ₜ⟨ R ⟩ y)
-              (x : S) (y : T)
-              → ⟦ Submodule.mul_map M N ∘ₛₗ⟨ RingHom.id R ⟩ Root.TensorProduct.map f g ⟧
-                  (x ⊗ₜ⟨ R ⟩ y)
-                ≡ ⟦ LinearMap.id {R = R} {M = S ⊗⟨ R ⟩ T} ⟧ (x ⊗ₜ⟨ R ⟩ y)
-          gen M N f g hf hg x y =
-              LinearMap.comp_apply (Submodule.mul_map M N) (Root.TensorProduct.map f g)
-                (x ⊗ₜ⟨ R ⟩ y)
-              ∙ ap ⟦ Submodule.mul_map M N ⟧ (Root.TensorProduct.map-tmul f g x y)
-              ∙ Submodule.mul_map-tmul M N (⟦ f ⟧ x) (⟦ g ⟧ y)
-              ∙ ap₂ ◌*◌ (hf x) (hg y)
-              ∙ tmul-mul-tmul x 𝟙 𝟙 y
-              ∙ ap₂ (λ (a : S) (b : T). a ⊗ₜ⟨ R ⟩ b) (mul-one x) (one-mul y)
-              ∙ sym (LinearMap.id_apply {R = R} (x ⊗ₜ⟨ R ⟩ y))
-
-          hl : (x : S)
-              → (⟦ LinearMap.range_restrict (AlgHom.to_linear_map
-                      (include_left {R = R} {S = R} {A = S} {B = T})) ⟧
-                  x).0
-                ≡ x ⊗ₜ⟨ R ⟩ 𝟙
-          hl x =
-              LinearMap.cod_restrict_apply _ _ x
-              ∙ AlgHom.to_linear_map_apply _ x
-              ∙ include_left_apply x
-
-          hr : (y : T)
-              → (⟦ LinearMap.range_restrict (AlgHom.to_linear_map
-                      (include_right {R = R} {A = S} {B = T})) ⟧
-                  y).0
-                ≡ 𝟙 ⊗ₜ⟨ R ⟩ y
-          hr y =
-              LinearMap.cod_restrict_apply _ _ y
-              ∙ AlgHom.to_linear_map_apply _ y
-              ∙ include_right_apply y
-
-    -- Given `R`-algebras `S, T`, there is a natural `R`-linear isomorphism from `S ⊗⟨ R ⟩ T` to
-    -- `S' ⊗⟨ R ⟩ T'` where `S', T'` are the images of `S, T` in `S ⊗⟨ R ⟩ T` respectively.
-    -- This is promoted to an `R`-algebra isomorphism
-    -- `Algebra.TensorProduct.alg_equiv_include_range`.
-    unfoldable pub linear_equiv_include_range {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ ⦃sT : Semiring T⦄
-        ⦃algRT : Algebra R T⦄
-        → S ⊗⟨ R ⟩ T
-          ≃ₗ⟨ R ⟩
-            ↥ (AlgHom.range (include_left {R = R} {S = R} {A = S} {B = T}))
-            ⊗⟨ R ⟩ ↥ (AlgHom.range (include_right {R = R} {A = S} {B = T}))
-    unfolding AlgHom.range AlgHom.to_linear_map include_left include_left_ring_hom include_right
-        DFunLike.coe LinearMap.cod_restrict LinearMap.flip LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ LinearMap.range LinearMap.to_add_monoid_hom RingHom.range_s Set Set.range
-        SetLike.coe Submodule.copy Subsemiring.copy
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk ◌∈ᵖ◌
-    linear_equiv_include_range R S T =
-        let f = AlgHom.to_linear_map (include_left {R = R} {S = R} {A = S} {B = T}) in
-        let g = AlgHom.to_linear_map (include_right {R = R} {A = S} {B = T}) in
-        LinearEquiv.of_linear_map ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄
-          (Root.TensorProduct.map ⦃mM₂ = _⦄ ⦃mN₂ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₂N₂ = _⦄
-            (LinearMap.range_restrict f) (LinearMap.range_restrict g))
-          (Submodule.mul_map (LinearMap.range f) (LinearMap.range g))
-          (linear_equiv_include_range-left_inverse R S T)
-          (linear_equiv_include_range-right_inverse R S T)
-
-    unfoldable abbrev pub linear_equiv_include_range-to_linear_map-cast {ℓ κ μ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-        ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃sα₃ : Semiring α₃⦄
-        ⦃algα₁α₃ : Algebra α₁ α₃⦄
-        (x : α₂ ⊗⟨ α₁ ⟩ α₃
-          →ₗ⟨ α₁ ⟩
-            ↥ (
-              LinearMap.range (AlgHom.to_linear_map
-                (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃})))
-            ⊗⟨ α₁ ⟩
-              ↥ (LinearMap.range (AlgHom.to_linear_map (include_right {R = α₁} {A = α₂} {B = α₃}))))
-        → α₂ ⊗⟨ α₁ ⟩ α₃
-          →ₗ⟨ α₁ ⟩
-            ↥ (AlgHom.range (include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃}))
-            ⊗⟨ α₁ ⟩ ↥ (AlgHom.range (include_right {R = α₁} {A = α₂} {B = α₃}))
-    unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-        SetLike.coe Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-    linear_equiv_include_range-to_linear_map-cast x = x
-
-    pub linear_equiv_include_range-to_linear_map {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ ⦃sT : Semiring T⦄
-        ⦃algRT : Algebra R T⦄
-        → (linear_equiv_include_range R S T).to_linear_map
-          ≡ linear_equiv_include_range-to_linear_map-cast (
-              Root.TensorProduct.map
-                (LinearMap.range_restrict (AlgHom.to_linear_map include_left))
-                (LinearMap.range_restrict (AlgHom.to_linear_map include_right)))
-    unfolding linear_equiv_include_range LinearEquiv.of_linear_map Submodule.copy Subsemiring.copy
-        ◌∈ᵖ◌
-    linear_equiv_include_range-to_linear_map R S T = refl
-
-pub mod LinearMap where
-  unfoldable abbrev pub cast_range {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-      ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃sα₃ : Semiring α₃⦄
-      ⦃algα₁α₃ : Algebra α₁ α₃⦄
-      (x : ↥ (
-            range (AlgHom.to_linear_map
-              (Algebra.TensorProduct.include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃})))
-          ⊗⟨ α₁ ⟩
-            ↥ (
-              range (AlgHom.to_linear_map
-                (Algebra.TensorProduct.include_right {R = α₁} {A = α₂} {B = α₃})))
-        →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₃)
-      → ↥ (AlgHom.range (Algebra.TensorProduct.include_left {R = α₁} {S = α₁} {A = α₂} {B = α₃}))
-          ⊗⟨ α₁ ⟩ ↥ (AlgHom.range (Algebra.TensorProduct.include_right {R = α₁} {A = α₂} {B = α₃}))
-        →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₃
-  unfolding AlgHom.range AlgHom.to_linear_map DFunLike.coe range RingHom.range_s SetLike.coe
-      Submodule.copy Subsemiring.copy ◌∈ᵖ◌
-  cast_range x = x
-
-pub mod Algebra where
-  pub mod TensorProduct where
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ)
-        ⦃cT : Coded T⦄ ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄
-        ⦃sT : Semiring T⦄ ⦃algRT : Algebra R T⦄ where
-      pub linear_equiv_include_range_symm_to_linear_map :
-          (LinearEquiv.symm (linear_equiv_include_range R S T)).to_linear_map
-          ≡ LinearMap.cast_range (
-              Submodule.mul_map
-                (LinearMap.range (AlgHom.to_linear_map include_left))
-                (LinearMap.range (AlgHom.to_linear_map include_right)))
-      unfolding linear_equiv_include_range LinearEquiv.of_linear_map
-      linear_equiv_include_range_symm_to_linear_map = refl
-
-      pub linear_equiv_include_range-tmul : (x : S) (y : T)
-          → ⟦ linear_equiv_include_range R S T ⟧ (x ⊗ₜ⟨ R ⟩ y)
-            ≡ ⟦ AlgHom.range_restrict (include_left {R = R} {S = R} {A = S} {B = T}) ⟧ x
-              ⊗ₜ⟨ R ⟩ ⟦ AlgHom.range_restrict (include_right {R = R} {A = S} {B = T}) ⟧ y
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.cod_restrict linear_equiv_include_range
-          Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-          FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.lcompₛₗ
-          LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
-          RingHomClass.to_ring_hom mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      linear_equiv_include_range-tmul x y = refl
-
-      pub linear_equiv_include_range_symm_tmul :
-          (x : ↥ (AlgHom.range (include_left {R = R} {S = R} {A = S} {B = T})))
-          (y : ↥ (AlgHom.range (include_right {R = R} {A = S} {B = T})))
-          → ⟦ LinearEquiv.symm (linear_equiv_include_range R S T) ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ x.0 * y.0
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-          linear_equiv_include_range DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.dom_restrict LinearMap.dom_restrict₁₂
-          LinearMap.dom_restrict₂ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
-          Quotient.lift_on' Quotient.mk Submodule.mul_map Submodule.subtype
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      linear_equiv_include_range_symm_tmul x y = refl
-
-    -- Given `R`-algebras `S, T`, there is a natural `R`-algebra isomorphism from `S ⊗⟨ R ⟩ T` to
-    -- `S' ⊗⟨ R ⟩ T'` where `S', T'` are the images of `S, T` in `S ⊗⟨ R ⟩ T` respectively.
-    unfoldable pub alg_equiv_include_range {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ ⦃sT : Semiring T⦄
-        ⦃algRT : Algebra R T⦄
-        → S ⊗⟨ R ⟩ T
-          ≃ₐ⟨ R ⟩
-            ↥ (AlgHom.range (include_left {R = R} {S = R} {A = S} {B = T}))
-            ⊗⟨ R ⟩ ↥ (AlgHom.range (include_right {R = R} {A = S} {B = T}))
-    alg_equiv_include_range R S T =
-        alg_equiv_of_linear_equiv_tensor_product (linear_equiv_include_range R S T)
-          (λ a₁ a₂ b₁ b₂. in_eq (
-            linear_equiv_include_range-tmul R S T (a₁ * a₂) (b₁ * b₂)
-            ∙ ap₂ (λ a b. a ⊗ₜ⟨ R ⟩ b) (map-mul (AlgHom.range_restrict include_left) a₁ a₂)
-                (map-mul (AlgHom.range_restrict include_right) b₁ b₂)
-            ∙ sym (tmul-mul-tmul _ _ _ _)
-            ∙ ap₂ ◌*◌ (sym (linear_equiv_include_range-tmul R S T a₁ b₁))
-                (sym (linear_equiv_include_range-tmul R S T a₂ b₂))))
-          (in_eq (
-            linear_equiv_include_range-tmul R S T 𝟙 𝟙
-            ∙ ap₂ (λ a b. a ⊗ₜ⟨ R ⟩ b) (map-one (AlgHom.range_restrict include_left))
-                (map-one (AlgHom.range_restrict include_right))
-            ∙ sym one_def))
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ)
-        ⦃cT : Coded T⦄ ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄
-        ⦃sT : Semiring T⦄ ⦃algRT : Algebra R T⦄ where
-      pub alg_equiv_include_range-to_alg_hom :
-          AlgEquiv.to_alg_hom (alg_equiv_include_range R S T)
-          ≡ map (AlgHom.range_restrict include_left) (AlgHom.range_restrict include_right)
-      unfolding AlgEquiv.to_alg_hom AlgHom.cod_restrict alg_equiv_include_range
-          linear_equiv_include_range alg_equiv_of_linear_equiv_tensor_product map
-          LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.lcompₛₗ LinearMap.restrict_scalars
-          RingHomClass.to_ring_hom
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-          mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
-      alg_equiv_include_range-to_alg_hom = refl
-
-      pub alg_equiv_include_range-tmul : (x : S) (y : T)
-          → ⟦ alg_equiv_include_range R S T ⟧ (x ⊗ₜ⟨ R ⟩ y)
-            ≡ ⟦ AlgHom.range_restrict (include_left {R = R} {S = R} {A = S} {B = T}) ⟧ x
-              ⊗ₜ⟨ R ⟩ ⟦ AlgHom.range_restrict (include_right {R = R} {A = S} {B = T}) ⟧ y
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.cod_restrict AlgHom.of_linear_map
-          alg_equiv_include_range linear_equiv_include_range
-          alg_equiv_of_linear_equiv_tensor_product alg_hom_of_linear_map_tensor_product Equiv.refl
-          FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-          FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.lcompₛₗ
-          LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk
-          RingHomClass.to_ring_hom mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      alg_equiv_include_range-tmul x y = refl
-
-      pub alg_equiv_include_range_symm_tmul :
-          (x : ↥ (AlgHom.range (include_left {R = R} {S = R} {A = S} {B = T})))
-          (y : ↥ (AlgHom.range (include_right {R = R} {A = S} {B = T})))
-          → ⟦ AlgEquiv.symm (alg_equiv_include_range R S T) ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ x.0 * y.0
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.symm alg_equiv_include_range
-          linear_equiv_include_range alg_equiv_of_linear_equiv_tensor_product DFunLike.coe
-          Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-          FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.dom_restrict
-          LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.mk₂ LinearMap.mk₂'
-          LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
-          MulEquiv.symm Quotient Quotient.lift_on' Quotient.mk RingEquiv.symm Submodule.mul_map
-          Submodule.subtype mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      alg_equiv_include_range_symm_tmul x y = refl
-
-pub mod Subalgebra where
-  -- If `A` and `B` are subalgebras in a commutative algebra `S` over `R`,
-  -- there is the natural `R`-algebra homomorphism
-  -- `A ⊗⟨ R ⟩ B →ₐ⟨ R ⟩ S` induced by multiplication in `S`.
-  unfoldable pub mul_map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (A B : Subalgebra R S)
-      → ↥ A ⊗⟨ R ⟩ ↥ B →ₐ⟨ R ⟩ S
-  mul_map A B = Algebra.TensorProduct.product_map (val A) (val B)
-
-pub mod Algebra where
-  pub mod TensorProduct where
-    pub alg_equiv_include_range_symm_to_alg_hom {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ ⦃sT : CommSemiring T⦄
-        ⦃algRT : Algebra R T⦄
-        → AlgEquiv.to_alg_hom (AlgEquiv.symm (alg_equiv_include_range R S T))
-          ≡ Subalgebra.mul_map (AlgHom.range include_left) (AlgHom.range include_right)
-    unfolding AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.of_linear_map alg_equiv_include_range
-        linear_equiv_include_range alg_equiv_of_linear_equiv_tensor_product
-        alg_hom_of_linear_map_tensor_product lift product_map LinearEquiv.of_linear_map
-        LinearMap.dom_restrict LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.of_class
-        LinearMap.restrict_scalars MulEquiv.symm RingEquiv.symm Subalgebra.mul_map Subalgebra.val
-        Submodule.mul_map Submodule.subtype
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-    alg_equiv_include_range_symm_to_alg_hom R S T = refl
-
-pub mod Subalgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    pub mul_map-tmul :
-        ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (A B : Subalgebra R S)
-        (a : ↥ A) (b : ↥ B)
-        → ⟦ mul_map A B ⟧ (a ⊗ₜ⟨ R ⟩ b) ≡ a.0 * b.0
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe Equiv.refl FreeAddMonoid.lift
-        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-        LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.of_class
-        LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
-        List.foldl Quotient Quotient.lift_on' Quotient.mk mul_map val
-        TensorProduct.AlgebraTensorModule.lift TensorProduct.lift TensorProduct.lift_add_hom
+    pub mul_map-tmul : (m : ↥ M) (n : ↥ N) → ⟦ mul_map ⟧ (m ⊗ₜ⟨ R ⟩ n) ≡ m.0 * n.0
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.dom_restrict LinearMap.dom_restrict₁₂
+        LinearMap.dom_restrict₂ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
+        Quotient.lift_on' Quotient.mk mul_map subtype TensorProduct.lift TensorProduct.lift_add_hom
         TensorProduct.lift_aux TensorProduct.tmul
-    mul_map-tmul A B a b = refl
+    mul_map-tmul m n = refl
 
-    pub mul_map-map-comp-eq {μ} :
-        {T : Type μ} ⦃cT : Coded T⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-        ⦃algRS : Algebra R S⦄ ⦃sT : CommSemiring T⦄ ⦃algRT : Algebra R T⦄ (A B : Subalgebra R S)
-        (f : S →ₐ⟨ R ⟩ T)
-        → AlgHom.comp
-            (mul_map (map f A) (map f B))
-            (Algebra.TensorProduct.map (AlgHom.subalgebra_map A f) (AlgHom.subalgebra_map B f))
-          ≡ AlgHom.comp f (mul_map A B)
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.cod_restrict AlgHom.comp
-        AlgHom.of_linear_map AlgHom.restrict_scalars AlgHom.subalgebra_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
-        Algebra.TensorProduct.include_left Algebra.TensorProduct.include_left_ring_hom
-        Algebra.TensorProduct.include_right Algebra.TensorProduct.lift Algebra.TensorProduct.map
-        Algebra.TensorProduct.product_map DFunLike.coe Equiv.refl FreeAddMonoid.lift
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
+      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ (M N : Submodule R S) {T : Type μ} ⦃cT : Coded T⦄
+      ⦃sT : Semiring T⦄ ⦃algRT : Algebra R T⦄ (f : S →ₐ⟨ R ⟩ T) where
+    pub mul_map-map-comp-eq :
+        mul_map (map (LinearMap.of_class f) M) (map (LinearMap.of_class f) N)
+          ∘ₗ TensorProduct.map
+              (LinearMap.submodule_map (LinearMap.of_class f) M)
+              (LinearMap.submodule_map (LinearMap.of_class {M₃ = T} f) N)
+        ≡ LinearMap.of_class f ∘ₗ mul_map M N
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
         FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-        LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.of_class
-        LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
-        List.foldl Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom mul_map val
-        TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.lift TensorProduct.lift_add_hom
-        TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul
-    mul_map-map-comp-eq A B f =
-        Algebra.TensorProduct.ext
-          (AlgHom.ext
-            λ x. ap (λ y. ⟦ f ⟧ x.0 * y) H ∙ mul-one _ ∙ sym (ap (λ y. ⟦ f ⟧ y) (mul-one x.0)))
-          (AlgHom.ext
-            λ x. ap (λ y. y * ⟦ f ⟧ x.0) H ∙ one-mul _ ∙ sym (ap (λ y. ⟦ f ⟧ y) (one-mul x.0)))
-      where
-        H : ⟦ f ⟧ 𝟙 ≡ 𝟙
-        H = out_eq (AlgHom.of_class-map_one {R = R} {A = S} f)
+        LinearMap.cod_restrict LinearMap.compl₂ LinearMap.compr₂ₛₗ LinearMap.dom_restrict
+        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.lcompₛₗ
+        LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.of_class
+        LinearMap.restrict LinearMap.submodule_map LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk mul_map subtype
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+        TensorProduct.mk TensorProduct.tmul
+    mul_map-map-comp-eq = TensorProduct.ext' λ x y. sym (map-mul f x.0 y.0)
 
-  unfoldable abbrev pub mul_map-to_linear_map-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : CommSemiring α₁⦄
-      ⦃sα₂ : CommSemiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a b : Subalgebra α₁ α₂}
-      (x : ↥ (⟦ to_submodule {R = α₁} {A = α₂} ⟧ a) ⊗⟨ α₁ ⟩ ↥ (⟦ to_submodule {R = α₁} {A = α₂} ⟧ b)
-        →ₗ⟨ α₁ ⟩ α₂)
-      → ↥ a ⊗⟨ α₁ ⟩ ↥ b →ₗ⟨ α₁ ⟩ α₂
-  unfolding DFunLike.coe SetLike.coe ◌∈ᵖ◌
-  mul_map-to_linear_map-cast x = x
+    pub coe-mul_map-comp-eq :
+        ⟦ mul_map
+            (map (LinearMap.of_class {M₃ = T} {σ = RingHom.id R} f) M)
+            (map {σ₁₂ = RingHom.id R} (LinearMap.of_class f) N) ⟧
+          ∘ ⟦ TensorProduct.map
+              (LinearMap.submodule_map (LinearMap.of_class {M₃ = T} f) M)
+              (LinearMap.submodule_map (LinearMap.of_class {M₃ = T} {σ = RingHom.id R} f) N) ⟧
+        ≡ ⟦ f ⟧ ∘ ⟦ mul_map M N ⟧
+    unfolding DFunLike.coe LinearMap.of_class
+    coe-mul_map-comp-eq = ap DFunLike.coe mul_map-map-comp-eq
+
+  pub mul_map-op {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
+      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ (M N : Submodule R S)
+      → mul_map
+          (⟦ RingEquiv.symm (equiv_opposite {R = R} {A = S}) ⟧ (MulOpposite.op M))
+          (⟦ RingEquiv.symm (equiv_opposite {R = R} {A = S}) ⟧ (MulOpposite.op N))
+        ≡ mul_map-op-cast (
+            (MulOpposite.op_linear_equiv R).to_linear_map
+            ∘ₗ mul_map N M
+            ∘ₗ (TensorProduct.congr
+                  (LinearEquiv.of_submodule' (LinearEquiv.symm (MulOpposite.op_linear_equiv R)) M)
+                  (LinearEquiv.of_submodule' (LinearEquiv.symm (MulOpposite.op_linear_equiv R)) N)
+                ≪≫ₗ TensorProduct.comm R (↥ M) (↥ N)).to_linear_map)
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient Equiv.trans
+      FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+      FreeAddMonoid.to_list LinearEquiv.of_eq LinearEquiv.of_linear_map LinearEquiv.of_submodule'
+      LinearEquiv.of_submodules LinearEquiv.submodule_map LinearEquiv.trans LinearMap.compl₂
+      LinearMap.dom_restrict LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip
+      LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
+      LinearMap.to_add_monoid_hom' List.foldl MulEquiv.symm MulOpposite.op_add_equiv
+      MulOpposite.op_equiv MulOpposite.op_linear_equiv Quotient.lift_on' Quotient.mk RingEquiv.symm
+      mul_map equiv_opposite subtype TensorProduct.comm TensorProduct.congr TensorProduct.lift
+      TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+      TensorProduct.tmul
+  mul_map-op {R} ⦃cR⦄ ⦃cS⦄ ⦃sR⦄ ⦃sS⦄ ⦃algRS⦄ M N =
+      unfold DFunLike.coe MulOpposite in
+      let coded₁ = MulOpposite.coded in
+      let inst_semiring₁ = MulOpposite.semiring ⦃cR = cS⦄ ⦃sR = sS⦄ in
+      let op_monoid = inst_semiring₁.to_add_comm_monoid in
+      let to_module₁ = Algebra.to_module ⦃cR = cR⦄ ⦃cA = coded₁⦄ ⦃sA = inst_semiring₁⦄ in
+      let inst_membership₁ = SetLike.has_membership in
+      let add_monoid = sS.to_add_comm_monoid in
+      let op_add_monoid = MulOpposite.add_comm_monoid ⦃cα = cS⦄ ⦃mα = add_monoid⦄ in
+      let coded₂ = coded ⦃cM = coded₁⦄ in
+      let coded₃ = MulOpposite.coded in
+      let mul₁ = mul ⦃cR = cR⦄ ⦃cA = coded₁⦄ in
+      let inst_mul₁ = MulOpposite.has_mul in
+      let pointwise_add₁ = pointwise_add ⦃cR = cR⦄ ⦃cM = coded₁⦄ ⦃mM = op_add_monoid⦄ in
+      let inst_add₁ = MulOpposite.has_add in
+      let symm₁ =
+        RingEquiv.symm ⦃cR = coded₂⦄ ⦃cS = coded₃⦄ ⦃mulR = mul₁⦄ ⦃addR = pointwise_add₁⦄
+          (equiv_opposite ⦃cR = cR⦄ ⦃sR = sR⦄ ⦃cA = cS⦄ ⦃sA = sS⦄ ⦃algRA = algRS⦄) in
+      let to_fun_like₁ =
+        EquivLike.to_fun_like ⦃cα = coded₃⦄ ⦃cβ = coded₂⦄
+          ⦃elE = RingEquiv.equiv_like ⦃cR = coded₃⦄ ⦃cS = coded₂⦄ ⦃mulR = inst_mul₁⦄ ⦃mulS = mul₁⦄
+            ⦃addR = inst_add₁⦄ ⦃addS = pointwise_add₁⦄⦄ in
+      let M' = ⟦ symm₁ ⟧⟨ to_fun_like₁ ⟩ (MulOpposite.op M) in
+      let N' = ⟦ symm₁ ⟧⟨ to_fun_like₁ ⟩ (MulOpposite.op N) in
+      TensorProduct.ext' ⦃cR = cR⦄ ⦃cR₂ = cR⦄ ⦃sR = sR⦄ ⦃sR₂ = sR⦄
+        ⦃cN = Subtype.coded ⦃cα = coded₁⦄ {p = λ x. x ∈ᵖ⟬ inst_membership₁ ⟭ N'}⦄ ⦃cP₂ = coded₁⦄
+        ⦃mM = add_comm_monoid M'⦄ ⦃mN = add_comm_monoid N'⦄ ⦃mP₂ = op_monoid⦄ ⦃modRM = _⦄
+        ⦃modRN = _⦄ ⦃modR₂P₂ = to_module₁⦄ {g = mul_map ⦃cR = cR⦄ ⦃cS = coded₁⦄ ⦃sR = sR⦄ M' N'}
+        λ x x'. unfold Quotient in refl
 
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (A : Subalgebra R S) where
-    pub mul_map-to_linear_map : (B : Subalgebra R S)
-        → AlgHom.to_linear_map (mul_map A B)
-          ≡ mul_map-to_linear_map-cast (
-              Submodule.mul_map
-                (⟦ to_submodule {R = R} {A = S} ⟧ A)
-                (⟦ to_submodule {R = R} {A = S} ⟧ B))
-    unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe LinearMap.dom_restrict
-        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.mk₂'ₛₗ
-        LinearMap.of_class LinearMap.restrict_scalars SetLike.coe mul_map val Submodule.mul_map
-        Submodule.subtype TensorProduct.AlgebraTensorModule.lift ◌∈ᵖ◌
-    mul_map-to_linear_map B = refl
+      ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ where
+    pub mul_map_comm_of_Commute : (M N : Submodule R S) (hc : (m : ↥ M) (n : ↥ N) → Commute m.0 n.0)
+        → mul_map N M ≡ mul_map M N ∘ₗ (TensorProduct.comm R (↥ N) (↥ M)).to_linear_map
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' Commuteᵖ DFunLike.coe Equiv.refl
+        FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+        FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.dom_restrict
+        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+        Quotient.lift_on' Quotient.mk SemiconjByᵖ mul_map subtype TensorProduct.comm
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+        TensorProduct.tmul
+    mul_map_comm_of_Commute M N hc =
+        TensorProduct.ext' λ (n : ↥ N) (m : ↥ M). dec (Commute.symm (hc m n))
 
-    pub mul_map_comm : (B : Subalgebra R S)
-        → mul_map B A
-          ≡ AlgHom.comp
-              (mul_map A B)
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.comm R (↥ B) (↥ A)))
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.to_alg_hom AlgHom.comp
-        AlgHom.of_linear_map AlgHom.restrict_scalars AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.comm
-        Algebra.TensorProduct.include_left Algebra.TensorProduct.include_left_ring_hom
-        Algebra.TensorProduct.include_right Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe Equiv.refl FreeAddMonoid.lift
+    pub mul_map-comp-r_tensor :
+        {M : Submodule R S} (N : Submodule R S) {M' : Submodule R S} (hM : M' ≤ M)
+        → mul_map M N ∘ₗ LinearMap.r_tensor (↥ N) (inclusion hM) ≡ mul_map M' N
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearMap.cod_restrict LinearMap.compl₂ LinearMap.dom_restrict LinearMap.dom_restrict₁₂
+        LinearMap.dom_restrict₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ LinearMap.r_tensor LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+        List.foldl Quotient Quotient.lift_on' Quotient.mk mul_map inclusion subtype
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+        TensorProduct.mk TensorProduct.tmul
+    mul_map-comp-r_tensor N hM = TensorProduct.ext' λ _ _. refl
+
+    pub mul_map-comp-l_tensor : (M : Submodule R S) {N N' : Submodule R S} (hN : N' ≤ N)
+        → mul_map M N ∘ₗ LinearMap.l_tensor (↥ M) (inclusion hN) ≡ mul_map M N'
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearMap.cod_restrict LinearMap.compl₂ LinearMap.dom_restrict LinearMap.dom_restrict₁₂
+        LinearMap.dom_restrict₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.mk₂
+        LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+        List.foldl Quotient Quotient.lift_on' Quotient.mk mul_map inclusion subtype
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+        TensorProduct.mk TensorProduct.tmul
+    mul_map-comp-l_tensor M {N'} hN =
+        TensorProduct.ext' ⦃mM = _⦄ ⦃mN = add_comm_monoid N'⦄ ⦃modRM = has_module M⦄ λ _ _. refl
+
+    pub mul_map-comp-map-inclusion : {M N M' N' : Submodule R S} (hM : M' ≤ M) (hN : N' ≤ N)
+        → mul_map M N ∘ₗ TensorProduct.map (inclusion hM) (inclusion hN) ≡ mul_map M' N'
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearMap.cod_restrict LinearMap.compl₂ LinearMap.dom_restrict LinearMap.dom_restrict₁₂
+        LinearMap.dom_restrict₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+        Quotient.lift_on' Quotient.mk mul_map inclusion subtype TensorProduct.lift
+        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+        TensorProduct.tmul
+    mul_map-comp-map-inclusion hM hN = TensorProduct.ext' λ _ _. refl
+
+    pub mul_map-eq-mul'-comp-map_incl :
+        (M N : Submodule R S) → mul_map M N ≡ LinearMap.mul' R S ∘ₗ TensorProduct.map_incl M N
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearMap.compl₂ LinearMap.dom_restrict LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂
+        LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.mul' LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+        Quotient.lift_on' Quotient.mk mul_map TensorProduct.lift TensorProduct.lift_add_hom
+        TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
+    mul_map-eq-mul'-comp-map_incl M N = TensorProduct.ext' λ _ _. refl
+
+    pub mul_map-range : (M N : Submodule R S) → LinearMap.range (mul_map M N) ≡ M * N
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.dom_restrict LinearMap.dom_restrict₁₂
+        LinearMap.dom_restrict₂ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.range
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+        Quotient.mk Set Set.range SetLike.coe mul_map copy subtype TensorProduct.lift
+        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul ◌∈ᵖ◌ ◌≤ᵖ◌
+    mul_map-range M N =
+        le_antisymm
+          (dec (
+            in_all₂ λ y a. obtain (out_ex a) λ x' h.
+              subst (λ (z : S). El (z ∈ᵖ M * N)) (dec h)
+                (TensorProduct.induction_on ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = has_module M⦄
+                  ⦃modRN = has_module N⦄ x' (λ a b. mul-mem-mul {M = M} {N = N} (dec a.1) (dec b.1))
+                  λ a b ha hb.
+                    subst⁻¹ (λ (z : S). El (z ∈ᵖ M * N))
+                      (map-add
+                        ⦃addM = TensorProduct.has_add R (↥ M) (↥ N) ⦃mM = _⦄ ⦃mN = _⦄
+                          ⦃modRM = has_module M⦄ ⦃modRN = has_module N⦄⦄
+                        ⦃ahF = LinearMap.add_hom_class ⦃mM = _⦄ ⦃modRM = _⦄⦄ (mul_map M N) a b)
+                      (add-mem {M = S} {s = M * N} (dec ha) (dec hb)))))
+          ((mul-le {M = M} {N = N} {P = LinearMap.range ⦃mM = _⦄ ⦃modRM = _⦄ (mul_map M N)}).1
+            λ m hm n hn. dec (
+              in_ex
+                (◌⊗ₜ⟨◌⟩◌ ⦃mM = _⦄ ⦃mN = _⦄ (m, hm) R ⦃modRM = has_module M⦄ ⦃modRN = has_module N⦄
+                  (n, hn))
+                in_refl))
+
+    -- If `M` and `N` are submodules in an algebra `S` over `R`, there is the natural `R`-linear map
+    -- `M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ M * N` induced by multiplication in `S`,
+    -- which is surjective (`Submodule.mul_map'-Surjective`).
+    unfoldable pub mul_map' : (M N : Submodule R S) → ↥ M ⊗⟨ R ⟩ ↥ N →ₗ⟨ R ⟩ ↥ (M * N)
+    mul_map' M N =
+        (LinearEquiv.of_eq (LinearMap.range (mul_map M N)) (M * N)
+          (in_eq (mul_map-range M N))).to_linear_map
+        ∘ₗ LinearMap.range_restrict (mul_map M N)
+
+    pub val-mul_map'-tmul :
+        {M N : Submodule R S} (m : ↥ M) (n : ↥ N) → (⟦ mul_map' M N ⟧ (m ⊗ₜ⟨ R ⟩ n)).0 ≡ m.0 * n.0
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+        FreeAddMonoid.to_list LinearEquiv.of_eq LinearMap.cod_restrict LinearMap.dom_restrict
+        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+        Quotient Quotient.lift_on' Quotient.mk mul_map mul_map' subtype TensorProduct.lift
+        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul
+    val-mul_map'-tmul m n = refl
+
+    pub mul_map'-Surjective : (M N : Submodule R S) → Surjective ⟦ mul_map' M N ⟧
+    unfolding DFunLike.coe mul_map'
+    mul_map'-Surjective M N =
+        (EquivLike.comp-Surjective _ (
+            LinearEquiv.of_eq (LinearMap.range ⦃mM = _⦄ ⦃modRM = _⦄ (mul_map M N)) (M * N)
+              (in_eq (mul_map-range M N)))).1
+          (LinearMap.Surjective-range_restrict ⦃mM = _⦄ ⦃modRM = _⦄ (mul_map M N))
+
+    pub l_tensor_one'-range-mul-map : (N : Submodule R S)
+        → LinearMap.range (mul_map (⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ) N) ≐ N
+    l_tensor_one'-range-mul-map N = rw (Algebra.to_submodule-bot, mul_map-range, one-mul N) in_refl
+
+    -- If `N` is a submodule in an algebra `S` over `R`, there is the natural `R`-linear map
+    -- `i R ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ N` induced by multiplication in `S`, here `i : R → S` is the structure
+    -- map. This is promoted to an isomorphism of `R`-modules as `Submodule.l_tensor_one`. Use that
+    -- instead.
+    unfoldable pub l_tensor_one' :
+        (N : Submodule R S) → ↥ (⊥ₒ {α = Subalgebra R S}) ⊗⟨ R ⟩ ↥ N →ₗ⟨ R ⟩ ↥ N
+    unfolding DFunLike.coe SetLike.coe ◌∈ᵖ◌
+    l_tensor_one' N =
+        (LinearEquiv.of_eq _ N (l_tensor_one'-range-mul-map N)).to_linear_map
+        ∘ₗ LinearMap.range_restrict ⦃mM = _⦄ ⦃modRM = _⦄
+            (mul_map (⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ) N)
+
+    pub l_tensor_one'-tmul : {N : Submodule R S} (y : R) (n : ↥ N)
+        → ⟦ l_tensor_one' N ⟧ (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ y ⊗ₜ⟨ R ⟩ n) ≡ y • n
+    unfolding LinearEquiv.of_eq LinearMap.cod_restrict l_tensor_one'
+    l_tensor_one'-tmul {N} y n =
+        Injective.unfold Subtype.val-Injective _ _
+          (mul_map-tmul _ N _ _ ∙ sym (Algebra.smul_def y n.0))
+
+    pub l_tensor_one'-one-tmul :
+        {N : Submodule R S} (n : ↥ N) → ⟦ l_tensor_one' N ⟧ (𝟙 ⊗ₜ⟨ R ⟩ n) ≡ n
+    l_tensor_one'-one-tmul {N} n =
+        let B = ↥ (⊥ₒ {α = Subalgebra R S}) in
+        ap (λ z. ⟦ l_tensor_one' N ⟧ (z ⊗ₜ⟨ R ⟩ n))
+          (sym (
+            map-one
+              ⦃ohF = MonoidHomClass-to_one_hom_class ⦃moM = MulOneClass.to_mul_one⦄
+                ⦃moN = MulOneClass.to_mul_one⦄⦄
+              (algebra_map R B)))
+        ∙ l_tensor_one'-tmul 𝟙 n
+        ∙ one-smul R n
+
+    pub l_tensor_one-right_inv-tmul :
+        (N : Submodule R S) (r : ↥ (⊥ₒ {α = Subalgebra R S})) (n : ↥ N)
+        → ⟦ ⟦ TensorProduct.mk R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ N) ⟧ 𝟙
+              ∘ₛₗ⟨ RingHom.id R ⟩ l_tensor_one' N ⟧
+            (r ⊗ₜ⟨ R ⟩ n)
+          ≐ ⟦ LinearMap.id {R = R} {M = ↥ (⊥ₒ {α = Subalgebra R S}) ⊗⟨ R ⟩ ↥ N} ⟧ (r ⊗ₜ⟨ R ⟩ n)
+    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Set Set.range
+        TensorProduct.mk ◌∈ᵖ◌
+    l_tensor_one-right_inv-tmul N r n = obtain (out_ex (Algebra.mem-bot.0 r.1)) λ x h.
+        let B = Subtype (Membership.memᵖ (⊥ₒ {α = Subalgebra R S})) in
+        let h' : ⟦ algebra_map R B ⟧ x ≡ r =
+          Injective.unfold Subtype.val-Injective (⟦ algebra_map R B ⟧ x) r (dec h) in
+        let e =
+          ap (λ t. 𝟙 ⊗ₜ⟨ R ⟩ t) (l_tensor_one'-tmul x n)
+          ∙ sym (TensorProduct.smul-tmul x 𝟙 n)
+          ∙ ap (λ t. t ⊗ₜ⟨ R ⟩ n) (Algebra.smul_def {A = B} x 𝟙 ∙ mul-one _) in
+        in_eq (subst (λ t. 𝟙 ⊗ₜ⟨ R ⟩ ⟦ l_tensor_one' N ⟧ (t ⊗ₜ⟨ R ⟩ n) ≡ t ⊗ₜ⟨ R ⟩ n) h' e)
+
+    -- If `N` is a submodule in an algebra `S` over `R`,
+    -- there is the natural isomorphism of `R`-modules between
+    -- `i R ⊗⟨ R ⟩ N` and `N` induced by multiplication in `S`, here `i : R → S` is the structure
+    -- map. This generalizes `TensorProduct.lid` as `i R` is not necessarily isomorphic to `R`.
+    unfoldable pub l_tensor_one :
+        (N : Submodule R S) → ↥ (⊥ₒ {α = Subalgebra R S}) ⊗⟨ R ⟩ ↥ N ≃ₗ⟨ R ⟩ ↥ N
+    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ TensorProduct.mk
+    l_tensor_one N =
+        LinearEquiv.of_linear_map (l_tensor_one' N)
+          (⟦ TensorProduct.mk R (↥ ⊥ₒ {α = Subalgebra R S}) (↥ N) ⟧ 𝟙)
+          (in_eq (LinearMap.ext λ x. Subtype.ext (ap (λ a. a.0) (l_tensor_one'-one-tmul x))))
+          (in_eq (TensorProduct.ext' λ r n. dec (l_tensor_one-right_inv-tmul N r n)))
+
+    pub l_tensor_one-tmul : {N : Submodule R S} (y : R) (n : ↥ N)
+        → ⟦ l_tensor_one N ⟧ (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ y ⊗ₜ⟨ R ⟩ n) ≡ y • n
+    unfolding DFunLike.coe LinearEquiv.of_linear_map l_tensor_one l_tensor_one' TensorProduct.coded
+    l_tensor_one-tmul y n = l_tensor_one'-tmul y n
+
+    pub l_tensor_one-one-tmul : {N : Submodule R S} (n : ↥ N) → ⟦ l_tensor_one N ⟧ (𝟙 ⊗ₜ⟨ R ⟩ n) ≡ n
+    unfolding DFunLike.coe LinearEquiv.of_linear_map l_tensor_one l_tensor_one' TensorProduct.coded
+    l_tensor_one-one-tmul n = l_tensor_one'-one-tmul n
+
+    pub l_tensor_one_symm_apply :
+        {N : Submodule R S} (n : ↥ N) → ⟦ LinearEquiv.symm (l_tensor_one N) ⟧ n ≡ 𝟙 ⊗ₜ⟨ R ⟩ n
+    unfolding AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient DFunLike.coe LinearEquiv.of_linear_map
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Quotient.mk l_tensor_one TensorProduct.mk
+        TensorProduct.tmul
+    l_tensor_one_symm_apply n = refl
+
+    pub mul_map-one_left_eq : (N : Submodule R S)
+        → mul_map (⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ) N
+          ≡ mul_map-one_left_eq-cast (subtype N ∘ₗ (l_tensor_one N).to_linear_map)
+    unfolding LinearEquiv.of_eq LinearEquiv.of_linear_map LinearMap.cod_restrict SetLike.coe
+        l_tensor_one l_tensor_one' subtype ◌∈ᵖ◌
+    mul_map-one_left_eq N = refl
+
+    pub r_tensor_one'-range-mul-map : (M : Submodule R S)
+        → LinearMap.range (mul_map M (⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ)) ≐ M
+    r_tensor_one'-range-mul-map M = rw (Algebra.to_submodule-bot, mul_map-range, mul-one M) in_refl
+
+    -- If `M` is a submodule in an algebra `S` over `R`, there is the natural `R`-linear map
+    -- `M ⊗⟨ R ⟩ i R →ₗ⟨ R ⟩ M` induced by multiplication in `S`, here `i : R → S` is the structure
+    -- map. This is promoted to an isomorphism of `R`-modules as `Submodule.r_tensor_one`. Use that
+    -- instead.
+    unfoldable pub r_tensor_one' :
+        (M : Submodule R S) → ↥ M ⊗⟨ R ⟩ ↥ (⊥ₒ {α = Subalgebra R S}) →ₗ⟨ R ⟩ ↥ M
+    unfolding DFunLike.coe SetLike.coe ◌∈ᵖ◌
+    r_tensor_one' M =
+        let N = ⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ in
+        ◌∘ₗ◌ (LinearEquiv.of_eq _ M (r_tensor_one'-range-mul-map M)).to_linear_map (
+          LinearMap.range_restrict
+            ⦃mM = TensorProduct.add_comm_monoid ⦃mM = add_comm_monoid M⦄ ⦃mN = add_comm_monoid N⦄
+              ⦃modRM = has_module M⦄ ⦃modRN = has_module N⦄⦄
+            ⦃modRM = TensorProduct.has_module ⦃mM = add_comm_monoid M⦄ ⦃mN = add_comm_monoid N⦄
+              ⦃modRM = has_module M⦄ ⦃modRN = has_module N⦄⦄
+            (mul_map M N))
+
+    pub r_tensor_one'-tmul : {M : Submodule R S} (y : R) (m : ↥ M)
+        → ⟦ r_tensor_one' M ⟧ (m ⊗ₜ⟨ R ⟩ ⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ y) ≡ y • m
+    unfolding LinearEquiv.of_eq LinearMap.cod_restrict r_tensor_one'
+    r_tensor_one'-tmul {M} y m =
+        Injective.unfold Subtype.val-Injective _ _
+          (mul_map-tmul M _ _ _ ∙ sym (Algebra.smul_def y m.0 ∙ Algebra.commutes y m.0))
+
+    pub r_tensor_one'-tmul-one :
+        {M : Submodule R S} (m : ↥ M) → ⟦ r_tensor_one' M ⟧ (m ⊗ₜ⟨ R ⟩ 𝟙) ≡ m
+    r_tensor_one'-tmul-one {M} m =
+        ap (λ z. ⟦ r_tensor_one' M ⟧ (m ⊗ₜ⟨ R ⟩ z))
+          (sym (
+            map-one
+              ⦃ohF = MonoidHomClass-to_one_hom_class ⦃moM = _⦄ ⦃moN = _⦄
+                ⦃i = RingHomClass.to_monoid_hom_class⦄⦄
+              (algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})))))
+        ∙ r_tensor_one'-tmul 𝟙 m
+        ∙ one-smul R m
+
+    pub r_tensor_one-left_inv : (M : Submodule R S)
+        → r_tensor_one' M
+            ∘ₛₗ⟨ RingHom.id R ⟩
+              ((TensorProduct.comm R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ M)).to_linear_map
+                ∘ₗ ⟦ TensorProduct.mk R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ M) ⟧ 𝟙)
+          ≐ LinearMap.id
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
         FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
         LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-        LinearMap.of_class LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
-        LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
-        RingHomClass.to_ring_hom mul_map val TensorProduct.AlgebraTensorModule.lift
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.comm TensorProduct.lift
-        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul
-    mul_map_comm B =
-        Algebra.TensorProduct.ext
-          (AlgHom.ext λ (x : ↥ B). mul_map-tmul B A x 𝟙 ∙ mul_comm _ _ ∙ sym (mul_map-tmul A B 𝟙 x))
-          (AlgHom.ext λ (x : ↥ A). mul_map-tmul B A 𝟙 x ∙ mul_comm _ _ ∙ sym (mul_map-tmul A B x 𝟙))
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+        Quotient.mk TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom
+        TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul
+    r_tensor_one-left_inv M = in_eq (LinearMap.ext r_tensor_one'-tmul-one)
 
-    pub mul_map-range : (B : Subalgebra R S) → AlgHom.range (mul_map A B) ≡ A ⊔ B
-    unfolding mul_map
-    mul_map-range B =
-        Algebra.TensorProduct.product_map-range (val A) (val B)
-        ∙ grind only (range-val A, range-val B)
-
-    pub mul_map-bot_left_eq :
-        mul_map ⊥ₒ A ≡ AlgHom.comp (val A) (AlgEquiv.to_alg_hom (l_tensor_bot A))
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe LinearMap.dom_restrict
-        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.mk₂'ₛₗ
-        LinearMap.of_class LinearMap.restrict_scalars RingHomClass.to_ring_hom SetLike.coe
-        l_tensor_bot mul_map val Submodule.mul_map Submodule.subtype
-        TensorProduct.AlgebraTensorModule.lift ◌∈ᵖ◌
-    mul_map-bot_left_eq =
-        Injective.unfold (AlgHom.to_linear_map-Injective ⦃sA = _⦄ ⦃algRA = _⦄) _ _
-          (Submodule.mul_map-one_left_eq (⟦ to_submodule {R = R} {A = S} ⟧ A))
-
-    pub mul_map-bot_right_eq :
-        mul_map A ⊥ₒ ≡ AlgHom.comp (val A) (AlgEquiv.to_alg_hom (r_tensor_bot A))
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe LinearMap.dom_restrict
-        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.mk₂'ₛₗ
-        LinearMap.of_class LinearMap.restrict_scalars RingHomClass.to_ring_hom SetLike.coe mul_map
-        r_tensor_bot val Submodule.mul_map Submodule.subtype TensorProduct.AlgebraTensorModule.lift
-        ◌∈ᵖ◌
-    mul_map-bot_right_eq =
-        Injective.unfold (AlgHom.to_linear_map-Injective ⦃sA = _⦄ ⦃algRA = _⦄) _ _
-          (Submodule.mul_map-one_right_eq (⟦ to_submodule {R = R} {A = S} ⟧ A))
-
-    -- If `A` and `B` are subalgebras in a commutative algebra `S` over `R`,
-    -- there is the natural `R`-algebra homomorphism
-    -- `A ⊗⟨ R ⟩ B →ₐ⟨ R ⟩ A ⊔ B` induced by multiplication in `S`,
-    -- which is surjective (`Subalgebra.mul_map'-Surjective`).
-    unfoldable pub mul_map' : (B : Subalgebra R S) → ↥ A ⊗⟨ R ⟩ ↥ B →ₐ⟨ R ⟩ ↥ (A ⊔ B)
-    mul_map' B =
-        AlgHom.comp
-          (AlgEquiv.to_alg_hom
-            (equiv_of_eq (AlgHom.range (mul_map A B)) (A ⊔ B) (in_eq (mul_map-range B))))
-          (AlgHom.range_restrict (mul_map A B))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ where
-    pub val-mul_map'-tmul :
-        {A B : Subalgebra R S} (a : ↥ A) (b : ↥ B) → (⟦ mul_map' A B ⟧ (a ⊗ₜ⟨ R ⟩ b)).0 ≡ a.0 * b.0
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.to_alg_hom AlgHom.cod_restrict
-        AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-        Algebra.TensorProduct.product_map DFunLike.coe Equiv.refl FreeAddMonoid.lift
+    pub r_tensor_one-right_inv-tmul :
+        (M : Submodule R S) (n : ↥ M) (r : ↥ (⊥ₒ {α = Subalgebra R S}))
+        → ⟦ ((TensorProduct.comm R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ M)).to_linear_map
+                ∘ₗ ⟦ TensorProduct.mk R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ M) ⟧ 𝟙)
+              ∘ₛₗ⟨ RingHom.id R ⟩ r_tensor_one' M ⟧
+            (n ⊗ₜ⟨ R ⟩ r)
+          ≐ ⟦ LinearMap.id {R = R} {M = ↥ M ⊗⟨ R ⟩ ↥ (⊥ₒ {α = Subalgebra R S})} ⟧ (n ⊗ₜ⟨ R ⟩ r)
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
         FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-        LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.of_class
-        LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
-        List.foldl Quotient Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom mul_map mul_map'
-        equiv_of_eq val TensorProduct.AlgebraTensorModule.lift TensorProduct.lift
-        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul
-    val-mul_map'-tmul a b = refl
+        LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+        Quotient.mk Set Set.range TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom
+        TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul ◌∈ᵖ◌
+    r_tensor_one-right_inv-tmul M n r = obtain (out_ex (Algebra.mem-bot.0 r.1)) λ x h.
+        let B = Subtype (Membership.memᵖ (⊥ₒ {α = Subalgebra R S})) in
+        let h' : ⟦ algebra_map R B ⟧ x ≡ r =
+          Injective.unfold Subtype.val-Injective (⟦ algebra_map R B ⟧ x) r (dec h) in
+        let e =
+          ap (λ t. t ⊗ₜ⟨ R ⟩ 𝟙) (r_tensor_one'-tmul x n)
+          ∙ TensorProduct.smul-tmul {N = B} x n 𝟙
+          ∙ ap (λ t. n ⊗ₜ⟨ R ⟩ t) (Algebra.smul_def x 𝟙 ∙ mul-one _) in
+        in_eq (subst (λ t. ⟦ r_tensor_one' M ⟧ (n ⊗ₜ⟨ R ⟩ t) ⊗ₜ⟨ R ⟩ 𝟙 ≡ n ⊗ₜ⟨ R ⟩ t) h' e)
 
-    pub mul_map'-Surjective : (A B : Subalgebra R S) → Surjective ⟦ mul_map' A B ⟧
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom mul_map'
-    mul_map'-Surjective A B =
-        let g = mul_map A B in
-        (EquivLike.comp-Surjective ⟦ AlgHom.range_restrict g ⟧
-            (equiv_of_eq (AlgHom.range g) (A ⊔ B) (in_eq (mul_map-range A B)))).1
-          (AlgHom.range_restrict-Surjective g)
+    -- If `M` is a submodule in an algebra `S` over `R`,
+    -- there is the natural isomorphism of `R`-modules between
+    -- `M ⊗⟨ R ⟩ i R` and `M` induced by multiplication in `S`, here `i : R → S` is the structure
+    -- map. This generalizes `TensorProduct.rid` as `i R` is not necessarily isomorphic to `R`.
+    unfoldable pub r_tensor_one :
+        (M : Submodule R S) → ↥ M ⊗⟨ R ⟩ ↥ (⊥ₒ {α = Subalgebra R S}) ≃ₗ⟨ R ⟩ ↥ M
+    r_tensor_one M =
+        LinearEquiv.of_linear_map (r_tensor_one' M)
+          ((TensorProduct.comm R (↥ ⊥ₒ {α = Subalgebra R S}) (↥ M)).to_linear_map
+            ∘ₗ ⟦ TensorProduct.mk R (↥ ⊥ₒ {α = Subalgebra R S}) (↥ M) ⟧ 𝟙)
+          (r_tensor_one-left_inv M)
+          (in_eq (TensorProduct.ext' λ n r. dec (r_tensor_one-right_inv-tmul M n r)))
+
+    pub r_tensor_one-tmul : {M : Submodule R S} (y : R) (m : ↥ M)
+        → ⟦ r_tensor_one M ⟧ (m ⊗ₜ⟨ R ⟩ ⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ y) ≡ y • m
+    unfolding DFunLike.coe LinearEquiv.of_linear_map r_tensor_one r_tensor_one' TensorProduct.coded
+    r_tensor_one-tmul y m = r_tensor_one'-tmul y m
+
+    pub r_tensor_one-tmul-one : {M : Submodule R S} (m : ↥ M) → ⟦ r_tensor_one M ⟧ (m ⊗ₜ⟨ R ⟩ 𝟙) ≡ m
+    unfolding DFunLike.coe LinearEquiv.of_linear_map r_tensor_one r_tensor_one' TensorProduct.coded
+    r_tensor_one-tmul-one m = r_tensor_one'-tmul-one m
+
+    pub r_tensor_one_symm_apply :
+        {M : Submodule R S} (m : ↥ M) → ⟦ LinearEquiv.symm (r_tensor_one M) ⟧ m ≡ m ⊗ₜ⟨ R ⟩ 𝟙
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.flip
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk r_tensor_one
+        TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux
+        TensorProduct.mk TensorProduct.tmul
+    r_tensor_one_symm_apply m = refl
+
+    pub mul_map-one_right_eq : (M : Submodule R S)
+        → mul_map M (⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ ⊥ₒ)
+          ≡ mul_map-one_right_eq-cast (subtype M ∘ₗ (r_tensor_one M).to_linear_map)
+    unfolding LinearEquiv.of_eq LinearEquiv.of_linear_map LinearMap.cod_restrict SetLike.coe
+        r_tensor_one r_tensor_one' subtype ◌∈ᵖ◌
+    mul_map-one_right_eq M = refl
+
+    pub comm_trans_l_tensor_one : (M : Submodule R S)
+        → TensorProduct.comm R (↥ M) (↥ (⊥ₒ {α = Subalgebra R S})) ≪≫ₗ l_tensor_one M
+          ≡ r_tensor_one M
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list Injectiveᵖ LinearEquiv.of_linear_map
+        LinearEquiv.trans LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+        Quotient.mk Set Set.range TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom
+        TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul ◌∈ᵖ◌
+    comm_trans_l_tensor_one M =
+        Injective.unfold (LinearEquiv.to_linear_map-Injective ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modM = _⦄) _ _ (
+          TensorProduct.ext' ⦃mM = _⦄ ⦃mN = _⦄ ⦃mP₂ = _⦄ λ m r.
+            obtain (out_ex (Algebra.mem-bot.0 (Subtype.property r))) λ x h.
+              rw
+                (← Injective.unfold Subtype.val-Injective
+                  (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ x) r (out_eq h))
+                (l_tensor_one-tmul x m ∙ sym (r_tensor_one-tmul x m)))
+
+    pub comm_trans_r_tensor_one : (M : Submodule R S)
+        → TensorProduct.comm R (↥ (⊥ₒ {α = Subalgebra R S})) (↥ M) ≪≫ₗ r_tensor_one M
+          ≡ l_tensor_one M
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list Injectiveᵖ LinearEquiv.of_linear_map
+        LinearEquiv.trans LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+        Quotient.mk Set Set.range TensorProduct.comm TensorProduct.lift TensorProduct.lift_add_hom
+        TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul ◌∈ᵖ◌
+    comm_trans_r_tensor_one M =
+        Injective.unfold (LinearEquiv.to_linear_map-Injective ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modM = _⦄) _ _ (
+          TensorProduct.ext' ⦃mM = _⦄ ⦃mN = _⦄ ⦃mP₂ = _⦄ λ r m.
+            obtain (out_ex (Algebra.mem-bot.0 (Subtype.property r))) λ x h.
+              rw
+                (← Injective.unfold Subtype.val-Injective
+                  (⟦ algebra_map R (↥ (⊥ₒ {α = Subalgebra R S})) ⟧ x) r (out_eq h))
+                (r_tensor_one-tmul x m ∙ sym (l_tensor_one-tmul x m)))
+
+    pub mul_left_map-eq-mul_map-comp {μ} :
+        {M : Submodule R S} (N : Submodule R S) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+        (m : ι → ↥ M)
+        → mul_left_map N m
+          ≡ mul_map M N
+            ∘ₗ LinearMap.r_tensor (↥ N) (Finsupp.linear_combination R m)
+            ∘ₗ (LinearEquiv.symm (TensorProduct.finsupp_scalar_left R (↥ N) ι)).to_linear_map
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl Finsupp.lsingle
+        Finsupp.single_add_hom FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.compl₂ LinearMap.dom_restrict
+        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.lcompₛₗ
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.r_tensor LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk mul_map subtype
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+        TensorProduct.mk TensorProduct.tmul
+    mul_left_map-eq-mul_map-comp {M} N m =
+        let l = add_comm_monoid N in
+        Finsupp.lhom_ext' λ i. LinearMap.ext λ n.
+          mul_left_map_apply_single {N = N} m i n
+          ∙ sym (
+              ap
+                (λ t.
+                  ⟦ mul_map M N ⟧
+                    (⟦ LinearMap.r_tensor (↥ N) ⦃mM = l⦄ (Finsupp.linear_combination R m) ⟧ t))
+                (TensorProduct.finsupp_scalar_left_symm_apply_single i n)
+              ∙ ap (λ t. ⟦ mul_map M N ⟧ (◌⊗ₜ⟨◌⟩◌ t R n))
+                  (Finsupp.linear_combination-single R 𝟙 i ∙ one-smul R (m i)))
+
+    pub mul_right_map-eq-mul_map-comp {μ} :
+        (M : Submodule R S) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {N : Submodule R S}
+        (n : ι → ↥ N)
+        → mul_right_map M n
+          ≡ mul_map M N
+            ∘ₗ LinearMap.l_tensor (↥ M) (Finsupp.linear_combination R n)
+            ∘ₗ (LinearEquiv.symm (TensorProduct.finsupp_scalar_right R R (↥ M) ι)).to_linear_map
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl Finsupp.lsingle
+        Finsupp.single_add_hom FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.compl₂ LinearMap.dom_restrict
+        LinearMap.dom_restrict₁₂ LinearMap.dom_restrict₂ LinearMap.flip LinearMap.l_tensor
+        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk mul_map subtype
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+        TensorProduct.mk TensorProduct.tmul
+    mul_right_map-eq-mul_map-comp M {N} n =
+        let l = has_module M in
+        let l_tensor_map = LinearMap.l_tensor (↥ M) ⦃modRM = l⦄ (Finsupp.linear_combination R n) in
+        Finsupp.lhom_ext' ⦃modRM = l⦄ λ i. LinearMap.ext λ x.
+          mul_right_map_apply_single {N = N} n i x
+          ∙ ap (λ (z : ↥ N). x.0 * z.0)
+              (sym (Finsupp.linear_combination-single R {v = n} 𝟙 i ∙ one-smul R (n i)))
+          ∙ ap (λ t. ⟦ mul_map M N ⟧ (⟦ l_tensor_map ⟧ t))
+              (sym
+                (TensorProduct.finsupp_scalar_right_symm_apply_single ⦃modRM = l⦄ ⦃modSM = l⦄ i x))
+
+  pub mul_map_comm {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
+      ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (M N : Submodule R S)
+      → mul_map N M ≡ mul_map M N ∘ₗ (TensorProduct.comm R (↥ N) (↥ M)).to_linear_map
+  unfolding Commuteᵖ SemiconjByᵖ
+  mul_map_comm M N = mul_map_comm_of_Commute M N λ m n. in_eq (mul_comm m.0 n.0)
 
 -- ── rulesets
-pub ruleset simps = (Algebra.TensorProduct.linear_equiv_include_range-tmul,
-    Algebra.TensorProduct.alg_equiv_include_range_symm_tmul, Subalgebra.val-mul_map'-tmul,
-    Algebra.TensorProduct.linear_equiv_include_range_symm_tmul, Subalgebra.mul_map-tmul,
-    Subalgebra.r_tensor_bot-tmul-one, Subalgebra.l_tensor_bot-one-tmul,
-    Subalgebra.comm_trans_l_tensor_bot, Subalgebra.l_tensor_bot_symm_apply,
-    Algebra.TensorProduct.alg_equiv_include_range-tmul, Subalgebra.r_tensor_bot-tmul,
-    Subalgebra.l_tensor_bot-tmul, Subalgebra.comm_trans_r_tensor_bot,
-    Subalgebra.r_tensor_bot_symm_apply)
+pub ruleset simps = (Submodule.mul_map-tmul, Submodule.r_tensor_one'-tmul,
+    Submodule.r_tensor_one'-tmul-one, Submodule.l_tensor_one'-tmul,
+    Submodule.l_tensor_one'-one-tmul, Submodule.l_tensor_one-tmul, Submodule.val-mul_map'-tmul,
+    Submodule.l_tensor_one_symm_apply, Submodule.r_tensor_one-tmul-one, Submodule.r_tensor_one-tmul,
+    Submodule.l_tensor_one-one-tmul, Submodule.comm_trans_l_tensor_one,
+    Submodule.comm_trans_r_tensor_one, Submodule.r_tensor_one_symm_apply)

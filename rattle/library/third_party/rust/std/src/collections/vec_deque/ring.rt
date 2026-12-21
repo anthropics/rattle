@@ -1,222 +1,246 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Slots that are read from `head` to their end, and then from their start.
-//! An index counts from the head, and a position from the start.
+//! The trait of errors, and `Box<dyn Error>`, which `?` makes from an error of any type.
 
-use crate::slot::{self, Slot};
+pub(crate) mod unproved;
 
-#[inline]
-pub(super) fn position(capacity: usize, head: usize, index: usize) -> usize
-    requires { head ≤ capacity × index ≤ capacity }
-    ensures { result ≡ specs.ring.position capacity head index }
-{
-    let before_end = capacity - head;
-    if index < before_end { head + index } else { index - before_end }
-}
+use core::alloc::AllocError;
+use core::alloc::LayoutError;
+use core::any::Outline;
+use core::array::TryFromSliceError;
+use core::convert::Infallible;
+use core::char::{CharTryFromError, DecodeUtf16Error, ParseCharError, TryFromCharError};
+use core::cell::{BorrowError, BorrowMutError};
+use core::num::{ParseFloatError, ParseIntError, TryFromIntError};
+use core::slice::GetDisjointMutError;
+use core::str::{ParseBoolError, Utf8Error};
+use core::time::TryFromFloatSecsError;
+use crate::borrow::CowStr;
+use crate::boxed::Box;
+use crate::fmt::{self, Debug, Display, DynDebug, DynDisplay, Formatter};
+use crate::io;
+use crate::object::RefDyn;
+use crate::string::{FromUtf8Error, FromUtf16Error, String};
+use crate::sync::{Arc, ArcDyn};
+use private::Private;
 
-#[inline]
-pub(super) fn next(capacity: usize, head: usize) -> usize
-    requires { head < capacity }
-    ensures { result ≡ specs.ring.position capacity head 1 }
-{
-    let after = head + 1;
-    if after == capacity { 0 } else { after }
-}
-
-#[inline]
-pub(super) fn previous(capacity: usize, head: usize) -> usize
-    requires { head < capacity }
-    ensures { result ≡ specs.ring.position capacity head (capacity - 1) }
-{
-    if head == 0 { capacity - 1 } else { head - 1 }
-}
-
-/// Unlike `min`, this branches, which is faster here.
-#[inline]
-pub(super) fn least(one: usize, other: usize) -> usize
-    ensures { result ≤ one × result ≤ other × (result < one → other ≤ result) }
-{
-    if one < other { one } else { other }
-}
-
-/// The first `len` values: those before the end of the slots, and then the rest.
-#[inline]
-pub(super) fn halves<T>(slots: &[Slot<T>], head: usize, len: usize) -> (&[T], &[T])
-    requires fits { specs.ring.Fits slots.now head len }
-    requires full { specs.ring.AreFull slots.now head 0 len }
-    ensures { result.0.now ++ result.1.now ≡ specs.ring.elements slots.now head len }
-{
-    let (wrapped, ahead) = slots.split_at(head);
-    let count = least(len, ahead.len());
-    let front = slot::values(ahead.split_at(count).0);
-    let back = slot::values(wrapped.split_at(len - count).0);
-    (front, back)
-}
-
-#[inline]
-pub(super) fn halves_mut<T>(slots: &mut [Slot<T>], head: usize, len: usize) -> (&mut [T], &mut [T])
-    requires fits { specs.ring.Fits slots.old head len }
-    requires full { specs.ring.AreFull slots.old head 0 len }
-    ensures full {
-        (start i : ℕ) → specs.ring.slot slots.new start i ≡ Some None
-        → specs.ring.slot slots.old start i ≡ Some None
+pub trait Error: Debug + Display {
+    /// The error that led to this one.
+    #[partial]
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        None
     }
-    ensures before { result.0.old ++ result.1.old ≡ specs.ring.elements slots.old head len }
-    ensures after { specs.ring.elements slots.new head len ≡ result.0.new ++ result.1.new }
-    ensures keeps {
-        (i : ℕ) → len ≤ i → i < length slots.old
-        → specs.ring.slot slots.new head i ≡ specs.ring.slot slots.old head i
+
+    /// Only older code writes or calls these two.
+    #[partial]
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        self.source()
     }
-    ensures unwrapped { head + len ≤ length slots.old → result.1.old ≡ [] }
-{
-    let (wrapped, ahead) = slots.split_at_mut(head);
-    let count = least(len, ahead.len());
-    let front = slot::values_mut(ahead.split_at_mut(count).0);
-    let back = slot::values_mut(wrapped.split_at_mut(len - count).0);
-    (front, back)
-}
 
-// ---- Each of these moves `count` slots in at most three pieces, since each range wraps at most once.
+    #[partial]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
 
-pub(super) fn move_down<T>(slots: &mut [Slot<T>], head: usize, from: usize, to: usize, count: usize)
-    requires { to ≤ from × specs.ring.Fits slots.old head (from + count) }
-    ensures gains { specs.ring.Gains slots.old head slots.new head from to count }
-    ensures keeps { specs.ring.Keeps slots.old slots.new head from to count }
-{
-    let capacity = slots.len();
-    let mut moved = 0;
-    while moved < count {
-        let source = position(capacity, head, from + moved);
-        let target = position(capacity, head, to + moved);
-        let piece = least(count - moved, least(capacity - source, capacity - target));
-        slot::move_within(slots, source, target, piece);
-        moved += piece;
+    /// For the downcasts.
+    #[inline]
+    fn error_outline(&self, _: Private) -> Outline {
+        Outline::of::<Self>()
     }
 }
 
-pub(super) fn move_up<T>(slots: &mut [Slot<T>], head: usize, from: usize, to: usize, count: usize)
-    requires { from ≤ to × specs.ring.Fits slots.old head (to + count) }
-    ensures gains { specs.ring.Gains slots.old head slots.new head from to count }
-    ensures keeps { specs.ring.Keeps slots.old slots.new head from to count }
-{
-    let capacity = slots.len();
-    let mut left = count;
-    while left > 0 {
-        let source_end = position(capacity, head, from + left - 1) + 1;
-        let target_end = position(capacity, head, to + left - 1) + 1;
-        let piece = least(left, least(source_end, target_end));
-        slot::move_within(slots, source_end - piece, target_end - piece, piece);
-        left -= piece;
+mod private {
+    /// No other crate can name this, so none can write an `error_outline` that lies.
+    #[derive(Clone, Copy)]
+    pub struct Private;
+}
+
+pub trait DynError {
+    fn source<'a>(this: RefDyn<'a, Self>) -> Option<&'a (dyn Error + Drop + 'static)>
+    where
+        Self: 'a;
+
+    fn cause<'a>(this: RefDyn<'a, Self>) -> Option<&'a (dyn Error + Drop)>
+    where
+        Self: 'a;
+
+    fn description<'a>(this: RefDyn<'a, Self>) -> &'a str
+    where
+        Self: 'a;
+}
+
+impl<D: DynDebug + DynDisplay + DynError> Error for RefDyn<'_, D> {
+    #[partial]
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        D::source(*self)
+    }
+
+    #[partial]
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        D::cause(*self)
+    }
+
+    #[partial]
+    fn description(&self) -> &str {
+        D::description(*self)
+    }
+
+    /// A reference to an error isn't that error, so this doesn't ask the object.
+    #[inline]
+    fn error_outline(&self, _: Private) -> Outline {
+        Outline::of::<Self>()
     }
 }
 
-/// Moves the first `count` slots of another ring to the index `to`, and returns the index after them.
-pub(super) fn move_in<T>(
-    slots: &mut [Slot<T>],
-    head: usize,
-    to: usize,
-    other: &mut [Slot<T>],
-    other_head: usize,
-    count: usize,
-) -> usize
-    requires { specs.ring.Fits slots.old head (to + count) × specs.ring.Fits other.old other_head count }
-    ensures end { result ≡ to + count }
-    ensures gains { specs.ring.Gains other.old other_head slots.new head 0 to count }
-    ensures keeps { specs.ring.Keeps slots.old slots.new head to to count }
-    ensures leaves { specs.ring.Keeps other.old other.new other_head 0 0 count }
-{
-    let (capacity, other_capacity) = (slots.len(), other.len());
-    let mut moved = 0;
-    while moved < count {
-        let source = position(other_capacity, other_head, moved);
-        let target = position(capacity, head, to + moved);
-        let piece = least(count - moved, least(other_capacity - source, capacity - target));
-        move_piece(slots, target, other, source, piece);
-        moved += piece;
+impl Error for fmt::Error {}
+
+impl Error for io::Error {}
+
+impl Error for AllocError {}
+
+impl Error for CharTryFromError {}
+
+impl Error for DecodeUtf16Error {}
+
+impl Error for BorrowError {}
+
+impl Error for BorrowMutError {}
+
+impl Error for FromUtf8Error {}
+
+impl Error for FromUtf16Error {}
+
+impl Error for GetDisjointMutError {}
+
+impl Error for ParseBoolError {}
+
+impl Error for ParseCharError {}
+
+impl Error for LayoutError {}
+
+impl Error for ParseFloatError {}
+
+impl Error for ParseIntError {}
+
+impl Error for Infallible {}
+
+impl Error for TryFromCharError {}
+
+impl Error for TryFromFloatSecsError {}
+
+impl Error for TryFromIntError {}
+
+impl Error for TryFromSliceError {}
+
+impl Error for Utf8Error {}
+
+impl<E: Error> Error for Box<E> {
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        E::source(&**self)
     }
-    to + count
+
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        E::cause(&**self)
+    }
 }
 
-/// These are positions, and neither range wraps.
-#[inline]
-fn move_piece<T>(slots: &mut [Slot<T>], to: usize, other: &mut [Slot<T>], from: usize, count: usize)
-    requires { to + count ≤ length slots.old × from + count ≤ length other.old }
-    ensures gains { specs.slot.Gains other.old slots.new from to count }
-    ensures keeps {
-        (at : ℕ) → specs.slot.IsOutside at to count
-        → specs.slot.get_elem? slots.new at ≡ specs.slot.get_elem? slots.old at
+impl<E: Error> Error for &E {
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        E::source(*self)
     }
-    ensures leaves {
-        (at : ℕ) → specs.slot.IsOutside at from count
-        → specs.slot.get_elem? other.new at ≡ specs.slot.get_elem? other.old at
+
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        E::cause(*self)
     }
-{
-    slot::move_from(part(slots, to, count), part(other, from, count));
 }
 
-#[inline]
-pub(super) fn part<T>(slots: &mut [Slot<T>], start: usize, count: usize) -> &mut [Slot<T>]
-    requires { start + count ≤ length slots.old }
-    ensures before { result.old ≡ take count (drop start slots.old) }
-    ensures after { slots.new ≡ take start slots.old ++ (result.new ++ drop count (drop start slots.old)) }
-{
-    slots.split_at_mut(start).1.split_at_mut(count).0
+impl<E: Error> Error for Arc<E> {
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        E::source(&**self)
+    }
+
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        E::cause(&**self)
+    }
 }
 
-// ---- Undoing the wrap
-
-/// Moves the values so that they don't wrap around, and returns the new head.
-pub(super) fn straighten<T>(slots: &mut [Slot<T>], head: usize, len: usize) -> usize
-    requires fits { specs.ring.Fits slots.old head len }
-    requires full { specs.ring.AreFull slots.old head 0 len }
-    ensures fits { result ≤ length slots.old - 1 × result + len ≤ length slots.old }
-    ensures full { specs.ring.AreFull slots.new result 0 len }
-    ensures same { specs.ring.elements slots.new result len ≡ specs.ring.elements slots.old head len }
-{
-    let (front, free) = (slots.len() - head, slots.len() - len);
-    if len <= front {
-        return head;
-    }
-    let back = len - front;
-    if front <= free {
-        slot::move_within(slots, 0, front, back);
-        slot::move_within(slots, head, 0, front);
-        return 0;
+impl<D: DynDebug + DynDisplay + DynError> Error for ArcDyn<D> {
+    #[partial]
+    fn source(&self) -> Option<&(dyn Error + Drop + 'static)> {
+        D::source(self.as_ref())
     }
 
-    // The front half joins the back one, which then goes after it.
-    slot::move_within(slots, head, back, front);
-    if back <= free {
-        slot::move_within(slots, 0, len, back);
-        return back;
+    #[partial]
+    fn cause(&self) -> Option<&(dyn Error + Drop)> {
+        D::cause(self.as_ref())
     }
-    rotate(slots, len, back);
-    0
+
+    #[partial]
+    fn description(&self) -> &str {
+        D::description(self.as_ref())
+    }
+
+    #[inline]
+    fn error_outline(&self, _: Private) -> Outline {
+        Outline::of::<Self>()
+    }
 }
 
-/// Moves the values so that the head is 0.
-pub(super) fn to_start<T>(slots: &mut [Slot<T>], head: usize, len: usize)
-    requires fits { specs.ring.Fits slots.old head len }
-    requires full { specs.ring.AreFull slots.old head 0 len }
-    ensures full { specs.slot.AreFull (take len slots.new) }
-    ensures same { specs.ring.elements slots.new 0 len ≡ specs.ring.elements slots.old head len }
-{
-    let head = straighten(slots, head, len);
-    if head == 0 {
-        return;
+/// This serves each error that has no impl of its own.
+#[lang = "box_from_error"]
+impl<E: Error + Drop + 'static> From<E> for Box<dyn Error + Drop> {
+    fn from(error: E) -> Self {
+        Box::new(error)
     }
-    slot::move_within(slots, head, 0, len);
 }
 
-/// Moves the first `count` values after the others.
-fn rotate<T>(slots: &mut [Slot<T>], len: usize, count: usize)
-    requires fits { count ≤ len × len ≤ length slots.old }
-    requires full { specs.ring.AreFull slots.old 0 0 len }
-    ensures full { specs.ring.AreFull slots.new 0 0 len }
-    ensures turns {
-        let old = specs.ring.elements slots.old 0 len in
-        specs.ring.elements slots.new 0 len ≡ drop count old ++ take count old
+impl<E: Error + Drop + Send + Sync + 'static> From<E> for Box<dyn Error + Drop + Send + Sync> {
+    fn from(error: E) -> Self {
+        Box::new(error)
     }
-{
-    halves_mut(slots, 0, len).0.rotate_left(count);
+}
+
+macro_rules! from_text {
+    ($boxed:ty) => {
+        impl From<String> for $boxed {
+            fn from(text: String) -> Self {
+                Box::new(Message(text))
+            }
+        }
+
+        impl From<&str> for $boxed {
+            fn from(text: &str) -> Self {
+                Box::new(Message(String::from(text)))
+            }
+        }
+
+        impl From<CowStr<'_>> for $boxed {
+            fn from(text: CowStr<'_>) -> Self {
+                Box::new(Message(text.into_owned()))
+            }
+        }
+    };
+}
+
+from_text!(Box<dyn Error + Drop>);
+from_text!(Box<dyn Error + Drop + Send + Sync>);
+
+#[derive(Drop)]
+struct Message(String);
+
+impl Error for Message {}
+
+impl Debug for Message {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Debug::fmt(&self.0, f)
+    }
+}
+
+impl Display for Message {
+    ghost shows = { λ it. Some (specs.fmt.exactly it.field-0) };
+
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
 }

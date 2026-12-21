@@ -1,59 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each statement of a body that passes `Checking` passes it in some scope.
+-- A body that is well formed has the structure that lowering needs, if its types have terms.
 
 from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Checking use are_arms, is_body, is_statement
+from Rattle.body.specs.Checking use is_well_formed, is_well_formed_coroutine
 from Rattle.body.specs.Erasure use LangItems
-from Rattle.body.specs.Syntax use
-    Arms, Body, Function, Statement, Variable, arm, assign, await, block, branch, in_arms, inside,
-    loop, otherwise, scope, seq, skip, statements, switch
-from RattleLemmas.Proofs.Quantifiers use All-append, All-cons, All-nil
-from RattleLemmas.Quantifiers use All
+from Rattle.body.specs.Internal.Locating use IsErasable, IsFramed, KeepsSlices
+from Rattle.body.specs.Lemmas.Structure.Checked use
+    coroutine_is_located, function_is_located, structured_from_parts
+from Rattle.body.specs.Lemmas.Structure.CheckedFrames use frame_keeps
+from Rattle.body.specs.Meaning use coroutine_of, function_of
+from Rattle.body.specs.Storage use after, stored, within
+from Rattle.body.specs.Structure use IsPlanned, IsStructured
+use Rattle.body.specs.Types
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.types.specs.Checks.Kinds use World
+from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
 from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use both_true
-from std.Bool use Bool
-from std.List use List
+from std.Bool use false, true
+from std.List use []
+from std.Option use Option
+from std.Path use ◌≡◌
 
-mod _ (lang : LangItems) (f : Function) (is_coroutine : Bool) where
-  pub record Passes (statement : Statement) : Type 0 where
-    pub in_scope : List Variable
-    pub targets : ℕ
-    pub passes : IsTrue (is_statement lang f is_coroutine in_scope targets statement)
+mod _ (world : World) (lang : LangItem → Option ℕ) (known : LangItems) (table : Types.Table)
+    (number : Ty → Types.Ty) where
+  -- Only a coroutine has statements after its body.
+  pub function_is_structured : (it : Function)
+      → IsTrue (is_well_formed known (function_of table number it) false)
+      → within it.tables.nodes (after (stored it.tables) it.body) ≡ []
+      → KeepsSlices world lang it known table number
+      → IsErasable world lang it false
+      → IsStructured world lang it false
+  function_is_structured it passes ends slices =
+      structured_from_parts world lang it false
+        (function_is_located world lang known table number it slices ends passes)
 
-  mutual
-    pub each_passes : (body : Body) (xs : List Variable) (targets : ℕ)
-        → IsTrue (is_body lang f is_coroutine xs targets body)
-        → All Passes (statements body)
-    each_passes skip _ _ _ = All-nil Passes
-    each_passes (seq _ first rest) xs targets passes =
-        let (its, others) = both_true _ _ passes in
-        All-cons Passes first _ (record { in_scope = xs; targets = targets; passes = its })
-          (All-append Passes _ _ (inside_passes first xs targets its)
-            (each_passes rest xs targets others))
-
-    inside_passes : (statement : Statement) (xs : List Variable) (targets : ℕ)
-        → IsTrue (is_statement lang f is_coroutine xs targets statement)
-        → All Passes (inside statement)
-    inside_passes (scope _ body) _ targets passes = each_passes body _ targets passes
-    inside_passes (branch _ on_true on_false) xs targets passes =
-        let (first, second) = both_true _ _ passes in
-        All-append Passes _ _ (each_passes on_true xs targets (both_true _ _ first).1)
-          (each_passes on_false xs targets second)
-    inside_passes (switch _ arms) xs targets passes =
-        arms_pass arms xs targets (both_true _ _ passes).0
-    inside_passes (block body) xs _ passes = each_passes body xs _ passes
-    inside_passes (loop body) xs _ passes = each_passes body xs _ passes
-    inside_passes (await _ _ _ _ _ _ on_cancel) xs _ passes =
-        each_passes on_cancel xs 0 (both_true _ _ (both_true _ _ passes).0).1
-    inside_passes (assign _ _) _ _ _ = All-nil Passes
-    inside_passes _ _ _ _ = All-nil Passes
-
-    arms_pass : (arms : Arms) (xs : List Variable) (targets : ℕ)
-        → IsTrue (are_arms lang f is_coroutine xs targets arms)
-        → All Passes (in_arms arms)
-    arms_pass (otherwise body) xs targets passes = each_passes body xs targets passes
-    arms_pass (arm _ body rest) xs targets passes =
-        let (first, others) = both_true _ _ passes in
-        All-append Passes _ _ (each_passes body xs targets first) (arms_pass rest xs targets others)
+  pub coroutine_is_planned : (it : Coroutine)
+      → IsTrue (is_well_formed_coroutine known (coroutine_of table number it))
+      → KeepsSlices world lang it.function known table number
+      → IsFramed world lang it
+      → IsPlanned world lang it
+  coroutine_is_planned it passes slices rest = record {
+    function =
+        structured_from_parts world lang it.function true
+          (coroutine_is_located world lang known table number it slices passes) rest.function;
+    frame = rest.frame;
+    poll = rest.poll;
+    shared = rest.shared;
+    kept = frame_keeps world lang known table number it passes;
+    fields = rest.fields;
+  }

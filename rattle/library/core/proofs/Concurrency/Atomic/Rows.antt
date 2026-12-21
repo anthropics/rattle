@@ -1,295 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each method does its operation once, which gives its rows. Each is proved for any type.
-mod Rows {𝓁} where
-from Rattle.core.crate.proofs.Concurrency.Atomic.Code {𝓁} use
-    is_earlier_order, is_last_order, last_type, order_fits, ordering_type, retyped, sum
-from Rattle.core.crate.proofs.Concurrency.Atomic.Invariants {𝓁} use by_any_history, by_invariant
-from Rattle.core.crate.proofs.Concurrency.Atomic.Operations {𝓁} use
-    adds_content, exchanges_content, loads_content, stores_content, swaps_content
-from Rattle.core.crate.proofs.Concurrency.Atomic.Step {𝓁} use Justifies, stepping
-use Rattle.core.crate.src
-from Rattle.core.specs.Threads.Atomic use
-    Access, Content, IsOneStep, Method, Operation, adds, by_history, exchanges, history_row,
-    is_seq_cst, loads, method, method_for, one_step_row, shared_under, stores, swaps
-from Rattle.core.specs.Threads.AtomicWord use IsKind, Kind
-from Rattle.core.specs.Lemmas.Threads.AtomicTypes {𝓁} use IsPrimitive
-use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources
+-- A safe caller's `&Atomic<T>` allows any operation, so a method's plain contract follows from its rows.
+mod Safe {𝓁} where
+from Rattle.core.crate.proofs.Concurrency.Atomic.Histories {𝓁} use keeps_any
+from Rattle.core.crate.proofs.Concurrency.Atomic.Step {𝓁} use Justifies, Keeps
+from Rattle.core.specs.Lemmas.Threads.AtomicTypes {𝓁} use value_of_content
+from Rattle.core.specs.Threads.Atomic use Operation
+from Rattle.core.specs.Threads.AtomicWord use AllContents, History, IsKind, Kind
+from Rattle.core.specs.Threads.PlainAtomic {𝓁} use no_cargo
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Views use no_accesses
 from RattleContracts.Crate {𝓁} use Implements
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Callable {𝓁} use Callable
-from RattleDescriptions.Calls use asked_at, needs_for
-from RattleDescriptions.Function {𝓁} use Constraint
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Options use traverse
-from RattleLanguage.Syntax use Function, IntTy, Intrinsic, Ty
-from RattleLanguage.Types use Concrete, Environment, concrete_type, instantiate
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Formula {𝓁} use Formula, Row, ◌⋆◌
+from RattleLanguage.Syntax use Function
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value
+from RattleMachine.History use Message, View
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Formula, ftrue
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use int_type, non_null_type, unit_type
-from RattleSep.Statements.Copies {𝓁} use converting, past_copies
-from RattleSep.Statements.Known use Known
-from RattleSep.Statements.Operands {𝓁} use is_shown
-from RattleSep.Statements.Scalars use as_raw
-from RattleSep.Statements.Steps {𝓁} use comparing, computing, returning, typing
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use Represents
+from RattleOwnership.Word {𝓁} use fmessages, fword
+from RattleSep.Assertion {𝓁} use seen_nothing, ⊆_least
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Statements.Symbolic use AllTyped
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Forms.Picking use row_of
 from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use Budget, own_floor
-from RattleStatements.Proofs.Rows {𝓁} use as_asked
-from RattleStatements.Rows {𝓁} use MeetsRow
-from std.Bool use Bool, false, true
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, at_mono, comm, emp_objective, itself, mono, second, to_view, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
+from RattleSpecs.Proofs.SepTripleStarting use from_each
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use refl, subst, sym, ◌≡◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub at_type : Concrete → Kind → Kind
-at_type c like = record like { type = c }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃kind : Kind⦄ (is_kind : IsKind kind) (p : Pointer) where
+  -- With no cargo, a word's writes say only that each has a content.
+  to_contents : (born : View) (followed : Bool) (messages : List Message)
+      → mean (fmessages kind.type p no_cargo born followed messages)
+        ⊢ truth (AllContents p messages)
+  to_contents _ _ [] = give tt
+  to_contents born _ (m ∷ older) = for_each_beside _ _ λ z.
+      let is_content = value_of_content is_kind z.2.typed in
+      let holds = subst (λ v. Represents kind.type p v m.bytes) is_content z.2 in
+      second _
+      ⨾ to_contents born m.is_update older
+      ⨾ for_each λ rest. give ((kind.content z.0, holds), rest)
 
-mod _ ⦃kind : Kind⦄ where
-  abbrev pub ForEach : Method → (Operation → Type (𝓁 + 2)) → Type (𝓁 + 2)
-  ForEach Method.load M = M loads
-  ForEach Method.store M = (n : Content) → M (stores n)
-  ForEach Method.swap M = (n : Content) → M (swaps n)
-  ForEach Method.fetch_add M = (n : Content) → M (adds n)
-  ForEach Method.exchange M = (expected n : Content) → M (exchanges expected n)
+  nothing_passed : (followed : Bool) → emp ⊢ mean (cond followed ftrue ftrue) at no_accesses
+  nothing_passed true = to_view _ emp_objective
+  nothing_passed false = to_view _ emp_objective
 
-  by_method :
-      (M : Operation → Type (𝓁 + 2)) (action : Operation) → ForEach (method_for action) M → M action
-  by_method _ loads it = it
-  by_method _ (stores n) it = it n
-  by_method _ (swaps n) it = it n
-  by_method _ (adds n) it = it n
-  by_method _ (exchanges expected n) it = it expected n
+  from_contents : (born : View) (followed : Bool) (messages : List Message)
+      → AllContents p messages
+      → emp ⊢ mean (fmessages kind.type p no_cargo born followed messages)
+  from_contents _ _ [] _ = itself
+  from_contents born followed (m ∷ older) ((n, holds), rest) =
+      alone
+      ⨾ mono
+          (choosing _ (kind.value n, no_accesses, holds, ⊆_least) (
+            alone
+            ⨾ mono seen_nothing (alone ⨾ mono (to_view _ emp_objective) (nothing_passed followed))))
+          (from_contents born m.is_update older rest)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (B : Budget) where
-  abbrev pub a_method : ⦃kind : Kind⦄ → Access → (P : Formula) (Q : Content → Formula) → Contract
-  a_method = method ordering_type (needs_for B.wanted (own_floor B))
+  abbrev without_cargo : History {𝓁}
+  without_cargo born = fmessages kind.type p no_cargo born false
 
-  -- The function does the operation once, in the ordering that it is given.
-  abbrev pub DoesOnce : ⦃kind : Kind⦄ → Function → List Concrete → Operation → Type (𝓁 + 2)
-  DoesOnce f arguments action =
-      (a : Access) (P : Formula) (Q : Content → Formula)
-      → Justifies a.lifetime a.address action (is_seq_cst a.order) (mean P) (λ old. mean (Q old))
-      → Implements f arguments (row_of (a_method (record a { action = action }) P Q))
+  keeps_no_cargo : (action : Operation) (ordered : Bool)
+      → Keeps without_cargo p action ordered emp λ _. emp
+  keeps_no_cargo action ordered =
+      let it = keeps_any p action ordered in
+      record {
+        numbers = λ born. to_contents born false;
+        published = it.published;
+        is_published = λ born messages.
+            mono (to_contents born false messages) itself ⨾ it.is_published born messages;
+        stepped = λ o born V U messages s is since respects.
+            entailed (mono (at_mono _ (to_contents born false messages)) itself)
+            ▸ it.stepped o born V U messages s is since respects
+            ▸ entailed (mono (at_mono _ (for_each (from_contents born false _))) itself);
+      }
 
-  abbrev pub AtKind : Function → List Concrete → Method → Kind → Type (𝓁 + 2)
-  AtKind f arguments name it =
-      let instance kind = it in IsKind kind → ForEach name (DoesOnce f arguments)
+  pub by_any_word : {κ : Lifetime} {pre : Assertion} (action : Operation) (ordered : Bool)
+      → ((τ : Token)
+          → τ.lifetime ⊑ κ
+          → pre ∗ alive τ ⇛ mean (fword κ kind.type p no_cargo) ∗ alive τ)
+      → Justifies κ p action ordered pre λ _. emp
+  by_any_word action ordered gives = record {
+    J = without_cargo;
+    P = emp;
+    opens = λ τ is_within.
+        gives τ is_within
+        ▸ entailed (
+            mono
+              (for_each λ β.
+                comm _ _
+                ⨾ for_each_beside _ _
+                    λ born. alone ⨾ mono (choosing _ (β, born) (comm _ _)) itself)
+              itself);
+    how = keeps_no_cargo action ordered;
+  }
 
-  abbrev pub AtAnyKind : Function → List Concrete → Method → Concrete → Type (𝓁 + 2)
-  AtAnyKind f arguments name c = (like : Kind) → AtKind f arguments name (at_type c like)
-
-  pub has_its_rows :
-      {constraints : List Constraint} {c : Callable} (f : Function) (arguments : List Concrete)
-      (name : Method) (T : Name)
-      → AtAnyKind f arguments name (concrete_of T)
-      → (row : Row)
-      → IsOneStep name T (types.sync-atomic-Ordering-name) (asked_at B.wanted (own_floor B)) row
-      → MeetsRow f
-          (record { generic_args = arguments; constraints = constraints; callable = c })
-          B row
-  has_its_rows f arguments _ _ does _ (one_step_row ⦃kind⦄ is_kind a it step P Q e may) =
-      let once =
-        subst {A = Method × Concrete} (λ z. AtKind f arguments z.0 (at_type z.1 kind)) (sym e)
-          (does kind) in
-      as_asked (λ _. refl)
-        (by_method (DoesOnce f arguments) a.action (once is_kind) a
-          (shared_under it a.lifetime a.address ⋆ step ⋆ P) Q
-          (by_invariant a.lifetime a.address a.action (is_seq_cst a.order) P Q it step may))
-  has_its_rows f arguments _ _ does _ (history_row ⦃kind⦄ is_kind a J P Q e) =
-      let once =
-        subst {A = Method × Concrete} (λ z. AtKind f arguments z.0 (at_type z.1 kind)) (sym e)
-          (does kind) in
-      as_asked (λ _. refl)
-        (by_method (DoesOnce f arguments) a.action (once is_kind) a
-          (by_history J a.lifetime a.address a.action P Q) Q
-          (by_any_history a.lifetime a.address a.action (is_seq_cst a.order) J P Q))
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (B : Budget) (K : Known) {ty scalar : Ty} {layout : Layout}
-    (is : IsPrimitive ty (Concrete.scalar scalar) layout) (f : Function) (arguments : List Concrete)
-    {environment : Environment}
-    (found : instantiate S.declarations f.generics arguments ≡ some environment)
-    (is_order : concrete_type S.declarations.target environment (last_type f.parameters)
-      ≡ some ordering_type) where
-  abbrev type : Concrete
-  type = Concrete.scalar scalar
-
-  pub loads_once :
-      AtAnyKind B
-        (retyped ty f Intrinsic.atomic_load src.sync-atomic-plain-impl-Atomic-u8-load)
-        arguments Method.load type
-  loads_once like is_kind a P Q why =
-      let instance kind = at_type type like in
-      let Why = λ (b : Bool). Justifies a.lifetime a.address loads b (mean P) λ old. mean (Q old) in
-      implementing (retyped ty f Intrinsic.atomic_load src.sync-atomic-plain-impl-Atomic-u8-load)
-        arguments (a_method B (record a { action = loads }) P Q) K found
-        (λ i.
-          let own = is.is_named environment i in
-          (traverse (λ c. c) [ some non_null_type, is_order i ], own))
-        λ _ τ t is_within _. do
-          converting refl as_raw refl
-          computing refl (order_fits a.order a.is_order)
-          e ← comparing refl λ e. do
-            old ←
-                stepping is_kind τ t (subst Why (is_last_order a.order e) why) is_within refl
-                  (loads_content is true) refl (is.is_named environment)
-            past_copies refl
-            returning refl
-            leaving [ "post" ] refl (choosing _ (old, refl) itself)
-          old ←
-              stepping is_kind τ t (subst Why (is_earlier_order a.order e) why) is_within refl
-                (loads_content is false) refl (is.is_named environment)
-          past_copies refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old, refl) itself)
-
-  pub stores_once :
-      AtAnyKind B
-        (retyped ty f Intrinsic.atomic_store src.sync-atomic-plain-impl-Atomic-u8-store)
-        arguments Method.store type
-  stores_once like is_kind n a P Q why =
-      let instance kind = at_type type like in
-      let Why =
-        λ (b : Bool). Justifies a.lifetime a.address (stores n) b (mean P) λ old. mean (Q old) in
-      implementing (retyped ty f Intrinsic.atomic_store src.sync-atomic-plain-impl-Atomic-u8-store)
-        arguments (a_method B (record a { action = stores n }) P Q) K found
-        (λ i.
-          let own = is.is_named environment i in
-          (traverse (λ c. c) [ some non_null_type, own, is_order i ], some unit_type))
-        λ _ τ t is_within _. do
-          n_typed ← typing 1 refl
-          let shown : ◌≡◌ {A = List Value} _ _ =
-              λ i. [ ptr a.address, is_shown (type, like.value n) n_typed i ]
-          converting refl as_raw refl
-          computing refl (order_fits a.order a.is_order)
-          e ← comparing refl λ e. do
-            old ←
-                stepping is_kind τ t (subst Why (is_last_order a.order e) why) is_within refl
-                  (stores_content is true {n = n} n_typed) shown refl
-            past_copies refl
-            returning refl
-            leaving [ "post" ] refl (choosing _ (old, refl) itself)
-          old ←
-              stepping is_kind τ t (subst Why (is_earlier_order a.order e) why) is_within refl
-                (stores_content is false {n = n} n_typed) shown refl
-          past_copies refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old, refl) itself)
-
-  pub swaps_once :
-      AtAnyKind B
-        (retyped ty f Intrinsic.swap src.sync-atomic-plain-impl-Atomic-u8-swap)
-        arguments Method.swap type
-  swaps_once like is_kind n a P Q why =
-      let instance kind = at_type type like in
-      let Why =
-        λ (b : Bool). Justifies a.lifetime a.address (swaps n) b (mean P) λ old. mean (Q old) in
-      implementing (retyped ty f Intrinsic.swap src.sync-atomic-plain-impl-Atomic-u8-swap) arguments
-        (a_method B (record a { action = swaps n }) P Q) K found
-        (λ i.
-          let own = is.is_named environment i in
-          (traverse (λ c. c) [ some non_null_type, own, is_order i ], own))
-        λ _ τ t is_within _. do
-          n_typed ← typing 1 refl
-          let shown : ◌≡◌ {A = List Value} _ _ =
-              λ i. [ ptr a.address, is_shown (type, like.value n) n_typed i ]
-          converting refl as_raw refl
-          computing refl (order_fits a.order a.is_order)
-          e ← comparing refl λ e. do
-            old ←
-                stepping is_kind τ t (subst Why (is_last_order a.order e) why) is_within refl
-                  (swaps_content is true {n = n} n_typed) shown (is.is_named environment)
-            past_copies refl
-            returning refl
-            leaving [ "post" ] refl (choosing _ (old, refl) itself)
-          old ←
-              stepping is_kind τ t (subst Why (is_earlier_order a.order e) why) is_within refl
-                (swaps_content is false {n = n} n_typed) shown (is.is_named environment)
-          past_copies refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old, refl) itself)
-
-  pub adds_once : {t : IntTy}
-      → int_type t ≡ type
-      → AtAnyKind B
-          (retyped ty f sum src.sync-atomic-plain-impl-Atomic-u8-swap)
-          arguments Method.fetch_add type
-  adds_once is_integer like is_kind n a P Q why =
-      let instance kind = at_type type like in
-      let Why =
-        λ (b : Bool). Justifies a.lifetime a.address (adds n) b (mean P) λ old. mean (Q old) in
-      implementing (retyped ty f sum src.sync-atomic-plain-impl-Atomic-u8-swap) arguments
-        (a_method B (record a { action = adds n }) P Q) K found
-        (λ i.
-          let own = is.is_named environment i in
-          (traverse (λ c. c) [ some non_null_type, own, is_order i ], own))
-        λ _ τ t is_within _. do
-          n_typed ← typing 1 refl
-          let shown : ◌≡◌ {A = List Value} _ _ =
-              λ i. [ ptr a.address, is_shown (type, like.value n) n_typed i ]
-          converting refl as_raw refl
-          computing refl (order_fits a.order a.is_order)
-          e ← comparing refl λ e. do
-            old ←
-                stepping is_kind τ t (subst Why (is_last_order a.order e) why) is_within refl
-                  (adds_content true is_kind is is_integer n) shown (is.is_named environment)
-            past_copies refl
-            returning refl
-            leaving [ "post" ] refl (choosing _ (old, refl) itself)
-          old ←
-              stepping is_kind τ t (subst Why (is_earlier_order a.order e) why) is_within refl
-                (adds_content false is_kind is is_integer n) shown (is.is_named environment)
-          past_copies refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old, refl) itself)
-
-  pub exchanges_once :
-      AtAnyKind B
-        (retyped ty f Intrinsic.compare_exchange src.sync-atomic-plain-impl-Atomic-u8-exchange)
-        arguments Method.exchange type
-  exchanges_once like is_kind expected n a P Q why =
-      let instance kind = at_type type like in
-      let Why = λ (b : Bool).
-        Justifies a.lifetime a.address (exchanges expected n) b (mean P) λ old. mean (Q old) in
-      implementing
-        (retyped ty f Intrinsic.compare_exchange src.sync-atomic-plain-impl-Atomic-u8-exchange)
-        arguments (a_method B (record a { action = exchanges expected n }) P Q) K found
-        (λ i.
-          let own = is.is_named environment i in
-          (traverse (λ c. c) [ some non_null_type, own, own, is_order i ], own))
-        λ _ τ t is_within _. do
-          expected_typed ← typing 1 refl
-          n_typed ← typing 2 refl
-          let shown : ◌≡◌ {A = List Value} _ _ = λ i. [ ptr a.address,
-              is_shown (type, like.value expected) expected_typed i,
-              is_shown (type, like.value n) n_typed i ]
-          converting refl as_raw refl
-          computing refl (order_fits a.order a.is_order)
-          e ← comparing refl λ e. do
-            old ←
-                stepping is_kind τ t (subst Why (is_last_order a.order e) why) is_within refl
-                  (exchanges_content is true {expected = expected} {n = n} is_kind expected_typed
-                    n_typed)
-                  shown (is.is_named environment)
-            past_copies refl
-            returning refl
-            leaving [ "post" ] refl (choosing _ (old, refl) itself)
-          old ←
-              stepping is_kind τ t (subst Why (is_earlier_order a.order e) why) is_within refl
-                (exchanges_content is false {expected = expected} {n = n} is_kind expected_typed
-                  n_typed)
-                shown (is.is_named environment)
-          past_copies refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old, refl) itself)
+-- A function meets a contract if it meets each call of it, with the arguments in a known form.
+pub call_by_call :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ (f : Function) (generics : List Concrete) (c : Contract)
+    → ((g : c.Ghost)
+        → AllTyped c.parameters (c.arguments g)
+        → (values : List Value) × (post : Value → Formula) × (c.arguments g ≡ values)
+          × ((v : Value) → mean (post v) ⊢ mean (c.post g v))
+          × Implements f generics (
+              row_of (record {
+                parameters = c.parameters;
+                result = c.result;
+                Ghost = Unit {𝓁};
+                arguments = λ _. values;
+                fold = λ _. c.fold g;
+                during = λ _. c.during g;
+                Suits = λ _. c.Suits g;
+                pre = λ _. c.pre g;
+                post = λ _. post;
+              })))
+    → Implements f generics (row_of c)
+call_by_call f _ c each z arguments typed = from_each λ e.
+    let (_, _, is, gives, meets) = each z.picked (subst (AllTyped c.parameters) (sym e) typed) in
+    weaken
+      (strengthen (give (sym is ∙ e)) (
+        meets
+          (record {
+            picked = tt;
+            token = z.token;
+            thread = z.thread;
+            lasts = z.lasts;
+            suits = z.suits;
+          })
+          arguments typed))
+      λ v. for_each λ has_type. choosing _ has_type (mono itself (mono itself (gives v)))

@@ -1,12 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+load("//bazel:rules.bzl", "rattle_library")
 
-program_test(
-    name = "scopes",
-    deps = [
-        "//library/std",
-        "//tests/dialect/scopes/shelf",
-    ],
-)
+rattle_library(name = "shelf")

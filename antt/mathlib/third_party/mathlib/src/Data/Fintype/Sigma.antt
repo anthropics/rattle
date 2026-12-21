@@ -3,111 +3,102 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # fintype instances for sigma types
+-- # Sorting a finite type
+--
+-- This file provides two equivalences for linearly ordered fintypes:
+-- * `mono_equiv_of_fin`: Order isomorphism between `α` and `Fin (card α)`.
+-- * `fin_sum_equiv_of_finset`: Equivalence between `α` and `Fin m ⊎ Fin n` where `m` and `n` are
+--   respectively the cardinalities of some `Finset α` and its complement.
 
-from mathlib.Base.Std.Pairs use PSigma
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Core use Sigma, Sigma-coded
-from mathlib.Data.Finset.Defs use Finset, Finset-set_like
-from mathlib.Data.Fintype.Defs use Fintype
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Set.Defs use Set
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.SetNotation use ⋂∈, ⋃∈, ⋂◌, ⋃◌
-from mathlib.Prelude.Base use Coded, El-coded, El-mere, logic, obtain, refl, Σ_coded, ◌∈◌, ◌≡◌
-pub mod Finset where
-  pub from mathlib.Data.Finset.Sigma.Finset use mem-sigma, sigma
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-pub mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
-pub mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
+from mathlib.Algebra.Arithmetic.FinPrelude use has_le
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Instances.Parts.Order use coded_types, lattices
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.RelIso.Basic.RelEmbedding
+from mathlib.Prelude.Base use Coded, Fin, in_eq, refl, ℕ, ↥◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    DecidableEq, Equiv-equiv_like-coe, Equiv-has_trans, Finset, Finset-decidable_mem',
+    Finset-set_like-coe, Fintype, LinearOrder, OrderEmbedding-fun_like-coe,
+    SemilatticeInf-to_partial_order, Set-Elem-sort, Set-has_compl, Trans-trans, ◌ᶜ, ◌≃o◌, ♯◌
+from std.Equiv use ◌≃◌
 
-pub mod Set where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {κ : ι → Type ℓ₃}
-      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃ftκ : (i : ι) → Fintype (κ i)⦄ (s : Finset ι) where
-    pub bi_union-finset_sigma-univ : (f : Sigma κ → Set α)
-        → ⋃∈ (Finset.sigma {α = κ} s λ _. Finset.univ) f
-          ≡ ⋃∈ s λ (i : ι). ⋃ λ (j : κ i). f (Sigma.mk i j)
-    bi_union-finset_sigma-univ f = ext λ x.
-        (λ h. obtain (mem-i_union.0 h) λ ij hij. obtain (mem-i_union.0 hij) λ hm hx. mem-i_union.1 (
-            ∣ (ij.fst,
-              mem-i_union.1
-                (∣ ((Finset.mem-sigma.0 hm).0, mem-i_union.1 (∣ (ij.snd, hx) ∣₁)) ∣₁)) ∣₁),
-          λ h. obtain (mem-i_union.0 h) λ i hi. obtain (mem-i_union.0 hi) λ hm hj.
-            obtain (mem-i_union.0 hj) λ j hx. mem-i_union.1 (
-              ∣ (Sigma.mk i j,
-                mem-i_union.1 (∣ (Finset.mem-sigma.1 (hm, Finset.mem-univ j), hx) ∣₁)) ∣₁))
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use has_trans
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl, sum_congr
 
-    pub bi_union-finset_sigma-univ' : (f : (i : ι) → κ i → Set α)
-        → ⋃∈ s (λ (i : ι). ⋃ (f i))
-          ≡ ⋃∈ (Finset.sigma {α = κ} s λ _. Finset.univ) λ (ij : Sigma κ). f ij.fst ij.snd
-    bi_union-finset_sigma-univ' f = ext λ x.
-        (λ h. obtain (mem-i_union.0 h) λ i hi. obtain (mem-i_union.0 hi) λ hm hj.
-            obtain (mem-i_union.0 hj) λ j hx. mem-i_union.1 (
-              ∣ (Sigma.mk i j,
-                mem-i_union.1 (∣ (Finset.mem-sigma.1 (hm, Finset.mem-univ j), hx) ∣₁)) ∣₁),
-          λ h. obtain (mem-i_union.0 h) λ ij hij. obtain (mem-i_union.0 hij) λ hm hx.
-            mem-i_union.1 (
-              ∣ (ij.fst,
-                mem-i_union.1
-                  (∣ ((Finset.mem-sigma.0 hm).0, mem-i_union.1 (∣ (ij.snd, hx) ∣₁)) ∣₁)) ∣₁))
+  pub mod Set where
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use sum_compl
 
-    pub bi_inter-finset_sigma-univ : (f : Sigma κ → Set α)
-        → ⋂∈ (Finset.sigma {α = κ} s λ _. Finset.univ) f
-          ≡ ⋂∈ s λ (i : ι). ⋂ λ (j : κ i). f (Sigma.mk i j)
-    bi_inter-finset_sigma-univ f = ext λ x.
-        (λ h. mem-i_inter.1 λ i. mem-i_inter.1 λ hi. mem-i_inter.1 λ j.
-            mem-i_inter.0 (mem-i_inter.0 h (Sigma.mk i j))
-              (Finset.mem-sigma.1 (hi, Finset.mem-univ j)),
-          λ h. mem-i_inter.1 λ ij. mem-i_inter.1 λ hij.
-            let m = Finset.mem-sigma.0 hij in
-            mem-i_inter.0 (mem-i_inter.0 (mem-i_inter.0 h ij.fst) m.0) ij.snd)
+mod Finset where
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use coe-compl
+  pub from mathlib.Data.Finset.Sort.Finset use order_iso_of_fin
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
+  unfoldable pub from mathlib.Data.Finset.Sort.Finset use order_emb_of_fin
 
-    pub bi_inter-finset_sigma-univ' : (f : (i : ι) → κ i → Set α)
-        → ⋂∈ s (λ (i : ι). ⋂ (f i))
-          ≡ ⋂∈ (Finset.sigma {α = κ} s λ _. Finset.univ) λ (ij : Sigma κ). f ij.fst ij.snd
-    bi_inter-finset_sigma-univ' f = ext λ x.
-        (λ h. mem-i_inter.1 λ ij. mem-i_inter.1 λ hij.
-            let m = Finset.mem-sigma.0 hij in
-            mem-i_inter.0 (mem-i_inter.0 (mem-i_inter.0 h ij.fst) m.0) ij.snd,
-          λ h. mem-i_inter.1 λ i. mem-i_inter.1 λ hi. mem-i_inter.1 λ j.
-            mem-i_inter.0 (mem-i_inter.0 h (Sigma.mk i j))
-              (Finset.mem-sigma.1 (hi, Finset.mem-univ j)))
+mod OrderIso where
+  pub from mathlib.Order.Hom.Basic.OrderIso use trans
+  pub from mathlib.Order.Hom.Set.OrderIso use Set-univ
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use to_order_embedding
 
-pub mod Sigma where
-  mod _ {ℓ₁ ℓ₂} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄
-      ⦃ftκ : (i : ι) → Fintype (κ i)⦄ ⦃ftι : Fintype ι⦄ where
-    pub fintype-complete :
-        (x : Sigma κ) → x ∈ Finset.sigma {α = κ} Finset.univ λ (_ : ι). Finset.univ
-    fintype-complete _ = simp (Finset.mem-sigma, Finset.mem-univ, logic) tt
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Order.Hom.Set.Set use order_iso_of_eq
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
 
-    instance abbrev pub fintype : Fintype (Sigma κ)
-    fintype = record {
-      elems = Finset.sigma Finset.univ λ _. Finset.univ;
-      complete' = fintype-complete;
-    }
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
 
-pub from Sigma use fintype as Sigma-fintype
+-- Given a linearly ordered fintype `α` of cardinal `k`, the order isomorphism
+-- `mono_equiv_of_fin α h` is the increasing bijection between `Fin k` and `α`. Here, `h` is a proof
+-- that the cardinality of `α` is `k`. We use this instead of an isomorphism `Fin (card α) ≃o α` to
+-- avoid casting issues in further uses of this function.
+unfoldable pub mono_equiv_of_fin {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃oα : LinearOrder α⦄ {k : ℕ}
+    (h : Fintype.card α ≐ k)
+    → Fin k ≃o α
+unfolding Fintype.card ◌∈ᵖ◌
+mono_equiv_of_fin α h = OrderIso.trans (Finset.order_iso_of_fin Finset.univ h) (
+    OrderIso.trans (Set.order_iso_of_eq ⟦ Finset.univ {α = α} ⟧ Set.univ (in_eq Finset.coe-univ))
+      OrderIso.Set-univ)
 
-pub mod PSigma where
-  instance abbrev pub fintype {ℓ₁ ℓ₂} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄
-      ⦃ftκ : (i : ι) → Fintype (κ i)⦄ ⦃ftι : Fintype ι⦄
-      → Fintype (PSigma κ)
-  fintype {κ} = Fintype.of_equiv (Sigma κ) (Equiv.symm (Equiv.PSigma-Equiv-Sigma κ))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ ⦃oα : LinearOrder α⦄
+    {m n : ℕ} {s : Finset α} (hm : ♯ s ≐ m) (hn : ♯ (s ᶜ) ≐ n) where
+  -- If `α` is a linearly ordered fintype, `s : Finset α` has cardinality `m` and its complement has
+  -- cardinality `n`, then `Fin m ⊎ Fin n ≃ α`. The equivalence sends elements of `Fin m` to
+  -- elements of `s` and elements of `Fin n` to elements of `s ᶜ` while preserving order on each
+  -- "half" of `Fin m ⊎ Fin n` (using `Finset.order_iso_of_fin`).
+  unfoldable pub fin_sum_equiv_of_finset : Fin m ⊎ Fin n ≃ α
+  unfolding ◌∈ᵖ◌
+  fin_sum_equiv_of_finset =
+      Trans-trans ⦃i = Equiv.has_trans⦄ {a = ⟨ Fin m ⊎ Fin n ⟩} {b = ⟨ ↥ ⟦ s ⟧ ⊎ ↥ (⟦ s ⟧ ᶜ) ⟩}
+        {c = ⟨ α ⟩}
+        (Equiv.sum_congr (Finset.order_iso_of_fin s hm).to_equiv (
+          Equiv.trans (Finset.order_iso_of_fin (s ᶜ) hn).to_equiv
+            (Set.equiv_of_eq (in_eq (Finset.coe-compl s)))))
+        (Equiv.Set.sum_compl ⟦ s ⟧)
 
-pub from PSigma use fintype as PSigma-fintype
+  pub fin_sum_equiv_of_finset-inl :
+      (i : Fin m) → ⟦ fin_sum_equiv_of_finset ⟧ (Sum.inl i) ≡ ⟦ Finset.order_emb_of_fin s hm ⟧ i
+  unfolding DFunLike.coe Embedding.subtype Embedding.trans Equiv.Set.sum_compl Equiv.sum_compl
+      Equiv.sum_congr Equiv.trans Finset.order_emb_of_fin OrderEmbedding.subtype
+      OrderIso.to_order_embedding RelEmbedding.trans Sum.elim Sum.map fin_sum_equiv_of_finset
+  fin_sum_equiv_of_finset-inl i = refl
 
-pub mod Finset where
-  pub univ-sigma-univ {ℓ₁ ℓ₂} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄
-      ⦃ftκ : (i : ι) → Fintype (κ i)⦄ ⦃ftι : Fintype ι⦄
-      → sigma {α = κ} univ (λ (_ : ι). univ) ≡ univ
-  unfolding univ
-  univ-sigma-univ = refl
+  pub fin_sum_equiv_of_finset-inr :
+      (i : Fin n) → ⟦ fin_sum_equiv_of_finset ⟧ (Sum.inr i) ≡ ⟦ Finset.order_emb_of_fin (s ᶜ) hn ⟧ i
+  unfolding DFunLike.coe Embedding.subtype Embedding.trans Equiv.Set.sum_compl Equiv.refl
+      Equiv.subtype_equiv Equiv.subtype_equiv_prop Equiv.sum_compl Equiv.sum_congr Equiv.trans
+      Finset.order_emb_of_fin OrderEmbedding.subtype OrderIso.to_order_embedding RelEmbedding.trans
+      Set.equiv_of_eq Sum.elim Sum.map fin_sum_equiv_of_finset
+  fin_sum_equiv_of_finset-inr i = refl
 
 -- ── rulesets
-pub ruleset simps = (Finset.univ-sigma-univ)
+pub ruleset simps = (fin_sum_equiv_of_finset-inr, fin_sum_equiv_of_finset-inl)

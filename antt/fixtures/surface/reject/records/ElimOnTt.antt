@@ -1,14 +1,12 @@
--- expect: reject [Scope] el
--- message: `tt` is not a constructor in scope here
+-- expect: reject [CannotInfer] w
+-- message: `record {}` is the record type with no field and also its one value
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Prim's Unit is the record with no fields and `tt` a DEFINITION naming its element,
--- so there is no constructor to give a case for: an `elim` whose case is `tt`
--- reads that name as a variable pattern and is refused, with a message that says to drop the
--- `elim` (η makes the body alone suffice — UnitImplicits.antt's `constantOn`).
+-- docs/surface-syntax.md §2.2 "record" (with no name): where no type is expected nothing says which of the two is meant.
+-- twin: accept/records/RecordTypeWithNoName.antt; its `one`; broken: no type is stated
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev el : Unit {0} → ℕ
-el u = elim u [ tt ↦ zero ]
+w : ℕ
+w = let u = record {} in zero

@@ -1,461 +1,429 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The laws of a holder, for a place in any stance.
-mod Holder {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
+-- An impl's method that is its trait's default body. It has no derivation: its triple follows from
+-- the default's, at the impl's own witness.
+mod Inherited {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use exists, given
-from RattleLanguage.Value use fits
-from RattleOwnership.Alive {𝓁} use alive, dead
-from RattleOwnership.Formula {𝓁} use Formula, ftrue
-from RattleOwnership.Lifetime use Among, Lifetime, ◌⊑◌
+from RattleContracts.Crate {𝓁} use Implements
+from RattleContracts.Proofs.Fields {𝓁} use CanStart
+from RattleDenotation.Denotation use denotation
+from RattleDescriptions.Callable {𝓁} use
+    AllOutlive, Callable, Regions, Stated, call_at, clauses_at, meet_all, row_at
+from RattleDescriptions.Calls use Floor, IsDeepEnough, Wanted, needs_for
+from RattleDescriptions.Clauses {𝓁} use Arguments, farguments, fensures*, fleft, frequires*
+from RattleDescriptions.Crate {𝓁} use BodyMeets
+from RattleDescriptions.Function {𝓁} use FunctionContract, Instance, partial_offer, ranked_offer
+from RattleDescriptions.Linking.Finding {𝓁} use inherited_index
+from RattleDescriptions.Mode {𝓁} use DoesNoMore, ranked_floor
+from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold
+from RattleLanguage.Syntax use Function, skip, unit
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value, from_values
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, spread
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Formula, fown
+from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+    Setting, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Tokens use Token
-from RattleSep.Places.Variants use split
-from RattleSep.Script {𝓁} use using_layer, ◌▸◌
-from RattleSep.Statements.Operands {𝓁} use present
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, assoc, assoc', comm, first, itself, mono, second, under, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
-from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleOwnership.Values use HasType
+from RattleSep.Proofs.Weaken {𝓁} use claims_less_than_callee
+from RattleSep.Triple {𝓁} use claim_less
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Contract {𝓁} use Meets, Typed, the_logic
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Caller, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use assoc, comm, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use dead_shorter, dead_twice
-from RattleTypes.Observing use observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use take_back
-from RattleTypes.Rules.Loans {𝓁} use already, eventually_longer, eventually_then, lender_waits
-from RattleTypes.Setting {𝓁} use lender
-from RattleTypes.World {𝓁} use eventually
-from RattleTyping.Holder {𝓁} use
-    Cell, Form, Holder, MayShare, Stance, Steps, all_dead, at_rest, emptied, fholding, fsome_state,
-    fstance, holding, holding_apart, in_parts, on_loan, stance_value, tools
-from RattleTyping.Loans {𝓁} use
-    Atoms, Fits, IsAmong, IsFree, IsIntact, IsPresent, IsReadable, IsSettled, IsUnguarded,
-    IsWholeBehind, IsWritable, Key, Loans, MayTidy, Sees, Side, a_break, a_guard, a_move, a_writer,
-    any_of, behind, below, clean, expired, has, in_variant, is_settled, is_whole_behind, left,
-    marks, node, only, right, still_out, without_ended
-from RattleTyping.Proofs.Loans {𝓁} use
-    all_read_below, computed, fits_unguarded, not_both, readable_intact, without_behind,
-    without_here, without_left, without_right
-from RattleTyping.Values {𝓁} use
-    Later, Scope, ends_as, ends_as_itself, ends_as_trans, fvalued, has_model, valued, valued_as,
-    valued_at, with_its_model
-from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
+from RattleSpecs.Proofs.SepTripleStarting use from_each
+from RattleSpecs.Proofs.SepWeaken {𝓁} use claims_as_much
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from RattleStatements.Goal {𝓁} use AreMet, Budget, InheritedGoal, MayRoam, own_floor, within_size
+from RattleStatements.Proofs.Callable {𝓁} use
+    post_in, post_out, pre_in, pre_out, row_is, total_when, triple_of
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above
+from RattleStatements.Proofs.Effects {𝓁} use covered_too
+from RattleStatements.Proofs.Floors {𝓁} use IsExact, below_ranked, below_settling, covers_height
+from RattleStatements.Proofs.Inherited {𝓁} use
+    IsFound, partial_body, partial_triple, ranked_body, ranked_triple
+from RattleStatements.Use {𝓁} use calls_function, calls_partially
+from RattleTriples.Fold use Fold
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_mono, observed_possible, observed_twice
+from RattleTypes.Stage use within_refl
+from RattleTyping.Entry {𝓁} use
+    Entry, HasStatedTerms, IsTotalWithin, Premises, Subject, asking, environment_of, generics_last,
+    givens, is_within, own_call, own_clauses, own_instance, region_at, region_lasts, with_all_alive,
+    within_is
+from RattleTyping.Givens {𝓁} use AnySize, NoSize, Shown, floor_at, instance_at
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌≡◌
+from std.Option use Option
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub may_share_below :
-    {ϝ α : Lifetime} {E : Atoms} {σ : Token} {scope : Scope} {L : Loans} (side : Side)
-    → MayShare ϝ E σ scope L α
-    → MayShare ϝ E σ scope (below side L) α
-may_share_below {L} side may = record {
-  in_use = may.in_use;
-  is_alive = may.is_alive;
-  within = may.within;
-  key = may.key;
-  ends_by = may.ends_by;
-  readable = elim side as (λ s. IsReadable (below s L)) [
-    | left ↦ without_left may.readable
-    | right ↦ without_right may.readable
-    | behind ↦ without_behind may.readable
-  ];
-  all_read = all_read_below side may.all_read;
+-- It stands for the MIR in such a method's subject, and nothing is proved of it.
+abbrev pub no_mir : Function
+no_mir = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = [];
+  result = unit;
+  variables = [];
+  body = skip;
 }
 
-pub may_share_variant : {ϝ α : Lifetime} {E : Atoms} {σ : Token} {scope : Scope} {L : Loans} (k : ℕ)
-    → MayShare ϝ E σ scope L α
-    → MayShare ϝ E σ scope (in_variant k L) α
-may_share_variant zero may = may_share_below left may
-may_share_variant (suc k) may = may_share_variant k (may_share_below right may)
+-- What a caller gives `Calls`, in place of the number of its list of levels.
+abbrev pub inherited_instance : (method levels : ℕ) → ℕ
+inherited_instance method levels = inherited_index method / 8 + levels
 
-sees_all : (path : List Side) → Sees true path
-sees_all [] = tt
-sees_all (left ∷ rest) = sees_all rest
-sees_all (right ∷ rest) = sees_all rest
-sees_all (behind ∷ rest) = (refl, sees_all rest)
+-- All of one call but its plain clauses and its bounds between lifetimes.
+pub record CallOutline : Type (𝓁 + 1) where
+  pub generic_args : List Concrete
+  pub parameters : List Concrete
+  pub result : Concrete
+  pub lifetimes : List Lifetime
+  pub values : List Value
+  pub passed : Formula
+  pub held : Formula
+  pub returned : Model → Value → Formula
+  pub left : Model → Value → Formula
 
-whole_below : (side : Side) (L : Loans)
-    → is_whole_behind L ≡ true
-    → (any_of true [ a_move, a_break ] (below behind L) ≡ false)
-      × (is_whole_behind (below side L) ≡ true)
-whole_below _ (only _) _ = (refl, refl)
-whole_below side (node m a b c) e =
-    let is_hurt = any_of true [ a_move, a_break ] c in
-    let all : not is_hurt && (is_whole_behind a && (is_whole_behind b && is_whole_behind c))
-        ≡ true =
-      e in
-    let each : (is_hurt ≡ false)
-        × (is_whole_behind a ≡ true)
-        × (is_whole_behind b ≡ true)
-        × (is_whole_behind c ≡ true) =
-      all_four is_hurt _ _ _ all in
-    (each.0,
-      elim side as (λ it. is_whole_behind (below it (node m a b c)) ≡ true) [
-        | left ↦ each.1
-        | right ↦ each.2
-        | behind ↦ each.3
-      ])
-  where
-    all_four : (w x y z : Bool)
-        → not w && (x && (y && z)) ≡ true
-        → (w ≡ false) × (x ≡ true) × (y ≡ true) × (z ≡ true)
-    all_four _ _ _ _ h = (grind only h, grind only h, grind only h, grind only h)
-
-pub whole_by_computing : (L : Loans) → is_whole_behind L ≡ true → IsWholeBehind L
-whole_by_computing L e [] rest =
-    let intact : IsIntact (below behind L) = computed (whole_below behind L e).0 in
-    intact.at_path rest (sees_all rest)
-whole_by_computing L e (side ∷ path) rest =
-    whole_by_computing (below side L) (whole_below side L e).1 path rest
-
-pub may_tidy_below : {L : Loans} (side : Side) → MayTidy L → MayTidy (below side L)
-may_tidy_below {L} side may = record {
-  unguarded = elim side as (λ it. IsUnguarded (below it L)) [
-    | left ↦ without_left may.unguarded
-    | right ↦ without_right may.unguarded
-    | behind ↦ without_behind may.unguarded
-  ];
-  is_whole = λ path. may.is_whole (side ∷ path);
-}
-
-pub may_tidy_variant : {L : Loans} (k : ℕ) → MayTidy L → MayTidy (in_variant k L)
-may_tidy_variant zero may = may_tidy_below left may
-may_tidy_variant (suc k) may = may_tidy_variant k (may_tidy_below right may)
-
-pub intact_behind : {L : Loans} → MayTidy L → IsIntact (below behind L)
-intact_behind may = record { at_path = λ rest _. may.is_whole [] rest }
-
-pub record SettledHere (L : Loans) : Type 0 where
-  pub present : IsPresent L
-  pub is_kept : has a_break (marks L) ≡ true → has a_guard (marks L) ≡ false
-  pub may_park : has a_guard (marks L) ≡ false → IsIntact (below behind L)
-  pub parts : (side : Side) → IsSettled (below side L)
-
-pub settled_here : (L : Loans) → IsSettled L → SettledHere L
-settled_here (only _) _ = record {
-  present = (refl, refl);
-  is_kept = λ _. refl;
-  may_park = λ _. computed refl;
-  parts = elim [ left ↦ refl | right ↦ refl | behind ↦ refl ];
-}
-settled_here (node m a b c) e =
-    let (present, is_kept, is_intact, in_left, in_right, in_behind) =
-      each (has a_writer m) (has a_move m) (has a_break m) (has a_guard m)
-        (any_of true [ a_move, a_break ] c) (is_settled a) (is_settled b) (is_settled c) e in
+abbrev pub outline_of : List Concrete → (c : Callable) → Arguments c.Ghost → CallOutline
+outline_of generic_args c a =
+    let it = c.stated a.ghost in
     record {
-      present = present;
-      is_kept = is_kept;
-      may_park = λ unguarded. computed (is_intact unguarded);
-      parts = elim [ left ↦ in_left | right ↦ in_right | behind ↦ in_behind ];
+      generic_args = generic_args;
+      parameters = c.parameters;
+      result = c.result;
+      lifetimes = it.lifetimes;
+      values = from_values (spread it.parameters a.values);
+      passed = farguments c.receiver it.parameters a.models a.values;
+      held = frequires* a c.starred;
+      returned = λ m v. fleft c.receiver it.parameters a.values (fown it.result m v);
+      left = fensures* a c.starred;
     }
-  where
-    each : (lent moved broken guarded hurt x y z : Bool)
-        → (not (lent || (moved || (broken && guarded))) && (guarded || not hurt)) && (x && (y && z))
-          ≡ true
-        → ((lent ≡ false) × (moved ≡ false))
-          × (broken ≡ true → guarded ≡ false)
-          × (guarded ≡ false → hurt ≡ false)
-          × (x ≡ true)
-          × (y ≡ true)
-          × (z ≡ true)
-    each _ _ _ _ _ _ _ _ h = grind only h
 
-pub settled_variant : (k : ℕ) (L : Loans) → IsSettled L → IsSettled (in_variant k L)
-settled_variant zero L e = (settled_here L e).parts left
-settled_variant (suc k) L e = settled_variant k (below right L) ((settled_here L e).parts right)
+below_with : {α last other : Lifetime} (all : List Lifetime)
+    → α ⊑ meet_all all last
+    → α ⊑ other
+    → α ⊑ meet_all all other
+below_with [] _ h = h
+below_with {last} (κ ∷ rest) each h =
+    ⊑_meet (⊑_trans each (meet_left κ (meet_all rest last)))
+      (below_with rest (⊑_trans each (meet_right κ (meet_all rest last))) h)
+
+never_total : (is_total : Bool) → (is_total ≡ true → ⊥) → false ≡ is_total
+never_total true never = absurd (never refl)
+never_total false _ = refl
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- Tools
+  -- ---- A triple, one call at a time
 
-  pub using_tools :
-      {P Q : Assertion} (E : Atoms) (σ : Token) → tools E σ ∗ P ⇛ tools E σ ∗ Q → Steps E σ P Q
-  using_tools E σ e = using_layer _ e
+  past : {fact : Type 𝓁} {P Q : Assertion} → Q ⊢ given fact Q → P ∗ Q ⊢ given fact (P ∗ Q)
+  past h = mono itself h ⨾ comm _ _ ⨾ for_each_beside _ _ λ it. comm _ _ ⨾ give it
 
-  pub passing_tools :
-      {P Q : Assertion} (E : Atoms) (σ : Token) → Steps E σ P Q → tools E σ ∗ P ⇛ tools E σ ∗ Q
-  passing_tools E σ e = record { it = assoc' _ _ _ ⨾ e.it ⨾ under (assoc _ _ _) }
+  mod _ (τ : Token) (t : Thread) where
+    abbrev before : CallOutline → (Ends → Type 𝓁) → Assertion
+    before o Requires = alive τ ∗ on_thread t ∗ mean o.passed ∗ observed Requires ∗ mean o.held
 
-  pub using_token :
-      {P Q : Assertion} (E : Atoms) (σ : Token) → P ∗ alive σ ⇛ Q ∗ alive σ → Steps E σ P Q
-  using_token E σ e = using_tools E σ (
-      by do
-        begin [ "tools", "p" ]
-        have [ "tools" ] [ "alive", "dead" ] itself
-        update [ "p", "alive" ] [ "q", "alive" ] e
-        finish [ "alive", "dead", "q" ] (assoc' _ _ _))
+    abbrev after : CallOutline → (Model → Ends → Type 𝓁) → Value → Assertion
+    after o Ensures v = given (HasType o.result v) (
+        alive τ
+        ∗ on_thread t
+        ∗ exists λ m. mean (o.returned m v) ∗ observed (Ensures m) ∗ mean (o.left m v))
 
-  one_dead : (ended : List ℕ) (a : ℕ) → Among a ended → all_dead ended ⊢ all_dead ended ∗ dead [ a ]
-  one_dead [] a m = absurd m
-  one_dead (b ∷ rest) a (inl e) = by do
-    from [ "b", "rest" ]
-    have [ "b" ] [ "b", "a" ] (dead_twice _ ⨾ mono itself (along (λ n. dead [ n ]) (sym e)))
-    exact [ "b", "rest", "a" ] (assoc' _ _ _)
-  one_dead (b ∷ rest) a (inr m) = mono itself (one_dead rest a m) ⨾ assoc' _ _ _
+    abbrev Runs :
+        Function → Fold → (Ends → Type 𝓁) → (Model → Ends → Type 𝓁) → CallOutline → Type (𝓁 + 2)
+    Runs mir fold Requires Ensures o =
+        Typed o.parameters o.values
+        → Triple (record { thread = t.id; fold = fold }) (before o Requires)
+            (denotation S.declarations mir o.generic_args o.values o.result) (after o Ensures)
 
-  abbrev pub any_keys : List Key → Bool
-  any_keys keys = has a_writer (record (marks clean) { writers = keys })
+    is_possible : (o : CallOutline) (Requires : Ends → Type 𝓁)
+        → before o Requires ⊢ given ((π : Ends) × Requires π) (before o Requires)
+    is_possible _ Requires = past (past (past (
+          mono (observed_twice Requires ⨾ mono (observed_possible Requires) itself) itself
+          ⨾ assoc _ _ _
+          ⨾ for_each_beside _ _ λ somehow. second _ ⨾ give somehow)))
 
-  -- A loan that isn't out comes back.
-  pub reclaim : (E : Atoms) (σ : Token) (keys : List Key) (age : ℕ) (α : Lifetime) (P : Formula)
-      → any_keys keys ≡ false
-      → IsAmong E keys α
-      → Steps E σ (lender age α P) (mean P)
-  reclaim E σ (_ ∷ _) age α P no_keys _ = absurd (not_both no_keys refl)
-  reclaim E σ [] age α P _ (still_out _ m _) = absurd m
-  reclaim E σ [] age α P _ (expired a m shorter) = using_tools E σ (
-      by do
-        begin [ "tools", "lender" ]
-        have [ "tools" ] [ "alive", "all", "dead" ]
-            (mono itself (one_dead E.ended a m ⨾ mono itself (dead_shorter shorter)))
-        update [ "lender", "dead" ] [ "p", "_" ] (take_back emp age α P)
-        finish [ "alive", "all", "p" ] (assoc' _ _ _))
+  mod _ (mir : Function) (generic_args : List Concrete) (c : Callable) (wanted : Wanted)
+      (floor : Floor) where
+    abbrev RunsFor : Caller (triple_of c wanted floor) → Type (𝓁 + 2)
+    RunsFor z =
+        let a = z.picked.0 in
+        let clauses = clauses_at (c.stated a.ghost) wanted floor in
+        Runs z.token z.thread mir (needs_for wanted floor).fold (clauses.Requires a.models)
+          (clauses.Ensures a.models) (outline_of generic_args c a)
 
-  -- ---- States and their values
+    each_call :
+        Implements mir generic_args (row_at c wanted floor)
+        → (z : Caller (triple_of c wanted floor)) → RunsFor z
+    each_call met z typed =
+        let a = z.picked.0 in
+        let clauses = clauses_at (c.stated a.ghost) wanted floor in
+        strengthen (mono itself (mono itself (pre_in a c.receiver clauses c.starred)) ⨾ give refl) (
+          weaken (subst (Implements mir generic_args) (row_is c wanted floor) met z _ typed) λ v.
+            for_each λ has_type.
+              mono itself (mono itself (post_out a c.receiver clauses c.starred v)) ⨾ give has_type)
 
-  pub state_at : {State : Type 0} (value : State → Later) (body : State → Formula) (z : State)
-      → mean (body z) ⊢ mean (fsome_state State value body (value z))
-  state_at value body z = choosing _ z (ends_as_itself (value z))
+    by_each_call :
+        ((z : Caller (triple_of c wanted floor)) → RunsFor z)
+        → Implements mir generic_args (row_of (triple_of c wanted floor))
+    by_each_call each z arguments typed =
+        let a = z.picked.0 in
+        let clauses = clauses_at (c.stated a.ghost) wanted floor in
+        let o = outline_of generic_args c a in
+        from_each λ (is_call : o.values ≡ arguments).
+          strengthen (mono itself (mono itself (pre_out a c.receiver clauses c.starred))) (
+            weaken
+              (subst
+                (λ values.
+                  Runs z.token z.thread mir (needs_for wanted floor).fold
+                    (clauses.Requires a.models) (clauses.Ensures a.models)
+                    (record o { values = values }))
+                is_call (each z) typed)
+              λ v. for_each λ has_type.
+                mono itself (mono itself (post_in a c.receiver clauses c.starred v))
+                ⨾ give has_type)
 
-  pub state_as : {State : Type 0} (value : State → Later) (body : State → Formula) (v w : Later)
-      → mean (fsome_state State value body w) ∗ ends_as v w ⊢ mean (fsome_state State value body v)
-  state_as value body v w =
-      for_each_beside _ _
-        λ z. choosing _ z (assoc _ _ _ ⨾ mono itself (comm _ _ ⨾ ends_as_trans v w (value z)))
+  -- ---- What the compiler shows
 
-  mod _ {ϝ : Lifetime} {C : Cell} {form : Form C} (H : Holder ϝ form) (E : Atoms) (scope : Scope)
-      (L : Loans) where
-    pub holding_in : (s : Stance form.State)
-        → mean (fstance form E scope L s) ⊢ holding form E scope L (stance_value form s)
-    unfolding fholding
-    holding_in s = state_at (stance_value form) (fstance form E scope L) s
+  mod _ {subject : Subject} (e : Entry subject) where
+    -- The method's own lifetimes with these keys. Key 0 is for `'static`.
+    abbrev pub own_regions : (keys : List ℕ) → Regions
+    own_regions [] _ = []
+    own_regions (zero ∷ _) zero = []
+    own_regions (suc key ∷ _) zero = region_at e key
+    own_regions (_ ∷ rest) (suc i) = own_regions rest i
 
-    holding_out : (v : Later)
-        → holding form E scope L v
-          ⊢ exists λ s. mean (fstance form E scope L s) ∗ ends_as v (stance_value form s)
-    unfolding fholding
-    holding_out v = itself
+    pub own_regions_last : (keys : List ℕ) (i : ℕ) → e.token.lifetime ⊑ own_regions keys i
+    own_regions_last [] _ = ⊑_static
+    own_regions_last (zero ∷ _) zero = ⊑_static
+    own_regions_last (suc key ∷ _) zero = region_lasts e key
+    own_regions_last (zero ∷ rest) (suc i) = own_regions_last rest i
+    own_regions_last (suc _ ∷ rest) (suc i) = own_regions_last rest i
 
-    pub holding_as :
-        (v w : Later) → holding form E scope L w ∗ ends_as v w ⊢ holding form E scope L v
-    unfolding fholding
-    holding_as v w = state_as (stance_value form) (fstance form E scope L) v w
+    -- What a call of the default would owe.
+    pub record DefaultGoals (it : Stated) (Smaller : Ends → Model → Type 0) (π : Ends)
+        : Type 𝓁 where
+      pub requires : it.Requires (own_call e π) e.arguments.models
+      pub is_total :
+          (givens e).IsTotal π
+          → (givens e).size π ≤ e.budget.size
+          → it.IsTotal (own_call e π) e.arguments.models
+      pub allowed : DoesNoMore (it.Allows (own_call e π) e.arguments.models) ((givens e).Allows π)
+      pub smaller : (givens e).IsTotal π → Smaller π e.arguments.models
 
-    pub holding_full : (m : Model) → IsUnguarded L → mean (C.full m) ⊢ holding form E scope L λ _. m
-    holding_full m free = give free ⨾ holding_in (at_rest m)
+    -- The call is one of the default's. Its bounds may use the method's own rows.
+    pub record Inherits (default : FunctionContract) (Smaller : Ends → Model → Type 0)
+        : Type (𝓁 + 1) where
+      pub generics : default.Generics
+      pub ghost : (instance_at default generics).callable.Ghost
+      pub is_same :
+          let it = instance_at default generics in
+          outline_of it.generic_args it.callable
+            (record { ghost = ghost; models = e.arguments.models; values = e.arguments.values })
+          ≡ outline_of (own_instance e).generic_args (own_instance e).callable e.arguments
+      -- It may bound a meet of lifetimes, where the method bounds each of them.
+      pub outlives : AllOutlive ((instance_at default generics).callable.stated ghost).outlives
+      pub roams : MayRoam default
+      pub shown : Shown (givens e) e.token.lifetime (instance_at default generics).constraints
+      pub goals : (π : Ends)
+          → (own_clauses e).Requires (own_call e π) e.arguments.models
+          → DefaultGoals ((instance_at default generics).callable.stated ghost) Smaller π
+      pub ensures : (result : Model) (π : Ends)
+          → ((instance_at default generics).callable.stated ghost).Ensures
+              (own_call e π)
+              e.arguments.models result
+          → (own_clauses e).Ensures (own_call e π) e.arguments.models result
 
-    pub holding_parts : (v : Later) → holding_apart form E scope L v ⊢ holding form E scope L v
-    unfolding fholding
-    holding_parts v = for_each λ z. choosing _ (in_parts z) itself
+  pub record InheritedProof (subject : Subject) (default : FunctionContract)
+      (Smaller : Ends → Model → Type 0) : Type (𝓁 + 2) where
+    -- These three are `refl`.
+    pub has_its_id : subject.contract.id ≡ default.id
+    pub starts : (g : subject.contract.Generics) → CanStart subject.mir (environment_of subject g)
+    pub has_terms : (g : subject.contract.Generics) → HasStatedTerms subject g
+    -- Any will do, to show that the default has a spec and so a body.
+    pub some_generics : subject.contract.Generics → default.Generics
+    pub it : ⦃B : HasBuiltins⦄ (e : Entry subject) → Inherits e default Smaller
 
-    stance_weaken : (F : Atoms) (K : Loans) (s : Stance form.State)
-        → Fits E L F K
-        → mean (fstance form E scope L s) ⊢ mean (fstance form F scope K s)
-    stance_weaken F K (at_rest m) fits = for_each λ free. give (fits_unguarded fits free)
-    stance_weaken F K (on_loan α v) fits =
-        for_each λ h. give (fits_unguarded fits h.0, h.1, (fits.at_path []).writers α h.2)
-    stance_weaken F K (emptied _) fits = for_each λ h. give ((fits.at_path []).moved h)
-    stance_weaken F K (in_parts z) fits = H.weaken E F scope L K z fits
+  -- ---- The goal
 
-    pub holding_weaken : (F : Atoms) (K : Loans) (v : Later)
-        → Fits E L F K
-        → holding form E scope L v ⊢ holding form F scope K v
-    unfolding fholding
-    holding_weaken F K v fits = for_each λ s. choosing _ s (mono (stance_weaken F K s fits) itself)
+  mod _ {subject : Subject} {default : FunctionContract} {Smaller : Ends → Model → Type 0}
+      (proof : InheritedProof subject default Smaller) (mir : Function) where
+    -- The body has the default's triple at some height above its bounds'.
+    abbrev HasDefault : Basics → (callees : ℕ) → Type (𝓁 + 2)
+    HasDefault G callees =
+        (wanted : Wanted) (low : Floor) (deep : IsDeepEnough callees low.depth)
+        (g : default.Generics)
+        → let it = instance_at default g in
+          (wanted.is_total ≡ true → (π : Ends) × (m : Model) × Smaller π m)
+          → MayRoam default
+          → AreMet G wanted.is_total low it.constraints
+          → Implements mir it.generic_args (row_at it.callable wanted (ranked_floor callees low))
 
-    loan_tidy : (σ : Token) (α : Lifetime) (v : Later)
-        → IsUnguarded L
-        → α ⊑ scope.bound
-        → IsAmong E (marks L).writers α
-        → Steps E σ
-            (lender scope.age α (fvalued C.full v))
-            (holding form (without_ended E) scope L v)
-    unfolding fholding
-    loan_tidy _ α v free within (still_out key listed ends) = entailed (
-        choosing _ (on_loan α v)
-          (give (free, within, still_out key listed ends) ⨾ ends_as_itself v))
-    loan_tidy σ α v free _ (expired a is_over shorter) =
-        reclaim E σ [] _ α (fvalued C.full v) refl (expired a is_over shorter)
-        ▸ entailed (for_each λ m. choosing _ (at_rest m) (mono (give free) itself))
+    abbrev IsImplemented : Budget → subject.contract.Generics → Type (𝓁 + 2)
+    IsImplemented B g =
+        let it = instance_at subject.contract g in
+        Implements mir it.generic_args (
+          row_at (within_size subject.contract subject.size B.size g it.callable) B.wanted
+            (own_floor B))
 
-    stance_tidy : (σ : Token) (s : Stance form.State)
-        → σ.lifetime ⊑ ϝ
-        → MayTidy L
-        → Steps E σ
-            (mean (fstance form E scope L s))
-            (holding form (without_ended E) scope L (stance_value form s))
-    unfolding fholding
-    stance_tidy _ (at_rest m) _ _ = entailed (choosing _ (at_rest m) (ends_as_itself λ _. m))
-    stance_tidy _ (emptied v) _ _ = entailed (choosing _ (emptied v) (ends_as_itself v))
-    stance_tidy σ (in_parts z) in_use may =
-        H.tidy E σ scope L z in_use may ▸ entailed (for_each λ y. choosing _ (in_parts y) itself)
-    stance_tidy σ (on_loan α v) _ _ = by do
-      begin [ "loan" ]
-      h ← obtain "loan" itself
-      update [ "loan" ] [ "place" ] (loan_tidy σ α v h.0 h.1 h.2)
-      finish [ "place" ] itself
+    at_exact_budget : (p : Premises subject)
+        → HasDefault p.basics p.budget.callees
+        → IsExact p.budget.wanted.is_total p.budget.witnesses
+        → IsImplemented p.budget p.generics
+    at_exact_budget p has_default is_exact =
+        let f = subject.contract in
+        let g = p.generics in
+        let own = instance_at f g in
+        let c = own.callable in
+        let wanted = p.budget.wanted in
+        let floor = own_floor p.budget in
+        let sized = total_when c (IsTotalWithin f subject.size p.budget.size g c) in
+        subst (Implements mir own.generic_args)
+          (sym (
+            ap (λ k. row_at k wanted floor) (within_is f subject.size p.budget.size g c)
+            ∙ row_is sized wanted floor))
+          (by_each_call mir own.generic_args sized wanted floor λ z typed.
+            let a = z.picked.0 in
+            let o = outline_of own.generic_args c a in
+            let Requires = (clauses_at (sized.stated a.ghost) wanted floor).Requires a.models in
+            let is_total = is_within f subject.size p.budget.size g c a.ghost in
+            strengthen (is_possible z.token z.thread o Requires) (
+              from_each λ (somehow : (π : Ends) × Requires π).
+                let e : Entry subject = record {
+                  premises = p;
+                  arguments = a;
+                  token = z.token;
+                  lasts = z.lasts;
+                  outlives = (somehow.1).3;
+                  may_be_total = λ is_wanted.
+                      let this = call_at wanted p.budget.witnesses somehow.0 in
+                      (this, (is_total this a.models (somehow.1.1 is_wanted)).0);
+                  thread = z.thread;
+                  offers = z.suits;
+                  is_exact = is_exact;
+                  starts = proof.starts g;
+                  has_terms = proof.has_terms g;
+                } in
+                let it = proof.it ⦃B = p.basics.runtime.builtins⦄ e in
+                let theirs = instance_at default it.generics in
+                let b : Arguments theirs.callable.Ghost = record {
+                  ghost = it.ghost;
+                  models = a.models;
+                  values = a.values;
+                } in
+                let high = floor_at (givens e) z.token.lifetime (suc it.shown.height) in
+                let clauses = clauses_at (theirs.callable.stated it.ghost) wanted high in
+                let covers =
+                  covers_height e.budget (meet z.token.lifetime e.budget.witnesses.during)
+                    (suc it.shown.height) in
+                let met =
+                  has_default wanted (floor_at (givens e) z.token.lifetime it.shown.height)
+                    (floor_at (givens e) [] 0).is_deep it.generics
+                    (λ is_wanted. (somehow.0, a.models,
+                      (it.goals somehow.0 (somehow.1).0).smaller (e.may_be_total is_wanted).1))
+                    it.roams it.shown.met in
+                let runs =
+                  subst
+                    (Runs z.token z.thread mir (needs_for wanted high).fold
+                      (clauses.Requires a.models) (clauses.Ensures a.models))
+                    it.is_same
+                    (each_call mir theirs.generic_args theirs.callable wanted high met (record {
+                      picked = (b, tt);
+                      token = z.token;
+                      thread = z.thread;
+                      lasts =
+                          subst
+                            (λ (x : CallOutline).
+                              z.token.lifetime ⊑ meet_all x.lifetimes high.during)
+                            (sym it.is_same)
+                            (below_with o.lifetimes z.lasts (⊑_meet ⊑_refl (generics_last e)));
+                      suits = covers.offers z.thread e.offers;
+                    })) in
+                let required : (π : Ends) → Requires π → clauses.Requires a.models π = λ π h.
+                  let goals = it.goals π h.0 in
+                  (goals.requires,
+                    λ is_wanted.
+                      let within = is_total (own_call e π) a.models (h.1 is_wanted) in
+                      goals.is_total within.0 within.1,
+                    covered_too wanted.may goals.allowed h.2, it.outlives) in
+                strengthen
+                  (mono itself (mono itself (mono itself (mono (observed_mono required) itself))))
+                  (weaken
+                    (claim_less (claims_less_than_callee _ (claims_as_much _) covers.fold)
+                      (runs typed))
+                    λ _. for_each λ has_type.
+                      mono itself (
+                        mono itself (
+                          for_each λ m.
+                            choosing _ m
+                              (mono itself (mono (observed_mono (it.ensures m)) itself))))
+                      ⨾ give has_type)))
 
-    pub holding_tidy : (σ : Token) (v : Later)
-        → σ.lifetime ⊑ ϝ
-        → MayTidy L
-        → Steps E σ (holding form E scope L v) (holding form (without_ended E) scope L v)
-    unfolding fholding
-    holding_tidy σ v in_use may = by do
-      begin [ "place" ]
-      s ← obtain "place" (holding_out v)
-      have [ "place" ] [ "place", "same" ] itself
-      update [ "place" ] [ "place" ] (stance_tidy σ s in_use may)
-      finish [ "place", "same" ] (
-          state_as (stance_value form) (fstance form (without_ended E) scope L) v
-            (stance_value form s))
+    at_any_budget : (G : Basics) (B : Budget) (g : subject.contract.Generics)
+        → HasDefault G B.callees
+        → UsesHold G B.callees subject.uses
+        → AreMet G B.wanted.is_total B.witnesses (instance_at subject.contract g).constraints
+        → MayRoam subject.contract
+        → IsImplemented B g
+    at_any_budget G B g has_default uses met roams =
+        let all = (instance_at subject.contract g).constraints in
+        (elim B.wanted.is_total
+            as (λ b. AreMet G b B.witnesses all → IsImplemented (asking b B) g) [
+              | true ↦ λ h.
+                  at_exact_budget
+                    (record {
+                      basics = G;
+                      budget = asking true B;
+                      generics = g;
+                      uses_hold = uses;
+                      met = h;
+                      roams = roams;
+                    })
+                    has_default (within_refl B.witnesses.alive, refl)
+              | false ↦ λ h.
+                  at_exact_budget
+                    (record {
+                      basics = G;
+                      budget = with_all_alive B;
+                      generics = g;
+                      uses_hold = uses;
+                      met = all_met_above G false all (below_settling true B.witnesses) h;
+                      roams = roams;
+                    })
+                    has_default (refl, refl)
+            ])
+          met
 
-    stance_returns : (s : Stance form.State)
-        → IsIntact L
-        → mean (fstance form E scope L s)
-          ⊢ eventually scope.age scope.bound (valued C.full (stance_value form s))
-    stance_returns (at_rest m) _ = for_each λ _. valued_at C.full m ⨾ already _ _ _
-    stance_returns (on_loan α v) _ =
-        for_each λ h. lender_waits _ _ (fvalued C.full v) ⨾ eventually_longer _ _ h.1
-    stance_returns (emptied _) intact = for_each λ h. absurd (not_both (without_here intact).0 h)
-    stance_returns (in_parts z) intact = H.returns E scope L z intact
+  abbrev pub InheritedGoalOf : Subject → (default : Use) → Type (𝓁 + 2)
+  InheritedGoalOf subject default = InheritedGoal subject.uses default subject.contract subject.size
 
-    pub holding_returns : (v : Later)
-        → IsIntact L
-        → holding form E scope L v ⊢ eventually scope.age scope.bound (valued C.full v)
-    holding_returns v intact =
-        holding_out v
-        ⨾ for_each λ s.
-          mono (stance_returns s intact) itself
-          ⨾ eventually_then _ _ _ _ (second _ ⨾ valued_as C.full v (stance_value form s))
+  mod _ (subject : Subject) (default : FunctionContract) where
+    pub by_lower_default :
+        InheritedProof subject default AnySize → InheritedGoalOf subject (calls_function default)
+    by_lower_default proof G B g bodies met =
+        let found =
+          ranked_body G bodies default (proof.some_generics g) B.callees met B.witnesses in
+        (found.0, ap bodies proof.has_its_id ∙ found.1,
+          at_any_budget proof found.0 G B g λ wanted low deep theirs _.
+            ranked_triple G bodies default theirs B.callees met found.0 wanted low deep found.1)
 
-    mod _ (σ : Token) where
-      stance_vacate : (s : Stance form.State)
-          → IsWritable L
-          → Steps E σ (mean (fstance form E scope L s)) (mean C.empty)
-      stance_vacate (at_rest m) _ = entailed (for_each λ _. H.discard m)
-      stance_vacate (on_loan α v) writable = by do
-        begin [ "loan" ]
-        h ← obtain "loan" itself
-        update [ "loan" ] [ "full" ]
-            (reclaim E σ (marks L).writers _ α (fvalued C.full v) (without_here writable).0 h.2)
-        m ← obtain "full" itself
-        finish [ "full" ] (first _ ⨾ H.discard m)
-      stance_vacate (emptied _) _ = entailed (for_each λ _. itself)
-      stance_vacate (in_parts z) writable = H.vacate E σ scope L z writable
-
-      pub holding_vacate :
-          (v : Later) → IsWritable L → Steps E σ (holding form E scope L v) (mean C.empty)
-      holding_vacate v writable = by do
-        begin [ "place" ]
-        s ← obtain "place" (holding_out v)
-        have [ "place" ] [ "place" ] (first _)
-        update [ "place" ] [ "place" ] (stance_vacate s writable)
-        finish [ "place" ] itself
-
-      abbrev pub full_or_apart : Later → Assertion
-      full_or_apart v = given (IsUnguarded L) (valued C.full v) or holding_apart form E scope L v
-
-      stance_present : (s : Stance form.State)
-          → IsPresent L
-          → Steps E σ (mean (fstance form E scope L s)) (full_or_apart (stance_value form s))
-      stance_present (at_rest m) _ =
-          entailed (for_each λ free. valued_at C.full m ⨾ give free ⨾ on_left _)
-      stance_present (on_loan α v) present = by do
-        begin [ "loan" ]
-        h ← obtain "loan" itself
-        update [ "loan" ] [ "full" ]
-            (reclaim E σ (marks L).writers _ α (fvalued C.full v) present.0 h.2)
-        finish [ "full" ] (give h.0 ⨾ on_left _)
-      stance_present (emptied _) present = entailed (for_each λ h. absurd (not_both present.1 h))
-      stance_present (in_parts z) _ =
-          entailed (state_at form.value (form.apart E scope L) z ⨾ on_right _)
-
-      pub holding_present :
-          (v : Later) → IsPresent L → Steps E σ (holding form E scope L v) (full_or_apart v)
-      holding_present v present = by do
-        begin [ "place" ]
-        s ← obtain "place" (holding_out v)
-        have [ "place" ] [ "place", "same" ] itself
-        update [ "place" ] [ "place" ] (stance_present s present)
-        cases "place" itself do
-          free ← obtain "place" itself
-          finish [ "place", "same" ]
-              (valued_as C.full v (stance_value form s) ⨾ give free ⨾ on_left _)
-        finish [ "place", "same" ]
-            (state_as form.value (form.apart E scope L) v (stance_value form s) ⨾ on_right _)
-
-      pub holding_split : (v : Later)
-          → IsPresent L
-          → ((m : Model)
-              → IsUnguarded L
-              → Steps E σ (mean (C.full m)) (holding_apart form E scope L λ _. m))
-          → Steps E σ (holding form E scope L v) (holding_apart form E scope L v)
-      holding_split v present split = by do
-        begin [ "place" ]
-        update [ "place" ] [ "place" ] (holding_present v present)
-        cases "place" itself do
-          free ← obtain "place" itself
-          m ← obtain "place" itself
-          have [ "place" ] [ "place", "same" ] itself
-          update [ "place" ] [ "place" ] (split m free)
-          finish [ "place", "same" ] (state_as form.value (form.apart E scope L) v λ _. m)
-        finish [ "place" ] itself
-
-      pub holding_rejoin : (v : Later)
-          → σ.lifetime ⊑ ϝ
-          → IsFree L
-          → Steps E σ (holding form E scope L v) (valued C.full v)
-      holding_rejoin v in_use free = by do
-        begin [ "place" ]
-        let lacks = without_here free
-        update [ "place" ] [ "place" ] (holding_present v (lacks.0, lacks.1.1.0))
-        cases "place" itself (finish [ "place" ] (for_each λ _. itself))
-        z ← obtain "place" itself
-        have [ "place" ] [ "place", "same" ] itself
-        update [ "place" ] [ "place" ] (H.rejoin E σ scope L z in_use free)
-        finish [ "place", "same" ] (valued_as C.full v (form.value z))
-
-      pub holding_share : (v : Later) (α : Lifetime)
-          → MayShare ϝ E σ scope L α
-          → Steps E σ (holding form E scope L v) (holding form E scope L v ∗ valued (C.lent α) v)
-      holding_share v α may = by do
-        begin [ "place" ]
-        let lacks = without_here may.readable
-        update [ "place" ] [ "place" ] (
-            holding_split v (lacks.0, lacks.1.0)
-              λ m free. H.split E σ scope L m may.in_use free (readable_intact may.readable))
-        z ← obtain "place" itself
-        have [ "place" ] [ "place", "same", "copy" ] (mono itself (observed_twice _))
-        update [ "place" ] [ "place", "lent" ] (H.share E σ scope L z α may)
-        have [ "place", "same" ] [ "place" ]
-            (state_as form.value (form.apart E scope L) v (form.value z) ⨾ holding_parts v)
-        have [ "lent", "copy" ] [ "lent" ] (valued_as (C.lent α) v (form.value z))
-        finish [ "place", "lent" ] itself
-
-      pub holding_settle : (v : Later)
-          → σ.lifetime ⊑ ϝ
-          → IsSettled L
-          → Steps E σ (holding form E scope L v) (holding form E scope L v ∗ has_model v)
-      holding_settle v in_use settled = by do
-        begin [ "place" ]
-        update [ "place" ] [ "place" ] (holding_present v (settled_here L settled).present)
-        cases "place" itself do
-          free ← obtain "place" itself
-          m ← obtain "place" itself
-          have [ "place" ] [ "place", "same", "copy" ]
-              (mono (holding_full m free) (observed_twice _))
-          have [ "place", "same" ] [ "place", "model" ] (holding_as v (λ _. m) ⨾ with_its_model m)
-          finish [ "place", "model", "copy" ] (mono itself (valued_as (λ _. ftrue) v λ _. m))
-        z ← obtain "place" itself
-        have [ "place" ] [ "place", "same", "copy" ] (mono itself (observed_twice _))
-        update [ "place" ] [ "place", "model" ] (H.settle E σ scope L z in_use settled)
-        have [ "place", "same" ] [ "place" ]
-            (state_as form.value (form.apart E scope L) v (form.value z) ⨾ holding_parts v)
-        finish [ "place", "model", "copy" ] (mono itself (valued_as (λ _. ftrue) v (form.value z)))
+    pub by_partial_default :
+        InheritedProof subject default NoSize → InheritedGoalOf subject (calls_partially default)
+    by_partial_default proof G B g bodies met =
+        let found = partial_body G bodies default (proof.some_generics g) met B.witnesses in
+        (found.0, ap bodies proof.has_its_id ∙ found.1,
+          at_any_budget proof found.0 G B g λ wanted low _ theirs never.
+            partial_triple G bodies default theirs met found.0 wanted low _
+              (never_total wanted.is_total λ is_wanted. (never is_wanted).2)
+              (below_ranked B.callees low) found.1)

@@ -1,43 +1,105 @@
-error: this type depends on a lifetime of a `for<..>` bound, and nothing here says which
-  --> named_projection.rt:20:8
-   |
-20 |     T::Item: Copy,
-   |        ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this type depends on a lifetime of a `for<..>` bound, and nothing here says which
-  --> named_projection.rt:24:58
-   |
-24 | fn given<T: for<'a> Refines<'a, Item = &'a u8>>(item: T::Item) -> &'static u8 {
-   |                                                          ^^^^
+// A value whose type a `for<..>` bound leaves open holds the borrows that it was made from.
 
-error: this type depends on a lifetime of a `for<..>` bound, and nothing here says which
-  --> named_projection.rt:28:41
-   |
-28 | fn fixed<T: for<'a> Fixes<'a>>(item: T::Item) -> &'static u8 {
-   |                                         ^^^^
+#![dialect(Rust)]
 
-error: no bound in scope and no impl shows what this type needs
-  --> named_projection.rt:35:27
-   |
-35 |     <T as Pairs<'x, 'y>>::Pair: Copy,
-   |                           ^^^^
+trait Lends<'a> {
+    type Item;
 
-error: not supported yet: giving an associated type of a supertrait that is under a `for<..>`
-  --> named_projection.rt:41:38
-   |
-41 | fn through_supertrait<T: AlwaysLends<Item = &'static u8>>() {}
-   |                                      ^^^^
+    fn lend(byte: &'a u8) -> Self::Item;
+    fn take(item: Self::Item) -> &'a u8;
+}
 
-error: no bound in scope has an associated type `Item`
-  --> named_projection.rt:54:38
-   |
-54 |     fn lengthen(short: &u8) -> Self::Item {
-   |                                      ^^^^
+fn past_its_scope<T: for<'a> Lends<'a>>() -> u8 {
+    let item;
+    {
+        let byte = 1;
+        item = T::lend(&byte);
+    }
+    *T::take(item)
+}
 
-error: a lifetime of the `for` is in this result, but in no parameter
-  --> named_projection.rt:62:16
-   |
-62 |     F: for<'a> Fn(<T as Lends<'a>>::Item) -> &'a u8,
-   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn in_a_list<T: for<'a> Lends<'a>>() -> Option<u8> {
+    let mut items = Vec::new();
+    {
+        let byte = 1;
+        items.push(T::lend(&byte));
+    }
+    Some(*T::take(items.pop()?))
+}
 
-found 7 errors
+fn changed<T>(list: &mut T, change: fn(&mut T))
+where
+    for<'a> &'a T: IntoIterator,
+{
+    let mut items = (&*list).into_iter();
+    change(list);
+    items.next();
+}
+
+fn dropped_last<T>(list: T)
+where
+    for<'a> &'a T: IntoIterator,
+{
+    let items;
+    let moved = list;
+    items = (&moved).into_iter();
+}
+
+fn nested<T>(rows: T) -> usize
+where
+    for<'a> &'a T: IntoIterator,
+    for<'a> <&'a T as IntoIterator>::Item: IntoIterator,
+{
+    let row = (&rows).into_iter().next().unwrap().into_iter();
+    drop(rows);
+    row.count()
+}
+
+fn captured<T: for<'a> Lends<'a>>(short: &u8) -> &'static u8 {
+    let item = T::lend(short);
+    let take = move || T::take(item);
+    take()
+}
+
+fn passed<T: for<'a> Lends<'a>>(short: &u8) -> &'static u8 {
+    let take = |item| T::take(item);
+    take(T::lend(short))
+}
+
+fn take_at<'x, T: Lends<'x>>(item: T::Item) -> &'x u8 {
+    T::take(item)
+}
+
+fn through_a_call<T: for<'a> Lends<'a>>(short: &u8) -> &'static u8 {
+    take_at::<T>(T::lend(short))
+}
+
+struct Held<'x, T: Lends<'x>>(T::Item);
+
+fn in_a_field<T: for<'a> Lends<'a>>(short: &u8) -> Held<'static, T> {
+    Held(T::lend(short))
+}
+
+fn keep<X: 'static>(kept: X) {}
+
+fn kept<T: 'static + for<'a> Lends<'a>>(short: &u8) {
+    keep(T::lend(short));
+}
+
+trait Pairs<'a, 'b> {
+    type Pair;
+
+    fn pair(first: &'a u8, second: &'b u8) -> Self::Pair;
+    fn second(pair: Self::Pair) -> &'b u8;
+}
+
+fn swapped<T>(first: &u8) -> &u8
+where
+    for<'p, 'q> T: Pairs<'q, 'p>,
+{
+    let second = 2;
+    T::second(T::pair(first, &second))
+}

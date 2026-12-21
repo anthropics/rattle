@@ -1,426 +1,459 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The source answers each step of the target with the same step.
+-- The world stays live, and gives live answers.
 
 from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.String use String
 from RattleDenotation.Operations use
-    Call, Invocation, Op, Request, atomic, await_reply, call, on_memory, on_world
-from RattleInstances.Fairness use missed_writes, mover
-from RattleInstances.Machine use
-    Step, StepBy, calls_platform, cleans_up, exhausts, halts, misuses_platform, moves, pauses,
-    performs, schedules, spawn_fails, spawns, violates, wakes_up
-from RattleInstances.Program use IsAmong, Program, enter, or_instance, picked, with_instances
-from RattleInstances.Proofs.Program use either_picked
-from RattleInstances.Thread use ThreadStep, calls, chooses, reserves, returns
-from RattleLanguage.MemoryOp use MemoryOp, free_thread_local
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Target use Target
-from RattleLanguage.Value use BlockId, Value
-from RattleMachine.Fairness use passed_over
-from RattleMachine.History use learn
-from RattleMachine.Machine use State, awaken, halted, is_asleep, running, stopped
-from RattleMachine.Thread use Caller, Computation, Thread, at_node, new_thread
-from RattleMachine.World use RequestChoice, World
-from RattleMemory.Memory use Block, BlockKind, ThreadId, pointer_into, thread_local
-from RattleMemory.ThreadLocals use cleanup
-from RattleMirOptimizer.Proofs.Refinement.Relation use Root
-from RattlePruning.Proofs.Alike use
-    Alike, AlikeCallers, AlikeRoots, AlikeStates, AlikeThreads, AllAlike, InStep, both_choose,
-    both_halted, both_perform, both_return, both_running, next_caller, next_thread, no_callers,
-    no_threads
-from RattlePruning.Proofs.Code.Functions use alike_call
-from RattlePruning.Proofs.Code.Trees use alike_choose, alike_later, alike_pure, roots_op
+    AtomicOp, Request, RequestAnswer, atomic, atomic_load, atomic_store, await_reply,
+    compare_exchange, fence, find_thread_local, plain, remap_pages, swap, update, update_if, wait,
+    wake
+from RattleDenotation.Platform use Buffer, OpenCall
+from RattleLanguage.Bytes use Bytes, from_list, overwrite, range, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use all, bind, is_some, only_if
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use Endianness, Target, signed_word
+from RattleLanguage.Value use Pointer, Value, byte, fits, no_provenance, uninit
+from RattleMachine.History use
+    Access, History, Location, Message, View, collide, insert_message, join, learn, message_at_age,
+    messages_at, record_access, same_location, sees_conflicts, set_messages
+from RattleMachine.World use
+    RequestChoice, World, access_at, atomic_answer, before_seq_cst, fill_buffers, may_write,
+    needs_a_number, perform, perform_atomic, perform_plain, plain_access, reads, send_buffers,
+    skips_nothing_fenced, start_call, written
+from RattleMemory.Memory use Memory, MemoryChoice, ThreadId, load_bytes, perform_memory, store_bytes
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use Result, assume, assumed, done, require, required, ◌>>=◌
+from RattleMemory.ThreadLocals use own_copy
+from RattlePruning.Proofs.Code.Encoding use overwrite_is_live
 from RattlePruning.Proofs.Live use
-    IfSome, LiveAnswer, LiveCall, LiveCallee, LiveMemoryOp, LiveOp, LiveValue, LiveWorld, Scene,
-    Visible, back, from_instance, hidden, target
-from RattlePruning.Proofs.Machine.Following use request_follows, system_call_follows, there
-from RattlePruning.Proofs.Machine.Looks use
-    SameMover, nobody, partner_of, same_ending, same_runs_out, same_thread
-from RattlePruning.Proofs.Machine.Restoring use same_at
-from RattlePruning.Proofs.Machine.Results use follows_done, follows_undefined, when_done
-from RattlePruning.Proofs.Machine.Start use alike_new_threads
-from RattlePruning.Proofs.Machine.Worlds use Opened, Replied, request_is_live, system_call_is_live
-from RattlePruning.Proofs.Options use found_holds, only_if_holds
-from RattleTrees.Node use Arity, Choice, choose, op, ret, ω, ◌⊕◌
-from RattleTrees.Tree use pure, root
-from native.Bool use eqb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    Clear, ClearMemoryOp, Every, IfSome, LiveAtomic, LiveAtomicAnswer, LiveBuffers, LiveBytes,
+    LiveHistory, LiveMemory, LiveMemoryAnswer, LivePointer, LiveReply, LiveRequest, LiveValue,
+    LiveWorld, Scene, is_clear, op_is_clear
+from RattlePruning.Proofs.Machine.Calls use footprint_is_live, header_is_live, list_is_live
+from RattlePruning.Proofs.Machine.Memory use
+    load_is_live, memory_op_is_live, own_copy_is_live, store_is_live
+from RattlePruning.Proofs.Machine.Results use after, after_any, after_found
+from RattlePruning.Proofs.Options use
+    every_at, every_both, every_cons, every_head, every_tail, no_element, only_if_holds
+from native.Bool use eqb, leb
+from native.List use drop, get_elem?, get_or, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
 
-abbrev pub old_program : Scene → Program
-old_program scene = with_instances scene.source scene.instance
+mod _ {A : Type 0} {P : A → Type 0} where
+  every_take : (count : ℕ) (list : List A) → Every P list → Every P (take count list)
+  every_take zero _ _ = no_element
+  every_take (suc _) [] _ = no_element
+  every_take (suc count) (_ ∷ rest) it =
+      every_cons (every_head it) (every_take count rest (every_tail it))
 
-abbrev pub new_program : Scene → Program
-new_program scene = with_instances (target scene) scene.instance
+  every_drop : (count : ℕ) (list : List A) → Every P list → Every P (drop count list)
+  every_drop zero _ it = it
+  every_drop (suc _) [] _ = no_element
+  every_drop (suc count) (_ ∷ rest) it = every_drop count rest (every_tail it)
 
-alike_entry : (scene : Scene) (invocation : Invocation)
-    → LiveCall scene invocation
-    → Alike scene
-        (LiveValue scene)
-        (enter (new_program scene) invocation)
-        (enter (old_program scene) invocation)
-alike_entry scene (call callee arguments result) live = by_instance _ refl
-  where
-    by_instance : (declared : List ℕ)
-        → scene.instance callee ≡ declared
-        → Alike scene
-            (LiveValue scene)
-            (or_instance (new_program scene) declared (call callee arguments result))
-            (or_instance (old_program scene) declared (call callee arguments result))
-    by_instance [] _ = alike_call scene (call callee arguments result) live
-    by_instance (first ∷ more) declared =
-        let either = either_picked (LiveCallee scene) callee (first ∷ more) live.0 λ id is_listed.
-          (from_instance scene callee live.0.0 (subst⁻¹ (IsAmong id) declared is_listed),
-            record { at = λ _ never. absurd never }) in
-        alike_choose ω _ _ λ choice.
-          alike_call scene (call (picked callee (first ∷ more) choice) arguments result)
-            (either choice, live.1)
+  every_cond : (test : Bool) (a b : List A) → Every P a → Every P b → Every P (cond test a b)
+  every_cond true _ _ first _ = first
+  every_cond false _ _ _ second = second
 
-pub record Reply (scene : Scene) {before after : State}
-    (step : Step (new_program scene) before after) (from : State) : Type 1 where
-  pub state : State
-  pub answer : Step (old_program scene) from state
-  pub alike : AlikeStates scene after state
-  pub same_mover : SameMover scene (mover step) (mover answer)
-  pub same_misses : missed_writes step ≡ missed_writes answer
-
-record OwnReply (scene : Scene) (after from : Thread) : Type 1 where
-  thread : Thread
-  answer : ThreadStep (old_program scene) from thread
-  alike : AlikeThreads scene after thread
+assumed_holds :
+    {A : Type 0} (P : A → Type 0) (found : Option A) → IfSome P found → IfDone (assumed found) P
+assumed_holds _ (some _) holds = holds
+assumed_holds _ none _ = tt
 
 mod _ (scene : Scene) where
-  -- What a node that is alike this one looks like.
-  data Performs (o : (Op ⊕ Call).Operation) (next : (Op ⊕ Call).Answer o → Computation)
-      : Root Value → Type 1 where
-    performs_too : (other : (Op ⊕ Call).Answer o → Computation)
-        → LiveOp scene o
-        → ((answer : (Op ⊕ Call).Answer o)
-            → LiveAnswer scene o answer
-            → Alike scene (LiveValue scene) (next answer) (other answer))
-        → Performs o next (op o other)
+  abbrev LiveMessage : Message → Type 0
+  LiveMessage it = LiveBytes scene it.bytes
 
-  data Chooses (arity : Arity) (next : Choice arity → Computation) : Root Value → Type 1 where
-    chooses_too : (other : Choice arity → Computation)
-        → ((choice : Choice arity) → Alike scene (LiveValue scene) (next choice) (other choice))
-        → Chooses arity next (choose arity other)
+  record_is_live : (me : ThreadId) (new : Access) (history : History)
+      → LiveHistory scene history
+      → IfDone (record_access me new history) (LiveHistory scene)
+  record_is_live me new history live =
+      after_any (LiveHistory scene)
+        (require (sees_conflicts (history.views me) new 0 history.accesses)) _
+        λ _ location.
+          every_cond (new.writes && collide location new.location) [] (history.messages location)
+            no_element (live location)
 
-  data Returns (value : Value) : Root Value → Type 1 where
-    returns_too : LiveValue scene value → Returns value (ret value)
-
-  abbrev Like : (new old : Root Value) → Type 1
-  Like (op o next) old = Performs o next old
-  Like (choose arity next) old = Chooses arity next old
-  Like (ret value) old = Returns value old
-  Like _ _ = Unit
-
-  like_by : {R : Computation → Computation → Type 0} {n m : Root Value}
-      → ((t s : Computation) → R t s → Alike scene (LiveValue scene) t s)
-      → InStep scene (LiveValue scene) R n m
-      → Like n m
-  like_by _ (both_return _ live) = returns_too live
-  like_by later (both_choose _ _ s h) = chooses_too s λ choice. later _ _ (h choice)
-  like_by later (both_perform _ _ s live h) =
-      performs_too s live λ answer holds. later _ _ (h answer holds)
-  like_by _ InStep.both_fault = tt
-
-  like : {n m : Root Value} → AlikeRoots scene (LiveValue scene) n m → Like n m
-  like it = like_by (alike_later it) it.now
-
-  same_count : {news olds : List Thread} → AllAlike scene news olds → length news ≡ length olds
-  same_count no_threads = refl
-  same_count (next_thread _ rest) = ap suc (same_count rest)
-
-  alike_set : {news olds : List Thread} (id : ℕ) (new old : Thread)
-      → AllAlike scene news olds
-      → AlikeThreads scene new old
-      → AllAlike scene (set news id new) (set olds id old)
-  alike_set _ _ _ no_threads _ = no_threads
-  alike_set zero _ _ (next_thread _ rest) it = next_thread it rest
-  alike_set (suc id) new old (next_thread first rest) it =
-      next_thread first (alike_set id new old rest it)
-
-  alike_snoc : {news olds : List Thread} (new old : Thread)
-      → AllAlike scene news olds
-      → AlikeThreads scene new old
-      → AllAlike scene (news ++ [ new ]) (olds ++ [ old ])
-  alike_snoc _ _ no_threads it = next_thread it no_threads
-  alike_snoc new old (next_thread first rest) it = next_thread first (alike_snoc new old rest it)
-
-  own_by : {n m : Root Value} {cs ds : List Caller} {after : Thread}
-      → ThreadStep (new_program scene) (at_node n cs) after
-      → Like n m
-      → AlikeCallers scene cs ds
-      → OwnReply scene after (at_node m ds)
-  own_by {ds} (chooses arity _ _ choice) (chooses_too other h) callers = record {
-    thread = at_node (root (other choice)) ds;
-    answer = chooses arity other ds choice;
-    alike = (h choice, callers);
-  }
-  own_by {ds} (reserves room _ _) (performs_too other _ h) callers = record {
-    thread = at_node (root (other tt)) ds;
-    answer = reserves room other ds;
-    alike = (h tt tt, callers);
-  }
-  own_by {ds} (calls invocation _ _) (performs_too other live h) callers = record {
-    thread = at_node (root (enter (old_program scene) invocation)) (other ∷ ds);
-    answer = calls invocation other ds;
-    alike = (alike_entry scene invocation live, next_caller h callers);
-  }
-  own_by (returns value _ _) (returns_too live) (next_caller {old} {olds} h callers) = record {
-    thread = at_node (root (old value)) olds;
-    answer = returns value old olds;
-    alike = (h value live, callers);
-  }
-
-  cleanup_is_live : (me id : ℕ) (found : Option Block)
-      → Visible scene id
-      → IfSome (λ o. LiveMemoryOp scene o) (bind found (cleanup me id))
-  cleanup_is_live _ _ none _ = tt
-  cleanup_is_live me id (some block) visible = by_kind block.kind
+  messages_are_live : (location : Location) (current : Bytes) (history : History)
+      → LiveBytes scene current
+      → LiveHistory scene history
+      → Every LiveMessage (messages_at location current history)
+  messages_are_live location current history holds live =
+      by_list (history.messages location) (live location)
     where
-      by_kind : (kind : BlockKind)
-          → IfSome
-              (λ o. LiveMemoryOp scene o)
-              (elim kind as (λ _. Option MemoryOp) [
-                | thread_local _ owner ↦
-                    only_if (eqb owner me && block.live) (
-                      free_thread_local
-                        (pointer_into id block.addresses.start)
-                        block.addresses.size)
-                | _ ↦ none
-              ])
-      by_kind (thread_local _ owner) =
-          only_if_holds (λ o. LiveMemoryOp scene o) (eqb owner me && block.live)
-            (free_thread_local (pointer_into id block.addresses.start) block.addresses.size) visible
-      by_kind _ = tt
+      by_list : (list : List Message)
+          → Every LiveMessage list
+          → Every LiveMessage (elim list as (λ _. List Message) [
+            | [] ↦ [ record { access = 0; bytes = current; view = λ _. false; is_update = false } ]
+            | first ∷ rest ↦ first ∷ rest
+          ])
+      by_list [] _ = every_cons holds no_element
+      by_list (_ ∷ _) it = it
 
-  mod _ (news olds : List Thread) (world : World) (me : ThreadId) (all : AllAlike scene news olds)
-      (live : LiveWorld scene world) (awake : is_asleep world me ≡ false) where
-    abbrev chip : Target
-    chip = (target scene).declarations.target
+  message_is_live : (view : View) (age : ℕ) (messages : List Message)
+      → Every LiveMessage messages
+      → IfDone (message_at_age view age messages) LiveMessage
+  message_is_live view age messages live =
+      after_any LiveMessage
+        (assume (all (λ (newer : Message). not (view newer.access)) (take age messages))) _
+        λ _. assumed_holds LiveMessage (get_elem? messages age) (every_at messages age live)
 
-    same_passed : (request : Request) (choice : RequestChoice request)
-        → passed_over world request choice ≡ passed_over (back scene world) request choice
-    same_passed (atomic _ _ _ _) _ = refl
-    same_passed _ _ = refl
+  insert_is_live : (new : Message) (age : ℕ) (messages : List Message)
+      → LiveMessage new
+      → Every LiveMessage messages
+      → IfDone (insert_message new age messages) (Every LiveMessage)
+  insert_is_live _ zero _ holds live = every_cons holds live
+  insert_is_live new (suc younger) messages holds live =
+      after_any (Every LiveMessage) (assumed (get_elem? messages younger)) _ λ following.
+        after_any (Every LiveMessage) (assume (not following.is_update)) _ λ _.
+          every_both (take (suc younger) messages) (new ∷ drop (suc younger) messages)
+            (every_take (suc younger) messages live)
+            (every_cons holds (every_drop (suc younger) messages live))
 
-    cleans_visible : (id : BlockId) (o : MemoryOp)
-        → bind (get_elem? world.memory id) (cleanup me id) ≡ some o
-        → Visible scene id
-    cleans_visible id o is = by_test (hidden scene id) refl
+  written_is_live : (order : Endianness) (o : AtomicOp) (size : ℕ) (old : Bytes)
+      → LiveAtomic scene o
+      → LiveBytes scene old
+      → IfSome (LiveBytes scene) (written order o size old)
+  written_is_live _ atomic_load _ _ _ _ = tt
+  written_is_live _ (atomic_store _) _ _ holds _ = holds
+  written_is_live _ (swap _) _ _ holds _ = holds
+  written_is_live order (compare_exchange expected new) size old holds _ =
+      any_number (read_number order size old) expected new holds
+    where
+      any_number : (found : Option ℕ) (expected : ℕ) (new : Bytes)
+          → LiveBytes scene new
+          → IfSome (LiveBytes scene) (bind found λ n. only_if (eqb n expected) new)
+      any_number (some n) expected new it = only_if_holds (LiveBytes scene) (eqb n expected) new it
+      any_number none _ _ _ = tt
+  written_is_live _ (update _) _ old holds live = holds old live
+  written_is_live order (update_if expected change) size old holds live =
+      any_number (read_number order size old) expected (change old) (holds old live)
+    where
+      any_number : (found : Option ℕ) (expected : ℕ) (new : Bytes)
+          → LiveBytes scene new
+          → IfSome (LiveBytes scene) (bind found λ n. only_if (eqb n expected) new)
+      any_number (some n) expected new it = only_if_holds (LiveBytes scene) (eqb n expected) new it
+      any_number none _ _ _ = tt
+
+  learned_is_live : (test : Bool) (me : ThreadId) (view : View) (history : History)
+      → LiveHistory scene history
+      → LiveHistory scene (cond test (learn me view history) history)
+  learned_is_live true _ _ _ live = live
+  learned_is_live false _ _ _ live = live
+
+  either_bytes : (test : Bool) (a b : Bytes)
+      → LiveBytes scene a
+      → LiveBytes scene b
+      → LiveBytes scene (cond test a b)
+  either_bytes true _ _ first _ = first
+  either_bytes false _ _ _ second = second
+
+  pub numbers_are_live :
+      (numbers : List ℕ) → LiveBytes scene (from_list (map (λ n. byte n no_provenance) numbers))
+  numbers_are_live [] _ = tt
+  numbers_are_live (_ ∷ _) zero = tt
+  numbers_are_live (_ ∷ rest) (suc i) = numbers_are_live rest i
+
+  answer_is_live : (o : AtomicOp) (old : Bytes)
+      → LiveBytes scene old
+      → LiveAtomicAnswer scene o (atomic_answer o old)
+  answer_is_live (atomic_store _) _ _ = tt
+  answer_is_live atomic_load _ live = live
+  answer_is_live (swap _) _ live = live
+  answer_is_live (compare_exchange _ _) _ live = live
+  answer_is_live (update _) _ live = live
+  answer_is_live (update_if _ _) _ live = live
+
+  mod _ (target : Target) (me : ThreadId) where
+    abbrev recorded : World → Option Access → Result History
+    recorded world found = elim found as (λ _. Result History) [
+      | some new ↦ record_access me new world.history
+      | none ↦ done world.history
+    ]
+
+    plain_by_memory :
+        (o : MemoryOp) (choice : MemoryChoice o) (world : World) (Q : MemoryAnswer o → Type 0)
+        → LiveHistory scene world.history
+        → IfDone
+            (perform_memory target o choice world.memory)
+            (λ it. Q it.0 × LiveMemory scene it.1)
+        → IfDone (perform_plain target me o choice world) λ it. Q it.0 × LiveWorld scene it.1
+    plain_by_memory o choice world Q live performed =
+        after (λ (it : MemoryAnswer o × World). Q it.0 × LiveWorld scene it.1) _
+          (perform_memory target o choice world.memory) _ performed
+          λ result holds.
+            after (λ (it : MemoryAnswer o × World). Q it.0 × LiveWorld scene it.1)
+              (LiveHistory scene) (recorded world (plain_access o result.0)) _
+              (by_access (plain_access o result.0)) λ _ history. (holds.0, (holds.1, history))
       where
-        by_test : (test : Bool) → hidden scene id ≡ test → Visible scene id
-        by_test false visible = visible
-        by_test true stored =
-            let it = live.0.stored id stored in
-            let block = scene.attic.now id in
-            absurd (
-              none-ne-some o (
-                sym (λ i. cleanup me id (record block { kind = it.now.is_static i }))
-                ∙ sym (ap (λ found. bind found (cleanup me id)) it.found)
-                ∙ is))
+        by_access : (found : Option Access) → IfDone (recorded world found) (LiveHistory scene)
+        by_access (some new) = record_is_live me new world.history live
+        by_access none = live
 
-    by_step :
-        {n m : Root Value} {cs ds : List Caller} {after : State}
-        (found : get_elem? news me ≡ some (at_node n cs))
-        → get_elem? olds me ≡ some (at_node m ds)
-        → AlikeThreads scene (at_node n cs) (at_node m ds)
-        → (step : StepBy (new_program scene) news world me (at_node n cs) after) → Like n m
-        → AlikeCallers scene cs ds
-        → Reply scene
-            (schedules news world me (at_node n cs) found awake step)
-            (running olds (back scene world))
-    by_step _ partner alike (moves own) it callers =
-        let own_too = own_by own it callers in
-        record {
-          state = running (set olds me own_too.thread) (back scene world);
-          answer = schedules olds (back scene world) me _ partner awake (moves own_too.answer);
-          alike = both_running _ _ world (alike_set me _ _ all own_too.alike) live;
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
-    by_step {n} {m} {cs} {ds} _ partner alike (halts _ outcome ends) _ _ = record {
-      state = halted outcome world.trace;
-      answer =
-          schedules olds (back scene world) me _ partner awake (
-            halts _ outcome
-              (sym (same_ending scene me (at_node n cs) (at_node m ds) alike) ∙ ends));
-      alike = both_halted _ _;
-      same_mover = same_thread me _ _ alike;
-      same_misses = refl;
-    }
-    by_step {ds} _ partner alike (performs request _ _ choice answer later is)
-          (performs_too other holds h) callers =
-        let replied =
-          when_done (Replied scene (target scene).declarations.target me request) _ (answer, later)
-            is
-            (request_is_live scene (target scene).declarations.target me request choice world live
-              holds) in
-        record {
-          state = running (set olds me (at_node (root (other answer)) ds)) (back scene later);
-          answer = schedules olds (back scene world) me _ partner awake (
-              performs request other ds choice answer (back scene later) (
-                follows_done (there scene) is
-                  (request_follows scene chip me request choice world live holds)));
-          alike =
-              both_running _ _ later (alike_set me _ _ all (h answer replied.0, callers)) replied.1;
-          same_mover = same_thread me _ _ alike;
-          same_misses = same_passed request choice;
-        }
-    by_step {ds} _ partner alike (violates request _ _ choice is) (performs_too other holds _) _ =
-        record {
-          state = _;
-          answer = schedules olds (back scene world) me _ partner awake (
-              violates request other ds choice (
-                follows_undefined (there scene) is
-                  (request_follows scene chip me request choice world live holds)));
-          alike = both_halted _ _;
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
-    by_step {cs} {ds} _ partner alike (calls_platform name operands next _ junk opened later is)
-          (performs_too other given h) callers =
-        let o = on_world (await_reply opened) in
-        let ends = λ (threads : List Thread) (now : World) (stops : Bool).
-          cond stops (halted stopped later.trace) (running threads now) in
-        let is_live =
-          when_done (Opened scene (target scene).declarations.target me) _ (opened, later) is
-            (system_call_is_live scene (target scene).declarations.target me name operands junk
-              world live given) in
-        let waiting = set news me (at_node (op (inl o) next) cs) in
-        let waiting_too = set olds me (at_node (op (inl o) other) ds) in
-        record {
-          state = _;
-          answer = schedules olds (back scene world) me _ partner awake (
-              calls_platform name operands other ds junk opened (back scene later) (
-                follows_done (there scene) is
-                  (system_call_follows scene chip me name operands junk world live given)));
-          alike =
-              elim opened.row.exits
-                as (λ stops.
-                  AlikeStates scene (ends waiting later stops)
-                    (ends waiting_too (back scene later) stops)) [
-                      | true ↦ both_halted _ _
-                      | false ↦
-                          both_running _ _ later
-                            (alike_set me _ _ all
-                              (roots_op (inl o) next other is_live.0 h, callers))
-                            is_live.1
-                    ];
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
-    by_step {ds} _ partner alike (misuses_platform name operands _ _ junk is)
-          (performs_too other given _) _ =
-        record {
-          state = _;
-          answer = schedules olds (back scene world) me _ partner awake (
-              misuses_platform name operands other ds junk (
-                follows_undefined (there scene) is
-                  (system_call_follows scene chip me name operands junk world live given)));
-          alike = both_halted _ _;
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
-    by_step {n} {m} {cs} {ds} _ partner alike (exhausts _ out) _ _ = record {
-      state = _;
-      answer =
-          schedules olds (back scene world) me _ partner awake
-            (exhausts _ (sym (same_runs_out scene (at_node n cs) (at_node m ds) alike) ∙ out));
-      alike = both_halted _ _;
-      same_mover = same_thread me _ _ alike;
-      same_misses = refl;
-    }
-    by_step _ partner alike (cleans_up value id o is) (returns_too holds) no_callers = record {
-      state = _;
-      answer = schedules olds (back scene world) me _ partner awake (
-          cleans_up value id o (
-            ap (λ it. bind it (cleanup me id))
-              (same_at scene world.memory id (cleans_visible id o is))
-            ∙ is));
-      alike =
-          both_running _ _ world
-            (alike_set me _ _ all
-              (roots_op (inl (on_memory o)) (λ _. pure value) (λ _. pure value)
-                  (found_holds (λ it. LiveMemoryOp scene it) is
-                    (cleanup_is_live me id (get_elem? world.memory id) (cleans_visible id o is)))
-                  λ _ _. alike_pure value holds,
-                no_callers))
-            live;
-      same_mover = same_thread me _ _ alike;
-      same_misses = refl;
-    }
-    by_step {ds} _ partner alike (spawns invocation next cs) (performs_too other holds h) callers =
-        let learned = λ (count : ℕ). record world {
-          history = learn count (world.history.views me) world.history;
-        } in
-        let threads = set olds me (at_node (root (other true)) ds) ++ [ new_thread invocation ] in
-        record {
-          state = running threads (back scene (learned (length olds)));
-          answer =
-              schedules olds (back scene world) me _ partner awake (spawns invocation other ds);
-          alike =
-              subst
-                (λ count.
-                  AlikeStates scene
-                    (running
-                      (set news me (at_node (root (next true)) cs) ++ [ new_thread invocation ])
-                      (learned (length news)))
-                    (running threads (back scene (learned count))))
-                (same_count all)
-                (both_running _ _ (learned (length news))
-                  (alike_snoc _ _ (alike_set me _ _ all (h true tt, callers))
-                    (alike_new_threads scene invocation holds))
-                  live);
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
-    by_step {ds} _ partner alike (spawn_fails invocation _ _) (performs_too other _ h) callers =
-        record {
-          state = _;
-          answer =
-              schedules olds (back scene world) me _ partner awake
-                (spawn_fails invocation other ds);
-          alike = both_running _ _ _ (alike_set me _ _ all (h false tt, callers)) live;
-          same_mover = same_thread me _ _ alike;
-          same_misses = refl;
-        }
+    abbrev pub Found : Bytes × World → Type 0
+    Found it = LiveBytes scene it.0 × LiveWorld scene it.1
 
-    by_thread : {after : State} (new old : Thread) (found : get_elem? news me ≡ some new)
-        → get_elem? olds me ≡ some old
-        → AlikeThreads scene new old
-        → (step : StepBy (new_program scene) news world me new after)
-        → Reply scene
-            (schedules news world me new found awake step)
-            (running olds (back scene world))
-    by_thread (at_node _ _) (at_node _ _) found partner alike step =
-        by_step found partner alike step (like alike.0) alike.1
+    mod _ (pointer : Pointer) (size age : ℕ) (world : World) (live : LiveWorld scene world)
+        (at : Clear scene pointer) (is_update : Bool) (current : Bytes) (as_read : Access)
+        (messages : List Message) (found : Message) (acquired : History) where
+      abbrev finish : Option Bytes → Result (Bytes × World)
+      finish result = elim result [
+        | none ↦ do
+          history ← record_access me as_read acquired
+          done (found.bytes, record world { history = history })
+        | some bytes ↦ do
+          _ ← insert_message found age messages
+          history ← record_access me (record as_read { writes = true }) acquired
+          let new : Message = record {
+            access = length world.history.accesses;
+            bytes = overwrite (range 0 size) bytes λ _. uninit;
+            view = history.views me;
+            is_update = is_update;
+          }
+          inserted ← insert_message new age messages
+          memory ← store_bytes world.memory pointer size size (cond (eqb age 0) bytes current)
+          done (found.bytes,
+              record world {
+                memory = memory;
+                history = set_messages as_read.location inserted history;
+              })
+      ]
 
-pub reply :
-    (scene : Scene) {before after : State} (step : Step (new_program scene) before after)
-    (from : State)
-    → AlikeStates scene before from
-    → Reply scene step from
-reply scene (schedules news world me thread found awake step) _ (both_running _ olds _ all live) =
-    let it = partner_of scene all me thread found in
-    by_thread scene news olds world me all live awake thread it.thread found it.found it.alike step
-reply scene (wakes_up news world id asleep) _ (both_running _ olds _ all live) = record {
-  state = running olds (back scene (awaken id world));
-  answer = wakes_up olds (back scene world) id asleep;
-  alike = both_running news olds (awaken id world) all live;
-  same_mover = nobody;
-  same_misses = refl;
-}
-reply _ (pauses _) from alike = record {
-  state = from;
-  answer = pauses from;
-  alike = alike;
-  same_mover = nobody;
-  same_misses = refl;
-}
+      finish_is_live : (result : Option Bytes)
+          → IfSome (LiveBytes scene) result
+          → LiveBytes scene current
+          → Every LiveMessage messages
+          → LiveMessage found
+          → LiveHistory scene acquired
+          → IfDone (finish result) Found
+      finish_is_live none _ _ _ is_found history =
+          after Found (LiveHistory scene) (record_access me as_read acquired) _
+            (record_is_live me as_read acquired history) λ _ later. (is_found, (live.0, later))
+      finish_is_live (some bytes) holds is_current all_live is_found earlier =
+          after_any Found (insert_message found age messages) _ λ _.
+            after Found (LiveHistory scene)
+              (record_access me (record as_read { writes = true }) acquired) _
+              (record_is_live me (record as_read { writes = true }) acquired earlier)
+              λ history later.
+                let new : Message = record {
+                  access = length world.history.accesses;
+                  bytes = overwrite (range 0 size) bytes λ _. uninit;
+                  view = history.views me;
+                  is_update = is_update;
+                } in
+                after Found (Every LiveMessage) (insert_message new age messages) _
+                  (insert_is_live new age messages
+                    (overwrite_is_live scene (range 0 size) bytes (λ _. uninit) holds λ _. tt)
+                    all_live)
+                  λ inserted are_live.
+                    after Found (LiveMemory scene)
+                      (store_bytes world.memory pointer size size (cond (eqb age 0) bytes current))
+                      _
+                      (store_is_live scene world.memory live.0 pointer size size
+                        (cond (eqb age 0) bytes current) at
+                        (either_bytes (eqb age 0) bytes current holds is_current))
+                      λ _ memory. (is_found, (memory,
+                        λ other.
+                          every_cond (same_location other as_read.location) inserted
+                            (history.messages other) are_live (later other)))
+
+    pub atomic_is_live : (o : AtomicOp) (pointer : Pointer) (size age : ℕ) (world : World)
+        → LiveWorld scene world
+        → Clear scene pointer
+        → LiveAtomic scene o
+        → IfDone (perform_atomic target me o pointer size age world) Found
+    atomic_is_live o pointer size age world live at holds =
+        after Found (LiveBytes scene) (load_bytes world.memory pointer size size) _
+          (load_is_live scene world.memory live.0 pointer size size at)
+          λ current is_current.
+            after_any Found (required (access_at pointer size false true)) _ λ as_read.
+              let messages = messages_at as_read.location current world.history in
+              let all_live =
+                messages_are_live as_read.location current world.history is_current live.1 in
+              after Found LiveMessage (message_at_age (world.history.views me) age messages) _
+                (message_is_live (world.history.views me) age messages all_live)
+                λ found is_found.
+                  after_any Found
+                    (require (
+                      not (needs_a_number o)
+                      || is_some (read_number target.endianness size found.bytes)))
+                    _
+                    λ _.
+                      after_any Found
+                        (cond (may_write o) (store_bytes world.memory pointer size size current)
+                          (done world.memory))
+                        _
+                        λ _.
+                          finish_is_live pointer size age world live at (reads o) current as_read
+                            messages found
+                            (cond (reads o) (learn me found.view world.history) world.history)
+                            (written target.endianness o size found.bytes)
+                            (written_is_live target.endianness o size found.bytes holds is_found)
+                            is_current all_live is_found
+                            (learned_is_live (reads o) me found.view world.history live.1)
+
+    abbrev pub Replied : (request : Request) → RequestAnswer request × World → Type 0
+    Replied request it = LiveReply scene request it.0 × LiveWorld scene it.1
+
+    pub plain_is_live : (o : MemoryOp) (choice : MemoryChoice o) (world : World)
+        → LiveWorld scene world
+        → ClearMemoryOp scene o
+        → IfDone (perform_plain target me o choice world) (Replied (plain o))
+    plain_is_live o choice world live holds =
+        plain_by_memory o choice world (LiveMemoryAnswer scene o) live.1
+          (memory_op_is_live scene world.memory live.0 target o choice holds)
+
+    pub send_is_live : (junk : ℕ → ℕ) (buffers : List Buffer) (world : World)
+        → LiveWorld scene world
+        → LiveBuffers scene buffers
+        → IfDone (send_buffers target me junk buffers world) λ it. LiveWorld scene it.1
+    send_is_live _ [] _ live _ = live
+    send_is_live junk (buffer ∷ rest) world live named =
+        after (λ (it : List (List ℕ) × World). LiveWorld scene it.1) Found
+          (perform_plain target me (load buffer.start buffer.size 1) tt world) _
+          (plain_is_live (load buffer.start buffer.size 1) tt world live (every_head named))
+          λ loaded later.
+            after (λ (it : List (List ℕ) × World). LiveWorld scene it.1)
+              (λ (it : List (List ℕ) × World). LiveWorld scene it.1)
+              (send_buffers target me junk rest loaded.1) _
+              (send_is_live junk rest loaded.1 later.1 (every_tail named)) λ _ it. it
+
+    pub fill_is_live : (buffers : List Buffer) (received : List (List ℕ)) (world : World)
+        → LiveWorld scene world
+        → LiveBuffers scene buffers
+        → IfDone (fill_buffers target me buffers received world) (LiveWorld scene)
+    fill_is_live [] received _ live _ =
+        after_any (LiveWorld scene) (assume (eqb (length received) 0)) _ λ _. live
+    fill_is_live (buffer ∷ rest) received world live named =
+        let new = map (λ n. byte n no_provenance) (get_or received 0 []) in
+        after_any (LiveWorld scene) (assume (leb (length new) buffer.size && all is_byte new)) _
+          λ _.
+            after (LiveWorld scene) (LiveBytes scene)
+              (load_bytes world.memory buffer.start buffer.size 1) _
+              (load_is_live scene world.memory live.0 buffer.start buffer.size 1 (every_head named))
+              λ old held.
+                let bytes = overwrite (range 0 (length new)) (from_list new) old in
+                after (LiveWorld scene) (λ (it : Unit {0} × World). Unit × LiveWorld scene it.1)
+                  (perform_plain target me (store buffer.start buffer.size 1 bytes) tt world) _
+                  (plain_is_live (store buffer.start buffer.size 1 bytes) tt world live
+                    (every_head named,
+                      overwrite_is_live scene (range 0 (length new)) (from_list new) old
+                        (numbers_are_live (get_or received 0 [])) held))
+                  λ stored later.
+                    fill_is_live rest (drop 1 received) stored.1 later.1 (every_tail named)
+
+    abbrev pub Opened : OpenCall × World → Type 0
+    Opened it = LiveBuffers scene it.0.filled × LiveWorld scene it.1
+
+    pub system_call_is_live : (name : String) (operands : List Value) (junk : ℕ → ℕ) (world : World)
+        → LiveWorld scene world
+        → Every (LiveValue scene) operands
+        → IfDone
+            (start_call target me (scene.source.system_calls name) name operands junk world)
+            Opened
+    system_call_is_live name operands junk world live given =
+        after_found Opened (scene.source.system_calls name) _ λ row is.
+          let first = row.header operands in
+          after Opened Found (perform_plain target me (load first.start first.size 1) tt world) _
+            (plain_is_live (load first.start first.size 1) tt world live
+              (header_is_live scene name row operands is given))
+            λ header held.
+              let list = row.list header.0 operands in
+              after Opened Found (perform_plain target me (load list.start list.size 1) tt header.1)
+                _
+                (plain_is_live (load list.start list.size 1) tt header.1 held.1
+                  (list_is_live scene name row operands is given header.0 held.0))
+                λ loaded still.
+                  after_found Opened (row.footprint header.0 loaded.0 operands) _ λ footprint has.
+                    let named =
+                      footprint_is_live scene name row operands is given header.0 held.0 loaded.0
+                        still.0 footprint has in
+                    after Opened (λ (it : List (List ℕ) × World). LiveWorld scene it.1)
+                      (send_buffers target me junk footprint.sent loaded.1) _
+                      (send_is_live junk footprint.sent loaded.1 still.1 named.0)
+                      λ sent later.
+                        after_any Opened (require (row.accepts sent.0)) _ λ _. (named.1, later)
+
+    pub assumed_is_live : (found : Option Pointer)
+        → IfSome (LivePointer scene) found
+        → IfDone (assumed found) (LivePointer scene)
+    assumed_is_live (some _) live = live
+    assumed_is_live none _ = tt
+
+    pub request_is_live : (request : Request) (choice : RequestChoice request) (world : World)
+        → LiveWorld scene world
+        → LiveRequest scene request
+        → IfDone (perform target me request choice world) (Replied request)
+    request_is_live (plain o) choice world live holds =
+        plain_is_live o choice world live (op_is_clear scene o holds)
+    request_is_live (remap_pages _ _ _) none _ live _ = (tt, live)
+    request_is_live (remap_pages pointer size new_size) (some address) world live holds =
+        let P = Replied (remap_pages pointer size new_size) in
+        let at = is_clear scene pointer holds in
+        let first = load pointer size 1 in
+        after P _ (perform_plain target me first tt world) _ (plain_is_live first tt world live at)
+          λ loaded a.
+            let old = unmap_pages pointer size in
+            after P _ (perform_plain target me old tt loaded.1) _
+              (plain_is_live old tt loaded.1 a.1 at)
+              λ freed b.
+                let new = map_pages new_size in
+                after P _ (perform_plain target me new (some address) freed.1) _
+                  (plain_is_live new (some address) freed.1 b.1 tt)
+                  λ mapped c.
+                    after P _ (assumed mapped.0) _ (assumed_is_live mapped.0 c.0) λ moved is_live.
+                      let last = store moved new_size 1 loaded.0 in
+                      after P _ (perform_plain target me last tt mapped.1) _
+                        (plain_is_live last tt mapped.1 c.1 (is_clear scene moved is_live, a.0))
+                        λ _ d. (is_live, d.1)
+    request_is_live (atomic acquire_release o pointer size) age world live holds =
+        after (Replied (atomic acquire_release o pointer size)) Found
+          (perform_atomic target me o pointer size age world) _
+          (atomic_is_live o pointer size age world live (is_clear scene pointer holds.0) holds.1)
+          λ result it. (answer_is_live o result.0 it.0, it.1)
+    request_is_live (atomic seq_cst o pointer size) age world live holds =
+        after_any (Replied (atomic seq_cst o pointer size))
+          (assume (skips_nothing_fenced world pointer size age)) _
+          λ _.
+            after (Replied (atomic seq_cst o pointer size)) Found
+              (perform_atomic target me o pointer size age (before_seq_cst target me o world)) _
+              (atomic_is_live o pointer size age (before_seq_cst target me o world) live
+                (is_clear scene pointer holds.0) holds.1)
+              λ result it. (answer_is_live o result.0 it.0, it.1)
+    request_is_live (find_thread_local id size align) address world live _ =
+        after (Replied (find_thread_local id size align)) _
+          (own_copy target me id size align address world.memory) _
+          (own_copy_is_live scene world.memory live.0 target me id size align address)
+          λ _ it. (it.0, (it.1, live.1))
+    request_is_live fence _ _ live _ = (tt, live)
+    request_is_live (wait pointer expected has_timeout) age world live _ =
+        let P = Replied (wait pointer expected has_timeout) in
+        after_any P (assume (skips_nothing_fenced world pointer 4 age)) _ λ _.
+          after_any P (load_bytes world.memory pointer 4 4) _ λ current.
+            after_any P (required (access_at pointer 4 false true)) _ λ new.
+              after_any P
+                (message_at_age
+                  (join (world.history.views me) (world.history.woken pointer.address)) age
+                  (messages_at new.location current world.history))
+                _
+                λ found. after_any P (required (read_number target.endianness 4 found.bytes)) _ λ _.
+                  after P (LiveHistory scene) (record_access me new world.history) _
+                    (record_is_live me new world.history live.1) λ _ later. (tt, (live.0, later))
+    request_is_live (wake _ _) _ _ live _ = (tt, live)
+    request_is_live (await_reply call) (received, result) world live named =
+        let P = Replied (await_reply call) in
+        after P (LiveWorld scene) (fill_buffers target me call.filled received world) _
+          (fill_is_live call.filled received world live named)
+          λ _ last.
+            after_any P
+              (assume (
+                fits (signed_word target) result
+                && call.row.allows world.trace
+                    (record { request = call.request; received = received; result = result })))
+              _ λ _. (tt, last)

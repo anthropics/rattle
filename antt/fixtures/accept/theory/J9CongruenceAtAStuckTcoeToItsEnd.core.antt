@@ -1,18 +1,22 @@
 -- expect: accept
--- theory: J9.q, N6
+-- theory: J9.q, H4.2, N7
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. On the right the end of the coercion is 0 by a
--- hypothesis (C4). P is a loop of types, so the result is in Vec X m at the end 0 and at the end 1.
+-- docs/kernel/theory.md, J9: equals for equals. At a plain data type hcom on variables does not
+-- compute (theory-data.md, G1, asks a shared constructor), nor does the eliminator on it. On the
+-- right the composition's ends are equal by hypotheses, and its faces, tubes and cap are respelled.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
-
-row : (X : Type 0) (P : Path (Type 0) X X) (m : ℕ) (i j : 𝕀) (v : Vec (P @ i) m) → [j = 0] →
-  Path (Vec X m) (tcoe i 0 (k. Vec (P @ k)) ⟨m⟩ v) (tcoe i j (k. Vec (P @ k)) ⟨m⟩ v)
-row = λ X P m (i j : 𝕀) v. λ [j = 0]. ⟨_⟩ tcoe i 0 (k. Vec (P @ k)) ⟨m⟩ v
+row : (A : Type 0) (x y : A) (a : Bool) (l : 𝕀) (u v : Path Bool a a) (c : Sub Bool [l = 0 ∨ l = 1 ↦ a])
+  (i j r : 𝕀) → [i = j] → [r = 0] →
+  Path A (elim Bool {0} (λ _. A) x y
+      (hcom 0 i Bool [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c)))
+    (elim Bool {0} (λ _. A) x y
+      (hcom r j Bool [0 = l ↦ k. (the (Path Bool a a) u) @ k | 1 = l ↦ k. (the (Path Bool a a) v) @ k]
+        (the Bool (out_s c))))
+row = λ A x y a (l : 𝕀) u v c (i j r : 𝕀). λ [i = j]. λ [r = 0].
+  ⟨_⟩ elim Bool {0} (λ _. A) x y
+      (hcom 0 i Bool [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c))

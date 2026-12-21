@@ -1,434 +1,201 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A refusal carried from one family of types to another, for whoever words it (18.2). Nothing is decided here, and no yes is carried.
+//! antt-matches: pattern matches compiled to eliminators, by code that cannot read a core term.
+//!
+//! The rules are those of the matches specification; a comment cites one by its number ("7.6,
+//! premise 4"). The design's first principle (1.2, P1) is that the code that decides learns of a
+//! core term only through a handful of judgments. This crate makes rustc hold that (19.1):
+//!
+//! 1. its `Cargo.toml` names no other crate, so no path to a term's type resolves here;
+//! 2. all its code is generic over one trait, [`sem::Sem`], and all its data over that trait's
+//!    family of types, [`sem::Types`], in which a value is an associated type bound by `Copy`
+//!    alone: it can be copied, stored and handed back, and nothing else;
+//! 3. `#![forbid(unsafe_code)]`.
+//!
+//! So "the deciding code cannot see a term" is: this crate compiles. The last section of this page
+//! has texts that try what the design forbids; rustc refuses each.
+//!
+//! # The modules
+//!
+//! The interface, on which every other module is built:
+//! [`sem`] (the trait, and the plain data that crosses it), [`stop`] (stops are sticky, 19.7),
+//! [`judge`] (a yes is a value, 19.3; "lives before", section 6), [`text`] (the text as a type),
+//! [`state`] (section 3), [`why`] (refusals as data, section 18) and [`deriv`] (the derivation as
+//! data: the seam between the code that decides and the code that emits).
+//!
+//! The rules themselves: [`depend`], [`unify`], [`tree`], [`split`],
+//! [`lower`], [`rec`], [`elim`], [`faces`], [`statement`], [`wait`]. Each of those files begins with the
+//! signatures by which the others call it.
+//!
+//! # What rustc refuses
+//!
+//! Each of these texts tries what the design forbids, from outside the crate, and `cargo test` holds
+//! that it does not compile. (The error's number is checked on a nightly toolchain alone; so each
+//! stands beside a text of the same shape that does compile.) The same attempts, and those that can
+//! only be made inside the crate or by an implementation, are the specification's eleven texts
+//! `bad4_*.rs` (19.1, "Tried").
+//!
+//! What is allowed: to hand a value back to a judgment, and to read the answer.
+//! ```
+//! use antt_matches::{judge, sem::{Ask, Sem, V}};
+//! fn asked<S: Sem>(s: &mut S, a: V<S>, b: V<S>, ty: V<S>) -> Ask<bool> {
+//!     Ok(judge::converts(s, a, b, ty)?.is_ok())
+//! }
+//! ```
+//! A value cannot be compared:
+//! ```compile_fail,E0369
+//! use antt_matches::sem::{Sem, V};
+//! fn same<S: Sem>(a: V<S>, b: V<S>) -> bool { a == b }
+//! ```
+//! nor printed:
+//! ```compile_fail,E0277
+//! use antt_matches::sem::{Sem, V};
+//! fn print<S: Sem>(a: V<S>) -> String { format!("{:?}", a) }
+//! ```
+//! nor cast down:
+//! ```compile_fail,E0310
+//! use antt_matches::sem::{Sem, V};
+//! fn any<S: Sem>(a: &V<S>) -> &dyn std::any::Any { a }
+//! ```
+//! A yes cannot be made by hand, nor a no (19.3):
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::Converts, sem::{Sem, V}};
+//! fn forged<S: Sem>(a: V<S>) -> Converts<S::T> { Converts { a, b: a, at: None } }
+//! ```
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::Differs, sem::{Sem, V}};
+//! fn forged<S: Sem>(a: V<S>) -> Differs<S::T> { Differs { a, b: a, at: None } }
+//! ```
+//! A step of a derivation cannot be made from its parts alone ([`deriv`]):
+//! ```compile_fail,E0423
+//! use antt_matches::{deriv::{Solution, SolutionParts}, sem::Types};
+//! fn forged<T: Types>(parts: SolutionParts<T>) -> Solution<T> { Solution(parts) }
+//! ```
+//! 6.4's fast yes, whose `false` hangs on a spelling, cannot be asked: its key cannot be made.
+//! ```compile_fail,E0423
+//! use antt_matches::{judge::Key, sem::{Segment, Sem, V}};
+//! fn names<S: Sem>(s: &mut S, v: V<S>, seg: &Segment<S::T>) -> bool {
+//!     !s.surely_free_of(v, seg, Key(()))
+//! }
+//! ```
+//! A value's head form is asked at a type that is KNOWN to have more than one element (2.3's last line): the
+//! type comes out of the token, which comes of the question about that type.
+//! ```
+//! use antt_matches::{judge::{self, Head}, sem::{Ask, Sem, V}};
+//! fn is_a_variable<S: Sem>(s: &mut S, value: V<S>, ty: V<S>) -> Ask<bool> {
+//!     Ok(match judge::elements(s, ty)? {
+//!         Ok(_one_element) => false,
+//!         Err(more) => matches!(judge::value_head(s, value, &more)?, Head::Variable(_)),
+//!     })
+//! }
+//! ```
+//! The token cannot be made by hand:
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::MoreThanOne, sem::{Sem, V}};
+//! fn forged<S: Sem>(ty: V<S>) -> MoreThanOne<S::T> { MoreThanOne { ty } }
+//! ```
+//! and the plain operation wants the key:
+//! ```compile_fail,E0423
+//! use antt_matches::{judge::Key, sem::{Sem, Typed, V}};
+//! fn asked<S: Sem>(s: &mut S, v: Typed<V<S>>) { let _ = s.value_head_plainly(v, Key(())); }
+//! ```
+//! So does a type's head form (2.2): it is had by [`judge::formed`], which refuses at *none* by itself, or by
+//! [`judge::type_head_or_none`], whose name says what it is.
+//! ```compile_fail,E0423
+//! use antt_matches::{judge::Key, sem::{Sem, V}};
+//! fn asked<S: Sem>(s: &mut S, ty: V<S>) { let _ = s.type_head_plainly(ty, Key(())); }
+//! ```
+//! A neutral's parts (2.3b) are seen by 2.3c's reading alone, at a type that is KNOWN to be firm (2.3a): neither that token nor
+//! the one that says "no η at any instance" (2.3d) can be made by hand, and the plain operation wants the key. (2.3e's parts
+//! ask the form too, above one element; they see whether it is one, and its head, and no part of its spine.)
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::Firm, sem::{Sem, V}};
+//! fn forged<S: Sem>(ty: V<S>) -> Firm<S::T> { Firm { ty } }
+//! ```
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::NoEta, sem::{Sem, V}};
+//! fn forged<S: Sem>(ty: V<S>) -> NoEta<S::T> { NoEta { ty, universe: false } }
+//! ```
+//! ```compile_fail,E0423
+//! use antt_matches::{judge::Key, sem::{Sem, Typed, V}};
+//! fn asked<S: Sem>(s: &mut S, v: Typed<V<S>>) { let _ = s.neutral_plainly(v, Key(())); }
+//! ```
+//! An equation at a record type is taken apart by its sides, or after a solution has passed on, only on the yeses of 2.3e's
+//! and 7.6's judgments ([`deriv::Apart`]): neither "shut" nor "hangs past w" can be made by hand.
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::Shut, sem::{Sem, Typed, V}};
+//! fn forged<S: Sem>(t: Typed<V<S>>) -> Shut<S::T> { Shut { t } }
+//! ```
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::HangsPast, sem::{Sem, Subject, V, Var}};
+//! fn forged<S: Sem>(x: Subject<V<S>>, w: Var<S>) -> HangsPast<S::T> { HangsPast { x, w } }
+//! ```
+//! One element cannot be asked of a type whose head form nobody has asked, nor at a data type or a universe (7.1):
+//! ```compile_fail,E0451
+//! use antt_matches::{judge::{self, NotAsked}, sem::{Sem, V}};
+//! fn asked<S: Sem>(s: &mut S, ty: V<S>) { let _ = judge::one_element(s, NotAsked { ty }); }
+//! ```
+//! What stopped a match cannot be looked into (19.7):
+//! ```compile_fail,E0616
+//! use antt_matches::sem::Sem;
+//! fn peek<S: Sem>(s: &mut S) { let _ = s.first_stop().0; }
+//! ```
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+// Every signature here names its types through `S::T`: that is the seal's "generic noise" (19.1, "What
+// it costs"), and clippy counts it as complexity. An alias for each answer would hide what a
+// function gives back, which a reader of an interface wants to see.
+#![allow(clippy::type_complexity)]
 
-use super::{Differs, NotBefore};
-use crate::sem::{Bound, Derived, FaceKind, SegEntry, Segment, Typed, Types};
-use crate::state::{
-    Carried, CubeOrigin, Equation, Label, Parts, SlotRow, TargetPath, TargetPlace, TargetStep,
-};
-use crate::text::{FieldLabel, Labels, PatPlace, PatStep};
-use crate::why::{
-    Across, Arose, Barred, CallAt, ClauseAt, Column, FaceAt, Failed, Fault, Hypothesis,
-    HypothesisOf, Misfit, MutualWhy, NoArgument, Passed, Placed, Pulls, ReachStart, Stuck, StuckAt,
-    Why, WhyEntry,
-};
-
-/// What each of `T`'s data is among `U`'s.
-pub trait Map<T: Types, U: Types> {
-    /// a value
-    fn v(&mut self, it: &T::V) -> U::V;
-    /// a cofibration
-    fn cof(&mut self, it: &T::Cof) -> U::Cof;
-    /// a data type
-    fn sort(&mut self, it: &T::Sort) -> U::Sort;
-    /// a constructor
-    fn con(&mut self, it: &T::Con) -> U::Con;
-    /// a declared record
-    fn record(&mut self, it: &T::Record) -> U::Record;
-    /// a label
-    fn field(&mut self, it: &T::Field) -> U::Field;
-    /// something open
-    fn meta(&mut self, it: &T::Meta) -> U::Meta;
-    /// a place
-    fn at(&mut self, it: &T::At) -> U::At;
-    /// a level
-    fn lv(&mut self, it: &T::Lv) -> U::Lv;
-    /// a binder
-    fn var(&mut self, it: &T::Var) -> U::Var;
-    /// a limit
-    fn limit(&mut self, it: &T::Limit) -> U::Limit;
-    /// a refusal of the kernel's
-    fn kernel(&mut self, it: &T::Kernel) -> U::Kernel;
-}
-
-/// A refusal without its context and the nodes above it.
-pub struct Taken<T: Types> {
-    /// why
-    pub why: Why<T>,
-    /// the label as it stood
-    pub label: Label<T>,
-    /// the span of text
-    pub at: T::At,
-    live: Option<Vec<T::Var>>,
-    places: Vec<Placed<T>>,
-    hypotheses: Vec<Hypothesis<T>>,
-    equations: Vec<(T::Var, T::V)>,
-}
-
-impl<T: Types> Taken<T> {
-    /// With the context in which it was made.
-    pub fn of<H>(it: Failed<T, H>) -> (Taken<T>, H) {
-        let (live, places) = (it.live().map(<[_]>::to_vec), it.places().to_vec());
-        let (hypotheses, equations) = (it.hypotheses().to_vec(), it.equations().to_vec());
-        let (why, label, at, here) = it.into_parts();
-        let taken = Taken {
-            why,
-            label,
-            at,
-            live,
-            places,
-            hypotheses,
-            equations,
-        };
-        (taken, here)
-    }
-
-    /// The same among `U`'s data.
-    pub fn mapped<U: Types>(&self, m: &mut dyn Map<T, U>) -> Taken<U> {
-        self.to(m)
-    }
-
-    /// As a refusal in this context.
-    pub fn failed<H>(self, here: H) -> Failed<T, H> {
-        let made = Failed::new(self.why, self.label, self.at, here)
-            .placed(self.places)
-            .with_hypotheses(self.hypotheses)
-            .with_equations(self.equations);
-        match self.live {
-            Some(live) => made.among(live),
-            None => made,
-        }
-    }
-}
-
-trait To<T: Types, U: Types> {
-    type To;
-    fn to(&self, m: &mut dyn Map<T, U>) -> Self::To;
-}
-
-macro_rules! by {
-    ($m:ident, same, $x:expr) => {
-        $x.clone()
-    };
-    ($m:ident, it, $x:expr) => {
-        $x.to($m)
-    };
-    ($m:ident, typed, $x:expr) => {
-        Typed {
-            value: $m.v(&$x.value),
-            ty: $m.v(&$x.ty),
-        }
-    };
-    ($m:ident, [$k:tt], $x:expr) => {
-        $x.iter().map(|y| by!($m, $k, y)).collect()
-    };
-    ($m:ident, {$k:tt}, $x:expr) => {
-        $x.as_ref().map(|y| by!($m, $k, y))
-    };
-    ($m:ident, (box $k:tt), $x:expr) => {
-        Box::new(by!($m, $k, (&**$x)))
-    };
-    ($m:ident, (two $k:tt), $x:expr) => {
-        $x.each_ref().map(|y| by!($m, $k, y))
-    };
-    ($m:ident, ($a:tt, $b:tt), $x:expr) => {
-        (by!($m, $a, (&$x.0)), by!($m, $b, (&$x.1)))
-    };
-    ($m:ident, ($a:tt, $b:tt, $c:tt), $x:expr) => {
-        (
-            by!($m, $a, (&$x.0)),
-            by!($m, $b, (&$x.1)),
-            by!($m, $c, (&$x.2)),
-        )
-    };
-    ($m:ident, $k:ident, $x:expr) => {
-        $m.$k($x)
-    };
-}
-
-macro_rules! maps {
-    ($(struct $s:ident { $($f:ident: $k:tt),* })*
-     $(enum $e:ident { $($v:ident $({ $($vf:ident: $vk:tt),* })? $(($($x:ident: $xk:tt),*))?,)* })*) => {
-        $(impl<T: Types, U: Types> To<T, U> for $s<T> {
-            type To = $s<U>;
-            fn to(&self, m: &mut dyn Map<T, U>) -> $s<U> {
-                $s { $($f: by!(m, $k, (&self.$f))),* }
+/// `Clone` for a struct that is generic in `T: Types`, field by field.
+///
+/// `#[derive(Clone)]` would ask `T: Clone` of the family itself, which is a marker and owes nothing.
+/// What must be cloned is `T`'s associated types, which the trait bounds.
+macro_rules! clone_struct {
+    ($name:ident { $($field:ident),* $(,)? }) => {
+        impl<T: $crate::sem::Types> Clone for $name<T> {
+            fn clone(&self) -> Self {
+                $name { $($field: self.$field.clone()),* }
             }
-        })*
-        $(impl<T: Types, U: Types> To<T, U> for $e<T> {
-            type To = $e<U>;
-            fn to(&self, m: &mut dyn Map<T, U>) -> $e<U> {
-                match self {
-                    $($e::$v $({ $($vf),* })? $(($($x),*))? =>
-                        $e::$v $({ $($vf: by!(m, $vk, $vf)),* })? $(($(by!(m, $xk, $x)),*))?,)*
-                }
-            }
-        })*
+        }
     };
 }
 
-maps! {
-    struct Taken { why: it, label: it, at: at, live: {[var]}, places: [(var, it)], hypotheses: [(var, it)], equations: [(var, v)] }
-    struct PatPlace { column: same, path: [it] }
-    struct WhyEntry { var: var, slot: same, ty: {v}, kind: same }
-    struct ClauseAt { id: same, at: at }
-    struct CallAt { id: same, at: at, of: same }
-    struct Column { place: it, does: same, barred_by: {it} }
-    struct Passed { candidate: it, why: same }
-    struct Barred { place: it, bar: same }
-    struct Across { from: it, from_barred: same, to: same, to_barred: same }
-    struct Pulls { call: it, caller: same, descends: [it] }
-    struct FaceAt { cube: it, copy_of: same, face: cof, kind: it }
-    struct Stuck { equation: it, constructor: {con}, split: at, arose: it, chosen: {it}, at_a_record: same, solved_whole: [it], at: it }
-    struct Equation { ty: v, target: typed, scrutinee: typed, place: {it}, level: lv, later_fields: [it], index: same, put_by: same }
-    struct TargetPlace { index: same, path: it }
-    struct SlotRow { held: it, own: {var}, implicit: same, parts: it }
-    struct Bound { var: var, value: v, ty: v }
-    struct Segment { entries: [it] }
-    struct Differs { a: v, b: v, at: {v} }
-    struct NotBefore { asked_of: same, differs: it, w: var, by: same, last: {var}, copies: it, told: {(it, {it})} }
-    enum HypothesisOf {
-        Field(a: {it}),
-        Below,
-    }
-    enum Misfit {
-        Hidden(a: record, b: [field]),
-        NamesAHiddenOne(a: record, b: field),
-        Twice(a: it),
-        NoSuchField(a: it),
-        LeftOut(a: field),
-        TakesImplicits(a: field),
-    }
-    enum Arose {
-        Split,
-        RecNode,
-        Opening(a: [field]),
-        LocalElim,
-        Statement,
-    }
-    enum ReachStart {
-        Call { call: it, place: it, one_element: same },
-        Index(a: it),
-        Block,
-    }
-    enum NoArgument {
-        None { rest: v, head: same },
-        Dimension,
-        Cofibration,
-        Proof,
-        AtNoDataType { ty: v, head: same },
-    }
-    enum MutualWhy {
-        Signature,
-        Parameters(a: it, b: same),
-        LevelArguments,
-        ParameterKinds { position: same, cannot_be_shared: same },
-        Stays(a: it),
-        Universes { differs: same, first: same },
-    }
-    enum StuckAt {
-        Stays { entry: it, not_before: (box it) },
-        Field { not_before: (box it), near: same },
-        LeftOut { entry: it, not_before: (box it) },
-        CrossesACube { variable: it, cube: it, to_move: [it] },
-        BinderType { not_before: (box it) },
-        BinderCrossing { not_before: (box it), near: same },
-        ASideMayBecomeAVariable { side: same, could_be: it, part: {typed} },
-        NoStep { ty_head: same, target_head: same, scrutinee_head: same, near: same },
-    }
-    enum Fault {
-        KernelRefused { asked: same, state: [it], refusal: kernel },
-        StateBroken { invariant: same, state: [it] },
-        NoWitness { value: typed, before: var, client: same, part: typed, headed_by: {var} },
-        WitnessNames { witness: typed, names: var },
-        WitnessDiffers(a: it),
-        IllTypedToAJudgment { value: typed, asked: same },
-        DerivedLacks { family: sort, wanted: it },
-        WalkAndTreeDiffer { clause: it, case: (box it), tree_refutes: same },
-        LeafDiffers { differs: it, name: same },
-        NothingStopped,
-    }
-    enum Why {
-        Arity { clauses: [it], counts: same, declared: {(same, v)} },
-        TooFewDimensions { clauses: [it], writes: same, dimensions: same, left: v },
-        NonLinear { variable: same, places: [at] },
-        Scope { named: same, place: at },
-        Overlap { clauses: [it], names: [(same, v, same)], whole_from: same },
-        CoversNothing { clause: it },
-        NotExactSplit { column: same, with_a_constructor: [it], with_a_variable: [it], with_a_tuple: [it] },
-        WrongConstructor { candidates: [con], place: at, family: sort, ty: v },
-        ConstructorOfTwoTypes { candidates: (two con), place: at },
-        ConstructorArity { constructor: con, found: same, fields: same, dimensions: same, place: at },
-        NoSuchField { constructor: con, name: at, place: at },
-        FieldNamedAgain { constructor: con, field: same, name: at, place: at },
-        NamedOutOfOrder { constructor: con, name: at, place: at, too_late: same },
-        Inaccessible { slot: typed, pattern: at },
-        MissingCase { state: [it], absurd: same },
-        CaseLeftOut { family: sort, left_out: [con] },
-        Unreachable { clause: it, case: (box it), refuted_by: {(box it)}, step: same, dropped_by: [typed] },
-        NotData { x: {it}, scrutinee: typed, pattern: at, head: same },
-        ExpectedRecord { x: {it}, slot: typed, pattern: at, head: same, labeled: same },
-        LabelsDoNotFit { slot: typed, pattern: at, fields: [field], misfit: it },
-        ArgumentOfACallAtNoRecord { call: it, value: typed, head: same },
-        TupleArity { x: {it}, slot: typed, pattern: at, found: same, wanted: same },
-        GoalIsAPretype { goal: v, node: same },
-        StaysOver { entry: it, not_before: (box it) },
-        SplitInsideACube { x: it, cube: it, face: cof, kind: it },
-        PatternAtAPretype { pattern: at, entry: it },
-        NotDesigned { entry: {it}, what: same },
-        Stuck(a: (box it)),
-        NotStructural { call: it, columns: [it], passed: [it], bound_by_a_local_elim: same },
-        NoBelow { call: it, pattern: at, depth: same, family: sort, closed_by: same },
-        ParametersInTheReach { y: it, first_of_the_reach: it, starts_there_for: it, parameter: same, not_before: (box it) },
-        ReachNotMovable { starts_there_for: it, y: it, first_of_the_reach: it, entry: it },
-        IndexLeaf { y: it, path: it, leaf: typed },
-        CallHasNoHead { call: it, path: it, value: typed, wanted: con },
-        CallDiffers { call: it, place: it, differs: it, blank: same, above: same },
-        CallsEquationFails { call: it, position: same, type_at: {it}, differs: it, to_write_out: same },
-        NoRecursionVariable { member: same, barred: [it], calls: same, called: same },
-        NoChoiceServes { calls: [it] },
-        MutualBlock { members: same, variables: [it], which: it },
-        NoExpectedType,
-        GoalIsNoFunction { goal: v, head: same },
-        GoalHasNoArgument { goal: v, lacks: it },
-        HypothesisOnANestedPattern { named: same, pattern: at },
-        HypothesisOfNoRecursiveField { named: same, field: it },
-        HypothesisWhereNoMotiveIsWritten { named: same, field: it },
-        HypothesisBlank { call: it, column: same, field: typed, wanted: v },
-        ClauseNotConfirmed { clause: it, over: [it], left: v, right: v, ty: v },
-        FaceNotMet { at: it, differs: it, entries: [it] },
-        WaitsOn { meta: meta, asked: same, values: [typed], under: {cof} },
-        Limit { limit: limit, asked: same, stage: same },
-        RestsOn { sort: sort, wanted: it, asked: same },
-        Internal(a: it),
-        RefusedOutside,
-    }
-    enum CubeOrigin {
-        Constructor(a: con),
-        Goal,
-        Argument,
-    }
-    enum TargetStep {
-        Con(a: con, b: same),
-        Field(a: field),
-    }
-    enum Parts {
-        Whole,
-        Con(a: con, b: same),
-        Tuple(a: same, b: it),
-    }
-    enum SegEntry {
-        Variable(a: it),
-        Cube(a: [(var, v)]),
-    }
-    enum Derived {
-        NoConfusion,
-        NoConfusionAt(a: con),
-        Ap(a: con),
-        Below,
-        RecBelow,
-    }
-    enum FaceKind {
-        Neighbor(a: con),
-        Hypothesis,
-        Composite,
-        Coercion,
-        Goal,
-    }
-    enum PatStep {
-        Con(a: con, b: same),
-        Tuple(a: same, b: it),
-    }
-    enum FieldLabel {
-        Place(a: same),
-        Word(a: field),
-    }
-}
-
-impl<T: Types, U: Types> To<T, U> for TargetPath<T> {
-    type To = TargetPath<U>;
-    fn to(&self, m: &mut dyn Map<T, U>) -> TargetPath<U> {
-        (self.steps().iter()).fold(TargetPath::empty(), |path, step| path.then(step.to(m)))
-    }
-}
-
-impl<T: Types, U: Types> To<T, U> for Labels<T> {
-    type To = Labels<U>;
-    fn to(&self, m: &mut dyn Map<T, U>) -> Labels<U> {
-        let labels = match self.written() {
-            Some(written) => by!(m, [(it, at)], written),
-            None => Labels::places(),
-        };
-        labels.with_a_rest(self.rest())
-    }
-}
-
-impl<T: Types, U: Types> To<T, U> for Carried<T> {
-    type To = Carried<U>;
-    fn to(&self, m: &mut dyn Map<T, U>) -> Carried<U> {
-        let (value, ty) = self.as_held();
-        Carried::as_it_stood(m.v(&value), by!(m, { v }, ty))
-    }
-}
-
-impl<T: Types, U: Types> To<T, U> for Label<T> {
-    type To = Label<U>;
-    fn to(&self, m: &mut dyn Map<T, U>) -> Label<U> {
-        Label {
-            form: self.form,
-            columns: self.columns.clone(),
-            rows: by!(m, [it], self.rows),
-            trail: Vec::new(),
-            plain: by!(m, [var], self.plain),
-            reached: self.reached,
+/// `Clone` and `Copy` for a type that is generic in `T: Types` and all of whose parts are `Copy`.
+/// The reason is [`clone_struct`]'s.
+macro_rules! copy_type {
+    ($name:ident) => {
+        impl<T: $crate::sem::Types> Clone for $name<T> {
+            fn clone(&self) -> Self {
+                *self
+            }
         }
-    }
+        impl<T: $crate::sem::Types> Copy for $name<T> {}
+    };
 }
+
+pub mod deriv;
+pub mod judge;
+pub mod sem;
+pub mod state;
+pub mod stop;
+pub mod text;
+pub mod why;
+
+pub mod elim;
+pub mod faces;
+#[cfg(antt_second_reading)]
+pub mod flip;
+pub mod lower;
+pub mod rec;
+pub mod split;
+pub mod statement;
+pub mod tree;
+pub mod unify;
+pub mod wait;
+
+pub use judge::depend;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::text::Form;
-
-    struct Numbers;
-    impl Types for Numbers {
-        type V = u32;
-        type Cof = u32;
-        type Sort = u32;
-        type Con = u32;
-        type Record = u32;
-        type Field = u32;
-        type Meta = u32;
-        type At = u32;
-        type Clo = u32;
-        type Lv = u32;
-        type Tm = u32;
-        type Var = u32;
-        type Limit = u32;
-        type Kernel = u32;
-    }
-
-    struct Next;
-    macro_rules! next {
-        ($($f:ident $by:literal)*) => { $(fn $f(&mut self, it: &u32) -> u32 { it + $by })* };
-    }
-    impl Map<Numbers, Numbers> for Next {
-        next!(v 1 cof 2 sort 3 con 4 record 5 field 6 meta 7 at 8 lv 9 var 10 limit 11 kernel 12);
-    }
-
-    #[test]
-    fn each_datum_goes_by_its_own_kind() {
-        let why = Why::WrongConstructor {
-            candidates: vec![0, 100],
-            place: 0,
-            family: 0,
-            ty: 0,
-        };
-        let place = PatPlace::column(1).then(PatStep::Con(0, 2));
-        let failed = Failed::<Numbers, _>::new(why, Label::empty(Form::Clauses), 0, "here")
-            .among(vec![0])
-            .placed(vec![(0, place)]);
-        let (taken, here) = Taken::of(failed);
-        let made = taken.mapped(&mut Next).failed(here);
-        assert_eq!(made.live(), Some(&[10][..]));
-        assert!(matches!(made.places(), [(10, it)] if matches!(it.path[..], [PatStep::Con(4, 2)])));
-        let (why, _, at, here) = made.into_parts();
-        assert_eq!((at, here), (8, "here"));
-        assert!(
-            matches!(why, Why::WrongConstructor { candidates, place: 8, family: 3, ty: 1 }
-            if candidates == [4, 104])
-        );
-    }
-}
+pub mod model;

@@ -1,564 +1,345 @@
--- Copyright (c) 2022 Frédéric Dupuis. All rights reserved.
+-- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Frédéric Dupuis
+-- Authors: Anatole Dedecker, Yury Kudryashov, Moritz Doll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Character space of a topological algebra
+-- # Topology of compact convergence on the space of continuous linear maps
 --
--- The character space of a topological algebra is the subset of elements of the weak dual that
--- are also algebra homomorphisms. This space is used in the Gelfand transform, which gives an
--- isomorphism between a commutative C⋆-algebra and continuous functions on the character space
--- of the algebra. This, in turn, is used to construct the continuous functional calculus on
--- C⋆-algebras.
+-- In this file, we define a type alias `CompactConvergenceClm` for `E →L⟨ 𝕜 ⟩ F`,
+-- endowed with the topology of uniform convergence on compact subsets.
 --
--- ## Implementation notes
+-- More concretely, `CompactConvergenceClm` is defined as
+-- `UniformConvergenceClm σ F (set_of λ (S : Set E). IsCompactᵖ S)`. It is written E →SL_c[σ] F in
+-- comments.
 --
--- We define `WeakDual.character_space 𝕜 A` as a subset of the weak dual, which puts the correct
--- topology on the space. We then define `WeakDual.CharacterSpace.to_alg_hom` which provides the
--- algebra homomorphism corresponding to any element. We also provide
--- `WeakDual.CharacterSpace.to_clm` which provides the element as a continuous linear map. (Even
--- though `WeakDual 𝕜 A` is a type copy of `A →L⟨ 𝕜 ⟩ 𝕜`, this is often more convenient.)
+-- Here is a list of type aliases for `E →L⟨ 𝕜 ⟩ F` endowed with various topologies :
+-- * `ContinuousLinearMap`: topology of bounded convergence
+-- * `UniformConvergenceClm`: topology of `𝔖`-convergence, for a general `𝔖 : Set (Set E)`
+-- * `CompactConvergenceClm`: topology of compact convergence
+-- * `PointwiseConvergenceClm`: topology of pointwise convergence, also called "weak-\* topology"
+--   or "strong-operator topology" depending on the context
+-- * `ContinuousLinearMapWot`: topology of weak pointwise convergence, also called "weak-operator
+--   topology"
+--
+-- ## References
+--
+-- * [N. Bourbaki, *Topological Vector Spaces*][bourbaki1987]
 --
 -- ## Tags
 --
--- character space, Gelfand transform, functional calculus
+-- uniform convergence, bounded convergence
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Hom.AlgHomClass
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    NonUnitalAlgHom-fun_like-coe, NonUnitalAlgHomClass, NonUnitalAlgSemiHomClass-to_mul_hom_class,
-    ◌→ₙₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.NonUnitalHom.MulActionHom
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHom
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum
-use mathlib.Algebra.Algebra.Spectrum.Basic.AlgHom
-use mathlib.Algebra.Group.Hom.Defs as Hom
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHomClass
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-use mathlib.Algebra.Group.Hom.Defs.OneHomClass
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.GroupTheory.GroupAction.Hom use
-    DistribMulActionSemiHomClass-to_add_monoid_hom_class, MulActionHomClass, map-smul
-use mathlib.GroupTheory.GroupAction.Hom.DistribMulActionHom
-use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
+use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, complete_lattices, continuous_linear_maps, continuous_maps, fields,
-    modules, sets, topological_rings
+    complete_lattices, fields, modules, normed_fields, product_spaces, sets
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.Filter.Bases.Basic.Filter
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidHomClass, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, AlgHom-fun_like-coe, AlgHomClass,
-    AlgHomClass-to_ring_hom_class, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, Field, Field-to_comm_ring,
-    IsDomain-to_no_zero_divisors, Module, Monoid-to_mul_one_class, MonoidHom-fun_like-coe,
-    MonoidHomClass-to_one_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class, MulHomClass,
-    MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, NoZeroDivisors,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring, Ring-to_add_comm_group,
-    Ring-to_non_assoc_ring, RingHomClass, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class, Semiring,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_sub, Submodule-set_like, algebra_map,
-    is_domain_of_semifield, map-add, map-mul, map-one, map-sub, map-zero, mul-eq-zero, mul-one,
-    mul-sub, mul-zero, one-mul, smul-eq-mul, sub-eq-zero, sub_self, zero-mul, zero-ne-one, ◌→ₐ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    Field-to_comm_ring, Module, Monoid-to_semigroup, NegZeroClass-to_zero, Pi-add_comm_group,
+    Pi-has_module, RingHomCompTriple, RingHomCompTriple-ids, RingHomInvPair, RingHomInvPair-ids,
+    RingHomSurjective, Semifield-to_comm_semiring, SemigroupAction-to_smul,
+    SubNegMonoid-to_add_monoid, ◌→+*◌
+from mathlib.Prelude.Analysis use
+    NormedField, NormedField-to_field, NormedField-to_norm, RingHomIsometric,
+    SeminormedRing-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Coded, CoeFun, ap, ap_proof, by_em, congr_fun, dec, enc, fun_ext, fun_ext⁻, in_all, in_and,
-    in_eq, in_false, in_left, in_right, or_elim, out_and, out_eq, out_false, out_not, out_or,
-    recode, refl, subst, sym, →_encodes, ⇓, ∀₂ᵖ, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, FunLike, IsEmpty, Nontrivial, Set, Subsingleton,
-    set_of, ｛◌｝ˢ
+    Coded, El-encodes, enc, refl, Π_coded, Ω, Ω_coded, ↔_refl, ⇓, ∀ᵖ, ∅, 𝟘, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡◌,
+    ⟦◌⟧
+from mathlib.Prelude.Basic use Set, Set-coded, set_of
 from mathlib.Prelude.Topology use
-    ContinuousAdd, ContinuousLinearMapClass, ContinuousMul, IsClosed, IsTopologicalRing,
-    Subtype-topological_space, T2Space, TopologicalSpace, map-Continuous,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌→ᶜ◌
-use mathlib.RingTheory.Ideal.Maximal.Ideal
-from mathlib.Tactic.Lift use Subtype-can_lift
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-from mathlib.Topology.Algebra.Module.Spaces.WeakBilin use WeakBilin, WeakBilin-unwrap-cast
-use mathlib.Topology.Algebra.Module.Spaces.WeakBilin.WeakBilin
-from mathlib.Topology.Algebra.Module.Spaces.WeakDual use
-    WeakDual, WeakDual-add_comm_monoid, WeakDual-add_hom_class, WeakDual-coded,
-    WeakDual-continuous_map_class, WeakDual-fun_like, WeakDual-fun_like-coe,
-    WeakDual-topological_space, WeakDual-unwrap-cast
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-algebra, ContinuousMap-semiring, algebra_map_apply
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Continuous.Continuous use comp, const
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use
-      add_apply, mul_apply, one_apply, zero_apply
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coe-mk, ext, mk
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter, inter
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, id_apply
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker, ker-IsMaximal_of_Surjective, mem-ker
+    ContinuousLinearMap-fun_like-coe, Filter-has_membership, IsCompactᵖ, IsTopologicalAddGroup,
+    T2Space, TopologicalSpace, ◌→L⟨◌⟩◌, ◌→SL⟨◌⟩◌, 𝓝◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, Pi-continuous_const_smul
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
+from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm use
+    UniformConvergenceClm, UniformConvergenceClm-add_comm_group, UniformConvergenceClm-coded,
+    UniformConvergenceClm-fun_like, UniformConvergenceClm-fun_like-coe,
+    UniformConvergenceClm-has_module, UniformConvergenceClm-topological_space,
+    UniformConvergenceClm-unwrap-cast
+use mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.UniformConvergenceClm
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Hom.ContinuousEvalConst use ContinuousEvalConst
+use mathlib.Topology.Homeomorph.Lemmas.Homeomorph
+pub mod ContinuousLinearEquiv where
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      symm, to_homeomorph
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.ContinuousLinearEquiv use
+      uniform_convergence_clm_congr_sl
+pub mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, continuous
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.ContinuousLinearMap use
+      postcomp_uniform_convergence_clm, precomp_uniform_convergence_clm
+mod IsCompact where
+  pub from mathlib.Analysis.LocallyConvex.Bounded.IsCompact use is_von_n_bounded
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use empty, image, union
+
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use of_pred-and
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, singleton, union, wrap
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-pub mod WeakDual where
-  pub from mathlib.Topology.Algebra.Module.Spaces.WeakDual.WeakDual use
-      coded, eval-Continuous, fun_like-coe
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.WeakDual.WeakDual use unwrap, wrap
+  pub from mathlib.Topology.Compactness.Compact.Set use s_union-IsCompact-eq-univ
 
-pub mod WeakDual where
-  -- The character space of a topological algebra is the subset of elements of the weak dual that
-  -- are also algebra homomorphisms.
-  unfoldable pub character_space {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-      ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄
-      → Set (WeakDual 𝕜 A)
-  character_space 𝕜 A = set_of λ φ. φ ≢ᵖ 𝟘 ∧ᵖ ∀₂ᵖ λ (x y : A). ⟦ φ ⟧ (x * y) ≡ᵖ ⟦ φ ⟧ x * ⟦ φ ⟧ y
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  pub mod CharacterSpace where
-    instance abbrev pub fun_like {ℓ κ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄
-        → FunLike (↥ (character_space 𝕜 A)) A 𝕜
-    fun_like = record {
-      coe' = λ φ. ⟦ ⇓ (⇓ φ.0) ⟧;
-      coe_injective' =
-          unfold DFunLike.coe in
-          Injective.fold λ φ ψ h. Subtype.ext (DFunLike.ext φ.0 ψ.0 (congr_fun h));
-    }
+-- ### Topology of compact convergence for continuous linear maps
 
-    -- Elements of the character space are continuous linear maps.
-    instance pub continuous_linear_map_class {ℓ κ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄
-        → ContinuousLinearMapClass (↥ (character_space 𝕜 A)) 𝕜 A 𝕜
-    unfolding DFunLike.coe
-    continuous_linear_map_class = record {
-      to_semilinear_map_class = record {
-        to_add_hom_class = AddHomClass.mk λ x a b. in_eq (map-add x.0 a b);
-        to_mul_action_semi_hom_class =
-            MulActionSemiHomClass.mk
-              λ x. recode (ContinuousLinearMap.map-smul (WeakBilin.unwrap (unwrap x.0)));
-      };
-      to_continuous_map_class = ContinuousMapClass.mk λ x. map-Continuous x.0;
-    }
+-- The topology of compact convergence on `E →L⟨ 𝕜 ⟩ F`.
+abbrev pub CompactConvergenceClm {ℓ κ μ ν} :
+    {𝕜₁ : Type ℓ} {𝕜₂ : Type κ} ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ (σ : 𝕜₁ →+* 𝕜₂)
+    (E : Type μ) (F : Type ν) ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄
+    ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
+    → Type (μ ⊔ ν)
+CompactConvergenceClm σ E F = UniformConvergenceClm σ {E = E} F (set_of λ S. IsCompactᵖ S)
 
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄ where
-      instance abbrev pub fun_like-coe : CoeFun (↥ (character_space 𝕜 A))
-      fun_like-coe = record { Arrow = A → 𝕜; fn = DFunLike.coe {β = λ _. 𝕜} }
+pub mod CompactConvergenceClm where
+  abbrev pub coded {ℓ κ μ ν} :
+      {𝕜₁ : Type ℓ} {𝕜₂ : Type κ} ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ {σ : 𝕜₁ →+* 𝕜₂}
+      {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄
+      ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄
+      → Coded (CompactConvergenceClm σ E F)
+  coded = UniformConvergenceClm.coded
 
-      pub coe-coe : (φ : ↥ (character_space 𝕜 A)) → ⟦ φ.0 ⟧ ≡ ⟦ φ ⟧
-      unfolding DFunLike.coe
-      coe-coe φ = refl
+  mod _ {ℓ κ μ ν} {𝕜₁ : Type ℓ} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄
+      ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν}
+      ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄
+      ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃tE : TopologicalSpace E⦄ where
+    instance pub continuous_smul :
+        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
+        ⦃csm𝕜₁E : ContinuousSMul 𝕜₁ E⦄ ⦃csm𝕜₂F : ContinuousSMul 𝕜₂ F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        ⦃rhsσ : RingHomSurjective σ⦄ ⦃rhiσ : RingHomIsometric σ⦄
+        → ContinuousSMul 𝕜₂ (CompactConvergenceClm σ E F)
+    unfolding Set ◌∈ᵖ◌
+    continuous_smul {σ} =
+        UniformConvergenceClm.continuous_smul σ F (set_of IsCompactᵖ)
+          λ _. IsCompact.is_von_n_bounded 𝕜₁
 
-      pub ext : {φ ψ : ↥ (character_space 𝕜 A)} (h : (x : A) → ⟦ φ ⟧ x ≡ ⟦ ψ ⟧ x) → φ ≡ ψ
-      ext {φ} {ψ} h = DFunLike.ext φ ψ h
+    instance pub continuous_eval_const :
+        ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        → ContinuousEvalConst (CompactConvergenceClm σ E F) E F
+    continuous_eval_const {σ} =
+        UniformConvergenceClm.continuous_eval_const σ F _ Set.s_union-IsCompact-eq-univ
 
-      pub ext_iff : {φ ψ : ↥ (character_space 𝕜 A)} → φ ≡ ψ ↔ ((x : A) → ⟦ φ ⟧ x ≡ ⟦ ψ ⟧ x)
-      ext_iff = (λ e x. rw e refl, ext)
+    instance pub t2_space :
+        ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃t2F : T2Space F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        → T2Space (CompactConvergenceClm σ E F)
+    t2_space {σ} = UniformConvergenceClm.t2_space σ F _ Set.s_union-IsCompact-eq-univ
 
-      -- An element of the character space, as a continuous linear map.
-      unfoldable pub to_clm : (φ : ↥ (character_space 𝕜 A)) → A →L⟨ 𝕜 ⟩ 𝕜
-      unfolding WeakBilin WeakDual
-      to_clm φ = φ.0
+  pub HasBasis-nhds-zero_of_basis {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {𝕜₁ : Type ℓ₁} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄
+      ⦃f𝕜₂ : NormedField 𝕜₂⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
+      {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {σ : 𝕜₁ →+* 𝕜₂} {p : ι → Ω} {b : ι → Set F}
+      (h : Filter.HasBasis (𝓝 𝟘) p b)
+      → Filter.HasBasis
+          (𝓝 (𝟘 {α = CompactConvergenceClm σ E F}))
+          (λ (Si : Set E × ι). IsCompactᵖ Si.0 ∧ᵖ p Si.1)
+          λ Si. set_of λ f. ∀ᵖ λ (x : E). x ∈ᵖ Si.0 →ᵖ ⟦ f ⟧ x ∈ᵖ b Si.1
+  unfolding Set ◌∈ᵖ◌
+  HasBasis-nhds-zero_of_basis {E} {F} {σ} h =
+      UniformConvergenceClm.HasBasis-nhds-zero_of_basis σ F (set_of IsCompactᵖ)
+        (Set.Nonempty.fold (∣ (∅, enc (IsCompact.empty {X = E})) ∣₁))
+        (DirectedOn.of_sup-mem λ _ _ a c. enc (IsCompact.union a c)) h
 
-      pub coe-to_clm : (φ : ↥ (character_space 𝕜 A)) → ⟦ to_clm φ ⟧ ≡ ⟦ φ ⟧
-      unfolding DFunLike.coe to_clm
-      coe-to_clm φ = refl
+  pub HasBasis-nhds-zero {ℓ κ μ ν} :
+      {𝕜₁ : Type ℓ} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄
+      ⦃f𝕜₂ : NormedField 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
+      {σ : 𝕜₁ →+* 𝕜₂}
+      → Filter.HasBasis
+          (𝓝 (𝟘 {α = CompactConvergenceClm σ E F}))
+          (λ (SV : Set E × Set F). IsCompactᵖ SV.0 ∧ᵖ SV.1 ∈ᵖ 𝓝 (𝟘 {α = F}))
+          λ SV. set_of λ f. ∀ᵖ λ (x : E). x ∈ᵖ SV.0 →ᵖ ⟦ f ⟧ x ∈ᵖ SV.1
+  HasBasis-nhds-zero = HasBasis-nhds-zero_of_basis (Filter.basis_sets (𝓝 𝟘))
 
-      -- Elements of the character space are non-unital algebra homomorphisms.
-      instance pub non_unital_alg_hom_class : NonUnitalAlgHomClass (↥ (character_space 𝕜 A)) 𝕜 A 𝕜
-      unfolding DFunLike.coe Set character_space ◌∈ᵖ◌
-      non_unital_alg_hom_class =
-          NonUnitalAlgSemiHomClass.mk ⦃to_mul_hom_class = MulHomClass.intro λ φ. dec (φ.1 ⬝₁)⦄
-            ⦃to_distrib_mul_action_semi_hom_class = SemilinearMapClass.distrib_mul_action_semi_hom_class
-              _ {σ = RingHom.id 𝕜}⦄
+pub from CompactConvergenceClm use
+    continuous_smul as CompactConvergenceClm-continuous_smul,
+    continuous_eval_const as CompactConvergenceClm-continuous_eval_const,
+    t2_space as CompactConvergenceClm-t2_space
 
-    -- An element of the character space, as a non-unital algebra homomorphism.
-    unfoldable pub to_non_unital_alg_hom {ℓ κ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄
-        (φ : ↥ (character_space 𝕜 A))
-        → A →ₙₐ⟨ 𝕜 ⟩ 𝕜
-    to_non_unital_alg_hom {𝕜} {A} φ = record {
-      to_distrib_mul_action_hom = record {
-        to_mul_action_hom = record {
-          to_fun = ⟦ φ ⟧;
-          map_smul'' =
-              unfold DFunLike.coe in
-              enc (
-                map-smul {X = A} {Y = 𝕜}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄ φ);
-        };
-        map_zero'' = in_eq (map-zero ⦃zhF = non_unital_alg_hom_class.to_zero_hom_class⦄ φ);
-        map_add'' = recode (
-            map-add {M = A} {N = 𝕜} ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id 𝕜}⦄
-              φ);
-      };
-      map_mul'' = recode (
-          map-mul {M = A} {N = 𝕜}
-            ⦃mhF = NonUnitalAlgSemiHomClass-to_mul_hom_class {φ = MonoidHom.id 𝕜}⦄ φ);
-    }
+pub mod ContinuousLinearMap where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜₁ : Type ℓ₁} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ {𝕜₃ : Type ℓ₃}
+      ⦃c𝕜₃ : Coded 𝕜₃⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ ⦃f𝕜₃ : NormedField 𝕜₃⦄ where
+    mod _ {ℓ₄ ℓ₅ ℓ₆} {E : Type ℓ₄} ⦃cE : Coded E⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        {τ : 𝕜₂ →+* 𝕜₃} {ρ : 𝕜₁ →+* 𝕜₃} ⦃rhctσ : RingHomCompTriple σ τ ρ⦄ (G : Type ℓ₆)
+        ⦃cG : Coded G⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄
+        ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜₃G : Module 𝕜₃ G⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ ⦃ccsm𝕜₃G : ContinuousConstSMul 𝕜₃ G⦄
+        (L : E →SL⟨ σ ⟩ F) where
+      -- Specialization of `ContinuousLinearMap.precomp_uniform_convergence_clm` to compact
+      -- convergence.
+      unfoldable pub precomp_compact_convergence_clm :
+          CompactConvergenceClm τ F G →L⟨ 𝕜₃ ⟩ CompactConvergenceClm ρ E G
+      unfolding Set ◌∈ᵖ◌
+      precomp_compact_convergence_clm =
+          precomp_uniform_convergence_clm G (set_of λ S. IsCompactᵖ S) (set_of λ S. IsCompactᵖ S) L
+            (MapsTo.fold λ _ hs. IsCompact.image hs (continuous L))
 
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄ where
-      pub coe-to_non_unital_alg_hom :
-          (φ : ↥ (character_space 𝕜 A)) → ⟦ to_non_unital_alg_hom φ ⟧ ≡ ⟦ φ ⟧
-      unfolding DFunLike.coe MulActionHom.cast_monoid_hom to_non_unital_alg_hom
-      coe-to_non_unital_alg_hom φ = refl
+      pub precomp_compact_convergence_clm_apply :
+          (f : UniformConvergenceClm τ G (set_of λ S. IsCompactᵖ S))
+          → ⇓ (⟦ precomp_compact_convergence_clm ⟧ f) ≡ comp (⇓ f) L
+      unfolding precomp_compact_convergence_clm precomp_uniform_convergence_clm DFunLike.coe
+      precomp_compact_convergence_clm_apply f = refl
 
-      instance pub is_empty : ⦃ssA : Subsingleton A⦄ → IsEmpty (↥ (character_space 𝕜 A))
-      unfolding DFunLike.coe Set.Unwrapᵖ character_space ◌∈ᵖ◌ ◌∧ᵖ◌
-      is_empty =
-          let s = RingHom.id 𝕜 in
-          let z =
-            map-zero {M = A} {N = 𝕜}
-              ⦃cF = ContinuousLinearMap.coded {σ = s} {M₂ = 𝕜} ⦃modRM = mod𝕜A⦄⦄ in
-          let o = 𝟘 {α = WeakDual 𝕜 A} in
-          IsEmpty.mk λ φ. out_false (
-            φ.1 ⬝₀
-            ⬝ in_eq
-                unfold WeakBilin WeakBilin.wrap WeakDual in
-                  ContinuousLinearMap.ext ⦃modR₂M₂ = _⦄ λ x. rw (Subsingleton.elim x 𝟘, z φ.0, z o))
+    mod _ {ℓ₄ ℓ₅ ℓ₆} {σ : 𝕜₁ →+* 𝕜₂} {τ : 𝕜₂ →+* 𝕜₃} {ρ : 𝕜₁ →+* 𝕜₃}
+        ⦃rhctσ : RingHomCompTriple σ τ ρ⦄ (E : Type ℓ₄) ⦃cE : Coded E⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+        {G : Type ℓ₆} ⦃cG : Coded G⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄
+        ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜₃G : Module 𝕜₃ G⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄
+        ⦃tagF : IsTopologicalAddGroup F⦄ ⦃tagG : IsTopologicalAddGroup G⦄
+        ⦃ccsm𝕜₃G : ContinuousConstSMul 𝕜₃ G⦄ ⦃ccsm𝕜₂F : ContinuousConstSMul 𝕜₂ F⦄
+        (L : F →SL⟨ τ ⟩ G) where
+      -- Specialization of `ContinuousLinearMap.postcomp_uniform_convergence_clm` to compact
+      -- convergence.
+      unfoldable pub postcomp_compact_convergence_clm :
+          CompactConvergenceClm σ E F →SL⟨ τ ⟩ CompactConvergenceClm ρ E G
+      postcomp_compact_convergence_clm =
+          postcomp_uniform_convergence_clm (set_of λ S. IsCompactᵖ S) L
 
-    mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-        ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mod𝕜A : Module 𝕜 A⦄ where
-      pub union-zero :
-          character_space 𝕜 A ∪ ｛ 𝟘 ｝ˢ
-          ≡ set_of λ φ. ∀₂ᵖ λ (x y : A). ⟦ φ ⟧ (x * y) ≡ᵖ ⟦ φ ⟧ x * ⟦ φ ⟧ y
-      unfolding DFunLike.coe Set.Subsetᵖ Set.Unwrapᵖ Set.singleton Set.union character_space ◌∈ᵖ◌
-          ◌≤ᵖ◌
-      union-zero =
-          let l = coded in
-          Set.ext λ φ.
-            (λ h.
-                unfold Set WeakBilin WeakDual in
-                or_elim (out_or h) ◌⬝₁ λ e.
-                  let p : φ ≡ 𝟘 = dec ⦃d = ≡_encodes ⦃c = l⦄⦄ e in
-                  rw p (in_all₂ λ _ _. in_eq (sym (zero-mul 𝟘))),
-              λ h.
-                by_em (φ ≡ 𝟘) ⦃m = ≡_mere ⦃c = l⦄⦄ (λ e. in_right (in_eq e))
-                  λ n. in_left (in_and (enc ⦃d = →_encodes ⦃a = ≡_encodes ⦃c = l⦄⦄⦄ n) h))
+      pub postcomp_compact_convergence_clm_apply :
+          (f : UniformConvergenceClm σ F (set_of λ S. IsCompactᵖ S))
+          → ⇓ (⟦ postcomp_compact_convergence_clm ⟧ f) ≡ comp L (⇓ f)
+      unfolding postcomp_compact_convergence_clm postcomp_uniform_convergence_clm DFunLike.coe
+      postcomp_compact_convergence_clm_apply f = refl
 
-      -- The `character_space 𝕜 A` along with `𝟘` is always a closed set in `WeakDual 𝕜 A`.
-      pub union-zero-IsClosed :
-          ⦃t2𝕜 : T2Space 𝕜⦄ ⦃cm𝕜 : ContinuousMul 𝕜⦄ → IsClosed (character_space 𝕜 A ∪ ｛ 𝟘 ｝ˢ)
-      union-zero-IsClosed =
-          simp (union-zero, Set.of_pred_forall)
-            (IsClosed.i_inter λ x. IsClosed.i_inter λ y.
-              IsClosed.eq (eval-Continuous (x * y))
-                (Continuous.mul (eval-Continuous x) (eval-Continuous y)))
+-- ### Continuous linear equivalences
 
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃r𝕜 : CommRing 𝕜⦄
-        ⦃nzd𝕜 : NoZeroDivisors 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄
-        ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄ ⦃tA : TopologicalSpace A⦄ where
-      -- In a unital algebra, elements of the character space are algebra homomorphisms.
-      instance pub alg_hom_class :
-          ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ → AlgHomClass (↥ (character_space 𝕜 A)) 𝕜 A 𝕜
-      alg_hom_class =
-          AlgHomClass.intro
-            ⦃to_ring_hom_class = RingHomClass.mk
-              ⦃to_monoid_hom_class = MonoidHomClass.mk ⦃to_mul_hom_class = mh⦄
-                ⦃to_one_hom_class = OneHomClass.mk λ φ. in_eq (m1 φ)⦄⦄
-              ⦃to_add_monoid_hom_class = ah⦄⦄
-            λ φ r.
-              ap (λ x. ⟦ φ ⟧ x) (Algebra.algebra_map-eq-smul-one r)
-              ∙ map-smul ⦃mahF = ma⦄ φ r 𝟙
-              ∙ smul-eq-mul r (⟦ φ ⟧ 𝟙)
-              ∙ ap (r *◌) (m1 φ)
-              ∙ sym (Algebra.algebra_map-eq-smul-one r ∙ smul-eq-mul r 𝟙)
-        where
-          na : NonUnitalAlgHomClass (↥ (character_space 𝕜 A)) 𝕜 A 𝕜
-          na = non_unital_alg_hom_class
+pub mod CompactConvergenceClm where
+  -- `ContinuousLinearMap.pi`, upgraded to a continuous linear equivalence between
+  -- Π i, E →L_c[𝕜] F i and E →L_c[𝕜] Π i, F i.
+  unfoldable pub pi_equiv_l {ℓ κ μ ν} :
+      (𝕜₁ : Type ℓ) ⦃c𝕜₁ : Coded 𝕜₁⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄ (E : Type κ) ⦃cE : Coded E⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃tE : TopologicalSpace E⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ (F : ι → Type ν) ⦃cF : (a : ι) → Coded (F a)⦄
+      ⦃gF : (i : ι) → AddCommGroup (F i)⦄ ⦃mod𝕜₁F : (i : ι) → Module 𝕜₁ (F i)⦄
+      ⦃tF : (i : ι) → TopologicalSpace (F i)⦄ ⦃tagF : (i : ι) → IsTopologicalAddGroup (F i)⦄
+      ⦃ccsm𝕜₁F : (i : ι) → ContinuousConstSMul 𝕜₁ (F i)⦄
+      → ((i : ι) → CompactConvergenceClm (RingHom.id 𝕜₁) E (F i))
+        ≃L⟨ 𝕜₁ ⟩ CompactConvergenceClm (RingHom.id 𝕜₁) E ((i : ι) → F i)
+  unfolding UniformConvergenceClm.pi_equiv_l
+  pi_equiv_l 𝕜₁ E F = UniformConvergenceClm.pi_equiv_l 𝕜₁ F (set_of λ S. IsCompactᵖ S)
 
-          ma : MulActionHomClass (↥ (character_space 𝕜 A)) 𝕜 A 𝕜
-          ma =
-              unfold DFunLike.coe in
-              mathlib.GroupTheory.GroupAction.Hom.DistribMulActionSemiHomClass-to_mul_action_semi_hom_class
-                ⦃i = mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
-                  ⦃i = na⦄⦄
+  mod _ {ℓ κ μ ν} {𝕜₁ : Type ℓ} ⦃c𝕜₁ : Coded 𝕜₁⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃tE : TopologicalSpace E⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ (F : ι → Type ν) ⦃cF : (a : ι) → Coded (F a)⦄
+      ⦃gF : (i : ι) → AddCommGroup (F i)⦄ ⦃mod𝕜₁F : (i : ι) → Module 𝕜₁ (F i)⦄
+      ⦃tF : (i : ι) → TopologicalSpace (F i)⦄ ⦃tagF : (i : ι) → IsTopologicalAddGroup (F i)⦄
+      ⦃ccsm𝕜₁F : (i : ι) → ContinuousConstSMul 𝕜₁ (F i)⦄ where
+    pub pi_equiv_l_apply :
+        (T : (i : ι) → CompactConvergenceClm (RingHom.id 𝕜₁) E (F i)) (e : E) (i : ι)
+        → ⟦ ⟦ pi_equiv_l 𝕜₁ E F ⟧ T ⟧ e i ≡ ⟦ T i ⟧ e
+    unfolding pi_equiv_l DFunLike.coe
+    pi_equiv_l_apply T e i = refl
 
-          mh : MulHomClass (↥ (character_space 𝕜 A)) A 𝕜
-          mh = NonUnitalAlgSemiHomClass-to_mul_hom_class ⦃i = na⦄
+    pub pi_equiv_l_symm_apply :
+        (T : CompactConvergenceClm (RingHom.id 𝕜₁) E ((i : ι) → F i)) (e : E) (i : ι)
+        → ⟦ ⟦ ContinuousLinearEquiv.symm (pi_equiv_l 𝕜₁ E F) ⟧ T i ⟧ e ≡ ⟦ T ⟧ e i
+    unfolding pi_equiv_l ContinuousLinearEquiv.symm DFunLike.coe
+    pi_equiv_l_symm_apply T e i = refl
 
-          ah : AddMonoidHomClass (↥ (character_space 𝕜 A)) A 𝕜
-          ah =
-              DistribMulActionSemiHomClass-to_add_monoid_hom_class
-                ⦃i = mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
-                  ⦃i = na⦄⦄
+pub mod ContinuousLinearEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄
+      {𝕜₃ : Type ℓ₃} ⦃c𝕜₃ : Coded 𝕜₃⦄ {𝕜₄ : Type ℓ₄} ⦃c𝕜₄ : Coded 𝕜₄⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
+      {F : Type ℓ₆} ⦃cF : Coded F⦄ {G : Type ℓ₇} ⦃cG : Coded G⦄ where
+    -- A pair of continuous (semi)linear equivalences generates a (semi)linear equivalence between
+    -- the spaces of continuous (semi)linear maps. This version is for the type alias
+    -- `CompactConvergenceClm`.
+    unfoldable pub compact_convergence_clm_congr_sl {ℓ₈} :
+        {H : Type ℓ₈} ⦃cH : Coded H⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
+        ⦃gG : AddCommGroup G⦄ ⦃gH : AddCommGroup H⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄
+        ⦃f𝕜₃ : NormedField 𝕜₃⦄ ⦃f𝕜₄ : NormedField 𝕜₄⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
+        ⦃mod𝕜₃G : Module 𝕜₃ G⦄ ⦃mod𝕜₄H : Module 𝕜₄ H⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ ⦃tagH : IsTopologicalAddGroup H⦄
+        ⦃ccsm𝕜₃G : ContinuousConstSMul 𝕜₃ G⦄ ⦃ccsm𝕜₄H : ContinuousConstSMul 𝕜₄ H⦄ {σ₁₂ : 𝕜 →+* 𝕜₂}
+        {σ₂₁ : 𝕜₂ →+* 𝕜} {σ₂₃ : 𝕜₂ →+* 𝕜₃} (σ₁₃ : 𝕜 →+* 𝕜₃) {σ₃₄ : 𝕜₃ →+* 𝕜₄} {σ₄₃ : 𝕜₄ →+* 𝕜₃}
+        (σ₂₄ : 𝕜₂ →+* 𝕜₄) {σ₁₄ : 𝕜 →+* 𝕜₄} ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhipσ₃₄σ₄₃ : RingHomInvPair σ₃₄ σ₄₃⦄
+        ⦃rhipσ₄₃σ₃₄ : RingHomInvPair σ₄₃ σ₃₄⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₄ σ₂₄⦄
+        ⦃rhctσ₂₄ : RingHomCompTriple σ₂₄ σ₄₃ σ₂₃⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃rhctσ₁₃ : RingHomCompTriple σ₁₃ σ₃₄ σ₁₄⦄ ⦃rhctσ₂₃ : RingHomCompTriple σ₂₃ σ₃₄ σ₂₄⦄
+        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂ σ₂₄ σ₁₄⦄ (e₁₂ : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F)
+        (e₄₃ : H ≃SL⟨ σ₄₃ ， σ₃₄ ⟩ G)
+        → CompactConvergenceClm σ₁₄ E H ≃SL⟨ σ₄₃ ， σ₃₄ ⟩ CompactConvergenceClm σ₂₃ F G
+    unfolding to_homeomorph DFunLike.coe Set ◌∈ᵖ◌
+    compact_convergence_clm_congr_sl σ₁₃ σ₂₄ e₁₂ e₄₃ =
+        uniform_convergence_clm_congr_sl σ₁₃ σ₂₄ e₁₂ e₄₃ (set_of λ S. IsCompactᵖ S)
+          (set_of λ S. IsCompactᵖ S)
+          λ _. simp (← Homeomorph.IsCompact-preimageᵖ (to_homeomorph e₁₂)) ↔_refl
 
-          z : (φ : ↥ (character_space 𝕜 A)) → ((a : A) → ⟦ φ ⟧ a ≡ 𝟘) → ⊥
-          z φ h =
-              let e : φ.0 ≡ 𝟘 = DFunLike.ext φ.0 𝟘 λ a.
-                fun_ext⁻ (coe-coe φ) a ∙ h a ∙ unfold DFunLike.coe WeakBilin.wrap wrap in refl in
-              out_not (unfold Set character_space ◌∈ᵖ◌ in φ.1 ⬝₀) (in_eq e)
+    mod _ {ℓ₈} {H : Type ℓ₈} ⦃cH : Coded H⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
+        ⦃gG : AddCommGroup G⦄ ⦃gH : AddCommGroup H⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄
+        ⦃f𝕜₃ : NormedField 𝕜₃⦄ ⦃f𝕜₄ : NormedField 𝕜₄⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
+        ⦃mod𝕜₃G : Module 𝕜₃ G⦄ ⦃mod𝕜₄H : Module 𝕜₄ H⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ ⦃tagH : IsTopologicalAddGroup H⦄
+        ⦃ccsm𝕜₃G : ContinuousConstSMul 𝕜₃ G⦄ ⦃ccsm𝕜₄H : ContinuousConstSMul 𝕜₄ H⦄ {σ₁₂ : 𝕜 →+* 𝕜₂}
+        {σ₂₁ : 𝕜₂ →+* 𝕜} {σ₂₃ : 𝕜₂ →+* 𝕜₃} {σ₁₃ : 𝕜 →+* 𝕜₃} {σ₃₄ : 𝕜₃ →+* 𝕜₄} {σ₄₃ : 𝕜₄ →+* 𝕜₃}
+        {σ₂₄ : 𝕜₂ →+* 𝕜₄} {σ₁₄ : 𝕜 →+* 𝕜₄} ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhipσ₃₄σ₄₃ : RingHomInvPair σ₃₄ σ₄₃⦄
+        ⦃rhipσ₄₃σ₃₄ : RingHomInvPair σ₄₃ σ₃₄⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₄ σ₂₄⦄
+        ⦃rhctσ₂₄ : RingHomCompTriple σ₂₄ σ₄₃ σ₂₃⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃rhctσ₁₃ : RingHomCompTriple σ₁₃ σ₃₄ σ₁₄⦄ ⦃rhctσ₂₃ : RingHomCompTriple σ₂₃ σ₃₄ σ₂₄⦄
+        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂ σ₂₄ σ₁₄⦄ (e₁₂ : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F)
+        (e₄₃ : H ≃SL⟨ σ₄₃ ， σ₃₄ ⟩ G) where
+      pub compact_convergence_clm_congr_sl_apply : (φ : CompactConvergenceClm σ₁₄ E H) (f : F)
+          → ⟦ ⟦ compact_convergence_clm_congr_sl {σ₂₃ = σ₂₃} σ₁₃ σ₂₄ {σ₁₄ = σ₁₄} e₁₂ e₄₃ ⟧ φ ⟧ f
+            ≡ ⟦ e₄₃ ⟧ (⟦ φ ⟧ (⟦ symm e₁₂ ⟧ f))
+      unfolding compact_convergence_clm_congr_sl uniform_convergence_clm_congr_sl DFunLike.coe
+          UniformConvergenceClm
+      compact_convergence_clm_congr_sl_apply φ f = refl
 
-          m1 : (φ : ↥ (character_space 𝕜 A)) → ⟦ φ ⟧ 𝟙 ≡ 𝟙
-          m1 φ =
-              let h₁ : ⟦ φ ⟧ 𝟙 * (𝟙 - ⟦ φ ⟧ 𝟙) ≡ 𝟘 =
-                mul-sub (⟦ φ ⟧ 𝟙) 𝟙 (⟦ φ ⟧ 𝟙)
-                ∙ sub-eq-zero.1 (
-                    mul-one (⟦ φ ⟧ 𝟙)
-                    ∙ ap (λ x. ⟦ φ ⟧ x) (sym (one-mul 𝟙))
-                    ∙ map-mul ⦃mhF = mh⦄ φ 𝟙 𝟙) in
-              or_elim (mul-eq-zero.0 h₁)
-                (λ h₂. absurd (
-                  z φ λ a.
-                    ap (λ x. ⟦ φ ⟧ x) (sym (mul-one a))
-                    ∙ map-mul ⦃mhF = mh⦄ φ a 𝟙
-                    ∙ ap (⟦ φ ⟧ a *◌) h₂
-                    ∙ mul-zero (⟦ φ ⟧ a)))
-                λ h₂. sym (sub-eq-zero.0 h₂)
+      pub compact_convergence_clm_congr_sl_symm_apply : (φ : CompactConvergenceClm σ₂₃ F G) (e : E)
+          → ⟦ ⟦ symm (compact_convergence_clm_congr_sl {σ₂₃ = σ₂₃} σ₁₃ σ₂₄ {σ₁₄ = σ₁₄} e₁₂ e₄₃) ⟧
+                φ ⟧
+              e
+            ≡ ⟦ symm e₄₃ ⟧ (⟦ φ ⟧ (⟦ e₁₂ ⟧ e))
+      unfolding compact_convergence_clm_congr_sl symm uniform_convergence_clm_congr_sl DFunLike.coe
+          UniformConvergenceClm
+      compact_convergence_clm_congr_sl_symm_apply φ e = refl
 
-      -- An element of the character space of a unital algebra, as an algebra homomorphism.
-      unfoldable pub to_alg_hom :
-          ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (φ : ↥ (character_space 𝕜 A)) → A →ₐ⟨ 𝕜 ⟩ 𝕜
-      to_alg_hom ⦃alg𝕜A⦄ φ = record {
-        to_ring_hom = record {
-          to_monoid_hom = record {
-            to_one_hom = record {
-              to_fun = (to_non_unital_alg_hom φ).to_fun;
-              map_one'' =
-                  unfold to_non_unital_alg_hom in
-                  let instance ialg𝕜A =
-                    AlgHomClass-to_ring_hom_class ⦃i = alg_hom_class ⦃alg𝕜A = alg𝕜A⦄⦄ in
-                  in_eq (map-one φ);
-            };
-            map_mul'' = recode (NonUnitalAlgHom.map-mul' (to_non_unital_alg_hom φ));
-          };
-          map_zero'' =
-              in_eq
-                (DistribMulActionHom.map-zero' (to_non_unital_alg_hom φ).to_distrib_mul_action_hom);
-          map_add'' =
-              recode
-                (DistribMulActionHom.map-add' (to_non_unital_alg_hom φ).to_distrib_mul_action_hom);
-        };
-        commutes'' =
-            unfold to_non_unital_alg_hom in
-            enc {P = (r : 𝕜) → ⟦ φ ⟧ (⟦ algebra_map 𝕜 A ⟧ r) ≡ ⟦ algebra_map 𝕜 𝕜 ⟧ r}
-              (AlgHomClass.commutes φ);
-      }
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃}
+      ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gF : AddCommGroup F⦄ ⦃gG : AddCommGroup G⦄ ⦃gH : AddCommGroup H⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃mod𝕜G : Module 𝕜 G⦄ ⦃mod𝕜H : Module 𝕜 H⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃tH : TopologicalSpace H⦄ ⦃tagG : IsTopologicalAddGroup G⦄ ⦃tagH : IsTopologicalAddGroup H⦄
+      ⦃ccsm𝕜G : ContinuousConstSMul 𝕜 G⦄ ⦃ccsm𝕜H : ContinuousConstSMul 𝕜 H⦄ (e₁ : E ≃L⟨ 𝕜 ⟩ F)
+      (e₂ : H ≃L⟨ 𝕜 ⟩ G) where
+    -- A pair of continuous linear equivalences generates a continuous linear equivalence between
+    -- the spaces of continuous linear maps. This version is for the type alias
+    -- `CompactConvergenceClm`.
+    unfoldable pub compact_convergence_clm_congr :
+        CompactConvergenceClm (RingHom.id 𝕜) E H ≃L⟨ 𝕜 ⟩ CompactConvergenceClm (RingHom.id 𝕜) F G
+    compact_convergence_clm_congr =
+        compact_convergence_clm_congr_sl (RingHom.id 𝕜) (RingHom.id 𝕜) e₁ e₂
 
-      pub to_alg_hom_apply :
-          ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (φ : ↥ (character_space 𝕜 A)) (a : A)
-          → ⟦ to_alg_hom φ ⟧ a ≡ (to_non_unital_alg_hom φ).to_fun a
-      unfolding DFunLike.coe to_alg_hom
-      to_alg_hom_apply φ a = refl
+    pub compact_convergence_clm_congr_apply : (φ : CompactConvergenceClm (RingHom.id 𝕜) E H) (f : F)
+        → ⟦ ⟦ compact_convergence_clm_congr ⟧ φ ⟧ f ≡ ⟦ e₂ ⟧ (⟦ φ ⟧ (⟦ symm e₁ ⟧ f))
+    unfolding compact_convergence_clm_congr compact_convergence_clm_congr_sl
+        uniform_convergence_clm_congr_sl DFunLike.coe UniformConvergenceClm
+    compact_convergence_clm_congr_apply φ f = refl
 
-      pub eq-Set-map-one-map-mul : ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄
-          → character_space 𝕜 A
-            ≡ set_of λ φ. ⟦ φ ⟧ 𝟙 ≡ᵖ 𝟙 ∧ᵖ ∀₂ᵖ λ (x y : A). ⟦ φ ⟧ (x * y) ≡ᵖ ⟦ φ ⟧ x * ⟦ φ ⟧ y
-      unfolding DFunLike.coe Set.Unwrapᵖ Set.wrap WeakBilin.unwrap WeakBilin.wrap character_space
-          unwrap wrap ◌∈ᵖ◌
-      eq-Set-map-one-map-mul =
-          let l = coded {s𝕜 = CommRing.to_comm_semiring} {ca𝕜 = ca𝕜} {ccsm𝕜 = ccsm𝕜} in
-          let l' = Subtype.coded ⦃cα = l⦄ in
-          let l'' =
-            WeakDual.fun_like-coe {cE = cA} {s𝕜 = CommRing.to_comm_semiring} {ca𝕜 = ca𝕜}
-              {ccsm𝕜 = ccsm𝕜} in
-          Set.ext ⦃cα = l⦄ λ φ.
-            (λ h.
-                in_and
-                  (in_eq (
-                    map-one {M = A} ⦃cF = l'⦄
-                      ⦃ohF = MonoidHomClass-to_one_hom_class
-                        ⦃i = MonoidWithZeroHomClass-to_monoid_hom_class
-                          ⦃i = RingHomClass.to_monoid_with_zero_hom_class
-                            ⦃i = AlgHomClass-to_ring_hom_class {R = 𝕜}⦄⦄⦄⦄
-                      (φ, h)))
-                  (enc (
-                    map-mul {M = A} {N = 𝕜} ⦃cF = l'⦄
-                      ⦃mhF = NonUnitalAlgSemiHomClass-to_mul_hom_class {φ = MonoidHom.id 𝕜}⦄
-                      (φ, h))),
-              λ a.
-                let (h₁, h₂) = out_and a in
-                in_and
-                  (in_all λ e. in_false (
-                    zero-ne-one ⦃h = NeZero.one⦄ (
-                      subst (λ (f : WeakDual 𝕜 A). ⟦◌⟧ ⦃d = l''⦄ f 𝟙 ≡ 𝟙)
-                        (dec ⦃d = ≡_encodes ⦃c = l⦄⦄ e) (out_eq h₁))))
-                  h₂)
-
-      -- under suitable mild assumptions on `𝕜`, the character space is a closed set in
-      -- `WeakDual 𝕜 A`.
-      pub is_closed :
-          ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄ ⦃t2𝕜 : T2Space 𝕜⦄
-          ⦃cm𝕜 : ContinuousMul 𝕜⦄
-          → IsClosed (character_space 𝕜 A)
-      is_closed =
-          rw (eq-Set-map-one-map-mul,
-              Set.of_pred-and {α = WeakDual 𝕜 A} {p = λ a. ⟦ a ⟧ 𝟙 ≡ᵖ 𝟙}
-                {q = λ a. ∀₂ᵖ λ (x y : A). ⟦ a ⟧ (x * y) ≡ᵖ ⟦ a ⟧ x * ⟦ a ⟧ y})
-            (IsClosed.inter (IsClosed.eq (eval-Continuous 𝟙) Continuous.const)
-              (rw (← union-zero 𝕜 A) (union-zero-IsClosed 𝕜 A)))
-
-      pub apply_mem-spectrum :
-          ⦃rA : Ring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄ (φ : ↥ (character_space 𝕜 A))
-          (a : A)
-          → ⟦ φ ⟧ a ∈ spectrum 𝕜 a
-      apply_mem-spectrum φ a = AlgHom.apply_mem-spectrum _ _
-
-      pub ext_ker :
-          ⦃rA : Ring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ {φ ψ : ↥ (character_space 𝕜 A)}
-          (h : let instance i = alg_hom_class.to_ring_hom_class in
-            RingHom.ker {R = A} 𝕜 φ ≡ RingHom.ker 𝕜 ψ)
-          → φ ≡ ψ
-      unfolding DFunLike.coe
-      ext_ker ⦃alg𝕜A⦄ {φ} {ψ} h = ext λ x.
-          let this : x - ⟦ algebra_map 𝕜 A ⟧ (⟦ ψ ⟧ x)
-              ∈ RingHom.ker 𝕜 ⦃rhF = (alg_hom_class ⦃alg𝕜A = alg𝕜A⦄).to_ring_hom_class⦄ φ =
-            simp (h, RingHom.mem-ker,
-                map-sub ⦃amhF = (non_unital_alg_hom_class {𝕜 = 𝕜} {A = A}).to_add_monoid_hom_class⦄
-                  _,
-                AlgHomClass.commutes ⦃i = alg_hom_class ⦃alg𝕜A = alg𝕜A⦄⦄ _)
-              (sub_self (⟦ ψ ⟧ x)) in
-          simp sub-eq-zero at (
-            rw
-              (map-sub ⦃amhF = (non_unital_alg_hom_class {𝕜 = 𝕜} {A = A}).to_add_monoid_hom_class⦄
-                  _,
-                AlgHomClass.commutes ⦃i = alg_hom_class ⦃alg𝕜A = alg𝕜A⦄⦄ _)
-              at (simp RingHom.mem-ker at this))
-
-  from CharacterSpace use
-      fun_like as CharacterSpace-fun_like,
-      continuous_linear_map_class as CharacterSpace-continuous_linear_map_class,
-      fun_like-coe as CharacterSpace-fun_like-coe,
-      non_unital_alg_hom_class as CharacterSpace-non_unital_alg_hom_class,
-      is_empty as CharacterSpace-is_empty, alg_hom_class as CharacterSpace-alg_hom_class
-
-  pub ker_is_maximal-ring_hom_class {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄
-      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-      ⦃rA : Ring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄
-      → RingHomClass (↥ (character_space 𝕜 A)) A 𝕜
-  ker_is_maximal-ring_hom_class 𝕜 A = CharacterSpace.alg_hom_class.to_ring_hom_class
-
-  -- The `RingHom.ker` of `φ : character_space 𝕜 A` is maximal.
-  instance pub ker_is_maximal {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄
-      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ ⦃ccsm𝕜 : ContinuousConstSMul 𝕜 𝕜⦄
-      ⦃rA : Ring A⦄ ⦃tA : TopologicalSpace A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (φ : ↥ (character_space 𝕜 A))
-      → Ideal.IsMaximal (RingHom.ker 𝕜 ⦃rhF = ker_is_maximal-ring_hom_class 𝕜 A⦄ φ)
-  ker_is_maximal {𝕜} {A} φ = RingHom.ker-IsMaximal_of_Surjective ⦃rhF = _⦄ φ (
-      Surjective.fold λ z. ∣ (⟦ algebra_map 𝕜 A ⟧ z,
-        rw (AlgHomClass.commutes {R = 𝕜} {A = A} {B = 𝕜} φ z, Algebra.algebra_map_self {R = 𝕜},
-            RingHom.id_apply z)
-          refl) ∣₁)
-
-  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃r𝕜 : CommRing 𝕜⦄
-      ⦃nzd𝕜 : NoZeroDivisors 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃tr𝕜 : IsTopologicalRing 𝕜⦄
-      ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ where
-    -- The **Gelfand transform** is an algebra homomorphism (over `𝕜`) from a topological
-    -- `𝕜`-algebra `A` into the `𝕜`-algebra of continuous `𝕜`-valued functions on the
-    -- `character_space 𝕜 A`. The character space itself consists of all algebra
-    -- homomorphisms from `A` to `𝕜`.
-    unfoldable pub gelfand_transform : A →ₐ⟨ 𝕜 ⟩ ↥ (character_space 𝕜 A) →ᶜ 𝕜
-    gelfand_transform = record {
-      to_ring_hom = record {
-        to_monoid_hom = record {
-          to_one_hom = record {
-            to_fun = λ a. record {
-              to_fun = λ φ. ⟦ φ ⟧ a;
-              continuous_to_fun' =
-                  unfold DFunLike.coe in
-                  Continuous.comp {f = λ s. s.0} (eval-Continuous {𝕜 = 𝕜} a) Continuous.induced_dom;
-            };
-            map_one'' = in_eq (
-                ContinuousMap.ext λ φ. simp ContinuousMap.one_apply (
-                  simp ContinuousMap.coe-mk (
-                    map-one {F = ↥ character_space 𝕜 A}
-                      ⦃ohF = MonoidHomClass-to_one_hom_class
-                        ⦃i = RingHomClass.to_monoid_hom_class
-                          ⦃i = AlgHomClass-to_ring_hom_class ⦃i = CharacterSpace.alg_hom_class⦄⦄⦄⦄
-                      φ)));
-          };
-          map_mul'' = λ a b. in_eq (
-              ContinuousMap.ext λ φ. simp ContinuousMap.mul_apply (
-                simp ContinuousMap.coe-mk (
-                  map-mul {F = ↥ character_space 𝕜 A}
-                    ⦃mhF = Hom.MonoidHomClass-to_mul_hom_class
-                      ⦃i = RingHomClass.to_monoid_hom_class
-                        ⦃i = AlgHomClass-to_ring_hom_class ⦃i = CharacterSpace.alg_hom_class⦄⦄⦄⦄
-                    φ a b)));
-        };
-        map_zero'' = in_eq (
-            ContinuousMap.ext λ φ. simp ContinuousMap.zero_apply (
-              simp ContinuousMap.coe-mk (
-                map-zero {F = ↥ character_space 𝕜 A}
-                  ⦃zhF = AddMonoidHomClass-to_zero_hom_class
-                    ⦃i = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class
-                      ⦃i = AlgHomClass-to_ring_hom_class ⦃i = CharacterSpace.alg_hom_class⦄⦄⦄⦄
-                  φ)));
-        map_add'' = λ a b. in_eq (
-            ContinuousMap.ext λ φ. simp ContinuousMap.add_apply (
-              simp ContinuousMap.coe-mk (
-                map-add {F = ↥ character_space 𝕜 A}
-                  ⦃ahF = Hom.AddMonoidHomClass-to_add_hom_class
-                    ⦃i = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class
-                      ⦃i = AlgHomClass-to_ring_hom_class ⦃i = CharacterSpace.alg_hom_class⦄⦄⦄⦄
-                  φ a b)));
-      };
-      commutes'' =
-          unfold ContinuousMap.const DFunLike.coe in
-          in_all λ k. in_eq (
-            ContinuousMap.ext λ a.
-              coe 1 0
-                (i.
-                  ⟦ ap_proof (ContinuousMap.mk {X = ↥ character_space 𝕜 A} {Y = 𝕜})
-                      {a = λ φ. ⟦ φ ⟧ (⟦ algebra_map 𝕜 A ⟧ k)} {b = λ _. k}
-                      (fun_ext λ φ. AlgHomClass.commutes {A = A} φ k)
-                      (Continuous.comp {f = λ s. s.0}
-                        (eval-Continuous {𝕜 = 𝕜} (⟦ algebra_map 𝕜 A ⟧ k)) Continuous.induced_dom)
-                      i ⟧
-                    a
-                  ≡ ⟦ ⟦ algebra_map 𝕜 (↥ character_space 𝕜 A →ᶜ 𝕜) ⟧ k ⟧ a)
-                (simp (algebra_map_apply {A = 𝕜} k a, mul-one k) refl));
-    }
-
-    pub gelfand_transform_apply_apply :
-        (a : A) (φ : ↥ (character_space 𝕜 A)) → ⟦ ⟦ gelfand_transform ⟧ a ⟧ φ ≡ ⟦ φ ⟧ a
-    unfolding DFunLike.coe gelfand_transform
-    gelfand_transform_apply_apply a φ = refl
-
-pub from WeakDual.CharacterSpace use
-    fun_like as WeakDual-CharacterSpace-fun_like,
-    continuous_linear_map_class as WeakDual-CharacterSpace-continuous_linear_map_class,
-    fun_like-coe as WeakDual-CharacterSpace-fun_like-coe,
-    non_unital_alg_hom_class as WeakDual-CharacterSpace-non_unital_alg_hom_class,
-    is_empty as WeakDual-CharacterSpace-is_empty,
-    alg_hom_class as WeakDual-CharacterSpace-alg_hom_class
-pub from WeakDual use ker_is_maximal as WeakDual-ker_is_maximal
+    pub compact_convergence_clm_congr_symm_apply :
+        (φ : CompactConvergenceClm (RingHom.id 𝕜) F G) (e : E)
+        → ⟦ ⟦ symm compact_convergence_clm_congr ⟧ φ ⟧ e ≡ ⟦ symm e₂ ⟧ (⟦ φ ⟧ (⟦ e₁ ⟧ e))
+    unfolding compact_convergence_clm_congr compact_convergence_clm_congr_sl symm
+        uniform_convergence_clm_congr_sl DFunLike.coe UniformConvergenceClm
+    compact_convergence_clm_congr_symm_apply φ e = refl
 
 -- ── rulesets
-pub ruleset simps = (WeakDual.CharacterSpace.coe-to_clm, WeakDual.CharacterSpace.to_alg_hom_apply,
-    WeakDual.CharacterSpace.coe-to_non_unital_alg_hom, WeakDual.gelfand_transform_apply_apply,
-    WeakDual.CharacterSpace.coe-coe)
+pub ruleset simps = (ContinuousLinearEquiv.compact_convergence_clm_congr_sl_symm_apply,
+    ContinuousLinearMap.postcomp_compact_convergence_clm_apply,
+    CompactConvergenceClm.pi_equiv_l_symm_apply,
+    ContinuousLinearEquiv.compact_convergence_clm_congr_symm_apply,
+    ContinuousLinearMap.precomp_compact_convergence_clm_apply,
+    ContinuousLinearEquiv.compact_convergence_clm_congr_sl_apply,
+    CompactConvergenceClm.pi_equiv_l_apply,
+    ContinuousLinearEquiv.compact_convergence_clm_congr_apply)

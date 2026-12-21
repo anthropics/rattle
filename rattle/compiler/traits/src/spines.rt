@@ -1,131 +1,137 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Telling apart a trait's impls for one head, without matching each of them.
-//!
-//! A type's *spine* is its head, that of its first child, and so on. An impl is also filed by the
-//! spines of its `Self` and of its trait's first argument.
+//! What name resolution asks before its items are closed.
 
-use crate::impls::{key_of, key_of_spine};
+ghost { from Rattle.types.specs.Closure.Closed use HasItsTraits, HasTraits, IsClosed, sort_at };
+ghost { from Rattle.types.specs.Table use Has };
+ghost { from Rattle.types.types use closed-Sort as Sort };
+ghost { from RattleLemmas.Options use IfSome, IsSome };
+ghost { from RattleLemmas.Quantifiers use All };
+
+use crate::assumed::is_on_other_type;
+use crate::check::any_instance;
+use crate::impls::push_entries;
+use crate::matching::{Fit, Matched, match_type};
 use base::{ItemId, SmallVec};
-use limits::MAX_SPINE_HEADS;
 use types::proved::Inference;
-use types::{Head, Table, Ty};
+use types::{Head, Item, ItemKind, Items, Part, Sort, Table, Ty};
+use walk::Members;
 
-#[derive(Drop)]
-pub(crate) struct Spine {
-    heads: SmallVec<Head>,
-    /// Whether any type could come next.
-    is_open: bool,
+/// Whether some arguments for its parameters could make an item's type equal to `ty`.
+pub fn may_match(from: &Table, pattern: Ty, types: &Inference, ty: Ty) -> bool
+    requires has { Has types.now.table ty }
+    requires own { Has from.now pattern }
+{
+    match_type(types, from, pattern, ty, &mut Matched::new()) != Fit::No || types.has_error(ty)
 }
 
-impl Spine {
-    pub(crate) fn open() -> Self {
-        Spine {
-            heads: SmallVec::new(),
-            is_open: true,
-        }
+/// Whether some arguments could make two items' types equal.
+pub fn may_overlap(left: &Item, a: Ty, right: &Item, b: Ty) -> bool
+    requires { Has left.now.table a × Has right.now.table b }
+{
+    if !left.has_its_parameters() || !right.has_its_parameters() {
+        return true;
     }
 
-    pub(crate) fn written(table: &Table, start: Option<&Ty>) -> Self {
-        let (mut spine, mut next) = (Spine::open(), start);
-        while let Some(&ty) = next {
-            if !table.has(ty) || !spine.add(table.head_at(ty)) {
-                return spine;
-            }
-            next = table.children_at(ty).first();
-        }
-        spine.is_open = false;
-        spine
-    }
+    let mut types = Inference::new();
+    let first = any_instance(&mut types, left, a);
+    let second = any_instance(&mut types, right, b);
+    types.unify(first, second)
+}
 
-    pub(crate) fn inferred(inference: &Inference, start: Option<&Ty>) -> Self {
-        let (mut spine, mut next) = (Spine::open(), start);
-        while let Some(&ty) = next {
-            if !inference.table().has(ty) || !spine.add(inference.head(ty)) {
-                return spine;
-            }
-            next = inference.children(ty).first();
-        }
-        spine.is_open = false;
-        spine
-    }
-
-    /// It takes only the heads that fit nothing but themselves.
-    fn add(&mut self, head: Head) -> bool {
-        let is_taken = self.heads.len() < MAX_SPINE_HEADS
-            && matches!(
-                head,
-                Head::Named(_) | Head::Reference(_) | Head::Scalar(_) | Head::Tuple | Head::Array
-            );
-        if is_taken {
-            self.heads.push(head);
-        }
-        is_taken
-    }
-
-    /// An impl goes under each start of its spine, and under the whole again if that is open.
-    pub(crate) fn file(&self, root: Branch, id: ItemId, entries: &mut Vec<(ItemId, ItemId)>) {
-        let mut branch = root;
-        for &head in self.heads.as_slice() {
-            branch = branch.below(head);
-            entries.push((branch.key(), id));
-        }
-        if self.is_open {
-            entries.push((branch.below(OPEN).key(), id));
-        }
-    }
-
-    /// Each impl that could fit is under one of these. There are none if the spine is empty.
-    pub(crate) fn keys(&self, root: Branch) -> SmallVec<ItemId> {
-        let (mut branch, mut keys) = (root, SmallVec::new());
-        for &head in self.heads.as_slice() {
-            keys.push(branch.below(OPEN).key());
-            branch = branch.below(head);
-        }
-        if !keys.is_empty() {
-            keys.push(branch.key());
-        }
-        keys
+/// It is `None` if the part is malformed.
+pub fn is_condition(items: &Items, trait_id: ItemId, index: u32) -> Option<bool>
+    requires { sort_at items.now trait_id ≡ Some Sort.Trait }
+{
+    let table = items.present(trait_id).table();
+    match items.present_trait(trait_id).parts().get(index as usize) {
+        Some(Part::Witness(bound)) => is_on_other_type(table, *bound),
+        _ => Some(false),
     }
 }
 
-/// No spine has these heads.
-pub(crate) const OPEN: Head = Head::Parameter(0);
-
-pub(crate) const IN_SELF: Head = Head::Never;
-
-pub(crate) const IN_ARGUMENT: Head = Head::Dyn;
-
-/// A trait, with a hash of some heads.
-#[derive(Clone, Copy)]
-pub(crate) struct Branch {
-    trait_id: ItemId,
-    /// Whether the first head is a function pointer's.
-    is_function: bool,
-    hash: u64,
+/// Whether a trait has an associated type, or any that its bounds lead to has.
+pub fn has_types(items: &Items, trait_id: ItemId) -> bool
+    requires traits { HasTraits items.now ⊎ IsClosed items.now }
+    requires is_trait { sort_at items.now trait_id ≡ Some Sort.Trait }
+{
+    leads_to_types(items, trait_id).unwrap()
 }
 
-impl Branch {
-    pub(crate) fn new(trait_id: ItemId, head: Head) -> Self {
-        let root = Branch {
-            trait_id,
-            is_function: matches!(head, Head::Function { .. }),
-            hash: 0,
-        };
-        root.below(head)
+/// It is `None` if it meets a missing trait.
+pub(crate) fn leads_to_types(items: &Items, trait_id: ItemId) -> Option<bool>
+    ensures {
+        HasTraits items.now ⊎ IsClosed items.now
+        → sort_at items.now trait_id ≡ Some Sort.Trait
+        → IsSome result
     }
+{
+    let mut seen = SmallVec::new();
+    seen.push(trait_id);
+    let (mut next, mut members) = (0usize, Members::new());
+    while next < seen.len() {
+        let id = seen.as_slice()[next];
+        if !items.has(id, Sort::Trait) {
+            return None;
+        }
+        if declares_types(items, id, &mut seen, &mut members) {
+            return Some(true);
+        }
+        next += 1;
+    }
+    Some(false)
+}
 
-    pub(crate) fn below(self, head: Head) -> Self {
-        let mixed = key_of(ItemId::from_bits(self.hash), head).to_bits();
-        Branch {
-            trait_id: self.trait_id,
-            is_function: self.is_function,
-            hash: mixed.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+/// If not, this adds the traits of its bounds to `seen`.
+fn declares_types(
+    items: &Items,
+    id: ItemId,
+    seen: &mut SmallVec<ItemId>,
+    members: &mut Members<ItemId>,
+) -> bool
+    requires { sort_at items.now id ≡ Some Sort.Trait }
+    ensures {
+        HasTraits items.now ⊎ IsClosed items.now
+        → All (λ it. sort_at items.now it ≡ Some Sort.Trait) seen.old
+        → All (λ it. sort_at items.now it ≡ Some Sort.Trait) seen.new
+    }
+{
+    let (item, parts) = (items.present(id), items.present_trait(id).parts());
+    for index in 1..parts.len() {
+        match &parts[index] {
+            Part::Witness(_) => {}
+            _ => return true,
+        }
+        if let Some(other) = trait_of_part(item, index)
+            && !members.contains(seen.as_slice(), other)
+        {
+            seen.push(other);
         }
     }
+    false
+}
 
-    pub(crate) fn key(self) -> ItemId {
-        key_of_spine(self.trait_id, self.is_function, self.hash)
+fn trait_of_part(item: &Item, index: usize) -> Option<ItemId>
+    ensures {
+        (items : _)
+        → HasItsTraits items item.now
+        → IfSome result (λ it. sort_at items it ≡ Some Sort.Trait)
     }
+{
+    if let ItemKind::Trait(it) = item.kind()
+        && let Some(Part::Witness(bound)) = it.parts().get(index)
+        && let Head::Bound { trait_id, .. } = item.own_table().head_at(*bound)
+    {
+        return Some(trait_id);
+    }
+    None
+}
+
+pub(crate) fn entries_of(items: &[Item]) -> Vec<(ItemId, ItemId)> {
+    let mut entries = Vec::with_capacity(items.len());
+    for item in items {
+        push_entries(item, &mut entries);
+    }
+    entries
 }

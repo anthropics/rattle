@@ -1,181 +1,220 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A map's `==`. It takes two passes unless the tables are known to be right.
+//! Making room in a map. Its slots grow where they lie, if the allocator can do that.
 
 use super::RawMap;
-use crate::vec::Vec;
-use core::hash::{BuildHasher, Hash, hash_with};
+use super::slots::key_at;
+use crate::alloc::{AllocError, out_of_memory};
+use crate::collections::hash_table::{Cursor, FEWEST_SLOTS, HashTable, WINDOW};
+use crate::slot::{Slot, Slots};
 
-/// Finds each of `part`'s entries in `whole`, and marks where.
-pub(super) fn match_each<K: Hash, V: PartialEq, S: BuildHasher>(
-    whole: &RawMap<K, V>,
-    part: &RawMap<K, V>,
-    hasher: &S,
-) -> Option<Vec<bool>>
-    ensures {
-        elim result [
-            | None ↦ specs.hashed.includes K-PartialEq.eq V-PartialEq.eq
-                (specs.raw.entries whole.now) (specs.raw.entries part.now) ≡ false
-            | Some marks ↦
-                (specs.hashed.includes K-PartialEq.eq V-PartialEq.eq
-                    (specs.raw.entries whole.now) (specs.raw.entries part.now) ≡ true)
-                × specs.hash_layout.Marks K-PartialEq.eq V-PartialEq.eq part.now whole.now marks
-        ]
-    }
-{
-    let count = part.slot_count();
-    let mut marks = unmarked(whole.slot_count());
-
-    let mut slot = 0;
-    while slot < count {
-        if let Some(entry) = part.at(slot) {
-            let found = locate(whole, entry, hasher)?;
-            mark(marks.as_mut_slice(), found);
-        }
-        slot += 1;
-    }
-    Some(marks)
-}
-
-pub(super) fn has_the_rest<K: Hash, V: PartialEq, S: BuildHasher>(
-    whole: &RawMap<K, V>,
-    part: &RawMap<K, V>,
-    marks: &[bool],
-    hasher: &S,
-) -> bool
-    requires { specs.hash_layout.Marks K-PartialEq.eq V-PartialEq.eq whole.now part.now marks.now }
-    ensures {
-        result ≡ specs.hashed.includes K-PartialEq.eq V-PartialEq.eq
-            (specs.raw.entries whole.now) (specs.raw.entries part.now)
-    }
-{
-    let count = part.slot_count();
-    let mut slot = 0;
-    while slot < count {
-        if let Some(entry) = part.at(slot) && !is_marked(marks, slot) && !has_entry(whole, entry, hasher) {
-            return false;
-        }
-        slot += 1;
-    }
-    true
-}
-
-fn unmarked(count: usize) -> Vec<bool>
-    ensures { (i : ℕ) → specs.vec.get_elem? result i ≢ Some true }
-{
-    let mut marks = Vec::with_capacity(count);
-    let mut index = 0;
-    while index < count {
-        marks.push(false);
-        index += 1;
-    }
-    marks
-}
-
-fn mark(marks: &mut [bool], slot: usize)
-    ensures { (i : ℕ) → i ≢ slot → specs.vec.get_elem? marks.new i ≡ specs.vec.get_elem? marks.old i }
-{
-    if slot >= marks.len() {
-        return;
-    }
-    marks[slot] = true;
-}
-
-fn is_marked(marks: &[bool], slot: usize) -> bool
-    ensures { result ≡ true → specs.vec.get_elem? marks.now slot ≡ Some true }
-{
-    slot < marks.len() && marks[slot]
-}
-
-fn has_entry<K: Hash, V: PartialEq, S: BuildHasher>(
-    map: &RawMap<K, V>,
-    entry: &(K, V),
-    hasher: &S,
-) -> bool
-    ensures { result ≡ specs.hashed.is_entry K-PartialEq.eq V-PartialEq.eq entry.now (specs.raw.entries map.now) }
-{
-    let Some(_) = locate(map, entry, hasher) else {
-        return false;
-    };
-    true
-}
-
-fn locate<K: Hash, V: PartialEq, S: BuildHasher>(
-    map: &RawMap<K, V>,
-    entry: &(K, V),
-    hasher: &S,
-) -> Option<usize>
-    ensures {
-        elim result [
-            | None ↦ specs.hashed.is_entry K-PartialEq.eq V-PartialEq.eq entry.now (specs.raw.entries map.now) ≡ false
-            | Some slot ↦ specs.hash_layout.is_at K-PartialEq.eq V-PartialEq.eq entry.now map.now.slots slot ≡ true
-        ]
-    }
-{
-    let count = map.slot_count();
-    let key = &entry.0;
-    let guess = map.find::<_, S>(hash_with(hasher, key), key).unwrap_or(count);
-    if is_at(entry, map, guess) {
-        return Some(guess);
-    }
-
-    let mut slot = 0;
-    while slot < count {
-        if slot != guess && is_at(entry, map, slot) {
-            return Some(slot);
-        }
-        slot += 1;
-    }
-    None
-}
-
-fn is_at<K: PartialEq, V: PartialEq>(entry: &(K, V), map: &RawMap<K, V>, slot: usize) -> bool
-    ensures { result ≡ specs.hash_layout.is_at K-PartialEq.eq V-PartialEq.eq entry.now map.now.slots slot }
-{
-    match map.at(slot) {
-        Some(own) => K::eq(&entry.0, &own.0) && V::eq(&entry.1, &own.1),
-        None => false,
-    }
-}
-
-impl<K: Hash + Eq, V: PartialEq> RawMap<K, V> {
-    /// Each map's keys are distinct, so if the sizes agree it needs only one direction.
-    pub(super) fn equals_valid<S: BuildHasher>(&self, other: &RawMap<K, V>, hasher: &S) -> bool
-        requires own { specs.raw.IsValid K-PartialEq.eq (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) self.now }
-        requires other {
-            specs.raw.IsValid K-PartialEq.eq (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) other.now
-        }
-        ensures {
-            result ≡ specs.hashed.map_eq K-PartialEq.eq V-PartialEq.eq
-                (specs.raw.entries self.now) (specs.raw.entries other.now)
-        }
+impl<K, V> RawMap<K, V> {
+    #[inline(always)]
+    pub(crate) fn reserve_by<H: Fn(&K) -> u64 + Unconditional + Drop>(
+        &mut self,
+        additional: usize,
+        hash_of: H,
+    )
+        ensures room { additional ≤ specs.raw.room self.new }
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
     {
-        if self.len() != other.len() {
-            return false;
+        if additional > self.table.room() {
+            self.grow_or_abort(additional, hash_of);
         }
-
-        let count = self.slot_count();
-        let mut slot = 0;
-        while slot < count {
-            if !other.covers(self.at(slot), hasher) {
-                return false;
-            }
-            slot += 1;
-        }
-        true
     }
 
-    #[inline]
-    fn covers<S: BuildHasher>(&self, slot: Option<&(K, V)>, hasher: &S) -> bool
-        requires { specs.raw.IsValid K-PartialEq.eq (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) self.now }
-        ensures {
-            result ≡ specs.hashed.includes K-PartialEq.eq V-PartialEq.eq (specs.raw.entries self.now)
-                (specs.slot.contents [ specs.hashed.referent slot ])
-        }
+    #[cold]
+    #[inline(never)]
+    fn grow_or_abort<H: Fn(&K) -> u64 + Unconditional + Drop>(
+        &mut self,
+        additional: usize,
+        hash_of: H,
+    )
+        ensures room { additional ≤ specs.raw.room self.new }
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
     {
-        let Some(entry) = slot else { return true };
-        let Some(value) = self.get(&entry.0, hasher) else { return false };
-        V::eq(&entry.1, value)
+        // Many maps never grow again, so their first table has a short path.
+        if !self.table.has_slots() && additional <= FEWEST_SLOTS {
+            self.table = HashTable::smallest();
+            self.slots = Slots::with_capacity(FEWEST_SLOTS);
+            return;
+        }
+        let Ok(()) = self.grow_by(additional, hash_of) else {
+            out_of_memory()
+        };
     }
+
+    pub(crate) fn try_reserve_by<H>(
+        &mut self,
+        additional: usize,
+        hash_of: H,
+    ) -> Result<(), AllocError>
+    where
+        H: Fn(&K) -> u64 + Unconditional + Drop,
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
+    {
+        if additional <= self.table.room() {
+            return Ok(());
+        }
+        self.grow_by(additional, hash_of)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn grow_by<H>(&mut self, additional: usize, hash_of: H) -> Result<(), AllocError>
+    where
+        H: Fn(&K) -> u64 + Unconditional + Drop,
+        ensures room { (done : _) → result ≡ Ok done → additional ≤ specs.raw.room self.new }
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
+    {
+        let Ok(count) = self.table.next_slots(additional) else {
+            return Err(AllocError)
+        };
+        if self.table.can_widen(count) {
+            return self.widen(count);
+        }
+
+        let len = self.table.len();
+        let Ok(mut table) = HashTable::try_with_slots(count) else {
+            return Err(AllocError)
+        };
+
+        // A small table's slots don't follow their homes, and growing a sparse one would copy mostly empty slots.
+        if len <= WINDOW + self.slots.capacity() / 8 {
+            let mut slots = Slots::new();
+            let Ok(()) = slots.try_grow(count) else {
+                return Err(AllocError)
+            };
+            self.move_by(table, slots, hash_of);
+            return Ok(());
+        }
+
+        let Ok(()) = self.slots.try_grow(count) else {
+            return Err(AllocError)
+        };
+        table.set_len(len);
+        spread(&self.table, &mut table, self.slots.as_mut_slice(), &hash_of);
+        settle(&mut table, self.slots.as_mut_slice(), &hash_of);
+        self.table = table;
+        Ok(())
+    }
+
+    #[inline(always)]
+    fn widen(&mut self, count: usize) -> Result<(), AllocError>
+        requires is_power { specs.table.IsPower count }
+        requires sizes {
+            0 < specs.table.slot_count self.old.table × specs.table.slot_count self.old.table ≤ count × count ≤ 16
+        }
+        ensures room { (done : _) → result ≡ Ok done → specs.raw.room self.new ≡ count - self.old.table.len }
+        ensures entries { specs.raw.entries self.new ≡ specs.raw.entries self.old }
+        ensures hashes { specs.raw.KeepsHashes self.old self.new }
+    {
+        let Ok(()) = self.slots.try_grow(count) else {
+            return Err(AllocError)
+        };
+        self.table.widen(count);
+        Ok(())
+    }
+
+    /// Moves every entry to a smaller table, if they need at most half of this one's full capacity.
+    pub(crate) fn shrink_by<H: Fn(&K) -> u64 + Unconditional + Drop>(
+        &mut self,
+        capacity: usize,
+        hash_of: H,
+    )
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
+    {
+        let capacity = if capacity < self.len() {
+            self.len()
+        } else {
+            capacity
+        };
+        let full = self.table.full_capacity();
+        let is_smallest = capacity > 0 && full <= FEWEST_SLOTS;
+        if is_smallest {
+            return;
+        }
+        if capacity <= full >> 1 {
+            let table = HashTable::with_capacity(capacity);
+            let slots = Slots::with_capacity(table.slots());
+            self.move_by(table, slots, hash_of);
+        }
+    }
+
+    fn move_by<H>(&mut self, table: HashTable, slots: Slots<(K, V)>, hash_of: H)
+    where
+        H: Fn(&K) -> u64 + Unconditional + Drop,
+        requires table { specs.table.IsUnused table × specs.raw.size self.old ≤ table.capacity }
+        requires slots { slots ≡ specs.slot.vacant (specs.table.slot_count table) }
+        ensures room { table.capacity ≤ specs.raw.size self.old + specs.raw.room self.new }
+        ensures keeps { specs.raw.Rehashes (λ key. H-Fn.post hash_of (record { now = key })) self.old self.new }
+    {
+        let mut rest = self.swap_entries(table, slots);
+
+        // Only the proof reads this.
+        let mut left = rest.len();
+        while let Some(entry) = rest.next() {
+            left -= 1;
+            self.put(hash_of(&entry.0), entry);
+        }
+    }
+}
+
+/// Moves each entry to the slot that the new table adopts it at.
+#[inline(always)]
+fn spread<K, V, H>(old: &HashTable, table: &mut HashTable, slots: &mut [Slot<(K, V)>], hash_of: &H)
+where
+    H: Fn(&K) -> u64 + Unconditional,
+    requires is_blank { specs.table.IsBlank table.old × 0 < old.now.len }
+    requires sizes {
+        specs.table.slot_count old.now ≤ length slots.old × (length slots.old ≡ specs.table.slot_count table.old)
+    }
+    requires is_large { 16 < specs.table.slot_count table.old }
+    requires are_full { (slot : ℕ) → specs.table.is_used old.now slot ≡ specs.hash_slots.is_full slots.old slot }
+    ensures {
+        specs.hash_layout.IsSettling (λ key. H-Fn.post hash_of.now (record { now = key })) table.new slots.new 0
+    }
+    ensures moves { specs.hash_layout.Rearranges table.old slots.old table.new slots.new }
+{
+    let old_slots = old.slots();
+    let mut cursor = Cursor::new(old);
+    while let Some(from) = cursor.next(old) {
+        let hash = (*hash_of)(key_at(slots, from));
+        let to = table.adopt(hash, from, old_slots);
+        relocate(slots, from, to);
+    }
+}
+
+/// Moves each pending entry to a slot where a search finds it.
+#[inline(always)]
+fn settle<K, V, H>(table: &mut HashTable, slots: &mut [Slot<(K, V)>], hash_of: &H)
+where
+    H: Fn(&K) -> u64 + Unconditional,
+    requires is_large { 16 < specs.table.slot_count table.old }
+    requires is_settling {
+        specs.hash_layout.IsSettling (λ key. H-Fn.post hash_of.now (record { now = key })) table.old slots.old 0
+    }
+    ensures {
+        specs.hash_layout.IsSettling (λ key. H-Fn.post hash_of.now (record { now = key })) table.new slots.new
+          (length slots.new)
+    }
+    ensures moves { specs.hash_layout.Rearranges table.old slots.old table.new slots.new }
+{
+    let mut start = 0;
+    while let Some(from) = table.next_pending(start) {
+        let hash = (*hash_of)(key_at(slots, from));
+        let to = table.settle(hash, from);
+        relocate(slots, from, to);
+        start = from + 1;
+    }
+}
+
+#[inline(always)]
+fn relocate<T>(slots: &mut [Slot<T>], from: usize, to: usize)
+    requires { specs.slot.IsFullAt slots.old from × to < length slots.old }
+    ensures { slots.new ≡ specs.hash_slots.relocated slots.old from to }
+{
+    let entry = slots[from].take();
+    slots[to].put(entry);
 }

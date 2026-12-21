@@ -2,60 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Chooser {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Statements
-pub mod Places
-pub mod Pins
-pub mod Nesting
-pub mod Losses
-pub mod Lifetimes
-pub mod Lenders
-pub mod Joins
-pub mod Input
-pub mod Control
-pub mod ByHand
+mod ByHand {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.body.specs.Ranges use HasPoint
+from Rattle.derivation.contracts {𝓁} use chooser-Chooser-invariant-as-written as IsChooser
 use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Input use body_of
-from Rattle.derivation.specs.Handles.Steps use AreSteps
-from Rattle.derivation.specs.Handles.Walk use AreLate, HasInsertion
+from Rattle.derivation.specs.Handles.Chooser use Grows
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Quantifiers use All
-from native.List use length, length as vec_len
-from std.Path use ◌≡◌
 
-abbrev pub chooser-choose : goal.chooser-choose-given {0}
-chooser-choose = record {
-  loop-chooser = λ now. All (λ it. HasPoint (body_of now.input.now) it.1.point) now.by_hand;
+abbrev pub chooser-by_hand-cause_at : goal.chooser-by_hand-cause_at-given {0}
+chooser-by_hand-cause_at = record {
+  loop-statement = λ now.
+      loops.Counted now.statement-iterator-initial now.statement-iterator λ statement-index. Unit;
 }
 
-abbrev pub chooser-dropped_variables : goal.chooser-dropped_variables-given {0}
-chooser-dropped_variables = record {
+abbrev pub chooser-by_hand-find_obstacle : goal.chooser-by_hand-find_obstacle-given {0}
+chooser-by_hand-find_obstacle = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub chooser-types_with_lifetimes : goal.chooser-types_with_lifetimes-given {0}
-chooser-types_with_lifetimes = record {
+abbrev pub chooser-by_hand-has_ordinary_start : goal.chooser-by_hand-has_ordinary_start-given {0}
+chooser-by_hand-has_ordinary_start = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.found ≡ index-at;
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
+        now.index λ index-at. Unit;
 }
 
-abbrev pub chooser-with_insertions : goal.chooser-with_insertions-given {0}
-chooser-with_insertions = record {
-  loop-inserted = λ now.
-      (vec_len now.inserted ≤ vec_len now.steps)
-      × All (λ late. AreSteps now._point_count now._paths.now late) now.inserted;
-  loop-insertions = λ now.
-      All (HasInsertion (vec_len now.inserted)) now.insertions
-      × AreLate now._point_count now._paths.now now.insertions
-      × All (λ late. AreSteps now._point_count now._paths.now late) now.inserted;
-  loop-late = λ now.
-      AreSteps now._point_count now._paths.now now.all
-      × All (λ late. AreSteps now._point_count now._paths.now late) now.late-iterator.left
-      × AreSteps now._point_count now._paths.now now.late-iterator.right;
+abbrev pub chooser-by_hand-leave_to_author : goal.chooser-by_hand-leave_to_author-given {0}
+chooser-by_hand-leave_to_author = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Grows now.chooser-initial.old now.chooser.old × IsChooser now.chooser.old;
 }

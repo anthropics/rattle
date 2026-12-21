@@ -1,88 +1,45 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Values that C passes otherwise than we do, and calls through C's pointers.
+// Each function is of a kind that the two calling conventions pass differently.
 
-use std::ffi::{c_char, c_int};
-use std::ops::Range;
+#include <stdint.h>
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Point {
-    x: f32,
-    y: f32,
+typedef struct { float x, y; } Point;
+typedef struct { double weight; int32_t count; } Mixed;
+typedef struct { uint64_t low, high; } Pair;
+typedef struct { uint8_t bytes[21]; } Large;
+
+Point add_points(Point a, Point b) { return (Point){a.x + b.x, a.y + b.y}; }
+
+Mixed scale(Mixed it, int32_t by) { return (Mixed){it.weight * by, it.count * by}; }
+
+// One register is left, so the pair goes on the stack and `last` gets that register.
+uint64_t after_five(int a, int b, int c, int d, int e, Pair pair, uint64_t last) {
+  return a + b + c + d + e + 10 * pair.low + 100 * pair.high + 1000 * last;
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Both<A, B>(A, B);
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Large([u8; 21]);
-
-#[repr(i8)]
-#[derive(Clone, Copy)]
-enum Sign {
-    Minus = -1,
-    Plus = 1,
+Large reversed(Large it) {
+  Large result;
+  for (int index = 0; index < 21; index++) result.bytes[index] = it.bytes[20 - index];
+  return result;
 }
 
-type Combine = extern "C" fn(Point, Point) -> Point;
-
-unsafe extern "C" {
-    safe fn add_points(a: Point, b: Point) -> Point;
-    safe fn scale(it: Both<f64, i32>, by: i32) -> Both<f64, i32>;
-    safe fn after_five(_: i32, _: i32, _: i32, _: i32, _: i32, pair: Both<u64, u64>, last: u64) -> u64;
-    safe fn reversed(it: Large) -> Large;
-    safe fn ninth(_: f64, _: f64, _: f64, _: f64, _: f64, _: f64, _: f64, _: f64, i: f64, times: i32) -> f64;
-    safe fn negated(_: i32, _: i32, _: i32, _: i32, _: i32, _: i32, g: i32, wide: i128) -> i128;
-    safe fn widened(sign: Sign) -> i64;
-    safe fn total(numbers: &[u32]) -> u32;
-    safe fn find(is_there: bool) -> Option<Combine>;
-
-    #[link_name = "snprintf"]
-    fn format_float(to: &mut [u8], format: *const c_char, value: f64) -> c_int;
+double ninth(double a, double b, double c, double d, double e, double f, double g, double h, double i,
+             int times) {
+  return i * times;
 }
 
-/// Only a static points to it, and it needs tables of its own.
-extern "C" fn first(a: Point, b: Point) -> Point {
-    vec![Both(a, b)][0].0
+__int128 negated(int a, int b, int c, int d, int e, int f, int g, __int128 wide) { return g - wide; }
+
+int64_t widened(int8_t sign) { return sign; }
+
+uint32_t total(const uint32_t *start, uintptr_t length) {
+  uint32_t sum = 0;
+  for (uintptr_t index = 0; index < length; index++) sum += start[index];
+  return sum;
 }
 
-static COMBINERS: [Combine; 2] = [add_points, first];
+typedef Point Combine(Point, Point);
 
-fn twice<T: Copy>(combine: Combine, point: Point, extra: T) -> (Point, T) {
-    (combine(point, point), extra)
-}
-
-fn sum<I: Iterator>(by: extern "C" fn(&[I::Item]) -> u32, items: &[I::Item]) -> u32 {
-    by(items)
-}
-
-fn main() {
-    let point = Point { x: 1.0, y: 2.0 };
-    assert!(add_points(point, point).y == 4.0);
-
-    let Both(weight, count) = scale(Both(1.5, -2), 3);
-    assert!(weight == 4.5 && count == -6);
-
-    assert!(after_five(1, 1, 1, 1, 1, Both(2, 3), 4) == 4325);
-
-    let mut bytes = [0; 21];
-    bytes[0] = 7;
-    assert!(reversed(Large(bytes)).0[20] == 7);
-
-    assert!(ninth(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.5, 2) == 5.0);
-    assert!(negated(0, 0, 0, 0, 0, 0, 1, 1 << 100) == 1 - (1 << 100));
-    assert!(widened(Sign::Minus) == -1 && widened(Sign::Plus) == 1);
-    assert!(total(&[1, 2, 3]) == 6 && sum::<Range<u32>>(total, &[4, 5]) == 9);
-
-    let mut text = [0; 8];
-    let length = unsafe { format_float(&mut text, "%.1f\0".as_bytes().as_ptr() as *const c_char, 2.5) };
-    assert!(length == 3 && text[0] == b'2' && text[2] == b'5');
-
-    assert!(find(false).is_none());
-    assert!(twice(find(true).unwrap(), point, ()).0.x == 2.0);
-    assert!(COMBINERS[0](point, point).x == 2.0 && COMBINERS[1](point, point).x == 1.0);
-}
+Combine *find(_Bool is_there) { return is_there ? add_points : 0; }

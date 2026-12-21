@@ -1,101 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The generic arguments that a caller picks for a trait's generic method or associated type.
+-- What a `dyn`'s tag promises. It has a promise for each way of taking `self`, and code that keeps one
+-- ends without panicking.
 
-mod Picked {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.Callable {𝓁} use Regions
-from RattleLanguage.Types use Concrete, a_const
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use WithName
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use
-    Name, SmallPredicate, arg_0, arg_1, body_of, concrete_of, item, no_predicate, nothing,
-    predicates_of, types_of
-from RattleOwnership.Source {𝓁} use SourceType, unit_source
-from native.List use get_or
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
+from RattleOwnership.Stage use Extent, unbounded, up_to
+from RattleTriples.Measure use Depth, bounded
+from native.Bool use ltb
+from std.Bool use Bool, true
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- Each sort goes by position.
-pub record Picked : Type (𝓁 + 1) where
-  pub lifetimes : Regions
-  pub types : ℕ → SourceType
-  pub constants : ℕ → ℕ
-  pub witnesses : ℕ → Concrete
-  -- For each witness, when each of its methods ends or panics.
-  pub conditions : ℕ → SmallPredicate
+pub record Terms : Type 0 where
+  -- The code's depth is `bounded chains calls`.
+  pub chains : ℕ
+  pub calls : ℕ
+  -- It may wait for locks below this level.
+  pub level : ℕ
+  -- The thread locals that it needs alive: 0 for all of them, or `n + 1` for those below stage n.
+  pub stages : ℕ
 
--- ---- What MIR sees of them, which is small enough for a fact to quantify over
+abbrev terms_model : Terms → Model
+terms_model it =
+    pair (pair (number it.level) (number it.stages)) (pair (number it.chains) (number it.calls))
 
-pub record PickedInMir : Type 0 where
-  pub types : ℕ → Concrete
-  pub constants : ℕ → ℕ
-  pub witnesses : ℕ → Concrete
+-- It holds in every state of the hidden value, or only in the given one. `nil` promises nothing.
+abbrev pub promising : Terms → (state : Option Model) → Model
+promising it none = pair (number 1) (pair (terms_model it) nil)
+promising it (some state) = pair (number 2) (pair (terms_model it) state)
 
-abbrev pub in_mir : Picked → PickedInMir
-in_mir it = record {
-  types = λ n. concrete_of (it.types n).name;
-  constants = it.constants;
-  witnesses = it.witnesses;
-}
+abbrev pub is_a_promise : Model → Bool
+is_a_promise promise = ltb 0 (number_of (left_of promise))
 
-abbrev pub stand_in : Concrete → SourceType
-stand_in mir = record unit_source { name = item mir 0 nothing }
+abbrev pub terms_of : (promise : Model) → Terms
+terms_of promise =
+    let m = left_of (right_of promise) in
+    record {
+      level = number_of (left_of (left_of m));
+      stages = number_of (right_of (left_of m));
+      chains = number_of (left_of (right_of m));
+      calls = number_of (right_of (right_of m));
+    }
 
-abbrev pub stand_ins : PickedInMir → Picked
-stand_ins it = record {
-  lifetimes = λ _. [];
-  types = λ n. stand_in (it.types n);
-  constants = it.constants;
-  witnesses = it.witnesses;
-  conditions = λ _. no_predicate;
-}
+abbrev pub depth_of : (promise : Model) → Depth
+depth_of promise = bounded (terms_of promise).chains (terms_of promise).calls
 
-abbrev pub nothing_picked : Picked
-nothing_picked =
-    stand_ins (record { types = λ _. a_const 0; constants = λ _. 0; witnesses = λ _. a_const 0 })
+abbrev pub stages_of : (promise : Model) → Extent
+stages_of promise = elim (terms_of promise).stages [ zero ↦ unbounded | suc n ↦ up_to n ]
 
-abbrev pub picking : List Lifetime → List SourceType → List Concrete → Picked
-picking lifetimes types witnesses = record {
-  lifetimes = λ n. get_or lifetimes n [];
-  types = λ n. get_or types n unit_source;
-  constants = λ _. 0;
-  witnesses = λ n. get_or witnesses n (a_const 0);
-  conditions = λ _. no_predicate;
-}
+pub record IsPromised (promise state : Model) : Type 0 where
+  pub is_one : is_a_promise promise ≡ true
+  pub applies : (number_of (left_of promise) ≡ 1) ⊎ (right_of (right_of promise) ≡ state)
 
-abbrev pub with_constants : List ℕ → Picked → Picked
-with_constants each it = record it { constants = λ n. get_or each n 0 }
+-- ---- For clauses, of a `dyn`'s value
 
-abbrev pub with_conditions : List SmallPredicate → Picked → Picked
-with_conditions each it = record it { conditions = λ n. get_or each n no_predicate }
+abbrev pub CallsNeverPanic : {Ends : Type 0} → Ends × Model → Type 0
+CallsNeverPanic object = IsPromised (left_of (left_of (left_of object.1))) nil
 
--- A bound's ghost members, given what makes all of its members from them. A predicate is too large.
-abbrev pub DataAndLaws : {Ghosts : Type 0} {Members : Type (𝓁 + 1)} → (Ghosts → Members) → Type 0
-DataAndLaws {Ghosts} _ = Ghosts
-
--- ---- A bound quantifies over one name and something small. Every `Picked` can be packed like that.
-
-abbrev pub ValueIn : Name → (position : ℕ) → Type 0
-ValueIn all position = types_of (arg_0 (arg_1 all)) position
-
-pub record BesideName (all : Name) : Type 𝓁 where
-  pub lifetimes : Regions
-  pub decoders : (n : ℕ) → Ends → Model → ValueIn all n
-  pub constants : ℕ → ℕ
-  pub witnesses : ℕ → Concrete
-
-abbrev pub unpacked : WithName BesideName → Picked
-unpacked it = record {
-  lifetimes = it.1.lifetimes;
-  types = λ n. record {
-    name = body_of (arg_0 it.0) [ n ];
-    Value = ValueIn it.0 n;
-    decode = it.1.decoders n;
-  };
-  constants = it.1.constants;
-  witnesses = it.1.witnesses;
-  conditions = predicates_of (arg_1 (arg_1 it.0));
-}
+abbrev pub DropNeverPanics : {Ends : Type 0} → Ends × Model → Type 0
+DropNeverPanics object =
+    IsPromised (right_of (right_of (left_of (left_of object.1)))) (right_of object.1)

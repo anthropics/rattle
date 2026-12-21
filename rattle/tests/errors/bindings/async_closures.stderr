@@ -1,39 +1,18 @@
-error: this `async` closure can't lend what it captures to its future yet, so it is only `FnOnce`
-  --> async_closures.rs:11:5
-   |
-11 |     each(async || count += 1);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an `async` closure can't lend what it owns to its future yet, so capture a reference to this, or move it out in the body
-  --> async_closures.rs:14:24
-   |
-14 | fn changes_its_own(mut count: u8) {
-   |                        ^^^^^
+// A default keeps its arguments' lifetimes inside its own function types.
 
-error: an `async` closure can't lend what it owns to its future yet, so capture a reference to this, or move it out in the body
-  --> async_closures.rs:20:15
-   |
-20 | fn only_reads(name: String) {
-   |               ^^^^
+trait Source {
+    type Item;
+}
 
-error: a value is dropped while it is borrowed
-  --> async_closures.rs:29:1
-   |
-29 | }
-   | ^
-note: the borrow is at async_closures.rs:27:22
-   |
-27 |     let call = async || name.len();
-   |                      ^^^^^^^^^^^^^
+impl<'a> Source for &'a u8 {
+    type Item = &'a u8;
+}
 
-error: this value may have been moved
-  --> async_closures.rs:34:10
-   |
-34 |     drop(call());
-   |          ^^^^
-note: the move is at async_closures.rs:33:10
-   |
-33 |     drop(call());
-   |          ^^^^
+struct Lazy<S: Source, F = fn() -> S::Item>(S, F);
 
-found 5 errors
+fn extend(make: for<'a> fn(&'a u8) -> &'a Lazy<&'a u8>, number: &u8) -> &'static u8 {
+    (make(number).1)()
+}

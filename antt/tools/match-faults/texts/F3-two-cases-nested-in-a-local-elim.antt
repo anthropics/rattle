@@ -1,16 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A local `elim` that is not flat: two cases of one constructor.
--- FAULTS: m2t m2
+-- A named hypothesis in a local `elim` that is not flat.
+-- FAULTS: m3
 -- WATCH: f
 -- TRUE: ok
 
-data B2 : Type 0 where
-  b2 : Bool → B2
+data U : Type 0 where
+  ul : P → U
+  un : U → U → U
 
-abbrev f : B2 → Bool
-f x = elim x [ b2 true ↦ false | b2 false ↦ true ]
+abbrev f : U → ℕ
+f t = elim t [ ul (mk a b) ↦ zero | un (l → h) r ↦ suc h ]
 
-ok : Id Bool (f (b2 true)) false
+ok : Id ℕ (f (un (un (ul (mk zero zero)) (ul (mk zero zero))) (ul (mk zero zero)))) n2
 ok = refl

@@ -2,26 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 {-# OPTIONS --cubical --guardedness #-}
-module Slip.OwnPath where
+module Slip.OwnSigma where
 
-open import Cubical.Foundations.Prelude hiding (Path)
-import Cubical.Core.Primitives as P
+open import Cubical.Foundations.Prelude hiding (Σ)
 open import Cubical.Data.Nat.Base
 
--- This module's own Path, an inductive family, beside the library's, which is reached short
--- of its arguments: the converter writes the support module's 'Path' by name.
-data Path {ℓ} (A : Type ℓ) : A → A → Type ℓ where
-  nil : (a : A) → Path A a a
+-- This module's own Σ, of the built-in one's type, which means Π.
+Σ : ∀ {ℓ ℓ'} (A : Type ℓ) (B : A → Type ℓ') → Type (ℓ-max ℓ ℓ')
+Σ A B = (x : A) → B x
 
-pp : (A : Type) → A → A → Type
-pp = P.Path
+own : Type
+own = Σ ℕ (λ _ → ℕ)
 
-own : Path ℕ zero zero
-own = nil zero
+-- The built-in Σ short of its second argument, for which the converter writes the support
+-- module's 'Σ' by name.
+zs : (ℕ → Type) → Type
+zs = Σ-syntax ℕ
 
--- 'pp' is the cubical path type.
-test-pp : pp ℕ zero zero ≡ (zero ≡ zero)
-test-pp = refl
+zt : Type
+zt = zs (λ _ → ℕ)
 
-loop : pp ℕ zero zero
-loop = λ _ → zero
+-- 'own' is the function type and 'zt' the pair type.
+test-own : own ≡ (ℕ → ℕ)
+test-own = refl
+
+test-zt : zt ≡ (Σ[ x ∈ ℕ ] ℕ)
+test-zt = refl
+
+pair : zt
+pair = suc zero , suc (suc zero)

@@ -1,35 +1,21 @@
 -- expect: accept-with-holes
 -- flags: --allow-holes
+-- message: use -> flat
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: useH -> h
--- message: useK -> k
--- message: useP -> p
--- A hole where a type is written in a definition's BODY (a `let`'s annotation, a λ binder's, the line of a `coe`) is
--- an ordinary hole. The signature stands on its own, so under the flag the definition is admitted BY it, with no body
--- (docs/elaborator/s5-metavariables.md §5.7 "As built"): just what a hole at a term does (`t`). The level of the universe at which such a hole
--- stands is a metavariable that belongs to the hole. It is no obligation of its own, and the kernel is given nothing that mentions it.
+-- In a sketch: a hole as the BODY of an `elim` expression's written motive. It is a goal like any hole that a type hangs on: `⊢ Type 0`. Whatever fills it is a type of that universe, so
+-- the compiler of matches reads the sort of the motive's result off the hole's own type (matches §16.2), and the level of that universe is the level of the goal's: a type has one universe.
+-- The cases wait for the hole. `flat` and `nested` alike stand by their signatures, and `use` rests on `flat`.
+-- A hole as the WHOLE motive: AHoleAsTheWholeWrittenMotive.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev h : ℕ
-h = let y : ? = zero in y
+abbrev flat : ℕ → ℕ
+flat x = elim x as (λ _. ?) [ zero ↦ zero | suc n ↦ zero ]
 
-abbrev k : ℕ → ℕ
-k = λ (x : ?). x
+abbrev nested : ℕ → ℕ
+nested x = elim x as (λ _. ?) [ zero ↦ zero | suc zero ↦ zero | suc (suc n) ↦ zero ]
 
-abbrev p : ℕ → ℕ
-p a = coe 0 1 (i. ?) a
-
-abbrev t : ℕ
-t = let y : ℕ = ? in y
-
-abbrev useH : ℕ
-useH = suc h
-
-abbrev useK : ℕ
-useK = k zero
-
-abbrev useP : ℕ
-useP = p zero
+abbrev «use» : ℕ
+«use» = suc (flat zero)

@@ -1,500 +1,394 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The checks of a block's end.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.check_rename.specs.Lemmas.Lines use Frame-on, Hears-back
-from Rattle.check_rename.specs.Lemmas.Tracking use
-    All-here, Reads-of, Tracks-same, bare_step, or_right, rows_next, rows_whole
+-- The start of block 0: the parameters get their words, and the target's havocs are passed.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.check_rename.specs.Lemmas.Ending use Ends-also, Steady-view
+from Rattle.check_rename.specs.Lemmas.Lines use Frame-on, Hears-back, lines_split, side_after
+from Rattle.check_rename.specs.Lemmas.Passing use HavocPassed, PassedRow
+from Rattle.check_rename.specs.Lemmas.Tracking use Tracks-same, bare_step, lines_next, no_eqb
 from Rattle.check_rename.specs.Tracks use
-    BranchEnd, CasesGo, EdgeGo, Ended, Frame, Hears, OnlyRegs, OtherGo, ReadList, ReadOps,
-    SwitchEnd, Took, Tracks, case_list, case_of, entry_row, equations_of, gpr, number, steady_of,
-    steady_row, view_row
-from Rattle.equation.types use Equation as Row
-from Rattle.equation_func.specs.Keeping use AsksSteady
-from Rattle.equation_func.specs.Lemmas.Steps use
-    Asks-back, Sound-back, Stepped-same, Stepped-then, ne_same
+    Ahead, Bodied, Ended, Entered, Frame, Havocked, Hears, Lined, Stands, Tracks, Untouched, Walked,
+    WroteList, blank_names, equations_of, gpr, havoc_lines, ids, lines_from, proposed, row_of,
+    steady_of, with_after
+from Rattle.equation.types use Val as Name
+from Rattle.equation_func.specs.Keeping use Kept
+from Rattle.equation_func.specs.Lemmas.Asking use Listed-Stepped, Listed-on
+from Rattle.equation_func.specs.Lemmas.Steps use Sound-back, Stepped-same, Stepped-then, yes_true
 from Rattle.equation_func.specs.Views use
-    Asks, Asks_all, Edged, Sound, StateFit, Stepped, Within, no_run, nothing, value_at
+    GotSide, Sound, Started, StateFit, Stepped, sound_is, value_at
 from Rattle.equation_func.types use
-    equations-Entries as Entries, locs-Limits as Limits, state-State as State,
-    steady-Steady as Steady
+    equations-Entries as Entries, state-Side as Table, state-State as State,
+    steady-Steady as Steady, values-Values as Values
 from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use Case, Label, Run
-from Rattle.mid.specs.Graph use End, branch, end_of, jump, otherwise, return, stuck
-from Rattle.mid.types use Func, Operand, Otherwise, Reg-Type as Reg, Term, Test-Type as Test
-from Rattle.mid_pairs.specs.Lemmas.Steps use take-map
-from Rattle.mid_pairs.specs.Views use Fresh, TestAdded, sources, targets
-from Rattle.mid_pairs.types use pairs-Pairs as Pairs, pairs-Written as Written
+from Rattle.ids.types use Label, Run
+from Rattle.mid.specs.Graph use Line, end_of, plain
+from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid.types use Func, Inst, Reg-Type as Reg
 from Rattle.simplify_theory.specs.Renamed use
-    Agree, Demand, Edge, Ends, Equation, Names, Reads, branches, fresh, jumps, returns, sticks,
-    switches
-from Rattle.simplify_theory.specs.Uses use All, of_test, test_shape
+    Assigned, Names, Val, const, end, ended, entry, fresh, further, local, put
+from Rattle.simplify_theory.specs.Uses use All
 from Rattle.wide_low.types use Loc
-from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Tests use Passes-eqb_self
 from native.Bool use eqb
-from native.List use get_or, length, take
-from std.Bool use false, not, true, true≢false, ◌||◌
-from std.List use List, [], map-append, ◌++◌, ◌∷◌
+from native.Decide use ℕ_discrete as dec_eq
+from native.List use get_or, length
+from std.Bool use Bool, false, true, true≢false
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- the edges of a block
-nonzero : (n : ℕ) → eqb n 0 ≡ false → 0 < n
-nonzero zero e = absurd (true≢false e)
-nonzero (suc n) e = omega
+pub passed_Entry : (st st' : State) (s' : Table) (d : Reg) (v : Name) (x : Loc)
+    → GotSide st.after s' (gpr d.id) v
+    → v ≡ Name.Entry x
+    → StateFit st
+    → st' ≡ with_after st s'
+    → HavocPassed st st' d
+passed_Entry st st' s' d v x G is ok e = rw e (record {
+  stepped =
+      side_after st (with_after st s') ok
+        (record {
+          ok = rw (G.values, G.limits) ok.1;
+          limits = G.limits;
+          bad = G.stays;
+          full = λ p. ap (λ (w : Values). w.full) G.values ∙ p;
+        })
+        refl refl refl refl;
+  before = refl;
+  after = G.values;
+  locals = refl;
+  going = λ S. let got = G.got S.bad-after in (got.0, x, sym got.1 ∙ is);
+})
 
-pub reg_of :
-    (m : Limits) (x : Loc) → OnlyRegs m → Within m x → (x ≡ gpr (number x)) × (number x < m.gprs)
-reg_of m (Loc.Gpr r) only w = (refl, w)
-reg_of m (Loc.Xmm r) only w = absurd (omega (only, w))
-reg_of m (Loc.In k) only w = absurd (omega (only, w))
-reg_of m (Loc.Out k) only w = absurd (omega (only, w))
-
-pub Demand-view : (st : State) (here : List Equation) (σ : Names)
-    → Frame st
-    → Hears st.needs here
-    → Tracks st σ
-    → (row : Row) → Asks st row
-    → Demand here σ (view_row row)
-Demand-view st here σ F H T (Row.Same x l) h =
-    let px = reg_of st.before.limits x F.0 h.0 in
-    let pl = reg_of st.after.limits l F.1 h.1 in
-    rw (T.source (number x) px.1, T.target (number l) pl.1, ← ap (value_at st.before.values) px.0,
-        ← ap (value_at st.after.values) pl.0)
-      (H _ _ h.2)
-Demand-view st here σ F H T (Row.BeforeIs x c) h =
-    let px = reg_of st.before.limits x F.0 h.0 in
-    rw (T.source (number x) px.1, ← ap (value_at st.before.values) px.0) (H _ _ h.1)
-Demand-view st here σ F H T (Row.AfterIs l c) h =
-    let pl = reg_of st.after.limits l F.1 h.0 in
-    rw (T.target (number l) pl.1, ← ap (value_at st.after.values) pl.0) (H _ _ h.1)
-
-pub Edge-view : (st : State) (t : Entries) (here : List Equation) (σ : Names) (b : ℕ)
-    → Frame st
-    → Hears st.needs here
-    → Tracks st σ
-    → 0 < b
-    → Asks_all st t b (get_or t.of b no_run).len
-    → Edge (equations_of t) here σ b
-Edge-view st t here σ b F H T pos asks = (pos,
-    All-here (Demand here σ) (entry_row t) _ _ λ k l.
-      Demand-view st here σ F H T (get_or t.rows ((get_or t.of b no_run).first + k) nothing)
-        (asks k l))
-
-pub Steady-view : (st : State) (s : Steady) (here : List Equation) (σ : Names)
-    → Frame st
-    → Hears st.needs here
-    → Tracks st σ
-    → AsksSteady st s
-    → All (Demand here σ) (steady_of s)
-Steady-view st s here σ F H T asks = All-here (Demand here σ) (steady_row s) 0 s.len λ k l.
-    let z : 0 + k ≡ k = omega in rw z (Demand-view st here σ F H T (steady_row s k) (asks k l))
-
-All-append : {A : Type 0} (P : A → Type 0) (xs ys : List A) → All P xs → All P ys → All P (xs ++ ys)
-All-append P [] ys p q = q
-All-append P (x ∷ xs) ys p q = (p.0, All-append P xs ys p.1 q)
-
--- equations that hold at the end may be asked by every block that follows
-mod _ (E : ℕ → List Equation) (here also : List Equation) (σ : Names)
-    (met : All (Demand here σ) also) where
-  abbrev E₂ : ℕ → List Equation
-  E₂ b = also ++ E b
-
-  Edge-also : (b : ℕ) → Edge E here σ b → Edge E₂ here σ b
-  Edge-also b h = (h.0, All-append (Demand here σ) also (E b) met h.1)
-
-  cases_also : (cs : List (ℕ × ℕ))
-      → All (λ (c : ℕ × ℕ). Edge E here σ c.1) cs
-      → All (λ (c : ℕ × ℕ). Edge E₂ here σ c.1) cs
-  cases_also [] h = tt
-  cases_also (c ∷ cs) h = (Edge-also c.1 h.0, cases_also cs h.1)
-
-  other_also : (o : Option ℕ) → IfSome o (Edge E here σ) → IfSome o (Edge E₂ here σ)
-  other_also none h = tt
-  other_also (some b) h = Edge-also b h
-
-  pub Ends-also : (a b : End) → Ends E here σ a b → Ends (λ k. also ++ E k) here σ a b
-  Ends-also a b (jumps k h) = jumps k (Edge-also k h)
-  Ends-also a b (branches t t' x y alike reads p q) =
-      branches t t' x y alike reads (Edge-also x p) (Edge-also y q)
-  Ends-also a b (switches r r' cs o on p q) =
-      switches r r' cs o on (cases_also cs p) (other_also o q)
-  Ends-also a b (returns vs vs' reads) = returns vs vs' reads
-  Ends-also a b (sticks e) = sticks e
-
-mod _ (st st₁ st₂ : State) (t : Entries) (nblocks : ℕ) (to to2 : Label) (ok : StateFit st)
-    (before : st₁.before ≡ st.before) (after : st₁.after ≡ st.after)
-    (locals_same : st₁.locals ≡ st.locals) (needs : st₁.needs ≡ st.needs)
-    (raised : st₁.differ ≡ (st.differ || eqb to.id 0)) (N : Edged st₁ st₂ t nblocks to to2) where
-  first_edge : Stepped st st₁
-  first_edge = bare_step st st₁ ok before after locals_same needs λ q. rw (raised, q) refl
-
-  pub edge_by : EdgeGo st st₂ t nblocks to to2
-  edge_by = record {
-    stepped = Stepped-then st st₁ st₂ first_edge N.stepped;
-    before = N.before ∙ rw before refl;
-    after = N.after ∙ rw after refl;
-    locals = N.locals ∙ locals_same;
-    goes = λ S len.
-        let low : st₂.needs.len ≡ st₁.needs.len = omega (N.stepped.more, rw (← needs) at len) in
-        let found = N.asks S low in
-        let back = Sound-back st₁ st₂ N.stepped S in
-        let pos : 0 < to.id = nonzero to.id (or_right st.differ _ (sym raised ∙ back.differ)) in
-        (pos, found.0, found.1,
-          λ k l.
-            Asks-back st st₁ (get_or t.rows ((get_or t.of to.id no_run).first + k) nothing)
-              first_edge (rw before refl) (rw after refl) (rw needs refl) (found.2 k l));
-  }
-
--- ---- the checks of a block's end
-pub Ended-differ : (st st' : State) (t : Entries) (a b : End)
+pub passed_differ : (st st' : State) (s' : Table) (d : Reg) (v : Name)
+    → GotSide st.after s' (gpr d.id) v
     → StateFit st
     → st'.before ≡ st.before
-    → st'.after ≡ st.after
+    → st'.after ≡ s'
     → st'.locals ≡ st.locals
     → st'.needs ≡ st.needs
     → st'.differ ≡ true
-    → Ended st st' t a b
-Ended-differ st st' t a b ok p q r s off = record {
-  stepped = bare_step st st' ok p q r s λ u. off;
-  going = λ S len F here H σ T. absurd (true≢false (sym off ∙ S.differ));
+    → HavocPassed st st' d
+passed_differ st st' s' d v G ok b a l n off = record {
+  stepped =
+      Stepped-then st (with_after st s') st'
+        (side_after st (with_after st s') ok
+          (record {
+            ok = rw (G.values, G.limits) ok.1;
+            limits = G.limits;
+            bad = G.stays;
+            full = λ p. ap (λ (w : Values). w.full) G.values ∙ p;
+          })
+          refl refl refl refl)
+        (bare_step (with_after st s') st' (rw (G.values, G.limits) ok) b a l n λ p. off);
+  before = rw b refl;
+  after = rw a G.values;
+  locals = l;
+  going = λ S. absurd (true≢false (sym off ∙ S.differ));
 }
 
--- an edge from a later state, read in the terms of an earlier one
-mod _ (st st' : State) (t : Entries) (nblocks : ℕ) (to to2 : Label) (here : List Equation)
-    (σ : Names) (F : Frame st) (H : Hears st.needs here) (T : Tracks st σ)
-    (N : EdgeGo st st' t nblocks to to2) where
-  pub Edge-of :
-      Sound st'
-      → st'.needs.len ≡ st.needs.len
-      → (to.id ≡ to2.id) × Edge (equations_of t) here σ to.id
-  Edge-of S len =
-      let goes = N.goes S len in (goes.1, Edge-view st t here σ to.id F H T goes.0 goes.3)
+snoc_havoc : (ds : List ℕ) (d : ℕ)
+    → havoc_lines (ds ++ [ d ]) ≡ havoc_lines ds ++ [ plain (Inst.Havoc record { id = d }) ]
+snoc_havoc [] d = refl
+snoc_havoc (x ∷ xs) d =
+    ap (λ (l : List Line). plain (Inst.Havoc record { id = x }) ∷ l) (snoc_havoc xs d)
 
-All-snoc :
-    {A : Type 0} (P : A → Type 0) (xs : List A) (x : A) → All P xs → P x → All P (xs ++ [ x ])
-All-snoc P [] x h p = (p, tt)
-All-snoc P (y ∷ ys) x h p = (h.0, All-snoc P ys x h.1 p)
-
-pub cases_next : (f : Func) (r : Run) (k : ℕ) (d : Case)
-    → k < r.len
-    → r.first + r.len ≤ length f.cases
-    → take (k + 1) (case_list f r)
-      ≡ take k (case_list f r)
-        ++ [ ((get_or f.cases (r.first + k) d).key, (get_or f.cases (r.first + k) d).to.id) ]
-cases_next f r k d l m =
-    rw (take-map case_of (k + 1) (rows f.cases r), take-map case_of k (rows f.cases r),
-        rows_next f.cases r k d l m,
-        map-append case_of (take k (rows f.cases r)) [ get_or f.cases (r.first + k) d ])
-      refl
-
-pub cases_whole : (f : Func) (r : Run) → take r.len (case_list f r) ≡ case_list f r
-cases_whole f r = rw (take-map case_of r.len (rows f.cases r), rows_whole f.cases r) refl
-
--- the loop of cases
-pub record Casing (st₀ : State) (t : Entries) (f g : Func) (r r2 : Run) (st : State) (k : ℕ)
-    : Type 0 where
+-- the loop of pass_havocs
+pub record Havocking (st₀ : State) (g : Func) (first count : ℕ) (st : State) (k : ℕ) : Type 0 where
   pub stepped : Stepped st₀ st
   pub before : st.before.values ≡ st₀.before.values
   pub after : st.after.values ≡ st₀.after.values
   pub locals : st.locals ≡ st₀.locals
-  pub bound : k ≤ r.len
+  pub bound : k ≤ count
   pub going :
-      Sound st
-      → st.needs.len ≡ st₀.needs.len
-      → Frame st₀
-      → (here : List Equation) → Hears st₀.needs here
-      → (σ : Names) → Tracks st₀ σ
-      → (take k (case_list f r) ≡ take k (case_list g r2))
-        × All (λ (c : ℕ × ℕ). Edge (equations_of t) here σ c.1) (take k (case_list f r))
+      Sound st → (ds : List ℕ) × (lines_from g first k ≡ havoc_lines ds) × All (Untouched st₀) ds
 
-pub Casing-begins :
-    (st : State) (t : Entries) (f g : Func) (r r2 : Run) → StateFit st → Casing st t f g r r2 st 0
-Casing-begins st t f g r r2 ok = record {
+pub Havocking-begins :
+    (st : State) (g : Func) (first count : ℕ) → StateFit st → Havocking st g first count st 0
+Havocking-begins st g first count ok = record {
   stepped = Stepped-same st ok;
   before = refl;
   after = refl;
   locals = refl;
   bound = omega;
-  going = λ S len F here H σ T. (refl, tt);
+  going = λ S. ([], refl, tt);
 }
 
-pub Casing-step :
-    (st₀ : State) (t : Entries) (f g : Func) (r r2 : Run) (st st₁ st₂ : State) (k nblocks : ℕ)
-    (c₁ c₂ : Case)
-    → k < r.len
-    → Casing st₀ t f g r r2 st k
-    → take (k + 1) (case_list f r) ≡ take k (case_list f r) ++ ((c₁.key, c₁.to.id) ∷ [])
-    → take (k + 1) (case_list g r2) ≡ take k (case_list g r2) ++ ((c₂.key, c₂.to.id) ∷ [])
-    → st₁.before ≡ st.before
-    → st₁.after ≡ st.after
-    → st₁.locals ≡ st.locals
-    → st₁.needs ≡ st.needs
-    → st₁.differ ≡ (st.differ || not (eqb c₁.key c₂.key))
-    → EdgeGo st₁ st₂ t nblocks c₁.to c₂.to
-    → Casing st₀ t f g r r2 st₂ (k + 1)
-Casing-step st₀ t f g r r2 st st₁ st₂ k nblocks c₁ c₂ l C e₁ e₂ b a loc n raised N =
-    let first = bare_step st st₁ C.stepped.ok b a loc n λ q. rw (raised, q) refl in
-    let to_first = Stepped-then st₀ st st₁ C.stepped first in
-    record {
-      stepped = Stepped-then st₀ st₁ st₂ to_first N.stepped;
-      before = N.before ∙ rw b refl ∙ C.before;
-      after = N.after ∙ rw a refl ∙ C.after;
-      locals = N.locals ∙ loc ∙ C.locals;
-      bound = omega;
-      going = λ S len F here H σ T.
-          let S₁ = Sound-back st₁ st₂ N.stepped S in
-          let S₀ = Sound-back st st₁ first S₁ in
-          let low : st.needs.len ≡ st₀.needs.len =
-            omega (C.stepped.more, first.more, N.stepped.more, len) in
-          let low₁ : st₁.needs.len ≡ st₀.needs.len =
-            omega (C.stepped.more, first.more, N.stepped.more, len) in
-          let high : st₂.needs.len ≡ st₁.needs.len =
-            omega (C.stepped.more, first.more, N.stepped.more, len) in
-          let prior = C.going S₀ low F here H σ T in
-          let tracked =
-            Tracks-same st₀ st₁ σ to_first (rw b refl ∙ C.before) (rw a refl ∙ C.after)
-              (loc ∙ C.locals) T in
-          let frame = Frame-on st₀ st₁ to_first F in
-          let heard = Hears-back st₀ st₁ here to_first low₁ H in
-          let went = Edge-of st₁ st₂ t nblocks c₁.to c₂.to here σ frame heard tracked N S high in
-          let keys : c₁.key ≡ c₂.key = ne_same st.differ _ _ (sym raised ∙ S₁.differ) in
-          (rw (e₁, e₂, prior.0, keys, went.0) refl,
-            rw e₁ (
-              All-snoc (λ (c : ℕ × ℕ). Edge (equations_of t) here σ c.1) (take k (case_list f r))
-                (case_of c₁) prior.1 went.1));
-    }
+pub All-then :
+    {A : Type 0} (P : A → Type 0) (xs : List A) (x : A) → All P xs → P x → All P (xs ++ [ x ])
+All-then P [] x h p = (p, tt)
+All-then P (y ∷ ys) x h p = (h.0, All-then P ys x h.1 p)
 
-pub cases_differ : (st st' : State) (t : Entries) (f g : Func) (r r2 : Run)
+pub Havocking-step : (st₀ : State) (g : Func) (first count : ℕ) (st st' : State) (k : ℕ) (i : Inst)
+    → k < count
+    → first + count ≤ length g.insts
+    → i ≡ get_or g.insts (first + k) Inst.Nop
+    → Havocking st₀ g first count st k
+    → PassedRow st st' i
+    → Havocking st₀ g first count st' (k + 1)
+Havocking-step st₀ g first count st st' k i l m row H P = record {
+  stepped = Stepped-then st₀ st st' H.stepped P.stepped;
+  before = P.before ∙ H.before;
+  after = P.after ∙ H.after;
+  locals = P.locals ∙ H.locals;
+  bound = omega;
+  going = λ S.
+      let back = Sound-back st st' P.stepped S in
+      let so_far = H.going back in
+      let here = P.going S in
+      let d = here.0 in
+      let u = here.2 in
+      let still : Untouched st₀ d.id = (rw H.stepped.limits-after at u.0, u.1, rw H.after at u.2) in
+      (so_far.0 ++ [ d.id ],
+        rw (lines_next g first k Inst.Nop omega, ← row, here.1, so_far.1, snoc_havoc so_far.0 d.id)
+          refl,
+        All-then (Untouched st₀) so_far.0 d.id so_far.2 still);
+}
+
+pub row_of_havoc : (st st' : State) (i : Inst) (d : Reg)
+    → i ≡ Inst.Havoc d
+    → HavocPassed st st' d
+    → PassedRow st st' i
+row_of_havoc st st' i d is P = record {
+  stepped = P.stepped;
+  before = P.before;
+  after = P.after;
+  locals = P.locals;
+  going = λ S. (d, is, P.going S);
+}
+
+pub row_differ : (st st' : State) (i : Inst)
     → StateFit st
     → st'.before ≡ st.before
     → st'.after ≡ st.after
     → st'.locals ≡ st.locals
     → st'.needs ≡ st.needs
     → st'.differ ≡ true
-    → CasesGo st st' t f g r r2
-cases_differ st st' t f g r r2 ok p q u v off = record {
+    → PassedRow st st' i
+row_differ st st' i ok p q u v off = record {
   stepped = bare_step st st' ok p q u v λ w. off;
   before = rw p refl;
   after = rw q refl;
   locals = u;
-  going = λ S len F here H σ T. absurd (true≢false (sym off ∙ S.differ));
+  going = λ S. absurd (true≢false (sym off ∙ S.differ));
 }
 
-pub cases_done : (st st' : State) (t : Entries) (f g : Func) (r r2 : Run)
-    → r.len ≡ r2.len
-    → Casing st t f g r r2 st' r.len
-    → CasesGo st st' t f g r r2
-cases_done st st' t f g r r2 lens C = record {
-  stepped = C.stepped;
-  before = C.before;
-  after = C.after;
-  locals = C.locals;
-  going = λ S len F here H σ T.
-      let got = C.going S len F here H σ T in
-      let whole₂ : take r.len (case_list g r2) ≡ case_list g r2 = rw lens (cases_whole g r2) in
-      (sym (cases_whole f r) ∙ got.0 ∙ whole₂, rw (cases_whole f r) at got.1);
+pub Havocked-by : (st st' : State) (g : Func) (first count : ℕ)
+    → Havocking st g first count st' count
+    → Havocked st st' g first count
+Havocked-by st st' g first count H = record {
+  stepped = H.stepped;
+  before = H.before;
+  after = H.after;
+  locals = H.locals;
+  going = H.going;
 }
 
-pub other_differ : (st st' : State) (t : Entries) (nblocks : ℕ) (a b : Otherwise)
+-- a register that the parameters wrote holds a local
+abbrev local_at : Option Val → Bool
+local_at (some (local n)) = true
+local_at (some (entry n)) = false
+local_at (some (const n)) = false
+local_at none = false
+
+abbrev is_local : Option Val → Type 0
+is_local v = local_at v ≡ true
+
+fresh_keeps : (σ : Names) (r r' q : ℕ) → is_local (σ.target q) → is_local ((fresh σ r r').target q)
+unfolding put
+fresh_keeps σ r r' q h = elim (dec_eq q r') [
+  | yes e ↦ rw (e, yes_true (eqb r' r') (Passes-eqb_self r')) refl
+  | no n ↦ rw (no_eqb q r' n) h
+]
+
+fresh_keeps_here : (σ : Names) (r r' : ℕ) → is_local ((fresh σ r r').target r')
+unfolding put
+fresh_keeps_here σ r r' = rw (yes_true (eqb r' r') (Passes-eqb_self r')) refl
+
+keeps_local : (σ τ : Names) (rs rs' : List ℕ) (q : ℕ)
+    → Assigned σ rs rs' τ
+    → is_local (σ.target q)
+    → is_local (τ.target q)
+keeps_local σ τ [] [] q ended h = h
+keeps_local σ τ (r ∷ rs) (r' ∷ rs') q (further x y rest) h =
+    keeps_local (fresh σ r r') τ rs rs' q rest (fresh_keeps σ r r' q h)
+keeps_local σ τ [] (r' ∷ rs') q x4 h = elim x4 [ ]
+keeps_local σ τ (r ∷ rs) [] q x4 h = elim x4 [ ]
+
+All-local :
+    (σ τ : Names) (rs rs' : List ℕ) → Assigned σ rs rs' τ → All (λ q. is_local (τ.target q)) rs'
+All-local σ τ [] [] ended = tt
+All-local σ τ (r ∷ rs) (r' ∷ rs') (further x y rest) =
+    (keeps_local (fresh σ r r') τ rs rs' r' rest (fresh_keeps_here σ r r'),
+      All-local (fresh σ r r') τ rs rs' rest)
+All-local σ τ [] (r' ∷ rs') x'' = elim x'' [ ]
+All-local σ τ (r ∷ rs) [] x3 = elim x3 [ ]
+
+not_local :
+    (st : State) (τ : Names) (d : ℕ) → Tracks st τ → Untouched st d → ¬ is_local (τ.target d)
+not_local st τ d T u h = true≢false (sym (rw (T.target d u.0, u.2) at h))
+
+Apart-of : (st : State) (τ : Names) (d : ℕ) (qs : List ℕ)
+    → Tracks st τ
+    → Untouched st d
+    → All (λ q. is_local (τ.target q)) qs
+    → All (λ q. ¬ (d ≡ q)) qs
+Apart-of st τ d [] T u all = tt
+Apart-of st τ d (q ∷ qs) T u all =
+    (λ e. not_local st τ d T u (rw e all.0), Apart-of st τ d qs T u all.1)
+
+All-apart : (st : State) (τ : Names) (ds qs : List ℕ)
+    → Tracks st τ
+    → All (Untouched st) ds
+    → All (λ q. is_local (τ.target q)) qs
+    → All (λ d. All (λ q. ¬ (d ≡ q)) qs) ds
+All-apart st τ [] qs T us all = tt
+All-apart st τ (d ∷ ds) qs T us all =
+    (Apart-of st τ d qs T us.0 all, All-apart st τ ds qs T us.1 all)
+
+pub entered_by : (st st₁ st₂ : State) (f g : Func) (ys : Run) (r : ℕ)
+    → r ≤ ys.len
+    → WroteList st st₁ (ids (rows f.results f.params)) (ids (rows g.results g.params))
+    → Havocked st₁ st₂ g ys.first r
+    → Entered st st₂ f g ys r
+entered_by st st₁ st₂ f g ys r most W H = record {
+  stepped = Stepped-then st st₁ st₂ W.stepped H.stepped;
+  most = most;
+  going = λ S F σ T.
+      let S₁ = Sound-back st₁ st₂ H.stepped S in
+      let named = W.tracks σ F T S₁ in
+      let passed = H.going S in
+      let locals = All-local σ named.0 _ _ named.1 in
+      (named.0, named.1, Tracks-same st₁ st₂ named.0 H.stepped H.before H.after H.locals named.2,
+        passed.0, passed.1,
+        All-apart st₁ named.0 passed.0 (ids (rows g.results g.params)) named.2 passed.2 locals);
+}
+
+-- ---- a block from end to end
+pub Ahead-none : (st : State) (f g : Func) (block : Label) (ys : Run)
     → StateFit st
-    → st'.before ≡ st.before
-    → st'.after ≡ st.after
-    → st'.locals ≡ st.locals
-    → st'.needs ≡ st.needs
-    → st'.differ ≡ true
-    → OtherGo st st' t nblocks a b
-other_differ st st' t nblocks a b ok p q u v off = record {
-  stepped = bare_step st st' ok p q u v λ w. off;
-  before = rw p refl;
-  after = rw q refl;
-  locals = u;
-  going = λ S len F here H σ T f. absurd (true≢false (sym off ∙ S.differ));
-}
-
-pub other_none : (st : State) (t : Entries) (nblocks : ℕ) (a b : Otherwise)
-    → StateFit st
-    → a ≡ Otherwise.Stuck
-    → b ≡ Otherwise.Stuck
-    → OtherGo st st t nblocks a b
-other_none st t nblocks a b ok ia ib = record {
+    → ¬ (block.id ≡ 0)
+    → Ahead st st f g block ys 0
+Ahead-none st f g block ys ok other = record {
   stepped = Stepped-same st ok;
-  before = refl;
-  after = refl;
-  locals = refl;
-  going = λ S len F here H σ T f. rw (ia, ib) (refl, tt);
+  most = omega;
+  going = λ S F σ T. (σ, T, [], refl, (λ e. absurd (other e), λ n. (refl, refl)));
 }
 
-pub other_edge : (st st' : State) (t : Entries) (nblocks : ℕ) (a b : Otherwise) (to to2 : Label)
-    → a ≡ Otherwise.Goto to
-    → b ≡ Otherwise.Goto to2
-    → EdgeGo st st' t nblocks to to2
-    → OtherGo st st' t nblocks a b
-other_edge st st' t nblocks a b to to2 ia ib N = record {
-  stepped = N.stepped;
-  before = N.before;
-  after = N.after;
-  locals = N.locals;
-  going = λ S len F here H σ T f.
-      let went = Edge-of st st' t nblocks to to2 here σ F H T N S len in
-      rw (ia, ib) (rw went.0 refl, went.1);
+pub Ahead-enter : (st st' : State) (f g : Func) (block : Label) (ys : Run) (r : ℕ)
+    → block.id ≡ 0
+    → Entered st st' f g ys r
+    → Ahead st st' f g block ys r
+Ahead-enter st st' f g block ys r zero_block E = record {
+  stepped = E.stepped;
+  most = E.most;
+  going = λ S F σ T.
+      let e = E.going S F σ T in
+      (e.0, e.2, e.3, e.4, (λ z. record { assigned = e.1; apart = e.5 },
+        λ n. absurd (n zero_block)));
 }
 
-sources_fresh : (p : Pairs) → p.nreads ≡ 0 → sources p ≡ []
-sources_fresh p zero_reads = rw zero_reads refl
-
-targets-Fresh : (p : Pairs) → p.nreads ≡ 0 → targets p ≡ []
-targets-Fresh p zero_reads = rw zero_reads refl
-
-pub Branch-by :
-    (st st₁ st₂ st₃ : State) (t : Entries) (nblocks : ℕ) (p₀ p : Pairs) (test test2 : Test)
-    (a b a₂ b₂ : Label)
-    → Fresh p₀
-    → TestAdded p₀ p test test2
-    → (p.alike ≡ true → test_shape test ≡ test_shape test2)
-    → Took st st₁ p
-    → EdgeGo st₁ st₂ t nblocks a a₂
-    → EdgeGo st₂ st₃ t nblocks b b₂
-    → BranchEnd st st₃ t nblocks test a b (Term.Branch test2 a₂ b₂)
-Branch-by st st₁ st₂ st₃ t nblocks p₀ p test test2 a b a₂ b₂ fresh A shaped K E₁ E₂ =
-    let to₂ = Stepped-then st st₁ st₂ K.stepped E₁.stepped in
-    record {
-      stepped = Stepped-then st st₂ st₃ to₂ E₂.stepped;
-      going = λ S len F here H σ T g.
-          let S₂ = Sound-back st₂ st₃ E₂.stepped S in
-          let S₁ = Sound-back st₁ st₂ E₁.stepped S₂ in
-          let n₁ : st₁.needs.len ≡ st.needs.len =
-            omega (K.stepped.more, E₁.stepped.more, E₂.stepped.more, len) in
-          let n₂ : st₂.needs.len ≡ st₁.needs.len =
-            omega (K.stepped.more, E₁.stepped.more, E₂.stepped.more, len) in
-          let n₃ : st₃.needs.len ≡ st₂.needs.len =
-            omega (K.stepped.more, E₁.stepped.more, E₂.stepped.more, len) in
-          let alike = K.alike S₁.differ in
-          let same_shape = shaped alike in
-          let listed = K.reads S₁ n₁ in
-          let reads : Reads here σ (of_test test []) (of_test test2 []) =
-            Reads-of st here σ H T _ _ (
-              rw (A.source same_shape, sources_fresh p₀ fresh.1, A.target same_shape,
-                  targets-Fresh p₀ fresh.1)
-                at listed) in
-          let written : p.write ≡ Written.Nothing = A.write ∙ fresh.2 in
-          let tracked₁ : Tracks st₁ σ = rw written at (K.tracks σ F T S₁) in
-          let frame₁ = Frame-on st st₁ K.stepped F in
-          let heard₁ = Hears-back st st₁ here K.stepped n₁ H in
-          let went₁ = Edge-of st₁ st₂ t nblocks a a₂ here σ frame₁ heard₁ tracked₁ E₁ S₂ n₂ in
-          let tracked₂ = Tracks-same st₁ st₂ σ E₁.stepped E₁.before E₁.after E₁.locals tracked₁ in
-          let frame₂ = Frame-on st₁ st₂ E₁.stepped frame₁ in
-          let heard₂ = Hears-back st₁ st₂ here E₁.stepped n₂ heard₁ in
-          let went₂ = Edge-of st₂ st₃ t nblocks b b₂ here σ frame₂ heard₂ tracked₂ E₂ S n₃ in
-          rw (← went₁.0, ← went₂.0)
-            (branches test test2 a.id b.id same_shape reads went₁.1 went₂.1);
-    }
-
-pub branch_differ :
-    (st st' : State) (t : Entries) (nblocks : ℕ) (test : Test) (a b : Label) (term2 : Term)
+pub Bodied-differ : (st st' : State) (f g : Func) (block : Label) (xs ys : Run)
     → StateFit st
     → st'.before ≡ st.before
     → st'.after ≡ st.after
     → st'.locals ≡ st.locals
     → st'.needs ≡ st.needs
     → st'.differ ≡ true
-    → BranchEnd st st' t nblocks test a b term2
-branch_differ st st' t nblocks test a b term2 ok p q u v off = record {
-  stepped = bare_step st st' ok p q u v λ w. off;
-  going = λ S len F here H σ T g. absurd (true≢false (sym off ∙ S.differ));
-}
-
-pub switch_differ :
-    (st st' : State) (t : Entries) (f g : Func) (on : Reg) (run : Run) (rest : Otherwise)
-    (term2 : Term)
-    → StateFit st
-    → st'.before ≡ st.before
-    → st'.after ≡ st.after
-    → st'.locals ≡ st.locals
-    → st'.needs ≡ st.needs
-    → st'.differ ≡ true
-    → SwitchEnd st st' t f g on run rest term2
-switch_differ st st' t f g on run rest term2 ok p q u v off = record {
+    → Bodied st st' f g block xs ys
+Bodied-differ st st' f g block xs ys ok p q u v off = record {
   stepped = bare_step st st' ok p q u v λ w. off;
   going = λ S len F here H σ T. absurd (true≢false (sym off ∙ S.differ));
 }
 
-otherwise_same : (f g : Func) (o : Otherwise) → otherwise g o ≡ otherwise f o
-otherwise_same f g Otherwise.Stuck = refl
-otherwise_same f g (Otherwise.Goto l) = refl
-
-pub Switch-by :
-    (st st₁ st₂ st₃ : State) (t : Entries) (f g : Func) (nblocks : ℕ) (on on2 : Reg)
-    (run run2 : Run) (rest rest2 : Otherwise)
-    → ReadOps st st₁ (Operand.Reg on) (Operand.Reg on2)
-    → CasesGo st₁ st₂ t f g run run2
-    → OtherGo st₂ st₃ t nblocks rest rest2
-    → SwitchEnd st st₃ t f g on run rest (Term.Switch on2 run2 rest2)
-Switch-by st st₁ st₂ st₃ t f g nblocks on on2 run run2 rest rest2 R C O =
-    let to₂ = Stepped-then st st₁ st₂ R.stepped C.stepped in
+pub Bodied-by : (st st₁ st₂ st₃ : State) (f g : Func) (block : Label) (xs ys : Run) (r y : ℕ)
+    → Ahead st st₁ f g block ys r
+    → Lined st₁ st₂ f g xs.first (xs.first + xs.len) (ys.first + r) (ys.first + ys.len) y
+    → st₃.before ≡ st₂.before
+    → st₃.after ≡ st₂.after
+    → st₃.locals ≡ st₂.locals
+    → st₃.needs ≡ st₂.needs
+    → st₃.differ ≡ st₂.differ
+    → Bodied st st₃ f g block xs ys
+Bodied-by st st₁ st₂ st₃ f g block xs ys r y A L p q u v w =
+    let last = bare_step st₂ st₃ L.stepped.ok p q u v λ t. w ∙ t in
     record {
-      stepped = Stepped-then st st₂ st₃ to₂ O.stepped;
+      stepped = Stepped-then st st₂ st₃ (Stepped-then st st₁ st₂ A.stepped L.stepped) last;
       going = λ S len F here H σ T.
-          let S₂ = Sound-back st₂ st₃ O.stepped S in
-          let S₁ = Sound-back st₁ st₂ C.stepped S₂ in
+          let S₂ = Sound-back st₂ st₃ last S in
+          let S₁ = Sound-back st₁ st₂ L.stepped S₂ in
           let n₁ : st₁.needs.len ≡ st.needs.len =
-            omega (R.stepped.more, C.stepped.more, O.stepped.more, len) in
+            omega (A.stepped.more, L.stepped.more, last.more, len) in
           let n₂ : st₂.needs.len ≡ st₁.needs.len =
-            omega (R.stepped.more, C.stepped.more, O.stepped.more, len) in
-          let n₃ : st₃.needs.len ≡ st₂.needs.len =
-            omega (R.stepped.more, C.stepped.more, O.stepped.more, len) in
-          let read = R.agrees S₁ n₁ in
-          let on_agree : Agree here (σ.source on.id) (σ.target on2.id) =
-            rw (T.source on.id read.0, T.target on2.id read.1) (H _ _ read.2) in
-          let tracked₁ = Tracks-same st st₁ σ R.stepped R.before R.after R.locals T in
-          let frame₁ = Frame-on st st₁ R.stepped F in
-          let heard₁ = Hears-back st st₁ here R.stepped n₁ H in
-          let listed = C.going S₂ n₂ frame₁ here heard₁ σ tracked₁ in
-          let tracked₂ = Tracks-same st₁ st₂ σ C.stepped C.before C.after C.locals tracked₁ in
-          let frame₂ = Frame-on st₁ st₂ C.stepped frame₁ in
-          let heard₂ = Hears-back st₁ st₂ here C.stepped n₂ heard₁ in
-          let others = O.going S n₃ frame₂ here heard₂ σ tracked₂ f in
-          rw (← listed.0, otherwise_same f g rest2, ← others.0)
-            (switches on.id on2.id (case_list f run) (otherwise f rest) on_agree listed.1 others.1);
+            omega (A.stepped.more, L.stepped.more, last.more, len) in
+          let opened = A.going S₁ F σ T in
+          let frame = Frame-on st st₁ A.stepped F in
+          let heard = Hears-back st st₁ here A.stepped n₁ H in
+          let walked = L.going S₂ n₂ frame here heard opened.0 opened.1 in
+          let count : (xs.first + xs.len) - xs.first ≡ xs.len = omega in
+          let rest : (ys.first + ys.len) - (ys.first + r) ≡ ys.len - r = omega in
+          let whole : r + (ys.len - r) ≡ ys.len = omega A.most in
+          let split = rw (whole, opened.3) at (lines_split g ys.first r (ys.len - r)) in
+          (opened.0, opened.2, lines_from g (ys.first + r) (ys.len - r), opened.4, split, walked.0,
+            Tracks-same st₂ st₃ walked.0 last (rw p refl) (rw q refl) u walked.1,
+            λ E e e' w₀. rw (count, rest) at (walked.2 E e e' w₀));
     }
 
-pub Ended-jump : (st st' : State) (t : Entries) (nblocks : ℕ) (to to2 : Label)
-    → EdgeGo st st' t nblocks to to2
-    → Ended st st' t (jump to.id) (jump to2.id)
-Ended-jump st st' t nblocks to to2 N = record {
-  stepped = N.stepped;
-  going = λ S len F here H σ T.
-      let went = Edge-of st st' t nblocks to to2 here σ F H T N S len in
-      rw (← went.0) (jumps to.id went.1);
-}
+blank_Stands :
+    (t : Table) → ((x : Loc) → value_at t.values x ≡ Name.Entry x) → Stands t λ r. some (entry r)
+blank_Stands t h r inside = rw (h (gpr r)) refl
 
-pub Ended-return : (st st' : State) (t : Entries) (xs ys : List Operand)
-    → ReadList st st' xs ys
-    → Ended st st' t (return xs) (return ys)
-Ended-return st st' t xs ys R = record {
-  stepped = R.stepped;
-  going = λ S len F here H σ T. returns xs ys (Reads-of st here σ H T xs ys (R.reads S len));
-}
-
-pub Ended-stuck :
-    (st : State) (t : Entries) (a b : End) → StateFit st → a ≡ stuck → Ended st st t a b
-Ended-stuck st t a b ok is =
-    rw is (record { stepped = Stepped-same st ok; going = λ S len F here H σ T. sticks b })
-
-pub Ended-branch :
-    (st st' : State) (t : Entries) (nblocks : ℕ) (test : Test) (a b : Label) (term2 : Term)
-    (g : Func)
-    → BranchEnd st st' t nblocks test a b term2
-    → Ended st st' t (branch test a.id b.id) (end_of g term2)
-Ended-branch st st' t nblocks test a b term2 g B = record {
-  stepped = B.stepped;
-  going = λ S len F here H σ T. B.going S len F here H σ T g;
-}
-
-pub Ended-Switch :
-    (st st' : State) (t : Entries) (f g : Func) (on : Reg) (run : Run) (rest : Otherwise)
-    (term2 : Term)
-    → SwitchEnd st st' t f g on run rest term2
-    → Ended st st' t (end_of f (Term.Switch on run rest)) (end_of g term2)
-Ended-Switch st st' t f g on run rest term2 B = record { stepped = B.stepped; going = B.going }
+pub Walked-by :
+    (r : Bool) (st st₁ st₂ st₃ st₄ : State) (t : Entries) (s : Steady) (f g : Func) (block : Label)
+    → (length f.blocks ≡ BLOCKS) × (length g.blocks ≡ BLOCKS)
+    → Started st st₁
+    → Bodied st₁ st₂ f g block (row_of f block.id).insts (row_of g block.id).insts
+    → Kept st₂ st₃ s
+    → Ended st₃ st₄ t (end_of f (row_of f block.id).term) (end_of g (row_of g block.id).term)
+    → sound_is r st₄
+    → Walked r st st₄ t s f g block
+Walked-by r st st₁ st₂ st₃ st₄ t s f g block sized I B K E yes_sound =
+    let to_end =
+      Stepped-then st₁ st₃ st₄ (Stepped-then st₁ st₂ st₃ B.stepped K.stepped) E.stepped in
+    record {
+      ok = E.stepped.ok;
+      tables = sized;
+      limits-before = to_end.limits-before ∙ I.limits-before;
+      limits-after = to_end.limits-after ∙ I.limits-after;
+      more = rw (← I.needs) to_end.more;
+      kept = rw (← I.needs) to_end.kept;
+      holds = λ e len fb fa L here H.
+          let S₄ = yes_sound e in
+          let S₃ = Sound-back st₃ st₄ E.stepped S₄ in
+          let S₂ = Sound-back st₂ st₃ K.stepped S₃ in
+          let n₀ : st₁.needs.len ≡ st.needs.len = rw I.needs refl in
+          let n₂ : st₂.needs.len ≡ st₁.needs.len =
+            omega (n₀, B.stepped.more, K.stepped.more, E.stepped.more, len) in
+          let n₃ : st₃.needs.len ≡ st₂.needs.len =
+            omega (n₀, B.stepped.more, K.stepped.more, E.stepped.more, len) in
+          let n₄ : st₄.needs.len ≡ st₃.needs.len =
+            omega (n₀, B.stepped.more, K.stepped.more, E.stepped.more, len) in
+          let frame : Frame st₁ = rw (I.limits-before, I.limits-after) (fb, fa) in
+          let heard : Hears st₁.needs here = rw I.needs H in
+          let listed =
+            Listed-on st st₁ s I.limits-before I.limits-after (rw I.needs L.among)
+              (λ i l. rw I.needs refl) L in
+          let tracked : Tracks st₁ blank_names = record {
+            source = blank_Stands st₁.before I.before;
+            target = blank_Stands st₁.after I.after;
+            locals = sym I.locals;
+          } in
+          let b = B.going S₂ n₂ frame here heard blank_names tracked in
+          let frame₂ = Frame-on st₁ st₂ B.stepped frame in
+          let heard₂ = Hears-back st₁ st₂ here B.stepped n₂ heard in
+          let met =
+            Steady-view st₂ s here b.5 frame₂ heard₂ b.6
+              (K.asks S₃ n₃ frame₂.0.0 frame₂.1.0 (Listed-Stepped st₁ st₂ s B.stepped listed)) in
+          let tracked₃ = Tracks-same st₂ st₃ b.5 K.stepped K.before K.after K.locals b.6 in
+          let ends =
+            E.going S₄ n₄ (Frame-on st₂ st₃ K.stepped frame₂) here
+              (Hears-back st₂ st₃ here K.stepped n₃ heard₂) b.5 tracked₃ in
+          (b.0, b.1, b.2, b.3, b.4,
+            b.7 (proposed t s) _ _
+              (end (Ends-also (equations_of t) here (steady_of s) b.5 met _ _ ends)));
+    }

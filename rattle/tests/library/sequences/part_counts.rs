@@ -1,94 +1,34 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! Counting a text's parts and what a collection gives away, and pairing from the back.
-
-use std::collections::{LinkedList, VecDeque};
-
-struct Loud(u8);
-
-impl Drop for Loud {
-    fn drop(&mut self) {
-        println!("drop {}", self.0);
-    }
-}
-
-/// It says when it steps.
-struct Telling(u8);
-
-impl Iterator for Telling {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<u8> {
-        None
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.0 as usize, Some(self.0 as usize))
-    }
-}
-
-impl DoubleEndedIterator for Telling {
-    fn next_back(&mut self) -> Option<u8> {
-        println!("next_back at {}", self.0);
-        self.0 = self.0.checked_sub(1)?;
-        Some(self.0)
-    }
-}
-
-impl ExactSizeIterator for Telling {}
-
-fn texts() {
-    for text in ["", ",", "a", "a,", ",a, b,,c\td ", "é,日本,"] {
-        let splits = [
-            text.split(',').count(),
-            text.rsplit(',').count(),
-            text.splitn(2, ',').count(),
-            text.rsplitn(3, ',').count(),
-            text.split_terminator(',').count(),
-            text.rsplit_terminator(',').count(),
-            text.split_inclusive(',').count(),
-            text.split("").count(),
-            text.split(|it: char| it.is_alphabetic()).count(),
-        ];
-        let matches = [
-            text.matches(',').count(),
-            text.rmatches(',').count(),
-            text.match_indices("").count(),
-            text.rmatch_indices(",,").count(),
-            text.split_whitespace().count(),
-            text.split_ascii_whitespace().count(),
-        ];
-        println!("{:?} {:?}", splits, matches);
-    }
-    for index in 0..4 {
-        let mut lines = "a\r\n\nb\n".lines();
-        println!("{:?} {:?}", lines.nth(index), lines.next());
-    }
-}
-
-fn collections() {
-    let mut queue = VecDeque::with_capacity(4);
-    queue.extend([Loud(6), Loud(7), Loud(8)]);
-    queue.push_front(Loud(5));
-    let mut drain = queue.drain(..2);
-    drain.next();
-    println!("{} {}", drain.count(), queue.iter().count());
-    println!("{}", queue.into_iter().count());
-    println!("{}", LinkedList::from([Loud(9), Loud(10)]).into_iter().count());
-}
-
-fn pairs() {
-    println!("{:?}", Telling(3).zip(Telling(1)).next_back());
-    println!("{:?}", Telling(2).zip(Telling(4)).next_back());
-    let long = vec![Loud(11), Loud(12), Loud(13)];
-    for (loud, number) in long.into_iter().zip([1, 2]).rev() {
-        println!("{} {}", loud.0, number);
-    }
-}
-
-fn main() {
-    texts();
-    collections();
-    pairs();
-}
+[1, 1, 1, 1, 0, 0, 0, 2, 1] [0, 0, 1, 0, 0, 0]
+[2, 2, 2, 2, 1, 1, 1, 3, 1] [1, 1, 2, 0, 1, 1]
+[1, 1, 1, 1, 1, 1, 1, 3, 2] [0, 0, 2, 0, 1, 1]
+[2, 2, 2, 2, 1, 1, 1, 4, 2] [1, 1, 3, 0, 1, 1]
+[5, 5, 2, 3, 5, 5, 5, 13, 5] [4, 4, 12, 1, 3, 3]
+[3, 3, 2, 3, 2, 2, 2, 7, 4] [2, 2, 6, 0, 1, 1]
+Some("a") Some("")
+Some("") Some("b")
+Some("b") None
+None None
+drop 5
+drop 6
+1 2
+drop 7
+drop 8
+2
+drop 9
+drop 10
+2
+next_back at 3
+next_back at 2
+next_back at 1
+next_back at 1
+Some((0, 0))
+next_back at 4
+next_back at 3
+next_back at 2
+next_back at 2
+Some((1, 1))
+drop 13
+12 2
+drop 12
+11 1
+drop 11

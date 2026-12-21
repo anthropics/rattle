@@ -3,22 +3,24 @@
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
 -- `Coded` for the `all_` sets; `Coded.antt` says why.
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass
-from mathlib.Algebra.Ring.Defs use CommRing
-from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Topology use ProjectiveSpectrum
-from mathlib.Instances.Algebra use all_algebra
-from mathlib.Instances.Parts.Data use naturals
-from mathlib.Prelude.Base use Coded, ℕ
-from mathlib.Prelude.Basic use SetLike
-from mathlib.RingTheory.GradedAlgebra.Basic use GradedRing
-pub mod ProjectiveSpectrum where
-  pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Topology.ProjectiveSpectrum use coded
+from mathlib.Algebra.Group.Monoid use AddCommMonoid
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair
+from mathlib.Algebra.Ring.Defs use Semiring
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Instances.Parts.Data use semirings
+from mathlib.Prelude.Base use Coded
+pub mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coded
 
-pub mod ProjectiveSpectrum where
-  instance abbrev pub coded' {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃rA : CommRing A⦄ ⦃slσA : SetLike σ A⦄
-      {a : AddSubmonoidClass σ A} {𝒜 : ℕ → σ} {r : let instance a' = a in GradedRing A 𝒜}
-      → Coded (ProjectiveSpectrum A ⦃asσA = a⦄ 𝒜 ⦃r𝒜 = r⦄)
-  coded' {a} {r} = ProjectiveSpectrum.coded ⦃asσA = a⦄ ⦃r𝒜 = r⦄
+pub mod LinearEquiv where
+  instance abbrev pub coded' {ℓ κ μ ν} :
+      {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {σ : R →+* S} {σ' : S →+* R}
+      {a : RingHomInvPair σ σ'} {b : RingHomInvPair σ' σ} {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν}
+      ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
+      ⦃modSM₂ : Module S M₂⦄
+      → Coded (LinearEquiv σ σ' ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄ M M₂)
+  coded' {a} {b} = LinearEquiv.coded ⦃rhipσσ' = a⦄ ⦃rhipσ'σ = b⦄
 
-pub from ProjectiveSpectrum use coded' as ProjectiveSpectrum-coded'
+pub from LinearEquiv use coded' as LinearEquiv-coded'

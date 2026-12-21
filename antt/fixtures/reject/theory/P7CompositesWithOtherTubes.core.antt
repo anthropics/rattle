@@ -1,12 +1,11 @@
--- expect: reject [TypeMismatch] claim
--- theory: P7.f, J8.b
--- twin: accept/theory/P7CongruenceAtAComposite.core.antt; broken: on the right the tube is another variable v, over the same cap
+-- expect: reject [BoundaryMismatch] claim
+-- theory: P7.η
+-- twin: accept/theory/P7EtaComparesTheCaps.core.antt; broken: on the right the cap is another element c of the extent: it is the side coerced back under φ as b is, and differs off it
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P7: the tubes are part of the type.
+-- docs/kernel/theory.md, row P7 (η): the caps count, also where the sides are one.
 
-claim {α} : (A : Type α) (φ ψ : 𝔽) (u v : Path (Type α) A A) (C : Sub (Type α) [φ ∨ ψ ↦ A])
-  (i j r : 𝕀) → [i = j] → [r = 0] →
-  hcom 0 i (Type α) [φ ∧ ψ ↦ k. u @ k] (out_s C) →
-  hcom r j (Type α) [ψ ∧ φ ↦ k. (the (Path (Type α) A A) v) @ k] (the (Type α) (out_s C))
-claim = λ A (φ ψ : 𝔽) u v C (i j r : 𝕀). λ [i = j]. λ [r = 0]. λ t. t
+claim {α} : (A : Type α) (φ : 𝔽) (u : A) (b c : Sub A [φ ↦ coe 1 0 (_. A) u]) →
+  Path (hcom 0 1 (Type α) [φ ↦ _. A] A) (box 0 1 A [φ ↦ (_. A) u] (out_s b))
+    (box 0 1 A [φ ↦ (_. A) (the A u)] (the A (out_s c)))
+claim = λ A (φ : 𝔽) u b c. ⟨_⟩ box 0 1 A [φ ↦ (_. A) u] (out_s b)

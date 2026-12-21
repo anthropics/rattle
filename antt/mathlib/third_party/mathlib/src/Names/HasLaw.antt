@@ -1,24 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasLaw`.
+-- What the library has under `HasLiftingProperty`.
 
-pub from mathlib.Probability.Distributions.Bernoulli.HasLaw use
-    indicator-bernoulli_measure, indicator-one-bernoulli_measure
-pub from mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic.HasLaw use has_gaussian_law
-pub from mathlib.Probability.HasCondDistrib.HasLaw use prod_mk_of_HasCondDistrib
-pub from mathlib.Probability.HasLaw use HasLaw
-pub from mathlib.Probability.HasLaw.HasLaw use
-    Integrable-comp, Integrable-fun-comp, IsFiniteMeasure-iff, IsProbabilityMeasure-iff, MemLp-comp,
-    MemLp-fun-comp, ae-eq_of_dirac, ae-eq_of_smul-dirac, ae_iff, aemeasurable, comp,
-    comp_of_HasLaw-comp, congr, covariance-comp, covariance-fun-comp, dirac_iff, dirac_of_ae-eq,
-    encodes, fun-comp, fun-id, id, integrable, integral-comp, integral-eq, intro, is_finite_measure,
-    is_probability_measure, lintegral-comp, map, map-eq, measure-eq, measure_preserving,
-    measure_real-eq, mem_lp, mere, mk, smul-dirac_iff, smul-dirac_of_ae-eq, variance-eq
-pub from mathlib.Probability.IdentDistrib.HasLaw use ident_distrib
+pub from mathlib.CategoryTheory.LiftingProperties.Basic use HasLiftingProperty
+pub from mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty use
+    encodes, iff_of_Arrow-iso_left, iff_of_Arrow-iso_right, iff_op, iff_unop, mere, mk,
+    of_Arrow-iso_left, of_Arrow-iso_right, of_comp_left, of_comp_right, of_left_iso, of_right_iso,
+    op, sq-HasLift, unop
+pub from mathlib.CategoryTheory.LiftingProperties.Over.HasLiftingProperty use over
+pub from mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty use
+    transfinite_composition-HasLiftingProperty-ι-app-bot,
+    transfinite_composition-HasLiftingPropertyFixedBot-ι-app-bot, transfinite_composition-SqStruct,
+    transfinite_composition-SqStruct-coded, transfinite_composition-SqStruct-ext,
+    transfinite_composition-SqStruct-ext_iff, transfinite_composition-SqStruct-map-f',
+    transfinite_composition-SqStruct-sq, transfinite_composition-SqStruct-w,
+    transfinite_composition-SqStruct-w_assoc, transfinite_composition-SqStruct-w₁,
+    transfinite_composition-SqStruct-w₁_assoc, transfinite_composition-SqStruct-w₂,
+    transfinite_composition-SqStruct-w₂_assoc, transfinite_composition-has_lift,
+    transfinite_composition-sq_functor, transfinite_composition-sq_functor-map,
+    transfinite_composition-sq_functor-obj,
+    transfinite_composition-well_order_induction_data-lift-f',
+    transfinite_composition-well_order_induction_data-lift_hom_fac,
+    transfinite_composition-well_order_induction_data-lift_hom_fac_assoc,
+    transfinite_composition-well_order_induction_data-map-lift
+unfoldable pub from mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty use
+    transfinite_composition-SqStruct-map, transfinite_composition-well_order_induction_data,
+    transfinite_composition-well_order_induction_data-lift,
+    transfinite_composition-well_order_induction_data-lift_hom
 
 -- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.Probability.HasLaw.HasLaw.comp, mathlib.Probability.HasLaw.HasLaw.fun-comp)
-
-pub ruleset simps = (mathlib.Probability.HasLaw.HasLaw.fun-id, mathlib.Probability.HasLaw.HasLaw.id)
+pub ruleset simps =
+    (mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty.transfinite_composition-SqStruct-map-f',
+      mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty.transfinite_composition-SqStruct-w₁_assoc,
+      mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty.transfinite_composition-SqStruct-w₂_assoc,
+      mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.HasLiftingProperty.transfinite_composition-well_order_induction_data-lift-f')

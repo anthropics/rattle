@@ -1,1872 +1,1670 @@
 -- Copyright (c) 2026 Yunzhou Xie. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Edison Xie
+-- Authors: Edison Xie, Richard Hill
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuous representations
+-- # Topological representations
 --
--- This file defines continuous representations of a monoid `G` on a `R`-module `V` and
--- related basic results.
+-- This file defines the category `TopRep k G` of topological representations of a monoid `G` over a
+-- topological ring `k`, and shows that it is equivalent to the category
+-- `Action (TopModuleCat k) G`.
 --
--- ## Main Results
---
--- * `ContRepresentation R G V` is the type of continuous representations of a monoid `G` on a
---   `R`-module `V` which is a topological addgroup (where the action of `G` on `V` is *not* assumed
---   to be continuous). The reason for this more general definition is that it allows us to define
---   the coinduced representation of a continuous representation as also a continuous representation
---   without any restriction on the topology on `G`.
---
--- * `ContIntertwiningMap π₁ π₂` is the type of continuous intertwining maps between two continuous
---   representations `π₁` and `π₂`.
---
--- * `ContRepresentation.coind₁ π` is the coinduced continuous representation on the space of
---   continuous functions from `G` to `V` for a continuous representation `π`.
---
--- * `ContIntertwiningMap.map_invariants_of_res φ f` is the continuous linear map
---   `↥ (ContRepresentation.invariants π) →L⟨ R ⟩ ↥ (ContRepresentation.invariants π')` induced by a
---   monoid homomorphism `φ : H →* G` and a continuous intertwining map
---   `f : ContIntertwiningMap (ContRepresentation.restrict π φ) π'`.
---
--- * `ContRepresentation.coind₁_res_map φ f` is the continuous intertwining map `ContIntertwiningMap
---   (ContRepresentation.restrict (ContRepresentation.coind₁ π) (MonoidHom.of_class φ))
---   (ContRepresentation.coind₁ π')` induced by a continuous group homomorphism `φ : H →ₜ* G` and a
---   continuous intertwining map
---   `f : ContIntertwiningMap (ContRepresentation.restrict π (MonoidHom.of_class φ)) π'`, given by F
---   ↦ f ∘ F ∘ φ.
---
--- ## Tags
--- continuous representation, algebra
+-- For a topological group `G` we define the invariants functor `TopRep.invariants_functor`, the
+-- coinduction functor `TopRep.coind₁_functor`, the restriction functor `TopRep.res_functor` along a
+-- group homomorphism `φ : H →* G`, and the morphism `TopRep.invariants_res_map φ f` between
+-- invariant submodules induced by a morphism `f : TopRep.res φ X ⟶ Y`.
 
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+from mathlib.Algebra.Category.ModuleCat.Topology.Basic use
+    TopModuleCat, TopModuleCat-category, TopModuleCat-coded, TopModuleCat-concrete_category,
+    TopModuleCat-continuous_smul, TopModuleCat-linear, TopModuleCat-preadditive
+use mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-use mathlib.Algebra.Group.Hom.Defs.OneHomClass
-from mathlib.Algebra.Group.IsApply use
-    add_apply, mul_apply_eq-comp, one_apply_eq_self, smul_apply, zero_apply
-from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-unique_subtype_mem_bot
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Group.Monoid.MulOneClass
+use mathlib.Algebra.Module.Submodule.LinearMap.LinearMap
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+use mathlib.Algebra.Ring.Defs.NonAssocSemiring
+use mathlib.Algebra.Ring.Defs.Semiring
+use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Core.Subtype
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, continuous_maps, direct_sums, fields, modules, monoid_homs, normed_groups,
-    orders, product_spaces, ring_homs, subgroups, submodules
+from mathlib.CategoryTheory.Action.Basic use Action, Action-category, Action-coded, Actionᶜ
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Endomorphism use End-coded, End-has_mul, End-monoid
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.Linear.Basic use Linear
+use mathlib.CategoryTheory.Linear.Basic.Linear
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Limits use categories, module_categories
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, continuous_maps, fields, modules, monoid_homs, sets
 from mathlib.Prelude.Algebra use
     AddCommGroup, AddCommGroup-coded, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_int_module, AddCommMagma-to_add, AddCommMonoid-nat_is_scalar_tower,
-    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddCommSemigroup,
-    AddCommSemigroup-to_add_semigroup, AddGroup-int_smul_comm_class',
-    AddMonoid-nat_smul_comm_class', AddMonoidHomClass-to_zero_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass, DistribMulAction, DistribSMul, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, Group, Group-to_division_monoid, Int-has_nat_cast, Int-monoid,
-    Int-semiring, InvOneClass-to_inv, InvOneClass-to_one, LinearMap-CompatibleSMul-int_module,
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-coded, Module, Module-End-semiring,
-    Module-coded, Monoid, Monoid-coded, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidHomClass, MonoidHomClass-to_mul_hom_class, MulOne-to_mul, MulOne-to_one, NSMul-to_smul,
-    Nat-has_add, Nat-monoid, Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_mul_zero_one_class, Ring, Ring-coded, SMulCommClass, SMulZeroClass-to_smul,
-    Semigroup-to_mul, SemigroupAction-to_smul, SemilinearMapClass-distrib_mul_action_semi_hom_class,
-    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, Subgroup, Subgroup-one, Subgroup-to_group, Submodule,
-    Submodule-add_comm_group, Submodule-smul, Submodule-smul_mem_class, SubmonoidClass-to_monoid,
-    add-smul, inv-one, map-add, map-inv, map-mul, map-one, map-zero, mul-inv_rev, mul-one, mul-smul,
-    mul_assoc, one-mul, one-smul, smul-add, smul-zero, zero-smul, ◌→*◌, ◌→ₗ⟨◌⟩◌
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddGroup, AddMonoid, AddMonoid-to_add,
+    AddMonoid-to_zero, AddMonoidHomClass-to_zero_hom_class, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, DistribMulAction, DivInvMonoid-to_monoid, Group,
+    Int-has_nat_cast, LinearMap-IsScalarTower-compatible_smul, Module, Module-coded, Monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHomClass, MulAction, MulOne-to_one, NSMul,
+    NSMul-to_smul, Nat-has_add, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class, Ring,
+    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction, SemigroupAction-to_smul,
+    Semiring-to_monoid_with_zero, SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, Submodule-add_comm_group, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-sort, Submodule-smul_mem_class, ZSMul, ZSMul-to_smul, ◌→*◌
 from mathlib.Prelude.Base use
-    Add, Coded, CoeFun, El, Neg, One, SMul, Sub, Zero, ap, ap₂, back, codes, dec, decode, enc,
-    eq_self, eqv, fun_ext, iff_by, in_all, in_all₃, in_all₄, in_eq, in_refl, in_true, law, logic,
-    logicᵖ, of_true, out_all, out_eq, out_iff, recode, refl, subst, sym, via, ∀ᵖ, ∀₂ᵖ, ⊤ᵖ, 𝟘, 𝟙, -◌,
-    ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌,
-    ◌⬝◌, ⟦◌⟧
+    Add, Coded, CoeFun, El, Neg, SMul, Sub, U, Unwrap, Wrap, Zero, ap, codes, enc, in_all, in_all₃,
+    in_eq, in_refl, law, recode, refl, subst, sym, ⇑, ⇓, ∀ᵖ, 𝟘, -◌, ↥◌, ◌+◌, ◌+⟬◌⟭◌, ◌-◌, ◌-⟬◌⟭◌,
+    ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    EquivLike, FunLike, Injective, Set, Set-has_membership, Unique-subsingleton, iff_self,
-    implies_congr_ctx, implies_true, set_of, ⊤, ⊥ₒ, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+    Equiv-equiv_like-coe, FunLike, Set, Set-Unwrap-cast, Set-wrap-cast, has_hadd, has_hmul,
+    has_hsmul
+from mathlib.Prelude.Category use
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    Preadditive, Preadditive-semiring_end, 𝟙ᶜ, 𝟭, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶q⟨◌⟩◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
 from mathlib.Prelude.Topology use
-    AddMonoid-continuous_const_smul_nat, Continuous, ContinuousLinearMap-add,
-    ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
-    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid,
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-continuous_map_class, ContinuousLinearMap-continuous_semilinear_map_class,
-    ContinuousLinearMap-distrib_smul, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousLinearMap-has_mul,
-    ContinuousLinearMap-has_smul, ContinuousLinearMap-is_add_apply,
-    ContinuousLinearMap-is_mul_apply_eq_comp, ContinuousLinearMap-is_one_apply,
-    ContinuousLinearMap-is_smul_apply, ContinuousLinearMap-is_zero_apply,
-    ContinuousLinearMap-mul_action, ContinuousLinearMap-neg, ContinuousLinearMap-one,
-    ContinuousLinearMap-semiring, ContinuousLinearMap-sub, ContinuousLinearMap-zero,
-    ContinuousLinearMapClass, ContinuousMapClass,
-    ContinuousSemilinearMapClass-to_continuous_map_class,
-    ContinuousSemilinearMapClass-to_semilinear_map_class, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-encodes, IsTopologicalGroup, TopologicalSpace, continuous-Subtype-val,
-    separately_continuous_mul_of_continuous_mul, to_continuous_map, ◌→L⟨◌⟩◌, ◌→SL⟨◌⟩◌, ◌→ᶜ◌, ◌∘L◌
-from mathlib.RepresentationTheory.Basic use Representation
-from mathlib.RepresentationTheory.Intertwining use Representation-IntertwiningMap-coded
-use mathlib.RepresentationTheory.Intertwining.Representation
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+    ContinuousAdd, ContinuousLinearMap-add, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_mul, ContinuousLinearMap-semiring,
+    IsTopologicalAddGroup, IsTopologicalAddGroup-encodes, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalGroup, Subtype-topological_space, TopologicalSpace, TopologicalSpace-coded,
+    ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.RepresentationTheory.Continuous.Basic use
+    ContIntertwiningMap, ContIntertwiningMap-add_comm_group, ContIntertwiningMap-coded,
+    ContIntertwiningMap-fun_like, ContIntertwiningMap-fun_like-coe, ContIntertwiningMap-has_add,
+    ContIntertwiningMap-has_module, ContIntertwiningMap-has_smul, ContIntertwiningMap-has_sub,
+    ContIntertwiningMap-has_zero, ContRepresentation, ContRepresentation-coded,
+    ContRepresentation-fun_like, ContRepresentation-fun_like-coe,
+    ContRepresentation-monoid_hom_class
+use mathlib.RepresentationTheory.Continuous.Basic.ContRepresentation
 from mathlib.Topology.Algebra.ContinuousMonoidHom use
-    ContinuousMonoidHom-coded, ContinuousMonoidHom-continuous_map_class,
-    ContinuousMonoidHom-fun_like, ContinuousMonoidHom-fun_like-coe, ContinuousMonoidHom-has_one,
-    ContinuousMonoidHom-monoid_hom_class, ◌→ₜ*◌
-use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom
-from mathlib.Topology.Algebra.Group.Subgroup use Subgroup-is_topological_group_subtype_mem
-from mathlib.Topology.Algebra.Group.ZPow use AddGroup-continuous_const_smul_int
+    ContinuousMonoidHom-fun_like, ContinuousMonoidHom-monoid_hom_class
 from mathlib.Topology.Algebra.Module.Basic use Submodule-is_topological_add_group
-from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-coded, ContinuousLinearEquiv-equiv_like,
-    ContinuousLinearEquiv-equiv_like-coe, ContinuousLinearEquivClass, ◌≃L⟨◌⟩◌
 from mathlib.Topology.Algebra.MulAction use
-    ContinuousSMul, ContinuousSMul-continuous_const_smul, SMulMemClass-continuous_smul
-use mathlib.Topology.Algebra.MulAction.SMulMemClass
+    ContinuousSMul, ContinuousSMul-continuous_const_smul, ContinuousSMul-encodes,
+    SMulMemClass-continuous_smul
 from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-add_comm_group, ContinuousMap-add_comm_monoid, ContinuousMap-continuous_smul,
-    ContinuousMap-has_module, ContinuousMap-is_scalar_tower, ContinuousMap-is_topological_add_group,
-    ContinuousMap-smul_scalar
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use comp
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_rng
-pub mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      coded, coe-comp-coe_symm, comp-coe, continuous, injective, map-add, map-smul
-  pub from mathlib.Topology.Algebra.Module.Equiv.Submodule.ContinuousLinearEquiv use of_eq
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      refl, symm, to_continuous_linear_map, trans
+    ContinuousMap-add_comm_group, ContinuousMap-continuous_smul, ContinuousMap-has_module,
+    ContinuousMap-is_topological_add_group
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+
+mod Action where
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comm
+    unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comp, id
+
+pub mod AddCommGroup where
+  pub from mathlib.Algebra.Group.Defs.AddCommGroup use coded
+
+pub mod ContIntertwiningMap where
+  pub from mathlib.RepresentationTheory.Continuous.Basic.ContIntertwiningMap use
+      add-comp, coded, comp-add, comp-smul, is_intertwining', smul-comp
+  unfoldable pub from mathlib.RepresentationTheory.Continuous.Basic.ContIntertwiningMap use
+      comp, id, map_invariants, map_invariants_of_res, restrict
+
 mod ContinuousLinearMap where
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      add-comp, cancel_left', coded, comp-add, comp-id, comp-neg, comp-smul, comp-sub, comp-zero,
-      comp_assoc, ext, id-comp, is_mul_apply_eq_comp, map-smul, mk, neg-comp, one_def, smul-comp,
-      sub-comp, zero-comp
+      semiring
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.ContinuousLinearMap use
+      cast_of
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, id, to_linear_map_ring_hom
+      comp, id
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
       cod_restrict, dom_restrict, restrict
-mod ContinuousMap where
-  pub from mathlib.Topology.CompactOpen.ContinuousMap use
-      Continuous-const', Continuous-postcomp, Continuous-precomp
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp, comp_apply
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext
-  unfoldable pub from mathlib.Topology.Algebra.Monoid.ContinuousMap use mul_left, mul_right
-  unfoldable pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use comp_clm
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use
-      add_comm_group, add_comm_semigroup, add_zero_class
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use CompatibleSMul
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
+
+mod Equiv where
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_group, add_def
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, to_fun_as_coe
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use intro
+
+  pub mod Linear where
+    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use intro
+
+pub mod Module where
+  pub from mathlib.Algebra.Module.Defs.Module use coded
+
+mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use mk
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.Quiver use
+      Hom-cast_top_module_cat
+
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use set_like
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_top, mem-topᵖ
-  pub from mathlib.Topology.Algebra.Module.Equiv.Submodule.Submodule use top_cont_equiv
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use
       subtype_l
-mod Root where
-  pub from mathlib.Algebra.Group.IsApply use smul_apply, zero_apply, add_apply
-  pub from mathlib.Prelude.Base use refl
 
--- A continuous representation of a group `G` on a `R`-module `V` which is a topological addgroup
--- is a homomorphism `G →* V →L⟨ R ⟩ V`.
-pub record ContRepresentation {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) (V : Type μ)
-    ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-    ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ : Type (κ ⊔ μ) where
-  -- The underlying monoid homomorphism of a continuous representation.
-  pub to_monoid_hom : G →* V →L⟨ R ⟩ V
-  pub open to_monoid_hom use *
+pub mod TopologicalSpace where
+  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use coded
 
-pub mod ContRepresentation where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} where
-    instance pub coded {μ} :
-        ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄
-        → Coded (ContRepresentation R G V)
-    coded = hlevel (codes, ContinuousLinearMap.coded, MonoidHom.coded)
+-- The category of topological representations of a monoid `G` over a topological ring `k`, and
+-- their morphisms.
+pub record TopRep {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃rk : Ring k⦄
+    ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄ : Type (ℓ ⊔ κ ⊔ (μ + 1)) where
+  -- the underlying type of an object in `TopRep k G`
+  pub V : U {μ}
+  pub h_v1 : AddCommGroup V.carrier
+  pub h_v2 : let instance i = h_v1 in Module k V.carrier
+  pub h_v3 : TopologicalSpace V.carrier
+  pub h_v4 :
+      let instance i = h_v1 in
+      let instance j = h_v3 in IsTopologicalAddGroup V.carrier ⦃cG = V.coded⦄
+  pub h_v5 :
+      let instance i = h_v1 in
+      let instance j = h_v2 in let instance l = h_v3 in ContinuousSMul k V.carrier ⦃cX = V.coded⦄
+  -- the underlying continuous representation of an object in `TopRep k G`
+  pub ρ :
+      let instance i = h_v1 in
+      let instance j = h_v2 in
+      let instance l = h_v3 in
+      let instance i₄ = h_v4 in ContRepresentation k G V.carrier ⦃cV = V.coded⦄
 
-    abbrev pub of_monoid_hom {μ} :
-        {V : Type μ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        (to_monoid_hom : G →* V →L⟨ R ⟩ V)
-        → ContRepresentation R G V
-    of_monoid_hom to_monoid_hom = record { to_monoid_hom = to_monoid_hom }
+pub mod TopRep where
+  instance pub coded {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rk : Ring k⦄
+      ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄
+      → Coded (TopRep {ℓ, κ, μ} k G)
+  coded =
+      hlevel
+        (codes, AddCommGroup.coded, Module.coded, TopologicalSpace.coded, ContRepresentation.coded)
 
-  pub fun_like-coe-Injective {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃cG : Coded G⦄ (V : Type μ) ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      → Injective λ (π : ContRepresentation R G V). π.to_fun
-  fun_like-coe-Injective R G V = Injective.fold λ π₁ π₂ x.
-      let e : π₁.to_monoid_hom ≡ π₂.to_monoid_hom =
-        Path.shut
-          let e' : π₁.to_one_hom ≡ π₂.to_one_hom =
-              Path.shut λ i. record { to_fun = x i; map_one'' = rw (back x i) π₁.map_one'' } in
-            λ i. record { to_one_hom = e' i; map_mul'' = rw (back e' i) π₁.map_mul'' } in
-      λ i. record { to_monoid_hom = e i }
+pub from TopRep use coded as TopRep-coded
 
-  instance abbrev pub fun_like {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃cG : Coded G⦄ (V : Type μ) ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      → FunLike (ContRepresentation R G V) G (V →L⟨ R ⟩ V)
-  fun_like R G V = record { coe' = λ π. π.to_fun; coe_injective' = fun_like-coe-Injective R G V }
+unfoldable pub TopRep-V {ℓ κ μ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃rk : Ring k⦄ ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄
+    (r : TopRep {ℓ, κ, μ} k G)
+    → Type μ
+TopRep-V r = r.V.carrier
 
-  instance pub monoid_hom_class {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃cG : Coded G⦄ (V : Type μ) ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      → MonoidHomClass (ContRepresentation R G V) G (V →L⟨ R ⟩ V)
-  unfolding DFunLike.coe
-  monoid_hom_class R G V = record {
-    to_mul_hom_class = MulHomClass.mk λ p. p.map_mul'';
-    to_one_hom_class = OneHomClass.mk λ p. p.map_one'';
+pub mod TopRep where
+  instance unfoldable abbrev pub V-coded {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k}
+      {mG : Monoid G} {r : TopRep {ℓ, κ, μ} k G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄}
+      → Coded (TopRep-V ⦃rk = _⦄ ⦃tk = _⦄ ⦃mG = _⦄ r)
+  unfolding TopRep-V
+  V-coded {r} = r.V.coded
+
+unfoldable pub from TopRep use V-coded as TopRep-V-coded
+
+infixr 1000 ↥ᵀᴿ◌
+abbrev pub ↥ᵀᴿ◌ {ℓ κ μ} :
+    {k : Type ℓ} {ck : Coded k} {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k} {mG : Monoid G}
+    (X : TopRep {ℓ, κ, μ} k ⦃ck = ck⦄ G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄)
+    → Type μ
+↥ᵀᴿ◌ {ck} {rk} {tk} {mG} X = TopRep-V ⦃ck = ck⦄ ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄ X
+
+pub mod TopRep where
+  unfoldable abbrev pub V-wrap {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k}
+      {mG : Monoid G} {r : TopRep {ℓ, κ, μ} k G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄} (x : r.V.carrier)
+      → ↥ᵀᴿ r
+  unfolding TopRep-V
+  V-wrap x = x
+
+  instance abbrev pub V-wrap-cast {ℓ κ μ} :
+      {k : Type ℓ} {ck : Coded k} {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k}
+      {mG : Monoid G} {r : TopRep {ℓ, κ, μ} k ⦃ck = ck⦄ G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄}
+      → Wrap (↥ᵀᴿ r)
+  V-wrap-cast {ck} {r} = record { Inner = r.V.carrier; fn = V-wrap ⦃ck = ck⦄ }
+
+  unfoldable abbrev pub V-unwrap {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k}
+      {mG : Monoid G} {r : TopRep {ℓ, κ, μ} k G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄} (x : ↥ᵀᴿ r)
+      → r.V.carrier
+  unfolding TopRep-V
+  V-unwrap x = x
+
+  instance abbrev pub V-unwrap-cast {ℓ κ μ} :
+      {k : Type ℓ} {ck : Coded k} {G : Type κ} {rk : Ring k} {tk : TopologicalSpace k}
+      {mG : Monoid G} {r : TopRep {ℓ, κ, μ} k ⦃ck = ck⦄ G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄}
+      → Unwrap (↥ᵀᴿ r)
+  V-unwrap-cast {ck} {r} = record { Inner = r.V.carrier; fn = V-unwrap ⦃ck = ck⦄ }
+
+pub from TopRep use V-wrap-cast as TopRep-V-wrap-cast, V-unwrap-cast as TopRep-V-unwrap-cast
+
+pub mod Neg where
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄
+      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} where
+    abbrev pub via_v_carrier : (x : Neg a.V.carrier) → Neg (↥ᵀᴿ a)
+    via_v_carrier x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
+
+pub mod Sub where
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄
+      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} where
+    abbrev pub via_top_rep_v : (x : Sub a.V.carrier) → Sub (↥ᵀᴿ a)
+    via_top_rep_v x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
+
+pub mod ZSMul where
+  abbrev pub via_v_top_rep {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : ZSMul a.V.carrier)
+      → ZSMul (↥ᵀᴿ a)
+  via_v_top_rep x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
+
+pub mod Add where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : Add a.V.carrier)
+      → Add (↥ᵀᴿ a)
+  via_top_rep_v x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
+
+pub mod NSMul where
+  abbrev pub via_v_carrier {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : NSMul a.V.carrier)
+      → NSMul (↥ᵀᴿ a)
+  via_v_carrier x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
+
+pub mod Zero where
+  abbrev pub via_v_top_rep {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : Zero a.V.carrier)
+      → Zero (↥ᵀᴿ a)
+  via_v_top_rep x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : AddMonoid a.V.carrier)
+      → AddMonoid (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_zero = Zero.via_v_top_rep x.to_zero;
+    to_add = Add.via_top_rep_v x.to_add;
+    add_assoc' = unfold TopRep-V in x.add_assoc';
+    zero_add' = unfold TopRep-V in x.zero_add';
+    add_zero' = unfold TopRep-V in x.add_zero';
+    to_nsmul = NSMul.via_v_carrier x.to_nsmul;
+    nsmul_zero' = unfold TopRep-V in x.nsmul_zero';
+    nsmul_succ' = unfold TopRep-V in x.nsmul_succ';
   }
 
-  instance abbrev pub fun_like-coe {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      → CoeFun (ContRepresentation R G V)
-  fun_like-coe {R} {G} {V} = record {
-    Arrow = G → V →L⟨ R ⟩ V;
-    fn = DFunLike.coe {β = λ _. V →L⟨ R ⟩ V};
+pub mod SubNegMonoid where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : SubNegMonoid a.V.carrier)
+      → SubNegMonoid (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_add_monoid = AddMonoid.via_top_rep_v x.to_add_monoid;
+    to_neg = Neg.via_v_carrier x.to_neg;
+    to_sub = Sub.via_top_rep_v x.to_sub;
+    to_zsmul = ZSMul.via_v_top_rep x.to_zsmul;
+    sub_eq_add_neg' = unfold TopRep-V in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold TopRep-V in x.zsmul_zero'';
+    zsmul_succ'' = unfold TopRep-V in x.zsmul_succ'';
+    zsmul_neg'' = unfold TopRep-V in x.zsmul_neg'';
   }
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) where
-    pub to_monoid_hom_apply {μ} :
-        ⦃cG : Coded G⦄ (V : Type μ) ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ (π : ContRepresentation R G V) (g : G)
-        → ⟦ π.to_monoid_hom ⟧ g ≡ ⟦ π ⟧ g
-    unfolding DFunLike.coe
-    to_monoid_hom_apply V π g = refl
+pub mod AddGroup where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : AddGroup a.V.carrier)
+      → AddGroup (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_sub_neg_monoid = SubNegMonoid.via_top_rep_v x.to_sub_neg_monoid;
+    neg_add_cancel' = unfold TopRep-V in x.neg_add_cancel';
+  }
 
-    -- Every continuous representation "is" a representation.
-    abbrev pub to_representation {μ} :
-        (V : Type μ) ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        (π : ContRepresentation R G V)
-        → Representation R G V
-    to_representation V π =
-        MonoidHom.comp ContinuousLinearMap.to_linear_map_ring_hom.to_monoid_hom π.to_monoid_hom
+pub mod AddCommGroup where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : AddCommGroup a.V.carrier)
+      → AddCommGroup (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_add_group = AddGroup.via_top_rep_v x.to_add_group;
+    add_comm' = unfold TopRep-V in x.add_comm';
+  }
 
-pub from ContRepresentation use
-    coded as ContRepresentation-coded, fun_like as ContRepresentation-fun_like,
-    monoid_hom_class as ContRepresentation-monoid_hom_class,
-    fun_like-coe as ContRepresentation-fun_like-coe
+instance abbrev pub TopRep-h_v1 {ℓ κ μ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃rk : Ring k⦄ ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄
+    (r : TopRep {ℓ, κ, μ} k G)
+    → AddCommGroup (↥ᵀᴿ r)
+TopRep-h_v1 r = AddCommGroup.via_top_rep_v r.h_v1
 
--- A continuous intertwining map between two continuous representations is an intertwining map
--- which is also continuous.
-pub record ContIntertwiningMap {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄
-    {V : Type μ} ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-    ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-    ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-    ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ (π₁ : ContRepresentation R G V)
-    (π₂ : ContRepresentation R G W) : Type (μ ⊔ ν) where
-  pub to_continuous_linear_map : V →L⟨ R ⟩ W
-  pub open to_continuous_linear_map use *
-  pub is_intertwining'' :
-      El
-        (∀ᵖ λ (g : G). to_continuous_linear_map ∘L ⟦ π₁ ⟧ g ≡ᵖ ⟦ π₂ ⟧ g ∘L to_continuous_linear_map)
+pub mod SMul where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : SMul α₁ a.V.carrier)
+      → SMul α₁ (↥ᵀᴿ a)
+  via_top_rep_v x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
+
+pub mod SemigroupAction where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : SemigroupAction α₁ a.V.carrier)
+      → SemigroupAction α₁ (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_smul = SMul.via_top_rep_v x.to_smul;
+    mul_smul' = unfold TopRep-V in x.mul_smul';
+  }
+
+pub mod MulAction where
+  abbrev pub via_top_rep {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : MulAction α₁ a.V.carrier)
+      → MulAction α₁ (↥ᵀᴿ a)
+  via_top_rep x = record {
+    to_semigroup_action = SemigroupAction.via_top_rep_v x.to_semigroup_action;
+    one_smul' = unfold TopRep-V in x.one_smul';
+  }
+
+pub mod DistribMulAction where
+  abbrev pub via_top_rep_v {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂}
+      (x : let instance ia = a.h_v1 in DistribMulAction α₁ a.V.carrier)
+      → DistribMulAction α₁ (↥ᵀᴿ a)
+  via_top_rep_v x = record {
+    to_mul_action = MulAction.via_top_rep x.to_mul_action;
+    smul_zero' = unfold TopRep-V in x.smul_zero';
+    smul_add' = unfold TopRep-V in x.smul_add';
+  }
+
+pub mod Module where
+  abbrev pub via_v_top_rep {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂}
+      (x : let instance ia = a.h_v1 in Module α₁ a.V.carrier)
+      → Module α₁ (↥ᵀᴿ a)
+  via_v_top_rep x = record {
+    to_distrib_mul_action = DistribMulAction.via_top_rep_v x.to_distrib_mul_action;
+    add_smul' = unfold TopRep-V in x.add_smul';
+    zero_smul' = unfold TopRep-V in x.zero_smul';
+  }
+
+instance abbrev pub TopRep-h_v2 {ℓ κ μ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃rk : Ring k⦄ ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄
+    (r : TopRep {ℓ, κ, μ} k G)
+    → Module k (↥ᵀᴿ r)
+TopRep-h_v2 r = Module.via_v_top_rep r.h_v2
+
+pub mod TopologicalSpace where
+  abbrev pub via_v_top_rep {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} (x : TopologicalSpace a.V.carrier)
+      → TopologicalSpace (↥ᵀᴿ a)
+  via_v_top_rep x = record {
+    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
+    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
+    is_open_inter' = unfold Set TopRep-V in x.is_open_inter';
+    is_open_s_union' = unfold Set TopRep-V in x.is_open_s_union';
+  }
+
+mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃rk : Ring k⦄ ⦃tk : TopologicalSpace k⦄
+    ⦃mG : Monoid G⦄ where
+  instance abbrev pub TopRep-h_v3 {μ} : (r : TopRep {ℓ, κ, μ} k G) → TopologicalSpace (↥ᵀᴿ r)
+  TopRep-h_v3 r = TopologicalSpace.via_v_top_rep r.h_v3
+
+  instance pub TopRep-h_v4 {μ} : (r : TopRep {ℓ, κ, μ} k G) → IsTopologicalAddGroup (↥ᵀᴿ r)
+  unfolding Set TopRep-V
+  TopRep-h_v4 r = r.h_v4
+
+  instance pub TopRep-h_v5 {μ} : (r : TopRep {ℓ, κ, μ} k G) → ContinuousSMul k (↥ᵀᴿ r)
+  unfolding Set TopRep-V
+  TopRep-h_v5 r = r.h_v5
+
+pub mod TopRep where
+  unfoldable abbrev pub ρ-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : Ring α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂}
+      (x : ContRepresentation α₁ α₂ a.V.carrier ⦃cV = a.V.coded⦄ ⦃gV = a.h_v1⦄ ⦃tV = a.h_v3⦄
+        ⦃tagV = a.h_v4⦄ ⦃modRV = a.h_v2⦄)
+      → ContRepresentation α₁ α₂ (↥ᵀᴿ a)
+  unfolding Set TopRep-V
+  ρ-cast x = x
+
+abbrev pub TopRep-ρ {ℓ κ μ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃rk : Ring k⦄ ⦃tk : TopologicalSpace k⦄ ⦃mG : Monoid G⦄
+    (r : TopRep {ℓ, κ, μ} k G)
+    → ContRepresentation k G (↥ᵀᴿ r)
+TopRep-ρ r = TopRep.ρ-cast r.ρ
+
+pub mod TopRep where
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} where
+    -- The object in the category of topological representations associated to a type equipped with
+    -- a continuous representation. This is the preferred way to construct a term of `TopRep k G`.
+    abbrev pub of {μ} :
+        {X : Type μ} ⦃cX : Coded X⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄
+        ⦃gX : AddCommGroup X⦄ ⦃modkX : Module k X⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tagX : IsTopologicalAddGroup X⦄ ⦃csmkX : ContinuousSMul k X⦄ (ρ : ContRepresentation k G X)
+        → TopRep {ℓ, κ, μ} k G
+    of {X} ⦃gX⦄ ⦃modkX⦄ ⦃tX⦄ ⦃tagX⦄ ⦃csmkX⦄ ρ = record {
+      V = ⟨ X ⟩;
+      h_v1 = gX;
+      h_v2 = modkX;
+      h_v3 = tX;
+      h_v4 = tagX;
+      h_v5 = csmkX;
+      ρ = ρ;
+    }
+
+    pub of_V {μ} :
+        ⦃cG : Coded G⦄ (X : Type μ) ⦃cX : Coded X⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄
+        ⦃mG : Monoid G⦄ ⦃gX : AddCommGroup X⦄ ⦃modkX : Module k X⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tagX : IsTopologicalAddGroup X⦄ ⦃csmkX : ContinuousSMul k X⦄ (ρ : ContRepresentation k G X)
+        → ⟨ ↥ᵀᴿ (of ρ) ⟩ ≡ ⟨ X ⟩
+    unfolding TopRep-V
+    of_V X ρ = refl
+
+  unfoldable abbrev pub of_ρ-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄
+      ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃tα₃ : TopologicalSpace α₃⦄ ⦃tagα₃ : IsTopologicalAddGroup α₃⦄
+      ⦃csmα₁α₃ : ContinuousSMul α₁ α₃⦄ {a : ContRepresentation α₁ α₂ α₃}
+      (x : ContRepresentation α₁ α₂ α₃)
+      → ContRepresentation α₁ α₂ (↥ᵀᴿ (of a))
+  unfolding Set TopRep-V
+  of_ρ-cast x = x
+
+  pub of_ρ {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ (X : Type μ) ⦃cX : Coded X⦄
+      ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ ⦃gX : AddCommGroup X⦄
+      ⦃modkX : Module k X⦄ ⦃tX : TopologicalSpace X⦄ ⦃tagX : IsTopologicalAddGroup X⦄
+      ⦃csmkX : ContinuousSMul k X⦄ (ρ : ContRepresentation k G X)
+      → TopRep-ρ (of ρ) ≡ of_ρ-cast ρ
+  unfolding of_ρ-cast ρ-cast
+  of_ρ X ρ = refl
+
+  -- The type of morphisms in `TopRep k G`.
+  pub record Hom {ℓ κ μ ν} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄
+      ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (A : TopRep {ℓ, κ, μ} k G)
+      (B : TopRep {ℓ, κ, ν} k G) : Type (μ ⊔ ν) where
+    -- The underlying `G`-equivariant linear map.
+    pub hom' : ContIntertwiningMap (TopRep-ρ A) (TopRep-ρ B)
+
+  pub mod Hom where
+    mod _ {ℓ κ μ ν} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄
+        ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ {A : TopRep {ℓ, κ, μ} k G}
+        {B : TopRep {ℓ, κ, ν} k G} where
+      instance pub coded : Coded (Hom A B)
+      coded = hlevel (codes, V-coded, ContIntertwiningMap.coded)
+
+      abbrev pub mk_internal : (hom' : ContIntertwiningMap (TopRep-ρ A) (TopRep-ρ B)) → Hom A B
+      mk_internal hom' = record { hom' = hom' }
+
+      pub ext : {x y : Hom A B} (hom' : x.hom' ≡ y.hom') → x ≡ y
+      ext hom' = ap (λ h. record { hom' = h }) hom'
+
+      pub ext_iff : {x y : Hom A B} → x ≡ y ↔ x.hom' ≡ y.hom'
+      ext_iff = (ap λ z. z.hom', ext)
+
+  from Hom use coded as Hom-coded
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ where
+    pub category-id-comp {μ} :
+        (X Y : TopRep {ℓ, κ, μ} k G)
+        (f : X ⟶q⟨ Quiver.mk (λ (A B : TopRep {ℓ, κ, μ} k G). ⟨ Hom A B ⟩) ⟩ Y)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+              id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+              comp =
+                  λ _ _ _ f g. ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+            }⦄
+            (𝟙ᶜ
+              ⦃catC = record {
+                to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+                id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+              }⦄
+              X)
+            f
+          ≐ f
+    unfolding CategoryStruct-comp CategoryStruct-id ContIntertwiningMap.comp ContIntertwiningMap.id
+        ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe
+    category-id-comp x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
+
+    pub category-comp-id {μ} :
+        (X Y : TopRep {ℓ, κ, μ} k G)
+        (f : X ⟶q⟨ Quiver.mk (λ (A B : TopRep {ℓ, κ, μ} k G). ⟨ Hom A B ⟩) ⟩ Y)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+              id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+              comp =
+                  λ _ _ _ f g. ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+            }⦄
+            f
+            (𝟙ᶜ
+              ⦃catC = record {
+                to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+                id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+              }⦄
+              Y)
+          ≐ f
+    unfolding CategoryStruct-comp CategoryStruct-id ContIntertwiningMap.comp ContIntertwiningMap.id
+        ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe
+    category-comp-id x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
+
+    pub category-assoc {μ} :
+        (W X Y Z : TopRep {ℓ, κ, μ} k G)
+        (f : W ⟶q⟨ Quiver.mk {ℓ ⊔ κ ⊔ (μ + 1), μ} (λ (A B : TopRep {ℓ, κ, μ} k G). ⟨ Hom A B ⟩) ⟩ X)
+        (g : X ⟶q⟨ Quiver.mk {ℓ ⊔ κ ⊔ (μ + 1), μ} (λ (A B : TopRep {ℓ, κ, μ} k G). ⟨ Hom A B ⟩) ⟩ Y)
+        (h : Y ⟶q⟨ Quiver.mk {ℓ ⊔ κ ⊔ (μ + 1), μ} (λ (A B : TopRep {ℓ, κ, μ} k G). ⟨ Hom A B ⟩) ⟩ Z)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+              id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+              comp =
+                  λ _ _ _ f g. ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+            }⦄
+            (◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+                id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+              }⦄
+              f g)
+            h
+          ≐ ◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+                id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+              }⦄
+              f
+              (◌≫◌
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+                  id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+                  comp = λ _ _ _ f g.
+                      ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+                }⦄
+                g h)
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContinuousLinearMap.comp DFunLike.coe
+    category-assoc x _ _ x' x'' x₃ x₄ = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
+
+    instance abbrev pub category {μ} : Category {ℓ ⊔ κ ⊔ (μ + 1), μ} (TopRep k G)
+    category = record {
+      to_category_struct = record {
+        to_quiver = record { Hom = λ A B. ⟨ Hom A B ⟩ };
+        id = λ _. ⇑ (Hom.mk_internal ContIntertwiningMap.id);
+        comp = λ _ _ _ f g. ⇑ (Hom.mk_internal (ContIntertwiningMap.comp (⇓ g).hom' (⇓ f).hom'));
+      };
+      id_comp' = category-id-comp;
+      comp_id' = category-comp-id;
+      assoc' = category-assoc;
+    }
+
+pub from TopRep.Hom use coded as TopRep-Hom-coded
+pub from TopRep use category as TopRep-category
+
+abbrev pub TopRepᶜ {ℓ κ μ} :
+    (k : Type ℓ) ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ (G : Type κ) ⦃cG : Coded G⦄
+    ⦃mG : Monoid G⦄
+    → Category {ℓ ⊔ κ ⊔ (μ + 1), μ} (TopRep {ℓ, κ, μ} k G)
+TopRepᶜ k G = TopRep.category
+
+pub mod TopRep where
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ where
+    pub concrete_category-hom-of_hom {μ} :
+        (X Y : TopRep {ℓ, κ, μ} k G) (f : ContIntertwiningMap (TopRep-ρ X) (TopRep-ρ Y)) → f ≐ f
+    concrete_category-hom-of_hom _ _ _ = in_refl
+
+    pub concrete_category-of_hom-hom {μ} :
+        (X Y : TopRep {ℓ, κ, μ} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y) → ⇑ (Hom.mk_internal (⇓ f).hom') ≐ f
+    concrete_category-of_hom-hom _ _ _ = in_refl
+
+    pub concrete_category-id_apply {μ} :
+        (X : TopRep {ℓ, κ, μ} k G) (x : ↥ᵀᴿ X) → ⟦ (⇓ (𝟙⟨ TopRepᶜ k G ⟩ X)).hom' ⟧ x ≐ x
+    unfolding CategoryStruct-id ContIntertwiningMap.id ContinuousLinearMap.id DFunLike.coe
+    concrete_category-id_apply _ _ = in_refl
+
+    pub concrete_category-comp_apply {μ} :
+        (X Y Z : TopRep {ℓ, κ, μ} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y) (g : Y ⟶⟨ TopRepᶜ k G ⟩ Z)
+        (x : ↥ᵀᴿ X)
+        → ⟦ (⇓ (f ≫ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContinuousLinearMap.comp DFunLike.coe
+    concrete_category-comp_apply _ _ _ _ _ _ = in_refl
+
+    instance abbrev pub concrete_category {μ} :
+        ConcreteCategory {ℓ ⊔ κ ⊔ (μ + 1), μ, μ, μ}
+          (TopRepᶜ k G)
+          (λ (A B : TopRep k G). ContIntertwiningMap (TopRep-ρ A) (TopRep-ρ B))
+          ↥ᵀᴿ◌
+    concrete_category = record {
+      hom = λ _ _ a. (⇓ a).hom';
+      of_hom = λ _ _ a. ⇑ (Hom.mk_internal a);
+      hom_of_hom' = concrete_category-hom-of_hom;
+      of_hom_hom' = concrete_category-of_hom-hom;
+      id_apply' = unfold law in enc (concrete_category-id_apply {μ});
+      comp_apply' = unfold law in enc (concrete_category-comp_apply {μ});
+    }
+
+  pub mod Hom where
+    -- Turn a morphism in `TopRep` back into a `ContIntertwiningMap`.
+    abbrev pub hom {ℓ κ μ} :
+        {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+        ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ {A B : TopRep {ℓ, κ, μ} k G} (f : Hom A B)
+        → ContIntertwiningMap (TopRep-ρ A) (TopRep-ρ B)
+    hom f = hom⟨ concrete_category ⟩ (⇑ f)
+
+pub from TopRep use concrete_category as TopRep-concrete_category
 
 pub mod ContIntertwiningMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ where
-    mod _ {ν} {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} where
-      instance pub coded : Coded (ContIntertwiningMap π₁ π₂)
-      coded = hlevel (codes, ContinuousLinearMap.coded)
+  unfoldable abbrev pub cast_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      {α₄ : Type μ} ⦃cα₄ : Coded α₄⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄
+      ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃tα₃ : TopologicalSpace α₃⦄
+      ⦃tagα₃ : IsTopologicalAddGroup α₃⦄ ⦃csmα₁α₃ : ContinuousSMul α₁ α₃⦄ ⦃gα₄ : AddCommGroup α₄⦄
+      ⦃modα₁α₄ : Module α₁ α₄⦄ ⦃tα₄ : TopologicalSpace α₄⦄ ⦃tagα₄ : IsTopologicalAddGroup α₄⦄
+      ⦃csmα₁α₄ : ContinuousSMul α₁ α₄⦄ {a : ContRepresentation α₁ α₂ α₃}
+      {b : ContRepresentation α₁ α₂ α₄} (x : ContIntertwiningMap a b)
+      → ContIntertwiningMap (TopRep-ρ (TopRep.of a)) (TopRep-ρ (TopRep.of b))
+  unfolding Set TopRep-V
+  cast_of x = x
 
-      pub ext :
-          {f g : ContIntertwiningMap π₁ π₂}
-          (h : f.to_continuous_linear_map ≡ g.to_continuous_linear_map)
+pub mod TopRep where
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {X : Type μ} ⦃cX : Coded X⦄
+      {Y : Type μ} ⦃cY : Coded Y⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄
+      ⦃gX : AddCommGroup X⦄ ⦃modkX : Module k X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tagX : IsTopologicalAddGroup X⦄ ⦃csmkX : ContinuousSMul k X⦄ ⦃gY : AddCommGroup Y⦄
+      ⦃modkY : Module k Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tagY : IsTopologicalAddGroup Y⦄
+      ⦃csmkY : ContinuousSMul k Y⦄ {ρ : ContRepresentation k G X} {σ : ContRepresentation k G Y}
+      (f : ContIntertwiningMap ρ σ) where
+    -- View a `ContIntertwiningMap` as a morphism in `category`.
+    abbrev pub of_hom : of ρ ⟶⟨ TopRepᶜ k G ⟩ of σ
+    of_hom =
+        ConcreteCategory-of_hom (TopRepᶜ k G) ↥ᵀᴿ◌ ⦃i = concrete_category⦄
+          (ContIntertwiningMap.cast_of f)
+
+    pub hom-of_hom : Hom.hom (⇓ of_hom) ≡ ContIntertwiningMap.cast_of f
+    hom-of_hom = refl
+
+  unfoldable abbrev pub of_hom-hom-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a b : TopRep {ℓ, κ, μ} α₁ α₂} (x : a ⟶⟨ TopRepᶜ α₁ α₂ ⟩ b)
+      → of (TopRep-ρ a) ⟶⟨ TopRepᶜ α₁ α₂ ⟩ of (TopRep-ρ b)
+  unfolding Set TopRep-V
+  of_hom-hom-cast x = x
+
+  pub of_hom-hom {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (A B : TopRep {ℓ, κ, μ} k G) (f : A ⟶⟨ TopRepᶜ k G ⟩ B)
+      → of_hom (Hom.hom (⇓ f)) ≡ of_hom-hom-cast f
+  unfolding of_hom-hom-cast
+  of_hom-hom A B f = refl
+
+  pub mod Hom where
+    -- The morphism of topological modules underlying a morphism in `TopRep k G`.
+    abbrev pub to_top_module_cat_hom {ℓ κ μ} :
+        {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+        ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ {A B : TopRep {ℓ, κ, μ} k G} (f : Hom A B)
+        → TopModuleCat.of k (↥ᵀᴿ A) ⟶⟨ TopModuleCat.category k ⟩ TopModuleCat.of k (↥ᵀᴿ B)
+    to_top_module_cat_hom f = TopModuleCat.of_hom (hom f).to_continuous_linear_map
+
+  pub hom-id {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (A : TopRep {ℓ, κ, μ} k G)
+      → Hom.hom (⇓ (𝟙⟨ TopRepᶜ k G ⟩ A)) ≡ ContIntertwiningMap.id
+  unfolding CategoryStruct-id
+  hom-id A = refl
+
+  instance abbrev pub concrete_category-coe {ℓ κ μ} :
+      {k : Type ℓ} {ck : Coded k} {G : Type κ} ⦃cG : Coded G⦄ {tk : TopologicalSpace k}
+      {rk : Ring k} {mG : Monoid G}
+      {X Y : TopRep {ℓ, κ, μ} k ⦃ck = ck⦄ G ⦃rk = rk⦄ ⦃tk = tk⦄ ⦃mG = mG⦄}
+      → CoeFun (X ⟶⟨ TopRepᶜ k ⦃ck = ck⦄ ⦃tk = tk⦄ ⦃rk = rk⦄ G ⦃mG = mG⦄ ⟩ Y)
+  concrete_category-coe {k} {ck} {G} {tk} {rk} {mG} {X} {Y} =
+      let instance cck = ck in
+      let instance irk = rk in
+      let instance itk = tk in
+      let instance imG = mG in
+      record { Arrow = ↥ᵀᴿ X → ↥ᵀᴿ Y; fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧ }
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ where
+    mod _ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ where
+      pub id_apply {μ} : (A : TopRep {ℓ, κ, μ} k G) (a : ↥ᵀᴿ A) → ⟦ 𝟙⟨ TopRepᶜ k G ⟩ A ⟧ a ≡ a
+      unfolding CategoryStruct-id ContIntertwiningMap.id ContinuousLinearMap.id DFunLike.coe
+      id_apply A a = refl
+
+      pub hom-comp {μ} :
+          (A B C : TopRep {ℓ, κ, μ} k G) (f : A ⟶⟨ TopRepᶜ k G ⟩ B) (g : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          → Hom.hom (⇓ (f ≫ g)) ≡ ContIntertwiningMap.comp (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
+      unfolding CategoryStruct-comp
+      hom-comp A B C f g = refl
+
+      pub comp_apply {μ} :
+          {A B C : TopRep {ℓ, κ, μ} k G} (f : A ⟶⟨ TopRepᶜ k G ⟩ B) (g : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          (a : ↥ᵀᴿ A)
+          → ⟦ f ≫ g ⟧ a ≡ ⟦ g ⟧ (⟦ f ⟧ a)
+      unfolding CategoryStruct-comp ContIntertwiningMap.comp ContinuousLinearMap.comp DFunLike.coe
+      comp_apply f g a = refl
+
+      pub hom_ext {μ} :
+          {A B : TopRep {ℓ, κ, μ} k G} {f g : A ⟶⟨ TopRepᶜ k G ⟩ B}
+          (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g))
           → f ≡ g
-      ext {f} h i = record {
-        to_continuous_linear_map = h i;
-        is_intertwining'' = rw (back h i) f.is_intertwining'';
-      }
+      hom_ext hf i = ⇑ (Hom.ext hf i)
 
-      pub to_fun-Injective : Injective λ (f : ContIntertwiningMap π₁ π₂). f.to_fun
-      unfolding DFunLike.coe
-      to_fun-Injective = Injective.fold λ _ _ h. ext (ContinuousLinearMap.ext λ x i. h i x)
+      pub hom_ext_iff {μ} : {A B : TopRep {ℓ, κ, μ} k G} {f g : A ⟶⟨ TopRepᶜ k G ⟩ B}
+          → f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
+      hom_ext_iff = (ap λ z. Hom.hom (⇓ z), hom_ext)
 
-      instance abbrev pub fun_like : FunLike (ContIntertwiningMap π₁ π₂) V W
-      fun_like = record { coe' = λ f. f.to_fun; coe_injective' = to_fun-Injective }
+      pub hom_comm_apply {μ} :
+          {A B : TopRep {ℓ, κ, μ} k G} (f : A ⟶⟨ TopRepᶜ k G ⟩ B) (g : G) (a : ↥ᵀᴿ A)
+          → ⟦ Hom.hom (⇓ f) ⟧ (⟦ ⟦ TopRep-ρ A ⟧ g ⟧ a) ≡ ⟦ ⟦ TopRep-ρ B ⟧ g ⟧ (⟦ Hom.hom (⇓ f) ⟧ a)
+      unfolding ContinuousLinearMap.comp DFunLike.coe
+      hom_comm_apply f g a i = ⟦ ContIntertwiningMap.is_intertwining' (Hom.hom (⇓ f)) g i ⟧ a
 
-      instance pub continuous_linear_map_class :
-          ContinuousLinearMapClass (ContIntertwiningMap π₁ π₂) R V W
-      unfolding DFunLike.coe
-      continuous_linear_map_class = record {
-        to_semilinear_map_class = record {
-          to_add_hom_class = AddHomClass.mk λ f. f.map_add'';
-          to_mul_action_semi_hom_class =
-              MulActionSemiHomClass.intro
-                λ f. ContinuousLinearMap.map-smul f.to_continuous_linear_map;
-        };
-        to_continuous_map_class = ContinuousMapClass.mk λ f. f.cont';
-      }
+      abbrev pub hom_coded {μ} :
+          (x x' : TopRep {ℓ, κ, μ} k G) → Coded (ContIntertwiningMap (TopRep-ρ x) (TopRep-ρ x'))
+      hom_coded _ _ = ContIntertwiningMap.coded
 
-      instance pub continuous_map_class : ContinuousMapClass (ContIntertwiningMap π₁ π₂) V W
-      continuous_map_class = continuous_linear_map_class.to_continuous_map_class
+      instance abbrev pub add_comm_group_hom {μ} :
+          (A B : TopRep {ℓ, κ, μ} k G) → AddCommGroup (A ⟶⟨ TopRepᶜ k G ⟩ B)
+      add_comm_group_hom A B =
+          Equiv.add_comm_group (
+            ConcreteCategory.hom_equiv (TopRepᶜ k G) ⦃cFC = hom_coded⦄ ⦃conCFC = concrete_category⦄)
 
-      pub is_intertwining' : (f : ContIntertwiningMap π₁ π₂) (g : G)
-          → f.to_continuous_linear_map ∘L ⟦ π₁ ⟧ g ≡ ⟦ π₂ ⟧ g ∘L f.to_continuous_linear_map
-      is_intertwining' f g = dec (f.is_intertwining'' ⬝ g)
+      pub hom-zero {μ} :
+          (A B : TopRep {ℓ, κ, μ} k G) → Hom.hom (⇓ (𝟘 {α = A ⟶⟨ TopRepᶜ k G ⟩ B})) ≡ 𝟘
+      unfolding ConcreteCategory.hom_equiv
+      hom-zero A B = refl
 
-      -- Any continuous intertwining map is an intertwining map.
-      abbrev pub to_intertwining_map : (f : ContIntertwiningMap π₁ π₂)
-          → Representation.IntertwiningMap
-              (ContRepresentation.to_representation R G V π₁)
-              (ContRepresentation.to_representation R G W π₂)
-      to_intertwining_map f =
-          let x : V →ₗ⟨ R ⟩ W = f.to_linear_map in
-          record {
-            to_linear_map = x;
-            is_intertwining'' =
-                unfold ContinuousLinearMap.comp ContinuousLinearMap.to_linear_map_ring_hom
-                  DFunLike.coe in
-                in_all λ g. in_eq (ap (λ a. a.to_linear_map) (is_intertwining' f g));
+      pub hom-add {μ} : (A B : TopRep {ℓ, κ, μ} k G) (f g : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          → Hom.hom (⇓ (f + g)) ≡ Hom.hom (⇓ f) + Hom.hom (⇓ g)
+      unfolding ConcreteCategory.hom_equiv
+      hom-add A B f g = refl
+
+      pub hom-sub {μ} : (A B : TopRep {ℓ, κ, μ} k G) (f g : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          → Hom.hom (⇓ (f - g)) ≡ Hom.hom (⇓ f) - Hom.hom (⇓ g)
+      unfolding ConcreteCategory.hom_equiv
+      hom-sub A B f g = refl
+
+    mod _ {μ} {X : Type μ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄ ⦃tk : TopologicalSpace k⦄
+        ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ ⦃gX : AddCommGroup X⦄ ⦃modkX : Module k X⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃tagX : IsTopologicalAddGroup X⦄ ⦃csmkX : ContinuousSMul k X⦄
+        ⦃gY : AddCommGroup Y⦄ ⦃modkY : Module k Y⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃tagY : IsTopologicalAddGroup Y⦄ ⦃csmkY : ContinuousSMul k Y⦄ {ρ : ContRepresentation k G X}
+        {σ : ContRepresentation k G Y} (f g : ContIntertwiningMap ρ σ) where
+      pub of_hom-add : of_hom (f + g) ≡ of_hom f + of_hom g
+      unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.cast_of
+      of_hom-add = refl
+
+      pub of_hom-sub : of_hom (f - g) ≡ of_hom f - of_hom g
+      unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.cast_of
+      of_hom-sub = refl
+
+    mod _ ⦃tk : TopologicalSpace k⦄ where
+      pub comp-add' {μ} :
+          ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (A B C : TopRep {ℓ, κ, μ} k G) (f : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          (g h : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          → f ≫ (g + h) ≡ f ≫ g + f ≫ h
+      unfolding ConcreteCategory.hom_equiv
+      comp-add' A B C f g h =
+          hom_ext unfold CategoryStruct-comp in simp ContIntertwiningMap.add-comp
+
+      pub add-comp' {μ} :
+          ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (A B C : TopRep {ℓ, κ, μ} k G) (f g : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          (h : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          → (f + g) ≫ h ≡ f ≫ h + g ≫ h
+      unfolding ConcreteCategory.hom_equiv
+      add-comp' A B C f g h =
+          hom_ext unfold CategoryStruct-comp in simp ContIntertwiningMap.comp-add
+
+      instance abbrev pub preadditive {μ} :
+          ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ → Preadditive (TopRepᶜ {ℓ, κ, μ} k G)
+      preadditive =
+          Preadditive.of_defaults add_comm_group_hom (recode (add-comp' {μ}))
+            (recode (comp-add' {μ}))
+
+      instance abbrev pub module_hom {μ} :
+          ⦃rk : CommRing k⦄ ⦃mG : Monoid G⦄ {A B : TopRep {ℓ, κ, μ} k G}
+          → Module k (A ⟶⟨ TopRepᶜ k G ⟩ B)
+      module_hom {A} {B} =
+          let instance cmG = hom_coded {μ} in
+          let e =
+            ConcreteCategory.hom_equiv (category {ℓ, κ, μ} {k = k} {G = G})
+              ⦃conCFC = concrete_category {ℓ, κ, μ} {k = k} {G = G}⦄ {X = A} {Y = B} in
+          AddEquiv.module k record {
+            to_equiv = e;
+            map_add'' = λ x y. in_eq (
+                subst (λ f. f (x + y) ≡ f x + f y) (sym (Equiv.to_fun_as_coe e))
+                  (ap ⟦ e ⟧ (Equiv.add_def e x y) ∙ Equiv.apply_symm_apply e _));
           }
 
-    mod _ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {π₁ : ContRepresentation R G V} where
-      -- The identity continuous intertwining map.
-      unfoldable pub id : ContIntertwiningMap π₁ π₁
-      id =
-          let x : V →L⟨ R ⟩ V = ContinuousLinearMap.id R V in
+      pub hom-smul {μ} :
+          ⦃rk : CommRing k⦄ ⦃mG : Monoid G⦄ {A B : TopRep {ℓ, κ, μ} k G} (r : k)
+          (f : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          → Hom.hom (⇓ (r • f)) ≡ r • Hom.hom (⇓ f)
+      unfolding ConcreteCategory.hom_equiv
+      hom-smul r f = refl
+
+    pub of_hom-smul {μ} :
+        {X : Type μ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄ ⦃tk : TopologicalSpace k⦄
+        ⦃rk : CommRing k⦄ ⦃mG : Monoid G⦄ ⦃gX : AddCommGroup X⦄ ⦃modkX : Module k X⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃tagX : IsTopologicalAddGroup X⦄ ⦃csmkX : ContinuousSMul k X⦄
+        ⦃gY : AddCommGroup Y⦄ ⦃modkY : Module k Y⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃tagY : IsTopologicalAddGroup Y⦄ ⦃csmkY : ContinuousSMul k Y⦄ {ρ : ContRepresentation k G X}
+        {σ : ContRepresentation k G Y} (r : k) (f : ContIntertwiningMap ρ σ)
+        → of_hom (r • f) ≡ r • of_hom f
+    unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.cast_of
+    of_hom-smul r f = refl
+
+    mod _ ⦃tk : TopologicalSpace k⦄ ⦃rk : CommRing k⦄ ⦃mG : Monoid G⦄ where
+      pub smul-comp' {μ} :
+          (A B C : TopRep {ℓ, κ, μ} k G) (r : k) (f : A ⟶⟨ TopRepᶜ k G ⟩ B)
+          (g : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          → (r • f) ≫ g ≡ r • f ≫ g
+      smul-comp' A B C r f g = hom_ext (
+          hom-comp A B C (r • f) g
+          ∙ ap (ContIntertwiningMap.comp (Hom.hom (⇓ g))) (hom-smul r f)
+          ∙ ContIntertwiningMap.comp-smul r _ _
+          ∙ sym (hom-smul r (f ≫ g) ∙ ap (r •◌) (hom-comp A B C f g)))
+
+      pub comp-smul' {μ} :
+          (A B C : TopRep {ℓ, κ, μ} k G) (f : A ⟶⟨ TopRepᶜ k G ⟩ B) (r : k)
+          (g : B ⟶⟨ TopRepᶜ k G ⟩ C)
+          → f ≫ (r • g) ≡ r • f ≫ g
+      unfolding CategoryStruct-comp ConcreteCategory.hom_equiv
+      comp-smul' A B C f r g = hom_ext (ContIntertwiningMap.smul-comp r _ _)
+
+      instance abbrev pub linear {μ} : Linear k (TopRepᶜ {ℓ, κ, μ} k G)
+      linear =
+          Linear.of_defaults (λ _ _. module_hom) (recode (smul-comp' {μ})) (recode (comp-smul' {μ}))
+
+pub from TopRep use
+    concrete_category-coe as TopRep-concrete_category-coe,
+    add_comm_group_hom as TopRep-add_comm_group_hom, preadditive as TopRep-preadditive,
+    module_hom as TopRep-module_hom, linear as TopRep-linear
+
+pub mod FunLike {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃tα₁ : TopologicalSpace α₁⦄
+    ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂} where
+  unfoldable abbrev pub cast_to_module_cat : (x : ↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a)
+      → let instance ia = TopModuleCat.topological_space_carrier α₁ (TopModuleCat.of α₁ (↥ᵀᴿ a)) in
+        ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+        →L⟨ α₁ ⟩ ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+  unfolding ModuleCat-carrier Set
+  cast_to_module_cat x = x
+
+  abbrev pub via_of_top_module_cat :
+      (x : FunLike (ContRepresentation α₁ α₂ (↥ᵀᴿ a)) α₂ (↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a))
+      → let instance ia = TopModuleCat.topological_space_carrier α₁ (TopModuleCat.of α₁ (↥ᵀᴿ a)) in
+        FunLike (ContRepresentation α₁ α₂ (↥ᵀᴿ a)) α₂ (
+          ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+          →L⟨ α₁ ⟩ ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat)
+  via_of_top_module_cat x = record {
+    coe' = λ a a''. cast_to_module_cat (x.coe' a a'');
+    coe_injective' = unfold ModuleCat-carrier Set in x.coe_injective';
+  }
+
+  unfoldable abbrev pub cast_clm_top_module_cat : (x : ↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a)
+      → let instance ia = TopModuleCat.topological_space_carrier α₁ (TopModuleCat.of α₁ (↥ᵀᴿ a)) in
+        ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+        →L⟨ α₁ ⟩ ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+  unfolding ModuleCat-carrier Set
+  cast_clm_top_module_cat x = x
+
+  abbrev pub via_of_to_module_cat :
+      (x : FunLike (ContRepresentation α₁ α₂ (↥ᵀᴿ a)) α₂ (↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a))
+      → let instance ia = TopModuleCat.topological_space_carrier α₁ (TopModuleCat.of α₁ (↥ᵀᴿ a)) in
+        FunLike (ContRepresentation α₁ α₂ (↥ᵀᴿ a)) α₂ (
+          ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat
+          →L⟨ α₁ ⟩ ↥ᴹ (TopModuleCat.of α₁ (↥ᵀᴿ a)).to_module_cat)
+  via_of_to_module_cat x = record {
+    coe' = λ a a''. cast_clm_top_module_cat (x.coe' a a'');
+    coe_injective' = unfold ModuleCat-carrier Set in x.coe_injective';
+  }
+
+pub mod TopRep where
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} where
+    pub to_action_top_mod_func-comm-continuous_add {μ} :
+        ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (Y : TopRep {ℓ, κ, μ} k G)
+        → ContinuousAdd
+            (↥ᴹ (TopModuleCat.of k (↥ᵀᴿ Y)).to_module_cat)
+            ⦃tM = TopModuleCat.topological_space_carrier k (TopModuleCat.of k (↥ᵀᴿ Y))⦄
+    to_action_top_mod_func-comm-continuous_add Y =
+        IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄
+          ⦃i = TopModuleCat.is_topological_add_group_carrier k (TopModuleCat.of k (↥ᵀᴿ Y))⦄
+
+    pub to_action_top_mod_func-comm {μ} :
+        ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄
+        {X Y : TopRep {ℓ, κ, μ} k G} (f : X ⟶⟨ TopRepᶜ k G ⟩ Y)
+        → let instance iY = to_action_top_mod_func-comm-continuous_add Y in
+          let instance iX = to_action_top_mod_func-comm-continuous_add X in
+          (g : G)
+          → (⟦ MonoidHom.comp
+                  (RingEquiv.to_monoid_hom (RingEquiv.symm (TopModuleCat.end_ring_equiv
+                      (TopModuleCat.of k (↥ᵀᴿ X)))))
+                  (MonoidHom.of_class
+                    ⦃flF = FunLike.via_of_top_module_cat (ContRepresentation.fun_like k G (↥ᵀᴿ X))⦄
+                    ⦃mhF = unfold ModuleCat-carrier Set in
+                      ContRepresentation.monoid_hom_class k ⦃cR = ck⦄ G ⦃cG = cG⦄
+                        (↥ᵀᴿ X)
+                        ⦃cV = _⦄
+                        ⦃gV = TopRep-h_v1 ⦃ck = ck⦄ X⦄
+                        ⦃tV = _⦄
+                        ⦃tagV = TopRep-h_v4 ⦃ck = ck⦄ X⦄
+                        ⦃modRV = TopRep-h_v2 ⦃ck = ck⦄ X⦄⦄
+                    (TopRep-ρ X)) ⟧
+                g).as_hom
+              ≫ Hom.to_top_module_cat_hom (⇓ f)
+            ≐ Hom.to_top_module_cat_hom (⇓ f)
+              ≫ (⟦ MonoidHom.comp
+                    (RingEquiv.to_monoid_hom (RingEquiv.symm (TopModuleCat.end_ring_equiv
+                        (TopModuleCat.of k (↥ᵀᴿ Y)))))
+                    (MonoidHom.of_class
+                      ⦃flF = FunLike.via_of_top_module_cat
+                        (ContRepresentation.fun_like k G (↥ᵀᴿ Y))⦄
+                      ⦃mhF = unfold ModuleCat-carrier Set in
+                        ContRepresentation.monoid_hom_class k ⦃cR = ck⦄ G ⦃cG = cG⦄
+                          (↥ᵀᴿ Y)
+                          ⦃cV = _⦄
+                          ⦃gV = TopRep-h_v1 ⦃ck = ck⦄ Y⦄
+                          ⦃tV = _⦄
+                          ⦃tagV = TopRep-h_v4 ⦃ck = ck⦄ Y⦄
+                          ⦃modRV = TopRep-h_v2 ⦃ck = ck⦄ Y⦄⦄
+                      (TopRep-ρ Y)) ⟧
+                  g).as_hom
+    unfolding CategoryStruct-comp DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+        RingEquiv.to_ring_hom TopModuleCat.end_ring_equiv
+    to_action_top_mod_func-comm f =
+        let ff = ⇓ f in
+        λ g.
+          let h = ContIntertwiningMap.is_intertwining' (Hom.hom ff) g in
+          in_eq (
+            ConcreteCategory.ext ⦃cFC = TopModuleCat.hom_coded⦄ ⦃cCC = TopModuleCat.carrier_coded⦄
+              ⦃flFC = _⦄ ⦃conCFC = TopModuleCat.concrete_category k⦄
+              unfold TopModuleCat.end_ring_equiv-cast_hom in h)
+
+    pub to_action_top_mod_func-continuous_add {μ} :
+        ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (X : TopRep {ℓ, κ, μ} k G)
+        → ContinuousAdd
+            (↥ᴹ (TopModuleCat.of k (↥ᵀᴿ X)).to_module_cat)
+            ⦃tM = TopModuleCat.topological_space_carrier k (TopModuleCat.of k (↥ᵀᴿ X))⦄
+    unfolding ModuleCat-carrier Set
+    to_action_top_mod_func-continuous_add X =
+        IsTopologicalAddGroup-to_continuous_add ⦃cG = _⦄ ⦃tG = _⦄ ⦃gG = _⦄
+          ⦃i = TopRep-h_v4 ⦃ck = ck⦄ X⦄
+
+    pub to_action_top_mod_func-monoid_hom_class {μ} :
+        ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄
+        (X : TopRep {ℓ, κ, μ} k G)
+        → let instance iX = TopModuleCat.topological_space_carrier k (TopModuleCat.of k (↥ᵀᴿ X)) in
+          MonoidHomClass
+            (ContRepresentation k G (↥ᵀᴿ X))
+            G
+            (↥ᴹ (TopModuleCat.of k (↥ᵀᴿ X)).to_module_cat
+              →L⟨ k ⟩ ↥ᴹ (TopModuleCat.of k (↥ᵀᴿ X)).to_module_cat)
+            ⦃moN = MulOneClass.to_mul_one
+              ⦃i = (NonAssocSemiring.to_mul_zero_one_class
+                ⦃i = Semiring.to_non_assoc_semiring
+                  ⦃i = ContinuousLinearMap.semiring
+                    ⦃caM₁ = unfold ModuleCat-carrier Set in
+                      IsTopologicalAddGroup-to_continuous_add ⦃cG = _⦄ ⦃tG = _⦄ ⦃gG = _⦄
+                        ⦃i = TopRep-h_v4 ⦃ck = ck⦄ X⦄⦄⦄⦄).to_mul_one_class⦄⦄
+            ⦃flF = FunLike.via_of_to_module_cat (ContRepresentation.fun_like k G (↥ᵀᴿ X))⦄
+    unfolding ModuleCat-carrier Set
+    to_action_top_mod_func-monoid_hom_class ⦃cG⦄ X =
+        ContRepresentation.monoid_hom_class k ⦃cR = ck⦄ G ⦃cG = cG⦄ (↥ᵀᴿ X) ⦃cV = _⦄
+          ⦃gV = TopRep-h_v1 ⦃ck = ck⦄ X⦄ ⦃tV = _⦄ ⦃tagV = TopRep-h_v4 ⦃ck = ck⦄ X⦄
+          ⦃modRV = TopRep-h_v2 ⦃ck = ck⦄ X⦄
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ where
+    -- The functor sending a topological representation to the corresponding object in
+    -- `Action (TopModuleCat k) G`.
+    abbrev pub to_action_top_mod_func {μ} :
+        TopRepᶜ {ℓ, κ, μ} k G ⥤ Actionᶜ (TopModuleCat.category {ℓ, μ} k) G
+    to_action_top_mod_func = record {
+      obj = λ X.
+          let instance iX = to_action_top_mod_func-continuous_add X in
+          let instance iX' = to_action_top_mod_func-monoid_hom_class X in
+          let instance iX'' =
+            TopModuleCat.topological_space_carrier k (TopModuleCat.of k (↥ᵀᴿ X)) in
+          let instance iX₃ =
+            FunLike.via_of_to_module_cat (ContRepresentation.fun_like k G (↥ᵀᴿ X)) in
+          let instance iX₄ =
+            TopModuleCat.is_topological_add_group_carrier k (TopModuleCat.of k (↥ᵀᴿ X)) in
           record {
-            to_continuous_linear_map = x;
-            is_intertwining'' = in_all λ g. in_eq (
-                ContinuousLinearMap.id-comp _
-                ∙ sym {a = ⟦ π₁ ⟧ g ∘L ContinuousLinearMap.id R V} (ContinuousLinearMap.comp-id _));
-          }
-
-      pub to_continuous_linear_map-id : id.to_continuous_linear_map ≡ ContinuousLinearMap.id R V
-      unfolding id
-      to_continuous_linear_map-id = refl
-
-    mod _ {ν} {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} where
-      pub ext_iff : {f g : ContIntertwiningMap π₁ π₂}
-          → f ≡ g ↔ f.to_continuous_linear_map ≡ g.to_continuous_linear_map
-      ext_iff = (ap λ s. s.to_continuous_linear_map, ext)
-
-      pub to_continuous_linear_map-Injective :
-          Injective λ (f : ContIntertwiningMap π₁ π₂). f.to_continuous_linear_map
-      to_continuous_linear_map-Injective = Injective.fold λ _ _. ext
-
-      pub to_intertwining_map-Injective : Injective (to_intertwining_map {π₁ = π₁} {π₂ = π₂})
-      unfolding DFunLike.coe
-      to_intertwining_map-Injective = Injective.fold λ a b e.
-          ext (ContinuousLinearMap.ext λ x. ap (λ f. f.to_linear_map.to_add_hom.to_fun x) e)
-
-      instance abbrev pub fun_like-coe : CoeFun (ContIntertwiningMap π₁ π₂)
-      fun_like-coe = record { Arrow = V → W; fn = DFunLike.coe {β = λ _. W} }
-
-    pub id_apply :
-        ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {π₁ : ContRepresentation R G V}
-        (v : V)
-        → ⟦ id {π₁ = π₁} ⟧ v ≡ v
-    unfolding id ContinuousLinearMap.id DFunLike.coe
-    id_apply v = refl
-
-    mod _ {ν} {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-        (f : ContIntertwiningMap π₁ π₂) where
-      pub to_continuous_linear_map_apply : (v : V) → ⟦ f.to_continuous_linear_map ⟧ v ≡ ⟦ f ⟧ v
-      unfolding DFunLike.coe
-      to_continuous_linear_map_apply v = refl
-
-      pub is_intertwining : (g : G) (v : V) → ⟦ f ⟧ (⟦ ⟦ π₁ ⟧ g ⟧ v) ≡ ⟦ ⟦ π₂ ⟧ g ⟧ (⟦ f ⟧ v)
-      unfolding ContinuousLinearMap.to_linear_map_ring_hom DFunLike.coe
-      is_intertwining g v =
-          Representation.IntertwiningMap.is_intertwining _ _ (to_intertwining_map f) g v
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ {U : Type ℓ₅} ⦃cU : Coded U⦄ ⦃mG : Monoid G⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ ⦃gU : AddCommGroup U⦄
-      ⦃modRU : Module R U⦄ ⦃tU : TopologicalSpace U⦄ ⦃tagU : IsTopologicalAddGroup U⦄
-      {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-      {π₃ : ContRepresentation R G U} (f : ContIntertwiningMap π₂ π₃)
-      (g : ContIntertwiningMap π₁ π₂) where
-    -- The composition of two continuous intertwining maps is a continuous intertwining map.
-    unfoldable pub comp : ContIntertwiningMap π₁ π₃
-    comp = record {
-      to_continuous_linear_map = f.to_continuous_linear_map ∘L g.to_continuous_linear_map;
-      is_intertwining'' = in_all λ h.
-          rw (ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R}, is_intertwining',
-              ← ContinuousLinearMap.comp_assoc {σ₂₄ = RingHom.id R} f.to_continuous_linear_map
-                (⟦ π₂ ⟧ h) g.to_continuous_linear_map,
-              is_intertwining', ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R})
-            in_refl;
+            V' = TopModuleCat.of k (↥ᵀᴿ X);
+            ρ =
+                MonoidHom.comp
+                  (RingEquiv.to_monoid_hom (RingEquiv.symm (TopModuleCat.end_ring_equiv
+                      (TopModuleCat.of k (↥ᵀᴿ X)))))
+                  (MonoidHom.of_class (TopRep-ρ X));
+          };
+      map = λ X.
+          let instance iX = to_action_top_mod_func-continuous_add X in
+          let instance iX' = to_action_top_mod_func-monoid_hom_class X in
+          let instance iX'' =
+            TopModuleCat.topological_space_carrier k (TopModuleCat.of k (↥ᵀᴿ X)) in
+          let instance iX₃ =
+            FunLike.via_of_to_module_cat (ContRepresentation.fun_like k G (↥ᵀᴿ X)) in
+          let instance iX₄ =
+            TopModuleCat.is_topological_add_group_carrier k (TopModuleCat.of k (↥ᵀᴿ X)) in
+          λ Y f. record {
+            out = record {
+              hom = Hom.to_top_module_cat_hom (⇓ f);
+              comm' =
+                  unfold FunLike.cast_clm_top_module_cat FunLike.cast_to_module_cat
+                    ModuleCat-carrier ModuleCat.carrier-unwrap ModuleCat.carrier-wrap Set.Unwrapᵖ
+                    Set.wrap in
+                  in_all λ g. to_action_top_mod_func-comm ⦃ck = ck⦄ ⦃cG = cG⦄ f g;
+            };
+          };
+      map_id' =
+          unfold Action.Hom.id CategoryStruct-id ContIntertwiningMap.id ModuleCat-carrier
+            MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Set
+            TopModuleCat.end_ring_equiv in
+          λ _. in_refl;
+      map_comp' =
+          unfold Action.Hom.comp CategoryStruct-comp ContIntertwiningMap.comp ModuleCat-carrier
+            MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Set
+            TopModuleCat.end_ring_equiv in
+          λ _ _ _ _ _. in_refl;
     }
 
-    pub to_continuous_linear_map-comp :
-        comp.to_continuous_linear_map ≡ f.to_continuous_linear_map ∘L g.to_continuous_linear_map
-    unfolding comp
-    to_continuous_linear_map-comp = refl
+    pub from_action_top_mod_func-is_intertwining' {μ} :
+        {X Y : Action (TopModuleCat.category {ℓ, μ} k) G}
+        (f : X ⟶⟨ Actionᶜ (TopModuleCat.category k) G ⟩ Y)
+        → let instance iX = TopModuleCat.topological_space_carrier k X.V' in
+          let instance iY = TopModuleCat.topological_space_carrier k Y.V' in
+          let instance i = TopModuleCat.is_topological_add_group_carrier k X.V' in
+          let instance j = TopModuleCat.is_topological_add_group_carrier k Y.V' in
+          (g : G)
+          → TopModuleCat.Hom.hom (⇓ (⇓ f).hom)
+              ∘L ⟦ ContRepresentation.of_monoid_hom (
+                    MonoidHom.comp
+                      (RingEquiv.to_monoid_hom (TopModuleCat.end_ring_equiv X.V'))
+                      X.ρ) ⟧
+                  g
+            ≐ ⟦ ContRepresentation.of_monoid_hom (
+                  MonoidHom.comp (RingEquiv.to_monoid_hom (TopModuleCat.end_ring_equiv Y.V')) Y.ρ) ⟧
+                g
+              ∘L TopModuleCat.Hom.hom (⇓ (⇓ f).hom)
+    unfolding CategoryStruct-comp DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    from_action_top_mod_func-is_intertwining' f g =
+        simp TopModuleCat.end_ring_equiv_apply
+          (in_eq (ap TopModuleCat.Hom.hom λ i. ⇓ (Action.Hom.comm (⇓ f) g i)))
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} where
-    pub has_add-is_intertwining' : (f g : ContIntertwiningMap π₁ π₂) (g' : G)
-        → (f.to_continuous_linear_map + g.to_continuous_linear_map) ∘L ⟦ π₁ ⟧ g'
-          ≐ ⟦ π₂ ⟧ g' ∘L (f.to_continuous_linear_map + g.to_continuous_linear_map)
-    has_add-is_intertwining' f g g' = in_eq (
-        rw (ContinuousLinearMap.add-comp ⦃modR₁M₁ = modRV⦄ ⦃modR₂M₂ = modRV⦄ ⦃modR₃M₃ = modRW⦄ _,
-          is_intertwining' f g', is_intertwining',
-          ContinuousLinearMap.comp-add {σ₁₃ = RingHom.id R} (⟦ π₂ ⟧ g') f.to_continuous_linear_map
-            g.to_continuous_linear_map))
-
-    instance abbrev pub has_add : Add (ContIntertwiningMap π₁ π₂)
-    has_add = record {
-      add = λ f g. record {
-        to_continuous_linear_map = f.to_continuous_linear_map + g.to_continuous_linear_map;
-        is_intertwining'' = in_all (has_add-is_intertwining' f g);
-      };
+    -- The functor sending an object in `Action (TopModuleCat k) G` to the corresponding topological
+    -- representation.
+    abbrev pub from_action_top_mod_func {μ} :
+        Actionᶜ (TopModuleCat.category {ℓ, μ} k) G ⥤ TopRepᶜ {ℓ, κ, μ} k G
+    from_action_top_mod_func = record {
+      obj = λ X.
+          let instance iX = TopModuleCat.topological_space_carrier k X.V' in
+          let instance iX' = TopModuleCat.is_topological_add_group_carrier k X.V' in
+          let instance iX'' = TopModuleCat-continuous_smul X.V' in
+          of (ContRepresentation.of_monoid_hom
+            (MonoidHom.comp (RingEquiv.to_monoid_hom (TopModuleCat.end_ring_equiv X.V')) X.ρ));
+      map = λ X.
+          let instance iX = TopModuleCat.topological_space_carrier k X.V' in
+          let instance iX' = TopModuleCat.is_topological_add_group_carrier k X.V' in
+          let instance iX'' = TopModuleCat-continuous_smul X.V' in
+          λ Y.
+            let instance iY = TopModuleCat.topological_space_carrier k Y.V' in
+            let instance iY' = TopModuleCat.is_topological_add_group_carrier k Y.V' in
+            λ f. of_hom ⦃csmkY = _⦄ (record {
+              to_continuous_linear_map = TopModuleCat.Hom.hom (⇓ (⇓ f).hom);
+              is_intertwining'' = in_all (from_action_top_mod_func-is_intertwining' f);
+            });
+      map_id' =
+          unfold Action.Hom.id CategoryStruct-comp CategoryStruct-id ContIntertwiningMap.id
+            DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom Set TopRep-V in
+          λ _. let u = k in let v = mG in in_refl;
+      map_comp' =
+          unfold Action.Hom.comp CategoryStruct-comp ContIntertwiningMap.comp DFunLike.coe
+            MulEquiv.to_monoid_hom RingEquiv.to_ring_hom Set TopRep-V in
+          λ _ _ _ _ _. let u = k in let v = mG in in_refl;
     }
 
-    pub to_continuous_linear_map-add : (f g : ContIntertwiningMap π₁ π₂)
-        → (f + g).to_continuous_linear_map ≡ f.to_continuous_linear_map + g.to_continuous_linear_map
-    to_continuous_linear_map-add f g = refl
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄
+      {a : TopRep {ℓ, κ, μ} α₁ α₂} where
+    unfoldable abbrev pub to_action_from_action-cast_hom_map : (x : ↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a)
+        → ◌→L⟨◌⟩◌
+            (↥ᴹ ((to_action_top_mod_func).obj a).V'.to_module_cat)
+            ⦃tM = TopModuleCat.topological_space_carrier α₁ ((to_action_top_mod_func).obj a).V'⦄
+            α₁
+            (↥ᵀᴿ a)
+    unfolding ModuleCat-carrier Set
+    to_action_from_action-cast_hom_map x = x
 
-    pub add_apply : (f g : ContIntertwiningMap π₁ π₂) (v : V) → ⟦ f + g ⟧ v ≡ ⟦ f ⟧ v + ⟦ g ⟧ v
-    unfolding DFunLike.coe
-    add_apply f g v = refl
+    unfoldable abbrev pub to_action_from_action-cast_inv_map : (x : ↥ᵀᴿ a →L⟨ α₁ ⟩ ↥ᵀᴿ a)
+        → ◌→L⟨◌⟩◌
+            (↥ᵀᴿ a)
+            α₁
+            (↥ᴹ (to_action_top_mod_func.obj a).V'.to_module_cat)
+            ⦃tN = TopModuleCat.topological_space_carrier α₁ (to_action_top_mod_func.obj a).V'⦄
+    unfolding ModuleCat-carrier Set
+    to_action_from_action-cast_inv_map x = x
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ {U : Type ℓ₅} ⦃cU : Coded U⦄ ⦃mG : Monoid G⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ ⦃gU : AddCommGroup U⦄
-      ⦃modRU : Module R U⦄ ⦃tU : TopologicalSpace U⦄ ⦃tagU : IsTopologicalAddGroup U⦄
-      {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-      {π₃ : ContRepresentation R G U} (f : ContIntertwiningMap π₂ π₃) where
-    pub comp-add : (g h : ContIntertwiningMap π₁ π₂) → comp f (g + h) ≡ comp f g + comp f h
-    unfolding comp
-    comp-add g h = ext (ContinuousLinearMap.comp-add _ _ _)
+    unfoldable abbrev pub to_action_from_action-cast :
+        (x : let instance ia =
+            TopModuleCat.topological_space_carrier α₁ (to_action_top_mod_func.obj a).V' in
+          let instance i =
+            TopModuleCat.is_topological_add_group_carrier α₁ (to_action_top_mod_func.obj a).V' in
+          of (TopRep-ρ a)
+          ⟶⟨ TopRepᶜ α₁ α₂ ⟩
+            of ⦃csmkX = (to_action_top_mod_func.obj a).V'.continuous_smul⦄ (
+              ContRepresentation.of_monoid_hom (
+                MonoidHom.comp
+                  (RingEquiv.to_monoid_hom
+                    (TopModuleCat.end_ring_equiv (to_action_top_mod_func.obj a).V'))
+                  (to_action_top_mod_func.obj a).ρ)))
+        → a ⟶⟨ TopRepᶜ α₁ α₂ ⟩ from_action_top_mod_func.obj (to_action_top_mod_func.obj a)
+    unfolding Set TopRep-V
+    to_action_from_action-cast x = x
 
-    pub add-comp : (g : ContIntertwiningMap π₂ π₃) (h : ContIntertwiningMap π₁ π₂)
-        → comp (f + g) h ≡ comp f h + comp g h
-    unfolding comp ContinuousLinearMap.comp DFunLike.coe
-    add-comp g h = refl
+    unfoldable abbrev pub to_action_from_action-cast_hom :
+        (x : let instance ia =
+            TopModuleCat.topological_space_carrier α₁ (to_action_top_mod_func.obj a).V' in
+          let instance i =
+            TopModuleCat.is_topological_add_group_carrier α₁ (to_action_top_mod_func.obj a).V' in
+          of ⦃csmkX = (to_action_top_mod_func.obj a).V'.continuous_smul⦄ (
+            ContRepresentation.of_monoid_hom (
+              MonoidHom.comp
+                (RingEquiv.to_monoid_hom
+                  (TopModuleCat.end_ring_equiv (to_action_top_mod_func.obj a).V'))
+                (to_action_top_mod_func.obj a).ρ))
+          ⟶⟨ TopRepᶜ α₁ α₂ ⟩ of (TopRep-ρ a))
+        → from_action_top_mod_func.obj (to_action_top_mod_func.obj a) ⟶⟨ TopRepᶜ α₁ α₂ ⟩ a
+    unfolding Set TopRep-V
+    to_action_from_action-cast_hom x = x
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ where
-    mod _ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {π₁ : ContRepresentation R G V} where
-      instance abbrev pub has_one : One (ContIntertwiningMap π₁ π₁)
-      has_one = record { one = id }
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (X : TopRep {ℓ, κ, μ} k G) where
+    pub to_action_from_action-is_intertwining :
+        let instance iX =
+          TopModuleCat.topological_space_carrier k (to_action_top_mod_func.obj X).V' in
+        let instance i =
+          TopModuleCat.is_topological_add_group_carrier k (to_action_top_mod_func.obj X).V' in
+        El (
+          ∀ᵖ λ (g : G).
+            to_action_from_action-cast_hom_map (ContinuousLinearMap.id k (↥ᵀᴿ X))
+              ∘L ⟦ ContRepresentation.of_monoid_hom (
+                    MonoidHom.comp
+                      (RingEquiv.to_monoid_hom
+                        (TopModuleCat.end_ring_equiv (to_action_top_mod_func.obj X).V'))
+                      (to_action_top_mod_func.obj X).ρ) ⟧
+                  g
+            ≡ᵖ ⟦ TopRep-ρ X ⟧ g
+              ∘L to_action_from_action-cast_hom_map (ContinuousLinearMap.id k (↥ᵀᴿ X)))
+    unfolding ContinuousLinearMap.comp ContinuousLinearMap.id ModuleCat-carrier MulEquiv.symm
+        MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom TopModuleCat.end_ring_equiv
+    to_action_from_action-is_intertwining = in_all λ _. unfold DFunLike.coe Set in in_refl
 
-      pub one_def : 𝟙 {α = ContIntertwiningMap π₁ π₁} ≡ id
-      one_def = refl
+    pub to_action_from_action-inv_is_intertwining :
+        let instance iX =
+          TopModuleCat.topological_space_carrier k (to_action_top_mod_func.obj X).V' in
+        let instance i =
+          TopModuleCat.is_topological_add_group_carrier k (to_action_top_mod_func.obj X).V' in
+        El (
+          ∀ᵖ λ (g : G).
+            to_action_from_action-cast_inv_map (ContinuousLinearMap.id k (↥ᵀᴿ X))
+              ∘L ⟦ TopRep-ρ X ⟧ g
+            ≡ᵖ ⟦ ContRepresentation.of_monoid_hom (
+                  MonoidHom.comp
+                    (RingEquiv.to_monoid_hom
+                      (TopModuleCat.end_ring_equiv (to_action_top_mod_func.obj X).V'))
+                    (to_action_top_mod_func.obj X).ρ) ⟧
+                g
+              ∘L to_action_from_action-cast_inv_map (ContinuousLinearMap.id k (↥ᵀᴿ X)))
+    unfolding ContinuousLinearMap.comp ContinuousLinearMap.id ModuleCat-carrier MulEquiv.symm
+        MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom TopModuleCat.end_ring_equiv
+    to_action_from_action-inv_is_intertwining = in_all λ _. unfold DFunLike.coe Set in in_refl
 
-      pub to_continuous_linear_map-one :
-          (𝟙 {α = ContIntertwiningMap π₁ π₁}).to_continuous_linear_map ≡ 𝟙
-      unfolding id
-      to_continuous_linear_map-one = refl
-
-      pub one_apply : (v : V) → ⟦ 𝟙 {α = ContIntertwiningMap π₁ π₁} ⟧ v ≡ v
-      unfolding id ContinuousLinearMap.id DFunLike.coe
-      one_apply v = refl
-
-    mod _ {ν} {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} where
-      pub has_zero-is_intertwining' : (g : G) → 𝟘 {α = V →L⟨ R ⟩ W} ∘L ⟦ π₁ ⟧ g ≐ ⟦ π₂ ⟧ g ∘L 𝟘
-      has_zero-is_intertwining' _ =
-          in_eq (rw (ContinuousLinearMap.zero-comp, ContinuousLinearMap.comp-zero))
-
-      instance abbrev pub has_zero : Zero (ContIntertwiningMap π₁ π₂)
-      has_zero = record {
-        zero = record {
-          to_continuous_linear_map = 𝟘;
-          is_intertwining'' = in_all has_zero-is_intertwining';
-        };
-      }
-
-      pub to_continuous_linear_map-zero :
-          (𝟘 {α = ContIntertwiningMap π₁ π₂}).to_continuous_linear_map ≡ 𝟘
-      to_continuous_linear_map-zero = refl
-
-      pub zero_apply : (v : V) → ⟦ 𝟘 {α = ContIntertwiningMap π₁ π₂} ⟧ v ≡ 𝟘
-      unfolding DFunLike.coe
-      zero_apply v = refl
-
-      instance abbrev pub add_zero_class : AddZeroClass (ContIntertwiningMap π₁ π₂)
-      add_zero_class =
-          Injective.add_zero_class _
-            (to_continuous_linear_map-Injective ⦃modRW = modRW⦄ {π₁ = π₁} {π₂ = π₂})
-            (in_eq to_continuous_linear_map-zero) λ x y. in_eq (to_continuous_linear_map-add x y)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄
-      ⦃dsmSW : DistribSMul S W⦄ ⦃scR : SMulCommClass R S W⦄ ⦃ccsmSW : ContinuousConstSMul S W⦄
-      ⦃csmW : LinearMap.CompatibleSMul W W S R⦄ {π₁ : ContRepresentation R G V}
-      {π₂ : ContRepresentation R G W} where
-    pub has_smul-is_intertwining' : (s : S) (f : ContIntertwiningMap π₁ π₂) (g : G)
-        → (s • f.to_continuous_linear_map) ∘L ⟦ π₁ ⟧ g
-          ≐ ⟦ π₂ ⟧ g ∘L (s • f.to_continuous_linear_map)
-    has_smul-is_intertwining' s f g = in_eq (
-        (s • f.to_continuous_linear_map) ∘L ⟦ π₁ ⟧ g
-        ≡⟨ ContinuousLinearMap.smul-comp s f.to_continuous_linear_map (⟦ π₁ ⟧ g) ⟩
-          s • f.to_continuous_linear_map ∘L ⟦ π₁ ⟧ g
-        ≡⟨ _
-          ≡⟨ (λ i. s • is_intertwining' f g i) ⟩ s • ⟦ π₂ ⟧ g ∘L f.to_continuous_linear_map
-          ≡⟨ sym (ContinuousLinearMap.comp-smul (⟦ π₂ ⟧ g) s f.to_continuous_linear_map) ⟩ ◌∎ _ ⟩
-          ⟦ π₂ ⟧ g ∘L (s • f.to_continuous_linear_map) ∎)
-
-    instance abbrev pub has_smul : SMul S (ContIntertwiningMap π₁ π₂)
-    has_smul = record {
-      smul = λ s f. record {
-        to_continuous_linear_map = s • f.to_continuous_linear_map;
-        is_intertwining'' = in_all (has_smul-is_intertwining' s f);
-      };
+    -- The unit isomorphism of the equivalence between topological representations and actions on
+    -- topological modules.
+    unfoldable pub to_action_from_action :
+        from_action_top_mod_func.obj (to_action_top_mod_func.obj X) ≅⟨ TopRepᶜ k G ⟩ X
+    unfolding ContIntertwiningMap.comp ContIntertwiningMap.id ContinuousLinearMap.comp
+        ContinuousLinearMap.id MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+        RingEquiv.to_ring_hom TopModuleCat.end_ring_equiv
+    to_action_from_action = record {
+      hom = to_action_from_action-cast_hom (
+          of_hom ⦃tX = _⦄ ⦃tagX = _⦄ ⦃csmkX = _⦄ (record {
+            to_continuous_linear_map =
+                to_action_from_action-cast_hom_map (ContinuousLinearMap.id k (↥ᵀᴿ X));
+            is_intertwining'' = to_action_from_action-is_intertwining;
+          }));
+      inv = to_action_from_action-cast (
+          of_hom ⦃tY = _⦄ ⦃tagY = _⦄ ⦃csmkY = _⦄ (record {
+            to_continuous_linear_map =
+                to_action_from_action-cast_inv_map (ContinuousLinearMap.id k (↥ᵀᴿ X));
+            is_intertwining'' = to_action_from_action-inv_is_intertwining;
+          }));
+      hom_inv_id' =
+          unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier Set
+            TopRep-V in
+          let u = X in let v = k in in_refl;
+      inv_hom_id' =
+          unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier Set
+            TopRep-V in
+          let u = X in let v = k in in_refl;
     }
 
-    pub to_continuous_linear_map-smul : (s : S) (f : ContIntertwiningMap π₁ π₂)
-        → (s • f).to_continuous_linear_map ≡ s • f.to_continuous_linear_map
-    to_continuous_linear_map-smul s f = refl
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄
+      {a : Action (TopModuleCat.category {ℓ, μ} α₁) α₂} where
+    unfoldable abbrev pub from_action_to_action-cast :
+        (x : (to_action_top_mod_func.obj (from_action_top_mod_func.obj a)).V'
+          ⟶⟨ TopModuleCat.category α₁ ⟩
+            (to_action_top_mod_func.obj (from_action_top_mod_func.obj a)).V')
+        → (to_action_top_mod_func.obj (from_action_top_mod_func.obj a)).V'
+          ⟶⟨ TopModuleCat.category α₁ ⟩ a.V'
+    unfolding ModuleCat-carrier Set TopRep-V
+    from_action_to_action-cast x = x
 
-    pub smul_apply : (s : S) (f : ContIntertwiningMap π₁ π₂) (v : V) → ⟦ s • f ⟧ v ≡ s • ⟦ f ⟧ v
-    unfolding DFunLike.coe
-    smul_apply s f v = refl
+    unfoldable abbrev pub from_action_to_action-cast_inv_hom :
+        (x : a.V' ⟶⟨ TopModuleCat.category α₁ ⟩ a.V')
+        → a.V'
+          ⟶⟨ TopModuleCat.category α₁ ⟩
+            (to_action_top_mod_func.obj (from_action_top_mod_func.obj a)).V'
+    unfolding ModuleCat-carrier Set TopRep-V
+    from_action_to_action-cast_inv_hom x = x
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} where
-    instance abbrev pub add_comm_semigroup : AddCommSemigroup (ContIntertwiningMap π₁ π₂)
-    add_comm_semigroup =
-        Injective.add_comm_semigroup (λ f. f.to_continuous_linear_map)
-          to_continuous_linear_map-Injective
-          (recode (to_continuous_linear_map-add {π₁ = π₁} {π₂ = π₂}))
-
-    pub has_neg-is_intertwining' : (f : ContIntertwiningMap π₁ π₂) (g : G)
-        → (- f.to_continuous_linear_map) ∘L ⟦ π₁ ⟧ g ≐ ⟦ π₂ ⟧ g ∘L (- f.to_continuous_linear_map)
-    has_neg-is_intertwining' f g = in_eq (
-        rw (ContinuousLinearMap.neg-comp, is_intertwining',
-          ContinuousLinearMap.comp-neg {σ₁₃ = RingHom.id R} (⟦ π₂ ⟧ g) f.to_continuous_linear_map))
-
-    instance abbrev pub has_neg : Neg (ContIntertwiningMap π₁ π₂)
-    has_neg = record {
-      neg = λ f. record {
-        to_continuous_linear_map = - f.to_continuous_linear_map;
-        is_intertwining'' = in_all (has_neg-is_intertwining' f);
+  -- The counit isomorphism of the equivalence between topological representations and actions on
+  -- topological modules.
+  unfoldable pub from_action_to_action {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ (X : Action (TopModuleCat.category {ℓ, μ} k) G)
+      → to_action_top_mod_func.obj (from_action_top_mod_func.obj X)
+        ≅⟨ Actionᶜ (TopModuleCat.category k) G ⟩ X
+  from_action_to_action {k} {G} X = record {
+    hom = record {
+      out = record {
+        hom = from_action_to_action-cast {a = X} (
+            𝟙⟨ TopModuleCat.category k ⟩
+              ((to_action_top_mod_func {k = k} {G = G}).obj
+                ((from_action_top_mod_func {k = k} {G = G}).obj X)).V');
+        comm' =
+            unfold CategoryStruct-comp CategoryStruct-id ContinuousLinearMap.comp
+              ContinuousLinearMap.id DFunLike.coe ModuleCat-carrier MulEquiv.symm
+              MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Set
+              TopModuleCat.end_ring_equiv TopRep-V in
+            in_all λ _. in_refl;
       };
-    }
-
-    pub to_continuous_linear_map-neg : (f : ContIntertwiningMap π₁ π₂)
-        → (- f).to_continuous_linear_map ≡ - f.to_continuous_linear_map
-    to_continuous_linear_map-neg f = refl
-
-    pub neg_apply : (f : ContIntertwiningMap π₁ π₂) (v : V) → ⟦ - f ⟧ v ≡ - ⟦ f ⟧ v
-    unfolding DFunLike.coe
-    neg_apply f v = refl
-
-    pub has_sub-is_intertwining' : (f g : ContIntertwiningMap π₁ π₂) (g' : G)
-        → (f.to_continuous_linear_map - g.to_continuous_linear_map) ∘L ⟦ π₁ ⟧ g'
-          ≐ ⟦ π₂ ⟧ g' ∘L (f.to_continuous_linear_map - g.to_continuous_linear_map)
-    has_sub-is_intertwining' f g g' = in_eq (
-        rw (ContinuousLinearMap.sub-comp, is_intertwining' f g', is_intertwining',
-          ContinuousLinearMap.comp-sub {σ₁₃ = RingHom.id R} (⟦ π₂ ⟧ g') f.to_continuous_linear_map
-            g.to_continuous_linear_map))
-
-    instance abbrev pub has_sub : Sub (ContIntertwiningMap π₁ π₂)
-    has_sub = record {
-      sub = λ f g. record {
-        to_continuous_linear_map = f.to_continuous_linear_map - g.to_continuous_linear_map;
-        is_intertwining'' = in_all (has_sub-is_intertwining' f g);
-      };
-    }
-
-    pub to_continuous_linear_map-sub : (f g : ContIntertwiningMap π₁ π₂)
-        → (f - g).to_continuous_linear_map ≡ f.to_continuous_linear_map - g.to_continuous_linear_map
-    to_continuous_linear_map-sub f g = refl
-
-    pub sub_apply : (f g : ContIntertwiningMap π₁ π₂) (v : V) → ⟦ f - g ⟧ v ≡ ⟦ f ⟧ v - ⟦ g ⟧ v
-    unfolding DFunLike.coe
-    sub_apply f g v = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ {U : Type ℓ₅} ⦃cU : Coded U⦄ ⦃mG : Monoid G⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ ⦃gU : AddCommGroup U⦄
-      ⦃modRU : Module R U⦄ ⦃tU : TopologicalSpace U⦄ ⦃tagU : IsTopologicalAddGroup U⦄ where
-    pub sub-comp :
-        {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-        {π₃ : ContRepresentation R G U} (f g : ContIntertwiningMap π₂ π₃)
-        (h : ContIntertwiningMap π₁ π₂)
-        → comp (f - g) h ≡ comp f h - comp g h
-    unfolding comp ContinuousLinearMap.comp DFunLike.coe
-    sub-comp f g h = refl
-
-    pub comp-sub :
-        {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-        {π₃ : ContRepresentation R G U} (f : ContIntertwiningMap π₂ π₃)
-        (g h : ContIntertwiningMap π₁ π₂)
-        → comp f (g - h) ≡ comp f g - comp f h
-    unfolding comp
-    comp-sub f g h = ext (ContinuousLinearMap.comp-sub _ _ _)
-
-    pub smul-comp {ℓ₆} :
-        {S : Type ℓ₆} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSU : DistribMulAction S U⦄
-        ⦃scR : SMulCommClass R S U⦄ ⦃ccsmSU : ContinuousConstSMul S U⦄
-        ⦃csmU : LinearMap.CompatibleSMul U U S R⦄ {π₁ : ContRepresentation R G V}
-        {π₂ : ContRepresentation R G W} {π₃ : ContRepresentation R G U} (s : S)
-        (f : ContIntertwiningMap π₂ π₃) (g : ContIntertwiningMap π₁ π₂)
-        → comp (s • f) g ≡ s • comp f g
-    unfolding comp ContinuousLinearMap.comp DFunLike.coe
-    smul-comp s f g = refl
-
-    pub comp-smul {ℓ₆} :
-        {S : Type ℓ₆} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSU : DistribMulAction S U⦄
-        ⦃scR : SMulCommClass R S U⦄ ⦃ccsmSU : ContinuousConstSMul S U⦄
-        ⦃csmU : LinearMap.CompatibleSMul U U S R⦄ ⦃actSW : DistribMulAction S W⦄
-        ⦃scR' : SMulCommClass R S W⦄ ⦃ccsmSW : ContinuousConstSMul S W⦄
-        ⦃csmW : LinearMap.CompatibleSMul W W S R⦄ ⦃csmW' : LinearMap.CompatibleSMul W U S R⦄
-        {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-        {π₃ : ContRepresentation R G U} (s : S) (f : ContIntertwiningMap π₂ π₃)
-        (g : ContIntertwiningMap π₁ π₂)
-        → comp f (s • g) ≡ s • comp f g
-    unfolding comp
-    comp-smul {S} s f g = ext (ContinuousLinearMap.comp-smul {S = S} _ _ _)
-
-  instance abbrev pub add_comm_group {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-      → AddCommGroup (ContIntertwiningMap π₁ π₂)
-  add_comm_group {π₁} {π₂} =
-      Injective.add_comm_group (λ f. f.to_continuous_linear_map) to_continuous_linear_map-Injective
-        (in_eq (to_continuous_linear_map-zero {π₁ = π₁} {π₂ = π₂}))
-        (recode (to_continuous_linear_map-add {π₁ = π₁} {π₂ = π₂})) (λ _. in_refl) (λ _ _. in_refl)
-        (λ x x'. in_eq (to_continuous_linear_map-smul x' x)) λ _ _. in_refl
-
-  instance abbrev pub distrib_mul_action {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃} ⦃cV : Coded V⦄
-      {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄
-      ⦃actSW : DistribMulAction S W⦄ ⦃scR : SMulCommClass R S W⦄ ⦃ccsmSW : ContinuousConstSMul S W⦄
-      ⦃csmW : LinearMap.CompatibleSMul W W S R⦄ {π₁ : ContRepresentation R G V}
-      {π₂ : ContRepresentation R G W}
-      → DistribMulAction S (ContIntertwiningMap π₁ π₂)
-  distrib_mul_action {S} = record {
-    to_mul_action = record {
-      to_semigroup_action = record {
-        to_smul = has_smul;
-        mul_smul' = unfold law in λ x y f. in_eq (ext (mul-smul x y f.to_continuous_linear_map));
-      };
-      one_smul' = unfold law in λ f. in_eq (ext (one-smul S f.to_continuous_linear_map));
     };
-    smul_zero' = unfold law in λ s. in_eq (ext (smul-zero s));
-    smul_add' =
-        unfold law in
-        λ s f g. in_eq (ext (smul-add s f.to_continuous_linear_map g.to_continuous_linear_map));
-  }
-
-  instance abbrev pub has_module {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃} ⦃cV : Coded V⦄
-      {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ ⦃modSW : Module S W⦄
-      ⦃scR : SMulCommClass R S W⦄ ⦃ccsmSW : ContinuousConstSMul S W⦄
-      ⦃csmW : LinearMap.CompatibleSMul W W S R⦄ {π₁ : ContRepresentation R G V}
-      {π₂ : ContRepresentation R G W}
-      → Module S (ContIntertwiningMap π₁ π₂)
-  has_module {R} {G} {V} {W} {S} {π₁} {π₂} = record {
-    to_distrib_mul_action = distrib_mul_action;
-    add_smul' =
-        unfold law in
-        λ _ _ _. in_eq (ext (
-            ContinuousLinearMap.ext λ _. grind only (add-smul {R = S} {M = V →L⟨ R ⟩ W} _,
-              Root.add_apply {F = V →L⟨ R ⟩ W} {α = V} {β = W} _,
-              Root.smul_apply {M = S} {F = V →L⟨ R ⟩ W} {α = V} {β = W} _,
-              Root.add_apply {F = V →L⟨ R ⟩ W} {α = V} {β = W} _,
-              Root.smul_apply {M = S} {F = V →L⟨ R ⟩ W} {α = V} {β = W} _)));
-    zero_smul' =
-        unfold law in
-        λ _. in_eq (ext (
-            ContinuousLinearMap.ext λ _. grind only (zero-smul S {A = V →L⟨ R ⟩ W} _,
-              Root.zero_apply {F = V →L⟨ R ⟩ W} {α = V} {β = W} _)));
-  }
-
-pub from ContIntertwiningMap use
-    coded as ContIntertwiningMap-coded, fun_like as ContIntertwiningMap-fun_like,
-    continuous_linear_map_class as ContIntertwiningMap-continuous_linear_map_class,
-    continuous_map_class as ContIntertwiningMap-continuous_map_class,
-    fun_like-coe as ContIntertwiningMap-fun_like-coe, has_add as ContIntertwiningMap-has_add,
-    has_one as ContIntertwiningMap-has_one, has_zero as ContIntertwiningMap-has_zero,
-    add_zero_class as ContIntertwiningMap-add_zero_class, has_smul as ContIntertwiningMap-has_smul,
-    add_comm_semigroup as ContIntertwiningMap-add_comm_semigroup,
-    has_neg as ContIntertwiningMap-has_neg, has_sub as ContIntertwiningMap-has_sub,
-    add_comm_group as ContIntertwiningMap-add_comm_group,
-    distrib_mul_action as ContIntertwiningMap-distrib_mul_action,
-    has_module as ContIntertwiningMap-has_module
-
-pub mod ContRepresentation where
-  -- The equivalence between continuous representations.
-  pub record Equiv {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ (π₁ : ContRepresentation R G V) (π₂ : ContRepresentation R G W)
-      : Type (μ ⊔ ν) where
-    -- Underlying continuous linear isomorphism of an equivalence of continuous representations.
-    pub to_continuous_linear_equiv : V ≃L⟨ R ⟩ W
-    pub open to_continuous_linear_equiv use *
-    pub cont' : Continuous to_continuous_linear_equiv.to_fun
-    pub is_intertwining'' : El (
-        ∀ᵖ λ (g : G).
-          ContinuousLinearMap.mk to_continuous_linear_equiv.to_linear_map cont' ∘L ⟦ π₁ ⟧ g
-          ≡ᵖ ⟦ π₂ ⟧ g
-            ∘L record { to_linear_map = to_continuous_linear_equiv.to_linear_map; cont' = cont' })
-
-  pub mod Equiv where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-        ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ where
-      instance pub coded :
-          {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} → Coded (Equiv π₁ π₂)
-      coded = hlevel (codes, ContinuousLinearEquiv.coded)
-
-      abbrev pub mk'' :
-          {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-          (to_continuous_linear_equiv : V ≃L⟨ R ⟩ W)
-          (cont : Continuous to_continuous_linear_equiv.to_fun)
-          (is_intertwining' : El (
-            ∀ᵖ λ (g : G).
-              ContinuousLinearMap.mk to_continuous_linear_equiv.to_linear_map cont ∘L ⟦ π₁ ⟧ g
-              ≡ᵖ ⟦ π₂ ⟧ g ∘L ContinuousLinearMap.mk to_continuous_linear_equiv.to_linear_map cont))
-          → Equiv π₁ π₂
-      mk'' to_continuous_linear_equiv cont is_intertwining' = record {
-        to_continuous_linear_equiv = to_continuous_linear_equiv;
-        cont' = cont;
-        is_intertwining'' = is_intertwining';
-      }
-
-      pub mk''-congr_simp :
-          {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-          (to_continuous_linear_equiv₁ to_continuous_linear_equiv₂ : V ≃L⟨ R ⟩ W)
-          (e_to_continuous_linear_equiv : to_continuous_linear_equiv₁ ≡ to_continuous_linear_equiv₂)
-          (cont : Continuous to_continuous_linear_equiv₁.to_fun)
-          (is_intertwining' : El (
-            ∀ᵖ λ (g : G).
-              ContinuousLinearMap.mk to_continuous_linear_equiv₁.to_linear_map cont ∘L ⟦ π₁ ⟧ g
-              ≡ᵖ ⟦ π₂ ⟧ g ∘L ContinuousLinearMap.mk to_continuous_linear_equiv₁.to_linear_map cont))
-          → mk'' to_continuous_linear_equiv₁ cont is_intertwining' ≡ record {
-            to_continuous_linear_equiv = to_continuous_linear_equiv₂;
-            cont' = coe 0 1 (i. Continuous (e_to_continuous_linear_equiv i).to_fun) cont;
-            is_intertwining'' =
-                Eq.rec⁰
-                  {motive = λ to_continuous_linear_equiv e_to_continuous_linear_equiv. ∀ᵖ λ (g : G).
-                    ContinuousLinearMap.mk to_continuous_linear_equiv.to_linear_map (
-                        coe 0 1 (i. Continuous (out_eq e_to_continuous_linear_equiv i).to_fun) cont)
-                      ∘L ⟦ π₁ ⟧ g
-                    ≡ᵖ ⟦ π₂ ⟧ g
-                      ∘L ContinuousLinearMap.mk to_continuous_linear_equiv.to_linear_map (
-                          coe 0 1
-                            (i. Continuous (out_eq e_to_continuous_linear_equiv i).to_fun)
-                            cont)}
-                  is_intertwining' e_to_continuous_linear_equiv;
-          }
-      mk''-congr_simp {π₁} {π₂} to_continuous_linear_equiv₁ to_continuous_linear_equiv₂
-            e_to_continuous_linear_equiv cont is_intertwining' i =
-          record {
-            to_continuous_linear_equiv = e_to_continuous_linear_equiv i;
-            cont' = coe 0 i (j. Continuous (e_to_continuous_linear_equiv j).to_fun) cont;
-            is_intertwining'' =
-                coe 0 i
-                  (j. El (
-                    ∀ᵖ λ (g : G).
-                      ContinuousLinearMap.mk (e_to_continuous_linear_equiv j).to_linear_map
-                          (coe 0 j (k. Continuous (e_to_continuous_linear_equiv k).to_fun) cont)
-                        ∘L ⟦ π₁ ⟧ g
-                      ≡ᵖ ⟦ π₂ ⟧ g ∘L record {
-                        to_linear_map = (e_to_continuous_linear_equiv j).to_linear_map;
-                        cont' =
-                            coe 0 j (k. Continuous (e_to_continuous_linear_equiv k).to_fun) cont;
-                      }))
-                  (enc is_intertwining');
-          }
-
-      pub cont : {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} (e : Equiv π₁ π₂)
-          → Continuous e.to_fun
-      cont e = e.cont'
-
-      pub is_intertwining' :
-          {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} (e : Equiv π₁ π₂) (g : G)
-          → ContinuousLinearMap.mk e.to_linear_map (cont e) ∘L ⟦ π₁ ⟧ g
-            ≡ ⟦ π₂ ⟧ g ∘L ContinuousLinearMap.mk e.to_linear_map (cont e)
-      is_intertwining' e g = dec (e.is_intertwining'' ⬝ g)
-
-      instance abbrev pub equiv_like :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W} → EquivLike (Equiv ρ σ) V W
-      equiv_like = record {
-        coe' = λ φ. EquivLike.coe φ.to_continuous_linear_equiv;
-        inv = λ φ. φ.inv_fun;
-        left_inv' = λ e. e.left_inv';
-        right_inv' = λ e. e.right_inv';
-        coe_injective'' =
-            unfold DFunLike.coe in
-            λ φ ψ h1 _. in_eq (
-              mk''-congr_simp φ.to_continuous_linear_equiv ψ.to_continuous_linear_equiv
-                (via h1 (
-                  simp
-                    (DFunLike.coe-fn-eqᵖ {α = V} {β = λ _. W} {f = φ.to_continuous_linear_equiv})))
-                φ.cont' (enc (is_intertwining' φ)));
-      }
-
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-        ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ where
-      instance pub continuous_linear_equiv_class :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          → ContinuousLinearEquivClass (Equiv σ ρ) R W V
-      unfolding DFunLike.coe
-      continuous_linear_equiv_class = record {
-        to_semilinear_equiv_class =
-            SemilinearEquivClass.intro
-              ⦃to_add_equiv_class = AddEquivClass.mk
-                ⦃to_add_hom_class = AddHomClass.intro
-                  λ f. ContinuousLinearEquiv.map-add f.to_continuous_linear_equiv⦄⦄
-              λ f. ContinuousLinearEquiv.map-smul f.to_continuous_linear_equiv;
-        map_continuous' = λ f. f.cont';
-        inv_continuous' = λ f. f.continuous_inv_fun';
-      }
-
-      -- The continuous intertwining map underlying an equivalence of continuous representations.
-      abbrev pub to_cont_intertwining_map :
-          {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W} (e : Equiv π₁ π₂)
-          → ContIntertwiningMap π₁ π₂
-      to_cont_intertwining_map e = record {
-        to_continuous_linear_map = record {
-          to_linear_map = e.to_linear_map;
-          cont' = unfold law in e.cont';
-        };
-        is_intertwining'' = e.is_intertwining'';
-      }
-
-      mod _ {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W} where
-        pub is_intertwining : (φ : Equiv ρ σ) (g : G)
-            → ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv ∘L ⟦ ρ ⟧ g
-              ≡ ⟦ σ ⟧ g
-                ∘L ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv
-        unfolding ContinuousLinearEquiv.to_continuous_linear_map
-        is_intertwining φ g = dec (φ.is_intertwining'' ⬝ g)
-
-        -- A `Equiv` between representations could be built from a `V ≃L⟨ R ⟩ W` and
-        -- an assumption proving the `G`-equivariance.
-        unfoldable pub mk :
-            (e : V ≃L⟨ R ⟩ W)
-            (he : (g : G)
-              → ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-                ≐ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-            → Equiv ρ σ
-        mk e he = record {
-          to_continuous_linear_equiv = e;
-          cont' = unfold DFunLike.coe in ContinuousLinearEquiv.continuous e;
-          is_intertwining'' = unfold ContinuousLinearEquiv.to_continuous_linear_map in in_all he;
-        }
-
-        pub to_continuous_linear_equiv-mk' :
-            {e : V ≃L⟨ R ⟩ W}
-            (he : (g : G)
-              → ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-                ≐ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-            → (mk e he).to_continuous_linear_equiv ≡ e
-        unfolding mk
-        to_continuous_linear_equiv-mk' he = mathlib.Prelude.Base.refl
-
-        pub to_cont_intertwining_map-mk' :
-            (e : V ≃L⟨ R ⟩ W)
-            (he : El (
-              ∀ᵖ λ (g : G).
-                ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-                ≡ᵖ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e))
-            → to_cont_intertwining_map (mk e (out_all he)) ≡ record {
-              to_continuous_linear_map = ContinuousLinearEquiv.to_continuous_linear_map e;
-              is_intertwining'' = he;
-            }
-        unfolding mk ContinuousLinearEquiv.to_continuous_linear_map
-        to_cont_intertwining_map-mk' e he = mathlib.Prelude.Base.refl
-
-        pub to_continuous_linear_map-mk' :
-            (e : V ≃L⟨ R ⟩ W)
-            (he : (g : G)
-              → ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-                ≐ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-            → ContinuousLinearEquiv.to_continuous_linear_map (mk e he).to_continuous_linear_equiv
-              ≡ ContinuousLinearEquiv.to_continuous_linear_map e
-        unfolding mk
-        to_continuous_linear_map-mk' e he = mathlib.Prelude.Base.refl
-
-        pub to_continuous_linear_equiv-Injective :
-            Injective λ (a : Equiv σ ρ). a.to_continuous_linear_equiv
-        to_continuous_linear_equiv-Injective = Injective.fold λ a b h.
-            subst
-              (λ e.
-                (c : Continuous e.to_fun)
-                (w : El (
-                  ∀ᵖ λ (g : G).
-                    ContinuousLinearMap.mk e.to_linear_map c ∘L ⟦ σ ⟧ g
-                    ≡ᵖ ⟦ ρ ⟧ g ∘L record { to_linear_map = e.to_linear_map; cont' = c }))
-                → a ≡ record { to_continuous_linear_equiv = e; cont' = c; is_intertwining'' = w })
-              h (λ c w. Root.refl) b.cont' b.is_intertwining''
-
-        pub to_continuous_linear_equiv_inj :
-            (φ ψ : Equiv σ ρ) → φ.to_continuous_linear_equiv ≡ ψ.to_continuous_linear_equiv ↔ φ ≡ ψ
-        to_continuous_linear_equiv_inj φ ψ = Injective.eq_iff to_continuous_linear_equiv-Injective
-
-        instance abbrev pub equiv_like-coe : CoeFun (Equiv ρ σ)
-        equiv_like-coe = record { Arrow = V → W; fn = DFunLike.coe {β = λ _. W} }
-
-        pub mk_apply :
-            {e : V ≃L⟨ R ⟩ W}
-            (he : (g : G)
-              → ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-                ≐ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-            (v : V)
-            → ⟦ mk e he ⟧ v ≡ ⟦ e ⟧ v
-        unfolding mk DFunLike.coe
-        mk_apply he v = mathlib.Prelude.Base.refl
-
-        pub ext : {φ ψ : Equiv ρ σ} (h : ⟦ φ ⟧ ≡ ⟦ ψ ⟧) → φ ≡ ψ
-        ext h = DFunLike.coe-fn-eq.0 h
-
-        pub ext_iff : {φ ψ : Equiv ρ σ} → φ ≡ ψ ↔ ⟦ φ ⟧ ≡ ⟦ ψ ⟧
-        ext_iff = (ap ⟦◌⟧, ext)
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-        ⦃cV : Coded V⦄ where
-      mod _ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-          ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ where
-        pub refl-comm : (ρ : ContRepresentation R G V) (g : G)
-            → ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.refl R V)
-                ∘L ⟦ ρ ⟧ g
-              ≐ ⟦ ρ ⟧ g
-                ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.refl R V)
-        unfolding ContinuousLinearEquiv.refl ContinuousLinearEquiv.to_continuous_linear_map
-            ContinuousLinearMap.id
-        refl-comm ρ g = in_eq (ContinuousLinearMap.id-comp _ ∙ sym (ContinuousLinearMap.comp-id _))
-
-        -- Any continuous representation is equivalent to itself.
-        unfoldable pub refl : (ρ : ContRepresentation R G V) → Equiv ρ ρ
-        refl ρ = mk (ContinuousLinearEquiv.refl R V) (refl-comm ρ)
-
-        pub to_cont_intertwining_map_refl : {ρ : ContRepresentation R G V}
-            → to_cont_intertwining_map (refl ρ) ≡ ContIntertwiningMap.id
-        unfolding ContIntertwiningMap.id mk refl ContinuousLinearEquiv.refl ContinuousLinearMap.id
-        to_cont_intertwining_map_refl = mathlib.Prelude.Base.refl
-
-        pub to_continuous_linear_map_refl : {ρ : ContRepresentation R G V}
-            → ContinuousLinearEquiv.to_continuous_linear_map (refl ρ).to_continuous_linear_equiv
-              ≡ ContinuousLinearMap.id R V
-        unfolding mk refl ContinuousLinearEquiv.refl ContinuousLinearEquiv.to_continuous_linear_map
-            ContinuousLinearMap.id
-        to_continuous_linear_map_refl = mathlib.Prelude.Base.refl
-
-        pub refl_apply : {ρ : ContRepresentation R G V} (v : V) → ⟦ refl ρ ⟧ v ≡ v
-        unfolding mk refl ContinuousLinearEquiv.refl DFunLike.coe
-        refl_apply v = mathlib.Prelude.Base.refl
-
-      mod _ {ν} {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-          ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-          ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-          ⦃modRW : Module R W⦄ {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          (φ : Equiv ρ σ) where
-        pub coe-to_cont_intertwining_map : ⟦ to_cont_intertwining_map φ ⟧ ≡ ⟦ φ ⟧
-        unfolding DFunLike.coe
-        coe-to_cont_intertwining_map = mathlib.Prelude.Base.refl
-
-        pub coe-to_continuous_linear_map :
-            ⟦ ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv ⟧ ≡ ⟦ φ ⟧
-        unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
-        coe-to_continuous_linear_map = mathlib.Prelude.Base.refl
-
-        pub coe-inv_fun : φ.inv_fun ≡ ⟦ ContinuousLinearEquiv.symm φ.to_continuous_linear_equiv ⟧
-        unfolding ContinuousLinearEquiv.symm DFunLike.coe
-        coe-inv_fun = mathlib.Prelude.Base.refl
-
-        pub to_continuous_linear_equiv-to_continuous_linear_map :
-            ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv
-            ≡ (to_cont_intertwining_map φ).to_continuous_linear_map
-        unfolding ContinuousLinearEquiv.to_continuous_linear_map
-        to_continuous_linear_equiv-to_continuous_linear_map = mathlib.Prelude.Base.refl
-
-        pub to_continuous_linear_equiv_apply :
-            (v : V) → ⟦ φ.to_continuous_linear_equiv ⟧ v ≡ ⟦ to_cont_intertwining_map φ ⟧ v
-        unfolding DFunLike.coe
-        to_continuous_linear_equiv_apply v = mathlib.Prelude.Base.refl
-
-        pub symm-comm : (g : G)
-            → ContinuousLinearEquiv.to_continuous_linear_map
-                  (ContinuousLinearEquiv.symm φ.to_continuous_linear_equiv)
-                ∘L ⟦ σ ⟧ g
-              ≐ ⟦ ρ ⟧ g
-                ∘L ContinuousLinearEquiv.to_continuous_linear_map
-                    (ContinuousLinearEquiv.symm φ.to_continuous_linear_equiv)
-        unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
-        symm-comm g =
-            let e = φ.to_continuous_linear_equiv in
-            let s = ContinuousLinearEquiv.to_continuous_linear_map e in
-            let t = ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e) in
-            let c = ContinuousLinearEquiv.coe-comp-coe_symm e in
-            in_eq (
-              (ContinuousLinearMap.cancel_left' {g = s} (ContinuousLinearEquiv.injective e)).0 (
-                sym (
-                  ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R} {σ₂₄ = RingHom.id R} s t
-                    (⟦ σ ⟧ g))
-                ∙ ap (◌∘L ⟦ σ ⟧ g) c
-                ∙ ContinuousLinearMap.id-comp (⟦ σ ⟧ g)
-                ∙ sym (ap (⟦ σ ⟧ g ∘L◌) c ∙ ContinuousLinearMap.comp-id (⟦ σ ⟧ g))
-                ∙ sym (
-                    ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R} {σ₂₄ = RingHom.id R}
-                      (⟦ σ ⟧ g) s t)
-                ∙ ap (◌∘L t) (sym (is_intertwining φ g))
-                ∙ ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R} {σ₂₄ = RingHom.id R} s
-                    (⟦ ρ ⟧ g) t))
-
-        -- The equiv between continuous representations are symmetric.
-        unfoldable pub symm : Equiv σ ρ
-        symm = mk (ContinuousLinearEquiv.symm φ.to_continuous_linear_equiv) symm-comm
-
-  from Equiv use
-      coded as Equiv-coded, equiv_like as Equiv-equiv_like,
-      continuous_linear_equiv_class as Equiv-continuous_linear_equiv_class,
-      equiv_like-coe as Equiv-equiv_like-coe
-
-pub from ContRepresentation.Equiv use
-    coded as ContRepresentation-Equiv-coded, equiv_like as ContRepresentation-Equiv-equiv_like,
-    continuous_linear_equiv_class as ContRepresentation-Equiv-continuous_linear_equiv_class,
-    equiv_like-coe as ContRepresentation-Equiv-equiv_like-coe
-
-pub mod ContinuousLinearEquiv where
-  pub is_intertwining_symm_is_intertwining {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-      {e : V ≃L⟨ R ⟩ W}
-      (he : (g : G) → to_continuous_linear_map e ∘L ⟦ ρ ⟧ g ≡ ⟦ σ ⟧ g ∘L to_continuous_linear_map e)
-      (g : G)
-      → to_continuous_linear_map (symm e) ∘L ⟦ σ ⟧ g ≡ ⟦ ρ ⟧ g ∘L to_continuous_linear_map (symm e)
-  unfolding ContRepresentation.Equiv.mk ContRepresentation.Equiv.symm
-  is_intertwining_symm_is_intertwining {e} he g =
-      ContRepresentation.Equiv.is_intertwining
-        (ContRepresentation.Equiv.symm (ContRepresentation.Equiv.mk e (recode he))) g
-
-pub mod ContRepresentation where
-  pub mod Equiv where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-        ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {ρ : ContRepresentation R G V}
-        {σ : ContRepresentation R G W} where
-      pub mk_symm :
-          {e : V ≃L⟨ R ⟩ W}
-          (he : (g : G)
-            → ContinuousLinearEquiv.to_continuous_linear_map e ∘L ⟦ ρ ⟧ g
-              ≐ ⟦ σ ⟧ g ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-          → symm (mk e he)
-            ≡ mk (ContinuousLinearEquiv.symm e) (
-                recode (
-                  ContinuousLinearEquiv.is_intertwining_symm_is_intertwining {ρ = ρ} {σ = σ} {e = e}
-                    (dec (in_all he))))
-      unfolding mk symm
-      mk_symm he = mathlib.Prelude.Base.refl
-
-      pub to_linear_map_symm : (φ : Equiv ρ σ)
-          → (symm φ).to_linear_map ≡ (LinearEquiv.symm φ.to_linear_equiv).to_linear_map
-      unfolding mk symm ContinuousLinearEquiv.symm
-      to_linear_map_symm φ = mathlib.Prelude.Base.refl
-
-      pub coe_symm :
-          (φ : Equiv ρ σ) → DFunLike.coe (LinearEquiv.symm φ.to_linear_equiv) ≡ ⟦ symm φ ⟧
-      unfolding mk symm ContinuousLinearEquiv.symm DFunLike.coe
-      coe_symm φ = mathlib.Prelude.Base.refl
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-        ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ {U : Type ℓ₅} ⦃cU : Coded U⦄ ⦃mG : Monoid G⦄
-        ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄
-        ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄
-        ⦃gU : AddCommGroup U⦄ ⦃modRU : Module R U⦄ ⦃tU : TopologicalSpace U⦄
-        ⦃tagU : IsTopologicalAddGroup U⦄ where
-      -- Composition of two `Equiv`s.
-      unfoldable pub trans :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          {τ : ContRepresentation R G U} (φ : Equiv ρ σ) (ψ : Equiv σ τ)
-          → Equiv ρ τ
-      trans {σ} φ ψ =
-          mk (ContinuousLinearEquiv.trans φ.to_continuous_linear_equiv ψ.to_continuous_linear_equiv)
-            λ g.
-              rw (← ContinuousLinearEquiv.comp-coe,
-                  ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R}, is_intertwining,
-                  ← ContinuousLinearMap.comp_assoc {σ₂₄ = RingHom.id R}
-                    (ContinuousLinearEquiv.to_continuous_linear_map ψ.to_continuous_linear_equiv)
-                    (⟦ σ ⟧ g)
-                    (ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv),
-                  is_intertwining, ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id R})
-                in_refl
-
-      pub to_cont_intertwining_map_trans :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          {τ : ContRepresentation R G U} (φ : Equiv ρ σ) (ψ : Equiv σ τ)
-          → to_cont_intertwining_map (trans φ ψ)
-            ≡ ContIntertwiningMap.comp (to_cont_intertwining_map ψ) (to_cont_intertwining_map φ)
-      unfolding ContIntertwiningMap.comp mk trans ContinuousLinearEquiv.trans
-          ContinuousLinearMap.comp LinearEquiv.trans
-      to_cont_intertwining_map_trans φ ψ = mathlib.Prelude.Base.refl
-
-      pub to_continuous_linear_map_trans :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          {τ : ContRepresentation R G U} (φ : Equiv ρ σ) (ψ : Equiv σ τ)
-          → ContinuousLinearEquiv.to_continuous_linear_map (trans φ ψ).to_continuous_linear_equiv
-            ≡ ContinuousLinearEquiv.to_continuous_linear_map ψ.to_continuous_linear_equiv
-              ∘L ContinuousLinearEquiv.to_continuous_linear_map φ.to_continuous_linear_equiv
-      unfolding mk trans ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.trans
-          ContinuousLinearMap.comp LinearEquiv.trans
-      to_continuous_linear_map_trans φ ψ = mathlib.Prelude.Base.refl
-
-      pub trans_apply :
-          {ρ : ContRepresentation R G V} {σ : ContRepresentation R G W}
-          {τ : ContRepresentation R G U} (φ : Equiv ρ σ) (ψ : Equiv σ τ) (v : V)
-          → ⟦ trans φ ψ ⟧ v ≡ ⟦ ψ ⟧ (⟦ φ ⟧ v)
-      unfolding mk trans ContinuousLinearEquiv.trans DFunLike.coe LinearEquiv.trans
-      trans_apply φ ψ v = mathlib.Prelude.Base.refl
-
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-        ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {ρ : ContRepresentation R G V}
-        {σ : ContRepresentation R G W} (φ : Equiv ρ σ) where
-      pub apply_symm_apply : (v : W) → ⟦ φ ⟧ (⟦ symm φ ⟧ v) ≡ v
-      unfolding mk symm ContinuousLinearEquiv.symm DFunLike.coe
-      apply_symm_apply v = dec (φ.right_inv' ⬝ v)
-
-      pub symm_apply_apply : (v : V) → ⟦ symm φ ⟧ (⟦ φ ⟧ v) ≡ v
-      unfolding mk symm ContinuousLinearEquiv.symm DFunLike.coe
-      symm_apply_apply v = dec (φ.left_inv' ⬝ v)
-
-      pub trans_symm : trans φ (symm φ) ≡ refl ρ
-      unfolding mk refl trans ContinuousLinearEquiv.refl ContinuousLinearEquiv.trans DFunLike.coe
-          LinearEquiv.trans
-      trans_symm = ext (fun_ext symm_apply_apply)
-
-      pub symm_trans : trans (symm φ) φ ≡ refl σ
-      unfolding mk refl trans ContinuousLinearEquiv.refl ContinuousLinearEquiv.trans DFunLike.coe
-          LinearEquiv.trans
-      symm_trans = ext (fun_ext apply_symm_apply)
-
-  -- The trivial continuous representation of a group `G` on a `R`-module `V`.
-  unfoldable pub trivial {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) (V : Type μ) ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄
-      → ContRepresentation R G V
-  trivial R G V = record { to_monoid_hom = 𝟙 }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} where
-    pub trivial_apply {μ} :
-        ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ (g : G) (v : V)
-        → ⟦ ⟦ trivial R G V ⟧ g ⟧ v ≡ v
-    unfolding trivial ContinuousLinearMap.id DFunLike.coe
-    trivial_apply g v = refl
-
-    -- The restriction of a continuous representation along a monoid homomorphism.
-    abbrev pub restrict {μ ν} :
-        {V : Type μ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {H : Type ν}
-        ⦃mH : Monoid H⦄ (π : ContRepresentation R G V) (φ : H →* G)
-        → ContRepresentation R H V
-    restrict π φ = record { to_monoid_hom = MonoidHom.comp π.to_monoid_hom φ }
-
-    mod _ {μ ν} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃modRV : Module R V⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃mH : Monoid H⦄
-        (π : ContRepresentation R G V) (φ : H →* G) (h : H) where
-      pub restrict_apply : ⟦ restrict π φ ⟧ h ≡ ⟦ π ⟧ (⟦ φ ⟧ h)
-      unfolding DFunLike.coe
-      restrict_apply = refl
-
-      pub restrict_apply_apply : (v : V) → ⟦ ⟦ restrict π φ ⟧ h ⟧ v ≡ ⟦ ⟦ π ⟧ (⟦ φ ⟧ h) ⟧ v
-      unfolding DFunLike.coe
-      restrict_apply_apply v = refl
-
-pub mod ContIntertwiningMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃mH : Monoid H⦄ where
-    -- The restriction of a continuous intertwining map along a monoid homomorphism.
-    unfoldable pub restrict :
-        {π : ContRepresentation R G V} {π' : ContRepresentation R G W} (φ : H →* G)
-        (f : ContIntertwiningMap π π')
-        → ContIntertwiningMap (ContRepresentation.restrict π φ) (ContRepresentation.restrict π' φ)
-    restrict φ f =
-        let x : V →L⟨ R ⟩ W = f.to_continuous_linear_map in
-        record {
-          to_continuous_linear_map = x;
-          is_intertwining'' =
-              unfold ContinuousLinearMap.comp DFunLike.coe in
-              in_all λ h. in_eq (ContinuousLinearMap.ext λ x. simp (is_intertwining f (⟦ φ ⟧ h) x));
-        }
-
-    pub restrict-to_continuous_linear_map :
-        {π : ContRepresentation R G V} {π' : ContRepresentation R G W} (φ : H →* G)
-        (f : ContIntertwiningMap π π')
-        → (restrict φ f).to_continuous_linear_map ≡ f.to_continuous_linear_map
-    unfolding restrict
-    restrict-to_continuous_linear_map φ f = refl
-
-    pub restrict_apply :
-        {π : ContRepresentation R G V} {π' : ContRepresentation R G W} (φ : H →* G)
-        (f : ContIntertwiningMap π π') (v : V)
-        → ⟦ restrict φ f ⟧ v ≡ ⟦ f ⟧ v
-    unfolding restrict DFunLike.coe
-    restrict_apply φ f v = refl
-
-    pub restrict-sub :
-        {π : ContRepresentation R G V} {π' : ContRepresentation R G W} (φ : H →* G)
-        (f g : ContIntertwiningMap π π')
-        → restrict φ (f - g) ≡ restrict φ f - restrict φ g
-    unfolding restrict
-    restrict-sub φ f g = refl
-
-pub mod ContRepresentation where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ where
-    -- The submodule of `G`-invariant elements of a continuous representation.
-    unfoldable pub invariants : (π : ContRepresentation R G V) → Submodule R V
-    invariants π = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record {
-          carrier = set_of λ v. ∀ᵖ λ (g : G). ⟦ ⟦ π ⟧ g ⟧ v ≡ᵖ v;
-          add_mem'' =
-              unfold Set ◌∈ᵖ◌ in
-              λ _ _ x x'.
-                simp (map-add, λ (g : G). out_eq (x ⬝ g), λ (g : G). out_eq (x' ⬝ g), eq_self,
-                    implies_true, logic)
-                  tt;
-        };
-        zero_mem'' = unfold Set ◌∈ᵖ◌ in simp (map-zero, eq_self, implies_true, logic) tt;
+    inv = record {
+      out = record {
+        hom = from_action_to_action-cast_inv_hom {a = X} (𝟙⟨ TopModuleCat.category k ⟩ X.V');
+        comm' =
+            unfold CategoryStruct-comp CategoryStruct-id ContinuousLinearMap.comp
+              ContinuousLinearMap.id DFunLike.coe ModuleCat-carrier MulEquiv.symm
+              MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Set
+              TopModuleCat.end_ring_equiv TopRep-V in
+            in_all λ _. in_refl;
       };
-      smul_mem'' =
-          unfold DFunLike.coe Set ◌∈ᵖ◌ in
-          in_all₄ λ x x' hv g. in_eq (
-            simp
-              (map-smul {Y = V}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                  (⟦ π ⟧ g) x x',
-                out_eq (hv ⬝ g)));
+    };
+    hom_inv_id' =
+        unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id
+          ContinuousLinearMap.cast_of ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe
+          FunLike.cast_clm_top_module_cat ModuleCat-carrier ModuleCat.carrier-unwrap
+          ModuleCat.carrier-wrap MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+          RingEquiv.to_ring_hom Set.Unwrapᵖ Set.wrap TopModuleCat.end_ring_equiv
+          TopModuleCat.end_ring_equiv-cast_hom TopRep-V V-unwrap V-wrap from_action_to_action-cast
+          from_action_to_action-cast_inv_hom ρ-cast in
+        let a = k in let b = G in let c = X in in_refl;
+    inv_hom_id' =
+        unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id
+          ContinuousLinearMap.cast_of ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe
+          FunLike.cast_clm_top_module_cat ModuleCat-carrier ModuleCat.carrier-unwrap
+          ModuleCat.carrier-wrap MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+          RingEquiv.to_ring_hom Set.Unwrapᵖ Set.wrap TopModuleCat.end_ring_equiv
+          TopModuleCat.end_ring_equiv-cast_hom TopRep-V V-unwrap V-wrap from_action_to_action-cast
+          from_action_to_action-cast_inv_hom ρ-cast in
+        let a = k in let b = G in let c = X in in_refl;
+  }
+
+  unfoldable abbrev pub top_rep_equiv_action_top-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃rα₁ : Ring α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a : TopRep {ℓ, κ, μ} α₁ α₂}
+      (x : from_action_top_mod_func.obj (to_action_top_mod_func.obj a) ≅⟨ TopRepᶜ α₁ α₂ ⟩ a)
+      → (𝟭 (TopRepᶜ {ℓ, κ, μ} α₁ α₂)).obj a
+        ≅⟨ TopRepᶜ α₁ α₂ ⟩
+          (to_action_top_mod_func {ℓ, κ, μ} ⋙ from_action_top_mod_func {ℓ, κ, μ}).obj a
+  unfolding DFunLike.coe ModuleCat-carrier MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+      RingEquiv.to_ring_hom Set TopModuleCat.end_ring_equiv TopRep-V
+  top_rep_equiv_action_top-cast x = x
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃tk : TopologicalSpace k⦄
+      ⦃rk : Ring k⦄ ⦃mG : Monoid G⦄ where
+    pub top_rep_equiv_action_top-naturality {μ} :
+        (X Y : TopRep {ℓ, κ, μ} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y)
+        → 𝟭 (TopRepᶜ {ℓ, κ, μ} k G) $₁ f
+            ≫ (top_rep_equiv_action_top-cast (to_action_from_action Y)).hom
+          ≐ (top_rep_equiv_action_top-cast (to_action_from_action X)).hom
+            ≫ (to_action_top_mod_func {ℓ, κ, μ} ⋙ from_action_top_mod_func {ℓ, κ, μ}) $₁ f
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContinuousLinearMap.comp
+        ContinuousLinearMap.id ModuleCat-carrier MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+        RingEquiv.to_ring_hom Set Set.Unwrapᵖ TopModuleCat.end_ring_equiv
+        TopModuleCat.end_ring_equiv-cast_hom top_rep_equiv_action_top-cast TopRep-V
+        to_action_from_action to_action_from_action-cast_hom to_action_from_action-cast_hom_map
+        ρ-cast
+    top_rep_equiv_action_top-naturality _ _ _ = in_refl
+
+    pub top_rep_equiv_action_top-counit_naturality {μ} :
+        (X Y : Action (TopModuleCat.category {ℓ, μ} k) G)
+        (f : X ⟶⟨ Actionᶜ (TopModuleCat.category {ℓ, μ} k) G ⟩ Y)
+        → (from_action_top_mod_func {ℓ, κ, μ} ⋙ to_action_top_mod_func {ℓ, κ, μ}) $₁ f
+            ≫ (from_action_to_action Y).hom
+          ≐ (from_action_to_action X).hom ≫ 𝟭 (Actionᶜ (TopModuleCat.category {ℓ, μ} k) G) $₁ f
+    unfolding Action.Hom.comp ContinuousLinearMap.comp ContinuousLinearMap.id from_action_to_action
+    top_rep_equiv_action_top-counit_naturality _ _ _ =
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier Set TopRep-V in
+        in_refl
+
+    -- The equivalence of categories between `TopRep k G` and `Action (TopModuleCat k) G`.
+    unfoldable pub top_rep_equiv_action_top {μ} :
+        TopRepᶜ {ℓ, κ, μ} k G ≌ Actionᶜ (TopModuleCat.category {ℓ, μ} k) G
+    top_rep_equiv_action_top = record {
+      functor = to_action_top_mod_func;
+      inverse = from_action_top_mod_func;
+      unit_iso =
+          NatIso.of_components (λ X. top_rep_equiv_action_top-cast (to_action_from_action X))
+            top_rep_equiv_action_top-naturality;
+      counit_iso =
+          NatIso.of_components from_action_to_action top_rep_equiv_action_top-counit_naturality;
+      functor_unit_iso_comp' =
+          unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id
+            ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe ModuleCat-carrier
+            MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Set
+            TopModuleCat.end_ring_equiv TopRep-V from_action_to_action to_action_from_action in
+          λ _. in_refl;
     }
 
-    pub mem-invariants :
-        {π : ContRepresentation R G V} (v : V) → v ∈ invariants π ↔ ((g : G) → ⟦ ⟦ π ⟧ g ⟧ v ≡ v)
-    unfolding invariants Set SetLike.coe ◌∈ᵖ◌
-    mem-invariants v = iff_by refl
+    instance pub is_equivalence_to_action_top_mod {μ} :
+        Functor.IsEquivalence (to_action_top_mod_func {ℓ, κ, μ} {k = k} {G = G})
+    unfolding top_rep_equiv_action_top
+    is_equivalence_to_action_top_mod = Equivalence.is_equivalence_functor top_rep_equiv_action_top
 
-    pub mem-invariantsᵖ : {π : ContRepresentation R G V} (v : V)
-        → v ∈ᵖ invariants π ≡ ∀ᵖ λ (g : G). ⟦ ⟦ π ⟧ g ⟧ v ≡ᵖ v
-    mem-invariantsᵖ {π} v = eqv (mem-invariants {π = π} v)
+    instance pub is_equivalence_from_action_top_mod {μ} :
+        Functor.IsEquivalence (from_action_top_mod_func {ℓ, κ, μ} {k = k} {G = G})
+    unfolding top_rep_equiv_action_top
+    is_equivalence_from_action_top_mod = Equivalence.is_equivalence_inverse top_rep_equiv_action_top
 
-pub mod ContIntertwiningMap where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ {π : ContRepresentation R G V} {π' : ContRepresentation R G W}
-      (f : ContIntertwiningMap π π') where
-    pub map_invariants-mem-invariants : (x : V)
-        → x ∈ ContRepresentation.invariants π
-        → ⟦ f.to_continuous_linear_map ⟧ x ∈ ContRepresentation.invariants π'
-    unfolding DFunLike.coe
-    map_invariants-mem-invariants x = of_true (
-        simp
-          (implies_congr_ctx {q₁ = ⟦ f ⟧ x ∈ᵖ ContRepresentation.invariants π'} {q₂ = ⊤ᵖ}
-              (ContRepresentation.mem-invariantsᵖ {π = π} x)
-              λ a. simp (ContRepresentation.mem-invariantsᵖ, ← is_intertwining,
-                λ (g : G). out_eq (a ⬝ g), logicᵖ),
-            implies_true))
+  -- The `G`-invariant topological submodule of a topological representation.
+  abbrev pub invariants {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (X : TopRep {ℓ, κ, μ} k G)
+      → TopModuleCat {ℓ, μ} k
+  invariants {k} X = TopModuleCat.of k (↥ (ContRepresentation.invariants (TopRep-ρ X)))
 
-    -- The map induced on `G`-invariant elements by a continuous intertwining map.
-    unfoldable pub map_invariants :
-        ↥ (ContRepresentation.invariants π) →L⟨ R ⟩ ↥ (ContRepresentation.invariants π')
-    map_invariants =
-        ContinuousLinearMap.restrict f.to_continuous_linear_map map_invariants-mem-invariants
+  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ (G : Type κ)
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub invariants_functor-map-comp {μ} :
+        (X Y Z : TopRep {ℓ, κ, μ} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y) (g : Y ⟶⟨ TopRepᶜ k G ⟩ Z)
+        → TopModuleCat.of_hom (ContIntertwiningMap.map_invariants (Hom.hom (⇓ (f ≫ g))))
+          ≐ TopModuleCat.of_hom (ContIntertwiningMap.map_invariants (Hom.hom (⇓ f)))
+            ≫ TopModuleCat.of_hom (ContIntertwiningMap.map_invariants (Hom.hom (⇓ g)))
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContIntertwiningMap.map_invariants
+        ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp ContinuousLinearMap.dom_restrict
+        ContinuousLinearMap.restrict DFunLike.coe LinearMap.cod_restrict ModuleCat-carrier Set
+        Submodule.subtype Submodule.subtype_l
+    invariants_functor-map-comp _ _ _ _ _ = in_refl
 
-    pub map_invariants_apply :
-        (v : ↥ (ContRepresentation.invariants π)) → (⟦ map_invariants ⟧ v).0 ≡ ⟦ f ⟧ v.0
-    unfolding map_invariants ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
-        ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
-        LinearMap.cod_restrict Submodule.subtype_l
-    map_invariants_apply v = refl
+    pub invariants_functor-map-id {μ} : (X : TopRep {ℓ, κ, μ} k G)
+        → TopModuleCat.of_hom (ContIntertwiningMap.map_invariants (Hom.hom (⇓
+            (𝟙⟨ TopRepᶜ k G ⟩ X))))
+          ≐ 𝟙⟨ TopModuleCat.category k ⟩
+              (TopModuleCat.of k (↥ (ContRepresentation.invariants (TopRep-ρ X))))
+    unfolding CategoryStruct-id ContIntertwiningMap.id ContIntertwiningMap.map_invariants
+        ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp ContinuousLinearMap.dom_restrict
+        ContinuousLinearMap.id ContinuousLinearMap.restrict DFunLike.coe LinearMap.cod_restrict
+        ModuleCat-carrier Set Submodule.subtype Submodule.subtype_l
+    invariants_functor-map-id _ = in_refl
 
-    pub mk-map_invariants_apply : (v : V) (hv : v ∈ ContRepresentation.invariants π)
-        → (⟦ map_invariants ⟧ (v, hv)).0 ≡ ⟦ f ⟧ v
-    unfolding map_invariants ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
-        ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
-        LinearMap.cod_restrict Submodule.subtype_l
-    mk-map_invariants_apply v hv = refl
+    -- The functor taking a `k`-linear `G`-representation to its `G`-invariant submodule.
+    abbrev pub invariants_functor {μ} : TopRepᶜ {ℓ, κ, μ} k G ⥤ TopModuleCat.category {ℓ, μ} k
+    invariants_functor = record {
+      obj = λ X. TopModuleCat.of k (↥ (ContRepresentation.invariants (TopRep-ρ X)));
+      map = λ _ _ f. TopModuleCat.of_hom (ContIntertwiningMap.map_invariants (Hom.hom (⇓ f)));
+      map_id' = invariants_functor-map-id;
+      map_comp' = invariants_functor-map-comp;
+    }
 
-pub mod ContRepresentation where
-  pub invariants-le-invariants-restrict {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {H : Type ν} ⦃cH : Coded H⦄
-      ⦃mH : Monoid H⦄ (π : ContRepresentation R G V) (φ : H →* G)
-      → invariants π ≤ invariants (restrict π φ)
-  unfolding invariants DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  invariants-le-invariants-restrict π φ = in_all₃ λ _ hv h. hv ⬝ ⟦ φ ⟧ h
+  instance pub additive_top_module {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      → Functor.Additive (invariants_functor {ℓ, κ, μ} k G)
+  unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.map_invariants
+      ContinuousLinearMap.cast_of ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
+      ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
+      LinearMap.cod_restrict Quiver.Hom-cast_top_module_cat
+  additive_top_module ⦃ck⦄ ⦃cG⦄ =
+      Functor.Additive.intro ⦃cC = coded ⦃ck = ck⦄ ⦃cG = cG⦄⦄ ⦃cD = TopModuleCat.coded ⦃cR = ck⦄⦄
+        ⦃𝒞 = _⦄ ⦃paC = _⦄ λ _ _ _ _. refl
 
-pub mod ContIntertwiningMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-      ⦃mH : Monoid H⦄ {π : ContRepresentation R G V} {π' : ContRepresentation R H W} (φ : H →* G)
-      (f : ContIntertwiningMap (ContRepresentation.restrict π φ) π') where
-    pub map_invariants_of_res-mem-invariants : (x : V)
-        → x ∈ ContRepresentation.invariants π
-        → ⟦ f.to_continuous_linear_map ⟧ x ∈ ContRepresentation.invariants π'
-    unfolding DFunLike.coe
-    map_invariants_of_res-mem-invariants x = of_true (
-        simp
-          (implies_congr_ctx {q₁ = ⟦ f ⟧ x ∈ᵖ ContRepresentation.invariants π'} {q₂ = ⊤ᵖ}
-              (ContRepresentation.mem-invariantsᵖ {π = π} x)
-              λ a. simp (ContRepresentation.mem-invariantsᵖ, ← is_intertwining,
-                ContRepresentation.restrict_apply_apply, λ (g : H). out_eq (a ⬝ ⟦ φ ⟧ g), logicᵖ),
-            implies_true))
+  instance pub linear_top_module {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {k : Type κ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+      ⦃tk : TopologicalSpace k⦄
+      → Functor.Linear k (invariants_functor {κ, ℓ, μ} k G)
+  unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.map_invariants
+      ContinuousLinearMap.cast_of ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
+      ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
+      LinearMap.cod_restrict TopModuleCat.has_smul_hom-cast
+  linear_top_module ⦃cG⦄ ⦃ck⦄ =
+      Functor.Linear.intro ⦃cR = ck⦄ ⦃cC = coded ⦃ck = _⦄ ⦃cG = cG⦄⦄
+        ⦃cD = TopModuleCat.coded ⦃cR = ck⦄⦄ ⦃𝒞 = _⦄ ⦃paC = _⦄ ⦃linRC = _⦄ λ _ _ _ _. refl
 
-    -- Given a monoid homomorphism `φ : H →* G`, a `G`-representation `π` and an `H`-representation
-    -- `π'`, a continuous intertwining map
-    -- `f : ContIntertwiningMap (ContRepresentation.restrict π φ) π'` induces a continuous linear
-    -- map `↥ (ContRepresentation.invariants π) →L⟨ R ⟩ ↥ (ContRepresentation.invariants π')`
-    -- between the invariant submodules.
-    unfoldable pub map_invariants_of_res :
-        ↥ (ContRepresentation.invariants π) →L⟨ R ⟩ ↥ (ContRepresentation.invariants π')
-    map_invariants_of_res =
-        ContinuousLinearMap.restrict f.to_continuous_linear_map map_invariants_of_res-mem-invariants
+  -- The top rep induced by the coinduced representation.
+  abbrev pub coind₁ {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      (A : TopRep {ℓ, κ, μ} k G)
+      → TopRep {ℓ, κ, μ ⊔ κ} k G
+  coind₁ A = of (ContRepresentation.coind₁ (TopRep-ρ A))
 
-    pub map_invariants_of_res_apply :
-        (v : ↥ (ContRepresentation.invariants π)) → (⟦ map_invariants_of_res ⟧ v).0 ≡ ⟦ f ⟧ v.0
-    unfolding map_invariants_of_res ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
-        ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
-        LinearMap.cod_restrict Submodule.subtype_l
-    map_invariants_of_res_apply v = refl
+  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ (G : Type κ)
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄ where
+    pub coind₁_functor-map-id {μ} : (X : TopRep {ℓ, κ, μ} k G)
+        → of_hom (ContRepresentation.coind₁_map (Hom.hom (⇓ (𝟙⟨ TopRepᶜ k G ⟩ X))))
+          ≐ 𝟙⟨ TopRepᶜ k G ⟩ (coind₁ X)
+    unfolding CategoryStruct-id ContIntertwiningMap.id ContRepresentation.coind₁_map
+        ContinuousLinearMap.id DFunLike.coe Set TopRep-V
+    coind₁_functor-map-id _ = in_refl
 
-    pub mk-map_invariants_of_res_apply : (v : V) (hv : v ∈ ContRepresentation.invariants π)
-        → (⟦ map_invariants_of_res ⟧ (v, hv)).0 ≡ ⟦ f ⟧ v
-    unfolding map_invariants_of_res ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
-        ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict DFunLike.coe
-        LinearMap.cod_restrict Submodule.subtype_l
-    mk-map_invariants_of_res_apply v hv = refl
+    pub coind₁_functor-map-comp {μ} :
+        (X Y Z : TopRep {ℓ, κ, μ} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y) (g : Y ⟶⟨ TopRepᶜ k G ⟩ Z)
+        → of_hom (ContRepresentation.coind₁_map (Hom.hom (⇓ (f ≫ g))))
+          ≐ of_hom (ContRepresentation.coind₁_map (Hom.hom (⇓ f)))
+            ≫ of_hom (ContRepresentation.coind₁_map (Hom.hom (⇓ g)))
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContRepresentation.coind₁_map
+        ContinuousLinearMap.comp DFunLike.coe Set TopRep-V
+    coind₁_functor-map-comp _ _ _ _ _ = in_refl
 
-pub mod ContRepresentation where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃modRV : Module R V⦄ {G : Type μ} ⦃cG : Coded G⦄ where
-    mod _ {ν} {H : Type ν} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃gH : Group H⦄
-        ⦃tH : TopologicalSpace H⦄ where
-      -- The underlying module of the coinduced continuous representation.
-      unfoldable pub coind_v : (φ : G →ₜ* H) (π : ContRepresentation R G V) → Submodule R (H →ᶜ V)
-      unfolding ContinuousMap.const DFunLike.coe Set ◌∈ᵖ◌
-      coind_v φ π = record {
-        to_add_submonoid = record {
-          to_add_subsemigroup = record {
-            carrier = set_of λ f. ∀₂ᵖ λ g h. ⟦ f ⟧ (⟦ φ ⟧ g * h) ≡ᵖ ⟦ ⟦ π ⟧ g ⟧ (⟦ f ⟧ h);
-            add_mem'' = λ a b ha hb. in_all₂ λ g h. in_eq (
-                ap₂ ◌+◌ (out_eq (ha ⬝ g ⬝ h)) (out_eq (hb ⬝ g ⬝ h))
-                ∙ sym (
-                    map-add {M = V} {N = V}
-                      ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id R}⦄ (⟦ π ⟧ g) _
-                      _));
-          };
-          zero_mem'' =
-              simp (map-zero {M = V} {N = V} {F = V →SL⟨ RingHom.id R ⟩ V}, eq_self, implies_true,
-                  logic)
-                tt;
-        };
-        smul_mem'' = in_all₃ λ c x hx. in_all₂ λ g h. in_eq (
-            ap (c •◌) (out_eq (hx ⬝ g ⬝ h))
-            ∙ sym (
-                map-smul {Y = V}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                  (⟦ π ⟧ g) c (⟦ x ⟧ h)));
-      }
+    -- The functor taking a representation `rep` to the representation C(G, rep). The `G` action is
+    -- defined by g • f = (x ↦ g • f (g⁻¹ * x)).
+    abbrev pub coind₁_functor {μ} : TopRepᶜ {ℓ, κ, μ} k G ⥤ TopRepᶜ {ℓ, κ, μ ⊔ κ} k G
+    coind₁_functor = record {
+      obj = coind₁;
+      map = λ _ _ φ. of_hom (ContRepresentation.coind₁_map (Hom.hom (⇓ φ)));
+      map_id' = coind₁_functor-map-id;
+      map_comp' = coind₁_functor-map-comp;
+    }
 
-      pub coe-coind_v : (φ : G →ₜ* H) (π : ContRepresentation R G V)
-          → ⟦ coind_v φ π ⟧
-            ≡ set_of λ f. ∀₂ᵖ λ (g : G) (h : H). ⟦ f ⟧ (⟦ φ ⟧ g * h) ≡ᵖ ⟦ ⟦ π ⟧ g ⟧ (⟦ f ⟧ h)
-      unfolding coind_v SetLike.coe
-      coe-coind_v φ π = refl
-
-      pub mem-coind_v : (φ : G →ₜ* H) (π : ContRepresentation R G V) (f : H →ᶜ V)
-          → f ∈ coind_v φ π ↔ ((g : G) (h : H) → ⟦ f ⟧ (⟦ φ ⟧ g * h) ≡ ⟦ ⟦ π ⟧ g ⟧ (⟦ f ⟧ h))
-      unfolding coind_v Set SetLike.coe ◌∈ᵖ◌
-      mem-coind_v φ π f = iff_by refl
-
-      instance pub continuous_smul_subtype_continuous :
-          (φ : G →ₜ* H) (π : ContRepresentation R G V) → ContinuousSMul R (↥ (coind_v φ π))
-      continuous_smul_subtype_continuous φ π = SMulMemClass.continuous_smul (coind_v φ π)
-
-      pub mem-coind_vᵖ : (φ : G →ₜ* H) (π : ContRepresentation R G V) (f : H →ᶜ V)
-          → f ∈ᵖ coind_v φ π ≡ ∀₂ᵖ λ (g : G) (h : H). ⟦ f ⟧ (⟦ φ ⟧ g * h) ≡ᵖ ⟦ ⟦ π ⟧ g ⟧ (⟦ f ⟧ h)
-      mem-coind_vᵖ φ π f = eqv (mem-coind_v φ π f)
-
-      pub coind-comp-mul_right-mem :
-          (φ : G →ₜ* H) ⦃tgH : IsTopologicalGroup H⦄ (π : ContRepresentation R G V) (h : H)
-          (f : H →ᶜ V) (hf : f ∈ coind_v φ π)
-          → ContinuousMap.comp f (ContinuousMap.mul_right h) ∈ coind_v φ π
-      unfolding coind_v ContinuousMap.mul_right DFunLike.coe Set SetLike.coe ◌∈ᵖ◌
-      coind-comp-mul_right-mem φ π h f hf =
-          simp (mul_assoc {G = H} _, λ (g : G) (h' : H). out_eq (hf ⬝ g ⬝ (h' * h)), decode, logic)
-            tt
-
-      -- The coinduced continuous representation where the action of `H` is defined by
-      -- h ↦ (f ↦ f ∘ (x ↦ x * h)).
-      unfoldable pub coind :
-          (φ : G →ₜ* H) ⦃tgH : IsTopologicalGroup H⦄ (π : ContRepresentation R G V)
-          → ContRepresentation R H (↥ (coind_v φ π))
-      unfolding ContinuousLinearMap.id
-      coind φ π = record {
-        to_monoid_hom = record {
-          to_one_hom = record {
-            to_fun = λ h. record {
-              to_linear_map = record {
-                to_add_hom = record {
-                  to_fun = λ x. (ContinuousMap.comp x.0 (ContinuousMap.mul_right h),
-                      coind-comp-mul_right-mem φ π h x.0 x.1);
-                  map_add'' = unfold DFunLike.coe in λ _ _. in_refl;
-                };
-                map_smul'' =
-                    unfold DFunLike.coe in
-                    enc
-                      {P = (x : R) (x' : ↥ (coind_v φ π))
-                        → ⟮ ContinuousMap.comp (x • x').0 (ContinuousMap.mul_right h) ∶ (◌∈ᵖ coind_v
-                            φ π) ， coind-comp-mul_right-mem φ π h (x • x').0 (x • x').1 ⟯
-                          ≐ ⟦ RingHom.id R ⟧ x
-                            • (ContinuousMap.comp x'.0 (ContinuousMap.mul_right h),
-                                coind-comp-mul_right-mem φ π h x'.0 x'.1)}
-                      λ _ _. in_refl;
-              };
-              cont' =
-                  unfold coind_v ContinuousMap.mul_right in
-                  Continuous.induced_rng.1 (
-                    Continuous.comp (ContinuousMap.Continuous-precomp (ContinuousMap.mul_right h))
-                      continuous-Subtype-val);
-            };
-            map_one'' =
-                unfold ContinuousMap.mul_right DFunLike.coe in
-                in_eq (
-                  ContinuousLinearMap.ext
-                    λ x. Subtype.ext (ContinuousMap.ext λ a. ap ⟦ x.0 ⟧ (mul-one a)));
-          };
-          map_mul'' =
-              unfold ContinuousMap.mul_right DFunLike.coe in
-              λ h1 h2. in_eq (
-                ContinuousLinearMap.ext λ x.
-                  Subtype.ext (ContinuousMap.ext λ a. ap ⟦ x.0 ⟧ (sym (mul_assoc a h1 h2)))
-                  ∙ sym (mul_apply_eq-comp ⦃i = ContinuousLinearMap.is_mul_apply_eq_comp⦄ _ _ x));
-        };
-      }
-
-      pub coind-to_monoid_hom_apply_apply_coe :
-          (φ : G →ₜ* H) ⦃tgH : IsTopologicalGroup H⦄ (π : ContRepresentation R G V) (h : H)
-          (x : ↥ (coind_v φ π))
-          → (⟦ ⟦ (coind φ π).to_monoid_hom ⟧ h ⟧ x).0
-            ≡ ContinuousMap.comp x.0 (ContinuousMap.mul_right h)
-      unfolding coind DFunLike.coe
-      coind-to_monoid_hom_apply_apply_coe φ π h x = refl
-
-    mod _ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRV : ContinuousSMul R V⦄ ⦃tgG : IsTopologicalGroup G⦄
-        (π : ContRepresentation R G V) where
-      -- Given a continuous representation `π` of `G` on `V`, this defines a Continuous
-      -- representation `coind₁ π` of `G` on the function space `G →ᶜ V`. The action of an element
-      -- `g : G` is defined by `λ f. (λ x. π g (f (g ⁻¹ * x)))`. This new representation of `G` is
-      -- isomorphic to the continuous coinduction of the trivial representation of the trivial
-      -- subgroup of `G`, but the action has been twisted so that the map from `V` to `G →ᶜ V`
-      -- sending a vector to the constant function is an intertwining map.
-      unfoldable pub coind₁ : ContRepresentation R G (G →ᶜ V)
-      coind₁ = record {
-        to_monoid_hom = record {
-          to_one_hom = record {
-            to_fun = λ g. record {
-              to_linear_map = record {
-                to_add_hom = record {
-                  to_fun = λ f.
-                      ContinuousMap.comp (to_continuous_map (⟦ π ⟧ g))
-                        (ContinuousMap.comp f (ContinuousMap.mul_left (g ⁻¹)));
-                  map_add'' =
-                      unfold ContinuousMap.mul_left DFunLike.coe in
-                      λ _ _.
-                        in_eq
-                          (ContinuousMap.ext λ _. simp (map-add {M = V} {N = V} {F = V →L⟨ R ⟩ V}));
-                };
-                map_smul'' =
-                    unfold ContinuousMap.mul_left DFunLike.coe in
-                    enc
-                      {P = (x : R) (x' : G →ᶜ V)
-                        → ContinuousMap.comp {γ = V} (to_continuous_map (⟦ π ⟧ g))
-                            (ContinuousMap.comp (x • x') (ContinuousMap.mul_left (g ⁻¹)))
-                          ≐ ⟦ RingHom.id R ⟧ x
-                            • ContinuousMap.comp (to_continuous_map (⟦ π ⟧ g))
-                                (ContinuousMap.comp x' (ContinuousMap.mul_left (g ⁻¹)))}
-                      λ x x'. in_eq (
-                        ContinuousMap.ext λ a.
-                          map-smul
-                            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                              {σ = RingHom.id R}⦄
-                            (⟦ π ⟧ g) x (⟦ x' ⟧ (g ⁻¹ * a)));
-              };
-              cont' =
-                  Continuous.comp (ContinuousMap.Continuous-postcomp (to_continuous_map (⟦ π ⟧ g)))
-                    (ContinuousMap.Continuous-precomp (ContinuousMap.mul_left (g ⁻¹)));
-            };
-            map_one'' =
-                unfold ContinuousMap.mul_left DFunLike.coe in
-                in_eq (
-                  ContinuousLinearMap.ext λ f. ContinuousMap.ext λ a.
-                    let h : ⟦ ⟦ π ⟧ 𝟙 ⟧ (⟦ f ⟧ (𝟙 ⁻¹ * a))
-                        ≡ ⟦ ⟦ 𝟙 {α = (G →ᶜ V) →L⟨ R ⟩ G →ᶜ V} ⟧ f ⟧ a =
-                      ap (λ x. ⟦ ⟦ π ⟧ 𝟙 ⟧ (⟦ f ⟧ x)) (ap (◌* a) (inv-one {G = G}) ∙ one-mul a)
-                      ∙ ap {A = V →L⟨ R ⟩ V} (λ g. ⟦ g ⟧ (⟦ f ⟧ a))
-                          (map-one {M = G} {F = ContRepresentation R G V} π)
-                      ∙ one_apply_eq_self {F = V →L⟨ R ⟩ V} (⟦ f ⟧ a)
-                      ∙ sym (
-                          ap {A = G →ᶜ V} (λ g. ⟦ g ⟧ a)
-                            (one_apply_eq_self {F = (G →ᶜ V) →L⟨ R ⟩ G →ᶜ V} f)) in
-                    h);
-          };
-          map_mul'' =
-              unfold ContinuousMap.mul_left DFunLike.coe in
-              λ x x'. in_eq (
-                ContinuousLinearMap.ext λ f. ContinuousMap.ext λ a.
-                  let h : ⟦ ⟦ π ⟧ (x * x') ⟧ (⟦ f ⟧ ((x * x') ⁻¹ * a))
-                      ≡ ⟦ ⟦ π ⟧ x ⟧ (⟦ ⟦ π ⟧ x' ⟧ (⟦ f ⟧ (x' ⁻¹ * (x ⁻¹ * a)))) =
-                    rw (map-mul {M = G} {N = V →L⟨ R ⟩ V} {F = ContRepresentation R G V} π x x',
-                        mul_apply_eq-comp {F = V →L⟨ R ⟩ V} {α = V}, mul-inv_rev x x',
-                        mul_assoc {G = G} (x' ⁻¹) (x ⁻¹) a)
-                      refl in
-                  h
-                  ∙ ap (λ k. ⟦ k ⟧ a)
-                      (sym (mul_apply_eq-comp {F = (G →ᶜ V) →L⟨ R ⟩ G →ᶜ V} _ _ f)));
-        };
-      }
-
-      pub coind₁_apply_apply :
-          (g : G) (f : G →ᶜ V) (x : G) → ⟦ ⟦ ⟦ coind₁ ⟧ g ⟧ f ⟧ x ≡ ⟦ ⟦ π ⟧ g ⟧ (⟦ f ⟧ (g ⁻¹ * x))
-      unfolding coind₁ ContinuousMap.mul_left DFunLike.coe
-      coind₁_apply_apply g f x = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ where
-    mod _ {μ ν} {W : Type μ} ⦃cW : Coded W⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃modRW : Module R W⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃csmRW : ContinuousSMul R W⦄
-        ⦃tgG : IsTopologicalGroup G⦄ {π₁ : ContRepresentation R G V} {π₂ : ContRepresentation R G W}
-        (f : ContIntertwiningMap π₁ π₂) where
-      -- The functoriality of `coind₁`.
-      unfoldable pub coind₁_map : ContIntertwiningMap (coind₁ π₁) (coind₁ π₂)
-      unfolding coind₁ ContinuousLinearMap.comp ContinuousMap.mul_left DFunLike.coe
-      coind₁_map =
-          let instance iπ₂ =
-            ContinuousSemilinearMapClass-to_continuous_map_class {F = ContIntertwiningMap π₁ π₂}
-              ⦃modRM = modRV⦄ ⦃modSM₂ = modRW⦄ {σ = RingHom.id R} in
-          record {
-            to_continuous_linear_map = record {
-              to_linear_map = record {
-                to_add_hom = record {
-                  to_fun = ContinuousMap.comp (to_continuous_map f);
-                  map_add'' = λ _ _. in_eq (
-                      ContinuousMap.ext λ _. simp (
-                        map-add {M = V} {N = W} {F = ContIntertwiningMap π₁ π₂}
-                          ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id R}⦄));
-                };
-                map_smul'' = in_all₂ λ x x'. in_eq (
-                    ContinuousMap.ext λ a. simp (
-                      map-smul {Y = W}
-                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                        f x (⟦ x' ⟧ a)));
-              };
-              cont' = ContinuousMap.Continuous-postcomp (to_continuous_map f);
-            };
-            is_intertwining'' = in_all λ _. in_eq (
-                ContinuousLinearMap.ext
-                  λ _. ContinuousMap.ext λ _. simp ContIntertwiningMap.is_intertwining);
-          }
-
-      pub coind₁_map-to_fun :
-          (g : G →ᶜ V) → ⟦ coind₁_map ⟧ g ≡ ContinuousMap.comp (to_continuous_map f) g
-      unfolding coind₁_map DFunLike.coe
-      coind₁_map-to_fun g = refl
-
-    mod _ {μ} ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {G : Type μ} ⦃cG : Coded G⦄
-        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRV : ContinuousSMul R V⦄ ⦃tgG : IsTopologicalGroup G⦄ where
-      -- The naturality of the transformation from the identity to `coind₁`.
-      unfoldable pub coind₁_ι : (π : ContRepresentation R G V) → ContIntertwiningMap π (coind₁ π)
-      unfolding coind₁ ContinuousLinearMap.comp ContinuousMap.const DFunLike.coe
-      coind₁_ι π = record {
-        to_continuous_linear_map = record {
-          to_linear_map = record {
-            to_add_hom = record { to_fun = ContinuousMap.const G; map_add'' = λ _ _. in_refl };
-            map_smul'' = in_all₂ λ _ _. in_refl;
-          };
-          cont' = ContinuousMap.Continuous-const';
-        };
-        is_intertwining'' = in_all λ _. in_refl;
-      }
-
-      pub coind₁_ι-to_fun :
-          (π : ContRepresentation R G V) (b : V) → ⟦ coind₁_ι π ⟧ b ≡ ContinuousMap.const G b
-      unfolding coind₁_ι DFunLike.coe
-      coind₁_ι-to_fun π b = refl
-
-      -- The equivalence between `coind₁` and `coind` of the
-      -- trivial representation of trivial subgroup of `G`.
-      unfoldable pub coind₁_equivcoind :
-          Equiv (coind₁ (trivial R (↥ (⊥ₒ {α = Subgroup G})) V)) (coind 𝟙 (trivial R G V))
-      unfolding trivial ContinuousLinearMap.id DFunLike.coe
-      coind₁_equivcoind =
-          let E =
-            ContinuousLinearEquiv.trans
-              (ContinuousLinearEquiv.symm
-                (Submodule.top_cont_equiv {R = R} {M = ↥ ⊥ₒ {α = Subgroup G} →ᶜ V}))
-              (ContinuousLinearEquiv.of_eq ⊤ (coind_v {H = ↥ ⊥ₒ {α = Subgroup G}} 𝟙 (trivial R G V))
-                (in_eq (
-                  (SetLike.ext_iff
-                      ⦃i = Submodule.set_like {R = R} {M = ↥ (⊥ₒ {α = Subgroup G}) →ᶜ V}⦄ {p = ⊤}
-                      {q = coind_v 𝟙 (trivial R G V)}).1
-                    λ x. out_iff (
-                      coe 1 0
-                        (i. El (
-                          ∀ᵖ λ (x : ↥ (⊥ₒ {α = Subgroup G}) →ᶜ V).
-                            (x ∈ᵖ ⊤
-                                      ⦃topα = Submodule.has_top {R = R}
-                                        {M = ↥ (⊥ₒ {α = Subgroup G}) →ᶜ V}⦄
-                                  ↔ᵖ x ∈ᵖ coind_v {H = ↥ (⊥ₒ {α = Subgroup G})} 𝟙 (trivial R G V)
-                                ≡⟨ (λ i.
-                                    Submodule.mem-topᵖ {R = R} {x = x} i
-                                    ↔ᵖ (x ∈ᵖ coind_v {H = ↥ (⊥ₒ {α = Subgroup G})} 𝟙 (trivial R G V)
-                                          ≡⟨ mem-coind_vᵖ 𝟙 (trivial R G V) x ⟩
-                                            ∀₂ᵖ (λ (a : G) (a' : ↥ (⊥ₒ {α = Subgroup G})).
-                                              ⟦ x ⟧
-                                                (⟦ 𝟙 {α = G →ₜ* ↥ (⊥ₒ {α = Subgroup G})} ⟧ a * a')
-                                              ≡ᵖ ⟦ x ⟧ a')
-                                          ≡⟨ (let e = λ (h : ↥ (⊥ₒ {α = Subgroup G})).
-                                                let a : 𝟙 * h ≡ _ = one-mul h in a in
-                                              simp
-                                                (λ (g : G).
-                                                    ContinuousMonoidHom.one-to_fun G
-                                                      (↥ (⊥ₒ {α = Subgroup G})) g,
-                                                  e,
-                                                  λ (h : ↥ (⊥ₒ {α = Subgroup G})).
-                                                    eq_self (⟦ x ⟧ h),
-                                                  implies_true (↥ (⊥ₒ {α = Subgroup G})))) ⟩
-                                            ∀ᵖ (λ (_ : G). ⊤ᵖ)
-                                          ≡⟨ implies_true G ⟩ ⊤ᵖ ∎)
-                                        i) ⟩
-                                  ⊤ᵖ ↔ᵖ ⊤ᵖ
-                                ≡⟨ iff_self ⊤ᵖ ⟩ ⊤ᵖ ∎)
-                              i))
-                        (rw implies_true in_true)
-                      ⬝ x)))) in
-          let E' = ContinuousLinearEquiv.to_continuous_linear_map E in
-          let A = coind₁ (trivial R (↥ ⊥ₒ {α = Subgroup G}) V) in
-          let B = coind {H = ↥ ⊥ₒ {α = Subgroup G}} 𝟙 (trivial R G V) in
-          Equiv.mk E λ g. in_eq (
-            ap (λ x. E' ∘L ⟦ A ⟧ x) (Subsingleton.elim g 𝟙)
-            ∙ ap (E' ∘L◌) (
-                map-one ⦃flF = fun_like R (↥ ⊥ₒ {α = Subgroup G}) (↥ ⊥ₒ {α = Subgroup G} →ᶜ V)⦄ A
-                ∙ ContinuousLinearMap.one_def)
-            ∙ ContinuousLinearMap.comp-id E'
-            ∙ sym (
-                ap (◌∘L E') (
-                  map-one
-                    ⦃ohF = (monoid_hom_class R (↥ ⊥ₒ {α = Subgroup G})
-                      (↥ coind_v {H = ↥ ⊥ₒ {α = Subgroup G}} 𝟙 (trivial R G V))).to_one_hom_class⦄
-                    B
-                  ∙ ContinuousLinearMap.one_def)
-                ∙ ContinuousLinearMap.id-comp E')
-            ∙ ap (λ x. ⟦ B ⟧ x ∘L E') (sym (Subsingleton.elim g 𝟙)))
-
-  -- Given a continuous group homomorphism `φ : H →ₜ* G`, precomposition with `φ` defines a
-  -- continuous intertwining map `ContIntertwiningMap (restrict (coind₁ π)
-  -- (MonoidHom.of_class φ)) (coind₁ (restrict π
-  -- (MonoidHom.of_class φ)))`.
-  unfoldable pub coind₁_res {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃gH : Group H⦄
-      ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄ ⦃tgH : IsTopologicalGroup H⦄
-      (φ : H →ₜ* G) (π : ContRepresentation R G V)
-      → ContIntertwiningMap
-          (restrict (coind₁ π) (MonoidHom.of_class φ))
-          (coind₁ (restrict {H = H} π (MonoidHom.of_class φ)))
-  unfolding coind₁ ContinuousLinearMap.comp ContinuousMap.comp_clm ContinuousMap.mul_left
+  instance pub additive_coind₁_functor {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      → Functor.Additive (coind₁_functor {ℓ, κ, μ} k G)
+  unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.cast_of ContRepresentation.coind₁_map
       DFunLike.coe
-  coind₁_res {R} {V} {G} {H} φ π = record {
-    to_continuous_linear_map = ContinuousMap.comp_clm R V (ContinuousMonoidHom.to_continuous_map φ);
-    is_intertwining'' = in_all λ h. in_eq (
-        ContinuousLinearMap.ext λ F. ContinuousMap.ext λ x.
-          rw (map-mul {N = G} φ (h ⁻¹) x, map-inv {H = G} φ h,
-              restrict_apply_apply π (MonoidHom.of_class φ) h _)
-            (simp (ContinuousMap.comp_apply) refl));
+  additive_coind₁_functor ⦃ck⦄ ⦃tk⦄ ⦃cG⦄ =
+      Functor.Additive.intro ⦃cC = coded ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃tk = tk⦄⦄
+        ⦃cD = coded ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃tk = tk⦄⦄ ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ ⦃paC = _⦄ ⦃paD = _⦄
+        λ _ _ _ _. refl
+
+  instance pub linear_coind₁_functor {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃tgG : IsTopologicalGroup G⦄ {k : Type κ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+      ⦃tk : TopologicalSpace k⦄
+      → Functor.Linear k (coind₁_functor {κ, ℓ, μ} k G)
+  unfolding ConcreteCategory.hom_equiv ContIntertwiningMap.cast_of ContRepresentation.coind₁_map
+      DFunLike.coe
+  linear_coind₁_functor ⦃cG⦄ ⦃ck⦄ ⦃tk⦄ =
+      Functor.Linear.intro ⦃cR = ck⦄ ⦃cC = coded ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃tk = tk⦄⦄
+        ⦃cD = coded ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃tk = _⦄⦄ ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ ⦃paC = _⦄ ⦃paD = _⦄ ⦃linRC = _⦄
+        ⦃linRD = _⦄ λ _ _ _ _. refl
+
+  unfoldable abbrev pub coind₁_ι-cast_app {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ}
+      ⦃cα₂ : Coded α₂⦄ ⦃gα₂ : Group α₂⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
+      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
+      (x : of (TopRep-ρ a) ⟶⟨ TopRepᶜ α₁ α₂ ⟩ of (ContRepresentation.coind₁ (TopRep-ρ a)))
+      → (𝟭 (TopRepᶜ {ℓ, κ, κ ⊔ μ} α₁ α₂)).obj a ⟶⟨ TopRepᶜ α₁ α₂ ⟩ (coind₁_functor α₁ α₂).obj a
+  unfolding Set TopRep-V
+  coind₁_ι-cast_app x = x
+
+  -- The constant function rep ⟶ C(G, rep) as a natural transformation.
+  abbrev pub coind₁_ι {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      → 𝟭 (TopRepᶜ {ℓ, κ, μ ⊔ κ} k G) ⟹ coind₁_functor k G
+  coind₁_ι = record {
+    out = record {
+      app =
+          λ rep. coind₁_ι-cast_app {ℓ, κ, μ} (of_hom (ContRepresentation.coind₁_ι (TopRep-ρ rep)));
+      naturality' =
+          unfold CategoryStruct-comp ContIntertwiningMap.comp ContRepresentation.coind₁_map
+            ContRepresentation.coind₁_ι ContinuousLinearMap.comp ContinuousMap.const DFunLike.coe
+            Set TopRep-V in
+          in_all₃ λ _ _ _. in_refl;
+    };
   }
 
-  pub coind₁_res_apply {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃gH : Group H⦄
-      ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄ ⦃tgH : IsTopologicalGroup H⦄
-      (φ : H →ₜ* G) (π : ContRepresentation R G V) (F : G →ᶜ V) (x : H)
-      → ⟦ ⟦ coind₁_res φ π ⟧ F ⟧ x ≡ ⟦ F ⟧ (⟦ φ ⟧ x)
-  unfolding coind₁_res ContinuousMap.comp_clm DFunLike.coe
-  coind₁_res_apply φ π F x = refl
+  unfoldable abbrev pub coind₁_ι-app-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ}
+      ⦃cα₂ : Coded α₂⦄ ⦃gα₂ : Group α₂⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
+      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
+      (x : (𝟭 (TopRepᶜ {ℓ, κ, κ ⊔ μ} α₁ α₂)).obj a ⟶⟨ TopRepᶜ α₁ α₂ ⟩ (coind₁_functor α₁ α₂).obj a)
+      → of (TopRep-ρ a) ⟶⟨ TopRepᶜ α₁ α₂ ⟩ of (ContRepresentation.coind₁ (TopRep-ρ a))
+  unfolding Set TopRep-V
+  coind₁_ι-app-cast x = x
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄ ⦃gW : AddCommGroup W⦄
-      ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄ ⦃modRW : Module R W⦄ {G : Type ℓ₄}
-      ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃csmRW : ContinuousSMul R W⦄
-      ⦃gH : Group H⦄ ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄
-      ⦃tgH : IsTopologicalGroup H⦄ {π : ContRepresentation R G V} {π' : ContRepresentation R H W}
-      (φ : H →ₜ* G) (f : ContIntertwiningMap (restrict π (MonoidHom.of_class φ)) π') where
-    -- Given a continuous group homomorphism `φ : H →ₜ* G`, a continuous intertwining map
-    -- `f : ContIntertwiningMap (restrict π (MonoidHom.of_class φ)) π'` induces a
-    -- continuous intertwining map `ContIntertwiningMap (restrict
-    -- (coind₁ π) (MonoidHom.of_class φ)) (coind₁ π')`, sending
-    -- `F : G →ᶜ V` to `f ∘ F ∘ φ : H →ᶜ W`.
-    unfoldable pub coind₁_res_map :
-        ContIntertwiningMap (restrict (coind₁ π) (MonoidHom.of_class φ)) (coind₁ π')
-    coind₁_res_map = ContIntertwiningMap.comp (coind₁_map f) (coind₁_res φ π)
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ} where
+    pub coind₁_ι-app {μ} :
+        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+        (rep : TopRep {ℓ, κ, μ ⊔ κ} k G)
+        → coind₁_ι-app-cast {ℓ, κ, μ} ((⇓ (coind₁_ι {ℓ, κ, μ} {k = k} {G = G})).app rep)
+          ≡ of_hom (ContRepresentation.coind₁_ι (TopRep-ρ rep))
+    unfolding coind₁_ι-app-cast
+    coind₁_ι-app rep = refl
 
-    pub coind₁_res_map_apply :
-        (F : G →ᶜ V) (x : H) → ⟦ ⟦ coind₁_res_map ⟧ F ⟧ x ≡ ⟦ f ⟧ (⟦ F ⟧ (⟦ φ ⟧ x))
-    unfolding ContIntertwiningMap.comp coind₁_map coind₁_res coind₁_res_map ContinuousLinearMap.comp
-        ContinuousMap.comp_clm DFunLike.coe
-    coind₁_res_map_apply F x = refl
+    -- The restriction of a topological representation along a monoid homomorphism.
+    abbrev pub res {μ ν} :
+        ⦃gG : Group G⦄ {H : Type μ} ⦃mH : Monoid H⦄ (φ : H →* G) (A : TopRep {ℓ, κ, ν} k G)
+        → TopRep {ℓ, μ, ν} k H
+    res φ A = of (ContRepresentation.restrict (TopRep-ρ A) φ)
 
-    -- The naturality of `coind₁_ι` with respect to
-    -- `coind₁_res_map`.
-    pub coind₁_res_map-comp-coind₁_ι-restrict :
-        ContIntertwiningMap.comp coind₁_res_map
-          (ContIntertwiningMap.restrict (MonoidHom.of_class φ) (coind₁_ι π))
-        ≡ ContIntertwiningMap.comp (coind₁_ι π') f
-    unfolding ContIntertwiningMap.comp ContIntertwiningMap.restrict coind₁_map coind₁_res
-        coind₁_res_map coind₁_ι ContinuousLinearMap.comp ContinuousMap.comp_clm ContinuousMap.const
-        DFunLike.coe
-    coind₁_res_map-comp-coind₁_ι-restrict = refl
+    mod _ {μ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Type μ} ⦃cH : Coded H⦄ ⦃mH : Monoid H⦄
+        (φ : H →* G) where
+      pub res_functor-map-id {ν} : (X : TopRep {ℓ, κ, ν} k G)
+          → of_hom (ContIntertwiningMap.restrict φ (Hom.hom (⇓ (𝟙⟨ TopRepᶜ k G ⟩ X))))
+            ≐ 𝟙⟨ TopRepᶜ k H ⟩ (res φ X)
+      unfolding CategoryStruct-id ContIntertwiningMap.id ContIntertwiningMap.restrict Set TopRep-V
+      res_functor-map-id _ = in_refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {U : Type ℓ₄} ⦃cU : Coded U⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃gU : AddCommGroup U⦄ ⦃modRU : Module R U⦄ ⦃tU : TopologicalSpace U⦄
-      ⦃tagU : IsTopologicalAddGroup U⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csmRV : ContinuousSMul R V⦄ ⦃csmRW : ContinuousSMul R W⦄ ⦃gH : Group H⦄
-      ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄ ⦃tgH : IsTopologicalGroup H⦄
-      ⦃csmRU : ContinuousSMul R U⦄ {π : ContRepresentation R G V} {π' : ContRepresentation R H W}
-      (φ : H →ₜ* G) where
-    pub coind₁_map-comp-coind₁_res_map :
-        {σ : ContRepresentation R H U}
-        (f : ContIntertwiningMap (restrict π (MonoidHom.of_class φ)) π')
-        (g : ContIntertwiningMap π' σ)
-        → ContIntertwiningMap.comp (coind₁_map g) (coind₁_res_map φ f)
-          ≡ coind₁_res_map φ (ContIntertwiningMap.comp g f)
-    unfolding ContIntertwiningMap.comp coind₁_map coind₁_res_map ContinuousLinearMap.comp
-        DFunLike.coe
-    coind₁_map-comp-coind₁_res_map f g = refl
+      pub res_functor-map-comp {ν} :
+          (X Y Z : TopRep {ℓ, κ, ν} k G) (f : X ⟶⟨ TopRepᶜ k G ⟩ Y) (g : Y ⟶⟨ TopRepᶜ k G ⟩ Z)
+          → of_hom (ContIntertwiningMap.restrict φ (Hom.hom (⇓ (f ≫ g))))
+            ≐ of_hom (ContIntertwiningMap.restrict φ (Hom.hom (⇓ f)))
+              ≫ of_hom (ContIntertwiningMap.restrict φ (Hom.hom (⇓ g)))
+      unfolding CategoryStruct-comp ContIntertwiningMap.comp ContIntertwiningMap.restrict Set
+          TopRep-V
+      res_functor-map-comp _ _ _ _ _ = in_refl
 
-    pub coind₁_res_map-comp-coind₁_map-restrict :
-        {ρ : ContRepresentation R G U} (g : ContIntertwiningMap ρ π)
-        (f : ContIntertwiningMap (restrict π (MonoidHom.of_class φ)) π')
-        → ContIntertwiningMap.comp
-            (coind₁_res_map φ f)
-            (ContIntertwiningMap.restrict (MonoidHom.of_class φ) (coind₁_map g))
-          ≡ coind₁_res_map φ
-              (ContIntertwiningMap.comp f (ContIntertwiningMap.restrict (MonoidHom.of_class φ) g))
-    unfolding ContIntertwiningMap.comp ContIntertwiningMap.restrict coind₁_map coind₁_res
-        coind₁_res_map ContinuousLinearMap.comp ContinuousMap.comp_clm DFunLike.coe
-    coind₁_res_map-comp-coind₁_map-restrict g f = refl
+      -- The functor taking a topological `G`-representation to a topological `H`-representation
+      -- along a monoid homomorphism `φ : H →* G`.
+      abbrev pub res_functor {ν} : TopRepᶜ {ℓ, κ, ν} k G ⥤ TopRepᶜ {ℓ, μ, ν} k H
+      res_functor = record {
+        obj = res φ;
+        map = λ _ _ f. of_hom (ContIntertwiningMap.restrict φ (Hom.hom (⇓ f)));
+        map_id' = res_functor-map-id;
+        map_comp' = res_functor-map-comp;
+      }
 
-pub from ContRepresentation use
-    continuous_smul_subtype_continuous as ContRepresentation-continuous_smul_subtype_continuous
+  unfoldable abbrev pub res_functor-map-hom-cast {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ}
+      ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃mα₃ : Monoid α₃⦄
+      {a : α₃ →* α₂} {b c : TopRep {ℓ, κ, ν} α₁ α₂}
+      (x : ContIntertwiningMap
+        (ContRepresentation.restrict (TopRep-ρ b) a)
+        (ContRepresentation.restrict (TopRep-ρ c) a))
+      → ContIntertwiningMap (TopRep-ρ ((res_functor a).obj b)) (TopRep-ρ ((res_functor a).obj c))
+  unfolding Set TopRep-V
+  res_functor-map-hom-cast x = x
+
+  pub res_functor-map-hom {ℓ κ μ ν} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ {H : Type μ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃mH : Monoid H⦄ (φ : H →* G)
+      {A B : TopRep {ℓ, κ, ν} k G} (f : A ⟶⟨ TopRepᶜ k G ⟩ B)
+      → Hom.hom (⇓ (res_functor φ $₁ f))
+        ≡ res_functor-map-hom-cast (ContIntertwiningMap.restrict φ (Hom.hom (⇓ f)))
+  unfolding res_functor-map-hom-cast
+  res_functor-map-hom φ f = refl
+
+  unfoldable abbrev pub invariants_res_map-cast {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ}
+      {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : α₃ →* α₂}
+      {b : TopRep {ℓ, κ, ν} α₁ α₂} {c : TopRep {ℓ, μ, ν} α₁ α₃}
+      (x : ContIntertwiningMap (TopRep-ρ (res a b)) (TopRep-ρ c))
+      → ContIntertwiningMap (ContRepresentation.restrict (TopRep-ρ b) a) (TopRep-ρ c)
+  unfolding Set TopRep-V
+  invariants_res_map-cast x = x
+
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃tk : TopologicalSpace k⦄ ⦃rk : Ring k⦄ {G : Type κ}
+      ⦃cG : Coded G⦄ {H : Type μ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄ where
+    -- The morphism between invariant submodules induced by a morphism `res φ X ⟶ Y` of
+    -- topological `H`-representations, where `φ : H →* G` is a group homomorphism.
+    unfoldable pub invariants_res_map {ν} :
+        (φ : H →* G) {X : TopRep {ℓ, κ, ν} k G} {Y : TopRep k H} (f : res φ X ⟶⟨ TopRepᶜ k H ⟩ Y)
+        → invariants X ⟶⟨ TopModuleCat.category k ⟩ invariants Y
+    invariants_res_map φ f =
+        TopModuleCat.of_hom
+          (ContIntertwiningMap.map_invariants_of_res φ (invariants_res_map-cast (Hom.hom (⇓ f))))
+
+    pub invariants_res_map-comp {ν} :
+        {X : TopRep {ℓ, κ, ν} k G} {Y Y' : TopRep k H} (φ : H →* G) (f : res φ X ⟶⟨ TopRepᶜ k H ⟩ Y)
+        (g : Y ⟶⟨ TopRepᶜ k H ⟩ Y')
+        → invariants_res_map φ (f ≫ g) ≡ invariants_res_map φ f ≫ invariants_functor k H $₁ g
+    unfolding CategoryStruct-comp ContIntertwiningMap.comp ContIntertwiningMap.map_invariants
+        ContIntertwiningMap.map_invariants_of_res ContinuousLinearMap.cast_of
+        ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp ContinuousLinearMap.dom_restrict
+        ContinuousLinearMap.restrict DFunLike.coe LinearMap.cod_restrict Submodule.subtype
+        Submodule.subtype_l invariants_res_map invariants_res_map-cast
+    invariants_res_map-comp φ f g = refl
+
+    pub invariants_res_map-map-comp {ν} :
+        {X X' : TopRep {ℓ, κ, ν} k G} {Y : TopRep k H} (φ : H →* G) (f : X ⟶⟨ TopRepᶜ k G ⟩ X')
+        (g : res φ X' ⟶⟨ TopRepᶜ k H ⟩ Y)
+        → invariants_res_map φ (res_functor φ $₁ f ≫ g)
+          ≡ invariants_functor k G $₁ f ≫ invariants_res_map φ g
+    unfolding CategoryStruct-comp ContIntertwiningMap.cast_of ContIntertwiningMap.comp
+        ContIntertwiningMap.map_invariants ContIntertwiningMap.map_invariants_of_res
+        ContIntertwiningMap.restrict ContinuousLinearMap.cast_of ContinuousLinearMap.cod_restrict
+        ContinuousLinearMap.comp ContinuousLinearMap.dom_restrict ContinuousLinearMap.restrict
+        DFunLike.coe LinearMap.cod_restrict Submodule.subtype Submodule.subtype_l invariants_res_map
+        invariants_res_map-cast
+    invariants_res_map-map-comp φ f g = refl
+
+pub from TopRep use
+    is_equivalence_to_action_top_mod as TopRep-is_equivalence_to_action_top_mod,
+    is_equivalence_from_action_top_mod as TopRep-is_equivalence_from_action_top_mod,
+    additive_top_module as TopRep-additive_top_module,
+    linear_top_module as TopRep-linear_top_module,
+    additive_coind₁_functor as TopRep-additive_coind₁_functor,
+    linear_coind₁_functor as TopRep-linear_coind₁_functor
 
 -- ── rulesets
-pub ruleset simps = (ContRepresentation.coind₁_res_map_apply, ContRepresentation.mem-coind_v,
-    ContRepresentation.mem-coind_vᵖ, ContRepresentation.coind₁_map-to_fun,
-    ContRepresentation.mem-invariants, ContRepresentation.mem-invariantsᵖ,
-    ContRepresentation.trivial_apply, ContRepresentation.Equiv.apply_symm_apply,
-    ContRepresentation.Equiv.symm_trans, ContIntertwiningMap.to_continuous_linear_map-comp,
-    ContRepresentation.Equiv.trans_apply, ContRepresentation.Equiv.mk_apply,
-    ContIntertwiningMap.mk-map_invariants_of_res_apply, ContRepresentation.coe-coind_v,
-    ContRepresentation.restrict_apply_apply, ContRepresentation.Equiv.coe-to_cont_intertwining_map,
-    ContIntertwiningMap.to_continuous_linear_map-one, ContRepresentation.Equiv.symm_apply_apply,
-    ContRepresentation.Equiv.mk_symm, ContRepresentation.coind₁_ι-to_fun,
-    ContRepresentation.Equiv.to_continuous_linear_map_refl,
-    ContRepresentation.coind-to_monoid_hom_apply_apply_coe,
-    ContIntertwiningMap.mk-map_invariants_apply, ContRepresentation.coind₁_res_apply,
-    ContIntertwiningMap.to_continuous_linear_map-id,
-    ContRepresentation.Equiv.to_continuous_linear_map_trans, ContIntertwiningMap.restrict_apply,
-    ContRepresentation.coind₁_apply_apply, ContRepresentation.Equiv.to_continuous_linear_map-mk',
-    ContRepresentation.Equiv.to_cont_intertwining_map_refl, ContRepresentation.Equiv.refl_apply,
-    ContRepresentation.Equiv.to_cont_intertwining_map_trans, ContRepresentation.Equiv.trans_symm)
+pub ruleset simps = (TopRep.of_hom-hom, TopRep.hom-comp, TopRep.hom-id, TopRep.coind₁_ι-app,
+    TopRep.hom-zero, TopRep.res_functor-map-hom)

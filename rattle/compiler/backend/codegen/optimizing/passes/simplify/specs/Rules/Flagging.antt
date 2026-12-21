@@ -1,299 +1,357 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What walk/bytes/masks knows of the bits that it traces, and of the bytes that their tests read.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Class
+-- What walk/deciding/gaps.rt reads of two registers and what it answers. A hint promises nothing:
+-- what is said here rests on the outcome that the table holds.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Label
 from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs, address, operand, test
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use Addr, BinOp, Cond, Func, Operand, Test-Type as Test, VectorOp
-from Rattle.simplify.specs.Rules.Addressing use AddrHas, AddrLive
-from Rattle.simplify.specs.Rules.Gathering use Always, Cell, Standing, byte_of, or_of
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid.types use Func, Reg-Type as Reg, Test-Type as Test
+from Rattle.mid_flow.types use dom-Dom as Dom
+from Rattle.shallow.specs.Levels use Levels
 from Rattle.simplify.specs.Walk.Conditions use TestHas
-from Rattle.simplify.specs.Walk.Lookup use Emits
-from Rattle.simplify.specs.Walk.Table use Finds
-from Rattle.simplify.specs.Walk.Told use Both, Has, Knows, Live, ToldAt, dom_of, out_of, table_of
-from Rattle.simplify.specs.Walk.Told.Units use Wherever
-from Rattle.simplify.specs.Walk.Values use KnownIs
+from Rattle.simplify.specs.Walk.Known use Says, k_of
+from Rattle.simplify.specs.Walk.Table use KeysFit, Spans, Tabled, row
+from Rattle.simplify.specs.Walk.Told use Knows, Live, Readable, Told
+from Rattle.simplify.specs.Walk.Values use known_at
 from Rattle.simplify.types use
-    values-known-Known as Known, walk-bytes-Byte as Byte, walk-bytes-masks-gather-Side as Side,
-    walk-bytes-masks-gather-Words as Words, walk-bytes-masks-links-Link as Link,
-    walk-bytes-masks-places-Step as Step, walk-bytes-masks-traced-Bit as Bit,
-    walk-bytes-masks-traced-Flag as Flag, walk-state-Walk as Walk,
-    walk-tables-value_table-Key as Key, walk-tables-values-Values as Values
-from Rattle.walk_rules.specs.Lemmas.Addresses use W
-from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On
-from Rattle.walk_theory.specs.Facts use Fact, Names, current
-from Rattle.walk_theory.specs.Leaves use Under
+    values-known-Known as Known, values-known-Truth as Truth, walk-deciding-gaps-Awaited as Awaited,
+    walk-deciding-gaps-Order as Order, walk-deciding-gaps-Question as Question,
+    walk-deciding-gaps-Sum as Sum, walk-deciding-gaps-Waiting as Waiting,
+    walk-deciding-gaps-Wholes as Wholes, walk-deciding-gaps-extremes-Chosen as Chosen,
+    walk-state-Tables as Tables, walk-tables-values-Values as Values
+from Rattle.stack.specs.Machine use Contract
+from Rattle.walk_rules.specs.Lemmas.Gaps use down, up, wrapped
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use mask_of
+from Rattle.walk_theory.specs.Facts use Fact, Meets, Names
+from Rattle.walk_theory.specs.Leaves use Decides, Under
 from Rattle.wide_run.specs.Run use Mem
-from RattleLanguage.Bits use bit_at
-from RattleLemmas.Tests use differ
-from RattleLemmas.Widths use bits, bytes, w8
-from RattleLemmas.Words use truncate
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Tests use Passes
+from std.Bool use Bool, cond, false, true
+from std.List use List
 from std.Logic use ◌⊎◌
 from std.Option use Option
 from std.Path use ◌≡◌
 
--- ---- bits
-abbrev pub bit_in : Regs → Operand → ℕ → Bool
-bit_in ρ o nth = bit_at (operand ρ o) nth
+-- an integer of at most 32 bits
+abbrev pub Small : ℤ → Type 0
+Small z = (up z ≤ 2 ^ 31) × (down z ≤ 2 ^ 31)
 
-abbrev pub bit_of : Regs → Bit → Bool
-bit_of ρ b = differ b.flipped (bit_in ρ b.word b.nth)
+-- what a sum may add up to
+abbrev pub Big : ℤ → Type 0
+Big z = (up z ≤ 2 ^ 34) × (down z ≤ 2 ^ 34)
 
-abbrev pub Stands : Func → Bit → Type 0
-Stands out b = Live out b.word × (b.nth < 64)
+-- how far a word lies below another: a small number that is not negative
+abbrev pub Strict : ℤ → Type 0
+Strict z = (up z ≤ 2 ^ 31) × (down z ≡ 0)
 
--- the word is known to have no other bit
-abbrev pub IsAll : Values → Bit → Type 0
-IsAll v b = (b.nth ≡ 0) × (k : Known) × KnownIs k v b.word × (k.hi ≤ 1)
+-- a distance that may still grow at each of the steps left
+abbrev pub Room : ℤ → ℕ → Type 0
+Room z depth = (up z + depth * 2 ^ 35 ≤ 2 ^ 38) × (down z ≡ 0)
 
--- the bit is known to have this value
-abbrev pub BitIs : Func → Values → Operand → ℕ → Bool → Type 0
-BitIs out v o nth x =
+-- and one asked for at this depth, which may be negative
+abbrev pub Wanted : ℤ → ℕ → Type 0
+Wanted z depth = (up z + depth * 2 ^ 35 ≤ 2 ^ 38 + 2 ^ 35) × (down z ≤ 2 ^ 38)
+
+-- where the facts hold, the register is that word and that integer
+abbrev pub Summed : List Fact → ℕ → Sum → Type 0
+Summed fs r s =
+    (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+    → Under fs area ρ ρ' ε m
+    → ρ' r ≡ wrapped (ρ' s.base.id) s.by
+
+pub record SumOf (out : Func) (v : Values) (r : Reg) (s : Sum) : Type 0 where
+  pub live : s.base.id < out.nregs
+  pub small : Small s.by
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc r.id)
+      → Passes (sc s.base.id) × Summed fs r.id s
+
+-- no word of the range wraps
+abbrev pub Exact : Known → ℤ → Type 0
+Exact k z =
+    (x : ℕ) → x < 2 ^ 64 → Meets (k_of k) x → (down z ≤ x + up z) × (x + up z < 2 ^ 64 + down z)
+
+-- it takes nothing away, or no word of the range wraps
+abbrev pub StaysExact : Known → ℤ → Type 0
+StaysExact k z = (down z ≡ 0) ⊎ Exact k z
+
+-- a + strict ≤ b, where the facts hold
+abbrev pub Below : List Fact → ℕ → ℕ → ℤ → Type 0
+Below fs a b strict =
+    (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+    → Under fs area ρ ρ' ε m
+    → ρ' a + up strict ≤ ρ' b
+
+-- what a gap says of two registers
+abbrev pub Gapped : List Fact → ℕ → ℕ → Option ℤ → Type 0
+Gapped fs low high (Option.some by) =
+    (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+    → Under fs area ρ ρ' ε m
+    → ρ' low + up by ≤ ρ' high + down by
+Gapped fs low high Option.none = Unit {0}
+
+-- the gap that follows from p + strict ≤ q
+abbrev pub GapFrom : Func → Values → Reg → Reg → ℤ → Reg → Reg → Option ℤ → Type 0
+GapFrom out v p q strict low high g =
     (fs : List Fact) (sc : ℕ → Bool)
     → Knows fs sc out v
-    → Has sc o
-    → Always fs λ ρ. bit_in ρ o nth ≡ x
+    → Passes (sc p.id)
+    → Passes (sc q.id)
+    → Below fs p.id q.id strict
+    → Gapped fs low.id high.id g
 
-abbrev pub IsClear : Values → Operand → ℕ → Type 0
-IsClear v o nth = (out : Func) → BitIs out v o nth false
+-- what the tables may be asked
+abbrev pub Asked : Func → Tables → Dom → Label → Type 0
+Asked out t d at =
+    Readable out t.values
+    × Tabled t.table
+    × Spans d t.table
+    × (at.id < BLOCKS)
+    × KeysFit t.table
+    × ((i : ℕ) → i < t.table.nentries → Live out (row t.table i).value)
 
-abbrev pub Shares : Func → Values → Operand → Operand → ℕ → Type 0
-Shares out v a b nth =
+abbrev pub ToldBy : List Fact → (ℕ → Bool) → Func → Tables → Dom → Label → Type 0
+ToldBy fs sc out t d at = Told fs sc out t.values t.table d at
+
+-- what a hint gives
+abbrev pub HintGap : Func → Tables → Dom → Label → Reg → Reg → Option ℤ → Type 0
+HintGap out t d at low high g =
+    (fs : List Fact) (sc : ℕ → Bool) → ToldBy fs sc out t d at → Gapped fs low.id high.id g
+
+-- the gap is at least wanted
+abbrev pub Reaches : Option ℤ → ℤ → Type 0
+Reaches (Option.some by) wanted = up wanted + down by ≤ up by + down wanted
+Reaches Option.none wanted = ⊥
+
+abbrev pub BelowBy : Func → Tables → Dom → Label → Reg → Reg → ℤ → Type 0
+BelowBy out t d at a b strict =
     (fs : List Fact) (sc : ℕ → Bool)
-    → Knows fs sc out v
-    → Has sc a
-    → Always fs λ ρ. bit_in ρ a nth ≡ bit_in ρ b nth
+    → ToldBy fs sc out t d at
+    → Passes (sc a.id)
+    → Passes (sc b.id)
+    → Below fs a.id b.id strict
 
--- both sides of a select have the bit of z
-abbrev pub SharedBy : Func → Values → Operand → Operand → ℕ → Option Operand → Type 0
-SharedBy out v with other nth Option.none = Unit {0}
-SharedBy out v with other nth (Option.some z) =
-    Live out z
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Has sc with
-        → Has sc other
-        → Has sc z
-          × Always fs (λ ρ. bit_in ρ with nth ≡ bit_in ρ z nth)
-          × Always fs λ ρ. bit_in ρ other nth ≡ bit_in ρ z nth)
+-- and the higher one fits the width
+abbrev pub BelowFits : List Fact → Width → Reg → Reg → ℤ → Type 0
+BelowFits fs w a b strict =
+    (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+    → Under fs area ρ ρ' ε m
+    → (ρ' a.id + up strict ≤ ρ' b.id) × (ρ' b.id ≤ mask_of (width w))
 
--- where the premise holds, b is at hand and holds what f gives
-abbrev pub BitFor : Func → Values → ((ℕ → Bool) → Type 0) → (Regs → Bool) → Bit → Type 0
-BitFor out v Q f b =
-    Stands out b
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Q sc
-        → Has sc b.word × Always fs λ ρ. f ρ ≡ bit_of ρ b)
-
-abbrev pub Follows : Func → Values → Bit → Bit → Type 0
-Follows out v b b' = BitFor out v (λ sc. Has sc b.word) (λ ρ. bit_of ρ b) b'
-
-abbrev pub Earlier : Func → Values → Bit → Option Bit → Type 0
-Earlier out v b Option.none = Unit {0}
-Earlier out v b (Option.some b') = Follows out v b b'
-
-abbrev pub SideBit : Func → Values → Bit → Operand → Operand → Option Bit → Type 0
-SideBit out v b x y Option.none = Unit {0}
-SideBit out v b x y (Option.some e) =
-    BitFor out v (λ sc. Has sc x × Has sc y) (λ ρ. differ b.flipped (bit_at (or_of x y ρ) b.nth)) e
-
-abbrev pub MovedBit : Bit → BinOp → Size → Operand → Operand → Option Bit → Type 0
-MovedBit b op s x by Option.none = Unit {0}
-MovedBit b op s x by (Option.some e) =
-    (e.word ≡ x)
-    × (e.nth < 64)
-    × ((ρ : Regs) → differ b.flipped (bit_at (On s op x by ρ) b.nth) ≡ bit_of ρ e)
-
--- ---- flags
-abbrev pub holds : Regs → Flag → Bool
-holds ρ g = differ g.flipped (compare g.cond w8 (byte_of ρ g.lhs) (byte_of ρ g.rhs))
-
--- the flag is the test of a and b, in some order
-abbrev pub Orders : Cond → Byte → Byte → Bool → Flag → Type 0
-Orders c a b flipped g =
-    (((g.lhs ≡ a) × (g.rhs ≡ b)) ⊎ ((g.lhs ≡ b) × (g.rhs ≡ a)))
-    × ((ρ : Regs) → differ flipped (compare c w8 (byte_of ρ a) (byte_of ρ b)) ≡ holds ρ g)
-
--- where the premise holds, the bytes of g are at hand and it holds just where f does
-abbrev pub FlagFor : Func → Values → ((ℕ → Bool) → Type 0) → (Regs → Bool) → Flag → Type 0
-FlagFor out v Q f g =
-    Standing out g.lhs
-    × Standing out g.rhs
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Q sc
-        → Has sc g.lhs.word × Has sc g.rhs.word × Always fs λ ρ. f ρ ≡ holds ρ g)
-
-abbrev pub OfTest : Func → Values → Test → Bool → Option Flag → Type 0
-OfTest out v t flipped Option.none = Unit {0}
-OfTest out v t flipped (Option.some g) =
-    FlagFor out v (λ sc. TestHas sc t) (λ ρ. differ flipped (test ρ t)) g
-
--- the top bit of a byte
-abbrev pub OfLane : Func → Values → Operand → ℕ → Bool → Flag → Type 0
-OfLane out v mask nth flipped g =
-    FlagFor out v (λ sc. Has sc mask)
-      (λ ρ. differ flipped (bit_at (byte_of ρ (record { word = mask; nth = nth })) 7)) g
-
-abbrev pub OfBit : Func → Values → Bit → Option Flag → Type 0
-OfBit out v b Option.none = Unit {0}
-OfBit out v b (Option.some g) = FlagFor out v (λ sc. Has sc b.word) (λ ρ. bit_of ρ b) g
-
-abbrev pub SameByte : Walk → Byte → Byte → Type 0
-SameByte w a b = Wherever w (Both a.word b.word) λ area ρ m. byte_of ρ a ≡ byte_of ρ b
-
--- ---- links
-abbrev pub rest_of : Regs → Option Bit → Bool
-rest_of ρ Option.none = false
-rest_of ρ (Option.some b) = bit_of ρ b
-
-abbrev pub RestStands : Func → Option Bit → Type 0
-RestStands out Option.none = Unit {0}
-RestStands out (Option.some b) = Stands out b
-
-abbrev pub RestHas : (ℕ → Bool) → Option Bit → Type 0
-RestHas sc Option.none = Unit {0}
-RestHas sc (Option.some b) = Has sc b.word
-
-abbrev pub LinkStands : Func → Link → Type 0
-LinkStands out l = Standing out l.flag.lhs × Standing out l.flag.rhs × RestStands out l.rest
-
-abbrev pub LinkHas : (ℕ → Bool) → Link → Type 0
-LinkHas sc l = Has sc l.flag.lhs.word × Has sc l.flag.rhs.word × RestHas sc l.rest
-
--- where the premise holds, the link is at hand and is set just where f holds
-abbrev pub LinkFor : Func → Values → ((ℕ → Bool) → Type 0) → (Regs → Bool) → Option Link → Type 0
-LinkFor out v Q f Option.none = Unit {0}
-LinkFor out v Q f (Option.some l) =
-    LinkStands out l
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Q sc
-        → LinkHas sc l × Always fs λ ρ. f ρ ≡ (holds ρ l.flag || rest_of ρ l.rest))
-
-abbrev pub LinkOf : Func → Values → Bit → Option Link → Type 0
-LinkOf out v b r = LinkFor out v (λ sc. Has sc b.word) (λ ρ. bit_of ρ b) r
-
-abbrev pub EitherOf : Func → Values → Bit → Bit → Option Link → Type 0
-EitherOf out v a b r =
-    LinkFor out v (λ sc. Has sc a.word × Has sc b.word) (λ ρ. bit_of ρ a || bit_of ρ b) r
-
--- the link is at hand where the bit is
-abbrev pub LeafOf : Func → Values → Bit → Option Link → Type 0
-LeafOf out v b Option.none = Unit {0}
-LeafOf out v b (Option.some l) =
-    LinkStands out l
-    × ((fs : List Fact) (sc : ℕ → Bool) → Knows fs sc out v → Has sc b.word → LinkHas sc l)
-
-abbrev pub SameFlag : Walk → Flag → Flag → Type 0
-SameFlag w x y =
-    (x.cond ≡ y.cond) × (x.flipped ≡ y.flipped) × SameByte w x.lhs y.lhs × SameByte w x.rhs y.rhs
-
--- x and y are at hand, and a and b have the same bit if they have
-abbrev pub Left : Walk → Operand → Operand → ℕ → Bit → Bit → Type 0
-Left w a b nth x y =
-    Stands (out_of w) x
-    × Stands (out_of w) y
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → ToldAt fs sc w
-        → Both a b fs sc
-        → Has sc x.word × Has sc y.word)
-    × Wherever w (Both a b) λ area ρ m. bit_of ρ x ≡ bit_of ρ y → bit_in ρ a nth ≡ bit_in ρ b nth
-
-abbrev pub AgreeAt : Walk → Operand → Operand → ℕ → Type 0
-AgreeAt w a b nth = Wherever w (Both a b) λ area ρ m. bit_in ρ a nth ≡ bit_in ρ b nth
-
-abbrev pub Agree : Walk → Operand → Operand → Type 0
-Agree w a b = Wherever w (Both a b) λ area ρ m. operand ρ a ≡ operand ρ b
-
--- ---- where bytes come from
-abbrev pub SameAs : Walk → Byte → Byte → Type 0
-SameAs w b b' =
-    Standing (out_of w) b'
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → ToldAt fs sc w
-        → Has sc b.word
-        → Has sc b'.word × Always fs λ ρ. byte_of ρ b ≡ byte_of ρ b')
-
-abbrev pub Spreads : VectorOp → Type 0
-Spreads op = (op ≡ VectorOp.SpreadLow) ⊎ (op ≡ VectorOp.SpreadHigh)
-
-abbrev pub Bytewise : BinOp → Type 0
-Bytewise op = (op ≡ BinOp.Add) ⊎ (op ≡ BinOp.And) ⊎ (op ≡ BinOp.Or) ⊎ (op ≡ BinOp.Xor)
-
-abbrev pub StepOf : Walk → Byte → Option Step → Type 0
-StepOf w b Option.none = Unit {0}
-StepOf w b (Option.some s) =
-    Standing (out_of w) s.of
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → ToldAt fs sc w
-        → Has sc b.word
-        → Has sc s.of.word
-          × Always fs λ ρ. byte_of ρ b ≡ truncate w8 (bin s.op w8 (byte_of ρ s.of) s.by))
-
-abbrev pub NumberIs : Walk → Byte → Option ℕ → Type 0
-NumberIs w b Option.none = Unit {0}
-NumberIs w b (Option.some n) =
+abbrev pub BelowAt : Func → Tables → Dom → Label → Width → Reg → Reg → ℤ → Type 0
+BelowAt out t d at w a b strict =
     (fs : List Fact) (sc : ℕ → Bool)
-    → ToldAt fs sc w
-    → Has sc b.word
-    → Always fs λ ρ. byte_of ρ b ≡ n
+    → ToldBy fs sc out t d at
+    → Passes (sc a.id)
+    → Passes (sc b.id)
+    → BelowFits fs w a b strict
 
--- a row says that a load of this width would give the byte's word now
-abbrev pub HeldAt : Walk → Byte → Width → Addr → Type 0
-HeldAt w b u a =
-    (b.nth < bytes (width u))
-    × (c : Class) × Finds (dom_of w) (table_of w) (Key.Load u a c w.version.nth) w.block
-        (Option.some b.word)
+-- `Asked`, `nregs` and `BelowBy` for the tables of a question
+abbrev pub AskedIn : Question → Type 0
+AskedIn q = Asked q.out.now q.t.now q.dom.now q.at
 
-abbrev pub LoadedFrom : Walk → Byte → Option Addr → Type 0
-LoadedFrom w b Option.none = Unit {0}
-LoadedFrom w b (Option.some a) = AddrLive (out_of w) a × (u : Width) × HeldAt w b u a
+abbrev pub nregs_in : Question → ℕ
+nregs_in q = q.out.now.nregs
 
--- the byte so far above start may be read, and P holds of it
-abbrev pub Above : Walk → Addr → ℕ → (Regs → ℕ → Type 0) → Type 0
-Above w start past P =
+abbrev pub BelowIn : Question → Reg → Reg → ℤ → Type 0
+BelowIn q a b strict = BelowBy q.out.now q.t.now q.dom.now q.at a b strict
+
+-- the lower sum adds and the higher takes away, so that the order itself keeps the higher from
+-- wrapping
+abbrev pub Reached : Sum → Sum → Type 0
+Reached low high = (down low.by ≡ 0) × (up high.by ≡ 0)
+
+abbrev pub NeitherWraps : Values → Sum → Sum → Type 0
+NeitherWraps v low high =
+    (Exact (known_at v high.base.id) high.by ⊎ Reached low high)
+    × StaysExact (known_at v low.base.id) low.by
+
+-- where no word wraps, a sum at or above another: low + strict ≤ high as integers
+pub record SumsHold (fs : List Fact) (sc : ℕ → Bool) (v : Values) (low high : Sum) (strict : ℤ)
+    : Type 0 where
+  pub exact : Exact (known_at v high.base.id) high.by ⊎ Reached low high
+  pub stays : StaysExact (known_at v low.base.id) low.by
+  pub order : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+      → Under fs area ρ ρ' ε m
+      → ρ' low.base.id + up low.by + up strict + down high.by
+        ≤ ρ' high.base.id + up high.by + down low.by
+
+abbrev pub Ordered : Question → Order → Type 0
+Ordered q it =
     (fs : List Fact) (sc : ℕ → Bool)
-    → ToldAt fs sc w
-    → AddrHas sc start
-      × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-          → Under (current w.version.nth ∷ fs) area ρ ρ' ε m
-          → (x : ℕ) × Cell m ((address area ρ' start + past) % W) x × P ρ' x)
+    → ToldBy fs sc q.out.now q.t.now q.dom.now q.at
+    → Passes (sc it.low.base.id)
+    → Passes (sc it.high.base.id)
+    → SumsHold fs sc q.t.now.values it.low it.high it.strict
 
-abbrev pub LiesAt : Walk → Byte → Addr → ℕ → Type 0
-LiesAt w b start past = Above w start past λ ρ x. x ≡ byte_of ρ b
+-- the order may be asked
+pub record Ready (q : Question) (it : Order) : Type 0 where
+  pub asked : AskedIn q
+  pub low_live : it.low.base.id < nregs_in q
+  pub high_live : it.high.base.id < nregs_in q
+  pub low_big : Big it.low.by
+  pub high_big : Big it.high.by
+  pub room : Room it.strict it.depth
+  pub raisable : it.is_raised ≡ false → Small it.low.by
 
-abbrev pub Reads : Walk → Addr → ℕ → Type 0
-Reads w start past = Above w start past λ ρ x. Unit {0}
+-- the order holds if its bases are that far apart, which a further question may show
+pub record Wants (q : Question) (it : Order) (wanted : ℤ) : Type 0 where
+  pub ready : Ready q it
+  pub room : Wanted wanted it.depth
+  pub deeper : 0 < it.depth
+  pub enough : down wanted ≡ 0 → BelowIn q it.low.base it.high.base wanted → Ordered q it
 
--- ---- the lines that are proposed
-abbrev pub SideOk : Walk → Side → Type 0
-SideOk w s = Live (out_of w) s.of.mask × (s.first ≤ 56)
+-- what follows once the awaited order holds
+abbrev pub Follows : Question → Order → (wanted : ℤ) → Awaited → Type 0
+Follows q it wanted Awaited.Difference = Ordered q it
+Follows q it wanted (Awaited.Rest from) =
+    (from.id < nregs_in q) × (down wanted ≡ 0) × (BelowIn q from it.high.base wanted → Ordered q it)
+Follows q it wanted Awaited.Minuend = Ordered q it
 
--- the byte is at hand where the mask is
-abbrev pub Beside : Walk → Operand → Option Byte → Type 0
-Beside w mask Option.none = Unit {0}
-Beside w mask (Option.some b) =
-    Standing (out_of w) b
-    × ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → Has sc mask → Has sc b.word)
+abbrev pub ordering : Contract {0} Question Order Waiting Bool
+ordering = record {
+  Pre = Ready;
+  Post = λ q it q' holds. (q' ≡ q) × (Passes holds → Ordered q it);
+  Awaits = λ waiting q it q' inner.
+      (q' ≡ q)
+      × (waiting.order ≡ it)
+      × Wants q it waiting.wanted
+      × (Ordered q inner → Follows q it waiting.wanted waiting.on);
+}
 
-abbrev pub LinkBeside : Walk → Operand → Option Link → Type 0
-LinkBeside w mask Option.none = Unit {0}
-LinkBeside w mask (Option.some l) =
-    LinkStands (out_of w) l
-    × ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → Has sc mask → LinkHas sc l)
+abbrev pub level : Order → ℕ
+level it = 2 * it.depth + cond it.is_raised 0 1
 
-abbrev pub Proposes : Walk → Walk → Operand → Option Operand → Type 0
-Proposes w w' mask Option.none = Emits w w' [ mask ] []
-Proposes w w' mask (Option.some r) = Emits w w' [ mask ] [ r ]
+abbrev pub calls_after : Awaited → ℕ
+calls_after Awaited.Difference = 2
+calls_after (Awaited.Rest _) = 1
+calls_after Awaited.Minuend = 0
 
-abbrev pub ProposesBoth : Walk → Walk → Operand → Option Words → Type 0
-ProposesBoth w w' mask Option.none = Emits w w' [ mask ] []
-ProposesBoth w w' mask (Option.some r) = Emits w w' [ mask ] [ r.low, r.high ]
+abbrev pub order_levels : Levels Order Waiting
+order_levels = record {
+  task = level;
+  frame = λ waiting. level waiting.order;
+  calls = λ waiting. calls_after waiting.on;
+  width = 3;
+}
+
+-- the register is at or below the sum, if no word of that wraps
+pub record UpperOf (out : Func) (v : Values) (r : Reg) (s : Sum) : Type 0 where
+  pub live : s.base.id < out.nregs
+  pub small : Small s.by
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc r.id)
+      → Passes (sc s.base.id)
+        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+            → Under fs area ρ ρ' ε m
+            → down s.by ≤ ρ' s.base.id + up s.by
+            → ρ' s.base.id + up s.by < 2 ^ 64 + down s.by
+            → ρ' r.id + down s.by ≤ ρ' s.base.id + up s.by)
+
+-- the register is at or below each of the two
+pub record PartOf (out : Func) (v : Values) (part : Reg) (w : Wholes) : Type 0 where
+  pub live : (w.one.id < out.nregs) × (w.other.id < out.nregs)
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc part.id)
+      → Passes (sc w.one.id)
+        × Passes (sc w.other.id)
+        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+            → Under fs area ρ ρ' ε m
+            → (ρ' part.id ≤ ρ' w.one.id) × (ρ' part.id ≤ ρ' w.other.id))
+
+-- and at or above each
+pub record WholeOf (out : Func) (v : Values) (whole : Reg) (w : Wholes) : Type 0 where
+  pub live : (w.one.id < out.nregs) × (w.other.id < out.nregs)
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc whole.id)
+      → Passes (sc w.one.id)
+        × Passes (sc w.other.id)
+        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+            → Under fs area ρ ρ' ε m
+            → (ρ' w.one.id ≤ ρ' whole.id) × (ρ' w.other.id ≤ ρ' whole.id))
+
+-- the register is one operand where the two are in order, and else the other
+pub record ChosenBy (out : Func) (v : Values) (r : Reg) (c : Chosen) : Type 0 where
+  pub live : (c.one.id < out.nregs) × (c.other.id < out.nregs)
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc r.id)
+      → Passes (sc c.one.id)
+        × Passes (sc c.other.id)
+        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+            → Under fs area ρ ρ' ε m
+            → ((ρ' c.one.id < ρ' c.other.id) × (ρ' r.id ≡ operand ρ' c.yes))
+              ⊎ ((ρ' c.other.id ≤ ρ' c.one.id) × (ρ' r.id ≡ operand ρ' c.no)))
+
+-- two sums that add, the second at or above the first if it does not wrap
+pub record Above (out : Func) (v : Values) (low top : Sum) : Type 0 where
+  pub live : top.base.id < out.nregs
+  pub big : Big top.by
+  pub low_adds : down low.by ≡ 0
+  pub top_adds : down top.by ≡ 0
+  pub reads : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → Passes (sc low.base.id)
+      → Passes (sc top.base.id)
+        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+            → Under fs area ρ ρ' ε m
+            → ρ' top.base.id + up top.by < 2 ^ 64
+            → ρ' low.base.id + up low.by ≤ ρ' top.base.id + up top.by)
+
+-- a test on the way here names the register
+abbrev pub Compared : Func → Tables → Dom → Label → Reg → Type 0
+Compared out t d at r =
+    (r.id < out.nregs)
+    × ((fs : List Fact) (sc : ℕ → Bool) → ToldBy fs sc out t d at → Passes (sc r.id))
+
+-- the register and the number add up to a word
+abbrev pub HasRoom : Func → Tables → Dom → Label → Reg → ℕ → Type 0
+HasRoom out t d at a room =
+    (fs : List Fact) (sc : ℕ → Bool)
+    → ToldBy fs sc out t d at
+    → Passes (sc a.id)
+    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+    → ρ' a.id + room < 2 ^ 64
+
+-- the register is at least the number
+abbrev pub AtLeast : Func → Tables → Dom → Label → Reg → ℕ → Type 0
+AtLeast out t d at a least =
+    (fs : List Fact) (sc : ℕ → Bool)
+    → ToldBy fs sc out t d at
+    → Passes (sc a.id)
+    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+    → least ≤ ρ' a.id
+
+-- the answer to a test
+abbrev pub SaysOf : Func → Tables → Dom → Label → Test → Truth → Type 0
+SaysOf out t d at test r =
+    (fs : List Fact) (sc : ℕ → Bool)
+    → ToldBy fs sc out t d at
+    → TestHas sc test
+    → Says r (Decides fs test)
+
+-- a Truth that says nothing unless it was known
+abbrev pub HoldsIf : Bool → Truth → Type 0
+HoldsIf true r = r ≡ Truth.Holds
+HoldsIf false r = r ≡ Truth.Unknown
+
+abbrev pub FailsIf : Bool → Truth → Type 0
+FailsIf true r = r ≡ Truth.Fails
+FailsIf false r = r ≡ Truth.Unknown
+
+-- note: the hints alone change
+pub record Hinted (t t' : Tables) : Type 0 where
+  pub values : t'.values ≡ t.values
+  pub table : t'.table ≡ t.table
+  pub phis : t'.phis ≡ t.phis
+  pub edges : t'.edges ≡ t.edges
+  pub threading : t'.threading ≡ t.threading

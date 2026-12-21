@@ -1,9 +1,17 @@
 -- expect: accept
--- theory: H2, H4.1, H5.1, R5, T6
+-- theory: HE.1a, H3.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row H2: coe takes a : A(r) into {A(s) ∣ r = s ↪ a}. So it is its argument
--- where r = s (H5). The line is a variable at a level parameter (H4, T6).
+-- docs/kernel/theory.md, "The Kan equations", Ext, first line, at generic ends:
+-- coe^{r⇝s}_{z.Ext(A; φ ↦ u)} e = elam(ī ↦ in_s(com^{r⇝s}_{z.A ī} ⟨φ ↦ z.u⟩ (e @ ī))).
+-- com is no raw term. It is written out as row H3 defines it: hcom at A(s) of the tubes and the
+-- cap, each under a coe to s.
 
-row {α} : (A : 𝕀 → Type α) (r s : 𝕀) (a : A r) → Sub (A s) [r = s ↦ a]
-row = λ A (r s : 𝕀) a. in_s (coe r s (i. A i) a)
+row : (A : 𝕀 → 𝕀 → Type 0) (u : (z : 𝕀) → A z 0) (v : (z : 𝕀) → A z 1) (r s : 𝕀)
+  (e : Ext (i. A r i) [i = 0 ↦ u r | i = 1 ↦ v r]) →
+  Path (Ext (i. A s i) [i = 0 ↦ u s | i = 1 ↦ v s])
+    (coe r s (z. Ext (i. A z i) [i = 0 ↦ u z | i = 1 ↦ v z]) e)
+    (⟨i⟩ hcom r s (A s i)
+      [i = 0 ↦ z. coe z s (w. A w i) (u z) | i = 1 ↦ z. coe z s (w. A w i) (v z)]
+      (coe r s (w. A w i) (e @ i)))
+row = λ A u v (r s : 𝕀) e. ⟨_⟩ coe r s (z. Ext (i. A z i) [i = 0 ↦ u z | i = 1 ↦ v z]) e

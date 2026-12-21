@@ -1,214 +1,215 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a chart shows still holds once there are more points and blocks.
+-- What a shape says once it has ended.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir_optimizer.specs.Control.Blocks use points_of
-from Rattle.mir_optimizer.specs.Control.Cursors use Follows
-from Rattle.mir_optimizer.specs.Control.Points use Grows
-from Rattle.mir_optimizer.specs.Control.Ways use
-    AreOpen, CanRun, Chart, Charts, IsClosed, IsPlainAt, IsStored, Jumps, Lands, Reaches, Runs,
-    Targets, chart_of, further, innermost, is_written, opened, route_of, way
-from Rattle.mir_optimizer.specs.Lemmas.Control.Leaving use Implies, obeys_more
-from Rattle.mir_optimizer.specs.Lemmas.Control.Points use found_in_range
-from Rattle.mir_optimizer.specs.Types.Control.PassesControl use Control
+from Prim.Native.Nat use suc, ℕ, ◌≤◌
+from Rattle.mir_optimizer.specs.Control.Leaving use Obeys
+from Rattle.mir_optimizer.specs.Control.Measurer use
+    Closes, EndsBlock, EndsLoop, IsOpen, Leads, Opens, OpensScope, Scope, Then, closed, measuring
+from Rattle.mir_optimizer.specs.Control.Shapes use
+    Adds, AddsArm, AddsArms, AddsCompound, AddsRest, CanMeasure, CanMeasureArms, Encloses, Grows,
+    IsNested, Notes, Rises, in_scope, local_count, noted
+from Rattle.mir_optimizer.specs.Lemmas.Control.Leaving use inside_more, obeys_more, of_arms
+from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use
+    encloses, in_new_storage, leaves_scope, loose_block, noted_later, pinned_block, rises_popped,
+    rises_twice, same_marks, whole_loop
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from Rattle.mir_optimizer.specs.Traversal.Walking use IsBranchOf
+from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies
+from Rattle.mir_optimizer.specs.Types.Control.PassesControlShapesMeasurer use Measurer
 from Rattle.mir_optimizer.types use
-    passes-control-cursor-Cursor as Cursor, passes-control-points-Around as Around,
-    passes-control-points-Code as Code, passes-control-points-Node as Node,
-    passes-control-points-Route as Route
-from RattleLists.Members use in_front, last_is_in
-from RattleTables.Table use IsIn
-from native.List use get_elem?, length
-from std.Bool use true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+    passes-control-shapes-Candidate as Candidate, passes-control-shapes-Frame as Frame,
+    passes-control-shapes-Nest as Nest, passes-control-shapes-Open as Open,
+    passes-control-shapes-Outer as Outer, passes-control-shapes-Rest as Rest,
+    passes-control-shapes-Shape as Shape, passes-control-shapes-Target as Target,
+    walk-Branch as Branch
+from Rattle.stack.specs.Lemmas.Ending use ends_so
+from Rattle.stack.types use step-Step as Step
+from RattleLanguage.Syntax use Body, Local, Statement, Ty, block, loop, with_storage
+from RattleLists.Cases use by_test
+from RattleLists.Ends use length_next
+from native.List use length, length-append
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub record Extends (old new : Chart) : Type 0 where
-  pub count : length old.nodes ≤ length new.nodes
-  pub nodes : (id : ℕ) → id < length old.nodes → get_elem? new.nodes id ≡ get_elem? old.nodes id
-  pub blocks : (id : ℕ) → IsIn id old.blocks → IsIn id new.blocks
-  pub live : (id : ℕ) → IsIn id old.live → IsIn id new.live
-
-pub extends_twice : {a b c : Chart} → Extends a b → Extends b c → Extends a c
-extends_twice first second = record {
-  count = omega only (first.count, second.count);
-  nodes = λ id early. second.nodes id (omega only (early, first.count)) ∙ first.nodes id early;
-  blocks = λ id it. second.blocks id (first.blocks id it);
-  live = λ id it. second.live id (first.live id it);
-}
-
-pub same_chart : (chart : Chart) → Extends chart chart
-same_chart _ = record {
-  count = omega only;
-  nodes = λ _ _. refl;
-  blocks = λ _ it. it;
-  live = λ _ it. it;
-}
-
-pub by_opening : (chart : Chart) (id : ℕ) → Extends chart (opened chart id)
-by_opening chart id = record {
-  count = omega only;
-  nodes = λ _ _. refl;
-  blocks = in_front chart.blocks [ id ];
-  live = λ _ it. it;
-}
-
-pub lands_once_open : (chart : Chart) (id : ℕ) → IsPlainAt chart id → Lands (opened chart id) id
-lands_once_open chart id plain = (plain, last_is_in chart.blocks id)
-
-abbrev pub with_live : Chart → (id : ℕ) → Chart
-with_live chart id = record chart { live = id ∷ chart.live }
-
-pub by_living : (chart : Chart) (id : ℕ) → Extends chart (with_live chart id)
-by_living _ _ = record {
-  count = omega only;
-  nodes = λ _ _. refl;
-  blocks = λ _ it. it;
-  live = λ _ it. inr it;
-}
-
-mod _ {a b : Chart} (more : Extends a b) where
-  pub still_found :
-      (id : ℕ) {node : Node} → get_elem? a.nodes id ≡ Some node → get_elem? b.nodes id ≡ Some node
-  still_found id {node} found = more.nodes id (found_in_range a.nodes id node found) ∙ found
-
-  pub still_plain : (id : ℕ) → IsPlainAt a id → IsPlainAt b id
-  still_plain id (early, plain) = (omega only (early, more.count),
-      ap (λ node. is_written (route_of node)) (more.nodes id early) ∙ plain)
-
-  pub still_lands : (id : ℕ) → Lands a id → Lands b id
-  still_lands id (plain, leads) = (still_plain id plain, more.blocks id leads)
-
-  pub still_jumps : (storages id : ℕ) → Jumps a storages id → Jumps b storages id
-  still_jumps _ id (inl it) = inl (still_lands id it)
-  still_jumps _ id (inr it) = inr (record {
-    listed = more.live id it.listed;
-    code = it.code;
-    stored = still_found _ it.stored;
-    inside = it.inside;
-  })
-
-  pub still_reaches :
-      (storages id fall : ℕ) → Reaches a storages id fall → Reaches b storages id fall
-  still_reaches storages id _ (inl it) = inl (still_jumps storages id it)
-  still_reaches _ id _ (inr (same, plain)) = inr (same, still_plain id plain)
-
-  pub still_targets :
-      {scope depth id : ℕ} → Targets a.nodes scope depth id → Targets b.nodes scope depth id
-  still_targets (innermost outer found) = innermost outer (still_found _ found)
-  still_targets (further other outer found rest) =
-      further other outer (still_found _ found) (still_targets rest)
-
-  pub still_a_way : (around : Around) → Implies (way a around) (way b around)
-  still_a_way around _ _ _ it = record {
-    target = it.target;
-    found = still_targets it.found;
-    arrives = elim it.arrives [
-      | inl lands ↦ inl (still_lands it.target lands)
-      | inr (inl (here, jumps)) ↦ inr (inl (here, still_jumps around.storages it.target jumps))
-      | inr (inr last) ↦ inr (inr last)
-    ];
+mod _ {P Q : Measurer → Type 0} where
+  pub then_so : {outer : Outer} {new : Measurer}
+      → Then P outer new
+      → ((it : Measurer) → P it → Q it)
+      → Then Q outer new
+  then_so it so = record {
+    middle = it.middle;
+    first = so it.middle it.first;
+    candidate = it.candidate;
+    later = it.later;
   }
 
-  pub still_follows :
-      (around : Around) (at : Cursor) → Follows (way a around) at → Follows (way b around) at
-  still_follows around at = obeys_more (body_of at.body) _ _ at.shapes.now (still_a_way around)
+  pub leads_so : (outer : Outer) (now : Measurer) (step : Step Rest Frame ℕ)
+      → Leads (Then P outer) now step
+      → ((it : Measurer) → P it → Q it)
+      → Leads (Then Q outer) now step
+  leads_so outer now step leads so =
+      ends_so measuring (λ new _. Then P outer new) (λ new _. Then Q outer new) now step leads
+        λ _ _ it. then_so it so
 
-  pub still_open : (first from count : ℕ) → AreOpen a first from count → AreOpen b first from count
-  still_open first _ _ each i late early = still_lands (first + i) (each i late early)
+mod _ {old new : Measurer} (grows : Grows old new) (nest : Nest) where
+  pub still_ready : (body : Body)
+      → IsNested old nest × CanMeasure old body
+      → IsNested new nest × CanMeasure new body
+  still_ready _ it = rw (grows.locals, grows.targets.count) it
 
-  still_runs : (route : Route) (code : Code) → Runs a route code → Runs b route code
-  still_runs (Route.Test test) _ (shaped, arms) = (shaped, still_open test.first_arm 0 _ arms)
-  still_runs _ code (next, follows) = (still_jumps code.around.storages code.around.next next,
-      still_follows code.around code.at follows)
+  pub arms_still_ready : (arms : List Body)
+      → IsNested old nest × CanMeasureArms old arms
+      → IsNested new nest × CanMeasureArms new arms
+  arms_still_ready _ it = rw (grows.locals, grows.targets.count) it
 
-  pub can_still_run : (storages id : ℕ) → CanRun a storages id → CanRun b storages id
-  can_still_run _ _ it = record {
-    code = it.code;
-    stored = still_found _ it.stored;
-    inside = it.inside;
-    runs = still_runs it.code.route it.code it.runs;
+mod _ {old start : Measurer} {opened : Open} (opens : Opens old start opened) where
+  pub grows_opening : Grows old start
+  grows_opening = record { targets = rw opens.targets same_marks; locals = opens.locals }
+
+  pub still_opens : {later : Measurer} → Notes start later → Opens old later opened
+  still_opens notes = record {
+    plain = opens.plain;
+    shapes = notes.shapes ∙ opens.shapes;
+    number = opens.number;
+    targets = notes.targets ∙ opens.targets;
+    locals = notes.locals ∙ opens.locals;
   }
 
-  still_written : (id : ℕ)
-      → IsClosed a
-      → IsIn id a.live
-      → (code : Code) × IsStored b.nodes id code
-        × (is_written code.route ≡ true)
-        × Runs b code.route code
-  still_written id closed listed =
-      let (code, stored, written, runs) = closed.each id listed in
-      (code, still_found _ stored, written, still_runs code.route code runs)
+  mod _ (inside : Measurer) (more : List Shape) (adds : inside.shapes ≡ start.shapes ++ more) where
+    stays_open : IsOpen inside opened
+    stays_open = omega only (opens.number, ap length opens.shapes, ap length adds,
+        length-append old.shapes [ opens.plain ], length-append start.shapes more)
 
-mod _ {a : Control} {P Q : Chart → Type 0} (it : Charts a P) where
-  pub hence_here :
-      (IsClosed (chart_of a it.live) → P (chart_of a it.live) → Q (chart_of a it.live)) → Charts a Q
-  hence_here step = record { live = it.live; closed = it.closed; holds = step it.closed it.holds }
-
-  -- The code at one more point can be written out.
-  pub enliven : (id : ℕ) (code : Code)
-      → IsStored a.points.nodes id code
-      → is_written code.route ≡ true
-      → Runs (chart_of a it.live) code.route code
-      → Q (with_live (chart_of a it.live) id)
-      → Charts a Q
-  enliven id code stored written runs holds =
-      let more = by_living (chart_of a it.live) id in
-      record {
-        live = id ∷ it.live;
-        closed = record {
-          each = λ other listed. elim listed [
-            | inl same ↦ (code, rw same stored, written, still_runs more code.route code runs)
-            | inr earlier ↦ still_written more other it.closed earlier
-          ];
-        };
-        holds = holds;
-      }
-
-  mod _ {b : Control} (grows : Grows a.points b.points) where
-    later_on :
-        ((id : ℕ) → IsIn id (points_of a.blocks) → IsIn id (points_of b.blocks))
-        → (Extends (chart_of a it.live) (chart_of b it.live)
-            → P (chart_of a it.live)
-            → Q (chart_of b it.live))
-        → Charts b Q
-    later_on blocks step =
-        let more : Extends (chart_of a it.live) (chart_of b it.live) = record {
-          count = grows.longer;
-          nodes = grows.lasts;
-          blocks = blocks;
-          live = λ _ listed. listed;
-        } in
+    adds_closed :
+        {new : Measurer} {around : List Target} {shape : Shape} (P : Shape → List Shape → Type 0)
+        → Rises old.targets around
+        → local_count inside ≡ local_count start
+        → Closes inside around opened shape new
+        → P (closed inside opened shape) more
+        → Adds old new (Encloses P)
+    adds_closed {shape} _ rises locals closes holds =
+        let (parts, count) =
+          encloses old.shapes opens.plain (closed inside opened shape) opened.number more
+            opens.shapes opens.number adds closes.shapes refl in
         record {
-          live = it.live;
-          closed = record { each = λ id. still_written more id it.closed };
-          holds = step more it.holds;
+          grows = record {
+            targets = rises_twice rises closes.targets;
+            locals = closes.locals ∙ locals ∙ opens.locals;
+          };
+          more = _;
+          shapes = parts;
+          holds = record { own = _; inside = more; parts = refl; count = count; holds = holds };
         }
 
-    pub later :
-        points_of b.blocks ≡ points_of a.blocks
-        → (Extends (chart_of a it.live) (chart_of b it.live)
-            → P (chart_of a it.live)
-            → Q (chart_of b it.live))
-        → Charts b Q
-    later same = later_on λ id. subst (IsIn id) (sym same)
+  mod _ {inside : Measurer} {P : List Shape → Type 0} (it : Adds start inside P) where
+    pub is_open : IsOpen inside opened
+    is_open = stays_open inside it.more it.shapes
 
-    -- A block that leads to the point has been opened.
-    pub once_open : (id : ℕ)
-        → points_of b.blocks ≡ points_of a.blocks ++ [ id ]
-        → (Extends (opened (chart_of a it.live) id) (chart_of b it.live)
-            → P (chart_of a it.live)
-            → Q (chart_of b it.live))
-        → Charts b Q
-    once_open id pushed step =
-        later_on (λ other listed. subst (IsIn other) (sym pushed) (in_front _ [ id ] other listed))
-          λ more. step (record {
-            count = more.count;
-            nodes = more.nodes;
-            blocks = λ other. subst (IsIn other) (sym pushed);
-            live = more.live;
-          })
+    pub no_shorter : length old.shapes ≤ length inside.shapes
+    no_shorter = omega only (is_open, opens.number)
+
+    pub grows_inside : Grows old inside
+    grows_inside = record {
+      targets = rw opens.targets at it.grows.targets;
+      locals = it.grows.locals ∙ opens.locals;
+    }
+
+  mod _ {inside new : Measurer} {shape : Shape} (nest : Nest)
+      (closes : Closes inside inside.targets opened shape new) where
+    pub ends_arm : {candidate : Option Candidate} (body : Body)
+        → AddsRest start inside nest candidate body
+        → AddsArm old new nest body
+    ends_arm body it =
+        adds_closed inside it.more it.shapes _ (grows_inside it).targets it.grows.locals closes
+          (obeys_more body _ _ it.more (noted_later nest closes.targets) it.holds.obeys)
+
+    pub ends_storage : {candidate : Option Candidate} (pointer : Local) (ty : Ty) (body : Body)
+        → AddsRest start inside (record { ending = 0; near = 0 }) candidate body
+        → AddsCompound old new nest opened.is_copied (with_storage pointer ty body)
+    unfolding Obeys
+    ends_storage _ _ body it =
+        adds_closed inside it.more it.shapes _ (grows_inside it).targets it.grows.locals closes
+          (refl,
+            obeys_more body _ _ it.more (in_new_storage new.targets nest) (
+              obeys_more body _ _ it.more
+                (noted_later (record { ending = 0; near = 0 }) closes.targets) it.holds.obeys))
+
+    pub ends_branch : {statement : Statement} {branch : Branch}
+        → IsBranchOf statement branch
+        → AddsArms start inside nest (arm_bodies branch)
+        → AddsCompound old new nest opened.is_copied statement
+    ends_branch {statement} is it =
+        adds_closed inside it.more it.shapes _ (grows_inside it).targets it.grows.locals closes
+          (refl,
+            inside_more statement _ _ _ it.more (noted_later nest closes.targets)
+              (of_arms _ is _ it.more it.holds))
+
+  mod _ {within : Measurer} {nest deeper : Nest} {is_block : Bool}
+      (scopes : OpensScope start within nest is_block deeper) where
+    longer : length within.targets ≡ suc (length old.targets)
+    longer = rw (scopes.targets, opens.targets) (length_next old.targets scopes.target)
+
+    pub ready_within : (body : Body)
+        → IsNested old nest
+        → IsScoped (local_count old) body × IsTame (suc (length old.targets)) body
+        → IsNested within deeper × CanMeasure within body
+    ready_within _ nested it = (grind_qf only (longer, nested, scopes.ending, scopes.near),
+        rw (longer, scopes.locals, opens.locals) it)
+
+    mod _ {inside : Measurer} {candidate : Option Candidate} (body : Body)
+        (it : AddsRest within inside deeper candidate body) where
+      pub is_in_scope :
+          IsOpen inside opened
+          × (length inside.targets ≡ suc (length old.targets))
+          × (local_count inside ≡ local_count old)
+      is_in_scope = (stays_open inside it.more (rw (← scopes.shapes) it.shapes),
+          it.grows.targets.count ∙ longer, it.grows.locals ∙ scopes.locals ∙ opens.locals)
+
+      scope_closed :
+          {new : Measurer} {shape : Shape} (scope : Scope inside) (P : Shape → List Shape → Type 0)
+          → Closes inside scope.around opened shape new
+          → (Obeys (in_scope is_block scope.last.shape (noted scope.around nest)) body it.more
+              → P (closed inside opened shape) it.more)
+          → Adds old new (Encloses P)
+      scope_closed scope P closes holds =
+          adds_closed inside it.more (rw (← scopes.shapes) it.shapes) P
+            (rises_popped scope.around scope.last old.targets scopes.target
+              (rw (scope.parts, scopes.targets, opens.targets) at it.grows.targets))
+            (it.grows.locals ∙ scopes.locals) closes
+            (holds (
+              obeys_more body _ _ it.more
+                (leaves_scope scope.around scope.last is_block nest deeper scopes.ending
+                  scopes.near)
+                (rw scope.parts at it.holds.obeys)))
+
+  mod _ {within inside new : Measurer} {nest deeper : Nest} {candidate : Option Candidate}
+      (body : Body) (it : AddsRest within inside deeper candidate body) where
+    pub ends_block :
+        OpensScope start within nest true deeper
+        → EndsBlock inside opened nest.ending new
+        → AddsCompound old new nest opened.is_copied (block body)
+    unfolding Obeys
+    ends_block scopes (scope, _, closes, needed) =
+        let own = scope.last.shape in
+        scope_closed scopes body it scope _ closes λ obeys. (refl,
+          obeys_more body _ _ it.more
+            (by_test own.is_pinned
+              (λ pinned.
+                pinned_block own scope.around nest new.targets pinned closes.targets
+                  (needed pinned))
+              λ loose. loose_block own scope.around nest new.targets loose closes.targets)
+            obeys)
+
+    pub ends_loop :
+        OpensScope start within nest false deeper
+        → EndsLoop inside opened new
+        → AddsCompound old new nest opened.is_copied (loop body)
+    unfolding Obeys
+    ends_loop scopes (scope, _, closes) = scope_closed scopes body it scope _ closes λ obeys. (refl,
+        obeys_more body _ _ it.more
+          (whole_loop scope.last.shape scope.around nest new.targets closes.targets) obeys)

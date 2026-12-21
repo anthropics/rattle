@@ -2,221 +2,157 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Convert {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod Counts {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Scalars use is_large
-from Rattle.flat.specs.Internal.Types use is_float
-from Rattle.flat.specs.Lemmas.Fine.Adding use makes_nothing
-from Rattle.flat.specs.Lemmas.Readers.Operating.Answering use lowers_conversion
-from Rattle.flat.specs.Lemmas.Readers.Operating.Casts use
-    among_words, from_large, from_signed, to_large, to_other_format, to_same_format,
-    to_signed_integer
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, makes_after, makes_word, side_stays
+from Rattle.flat.specs.Lemmas.Readers.Operating.Counting use
+    is_cut, narrow_leading, narrow_ones, narrow_trailing
 from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use
-    calculates, grows_by_nothing, grows_by_one, pushed
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Sides use float_is_wide
+    first, grows, grows_by_one, grows_then, pushed, second, so, still, then
+from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use
+    combines, counts, extends, makes_constant, narrower
 from Rattle.flat_rules.specs.Lemmas.Giving use has_any
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.mid.types use BinOp, UnOp
+from std.Bool use false
+from std.Logic use inl
+from std.Path use refl
 
-meaning_part : goal.scalars-convert-returns-clause-meaning-goal
-meaning_part known = λ has.
-    let starts = has_any _ known.args.value has in
-    elim known.after-if-eq.branch [
-      | inl w ↦
-          let from_side : is_float known.args.from.form ≡ true =
-            grind_qf only (known.is_float.ensures.value, w.if-eq.is) in
-          let to_side : is_float known.args.to.form ≡ true =
-            grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq.is) in
-          rw (known.end-l, w.value-is)
-            (calculates (grows_by_one (pushed w.other_format.ensures.meaning) starts (refl, refl)) (
-              to_other_format _ known.args.from known.args.to known.args.value to_side from_side
-                w.if-size-size.is starts
-                (rw w.width.ensures.value at w.other_format.ensures.meaning)))
-      | inr (inl w) ↦
-          let from_side : is_float known.args.from.form ≡ false =
-            grind_qf only (known.is_float.ensures.value, w.if-eq0.is) in
-          let to_side : is_float known.args.to.form ≡ true =
-            grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq0.is) in
-          let (grown, converts) = w.large_to_float.ensures.meaning has in
-          rw (known.end-l, w.value-is)
-            (calculates grown (
-              from_large _ known.args.from known.args.to known.args.value to_side from_side
-                (sym w.is_large.ensures.value ∙ w.if-is_large.is)
-                (rw w.width-then-is_large.ensures.value at converts)))
-      | inr (inr (inl w)) ↦
-          let from_side : is_float known.args.from.form ≡ false =
-            grind_qf only (known.is_float.ensures.value, w.if-eq0-else-eq0.is) in
-          let to_side : is_float known.args.to.form ≡ true =
-            grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq0-2.is) in
-          let small : is_large known.args.from ≡ false = grind_qf only (from_side, to_side,
-            known.is_float.ensures.value, known.is_float-2.ensures.value, w.not-then-eq0.branch) in
-          rw (known.end-l, w.value-is)
-            (calculates
-              (grows_by_one (pushed w.signed_to_float.ensures.meaning) starts (refl, refl))
-              (from_signed _ known.args.from known.args.to known.args.value to_side from_side small
-                starts (rw w.width-then-eq.ensures.value at w.signed_to_float.ensures.meaning)))
-      | inr (inr (inr (inl w))) ↦
-          let from_side : is_float known.args.from.form ≡ true =
-            grind_qf only (known.is_float.ensures.value, w.if-eq-else-eq0.is) in
-          let to_side : is_float known.args.to.form ≡ false =
-            grind_qf only (known.is_float-2.ensures.value, w.if-eq0-then-eq.is) in
-          let (grown, converts) = w.float_to_large.ensures.meaning has in
-          rw (known.end-l, w.value-is)
-            (calculates grown (
-              to_large _ known.args.from known.args.to known.args.value (from_side, to_side)
-                (sym w.is_large-then-eq0.ensures.value ∙ w.if-is_large-then-eq0.is)
-                (rw w.width-then-is_large-2.ensures.value at converts)))
-      | inr (inr (inr (inr (inl w)))) ↦
-          let from_side : is_float known.args.from.form ≡ true =
-            grind_qf only (known.is_float.ensures.value, w.if-eq-else-eq.is) in
-          let to_side : is_float known.args.to.form ≡ false =
-            grind_qf only (known.is_float-2.ensures.value, w.if-eq0-then-eq-2.is) in
-          let small : is_large known.args.to ≡ false = grind_qf only (from_side, to_side,
-            known.is_float.ensures.value, known.is_float-2.ensures.value,
-            w.not-then-eq-else-eq0.branch) in
-          rw (known.end-l, w.value-is)
-            (calculates
-              (grows_by_one (pushed w.float_to_signed.ensures.meaning) starts (refl, refl))
-              (to_signed_integer _ known.args.from known.args.to known.args.value
-                (from_side, to_side) small starts
-                (rw w.width-then-eq0.ensures.value at w.float_to_signed.ensures.meaning)))
-      | inr (inr (inr (inr (inr w)))) ↦ elim w.not-then-eq-else-eq.branch [
-        | inl v ↦
-            let from_side : is_float known.args.from.form ≡ false =
-              grind_qf only (known.is_float.ensures.value, v.if-eq-else-eq.is) in
-            let to_side : is_float known.args.to.form ≡ false =
-              grind_qf only (known.is_float-2.ensures.value, from_side,
-                known.is_float.ensures.value, w.not-then-eq0-else-eq0.branch) in
-            rw (known.end-l, v.end-b, w.value-is)
-              (calculates (grows_by_nothing known.args.l.old.b known.args.value has) (
-                among_words known.args.l.old.b known.args.from known.args.to known.args.value
-                  (from_side, to_side)))
-        | inr v ↦
-            let from_side : is_float known.args.from.form ≡ true =
-              grind_qf only (known.is_float.ensures.value, v.if-eq-else-eq.is) in
-            let to_side : is_float known.args.to.form ≡ true =
-              grind_qf only (known.is_float-2.ensures.value, v.if-eq0-then-eq-2.is) in
-            let same : known.args.from.size ≡ known.args.to.size = grind_qf only (from_side,
-              to_side, known.is_float.ensures.value, known.is_float-2.ensures.value,
-              w.not-then-eq.branch) in
-            rw (known.end-l, v.end-b, w.value-is)
-              (calculates (grows_by_nothing known.args.l.old.b known.args.value has) (
-                to_same_format known.args.l.old.b known.args.from known.args.to known.args.value
-                  (from_side, to_side) same))
-      ]
-    ]
+pub scalars-counts-count-returns-clause-fine : goal.scalars-counts-count-returns-clause-fine-goal
+scalars-counts-count-returns-clause-fine known = λ fine (value, wide, among).
+    makes_word
+      (record {
+        value = known.push.ensures.value;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        keeps = known.push.ensures.keeps;
+      })
+      fine (value, any_side _ fine false) (grind_qf only (wide, among), omega only) refl (inl refl)
 
-fine_part : goal.scalars-convert-returns-clause-fine-goal
-fine_part known = λ fine (value, to). elim known.after-if-eq.branch [
-  | inl w ↦
-      let from_side : is_float known.args.from.form ≡ true =
-        grind_qf only (known.is_float.ensures.value, w.if-eq.is) in
-      let to_side : is_float known.args.to.form ≡ true =
-        grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq.is) in
-      rw (known.end-l, w.value-is, to_side)
-        (w.other_format.ensures.fine fine (rw from_side at value.side,
-          rw w.width.ensures.value (float_is_wide known.args.from value.is_type from_side)))
-  | inr (inl w) ↦
-      let from_side : is_float known.args.from.form ≡ false =
-        grind_qf only (known.is_float.ensures.value, w.if-eq0.is) in
-      let to_side : is_float known.args.to.form ≡ true =
-        grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq0.is) in
-      rw (known.end-l, w.value-is, to_side)
-        (w.large_to_float.ensures.fine fine (rw from_side at value.side,
-          rw w.width-then-is_large.ensures.value (float_is_wide known.args.to to to_side)))
-  | inr (inr (inl w)) ↦
-      let from_side : is_float known.args.from.form ≡ false =
-        grind_qf only (known.is_float.ensures.value, w.if-eq0-else-eq0.is) in
-      let to_side : is_float known.args.to.form ≡ true =
-        grind_qf only (known.is_float-2.ensures.value, w.if-eq-then-eq0-2.is) in
-      rw (known.end-l, w.value-is, to_side)
-        (w.signed_to_float.ensures.fine fine (rw from_side at value.side,
-          rw w.width-then-eq.ensures.value (float_is_wide known.args.to to to_side)))
-  | inr (inr (inr (inl w))) ↦
-      let from_side : is_float known.args.from.form ≡ true =
-        grind_qf only (known.is_float.ensures.value, w.if-eq-else-eq0.is) in
-      let to_side : is_float known.args.to.form ≡ false =
-        grind_qf only (known.is_float-2.ensures.value, w.if-eq0-then-eq.is) in
-      rw (known.end-l, w.value-is, to_side)
-        (w.float_to_large.ensures.fine fine (rw from_side at value.side,
-          rw w.width-then-is_large-2.ensures.value
-            (float_is_wide known.args.from value.is_type from_side)))
-  | inr (inr (inr (inr (inl w)))) ↦
-      let from_side : is_float known.args.from.form ≡ true =
-        grind_qf only (known.is_float.ensures.value, w.if-eq-else-eq.is) in
-      let to_side : is_float known.args.to.form ≡ false =
-        grind_qf only (known.is_float-2.ensures.value, w.if-eq0-then-eq-2.is) in
-      rw (known.end-l, w.value-is, to_side)
-        (w.float_to_signed.ensures.fine fine (rw from_side at value.side,
-          rw w.width-then-eq0.ensures.value
-            (float_is_wide known.args.from value.is_type from_side)))
-  | inr (inr (inr (inr (inr w)))) ↦ elim w.not-then-eq-else-eq.branch [
-    | inl v ↦
-        let from_side : is_float known.args.from.form ≡ false =
-          grind_qf only (known.is_float.ensures.value, v.if-eq-else-eq.is) in
-        let to_side : is_float known.args.to.form ≡ false =
-          grind_qf only (known.is_float-2.ensures.value, from_side, known.is_float.ensures.value,
-            w.not-then-eq0-else-eq0.branch) in
-        rw (known.end-l, v.end-b, w.value-is, to_side)
-          (makes_nothing known.args.l.old.b fine (rw from_side at value.side))
-    | inr v ↦
-        let from_side : is_float known.args.from.form ≡ true =
-          grind_qf only (known.is_float.ensures.value, v.if-eq-else-eq.is) in
-        let to_side : is_float known.args.to.form ≡ true =
-          grind_qf only (known.is_float-2.ensures.value, v.if-eq0-then-eq-2.is) in
-        rw (known.end-l, v.end-b, w.value-is, to_side)
-          (makes_nothing known.args.l.old.b fine (rw from_side at value.side))
-  ]
-]
+pub scalars-counts-leading_zeros-returns-then-width-ge4-clause-meaning :
+    goal.scalars-counts-leading_zeros-returns-then-width-ge4-clause-meaning-goal
+scalars-counts-leading_zeros-returns-then-width-ge4-clause-meaning known = λ value.
+    let appends = known.count.ensures.meaning in
+    (grows_by_one (pushed appends) (has_any _ _ value) (refl, refl),
+      λ _ sized.
+        counts (has_any _ _ value) known.args.width 0xBD UnOp.LeadingZeros first
+          (grind_qf only (sized, known.if-width-ge4.is)) refl appends)
 
-pub scalars-convert-other_format-requires : goal.scalars-convert-other_format-requires-goal
-scalars-convert-other_format-requires known = grind_qf
+pub scalars-counts-leading_zeros-returns-clause-meaning :
+    goal.scalars-counts-leading_zeros-returns-clause-meaning-goal
+scalars-counts-leading_zeros-returns-clause-meaning known = λ value.
+    let bits = known.extend-bits.ensures.meaning value in
+    let appends = known.count-zeros.ensures.meaning in
+    let zeros = grows_by_one (pushed appends) (has_any _ _ bits.1) (refl, refl) in
+    let unused = known.constant-unused.ensures.meaning (has_any _ _ zeros.has) in
+    let less = known.alu.ensures.meaning (still (grows unused) _ zeros.has) unused.1 in
+    (grows_then (grows bits) (grows_then zeros (grows_then (grows unused) (grows less))),
+      λ x sized.
+        so (narrow_leading known.args.width x (grind_qf only (sized, known.if-width-ge4.is))) (
+          then
+            (extends false _ (narrower known.args.width sized first) sized
+              (is_cut x known.args.width) bits.0.1)
+            (grows bits, omega only)
+            (then (counts (has_any _ _ bits.1) 4 0xBD UnOp.LeadingZeros first refl refl appends)
+              (zeros, omega only)
+              (then (makes_constant _ unused.0.1) (grows unused, omega only)
+                (combines (second, first) 4 refl 5 BinOp.Sub refl less)))))
 
-pub scalars-convert-large_to_float-requires : goal.scalars-convert-large_to_float-requires-goal
-scalars-convert-large_to_float-requires known = grind_qf
+pub scalars-counts-leading_zeros-returns-clause-fine :
+    goal.scalars-counts-leading_zeros-returns-clause-fine-goal
+scalars-counts-leading_zeros-returns-clause-fine known = λ fine (value, sized).
+    let (cut, bits) =
+      known.extend-bits.ensures.fine fine (value, grind_qf only sized, grind_qf only sized) in
+    let (counted, zeros) = known.count-zeros.ensures.fine cut.are_fine (bits, refl, refl) in
+    let (made, unused) = known.constant-unused.ensures.fine counted.are_fine in
+    makes_after cut (
+      makes_after counted (
+        makes_after made
+          (known.alu.ensures.fine made.are_fine ((side_stays made zeros, unused), (refl, refl)))))
 
-pub scalars-convert-signed_to_float-requires : goal.scalars-convert-signed_to_float-requires-goal
-scalars-convert-signed_to_float-requires known = grind_qf
+pub scalars-counts-ones-returns-then-width-ge4-clause-meaning :
+    goal.scalars-counts-ones-returns-then-width-ge4-clause-meaning-goal
+scalars-counts-ones-returns-then-width-ge4-clause-meaning known = λ value.
+    let appends = known.count.ensures.meaning in
+    (grows_by_one (pushed appends) (has_any _ _ value) (refl, refl),
+      λ _ sized.
+        counts (has_any _ _ value) known.args.width 0xB8 UnOp.CountOnes first
+          (grind_qf only (sized, known.if-width-ge4.is)) refl appends)
 
-pub scalars-convert-float_to_large-requires : goal.scalars-convert-float_to_large-requires-goal
-scalars-convert-float_to_large-requires known = grind_qf
+pub scalars-counts-ones-returns-clause-meaning :
+    goal.scalars-counts-ones-returns-clause-meaning-goal
+scalars-counts-ones-returns-clause-meaning known = λ value.
+    let bits = known.extend-bits.ensures.meaning value in
+    let appends = known.count-2.ensures.meaning in
+    (grows_then (grows bits) (grows_by_one (pushed appends) (has_any _ _ bits.1) (refl, refl)),
+      λ x sized.
+        so (narrow_ones known.args.width x (grind_qf only (sized, known.if-width-ge4.is))) (
+          then
+            (extends false _ (narrower known.args.width sized first) sized
+              (is_cut x known.args.width) bits.0.1)
+            (grows bits, omega only)
+            (counts (has_any _ _ bits.1) 4 0xB8 UnOp.CountOnes first refl refl appends)))
 
-pub scalars-convert-float_to_signed-requires : goal.scalars-convert-float_to_signed-requires-goal
-scalars-convert-float_to_signed-requires known = grind_qf
+pub scalars-counts-ones-returns-clause-fine : goal.scalars-counts-ones-returns-clause-fine-goal
+scalars-counts-ones-returns-clause-fine known = λ fine (value, sized).
+    let (cut, bits) =
+      known.extend-bits.ensures.fine fine (value, grind_qf only sized, grind_qf only sized) in
+    makes_after cut (known.count-2.ensures.fine cut.are_fine (bits, refl, refl))
 
-pub scalars-convert-returns-clause-meaning : goal.scalars-convert-returns-clause-meaning-goal
-scalars-convert-returns-clause-meaning known = meaning_part known
+pub scalars-counts-trailing_zeros-returns-then-width-ge4-clause-meaning :
+    goal.scalars-counts-trailing_zeros-returns-then-width-ge4-clause-meaning-goal
+scalars-counts-trailing_zeros-returns-then-width-ge4-clause-meaning known = λ value.
+    let appends = known.count.ensures.meaning in
+    (grows_by_one (pushed appends) (has_any _ _ value) (refl, refl),
+      λ _ sized.
+        counts (has_any _ _ value) known.args.width 0xBC UnOp.TrailingZeros first
+          (grind_qf only (sized, known.if-width-ge4.is)) refl appends)
 
-pub scalars-convert-returns-clause-fine : goal.scalars-convert-returns-clause-fine-goal
-scalars-convert-returns-clause-fine known = fine_part known
+pub scalars-counts-trailing_zeros-returns-clause-meaning :
+    goal.scalars-counts-trailing_zeros-returns-clause-meaning-goal
+scalars-counts-trailing_zeros-returns-clause-meaning known = λ value.
+    let bits = known.extend-bits.ensures.meaning value in
+    let above = known.constant-above.ensures.meaning (has_any _ _ bits.1) in
+    let stopped = known.alu-stopped.ensures.meaning (still (grows above) _ bits.1) above.1 in
+    let appends = known.count-2.ensures.meaning in
+    (grows_then (grows bits) (
+        grows_then (grows above) (
+          grows_then (grows stopped)
+            (grows_by_one (pushed appends) (has_any _ _ stopped.1) (refl, refl)))),
+      λ x sized.
+        so
+          (narrow_trailing known.args.width known.bit_above.result x
+            (known.bit_above.ensures.value (grind_qf only (sized, known.if-width-ge4.is))))
+          (then
+            (extends false _ (narrower known.args.width sized first) sized
+              (is_cut x known.args.width) bits.0.1)
+            (grows bits, omega only)
+            (then (makes_constant _ above.0.1) (grows above, omega only)
+              (then (combines (second, first) 4 refl 0 BinOp.Add refl stopped)
+                (grows stopped, omega only)
+                (counts (has_any _ _ stopped.1) 4 0xBC UnOp.TrailingZeros first refl refl
+                  appends)))))
 
-pub scalars-convert-returns-clause-lowers : goal.scalars-convert-returns-clause-lowers-goal
-scalars-convert-returns-clause-lowers known =
-    lowers_conversion (rw known.end-l λ it. it) known.args.from known.args.to known.args.value _
-      (fine_part known) (meaning_part known)
+pub scalars-counts-trailing_zeros-returns-clause-fine :
+    goal.scalars-counts-trailing_zeros-returns-clause-fine-goal
+scalars-counts-trailing_zeros-returns-clause-fine known = λ fine (value, sized).
+    let (cut, bits) =
+      known.extend-bits.ensures.fine fine (value, grind_qf only sized, grind_qf only sized) in
+    let (made, above) = known.constant-above.ensures.fine cut.are_fine in
+    let (added, stopped) =
+      known.alu-stopped.ensures.fine made.are_fine ((side_stays made bits, above), (refl, refl)) in
+    makes_after cut (
+      makes_after made
+        (makes_after added (known.count-2.ensures.fine added.are_fine (stopped, refl, refl))))
 
-pub scalars-convert-returns-clause-exists : goal.scalars-convert-returns-clause-exists-goal
-scalars-convert-returns-clause-exists known = elim known.after-if-eq.branch [
-  | inl w ↦
-      rw (known.end-l, w.value-is)
-        (grind_qf only (known.requires.exist, w.other_format.ensures.exists))
-  | inr (inl w) ↦
-      rw (known.end-l, w.value-is)
-        (grind_qf only (known.requires.exist, w.large_to_float.ensures.exists))
-  | inr (inr (inl w)) ↦
-      rw (known.end-l, w.value-is)
-        (grind_qf only (known.requires.exist, w.signed_to_float.ensures.exists))
-  | inr (inr (inr (inl w))) ↦
-      rw (known.end-l, w.value-is)
-        (grind_qf only (known.requires.exist, w.float_to_large.ensures.exists))
-  | inr (inr (inr (inr (inl w)))) ↦
-      rw (known.end-l, w.value-is)
-        (grind_qf only (known.requires.exist, w.float_to_signed.ensures.exists))
-  | inr (inr (inr (inr (inr w)))) ↦ elim w.not-then-eq-else-eq.branch [
-    | inl v ↦ rw (known.end-l, v.end-b, w.value-is) (grind_qf only known.requires.exist)
-    | inr v ↦ rw (known.end-l, v.end-b, w.value-is) (grind_qf only known.requires.exist)
-  ]
-]
+pub scalars-counts-ones-returns-then-width-ge4-clause-fine :
+    goal.scalars-counts-ones-returns-then-width-ge4-clause-fine-goal
+scalars-counts-ones-returns-then-width-ge4-clause-fine known = grind usual
+
+pub scalars-counts-trailing_zeros-returns-then-width-ge4-clause-fine :
+    goal.scalars-counts-trailing_zeros-returns-then-width-ge4-clause-fine-goal
+scalars-counts-trailing_zeros-returns-then-width-ge4-clause-fine known = grind usual
+
+pub scalars-counts-leading_zeros-returns-then-width-ge4-clause-fine :
+    goal.scalars-counts-leading_zeros-returns-then-width-ge4-clause-fine-goal
+scalars-counts-leading_zeros-returns-then-width-ge4-clause-fine known = grind usual

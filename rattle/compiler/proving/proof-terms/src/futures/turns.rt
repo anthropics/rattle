@@ -1,115 +1,364 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an `await` does to the turns of the loops around it.
+//! Handles on the parts of a body, and on its derivation.
 //!
-//! Only the innermost loop notes that a future was sure to suspend, and only if it has no bound.
+//! Each carries the function that it is from, with the fact that it is in range there. So reading one
+//! can't fail, and the walk needs no contract to show that.
 
-use crate::builder::{Builder, Measure, State};
-use crate::certificate::known::Entry;
-use crate::flow::joins::Varying;
-use crate::handles::Await;
-use crate::ownership::values::{Typed, Value};
-use crate::terms::expr::{Expr, count};
-use crate::terms::instances::Type;
+mod coroutine;
+mod lists;
+mod places;
+mod points;
+mod statements;
+pub(crate) mod steps;
+mod table;
 
-/// Of the innermost loop's turn.
-pub(crate) fn has_suspended<'a>(state: &State<'a>) -> Option<Expr<'a>> {
-    (*state.measures.last()?)?.has_suspended
+ghost { from Rattle.body.specs.Internal.Readers use HasNames };
+ghost { from Rattle.body.specs.Ranges use points_of, variables_of };
+ghost { from Rattle.body.specs.Reading use read };
+ghost { from Rattle.proof_terms.specs.Admitted use AreCopies };
+ghost { from Rattle.proof_terms.specs.Internal.Frames use IsFramed };
+ghost { from Rattle.proof_terms.specs.Internal.Handles use Covers };
+ghost { from Rattle.proof_terms.specs.Internal.Items use KnowsBody };
+ghost { from Rattle.types.specs.Ranges use HasBounds };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from std.Option use map as option_map };
+
+use crate::futures::Items;
+use body::Ranged;
+use coroutine::Frame;
+pub(crate) use coroutine::{Coroutine, Kept, Resident, Slot};
+use levels::Solution;
+pub(crate) use lists::{Arguments, Arm, Arms, CalleeId, Operands, Variables};
+use lower::Erasure;
+pub(crate) use places::{Declaration, Home, Place, Places, Site, Step, Variable};
+pub(crate) use points::{Body, Point, Walk};
+pub(crate) use statements::{Await, Callee, Operand, Rvalue, Statement};
+pub(crate) use table::{Table, Ty};
+use types::{ClosedItems, Generics, Parameter};
+
+/// What every handle points at.
+#[derive(Drop)]
+pub(crate) struct Subject<'a> {
+    items: Box<ClosedItems<'a>>,
+    ranged: Ranged<'a>,
+    erasure: Erasure,
+    levels: &'a Solution,
+    /// The same function, unless it is `async`. Unboxed, it would count toward every handle's fields.
+    plain: Box<Option<known::Function<'a>>>,
+    frame: Option<Box<Frame<'a>>>,
+    ghost has_names: { HasNames (read ranged) },
+    ghost has_bounds: { HasBounds (read ranged).table (read ranged).generics.parameters },
+    ghost is_known: { KnowsBody items.items.now (read ranged) },
+    ghost is_framed: {
+        IsFramed (read ranged) (option_map (λ it. it.ranged.coroutine.now) frame)
+    },
+    ghost is_erased: { Covers erasure (read ranged) },
+    ghost is_same: { IfSome plain λ it. points_of (read it.body) ≡ points_of (read ranged) },
 }
 
-impl<'a> Builder<'a> {
-    /// The future had this first value, and gave this output.
-    pub(super) fn continue_turns(
-        &mut self,
-        it: Await<'a>,
-        ty: &Type<'a>,
-        first: Value<'a>,
-        output: Expr<'a>,
-    ) {
-        let (x, _, went_on) = (self.exprs, self.assume("later"), self.assume("went_on"));
-        let suspends = self.written_suspends(it);
-
-        let measures = std::mem::take(&mut self.state.measures);
-        for position in 0..measures.len() {
-            let depth = measures.len() - position - 1;
-            let next = match (measures[position], suspends) {
-                (Some(turn), Some(member)) if depth == 0 && turn.bound.is_none() => {
-                    let decoded = x.apply(member, &[self.decode(ty, first.model)]);
-                    let stated = Typed::apply(x, member, &[first.typed]);
-                    Some(self.maybe_suspended(turn, decoded, stated, went_on, output))
-                }
-                (Some(turn), _) => Some(Measure {
-                    is_size: x.call(
-                        if turn.bound.is_some() {
-                            "countdown_goes_on"
-                        } else {
-                            "turn_goes_on"
-                        },
-                        &[x.number(count(depth)), went_on, turn.is_size],
-                    ),
-                    ..turn
-                }),
-                (None, _) => None,
-            };
-            self.state.measures.push(next);
-        }
+impl<'a> Subject<'a> {
+    /// `None` if a name that the function mentions isn't there.
+    pub(crate) fn of_function(
+        items: ClosedItems<'a>,
+        admitted: known::Function<'a>,
+        erasure: Erasure,
+        levels: &'a Solution,
+    ) -> Option<Self>
+        requires erased { Covers erasure (read admitted.body) }
+        requires items { admitted.items.now ≡ items.items.now }
+        requires copies { AreCopies items.items.now admitted.local.now }
+    {
+        Subject::new(
+            items,
+            admitted.body(),
+            erasure,
+            levels,
+            Some(admitted),
+            None,
+        )
     }
 
-    /// That member of the future's impl, unless it keeps the default.
-    fn written_suspends(&mut self, it: Await<'a>) -> Option<Expr<'a>> {
-        let witness = self.plain_type(it.witness);
-        let (_, stated, _) = self.in_own_scope(&witness).ok()?;
-        let (id, summaries) = (stated.as_impl()?.id(), self.plan.summaries());
-        if summaries.find(id).is_none() || summaries.keeps_default(id, "suspends") {
-            return None;
-        }
-        let members = self.goal_members(&witness);
-        Some(self.exprs.field(members, "suspends"))
-    }
-
-    fn maybe_suspended(
-        &self,
-        turn: Measure<'a>,
-        decoded: Expr<'a>,
-        stated: Typed<'a>,
-        went_on: Expr<'a>,
-        output: Expr<'a>,
-    ) -> Measure<'a> {
-        let x = self.exprs;
-        let waits = x.field(x.lowered(x.field(x.the("at_once"), "2")), "waits");
-        let is_size = x.call(
-            "turn_may_suspend",
-            &[
-                decoded,
-                stated.term,
-                x.along(stated.path),
-                went_on,
-                turn.is_size,
-                x.function(&["at_once"], x.apply(waits, &[output, x.refl()])),
-            ],
-        );
-        let has_suspended = match turn.has_suspended {
-            Some(earlier) => x.call("boolean_or", &[earlier, stated.term]),
-            None => stated.term,
+    pub(crate) fn of_coroutine(
+        items: ClosedItems<'a>,
+        admitted: known::Coroutine<'a>,
+        erasure: Erasure,
+        levels: &'a Solution,
+        erased: mir::Ty,
+        methods: Items<'a>,
+    ) -> Option<Self>
+        requires erased { Covers erasure admitted.body.coroutine.now.function }
+        requires items { admitted.items.now ≡ items.items.now }
+        requires copies { AreCopies items.items.now admitted.local.now }
+    {
+        let ranged = admitted.body();
+        let frame = Frame {
+            ranged,
+            erased,
+            items: Box::new(methods),
+            admitted: Box::new(admitted),
         };
-        Measure {
-            has_suspended: Some(has_suspended),
-            is_size,
-            ..turn
+        let frame = Some(Box::new(frame));
+        Subject::new(items, ranged.function(), erasure, levels, None, frame)
+    }
+
+    fn new(
+        items: ClosedItems<'a>,
+        ranged: Ranged<'a>,
+        erasure: Erasure,
+        levels: &'a Solution,
+        plain: Option<known::Function<'a>>,
+        frame: Option<Box<Frame<'a>>>,
+    ) -> Option<Self>
+        requires known { KnowsBody items.items.now (read ranged) }
+        requires erased { Covers erasure (read ranged) }
+        requires bounds { HasBounds (read ranged).table (read ranged).generics.parameters }
+        requires framed {
+            IsFramed (read ranged) (option_map (λ it. it.ranged.coroutine.now) frame)
+        }
+        requires same { IfSome plain λ it. points_of (read it.body) ≡ points_of (read ranged) }
+    {
+        if ranged.has_names() {
+            Some(Subject {
+                items: Box::new(items),
+                ranged,
+                erasure,
+                levels,
+                plain: Box::new(plain),
+                frame,
+            })
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Function<'a> {
+    subject: &'a Subject<'a>,
+}
+
+impl<'a> Function<'a> {
+    ghost { from Rattle.proof_terms.specs.Internal.Subject use frame_of };
+
+    pub(crate) fn new(subject: &'a Subject<'a>) -> Self
+        ensures { result.subject.now ≡ subject.now }
+    {
+        Function { subject }
+    }
+
+    fn ranged(self) -> Ranged<'a>
+        ensures value { result ≡ self.subject.now.ranged }
+        ensures has_names { HasNames (read result) }
+        ensures has_bounds { HasBounds (read result).table (read result).generics.parameters }
+    {
+        self.subject.ranged
+    }
+
+    fn items(self) -> ClosedItems<'a>
+        ensures value { result ≡ self.subject.now.items }
+        ensures known { KnowsBody result.items.now (read self.subject.now.ranged) }
+    {
+        *self.subject.items
+    }
+
+    /// If it is `async`.
+    pub(crate) fn coroutine(self) -> Option<Coroutine<'a>>
+        ensures of { IfSome result λ it. it.of ≡ self }
+        ensures frame {
+            frame_of self ≡ option_map (λ it. it.frame.now.ranged.coroutine.now) result
+        }
+    {
+        match &self.subject.frame {
+            Some(frame) => Some(Coroutine::new(self, frame)),
+            None => None,
         }
     }
 
-    /// If the ways into a join differ in whether they suspended, its entry gets a part for that.
-    pub(crate) fn join_suspensions(&mut self, entry: Entry<'a>, ends: &[State<'a>]) {
-        let first = has_suspended(&self.state);
-        if ends.iter().all(|end| has_suspended(end) == first) {
-            return;
+    fn erasure(self) -> &'a Erasure
+        ensures { Covers result.now (read self.subject.now.ranged) }
+    {
+        &self.subject.erasure
+    }
+
+    pub(crate) fn levels(self) -> &'a Solution {
+        self.subject.levels
+    }
+
+    fn plain(self) -> Option<known::Function<'a>>
+        ensures {
+            IfSome result
+              λ it. points_of (read it.body) ≡ points_of (read self.subject.now.ranged)
         }
-        let ty = self.exprs.library("Boolean");
-        let part = self.add_varying(entry, "has-suspended", ty, Varying::Suspended);
-        if let Some(Some(turn)) = self.state.measures.last_mut() {
-            turn.has_suspended = Some(part);
+    {
+        *self.subject.plain
+    }
+
+    /// A marker's witness has none.
+    pub(crate) fn parameter_term(self, index: u32) -> Option<u32> {
+        self.erasure().parameter_term(index)
+    }
+
+    pub(crate) fn table(self) -> Table<'a> {
+        Table::of(self)
+    }
+
+    pub(crate) fn places(self) -> Places<'a> {
+        Places::of_function(self)
+    }
+
+    pub(crate) fn generics(self) -> &'a Generics {
+        self.ranged().generics()
+    }
+
+    /// The bound, if this generic parameter is a witness.
+    pub(crate) fn bound_of(self, parameter: u32) -> Option<Ty<'a>> {
+        let ranged = self.ranged();
+        match ranged.generics().parameters().get(parameter as usize)? {
+            Parameter::Witness(bound) => Some(Ty::new(self, *bound)),
+            _ => None,
         }
+    }
+
+    pub(crate) fn result(self) -> Ty<'a> {
+        Ty::new(self, self.ranged().result()).at(self.levels().result())
+    }
+
+    // Statements
+
+    pub(crate) fn body(self) -> Body<'a> {
+        Body::new(self, self.ranged().body())
+    }
+
+    pub(crate) fn on_cancel(self) -> Body<'a> {
+        Body::new(self, self.ranged().on_cancel())
+    }
+
+    /// Where a refusal of the whole function is reported.
+    pub(crate) fn first_point(self) -> Point<'a> {
+        Point::new(self, body::Point::from_index(0))
+    }
+
+    pub(crate) fn statement(self, point: Point<'a>) -> Statement<'a> {
+        Statement::at(point)
+    }
+
+    pub(crate) fn end_of(self, point: Point<'a>) -> body::Point {
+        point.end()
+    }
+
+    pub(crate) fn site(self, point: Point<'a>) -> Site<'a> {
+        point.site()
+    }
+
+    /// Those that a statement or one inside it uses or sets.
+    pub(crate) fn mentioned_in(self, point: Point<'a>) -> Vec<body::Variable> {
+        point.mentioned()
+    }
+
+    // Variables and places
+
+    pub(crate) fn parameter_count(self) -> u32 {
+        self.ranged().parameter_count()
+    }
+
+    pub(crate) fn variable_count(self) -> u32 {
+        self.ranged().variable_count()
+    }
+
+    pub(crate) fn parameters(self) -> Vec<Variable<'a>> {
+        self.first_variables(self.ranged().parameter_count())
+    }
+
+    pub(crate) fn all_variables(self) -> Vec<Variable<'a>> {
+        self.first_variables(self.ranged().variable_count())
+    }
+
+    fn first_variables(self, count: u32) -> Vec<Variable<'a>>
+        requires { count ≤ variables_of (read self.subject.now.ranged) }
+    {
+        let mut all = Vec::new();
+        for index in 0..count {
+            all.push(Variable::new(self, body::Variable::from_index(index)));
+        }
+        all
+    }
+
+    /// Each part of a variable's type that has inferred levels in it.
+    pub(crate) fn leveled_types(self) -> Vec<Ty<'a>> {
+        let (mut all, mut pending) = (Vec::new(), Vec::new());
+        for variable in self.all_variables() {
+            pending.push(variable.declaration().ty);
+            while let Some(ty) = pending.pop() {
+                if ty.has_inferred_levels() {
+                    all.push(ty);
+                    pending.append(&mut self.table().children(ty));
+                }
+            }
+        }
+        all
+    }
+
+    pub(crate) fn declaration(self, variable: Variable<'a>) -> Declaration<'a> {
+        variable.declaration()
+    }
+
+    pub(crate) fn flagged(self) -> Vec<Place<'a>> {
+        let mut all = Vec::new();
+        for place in self.ranged().flagged() {
+            all.push(Place::new(self, *place));
+        }
+        all
+    }
+
+    pub(crate) fn flag_count(self) -> usize {
+        self.ranged().flagged().len()
+    }
+
+    pub(crate) fn owns(self, place: Place<'a>) -> bool {
+        place.is_owned()
+    }
+
+    pub(crate) fn operand_type(self, operand: Operand<'a>) -> Ty<'a> {
+        match operand {
+            Operand::Copy(variable) | Operand::Move(variable) => variable.declaration().ty,
+            Operand::Constant(ty, _) => ty,
+        }
+    }
+
+    pub(crate) fn name(self, site: Site<'a>) -> &'a str {
+        site.name()
+    }
+
+    // What the other handles stand for
+
+    pub(crate) fn arms(self, arms: Arms<'a>) -> Vec<Arm<'a>> {
+        arms.all()
+    }
+
+    pub(crate) fn keys(self, arm: Arm<'a>) -> &'a [u64] {
+        arm.keys()
+    }
+
+    pub(crate) fn operands(self, operands: Operands<'a>) -> Vec<Operand<'a>> {
+        operands.all()
+    }
+
+    pub(crate) fn variables(self, variables: Variables<'a>) -> Vec<Variable<'a>> {
+        variables.all()
+    }
+
+    pub(crate) fn terms(self, arguments: Arguments<'a>) -> Vec<Ty<'a>> {
+        arguments.terms()
+    }
+
+    /// The further levels of the function that it is.
+    pub(crate) fn levels_of(self, callee: CalleeId<'a>) -> &'a [types::Level] {
+        callee.levels()
+    }
+
+    pub(crate) fn callee(self, callee: CalleeId<'a>) -> Callee<'a> {
+        callee.callee()
     }
 }

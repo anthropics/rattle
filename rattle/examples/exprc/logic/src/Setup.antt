@@ -1,84 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is the same before each instruction of a run.
+-- The thread between two instructions.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Memory use Permission, can_read, can_write
-from RattleX86Execution.Environment use permits, to_physical
-from X86.Base.Address use PAddr
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleLemmas.Memory use can_read
+from RattleX86Execution.Environment use to_physical
+from RattleX86Process.Memory use AllPrefetched
+from RattleX86Thread.Setup use IsUsed, Outside, Process, Setup, Trace, linux
+from X86.Base.Address use Bytes-loc, Contents, PAddr
+use X86.Base.Bits
 use X86.Base.Table
-from X86.Init use List, Option, [], false, none, some, true, ◌#◌, ◌==◌, ◌∈◌, ◌∷◌, ◌≡◌
+from X86.Init use [], false, none, some, true, ◌#◌, ◌∈◌, ◌≡◌, ◌≢◌, ◌⊎◌
+from X86.Isa use x86Isa
+use X86.Machine.Memory
+from X86.Machine.Memory use Agent, BufferEntry, BufferEntry-bytes, Memory, eqAgent
+use X86.State.Mxcsr
+from X86.State.Regs use UserRegs
+use X86.State.Segment
+from X86.State.Segment use CodeSize
 from X86.State.Translation use AccessKind
-from X86User.Linux.Descriptors use State-fdInfo, State-fdState, State-since
-from X86User.Linux.Exit use State-exitObservable
-from X86User.Linux.Interface use SigInfo, interface
-pub from X86User.Linux.Kernel use linux
-from X86User.Linux.Signal.Pending use sigismember
-use X86User.Linux.State
-from X86User.Linux.State use FdState, State, eqFdState
-use X86User.Machine.AddressSpace
-from X86User.Machine.Closed use Closed
-from X86User.Machine.Interface use Event
+from X86User.Linux.Interface use ExitStatus
+from X86User.Machine.Entry use nullDataSegments
+from X86User.Machine.Modelled use Closed-Modelled
+from X86User.Machine.Properties use Run, Run-Fair
 from X86User.Machine.UserConfig use UserConfig
-from X86User.Machine.World use World
+from X86User.Machine.UserMachine use Thread, Threads-get
 
-abbrev pub Process : Type 0
-Process = Closed interface State (Unit {0})
+-- ## Memory
 
-abbrev pub Trace : Type 0
-Trace = List (Event interface)
+abbrev pub view : Memory ℕ → Contents
+view memory = Memory.view memory (Agent.processor 0)
 
-abbrev pub Outside : Type 1
-Outside = World interface (Unit {0})
+-- Only the thread has buffered stores. They miss its code, so what was prefetched is right.
+pub record IsPrivate (setup : Setup) (memory : Memory ℕ) : Type 0 where
+  pub others_drained :
+      (agent : Agent ℕ) → agent ≢ Agent.processor 0 → Memory.drained memory agent ≡ true
+  pub stores_data : (entry : BufferEntry)
+      → entry ∈ Table.get memory.buffer (Agent.processor 0)
+      → (place : PAddr) → place ∈ Bytes-loc (BufferEntry-bytes entry)
+      → IsUsed setup AccessKind.write place
+  pub copies_are_right :
+      AllPrefetched
+        (λ byte. IsUsed setup AccessKind.execute byte.0 → byte.1 ≡ Table.get (view memory) byte.0)
+        memory.prefetched
 
--- The world never acts by itself.
-pub record IsStill (world : Outside) : Type 0 where
-  pub never_moves : (task : ℕ) (act : Option interface.Act) → ¬ world.Moves tt task act tt
-  pub owes_nothing : (task : ℕ) → world.willMove tt task ≡ false
+-- Physical memory has these bytes at the program's addresses.
+abbrev pub Shows : Setup → Contents → (bytes : ℕ → ℕ) → Type 0
+Shows setup memory bytes =
+    (address : ℕ)
+    → can_read (setup.permissions address) ≡ true
+    → Bits.toNat (Table.get memory (to_physical setup.frame_of address)) ≡ bytes address
 
--- Linux has one thread to run, and nothing to do on the way back to it.
-pub record IsSettled (state : State) : Type 0 where
-  pub one_task : state.tasks ≡ [ State.task state 0 ]
-  pub is_root : state.isRoot ≡ true
-  pub not_exiting : state.groupExit ≡ none
-  pub not_stopped : state.stopped ≡ false
-  pub exits_unseen : State-exitObservable state ≡ false
-  pub no_sequences : (State.task state 0).rseq ≡ 0 # 64
-  pub not_interrupted : (State.task state 0).sigpending ≡ false
-  pub blocks_pending : (signal : SigInfo)
-      → signal ∈ state.pending
-      → sigismember (State.task state 0).blocked signal.signo ≡ true
-  pub none_woken : state.spuriouslyWoken ≡ []
-  pub opened_nothing : state.openFiles.names ≡ Table.const none
+-- ## The thread
 
--- The descriptor isn't known to be closed, and nothing is known of its file.
-pub record IsInherited (state : State) (fd : ℕ) : Type 0 where
-  pub is_held : (State-fdState (State-since state 0 state.fds) fd == FdState.free) ≡ false
-  pub any_kind : (State-fdInfo (State-since state 0 state.fds) fd).kind ≡ none
-  pub any_access : (State-fdInfo (State-since state 0 state.fds) fd).access ≡ none
+-- Settings that a program starts with, and keeps.
+pub record IsPlain (user : UserRegs) : Type 0 where
+  pub is_64_bit : Segment.codeSize user.cs ≡ CodeSize.code64
+  pub null_segments : nullDataSegments user ≡ true
+  pub copies_forward : user.flags.df ≡ false
+  pub no_single_step : user.systemFlags.tf ≡ false
+  pub no_alignment_check : user.systemFlags.ac ≡ false
+  pub no_protection_key : Bits.slice user.pkru 0 2 ≡ 0 # 2
+  pub has_default_floats : record user.mxcsr { raised = Table.const false } ≡ Mxcsr.initial
 
--- Linux's state is among these, since each call that the rules cover restores it.
-pub record Setup : Type 0 where
-  pub config : UserConfig
-  pub kernel : State
-  pub is_settled : IsSettled kernel
-  -- The memory that the program uses, as in `RattleX86Execution.Environment`. Linux may map more.
-  pub permissions : ℕ → Permission
-  pub frame_of : ℕ → ℕ
-  pub in_user_space :
-      (address : ℕ) → can_read (permissions address) ≡ true → 64 ≤ address × address < 2 ^ 47 - 64
-  pub no_aliases : (written other : ℕ)
-      → can_write (permissions written) ≡ true
-      → can_read (permissions other) ≡ true
-      → to_physical frame_of written ≡ to_physical frame_of other
-      → written ≡ other
-  pub is_mapped : (kind : AccessKind) (address : ℕ)
-      → permits kind (permissions address) ≡ true
-      → AddressSpace.lookup (State.space kernel) kind address ≡ some (to_physical frame_of address)
+pub record IsAlone (setup : Setup) (process : Process) : Type 0 where
+  pub is_running : process.status ≡ none
+  pub no_others : (thread : ℕ) → thread ≢ 0 → Threads-get process.threads thread ≡ Thread.absent
+  pub memory : IsPrivate setup process.mem
 
--- An access of this kind may reach the physical address.
-abbrev pub IsUsed : Setup → AccessKind → PAddr → Type 0
-IsUsed setup kind place =
-    (address : ℕ) × (permits kind (setup.permissions address) ≡ true)
-    × (place ≡ to_physical setup.frame_of address)
+-- The thread is about to run an instruction, with these registers and these bytes in memory.
+pub record IsReady (setup : Setup) (process : Process) (user : UserRegs) (bytes : ℕ → ℕ)
+    : Type 0 where
+  pub is_alone : IsAlone setup process
+  pub kernel : process.kernel ≡ setup.kernel
+  pub thread : Threads-get process.threads 0 ≡ Thread.ready user
+  pub is_plain : IsPlain user
+  pub shows : Shows setup (view process.mem) bytes
+
+abbrev pub HasEnded : (Ends : Trace → ExitStatus → Type 0) → Process → Type 0
+HasEnded Ends process =
+    (process.threads ≡ [])
+    × (status : ExitStatus) × (process.status ≡ some status)
+    × Ends process.trace status
+
+-- ## Runs
+
+-- Every fair run gets to the goal. Until a run does, it neither exits nor leaves the model.
+abbrev pub Reaches : UserConfig → Outside → Process → (Goal : Process → Type 0) → Type 0
+Reaches config world start Goal =
+    (run : Run x86Isa config linux world start)
+    → (Run-Fair run → (t : ℕ) × Goal (run.state t))
+      × ((t : ℕ)
+          → ((u : ℕ) × (u ≤ t) × Goal (run.state u))
+            ⊎ (((run.state t).status ≡ none) × Closed-Modelled linux world (run.state t)))

@@ -1,57 +1,40 @@
 -- Copyright (c) The Iris-Lean Contributors
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Lars König, Mario Carneiro
--- Copyright (c) 2022 Lars König. Authors: Lars König, Mario Carneiro,
--- Markus de Medeiros, Michael Sammler. Apache-2.0.
 -- Modified by Anthropic, 2026-12-13
 
--- seplogic.Bi.Derived
-mod Defs
-from seplogic.Bi.Class use
-    BiBase, BiClass, and_elim_l, and_elim_r, and_intro, emp-sep, entails_refl, entails_trans,
-    persistently-and_l, persistently_idem_2, persistently_mono, pure_intro, sep_mono, sep_symm
-pub use seplogic.Bi.Derived.Defs.BiBase
+-- seplogic.Bi.Derived's `BiBase`: the names of that namespace, written `BiBase.iff`, `BiBase.wand_iff`.
+from seplogic.Bi.Class use BiBase
+from std.Bool use Bool, cond
 from std.HLevel use Unit-prop
+mod BiBase {u ℓ} {PROP : Type u} (𝔅 : BiBase {u, ℓ} PROP) where
 
--- ════════════════════════════════ derived laws (those the proof-mode foundation and Classes need) ════════════════════════════════
-mod _ {u ℓ} {PROP : Type u} (𝔅 : BiClass {u, ℓ} PROP) where
-  abbrev B : BiBase PROP
-  B = 𝔅.base
+abbrev s_true : PROP
+s_true = 𝔅.pure Unit Unit-prop
 
-  open 𝔅.base use Entails as ◌⊢◌
+abbrev pub iff : PROP → PROP → PROP
+iff P Q = 𝔅.and (𝔅.imp P Q) (𝔅.imp Q P)
 
-  infix 26 ◌⊢◌
-  from BiBase B use affinely as ⟨affine⟩◌, absorbingly as ⟨absorb⟩◌, intuitionistically as □◌
+abbrev pub wand_iff : PROP → PROP → PROP
+wand_iff P Q = 𝔅.and (𝔅.wand P Q) (𝔅.wand Q P)
 
-  infix 90 ⟨affine⟩◌ ⟨absorb⟩◌ □◌
-  pub affinely_mono : {P Q : PROP} → P ⊢ Q → ⟨affine⟩ P ⊢ ⟨affine⟩ Q
-  affinely_mono h = and_intro 𝔅 (and_elim_l 𝔅) (entails_trans 𝔅 (and_elim_r 𝔅) h)
+abbrev pub affinely : PROP → PROP
+affinely P = 𝔅.and 𝔅.emp P
 
-  pub affinely_elim : {P : PROP} → ⟨affine⟩ P ⊢ P
-  affinely_elim = and_elim_r 𝔅
+abbrev pub absorbingly : PROP → PROP
+absorbingly P = 𝔅.sep s_true P
 
-  pub affinely_elim_emp : {P : PROP} → ⟨affine⟩ P ⊢ B.emp
-  affinely_elim_emp = and_elim_l 𝔅
+abbrev pub intuitionistically : PROP → PROP
+intuitionistically P = affinely (𝔅.persistently P)
 
-  pub absorbingly_intro : {P : PROP} → P ⊢ ⟨absorb⟩ P
-  absorbingly_intro {P} =
-      entails_trans 𝔅 (emp-sep 𝔅 {P = P}).mpr
-        (sep_mono 𝔅 (pure_intro 𝔅 {φ = Unit} {φp = Unit-prop} {P = B.emp} tt) (entails_refl 𝔅 P))
+abbrev pub persistently_if : Bool → PROP → PROP
+persistently_if p P = cond p (𝔅.persistently P) P
 
-  pub absorbingly_mono : {P Q : PROP} → P ⊢ Q → ⟨absorb⟩ P ⊢ ⟨absorb⟩ Q
-  absorbingly_mono h = sep_mono 𝔅 (entails_refl 𝔅 _) h
+abbrev pub affinely_if : Bool → PROP → PROP
+affinely_if p P = cond p (affinely P) P
 
-  pub intuitionistically_mono : {P Q : PROP} → P ⊢ Q → □ P ⊢ □ Q
-  intuitionistically_mono h = affinely_mono (persistently_mono 𝔅 h)
+abbrev pub absorbingly_if : Bool → PROP → PROP
+absorbingly_if p P = cond p (absorbingly P) P
 
-  pub persistently-and-sep : {P Q : PROP} → B.and (B.persistently P) Q ⊢ B.sep (B.persistently P) Q
-  persistently-and-sep =
-      entails_trans 𝔅
-        (and_intro 𝔅 (entails_trans 𝔅 (and_elim_l 𝔅) (persistently_idem_2 𝔅)) (and_elim_r 𝔅))
-        (persistently-and_l 𝔅)
-
-  pub intuitionistically_elim : {P : PROP} → □ P ⊢ P
-  intuitionistically_elim {P} =
-      entails_trans 𝔅 (and_intro 𝔅 (and_elim_r 𝔅) (and_elim_l 𝔅)) (
-        entails_trans 𝔅 (persistently-and_l 𝔅)
-          (entails_trans 𝔅 (sep_symm 𝔅) (emp-sep 𝔅 {P = P}).mp))
+abbrev pub intuitionistically_if : Bool → PROP → PROP
+intuitionistically_if p P = cond p (intuitionistically P) P

@@ -4,7 +4,11 @@
 from RattleGenerated.Prelude use ThisTarget
 mod ForTests ⦃this_target : ThisTarget⦄ where
 
-from Rattle.halves.crate.needs use tests-double-needs
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.halves.crate.given use tests-undoes_doubling-given
 
-pub tests-double {𝓁} : tests-double-needs {𝓁}
-tests-double = record { overflow_add-result = λ known. grind_qf; returns = λ known. grind_qf }
+abbrev pub tests-undoes_doubling {𝓁} : tests-undoes_doubling-given {𝓁, _}
+tests-undoes_doubling = record {
+  loop-number = λ now. now.number ≤ 128;
+  loop-number-measure = λ now. 128 - now.number;
+}

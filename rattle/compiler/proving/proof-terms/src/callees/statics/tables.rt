@@ -1,107 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! That an impl meets a bound on one of its trait's constants.
+//! The statics that one points to. Exponentially many paths may lead to a target, so each is read once. If it
+//! is reached again and has targets of its own, its reader and its law get a `let`.
 
+use super::Reading;
 use crate::builder::Builder;
-use crate::callees::bounds::{Called, Need};
-use crate::callees::showing::{Goal, Next, Showing, Then};
-use crate::terms::expr::{Expr, Node};
-use crate::terms::instances::Type;
-use types::{ConstantIn, ConstantRef, Head, HeadRef, TraitRef, TypeRef};
+use crate::terms::expr::{Binder, Expr, Exprs, Node};
+use base::ItemId;
+use goals::Declared;
+use mir::Constant;
+use std::collections::BTreeMap;
 
-const UNREADABLE: &str =
-    "an impl with a constant that is very large, or has an invariant, a pointer or another crate's hidden type in it";
-const NOT_COMPARABLE: &str =
-    "an impl with a constant whose type names a `dyn` that has ghosts or starred clauses";
+#[derive(Clone, Copy)]
+pub(super) struct Target<'a> {
+    pub(super) declared: &'a Declared,
+    /// The name of the type that it is read as, which for a slice is the element's.
+    pub(super) ty: Expr<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum Earlier<'a> {
+    WrittenOut(Reading<'a>),
+    Named(Reading<'a>),
+}
+
+#[derive(Drop)]
+pub(super) struct Targets<'a> {
+    read: BTreeMap<(ItemId, u32), Earlier<'a>>,
+    /// The `let`s, each of which may cite those before it.
+    readers: Vec<(Binder<'a>, Expr<'a>)>,
+    laws: Vec<(Binder<'a>, Expr<'a>)>,
+}
+
+impl Target<'_> {
+    fn key(self) -> (ItemId, u32) {
+        (self.declared.id(), self.ty.number())
+    }
+}
+
+impl<'a> Targets<'a> {
+    pub(super) fn new() -> Self {
+        Targets {
+            read: BTreeMap::new(),
+            readers: Vec::new(),
+            laws: Vec::new(),
+        }
+    }
+
+    pub(super) fn add(&mut self, target: Target<'a>, reading: Reading<'a>) {
+        self.read.insert(target.key(), Earlier::WrittenOut(reading));
+    }
+
+    pub(super) fn with_lets(&self, x: &'a Exprs, mut whole: Reading<'a>) -> Reading<'a> {
+        for &(name, law) in self.laws.iter().rev() {
+            whole.law = x.add(Node::Let(name, law, whole.law));
+        }
+        for &(name, reader) in self.readers.iter().rev() {
+            whole.reader = x.add(Node::Let(name, reader, whole.reader));
+            whole.law = x.add(Node::Let(name, reader, whole.law));
+        }
+        whole
+    }
+}
 
 impl<'a> Builder<'a> {
-    pub(crate) fn show_constant(&mut self, witness: &Type<'a>, it: ConstantRef<'a>) -> Showing<'a> {
-        let found = match witness.named {
-            HeadRef::Impl(implementation) => implementation.constant(it),
-            _ => None,
-        };
-        let Some(found) = found else {
-            return self.unsupported("a constant of this kind of witness");
+    /// `values` are those that the target holds.
+    pub(super) fn earlier_reading(
+        &self,
+        targets: &mut Targets<'a>,
+        target: Target<'a>,
+        values: &[Constant<'a>],
+    ) -> Option<Reading<'a>> {
+        let written = match *targets.read.get(&target.key())? {
+            Earlier::WrittenOut(it) if have_targets(values) => it,
+            Earlier::WrittenOut(it) | Earlier::Named(it) => return Some(it),
         };
 
         let x = self.exprs;
-        Ok(match found {
-            ConstantIn::Static(item) => {
-                let Some(held) = &statements::cite_held(self.plan.summaries(), item) else {
-                    return self.unsupported(UNREADABLE);
-                };
-                if matches!(item.constant_type(), Some(ty) if !self.is_comparable(ty)) {
-                    return self.unsupported(NOT_COMPARABLE);
-                }
-                let id = x.add(Node::Number(lower::value_id(item.id()).to_bits()));
-                let same = x.constantly(x.function(&["valid"], x.the("valid")));
-                let arguments = [
-                    id,
-                    self.import(held, &[]),
-                    x.refl(),
-                    x.refl(),
-                    x.refl(),
-                    same,
-                ];
-                Next::Shown(x.call("constant_in_static", &arguments))
-            }
-            ConstantIn::Parameter(parameter) => {
-                let argument = self.table_argument(witness, parameter);
-                let (number, fits) = (self.constant(&argument), self.is_usize(&argument)?);
-                let arguments = [number, fits, x.refl(), x.refl(), x.constantly(x.refl())];
-                Next::Shown(x.call("constant_argument", &arguments))
-            }
-            ConstantIn::Table(parameter, other) => {
-                let inner = Need::Constant(self.table_argument(witness, parameter), other);
-                let rule = x.call("constant_forwarded", &[x.refl()]);
-                Next::After(vec![Goal::Need(inner)], Then::Apply(rule))
-            }
-        })
-    }
-
-    /// Whether the logic's `SameName` holds of the type and itself.
-    fn is_comparable(&self, ty: TypeRef<'a>) -> bool {
-        let mut pending = vec![ty];
-        while let Some(part) = pending.pop() {
-            if matches!(part.head_ref(), HeadRef::Bound { of, .. } if !self.has_plain_clauses(of)) {
-                return false;
-            }
-            for child in part.children() {
-                pending.push(child);
-            }
-        }
-        true
-    }
-
-    fn has_plain_clauses(&self, of: TraitRef<'a>) -> bool {
-        for method in &of.methods() {
-            if let Some(summary) = self.plan.summary(method.id())
-                && (summary.has_starred || !summary.ghosts.is_empty())
-            {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Its value, if the function is a constant's. A trait's is a member of its witness.
-    pub(crate) fn constant_returned(&self, called: &Called<'a>) -> Option<Expr<'a>> {
-        match called.function.item().as_trait_constant() {
-            Some(it) => {
-                let members = self.members(called.arguments.last()?);
-                Some(self.exprs.field(members, it.item.name()))
-            }
-            None => self.value_of_constant(called.function),
-        }
-    }
-
-    fn table_argument(&mut self, witness: &Type<'a>, parameter: TypeRef<'a>) -> Type<'a> {
-        let index = match parameter.head() {
-            Head::Parameter(index) => index,
-            _ => u32::MAX,
+        let (reader, law) = (x.fresh("reader"), x.fresh("reads"));
+        let named = Reading {
+            reader: x.bound(reader),
+            law: x.bound(law),
         };
-        let argument = self.argument_at(&witness.parts, index);
-        self.normalized(&argument)
+        let mir = self.import(&target.declared.mir(), &[]);
+        let claim = x.call("ReadsIn", &[mir, target.ty, named.reader]);
+
+        targets.readers.push((reader, written.reader));
+        targets
+            .laws
+            .push((law, x.call("as_typed", &[claim, written.law])));
+        targets.read.insert(target.key(), Earlier::Named(named));
+        Some(named)
     }
+}
+
+fn have_targets(values: &[Constant<'_>]) -> bool {
+    for value in values {
+        for part in value.parts() {
+            if let Constant::Static(..) = part {
+                return true;
+            }
+        }
+    }
+    false
 }

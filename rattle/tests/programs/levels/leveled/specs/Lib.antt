@@ -1,10 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub mod Owning
 from Prim.Native.Nat use ℕ
-pub from Rattle.leveled.specs.Owning use witness
-pub from RattleOwnership.Model use Model
+from RattleOwnership.Formula use Definition, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome, ftruth
+from RattleOwnership.Model use Model
+from std.Option use none
 
-abbrev pub Ends : Type 0
-Ends = ℕ → Model
+abbrev pub witness {m (𝓁 ≥ m + 1)} : ((ℕ → Model) → Model → Type 𝓁) → Definition {𝓁}
+witness Holds = record {
+  owned = λ it _. fsome (Type m) (λ Claim. ftruth Claim) ⋆ fobservation λ ends. Holds ends it;
+  lent = λ _ _ _. ftrue;
+  pinned = none;
+}

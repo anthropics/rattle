@@ -1,734 +1,975 @@
--- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2026 Felix Pernegger. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Felix Pernegger
 -- Modified by Anthropic, 2026-12-13
 --
--- # Signed variation
+-- # Lemmas around weak (pseudo) extended metric spaces.
 --
--- We define `variation_on_from_to f s a b : ℝ` as the signed variation of `f` between `a` and `b`,
--- i.e., its variation if `a ≤ b`, and its opposite otherwise. We establish basic properties of this
--- notion, and use it to show that a bounded variation real function is the difference of two
--- monotone functions.
+-- In this file we show that whenever `some : α → Option α` is an open embedding and `α` is a
+-- `WeakPseudoEMetricSpace`, then `Option α` is as well in a natural manner. We then use this to
+-- prove `ℝ≥0∞` and `EReal` are weak extended metric spaces.
+--
+-- ## Main statements
+--
+-- * `Option.WeakPseudoEMetricSpace.of_is_open_embedding`: states that under a weak condition, if
+--   `α` is a weak pseudo extended space, so is `Option α`.
+-- * `OnePoint.weak_pseudo_emetric_space`: The one point compactification of a weak pseudo extended
+--   metric space is a weak pseudo extended metric space.
+-- * `EnnReal.weak_emetric_space`: `ℝ≥0∞` is a weak extended metric space.
+-- * `EReal.weak_emetric_space`: `EReal` is a weak extended metric space.
 
-from mathlib.Algebra.Order.Group.Defs use neg_nonpos_of_nonneg
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-from mathlib.Algebra.Order.Sub.Defs use tsub-le_iff_right
-use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
-use mathlib.Order.Monotone.Defs.AntitoneOn
-use mathlib.Order.Monotone.Defs.MonotoneOn
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
+from mathlib.Algebra.Order.Sub.Basic use tsub_self, zero-tsub
+from mathlib.Algebra.Order.Sub.Defs use le-add-tsub, tsub-le_iff_right, tsub-zero
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Steps use in_all₂
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.ENat.Defs use ENat, ENat-coded, ENat-unwrap-cast, ℕ∞
+from mathlib.Data.EReal.Basic use EReal, EReal-coded, EReal-unwrap-cast
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_iio, Set-ord_connected_ioi
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
     AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_ordered_sub,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring,
-    Distrib-to_mul, DivInvMonoid-to_div, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, HasDistribNeg-to_involutive_neg,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddZeroClass-to_add_zero,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
     IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-has_add, Pi-has_sub, Pi-has_zero,
-    Pi-sub_neg_zero_monoid, Real-floor_ring, Semifield-to_division_semiring, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, abs-neg, abs-sub_comm, add-neg_cancel,
-    add-sub_cancel_left, add-sub_cancel_right, add-zero, add_comm, add_comm_sub, additive_of_total,
-    div-le-div_of_nonneg_right, is_bot_zero_class, is_left_cancel_add_of_add_left_reflect_le,
-    le-abs_self, le-add_of_nonneg_left, le-add_of_nonneg_right, le-sub_iff_add-le,
-    le-sub_iff_add-le', left_eq-add, mul_zero_class_of_semiring, neg-eq-zero, neg-neg, neg-zero,
-    nonpos_iff_eq-zero, sub-zero, zero_leᵖ, #◌, ∣◌∣
+    IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono,
+    IsOrderedRing-to_zero_le_one_class, add-le-add, add-zero, add_comm, distrib_of_semiring,
+    is_bot_zero_class, max-mul, mul-max, mul_zero_one_class_of_semiring, zero-le, zero-lt-one
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add, EnnReal-coded,
-    EnnReal-partial_order, NnNorm-to_enorm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_group,
-    Real-add_monoid, Real-comm_ring, Real-div_inv_monoid, Real-field, Real-has_le,
-    Real-has_nat_cast, Real-has_neg, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
-    Real-lattice, Real-linear_order, Real-normed_add_comm_group, Real-partial_order, Real-preorder,
-    Real-ring, Real-semiring, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_nnnorm, enorm, enorm-neg, norm, ℝ, ℝ≥0∞, ‖◌‖, ‖◌‖ₑ
+    EnnReal, EnnReal-add_comm_monoid, EnnReal-canonically_ordered_add, EnnReal-coded,
+    EnnReal-comm_semiring, EnnReal-has_add, EnnReal-has_le, EnnReal-has_max, EnnReal-has_one,
+    EnnReal-has_sub, EnnReal-has_zero, EnnReal-is_ordered_add_monoid, EnnReal-is_ordered_monoid,
+    EnnReal-is_ordered_ring, EnnReal-linear_order, EnnReal-linear_ordered_add_comm_monoid_with_top,
+    EnnReal-nontrivial, EnnReal-order_top, EnnReal-ordered_sub, EnnReal-partial_order,
+    EnnReal-semilattice_sup, EnnReal-unwrap-cast, NnReal-coded, NnReal-linear_order,
+    Real-linear_order, Real-preorder, ℝ≥0, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, by_em, dec, fun_ext, in_all, in_and,
-    in_eq, obtain, obtain₂, or_elim, out_eq, propext, refl, subst⁻¹, sym, witness₂, ×_mere, Π_coded,
-    Π_encodes, Π_mere, Ω, ℚ_coded, →_encodes, ∃₂, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, -◌,
-    ¬ᵖ◌, ◌+◌, ◌-◌, ◌/◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌,
-    ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El-coded, El-encodes, El-mere, Option, SameCode-refl, ap, in_all, in_eq, in_refl, law,
+    none, obtain, or_elim, or_inl, or_inr, out_eq, recode, refl, some, subst, sym, ×_encodes,
+    Π_encodes, Σ_coded, ℚ_coded, →_encodes, ⇑, ⇓, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ⊥_mere, 𝟘, 𝟙,
+    -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌, ◌∈◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    AntitoneOn, DistribLattice-to_lattice, Lattice-to_semilattice_inf, Le-total, LinearOrder,
-    LinearOrder-to_decidable_le, LinearOrder-to_partial_order, MonotoneOn, Nontrivial-to_nonempty,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order, Set, Set-has_inter,
-    Set-has_membership, default, distrib_lattice_of_linear_order, ite-eq_left, ite-eq_right,
-    le_imp_le_of_le_of_le, le_of_lt, le_of_not-ge, le_refl, le_rfl, le_total, le_trans,
-    lt_trichotomy, not-le_of_gt, or_iff_left, set_of, if◌then◌else◌, ◌''◌, ◌∘◌
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, Le-le-refl,
+    LinearOrder, Nat-linear_order, Option-coded, OrderTop-to_top, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    SemilatticeSup-to_partial_order, Set, Set-Elem-sort, Set-coded, Set-has_le, Set-has_membership,
+    WithBot, WithBot-bot, WithBot-coded, WithBot-linear_order, WithBot-preorder,
+    WithBot-unwrap-cast, WithBot-wrap-cast, WithTop, WithTop-coded, WithTop-linear_order,
+    WithTop-preorder, WithTop-top, WithTop-unwrap-cast, WithTop-wrap-cast,
+    distrib_lattice_of_linear_order, le-max_left, le-top, le_imp_le_of_le_of_le, le_refl, lt_irrefl,
+    max_self, none-at, not-top-lt, some-at, sup-le_iff, sup_of_le_left, sup_of_le_right, ⊤, ⊥ₒ, ↑⊤◌,
+    ↑⊥◌, ◌''◌, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAt, ContinuousAtᵖ, ContinuousWithinAt, ContinuousWithinAtᵖ,
-    EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ,
-    IsSemitopologicalRing-to_continuous_neg, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_semitopological_ring, MetricSpace-to_emetric_space, OrderTopology,
-    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space,
-    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_edist, PseudoMetricSpace-to_pseudo_emetric_space,
-    Real-is_topological_add_group, Real-is_topological_ring, Real-metric_space, Real-order_topology,
-    Real-pseudo_metric_space, Real-second_countable_topology, Tendsto, TopologicalSpace,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    WeakPseudoEMetricSpace, WeakPseudoEMetricSpace-to_edist, dist, dist-edist, dist_comm, dist_self,
-    edist, edist-ne-top, edist_comm, nhds_within_mono, separately_continuous_add_of_continuous_add,
-    𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use linarith, over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.Inhabit.Elab
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-from mathlib.Topology.EMetricSpace.BoundedVariation use
-    BoundedVariationOn, BoundedVariationOnᵖ, LocallyBoundedVariationOn, e_variation_on,
-    e_variation_on-Icc-add-Icc, e_variation_on-comp-inter-Icc-eq_of_MonotoneOn,
-    e_variation_on-edist-le, e_variation_on-eq-zero_iff, e_variation_on-mono,
-    e_variation_on-subsingleton
-from mathlib.Topology.NhdsWithin use self_mem-nhds_within
-use mathlib.Topology.Order.Basic.OrderTopology
-use mathlib.Topology.Order.Basic.Preorder
-from mathlib.Topology.Order.LeftRightLim use
-    left_lim-eq_of_Tendsto, left_lim-eq_of_eq-bot, right_lim-eq_of_Tendsto, right_lim-eq_of_eq-bot
-use mathlib.Topology.Order.LeftRightLim.Function
-use mathlib.Topology.Order.Monotone.Monotone
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
-from mathlib.Topology.Separation.Regular use T3Space
+    EDist, EDist-coded, EDist-edist, EMetricSpace-to_weak_emetric_space, IsOpen, IsOpenEmbedding,
+    MetricSpace-to_emetric_space, Nat-discrete_topology, Nat-topological_space, NnReal-metric_space,
+    OrderTopology, PseudoMetricSpace-to_uniform_space, Real-metric_space, Real-order_topology,
+    Subsingleton-discrete_topology, Subtype-topological_space, TopologicalSpace,
+    TopologicalSpace-partial_order, UniformSpace-to_topological_space, WeakEMetricSpace,
+    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace,
+    WeakPseudoEMetricSpace-to_edist, coe_nnreal_EnnReal-nndist, eball, edist, edist-ne-top,
+    edist_comm, edist_self, edist_triangle, eq_of_edist-eq-zero, uniform_space_of_edist, IsOpen⟬◌⟭
+from mathlib.Topology.Bornology.Real use NnReal-order_topology
+from mathlib.Topology.Compactification.OnePoint.Basic use
+    OnePoint, OnePoint-coded, OnePoint-topological_space, OnePoint-unwrap-cast, OnePoint-wrap-cast
+use mathlib.Topology.Defs.Basic.Continuous
+use mathlib.Topology.EMetricSpace as Up
+use mathlib.Topology.EMetricSpace.Defs.EDist
+use mathlib.Topology.EMetricSpace.Defs.EMetric
+use mathlib.Topology.EMetricSpace.Defs.Metric
+use mathlib.Topology.EMetricSpace.Defs.PseudoEMetricSpace
+use mathlib.Topology.EMetricSpace.Defs.WeakPseudoEMetricSpace
+from mathlib.Topology.Instances.Discrete use OrderTopology-of_linear_locally_finite
+from mathlib.Topology.Instances.ENat use ENat-topological_space
+from mathlib.Topology.Instances.Nat use Nat-metric_space
+use mathlib.Topology.Maps.Basic.IsOpenEmbedding
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.MetricSpace.Pseudo.Constructions.NnReal
+use mathlib.Topology.Order.Basic.StrictMono
+use mathlib.Topology.Order.Defs.DiscreteTopology
+from mathlib.Topology.Order.Real use EReal-topological_space, EnnReal-topological_space
+from mathlib.Topology.Order.WithTop use
+    TopologicalSpace-order_topology_with_bot, TopologicalSpace-order_topology_with_top,
+    TopologicalSpace-with_bot_of_order_topology, TopologicalSpace-with_top_of_order_topology
+use mathlib.Topology.Order.WithTop.TopologicalSpace
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod BoundedVariationOn where
-  pub from mathlib.Topology.EMetricSpace.BoundedVariation.BoundedVariationOn use
-      ContinuousWithinAt-left_lim, ContinuousWithinAt-right_lim,
-      Tendsto-e_variation_on-Icc-zero_left, Tendsto-e_variation_on-Icc-zero_right, Tendsto-left_lim,
-      Tendsto-right_lim, left_lim, locally_bounded_variation_on, mono, right_lim, «unfold»
-mod ContinuousWithinAt where
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt use neg
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt use add
-  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use congr_of_mem, const, mono, univ
-  pub from mathlib.Topology.Order.LeftRight.ContinuousWithinAt use iff_continuous_left_right
-
-mod EnnReal where
+pub mod EnnReal where
   pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      abs-to_real, of_real-to_real, of_real-zero, to_real, to_real-eq-zero_iff, to_real-zero,
-      to_real_nonneg, zero-ne-top
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-add, to_real_mono
-
-  pub mod Tendsto where
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use to_real
-
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use true
-
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-
-pub mod LocallyBoundedVariationOn where
-  pub from mathlib.Topology.EMetricSpace.BoundedVariation.LocallyBoundedVariationOn use
-      Tendsto-e_variation_on-Icc_left, Tendsto-e_variation_on-Icc_right, «unfold»
-
+      coe-ne-top, coe_inj, linear_order, partial_order, top-ne-zero, zero-ne-top
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use
+      add-sub-add-eq-sub_left, add-sub-add-eq-sub_right, coe-sub, mul-sub, sub-mul, sub-top, top-sub
+  pub from mathlib.Topology.Order.Real.EnnReal use topological_space
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
+mod IsOpen where
+  pub from mathlib.Topology.Order.Basic.IsOpen use iio', ioi'
+  pub from mathlib.Topology.Order.Defs.IsOpen use induced_iff
+pub mod OnePoint where
+  pub from mathlib.Topology.Compactification.OnePoint.Basic.OnePoint use IsOpenEmbedding-coe
+  unfoldable pub from mathlib.Topology.Compactification.OnePoint.Basic.OnePoint use some
+pub mod Option where
+  pub from mathlib.Core.Data.Option.Instances.Option use some_inj
+  unfoldable pub from mathlib.Data.Option.NAry.Option use map₂
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, inter-subset_left, inter-subset_right, mem-empty_iff_false, univ-inter
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-  pub from mathlib.Order.Interval.Set.Basic.Set use Icc_self
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_ge, u_icc_of_le
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter, singleton
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iic, Iio, Ioi
+  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage
+  pub from mathlib.Order.Interval.Set.OrdConnected.Set use ord_connected_iio, ord_connected_ioi
+mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use intro
+  pub from mathlib.Topology.Order.Defs.Subsingleton use discrete_topology
+pub mod WithBot where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithBot use range-coe
+  pub from mathlib.Order.TypeTags.WithBot use
+      mul_zero_class-cases_pair-cast_pair, mul_zero_class-cases_pair-cast_snd_of_none,
+      mul_zero_class-cases_pair-cast_snd_of_some
+  pub from mathlib.Order.WithBot.WithBot use coe-StrictMono
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+pub mod WithTop where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithTop use range-coe
+  pub from mathlib.Order.TypeTags.WithTop use
+      mul_zero_class-cases_pair-cast_motive_left, mul_zero_class-cases_pair-cast_motive_right_coe,
+      mul_zero_class-cases_pair-cast_motive_right_top
+  pub from mathlib.Order.WithBot.WithTop use coe-StrictMono
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use of_Subsingleton
+mod Root where
+  pub from mathlib.Prelude.Topology use WeakPseudoEMetricSpace, WeakEMetricSpace
+  pub from mathlib.Prelude.Base use some
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+  pub mod WeakPseudoEMetricSpace where
+    pub from mathlib.Topology.EMetricSpace.Defs.WeakPseudoEMetricSpace use
+        topology-eq_on_restrict, topology-le
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use empty, fold, monotone_on
+pub mod Option where
+  -- Given some (extended) distance function on `α`, it can be extended to a distance function on
+  -- `Option α` by defining `edist none a ≡ 𝟘` if `a ≡ none` and `∞` otherwise.
+  instance abbrev pub to_edist {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ → EDist (Option α)
+  to_edist = record {
+    edist = λ x x'. elim x [
+      | none ↦ elim x' [ none ↦ 𝟘 | some _ ↦ ∞ ]
+      | some x ↦ elim x' [ none ↦ ∞ | some y ↦ EDist-edist x y ]
+    ];
+  }
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr', mono_left
-  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use const-sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-add
-  pub from mathlib.Topology.Instances.EnnReal.Lemmas.Tendsto use iff_edist-Tendsto_0
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le'
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ ⦃t : TopologicalSpace α⦄ ⦃m : Root.WeakPseudoEMetricSpace α⦄ where
+      pub edist-none-none : edist (none-at {α = α}) none ≡ 𝟘
+      unfolding edist
+      edist-none-none = refl
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃tE : TopologicalSpace E⦄ ⦃metE : WeakPseudoEMetricSpace E⦄ where
-  -- The **signed** variation of `f` on the interval `Set.Icc a b` intersected with the set `s`,
-  -- squashed to a real (therefore only really meaningful if the variation is finite)
-  unfoldable pub variation_on_from_to : (f : α → E) (s : Set α) → α → (b : α) → ℝ
-  variation_on_from_to f s a b =
-      if a ≤ᵖ b
-      then EnnReal.to_real (e_variation_on f (s ∩ Set.Icc a b))
-      else - EnnReal.to_real (e_variation_on f (s ∩ Set.Icc b a))
+      pub edist-none-some : {a : α} → edist none (some a) ≡ ∞
+      unfolding edist
+      edist-none-some = refl
 
-  pub variation_on_from_to-self : (f : α → E) (s : Set α) (a : α) → variation_on_from_to f s a a ≡ 𝟘
-  unfolding Set Set.inter Set.singleton variation_on_from_to ◌∈ᵖ◌
-  variation_on_from_to-self f s a = rw (ite-eq_left le_rfl, Set.Icc_self a,
-      e_variation_on-subsingleton f
-        (Set.Subsingleton.fold λ x hx y hy. out_eq (hx ⬝₁) ∙ sym (out_eq (hy ⬝₁))),
-      EnnReal.to_real-zero)
+      pub edist-some-none : {a : α} → edist (some a) none ≡ ∞
+      unfolding edist
+      edist-some-none = refl
 
-  pub variation_on_from_to-nonneg_of_le :
-      (f : α → E) (s : Set α) {a b : α} (h : a ≤ b) → 𝟘 ≤ variation_on_from_to f s a b
-  unfolding variation_on_from_to
-  variation_on_from_to-nonneg_of_le f s h = rw (ite-eq_left h) EnnReal.to_real_nonneg
+      pub edist-some-some : {a b : α} → edist (some a) (some b) ≡ edist a b
+      unfolding edist
+      edist-some-some = refl
 
-  pub variation_on_from_to-eq-neg-swap : (f : α → E) (s : Set α) (a b : α)
-      → variation_on_from_to f s a b ≡ - variation_on_from_to f s b a
-  unfolding variation_on_from_to
-  variation_on_from_to-eq-neg-swap f s a b =
-      or_elim (lt_trichotomy a b)
-        (λ ab. rw (ite-eq_left {h = _} (le_of_lt ab), ite-eq_right {h = _} λ e. not-le_of_gt ab e,
-          neg-neg {G = ℝ}))
-        λ h.
-          or_elim h (λ e. rw (e, variation_on_from_to-self f s b, neg-zero))
-            λ ba. rw (ite-eq_right (not-le_of_gt ba), ite-eq_left (le_of_lt ba))
+      pub some-eball : (a : α) (r : ℝ≥0∞) → some '' eball a r ≡ eball (some a) r
+      unfolding edist
+      some-eball a r = Set.ext λ x.
+          (λ hx.
+              obtain ((Set.mem-image _ _ _).0 hx)
+                λ y p. rw (← p.1) (Metric.mem-eball.1 (Metric.mem-eball.0 p.0)),
+            back x)
+        where
+          back : (x : Option α) → x ∈ eball (some a) r → x ∈ some '' eball a r
+          back none h = absurd (not-top-lt (Metric.mem-eball.0 h))
+          back (some y) h =
+              (Set.mem-image _ _ _).1 (∣ (y, (Metric.mem-eball.1 (Metric.mem-eball.0 h), refl)) ∣₁)
 
-  pub variation_on_from_to-nonpos_of_ge :
-      (f : α → E) (s : Set α) {a b : α} (h : b ≤ a) → variation_on_from_to f s a b ≤ 𝟘
-  variation_on_from_to-nonpos_of_ge f s {a} {b} h =
-      rw (variation_on_from_to-eq-neg-swap f s a b)
-        (neg_nonpos_of_nonneg (variation_on_from_to-nonneg_of_le f s h))
+    mod _ ⦃tα : TopologicalSpace α⦄ (m : Root.WeakPseudoEMetricSpace α) where
+      pub edist_self' : (x : Option α) → let instance im = m in edist x x ≡ 𝟘
+      unfolding edist
+      edist_self' x = go x
+        where
+          go : (x : Option α) → let instance im = m in edist x x ≡ 𝟘
+          go (some a) = edist_self ⦃i = m⦄ a
+          go none = refl
 
-  pub variation_on_from_to-abs-le-e_variation_on :
-      {f : α → E} {s : Set α} (hf : BoundedVariationOn f s) {a b : α}
-      → ∣ variation_on_from_to f s a b ∣ ≤ EnnReal.to_real (e_variation_on f s)
-  unfolding variation_on_from_to
-  variation_on_from_to-abs-le-e_variation_on {f} {s} hf {a} {b} =
-      by_em (a ≤ b)
-        (λ hab.
-          rw (ite-eq_left {h = _} hab {α = ℝ},
-              EnnReal.abs-to_real {x = e_variation_on f (s ∩ (Set.Icc a b))})
-            (EnnReal.to_real_mono (BoundedVariationOn.unfold hf)
-              (e_variation_on-mono f Set.inter-subset_left)))
-        λ n.
-          rw (ite-eq_right {h = _} (λ e. n e) {α = ℝ},
-              abs-neg (EnnReal.to_real (e_variation_on f (s ∩ (Set.Icc b a)))),
-              EnnReal.abs-to_real {x = e_variation_on f (s ∩ (Set.Icc b a))})
-            (EnnReal.to_real_mono (BoundedVariationOn.unfold hf)
-              (e_variation_on-mono f Set.inter-subset_left))
+      pub edist_comm' : (x y : Option α) → let instance im = m in edist x y ≡ edist y x
+      unfolding edist
+      edist_comm' x y = go x y
+        where
+          go : (x y : Option α) → let instance im = m in edist x y ≡ edist y x
+          go (some a) (some b) = edist_comm ⦃i = m⦄ a b
+          go (some a) none = refl
+          go none (some b) = refl
+          go none none = refl
 
-  pub variation_on_from_to-eq_of_le : (f : α → E) (s : Set α) {a b : α} (h : a ≤ b)
-      → variation_on_from_to f s a b ≡ EnnReal.to_real (e_variation_on f (s ∩ Set.Icc a b))
-  unfolding variation_on_from_to
-  variation_on_from_to-eq_of_le f s h = search ite-eq_left
+      pub edist_triangle' :
+          (x y z : Option α) → let instance im = m in edist x z ≤ edist x y + edist y z
+      unfolding edist
+      edist_triangle' (some x) (some y) (some z) = edist_triangle ⦃i = m⦄ x y z
+      edist_triangle' none (some y) (some z) = rw (top-add {α = ℝ≥0∞} _) le-top
+      edist_triangle' (some x) none (some z) = rw (top-add {α = ℝ≥0∞} _) le-top
+      edist_triangle' none none (some z) = rw (add-top {α = ℝ≥0∞} _) le-top
+      edist_triangle' (some x) (some y) none = rw (add-top {α = ℝ≥0∞} _) le-top
+      edist_triangle' none (some y) none = rw (top-add {α = ℝ≥0∞} _) le-top
+      edist_triangle' (some x) none none = rw (top-add {α = ℝ≥0∞} _) le-top
+      edist_triangle' none none none = rw (add-zero {M = ℝ≥0∞} _) (Std.le_refl _)
 
-  pub variation_on_from_to-eq_of_ge : (f : α → E) (s : Set α) {a b : α} (h : b ≤ a)
-      → variation_on_from_to f s a b ≡ - EnnReal.to_real (e_variation_on f (s ∩ Set.Icc b a))
-  variation_on_from_to-eq_of_ge f s {a} {b} h =
-      rw (variation_on_from_to-eq-neg-swap f s a b, variation_on_from_to-eq_of_le f s h)
-
-  mod _ {f : α → E} {s : Set α} (hf : LocallyBoundedVariationOn f s) where
-    pub variation_on_from_to-add : {a b c : α} (ha : a ∈ s) (hb : b ∈ s) (hc : c ∈ s)
-        → variation_on_from_to f s a b + variation_on_from_to f s b c ≡ variation_on_from_to f s a c
-    variation_on_from_to-add ha hb hc = sym (
-        additive_of_total ◌≤ᵖ◌ (variation_on_from_to f s) (λ x. El (x ∈ᵖ s))
-          (λ x y _ _. rw (variation_on_from_to-eq-neg-swap f s y x, add-neg_cancel))
-          (λ x y z xy yz xs ys zs.
-            let xy' : x ≤ y = xy in
-            let yz' : y ≤ z = yz in
-            let xs' : x ∈ s = xs in
-            let ys' : y ∈ s = ys in
-            let zs' : z ∈ s = zs in
-            rw (variation_on_from_to-eq_of_le f s xy', variation_on_from_to-eq_of_le f s yz',
-              variation_on_from_to-eq_of_le f s (le_trans xy' yz'),
-              ← EnnReal.to_real-add
-                (BoundedVariationOn.unfold (LocallyBoundedVariationOn.unfold hf x y xs' ys'))
-                (BoundedVariationOn.unfold (LocallyBoundedVariationOn.unfold hf y z ys' zs')),
-              e_variation_on-Icc-add-Icc f xy' yz' ys'))
-          ha hb hc)
-
-    pub variation_on_from_to-sub_right : {a b c : α} (ha : a ∈ s) (hb : b ∈ s) (hc : c ∈ s)
-        → variation_on_from_to f s a b - variation_on_from_to f s a c ≡ variation_on_from_to f s c b
-    variation_on_from_to-sub_right ha hb hc =
-        rw (← variation_on_from_to-add ha hc hb, add-sub_cancel_left)
-
-    pub variation_on_from_to-sub_left : {a b c : α} (ha : a ∈ s) (hb : b ∈ s) (hc : c ∈ s)
-        → variation_on_from_to f s a b - variation_on_from_to f s c b ≡ variation_on_from_to f s a c
-    variation_on_from_to-sub_left ha hb hc =
-        rw (← variation_on_from_to-add ha hc hb, add-sub_cancel_right)
-
-    pub variation_on_from_to-edist-zero_of_eq-zero :
-        {a b : α} (ha : a ∈ s) (hb : b ∈ s) (h : variation_on_from_to f s a b ≡ 𝟘)
-        → edist (f a) (f b) ≡ 𝟘
-    unfolding Set Set.Icc Set.inter ◌∈ᵖ◌
-    variation_on_from_to-edist-zero_of_eq-zero {a} {b} ha hb h =
-        by_em (a ≤ b) (λ hab. H a b ha hb hab h)
-          λ n. rw (edist_comm (f a) (f b)) (
-            H b a hb ha (le_of_not-ge n)
-              (rw (variation_on_from_to-eq-neg-swap f s b a, h, neg-zero)))
+    pub ball-infty_of_pos :
+        ⦃t : TopologicalSpace α⦄ ⦃m : Root.WeakPseudoEMetricSpace α⦄ {r : ℝ≥0∞} (hr : 𝟘 < r)
+        → eball (none-at {α = α}) r ≡ ｛ none ｝ˢ
+    unfolding edist
+    ball-infty_of_pos {r} hr = Set.eq-singleton_iff_unique_mem.1 (Metric.mem-eball.1 hr, u')
       where
-        H : (x y : α)
-            → x ∈ s
-            → y ∈ s
-            → x ≤ y
-            → variation_on_from_to f s x y ≡ 𝟘
-            → edist (f x) (f y) ≡ 𝟘
-        H x y hx hy hxy hv =
-            let m1 : x ∈ s ∩ Set.Icc x y = in_and hx (in_and le_rfl hxy) in
-            let m2 : y ∈ s ∩ Set.Icc x y = in_and hy (in_and hxy le_rfl) in
-            nonpos_iff_eq-zero.0 (
-              rw (← EnnReal.of_real-zero, ← hv, variation_on_from_to-eq_of_le f s hxy,
-                  EnnReal.of_real-to_real (BoundedVariationOn.unfold
-                      (LocallyBoundedVariationOn.unfold hf x y hx hy)))
-                (e_variation_on-edist-le f m1 m2))
+        u' : (x : Option α) → x ∈ eball (none-at {α = α}) r → x ≡ none
+        u' none hx = refl
+        u' (some y) hx = absurd (not-top-lt (Metric.mem-eball.0 hx))
 
-    pub variation_on_from_to-eq_left_iff : {a b c : α} (ha : a ∈ s) (hb : b ∈ s) (hc : c ∈ s)
-        → variation_on_from_to f s a b ≡ variation_on_from_to f s a c
-          ↔ variation_on_from_to f s b c ≡ 𝟘
-    variation_on_from_to-eq_left_iff ha hb hc =
-        simp (← variation_on_from_to-add ha hb hc,
-            left_eq-add {M = ℝ}
-              ⦃lcaM = is_left_cancel_add_of_add_left_reflect_le
-                ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄)
-          Iff.rfl
+  pub mod WeakPseudoEMetricSpace where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ where
+      mod _ ⦃m : Root.WeakPseudoEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄
+          (h_edist : edα ≐ to_edist) where
+        of_is_open_embedding-edist_self : (x : Option α) → edist ⦃i = edα⦄ x x ≐ 𝟘
+        of_is_open_embedding-edist_self = rw (out_eq h_edist) (recode (edist_self' m))
 
-    pub variation_on_from_to-eq-zero_iff_of_le : {a b : α} (ha : a ∈ s) (hb : b ∈ s) (ab : a ≤ b)
-        → variation_on_from_to f s a b ≡ 𝟘
-          ↔ ((x : α) → x ∈ s ∩ Set.Icc a b → (y : α) → y ∈ s ∩ Set.Icc a b → edist (f x) (f y) ≡ 𝟘)
-    unfolding BoundedVariationOnᵖ
-    variation_on_from_to-eq-zero_iff_of_le {a} {b} ha hb ab =
-        rw (variation_on_from_to-eq_of_le _ _ ab) (
-          Iff.trans (EnnReal.to_real-eq-zero_iff _) (
-            Iff.trans (or_iff_left (dec (LocallyBoundedVariationOn.unfold hf a b ha hb)))
-              (e_variation_on-eq-zero_iff f)))
+        of_is_open_embedding-edist_comm :
+            (x y : Option α) → edist ⦃i = edα⦄ x y ≐ edist ⦃i = edα⦄ y x
+        of_is_open_embedding-edist_comm = rw (out_eq h_edist) (recode (edist_comm' m))
 
-    pub variation_on_from_to-eq-zero_iff_of_ge : {a b : α} (ha : a ∈ s) (hb : b ∈ s) (ba : b ≤ a)
-        → variation_on_from_to f s a b ≡ 𝟘
-          ↔ ((x : α) → x ∈ s ∩ Set.Icc b a → (y : α) → y ∈ s ∩ Set.Icc b a → edist (f x) (f y) ≡ 𝟘)
-    unfolding BoundedVariationOnᵖ
-    variation_on_from_to-eq-zero_iff_of_ge {a} {b} ha hb ba =
-        rw (variation_on_from_to-eq_of_ge _ _ ba) (
-          Iff.trans neg-eq-zero (
-            Iff.trans (EnnReal.to_real-eq-zero_iff _) (
-              Iff.trans (or_iff_left (dec (LocallyBoundedVariationOn.unfold hf b a hb ha)))
-                (e_variation_on-eq-zero_iff f))))
+        of_is_open_embedding-edist-triangle :
+            (x y z : Option α) → edist ⦃i = edα⦄ x z ≤ edist ⦃i = edα⦄ x y + edist ⦃i = edα⦄ y z
+        of_is_open_embedding-edist-triangle = rw (out_eq h_edist) (edist_triangle' m)
 
-    pub variation_on_from_to-eq-zero_iff : {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-        → variation_on_from_to f s a b ≡ 𝟘
-          ↔ ((x : α) → x ∈ s ∩ ⟦⟦ a ， b ⟧⟧ → (y : α) → y ∈ s ∩ ⟦⟦ a ， b ⟧⟧ → edist (f x) (f y) ≡ 𝟘)
-    variation_on_from_to-eq-zero_iff {a} {b} ha hb =
-        or_elim (le_total a b)
-          (λ ab. rw (Set.u_icc_of_le ab) (variation_on_from_to-eq-zero_iff_of_le ha hb ab))
-          λ ba. rw (Set.u_icc_of_ge ba) (variation_on_from_to-eq-zero_iff_of_ge ha hb ba)
+      mod _ ⦃tα : TopologicalSpace (Option α)⦄ ⦃m : Root.WeakPseudoEMetricSpace α⦄
+          ⦃edα : EDist (Option α)⦄ (h_edist : edα ≐ to_edist)
+          (h : IsOpenEmbedding (some-at {α = α})) where
+        pub of_is_open_embedding-topology-eq_on_restrict : (x : Option α) (r : ℝ≥0∞)
+            → IsOpen ((λ (s : ↥ (eball ⦃edα = edα⦄ x ∞)). s.0) ⁻¹' eball ⦃edα = edα⦄ x r)
+        unfolding edist
+        of_is_open_embedding-topology-eq_on_restrict x r =
+            subst (λ e. IsOpen ((λ (s : ↥ (eball ⦃edα = e⦄ x ⊤)). s.0) ⁻¹' eball ⦃edα = e⦄ x r))
+              (sym (out_eq h_edist)) (G x)
+          where
+            S : (p q : ↥ (eball ⦃edα = to_edist⦄ (none-at {α = α}) ⊤)) → p ≐ q
+            S (none, p) (none, q) = in_eq refl
+            S (none, p) (some z, q) = absurd (lt_irrefl _ ((Metric.mem-eball ⦃edα = to_edist⦄).0 q))
+            S (some z, p) q = absurd (lt_irrefl _ ((Metric.mem-eball ⦃edα = to_edist⦄).0 p))
 
-    pub variation_on_from_to-monotone_on :
-        {a : α} (as' : a ∈ s) → MonotoneOn (variation_on_from_to f s a) s
-    variation_on_from_to-monotone_on as' = MonotoneOn.fold λ b bs c cs bc.
-        rw (← variation_on_from_to-add as' bs cs)
-          (le-add_of_nonneg_right (variation_on_from_to-nonneg_of_le f s bc))
+            M :
+                (a : α) (o : Set α) (e : (z : α) → z ∈ eball a ⊤ → z ∈ o ↔ z ∈ eball a r)
+                (y : Option α)
+                → y ∈ eball ⦃edα = to_edist⦄ (some a) ⊤
+                → y ∈ some-at '' o ↔ y ∈ eball ⦃edα = to_edist⦄ (some a) r
+            M a o e none q = absurd (lt_irrefl _ ((Metric.mem-eball ⦃edα = to_edist⦄).0 q))
+            M a o e (some z) q =
+                let k = e z (Metric.mem-eball.1 ((Metric.mem-eball ⦃edα = to_edist⦄).0 q)) in
+                let i = Set.mem-image some-at o (some z) in
+                (λ p. obtain (i.0 p) λ w u.
+                    (Metric.mem-eball ⦃edα = to_edist⦄).1
+                      (Metric.mem-eball.0 (k.0 (subst (λ v. v ∈ o) (some_inj.0 u.1) u.0))),
+                  λ p. i.1 (
+                    ∣ (z, (k.1 (Metric.mem-eball.1 ((Metric.mem-eball ⦃edα = to_edist⦄).0 p)),
+                      refl)) ∣₁))
 
-    pub variation_on_from_to-antitone_on :
-        {b : α} (bs : b ∈ s) → AntitoneOn (λ a. variation_on_from_to f s a b) s
-    variation_on_from_to-antitone_on bs = AntitoneOn.fold λ a as' c cs ac.
-        rw (← variation_on_from_to-add as' cs bs)
-          (le-add_of_nonneg_left (variation_on_from_to-nonneg_of_le f s ac))
+            G : (y : Option α)
+                → IsOpen
+                    ((λ (s : ↥ (eball ⦃edα = to_edist⦄ y ⊤)). s.0) ⁻¹' eball ⦃edα = to_edist⦄ y r)
+            G none =
+                DiscreteTopology.iff_forall_IsOpen.0
+                  (Subsingleton.discrete_topology ⦃ssα = Subsingleton.intro S⦄) _
+            G (some a) =
+                obtain
+                  (IsOpen.induced_iff.0 (Root.WeakPseudoEMetricSpace.topology-eq_on_restrict a r))
+                  λ o u. IsOpen.induced_iff.1 (
+                    ∣ (some-at '' o, ((IsOpenEmbedding.IsOpen-iff_image-IsOpen h).0 u.0,
+                      Set.ext λ y. simp Set.mem-preimage (
+                        M a o (λ z w. simp Set.mem-preimage at (Set.ext_iff.0 u.1 (z, w))) y.0
+                          y.1))) ∣₁)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-  mod _ {f : α → ℝ} {s : Set α} (hf : LocallyBoundedVariationOn f s) {a : α} where
-    pub variation_on_from_to-abs-sub-le-sub_of_le :
-        {b c : α} (as' : a ∈ s) (bs : b ∈ s) (cs : c ∈ s) (bc : b ≤ c)
-        → ∣ f c - f b ∣ ≤ variation_on_from_to f s a c - variation_on_from_to f s a b
-    unfolding BoundedVariationOnᵖ Set Set.Icc Set.inter ◌∈ᵖ◌ dist
-    variation_on_from_to-abs-sub-le-sub_of_le {b} {c} as' bs cs bc =
-        _
-        ≡≤⟨ rw (dist_comm (f b) (f c)) ⟩ dist (f b) (f c)
-        ≤≡⟨ rw (variation_on_from_to-eq_of_le _ _ bc, dist-edist (f b) (f c))
-            (EnnReal.to_real_mono (dec (LocallyBoundedVariationOn.unfold hf b c bs cs)) (
-              e_variation_on-edist-le f {x = b} {y = c} (in_and bs (in_and le_rfl bc))
-                (in_and cs (in_and bc le_rfl)))) ⟩
-          variation_on_from_to f s b c
-        ≡⟨ rw (← variation_on_from_to-add hf {a = a} {b = b} {c = c} as' bs cs,
-            add-sub_cancel_left {G = ℝ} _) ⟩
-          variation_on_from_to f s a c - variation_on_from_to f s a b ∎
+        pub of_is_open_embedding-topology-le' :
+            (uniform_space_of_edist
+              (edist ⦃i = edα⦄)
+              (unfold law in rw (out_eq h_edist) (recode (edist_self' m)))
+              (unfold law in rw (out_eq h_edist) (recode (edist_comm' m)))
+              unfold law in rw (out_eq h_edist) (edist_triangle' m)).to_topological_space
+            ≤ tα
+        unfolding ◌≤ᵖ◌ edist
+        of_is_open_embedding-topology-le' = in_all₂ λ s so.
+            (EMetric.IsOpen-iff
+                ⦃metα = PseudoEMetricSpace.of_edist (edist ⦃i = edα⦄)
+                  (of_is_open_embedding-edist_self ⦃edα = edα⦄ h_edist)
+                  (of_is_open_embedding-edist_comm ⦃edα = edα⦄ h_edist)
+                  (of_is_open_embedding-edist-triangle ⦃edα = _⦄ h_edist)⦄).1
+              λ x xs. rw (out_eq h_edist) (go s so x xs)
+          where
+            go : (s : Set (Option α))
+                → IsOpen s
+                → (x : Option α) → x ∈ s
+                → ∃ λ (ε : ℝ≥0∞). ε > 𝟘 × eball ⦃edα = to_edist⦄ x ε ⊆ s
+            go s so none xs = ∣ (𝟙, (zero-lt-one ⦃h = NeZero.one⦄,
+                rw (ball-infty_of_pos (zero-lt-one ⦃h = NeZero.one⦄))
+                  (Set.singleton-subset_iff.1 xs))) ∣₁
+            go s so (some a) xs =
+                obtain
+                  ((EMetric.IsOpen-iff
+                      ⦃metα = PseudoEMetricSpace.of_edist edist m.edist_self' m.edist_comm'
+                        m.edist_triangle'⦄).0
+                    (m.topology_le'
+                      ⬝ (some ⁻¹' s)
+                      ⬝ (Continuous.IsOpen-preimage (IsOpenEmbedding.continuous h) s so))
+                    a (Set.mem-preimage.1 xs))
+                  λ ε (εp, εt). ∣ (ε, (εp, rw (← some-eball a ε) (Set.image-subset_iff.1 εt))) ∣₁
 
-    pub variation_on_from_to-add_self_MonotoneOn :
-        (as' : a ∈ s) → MonotoneOn (variation_on_from_to f s a + f) s
-    variation_on_from_to-add_self_MonotoneOn as' = MonotoneOn.fold λ b bs c cs bc.
-        let this : f b - f c ≤ variation_on_from_to f s a c - variation_on_from_to f s a b =
-          le_trans
-            (le_imp_le_of_le_of_le (le-abs_self (f b - f c)) (le_refl (∣ f c - f b ∣))
-              (rw (abs-sub_comm (f b) (f c)) (le_refl (∣ f c - f b ∣))))
-            (variation_on_from_to-abs-sub-le-sub_of_le as' bs cs bc) in
-        linarith (over_field ℝ ⨾ this) (reify terms) found tt
+        -- If `some : α → Option α` is an open embedding and `α` has a weak pseudo extended metric
+        -- structure, the structure extends naturally to `Option α`.
+        abbrev pub of_is_open_embedding : Root.WeakPseudoEMetricSpace (Option α)
+        of_is_open_embedding = record {
+          to_edist = edα;
+          edist_self' = unfold edist in rw (out_eq h_edist) (recode (edist_self' m));
+          edist_comm' = unfold edist in rw (out_eq h_edist) (recode (edist_comm' m));
+          edist_triangle' = unfold edist in rw (out_eq h_edist) (edist_triangle' m);
+          topology_le' = unfold edist in of_is_open_embedding-topology-le';
+          topology_eq_on_restrict' = of_is_open_embedding-topology-eq_on_restrict;
+        }
 
-    pub variation_on_from_to-sub_self_MonotoneOn :
-        (as' : a ∈ s) → MonotoneOn (variation_on_from_to f s a - f) s
-    variation_on_from_to-sub_self_MonotoneOn as' = MonotoneOn.fold λ b bs c cs bc.
-        le-sub_iff_add-le.1 (
-          rw (add_comm_sub {α = ℝ} _) (
-            le-sub_iff_add-le'.0
-              (le_trans (le-abs_self _) (variation_on_from_to-abs-sub-le-sub_of_le as' bs cs bc))))
+  pub mod WeakEMetricSpace where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄
+        ⦃tα : TopologicalSpace (Option α)⦄ ⦃m : Root.WeakEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄
+        (h_edist : edα ≐ to_edist) (h : IsOpenEmbedding (some-at {α = α})) where
+      pub of_is_open_embedding-eq_of_edist-eq-zero : (x y : Option α)
+          → edist ⦃i = (WeakPseudoEMetricSpace.of_is_open_embedding ⦃edα = _⦄ h_edist h).to_edist⦄ x
+              y
+            ≡ 𝟘
+          → x ≐ y
+      unfolding edist
+      of_is_open_embedding-eq_of_edist-eq-zero x y xy = in_eq (e x y (rw (out_eq h_edist) at xy))
+        where
+          e : (x y : Option α) → edist ⦃i = to_edist⦄ x y ≡ 𝟘 → x ≡ y
+          e none none p = refl
+          e none (some b) p = absurd (EnnReal.top-ne-zero p)
+          e (some a) none p = absurd (EnnReal.top-ne-zero p)
+          e (some a) (some b) p = ap some (eq_of_edist-eq-zero p)
 
-  mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ where
-    pub variation_on_from_to-comp-eq_of_MonotoneOn {μ} :
-        ⦃tE : TopologicalSpace E⦄ ⦃metE : WeakPseudoEMetricSpace E⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃oβ : LinearOrder β⦄ (f : α → E) {t : Set β} (φ : β → α) (hφ : MonotoneOn φ t) {x y : β}
-        (hx : x ∈ t) (hy : y ∈ t)
-        → variation_on_from_to (f ∘ φ) t x y ≡ variation_on_from_to f (φ '' t) (φ x) (φ y)
-    variation_on_from_to-comp-eq_of_MonotoneOn f φ hφ {x} {y} hx hy =
-        or_elim (le_total x y)
-          (λ h. rw (variation_on_from_to-eq_of_le _ _ h,
-            variation_on_from_to-eq_of_le _ _ (MonotoneOn.unfold hφ x hx y hy h),
-            e_variation_on-comp-inter-Icc-eq_of_MonotoneOn f φ hφ hx hy))
-          λ h. rw (variation_on_from_to-eq_of_ge _ _ h,
-            variation_on_from_to-eq_of_ge _ _ (MonotoneOn.unfold hφ y hy x hx h),
-            e_variation_on-comp-inter-Icc-eq_of_MonotoneOn f φ hφ hy hx)
+      -- If `some : α → Option α` is an open embedding and `α` has a weak extended metric structure,
+      -- the structure extends naturally to `Option α`.
+      abbrev pub of_is_open_embedding : Root.WeakEMetricSpace (Option α)
+      of_is_open_embedding = record {
+        to_weak_pseudo_emetric_space =
+            WeakPseudoEMetricSpace.of_is_open_embedding ⦃edα = _⦄ h_edist h;
+        eq_of_edist_eq_zero' = unfold edist in of_is_open_embedding-eq_of_edist-eq-zero;
+      }
 
-    mod _ ⦃metE : PseudoMetricSpace E⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {s : Set α}
-        {f : α → E} {l : E} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-        (hf : LocallyBoundedVariationOn f s) where
-      -- The jump of `variation_on_from_to` on the left of a point is given by the distance between
-      -- the left limit and the value of the function.
-      pub variation_on_from_to-Tendsto-left : (h'f : Tendsto f (𝓝⟨ s ∩ Set.Iio b ⟩ b) (𝓝 l))
-          → Tendsto
-              (variation_on_from_to f s a)
-              (𝓝⟨ s ∩ Set.Iio b ⟩ b)
-              (𝓝 (variation_on_from_to f s a b - dist (f b) l))
-      unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.Iio Set.inter variation_on_from_to ◌∈ᵖ◌
-      variation_on_from_to-Tendsto-left h'f =
-          let U = s ∩ Set.Iio b in
-          let g = λ (t : α → Ω) (h : (x : α) → x ∈ set_of λ x. x ∈ᵖ U →ᵖ t x).
-            Filter.mp_mem {f = 𝓝⟨ U ⟩ b} self_mem-nhds_within (Filter.univ-mem' {f = 𝓝⟨ U ⟩ b} h) in
-          Tendsto.congr'
-            (g
-              (λ x.
-                variation_on_from_to f s a b - variation_on_from_to f s x b
-                ≡ᵖ variation_on_from_to f s a x)
-              λ x. in_all λ hx. in_eq (variation_on_from_to-sub_left hf ha hb (dec (hx ⬝₀))))
-            (Tendsto.const-sub (variation_on_from_to f s a b) (
-              Tendsto.congr'
-                (g
-                  (λ x.
-                    EnnReal.to_real (e_variation_on f (s ∩ Set.Icc x b))
-                    ≡ᵖ variation_on_from_to f s x b)
-                  λ x. in_all λ hx. in_eq (rw (ite-eq_left (le_of_lt (dec (hx ⬝₁))))))
-                (rw (dist-edist {α = E}) (
-                  Tendsto.comp (EnnReal.Tendsto.to_real (edist-ne-top (f b) l))
-                    (LocallyBoundedVariationOn.Tendsto-e_variation_on-Icc_left hf h'f hb)))))
+pub from Option use to_edist as Option-to_edist
 
-      -- The jump of `variation_on_from_to` on the right of a point is given by the distance between
-      -- the right limit and the value of the function.
-      pub variation_on_from_to-Tendsto-right : (h'f : Tendsto f (𝓝⟨ s ∩ Set.Ioi b ⟩ b) (𝓝 l))
-          → Tendsto
-              (variation_on_from_to f s a)
-              (𝓝⟨ s ∩ Set.Ioi b ⟩ b)
-              (𝓝 (variation_on_from_to f s a b + dist (f b) l))
-      unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.Ioi Set.inter variation_on_from_to ◌∈ᵖ◌
-      variation_on_from_to-Tendsto-right h'f =
-          let U = s ∩ Set.Ioi b in
-          let g = λ (t : α → Ω) (h : (x : α) → x ∈ set_of λ x. x ∈ᵖ U →ᵖ t x).
-            Filter.mp_mem {f = 𝓝⟨ U ⟩ b} self_mem-nhds_within (Filter.univ-mem' {f = 𝓝⟨ U ⟩ b} h) in
-          Tendsto.congr'
-            (g
-              (λ x.
-                variation_on_from_to f s a b + variation_on_from_to f s b x
-                ≡ᵖ variation_on_from_to f s a x)
-              λ x. in_all λ hx. in_eq (variation_on_from_to-add hf ha hb (dec (hx ⬝₀))))
-            (Tendsto.const-add (variation_on_from_to f s a b) (
-              Tendsto.congr'
-                (g
-                  (λ x.
-                    EnnReal.to_real (e_variation_on f (s ∩ Set.Icc b x))
-                    ≡ᵖ variation_on_from_to f s b x)
-                  λ x. in_all λ hx. in_eq (rw (ite-eq_left (le_of_lt (dec (hx ⬝₁))))))
-                (rw (dist-edist {α = E}) (
-                  Tendsto.comp (EnnReal.Tendsto.to_real (edist-ne-top (f b) l))
-                    (LocallyBoundedVariationOn.Tendsto-e_variation_on-Icc_right hf h'f hb)))))
+pub mod WithTop where
+  -- If `α` has a linear order topology, `some : α → WithTop α` is an open embedding with respect to
+  -- the order topologies.
+  pub IsOpenEmbedding-some {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      ⦃otα : OrderTopology α⦄
+      → IsOpenEmbedding (↑⊤◌ {α = α})
+  IsOpenEmbedding-some = record {
+    to_is_embedding' =
+        StrictMono.IsEmbedding-of_OrdConnected coe-StrictMono (rw range-coe Set.ord_connected_iio);
+    is_open_range' = rw range-coe (IsOpen.iio' ⊤);
+  }
 
-    mod _ ⦃metE : PseudoMetricSpace E⦄ ⦃cplE : CompleteSpace E⦄ {f : α → E} {a b : α}
-        (hf : BoundedVariationOn f Set.univ) where
-      -- The jump of `variation_on_from_to` on the left of a point is given by the distance between
-      -- the left limit and the value of the function.
-      pub variation_on_from_to-left_lim-eq :
-          Function.left_lim (variation_on_from_to f Set.univ a) b
-          ≡ variation_on_from_to f Set.univ a b - dist (f b) (Function.left_lim f b)
-      variation_on_from_to-left_lim-eq =
-          let instance ioα = Preorder.topology α in
-          let this : OrderTopology α = OrderTopology.intro refl in
-          or_elim (Filter.eq-or-NeBot (𝓝< b))
-            (λ hb. rw (left_lim-eq_of_eq-bot ⦃h'α = this⦄ (variation_on_from_to f Set.univ a) hb,
-              left_lim-eq_of_eq-bot {β = E} ⦃h'α = this⦄ _ hb, dist_self, sub-zero {G = ℝ} _))
-            λ hb. left_lim-eq_of_Tendsto ⦃h'α = this⦄ ⦃h = hb⦄ (
-              rw Set.univ-inter at (
-                variation_on_from_to-Tendsto-left ⦃otα = this⦄ {l = Function.left_lim f b}
-                  (Set.mem-univ a) (Set.mem-univ b)
-                  (BoundedVariationOn.locally_bounded_variation_on hf)
-                  (rw Set.univ-inter (BoundedVariationOn.Tendsto-left_lim ⦃otα = this⦄ hf b))))
+pub mod WithBot where
+  pub IsOpenEmbedding-some {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      ⦃otα : OrderTopology α⦄
+      → IsOpenEmbedding (↑⊥◌ {α = α})
+  IsOpenEmbedding-some = record {
+    to_is_embedding' =
+        StrictMono.IsEmbedding-of_OrdConnected coe-StrictMono (rw range-coe Set.ord_connected_ioi);
+    is_open_range' = rw range-coe (IsOpen.ioi' ⊥ₒ);
+  }
 
-      -- The jump of `variation_on_from_to` on the right of a point is given by the distance between
-      -- the right limit and the value of the function.
-      pub variation_on_from_to-right_lim-eq :
-          Function.right_lim (variation_on_from_to f Set.univ a) b
-          ≡ variation_on_from_to f Set.univ a b + dist (f b) (Function.right_lim f b)
-      variation_on_from_to-right_lim-eq =
-          let instance ioα = Preorder.topology α in
-          let this : OrderTopology α = OrderTopology.intro refl in
-          or_elim (Filter.eq-or-NeBot (𝓝> b))
-            (λ hb. rw (right_lim-eq_of_eq-bot ⦃h'α = this⦄ (variation_on_from_to f Set.univ a) hb,
-              right_lim-eq_of_eq-bot {β = E} ⦃h'α = this⦄ _ hb, dist_self, add-zero {M = ℝ} _))
-            λ hb. right_lim-eq_of_Tendsto ⦃h'α = this⦄ ⦃h = hb⦄ (
-              rw Set.univ-inter at (
-                variation_on_from_to-Tendsto-right ⦃otα = this⦄ {l = Function.right_lim f b}
-                  (Set.mem-univ a) (Set.mem-univ b)
-                  (BoundedVariationOn.locally_bounded_variation_on hf)
-                  (rw Set.univ-inter (BoundedVariationOn.Tendsto-right_lim ⦃otα = this⦄ hf b))))
+pub mod WithTop where
+  abbrev pub has_edist-cases_pair {ℓ κ} :
+      {α : Type ℓ} (motive : WithTop α → WithTop α → Type κ) (x y : WithTop α)
+      (h₁ : (x : α) → motive (⇑ none) (⇑ (Root.some x))) (h₂ : Unit {0} → motive (⇑ none) (⇑ none))
+      (h₃ : (x : α) → motive (⇑ (Root.some x)) (⇑ none))
+      (h₄ : (x y : α) → motive (⇑ (Root.some x)) (⇑ (Root.some y)))
+      → motive x y
+  has_edist-cases_pair motive x y h₁ h₂ h₃ h₄ =
+      mul_zero_class-cases_pair-cast_motive_left {α₂ = motive}
+        (elim (⇓ x) as (λ x. motive (⇑ x) y) [
+          | none ↦
+              mul_zero_class-cases_pair-cast_motive_right_top {α₂ = motive}
+                (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [
+                  | none ↦ h₂ tt
+                  | Root.some val ↦ h₁ val
+                ])
+          | Root.some val ↦
+              mul_zero_class-cases_pair-cast_motive_right_coe {α₂ = motive}
+                (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
+                  | none ↦ h₃ val
+                  | Root.some val' ↦ h₄ val val'
+                ])
+        ])
 
-pub mod BoundedVariationOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃metM : PseudoEMetricSpace M⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ where
-    pub ContinuousWithinAt-variation_on_from_to-inter-Ici :
-        {s : Set α} {g : α → M} (hg : BoundedVariationOn g s) {a x : α} (as' : a ∈ s) (xs : x ∈ s)
-        (hx : ContinuousWithinAt g (s ∩ Set.Ici x) x)
-        → ContinuousWithinAt (variation_on_from_to g s a) (s ∩ Set.Ici x) x
-    unfolding ContinuousWithinAtᵖ Set Set.Ici Set.inter variation_on_from_to ◌∈ᵖ◌
-    ContinuousWithinAt-variation_on_from_to-inter-Ici {s} {g} hg {a} {x} as' xs hx =
-        let H : ContinuousWithinAt (λ y. EnnReal.to_real (e_variation_on g (s ∩ Set.Icc x y)))
-            (s ∩ Set.Ici x) x =
-          simp Set.Icc_self (
-            rw
-              (e_variation_on-subsingleton g (
-                Set.Subsingleton.fold λ p hp q hq.
-                  Set.mem-singleton_iff.0 (hp ⬝₁) ∙ sym (Set.mem-singleton_iff.0 (hq ⬝₁))))
-              (Tendsto.comp (EnnReal.Tendsto.to_real EnnReal.zero-ne-top) (
-                Tendsto.mono_left (Tendsto-e_variation_on-Icc-zero_right hg hx)
-                  (nhds_within_mono x Set.inter-subset_left)))) in
-        ContinuousWithinAt.congr_of_mem
-          (ContinuousWithinAt.add {g = λ _. variation_on_from_to g s a x} H
-            ContinuousWithinAt.const)
-          (λ y hy.
-            let e : variation_on_from_to g s x y
-                ≡ EnnReal.to_real (e_variation_on g (s ∩ Set.Icc x y)) =
-              ite-eq_left {h = oα.to_decidable_le x y} (hy ⬝₁) in
-            rw (← variation_on_from_to-add (locally_bounded_variation_on hg) as' xs (dec (hy ⬝₀)),
-                add_comm _)
-              (ap (◌+ variation_on_from_to g s a x) e))
-          (dec (in_and xs le_rfl))
+  instance abbrev pub has_edist {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ → EDist (WithTop α)
+  has_edist = record {
+    edist = λ x x'.
+        has_edist-cases_pair (λ _ _. ℝ≥0∞) x x' (λ _. ∞) (λ _. 𝟘) (λ _. ∞) λ x y. EDist-edist x y;
+  }
 
-    pub ContinuousWithinAt-variation_on_from_to-inter-Ici_iff :
-        {s : Set α} {g : α → M} (hg : BoundedVariationOn g s) {a x : α} (as' : a ∈ s) (xs : x ∈ s)
-        → ContinuousWithinAt (variation_on_from_to g s a) (s ∩ Set.Ici x) x
-          ↔ ContinuousWithinAt g (s ∩ Set.Ici x) x
-    unfolding ContinuousWithinAtᵖ Eventuallyᵖ Set Set.Icc Set.Ici Set.inter ◌∈ᵖ◌ edist enorm norm
-    ContinuousWithinAt-variation_on_from_to-inter-Ici_iff {s} {g} hg {a} {x} as' xs =
-        (λ h. Tendsto.iff_edist-Tendsto_0.1 (
-            Tendsto.of_Tendsto_of_Tendsto_of_le_of_le' {f = λ x'. edist (g x') (g x)} {g = λ _. 𝟘}
-              Tendsto.const-nhds (simp (Tendsto.iff_edist-Tendsto_0 {α = ℝ} {β = α} {l = _}) at h)
-              (simp (zero_leᵖ {α = ℝ≥0∞} {a = _}) (Eventually.true (𝓝⟨ s ∩ Set.Ici x ⟩ x)))
-              (Filter.mp_mem {f = 𝓝⟨ s ∩ Set.Ici x ⟩ x} {s = s ∩ Set.Ici x}
-                {t = set_of λ x'.
-                  edist (g x') (g x)
-                  ≤ᵖ edist (variation_on_from_to g s a x') (variation_on_from_to g s a x)}
-                self_mem-nhds_within
-                (Filter.univ-mem' {f = 𝓝⟨ s ∩ Set.Ici x ⟩ x}
-                  {s = set_of λ y.
-                    y ∈ᵖ (s ∩ Set.Ici x)
-                    →ᵖ edist (g y) (g x)
-                      ≤ᵖ edist (variation_on_from_to g s a y) (variation_on_from_to g s a x)}
-                  λ y. dec (
-                    in_all λ hy.
-                      subst⁻¹ (λ (x' : ℝ). El (edist (g y) (g x) ≤ᵖ ‖ x' ‖ₑ))
-                        (variation_on_from_to-sub_right (locally_bounded_variation_on hg) {b = y}
-                          as' (dec (hy ⬝₀)) xs)
-                        (rw (variation_on_from_to-eq_of_le g s {a = x} {b = y} (dec (hy ⬝₁)),
-                            Real.enorm-to_real (BoundedVariationOn.unfold
-                                (mono hg (Set.inter-subset_left {s = s} {t = Set.Icc x y}))))
-                          (e_variation_on-edist-le g {s = s ∩ Set.Icc x y} {x = y} {y = x}
-                            (in_and (hy ⬝₀) (in_and (hy ⬝₁) (le_refl y)))
-                            (in_and xs (in_and (le_refl x) (hy ⬝₁))))))))),
-          ContinuousWithinAt-variation_on_from_to-inter-Ici hg as' xs)
+pub from WithTop use has_edist as WithTop-has_edist
 
-    pub ContinuousWithinAt-variation_on_from_to-Ici :
-        {g : α → M} (hg : BoundedVariationOn g Set.univ) {a x : α}
-        (hx : ContinuousWithinAt g (Set.Ici x) x)
-        → ContinuousWithinAt (variation_on_from_to g Set.univ a) (Set.Ici x) x
-    ContinuousWithinAt-variation_on_from_to-Ici hg {a} {x} hx = rw Set.univ-inter at (
-        ContinuousWithinAt-variation_on_from_to-inter-Ici hg (Set.mem-univ a) (Set.mem-univ x)
-          (ContinuousWithinAt.mono hx Set.inter-subset_right))
+pub mod WithBot where
+  abbrev pub has_edist-cases_pair {ℓ κ} :
+      {α : Type ℓ} (motive : WithBot α → WithBot α → Type κ) (x y : WithBot α)
+      (h₁ : (x : α) → motive (⇑ none) (⇑ (Root.some x))) (h₂ : Unit {0} → motive (⇑ none) (⇑ none))
+      (h₃ : (x : α) → motive (⇑ (Root.some x)) (⇑ none))
+      (h₄ : (x y : α) → motive (⇑ (Root.some x)) (⇑ (Root.some y)))
+      → motive x y
+  has_edist-cases_pair motive x y h₁ h₂ h₃ h₄ =
+      mul_zero_class-cases_pair-cast_pair {α₂ = motive} (elim (⇓ x) as (λ x. motive (⇑ x) y) [
+        | none ↦
+            mul_zero_class-cases_pair-cast_snd_of_none {α₂ = motive}
+              (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [ none ↦ h₂ tt | Root.some val ↦ h₁ val ])
+        | Root.some val ↦
+            mul_zero_class-cases_pair-cast_snd_of_some {α₂ = motive}
+              (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
+                | none ↦ h₃ val
+                | Root.some val' ↦ h₄ val val'
+              ])
+      ])
 
-    pub ContinuousWithinAt-variation_on_from_to-right_lim-Ici :
-        ⦃t3M : T3Space M⦄ ⦃cplM : CompleteSpace M⦄ {g : α → M} (hg : BoundedVariationOn g Set.univ)
-        {a x : α}
-        → ContinuousWithinAt (variation_on_from_to (Function.right_lim g) Set.univ a) (Set.Ici x) x
-    ContinuousWithinAt-variation_on_from_to-right_lim-Ici hg =
-        search
-          (ContinuousWithinAt-variation_on_from_to-Ici, ContinuousWithinAt-right_lim, right_lim)
+  instance abbrev pub has_edist {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ → EDist (WithBot α)
+  has_edist = record {
+    edist = λ x x'.
+        has_edist-cases_pair (λ _ _. ℝ≥0∞) x x' (λ _. ∞) (λ _. 𝟘) (λ _. ∞) λ x y. EDist-edist x y;
+  }
 
-    pub ContinuousWithinAt-variation_on_from_to-inter-Iic :
-        {s : Set α} {g : α → M} (hg : BoundedVariationOn g s) {a x : α} (as' : a ∈ s) (xs : x ∈ s)
-        (hx : ContinuousWithinAt g (s ∩ Set.Iic x) x)
-        → ContinuousWithinAt (variation_on_from_to g s a) (s ∩ Set.Iic x) x
-    unfolding ContinuousWithinAtᵖ Set Set.Iic Set.inter variation_on_from_to ◌∈ᵖ◌
-    ContinuousWithinAt-variation_on_from_to-inter-Iic {s} {g} hg {a} {x} as' xs hx =
-        let H : ContinuousWithinAt (λ y. EnnReal.to_real (e_variation_on g (s ∩ Set.Icc y x)))
-            (s ∩ Set.Iic x) x =
-          simp Set.Icc_self (
-            rw
-              (e_variation_on-subsingleton g (
-                Set.Subsingleton.fold λ p hp q hq.
-                  Set.mem-singleton_iff.0 (hp ⬝₁) ∙ sym (Set.mem-singleton_iff.0 (hq ⬝₁))))
-              (Tendsto.comp (EnnReal.Tendsto.to_real EnnReal.zero-ne-top) (
-                Tendsto.mono_left (Tendsto-e_variation_on-Icc-zero_left hg hx)
-                  (nhds_within_mono x Set.inter-subset_left)))) in
-        ContinuousWithinAt.congr_of_mem
-          (ContinuousWithinAt.add {g = λ _. variation_on_from_to g s a x} (ContinuousWithinAt.neg H)
-            ContinuousWithinAt.const)
-          (λ y hy.
-            let e : variation_on_from_to g s y x
-                ≡ EnnReal.to_real (e_variation_on g (s ∩ Set.Icc y x)) =
-              ite-eq_left {h = oα.to_decidable_le y x} (hy ⬝₁) in
-            rw (← variation_on_from_to-add (locally_bounded_variation_on hg) as' xs (dec (hy ⬝₀)),
-                add_comm _, variation_on_from_to-eq-neg-swap g s x y)
-              (ap (λ z. - z + variation_on_from_to g s a x) e))
-          (dec (in_and xs le_rfl))
+pub from WithBot use has_edist as WithBot-has_edist
 
-    pub ContinuousWithinAt-variation_on_from_to-inter-Iic_iff :
-        {s : Set α} {g : α → M} (hg : BoundedVariationOn g s) {a x : α} (as' : a ∈ s) (xs : x ∈ s)
-        → ContinuousWithinAt (variation_on_from_to g s a) (s ∩ Set.Iic x) x
-          ↔ ContinuousWithinAt g (s ∩ Set.Iic x) x
-    unfolding ContinuousWithinAtᵖ Eventuallyᵖ Set Set.Icc Set.Iic Set.inter ◌∈ᵖ◌ edist enorm norm
-    ContinuousWithinAt-variation_on_from_to-inter-Iic_iff {s} {g} hg {a} {x} as' xs =
-        (λ h. Tendsto.iff_edist-Tendsto_0.1 (
-            Tendsto.of_Tendsto_of_Tendsto_of_le_of_le' {f = λ x'. edist (g x') (g x)} {g = λ _. 𝟘}
-              Tendsto.const-nhds (simp (Tendsto.iff_edist-Tendsto_0 {α = ℝ} {β = α} {l = _}) at h)
-              (simp (zero_leᵖ {α = ℝ≥0∞} {a = _}) (Eventually.true (𝓝⟨ s ∩ Set.Iic x ⟩ x)))
-              (Filter.mp_mem {f = 𝓝⟨ s ∩ Set.Iic x ⟩ x} {s = s ∩ Set.Iic x}
-                {t = set_of λ x'.
-                  edist (g x') (g x)
-                  ≤ᵖ edist (variation_on_from_to g s a x') (variation_on_from_to g s a x)}
-                self_mem-nhds_within
-                (Filter.univ-mem' {f = 𝓝⟨ s ∩ Set.Iic x ⟩ x}
-                  {s = set_of λ y.
-                    y ∈ᵖ (s ∩ Set.Iic x)
-                    →ᵖ edist (g y) (g x)
-                      ≤ᵖ edist (variation_on_from_to g s a y) (variation_on_from_to g s a x)}
-                  λ y. dec (
-                    in_all λ hy.
-                      subst⁻¹ (λ (x' : ℝ). El (edist (g y) (g x) ≤ᵖ ‖ x' ‖ₑ))
-                        (variation_on_from_to-sub_right (locally_bounded_variation_on hg) {b = y}
-                          as' (dec (hy ⬝₀)) xs)
-                        (rw (variation_on_from_to-eq_of_ge g s {a = x} {b = y} (dec (hy ⬝₁)),
-                            enorm-neg _,
-                            Real.enorm-to_real (BoundedVariationOn.unfold
-                                (mono hg (Set.inter-subset_left {s = s} {t = Set.Icc y x}))))
-                          (e_variation_on-edist-le g {s = s ∩ Set.Icc y x} {x = y} {y = x}
-                            (in_and (hy ⬝₀) (in_and (le_refl y) (hy ⬝₁)))
-                            (in_and xs (in_and (hy ⬝₁) (le_refl x))))))))),
-          ContinuousWithinAt-variation_on_from_to-inter-Iic hg as' xs)
+pub mod Option where
+  pub mod WeakPseudoEMetricSpace where
+    pub of_is_open_embedding-topology-le {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃tα : TopologicalSpace (Option α)⦄
+        ⦃m : Root.WeakPseudoEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄ (h_edist : edα ≐ to_edist)
+        (h : IsOpenEmbedding (some-at {α = α})) (s : Set (Option α))
+        → IsOpen s
+        → IsOpen⟬ (uniform_space_of_edist
+              (edist ⦃i = edα⦄)
+              (coe 1 0
+                (i. (x : Option α) → edist ⦃i = out_eq h_edist i⦄ x x ≐ 𝟘)
+                λ x. in_eq (edist_self' m x))
+              (coe 1 0
+                (i. (x y : Option α)
+                  → edist ⦃i = out_eq h_edist i⦄ x y ≐ edist ⦃i = out_eq h_edist i⦄ y x)
+                λ x y. in_eq (edist_comm' m x y))
+              (coe 1 0
+                (i. (x y z : Option α)
+                  → edist ⦃i = out_eq h_edist i⦄ x z
+                    ≤ edist ⦃i = out_eq h_edist i⦄ x y + edist ⦃i = out_eq h_edist i⦄ y z)
+                (edist_triangle' m))).to_topological_space ⟭
+            s
+    unfolding ◌≤ᵖ◌ edist
+    of_is_open_embedding-topology-le {α} ⦃m⦄ ⦃edα⦄ h_edist h s so =
+        let e = sym (out_eq h_edist) in
+        (EMetric.IsOpen-iff
+            ⦃metα = PseudoEMetricSpace.of_edist _
+              (subst (λ d. (x : Option α) → d.edist x x ≐ 𝟘) e λ x. in_eq (edist_self' m x))
+              (subst (λ d. (x y : Option α) → d.edist x y ≐ d.edist y x) e
+                λ x y. in_eq (edist_comm' m x y))
+              (subst (λ d. (x y z : Option α) → d.edist x z ≤ d.edist x y + d.edist y z) e
+                (edist_triangle' m))⦄).1
+          λ x xs. subst (λ d. ∃ λ (ε : ℝ≥0∞). ε > 𝟘 × eball ⦃edα = d⦄ x ε ⊆ s) e (go x xs)
+      where
+        go : (x : Option α) → x ∈ s → ∃ λ (ε : ℝ≥0∞). ε > 𝟘 × eball ⦃edα = to_edist⦄ x ε ⊆ s
+        go none xs =
+            let z : 𝟘 < 𝟙 = zero-lt-one ⦃h = NeZero.one⦄ in
+            ∣ (𝟙, (z, rw (ball-infty_of_pos z) (Set.singleton-subset_iff.1 xs))) ∣₁
+        go (some a) xs =
+            obtain
+              ((EMetric.IsOpen-iff
+                  ⦃metα = PseudoEMetricSpace.of_edist edist m.edist_self' m.edist_comm'
+                    m.edist_triangle'⦄).0
+                (Root.WeakPseudoEMetricSpace.topology-le
+                  ⬝ (some-at ⁻¹' s)
+                  ⬝ Continuous.IsOpen-preimage (IsOpenEmbedding.continuous h) s so)
+                a (Set.mem-preimage.1 xs))
+              λ ε p. ∣ (ε, (p.0, rw (← some-eball a ε) (Set.image-subset_iff.1 p.1))) ∣₁
 
-    pub ContinuousWithinAt-variation_on_from_to-Iic :
-        {g : α → M} (hg : BoundedVariationOn g Set.univ) {a x : α}
-        (hx : ContinuousWithinAt g (Set.Iic x) x)
-        → ContinuousWithinAt (variation_on_from_to g Set.univ a) (Set.Iic x) x
-    ContinuousWithinAt-variation_on_from_to-Iic hg {a} {x} hx = rw Set.univ-inter at (
-        ContinuousWithinAt-variation_on_from_to-inter-Iic hg (Set.mem-univ a) (Set.mem-univ x)
-          (ContinuousWithinAt.mono hx Set.inter-subset_right))
+pub mod WithTop where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ where
+    mod _ ⦃m : WeakPseudoEMetricSpace α⦄ where
+      pub weak_pseudo_emetric_space-edist_self : (x : WithTop α) → edist x x ≐ 𝟘
+      unfolding WithTop
+      weak_pseudo_emetric_space-edist_self = recode (Option.edist_self' m)
 
-    pub ContinuousWithinAt-variation_on_from_to-left_lim-Iic :
-        ⦃t3M : T3Space M⦄ ⦃cplM : CompleteSpace M⦄ {g : α → M} (hg : BoundedVariationOn g Set.univ)
-        {a x : α}
-        → ContinuousWithinAt (variation_on_from_to (Function.left_lim g) Set.univ a) (Set.Iic x) x
-    ContinuousWithinAt-variation_on_from_to-left_lim-Iic hg =
-        search (ContinuousWithinAt-variation_on_from_to-Iic, left_lim, ContinuousWithinAt-left_lim)
+      pub weak_pseudo_emetric_space-edist_comm : (x y : WithTop α) → edist x y ≐ edist y x
+      unfolding WithTop
+      weak_pseudo_emetric_space-edist_comm = recode (Option.edist_comm' m)
 
-    pub ContinuousWithinAt-variation_on_from_to_iff :
-        {s : Set α} {g : α → M} (hg : BoundedVariationOn g s) {a x : α} (as' : a ∈ s) (xs : x ∈ s)
-        → ContinuousWithinAt (variation_on_from_to g s a) s x ↔ ContinuousWithinAt g s x
-    ContinuousWithinAt-variation_on_from_to_iff hg as' xs =
-        Iff.trans ContinuousWithinAt.iff_continuous_left_right (
-          Iff.trans
-            (Iff.and (ContinuousWithinAt-variation_on_from_to-inter-Iic_iff hg as' xs)
-              (ContinuousWithinAt-variation_on_from_to-inter-Ici_iff hg as' xs))
-            (Iff.symm ContinuousWithinAt.iff_continuous_left_right))
+      pub weak_pseudo_emetric_space-edist-triangle :
+          (x y z : WithTop α) → edist x z ≤ edist x y + edist y z
+      unfolding WithTop
+      weak_pseudo_emetric_space-edist-triangle = Option.edist_triangle' m
 
-    pub ContinuousAt-variation_on_from_to_iff :
-        {g : α → M} (hg : BoundedVariationOn g Set.univ) (a x : α)
-        → ContinuousAt (variation_on_from_to g Set.univ a) x ↔ ContinuousAt g x
-    ContinuousAt-variation_on_from_to_iff {g} hg a x =
-        Iff.trans (Iff.symm (ContinuousWithinAt.univ _ x)) (
-          Iff.trans
-            (ContinuousWithinAt-variation_on_from_to_iff hg (Set.mem-univ a) (Set.mem-univ x))
-            (ContinuousWithinAt.univ g x))
+    -- If `α` has a topology induced by a linear order and is a weak pseudo extended metric space,
+    -- so is `WithTop α`
+    instance abbrev pub weak_pseudo_emetric_space :
+        ⦃oα : LinearOrder α⦄ ⦃otα : OrderTopology α⦄ ⦃m : WeakPseudoEMetricSpace α⦄
+        → WeakPseudoEMetricSpace (WithTop α)
+    weak_pseudo_emetric_space = record {
+      to_edist = has_edist;
+      edist_self' = unfold edist in weak_pseudo_emetric_space-edist_self;
+      edist_comm' = unfold edist in weak_pseudo_emetric_space-edist_comm;
+      edist_triangle' = unfold edist in weak_pseudo_emetric_space-edist-triangle;
+      topology_le' =
+          unfold some ◌≤ᵖ◌ edist in
+          in_all λ s. in_all (
+            Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-le in_refl
+              IsOpenEmbedding-some s);
+      topology_eq_on_restrict' =
+          unfold some in
+          Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-eq_on_restrict in_refl
+            IsOpenEmbedding-some;
+    }
 
-    ContinuousAt-variation_on_from_to_iffᵖ :
-        {g : α → M} (hg : BoundedVariationOn g Set.univ) (a x : α)
-        → ContinuousAtᵖ (variation_on_from_to g Set.univ a) x ≡ ContinuousAtᵖ g x
-    ContinuousAt-variation_on_from_to_iffᵖ hg a x =
-        propext (ContinuousAt-variation_on_from_to_iff hg a x)
+pub from WithTop use weak_pseudo_emetric_space as WithTop-weak_pseudo_emetric_space
 
-    pub Countable-not-ContinuousAt : {g : α → M} (hf : BoundedVariationOn g Set.univ)
-        → Set.Countable (set_of λ (x : α). ¬ᵖ ContinuousAtᵖ g x)
-    Countable-not-ContinuousAt hf =
-        Nontriviality.Subsingleton-or-Nontrivial_elim {α = α}
-          (λ a. Set.Countable.of_Subsingleton ⦃ssα = a⦄ _)
-          λ a.
-            let instance ia =
-              Elab.Tactic-nonempty_to_inhabited α (Nontrivial.to_nonempty ⦃ntα = a⦄) in
-            simp (← ContinuousAt-variation_on_from_to_iffᵖ hf default) (
-              Monotone.Countable-not-ContinuousAt (MonotoneOn.univ.0 (
-                variation_on_from_to-monotone_on (locally_bounded_variation_on hf)
-                  (Set.mem-univ (default {α = α})))))
+pub mod Option where
+  pub mod WeakPseudoEMetricSpace where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ where
+      pub of_is_open_embedding-edist-triangle-edist_triangle_dual :
+          ⦃m : Root.WeakPseudoEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄ (h_edist : edα ≡ to_edist)
+          (x y z : Option α)
+          → edist ⦃i = edα⦄ x z ≤ edist ⦃i = edα⦄ x y + edist ⦃i = edα⦄ y z
+      of_is_open_embedding-edist-triangle-edist_triangle_dual ⦃m⦄ h_edist x y z =
+          rw h_edist (edist_triangle' m x y z)
 
-pub mod LocallyBoundedVariationOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {f : α → ℝ} {s : Set α}
-      (h : LocallyBoundedVariationOn f s) where
-    -- If a real-valued function has bounded variation on a set, then it is a difference of monotone
-    -- functions there. Moreover, one can make sure that the two monotone functions add up to the
-    -- variation of `f`.
-    pub exists_MonotoneOn-sub-MonotoneOn' : ∃₂ λ (p q : α → ℝ).
-        MonotoneOn p s
-        × (MonotoneOn q s
-            × (f ≡ p - q
-                × ((x : α)
-                    → x ∈ s
-                    → (y : α) → y ∈ s
-                    → p y - p x + (q y - q x) ≡ variation_on_from_to f s x y)))
-    exists_MonotoneOn-sub-MonotoneOn' =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ e. rw e (
-            witness₂ f 𝟘 (Set.Subsingleton.monotone_on f Set.Subsingleton.empty,
-              (Set.Subsingleton.monotone_on 𝟘 Set.Subsingleton.empty, (sym (sub-zero f),
-              λ _ hx _ _. absurd ((Set.mem-empty_iff_false _).0 hx))))))
-          λ h'. obtain (Set.Nonempty.unfold h') λ c cs.
-            witness₂ (λ x. (variation_on_from_to f s c x + f x) / # 2)
-              (λ x. (variation_on_from_to f s c x - f x) / # 2)
-              (MonotoneOn.fold λ x hx y hy hxy.
-                  div-le-div_of_nonneg_right
-                    (MonotoneOn.unfold (variation_on_from_to-add_self_MonotoneOn h cs) x hx y hy
-                      hxy)
-                    (by_numbers (over_field ℝ) (reify terms) tt),
-                (MonotoneOn.fold λ x hx y hy hxy.
-                  div-le-div_of_nonneg_right
-                    (tsub-le_iff_right.1 (
-                      simp tsub-le_iff_right at (
-                        MonotoneOn.unfold (variation_on_from_to-sub_self_MonotoneOn h cs) x hx y hy
-                          hxy)))
-                    (by_numbers (over_field ℝ) (reify terms) tt),
-                (fun_ext λ x.
-                  let a : f x
-                      ≡ (variation_on_from_to f s c x + f x) / # 2
-                        - (variation_on_from_to f s c x - f x) / # 2 =
-                    by_field (reify terms) tt in
-                  a,
-                λ x hx _ hy.
-                  rw (← variation_on_from_to-add h hx cs hy,
-                      variation_on_from_to-eq-neg-swap f s x c)
-                    (by_field (reify terms) tt))))
+      pub of_is_open_embedding-edist_comm-edist_comm_dual :
+          ⦃m : Root.WeakPseudoEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄ (h_edist : edα ≡ to_edist)
+          (x y : Option α)
+          → edist ⦃i = edα⦄ x y ≡ edist ⦃i = edα⦄ y x
+      of_is_open_embedding-edist_comm-edist_comm_dual ⦃m⦄ h_edist x y =
+          rw h_edist (edist_comm' m x y)
 
-    -- If a real-valued function has bounded variation on a set, then it is a difference of monotone
-    -- functions there.
-    pub exists_MonotoneOn-sub-MonotoneOn :
-        ∃₂ λ (p q : α → ℝ). MonotoneOn p s × (MonotoneOn q s × f ≡ p - q)
-    exists_MonotoneOn-sub-MonotoneOn =
-        obtain₂ exists_MonotoneOn-sub-MonotoneOn'
-          λ p q r. ∣ (p, ∣ (q, (r.0, (r.1.0, r.1.1.0))) ∣₁) ∣₁
+      pub of_is_open_embedding-topology-eq_on_restrict-topology_eq_on_restrict_dual :
+          ⦃tα : TopologicalSpace (Option α)⦄ ⦃m : Root.WeakPseudoEMetricSpace α⦄
+          ⦃edα : EDist (Option α)⦄ (h_edist : edα ≡ to_edist)
+          (h : IsOpenEmbedding (some-at {α = α})) (x : Option α) (r : ℝ≥0∞)
+          → IsOpen ((λ (s : ↥ (eball ⦃edα = edα⦄ x ∞)). s.0) ⁻¹' eball ⦃edα = edα⦄ x r)
+      of_is_open_embedding-topology-eq_on_restrict-topology_eq_on_restrict_dual ⦃edα⦄ h_edist h x
+            r =
+          of_is_open_embedding-topology-eq_on_restrict ⦃edα = _⦄ (in_eq h_edist) h x r
+
+      pub of_is_open_embedding-edist_self-edist_self_dual :
+          ⦃m : Root.WeakPseudoEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄ (h_edist : edα ≡ to_edist)
+          (x : Option α)
+          → edist ⦃i = edα⦄ x x ≡ 𝟘
+      of_is_open_embedding-edist_self-edist_self_dual ⦃m⦄ h_edist x = rw h_edist (edist_self' m x)
+
+      pub of_is_open_embedding-topology-le-topology_le_dual :
+          ⦃tα : TopologicalSpace (Option α)⦄ ⦃m : Root.WeakPseudoEMetricSpace α⦄
+          ⦃edα : EDist (Option α)⦄ (h_edist : edα ≡ to_edist)
+          (h : IsOpenEmbedding (some-at {α = α})) (s : Set (Option α)) (so : IsOpen s)
+          → IsOpen⟬ (uniform_space_of_edist
+                (edist ⦃i = edα⦄)
+                (coe 1 0
+                  (i. (x : Option α) → edist ⦃i = h_edist i⦄ x x ≐ 𝟘)
+                  λ x. in_eq (edist_self' m x))
+                (coe 1 0
+                  (i. (x y : Option α) → edist ⦃i = h_edist i⦄ x y ≐ edist ⦃i = h_edist i⦄ y x)
+                  λ x y. in_eq (edist_comm' m x y))
+                (coe 1 0
+                  (i. (x y z : Option α)
+                    → edist ⦃i = h_edist i⦄ x z
+                      ≤ edist ⦃i = h_edist i⦄ x y + edist ⦃i = h_edist i⦄ y z)
+                  (edist_triangle' m))).to_topological_space ⟭
+              s
+      unfolding ◌≤ᵖ◌ edist
+      of_is_open_embedding-topology-le-topology_le_dual ⦃m⦄ ⦃edα⦄ h_edist h s so =
+          (EMetric.IsOpen-iff
+              ⦃metα = PseudoEMetricSpace.of_edist (edist ⦃i = edα⦄)
+                (rw h_edist λ x. in_eq (edist_self' m x))
+                (rw h_edist λ x y. in_eq (edist_comm' m x y)) (rw h_edist (edist_triangle' m))⦄).1
+            go
+        where
+          go : (x : Option α) → x ∈ s → ∃ λ (ε : ℝ≥0∞). ε > 𝟘 × eball ⦃edα = edα⦄ x ε ⊆ s
+          go none hx = rw h_edist (
+              ∣ (𝟙, (zero-lt-one ⦃h = NeZero.one⦄,
+                rw (ball-infty_of_pos (zero-lt-one ⦃h = NeZero.one⦄))
+                  (Set.singleton-subset_iff.1 hx))) ∣₁)
+          go (some a) hx = rw h_edist (
+              obtain
+                ((EMetric.IsOpen-iff
+                    ⦃metα = PseudoEMetricSpace.of_edist edist m.edist_self' m.edist_comm'
+                      m.edist_triangle'⦄).0
+                  (mathlib.Topology.EMetricSpace.Defs.WeakPseudoEMetricSpace.topology-le
+                    ⬝ _
+                    ⬝ Continuous.IsOpen-preimage (IsOpenEmbedding.continuous h) s so)
+                  a (Set.mem-preimage.1 hx))
+                λ ε p. ∣ (ε, (p.0, rw (← some-eball) (Set.image-subset_iff.1 p.1))) ∣₁)
+
+pub mod WithBot where
+  instance abbrev pub weak_pseudo_emetric_space {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      ⦃otα : OrderTopology α⦄ ⦃m : WeakPseudoEMetricSpace α⦄
+      → WeakPseudoEMetricSpace (WithBot α)
+  weak_pseudo_emetric_space {α} = record {
+    to_edist = has_edist;
+    edist_self' =
+        unfold WithBot edist in
+        recode (
+          Option.WeakPseudoEMetricSpace.of_is_open_embedding-edist_self-edist_self_dual {α = α}
+            refl);
+    edist_comm' =
+        unfold WithBot edist in
+        recode (
+          Option.WeakPseudoEMetricSpace.of_is_open_embedding-edist_comm-edist_comm_dual {α = α}
+            refl);
+    edist_triangle' =
+        unfold WithBot edist in
+        Option.WeakPseudoEMetricSpace.of_is_open_embedding-edist-triangle-edist_triangle_dual refl;
+    topology_le' =
+        unfold some ◌≤ᵖ◌ edist in
+        in_all λ s. in_all (
+          Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-le-topology_le_dual refl
+            IsOpenEmbedding-some s);
+    topology_eq_on_restrict' =
+        unfold some in
+        Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-eq_on_restrict-topology_eq_on_restrict_dual
+          refl IsOpenEmbedding-some;
+  }
+
+pub from WithBot use weak_pseudo_emetric_space as WithBot-weak_pseudo_emetric_space
+
+pub mod WithTop where
+  -- If `α` has a topology induced by a linear order and is a weak extended metric space,
+  -- so is `WithTop α`
+  instance abbrev pub weak_emetric_space {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      ⦃otα : OrderTopology α⦄ ⦃m : WeakEMetricSpace α⦄
+      → WeakEMetricSpace (WithTop α)
+  weak_emetric_space = record {
+    to_weak_pseudo_emetric_space = weak_pseudo_emetric_space;
+    eq_of_edist_eq_zero' =
+        unfold some edist in
+        Option.WeakEMetricSpace.of_is_open_embedding-eq_of_edist-eq-zero in_refl
+          IsOpenEmbedding-some;
+  }
+
+pub from WithTop use weak_emetric_space as WithTop-weak_emetric_space
+
+pub mod Option where
+  pub mod WeakEMetricSpace where
+    pub of_is_open_embedding-eq_of_edist-eq-zero-eq_of_edist_eq_zero_dual {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃tα : TopologicalSpace (Option α)⦄
+        ⦃m : Root.WeakEMetricSpace α⦄ ⦃edα : EDist (Option α)⦄ (h_edist : edα ≐ to_edist)
+        (h : IsOpenEmbedding (some-at {α = α})) {x y : Option α}
+        (xy : edist
+            ⦃i = (WeakPseudoEMetricSpace.of_is_open_embedding ⦃edα = edα⦄ h_edist h).to_edist⦄ x y
+          ≡ 𝟘)
+        → x ≡ y
+    unfolding edist
+    of_is_open_embedding-eq_of_edist-eq-zero-eq_of_edist_eq_zero_dual {α} h_edist h {x} {y} xy =
+        go x y (rw (out_eq h_edist) at xy)
+      where
+        go : (a b : Option α) → edist ⦃i = to_edist⦄ a b ≡ 𝟘 → a ≡ b
+        go none none e = refl
+        go none (some b) e = absurd (EnnReal.top-ne-zero e)
+        go (some a) none e = absurd (EnnReal.top-ne-zero e)
+        go (some a) (some b) e = ap some (eq_of_edist-eq-zero e)
+
+pub mod WithBot where
+  instance abbrev pub weak_emetric_space {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
+      ⦃otα : OrderTopology α⦄ ⦃m : WeakEMetricSpace α⦄
+      → WeakEMetricSpace (WithBot α)
+  weak_emetric_space = record {
+    to_weak_pseudo_emetric_space = weak_pseudo_emetric_space;
+    eq_of_edist_eq_zero' =
+        unfold some edist in
+        λ _ _ xy. in_eq (
+          Option.WeakEMetricSpace.of_is_open_embedding-eq_of_edist-eq-zero-eq_of_edist_eq_zero_dual
+            in_refl IsOpenEmbedding-some xy);
+  }
+
+pub from WithBot use weak_emetric_space as WithBot-weak_emetric_space
+
+pub mod OnePoint where
+  unfoldable abbrev pub has_edist-cast {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : OnePoint α₁ → OnePoint α₁ → Type κ} {a : OnePoint α₁}
+      (x : α₂ (⇑ none) (⇑ (⇓ a)))
+      → α₂ (⇑ none) a
+  unfolding OnePoint
+  has_edist-cast x = x
+
+  unfoldable abbrev pub has_edist-cast_snd {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : OnePoint α₁ → OnePoint α₁ → Type κ} {a : OnePoint α₁} {b : α₁}
+      (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a)))
+      → α₂ (⇑ (Root.some b)) a
+  unfolding OnePoint
+  has_edist-cast_snd x = x
+
+  unfoldable abbrev pub has_edist-cast_fst {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : OnePoint α₁ → OnePoint α₁ → Type κ} {a b : OnePoint α₁}
+      (x : α₂ (⇑ (⇓ a)) b)
+      → α₂ a b
+  unfolding OnePoint
+  has_edist-cast_fst x = x
+
+  abbrev pub has_edist-cases_pair {ℓ κ} :
+      {α : Type ℓ} (motive : OnePoint α → OnePoint α → Type κ) (x y : OnePoint α)
+      (h₁ : (x : α) → motive (⇑ none) (⇑ (Root.some x))) (h₂ : Unit {0} → motive (⇑ none) (⇑ none))
+      (h₃ : (x : α) → motive (⇑ (Root.some x)) (⇑ none))
+      (h₄ : (x y : α) → motive (⇑ (Root.some x)) (⇑ (Root.some y)))
+      → motive x y
+  has_edist-cases_pair motive x y h₁ h₂ h₃ h₄ =
+      has_edist-cast_fst {α₂ = motive} (elim (⇓ x) as (λ x. motive (⇑ x) y) [
+        | none ↦
+            has_edist-cast {α₂ = motive}
+              (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [ none ↦ h₂ tt | Root.some val ↦ h₁ val ])
+        | Root.some val ↦
+            has_edist-cast_snd {α₂ = motive}
+              (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
+                | none ↦ h₃ val
+                | Root.some val' ↦ h₄ val val'
+              ])
+      ])
+
+  instance abbrev pub has_edist {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ → EDist (OnePoint α)
+  has_edist = record {
+    edist = λ a b. has_edist-cases_pair (λ _ _. ℝ≥0∞) a b (λ _. ⊤) (λ _. 𝟘) (λ _. ⊤) EDist-edist;
+  }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ where
+    -- The one point compactification of a weak pseudo extended metric space is again a weak pseudo
+    -- extended metric space.
+    instance abbrev pub weak_pseudo_emetric_space :
+        ⦃m : WeakPseudoEMetricSpace α⦄ → WeakPseudoEMetricSpace (OnePoint α)
+    weak_pseudo_emetric_space ⦃m⦄ = record {
+      to_edist = has_edist;
+      edist_self' = unfold OnePoint edist in recode (Option.edist_self' m);
+      edist_comm' = unfold OnePoint edist in recode (Option.edist_comm' m);
+      edist_triangle' = unfold OnePoint edist in Option.edist_triangle' m;
+      topology_le' =
+          unfold some ◌≤ᵖ◌ edist in
+          in_all λ s. in_all (
+            Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-le in_refl
+              IsOpenEmbedding-coe s);
+      topology_eq_on_restrict' =
+          unfold some in
+          Option.WeakPseudoEMetricSpace.of_is_open_embedding-topology-eq_on_restrict in_refl
+            IsOpenEmbedding-coe;
+    }
+
+    -- The one point compactification of a weak extended metric space is again a weak extended
+    -- metric space.
+    instance abbrev pub weak_emetric_space :
+        ⦃m : WeakEMetricSpace α⦄ → WeakEMetricSpace (OnePoint α)
+    weak_emetric_space = record {
+      to_weak_pseudo_emetric_space = weak_pseudo_emetric_space;
+      eq_of_edist_eq_zero' =
+          unfold some edist in
+          Option.WeakEMetricSpace.of_is_open_embedding-eq_of_edist-eq-zero in_refl
+            IsOpenEmbedding-coe;
+    }
+
+pub from OnePoint use
+    has_edist as OnePoint-has_edist,
+    weak_pseudo_emetric_space as OnePoint-weak_pseudo_emetric_space,
+    weak_emetric_space as OnePoint-weak_emetric_space
+
+pub mod EnnReal where
+  pub weak_emetric_space-topology-le :
+      (uniform_space_of_edist
+        (λ (a a' : ℝ≥0∞).
+          edist
+            ⦃i = WeakPseudoEMetricSpace-to_edist
+              ⦃τ = TopologicalSpace.with_top_of_order_topology {ι = ℝ≥0}⦄⦄
+            (⇓ a)
+            (⇓ a'))
+        (unfold EnnReal in
+          (WeakEMetricSpace-to_weak_pseudo_emetric_space ⦃tα = _⦄
+            ⦃i = WithTop.weak_emetric_space {α = ℝ≥0}⦄).edist_self')
+        (unfold EnnReal in
+          (WeakEMetricSpace-to_weak_pseudo_emetric_space ⦃tα = _⦄
+            ⦃i = WithTop.weak_emetric_space {α = ℝ≥0}⦄).edist_comm')
+        unfold EnnReal in
+          (WeakEMetricSpace-to_weak_pseudo_emetric_space ⦃tα = _⦄
+            ⦃i = WithTop.weak_emetric_space {α = ℝ≥0}⦄).edist_triangle').to_topological_space
+      ≤ topological_space
+  unfolding EnnReal ◌<ᵖ◌ ◌≤ᵖ◌
+  weak_emetric_space-topology-le = WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_le'
+
+  pub weak_emetric_space-topology-eq_on_restrict :
+      let instance i = EDist.mk λ (a a' : ℝ≥0∞). edist (⇓ a) (⇓ a') in
+      (x r : ℝ≥0∞) → IsOpen ((λ (s : ↥ (eball x ∞)). s.0) ⁻¹' eball x r)
+  unfolding EnnReal ◌<ᵖ◌ ◌≤ᵖ◌ edist
+  weak_emetric_space-topology-eq_on_restrict =
+      WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_eq_on_restrict'
+
+  pub weak_emetric_space-eq_of_edist-eq-zero : (x y : ℝ≥0∞) → edist (⇓ x) (⇓ y) ≡ 𝟘 → x ≐ y
+  unfolding EnnReal
+  weak_emetric_space-eq_of_edist-eq-zero = WithTop.weak_emetric_space.eq_of_edist_eq_zero'
+
+  -- `ℝ≥0∞` is a weak extended metric space with its usual distance function.
+  instance abbrev pub weak_emetric_space : WeakEMetricSpace ℝ≥0∞
+  weak_emetric_space = record {
+    to_weak_pseudo_emetric_space = record {
+      to_edist = record { edist = λ a a'. W.to_edist.edist (⇓ a) (⇓ a') };
+      edist_self' = unfold edist in λ x. W.edist_self' (⇓ x);
+      edist_comm' = unfold edist in λ x y. W.edist_comm' (⇓ x) (⇓ y);
+      edist_triangle' = unfold edist in λ x y z. W.edist_triangle' (⇓ x) (⇓ y) (⇓ z);
+      topology_le' = unfold edist in weak_emetric_space-topology-le;
+      topology_eq_on_restrict' = unfold edist in weak_emetric_space-topology-eq_on_restrict;
+    };
+    eq_of_edist_eq_zero' = unfold edist in weak_emetric_space-eq_of_edist-eq-zero;
+  }
+    where
+      W : WeakPseudoEMetricSpace (WithTop ℝ≥0)
+      W = WithTop.weak_emetric_space.to_weak_pseudo_emetric_space
+
+pub from EnnReal use weak_emetric_space as EnnReal-weak_emetric_space
+
+pub mod EReal where
+  -- `EReal` is a weak extended metric space with its usual distance function.
+  instance abbrev pub weak_emetric_space : WeakEMetricSpace EReal
+  weak_emetric_space = record {
+    to_weak_pseudo_emetric_space = record {
+      to_edist = record { edist = λ a a'. EDist-edist (⇓ a) (⇓ a') };
+      edist_self' =
+          unfold edist in
+          λ x. WithBot.weak_emetric_space.to_weak_pseudo_emetric_space.edist_self' (⇓ x);
+      edist_comm' =
+          unfold edist in
+          λ x y. WithBot.weak_emetric_space.to_weak_pseudo_emetric_space.edist_comm' (⇓ x) (⇓ y);
+      edist_triangle' =
+          unfold edist in
+          λ x y z.
+            WithBot.weak_emetric_space.to_weak_pseudo_emetric_space.edist_triangle' (⇓ x) (⇓ y)
+              (⇓ z);
+      topology_le' =
+          unfold EReal ◌<ᵖ◌ ◌≤ᵖ◌ edist in
+          WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_le';
+      topology_eq_on_restrict' =
+          unfold EReal ◌<ᵖ◌ ◌≤ᵖ◌ in
+          WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_eq_on_restrict';
+    };
+    eq_of_edist_eq_zero' = unfold EReal edist in WithBot.weak_emetric_space.eq_of_edist_eq_zero';
+  }
+
+pub from EReal use weak_emetric_space as EReal-weak_emetric_space
+
+pub mod ENat where
+  -- `ℕ∞` is a weak extended metric space with its usual distance function.
+  instance abbrev pub weak_emetric_space : WeakEMetricSpace ℕ∞
+  weak_emetric_space = record {
+    to_weak_pseudo_emetric_space = record {
+      to_edist = record { edist = λ a a'. EDist-edist (⇓ a) (⇓ a') };
+      edist_self' = unfold edist in λ x. in_eq (edist_self (⇓ x));
+      edist_comm' = unfold edist in λ x y. in_eq (edist_comm (⇓ x) (⇓ y));
+      edist_triangle' = unfold edist in λ x y z. edist_triangle (⇓ x) (⇓ y) (⇓ z);
+      topology_le' =
+          unfold ENat ◌<ᵖ◌ ◌≤ᵖ◌ edist in WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_le';
+      topology_eq_on_restrict' =
+          unfold ENat ◌<ᵖ◌ ◌≤ᵖ◌ in
+          WeakEMetricSpace-to_weak_pseudo_emetric_space.topology_eq_on_restrict';
+    };
+    eq_of_edist_eq_zero' = unfold ENat edist in WithTop.weak_emetric_space.eq_of_edist_eq_zero';
+  }
+
+pub from ENat use weak_emetric_space as ENat-weak_emetric_space
+
+pub mod EnnReal where
+  pub edist-top-coe : (a : ℝ≥0) → edist ∞ (↑ℝ≥0∞ a) ≡ ∞
+  unfolding of_nn_real WithTop.some edist
+  edist-top-coe a = refl
+
+  pub edist-coe-top : (a : ℝ≥0) → edist (↑ℝ≥0∞ a) ∞ ≡ ∞
+  unfolding of_nn_real WithTop.some edist
+  edist-coe-top a = refl
+
+  pub edist-coe : (a b : ℝ≥0) → edist (↑ℝ≥0∞ a) (↑ℝ≥0∞ b) ≡ edist a b
+  unfolding of_nn_real WithTop WithTop.some edist
+  edist-coe a b = refl
+
+  mod _ (a b : ℝ≥0∞) where
+    pub edist-eq-top_iff : edist a b ≡ ∞ ↔ a ≢ b × (a ≡ ∞ ∨₁ b ≡ ∞)
+    unfolding EnnReal of_nn_real WithTop WithTop.some edist
+    edist-eq-top_iff = go a b
+      where
+        go : (a b : ℝ≥0∞)
+            → edist ⦃i = WeakPseudoEMetricSpace-to_edist ⦃τ = topological_space⦄⦄ a b
+                ≡ ⊤ ⦃topα = mathlib.Basic.EnnReal.Basic.EnnReal.has_top⦄
+              ↔ a ≢ b
+                × (a ≡ ⊤ ⦃topα = mathlib.Basic.EnnReal.Basic.EnnReal.has_top⦄
+                    ∨₁ b ≡ ⊤ ⦃topα = mathlib.Basic.EnnReal.Basic.EnnReal.has_top⦄)
+        go none none = (λ e. absurd (zero-ne-top e), λ p. absurd (p.0 refl))
+        go none (some x) = (λ _. (λ e. coe-ne-top (sym e), or_inl refl), λ _. refl)
+        go (some x) none = (λ _. (coe-ne-top, or_inr refl), λ _. refl)
+        go (some x) (some y) =
+            (λ e. absurd (edist-ne-top x y e), λ p. absurd (or_elim p.1 coe-ne-top coe-ne-top))
+
+    pub edist-eq-max : edist a b ≡ (a - b) ⊔ (b - a)
+    unfolding EnnReal of_nn_real Option.map₂ WithTop WithTop.map₂ WithTop.some edist
+    edist-eq-max = go a b
+      where
+        go : (a b : ℝ≥0∞)
+            → edist ⦃i = WeakPseudoEMetricSpace-to_edist ⦃τ = topological_space⦄⦄ a b
+              ≡ (a - b) ⊔ (b - a)
+        go none none = simp (tsub_self ⦃oα = partial_order⦄ _, max_self ⦃oα = linear_order⦄ _)
+        go none (some x) = simp (top-sub coe-ne-top, sub-top)
+        go (some x) none = simp (sub-top, top-sub coe-ne-top)
+        go (some x) (some y) =
+            rw (← coe_nnreal_EnnReal-nndist x y, NnReal.nndist-eq) (simp (← coe-sub, coe_inj) refl)
+
+    pub edist-le_iff_le-add_left : (c : ℝ≥0∞) → edist a b ≤ c ↔ a ≤ c + b × b ≤ c + a
+    edist-le_iff_le-add_left c =
+        simp (Up.Weak.EnnReal.edist-eq-max, sup-le_iff, tsub-le_iff_right) Iff.rfl
+
+    pub edist-le_iff_le-add_right : (c : ℝ≥0∞) → edist a b ≤ c ↔ a ≤ b + c × b ≤ a + c
+    edist-le_iff_le-add_right c =
+        simp (Up.Weak.EnnReal.edist-le_iff_le-add_left, add_comm c b, add_comm c a) Iff.rfl
+
+    pub sub-le-dist : a - b ≤ edist a b
+    sub-le-dist =
+        rw Up.Weak.EnnReal.edist-eq-max
+          (le_imp_le_of_le_of_le (le_refl (a - b)) (le-max_left (a - b) (b - a)) (le_refl (a - b)))
+
+    pub le-add-edist : a ≤ b + edist a b
+    le-add-edist =
+        le_imp_le_of_le_of_le (le_refl a) (add-le-add (le_refl b) sub-le-dist) le-add-tsub
+
+  pub edist-zero_left : (a : ℝ≥0∞) → edist 𝟘 a ≡ a
+  edist-zero_left a =
+      rw (edist-eq-max, zero-tsub {α = ℝ≥0∞}, tsub-zero {α = ℝ≥0∞},
+        sup_of_le_right {α = ℝ≥0∞} zero-le)
+
+  pub edist-zero_right : (a : ℝ≥0∞) → edist a 𝟘 ≡ a
+  edist-zero_right a =
+      rw (edist-eq-max, tsub-zero {α = ℝ≥0∞}, zero-tsub {α = ℝ≥0∞},
+        sup_of_le_left {α = ℝ≥0∞} zero-le)
+
+  mod _ (a b : ℝ≥0∞) {c : ℝ≥0∞} (hc : c ≢ ∞) where
+    pub edist-add_left : edist (c + a) (c + b) ≡ edist a b
+    edist-add_left = simp (edist-eq-max, add-sub-add-eq-sub_left hc)
+
+    pub edist-add_right : edist (a + c) (b + c) ≡ edist a b
+    edist-add_right = simp (edist-eq-max, add-sub-add-eq-sub_right hc)
+
+    pub edist-mul_left : edist (c * a) (c * b) ≡ c * edist a b
+    edist-mul_left =
+        rw (edist-eq-max, edist-eq-max, mul-max {α = ℝ≥0∞}, mul-sub λ _ _. hc, mul-sub λ _ _. hc)
+
+    pub edist-mul_right : edist (a * c) (b * c) ≡ edist a b * c
+    edist-mul_right = rw (edist-eq-max (a * c), edist-eq-max a, max-mul (a - b), sub-mul λ _ _. hc,
+        sub-mul λ _ _. hc)
+
+-- ── rulesets
+pub ruleset simps = (EnnReal.edist-eq-top_iff, EnnReal.edist-coe, EnnReal.edist-zero_left,
+    EnnReal.edist-zero_right, EnnReal.edist-top-coe, EnnReal.edist-add_right,
+    EnnReal.edist-add_left, EnnReal.edist-coe-top, Option.edist-none-none, Option.edist-none-some,
+    Option.edist-some-none, Option.edist-some-some)

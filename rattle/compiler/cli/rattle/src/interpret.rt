@@ -1,77 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The step that runs a program's MIR.
+//! The `rattle` command: `cli`'s steps that compile, and those that optimize, prove and interpret.
 
-use base::ItemId;
-use cli::arguments::Arguments;
-use cli::header::Kind;
-use cli::{disk, messages, steps};
-use codegen::Unit;
-use interpreter::{Options, Program};
-use mir_library::Foreign;
+#![targets("x86_64-linux")]
+#![total(derives)]
+
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+
+mod assembly;
+mod axioms;
+mod bodies;
+mod build;
+mod config;
+mod expand;
+mod foreign;
+mod hosted;
+mod ids;
+mod inputs;
+mod interpret;
+mod notes;
+mod proofs;
+mod proved;
+mod sources;
+mod testing;
+
+use cli::arguments::{Arguments, Level, Step, USAGE};
+use cli::disk;
+use pool::{Pool, Started};
 use std::io::Write;
+use std::process::ExitCode;
+use std::thread::Builder;
 
-#[never_panics]
+/// It can't say when it panics, so it only calls what does.
 #[unconfined]
-pub fn run(arguments: &Arguments<'_>) -> Result<(), String> {
-    let (mut units, mut foreign) = (Vec::new(), Vec::new());
-    for path in &arguments.inputs {
-        let (_, (unit, own)) = disk::read_with_limits::<(Unit, Foreign)>(
-            path,
-            Kind::Mir,
-            arguments.limits,
-        )?;
-        foreign.append(&mut own.names().to_vec());
-        units.push(unit);
+fn main() -> ExitCode {
+    start()
+}
+
+#[unconfined]
+fn start() -> ExitCode
+    panics_only_if { AnttMayPanic }
+{
+    // This thread takes a share of the pool's work, so it needs as much stack as a worker has.
+    let thread = Builder::new().stack_size(limits::WORKER_STACK_BYTES).spawn(
+        ||
+            panics_only_if { AnttMayPanic }
+        { cli::finish(run()) },
+    );
+
+    match thread {
+        Ok(thread) => thread.join(),
+        Err(_) => cli::finish(Err(String::from("error: can't start a thread"))),
+    }
+}
+
+#[unconfined]
+fn run() -> Result<(), String>
+    panics_only_if { AnttMayPanic }
+{
+    let Ok(words) = std::env::try_args() else {
+        return Err(String::from("error: can't read the arguments as UTF-8"));
+    };
+    let words: Vec<String> = words.skip(1).collect();
+    if asks_for_help(&words) {
+        return print_usage();
     }
 
-    steps::check_ids(&units, arguments.crate_name)?;
-    for each in &units {
-        crate::foreign::check_ids(each, &foreign)?;
+    let arguments = Arguments::parse(&words)?;
+    disk::remove_old_output(arguments.output)?;
+    if !arguments.if_io_tests.is_empty() && !testing::has_io_test(&arguments.if_io_tests)? {
+        return disk::write(arguments.output, &[]);
     }
 
-    let main = ItemId::root(arguments.crate_name).child("main");
-    let (mut program, mut has_main) = (Program::new(arguments.limits), false);
-    for unit in &units {
-        for function in unit.functions() {
-            has_main |= function.id() == main && can_be_main(&function.item().get());
-            program.add_function(
-                function.id(),
-                function.name().as_str(),
-                function.item().clone(),
-            );
+    // The other steps run side by side, so they don't assume that they have the machine.
+    let mut threads = 1;
+    if matches!(arguments.step, Step::Build)
+        && let Ok(processors) = std::thread::available_parallelism()
+    {
+        threads = processors.get();
+    }
+    let most = arguments.threads.unwrap_or(threads);
+
+    // Unless it is told, a clean build finds out how many of them it has work for.
+    let may_grow = arguments.threads.is_none() && !arguments.is_incremental;
+    let first = if may_grow {
+        most.min(limits::OPENING_THREADS)
+    } else {
+        most
+    };
+    let started = Started::new();
+    let pool = Pool::noting(first, &started);
+
+    match arguments.step {
+        Step::Expand => expand::run(&arguments, &pool),
+        Step::Logic => proofs::logic(&arguments),
+        Step::Contracts => proofs::contracts(&arguments, &pool),
+        Step::Theorem => proofs::theorem(&arguments, &pool),
+        Step::Typing => proofs::typing(&arguments),
+        Step::Verdict if arguments.image.is_some() => {
+            proofs::conditional_verdict(&arguments, &pool)
         }
-        for declaration in unit.declarations() {
-            program.add_declaration(declaration.id(), declaration.item().clone());
+        Step::Verdict => proofs::verdict(&arguments, &pool),
+        Step::Interpret => interpret::run(&arguments),
+        Step::Build => {
+            build::build(&arguments, &pool, &started, most)?;
+            pool.end(started);
+            Ok(())
         }
+        Step::Bodies => bodies::bodies(&arguments, &pool),
+        Step::Export => bodies::export(&arguments),
+        Step::Object if !matches!(arguments.level(), Level::Baseline) => {
+            bodies::object(&arguments, &pool)
+        }
+        Step::Interface
+        | Step::CodegenInterface
+        | Step::Shims
+        | Step::Mir
+        | Step::Object
+        | Step::Imports
+        | Step::Link => { cli::compile(&arguments, &pool) }
+        Step::TestList => testing::list(&arguments, &pool),
     }
+}
 
-    if !has_main {
-        return Err(format!(
-            "error: {}",
-            messages::no_main(&format!("{}::main", arguments.crate_name))
-        ));
-    }
-
-    let mut options = Options::new();
-    options.has_inputs = true;
-    options.system_calls = runtime::system_call_names();
-    options.limits = arguments.effort();
-    options.seed = arguments.seed.unwrap_or(0);
-    let run = program.run(main, &[], &options);
-    std::io::stdout().write_all(run.stdout()).map_err(
-        |error| format!("error: can't print the program's output: {error}"),
-    )?;
-    std::io::stderr().write_all(run.stderr()).map_err(
-        |error| format!("error: can't print the program's errors: {error}"),
-    )?;
-    disk::write(arguments.output, format!("{run}\n").as_bytes())
+/// A later word may be an option's value.
+#[never_panics]
+fn asks_for_help(words: &[String]) -> bool {
+    words.iter().take(2).any(|word| word.as_str() == "--help")
 }
 
 #[never_panics]
-fn can_be_main(function: &mir::Function<'_>) -> bool {
-    function.generics.parameter_count == 0
-        && function.parameters.len() == 0
-        && matches!(function.result, mir::Ty::Int(mir::IntTy::U8))
+#[unconfined]
+fn print_usage() -> Result<(), String> {
+    let outcome = std::io::stdout().write_all(format!("{USAGE}\n").as_bytes());
+    outcome.map_err(|error| format!("error: can't print the usage: {error}"))
 }

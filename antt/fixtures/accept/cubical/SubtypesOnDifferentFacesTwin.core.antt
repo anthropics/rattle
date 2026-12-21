@@ -1,7 +1,6 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The two clauses in the other order are the same cofibration.
-
-ok : (A : Type 0) (a : A) (i : 𝕀) → Sub A [i = 0 ∨ i = 1 ↦ a] → Sub A [i = 1 ∨ i = 0 ↦ a]
-ok = λ A a (i : 𝕀) t. t
+-- Twin of reject/cubical/SystemOfLinesIsNoType.core.antt, with the type of lines `Ext (j. A) []`.
+ok : (A : Type 0) (i : 𝕀) → [i = 0 ∨ i = 1] → Type 0
+ok = λ A (i : 𝕀). λ [i = 0 ∨ i = 1]. {f : [i = 0 ↦ Ext (j. A) [] | i = 1 ↦ Ext (j. A) []]}

@@ -1,131 +1,255 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A handle's lifetime, and a value that lies in a block.
-mod Trait {𝓁} where
-from Rattle.core.specs.Unsafe.Allocator.Trait use life_of, place_at, value_in
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Kept {𝓁} use
-    Occupies, kept, kept_defining, put_in, take_out
-from Rattle.core.specs.Unsafe.Memory use bytes_at, size_of
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use given, truth
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, place
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, args, concrete_of, elastic, region, shortened, sub_args, sub_elastic, sub_fixed,
-    sub_item, sub_region
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_lifetimes, the_machine
-from RattleOwnership.Shift {𝓁} use IsAsFree
-from RattleOwnership.Stored.Meaning {𝓁} use is_below
-from RattleOwnership.Stored.Setting {𝓁} use immortal, included
-from RattleOwnership.Stored.World {𝓁} use world
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use type_size
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room, room_raw
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, along, assoc', choosing₁, comm, first, for_each_beside₁, for_each₁, forget, itself,
-    mono, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, finish, have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Lifetime use append_left, append_mono, append_right, ⊑_append, ⊑_refl
-from RattleTypes.Name {𝓁} use shortened_concrete, sub_shortened
-from RattleTypes.Rules.Borrows {𝓁} use opened
-from RattleTypes.Rules.Ownership {𝓁} use below_lengthen, below_refl, place_below
-from std.List use [], ◌++◌, ◌∷◌
-from std.Path use subst, sym, ◌∙◌, ◌≡◌
+-- A list's elements, by index.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Sequences.Array use Each, Steps
+from native.List use drop, get_elem?, get_elem?-eq-none, length, length-reverse, set, take
+from std.List use List, Memᴰ, Perm, Permᴰ, [], reverse, reverse-cons, ◌++◌, ◌∷◌
+use std.List.Permᴰ
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub life_below : (U A : Name) → Subtype U A → life_of A ⊑ life_of U
-life_below _ _ (sub_item {a} {b} s) = life_below a b s
-life_below _ _ (sub_elastic {a} {b} s) = life_below a b s
-life_below _ _ (sub_args {a} {b} {c} {d} s t) =
-    ⊑_append (⊑_trans (append_left (life_of c) (life_of d)) (life_below a c s))
-      (⊑_trans (append_right (life_of c) (life_of d)) (life_below b d t))
-life_below _ _ (sub_region l) = l
-life_below _ _ sub_fixed = ⊑_refl
-life_below _ _ _ = ⊑_refl
+pub same_or_not : (k i : ℕ) → (k ≡ i) ⊎ (k ≢ i)
+same_or_not zero zero = inl refl
+same_or_not zero (suc _) = inr λ e. omega only e
+same_or_not (suc _) zero = inr λ e. omega only e
+same_or_not (suc k) (suc i) =
+    elim (same_or_not k i) [ inl e ↦ inl (ap suc e) | inr differs ↦ inr λ e. differs (omega only e) ]
 
-pub life_shortened : (Δ : Lifetime) (A : Name) → (Δ ++ life_of A) ⊑ life_of (shortened Δ A)
-life_shortened Δ (elastic _ _ a) = life_shortened Δ a
-life_shortened Δ (args a b) =
-    ⊑_append (⊑_trans (append_mono Δ (append_left (life_of a) (life_of b))) (life_shortened Δ a))
-      (⊑_trans (append_mono Δ (append_right (life_of a) (life_of b))) (life_shortened Δ b))
-life_shortened Δ (region κ) = ⊑_refl
-life_shortened Δ other = append_right Δ (life_of other)
+mod _ {A : Type 0} where
+  pub at_bound : (list : List A) (i : ℕ) {x : A} → get_elem? list i ≡ some x → i < length list
+  at_bound [] _ found = absurd (grind only found)
+  at_bound (_ ∷ _) zero _ = omega
+  at_bound (_ ∷ rest) (suc i) found = omega only (at_bound rest i found)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub place_bytes : (T : Name) (p : Pointer) → Occupies (place_at T p) (bytes_at p (size_of T))
-  place_bytes T p x = for_each λ v. first _ ⨾ points_room _ _ _ ⨾ room_raw _ _
+  pub has_some : (list : List A) (i : ℕ) → i < length list → (x : A) × (get_elem? list i ≡ some x)
+  has_some [] _ below = absurd (omega only below)
+  has_some (x ∷ _) zero _ = (x, refl)
+  has_some (_ ∷ rest) (suc i) below = has_some rest i (omega only below)
 
-  pub below_concrete : (U T : Name) → is_below U T ⊢ truth (concrete_of U ≡ concrete_of T)
-  below_concrete U T = for_each₁ λ z. forget ⨾ give (shortened_concrete z.0 T z.1)
+  pub same_elements : (one other : List A) → ((i : ℕ) → get_elem? one i ≡ get_elem? other i) → one ≡ other
+  same_elements [] [] _ = refl
+  same_elements [] (_ ∷ _) each = absurd (grind only (each 0))
+  same_elements (_ ∷ _) [] each = absurd (grind only (each 0))
+  same_elements (_ ∷ one) (_ ∷ other) each = grind only (each 0, same_elements one other λ i. each (suc i))
 
-  -- A subtype has its type's markers.
-  pub with_marks : (U T : Name) (P : Assertion)
-      → is_below U T ∗ P ⊢ given (IsAsFree (S.mark T) (S.mark U)) (is_below U T ∗ P)
-  with_marks U T P = for_each_beside₁ _ _ λ z.
-      let same : S.mark T ≡ S.mark U =
-        S.marked.by_subtype T _ (sub_shortened z.0 T) ∙ sym (S.marked.by_subtype U _ z.1) in
-      mono (choosing₁ _ z itself) itself
-      ⨾ give (subst (IsAsFree (S.mark T)) same (record { send = λ is. is; sync = λ is. is }))
+  pub drop_at : (list : List A) (i : ℕ) {x : A} → get_elem? list i ≡ some x → drop i list ≡ x ∷ drop (suc i) list
+  drop_at [] _ found = absurd (grind only found)
+  drop_at (_ ∷ _) zero found = grind only found
+  drop_at (_ ∷ rest) (suc i) found = drop_at rest i found
 
-  pub value_kept : (life : Lifetime) (T : Name) (p : Pointer) (m : Model)
-      → kept life (place_at T p) (bytes_at p (size_of T)) m ⊢ mean (value_in life T p m)
-  unfolding value_in
-  value_kept life T p m =
-      choosing₁ _ (T, tt) (add_emp ⨾ mono (below_refl T) itself ⨾ with_marks T T _)
+  pub at_set_same : (list : List A) (i : ℕ) (v : A) → i < length list → get_elem? (set list i v) i ≡ some v
+  at_set_same [] _ _ below = absurd (omega only below)
+  at_set_same (_ ∷ _) zero _ _ = refl
+  at_set_same (_ ∷ rest) (suc i) v below = at_set_same rest i v (omega only below)
 
-  pub value_defining : (life : Lifetime) (T : Name) (p : Pointer) (m : Model)
-      → mean (value_in life T p m) ⊢ defining (value_in life T p m)
-  unfolding value_in
-  value_defining life T p m = for_each₁ λ z.
-      choosing₁ _ z
-        (for_each λ is. mono itself (kept_defining life (place_at z.0 p) _ m itself) ⨾ give is)
+  pub at_set_other : (list : List A) (i k : ℕ) (v : A) → k ≢ i → get_elem? (set list i v) k ≡ get_elem? list k
+  at_set_other [] _ _ _ _ = refl
+  at_set_other (_ ∷ _) zero zero _ differs = absurd (differs refl)
+  at_set_other (_ ∷ _) zero (suc _) _ _ = refl
+  at_set_other (_ ∷ _) (suc _) zero _ _ = refl
+  at_set_other (_ ∷ rest) (suc i) (suc k) v differs = at_set_other rest i k v λ e. differs (ap suc e)
 
-  pub value_lengthen : {T : Name} (Δ life : Lifetime) (U : Name) (p : Pointer) (m : Model)
-      → Subtype T (shortened Δ U)
-      → immortal Δ ∗ mean (value_in life T p m) ⊢ mean (value_in life U p m)
-  unfolding value_in
-  value_lengthen Δ life U p m s =
-      comm _ _
-      ⨾ for_each_beside₁ _ _ λ z. choosing₁ _ z (
-          comm _ _
-          ⨾ mono itself (for_each λ _. itself)
-          ⨾ assoc' _ _ _
-          ⨾ mono (below_lengthen Δ z.0 U s) itself
-          ⨾ with_marks z.0 U _)
+  pub at_set : (list : List A) (i k : ℕ) (v : A) {x : A}
+      → get_elem? (set list i v) k ≡ some x
+      → ((k ≡ i) × (x ≡ v)) ⊎ ((k ≢ i) × (get_elem? list k ≡ some x))
+  at_set [] _ _ _ found = absurd (grind only found)
+  at_set (_ ∷ _) zero zero _ found = inl (refl, grind only found)
+  at_set (_ ∷ _) zero (suc _) _ found = inr (λ e. omega only e, found)
+  at_set (_ ∷ _) (suc _) zero _ found = inr (λ e. omega only e, found)
+  at_set (_ ∷ rest) (suc i) (suc k) v found = elim (at_set rest i k v found) [
+    | inl same ↦ inl (ap suc same.0, same.1)
+    | inr other ↦ inr (λ e. other.0 (omega only e), other.1)
+  ]
 
-  pub value_put : (G : Assertion) (life : Lifetime) (T : Name) (p : Pointer) (m : Model) (τ : Token)
-      → Update
-          (world G)
-          (opened life (bytes_at p (size_of T)) τ ∗ place T m p)
-          (mean (value_in life T p m) ∗ alive τ)
-  value_put G life T p m τ =
-      put_in G life (place_at T p) _ m τ (place_bytes T p)
-      ▸ entailed (mono (value_kept life T p m) itself)
+  pub at_take : (list : List A) (n i : ℕ) → i < n → get_elem? (take n list) i ≡ get_elem? list i
+  at_take _ zero _ below = absurd (omega only below)
+  at_take [] (suc _) _ _ = refl
+  at_take (_ ∷ _) (suc _) zero _ = refl
+  at_take (_ ∷ rest) (suc n) (suc i) below = at_take rest n i (omega only below)
 
-  pub value_out :
-      {ν : Lifetime} (G : Assertion) (life : Lifetime) (T : Name) (p : Pointer) (m : Model)
-      (τ : Token)
-      → τ.lifetime ⊑ ν
-      → Update
-          (world G)
-          (included ν life ∗ mean (value_in life T p m) ∗ alive τ)
-          (opened life (bytes_at p (size_of T)) τ ∗ place T m p)
-  unfolding value_in
-  value_out G life T p m τ h = by do
-    begin [ "included", "value", "alive" ]
-    z ← obtain₁ "value" itself
-    have [ "value" ] [ "below", "value" ] (for_each λ _. itself)
-    e ← learn [ "below" ] (below_concrete z.0 T)
-    update [ "included", "value", "alive" ] [ "opened", "place" ]
-        (take_out G life (place_at z.0 p) (bytes_at p (size_of z.0)) m τ h)
-    finish [ "opened", "below", "place" ]
-        (mono (along (λ c. opened life (bytes_at p (type_size c)) τ) e) (place_below z.0 T m p))
+  pub at_drop : (list : List A) (n : ℕ) → get_elem? (drop n list) 0 ≡ get_elem? list n
+  at_drop _ zero = refl
+  at_drop [] (suc _) = refl
+  at_drop (_ ∷ rest) (suc n) = at_drop rest n
+
+  pub at_front : (front back : List A) (i : ℕ) → i < length front → get_elem? (front ++ back) i ≡ get_elem? front i
+  at_front [] _ _ below = absurd (omega only below)
+  at_front (_ ∷ _) _ zero _ = refl
+  at_front (_ ∷ rest) back (suc i) below = at_front rest back i (omega only below)
+
+  pub at_back : (front back : List A) (i j : ℕ)
+      → i ≡ length front + j
+      → get_elem? (front ++ back) i ≡ get_elem? back j
+  at_back [] back _ _ sum = ap (get_elem? back) (omega only sum)
+  at_back (_ ∷ _) _ zero _ sum = absurd (omega only sum)
+  at_back (_ ∷ rest) back (suc i) j sum = at_back rest back i j (omega only sum)
+
+  pub at_end : (front : List A) (x : A) → get_elem? (front ++ [ x ]) (length front) ≡ some x
+  at_end [] _ = refl
+  at_end (_ ∷ rest) x = at_end rest x
+
+  pub at_reverse : (list : List A) (i j : ℕ)
+      → i + j + 1 ≡ length list
+      → get_elem? (reverse list) i ≡ get_elem? list j
+  at_reverse [] _ _ sum = absurd (omega only sum)
+  at_reverse (x ∷ rest) i zero sum =
+      ap (λ it. get_elem? it i) (reverse-cons x rest)
+      ∙ ap (get_elem? (reverse rest ++ [ x ]))
+          (let last : i ≡ length (reverse rest) = omega only (sum, length-reverse rest) in last)
+      ∙ at_end (reverse rest) x
+  at_reverse (x ∷ rest) i (suc j) sum =
+      ap (λ it. get_elem? it i) (reverse-cons x rest)
+      ∙ at_front (reverse rest) [ x ] i (omega only (sum, length-reverse rest))
+      ∙ at_reverse rest i j (omega only sum)
+
+  pub with_last : (list : List A) (n : ℕ) {x : A}
+      → length list ≤ suc n
+      → get_elem? list n ≡ some x
+      → list ≡ take n list ++ [ x ]
+  with_last [] _ _ found = absurd (grind only found)
+  with_last (_ ∷ []) zero _ found = grind only found
+  with_last (_ ∷ _ ∷ _) zero short _ = absurd (omega only short)
+  with_last (y ∷ rest) (suc n) short found = ap (λ it. y ∷ it) (with_last rest n (omega only short) found)
+
+  -- ---- Permutations
+  --
+  -- `Perm` says only that one exists, which gives no equation of an `A` unless `A` is a set. `Permᴰ` says which.
+
+  -- Taking an `x` out of the first list leaves the second, in some order.
+  abbrev Leaves : (x : A) → List A → List A → Type 0
+  Leaves _ [] _ = ⊥
+  Leaves x (y ∷ rest) left =
+      ((y ≡ x) × Permᴰ rest left) ⊎ ((others : List A) × Leaves x rest others × Permᴰ (y ∷ others) left)
+
+  put_back : (x : A) (list left : List A) → Leaves x list left → Permᴰ list (x ∷ left)
+  put_back _ [] _ never = absurd never
+  put_back _ (_ ∷ _) _ (inl (same, moves)) = Permᴰ.cons same moves
+  put_back x (_ ∷ rest) _ (inr (others, leaves, moves)) =
+      Permᴰ.trans (Permᴰ.cons refl (put_back x rest others leaves))
+        (Permᴰ.trans (Permᴰ.swap refl refl) (Permᴰ.cons refl moves))
+
+  still_leaves : (x : A) {old new : List A} → Permᴰ old new → (left : List A) → Leaves x old left → Leaves x new left
+  still_leaves _ Permᴰ.nil _ never = never
+  still_leaves x (Permᴰ.cons heads tails) _ leaves = elim leaves [
+    | inl here ↦ inl (sym heads ∙ here.0, Permᴰ.trans (Permᴰ.symm tails) here.1)
+    | inr later ↦
+        inr (later.0, still_leaves x tails later.0 later.1, Permᴰ.trans (Permᴰ.cons (sym heads) (Permᴰ.refl _)) later.2)
+  ]
+  still_leaves _ (Permᴰ.swap {b' = second} {l = rest} down up) _ leaves = elim leaves [
+    | inl here ↦
+        inr (rest, inl (sym down ∙ here.0, Permᴰ.refl rest), Permᴰ.trans (Permᴰ.cons (sym up) (Permᴰ.refl _)) here.1)
+    | inr later ↦ elim later.1 [
+      | inl next ↦ inl (sym up ∙ next.0, Permᴰ.trans (Permᴰ.cons (sym down) next.1) later.2)
+      | inr far ↦
+          inr (second ∷ far.0, inr (far.0, far.1, Permᴰ.refl _),
+            Permᴰ.trans (Permᴰ.swap (sym up) (sym down)) (Permᴰ.trans (Permᴰ.cons refl far.2) later.2))
+    ]
+  ]
+  still_leaves x (Permᴰ.trans first second) left leaves =
+      still_leaves x second left (still_leaves x first left leaves)
+
+  pub without_first : {x : A} {old new : List A} → Permᴰ (x ∷ old) (x ∷ new) → Permᴰ old new
+  without_first {x} {old} {new} moves = elim (still_leaves x moves old (inl (refl, Permᴰ.refl old))) [
+    | inl here ↦ Permᴰ.symm here.1
+    | inr later ↦ Permᴰ.symm (Permᴰ.trans (put_back x new later.0 later.1) later.2)
+  ]
+
+  pub still_member : {x : A} {old new : List A} → Permᴰ old new → Memᴰ x old → Memᴰ x new
+  still_member Permᴰ.nil found = found
+  still_member (Permᴰ.cons heads _) (Memᴰ.head same) = Memᴰ.head (same ∙ heads)
+  still_member (Permᴰ.cons _ tails) (Memᴰ.tail later) = Memᴰ.tail (still_member tails later)
+  still_member (Permᴰ.swap down _) (Memᴰ.head same) = Memᴰ.tail (Memᴰ.head (same ∙ down))
+  still_member (Permᴰ.swap _ up) (Memᴰ.tail (Memᴰ.head same)) = Memᴰ.head (same ∙ up)
+  still_member (Permᴰ.swap _ _) (Memᴰ.tail (Memᴰ.tail later)) = Memᴰ.tail (Memᴰ.tail later)
+  still_member (Permᴰ.trans first second) found = still_member second (still_member first found)
+
+  -- With `Permᴰ.filter`, this shows that a search for a unique element finds the same one.
+  pub too_short_to_move : {old new : List A} → Permᴰ old new → length old ≤ 1 → old ≡ new
+  too_short_to_move Permᴰ.nil _ = refl
+  too_short_to_move (Permᴰ.cons heads tails) short =
+      let rests = too_short_to_move tails (omega only short) in λ i. heads i ∷ rests i
+  too_short_to_move (Permᴰ.swap _ _) short = absurd (omega only short)
+  too_short_to_move (Permᴰ.trans first second) short =
+      let same = too_short_to_move first short in
+      same ∙ too_short_to_move second (subst (λ it. length it ≤ 1) same short)
+
+  pub set_moves : (list : List A) (i : ℕ) (v : A) {x : A}
+      → get_elem? list i ≡ some x
+      → Permᴰ (x ∷ set list i v) (v ∷ list)
+  set_moves [] _ _ found = absurd (grind only found)
+  set_moves (y ∷ _) zero _ {x = x} found = let same : x ≡ y = grind only found in Permᴰ.swap same refl
+  set_moves (_ ∷ rest) (suc i) v found =
+      Permᴰ.trans (Permᴰ.swap refl refl)
+        (Permᴰ.trans (Permᴰ.cons refl (set_moves rest i v found)) (Permᴰ.swap refl refl))
+
+  pub swap_moves : (list : List A) (i j : ℕ) {x y : A}
+      → get_elem? list i ≡ some x
+      → get_elem? list j ≡ some y
+      → Permᴰ (set (set list i y) j x) list
+  swap_moves list i j {x = x} {y = y} at_i at_j =
+      let still : get_elem? (set list i y) j ≡ some y = elim (same_or_not j i) [
+        | inl same ↦ ap (get_elem? (set list i y)) same ∙ at_set_same list i y (at_bound list i at_i)
+        | inr other ↦ at_set_other list i j y other ∙ at_j
+      ] in
+      without_first (Permᴰ.trans (set_moves (set list i y) j x still) (set_moves list i y at_i))
+
+  pub set_permutes : (list : List A) (i : ℕ) (v : A) {x : A}
+      → get_elem? list i ≡ some x
+      → Perm (x ∷ set list i v) (v ∷ list)
+  set_permutes list i v found = ∣ set_moves list i v found ∣₁
+
+  pub swap_permutes : (list : List A) (i j : ℕ) {x y : A}
+      → get_elem? list i ≡ some x
+      → get_elem? list j ≡ some y
+      → Perm (set (set list i y) j x) list
+  swap_permutes list i j at_i at_j = ∣ swap_moves list i j at_i at_j ∣₁
+
+  -- ---- One step of a loop over a list. A `_next` says `i + 1`, as a goal does.
+
+  pub take_at : (list : List A) (i : ℕ) {x : A}
+      → get_elem? list i ≡ some x → take (suc i) list ≡ take i list ++ [ x ]
+  take_at [] _ found = absurd (grind only found)
+  take_at (_ ∷ _) zero found = grind only found
+  take_at (first ∷ rest) (suc i) found = ap (λ later. first ∷ later) (take_at rest i found)
+
+  pub take_written : (list : List A) (i : ℕ) (x : A)
+      → i < length list → take (suc i) (set list i x) ≡ take i list ++ [ x ]
+  take_written [] _ _ below = absurd (omega only below)
+  take_written (_ ∷ _) zero _ _ = refl
+  take_written (first ∷ rest) (suc i) x below =
+      ap (λ later. first ∷ later) (take_written rest i x (omega only below))
+
+  at_next : (part : ℕ → List A) (i : ℕ) → part (i + 1) ≡ part (suc i)
+  at_next part i =
+      let is_next : i + 1 ≡ suc i = omega in
+      ap part is_next
+
+  pub take_next : (list : List A) (i : ℕ) {x : A}
+      → get_elem? list i ≡ some x → take (i + 1) list ≡ take i list ++ [ x ]
+  take_next list i found = at_next (λ n. take n list) i ∙ take_at list i found
+
+  pub written_next : (list : List A) (i : ℕ) (x : A)
+      → i < length list → take (i + 1) (set list i x) ≡ take i list ++ [ x ]
+  written_next list i x below = at_next (λ n. take n (set list i x)) i ∙ take_written list i x below
+
+  pub drop_next : (list : List A) (i : ℕ) {x : A}
+      → get_elem? list i ≡ some x → drop i list ≡ x ∷ drop (i + 1) list
+  drop_next list i {x} found = drop_at list i found ∙ sym (at_next (λ n. x ∷ drop n list) i)
+
+  pub is_nil : (list : List A) → length list ≡ 0 → list ≡ []
+  is_nil [] _ = refl
+  is_nil (_ ∷ _) is_zero = absurd (omega only is_zero)
+
+-- For what `array::from_fn` and an array's `map` return.
+pub each_result {ℓ} : {F A B : Type 0} {post : F → A → B → F → Type ℓ} (Holds : B → Type 0)
+    → ((f : F) (x : A) (y : B) (g : F) → post f x y g → Holds y)
+    → (f : F) (items : List A) (results : List B)
+    → Steps post f items results
+    → Each Holds results
+each_result _ _ _ _ [] _ = tt
+each_result _ _ _ [] (_ ∷ _) never = absurd never.lower
+each_result Holds gives f (x ∷ xs) (y ∷ ys) (g, gave, later) =
+    (gives f x y g gave, each_result Holds gives g xs ys later)

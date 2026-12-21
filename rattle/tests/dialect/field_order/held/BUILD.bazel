@@ -1,6 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+#![dialect(Rust)]
 
-rattle_library(name = "held")
+#[repr(transparent)]
+pub struct Id(u16);
+
+#[repr(C)]
+struct Flag(u8, bool);
+
+#[repr(C)]
+pub struct Flagged(u16, Flag);

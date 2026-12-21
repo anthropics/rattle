@@ -1,55 +1,47 @@
 -- expect: accept
+-- nf: test
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In each clause `k b` is wanted at `One`, and the comparison of `Vu b` with `One` waits for the blank `b`, which `wb b` decides: `tr`. So `k b` is stood
--- for and then let through (docs/elaborator/s5 §5.3, "A term waits for its type"). Closed, its `let`s are arguments: `λ k b. k b` at `… → One`,
--- which is not well typed without what `b` stands for. The check of the written clauses elaborates each body a second time, and can make a
--- solution of that elaboration a definition of its own, admitted while the kernel is asked about the clause. Where the
--- closed term was made one, the kernel refused it, and the clause with it: "clause 2 of `test` is not well typed" (`Origin::may_be_shared`
--- now says no).
-data B : Type 0 where
-  tr fa : B
+-- `fb`'s `lk` case is handed to `fa` while a metavariable still stands for its cube, whose boundary waits for `fa`'s `lf` case. The shared case is closed over the
+-- block's common context, so that metavariable may not be applied to `fb`'s own arguments, though a blank was open in the cube's body when it was made
+-- (matches §11.9).
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-pub data N : Type 0 where
-  ze : N
-  su : N → N
+abbrev add : ℕ → ℕ → ℕ
+add zero n = n
+add (suc m) n = suc (add m n)
 
-pub record R : Type 0 where
-  pub fst : N
-  pub snd : N
+data Eq (a : ℕ) : ℕ → Type 0 where
+  rfl : Eq a a
 
-abbrev U : B → Type 0
-U tr = R
-U fa = N
+abbrev TT : ℕ → Type 0 → Type 0
+TT zero A = A
+TT (suc n) A = A
 
-data W (n : N) : Type 0 where
-  mk : W n
+record Bx (n : ℕ) (A : Type 0) : Type 0 where
+  un : TT n A
 
-data WR (r : R) : Type 0 where
-  mkR : WR r
+abbrev bx : {A : Type 0} (n : ℕ) → TT n A → Bx n A
+bx n x = record { un = x }
 
-data WB (b : B) : Type 0 where
-  mkB : WB b
+abbrev fin : {A : Type 0} (n : ℕ) → A → Eq n zero → A
+fin n a e = a
 
-abbrev One : Type 0
-One = Unit {0}
+mutual
+  data NodeH : Type 0 where
+    lf : ℕ → NodeH
+  data ChainH : Type 0 where
+    cc : NodeH → ChainH
+    lk : (k : ℕ) (i : 𝕀) → ChainH [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
 
-abbrev Vu : B → Type 0
-Vu tr = One
-Vu fa = N
+abbrev mutual
+  fb : ChainH → ℕ → ℕ
+  fb (cc x) y = fa x y
+  fb (lk k i) y = let n : ℕ = _ in fin n (add (bx n k).un y) rfl
+  fa : NodeH → ℕ → ℕ
+  fa (lf k) y = add k y
 
-data WU (u : One) : Type 0 where
-  mkU : WU u
-
-abbrev shU : (u : One) → WU u
-shU u = mkU
-
-abbrev wb : (b : B) → WB b
-wb b = mkB
-
-abbrev f : {T : Type 0} → T → {u : One} → WU u → T
-f t w = t
-
-abbrev test : N → (k : (b : B) → Vu b) → (N → N) × WB tr
-test ze k = let b : B = _ in (f (λ x. x) {u = k b} mkU , wb b)
-test (su n') k = let b : B = _ in (f (λ x. x) {u = k b} mkU , wb b)
+abbrev test : ℕ
+test = add (fb (lk (suc zero) 0) (suc zero)) (fb (cc (lf zero)) (suc zero))

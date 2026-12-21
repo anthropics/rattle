@@ -2,56 +2,48 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden
+mod Repr {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use max, ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.layout.crate.given {𝓁} as goal
-from Rattle.layout.specs.Internal.Nodes use Grows
-from Rattle.layout.specs.Internal.Parts use PartsStep
-from Rattle.layout.specs.Internal.Ranges use KnowsAll, KnowsParts, unknowns_in
-from Rattle.layout.specs.Internal.Searching use LeadTo
-from Rattle.mir.contracts {𝓁} use packed-PackedDeclaration-read-Hidden
-use RattleLanguage.Types
+from Rattle.mir.specs.Items use integer_of
+from RattleIntegers.Integer use negative_part, positive_part
+from RattleLanguage.Layout.Rules use largest
+from native.List use get_elem?, get_or, length
+from std.List use map, ◌++◌
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub parts-impl-Terms-b-advance : goal.parts-impl-Terms-b-advance-given {0}
-parts-impl-Terms-b-advance = record {
-  loop-self = λ now. record {
-    step : Grows now.args.nodes.old now.nodes.old λ m.
-        (values : Types.Environment)
-        → LeadTo m now.args.self.old values
-        → LeadTo m now.self.old values;
-    depth : now.self.old.depth ≡ now.args.self.old.depth;
-    known : KnowsAll now.nodes.old now.self.old.environment;
-    closed : unknowns_in now.nodes.old ≡ unknowns_in now.args.nodes.old;
-  };
+abbrev pub repr-bounds : goal.repr-bounds-given {0}
+repr-bounds = record {
+  loop-number = λ now.
+      (max now.below_zero (largest negative_part (map integer_of now.number-iterator))
+        ≡ largest negative_part (map integer_of now.args.numbers.now))
+      × (max now.above_zero (largest positive_part (map integer_of now.number-iterator))
+          ≡ largest positive_part (map integer_of now.args.numbers.now));
+  loop-number-measure = λ now. length now.number-iterator;
 }
 
-abbrev pub parts-instantiate :
-    ⦃hidden-0 : id-IdVec-read-Hidden⦄ ⦃hidden-1 : packed-PackedDeclaration-read-Hidden⦄
-    (generics : _)
-    → goal.parts-instantiate-given {0} generics
-parts-instantiate generics = record {
-  loop-terms = λ now. record {
-    step :
-        PartsStep generics.S-Lookup.source now.args.items.old now.items.old now.args.nodes.old
-          now.nodes.old now.args.known.old now.known.old
-          λ m.
-            (values : Types.Environment)
-            → LeadTo m now.terms-initial values
-            → LeadTo m now.terms values;
-    depth : now.terms.depth ≡ now.depth;
-    parts : KnowsParts now.nodes.old now.known.old;
-    known : KnowsAll now.nodes.old now.terms.environment;
-    closed : unknowns_in now.nodes.old ≡ unknowns_in now.args.nodes.old;
-  };
+abbrev pub repr-invert : goal.repr-invert-given {0}
+repr-invert = record {
+  loop-number = λ now.
+      loops.Counted now.number-iterator-initial now.number-iterator
+        λ number-index. (now.position ≡ number-index) × (length now.inverse ≡ length now.order.now);
 }
 
-abbrev pub parts-recall : goal.parts-recall-given {0}
-parts-recall = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Unit;
+abbrev pub repr-undoes : goal.repr-undoes-given {0}
+repr-undoes = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          (index : ℕ)
+          → index < index-at
+          → get_elem? now.second.now (get_or now.first.now index 0) ≡ Some index;
+}
+
+abbrev pub repr-unpack : goal.repr-unpack-given {0}
+repr-unpack = record {
+  loop-number = λ now. now.order ++ now.number-iterator ≡ now.args.numbers.now;
+  loop-number-measure = λ now. length now.number-iterator;
 }

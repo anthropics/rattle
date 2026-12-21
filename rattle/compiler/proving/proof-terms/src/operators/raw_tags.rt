@@ -1,209 +1,279 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bytes of an enum that is just its tag. The checker takes the read as a call.
+//! `[CONSTANT; count]`, where the type isn't `Copy`. The checker's `Proofs/Repeating` has the rules.
+//!
+//! A proof doesn't know the constant's bytes. So each value of the type has to own nothing, unless the
+//! constant is `None`.
 
 use crate::Unsupported;
 use crate::builder::Builder;
 use crate::certificate::tables::CalleeRow;
-use crate::flow::variant_sums::{Numbered, TagRead};
-use crate::handles::{Operand, Place, Variable};
+use crate::handles::{Rvalue, Statement, Variable};
 use crate::ownership::values::Value;
-use crate::terms::expr::{Expr, Node};
+use crate::terms::expr::Expr;
+use crate::terms::forms::{Form, lang_of};
 use crate::terms::instances::Type;
-use types::{Head, IntTy, Scalar};
+use crate::walks::{Fold, Visit};
+use base::ItemId;
+use statements::Library;
+use types::{Head, HeadRef, ItemRef, KindRef, LangItem};
 
-/// What the checker's rule is about, and what it gave.
+const OWNS_SOMETHING: &str =
+    "a repeat of a constant whose type may own something; use `array::from_fn`";
+
+#[derive(Drop)]
+enum Part<'a> {
+    Type(Type<'a>),
+    Variant(Vec<Type<'a>>),
+}
+
 #[derive(Clone, Copy)]
-struct Read<'a> {
-    int: IntTy,
-    place: Place<'a>,
-    counts: Expr<'a>,
-    tags: Expr<'a>,
-    made: Expr<'a>,
-    /// The rule's `IsTagOf`.
-    fact: Expr<'a>,
+enum Whole<'a> {
+    /// With its `IsDeclared`.
+    Data(Expr<'a>),
+    /// With its rule, which takes its element's law.
+    Array(Expr<'a>),
+    Variant,
 }
 
-fn bits_in(int: IntTy, discriminant: i128) -> Option<u64> {
-    let width = match int {
-        IntTy::U8 | IntTy::I8 => 8,
-        IntTy::U16 | IntTy::I16 => 16,
-        IntTy::U32 | IntTy::I32 => 32,
-        IntTy::U64 | IntTy::I64 => 64,
-        _ => return None,
-    };
-    u64::try_from(discriminant.cast_unsigned() & u128::MAX.wrapping_shr(128 - width)).ok()
-}
+type Walk<'a> = Fold<Part<'a>, Whole<'a>, Expr<'a>>;
 
 impl<'a> Builder<'a> {
-    pub(super) fn read_raw_tag(
+    /// Gives the array's model, and that it is the constant's so many times.
+    pub(crate) fn repeat_constant(
         &mut self,
-        operand: Operand<'a>,
-        ty: &Type<'a>,
         variable: Variable<'a>,
-        name: &str,
-    ) -> Result<Value<'a>, Unsupported> {
-        let (Operand::Copy(source) | Operand::Move(source), Head::Scalar(Scalar::Int(int))) = (
-            operand, ty.head,
-        ) else {
-            return self.unsupported("this read of a tag");
-        };
-        let (x, from) = (self.exprs, self.type_as_held(operand));
-        let (mut bits, mut tags, mut counts) = (Vec::new(), Vec::new(), Vec::new());
-        for discriminant in statements::discriminants(self.data(&from)?) {
-            let Some(tag) = bits_in(int, discriminant) else {
-                return self.unsupported("this read of a tag");
-            };
-            bits.push(tag);
-            tags.push(x.add(Node::Number(tag)));
-            counts.push(x.number(0));
-        }
-        let (counts, tags) = (self.name_if_long(&counts), self.name_if_long(&tags));
+        ty: &Type<'a>,
+        constant: Variable<'a>,
+        (argument, value): (Expr<'a>, Value<'a>),
+    ) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
+        let (x, element) = (self.exprs, self.array(ty)?.0);
+        let is_none = self.is_repeated_as_none(element, constant, value);
+        let row = self.repeat_row(variable, ty, is_none)?;
+        let (number, regions) = (x.number(self.callee_number(row)), self.lifetimes_in(ty));
+        let call = [number, x.list(&regions), x.list(&[argument])];
+        self.setting_step("call", variable, ty, &call);
 
-        // The facts below are about the operand, so it is forgotten after them.
-        let way = if let Operand::Move(_) = operand {
-            "move_of"
-        } else {
-            self.note_copied(&from);
-            "copy_of"
-        };
-        let argument = x.call(way, &[self.local(source)]);
-        self.call_for_tag(operand, argument, int, &from, ty, variable, [counts, tags])?;
-        let read = Read {
-            int,
-            place: self.function.places().of(source),
-            counts,
-            tags,
-            made: self.assume("result"),
-            fact: x.lowered(self.assume("is")),
-        };
-
-        let value = if self.compares_tags() && !int.is_signed() {
-            self.describe_position(read, ty, name)
-        } else {
-            self.describe_discriminant(read, ty, name, &bits)
-        };
-        if let Operand::Move(_) = operand {
-            self.forget(source);
+        let mut required = x.unit();
+        if is_none {
+            let decode = x.function(&["model"], self.decode(element, x.the("model")));
+            let shown = [decode, value.model, x.refl(), x.along(value.typed.path)];
+            required = x.call("is_not_some", &shown);
         }
-        Ok(value)
+        self.show_pointer_goals(x.lifted(required));
+
+        let model = self.assume("result");
+        Ok((model, x.lowered(self.assume("is"))))
     }
 
-    fn call_for_tag(
+    fn repeat_row(
         &mut self,
-        operand: Operand<'a>,
-        argument: Expr<'a>,
-        int: IntTy,
-        from: &Type<'a>,
-        ty: &Type<'a>,
         variable: Variable<'a>,
-        [counts, tags]: [Expr<'a>; 2],
-    ) -> Result<(), Unsupported> {
-        let (x, int) = (self.exprs, self.int_name(int));
-        let Some(declared) = self.plan.declared(self.data(from)?.id()) else {
-            return self.unsupported("this read of a tag");
+        ty: &Type<'a>,
+        is_none: bool,
+    ) -> Result<CalleeRow<'a>, Unsupported> {
+        let (x, array) = (self.exprs, self.numbered(ty, &mut 0));
+        let (element, length) = self.array(&array)?;
+        let Some(mir) = self.mir_type(ty) else {
+            return self.unsupported(OWNS_SOMETHING);
         };
-        if !self.lifetimes_in(from).is_empty() {
-            return self.unsupported("the tag of an enum with a lifetime");
-        }
-
-        let parts = [
-            self.own_givens(),
-            self.givens_about(from),
-            self.declared(from),
-            self.import(&declared.mir(), &[]),
-            int,
-            counts,
-            tags,
-            x.nested(&[x.refl(); 4], x.refl()),
+        let place = [
+            x.number(self.local_of(variable)),
+            x.number(self.type_number(ty)),
+            mir,
         ];
-        let named = self.import(&self.generic_arg(self.function.operand_type(operand)), &[]);
+
         self.begin_callee();
-        let info = x.call(
-            "tag_info",
-            &[int, named, self.scheme(from), self.scheme(ty)],
-        );
-        let meaning = x.call("tag_callee", &parts);
-        let number = x.number(self.callee_number(CalleeRow { info, meaning }));
-        self.setting_step(
-            "call",
-            variable,
-            ty,
-            &[number, x.list(&[]), x.list(&[argument])],
-        );
-        self.show_pointer_goals(x.unit());
-        Ok(())
-    }
-
-    fn about_tag(&self, lemma: &str, read: Read<'a>) -> Expr<'a> {
-        let whole = self.value_at(read.place).model;
-        let parts = [
-            self.int_name(read.int),
-            read.counts,
-            read.tags,
-            whole,
-            read.made,
+        let (holds, twice) = if is_none {
+            ("IsNotSome", self.none_twice(element))
+        } else {
+            ("IsAnyModel", self.always_twice(element)?)
+        };
+        let rest = [
+            self.constant(length),
+            x.library(holds),
+            self.has_slices(),
+            x.function(&["regions"], self.type_name(element)),
+            x.function(&["regions", "model", "holds"], twice),
         ];
-        self.exprs.call(lemma, &parts)
+        let rule = x.apply(x.call("repeat_callee", &[self.own_givens()]), &place);
+
+        let (given, made) = (self.scheme(element), self.scheme(&array));
+        let info = [x.call("to_copies", &place), x.list(&[given]), made];
+        Ok(CalleeRow {
+            info: x.call("operator_info", &info),
+            meaning: x.apply(rule, &rest),
+        })
     }
 
-    /// A derived comparison's proof goes by positions.
-    fn describe_position(&mut self, read: Read<'a>, ty: &Type<'a>, name: &str) -> Value<'a> {
-        let (x, is_tagged) = (self.exprs, self.exprs.field(read.fact, "is_tagged"));
-        let position = self
-            .describe_variant(&self.tag_type(), read.place, name, read.counts, is_tagged)
-            .typed
-            .term;
+    // `None`
 
-        let entry = self.begin_entry(name);
-        let value = self.add_unknown(entry, "value", ty, read.made);
-        let tag = x.call("tag_at", &[read.tags, position]);
-        let claim = x.call("Equal", &[x.library("Natural"), value.typed.term, tag]);
-        let proof = x.apply(self.about_tag("unsigned_tag", read), &[x.refl(), read.fact]);
-        self.add_part(entry, "is_tag", claim, proof);
-        let tells = x.call("Tells", &[read.tags, position]);
-        self.add_part(entry, "tells", tells, x.field(read.fact, "tells"));
-        value
+    fn is_repeated_as_none(&self, ty: &Type<'a>, constant: Variable<'a>, value: Value<'a>) -> bool {
+        if lang_of(ty.named) != Some(LangItem::Option) {
+            return false;
+        }
+        for (term, id) in &self.walk.constant_values {
+            if *term == value.typed.term {
+                return self.plan.first_variants.contains(&lower::value_id(*id));
+            }
+        }
+        matches!(self.assigned_to(constant), Some(Rvalue::Construct(0, _)))
     }
 
-    /// Goals get its `value`, and then what that is for each variant.
-    fn describe_discriminant(
+    /// What makes a temporary, unless a call does.
+    pub(crate) fn assigned_to(&self, temporary: Variable<'a>) -> Option<Rvalue<'a>> {
+        for point in self.function.body().points() {
+            if let Statement::Assign(variable, value) = self.function.statement(point)
+                && variable == temporary
+            {
+                return Some(value);
+            }
+        }
+        None
+    }
+
+    fn none_twice(&self, ty: &Type<'a>) -> Expr<'a> {
+        let x = self.exprs;
+        let variants = [
+            x.constantly(x.unit()),
+            x.call("never_some", &[x.the("model"), x.the("holds")]),
+        ];
+        let each = x.nested(&variants, x.unit());
+        x.call("data_twice", &[self.declared(ty), x.the("model"), each])
+    }
+
+    // Any value
+
+    /// The logic's `Twice`, at any `model`.
+    fn always_twice(&mut self, ty: &Type<'a>) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut walk) = (self.exprs, Fold::new());
+        let mut visit = Visit::Enter(Part::Type(ty.clone()));
+        for _ in 0..self.plan.items().limits().max_goal_types() {
+            visit = match visit {
+                Visit::Enter(Part::Type(it)) => self.enter_twice(&mut walk, &it)?,
+                Visit::Enter(Part::Variant(fields)) => walk.after(
+                    fields.into_iter().map(Part::Type).collect(),
+                    Whole::Variant,
+                ),
+                Visit::Leave(Whole::Variant, fields) => walk.value(self.fields_twice(&fields)),
+                Visit::Leave(Whole::Data(declared), variants) => {
+                    let shown = [declared, x.the("model"), x.nested(&variants, x.unit())];
+                    walk.value(x.call("data_twice", &shown))
+                }
+                Visit::Leave(Whole::Array(rule), element) => {
+                    let law = x.function(&["model"], element.first().copied().unwrap_or(x.unit()));
+                    walk.value(x.apply(rule, &[law, x.the("model")]))
+                }
+                Visit::Done(proof) => return Ok(proof),
+            };
+        }
+        self.unsupported("a copy of a type that is too large for `--search-depth`")
+    }
+
+    fn fields_twice(&self, fields: &[Expr<'a>]) -> Expr<'a> {
+        let (x, mut each) = (self.exprs, Vec::new());
+        for field in fields {
+            each.push(x.function(&["model"], *field));
+        }
+        x.constantly(x.nested(&each, x.unit()))
+    }
+
+    fn enter_twice(
         &mut self,
-        read: Read<'a>,
+        walk: &mut Walk<'a>,
         ty: &Type<'a>,
-        name: &str,
-        bits: &[u64],
-    ) -> Value<'a> {
-        let (x, entry) = (self.exprs, self.begin_entry(name));
-        let value = self.add_unknown(entry, "value", ty, read.made);
-        let number = value.typed.term;
-        let (lemma, integer) = match read.int {
-            IntTy::U8 | IntTy::U16 => ("short_tag_fits", x.call("integer_of_natural", &[number])),
-            _ => ("signed_tag_fits", number),
-        };
-        if !matches!(read.int, IntTy::U32 | IntTy::U64 | IntTy::I64) {
-            let proof = x.apply(self.about_tag(lemma, read), &[read.fact, x.refl()]);
-            self.add_part(entry, "fits", x.call("FitsWord", &[integer]), proof);
+    ) -> Result<Visit<Part<'a>, Whole<'a>, Expr<'a>>, Unsupported> {
+        let x = self.exprs;
+        if let Some(law) = self.owns_nothing(ty) {
+            return Ok(walk.value(x.call("nothing_twice", &[law, x.the("model")])));
+        }
+        if self.has_plain_fields_to_repeat(ty) {
+            let variants = self
+                .field_types(ty)
+                .into_iter()
+                .map(Part::Variant)
+                .collect();
+            return Ok(walk.after(variants, Whole::Data(self.declared(ty))));
+        }
+        if !self.may_be_copied(ty) {
+            let Form::Array { element, length } = ty.form() else {
+                return self.unsupported(OWNS_SOMETHING);
+            };
+            let array = [
+                self.has_slices(),
+                self.type_name(element),
+                self.constant(length),
+            ];
+            let rule = Whole::Array(x.call("array_twice", &array));
+            return Ok(walk.after(vec![Part::Type(element.clone())], rule));
         }
 
-        let mut each = Vec::new();
-        for &tag in bits {
-            each.push(self.literal_term(Scalar::Int(read.int), tag).term);
+        let is_copy = self.is_copy(ty)?;
+        let laws = x.call("copy_laws", &[self.own_givens(), is_copy]);
+        Ok(walk.value(x.call("copy_twice", &[laws, x.the("model")])))
+    }
+
+    fn has_plain_fields_to_repeat(&self, ty: &Type<'a>) -> bool {
+        self.is_declared_here(ty) && !self.has_hidden_fields(ty.named)
+    }
+
+    /// Whether each type that it names, other than behind a pointer, has an impl of `Copy`.
+    fn may_be_copied(&self, ty: &Type<'a>) -> bool {
+        let mut pending = vec![ty.clone()];
+        while let Some(next) = pending.pop() {
+            match next.head {
+                Head::Named(id) if !self.has_copy_impl(id) => return false,
+                Head::Named(_) if !next.lifetimes.is_empty() => {}
+                Head::Named(_) | Head::Tuple | Head::Array => {
+                    pending.extend_from_slice(&next.parts)
+                }
+                _ => {}
+            }
         }
-        let numbered = Numbered {
-            number,
-            ty: self.value_type(ty),
-            each: &each,
-            tag: Some(TagRead {
-                about: [self.int_name(read.int), read.counts, read.tags],
-                reader: self.reader(ty),
-                made: read.made,
-                fact: read.fact,
-            }),
+        true
+    }
+
+    fn has_copy_impl(&self, id: ItemId) -> bool {
+        for marker in self.plan.markers_of(id) {
+            if let KindRef::Impl(it) = &marker.kind()
+                && let Some(of) = it.trait_of()
+                && of.item().lang() == Some(LangItem::Copy)
+            {
+                return true;
+            }
+        }
+        self.plan.hidden_copy(id).is_some()
+    }
+
+    /// The logic's `OwnsNothing`, if it is one of core's atomics.
+    pub(crate) fn owns_nothing(&self, ty: &Type<'a>) -> Option<Expr<'a>> {
+        let (x, HeadRef::Named(it)) = (self.exprs, ty.named) else {
+            return None;
         };
-        let is_tagged = x.field(read.fact, "is_tagged");
-        self.add_ways(entry, read.place, read.counts, is_tagged, numbered);
-        value
+        let item = it.item();
+        if !self.is_atomic(item) {
+            return None;
+        }
+
+        // Its law asks that its argument is a scalar.
+        let is_met = x.lifted(x.refl());
+        let ownership = self.import(&Library::Contracts.cite(item, "ownership"), &[]);
+        let shown = [
+            self.type_name(ty),
+            self.import(&Library::Specs.cite(item, "first_values"), &[]),
+            x.call("defined_by", &[self.own_givens(), ownership, x.refl()]),
+            x.refl(),
+            x.constantly(x.constantly(x.refl())),
+            x.constantly(is_met),
+        ];
+        Some(x.call("owns_nothing", &shown))
+    }
+
+    fn is_atomic(&self, item: ItemRef<'a>) -> bool {
+        let core = ItemId::root(item.krate());
+        let (atomic, cell) = (core.child("sync").child("atomic"), core.child("cell"));
+        self.plan.items().lang(LangItem::UnsafeCell) == Some(cell.child("UnsafeCell"))
+            && item.id() == atomic.child("plain").child("Atomic")
     }
 }

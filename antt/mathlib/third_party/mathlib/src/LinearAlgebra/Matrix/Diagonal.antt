@@ -3,190 +3,275 @@
 -- Authors: Johannes Hölzl, Patrick Massot, Casper Putz, Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Diagonal matrices
+-- # Dot product of two vectors
 --
--- This file contains some results on the linear map corresponding to a
--- diagonal matrix (`range`, `LinearMap.ker` and `rank`).
+-- This file contains some results on the map `dot_product`, which maps two
+-- vectors `v w : n → R` to the sum of the entrywise products `v i * w i`.
+--
+-- ## Main results
+--
+-- * the dot product of `v` with the `i`th standard basis vector is `v i`
+-- * `dot_product-eq-zero_iff`: if `v`'s dot product with all `w` is zero,
+--   then `v` is zero
 --
 -- ## Tags
 --
--- matrix, diagonal, linear map
+-- matrix
 
-from mathlib.Algebra.Algebra.Basic use Algebra-to_smul_comm_class
-from mathlib.Algebra.Algebra.Defs use Algebra-id
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-from mathlib.Algebra.Field.Defs use
-    Field, Field-to_comm_ring, Field-to_semifield, Semifield, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
-from mathlib.Algebra.Group.Action.Pi use Function-smul_comm_class
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Monoid-to_semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-use mathlib.Algebra.GroupWithZero.Action.Pi.Pi
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-has_module, LinearMap-has_smul, ◌→ₗ⟨◌⟩◌,
-    ◌∘ₗ◌
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module, Pi-has_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module
-from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-complete_lattice, Submodule-has_bot, Submodule-inf_set
-from mathlib.Algebra.Ring.CompTypeclasses use
-    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_monoid
+from mathlib.Algebra.GroupWithZero.Defs use mul-eq-zero
+from mathlib.Algebra.Notation.Defs use star
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_star, Pi-has_zero
+use mathlib.Algebra.Order.BigOperators.Group.Finset.Fintype
+from mathlib.Algebra.Order.GroupWithZero.Basic use mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg
+from mathlib.Algebra.Order.Star.Basic use
+    StarOrderedRing, StarOrderedRing-to_is_ordered_add_monoid, mul-star_self_nonneg,
+    star-mul_self_nonneg, star-mul_self_pos_iff
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_semiring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, mul_zero_class_of_semiring
-from mathlib.Base.Notation use ⟦◌⟧
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing,
+    NonUnitalRing-to_non_unital_semiring, Ring, Semiring
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, IsProperStar, StarAddMonoid-to_involutive_star, StarRing,
+    StarRing-to_star_add_monoid, mul-star_self_eq-zero, star-eq-zero, star-mul_self_eq-zero,
+    star-star
+use mathlib.Algebra.Star.Basic.IsProperStar
+from mathlib.Algebra.Star.Pi use Pi-star_add_monoid
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.Not
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_monoid_with_one
-from mathlib.LinearAlgebra.DFinsupp use DFinsupp-equiv_like_linear_equiv
-use mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv
-use mathlib.LinearAlgebra.Dimension.Basic.Module
-from mathlib.LinearAlgebra.Dimension.Constructions use rank-fun'
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module
-from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl, BooleanAlgebra-to_distrib_lattice
-use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Data.Matrix.Mul use
+    Matrix-has_mul, dot_product, dot_product-single-one, zero-dot_product, ◌*ᵥ◌, ◌*ₘ◌, ◌ᵥ*◌, ◌⬝ᵥ◌
+from mathlib.Instances.Parts.Data use basics, fins, finsets, lattices, ordered_rings, rings
+from mathlib.LinearAlgebra.Matrix.ConjTranspose use Matrix-has_star, ◌ᴴ
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded, Matrix-zero
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Defs.Prop use Pi-has_le
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Subtype, ap, fun_ext, iff_by, refl, sym, Π_coded, Σ_coded, Ω_coded,
-    𝟘, ↥◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌
+    Coded, Fin, ap, dec, enc, fun_ext, fun_ext⁻, funext_iff, in_all, obtain, or_elim, or_inl,
+    suppose_not, sym, Π_congr, ∀ᵖ, 𝟘, ◌*◌, ◌<◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_sup_set, DecidableEq, DistribLattice-to_lattice,
-    EquivLike-to_fun_like, Finite-of_fintype, Fintype, IsCompl, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, Not-decidable, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-bounded_order,
-    Set-complete_atomic_boolean_algebra, Set-decidable_set_of, Set-has_membership, Subtype-finite,
-    Subtype-fintype, i_inf_congr_Prop, set_of, ⨆∈, ⨅◌, ⨆◌
-from mathlib.SetTheory.Cardinal.Defs use Cardinal-has_nat_cast
-mod IsCompl where
-  pub from mathlib.Order.BooleanAlgebra.Basic.IsCompl use compl
-  pub from mathlib.Order.Disjoint.IsCompl use symm
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-smul'
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range, range-comp, range-smul'
-  pub from mathlib.LinearAlgebra.Dimension.LinearMap.LinearMap use rank
-  pub from mathlib.LinearAlgebra.Pi.LinearMap use
-      i_inf-ker-proj, i_inf_ker_proj_equiv, i_sup-range-single, i_sup-range-single-eq-i_inf-ker-proj
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, proj, single
+    Fintype, LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, nonempty_of_inhabited
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Finset where
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      sum-eq-zero_iff_of_nonneg, sum-le-sum, sum-pos_iff_of_nonneg, sum_nonneg
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
 pub mod Matrix where
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
-  pub from mathlib.Data.Matrix.Mul.Matrix use diagonal-mul_vec-single, mul_vec-diagonal
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use mul_vec_bilin, to_lin'
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use to_finite
-  pub from mathlib.Data.Set.Basic.Set use decidable_set_of
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iffᵖ
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use set_like-sort
-  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use comap-bot
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap-i_inf, map, map-i_sup
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
-mod Subtype where
-  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
-  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Matrix.Mul.Matrix use mul-zero, mul_assoc
+  pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use
+      conj_transpose-conj_transpose, conj_transpose-eq-zero, conj_transpose-mul
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff
+  pub from mathlib.LinearAlgebra.Matrix.RowCol.Matrix use
+      replicate_col, replicate_col-eq-zero, replicate_col-mul_vec, replicate_row,
+      replicate_row-eq-zero, replicate_row-vec_mul
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, transpose
+
+mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+  mod _ ⦃sR : Semiring R⦄ ⦃ftn : Fintype n⦄ where
+    pub dot_product-eq : (v w : n → R) (h : (u : n → R) → v ⬝ᵥ u ≡ w ⬝ᵥ u) → v ≡ w
+    dot_product-eq v w h = fun_ext λ x.
+        sym (dot_product-single-one ⦃dn = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ v x)
+        ∙ h _
+        ∙ dot_product-single-one ⦃dn = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ w x
+
+    pub dot_product-eq_iff : {v w : n → R} → ((u : n → R) → v ⬝ᵥ u ≡ w ⬝ᵥ u) ↔ v ≡ w
+    dot_product-eq_iff {v} {w} = (dot_product-eq v w, λ h u. ap (λ z. z ⬝ᵥ u) h)
+
+    pub dot_product-eq-zero : (v : n → R) (h : (w : n → R) → v ⬝ᵥ w ≡ 𝟘) → v ≡ 𝟘
+    dot_product-eq-zero v h = dot_product-eq v 𝟘 λ u. h u ∙ sym (zero-dot_product u)
+
+    pub dot_product-eq-zero_iff : {v : n → R} → ((w : n → R) → v ⬝ᵥ w ≡ 𝟘) ↔ v ≡ 𝟘
+    dot_product-eq-zero_iff {v} = (dot_product-eq-zero v, λ h w. rw h (zero-dot_product w))
+
+  mod _ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃ftn : Fintype n⦄ where
+    pub dot_product_nonneg_of_nonneg : {v w : n → R} (hv : 𝟘 ≤ v) (hw : 𝟘 ≤ w) → 𝟘 ≤ v ⬝ᵥ w
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product_nonneg_of_nonneg hv hw =
+        Finset.sum_nonneg {N = R} λ i _. mul_nonneg {α = R} (hv ⬝ i) (hw ⬝ i)
+
+    pub dot_product-le-dot_product_of_nonneg_right :
+        {u v w : n → R} (huv : u ≤ v) (hw : 𝟘 ≤ w) → u ⬝ᵥ w ≤ v ⬝ᵥ w
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product-le-dot_product_of_nonneg_right huv hw =
+        Finset.sum-le-sum {N = R} λ i _. mul-le-mul_of_nonneg_right {α = R} (huv ⬝ i) (hw ⬝ i)
+
+    pub dot_product-le-dot_product_of_nonneg_left :
+        {u v w : n → R} (huv : u ≤ v) (hw : 𝟘 ≤ w) → w ⬝ᵥ u ≤ w ⬝ᵥ v
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product-le-dot_product_of_nonneg_left huv hw =
+        Finset.sum-le-sum {N = R} λ i _. mul-le-mul_of_nonneg_left {α = R} (huv ⬝ i) (hw ⬝ i)
+
+  pub dot_product_self_eq-zero :
+      ⦃ftn : Fintype n⦄ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+      {v : n → R}
+      → v ⬝ᵥ v ≡ 𝟘 ↔ v ≡ 𝟘
+  unfolding dot_product
+  dot_product_self_eq-zero {v} =
+      Iff.trans (Finset.sum-eq-zero_iff_of_nonneg λ i _. mul_self_nonneg (v i))
+        (λ h. fun_ext λ i. or_elim (mul-eq-zero.0 (h i (Finset.mem-univ i))) (λ a. a) λ a. a,
+          λ h i _. mul-eq-zero.1 (or_inl (fun_ext⁻ h i)))
+
+  mod _ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄ ⦃rR' : StarRing R⦄
+      ⦃sorR : StarOrderedRing R⦄ where
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product-star_self_nonneg : (v : n → R) → 𝟘 ≤ star v ⬝ᵥ v
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product-star_self_nonneg v =
+        Fintype.sum_nonneg {M = R} (in_all λ i. star-mul_self_nonneg (v i))
+
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product_self_star_nonneg : (v : n → R) → 𝟘 ≤ v ⬝ᵥ star v
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product_self_star_nonneg v =
+        Fintype.sum_nonneg {M = R} (in_all λ i. mul-star_self_nonneg (v i))
+
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product-star_self_eq-zero : ⦃psR : IsProperStar R⦄ {v : n → R} → star v ⬝ᵥ v ≡ 𝟘 ↔ v ≡ 𝟘
+    unfolding dot_product ∀ᵖ ◌≤ᵖ◌
+    dot_product-star_self_eq-zero {v} =
+        Iff.trans (Fintype.sum-eq-zero_iff_of_nonneg (in_all λ i. star-mul_self_nonneg (v i))) (
+          Iff.trans funext_iff
+            (Iff.trans (Π_congr λ i. star-mul_self_eq-zero) (Iff.symm funext_iff)))
+
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product_self_star-eq-zero : ⦃psR : IsProperStar R⦄ {v : n → R} → v ⬝ᵥ star v ≡ 𝟘 ↔ v ≡ 𝟘
+    unfolding dot_product
+    dot_product_self_star-eq-zero {v} =
+        Iff.trans (Finset.sum-eq-zero_iff_of_nonneg λ i _. mul-star_self_nonneg (v i))
+          (λ h. fun_ext λ i. mul-star_self_eq-zero.0 (h i (Finset.mem-univ i)),
+            λ h i _. mul-star_self_eq-zero.1 (fun_ext⁻ h i))
 
 pub mod Matrix where
-  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {R : Type κ}
-      ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub proj-diagonal : (i : n) (w : n → R)
-        → LinearMap.proj i ∘ₗ ⟦ to_lin' {R = R} {m = n} {n = n} ⟧ (diagonal w)
-          ≡ w i • LinearMap.proj i
-    unfolding DFunLike.coe LinearMap.proj LinearMap.to_matrix' mul_vec_bilin to_lin'
-    proj-diagonal i w = LinearMap.ext λ x. mul_vec-diagonal w x i
+  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftm : Fintype m⦄
+      ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
+      ⦃psR : IsProperStar R⦄ where
+    pub conj_transpose-mul_self_eq-zero {μ} :
+        {n : Type μ} ⦃cn : Coded n⦄ {A : Matrix m n R} → A ᴴ *ₘ A ≡ 𝟘 ↔ A ≡ 𝟘
+    unfolding DFunLike.coe Equiv.refl conj_transpose map of transpose
+    conj_transpose-mul_self_eq-zero =
+        (λ h. ext λ i j. fun_ext⁻ (dot_product-star_self_eq-zero.0 (ext_iff.1 h j j)) i,
+          λ h. rw h (mul-zero _))
 
-    pub diagonal-comp-single : (w : n → R) (i : n)
-        → ⟦ to_lin' {R = R} {m = n} {n = n} ⟧ (diagonal w) ∘ₗ LinearMap.single R (λ _. R) i
-          ≡ w i • LinearMap.single R (λ _. R) i
-    unfolding DFunLike.coe LinearMap.single LinearMap.to_matrix' mul_vec_bilin to_lin'
-    diagonal-comp-single w i =
-        LinearMap.ext λ x. diagonal-mul_vec-single w i x ∙ Pi.single-smul' i (w i) x
+    instance pub is_proper_star : IsProperStar (Matrix m m R)
+    is_proper_star = IsProperStar.mk (dec (enc helper))
+      where
+        helper : (x : Matrix m m R) → star x * x ≡ 𝟘 → x ≡ 𝟘
+        helper x h = conj_transpose-mul_self_eq-zero.0 h
 
-    pub diagonal-to_lin' : (w : n → R)
-        → ⟦ to_lin' {R = R} {m = n} {n = n} ⟧ (diagonal w)
-          ≡ LinearMap.pi λ i. w i • LinearMap.proj i
-    unfolding DFunLike.coe LinearMap.pi LinearMap.proj LinearMap.to_matrix' mul_vec_bilin to_lin'
-    diagonal-to_lin' w = LinearMap.ext λ x. fun_ext (mul_vec-diagonal w x)
+  pub self_mul-conj_transpose-eq-zero {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
+      ⦃psR : IsProperStar R⦄ {m : Type μ} ⦃cm : Coded m⦄ {A : Matrix m n R}
+      → A *ₘ A ᴴ ≡ 𝟘 ↔ A ≡ 𝟘
+  self_mul-conj_transpose-eq-zero {A} =
+      Iff.trans
+        (rw (conj_transpose-conj_transpose A) at (conj_transpose-mul_self_eq-zero {A = A ᴴ}))
+        conj_transpose-eq-zero
 
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ ⦃ftm : Fintype m⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Semifield K⦄ ⦃dm : DecidableEq m⦄ (w : m → K) where
-    pub ker-diagonal-to_lin' :
-        LinearMap.ker (⟦ to_lin' {R = K} {m = m} {n = m} ⟧ (diagonal w))
-        ≡ ⨆∈ (set_of λ (i : m). w i ≡ᵖ 𝟘) λ (i : m). LinearMap.range (LinearMap.single K (λ _. K) i)
-    unfolding DFunLike.coe LinearMap.ker Set SetLike.coe ◌∈ᵖ◌
-    ker-diagonal-to_lin' =
-        let f = ⟦ to_lin' {R = K} {m = m} ⦃dn = dm⦄ ⟧ (diagonal ⦃dn = dm⦄ w) in
-        let P = λ (j : m). LinearMap.proj j in
-        let s = set_of λ (i : m). w i ≡ᵖ 𝟘 in
-        sym (Submodule.comap-bot f)
-        ∙ ap (Submodule.comap f) (sym LinearMap.i_inf-ker-proj)
-        ∙ Submodule.comap-i_inf f (λ j. LinearMap.ker (P j))
-        ∙ ap ⨅◌ (
-            fun_ext λ j.
-              ap LinearMap.ker (proj-diagonal ⦃dn = dm⦄ j w)
-              ∙ LinearMap.ker-smul' (P j) (w j)
-              ∙ sym (i_inf_congr_Prop (iff_by (Set.mem-compl_iffᵖ s j)) λ _. refl))
-        ∙ sym (
-            LinearMap.i_sup-range-single-eq-i_inf-ker-proj K (λ _. K) ⦃dι = dm⦄ IsCompl.compl
-              (Set.to_finite s ⦃fins = Subtype.finite⦄))
+  pub conj_transpose-mul_self_mul-eq-zero {ℓ κ μ ν} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄
+      ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃psR : IsProperStar R⦄ {p : Type ν}
+      ⦃cp : Coded p⦄ (A : Matrix m n R) (B : Matrix n p R)
+      → A ᴴ *ₘ A *ₘ B ≡ 𝟘 ↔ A *ₘ B ≡ 𝟘
+  conj_transpose-mul_self_mul-eq-zero {m} {n} {R} {p} A B =
+      (λ h. (conj_transpose-mul_self_eq-zero {A = A *ₘ B}).0 (
+          rw (mul-zero {o = p} (B ᴴ), mul_assoc {l = n} {m = m} {n = n} {o = p} {α = R} _,
+              ← mul_assoc (B ᴴ) (A ᴴ) (A *ₘ B), ← conj_transpose-mul A B)
+            at (ap (◌*ₘ◌ {n = p} (B ᴴ)) h)),
+        λ h. simp (mul_assoc {l = n} {m = m} {n = n} {o = p} {α = R} _, h,
+          mul-zero {m = n} {n = m} {o = p} {α = R} _))
 
-    pub range-diagonal :
-        LinearMap.range (⟦ to_lin' {R = K} {m = m} {n = m} ⟧ (diagonal w))
-        ≡ ⨆∈ (set_of λ (i : m). w i ≢ᵖ 𝟘) λ (i : m). LinearMap.range (LinearMap.single K (λ _. K) i)
-    range-diagonal =
-        let f = DFunLike.coe {β = λ _. (m → K) →ₗ⟨ K ⟩ (m → K)} to_lin' (diagonal w) in
-        let S = λ (i : m). LinearMap.single K (λ _. K) i in
-        sym (Submodule.map-top f)
-        ∙ ap (Submodule.map f) (sym (LinearMap.i_sup-range-single K λ _. K))
-        ∙ Submodule.map-i_sup f (λ i. LinearMap.range (S i))
-        ∙ ap ⨆◌ (
-            fun_ext λ i.
-              sym (LinearMap.range-comp (S i) f)
-              ∙ ap LinearMap.range (diagonal-comp-single w i)
-              ∙ LinearMap.range-smul' (S i) (w i))
-        ∙ unfold Set ◌∈ᵖ◌ in refl
+  mod _ {ℓ κ μ ν} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
+      ⦃cR : Coded R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄
+      ⦃rR : NonUnitalRing R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃psR : IsProperStar R⦄
+      {p : Type ν} ⦃cp : Coded p⦄ (A : Matrix m n R) where
+    pub self_mul-conj_transpose-mul-eq-zero : (B : Matrix m p R) → A *ₘ A ᴴ *ₘ B ≡ 𝟘 ↔ A ᴴ *ₘ B ≡ 𝟘
+    self_mul-conj_transpose-mul-eq-zero B =
+        rw (conj_transpose-conj_transpose A) at (conj_transpose-mul_self_mul-eq-zero (A ᴴ) B)
 
-pub mod LinearMap where
-  pub rank-diagonal {ℓ κ} :
-      {m : Type ℓ} ⦃cm : Coded m⦄ ⦃ftm : Fintype m⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃dm : DecidableEq m⦄ ⦃dK : DecidableEq K⦄ (w : m → K)
-      → rank (⟦ Matrix.to_lin' {R = K} {m = m} {n = m} ⟧ (Matrix.diagonal w))
-        ≡ ℕ↑ (Fintype.card (Subtype λ (i : m). w i ≢ᵖ 𝟘))
-  unfolding Set ◌∈ᵖ◌
-  rank-diagonal {m} {K} ⦃dm⦄ ⦃dK⦄ w =
-      let instance i = Submodule.set_like-sort {R = K} {M = m → K} in
-      ap (λ p. Module.rank K (↥ p))
-        (Matrix.range-diagonal ⦃dm = dm⦄ w
-          ∙ i_sup-range-single-eq-i_inf-ker-proj K (λ _. K) ⦃dι = dm⦄ hIJ
-              (Set.to_finite _ ⦃fins = Subtype.finite⦄))
-      ∙ LinearEquiv.rank-eq (
-          i_inf_ker_proj_equiv K (λ _. K)
-            ⦃dιI = λ a.
-              Set.decidable_set_of a (λ i. w i ≢ᵖ 𝟘) ⦃dpa = Not.decidable ⦃dp = dK (w a) 𝟘⦄⦄⦄
-            hIJ.disjoint' (Codisjoint.top-le hIJ.codisjoint'))
-      ∙ rank-fun' ⦃ftη = Subtype.fintype _ ⦃dp = λ a. Not.decidable ⦃dp = dK (w a) 𝟘⦄⦄⦄
-    where
-      hIJ : IsCompl (set_of λ (i : m). w i ≢ᵖ 𝟘) (set_of λ i. w i ≡ᵖ 𝟘)
-      hIJ = IsCompl.symm IsCompl.compl
+    pub mul_self_mul-conj_transpose-eq-zero : (B : Matrix p m R) → B *ₘ (A *ₘ A ᴴ) ≡ 𝟘 ↔ B *ₘ A ≡ 𝟘
+    mul_self_mul-conj_transpose-eq-zero B = Iff.trans (Iff.symm conj_transpose-eq-zero) (
+        rw (conj_transpose-mul, conj_transpose-mul, conj_transpose-conj_transpose)
+          (Iff.trans (self_mul-conj_transpose-mul-eq-zero (B ᴴ))
+            (rw (← conj_transpose-mul B A) conj_transpose-eq-zero)))
+
+  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄
+      ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃psR : IsProperStar R⦄ where
+    pub mul-conj_transpose-mul_self_eq-zero {ν} :
+        {p : Type ν} ⦃cp : Coded p⦄ (A : Matrix m n R) (B : Matrix p n R)
+        → B *ₘ (A ᴴ *ₘ A) ≡ 𝟘 ↔ B *ₘ A ᴴ ≡ 𝟘
+    mul-conj_transpose-mul_self_eq-zero A B =
+        rw (conj_transpose-conj_transpose A) at (mul_self_mul-conj_transpose-eq-zero (A ᴴ) B)
+
+    pub conj_transpose-mul_self_mul_vec-eq-zero :
+        (A : Matrix m n R) (v : n → R) → (A ᴴ *ₘ A) *ᵥ v ≡ 𝟘 ↔ A *ᵥ v ≡ 𝟘
+    conj_transpose-mul_self_mul_vec-eq-zero A v =
+        let h = conj_transpose-mul_self_mul-eq-zero A (replicate_col (Fin 1) v) in
+        let h3 =
+          rw (← replicate_col-mul_vec (conj_transpose A *ₘ A) v, ← replicate_col-mul_vec A v) at
+            h in
+        Iff.trans (Iff.symm (replicate_col-eq-zero ((A ᴴ *ₘ A) *ᵥ v)))
+          (Iff.trans h3 (replicate_col-eq-zero (A *ᵥ v)))
+
+  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄
+      ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃psR : IsProperStar R⦄ (A : Matrix m n R) where
+    pub self_mul-conj_transpose-mul_vec-eq-zero : (v : m → R) → (A *ₘ A ᴴ) *ᵥ v ≡ 𝟘 ↔ A ᴴ *ᵥ v ≡ 𝟘
+    self_mul-conj_transpose-mul_vec-eq-zero v =
+        rw (conj_transpose-conj_transpose A) at (conj_transpose-mul_self_mul_vec-eq-zero (A ᴴ) v)
+
+    pub vec_mul-conj_transpose-mul_self_eq-zero : (v : n → R) → v ᵥ* (A ᴴ *ₘ A) ≡ 𝟘 ↔ v ᵥ* A ᴴ ≡ 𝟘
+    vec_mul-conj_transpose-mul_self_eq-zero v =
+        simp (← replicate_row-vec_mul {m = n} {n = n} {α = R} {ι = Fin 1} _, replicate_row-eq-zero,
+            ← replicate_row-vec_mul {m = n} {n = m} {α = R} {ι = Fin 1} _)
+          at (mul-conj_transpose-mul_self_eq-zero A (replicate_row (Fin 1) v))
+
+  pub vec_mul_self_mul-conj_transpose-eq-zero {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄
+      ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃psR : IsProperStar R⦄ (A : Matrix m n R)
+      (v : m → R)
+      → v ᵥ* (A *ₘ A ᴴ) ≡ 𝟘 ↔ v ᵥ* A ≡ 𝟘
+  vec_mul_self_mul-conj_transpose-eq-zero A v =
+      rw (conj_transpose-conj_transpose A) at (vec_mul-conj_transpose-mul_self_eq-zero (A ᴴ) v)
+
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃oR : PartialOrder R⦄ ⦃rR : NonUnitalRing R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
+      ⦃psR : IsProperStar R⦄ where
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product-star_self_pos_iff : {v : n → R} → 𝟘 < star v ⬝ᵥ v ↔ v ≢ 𝟘
+    unfolding dot_product
+    dot_product-star_self_pos_iff {v} =
+        Iff.trans (Finset.sum-pos_iff_of_nonneg λ x _. star-mul_self_nonneg (v x))
+          (λ h e. obtain h λ x hx. star-mul_self_pos_iff.0 hx.1 (fun_ext⁻ e x),
+            λ k. suppose_not λ c. k (
+              fun_ext λ x.
+                suppose_not λ hx. c (∣ (x, (Finset.mem-univ x, star-mul_self_pos_iff.1 hx)) ∣₁)))
+
+    -- Note that this applies to `ℂ` via `RcLike.to_star_ordered_ring`.
+    pub dot_product_self_star-pos_iff : {v : n → R} → 𝟘 < v ⬝ᵥ star v ↔ v ≢ 𝟘
+    dot_product_self_star-pos_iff {v} =
+        simp (star-star v, star-eq-zero) at (dot_product-star_self_pos_iff {v = star v})
+
+pub from Matrix use is_proper_star as Matrix-is_proper_star
+
+-- ── rulesets
+pub ruleset simps = (dot_product_self_star-eq-zero, Matrix.dot_product-star_self_pos_iff,
+    dot_product-star_self_eq-zero, Matrix.conj_transpose-mul_self_eq-zero,
+    dot_product-star_self_nonneg, dot_product_self_star_nonneg, dot_product_self_eq-zero,
+    Matrix.dot_product_self_star-pos_iff, Matrix.self_mul-conj_transpose-eq-zero)

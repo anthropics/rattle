@@ -1,90 +1,77 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An inference as the driver holds it between passes.
+//! Which of a function's lifetimes the type of its name binds.
 
-ghost { from Rattle.types.specs.Closure.Closed use Knows };
+use crate::{Head, Item, Lifetime, Parameter, Table, Ty};
+use walk::Preorder;
 
-use crate::proved::Inference;
-use crate::{Checkpoint, Head, Item, Table, Ty, UnknownKind};
-use base::SmallVec;
-
-/// It has some methods of [`Inference`] that need no proof.
-#[derive(Drop)]
-pub struct CheckedInference {
-    pub inner: Inference,
-}
-
-impl CheckedInference {
-    pub fn new() -> Self
-        ensures { (items : _) → Knows items result.inner.table }
-    {
-        CheckedInference {
-            inner: Inference::new(),
+/// Each of a function's lifetimes in its type, and how many of them that binds.
+pub(super) fn generalized(
+    function: &Item,
+    first_own: u32,
+    signature: &[Ty],
+) -> (Vec<Lifetime>, u32) {
+    let (mut lifetimes, mut binds) = (Vec::new(), 0u32);
+    for index in 0..function.generics().lifetime_count() {
+        let own = Lifetime::Declared(index);
+        if index < first_own
+            || is_in_bounds(function, own)
+            || is_only_in_result(function.table(), signature, own)
+        {
+            lifetimes.push(Lifetime::Inferred);
+        } else {
+            lifetimes.push(Lifetime::HigherRanked {
+                depth: 0,
+                index: binds,
+            });
+            binds = binds.saturating_add(1);
         }
     }
+    (lifetimes, binds)
+}
 
-    #[inline(always)]
-    pub fn proved(&self) -> &Inference {
-        &self.inner
+fn is_in_bounds(function: &Item, lifetime: Lifetime) -> bool {
+    for parameter in function.generics().parameters() {
+        if let Parameter::Witness(bound) = parameter
+            && names_lifetime(function.table(), *bound, lifetime)
+        {
+            return true;
+        }
     }
+    false
+}
 
-    #[inline(always)]
-    pub fn proved_mut(&mut self) -> &mut Inference {
-        &mut self.inner
-    }
+/// If the type bound such a lifetime, its `Output` would have every lifetime at once.
+fn is_only_in_result(table: &Table, signature: &[Ty], lifetime: Lifetime) -> bool {
+    let [result, parameters @ ..] = signature else {
+        return false;
+    };
+    names_lifetime(table, *result, lifetime) && !decide(table, parameters, lifetime)
+}
 
-    #[inline(always)]
-    pub fn clear(&mut self)
-        ensures { (items : _) → Knows items self.new.inner.table }
-    {
-        self.inner.clear();
+/// An associated type may ignore its arguments, so it decides none of them.
+fn decide(table: &Table, parameters: &[Ty], lifetime: Lifetime) -> bool {
+    let mut walk = Preorder::empty();
+    walk.enter(parameters);
+    while let Some(part) = walk.next() {
+        if table.has(part) && !matches!(table.head_at(part), Head::Part(_) | Head::Apply(_)) {
+            if table.lifetimes_at(part).contains(&lifetime) {
+                return true;
+            }
+            walk.enter(table.children_at(part));
+        }
     }
+    false
+}
 
-    #[inline(always)]
-    pub fn has_named_impls(&self) -> bool {
-        self.inner.has_named_impls()
+fn names_lifetime(table: &Table, ty: Ty, lifetime: Lifetime) -> bool {
+    let mut walk = Preorder::new(ty);
+    while let Some(part) = walk.next() {
+        if !table.has(part) || table.lifetimes_at(part).contains(&lifetime) {
+            return true;
+        }
+        walk.enter(table.children_at(part));
     }
-
-    #[inline(always)]
-    pub fn checkpoint(&self) -> Checkpoint {
-        self.inner.checkpoint()
-    }
-
-    #[inline(always)]
-    pub fn rewind(&mut self, to: Checkpoint) {
-        self.inner.rewind(to);
-    }
-
-    #[inline(always)]
-    pub fn count(&self) -> u32 {
-        self.inner.count()
-    }
-
-    #[inline(always)]
-    pub fn leaf(&mut self, head: Head) -> Ty {
-        self.inner.leaf(head)
-    }
-
-    #[inline(always)]
-    pub fn fresh(&mut self, kind: UnknownKind) -> Ty {
-        self.inner.fresh(kind)
-    }
-
-    #[inline(always)]
-    pub fn fresh_arguments(&mut self, item: &Item) -> SmallVec<Ty>
-        ensures { length result ≡ length item.now.generics.parameters }
-    {
-        self.inner.fresh_arguments(item)
-    }
-
-    #[inline(always)]
-    pub fn is_settled(&self) -> bool {
-        self.inner.is_settled()
-    }
-
-    #[inline(always)]
-    pub fn default_numbers(&mut self) {
-        self.inner.default_numbers();
-    }
+    false
 }

@@ -1,32 +1,24 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each dialect calls the other, and implements its traits.
+#![dialect(Rust)]
 
-mod ported;
+use crate::{Keep, half};
 
-/// Nothing here says `Drop`, so an impl may not drop `value`.
-pub trait Keep {
-    fn keep<T>(&self, value: T) -> T;
+pub trait Discard {
+    fn discard<T>(&self, value: T) -> u8;
 }
 
-pub fn half(value: u8) -> u8
-    requires { value % 2 ≡ 0 }
-{
-    value / 2
-}
+pub struct Shelf(pub Box<u32>);
 
-#[derive(Drop)]
-struct Bin;
-
-/// The other dialect's bounds are ordinary ones, so Rattle writes them out.
-impl ported::Discard for Bin {
-    fn discard<T: Drop>(&self, _value: T) -> u8 {
-        1
+impl Keep for Shelf {
+    fn keep<T>(&self, value: T) -> T {
+        value
     }
 }
 
-fn main() -> u8 {
-    let shelf = ported::Shelf(Box::new(300));
-    shelf.keep(ported::run(&shelf, Bin))
+/// The call to `half` still needs a proof, which the test before it makes easy.
+pub fn run<D: Discard>(shelf: &Shelf, bin: D) -> u8 {
+    let low = *shelf.0 as u8;
+    if low % 2 == 0 { half(low) + bin.discard(Shelf(Box::new(0))) } else { 0 }
 }

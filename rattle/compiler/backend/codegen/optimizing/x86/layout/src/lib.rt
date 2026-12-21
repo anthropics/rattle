@@ -1,160 +1,417 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Low to Asm: the frame, and the jumps between the blocks.
+//! One Low instruction as machine code, with each spill slot as a memory operand. A slot in a
+//! position that cannot be memory is left as it is, and `verify` refuses it.
 
-#![targets("x86_64-linux")]
-#![total]
+ghost { from Rattle.ids.specs.TheConstants use FNS };
+ghost { from Rattle.low_func.specs.Named use CallFits };
+ghost { from Rattle.x64.types use Rm };
+ghost {
+  from Rattle.x64_layout.specs.View use
+    CallItems, Called, Emitted, InstFits, LocFits, at_span, move_of, place_of
+};
+ghost {
+  from Rattle.x64_layout_theory.specs.Frames use
+    OpFits, RmFits, XmFits, alu_dst_of, constant_of, placed_of, read_of, read_xm_of, written_of
+};
+ghost { from Rattle.x64_layout_theory.specs.Running use Room };
 
-pub mod apart;
-pub mod base;
-mod emit;
-mod frame;
-mod jumps;
-mod lower_inst;
-pub mod saves;
-mod shape;
-mod steps;
-mod uppers;
-mod verify;
+use crate::emit::{push, push_op};
+use crate::frame::Frame;
+use crate::{frame, steps};
+use block_order::graph::is_self_move;
+use ids::{ATS, At, FNS, FnId, Signatures};
+use machine::{Reg, Size, Vreg, Width};
+use support::word;
+use wide_low::Loc;
+use wide_x64_low::{FIRST_VIRTUAL, Inst};
+use x64::{AluOp, Imm, Long, Mem, Op, R10, Rm, Xm};
+use x64_asm::{Code, Item};
+use x64_support::imm_width;
 
-ghost { from Rattle.abi_theory.specs.Signed use places_at };
-ghost { from Rattle.block_order.specs.Shape use OrderFits };
-ghost { from Rattle.refusal.types use Outcome };
-ghost { from Rattle.wide_low.specs.Grown use Sized };
-ghost { from Rattle.wide_low.specs.TheConstants use BLOCKS };
-ghost { from Rattle.wide_x64_low.specs.Low use graph };
-ghost { from Rattle.x64_asm.specs.Fine use Fine, items_of };
-ghost { from Rattle.x64_asm.specs.TheConstants use ITEMS };
-ghost { from Rattle.x64_layout.specs.View use Fresh, Shaped, Sits, Wrote };
-ghost { from Rattle.x64_layout_theory.specs.Laid use Laid };
-ghost { from Rattle.x64_layout_theory.specs.Running use Grew, Room };
-
-use block_order::order;
-use block_order::order::Order;
-use frame::{Fitted, Frame};
-use ids::{Label, Signatures};
-use jumps::LayoutCx;
-use low_func::regs::Locs;
-use refusal::{Outcome, Refusal};
-use wide_low::BLOCKS;
-use wide_x64_low::{Func, Term};
-use x64_asm::{Code, LABELS};
-use x64_machine::X64;
-
-/// The pass's tables, made once and reused for each function.
+/// What a side of a move is to the processor.
 #[derive(Drop)]
-pub struct Scratch {
-    pub order: Order,
-    pub tables: [Label; BLOCKS],
-    pub ranks: [u32; BLOCKS],
-    pub locs: Locs,
-    pub defined: [bool; LABELS],
-    pub uppers: uppers::Uppers,
+enum Place {
+    Gpr { reg: Reg },
+    Xmm { xmm: Vreg },
+    Word { mem: Mem },
+    Vector { mem: Mem },
 }
 
-impl Scratch {
-    /// How often each block of the next function ran in training, as `block_order::counted` has it.
-    pub fn take_counts(&mut self, counts: &[u8])
-        ensures { self.new.tables ≡ self.old.tables }
-    {
-        self.order.take_counts(counts);
-    }
-}
-
-fn refused(why: Refusal) -> Outcome
-    ensures { ¬ (result ≡ Outcome.Ok) }
+fn place_of(frame: Frame, loc: Loc) -> Place
+    requires { LocFits frame loc }
+    ensures { result ≡ place_of frame loc }
 {
-    Outcome::Refused { why, detail: 0 }
+    match loc {
+        Loc::Gpr { reg } => match read(frame, Rm::Reg { reg }) {
+            Rm::Reg { reg } => Place::Gpr { reg },
+            Rm::Mem { mem } => Place::Word { mem },
+        },
+        Loc::Xmm { xmm } => match read_xm(frame, Xm::Xmm { xmm }) {
+            Xm::Xmm { xmm } => Place::Xmm { xmm },
+            Xm::Mem { mem } => Place::Vector { mem },
+        },
+        Loc::In { nth } => Place::Word {
+            mem: frame.incoming(nth),
+        },
+        Loc::Out { nth } => Place::Word {
+            mem: frame::outgoing(nth),
+        },
+    }
 }
 
-pub fn lay_out(f: &Func, sigs: &Signatures, out: &mut Code, s: &mut Scratch) -> Outcome
-    requires { Sized f.now × (length out.old.items ≡ ITEMS) × (length s.old.tables ≡ BLOCKS) }
-    ensures capacity { (length out.new.items ≡ ITEMS) × (length s.new.tables ≡ BLOCKS) }
-    ensures small_if_ok { result ≡ Outcome.Ok → out.new.frame < 2 ^ 31 }
-    ensures laid_if_ok {
-        result ≡ Outcome.Ok
-        → Fine out.new × Laid (places_at sigs.now) (graph f.now) (items_of out.new) out.new.frame
-    }
+/// The move, if the processor has it. `shape::fits` rules the others out.
+fn move_op(dst: Place, src: Place) -> Option<Op>
+    ensures { result ≡ move_of dst src }
 {
-    if !shape::fits(f, sigs, &mut s.locs) {
-        s.order.take_counts(&[]);
-        return refused(Refusal::Internal);
-    }
-    order::search::<X64>(f, &mut s.order);
-    if !order::fits(f, &s.order) {
-        return refused(Refusal::SearchRefused);
-    }
-    let incoming = ids_func::stack_words(sigs, sigs.of[f.id.id as usize].params);
-    let Fitted::Frame { frame } = frame::fit(f, incoming) else {
-        return refused(Refusal::FrameTooLarge);
+    let op = match dst {
+        Place::Gpr { reg: dst } => match src {
+            Place::Gpr { reg } => Op::Mov {
+                s: Size::S64,
+                dst,
+                src: Rm::Reg { reg },
+            },
+            Place::Word { mem } => Op::Mov {
+                s: Size::S64,
+                dst,
+                src: Rm::Mem { mem },
+            },
+            _ => return None,
+        },
+        Place::Xmm { xmm: dst } => match src {
+            Place::Xmm { xmm } => Op::Movaps { dst, src: xmm },
+            Place::Vector { mem } => Op::VecLoad { dst, src: mem },
+            _ => return None,
+        },
+        Place::Word { mem: dst } => match src {
+            Place::Gpr { reg } => Op::Store {
+                w: Width::W64,
+                dst,
+                src: reg,
+            },
+            _ => return None,
+        },
+        Place::Vector { mem: dst } => match src {
+            Place::Xmm { xmm } => Op::VecStore { dst, src: xmm },
+            _ => return None,
+        },
     };
-    write(f, sigs, frame, out, s);
-    if out.full {
-        refused(Refusal::TooLarge)
-    } else if !verify::is_well_formed(out, &mut s.defined, frame.span > 16) {
-        refused(Refusal::Internal)
-    } else {
-        Outcome::Ok
-    }
+    Some(op)
 }
 
-fn name_tables(f: &Func, out: &mut Code, tables: &mut [Label; BLOCKS])
-    requires {
-        Shaped f.now
-        × Room out.old
-        × (f.now.nblocks ≤ out.old.nlabels)
-        × (length tables.old ≡ BLOCKS)
-    }
-    ensures {
-        Fresh f.now tables.new out.new
-        × Room out.new
-        × Grew out.old out.new
-        × (out.new.nitems ≡ out.old.nitems)
-        × (length tables.new ≡ BLOCKS)
-    }
+/// A move takes as much of a vector register as the function uses.
+fn at_span(frame: Frame, op: Op) -> Op
+    ensures { result ≡ at_span frame.span op }
 {
-    for b in 0..f.nblocks {
-        if let Term::Table { .. } = f.blocks[b].term {
-            tables[b] = emit::fresh_label(out);
+    if frame.span == 16 {
+        return op;
+    }
+    let op = match op {
+        Op::Movaps { dst, src } => Long::Move { dst, src },
+        Op::VecLoad { dst, src } => Long::Load { dst, src },
+        Op::VecStore { dst, src } => Long::Store { dst, src },
+        _ => return op,
+    };
+    Op::Long { op }
+}
+
+fn read(frame: Frame, rm: Rm) -> Rm
+    requires { RmFits frame.cells rm }
+    ensures { result ≡ read_of frame.cells rm }
+{
+    match rm {
+        Rm::Reg { reg } if reg.n >= FIRST_VIRTUAL => {
+            let mem = frame.cell(reg);
+            Rm::Mem { mem }
         }
+        _ => rm,
     }
 }
 
-/// A block's label is its own number.
-fn write(f: &Func, sigs: &Signatures, frame: Frame, out: &mut Code, s: &mut Scratch)
-    requires {
-        Sits sigs.now f.now frame
-        × OrderFits f.now s.old.order
-        × (length out.old.items ≡ ITEMS)
-        × (length s.old.tables ≡ BLOCKS)
-    }
-    ensures { Wrote sigs.now f.now frame out.new × Room out.new × (length s.new.tables ≡ BLOCKS) }
+fn read_xm(frame: Frame, xm: Xm) -> Xm
+    requires { XmFits frame.vectors frame.span xm }
+    ensures { result ≡ read_xm_of frame.vectors frame.span xm }
 {
-    out.nitems = 0;
-    out.nlabels = f.nblocks;
-    out.frame = frame.extent();
-    out.full = false;
-    name_tables(f, out, &mut s.tables);
-    s.uppers.find(f, sigs, frame.span);
-    let order = &s.order;
-    for b in 0..f.nblocks {
-        s.ranks[b] = order::rank(f, order, Label { id: b as u32 });
+    match xm {
+        Xm::Xmm { xmm } if xmm.n >= FIRST_VIRTUAL => {
+            let mem = frame.xmm_cell(xmm);
+            Xm::Mem { mem }
+        }
+        _ => xm,
     }
-    let cx = LayoutCx {
-        f,
-        sigs,
-        frame,
-        ranks: &s.ranks,
-        tables: &s.tables,
-        clean: &s.uppers.clean,
-        ends_clean: &s.uppers.ends_clean,
-    };
-    frame.enter(out);
-    for k in 0..order.len {
-        cx.block(order.blocks[k], order.after(k), out);
+}
+
+/// A spill slot is only written at its full width.
+fn written(frame: Frame, w: Width, rm: Rm) -> Rm
+    requires { RmFits frame.cells rm }
+    ensures { result ≡ written_of frame.cells w rm }
+{
+    if w == Width::W64 { read(frame, rm) } else { rm }
+}
+
+fn alu_dst(frame: Frame, op: AluOp, w: Width, rm: Rm) -> Rm
+    requires { RmFits frame.cells rm }
+    ensures { result ≡ alu_dst_of frame.cells op w rm }
+{
+    if op == AluOp::Cmp {
+        read(frame, rm)
+    } else {
+        written(frame, w, rm)
     }
-    for k in 0..order.len {
-        cx.table(order.blocks[k], out);
+}
+
+fn constant(frame: Frame, dst: Reg, value: u64) -> Op
+    requires { RmFits frame.cells (Rm.Reg dst) }
+    ensures { result ≡ constant_of frame.cells dst value }
+{
+    if dst.n >= FIRST_VIRTUAL && word::fits_i32(value) {
+        Op::StoreImm {
+            dst: frame.cell(dst),
+            imm: Imm::I64 {
+                value: word::low_i32(value),
+            },
+        }
+    } else {
+        Op::Const { dst, value }
+    }
+}
+
+/// Puts memory where a spill slot stands, at the operands that `fold_of` in `x64_machine` allows.
+fn placed(frame: Frame, op: Op) -> Op
+    requires { OpFits frame.cells frame.vectors frame.span op }
+    ensures { result ≡ placed_of frame.cells frame.vectors frame.span op }
+{
+    match op {
+        Op::Const { dst, value } => constant(frame, dst, value),
+        Op::Mov { s, dst, src } => Op::Mov {
+            s,
+            dst,
+            src: read(frame, src),
+        },
+        Op::Movzx { from, dst, src } => Op::Movzx {
+            from,
+            dst,
+            src: read(frame, src),
+        },
+        Op::Movsx { from, to, dst, src } => Op::Movsx {
+            from,
+            to,
+            dst,
+            src: read(frame, src),
+        },
+        Op::Movsxd { dst, src } => Op::Movsxd {
+            dst,
+            src: read(frame, src),
+        },
+        Op::Alu { op, w, dst, src } => Op::Alu {
+            op,
+            w,
+            dst,
+            src: read(frame, src),
+        },
+        Op::AluTo { op, w, dst, src } => Op::AluTo {
+            op,
+            w,
+            dst: alu_dst(frame, op, w, dst),
+            src,
+        },
+        Op::AluImm { op, dst, imm } => Op::AluImm {
+            op,
+            dst: alu_dst(frame, op, imm_width(imm), dst),
+            imm,
+        },
+        Op::Test { w, a, b } => Op::Test {
+            w,
+            a: read(frame, a),
+            b,
+        },
+        Op::TestImm { a, imm } => Op::TestImm {
+            a: read(frame, a),
+            imm,
+        },
+        Op::Unary { op, w, dst } => Op::Unary {
+            op,
+            w,
+            dst: written(frame, w, dst),
+        },
+        Op::Shift { op, s, dst, count } => Op::Shift {
+            op,
+            s,
+            dst: written(frame, word::width_of(s), dst),
+            count,
+        },
+        Op::ShiftCl { op, s, dst } => Op::ShiftCl {
+            op,
+            s,
+            dst: written(frame, word::width_of(s), dst),
+        },
+        Op::Imul { s, dst, src } => Op::Imul {
+            s,
+            dst,
+            src: read(frame, src),
+        },
+        Op::ImulImm { s, dst, src, imm } => Op::ImulImm {
+            s,
+            dst,
+            src: read(frame, src),
+            imm,
+        },
+        Op::Wide { op, s, src } => Op::Wide {
+            op,
+            s,
+            src: read(frame, src),
+        },
+        Op::Bits { op, s, dst, src } => Op::Bits {
+            op,
+            s,
+            dst,
+            src: read(frame, src),
+        },
+        Op::Three {
+            op,
+            s,
+            dst,
+            src,
+            by,
+        } => Op::Three {
+            op,
+            s,
+            dst,
+            src: read(frame, src),
+            by,
+        },
+        Op::Rorx { s, dst, src, count } => Op::Rorx {
+            s,
+            dst,
+            src: read(frame, src),
+            count,
+        },
+        Op::Mulx { s, high, low, src } => Op::Mulx {
+            s,
+            high,
+            low,
+            src: read(frame, src),
+        },
+        Op::Cmov { cond, s, dst, src } => Op::Cmov {
+            cond,
+            s,
+            dst,
+            src: read(frame, src),
+        },
+        Op::FloatArith {
+            op,
+            f,
+            dst,
+            first,
+            src,
+        } => Op::FloatArith {
+            op,
+            f,
+            dst,
+            first,
+            src: read_xm(frame, src),
+        },
+        Op::Fma { f, dst, first, src } => Op::Fma {
+            f,
+            dst,
+            first,
+            src: read_xm(frame, src),
+        },
+        Op::Ucomis { f, a, b } => Op::Ucomis {
+            f,
+            a,
+            b: read_xm(frame, b),
+        },
+        Op::IntToFloat {
+            f,
+            s,
+            dst,
+            first,
+            src,
+        } => Op::IntToFloat {
+            f,
+            s,
+            dst,
+            first,
+            src: read(frame, src),
+        },
+        Op::FloatToInt { f, s, dst, src } => Op::FloatToInt {
+            f,
+            s,
+            dst,
+            src: read_xm(frame, src),
+        },
+        Op::FloatToFloat {
+            to,
+            dst,
+            first,
+            src,
+        } => Op::FloatToFloat {
+            to,
+            dst,
+            first,
+            src: read_xm(frame, src),
+        },
+        _ => op,
+    }
+}
+
+pub fn inst(frame: Frame, sigs: &Signatures, inst: &Inst, is_clean: bool, out: &mut Code)
+    requires { InstFits frame inst.now × Room out.old × CallFits sigs.now inst.now }
+    ensures { Emitted sigs.now frame out.old out.new inst.now × Room out.new }
+{
+    match *inst {
+        Inst::Nop | Inst::Havoc { .. } => {}
+        Inst::Op { op } => push_op(out, placed(frame, op)),
+        Inst::Move { dst, src } => {
+            if !is_self_move(dst, src) {
+                let op = move_op(place_of(frame, dst), place_of(frame, src)).unwrap();
+                push_op(out, at_span(frame, op));
+            }
+        }
+        Inst::Call { callee } => {
+            if !steps::in_line(sigs, callee, out) {
+                call_items(frame, sigs, callee, is_clean, out);
+            }
+        }
+        Inst::Address { dst, at } => push(out, Item::Address { dst, at }),
+    }
+}
+
+/// Registers stay in use across a call that is written in line, so nothing comes before it.
+fn call_items(frame: Frame, sigs: &Signatures, callee: FnId, is_clean: bool, out: &mut Code)
+    requires { (callee.id < FNS) × Room out.old }
+    ensures { CallItems sigs.now out.old out.new callee × Room out.new }
+{
+    if sigs.of[callee.id as usize].in_line {
+        push(out, Item::Call { callee });
+    } else {
+        call(frame, sigs, callee, is_clean, out);
+    }
+}
+
+fn call(frame: Frame, sigs: &Signatures, callee: FnId, is_clean: bool, out: &mut Code)
+    requires { (callee.id < FNS) × Room out.old }
+    ensures { Called sigs.now out.old out.new callee × Room out.new }
+{
+    if !is_clean {
+        frame.clear_upper(out);
+    }
+    if takes_pointer(sigs, callee) {
+        push(out, Item::CallVia { callee });
+    } else {
+        push(out, Item::Call { callee });
+    }
+}
+
+/// Whether the first word travels in r10, as only the pointer of a call through a pointer does.
+/// Linking checks what the callee's code is.
+fn takes_pointer(sigs: &Signatures, callee: FnId) -> bool {
+    let params = sigs.of[callee.id as usize % FNS].params;
+    let first = sigs.ats[params.first as usize % ATS];
+    match first {
+        At::Gpr { n } => params.len > 0 && n as u32 == R10.n,
+        At::Xmm { .. } | At::Stack { .. } => false,
     }
 }

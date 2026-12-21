@@ -1,15 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-import X86User.Linux.Host
+import X86.Chip.Claim
 
-/-! Finding the functions in the image of a vDSO. -/
-namespace X86.User.Runner
-open Linux
+/-! The family that CPUID names, if the model knows it. A hypervisor may name another. -/
+namespace X86
 
-/-- Whole pages are mapped. -/
-def vdsoOf (f : File) : Option Vdso :=
-  let entries := vdsoNames.filterMap fun y => (vdsoSymbol f y.1).map (·, y.1)
-  let v : Vdso := ⟨.ofNat _ ((f.size + 4095) / 4096 * 4096), f.get, entries, false⟩
-  if f.size < 2 ^ 20 && v.valid then some v else none
+def CpuModel.chip (c : CpuModel) : Option Chip := c.vendor.chips.find? (·.includes c.modelLeaf.eax)
 
-end X86.User.Runner
+def CpuModel.evidence (c : CpuModel) : Evidence := c.chip.elim .manual .measured
+
+end X86

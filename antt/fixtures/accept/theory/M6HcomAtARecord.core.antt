@@ -1,16 +1,17 @@
 -- expect: accept
--- theory: M6, M5
+-- theory: N1, 19.4
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row M6: hcom at a record type is fill (M5) with the marks by position
--- alone: the first field by hcom, every later one by com, also the third, whose type mentions no
--- earlier field.
+-- docs/kernel/theory-data.md, row N1 and 19.4: a former is a constant at a TYPE. Bare, it is an
+-- ordinary element of a Π type, equal to its η-expansion.
 
-row : (A : Type 0) (B : A → Type 0) (C : Type 0) (r s : 𝕀) (φ : 𝔽) (t : 𝕀 → {a : A; b : B a; c : C})
-  → Path {a : A; b : B a; c : C} (hcom r s {a : A; b : B a; c : C} [φ ↦ y. t y] (t r))
-  (record {a = hcom r s A [φ ↦ y. (t y).a] (t r).a; b = hcom r s
-    (B (hcom r s A [φ ↦ y. (t y).a] (t r).a))
-    [φ ↦ y. coe y s (w. B (hcom r w A [φ ↦ y. (t y).a] (t r).a)) (t y).b]
-    (coe r s (w. B (hcom r w A [φ ↦ y. (t y).a] (t r).a)) (t r).b); c = hcom r s C
-    [φ ↦ y. coe y s (_. C) (t y).c] (coe r s (_. C) (t r).c)})
-row = λ A B C (r s : 𝕀) (φ : 𝔽) t. ⟨_⟩ hcom r s {a : A; b : B a; c : C} [φ ↦ y. t y] (t r)
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+
+row : Path ((A : Type 0) → ℕ → Type 0) Vec (λ A n. Vec A n)
+row = ⟨_⟩ Vec

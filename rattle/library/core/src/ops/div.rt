@@ -1,244 +1,102 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `a / b`
+//! Whether a walk goes on.
 
-use crate::intrinsics::{choose_bits, rounding_cast};
-use crate::num::MaybeNan;
+use crate::lang::rust;
+use crate::iter::Fallible;
+use ControlFlow::{Break, Continue};
 
-#[lang = "div"]
-#[default_in_dyn]
-pub trait Div<Other = Self> {
-    type Output;
-
-    ghost gives: { Self → Other → Self-Output → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn div(self, other: Other) -> Self::Output
-        ensures { gives self other result };
+#[lang = "control_flow"]
+#[derive(Clone, Copy, Drop, PartialEq, Eq, Hash)]
+#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
+pub enum ControlFlow<B, C = ()> {
+    Continue(C),
+    Break(B),
 }
 
-impl Div for u8 {
-    type Output = u8;
-
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: u8) -> u8
-        panics_only_if { other ≡ 0 }
+impl<B, C> ControlFlow<B, C> {
+    pub fn is_break(&self) -> bool
+        ensures { result ≡ elim self.now [ types.Continue _ ↦ false | types.Break _ ↦ true ] }
     {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
+        matches!(self, Break(_))
+    }
+
+    pub fn is_continue(&self) -> bool
+        ensures { result ≡ elim self.now [ types.Continue _ ↦ true | types.Break _ ↦ false ] }
+    {
+        matches!(self, Continue(_))
+    }
+
+    pub fn break_value(self) -> Option<B>
+    where
+        C: Drop,
+        ensures { result ≡ elim self [ types.Continue _ ↦ None | types.Break value ↦ Some value ] }
+    {
+        match self {
+            Continue(_value) => None,
+            Break(value) => Some(value),
         }
-        self / other
+    }
+
+    pub fn continue_value(self) -> Option<C>
+    where
+        B: Drop,
+        ensures { result ≡ elim self [ types.Continue value ↦ Some value | types.Break _ ↦ None ] }
+    {
+        match self {
+            Continue(value) => Some(value),
+            Break(_value) => None,
+        }
+    }
+
+    pub fn map_break<T, F: FnOnce(B) -> T + Unconditional + Drop>(self, f: F) -> ControlFlow<T, C>
+        ensures {
+            elim self [
+                | types.Continue value ↦ (result ≡ types.Continue value) × F-Drop.dropped f
+                | types.Break value ↦ (mapped : T) × (result ≡ types.Break mapped) × F-FnOnce.post f value mapped
+            ]
+        }
+    {
+        match self {
+            Continue(value) => Continue(value),
+            Break(value) => Break(f(value)),
+        }
+    }
+
+    pub fn map_continue<T, F: FnOnce(C) -> T + Unconditional + Drop>(self, f: F) -> ControlFlow<B, T>
+        ensures {
+            elim self [
+                | types.Continue value ↦
+                    (mapped : T) × (result ≡ types.Continue mapped) × F-FnOnce.post f value mapped
+                | types.Break value ↦ (result ≡ types.Break value) × F-Drop.dropped f
+            ]
+        }
+    {
+        match self {
+            Continue(value) => Continue(f(value)),
+            Break(value) => Break(value),
+        }
     }
 }
 
-impl Div for u16 {
-    type Output = u16;
+impl<B, C> Fallible for ControlFlow<B, C> {
+    type Success = C;
 
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: u16) -> u16
-        panics_only_if { other ≡ 0 }
-    {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
-        }
-        self / other
-    }
-}
-
-impl Div for u32 {
-    type Output = u32;
-
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: u32) -> u32
-        panics_only_if { other ≡ 0 }
-    {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
-        }
-        self / other
-    }
-}
-
-impl Div for u64 {
-    type Output = u64;
-
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: u64) -> u64
-        panics_only_if { other ≡ 0 }
-    {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
-        }
-        self / other
-    }
-}
-
-impl Div for usize {
-    type Output = usize;
-
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: usize) -> usize
-        panics_only_if { other ≡ 0 }
-    {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
-        }
-        self / other
-    }
-}
-
-impl Div for i8 {
-    type Output = i8;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide 8 a b × (result ≡ specs.int.quotient a b)
+    ghost succeed_gives = { λ value it. it ≡ types.Continue value };
+    ghost success_of_gives = {
+        λ it parts.
+            parts ≡ elim it [ types.Continue value ↦ Ok value | types.Break value ↦ Err (types.Break value) ]
     };
 
-    #[inline]
-    const fn div(self, other: i8) -> i8
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 8 (specs.int.quotient self other) }
-    {
-        if other == 0 || (other == -1 && self == -0x80) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
+    fn succeed(value: C) -> Self {
+        Continue(value)
+    }
+
+    fn success_of(outcome: Self) -> Result<C, Self> {
+        match outcome {
+            Continue(value) => Ok(value),
+            Break(value) => Err(Break(value)),
         }
-        self / other
-    }
-}
-
-impl Div for i16 {
-    type Output = i16;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide 16 a b × (result ≡ specs.int.quotient a b)
-    };
-
-    #[inline]
-    const fn div(self, other: i16) -> i16
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 16 (specs.int.quotient self other) }
-    {
-        if other == 0 || (other == -1 && self == -0x8000) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
-        }
-        self / other
-    }
-}
-
-impl Div for i32 {
-    type Output = i32;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide 32 a b × (result ≡ specs.int.quotient a b)
-    };
-
-    #[inline]
-    const fn div(self, other: i32) -> i32
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 32 (specs.int.quotient self other) }
-    {
-        if other == 0 || (other == -1 && self == -0x8000_0000) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
-        }
-        self / other
-    }
-}
-
-impl Div for i64 {
-    type Output = i64;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide 64 a b × (result ≡ specs.int.quotient a b)
-    };
-
-    #[inline]
-    const fn div(self, other: i64) -> i64
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 64 (specs.int.quotient self other) }
-    {
-        if other == 0 || (other == -1 && self == -0x8000_0000_0000_0000) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
-        }
-        self / other
-    }
-}
-
-impl Div for isize {
-    type Output = isize;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide usize_bits a b × (result ≡ specs.int.quotient a b)
-    };
-
-    #[inline]
-    const fn div(self, other: isize) -> isize
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits usize_bits (specs.int.quotient self other) }
-    {
-        let most = (!0usize / 2) as isize;
-        if other == 0 || (other == -1 && self == -1 - most) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
-        }
-        self / other
-    }
-}
-
-impl Div for f32 {
-    type Output = f32;
-
-    ghost gives = { specs.float_operators.IsQuotient specs.floats.binary32 };
-
-    #[inline]
-    const fn div(self, other: f32) -> f32 {
-        choose_bits(rounding_cast::<_, MaybeNan<f32>>(self) / rounding_cast(other))
-    }
-}
-
-impl Div for f64 {
-    type Output = f64;
-
-    ghost gives = { specs.float_operators.IsQuotient specs.floats.binary64 };
-
-    #[inline]
-    const fn div(self, other: f64) -> f64 {
-        choose_bits(rounding_cast::<_, MaybeNan<f64>>(self) / rounding_cast(other))
-    }
-}
-
-impl Div for u128 {
-    type Output = u128;
-
-    ghost gives = { λ a b result. 0 < b × (result ≡ a / b) };
-
-    #[inline]
-    const fn div(self, other: u128) -> u128
-        panics_only_if { other ≡ 0 }
-    {
-        if other == 0 {
-            crate::panicking::abort("attempt to divide by zero");
-        }
-        self / other
-    }
-}
-
-impl Div for i128 {
-    type Output = i128;
-
-    ghost gives = {
-        λ a b result. specs.int.CanDivide 128 a b × (result ≡ specs.int.quotient a b)
-    };
-
-    const fn div(self, other: i128) -> i128
-        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 128 (specs.int.quotient self other) }
-    {
-        if other == 0 || (other == -1 && self == -0x8000_0000_0000_0000_0000_0000_0000_0000) {
-            crate::panicking::abort("attempt to divide by zero, or with overflow");
-        }
-        self / other
     }
 }

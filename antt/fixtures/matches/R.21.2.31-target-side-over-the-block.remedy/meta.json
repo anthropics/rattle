@@ -1,10 +1,8 @@
-{
- "functions": [
-  "t"
- ],
- "verdict": "admitted",
- "row": "21.2.31",
- "derivation": "q₁: Binder n ≔ suc f, block {f} left out, Ξ = w m q₂ q₃; state f w m q₂ q₃. q₂ (m ≗ w): Field case 2, m ≔ w. q₃ (w ≗ h a f): Binder at w on the target's side; f stands before w, so h a f lives before it; w ≔ h a f by J'.",
- "term_by": "a hand",
- "remedy_of": "R.21.2.31-target-side-over-the-block"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, pd, h, E, c, Fc, C3
+
+mod _ (a : ℕ) where
+  abbrev pub t : (n w : ℕ) → E Fc n w (h a (pd n)) → ℕ
+  t n w (c f m) = f

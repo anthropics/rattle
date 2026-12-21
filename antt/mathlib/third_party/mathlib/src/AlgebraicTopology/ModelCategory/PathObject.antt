@@ -3,73 +3,68 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Path objects
+-- # Right homotopies in model categories
 --
--- We introduce a notion of path object for an object `A : C` in a model category.
--- It consists of an object `P`, a weak equivalence `ι : A ⟶ P` equipped with two retractions
--- `p₀` and `p₁`. This notion shall be important in the definition of "right homotopies"
--- in model categories.
+-- We introduce the types `PrepathObject.RightHomotopy` and `PathObject.RightHomotopy` of homotopies
+-- between morphisms `X ⟶ Y` relative to a (pre)path object of `Y`. Given two morphisms `f` and `g`,
+-- we introduce the relation `RightHomotopyRel f g` asserting the existence of a path object `P` and
+-- a right homotopy `PathObject.RightHomotopy P f g`, and we define the quotient type
+-- `RightHomotopyClass X Y`. We show that if `Y` is a fibrant object in a model category, then
+-- `RightHomotopyRel` is an equivalence relation on `X ⟶ Y`.
 --
--- This file dualizes the definitions in the file
--- `mathlib.AlgebraicTopology.ModelCategory.Cylinder`.
---
--- ## Implementation notes
---
--- The most important definition in this file is `PathObject A`. This structure
--- extends another structure `PrepathObject A` (which does not assume that `C`
--- has a notion of weak equivalences, which can be interesting in situations
--- where we have not yet obtained the model category axioms).
---
--- The good properties of path objects are stated as classes `PathObject.IsGood`
--- and `PathObject.IsVeryGood`.
---
--- The existence of very good path objects in model categories is stated
--- in the lemma `PathObject.exists_very_good`.
+-- (This file dualizes the definitions in `mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy`.)
 --
 -- ## References
--- * [Daniel G. Quillen, Homotopical algebra][Quillen1967]
--- * https://ncatlab.org/nlab/show/path+space+object
+-- * [Daniel G. Quillen, Homotopical algebra, section I.1][Quillen1967]
 
 from mathlib.AlgebraicTopology.ModelCategory.Basic use
     ModelCategory, ModelCategory-category_with_cofibrations, ModelCategory-category_with_fibrations,
-    ModelCategory-category_with_weak_equivalences, ModelCategory-cm1a, ModelCategory-cm2,
-    ModelCategory-cm3a, ModelCategory-cm5a,
-    ModelCategory-is_weak_factorization_system_cofibrations_trivial,
-    ModelCategory-is_weak_factorization_system_trivial_cofibrations
+    ModelCategory-category_with_weak_equivalences, ModelCategory-cm2, ModelCategory-cm3a,
+    ModelCategory-cm5a, ModelCategory-cm5b, ModelCategory-has_finite_colimits,
+    ModelCategory-has_finite_limits, ModelCategory-is_weak_factorization_system_trivial_cofibrations
 from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences, Cofibration,
-    Fibration, WeakEquivalence, cofibrations, fibrations, trivial_cofibrations, weak_equivalences
+    CategoryWithWeakEquivalences, Cofibration, Fibration, WeakEquivalence, cofibrations, fibrations,
+    trivial_cofibrations, trivial_fibrations, weak_equivalences
+use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
 from mathlib.AlgebraicTopology.ModelCategory.Cylinder use Precylinder
 from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    cofibration_i_trivial_cofibrations_fibrations, fibration_comp,
-    fibration_p_trivial_cofibrations_fibrations, is_multiplicative_fibrations,
+    cofibration_i_cofibrations_trivial_fibrations, fibration_comp,
+    fibration_p_cofibrations_trivial_fibrations, is_multiplicative_fibrations,
     is_multiplicative_weak_equivalences, is_stable_under_base_change_fibrations,
-    is_stable_under_base_change_trivial_fibrations, weak_equivalence_comp,
-    weak_equivalence_i_trivial_cofibrations, weak_equivalence_id, weak_equivalence_pullback_fst
-from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use
-    IsCofibrant, IsFibrant, fibration_fst_of_is_fibrant, fibration_snd_of_is_fibrant
+    weak_equivalence_comp, weak_equivalence_i_trivial_cofibrations,
+    weak_equivalence_p_trivial_fibrations
+from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use IsCofibrant, IsFibrant
 use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsCofibrant
-use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsFibrant
+from mathlib.AlgebraicTopology.ModelCategory.PathObject use
+    PathObject, PathObject-weak_equivalence_ι, PrepathObject
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.CommSq use CommSq
+use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+use mathlib.CategoryTheory.Functor.Basic.Functor
+from mathlib.CategoryTheory.LiftingProperties.Basic use sq_has_lift_of_has_lifting_property
 from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryProduct, HasBinaryProduct-encodes, HasBinaryProduct-of, HasBinaryProducts,
-    prod-braiding, prod-braiding-hom, prod-comp-lift, prod-fst, prod-hom_ext, prod-lift,
-    prod-lift-map, prod-map, prod-snd, ◌⨯⟨◌⟩◌
+    HasBinaryProduct, HasBinaryProduct-encodes, HasBinaryProduct-of, prod-comp-lift, prod-fst,
+    prod-hom_ext, prod-lift, prod-lift-fst, prod-lift-snd, prod-snd, ◌⨯⟨◌⟩◌
 from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteLimits-encodes, fintype_walking_pair, has_finite_wide_pullbacks_of_has_finite_limits,
-    has_limits_of_shape_wide_pullback_shape
+    HasFiniteColimits-encodes, HasFiniteLimits-encodes, fintype_walking_pair,
+    has_finite_wide_pullbacks_of_has_finite_limits, has_limits_of_shape_wide_pullback_shape
 from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
     has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, HasPullback-of, pullback, pullback-condition, pullback-fst,
-    pullback-lift, pullback-lift-fst_assoc, pullback-lift-snd_assoc, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasInitial, HasTerminal
+    HasPullback, HasPullback-encodes, pullback-lift
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use initial-to_comp
 from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.Localization.Construction use
+    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
+from mathlib.CategoryTheory.Localization.Predicate use Functor-q_is_localization
+use mathlib.CategoryTheory.Localization.Predicate.AreEqualizedByLocalization
+use mathlib.CategoryTheory.Localization.Quotient.HomRel
 from mathlib.CategoryTheory.MorphismProperty.Composition use
     MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition,
     MorphismProperty-IsMultiplicative-to_contains_identities,
@@ -77,826 +72,736 @@ from mathlib.CategoryTheory.MorphismProperty.Composition use
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
 use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
 use mathlib.CategoryTheory.Opposites.Quiver
+from mathlib.CategoryTheory.Quotient use HomRel
 use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
 from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, ap, by_fields, by_prf, dec, in_eq, law, obtain, out_eq, recode,
-    refl, subst, sym, Σ_coded, Ω, ∃, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use Finite-of_fintype, Opposite-coded, PEmpty-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Coded, El, Nonempty, Nonemptyᵖ, Quot, Quot-coded, ap, by_fields, dec, eqv, in_all, in_all₃,
+    in_eq, in_ex, in_refl, law, nonempty_elim, obtain, out_eq, out_ex, recode, refl, subst, sym,
+    witness₂, ⇓, ∃, ∃ᵖ, ∃₂, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Finite-of_fintype, Opposite-coded, PEmpty-coded, Surjective, Surjectiveᵖ, ◌ᵒᵖ
 from mathlib.Prelude.Category use
     Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Discrete-coded, FullSubcategoryᶜ, Functor-coded,
-    HasLimit-encodes, ObjectProperty-FullSubcategory-category, Quiver-Hom-coded, WalkingPair,
-    WalkingPair-coded, discrete_category, has_limit_of_has_limits_of_shape, limit-lift-π, unop-comp,
-    unop-id-op, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    CategoryStruct-to_quiver, Discrete-coded, FullSubcategoryᶜ, HasLimit-encodes,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Epi, discrete_category,
+    has_limit_of_has_limits_of_shape, limit-lift-π_assoc, unop-comp, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁,
+    ◌ᵠ, ◌≫◌, ◌⟶⟨◌⟩◌
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
-      of_prod-fst_with_id, of_right
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
-      flip, of_HasPullback
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+
+mod CategoryTheory where
+  pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use inverts
+
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+
+mod Lean where
+  pub from mathlib.Core.Core.Lean use Equivalence
+
+  pub mod Equivalence where
+    pub from mathlib.Core.Core.Lean.Equivalence use mk
+    pub from mathlib.Logic.Relation.Lean.Equivalence use EqvGen-iff
+
 mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.Limits use diag
   pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso
+  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
       ContainsIdentities, HasTwoOutOfThreeProperty,
       HasTwoOutOfThreeProperty-to_is_stable_under_composition,
-      IsMultiplicative-to_contains_identities, IsStableUnderComposition, comp-mem
+      IsMultiplicative-to_contains_identities
   pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      MapFactorizationData, factorization_data
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderBaseChange, of_IsPullback
+      factorization_data
 
-  pub mod Arrow where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
-
-  pub mod ContainsIdentities where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
-        id-mem
+  pub mod IsInvertedBy where
+    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
+        «unfold»
 
   pub mod MapFactorizationData where
     pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
-        fac_assoc
+        fac, fac_assoc, hp
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod Precylinder where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Precylinder use i₀-π, i₁-π
-
-mod WeakEquivalence where
-  pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence use
-      coded
-  pub from mathlib.AlgebraicTopology.ModelCategory.Instances.WeakEquivalence use
-      of_postcomp, of_precomp_of_fac
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A pre-path object for `A : C` is the data of a morphism
--- `ι : A ⟶ P` equipped with two retractions.
-pub record PrepathObject {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (A : C) : Type (ℓ ⊔ κ) where
-  -- the underlying object of a (pre)path object
-  pub P : C
-  -- the first "projection" from the (pre)path object
-  pub p₀ : P ⟶⟨ 𝒞 ⟩ A
-  -- the second "projection" from the (pre)path object
-  pub p₁ : P ⟶⟨ 𝒞 ⟩ A
-  -- the diagonal of the (pre)path object
-  pub ι : A ⟶⟨ 𝒞 ⟩ P
-  pub ι_p₀' : ι ≫⟨ 𝒞 ⟩ p₀ ≐ 𝟙⟨ 𝒞 ⟩ A
-  pub ι_p₁' : ι ≫⟨ 𝒞 ⟩ p₁ ≐ 𝟙⟨ 𝒞 ⟩ A
-
-pub mod PrepathObject where
-  instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {A : C} → Coded (PrepathObject 𝒞 A)
-  coded =
-      by_fields (_ × (_ × (_ × (_ × (_ × _)))))
-        (λ s. (s.P, (s.p₀, (s.p₁, (s.ι, (s.ι_p₀', s.ι_p₁'))))))
-        (λ t. record {
-          P = t.0;
-          p₀ = t.1.0;
-          p₁ = t.1.1.0;
-          ι = t.1.1.1.0;
-          ι_p₀' = t.1.1.1.1.0;
-          ι_p₁' = t.1.1.1.1.1;
-        })
-        λ _. Id.refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : C}
-      (o : PrepathObject 𝒞 A) where
-    pub ι-p₀ : o.ι ≫ o.p₀ ≡ 𝟙⟨ 𝒞 ⟩ A
-    ι-p₀ = dec o.ι_p₀'
-
-    pub ι-p₁ : o.ι ≫ o.p₁ ≡ 𝟙⟨ 𝒞 ⟩ A
-    ι-p₁ = dec o.ι_p₁'
-
-    pub ι-p₁_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → o.ι ≫ o.p₁ ≫ h ≡ h
-    ι-p₁_assoc h = rw (← Category.assoc, ι-p₁, Category.id-comp h)
-
-    pub ι-p₀_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → o.ι ≫ o.p₀ ≫ h ≡ h
-    ι-p₀_assoc h = rw (← Category.assoc, ι-p₀, Category.id-comp h)
-
-  -- The pre-path object obtained by switching the two projections.
-  abbrev pub symm {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A : C} (P : PrepathObject 𝒞 A) → PrepathObject 𝒞 A
-  symm P = record P { p₀ = P.p₁; p₁ = P.p₀; ι_p₀' = P.ι_p₁'; ι_p₁' = P.ι_p₀' }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {A : C} (P : PrepathObject 𝒞 A) where
-      pub symm_ι : (symm P).ι ≡ P.ι
-      symm_ι = refl
-
-      pub symm_p₁ : (symm P).p₁ ≡ P.p₀
-      symm_p₁ = refl
-
-      pub symm_p₀ : (symm P).p₀ ≡ P.p₁
-      symm_p₀ = refl
-
-      pub symm_P : (symm P).P ≡ P.P
-      symm_P = refl
-
-      -- The gluing of two pre-path objects.
-      abbrev pub trans :
-          (P' : PrepathObject 𝒞 A) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄ → PrepathObject 𝒞 A
-      trans P' = record {
-        P = pullback P.p₁ P'.p₀;
-        p₀ = pullback-fst P.p₁ P'.p₀ ≫ P.p₀;
-        p₁ = pullback-snd P.p₁ P'.p₀ ≫ P'.p₁;
-        ι = pullback-lift P.ι P'.ι (in_eq w);
-        ι_p₀' = unfold law in in_eq (simp (pullback-lift-fst_assoc, ι-p₀ P));
-        ι_p₁' = unfold law in in_eq (simp (pullback-lift-snd_assoc, ι-p₁ P'));
-      }
-        where
-          w : P.ι ≫ P.p₁ ≡ P'.ι ≫ P'.p₀
-          w = rw (ι-p₁, ι-p₀)
-
-      pub trans_p₀ : (P' : PrepathObject 𝒞 A) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄
-          → (trans P').p₀ ≡ pullback-fst P.p₁ P'.p₀ ≫ P.p₀
-      trans_p₀ P' = refl
-
-      pub trans_p₁ : (P' : PrepathObject 𝒞 A) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄
-          → (trans P').p₁ ≡ pullback-snd P.p₁ P'.p₀ ≫ P'.p₁
-      trans_p₁ P' = refl
-
-      pub trans_ι : (P' : PrepathObject 𝒞 A) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄
-          → (trans P').ι ≡ pullback-lift P.ι P'.ι unfold law in in_eq (rw (ι-p₁, ι-p₀))
-      trans_ι P' = refl
-
-      pub trans_P : (P' : PrepathObject 𝒞 A) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄
-          → (trans P').P ≡ pullback P.p₁ P'.p₀
-      trans_P P' = refl
-
-      -- The map from `P.P` to the product of two copies of `A`, when `P` is
-      -- a pre-path object for `A`. `P` shall be a *good* path object
-      -- when this morphism is a fibration.
-      unfoldable pub p : ⦃bpA : HasBinaryProduct 𝒞 A A⦄ → P.P ⟶⟨ 𝒞 ⟩ A ⨯⟨ 𝒞 ⟩ A
-      p = prod-lift P.p₀ P.p₁
-
-      pub p-fst : ⦃bpA : HasBinaryProduct 𝒞 A A⦄ → p ≫ prod-fst 𝒞 ≡ P.p₀
-      unfolding CategoryStruct-comp p
-      p-fst = simp limit-lift-π
-
-      pub p-fst_assoc :
-          ⦃bpA : HasBinaryProduct 𝒞 A A⦄ {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → p ≫ prod-fst 𝒞 ≫ h ≡ P.p₀ ≫ h
-      p-fst_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p-fst h
-
-      pub p-snd : ⦃bpA : HasBinaryProduct 𝒞 A A⦄ → p ≫ prod-snd 𝒞 ≡ P.p₁
-      unfolding CategoryStruct-comp p
-      p-snd = simp limit-lift-π
-
-      pub p-snd_assoc :
-          ⦃bpA : HasBinaryProduct 𝒞 A A⦄ {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → p ≫ prod-snd 𝒞 ≫ h ≡ P.p₁ ≫ h
-      p-snd_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p-snd h
-
-    mod _ {A : C} (P : PrepathObject 𝒞 A) ⦃bpC : HasBinaryProducts 𝒞⦄ where
-      pub symm_p : p (symm P) ≡ p P ≫ (prod-braiding 𝒞 A A).hom
-      unfolding p
-      symm_p = grind only (p-snd, p-fst, prod-comp-lift, prod-braiding-hom)
-
-      pub symm_p_assoc :
-          {Z : C} (h : A ⨯⟨ 𝒞 ⟩ A ⟶⟨ 𝒞 ⟩ Z) → p (symm P) ≫ h ≡ (p P ≫ (prod-braiding 𝒞 A A).hom) ≫ h
-      symm_p_assoc h = Reassoc.eq-whisker' symm_p h
-
-    mod _ {P : ObjectProperty (𝒞 ˢᵗ)} {X : ObjectProperty.FullSubcategory 𝒞 P}
-        (Q : PrepathObject 𝒞 X.obj) (hQ : El (P Q.P)) where
-      -- The pre-path object in a full subcategory of `C` induced by a pre-path object
-      -- in the category `C`.
-      abbrev pub to_full_subcategory : PrepathObject (FullSubcategoryᶜ 𝒞 P) X
-      to_full_subcategory = record {
-        P = record { obj = Q.P; property' = hQ };
-        p₀ = ObjectProperty.hom_mk Q.p₀;
-        p₁ = ObjectProperty.hom_mk Q.p₁;
-        ι = ObjectProperty.hom_mk Q.ι;
-        ι_p₀' =
-            unfold law in
-            in_eq (
-              ObjectProperty.hom_ext P (
-                simp (ObjectProperty.FullSubcategory.id-hom,
-                  ObjectProperty.FullSubcategory.comp-hom, ι-p₀)));
-        ι_p₁' =
-            unfold law in
-            in_eq (
-              ObjectProperty.hom_ext P (
-                simp (ObjectProperty.FullSubcategory.id-hom,
-                  ObjectProperty.FullSubcategory.comp-hom, ι-p₁)));
-      }
-
-      pub to_full_subcategory-P-obj : to_full_subcategory.P.obj ≡ Q.P
-      to_full_subcategory-P-obj = refl
-
-      pub to_full_subcategory-p₁ : to_full_subcategory.p₁ ≡ ObjectProperty.hom_mk Q.p₁
-      to_full_subcategory-p₁ = refl
-
-      pub to_full_subcategory-ι : to_full_subcategory.ι ≡ ObjectProperty.hom_mk Q.ι
-      to_full_subcategory-ι = refl
-
-      pub to_full_subcategory-p₀ : to_full_subcategory.p₀ ≡ ObjectProperty.hom_mk Q.p₀
-      to_full_subcategory-p₀ = refl
-
-  -- The image of a pre-path object by a functor.
-  abbrev pub map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (P : PrepathObject 𝒞 X) {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-      → PrepathObject 𝒟 (F.obj X)
-  map {X} P F = record {
-    P = F.obj P.P;
-    p₀ = F $₁ P.p₀;
-    p₁ = F $₁ P.p₁;
-    ι = F $₁ P.ι;
-    ι_p₀' =
-        unfold law in
-        in_eq (rw (← out_eq (F.map_comp' X P.P X P.ι P.p₀), out_eq P.ι_p₀', out_eq (F.map_id' X)));
-    ι_p₁' =
-        unfold law in
-        in_eq (rw (← out_eq (F.map_comp' X P.P X P.ι P.p₁), out_eq P.ι_p₁', out_eq (F.map_id' X)));
-  }
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-      (P : PrepathObject 𝒞 X) {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-    pub map-P : (map P F).P ≡ F.obj P.P
-    map-P = refl
-
-    pub map-ι : (map P F).ι ≡ F $₁ P.ι
-    map-ι = refl
-
-    pub map-p₀ : (map P F).p₀ ≡ F $₁ P.p₀
-    map-p₀ = refl
-
-    pub map-p₁ : (map P F).p₁ ≡ F $₁ P.p₁
-    map-p₁ = refl
-
-pub from PrepathObject use coded as PrepathObject-coded
-
--- In a category with weak equivalences, a path object is the
--- data of a weak equivalence `ι : A ⟶ P` equipped with two retractions.
-pub record PathObject {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
-    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ (A : C) : Type (ℓ ⊔ κ) where
-  pub to_prepath_object : PrepathObject 𝒞 A
-  pub open to_prepath_object use *
-  pub weak_equivalence_ι : WeakEquivalence ⦃𝒞 = 𝒞⦄ to_prepath_object.ι
-
 pub mod PathObject where
-  instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
-      {A : C}
-      → Coded (PathObject 𝒞 A)
-  coded {𝒞} =
-      by_fields (_ × _) (λ s. (s.to_prepath_object, s.weak_equivalence_ι))
-        (λ t. record { to_prepath_object = t.0; weak_equivalence_ι = t.1 }) (λ _. Id.refl)
-        ⦃c = Σ_coded ⦃b = λ _. WeakEquivalence.coded ⦃𝒞 = 𝒞⦄⦄⦄
-
-pub from PathObject use coded as PathObject-coded
-
-pub PathObject-weak_equivalence_ι {ℓ κ} :
-    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C}
-    (o : PathObject 𝒞 A)
-    → WeakEquivalence o.ι
-PathObject-weak_equivalence_ι o = o.weak_equivalence_ι
-
-pub mod PathObject where
-  -- The path object obtained by switching the two projections.
-  abbrev pub symm {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C}
-      (P : PathObject 𝒞 A)
-      → PathObject 𝒞 A
-  symm ⦃𝒞⦄ {A} P =
-      let x : PrepathObject 𝒞 A = PrepathObject.symm P.to_prepath_object in
-      record { to_prepath_object = x; weak_equivalence_ι = P.weak_equivalence_ι }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : PathObject 𝒞 A) where
-    pub symm_p₀ : (symm P).p₀ ≡ P.p₁
-    symm_p₀ = refl
-
-    pub symm_ι : (symm P).ι ≡ P.ι
-    symm_ι = refl
-
-    pub symm_p₁ : (symm P).p₁ ≡ P.p₀
-    symm_p₁ = refl
-
-    pub symm_P : (symm P).P ≡ P.P
-    symm_P = refl
-
-    pub symm_p : ⦃bpC : HasBinaryProducts 𝒞⦄
-        → PrepathObject.p (symm P).to_prepath_object
-          ≡ PrepathObject.p P.to_prepath_object ≫ (prod-braiding 𝒞 A A).hom
-    symm_p = PrepathObject.symm_p _
-
-    pub symm_p_assoc : ⦃bpC : HasBinaryProducts 𝒞⦄ {Z : C} (h : A ⨯⟨ 𝒞 ⟩ A ⟶⟨ 𝒞 ⟩ Z)
-        → PrepathObject.p (symm P).to_prepath_object ≫ h
-          ≡ (PrepathObject.p P.to_prepath_object ≫ (prod-braiding 𝒞 A A).hom) ≫ h
-    symm_p_assoc h = Reassoc.eq-whisker' symm_p h
-
-    pub weak_equivalence_p₀ :
-        ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
-        ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄
-        → WeakEquivalence P.p₀
-    weak_equivalence_p₀ ⦃ciC⦄ =
-        WeakEquivalence.of_precomp_of_fac (PrepathObject.ι-p₀ P.to_prepath_object)
-          ⦃wef = PathObject-weak_equivalence_ι P⦄
-          ⦃wefg = record { mem' = MorphismProperty.ContainsIdentities.id-mem ⦃i = ciC⦄ A }⦄
-
-    pub weak_equivalence_p₁ :
-        ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
-        ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄
-        → WeakEquivalence P.p₁
-    weak_equivalence_p₁ ⦃ciC⦄ =
-        WeakEquivalence.of_precomp_of_fac (PrepathObject.ι-p₁ P.to_prepath_object)
-          ⦃wef = PathObject-weak_equivalence_ι P⦄
-          ⦃wefg = record { mem' = MorphismProperty.ContainsIdentities.id-mem ⦃i = ciC⦄ A }⦄
-
-  -- A path object `P` is good if the morphism
-  -- `PrepathObject.p P.to_prepath_object : P.P ⟶ A ⨯⟨ 𝒞 ⟩ A` is a fibration.
-  pub record IsGood {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : PathObject 𝒞 A)
-      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃bpA : HasBinaryProduct 𝒞 A A⦄ : Type 0 where
-    pub fibration_p : Fibration (PrepathObject.p P.to_prepath_object)
-
-  abbrev pub IsGoodᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
-      {A : C} (P : PathObject 𝒞 A) ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃bpA : HasBinaryProduct 𝒞 A A⦄
-      → Ω
-  IsGoodᵖ P = ⟪ IsGood P ⟫
+  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject use
+      IsGood, IsGood-fibration_p, IsVeryGood, IsVeryGood-cofibration_ι, exists_very_good,
+      fibration_p₀, symm, trans, weak_equivalence_p₀, weak_equivalence_p₁
 
   pub mod IsGood where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ {A : C}
-        {P : PathObject 𝒞 A} ⦃bpA : HasBinaryProduct 𝒞 A A⦄ where
-      instance abbrev pub encodes : Enc (IsGood P)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsGood P)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (fibration_p : Fibration (PrepathObject.p P.to_prepath_object)) → IsGood P
-      mk fibration_p = record { fibration_p = fibration_p }
-
-  from IsGood use encodes as IsGood-encodes, mere as IsGood-mere
-
-  pub IsGood-fibration_p {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
-      ⦃catC' : CategoryWithFibrations 𝒞⦄ {A : C} {P : PathObject 𝒞 A} ⦃h : HasBinaryProduct 𝒞 A A⦄
-      ⦃i : IsGood P⦄
-      → Fibration (PrepathObject.p P.to_prepath_object)
-  IsGood-fibration_p ⦃i⦄ = i.fibration_p
-
-  -- A good path object `P` is very good if `P.ι` is a (trivial) cofibration.
-  pub record IsVeryGood {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : PathObject 𝒞 A)
-      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃catC'' : CategoryWithCofibrations 𝒞⦄
-      ⦃bpA : HasBinaryProduct 𝒞 A A⦄ : Type 0 where
-    pub to_is_good : IsGood P
-    pub open to_is_good use *
-    pub cofibration_ι : Cofibration P.ι
-
-  abbrev pub IsVeryGoodᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
-      {A : C} (P : PathObject 𝒞 A) ⦃catC' : CategoryWithFibrations 𝒞⦄
-      ⦃catC'' : CategoryWithCofibrations 𝒞⦄ ⦃bpA : HasBinaryProduct 𝒞 A A⦄
-      → Ω
-  IsVeryGoodᵖ P = ⟪ IsVeryGood P ⟫
+    pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject.IsGood use mk
 
   pub mod IsVeryGood where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄
-        ⦃catC'' : CategoryWithCofibrations 𝒞⦄ {A : C} {P : PathObject 𝒞 A}
-        ⦃bpA : HasBinaryProduct 𝒞 A A⦄ where
-      instance abbrev pub encodes : Enc (IsVeryGood P)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsVeryGood P)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : ⦃to_is_good : IsGood P⦄ (cofibration_ι : Cofibration P.ι) → IsVeryGood P
-      mk ⦃to_is_good⦄ cofibration_ι = record {
-        to_is_good = to_is_good;
-        cofibration_ι = cofibration_ι;
-      }
-
-  from IsVeryGood use encodes as IsVeryGood-encodes, mere as IsVeryGood-mere
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
-    mod _ ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃catC'' : CategoryWithCofibrations 𝒞⦄ {A : C}
-        {P : PathObject 𝒞 A} ⦃h : HasBinaryProduct 𝒞 A A⦄ ⦃i : IsVeryGood P⦄ where
-      instance pub IsVeryGood-to_is_good : IsGood P
-      IsVeryGood-to_is_good = i.to_is_good
-
-      pub IsVeryGood-cofibration_ι : Cofibration P.ι
-      IsVeryGood-cofibration_ι = i.cofibration_ι
-
-    mod _ {A : C} (P : PathObject 𝒞 A) ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
-        ⦃sucC : MorphismProperty.IsStableUnderComposition (fibrations 𝒞)⦄
-        ⦃subcC : MorphismProperty.IsStableUnderBaseChange (fibrations 𝒞)⦄
-        ⦃bpA : HasBinaryProduct 𝒞 A A⦄ ⦃fibA : IsFibrant 𝒞 A⦄ ⦃goodP : IsGood P⦄ where
-      pub fibration_p₀ : Fibration P.p₀
-      fibration_p₀ =
-          rw (← PrepathObject.p-fst P.to_prepath_object)
-            (fibration_comp C _ _ ⦃hf = IsGood-fibration_p {P = P}⦄)
-
-      pub fibration_p₁ : Fibration P.p₁
-      fibration_p₁ =
-          rw (← PrepathObject.p-snd P.to_prepath_object)
-            (fibration_comp C _ _ ⦃hf = IsGood-fibration_p {P = P}⦄)
-
-      pub is_fibrant_p : IsFibrant 𝒞 P.P
-      is_fibrant_p = IsFibrant.of_Fibration P.p₀ ⦃fibp = fibration_p₀⦄
-
-    mod _ {A : C} (P : PathObject 𝒞 A) where
-      pub is_good_symm :
-          ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄
-          ⦃riC : MorphismProperty.RespectsIso (fibrations 𝒞)⦄ ⦃goodP : IsGood P⦄
-          → IsGood (symm P)
-      is_good_symm = IsGood.mk (
-          rw (symm_p P) (record {
-            mem' =
-                (MorphismProperty.Arrow.mk-iso_iff (fibrations 𝒞) (
-                    Arrow.iso_mk (Iso.refl 𝒞 _) (prod-braiding 𝒞 A A)
-                      (in_eq (Category.id-comp _)))).0
-                  (IsGood-fibration_p {P = P}).mem';
-          }))
-
-      pub is_cofibrant_p :
-          ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃catC'' : CategoryWithCofibrations 𝒞⦄
-          ⦃sucC : MorphismProperty.IsStableUnderComposition (cofibrations 𝒞)⦄ ⦃iniC : HasInitial 𝒞⦄
-          ⦃bpA : HasBinaryProduct 𝒞 A A⦄ ⦃cofA : IsCofibrant 𝒞 A⦄ ⦃vgP : IsVeryGood P⦄
-          → IsCofibrant 𝒞 P.P
-      is_cofibrant_p = search IsCofibrant.of_Cofibration
-
-      pub is_very_good_symm :
-          ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃catC'' : CategoryWithCofibrations 𝒞⦄
-          ⦃riC : MorphismProperty.RespectsIso (fibrations 𝒞)⦄ ⦃bpC : HasBinaryProducts 𝒞⦄
-          ⦃vgP : IsVeryGood P⦄
-          → IsVeryGood (symm P)
-      is_very_good_symm ⦃vgP⦄ =
-          IsVeryGood.mk ⦃to_is_good = is_good_symm⦄ (IsVeryGood-cofibration_ι ⦃i = vgP⦄)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub of_factorization_data-ι-p₀-has_binary_product : (A : C) → HasBinaryProduct 𝒞 A A
-    of_factorization_data-ι-p₀-has_binary_product A =
-        recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 A A))
-
-    pub of_factorization_data-ι-p₀ :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → h.i ≫ h.p ≫ prod-fst 𝒞 ≐ 𝟙⟨ 𝒞 ⟩ A
-    of_factorization_data-ι-p₀ h =
-        in_eq (simp (MorphismProperty.MapFactorizationData.fac_assoc, limit-lift-π))
-
-    pub of_factorization_data-ι-p₁ :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → h.i ≫ h.p ≫ prod-snd 𝒞 ≐ 𝟙⟨ 𝒞 ⟩ A
-    of_factorization_data-ι-p₁ h =
-        in_eq (simp (MorphismProperty.MapFactorizationData.fac_assoc, limit-lift-π))
-
-    -- A path object for `A` can be obtained from a factorization of the obvious
-    -- map `A ⟶ A ⨯⟨ 𝒞 ⟩ A` as a trivial cofibration followed by a fibration.
-    abbrev pub of_factorization_data :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → PathObject 𝒞 A
-    of_factorization_data {A} h =
-        let instance imodelC =
-          has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ ⦃flC = dec modelC.cm1a⦄ in
-        record {
-          to_prepath_object = record {
-            P = h.Z;
-            p₀ =
-                h.p
-                ≫ prod-fst 𝒞 ⦃bpXY = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 A A))⦄;
-            p₁ =
-                h.p
-                ≫ prod-snd 𝒞 ⦃bpXY = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 A A))⦄;
-            ι = h.i;
-            ι_p₀' = of_factorization_data-ι-p₀ h;
-            ι_p₁' = of_factorization_data-ι-p₁ h;
-          };
-          weak_equivalence_ι =
-              weak_equivalence_i_trivial_cofibrations C
-                (Limits.diag 𝒞 A
-                  ⦃bpX = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 A A))⦄)
-                h;
-        }
-
-    pub of_factorization_data-p₀ :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → (of_factorization_data h).p₀ ≡ h.p ≫ prod-fst 𝒞
-    of_factorization_data-p₀ h = refl
-
-    pub of_factorization_data-p₁ :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → (of_factorization_data h).p₁ ≡ h.p ≫ prod-snd 𝒞
-    of_factorization_data-p₁ h = refl
-
-    pub of_factorization_data-ι :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → (of_factorization_data h).ι ≡ h.i
-    of_factorization_data-ι h = refl
-
-    pub of_factorization_data-P :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → (of_factorization_data h).P ≡ h.Z
-    of_factorization_data-P h = refl
-
-    pub of_factorization_data-p :
-        {A : C}
-        (h : let instance iA = of_factorization_data-ι-p₀-has_binary_product A in
-          MorphismProperty.MapFactorizationData
-            (trivial_cofibrations 𝒞)
-            (fibrations 𝒞)
-            (Limits.diag 𝒞 A))
-        → let instance iA = of_factorization_data-ι-p₀-has_binary_product A in
-          PrepathObject.p (of_factorization_data h).to_prepath_object ≡ h.p
-    of_factorization_data-p h =
-        prod-hom_ext (PrepathObject.p-fst _ ∙ of_factorization_data-p₀ h)
-          (PrepathObject.p-snd _ ∙ of_factorization_data-p₁ h)
-
-    pub is_very_good :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        → IsVeryGood (of_factorization_data h)
-    is_very_good h =
-        IsVeryGood.mk
-          ⦃to_is_good = IsGood.mk (
-            subst (λ q. Fibration q) (sym (of_factorization_data-p h))
-              (fibration_p_trivial_cofibrations_fibrations C _ h))⦄
-          (cofibration_i_trivial_cofibrations_fibrations C _ h)
-
-    pub is_cofibrant_p_of_factorization_data :
-        {A : C}
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (Limits.diag 𝒞 A))
-        ⦃iniC : HasInitial 𝒞⦄ ⦃sucC : MorphismProperty.IsStableUnderComposition (cofibrations 𝒞)⦄
-        ⦃cofA : IsCofibrant 𝒞 A⦄
-        → IsCofibrant 𝒞 (of_factorization_data h).P
-    is_cofibrant_p_of_factorization_data h =
-        IsCofibrant.of_Cofibration (of_factorization_data h).ι
-          ⦃cofi = IsVeryGood-cofibration_ι ⦃i = is_very_good h⦄⦄
-
-    pub exists_very_good : (A : C) → ∃ λ (P : PathObject 𝒞 A). IsVeryGood P
-    exists_very_good A =
-        ∣ (of_factorization_data (MorphismProperty.factorization_data _ _ _ _ _), is_very_good _) ∣₁
-
-    instance pub nonempty : {A : C} → Nonempty (PathObject 𝒞 A)
-    nonempty {A} = obtain (exists_very_good A) λ P _. Nonempty.intro P
-
-    mod _ {A : C} ⦃fibA : IsFibrant 𝒞 A⦄ (P P' : PathObject 𝒞 A) where
-      mod _ ⦃goodP' : IsGood P'⦄ where
-        -- The gluing of two good path objects.
-        abbrev pub trans : PathObject 𝒞 A
-        trans =
-            let l = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition in
-            let n =
-              MorphismProperty.IsMultiplicative-to_contains_identities
-                ⦃i = is_multiplicative_weak_equivalences C ⦃sucC = l⦄⦄ in
-            let s = recode (has_limit_of_has_limits_of_shape (cospan P.p₁ P'.p₀)) in
-            record {
-              to_prepath_object =
-                  PrepathObject.trans P.to_prepath_object P'.to_prepath_object ⦃pulPP' = s⦄;
-              weak_equivalence_ι =
-                  WeakEquivalence.of_postcomp
-                    (pullback-lift ⦃pulfg = s⦄ P.ι P'.ι
-                      (in_eq (rw (PrepathObject.ι-p₁, PrepathObject.ι-p₀))))
-                    (pullback-fst P.p₁ P'.p₀ ⦃pulfg = s⦄ ≫ P.p₀)
-                    ⦃hg = weak_equivalence_comp C _ P.p₀ ⦃sucC = l⦄
-                      ⦃hf = weak_equivalence_pullback_fst C P.p₁ P'.p₀ ⦃pulfg = s⦄
-                        ⦃fibg = fibration_p₀ P' ⦃goodP = goodP'⦄⦄
-                        ⦃weg = weak_equivalence_p₀ P' ⦃ciC = n⦄⦄⦄
-                      ⦃hg = weak_equivalence_p₀ P ⦃ciC = n⦄⦄⦄
-                    ⦃hfg = rw
-                      (pullback-lift-fst_assoc ⦃pulfg = s⦄ P.ι P'.ι
-                          (in_eq (rw (PrepathObject.ι-p₁, PrepathObject.ι-p₀))),
-                        PrepathObject.ι-p₀)
-                      (weak_equivalence_id C ⦃ciC = n⦄ A)⦄;
-            }
-
-        pub trans_p₀ : trans.p₀ ≡ pullback-fst P.p₁ P'.p₀ ≫ P.p₀
-        trans_p₀ = refl
-
-        pub trans_p₁ : trans.p₁ ≡ pullback-snd P.p₁ P'.p₀ ≫ P'.p₁
-        trans_p₁ = refl
-
-        pub trans_ι :
-            trans.ι ≡ pullback-lift P.ι P'.ι
-              unfold law in in_eq (rw (PrepathObject.ι-p₁, PrepathObject.ι-p₀))
-        trans_ι = refl
-
-        pub trans_P : trans.P ≡ pullback P.p₁ P'.p₀
-        trans_P = refl
-
-      pub is_good_trans : ⦃goodP : IsGood P⦄ ⦃goodP' : IsGood P'⦄ → IsGood trans
-      is_good_trans ⦃goodP'⦄ =
-          let ψ = prod-lift (pullback-fst P.p₁ P'.p₀) (pullback-snd P.p₁ P'.p₀ ≫ P'.p₁) in
-          let e : PrepathObject.p (trans).to_prepath_object ≡ ψ ≫ prod-map P.p₀ (𝟙⟨ 𝒞 ⟩ A) =
-            prod-hom_ext
-              (PrepathObject.p-fst _
-                ∙ trans_p₀
-                ∙ sym (
-                    ap (◌≫ prod-fst 𝒞) (prod-lift-map _ _ _ _)
-                    ∙ limit-lift-π {F = Limits.pair 𝒞 A A} _ (Discrete.mk WalkingPair.left)))
-              (PrepathObject.p-snd _
-                ∙ trans_p₁
-                ∙ sym (
-                    ap (◌≫ prod-snd 𝒞) (prod-lift-map _ _ _ _)
-                    ∙ limit-lift-π {F = Limits.pair 𝒞 A A} _ (Discrete.mk WalkingPair.right)
-                    ∙ Category.comp-id _)) in
-          let fac : ψ ≫ prod-map P.p₁ (𝟙⟨ 𝒞 ⟩ A)
-              ≡ pullback-snd P.p₁ P'.p₀ ≫ PrepathObject.p P'.to_prepath_object =
-            prod-hom_ext
-              (ap (◌≫ prod-fst 𝒞) (prod-lift-map _ _ _ _)
-                ∙ limit-lift-π {F = Limits.pair 𝒞 A A} _ (Discrete.mk WalkingPair.left)
-                ∙ pullback-condition ⦃pulfg = _⦄
-                ∙ sym (
-                    Category.assoc _ _ _ ∙ ap (pullback-snd P.p₁ P'.p₀ ≫◌) (PrepathObject.p-fst _)))
-              (ap (◌≫ prod-snd 𝒞) (prod-lift-map _ _ _ _)
-                ∙ limit-lift-π {F = Limits.pair 𝒞 A A} _ (Discrete.mk WalkingPair.right)
-                ∙ Category.comp-id _
-                ∙ sym (
-                    Category.assoc _ _ _
-                    ∙ ap (pullback-snd P.p₁ P'.p₀ ≫◌) (PrepathObject.p-snd _))) in
-          let sq : IsPullback (ψ ≫ prod-fst 𝒞) (pullback-snd P.p₁ P'.p₀) P.p₁
-              (PrepathObject.p P'.to_prepath_object ≫ prod-fst 𝒞) =
-            rw (limit-lift-π, PrepathObject.p-fst) (IsPullback.of_HasPullback P.p₁ P'.p₀) in
-          IsGood.mk (
-            subst (λ f. Fibration f) (sym e)
-              record {
-                mem' =
-                    MorphismProperty.comp-mem (fibrations 𝒞) ψ (prod-map P.p₀ (𝟙⟨ 𝒞 ⟩ A))
-                      (MorphismProperty.of_IsPullback {P = fibrations 𝒞}
-                        (IsPullback.flip
-                          (IsPullback.of_right sq fac (IsPullback.of_prod-fst_with_id P.p₁ A)))
-                        goodP'.fibration_p.mem')
-                      (MorphismProperty.of_IsPullback {P = fibrations 𝒞}
-                        (IsPullback.of_prod-fst_with_id P.p₀ A) (fibration_p₀ P).mem');
-              })
-
-pub from PathObject.IsGood use encodes as PathObject-IsGood-encodes, mere as PathObject-IsGood-mere
-pub from PathObject.IsVeryGood use
-    encodes as PathObject-IsVeryGood-encodes, mere as PathObject-IsVeryGood-mere
-pub from PathObject use
-    IsVeryGood-to_is_good as PathObject-IsVeryGood-to_is_good, nonempty as PathObject-nonempty
-
-pub mod PrepathObject where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {A : C} (P : PrepathObject 𝒞 A) where
-      -- The opposite of a pre-path object is a precylinder object.
-      abbrev pub op : Precylinder (𝒞 ᵒᵖᶜ) (A ᵒᵖ₀)
-      op = record {
-        I = record { unop = P.P };
-        i₀ = P.p₀ ᵒᵖ₁;
-        i₁ = P.p₁ ᵒᵖ₁;
-        π = P.ι ᵒᵖ₁;
-        i₀_π' =
-            unfold law in
-            in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (simp (unop-id-op, unop-comp, ι-p₀)));
-        i₁_π' =
-            unfold law in
-            in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (simp (unop-id-op, unop-comp, ι-p₁)));
-      }
-
-      pub op-I : op.I ≡ P.P ᵒᵖ₀
-      op-I = refl
-
-      pub op-π : op.π ≡ P.ι ᵒᵖ₁
-      op-π = refl
-
-      pub op-i₁ : op.i₁ ≡ P.p₁ ᵒᵖ₁
-      op-i₁ = refl
-
-      pub op-i₀ : op.i₀ ≡ P.p₀ ᵒᵖ₁
-      op-i₀ = refl
-
-    mod _ {A : C ᵒᵖ} (P : PrepathObject (𝒞 ᵒᵖᶜ) A) where
-      -- The precylinder object obtained from a pre-path object in the opposite category.
-      abbrev pub unop : Precylinder 𝒞 A.unop
-      unop = record {
-        I = P.P.unop;
-        i₀ = P.p₀ ᵘⁿᵒᵖ₁;
-        i₁ = P.p₁ ᵘⁿᵒᵖ₁;
-        π = P.ι ᵘⁿᵒᵖ₁;
-        i₀_π' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (simp (ι-p₀)));
-        i₁_π' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (simp (ι-p₁)));
-      }
-
-      pub unop-i₁ : unop.i₁ ≡ P.p₁ ᵘⁿᵒᵖ₁
-      unop-i₁ = refl
-
-      pub unop-π : unop.π ≡ P.ι ᵘⁿᵒᵖ₁
-      unop-π = refl
-
-      pub unop-i₀ : unop.i₀ ≡ P.p₀ ᵘⁿᵒᵖ₁
-      unop-i₀ = refl
-
-      pub unop-I : unop.I ≡ P.P.unop
-      unop-I = refl
+    pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject.IsVeryGood use mk
 
 pub mod Precylinder where
+  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Precylinder use LeftHomotopy
+  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.Precylinder use op, unop
+
+  pub mod LeftHomotopy where
+    pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Precylinder.LeftHomotopy use
+        h₀, h₁
+
+pub mod PrepathObject where
+  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PrepathObject use
+      map, op, p, p-fst, p-snd, symm, trans, unop, ι-p₀, ι-p₀_assoc, ι-p₁, ι-p₁_assoc
+
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use coded, lift, mk, sound
+  pub from mathlib.Data.Quot.Quot use eq, mk-Surjective
+
+mod WeakEquivalence where
+  pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence use iff
+  pub from mathlib.AlgebraicTopology.ModelCategory.Instances.WeakEquivalence use
+      of_postcomp_of_fac, postcomp_iff
+
+mod Root where
+  pub from mathlib.Prelude.Base use refl
+
+pub mod PrepathObject where
+  -- Given a pre-path object `P` for `Y`, two maps `f` and `g` in `X ⟶ Y` are
+  -- homotopic relative to `P` when there is a morphism `h : X ⟶ P.P`
+  -- such that `h ≫ P.p₀ ≡ f` and `h ≫ P.p₁ ≡ g`.
+  pub record RightHomotopy {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C}
+      (P : PrepathObject 𝒞 Y) {X : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) : Type κ where
+    -- a morphism from the source to the pre-path object
+    pub h : X ⟶⟨ 𝒞 ⟩ P.P
+    pub h₀' : h ≫ P.p₀ ≐ f
+    pub h₁' : h ≫ P.p₁ ≐ g
+
+  pub mod RightHomotopy where
+    instance abbrev pub coded {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y} {X : C}
+        {f g : X ⟶⟨ 𝒞 ⟩ Y}
+        → Coded (RightHomotopy P f g)
+    coded =
+        by_fields (_ × (_ × _)) (λ s. (s.h, (s.h₀', s.h₁')))
+          (λ t. record { h = t.0; h₀' = t.1.0; h₁' = t.1.1 }) λ _. Id.refl
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y}
+        {X : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (s : RightHomotopy P f g) where
+      pub h₀ : s.h ≫ P.p₀ ≡ f
+      h₀ = dec s.h₀'
+
+      pub h₁ : s.h ≫ P.p₁ ≡ g
+      h₁ = dec s.h₁'
+
+      pub h₀_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.h ≫ P.p₀ ≫ h ≡ f ≫ h
+      h₀_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' h₀ h
+
+      pub h₁_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.h ≫ P.p₁ ≫ h ≡ g ≫ h
+      h₁_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' h₁ h
+
+    -- `f : X ⟶ Y` is right homotopic to itself relative to any pre-path object.
+    unfoldable pub refl {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} (P : PrepathObject 𝒞 Y) {X : C}
+        (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → RightHomotopy P f f
+    refl ⦃𝒞⦄ {Y} P {X} f = record {
+      h = f ≫ P.ι;
+      h₀' =
+          in_eq (
+            rw (out_eq (𝒞.assoc' X Y P.P Y f P.ι P.p₀), out_eq P.ι_p₀', out_eq (𝒞.comp_id' X Y f)));
+      h₁' =
+          in_eq (
+            rw (out_eq (𝒞.assoc' X Y P.P Y f P.ι P.p₁), out_eq P.ι_p₁', out_eq (𝒞.comp_id' X Y f)));
+    }
+
+    pub refl_h {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} (P : PrepathObject 𝒞 Y) {X : C}
+        (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → (refl P f).h ≡ f ≫ P.ι
+    unfolding CategoryStruct-comp refl
+    refl_h P f = Root.refl
+
+    -- If `f` and `g` are homotopic relative to a pre-path object `P`, then `g` and `f`
+    -- are homotopic relative to `PrepathObject.symm P`
+    unfoldable pub symm {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y} {X : C}
+        {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g)
+        → RightHomotopy (PrepathObject.symm P) g f
+    symm h = record {
+      h = h.h;
+      h₀' = in_eq (simp (out_eq h.h₁'));
+      h₁' = in_eq (simp (out_eq h.h₀'));
+    }
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y}
+        {X : C} where
+      pub symm_h : {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g) → (symm h).h ≡ h.h
+      unfolding symm
+      symm_h h = mathlib.Prelude.Base.refl
+
+      mod _ {f₀ f₁ f₂ : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f₀ f₁) {P' : PrepathObject 𝒞 Y}
+          (h' : RightHomotopy P' f₁ f₂) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄ where
+        -- If `f₀` is homotopic to `f₁` relative to a pre-path object `P`,
+        -- and `f₁` is homotopic to `f₂` relative to `P'`, then
+        -- `f₀` is homotopic to `f₂` relative to `PrepathObject.trans P P'`.
+        unfoldable pub trans : RightHomotopy (PrepathObject.trans P P') f₀ f₂
+        trans = record {
+          h = pullback-lift h.h h'.h e;
+          h₀' = in_eq (
+              limit-lift-π_assoc ⦃limitF = dec pulPP'.out⦄ (PullbackCone.mk h.h h'.h e)
+                WalkingCospan.left P.p₀
+              ∙ h₀ h);
+          h₁' = in_eq (
+              limit-lift-π_assoc ⦃limitF = dec pulPP'.out⦄ (PullbackCone.mk h.h h'.h e)
+                WalkingCospan.right P'.p₁
+              ∙ h₁ h');
+        }
+          where
+            e : h.h ≫ P.p₁ ≐ h'.h ≫ P'.p₀
+            e = in_eq (rw (out_eq h.h₁', out_eq h'.h₀'))
+
+        pub trans_h : (trans).h ≡ pullback-lift h.h h'.h unfold law in in_eq (rw (h₁, h₀))
+        unfolding trans
+        trans_h = mathlib.Prelude.Base.refl
+
+    -- Right homotopies are compatible with precomposition.
+    unfoldable pub precomp {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y} {X : C}
+        {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g) {Z : C} (i : Z ⟶⟨ 𝒞 ⟩ X)
+        → RightHomotopy P (i ≫ f) (i ≫ g)
+    precomp ⦃𝒞⦄ {Y} {P} {X} h {Z} i = record {
+      h = i ≫ h.h;
+      h₀' = in_eq (rw (out_eq (𝒞.assoc' Z X P.P Y i h.h P.p₀), out_eq h.h₀'));
+      h₁' = in_eq (rw (out_eq (𝒞.assoc' Z X P.P Y i h.h P.p₁), out_eq h.h₁'));
+    }
+
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      pub precomp-h {κ} :
+          ⦃𝒞 : Category {ℓ, κ} C⦄ {Y : C} {P : PrepathObject 𝒞 Y} {X : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+          (h : RightHomotopy P f g) {Z : C} (i : Z ⟶⟨ 𝒞 ⟩ X)
+          → (precomp h i).h ≡ i ≫ h.h
+      unfolding CategoryStruct-comp precomp
+      precomp-h h i = mathlib.Prelude.Base.refl
+
+      -- Right homotopies in a full subcategory identify to right homotopies in the
+      -- ambient category.
+      unfoldable pub full_subcategory_equiv {κ} :
+          (𝒞 : Category {ℓ, κ} C) {P : ObjectProperty (𝒞 ˢᵗ)}
+          {X Y : ObjectProperty.FullSubcategory 𝒞 P} {Q : PrepathObject (FullSubcategoryᶜ 𝒞 P) Y}
+          {f g : X ⟶⟨ FullSubcategoryᶜ 𝒞 P ⟩ Y}
+          → let instance i𝒞 = 𝒞 in
+            RightHomotopy Q f g ≃ RightHomotopy (map Q (ObjectProperty.ι 𝒞 P)) (⇓ f).hom (⇓ g).hom
+      unfolding CategoryStruct-comp
+      full_subcategory_equiv 𝒞 {P} =
+          let instance i𝒞 = 𝒞 in
+          Equiv.mk
+            (λ h. record {
+              h = (⇓ h.h).hom;
+              h₀' = in_eq (ap (λ k. (⇓ k).hom) (h₀ h));
+              h₁' = in_eq (ap (λ k. (⇓ k).hom) (h₁ h));
+            })
+            (λ h. record {
+              h = ObjectProperty.hom_mk h.h;
+              h₀' = in_eq (ObjectProperty.hom_ext P (h₀ h));
+              h₁' = in_eq (ObjectProperty.hom_ext P (h₁ h));
+            })
+            (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+  from RightHomotopy use coded as RightHomotopy-coded
+
+pub from PrepathObject.RightHomotopy use coded as PrepathObject-RightHomotopy-coded
+
+pub mod PathObject where
+  -- Given a path object `P` for `Y`, two maps `f` and `g` in `X ⟶ Y` are homotopic relative to `P`
+  -- when there is a morphism `h : X ⟶ P.P` such that `h ≫ P.p₀ ≡ f` and `h ≫ P.p₁ ≡ g`.
+  abbrev pub RightHomotopy {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C}
+      (P : PathObject 𝒞 Y) (f g : X ⟶⟨ 𝒞 ⟩ Y)
+      → Type κ
+  RightHomotopy P f g = PrepathObject.RightHomotopy P.to_prepath_object f g
+
+  pub mod RightHomotopy where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+        {X Y : C} where
+      abbrev pub coded : {P : PathObject 𝒞 Y} {f g : X ⟶⟨ 𝒞 ⟩ Y} → Coded (RightHomotopy P f g)
+      coded = PrepathObject.RightHomotopy.coded
+
+      -- `f : X ⟶ Y` is right homotopic to itself relative to any path object.
+      abbrev pub refl : (P : PathObject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) → RightHomotopy P f f
+      refl P f = PrepathObject.RightHomotopy.refl P.to_prepath_object f
+
+      -- If `f` and `g` are homotopic relative to a path object `P`, then `g` and `f`
+      -- are homotopic relative to `PathObject.symm P`.
+      abbrev pub symm : {P : PathObject 𝒞 Y} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g)
+          → RightHomotopy (PathObject.symm P) g f
+      symm h = PrepathObject.RightHomotopy.symm h
+
+      -- Right homotopies are compatible with precomposition.
+      abbrev pub precomp :
+          {P : PathObject 𝒞 Y} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g) {Z : C} (i : Z ⟶⟨ 𝒞 ⟩ X)
+          → RightHomotopy P (i ≫ f) (i ≫ g)
+      precomp h i = PrepathObject.RightHomotopy.precomp h i
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub WeakEquivalence-iff :
+          ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} (P : PathObject 𝒞 Y)
+          ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
+          ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄ {f₀ f₁ : X ⟶⟨ 𝒞 ⟩ Y}
+          (h : RightHomotopy P f₀ f₁)
+          → WeakEquivalence f₀ ↔ WeakEquivalence f₁
+      WeakEquivalence-iff P h =
+          rw (← PrepathObject.RightHomotopy.h₀ h, ← PrepathObject.RightHomotopy.h₁ h)
+            (Iff.trans (WeakEquivalence.postcomp_iff h.h P.p₀ ⦃weg = weak_equivalence_p₀ P⦄)
+              (Iff.symm (WeakEquivalence.postcomp_iff h.h P.p₁ ⦃weg = weak_equivalence_p₁ P⦄)))
+
+      -- If `f₀ : X ⟶ Y` is homotopic to `f₁` relative to a path object `P`,
+      -- and `f₁` is homotopic to `f₂` relative to a good path object `P'`,
+      -- then `f₀` is homotopic to `f₂` relative to the path object `PathObject.trans P P'`
+      -- when `Y` is fibrant.
+      abbrev pub trans :
+          ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {P : PathObject 𝒞 Y} ⦃fibY : IsFibrant 𝒞 Y⦄
+          {f₀ f₁ f₂ : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f₀ f₁) {P' : PathObject 𝒞 Y}
+          ⦃goodP' : IsGood P'⦄ (h' : RightHomotopy P' f₁ f₂) ⦃pulPP' : HasPullback P.p₁ P'.p₀⦄
+          → RightHomotopy (PathObject.trans P P') f₀ f₂
+      trans h h' = PrepathObject.RightHomotopy.trans h h'
+
+      pub exists_IsGood-PathObject-has_binary_product :
+          (Y : C) ⦃modelC : ModelCategory 𝒞⦄ → HasBinaryProduct 𝒞 Y Y
+      exists_IsGood-PathObject-has_binary_product Y =
+          recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y Y))
+
+      pub exists_IsGood-PathObject :
+          ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {P : PathObject 𝒞 Y} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+          (h : RightHomotopy P f g)
+          → ∃ λ (P' : PathObject 𝒞 Y). IsGood P' × Nonempty (RightHomotopy P' f g)
+      exists_IsGood-PathObject ⦃modelC⦄ {Y} {P} h =
+          let instance imodelC =
+            has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ ⦃flC = dec modelC.cm1a⦄ in
+          let instance s : HasBinaryProduct 𝒞 Y Y =
+            recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y Y)) in
+          let l =
+            MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition ⦃𝒞 = 𝒞⦄
+              {W = weak_equivalences 𝒞} in
+          let d =
+            MorphismProperty.factorization_data (trivial_cofibrations 𝒞) (fibrations 𝒞) P.P
+              (Y ⨯⟨ 𝒞 ⟩ Y) (PrepathObject.p P.to_prepath_object) in
+          let instance wi = weak_equivalence_i_trivial_cofibrations C _ d in
+          let instance wp = PathObject-weak_equivalence_ι P in
+          let Q : PrepathObject 𝒞 Y = record {
+            P = d.Z;
+            p₀ = d.p ≫ prod-fst 𝒞;
+            p₁ = d.p ≫ prod-snd 𝒞;
+            ι = P.ι ≫ d.i;
+            ι_p₀' = in_eq (
+                rw (Category.assoc, MorphismProperty.MapFactorizationData.fac_assoc,
+                  PrepathObject.p-fst, PrepathObject.ι-p₀));
+            ι_p₁' = in_eq (
+                rw (Category.assoc, MorphismProperty.MapFactorizationData.fac_assoc,
+                  PrepathObject.p-snd, PrepathObject.ι-p₁));
+          } in
+          let e : PrepathObject.p Q ≡ d.p =
+            prod-hom_ext (PrepathObject.p-fst Q) (PrepathObject.p-snd Q) in
+          ∣ (record {
+            to_prepath_object = Q;
+            weak_equivalence_ι = weak_equivalence_comp C P.ι d.i ⦃sucC = l⦄;
+          },
+            (IsGood.mk (
+              (Fibration.iff (PrepathObject.p Q)).1 (
+                subst (λ q. El (fibrations 𝒞 d.Z (Y ⨯⟨ 𝒞 ⟩ Y) q)) (sym e)
+                  (MorphismProperty.MapFactorizationData.hp d))),
+            Nonempty.intro (record {
+              h = h.h ≫ d.i;
+              h₀' = in_eq (
+                  simp (Category.assoc, MorphismProperty.MapFactorizationData.fac_assoc,
+                    PrepathObject.p-fst, PrepathObject.RightHomotopy.h₀));
+              h₁' = in_eq (
+                  simp (Category.assoc, MorphismProperty.MapFactorizationData.fac_assoc,
+                    PrepathObject.p-snd, PrepathObject.RightHomotopy.h₁));
+            }))) ∣₁
+
+      -- The homotopy extension theorem: if `i : A ⟶ X` is a cofibration, `l₀ : X ⟶ B` is a
+      -- morphism, if there is a right homotopy `h` between the composition `f₀ = i ≫ l₀` and a
+      -- morphism `f₁ : A ⟶ B`, then there exists a morphism `l₁ : X ⟶ B` and a right homotopy `h'`
+      -- from `l₀` to `l₁` which is compatible with `h` (in particular, `i ≫ l₁ ≡ f₁`).
+      pub homotopy_extension :
+          ⦃modelC : ModelCategory 𝒞⦄ {A B X : C} {P : PathObject 𝒞 B} {f₀ f₁ : A ⟶⟨ 𝒞 ⟩ B}
+          ⦃fibB : IsFibrant 𝒞 B⦄ ⦃goodP : IsGood P⦄ (h : RightHomotopy P f₀ f₁) (i : A ⟶⟨ 𝒞 ⟩ X)
+          ⦃cofi : Cofibration i⦄ (l₀ : X ⟶⟨ 𝒞 ⟩ B) (hl₀ : i ≫ l₀ ≡ f₀)
+          → ∃₂ λ (l₁ : X ⟶⟨ 𝒞 ⟩ B) (h' : RightHomotopy P l₀ l₁). i ≫ h'.h ≡ h.h
+      homotopy_extension ⦃modelC⦄ {A} {B} {X} {P} ⦃goodP⦄ h i ⦃cofi⦄ l₀ hl₀ =
+          let instance imodelC =
+            has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ ⦃flC = dec modelC.cm1a⦄ in
+          let l =
+            MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition ⦃𝒞 = 𝒞⦄
+              {W = weak_equivalences 𝒞} in
+          let l' = is_multiplicative_weak_equivalences C ⦃𝒞 = 𝒞⦄ ⦃sucC = l⦄ in
+          let l'' =
+            MorphismProperty.IsMultiplicative-to_contains_identities ⦃𝒞 = 𝒞⦄
+              {W = weak_equivalences 𝒞} ⦃i = l'⦄ in
+          let sq : CommSq h.h i P.p₀ l₀ =
+            CommSq.mk (in_eq (PrepathObject.RightHomotopy.h₀ h ∙ sym hl₀)) in
+          let instance s =
+            sq_has_lift_of_has_lifting_property i P.p₀ sq
+              ⦃hip = modelC.cm4b A X P.P B i P.p₀ cofi (fibration_p₀ P ⦃bpA = _⦄ ⦃goodP = goodP⦄)
+                (weak_equivalence_p₀ P ⦃ciC = l''⦄)⦄ in
+          witness₂ (CommSq.lift sq ≫ P.p₁)
+            (record { h = CommSq.lift sq; h₀' = in_eq (CommSq.fac_right sq); h₁' = in_refl })
+            (simp (CommSq.fac_left sq))
+
+-- The right homotopy relation on morphisms in a category with weak equivalences.
+unfoldable pub RightHomotopyRel {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ → HomRel (𝒞 ᵠ)
+RightHomotopyRel 𝒞 _ Y f g =
+    ∃ᵖ λ (P : PathObject 𝒞 Y). Nonemptyᵖ (PathObject.RightHomotopy ⦃𝒞 = 𝒞⦄ P f g)
+
+pub mod PathObject where
+  pub mod RightHomotopy where
+    pub right_homotopy_rel {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+        {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {P : PathObject 𝒞 Y} (h : RightHomotopy P f g)
+        → El (RightHomotopyRel 𝒞 X Y f g)
+    unfolding RightHomotopyRel
+    right_homotopy_rel {P} h = in_ex P (Nonempty.intro h)
+
+pub mod RightHomotopyRel where
+  pub factors_through_localization {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      → HomRel.FactorsThroughLocalization (RightHomotopyRel 𝒞) (weak_equivalences 𝒞)
+  unfolding RightHomotopyRel
+  factors_through_localization C ⦃𝒞⦄ =
+      let W = weak_equivalences 𝒞 in
+      let L = MorphismProperty.Q W in
+      HomRel.FactorsThroughLocalization.fold λ X Y f g hr.
+        obtain (dec {P = ∃ λ (P : PathObject 𝒞 Y). Nonempty (PathObject.RightHomotopy P f g)} hr)
+          λ P hn. nonempty_elim hn λ H.
+            let instance ii =
+              MorphismProperty.IsInvertedBy.unfold (CategoryTheory.Localization.inverts L W) _ _ P.ι
+                ((WeakEquivalence.iff P.ι).0 (PathObject-weak_equivalence_ι P)) in
+            let e : L $₁ P.p₀ ≡ L $₁ P.p₁ = (cancel_Epi (L $₁ P.ι)).0 (
+              sym (Functor.map-comp L _ _)
+              ∙ ap (L $₁◌) (
+                  PrepathObject.ι-p₀ P.to_prepath_object
+                  ∙ sym (PrepathObject.ι-p₁ P.to_prepath_object))
+              ∙ Functor.map-comp L _ _) in
+            let z : L $₁ f ≡ L $₁ g =
+              ap (L $₁◌) (sym (PrepathObject.RightHomotopy.h₀ H))
+              ∙ Functor.map-comp L _ _
+              ∙ ap (L $₁ H.h ≫◌) e
+              ∙ sym (Functor.map-comp L _ _)
+              ∙ ap (L $₁◌) (PrepathObject.RightHomotopy.h₁ H) in
+            AreEqualizedByLocalization.fold z
+
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {A : C} (P : Precylinder 𝒞 A) where
-      -- The opposite of a precylinder object is a pre-path object.
-      abbrev pub op : PrepathObject (𝒞 ᵒᵖᶜ) (A ᵒᵖ₀)
-      op = record {
-        P = record { unop = P.I };
-        p₀ = P.i₀ ᵒᵖ₁;
-        p₁ = P.i₁ ᵒᵖ₁;
-        ι = P.π ᵒᵖ₁;
-        ι_p₀' =
-            unfold law in
-            in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (simp (unop-id-op, unop-comp, i₀-π)));
-        ι_p₁' =
-            unfold law in
-            in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (simp (unop-id-op, unop-comp, i₁-π)));
-      }
+    pub refl :
+        ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → El (RightHomotopyRel 𝒞 X Y f f)
+    unfolding RightHomotopyRel ∃ᵖ
+    refl {Y} f =
+        obtain (PathObject.exists_very_good Y)
+          λ P _. in_ex P (Nonempty.intro (PathObject.RightHomotopy.refl P f))
 
-      pub op-P : op.P ≡ P.I ᵒᵖ₀
-      op-P = refl
+    pub precomp :
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+        (h : El (RightHomotopyRel 𝒞 X Y f g)) {Z : C} (i : Z ⟶⟨ 𝒞 ⟩ X)
+        → El (RightHomotopyRel 𝒞 Z Y (i ≫ f) (i ≫ g))
+    unfolding RightHomotopyRel
+    precomp {Y} {f} {g} h i =
+        let h2 : El (∃ᵖ λ (P : PathObject 𝒞 Y). Nonemptyᵖ (PathObject.RightHomotopy P f g)) = h in
+        obtain (out_ex h2) λ P hn.
+          PathObject.RightHomotopy.right_homotopy_rel {P = P}
+            (PathObject.RightHomotopy.precomp {P = P} (Classical.choice hn) i)
 
-      pub op-p₀ : op.p₀ ≡ P.i₀ ᵒᵖ₁
-      op-p₀ = refl
+    pub exists_IsGood-PathObject :
+        ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+        (h : El (RightHomotopyRel 𝒞 X Y f g))
+        → ∃ λ (P : PathObject 𝒞 Y). PathObject.IsGood P × Nonempty (PathObject.RightHomotopy P f g)
+    unfolding RightHomotopyRel
+    exists_IsGood-PathObject {Y} {f} {g} h =
+        let h2 : El (∃ᵖ λ (P : PathObject 𝒞 Y). Nonemptyᵖ (PathObject.RightHomotopy P f g)) = h in
+        obtain (out_ex h2)
+          λ P hn. PathObject.RightHomotopy.exists_IsGood-PathObject {P = P} (Classical.choice hn)
 
-      pub op-ι : op.ι ≡ P.π ᵒᵖ₁
-      op-ι = refl
+    pub exists_very_good_PathObject :
+        ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄
+        (h : El (RightHomotopyRel 𝒞 X Y f g))
+        → ∃ λ (P : PathObject 𝒞 Y).
+          PathObject.IsVeryGood P × Nonempty (PathObject.RightHomotopy P f g)
+    exists_very_good_PathObject ⦃modelC⦄ {X} {Y} {f} {g} ⦃cofX⦄ h =
+        obtain (exists_IsGood-PathObject h) λ P hP. nonempty_elim hP.1 (k P hP.0)
+      where
+        k :
+            ⦃b : HasBinaryProduct 𝒞 Y Y⦄ (P : PathObject 𝒞 Y) (hP : PathObject.IsGood P)
+            (H : PathObject.RightHomotopy P f g)
+            → ∃ λ (P : PathObject 𝒞 Y).
+              PathObject.IsVeryGood P × Nonempty (PathObject.RightHomotopy P f g)
+        k P hP H =
+            let instance icop =
+              has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
+            let fac =
+              MorphismProperty.factorization_data (cofibrations 𝒞) (trivial_fibrations 𝒞) _ _ P.ι in
+            let p = fac.p in
+            let instance fp = fibration_p_cofibrations_trivial_fibrations C P.ι fac in
+            let instance wp = weak_equivalence_p_trivial_fibrations C P.ι fac in
+            let a = MorphismProperty.MapFactorizationData.fac_assoc fac in
+            let T = P.to_prepath_object in
+            let P' : PathObject 𝒞 Y = record {
+              to_prepath_object = record {
+                P = fac.Z;
+                p₀ = p ≫ P.p₀;
+                p₁ = p ≫ P.p₁;
+                ι = fac.i;
+                ι_p₀' = in_eq (a P.p₀ ∙ PrepathObject.ι-p₀ T);
+                ι_p₁' = in_eq (a P.p₁ ∙ PrepathObject.ι-p₁ T);
+              };
+              weak_equivalence_ι =
+                  WeakEquivalence.of_postcomp_of_fac (MorphismProperty.MapFactorizationData.fac fac)
+                    ⦃hfg = PathObject-weak_equivalence_ι P⦄;
+            } in
+            let T' = P'.to_prepath_object in
+            let e =
+              prod-hom_ext
+                (PrepathObject.p-fst T'
+                  ∙ sym (Category.assoc _ _ _ ∙ ap (p ≫◌) (PrepathObject.p-fst T)))
+                (PrepathObject.p-snd T'
+                  ∙ sym (Category.assoc _ _ _ ∙ ap (p ≫◌) (PrepathObject.p-snd T))) in
+            let sq = CommSq.intro (initial-to_comp p ∙ sym (initial-to_comp H.h)) in
+            let instance ci = (IsCofibrant.iff X).0 cofX in
+            let instance hl =
+              sq_has_lift_of_has_lifting_property _ _ sq
+                ⦃hip = mathlib.AlgebraicTopology.ModelCategory.Basic.ModelCategory-cm4b _ p⦄ in
+            let c = CommSq.fac_right_assoc sq in
+            ∣ (P',
+              (PathObject.IsVeryGood.mk
+                ⦃to_is_good = PathObject.IsGood.mk (
+                  subst (λ q. Fibration q) (sym e)
+                    (fibration_comp C p _ ⦃hg = PathObject.IsGood-fibration_p ⦃i = hP⦄⦄))⦄
+                (cofibration_i_cofibrations_trivial_fibrations C P.ι fac),
+              Nonempty.intro (record {
+                h = CommSq.lift sq;
+                h₀' = in_eq (c P.p₀ ∙ PrepathObject.RightHomotopy.h₀ H);
+                h₁' = in_eq (c P.p₁ ∙ PrepathObject.RightHomotopy.h₁ H);
+              }))) ∣₁
 
-      pub op-p₁ : op.p₁ ≡ P.i₁ ᵒᵖ₁
-      op-p₁ = refl
+    pub symm :
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+        (h : El (RightHomotopyRel 𝒞 X Y f g))
+        → El (RightHomotopyRel 𝒞 X Y g f)
+    unfolding RightHomotopyRel
+    symm {Y} {f} {g} h =
+        let h2 : El (∃ᵖ λ (P : PathObject 𝒞 Y). Nonemptyᵖ (PathObject.RightHomotopy P f g)) = h in
+        obtain (out_ex h2) λ P hn.
+          PathObject.RightHomotopy.right_homotopy_rel {P = PathObject.symm P}
+            (PathObject.RightHomotopy.symm {P = P} (Classical.choice hn))
 
-    mod _ {A : C ᵒᵖ} (P : Precylinder (𝒞 ᵒᵖᶜ) A) where
-      -- The pre-path object obtained from a cylinder in the opposite category.
-      abbrev pub unop : PrepathObject 𝒞 A.unop
-      unop = record {
-        P = P.I.unop;
-        p₀ = P.i₀ ᵘⁿᵒᵖ₁;
-        p₁ = P.i₁ ᵘⁿᵒᵖ₁;
-        ι = P.π ᵘⁿᵒᵖ₁;
-        ι_p₀' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (simp (i₀-π)));
-        ι_p₁' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (simp (i₁-π)));
-      }
+    pub trans :
+        ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {f₀ f₁ f₂ : X ⟶⟨ 𝒞 ⟩ Y} ⦃fibY : IsFibrant 𝒞 Y⦄
+        (h : El (RightHomotopyRel 𝒞 X Y f₀ f₁)) (h' : El (RightHomotopyRel 𝒞 X Y f₁ f₂))
+        → El (RightHomotopyRel 𝒞 X Y f₀ f₂)
+    unfolding RightHomotopyRel
+    trans h h' = obtain (out_ex h) λ P h. nonempty_elim h λ h.
+        obtain (exists_IsGood-PathObject h') λ P' (g, r). nonempty_elim r λ h'.
+          PathObject.RightHomotopy.right_homotopy_rel {P = PathObject.trans P P' ⦃goodP' = g⦄} (
+            PathObject.RightHomotopy.trans {P = P} h ⦃goodP' = g⦄ h'
+              ⦃pulPP' = recode (has_limit_of_has_limits_of_shape (cospan P.p₁ P'.p₀))⦄)
 
-      pub unop-p₀ : unop.p₀ ≡ P.i₀ ᵘⁿᵒᵖ₁
-      unop-p₀ = refl
+    pub equivalence : ⦃modelC : ModelCategory 𝒞⦄ (X Y : C) ⦃fibY : IsFibrant 𝒞 Y⦄
+        → Lean.Equivalence (RightHomotopyRel 𝒞 X Y)
+    equivalence X Y = Lean.Equivalence.mk refl (λ x y. symm) λ x y z. trans
 
-      pub unop-p₁ : unop.p₁ ≡ P.i₁ ᵘⁿᵒᵖ₁
-      unop-p₁ = refl
+    pub postcomp :
+        ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄
+        (h : El (RightHomotopyRel 𝒞 X Y f g)) {Z : C} (p : Y ⟶⟨ 𝒞 ⟩ Z)
+        → El (RightHomotopyRel 𝒞 X Z (f ≫ p) (g ≫ p))
+    unfolding RightHomotopyRel
+    postcomp ⦃modelC⦄ {Y} h {Z} p =
+        obtain (exists_very_good_PathObject h) λ (P : PathObject 𝒞 Y) (l, r). nonempty_elim r λ H.
+          obtain (PathObject.exists_very_good Z) λ Q q.
+            let instance ih =
+              mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject.IsVeryGood-to_is_good
+                ⦃i = q⦄ in
+            let q_map = PrepathObject.p Q.to_prepath_object in
+            let l₁ = prod-lift (P.p₀ ≫ p) (P.p₁ ≫ p) in
+            let sq : CommSq (p ≫ Q.ι) P.ι q_map l₁ = CommSq.mk (
+              rw (Category.assoc, prod-comp-lift _, PrepathObject.ι-p₀_assoc,
+                  PrepathObject.ι-p₁_assoc)
+                (in_eq (
+                  prod-hom_ext
+                    (simp (Category.assoc, PrepathObject.p-fst, PrepathObject.ι-p₀,
+                      Category.comp-id, prod-lift-fst p p))
+                    (simp (Category.assoc, PrepathObject.p-snd, PrepathObject.ι-p₁,
+                      Category.comp-id, prod-lift-snd p p))))) in
+            in_ex Q (
+              Nonempty.intro
+                let s =
+                    sq_has_lift_of_has_lifting_property P.ι q_map sq
+                      ⦃hip = modelC.cm4a Y P.P Q.P (Z ⨯⟨ 𝒞 ⟩ Z) P.ι q_map
+                        (PathObject.IsVeryGood-cofibration_ι ⦃i = l⦄)
+                        (PathObject-weak_equivalence_ι P)
+                        (PathObject.IsGood-fibration_p {P = Q})⦄ in
+                  let e : CommSq.lift sq ⦃hsq = s⦄ ≫ q_map ≡ l₁ = CommSq.fac_right sq ⦃hsq = s⦄ in
+                  record {
+                    h = H.h ≫ CommSq.lift sq ⦃hsq = s⦄;
+                    h₀' = in_eq (
+                        Category.assoc _ _ _
+                        ∙ ap (H.h ≫◌) (
+                            sym (
+                              Category.assoc _ _ _
+                              ∙ ap (CommSq.lift sq ⦃hsq = s⦄ ≫◌)
+                                  (PrepathObject.p-fst Q.to_prepath_object))
+                            ∙ eq-whisker e (prod-fst 𝒞)
+                            ∙ prod-lift-fst _ _)
+                        ∙ PrepathObject.RightHomotopy.h₀_assoc H p);
+                    h₁' = in_eq (
+                        Category.assoc _ _ _
+                        ∙ ap (H.h ≫◌) (
+                            sym (
+                              Category.assoc _ _ _
+                              ∙ ap (CommSq.lift sq ⦃hsq = s⦄ ≫◌)
+                                  (PrepathObject.p-snd Q.to_prepath_object))
+                            ∙ eq-whisker e (prod-snd 𝒞)
+                            ∙ prod-lift-snd _ _)
+                        ∙ PrepathObject.RightHomotopy.h₁_assoc H p);
+                  })
 
-      pub unop-P : unop.P ≡ P.I.unop
-      unop-P = refl
+-- In a category with weak equivalences, this is the quotient of the type
+-- of morphisms `X ⟶ Y` by the equivalence relation generated by right homotopies.
+-- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+abbrev pub RightHomotopyClass {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X Y : C) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ → Type κ
+RightHomotopyClass 𝒞 X Y = Quot (RightHomotopyRel 𝒞 X Y)
 
-      pub unop-ι : unop.ι ≡ P.π ᵘⁿᵒᵖ₁
-      unop-ι = refl
+pub mod RightHomotopyClass where
+  abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {X Y : C} ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      → Coded (RightHomotopyClass 𝒞 X Y)
+  coded {𝒞} {X} {Y} = Quot.coded (RightHomotopyRel 𝒞 X Y)
+
+  -- Given `f : X ⟶ Y`, this is the class of `f` in the quotient `RightHomotopyClass 𝒞 X Y`.
+  unfoldable pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C}
+      → (X ⟶⟨ 𝒞 ⟩ Y)
+      → RightHomotopyClass 𝒞 X Y
+  mk ⦃𝒞⦄ {X} {Y} a = Quot.mk (RightHomotopyRel 𝒞 X Y) a
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
+      pub mk-Surjective : {X Y : C} → Surjective (mk ⦃𝒞 = 𝒞⦄ {X = X} {Y = Y})
+      unfolding mk RightHomotopyRel Surjectiveᵖ
+      mk-Surjective = grind Quot.mk-Surjective
+
+      pub sound : {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : El (RightHomotopyRel 𝒞 X Y f g)) → mk f ≡ mk g
+      unfolding mk RightHomotopyRel
+      sound h = search Quot.sound
+
+      -- The precomposition map `RightHomotopyClass 𝒞 Y Z → (X ⟶ Y) → RightHomotopyClass 𝒞 X Z`.
+      unfoldable pub precomp :
+          {X Y Z : C} → RightHomotopyClass 𝒞 Y Z → (X ⟶⟨ 𝒞 ⟩ Y) → RightHomotopyClass 𝒞 X Z
+      precomp a b =
+          Quot.lift (λ g. mk (b ≫ g))
+            (in_all₃ λ _ _ h. in_eq (sound (RightHomotopyRel.precomp h b))) a
+
+      pub precomp-mk : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → precomp (mk g) f ≡ mk (f ≫ g)
+      unfolding mk precomp
+      precomp-mk f g = refl
+
+    mod _ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} where
+      pub mk-eq-mk_iff :
+          ⦃fibY : IsFibrant 𝒞 Y⦄ (f g : X ⟶⟨ 𝒞 ⟩ Y) → mk f ≡ mk g ↔ El (RightHomotopyRel 𝒞 X Y f g)
+      unfolding mk
+      mk-eq-mk_iff f g =
+          Iff.trans Quot.eq (Lean.Equivalence.EqvGen-iff (RightHomotopyRel.equivalence X Y))
+
+      pub mk-eq-mk_iffᵖ :
+          ⦃fibY : IsFibrant 𝒞 Y⦄ (f g : X ⟶⟨ 𝒞 ⟩ Y) → mk f ≡ᵖ mk g ≡ RightHomotopyRel 𝒞 X Y f g
+      mk-eq-mk_iffᵖ f g = eqv (mk-eq-mk_iff f g)
+
+pub mod PrepathObject where
+  pub mod RightHomotopy where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {X Y : C} {P : PrepathObject 𝒞 Y} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : RightHomotopy P f g) where
+        -- The left homotopy in the opposite category that is deduced from a right homotopy.
+        unfoldable pub op : Precylinder.LeftHomotopy (PrepathObject.op P) (f ᵒᵖ₁) (g ᵒᵖ₁)
+        op = record {
+          h = h.h ᵒᵖ₁;
+          h₀' =
+              in_eq (
+                Injective.unfold Quiver.Hom-unop_inj _ (f ᵒᵖ₁)
+                  (simp (unop-comp {g = h.h ᵒᵖ₁}, h₀)));
+          h₁' =
+              in_eq (
+                Injective.unfold Quiver.Hom-unop_inj _ (g ᵒᵖ₁)
+                  (simp (unop-comp {g = h.h ᵒᵖ₁}, h₁)));
+        }
+
+        pub op-h : op.h ≡ h.h ᵒᵖ₁
+        unfolding op
+        op-h = mathlib.Prelude.Base.refl
+
+      mod _ {X Y : C ᵒᵖ} {P : PrepathObject (𝒞 ᵒᵖᶜ) Y} {f g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+          (h : RightHomotopy P f g) where
+        -- The left homotopy that is deduced from a right homotopy in the opposite category.
+        unfoldable pub unop : Precylinder.LeftHomotopy (PrepathObject.unop P) (f ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁)
+        unop = record {
+          h = h.h ᵘⁿᵒᵖ₁;
+          h₀' =
+              unfold CategoryStruct-comp in
+              in_eq
+                (Injective.unfold Quiver.Hom-op_inj _ (f ᵘⁿᵒᵖ₁) (simp (h₀ ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄) Root.refl));
+          h₁' =
+              unfold CategoryStruct-comp in
+              in_eq
+                (Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (simp (h₁ ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄) Root.refl));
+        }
+
+        pub unop-h : unop.h ≡ h.h ᵘⁿᵒᵖ₁
+        unfolding unop
+        unop-h = mathlib.Prelude.Base.refl
+
+pub mod Precylinder where
+  pub mod LeftHomotopy where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {X Y : C} {P : Precylinder 𝒞 X} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : LeftHomotopy P f g) where
+        -- The right homotopy in the opposite category that is deduced from a left homotopy.
+        unfoldable pub op : PrepathObject.RightHomotopy (Precylinder.op P) (f ᵒᵖ₁) (g ᵒᵖ₁)
+        op = record {
+          h = h.h ᵒᵖ₁;
+          h₀' =
+              in_eq (
+                Injective.unfold Quiver.Hom-unop_inj _ (f ᵒᵖ₁)
+                  (simp (unop-comp {f = h.h ᵒᵖ₁}, h₀)));
+          h₁' =
+              in_eq (
+                Injective.unfold Quiver.Hom-unop_inj _ (g ᵒᵖ₁)
+                  (simp (unop-comp {f = h.h ᵒᵖ₁}, h₁)));
+        }
+
+        pub op-h : op.h ≡ h.h ᵒᵖ₁
+        unfolding op
+        op-h = refl
+
+      mod _ {X Y : C ᵒᵖ} {P : Precylinder (𝒞 ᵒᵖᶜ) X} {f g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+          (h : LeftHomotopy P f g) where
+        -- The right homotopy that is deduced from a left homotopy in the opposite category.
+        unfoldable pub unop : PrepathObject.RightHomotopy (Precylinder.unop P) (f ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁)
+        unop = record {
+          h = h.h ᵘⁿᵒᵖ₁;
+          h₀' =
+              unfold CategoryStruct-comp in
+              in_eq (Injective.unfold Quiver.Hom-op_inj _ (f ᵘⁿᵒᵖ₁) (simp (h₀ ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄) refl));
+          h₁' =
+              unfold CategoryStruct-comp in
+              in_eq (Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (simp (h₁ ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄) refl));
+        }
+
+        pub unop-h : unop.h ≡ h.h ᵘⁿᵒᵖ₁
+        unfolding unop
+        unop-h = refl
 
 -- ── rulesets
-pub ruleset simps = (PrepathObject.ι-p₁, PrepathObject.ι-p₀, PrepathObject.p-fst,
-    PrepathObject.p-snd, PathObject.of_factorization_data-p, PrepathObject.symm_p,
-    PrepathObject.p-fst_assoc, PathObject.symm_p, PrepathObject.p-snd_assoc,
-    PrepathObject.ι-p₁_assoc, PrepathObject.ι-p₀_assoc)
-
-pub ruleset unmarked = (PathObject-weak_equivalence_ι, PathObject.IsGood-fibration_p,
-    PathObject.fibration_p₀, PathObject.is_fibrant_p, PathObject.is_very_good,
-    PathObject.is_good_symm, PathObject.weak_equivalence_p₀, PathObject.is_good_trans,
-    PathObject.weak_equivalence_p₁, PathObject.IsVeryGood-cofibration_ι, PathObject.is_cofibrant_p,
-    PathObject.is_very_good_symm, PathObject.fibration_p₁,
-    PathObject.is_cofibrant_p_of_factorization_data)
+pub ruleset simps = (PrepathObject.RightHomotopy.refl_h, PrepathObject.RightHomotopy.h₀,
+    PrepathObject.RightHomotopy.h₁, PrepathObject.RightHomotopy.op-h,
+    PrepathObject.RightHomotopy.h₀_assoc, RightHomotopyClass.precomp-mk,
+    PrepathObject.RightHomotopy.trans_h, Precylinder.LeftHomotopy.unop-h,
+    PrepathObject.RightHomotopy.symm_h, PrepathObject.RightHomotopy.precomp-h,
+    PrepathObject.RightHomotopy.h₁_assoc, Precylinder.LeftHomotopy.op-h,
+    PrepathObject.RightHomotopy.unop-h)

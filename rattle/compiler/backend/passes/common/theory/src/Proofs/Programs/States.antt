@@ -1,488 +1,672 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The relation between the target's state and the source's, with what each has used.
+-- The machine gives the answers about statics that a program expects.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from RattleBehavior.Behavior use status_for
-from RattleBehavior.Budget use RuntimeConfig, Usage
-from RattleDenotation.Operations use Invocation
-from RattleDenotation.Platform use Event
-from RattleInstances.Program use Program, bare, own_tree
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleLanguage.Syntax use AbortKind
-from RattleMachine.History use History
-from RattleMachine.Machine use Outcome, State, aborted, halted, is_asleep, running
-from RattleMachine.Thread use Thread, new_thread
-from RattleMachine.World use World
-from RattleMemory.Memory use Memory
-from RattleMirOptimizer.Foreign use IsTame
-from RattleMirOptimizer.Proofs.Declaring use ProgramSetting, for_calls
-from RattleMirOptimizer.Proofs.Discipline.Sleepers use neat_start
-from RattleMirOptimizer.Proofs.Hiding.Confined use CallsAreConfined
-from RattleMirOptimizer.Proofs.Hiding.Memories use SameButPrivate
-from RattleMirOptimizer.Proofs.Hiding.Relation use
-    Held, IsWithin, Known, KnowsCall, ProgramHides, Secrets, no_secrets
-from RattleMirOptimizer.Proofs.Hiding.Tidy use Tidy
-from RattleMirOptimizer.Proofs.Lists use
-    found_below, found_in_set, found_in_snoc, set_keeps_length, snoc_length
-from RattleMirOptimizer.Proofs.Programs.Basics use Anyone, IsAsleep, UsesLess, same_or_not
-from RattleMirOptimizer.Proofs.Programs.Catching use leads_on
-from RattleMirOptimizer.Proofs.Programs.Histories use Agree
-from RattleMirOptimizer.Proofs.Programs.Leading use Rests, SameNode
-from RattleMirOptimizer.Proofs.Programs.Moods use Decides
-from RattleMirOptimizer.Proofs.Programs.Private use AreHeld, catches_up, with_both
-from RattleMirOptimizer.Proofs.Programs.Quiet use
-    Later, NeverFaults, Quiet, other_entry, own_entry, quiet_trans, safe_after_quiet, still
-from RattleMirOptimizer.Proofs.Programs.Threads use
-    Apart, Settled, Tracks, inside_call, tracks_itself
-from RattleMirOptimizer.Proofs.Programs.Unseen use IsRecalled, still_recalled
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleBehavior.Behavior use all_statics
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Context use Context, concrete, type_layout
+from RattleDenotation.Expressions use scalar_value
+from RattleDenotation.Operations use Invocation, plain
+use RattleDenotation.Program as Mir
+from RattleInstances.Behavior use as_loaded
+from RattleInstances.Machine use Starts, Steps, first_step, pauses, schedules, wakes_up
+from RattleInstances.Program use Program, bare, initial_memory
+from RattleLanguage.Bytes use Bytes, end_of, from_offset, is_inside, overlap, overwrite, range
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.MemoryOp use allocate_stack, find_static, load
+from RattleLanguage.Options use all, any, bind
+from RattleLanguage.Proofs.Bytes use overwrite_inside
+from RattleLanguage.Proofs.Layout use layout_sound
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Generics, Static, StaticId
+from RattleLanguage.Target use Target, address_space
+from RattleLanguage.Types use Declarations, Environment, instantiate
+from RattleLanguage.Value use BlockId, Pointer, Value, to_block, uninit
+from RattleMachine.History use History, record_access
+from RattleMachine.Machine use State, halted, running, start
+from RattleMachine.Statics use Placement, add_static, add_statics, position_of, value_of_constant
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World, plain_access
+from RattleMemory.Memory use
+    Block, Memory, access, allocate, block_id, find_block, holds_static, is_clear_of, load_bytes,
+    new_block, perform_memory, pointer_into, stack, static
+from RattleMemory.Result use
+    Result, assume, done, impossible, require, required, undefined, ◌>>=◌, ◌>>◌
+from RattleMirOptimizer.Proofs.Discipline.Sleepers use done_parts
+from RattleMirOptimizer.Proofs.Hiding.Memories use snoc_old
+from RattleMirOptimizer.Proofs.Hiding.Tidy use was_found
+from RattleMirOptimizer.Proofs.Lists use snoc_length
+from RattleMirOptimizer.Proofs.Programs.Lasting use AllFit, FitIn, Outlasts, still_fit
+from RattleMirOptimizer.Proofs.Programs.Quiet use AnswersAsExpected
+from RattleMirOptimizer.Proofs.Refinement.Expected use
+    Begins, Denotes, Expecting, IfTold, IsFixed, IsLaid, context_for
+from native.Bool use eqb, ltb, ltb-eq-true_iff
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-no_entry : {A : Type 0} (found : Option A) → ((a : A) → ¬ (found ≡ some a)) → found ≡ none
-no_entry none _ = refl
-no_entry (some a) never = absurd (never a refl)
+result_of : {A : Type 0} {a b : A} → done a ≡ done b → a ≡ b
+result_of p = cc only p
 
-abbrev pub with_secrets : (ℕ → Secrets) → (me : ℕ) → Secrets → ℕ → Secrets
-with_secrets secrets me new id = cond (eqb id me) new (secrets id)
+was_assumed : (test : Bool) {u : Unit {0}} → assume test ≡ done u → test ≡ true
+was_assumed true _ = refl
+was_assumed false never = absurd (grind_qf only never)
 
--- The source's memory and history, against the target's memory and each thread's secrets.
-pub record Shadow (known : Known) (secrets : ℕ → Secrets) (target source : Memory) (k : History)
-    : Type 0 where
-  pub same : SameButPrivate known target source
-  pub tidy : Tidy known k
-  pub within : (id : ℕ) → IsWithin (secrets id).known known
-  pub held : (id : ℕ) → AreHeld known target source (secrets id)
-  pub apart : (a b : ℕ) → ¬ (a ≡ b) → Apart (secrets a).own (secrets b).own
-  pub recalled : (id : ℕ) → IsRecalled id known (secrets id).known.stored source k
+ends_inside : (chip : Target) (new : Block) (align : ℕ) (memory : Memory) (it : Pointer × Memory)
+    → allocate chip new align memory ≡ done it
+    → it.0.address + new.addresses.size < address_space chip
+ends_inside chip new align memory it p =
+    let start = new.addresses.start in
+    let last : Result (Pointer × Memory) =
+      done (pointer_into (length memory) start, memory ++ [ new ]) in
+    let clear = assume (all (is_clear_of new.addresses) memory) in
+    let fits = ltb (end_of new.addresses) (address_space chip) in
+    let (_, _, q) =
+      done_parts (assume (ltb 0 start && eqb (start % align) 0))
+        (λ _. assume fits >> (clear >> last)) p in
+    let (_, inside, r) = done_parts (assume fits) (λ _. clear >> last) q in
+    let (_, _, same) = done_parts clear (λ _. last) r in
+    subst (λ (x : Pointer × Memory). x.0.address + new.addresses.size < address_space chip)
+      (result_of same)
+      ((ltb-eq-true_iff (end_of new.addresses) (address_space chip)).0 (was_assumed fits inside))
 
--- One thread's secrets have changed.
-pub shadow_after :
-    {known more : Known} {secrets : ℕ → Secrets} {target source target' source' : Memory}
-    {k k' : History} (me : ℕ) (new : Secrets)
-    → Shadow known secrets target source k
-    → SameButPrivate more target' source'
-    → Tidy more k'
-    → IsWithin known more
-    → IsWithin new.known more × AreHeld more target' source' new
-    → ((id : ℕ)
-        → ¬ (id ≡ me)
-        → AreHeld more target' source' (secrets id) × Apart new.own (secrets id).own)
-    → IsRecalled me more new.known.stored source' k'
-    → ((id : ℕ) → ¬ (id ≡ me) → IsRecalled id more (secrets id).known.stored source' k')
-    → Shadow more (with_secrets secrets me new) target' source' k'
-shadow_after {more} {secrets} {target'} {source'} {k'} me new it same tidy within mine others
-      recalls recall =
-    record {
-      same = same;
-      tidy = tidy;
-      within = λ id.
-          by_id id (λ (x : Secrets). IsWithin x.known more) (λ _. mine.0)
-            λ _ b p. within b (it.within id b p);
-      held = λ id.
-          by_id id (AreHeld more target' source') (λ _. mine.1) λ differs. (others id differs).0;
-      apart = λ a b differs.
-          by_id a (λ (x : Secrets). Apart x.own (with_secrets secrets me new b).own)
-            (λ is.
-              by_id b (λ (y : Secrets). Apart new.own y.own)
-                (λ also. absurd (differs (is ∙ sym also))) λ other. (others b other).1)
-            λ other.
-              by_id b (λ (y : Secrets). Apart (secrets a).own y.own)
-                (λ _ id x y p q. (others a other).1 id y x q p) λ _. it.apart a b differs;
-      recalled = λ id.
-          by_id id (λ (x : Secrets). IsRecalled id more x.known.stored source' k')
-            (λ is. subst (λ x. IsRecalled x more new.known.stored source' k') (sym is) recalls)
-            (recall id);
-    }
-  where
-    by_id : (id : ℕ) (Q : Secrets → Type 0)
-        → (id ≡ me → Q new)
-        → (¬ (id ≡ me) → Q (secrets id))
-        → Q (with_secrets secrets me new id)
-    by_id id Q first second = elim (same_or_not id me) [
-      | inl is ↦ subst Q (own_entry id me new (secrets id) is) (first is)
-      | inr differs ↦ subst Q (other_entry id me new (secrets id) differs) (second differs)
-    ]
+last_of : {A : Type 0} (list : List A) (a : A) → get_elem? (list ++ [ a ]) (length list) ≡ some a
+last_of [] _ = refl
+last_of (_ ∷ rest) a = last_of rest a
 
-mod _ (setting : ProgramSetting) (Excused : Type 0) (target : Program) where
-  -- A source thread has caught up, unless `Behind` excuses it.
-  pub record Matched (secrets : ℕ → Secrets) (Behind : ℕ → Type 0) (asleep : ℕ → Bool)
-      (ts ss : List Thread) (ut us : Usage) : Type 1 where
-    pub same_count : length ts ≡ length ss
-    pub paired : (id : ℕ) (t s : Thread)
-        → get_elem? ts id ≡ some t
-        → get_elem? ss id ≡ some s
-        → Settled setting Excused target (secrets id) t s
-          ⊎ (Behind id × Tracks setting Excused (secrets id) t s)
-    pub rested : (id : ℕ) (t s : Thread)
-        → get_elem? ts id ≡ some t
-        → get_elem? ss id ≡ some s
-        → asleep id ≡ true
-        → Settled setting Excused target (secrets id) t s ⊎ (Rests Excused t s × Unit {1})
-    pub uses_less : UsesLess ut us
+in_front : {A : Type 0} (front back : List A) (i : ℕ) (a : A)
+    → get_elem? front i ≡ some a
+    → get_elem? (front ++ back) i ≡ some a
+in_front [] _ _ a never = absurd (none-ne-some a never)
+in_front (_ ∷ _) _ zero _ p = p
+in_front (_ ∷ rest) back (suc i) a p = in_front rest back i a p
 
-  pub data Similar (Behind : World → ℕ → Type 0) (e : ℕ → ℕ) (ut us : Usage)
-      : State → State → Type 1 where
-    both_running :
-        (ts ss : List Thread) (w : World) (m : Memory) (k : History) (known : Known)
-        (secrets : ℕ → Secrets)
-        → Matched secrets (Behind w) (is_asleep w) ts ss ut us
-        → Agree e 0 w.history k
-        → Shadow known secrets w.memory m k
-        → Similar Behind e ut us (running ts w) (running ss (with_both w m k))
-    both_halted : (outcome : Outcome) (trace : List Event)
-        → Similar Behind e ut us (halted outcome trace) (halted outcome trace)
-    both_ran_out : (kind other : AbortKind) (trace : List Event)
-        → status_for kind ≡ status_for other
-        → Similar Behind e ut us (halted (aborted kind) trace) (halted (aborted other) trace)
+is_loaded : (inputs : Option _) (own : List Static) (i : ℕ) (item : Static)
+    → get_elem? own i ≡ some item
+    → get_elem? (all_statics inputs own) i ≡ some item
+is_loaded (some _) own i item p = in_front own _ i item p
+is_loaded none _ _ _ p = p
 
-mod _ {setting : ProgramSetting} {Excused : Type 0} {target : Program} {ut us : Usage} where
-  pub all_excused :
-      {secrets : ℕ → Secrets} {Behind : ℕ → Type 0} {asleep : ℕ → Bool} {ts ss : List Thread}
-      → Matched setting Excused target secrets Behind asleep ts ss ut us
-      → Matched setting Excused target secrets (λ _. Unit) asleep ts ss ut us
-  all_excused it = record {
-    same_count = it.same_count;
-    paired = λ id t s p q. elim (it.paired id t s p q) [
-      | inl settled ↦ inl settled
-      | inr behind ↦ inr (tt, behind.1)
-    ];
-    rested = it.rested;
-    uses_less = it.uses_less;
+holds_of_each : {A : Type 0} (test : A → Bool) (list : List A) (i : ℕ) (a : A)
+    → all test list ≡ true
+    → get_elem? list i ≡ some a
+    → test a ≡ true
+holds_of_each _ [] _ a _ never = absurd (none-ne-some a never)
+holds_of_each test (first ∷ _) zero a passes p =
+    subst (λ it. test it ≡ true) (some-injective first a p) (grind_qf only passes)
+holds_of_each test (_ ∷ rest) (suc i) a passes p =
+    holds_of_each test rest i a (grind_qf only passes) p
+
+-- No two have the same id.
+abbrev AreFound : List Static → Type 0
+AreFound statics =
+    (position : ℕ) (item : Static)
+    → get_elem? statics position ≡ some item
+    → position_of item.id statics ≡ some position
+
+abbrev AreAmong : (few all : List Static) → Type 0
+AreAmong few all =
+    (position : ℕ) (item : Static)
+    → get_elem? few position ≡ some item
+    → get_elem? all position ≡ some item
+
+mod _ (first_of : StaticId → ℕ) (declarations : Declarations) where
+  record HoldsValue (layout : Layout) (initial : Option Value) (block : Block) : Type 0 where
+    value : Value
+    has_value : initial ≡ some value
+    read_only : block.writable ≡ false
+    size : block.addresses.size ≡ layout.size
+    nans : ℕ
+    encoded : Bytes
+    encodes : layout.encode nans value ≡ some encoded
+    contents : block.contents ≡ overwrite block.addresses encoded λ _. uninit
+
+  record IsBlockOf (item : Static) (block : Block) : Type 0 where
+    kind : block.kind ≡ static item.id
+    is_placed : block.addresses.start < address_space declarations.target
+    holds : (layout : Layout) (it : IsFixed declarations item layout)
+        → HoldsValue layout (scalar_value (context_for declarations it.terms) it.ty it.bits) block
+    begins : block.addresses.start ≡ first_of item.id
+    laid : (layout : Layout) × IsLaid declarations item layout
+    keeps : (layout : Layout)
+        → item.writable ≡ false
+        → (it : IsLaid declarations item layout)
+        → (value : Value) × Denotes (context_for declarations it.terms) item.initial value
+          × HoldsValue layout (some value) block
+
+  still_holds : {layout : Layout} {initial : Option Value} (new old : Block)
+      → Outlasts new old
+      → HoldsValue layout initial old
+      → HoldsValue layout initial new
+  still_holds _ _ lasts held = record {
+    value = held.value;
+    has_value = held.has_value;
+    read_only = lasts.writable ∙ held.read_only;
+    size = (λ i. (lasts.addresses i).size) ∙ held.size;
+    nans = held.nans;
+    encoded = held.encoded;
+    encodes = held.encodes;
+    contents =
+        lasts.contents held.read_only
+        ∙ held.contents
+        ∙ ap (λ r. overwrite r held.encoded λ _. uninit) (sym lasts.addresses);
   }
 
-  pub excuse_all : {e : ℕ → ℕ} {a b : State}
-      → Similar setting Excused target IsAsleep e ut us a b
-      → Similar setting Excused target Anyone e ut us a b
-  excuse_all (both_running ts ss w m k known secrets matched agree shadow) =
-      both_running ts ss w m k known secrets (all_excused matched) agree shadow
-  excuse_all (both_halted outcome trace) = both_halted outcome trace
-  excuse_all (both_ran_out kind other trace same) = both_ran_out kind other trace same
-
-  pub fewer_asleep :
-      {secrets : ℕ → Secrets} {Behind : ℕ → Type 0} {asleep now : ℕ → Bool} {ts ss : List Thread}
-      → ((id : ℕ) → now id ≡ true → asleep id ≡ true)
-      → Matched setting Excused target secrets Behind asleep ts ss ut us
-      → Matched setting Excused target secrets Behind now ts ss ut us
-  fewer_asleep fewer it = record {
-    same_count = it.same_count;
-    paired = it.paired;
-    rested = λ id t s p q sleeps. it.rested id t s p q (fewer id sleeps);
-    uses_less = it.uses_less;
+  still_of :
+      (item : Static) (new old : Block) → Outlasts new old → IsBlockOf item old → IsBlockOf item new
+  still_of _ new old lasts it = record {
+    kind = lasts.kind ∙ it.kind;
+    is_placed = rw lasts.addresses it.is_placed;
+    holds = λ layout fixed. still_holds new old lasts (it.holds layout fixed);
+    begins = (λ i. (lasts.addresses i).start) ∙ it.begins;
+    laid = it.laid;
+    keeps = λ layout fixed laid.
+        let (value, denotes, held) = it.keeps layout fixed laid in
+        (value, denotes, still_holds new old lasts held);
   }
 
-  pub with_child :
-      {secrets : ℕ → Secrets} {asleep : ℕ → Bool} {ts ss : List Thread} (known : Known)
-      (invocation : Invocation)
-      → KnowsCall known invocation
-      → Matched setting Excused target secrets (λ _. Unit) asleep ts ss ut us
-      → Matched setting Excused target
-          (with_secrets secrets (length ts) (no_secrets known))
-          (λ _. Unit)
-          asleep
-          (ts ++ [ new_thread invocation ])
-          (ss ++ [ new_thread invocation ])
-          ut us
-  with_child {secrets} {ts} {ss} known invocation knows it =
-      let child = new_thread invocation in
-      let fresh = no_secrets known in
-      let kept = λ (id : ℕ) (t : Thread) (x : get_elem? ts id ≡ some t).
-        other_entry id (length ts) fresh (secrets id)
-          λ same. omega only (same, index_in_bounds ts id t x) in
-      record {
-        same_count = snoc_length ts child ∙ ap suc it.same_count ∙ sym (snoc_length ss child);
-        paired = λ id t s p q. elim (found_in_snoc ts id child t p) [
-          | inl x ↦ elim (found_in_snoc ss id child s q) [
-            | inl y ↦ elim (it.paired id t s x y) [
-              | inl settled ↦
-                  inl (subst (λ all. Settled setting Excused target all t s) (kept id t x) settled)
-              | inr behind ↦
-                  inr (tt, subst (λ all. Tracks setting Excused all t s) (kept id t x) behind.1)
-            ]
-            | inr y ↦ absurd (omega only (y.0, it.same_count, index_in_bounds ts id t x))
-          ]
-          | inr x ↦ elim (found_in_snoc ss id child s q) [
-            | inl y ↦ absurd (omega only (x.0, it.same_count, index_in_bounds ss id s y))
-            | inr y ↦
-                let own = own_entry id (length ts) fresh (secrets id) (omega only x.0) in
-                inr (tt,
-                  coe 0 1 (i. Tracks setting Excused (own i) (x.1 i) (y.1 i)) (
-                    tracks_itself fresh _ (inside_call known invocation knows)
-                      (neat_start invocation)))
-          ]
-        ];
-        rested = λ id t s p q sleeps. elim (found_in_snoc ts id child t p) [
-          | inl x ↦ elim (found_in_snoc ss id child s q) [
-            | inl y ↦ elim (it.rested id t s x y sleeps) [
-              | inl settled ↦
-                  inl (subst (λ all. Settled setting Excused target all t s) (kept id t x) settled)
-              | inr rests ↦ inr rests
-            ]
-            | inr y ↦ absurd (omega only (y.0, it.same_count, index_in_bounds ts id t x))
-          ]
-          | inr x ↦ elim (found_in_snoc ss id child s q) [
-            | inl y ↦ absurd (omega only (x.0, it.same_count, index_in_bounds ss id s y))
-            | inr y ↦ inr (inr (inr (coe 0 1 (i. SameNode (x.1 i) (y.1 i)) refl)), tt)
-          ]
-        ];
-        uses_less = it.uses_less;
-      }
+  abbrev Listed : List Static → Type 0
+  Listed statics = (position : BlockId) × (item : Static) × (get_elem? statics position ≡ some item)
 
-mod _ (setting : ProgramSetting) (Excused : Type 0) (target : Program)
-    (config : RuntimeConfig) where
-  -- The source goes on quietly.
-  pub record Reaches (Behind : World → ℕ → Type 0) (e : ℕ → ℕ) (ut us : Usage) (a b : State)
-      : Type 1 where
-    pub state : State
-    pub used : Usage
-    pub steps : Quiet setting.source config b us state used
-    pub numbering : ℕ → ℕ
-    pub later : Later e numbering
-    pub similar : Similar setting Excused target Behind numbering ut used a state
+  abbrev HasStatics : List Static → Memory → Type 0
+  HasStatics statics =
+      AllFit {I = Listed statics} (λ it. it.0) (λ it. IsBlockOf it.1) λ it. still_of it.1
 
-mod _ {setting : ProgramSetting} {Excused : Type 0} {target : Program} (config : RuntimeConfig)
-    (is_tame : IsTame setting.source.foreign)
-    (confined : CallsAreConfined (own_tree setting.source))
-    (hides : ProgramHides (for_calls setting) (bare target))
-    (decides : Decides setting Excused target) where
-  already : (Behind : World → ℕ → Type 0) {e : ℕ → ℕ} {ut us : Usage} {a b : State}
-      → Similar setting Excused target Behind e ut us a b
-      → Reaches setting Excused target config Behind e ut us a b
-  already _ {e} {us} {b} similar = record {
-    state = b;
-    used = us;
-    steps = still b us;
-    numbering = e;
-    later = λ i. omega only (refl {a = i});
-    similar = similar;
-  }
+-- ## The first memory
 
-  -- Afterwards thread `me` needs no excuse, unless it is asleep.
-  settle_one :
-      (me : ℕ) (Before After : World → ℕ → Type 0) {e : ℕ → ℕ} {ut us : Usage} {a b : State}
-      → ((w : World) (id : ℕ) → ¬ (id ≡ me) → Before w id → After w id)
-      → ((w : World) → is_asleep w me ≡ true → After w me)
-      → Similar setting Excused target Before e ut us a b
-      → NeverFaults setting.begins setting.source b
-      → Reaches setting Excused target config After e ut us a b
-  settle_one _ _ After _ _ (both_halted outcome trace) _ = already After (both_halted outcome trace)
-  settle_one _ _ After _ _ (both_ran_out kind other trace same) _ =
-      already After (both_ran_out kind other trace same)
-  settle_one me _ After {e} {ut} {us} kept excused
-        (both_running ts ss w m k known secrets matched agree shadow) safe =
-      by_test _ refl
-    where
-      Goal : Type 1
-      Goal =
-          Reaches setting Excused target config After e ut us (running ts w)
-            (running ss (with_both w m k))
+mod _ (program : Mir.Program) (placement : Placement program.declarations.target) where
+  abbrev initial_bytes : Static → Context → Layout → Option Bytes
+  initial_bytes item context layout =
+      bind (value_of_constant program placement item.id context item.initial)
+        (layout.encode (placement.of_nans item.id))
 
-      unless_behind :
-          ((t s : Thread)
-            → get_elem? ts me ≡ some t
-            → get_elem? ss me ≡ some s
-            → Settled setting Excused target (secrets me) t s ⊎ After w me)
-          → Goal
-      unless_behind own = already After (
-          both_running ts ss w m k known secrets
-            (record {
-              same_count = matched.same_count;
-              paired = λ id t s p q. elim (matched.paired id t s p q) [
-                | inl it ↦ inl it
-                | inr (excuse, it) ↦ elim (same_or_not id me) [
-                  | inr differs ↦ inr (kept w id differs excuse, it)
-                  | inl same ↦
-                      elim (subst
-                        (λ i.
-                          get_elem? ts i ≡ some t
-                          → get_elem? ss i ≡ some s
-                          → Settled setting Excused target (secrets i) t s ⊎ After w i)
-                        (sym same) (own t s) p q) [
-                          | inl settled ↦ inl settled
-                          | inr why ↦ inr (why, it)
-                        ]
-                ]
-              ];
-              rested = matched.rested;
-              uses_less = matched.uses_less;
-            })
-            agree shadow)
+  mod _ (item : Static) (memory : Memory) where
+    abbrev block_for : Layout → Bytes → Block
+    block_for layout bytes =
+        let addresses = range (placement.of_static item.id) layout.size in
+        record (new_block (static item.id) addresses (overwrite addresses bytes λ _. uninit)) {
+          writable = item.writable;
+        }
 
-      by_moving : (t s : Thread)
-          → get_elem? ts me ≡ some t
-          → get_elem? ss me ≡ some s
-          → is_asleep w me ≡ false
-          → Tracks setting Excused (secrets me) t s
-          → Goal
-      by_moving t _ has_t has_s awake it =
-          let caught =
-            (catches_up setting.source config (λ all. Settled setting Excused target all t) me
-              (leads_on setting Excused target is_tame confined hides decides it) known w.memory ss
-              (with_both w m k) us
-              (record {
-                same = shadow.same;
-                tidy = shadow.tidy;
-                within = shadow.within me;
-                held = shadow.held me;
-                recalled = shadow.recalled me;
-              })
-              has_s awake safe).1 in
-          let kept_secrets = λ (id : ℕ) (differs : ¬ (id ≡ me)).
-            other_entry id me caught.secrets (secrets id) differs in
-          let not_mine =
-            λ (id : ℕ) (differs : ¬ (id ≡ me)) (b : ℕ) (held : Held)
-                (p : (secrets id).own b ≡ some held).
-              no_entry ((secrets me).own b)
-                λ other q. shadow.apart id me differs b held other p q in
-          let (e', later, agreed) = caught.adds.keeps e w.history agree in
-          record {
-            state = _;
-            used = caught.used;
-            steps = caught.steps;
-            numbering = e';
-            later = later;
-            similar =
-                both_running ts (set ss me caught.thread) w caught.memory caught.history known
-                  (with_secrets secrets me caught.secrets)
-                  (record {
-                    same_count = matched.same_count ∙ sym (set_keeps_length ss me caught.thread);
-                    paired = λ id t' s' p q. elim (found_in_set ss me id caught.thread s' q) [
-                      | inl (same, is) ↦
-                          let also =
-                            some-injective t t' (sym has_t ∙ ap (get_elem? ts) (sym same) ∙ p) in
-                          inl (
-                            coe 0 1
-                              (i.
-                                Settled setting Excused target
-                                  (own_entry id me caught.secrets (secrets id) same i) (also i)
-                                  (is i))
-                              caught.holds)
-                      | inr (differs, r) ↦ elim (matched.paired id t' s' p r) [
-                        | inl settled ↦ inl (
-                            coe 0 1
-                              (i. Settled setting Excused target (kept_secrets id differs i) t' s')
-                              settled)
-                        | inr (excuse, behind) ↦ inr (kept w id differs excuse,
-                            coe 0 1 (i. Tracks setting Excused (kept_secrets id differs i) t' s')
-                              behind)
-                      ]
-                    ];
-                    rested = λ id t' s' p q sleeps.
-                        elim (found_in_set ss me id caught.thread s' q) [
-                          | inl (same, _) ↦
-                              absurd (false≢true (sym awake ∙ ap (is_asleep w) (sym same) ∙ sleeps))
-                          | inr (differs, r) ↦ elim (matched.rested id t' s' p r sleeps) [
-                            | inl settled ↦ inl (
-                                coe 0 1
-                                  (i.
-                                    Settled setting Excused target (kept_secrets id differs i) t'
-                                      s')
-                                  settled)
-                            | inr rests ↦ inr rests
-                          ]
-                        ];
-                    uses_less = record {
-                      asked = λ resource.
-                          omega only
-                            (matched.uses_less.asked resource, caught.grows.asked resource);
-                    };
-                  })
-                  agreed
-                  (shadow_after me caught.secrets shadow caught.guards.same caught.guards.tidy
-                    (λ _ p. p) (caught.guards.within, caught.guards.held)
-                    (λ id differs.
-                      (λ b held p. ((shadow.held id b held p).0,
-                          caught.spares b held.source (not_mine id differs b held p)
-                            (shadow.held id b held p).1,
-                          (shadow.held id b held p).2),
-                        λ b x y p q.
-                          none-ne-some x (sym (caught.no_new b (not_mine id differs b y q)) ∙ p)))
-                    caught.guards.recalled
-                    λ id differs.
-                      still_recalled known known (λ _ p. p) caught.spares_stores differs
-                        (shadow.recalled id));
-          }
+    abbrev with_bytes : Layout → Bytes → Result Memory
+    with_bytes layout bytes =
+        allocate program.declarations.target (block_for layout bytes) layout.align memory >>= λ it.
+        done it.1
 
-      by_test : (can_move : Bool) → (ltb me (length ts) && not (is_asleep w me)) ≡ can_move → Goal
-      by_test false test =
-          unless_behind λ t _ p _. inr (excused w (grind_qf only (test, index_in_bounds ts me t p)))
-      by_test true test =
-          let (t, has_t) = found_below ts me (grind_qf only test) in
-          let (s, has_s) = found_below ss me (grind_qf only (test, matched.same_count)) in
-          elim (matched.paired me t s has_t has_s) [
-            | inl it ↦ unless_behind λ t' s' p q. inl (
-                coe 0 1
-                  (i.
-                    Settled setting Excused target (secrets me)
-                      (some-injective t t' (sym has_t ∙ p) i)
-                      (some-injective s s' (sym has_s ∙ q) i))
-                  it)
-            | inr it ↦ by_moving t s has_t has_s (grind_qf only test) it.1
-          ]
+    abbrev with_layout : Context → Layout → Result Memory
+    with_layout context layout = required (initial_bytes item context layout) >>= with_bytes layout
 
-  settle_first : (count : ℕ) {e : ℕ → ℕ} {ut us : Usage} {a b : State}
-      → Similar setting Excused target Anyone e ut us a b
-      → NeverFaults setting.begins setting.source b
-      → Reaches setting Excused target config (λ w id. id ≤ count → IsAsleep w id) e ut us a b
-  settle_first zero similar safe =
-      settle_one 0 Anyone _ (λ _ _ differs _ p. absurd (differs (omega only p))) (λ _ p _. p)
-        similar safe
-  settle_first (suc count) similar safe =
-      let first = settle_first count similar safe in
-      let second =
-        settle_one (suc count) (λ w id. id ≤ count → IsAsleep w id)
-          (λ w id. id ≤ suc count → IsAsleep w id)
-          (λ _ _ differs h p. h (grind_qf only (differs, p))) (λ _ p _. p) first.similar
-          (safe_after_quiet first.steps safe) in
-      record {
-        state = second.state;
-        used = second.used;
-        steps = quiet_trans first.steps second.steps;
-        numbering = second.numbering;
-        later = λ i. omega only (first.later i, second.later i);
-        similar = second.similar;
-      }
+    abbrev with_terms : Environment → Result Memory
+    with_terms terms =
+        let context = context_for program.declarations terms in
+        required (type_layout context item.type) >>= with_layout context
 
-  only_sleepers : {e : ℕ → ℕ} {ut us : Usage} {ts : List Thread} {w : World} {b : State}
-      → Similar setting Excused target
-          (λ w id. id ≤ length ts → IsAsleep w id)
-          e ut us
-          (running ts w)
-          b
-      → Similar setting Excused target IsAsleep e ut us (running ts w) b
-  only_sleepers (both_running ts ss w m k known secrets matched agree shadow) =
-      both_running ts ss w m k known secrets
-        (record {
-          same_count = matched.same_count;
-          paired = λ id t s p q. elim (matched.paired id t s p q) [
-            | inl it ↦ inl it
-            | inr it ↦ inr (it.0 (omega only (index_in_bounds ts id t p)), it.1)
-          ];
-          rested = matched.rested;
-          uses_less = matched.uses_less;
+  adds_block : (item : Static) (memory after : Memory)
+      → add_static program placement initial_bytes item memory ≡ done after
+      → (block : Block) × (memory ++ [ block ] ≡ after)
+        × IsBlockOf placement.of_static program.declarations item block
+  adds_block item memory _ p =
+      let generics : Generics = record { parameter_count = 0; terms = item.terms } in
+      let (_, _, p1) =
+        done_parts (require (all (λ old. not (holds_static item.id old)) memory))
+          (λ _. required (instantiate program.declarations generics []) >>= with_terms item memory)
+          p in
+      let (terms, has_terms, p2) =
+        done_parts (required (instantiate program.declarations generics []))
+          (with_terms item memory) p1 in
+      let context = context_for program.declarations terms in
+      let (layout, has_layout, p3) =
+        done_parts (required (type_layout context item.type)) (with_layout item memory context)
+          p2 in
+      let (bytes, has_bytes, p4) =
+        done_parts (required (initial_bytes item context layout)) (with_bytes item memory layout)
+          p3 in
+      let addresses = range (placement.of_static item.id) layout.size in
+      let block = block_for item memory layout bytes in
+      let chip = program.declarations.target in
+      let (allocated, made, last) =
+        done_parts (allocate chip block layout.align memory) (λ it. done it.1) p4 in
+      let (_, _, q1) =
+        done_parts (assume (ltb 0 addresses.start && eqb (addresses.start % layout.align) 0)) _
+          made in
+      let (_, ends, q2) = done_parts (assume (ltb (end_of addresses) (address_space chip))) _ q1 in
+      let (_, _, q3) = done_parts (assume (all (is_clear_of addresses) memory)) _ q2 in
+      (block, (λ i. (result_of q3 i).1) ∙ result_of last,
+        record {
+          kind = refl;
+          is_placed = grind_qf only ends;
+          holds = λ own fixed.
+              let same_terms =
+                some-injective fixed.terms terms
+                  (sym fixed.has_terms ∙ was_found _ terms has_terms) in
+              let same_layout = some-injective own layout (
+                sym fixed.has_layout
+                ∙ ap (λ it. type_layout (context_for program.declarations it) item.type) same_terms
+                ∙ was_found _ layout has_layout) in
+              let (value, has_value, encodes) =
+                bind_found (value_of_constant program placement item.id context item.initial)
+                  (layout.encode (placement.of_nans item.id)) (was_found _ bytes has_bytes) in
+              record {
+                value = value;
+                has_value =
+                    (λ i.
+                      value_of_constant program placement item.id
+                        (context_for program.declarations (same_terms i)) (sym fixed.is_scalar i))
+                    ∙ has_value;
+                read_only = fixed.read_only;
+                size = λ i. (sym same_layout i).size;
+                nans = placement.of_nans item.id;
+                encoded = bytes;
+                encodes = (λ i. (same_layout i).encode (placement.of_nans item.id) value) ∙ encodes;
+                contents = refl;
+              };
+          begins = refl;
+          laid = (layout,
+              record {
+                terms = terms;
+                has_terms = was_found _ terms has_terms;
+                has_layout = was_found _ layout has_layout;
+              });
+          keeps = λ own read_only laid.
+              let same_terms =
+                some-injective laid.terms terms
+                  (sym laid.has_terms ∙ was_found _ terms has_terms) in
+              let same_layout = some-injective own layout (
+                sym laid.has_layout
+                ∙ ap (λ it. type_layout (context_for program.declarations it) item.type) same_terms
+                ∙ was_found _ layout has_layout) in
+              let (value, has_value, encodes) =
+                bind_found (value_of_constant program placement item.id context item.initial)
+                  (layout.encode (placement.of_nans item.id)) (was_found _ bytes has_bytes) in
+              (value, (program, placement, item.id,
+                  (λ i.
+                      value_of_constant program placement item.id
+                        (context_for program.declarations (same_terms i)) item.initial)
+                    ∙ has_value),
+                record {
+                  value = value;
+                  has_value = refl;
+                  read_only = read_only;
+                  size = λ i. (sym same_layout i).size;
+                  nans = placement.of_nans item.id;
+                  encoded = bytes;
+                  encodes =
+                      (λ i. (same_layout i).encode (placement.of_nans item.id) value) ∙ encodes;
+                  contents = refl;
+                });
         })
-        agree shadow
 
-  pub settle : {e : ℕ → ℕ} {ut us : Usage} (a : State) {b : State}
-      → Similar setting Excused target Anyone e ut us a b
-      → NeverFaults setting.begins setting.source b
-      → Reaches setting Excused target config IsAsleep e ut us a b
-  settle (halted _ _) (both_halted outcome trace) _ = already IsAsleep (both_halted outcome trace)
-  settle (halted _ _) (both_ran_out kind other trace same) _ =
-      already IsAsleep (both_ran_out kind other trace same)
-  settle (running ts _) similar safe =
-      let it = settle_first (length ts) similar safe in
-      record {
-        state = it.state;
-        used = it.used;
-        steps = it.steps;
-        numbering = it.numbering;
-        later = it.later;
-        similar = only_sleepers it.similar;
-      }
+  keeps_earlier : (items : List Static) (memory after : Memory)
+      → add_statics program placement initial_bytes items memory ≡ done after
+      → (id : BlockId) (block : Block) → get_elem? memory id ≡ some block
+      → get_elem? after id ≡ some block
+  keeps_earlier [] _ _ p id _ found = ap (λ m. get_elem? m id) (sym (result_of p)) ∙ found
+  keeps_earlier (item ∷ rest) memory after p id block found =
+      let (larger, added, q) =
+        done_parts (add_static program placement initial_bytes item memory) _ p in
+      let (new, is, _) = adds_block item memory larger added in
+      keeps_earlier rest larger after q id block
+        (ap (λ m. get_elem? m id) (sym is) ∙ snoc_old memory id block new found)
+
+  adds_each : (items : List Static) (memory after : Memory)
+      → add_statics program placement initial_bytes items memory ≡ done after
+      → (position : ℕ) (item : Static) → get_elem? items position ≡ some item
+      → (block : Block) × (get_elem? after (length memory + position) ≡ some block)
+        × IsBlockOf placement.of_static program.declarations item block
+  adds_each [] _ _ _ _ item never = absurd (none-ne-some item never)
+  adds_each (first ∷ rest) memory after p zero item found =
+      let (larger, added, q) =
+        done_parts (add_static program placement initial_bytes first memory) _ p in
+      let (new, is, fits) = adds_block first memory larger added in
+      let here : length memory + 0 ≡ length memory = omega in
+      (new,
+        ap (get_elem? after) here
+          ∙ keeps_earlier rest larger after q (length memory) new
+              (ap (λ m. get_elem? m (length memory)) (sym is) ∙ last_of memory new),
+        subst (λ it. IsBlockOf placement.of_static program.declarations it new)
+          (some-injective first item found) fits)
+  adds_each (first ∷ rest) memory after p (suc position) item found =
+      let (larger, added, q) =
+        done_parts (add_static program placement initial_bytes first memory) _ p in
+      let (new, is, _) = adds_block first memory larger added in
+      let (block, at, fits) = adds_each rest larger after q position item found in
+      let longer : length larger ≡ suc (length memory) =
+        ap length (sym is) ∙ snoc_length memory new in
+      let here : length memory + suc position ≡ length larger + position = omega only longer in
+      (block, ap (get_elem? after) here ∙ at, fits)
+
+  never_held : (items : List Static) (memory after : Memory)
+      → add_statics program placement initial_bytes items memory ≡ done after
+      → (id position : ℕ) (block : Block) (item : Static) → get_elem? memory id ≡ some block
+      → get_elem? items position ≡ some item
+      → holds_static item.id block ≡ false
+  never_held [] _ _ _ _ _ _ item _ never = absurd (none-ne-some item never)
+  never_held (first ∷ rest) memory _ p id zero block item found is =
+      let (_, added, _) =
+        done_parts (add_static program placement initial_bytes first memory) _ p in
+      let test = λ (old : Block). not (holds_static first.id old) in
+      let (_, is_new, _) = done_parts (require (all test memory)) _ added in
+      let passes = holds_of_each test memory id block (grind_qf only is_new) found in
+      subst (λ (it : Static). holds_static it.id block ≡ false) (some-injective first item is)
+        (grind_qf only passes)
+  never_held (first ∷ rest) memory after p id (suc position) block item found is =
+      let (larger, added, q) =
+        done_parts (add_static program placement initial_bytes first memory) _ p in
+      let (new, longer, _) = adds_block first memory larger added in
+      never_held rest larger after q id position block item
+        (ap (λ m. get_elem? m id) (sym longer) ∙ snoc_old memory id block new found) is
+
+  are_found : (items : List Static) (memory after : Memory)
+      → add_statics program placement initial_bytes items memory ≡ done after
+      → AreFound items
+  are_found [] _ _ _ _ item never = absurd (none-ne-some item never)
+  are_found (first ∷ rest) _ _ _ zero item is =
+      let same : first.id ≡ item.id = λ i. (some-injective first item is i).id in
+      let test : eqb first.id item.id ≡ true = grind_qf only same in rw test
+  are_found (first ∷ rest) memory after p (suc position) item is =
+      let (larger, added, q) =
+        done_parts (add_static program placement initial_bytes first memory) _ p in
+      let (new, longer, fits) = adds_block first memory larger added in
+      let differs : eqb first.id item.id ≡ false =
+        ap (λ it. holds_static item.id (record new { kind = it })) (sym fits.kind)
+        ∙ never_held rest larger after q (length memory) position new item
+            (ap (λ m. get_elem? m (length memory)) (sym longer) ∙ last_of memory new) is in
+      let next : position + 1 ≡ suc position = omega in
+      rw (differs, are_found rest larger after q position item is) (ap some next)
+
+-- ## The answers
+
+first_of_kind :
+    (id : StaticId) (items : List Static) (memory : Memory) (first position : ℕ)
+    (found : BlockId × Block)
+    → ((i : ℕ) (item : Static)
+        → get_elem? items i ≡ some item
+        → (block : Block) × (get_elem? memory i ≡ some block) × (block.kind ≡ static item.id))
+    → position_of id items ≡ some position
+    → find_block (holds_static id) first memory ≡ some found
+    → (found.0 ≡ first + position) × (get_elem? memory position ≡ some found.1)
+first_of_kind _ [] _ _ position _ _ never _ = absurd (none-ne-some position never)
+first_of_kind _ (item ∷ _) [] _ _ found _ _ never = absurd (none-ne-some found never)
+first_of_kind id (item ∷ items) (block ∷ blocks) first position found kinds p q =
+    let (own, at, kind) = kinds 0 item refl in
+    let same : block.kind ≡ static item.id = (λ i. (some-injective block own at i).kind) ∙ kind in
+    by_test (eqb item.id id)
+      (λ later. first_of_kind id items blocks (first + 1) later found λ i. kinds (suc i)) p
+      (subst
+        (λ test.
+          cond test (some (first, block)) (find_block (holds_static id) (first + 1) blocks)
+          ≡ some found)
+        (ap (λ it. holds_static id (record block { kind = it })) same) q)
+  where
+    by_test : (test : Bool)
+        → ((later : ℕ)
+            → position_of id items ≡ some later
+            → find_block (holds_static id) (first + 1) blocks ≡ some found
+            → (found.0 ≡ first + 1 + later) × (get_elem? blocks later ≡ some found.1))
+        → cond test (some 0) (bind (position_of id items) λ later. some (later + 1)) ≡ some position
+        → cond test (some (first, block)) (find_block (holds_static id) (first + 1) blocks)
+          ≡ some found
+        → (found.0 ≡ first + position) × (get_elem? (block ∷ blocks) position ≡ some found.1)
+    by_test true _ at is =
+        let both = some-injective (first, block) found is in
+        let same : first ≡ found.0 = λ i. (both i).0 in
+        let here = some-injective 0 position at in
+        (omega only (same, here), rw (← here) λ i. some (both i).1)
+    by_test false rest at is =
+        let (later, has, next) = bind_found (position_of id items) _ at in
+        let (same, there) = rest later has is in
+        let here : suc later ≡ position = omega only (some-injective (later + 1) position next) in
+        (omega only (same, here), rw (← here) there)
+
+mod _ (first_of : StaticId → ℕ) (declarations : Declarations) (statics : List Static)
+    (memory : Memory) (has : HasStatics first_of declarations statics memory) (own : List Static)
+    (among : AreAmong own statics) where
+  finds_its_block : (id : StaticId) (found : BlockId × Block)
+      → AreFound statics
+      → find_block (holds_static id) 0 memory ≡ some found
+      → Expecting
+          (some first_of)
+          declarations own
+          (find_static id)
+          (pointer_into found.0 found.1.addresses.start)
+  finds_its_block id found unique p position item listed has_id =
+      let at =
+        subst (λ it. position_of it statics ≡ some position) has_id
+          (unique position item (among position item listed)) in
+      let (same, there) =
+        first_of_kind id statics memory 0 position found
+          (λ i it q. let (block, is, fits) = has (i, it, q) in (block, is, fits.kind)) at p in
+      let (block, is, fits) = has (position, item, among position item listed) in
+      (ap to_block (omega only same),
+        rw (← some-injective block found.1 (sym is ∙ there)) fits.is_placed,
+        (rw (← some-injective block found.1 (sym is ∙ there)) fits.begins, fits.laid.0,
+        fits.laid.1))
+
+  loads_inside : (pointer : Pointer) (size align : ℕ) (bytes : Bytes) (id : BlockId) (block : Block)
+      → load_bytes memory pointer size align ≡ done bytes
+      → pointer.provenance ≡ to_block id
+      → get_elem? memory id ≡ some block
+      → (i : ℕ) → i < size
+      → (is_inside (range pointer.address size) block.addresses ≡ true)
+        × (bytes i ≡ block.contents (pointer.address + i))
+  loads_inside pointer size align _ position block p points at i below =
+      let (_, _, p1) = done_parts (require (eqb (pointer.address % align) 0)) _ p in
+      let some_bytes : eqb size 0 ≡ false = grind_qf only below in
+      let (found, accessed, p2) = done_parts (access memory pointer size) _ (rw some_bytes at p1) in
+      let (id, named, q1) = done_parts (required (block_id pointer)) _ accessed in
+      let same_id : position ≡ id = some-injective position id (
+        ap (λ it. block_id (record pointer { provenance = it })) (sym points)
+        ∙ was_found _ id named) in
+      let (old, is_old, q2) = done_parts (required (get_elem? memory id)) _ q1 in
+      let same_block : block ≡ old =
+        some-injective block old
+          (sym at ∙ ap (get_elem? memory) same_id ∙ was_found _ old is_old) in
+      let part = range pointer.address size in
+      let (_, inside, q3) = done_parts (require (old.live && is_inside part old.addresses)) _ q2 in
+      let (_, _, q4) = done_parts (require (not (any (overlap part) old.holes))) _ q3 in
+      let is_found : block ≡ found.1 = same_block ∙ λ j. (result_of q4 j).1 in
+      let within : is_inside part block.addresses ≡ true =
+        subst (λ (it : Block). is_inside part it.addresses ≡ true) (sym same_block)
+          (grind_qf only inside) in
+      let here : i ≡ 0 + i = omega in
+      let read = from_offset pointer.address found.1.contents in
+      (within,
+        (λ j. sym (result_of p2) j i)
+          ∙ ap (overwrite (range 0 size) read λ _. uninit) here
+          ∙ overwrite_inside (range 0 size) read (λ _. uninit) i below
+          ∙ λ j. (sym is_found j).contents (pointer.address + i))
+
+  loads_its_value : (pointer : Pointer) (size align : ℕ) (bytes : Bytes)
+      → load_bytes memory pointer size align ≡ done bytes
+      → Expecting (some first_of) declarations own (load pointer size align) bytes
+  loads_its_value pointer size align bytes p position item layout points listed =
+      let (block, at, fits) = has (position, item, among position item listed) in
+      let inside = loads_inside pointer size align bytes position block p points at in
+      (λ fixed whole.
+          let held = fits.holds layout fixed in
+          let all_of_it = held.size ∙ whole in
+          let (ty, _, laid) =
+            bind_found (concrete (context_for declarations fixed.terms) item.type)
+              (layout_of declarations) fixed.has_layout in
+          ((layout_sound declarations ty layout laid).round_trip held.value held.nans held.encoded
+            bytes held.encodes
+            λ i below.
+              let (within, same) = inside i (omega only (below, whole)) in
+              let at_start : pointer.address ≡ block.addresses.start =
+                grind_qf only (within, all_of_it) in
+              same
+              ∙ (λ j. held.contents j (at_start j + i))
+              ∙ overwrite_inside block.addresses held.encoded (λ _. uninit) i
+                  (omega only (below, held.size))).0
+          ∙ sym held.has_value,
+        λ read_only laid.
+          let (value, denotes, held) = fits.keeps layout read_only laid in
+          record {
+            value = value;
+            denotes = denotes;
+            nans = held.nans;
+            whole = held.encoded;
+            encodes = rw (some-injective value held.value held.has_value) held.encodes;
+            each = λ i below.
+                let (within, same) = inside i below in
+                let low : block.addresses.start ≤ pointer.address = grind_qf only (within, below) in
+                let high : pointer.address + size ≤ block.addresses.start + block.addresses.size =
+                  grind_qf only (within, below) in
+                let past = pointer.address - first_of item.id + i in
+                let here : pointer.address + i ≡ block.addresses.start + past =
+                  omega only (low, fits.begins) in
+                (omega only (low, fits.begins), omega only (high, fits.begins, held.size),
+                  same
+                    ∙ (λ j. held.contents j (here j))
+                    ∙ overwrite_inside block.addresses held.encoded (λ _. uninit) past
+                        (omega only (below, low, high, fits.begins)));
+          })
+
+as_expected : (first_of : StaticId → ℕ) (program : Program) (statics : List Static) (w : World)
+    → AreAmong program.statics statics
+    → AreFound statics
+    → HasStatics first_of program.declarations statics w.memory
+    → AnswersAsExpected (some first_of) program w
+as_expected first_of program statics w among _ has me (plain (load pointer size align)) choice
+      result p =
+    let chip = program.declarations.target in
+    let (it, performed, q) =
+      done_parts (perform_memory chip (load pointer size align) choice w.memory) _ p in
+    let (bytes, loaded, same) = done_parts (load_bytes w.memory pointer size align) _ performed in
+    let (_, _, last) =
+      done_parts
+        (elim (plain_access (load pointer size align) it.0) as (λ _. Result History) [
+          | some new ↦ record_access me new w.history
+          | none ↦ done w.history
+        ])
+        _ q in
+    subst (Expecting (some first_of) program.declarations program.statics (load pointer size align))
+      ((λ i. (result_of same i).0) ∙ λ i. (result_of last i).0)
+      (loads_its_value first_of program.declarations statics w.memory has program.statics among
+        pointer size align bytes loaded)
+as_expected first_of program statics w among unique has _ (plain (find_static id)) choice result p =
+    let chip = program.declarations.target in
+    let (it, performed, last) =
+      done_parts (perform_memory chip (find_static id) choice w.memory) _ p in
+    let (found, is, same) =
+      done_parts (required (find_block (holds_static id) 0 w.memory)) _ performed in
+    subst (Expecting (some first_of) program.declarations program.statics (find_static id))
+      ((λ i. (result_of same i).0) ∙ λ i. (result_of last i).0)
+      (finds_its_block first_of program.declarations statics w.memory has program.statics among id
+        found unique (was_found _ found is))
+as_expected first_of program _ w _ _ _ me (plain (allocate_stack size align)) choice result p =
+    let chip = program.declarations.target in
+    let (it, performed, q) =
+      done_parts (perform_memory chip (allocate_stack size align) choice w.memory) _ p in
+    let (_, _, last) =
+      done_parts
+        (elim (plain_access (allocate_stack size align) it.0) as (λ _. Result History) [
+          | some new ↦ record_access me new w.history
+          | none ↦ done w.history
+        ])
+        _ q in
+    subst
+      (Expecting (some first_of) program.declarations program.statics (allocate_stack size align))
+      (λ i. (result_of last i).0)
+      (ends_inside chip (new_block stack (range choice size) λ _. uninit) align w.memory it
+        performed)
+as_expected _ _ _ _ _ _ _ _ _ _ _ _ = tt
+
+untold : (first_of : StaticId → ℕ) (program : Program) (w : World)
+    → AnswersAsExpected (some first_of) program w
+    → AnswersAsExpected none program w
+untold _ _ _ told me (plain (load pointer size align)) choice result p =
+    λ position item layout points listed.
+      ((told me (plain (load pointer size align)) choice result p position item layout points
+          listed).0,
+        tt)
+untold _ _ _ told me (plain (find_static id)) choice result p = λ position item listed has_id.
+    let it = told me (plain (find_static id)) choice result p position item listed has_id in
+    (it.0, it.1, tt)
+untold _ _ _ told me (plain (allocate_stack size align)) choice result p =
+    told me (plain (allocate_stack size align)) choice result p
+untold _ _ _ _ _ _ _ _ _ = tt
+
+as_told : (begins : Begins) (first_of : StaticId → ℕ) (program : Program) (w : World)
+    → IfTold begins (λ it. it ≡ first_of)
+    → AnswersAsExpected (some first_of) program w
+    → AnswersAsExpected begins program w
+as_told none first_of program w _ told = untold first_of program w told
+as_told (some _) _ program w same told =
+    subst (λ it. AnswersAsExpected (some it) program w) (sym same) told
+
+mod _ (program : Program) (config : RuntimeConfig) (main : Invocation)
+    (placement : Placement program.declarations.target) where
+  abbrev loaded : Mir.Program
+  loaded = bare (as_loaded config program)
+
+  abbrev HasItsStatics : State → Type 0
+  HasItsStatics =
+      FitIn {I = Listed placement.of_static program.declarations loaded.statics} (λ it. it.0)
+        (λ it. IsBlockOf placement.of_static program.declarations it.1)
+        λ it. still_of placement.of_static program.declarations it.1
+
+  abbrev IfRunning : State → Type 0
+  IfRunning (running _ _) = AreFound loaded.statics
+  IfRunning (halted _ _) = Unit
+
+  at_start : (a : State) (memory : Result Memory)
+      → ((it : Memory)
+          → memory ≡ done it
+          → HasStatics placement.of_static program.declarations loaded.statics it
+            × AreFound loaded.statics)
+      → start main memory ≡ some a
+      → HasItsStatics a × IfRunning a
+  at_start a (done memory) has p =
+      subst (λ it. HasItsStatics it × IfRunning it) (some-injective _ a p) (has memory refl)
+  at_start a undefined _ p =
+      subst (λ it. HasItsStatics it × IfRunning it) (some-injective _ a p) (tt, tt)
+  at_start a impossible _ never = absurd (none-ne-some a never)
+
+  was_running : {a : State} {threads : List Thread} {w : World}
+      → Steps program a (running threads w)
+      → IfRunning a
+      → AreFound loaded.statics
+  was_running (Steps.no_steps _) it = it
+  was_running (first_step (schedules _ _ _ _ _ _ _) _) it = it
+  was_running (first_step (wakes_up _ _ _ _) _) it = it
+  was_running (first_step (pauses _) more) it = was_running more it
+
+  as_placed : (a : State)
+      → start main (initial_memory (as_loaded config program) placement) ≡ some a
+      → (threads : List Thread) (w : World) → Steps program a (running threads w)
+      → AnswersAsExpected (some placement.of_static) program w
+  as_placed a starts _ w steps =
+      let (has, unique) =
+        at_start a (initial_memory (as_loaded config program) placement)
+          (λ memory made.
+            let (_, _, added) =
+              done_parts
+                (add_statics loaded placement (λ _ _ _. some λ _. uninit) loaded.statics []) _
+                made in
+            (λ (position, item, listed).
+                let (block, at, fits) =
+                  adds_each loaded placement loaded.statics [] memory added position item listed in
+                let here : position ≡ 0 + position = omega in
+                (block, ap (get_elem? memory) here ∙ at, fits),
+              are_found loaded placement loaded.statics [] memory added))
+          starts in
+      as_expected placement.of_static program loaded.statics w
+        (is_loaded config.inputs program.statics) (was_running steps unique)
+        (still_fit {I = Listed placement.of_static program.declarations loaded.statics} (λ it. it.0)
+          (λ it. IsBlockOf placement.of_static program.declarations it.1)
+          (λ it. still_of placement.of_static program.declarations it.1) steps has)
+
+pub answers_as_expected :
+    (begins : Begins) (program : Program) (config : RuntimeConfig) (main : Invocation) (a : State)
+    (starts : Starts (as_loaded config program) main a)
+    → IfTold begins (λ it. it ≡ starts.0.of_static)
+    → (threads : List Thread) (w : World) → Steps program a (running threads w)
+    → AnswersAsExpected begins program w
+answers_as_expected begins program config main a (placement, starts) told threads w steps =
+    as_told begins placement.of_static program w told
+      (as_placed program config main placement a starts threads w steps)

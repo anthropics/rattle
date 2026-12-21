@@ -1,179 +1,187 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Rc<T>`, whose model is its content's. Its count is in a cell of its thread, so it isn't `Send`. It is covariant
--- in T, and has no weak references.
-mod RcInterface {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.Crate {𝓁} use Exports, no_exports
-from RattleContracts.Witness {𝓁} use Covers, drop_contract, drops, plainly
-from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use callee_at
-from RattleContractsTests.Memory.Cells.Counting {𝓁} use fcounted, fpiece
+-- The ghost steps of `Rc`.
+mod RcSharing {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use never
+from RattleAssertions.Shares use Share
+from RattleContracts.Crate {𝓁} use Sees
+from RattleContracts.Threads.Cells {𝓁} use thread_cell_twice
+from RattleContractsTests.Memory.Cells.Counting {𝓁} use halved_times, piece
+from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use
+    Rc, RcBlock, counted_of, fcount, fhandle, flasts, flent_rc, frc, rc_exports, rc_meaning, rc_of,
+    rc_type
 from RattleContractsTests.Memory.Cells.RefCellInterface {𝓁} use
     pointer_definition, refcell_definition
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use box_callee, fblock
-from RattleLanguage.Types use Concrete, Declarations, instance_of, next_arg, no_args
-from RattleLanguage.Value use Callee, Pointer, Value, aggregate, next_value, no_values, ptr
-from RattleOwnership.Atom {𝓁} use has_raw_bytes, has_room, is_atom_alive
-from RattleOwnership.Builtin {𝓁} use freadable
-from RattleOwnership.Formula {𝓁} use
-    Definition, Formula, Row, fatom, fbelow, fdead, feither, fhere, fincluded, flender, fown,
-    fpoints, fshared, fsome_name, fwand, ◌⋆◌
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, number
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Alive {𝓁} use alive, dead
+from RattleOwnership.Formula {𝓁} use fown
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_model, arg_1, args, concrete_of, datum, elastic, fixed, sub_args, sub_datum,
-    sub_elastic
-from RattleOwnership.Needs use Dropping, Home
+    Name, Subtype, concrete_of, elastic, shortened, sub_args, sub_datum
+from RattleOwnership.Needs use Home
 from RattleOwnership.References use reference
 from RattleOwnership.Setting {𝓁} use
-    the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use IsPlace, a_usize, field_pointer, pointer_of, type_size
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines, immortal
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use HasVariants, IsVariant
+from RattleSep.Places.Typing use declared_variants, the_variant
+from RattleSep.Script {𝓁} use both_twice, ◌▸◌
 from RattleSep.Statements.Scalars use usize_type
-from RattleSpecs.Bounds {𝓁} use provided
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Threads {𝓁} use fthread_cell
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use partial_fold
-from RattleTypes.Name {𝓁} use same_concrete
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use subst, ◌≡◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, along, applied, assoc, assoc', assuming, choosing₁, comm, first, for_each_beside₁,
+    itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Alive {𝓁} use alive_or_dead, atom_join, atom_split
+from RattleTypes.Builtin.Shared {𝓁} use
+    both_included, freeze_bytes, readable, some_twice, some_twice₁
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Name {𝓁} use shortened_concrete
+from RattleTypes.Rules.Borrows {𝓁} use
+    borrow_open, fractured_included, fractured_twice, lend_one, outlives
+from RattleTypes.Rules.Inclusion {𝓁} use Fractional, included_trans, included_twice
+from RattleTypes.Rules.Ownership {𝓁} use
+    Shares, below_lengthen, below_twice, look_elastic, pack_elastic, shared_lengthen, shared_twice,
+    unpack_elastic
+from RattleTypes.Setting {𝓁} use borrow
+from std.Bool use false, true
+from std.List use [], ◌++◌, ◌∷◌
+from std.Path use refl, subst, sym
 
-abbrev pub rc_new_id : ℕ
-rc_new_id = 919
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃C : Sees rc_exports⦄ where
+  pub counted_variants :
+      (T : Name) → HasVariants (counted_of T) true [ [ usize_type, concrete_of T ] ]
+  counted_variants T = declared_variants (C.has_types 913 refcell_definition refl) _ refl
 
-abbrev pub rc_clone_id : ℕ
-rc_clone_id = 920
+  pub rc_fields : (T : Name) → IsVariant (rc_of T) false 0 [ reference ]
+  rc_fields T =
+      the_variant
+        (declared_variants {variants = [ [ reference ] ]} (C.has_types 914 pointer_definition refl)
+          _ refl)
+        0 refl
 
-abbrev pub rc_deref_id : ℕ
-rc_deref_id = 921
+  pub rc_defined : Defines 914 rc_meaning
+  rc_defined = C.defines refl
 
-abbrev pub rc_drop_id : ℕ
-rc_drop_id = 922
+  handle_lengthen : {c : Concrete} {U : Name} (Δ : Lifetime) (T : Name) (m : Model) (b : RcBlock c)
+      → Subtype U (shortened Δ T)
+      → immortal Δ ∗ mean (fhandle S.home U m b) ⊢ mean (fhandle S.home T m b)
+  handle_lengthen Δ T m b s =
+      both_included _ _ _ _
+        (comm _ _
+          ⨾ for_each_beside₁ _ _ λ made.
+            choosing₁ _ made (comm _ _ ⨾ assoc' _ _ _ ⨾ mono (below_lengthen Δ made.0 T s) itself))
+        (shared_lengthen Δ T _ _ _ s)
 
--- The count and the content.
-abbrev pub counted_type : Concrete → Concrete
-counted_type c = instance_of 913 (next_arg c no_args)
+  mod _ (T : Name) (m : Model) where
+    pub rc_in : (v : Value) → mean (frc (concrete_of T) S.home T m v) ⊢ own (Rc T) m v
+    rc_in v = pack_elastic m v rc_defined (rc_of T) T
 
-abbrev pub rc_type : Concrete → Concrete
-rc_type c = instance_of 914 (next_arg c no_args)
+    rc_variance : (v : Value) (Δ : Lifetime) (b : Name)
+        → Subtype b (shortened Δ T)
+        → immortal Δ ∗ mean ((rc_meaning b).owned m v) ⊢ mean (frc (concrete_of T) S.home T m v)
+    rc_variance v Δ U s =
+        mono itself (along (λ c. mean (frc c S.home U m v)) (shortened_concrete Δ T s))
+        ⨾ comm _ _
+        ⨾ for_each_beside _ _
+            λ z. choosing _ z (comm _ _ ⨾ assoc' _ _ _ ⨾ mono (handle_lengthen Δ T m z.0 s) itself)
 
-abbrev pub rc_to : Concrete → Pointer → Value
-rc_to c p = aggregate (rc_type c) 0 (next_value (ptr p) no_values)
+    pub rc_out : (v : Value) → own (Rc T) m v ⊢ mean (frc (concrete_of T) S.home T m v)
+    rc_out v = unpack_elastic (rc_of T) m v rc_defined T (rc_variance v)
 
-abbrev pub counted_of : Name → Concrete
-counted_of T = counted_type (concrete_of T)
+    pub handle_twice : (b : RcBlock (concrete_of T))
+        → mean (fhandle S.home T m b) ⊢ mean (fhandle S.home T m b) ∗ mean (fhandle S.home T m b)
+    handle_twice b =
+        both_twice
+          (some_twice₁ λ z.
+            both_twice (below_twice z.0 T)
+              (thread_cell_twice S.home b.pointer.address (fcount z.0 m b)))
+          (shared_twice _ _ _ _)
 
-abbrev pub rc_of : Name → Concrete
-rc_of T = rc_type (concrete_of T)
+  pub lasts_laws : (ν : ℕ) → Fractional (flasts ν)
+  lasts_laws ν = record { split = λ r. atom_split _ _; join = λ r. (atom_join _) λ _. r }
 
-abbrev pub rc_value : Name → Pointer → Value
-rc_value T = rc_to (concrete_of T)
+  pub owner_not_dead : (ν γ : ℕ) → dead [ ν ] ∗ piece (flasts ν) γ ⊢ never
+  unfolding alive
+  owner_not_dead ν γ =
+      comm _ _
+      ⨾ for_each_beside _ _ λ i.
+        comm _ _
+        ⨾ mono itself (first _ ⨾ alone)
+        ⨾ alive_or_dead (record { lifetime = [ ν ]; portions = λ _ _. halved_times (suc i) }) ⊑_refl
 
-abbrev pub Rc : Name → Name
-Rc T = elastic (rc_of T) 914 T
-
-pub sub_rc : {T U : Name} → Subtype T U → Subtype (Rc T) (Rc U)
-sub_rc {T} {U} s =
-    subst (λ c. Subtype (Rc T) (elastic (rc_type c) 914 U)) (same_concrete s) (sub_elastic s)
-
--- The content is shared for the atom ν, and each owner has a piece of its token.
-abbrev pub flasts : (ν : ℕ) → Share → Formula
-flasts ν r = fatom (is_atom_alive ν λ _. r)
-
-mod _ ⦃D : Declarations⦄ where
-  pub record RcBlock (c : Concrete) : Type 0 where
-    pub pointer : Pointer
-    pub atom : ℕ
-    pub counter : ℕ
-    pub is_place : IsPlace (counted_type c) pointer
-
-  abbrev pub count_in : {c : Concrete} → RcBlock c → Pointer
-  count_in {c} b = field_pointer (counted_type c) 0 0 b.pointer
-
-  abbrev pub content_in : {c : Concrete} → RcBlock c → Pointer
-  content_in {c} b = field_pointer (counted_type c) 0 1 b.pointer
-
-  -- What the last owner gets.
-  abbrev pub finheritance : {c : Concrete} → Name → Model → RcBlock c → Formula
-  finheritance {c} T m b =
-      let size = type_size (counted_type c) in
-      flender 0 [ b.atom ] (flent_place T whole m (content_in b))
-      ⋆ fwand (fatom (has_room usize_type (count_in b)) ⋆ fatom (has_room c (content_in b)))
-          (fatom (has_raw_bytes b.pointer size) ⋆ fblock b.pointer size)
-
-  abbrev pub fcount : {c : Concrete} → Name → Model → RcBlock c → Formula
-  fcount T m b = feither (fdead [ b.atom ]) (
-      fsome ℕ λ n.
-        fpoints usize_type whole (count_in b) (a_usize n)
-        ⋆ fcounted (flasts b.atom) b.counter n
-        ⋆ finheritance T m b)
-
-  -- The count is kept at the type that the content was made with, which may be a subtype of T.
-  abbrev pub fhandle : {c : Concrete} → Home → Name → Model → RcBlock c → Formula
-  fhandle h T m b =
-      (fsome_name (λ _. Unit {0})
-        λ z. fbelow z.0 T ⋆ fthread_cell h b.pointer.address (fcount z.0 m b))
-      ⋆ fshared T [ b.atom ] m (content_in b)
-
-  abbrev pub frc : Concrete → Home → Name → Model → Value → Formula
-  frc c h T m v =
-      fsome ((b : RcBlock c) × (rc_to c b.pointer ≡ v))
-        λ z. fhandle h T m z.0 ⋆ fpiece (flasts z.0.atom) z.0.counter
-
-  abbrev pub flent_rc : Concrete → Home → Name → Lifetime → Model → Pointer → Formula
-  flent_rc c h T β m l =
-      fsome (RcBlock c) λ b.
-        freadable (rc_type c) β l (rc_to c b.pointer) ⋆ fhandle h T m b ⋆ fincluded β [ b.atom ]
-
-  abbrev pub rc_meaning : Name → Definition
-  rc_meaning T = record {
-    owned = λ m v. fhere λ h. frc (concrete_of T) h T m v;
-    lent = λ β m l. fhere λ h. flent_rc (concrete_of T) h T β m l;
-    pinned = none;
+  -- A borrowed owner's piece of the token shows that the content outlives the borrow.
+  rc_shares : (T : Name) (ϝ κ : Lifetime) (m : Model) (l : Pointer) (β : Lifetime) (Q : Assertion)
+      → mean (flent_rc (concrete_of T) S.home T κ m l) ⊢ Q
+      → Shares (Rc T) (rc_meaning T) ϝ κ β m l Q
+  rc_shares T ϝ κ m l β Q weaker = record {
+    begins = λ r G σ live _. by do
+      begin [ "both" ]
+      update [ "both" ] [ "all" ] (freeze_bytes _ _ (Rc T) r m l live)
+      v ← obtain "all" itself
+      _ ← obtain "all" itself
+      have [ "all" ] [ "readable", "borrow", "alive" ] itself
+      update [ "borrow", "alive" ] [ "opened", "rc" ] (borrow_open _ _ _ live)
+      z ← obtain "rc" (rc_out T m v)
+      have [ "rc" ] [ "handle", "mine", "piece" ] (mono (handle_twice T m z.0) itself ⨾ assoc _ _ _)
+      i ← obtain "piece" itself
+      have [ "piece" ] [ "atom", "key" ] itself
+      update [ "opened", "atom", "key", "handle" ] [ "atom", "_", "alive" ] (
+          lend_one _ _ _ (fown (Rc T) m v) (flasts z.0.atom (halved_times (suc i))) (⊑_refl {α = β})
+            (assoc' _ _ _
+              ⨾ comm _ _
+              ⨾ choosing _ z (mono itself (choosing _ i itself))
+              ⨾ rc_in T m v))
+      update [ "atom" ] [ "included" ] (outlives _ _ _ _)
+      have [ "readable", "mine", "included" ] [ "all" ]
+          (mono (along (readable (rc_of T) β l) (sym z.1)) itself)
+      finish [ "all", "alive" ] (mono (choosing _ z.0 itself) itself);
+    begins_pinned = tt;
+    twice = some_twice λ b.
+        both_twice (fractured_twice _ _) (both_twice (handle_twice T m b) (included_twice _ _));
+    shortens =
+        comm _ _
+        ⨾ (for_each_beside _ _ λ b.
+            comm _ _
+            ⨾ choosing _ b (
+                both_included _ _ _ _ (fractured_included _ _ _)
+                  (both_included _ _ _ _ (second _) (included_trans _ _ _))))
+        ⨾ weaker;
   }
 
-  -- fn new(value: T) -> Rc<T>
-  abbrev pub rc_new_contract : Name → Contract
-  rc_new_contract T =
-      contract [ concrete_of T ] (rc_of T) (Model × Value) (λ g. [ g.1 ])
-        (λ _. any_caller partial_fold) (λ _. []) (λ g. fown T g.0 g.1) λ g. fown (Rc T) g.0
+  subtype_shares :
+      (T : Name) (ϝ κ : Lifetime) (m : Model) (l : Pointer) (Δ : Lifetime) (b : Name) (β : Lifetime)
+      → Subtype b (shortened Δ T)
+      → Shares
+          (elastic (rc_of T) 914 b)
+          (rc_meaning b)
+          ϝ κ β m l
+          (immortal Δ -∗ mean (flent_rc (concrete_of T) S.home T κ m l))
+  subtype_shares T ϝ κ m l Δ U β s =
+      let Q = immortal Δ -∗ mean (flent_rc (concrete_of T) S.home T κ m l) in
+      subst (λ c. Shares (elastic (rc_type c) 914 U) (rc_meaning U) ϝ κ β m l Q)
+        (shortened_concrete Δ T s)
+        (rc_shares U ϝ κ m l β Q (
+          along (λ c. mean (flent_rc c S.home U κ m l)) (shortened_concrete Δ T s)
+          ⨾ for_each λ b. assuming _ _ _ (
+              choosing _ b (
+                assoc _ _ _
+                ⨾ mono itself
+                    (comm _ _ ⨾ assoc' _ _ _ ⨾ mono (handle_lengthen Δ T m b s) itself)))))
 
-  -- fn clone(&'κ self) -> Rc<T>
-  abbrev pub rc_clone_contract : Lifetime → Name → Contract
-  rc_clone_contract κ T =
-      contract [ reference ] (rc_of T) (Model × Pointer) (λ g. [ ptr g.1 ])
-        (λ _. any_caller partial_fold) (λ _. κ) (λ g. fshared (Rc T) κ g.0 g.1) λ g. fown (Rc T) g.0
-
-  -- fn deref(&'κ self) -> &'κ T
-  abbrev pub rc_deref_contract : Lifetime → Name → Contract
-  rc_deref_contract κ T =
-      contract [ reference ] reference (Model × Pointer) (λ g. [ ptr g.1 ])
-        (λ _. any_caller partial_fold) (λ _. κ) (λ g. fshared (Rc T) κ g.0 g.1)
-        λ g v. fshared T κ g.0 (pointer_of v)
-
-  pub data RcDeclares : Callee → Row → Type (𝓁 + 1) where
-    rc_new_declared : (T : Name) → RcDeclares (callee_at rc_new_id T) (row_of (rc_new_contract T))
-    rc_clone_declared : (κ : Lifetime) (T : Name)
-        → RcDeclares (callee_at rc_clone_id T) (row_of (rc_clone_contract κ T))
-    rc_deref_declared : (κ : Lifetime) (T : Name)
-        → RcDeclares (callee_at rc_deref_id T) (row_of (rc_deref_contract κ T))
-    -- It reveals no final values, since it may not be the last owner.
-    rc_drop_declared : (T : Name) (glue : Concrete) (β : Lifetime) (d : Dropping)
-        → ((m : Model) → Covers (any_caller partial_fold) (d.needs m))
-        → RcDeclares
-            (box_callee rc_drop_id T [ glue ])
-            (provided [ drops glue T β d ] (row_of (drop_contract (Rc T) β plainly)))
-
-abbrev pub rc_exports : Exports
-rc_exports = record no_exports {
-  types = [ (913, refcell_definition), (914, pointer_definition) ];
-  definitions = [ (914, rc_meaning) ];
-  specs = one_triple_each RcDeclares;
-}
+  pub look_rc : {κ : Lifetime} (τ : Token) (m : Model) (l : Pointer) (T : Name)
+      → τ.lifetime ⊑ κ
+      → shared (Rc T) κ m l ∗ alive τ ⇛ mean (flent_rc (concrete_of T) S.home T κ m l) ∗ alive τ
+  look_rc {κ} τ m l T live =
+      look_elastic _ _ _ _ _ rc_defined T live (λ Δ. subtype_shares T (Δ ++ τ.lifetime) κ m l Δ)
+        λ Δ. comm _ _ ⨾ applied _

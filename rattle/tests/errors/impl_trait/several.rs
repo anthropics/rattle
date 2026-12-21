@@ -1,38 +1,29 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `{hidden type 1 of pair}`, found `{hidden type 2 of pair}`
+  --> several.rs:10:13
+   |
+10 |     first = second;
+   |             ^^^^^^
 
-fn pair() -> (impl Copy, impl Copy) {
-    (1u8, 2u8)
-}
+error: this is moved while it is borrowed
+  --> several.rs:20:5
+   |
+20 |     drop(all);
+   |     ^^^^^^^^^
+note: the borrow is at several.rs:19:24
+   |
+19 |     let first = things(&all).next();
+   |                        ^^^^
 
-fn mixes() {
-    let (mut first, second) = pair();
-    first = second;
-}
+error: a lifetime may not live long enough
+  --> several.rs:32:1
+   |
+32 | fn inner_breaks_promise(number: &u8) -> impl Gives<Item = impl Copy + 'static> {
+   | ^
 
-fn things(all: &[u8]) -> impl Iterator {
-    all.iter()
-}
+error: a generic type may not live long enough
+  --> several.rs:36:1
+   |
+36 | fn second_breaks_promise<T: Copy>(it: T) -> (impl Copy, impl Copy + 'static) {
+   | ^
 
-fn outlives_its_source() {
-    let all = vec![1];
-    let first = things(&all).next();
-    drop(all);
-    drop(first);
-}
-
-trait Gives {
-    type Item;
-}
-
-impl<'a> Gives for &'a u8 {
-    type Item = &'a u8;
-}
-
-fn inner_breaks_promise(number: &u8) -> impl Gives<Item = impl Copy + 'static> {
-    number
-}
-
-fn second_breaks_promise<T: Copy>(it: T) -> (impl Copy, impl Copy + 'static) {
-    (it, it)
-}
+found 4 errors

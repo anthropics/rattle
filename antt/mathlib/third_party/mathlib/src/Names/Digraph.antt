@@ -1,57 +1,42 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Digraph`.
+-- What the library has under `DihedralGroup`.
 
-pub from mathlib.Combinatorics.Digraph.Basic use Digraph
-pub from mathlib.Combinatorics.Digraph.Basic.Digraph use
-    Adj-Injective, Adj-decidable_rel, Adj-inj, Adjᵖ, IsSubgraph, SDiff-adj_decidable, bot-Adj,
-    bot-adj_decidable, coded, compl-Adj, compl-adj_decidable, complete_atomic_boolean_algebra,
-    complete_bipartite_graph-Adj, complete_digraph-eq-top, default_def, distrib_lattice,
-    empty_digraph-eq-bot, ext, ext_iff, fintype, has_compl, has_le, has_max, has_min, i_inf-Adj,
-    i_inf-Adjᵖ, i_sup-Adj, i_sup-Adjᵖ, inf-Adj, inf-adj_decidable, inf_set, inhabited, mk,
-    mk'_apply_Adj, mk-inj_eq, nontrivial, partial_order, s_inf-Adj, s_sup-Adj, sdiff, sdiff-Adj,
-    sup-Adj, sup-adj_decidable, sup_set, top-Adj, top-adj_decidable, unique
-unfoldable pub from mathlib.Combinatorics.Digraph.Basic.Digraph use
-    IsSubgraphᵖ, complete_bipartite_graph, complete_digraph, empty_digraph, mk'
-pub from mathlib.Combinatorics.Digraph.Orientation.Digraph use
-    to_simple_graph_inclusive-bot, to_simple_graph_inclusive-top, to_simple_graph_inclusive_mono,
-    to_simple_graph_inclusive_mono-gcongr, to_simple_graph_strict-bot, to_simple_graph_strict-top,
-    to_simple_graph_strict_mono, to_simple_graph_strict_mono-gcongr,
-    to_simple_graph_strict_subgraph_to_simple_graph_inclusive
-unfoldable pub from mathlib.Combinatorics.Digraph.Orientation.Digraph use
-    to_simple_graph_inclusive, to_simple_graph_strict
-pub mod IsSubgraph where
-  pub from mathlib.Combinatorics.Digraph.Basic.Digraph.IsSubgraph use eq-le, fold, «unfold»
+pub from mathlib.GroupTheory.CommutingProbability.DihedralGroup use
+    Product, comm_prob-Odd, comm_prob-cons, comm_prob-nil, comm_prob_reciprocal,
+    reciprocal_factors-Even, reciprocal_factors-Odd, reciprocal_factors-one, reciprocal_factors-zero
+unfoldable pub from mathlib.GroupTheory.CommutingProbability.DihedralGroup use reciprocal_factors
+pub from mathlib.GroupTheory.SpecificGroups.Dihedral use DihedralGroup
+pub from mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup use
+    IsCyclic-iff, Nat-card, card, card-Commute-Odd, card-ConjClasses-Odd,
+    center-eq-bot_of_Odd-ne-one, center-eq-bot_of_zero, center-eq-closure_of_Even-ne-two, coded,
+    commutative_iff, decidable_eq, equiv_sum_apply, equiv_sum_symm_apply, exponent, fintype, group,
+    infinite, inhabited, inv-r, inv-sr, is_klein_four, nontrivial, not-IsCyclic, not-commutative,
+    odd_commute_equiv_apply, odd_commute_equiv_symm_apply, one_def, order_of-r, order_of-r-one,
+    order_of-sr, r-mul-r, r-mul-sr, r-one-pow, r-one-pow-n, r-one-zpow, r-pow, r-zero, r-zpow,
+    sr-mul-r, sr-mul-sr, sr-mul_self
+unfoldable pub from mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup use
+    decidable_eq-dec_eq, equiv_sum, inv, mul, odd_commute_equiv, one
+pub from mathlib.Instances.Decidable.Ring.DihedralGroup use listed
+pub mod Product where
+  pub from mathlib.GroupTheory.CommutingProbability.DihedralGroup.Product use coded
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.Combinatorics.Digraph.Basic.Digraph.Adj-decidable_rel,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.bot-adj_decidable,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.compl-adj_decidable,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.inf-adj_decidable,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.SDiff-adj_decidable,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.sup-adj_decidable,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.top-adj_decidable)
-
-pub ruleset simps = (mathlib.Combinatorics.Digraph.Basic.Digraph.Adj-inj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.IsSubgraph.eq-le,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.bot-Adj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.complete_bipartite_graph-Adj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.i_inf-Adj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.i_inf-Adjᵖ,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.i_sup-Adj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.i_sup-Adjᵖ,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.mk'_apply_Adj,
-    mathlib.Combinatorics.Digraph.Basic.Digraph.top-Adj,
-    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive-bot,
-    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive-top,
-    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict-bot,
-    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict-top)
-
-pub ruleset gcongr =
-    (mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive_mono-gcongr,
-      mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict_mono-gcongr)
-
-pub ruleset grw_rules =
-    (mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive_mono-gcongr,
-      mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict_mono-gcongr)
+pub ruleset simps = (mathlib.GroupTheory.CommutingProbability.DihedralGroup.reciprocal_factors-one,
+    mathlib.GroupTheory.CommutingProbability.DihedralGroup.reciprocal_factors-zero,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.equiv_sum_apply,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.equiv_sum_symm_apply,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.inv-r,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.inv-sr,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.odd_commute_equiv_apply,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.odd_commute_equiv_symm_apply,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.order_of-r-one,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.order_of-sr,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.r-mul-r,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.r-mul-sr,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.r-pow,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.r-zero,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.r-zpow,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.sr-mul-r,
+    mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup.sr-mul-sr)

@@ -1,57 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The first page. It has the compiler's program headers, and sections for tools to find the code by.
+-- Lays out functions a word at a time, with no list of their bytes.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
-from Rattle.link.types use Bss, Data, Text
-from RattleLemmas.Digits use to_le_bytes
-from RattleLemmas.Lists use flat_map
-from RattleLemmas.Widths use w16, w32, w64
-from RattleMini.Linker.Directory use Sizes, end_of_image, start_of
-from native.List use replicate
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.link.types use Text
+from Rattle.object.specs.Object use Definition
+from Rattle.object.types use contents-Contents as Kinds
+from RattleLanguage.Options use bind
+from RattleMini.Code use Code, both, bytes_in, merged, of_size, size_of
+from RattleMini.Item use Item
+from RattleMini.Linker.Directory use Entry, Hints
+from RattleMini.Linker.Slots use is_fine, is_from_runtime, named, slot_for
+from RattleMini.Symbols use symbol_at
+from native.Bool use eqb
+from std.Bool use false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 
-abbrev pub segment : (kind flags start file_size memory_size alignment : ℕ) → List ℕ
-segment kind flags start file_size memory_size alignment =
-    flat_map (to_le_bytes w32) [ kind, flags ]
-    ++ flat_map (to_le_bytes w64) [ start, start, start ]
-    ++ flat_map (to_le_bytes w64) [ file_size, memory_size, alignment ]
+-- The low bytes of a number, and then whole words.
+pub record Stream : Type 0 where
+  pub size : ℕ
+  pub number : ℕ
+  pub words : List ℕ
 
-abbrev pub headers : (text variables zeros end entry : ℕ) → List ℕ
-headers text variables zeros end entry =
-    ([ 0x7f, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
-      ++ flat_map (to_le_bytes w16) [ 3, 62 ]  -- position-independent, for x86-64
-      ++ to_le_bytes w32 1
-      ++ flat_map (to_le_bytes w64) [ entry, 64, 1024 ]
-      ++ to_le_bytes w32 0
-      ++ flat_map (to_le_bytes w16) [ 64, 56, 7 ]
-      ++ flat_map (to_le_bytes w16) [ 64, 4, 3 ])
-    ++ flat_map (λ it. it) [ segment 6 4 64 (456 - 64) (456 - 64) 8,
-        segment 1 4 0 (text - 0) (text - 0) 4096,
-        segment 1 5 text (variables - text) (variables - text) 4096,
-        segment 1 6 variables (zeros - variables) (end - variables) 4096,
-        segment 2 4 520 (680 - 520) (680 - 520) 8, segment 0x6474e551 6 0 0 0 0,
-        segment 4 4 456 (480 - 456) (480 - 456) 4 ]
+unfoldable pub words_of : (count n : ℕ) (rest : List ℕ) → List ℕ
+words_of zero _ rest = rest
+words_of (suc count) n rest =
+    (n % 0x1_0000_0000_0000_0000) ∷ words_of count (n / 0x1_0000_0000_0000_0000) rest
 
-abbrev section : (name kind flags address start size link entry_size : ℕ) → List ℕ
-section name kind flags address start size link entry_size =
-    flat_map (to_le_bytes w32) [ name, kind ]
-    ++ flat_map (to_le_bytes w64) [ flags, address, start, size, link, 1, entry_size ]
+unfoldable pub flush : Stream → Stream
+flush it =
+    let left = it.size % 8 in
+    let unit = 256 ^ left in
+    record {
+      size = left;
+      number = it.number % unit;
+      words = words_of (it.size / 8) (it.number / unit) it.words;
+    }
 
--- An empty one, `.text`, `.dynamic` and `.shstrtab`, and then their names.
-abbrev pub after_headers : (text variables : ℕ) → List ℕ
-after_headers text variables =
-    replicate (1024 - 456 + 64) 0
-    ++ section 1 1 6 text text (variables - text) 0 0
-    ++ section 7 6 2 520 520 (680 - 520) 3 16
-    ++ section 16 3 0 0 1280 26 0 0
-    ++ [ 0, 46, 116, 101, 120, 116, 0, 46, 100, 121, 110, 97, 109, 105, 99, 0 ]
-    ++ [ 46, 115, 104, 115, 116, 114, 116, 97, 98, 0 ]
-    ++ replicate (4096 - 1280 - 26) 0
+unfoldable pub flush_if_long : Stream → Stream
+flush_if_long it = elim (compare it.size 64) [ Ordering.lt ↦ it | _ ↦ flush it ]
 
-unfoldable pub header_page : Sizes → (entry : ℕ) → List ℕ
-header_page sizes entry =
-    headers (start_of sizes Text) (start_of sizes Data) (start_of sizes Bss) (end_of_image sizes)
-      entry
-    ++ after_headers (start_of sizes Text) (start_of sizes Data)
+unfoldable pub code_before : Code → Stream → Stream
+code_before (of_size size (bytes_in n)) rest =
+    flush_if_long (record rest { size = size + rest.size; number = merged size n rest.number })
+code_before (of_size _ (both first second)) rest = code_before first (code_before second rest)
+code_before _ rest = rest
+
+unfoldable pub padded_words : Code → (padding : ℕ) (later : List ℕ) → Option (List ℕ)
+padded_words code padding later =
+    let all = flush (code_before code (record { size = padding; number = 0; words = later })) in
+    elim all.size [ zero ↦ some all.words | suc _ ↦ none ]
+
+abbrev pub without_bytes : Entry → Definition
+without_bytes at =
+    named (symbol_at at.item at.offset) (Kinds.Code (record { bytes = []; relocations = [] }))
+
+-- `code_for` gives only valid code.
+mod _ (hints : Hints) (code_for : Item → (offset : ℕ) → Option Code) where
+  unfoldable pub lay_code : (end cursor : ℕ) → List Entry → Option (List ℕ)
+  lay_code end cursor [] = elim (eqb cursor end) [ true ↦ some [] | false ↦ none ]
+  lay_code end cursor (first ∷ rest) = bind (code_for first.item first.offset) λ code.
+      let size = size_of code in
+      let next = cursor + slot_for size 1 in
+      elim (not (is_from_runtime first.item)
+        && (eqb first.offset cursor
+            && is_fine hints Text cursor size first (without_bytes first))) [
+              | true ↦
+                  bind (lay_code end next rest) (padded_words code (next - (first.offset + size)))
+              | false ↦ none
+            ]

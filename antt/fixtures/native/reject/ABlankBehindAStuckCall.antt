@@ -1,21 +1,31 @@
--- expect: reject [Unsolved] at-one
+-- expect: reject [Unsolved] inst
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `q 0` is 1, so the call `q 0 + 0` is 1 and the blank's type is `ℕ`, of which no element is forced.
--- With `q 0` at 0, where the type comes to a record with no field: accept/ABlankBehindAStuckCallTwin.antt.
+-- The line waits for `n + 1`, which computes once `n` is known. Then the coercion drops the second part of `u y`, so nothing takes `y` from `u`.
 from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
 
-record One : Type 0 where
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-data Q : Type 0 → Type 1 where
-  mkQ : (A : Type 0) → Q A
+record Unit : Type 0 where
 
-abbrev Fam : ℕ → Type 0
-Fam zero = One
-Fam (suc n) = ℕ
+data One : Type 0 where
+  one : One
 
-later : {B : 𝕀 → Type 0} → B 0 → ((i : 𝕀) → Q (B i)) → ℕ
-later b q = zero
+abbrev line : (L : Path (Type 0) One Unit) → ℕ → Path (Type 0) (ℕ × One) (ℕ × Unit)
+line L zero = λ z. ℕ × L z
+line L (suc n) = λ z. ℕ × L z
 
-at-one : ((i : 𝕀) → ℕ [ i = 0 ↦ 1 ]) → ℕ
-at-one q = later _ (λ i. mkQ (Fam (q i + 0)))
+abbrev by : (L : Path (Type 0) One Unit) (K : ℕ × Unit → ℕ) (g : ℕ → One) (H : ℕ × One → Type 0) (G : ℕ → ℕ → ℕ × One → Type 0) (x n : ℕ) (u : ℕ → ℕ × One)
+  → ((y : ℕ) → G x n (u y) → G (K (zero, record {})) 0 (zero, g y))
+  → ((y : ℕ) → Eq x (K (coe 0 1 (z. line L (n + 1) z) (u y))))
+  → Eq n 0
+  → (H (u zero) → H (zero, g zero))
+  → ℕ → ℕ × One
+by L K g H G x n u a b c d = u
+
+abbrev general : (L : Path (Type 0) One Unit) (K : ℕ × Unit → ℕ) (g : ℕ → One) (H : ℕ × One → Type 0) (G : ℕ → ℕ → ℕ × One → Type 0) → ℕ → ℕ × One
+general L K g H G = by L K g H G _ _ (λ y. _) (λ y t. t) (λ y. rf) rf (λ t. t)
+
+abbrev inst : (L : Path (Type 0) One Unit) (K : ℕ × Unit → ℕ) (g : ℕ → One) (H : ℕ × One → Type 0) → ℕ → ℕ × One
+inst L K g H = by L K g H (λ _ _ _. ℕ) _ _ (λ y. _) (λ y t. t) (λ y. rf) rf (λ t. t)

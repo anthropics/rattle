@@ -1,17 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, L, nl, cons, sw
--- ind at a type with a path constructor, with a reach: the hypothesis is general in the earlier argument
-abbrev pub r1·hand : ℕ → L → ℕ
-r1·hand acc x = (elim x as (λ _. (acc° : ℕ) → ℕ)
-  [ nl ↦ λ acc°. acc°
-  | cons a (l → h) ↦ λ acc°. h (suc acc°)
-  | sw a (l → h) i ↦ λ acc°. h (suc acc°) ]) acc
--- the clauses, stated of the hand-written term
-abbrev c-1 : (acc : ℕ) → Id ℕ (r1·hand acc nl) acc
-c-1 acc = refl
-abbrev c-2 : (acc a : ℕ) (l : L) → Id ℕ (r1·hand acc (cons a l)) (r1·hand (suc acc) l)
-c-2 acc a l = refl
-abbrev c-3 : (acc a : ℕ) (l : L) (i : 𝕀) → Id ℕ (r1·hand acc (sw a l i)) (r1·hand (suc acc) l)
-c-3 acc a l i = refl
+{
+ "functions": [
+  "r1"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1 no index",
+  "5.2 with a reach",
+  "9.3",
+  "9.4 order of binders",
+  "11 ind with a reach",
+  "14.2 a path constructor's case, faces read off the eliminator"
+ ],
+ "derivation": "ind node at x : L (no index, path constructor sw), reach Σ = acc; motive λ x'. (acc° : ℕ) → ℕ, applied to acc. Cases: nl: acc°; cons: a, l, h, acc°; sw: a, l, h, cube i, acc°. No equations, no step, no Ξ; the recursive call is h (suc acc°).",
+ "term_by": "a hand"
+}

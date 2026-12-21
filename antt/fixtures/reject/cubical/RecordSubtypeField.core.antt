@@ -1,10 +1,7 @@
--- expect: reject [IllSorted] R
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The cubical subtype Sub A [φ ↦ u] is a pretype (core.md); not admissible as a record field.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-R : (i : 𝕀) → Type 0
-R = λ (i : 𝕀). {p : Sub ℕ [i = 0 ↦ zero]}
+-- docs/kernel/cubical.md, "Not definitional: regularity (…), composition of coercions, `hcom` with
+-- an empty tube …": no regularity at Path: `coe` along a constant line of path types is not definitionally the identity, so the reflexive path below does not have the stated endpoints.
+bad : (A : Type 0) (a b : A) (p : Path A a b) → Path (Path A a b) (coe 0 1 (z. Path A a b) p) p
+bad = λ A a b p. ⟨_⟩ p

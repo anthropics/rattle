@@ -1,39 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loops of `slice/words.rt`. What was passed lacks the byte.
+-- Why each impl of `Sync` or `Copy` is sound.
 from RattleGenerated.Prelude use ThisTarget
-mod Words {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
-use Rattle.core.crate.given {𝓁} as asked_for
-from Rattle.core.specs.Text.Bytes use Lacks
-from std.Bool use false
-from std.Path use ◌≡◌
+mod Laws {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Copy {𝓁} use simd_copies
+from RattleContracts.Objects {𝓁} use dyn_parts, pointer_type
+from RattleContracts.Proofs.Dyn {𝓁} use ref_dyn_copies, ref_laws, table_copies
+from RattleGenerated.Logic.Types.Markers {𝓁} use HasHead, IsPointer, IsTable
+from RattleOwnership.Name {𝓁} use
+    Name, a_witness, args, datum, elastic, fixed, item, nothing, region
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Markers {𝓁} use CopyLaws
+from RattleSpecs.Objects {𝓁} use DynPointer, by_ref, table_type
+from RattleTypes.Builtin.Simd {𝓁} use simd_type
+from std.Path use subst
 
-abbrev pub slice-words-first_place : asked_for.slice-words-first_place-given
-slice-words-first_place = record {
-  loop-len = λ it. it.args.start + 8 ≤ it.at × it.at ≤ it.len × Lacks it.bytes.now it.byte it.args.start it.at;
-  loop-len-measure = λ it. it.len - it.at;
-  loop-len-2 = λ it. it.args.start + 8 ≤ it.at × it.at ≤ it.len × Lacks it.bytes.now it.byte it.args.start it.at;
-  loop-len-2-measure = λ it. it.len - it.at;
-}
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- ---- Vectors
 
-abbrev pub slice-words-last_place : asked_for.slice-words-last_place-given
-slice-words-last_place = record {
-  loop-left = λ it. it.left + 8 ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-measure = λ it. it.left;
-  loop-left-2 = λ it. it.left + 8 ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-2-measure = λ it. it.left;
-}
+  each_vector_copies :
+      Defines contracts.simd-Simd-head.id simd_type
+      → (U : Name) → HasHead contracts.simd-Simd-head U
+      → CopyLaws U
+  each_vector_copies it (item c _ a) e =
+      subst (λ id. CopyLaws (item c id a)) e.2 (simd_copies it c a e.1)
+  each_vector_copies _ (elastic _ _ _) e = absurd (cc only e.0)
+  each_vector_copies _ _ e = absurd e
 
-abbrev pub slice-words-first_place_by_one : asked_for.slice-words-first_place_by_one-given
-slice-words-first_place_by_one = record {
-  loop-at = λ it. it.args.start ≤ it.at × Lacks it.bytes.now it.byte it.args.start it.at;
-  loop-at-measure = λ it. it.len - it.at;
-}
+  pub simd-impl-Copy-for-Simd-T-N-by_hand : goals.simd-impl-Copy-for-Simd-T-N
+  simd-impl-Copy-for-Simd-T-N-by_hand _ _ _ has U is_it _ = each_vector_copies has.0 U is_it.lower
 
-abbrev pub slice-words-last_place_by_one : asked_for.slice-words-last_place_by_one-given
-slice-words-last_place_by_one = record {
-  loop-left = λ it. it.left ≤ it.args.end × Lacks it.bytes.now it.byte it.left it.args.end;
-  loop-left-measure = λ it. it.left;
-}
+  -- ---- Trait objects
+
+  each_table_copies : {id : ℕ} → Defines id table_type → (U : Name) → IsTable id U → CopyLaws U
+  each_table_copies it (item _ _ (args (fixed U) K)) e =
+      subst CopyLaws (λ i. item (e.0 i) (e.1 i) (args (fixed U) K)) (table_copies it U K)
+  each_table_copies _ _ e = absurd e
+
+  each_ref_copies :
+      {id : ℕ} → Defines id (pointer_type by_ref) → (U : Name) → IsPointer id U → CopyLaws U
+  each_ref_copies {id} it
+        (item _ _ (
+          args
+            (datum (a_witness d)) (args (region κ) (args K nothing))))
+        e =
+      subst CopyLaws (λ i. item (e.0 i) (e.1 i) (dyn_parts (DynPointer d id κ K)))
+        (ref_dyn_copies {id = id} (record { defines = it; laws = ref_laws }) d κ K)
+  each_ref_copies _ _ e = absurd e
+
+  pub object-impl-Copy-for-Table-T-D-by_hand : goals.object-impl-Copy-for-Table-T-D
+  object-impl-Copy-for-Table-T-D-by_hand _ _ _ has U is_it _ =
+      each_table_copies {id = contracts.object-Table-head.id} has.0 U is_it.lower
+
+  pub object-impl-Copy-for-RefDyn-D-by_hand : goals.object-impl-Copy-for-RefDyn-D
+  object-impl-Copy-for-RefDyn-D-by_hand _ _ _ has U is_it _ =
+      each_ref_copies {id = contracts.object-RefDyn-head.id} has.0 U is_it.lower

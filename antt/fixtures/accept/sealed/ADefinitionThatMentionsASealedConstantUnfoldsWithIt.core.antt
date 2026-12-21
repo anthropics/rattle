@@ -1,23 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The three laws", stability: g is an ordinary definition whose body mentions f. Its body is closed, and still it has
--- one value where f unfolds and another where it does not. Here it is unfolded outside the hypothesis first, and then under it.
--- Twin of reject/sealed/ADefinitionUnfoldedUnderASymbolStaysSealedOutside.core.antt.
+-- The face of a path constructor names a sealed constant, which opens under its symbol, also when a later face names that constructor.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data N : Type 0 where
+  z : N
+  s : N → N
 
-symbol υf
+symbol u
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+sealed n : Sub N [Υ u ↦ z]
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+sealed A : Sub (Type 0) [Υ u ↦ N]
 
-g : ℕ
-g = f zero
+data D : Type 0 where
+  c : N → D
+  q : (i : 𝕀) → D [i = 0 ↦ c n | i = 1 ↦ c n]
+  r : (j i : 𝕀) → D [i = 0 ↦ q j | i = 1 ↦ hcom 0 1 D [] (q j)]
 
-outsideFirst : (k : Path ℕ g (f zero) → ([Υ υf] → Path ℕ g (suc (suc zero))) → ℕ) → ℕ
-outsideFirst = λ k. k (⟨_⟩ g) (λ [Υ υf]. ⟨_⟩ suc (suc zero))
+data G : Type 0 where
+  g : A → N → G
+  h : (x : G) → (i : 𝕀) → G [i = 0 ↦ hcom 0 1 G [] x]
+
+data H : Type 0 where
+  k : A → H
+
+t : [Υ u] → Path D (q 0) (c z)
+t = λ [Υ u]. ⟨i⟩ c z

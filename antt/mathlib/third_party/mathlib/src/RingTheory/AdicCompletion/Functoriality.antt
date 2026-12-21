@@ -1,1362 +1,646 @@
--- Copyright (c) 2024 Judith Ludwig, Christian Merten. All rights reserved.
+-- Copyright (c) 2025 Nailin Guan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Judith Ludwig, Christian Merten
+-- Authors: Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Functoriality of adic completions
+-- # Basic Properties of Complete Local Ring
 --
--- In this file we establish functorial properties of the adic completion.
+-- In this file we prove that for local ring `R` with finitely generated maximal ideal,
+-- `AdicCompletion (IsLocalRing.maximal_ideal R) R` is local ring with maximal ideal equal to
+-- `IsLocalRing.maximal_ideal R` mapped by algebra map. Furthermore, it is complete with respect to
+-- its maximal ideal.
 --
--- ## Main definitions
+-- As a corollary, for Noetherian local ring `R`, `AdicCompletion (IsLocalRing.maximal_ideal R) R`
+-- is always a complete Noetherian local ring.
 --
--- - `AdicCompletion.AdicCauchySequence.map I f`: the linear map on `I`-adic Cauchy sequences
---   induced by `f`
--- - `AdicCompletion.map I f`: the linear map on `I`-adic completions induced by `f`
+-- Most results needing finitely generation of maximal ideal have a version for Noetherian ring
+-- without this side condition for convenience.
 --
--- ## Main results
+-- # Main Results
 --
--- - `AdicCompletion.sum_equiv_of_fintype`: adic completion commutes with finite sums
--- - `AdicCompletion.pi_equiv_of_fintype`: adic completion commutes with finite products
+-- * `AdicCompletion.IsLocalRing-of_Fg` : for a local ring `R` with finitely generated maximal
+--   ideal, its completion with respect to `IsLocalRing.maximal_ideal R` is local ring.
+--
+-- * `AdicCompletion.maximal_ideal-eq-map_of_Fg` : for a local ring `R` with finitely generated
+--   maximal ideal, the maximal ideal of its completion with respect to
+--   `IsLocalRing.maximal_ideal R` is equal to `IsLocalRing.maximal_ideal R` mapped by algebra map.
+--
+-- * `AdicCompletion.IsAdicComplete-of_Fg` : for a local ring `R` with finitely generated maximal
+--   ideal, `AdicCompletion (IsLocalRing.maximal_ideal R) R` itself is complete with respect to its
+--   maximal ideal.
+--
+-- * `AdicCompletion.span_finrank-maximal_ideal-eq` : for Noetherian local ring `R`, minimal number
+--   of generators of maximal ideal of `R` and `AdicCompletion (IsLocalRing.maximal_ideal R) R` are
+--   equal.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
 from mathlib.Algebra.Algebra.Operations use
-    Submodule-covariant_class, Submodule-has_pow, Submodule-has_smul
-from mathlib.Algebra.DirectSum.Basic use DirectSum-add_comm_group, DirectSum-add_comm_monoid, ⨁◌
-from mathlib.Algebra.DirectSum.Module use DirectSum-has_module
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-use mathlib.Algebra.Module.Defs.Semiring
-use mathlib.Algebra.Module.Pi.Pi
-from mathlib.Algebra.Module.Torsion.Basic use Module-quotient_ideal_submodule_hsmul_top
-from mathlib.Algebra.Order.Group.Action use smul_mono_right
-use mathlib.Algebra.Quotient.HasQuotient
-use mathlib.Algebra.Ring.Defs.CommRing
+    Submodule-has_pow, Submodule-has_smul, Submodule-idem_semiring, Submodule-mul
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Group.Units.Hom use IsLocalHom, IsLocalHom-encodes
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
 use mathlib.Algebra.Ring.Defs.Ring
-from mathlib.Base.Steps use in_all₂
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Zero.Zero
-use mathlib.Core.Prelude.Eq
-from mathlib.Data.DFinsupp.Defs use DFinsupp-coded, DFinsupp-dfun_like, DFinsupp-dfun_like-coe
-use mathlib.Data.Quot.Quot
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
-from mathlib.Instances.Parts.Ring use
-    add_groups, algebras, basics, fins, function_orders, orders, ring_homs, set_like
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
-from mathlib.LinearAlgebra.SModEq.Basic use SModEqᵖ, ◌≡smodᵖ⟨◌⟩◌, ◌≡smod⟨◌⟩◌
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Core.Data.Function.Surjective
+from mathlib.LinearAlgebra.Dimension.Basic use rank-eq_of_equiv-equiv
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-Quotient-has_module, Submodule-has_quotient
+use mathlib.Logic.Function.Defs.Bijective
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class,
-    AddSubgroupClass-to_neg_mem_class, AddSubmonoidClass-to_add_mem_class, AddZero-to_zero,
-    Algebra-id, Algebra-to_smul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
-    DFinsupp-equiv_like_linear_equiv, Distrib-to_mul, HasQuotient-Quotient,
-    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, IsScalarTower,
-    IsScalarTower-to_smul_comm_class', LinearMap-IsScalarTower-compatible_smul,
-    LinearMap-add_comm_monoid, LinearMap-add_hom_class, LinearMap-add_monoid_hom_class,
-    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module,
-    LinearMap-semilinear_map_class, Module, Monoid-to_mul_action, Monoid-to_semigroup, Nat-has_add,
-    Nat-has_le, NonAssocSemiring-to_add_comm_monoid_with_one, Pi-add_comm_group, Pi-add_comm_monoid,
-    Ring-to_add_comm_group, Ring-to_semiring, RingHomInvPair-triples₂, SMulCommClass,
-    SMulZeroClass-to_smul, SemigroupAction-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule, Submodule-add_subgroup_class,
-    Submodule-add_submonoid_class, Submodule-coded, Submodule-has_top, Submodule-order_top,
-    Submodule-partial_order, Submodule-set_like, SubtractionMonoid-to_involutive_neg, add_comm,
-    algebra_map, distrib_of_semiring, map-add, map-sum, map-zero, neg-mem_iff, sub-add_cancel_left,
-    sub-sub-eq-add-sub, ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⧸◌, ⟦◌⟧₂
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddEquiv-equiv_like-coe,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, AlgHom-coded,
+    AlgHom-fun_like, AlgHom-ring_hom_class, Algebra-id, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action,
+    Field-to_division_ring, Field-to_semifield, HasQuotient-Quotient-coded, Ideal,
+    Ideal-is_two_sided, IsScalarTower-left, IsScalarTower-right, LinearMap-fun_like-coe,
+    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_npow,
+    MonoidWithZeroHom-fun_like-coe, NPow-to_pow, Nat-has_sub, NegZeroClass-to_zero,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
+    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomInvPair-ids,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    Submodule, Submodule-add_comm_group, Submodule-coded, Submodule-complete_lattice,
+    Submodule-has_bot, Submodule-has_module, Submodule-has_top, Submodule-is_scalar_tower',
+    Submodule-order_bot, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe,
+    Submodule-set_like-sort, SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map,
+    distrib_of_semiring, pow-one, sub-eq-zero, ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, Fin, Subtype, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex,
-    in_exists, in_refl, obtain, out_eq, out_ex, refl, subst, suc, sym, zero, Ω, ℕ, ⇓, ∀₂ᵖ, ∃, ∃ᵖ,
-    ∥∥₁_map, ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, SMul, ap, dec, enc, in_and, obtain, refl, subst, subst⁻¹, sym,
+    Σ_coded, ℕ, →_encodes, ⇓, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, -◌, ↥◌, ◌-◌, ◌^ₙ◌, ◌^◌,
+    ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Fintype, Nat-preorder, Quotient, Surjective, Surjectiveᵖ, dite-eq_right, le-top, ⊤
-from mathlib.RingTheory.AdicCompletion.Algebra use
-    AdicCompletion-algebra, AdicCompletion-comm_ring, AdicCompletion-has_module,
-    AdicCompletion-is_scalar_tower
+    Bijective, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Injective, Lattice-to_semilattice_sup, Nat-decidable_eq, Not-decidable,
+    PartialOrder-to_preorder, Preorder-to_le, Set, Set-has_le, SetLike-has_membership, Surjective,
+    bot-le, le_of_eq, le_refl, le_trans, of_decide-eq-true, s_inf-le, smul_of_mul, sup-eq_left, ⊤,
+    ⟮◌，◌⟯
+from mathlib.RingTheory.AdicCompletion.Algebra use AdicCompletion-algebra, AdicCompletion-comm_ring
 from mathlib.RingTheory.AdicCompletion.Basic use
-    AdicCompletion, AdicCompletion-AdicCauchySequence-add_comm_group,
-    AdicCompletion-AdicCauchySequence-coded, AdicCompletion-AdicCauchySequence-has_module,
-    AdicCompletion-AdicCauchySequence-unwrap-cast, AdicCompletion-add_comm_group,
-    AdicCompletion-coded, AdicCompletion-has_module_of_is_scalar_tower, AdicCompletion-unwrap-cast,
-    IsHausdorff, IsPrecomplete
-use mathlib.RingTheory.AdicCompletion.Basic.IsHausdorff
-use mathlib.RingTheory.Congruence.Defs.RingCon
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
-
+    AdicCompletion, AdicCompletion-add_comm_group, AdicCompletion-coded,
+    AdicCompletion-has_module_of_is_scalar_tower, AdicCompletion-has_smul,
+    AdicCompletion-unwrap-cast, IsAdicComplete
+use mathlib.RingTheory.AdicCompletion.Basic.IsAdicComplete
+from mathlib.RingTheory.Ideal.Cotangent use
+    Ideal-Cotangent-add_comm_group, Ideal-Cotangent-has_module, Ideal-Cotangent-has_smul,
+    IsLocalRing-CotangentSpace-has_module
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-ring
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-to_nontrivial
+from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic use IsLocalRing-maximal_ideal-is_maximal
+from mathlib.RingTheory.LocalRing.ResidueField.Basic use IsLocalRing-ResidueField-algebra
+from mathlib.RingTheory.LocalRing.ResidueField.Defs use
+    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-comm_ring,
+    IsLocalRing-ResidueField-field
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
+use mathlib.RingTheory.SimpleRing.Basic.DivisionRing
+use mathlib.RingTheory.SimpleRing.Basic.RingHom
+use mathlib.SetTheory.Cardinal.ToNat.Cardinal
+use std.Logic.Iff
 pub mod AdicCompletion where
   pub from mathlib.RingTheory.AdicCompletion.Algebra.AdicCompletion use
-      has_module, val-smul-eq-evalₐ-smul
+      algebra_map_apply, eval_oneₐ, eval_oneₐ-Surjective, eval_oneₐ-comp-algebra_map-eq-mk,
+      transition_map-Ideal-mk
   pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion use
-      add_comm_group, coded, ext, induction_on, mk_apply_coe, of_Surjective, of_inj, transition_map,
-      transition_map-comp-eval, transition_map-comp-eval_apply, unwrap, val-sum_apply,
-      val-zero_apply
-  unfoldable pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion use
-      AdicCauchySequence, IsAdicCauchyᵖ, eval, lift, mk, of
-
-  pub mod AdicCauchySequence where
-    pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion.AdicCauchySequence use
-        ext, unwrap, wrap
-
-  pub mod IsAdicCauchy where
-    pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion.IsAdicCauchy use fold, «unfold»
-
+      eval_apply, eval_of, of, transition_map, transition_map-comp-eval_apply
+  pub from mathlib.RingTheory.AdicCompletion.Completeness.AdicCompletion use
+      is_adic_complete, ker-eval_oneₐ-eq-map, pow-smul-top-eq-ker-eval
+  unfoldable pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion use eval
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-
-mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use coded, dfun_like-coe
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use equiv_fun_on_fintype, single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use
-      lapply, linear_equiv_fun_on_fintype, lsingle
-
-mod DirectSum where
-  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use add_comm_group, sum-univ_of
-  pub from mathlib.Algebra.DirectSum.Module.DirectSum use
-      LinearMap-ext, component-lof_self, component-of, ext_component, has_module, lof-eq_of,
-      to_module, to_module-lof
-  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of
-  unfoldable pub from mathlib.Algebra.DirectSum.Module.DirectSum use
-      component, linear_equiv_fun_on_fintype, lof
-
-mod Fin where
-  pub from mathlib.Core.Prelude.Fin use decidable_eq
-  pub from mathlib.Data.Fintype.Basic.Fin use fintype
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map_self_apply
+  pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id, of_id_apply, to_ring_hom-of_id
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map·, smul-top-eq-map
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use one-eq-top
+  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
+  pub from mathlib.RingTheory.Ideal.Cotangent.Ideal use
+      is_scalar_tower_cotangent, map_cotangent, map_cotangent-to_cotangent, to_cotangent-Surjective,
+      to_cotangent-eq, to_cotangent-eq-zero
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap-IsMaximal_of_Surjective, comap-coe, comap-map_of_Surjective', comap·, map, map-map,
+      map-pow, map_mono, map·, smul-top-eq-map
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-top, smul-eq-mul
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mk-ker
+  pub from mathlib.RingTheory.Noetherian.Defs.Ideal use fg_of_IsNoetherianRing
+  unfoldable pub from mathlib.RingTheory.Ideal.Cotangent.Ideal use to_cotangent
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
+  unfoldable pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson
+
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Ideal.Ideal.Fg use map
+
+  pub mod IsMaximal where
+    pub from mathlib.RingTheory.Ideal.Maps.Ideal.IsMaximal use map_of_Surjective_of_ker-le
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use eq_of_le, ne-top
 
   pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk-Surjective
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk, ring_con
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
+        eq-zero_iff_mem, mk, mk-Surjective, mk-eq-mk, mk-eq-mk_iff_sub-mem
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class'
-  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
+pub mod IsLocalRing where
+  pub from mathlib.Algebra.Module.SpanRankOperations.IsLocalRing use
+      span_finrank-maximal_ideal-eq-finrank-CotangentSpace_of_Fg
+  pub from mathlib.RingTheory.Ideal.Cotangent.IsLocalRing use CotangentSpace
+  pub from mathlib.RingTheory.LocalRing.Basic.IsLocalRing use of_unique_max-Ideal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use eq-maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing use residue-Surjective
+  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.IsLocalRing use
+      local_hom-Tfae, maximal_ideal-comap
+  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use
+      residue, ResidueField
+
+  pub mod CotangentSpace where
+    pub from mathlib.RingTheory.Ideal.Cotangent.IsLocalRing.CotangentSpace use has_module
+
+  pub mod ResidueField where
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
+        algebra_map-eq, map-residue
+    unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
+        map
 
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use comp_symm, symm, symm_comp
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use to_add_equiv
+  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective_apply
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective
 
-pub mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Basic.LinearMap use extend_scalars_of_surjective
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      CompatibleSMul, comp_apply, comp_assoc, ext, ext_iff, id, map-add, map-smul, map-zero, mk
-  unfoldable pub from mathlib.Algebra.Algebra.Basic.LinearMap use extend_scalars_of_surjective_equiv
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      restrict_scalars, to_add_monoid_hom
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, proj
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, map-sub
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use
+      ker, ker-eq-bot, ker-eq-bot', mem-ker, sub-mem-ker_iff
 
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
-
-mod Module where
-  pub mod IsTorsionBySet where
-    pub from mathlib.Algebra.Module.Torsion.Basic.Module.IsTorsionBySet use
-        is_scalar_tower, quotient-Ideal-smul
+mod List where
+  pub mod Tfae where
+    pub from mathlib.Data.List.Tfae.List.Tfae use out
 
 mod Nat where
   pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map', map₂
-
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id
-
-mod SModEq where
-  pub from mathlib.LinearAlgebra.SModEq.Basic.SModEq use
-      add, fold, map, mono, sub-mem, symm, «unfold»
-  pub from mathlib.LinearAlgebra.SModEq.Pointwise.SModEq use smul'
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
 mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use
-      has_smul, idem_semiring-npow-succ, pow-zero, smul-mem-smul, smul_induction_on,
-      smul_induction_on'
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_top, mem-top
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map, mem-comap
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use factor, factor-comp-mk, factor-mk
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use
-      LinearMap-qext, has_quotient, mk_q-Surjective, mk_q_apply
-  pub from mathlib.RingTheory.Ideal.Operations.Submodule use map-smul'', mul-smul, top-smul
-  pub from mathlib.RingTheory.Ideal.Quotient.PowTransition.Submodule use
-      eq-factor_of_eq-factor-succ, pow-smul-top-le
-  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q, map_q
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+  pub from mathlib.Algebra.Module.SpanRank.Submodule use span_finrank
+  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
+      restrict_scalars, restrict_scalars-mem
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q_apply
 
   pub mod Quotient where
     pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use
-        add_comm_group, eq, has_module, mk-Surjective
-    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
+        mk, mk-Surjective, mk-eq-zero
 
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-
-mod Root where
-  pub from mathlib.GroupTheory.GroupAction.Hom use map-smul
-  pub from mathlib.Prelude.Algebra use IsScalarTower, map-zero
-
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class'
-
-pub mod LinearMap where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    pub reduce_mod_ideal-le-comap {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N) (x : M)
-        → x ∈ I • ⊤ {α = Submodule R M}
-        → x ∈ Submodule.comap f (I • ⊤)
-    reduce_mod_ideal-le-comap f _ hx =
-        Submodule.smul_induction_on {p = ◌∈ Submodule.comap f (I • ⊤)} hx
-          (λ r hr x _. Submodule.mem-comap.1 (
-            rw
-              (Root.map-smul
-                ⦃mahF = unfold DFunLike.coe in
-                  SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                f r x)
-              (Submodule.smul-mem-smul hr Submodule.mem-top)))
-          λ _ _. Submodule.add-mem _
-
-    pub reduce_mod_ideal-is_scalar_tower {μ} :
-        (N : Type μ) ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-        → Root.IsScalarTower R (R ⧸ I) (N ⧸ I • ⊤ {α = Submodule R N})
-    reduce_mod_ideal-is_scalar_tower N =
-        Module.IsTorsionBySet.is_scalar_tower (Module.IsTorsionBySet.quotient-Ideal-smul N I)
-
-    pub reduce_mod_ideal-is_scalar_tower_source {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → Root.IsScalarTower R (R ⧸ I) (M ⧸ I • ⊤ {α = Submodule R M})
-    reduce_mod_ideal-is_scalar_tower_source M =
-        Module.IsTorsionBySet.is_scalar_tower (Module.IsTorsionBySet.quotient-Ideal-smul M I)
-
-    pub reduce_mod_ideal-smul_comm_class {μ} :
-        (N : Type μ) ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-        → SMulCommClass (R ⧸ I) R (N ⧸ I • ⊤ {α = Submodule R N})
-    reduce_mod_ideal-smul_comm_class N =
-        Root.IsScalarTower.to_smul_comm_class' ⦃stR = reduce_mod_ideal-is_scalar_tower N⦄
-
-    pub reduce_mod_ideal-map-add_apply {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f g : M →ₗ⟨ R ⟩ N)
-        (x : M ⧸ I • ⊤ {α = Submodule R M})
-        → let instance i = reduce_mod_ideal-is_scalar_tower N in
-          let instance j = reduce_mod_ideal-is_scalar_tower_source M in
-          ⟦ extend_scalars_of_surjective {S = R ⧸ I}
-              (unfold DFunLike.coe in Ideal.Quotient.mk-Surjective)
-              (Submodule.map_q
-                (I • ⊤)
-                (I • ⊤)
-                (f + g)
-                unfold ◌≤ᵖ◌ in in_all λ x. in_all (reduce_mod_ideal-le-comap (f + g) x)) ⟧
-            x
-          ≐ ⟦ extend_scalars_of_surjective {S = R ⧸ I}
-                  (unfold DFunLike.coe in Ideal.Quotient.mk-Surjective)
-                  (Submodule.map_q
-                    (I • ⊤)
-                    (I • ⊤)
-                    f
-                    unfold ◌≤ᵖ◌ in in_all λ x. in_all (reduce_mod_ideal-le-comap f x))
-                + extend_scalars_of_surjective
-                    (unfold DFunLike.coe in Ideal.Quotient.mk-Surjective)
-                    (Submodule.map_q
-                      (I • ⊤)
-                      (I • ⊤)
-                      g
-                      unfold ◌≤ᵖ◌ in in_all λ x. in_all (reduce_mod_ideal-le-comap g x)) ⟧
-              x
-    unfolding extend_scalars_of_surjective_equiv Quotient.map₂ Quotient.mk Submodule.Quotient.mk
-        Submodule.lift_q Submodule.map_q Submodule.mk_q
-    reduce_mod_ideal-map-add_apply {M} ⦃cM⦄ f g x =
-        let s : Submodule R M =
-          ◌•◌ ⦃i = Submodule.has_smul ⦃cR = cR⦄ ⦃cA = cR⦄ ⦃modRA = Semiring.to_module⦄ ⦃cM = cM⦄⦄ I
-            (⊤ ⦃topα = Submodule.has_top⦄) in
-        obtain
-          (Surjective.unfold ⦃cα = cM⦄
-            ⦃cβ = HasQuotient.Quotient-coded {i = Submodule.has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄}⦄
-            (Submodule.Quotient.mk-Surjective ⦃cR = cR⦄ ⦃cM = cM⦄ s) x)
-          λ _ h. rw (← h) in_refl
-
-    pub reduce_mod_ideal-mk-Surjective {κ μ} : Surjective ⟦ algebra_map R (R ⧸ I) ⟧
-    unfolding DFunLike.coe
-    reduce_mod_ideal-mk-Surjective = Ideal.Quotient.mk-Surjective
-
-    pub reduce_mod_ideal-map_smul {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-        → let instance i = reduce_mod_ideal-smul_comm_class N in
-          El (
-            ∀₂ᵖ λ (m : R) (x : M →ₗ⟨ R ⟩ N).
-              extend_scalars_of_surjective
-                ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-                  (Module.IsTorsionBySet.quotient-Ideal-smul M I)⦄
-                ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-                  (Module.IsTorsionBySet.quotient-Ideal-smul N I)⦄
-                (unfold DFunLike.coe in Ideal.Quotient.mk-Surjective)
-                (Submodule.map_q
-                  (I • ⊤)
-                  (I • ⊤)
-                  (m • x)
-                  unfold ◌≤ᵖ◌ in in_all λ x'. in_all (reduce_mod_ideal-le-comap (m • x) x'))
-              ≡ᵖ ⟦ RingHom.id R ⟧ m
-                • extend_scalars_of_surjective
-                    ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-                      (Module.IsTorsionBySet.quotient-Ideal-smul M I)⦄
-                    ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-                      (Module.IsTorsionBySet.quotient-Ideal-smul N I)⦄
-                    (unfold DFunLike.coe in Ideal.Quotient.mk-Surjective)
-                    (Submodule.map_q
-                      (I • ⊤)
-                      (I • ⊤)
-                      x
-                      unfold ◌≤ᵖ◌ in in_all λ x'. in_all (reduce_mod_ideal-le-comap x x')))
-    reduce_mod_ideal-map_smul {M} {N} = in_all₂ λ m x. in_eq (ext (
-          surj_ext λ y.
-            unfold extend_scalars_of_surjective_equiv Quotient.mk QuotientAddGroup.lift
-              Submodule.Quotient.mk Submodule.lift_q Submodule.map_q Submodule.mk_q in
-            refl))
-      where
-        surj_ext : {p : Submodule R M} {p' : Submodule R N} {f g : M ⧸ p → N ⧸ p'}
-            → ((y : M) → f (Submodule.Quotient.mk y) ≡ g (Submodule.Quotient.mk y))
-            → (q : M ⧸ p) → f q ≡ g q
-        surj_ext {p} {f} {g} h q =
-            let r : El (f q ≡ᵖ g q) =
-              obtain (Surjective.unfold (Submodule.Quotient.mk-Surjective p) q)
-                λ y e. in_eq (subst (λ z. f z ≡ g z) e (h y)) in
-            out_eq r
-
-  -- The induced linear map on the quotients mod `I • ⊤`.
-  unfoldable pub reduce_mod_ideal {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄
-      → let instance i = reduce_mod_ideal-smul_comm_class I N in
-        (M →ₗ⟨ R ⟩ N)
-        →ₗ⟨ R ⟩ M ⧸ I • ⊤ {α = Submodule R M}
-        →ₗ⟨ R ⧸ I ⟩ N ⧸ I • ⊤ {α = Submodule R N}
-  unfolding ◌≤ᵖ◌
-  reduce_mod_ideal {R} I {M} {N} = record {
-    to_add_hom = record {
-      to_fun = λ f.
-          extend_scalars_of_surjective
-            ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul M I)⦄
-            ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul N I)⦄
-            (reduce_mod_ideal-mk-Surjective {ℓ, κ, μ} I)
-            (Submodule.map_q (I • ⊤) (I • ⊤) f
-              (in_all λ x. in_all (reduce_mod_ideal-le-comap I f x)));
-      map_add'' = λ f g. in_eq (ext λ x. dec (reduce_mod_ideal-map-add_apply I f g x));
-    };
-    map_smul'' = reduce_mod_ideal-map_smul I {M = M} {N = N};
-  }
-
-  pub reduce_mod_ideal_apply {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N) (x : M)
-      → ⟦ reduce_mod_ideal I ⟧₂ f (Submodule.Quotient.mk x) ≡ Submodule.Quotient.mk (⟦ f ⟧ x)
-  unfolding reduce_mod_ideal extend_scalars_of_surjective_equiv Quotient Quotient.mk
-      QuotientAddGroup.lift Submodule.Quotient.mk Submodule.lift_q Submodule.map_q Submodule.mk_q
-  reduce_mod_ideal_apply I f x = refl
+pub mod IsLocalRing where
+  pub of_IsAdicComplete-IsMaximal {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (m : Ideal R) ⦃maxm : Ideal.IsMaximal m⦄
+      ⦃acmR : IsAdicComplete m R⦄
+      → IsLocalRing R
+  unfolding Ideal.jacobson Set ◌∈ᵖ◌
+  of_IsAdicComplete-IsMaximal m ⦃maxm⦄ = of_unique_max-Ideal (ExistsUnique.fold (
+        ∣ (m, (enc maxm,
+          λ J h. sym (
+            Ideal.IsMaximal.eq_of_le maxm (Ideal.IsMaximal.ne-top (dec h)) (
+              le_trans (IsAdicComplete.le-jacobson-bot m)
+                (s_inf-le (dec (in_and bot-le h))))))) ∣₁))
 
 pub mod AdicCompletion where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    mod _ {κ μ} (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (N : Type μ)
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-      pub transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow : (m : ℕ)
-          → LinearMap.CompatibleSMul
-              (M ⧸ I ^ m • ⊤ {α = Submodule R M})
-              (N ⧸ I ^ m • ⊤ {α = Submodule R N})
-              R
-              (R ⧸ I ^ m)
-      transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow m =
-          LinearMap.IsScalarTower.compatible_smul
-            ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul M (I ^ m))⦄
-            ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul N (I ^ m))⦄
+  pub IsAdicComplete-self {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) (fg : Ideal.Fg I)
+      → IsAdicComplete (Ideal.map· (algebra_map R (AdicCompletion I R)) I) (AdicCompletion I R)
+  IsAdicComplete-self {R} I fg =
+      (IsAdicComplete.map-algebra_map_iff I (AdicCompletion I R)).1 (is_adic_complete fg)
 
-      pub transition_map-comp-reduce_mod_ideal-compatible_smul_upper_pow : (n : ℕ)
-          → LinearMap.CompatibleSMul
-              (M ⧸ I ^ n • ⊤ {α = Submodule R M})
-              (N ⧸ I ^ n • ⊤ {α = Submodule R N})
-              R
-              (R ⧸ I ^ n)
-      transition_map-comp-reduce_mod_ideal-compatible_smul_upper_pow n =
-          LinearMap.IsScalarTower.compatible_smul
-            ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul M (I ^ n))⦄
-            ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-              (Module.IsTorsionBySet.quotient-Ideal-smul N (I ^ n))⦄
+  pub IsMaximal-map_of_le {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I m : Ideal R) ⦃maxm : Ideal.IsMaximal m⦄
+      (le : I ≤ m) (fg : Ideal.Fg I)
+      → Ideal.IsMaximal (Ideal.map· (algebra_map R (AdicCompletion I R)) m)
+  unfolding DFunLike.coe Ideal.comap
+  IsMaximal-map_of_le {R} I m le fg =
+      let mapeq : Ideal.map {S = AdicCompletion I R} (algebra_map R (AdicCompletion I R)) m
+          ≡ Ideal.comap (eval_oneₐ I).to_ring_hom (Ideal.map {S = R ⧸ I} (Ideal.Quotient.mk I) m) =
+        sym (
+          ap (λ (J : Ideal (R ⧸ I)). Ideal.comap (eval_oneₐ I).to_ring_hom J)
+            (ap (λ (f : R →+* R ⧸ I). Ideal.map· f m) (sym (eval_oneₐ-comp-algebra_map-eq-mk I))
+              ∙ sym (Ideal.map-map (algebra_map R (AdicCompletion I R)) (eval_oneₐ I).to_ring_hom))
+          ∙ Ideal.comap-map_of_Surjective' (eval_oneₐ I).to_ring_hom (eval_oneₐ-Surjective I)
+              (Ideal.map (algebra_map R (AdicCompletion I R)) m)
+          ∙ sup-eq_left.1 (
+              subst
+                (λ (J : Ideal (AdicCompletion I R)).
+                  J ≤ Ideal.map (algebra_map R (AdicCompletion I R)) m)
+                (sym (ker-eval_oneₐ-eq-map I fg)) (Ideal.map_mono le))) in
+      subst (λ (J : Ideal (AdicCompletion I R)). Ideal.IsMaximal J) (sym mapeq)
+        (Ideal.comap-IsMaximal_of_Surjective (eval_oneₐ I) (eval_oneₐ-Surjective I)
+          ⦃H = Ideal.IsMaximal.map_of_Surjective_of_ker-le Ideal.Quotient.mk-Surjective
+            (subst (λ (J : Ideal R). J ≤ m) (sym Ideal.mk-ker) le)⦄)
 
-    pub transition_map-comp-reduce_mod_ideal {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N) {m n : ℕ}
-        (hmn : m ≤ n)
-        → transition_map I N hmn
-            ∘ₗ LinearMap.restrict_scalars R
-                ⦃csmM = transition_map-comp-reduce_mod_ideal-compatible_smul_upper_pow M N n⦄
-                (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-          ≡ LinearMap.restrict_scalars R
-              ⦃csmM = transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow M N m⦄
-              (⟦ LinearMap.reduce_mod_ideal (I ^ m) {M = M} {N = N} ⟧ f)
-            ∘ₗ transition_map I M hmn
-    unfolding LinearMap.reduce_mod_ideal LinearMap.extend_scalars_of_surjective_equiv
-        LinearMap.restrict_scalars Quotient.mk Submodule.Quotient.mk Submodule.lift_q
-        Submodule.map_q Submodule.mk_q
-    transition_map-comp-reduce_mod_ideal ⦃cM⦄ ⦃cN⦄ f hmn =
-        Submodule.LinearMap-qext ⦃cR = cR⦄ ⦃cM = cM⦄ _ ⦃cR₂ = cR⦄
-          ⦃cM₂ = HasQuotient.Quotient-coded {i = Submodule.has_quotient ⦃cR = cR⦄ ⦃cM = cN⦄}⦄
-          ⦃gM₂ = Submodule.Quotient.add_comm_group ⦃cR = cR⦄ ⦃cM = cN⦄ _⦄
-          ⦃modR₂M₂ = Submodule.Quotient.has_module ⦃cR = cR⦄ ⦃cM = cN⦄ _⦄ refl
+  pub IsLocalRing-of_Fg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (fg : Ideal.Fg (IsLocalRing.maximal_ideal R))
+      → IsLocalRing (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+  IsLocalRing-of_Fg {R} fg =
+      let instance h1 = IsMaximal-map_of_le _ _ (le_refl _) fg in
+      let instance h2 = IsAdicComplete-self _ fg in
+      IsLocalRing.of_IsAdicComplete-IsMaximal (
+        Ideal.map (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+          (IsLocalRing.maximal_ideal R))
 
-  pub mod AdicCauchySequence where
-    -- A linear map induces a linear map on adic Cauchy sequences.
-    unfoldable pub map {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-        ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N)
-        → AdicCauchySequence I M →ₗ⟨ R ⟩ AdicCauchySequence I N
-    unfolding AdicCauchySequence IsAdicCauchyᵖ DFunLike.coe
-    map {R} I {M} {N} f = record {
-      to_add_hom = record {
-        to_fun = λ a. (λ n. ⟦ f ⟧ (a.0 n),
-            IsAdicCauchy.fold λ m n hmn.
-              let hm : Submodule.map f (I ^ m • ⊤) ≤ I ^ m • ⊤ = rw (Submodule.map-smul'' _ _) (
-                Monotone.unfold (smul_mono_right {α = Submodule R N} (I ^ m)) (Submodule.map f ⊤) ⊤
-                  le-top) in
-              SModEq.mono hm (SModEq.map (IsAdicCauchy.unfold a.1 m n hmn) f));
-        map_add'' = λ a b. in_eq (ext {I = I} λ n. map-add {N = N} f (a.0 n) (b.0 n));
-      };
-      map_smul'' = in_all₂ λ r a. in_eq (
-          ext {I = I} λ n.
-            map-smul {Y = N}
-              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f r
-              (a.0 n));
-    }
+  instance pub is_local_ring {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → IsLocalRing (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+  is_local_ring {R} = IsLocalRing-of_Fg (Ideal.fg_of_IsNoetherianRing (IsLocalRing.maximal_ideal R))
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-      pub map_apply_coe {κ μ} :
-          {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-          ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N)
-          (a : AdicCauchySequence I M) (n : ℕ)
-          → (⇓ (⟦ map I f ⟧ a)).0 n ≡ ⟦ f ⟧ ((⇓ a).0 n)
-      unfolding map DFunLike.coe
-      map_apply_coe f a n = refl
+  pub maximal_ideal-eq-map_of_Fg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (fg : Ideal.Fg (IsLocalRing.maximal_ideal R))
+      → IsLocalRing.maximal_ideal
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+          ⦃lrR = IsLocalRing-of_Fg fg⦄
+        ≡ Ideal.map·
+            (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+            (IsLocalRing.maximal_ideal R)
+  maximal_ideal-eq-map_of_Fg {R} fg =
+      let instance ifg = IsLocalRing-of_Fg fg in
+      sym (IsLocalRing.eq-maximal_ideal (
+        IsMaximal-map_of_le (IsLocalRing.maximal_ideal R) (IsLocalRing.maximal_ideal R) (le_refl _)
+          fg))
 
-      pub map-id {κ} : (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          → map I (LinearMap.id {M = M}) ≡ LinearMap.id
-      unfolding map
-      map-id M = refl
+  pub maximal_ideal-eq-map {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → IsLocalRing.maximal_ideal (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+        ≡ Ideal.map·
+            (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+            (IsLocalRing.maximal_ideal R)
+  maximal_ideal-eq-map = sym (IsLocalRing.eq-maximal_ideal
+        (IsMaximal-map_of_le _ _ (le_refl _) (Ideal.fg_of_IsNoetherianRing _)))
 
-      mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-        pub map-comp {ν} :
-            {P : Type ν} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ (f : M →ₗ⟨ R ⟩ N)
-            (g : N →ₗ⟨ R ⟩ P)
-            → map I g ∘ₗ map I f ≡ map I (g ∘ₗ f)
-        unfolding map
-        map-comp f g = refl
-
-        pub map-comp_apply {ν} :
-            {P : Type ν} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ (f : M →ₗ⟨ R ⟩ N)
-            (g : N →ₗ⟨ R ⟩ P) (a : AdicCauchySequence I M)
-            → ⟦ map I g ⟧ (⟦ map I f ⟧ a) ≡ ⟦ map I (g ∘ₗ f) ⟧ a
-        unfolding map
-        map-comp_apply f g a = refl
-
-        pub map-zero : map I {M = M} {N = N} 𝟘 ≡ 𝟘
-        unfolding map
-        map-zero = refl
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-    pub map-CompatibleSMul-quotient : (n : ℕ)
-        → LinearMap.CompatibleSMul
-            (M ⧸ I ^ n • ⊤ {α = Submodule R M})
-            (N ⧸ I ^ n • ⊤ {α = Submodule R N})
-            R
-            (R ⧸ I ^ n)
-    map-CompatibleSMul-quotient n =
-        LinearMap.IsScalarTower.compatible_smul
-          ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-            (Module.IsTorsionBySet.quotient-Ideal-smul M (I ^ n))⦄
-          ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-            (Module.IsTorsionBySet.quotient-Ideal-smul N (I ^ n))⦄
-
-    pub map-transition-comp : (f : M →ₗ⟨ R ⟩ N) (m n : ℕ) (hmn : m ≤ n)
-        → transition_map I N hmn
-            ∘ₗ LinearMap.restrict_scalars R
-                ⦃csmM = transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n⦄
-                (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-            ∘ₗ eval I M n
-          ≐ LinearMap.restrict_scalars R
-              ⦃csmM = transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N m⦄
-              (⟦ LinearMap.reduce_mod_ideal (I ^ m) {M = M} {N = N} ⟧ f)
-            ∘ₗ eval I M m
-    map-transition-comp f m n hmn =
-        let s = RingHom.id R in
-        let c = λ (k : ℕ).
-          LinearMap.restrict_scalars R
-            ⦃csmM = LinearMap.IsScalarTower.compatible_smul
-              ⦃stR = Module.IsTorsionBySet.is_scalar_tower
-                (Module.IsTorsionBySet.quotient-Ideal-smul M (I ^ k))⦄
-              ⦃stR' = Module.IsTorsionBySet.is_scalar_tower
-                (Module.IsTorsionBySet.quotient-Ideal-smul N (I ^ k))⦄⦄
-            (⟦ LinearMap.reduce_mod_ideal (I ^ k) {M = M} {N = N} ⟧ f) in
-        in_eq (
-          sym (
-            LinearMap.comp_assoc {σ₁₃ = s} {σ₂₄ = s} {σ₁₄ = s} (eval I M n) (c n)
-              (transition_map I N hmn))
-          ∙ ap (λ x. x ∘ₗ eval I M n) (transition_map-comp-reduce_mod_ideal I f hmn)
-          ∙ LinearMap.comp_assoc {σ₁₃ = s} {σ₂₄ = s} {σ₁₄ = s} (eval I M n) (transition_map I M hmn)
-              (c m)
-          ∙ ap (λ x. c m ∘ₗ x) (transition_map-comp-eval I M hmn))
-
-    pub map-map-smul' : (f : M →ₗ⟨ R ⟩ N) (r : AdicCompletion I R) (x : AdicCompletion I M)
-        → (lift I
-              (λ n.
-                let instance i =
-                  transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                LinearMap.restrict_scalars R
-                  (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                ∘ₗ eval I M n)
-              (map-transition-comp f)).to_fun
-            (r • x)
-          ≐ ⟦ RingHom.id (AdicCompletion I R) ⟧ r
-            • (lift I
-                  (λ n.
-                    let instance i =
-                      transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                    LinearMap.restrict_scalars R
-                      (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                    ∘ₗ eval I M n)
-                  (map-transition-comp f)).to_fun
-                x
-    unfolding eval lift LinearMap.restrict_scalars
-    map-map-smul' f r x = in_eq (
-        ext λ n.
-          ap (λ z. ⟦ ⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f ⟧ z)
-            (val-smul-eq-evalₐ-smul I n r _)
-          ∙ LinearMap.map-smul (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f) _ _
-          ∙ sym (val-smul-eq-evalₐ-smul I n r _))
-
-    pub map-add_apply : (f g : M →ₗ⟨ R ⟩ N) (x : AdicCompletion I M)
-        → ⟦ LinearMap.mk {σ = RingHom.id (AdicCompletion I R)}
-              (lift I
-                (λ n.
-                  let instance i =
-                    transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                  LinearMap.restrict_scalars R
-                    (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ (f + g))
-                  ∘ₗ eval I M n)
-                (map-transition-comp (f + g))).to_add_hom
-              (enc (map-map-smul' (f + g))) ⟧
-            x
-          ≐ ⟦ LinearMap.mk {σ = RingHom.id (AdicCompletion I R)}
-                  (lift I
-                    (λ n.
-                      let instance i =
-                        transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                      LinearMap.restrict_scalars R
-                        (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                      ∘ₗ eval I M n)
-                    (map-transition-comp f)).to_add_hom
-                  (enc (map-map-smul' f))
-                + (LinearMap.mk
-                    ((lift I
-                      (λ n.
-                        let instance i =
-                          transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                        LinearMap.restrict_scalars R
-                          (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ g)
-                        ∘ₗ eval I M n)
-                      (map-transition-comp g)).to_add_hom)
-                    (enc (map-map-smul' g))) ⟧
-              x
-    unfolding lift LinearMap.restrict_scalars
-    map-add_apply f g x = in_eq (
-        ext
-          λ n. grind only (LinearMap.map-add ⦃modSM₃ = _⦄ (LinearMap.reduce_mod_ideal (I ^ n)) f g))
-
-    pub map-smul-map-smul :
-        (c : R) (f : M →ₗ⟨ R ⟩ N) (r : AdicCompletion I R) (x : AdicCompletion I M)
-        → (lift I
-              (λ n.
-                let instance i = map-CompatibleSMul-quotient n in
-                LinearMap.restrict_scalars R
-                  (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ (c • f))
-                ∘ₗ eval I M n)
-              (map-transition-comp (c • f))).to_fun
-            (r • x)
-          ≐ ⟦ RingHom.id (AdicCompletion I R) ⟧ r
-            • (lift I
-                  (λ n.
-                    let instance i = map-CompatibleSMul-quotient n in
-                    LinearMap.restrict_scalars R
-                      (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ (c • f))
-                    ∘ₗ eval I M n)
-                  (map-transition-comp (c • f))).to_fun
-                x
-    map-smul-map-smul c f r x = map-map-smul' (c • f) r x
-
-    pub map-smul_apply : (c : R) (f : M →ₗ⟨ R ⟩ N) (x : AdicCompletion I M)
-        → ⟦ LinearMap.mk {σ = RingHom.id (AdicCompletion I R)}
-              (lift I
-                (λ n.
-                  let instance i =
-                    transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                  LinearMap.restrict_scalars R
-                    (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ (c • f))
-                  ∘ₗ eval I M n)
-                (map-transition-comp (c • f))).to_add_hom
-              (enc (map-map-smul' (c • f))) ⟧
-            x
-          ≐ ⟦ ⟦ RingHom.id R ⟧ c
-                • LinearMap.mk {σ = RingHom.id (AdicCompletion I R)}
-                    (lift I
-                      (λ n.
-                        let instance i =
-                          transition_map-comp-reduce_mod_ideal-compatible_smul_lower_pow I M N n in
-                        LinearMap.restrict_scalars R
-                          (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                        ∘ₗ eval I M n)
-                      (map-transition-comp f)).to_add_hom
-                    (enc (map-map-smul' f)) ⟧
-              x
-    unfolding lift LinearMap.restrict_scalars
-    map-smul_apply c f x = in_eq (
-        ext λ n.
-          grind only (LinearMap.map-smul ⦃modRM₂ = _⦄ (LinearMap.reduce_mod_ideal (I ^ n)) c f))
-
-  -- A linear map induces a map on adic completions.
-  unfoldable pub map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄
-      → (M →ₗ⟨ R ⟩ N) →ₗ⟨ R ⟩ AdicCompletion I M →ₗ⟨ AdicCompletion I R ⟩ AdicCompletion I N
-  map {R} ⦃cR⦄ ⦃rR⦄ I {M} ⦃cM⦄ ⦃gM⦄ ⦃modRM⦄ {N} ⦃gN⦄ ⦃modRN⦄ = record {
-    to_add_hom = record {
-      to_fun = λ f.
-          let x : AdicCompletion I M →ₗ⟨ R ⟩ AdicCompletion I N =
-            lift I
-              (λ n.
-                LinearMap.restrict_scalars R ⦃csmM = map-CompatibleSMul-quotient I n⦄
-                  (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                ∘ₗ eval I M n)
-              (map-transition-comp I f) in
-          record { to_add_hom = x.to_add_hom; map_smul'' = enc (map-map-smul' I f) };
-      map_add'' = λ f g. in_eq (
-          LinearMap.ext {R = AdicCompletion I R}
-            ⦃cR = coded {rR = rR} {I = I} {gM = Ring.to_add_comm_group}
-              {modRM = Semiring.to_module}⦄
-            {S = AdicCompletion I R}
-            ⦃cS = coded {rR = rR} {I = I} {gM = Ring.to_add_comm_group}
-              {modRM = Semiring.to_module}⦄
-            {M = AdicCompletion I M} ⦃cM = coded {rR = rR} {I = I} {gM = gM} {modRM = modRM}⦄
-            {M₃ = AdicCompletion I N} ⦃cM₃ = coded {rR = rR} {I = I} {gM = gN} {modRM = modRN}⦄
-            λ x. dec (map-add_apply I f g x));
-    };
-    map_smul'' =
-        enc
-          {P = (c : R) (f : M →ₗ⟨ R ⟩ N)
-            → LinearMap.mk {σ = RingHom.id (AdicCompletion I R)}
-                (lift I
-                  (λ n.
-                    let instance in' = map-CompatibleSMul-quotient I {M = M} {N = N} n in
-                    LinearMap.restrict_scalars R
-                      (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ (c • f))
-                    ∘ₗ eval I M n)
-                  (map-transition-comp I (c • f))).to_add_hom
-                (in_all λ m. in_all (map-smul-map-smul I c f m))
-              ≐ ⟦ RingHom.id R ⟧ c • record {
-                to_add_hom =
-                    (lift I
-                      (λ n.
-                        let instance in' = map-CompatibleSMul-quotient I {M = M} {N = N} n in
-                        LinearMap.restrict_scalars R
-                          (⟦ LinearMap.reduce_mod_ideal (I ^ n) {M = M} {N = N} ⟧ f)
-                        ∘ₗ eval I M n)
-                      (map-transition-comp I f)).to_add_hom;
-                map_smul'' = in_all λ r. in_all (map-map-smul' I f r);
-              }}
-          λ c f. in_eq (LinearMap.ext λ x. dec (map-smul_apply I c f x));
-  }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub map-val_apply {μ} :
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f : M →ₗ⟨ R ⟩ N)
-        {n : ℕ} (x : AdicCompletion I M)
-        → (⇓ (⟦ map I ⟧₂ f x)).0 n ≡ ⟦ LinearMap.reduce_mod_ideal (I ^ n) ⟧₂ f ((⇓ x).0 n)
-    unfolding map eval lift DFunLike.coe LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.restrict_scalars Submodule.map_q
-    map-val_apply f x = refl
-
-    -- Equality of maps out of an adic completion can be checked on Cauchy sequences.
-    pub map_ext {μ} :
-        {N : Type μ} ⦃cN : Coded N⦄ {f g : AdicCompletion I M → N}
-        (h : (a : AdicCauchySequence I M) → f (⟦ mk I M ⟧ a) ≡ g (⟦ mk I M ⟧ a))
-        → f ≡ g
-    map_ext {f} {g} h =
-        fun_ext λ x. out_eq (induction_on I M {p = λ y. El (f y ≡ᵖ g y)} x λ a. in_eq (h a))
-
-    -- Equality of linear maps out of an adic completion can be checked on Cauchy sequences.
-    pub map_ext' {μ} :
-        {T : Type μ} ⦃cT : Coded T⦄ ⦃gT : AddCommGroup T⦄ ⦃modIR : Module (AdicCompletion I R) T⦄
-        {f g : AdicCompletion I M →ₗ⟨ AdicCompletion I R ⟩ T}
-        (h : (a : AdicCauchySequence I M) → ⟦ f ⟧ (⟦ mk I M ⟧ a) ≡ ⟦ g ⟧ (⟦ mk I M ⟧ a))
-        → f ≡ g
-    map_ext' {f} {g} h =
-        LinearMap.ext
-          λ x. out_eq (induction_on I M {p = λ y. El (⟦ f ⟧ y ≡ᵖ ⟦ g ⟧ y)} x λ a. in_eq (h a))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub map_ext'_iff {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {T : Type μ}
-        ⦃cT : Coded T⦄ ⦃gT : AddCommGroup T⦄ {I : Ideal R} ⦃modIR : Module (AdicCompletion I R) T⦄
-        {f g : AdicCompletion I M →ₗ⟨ AdicCompletion I R ⟩ T}
-        → f ≡ g ↔ ((a : AdicCauchySequence I M) → ⟦ f ⟧ (⟦ mk I M ⟧ a) ≡ ⟦ g ⟧ (⟦ mk I M ⟧ a))
-    map_ext'_iff {I} = (λ e a. grind only e, map_ext' I)
-
-    -- Equality of linear maps out of an adic completion can be checked on Cauchy sequences.
-    pub map_ext'' {κ μ} :
-        (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-        {f g : AdicCompletion I M →ₗ⟨ R ⟩ N} (h : f ∘ₗ mk I M ≡ g ∘ₗ mk I M)
-        → f ≡ g
-    unfolding DFunLike.coe
-    map_ext'' I {M} {f} {g} h = LinearMap.ext λ x. out_eq (
-        induction_on I M {p = λ y. El (DFunLike.coe f y ≡ᵖ DFunLike.coe g y)} x
-          λ a. in_eq (LinearMap.ext_iff.0 h a))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub map_ext''_iff {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {I : Ideal R}
-        {f g : AdicCompletion I M →ₗ⟨ R ⟩ N}
-        → f ≡ g ↔ f ∘ₗ mk I M ≡ g ∘ₗ mk I M
-    map_ext''_iff {I} = (λ e. rw e refl, map_ext'' I)
-
-    pub map-id {κ} :
-        (I : Ideal R) (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → ⟦ map I {M = M} {N = M} ⟧ LinearMap.id ≡ LinearMap.id
-    unfolding map eval lift mk LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.restrict_scalars Submodule.lift_q
-        Submodule.map_q
-    map-id I M ⦃cM⦄ ⦃gM⦄ ⦃modRM⦄ =
-        map_ext' ⦃cR = cR⦄ I ⦃cM = cM⦄
-          ⦃cT = coded ⦃cR = cR⦄ {rR = rR} {I = I} ⦃cM = cM⦄ {gM = gM} {modRM = modRM}⦄
-          ⦃gT = add_comm_group ⦃cR = cR⦄ I M ⦃cM = cM⦄⦄ ⦃modIR = has_module ⦃cR = cR⦄ I ⦃cM = cM⦄⦄
-          λ _. ext ⦃cR = cR⦄ ⦃cM = cM⦄ λ _. refl
-
-    pub map-comp {κ μ ν} :
-        (I : Ideal R) {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : Type ν}
-        ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ (f : M →ₗ⟨ R ⟩ N)
-        (g : N →ₗ⟨ R ⟩ P)
-        → ⟦ map I {M = N} {N = P} ⟧ g ∘ₗ ⟦ map I {M = M} {N = N} ⟧ f
-          ≡ ⟦ map I {M = M} {N = P} ⟧ (g ∘ₗ f)
-    unfolding map eval lift mk LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.restrict_scalars Submodule.lift_q
-        Submodule.map_q
-    map-comp I ⦃cM⦄ {P} ⦃cP⦄ ⦃gP⦄ ⦃modRP⦄ f g =
-        map_ext' ⦃cR = cR⦄ I ⦃cM = cM⦄
-          ⦃cT = coded ⦃cR = cR⦄ {rR = rR} {I = I} ⦃cM = cP⦄ {gM = gP} {modRM = modRP}⦄
-          ⦃gT = add_comm_group ⦃cR = cR⦄ I P ⦃cM = cP⦄⦄ ⦃modIR = has_module ⦃cR = cR⦄ I ⦃cM = cP⦄⦄
-          λ _. ext ⦃cR = cR⦄ ⦃cM = cP⦄ λ _. refl
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-    pub map-comp_apply {ν} :
-        {P : Type ν} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ (f : M →ₗ⟨ R ⟩ N)
-        (g : N →ₗ⟨ R ⟩ P) (x : AdicCompletion I M)
-        → ⟦ map I ⟧₂ g (⟦ map I ⟧₂ f x) ≡ ⟦ map I ⟧₂ (g ∘ₗ f) x
-    unfolding DFunLike.coe
-    map-comp_apply f g x = fun_ext⁻ (ap DFunLike.coe (map-comp I f g)) x
-
-    pub map-mk : (f : M →ₗ⟨ R ⟩ N) (a : AdicCauchySequence I M)
-        → ⟦ map I ⟧₂ f (⟦ mk I M ⟧ a) ≡ ⟦ mk I N ⟧ (⟦ AdicCauchySequence.map I f ⟧ a)
-    unfolding AdicCauchySequence.map map eval lift mk LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.restrict_scalars Submodule.lift_q
-        Submodule.map_q
-    map-mk f a = refl
-
-    pub map-zero : ⟦ map I {M = M} {N = N} ⟧ 𝟘 ≡ 𝟘
-    map-zero = Root.map-zero (map I)
-
-    pub map_of : (f : M →ₗ⟨ R ⟩ N) (x : M) → ⟦ map I ⟧₂ f (⟦ of I M ⟧ x) ≡ ⟦ of I N ⟧ (⟦ f ⟧ x)
-    unfolding map eval lift of LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.restrict_scalars
-        LinearMap.to_add_monoid_hom Quotient Quotient.lift_on' Quotient.mk QuotientAddGroup.lift
-        Submodule.Quotient.mk Submodule.lift_q Submodule.map_q Submodule.mk_q
-    map_of f x = refl
-
-    -- A linear equiv induces a linear equiv on adic completions.
-    unfoldable pub congr :
-        (f : M ≃ₗ⟨ R ⟩ N) → AdicCompletion I M ≃ₗ⟨ AdicCompletion I R ⟩ AdicCompletion I N
-    congr f =
-        LinearEquiv.of_linear_map (⟦ map I {M = M} {N = N} ⟧ f.to_linear_map)
-          (⟦ map I {M = N} {N = M} ⟧ (LinearEquiv.symm f).to_linear_map)
-          (in_eq (
-            map-comp I (LinearEquiv.symm f).to_linear_map f.to_linear_map
-            ∙ ap (λ g. ⟦ map I {M = N} {N = N} ⟧ g) (LinearEquiv.comp_symm f)
-            ∙ map-id I N))
-          (in_eq (
-            map-comp I f.to_linear_map (LinearEquiv.symm f).to_linear_map
-            ∙ ap (λ g. ⟦ map I {M = M} {N = M} ⟧ g) (LinearEquiv.symm_comp f)
-            ∙ map-id I M))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (f : M ≃ₗ⟨ R ⟩ N) where
-      pub congr_apply :
-          (x : AdicCompletion I M) → DFunLike.coe (congr I f) x ≡ ⟦ map I ⟧₂ f.to_linear_map x
-      unfolding congr DFunLike.coe LinearEquiv.of_linear_map
-      congr_apply x = refl
-
-      pub congr_symm_apply : (x : AdicCompletion I N)
-          → DFunLike.coe (LinearEquiv.symm (congr I f)) x
-            ≡ ⟦ map I ⟧₂ (LinearEquiv.symm f).to_linear_map x
-      unfolding congr DFunLike.coe LinearEquiv.of_linear_map
-      congr_symm_apply x = refl
-
-    -- ### Adic completion in families
-    --
-    -- In this section we consider a family `M : ι → Type ℓ` of `R`-modules. Purely from
-    -- the formal properties of adic completions we obtain two canonical maps
-    --
-    -- - `AdicCompletion I ((j : _) → M j) →ₗ⟨ R ⟩ ((j : _) → AdicCompletion I (M j))`
-    -- - `(⨁ λ j. (AdicCompletion I (M j))) →ₗ⟨ R ⟩ AdicCompletion I (⨁ λ j. M j)`
-    --
-    -- If `ι` is finite, both are isomorphisms and, modulo the equivalence
-    -- `⨁ λ j. AdicCompletion I (M j)` and `(j : _) → AdicCompletion I (M j)`, inverse to each
-    -- other.
-
-    -- The canonical map from the adic completion of the product to the product of the
-    -- adic completions.
-    unfoldable pub pi {κ μ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-        ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄
-        → AdicCompletion I ((j : ι) → M j)
-          →ₗ⟨ AdicCompletion I R ⟩ ((j : ι) → AdicCompletion I (M j))
-    pi {ι} M = LinearMap.pi λ j. ⟦ map I {M = (j : ι) → M j} {N = M j} ⟧ (LinearMap.proj j)
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ}
-      ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ where
-    pub pi_apply_coe : (c : AdicCompletion I ((a : ι) → M a)) (i : ι) (n : ℕ)
-        → (⇓ (⟦ pi I M ⟧ c i)).0 n
-          ≡ ⟦ LinearMap.reduce_mod_ideal (I ^ n) ⟧₂ (LinearMap.proj i) ((⇓ c).0 n)
-    unfolding map pi eval lift DFunLike.coe LinearMap.reduce_mod_ideal
-        LinearMap.extend_scalars_of_surjective_equiv LinearMap.pi LinearMap.restrict_scalars
-        Submodule.lift_q Submodule.map_q
-    pi_apply_coe c i n = refl
-
-    -- The canonical map from the sum of the adic completions to the adic completion
-    -- of the sum.
-    unfoldable pub sum : ⦃dι : DecidableEq ι⦄
-        → ⨁ (λ (j : ι). AdicCompletion I (M j)) →ₗ⟨ AdicCompletion I R ⟩ AdicCompletion I (⨁ M)
-    sum =
-        DirectSum.to_module (AdicCompletion I R) ι (AdicCompletion I (⨁ M))
-          λ j. ⟦ map I {M = M j} {N = ⨁ M} ⟧ (DirectSum.lof R ι M j)
-
-  pub sum-lof {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ} ⦃cι : Coded ι⦄
-      (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄ ⦃gM : (i : ι) → AddCommGroup (M i)⦄
-      ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃dι : DecidableEq ι⦄ (j : ι) (x : AdicCompletion I (M j))
-      → ⟦ sum I M ⟧ (⟦ DirectSum.lof (AdicCompletion I R) ι (λ j. AdicCompletion I (M j)) j ⟧ x)
-        ≡ ⟦ map I ⟧₂ (DirectSum.lof R ι M j) x
-  unfolding sum
-  sum-lof {R} I M j x = DirectSum.to_module-lof (AdicCompletion I R) j x
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ}
-      ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ where
-    pub sum_of : ⦃dι : DecidableEq ι⦄ (j : ι) (x : AdicCompletion I (M j))
-        → ⟦ sum I M ⟧ (⟦ DirectSum.of (λ j. AdicCompletion I (M j)) j ⟧ x)
-          ≡ ⟦ map I ⟧₂ (DirectSum.lof R ι M j) x
-    sum_of j x =
-        ap (λ z. ⟦ sum I M ⟧ z)
-          (sym (DirectSum.lof-eq_of (AdicCompletion I R) ι (λ j. AdicCompletion I (M j)) j x))
-        ∙ sum-lof I M j x
-
-    -- If `ι` is finite, we use the equivalence of sum and product to obtain an inverse for
-    -- `sum` from `pi`.
-    unfoldable pub sum_inv : ⦃ftι : Fintype ι⦄
-        → AdicCompletion I (⨁ M) →ₗ⟨ AdicCompletion I R ⟩ ⨁ λ (j : ι). AdicCompletion I (M j)
-    sum_inv =
-        (LinearEquiv.symm (
-          DirectSum.linear_equiv_fun_on_fintype (AdicCompletion I R) ι
-            λ j. AdicCompletion I (M j))).to_linear_map
-        ∘ₗ pi I M
-        ∘ₗ ⟦ map I {M = ⨁ M} {N = (j : ι) → M j} ⟧
-            (DirectSum.linear_equiv_fun_on_fintype R ι M).to_linear_map
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ}
-      ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃ftι : Fintype ι⦄
-      (x : AdicCompletion I (⨁ M)) (j : ι) where
-    pub component-sum_inv :
-        ⟦ DirectSum.component (AdicCompletion I R) ι (λ i. AdicCompletion I (M i)) j ⟧
-          (⟦ sum_inv I M ⟧ x)
-        ≡ ⟦ map I ⟧₂ (DirectSum.component R ι M j) x
-    component-sum_inv =
-        induction_on I (⨁ M)
-          {p = λ z.
-            ⟦ DirectSum.component (AdicCompletion I R) ι (λ i. AdicCompletion I (M i)) j ⟧
-              (⟦ sum_inv I M ⟧ z)
-            ≡ ⟦ map I ⟧₂ (DirectSum.component R ι M j) z}
-          x
-          λ f.
-            unfold map pi sum_inv eval lift mk DFinsupp.equiv_fun_on_fintype DFinsupp.lapply
-              DFinsupp.linear_equiv_fun_on_fintype DFunLike.coe DirectSum.component
-              DirectSum.linear_equiv_fun_on_fintype LinearMap.reduce_mod_ideal
-              LinearMap.extend_scalars_of_surjective_equiv LinearMap.pi LinearMap.proj
-              LinearMap.restrict_scalars LinearMap.to_add_monoid_hom Quotient.lift_on' Quotient.mk
-              QuotientAddGroup.lift Submodule.Quotient.mk Submodule.lift_q Submodule.map_q
-              Submodule.mk_q in
-            refl
-
-    pub sum_inv_apply : ⟦ ⟦ sum_inv I M ⟧ x ⟧ j ≡ ⟦ map I ⟧₂ (DirectSum.component R ι M j) x
-    unfolding DirectSum.component DFinsupp.lapply AdicCompletion DFunLike.coe
-    sum_inv_apply = component-sum_inv
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ}
-      ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ where
-    pub sum_inv-comp-sum : sum_inv I M ∘ₗ sum I M ≡ LinearMap.id
-    sum_inv-comp-sum = DirectSum.LinearMap-ext (AdicCompletion I R) λ j.
-        map_ext' I
-          λ a. DirectSum.ext_component (AdicCompletion I R) λ i. unfold DFunLike.coe in go j i a
-      where
-        pt : (j i : ι) (a : AdicCauchySequence I (M j)) (n : ℕ)
-            → (unwrap (
-                  ⟦ map I {M = ⨁ M} {N = M i} ⟧₂
-                    (DirectSum.component R ι M i)
-                    (⟦ map I {M = M j} {N = ⨁ M} ⟧₂ (DirectSum.lof R ι M j) (⟦ mk I (M j) ⟧ a)))).0
-                n
-              ≡ ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R (M i)}) ⟧ (
-                  ⟦ DirectSum.component R ι M i ⟧
-                    (⟦ DirectSum.lof R ι M j ⟧ ((AdicCauchySequence.unwrap a).0 n)))
-        pt j i a n =
-            ap (λ y. (unwrap (⟦ map I {M = ⨁ M} {N = M i} ⟧₂ (DirectSum.component R ι M i) y)).0 n)
-              (map-mk I (DirectSum.lof R ι M j) a)
-            ∙ ap (λ y. (unwrap y).0 n) (map-mk I (DirectSum.component R ι M i) _)
-            ∙ mk_apply_coe I (M i) _ n
-            ∙ ap (λ y. ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R (M i)}) ⟧ y)
-                (AdicCauchySequence.map_apply_coe I (DirectSum.component R ι M i) _ n
-                  ∙ ap (λ y. ⟦ DirectSum.component R ι M i ⟧ y)
-                      (AdicCauchySequence.map_apply_coe I (DirectSum.lof R ι M j) a n))
-
-        same : (j : ι) (a : AdicCauchySequence I (M j))
-            → ⟦ map I {M = ⨁ M} {N = M j} ⟧₂
-                (DirectSum.component R ι M j)
-                (⟦ map I {M = M j} {N = ⨁ M} ⟧₂ (DirectSum.lof R ι M j) (⟦ mk I (M j) ⟧ a))
-              ≡ ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧ (
-                  ⟦ DirectSum.lof (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧
-                    (⟦ mk I (M j) ⟧ a))
-        same j a =
-            ext (λ n.
-              pt j j a n
-              ∙ ap (λ y. ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R (M j)}) ⟧ y)
-                  (DirectSum.component-lof_self R {M = M} j _)
-              ∙ sym (mk_apply_coe I (M j) a n))
-            ∙ sym (
-                DirectSum.component-lof_self (AdicCompletion I R) {M = λ k. AdicCompletion I (M k)}
-                  j _)
-
-        main : (j i : ι) (a : AdicCauchySequence I (M j))
-            → ⟦ map I {M = ⨁ M} {N = M i} ⟧₂
-                (DirectSum.component R ι M i)
-                (⟦ map I {M = M j} {N = ⨁ M} ⟧₂ (DirectSum.lof R ι M j) (⟦ mk I (M j) ⟧ a))
-              ≡ ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) i ⟧ (
-                  ⟦ DirectSum.lof (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧
-                    (⟦ mk I (M j) ⟧ a))
-        main j i a =
-            by_em (El (j ≡ᵖ i))
-              (λ h.
-                subst
-                  (λ k.
-                    ⟦ map I {M = ⨁ M} {N = M k} ⟧₂ (DirectSum.component R ι M k)
-                      (⟦ map I {M = M j} {N = ⨁ M} ⟧₂ (DirectSum.lof R ι M j) (⟦ mk I (M j) ⟧ a))
-                    ≡ ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) k ⟧
-                        (⟦ DirectSum.lof (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧
-                          (⟦ mk I (M j) ⟧ a)))
-                  (out_eq h) (same j a))
-              λ h.
-                ext (λ n.
-                  pt j i a n
-                  ∙ ap (λ y. ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R (M i)}) ⟧ y)
-                      (DirectSum.component-of R {M = M} i j _
-                        ∙ dite-eq_right h
-                            {t = λ x.
-                              Eq.rec_on {α = ι} {a = j} {motive = λ x' x''. M x'} {b = i} x (
-                                (AdicCauchySequence.unwrap {M = M j} {gM = gM j} {modRM = modRM j}
-                                    a).0
-                                  n)}
-                            {e = λ x. (Zero.to_of_nat0 {α = M i}).of_nat})
-                  ∙ LinearMap.map-zero _
-                  ∙ sym (val-zero_apply I (M i) n))
-                ∙ sym (
-                    DirectSum.component-of (AdicCompletion I R) {M = λ k. AdicCompletion I (M k)} i
-                      j _
-                    ∙ dite-eq_right h
-                        {t = λ x.
-                          Eq.rec_on {α = ι} {a = j}
-                            {motive = λ x' x''.
-                              AdicCompletion I (M x') ⦃gM = gM x'⦄ ⦃modRM = modRM x'⦄}
-                            {b = i} x (⟦◌⟧ (mk I (M j) ⦃gM = gM j⦄ ⦃modRM = modRM j⦄) a)}
-                        {e = λ x.
-                          (Zero.to_of_nat0
-                            {α = AdicCompletion I (M i) ⦃gM = gM i⦄ ⦃modRM = modRM i⦄}).of_nat})
-
-        go : (j i : ι) (a : AdicCauchySequence I (M j))
-            → ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) i ⟧ (
-                ⟦ sum_inv I M ⟧ (
-                  ⟦ sum I M ⟧ (
-                    ⟦ DirectSum.lof (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧
-                      (⟦ mk I (M j) ⟧ a))))
-              ≡ ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) i ⟧ (
-                  ⟦ DirectSum.lof (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) j ⟧
-                    (⟦ mk I (M j) ⟧ a))
-        go j i a =
-            ap
-              (λ y.
-                ⟦ DirectSum.component (AdicCompletion I R) ι (λ k. AdicCompletion I (M k)) i ⟧
-                  (⟦ sum_inv I M ⟧ y))
-              (sum-lof I M j _)
-            ∙ component-sum_inv I M _ i
-            ∙ main j i a
-
-    pub sum-comp-sum_inv : sum I M ∘ₗ sum_inv I M ≡ LinearMap.id
-    sum-comp-sum_inv = map_ext' I λ a. ext λ n.
-        (unfold DFunLike.coe in refl)
-        ∙ ap (λ y. (unwrap y).0 n)
-            (ap (λ y. ⟦ sum I M ⟧ y)
-                (sym (DirectSum.sum-univ_of (⟦ sum_inv I M ⟧ (⟦ mk I (⨁ M) ⟧ a))))
-              ∙ map-sum (sum I M) _ Finset.univ
-              ∙ Finset.sum_congr refl λ i _.
-                sum_of I M i _
-                ∙ ap (λ y. ⟦ map I ⟧₂ (DirectSum.lof R ι M i) y)
-                    (sum_inv_apply I M (⟦ mk I (⨁ M) ⟧ a) i))
-        ∙ val-sum_apply Finset.univ _ n
-        ∙ Finset.sum_congr refl (λ i _.
-          unfold AddCon.lift AddCon.lift_on map eval lift mk DFinsupp.lapply DFinsupp.lsingle
-            DFinsupp.single_add_hom DirectSum.component DirectSum.lof DirectSum.of
-            LinearMap.reduce_mod_ideal LinearMap.extend_scalars_of_surjective_equiv
-            LinearMap.restrict_scalars LinearMap.to_add_monoid_hom Quotient.lift_on' Quotient.mk
-            QuotientAddGroup.lift Submodule.Quotient.mk Submodule.lift_q Submodule.map_q
-            Submodule.mk_q in
-          refl)
-        ∙ sym (map-sum (Submodule.mk_q (I ^ n • ⊤)) _ Finset.univ)
-        ∙ ap (λ y. ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R (⨁ M)}) ⟧ y)
-            (DirectSum.sum-univ_of _)
-        ∙ sym (mk_apply_coe I (⨁ M) a n)
-        ∙ unfold DFunLike.coe in refl
-
-    -- If `ι` is finite, `sum` has `sum_inv` as inverse.
-    unfoldable pub sum_equiv_of_fintype :
-        ⨁ (λ (j : ι). AdicCompletion I (M j)) ≃ₗ⟨ AdicCompletion I R ⟩ AdicCompletion I (⨁ M)
-    sum_equiv_of_fintype =
-        LinearEquiv.of_linear_map (sum I M) (sum_inv I M) (in_eq sum-comp-sum_inv)
-          (in_eq sum_inv-comp-sum)
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) {ι : Type κ}
-      ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ where
-    pub sum_equiv_of_fintype_apply :
-        ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (x : ⨁ λ (j : ι). AdicCompletion I (M j))
-        → DFunLike.coe (sum_equiv_of_fintype I M) x ≡ ⟦ sum I M ⟧ x
-    unfolding sum_equiv_of_fintype DFunLike.coe LinearEquiv.of_linear_map
-    sum_equiv_of_fintype_apply x = refl
-
-    pub sum_equiv_of_fintype_symm_apply :
-        ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (x : AdicCompletion I (⨁ M))
-        → DFunLike.coe (LinearEquiv.symm (sum_equiv_of_fintype I M)) x ≡ ⟦ sum_inv I M ⟧ x
-    unfolding sum_equiv_of_fintype DFunLike.coe LinearEquiv.of_linear_map
-    sum_equiv_of_fintype_symm_apply x = refl
-
-    -- If `ι` is finite, `pi` is a linear equiv.
-    unfoldable pub pi_equiv_of_fintype : ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-        → AdicCompletion I ((j : ι) → M j)
-          ≃ₗ⟨ AdicCompletion I R ⟩ ((j : ι) → AdicCompletion I (M j))
-    pi_equiv_of_fintype =
-        LinearEquiv.symm (congr I (DirectSum.linear_equiv_fun_on_fintype R ι M))
-        ≪≫ₗ (LinearEquiv.symm (sum_equiv_of_fintype I M)
-            ≪≫ₗ DirectSum.linear_equiv_fun_on_fintype (AdicCompletion I R) ι
-                λ j. AdicCompletion I (M j))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    pub pi_equiv_of_fintype_apply {κ μ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (M : ι → Type μ) ⦃cM : (a : ι) → Coded (M a)⦄
-        ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃dι : DecidableEq ι⦄
-        ⦃ftι : Fintype ι⦄ (x : AdicCompletion I ((j : ι) → M j))
-        → DFunLike.coe (pi_equiv_of_fintype I M) x ≡ ⟦ pi I M ⟧ x
-    unfolding congr pi pi_equiv_of_fintype sum_equiv_of_fintype DFinsupp.equiv_fun_on_fintype
-        DFinsupp.lapply DFinsupp.linear_equiv_fun_on_fintype DFunLike.coe DirectSum.component
-        DirectSum.linear_equiv_fun_on_fintype LinearEquiv.of_linear_map LinearEquiv.refl
-        LinearEquiv.trans LinearMap.pi LinearMap.proj
-    pi_equiv_of_fintype_apply {ι} M x = fun_ext λ j.
-        refl
-        ∙ component-sum_inv I M
-            (⟦ map I ⟧₂
-              (LinearEquiv.symm (DirectSum.linear_equiv_fun_on_fintype R ι M)).to_linear_map x)
-            j
-        ∙ map-comp_apply I _ _ x
-        ∙ ap (λ g. ⟦ map I ⟧₂ g x) (LinearMap.ext λ y. refl)
-
-    -- Adic completion of `Fin n → R` is `Fin n → AdicCompletion I R`.
-    unfoldable pub pi_equiv_fin : (n : ℕ)
-        → (AdicCompletion I (Fin n → R) ≃ₗ⟨ AdicCompletion I R ⟩ (Fin n → AdicCompletion I R))
-            ⦃modRN = Pi.Function-has_module
-              (Fin n)
-              (AdicCompletion I R)
-              (AdicCompletion I R)
-              ⦃modαβ = Semiring.to_module⦄⦄
-    unfolding eval HasQuotient-Quotient Ideal.Quotient.ring_con Quot.map Quotient.map' Quotient.map₂
-        Quotient.mk QuotientAddGroup.con RingCon.Quotient
-    pi_equiv_fin n =
-        pi_equiv_of_fintype ⦃cR = cR⦄ I ⦃cι = _⦄ (λ _. R) ⦃cM = λ _. cR⦄
-          ⦃gM = λ _. Ring.to_add_comm_group⦄
-          ⦃modRM = λ _. Semiring.to_module ⦃sR = (CommRing.to_comm_semiring).to_semiring⦄⦄
-          ⦃dι = Fin.decidable_eq n⦄ ⦃ftι = Fin.fintype n⦄
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub pi_equiv_fin_apply : (I : Ideal R) (n : ℕ) (x : AdicCompletion I (Fin n → R))
-        → DFunLike.coe (pi_equiv_fin I n) x ≡ ⟦ pi I (λ (_ : Fin n). R) ⟧ x
-    unfolding pi_equiv_fin
-    pi_equiv_fin_apply I n x =
-        pi_equiv_of_fintype_apply ⦃cR = cR⦄ I ⦃cι = _⦄ (λ (_ : Fin n). R) ⦃cM = λ _. cR⦄ ⦃modRM = _⦄
-          x
-
-    pub exists_SModEq-pow-add-one-smul {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {I : Ideal R} {f : M →ₗ⟨ R ⟩ N}
-        (h : Surjective ⟦ Submodule.mk_q (I • ⊤) ∘ₗ f ⟧) {y : N} {n : ℕ}
-        (hy : y ∈ I ^ n • ⊤ {α = Submodule R N})
-        → ∃ λ (x : M).
-          x ∈ I ^ n • ⊤ {α = Submodule R M} × ⟦ f ⟧ x ≡smod⟨ I ^ (n + 1) • ⊤ {α = Submodule R N} ⟩ y
-    unfolding DFunLike.coe Submodule.mk_q Surjectiveᵖ
-    exists_SModEq-pow-add-one-smul {M} {N} {I} {f} h {y} {n} hy = dec (
-        Submodule.smul_induction_on' {N = ⊤} hy
-          {p = λ y _. El (
-            ∃ᵖ
-              λ (x : M). x ∈ᵖ I ^ n • ⊤ ∧ᵖ ⟦ f ⟧ x ≡smodᵖ⟨ I ^ (n + 1) • ⊤ {α = Submodule R N} ⟩ y)}
-          (λ r hr y _. obtain (out_ex (h ⬝ ⟦ Submodule.mk_q {R = R} {M = N} (I • ⊤) ⟧ y)) λ x hx.
-            in_ex (r • x) (
-              in_and (Submodule.smul-mem-smul hr Submodule.mem-top) (
-                subst (λ (U : Submodule R N). ⟦ f ⟧ (r • x) ≡smod⟨ U ⟩ r • y)
-                  (sym (
-                    ap (λ (J : Ideal R). J • ⊤ {α = Submodule R N})
-                      (out_eq (Submodule.idem_semiring-npow-succ n I))
-                    ∙ Submodule.mul-smul (I ^ n) I (⊤ {α = Submodule R N})))
-                  (subst (λ (w : N). w ≡smod⟨ I ^ n • (I • ⊤ {α = Submodule R N}) ⟩ r • y)
-                    (sym (
-                      map-smul
-                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                        f r x))
-                    (SModEq.smul' (SModEq.fold (out_eq hx)) hr)))))
-          λ y1 _ y2 _ ih1 ih2. obtain (out_ex ih1) λ x1 h1. obtain (out_ex ih2) λ x2 h2.
-            in_ex (x1 + x2) (
-              in_and (add-mem (h1 ⬝₀) (h2 ⬝₀)) (
-                subst (λ (w : N). w ≡smod⟨ I ^ (n + 1) • ⊤ {α = Submodule R N} ⟩ y1 + y2)
-                  (sym (map-add f x1 x2)) (SModEq.add (h1 ⬝₁) (h2 ⬝₁)))))
-
-  pub exists_SModEq-pow-smul-top-and-SModEq-pow-add-one-smul-top {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ {I : Ideal R} {f : M →ₗ⟨ R ⟩ N}
-      (h : Surjective ⟦ Submodule.mk_q (I • ⊤) ∘ₗ f ⟧) {x : M} {y : N} {n : ℕ}
-      (hxy : ⟦ f ⟧ x ≡smod⟨ I ^ n • ⊤ {α = Submodule R N} ⟩ y)
-      → ∃ λ (x' : M).
-        x ≡smod⟨ I ^ n • ⊤ {α = Submodule R M} ⟩ x'
-        × ⟦ f ⟧ x' ≡smod⟨ I ^ (n + 1) • ⊤ {α = Submodule R N} ⟩ y
-  exists_SModEq-pow-smul-top-and-SModEq-pow-add-one-smul-top {R} {M} {N} {I} {f} h {x} {y} {n} hxy =
-      obtain (exists_SModEq-pow-add-one-smul h (SModEq.sub-mem.0 (SModEq.symm hxy))) λ z (hz, hz').
-        ∣ (x + z,
-          (SModEq.sub-mem.1 (
-            subst (λ (w : M). w ∈ I ^ n • ⊤ {α = Submodule R M}) (sym (sub-add_cancel_left x z))
-              (neg-mem_iff.1 hz)),
-          SModEq.sub-mem.1 (
-            subst (λ (w : N). w - y ∈ I ^ (n + 1) • ⊤ {α = Submodule R N})
-              (add_comm (⟦ f ⟧ z) (⟦ f ⟧ x) ∙ sym (map-add f x z))
-              (subst (λ (w : N). w ∈ I ^ (n + 1) • ⊤ {α = Submodule R N})
-                (sub-sub-eq-add-sub (⟦ f ⟧ z) y (⟦ f ⟧ x)) (SModEq.sub-mem.0 hz'))))) ∣₁
-
-  pub exists_SModEq-pow-smul-top-and-mk_q-eq {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ {I : Ideal R} {f : M →ₗ⟨ R ⟩ N}
-      (h : Surjective ⟦ Submodule.mk_q {M = N} (I • ⊤) ∘ₗ f ⟧) {x : M} {n : ℕ}
-      {y : N ⧸ I ^ n • ⊤ {α = Submodule R N}} {y' : N ⧸ I ^ (n + 1) • ⊤ {α = Submodule R N}}
-      (hyy' : ⟦ Submodule.factor (Submodule.pow-smul-top-le I N (Nat.le-succ n)) ⟧ y' ≡ y)
-      (hxy : ⟦ Submodule.mk_q {R = R} {M = N} (I ^ n • ⊤) ⟧ (⟦ f ⟧ x) ≡ y)
-      → ∃ λ (x' : M).
-        x ≡smod⟨ I ^ n • ⊤ {α = Submodule R M} ⟩ x'
-        × ⟦ Submodule.mk_q {R = R} {M = N} (I ^ (n + 1) • ⊤) ⟧ (⟦ f ⟧ x') ≡ y'
-  exists_SModEq-pow-smul-top-and-mk_q-eq {R} {N} {I} {f} h {x} {n} {y'} hyy' hxy =
-      obtain
-        (Surjective.unfold (Submodule.mk_q-Surjective (I ^ (n + 1) • ⊤ {α = Submodule R N})) y')
-        λ y0 hy0.
-          let H = Submodule.pow-smul-top-le I N (Nat.le-succ n) in
-          let hh : ⟦ f ⟧ x ≡smod⟨ I ^ n • ⊤ {α = Submodule R N} ⟩ y0 = SModEq.fold (
-            sym (Submodule.mk_q_apply (I ^ n • ⊤ {α = Submodule R N}) (⟦ f ⟧ x))
-            ∙ hxy
-            ∙ sym hyy'
-            ∙ ap (λ z. ⟦ Submodule.factor H ⟧ z) (sym hy0)
-            ∙ Submodule.factor-mk H y0
-            ∙ Submodule.mk_q_apply (I ^ n • ⊤ {α = Submodule R N}) y0) in
-          obtain (exists_SModEq-pow-smul-top-and-SModEq-pow-add-one-smul-top h hh) λ x' hx. ∣ (x',
-            (hx.0,
-            Submodule.mk_q_apply (I ^ (n + 1) • ⊤ {α = Submodule R N}) (⟦ f ⟧ x')
-              ∙ SModEq.unfold hx.1
-              ∙ sym (Submodule.mk_q_apply (I ^ (n + 1) • ⊤ {α = Submodule R N}) y0)
-              ∙ hy0)) ∣₁
-
-  pub map-Surjective_of_mk_q-comp-Surjective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ {I : Ideal R} {f : M →ₗ⟨ R ⟩ N}
-      (h : Surjective ⟦ Submodule.mk_q (I • ⊤) ∘ₗ f ⟧)
-      → Surjective (⟦ map I ⟧₂ f)
-  map-Surjective_of_mk_q-comp-Surjective {R} {M} {N} {I} {f} h = Surjective.fold λ y.
-      ∣ (⟦ mk I M ⟧ (AdicCauchySequence.wrap (λ n. (xs y n).0, IsAdicCauchy.fold (cau y))),
-        ext λ n.
-          ap (λ z. (unwrap z).0 n) (map-mk I f _)
-          ∙ mk_apply_coe I N _ n
-          ∙ ap (λ w. ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R N}) ⟧ w)
-              (AdicCauchySequence.map_apply_coe I f _ n
-                ∙ ap (λ (s : Subtype λ (g : ℕ → M). IsAdicCauchyᵖ I M g). ⟦ f ⟧ (s.0 n))
-                    (uw (λ k. (xs y k).0, IsAdicCauchy.fold (cau y))))
-          ∙ fin y n) ∣₁
+  pub mem-maximal_ideal_iff_eval-one-eq-zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (x : AdicCompletion (IsLocalRing.maximal_ideal R) R)
+      → x ∈ IsLocalRing.maximal_ideal (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+        ↔ (⇓ x).0 1 ≡ 𝟘
+  mem-maximal_ideal_iff_eval-one-eq-zero {R} x =
+      subst (λ (J : Ideal (AdicCompletion (IsLocalRing.maximal_ideal R) R)). x ∈ J ↔ (⇓ x).0 1 ≡ 𝟘)
+        (sym maximal_ideal-eq-map) (Iff.trans h₃ (Iff.trans h₄ (Iff.trans LinearMap.mem-ker h₂)))
     where
-      P : AdicCompletion I N → ℕ → M → Ω
-      P y n m = ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R N}) ⟧ (⟦ f ⟧ m) ≡ᵖ (unwrap y).0 n
+      h₁ : LinearMap.ker (eval (IsLocalRing.maximal_ideal R) R 1) ≡ IsLocalRing.maximal_ideal R • ⊤
+      h₁ =
+          sym (pow-smul-top-eq-ker-eval (Ideal.fg_of_IsNoetherianRing
+            (IsLocalRing.maximal_ideal R)))
+          ∙ ap (λ (J : Ideal R). J • ⊤) (pow-one (IsLocalRing.maximal_ideal R))
 
-      Q : AdicCompletion I N → ℕ → M → M → Ω
-      Q y n x z = SModEqᵖ (I ^ n • ⊤ {α = Submodule R M}) x z ∧ᵖ P y (suc n) z
+      h₂ : ⟦ eval (IsLocalRing.maximal_ideal R) R 1 ⟧ x ≡ 𝟘 ↔ (⇓ x).0 1 ≡ 𝟘
+      h₂ = unfold eval DFunLike.coe in Iff.rfl
 
-      E : (y : AdicCompletion I N) (n : ℕ) (s : Subtype (P y n)) → ∃ λ (z : M). El (Q y n s.0 z)
-      E y n s =
-          ∥∥₁_map
-            (exists_SModEq-pow-smul-top-and-mk_q-eq h
-              (transition_map-comp-eval_apply I N (Nat.le-succ n) y) (out_eq s.1))
-            λ (z, (a, b)). (z, in_and a (in_eq b))
+      h₃ :
+          x ∈ Ideal.map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+              (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+              (IsLocalRing.maximal_ideal R)
+          ↔ x ∈ Submodule.restrict_scalars R ⦃smulSR = mathlib.Algebra.Algebra.Defs.Algebra-to_smul⦄
+              (Ideal.map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+                (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+                (IsLocalRing.maximal_ideal R))
+      h₃ = Iff.symm (
+          Submodule.restrict_scalars-mem R ⦃smulSR = mathlib.Algebra.Algebra.Defs.Algebra-to_smul⦄
+            (Ideal.map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+              (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+              (IsLocalRing.maximal_ideal R))
+            x)
 
-      p0 : (y : AdicCompletion I N) → El (P y 0 𝟘)
-      p0 y = in_eq (
-          obtain
-            (Surjective.unfold (Submodule.Quotient.mk-Surjective (◌^◌ {β = ℕ} I 0 • ⊤))
-              ((unwrap y).0 0))
-            λ b hb.
-              Submodule.mk_q_apply _ (⟦ f ⟧ 𝟘)
-              ∙ (Submodule.Quotient.eq (◌^◌ {β = ℕ} I 0 • ⊤ {α = Submodule R N})).1 (
-                  rw (Submodule.pow-zero I, Ideal.one-eq-top,
-                      Submodule.top-smul (⊤ {α = Submodule R N}))
-                    Submodule.mem-top)
-              ∙ hb)
+      h₄ :
+          x ∈ Submodule.restrict_scalars R ⦃smulSR = mathlib.Algebra.Algebra.Defs.Algebra-to_smul⦄ (
+              Ideal.map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+                (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+                (IsLocalRing.maximal_ideal R))
+          ↔ x ∈ LinearMap.ker (eval (IsLocalRing.maximal_ideal R) R 1)
+      h₄ =
+          subst
+            (λ (S : Submodule R (AdicCompletion (IsLocalRing.maximal_ideal R) R)).
+              x ∈ Submodule.restrict_scalars R
+                  ⦃smulSR = mathlib.Algebra.Algebra.Defs.Algebra-to_smul⦄
+                  (Ideal.map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+                    (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+                    (IsLocalRing.maximal_ideal R))
+              ↔ x ∈ S)
+            (sym (h₁ ∙ Ideal.smul-top-eq-map (IsLocalRing.maximal_ideal R))) Iff.rfl
 
-      xs : (y : AdicCompletion I N) (n : ℕ) → Subtype (P y n)
-      xs y zero = (𝟘, p0 y)
-      xs y (suc n) = (Classical.choose (in_exists (E y n (xs y n))),
-          Classical.choose_spec (in_exists (E y n (xs y n))) ⬝₁)
+  pub algebra_map-IsLocalHom_of_Fg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (fg : Ideal.Fg (IsLocalRing.maximal_ideal R))
+      → IsLocalHom R
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+          (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+  unfolding Nat.sub
+  algebra_map-IsLocalHom_of_Fg {R} fg =
+      let this = IsLocalRing-of_Fg fg in
+      dec (
+        (List.Tfae.out
+            (IsLocalRing.local_hom-Tfae ⦃lrS = this⦄
+              (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R)))
+            1 3 refl refl (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl))).1
+          (subst⁻¹
+            (λ J.
+              Ideal.map· (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+                (IsLocalRing.maximal_ideal R)
+              ≤ J)
+            (maximal_ideal-eq-map_of_Fg fg) (le_refl _)))
 
-      fin : (y : AdicCompletion I N) (n : ℕ)
-          → ⟦ Submodule.mk_q (I ^ n • ⊤ {α = Submodule R N}) ⟧ (⟦ f ⟧ (xs y n).0) ≡ (unwrap y).0 n
-      fin y n = out_eq (xs y n).1
+  instance pub is_local_hom_maximal_ideal {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → IsLocalHom R
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+          (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+  is_local_hom_maximal_ideal {R} =
+      algebra_map-IsLocalHom_of_Fg (Ideal.fg_of_IsNoetherianRing (IsLocalRing.maximal_ideal R))
 
-      uw : (s : Subtype λ (g : ℕ → M). IsAdicCauchyᵖ I M g)
-          → AdicCauchySequence.unwrap (AdicCauchySequence.wrap s) ≡ s
-      uw s = unfold AdicCauchySequence in refl
+  pub IsAdicComplete-of_Fg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (fg : Ideal.Fg (IsLocalRing.maximal_ideal R))
+      → IsAdicComplete
+          (IsLocalRing.maximal_ideal
+            (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+            ⦃lrR = IsLocalRing-of_Fg fg⦄)
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+  IsAdicComplete-of_Fg {R} fg =
+      grind only
+        (maximal_ideal-eq-map_of_Fg fg, IsAdicComplete-self (IsLocalRing.maximal_ideal R) fg)
 
-      fm : {p p' : Submodule R M} (H : p ≤ p') (x : M)
-          → ⟦ Submodule.factor H ⟧ (Submodule.Quotient.mk x) ≡ Submodule.Quotient.mk x
-      fm {p} {p'} H x =
-          ap (λ w. ⟦ Submodule.factor H ⟧ w) (sym (Submodule.mk_q_apply p x))
-          ∙ sym (LinearMap.comp_apply (Submodule.factor H) (Submodule.mk_q p) x)
-          ∙ ap (λ (g : M →ₗ⟨ R ⟩ M ⧸ p'). ⟦ g ⟧ x) (Submodule.factor-comp-mk H)
-          ∙ Submodule.mk_q_apply p' x
+  instance pub is_adic_complete_maximal_ideal {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → IsAdicComplete
+          (IsLocalRing.maximal_ideal (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+  is_adic_complete_maximal_ideal {R} =
+      IsAdicComplete-of_Fg (Ideal.fg_of_IsNoetherianRing (IsLocalRing.maximal_ideal R))
 
-      cau : (y : AdicCompletion I N) (m n : ℕ)
-          → m ≤ n
-          → (xs y m).0 ≡smod⟨ I ^ m • ⊤ {α = Submodule R M} ⟩ (xs y n).0
-      cau y m n hmn = SModEq.fold (
-          Submodule.eq-factor_of_eq-factor-succ (Antitone.fold λ a b. Submodule.pow-smul-top-le I M)
-            (λ k. Submodule.Quotient.mk (xs y k).0)
-            (λ k.
-              SModEq.unfold (Classical.choose_spec (in_exists (E y k (xs y k))) ⬝₀)
-              ∙ sym (fm _ (xs y (k + 1)).0))
-            hmn
-          ∙ fm _ (xs y n).0)
+  pub ResidueField-map-Bijective_of_Fg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄
+      (fg : Ideal.Fg (IsLocalRing.maximal_ideal R))
+      → let instance i = IsLocalRing-of_Fg fg in
+        Bijective
+          ⟦ IsLocalRing.ResidueField.map
+            (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+            ⦃lhf = algebra_map-IsLocalHom_of_Fg fg⦄ ⟧
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
+  ResidueField-map-Bijective_of_Fg {R} ⦃rR⦄ ⦃lrR⦄ fg =
+      let instance ifg = IsLocalRing-of_Fg fg in
+      let instance ih = algebra_map-IsLocalHom_of_Fg fg in
+      Bijective.fold
+        (RingHom.injective ⦃rR = Ring.to_non_assoc_ring⦄
+            ⦃srR = DivisionRing.is_simple_ring (IsLocalRing.ResidueField R)⦄
+            (IsLocalRing.ResidueField.map
+              (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R))),
+          Surjective.fold λ x. obtain (Surjective.unfold IsLocalRing.residue-Surjective x) λ y hy.
+            obtain
+              (Surjective.unfold
+                (Ideal.Quotient.mk-Surjective
+                  {I = ◌^◌ {β = ℕ} (IsLocalRing.maximal_ideal R) 1 • ⊤ {α = Submodule R R}})
+                (⟦ eval (IsLocalRing.maximal_ideal R) R 1 ⟧ y))
+              λ z hz. ∣ (⟦ IsLocalRing.residue R ⟧ z,
+                IsLocalRing.ResidueField.map-residue
+                    (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R)) z
+                  ∙ mem y z (
+                      ev y z (
+                        ap ⟦ eval (IsLocalRing.maximal_ideal R) R 1 ⟧ (
+                          algebra_map_apply (IsLocalRing.maximal_ideal R) z
+                          ∙ ap ⟦ of (IsLocalRing.maximal_ideal R) R ⟧
+                              (Algebra.algebra_map_self_apply z))
+                        ∙ eval_of (IsLocalRing.maximal_ideal R) R 1 z
+                        ∙ Submodule.mk_q_apply
+                            (◌^◌ {β = ℕ} (IsLocalRing.maximal_ideal R) 1 • ⊤ {α = Submodule R R}) z
+                        ∙ Ideal.Quotient.mk-eq-mk z
+                        ∙ hz))
+                  ∙ hy) ∣₁)
+    where
+      ev :
+          (y : AdicCompletion (IsLocalRing.maximal_ideal R) R) (z : R)
+          (hz : ⟦ eval (IsLocalRing.maximal_ideal R) R 1 ⟧
+              (⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z)
+            ≡ ⟦ eval (IsLocalRing.maximal_ideal R) R 1 ⟧ y)
+          → ⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z - y
+            ∈ IsLocalRing.maximal_ideal R
+              • ⊤ {α = Submodule R (AdicCompletion (IsLocalRing.maximal_ideal R) R)}
+      ev y z hz =
+          subst (λ S. ⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z - y ∈ S)
+            (sym (pow-smul-top-eq-ker-eval {M = R} {I = IsLocalRing.maximal_ideal R} {n = 1} fg)
+              ∙ ap (λ J. J • ⊤ {α = Submodule R (AdicCompletion (IsLocalRing.maximal_ideal R) R)})
+                  (pow-one (IsLocalRing.maximal_ideal R)))
+            (LinearMap.sub-mem-ker_iff.1 hz)
 
-pub mod Surjective where
-  pub of_mk_q-comp-Surjective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-      ⦃modRN : Module R N⦄ {I : Ideal R} ⦃preIM : IsPrecomplete I M⦄ ⦃hauIN : IsHausdorff I N⦄
-      {f : M →ₗ⟨ R ⟩ N} (h : Surjective ⟦ Submodule.mk_q (I • ⊤) ∘ₗ f ⟧)
-      → Surjective ⟦ f ⟧
-  of_mk_q-comp-Surjective {M} {N} {I} {f} h = fold λ y.
-      obtain
-        (Surjective.unfold (AdicCompletion.map-Surjective_of_mk_q-comp-Surjective h)
-          (⟦ AdicCompletion.of I N ⟧ y))
-        λ x' hx'. obtain (Surjective.unfold (AdicCompletion.of_Surjective I M) x') λ x hx. ∣ (x,
-          AdicCompletion.of_inj.0 (sym (AdicCompletion.map_of I f x) ∙ grind only (hx, hx'))) ∣₁
+      mem :
+          (y : AdicCompletion (IsLocalRing.maximal_ideal R) R) (z : R)
+          (h : ⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z - y
+            ∈ IsLocalRing.maximal_ideal R
+              • ⊤ {α = Submodule R (AdicCompletion (IsLocalRing.maximal_ideal R) R)})
+          → ⟦ IsLocalRing.residue
+                (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+                ⦃lrR = IsLocalRing-of_Fg fg⦄ ⟧
+              (⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z)
+            ≡ ⟦ IsLocalRing.residue
+                  (AdicCompletion (IsLocalRing.maximal_ideal R) R)
+                  ⦃lrR = IsLocalRing-of_Fg fg⦄ ⟧
+                y
+      mem y z h =
+          unfold IsLocalRing.residue in
+          (Ideal.Quotient.mk-eq-mk_iff_sub-mem _ _).1 (
+            subst
+              (λ J. ⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z - y ∈ J)
+              (sym (maximal_ideal-eq-map_of_Fg fg))
+              ((Submodule.restrict_scalars-mem R ⦃smulSR = _⦄ _ _).0 (
+                subst
+                  (λ S.
+                    ⟦ algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R) ⟧ z - y ∈ S)
+                  (Ideal.smul-top-eq-map {S = AdicCompletion (IsLocalRing.maximal_ideal R) R}
+                    (IsLocalRing.maximal_ideal R))
+                  h)))
 
-  pub of_mk-map-comp-Surjective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-      {I : Ideal R} (f : R →+* S) ⦃preIR : IsPrecomplete I R⦄
-      ⦃haus : IsHausdorff (Ideal.map· f I) S⦄
-      (h : Surjective ⟦ RingHom.comp (Ideal.Quotient.mk (Ideal.map· f I)) f ⟧)
-      → Surjective ⟦ f ⟧
-  unfolding AlgHom.to_linear_map Algebra.of_id DFunLike.coe Ideal.Quotient.mk SetLike.coe
-      Submodule.mk_q Submodule.restrict_scalars
-  of_mk-map-comp-Surjective {R} ⦃cR⦄ {S} ⦃cS⦄ ⦃rS⦄ {I} f ⦃preIR⦄ ⦃haus⦄ h =
-      let instance a = RingHom.to_algebra ⦃cS = cS⦄ f in
-      let instance m = Algebra.to_module ⦃cR = cR⦄ ⦃cA = cS⦄ in
-      let instance t = IsScalarTower.right ⦃cR = cR⦄ ⦃cA = cS⦄ in
-      let instance e =
-        (IsHausdorff.map-algebra_map_iff ⦃cR = cR⦄ ⦃cS = cS⦄ ⦃cM = cS⦄ ⦃stR = t⦄).0 haus in
-      let k =
-        AlgHom.to_linear_map ⦃cR = cR⦄ ⦃cA = cR⦄ ⦃cB = cS⦄ ⦃algRA = _⦄
-          (Algebra.of_id R ⦃cR = cR⦄ S) in
-      of_mk_q-comp-Surjective ⦃cR = cR⦄ ⦃cM = cR⦄ ⦃cN = cS⦄ ⦃preIM = preIR⦄ {f = k} (
-        subst (λ p. Surjective ⟦ ◌∘ₗ◌ ⦃cR = cR⦄ (Submodule.mk_q ⦃cR = cR⦄ ⦃cM = cS⦄ p) k ⟧)
-          (sym (Ideal.smul-top-eq-map ⦃cR = cR⦄ ⦃cS = cS⦄ I)) h)
+  pub ResidueField-map-Bijective {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → Bijective
+          ⟦ IsLocalRing.ResidueField.map
+            (algebra_map R (AdicCompletion (IsLocalRing.maximal_ideal R) R)) ⟧
+  ResidueField-map-Bijective R =
+      ResidueField-map-Bijective_of_Fg (Ideal.fg_of_IsNoetherianRing (IsLocalRing.maximal_ideal R))
 
--- ── rulesets
-pub ruleset simps = (LinearMap.reduce_mod_ideal_apply, AdicCompletion.map-id,
-    AdicCompletion.sum_inv_apply, AdicCompletion.sum-lof, AdicCompletion.sum_of,
-    AdicCompletion.AdicCauchySequence.map_apply_coe, AdicCompletion.component-sum_inv,
-    AdicCompletion.AdicCauchySequence.map-zero, AdicCompletion.map-val_apply,
-    AdicCompletion.pi_equiv_of_fintype_apply, AdicCompletion.pi_equiv_fin_apply,
-    AdicCompletion.map-mk, AdicCompletion.congr_symm_apply,
-    AdicCompletion.sum_equiv_of_fintype_symm_apply, AdicCompletion.sum_equiv_of_fintype_apply,
-    AdicCompletion.congr_apply, AdicCompletion.AdicCauchySequence.map-id, AdicCompletion.map-zero,
-    AdicCompletion.pi_apply_coe)
+  residue-smul-CotangentSpace {ℓ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃lrS : IsLocalRing S⦄ (s : S)
+      (m : IsLocalRing.CotangentSpace S)
+      → ◌•◌
+          ⦃i = (IsLocalRing.CotangentSpace.has_module
+            S).to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul⦄
+          (⟦ IsLocalRing.residue S ⟧ s)
+          m
+        ≡ s • m
+  residue-smul-CotangentSpace {S} s m =
+      subst
+        (λ (g : S →+* IsLocalRing.ResidueField S).
+          ◌•◌
+            ⦃i = (IsLocalRing.CotangentSpace.has_module
+              S).to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul⦄
+            (⟦ g ⟧ s) m
+          ≡ s • m)
+        (IsLocalRing.ResidueField.algebra_map-eq S)
+        (IsScalarTower.algebra_map-smul (IsLocalRing.ResidueField S)
+          ⦃stR = mathlib.RingTheory.Ideal.Cotangent.IsLocalRing.is_scalar_tower_cotangent_space S⦄ s
+          m)
+
+  pub span_finrank-maximal_ideal-eq {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      → Submodule.span_finrank (IsLocalRing.maximal_ideal
+          (AdicCompletion (IsLocalRing.maximal_ideal R) R))
+        ≡ Submodule.span_finrank (IsLocalRing.maximal_ideal R)
+  span_finrank-maximal_ideal-eq {R} =
+      IsLocalRing.span_finrank-maximal_ideal-eq-finrank-CotangentSpace_of_Fg (
+        subst (λ (J : Ideal (AdicCompletion 𝔪 R)). Ideal.Fg J) (sym maximal_ideal-eq-map)
+          (Ideal.Fg.map fg _))
+      ∙ frk
+      ∙ sym (IsLocalRing.span_finrank-maximal_ideal-eq-finrank-CotangentSpace_of_Fg fg)
+    where
+      𝔪 : Ideal R
+      𝔪 = IsLocalRing.maximal_ideal R
+
+      𝔪' : Ideal (AdicCompletion 𝔪 R)
+      𝔪' = IsLocalRing.maximal_ideal (AdicCompletion 𝔪 R)
+
+      fg : Ideal.Fg 𝔪
+      fg = Ideal.fg_of_IsNoetherianRing _
+
+      hle : 𝔪 ≤ Ideal.comap (Algebra.of_id R (AdicCompletion 𝔪 R)) 𝔪'
+      hle = le_of_eq (
+          sym (IsLocalRing.maximal_ideal-comap (algebra_map R _))
+          ∙ ap (λ (g : R →+* AdicCompletion 𝔪 R). Ideal.comap· g 𝔪')
+              (sym (Algebra.to_ring_hom-of_id _))
+          ∙ Ideal.comap-coe _ _)
+
+      f : IsLocalRing.CotangentSpace R →ₗ⟨ R ⟩ IsLocalRing.CotangentSpace (AdicCompletion 𝔪 R)
+      f = Ideal.map_cotangent _ _ _ hle
+
+      conv : (x : AdicCompletion 𝔪 R) → x ∈ 𝔪' ^ₙ 2 ↔ x ∈ LinearMap.ker (eval 𝔪 R 2)
+      conv x =
+          subst (λ (S : Submodule R (AdicCompletion 𝔪 R)). x ∈ 𝔪' ^ₙ 2 ↔ x ∈ S)
+            (sym (Ideal.smul-top-eq-map _) ∙ pow-smul-top-eq-ker-eval fg)
+            (Iff.trans
+              (subst (λ (J : Ideal (AdicCompletion 𝔪 R)). x ∈ 𝔪' ^ₙ 2 ↔ x ∈ J)
+                (ap (λ (J : Ideal (AdicCompletion 𝔪 R)). J ^ₙ 2) maximal_ideal-eq-map
+                  ∙ sym (Ideal.map-pow (algebra_map R _) 𝔪 2))
+                Iff.rfl)
+              (Iff.symm (Submodule.restrict_scalars-mem R _ x)))
+
+      eval_alg : (r : R)
+          → ⟦ eval 𝔪 R 2 ⟧ (⟦ algebra_map R (AdicCompletion 𝔪 R) ⟧ r) ≡ Submodule.Quotient.mk r
+      eval_alg r =
+          ap ⟦ eval 𝔪 R 2 ⟧
+            (algebra_map_apply 𝔪 r ∙ ap ⟦ of 𝔪 R ⟧ (Algebra.algebra_map_self_apply r))
+          ∙ eval_of 𝔪 R 2 r
+          ∙ Submodule.mk_q_apply _ r
+
+      inj : Injective ⟦ f ⟧
+      inj = (LinearMap.ker-eq-bot {f = f}).0 (
+          LinearMap.ker-eq-bot'.1 λ m hm.
+            obtain (Surjective.unfold (Ideal.to_cotangent-Surjective 𝔪) m) λ m' hm'.
+              let sq : Ideal R = ◌^◌ {β = ℕ} 𝔪 2 in
+              let h =
+                (Ideal.to_cotangent-eq-zero _ _).0
+                  (sym (Ideal.map_cotangent-to_cotangent _ _ _ hle m') ∙ ap ⟦ f ⟧ hm' ∙ hm) in
+              sym hm'
+              ∙ (Ideal.to_cotangent-eq-zero _ m').1 (
+                  subst (λ (K : Ideal R). m'.0 ∈ K) (Ideal.smul-eq-mul sq ⊤ ∙ Ideal.mul-top sq)
+                    ((Submodule.Quotient.mk-eq-zero (sq • ⊤)).0 (
+                      sym (eval_alg m'.0)
+                      ∙ LinearMap.mem-ker.0 (
+                          (conv _).0 (
+                            subst (λ (y : AdicCompletion 𝔪 R). y ∈ 𝔪' ^ₙ 2)
+                              (Algebra.of_id_apply _ m'.0) h))))))
+
+      lmem : (m' : ↥ 𝔪') (l : R) → Submodule.Quotient.mk l ≡ ⟦ eval 𝔪 R 2 ⟧ m'.0 → l ∈ 𝔪
+      lmem m' l hl =
+          subst (λ (K : Ideal R). l ∈ K)
+            (Ideal.smul-eq-mul (◌^◌ {β = ℕ} 𝔪 1) ⊤ ∙ Ideal.mul-top _ ∙ pow-one 𝔪)
+            (Ideal.Quotient.eq-zero_iff_mem.0 (
+              sym (transition_map-Ideal-mk 𝔪 (Nat.le-succ 1) l)
+              ∙ ap ⟦ transition_map 𝔪 R (Nat.le-succ 1) ⟧
+                  (sym (Ideal.Quotient.mk-eq-mk l) ∙ hl ∙ eval_apply 𝔪 R 2 m'.0)
+              ∙ transition_map-comp-eval_apply 𝔪 R (Nat.le-succ 1) m'.0
+              ∙ (mem-maximal_ideal_iff_eval-one-eq-zero m'.0).0 m'.1))
+
+      surj : Surjective ⟦ f ⟧
+      surj = Surjective.fold λ m.
+          obtain (Surjective.unfold (Ideal.to_cotangent-Surjective _) m) λ m' hm'.
+            obtain (Surjective.unfold (Submodule.Quotient.mk-Surjective _) (⟦ eval 𝔪 R 2 ⟧ m'.0))
+              λ l hl. ∣ (⟦ Ideal.to_cotangent 𝔪 ⟧ ⟮ l ， lmem m' l hl ⟯,
+                Ideal.map_cotangent-to_cotangent _ _ _ hle _
+                  ∙ (Ideal.to_cotangent-eq _ {y = m'}).1 (
+                      subst (λ (y : AdicCompletion 𝔪 R). y - m'.0 ∈ 𝔪' ^ₙ 2)
+                        (sym (Algebra.of_id_apply _ l))
+                        ((conv _).1 (
+                          LinearMap.mem-ker.1
+                            (LinearMap.map-sub _ _ _ ∙ sub-eq-zero.1 (eval_alg l ∙ hl)))))
+                  ∙ hm') ∣₁
+
+      E : IsLocalRing.CotangentSpace R ≃ₗ⟨ R ⟩ IsLocalRing.CotangentSpace (AdicCompletion 𝔪 R)
+      E = LinearEquiv.of_bijective f (Bijective.fold (inj, surj))
+
+      hEf : (y : IsLocalRing.CotangentSpace R) → ⟦ LinearEquiv.to_add_equiv E ⟧ y ≡ ⟦ f ⟧ y
+      hEf y = unfold DFunLike.coe in LinearEquiv.of_bijective_apply f y
+
+      smR : SMul (IsLocalRing.ResidueField R) (IsLocalRing.CotangentSpace R)
+      smR =
+          (IsLocalRing.CotangentSpace.has_module
+            R).to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul
+
+      smA :
+          SMul
+            (IsLocalRing.ResidueField (AdicCompletion 𝔪 R))
+            (IsLocalRing.CotangentSpace (AdicCompletion 𝔪 R))
+      smA =
+          (IsLocalRing.CotangentSpace.has_module (AdicCompletion 𝔪 R)
+            ).to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul
+
+      hcr : (r : IsLocalRing.ResidueField R) (m : IsLocalRing.CotangentSpace R)
+          → ⟦ LinearEquiv.to_add_equiv E ⟧ (◌•◌ ⦃i = smR⦄ r m)
+            ≡ ◌•◌ ⦃i = smA⦄
+                (⟦ IsLocalRing.ResidueField.map (algebra_map R (AdicCompletion 𝔪 R)) ⟧ r)
+                (⟦ LinearEquiv.to_add_equiv E ⟧ m)
+      hcr r m = obtain (Surjective.unfold IsLocalRing.residue-Surjective r) λ s hs.
+          subst
+            (λ (c : IsLocalRing.ResidueField R).
+              ⟦ LinearEquiv.to_add_equiv E ⟧ (◌•◌ ⦃i = smR⦄ c m)
+              ≡ ◌•◌ ⦃i = smA⦄
+                  (⟦ IsLocalRing.ResidueField.map (algebra_map R (AdicCompletion 𝔪 R)) ⟧ c)
+                  (⟦ LinearEquiv.to_add_equiv E ⟧ m))
+            hs
+            (ap ⟦ LinearEquiv.to_add_equiv E ⟧ (residue-smul-CotangentSpace s m)
+              ∙ hEf (s • m)
+              ∙ LinearMap.map-smul f s m
+              ∙ ap (λ (y : IsLocalRing.CotangentSpace (AdicCompletion 𝔪 R)). s • y) (sym (hEf m))
+              ∙ sym (
+                  residue-smul-CotangentSpace _ _
+                  ∙ IsScalarTower.algebra_map-smul (AdicCompletion 𝔪 R)
+                      ⦃stR = Ideal.is_scalar_tower_cotangent _⦄ s _)
+              ∙ ap
+                  (λ (c : IsLocalRing.ResidueField (AdicCompletion 𝔪 R)).
+                    ◌•◌ ⦃i = smA⦄ c (⟦ LinearEquiv.to_add_equiv E ⟧ m))
+                  (sym
+                    (IsLocalRing.ResidueField.map-residue (algebra_map R (AdicCompletion 𝔪 R)) s)))
+
+      frk :
+          finrank
+            (IsLocalRing.ResidueField (AdicCompletion 𝔪 R))
+            (IsLocalRing.CotangentSpace (AdicCompletion 𝔪 R))
+          ≡ finrank (IsLocalRing.ResidueField R) (IsLocalRing.CotangentSpace R)
+      frk =
+          unfold finrank in
+          ap ⟦ Cardinal.to_nat ⟧ (
+            sym (
+              rank-eq_of_equiv-equiv _ (LinearEquiv.to_add_equiv E) (ResidueField-map-Bijective R)
+                hcr))
+
+pub from AdicCompletion use
+    is_local_ring as AdicCompletion-is_local_ring,
+    is_local_hom_maximal_ideal as AdicCompletion-is_local_hom_maximal_ideal,
+    is_adic_complete_maximal_ideal as AdicCompletion-is_adic_complete_maximal_ideal

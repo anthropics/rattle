@@ -1,29 +1,53 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-mod AddScaled
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+-- `add_scaled` in AVX2: eight elements at a time, and then the rest one by one.
 
 from Prim.Native.Nat use ℕ
-use Rattle.assembly.crate.assembly as assembly
-use Rattle.assembly.crate.needs as needs
-from native.List use get_elem?-eq-get_or, get_or-set-ne, get_or-set_same
+from RattleAssembly.Body use Body
+from RattleAssembly.Notation use
+    Instruction, above, above_or_equal, add, at, cmp, imm, imul, inc, indexed, jcc, jmp, label, lea,
+    mem, mov, narrow, r8, rax, rcx, rdi, rdx, reg, ret, rsi, size32, store, vaddress, vmovd, vpadd,
+    vpbroadcast, vpmull, vreg, vstore, vzeroupper
+from std.List use List, [], ◌∷◌
 
-pub add_scaled-asm-by_hand {𝓁} : assembly.add_scaled {𝓁}
-add_scaled-asm-by_hand _ to from scale _ same_length =
-    AddScaled.implements to.old from.now scale same_length
+abbrev pub blocks : ℕ
+blocks = 0
 
-pub add_scaled-loop-index-preserved {𝓁} : needs.add_scaled-loop-index-preserved-goal {𝓁}
-add_scaled-loop-index-preserved known =
-    let (same_end, done, left) = known.loop-index.invariant in
-    (same_end,
-      λ i is_done. grind (get_elem?-eq-get_or {A = ℕ} _ 0, get_or-set-ne, get_or-set_same),
-      λ i is_left. grind get_or-set-ne)
+abbrev pub singles : ℕ
+singles = 1
 
-pub add_scaled-returns {𝓁} : needs.add_scaled-returns-goal {𝓁}
-add_scaled-returns known i is_in = rw (← known.loop-index.invariant.0, known.end-to) (known.loop-index.invariant.1 i omega)
+abbrev pub finish : ℕ
+finish = 2
 
-pub sums-returns {𝓁} : needs.sums-returns-goal {𝓁}
-sums-returns known = known.add_scaled.ensures.value 10 omega
+-- `to` is in rdi and rsi, `from` in rdx and rcx, and `scale` in r8. rax is the index.
+abbrev pub code : List Instruction
+code =
+    vmovd 1 r8
+    ∷ vpbroadcast size32 1 (vreg 1)
+    ∷ mov rax (imm 0)
+    ∷ label blocks
+    ∷ lea rcx (at rax 8)
+    ∷ cmp rcx (reg rsi)
+    ∷ jcc above singles
+    ∷ vpmull size32 0 1 (vaddress (indexed rdx rax size32 0))
+    ∷ vpadd size32 0 0 (vaddress (indexed rdi rax size32 0))
+    ∷ vstore (indexed rdi rax size32 0) 0
+    ∷ mov rax (reg rcx)
+    ∷ jmp blocks
+    ∷ label singles
+    ∷ cmp rax (reg rsi)
+    ∷ jcc above_or_equal finish
+    ∷ narrow (mov rcx (reg r8))
+    ∷ narrow (imul rcx (mem (indexed rdx rax size32 0)))
+    ∷ narrow (add rcx (mem (indexed rdi rax size32 0)))
+    ∷ store size32 (indexed rdi rax size32 0) rcx
+    ∷ inc rax
+    ∷ jmp singles
+    ∷ label finish
+    ∷ vzeroupper
+    ∷ ret
+    ∷ []
+
+abbrev pub body : Body
+body = record { code = code; Claims = Unit }

@@ -2,41 +2,36 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Apic
-public import X86.State.Regs
+public import X86.State.Interrupt
 
-/-! Events that arrive between instructions, and where they can go. -/
+/-! Points inside an instruction or a delivery at which a guest may exit. -/
 
 @[expose] public section
 namespace X86
 
-inductive Arrival
-  | init | sipi | nmi | interrupt | user
-  /-- A virtual NMI, or the exit for its window. It wakes a processor as an NMI does. -/
-  | virtualNmi
-  /-- Anything else that guest mode owes before the next instruction, such as a virtual interrupt,
-  an exit or a trap. It wakes a processor as an interrupt does. -/
-  | owed
-  /-- Intel's preemption timer has run out. -/
-  | preemption
-  /-- A virtual interrupt was posted: AMD's doorbell, or Intel's notification vector. -/
-  | doorbell
+inductive TaskSource | call | iret | jump | gate
   deriving DecidableEq
 
-def Arrival.all : List Arrival :=
-  [.init, .sipi, .nmi, .interrupt, .user, .virtualNmi, .owed, .preemption, .doorbell]
+structure TaskRequest where
+  target : Selector
+  source : TaskSource
+  errorCode : Option (Bits 64)
+  /-- The registers that the old task would save. -/
+  leaving : Regs
 
-inductive Route
-  /-- Treat it as a processor without virtual machines does. -/
-  | deliver
-  /-- Leave it pending. -/
-  | block
-  /-- Hand it to guest mode, which may exit. -/
-  | divert
-  deriving DecidableEq
-
-def Route.divertIf (b : Bool) : Route := if b then .divert else .deliver
-
-def Route.unless (x : Route) (b : Bool) : Route := if b then .block else x
+/-- What a guest tells its host, which may take over. -/
+inductive GuestNotice
+  | delivering (e : Interrupt) (returnTo : Bits 64)
+  | delivered
+  /-- The delivery of a user interrupt starts. -/
+  | userInterrupt
+  /-- An instruction faults: where it ends, and whether it would have read the place that the
+  host's tables refuse it to write. -/
+  | refused (next : Bits 64) (readsFirst : Option Bool)
+  /-- A register of the virtual interrupt controller is about to be written. -/
+  | writesApic (offset : Nat)
+  | lockedBus
+  | taskSwitch (x : TaskRequest)
+  | exit (x : VmExit)
 
 end X86

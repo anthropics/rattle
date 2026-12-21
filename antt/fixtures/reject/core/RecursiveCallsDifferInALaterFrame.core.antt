@@ -1,11 +1,19 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two stuck values answer one recursive call, and are then applied to `a` and to `b`.
+-- snd asks for n a t ≡ n b f, and t is not f, so bad is refused whatever the checker remembers. It may remember from fst that
+-- the towers a and b, 100 high, are equal ("two values once found equal", "Remembering
+-- decided judgments"); that settles the first field only. Twin: accept/core/RememberedFieldBeforeOneThatDiffersTwin.
 
-data Nat : Type 0 where
-  zero : Nat
-  suc : Nat → Nat
+data Two : Type 0 where
+  t : Two
+  f : Two
 
-bad : (w a b : Nat) → (P : Nat → Type 0) → let F : Nat → Nat → Nat → Nat = elim Nat {0} (λ _. Nat → Nat → Nat) (λ y z. z) (λ k ih y. elim Nat {0} (λ _. Nat → Nat) (ih w) (λ m i z. y) y) in P (let r : Nat → Nat = F (suc (suc zero)) zero in r a) → P (let r : Nat → Nat = F (suc (suc zero)) zero in r b)
-bad = λ w a b P h. h
+data T : Type 0 where
+  l : T
+  n : T → Two → T
+
+bad : let g : T → T = λ x. n (n (n (n x t) t) t) t in let h : T → T = λ x. g (g (g (g (g x)))) in
+      let a : T = h (h (h (h (h l)))) in let b : T = h (h (h (h (h l)))) in
+      (P : T → Type 0) (p : P (n a t)) → {fst : P (n b t); snd : P (n b f)}
+bad = λ P p. record {fst = p; snd = p}

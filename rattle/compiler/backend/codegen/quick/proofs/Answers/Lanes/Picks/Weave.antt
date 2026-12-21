@@ -2,70 +2,147 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Weave {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod Products {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Values.Weaving use
-    both_picked, halves_picked, in_turns_picked, only_first, only_second
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use
+    joins, on_made, then_on_it, turned, with_constant
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Working use
+    multiplies_in_halves, multiplies_in_pairs
 from RattleLemmas.Proofs.Rules use bounds
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
 
-pub lanes-picks-weave-pick-requires : goal.lanes-picks-weave-pick-requires-goal
-lanes-picks-weave-pick-requires known = grind_qf
+pub lanes-products-carried-crossed-first-requires :
+    goal.lanes-products-carried-crossed-first-requires-goal
+lanes-products-carried-crossed-first-requires known = grind_qf
 
-pub lanes-picks-weave-pick-then-first-requires :
-    goal.lanes-picks-weave-pick-then-first-requires-goal
-lanes-picks-weave-pick-then-first-requires known = grind_qf
+pub lanes-products-carried-crossed-second-requires :
+    goal.lanes-products-carried-crossed-second-requires-goal
+lanes-products-carried-crossed-second-requires known = grind_qf
 
-pub lanes-picks-weave-pick-some-requires : goal.lanes-picks-weave-pick-some-requires-goal
-lanes-picks-weave-pick-some-requires known = grind_qf
+pub lanes-products-carried-on_lanes-sum-requires :
+    goal.lanes-products-carried-on_lanes-sum-requires-goal
+lanes-products-carried-on_lanes-sum-requires known = grind_qf
 
-pub lanes-picks-weave-pick-others-requires : goal.lanes-picks-weave-pick-others-requires-goal
-lanes-picks-weave-pick-others-requires known = grind_qf
+pub lanes-products-carried-at_once-requires-clause-exist :
+    goal.lanes-products-carried-at_once-requires-clause-exist-goal
+lanes-products-carried-at_once-requires-clause-exist known = grind_qf
 
-pub lanes-picks-weave-on_lanes-requires : goal.lanes-picks-weave-on_lanes-requires-goal
-lanes-picks-weave-on_lanes-requires known = grind_qf
+pub lanes-products-carried-returns-clause-meaning :
+    goal.lanes-products-carried-returns-clause-meaning-goal
+lanes-products-carried-returns-clause-meaning known =
+    then_on_it
+      (joins known.crossed-first.ensures.meaning (turned known.crossed-second.ensures.meaning)
+        known.on_lanes-sum.ensures.meaning)
+      known.at_once.ensures.meaning
 
-pub lanes-picks-weave-returns-clause-meaning : goal.lanes-picks-weave-returns-clause-meaning-goal
-lanes-picks-weave-returns-clause-meaning known = elim known.if-second.branch [
-  | inl way ↦
-      bridge.but (way.value-is 0)
-        (simp way.value-is (rw way.if-second.is (only_first _ way.pick.ensures.meaning), refl))
-  | inr way ↦ elim way.if-first.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp (way.value-is, way_2.value-is)
-          (rw way_2.if-first.is (only_second _ way_2.pick-then-first.ensures.meaning), refl))
-    | inr way_2 ↦ bridge.but (way.value-is 0) (
-        simp (way.value-is, way_2.value-is)
-          (both_picked _ _ way_2.pick-some.ensures.meaning way_2.pick-others.ensures.meaning
-              way_2.on_lanes-else-first.ensures.meaning,
-            refl))
-  ]
-]
+pub lanes-products-carried-returns-clause-exists :
+    goal.lanes-products-carried-returns-clause-exists-goal
+lanes-products-carried-returns-clause-exists known = search bounds
 
-pub lanes-picks-weave-returns-clause-exists : goal.lanes-picks-weave-returns-clause-exists-goal
-lanes-picks-weave-returns-clause-exists known = elim known.if-second.branch [
-  | inl way ↦ search bounds
-  | inr way ↦ elim way.if-first.branch [ inl way_2 ↦ search bounds | inr way_2 ↦ search bounds ]
-]
+pub lanes-products-crossed-at_once-upper-requires-clause-exist :
+    goal.lanes-products-crossed-at_once-upper-requires-clause-exist-goal
+lanes-products-crossed-at_once-upper-requires-clause-exist known = grind_qf
 
-pub lanes-picks-weave-returns-in-Some-clause-meaning :
-    goal.lanes-picks-weave-returns-in-Some-clause-meaning-goal
-lanes-picks-weave-returns-in-Some-clause-meaning known =
-    let turns = rw known.in-Some.is at known.half_in_turns.ensures.value in
-    let size : known.byte.result ≡ known.args.size =
-      grind_qf only (known.byte.ensures.value, turns) in
-    in_turns_picked _ _ _ _ turns (rw size at known.on_lanes.ensures.meaning)
+pub lanes-products-crossed-on_lanes-requires : goal.lanes-products-crossed-on_lanes-requires-goal
+lanes-products-crossed-on_lanes-requires known = grind_qf
 
-pub lanes-picks-join_halves-returns-clause-meaning :
-    goal.lanes-picks-join_halves-returns-clause-meaning-goal
-lanes-picks-join_halves-returns-clause-meaning known =
-    halves_picked _ _ _ _ known.requires.halves (omega only, omega only)
-      known.pick-low.ensures.meaning known.pick-high.ensures.meaning known.on_lanes.ensures.meaning
+pub lanes-products-crossed-returns-clause-meaning :
+    goal.lanes-products-crossed-returns-clause-meaning-goal
+lanes-products-crossed-returns-clause-meaning known =
+    turned (on_made known.at_once-upper.ensures.meaning (turned known.on_lanes.ensures.meaning))
 
-pub lanes-picks-join_halves-returns-clause-exists :
-    goal.lanes-picks-join_halves-returns-clause-exists-goal
-lanes-picks-join_halves-returns-clause-exists known = search bounds
+pub lanes-products-crossed-returns-clause-exists :
+    goal.lanes-products-crossed-returns-clause-exists-goal
+lanes-products-crossed-returns-clause-exists known = grind_qf
+
+pub lanes-products-even-on_lanes-product-requires :
+    goal.lanes-products-even-on_lanes-product-requires-goal
+lanes-products-even-on_lanes-product-requires known = grind_qf
+
+pub lanes-products-even-filled-low-requires : goal.lanes-products-even-filled-low-requires-goal
+lanes-products-even-filled-low-requires known = grind_qf
+
+pub lanes-products-even-on_lanes-requires : goal.lanes-products-even-on_lanes-requires-goal
+lanes-products-even-on_lanes-requires known = grind_qf
+
+pub lanes-products-even-returns-clause-meaning :
+    goal.lanes-products-even-returns-clause-meaning-goal
+lanes-products-even-returns-clause-meaning known =
+    then_on_it known.on_lanes-product.ensures.meaning
+      (with_constant known.filled-low.ensures.meaning known.on_lanes.ensures.meaning)
+
+pub lanes-products-even-returns-clause-exists : goal.lanes-products-even-returns-clause-exists-goal
+lanes-products-even-returns-clause-exists known =
+    grind_qf only (known.on_lanes-product.ensures.exists, known.filled-low.ensures.exists,
+      known.on_lanes.ensures.exists)
+
+pub lanes-products-odd-at_once-first-requires-clause-exist :
+    goal.lanes-products-odd-at_once-first-requires-clause-exist-goal
+lanes-products-odd-at_once-first-requires-clause-exist known = grind_qf
+
+pub lanes-products-odd-at_once-second-requires-clause-exist :
+    goal.lanes-products-odd-at_once-second-requires-clause-exist-goal
+lanes-products-odd-at_once-second-requires-clause-exist known = grind_qf
+
+pub lanes-products-odd-on_lanes-product-requires :
+    goal.lanes-products-odd-on_lanes-product-requires-goal
+lanes-products-odd-on_lanes-product-requires known = grind_qf
+
+pub lanes-products-odd-at_once-requires-clause-exist :
+    goal.lanes-products-odd-at_once-requires-clause-exist-goal
+lanes-products-odd-at_once-requires-clause-exist known = grind_qf
+
+pub lanes-products-odd-returns-clause-meaning : goal.lanes-products-odd-returns-clause-meaning-goal
+lanes-products-odd-returns-clause-meaning known =
+    let product =
+      on_made known.at_once-second.ensures.meaning known.on_lanes-product.ensures.meaning in
+    then_on_it (turned (on_made known.at_once-first.ensures.meaning (turned product)))
+      known.at_once.ensures.meaning
+
+pub lanes-products-odd-returns-clause-exists : goal.lanes-products-odd-returns-clause-exists-goal
+lanes-products-odd-returns-clause-exists known = grind_qf only (known.at_once-first.ensures.exists,
+    known.at_once-second.ensures.exists, known.on_lanes-product.ensures.exists,
+    known.at_once.ensures.exists)
+
+pub lanes-products-of_bytes-even-even-requires :
+    goal.lanes-products-of_bytes-even-even-requires-goal
+lanes-products-of_bytes-even-even-requires known = grind_qf
+
+pub lanes-products-of_bytes-odd-odd-requires : goal.lanes-products-of_bytes-odd-odd-requires-goal
+lanes-products-of_bytes-odd-odd-requires known = grind_qf
+
+pub lanes-products-of_bytes-on_lanes-requires : goal.lanes-products-of_bytes-on_lanes-requires-goal
+lanes-products-of_bytes-on_lanes-requires known = grind_qf
+
+pub lanes-products-of_bytes-returns-clause-meaning :
+    goal.lanes-products-of_bytes-returns-clause-meaning-goal
+lanes-products-of_bytes-returns-clause-meaning known =
+    multiplies_in_pairs known.args.lane known.args.left known.args.right _ known.requires.sized (
+      joins known.even-even.ensures.meaning known.odd-odd.ensures.meaning
+        known.on_lanes.ensures.meaning)
+
+pub lanes-products-of_bytes-returns-clause-exists :
+    goal.lanes-products-of_bytes-returns-clause-exists-goal
+lanes-products-of_bytes-returns-clause-exists known = grind_qf
+
+pub lanes-products-of_words-on_lanes-low-requires :
+    goal.lanes-products-of_words-on_lanes-low-requires-goal
+lanes-products-of_words-on_lanes-low-requires known = grind_qf
+
+pub lanes-products-of_words-carried-high-requires :
+    goal.lanes-products-of_words-carried-high-requires-goal
+lanes-products-of_words-carried-high-requires known = grind_qf
+
+pub lanes-products-of_words-on_lanes-requires : goal.lanes-products-of_words-on_lanes-requires-goal
+lanes-products-of_words-on_lanes-requires known = grind_qf
+
+pub lanes-products-of_words-returns-clause-meaning :
+    goal.lanes-products-of_words-returns-clause-meaning-goal
+lanes-products-of_words-returns-clause-meaning known =
+    multiplies_in_halves known.args.lane known.args.left known.args.right _ known.requires.sized (
+      joins known.on_lanes-low.ensures.meaning known.carried-high.ensures.meaning
+        known.on_lanes.ensures.meaning)
+
+pub lanes-products-of_words-returns-clause-exists :
+    goal.lanes-products-of_words-returns-clause-exists-goal
+lanes-products-of_words-returns-clause-exists known = grind_qf

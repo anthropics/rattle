@@ -1,238 +1,220 @@
-# The types of fields that `crates/antt-elab/src/matter/parse.rs` declares
+# The types of fields that `crates/antt-elab/src/matter/reason.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `AfterTheLastStatement`
+## `Clause`
 
-What comes after the last statement of a `do` block.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `a-line-that-went-on` | `ALineThatWentOn` | something else, and a line behind a `do` block inside the statement was read as part of the statement | none |
-| `an-in-on-the-next-line` | `AnInOnTheNextLine` | an `in` at the statements' column, which has ended the block, and the statement is a `let` | none |
-| `something-else` | `SomethingElse` | something of which the sentence says nothing | none |
-| `the-semicolon-of-a-record` | `TheSemicolonOfARecord` | on the same line, a `;`, which is a record's and has ended the block | none |
-
-## `BarGroup`
-
-A group in square brackets whose parts are set apart by bars.
+One clause of a reason.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `a-system` | `ASystem` | the faces of a system | none |
-| `the-cases` | `TheCases` | the cases of an `elim` | none |
-| `the-tubes` | `TheTubes` | the tubes of a composition | none |
+| `abbreviation-with-a-line` | `AbbreviationWithALine` | Another module's `abbrev` that has an `unfolding` line and does not unfold where the refusal was made, though this module may unfold all that it waits for: a hint that may not bear. `waits_for`: the definitions that must unfold for it to unfold there, which a trial run adds to the `unfolding` line. `passed_on_by`: one of those is named through this module, so the name serves only if the module passes it on as `unfoldable`. `in_a_body`: the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration. | `named: NamedItem`; `waits_for: Vec<NamedItem>`; `passed_on_by: Option<NamedItem>`; `in_a_body: bool` |
+| `constant-of-a-form` | `ConstantOfAForm` | a stuck constant among the refusal's terms that an `unfold … in` stands for: a hint that may not bear. `named`: the constant, or the `let` by which the terms show it. `waits_for`: the definitions that must unfold for it to compute where the refusal was made, which a trial run adds to the `unfolding` line. | `named: NamedItem`; `by_a_let: bool`; `waits_for: Vec<NamedItem>` |
+| `decided-earlier` | `DecidedEarlier` | The first argument in which the two types of a mismatch differ is, in the expected one, an implicit argument that an earlier text has decided: a hint that may not bear. `by`: that text, abridged. `an_end`: that argument is an end of a path. `whole`: that text is headed by the bare name of a constructor of a block around: its whole path. | `implicit: StandsFor`; `by: Quoted`; `an_end: bool`; `whole: Option<Quoted>` |
+| `do-not-unfold` | `DoNotUnfold` | The definitions that do not unfold where the refusal was made, with what to do about each sort of them: up to four hints that may not bear, one of them on proofs that `omega` found (`Elab::shut_among`). They are those among the refusal's terms; or, where its terms were not written out, those that the declaration's text has mentioned so far. `may_be_unfolded`: those that this module may unfold, in the order in which they are told. Two that read alike (one name from two modules) are told once, and both are here. `a_trial_unfolds`: the same by their whole names, in the order in which they were met: what a trial run adds to the `unfolding` line. `in_a_body`: the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration. `native`: operations of native extensions, which nobody can mark, by their modules. `laws`: which laws to rewrite those by, if there are any. `barred`: those that this module may not unfold, by the modules that declare them. | `may_be_unfolded: Vec<Shut>`; `a_trial_unfolds: Vec<NamedItem>`; `in_a_body: bool`; `native: Vec<OfAModule>`; `laws: Option<NativeLaws>`; `barred: Vec<OfAModule>` |
+| `in-words` | `InWords` | a clause that is not converted yet | `said: NotYet` |
+| `not-in-scope` | `NotInScope` | the variables that the sentence's terms show and that the text cannot name where the refusal stands | `variables: Vec<Unnamed>` |
+| `of-these-kinds` | `OfTheseKinds` | What the kinds of the two types of a mismatch suggest: a hint that may not bear (`Elab::what_the_two_types_suggest`). | `kinds: Kinds` |
+| `stand-by-signature` | `StandBySignature` | the definitions behind the refusal's terms that were admitted without their bodies, since they or their `mutual` blocks have holes: a hint that may not bear. `refused`: the body of one of them was refused | `definitions: Vec<NamedItem>`; `refused: bool` |
+| `waits-on` | `WaitsOn` | The definition that a type, or a value, waits on, which a computation has come to: a hint that may not bear (`Elab::waits_on`). `of`: what waits on it. `a_trial_unfolds_it`: this module may unfold it, so a trial run can try. | `of: Waits`; `definition: NamedItem`; `remedy: Remedy`; `a_trial_unfolds_it: bool` |
+| `what-is-shown` | `WhatIsShown` | what the metavariables that the sentence shows stand for, and where each written `_` whose value it shows got that value (`Elab::whose_blanks`). ALL of them: the words stop at four and at three, and say how many more there are. | `shown: Vec<Shown>`; `decided: Vec<Decided>` |
+| `why-different` | `WhyDifferent` | why the solver answered "different": a fact that no later information can change (`Elab::because`) | `why: Box<Solvers>` |
 
-## `DelimitersCounted`
+## `Decided`
 
-How the delimiters of an imported syntax were counted to find where a use ends.
+A written `_` whose value is part of what the sentence shows.
 
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `outside-comments-and-quoted-texts` | `OutsideCommentsAndQuotedTexts` | each but those in a comment of antt's and in a quoted text of antt's | none |
-| `wherever-they-stand` | `WhereverTheyStand` | each wherever it stands, in a string or a comment of either language too | none |
+| Field | Type | What it is |
+|---|---|---|
+| `blank` | `Place` |  |
+| `when` | `Option<Stretch>` | the text at whose check it was given its value, where that is known |
 
-## `FaultOfAnExtent`
+## `Edit`
 
-What is wrong with a plug-in's answer on where a use of its syntax ends.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `answered-no-place` | `AnsweredNoPlace` | the byte that it gave is no place in the text behind the opener | `byte: usize` |
-| `answered-where-no-closer-stands` | `AnsweredWhereNoCloserStands` | at the byte that it gave the closer does not stand | `byte: usize` |
-| `asked-to-read-from-no-place` | `AskedToReadFromNoPlace` | before it answered, it asked antt to read antt text from a byte that is no place in the body | `byte: usize` |
-| `refused-at-no-place` | `RefusedAtNoPlace` | it refused the use at a place that is none in the text at or behind the opener `start`: the bytes at which it refused: the first, and the one behind the last. `saying`: what it said. | `start: u32`; `end: u32`; `saying: Box<NotYet>` |
-
-## `MadeFor`
-
-What antt made a segment of a name for.
+Where to write by hand what a metavariable stands for.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `a-body` | `ABody` | `f.@unfolding` | none |
-| `a-function-of-a-where-block` | `AFunctionOfAWhereBlock` | `f.@where.g` | none |
-| `an-abbrev-of-a-block` | `AnAbbrevOfABlock` | `f.@abbrev` | none |
-| `an-unfold-in` | `AnUnfoldIn` | `x.@unfold-1` | none |
-| `something-else` | `SomethingElse` | `f.@3`, or another of which the sentence says no more | none |
+| `blank` | `Blank` | the term for that `_` | none |
+| `field` | `Field` | `{field = …}` at that constructor | `field: NamedItem`; `constructor: NamedItem` |
+| `implicit` | `Implicit` | `{binder = …}` at that `head` | `binder: NamedItem`; `head: NamedItem` |
 
-## `MarksBefore`
+## `Kinds`
 
-What marks stand before, that does not take them.
+The kinds of the type that a term has and of the one that is expected of it (`Clause::OfTheseKinds`).
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `an-unfolding-line` | `AnUnfoldingLine` | an `unfolding` line | none |
-| `axiom-before-no-signature` | `AxiomBeforeNoSignature` | `axiom` is among them, and no signature follows | none |
-| `mark-of-a-body-before-no-definition` | `MarkOfABodyBeforeNoDefinition` | a mark that speaks of a body stands before a declaration that has none | none |
-| `no-declaration` | `NoDeclaration` | nothing that a declaration begins with | none |
-| `pub-before-a-block` | `PubBeforeABlock` | `pub` is among them, and a `mutual` or a `mod _` block follows | none |
+| `a-fact-about-numbers` | `AFactAboutNumbers` | An order between native numbers is expected; or an equation with a variable, where it or the term's own has an operation on them at an end; or `⊥`, of a term that proves an order or such an equation. `an_equation_for_none`: the term proves an equation, and none is expected. | `an_equation_for_none: bool` |
+| `a-function-for-none` | `AFunctionForNone` | the term has a function type, and none is expected | none |
+| `a-path-and-an-id` | `APathAndAnId` | one of the two is a path type, and the other the prelude's `Id` | none |
+| `a-proof-of-an-equation-for-none` | `AProofOfAnEquationForNone` | the term has a path type, and no extension type is expected | none |
+| `arithmetic-in-an-index` | `ArithmeticInAnIndex` | as printed, the two are of one data type, not a built-in one, and first differ at an index where an operation on native numbers has a variable in it | none |
+| `no-function-for-a-function` | `NoFunctionForAFunction` | a function type is expected, and the term's type is none | none |
+| `no-proof-for-an-equation` | `NoProofForAnEquation` | a path type is expected, and the term's type is no extension type | none |
 
-## `NotReadBack`
+## `LevelShown`
 
-Why a body that a plug-in gave to the formatter would not be read back as one body.
+A level metavariable that a sentence shows.
 
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `begins-a-token-with-the-brace` | `BeginsATokenWithTheBrace` | the syntax opens with `{`, and with the body's first character, `-` or `!`, that makes one token of antt's | `first: Quoted` |
-| `ends-early` | `EndsEarly` | read again, it ends at a closer inside it `after`: so many of its bytes stand before that closer. `of`: so many bytes it has. | `after: usize`; `of: usize` |
-| `holds-a-forbidden-character` | `HoldsAForbiddenCharacter` | it holds a character that no text of antt's may hold `code_point`: the character's number in Unicode. | `code_point: u32` |
-| `refused` | `Refused` | read again, it is refused `saying`: what is said of it. | `saying: Box<NotYet>` |
+| Field | Type | What it is |
+|---|---|---|
+| `shown_as` | `MetaName` |  |
+| `solved_to` | `Option<ShownLevel>` | it has been solved since, to a compound level, and a text that is printed as recorded still writes it |
+| `stands_for` | `NotYet` |  |
+| `at` | `Place` | where it was introduced |
 
-## `Note`
+## `NativeLaws`
 
-A note that the parser puts after what it has found, in brackets: a likely cause, or antt's way of what the text may have meant. (An entry of the message's additions: `crate::matter::Added::NotedByTheParser`.)
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `if-meant-as-a-name` | `IfMeantAsAName` | how the reserved word at the error's place is written as a name | `word: Rw` |
-| `part-is-no-name` | `PartIsNoName` | a name at or before the error has a part that is no name | `at: crate::message::Place`; `name: Quoted` |
-| `read-as-one-name` | `ReadAsOneName` | a name near the error looks like a square bracket set tight against what it holds | `name: Quoted` |
-| `read-as-one-name-in-short` | `ReadAsOneNameInShort` | the same, as the layout pass says it, which does not say that `` and `` are characters of names | `name: Quoted` |
-| `semicolon-ended-a-do-block` | `SemicolonEndedADoBlock` | the `;` before the record's field that is refused has ended a `do` block | `at: crate::message::Place` |
-| `slip-of-form` | `SlipOfForm` | what the text may have been meant for, by its form | `slip: Slip` |
-| `stray-sign` | `StraySign` | a sign of antt's own stands where it cannot: what it may have been meant for | `sign: Quoted` |
-| `written-so-elsewhere` | `WrittenSoElsewhere` | something at or before the error is written as in another language: antt's way of it | `written: Quoted` |
-
-## `NumeralReadAs`
-
-What a numeral is read as that must fit in 32 bits.
+By which laws to rewrite what a native operation does not compute (`report::native_laws`).
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `a-precedence-level` | `APrecedenceLevel` | the precedence of a fixity line | none |
-| `a-projection` | `AProjection` | the number of a positional field | none |
-| `a-universe-level` | `AUniverseLevel` | a universe level, or what is added to one | none |
+| `of-its-module` | `OfItsModule` | those that the operation's own module states | none |
+| `of-the-numbers` | `OfTheNumbers` | one of the operations is the native numbers', and the set has clauses of none | none |
+| `unary-clauses` | `UnaryClauses` | the set `unary_clauses` has clauses of one of the operations | none |
 
-## `Slip`
+## `OfAModule`
 
-A slip of form, that no single spelling shows. The lexer, the parser or the scope checker knows it where it refuses the text, and asks for its hint there by name (`crate::habits::of_a_slip`).
+Definitions of one module.
 
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `as-in-a-records-value` | `AsInARecordsValue` | `record { x as y = e }` | none |
-| `as-pattern` | `AsPattern` | `n@(suc m)` in a pattern (the lexer says it of every `@` but a mark's, `x@1`: it cannot tell a pattern from a term) | none |
-| `ascription` | `Ascription` | `(e : A)` right of a `=` | none |
-| `bare-number` | `BareNumber` | `from M use 0`, `3 : A`, `λ 0. e`, `(0 : A) → B` | none |
-| `binders-before-the-colon` | `BindersBeforeTheColon` | `f (x : A) : B`, `f (x : A) = e` | none |
-| `braces-after-a-lambda` | `BracesAfterALambda` | `λ { p → a ; q → b }`, `λ where`; `λ {x y}. e`, `λ {x : A}. e` | none |
-| `call-after-elim` | `CallAfterElim` | `elim f x [ … ]` | none |
-| `call-as-a-cap` | `CallAsACap` | `hcom 0 1 f x [ … ]` | none |
-| `colon-set-tight` | `ColonSetTight` | `record { f: A }`, `f: A`, `let x: A = e`, `{x: A} → B`, `λ (x: A). e` | none |
-| `comma-in-a-name` | `CommaInAName` | `C[◌,◌] : A` | none |
-| `comma-in-a-record` | `CommaInARecord` | `record { f = a, g = b }`, `record { f : A, g : B }`, or nothing between the fields | none |
-| `copattern` | `Copattern` | `p .f = e`, `f .n x = e` | none |
-| `data-with-no-type` | `DataWithNoType` | `data T = A \| B`, `data T where` | none |
-| `dotted-label-in-a-literal` | `DottedLabelInALiteral` | `record { p.x = e }` | none |
-| `empty-parentheses-after-a-name` | `EmptyParenthesesAfterAName` | `s.len()`, `f()` | none |
-| `function-type-in-the-middle` | `FunctionTypeInTheMiddle` | `⌜ (x : A) → B ⌝` | none |
-| `in-ends-a-statement` | `InEndsAStatement` | `let x = a in` before the next statement of a `do` block | none |
-| `instance-brackets-after-a-lambda` | `InstanceBracketsAfterALambda` | `λ ⦃x y⦄. e`, `λ ⦃x : A⦄. e` | none |
-| `instance-of-another-form` | `InstanceOfAnotherForm` | a block under `instance`, `instance m : T where`, a field `instance f : A` | none |
-| `leading-bar` | `LeadingBar` | `\| p = e`, `\| c : T` | none |
-| `let-of-a-function` | `LetOfAFunction` | `let f x = e` | none |
-| `let-of-two` | `LetOfTwo` | `let x = a`, and then a second binding or a type, where `in` is wanted | none |
-| `let-with-no-in` | `LetWithNoIn` | `let x = a` at the end of a clause | none |
-| `or-pattern` | `OrPattern` | `elim e [ p \| q ↦ a ]`, `f (p \| q) = a` | none |
-| `pasted-mark` | `PastedMark` | `record { ‹private a.R.f› = e }` | none |
-| `section` | `Section` | `(a +)`, `(+ a)` | none |
-| `several-in-a-brace` | `SeveralInABrace` | `r { f = a; g = b }`, `f {x = a, y = b}` | none |
-| `several-names-before-a-colon` | `SeveralNamesBeforeAColon` | `x y : A` or `x, y : A`, as fields or as a signature | none |
-| `two-braces` | `TwoBraces` | `{{x : A}} → B`, `f {{x = e}}` | none |
-| `unnamed-in-braces` | `UnnamedInBraces` | `f {suc n} = e`, `f {g x}`, `f {A x} = e` | none |
-| `unnamed-in-instance-brackets` | `UnnamedInInstanceBrackets` | `⦃C A⦄ → B`, `f ⦃g x⦄` | none |
+| Field | Type | What it is |
+|---|---|---|
+| `module` | `NamedItem` |  |
+| `definitions` | `Vec<NamedItem>` |  |
 
-## `Token`
+## `Origin`
 
-A token, as a sentence of the reader's names it.
+Where a metavariable came from (`meta::Origin`).
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `block-end` | `BlockEnd` | the end of a block | none |
-| `block-start` | `BlockStart` | the start of a block | none |
-| `comma` | `Comma` | a comma | none |
-| `dot` | `Dot` | the binder dot | none |
-| `end-of-file` | `EndOfFile` | the end of the file; or ends of blocks with nothing after them | none |
-| `end-of-the-term` | `EndOfTheTerm` | the end of a term that is read by itself, where the text goes on | none |
-| `hole` | `Hole` | a hole, with a name or without | `text: Quoted` |
-| `hole-close` | `HoleClose` | the closer of a hole with contents | none |
-| `hole-open` | `HoleOpen` | the opener of a hole with contents | none |
-| `left-brace` | `LeftBrace` | a left brace | none |
-| `left-instance-bracket` | `LeftInstanceBracket` | the opener of instance brackets | none |
-| `left-parenthesis` | `LeftParenthesis` | a left parenthesis | none |
-| `name` | `Name` | a name | `text: Quoted` |
-| `new-declaration` | `NewDeclaration` | a line at the block's indentation | none |
-| `numeral` | `Numeral` | a numeral | `text: Quoted` |
-| `projection` | `Projection` | a projection, by name or by number | `text: Quoted` |
-| `qualified-name` | `QualifiedName` | a name of two or more segments | `text: Quoted` |
-| `quoted-text` | `QuotedText` | a quoted text, with its quotes | `text: Quoted` |
-| `right-brace` | `RightBrace` | a right brace | none |
-| `right-instance-bracket` | `RightInstanceBracket` | the closer of instance brackets | none |
-| `right-parenthesis` | `RightParenthesis` | a right parenthesis | none |
-| `semicolon` | `Semicolon` | a semicolon | none |
-| `syntax-body` | `SyntaxBody` | what stands between the delimiters of an imported syntax | none |
-| `syntax-delimiter` | `SyntaxDelimiter` | the opener or the closer of an imported syntax | `text: Quoted` |
-| `word` | `Word` | a reserved word or sign, in antt's own spelling | `word: Rw` |
+| `blank` | `Blank` | a written `_` | none |
+| `compiled` | `Compiled` | a part of what a function or a `mutual` block was compiled to, kept as a definition of its own; `of`: the function in hand when it was made | `of: NamedItem` |
+| `component` | `Component` | one field of a record-typed metavariable that was split | `field: NamedItem`; `of: NotYet` |
+| `field` | `Field` | an omitted implicit field of a constructor | `field: NamedItem`; `constructor: NamedItem` |
+| `hole` | `Hole` | a hole | none |
+| `implicit` | `Implicit` | an omitted implicit argument | `binder: NamedItem`; `head: NamedItem` |
+| `in-words` | `InWords` | put into words when the metavariable was made | `said: NotYet` |
+| `term-that-waits` | `TermThatWaits` | a term whose type antt has not confirmed; `written`: the term, abridged, if it stands in a text | `written: Option<Quoted>` |
+| `where-bound` | `WhereBound` | a `where`-bound function | `function: NamedItem` |
 
-## `Wanted`
+## `Reason`
 
-What the grammar wants at a place.
+The clauses of a reason, in the order in which they are said. None of them is empty. The first opens with a dash, and each further one is joined by a semicolon, so that they read as one passage (`Legend::then`).
+
+It holds `Vec<Clause>`, and the report writes it as that.
+
+## `Remedy`
+
+What to do about one definition that does not unfold.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `a-binder-or` | `ABinderOr` | a binder, or the word that ends the binders | `stop: Rw` |
-| `a-block` | `ABlock` | a block | none |
-| `a-brace-group-of-arguments` | `ABraceGroupOfArguments` | a brace group after a function: an implicit argument by name, or level arguments | none |
-| `a-cofibration` | `ACofibration` | a cofibration | none |
-| `a-constructor-name` | `AConstructorName` | a constructor's name | none |
-| `a-declaration` | `ADeclaration` | a declaration | none |
-| `a-dimension` | `ADimension` | a dimension | none |
-| `a-field-name` | `AFieldName` | a field's name | none |
-| `a-field-of-the-record` | `AFieldOfTheRecord` | a field's name in the list of an `open` | none |
-| `a-lambda-binder` | `ALambdaBinder` | a binder of a λ | none |
-| `a-lambda-binder-before-a-bind` | `ALambdaBinderBeforeABind` | a binder of a λ, before the `←` of a `do` block's line | none |
-| `a-lambda-binder-or-the-dot` | `ALambdaBinderOrTheDot` | a binder of a λ, or the dot that ends the binders | none |
-| `a-line` | `ALine` | a line, `(i. A)` | none |
-| `a-motive-after-as` | `AMotiveAfterAs` | a motive, after the `as` of an `elim` | none |
-| `a-numeral-after-plus-in-a-level` | `ANumeralAfterPlusInALevel` | a numeral, after the `+` of a level | none |
-| `a-path` | `APath` | a path of names | none |
-| `a-precedence-level` | `APrecedenceLevel` | the precedence of a fixity line | none |
-| `a-term` | `ATerm` | a term, where one is read by itself | none |
-| `a-universe-level` | `AUniverseLevel` | a universe level | none |
-| `an-atomic-expression` | `AnAtomicExpression` | an expression that needs no brackets | none |
-| `an-expression` | `AnExpression` | an expression | none |
-| `arrow-after-the-binders` | `ArrowAfterTheBinders` | the `→` after binders at the start of an expression | none |
-| `binder-of-a-field` | `BinderOfAField` | behind a field's label and `as`: the name by which the later fields mention the field | none |
-| `bound-dimension` | `BoundDimension` | the dimension that `∀` binds | none |
-| `brace-of-a-record` | `BraceOfARecord` | the brace after the word `record` | none |
-| `bracket-beginning` | `BracketBeginning` | the bracket that begins a group of parts set apart by bars | `group: BarGroup` |
-| `dimension-binder-of-a-line` | `DimensionBinderOfALine` | the dimension that a line binds | none |
-| `dimension-binder-of-a-tube` | `DimensionBinderOfATube` | the dimension that a tube binds | none |
-| `dot-after-the-bound-dimension` | `DotAfterTheBoundDimension` | the dot after the dimension that `∀` binds | none |
-| `dot-after-the-dimension-binder` | `DotAfterTheDimensionBinder` | the dot after the dimension that a line binds | none |
-| `end-of-file` | `EndOfFile` | the end of the file | none |
-| `end-of-the-term` | `EndOfTheTerm` | the end of a term that is read by itself | none |
-| `end-of-the-use-line` | `EndOfTheUseLine` | the end of the tree of a `use` line that is read by itself, where the text goes on | none |
-| `first-word-of-an-import-line` | `FirstWordOfAnImportLine` | the word that begins an import line which is read by itself | none |
-| `level-parameter-names` | `LevelParameterNames` | the names of level parameters | none |
-| `name-after-let-instance` | `NameAfterLetInstance` | the name after `let instance` | none |
-| `name-in-instance-brackets` | `NameInInstanceBrackets` | a name in instance brackets | none |
-| `name-of-a-child-module` | `NameOfAChildModule` | the name of a `mod` line | none |
-| `name-of-a-data-type` | `NameOfADataType` | the name after the word `data` | none |
-| `name-of-a-record` | `NameOfARecord` | the name after the word `record` of a declaration | none |
-| `name-of-a-set` | `NameOfASet` | the name of a `ruleset` | none |
-| `name-of-an-implicit` | `NameOfAnImplicit` | the name in a λ's braces | none |
-| `name-of-an-implicit-argument` | `NameOfAnImplicitArgument` | the name in the braces of an argument | none |
-| `name-to-bind` | `NameToBind` | the name after the `=` in a λ's braces | none |
-| `name-to-bring-it-in-as` | `NameToBringItInAs` | the name after the `as` of a `use` line | none |
-| `name-to-open-it-as` | `NameToOpenItAs` | the name after the `as` in the list of an `open` | none |
-| `names-of-an-implicit-binder` | `NamesOfAnImplicitBinder` | the names in the braces of a binder | none |
-| `names-of-the-definitions-to-unfold` | `NamesOfTheDefinitionsToUnfold` | the names after `unfolding` or `unfold` | none |
-| `operator-names-of-a-fixity` | `OperatorNamesOfAFixity` | the operators of a fixity line | none |
-| `start-of-the-file` | `StartOfTheFile` | the start of the file | none |
-| `the-list-of-an-open` | `TheListOfAnOpen` | `use` and its brace, behind the value of an `open` | none |
-| `times-after-the-sigma-binder` | `TimesAfterTheSigmaBinder` | the `×` after a binder in the middle of an expression | none |
-| `what-a-let-binds` | `WhatALetBinds` | what a `let` binds | none |
-| `what-an-opened-field-brings` | `WhatAnOpenedFieldBrings` | what follows the field's name on an `open` line of a record's body | none |
-| `word` | `Word` | one reserved word or sign | `word: Rw` |
+| `a-lemma` | `ALemma` | use a lemma: this module may not unfold it | none |
+| `if-passed-on` | `IfPassedOn` | it can be unfolded by the name given only if that module passes it on as `unfoldable` | `by: NamedItem` |
+| `native` | `Native` | rewrite by a native operation's laws | `laws: NativeLaws` |
+| `no-name-to-unfold-it-by` | `NoNameToUnfoldItBy` | antt found no name for this file to unfold it by | none |
+| `unfold` | `Unfold` | name it on an `unfolding` line, or in a signature write `unfold … in` | `in_a_body: bool` |
+
+## `Shown`
+
+A metavariable that a sentence shows.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `blank` | `Blank` | a `_` that the author wrote | `shown_as: MetaName`; `at: Place` |
+| `hole` | `Hole` | a hole | `shown_as: MetaName`; `at: Place` |
+| `introduced` | `Introduced` | what the elaborator introduced | `shown_as: MetaName`; `stands_for: StandsFor`; `at: Place` |
+| `level` | `Level` | a level | `level: LevelShown` |
+
+## `Shut`
+
+A definition that does not unfold here and that this module may unfold.
+
+| Field | Type | What it is |
+|---|---|---|
+| `named` | `NamedItem` |  |
+| `block` | `Vec<NamedItem>` | the functions of its abstract `mutual` block, itself among them, if it is one of several: the block unfolds as a whole |
+
+## `Solvers`
+
+Why the solver answered "different" (spec §5.3 steps 4 to 6).
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `candidate-refused` | `CandidateRefused` | The kernel refuses the only candidate for `subject`. | `subject: Who`; `said: NotYet` |
+| `levels` | `Levels` | Two universe levels have no common solution. | `one: ShownLevel`; `other: ShownLevel`; `stand_for: Vec<LevelShown>` |
+| `no-universe` | `NoUniverse` | What was found for `subject` lies in no universe. | `subject: Who`; `family: bool`; `found: Sortless`; `hint: NotYet` |
+| `occurs` | `Occurs` | The value of `subject` would have to contain itself. | `subject: Who` |
+| `off-its-boundary` | `OffItsBoundary` | The only candidate for `subject`, a path, differs on a face from what the path's type states there. | `subject: Who` |
+| `out-of-scope` | `OutOfScope` | The value of `subject` would have to mention `variable`, which it cannot see. `seen_also_by`: the metavariables whose scopes narrowed the subject's by pruning: its value enters theirs. `intersected`: two of its uses, at different arguments, had to be equal, so it cannot use the arguments where they differed. `edit`: where to write a term by hand, if one without the variable is meant. | `subject: Who`; `variable: NamedItem`; `seen_also_by: Vec<Who>`; `intersected: bool`; `edit: Option<Edit>` |
+| `universe` | `Universe` | What was found for `subject` lies in another universe than the one that is wanted. `family`: it is a family of types, and the universe is that of its values. | `subject: Who`; `family: bool`; `wants: ShownLevel`; `has: ShownLevel`; `stand_for: Vec<LevelShown>` |
+
+## `Sortless`
+
+What lies in no universe.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `cofibrations` | `Cofibrations` | `𝔽` | none |
+| `interval` | `Interval` | `𝕀` | none |
+| `pretype` | `Pretype` | a pretype | none |
+| `proofs` | `Proofs` | a proof sort `[φ]` | none |
+
+## `StandsFor`
+
+What a metavariable stands for.
+
+| Field | Type | What it is |
+|---|---|---|
+| `a_part` | `bool` | It is what is left of that one after pruning, refining or splitting: "a part of …". Only where a sentence's metavariables are listed (`Shown::Introduced`): a reason of the solver's (`Who`) describes such a remainder by the words that were kept when it was made (`Origin::InWords`), and never sets this. |
+| `of` | `Origin` |  |
+
+## `Stretch`
+
+A stretch of the text, which antt writes `3:1–3:20`.
+
+| Field | Type | What it is |
+|---|---|---|
+| `whole` | `Place` | the whole of it |
+| `end` | `Option<Place>` | its end, one past its last character; none for a host's ticket, which is one place |
+
+## `Unnamed`
+
+A variable that a term shows and that the text cannot name.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `bound-as-a-blank` | `BoundAsABlank` | what the text binds as `_`, at `at` | `shown_as: NamedItem`; `at: Place` |
+| `dimension` | `Dimension` | a dimension for which the text has no binder | `shown_as: NamedItem` |
+| `given-by-an-action` | `GivenByAnAction` | what a nested action `(← t)` of a `do` statement gave | `shown_as: NamedItem`; `action: Quoted`; `to_name_it: NotYet` |
+| `hidden-function` | `HiddenFunction` | a function whose clause is being read, which a nearer binder of its spelling hides | `shown_as: NamedItem`; `function: NamedItem` |
+| `induction-hypothesis` | `InductionHypothesis` | An induction hypothesis that no pattern has named, where antt could not show the recursive call in its place. `field`: the field whose hypothesis it is; none for the record of hypotheses by which a recursion goes more than one constructor down. `can_be_named`: a pattern can name it, `(y → hy)`, as in a case of an `elim` expression. | `shown_as: NamedItem`; `field: Option<NamedItem>`; `can_be_named: bool` |
+| `left-to-a-rest` | `LeftToARest` | a field for which `..` stands in the record's pattern at `at` | `shown_as: NamedItem`; `at: Place` |
+| `matched-by-the-clauses` | `MatchedByTheClauses` | An argument of a function defined by clauses, the `argument`-th counting from 1 and including implicit ones, that the clauses match on. It is shown where the match has not reached it yet; the clauses write patterns in its place, so the text has no name for it. | `shown_as: NamedItem`; `argument: u32` |
+| `not-lent` | `NotLent` | a variable that a front end binds around its user's text, and for which no name can be written there | `shown_as: NamedItem` |
+| `place-of-a-section` | `PlaceOfASection` | the open place of a section, `(◌⊕ b)`, for which the text has no binder | `shown_as: NamedItem` |
+| `variable` | `Variable` | any other | `shown_as: NamedItem` |
+| `written-elsewhere` | `WrittenElsewhere` | A variable that is shown under a name other than its own; `written`: the name as the text writes it elsewhere, for example further out, in the clause around a `where` block. No pattern passes it over. `hidden_by_a_nearer`: a nearer binder of that spelling, which the text can write, hides it here; this is checked, not assumed. | `shown_as: NamedItem`; `written: NamedItem`; `hidden_by_a_nearer: bool` |
+
+## `Waits`
+
+What waits on a definition (`Clause::WaitsOn`).
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `a-type` | `AType` | a type, which was wanted in head form | none |
+| `a-value` | `AValue` | a value, which was wanted in head form | none |
+
+## `Who`
+
+A metavariable that a reason is about.
+
+| Field | Type | What it is |
+|---|---|---|
+| `stands_for` | `StandsFor` |  |
+| `shown_as` | `MetaName` |  |
+| `at` | `Place` | where it was introduced |

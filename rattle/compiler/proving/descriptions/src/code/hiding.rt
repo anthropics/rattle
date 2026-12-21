@@ -1,216 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds that a `dyn`'s hidden type meets, if a call has to open it.
+//! A derived drop may end and panic just as that of what it holds.
 
-use super::{DYN_CONTEXT, PART_TYPE, Subject, left_open};
-use crate::Error;
-use crate::terms::{list, record, variable, word};
-use crate::values::{Arguments, Node, Value, Values};
-use crate::writing::{Draft, description, draft, draft_list};
+use crate::Written;
+use crate::terms::{boolean, generated, variable, word};
+use crate::traits::at_own_variables;
 use antt::Term;
-use base::ItemId;
-use types::{Bundle, HeadRef, HiddenBound, Hiding, Listing, PartRef, Route};
+use types::{FunctionRef, HeadRef, Implementation, LangItem, OwnerRef};
 
-impl<'a> Values<'a> {
-    pub(super) fn draft_hiding(
-        &mut self,
-        listed: &[Value<'a>],
-        is_unconditional: bool,
-    ) -> Result<Draft<'a>, Error> {
-        let (mut traits, mut has_open_type, mut binds_lifetimes) = (Vec::new(), false, false);
-        for bound in listed {
-            let (of, binds) = self.listed_trait(bound)?;
-            traits.push(of);
-            has_open_type |= !self.open_in(bound).is_empty();
-            binds_lifetimes |= binds > 0;
-        }
-        let Some(hiding) = Hiding::of(
-            &traits,
-            Listing {
-                has_open_type,
-                binds_lifetimes,
-            },
-        ) else {
-            return Ok(match Bundle::of(&traits) {
-                Some(it) => draft_promises(
-                    it.table_trait,
-                    it.count,
-                    Vec::new(),
-                    draft_list(Vec::new()),
-                ),
-                None => draft(word("none")),
-            });
-        };
+/// Its `total_if` or its `allows`, as a function of the call and the receiver. `drop` is any total drop.
+pub fn by_contents(drop: FunctionRef<'_>, kind: &str) -> Option<Term> {
+    let (OwnerRef::Impl(owner), Implementation::Derived) = (
+        drop.owner(),
+        drop.get().implementation(),
+    ) else {
+        return None;
+    };
+    let HeadRef::Named(ty) = owner.self_ty().head_ref() else {
+        return None;
+    };
 
-        let (mut bounds, mut earlier) = (Vec::new(), Vec::new());
-        for &hidden in &hiding.bounds {
-            let (bound, may_choose) = match hidden.route {
-                Route::Listed(position) => (listed[position].clone(), !is_unconditional),
-                Route::Supertrait { witness, index } => {
-                    let head = HeadRef::Bound {
-                        of: hidden.of,
-                        binds: 0,
-                        has_self: false,
-                    };
-                    let at = self.of_supertrait(&earlier, witness, index)?;
-                    (self.add(Node::Built(head, at)), false)
-                }
-            };
-            earlier.push((hidden.witness, bound.clone()));
-            let members = if may_choose {
-                self.choice_for(&bound)
-            } else {
-                None
-            };
+    let ends = kind == "total_if";
+    let condition = match ty.item().lang()? {
+        LangItem::Option => word(if ends { "OptionEnds" } else { "OptionPanics" }).apply(member(
+            "T-Drop", kind,
+        )),
+        LangItem::Result => word(if ends { "ResultEnds" } else { "ResultPanics" })
+            .apply(member("T-Drop", kind))
+            .apply(member("E-Drop", kind)),
+        _ => return None,
+    };
 
-            bounds.push(Draft::record(vec![
-                (
-                    String::from("witness"),
-                    draft(Term::Number(hidden.witness as u64))
-                ),
-                (
-                    String::from("listed"),
-                    draft(self.draft_hidden(hidden, &bound, members, &earlier))
-                ),
-                (
-                    String::from("supertraits"),
-                    draft(supertraits_of(&hiding, hidden.witness))
-                ),
-            ]));
-        }
-
-        Ok(draft_promises(
-            hiding.table_trait,
-            hiding.bundled,
-            bounds,
-            draft(awaited(&hiding)),
-        ))
+    let mut claim = condition.apply(variable("self"));
+    if !ends {
+        claim = word("panics_only_if").apply(claim);
     }
-
-    fn draft_hidden(
-        &mut self,
-        hidden: HiddenBound<'a>,
-        bound: &Value<'a>,
-        members: Option<Term>,
-        earlier: &[(usize, Value<'a>)],
-    ) -> Result<Draft<'a>, Error> {
-        let Some((owner, value)) = self.subject_among(hidden.subject, earlier)? else {
-            return self.draft_listed(
-                bound,
-                members,
-                Subject::Hidden {
-                    witness: hidden.witness,
-                    is_seen: hidden.is_seen,
-                },
-            );
-        };
-        let (ty, is_seen) = match self.as_open(&value) {
-            Some(index) => (draft(left_open(owner, index, false)), hidden.is_seen),
-            None => {
-                let here = draft(word("type_at").apply(variable(DYN_CONTEXT))).apply(description(
-                    &value,
-                ));
-                (draft(word("quoted")).apply(here), false)
-            }
-        };
-        Ok(ty.let_in(
-            PART_TYPE,
-            self.draft_listed(bound, members, Subject::Part { is_seen })?,
-        ))
-    }
-
-    /// Any but the hidden type, after the number of the witness that has it.
-    fn subject_among(
-        &self,
-        subject: types::Subject,
-        earlier: &[(usize, Value<'a>)],
-    ) -> Result<Option<(usize, Value<'a>)>, Error> {
-        let Some(owner) = subject.owner() else {
-            return Ok(None);
-        };
-        for (number, bound) in earlier {
-            if *number == owner
-                && let Node::Built(HeadRef::Bound { of, .. }, given) = self.node(bound)
-                && let Some(value) = given.values.get(subject.position_in(of))
-            {
-                return Ok(Some((owner, value.clone())));
-            }
-        }
-        Err(Error::NoPlace)
-    }
-
-    /// It has only levels. `earlier` has each bound before it, with its witness's number.
-    fn of_supertrait(
-        &self,
-        earlier: &[(usize, Value<'a>)],
-        witness: usize,
-        index: usize,
-    ) -> Result<Arguments<'a>, Error> {
-        for (number, bound) in earlier {
-            if *number == witness
-                && let Node::Built(HeadRef::Bound { of, .. }, given) = self.node(bound)
-                && let Some(PartRef::Witness(it)) = of.parts().get(index)
-            {
-                let mut at = Arguments::none();
-                at.levels = given.levels_of(it.ty);
-                return Ok(at);
-            }
-        }
-        Err(Error::NoPlace)
-    }
+    Some(Term::lambda("this-call", Term::lambda("self", claim)))
 }
 
-fn draft_promises<'a>(
-    table_trait: ItemId,
-    bundled: usize,
-    bounds: Vec<Draft<'a>>,
-    futures: Draft<'a>,
-) -> Draft<'a> {
-    draft(word("some")).apply(Draft::record(vec![
-        (
-            String::from("trait"),
-            draft(Term::Number(table_trait.to_bits()))
-        ),
-        (String::from("bundled"), draft(Term::Number(bundled as u64))),
-        (String::from("bounds"), draft_list(bounds)),
-        (String::from("awaited"), futures),
-    ]))
+/// Any other type's, as a function of the guarantee that its marks give. Untrusted code says what the fields
+/// ask. That takes the place of the crate's marks, or else adds to them, and always adds to the type's own.
+pub fn by_fields(written: Written<'_>, drop: FunctionRef<'_>, kind: &str) -> Option<Term> {
+    if !matches!(drop.get().implementation(), Implementation::Derived) {
+        return None;
+    }
+    let keeps_marks = *written.choices.by_fields.get(&drop.id())?
+        || written.has_mark("total")
+        || written.has_mark("never_panics");
+
+    let ends = kind == "total_if";
+    let part = if ends { "fields_end" } else { "fields_panic" };
+    let mut claim = at_own_variables(written, generated(written.item, &["contracts"], part))
+        .ok()?
+        .apply(variable("this-call"))
+        .apply(variable("self"));
+    if !ends {
+        claim = word("panics_only_if").apply(claim);
+    }
+
+    for name in ["self", "this-call", "_"] {
+        claim = Term::lambda(name, claim);
+    }
+    Some(
+        word("by_its_fields")
+            .apply(boolean(keeps_marks))
+            .apply(claim),
+    )
 }
 
-fn supertraits_of(hiding: &Hiding<'_>, outer: usize) -> Term {
-    let mut parts = Vec::new();
-    for bound in &hiding.bounds {
-        if let Route::Supertrait { witness, index } = bound.route
-            && witness == outer
-        {
-            parts.push(Term::pair(
-                Term::Number(index as u64),
-                Term::Number(bound.witness as u64),
-            ));
-        }
-    }
-    for future in &hiding.futures() {
-        if future.witness == outer {
-            let (index, first) = (future.it.family.index() as u64, future.first as u64);
-            parts.push(Term::pair(Term::Number(index), Term::Number(first)));
-            parts.push(Term::pair(
-                Term::Number(future.it.bounds.index() as u64),
-                Term::Number(first.saturating_add(1)),
-            ));
-        }
-    }
-    list(parts)
-}
-
-fn awaited(hiding: &Hiding<'_>) -> Term {
-    let mut all = Vec::new();
-    for future in &hiding.futures() {
-        let mut fields = Vec::new();
-        for (name, value) in future.numbers() {
-            fields.push((name, Term::Number(value)));
-        }
-        all.push(record(fields));
-    }
-    list(all)
+fn member(bound: &str, kind: &str) -> Term {
+    Term::project(variable(bound), &format!("drop-{kind}")).apply(variable("this-call"))
 }

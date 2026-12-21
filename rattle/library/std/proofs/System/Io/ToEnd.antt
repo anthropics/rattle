@@ -1,169 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading a descriptor to its end.
+-- What `read` and `write` may answer.
 from RattleGenerated.Prelude use ThisTarget
-mod ToEnd {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.specs.Lemmas.Streams use bytes
-from Rattle.std.specs.System.Descriptors use AppendsRead, ReadsFrom, ReadsRest
-from Rattle.std.specs.System.Io use Exchange, bytes_read, count_of, decode, described
-from Rattle.std.specs.System.Io.Streams use
-    Answer, AppendsRest, GoesOn, IsFailure, Received, Tries, count_in, no_step, one_more
-from Rattle.std.types use io-Errno
-from RattleGenerated.Prelude use Err, Ok, Result
+mod Transfers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.std.specs.System.Io use Exchange, IsAnswer, Reads, StartsWith, count_of
 from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleStatements.Proofs.OwnCalls use own_steps
-from native.List use drop-length, length, length-replicate, replicate, take_of_length-le
-from std.List use List, [], append-nil, append_assoc, ◌++◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Options use all
+from RattleLanguage.Target use signed_word
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use fits
+use RattleSpecs.SystemCalls as Signature
+from RattleSpecs.SystemCalls use fills_bytes, returns_count, sends_bytes, takes_u32
+from native.Bool use ltb
+from native.List use get_or, length, take
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev as_answer : Result ℕ io-Errno → Answer ℕ
-as_answer result = described result λ errno. errno.field-0
+abbrev pub a_read : (file size : ℕ) (received : List (List ℕ)) (answer : ℤ) → Exchange
+a_read file size received answer = record {
+  request = record { name = "read"; arguments = [ file, size ]; sent = [] };
+  received = received;
+  result = answer;
+}
 
-same_answer : (answer : ℤ)
-    → as_answer (decode Ok (λ error. Err (record { field-0 = error })) answer) ≡ decode Ok Err answer
-same_answer (pos _) = refl
-same_answer (negsuc _) = refl
+abbrev pub a_write : (file : ℕ) (bytes : List ℕ) (received : List (List ℕ)) (answer : ℤ) → Exchange
+a_write file bytes received answer = record {
+  request = record { name = "write"; arguments = [ file, length bytes ]; sent = [ bytes ] };
+  received = received;
+  result = answer;
+}
 
-same_count : (call : Exchange) (answer : ℤ)
-    → count_in (decode Ok Err answer) ≡ count_of (record call { result = answer })
-same_count _ (pos _) = refl
-same_count _ (negsuc _) = refl
+abbrev pub Counts : (most : ℕ) (answer : ℤ) → Type 0
+Counts most (pos count) = count ≤ most
+Counts _ (negsuc error) = error < 4095
 
-mod _ {file : ℕ} {start before after : List Exchange} {first got old new : List ℕ}
-    {result : Answer ℕ} (steps : Received (ReadsFrom file) start got before)
-    (so_far : old ≡ first ++ got) (step : AppendsRead file before old new result after) where
-  abbrev call : Exchange
-  call = step.0.1.call
+pub is_answer : (most : ℕ) (answer : ℤ) → Counts most answer → IsAnswer answer
+is_answer _ (pos _) _ = tt
+is_answer _ (negsuc _) small = small
 
-  counted : count_in result ≡ length (bytes_read call)
-  counted = ap count_in step.2 ∙ same_count call call.result ∙ sym step.0.1.has_bytes
+pub length_taken :
+    (count : ℕ) (bytes : List ℕ) → count ≤ length bytes → length (take count bytes) ≡ count
+length_taken zero _ _ = refl
+length_taken (suc _) [] few = absurd (omega only few)
+length_taken (suc count) (_ ∷ rest) few = ap suc (length_taken count rest (omega only few))
 
-  -- The room that it had, as a buffer.
-  as_read : ReadsFrom file before (replicate step.0.0 0) (bytes_read call) result after
-  as_read =
-      let it = step.0.1 in
-      let size = length-replicate {A = ℕ} step.0.0 0 in
-      (record {
-          call = call;
-          is_next = it.is_next;
-          name = it.name;
-          arguments = rw size it.arguments;
-          not_empty = rw size it.not_empty;
-          at_most = rw size it.at_most;
-          has_bytes = it.has_bytes;
-        },
-        take_of_length-le (bytes_read call) (omega only it.has_bytes), step.2)
+taken_twice : (count more : ℕ) (bytes : List ℕ)
+    → count ≤ more
+    → take count (take more bytes) ≡ take count bytes
+taken_twice zero _ _ _ = refl
+taken_twice (suc _) zero _ few = absurd (omega only few)
+taken_twice (suc _) (suc _) [] _ = refl
+taken_twice (suc count) (suc more) (byte ∷ rest) few =
+    ap (byte ∷◌) (taken_twice count more rest (omega only few))
 
-  goes_on : GoesOn result → (more : List ℕ) × Received (ReadsFrom file) start more after × (new ≡ first ++ more)
-  goes_on may =
-      let more = bytes_read call in
-      (got ++ more,
-        one_more got more before steps
-          (_, more, result, as_read, may, sym (take_of_length-le (bytes_read call) (omega only counted))) refl,
-        step.1 ∙ ap (◌++ more) so_far ∙ append_assoc first got more)
+pub buffer_starts : (file size : ℕ) (received : List (List ℕ)) (answer : ℤ) (buffer : List ℕ)
+    → let got = get_or received 0 [] in
+      Counts (length got) answer
+      → take (length got) buffer ≡ got
+      → StartsWith buffer (a_read file size received answer)
+buffer_starts _ _ received (pos count) buffer few starts =
+    sym (taken_twice count (length (get_or received 0 [])) buffer few) ∙ ap (take count) starts
+buffer_starts _ _ _ (negsuc _) _ _ _ = refl
 
-  tried : Tries (ReadsFrom file) before result after
-  tried = (_, _, as_read.0.not_empty, as_read)
+pub read_counts : (call : Exchange) (answer : ℤ)
+    → Signature.IsAnswer (returns_count [ takes_u32, fills_bytes ]) call answer
+    → Counts (length (get_or call.received 0 [])) answer
+read_counts _ (pos _) it = it.0
+read_counts _ (negsuc _) it = it
 
-  adds_nothing : count_in result ≡ 0 → new ≡ first ++ got
-  adds_nothing none = grind only (bytes, none, counted, step.1, so_far)
+pub write_counts : (call : Exchange) (answer : ℤ)
+    → Signature.IsAnswer (returns_count [ takes_u32, sends_bytes ]) call answer
+    → Counts (length (get_or call.request.sent 0 [])) answer
+write_counts _ (pos _) it = it.0
+write_counts _ (negsuc _) it = it
 
-  ends : result ≡ Ok 0 → ReadsRest file start first new (Ok (length got)) after
-  ends is =
-      (got, before, steps, adds_nothing (ap count_in is),
-        (refl, subst (λ it. Tries (ReadsFrom file) before it after) is tried))
+pub count_at_most : (call : Exchange) (most : ℕ) (answer : ℤ)
+    → Counts most answer
+    → count_of (record call { result = answer }) ≤ most
+count_at_most _ _ (pos _) few = few
+count_at_most _ _ (negsuc _) _ = omega
 
-  fails : (error : ℕ) → result ≡ Err error → IsFailure error → ReadsRest file start first new (Err error) after
-  fails error is failure =
-      (got, before, steps, adds_nothing (ap count_in is),
-        (subst (λ it. Tries (ReadsFrom file) before it after) is tried, failure))
+pub within : (a b c : ℕ) → a ≤ b → b ≤ c → a ≤ c
+within _ _ _ first second = omega only (first, second)
 
-pub io-to_end-probe-io-returns-in_err-count : needs.io-to_end-probe-io-returns-in_err-count-goal
-io-to_end-probe-io-returns-in_err-count it =
-    let (reads, _, is) = it.read-count.ensures.io in
-    let answer = ap as_answer (sym it.in_err-count.is ∙ is) ∙ same_answer reads.call.result in
-    let none : count_of reads.call ≡ 0 = sym (same_count reads.call reads.call.result) ∙ ap count_in (sym answer) in
-    record {
-      plain = grind bytes;
-      io = ((_, reads), grind only (bytes, it.end-bytes, none, reads.has_bytes), answer);
-    }
+mod _ ⦃D : Declarations⦄ where
+  -- The kernel may fill more of the buffer than it counts.
+  pub record MayRead (size : ℕ) (received : List (List ℕ)) (answer : ℤ) : Type 0 where
+    pub is_word : fits (signed_word D.target) answer ≡ true
+    pub is_short : length (get_or received 0 []) ≤ size
+    pub are_bytes : all (λ n. ltb n 256) (get_or received 0 []) ≡ true
+    pub counts : Counts (length (get_or received 0 [])) answer
 
-pub io-to_end-probe-io-returns : needs.io-to_end-probe-io-returns-goal
-io-to_end-probe-io-returns it =
-    let (reads, starts, is) = it.read-count.ensures.io in
-    let answer = ap as_answer (sym it.in_ok-count.is ∙ is) ∙ same_answer reads.call.result in
-    let count : count_of reads.call ≡ it.in_ok-count.field-0 = sym (same_count reads.call reads.call.result) ∙ ap count_in (sym answer) in
-    record {
-      plain = grind bytes;
-      io = ((_, reads), grind only (it.extend_from_bytes.ensures, it.split_at.ensures.front, starts, count), answer);
-    }
+  pub record MayWrite (bytes : List ℕ) (answer : ℤ) : Type 0 where
+    pub is_word : fits (signed_word D.target) answer ≡ true
+    pub counts : Counts (length bytes) answer
 
-pub io-to_end-read_more-io-returns : needs.io-to_end-read_more-io-returns-goal
-io-to_end-read_more-io-returns it =
-    let same = it.if-len-capacity in
-    let answer = ap as_answer it.decode.ensures.value ∙ same_answer it.read.result in
-    let old : same.bytes ≡ it.args.bytes.old = grind in
-    rw (answer, ← old) (record { plain = it.read.ensures.plain.appends; io = it.read.ensures.io })
-
-pub io-to_end-read_to_end-io-loop-answer-init : needs.io-to_end-read_to_end-io-loop-answer-init-goal
-io-to_end-read_to_end-io-loop-answer-init _ = ([], no_step, sym (append-nil _))
-
-pub io-to_end-read_to_end-io-probe-answer-always : needs.io-to_end-read_to_end-io-probe-answer-always-goal
-io-to_end-read_to_end-io-probe-answer-always it =
-    let (got, steps, _) = it.loop-answer.invariant in own_steps λ _ reads. (got, _, steps, reads)
-
-pub io-to_end-read_to_end-io-read_more-answer-always : needs.io-to_end-read_to_end-io-read_more-answer-always-goal
-io-to_end-read_to_end-io-read_more-answer-always it =
-    let (got, steps, _) = it.loop-answer.invariant in own_steps λ _ reads. (got, _, steps, reads)
-
-pub io-to_end-read_to_end-io-returns-in_0 : needs.io-to_end-read_to_end-io-returns-in_0-goal
-io-to_end-read_to_end-io-returns-in_0 it =
-    let old = it.loop-answer in
-    let new = it.if-len-first_capacity in
-    let (got, steps, is) = old.invariant in
-    let step : AppendsRead it.args.file old.io old.bytes new.bytes (as_answer new.answer) new.io = elim new.branch [
-      | inl way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.probe-answer.ensures.io
-      | inr way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.read_more-answer.ensures.io
-    ] in
-    let at_end = ends steps is step (grind only (it.in-Ok.is, it.in_0.is)) in
-    let count : it.len-in_0.result - it.len.result ≡ length got = grind (bytes, at_end.3) in
-    record { plain = grind (bytes, at_end.3); io = rw (it.end-bytes, count) at_end }
-
-pub io-to_end-read_to_end-io-returns-in_default : needs.io-to_end-read_to_end-io-returns-in_default-goal
-io-to_end-read_to_end-io-returns-in_default it =
-    let old = it.loop-answer in
-    let new = it.if-len-first_capacity in
-    let (got, steps, is) = old.invariant in
-    let step : AppendsRead it.args.file old.io old.bytes new.bytes (as_answer new.answer) new.io = elim new.branch [
-      | inl way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.probe-answer.ensures.io
-      | inr way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.read_more-answer.ensures.io
-    ] in
-    let failed = fails steps is step _ (ap as_answer it.in-Err.is) grind in
-    record { plain = grind (bytes, failed.3); io = rw it.end-bytes failed }
-
-pub io-to_end-read_to_end-io-loop-answer-preserved : needs.io-to_end-read_to_end-io-loop-answer-preserved-goal
-io-to_end-read_to_end-io-loop-answer-preserved it =
-    let old = it.loop-answer in
-    let new = it.if-len-first_capacity in
-    let (got, steps, is) = old.invariant in
-    let step : AppendsRead it.args.file old.io old.bytes new.bytes (as_answer new.answer) new.io = elim new.branch [
-      | inl way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.probe-answer.ensures.io
-      | inr way ↦ rw (way.bytes-is, way.answer-is, way.io-is) way.read_more-answer.ensures.io
-    ] in
-    goes_on steps is step grind
-
-unchanged : {old new : List ℕ} {error : ℕ} → new ≡ old → error ≡ 0 → AppendsRest tt old new (Err error) tt
-unchanged {old = old} same is =
-    ((rw (same, drop-length old) (sym (append-nil old)), λ _ never. absurd (grind only never)),
-      λ never. absurd (grind only (never, is)))
-
-pub fs-system-read_from-returns-else-try_from : needs.fs-system-read_from-returns-else-try_from-goal
-fs-system-read_from-returns-else-try_from it = unchanged it.end-bytes it.from.ensures.value
-
-pub fs-system-read_from-returns-then-is_err : needs.fs-system-read_from-returns-then-is_err-goal
-fs-system-read_from-returns-then-is_err it =
-    unchanged (it.end-bytes ∙ it.try_reserve.ensures.keeps) it.from-then-is_err.ensures.value
+  abbrev pub it_reads :
+      (file : ℕ) (before : List Exchange) {size : ℕ} {received : List (List ℕ)} {answer : ℤ}
+      → 0 < size
+      → MayRead size received answer
+      → Reads file size before (before ++ [ a_read file size received answer ])
+  it_reads file before {size} {received} {answer} not_empty may =
+      let call = a_read file size received answer in
+      let got = get_or received 0 [] in
+      let few : count_of call ≤ length got = count_at_most call (length got) answer may.counts in
+      record {
+        call = call;
+        is_next = refl;
+        name = refl;
+        arguments = refl;
+        not_empty = not_empty;
+        at_most = within (count_of call) (length got) size few may.is_short;
+        has_bytes = length_taken (count_of call) got few;
+      }

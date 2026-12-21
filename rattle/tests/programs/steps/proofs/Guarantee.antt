@@ -1,22 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.steps.crate.given use impl-Drop-for-Last-drop-given, main-given
+from Rattle.steps.specs use halving
 
-from Rattle.steps.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+abbrev pub impl-Drop-for-Last-drop {𝓁} : impl-Drop-for-Last-drop-given {𝓁}
+impl-Drop-for-Last-drop = record { the-fn = halving }
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 3;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
+abbrev pub main {𝓁} : main-given {𝓁}
+main = record { the-fn = halving }

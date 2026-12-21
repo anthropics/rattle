@@ -3,492 +3,888 @@
 -- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic results on integral ideals of a number field
+-- # Kummer-Dedekind criterion for the splitting of prime numbers
 --
--- We study results about integral ideals of a number field `K`.
+-- In this file, we give a specialized version of the Kummer-Dedekind criterion for the case of the
+-- splitting of rational primes in number fields.
 --
--- ## Main definitions and results
+-- ## Main definitions
 --
--- * `Ideal.roots_of_unity_map_quot` : For `I` an integral ideal of `K`, the group morphism from the
---   group of roots of unity of `K` of order `n` to `(𝓞 K ⧸ I) ˣ`.
+-- Let `K` be a number field and `θ` an algebraic integer of `K`.
 --
--- * `Ideal.roots_of_unity_map_quot-Injective`: If the ideal `I` is nontrivial and its norm is
---   coprime with `n`, then the map `Ideal.roots_of_unity_map_quot` is injective.
+-- * `RingOfIntegers.exponent`: the smallest positive integer `d` contained in the conductor of `θ`.
+--   It is the smallest integer such that d • 𝓞 K ⊆ ℤ[θ], see `RingOfIntegers.exponent-eq-s_inf`.
 --
--- * `NumberField.torsion_order-dvd-abs_norm-sub-one`: If the norm of the (nonzero) prime ideal `P`
---   is coprime with the order of the torsion of `K`, then the norm of `P` is congruent to `1`
---   modulo
---   `NumberField.Units.torsion_order K`.
+-- * `RingOfIntegers.zmod_x_quot_span_equiv_quot_span`: The isomorphism between
+--   `(ℤ / pℤ) [X] / (minpoly θ)` and `𝓞 K / p (𝓞 K)` for a prime `p` which doesn't divide the
+--   exponent of `θ`.
 --
--- * `NumberField.torsion_order-dvd-abs_norm-sub-one'`: If the prime ideal `P` is unramified over
---   `ℤ` and the norm of the prime of `ℤ` lying under `P` is different from `2`, then the norm of
---   `P` is congruent to `1` modulo `NumberField.Units.torsion_order K`.
+-- * `NumberField.Ideal.primes_over_span_equiv_monic_factors_mod`: The bijection between the prime
+--   ideals of `K` above `p` and the monic irreducible factors of `minpoly ℤ θ` modulo `p` for a
+--   prime `p` which doesn't divide the exponent of `θ`.
+--
+-- ## Main results
+--
+-- * `NumberField.Ideal.primes_over_span_equiv_monic_factors_mod`: The ideal corresponding to the
+--   class of `Q ∈ ℤ [X]` modulo `p` via
+--   `NumberField.Ideal.primes_over_span_equiv_monic_factors_mod` is spanned by `p` and Q(θ).
+--
+-- * `NumberField.Ideal.inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply`: The
+--   residual degree of the ideal corresponding to the class of `Q ∈ ℤ [X]` modulo `p` via
+--   `NumberField.Ideal.primes_over_span_equiv_monic_factors_mod` is equal to the degree of Q mod p.
+--
+-- * `NumberField.Ideal.ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply`: The
+--   ramification index of the ideal corresponding to the class of `Q ∈ ℤ [X]` modulo `p` via
+--   `NumberField.Ideal.primes_over_span_equiv_monic_factors_mod` is equal to the multiplicity of Q
+--   mod p in `minpoly ℤ θ`.
 
-from mathlib.Algebra.Algebra.Rat use Rat-algebra_rat_subsingleton
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.CharP.IntermediateField use IntermediateField-char_zero
-from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
 from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Field.Rat use Rat-field
-use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
+from mathlib.Algebra.Field.ZMod use ZMod-field, ZMod-is_domain
+from mathlib.Algebra.GcdMonoid.Basic use
+    CommGroupWithZero-strong_normalized_gcd_monoid, NormalizedGcdMonoid-to_normalization_monoid,
+    normalize, normalized_gcd_monoid_of_strong
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
 from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free
-from mathlib.Algebra.Ring.Rat use Rat-char_zero
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Algebra.Order.Kleene use
+    IdemCommSemiring-to_comm_semiring, IdemSemiring-to_semilattice_sup, IdemSemiring-to_semiring
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-normalization_monoid
+from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Int.Basic use Int-nontrivial
+use mathlib.Core.Data.NeZero.NeZero
+use mathlib.Data.Finset.Dedup.Multiset
+from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
 from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
-from mathlib.Data.Rat.Defs use Rat-nontrivial
-use mathlib.Data.Subtype.Subtype
-use mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField
-from mathlib.GroupTheory.Finiteness use AddGroup-fg_int
-use mathlib.GroupTheory.Index.AddSubgroup
-from mathlib.GroupTheory.OrderOfElement use
-    IsOfFinOrder, order_of, order_of-eq-one_iff, order_of-ne-zero_iff
-use mathlib.GroupTheory.Torsion.CommGroup
-use mathlib.GroupTheory.Torsion.CommMonoid
-from mathlib.Instances.Parts.Commutative use
-    basics, commutative_algebra, ideals, linear_ordered_monoids, monoid_homs, naturals,
-    number_algebras, orders, ring_homs, rings, subgroups, units
-from mathlib.NumberTheory.Cyclotomic.Basic use IsCyclotomicExtension
+use mathlib.Data.Nat.Prime.Defs.Nat
+from mathlib.Data.ZMod.Basic use ZMod-nontrivial
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring, ZMod-decidable_eq
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-monic
+use mathlib.Logic.Equiv.Defs.EquivLike
+use mathlib.NumberTheory.KummerDedekind.KummerDedekind
 from mathlib.NumberTheory.NumberField.Basic use
-    NumberField, NumberField-of_intermediate_field, NumberField-ring_of_integers_algebra,
-    NumberField-to_char_zero, NumberField-to_finite_dimensional, Rat-number_field, RingOfIntegers,
-    RingOfIntegers-algebra, RingOfIntegers-char_zero, RingOfIntegers-coded,
-    RingOfIntegers-comm_ring, RingOfIntegers-fg, RingOfIntegers-free_int,
-    RingOfIntegers-has_finite_quotients, RingOfIntegers-is_dedekind_domain,
-    RingOfIntegers-is_domain, RingOfIntegers-is_integral_int, RingOfIntegers-is_torsion_free,
-    RingOfIntegers-nontrivial, 𝓞◌
-use mathlib.NumberTheory.NumberField.Basic.RingOfIntegers
-from mathlib.NumberTheory.NumberField.Units.Basic use NumberField-Units-ne_zero_nat_torsion_order
+    NumberField, NumberField-to_char_zero, RingOfIntegers-char_zero, RingOfIntegers-coded,
+    RingOfIntegers-comm_ring, RingOfIntegers-is_dedekind_domain, RingOfIntegers-is_domain,
+    RingOfIntegers-is_integral_int, 𝓞◌
+use mathlib.Order.Atoms.IsCoatom
+use mathlib.Order.Disjoint.Codisjoint
+from mathlib.Order.Lattice.Nat use Nat-inf_set
 from mathlib.Prelude.Algebra use
-    AddMonoid-Fg-to_module_finite_int, Algebra, Algebra-coded, Algebra-id, Algebra-to_module,
-    CommGroup-to_comm_monoid, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, HasQuotient-Quotient, HasQuotient-Quotient-coded,
-    Ideal, Int-add_comm_group, Int-comm_ring, Int-has_nat_cast, Int-has_unique_div, Int-is_domain,
-    MulOne-to_one, Nat-comm_semiring, Nat-mul_zero_one_class, NeZero-of_gt',
-    NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Subgroup-to_group, SubmonoidClass-to_comm_monoid, Units-div_inv_monoid,
-    Units-group, algebra_map, faithful_smul_int_of_char_zero, map-one, mul_comm, not-lt-zero, ∣◌∣,
-    ◌ˣ, ◌→*◌, ◌⧸◌
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, Algebra-id,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_monoid_with_zero,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    HasQuotient-Quotient-coded, Ideal-is_two_sided, Int-comm_ring, Int-comm_semiring, Int-is_domain,
+    Int-semiring, IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, MulEquiv-coded, MulEquiv-equiv_like,
+    MulEquiv-equiv_like-coe, MulEquiv-mul_equiv_class, MulZeroClass-to_zero, Nat-has_dvd,
+    Nat-has_lt, Nat-has_one, Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class,
+    NeZero-of_gt', NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Polynomial-coded, Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-decidable_eq,
+    Polynomial-has_add, Polynomial-has_mul, Polynomial-has_zero, Polynomial-ring,
+    Polynomial-semiring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_algebra,
+    Ring-to_semiring, RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-equiv_like-coe,
+    RingEquiv-ring_equiv_class, RingEquivClass-to_mul_equiv_class, RingEquivClass-to_ring_hom_class,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring, Submodule-coded,
+    Submodule-has_bot, Submodule-order_top, Submodule-partial_order, Submodule-set_like,
+    algebra_map, distrib_of_semiring, faithful_smul_int_of_char_zero, map-nat_cast, ℕ↑, ↑ℤ◌, ◌[X],
+    ◌≃+*◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, dec, enc, in_eq, in_not, obtain, or_elim, out_eq, refl, subst, suppose_not, sym, ℕ, ℤ, ∃,
-    𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, Subtype, U-coded, ap, ap₂, fun_ext⁻, in_eq, in_refl, law, logic,
+    obtain, out_eq, out_ex, refl, subst, subst⁻¹, sym, Π_encodes, Σ_coded, ℕ, ℤ, ℤ_coded, ↔-false,
+    ↔_mp, ≡_encodes, ≡_mere, 𝟘, ↥◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌,
+    ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fact, Finite, Injective, Int-infinite, Set, lt_of_lt_of_le, lt_self_iff_false, ne_of_gt, ⊥ₒ,
-    ｛◌｝ˢ
-from mathlib.RingTheory.Algebraic.Integral use
-    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
+    BoundedOrder-to_order_top, Codisjoint, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like, Fact, Finset,
+    Finset-set_like, Finset-set_like-sort, Int-infinite, Lattice-to_semilattice_sup,
+    Multiset-has_membership, Nat-preorder, OrderTop-to_top, PartialOrder-to_preorder,
+    Preorder-to_le, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set, Set-Elem-sort,
+    Set-has_membership, SetLike-has_membership, Surjectiveᵖ, classical_eq, forall_eq, s_inf, set_of,
+    ⊤, ⊥ₒ, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.RingTheory.AdjoinRoot use finrank-quotient-span-eq-nat_degree
+from mathlib.RingTheory.Conductor use conductor, conductor-eq-top_iff_adjoin-eq-top
+from mathlib.RingTheory.DedekindDomain.Basic use
+    IsDedekindDomain-to_is_dedekind_ring, IsDedekindRing-to_is_integral_closure
 use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
-from mathlib.RingTheory.EssentialFiniteness use Algebra-EssFiniteType-of_finite_type
-from mathlib.RingTheory.FiniteType use Module-Finite-finite_type
-from mathlib.RingTheory.Flat.TorsionFree use Module-Flat-of_is_dedekind_domain_of_is_torsion_free
-from mathlib.RingTheory.Ideal.Int use Int-lies_over_span_abs_norm
-use mathlib.RingTheory.Ideal.Norm.AbsNorm.Submodule
-from mathlib.RingTheory.Ideal.Over use Ideal-under_lies_over_of_lies_over
-from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.HasFiniteQuotients.Basic use
-    Ring-HasFiniteQuotients-dimension_le_one
-from mathlib.RingTheory.RootsOfUnity.Basic use roots_of_unity, roots_of_unity-mk_of_pow_eq
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use IsPrimitiveRoot
-use mathlib.RingTheory.Unramified.Locus.Algebra
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-pub mod HasQuotient where
-  pub from mathlib.Algebra.Quotient.HasQuotient use Quotient-coded
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use Ideal-unique_factorization_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use Ideal-strong_normalized_gcd_monoid
+from mathlib.RingTheory.Ideal.Int use Int-ideal_span_is_maximal_of_prime
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-is_prime'
+from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring
+from mathlib.RingTheory.Ideal.Over use Ideal-Quotient-algebra_of_lies_over
+from mathlib.RingTheory.Ideal.Quotient.Basic use
+    Ideal-Quotient-field, Ideal-Quotient-is_domain, Ideal-Quotient-no_zero_divisors
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring, Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-comm_semiring,
+    Ideal-Quotient-ring, Ideal-Quotient-semiring, Ideal-has_quotient, Ideal-has_quotient_ring
+from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra
+use mathlib.RingTheory.Ideal.Quotient.Operations.DoubleQuot
+from mathlib.RingTheory.Multiplicity use
+    emultiplicity, emultiplicity-map-eq, multiplicity, multiplicity-eq_of_emultiplicity-eq
+from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
+from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
+from mathlib.RingTheory.PrincipalIdealDomain use
+    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
+  pub from mathlib.LinearAlgebra.Dimension.Finrank.Algebra use finrank-eq_of_equiv-equiv
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+      subtype_equiv, subtype_equiv_prop, subtype_equiv_right
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
 
-pub mod Ideal where
-  pub from mathlib.LinearAlgebra.FreeModule.IdealQuotient.Ideal use
-      finite_quotient_of_free_of_ne_bot
-  pub from mathlib.RingTheory.Ideal.Basic.Ideal use bot-lt_of_IsMaximal
-  pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use eq-bot_of_LiesOver-bot
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap-eq-top_iff
+mod Ideal where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use dvd_iff_le
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap, comap-eq-top_iff, comap·, map, map-span, map·
   pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use
-      abs_norm-bot, abs_norm-dvd-norm_of_mem, abs_norm-eq-one_iff, abs_norm-eq-zero_iff, abs_norm·
-  pub from mathlib.RingTheory.Ideal.Over.Ideal use under, under-bot
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use abs_norm-eq-one_iff, abs_norm·
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use span-singleton-dvd-span-singleton_iff_dvd
+  pub from mathlib.RingTheory.Ideal.Over.Ideal use LiesOver, under
   pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use has_quotient
-  pub from mathlib.RingTheory.RamificationInertia.Inertia.Ideal use inertia_deg-pos, pow-inertia_deg
-  pub from mathlib.RingTheory.RamificationInertia.Ramification.Ideal use
-      ramification_idx, ramification_idx-eq-one, ramification_idx_below_le
-  unfoldable pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use abs_norm
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
+      quotient_equiv, quotient_equiv_alg_of_eq, quotient_equiv_alg_of_eq-mk,
+      quotient_equiv_symm_apply, quotient_map-mk
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      span, span-insert, span-pair-eq-span_left_iff_dvd, span-pair_comm
+  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use quot_equiv_of_eq
 
-  pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top
-
-  pub mod LiesOver where
-    pub from mathlib.RingTheory.Ideal.Over.Ideal.LiesOver use intro
+  pub mod IsMaximal where
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use def
 
   pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use field
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq, mk
-
-mod Iff where
-  pub from mathlib.Basic.Logic.Basic.Iff use not
-
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-one
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
+    pub from mathlib.RingTheory.Ideal.Over.Ideal.Quotient use algebra_of_lies_over
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use comm_ring_to_ring, semiring
+    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use algebra
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift, mk
 
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use dvd_trans
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast, nat_cast-eq-zero
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use comm_ring, comm_semiring, semiring
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
+  pub from mathlib.Data.ZMod.QuotientRing.Int use quotient_span_nat_equiv_zmod-comp-cast_ring_hom
+  pub from mathlib.RingTheory.Ideal.Int.Int use
+      abs_norm-under-eq-s_inf, ideal_span_is_maximal_of_prime
+  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Int use Ideal-span-abs_norm-eq_self
+  unfoldable pub from mathlib.Data.ZMod.QuotientRing.Int use quotient_span_nat_equiv_zmod
 
-mod IsCyclotomicExtension where
-  pub mod Rat where
-    pub from mathlib.NumberTheory.NumberField.Cyclotomic.Ideal.IsCyclotomicExtension.Rat use
-        ramification_idx-eq_of_Prime
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, algebra_of_algebra
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coded, ring
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Surjective, map-map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use
+      map-Monic-ne-zero, map_equiv_apply, map_equiv_symm_apply
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use
+      map-normalize, mem-normalized_factors_iff
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use map_equiv
 
-pub mod IsPrimitiveRoot where
-  pub from mathlib.NumberTheory.Cyclotomic.Basic.IsPrimitiveRoot use
-      IntermediateField-adjoin-IsCyclotomicExtension
-  pub from mathlib.NumberTheory.NumberField.Cyclotomic.Basic.IsPrimitiveRoot use
-      Prime-dvd_of_dvd-norm-sub-one, to_integer, to_integer-coe
-  pub from mathlib.NumberTheory.NumberField.Units.Basic.IsPrimitiveRoot use coe-coe_iff
-  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
-      coe-SubmonoidClass_iff, coe-Units_iff, map_of_Injective, of_mem-roots_of_unity, one_right_iff,
-      order_of, pow
-  unfoldable pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
-      to_roots_of_unity
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coded, coe-coe, ext, ring_hom_class
+  pub from mathlib.Data.Int.Cast.Lemmas.RingHom use eq-int_cast'
+  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use
+      ker_lift, quotient_ker_equiv_of_right_inverse
 
-mod MonoidHom where
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use dom_restrict
+pub mod RingOfIntegers where
+  pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use is_integral
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      lt-one_iff, lt-or-gt, lt-succ_iff_lt-or-eq, zero-sub-one
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-one, dvd-zero
-  pub from mathlib.Algebra.Arithmetic.NatGcd use dvd-gcd, gcd-dvd-gcd_of_dvd_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-sub_iff_add-lt'
-  pub from mathlib.Algebra.GroupWithZero.Units.Fintype.Nat use card-Units
-  pub from mathlib.Data.Nat.Init.Nat use two-le_iff
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ, exists_Prime-and-dvd
-  pub from mathlib.RingTheory.Ideal.Int.Nat use abs_norm-under-Prime
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-singleton
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Gcd.Basic.Nat.Coprime use pow_left_iff
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span-eq-bot
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use quot_equiv_of_eq
 
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_iff_not-Coprime
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use not-dvd-one
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Subtype.Subtype use coe_prop
 
-mod NeZero where
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use of_gt
-  pub from mathlib.Core.Data.NeZero.NeZero use mk
+mod UniqueFactorizationMonoid where
+  pub from mathlib.RingTheory.Radical.Basic.UniqueFactorizationMonoid use
+      mem-prime_factors, to_finset-normalized_factors
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
+      normalized_factors
+  unfoldable pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
+      normalized_factors_equiv
 
-pub mod NumberField where
-  pub mod Units where
-    pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
-        roots_of_unity-eq-torsion
-    unfoldable pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
-        torsion, torsion_order
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use RingHom-Surjective
+  pub from mathlib.Data.ZMod.Defs.ZMod use coded, comm_ring
 
-mod Ring where
-  pub mod DimensionLeOne where
-    pub from mathlib.RingTheory.DedekindDomain.Basic.Ring.DimensionLeOne use maximal_of_prime
+mod Root where
+  pub mod Ideal where
+    pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-union, span-eq, span-insert
+    pub from mathlib.RingTheory.Ideal.Over.Ideal use
+        primes_over, LiesOver, primes_over-lies_over, primes_over-is_prime
+    pub from mathlib.RingTheory.Ideal.Maps.Ideal use map-span, map, map-ne-bot_of_ne-bot, comap
+    pub from mathlib.RingTheory.RamificationInertia.Inertia.Ideal use
+        inertia_deg, inertia_deg-eq_of_IsMaximal
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+    pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use primes_over-is_maximal
+    pub from mathlib.RingTheory.RamificationInertia.Ramification.Ideal use ramification_idx
+    pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
+        mem-primes_over_iff_mem-normalized_factors
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use mk-eq-one
-  pub from mathlib.GroupTheory.Coset.Card.Subgroup use card-dvd_of_Injective
+    pub mod IsDedekindDomain where
+      pub from mathlib.RingTheory.RamificationInertia.Ramification.Ideal.IsDedekindDomain use
+          ramification_idx-eq-multiplicity
 
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext_iff, val-one
-  unfoldable pub from mathlib.Algebra.Group.Commute.Units.Units use
-      left_of_mul, of_pow, of_pow_eq_one
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+    pub mod Quotient where
+      pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk, RingHom-ext
+      pub from mathlib.RingTheory.Ideal.Over.Ideal.Quotient use algebra_of_lies_over
 
-pub mod IsPrimitiveRoot where
-  pub not-Coprime-norm_of_mk-eq-one {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {I : Ideal (𝓞 K)}
-      (hI : Ideal.abs_norm· I ≢ 1) {n : ℕ} {ζ : K} (hn : 2 ≤ n) (hζ : IsPrimitiveRoot ζ n)
-      (h : ⟦ Ideal.Quotient.mk I ⟧ (to_integer ⦃nzk = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in NeZero.of_gt hn⦄ hζ) ≡ 𝟙)
-      → ¬ Nat.Coprime (Ideal.abs_norm· I) n
-  not-Coprime-norm_of_mk-eq-one {K} {I} hI hn hζ h h₁ =
-      obtain (Nat.exists_Prime-and-dvd hI) λ p (hp, h₂).
-        let this : Fact (Nat.Primeᵖ p) = Fact.mk hp in
-        Nat.Prime.not-dvd-one hp (
-          rw (← out_eq h₁) (
-            Nat.dvd-gcd h₂ (
-              Prime-dvd_of_dvd-norm-sub-one hn ⦃hF = this⦄ hζ (
-                Int.dvd_trans (Int.nat_cast-dvd-nat_cast.1 h₂) (
-                  Ideal.abs_norm-dvd-norm_of_mem (
-                    simp Ideal.Quotient.eq at
-                      (rw (← map-one {M = 𝓞 K} {N = 𝓞 K ⧸ I} (Ideal.Quotient.mk I)) at h)))))))
+pub mod RingOfIntegers where
+  -- The smallest positive integer `d` contained in the conductor of `θ`. It is the smallest integer
+  -- such that d • 𝓞 K ⊆ ℤ[θ], see `RingOfIntegers.exponent-eq-s_inf`. It is set to `0` if `d` does
+  -- not exists.
+  unfoldable pub exponent {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (θ : 𝓞 K) → ℕ
+  exponent θ =
+      let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
+      Ideal.abs_norm· (Ideal.under ℤ (conductor ℤ θ))
 
-pub mod Ideal where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-    mod _ (I : Ideal (𝓞 K)) where
-      -- For `I` an integral ideal of `K`, the group morphism from the group of roots of unity of
-      -- `K` of order `n` to `(𝓞 K ⧸ I) ˣ`.
-      unfoldable pub roots_of_unity_map_quot : (n : ℕ) → ↥ (roots_of_unity n (𝓞 K)) →* (𝓞 K ⧸ I) ˣ
-      roots_of_unity_map_quot n =
-          MonoidHom.dom_restrict (Units.map (Quotient.mk I).to_monoid_hom) (roots_of_unity n (𝓞 K))
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {θ : 𝓞 K} where
+    pub exponent-eq-one_iff : exponent θ ≡ 1 ↔ Algebra.adjoin ℤ ｛ θ ｝ˢ ≡ ⊤
+    unfolding exponent
+    exponent-eq-one_iff =
+        Iff.trans (Ideal.abs_norm-eq-one_iff ⦃ddS = _⦄)
+          (Iff.trans Ideal.comap-eq-top_iff conductor-eq-top_iff_adjoin-eq-top)
 
-      pub roots_of_unity_map_quot_apply : (n : ℕ) {x : (𝓞 K) ˣ} (hx : x ∈ roots_of_unity n (𝓞 K))
-          → (⟦ roots_of_unity_map_quot n ⟧ (x, hx)).val ≡ ⟦ Quotient.mk I ⟧ x.val
-      unfolding DFunLike.coe roots_of_unity_map_quot MonoidHom.dom_restrict MonoidHom.mk'
-          SubmonoidClass.subtype Units.map
-      roots_of_unity_map_quot_apply n hx = refl
-
-      -- For `I` an integral ideal of `K`, the group morphism from the torsion of `K` to
-      -- `(𝓞 K ⧸ I) ˣ`.
-      unfoldable pub torsion_map_quot : ↥ (NumberField.Units.torsion K) →* (𝓞 K ⧸ I) ˣ
-      torsion_map_quot =
-          MonoidHom.dom_restrict (Units.map (Quotient.mk I).to_monoid_hom)
-            (NumberField.Units.torsion K)
-
-      pub torsion_map_quot_apply : {x : (𝓞 K) ˣ} (hx : x ∈ NumberField.Units.torsion K)
-          → (⟦ torsion_map_quot ⟧ (x, hx)).val ≡ ⟦ Quotient.mk I ⟧ x.val
-      unfolding DFunLike.coe torsion_map_quot MonoidHom.dom_restrict MonoidHom.mk'
-          SubmonoidClass.subtype Units.map
-      torsion_map_quot_apply hx = refl
-
-    mod _ ⦃nfK : NumberField K⦄ {I : Ideal (𝓞 K)} (n : ℕ) ⦃nzn : NeZero n⦄ (hI₁ : abs_norm· I ≢ 1)
-        (hI₂ : Nat.Coprime (abs_norm· I) n) where
-      pub roots_of_unity_map_quot-Injective : Injective ⟦ roots_of_unity_map_quot I n ⟧
-      unfolding Subsemiring.subtype
-      roots_of_unity_map_quot-Injective = (Injective.iff_map-eq-one _).1 λ (ζ, hζ) h.
-          obtain (IsPrimitiveRoot.of_mem-roots_of_unity hζ) λ t (ht₀, (ht, hζ')).
-            let this : ¬ 2 ≤ t = λ ht'.
-              let hμ : IsPrimitiveRoot (RingOfIntegers.val ζ.val) t =
-                IsPrimitiveRoot.map_of_Injective (IsPrimitiveRoot.coe-Units_iff.1 hζ')
-                  RingOfIntegers.coe-Injective in
-              IsPrimitiveRoot.not-Coprime-norm_of_mk-eq-one hI₁ ht' hμ
-                (unfold DFunLike.coe RingOfIntegers SetLike.coe Subsemiring.of_class ◌∈ᵖ◌ in
-                  rw (roots_of_unity_map_quot_apply I n hζ) at (simp Units.ext_iff at h))
-                (in_eq (Nat.dvd-one.0
-                    (rw (← out_eq hI₂) (Nat.gcd-dvd-gcd_of_dvd_right (abs_norm· I) ht)))) in
-            (Subgroup.mk-eq-one _).1 (
-              simp (let a : t ≡ 1 = omega only (nat_arith, ht₀, in_not this) in a,
-                  IsPrimitiveRoot.one_right_iff)
-                at hζ')
-
-      pub roots_of_unity_map_quot_inj : {x y : ↥ (roots_of_unity n (𝓞 K))}
-          → ⟦ roots_of_unity_map_quot I n ⟧ x ≡ ⟦ roots_of_unity_map_quot I n ⟧ y ↔ x ≡ y
-      roots_of_unity_map_quot_inj = Injective.eq_iff roots_of_unity_map_quot-Injective
-
-pub mod IsPrimitiveRoot where
-  pub ideal_quotient-mk {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {I : Ideal (𝓞 K)} {n : ℕ}
-      ⦃nzn : NeZero n⦄ {ζ : 𝓞 K} (hζ : IsPrimitiveRoot ζ n) (hI₁ : Ideal.abs_norm· I ≢ 1)
-      (hI₂ : Nat.Coprime (Ideal.abs_norm· I) n)
-      → IsPrimitiveRoot (⟦ Ideal.Quotient.mk I ⟧ ζ) n
-  unfolding DFunLike.coe Ideal.roots_of_unity_map_quot to_roots_of_unity MonoidHom.dom_restrict
-      MonoidHom.mk' SubmonoidClass.subtype Units.left_of_mul Units.map Units.of_pow
-      Units.of_pow_eq_one roots_of_unity-mk_of_pow_eq
-  ideal_quotient-mk {I} {n} hζ hI₁ hI₂ = coe-Units_iff.1 (
-      map_of_Injective {f = Ideal.roots_of_unity_map_quot I n}
-        ((coe-SubmonoidClass_iff {ζ = to_roots_of_unity hζ}).0 (coe-Units_iff.0 hζ))
-        (Ideal.roots_of_unity_map_quot-Injective n hI₁ hI₂))
-
-pub mod Ideal where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
-    mod _ {I : Ideal (𝓞 K)} (hI₁ : abs_norm· I ≢ 1)
-        (hI₂ : Nat.Coprime (abs_norm· I) (NumberField.Units.torsion_order K)) where
-      -- If the ideal `I` is nontrivial and its norm is coprime with
-      -- `NumberField.Units.torsion_order K`, then the map `torsion_map_quot` is injective.
-      --
-      -- See `Ideal.torsion_map_quot-Injective'` for a version, with `I` a prime ideal, where this
-      -- coprimality is replaced by `I` being unramified over `ℤ`.
-      pub torsion_map_quot-Injective : Injective ⟦ torsion_map_quot I ⟧
-      unfolding DFunLike.coe roots_of_unity_map_quot torsion_map_quot MonoidHom.dom_restrict
-          SubmonoidClass.subtype
-      torsion_map_quot-Injective = Injective.fold λ (x, hx) (y, hy) h.
-          let e = sym (NumberField.Units.roots_of_unity-eq-torsion K) in
-          Subtype.mk-eq-mk.1 (Subtype.mk-eq-mk.0 (
-            Injective.unfold
-              (roots_of_unity_map_quot-Injective (NumberField.Units.torsion_order K) hI₁ hI₂)
-              (x, rw e at hx) (y, rw e at hy) h))
-
-      pub torsion_map_quot_inj : {x y : ↥ (NumberField.Units.torsion K)}
-          → ⟦ torsion_map_quot I ⟧ x ≡ ⟦ torsion_map_quot I ⟧ y ↔ x ≡ y
-      torsion_map_quot_inj = Injective.eq_iff torsion_map_quot-Injective
-
-    mod _ {P : Ideal (𝓞 K)} ⦃hP : IsPrime P⦄ (hP₁ : Algebra.IsUnramifiedAt ℤ P)
-        (hP₂ : let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-          2 < abs_norm· (under ℤ P)) where
-      -- If the prime ideal `P` is unramified over `ℤ` and the norm of the prime of `ℤ` lying under
-      -- `P` is greater than `2`, then the map `torsion_map_quot` is injective.
-      --
-      -- See `torsion_map_quot-Injective` for a version where, instead, the norm of the ideal is
-      -- assumed coprime with `NumberField.Units.torsion_order K`.
-      pub torsion_map_quot-Injective' : Injective ⟦ torsion_map_quot P ⟧
-      torsion_map_quot-Injective' =
-          (Injective.iff_map-eq-one (torsion_map_quot P)).1 λ (ζ, hζ₀) hζ₁. suppose_not λ hne.
-            key ζ
-              (unfold CommGroup.torsion CommMonoid.torsion NumberField.Units.torsion Set SetLike.coe
-                  ◌∈ᵖ◌ in
-                hζ₀)
-              (λ e. hne ((Subgroup.mk-eq-one (NumberField.Units.torsion K)).1 e))
-              (sym (torsion_map_quot_apply P hζ₀) ∙ Units.ext_iff.0 hζ₁ ∙ Units.val-one)
-        where
-          nzP : NeZero P
-          nzP = NeZero.mk λ h.
-              let h' : P ≡ ⊥ₒ = h in not-lt-zero (rw (h', under-bot ℤ (𝓞 K), abs_norm-bot) at hP₂)
-
-          toint :
-              {n : ℕ} ⦃nzn : NeZero n⦄ (ζ : (𝓞 K) ˣ)
-              (h : IsPrimitiveRoot (⟦ algebra_map (𝓞 K) K ⟧ ζ.val) n)
-              → IsPrimitiveRoot.to_integer h ≡ ζ.val
-          toint ζ h = IsPrimitiveRoot.to_integer-coe h
-
-          dvd : (n : ℕ) (h : ¬ Nat.Coprime (abs_norm· P) n)
-              → ∃ λ (c : ℕ).
-                n ≡ abs_norm· ⦃ddS = IsPrincipalIdealRing.is_dedekind_domain ℤ⦄ (under ℤ P) * c
-          dvd n h =
-              let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-              let d : abs_norm· (under ℤ P) ∣ n =
-                (Nat.Prime.dvd_iff_not-Coprime (Nat.abs_norm-under-Prime P ⦃nzP = nzP⦄)).1 λ c. h (
-                  rw (← pow-inertia_deg (abs_norm· (under ℤ P)) P)
-                    ((Nat.Coprime.pow_left_iff (inertia_deg-pos P ℤ) _ n).1 c)) in
-              dec unfold ◌∣ᵖ◌ in d
-
-          ram :
-              (y : K)
-              (hy : IsPrimitiveRoot y
-                (abs_norm· ⦃ddS = IsPrincipalIdealRing.is_dedekind_domain ℤ⦄ (under ℤ P)))
-              → 1 < ramification_idx P ℤ
-          ram y hy =
-              let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-              let instance fp : Fact (Nat.Primeᵖ (abs_norm· (under ℤ P))) =
-                Fact.mk (Nat.abs_norm-under-Prime P ⦃nzP = nzP⦄) in
-              let instance ce : IsCyclotomicExtension ｛ abs_norm· (under ℤ P) ｝ˢ ℚ
-                  (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ) =
-                subst
-                  (λ (a : Algebra ℚ (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)).
-                    IsCyclotomicExtension ｛ abs_norm· (under ℤ P) ｝ˢ ℚ
-                      (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ) ⦃algAB = a⦄)
-                  (Subsingleton.elim _ _)
-                  (IsPrimitiveRoot.IntermediateField-adjoin-IsCyclotomicExtension ℚ hy) in
-              let le : ramification_idx (under (𝓞 (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)) P) ℤ
-                  ≤ ramification_idx P ℤ =
-                ramification_idx_below_le (under (𝓞 (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)) P) P in
-              let e : ramification_idx (under (𝓞 (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)) P) ℤ
-                  ≡ abs_norm· (under ℤ P) - 1 =
-                IsCyclotomicExtension.Rat.ramification_idx-eq_of_Prime (abs_norm· (under ℤ P))
-                  (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)
-                  (under (𝓞 (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)) P) in
-              let lt : 1 < ramification_idx (under (𝓞 (↥ IntermediateField.adjoin ℚ ｛ y ｝ˢ)) P) ℤ =
-                rw e ((Nat.lt-sub_iff_add-lt').1 hP₂) in
-              lt_of_lt_of_le lt le
-
-          contra : 1 < ramification_idx P ℤ → ⊥
-          contra h = (lt_self_iff_false 1).0 (rw (ramification_idx-eq-one P ℤ ⦃uaRq = hP₁⦄) at h)
-
-          key :
-              (ζ : (𝓞 K) ˣ) (hfin : IsOfFinOrder ζ) (hζ₂ : ζ ≢ 𝟙)
-              (hmk : ⟦ Quotient.mk P ⟧ ζ.val ≡ 𝟙)
-              → ⊥
-          key ζ hfin hζ₂ hmk =
-              let hn : 2 ≤ order_of ζ =
-                (Nat.two-le_iff (order_of ζ)).1
-                  (order_of-ne-zero_iff.1 hfin, λ e. hζ₂ (order_of-eq-one_iff.0 e)) in
-              let instance nzo : NeZero (order_of ζ) = NeZero.mk (order_of-ne-zero_iff.1 hfin) in
-              let hζ₃ : IsPrimitiveRoot (⟦ algebra_map (𝓞 K) K ⟧ ζ.val) (order_of ζ) =
-                IsPrimitiveRoot.coe-coe_iff.1 (IsPrimitiveRoot.order_of ζ) in
-              let hcpr : ¬ Nat.Coprime (abs_norm· P) (order_of ζ) =
-                IsPrimitiveRoot.not-Coprime-norm_of_mk-eq-one
-                  (λ e. IsPrime.ne-top hP (abs_norm-eq-one_iff.0 e)) hn hζ₃
-                  (subst (λ x. ⟦ Quotient.mk P ⟧ x ≡ 𝟙) (sym (toint ζ hζ₃)) hmk) in
-              let hpos : 0 < order_of ζ = omega nat_arith in
-              obtain (dvd (order_of ζ) hcpr) λ c hc. contra (
-                ram ((⟦ algebra_map (𝓞 K) K ⟧ ζ.val) ^ c)
-                  (IsPrimitiveRoot.pow hpos hζ₃ (hc ∙ mul_comm _ c)))
-
-      pub torsion_map_quot_inj' : {x y : ↥ (NumberField.Units.torsion K)}
-          → ⟦ torsion_map_quot P ⟧ x ≡ ⟦ torsion_map_quot P ⟧ y ↔ x ≡ y
-      torsion_map_quot_inj' = Injective.eq_iff torsion_map_quot-Injective'
-
-pub mod NumberField where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {P : Ideal (𝓞 K)} where
-    -- If the norm of the (nonzero) prime ideal `P` is coprime with the order of the torsion of `K`,
-    -- then the norm of `P` is congruent to `1` modulo `NumberField.Units.torsion_order K`.
-    --
-    -- See `NumberField.torsion_order-dvd-abs_norm-sub-one'` for a version where this coprimality is
-    -- replaced by `P` being unramified over `ℤ`.
-    pub torsion_order-dvd-abs_norm-sub-one :
-        (hP₀ : P ≢ ⊥ₒ) (hP₁ : Ideal.IsPrime P)
-        (hP₂ : Nat.Coprime (Ideal.abs_norm· P) (Units.torsion_order K))
-        → Units.torsion_order K ∣ Ideal.abs_norm· P - 1
-    unfolding AddSubgroup.index Ideal.abs_norm Units.torsion_order Submodule.card_quot
-    torsion_order-dvd-abs_norm-sub-one hP₀ hP₁ hP₂ =
-        let instance maxP = Ring.DimensionLeOne.maximal_of_prime hP₀ hP₁ in
-        let instance fP = Ideal.Quotient.field P in
-        let hP₃ : Ideal.abs_norm· P ≢ 1 =
-          (Iff.not Ideal.abs_norm-eq-one_iff).1 (Ideal.IsPrime.ne-top hP₁) in
-        let h =
-          Subgroup.card-dvd_of_Injective (Ideal.torsion_map_quot P)
-            (Ideal.torsion_map_quot-Injective hP₃ hP₂) in
-        let units_card = Nat.card-Units (𝓞 K ⧸ P) in
-        unfold DFunLike.coe HasQuotient-Quotient in rw units_card at h
-
-    -- If the prime ideal `P` is unramified over `ℤ` and the norm of the prime of `ℤ` lying under
-    -- `P` is different from `2`, then the norm of `P` is congruent to `1` modulo
-    -- `NumberField.Units.torsion_order K`.
-    --
-    -- See `torsion_order-dvd-abs_norm-sub-one` for a version where, instead, the norm of
-    -- `P` is assumed coprime with `NumberField.Units.torsion_order K`.
-    pub torsion_order-dvd-abs_norm-sub-one' :
-        ⦃hP : Ideal.IsPrime P⦄ (hP₁ : Algebra.IsUnramifiedAt ℤ P)
-        (hP₂ : let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-          Ideal.abs_norm· (Ideal.under ℤ P) ≢ 2)
-        → Units.torsion_order K ∣ Ideal.abs_norm· P - 1
-    unfolding Nat.sub
-    torsion_order-dvd-abs_norm-sub-one' ⦃hP⦄ hP₁ hP₂ =
+    pub not-dvd-exponent_iff : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+        → ¬ p ∣ exponent θ
+          ↔ Codisjoint (Ideal.comap· (algebra_map ℤ (𝓞 K)) (conductor ℤ θ)) (Ideal.span ｛ ↑ℤ p ｝ˢ)
+    unfolding exponent
+    not-dvd-exponent_iff {p} =
         let instance dd = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-        or_elim (Nat.lt-or-gt.0 hP₂)
-          (λ h1.
-            or_elim ((Nat.lt-succ_iff_lt-or-eq).0 h1)
-              (λ h0.
-                rw
-                  (Ideal.eq-bot_of_LiesOver-bot ℤ P
-                      ⦃h = Ideal.LiesOver.intro (sym (Ideal.abs_norm-eq-zero_iff.0
-                          (Nat.lt-one_iff.0 h0)))⦄,
-                    Ideal.abs_norm-bot {S = 𝓞 K}, Nat.zero-sub-one)
-                  (Nat.dvd-zero (Units.torsion_order K)))
-              λ e.
-                rw
-                  (Ideal.abs_norm-eq-one_iff.1 (Ideal.comap-eq-top_iff.0
-                      (Ideal.abs_norm-eq-one_iff.0 e)))
-                  (enc (Nat.dvd-zero (Units.torsion_order K))))
-          λ h2.
-            let m : Ideal.IsMaximal P =
-              Ring.DimensionLeOne.maximal_of_prime
-                (λ hb. not-lt-zero (rw (hb, Ideal.under-bot ℤ (𝓞 K), Ideal.abs_norm-bot) at h2))
-                hP in
-            let instance f = Ideal.Quotient.field P ⦃maxI = m⦄ in
-            let d : Nat.card (↥ (Units.torsion K)) ∣ Nat.card (𝓞 K ⧸ P) - 1 =
-              rw (Nat.card-Units (𝓞 K ⧸ P)) at (
-                Subgroup.card-dvd_of_Injective (Ideal.torsion_map_quot P)
-                  (Ideal.torsion_map_quot-Injective' hP₁ h2)) in
-            unfold AddSubgroup.index DFunLike.coe HasQuotient-Quotient Ideal.abs_norm
-              Units.torsion_order Submodule.card_quot in
-            d
+        Iff.trans
+          (Iff.not (
+            Iff.trans (Iff.symm Int.nat_cast-dvd-nat_cast) (
+              Iff.trans (Iff.symm Ideal.span-singleton-dvd-span-singleton_iff_dvd) (
+                Iff.trans Ideal.dvd_iff_le (
+                  subst
+                    (λ J.
+                      Ideal.span ｛ ↑ℤ (Ideal.abs_norm· (Ideal.under ℤ (conductor ℤ θ))) ｝ˢ
+                        ≤ Ideal.span ｛ ↑ℤ p ｝ˢ
+                      ↔ J ≤ Ideal.span ｛ ↑ℤ p ｝ˢ)
+                    (Int.Ideal-span-abs_norm-eq_self (Ideal.under ℤ (conductor ℤ θ))) Iff.rfl)))))
+          (Iff.trans
+            (IsCoatom.not-le_iff_Codisjoint (Ideal.IsMaximal.def.0
+                (Int.ideal_span_is_maximal_of_prime p)))
+            Codisjoint.comm)
 
-pub mod HasQuotient where
-  instance pub Quotient-finite {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {I : Ideal (𝓞 K)}
-      ⦃maxI : Ideal.IsMaximal I⦄
-      → Finite (𝓞 K ⧸ I)
-  Quotient-finite {K} {I} =
-      Ideal.finite_quotient_of_free_of_ne_bot I
-        (ne_of_gt (Ideal.bot-lt_of_IsMaximal I (RingOfIntegers.not-IsField K)))
+    pub exponent-eq-s_inf :
+        exponent θ ≡ s_inf (set_of λ d. 0 <ᵖ d ∧ᵖ ℕ↑ {R = 𝓞 K} d ∈ᵖ conductor ℤ θ)
+    unfolding exponent
+    exponent-eq-s_inf = Int.abs_norm-under-eq-s_inf (conductor ℤ θ)
 
-pub from HasQuotient use Quotient-finite as HasQuotient-Quotient-finite
+    pub zmod_x_quot_span_equiv_quot_span-span-eq-map : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+        → Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ｝ˢ
+          ≐ Ideal.map·
+              (RingHomClass.to_ring_hom {α = (ℤ ⧸ Ideal.span ｛ ↑ℤ p ｝ˢ) [X]} {β = (ZMod p) [X]}
+                (Polynomial.map_equiv (Int.quotient_span_nat_equiv_zmod p)))
+              (Ideal.span
+                ｛ Polynomial.map (Ideal.Quotient.mk (Ideal.span (｛ ↑ℤ p ｝ˢ))) (minpoly ℤ θ) ｝ˢ)
+    zmod_x_quot_span_equiv_quot_span-span-eq-map {p} =
+        let e = Int.quotient_span_nat_equiv_zmod p in
+        let q = Ideal.Quotient.mk (Ideal.span ｛ ↑ℤ p ｝ˢ) in
+        let h =
+          Polynomial.map_equiv_apply e (Polynomial.map q (minpoly ℤ θ))
+          ∙ Polynomial.map-map q _ _ in
+        in_eq (sym (
+          Ideal.map-span _ _
+          ∙ ap Ideal.span Set.image-singleton
+          ∙ ap (λ (x : (ZMod p) [X]). Ideal.span ｛ x ｝ˢ)
+              unfold Equiv.trans Ideal.Quotient.lift Ideal.Quotient.mk Ideal.quot_equiv_of_eq
+                  Int.quotient_span_nat_equiv_zmod MulEquiv.symm MulEquiv.trans RingEquiv.symm
+                  RingEquiv.trans RingHom.ker_lift RingHom.quotient_ker_equiv_of_right_inverse
+                  RingHomClass.to_ring_hom Submodule.quot_equiv_of_eq DFunLike.coe in
+                h))
 
--- ── rulesets
-pub ruleset simps = (Ideal.torsion_map_quot_apply, Ideal.roots_of_unity_map_quot_apply)
+  -- If `p` doesn't divide the exponent of `θ`, then `(ℤ / pℤ) [X] / (minpoly θ) ≃+* 𝓞 K / p (𝓞 K)`.
+  unfoldable pub zmod_x_quot_span_equiv_quot_span {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+      ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ exponent θ)
+      → (ZMod p) [X] ⧸ Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ｝ˢ
+        ≃+* 𝓞 K ⧸ Ideal.span ｛ ℕ↑ {R = 𝓞 K} p ｝ˢ
+  zmod_x_quot_span_equiv_quot_span {θ} {p} hp =
+      RingEquiv.trans
+        (AlgEquiv.to_ring_equiv ⦃sR = Int.comm_semiring⦄ ⦃algRA = _⦄ ⦃algRB = _⦄ (
+          Ideal.quotient_equiv_alg_of_eq ℤ ⦃algR₁A = Polynomial.algebra_of_algebra⦄
+            (zmod_x_quot_span_equiv_quot_span-span-eq-map {θ = θ})))
+        (RingEquiv.trans
+          (RingEquiv.symm (
+            Ideal.quotient_equiv _ _ (Polynomial.map_equiv (Int.quotient_span_nat_equiv_zmod p))
+              in_refl))
+          (RingEquiv.trans
+            (RingEquiv.symm (
+              KummerDedekind.quot_map_equiv_quot_quot_map
+                (in_eq (Codisjoint.eq-top (↔_mp not-dvd-exponent_iff hp))) (is_integral θ)))
+            (AlgEquiv.to_ring_equiv ⦃algRA = Ideal.Quotient.algebra ℤ⦄
+              ⦃algRB = Ideal.Quotient.algebra ℤ⦄
+              (Ideal.quotient_equiv_alg_of_eq ℤ (
+                in_eq (
+                  simp (Ideal.map-span, eq-int_cast, Set.image-singleton,
+                    Int.cast-nat_cast {R = 𝓞 _} _)))))))
+
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+    pub zmod_x_quot_span_equiv_quot_span-mk_apply :
+        ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ} ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ exponent θ)
+        (Q : ℤ [X])
+        → ⟦ zmod_x_quot_span_equiv_quot_span hp ⟧ (
+            ⟦ Ideal.Quotient.mk
+                (Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ｝ˢ) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q))
+          ≡ ⟦ Ideal.Quotient.mk (Ideal.span ｛ ℕ↑ {R = 𝓞 K} p ｝ˢ) ⟧ (Polynomial.aeval· θ Q)
+    unfolding DFunLike.coe Equiv.trans MulEquiv.trans RingEquiv.trans
+        zmod_x_quot_span_equiv_quot_span
+    zmod_x_quot_span_equiv_quot_span-mk_apply {θ} {p} hp Q =
+        ap
+          (λ y.
+            ⟦ AlgEquiv.to_ring_equiv ⦃algRA = Ideal.Quotient.algebra ℤ⦄
+                ⦃algRB = Ideal.Quotient.algebra ℤ⦄ (Ideal.quotient_equiv_alg_of_eq ℤ (in_eq h2)) ⟧
+              y)
+          (ap
+              (λ y.
+                ⟦ RingEquiv.symm
+                    (KummerDedekind.quot_map_equiv_quot_quot_map (in_eq hx) (is_integral θ)) ⟧
+                  y)
+              (ap
+                  (λ y.
+                    ⟦ RingEquiv.symm (
+                        Ideal.quotient_equiv
+                          (Ideal.span
+                            ｛ Polynomial.map (Ideal.Quotient.mk (Ideal.span ｛ ↑ℤ p ｝ˢ))
+                              (minpoly ℤ θ) ｝ˢ)
+                          _ (Polynomial.map_equiv (Int.quotient_span_nat_equiv_zmod p)) in_refl) ⟧
+                      y)
+                  (Ideal.quotient_equiv_alg_of_eq-mk ℤ
+                    ⦃algR₁A = Polynomial.algebra_of_algebra {A = ZMod p}⦄
+                    (zmod_x_quot_span_equiv_quot_span-span-eq-map {θ = θ})
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q))
+                ∙ Ideal.quotient_equiv_symm_apply _ _ _ in_refl _
+                ∙ Ideal.quotient_map-mk
+                ∙ ap
+                    (λ y.
+                      ⟦ Ideal.Quotient.mk (
+                          Ideal.span
+                            ｛ Polynomial.map (Ideal.Quotient.mk (Ideal.span ｛ ↑ℤ p ｝ˢ))
+                              (minpoly ℤ θ) ｝ˢ) ⟧
+                        y)
+                    (fun_ext⁻
+                        (RingHom.coe-coe (RingEquiv.symm (Polynomial.map_equiv
+                            (Int.quotient_span_nat_equiv_zmod p))))
+                        (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                      ∙ Polynomial.map_equiv_symm_apply (Int.quotient_span_nat_equiv_zmod p)
+                          (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                      ∙ Polynomial.map-map (Int.cast_ring_hom (ZMod p))
+                          (RingHomClass.to_ring_hom (RingEquiv.symm
+                              (Int.quotient_span_nat_equiv_zmod p)))
+                          Q
+                      ∙ ap (λ f. Polynomial.map f Q)
+                          (Int.quotient_span_nat_equiv_zmod-comp-cast_ring_hom p)))
+            ∙ KummerDedekind.quot_map_equiv_quot_quot_map_symm_apply (in_eq hx) (is_integral θ) Q)
+        ∙ Ideal.quotient_equiv_alg_of_eq-mk ℤ (in_eq h2) (Polynomial.aeval· θ Q)
+      where
+        hx : Ideal.comap (algebra_map ℤ (𝓞 K)) (conductor ℤ θ) ⊔ Ideal.span ｛ ↑ℤ p ｝ˢ ≡ ⊤
+        hx = Codisjoint.eq-top (not-dvd-exponent_iff.0 hp)
+
+        h2 : Ideal.map {S = 𝓞 K} (algebra_map ℤ (𝓞 K)) (Ideal.span ｛ ↑ℤ p ｝ˢ) ≡ Ideal.span ｛ ℕ↑ p ｝ˢ
+        h2 =
+            Ideal.map-span (algebra_map ℤ (𝓞 K)) _
+            ∙ ap Ideal.span (
+                Set.image-singleton
+                ∙ ap (λ y. ｛ y ｝ˢ) (eq-int_cast (algebra_map ℤ (𝓞 K)) (↑ℤ p) ∙ Int.cast-nat_cast p))
+
+    -- The finite set of monic irreducible factors of `minpoly ℤ θ` modulo `p`.
+    abbrev pub monic_factors_mod :
+        (θ : 𝓞 K) (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Finset ((ZMod p) [X])
+    monic_factors_mod θ p = Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors
+          (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ)))
+
+    pub zmod_x_quot_span_equiv_quot_span_pair-span-eq-sup :
+        {θ : 𝓞 K} {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {Q : ℤ [X]}
+        (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ∈ monic_factors_mod θ p)
+        (h₀ : Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ≢ 𝟘)
+        → Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ
+          ≐ Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ｝ˢ
+            ⊔ Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ
+    zmod_x_quot_span_equiv_quot_span_pair-span-eq-sup {θ} {p} {Q} hQ h₀ = in_eq (
+        Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ
+        ≡⟨ sym (
+            Ideal.span-pair-eq-span_left_iff_dvd.1
+              ((Polynomial.mem-normalized_factors_iff h₀).0 (Multiset.mem-to_finset.0 hQ)).1.1)
+          ∙ sym Ideal.span-pair_comm ⟩
+          Ideal.span
+            ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ， Polynomial.map
+              (Int.cast_ring_hom (ZMod p)) Q ｝ˢ
+        ≡⟨ Ideal.span-insert (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+            ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ ⟩
+          Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ) ｝ˢ
+          ⊔ Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ ∎)
+
+  -- If `p` does not divide `exponent θ` and `Q` is a lift of a monic irreducible
+  -- factor of `minpoly ℤ θ` modulo `p`, then (ℤ / pℤ)[X] / (Q) ≅ 𝓞 K / (p, Q(θ)) as rings.
+  unfoldable pub zmod_x_quot_span_equiv_quot_span_pair {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+      ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ exponent θ) {Q : ℤ [X]}
+      (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ∈ monic_factors_mod θ p)
+      → (ZMod p) [X] ⧸ Ideal.span ｛ Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ｝ˢ
+        ≃+* 𝓞 K ⧸ Ideal.span ｛ ℕ↑ p ， Polynomial.aeval· θ Q ｝ˢ
+  unfolding DFunLike.coe RingHomClass.to_ring_hom
+  zmod_x_quot_span_equiv_quot_span_pair {θ} {p} hp {Q} hQ =
+      RingEquiv.trans
+        (RingEquiv.trans
+          (Ideal.quot_equiv_of_eq (
+            zmod_x_quot_span_equiv_quot_span_pair-span-eq-sup hQ
+              (Polynomial.map-Monic-ne-zero (minpoly-monic (is_integral θ)))))
+          (RingEquiv.symm (DoubleQuot.quot_quot_equiv_quot_sup _ _)))
+        (RingEquiv.trans
+          (Ideal.quotient_equiv _ _ (zmod_x_quot_span_equiv_quot_span hp) (
+            in_eq (
+              simp
+                (Ideal.map-span, Set.image-singleton, zmod_x_quot_span_equiv_quot_span-mk_apply))))
+          (RingEquiv.trans (DoubleQuot.quot_quot_equiv_quot_sup _ _) (
+            Ideal.quot_equiv_of_eq (in_eq (sym
+              (Ideal.span-insert (ℕ↑ p) ｛ Polynomial.aeval· θ Q ｝ˢ))))))
+
+pub mod NumberField where
+  pub mod Ideal where
+    mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+      pub primes_over_span_equiv_monic_factors_mod_aux-map-equiv-normalize :
+          let instance ip = classical_eq {α = ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ} in
+          (a : (ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ) [X])
+          → normalize (
+              ⟦ RingEquiv.to_mul_equiv (Polynomial.map_equiv (Int.quotient_span_nat_equiv_zmod p)) ⟧
+                a)
+            ≐ ⟦ RingEquiv.to_mul_equiv (Polynomial.map_equiv (Int.quotient_span_nat_equiv_zmod p)) ⟧
+                (normalize a)
+      unfolding DFunLike.coe
+      primes_over_span_equiv_monic_factors_mod_aux-map-equiv-normalize =
+          let instance ip =
+            classical_eq {α = ℤ ⧸ mathlib.RingTheory.Ideal.Span.Ideal.span ｛ ↑ℤ p ｝ˢ} in
+          λ x. in_eq (
+            ap normalize (Polynomial.map_equiv_apply _ x)
+            ∙ sym (Polynomial.map_equiv_apply _ _ ∙ Polynomial.map-normalize x _))
+
+      pub primes_over_span_equiv_monic_factors_mod_aux-mem_factors_iff :
+          (A : ℤ [X]) (x : (ZMod p) [X])
+          → x ∈ UniqueFactorizationMonoid.normalized_factors (
+                ⟦ RingEquiv.to_mul_equiv (Polynomial.map_equiv
+                      (Int.quotient_span_nat_equiv_zmod p)) ⟧
+                  (Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)) A))
+            ↔ x ∈ Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) A))
+      unfolding DFunLike.coe
+      primes_over_span_equiv_monic_factors_mod_aux-mem_factors_iff A x =
+          let Q = Polynomial.map (Int.cast_ring_hom (ZMod p)) A in
+          subst⁻¹
+            (λ y.
+              x ∈ UniqueFactorizationMonoid.normalized_factors y
+              ↔ x ∈ Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors Q))
+            (refl
+              ∙ Polynomial.map_equiv_apply (Int.quotient_span_nat_equiv_zmod p) _
+              ∙ Polynomial.map-map _ _ _
+              ∙ ap (λ f. Polynomial.map f A) (RingHom.eq-int_cast' _))
+            (subst⁻¹ (λ s. x ∈ UniqueFactorizationMonoid.normalized_factors Q ↔ x ∈ s)
+              (UniqueFactorizationMonoid.to_finset-normalized_factors ⦃dM = _⦄)
+              (Iff.symm UniqueFactorizationMonoid.mem-prime_factors))
+
+      unfoldable pub primes_over_span_equiv_monic_factors_mod_aux : (A : ℤ [X])
+          → let instance ip = classical_eq {α = ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ} in
+            Subtype (λ (Q : (ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ) [X]).
+              Q ∈ᵖ UniqueFactorizationMonoid.normalized_factors
+                (Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)) A))
+            ≃ ↥ (
+                Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) A)))
+      primes_over_span_equiv_monic_factors_mod_aux A =
+          let instance ip = classical_eq {α = ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ} in
+          Equiv.trans
+            (UniqueFactorizationMonoid.normalized_factors_equiv
+              (primes_over_span_equiv_monic_factors_mod_aux-map-equiv-normalize)
+              (Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)) A))
+            (Equiv.subtype_equiv_right
+              (primes_over_span_equiv_monic_factors_mod_aux-mem_factors_iff A))
+
+    mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+      primes_over_span_equiv_monic_factors_mod_aux_symm_apply :
+          (A : ℤ [X]) {Q : (ZMod p) [X]}
+          (hQ : Q ∈ Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors
+                (Polynomial.map (Int.cast_ring_hom (ZMod p)) A)))
+          → (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod_aux {p = p} A) ⟧ (Q, hQ)).0
+            ≡ Polynomial.map
+                (RingHomClass.to_ring_hom (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p)))
+                Q
+      unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_right Equiv.trans
+          EquivLike.to_equiv primes_over_span_equiv_monic_factors_mod_aux Polynomial.map_equiv
+          Polynomial.map_ring_hom RingEquiv.of_ring_hom
+          UniqueFactorizationMonoid.normalized_factors_equiv
+      primes_over_span_equiv_monic_factors_mod_aux_symm_apply A hQ = refl
+
+      pub primes_over_span_equiv_monic_factors_mod-span-ne-bot : Root.Ideal.span ｛ ↑ℤ p ｝ˢ ≢ ⊥ₒ
+      primes_over_span_equiv_monic_factors_mod-span-ne-bot =
+          simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq, Int.nat_cast-eq-zero,
+              ↔-false (NeZero.ne p), logic)
+            tt
+
+    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+      -- If `p` does not divide `exponent θ`, then the prime ideals above `p` in `K` are in
+      -- bijection with the monic irreducible factors of `minpoly ℤ θ` modulo `p`.
+      unfoldable pub primes_over_span_equiv_monic_factors_mod :
+          ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ} ⦃hp' : Fact (Nat.Primeᵖ p)⦄
+          (hp : ¬ p ∣ RingOfIntegers.exponent θ)
+          → ↥ (Root.Ideal.primes_over (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) (𝓞 K))
+            ≃ ↥ (RingOfIntegers.monic_factors_mod θ p)
+      unfolding Set ◌∈ᵖ◌
+      primes_over_span_equiv_monic_factors_mod {θ} {p} hp =
+          let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
+          let h : mathlib.RingTheory.Ideal.Span.Ideal.span ｛ ↑ℤ p ｝ˢ ≢ ⊥ₒ =
+            primes_over_span_equiv_monic_factors_mod-span-ne-bot in
+          Equiv.trans
+            (Equiv.trans
+              (Set.equiv_of_eq (in_eq (
+                  Set.ext λ _. grind only (
+                    mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal.mem-primes_over_iff_mem-normalized_factors
+                      (𝓞 K) h))))
+              (KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk
+                (Int.ideal_span_is_maximal_of_prime p) h
+                (in_eq (Codisjoint.eq-top (↔_mp RingOfIntegers.not-dvd-exponent_iff hp)))
+                (RingOfIntegers.is_integral θ)))
+            (primes_over_span_equiv_monic_factors_mod_aux {p = p} (minpoly ℤ θ))
+
+      pub primes_over_span_equiv_monic_factors_mod_symm_apply-mem_factors :
+          {θ : 𝓞 K} {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {Q : (ZMod p) [X]}
+          (hQ : Q ∈ RingOfIntegers.monic_factors_mod θ p)
+          → let instance ip = classical_eq {α = ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ} in
+            Polynomial.map {S = ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ}
+              (RingHomClass.to_ring_hom (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p)))
+              Q
+            ∈ set_of λ (d : (ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ) [X]).
+              d ∈ᵖ UniqueFactorizationMonoid.normalized_factors
+                (Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)) (minpoly ℤ θ))
+      unfolding Set ◌∈ᵖ◌
+      primes_over_span_equiv_monic_factors_mod_symm_apply-mem_factors {θ} {p} {Q} hQ =
+          rw (← primes_over_span_equiv_monic_factors_mod_aux_symm_apply (minpoly ℤ θ) hQ)
+            (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod_aux {p = p} (minpoly ℤ θ)) ⟧
+              (Q, hQ)).1
+
+    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+        ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ RingOfIntegers.exponent θ) where
+      pub primes_over_span_equiv_monic_factors_mod_symm_apply :
+          {Q : (ZMod p) [X]} (hQ : Q ∈ RingOfIntegers.monic_factors_mod θ p)
+          → (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧ (Q, hQ)).0
+            ≡ (⟦ Equiv.symm (
+                  KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk
+                    (Int.ideal_span_is_maximal_of_prime p)
+                    (unfold law in
+                      simp
+                        (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq,
+                          Int.nat_cast-eq-zero, ↔-false (NeZero.ne p), logic)
+                        tt)
+                    (in_eq (Codisjoint.eq-top (RingOfIntegers.not-dvd-exponent_iff.0 hp)))
+                    (RingOfIntegers.is_integral θ)) ⟧
+                (Polynomial.map
+                    (RingHomClass.to_ring_hom (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p)))
+                    Q,
+                  primes_over_span_equiv_monic_factors_mod_symm_apply-mem_factors hQ)).0
+      unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+          Equiv.subtype_equiv_right Equiv.trans EquivLike.to_equiv
+          primes_over_span_equiv_monic_factors_mod primes_over_span_equiv_monic_factors_mod_aux
+          Polynomial.map_equiv Polynomial.map_ring_hom RingEquiv.of_ring_hom Set.equiv_of_eq
+          UniqueFactorizationMonoid.normalized_factors_equiv
+      primes_over_span_equiv_monic_factors_mod_symm_apply hQ = refl
+
+      -- The ideal corresponding to the class of `Q ∈ ℤ [X]` modulo `p` via
+      -- `primes_over_span_equiv_monic_factors_mod` is spanned by `p` and Q(θ).
+      pub primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span :
+          {Q : ℤ [X]}
+          (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q
+            ∈ RingOfIntegers.monic_factors_mod θ p)
+          → (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)).0
+            ≡ Root.Ideal.span ｛ ℕ↑ p ， Polynomial.aeval· θ Q ｝ˢ
+      unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+          Equiv.subtype_equiv_right Equiv.trans EquivLike.to_equiv
+          primes_over_span_equiv_monic_factors_mod Set.equiv_of_eq
+      primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span {Q} hQ =
+          let hx = Codisjoint.eq-top ((RingOfIntegers.not-dvd-exponent_iff).0 hp) in
+          let hw =
+            primes_over_span_equiv_monic_factors_mod_aux_symm_apply {p = p} (minpoly ℤ θ) hQ
+            ∙ Polynomial.map-map _ _ _
+            ∙ ap (λ f. Polynomial.map f Q)
+                (Int.quotient_span_nat_equiv_zmod-comp-cast_ring_hom p) in
+          let m =
+            (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod_aux {p = p} (minpoly ℤ θ)) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)).1 in
+          ap
+            (λ z.
+              (⟦ Equiv.symm (
+                  KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk {x = θ}
+                    (Int.ideal_span_is_maximal_of_prime p)
+                    (simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq,
+                        Int.nat_cast-eq-zero, ↔-false (NeZero.ne p), logic)
+                      tt)
+                    (in_eq hx) (RingOfIntegers.is_integral θ)) ⟧
+                z).0)
+            (Subtype.ext hw)
+          ∙ KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk_symm_apply_eq-span
+              {R = ℤ} {x = θ} (Int.ideal_span_is_maximal_of_prime p) {Q = Q}
+              (subst
+                (λ z.
+                  let instance ip = classical_eq {α = ◌⧸◌ ℤ (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)} in
+                  z ∈ UniqueFactorizationMonoid.normalized_factors (
+                    Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ))
+                      (minpoly ℤ θ)))
+                hw m)
+              (simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq, Int.nat_cast-eq-zero,
+                  ↔-false (NeZero.ne p), logic)
+                tt)
+              (in_eq hx) (RingOfIntegers.is_integral θ)
+          ∙ Root.Ideal.span-union _ _
+          ∙ ap (λ J. J ⊔ Root.Ideal.span ｛ Polynomial.aeval· θ Q ｝ˢ)
+              (Root.Ideal.span-eq _
+                ∙ Root.Ideal.map-span (algebra_map ℤ (𝓞 K)) _
+                ∙ ap Root.Ideal.span (
+                    Set.image-singleton
+                    ∙ ap (λ a. ｛ a ｝ˢ) (map-nat_cast {R = ℤ} (algebra_map ℤ (𝓞 K)) p)))
+          ∙ sym (Root.Ideal.span-insert _ _)
+
+    pub LiesOver-primes_over_span_equiv_monic_factors_mod_symm {ℓ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+        ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ RingOfIntegers.exponent θ) {Q : ℤ [X]}
+        (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ∈ RingOfIntegers.monic_factors_mod θ p)
+        → Root.Ideal.LiesOver
+            (Root.Ideal.span ｛ ℕ↑ p ， Polynomial.aeval· θ Q ｝ˢ)
+            (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)
+    LiesOver-primes_over_span_equiv_monic_factors_mod_symm {p} hp {Q} hQ =
+        rw (← primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span hp hQ) (
+          Root.Ideal.primes_over-lies_over _ (
+            ⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)))
+
+    -- The residual degree of the ideal corresponding to the class of `Q ∈ ℤ [X]` modulo `p` via
+    -- `primes_over_span_equiv_monic_factors_mod` is equal to the degree of Q mod p.
+    pub inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply {ℓ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+        ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ RingOfIntegers.exponent θ) {Q : ℤ [X]}
+        (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q ∈ RingOfIntegers.monic_factors_mod θ p)
+        → Root.Ideal.inertia_deg
+            (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)).0
+            ℤ
+          ≡ Polynomial.nat_degree (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+    inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply {θ} {p} hp {Q} hQ =
+        let h' = LiesOver-primes_over_span_equiv_monic_factors_mod_symm hp hQ in
+        let h : Root.Ideal.IsMaximal (Root.Ideal.span ｛ ℕ↑ p ， Polynomial.aeval· θ Q ｝ˢ) =
+          rw (← primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span hp hQ) (
+            Root.Ideal.primes_over-is_maximal {A = ℤ} (
+              ⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+                (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ))) in
+        rw (primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span hp hQ,
+            Root.Ideal.inertia_deg-eq_of_IsMaximal (Root.Ideal.span ｛ ℕ↑ p ｝ˢ) _ ⦃loqp = h'⦄
+              ⦃maxq = h⦄,
+            ← finrank-quotient-span-eq-nat_degree {K = ZMod p})
+          (Algebra.finrank-eq_of_equiv-equiv
+            ⦃algR₀S₀ = Root.Ideal.Quotient.algebra_of_lies_over _ (Root.Ideal.span ｛ ℕ↑ p ｝ˢ)
+              ⦃loPp = h'⦄⦄
+            (Int.quotient_span_nat_equiv_zmod p)
+            (RingEquiv.symm (RingOfIntegers.zmod_x_quot_span_equiv_quot_span_pair hp hQ))
+            (Root.Ideal.Quotient.RingHom-ext
+              (RingHom.ext λ x. eq-int_cast _ x ∙ sym (eq-int_cast _ x))))
+
+    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+        ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ RingOfIntegers.exponent θ) where
+      pub inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply' :
+          {Q : (ZMod p) [X]} (hQ : Q ∈ RingOfIntegers.monic_factors_mod θ p)
+          → Root.Ideal.inertia_deg
+              (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧ (Q, hQ)).0
+              ℤ
+            ≡ Polynomial.nat_degree Q
+      unfolding Surjectiveᵖ
+      inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply' {Q} hQ =
+          obtain
+            (out_ex (
+              Polynomial.map-Surjective (Int.cast_ring_hom (ZMod p)) (ZMod.RingHom-Surjective _)
+              ⬝ Q))
+            λ S hS.
+              subst
+                (λ q.
+                  (h : q ∈ RingOfIntegers.monic_factors_mod θ p)
+                  → mathlib.RingTheory.RamificationInertia.Inertia.Ideal.inertia_deg
+                      (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧ (q, h)).0 ℤ
+                    ≡ Polynomial.nat_degree q)
+                (out_eq hS) (inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply hp) hQ
+
+      -- The ramification index of the ideal corresponding to the class of `Q ∈ ℤ [X]` modulo `p`
+      -- via `primes_over_span_equiv_monic_factors_mod` is equal to the multiplicity of Q
+      -- mod p in `minpoly ℤ θ`.
+      pub ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply :
+          {Q : ℤ [X]}
+          (hQ : Polynomial.map (Int.cast_ring_hom (ZMod p)) Q
+            ∈ RingOfIntegers.monic_factors_mod θ p)
+          → Root.Ideal.ramification_idx
+              (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+                (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)).0
+              ℤ
+            ≡ multiplicity
+                (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+      ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply {Q} hQ =
+          go
+            (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+              (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ))
+            refl
+        where
+          h0 : Root.Ideal.span ｛ ↑ℤ p ｝ˢ ≢ ⊥ₒ
+          h0 = primes_over_span_equiv_monic_factors_mod-span-ne-bot
+
+          hne : Root.Ideal.map {S = 𝓞 K} (algebra_map ℤ (𝓞 K)) (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) ≢ ⊥ₒ
+          hne = Root.Ideal.map-ne-bot_of_ne-bot h0
+
+          hx :
+              Root.Ideal.comap (algebra_map ℤ (𝓞 K)) (conductor ℤ θ) ⊔ Root.Ideal.span ｛ ↑ℤ p ｝ˢ ≡ ⊤
+          hx = Codisjoint.eq-top (RingOfIntegers.not-dvd-exponent_iff.0 hp)
+
+          hJ : (X : ↥ Root.Ideal.primes_over (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) (𝓞 K))
+              → X.0 ∈ UniqueFactorizationMonoid.normalized_factors
+                  (Root.Ideal.map {S = 𝓞 K} (algebra_map ℤ (𝓞 K)) (Root.Ideal.span ｛ ↑ℤ p ｝ˢ))
+          hJ X =
+              (Root.Ideal.mem-primes_over_iff_mem-normalized_factors (𝓞 K)
+                  ⦃h = Int.ideal_span_is_maximal_of_prime p⦄ h0).0
+                (Subtype.coe_prop X)
+
+          s1 : (X : ↥ Root.Ideal.primes_over (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) (𝓞 K))
+              → X ≡ ⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)
+              → (⟦ KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk
+                    (Int.ideal_span_is_maximal_of_prime p)
+                    h0
+                    (in_eq hx)
+                    (RingOfIntegers.is_integral θ) ⟧
+                  (X.0, unfold Set ◌∈ᵖ◌ in hJ X)).0
+                ≡ (⟦ Equiv.symm
+                      (primes_over_span_equiv_monic_factors_mod_aux {p = p} (minpoly ℤ θ)) ⟧
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)).0
+          s1 X e =
+              ap
+                (λ z.
+                  (⟦ KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk
+                      (Int.ideal_span_is_maximal_of_prime p) h0 (in_eq hx)
+                      (RingOfIntegers.is_integral θ) ⟧
+                    (z.0, unfold Set ◌∈ᵖ◌ in hJ z)).0)
+                e
+              ∙ unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+                  Equiv.trans EquivLike.to_equiv primes_over_span_equiv_monic_factors_mod Set
+                  Set.equiv_of_eq ◌∈ᵖ◌ in
+                ap (λ z. z.0)
+                  (Equiv.apply_symm_apply
+                    (KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk
+                      (Int.ideal_span_is_maximal_of_prime p) h0 (in_eq hx)
+                      (RingOfIntegers.is_integral θ))
+                    (⟦ Equiv.symm
+                        (primes_over_span_equiv_monic_factors_mod_aux {p = p} (minpoly ℤ θ)) ⟧
+                      (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)))
+
+          s3 :
+              emultiplicity
+                (Polynomial.map
+                  (RingHomClass.to_ring_hom (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p)))
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q))
+                (Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ)) (minpoly ℤ θ))
+              ≡ emultiplicity
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+          s3 =
+              sym (
+                ap₂ emultiplicity
+                  (Polynomial.map_equiv_apply (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p))
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q))
+                  (Polynomial.map_equiv_apply (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p))
+                      (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+                    ∙ Polynomial.map-map (Int.cast_ring_hom (ZMod p))
+                        (RingHomClass.to_ring_hom (RingEquiv.symm
+                            (Int.quotient_span_nat_equiv_zmod p)))
+                        (minpoly ℤ θ)
+                    ∙ ap (λ f. Polynomial.map f (minpoly ℤ θ))
+                        (Int.quotient_span_nat_equiv_zmod-comp-cast_ring_hom p)))
+              ∙ emultiplicity-map-eq {F = ZMod p [X] ≃+* (ℤ ⧸ Root.Ideal.span ｛ ↑ℤ p ｝ˢ) [X]}
+                  (Polynomial.map_equiv (RingEquiv.symm (Int.quotient_span_nat_equiv_zmod p)))
+                  {a = Polynomial.map (Int.cast_ring_hom (ZMod p)) Q}
+
+          he : (X : ↥ Root.Ideal.primes_over (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) (𝓞 K))
+              → X ≡ ⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)
+              → emultiplicity X.0
+                  (Root.Ideal.map {S = 𝓞 K} (algebra_map ℤ (𝓞 K)) (Root.Ideal.span ｛ ↑ℤ p ｝ˢ))
+                ≡ emultiplicity
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+          he X e =
+              KummerDedekind.emultiplicity-factors-map-eq-emultiplicity
+                (Int.ideal_span_is_maximal_of_prime p) h0 (in_eq hx) (RingOfIntegers.is_integral θ)
+                (hJ X)
+              ∙ ap
+                  (λ z. emultiplicity z (
+                    Polynomial.map (Root.Ideal.Quotient.mk (Root.Ideal.span ｛ ↑ℤ p ｝ˢ))
+                      (minpoly ℤ θ)))
+                  (s1 X e
+                    ∙ primes_over_span_equiv_monic_factors_mod_aux_symm_apply (minpoly ℤ θ) hQ)
+              ∙ s3
+
+          go : (X : ↥ Root.Ideal.primes_over (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) (𝓞 K))
+              → X ≡ ⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧
+                  (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q, hQ)
+              → Root.Ideal.ramification_idx X.0 ℤ
+                ≡ multiplicity
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) Q)
+                    (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+          go X e =
+              Root.Ideal.IsDedekindDomain.ramification_idx-eq-multiplicity
+                (Root.Ideal.span ｛ ↑ℤ p ｝ˢ) X.0 ⦃primeq = Root.Ideal.primes_over-is_prime _ X⦄
+                ⦃loqp = Root.Ideal.primes_over-lies_over _ X⦄ hne
+              ∙ multiplicity-eq_of_emultiplicity-eq (he X e)
+
+    pub ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply' {ℓ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {θ : 𝓞 K} {p : ℕ}
+        ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : ¬ p ∣ RingOfIntegers.exponent θ) {Q : (ZMod p) [X]}
+        (hQ : Q ∈ RingOfIntegers.monic_factors_mod θ p)
+        → Root.Ideal.ramification_idx
+            (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧ (Q, hQ)).0
+            ℤ
+          ≡ multiplicity Q (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ))
+    unfolding Surjectiveᵖ
+    ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply' {θ} {p} hp {Q} hQ =
+        obtain
+          (out_ex (
+            Polynomial.map-Surjective (Int.cast_ring_hom (ZMod p)) (ZMod.RingHom-Surjective _) ⬝ Q))
+          λ S hS.
+            subst
+              (λ q.
+                (h : q ∈ RingOfIntegers.monic_factors_mod θ p)
+                → Root.Ideal.ramification_idx
+                    (⟦ Equiv.symm (primes_over_span_equiv_monic_factors_mod hp) ⟧ (q, h)).0 ℤ
+                  ≡ multiplicity q (Polynomial.map (Int.cast_ring_hom (ZMod p)) (minpoly ℤ θ)))
+              (out_eq hS) (ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply hp)
+              hQ

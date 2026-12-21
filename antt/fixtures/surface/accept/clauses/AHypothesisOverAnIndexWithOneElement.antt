@@ -1,42 +1,47 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The check of written clauses reads a nested case that names its hypothesis, where an index stands at a type with
--- one element: a record with no field, a function into one, a line in one.
+-- The match on `q` determines the arguments `a`, `b` and `p` to `n`, `m` and `(n , m)`. The tuple pattern's `suc (suc k)` then matches `n` itself. So
+-- the hypothesis at that match keeps the three arguments, and the patterns of two name the matched variable, one of them beside the sibling
+-- field `m`. The variable reads as the recursive field there (matches §11): the three are `suc k`, `b` and `(suc k , b)`. Guards against the third ending in
+-- "internal error in the clause compiler: a shape names a variable not bound here". `t`, `t'` and `t''` write the sibling field in three ways.
+-- What is compiled computes as the clauses say: at closed values, and at open ones, where each clause holds by `rfl`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
+  rfl : Eq {A = A} x x
 
-record R (n : ℕ) : Type 0 where
+data Q : ℕ → ℕ → ℕ × ℕ → Type 0 where
+  q : {n m : ℕ} → Q n m (n , m)
 
-data D : (n : ℕ) → R n → Type 0 where
-  z : (g : R zero) → D zero g
-  s : (m : ℕ) (g' : R m) (g : R (suc m)) (b : ℕ) → D m g' → D (suc m) g
+abbrev t : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
+t a b (zero , c) q = zero
+t a b (suc zero , c) q = zero
+t a b (suc (suc k) , c) q = suc (t (suc k) b (suc k , b) q)
 
-abbrev f : {n : ℕ} {g : R n} → D n g → ℕ
-f = elim [ z _ ↦ zero | s m g' g zero (d → ih) ↦ suc ih | s m g' g (suc b) (d → ih) ↦ suc (suc ih) ]
+abbrev t' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
+t' a b (zero , c) q = zero
+t' a b (suc zero , c) q = zero
+t' a b (suc (suc k) , c) q = suc (t' (suc k) b (suc k , c) q)
 
-p1 :
-    (a : R zero) (b : R (suc zero)) (e : R (suc (suc zero)))
-    → Eq (f (s (suc zero) b e zero (s zero a b (suc zero) (z a)))) (suc (suc (suc zero)))
-p1 a b e = rf
+abbrev t'' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
+t'' a b (zero , c) q = zero
+t'' a b (suc zero , c) q = zero
+t'' a b (suc (suc k) , c) q = suc (t'' (suc k) c (suc k , c) q)
 
-abbrev T : ℕ → Type 0
-T n = ℕ → R n × ((i : 𝕀) → R n [ ])
+abbrev t-at-four : Eq {A = ℕ} (t (suc (suc (suc (suc zero)))) zero (suc (suc (suc (suc zero))) , zero) q) (suc (suc (suc zero)))
+t-at-four = rfl
 
-data D2 : (n : ℕ) → T n → Type 0 where
-  z2 : (g : T zero) → D2 zero g
-  s2 : (m : ℕ) (g' : T m) (g : T (suc m)) (b : ℕ) → D2 m g' → D2 (suc m) g
+abbrev t-at-one : Eq {A = ℕ} (t (suc zero) zero (suc zero , zero) q) zero
+t-at-one = rfl
 
-abbrev f2 : {n : ℕ} {g : T n} → D2 n g → ℕ
-f2 = elim [
-  | z2 _ ↦ zero
-  | s2 m g' g zero (d → ih) ↦ suc ih
-  | s2 m g' g (suc b) (d → ih) ↦ suc (suc ih)
-]
+abbrev t-steps : (k b : ℕ) → Eq {A = ℕ} (t (suc (suc k)) b (suc (suc k) , b) q) (suc (t (suc k) b (suc k , b) q))
+t-steps k b = rfl
 
-p2 : (a : T zero) (b : T (suc zero)) → Eq (f2 (s2 zero a b (suc zero) (z2 a))) (suc (suc zero))
-p2 a b = rf
+abbrev t'-steps : (k b : ℕ) → Eq {A = ℕ} (t' (suc (suc k)) b (suc (suc k) , b) q) (suc (t' (suc k) b (suc k , b) q))
+t'-steps k b = rfl
+
+abbrev t''-steps : (k b : ℕ) → Eq {A = ℕ} (t'' (suc (suc k)) b (suc (suc k) , b) q) (suc (t'' (suc k) b (suc k , b) q))
+t''-steps k b = rfl

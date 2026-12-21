@@ -1,59 +1,50 @@
 -- expect: accept
+-- nf: sixteen
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A parameterized mutual family with constructors INTERLEAVED across sorts (docs/kernel/eliminators.md:
--- one method per constructor in declaration order, shared by the eliminators of both sorts; ι picks
--- the method by the constructor's position), plus coe/hcom at each sort of the pair
--- (docs/kernel/kan-data.md: fields coerced along their declared types, recursive fields through the
--- sort they target). `exIsFalse` pins which methods ι picked (a different method choice changes the value), and
--- `coeTIs` pins the coercion's result against the hand-written constructor form.
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-data Forest | Tree (A : Type 0) : Type 0 where
-  fnil  : Forest A
-  node  : A → Forest A → Tree A
-  fcons : Tree A → Forest A → Forest A
-  leaf  : A → Tree A
+-- The natural numbers as a data declaration (docs/kernel/signatures.md, "Familiar cases":
+-- ℕ : N : · →Ext U, zero : N, suc : (n : N) → N) and arithmetic through the derived
+-- eliminator only (docs/kernel/eliminators.md: elim P m_z m_s (suc n) ≡ m_s n (elim P m_z m_s n),
+-- the hypothesis passed lazily). `elim ℕ {κ}` takes the motive's universe as its one level
+-- argument. The normal form of `sixteen` pins that ι computes.
 
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ _. Bool) false true b
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
--- parity of the number of leaves+nodes, by mutual elimination
-sizeF : (A : Type 0) → Forest A → Bool
-sizeF = λ A f. elim Forest {0} A (λ _. Bool) (λ _. Bool)
-  true
-  (λ a f fh. not fh)
-  (λ t th f fh. elim Bool {0} (λ _. Bool) (not fh) fh th)
-  (λ a. false)
-  f
+one : ℕ
+one = suc zero
 
-sizeT : (A : Type 0) → Tree A → Bool
-sizeT = λ A t. elim Tree {0} A (λ _. Bool) (λ _. Bool)
-  true
-  (λ a f fh. not fh)
-  (λ t th f fh. elim Bool {0} (λ _. Bool) (not fh) fh th)
-  (λ a. false)
-  t
+add : ℕ → ℕ → ℕ
+add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ k ih. suc ih) m
 
-ex : (A : Type 0) (a : A) → Bool
-ex = λ A a. sizeT A (node a (fcons (leaf a) (fcons (node a fnil) fnil)))
+mul : ℕ → ℕ → ℕ
+mul = λ m n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. add n ih) m
 
-coeT : (A : 𝕀 → Type 0) (a : A 0) (f : Forest (A 0)) → Tree (A 1)
-coeT = λ A a f. coe 0 1 (z. Tree (A z)) (node a (fcons (leaf a) f))
+two : ℕ
+two = add one one
 
-hF : (A : Type 0) (t : Tree A) (f : Forest A) → 𝕀 → Forest A
-hF = λ A t f (i : 𝕀). hcom 0 1 (Forest A) [ i = 0 ↦ j. fcons t f | i = 1 ↦ j. fcons t f ] (fcons t f)
+four : ℕ
+four = mul two two
 
-Eq : Bool → Bool → Type 1
-Eq = λ x y. (Q : Bool → Type 0) → Q x → Q y
+sixteen : ℕ
+sixteen = mul four four
 
--- node, fcons(leaf), fcons(node fnil), fnil: not (parity …) worked out by hand is false
-exIsFalse : (A : Type 0) (a : A) → Eq (ex A a) false
-exIsFalse = λ A a Q q. q
+-- large elimination: a type by recursion on a number
+Iter : Type 0 → ℕ → Type 0
+Iter = λ A n. elim ℕ {1} (λ _. Type 0) A (λ k T. A → T) n
 
-EqT : (T : Type 0) → T → T → Type 1
-EqT = λ T x y. (Q : T → Type 0) → Q x → Q y
+-- Iter A 2 is A → A → A, definitionally
+constTwice : (A : Type 0) → A → Iter A two
+constTwice = λ A a x y. a
 
-coeTIs : (A : 𝕀 → Type 0) (a : A 0) (f : Forest (A 0)) → EqT (Tree (A 1)) (coeT A a f) (node (coe 0 1 (z. A z) a) (fcons (leaf (coe 0 1 (z. A z) a)) (coe 0 1 (z. Forest (A z)) f)))
-coeTIs = λ A a f Q q. q
+-- definitional equalities stated in-language (EqN f g is inhabited by λ P p. p iff f ≡ g)
+EqN : ℕ → ℕ → Type 1
+EqN = λ m n. (P : ℕ → Type 0) → P m → P n
+
+addTwoTwo : EqN (add two two) four
+addTwoTwo = λ P p. p
+
+-- a stuck eliminator: add m two does not reduce, add two m does (by two ι steps)
+addTwoLeft : (m : ℕ) → EqN (add two m) (suc (suc m))
+addTwoLeft = λ m P p. p

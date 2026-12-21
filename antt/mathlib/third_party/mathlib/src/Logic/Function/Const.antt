@@ -1,238 +1,381 @@
--- Copyright (c) 2026 Martin Winter. All rights reserved.
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Martin Winter
+-- Authors: Leonardo de Moura, Jeremy Avigad, Haitao Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constant functions
---
--- This file defines `Function.IsConst`, the predicate that a function takes the same value
--- at every pair of inputs.
---
--- Note that a function with empty domain is considered constant.
--- If a constant function has non-empty codomain, then it can be represented by `Function.const`,
--- see `Function.IsConst.iff_exists_eq-const`.
+-- # General operations on functions
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.Nonempty.Nonempty
+from mathlib.Core.Core use LawfulBEq, Subsingleton, beq_iff_eq, flip
 use mathlib.Core.Core.Subsingleton
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Setoid.Basic use Setoid-complete_lattice
+from mathlib.Core.Data.Function use Injective, Surjective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use BEq, Decidable, DecidableEq, decide, id, ◌==◌, ◌∘◌
+from mathlib.Core.SimpLemmas use beq-eq-false_iff_ne
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, code_of, dec, enc, fun_ext, fun_ext⁻, in_eq, nonempty_elim, obtain,
-    obtain₂, or_elim, or_inl, or_inr, out_eq, refl, suppose_not, sym, Π_reads, Ω, ∃, ∃₂, ∥∥₁_map,
-    ≡_reads, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌⬝◌
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Injective, IsEmpty, OrderTop-to_top, Subsingleton, Subsingleton-mere, Surjective, id, ⊤, ◌∘◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    Coded, El, El-encodes, El-reads, ap, ap₂, by_em, code_of, dec, enc, eq-true, fun_ext, fun_ext⁻,
+    in_and, in_eq, in_refl, out_and, out_eq, refl, sym, ×_encodes, ×_reads, Σ_coded, Ω, ≡_encodes,
+    ≡_mere, ⊤ᵖ, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌
 pub mod Function where
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
   unfoldable pub from mathlib.Core.Prelude.Function use const
 pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use of_Subsingleton
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
-
-pub mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold, «unfold»
-
-pub mod Setoid where
-  pub from mathlib.Order.Setoid.Basic.Setoid use eq-top_iff, ker
-
-pub mod Surjective where
-  pub from mathlib.Basic.IsEmpty.Basic.Surjective use of_IsEmpty
-  pub from mathlib.Basic.IsEmpty.Defs.Surjective use is_empty
-  pub from mathlib.Logic.Function.Basic.Surjective use forall₂, to_Subsingleton
+  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, fold, id
+mod Prod where
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Core.Data.Prod.Prod use swap
+mod Root where
+  pub from mathlib.Core.Prelude use id
 
 pub mod Function where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) where
-    unfoldable pub IsConstᵖ : Ω
-    IsConstᵖ = code_of ((x y : α) → f x ≡ f y)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {φ : Type μ}
+      ⦃cφ : Coded φ⦄ where
+    pub flip_def : {f : α → β → φ} → flip f ≡ λ b a. f a b
+    unfolding flip
+    flip_def = refl
 
-    -- A function is constant if it takes equal values at any two inputs.
-    --
-    -- Note that a function with empty domain is considered constant. If a constant function has
-    -- non-empty codomain, then it can be represented by `Function.const`, see
-    -- `Function.IsConst.iff_exists_eq-const`.
-    --
-    -- The intended use is for expressing that a function is constant when the exact constant value
-    -- is not known, not unique or not easy to express. To state the constant value explicitly,
-    -- use `Function.const`.
-    abbrev pub IsConst : Type 0
-    IsConst = El IsConstᵖ
+    pub comp_assoc {ν} :
+        {δ : Type ν} ⦃cδ : Coded δ⦄ (f : φ → δ) (g : β → φ) (h : α → β) → (f ∘ g) ∘ h ≡ f ∘ g ∘ h
+    comp_assoc f g h = refl
 
-  pub mod IsConst where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
-      pub iff : IsConst f ↔ ((x y : α) → f x ≡ f y)
-      unfolding IsConstᵖ
-      iff = (λ h x y. out_eq (h ⬝ x ⬝ y), λ h. in_all₂ λ x y. in_eq (h x y))
+  -- Composition of dependent functions: `dcomp f g x ≡ f x (g x)`, where type of `g x`
+  -- depends on `x` and type of `f x (g x)` depends on `x` and `g x`.
+  abbrev pub dcomp {ℓ κ μ} :
+      {α : Type ℓ} {β : α → Type κ} {φ : (x : α) → β x → Type μ} (f : (x : α) (y : β x) → φ x y)
+      (g : (x : α) → β x) (x : α)
+      → φ x (g x)
+  dcomp f g x = f x (g x)
 
-      pub «unfold» : (h : IsConst f) (x y : α) → f x ≡ f y
-      unfolding IsConstᵖ
-      «unfold» h = dec h
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {β : ι → Type κ} ⦃cβ : (a : ι) → Coded (β a)⦄
+      {φ : (i : ι) → β i → Type μ} ⦃cφ : (i : ι) (a : β i) → Coded (φ i a)⦄
+      (f : (i : ι) (y : β i) → φ i y) (g : (i : ι) → β i) where
+    pub dcomp_def : dcomp f g ≡ λ i. f i (g i)
+    dcomp_def = refl
 
-      pub eq : (hf : IsConst f) (x y : α) → f x ≡ f y
-      eq hf x y = «unfold» hf x y
+    pub dcomp_apply : (i : ι) → dcomp f g i ≡ f i (g i)
+    dcomp_apply i = refl
 
-      pub fold : (h : (x y : α) → f x ≡ f y) → IsConst f
-      unfolding IsConstᵖ
-      fold h = enc h
+  pub dcomp-eq-comp {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f : β → γ) (g : α → β)
+      → dcomp (λ _. f) g ≡ f ∘ g
+  dcomp-eq-comp f g = refl
 
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub const : (b : β) → IsConst (Function.const α b)
-      unfolding Function.const
-      const b = fold λ x y. refl
+  -- Product of functions: `prod f g i ≡ (f i, g i)`, where the types of `f i` and
+  -- `g i` may depend on `i`.
+  unfoldable pub prod {ℓ κ μ} :
+      {ι : Type ℓ} {α : ι → Type κ} {β : ι → Type μ} (f : (i : ι) → α i) (g : (i : ι) → β i) (i : ι)
+      → α i × β i
+  prod f g i = (f i, g i)
 
-      -- All functions on a subsingleton domain are constant.
-      pub of_Subsingleton-domain : ⦃ssα : Subsingleton α⦄ (f : α → β) → IsConst f
-      of_Subsingleton-domain f = fold λ x y. ap f (Subsingleton.elim x y)
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ where
+    pub prod_def : (f : (i : ι) → α i) (g : (i : ι) → β i) → prod f g ≡ λ i. (f i, g i)
+    unfolding prod
+    prod_def f g = refl
 
-      -- All functions to a subsingleton codomain are constant.
-      pub of_Subsingleton_codomain : ⦃ssβ : Subsingleton β⦄ (f : α → β) → IsConst f
-      of_Subsingleton_codomain f = fold λ x y. Subsingleton.elim (f x) (f y)
+    pub prod_apply : (f : (i : ι) → α i) (g : (i : ι) → β i) (i : ι) → prod f g i ≡ (f i, g i)
+    unfolding prod
+    prod_apply f g i = refl
 
-      pub of_forall_eq : {f : α → β} (b : β) (h : (x : α) → f x ≡ b) → IsConst f
-      of_forall_eq b h = fold λ x y. h x ∙ sym (h y)
+    pub prod_inj :
+        {f f' : (i : ι) → α i} {g g' : (i : ι) → β i} → prod f g ≡ prod f' g' ↔ f ≡ f' × g ≡ g'
+    unfolding prod
+    prod_inj =
+        (λ h.
+            (fun_ext λ i. ap (λ p. p.0) (fun_ext⁻ h i), fun_ext λ i. ap (λ p. p.1) (fun_ext⁻ h i)),
+          λ (p, q). ap₂ prod p q)
 
-      -- A function `f : α → β` is constant on a non-empty codomain if and only if there is `b : β`
-      -- so that `f a ≡ b` for all `a : α`.
-      pub iff_exists_forall_eq :
-          ⦃neβ : Nonempty β⦄ {f : α → β} → IsConst f ↔ ∃ λ (b : β). (x : α) → f x ≡ b
-      iff_exists_forall_eq ⦃neβ⦄ {f} =
-          (λ hf.
-              or_elim (IsEmpty.or-Nonempty α)
-                (λ e. nonempty_elim neβ λ b. ∣ (b, λ x. absurd (e.false' x)) ∣₁)
-                λ ne. nonempty_elim ne λ a. ∣ (f a, λ x. «unfold» hf x a) ∣₁,
-            λ h. obtain h λ b hb. fold λ x y. hb x ∙ sym (hb y))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub prod_ext_iff {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ {h h' : ι → α × β}
+        → h ≡ h' ↔ (λ a. a.0) ∘ h ≡ (λ a. a.0) ∘ h' × (λ a. a.1) ∘ h ≡ (λ a. a.1) ∘ h'
+    unfolding prod
+    prod_ext_iff = prod_inj
 
-      -- A function `f : α → β` is constant on a non-empty domain if and only if there is `b : β` so
-      -- that `f a ≡ b` for all `a : α`.
-      pub iff_exists_forall_eq_of_Nonempty-domain :
-          ⦃neα : Nonempty α⦄ {f : α → β} → IsConst f ↔ ∃ λ (b : β). (x : α) → f x ≡ b
-      iff_exists_forall_eq_of_Nonempty-domain ⦃neα⦄ {f} =
-          iff_exists_forall_eq ⦃neβ = Nonempty.map f neα⦄
+    pub prod-fst-snd : prod (λ (i : α × β). i.0) (λ i. i.1) ≡ id
+    unfolding prod
+    prod-fst-snd = refl
 
-      -- A function `α → β` is constant on a non-empty codomain if and only if there is `b : β` so
-      -- that the function can be written as `Function.const α b`.
-      pub iff_exists_eq-const :
-          ⦃neβ : Nonempty β⦄ {f : α → β} → IsConst f ↔ ∃ λ (b : β). f ≡ Function.const α b
-      unfolding Function.const
-      iff_exists_eq-const = (λ hf. ∥∥₁_map (iff_exists_forall_eq.0 hf) λ (b, h). (b, fun_ext h),
-          λ h. obtain h λ b e. fold λ x y. fun_ext⁻ e x ∙ sym (fun_ext⁻ e y))
+    pub prod-snd-fst : prod (λ (i : α × β). i.1) (λ i. i.0) ≡ Prod.swap
+    unfolding prod
+    prod-snd-fst = refl
 
-      -- A function `α → β` is constant on a non-empty domain if and only if there is `b : β` so
-      -- that the function can be written as `Function.const α b`.
-      pub iff_exists_eq-const_of_Nonempty-domain :
-          ⦃neα : Nonempty α⦄ {f : α → β} → IsConst f ↔ ∃ λ (b : β). f ≡ Function.const α b
-      iff_exists_eq-const_of_Nonempty-domain ⦃neα⦄ {f} =
-          iff_exists_eq-const ⦃neβ = Nonempty.map f neα⦄
+    pub fst-comp-prod {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → α) (g : ι → β) → (λ a. a.0) ∘ prod f g ≡ f
+    unfolding prod
+    fst-comp-prod f g = refl
 
-      -- Postcomposition preserves being constant.
-      pub comp_left {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → β} (hf : IsConst f) (g : β → γ) → IsConst (g ∘ f)
-      comp_left hf g = fold λ x y. ap g («unfold» hf x y)
+    pub snd-comp-prod {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → α) (g : ι → β) → (λ a. a.1) ∘ prod f g ≡ g
+    unfolding prod
+    snd-comp-prod f g = refl
 
-      -- Precomposing a constant function gives a constant function.
-      pub comp_right {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ {g : β → γ} (hg : IsConst g) (f : α → β) → IsConst (g ∘ f)
-      comp_right hg f = fold λ x y. «unfold» hg (f x) (f y)
+    pub prod-fst-comp-snd-comp {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (h : ι → α × β) → prod ((λ a. a.0) ∘ h) ((λ a. a.1) ∘ h) ≡ h
+    unfolding prod
+    prod-fst-comp-snd-comp h = refl
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
-    pub not-IsConst_of_apply_ne : {x y : α} (h : f x ≢ f y) → ¬ IsConst f
-    not-IsConst_of_apply_ne {x} {y} h hf = h (IsConst.unfold hf x y)
+    pub const-prod {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (p : α × β) → const ι p ≡ prod (const ι p.0) (const ι p.1)
+    unfolding prod const
+    const-prod p = refl
 
-    pub not-IsConst_iff_exists_apply_ne : ¬ IsConst f ↔ ∃₂ λ (x y : α). f x ≢ f y
-    not-IsConst_iff_exists_apply_ne =
-        (λ n. suppose_not λ m. n (IsConst.fold λ x y. suppose_not λ e. m (∣ (x, ∣ (y, e) ∣₁) ∣₁)),
-          λ h hf. obtain₂ h λ x y e. e (IsConst.unfold hf x y))
+    pub prod-const-const {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (b : β) → prod (const ι a) (const ι b) ≡ const ι (a, b)
+    unfolding prod const
+    prod-const-const a b = refl
 
-  pub mod IsConst where
-    -- The identity function on a type is constant if and only if the type is a subsingleton.
-    pub id_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsConst (id {α = α}) ↔ Subsingleton α
-    id_iff = (λ h. Subsingleton.intro λ a b. in_eq («unfold» h a b),
-        λ s. of_Subsingleton-domain ⦃ssα = s⦄ id)
+  pub prod-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      (f : ι → α) (g : ι → β) {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ (h : κ → ι)
+      → prod f g ∘ h ≡ prod (f ∘ h) (g ∘ h)
+  unfolding prod
+  prod-comp f g h = refl
 
-pub mod Setoid where
-  pub ker-eq-top {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β}
-      → ker f ≡ ⊤ ↔ Function.IsConst f
-  ker-eq-top = Iff.trans eq-top_iff (λ h. Function.IsConst.fold λ x y. out_eq (h x y),
-      λ h x y. in_eq (Function.IsConst.unfold h x y))
+  pub prod-comp-fst-comp-snd {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ} ⦃cβ₁ : Coded β₁⦄
+      {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ (f : α₁ → α₂) (g : β₁ → β₂)
+      → prod (f ∘ λ a. a.0) (g ∘ λ a. a.1) ≡ Prod.map f g
+  unfolding prod
+  prod-comp-fst-comp-snd f g = refl
 
-pub mod Set where
-  pub mod Subsingleton where
-    pub range_iff {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β}
-        → Subsingleton (range f) ↔ Function.IsConst f
-    range_iff {f} =
-        (λ h. Function.IsConst.fold λ x y.
-            Set.Subsingleton.unfold h (f x) (mem-range.1 (∣ (x, refl) ∣₁)) (f y)
-              (mem-range.1 (∣ (y, refl) ∣₁)),
-          λ h. fold λ a ha b hb.
-            obtain (mem-range.0 ha)
-              λ x ex. obtain (mem-range.0 hb) λ y ey. sym ex ∙ Function.IsConst.unfold h x y ∙ ey)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃}
+      ⦃cι : Coded ι⦄ (f : ι → α) (g : ι → β) {γ : Type ℓ₄} ⦃cγ : Coded γ⦄ {δ : Type ℓ₅}
+      ⦃cδ : Coded δ⦄ where
+    pub map-comp-prod : (h : α → γ) (k : β → δ) → Prod.map h k ∘ prod f g ≡ prod (h ∘ f) (k ∘ g)
+    unfolding prod
+    map-comp-prod h k = refl
+
+    pub prod-comp-prod :
+        (h : α × β → γ) (k : α × β → δ) → prod h k ∘ prod f g ≡ prod (h ∘ prod f g) (k ∘ prod f g)
+    unfolding prod
+    prod-comp-prod h k = refl
+
+  pub swap-comp-prod {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (f : ι → α) (g : ι → β)
+      → Prod.swap ∘ prod f g ≡ prod g f
+  unfolding prod
+  swap-comp-prod f g = refl
+
+  -- The diagonal map into the product `α × α`.
+  unfoldable pub diag {ℓ} : {α : Type ℓ} → α → α × α
+  diag a = (a, a)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub diag_def : diag {α = α} ≡ λ a. (a, a)
+    unfolding diag
+    diag_def = refl
+
+    pub diag_apply : (a : α) → diag a ≡ (a, a)
+    unfolding diag
+    diag_apply a = refl
+
+    pub diag-Injective : Injective (diag {α = α})
+    unfolding diag
+    diag-Injective = Injective.fold λ a b. ap λ p. p.0
+
+    pub prod-id-id : prod id (id {α = α}) ≡ diag
+    unfolding diag prod
+    prod-id-id = refl
+
+    pub fst-comp-diag : (λ (a : α × α). a.0) ∘ diag ≡ id
+    unfolding diag
+    fst-comp-diag = refl
+
+    pub snd-comp-diag : (λ (a : α × α). a.1) ∘ diag ≡ id
+    unfolding diag
+    snd-comp-diag = refl
+
+    pub diag-comp {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) → diag ∘ f ≡ prod f f
+    unfolding diag prod
+    diag-comp f = refl
+
+    pub map-comp-diag {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β) (g : α → γ)
+        → Prod.map f g ∘ diag ≡ prod f g
+    unfolding diag prod
+    map-comp-diag f g = refl
+
+    pub swap-comp-diag : Prod.swap {β = α} ∘ diag ≡ diag
+    unfolding diag
+    swap-comp-diag = refl
+
+  -- Given functions `f : β → β → φ` and `g : α → β`, produce a function `α → α → φ` that evaluates
+  -- `g` on each argument, then applies `f` to the results. Can be used, e.g., to transfer a
+  -- relation from `β` to `α`.
+  abbrev pub on_fun {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} {φ : Type μ} (f : β → β → φ) (g : α → β) → α → α → φ
+  on_fun f g a b = f (g a) (g b)
+
+  -- For a two-argument function `f`, `swap f` is the same function but taking the arguments
+  -- in the reverse order. `swap f y x ≡ f x y`.
+  abbrev pub swap {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} {φ : α → β → Type μ} (f : (x : α) (y : β) → φ x y) (y : β) (x : α)
+      → φ x y
+  swap f y x = f x y
+
+  pub swap_def {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {φ : α → β → Type μ}
+      ⦃cφ : (a : α) (a' : β) → Coded (φ a a')⦄ (f : (x : α) (y : β) → φ x y)
+      → swap f ≡ λ y x. f x y
+  swap_def f = refl
+
+infixl 2 ◌on◌
+abbrev pub ◌on◌ {ℓ κ μ} :
+    {α : Type ℓ} {β : Type κ} {φ : Type μ} (f : β → β → φ) (g : α → β) → α → α → φ
+◌on◌ f g a b = Function.on_fun f g a b
 
 pub mod Function where
-  pub mod IsConst where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub and-Injective_iff : (f : α → β) → IsConst f × Injective f ↔ Subsingleton α
-      and-Injective_iff f =
-          (λ (hc, hi). Subsingleton.intro λ a b. in_eq (Injective.unfold hi a b («unfold» hc a b)),
-            λ s. (of_Subsingleton-domain ⦃ssα = s⦄ f, Injective.of_Subsingleton ⦃ssα = s⦄ f))
+  pub on_fun-swap_comm {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {φ : Type μ} ⦃cφ : Coded φ⦄
+      (f : β → β → φ) (g : α → β)
+      → (swap f on g) ≡ swap (f on g)
+  on_fun-swap_comm f g = refl
 
-      pub Injective-iff : {f : α → β} (h : IsConst f) → Injective f ↔ Subsingleton α
-      Injective-iff {f} h =
-          (λ i. (and-Injective_iff f).0 (h, i), λ s. ((and-Injective_iff f).1 s).1)
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) where
+  unfoldable pub Bijectiveᵖ : Ω
+  Bijectiveᵖ = code_of (Injective f × Surjective f)
 
-      pub and-Surjective_iff :
-          (f : α → β) → IsConst f × Surjective f ↔ IsEmpty β ∨₁ Nonempty α × Subsingleton β
-      and-Surjective_iff f =
-          (λ (hc, hs).
-              or_elim (IsEmpty.or-Nonempty α) (λ e. or_inl (Surjective.is_empty ⦃empα = e⦄ hs))
-                λ n.
-                  or_inr
-                    (n, Subsingleton.intro ((Surjective.forall₂ hs).1 λ x y. in_eq (eq hc x y))),
-            λ h.
-              or_elim h
-                (λ e. (fold λ x y. absurd (IsEmpty.false ⦃i = e⦄ (f x)),
-                  Surjective.of_IsEmpty ⦃empβ = e⦄ f))
-                λ (n, s). (of_Subsingleton_codomain ⦃ssβ = s⦄ f,
-                  Surjective.to_Subsingleton ⦃na = n⦄ ⦃ssβ = s⦄ f))
+  -- A function is called bijective if it is both injective and surjective.
+  abbrev pub Bijective : Type 0
+  Bijective = El Bijectiveᵖ
 
-      pub and-Surjective_iff_of_Nonempty :
-          ⦃neα : Nonempty α⦄ (f : α → β) → IsConst f × Surjective f ↔ Subsingleton β
-      and-Surjective_iff_of_Nonempty ⦃neα⦄ f =
-          Iff.trans (and-Surjective_iff f)
-            (λ h.
-                or_elim h (λ e. Subsingleton.intro λ a b. absurd (IsEmpty.false ⦃i = e⦄ a))
-                  λ p. p.1,
-              λ s. or_inr (neα, s))
+pub mod Bijective where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub fold : {f : α → β} (h : Injective f × Surjective f) → Bijective f
+    unfolding Bijectiveᵖ
+    fold h = enc h
 
-      pub Surjective-iff :
-          ⦃neα : Nonempty α⦄ {f : α → β} (h : IsConst f) → Surjective f ↔ Subsingleton β
-      Surjective-iff {f} h = (λ s. (and-Surjective_iff_of_Nonempty f).0 (h, s),
-          λ s. ((and-Surjective_iff_of_Nonempty f).1 s).1)
+    pub «unfold» : {f : α → β} (h : Bijective f) → Injective f × Surjective f
+    unfolding Bijectiveᵖ
+    «unfold» h = out_and h
+
+    pub comp {μ} : {φ : Type μ} ⦃cφ : Coded φ⦄ {g : β → φ} {f : α → β}
+        → Bijective g
+        → Bijective f
+        → Bijective (g ∘ f)
+    unfolding Bijectiveᵖ
+    comp h₁ h₂ =
+        in_and (Injective.comp (out_and h₁).0 (out_and h₂).0)
+          (Surjective.comp (out_and h₁).1 (out_and h₂).1)
+
+  pub id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Bijective (Root.id {α = α})
+  unfolding Bijectiveᵖ
+  id = in_and Injective.id Surjective.id
 
 pub mod Injective where
-  pub IsConst-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (h : Injective f)
-      → Function.IsConst f ↔ Subsingleton α
-  IsConst-iff {f} h = (λ c. (Function.IsConst.and-Injective_iff f).0 (c, h),
-      λ s. ((Function.IsConst.and-Injective_iff f).1 s).0)
+  pub beq-eq {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄
+      ⦃beβ : BEq β⦄ ⦃lbeβ : LawfulBEq β⦄ {f : α → β} (I : Injective f) {a b : α}
+      → f a == f b ≡ a == b
+  beq-eq {α} {β} I {a} {b} =
+      by_em (a ≡ b) (λ h. rw h ((beq_iff_eq {α = β}).1 refl ∙ sym ((beq_iff_eq {α = α}).1 refl)))
+        λ n. rw (beq-eq-false_iff_ne.1 λ e. n ((eq_iff I).0 e), beq-eq-false_iff_ne.1 n) refl
 
-pub mod Surjective where
-  pub IsConst-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (h : Surjective f)
-      → Function.IsConst f ↔ Subsingleton β
-  IsConst-iff {f} h =
-      (λ hc. Subsingleton.intro ((forall₂ h).1 λ x y. in_eq (Function.IsConst.eq hc x y)),
-        λ s. Function.IsConst.of_Subsingleton_codomain ⦃ssβ = s⦄ f)
+pub mod Function where
+  -- Compose a binary function `f` with a pair of unary functions `g` and `h`.
+  -- If both arguments of `f` have the same type and `g ≡ h`, then `bicompl f g g ≡ f on g`.
+  unfoldable pub bicompl {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α : Type ℓ₁} {β : Type ℓ₂} {γ : Type ℓ₃} {δ : Type ℓ₄} {ε : Type ℓ₅} (f : γ → δ → ε)
+      (g : α → γ) (h : β → δ)
+      → α
+      → (b : β) → ε
+  bicompl f g h a b = f (g a) (h b)
+
+  -- Compose a unary function `f` with a binary function `g`.
+  unfoldable pub bicompr {ℓ κ μ ν} :
+      {α : Type ℓ} {β : Type κ} {γ : Type μ} {δ : Type ν} (f : γ → δ) (g : α → β → γ)
+      → α
+      → (b : β) → δ
+  bicompr f g a b = f (g a b)
+
+  pub uncurry-bicompr {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {δ : Type ν} ⦃cδ : Coded δ⦄ (f : α → β → γ) (g : γ → δ)
+      → uncurry (bicompr g f) ≡ g ∘ uncurry f
+  unfolding bicompr uncurry
+  uncurry-bicompr f g = refl
+
+  pub uncurry-bicompl {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {ε : Type ℓ₅} ⦃cε : Coded ε⦄ (f : γ → δ → ε) (g : α → γ)
+      (h : β → δ)
+      → uncurry (bicompl f g h) ≡ uncurry f ∘ Prod.map g h
+  unfolding bicompl uncurry
+  uncurry-bicompl f g h = refl
+
+mod _ {ℓ} {α : Type ℓ} (f : α → α) (x : α) where
+  unfoldable pub IsFixedPtᵖ : Ω
+  IsFixedPtᵖ = f x ≡ᵖ x
+
+  -- A point `x` is a fixed point of `f : α → α` if `f x ≡ x`.
+  abbrev pub IsFixedPt : Type 0
+  IsFixedPt = El IsFixedPtᵖ
+
+pub mod IsFixedPt where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x : α} where
+    pub fold : (h : f x ≡ x) → IsFixedPt f x
+    unfolding IsFixedPtᵖ
+    fold h = in_eq h
+
+    pub «unfold» : (h : IsFixedPt f x) → f x ≡ x
+    unfolding IsFixedPtᵖ
+    «unfold» h = dec h
+
+    -- If `x` is a fixed point of `f`, then `f x ≡ x`.
+    pub eq : (hf : IsFixedPt f x) → f x ≡ x
+    unfolding IsFixedPtᵖ
+    eq hf = out_eq hf
+
+  instance abbrev pub decidable {ℓ} :
+      {α : Type ℓ} ⦃h : DecidableEq α⦄ {f : α → α} {x : α} → Decidable (IsFixedPtᵖ f x)
+  decidable ⦃h⦄ {f} {x} = record {
+    decide = decide (f x ≡ᵖ x);
+    reflects_decide' = unfold IsFixedPtᵖ in (h (f x) x).reflects_decide';
+  }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ssα : Subsingleton α⦄ (f : α → α) (x : α) where
+    pub of_Subsingleton : IsFixedPt f x
+    unfolding IsFixedPtᵖ ◌≡ᵖ◌
+    of_Subsingleton = in_eq (Subsingleton.elim _ _)
+
+    pub of_Subsingletonᵖ : IsFixedPtᵖ f x ≡ ⊤ᵖ
+    of_Subsingletonᵖ = eq-true of_Subsingleton
+
+  -- Every point is a fixed point of `id`.
+  pub id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) → IsFixedPt Root.id x
+  unfolding IsFixedPtᵖ
+  id x = in_refl
+
+pub from IsFixedPt use decidable as IsFixedPt-decidable
+
+pub mod Function where
+  -- A function fixes every point iff it is the identity.
+  pub forall_IsFixedPt_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → ((x : α) → IsFixedPt f x) ↔ f ≡ id
+  unfolding IsFixedPtᵖ ◌≡ᵖ◌
+  forall_IsFixedPt_iff = (λ h. fun_ext λ x. out_eq (h x), λ h x. rw h (IsFixedPt.id x))
+
+pub mod Pi where
+  -- Sends a dependent function `a : (i : _) → α i` to a dependent function
+  -- `map f a : (i : _) → β i` by applying `f i` to `i`-th component.
+  unfoldable pub map {ℓ κ μ} :
+      {ι : Type ℓ} {α : ι → Type κ} {β : ι → Type μ} (f : (i : ι) → α i → β i)
+      → ((i : ι) → α i)
+      → (i : ι) → β i
+  map f g i = f i (g i)
+
+  pub map_apply {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : ι → Type μ}
+      ⦃cβ : (a : ι) → Coded (β a)⦄ (f : (i : ι) → α i → β i) (a : (i : ι) → α i) (i : ι)
+      → map f a i ≡ f i (a i)
+  unfolding map
+  map_apply f a i = refl
 
 -- ── rulesets
-pub ruleset simps = (Function.IsConst.of_Subsingleton-domain, Function.IsConst.const,
-    Function.IsConst.of_Subsingleton_codomain, Set.Subsingleton.range_iff, Function.IsConst.id_iff,
-    Setoid.ker-eq-top)
+pub ruleset simps = (Function.swap-comp-prod, Function.map-comp-diag, Function.fst-comp-prod,
+    Function.prod_apply, Function.prod_inj, Function.fst-comp-diag, Function.map-comp-prod,
+    Function.snd-comp-prod, Function.swap-comp-diag, Function.prod-const-const, Pi.map_apply,
+    Function.forall_IsFixedPt_iff, Function.snd-comp-diag, Function.prod-id-id, Function.diag_apply,
+    Function.prod-snd-fst, Function.prod-fst-snd, Function.prod-fst-comp-snd-comp,
+    Function.prod-comp-fst-comp-snd, Function.diag-comp)

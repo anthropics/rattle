@@ -1,386 +1,253 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One function with two triples. A caller that may not map pages picks the second, whose
--- precondition makes that branch dead.
+-- `performs_only` is to a triple's limit as `terminates` is to `total`: a predicate on the closed tree, with
+-- no logic in it.
 --
---     pub fn try_allocate(left: *mut usize, spare: *mut u8, n: usize) -> *mut u8
---         spec { λ run. (∀ N. partial (λ _. ⊤) (free N) run …)
---                     × (∀ N. partial (λ _. ⊥) (free N ∗ n ≤ N) run …) } {
---         if n > *left { mmap(n) } else { *left = 0; spare }
---     }
---     fn small(left, spare) -> *mut u8 requires { free 8 } only { ⊥ } { try_allocate(…, 8) }
---     fn main() -> u8 { let spare = mmap(8); let left = 8; small(…); try_allocate(…, 8); 7 }
-mod Allocating {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+--     fn stop() -> u8 { exit(0) }
+--     fn main() -> u8 spec { λ run. partial (λ _. ⊤) ⊤ run ⊤ × performs_only Exits run } { stop() }
+mod Bare {𝓁} where
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleAssertions.Shares use whole
-from RattleContracts.Ambient {𝓁} use only_statics
-from RattleContracts.Crate {𝓁} use Crate, Implements, Sees, crate, declares, no_exports
-from RattleContracts.Forms.Header {0, 𝓁} use a_triple_that_only, confined, signature_of
-from RattleContracts.Limits {𝓁} use IsLimitedCall, StaysWithin, SuitsLimit, only_suits, stays_within
-from RattleContracts.Main {𝓁} use
-    Executable, InExecutable, IsAdequate, Verified, main_call, program_for, runtime,
-    verified_correct
-from RattleContracts.Program {𝓁} use AnyDeclares, with_foreign
+from RattleContracts.Ambient {𝓁} use with_no_statics
+from RattleContracts.Crate {𝓁} use Crate, HasBodies, Implements, Sees, crate, declares, no_exports
+from RattleContracts.Forms.Header {0, 𝓁} use it_performs_only
+from RattleContracts.Main {𝓁} use Executable, IsAdequate, is_granted, main_call, program_for
 from RattleContracts.Proofs.Spec {0, 𝓁} use EachMeetsItsSpec, by_conjuncts, by_specs, with_specs
-from RattleContracts.Spec {𝓁} use limited_to
+from RattleContracts.Spec {𝓁} use performs_only
 from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
-from RattleContracts.Theorem {𝓁} use FromExports, apart, no_more, ◌&◌
-from RattleContractsTests.Effects.Quiet {𝓁} use nothing
-from RattleContractsTests.Effects.Straying use
-    after, at_call_of, at_operation, at_return, awake_at, call_at, moves_on, strays_inside
-from RattleContractsTests.Memory.Heap.FreeList {𝓁} use cut_block
-from RattleContractsTests.Memory.Heap.Pages {𝓁} use
-    mmap_declared, pages_crate, pages_exports, pages_proved
-from RattleContractsTests.Queue.Mir.Ids use mmap_id
-from RattleContractsTests.Specs.Library {𝓁} use by_id, quietly_to_byte, seven
-from RattleContractsTests.Specs.LibraryProof {𝓁} use result_in, result_out
+from RattleContracts.Theorem {𝓁} use no_more, ◌&◌
+from RattleContractsTests.Effects.Log {𝓁} use logs_seven, writes_to
+from RattleContractsTests.Effects.Straying use at_system_call, until_each
+from RattleContractsTests.Specs.Library {𝓁} use by_id, byte_call, to_byte
 from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, executable, is_verified, may_call_below, plain_main, plain_proof
-from RattleContractsTests.Support.Hosted {𝓁} use hosted, is_hosted
+    HasARun, call_as_on_linux, executable, passes, plain_main, plain_proof
+from RattleContractsTests.Support.Hosted {𝓁} use HostedProof, Requirement, hosted_on, is_hosted
+from RattleContractsTests.Support.Io {𝓁} use exit_rule, exits_freely
+from RattleContractsTests.Support.Platform {𝓁} use AsOnLinux, CallsLinux, linux_exits
 from RattleContractsTests.Support.Targets use Chip, little64
-from RattleDenotation.Operations use Builtin, Invocation, on_world, plain
-from RattleLanguage.MemoryOp use map_pages
+from RattleContractsTests.Support.Turns use at_top, beginning
+from RattleDenotation.Denotation use denotation
+from RattleDenotation.Operations use Builtin, Op, system_call
+from RattleDenotation.Program use tree_for
 from RattleLanguage.Syntax use
-    Function, Rvalue, Statement, Ty, binary, call, constant, copy, deref, function, gt, raw_pointer,
-    return, skip, store, u8, usize, with_storage, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee, Pointer, Value, ptr
-from RattleMachineTests.Build use fn, word, ◌≔◌
-from RattleMachineTests.Run use by_cases
-from RattleOwnership.Atom {𝓁} use has_raw_bytes
-from RattleOwnership.Formula {𝓁} use Formula, Row, fatom, fpoints, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
+    Function, Intrinsic, Ty, call, constant, copy, function, intrinsic, isize, return, skip, u8,
+    ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Value use Callee, Value
+from RattleMachine.History use empty_history
+from RattleMachine.Machine use Steps, running
+from RattleMachine.Thread use Caller, Computation, Thread, at_node, new_thread
+from RattleMachine.World use World
+from RattleMachineTests.Build use fn, ◌≔◌
+from RattleMachineTests.Deadlock use Point, at_script, state_at
+from RattleMachineTests.Run use live
+from RattleMachineTests.Script use op_script, ret_script
+from RattleOwnership.Formula {𝓁} use ftrue
 from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize, int_type, raw_pointer_type
-from RattleSep.Places.Laws {𝓁} use no_raw_bytes, points_room
-from RattleSep.Places.Typing use raw_pointer_typed
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
+from RattleOwnership.Stored.Setting {𝓁} use by_permission, the_program
+from RattleOwnership.Values use int_type
+from RattleSep.Proofs.MainThread use main_thread, operation_is_in_tree
+from RattleSep.Proofs.Predicates use Gives, by_body, call_gives, keeping_to
+from RattleSep.Script {𝓁} use refute
+from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
+from RattleSep.Statements.Features use HasSystemCalls
 from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Scalars use usize_type
-from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning, rewriting
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSep.Triple.Predicates use PerformsOnly
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Header {0, 𝓁} use
-    Header, Signature, a_triple, contract_at, header, read_change, read_off, requires_ensures
+from RattleSpecs.Forms.Header {0, 𝓁} use Header, contract_at, header, read_off, says
 from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleSpecs.Spec {𝓁} use partially
-from RattleTriples.Fold use Fold, allowing, partial_fold
-from native.Bool use leb, ltb
-from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, forget, itself, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use give
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
+from RattleSpecs.Spec {𝓁} use Run
+from RattleSpecs.Termination use IsFree, interp_calls
+from RattleTrees.Tree use op
+from RattleTriples.Fold use partial_fold
+from RattleTriples.Memory {𝓁} use Granted
+from RattleTriples.Permissions use usual_permissions
+from std.Bool use false≢true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some
-from std.Path use refl, subst, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option
+from std.Path use refl, subst, sym, ◌≡◌
 
--- ---- Specs
+abbrev pub Exits : Builtin → Type 0
+Exits (system_call name _) = name ≡ "exit_group"
+Exits _ = ⊥
 
-pub record Pool : Type 0 where
-  pub left : Pointer
-  pub spare : Pointer
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub ffree : Pool → ℕ → Formula
-  ffree pool count =
-      fpoints usize_type whole pool.left (a_usize count) ⋆ fatom (has_raw_bytes pool.spare count)
-
-  abbrev pub try_header : Header
-  try_header =
-      header
-        (confined (
-          signature_of [ raw_pointer_type, raw_pointer_type, usize_type ] raw_pointer_type
-            (Pool × ℕ) Pointer (λ a. [ ptr a.0.left, ptr a.0.spare, a_usize a.1 ]) (λ _. ftrue)
-            λ _ v p. ftruth (v ≡ ptr p)))
-        [ a_triple ℕ (λ _ _. partially) (λ a N. ffree a.0 N)
-            λ a _ p. fatom (has_raw_bytes p a.1) ⋆ fsome ℕ (ffree a.0),
-          a_triple_that_only ℕ (λ _ _. partially) (λ _ _ _. ⊥)
-            (λ a N. fgiven (a.1 ≤ N) (ffree a.0 N))
-            λ a _ p. fatom (has_raw_bytes p a.1) ⋆ ffree a.0 0 ]
-
-  abbrev small_signature : Signature
-  small_signature = confined (
-      signature_of [ raw_pointer_type, raw_pointer_type ] raw_pointer_type Pool Pointer
-        (λ pool. [ ptr pool.left, ptr pool.spare ]) (λ _. ftrue) λ _ v p. ftruth (v ≡ ptr p))
-
-  abbrev small_header : Header
-  small_header =
-      header small_signature
-        [ a_triple_that_only (Unit {0}) (λ _ _. partially) (λ _ _ _. ⊥) (λ pool _. ffree pool 8)
-            λ pool _ p. fatom (has_raw_bytes p 8) ⋆ ffree pool 0 ]
-
-  abbrev main_header : Header
-  main_header =
-      header (quietly_to_byte [] (Unit {0}) (λ _. []) λ _. ftrue)
-        [ requires_ensures (λ _. ftrue) λ _ result. ftruth (result ≡ seven) ]
-
-  pub data AppSpecs : Callee → Header → Type (𝓁 + 1) where
-    main_spec : AppSpecs (by_id 0) main_header
-    try_spec : AppSpecs (by_id 921) try_header
-    small_spec : AppSpecs (by_id 922) small_header
-
--- ---- Code and proofs
-
-abbrev try_allocate : Function
-try_allocate =
-    fn [ raw_pointer, raw_pointer, usize ] raw_pointer [ usize, Ty.bool, raw_pointer ]
-      λ left spare n count is_short pages.
-        count ≔ Rvalue.load (deref (copy left) usize)
-        ⨟ is_short ≔ binary gt usize (copy n) (copy count)
-        ⨟ Statement.cond (copy is_short)
-            (call pages (function mmap_id []) [ copy n ] ⨟ return (copy pages) ⨟ skip)
-            (store (deref (copy left) usize) (word 0) ⨟ return (copy spare) ⨟ skip)
-        ⨟ skip
-
-abbrev small : Function
-small = fn [ raw_pointer, raw_pointer ] raw_pointer [ raw_pointer ] λ left spare got.
-    call got (function 921 []) [ copy left, copy spare, word 8 ] ⨟ return (copy got) ⨟ skip
+abbrev stop : Function
+stop =
+    fn [] (Ty.int u8) [ isize ] λ gone.
+      gone ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (Ty.int u8) 0 ] ⨟ skip
 
 abbrev main : Function
-main = fn [] (Ty.int u8) [ raw_pointer, raw_pointer, raw_pointer ] λ left spare got.
-    call spare (function mmap_id []) [ word 8 ]
-    ⨟ with_storage left usize (
-        store (deref (copy left) usize) (word 8)
-        ⨟ call got (function 922 []) [ copy left, copy spare ]
-        ⨟ call got (function 921 []) [ copy left, copy spare, word 8 ]
-        ⨟ skip)
-    ⨟ return (constant (Ty.int u8) 7)
-    ⨟ skip
+main = fn [] (Ty.int u8) [ Ty.int u8 ] λ x. call x (function 1 []) [] ⨟ return (copy x) ⨟ skip
+
+abbrev stop_header : Header
+stop_header = header (to_byte [] (Unit {0}) (λ _. []) λ _. ftrue) []
+
+abbrev main_header : Header
+main_header = header stop_header.signature [ it_performs_only λ _. Exits ]
+
+pub as_written : ⦃R : Resources⦄ ⦃S : Setting⦄ (run : Run Value)
+    → says main_header.conjuncts tt run
+    → performs_only Exits run
+as_written _ spec = spec.0
+
+pub data AppSpecs : Callee → Header → Type (𝓁 + 1) where
+  main_spec : AppSpecs (by_id 0) main_header
+  stop_spec : AppSpecs (by_id 1) stop_header
 
 abbrev app : Crate
-app =
-    crate (with_specs no_exports λ D. AppSpecs ⦃D = D⦄)
-      [ (0, main), (921, try_allocate), (922, small) ]
+app = crate (with_specs no_exports λ _. AppSpecs) [ (0, main), (1, stop) ]
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (pages : Sees pages_exports) (self : Sees app.exports) where
-  may_map : Implements try_allocate [] (row_of (contract_at try_header 0))
-  may_map =
-      implementing try_allocate [] (contract_at try_header 0) nothing_known refl refl
-        λ g τ t _ suits. do
-          let pool = g.0.0
-          let n = g.0.1
-          let N = g.1
-          have [ "pre" ] [ "left", "spare" ] (second _)
-          loading _ _ "left" refl itself
-          assigning refl
-          fits ← branching refl λ _. do
-            v ←
-                invoking _ _ (declares pages (mmap_declared partially)) n ⦃calm = suits.0⦄ []
-                  "pages" refl ⊑_static suits (tt, tt) itself
-            z ← obtain "pages" itself
-            returning refl
-            leaving [ "pages", "left", "spare" ] refl
-                (choosing _ z.0 (add_emp ⨾ mono (give z.1) (mono (first _) (choosing _ N itself))))
-          storing "left" refl (points_room _ _ _)
-          have [ "spare" ] [ "got" ] (cut_block pool.spare n N (grind only fits) ⨾ first _)
-          have [] [ "spare" ] (no_raw_bytes pool.spare)
-          returning refl
-          leaving [ "got", "left", "spare" ] refl (
-              choosing _ pool.spare
-                (add_emp ⨾ mono (give refl) (mono itself (choosing _ 0 itself))))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃has_calls : HasSystemCalls⦄ (can_exit : AsOnLinux "exit_group")
+    (self : Sees app.exports) (bodies : HasBodies app) where
+  stop_meets : Granted usual_permissions → Implements stop [] (row_of (contract_at stop_header 0))
+  stop_meets granted =
+      implementing stop [] (contract_at stop_header 0) nothing_known refl refl λ _ _ _ _ _. do
+        _ ← performing [] "gone" refl (by_intrinsic refl) (
+            strengthen (exits_freely 0 granted refl)
+              (exit_rule (linux_exits can_exit λ _. granted.calls _ refl) 0))
+        refute [ "gone" ] itself
 
-  need_not_map : Implements try_allocate [] (row_of (contract_at try_header 1))
-  need_not_map =
-      implementing try_allocate [] (contract_at try_header 1) nothing_known refl refl λ g τ t _ _.
-        do
-          let pool = g.0.0
-          let n = g.0.1
-          let N = g.1.0
-          _ ← obtain "pre" (second _)
-          enough ← obtain "pre" itself
-          have [ "pre" ] [ "left", "spare" ] itself
-          loading _ _ "left" refl itself
-          assigning refl
-          _ ← branching refl λ is_short. absurd (grind only (is_short, enough))
-          storing "left" refl (points_room _ _ _)
-          have [ "spare" ] [ "got" ] (cut_block pool.spare n N enough ⨾ first _)
-          have [] [ "spare" ] (no_raw_bytes pool.spare)
-          returning refl
-          leaving [ "got", "left", "spare" ] refl
-              (choosing _ pool.spare (add_emp ⨾ mono (give refl) itself))
-
-  small_meets : Implements small [] (row_of (contract_at small_header 0))
-  small_meets =
-      implementing small [] (contract_at small_header 0) nothing_known refl refl λ g τ t _ suits. do
-        let may = g.1.1
-        covered ← obtain "pre" (second _)
-        _ ←
-            invoking {c = contract_at try_header 1} _ _ (declares self (read_off try_spec 1 refl))
-              ((g.0, 8), (8, may)) ⦃calm = suits.0⦄ [ "pre" ] "got" refl ⊑_static suits
-              (may_call_below (limited_to may partially).fold)
-              (give {fact = 8 ≤ 8} omega ⨾ give covered ⨾ add_emp)
-        returning refl
-        leaving [ "got" ] refl itself
-
-  main_meets : Implements main [] (row_of (contract_at main_header 0))
-  main_meets =
+  main_meets : Granted usual_permissions → Implements main [] (row_of (contract_at main_header 0))
+  main_meets granted =
       implementing main [] (contract_at main_header 0) nothing_known refl refl λ _ τ t _ suits. do
-        v ←
-            invoking _ _ (declares pages (mmap_declared partially)) 8 ⦃calm = suits.0⦄ [] "spare"
-              refl ⊑_static suits (tt, tt) itself
-        z ← obtain "spare" itself
-        rewriting 1 refl z.1
-        have [ "spare" ] [ "spare" ] (first _)
-        p ← reserving "left" "block" refl
-        storing "left" refl itself
-        let pool : Pool = record { left = p; spare = z.0 }
         _ ←
-            invoking {c = contract_at small_header 0} _ _
-              (declares self (read_off small_spec 0 refl)) (pool, (tt, nothing)) ⦃calm = suits.0⦄
-              [ "left", "spare" ] "pool" refl ⊑_static suits (tt, tt)
-              (give (λ _ never. absurd never) ⨾ add_emp)
-        _ ← obtain "pool" itself
-        have [ "pool" ] [ "pool" ] (second _ ⨾ second _)
-        _ ←
-            invoking {c = contract_at try_header 0} _ _ (declares self (read_off try_spec 0 refl))
-              ((pool, 8), 0) ⦃calm = suits.0⦄ [ "pool" ] "pool" refl ⊑_static suits (tt, tt) add_emp
-        _ ← obtain "pool" itself
-        _ ← obtain "pool" (second _ ⨾ second _)
-        releasing "pool" "block" refl (mono (first _ ⨾ points_room _ _ _) itself)
+            invoking {c = contract_at stop_header 0} _ _
+              (by_permission usual_permissions (row_of (contract_at stop_header 0))
+                (declares self (read_off stop_spec 0 refl)) granted)
+              (tt, tt) ⦃calm = suits.0⦄ [] "x" refl ⊑_static suits (tt, tt) add_emp
         returning refl
-        leaving [] refl (result_in (λ result. result ≡ seven) seven refl)
+        leaving [ "x" ] refl itself
+
+  stop_only_exits :
+      Gives the_program
+        (keeping_to Exits)
+        (denotation S.declarations stop [] [] (int_type u8))
+        λ _. Unit {0}
+  stop_only_exits =
+      by_body the_program (keeping_to Exits) stop [] (int_type u8) _ []
+        (rw has_calls.it (inr refl, λ _. tt))
+
+  -- The proof follows the call into the callee's body.
+  main_only_exits :
+      PerformsOnly
+        (interp_calls the_program (denotation S.declarations main [] [] (int_type u8)))
+        Exits
+  main_only_exits =
+      (by_body the_program (keeping_to Exits) main [] (int_type u8) (λ _. Unit {0}) []
+        (call_gives the_program (keeping_to Exits) (byte_call (by_id 1) []) _ (
+          subst
+            (λ (o : Option Function).
+              Gives the_program (keeping_to Exits) (tree_for the_program o (byte_call (by_id 1) []))
+                λ _. Unit {0})
+            (sym (bodies 1 stop refl)) stop_only_exits))).performs
 
   app_meets : EachMeetsItsSpec AppSpecs app.functions
-  app_meets _ _ main_spec = by_conjuncts main [] main_header (λ _. main_meets, tt)
-  app_meets _ _ try_spec =
-      by_conjuncts try_allocate [] try_header (λ _. may_map, (λ _. need_not_map, tt))
-  app_meets _ _ small_spec = by_conjuncts small [] small_header (λ _. small_meets, tt)
+  app_meets _ _ main_spec =
+      by_conjuncts main [] main_header (λ granted _. main_meets granted, (λ _. main_only_exits, tt))
+  app_meets _ _ stop_spec = by_conjuncts stop [] stop_header (λ granted _. stop_meets granted, tt)
 
-app_proved : FromExports [ pages_exports, app.exports ] app
-app_proved R S _ pages self =
-    by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ D. AppSpecs ⦃D = D⦄) app.functions
-      λ _. app_meets ⦃R = R⦄ ⦃S = S⦄ pages self
+abbrev has_exit : Requirement
+has_exit _ _ g table = CallsLinux "exit_group" g table
 
--- ---- Linked
+app_proved : HostedProof has_exit [ app.exports ] app
+app_proved R S os _ met self =
+    by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ _. AppSpecs) app.functions
+      (app_meets ⦃R = R⦄ ⦃S = S⦄ ⦃has_calls = os.calls⦄ met.0 self)
 
-abbrev pub allocates : Chip → Executable
-allocates chip =
-    executable chip [ pages_crate, app ] 0 (int_type u8) partial_fold λ result. result ≡ seven
+abbrev pub stops : Chip → Executable
+stops chip = record (executable chip [ app ] 0 (int_type u8) partial_fold λ _. Unit {0}) {
+  permissions = usual_permissions;
+}
 
-verified : (chip : Chip) → Verified (allocates chip)
-verified chip = is_verified (allocates chip) (record {
+pub is_correct : (chip : Chip) → IsAdequate (stops chip)
+is_correct chip = passes (stops chip) (record {
   checks = refl;
   proof = λ ⦃R⦄ ⦃S⦄ inside.
       plain_proof inside refl
-        (hosted (is_hosted inside refl) no_more
-            λ R S os _. pages_proved ⦃R = R⦄ ⦃S = S⦄ ⦃has_mapping = os.mapping⦄,
-          (apart (inside.sees.0 & inside.sees.1.0 & no_more) app_proved, tt))
+        (hosted_on (is_hosted inside refl) has_exit (with_no_statics inside.ambient)
+            (call_as_on_linux inside "exit_group" refl) (inside.sees.0 & no_more) app_proved,
+          tt)
         (plain_main {c = contract_at main_header 0}
-          (declares inside.sees.1.0 (read_off main_spec 0 refl)) (λ _. (tt, tt)) (λ _. refl)
-          (λ _. ((refl, tt), add_emp)) λ _. result_out λ result. result ≡ seven);
+          (by_permission usual_permissions (row_of (contract_at main_header 0))
+            (declares inside.sees.0 (read_off main_spec 0 refl))
+            (is_granted (stops chip) inside λ _ _. refl))
+          (λ _. (tt, tt)) (λ _. refl) (λ _. ((refl, tt), add_emp)) λ _ _. forget ⨾ give tt);
 })
 
-pub is_correct : (chip : Chip) → IsAdequate (allocates chip)
-is_correct chip = verified_correct (allocates chip) (verified chip)
-
-it_runs : HasARun allocates
+it_runs : HasARun stops
 it_runs = refl
 
--- ---- The theorem is read off the caller
+-- ---- On the machine it holds of `main`'s thread, though the triple restricts nothing.
 
-abbrev pub no_effects : Fold
-no_effects = allowing nothing partial_fold
+abbrev pub MainOnlyExits : Executable → Type 0
+MainOnlyExits e =
+    (o : Builtin) (w v : World) (threads : List Thread) (next : Op.Answer o → Computation)
+    (callers : List Caller)
+    → Steps (program_for e) (running [ new_thread (main_call e) ] w) (running threads v)
+    → main_thread threads ≡ at_node (op (inl o) next) callers
+    → IsFree o ⊎ Exits o
 
-abbrev pub IsAddressed : Declarations → Pool → Type 0
-IsAddressed D pool =
-    pool.left.address < address_space D.target × pool.spare.address < address_space D.target
+pub main_exits : (chip : Chip) → MainOnlyExits (stops chip)
+main_exits chip o w v threads next callers steps is =
+    let program = program_for (stops chip) in
+    let main = main_call (stops chip) in
+    let body = ((is_correct chip).predicates.0.0 _ _ main_spec tt).0 in
+    let whole =
+      call_gives program (keeping_to Exits) main (λ _. Unit {0})
+        (record {
+          results = record {
+            results = λ _ _. tt;
+            terminating = λ never. absurd (false≢true never);
+          };
+          performs = body;
+        }) in
+    elim (operation_is_in_tree program o main w v threads next callers steps is) [
+      | inl is_free ↦ inl is_free
+      | inr path ↦ whole.performs o path
+    ]
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip) (inside : InExecutable (allocates chip))
-    (pool : Pool) (addressed : IsAddressed S.declarations pool) where
-  small_suits : (f : Callee) (s : Row)
-      → AnyDeclares S.declarations
-          (with_foreign
-            (allocates chip).platform
-            (runtime (only_statics []) ∷ (allocates chip).crates))
-          f s
-      → f.id ≡ 922
-      → SuitsLimit no_effects f [ ptr pool.left, ptr pool.spare ] raw_pointer_type s
-  small_suits _ _ (inl h) _ = absurd h.lower
-  small_suits _ _ (inr (inl h)) _ = absurd h.lower
-  small_suits _ _ (inr (inr (inl (mmap_declared _)))) clash = absurd omega
-  small_suits _ _ (inr (inr (inr (inl (read_off {c = c} small_spec index found))))) _ =
-      only_suits nothing partial_fold (by_id 922) _ raw_pointer_type small_signature (Unit {0})
-        (λ _ _. partially) (λ _ _ _. ⊥) (λ it _. ffree it 8)
-        (λ it _ p. fatom (has_raw_bytes p 8) ⋆ ffree it 0) c index found
-        (declares inside.sees.1.0 (read_off small_spec index found)) refl
-        (raw_pointer_typed pool.left addressed.0, (raw_pointer_typed pool.spare addressed.1, tt))
-        λ _ _ _ _ never. absurd never
-  small_suits _ _ (inr (inr (inr (inl (read_off _ _ _))))) clash = absurd omega
-  small_suits _ _ (inr (inr (inr (inl (read_change {c = c} small_spec _ found))))) _ =
-      absurd (none-ne-some c found)
-  small_suits _ _ (inr (inr (inr (inl (read_change _ _ _))))) clash = absurd omega
-  small_suits _ _ (inr (inr (inr (inr h)))) _ = absurd h.lower
+-- ---- A twin that logs
 
-pub small_does_nothing : (chip : Chip) (pool : Pool)
-    → IsAddressed (program_for (allocates chip)).declarations pool
-    → StaysWithin
-        (allocates chip)
-        no_effects
-        (by_id 922)
-        [ ptr pool.left, ptr pool.spare ]
-        raw_pointer_type
-small_does_nothing chip pool addressed =
-    stays_within (allocates chip) no_effects (by_id 922) _ raw_pointer_type (verified chip)
-      (record {
-        each_spec = λ inside s it.
-            small_suits chip inside pool
-              (subst (λ D. IsAddressed D pool) inside.declarations addressed) (by_id 922) s it refl;
-      })
+abbrev DoesMore : Thread → Type 0
+DoesMore (at_node (op (inl o) _) _) = ¬ (IsFree o ⊎ Exits o)
+DoesMore _ = ⊥
 
--- `try_allocate` has no such theorem. Both of its calls have the same arguments, and the machine
--- doesn't see which triple a caller picked.
+mod _ (e : Executable) (only_exits : MainOnlyExits e) (w : World) where
+  no_more_here : (v : World) (thread : Thread) (others : List Thread)
+      → Steps (program_for e) (running [ new_thread (main_call e) ] w) (running (thread ∷ others) v)
+      → ¬ (DoesMore thread)
+  no_more_here v (at_node (op (inl o) next) callers) others steps more =
+      more (only_exits o w v _ next callers steps refl)
+  no_more_here _ _ _ _ never = never
 
-abbrev until_second_call : List (ℕ × (RattleMachine.Thread.Thread → Bool))
-until_second_call = [ (0, at_call_of 921), (0, at_return), (0, at_call_of 921) ]
+  abbrev MainDoesMore : Point (program_for e) → Type 0
+  MainDoesMore (live (first ∷ _) _) = DoesMore (at_script first)
+  MainDoesMore _ = ⊥
 
-abbrev arguments_of : Option Invocation → List Value
-arguments_of (some (Invocation.call _ arguments _)) = arguments
-arguments_of none = []
+  no_more_there : (point : Point (program_for e))
+      → Steps
+          (program_for e)
+          (running [ new_thread (main_call e) ] w)
+          (state_at (program_for e) point)
+      → ¬ (MainDoesMore point)
+  no_more_there (live (first ∷ _) v) steps more =
+      no_more_here v _ _ steps (subst DoesMore (at_top first) more)
+  no_more_there _ _ never = never
 
-abbrev arguments_after : List (ℕ × (RattleMachine.Thread.Thread → Bool)) → List Value
-arguments_after stops =
-    let program = program_for (allocates little64) in
-    arguments_of
-      (call_at program (awake_at program (after program (main_call (allocates little64)) stops) 0))
-
-abbrev pub both_calls : List Value
-both_calls = arguments_after until_second_call
-
-same_arguments : arguments_after [ (0, at_call_of 921) ] ≡ both_calls
-same_arguments = refl
-
-abbrev is_mapping : Builtin → Bool
-is_mapping (on_world (plain (map_pages _))) = true
-is_mapping _ = false
-
-pub second_call_maps :
-    ¬ (StaysWithin (allocates little64) no_effects (by_id 921) both_calls raw_pointer_type)
-second_call_maps =
-    let e = allocates little64 in
-    strays_inside (program_for e) no_effects
-      (Invocation.call (by_id 921) both_calls raw_pointer_type) 0 0 (main_call e) until_second_call
-      [ (0, at_operation is_mapping) ] refl
-      (record { calls = refl; once = moves; inside = refl; heir = refl; banned = false≢true })
-  where
-    moves : (v : Value)
-        → let program = program_for (allocates little64) in
-          moves_on program
-            (awake_at program (after program (main_call (allocates little64)) until_second_call) 0)
-            v
-          ≡ true
-    moves (ptr p) =
-        by_cases (leb 0 p.address && ltb p.address (256 ^ 8)) (λ fits. rw (fits tt) refl)
-          λ too_high. rw (too_high tt) refl
-    moves _ = refl
-
-pub is_not_limited :
-    ¬ (IsLimitedCall (allocates little64) no_effects (by_id 921) both_calls raw_pointer_type)
-is_not_limited limited = second_call_maps (
-    stays_within (allocates little64) no_effects (by_id 921) both_calls raw_pointer_type
-      (verified little64) limited)
+pub logging_does_more : ¬ (MainOnlyExits (logs_seven 2 (writes_to 2) little64))
+logging_does_more only_exits =
+    let e = logs_seven 2 (writes_to 2) little64 in
+    let program = program_for e in
+    let run = until_each program [ (0, at_system_call) ] (beginning program (main_call e)) in
+    let w : World = record { memory = []; history = empty_history; sleepers = []; trace = [] } in
+    no_more_there e only_exits w run.0
+      (subst (λ first. Steps program (running [ first ] w) (state_at program run.0))
+        (sym (at_top (op_script (inr (main_call e)) ret_script, []))) (run.1 tt))
+      (elim [ inl never ↦ false≢true never | inr clash ↦ cc only clash ])

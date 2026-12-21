@@ -1,654 +1,434 @@
--- Copyright (c) 2020 Markus Himmel. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pseudoelements in abelian categories
+-- # Refinements
 --
--- A *pseudoelement* of an object `X` in an abelian category `C` is an equivalence class of arrows
--- ending in `X`, where two arrows are considered equivalent if we can find two epimorphisms with a
--- common domain making a commutative square with the two arrows. While the construction shows that
--- pseudoelements are actually subobjects of `X` rather than "elements", it is possible to chase
--- these pseudoelements through commutative diagrams in an abelian category to prove exactness
--- properties. This is done using some "diagram-chasing metatheorems" proved in this file. In many
--- cases, a proof in the category of abelian groups can more or less directly be converted into a
--- proof using pseudoelements.
+-- In order to prove injectivity/surjectivity/exactness properties for diagrams
+-- in the category of abelian groups, we often need to do diagram chases.
+-- Some of these can be carried out in more general abelian categories:
+-- for example, a morphism `X ⟶ Y` in an abelian category `C` is a
+-- monomorphism if and only if for all `A : C`, the induced map
+-- `(A ⟶ X) → (A ⟶ Y)` of abelian groups is a monomorphism, i.e. injective.
+-- Alternatively, the Yoneda presheaf functor which sends `X` to the
+-- presheaf of maps `A ⟶ X` for all `A : C` preserves and reflects
+-- monomorphisms.
 --
--- A classic application of pseudoelements is diagram lemmas like the four lemma or the snake lemma.
+-- However, if `p : X ⟶ Y` is an epimorphism in `C` and `A : C`,
+-- `(A ⟶ X) → (A ⟶ Y)` may fail to be surjective (unless `p` is a split
+-- epimorphism).
 --
--- Pseudoelements are in some ways weaker than actual elements in a concrete category. The most
--- important limitation is that there is no extensionality principle: If `f g : X ⟶ Y`, then
--- `(x : _) → x ∈ X → f x ≡ g x` does not necessarily imply that `f ≡ g` (however, if `f ≡ 𝟘` or
--- `g ≡ 𝟘`, it does). A corollary of this is that we cannot define arrows in abelian categories by
--- dictating their action on pseudoelements. Thus, a usual style of proofs in abelian categories is
--- this: First, we construct some morphism using universal properties, and then we use diagram
--- chasing of pseudoelements to verify that it has some desirable property such as exactness.
+-- In this file, the basic result is `Epi.iff_surjective_up_to_refinements` which states that if
+-- `f : X ⟶ Y` is a morphism in an abelian category, then it is an epimorphism if and only if for
+-- all `y : A ⟶ Y`, there exists an epimorphism `π : A' ⟶ A` and `x : A' ⟶ X` such that
+-- `π ≫ y ≡ x ≫ f`. In other words, if we allow a precomposition with an epimorphism, we may lift a
+-- morphism to `Y` to a morphism to `X`. Following unpublished notes by George Bergman, we shall say
+-- that the precomposition by an epimorphism `π ≫ y` is a refinement of `y`. Then, we get that an
+-- epimorphism is a morphism that is "surjective up to refinements". (This result is similar to the
+-- fact that a morphism of sheaves on a topological space or a site is epi iff sections can be
+-- lifted locally. Then, arguing "up to refinements" is very similar to arguing locally for a
+-- Grothendieck topology.)
 --
--- It should be noted that the Freyd-Mitchell embedding theorem (see
--- `mathlib.CategoryTheory.Abelian.FreydMitchell`) gives a vastly stronger notion of pseudoelement
--- (in particular one that gives extensionality).
+-- Similarly, it is possible to show that a short complex in an abelian
+-- category is exact if and only if it is exact up to refinements
+-- (see `ShortComplex.Exact.iff_Exact-up_to_refinements`).
 --
--- ## Main results
---
--- We define the type of pseudoelements of an object and, in particular, the zero pseudoelement.
---
--- We prove that every morphism maps the zero pseudoelement to the zero pseudoelement
--- (`Abelian.Pseudoelement.apply_zero`) and that a zero morphism maps every pseudoelement to the
--- zero pseudoelement (`Abelian.Pseudoelement.zero_apply`).
---
--- Here are the metatheorems we provide:
--- * A morphism `f` is zero if and only if it is the zero function on pseudoelements.
--- * A morphism `f` is an epimorphism if and only if it is surjective on pseudoelements.
--- * A morphism `f` is a monomorphism if and only if it is injective on pseudoelements
---   if and only if `(a : _) → f a ≡ 𝟘 → f ≡ 𝟘`.
--- * A sequence `f, g` of morphisms is exact if and only if
---   `(a : _) → g (f a) ≡ 𝟘` and `(b : _) → g b ≡ 𝟘 → ∃ λ a. f a ≡ b`.
--- * If `f` is a morphism and `a, a'` are such that `f a ≡ f a'`, then there is some
---   pseudoelement `a''` such that `f a'' ≡ 𝟘` and for every `g` we have
---   `g a' ≡ 𝟘 → g a ≡ g a''`. We can think of `a''` as `a - a'`, but don't get too carried away
---   by that: pseudoelements of an object do not form an abelian group.
---
--- ## Notation
---
--- We introduce the type of pseudoelements of an object of an abelian category and the function that
--- a morphism induces on pseudoelements.
+-- As it is outlined in the documentation of the file
+-- `mathlib.CategoryTheory.Abelian.Pseudoelements`, the Freyd-Mitchell embedding theorem implies the
+-- existence of a faithful and exact functor `ι` from an abelian category `C` to the category of
+-- abelian groups. If we define a pseudo-element of `X : C` to be an element in `ι.obj X`, one may
+-- do diagram chases in any abelian category using these pseudo-elements. However, using this
+-- approach would require proving this embedding theorem! This library contains a weaker notion of
+-- pseudo-elements `mathlib.CategoryTheory.Abelian.Pseudoelements`. Some theorems can be obtained
+-- using this notion, but there is the issue that for this notion of pseudo-elements a morphism
+-- `X ⟶ Y` in `C` is not determined by its action on pseudo-elements. On the contrary, the approach
+-- consisting of working up to refinements does not require the introduction of other types: we only
+-- need to work with morphisms `A ⟶ X` in `C` which we may consider as being "sort of elements of
+-- `X`". One may carry diagram-chasing by tracking these morphisms and sometimes introducing an
+-- auxiliary epimorphism `A' ⟶ A`.
 --
 -- ## References
---
--- * [F. Borceux, *Handbook of Categorical Algebra 2*][borceux-vol2]
+-- * George Bergman, A note on abelian categories – translating element-chasing proofs,
+--   and exact embedding in abelian groups (1974)
+--   http://math.berkeley.edu/~gbergman/papers/unpub/elem-chase.pdf
 
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Notation use Unwrap, Wrap
-use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Algebra.Group.Basic use sub-eq-zero, sub-eq_iff_eq-add'
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Monoid use
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero
+from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded, ShortComplexᶜ
+from mathlib.Algebra.Homology.ShortComplex.Homology use
+    CategoryWithHomology-has_homology, ShortComplex-epi_homology_π,
+    ShortComplex-has_left_homology_of_has_homology, ShortComplex-has_right_homology_of_has_homology
 from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-epi_pullback_of_epi_f, Abelian-epi_pullback_of_epi_g, Abelian-has_cokernels,
-    Abelian-has_finite_products
+    Abelian, Abelian-epi_pullback_of_epi_g, Abelian-has_finite_limits, Abelian-to_preadditive
+use mathlib.CategoryTheory.Abelian.Basic.Abelian
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Epi
-from mathlib.CategoryTheory.Comma.Over.Basic use Over
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-from mathlib.CategoryTheory.EffectiveEpi.Basic use epi_of_effective_epi
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    biprod-fst, biprod-fst_epi, biprod-snd, biprod-snd_epi, ◌⊞⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernels-has_colimit, cokernel-condition, cokernel-π, kernel-condition, kernel-ι
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    fintype_walking_pair, has_finite_wide_pullbacks_of_has_finite_limits,
+    has_limits_of_shape_wide_pullback_shape
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use CokernelCofork
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullbacks, pullback, pullback-condition, pullback-fst, pullback-lift', pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    effective_epi_of_is_regular_epi, is_regular_epi_of_is_split_epi
-use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroMorphisms
+    HasPullback-of, pullback, pullback-condition, pullback-fst, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-use mathlib.CategoryTheory.Preadditive.Biproducts.HasBinaryBiproducts
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Limits use
-    additive_categories, basics, categories, limits, module_categories, ring_homs, rings
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, Ring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, Submodule-coded, add-zero, neg-zero, sub-eq-add-neg, sub-eq-zero
 from mathlib.Prelude.Base use
-    Coded, El, Zero, ap, code_of, dec, enc, eqv, fun_ext, iff_by, in_eq, in_ex, in_refl, law,
-    obtain, obtain₂, obtain₃, out_and, out_eq, out_ex, recode, refl, subst, sym, witness₂, witness₃,
-    Π_mere, Ω, ⇑, ⇓, ∃, ∃_reads, ∃₄, ≡_encodes, ≡_mere, ≡_reads, 𝟘, -◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌,
-    ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Finite-of_fintype, HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere, Inhabited, Injective,
-    IsTrans, Quotient, Quotient-coded, Quotient-unwrap-cast, Quotient-wrap-cast, Set, Setoid,
-    Surjective, Surjectiveᵖ, has_equiv_of_setoid, ◌∘◌, ◌≈◌
+    Coded, El, El-encodes, ap, dec, enc, eqv, iff_by, in_eq, in_refl, obtain, obtain₂, obtain₃,
+    out_eq, refl, subst, sym, witness₂, Π_encodes, ⇓, ∃, ∃_congr, ∃_encodes, ∃₂, ∃₄, ∥∥₁_mere,
+    ≡_encodes, ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use Finite-of_fintype, Option-coded, exists_propᵖ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi, Epi-encodes, Epi-mere, Epiᵖ, Mono, cancel_Mono,
-    comp-zero, epi_comp, epi_id, zero-comp, zero_of_Epi-comp, 𝟙ᶜ, hom⟨◌⟩, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, Epi, Epi-encodes, Epi-mere, Epiᵖ, HasZeroMorphisms-zero,
+    IsColimit, Mono, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Epi, cancel_Mono,
+    cancel_Monoᵖ, comp-zero, epi_comp, has_limit_of_has_limits_of_shape, whisker-eq, zero-comp, ◌≫◌,
+    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 use std.Logic.Iff
-pub mod Abelian where
-  pub from mathlib.CategoryTheory.Abelian.Basic.Abelian use
-      epi_factor_thru_image, epi_pullback_of_epi_f, epi_pullback_of_epi_g
-  pub from mathlib.CategoryTheory.Abelian.Images.Abelian use factor_thru_image, image-fac
+pub mod CokernelCofork where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use condition, π-of_π
+pub mod Epi where
+  pub from mathlib.CategoryTheory.Category.Basic.Epi use intro, of_Epi_fac
 
-mod KernelFork where
-  pub mod IsLimit where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork.IsLimit use lift'
-
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-
-mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      concrete_category, hom-comp, module_category
-  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use Epi-iff_Surjective
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use mk
-  unfoldable pub from mathlib.Data.Quot.Quot use map
-
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use
-      coded, exact, exists_rep, induction_on, induction_on₂, sound
-  pub from mathlib.Data.Quot.Quotient use eq'
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map
-
-mod ShortComplex where
+pub mod ShortComplex where
   pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
+  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
+      homology, homology_is_cokernel, homology_map, homology_π, homology_π_naturality
+  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
+      comp-lift_cycles_assoc, cycles, i_cycles, i_cycles-g, lift_cycles,
+      lift_cycles-comp-cycles_map_assoc, lift_cycles-i, mono_i_cycles, to_cycles, to_cycles-i
+  pub from mathlib.Algebra.Homology.ShortComplex.Preadditive.ShortComplex use sub-lift_cycles
+  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
+      opcycles_is_cokernel, p_opcycles
 
   pub mod Exact where
     pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use
-        iff_kernel-ι-comp-cokernel-π-zero
-    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use is_limit_image
+        iff_Epi-to_cycles, of_g_is_cokernel
 
-pub mod Abelian where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- This is just composition of morphisms in `C`. Another way to express this would be
-    -- `(Over.map f).obj a`.
-    abbrev pub app : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → Over 𝒞 P → Over 𝒞 Q
-    app f a = Over.mk (a.hom ≫ f)
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₂₃
 
-    pub app-hom : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) (a : Over 𝒞 P) → (app f a).hom ≡ Over.hom a ≫ f
-    app-hom f a = refl
+mod Root where
+  pub from mathlib.Prelude.Category use IsColimit
 
-    unfoldable pub PseudoEqualᵖ : (P : C) (f g : Over 𝒞 P) → Ω
-    PseudoEqualᵖ P f g = code_of (
-        ∃ λ (R : C).
-          ∃₄ λ (p : R ⟶⟨ 𝒞 ⟩ f.left) (q : R ⟶⟨ 𝒞 ⟩ g.left) (_ : El (Epiᵖ p)) (_ : El (Epiᵖ q)).
-            p ≫ f.hom ≡ q ≫ Over.hom g)
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use of_iso_colimit
 
-    -- Two arrows `f : X ⟶ P` and `g : Y ⟶ P` are called pseudo-equal if there is some object
-    -- `R` and epimorphisms `p : R ⟶ X` and `q : R ⟶ Y` such that `p ≫ f ≡ q ≫ g`.
-    abbrev pub PseudoEqual : (P : C) (f g : Over 𝒞 P) → Type 0
-    PseudoEqual P f g = El (PseudoEqualᵖ P f g)
+  pub mod ShortComplex where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
 
-    pub mod PseudoEqual where
-      pub fold :
-          {P : C} {f g : Over 𝒞 P}
-          (h : ∃ λ (R : C).
-            ∃₄ λ (p : R ⟶⟨ 𝒞 ⟩ f.left) (q : R ⟶⟨ 𝒞 ⟩ g.left) (_ : El (Epiᵖ p)) (_ : El (Epiᵖ q)).
-              p ≫ f.hom ≡ q ≫ Over.hom g)
-          → PseudoEqual P f g
-      unfolding PseudoEqualᵖ
-      fold h = enc h
+pub mod Epi where
+  pub iff_surjective_up_to_refinements {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → Epi f ↔ (
+          (A : C) (y : A ⟶⟨ 𝒞 ⟩ Y)
+          → ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x : A' ⟶⟨ 𝒞 ⟩ X). π ≫ y ≡ x ≫ f)
+  iff_surjective_up_to_refinements ⦃𝒞⦄ {Y} f =
+      (λ hf A y. ∣ (pullback y f,
+          ∣ (pullback-fst y f,
+            ∣ (enc (Abelian.epi_pullback_of_epi_g y f ⦃epig = hf⦄),
+              ∣ (pullback-snd y f, pullback-condition) ∣₁) ∣₁) ∣₁) ∣₁,
+        λ hf. obtain (hf Y (𝟙⟨ 𝒞 ⟩ Y)) λ A h1. obtain h1 λ p h2. obtain h2 λ hp h3.
+          obtain h3
+            λ a fac. let e = dec hp in of_Epi_fac ⦃epih = e⦄ (sym (rw (Category.comp-id p) at fac)))
 
-    instance pub pseudo_equal_refl : {P : C} → Std.Refl (PseudoEqualᵖ P)
-    pseudo_equal_refl = Std.Refl.mk λ f. PseudoEqual.fold (
-        witness₂ f.left (𝟙⟨ 𝒞 ⟩ f.left) (
-          witness₃ (𝟙⟨ 𝒞 ⟩ f.left) (enc (epi_id ⦃𝒞 = 𝒞⦄ f.left)) (enc (epi_id ⦃𝒞 = 𝒞⦄ f.left))
-            refl))
+pub surjective_up_to_refinements_of_Epi {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃epif : Epi f⦄ {A : C} (y : A ⟶⟨ 𝒞 ⟩ Y)
+    → ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x : A' ⟶⟨ 𝒞 ⟩ X). π ≫ y ≡ x ≫ f
+surjective_up_to_refinements_of_Epi f y = grind Epi.iff_surjective_up_to_refinements
 
-    pub mod PseudoEqual where
-      pub «unfold» : {P : C} {f g : Over 𝒞 P} (h : PseudoEqual P f g)
-          → ∃ λ (R : C).
-            ∃₄ λ (p : R ⟶⟨ 𝒞 ⟩ f.left) (q : R ⟶⟨ 𝒞 ⟩ g.left) (_ : El (Epiᵖ p)) (_ : El (Epiᵖ q)).
-              p ≫ f.hom ≡ q ≫ Over.hom g
-      unfolding PseudoEqualᵖ
-      «unfold» h = dec h
-
-    instance pub pseudo_equal_symm : {P : C} → Std.Symm (PseudoEqualᵖ P)
-    pseudo_equal_symm = Std.Symm.mk λ _ _ x. obtain₂ (PseudoEqual.unfold x) λ R p h.
-        obtain₃ h λ q ep Eq comm. PseudoEqual.fold (witness₂ R q (witness₃ p Eq ep (sym comm)))
-
-    -- Pseudoequality is transitive: Just take the pullback. The pullback morphisms will
-    -- be epimorphisms since in an abelian category, pullbacks of epimorphisms are epimorphisms.
-    instance pub pseudo_equal_trans :
-        ⦃abC : Abelian 𝒞⦄ {P : C} → IsTrans (Over 𝒞 P) (PseudoEqualᵖ P)
-    pseudo_equal_trans = IsTrans.mk λ f g h e1 e2. PseudoEqual.fold (
-        obtain (PseudoEqual.unfold e1) λ R x. obtain x λ p x. obtain x λ q x. obtain x λ ep x.
-          obtain x λ eq c. obtain (PseudoEqual.unfold e2) λ R' y. obtain y λ p' y. obtain y λ q' y.
-            obtain y λ ep' y. obtain y λ eq' c'. ∣ (pullback q p',
-              ∣ (pullback-fst q p' ≫ p,
-                ∣ (pullback-snd q p' ≫ q',
-                  ∣ (enc (
-                      epi_comp (pullback-fst q p')
-                        ⦃epif = epi_pullback_of_epi_g q p' ⦃epig = dec ep'⦄⦄ p ⦃epig = dec ep⦄),
-                    ∣ (enc (
-                        epi_comp (pullback-snd q p')
-                          ⦃epif = epi_pullback_of_epi_f q p' ⦃epif = dec eq⦄⦄ q' ⦃epig = dec eq'⦄),
-                      rw (Category.assoc, c, ← Category.assoc, pullback-condition, Category.assoc,
-                        c', Category.assoc)) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁)
-
-  pub mod Pseudoelement where
-    -- The arrows with codomain `P` equipped with the equivalence relation of being pseudo-equal.
-    instance abbrev pub setoid {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ (P : C)
-        → Setoid (Over 𝒞 P)
-    setoid 𝒞 P = record {
-      r = PseudoEqualᵖ ⦃𝒞 = 𝒞⦄ P;
-      iseqv' =
-          unfold law in
-          Lean.Equivalence.mk (Std.Refl.refl {r = PseudoEqualᵖ ⦃𝒞 = 𝒞⦄ P}) Std.Symm.symm
-            IsTrans.trans;
-    }
-
-  from Pseudoelement use setoid as Pseudoelement-setoid
-
-  -- A `Pseudoelement` of `P` is just an equivalence class of arrows ending in `P` by being
-  -- pseudo-equal.
-  unfoldable pub Pseudoelement {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ (P : C) → Type (ℓ ⊔ κ)
-  Pseudoelement 𝒞 P = Quotient (Pseudoelement.setoid 𝒞 P)
-
-  pub mod Pseudoelement where
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      instance unfoldable abbrev pub coded {κ} :
-          {𝒞 : Category {ℓ, κ} C} {abC : Abelian 𝒞} {P : C} → Coded (Pseudoelement 𝒞 ⦃abC = abC⦄ P)
-      unfolding Pseudoelement
-      coded = Quotient.coded
-
-      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {P Q : C} where
-        pub Over-coe_def : (a : Q ⟶⟨ 𝒞 ⟩ P)
-            → Quot.mk (PseudoEqualᵖ P) (Over.mk a) ≡ ⇓ (Quotient.mk (setoid 𝒞 P) (Over.mk a))
-        unfolding Quotient.mk
-        Over-coe_def a = refl
-
-        -- If two elements are pseudo-equal, then their composition with a morphism is, too.
-        pub pseudo_apply_aux : (f : P ⟶⟨ 𝒞 ⟩ Q) (a b : Over 𝒞 P) → a ≈ b → app f a ≈ app f b
-        pseudo_apply_aux f a b h = obtain₂ (PseudoEqual.unfold h.out) λ R p h.
-            obtain₃ h λ q ep Eq comm. dec (PseudoEqual.fold (
-                witness₂ R p (
-                  witness₃ q ep Eq (
-                    rw (Category.assoc p (Over.hom a) f, Category.assoc) at
-                      (Reassoc.eq-whisker' comm f)))))
-
-      mod _ {κ} {𝒞 : Category {ℓ, κ} C} {abC : Abelian 𝒞} {P : C} where
-        unfoldable abbrev pub wrap :
-            (x : Quotient (setoid 𝒞 ⦃abC = abC⦄ P)) → Pseudoelement 𝒞 ⦃abC = abC⦄ P
-        unfolding Pseudoelement
-        wrap x = x
-
-        unfoldable abbrev pub unwrap :
-            (x : Pseudoelement 𝒞 ⦃abC = abC⦄ P) → Quotient (setoid 𝒞 ⦃abC = abC⦄ P)
-        unfolding Pseudoelement
-        unwrap x = x
-
-      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-        -- A morphism `f` induces a function `pseudo_apply f` on pseudoelements.
-        unfoldable pub pseudo_apply :
-            {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → Pseudoelement 𝒞 P → Pseudoelement 𝒞 Q
-        pseudo_apply f a = wrap (Quotient.map (app f) (pseudo_apply_aux f) (unwrap a))
-
-        pub pseudo_apply-mk' : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) (a : Over 𝒞 P)
-            → pseudo_apply f (wrap (Quotient.mk (setoid 𝒞 P) a))
-              ≡ wrap (Quotient.mk (setoid 𝒞 Q) (Over.mk (a.hom ≫ f)))
-        unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-        pseudo_apply-mk' f a = refl
-
-        -- Applying a pseudoelement to a composition of morphisms is the same as composing with each
-        -- morphism.
-        pub comp_apply : {P Q R : C} (f : P ⟶⟨ 𝒞 ⟩ Q) (g : Q ⟶⟨ 𝒞 ⟩ R) (a : Pseudoelement 𝒞 P)
-            → pseudo_apply (f ≫ g) a ≡ pseudo_apply g (pseudo_apply f a)
-        unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-        comp_apply {P} {R} f g a = dec ⦃d = ≡_encodes ⦃c = coded {abC = abC}⦄⦄ (
-            Quotient.induction_on {s = setoid 𝒞 P}
-              {motive = λ x. pseudo_apply (f ≫ g) x ≐ pseudo_apply g (pseudo_apply f x)} a
-              λ x. in_eq (Quotient.sound (
-                  subst (λ (y : x.left ⟶⟨ 𝒞 ⟩ R). Over.mk y ≈ Over.mk ((x.hom ≫ f) ≫ g))
-                    (Category.assoc (Over.hom x) f g) (Setoid.refl _))))
-
-        -- Composition of functions on pseudoelements is composition of morphisms.
-        pub comp-comp : {P Q R : C} (f : P ⟶⟨ 𝒞 ⟩ Q) (g : Q ⟶⟨ 𝒞 ⟩ R)
-            → pseudo_apply g ∘ pseudo_apply f ≡ pseudo_apply (f ≫ g)
-        comp-comp f g = fun_ext λ x. sym (comp_apply f g x)
-
-        -- In this section we prove that for every `P` there is an equivalence class that contains
-        -- precisely all the zero morphisms ending in `P` and use this to define *the* zero
-        -- pseudoelement.
-
-        -- The arrows pseudo-equal to a zero morphism are precisely the zero morphisms.
-        pub pseudo_zero_aux : {P : C} (Q : C) (f : Over 𝒞 P) → f ≈ Over.mk {Y = Q} 𝟘 ↔ f.hom ≡ 𝟘
-        pseudo_zero_aux Q f =
-            let instance i = HasBinaryBiproducts.of_HasBinaryProducts ⦃𝒞 = 𝒞⦄ in
-            (λ x.
-                obtain₂ (PseudoEqual.unfold x.out)
-                  λ _ p h. obtain₃ h λ _ w _ c. zero_of_Epi-comp p ⦃epif = dec w⦄ (c ∙ comp-zero),
-              λ hf. dec (PseudoEqual.fold (
-                  witness₂ (f.left ⊞⟨ 𝒞 ⟩ Q) (biprod-fst 𝒞) (
-                    witness₃ (biprod-snd 𝒞)
-                      (enc (epi_of_effective_epi (biprod-fst 𝒞 {X = f.left} {Y = Q})))
-                      (enc (epi_of_effective_epi (biprod-snd 𝒞 {X = f.left} {Y = Q})))
-                      (rw (hf, comp-zero, comp-zero))))))
-
-        pub zero-eq-zero' : {P Q R : C}
-            → Quotient.mk (setoid 𝒞 P) (Over.mk {Y = Q} 𝟘)
-              ≡ Quotient.mk (setoid 𝒞 P) (Over.mk {X = P} {Y = R} 𝟘)
-        zero-eq-zero' {R} = Quotient.sound ((pseudo_zero_aux R _).1 refl)
-
-      -- The zero pseudoelement is the class of a zero morphism.
-      unfoldable pub pseudo_zero {κ} :
-          (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ {P : C} → Pseudoelement 𝒞 P
-      pseudo_zero 𝒞 {P} = let instance i𝒞 = 𝒞 in wrap (Quotient.mk (setoid 𝒞 P) (Over.mk {Y = P} 𝟘))
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃abC : Abelian 𝒞⦄ {P : C} where
-      instance abbrev pub wrap-cast : Wrap (Pseudoelement 𝒞 P)
-      wrap-cast = record { Inner = Quotient (Pseudoelement.setoid 𝒞 P); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Pseudoelement 𝒞 P)
-      unwrap-cast = record { Inner = Quotient (Pseudoelement.setoid 𝒞 P); fn = unwrap }
-
+pub mod ShortComplex where
+  pub mod Exact where
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      instance abbrev pub has_zero : {P : C} → Zero (Pseudoelement 𝒞 P)
-      has_zero = record { zero = pseudo_zero 𝒞 }
+      pub iff_Exact-up_to_refinements : (S : ShortComplex 𝒞)
+          → Exact S ↔ (
+              (A : C) (x₂ : A ⟶⟨ 𝒞 ⟩ S.X₂)
+              → x₂ ≫ S.g ≡ 𝟘
+              → ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+                π ≫ x₂ ≡ x₁ ≫ S.f)
+      iff_Exact-up_to_refinements S = Iff.trans (iff_Epi-to_cycles S) (
+          Iff.trans (Epi.iff_surjective_up_to_refinements _)
+            (λ hS A a ha. obtain (hS A (lift_cycles S a (in_eq ha))) λ A' r. obtain r λ π r.
+                obtain r λ hπ r. obtain r λ x₁ fac. ∣ (A',
+                  ∣ (π,
+                    ∣ (hπ,
+                      ∣ (x₁,
+                        rw (Category.assoc, Category.assoc, lift_cycles-i S a (in_eq ha),
+                            to_cycles-i S)
+                          at (eq-whisker fac (i_cycles S))) ∣₁) ∣₁) ∣₁) ∣₁,
+              λ hS A a.
+                obtain (hS A (a ≫ i_cycles S) (rw (Category.assoc, i_cycles-g S, comp-zero) refl))
+                  λ A' r. obtain r λ π r. obtain r λ hπ r. obtain r λ x₁ fac. ∣ (A',
+                    ∣ (π,
+                      ∣ (hπ,
+                        ∣ (x₁,
+                          (cancel_Mono (i_cycles S) ⦃monof = mono_i_cycles S⦄).0 (
+                            rw (Category.assoc, Category.assoc, to_cycles-i S)
+                              fac)) ∣₁) ∣₁) ∣₁) ∣₁))
 
-      instance abbrev pub inhabited : {P : C} → Inhabited (Pseudoelement 𝒞 P)
-      inhabited = record { default = 𝟘 }
+      pub Exact-up_to_refinements :
+          {S : ShortComplex 𝒞} (hS : Exact S) {A : C} (x₂ : A ⟶⟨ 𝒞 ⟩ S.X₂) (hx₂ : x₂ ≫ S.g ≡ 𝟘)
+          → ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+            π ≫ x₂ ≡ x₁ ≫ S.f
+      Exact-up_to_refinements {S} hS {A} x₂ hx₂ = (iff_Exact-up_to_refinements S).0 hS A x₂ hx₂
 
-      pub pseudo_zero_def :
-          {P : C} → 𝟘 {α = Pseudoelement 𝒞 P} ≡ wrap (Quotient.mk (setoid 𝒞 P) (Over.mk {Y = P} 𝟘))
-      unfolding pseudo_zero
-      pseudo_zero_def = refl
+  pub eq-lift_cycles-homology_π-up_to_refinements {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {S : ShortComplex 𝒞}
+      {A : C} (γ : A ⟶⟨ 𝒞 ⟩ homology S)
+      → ∃ λ (A' : C).
+        ∃₄ λ (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (z : A' ⟶⟨ 𝒞 ⟩ S.X₂) (hz : z ≫ S.g ≐ 𝟘).
+          π ≫ γ ≡ lift_cycles S z hz ≫ homology_π S
+  eq-lift_cycles-homology_π-up_to_refinements {S} γ =
+      obtain (surjective_up_to_refinements_of_Epi (homology_π S) γ) λ A' r. obtain r λ π r.
+        obtain r λ hπ r. obtain r λ z hz.
+          let e : (z ≫ i_cycles S) ≫ S.g ≡ 𝟘 = rw (Category.assoc, i_cycles-g S, comp-zero) refl in
+          ∣ (A',
+            ∣ (π,
+              ∣ (hπ,
+                ∣ (z ≫ i_cycles S,
+                  ∣ (in_eq e,
+                    rw hz (
+                      ap (◌≫ homology_π S) (
+                        sym (
+                          (cancel_Mono (i_cycles S) ⦃monof = mono_i_cycles S⦄).0
+                            (lift_cycles-i S _ (in_eq e)))))) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁
 
-      pub zero-eq-zero :
-          {P Q : C} → Quotient.mk (setoid 𝒞 P) (Over.mk {Y = Q} 𝟘) ≡ unwrap {abC = abC} 𝟘
-      unfolding Pseudoelement pseudo_zero
-      zero-eq-zero = zero-eq-zero'
+pub mod CokernelCofork where
+  pub mod IsColimit where
+    pub comp-π-eq-zero_iff_up_to_refinements {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C}
+        {f : X ⟶⟨ 𝒞 ⟩ Y} {c : CokernelCofork f} (hc : Root.IsColimit c) {A : C} (y : A ⟶⟨ 𝒞 ⟩ Y)
+        → y ≫ Cofork.π c ≡ 𝟘
+          ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x : A' ⟶⟨ 𝒞 ⟩ X). π ≫ y ≡ x ≫ f
+    comp-π-eq-zero_iff_up_to_refinements ⦃𝒞⦄ {X} {Y} {f} {c} hc {A} y =
+        let S : ShortComplex 𝒞 = record {
+          X₁ = X;
+          X₂ = Y;
+          X₃ = c.pt;
+          f = f;
+          g = Cofork.π c;
+          zero' = in_eq (condition c);
+        } in
+        ((ShortComplex.Exact.iff_Exact-up_to_refinements S).0
+            (ShortComplex.Exact.of_g_is_cokernel S (
+              Root.IsColimit.of_iso_colimit hc (
+                Cofork.ext (Iso.refl 𝒞 c.pt) (
+                  simp (π-of_π _ _ (in_eq (Root.ShortComplex.zero S)))
+                    (in_eq (simp Category.comp-id))))))
+            A y,
+          λ a. obtain a λ _ h. obtain₃ h λ π hπ _ fac. simp (← cancel_Epi π ⦃epif = dec hπ⦄,
+            rw (Category.assoc π y (Cofork.π c), Category.assoc) at
+              (Reassoc.eq-whisker' fac (Cofork.π c)),
+            condition, comp-zero))
 
-      -- The pseudoelement induced by an arrow is zero precisely when that arrow is zero.
-      pub pseudo_zero_iff : {P : C} (a : Over 𝒞 P)
-          → Quot.mk (PseudoEqualᵖ P) a ≡ ⇓ (unwrap (𝟘 {α = Pseudoelement 𝒞 P})) ↔ a.hom ≡ 𝟘
-      unfolding Pseudoelement pseudo_zero Quotient.mk
-      pseudo_zero_iff {P} a = Iff.trans Quotient.eq' (iff_by (eqv (pseudo_zero_aux P a)))
+pub mod ShortComplex where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+    mod _ {S : ShortComplex 𝒞} {A : C} where
+      pub lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements :
+          (x₂ : A ⟶⟨ 𝒞 ⟩ S.X₂) (hx₂ : x₂ ≫ S.g ≐ 𝟘)
+          → lift_cycles S x₂ hx₂ ≫ homology_π S ≡ 𝟘
+            ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+              π ≫ x₂ ≡ x₁ ≫ S.f
+      lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements x₂ hx₂ =
+          let this =
+            CokernelCofork.IsColimit.comp-π-eq-zero_iff_up_to_refinements (homology_is_cokernel S)
+              (lift_cycles S x₂ hx₂) in
+          iff_by (
+            simp (eqv this, ← cancel_Monoᵖ (i_cycles S) ⦃monof = mono_i_cycles S⦄, Category.assoc,
+              lift_cycles-i _ _ hx₂, to_cycles-i S, exists_propᵖ))
 
-      -- Morphisms map the zero pseudoelement to the zero pseudoelement.
-      pub apply_zero : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → pseudo_apply f 𝟘 ≡ 𝟘
-      unfolding Pseudoelement pseudo_zero
-      apply_zero {P} {Q} f = rw (pseudo_zero_def {P = P}, pseudo_apply-mk',
-          Over.coe-hom (𝟘 {α = P ⟶⟨ 𝒞 ⟩ P}), zero-comp, zero-eq-zero {P = Q})
+      pub lift_cycles-comp-homology_π-eq_iff_up_to_refinements :
+          (x₂ x₂' : A ⟶⟨ 𝒞 ⟩ S.X₂) (hx₂ : x₂ ≫ S.g ≐ 𝟘) (hx₂' : x₂' ≫ S.g ≐ 𝟘)
+          → lift_cycles S x₂ hx₂ ≫ homology_π S ≡ lift_cycles S x₂' hx₂' ≫ homology_π S
+            ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+              π ≫ x₂ ≡ π ≫ x₂' + x₁ ≫ S.f
+      lift_cycles-comp-homology_π-eq_iff_up_to_refinements x₂ x₂' hx₂ hx₂' =
+          let h' : (x₂ - x₂') ≫ S.g ≡ 𝟘 =
+            rw (Preadditive.sub-comp x₂ x₂' S.g, out_eq hx₂, out_eq hx₂') (sub_self _) in
+          let e = sub-lift_cycles S x₂ x₂' hx₂ hx₂' in
+          let this : (lift_cycles S x₂ hx₂ ≫ homology_π S) ≡ (lift_cycles S x₂' hx₂' ≫ homology_π S)
+              ↔ (lift_cycles S (x₂ - x₂') (in_eq h') ≫ homology_π S) ≡ 𝟘 =
+            Iff.trans (Iff.symm sub-eq-zero) (rw (← Preadditive.sub-comp, e) Iff.rfl) in
+          Iff.trans this (
+            Iff.trans
+              (lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements (x₂ - x₂') (in_eq h'))
+              (∃_congr λ A'.
+                ∃_congr λ p. ∃_congr λ _. ∃_congr λ x₁. rw Preadditive.comp-sub sub-eq_iff_eq-add'))
 
-      -- The zero morphism maps every pseudoelement to 0.
-      pub zero_apply : {P : C} (Q : C) (a : Pseudoelement 𝒞 P) → pseudo_apply {Q = Q} 𝟘 a ≡ 𝟘
-      unfolding Pseudoelement
-      zero_apply Q a = dec ⦃d = ≡_encodes ⦃c = coded {abC = abC}⦄⦄ (
-          Quotient.induction_on {motive = λ x. pseudo_apply 𝟘 x ≐ 𝟘} a
-            λ a'. in_eq (rw (pseudo_apply-mk', comp-zero) zero-eq-zero))
+      pub comp-homology_π-eq-zero_iff_up_to_refinements : (z₂ : A ⟶⟨ 𝒞 ⟩ cycles S)
+          → z₂ ≫ homology_π S ≡ 𝟘
+            ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+              π ≫ z₂ ≡ x₁ ≫ to_cycles S
+      comp-homology_π-eq-zero_iff_up_to_refinements z₂ =
+          let instance iS = mono_i_cycles S in
+          let h : (z₂ ≫ i_cycles S) ≫ S.g ≡ 𝟘 = rw (Category.assoc, i_cycles-g S, comp-zero) in
+          let a : z₂ ≡ lift_cycles S (z₂ ≫ i_cycles S) (in_eq h) =
+            (cancel_Mono (i_cycles S)).0 (sym (lift_cycles-i S (z₂ ≫ i_cycles S) (in_eq h))) in
+          Iff.trans (subst (λ w. z₂ ≫ homology_π S ≡ 𝟘 ↔ w ≫ homology_π S ≡ 𝟘) a Iff.rfl) (
+            Iff.trans
+              (lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements (z₂ ≫ i_cycles S)
+                (in_eq h))
+              (∃_congr λ A'. ∃_congr λ p. ∃_congr λ _. ∃_congr λ x₁. Iff.symm (
+                Iff.trans (Iff.symm (cancel_Mono (i_cycles S)))
+                  (rw (Category.assoc, Category.assoc, to_cycles-i S) Iff.rfl))))
 
-      -- An extensionality lemma for being the zero arrow.
-      pub zero_morphism_ext :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → ((a : Pseudoelement 𝒞 P) → pseudo_apply f a ≡ 𝟘) → f ≡ 𝟘
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient Quotient.map
-      zero_morphism_ext {P} f h =
-          rw (← Category.id-comp f)
-            ((pseudo_zero_iff (Over.mk (𝟙ᶜ P ≫ f))).0 (h (Quot.mk _ (Over.mk (𝟙ᶜ P)))))
+      pub comp-homology_π-eq_iff_up_to_refinements : (z₂ z₂' : A ⟶⟨ 𝒞 ⟩ cycles S)
+          → z₂ ≫ homology_π S ≡ z₂' ≫ homology_π S
+            ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+              π ≫ z₂ ≡ π ≫ z₂' + x₁ ≫ to_cycles S
+      comp-homology_π-eq_iff_up_to_refinements z₂ z₂' =
+          Iff.trans
+            (rw (← l z₂, ← l z₂') at
+              (lift_cycles-comp-homology_π-eq_iff_up_to_refinements (z₂ ≫ i_cycles S)
+                (z₂' ≫ i_cycles S) (in_eq (h z₂)) (in_eq (h z₂'))))
+            (∃_congr λ A'. ∃_congr λ p. ∃_congr λ _. ∃_congr λ x₁. Iff.symm (
+              Iff.trans (Iff.symm (cancel_Mono (i_cycles S) ⦃monof = mono_i_cycles S⦄)) (
+                rw (Preadditive.add-comp _ _ _, Category.assoc, Category.assoc, Category.assoc,
+                    to_cycles-i S)
+                  Iff.rfl)))
+        where
+          h : (z : A ⟶⟨ 𝒞 ⟩ cycles S) → (z ≫ i_cycles S) ≫ S.g ≡ 𝟘
+          h z = rw (Category.assoc, i_cycles-g S, comp-zero)
 
-      pub zero_morphism_ext' :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → ((a : Pseudoelement 𝒞 P) → pseudo_apply f a ≡ 𝟘) → 𝟘 ≡ f
-      zero_morphism_ext' f h = sym (zero_morphism_ext f h)
+          l : (z : A ⟶⟨ 𝒞 ⟩ cycles S) → z ≡ lift_cycles S (z ≫ i_cycles S) (in_eq (h z))
+          l z =
+              (cancel_Mono (i_cycles S) ⦃monof = mono_i_cycles S⦄).0
+                (sym (lift_cycles-i S (z ≫ i_cycles S) (in_eq (h z))))
 
-      pub eq-zero_iff :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → f ≡ 𝟘 ↔ ((a : Pseudoelement 𝒞 P) → pseudo_apply f a ≡ 𝟘)
-      eq-zero_iff f = (λ h _. simp (h, zero_apply), zero_morphism_ext f)
+      pub comp-p_opcycles-eq-zero_iff_up_to_refinements : (x₂ : A ⟶⟨ 𝒞 ⟩ S.X₂)
+          → x₂ ≫ p_opcycles S ≡ 𝟘
+            ↔ ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S.X₁).
+              π ≫ x₂ ≡ x₁ ≫ S.f
+      comp-p_opcycles-eq-zero_iff_up_to_refinements x₂ =
+          CokernelCofork.IsColimit.comp-π-eq-zero_iff_up_to_refinements (opcycles_is_cokernel S) x₂
 
-      -- A monomorphism is injective on pseudoelements.
-      pub pseudo_Injective_of_Mono :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃monof : Mono f⦄ → Injective (pseudo_apply f)
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-      pseudo_Injective_of_Mono {P} f =
-          Injective.fold ⦃cα = coded {abC = abC}⦄ ⦃cβ = coded {abC = abC}⦄ λ abar abar'.
-            Quotient.induction_on₂ {s₁ = setoid 𝒞 P} {s₂ = setoid 𝒞 P}
-              {motive = λ abar abar'. pseudo_apply f abar ≡ pseudo_apply f abar' → abar ≡ abar'}
-              ⦃m_motive = λ _ _. Π_mere ⦃a = λ _. ≡_mere ⦃c = coded {abC = abC}⦄⦄⦄ abar abar'
-              λ (a a' : Over 𝒞 P) ha. Quotient.sound (
-                obtain₂ (PseudoEqual.unfold (Quotient.exact ha).out) λ R p h.
-                  obtain₃ h λ q ep Eq comm. dec (PseudoEqual.fold (
-                      witness₂ R p (
-                        witness₃ q ep Eq (
-                          (cancel_Mono f).0
-                            (rw (Category.assoc p a.hom f, Category.assoc) comm))))))
+    mod _ {S₁ S₂ : ShortComplex 𝒞} (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) where
+      pub Mono-homology_map_iff_up_to_refinements : Mono (homology_map φ) ↔ (
+          (A : C) (x₂ : A ⟶⟨ 𝒞 ⟩ S₁.X₂)
+          → x₂ ≫ S₁.g ≡ 𝟘
+          → (y₁ : A ⟶⟨ 𝒞 ⟩ S₂.X₁) → x₂ ≫ (⇓ φ).τ₂ ≡ y₁ ≫ S₂.f
+          → ∃₄ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A) (_ : El (Epiᵖ π)) (x₁ : A' ⟶⟨ 𝒞 ⟩ S₁.X₁).
+            π ≫ x₂ ≡ x₁ ≫ S₁.f)
+      Mono-homology_map_iff_up_to_refinements =
+          (λ h A x₂ hx₂ y₁ fac.
+              let eid : Epi (𝟙⟨ 𝒞 ⟩ A) =
+                Epi.intro λ Z g k q. sym (Category.id-comp g) ∙ q ∙ Category.id-comp k in
+              (lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements x₂ (in_eq hx₂)).0 (
+                (cancel_Mono _ ⦃monof = h⦄).0 (
+                  Category.assoc _ _ _
+                  ∙ whisker-eq _ (homology_π_naturality φ)
+                  ∙ lift_cycles-comp-cycles_map_assoc S₁ x₂ (in_eq hx₂) φ _
+                  ∙ (lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements _
+                        (in_eq (gz x₂ hx₂))).1
+                      (∣ (A,
+                        ∣ (𝟙⟨ 𝒞 ⟩ A, ∣ (enc eid, ∣ (y₁, Category.id-comp _ ∙ fac) ∣₁) ∣₁) ∣₁) ∣₁)
+                  ∙ sym zero-comp)),
+            λ h. (Preadditive.Mono-iff_cancel_zero _).1 λ A γ hγ.
+              obtain (eq-lift_cycles-homology_π-up_to_refinements γ) λ _ r1. obtain r1 λ π₁ r2.
+                obtain r2 λ hπ₁ r3. obtain r3 λ z r4. obtain r4 λ hz fac.
+                  (cancel_Epi π₁ ⦃epif = dec hπ₁⦄).0 (
+                    fac
+                    ∙ (lift_cycles-comp-homology_π-eq-zero_iff_up_to_refinements z hz).1 (
+                        obtain
+                          ((comp-homology_π-eq-zero_iff_up_to_refinements _).0 (
+                            Category.assoc _ _ _
+                            ∙ sym (Category.assoc _ _ _ ∙ whisker-eq _ (homology_π_naturality φ))
+                            ∙ sym (Reassoc.eq-whisker' fac _)
+                            ∙ Category.assoc π₁ γ _
+                            ∙ ap (π₁ ≫◌) hγ
+                            ∙ comp-zero))
+                          λ _ s1. obtain s1 λ π₂ s2. obtain s2 λ hπ₂ s3. obtain s3 λ y hy.
+                            obtain
+                              (h _ (π₂ ≫ z) (rw (Category.assoc, out_eq hz, comp-zero) refl) y (
+                                Category.assoc _ _ _
+                                ∙ sym (
+                                    ap (π₂ ≫◌) (
+                                      lift_cycles-comp-cycles_map_assoc S₁ z hz φ _
+                                      ∙ lift_cycles-i S₂ _ (in_eq (gz z (out_eq hz)))))
+                                ∙ ap (π₂ ≫◌) (sym (Category.assoc _ _ _))
+                                ∙ sym (Category.assoc _ _ _)
+                                ∙ Reassoc.eq-whisker' hy _
+                                ∙ Category.assoc _ _ _
+                                ∙ ap (y ≫◌) (to_cycles-i S₂)))
+                              λ A₃ t1. obtain t1 λ π₃ t2. obtain t2 λ hπ₃ t3. obtain t3 λ x₁ hx₁.
+                                ∣ (A₃,
+                                  ∣ (π₃ ≫ π₂,
+                                    ∣ (enc (epi_comp π₃ ⦃epif = dec hπ₃⦄ π₂ ⦃epig = dec hπ₂⦄),
+                                      ∣ (x₁, Category.assoc _ _ _ ∙ hx₁) ∣₁) ∣₁) ∣₁) ∣₁)
+                    ∙ sym comp-zero))
+        where
+          gz : {A : C} (x : A ⟶⟨ 𝒞 ⟩ S₁.X₂) → x ≫ S₁.g ≡ 𝟘 → (x ≫ (⇓ φ).τ₂) ≫ S₂.g ≡ 𝟘
+          gz x hx =
+              rw (Category.assoc x (⇓ φ).τ₂ S₂.g, Hom.comm₂₃ (⇓ φ),
+                  ← Category.assoc x S₁.g (⇓ φ).τ₃, hx, zero-comp)
+                refl
 
-      -- A morphism that is injective on pseudoelements only maps the zero element to zero.
-      pub zero_of_map-zero : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q)
-          → Injective (pseudo_apply f)
-          → (a : Pseudoelement 𝒞 P) → pseudo_apply f a ≡ 𝟘
-          → a ≡ 𝟘
-      zero_of_map-zero f h₁ a h₂ = Injective.unfold h₁ a 𝟘 (rw (← apply_zero f) at h₂)
-
-      -- A morphism that only maps the zero pseudoelement to zero is a monomorphism.
-      pub Mono-of_zero_of_map-zero : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q)
-          → ((a : Pseudoelement 𝒞 P) → pseudo_apply f a ≡ 𝟘 → a ≡ 𝟘)
-          → Mono f
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map
-      Mono-of_zero_of_map-zero f h =
-          (Preadditive.Mono-iff_cancel_zero f).1
-            λ _ g hg. (pseudo_zero_iff _).0 (h (Quot.mk _ (Over.mk g)) ((pseudo_zero_iff _).1 hg))
-
-      -- An epimorphism is surjective on pseudoelements.
-      pub pseudo_Surjective_of_Epi :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) ⦃epif : Epi f⦄ → Surjective (pseudo_apply f)
-      unfolding PseudoEqualᵖ pseudo_apply Quot.map Quotient.map Quotient.mk
-      pseudo_Surjective_of_Epi {P} {Q} f = Surjective.fold λ qb.
-          unfold Pseudoelement in
-          Quotient.induction_on {s = setoid 𝒞 Q} {motive = λ z. ∃ λ a. pseudo_apply f a ≡ z} qb λ q.
-            ∣ (Quot.mk (PseudoEqualᵖ P) (Over.mk (pullback-fst f q.hom)),
-              Quotient.sound (dec (
-                  in_ex (pullback f q.hom) (
-                    in_ex (𝟙⟨ 𝒞 ⟩ (pullback f q.hom)) (
-                      in_ex (pullback-snd f q.hom) (
-                        in_ex (enc (epi_id ⦃𝒞 = 𝒞⦄ (pullback f q.hom))) (
-                          in_ex (enc (epi_pullback_of_epi_f f q.hom)) (
-                            in_eq (
-                              grind only (Category.id-comp, app-hom, Over.coe-hom,
-                                pullback-condition)))))))))) ∣₁
-
-      -- A morphism that is surjective on pseudoelements is an epimorphism.
-      pub Epi-of_pseudo_Surjective :
-          {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) → Surjective (pseudo_apply f) → Epi f
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk Surjectiveᵖ
-      Epi-of_pseudo_Surjective {P} {Q} f h =
-          obtain (out_ex (h ⬝ Quot.mk (PseudoEqualᵖ Q) (Over.mk (𝟙⟨ 𝒞 ⟩ Q)))) λ pb e.
-            obtain (Quotient.exists_rep {s = setoid 𝒞 P} pb) λ (p : Over 𝒞 P) hp.
-              obtain₂
-                (PseudoEqual.unfold
-                  (Quotient.exact
-                    (ap (pseudo_apply f) hp ∙ dec ⦃d = ≡_encodes ⦃c = coded {abC = abC}⦄⦄ e)).out)
-                λ R x r. obtain₃ r λ y _ ey comm.
-                  Epi.of_Epi_fac ⦃epih = dec ey⦄
-                    (Category.assoc x p.hom f ∙ comm ∙ Category.comp-id y)
-
-      -- Two morphisms in an exact sequence are exact on pseudoelements.
-      pub pseudo_Exact_of_Exact :
-          {S : ShortComplex 𝒞} (hS : ShortComplex.Exact S) (b : Pseudoelement 𝒞 S.X₂)
-          → pseudo_apply S.g b ≡ 𝟘
-          → ∃ λ (a : Pseudoelement 𝒞 S.X₁). pseudo_apply S.f a ≡ b
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-      pseudo_Exact_of_Exact {S} hS b h =
-          Quotient.induction_on {s = setoid 𝒞 S.X₂}
-            {motive = λ x.
-              pseudo_apply S.g x ≡ 𝟘 → ∃ λ (a : Pseudoelement 𝒞 S.X₁). pseudo_apply S.f a ≡ x}
-            b
-            (λ b hb.
-              let c =
-                KernelFork.IsLimit.lift' (ShortComplex.Exact.is_limit_image hS) b.hom
-                  (in_eq ((pseudo_zero_iff _).0 hb)) in
-              let i = factor_thru_image S.f in
-              let s = pullback-snd i c.0 in
-              let t = pullback-fst i c.0 in
-              ∣ (Quot.mk (PseudoEqualᵖ S.X₁) (Over.mk t),
-                Quotient.sound (dec (PseudoEqual.fold (
-                    witness₂ (pullback i c.0) (𝟙⟨ 𝒞 ⟩ (pullback i c.0)) (
-                      witness₃ s (enc (epi_id ⦃𝒞 = 𝒞⦄ (pullback i c.0)))
-                        (enc (epi_pullback_of_epi_f i c.0 ⦃epif = epi_factor_thru_image S.f⦄))
-                        (_
-                          ≡⟨ Category.id-comp (t ≫ S.f) ⟩ t ≫ S.f
-                          ≡⟨ ap (t ≫◌) (sym (image-fac S.f)) ⟩ t ≫ i ≫ kernel-ι (cokernel-π S.f)
-                          ≡⟨ sym (Category.assoc t i (kernel-ι (cokernel-π S.f)))
-                            ∙ ap (◌≫ kernel-ι (cokernel-π S.f)) pullback-condition ⟩
-                            (s ≫ c.0) ≫ kernel-ι (cokernel-π S.f)
-                          ≡⟨ Category.assoc s c.0 (kernel-ι (cokernel-π S.f))
-                            ∙ ap (s ≫◌) (out_eq c.1) ⟩
-                            s ≫ b.hom ∎)))))) ∣₁)
-            h
-
-      pub apply_eq-zero_of_comp-eq-zero : {P Q R : C} (f : Q ⟶⟨ 𝒞 ⟩ R) (a : P ⟶⟨ 𝒞 ⟩ Q)
-          → a ≫ f ≡ 𝟘
-          → pseudo_apply f (wrap (⇑ (Quot.mk (PseudoEqualᵖ Q) (Over.mk a)))) ≡ 𝟘
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-      apply_eq-zero_of_comp-eq-zero f a h = simp (h, zero-eq-zero)
-
-      -- If two morphisms are exact on pseudoelements, they are exact.
-      pub Exact-of_pseudo_Exact :
-          (S : ShortComplex 𝒞)
-          (hS : (b : Pseudoelement 𝒞 S.X₂)
-            → pseudo_apply S.g b ≡ 𝟘
-            → ∃ λ (a : Pseudoelement 𝒞 S.X₁). pseudo_apply S.f a ≡ b)
-          → ShortComplex.Exact S
-      Exact-of_pseudo_Exact S hS = (ShortComplex.Exact.iff_kernel-ι-comp-cokernel-π-zero S).1 (
-          obtain (hS _ (apply_eq-zero_of_comp-eq-zero S.g (kernel-ι S.g) (kernel-condition S.g)))
-            λ a' ha. obtain (Quotient.exists_rep (unwrap a')) λ a e.
-              let key : Quotient.mk (setoid 𝒞 S.X₂) (Over.mk (a.hom ≫ S.f))
-                  ≡ Quotient.mk (setoid 𝒞 S.X₂) (Over.mk (kernel-ι S.g)) =
-                unfold Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk in
-                ap (pseudo_apply S.f) e ∙ ha in
-              let pe : PseudoEqual S.X₂ (Over.mk (a.hom ≫ S.f)) (Over.mk (kernel-ι S.g)) =
-                recode ⦃e = record { over = λ h. h }⦄ (Quotient.exact key) in
-              obtain (PseudoEqual.unfold pe) λ R h. obtain₂ h λ r q h'. obtain₂ h' λ _ eq w.
-                let ep : Epi q = dec eq in
-                out_eq (
-                  ep.left_cancellation' _ (kernel-ι S.g ≫ cokernel-π S.f) 𝟘 (
-                    sym (Category.assoc q (kernel-ι S.g) (cokernel-π S.f))
-                    ∙ ap (◌≫ cokernel-π S.f) (sym w)
-                    ∙ Category.assoc r (a.hom ≫ S.f) (cokernel-π S.f)
-                    ∙ ap (r ≫◌) (
-                        Category.assoc a.hom S.f (cokernel-π S.f)
-                        ∙ ap (a.hom ≫◌) (cokernel-condition S.f)
-                        ∙ HasZeroMorphisms.comp-zero a.hom _)
-                    ∙ HasZeroMorphisms.comp-zero r _
-                    ∙ sym (HasZeroMorphisms.comp-zero q _))))
-
-      -- If two pseudoelements `x` and `y` have the same image under some morphism `f`, then we can
-      -- form their "difference" `z`. This pseudoelement has the properties that `f z ≡ 𝟘` and for
-      -- all morphisms `g`, if `g y ≡ 𝟘` then `g z ≡ g x`.
-      pub sub_of_eq-image : {P Q : C} (f : P ⟶⟨ 𝒞 ⟩ Q) (x y : Pseudoelement 𝒞 P)
-          → pseudo_apply f x ≡ pseudo_apply f y
-          → ∃ λ (z : Pseudoelement 𝒞 P).
-            pseudo_apply f z ≡ 𝟘
-            × ((R : C) (g : P ⟶⟨ 𝒞 ⟩ R)
-                → pseudo_apply g y ≡ 𝟘
-                → pseudo_apply g z ≡ pseudo_apply g x)
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-      sub_of_eq-image {P} f x y h =
-          Quotient.induction_on₂ {s₁ = setoid 𝒞 P} {s₂ = setoid 𝒞 P}
-            {motive = λ x y.
-              pseudo_apply f x ≡ pseudo_apply f y
-              → ∃ λ (z : Pseudoelement 𝒞 P).
-                pseudo_apply f z ≡ 𝟘
-                × ((R : C) (g : P ⟶⟨ 𝒞 ⟩ R)
-                    → pseudo_apply g y ≡ 𝟘
-                    → pseudo_apply g z ≡ pseudo_apply g x)}
-            x y
-            (λ a b h. obtain₂ (PseudoEqual.unfold (Quotient.exact h).out) λ R p h.
-              obtain₃ h λ q ep _ comm.
-                let d = p ≫ a.hom - q ≫ b.hom in
-                ∣ (Quot.mk _ (Over.mk d),
-                  ((pseudo_zero_iff (app f (Over.mk d))).1
-                    (rw Preadditive.sub-comp (sub-eq-zero.1 (simp Category.assoc comm))),
-                  λ Z g hh. Quotient.sound (dec (PseudoEqual.fold (
-                      witness₂ R (𝟙⟨ 𝒞 ⟩ R) (
-                        witness₃ p (enc (epi_id ⦃𝒞 = 𝒞⦄ R)) ep (
-                          rw (Category.id-comp {obj = C},
-                            Preadditive.sub-comp {C = C} (p ≫ a.hom) (q ≫ b.hom) g,
-                            Category.assoc {obj = C} _ _ g, Category.assoc {obj = C} _ _ g,
-                            (pseudo_zero_iff (app g b)).0 hh, comp-zero {C = C},
-                            sub-eq-add-neg
-                              {G = mathlib.CategoryTheory.Category.Basic.◌⟶ˢ⟨◌⟩◌
-                                ((mathlib.CategoryTheory.Functor.Basic.𝟭 𝒞).obj (Over.mk d).left)
-                                Category-to_category_struct Z}
-                              (p ≫ (a.hom ≫ g)) 𝟘,
-                            neg-zero
-                              {G = mathlib.CategoryTheory.Category.Basic.◌⟶ˢ⟨◌⟩◌
-                                ((mathlib.CategoryTheory.Functor.Basic.𝟭 𝒞).obj (Over.mk d).left)
-                                Category-to_category_struct Z},
-                            add-zero (p ≫ (a.hom ≫ g)))))))))) ∣₁)
-            h
-
-      -- If `f : P ⟶ R` and `g : Q ⟶ R` are morphisms and p and q are pseudoelements of `P` and `Q`
-      -- such that f p = g q, then there is some pseudoelement s of `pullback f g` such that
-      -- `pullback-fst f g` maps s to p and `pullback-snd f g` maps s to q.
-      --
-      -- Remark: Borceux claims that `s` is unique, but this is false.
-      pub pseudo_pullback :
-          ⦃pulC : HasPullbacks 𝒞⦄ {P Q R : C} {f : P ⟶⟨ 𝒞 ⟩ R} {g : Q ⟶⟨ 𝒞 ⟩ R}
-          {p : Pseudoelement 𝒞 P} {q : Pseudoelement 𝒞 Q}
-          → pseudo_apply f p ≡ pseudo_apply g q
-          → ∃ λ (s : Pseudoelement 𝒞 (pullback f g)).
-            pseudo_apply (pullback-fst f g) s ≡ p × pseudo_apply (pullback-snd f g) s ≡ q
-      unfolding Pseudoelement pseudo_apply Quot.map Quotient.map Quotient.mk
-      pseudo_pullback {P} {Q} {f} {g} {p} {q} h =
-          Quotient.induction_on₂ {s₁ = setoid 𝒞 P} {s₂ = setoid 𝒞 Q}
-            {motive = λ x x'.
-              pseudo_apply f x ≡ pseudo_apply g x'
-              → ∃ λ (s : Pseudoelement 𝒞 (pullback f g)).
-                pseudo_apply (pullback-fst f g) s ≡ x × pseudo_apply (pullback-snd f g) s ≡ x'}
-            p q
-            (λ x y h. obtain₂ (PseudoEqual.unfold (Quotient.exact h).out) λ Z a h.
-              obtain₃ h λ b ea eb comm.
-                let lift =
-                  pullback-lift' (a ≫ x.hom) (b ≫ y.hom) (simp Category.assoc (in_eq comm)) in
-                let (hl₁, hl₂) = out_and lift.1 in
-                ∣ (Quot.mk _ (Over.mk lift.0),
-                  (Quotient.sound (dec (PseudoEqual.fold (
-                      witness₂ Z (𝟙⟨ 𝒞 ⟩ Z)
-                        (witness₃ a (enc (epi_id ⦃𝒞 = 𝒞⦄ Z)) ea (rw Category.id-comp (dec hl₁)))))),
-                  Quotient.sound (dec (PseudoEqual.fold (
-                      witness₂ Z (𝟙⟨ 𝒞 ⟩ Z) (
-                        witness₃ b (enc (epi_id ⦃𝒞 = 𝒞⦄ Z)) eb
-                          (rw Category.id-comp (dec hl₂)))))))) ∣₁)
-            h
-
-    -- In the category `ModuleCat R`, if `x` and `y` are pseudoequal, then the range of the
-    -- associated morphisms is the same.
-    pub ModuleCat-eq-range_of_PseudoEqual {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {G : ModuleCat {ℓ, κ} R}
-        {x y : Over (ModuleCat.module_category R) G} (h : PseudoEqual G x y)
-        → LinearMap.range (ModuleCat.Hom.hom (⇓ x.hom))
-          ≡ LinearMap.range (ModuleCat.Hom.hom (⇓ y.hom))
-    unfolding LinearMap.range Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
-    ModuleCat-eq-range_of_PseudoEqual {R} {x} {y} h = obtain₂ (PseudoEqual.unfold h) λ P p h.
-        obtain₃ h λ q hp hq H. Submodule.ext λ _.
-          (λ ha. obtain (out_ex ha) λ a' ha'.
-              obtain (Surjective.unfold ((ModuleCat.Epi-iff_Surjective p).0 (dec hp)) a')
-                λ a'' ha''. in_ex (⟦ q ⟧ a'') (
-                  rw
-                    (← LinearMap.comp_apply {σ₁₃ = RingHom.id R} (ModuleCat.Hom.hom (⇓ y.hom))
-                        (hom⟨ ModuleCat.concrete_category R ⟩ q) a'',
-                      ← ModuleCat.hom-comp q y.hom, ← H, ModuleCat.hom-comp, LinearMap.comp_apply _,
-                      ha'', out_eq ha')
-                    in_refl),
-            λ ha. obtain (out_ex ha) λ a' ha'.
-              obtain (Surjective.unfold ((ModuleCat.Epi-iff_Surjective q).0 (dec hq)) a')
-                λ a'' ha''. in_ex (⟦ p ⟧ a'') (
-                  rw
-                    (← LinearMap.comp_apply {σ₁₃ = RingHom.id R} (ModuleCat.Hom.hom (⇓ x.hom))
-                        (hom⟨ ModuleCat.concrete_category R ⟩ p) a'',
-                      ← ModuleCat.hom-comp p x.hom, H, ModuleCat.hom-comp, LinearMap.comp_apply _,
-                      ha'', out_eq ha')
-                    in_refl))
-
-  from Pseudoelement use
-      coded as Pseudoelement-coded, has_zero as Pseudoelement-has_zero,
-      inhabited as Pseudoelement-inhabited
-
-pub from Abelian.Pseudoelement use
-    wrap-cast as Abelian-Pseudoelement-wrap-cast, unwrap-cast as Abelian-Pseudoelement-unwrap-cast
-pub from Abelian use
-    pseudo_equal_refl as Abelian-pseudo_equal_refl, pseudo_equal_symm as Abelian-pseudo_equal_symm,
-    pseudo_equal_trans as Abelian-pseudo_equal_trans
-pub from Abelian.Pseudoelement use
-    setoid as Abelian-Pseudoelement-setoid, has_zero as Abelian-Pseudoelement-has_zero,
-    inhabited as Abelian-Pseudoelement-inhabited
-unfoldable pub from Abelian.Pseudoelement use coded as Abelian-Pseudoelement-coded
-
--- ── rulesets
-pub ruleset simps = (Abelian.Pseudoelement.zero-eq-zero, Abelian.Pseudoelement.apply_zero,
-    Abelian.Pseudoelement.zero_apply)
+      pub Epi-homology_map_iff_up_to_refinements : Epi (homology_map φ) ↔ (
+          (A : C) (y₂ : A ⟶⟨ 𝒞 ⟩ S₂.X₂)
+          → y₂ ≫ S₂.g ≡ 𝟘
+          → ∃₂ λ (A' : C) (π : A' ⟶⟨ 𝒞 ⟩ A).
+            ∃₄
+              λ (_ : El (Epiᵖ π)) (x₂ : A' ⟶⟨ 𝒞 ⟩ S₁.X₂) (_ : x₂ ≫ S₁.g ≐ 𝟘) (y₁ : A' ⟶⟨ 𝒞 ⟩ S₂.X₁).
+                π ≫ y₂ ≡ x₂ ≫ (⇓ φ).τ₂ + y₁ ≫ S₂.f)
+      Epi-homology_map_iff_up_to_refinements =
+          Iff.trans (Epi.iff_surjective_up_to_refinements _)
+            (λ h A y hy. obtain₂ (h A (lift_cycles S₂ y (in_eq hy) ≫ homology_π S₂)) λ a p r.
+                obtain₂ r λ ep g hg.
+                  obtain₂ (eq-lift_cycles-homology_π-up_to_refinements g) λ b q s.
+                    obtain₂ s λ eb x s. obtain s λ hx f.
+                      obtain₂
+                        ((lift_cycles-comp-homology_π-eq_iff_up_to_refinements ((q ≫ p) ≫ y)
+                            (x ≫ (⇓ φ).τ₂) (rw (Category.assoc (q ≫ p), hy, comp-zero) in_refl)
+                            (in_eq (z x hx))).0
+                          (sym (comp-lift_cycles_assoc S₂ y (in_eq hy) (q ≫ p) _)
+                            ∙ Category.assoc q p _
+                            ∙ ap (q ≫◌) hg
+                            ∙ sym (Category.assoc q g _)
+                            ∙ ap (◌≫ homology_map φ) f
+                            ∙ Category.assoc _ _ _
+                            ∙ whisker-eq _ (homology_π_naturality φ)
+                            ∙ lift_cycles-comp-cycles_map_assoc S₁ x hx φ _))
+                        λ c t u. obtain₂ u λ et w hw. witness₂ c (t ≫ q ≫ p) (
+                          witness₂
+                            (enc (
+                              epi_comp t ⦃epif = dec et⦄ (q ≫ p)
+                                ⦃epig = epi_comp q ⦃epif = dec eb⦄ p ⦃epig = dec ep⦄⦄))
+                            (t ≫ x)
+                            (witness₂ (in_eq (rw (Category.assoc t, out_eq hx, comp-zero) refl)) w
+                              (simp Category.assoc (simp Category.assoc at hw)))),
+              λ h A g. obtain₂ (eq-lift_cycles-homology_π-up_to_refinements g) λ a p r.
+                obtain₂ r λ ep y r. obtain r λ hy f. obtain₂ (h a y (out_eq hy)) λ b q u.
+                  obtain₂ u λ eb x u. obtain₂ u λ hx w hw.
+                    let ei : Epi (𝟙⟨ 𝒞 ⟩ b) =
+                      Epi.intro λ Z k l e. sym (Category.id-comp k) ∙ e ∙ Category.id-comp l in
+                    witness₂ b (q ≫ p) (
+                      witness₂ (enc (epi_comp q ⦃epif = dec eb⦄ p ⦃epig = dec ep⦄))
+                        (lift_cycles S₁ x hx ≫ homology_π S₁)
+                        (Category.assoc q p g
+                          ∙ ap (q ≫◌) f
+                          ∙ comp-lift_cycles_assoc S₂ y hy q _
+                          ∙ (lift_cycles-comp-homology_π-eq_iff_up_to_refinements (q ≫ y)
+                                (x ≫ (⇓ φ).τ₂) (rw (Category.assoc q, out_eq hy, comp-zero) in_refl)
+                                (in_eq (z x hx))).1
+                              (witness₂ b (𝟙⟨ 𝒞 ⟩ b)
+                                (witness₂ (enc ei) w (simp Category.id-comp hw)))
+                          ∙ sym (
+                              Category.assoc _ _ _
+                              ∙ whisker-eq _ (homology_π_naturality φ)
+                              ∙ lift_cycles-comp-cycles_map_assoc S₁ x hx φ _))))
+        where
+          z : {A : C} (x : A ⟶⟨ 𝒞 ⟩ S₁.X₂) → x ≫ S₁.g ≐ 𝟘 → (x ≫ (⇓ φ).τ₂) ≫ S₂.g ≡ 𝟘
+          z x h =
+              rw (Category.assoc x, Hom.comm₂₃ (⇓ φ), ← Category.assoc x S₁.g, out_eq h, zero-comp)
+                refl

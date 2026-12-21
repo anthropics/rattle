@@ -1,894 +1,606 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! From source text to what [`crate::decide`] reads: antt's own parser and scope checker, driven by
-//! a session that admits every group by its names alone. Nothing is elaborated here and the clause
-//! compiler is never entered, so what comes out is the patterns and declarations as written, with
-//! names resolved, and each `pattern abbrev` written out from its text.
+//! That the test bites. Each strike is a small program with a case left out, read as the trees'
+//! texts are, with antt's verdict PRETENDED to be "admitted": the comparison must turn RED and name
+//! the missing case. Its honest twin, the same declarations with the clauses complete, must not.
+//! Then the positive control: the reject fixtures pinned `MissingCases`.
 
-use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::path::Path;
 
-use antt_elab::ast::{
-    Arg, ArgPat, Ast, Binder, BinderId, BinderKind, GlobalId, Head, Pat, PatHead, Tm, TmRef,
-};
-use antt_elab::scope::{
-    Admit, Available, Clause, ClauseLhs, DataDecl, FieldOpened, FieldsOpened, FileId, GlobalEntry,
-    GlobalKind, GlobalTable, Import, ModuleExports, ModuleRow, ModuleRows, OpenedName, ScopeError,
-    Scoped, ScopedKind, Scoper, Site, Toks, enter_unscoped,
-};
-use antt_elab::session::{self, Modules};
-use antt_elab::span::Span;
-use antt_elab::token::TokIx;
-use antt_native::{char, nat, string};
-use antt_terms::StackBudget;
-use antt_terms::native::NativeModule;
-use antt_text::atoms::Unmarked;
+use antt_elab::session::{self, CheckOptions, NoModules};
 
-use crate::decide::{
-    Con, Def, Home, Place, Program, Readings, Shape, Sort, Text, read_function, refutable,
-    telescope,
-};
+use crate::decide::{Verdict, Why};
+use crate::read::Reader;
+use crate::{Antt, Job, Tally, Tree};
 
-/// The session's side of scope checking, names only: a function becomes a definition, a data
-/// declaration its sort and constructors, a record itself and its fields.
-struct Names {
-    file: FileId,
-    groups: Vec<Scoped>,
-    declared: BTreeMap<TokIx, GlobalId>,
-    /// the groups the scope checker refused: each one's first name, where it stands, and why
-    unscoped: Vec<(String, Span, String)>,
-    /// [`Admit::fields_of_the_open`]
-    fields_opened: Option<FieldsOpened>,
-}
+/// Declarations the strikes share.
+const DATA: &str = "
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true false : Bool
+data Maybe (A : Type 0) : Type 0 where
+  nothing : Maybe A
+  just : A → Maybe A
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+data Interval : Type 0 where
+  left right : Interval
+  seg : (i : 𝕀) → Interval [ i = 0 ↦ left | i = 1 ↦ right ]
+data At : Interval → Type 0 where
+  atL : At left
+  atR : At right
+data Tag : Bool → Type 0 where
+  tag : (b : Bool) → Tag b
+data Color : Type 0 where
+  zero red : Color
+mutual
+  data Even : ℕ → Type 0 where
+    ezero : Even zero
+    esuc : {n : ℕ} → Odd n → Even (suc n)
+  data Odd : ℕ → Type 0 where
+    osuc : {n : ℕ} → Even n → Odd (suc n)
+";
 
-/// The fields that the names of an `open` line may be. No type is known here, so of the records read so far the last is taken that has all the
-/// fields which one group lists. Only an operator's fixity hangs on it.
-fn fields_by_their_names(
-    toks: Toks<'_>,
-    globals: &GlobalTable,
-    names: &[OpenedName],
-) -> FieldsOpened {
-    let mut records: BTreeMap<GlobalId, BTreeMap<&str, GlobalId>> = BTreeMap::new();
-    for (k, row) in globals.entries.iter().enumerate() {
-        if let GlobalKind::Field { record, .. } = row.kind {
-            let fields = records.entry(record).or_default();
-            fields.insert(&row.name, GlobalId(k as u32));
-        }
-    }
-    let of_a_group = |group: &[OpenedName]| -> FieldsOpened {
-        let all = |fields: &BTreeMap<&str, GlobalId>| -> Option<FieldsOpened> {
-            let field = |n: &OpenedName| {
-                let (row, labels) = (Some(*fields.get(toks.text(n.field))?), Vec::new());
-                Some(FieldOpened {
-                    row,
-                    labels,
-                    fixity: None,
-                })
-            };
-            group.iter().map(field).collect()
-        };
-        (records.values().rev().find_map(all))
-            .unwrap_or_else(|| vec![Default::default(); group.len()])
-    };
-    (names.chunk_by(|a, b| a.under == b.under))
-        .flat_map(of_a_group)
-        .collect()
-}
-
-impl Names {
-    fn enter(
-        &self,
-        toks: Toks<'_>,
-        globals: &mut GlobalTable,
-        group: &Scoped,
-        out: &mut Vec<(TokIx, GlobalId)>,
-    ) {
-        group.declares(&mut |tok, kind| {
-            let site = Site {
-                file: self.file,
-                span: toks.span(tok),
-            };
-            let id = globals.push(GlobalEntry {
-                name: toks.text(tok).to_string(),
-                kind,
-                site,
-            });
-            out.push((tok, id));
-            id
-        });
-    }
-}
-
-impl Admit for Names {
-    fn admit(
-        &mut self,
-        toks: Toks<'_>,
-        globals: &mut GlobalTable,
-        group: &Scoped,
-    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
-        let mut out = Vec::new();
-        self.enter(toks, globals, group, &mut out);
-        self.declared.extend(out.iter().copied());
-        self.groups.push(group.clone());
-        if let ScopedKind::Open { names, .. } = &group.kind {
-            self.fields_opened = Some(fields_by_their_names(toks, globals, names));
-        }
-        Ok(out)
-    }
-
-    fn fields_of_the_open(&mut self) -> Option<FieldsOpened> {
-        self.fields_opened.take()
-    }
-
-    fn fields_ahead(
-        &mut self,
-        toks: Toks<'_>,
-        globals: &mut GlobalTable,
-        mut so_far: &Scoped,
-    ) -> Option<FieldsOpened> {
-        loop {
-            match &so_far.kind {
-                ScopedKind::Function { clauses, .. } => {
-                    so_far = (clauses.iter().flat_map(|c| &c.where_).last()).expect("the line")
-                }
-                ScopedKind::Open { names, .. } => {
-                    return Some(fields_by_their_names(toks, globals, names));
-                }
-                ScopedKind::Record(r) => {
-                    let line = r.field_opened.iter().flatten().next_back();
-                    let names = &line.expect("it ends in the line").names;
-                    let one = |n| fields_by_their_names(toks, globals, std::slice::from_ref(n));
-                    return (!names.is_empty()).then(|| names.iter().flat_map(one).collect());
-                }
-                _ => unreachable!("a function or a record is cut off at an `open` line"),
-            }
-        }
-    }
-
-    fn unscoped(
-        &mut self,
-        toks: Toks<'_>,
-        globals: &mut GlobalTable,
-        file: FileId,
-        group: Option<TokIx>,
-        names: &[(TokIx, GlobalKind, Option<Span>)],
-        err: &ScopeError,
-    ) -> Vec<(TokIx, GlobalId)> {
-        let refused = |g: TokIx| {
-            (
-                toks.text(g).to_string(),
-                toks.span(g),
-                err.message.finding(),
-            )
-        };
-        self.unscoped.extend(group.map(refused));
-        let entered = enter_unscoped(toks, globals, file, names);
-        self.declared.extend(entered.iter().copied());
-        entered
-    }
-}
-
-/// How many `elim` expressions stand in those declarations of a group that are no functions with
-/// clauses.
-fn elims_elsewhere(group: &Scoped) -> usize {
-    let is_elim = |n: &u32| matches!(group.ast.get(TmRef(*n)), Tm::Elim { .. });
-    match &group.kind {
-        ScopedKind::Function { clauses, .. } if !clauses.is_empty() => 0,
-        ScopedKind::Mutual(members) => members.iter().map(elims_elsewhere).sum(),
-        _ => (0..group.ast.len() as u32).filter(is_elim).count(),
-    }
-}
-
-fn each_written_out(prog: &Program, pats: &[ArgPat], blank: TokIx) -> Option<Vec<ArgPat>> {
-    let one = |p: &ArgPat| match p {
-        ArgPat::Explicit(p) => Some(ArgPat::Explicit(written_out(prog, p, blank)?)),
-        ArgPat::Named(n, p) => Some(ArgPat::Named(*n, written_out(prog, p, blank)?)),
-    };
-    pats.iter().map(one).collect()
-}
-
-/// `p` with each `pattern abbrev` replaced by what its clause writes. `None`: one writes more than constructors, tuples, `tt`, its arguments and such names. `blank`: a token for a `_`.
-fn written_out(prog: &Program, p: &Pat, blank: TokIx) -> Option<Pat> {
-    Some(match p {
-        Pat::Tuple(parts) => {
-            let parts = parts.iter().map(|p| written_out(prog, p, blank));
-            Pat::Tuple(parts.collect::<Option<_>>()?)
-        }
-        Pat::Record(span, labels, parts) => {
-            let parts = parts.iter().map(|p| written_out(prog, p, blank));
-            Pat::Record(*span, labels.clone(), parts.collect::<Option<_>>()?)
-        }
-        Pat::Con { con, span, pats } => {
-            let pats = each_written_out(prog, pats, blank)?;
-            let PatHead::Def(g) = con else {
-                let (con, span) = (con.clone(), *span);
-                return Some(Pat::Con { con, span, pats });
-            };
-            let def = prog.defs.get(g)?;
-            let (ast, (names, body)) = (&def.home.ast, def.under_its_binders()?);
-            let binder = |x: TokIx| BinderId::at(def.home.text.toks.span(x));
-            let mut given = Vec::new();
-            for (x, p) in names.iter().zip(&pats) {
-                let ArgPat::Explicit(p) = p else { return None };
-                given.push((binder(*x), Some(p.clone())));
-            }
-            let whole = (names.len() == pats.len()).then_some(body)?;
-            written_out(
-                prog,
-                &as_a_pattern(prog, ast, whole, &mut given, *span, blank)?,
-                blank,
-            )?
-        }
-        leaf => leaf.clone(),
-    })
-}
-
-/// The term `t` as a pattern, with what is `given` for each variable where it first stands, and `_` where it stands again.
-fn as_a_pattern(
-    prog: &Program,
-    ast: &Ast,
-    t: TmRef,
-    given: &mut Vec<(BinderId, Option<Pat>)>,
-    span: Span,
-    blank: TokIx,
-) -> Option<Pat> {
-    let (mut head, mut args) = (t, Vec::new());
-    while let Tm::App(f, arg) = ast.get(head) {
-        if let Arg::Explicit(a) = arg {
-            args.insert(0, *a);
-        }
-        head = *f;
-    }
-    let head = match ast.get(head) {
-        Tm::Tuple(parts) => {
-            let parts = (parts.iter()).map(|p| as_a_pattern(prog, ast, *p, given, span, blank));
-            return Some(Pat::Tuple(parts.collect::<Option<_>>()?));
-        }
-        Tm::OpApp {
-            op, args: holes, ..
-        } => {
-            args.splice(0..0, holes.iter().copied().collect::<Option<Vec<_>>>()?);
-            op
-        }
-        Tm::Head(head) => head,
-        _ => return None,
-    };
-    let con = match head {
-        Head::Local(x) if args.is_empty() => {
-            let (_, p) = given.iter_mut().find(|(y, _)| y == x)?;
-            return Some(p.take().unwrap_or(Pat::Anon(blank)));
-        }
-        Head::Global(g, _) if prog.table.patterns.contains(g) => PatHead::Def(*g),
-        Head::Global(g, _)
-            if prog.table.get(*g).name == "tt"
-                && prog.table.get(*g).site.file == session::PRIM_FILE =>
+/// The comparison over every function by clauses of `DATA` followed by `functions`, antt's verdict on
+/// each pretended to be `antt`.
+fn pretend(functions: &str, antt: Antt) -> Tally {
+    let mut reader = Reader::new();
+    let (module, _) = reader.text("", format!("{DATA}{functions}"), &mut NoModules);
+    assert!(
+        module.stopped.is_none() && module.unscoped.is_empty(),
+        "{functions}\n{:?} {:?}",
+        module.stopped,
+        module.unscoped
+    );
+    let mut tally = Tally::default();
+    for (f, (readings, _)) in module.functions.iter().zip(module.readings(&reader.prog)) {
+        for reading in readings
+            .clauses
+            .into_iter()
+            .chain(readings.elims.into_iter().map(|(_, r)| r))
         {
-            return Some(Pat::Anon(blank));
+            tally.compare(f.spelled(), antt, reading);
         }
-        Head::Con(named) => PatHead::Con(named.clone()),
-        _ => return None,
-    };
-    let arg = |a: &TmRef| {
-        Some(ArgPat::Explicit(as_a_pattern(
-            prog, ast, *a, given, span, blank,
-        )?))
-    };
-    let pats = args.iter().map(arg).collect::<Option<_>>()?;
-    Some(Pat::Con { con, span, pats })
+    }
+    tally
 }
 
-/// A function with at least one clause, top-level or `where`-bound.
-pub struct Function {
-    pub home: Rc<Home>,
-    pub name: TokIx,
-    pub ty: TmRef,
-    pub clauses: Vec<Clause>,
-    /// the top-level declaration it belongs to, under which antt reports it: itself, or the
-    /// function whose `where` block (at any depth) holds it
-    pub owner: TokIx,
-    /// the parameters of the `mod _` blocks it stands in
-    pub module_parameters: Vec<TokIx>,
-    /// for a `where`-bound function: the function and (by its body) the clause whose block holds it
-    pub under: Option<(TokIx, TmRef)>,
-}
-
-impl Function {
-    pub fn spelled(&self) -> &str {
-        self.home.text.spelled(self.name)
-    }
-
-    /// What the second reading makes of it, the variables `fixed` being bound outside it
-    /// ([`Module::readings`]); with `without`, of it less that one clause.
-    pub fn readings(&self, prog: &Program, fixed: &[TokIx], without: Option<usize>) -> Readings {
-        let mut clauses = self.clauses.clone();
-        if let Some(k) = without {
-            clauses.remove(k);
-        }
-        read_function(prog, &self.home, self.name, self.ty, &clauses, fixed)
-    }
-
-    /// From its signature's name to its last clause's end.
-    pub fn extent(&self) -> Span {
-        let name = self.home.text.toks.span(self.name);
-        self.clauses.iter().fold(name, |all, c| all.join(c.span))
-    }
-
-    /// No pattern of it is a constructor or a tuple: its clauses cover whatever its types are.
-    pub fn only_variables(&self) -> bool {
-        self.clauses.iter().all(|c| match &c.lhs {
-            ClauseLhs::Patterns { pats, .. } => !pats.iter().any(refutable),
-            ClauseLhs::Alias => true,
-        })
-    }
-}
-
-/// One text, read.
-pub struct Module {
-    pub text: Rc<Text>,
-    pub functions: Vec<Function>,
-    /// the groups that the scope checker refused, or that are not read for a `pattern abbrev`: a name of each, where it stands, and why
-    pub unscoped: Vec<(String, Span, String)>,
-    /// why the scope checker (or the parser) stopped before the text's end, if it did
-    pub stopped: Option<String>,
-    /// `elim` expressions in declarations that are no functions with clauses: not read
-    pub elims_elsewhere: usize,
-}
-
-impl Module {
-    /// The second reading of every function, in order; beside each, the variables bound outside it
-    /// that nothing it does can refine: its modules' parameters and, for a `where`-bound function,
-    /// what its owner has of those and the variables that the owner's clause leaves undetermined.
-    pub fn readings(&self, prog: &Program) -> Vec<(Readings, Vec<TokIx>)> {
-        let mut inside: BTreeMap<(TokIx, u32), Vec<TokIx>> = BTreeMap::new();
-        let read = |f: &Function| {
-            let fixed = match f.under.and_then(|(f, body)| inside.get(&(f, body.0))) {
-                Some(fixed) => fixed.clone(),
-                None => f.module_parameters.clone(),
-            };
-            let readings = f.readings(prog, &fixed, None);
-            for clause in &f.clauses {
-                inside.insert((f.name, clause.body.0), fixed.clone());
-            }
-            for (body, variable) in &readings.free {
-                inside.entry((f.name, body.0)).or_default().push(*variable);
-            }
-            (readings, fixed)
-        };
-        self.functions.iter().map(read).collect()
-    }
-}
-
-/// The module that the refusal `why` names, if any: `why` begins with a dotted name in backticks. Each prefix of the name is tried as written, the longest first, then behind each of
-/// `below` (`lib.A.`). The first is taken that names a module with a text, other than `from`.
-fn module_on_the_path(
-    why: &str,
-    from: &str,
-    below: &[String],
-    resolve: &mut dyn Modules,
-) -> Option<String> {
-    let path = why.strip_prefix('`')?.split('`').next()?;
-    let path = path.strip_prefix("package.").unwrap_or(path);
-    // (a `use` line among declarations names a whole module, so the whole path is tried first)
-    let whole = why.contains("leads to no module").then_some(path.len());
-    let dots = path.rmatch_indices('.').map(|(at, _)| at);
-    let ends: Vec<usize> = whole.into_iter().chain(dots).collect();
-    let starts = std::iter::once("").chain(below.iter().map(String::as_str));
-    starts.into_iter().find_map(|start| {
-        ends.iter().find_map(|&end| {
-            let written = format!("{start}{}", &path[..end]);
-            let module = resolve.resolve(Some(from), &written).ok()?;
-            (module != from && resolve.read(&module).is_ok()).then_some(module)
-        })
+/// The comparison over the same text with antt's own verdicts, not pretended ones.
+fn really(functions: &str) -> Tree {
+    let src = format!("{DATA}{functions}");
+    antt_terms::with_large_stack(move |stack| {
+        let limits = antt_terms::store::Limits::on(stack);
+        let checked = session::check_file_with(&src, CheckOptions::under(limits));
+        let mut reader = Reader::new();
+        let (module, _) = reader.text("", src, &mut NoModules);
+        let mut tree = Tree::default();
+        crate::compare_text(&mut tree, &reader, "", &module, &checked.decls, false);
+        tree
     })
 }
 
-/// The texts read so far, in one table of names.
-pub struct Reader {
-    pub prog: Program,
-    prim: std::sync::Arc<ModuleExports>,
-    axiom: std::sync::Arc<ModuleExports>,
-    /// the modules of the extensions `nat`, `char` and `string`
-    native_nat: std::sync::Arc<ModuleExports>,
-    native_char: std::sync::Arc<ModuleExports>,
-    native_string: std::sync::Arc<ModuleExports>,
-    exports: BTreeMap<String, Result<std::sync::Arc<ModuleExports>, String>>,
-    pub modules: BTreeMap<String, Module>,
-    next_file: u32,
-    /// the functions of the text at hand that are not read, as [`Module::unscoped`] lists them
-    passed_over: Vec<(String, Span, String)>,
+/// `struck` admitted is RED for want of exactly `missing`; `honest` admitted is agreed covered. And antt itself, asked, admits
+/// `honest` whole and reports `struck`'s missing case.
+fn strike(struck: &str, missing: &str, honest: &str) {
+    strike_on_the_reading(struck, missing, honest);
+    let (twin, struck_one) = (really(honest), really(struck));
+    let agreed = twin.clauses.agreed_covered + twin.elims.agreed_covered;
+    assert_eq!(
+        agreed,
+        twin.clauses.read + twin.elims.read,
+        "antt on:\n{honest}"
+    );
+    let missing = struck_one.clauses.agreed_missing + struck_one.elims.agreed_missing;
+    assert_eq!(missing, 1, "antt on:\n{struck}");
+    assert!(
+        struck_one.clauses.red.is_empty() && struck_one.elims.red.is_empty(),
+        "{struck}"
+    );
 }
 
-impl Reader {
-    /// A reader that has read the built-in prelude, `Prim.Axiom` and the modules of the extensions `nat`, `char` and `string`.
-    pub fn new() -> Reader {
-        let nothing = std::sync::Arc::new(ModuleExports {
-            taken_at: Default::default(),
-            block_in: 0,
-            takes: Default::default(),
-            module: String::new(),
-            whole: true,
-            file: FileId(0),
-            names: Default::default(),
-            modules: Default::default(),
-            hidden: Default::default(),
-            sealed: Default::default(),
-            namespaces: Default::default(),
-            beside_a_child: Vec::new(),
-            syntax: Vec::new(),
-            identity: String::new(),
-            reach: Default::default(),
-        });
-        let mut r = Reader {
-            prog: Program::default(),
-            prim: std::sync::Arc::clone(&nothing),
-            axiom: std::sync::Arc::clone(&nothing),
-            native_nat: std::sync::Arc::clone(&nothing),
-            native_char: std::sync::Arc::clone(&nothing),
-            native_string: nothing,
-            exports: BTreeMap::new(),
-            modules: BTreeMap::new(),
-            next_file: 1,
-            passed_over: Vec::new(),
-        };
-        let built_in = |r: &mut Reader, name: &str, src: &str| {
-            let (module, exports) = r.text(name, src.to_string(), &mut session::NoModules);
-            assert!(
-                module.stopped.is_none() && module.unscoped.is_empty(),
-                "the built-in module {name} does not scope: {:?} {:?}",
-                module.stopped,
-                module.unscoped
-            );
-            exports.expect("a text that did not stop has exports")
-        };
-        // (the kernel's own builtins are the prelude's exports too, with no text in it, and so are the tactics)
-        let mut prim = (*built_in(&mut r, session::PRIM_MODULE_NAME, session::PRIM_SRC)).clone();
-        let builtins = ["Fiber", "IsContr", "Equiv"].map(|spelling| (spelling, GlobalKind::Def));
-        let tactics = session::prim_tactics().map(|(name, t)| {
-            let (options, set) = (t.options(), t.its_own_set());
-            let besides = antt_elab::tactic::Besides { options, set };
-            (name, GlobalKind::Tactic(t.shapes(), besides))
-        });
-        for (spelling, kind) in builtins.into_iter().chain(tactics) {
-            let site = Site {
-                file: session::PRIM_FILE,
-                span: Span::at(session::PRIM_SRC.len()),
-            };
-            let entry = GlobalEntry {
-                name: spelling.to_string(),
-                kind,
-                site,
-            };
-            let global = r.prog.table.push(entry);
-            prim.names.insert(Import {
-                passes: Default::default(),
-                own: false,
-                spelling: spelling.to_string(),
-                global,
-                fixity: None,
-                public: true,
-                unfold: true,
-            });
-        }
-        r.prim = std::sync::Arc::new(prim);
-        r.axiom = built_in(&mut r, session::AXIOM_MODULE_NAME, session::AXIOM_SRC);
-        // (in this order: each imports those before it)
-        // (a child is read after its parent and the children before it, and is a row of the parent's table)
-        type Parent = fn(&mut Reader) -> &mut std::sync::Arc<ModuleExports>;
-        let add_children = |r: &mut Reader, parent: Parent, children: &[NativeModule]| {
-            let mut rows = Vec::new();
-            for child in children.iter().filter(|it| !it.name.ends_with(".core")) {
-                // (what `Arith` has as core text is read here from its source, which stands in for the module's header)
-                let text = match child.name.ends_with(".Arith") {
-                    true => [
-                        include_str!("../../../../tools/arith/src/Lib.antt"),
-                        child.source.split_once("\n\n").expect("a header").1,
-                    ]
-                    .join("\n"),
-                    false => child.source.to_string(),
-                };
-                rows.push(ModuleRow {
-                    spelling: Unmarked::of(child.name).last().kept(),
-                    table: built_in(r, child.name, &text),
-                    public: true,
-                });
-                std::sync::Arc::make_mut(parent(r)).modules = ModuleRows::new(rows.clone());
-            }
-        };
-        r.native_nat = built_in(&mut r, nat::MODULE_NAME, nat::MODULE);
-        add_children(&mut r, |r| &mut r.native_nat, &nat::CHILDREN);
-        r.native_char = built_in(&mut r, char::MODULE_NAME, char::MODULE);
-        r.native_string = built_in(&mut r, string::MODULE_NAME, string::MODULE);
-        add_children(&mut r, |r| &mut r.native_string, &string::CHILDREN);
-        r
-    }
+/// [`strike`] without asking antt: for texts that antt refuses for another reason than their coverage.
+fn strike_on_the_reading(struck: &str, missing: &str, honest: &str) {
+    let red = pretend(struck, Antt::Admits).red;
+    assert_eq!(
+        red.len(),
+        1,
+        "one function is struck in:\n{struck}\n{red:?}"
+    );
+    assert!(
+        red[0].ends_with(&format!("nothing for: {missing}")),
+        "{}",
+        red[0]
+    );
+    let twin = pretend(honest, Antt::Admits);
+    assert!(
+        twin.red.is_empty() && twin.undecided.is_empty(),
+        "{honest}\n{:?}",
+        twin.red
+    );
+    assert_eq!(twin.agreed_covered, twin.read, "{honest}");
+    // and the other way round: MissingCases said of the honest twin is RED, of the struck one not
+    assert_eq!(
+        pretend(honest, Antt::MissingCases).red.len(),
+        twin.read,
+        "{honest}"
+    );
+    assert_eq!(
+        pretend(struck, Antt::MissingCases).agreed_missing,
+        1,
+        "{struck}"
+    );
+}
 
-    /// The module named `name`, read once, with everything it imports.
-    pub fn module(
-        &mut self,
-        name: &str,
-        resolve: &mut dyn Modules,
-    ) -> Result<std::sync::Arc<ModuleExports>, String> {
-        if let Some(known) = self.exports.get(name) {
-            return known.clone();
-        }
-        // (what an import cycle meets)
-        self.exports
-            .insert(name.to_string(), Err("is being read".to_string()));
-        let exports = resolve.read(name).and_then(|text| {
-            let (module, exports) = self.text(name, text.src.to_string(), resolve);
-            let stopped = module.stopped.clone();
-            self.modules.insert(name.to_string(), module);
-            exports.ok_or_else(|| stopped.unwrap_or_default())
-        });
-        self.exports.insert(name.to_string(), exports.clone());
-        exports
-    }
+/// A declaration with a path that no `use` line names is read, also where a second path shows only once the first is followed.
+#[test]
+fn a_path_that_no_line_names_is_followed() {
+    let low = |name: &str| {
+        let text = "pub data N : Type 0 where\n  z : N\n".to_string();
+        (name.to_string(), text)
+    };
+    let mut modules = session::MemoryModules([low("lib.A"), low("lib.B")].into_iter().collect());
+    let text = "f : lib.A.N → package.lib.B.N\nf lib.A.z = lib.B.z\n".to_string();
+    let (module, _) = Reader::new().text("lib.C", text, &mut modules);
+    assert_eq!((module.functions.len(), module.unscoped), (1, Vec::new()));
+}
 
-    /// Parse and scope `src` as the module `name` (empty: a file that is no module), its
-    /// imports first; enter its data declarations; list its functions.
-    pub fn text(
-        &mut self,
-        name: &str,
-        src: String,
-        resolve: &mut dyn Modules,
-    ) -> (Module, Option<std::sync::Arc<ModuleExports>>) {
-        // (the scope checker knows the prelude's names, which a file may shadow, by their file id)
-        let file = if name == session::PRIM_MODULE_NAME {
-            session::PRIM_FILE
-        } else {
-            self.next_file += 1;
-            FileId(self.next_file)
-        };
-        let (toks, cst) = match antt_elab::parse_file(&src, StackBudget::UNLIMITED) {
-            Ok(parsed) => parsed,
-            Err(e) => {
-                let stopped = Some(e.render(&src));
-                let (toks, declared) = Default::default();
-                let text = Rc::new(Text {
-                    file,
-                    src,
-                    toks,
-                    declared,
-                });
-                return (
-                    Module {
-                        text,
-                        functions: Vec::new(),
-                        unscoped: Vec::new(),
-                        stopped,
-                        elims_elsewhere: 0,
-                    },
-                    None,
-                );
-            }
-        };
-        let mut available = Available::default();
-        available.insert(
-            session::PRIM_MODULE_NAME.to_string(),
-            Ok(std::sync::Arc::clone(&self.prim)),
+#[test]
+fn a_plain_case_left_out() {
+    strike(
+        "abbrev f : Bool → ℕ\nf true = zero\n",
+        "f false",
+        "abbrev f : Bool → ℕ\nf true = zero\nf false = zero\n",
+    );
+}
+
+#[test]
+fn a_nested_case_left_out() {
+    strike(
+        "abbrev f : ℕ → ℕ\nf zero = zero\nf (suc (suc n)) = n\n",
+        "f (suc zero)",
+        "abbrev f : ℕ → ℕ\nf zero = zero\nf (suc zero) = zero\nf (suc (suc n)) = n\n",
+    );
+    strike(
+        "abbrev f : ℕ → ℕ → ℕ\nf zero n = n\nf (suc m) (suc k) = m\n",
+        "f (suc _) zero",
+        "abbrev f : ℕ → ℕ → ℕ\nf zero n = n\nf (suc m) zero = m\nf (suc m) (suc k) = m\n",
+    );
+    strike(
+        "abbrev f : Maybe (Maybe Bool) → ℕ\nf nothing = zero\nf (just nothing) = zero\nf (just (just true)) = zero\n",
+        "f (just (just false))",
+        "abbrev f : Maybe (Maybe Bool) → ℕ\nf nothing = zero\nf (just nothing) = zero\nf (just (just b)) = zero\n",
+    );
+}
+
+#[test]
+fn an_indexed_case_left_out_where_the_constructor_is_possible() {
+    // at a variable index both constructors fit; at `suc n` only `cons` does
+    strike(
+        "abbrev f : (n : ℕ) → Vec ℕ n → ℕ\nf n nil = zero\n",
+        "f (suc _) (cons _ _)",
+        "abbrev f : (n : ℕ) → Vec ℕ (suc n) → ℕ\nf n (cons x xs) = x\n",
+    );
+    // two deep: each tail's length is solved by the match above it, so `nil`, `cons x nil` and a
+    // third `cons` need no clause
+    strike(
+        "abbrev f : Vec ℕ (suc (suc zero)) → Bool → ℕ\nf (cons x (cons y nil)) true = x\n",
+        "f (cons {n = (suc zero)} _ (cons {n = zero} _ nil)) false",
+        "abbrev f : Vec ℕ (suc (suc zero)) → Bool → ℕ\nf (cons x (cons y nil)) true = x\nf (cons x (cons y nil)) false = y\n",
+    );
+}
+
+#[test]
+fn a_case_that_only_an_empty_argument_rules_out_is_written() {
+    // no other argument is searched for an empty type: the case is missing until an absurd clause says which argument shows it
+    strike(
+        "abbrev f : (n : ℕ) → Fin n → ℕ\nf (suc n) i = n\n",
+        "f zero _",
+        "abbrev f : (n : ℕ) → Fin n → ℕ\nf zero i = elim i [ ]\nf (suc n) i = n\n",
+    );
+    strike(
+        "abbrev f : Bool → ⊥ → ℕ\nf true e = zero\n",
+        "f false _",
+        "abbrev f : Bool → ⊥ → ℕ\nf true e = zero\nf false e = elim e [ ]\n",
+    );
+    // an absurd clause holds only where every constructor is ruled out: `Fin zero` has none that fits, `Fin (suc zero)` has one
+    strike(
+        "abbrev f : (n : ℕ) → Fin (suc n) → ℕ\nf zero i = elim i [ ]\nf (suc n) i = n\n",
+        "f zero (fz {n = zero})",
+        "abbrev f : (n : ℕ) → Fin n → ℕ\nf zero i = elim i [ ]\nf (suc n) i = n\n",
+    );
+    // a cycle refutes, an equation that can be solved does not
+    strike(
+        "abbrev f : Bool → (m n : ℕ) → Id ℕ n (suc m) → ℕ\nf true m n e = zero\nf false m n e = elim e [ ]\n",
+        "f false _ (suc _) refl",
+        "abbrev f : Bool → (n : ℕ) → Id ℕ n (suc (suc n)) → ℕ\nf true n e = zero\nf false n e = elim e [ ]\n",
+    );
+}
+
+#[test]
+fn a_path_constructor_left_out() {
+    strike(
+        "abbrev f : S¹ → S¹\nf base = base\n",
+        "f (loop _)",
+        "abbrev f : S¹ → S¹\nf base = base\nf (loop i) = loop i\n",
+    );
+}
+
+#[test]
+fn a_constructor_at_an_index_of_a_higher_inductive_type_is_never_impossible() {
+    // (antt is not asked: it cannot solve the index equations of either case, and since every clause must hold by `refl` it refuses
+    // a clause that stands under such an equation, `IndexEquationNotSolved`, whatever the clauses cover)
+    strike_on_the_reading(
+        "abbrev f : At left → ℕ\nf atL = zero\n",
+        "f atR",
+        "abbrev f : At left → ℕ\nf atL = zero\nf atR = zero\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_inside_a_tuple() {
+    strike(
+        "abbrev f : Bool × ℕ → ℕ\nf (true , n) = n\n",
+        "f (false , _)",
+        "abbrev f : Bool × ℕ → ℕ\nf (true , n) = n\nf (false , n) = n\n",
+    );
+    // a dependent component: its type follows the match on the first
+    strike(
+        "abbrev f : (n : ℕ) × Fin n → ℕ\nf (suc n , i) = n\n",
+        "f (zero , _)",
+        "abbrev f : (n : ℕ) × Fin n → ℕ\nf (zero , i) = elim i [ ]\nf (suc n , i) = n\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_at_an_implicit_argument() {
+    strike(
+        "abbrev f : {b : Bool} → Tag b → ℕ\nf {b = true} t = zero\n",
+        "f {b = false} _",
+        "abbrev f : {b : Bool} → Tag b → ℕ\nf {b = true} t = zero\nf {b = false} t = zero\n",
+    );
+    // left out, an implicit argument is a variable; the match on the vector determines it
+    strike(
+        "abbrev f : {n : ℕ} → Vec ℕ n → ℕ\nf (cons x xs) = x\n",
+        "f {n = zero} nil",
+        "abbrev f : {n : ℕ} → Vec ℕ n → ℕ\nf nil = zero\nf (cons {n = m} x xs) = m\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_in_a_where_bound_function() {
+    strike(
+        "abbrev f : ℕ → ℕ\nf n = go true where\n  go : Bool → ℕ\n  go true = n\n",
+        "go false",
+        "abbrev f : ℕ → ℕ\nf n = go true where\n  go : Bool → ℕ\n  go true = n\n  go false = n\n",
+    );
+    // a variable of the enclosing clause that nothing there determines is a variable here too
+    strike(
+        "abbrev f : (A : Type 0) → ℕ → ℕ\nf A n = zero where\n  go : A → Bool → ℕ\n  go a true = n\n",
+        "go _ false",
+        "abbrev f : (A : Type 0) → ℕ → ℕ\nf A n = zero where\n  go : A → Bool → ℕ\n  go a true = n\n  go a false = n\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_in_a_mutual_block() {
+    strike(
+        "abbrev mutual\n  e : {n : ℕ} → Even n → ℕ\n  e ezero = zero\n  o : {n : ℕ} → Odd n → ℕ\n  o (osuc x) = e x\n",
+        "e {n = (suc _)} (esuc _)",
+        "abbrev mutual\n  e : {n : ℕ} → Even n → ℕ\n  e ezero = zero\n  e (esuc x) = o x\n  o : {n : ℕ} → Odd n → ℕ\n  o (osuc x) = e x\n",
+    );
+}
+
+#[test]
+fn constructors_that_share_a_name_are_told_apart_by_the_columns_sort() {
+    strike(
+        "abbrev f : Color → ℕ → ℕ\nf zero zero = zero\nf red n = n\n",
+        "f zero (suc _)",
+        "abbrev f : Color → ℕ → ℕ\nf zero zero = zero\nf zero (suc n) = n\nf red n = n\n",
+    );
+}
+
+#[test]
+fn an_empty_elim_written_on_an_inhabited_variable() {
+    // (an absurd clause is a split of the function's own, so the case that it claims away is the function's)
+    strike(
+        "abbrev f : ⊥ → Maybe Bool → ℕ\nf e nothing = elim e [ ]\nf e (just b) = elim b [ ]\n",
+        "f _ (just true)",
+        "abbrev f : ⊥ → Maybe Bool → ℕ\nf e nothing = elim e [ ]\nf e (just b) = elim e [ ]\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_of_an_elim_expression() {
+    // on a variable of the clause, as the function's next argument, and deep inside a body
+    strike(
+        "abbrev f : ℕ → Bool → ℕ\nf n b = elim b [ true ↦ n ]\n",
+        "false",
+        "abbrev f : ℕ → Bool → ℕ\nf n b = elim b [ true ↦ n | false ↦ n ]\n",
+    );
+    strike(
+        "abbrev f : (n : ℕ) → Vec ℕ (suc n) → Bool → ℕ\nf n = elim [ cons x xs ↦ elim [ true ↦ x ] ]\n",
+        "false",
+        "abbrev f : (n : ℕ) → Vec ℕ (suc n) → Bool → ℕ\nf n = elim [ cons x xs ↦ elim [ true ↦ x | false ↦ x ] ]\n",
+    );
+    strike(
+        "abbrev f : ℕ → ℕ\nf = elim [ zero ↦ zero | suc n ↦ suc (elim n [ suc m ↦ m ]) ]\n",
+        "zero",
+        "abbrev f : ℕ → ℕ\nf = elim [ zero ↦ zero | suc n ↦ suc (elim n [ zero ↦ zero | suc m ↦ m ]) ]\n",
+    );
+    // on a variable that the clause's own match has determined: every case is wanted all the same
+    strike(
+        "abbrev f : (n : ℕ) → Vec ℕ n → ℕ\nf n nil = elim n [ zero ↦ zero ]\nf n (cons x xs) = x\n",
+        "(suc _)",
+        "abbrev f : (n : ℕ) → Vec ℕ n → ℕ\nf n nil = elim n [ zero ↦ zero | suc k ↦ k ]\nf n (cons x xs) = x\n",
+    );
+}
+
+#[test]
+fn a_case_left_out_at_a_type_that_is_a_definition() {
+    // the column's sort is the one sort that has the constructors named
+    strike(
+        "abbrev B : Type 0\nB = Bool\nabbrev f : B → ℕ\nf true = zero\n",
+        "f false",
+        "abbrev B : Type 0\nB = Bool\nabbrev f : B → ℕ\nf true = zero\nf false = zero\n",
+    );
+    // and past the end of the written type
+    strike(
+        "abbrev T : Type 0\nT = Bool → ℕ\nabbrev f : ℕ → T\nf n true = n\n",
+        "f _ false",
+        "abbrev T : Type 0\nT = Bool → ℕ\nabbrev f : ℕ → T\nf n true = n\nf n false = n\n",
+    );
+}
+
+#[test]
+fn a_case_that_only_an_unfolded_definition_shows() {
+    // definitions of one clause with variables only are unfolded: `Not A` is a function type, so no
+    // empty argument; `two` is `suc (suc zero)`, so `nil` cannot occur; `Pred` ends in a function type
+    let defs = "abbrev Not : Type 0 → Type 0\nNot A = A → ⊥\nabbrev two : ℕ\ntwo = suc (suc zero)\nabbrev Pred : Type 0 → Type 0\nPred A = A → Bool → ℕ\n";
+    strike(
+        &format!("{defs}abbrev f : Not ℕ → Bool → ℕ\nf h true = zero\n"),
+        "f _ false",
+        &format!("{defs}abbrev f : Not ℕ → Bool → ℕ\nf h true = zero\nf h false = zero\n"),
+    );
+    strike(
+        &format!("{defs}abbrev f : Vec ℕ two → Bool → ℕ\nf (cons x xs) true = x\n"),
+        "f (cons {n = (suc zero)} _ _) false",
+        &format!("{defs}abbrev f : Vec ℕ two → ℕ\nf (cons x xs) = x\n"),
+    );
+    strike(
+        &format!("{defs}abbrev f : Pred ℕ\nf n true = n\n"),
+        "f _ false",
+        &format!("{defs}abbrev f : Pred ℕ\nf n true = n\nf n false = n\n"),
+    );
+}
+
+#[test]
+fn a_case_left_out_inside_a_parametrized_module() {
+    strike(
+        "mod _ (A : Type 0) (k : ℕ) where\n  abbrev f : A → Bool → ℕ\n  f a true = k\n",
+        "f _ false",
+        "mod _ (A : Type 0) (k : ℕ) where\n  abbrev f : A → Bool → ℕ\n  f a true = k\n  f a false = k\n",
+    );
+    // a data type of the block, seen from inside the block, is at the block's own parameters
+    let boxed = "mod _ (A : Type 0) where\n  data Box : Type 0 where\n    box : A → Box\n";
+    strike(
+        &format!("{boxed}  f : Box → Bool → ℕ\n  f (box a) true = zero\n"),
+        "f (box _) false",
+        &format!(
+            "{boxed}  f : Box → Bool → ℕ\n  f (box a) true = zero\n  f (box a) false = zero\n"
+        ),
+    );
+}
+
+/// Where the reading cannot see, it says so, whatever antt says: never RED, never agreed.
+#[test]
+fn what_cannot_be_seen_is_counted_and_not_guessed() {
+    let undecided = |functions: &str, name: &str, why: Why| {
+        for antt in [Antt::Admits, Antt::MissingCases] {
+            let tally = pretend(functions, antt);
+            let counted = tally
+                .undecided
+                .get(&why)
+                .map(|(n, first)| (*n, first.as_str()));
+            assert_eq!(counted, Some((1, name)), "{functions}");
+            let red = tally.red.iter().any(|r| r.starts_with(&format!("{name}:")));
+            assert!(!red, "{functions}\n{:?}", tally.red);
+        }
+        let asked = really(functions);
+        assert!(
+            asked.clauses.red.is_empty() && asked.elims.red.is_empty(),
+            "antt on:\n{functions}"
         );
-        available.insert(
-            session::AXIOM_MODULE_NAME.to_string(),
-            Ok(std::sync::Arc::clone(&self.axiom)),
+    };
+    // (a definition by cases is not unfolded: there is no evaluator here)
+    let twice = "abbrev twice : ℕ → ℕ\ntwice zero = zero\ntwice (suc n) = suc (suc (twice n))\n";
+    // an absent constructor against an index that antt evaluates
+    undecided(
+        &format!("{twice}abbrev f : Vec ℕ (twice (suc zero)) → ℕ\nf (cons x xs) = x\n"),
+        "f",
+        Why::Definition,
+    );
+    // an absurd clause on an argument whose type might be empty
+    undecided(
+        &format!(
+            "{twice}abbrev f : Bool → Fin (twice zero) → ℕ\nf true i = zero\nf false i = elim i [ ]\n"
+        ),
+        "f",
+        Why::Definition,
+    );
+    // a variable of the enclosing clause that the clause's own match has determined: to antt `n` is
+    // `zero` there and `cons` cannot occur
+    undecided(
+        "abbrev f : (n : ℕ) → Vec ℕ n → ℕ\nf n nil = go nil where\n  go : Vec ℕ n → ℕ\n  go nil = zero\nf n (cons x xs) = x\n",
+        "go",
+        Why::OuterVariable,
+    );
+    // a data type of a `mod _` block seen from outside it: to antt `a : ⊥`, and the absurd clause holds
+    undecided(
+        "mod _ (A : Type 0) where\n  data Box : Type 0 where\n    box : A → Box\nabbrev f : Box ⊥ → Bool → ℕ\nf (box a) true = zero\nf (box a) false = elim a [ ]\n",
+        "f",
+        Why::OuterVariable,
+    );
+    // an index equation at a variable bound outside the function, which nothing solves: a cycle and
+    // an equation that could hold look alike from here
+    for index in ["suc n", "suc zero"] {
+        undecided(
+            &format!(
+                "mod _ (n : ℕ) where\n  abbrev f : Bool → Id ℕ n ({index}) → ℕ\n  f true e = zero\n  f false e = elim e [ ]\n"
+            ),
+            "f",
+            Why::FixedVariable,
         );
-        // (the prelude's table has the rows of `Prim.Cof`)
-        let cof = ModuleExports {
-            module: session::COF_MODULE_NAME.to_string(),
-            ..(*self.prim).clone()
+        undecided(
+            &format!(
+                "abbrev g : ℕ → ℕ\ng n = zero where\n  f : Bool → Id ℕ n ({index}) → ℕ\n  f true e = zero\n  f false e = elim e [ ]\n"
+            ),
+            "f",
+            Why::FixedVariable,
+        );
+    }
+    // past the end of the type that can be read, a pattern by name has no place
+    undecided(
+        "abbrev W : Bool → Type 0\nW true = {b c : Bool} → ℕ → ℕ\nW false = ℕ\nabbrev f : W true\nf {b = true} x = zero\nf {c = false} x = zero\n",
+        "f",
+        Why::NamedArgumentNotFound,
+    );
+    // every constructor of an indexed higher inductive type refuted: this reading does not say what antt makes of that
+    undecided(
+        "data IH : ℕ → Type 0 where\n  ip : IH zero\n  il : (i : 𝕀) → IH zero [ i = 0 ↦ ip | i = 1 ↦ ip ]\nabbrev f : Bool → IH (suc zero) → Bool\nf true x = true\nf false x = elim x [ ]\n",
+        "f",
+        Why::EmptyHigherFamily,
+    );
+    // … nor take an `elim` with no case on one for complete
+    let no_case = pretend(
+        "data IH : ℕ → Type 0 where\n  ip : IH zero\n  il : (i : 𝕀) → IH zero [ i = 0 ↦ ip | i = 1 ↦ ip ]\nabbrev f : IH (suc zero) → Bool\nf x = elim x [ ]\n",
+        Antt::Admits,
+    );
+    assert!(no_case.red.is_empty() && no_case.undecided.contains_key(&Why::EmptyHigherFamily));
+    // Inside an `elim` expression, an index equation at a variable from before it. antt wants `cons`
+    // in the first; in the second `n` is not `zero` to it in the case of `d`, so `elim i [ ]` lacks
+    // cases; in the third the goal IS refined, to `Fin zero → ℕ`, and `elim [ ]` is complete.
+    for program in [
+        "abbrev f : (n : ℕ) → Vec ℕ n → ℕ\nf n = elim [ nil ↦ n ]\n",
+        "data D (n : ℕ) : ℕ → Type 0 where\n  d : Fin n → D n zero\nabbrev f : (n : ℕ) → D n n → ℕ\nf n x = elim x [ d i ↦ elim i [ ] ]\n",
+        "abbrev f : {n : ℕ} → Vec ℕ n → Fin n → ℕ\nf = elim [ nil ↦ elim [ ] | cons x xs ↦ elim [ fz ↦ x | fs i ↦ x ] ]\n",
+    ] {
+        let (pretended, asked) = (pretend(program, Antt::Admits), really(program));
+        let why = Why::VariableFromBeforeTheElim;
+        assert!(
+            pretended.red.is_empty() && pretended.undecided.contains_key(&why),
+            "{program}"
+        );
+        assert!(
+            asked.clauses.red.is_empty() && asked.elims.red.is_empty(),
+            "antt on:\n{program}"
+        );
+    }
+    // a nest of definitions that doubles at each level: the reading gives up, and soon
+    let mut nest =
+        "data Pr (A B : Type 0) : Type 0 where\n  pr : A → B → Pr A B\nabbrev D0 : Type 0\nD0 = Bool\n"
+            .to_string();
+    for k in 1..=40 {
+        nest.push_str(&format!(
+            "abbrev D{k} : Type 0\nD{k} = Pr D{} D{}\n",
+            k - 1,
+            k - 1
+        ));
+    }
+    undecided(
+        &format!("{nest}abbrev f : D40 → Bool → Bool\nf x true = true\nf x false = elim x [ ]\n"),
+        "f",
+        Why::TooManyUnfoldings,
+    );
+    // the same nest behind `T`: finding `f`'s arguments uses up the unfoldings, so `T` cannot be
+    // unfolded a second time to introduce them
+    undecided(
+        &format!(
+            "{nest}abbrev T : Type 0\nT = D40 → D40\nabbrev f : Bool → T\nf true x = x\nf false x = x\n"
+        ),
+        "f",
+        Why::TooManyUnfoldings,
+    );
+    // constructors of an indexed family as indices
+    undecided(
+        "data On : (n : ℕ) → Fin n → Type 0 where\n  on : On (suc (suc zero)) fz\nabbrev f : Bool → On (suc (suc zero)) (fs fz) → ℕ\nf true x = zero\nf false x = elim x [ ]\n",
+        "f",
+        Why::IndexNotPlain,
+    );
+}
+
+/// The positive control: every reject fixture pinned `-- expect: reject [MissingCases] f`. Of `f`'s
+/// clauses and `elim` expressions the reading must find one with a case missing, or say why it
+/// cannot decide; it must not find them all covered.
+#[test]
+fn the_fixtures_pinned_missing_cases_are_found_missing() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface/reject");
+    let mut files = Vec::new();
+    crate::walk(&root, &mut files);
+    let (mut found, mut undecided) = (Vec::new(), Vec::new());
+    for path in files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "antt"))
+    {
+        let src = std::fs::read_to_string(path).unwrap();
+        let pin = src
+            .lines()
+            .next()
+            .and_then(|l| l.strip_prefix("-- expect: reject [MissingCases] "));
+        let Some(name) = pin.map(|name| name.trim().to_string()) else {
+            continue;
         };
-        available.insert(cof.module.clone(), Ok(cof.into()));
-        for (module, exports) in [
-            (nat::MODULE_NAME, &self.native_nat),
-            (char::MODULE_NAME, &self.native_char),
-            (string::MODULE_NAME, &self.native_string),
-        ] {
-            available.insert(module.to_string(), Ok(std::sync::Arc::clone(exports)));
-        }
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        // (each module's table as this one sees it)
-        let seen = |whole: std::sync::Arc<ModuleExports>| match ModuleExports::seen_whole_from(
-            &whole.module,
-            name,
-        ) {
-            true => whole,
-            false => std::sync::Arc::new(whole.outside()),
-        };
-        let mut below = vec![format!("{name}.")];
-        for line in session::named_by_the_use_lines(&src, &toks, &cst, name, resolve, stack) {
-            let (written, found) = (line.written, line.module);
-            if session::is_builtin_module(&written) {
-                continue;
+        let mut reader = Reader::new();
+        let (module, _) = reader.text("", src, &mut NoModules);
+        let named = module.functions.iter().position(|f| f.spelled() == name);
+        let at = named.unwrap_or_else(|| panic!("{}: no function {name}", path.display()));
+        let (readings, _) = module.readings(&reader.prog).swap_remove(at);
+        let all = readings
+            .clauses
+            .into_iter()
+            .chain(readings.elims.into_iter().map(|(_, r)| r));
+        let mut why_not = None;
+        let missing = all.fold(false, |missing, reading| match reading.verdict {
+            Verdict::Missing(_) => true,
+            Verdict::Undecided(why) => {
+                why_not = Some(why);
+                missing
             }
-            let above = found.as_ref().ok().and_then(|m| m.rsplit_once('.'));
-            below.extend(above.map(|(above, _)| format!("{above}.")));
-            let found = found.and_then(|m| self.module(&m, resolve)).map(seen);
-            available.insert(written, found);
-        }
-        // A path that no `use` line names is refused until its module is loaded. So the text is scoped again with the modules that its refusals name, until a pass names no new one.
-        // (Rows of earlier passes stay in `prog.table`. Only `fields_by_their_names` still sees them.)
-        let mut mentioned: Vec<String> = Vec::new();
-        let (names, stopped, exports) = loop {
-            let mut names = Names {
-                file,
-                groups: Vec::new(),
-                declared: BTreeMap::new(),
-                unscoped: Vec::new(),
-                fields_opened: None,
-            };
-            let mut scoper = Scoper::new(
-                &src,
-                &toks,
-                &cst,
-                file,
-                &mut self.prog.table,
-                antt_terms::StackBudget::UNLIMITED,
-            )
-            .with_modules(std::sync::Arc::new(available.clone()))
-            .with_mentioned(mentioned.clone())
-            .named(name);
-            for i in &self.prim.names {
-                scoper.import(i.clone());
-            }
-            scoper.qualify(session::PRIM_MODULE_NAME, std::sync::Arc::clone(&self.prim));
-            let stopped = (scoper.file(&cst.file, &mut names).err()).map(|e| e.message.finding());
-            let exports = stopped
-                .is_none()
-                .then(|| std::sync::Arc::new(scoper.module_exports(name.to_string())));
-            drop(scoper);
-            let before = mentioned.len();
-            for (_, _, why) in &names.unscoped {
-                let Some(module) = module_on_the_path(why, name, &below, resolve) else {
-                    continue;
-                };
-                if !mentioned.contains(&module) {
-                    let found = self.module(&module, resolve).map(seen);
-                    available.insert(module.clone(), found);
-                    mentioned.push(module);
-                }
-            }
-            if mentioned.len() == before {
-                break (names, stopped, exports);
-            }
-        };
-        let Names {
-            groups,
-            declared,
-            unscoped,
-            ..
-        } = names;
-        let text = Rc::new(Text {
-            file,
-            src,
-            toks,
-            declared,
+            Verdict::Covered => missing,
         });
-        let elims_elsewhere = groups.iter().map(elims_elsewhere).sum();
-        let mut functions = Vec::new();
-        for group in groups {
-            // (with all that is declared in the same group: they call one another)
-            let before = (functions.len(), self.passed_over.len());
-            self.take(&text, group, None, &mut functions);
-            if self.passed_over.len() > before.1 {
-                functions.truncate(before.0);
-            }
+        match (missing, why_not) {
+            (true, _) => found.push(name),
+            (false, Some(why)) => undecided.push(format!("{name}: {}", why.words())),
+            (false, None) => panic!("{}: the reading finds {name} covered", path.display()),
         }
-        let mut unscoped = unscoped;
-        unscoped.append(&mut self.passed_over);
-        (
-            Module {
-                text,
-                functions,
-                unscoped,
-                stopped,
-                elims_elsewhere,
-            },
-            exports,
-        )
     }
+    eprintln!(
+        "COVERAGE positive control: {} fixture(s) pinned MissingCases; found missing: {found:?}; undecided: {undecided:?}",
+        found.len() + undecided.len()
+    );
+    // (the fixtures come and go: what is held is that most are found missing, and which are not decided)
+    assert!(found.len() >= 9, "found missing: {found:?}");
+    let not_decided: Vec<&str> = (undecided.iter())
+        .map(|u| u.split(':').next().expect("a name"))
+        .collect();
+    assert_eq!(not_decided, ["c", "f"], "{undecided:?}");
+}
 
-    /// Enter a group's data declarations and list its functions, `where`-bound ones after their
-    /// owners.
-    fn take(
-        &mut self,
-        text: &Rc<Text>,
-        group: Scoped,
-        owner: Option<(TokIx, (TokIx, TmRef))>,
-        out: &mut Vec<Function>,
-    ) {
-        let Scoped {
-            ast, kind, modules, ..
-        } = group;
-        match kind {
-            ScopedKind::Function {
-                name,
-                ty,
-                mut clauses,
-            } if !clauses.is_empty() => {
-                // a `pattern abbrev` in a clause's patterns is read as the constructors that its text writes
-                let in_a_case = (0..ast.len() as u32).any(|n| {
-                    matches!(ast.get(TmRef(n)), Tm::Elim { cases, .. } if cases.iter().any(|c| {
-                        let case = c.pattern();
-                        written_out(&self.prog, &case, name).as_ref() != Some(&case)
-                    }))
-                });
-                let read = (clauses.iter_mut()).all(|c| match &mut c.lhs {
-                    ClauseLhs::Patterns { pats, .. } => each_written_out(&self.prog, pats, name)
-                        .map(|written| *pats = written)
-                        .is_some(),
-                    ClauseLhs::Alias => true,
-                });
-                if in_a_case || !read {
-                    let why = "a `pattern abbrev` that this reading does not write out";
-                    let at = text.toks.span(name);
-                    let named = text.spelled(name).to_string();
-                    return self.passed_over.push((named, at, why.to_string()));
-                }
-                let top_level = owner.is_none();
-                let (owner, under) = (owner.map_or(name, |o| o.0), owner.map(|o| o.1));
-                let inner: Vec<(TmRef, Scoped)> = clauses
-                    .iter_mut()
-                    .flat_map(|c| {
-                        std::mem::take(&mut c.where_)
-                            .into_iter()
-                            .map(|g| (c.body, g))
-                    })
-                    .collect();
-                let home = Rc::new(Home {
-                    text: Rc::clone(text),
-                    ast,
-                });
-                let module_parameters = modules
-                    .iter()
-                    .flat_map(|(_, binders, _)| binders.iter().filter_map(|b| b.name))
-                    .collect();
-                // a definition that types may be unfolded through. (Not one under an explicit
-                // parameter of a `mod _` block: from outside the block it takes that parameter
-                // first, and its arguments would be laid against the wrong places.)
-                let explicit = |b: &Binder| b.kind == BinderKind::Explicit;
-                if let ([clause], true, false) = (
-                    clauses.as_slice(),
-                    top_level,
-                    modules
-                        .iter()
-                        .any(|(_, binders, _)| binders.iter().any(explicit)),
-                ) {
-                    let pats = match &clause.lhs {
-                        ClauseLhs::Patterns { pats, .. } => pats.clone(),
-                        ClauseLhs::Alias => Vec::new(),
-                    };
-                    if !pats.iter().any(refutable) {
-                        let (home, places) = (Rc::clone(&home), telescope(&home, ty).0);
-                        let def = Def {
-                            home,
-                            places,
-                            pats,
-                            body: clause.body,
-                        };
-                        self.prog.defs.insert(text.declared[&name], def);
-                    }
-                }
-                out.push(Function {
-                    home,
-                    name,
-                    ty,
-                    clauses,
-                    owner,
-                    module_parameters,
-                    under,
-                });
-                for (body, group) in inner {
-                    self.take(text, group, Some((owner, (name, body))), out);
-                }
-            }
-            ScopedKind::Data(d) => {
-                let home = Rc::new(Home {
-                    text: Rc::clone(text),
-                    ast,
-                });
-                self.declare(&[(home, d)]);
-            }
-            ScopedKind::Mutual(members)
-                if members
-                    .iter()
-                    .all(|m| matches!(m.kind, ScopedKind::Data(_))) =>
-            {
-                let block: Vec<(Rc<Home>, DataDecl)> = members
-                    .into_iter()
-                    .filter_map(|m| match m.kind {
-                        ScopedKind::Data(d) => Some((
-                            Rc::new(Home {
-                                text: Rc::clone(text),
-                                ast: m.ast,
-                            }),
-                            d,
-                        )),
-                        _ => None,
-                    })
-                    .collect();
-                self.declare(&block);
-            }
-            ScopedKind::Mutual(members) => {
-                for member in members {
-                    self.take(text, member, owner, out);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// Enter one data declaration: the sorts of a `mutual` block, or one sort.
-    fn declare(&mut self, block: &[(Rc<Home>, DataDecl)]) {
-        let mut higher = Vec::new();
-        for (home, d) in block {
-            let (ast, declared) = (&home.ast, &home.text.declared);
-            let sort = declared[&d.name];
-            // the global at the head of an application, if its head is one
-            let head_of = |mut t: TmRef| loop {
-                match ast.get(t) {
-                    Tm::App(f, _) => t = *f,
-                    Tm::Head(Head::Global(g, _))
-                    | Tm::OpApp {
-                        op: Head::Global(g, _),
-                        ..
-                    } => return Some(*g),
-                    Tm::Head(Head::Sibling(tok))
-                    | Tm::OpApp {
-                        op: Head::Sibling(tok),
-                        ..
-                    } => {
-                        return declared.get(tok).copied();
-                    }
-                    _ => return None,
-                }
-            };
-            let (mut cons, mut has_path) = (Vec::new(), false);
-            for c in &d.cons {
-                let (fields, mut target) = telescope(home, c.ty);
-                if let Tm::Sub(inner, _) = ast.get(target) {
-                    target = *inner;
-                }
-                let direct = fields
-                    .iter()
-                    .map(|p| p.ty.and_then(head_of) == Some(sort))
-                    .collect();
-                let con = Con {
-                    sort,
-                    fields,
-                    direct,
-                    target,
-                };
-                has_path |= con.is_path(head_of(target) == Some(sort));
-                for name in &c.names {
-                    cons.push(declared[name]);
-                    self.prog.cons.insert(declared[name], con.clone());
-                }
-            }
-            higher.push(has_path);
-            let entry = Sort {
-                home: Rc::clone(home),
-                params: d.params.iter().map(|b| Place::of(home, b)).collect(),
-                indices: telescope(home, d.ty).0,
-                cons,
-                shape: Shape::Mixed,
-                block: Vec::new(),
-            };
-            self.prog.sorts.insert(sort, entry);
-        }
-        let sort_of = |k: usize| block[k].0.text.declared[&block[k].1.name];
-        let plain = !higher.contains(&true)
-            && (0..block.len()).all(|k| self.prog.sorts[&sort_of(k)].indices.is_empty());
-        let together: Vec<GlobalId> = (0..block.len()).map(sort_of).collect();
-        for (k, has_path) in higher.into_iter().enumerate() {
-            let shape = match (has_path, plain) {
-                (true, _) => Shape::Higher,
-                (false, true) => Shape::Plain {
-                    alone: block.len() == 1,
-                },
-                (false, false) => Shape::Mixed,
-            };
-            let entry = (self.prog.sorts.get_mut(&together[k])).expect("entered above");
-            (entry.shape, entry.block) = (shape, together.clone());
-        }
-    }
+/// A job that panics, antt's session or this reading, is named and fails the test; the other workers
+/// do not wait for it for ever.
+#[test]
+fn a_job_that_panics_is_named_and_nothing_hangs() {
+    let no_such_file = Path::new("/no/such/file.antt").to_path_buf();
+    let queue = [(0, Job::File(no_such_file))].into_iter().collect();
+    let counted = crate::work(&[Path::new("/no/such").to_path_buf()], queue, false);
+    assert_eq!(counted[0].panicked, ["/no/such/file.antt"]);
 }

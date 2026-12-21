@@ -1,53 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code for a place does.
+-- What the rules for statements ask of the language that MIR is lowered to.
 
-from Rattle.o3_interface.specs.Lowered use MirState, Points
-from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Places use Found, Locates, Overflows
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, Reader, Shows, Taken
-from Rattle.o3_tracking.specs.Reading.Statements use At
-from Rattle.o3_tracking.specs.Reading.Within use Finds
-from RattleFunction.Operations use IsOverflowing, resumed
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Place
-from RattleMachine.Thread use Computation
-from std.Bool use true
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Activation use Activation, Agrees, IsLaidOut, setting
+from Rattle.o3_tracking.specs.Known use HasValueIn, Known, Scope
+from Rattle.wide_run.specs.Run use Bytes
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use context_of
+from RattleFunction.Proofs.Frame use Grows
+from RattleLanguage.Bytes use Range
+from RattleLanguage.Syntax use Local, Ty, local_types
+from RattleLanguage.Value use BlockId, Value
+from RattleMemory.Memory use Block
+from RattleTables.View use Extends
+from native.List use get_elem?
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- The code gets ready for an access, which is what MIR does next.
-abbrev pub Prepares : (it : Reader)
-    → Taken
-    → (from to : it.Code) → Known
-    → MirState
-    → (tree access : Computation) (Given : Facts it) (Ready : MirState → Facts it) → Type 1
-Prepares it taken from to known now tree access Given Ready =
-    Finds it taken from to known now tree Given {Answer = Unit {0}} (λ _. access) (λ _ _. Unit)
-      λ _. Ready
+-- What a statement's code has taken so far: registers, and room in the frame.
+pub record Taken : Type 0 where
+  pub registers : ℕ
+  pub depth : ℕ
 
-mod _ (it : Reader) (scope : Scope) (from : it.Code) (place : Place) where
-  -- It leaves what later code needs of the address.
-  abbrev pub FindsPlace :
-      Taken
-      → (to : it.Code) (Needs : Found → Type 0) (Located : Known → Found → MirState → Facts it)
-      → Type 1
-  FindsPlace taken to Needs Located =
-      (known : Known) (now : MirState) (tree : Computation) (found : Found)
+-- What is settled between statements, whatever the language.
+pub record IsSteady (call : Activation) (context : Context) (scope : Scope) (known : Known)
+    (now : MirState) : Type 0 where
+  pub is_laid_out : IsLaidOut call known.slots now
+  pub has_frames : now.frames ≡ known.frames
+  pub has_call : (index : ℕ) × (get_elem? now.frames index ≡ get_elem? call.start.frames 0)
+  pub values : (local : Local) (value : Value)
+      → known.locals local ≡ some value
+      → HasValueIn context (local_types call.function) known local value
+  pub has_loans : known.loans ≡ scope.loans
+
+-- Where a slot is, whatever it holds.
+abbrev pub place_of : Option Block → Option Range
+place_of (some block) = some block.addresses
+place_of none = none
+
+-- One call of a function, whose code is `call.mid`.
+pub record Reader : Type 1 where
+  pub call : Activation
+  pub context : Context
+  pub has_context :
+      context_of (setting call).program.declarations call.function call.site.callee.generic_args
+      ≡ some context
+  pub Code : Type 0
+  pub Regs : Type 0
+  pub Word : Type 0
+  pub Is : Code → Regs → call.mid.S → Type 0
+  pub limit : ℕ  -- of a depth
+  pub IsSettled : Scope → Known → MirState → Type 0
+  pub steady : (scope : Scope) (known : Known) (now : MirState)
+      → IsSettled scope known now
+      → IsSteady call context scope known now
+  -- Code may go on with fewer loans than the scope has.
+  pub Forgets : Type 0
+  pub HasLocals : Known → MirState → Regs → Bytes → Type 0
+  -- The code runs by itself, for at least one step.
+  pub Steps : MirState → (from to : Code) (Before After : Regs → Bytes → Type 0) → Type 0
+  pub Exits : (label : ℕ) → Code → Type 0
+  -- The code returns the value.
+  pub Gives : MirState → Code → Value → Regs → Bytes → Type 0
+  pub operand : Regs → Word → ℕ
+  -- An operand with this word has it in full, so that a call may send it.
+  pub IsWhole : (word : ℕ) → Type 0
+  pub IsEarly : Taken → Word → Type 0
+  -- What was taken is as it was.
+  pub KeepsRegisters : Taken → (old new : Regs) → Type 0
+  pub KeepsBytes : Scope → Taken → (old new : Bytes) → Type 0
+
+mod _ (it : Reader) where
+  abbrev pub Facts : Type 1
+  Facts = it.Regs → Bytes → Type 0
+
+  abbrev pub types : List Ty
+  types = local_types it.call.function
+
+  abbrev pub Shows : Known → MirState → Facts
+  Shows known now regs bytes = Agrees it.call now bytes × it.HasLocals known now regs bytes
+
+  -- The second has taken at least as much, and fits.
+  pub record IsMore (taken more : Taken) : Type 0 where
+    pub registers : taken.registers ≤ more.registers
+    pub depth : (taken.depth ≤ more.depth) × (more.depth ≤ it.limit)
+
+  pub record Leaves (scope : Scope) (taken : Taken) (now : MirState) (regs : it.Regs)
+      (bytes : Bytes) (later : MirState) (new_regs : it.Regs) (new : Bytes) : Type 0 where
+    pub memory : Grows (setting it.call) now.memory later.memory
+    pub tables : Extends now.tables.view later.tables.view
+    pub registers : it.KeepsRegisters taken regs new_regs
+    pub temporaries : it.KeepsBytes scope taken bytes new
+
+  -- A statement may write storage, and ends what it begins.
+  pub record IsLater (first : Known) (start : MirState) (known : Known) (now : MirState)
+      : Type 0 where
+    pub slots : (id : BlockId)
+        → (place_of (known.slots id) ≡ place_of (first.slots id)) ⊎ (known.slots id ≡ none)
+    pub frames : known.frames ≡ first.frames
+    pub memory : Grows (setting it.call) start.memory now.memory
+    pub tables : Extends start.tables.view now.tables.view
+
+  abbrev pub steady : {scope : Scope} {known : Known} {now : MirState}
       → it.IsSettled scope known now
-      → Locates it.context known.locals place found
-      → Needs found
-      → Prepares it taken from to known now tree tree (λ _ _. Unit) (Located known found)
-
-  -- It aborts with MIR if the type that the pointer leads to has no layout.
-  abbrev pub Aborts : Type 1
-  Aborts =
-      (points : Points it.call.mid) (known : Known) (now : MirState) (tree : Computation)
-      → it.IsSettled scope known now
-      → Overflows it.context known.locals place
-      → IsOverflowing (resumed tree it.call.site.callers)
-      → At it points tree now from (Shows it known now)
-
-abbrev pub HasLayout : Reader → Found → Type 0
-HasLayout it found = is_some (layout_of it.context.declarations found.1) ≡ true
+      → IsSteady it.call it.context scope known now
+  steady {scope} {known} {now} = it.steady scope known now

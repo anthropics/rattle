@@ -1,102 +1,91 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this is mutably borrowed while it is already borrowed
+  --> uses.rt:22:5
+   |
+22 |     items.next();
+   |     ^^^^^
+note: the borrow is at uses.rt:21:18
+   |
+21 |     let _first = items.next();
+   |                  ^^^^^
 
-// Each of these is a mistake.
+error: this is mutably borrowed while it is already borrowed
+  --> uses.rt:27:5
+   |
+27 |     items.next();
+   |     ^^^^^
+note: the borrow is at uses.rt:26:17
+   |
+26 |     let first = items.next();
+   |                 ^^^^^
 
-#![dialect(Rust)]
+error: a lifetime may not live long enough
+  --> uses.rt:31:67
+   |
+31 | fn shorten<'a, 'b: 'a, L: Lend>(item: L::Item<'b>) -> L::Item<'a> {
+   |                                                                   ^
 
-trait Lend {
-    type Item<'a> where Self: 'a;
+error: a lifetime may not live long enough
+  --> uses.rt:37:5
+   |
+37 |     byte
+   |     ^^^^
 
-    fn next(&mut self) -> Self::Item<'_>;
-}
+error: a borrowed value doesn't live long enough
+  --> uses.rt:43:1
+   |
+43 | }
+   | ^
+note: the borrow is at uses.rt:42:17
+   |
+42 |     family.wrap(&byte)
+   |                 ^^^^^
 
-trait Family {
-    type Of<T: Clone>;
+error: a lifetime may not live long enough
+  --> uses.rt:50:12
+   |
+50 |     item = items.next();
+   |            ^^^^^
 
-    fn wrap<T: Clone>(&self, value: T) -> Self::Of<T>;
-}
+error: an associated type here has an argument that lacks one of its bounds
+  --> uses.rt:58:1
+   |
+58 | fn unmet_clause<F: Family, T>(_wrapped: &F::Of<T>) {}
+   | ^
 
-fn two_at_once<L: Lend>(mut items: L) {
-    let _first = items.next();
-    items.next();
-}
+error: expected `u8`, found `bool`
+  --> uses.rt:61:17
+   |
+61 |     family.wrap(true);
+   |                 ^^^^
 
-fn two_through_a_dyn(items: &mut dyn for<'a> Lend<Item<'a> = &'a u8>) -> u8 {
-    let first = items.next();
-    items.next();
-    *first
-}
+error: this has to work for every lifetime, and doesn't
+  --> uses.rt:75:5
+   |
+75 |     cell
+   |     ^^^^
 
-fn shorten<'a, 'b: 'a, L: Lend>(item: L::Item<'b>) -> L::Item<'a> {
-    item
-}
+error: this type needs a clause such as `where Self: 'a`, since that holds wherever its trait uses it
+  --> uses.rt:79:5
+   |
+79 |     type Item<'a>;
+   |     ^
 
-// An impl may ignore `'a`, so the first parameter doesn't imply `'a: 'b`.
-fn lengthen<'a, 'b, L: Lend>(_item: &'b L::Item<'a>, byte: &'a u8) -> &'b u8 {
-    byte
-}
+error: a generic type may not live long enough
+  --> uses.rt:89:5
+   |
+89 |     type At<'a> = &'a T;
+   |     ^
 
-fn dangle<F: Family>(family: &F) -> F::Of<&'static u8> {
-    let byte = 1;
-    family.wrap(&byte)
-}
+error: this type has a bound on a lifetime that its trait's declaration lacks
+  --> uses.rt:93:5
+   |
+93 |     type At<'a> = &'a T where T: 'a;
+   |     ^
 
-fn reassign<'a, L: Lend>(items: &mut L, first: L::Item<'a>) -> Box<dyn Any>
-where
-    L::Item<'a>: 'static,
-{
-    let mut item = first;
-    item = items.next();
-    Box::new(item)
-}
+error: a lifetime may not live long enough
+   --> uses.rt:101:5
+    |
+101 |     type At<'a> = &'a u8;
+    |     ^
 
-trait Any {}
-
-impl<T> Any for T {}
-
-fn unmet_clause<F: Family, T>(_wrapped: &F::Of<T>) {}
-
-fn not_given(family: &dyn Family<Of<u8> = u8>) {
-    family.wrap(true);
-}
-
-struct Cell<T>(T);
-
-impl Lend for Cell<u8> {
-    type Item<'a> = &'a u8;
-
-    fn next(&mut self) -> &u8 {
-        &self.0
-    }
-}
-
-fn claim_static(cell: &mut Cell<u8>) -> &mut dyn for<'a> Lend<Item<'a> = &'static u8> {
-    cell
-}
-
-trait LacksClause {
-    type Item<'a>;
-
-    fn get(&self) -> Self::Item<'_>;
-}
-
-trait View {
-    type At<'a>;
-}
-
-impl<T> View for Cell<T> {
-    type At<'a> = &'a T;
-}
-
-impl<T> View for Option<T> {
-    type At<'a> = &'a T where T: 'a;
-}
-
-trait Lasting {
-    type At<'a>: 'static;
-}
-
-impl Lasting for u8 {
-    type At<'a> = &'a u8;
-}
+found 13 errors

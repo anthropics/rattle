@@ -1,8 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "derivation": "Record, Heads at ℕ, Field, Heads at fs (7.3), Field.",
- "term_by": "none"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, suc, Fin, fs, P, p
+
+abbrev pub f : (a : ℕ) (j : Fin a) → P (suc a , fs a j) → ℕ
+f a j (p m i) = m

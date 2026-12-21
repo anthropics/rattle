@@ -1,583 +1,453 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- When a rounded number is one of the two floats around a value.
-from Prim.Native.Nat use ℕ, ◌+◌ as ◌+ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.LinearForm use far
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Bits use spacing-exp2
+-- What the operations on bits do to a float's value.
+from Prim.Native.Nat use
+    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
 from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Grid use
-    Held-steps, Steps, Steps-held, Steps-sub, in_binade, not_reached, of_format, spacing,
-    spacing-add, spacing-start, spacing_pos, start, start-under_one, start_doubles, start_mono,
-    under_one
+    Steps, Steps-held, in_binade, large_emax, of_format, spacing, spacing-add, spacing_pos, start,
+    start-under_one, start_doubles, start_mono, under_one, whole_reflects, within_double
 from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Operations use
-    Rounds, compared, huge, least, nearest, rat-neg, rat_size, result, same_rat, unit, unit_range
+    Is, Rounds, compared, least, number, one_is, rat_size, restated, result, same_rat
 from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-add, exp2-whole
-use Rattle.core.specs.Numbers.Elementary as Outcomes
-from Rattle.core.specs.Numbers.Elementary use Outcome, a_nan, exactly
-from Rattle.core.specs.Numbers.Elementary.Faithful use Beside, Faithful, RoundsFaithfully
+use Rattle.core.specs.Numbers.Elementary.Faithful.Model as It
 from Rattle.core.specs.Numbers.Elementary.Functions use exp2
-from Rattle.core.specs.Numbers.Elementary.Lanes use IsNear
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, Format, binary32, binary64, fits, hid
-from RattleFloats.Proofs.Exact use Multiple, zero_or_step
-from RattleFloats.Proofs.Fractions use //_pos, //_same, nat-mul-//
-from RattleFloats.Proofs.Held use
-    Held, Held-neg, Held-power, Multiple-sub, Multiple_of_larger, binade, half
-from RattleFloats.Proofs.Real use rat-mul, rat-sub, rat_mono, rat_reflects, stable, total
-from RattleFloats.Proofs.Results use fl_doubled, round_rat-of_Made, round_rat_of_fl
-from RattleFloats.Proofs.RoundRat use bit_pos, fl-nat, round_rat-neg
-from RattleFloats.Proofs.Rounding use fl-fl, fl_mono
-from RattleFloats.Proofs.Rounds use bounds_of_Within
-from RattleFloats.Rounds use RoundsTwice, RoundsWithin, bit, round_rat
-use RattleFloats.Solve.Rat as Rat
+from RattleFloats.Ieee use
+    Float, Format, binary32, binary64, canonicalize, emax, fin, fits, hid, inf, low, nan, odd,
+    of_bits, prec, to_bits, top
+from RattleFloats.Proofs.ErrorFree use canonicalize_finite, with_sign-fits
+from RattleFloats.Proofs.Exact use fl-val
+from RattleFloats.Proofs.FloatOps use HasVal-of_HasValue
+from RattleFloats.Proofs.Fractions use nat-mul-//
+from RattleFloats.Proofs.Held use half
+from RattleFloats.Proofs.Real use rat-mul, rat_mono
+from RattleFloats.Proofs.RoundRat use same_val
+from RattleFloats.Rounds use real
 from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
-from RattleFloats.Support.Numbers use pow_pos
-from RattleFloats.Value use IsFinite, fl, least_normal, step
+from RattleFloats.Support.Numbers use eqb, leb, pow_pos
+from RattleFloats.Value use IsFinite, step, val
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits, of_bits-to_bits, to_bits-lt, to_bits-of_bits
+from RattleSep.Proofs.Ieee.Exact use odd_sign
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use abs, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use abs-≤, whole_mono, whole_nonneg, ≤±-abs, ≤±_cancel
+from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use whole-add, whole-mul, whole_mono, whole_nonneg
 from reals.Rational.Dec use T
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.Rat use ◌*◌ as ◌*ℚ◌, ◌//◌
+from std.Bool use Bool, cond, false, not, true
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub beside_itself : (f : Format) (q : ℚ) → Beside f (rat q) (rat (fl f q))
-beside_itself f q z kept =
-    let same = of_≡ (ap (rat {R = ℝ}) kept) in
-    (λ below.
-        lin (rat_mono _ _ (fl_mono f z q (rat_reflects _ _ below)) & same) (reify atom)
-          unfold follows in tt,
-      λ above.
-        lin (rat_mono _ _ (fl_mono f q z (rat_reflects _ _ above)) & same) (reify atom)
-          unfold follows in tt)
+-- A normal number above 0: its binade, and its digits with the hidden one.
+pub record Fields (f : Format) (x : Float) (j n : ℕ) : Type 0 where
+  pub spelled : x ≡ of_bits f (j *ℕ hid f +ℕ n)
+  pub ranges : hid f ≤ℕ n × n <ℕ 2 *ℕ hid f × j <ℕ 2 *ℕ emax f
 
-abbrev AreApart : Format → (a b : ℚ) (distance : ℝ) → Type 0
-AreApart f a b distance =
-    (j : ℕ) × (spacing f j ≤ distance)
-    × ((rat a ≤± whole 2 * start f j) ⊎ (rat b ≤± whole 2 * start f j))
-
--- Two floats differ by the spacing of the smaller at least.
-gap : (f : Format) (a b : ℚ)
-    → Held f a
-    → Held f b
-    → ¬ (rat {R = ℝ} b ≤ rat a)
-    → AreApart f a b (rat b - rat a)
-gap f a b A B order = elim (compared (Q.abs a) (Q.abs b)) [
-  | inl smaller ↦
-      let (j, inside) = binade f a in
-      (j,
-        one_step j
-          (Multiple_of_larger f j a a inside A (Rat.lin tt (reify atom) unfold follows in tt))
-          (Multiple_of_larger f j a b inside B (rat_reflects _ _ smaller)),
-        inl (
-          lin (not_reached f j a inside.0 & (rat_size a refl).most) (reify atom)
-            unfold follows in tt))
-  | inr larger ↦
-      let (j, inside) = binade f b in
-      (j,
-        one_step j
-          (Multiple_of_larger f j b a inside A
-            (rat_reflects _ _ (lin larger (reify atom) unfold follows in tt)))
-          (Multiple_of_larger f j b b inside B (Rat.lin tt (reify atom) unfold follows in tt)),
-        inr (
-          lin (not_reached f j b inside.0 & (rat_size b refl).most) (reify atom)
-            unfold follows in tt))
-]
+of_bits-odd : (f : Format) (j n : ℕ)
+    → hid f ≤ℕ n × n <ℕ 2 *ℕ hid f × j <ℕ 2 *ℕ emax f
+    → (of_bits f (j *ℕ hid f +ℕ n) ≡ odd (prec f) false n j (low f)) × j *ℕ hid f +ℕ n <ℕ 2 *ℕ top f
+of_bits-odd f j n ranges =
+    let (small, exponent, digits) = parts f ranges in
+    let sign : leb (top f) (j *ℕ hid f +ℕ n) ≡ false = grind_qf only small in
+    let ordinary : eqb (suc j) (F.ones f) ≡ false = grind_qf only ranges in
+    (rw (sign, exponent, ordinary, digits) refl, omega only small)
   where
-    one_step : (j : ℕ) → Multiple f j a → Multiple f j b → spacing f j ≤ rat b - rat a
-    one_step j first second = elim (zero_or_step f j _ (Multiple-sub f j b a second first)) [
-      | inl none ↦ absurd (order
-            (lin (of_≡ (sym (rat-sub b a) ∙ ap rat none)) (reify atom) unfold follows in tt))
-      | inr some ↦
-          lin
-            (rat_mono _ _ some
-              & least (rat b - rat a) (rat_size _ (rat-sub b a))
-                  (lin order (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt
-    ]
+    parts : (f : Format)
+        → hid f ≤ℕ n × n <ℕ 2 *ℕ hid f × j <ℕ 2 *ℕ emax f
+        → let b = j *ℕ hid f +ℕ n in
+          b <ℕ top f × (b % top f / hid f ≡ suc j) × (hid f +ℕ b % hid f ≡ n)
+    parts binary32 ranges = omega only ranges
+    parts binary64 ranges = omega only ranges
 
--- It is enough to be off by less than half of the spacing of any binade that comes near.
-pub beside : (f : Format) (q : ℚ) (y e : ℝ)
-    → rat q - y ≤± e
-    → ((j : ℕ) → y ≤± whole 2 * (start f j + e) → ¬ (spacing f j ≤ e + e))
-    → Beside f y (rat (fl f q))
-beside f q y e close fine z kept =
-    let (up, down) = beside_itself f q z kept in
-    (λ below. stable _ _ λ passed.
-        let under : ¬ (rat {R = ℝ} z ≤ rat q) = λ order. passed (up order) in
-        let facts =
-          close
-          & below
-          & passed
-          & under
-          & nearest f q z (rat z - rat q) kept (lin under (reify atom) unfold follows in tt) in
-        let (j, wide, small) = gap f (fl f q) z (fl-fl f q) kept passed in
-        fine j
-          (elim small [
-            | inl size ↦ lin (facts & size) (reify atom) unfold follows in tt
-            | inr size ↦ lin (facts & size) (reify atom) unfold follows in tt
-          ])
-          (lin (facts & wide) (reify atom) unfold follows in tt),
-      λ above. stable _ _ λ passed.
-        let over : ¬ (rat {R = ℝ} q ≤ rat z) = λ order. passed (down order) in
-        let facts =
-          close
-          & above
-          & passed
-          & over
-          & nearest f q z (rat q - rat z) kept (lin over (reify atom) unfold follows in tt) in
-        let (j, wide, small) = gap f z (fl f q) kept (fl-fl f q) passed in
-        fine j
-          (elim small [
-            | inl size ↦ lin (facts & size) (reify atom) unfold follows in tt
-            | inr size ↦ lin (facts & size) (reify atom) unfold follows in tt
-          ])
-          (lin (facts & wide) (reify atom) unfold follows in tt))
+mod _ {f : Format} {x : Float} {j n : ℕ} (it : Fields f x j n) where
+  pub Fields-is : Is f x (whole n * spacing f j)
+  Fields-is =
+      let (is_finite, value) =
+        HasVal-of_HasValue _ _ _ _ (pow_pos (low f)) (odd_sign (prec f) false n j (low f)) in
+      let same = it.spelled ∙ (of_bits-odd f j n it.ranges).0 in
+      record {
+        is_finite = subst IsFinite (sym same) is_finite;
+        fit = subst (λ x. T (fits f x)) (sym it.spelled) (of_bits-fits f _);
+        value = ap rat (ap val same ∙ value ∙ sym (nat-mul-// n _ _)) ∙ rat-mul _ _;
+      }
 
--- v is off from y by less than half a unit of some size that y has at least.
-abbrev pub IsClose : Format → (y v size : ℝ) → Type 0
-IsClose f y v size = (v - y ≤± rat (49 // 100) * unit f * size) × ((size ≤ y) ⊎ (y ≤ neg size))
+  Fields-bits : to_bits f x ≡ j *ℕ hid f +ℕ n
+  Fields-bits = ap (to_bits f) it.spelled ∙ to_bits-of_bits f _ (of_bits-odd f j n it.ranges).1
 
-pub beside_close :
-    (f : Format) (q : ℚ) (y size : ℝ) → IsClose f y (rat q) size → Beside f y (rat (fl f q))
-beside_close f q y size (close, sign) = beside f q y _ close λ j small wide.
-    let e = rat (49 // 100) * unit f * size in
-    let most : (size ≤ whole 2 * (start f j + e)) × (𝟘 ≤ e) = elim sign [
-      | inl large ↦ lin (small & large & close) (reify atom) unfold follows in tt
-      | inr large ↦ lin (small & large & close) (reify atom) unfold follows in tt
-    ] in
-    let positive : 𝟘 ≤ unit f = lin (unit_range f) (reify atom) unfold follows in tt in
-    spacing_pos f j (
-      lin (wide & most.1 & most.0 ✕ positive & most.1 ✕ (unit_range f).1 & of_≡ (spacing-start f j))
-        (reify atom) unfold follows in tt)
+spelled : (f : Format) (bits j n : ℕ)
+    → (bits ≡ j *ℕ hid f +ℕ n) × (hid f ≤ℕ n × n <ℕ 2 *ℕ hid f × j <ℕ 2 *ℕ emax f)
+    → Fields f (canonicalize (of_bits f bits)) j n
+spelled f bits j n (is, ranges) =
+    let plain : Fields f (of_bits f bits) j n = record {
+      spelled = ap (of_bits f) is;
+      ranges = ranges;
+    } in
+    record {
+      spelled = canonicalize_finite _ (Fields-is plain).is_finite ∙ plain.spelled;
+      ranges = ranges;
+    }
 
--- ---- Moving both numbers
-
-Held-scaled : (f : Format) (a b : ℕ) (p q : ℚ)
-    → (whole {R = ℝ} (2 ^ a) * rat p - whole (2 ^ b) * rat q ≤± 𝟘)
-      × (start f 0 ≤ rat p)
-      × (start f 0 ≤ rat q)
-    → Held f p
-    → Held f q
-Held-scaled f a b p q (same, first, second) kept =
-    let equal = same_rat (to_≡ (
-        lin (same & of_≡ (rat-mul (nat (2 ^ a)) p) & of_≡ (rat-mul (nat (2 ^ b)) q)) (reify atom)
-          unfold follows in tt)) in
-    let doubled =
-      sym (fl_doubled f b q (normal f q second))
-      ∙ ap (fl f) (sym equal)
-      ∙ fl_doubled f a p (normal f p first)
-      ∙ ap (λ v. nat (2 ^ a) *ℚ v) kept
-      ∙ equal in
-    same_rat (to_≡ (
+fields_in : {f : Format} {x : Float} {v : ℝ} (j : ℕ)
+    → Is f x v
+    → j <ℕ 2 *ℕ emax f
+    → (start f j ≤ v) × ¬ (whole 2 * start f j ≤ v)
+    → (n : ℕ) × Fields f x j n
+fields_in {f} {x} {v} j X few ends =
+    let steps =
+      Steps-held f j (val x) (fl-val f x X.fit X.is_finite)
+        (lin (ends & (rat_size _ X.value).most) (reify atom) unfold follows in tt) in
+    let positive = spacing_pos f j in
+    let facts = ends & steps.value & of_≡ X.value & positive & (of_format f).0 ✕ positive in
+    let order =
+      whole_reflects steps.back steps.forward
+        λ wrong. lin (facts & wrong ✕ positive) (reify atom) unfold follows in tt in
+    let n = steps.forward -ℕ steps.back in
+    let digits =
+      facts
+      & multiple (spacing f j) (
+          of_≡ (
+            sym (whole-add n steps.back)
+            ∙ ap (whole {R = ℝ}) {y = steps.forward} (omega only order))) in
+    let first =
+      whole_reflects (hid f) n
+        λ wrong. lin (digits & wrong ✕ positive) (reify atom) unfold follows in tt in
+    let last : ¬ (2 *ℕ hid f ≤ℕ n) = λ wrong.
       lin
-        (≤±_cancel (whole (2 ^ b)) (rat {R = ℝ} (fl f q) - rat q) 𝟘
-          (lin (whole_mono ℝ 1 _ (pow_pos b)) (reify atom) unfold follows in tt)
-          (lin (of_≡ (sym (rat-mul _ _) ∙ ap rat doubled ∙ rat-mul _ _)) (reify atom)
-            unfold follows in tt))
-        (reify atom) unfold follows in tt))
-  where
-    normal : (f : Format) (q : ℚ) → start f 0 ≤ rat q → least_normal f ≤ℚ Q.abs q
-    normal binary32 q large =
-        rat_reflects _ _ (lin (large & (rat_size q refl).most) (reify atom) unfold follows in tt)
-    normal binary64 q large =
-        rat_reflects _ _ (lin (large & (rat_size q refl).most) (reify atom) unfold follows in tt)
+        (digits
+          & whole_mono ℝ _ _ wrong ✕ positive
+          & multiple (spacing f j) (of_≡ (whole-mul 2 (hid f))))
+        (reify atom) unfold follows in tt in
+    let other : Fields f (of_bits f (j *ℕ hid f +ℕ n)) j n = record {
+      spelled = refl;
+      ranges = (first, omega only last, few);
+    } in
+    let Other = Fields-is other in
+    (n,
+      record {
+        spelled =
+            same_val f x _ X.fit Other.fit
+              (λ wrong. lin (facts & rat_mono _ _ wrong) (reify atom) unfold follows in tt)
+              (same_rat (to_≡ (lin (digits & of_≡ Other.value) (reify atom) unfold follows in tt)));
+        ranges = other.ranges;
+      })
 
-pub Beside-scaled : (f : Format) (b : ℕ) (k y v : ℝ)
-    → (whole b - whole (under_one f 1) - k ≤± 𝟘) × (rat (1 // 2) ≤ v) × ¬ (y ≤ rat (1 // 2))
-    → Beside f y v
-    → Beside f (exp2 k * y) (exp2 k * v)
-Beside-scaled f b k y v (moved, V, Y) it z kept =
-    let a = under_one f 1 in
-    let c = exp2 k in
-    let power = of_≡ (
+pub fields_between : {f : Format} {x : Float} {v : ℝ} (a b : ℕ)
+    → Is f x v
+    → b <ℕ 2 *ℕ emax f
+    → (start f a ≤ v) × ¬ (whole 2 * start f b ≤ v)
+    → (j : ℕ) × (n : ℕ) × Fields f x j n × (a ≤ℕ j × j ≤ℕ b)
+fields_between {f} {x} {v} a b X few ends =
+    let order : a ≤ℕ b ⊎ b <ℕ a = omega in
+    elim order [
+      | inr empty ↦
+          absurd (lin (ends & start_doubles f b a empty) (reify atom) unfold follows in tt)
+      | inl some ↦ downward (b -ℕ a) b (omega only some) few ends.1
+    ]
+  where
+    downward : (count b : ℕ)
+        → b ≡ a +ℕ count
+        → b <ℕ 2 *ℕ emax f
+        → ¬ (whole 2 * start f b ≤ v)
+        → (j : ℕ) × (n : ℕ) × Fields f x j n × (a ≤ℕ j × j ≤ℕ b)
+    downward zero b is few below =
+        let (n, found) = fields_in b X few (
+          lin (ends & below & start_mono f b a (omega only is)) (reify atom)
+            unfold follows in tt) in
+        (b, n, found, omega only is)
+    downward (suc count) b is few below =
+        let facts = below & of_≡ X.value & of_≡ (rat-mul (half f) (step f b)) in
+        elim (compared (half f *ℚ step f b) (val x)) [
+          | inl inside ↦
+              let (n, found) =
+                fields_in b X few (lin (facts & inside) (reify atom) unfold follows in tt) in
+              (b, n, found, omega only is)
+          | inr lower ↦
+              let twice = ap (spacing f) {x = b} (omega only is) ∙ spacing-add f 1 (a +ℕ count) in
+              let (j, n, found, order) = downward count (a +ℕ count) refl (omega only (is, few)) (
+                lin (facts & lower & multiple (whole (hid f)) (of_≡ twice)) (reify atom)
+                  unfold follows in tt) in
+              (j, n, found, omega only (is, order))
+        ]
+
+-- ---- Shifted numbers
+
+abbrev pub shift : Format → ℕ
+shift f = hid f +ℕ hid f / 2
+
+pub shift_is : (f : Format)
+    → Is f (It.shift f) (whole (shift f))
+      × (whole {R = ℝ} (shift f) - rat (3 // 2) * whole (hid f) ≤± 𝟘)
+unfolding fits val
+shift_is binary32 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
+    lin tt (reify atom) unfold follows in tt)
+shift_is binary64 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
+    lin tt (reify atom) unfold follows in tt)
+
+pub record Shifted (f : Format) (x : Float) (k : ℝ) : Type 1 where
+  pub digits : ℕ
+  pub fields : Fields f x (low f) digits
+  pub value : k + whole (shift f) - whole digits ≤± 𝟘
+
+mod _ {f : Format} {x : Float} {k : ℝ} (it : Shifted f x k) where
+  pub Shifted-steps : Steps 𝟙 k
+  Shifted-steps = record {
+    forward = it.digits;
+    back = shift f;
+    value = lin it.value (reify atom) unfold follows in tt;
+  }
+
+  pub Shifted-is : Is f x (k + whole (shift f)) × (k ≤± rat (1 // 2) * whole (hid f))
+  Shifted-is =
+      let (first, last, _) = it.fields.ranges in
+      (restated _ (Fields-is it.fields) (
+          lin (it.value & (of_format f).3 ✕ whole_nonneg ℝ it.digits) (reify atom)
+            unfold follows in tt),
+        lin
+          (it.value
+            & (shift_is f).1
+            & whole_mono ℝ _ _ first
+            & whole_mono ℝ it.digits (2 *ℕ hid f) (omega only last)
+            & of_≡ (whole-mul 2 (hid f)))
+          (reify atom) unfold follows in tt)
+
+  pub unshifted : Is f (F.sub f x (It.shift f)) k
+  unshifted =
+      restated k
+        (within_double Shifted-is.0 (shift_is f).0
+          (lin (Shifted-is.1 & (shift_is f).1 & of_format f) (reify atom) unfold follows in tt))
+        (lin tt (reify atom) unfold follows in tt)
+
+pub shifted : {f : Format} {r : Float} (v : ℝ)
+    → Rounds f r (v + whole (shift f))
+    → v ≤± rat (1 // 4) * whole (hid f)
+    → (k : ℝ) × Shifted f r k × (k - v ≤± rat (1 // 2))
+shifted {f} v it range =
+    let known =
+      range
+      & (shift_is f).1
+      & of_format f
+      & (of_format f).3 ✕ whole_nonneg ℝ (hid f)
+      & of_≡ it.value in
+    let facts =
+      known
+      & in_binade f (low f) it.exact (
+          lin
+            (known
+              & least (rat (7 // 4) * whole (hid f)) (rat_size _ it.value)
+                  (lin known (reify atom) unfold follows in tt))
+            (reify atom) unfold follows in tt) in
+    let R = result it (lin known (reify atom) unfold follows in tt) in
+    let (n, fields) =
+      fields_in (low f) R (is_binade f) (lin facts (reify atom) unfold follows in tt) in
+    (whole n - whole (shift f),
+      record { digits = n; fields = fields; value = lin tt (reify atom) unfold follows in tt },
+      lin
+        (facts & of_≡ (sym R.value ∙ (Fields-is fields).value) & (of_format f).3 ✕ whole_nonneg ℝ n)
+        (reify atom) unfold follows in tt)
+  where
+    is_binade : (f : Format) → low f <ℕ 2 *ℕ emax f
+    is_binade binary32 = omega
+    is_binade binary64 = omega
+
+pub spacing-exp2 :
+    (f : Format) (a b : ℕ) (k : ℝ) → whole b - whole a - k ≤± 𝟘 → spacing f b ≡ exp2 k * spacing f a
+spacing-exp2 f a b k moved =
+    let power =
       sym (exp2-whole b)
       ∙ ap exp2 (to_≡ (lin moved (reify atom) unfold follows in tt))
       ∙ exp2-add k (whole a)
-      ∙ ap (λ v. c * v) (exp2-whole a)) in
-    let first : start f b - rat (1 // 2) * c ≤± 𝟘 =
-      let half_start : start f a ≡ rat (1 // 2) =
-        to_≡ (lin (start-under_one f 1 omega) (reify atom) unfold follows in tt) in
+      ∙ ap (λ v. exp2 k * v) (exp2-whole a) in
+    let from_least = λ (j : ℕ). of_≡ (ap (spacing f) {x = j} omega ∙ spacing-add f j 0) in
+    to_≡ (
+      lin (from_least b & multiple (exp2 k) (from_least a) & multiple (spacing f 0) (of_≡ power))
+        (reify atom) unfold follows in tt)
+
+pub scaled : {f : Format} {x s : Float} {a n : ℕ} {k : ℝ} (b : ℕ)
+    → Fields f x a n
+    → (count : Shifted f s k) → (b +ℕ shift f ≡ a +ℕ count.digits) × b <ℕ 2 *ℕ emax f
+    → Fields f (It.scaled f x s) b n × (whole b - whole a - k ≤± 𝟘)
+unfolding It.scaled
+scaled {f} {a} {n} b X count (same, few) =
+    (spelled f _ b n (summed f _ _ (Fields-bits X) (Fields-bits count.fields) X.ranges.1 same few,
+        (X.ranges.0, X.ranges.1, few)),
       lin
-        (multiple (whole (hid f)) (of_≡ (spacing-exp2 f a b k moved))
-          & multiple c (of_≡ half_start))
-        (reify atom) unfold follows in tt in
-    let positive : ¬ (c ≤ 𝟘) =
-      lin (first & spacing_pos f b & spacing_pos f b ✕ (of_format f).0) (reify atom)
-        unfold follows in tt in
-    let facts = first & of_≡ (rat-mul (half f) (step f b)) & V ✕ positive & Y ✕ positive in
-    elim (compared z (half f *ℚ step f b)) [
-      | inl small ↦ (λ _. lin (facts & small) (reify atom) unfold follows in tt,
-          λ above. lin (facts & small & above) (reify atom) unfold follows in tt)
-      | inr large ↦
-          let q = z *ℚ ((2 ^ a) // (2 ^ b)) in
-          let whole_again =
-            nat-mul-// (2 ^ b) (2 ^ a) (2 ^ b) ∙ //_same _ _ (2 ^ a) 1 (pow_pos b) omega omega in
-          let same : whole {R = ℝ} (2 ^ a) * rat z ≡ whole (2 ^ b) * rat q = to_≡ (
-            lin
-              (multiple (whole (2 ^ b)) (of_≡ (rat-mul z ((2 ^ a) // (2 ^ b))))
-                & multiple (rat z) (of_≡ (sym (rat-mul _ _) ∙ ap rat whole_again)))
-              (reify atom) unfold follows in tt) in
-          let back =
-            ≤±_cancel (whole (2 ^ a)) (rat z - c * rat q) 𝟘
-              (lin (whole_mono ℝ 1 _ (pow_pos a)) (reify atom) unfold follows in tt)
-              (lin (of_≡ same & multiple (rat q) power) (reify atom) unfold follows in tt) in
-          let divided = λ (s t : ℝ) (order : c * s ≤ c * t).
-            stable s t λ wrong. lin (order & wrong ✕ positive) (reify atom) unfold follows in tt in
-          let (up, down) = it q (
-            Held-scaled f a b z q
-              (lin
-                (of_≡ same
-                  & facts
-                  & large
-                  & start_mono f 0 b omega
-                  & start_mono f 0 a omega
-                  & start-under_one f 1 omega
-                  & divided (rat (1 // 2)) (rat q)
-                      (lin (facts & large & back) (reify atom) unfold follows in tt))
-                (reify atom) unfold follows in tt)
-              kept) in
-          (λ below.
-              lin
-                (back
-                  & up (divided _ _ (lin (below & back) (reify atom) unfold follows in tt))
-                    ✕ positive)
-                (reify atom) unfold follows in tt,
-            λ above.
-              lin
-                (back
-                  & down (divided _ _ (lin (above & back) (reify atom) unfold follows in tt))
-                    ✕ positive)
-                (reify atom) unfold follows in tt)
-    ]
+        (count.value
+          & of_≡ (sym (whole-add b (shift f)) ∙ ap (whole {R = ℝ}) same ∙ whole-add a count.digits))
+        (reify atom) unfold follows in tt)
+  where
+    summed : (f : Format) (p q : ℕ) {m : ℕ}
+        → p ≡ a *ℕ hid f +ℕ n
+        → q ≡ low f *ℕ hid f +ℕ m
+        → n <ℕ 2 *ℕ hid f
+        → b +ℕ shift f ≡ a +ℕ m
+        → b <ℕ 2 *ℕ emax f
+        → (p +ℕ q *ℕ hid f % (2 *ℕ top f)) % (2 *ℕ top f) ≡ b *ℕ hid f +ℕ n
+    summed binary32 _ _ P Q digits same few = omega only (P, Q, digits, same, few)
+    summed binary64 _ _ P Q digits same few = omega only (P, Q, digits, same, few)
 
--- Rounding a second time loses nothing, where each float near the sum is a float plus what was added.
-pub Beside-moved : (f : Format) (j : ℕ) (most q : ℚ) (y v a : ℝ)
-    → Steps (spacing f j) a
-    → Held f most
-    → (rat q - (a + v) ≤± 𝟘) × (y ≤± rat most) × (rat most ≤ whole 2 * start f j)
-    → (start f j + rat most ≤ a) ⊎ (start f j + rat most ≤ neg a)
-    → Beside f y v
-    → Beside f (a + y) (rat (fl f q))
-Beside-moved f j most q y v a A Most ranges large it z kept =
-    let facts =
-      ranges
-      & (it most Most).1 ranges.1.1
-      & (it (Q.neg most) (Held-neg f most Most)).0
-          (lin (ranges & of_≡ (rat-neg most)) (reify atom) unfold follows in tt)
-      & of_≡ (rat-neg most) in
-    let count = nat A.forward -ℚ nat A.back in
-    let rest = z -ℚ count *ℚ step f j in
-    let is : rat rest ≡ rat z - a = to_≡ (
+pub power_of_two : {f : Format} {s : Float} {k : ℝ}
+    → Shifted f s k
+    → k ≤± whole 100
+    → Is f (It.scaled f (It.one f) s) (exp2 k)
+power_of_two {f} {k} count few =
+    let a = under_one f 0 in
+    let wide = large_emax f in
+    let (n, fields) =
+      fields_in a (one_is f) (omega only wide)
+        (lin (start-under_one f 0 omega) (reify atom) unfold follows in tt) in
+    let counts =
+      few & count.value & of_≡ (whole-add (shift f) 100) & of_≡ (whole-add count.digits 100) in
+    let most =
+      whole_reflects count.digits (shift f +ℕ 100) (lin counts (reify atom) unfold follows in tt) in
+    let fewest =
+      whole_reflects (shift f) (count.digits +ℕ 100)
+        (lin counts (reify atom) unfold follows in tt) in
+    let b = a +ℕ count.digits -ℕ shift f in
+    let (last, moved) = scaled b fields count (omega only (wide, most, fewest)) in
+    restated _ (Fields-is last) (
       lin
-        (of_≡ (rat-sub z (count *ℚ step f j))
-          & of_≡ (rat-mul count (step f j))
-          & multiple (spacing f j) (of_≡ (rat-sub (nat A.forward) (nat A.back)))
-          & A.value)
-        (reify atom) unfold follows in tt) in
-    let near = λ (small : rat z - a ≤± rat most).
-      let known = small & (rat_size z refl).most in
-      it rest (
-        Held-steps f j
-          (Steps-sub
-            (Steps-held f j z kept (elim large [
-              | inl far ↦ lin (known & far) (reify atom) unfold follows in tt
-              | inr far ↦ lin (known & far) (reify atom) unfold follows in tt
-            ]))
-            A)
-          is (lin (small & ranges) (reify atom) unfold follows in tt)) in
-    let (up, down) = beside_itself f q z kept in
-    (λ below. stable _ _ λ passed.
-        let under : ¬ (rat {R = ℝ} z ≤ rat q) = λ order. passed (up order) in
-        let all = facts & below & under & of_≡ is in
-        lin
-          (all
-            & (near (lin all (reify atom) unfold follows in tt)).0
-                (lin all (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt,
-      λ above. stable _ _ λ passed.
-        let over : ¬ (rat {R = ℝ} q ≤ rat z) = λ order. passed (down order) in
-        let all = facts & above & over & of_≡ is in
-        lin
-          (all
-            & (near (lin all (reify atom) unfold follows in tt)).1
-                (lin all (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt)
+        (multiple (exp2 k) (of_≡ (sym (one_is f).value ∙ (Fields-is fields).value))
+          & multiple (whole n) (of_≡ (spacing-exp2 f a b k moved)))
+        (reify atom) unfold follows in tt)
 
--- ---- Results
+-- Adding the lowest bit of n at the sign's place changes the sign, or nothing.
+toggled : (f : Format) (x : Float) (n : ℕ)
+    → IsFinite x
+    → T (fits f x)
+    → let y =
+        canonicalize (of_bits f ((to_bits f x +ℕ n *ℕ top f % (2 *ℕ top f)) % (2 *ℕ top f))) in
+      (n % 2 ≡ 0 → y ≡ x) × (n % 2 ≡ 1 → y ≡ F.neg x)
+toggled _ (nan _ _ _) _ never _ = absurd never
+toggled _ (inf _) _ never _ = absurd never
+toggled f (fin sign m e) n _ fit =
+    let x = fin sign m e in
+    let (even, uneven) =
+      summed f sign _ _ (to_bits-lt f (fin true m e) (with_sign-fits f true x fit)) in
+    let read = λ (bits : ℕ). canonicalize (of_bits f bits) in
+    (λ is. ap read (even is) ∙ ap canonicalize (of_bits-to_bits f x fit),
+      λ is.
+        ap read (uneven is)
+        ∙ ap canonicalize (of_bits-to_bits f (F.neg x) (with_sign-fits f (not sign) x fit)))
+  where
+    summed : (f : Format) (sign : Bool) (a b : ℕ)
+        → top f +ℕ a +ℕ b <ℕ 2 *ℕ top f
+        → let bits = (cond sign (top f) 0 +ℕ a +ℕ b +ℕ n *ℕ top f % (2 *ℕ top f)) % (2 *ℕ top f) in
+          (n % 2 ≡ 0 → bits ≡ cond sign (top f) 0 +ℕ a +ℕ b)
+          × (n % 2 ≡ 1 → bits ≡ cond (not sign) (top f) 0 +ℕ a +ℕ b)
+    summed binary32 false _ _ few = (λ is. omega only (few, is), λ is. omega only (few, is))
+    summed binary32 true _ _ few = (λ is. omega only (few, is), λ is. omega only (few, is))
+    summed binary64 false _ _ few = (λ is. omega only (few, is), λ is. omega only (few, is))
+    summed binary64 true _ _ few = (λ is. omega only (few, is), λ is. omega only (few, is))
 
-pub faithful : (f : Format) (q : ℚ) (y : ℝ)
-    → Beside f y (rat (fl f q))
-    → (𝟘 ≤ y → 𝟘 ≤ rat {R = ℝ} q) × (y ≤ 𝟘 → rat {R = ℝ} q ≤ 𝟘)
-    → RoundsFaithfully f y (round_rat f q)
-faithful f q y it (plus, minus) never =
-    let (up, down) = beside_itself f q (nat 0) (fl-nat f 0 omega) in
-    let same_sign = λ (product : ¬ (rat {R = ℝ} (fl f q) * rat q ≤ 𝟘)). never (fl f q, it,
-      round_rat_of_fl f (fl f q) q
-        (λ wrong.
-          product (
-            lin (rat_mono _ _ wrong & of_≡ (rat-mul (fl f q) q)) (reify atom) unfold follows in tt))
-        (fl-fl f q)) in
-    let none =
-      stable (rat (fl f q)) 𝟘 (λ some.
-        let other : ¬ (rat {R = ℝ} q ≤ 𝟘) = λ wrong. some (
-          lin (down (lin wrong (reify atom) unfold follows in tt)) (reify atom)
-            unfold follows in tt) in
-        same_sign (lin (some ✕ other) (reify atom) unfold follows in tt))
-      & stable 𝟘 (rat (fl f q)) λ some.
-        let other : ¬ (𝟘 ≤ rat {R = ℝ} q) = λ wrong. some (
-          lin (up (lin wrong (reify atom) unfold follows in tt)) (reify atom)
-            unfold follows in tt) in
-        same_sign (lin (some ✕ other) (reify atom) unfold follows in tt) in
-    never (q,
-      λ z kept.
-        let own = beside_itself f q z kept in
-        (λ below. stable _ _ λ passed.
-            let facts =
-              none
-              & below
-              & passed
-              & own.1 (lin passed (reify atom) unfold follows in tt)
-              & (it z kept).0 below in
-            lin (facts & plus (lin facts (reify atom) unfold follows in tt)) (reify atom)
-              unfold follows in tt,
-          λ above. stable _ _ λ passed.
-            let facts =
-              none
-              & above
-              & passed
-              & own.0 (lin passed (reify atom) unfold follows in tt)
-              & (it z kept).1 above in
-            lin (facts & minus (lin facts (reify atom) unfold follows in tt)) (reify atom)
-              unfold follows in tt),
-      refl)
+pub flipped : {f : Format} {s : Float} {k : ℝ} (x : Float)
+    → IsFinite x
+    → T (fits f x)
+    → (count : Shifted f s k)
+    → ((count.digits % 2 ≡ 0) × (It.flipped f x s ≡ x))
+      ⊎ ((count.digits % 2 ≡ 1) × (It.flipped f x s ≡ F.neg x))
+unfolding It.flipped
+flipped {f} {s} x is_finite fit count =
+    let (even, uneven) = toggled f x (to_bits f s) is_finite fit in
+    let same = last_bit f (to_bits f s) count.digits (Fields-bits count.fields) in
+    let parity : (count.digits % 2 ≡ 0) ⊎ (count.digits % 2 ≡ 1) = omega in
+    elim parity [ inl is ↦ inl (is, even (same ∙ is)) | inr is ↦ inr (is, uneven (same ∙ is)) ]
+  where
+    last_bit : (f : Format) (bits n : ℕ) → bits ≡ low f *ℕ hid f +ℕ n → bits % 2 ≡ n % 2
+    last_bit binary32 _ _ is = omega only is
+    last_bit binary64 _ _ is = omega only is
 
-faithful_close : (f : Format) (q : ℚ) (y size : ℝ)
-    → 𝟘 ≤ size
-    → IsClose f y (rat q) size
-    → RoundsFaithfully f y (round_rat f q)
-faithful_close f q y size positive close =
-    let facts = close.0 & positive & positive ✕ (unit_range f).1 in
-    faithful f q y (beside_close f q y size close) (elim close.1 [
-      | inl large ↦ lin (facts & large) (reify atom) unfold follows in tt
-      | inr large ↦ lin (facts & large) (reify atom) unfold follows in tt
-    ])
+-- The digits of the last float below the root of 1 / 2.
+abbrev root_digits : Format → ℕ
+root_digits f = hid f +ℕ It.root_bits f % hid f
 
--- The float comes from rounding a number that is near enough to y.
-abbrev pub Settles : Format → Float → ℝ → Type 1
-Settles f r y = (v : ℝ) × (size : ℝ) × Rounds f r v × IsClose f y v size × ¬ (size ≤ 𝟘)
+abbrev IsReduced : Format → (b n : ℕ) → Type 0
+IsReduced f b n =
+    ((b ≡ under_one f 1) × hid f ≤ℕ n × n ≤ℕ root_digits f)
+    ⊎ ((b ≡ under_one f 2) × root_digits f +ℕ 1 ≤ℕ n × n ≤ℕ 2 *ℕ hid f)
 
-pub both_signs : {f : Format} {r : Float} {y : ℝ}
-    → Settles f r y
-    → y ≤± 𝟙
-    → (IsFinite r × T (fits f r)) × RoundsFaithfully f y r × RoundsFaithfully f (neg y) (F.neg r)
-both_signs {f} {r} {y} (v, size, made, (close, sign), some) small =
-    let facts = close & some & some ✕ unit_range f & of_≡ made.value & small in
-    let sizes : (v ≤± huge) × ¬ (v ≤± 𝟘) = elim sign [
-      | inl above ↦ lin (facts & above) (reify atom) unfold follows in tt
-      | inr below ↦ lin (facts & below) (reify atom) unfold follows in tt
-    ] in
-    let not_zero : ¬ (made.exact ≡ Q.𝟘) = λ none.
-      sizes.1 (lin (of_≡ (sym made.value ∙ ap rat none)) (reify atom) unfold follows in tt) in
-    let same = sym (round_rat-of_Made f r _ made.made not_zero) in
-    (((result made sizes.0).is_finite, made.fit),
-      subst (RoundsFaithfully f y) same (
-        faithful_close f made.exact y size (lin some (reify atom) unfold follows in tt)
-          (lin facts (reify atom) unfold follows in tt, sign)),
-      subst (RoundsFaithfully f (neg y)) (round_rat-neg f _ not_zero ∙ ap F.neg same) (
-        faithful_close f (Q.neg made.exact) (neg y) size
-          (lin some (reify atom) unfold follows in tt)
-          (lin (facts & of_≡ (rat-neg made.exact)) (reify atom) unfold follows in tt,
-            elim sign [
-              | inl above ↦ inr (lin above (reify atom) unfold follows in tt)
-              | inr below ↦ inl (lin below (reify atom) unfold follows in tt)
-            ])))
+abbrev Splits : Format → (bits : ℕ) → Type 0
+Splits f bits =
+    let a = bits / hid f -ℕ 1 in
+    let n = hid f +ℕ bits % hid f in
+    let biased = (top f +ℕ It.root_bits f +ℕ 2 *ℕ top f -ℕ bits) % (2 *ℕ top f) / hid f in
+    let m = biased +ℕ shift f -ℕ top f / hid f in
+    let b = a +ℕ m -ℕ shift f in
+    ((bits ≡ a *ℕ hid f +ℕ n) × (hid f ≤ℕ n × n <ℕ 2 *ℕ hid f × a <ℕ 2 *ℕ emax f))
+    × (((biased +ℕ (It.shift_bits f -ℕ top f / hid f)) % (2 *ℕ top f) ≡ low f *ℕ hid f +ℕ m)
+        × (hid f ≤ℕ m × m <ℕ 2 *ℕ hid f × low f <ℕ 2 *ℕ emax f))
+    × ((b +ℕ shift f ≡ a +ℕ m) × b <ℕ 2 *ℕ emax f)
+    × IsReduced f b n
 
--- The two numbers have one sign, and neither is 0.
-abbrev pub AreAlike : (y v : ℝ) → Type 0
-AreAlike y v = (¬ (y ≤ 𝟘) × ¬ (v ≤ 𝟘)) ⊎ (¬ (𝟘 ≤ y) × ¬ (𝟘 ≤ v))
+splits : (f : Format) (bits : ℕ) → hid f ≤ℕ bits × bits <ℕ F.ones f *ℕ hid f → Splits f bits
+splits binary32 _ range = (omega, omega, omega, omega)
+splits binary64 _ range = (omega, omega, omega, omega)
 
-pub faithful_result : {f : Format} {r : Float} {v y : ℝ} (it : Rounds f r v)
-    → Beside f y (rat (fl f it.exact))
-    → AreAlike y v
-    → RoundsFaithfully f y r
-faithful_result {f} {r} {y} it near signs =
-    let value = of_≡ it.value in
-    let some : ¬ (it.exact ≡ Q.𝟘) = λ none.
-      let facts = value & of_≡ (ap (rat {R = ℝ}) none) in
-      elim signs [
-        | inl both ↦ lin (facts & both) (reify atom) unfold follows in tt
-        | inr both ↦ lin (facts & both) (reify atom) unfold follows in tt
-      ] in
-    subst (RoundsFaithfully f y) (sym (round_rat-of_Made f r _ it.made some)) (
-      faithful f _ y near (elim signs [
-        | inl both ↦ lin (value & both) (reify atom) unfold follows in tt
-        | inr both ↦ lin (value & both) (reify atom) unfold follows in tt
-      ]))
+between : {a n b : ℕ}
+    → a ≤ℕ n
+    → n ≤ℕ b
+    → In (whole {R = ℝ} a * whole a) (whole b * whole b) (whole n * whole n)
+between {a} {n} {b} first last =
+    let ends = whole_nonneg ℝ a & whole_mono ℝ a n first & whole_mono ℝ n b last in
+    lin (ends ✕ ends) (reify atom) unfold follows in tt
 
--- ---- The functions of one float
+-- A normal number above 0 is m / 2 ^ k, where m lies between the roots of 1 / 8 and 1 / 2.
+abbrev pub Reduces : Format → Float → Type 1
+Reduces f x =
+    (k : ℝ) × (m : ℝ) × (Shifted f (It.doublings f x) k
+      × Is f (It.scaled f x (It.doublings f x)) m
+      × IsFinite x)
+    × (m ≡ exp2 k * real x)
+    × (¬ (real x ≤ 𝟘)
+        × (k ≤± whole (emax f) + whole 2)
+        × ((𝟘 ≤ m) × In (rat (1 // 8)) (rat (1 // 2)) (m * m)))
 
-by_sign : (y : ℝ) → (𝟘 ≤ y → abs y ≤ y → ⊥) → (y ≤ 𝟘 → abs y ≤ neg y → ⊥) → ⊥
-by_sign y plus minus =
-    let negative =
-      total 𝟘 y
-        λ positive. plus positive (abs-≤ y y (lin positive (reify atom) unfold follows in tt)) in
-    minus negative (abs-≤ y (neg y) (lin negative (reify atom) unfold follows in tt))
+pub doublings : (f : Format) (x : Float) → T (fits f x) → It.is_normal f x ≡ true → Reduces f x
+unfolding It.doublings It.is_normal
+doublings f x fit test =
+    let (first, second, third, reduced) = splits f (to_bits f x) (grind_qf only test) in
+    let X : Fields f x _ _ = record {
+      spelled = sym (of_bits-to_bits f x fit) ∙ ap (of_bits f) first.0;
+      ranges = first.1;
+    } in
+    let S = spelled f _ _ _ second in go X S _ third reduced
+  where
+    squared : (f : Format) {b n : ℕ}
+        → IsReduced f b n
+        → In (rat (1 // 8)) (rat (1 // 2)) (whole n * spacing f b * (whole n * spacing f b))
+    squared binary32 (inl (is, a, b)) = rw is (lin (between a b) (reify atom) unfold follows in tt)
+    squared binary32 (inr (is, a, b)) = rw is (lin (between a b) (reify atom) unfold follows in tt)
+    squared binary64 (inl (is, a, b)) = rw is (lin (between a b) (reify atom) unfold follows in tt)
+    squared binary64 (inr (is, a, b)) = rw is (lin (between a b) (reify atom) unfold follows in tt)
 
-of_within : (f : Format) (e : ℕ) (y : ℝ) (r : Float)
-    → rat (bit e) ≤ rat (49 // 100) * unit f
-    → RoundsWithin f e y r
-    → RoundsFaithfully f y r
-unfolding RoundsWithin
-of_within f e y r fine it never = it λ (q, close, is).
-    let facts = bounds_of_Within e y q close in
-    let positive : 𝟘 ≤ rat {R = ℝ} (bit e) =
-      total _ _ λ wrong. bit_pos e (rat_reflects _ _ wrong) in
-    let finish = λ (size : ℝ) (some : 𝟘 ≤ size) (near : IsClose f y (rat q) size).
-      subst (RoundsFaithfully f y) is (faithful_close f q y size some near) never in
-    by_sign y
-      (λ sign size.
-        finish y sign
-          (lin (facts & size ✕ positive & fine ✕ sign) (reify atom) unfold follows in tt,
-            inl (lin tt (reify atom) unfold follows in tt)))
-      λ sign size.
-        finish (neg y) (lin sign (reify atom) unfold follows in tt)
-          (lin (facts & size ✕ positive & fine ✕ sign) (reify atom) unfold follows in tt,
-            inr (lin tt (reify atom) unfold follows in tt))
-
--- The first rounding of a subnormal result loses a quarter of the least float at most.
-first_rounding : (q : ℚ) (s t : ℕ) (c : ℝ)
-    → least_normal binary64 ≤ℚ Q.abs q
-    → c * whole (2 ^ s) ≡ whole (2 ^ t)
-    → rat q * c ≤± (𝟙 + rat (bit 56)) * start binary64 0
-    → (rat (fl binary64 q) - rat q) * c ≤± rat (1 // 4) * spacing binary64 0
-first_rounding q s t c normal ratio small =
-    let f = binary64 in
-    let some : ¬ (whole {R = ℝ} (2 ^ s) ≤ 𝟘) =
-      lin (whole_mono ℝ 1 _ (pow_pos s)) (reify atom) unfold follows in tt in
-    let positive = stable 𝟘 c λ wrong.
-      lin (wrong ✕ some & of_≡ ratio & whole_nonneg ℝ (2 ^ t)) (reify atom) unfold follows in tt in
-    let (j, inside) = binade f q in
-    let order : t +ℕ j <ℕ s +ℕ 0 ⊎ s +ℕ 0 ≤ℕ t +ℕ j = omega in
-    let scales =
-      of_≡ (spacing-add f t j) & of_≡ (spacing-add f s 0) & multiple (spacing f j) (of_≡ ratio) in
-    elim order [
-      | inl lower ↦
+    go : {a n m : ℕ}
+        → Fields f x a n
+        → Fields f (It.doublings f x) (low f) m
+        → (b : ℕ) → (b +ℕ shift f ≡ a +ℕ m) × b <ℕ 2 *ℕ emax f
+        → IsReduced f b n
+        → Reduces f x
+    go {a} {n} {m} X S b moves reduced =
+        let k = whole m - whole (shift f) in
+        let count : Shifted f (It.doublings f x) k = record {
+          digits = m;
+          fields = S;
+          value = lin tt (reify atom) unfold follows in tt;
+        } in
+        let (M, moved) = scaled b X count moves in
+        let value = of_≡ (Fields-is X).value in
+        let some : ¬ (whole {R = ℝ} n ≤ 𝟘) =
+          lin (whole_mono ℝ _ _ X.ranges.0 & of_format f) (reify atom) unfold follows in tt in
+        (k, _, (count, Fields-is M, (Fields-is X).is_finite),
+          to_≡ (
+            lin (multiple (exp2 k) value & multiple (whole n) (of_≡ (spacing-exp2 f a b k moved)))
+              (reify atom) unfold follows in tt),
+          (lin (value & some ✕ spacing_pos f a) (reify atom) unfold follows in tt,
           lin
-            (in_binade f j q (not_reached f j q inside.0) ✕ positive
-              & stable (whole 2 * spacing f j * c) (spacing f 0) λ wrong.
-                lin (wrong ✕ some & scales & start_doubles f _ _ lower) (reify atom)
-                  unfold follows in tt)
-            (reify atom) unfold follows in tt
-      | inr higher ↦
-          let edge = half f *ℚ step f j in
-          let facts =
-            small
-            & stable (spacing f 0) (spacing f j * c) λ wrong.
-              lin (wrong ✕ some & scales & start_mono f _ _ higher) (reify atom)
-                unfold follows in tt in
-          let reached : start f j ≤ rat (Q.abs q) = elim inside.1 [
-            | inl first ↦
-                lin (rat_mono _ _ normal & start_mono f j 0 (omega only first)) (reify atom)
-                  unfold follows in tt
-            | inr later ↦
-                lin (rat_mono _ _ later & of_≡ (rat-mul (half f) (step f j))) (reify atom)
-                  unfold follows in tt
-          ] in
-          let known = reached & of_≡ (rat-mul (half f) (step f j)) & of_≡ (rat-neg edge) in
-          elim (rat_size q refl).sign [
-            | inl is ↦
-                lin
-                  (facts
-                    & nearest f q edge (rat q - start f j) (Held-power f 52 j)
-                        (lin (known & of_≡ is) (reify atom) unfold follows in tt)
-                      ✕ positive)
-                  (reify atom) unfold follows in tt
-            | inr is ↦
-                lin
-                  (facts
-                    & nearest f q (Q.neg edge) (neg (rat q) - start f j)
-                        (Held-neg f _ (Held-power f 52 j))
-                        (lin (known & of_≡ is) (reify atom) unfold follows in tt)
-                      ✕ positive)
-                  (reify atom) unfold follows in tt
-          ]
-    ]
-
-of_twice : (y : ℝ) (r : Float)
-    → abs y ≤ rat (least_normal binary64)
-    → RoundsTwice binary64 56 y r
-    → RoundsFaithfully binary64 y r
-unfolding RoundsTwice
-of_twice y r small it never = it λ (q, s, t, normal, close, is).
-    let f = binary64 in
-    let c = (2 ^ t) // (2 ^ s) in
-    let ratio =
-      sym (rat-mul _ _)
-      ∙ ap rat
-          (nat-mul-// (2 ^ s) (2 ^ t) (2 ^ s) ∙ //_same _ _ (2 ^ t) 1 (pow_pos s) omega omega) in
-    let positive : ¬ (rat {R = ℝ} c ≤ 𝟘) =
-      λ wrong. //_pos _ _ (pow_pos t) (pow_pos s) (rat_reflects _ _ wrong) in
-    let known =
-      small
-      & ≤±-abs y
-      & bounds_of_Within 56 y _ close
-      & of_≡ (rat-mul q c)
-      & of_≡ (rat-mul (fl f q) c) in
-    let facts =
-      known
-      & first_rounding q s t (rat c) normal
-          (to_≡ (lin (of_≡ ratio) (reify atom) unfold follows in tt))
-          (lin known (reify atom) unfold follows in tt) in
-    let (up, down) = beside_itself f q (nat 0) (fl-nat f 0 omega) in
-    subst (RoundsFaithfully f y) is
-      (faithful f _ y
-        (beside f _ y (rat (1 // 3) * spacing f 0) (lin facts (reify atom) unfold follows in tt)
-          λ j _. lin (start_mono f 0 j omega) (reify atom) unfold follows in tt)
-        (λ sign.
-            lin
-              (known
-                & up (
-                    stable _ _ λ wrong.
-                      lin
-                        (known
-                          & sign
-                          & abs-≤ y y (lin sign (reify atom) unfold follows in tt)
-                          & wrong ✕ positive)
-                        (reify atom) unfold follows in tt)
-                  ✕ positive)
-              (reify atom) unfold follows in tt,
-          λ sign.
-            lin
-              (known
-                & down (
-                    stable _ _ λ wrong.
-                      lin
-                        (known
-                          & sign
-                          & abs-≤ y (neg y) (lin sign (reify atom) unfold follows in tt)
-                          & wrong ✕ positive)
-                        (reify atom) unfold follows in tt)
-                  ✕ positive)
-              (reify atom) unfold follows in tt))
-      never
-
-weaker : {A B : ℝ → Float → Type 0} {r : Float} (outcome : Outcome)
-    → ((y : ℝ) → A y r → B y r)
-    → Outcomes.Gives A outcome r
-    → Outcomes.Gives B outcome r
-weaker a_nan _ it = it
-weaker (exactly _) _ it = it
-weaker (Outcomes.near y) each it = each y it
-
-pub of_near : (f : Format) (outcome : Float → Outcome) (x r : Float)
-    → IsNear f outcome x r
-    → Faithful f (outcome x) r
-of_near binary32 outcome x r =
-    weaker (outcome x) λ y. of_within binary32 52 y r (lin tt (reify atom) unfold follows in tt)
-of_near binary64 outcome x r = weaker (outcome x) λ y near. elim near [
-  | inl once ↦ of_within binary64 56 y r (lin tt (reify atom) unfold follows in tt) once
-  | inr (small, twice) ↦ of_twice y r small twice
-]
+            (moved
+              & whole_nonneg ℝ a
+              & whole_mono ℝ b (emax f) (omega only reduced)
+              & whole_mono ℝ a (b +ℕ emax f +ℕ 2) (omega only (reduced, X.ranges.2))
+              & of_≡ (whole-add (b +ℕ emax f) 2)
+              & of_≡ (whole-add b (emax f)))
+            (reify atom) unfold follows in tt,
+          (lin (some ✕ spacing_pos f b) (reify atom) unfold follows in tt, squared f reduced)))

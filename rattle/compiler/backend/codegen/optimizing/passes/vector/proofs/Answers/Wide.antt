@@ -2,543 +2,423 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Wide {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Write
-pub mod Widen
-pub mod Guards
-pub mod Tail
-pub mod Skip
-pub mod Restoring
-pub mod Planning
-pub mod Moves
-pub mod Laps
-pub mod Apart
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
-from Rattle.expand_theory.specs.Lemmas.Blocks use Leaves-in_by, Leaves-kept
-from Rattle.expand_theory.specs.Lemmas.Running use Begun-Lines, Begun-opened, Lines-then
-from Rattle.expand_theory.specs.Lemmas.Written use Lines-new
+mod Apart {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.lower_build.specs.Emits use Whole
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use jump
-from Rattle.mid.specs.Grown use Sized
-from Rattle.mid.types use BinOp, Cond, Func, Operand, Test-Type as Test
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Source.Outside use Olds-of
-from Rattle.vector.specs.Lemmas.Source.Rows use true-false
-from Rattle.vector.specs.Lemmas.WideLoop.Asking use Under-more
-from Rattle.vector.specs.Lemmas.WideLoop.Beginning use begins
-from Rattle.vector.specs.Lemmas.WideLoop.Checking use
-    Gives-Bin, Gives-Move, Gives-cut, labeled_by, sets_Bin, sets_Move
-from Rattle.vector.specs.Lemmas.WideLoop.Forking use Tried-after
-from Rattle.vector.specs.Lemmas.WideLoop.Tails use reach_false, reach_true, tail_cases
-from Rattle.vector.specs.Lemmas.WideLoop.Trying use
-    Named, Named-more, all-Asked, all_tested, enough_Turns, tried
-from Rattle.vector.specs.Lemmas.WideLoop.Widening use
-    Gives-more, between_more, none_Tried, way_later, way_now
-from Rattle.vector.specs.Readers use Noted, old_of
-from Rattle.vector.specs.Sizes use TablesSized
-from Rattle.vector.specs.Turns.Ranged use Spares
-from Rattle.vector.specs.Turns.Roles use RoleOf
-from Rattle.vector.specs.Wide use Checked, Counts, Tried, reach_of, word
-from Rattle.vector.types use groups-Group as Group, roles-Role as Role, roles-Roles as Roles
-from Rattle.vector_theory.specs.Guards use GuardsFrom
-from Rattle.vector_theory.specs.Lemmas.Guards use gives_Whole, gives_so, gives_then, guards_Whole
-from RattleLemmas.Proofs.Rules use bounds
+use Rattle.vector.crate.proofs.Ints as zs
+from Rattle.vector.specs.Lemmas.Planning.Keeping use
+    R as Read, both_behind, both_word, kept_Gives, more, near_lead-down, near_lead-up, near_parts,
+    reach_few, reach_split, read_back, read_count, shift_behind, shift_word, stride_few, t₅_fits
+from Rattle.vector.specs.Lemmas.Planning.Parting use Told-back, parted
+from Rattle.vector.specs.Lemmas.Planning.Spanning use
+    Lowers, comes_down, span_lines, stay_lines, stays_up
+from Rattle.vector.specs.Turns.Apart use lead, over, own
+from Rattle.vector.specs.Turns.Ranged use heading, no_range
+from Rattle.vector_theory.specs.Lemmas.Guards use
+    Guards-more, gives_so, guards_Whole, guards_gives, guards_so
+from RattleIntegers.Integer use
+    negative, negative_part, negsuc, pos, positive_part, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleLemmas.Integers use IsWithin
+from RattleLemmas.Proofs.Rules use bounds, bounds as rules, common_steps, elements
+from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb, false_unless_Passes
+from RattleLemmas.Widths use of_ℤ, w64
 from RattleLemmas.Words use truncate
-from native.List use get_or, replicate
-from std.Bool use Bool, false, not, true, true≢false, ◌&&◌
+from native.Bool use eqb
+from native.Decide use dec_lt
+from native.List use get_or
+from native.Nat use le_refl, le_trans
+from std.Bool use Bool, false, not, true, true≢false
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ⊎_elim
-from std.Option use Option
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-and_both : (a b : Bool) → (a && not b) ≡ true → (a ≡ true) × (b ≡ false)
-and_both true true e = absurd (true≢false (sym e))
-and_both true false e = (refl, refl)
-and_both false b e = absurd (true≢false (sym e))
+pub wide-apart-keep_apart-overflow_sub-shift : goal.wide-apart-keep_apart-overflow_sub-shift-goal
+wide-apart-keep_apart-overflow_sub-shift known = search rules
 
-pub wide-attempt-run-e-requires : goal.wide-attempt-run-e-requires-goal
-wide-attempt-run-e-requires known =
-    let o = known.args.out.old in
-    let plain = known.requires.1 in
-    let opened =
-      (simp known.has_tail.is at
-        (bridge.beside known.has_tail.result known.open_loop-w.ensures.value)).0 in
-    bridge.but known.has_tail.result (
-      simp known.has_tail.is
-        (record {
-          plain = plain;
-          filled = known.requires.2;
-          before = o;
-          under = known.requires.3;
-          sized = opened.0;
-          begun = opened.7;
-          labels = (opened.1, opened.2);
-          tail_labels = (opened.9, opened.10);
-          opening = opened.6;
-          turns = rw opened.3 known.turns_at_once-turns.ensures.value;
-          way = opened.4;
-          spares =
-              rw (opened.3, opened.4)
-                ((rw known.if-not-are_orderly.is at known.are_orderly.ensures.value) refl);
-          laps = λ yes. rw opened.4 (known.may_lap-laps.ensures.value (sym opened.5 ∙ yes));
-          tail = λ on.
-              let both =
-                and_both known.suits-suits.result known.may_lap-laps.result (sym opened.8 ∙ on) in
-              (rw (opened.3, opened.4) (known.suits-suits.ensures.value both.0), opened.5 ∙ both.1);
-        },
+pub wide-apart-keep_apart-overflow_sub-shift-2 :
+    goal.wide-apart-keep_apart-overflow_sub-shift-2-goal
+wide-apart-keep_apart-overflow_sub-shift-2 known = search rules
+
+pub wide-apart-keep_apart-overflow_add-both-2 : goal.wide-apart-keep_apart-overflow_add-both-2-goal
+wide-apart-keep_apart-overflow_add-both-2 known = search rules
+
+pub wide-apart-keep_apart-overflow_sub-both-3 : goal.wide-apart-keep_apart-overflow_sub-both-3-goal
+wide-apart-keep_apart-overflow_sub-both-3 known =
+    let x = near_parts known.args.a known.requires.1 in
+    let y = near_parts known.args.b known.requires.2 in
+    let r = (known.args.turns - 1) * known.args.a.stride in
+    let few = reach_few known.args.turns known.args.a.stride known.requires.5 known.requires.1.3 in
+    let given-fact =
+      t₅_fits known.args.a.past known.args.a.from known.args.b.past known.args.b.from r x.1 x.0 y.1
+        y.0 few in
+    grind usual
+
+pub wide-apart-keep_apart-returns : goal.wide-apart-keep_apart-returns-goal
+wide-apart-keep_apart-returns known =
+    let a = known.args.a in
+    let b = known.args.b in
+    let turns = known.args.turns in
+    let o₀ = known.args.out.old in
+    let r = (turns - 1) * a.stride in
+    let x = near_parts a known.requires.1 in
+    let y = near_parts b known.requires.2 in
+    let few = reach_few turns a.stride known.requires.5 known.requires.1.3 in
+    let P = a.past in
+    let A = a.from in
+    let Q = b.past in
+    let D = b.from in
+    let sh_is : known.unsigned-shift.result ≡ of_ℤ w64 (((P +ℤ pos r) -ℤ D) -ℤ pos 1) =
+      ((simp (known.reach.is, known.both.is) at
+        (bridge.beside known.reach.result known.unsigned-shift.ensures.value)).0)
+      ∙ ap (of_ℤ w64) (zs.less (zs.less (zs.more (zs.just P) (pos r)) D) (pos 1)) in
+    let both_is : known.unsigned.result ≡ of_ℤ w64
+          (((((P -ℤ A) +ℤ Q) -ℤ D) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1) =
+      ((simp (known.reach.is, known.both.is) at
+        (bridge.beside known.reach.result known.unsigned.ensures.value)).0)
+      ∙ ap (of_ℤ w64) (
+          zs.less (zs.more (zs.less (zs.more (zs.less (zs.just P) A) Q) D) (pos (2 * r)))
+            (pos 1)) in
+    let into₁ = rw known.reg.ensures.value at known.bin-gap.ensures.value.1 in
+    let into₂ = rw known.imm.ensures.value at known.bin-moved.ensures.value.1 in
+    let g =
+      kept_Gives o₀ known.borrow-bin.new known.args.out.new known.bin-gap.result
+        known.bin-moved.result a.start b.start (of_ℤ w64 A) (of_ℤ w64 D) (over turns a)
+        known.unsigned-shift.result known.unsigned.result into₁ into₂ in
+    bridge.but known.reach.result (
+      simp (known.reach.is, known.both.is) ((known.bin-moved.ensures.value.0,
+            gives_so o₀.nregs o₀.nregs o₀ known.args.out.new _ _ g (λ whole. le_refl o₀.nregs)
+              λ whole area ρ ρ' below k₀ t some.
+                let same = rw (sym sh_is) at (shift_word P A D r x.1 x.0 y.0 few some) in
+                let low =
+                  k₀ (more (own a) r some) same
+                    (rw (known.test.ensures.value, known.imm-2.ensures.value) at t) in
+                let total =
+                  rw (sym both_is) at (both_word P A Q D r x.1 x.0 y.1 y.0 few some y.2) in
+                rw (sym known.requires.3) (rw total at low)),
           refl))
 
-pub wide-attempt-returns : goal.wide-attempt-returns-goal
-wide-attempt-returns known =
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let y = known.args.y in
-    let o = known.args.out.old in
-    let x = known.run-e.ensures.value in
-    let ok = known.run-e.result.ok in
-    bridge.but known.has_tail.result (
-      simp (known.has_tail.is, known.end-e) ((subst Sized (sym grind_qf) x.1,
-            subst (λ (g : Func). Tried f t tables.plan.roles tables.plan.ranges y o g ok)
-              (sym grind_qf)
-              (tried f t tables.plan known.open_loop-w.result y o known.borrow-open_loop.new _ ok
-                ((simp (known.has_tail.is, known.end-e) at
-                  (bridge.beside known.has_tail.result known.open_loop-w.ensures.value.6)).0)
-                (λ whole. (known.requires.3 whole).1) x.2)),
+is_negated : (r : ℕ) → r ≤ 2 ^ 20 → negative r ≡ Read (pos 0 -ℤ pos r)
+is_negated zero _ = refl
+is_negated (suc k) few =
+    let same : pos 0 -ℤ pos (suc k) ≡ negsuc k = grind_qf in
+    rw same (sym (read_back (negsuc k) grind_qf))
+
+pub wide-apart-keep_behind-overflow_sub-shift : goal.wide-apart-keep_behind-overflow_sub-shift-goal
+wide-apart-keep_behind-overflow_sub-shift known = search bounds
+
+pub wide-apart-keep_behind-overflow_sub-shift-2 :
+    goal.wide-apart-keep_behind-overflow_sub-shift-2-goal
+wide-apart-keep_behind-overflow_sub-shift-2 known = search bounds
+
+pub wide-apart-keep_behind-overflow_sub-shift-3 :
+    goal.wide-apart-keep_behind-overflow_sub-shift-3-goal
+wide-apart-keep_behind-overflow_sub-shift-3 known = grind (usual, common_steps)
+
+pub wide-apart-keep_behind-overflow_add-both-2 :
+    goal.wide-apart-keep_behind-overflow_add-both-2-goal
+wide-apart-keep_behind-overflow_add-both-2 known = search bounds
+
+pub wide-apart-keep_behind-overflow_sub-both-3 :
+    goal.wide-apart-keep_behind-overflow_sub-both-3-goal
+wide-apart-keep_behind-overflow_sub-both-3 known =
+    let x = near_parts known.args.a known.requires.1 in
+    let y = near_parts known.args.b known.requires.2 in
+    let st = known.args.a.stride in
+    bridge.but known.stride.result (simp (known.stride.is, known.reach.is) (grind usual, refl))
+
+pub wide-apart-keep_behind-overflow_sub-both-4 :
+    goal.wide-apart-keep_behind-overflow_sub-both-4-goal
+wide-apart-keep_behind-overflow_sub-both-4 known =
+    let x = near_parts known.args.a known.requires.1 in
+    let y = near_parts known.args.b known.requires.2 in
+    let st = known.args.a.stride in
+    let few = reach_few known.args.trip.turns st known.requires.5 known.requires.1.3 in
+    let small = stride_few st known.requires.1.3 in
+    bridge.but known.stride.result (simp (known.stride.is, known.reach.is) (grind usual, refl))
+
+pub wide-apart-keep_behind-returns : goal.wide-apart-keep_behind-returns-goal
+wide-apart-keep_behind-returns known =
+    let a = known.args.a in
+    let b = known.args.b in
+    let trip = known.args.trip in
+    let turns = trip.turns in
+    let st = a.stride in
+    let o₀ = known.args.out.old in
+    let r = (turns - 1) * st in
+    let x = near_parts a known.requires.1 in
+    let y = near_parts b known.requires.2 in
+    let few = reach_few turns st known.requires.5 known.requires.1.3 in
+    let small = stride_few st known.requires.1.3 in
+    let N = (known).if-way-eq1.near in
+    let E = lead trip.way turns st in
+    let pack : IsWithin (2 ^ 21) N × ((E + positive_part N) % 2 ^ 64 ≡ negative_part N % 2 ^ 64) =
+      elim (known).if-way-eq1.branch [
+        | inl v11 ↦
+            near_lead-up N trip.way turns st small v11.if-way-eq1.is
+              (rw (read_count st small) grind_qf)
+        | inr v11 ↦
+            near_lead-down N trip.way turns st few v11.if-way-eq1.is
+              (rw (read_count r few, ← is_negated r few) grind_qf)
+      ] in
+    let P = a.past in
+    let A = a.from in
+    let Q = b.past in
+    let D = b.from in
+    let sh_is : known.unsigned-shift.result ≡ of_ℤ w64 (((P -ℤ N) -ℤ D) -ℤ pos 1) =
+      known.unsigned-shift.ensures.value
+      ∙ ap (of_ℤ w64) (zs.less (zs.less (zs.less (zs.just P) N) D) (pos 1)) in
+    let both_is : known.unsigned.result ≡ of_ℤ w64
+          ((((((P -ℤ A) +ℤ Q) -ℤ D) +ℤ pos r) -ℤ pos st) -ℤ pos 1) =
+      ((simp (known.stride.is, known.reach.is, known.both.is) at
+        (bridge.beside known.stride.result known.unsigned.ensures.value)).0)
+      ∙ ap (of_ℤ w64) (
+          zs.less
+            (zs.less (zs.more (zs.less (zs.more (zs.less (zs.just P) A) Q) D) (pos r)) (pos st))
+            (pos 1)) in
+    let into₁ = rw known.reg.ensures.value at known.bin-gap.ensures.value.1 in
+    let into₂ = rw known.imm.ensures.value at known.bin-moved.ensures.value.1 in
+    let g =
+      kept_Gives o₀ known.borrow-bin.new known.args.out.new known.bin-gap.result
+        known.bin-moved.result a.start b.start (of_ℤ w64 A) (of_ℤ w64 D) (own a + E)
+        known.unsigned-shift.result known.saturating_add-least.result into₁ into₂ in
+    bridge.but known.stride.result (
+      simp (known.stride.is, known.reach.is, known.both.is) ((known.bin-moved.ensures.value.0,
+            gives_so o₀.nregs o₀.nregs o₀ known.args.out.new _ _ g (λ whole. le_refl o₀.nregs)
+              λ whole area ρ ρ' below k₀ t many some_a some_b.
+                let same =
+                  rw (sym sh_is) at (shift_behind P A D N E x.1 x.0 y.0 pack.0 some_a pack.1) in
+                let far =
+                  k₀ (more (own a) E some_a) same
+                    (rw (known.test.ensures.value, known.imm-2.ensures.value) at t) in
+                let less : truncate w64 known.unsigned.result
+                    ≤ truncate w64 known.saturating_add-least.result =
+                  omega known.saturating_add-least.ensures.value in
+                let low = le_trans less far in
+                let total = rw (sym both_is) at (
+                  both_behind P A Q D r st ((turns - 2) * st) x.1 x.0 y.1 y.0 few small
+                    (reach_split turns st many) some_a y.2) in
+                rw total at low),
           refl))
 
-abbrev unset : Option Group
-unset = Option.none
+not-true : (x : Bool) → not x ≡ true → x ≡ false
+not-true true e = absurd (true≢false (sym e))
+not-true false e = refl
 
-nones : (n row : ℕ) → get_or (replicate n unset) row unset ≡ unset
-unfolding replicate
-nones zero row = refl
-nones (suc n) zero = refl
-nones (suc n) (suc row) = nones n row
-
-pub wide-body-returns : goal.wide-body-returns-goal
-unfolding replicate
-wide-body-returns known =
-    (refl, refl, refl, refl, refl, nones 512, (refl, rw known.unset.ensures.value refl))
-
-pub wide-count_of-returns : goal.wide-count_of-returns-goal
-wide-count_of-returns known =
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let r = known.args.p.now.roles in
-    let o = known.args.out.old in
-    let counts : known.role-first.result ≡ Role.Step (Operand.Reg known.in-Reg.reg)
-          known.in-Step.by =
-      cc in
-    let ends : known.role-last.result ≡ Role.Step known.in-Step-role.start 0 = cc in
-    let moved = Gives-Move o _ known.into_new-src.result _ known.into_new-src.ensures.value.1 in
-    let narrowed =
-      Gives-cut _ _ _ t.w known.fresh-end.result known.into_new-src.result
-        known.fresh-end.ensures.value.0.0 known.fresh-end.ensures.value.1
-        known.push.ensures.value.1 in
-    (known.push.ensures.value.0, (known.in-Step-role.start,
-      (subst (RoleOf f t r (Operand.Reg t.count)) counts (
-          subst (λ (a : Operand). RoleOf f t r a known.role-first.result) known.reg.ensures.value
-            known.role-first.ensures.value),
-        subst (RoleOf f t r t.end) ends known.role-last.ensures.value,
-        (rw known.if-not-suits.is at known.suits.ensures.value) refl),
-      λ whole. omega (known.fresh-end.ensures.value.0.1, known.push.ensures.value.2),
-      gives_then o.nregs _ _ o _ _ _ _ _ moved narrowed
-        (λ whole. (omega, (gives_Whole _ _ _ _ moved (gives_Whole _ _ _ _ narrowed whole).0).1))
-        λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q. q ∙ ap (truncate (width t.w)) p))
-
-pub wide-find_ranges-returns : goal.wide-find_ranges-returns-goal
-wide-find_ranges-returns known =
-    let same_0 = known.end-p in
-    let same = known.list_handed.ensures.value.1 in
-    bridge.but known.args.p.new (
-      simp same_0 ((search bounds, search bounds, search bounds,
-          rw (same.0, same.1)
-            ((simp same_0 at (bridge.beside known.args.p.new known.list_kept.ensures.value.1)).0),
-          search bounds, search bounds, search bounds),
-        refl))
-
-pub wide-find_way-returns-then-find_ranges : goal.wide-find_way-returns-then-find_ranges-goal
-wide-find_way-returns-then-find_ranges known =
-    let e =
-      (simp (known.end-out, known.end-p) at
-        (bridge.beside known.args.out.new known.find_ranges.ensures.value)).0 in
-    bridge.but known.args.out.new (
-      simp (known.end-out, known.end-p) ((e.0, e.1, e.2, e.3, e.4,
-            way_now _ _ _ _ _ _ _ _ known.if-find_ranges.is e.6 e.5 known.requires.3),
+pub wide-apart-keep_paced-returns : goal.wide-apart-keep_paced-returns-goal
+wide-apart-keep_paced-returns known = elim known.after-if-first.branch [
+  | inl way ↦
+      let o = known.args.out.old in
+      bridge.but (way.value-is 0) (
+        simp way.value-is ((way.keep_behind.ensures.value.0,
+            gives_so o.nregs o.nregs o known.args.out.new _ _ way.keep_behind.ensures.value.1
+              (λ whole. le_refl o.nregs)
+              λ whole area ρ ρ' below k t. inr (
+                inl (way.if-first.is, not-true _ let said = way.if-not-stores.is in grind_qf,
+                  known.requires.3, k t))),
           refl))
+  | inr way ↦ elim way.after-if-first-else-first.branch [
+    | inl way_2 ↦
+        let o = known.args.out.old in
+        bridge.but (way.value-is 0) (
+          simp (way.value-is, way_2.value-is) ((way_2.keep_behind-then-not-stores.ensures.value.0,
+                gives_so o.nregs o.nregs o known.args.out.new _ _
+                  way_2.keep_behind-then-not-stores.ensures.value.1 (λ whole. le_refl o.nregs)
+                  λ whole area ρ ρ' below k t. inr (
+                    inr (way_2.if-first-else-first.is,
+                      not-true _ let said = way_2.if-not-stores-then-first.is in grind_qf,
+                      sym known.requires.3, k t))),
+              refl))
+    | inr way_2 ↦ elim way_2.not-then-first-else-first.branch [
+      | inl way_3 ↦
+          let o = known.args.out.old in
+          bridge.but (way.value-is 0) (
+            simp (way.value-is, way_2.value-is) ((way_2.keep_apart.ensures.value.0,
+                  gives_so o.nregs o.nregs o known.args.out.new _ _ way_2.keep_apart.ensures.value.1
+                    (λ whole. le_refl o.nregs)
+                    λ whole area ρ ρ' below k t. inl (known.requires.3, k t)),
+                refl))
+      | inr way_3 ↦
+          let o = known.args.out.old in
+          bridge.but (way.value-is 0) (
+            simp (way.value-is, way_2.value-is) ((way_2.keep_apart.ensures.value.0,
+                  gives_so o.nregs o.nregs o known.args.out.new _ _ way_2.keep_apart.ensures.value.1
+                    (λ whole. le_refl o.nregs)
+                    λ whole area ρ ρ' below k t. inl (known.requires.3, k t)),
+                refl))
+    ]
+  ]
+]
 
-pub wide-find_way-returns-then-find_ranges-2 : goal.wide-find_way-returns-then-find_ranges-2-goal
-wide-find_way-returns-then-find_ranges-2 known =
-    let a =
-      (simp (known.end-out, known.end-p) at
-        (bridge.beside known.args.out.new known.find_ranges.ensures.value)).0 in
-    let b = known.find_ranges-2.ensures.value in
-    let other =
-      ⊎_elim (λ e. inr (omega known.neg-other.ensures.value))
-        (λ e. inl (omega known.neg-other.ensures.value)) known.requires.3 in
-    bridge.but known.args.out.new (
-      simp (known.end-out, known.end-p) ((b.0, b.1, b.2 ∙ a.2, b.3, b.4,
-            way_later _ _ _ _ _ _ _ _ _ a.6
-              (rw (← a.2) (way_now _ _ _ _ _ _ _ _ known.if-find_ranges-2.is b.6 b.5 other))),
-          refl))
+pub wide-apart-require_apart-require_pair-here-requires :
+    goal.wide-apart-require_apart-require_pair-here-requires-goal
+wide-apart-require_apart-require_pair-here-requires known = grind (usual, elements)
 
-pub wide-find_way-returns-then-find_ranges-3 : goal.wide-find_way-returns-then-find_ranges-3-goal
-wide-find_way-returns-then-find_ranges-3 known =
-    let a =
-      (simp (known.end-out, known.end-p) at
-        (bridge.beside known.args.out.new known.find_ranges.ensures.value)).0 in
-    let b = known.find_ranges-2.ensures.value in
-    let d = known.find_ranges-3.ensures.value in
-    let failed = Gives-more _ _ _ _ _ a.6 b.6 in
-    bridge.but known.args.out.new (
-      simp (known.end-out, known.end-p) ((d.0, d.1, d.2 ∙ b.2 ∙ a.2, d.3, d.4,
-            way_later _ _ _ _ _ _ _ _ _ failed (
-              rw (← (b.2 ∙ a.2))
-                (way_now _ _ _ _ _ _ _ _ known.if-find_ranges-3.is d.6 d.5 known.requires.3))),
-          refl))
-
-pub wide-find_way-returns-then-find_ranges-4 : goal.wide-find_way-returns-then-find_ranges-4-goal
-wide-find_way-returns-then-find_ranges-4 known =
-    let a = known.find_ranges.ensures.value in
-    let b = known.find_ranges-2.ensures.value in
-    let d = known.find_ranges-3.ensures.value in
-    let e = known.find_ranges-4.ensures.value in
-    let other =
-      ⊎_elim (λ e. inr (omega known.neg-other.ensures.value))
-        (λ e. inl (omega known.neg-other.ensures.value)) known.requires.3 in
-    let failed = Gives-more _ _ _ _ _ (Gives-more _ _ _ _ _ a.6 b.6) d.6 in
-    (e.0, e.1, e.2 ∙ d.2 ∙ b.2 ∙ a.2, e.3, e.4,
-      way_later _ _ _ _ _ _ _ _ _ failed (
-        rw (← (d.2 ∙ b.2 ∙ a.2)) (way_now _ _ _ _ _ _ _ _ known.if-find_ranges-4.is e.6 e.5 other)))
-
-pub wide-find_way-returns : goal.wide-find_way-returns-goal
-wide-find_way-returns known =
-    let a = known.find_ranges.ensures.value in
-    let b = known.find_ranges-2.ensures.value in
-    let d = known.find_ranges-3.ensures.value in
-    let e = known.find_ranges-4.ensures.value in
-    (e.0, e.1, e.2 ∙ d.2 ∙ b.2 ∙ a.2, e.3, e.4,
-      Gives-more _ _ _ _ _ (Gives-more _ _ _ _ _ (Gives-more _ _ _ _ _ a.6 b.6) d.6) e.6)
-
-pub wide-jump-returns : goal.wide-jump-returns-goal
-wide-jump-returns known =
-    let f = known.args.f.now in
-    let h = known.args.block.id in
-    let to = known.args.to.id in
-    let tables : TablesSized (record known.args.t.old { list = (known).after-if-has_room.t-list })
-        × Noted f (record known.args.t.old { list = (known).after-if-has_room.t-list }) =
-      grind_qf in
-    bridge.but known.args.t.new (
-      simp known.end-t ((known.end.ensures.value.0,
-          Leaves-in_by f (old_of f) (Olds-of f known.requires.1) _ _ h (jump to)
-            (Leaves-kept _ _ h _ (jump to) tt known.end.ensures.value.1 λ g q. refl) tt,
-          tables.0, tables.1),
-        refl))
-
-both : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both true b e = (refl, e)
-both false b e = absurd (true-false false e refl)
-
-pub wide-leave-returns : goal.wide-leave-returns-goal
-wide-leave-returns known = bridge.but known.args.e.new (
-    simp known.end-e ((((known.branch.ensures.value.0, known.requires.0.1, known.requires.0.2),
-          refl, refl, λ ok. (both _ _ ok).0),
-        (known.borrow-restore.new,
-        gives_so 0 0 _ _ _ _
-          ((simp known.end-e at (bridge.beside known.args.e.new known.restore.ensures.value.1)).0)
-          (λ whole. omega) λ whole area ρ ρ' below p. (p.0, λ ok. p.1 (both _ _ ok).1),
-        λ whole.
-          rw (known.test-more.ensures.value, known.reg.ensures.value) at
-            (known.branch.ensures.value.1 whole))),
-      refl))
-
-pub wide-open_loop-returns : goal.wide-open_loop-returns-goal
-wide-open_loop-returns known =
-    let o = known.args.out.old in
-    let g₁ = known.borrow-label.new in
-    let g₂ = known.borrow-label-2.new in
-    let g₂' = known.borrow-tail_labels.new in
-    let a = known.borrow-fresh.new in
-    let b = known.borrow-fresh-2.new in
-    let g₃ = known.borrow-fresh-3.new in
-    let first = Lines-new g₂' a _ λ w. (known.fresh-done.ensures.value.1 w).0 in
-    let second = Lines-new a b _ λ w. (known.fresh-limit.ensures.value.1 w).0 in
-    let third = Lines-new b g₃ _ λ w. (known.fresh-all.ensures.value.1 w).0 in
-    (known.start.ensures.value.0, known.label-top.ensures.value.1,
-      known.label-after.ensures.value.1, refl, refl, refl, (g₁, g₂, g₂', g₃,
-        labeled_by o g₁ _ known.requires known.label-top.ensures.value.1
-          known.label-top.ensures.value.2,
-        labeled_by g₁ g₂ _ known.label-top.ensures.value.0 known.label-after.ensures.value.1
-          known.label-after.ensures.value.2,
-        known.tail_labels-tail.ensures.value.3,
-        Lines-then g₂' a g₃ [] [] first (Lines-then a b g₃ [] [] second third),
-        known.start.ensures.value.1,
-        λ whole.
-          let w₃ : Whole g₃ = rw known.start.ensures.value.1 at whole in
-          let w₂ = (third.0 w₃).0 in
-          let w₁ = (second.0 w₂).0 in
-          let n₀ : g₂'.nregs ≡ g₂.nregs = known.tail_labels-tail.ensures.value.4 in
-          let n₁ : a.nregs ≡ g₂'.nregs + 1 =
-            ap (λ (x : Func). x.nregs) (known.fresh-done.ensures.value.1 w₁).0 in
-          let n₂ : b.nregs ≡ a.nregs + 1 =
-            ap (λ (x : Func). x.nregs) (known.fresh-limit.ensures.value.1 w₂).0 in
-          let n₃ : g₃.nregs ≡ b.nregs + 1 =
-            ap (λ (x : Func). x.nregs) (known.fresh-all.ensures.value.1 w₃).0 in
-          let n₄ : known.args.out.new.nregs ≡ g₃.nregs =
-            ap (λ (x : Func). x.nregs) known.start.ensures.value.1 in
-          let k₁ = known.label-top.ensures.value.3 in
-          let k₂ = known.label-after.ensures.value.3 in
-          ((omega ((known.fresh-done.ensures.value.1 w₁).1),
-              omega ((known.fresh-limit.ensures.value.1 w₂).1),
-              omega ((known.fresh-all.ensures.value.1 w₃).1)),
-            omega)),
-      rw known.start.ensures.value.1 (
-        Begun-opened g₃ _
-          (omega (known.label-top.ensures.value.1, known.fresh-all.ensures.value.0.0.blocks))),
-      refl, known.tail_labels-tail.ensures.value.1, known.tail_labels-tail.ensures.value.2)
-
-pub wide-require_all-returns : goal.wide-require_all-returns-goal
-wide-require_all-returns known =
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let h = known.args.held.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let plain = known.requires.1 in
-    let turns = known.requires.2 in
-    let way = known.requires.3 in
-    let o = known.borrow-start.new in
-    bridge.but known.turns.result (
-      simp (known.turns.is, known.end-e)
-        (let named : Whole o → Named f t tables w y o.nregs = λ whole.
-              rw
-                ((simp (known.turns.is, known.end-e) at
-                  (bridge.beside known.turns.result known.start.ensures.value.1)).0)
-                (known.requires.5 (
-                  rw
-                    ((simp (known.turns.is, known.end-e) at
-                      (bridge.beside known.turns.result known.start.ensures.value.1)).0)
-                    at whole)) in
-            let up0 : Whole known.borrow-require.new
-                → Named f t tables w y known.borrow-require.new.nregs =
-              λ whole.
-                let (back, more) =
-                  guards_Whole _ _ _ _ _ _ _ known.require-here.ensures.value.3 whole in
-                Named-more f t tables w y _ _ more (named back) in
-            let up1 : Whole known.borrow-require_count.new
-                → Named f t tables w y known.borrow-require_count.new.nregs =
-              λ whole.
-                let (back, more) =
-                  guards_Whole _ _ _ _ _ _ _ known.require_count-here.ensures.value.3 whole in
-                Named-more f t tables w y _ _ more (up0 back) in
-            let up2 : Whole known.borrow-require_picks.new
-                → Named f t tables w y known.borrow-require_picks.new.nregs =
-              λ whole.
-                let (back, more) =
-                  guards_Whole _ _ _ _ _ _ _ known.require_picks-here.ensures.value.3 whole in
-                Named-more f t tables w y _ _ more (up1 back) in
-            let up3 : Whole known.borrow-require_starts.new
-                → Named f t tables w y known.borrow-require_starts.new.nregs =
-              λ whole.
-                let (back, more) =
-                  guards_Whole _ _ _ _ _ _ _ known.require_starts-here.ensures.value.3 whole in
-                Named-more f t tables w y _ _ more (up2 back) in
-            let up4 : Whole known.borrow-require_small.new
-                → Named f t tables w y known.borrow-require_small.new.nregs =
-              λ whole.
-                let (back, more) =
-                  guards_Whole _ _ _ _ _ _ _ known.require_small-here.ensures.value.3 whole in
-                Named-more f t tables w y _ _ more (up3 back) in
-            let asked =
-              all-Asked f t tables h w y plain turns o _ _ _ _ _ _ _ _ _ _ _ _
-                (enough_Turns _ _ turns known.least_wide_turns-least.ensures.value.0
-                  known.least_wide_turns-least.ensures.value.1).0
-                (enough_Turns _ _ turns known.least_wide_turns-least.ensures.value.0
-                  known.least_wide_turns-least.ensures.value.1).1
-                (known.test-enough.ensures.value
-                  ∙ ap (Test.Int Cond.Uge Width.W64 (Operand.Reg y.all)) (
-                      (simp (known.turns.is, known.end-e) at
-                        (bridge.beside known.turns.result known.imm.ensures.value)).0))
-                named known.require-here.ensures.value.3 known.require_count-here.ensures.value.3
-                known.require_picks-here.ensures.value.3 known.require_starts-here.ensures.value.3
-                known.require_small-here.ensures.value.3 in
-            let rounds =
-              sets_Bin w.done.id _ _ BinOp.And w.trip.all y.all _ _
-                (known.imm-kept.ensures.value ∙ ap Operand.Imm known.mask.ensures.value)
-                known.bin_to.ensures.value.1
-                λ whole. omega ((up4 (known.bin_to.ensures.value.1.0 whole).0).1.2) in
-            let zeroes =
-              sets_Move w.done.id _ _ w.done (Operand.Imm 0) _ known.imm-2.ensures.value
-                known.set_limit.ensures.value.0 known.push.ensures.value.1 λ whole. omega in
-            let reach_spares : Spares f t tables.plan.ranges (reach_of w y).turns
-                (reach_of w y).way =
-              elim (tail_cases w) [
-                | inl off ↦ rw (reach_false w y off) known.requires.4
-                | inr on ↦ rw (reach_true w y on) (known.requires.6 on).0.spares
-              ] in
-            (((known.push.ensures.value.0, known.requires.0.1, known.requires.0.2), refl, refl,
-                λ ok. ok),
-              known.require_apart-here.ensures.value.1,
-              subst
-                (λ g.
-                  GuardsFrom w.done.id g known.borrow-push.new y.tests.id
-                    known.require_apart-here.result.id t.head.id (Checked f t tables.plan h w y))
-                ((simp (known.turns.is, known.end-e) at
-                  (bridge.beside known.turns.result known.start.ensures.value.1)).0)
-                (all_tested f t tables h w y plain turns way known.rows_keep_order-first.result o _
-                  _ _ _ _ _ _ known.rows_keep_order-first.ensures.value.0
-                  known.rows_keep_order-first.ensures.value.1 (λ on. (known.requires.6 on).1)
-                  reach_spares named asked rounds
-                  (rw known.reach.ensures.value at known.require_apart-here.ensures.value.3)
-                  known.set_limit.ensures.value.1 zeroes),
-              Begun-Lines _ _ _ _ zeroes.1 (
-                Begun-Lines _ _ _ _ known.set_limit.ensures.value.1.1
-                  known.require_apart-here.ensures.value.2)),
-          refl))
-
-pub wide-run-write-ok-requires : goal.wide-run-write-ok-requires-goal
-wide-run-write-ok-requires known =
-    let x = known.requires in
-    let (scene, out, turns, waiting, rows, unset, blank) = known.body-b.ensures.value in
-    begins known.body-b.result _ _ _ known.args.w known.args.y x.before known.args.out.old x.plain
-      x.filled x.under x.sized x.begun x.labels x.tail_labels x.opening x.turns x.way x.spares
-      x.laps x.tail scene (ap (λ x. x.old) out) turns waiting rows unset blank
-
-pub wide-try_lanes-attempt-requires : goal.wide-try_lanes-attempt-requires-goal
-wide-try_lanes-attempt-requires known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let same_1 = sym (
-      bridge.element_is known.if-seem_halves.guesses known.loop-k.k known.element-guesses.value 0
-        known.element-guesses.is) in
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let y = known.args.y in
-    let plain = known.requires.1 in
-    let inv =
-      (simp (known.len.ensures.value, same_1) at (bridge.beside known.len.result k-holds)).0 in
-    let guessed = known.guess.ensures.value in
-    let roles = guessed.1 ∙ inv.3 in
-    let same = guessed.2 ∙ inv.4 in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, same_1) ((inv.0,
-            record {
-              found = plain.found;
-              sized = (guessed.0, inv.1.1, inv.1.2);
-              noted = inv.2;
-              few = rw roles plain.few;
-              closes = rw roles plain.closes;
-              last = plain.last;
-              counts =
-                  subst (λ (x : Roles). Counts f t x y.count plain.last) (sym roles) plain.counts;
-              listed = guessed.3;
-              hands = guessed.4;
-              tests = plain.tests;
-              ways = plain.ways;
-            },
-            guessed.5,
-            λ w.
-              let (w₀, grew, kept, steps) = inv.6 w in
-              let (u, near) = known.requires.2 w₀ in
-              (rw (roles, same) (Under-more f t known.args.tables.old y plain _ _ kept.0 u),
-                omega grew.counts.4)),
-          refl))
-
-pub wide-try_lanes-returns-then-attempt : goal.wide-try_lanes-returns-then-attempt-goal
-wide-try_lanes-returns-then-attempt known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let same_1 = sym (
-      bridge.element_is known.if-seem_halves.guesses known.loop-k.k known.element-guesses.value 0
-        known.element-guesses.is) in
-    let inv =
-      (simp (known.len.ensures.value, same_1, known.end-tables, known.end-out) at
-        (bridge.beside known.len.result k-holds)).0 in
-    let guessed = known.guess.ensures.value in
-    let roles = guessed.1 ∙ inv.3 in
-    let same = guessed.2 ∙ inv.4 in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, same_1, known.end-tables, known.end-out)
-        (((simp (known.len.ensures.value, same_1, known.end-tables, known.end-out) at
-              (bridge.beside known.len.result known.attempt.ensures.value.0)).0,
-            Tried-after _ _ _ _ known.args.y _ known.loop-k.out _ inv.6 (
-              rw (roles, same, known.if-attempt.is) at
-                ((simp (known.len.ensures.value, same_1, known.end-tables, known.end-out) at
-                  (bridge.beside known.len.result known.attempt.ensures.value.1)).0)),
-            (guessed.0, inv.1.1, inv.1.2), inv.2),
-          refl))
-
-pub wide-try_lanes-loop-k-preserved : goal.wide-try_lanes-loop-k-preserved-goal
-wide-try_lanes-loop-k-preserved known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    loops.ranged_at (known.loop-k.k + 1) grind_qf (record {
+pub wide-apart-require_apart-loop-n-preserved : goal.wide-apart-require_apart-loop-n-preserved-goal
+wide-apart-require_apart-loop-n-preserved known =
+    let n-loop = known.loop-n.invariant in
+    let n-holds = n-loop.holds in
+    loops.ranged_at (known.loop-n.n + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
       holds =
-          let same_1 = sym (
-            bridge.element_is known.if-seem_halves.guesses known.loop-k.k
-              known.element-guesses.value 0 known.element-guesses.is) in
-          let inv =
-            (simp (known.len.ensures.value, same_1) at
-              (bridge.beside known.len.result k-holds)).0 in
-          let guessed = known.guess.ensures.value in
-          bridge.but known.len.result (
-            simp (known.len.ensures.value, same_1) ((known.attempt.ensures.value.0,
-                  (guessed.0, inv.1.1, inv.1.2), inv.2, guessed.1 ∙ inv.3, guessed.2 ∙ inv.4,
-                  guessed.3,
-                  between_more _ _ known.loop-k.out _ inv.6
-                    (rw known.if-attempt.is at known.attempt.ensures.value.1),
-                  guessed.4),
-                refl));
+          let r = known.args.r.now in
+          let o = known.args.out.old in
+          let trip = known.args.trip in
+          let sized = known.requires.4 in
+          let few = sized.2 in
+          let k = known.loop-k.k in
+          let l = known.loop-k-test.is in
+          let outer = known.loop-k.invariant in
+          let first : Whole known.loop-k.out → trip.all.id < known.loop-k.out.nregs = λ w.
+            let (back, more) = guards_Whole _ _ _ _ _ _ _ outer.3 w in
+            omega (known.requires.7 back) in
+          let n = known.loop-n.n in
+          let inner = n-holds in
+          let h =
+            rw
+              (← bridge.element_is r.all k known.element-r-all.value no_range
+                  (known.element-r-all).is,
+                ← bridge.element_is r.all n known.element-r-all-2.value no_range
+                  (known.element-r-all-2).is)
+              at (known.require_pair-here).ensures.value in
+          (h.0, h.1, h.2,
+            λ whole.
+              Guards-more _ _ _ _ _ _ _ _ _ _ inner.3 h.3
+                (λ w area ρ ρ₁ ρ₂ below p q y u. elim (dec_lt y n) [
+                  | yes earlier ↦ p y earlier
+                  | no last ↦
+                      let is : y ≡ n = omega in
+                      rw is (
+                        Told-back trip known.args.first _ _ (get_or r.all k no_range)
+                          (get_or r.all n no_range) ρ ρ₁ below (first w)
+                          (guards_Whole _ _ _ _ _ _ _ inner.3
+                            (guards_Whole _ _ _ _ _ _ _ h.3 whole).0).1
+                          q)
+                ])
+                whole);
     })
 
-pub wide-try_lanes-returns : goal.wide-try_lanes-returns-goal
-wide-try_lanes-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let inv =
-      (simp (known.len.ensures.value, known.end-tables) at
-        (bridge.beside known.len.result k-holds)).0 in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-tables) ((known.end.ensures.value.0,
-            Tried-after _ _ _ _ known.args.y _ known.loop-k.out _ inv.6 (
-              none_Tried _ _ known.requires.1.found _ _ known.args.y _ _ _
-                known.start.ensures.value.1 known.end.ensures.value.1),
-            inv.1, inv.2),
+pub wide-apart-require_apart-loop-k-preserved : goal.wide-apart-require_apart-loop-k-preserved-goal
+wide-apart-require_apart-loop-k-preserved known =
+    let n-loop = known.loop-n.invariant in
+    let n-holds = n-loop.holds in
+    let r = known.args.r.now in
+    let trip = known.args.trip in
+    let k = known.loop-k.k in
+    let outer = known.loop-k.invariant in
+    bridge.but known.k.result (
+      simp known.k.is
+        (let first : Whole known.loop-k.out → trip.all.id < known.loop-k.out.nregs = λ w.
+              let (back, more) = guards_Whole _ _ _ _ _ _ _ outer.3 w in
+              omega (known.requires.7 back) in
+            let inner = (simp known.k.is at (bridge.beside known.k.result n-holds)).0 in
+            (inner.0, inner.1, inner.2,
+              λ whole.
+                Guards-more _ _ _ _ _ _ _ _ _ _ outer.3 inner.3
+                  (λ w area ρ ρ₁ ρ₂ below p q x y u how. elim (dec_lt x k) [
+                    | yes earlier ↦ p x y u (inl earlier)
+                    | no last ↦
+                        let is : x ≡ k = omega in
+                        rw is (
+                          Told-back trip known.args.first _ _ (get_or r.all k no_range)
+                            (get_or r.all y no_range) ρ ρ₁ below (known.requires.7 w)
+                            (guards_Whole _ _ _ _ _ _ _ outer.3
+                              (guards_Whole _ _ _ _ _ _ _ inner.3 whole).0).1
+                            (q y omega))
+                  ])
+                  whole),
           refl))
 
-pub wide-turns_left-returns : goal.wide-turns_left-returns-goal
-wide-turns_left-returns known =
+pub wide-apart-require_apart-returns : goal.wide-apart-require_apart-returns-goal
+wide-apart-require_apart-returns known =
+    let inv = (simp known.end-out at (bridge.beside known.args.out.new known.loop-k.invariant)).0 in
+    bridge.but known.args.out.new (
+      simp known.end-out ((inv.0, inv.1, inv.2,
+          guards_so _ _ _ _ _ _ _ _ inv.3 λ w area ρ ρ' below p.
+            parted known.args.r.now known.args.trip known.args.first _ area ρ ρ' known.requires.4.4
+              known.requires.5 known.requires.6 λ x y u how. p x y u (inl omega)),
+        refl))
+
+neither : (x y : Bool) → not x ≡ true → not y ≡ true → (x ≡ true) ⊎ (y ≡ true) → ⊥
+neither x y p q (inl e) = true≢false (sym p ∙ ap not e)
+neither x y p q (inr e) = true≢false (sym q ∙ ap not e)
+
+pub wide-apart-require_pair-returns-then-against :
+    goal.wide-apart-require_pair-returns-then-against-goal
+wide-apart-require_pair-returns-then-against known = (known.stay_apart.ensures.value.0,
+    known.stay_apart.ensures.value.1, known.stay_apart.ensures.value.2,
+    guards_so _ known.args.out.old known.args.out.new known.args.block.id known.stay_apart.result.id
+      known.args.head.id _ _ known.stay_apart.ensures.value.3
+      λ w area ρ ρ' below p old_a old_b some. inr (p old_a old_b))
+
+pub wide-apart-require_pair-returns : goal.wide-apart-require_pair-returns-goal
+wide-apart-require_pair-returns known =
     let o = known.args.out.old in
-    let x = known.args.c in
-    let gap =
-      Gives-Bin o _ BinOp.Sub known.bin-gap.result x.end (Operand.Reg x.first) _
-        known.reg.ensures.value known.bin-gap.ensures.value.1 in
-    let left =
-      Gives-Bin _ _ BinOp.Mul known.bin-left.result known.bin-gap.result (Operand.Imm x.way) _
-        known.imm.ensures.value known.bin-left.ensures.value.1 in
-    let all =
-      Gives-Bin _ _ BinOp.Add known.bin.result known.bin-left.result (Operand.Imm 1) _
-        known.imm-2.ensures.value known.bin.ensures.value.1 in
-    let two =
-      gives_then o.nregs _ _ o _ _ _ _
-        (λ area ρ ρ'.
-          ρ' known.bin-left.result.id
-          ≡ word BinOp.Mul (word BinOp.Sub (ρ x.end.id) (ρ x.first.id)) x.way)
-        gap left (λ whole. (omega, (gives_Whole _ _ _ _ gap (gives_Whole _ _ _ _ left whole).0).1))
-        λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q. q ∙ ap (λ v. word BinOp.Mul v x.way) p in
-    (known.bin.ensures.value.0,
-      λ whole.
-        (omega ((known.bin.ensures.value.1.1 whole).0,
-            (gives_Whole _ _ _ _ two (gives_Whole _ _ _ _ all whole).0).1),
-          (known.bin.ensures.value.1.1 whole).1),
-      gives_then o.nregs _ _ o _ _ _ _ _ two all
-        (λ whole. (omega, (gives_Whole _ _ _ _ two (gives_Whole _ _ _ _ all whole).0).1))
-        λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q. q ∙ ap (λ v. word BinOp.Add v 1) p)
+    (known.require.ensures.value.0, known.require.ensures.value.1, known.require.ensures.value.2,
+      Guards-more o known.borrow-keep_paced.new known.args.out.new known.args.block.id
+        known.args.block.id known.require.result.id known.args.head.id _ _ _
+        (guards_gives _ o known.borrow-keep_paced.new known.args.block.id known.args.head.id _
+          known.keep_paced-holds.ensures.value.1)
+        known.require.ensures.value.3
+        λ w area ρ ρ₁ ρ₂ below p q old_a old_b some.
+          inl ((let said = known.if-stride-stride.is in grind_qf,
+              let said = known.if-stride-stride.is in grind_qf),
+            p q))
+
+pub wide-apart-span-returns : goal.wide-apart-span-returns-goal
+wide-apart-span-returns known =
+    let a = known.args.a in
+    let trip = known.args.trip in
+    let near = known.requires.1 in
+    let low : known.unsigned.result ≡ of_ℤ w64 a.from = known.unsigned.ensures.value in
+    let wide : known.unsigned-2.result ≡ own a = grind_qf in
+    let way : Lowers known.borrow-bin-3.new known.if-heading-ne1.out (eqb (heading a trip.way) 1)
+        known.bin-first.result known.bin-reach.result known.if-heading-ne1.first =
+      elim (known).if-heading-ne1.branch [
+        | inl v11 ↦
+            rw (v11.out-is, v11.first-is,
+                false_unless_Passes (eqb (heading a trip.way) 1)
+                  λ t. v11.if-heading-ne1.is (known.heading.ensures.value ∙ eq_of_Passes-eqb _ _ t))
+              (comes_down _ _ _ _ _
+                (rw v11.reg.ensures.value at v11.bin-first-then-heading-ne1.ensures.value.1))
+        | inr v11 ↦
+            let one : heading a trip.way ≡ 1 =
+              sym known.heading.ensures.value ∙ omega v11.if-heading-ne1.is in
+            rw (v11.out-is, v11.first-is, one)
+              (stays_up known.borrow-bin-3.new known.bin-first.result known.bin-reach.result)
+      ] in
+    let done =
+      span_lines known.args.out.old known.borrow-bin.new known.borrow-bin-2.new
+        known.borrow-bin-3.new known.if-heading-ne1.out known.args.out.new a trip
+        known.bin-fewer.result known.bin-reach.result known.bin-first.result
+        known.if-heading-ne1.first known.bin-len.result near
+        (rw known.imm.ensures.value at known.bin-fewer.ensures.value.1)
+        (rw known.imm-2.ensures.value at known.bin-reach.ensures.value.1)
+        (rw (known.imm-from.ensures.value, low) at known.bin-first.ensures.value.1) way
+        (rw (known.imm-own.ensures.value, wide) at known.bin-len.ensures.value.1) in
+    (known.bin-len.ensures.value.0, done.0, done.1)
+
+pub wide-apart-stay_apart-returns : goal.wide-apart-stay_apart-returns-goal
+wide-apart-stay_apart-returns known =
+    let R = known.require.ensures.value in
+    (R.0, R.1, R.2,
+      stay_lines known.args.out.old known.borrow-require.new known.borrow-span.new
+        known.borrow-span-2.new known.borrow-bin.new known.borrow-require-2.new
+        known.borrow-bin-2.new known.args.out.new known.args.block.id known.require-here.result.id
+        known.require-next.result.id known.require.result.id known.args.head.id known.args.a
+        known.args.b known.args.trip known.span-x.result.first known.span-x.result.len
+        known.span-y.result.first known.span-y.result.len known.bin-up.result known.bin-down.result
+        known.requires.4 known.requires.5 known.requires.6
+        (rw (known.test-few.ensures.value, known.imm.ensures.value) at
+          known.require-here.ensures.value.3)
+        (known.span-x.ensures.value.1, known.span-x.ensures.value.2)
+        (known.span-y.ensures.value.1, known.span-y.ensures.value.2)
+        (rw known.reg.ensures.value at known.bin-up.ensures.value.1)
+        (rw (known.test.ensures.value, known.reg-2.ensures.value) at
+          known.require-next.ensures.value.3)
+        (rw known.reg-3.ensures.value at known.bin-down.ensures.value.1)
+        (rw (known.test-2.ensures.value, known.reg-4.ensures.value) at R.3))

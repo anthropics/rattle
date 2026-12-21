@@ -1,23 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The branch is part of a call's key.
--- Here no interval variable is in scope but α is. Under [α] the argument x is pa *, outside it is stuck. What f gave under [α] (three times) must not be given outside:
--- there f x is the stuck eliminator on out_s sa, as g x is. With the branch out of the key this file is refused.
+-- The key of a remembered call holds EVERY argument its λ-telescope takes at once.
+-- pick b x y is called three times on let-bound nodes that were all in some call's key before, then pick b x z: same closure, same first two arguments, another third.
+-- With only the first argument in the key this file is refused and its twin under reject/ accepted.
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
 data T : Type 0 where
   lf : T
   nd : T → T → T
 
-f : T → T
-f = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
+pick : Bool → T → T → T
+pick = λ b x y. elim Bool {0} (λ _. T) x y b
 
-g : T → T
-g = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
-
-h : (α : 𝔽) (pa : [α] → T) (sa : Sub T [α ↦ pa *]) (Q : T → Type 0) (qq : (x : T) → Q x) → Q (g (out_s sa))
-h = λ (α : 𝔽) pa sa Q qq.
-  let x : T = out_s sa in
-  let w1 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  let w2 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  let w3 : [α] → Q (g (pa *)) = λ [α]. qq (f x) in
-  qq (f x)
+h : (Q : T → Type 0) → ((x : T) → Q x) → Q (nd lf (nd lf lf))
+h = λ Q qq.
+  let b : Bool = false in
+  let x : T = nd lf lf in
+  let y : T = nd x lf in
+  let z : T = nd lf x in
+  let s1 : Q (nd lf x) = qq (pick b y z) in
+  let s2 : Q (nd x lf) = qq (pick b z y) in
+  let w1 : Q (nd x lf) = qq (pick b x y) in
+  let w2 : Q (nd x lf) = qq (pick b x y) in
+  let w3 : Q (nd x lf) = qq (pick b x y) in
+  qq (pick b x z)

@@ -1,260 +1,240 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `GradedObject`.
+-- What the library has under `Graph`.
 
-pub from mathlib.Algebra.Homology.EulerCharacteristic.GradedObject use
-    euler_char-eq-sum-Finset_of_finrank_support-subset, finrank_support-subset_iff
-unfoldable pub from mathlib.Algebra.Homology.EulerCharacteristic.GradedObject use
-    euler_char, finrank_support
-pub from mathlib.CategoryTheory.GradedObject use GradedObject
-pub from mathlib.CategoryTheory.GradedObject.Associator.GradedObject use
-    ι-map_bifunctor_associator-hom, ι-map_bifunctor_associator-hom_assoc,
-    ι-map_bifunctor_associator-inv, ι-map_bifunctor_associator-inv_assoc
-unfoldable pub from mathlib.CategoryTheory.GradedObject.Associator.GradedObject use
-    map_bifunctor_associator
-pub from mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject use
-    is_iso_map_bifunctor_map_map, map_bifunctor, map_bifunctor-map-app, map_bifunctor-obj-map,
-    map_bifunctor-obj-obj, map_bifunctor_map, map_bifunctor_map-map-app, map_bifunctor_map-obj-map,
-    map_bifunctor_map-obj-obj, map_bifunctor_map_map_iso-hom, map_bifunctor_map_map_iso-inv,
-    map_bifunctor_map_obj, map_bifunctor_map_obj_ext, map_bifunctor_map_obj_ext_iff,
-    ι-map_bifunctor_map_map, ι-map_bifunctor_map_map_assoc, ι-map_bifunctor_map_obj_desc,
-    ι-map_bifunctor_map_obj_desc_assoc
-unfoldable pub from mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject use
-    map_bifunctor_map_map, map_bifunctor_map_map_iso, map_bifunctor_map_obj_desc,
-    ι_map_bifunctor_map_obj
-pub from mathlib.CategoryTheory.GradedObject.Braiding.GradedObject use
-    braided_category, symmetric_category
-pub from mathlib.CategoryTheory.GradedObject.GradedObject use
-    CofanMapObjFun, HasMap, HasMapᵖ, IsIso-of_IsIso_apply, category_of_graded_objects,
-    category_of_graded_objects-comp, category_of_graded_objects-id, coded, cofan_map_obj,
-    cofan_map_obj_comp, comap, comap_eq-hom-app, comap_eq-inv-app, comap_eq_symm, comap_eq_trans,
-    comap_equiv, comap_equiv-counit_iso, comap_equiv-functor, comap_equiv-inverse,
-    comap_equiv-unit_iso, congr_map_map, eq_to_hom-proj, eq_to_hom_apply, eval, eval-map, eval-obj,
-    faithful_total, has_shift, has_zero_hom, has_zero_morphisms, has_zero_object, hom_ext,
-    hom_ext_iff, is_iso_apply_of_is_iso, iso_mk-hom, iso_mk-inv, map, map-map, map-obj, map_iso-hom,
-    map_iso-inv, map_map-comp, map_map-comp_assoc, map_map-id, map_obj_ext, map_obj_ext_iff,
-    map_obj_fun, shift_functor-map_apply, shift_functor-obj_apply, zero_apply, ι-desc_map_obj,
-    ι-desc_map_obj_assoc, ι-map_map, ι-map_map_assoc, ι_map_obj_or_zero-eq,
-    ι_map_obj_or_zero-eq-zero, ι_map_obj_or_zero-map_map, ι_map_obj_or_zero-map_map_assoc
-unfoldable pub from mathlib.CategoryTheory.GradedObject.GradedObject use
-    comap_eq, desc_map_obj, is_colimit_cofan_map_obj, is_colimit_cofan_map_obj_comp, iso_mk,
-    map_iso, map_map, map_obj, total, ι_map_obj, ι_map_obj_or_zero
-pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject use
-    HasGoodTensorTensor₂₃, HasGoodTensorTensor₂₃ᵖ, HasGoodTensor₁₂Tensor, HasGoodTensor₁₂Tensorᵖ,
-    HasLeftTensor₃ObjExt, HasLeftTensor₃ObjExtᵖ, HasTensor, HasTensorᵖ, HasTensor₄ObjExt,
-    HasTensor₄ObjExtᵖ, finite_elem_prod, finite_elem_prod_nat, monoidal_category
-pub from mathlib.CategoryTheory.GradedObject.Single.GradedObject use
-    single-map-single_obj_apply_iso-hom, single-map-single_obj_apply_iso-hom_assoc,
-    single-map-single_obj_apply_iso_of_eq-hom, single_comp_eval-hom-app, single_comp_eval-inv-app,
-    single_obj_apply_iso, single_obj_apply_iso-inv-single-map,
-    single_obj_apply_iso-inv-single-map_assoc, single_obj_apply_iso_of_eq-inv-single-map, single₀
-unfoldable pub from mathlib.CategoryTheory.GradedObject.Single.GradedObject use
-    is_initial_single_obj_apply, single, single_comp_eval, single_obj_apply_iso_of_eq
-pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject use
-    BifunctorComp₁₂IndexData, BifunctorComp₂₃IndexData, HasGoodTrifunctor₁₂Obj,
-    HasGoodTrifunctor₁₂Objᵖ, HasGoodTrifunctor₂₃Obj, HasGoodTrifunctor₂₃Objᵖ,
-    cofan₃_map_bifunctor_bifunctor₂₃_map_obj, cofan₃_map_bifunctor₁₂_bifunctor_map_obj,
-    has_map_prod_obj, map_bifunctor_bifunctor₂₃_map_obj_ext,
-    map_bifunctor_bifunctor₂₃_map_obj_ext_iff, map_bifunctor₁₂_bifunctor_map_obj_ext,
-    map_bifunctor₁₂_bifunctor_map_obj_ext_iff, map_trifunctor, map_trifunctor-map-app-app,
-    map_trifunctor-obj, map_trifunctor_map, map_trifunctor_map-map-app-app, map_trifunctor_map-obj,
-    map_trifunctor_map_functor_obj, map_trifunctor_map_functor_obj-map-app,
-    map_trifunctor_map_functor_obj-obj-map, map_trifunctor_map_functor_obj-obj-obj,
-    map_trifunctor_map_iso-hom, map_trifunctor_map_iso-inv,
-    map_trifunctor_map_nat_trans-app-app-app, map_trifunctor_map_obj, map_trifunctor_map_obj_ext,
-    map_trifunctor_map_obj_ext_iff, map_trifunctor_obj, map_trifunctor_obj-map-app,
-    map_trifunctor_obj-obj-map, map_trifunctor_obj-obj-obj, ι-map_bifunctor_bifunctor₂₃_desc,
-    ι-map_bifunctor_bifunctor₂₃_desc_assoc, ι-map_bifunctor_comp₁₂_map_obj_iso-hom,
-    ι-map_bifunctor_comp₁₂_map_obj_iso-hom_assoc, ι-map_bifunctor_comp₁₂_map_obj_iso-inv,
-    ι-map_bifunctor_comp₁₂_map_obj_iso-inv_assoc, ι-map_bifunctor_comp₂₃_map_obj_iso-hom,
-    ι-map_bifunctor_comp₂₃_map_obj_iso-hom_assoc, ι-map_bifunctor_comp₂₃_map_obj_iso-inv,
-    ι-map_bifunctor_comp₂₃_map_obj_iso-inv_assoc, ι-map_bifunctor₁₂_bifunctor_desc,
-    ι-map_bifunctor₁₂_bifunctor_desc_assoc, ι-map_trifunctor_map_map,
-    ι-map_trifunctor_map_map_assoc, ι_map_bifunctor_bifunctor₂₃_map_obj-eq,
-    ι_map_bifunctor_bifunctor₂₃_map_obj-eq_assoc, ι_map_bifunctor₁₂_bifunctor_map_obj-eq,
-    ι_map_bifunctor₁₂_bifunctor_map_obj-eq_assoc
-unfoldable pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject use
-    is_colimit_cofan₃_map_bifunctor_bifunctor₂₃_map_obj,
-    is_colimit_cofan₃_map_bifunctor₁₂_bifunctor_map_obj, map_bifunctor_bifunctor₂₃_desc,
-    map_bifunctor_comp₁₂_map_obj_iso, map_bifunctor_comp₂₃_map_obj_iso,
-    map_bifunctor₁₂_bifunctor_desc, map_trifunctor_map_iso, map_trifunctor_map_map,
-    map_trifunctor_map_nat_trans, ι_map_bifunctor_bifunctor₂₃_map_obj,
-    ι_map_bifunctor₁₂_bifunctor_map_obj, ι_map_trifunctor_map_obj
-pub from mathlib.CategoryTheory.GradedObject.Unitor.GradedObject use
-    TriangleIndexData, map_bifunctor-triangle, map_bifunctor_left_unitor-HasMap,
-    map_bifunctor_left_unitor-inv_apply, map_bifunctor_left_unitor-inv_naturality,
-    map_bifunctor_left_unitor-inv_naturality_assoc, map_bifunctor_left_unitor_cofan,
-    map_bifunctor_left_unitor_cofan_inj, map_bifunctor_left_unitor_cofan_inj_assoc,
-    map_bifunctor_left_unitor_naturality, map_bifunctor_left_unitor_naturality_assoc,
-    map_bifunctor_obj_obj_single₀_iso-hom, map_bifunctor_obj_obj_single₀_iso-inv,
-    map_bifunctor_obj_single₀_obj_iso-hom, map_bifunctor_obj_single₀_obj_iso-inv,
-    map_bifunctor_right_unitor-HasMap, map_bifunctor_right_unitor-inv_apply,
-    map_bifunctor_right_unitor-inv_naturality, map_bifunctor_right_unitor-inv_naturality_assoc,
-    map_bifunctor_right_unitor_cofan, map_bifunctor_right_unitor_cofan_inj,
-    map_bifunctor_right_unitor_cofan_inj_assoc, map_bifunctor_right_unitor_naturality,
-    map_bifunctor_right_unitor_naturality_assoc, ι-map_bifunctor_left_unitor-hom_apply,
-    ι-map_bifunctor_left_unitor-hom_apply_assoc, ι-map_bifunctor_right_unitor-hom_apply,
-    ι-map_bifunctor_right_unitor-hom_apply_assoc
-unfoldable pub from mathlib.CategoryTheory.GradedObject.Unitor.GradedObject use
-    map_bifunctor_left_unitor, map_bifunctor_left_unitor_cofan_is_colimit,
-    map_bifunctor_obj_obj_single₀_is_initial, map_bifunctor_obj_obj_single₀_iso,
-    map_bifunctor_obj_single₀_obj_is_initial, map_bifunctor_obj_single₀_obj_iso,
-    map_bifunctor_right_unitor, map_bifunctor_right_unitor_cofan_is_colimit
-pub mod BifunctorComp₁₂IndexData where
-  pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.BifunctorComp₁₂IndexData use
-      coded, hpq
-pub mod BifunctorComp₂₃IndexData where
-  pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.BifunctorComp₂₃IndexData use
-      coded, hpq
-pub mod CofanMapObjFun where
-  pub from mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun use
-      coded, has_map, inj_iso-hom, inj_iso-hom_assoc, mk, ι_map_obj-iso-inv, ι_map_obj-iso-inv_assoc
-  unfoldable pub from mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun use iso
-pub mod HasGoodTensorTensor₂₃ where
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasGoodTensorTensor₂₃ use
-      encodes, fold, mere, «unfold»
-pub mod HasGoodTensor₁₂Tensor where
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasGoodTensor₁₂Tensor use
-      encodes, fold, mere, «unfold»
-pub mod HasGoodTrifunctor₁₂Obj where
-  pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.HasGoodTrifunctor₁₂Obj use
-      encodes, fold, has_map, mere, «unfold»
-pub mod HasGoodTrifunctor₂₃Obj where
-  pub from mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.HasGoodTrifunctor₂₃Obj use
-      encodes, fold, has_map, mere, «unfold»
-pub mod HasLeftTensor₃ObjExt where
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasLeftTensor₃ObjExt use
-      encodes, fold, mere, «unfold»
-pub mod HasMap where
-  pub from mathlib.CategoryTheory.GradedObject.GradedObject.HasMap use
-      comp, encodes, fold, mere, of_iso, «unfold»
-pub mod HasTensor where
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasTensor use
-      encodes, fold, mere, of_iso, «unfold»
-pub mod HasTensor₄ObjExt where
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasTensor₄ObjExt use
-      encodes, fold, mere, «unfold»
-pub mod Monoidal where
-  pub from mathlib.CategoryTheory.GradedObject.Braiding.GradedObject.Monoidal use
-      braiding_naturality_left, braiding_naturality_right, hexagon_forward, hexagon_reverse,
-      symmetry, symmetry_assoc
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal use
-      associator_naturality, has_map_tensor_unit_left, has_map_tensor_unit_right,
-      has_tensor_tensor_unit, has_tensor_tensor_unit_left, id-tensor_hom-id,
-      left_tensor-tensor_obj₃_ext, left_unitor-inv_apply, left_unitor_naturality,
-      left_unitor_naturality_assoc, pentagon, pentagon_inv, pentagon_inv_assoc,
-      right_unitor-inv_apply, right_unitor_naturality, right_unitor_naturality_assoc,
-      tensor_hom-comp-tensor_hom, tensor_hom-comp-tensor_hom_assoc, tensor_hom_def, tensor_iso-hom,
-      tensor_iso-inv, tensor_obj, tensor_obj_ext, tensor_obj_ext_iff, tensor_obj₃'_ext,
-      tensor_obj₃_ext, tensor_obj₄_ext, tensor_unit, triangle, triangle_index_data, whisker_left,
-      whisker_right, ι-tensor_hom, ι-tensor_hom_assoc, ι-tensor_obj_desc, ι-tensor_obj_desc_assoc,
-      ι_tensor_obj₃'-associator-hom, ι_tensor_obj₃'-associator-hom_assoc, ι_tensor_obj₃'-eq,
-      ι_tensor_obj₃'-eq_assoc, ι_tensor_obj₃'-tensor_hom, ι_tensor_obj₃'-tensor_hom_assoc,
-      ι_tensor_obj₃-associator-inv, ι_tensor_obj₃-associator-inv_assoc, ι_tensor_obj₃-eq,
-      ι_tensor_obj₃-eq_assoc, ι_tensor_obj₃-tensor_hom, ι_tensor_obj₃-tensor_hom_assoc,
-      ι_tensor_obj₄-eq, ρ₁₂, ρ₂₃
-  unfoldable pub from mathlib.CategoryTheory.GradedObject.Braiding.GradedObject.Monoidal use
-      braiding
-  unfoldable pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal use
-      associator, is_initial_tensor_unit_apply, left_unitor, right_unitor, r₁₂₃, tensor_hom,
-      tensor_iso, tensor_obj_desc, tensor_unit₀, ι_tensor_obj, ι_tensor_obj₃, ι_tensor_obj₃',
-      ι_tensor_obj₄
-pub mod TriangleIndexData where
-  pub from mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.TriangleIndexData use
-      coded, hp₁₂, hp₂₃, h₁, h₃, r-zero, ρ₁₂, ρ₂₃
+pub from mathlib.Combinatorics.Graph.Basic use Graph
+pub from mathlib.Combinatorics.Graph.Basic.Graph use
+    Adj, Compatible, Inc, IsLink-Inc-left, IsLink-Inc-right, IsLink-IsLink-iff,
+    IsLink-IsLink-iff_Sym2-eq, IsLink-IsLink-iff_eq, IsLink-adj, IsLink-comm, IsLink-edge-mem,
+    IsLink-eq-and-eq-or-eq-and-eq, IsLink-iff_Inc, IsLink-left_eq-or-eq, IsLink-left_eq_of_right_ne,
+    IsLink-left_mem, IsLink-left_unique, IsLink-of_Compatible, IsLink-right_eq-or-eq,
+    IsLink-right_mem, IsLink-right_unique, IsLink-self_iff, IsLink-self_iffᵖ, IsLink-symm, IsLinkᵖ,
+    IsLoopAt, IsNonloopAt, banana-Adj, banana-Inc, banana-IsLink, banana-IsLoopAt,
+    banana-IsNonloopAt, banana-empty, banana_comm, bouquet, bouquet-Adj, bouquet-Inc,
+    bouquet-IsLink, bouquet-IsLoopAt, bouquet-empty, coded, copy-IsLink, copy-eq,
+    edge-mem_iff_exists_IsLink, edge_set-banana, edge_set-copy, edge_set-eq-empty,
+    edge_set-eq-set_of_pred_exists_IsLink, edge_set-no_edge, eq-bouquet_iff,
+    eq-bouquet_of_Subsingleton, eq-or-eq_of_IsLink_of_IsLink, exists_IsLink_of_mem-edge_set,
+    exists_eq-bouquet, ext, ext_Inc, ext_iff, incidence_set-subset-edge_set, is_link_symm,
+    left_mem_of_IsLink, loop_set-subset-incidence_set, mem-incidence_set, mem-loop_set, mk-eq_self,
+    no_edge-IsLink, not-Inc_of_not_mem-edge_set, not-IsLink_of_not_mem-edge_set,
+    not-IsLink_of_not_mem-edge_setᵖ, not-IsNonloopAt-bouquet, of_defaults, vertex_set-banana,
+    vertex_set-bouquet, vertex_set-copy, vertex_set-no_edge
+unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph use
+    Adjᵖ, Compatibleᵖ, Incᵖ, IsLoopAtᵖ, IsNonloopAtᵖ, banana, copy, incidence_set, loop_set, no_edge
+pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph use
+    IsBond, IsBridge, IsEdgeCut, IsLink-mem-edge_cut_iff, edge_cut-eq-empty_iff,
+    edge_cut-subset-edge_set, edge_cut-symm_diff, edge_cut-vertex_set-diff, mem-edge_cut_iff
+unfoldable pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph use
+    IsBondᵖ, IsBridgeᵖ, IsEdgeCutᵖ, edge_cut
+pub from mathlib.Combinatorics.Graph.Delete.Graph use
+    delete_edges-Inc, delete_edges-IsLink, delete_edges-IsLoopAt, delete_edges-delete_edges,
+    delete_edges-empty, delete_edges-le, delete_edges_mono_left, delete_verts-IsLink,
+    delete_verts-empty, delete_verts-le, edge_set-delete_edges, edge_set-delete_verts,
+    edge_set-induce, edge_set-restrict, induce-IsLink, induce-le, induce-le_iff, induce-vertex_set,
+    restrict-Inc, restrict-IsLink, restrict-IsLoopAt, restrict-edge_set-inter,
+    restrict-edge_set-sdiff-eq-delete_edges, restrict-eq-delete_edges, restrict-eq_self_iff,
+    restrict-inter-edge_set, restrict-le, restrict-restrict, restrict_mono_left,
+    restrict_mono_right, restrict_self, vertex_set-delete_edges, vertex_set-delete_verts,
+    vertex_set-induce, vertex_set-restrict
+unfoldable pub from mathlib.Combinatorics.Graph.Delete.Graph use
+    delete_edges, delete_verts, induce, restrict
+pub from mathlib.Combinatorics.Graph.Lattice.Graph use
+    Disjoint-iff, edge_set-inf, inf-Inc_iff, inf-IsLink, inf-IsLoopAt_iff, inf-IsNonloopAt_iff,
+    semilattice_inf, vertex_set-inf
+pub from mathlib.Combinatorics.Graph.Maps.Graph use
+    IsLink-map, edge_set-map, map-Adj, map-Inc, map-IsLink, map-IsLoopAt, map-eq_of_EqOn, map-id,
+    map-map, map_mono, vertex_set-map
+unfoldable pub from mathlib.Combinatorics.Graph.Maps.Graph use map
+pub from mathlib.Combinatorics.Graph.Simple.Graph use
+    IsLink-eq, IsLink-ne, Loopless, Looplessᵖ, Simple, Simple-to_loopless, Simpleᵖ,
+    edge_set-of_simple_graph, not-Adj_self, not-IsLoopAt, of_simple_graph, of_simple_graph-Adj_iff,
+    of_simple_graph-IsLink, simple_bot, simple_no_edge, to_simple_graph-Adj,
+    to_simple_graph-Adj_iff, to_simple_graph_mono,
+    vertex_set-Nontrivial_of_edge_set-Nonempty_of_Loopless, vertex_set-of_simple_graph
+unfoldable pub from mathlib.Combinatorics.Graph.Simple.Graph use
+    to_simple_graph, to_simple_graph_of_simple_graph_iso
+pub from mathlib.Combinatorics.Graph.Subgraph.Graph use
+    IsClosedSubgraph, IsClosedSubgraphᵖ, IsInducedSubgraph, IsInducedSubgraphᵖ, IsLink-mono,
+    IsSpanningSubgraph, IsSpanningSubgraphᵖ, IsSubgraph, IsSubgraphᵖ, bot-IsClosedSubgraph,
+    edge_set-bot, eq-bot-or-vertex_set-Nonempty, inhabited, le-no_edge_iff,
+    le_iff_Compatible-subset-subset, ne-bot_iff, ne-bot_of_mem-vertex_set, no_edge-empty,
+    no_edge-le_iff, not-Disjoint_of_mem-mem, order_bot, partial_order, vertex_set-bot,
+    vertex_set-eq-empty_iff, vertex_set-not-Nonempty_iff,
+    vertex_set-ssubset-or-edge_set-ssubset_of_lt
+pub mod Adj where
+  pub from mathlib.Combinatorics.Graph.Basic.Graph.Adj use
+      comm, fold, has_symm, left_mem, right_mem, symm, «unfold»
+  pub from mathlib.Combinatorics.Graph.Maps.Graph.Adj use map
+  pub from mathlib.Combinatorics.Graph.Simple.Graph.Adj use ne
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.Adj use mono
+pub mod Compatible where
+  pub from mathlib.Combinatorics.Graph.Basic.Graph.Compatible use
+      IsLink-congr, fold, has_refl, has_symm, of_Disjoint-edge_set, refl, rfl, symm, «unfold»
+  pub from mathlib.Combinatorics.Graph.Lattice.Graph.Compatible use edge_set-inf
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.Compatible use
+      anti, anti_left, anti_right, ext, le_iff, of_ge, of_le, of_le-le
+pub mod Inc where
+  pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use
+      Inc-other, IsLink-other, IsLoopAt-or-IsNonloopAt, edge-mem, eq-Inc_iff_IsLink-eq-IsLink,
+      eq-or-eq-or-eq, eq-or-eq_of_IsLink, eq_of_IsLink_of_ne_left, fold, of_Compatible, «unfold»,
+      vertex-mem
+  pub from mathlib.Combinatorics.Graph.Maps.Graph.Inc use map
+  pub from mathlib.Combinatorics.Graph.Simple.Graph.Inc use is_nonloop_at
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.Inc use mono
+  unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use other
+pub mod IsBond where
+  pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsBond use
+      IsBridge-delete_edges, fold, is_edge_cut, nonempty, of_IsClosedSubgraph,
+      singleton_iff_IsBridge, subset, «unfold»
+pub mod IsBridge where
+  pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsBridge use
+      IsBond-singleton, IsEdgeCut-singleton, anti_of_mem, fold, mem-edge_set, of_IsClosedSubgraph,
+      «unfold»
+pub mod IsClosedSubgraph where
+  pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsClosedSubgraph use
+      IsBridge-iff, edge_cut-subset-edge_set, is_bond, is_edge_cut
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsClosedSubgraph use
+      Adj-congr, Inc-congr, IsLink-congr, anti_right, bot_iff, closed, encodes, iff,
+      is_induced_subgraph, is_partial_order, mem-Tfae_of_IsLink, mem_iff_of_Adj, mem_iff_of_IsLink,
+      mere, mk, mk', rfl, trans
+pub mod IsEdgeCut where
+  pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsEdgeCut use
+      anti_of_subset, exists_edge_cut, exists_of_IsLink, fold, inter-edge_set_of_le,
+      left_of_symm_diff, of_IsClosedSubgraph, right_of_symm_diff, subset-edge_set, symm_diff,
+      «unfold»
+pub mod IsInducedSubgraph where
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsInducedSubgraph use
+      Adj-congr, IsLink-congr, IsLink-of_mem-mem, anti_right, bot_iff, encodes, ext_of_vertex_set,
+      iff, is_partial_order, le, le_of_le-subset, mere, mk, not-IsClosedSubgraph_iff_exists_Adj,
+      not-IsClosedSubgraph_iff_exists_IsLink, rfl, trans
+pub mod IsLoopAt where
+  pub from mathlib.Combinatorics.Graph.Basic.Graph.IsLoopAt use
+      edge-mem, eq_of_Inc, fold, iff_Inc-not-IsNonloopAt, inc, not-IsNonloopAt, of_Compatible,
+      «unfold», vertex-mem
+  pub from mathlib.Combinatorics.Graph.Maps.Graph.IsLoopAt use map
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsLoopAt use mono
+pub mod IsNonloopAt where
+  pub from mathlib.Combinatorics.Graph.Basic.Graph.IsNonloopAt use
+      edge-mem, fold, iff_Inc-not-IsLoopAt, inc, not-IsLoopAt, of_Compatible, «unfold», vertex-mem
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsNonloopAt use mono
+pub mod IsSpanningSubgraph where
+  pub from mathlib.Combinatorics.Graph.Maps.Graph.IsSpanningSubgraph use map
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSpanningSubgraph use
+      anti_right, banana_mono, bot_iff, encodes, ext_of_edge_set, iff, intro, is_partial_order, le,
+      mere, mk, mono_left, rfl, trans, vertex_set-eq
+pub mod IsSubgraph where
+  pub from mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsSubgraph use edge_cut-eq-inter
+  pub from mathlib.Combinatorics.Graph.Maps.Graph.IsSubgraph use map
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph use
+      Inc-EqOn, Inc-congr, IsLink-EqOn, IsLink-iff, IsLink-iff', IsLink-mono, IsLoopAt-EqOn,
+      IsLoopAt-congr, IsNonloopAt-EqOn, IsNonloopAt-congr, antisymm, compatible, compatible',
+      edge_set_mono, encodes, iff, iff_le, mere, mk, not-IsInducedSubgraph_iff, trans,
+      vertex_set_mono
+pub mod Loopless where
+  pub from mathlib.Combinatorics.Graph.Simple.Graph.Loopless use
+      anti, encodes, iff, iff_forall_ne_of_Adj, mere, mk, not-IsLoopAt
+pub mod Simple where
+  pub from mathlib.Combinatorics.Graph.Simple.Graph.Simple use
+      anti, encodes, eq_of_IsLink, iff, intro, mere, mk
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.GradedObject.Associator.GradedObject.ι-map_bifunctor_associator-hom,
-      mathlib.CategoryTheory.GradedObject.Associator.GradedObject.ι-map_bifunctor_associator-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Associator.GradedObject.ι-map_bifunctor_associator-inv,
-      mathlib.CategoryTheory.GradedObject.Associator.GradedObject.ι-map_bifunctor_associator-inv_assoc,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.map_bifunctor_map_map_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.map_bifunctor_map_map_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.ι-map_bifunctor_map_map,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.ι-map_bifunctor_map_map_assoc,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.ι-map_bifunctor_map_obj_desc,
-      mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject.ι-map_bifunctor_map_obj_desc_assoc,
-      mathlib.CategoryTheory.GradedObject.Braiding.GradedObject.Monoidal.symmetry,
-      mathlib.CategoryTheory.GradedObject.Braiding.GradedObject.Monoidal.symmetry_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.id-tensor_hom-id,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.left_unitor_naturality,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.left_unitor_naturality_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.right_unitor_naturality,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.right_unitor_naturality_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.tensor_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.tensor_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι-tensor_hom,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι-tensor_hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι-tensor_obj_desc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι-tensor_obj_desc_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃'-associator-hom,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃'-associator-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃'-tensor_hom,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃'-tensor_hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃-associator-inv,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃-associator-inv_assoc,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃-tensor_hom,
-      mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.ι_tensor_obj₃-tensor_hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single-map-single_obj_apply_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single-map-single_obj_apply_iso-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single_comp_eval-hom-app,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single_comp_eval-inv-app,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single_obj_apply_iso-inv-single-map,
-      mathlib.CategoryTheory.GradedObject.Single.GradedObject.single_obj_apply_iso-inv-single-map_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.map_trifunctor_map_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.map_trifunctor_map_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.map_trifunctor_map_nat_trans-app-app-app,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_bifunctor₂₃_desc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_bifunctor₂₃_desc_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₁₂_map_obj_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₁₂_map_obj_iso-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₁₂_map_obj_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₁₂_map_obj_iso-inv_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₂₃_map_obj_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₂₃_map_obj_iso-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₂₃_map_obj_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor_comp₂₃_map_obj_iso-inv_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor₁₂_bifunctor_desc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_bifunctor₁₂_bifunctor_desc_assoc,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_trifunctor_map_map,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.ι-map_trifunctor_map_map_assoc,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_left_unitor_cofan_inj,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_obj_obj_single₀_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_obj_obj_single₀_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_obj_single₀_obj_iso-hom,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_obj_single₀_obj_iso-inv,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.map_bifunctor_right_unitor_cofan_inj,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.ι-map_bifunctor_left_unitor-hom_apply,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.ι-map_bifunctor_left_unitor-hom_apply_assoc,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.ι-map_bifunctor_right_unitor-hom_apply,
-      mathlib.CategoryTheory.GradedObject.Unitor.GradedObject.ι-map_bifunctor_right_unitor-hom_apply_assoc,
-      mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun.inj_iso-hom,
-      mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun.inj_iso-hom_assoc,
-      mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun.ι_map_obj-iso-inv,
-      mathlib.CategoryTheory.GradedObject.GradedObject.CofanMapObjFun.ι_map_obj-iso-inv_assoc,
-      mathlib.CategoryTheory.GradedObject.GradedObject.category_of_graded_objects-comp,
-      mathlib.CategoryTheory.GradedObject.GradedObject.category_of_graded_objects-id,
-      mathlib.CategoryTheory.GradedObject.GradedObject.comap_eq-hom-app,
-      mathlib.CategoryTheory.GradedObject.GradedObject.comap_eq-inv-app,
-      mathlib.CategoryTheory.GradedObject.GradedObject.eq_to_hom-proj,
-      mathlib.CategoryTheory.GradedObject.GradedObject.iso_mk-hom,
-      mathlib.CategoryTheory.GradedObject.GradedObject.iso_mk-inv,
-      mathlib.CategoryTheory.GradedObject.GradedObject.map_iso-hom,
-      mathlib.CategoryTheory.GradedObject.GradedObject.map_iso-inv,
-      mathlib.CategoryTheory.GradedObject.GradedObject.map_map-comp,
-      mathlib.CategoryTheory.GradedObject.GradedObject.map_map-id,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι-desc_map_obj,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι-desc_map_obj_assoc,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι-map_map,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι-map_map_assoc,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι_map_obj_or_zero-map_map,
-      mathlib.CategoryTheory.GradedObject.GradedObject.ι_map_obj_or_zero-map_map_assoc)
+pub ruleset simps = (mathlib.Combinatorics.Graph.Basic.Graph.Compatible.rfl,
+    mathlib.Combinatorics.Graph.Basic.Graph.Inc.Inc-other,
+    mathlib.Combinatorics.Graph.Basic.Graph.Inc.IsLink-other,
+    mathlib.Combinatorics.Graph.Basic.Graph.IsLink-self_iff,
+    mathlib.Combinatorics.Graph.Basic.Graph.IsLink-self_iffᵖ,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-Adj,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-Inc,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-IsLink,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-IsLoopAt,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-IsNonloopAt,
+    mathlib.Combinatorics.Graph.Basic.Graph.banana-empty,
+    mathlib.Combinatorics.Graph.Basic.Graph.copy-eq,
+    mathlib.Combinatorics.Graph.Basic.Graph.edge_set-no_edge,
+    mathlib.Combinatorics.Graph.Basic.Graph.mem-incidence_set,
+    mathlib.Combinatorics.Graph.Basic.Graph.mem-loop_set,
+    mathlib.Combinatorics.Graph.Basic.Graph.mk-eq_self,
+    mathlib.Combinatorics.Graph.Basic.Graph.not-Inc_of_not_mem-edge_set,
+    mathlib.Combinatorics.Graph.Basic.Graph.not-IsLink_of_not_mem-edge_set,
+    mathlib.Combinatorics.Graph.Basic.Graph.not-IsLink_of_not_mem-edge_setᵖ,
+    mathlib.Combinatorics.Graph.Basic.Graph.vertex_set-banana,
+    mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.edge_cut-symm_diff,
+    mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.edge_cut-vertex_set-diff,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-Inc,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-IsLink,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-IsLoopAt,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-delete_edges,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-empty,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges-le,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_verts-IsLink,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_verts-empty,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_verts-le,
+    mathlib.Combinatorics.Graph.Delete.Graph.edge_set-delete_edges,
+    mathlib.Combinatorics.Graph.Delete.Graph.edge_set-delete_verts,
+    mathlib.Combinatorics.Graph.Delete.Graph.edge_set-restrict,
+    mathlib.Combinatorics.Graph.Delete.Graph.induce-IsLink,
+    mathlib.Combinatorics.Graph.Delete.Graph.induce-le_iff,
+    mathlib.Combinatorics.Graph.Delete.Graph.induce-vertex_set,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-Inc,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-IsLink,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-IsLoopAt,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-edge_set-inter,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-edge_set-sdiff-eq-delete_edges,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-eq_self_iff,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-inter-edge_set,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-le,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict-restrict,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict_self,
+    mathlib.Combinatorics.Graph.Delete.Graph.vertex_set-delete_edges,
+    mathlib.Combinatorics.Graph.Delete.Graph.vertex_set-delete_verts,
+    mathlib.Combinatorics.Graph.Delete.Graph.vertex_set-restrict,
+    mathlib.Combinatorics.Graph.Lattice.Graph.Disjoint-iff,
+    mathlib.Combinatorics.Graph.Lattice.Graph.inf-Inc_iff,
+    mathlib.Combinatorics.Graph.Lattice.Graph.inf-IsLoopAt_iff,
+    mathlib.Combinatorics.Graph.Lattice.Graph.inf-IsNonloopAt_iff,
+    mathlib.Combinatorics.Graph.Maps.Graph.edge_set-map,
+    mathlib.Combinatorics.Graph.Maps.Graph.map-Adj, mathlib.Combinatorics.Graph.Maps.Graph.map-Inc,
+    mathlib.Combinatorics.Graph.Maps.Graph.map-IsLink,
+    mathlib.Combinatorics.Graph.Maps.Graph.map-IsLoopAt,
+    mathlib.Combinatorics.Graph.Maps.Graph.map-id, mathlib.Combinatorics.Graph.Maps.Graph.map-map,
+    mathlib.Combinatorics.Graph.Maps.Graph.vertex_set-map,
+    mathlib.Combinatorics.Graph.Simple.Graph.Inc.is_nonloop_at,
+    mathlib.Combinatorics.Graph.Simple.Graph.not-IsLoopAt,
+    mathlib.Combinatorics.Graph.Simple.Graph.of_simple_graph-Adj_iff,
+    mathlib.Combinatorics.Graph.Simple.Graph.to_simple_graph-Adj,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsClosedSubgraph.bot_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsClosedSubgraph.rfl,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsInducedSubgraph.bot_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsInducedSubgraph.rfl,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsSpanningSubgraph.bot_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsSpanningSubgraph.rfl,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph.iff_le,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.bot-IsClosedSubgraph,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.edge_set-bot,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.le-no_edge_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.ne-bot_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.no_edge-le_iff,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.vertex_set-bot,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.vertex_set-not-Nonempty_iff)
 
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal.has_map_tensor_unit_right,
-      mathlib.CategoryTheory.GradedObject.Trifunctor.GradedObject.has_map_prod_obj,
-      mathlib.CategoryTheory.GradedObject.GradedObject.category_of_graded_objects,
-      mathlib.CategoryTheory.GradedObject.GradedObject.has_shift,
-      mathlib.CategoryTheory.GradedObject.GradedObject.is_iso_apply_of_is_iso)
+pub ruleset gcongr = (mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsBridge.anti_of_mem,
+    mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsEdgeCut.anti_of_subset,
+    mathlib.Combinatorics.Graph.Connected.EdgeCut.Graph.IsEdgeCut.of_IsClosedSubgraph,
+    mathlib.Combinatorics.Graph.Delete.Graph.delete_edges_mono_left,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict_mono_left,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict_mono_right,
+    mathlib.Combinatorics.Graph.Maps.Graph.IsSpanningSubgraph.map,
+    mathlib.Combinatorics.Graph.Maps.Graph.IsSubgraph.map,
+    mathlib.Combinatorics.Graph.Maps.Graph.map-eq_of_EqOn,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.Adj.mono,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.Inc.mono,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsLink-mono,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsSpanningSubgraph.banana_mono,
+    mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph.edge_set_mono)
+
+pub ruleset grw_rules = (mathlib.Combinatorics.Graph.Delete.Graph.delete_edges_mono_left,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict_mono_left,
+    mathlib.Combinatorics.Graph.Delete.Graph.restrict_mono_right,
+    mathlib.Combinatorics.Graph.Maps.Graph.IsSubgraph.map)

@@ -1,316 +1,388 @@
--- Copyright (c) 2024 Calle Sönne. All rights reserved.
+-- Copyright (c) 2024 Paul Lezeau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Calle Sönne, Paul Lezeau
+-- Authors: Paul Lezeau, Calle Sönne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Fibers of functors
+-- # Fibered categories
 --
--- In this file we define, for a functor `p : 𝒳 ⥤ 𝒴`, the fiber categories `Fiber p S` for every
--- `S : 𝒮` as follows
--- - An object in `Fiber p S` is a pair `(a, ha)` where `a : 𝒳` and `ha : p.obj a ≡ S`.
--- - A morphism in `Fiber p S` is a morphism `φ : a ⟶ b` in 𝒳 such that `p $₁ φ ≡ 𝟙ᶜ S`.
+-- This file defines what it means for a functor `p : 𝒳 ⥤ 𝒮` to be (pre)fibered.
 --
--- For any category `C` equipped with a functor `F : 𝒞 ⥤ 𝒳` such that `F ⋙ p` is constant at `S`,
--- we define a functor `induced_functor : 𝒞 ⥤ Fiber p S` that `F` factors through.
+-- ## Main definitions
+--
+-- - `Functor.IsPreFibered p` expresses `𝒳` is fibered over `𝒮` via a functor `p : 𝒳 ⥤ 𝒮`, as in SGA
+--   VI.6.1. This means that any morphism in the base `𝒮` can be lifted to a Cartesian morphism in
+--   `𝒳`.
+--
+-- - `Functor.IsFibered p` expresses `𝒳` is fibered over `𝒮` via a functor `p : 𝒳 ⥤ 𝒮`, as in SGA
+--   VI.6.1. This means that it is prefibered, and that the composition of any two Cartesian
+--   morphisms is Cartesian.
+--
+-- In the literature one often sees the notion of a fibered category defined as the existence of
+-- strongly Cartesian morphisms lying over any given morphism in the base. This is equivalent to the
+-- notion above, and we give an alternate constructor for constructing a fibered category this way.
+--
+-- ## Implementation
+--
+-- The constructor of `Functor.IsPreFibered` is called `Functor.IsPreFibered.exists_IsCartesian'`.
+-- The reason for the prime is that when wanting to apply this condition, it is recommended to
+-- instead use the lemma `IsPreFibered.exists_IsCartesian` (without the prime).
+--
+-- ## References
+-- * [A. Grothendieck, M. Raynaud, *SGA 1*](https://arxiv.org/abs/math/0206203)
 
+use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom-app, eq_to_hom_trans, eq_to_iso
+use mathlib.CategoryTheory.FiberedCategory as Up
+use mathlib.CategoryTheory.FiberedCategory.Cartesian
+from mathlib.CategoryTheory.FiberedCategory.Cartesian use
+    Functor-IsCartesian-encodes, Functor-IsCartesian-map_is_hom_lift,
+    Functor-IsCartesian-to_is_hom_lift, Functor-IsStronglyCartesian-comp,
+    Functor-IsStronglyCartesian-map_is_hom_lift
 from mathlib.CategoryTheory.FiberedCategory.HomLift use
-    Functor-IsHomLift-encodes, IsHomLift-comp_of_lift_id
+    Functor-IsHomLift-encodes, IsHomLift-comp_lift_id_left, IsHomLift-comp_lift_id_right
 use mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
+use mathlib.Core.Classical.Classical
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, dec, in_eq, in_refl, out_eq, refl, sym, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ⟨◌⟩
-from mathlib.Prelude.Basic use Injective
+    Coded, El, El-encodes, El-mere, Enc, Mere, ap, by_prf, dec, enc, in_and, in_eq, in_ex, in_refl,
+    mere, obtain, obtain₂, out_eq, prf, subst, sym, unbox, Π_encodes, Ω, →_encodes, ∃_encodes, ∃₂,
+    ∃₂ᵖ, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≫◌, ◌≫⟨◌⟩◌,
-    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, Quiver-Hom-coded, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 
 pub mod Functor where
-  pub from mathlib.CategoryTheory.EqToHom.Functor use congr_obj, ext_of_iso
-  pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLift, IsHomLiftᵖ
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp-map, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const, const-obj-map
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor use
+      IsCartesian, IsCartesianᵖ, IsStronglyCartesian
+  pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLift
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+  pub mod IsCartesian where
+    pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor.IsCartesian use
+        domain_unique_up_to_iso, domain_unique_up_to_iso-hom, domain_unique_up_to_iso-inv, fac, map,
+        map_uniq
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded, property
-  pub from mathlib.Data.Subtype.Subtype use val_inj
+  pub mod IsHomLift where
+    pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor.IsHomLift use «unfold»
+
+  pub mod IsStronglyCartesian where
+    pub from mathlib.CategoryTheory.FiberedCategory.Cartesian.Functor.IsStronglyCartesian use
+        comp, fac, map, map_is_hom_lift, map_uniq, mk
 
 mod Root where
+  pub from mathlib.Prelude.Base use mere
+
   pub mod IsHomLift where
     pub from mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift use
-        comp_of_lift_id, id, domain-eq, codomain_eq
+        domain-eq, comp_lift_id_left, comp_lift_id_right
 
 pub mod Functor where
-  -- `Fiber p S` is the type of elements of `𝒳` mapping to `S` via `p`.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Fiber {ℓ κ μ ν} :
+  -- Definition of a prefibered category.
+  --
+  -- See SGA 1 VI.6.1.
+  pub record IsPreFibered {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+      ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) : Type (ℓ ⊔ κ ⊔ μ) where
+    pub exists_is_cartesian'' : (a : 𝒳) (R : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+        → El (∃₂ᵖ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsCartesianᵖ p f φ)
+
+  abbrev pub IsPreFiberedᵖ {ℓ κ μ ν} :
       {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
-      (p : cat𝒳 ⥤ cat𝒮) (S : 𝒮)
-      → Type κ
-  Fiber {𝒳} p S = Subtype λ (a : 𝒳). p.obj a ≡ᵖ S
+      (p : cat𝒳 ⥤ cat𝒮)
+      → Ω
+  IsPreFiberedᵖ p = ⟪ IsPreFibered p ⟫
 
-  pub mod Fiber where
-    abbrev pub coded {ℓ κ μ ν} :
-        {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
-        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮}
-        → Coded (Fiber p S)
-    coded = Subtype.coded
+  pub mod IsPreFibered where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+        {p : cat𝒳 ⥤ cat𝒮} where
+      instance abbrev pub encodes : Enc (IsPreFibered p)
+      encodes = by_prf λ x _ _. x
 
-    mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ where
-      mod _ {μ ν} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮}
-          {S : 𝒮} where
-        pub fiber_category-IsHomLift-comp :
-            {X Y Z : Fiber p S}
-            (φ : Subtype λ (φ : X.0 ⟶⟨ cat𝒳 ⟩ Y.0). IsHomLiftᵖ p S S X.0 Y.0 (𝟙⟨ cat𝒮 ⟩ S) φ)
-            (ψ : Subtype λ (φ : Y.0 ⟶⟨ cat𝒳 ⟩ Z.0). IsHomLiftᵖ p S S Y.0 Z.0 (𝟙⟨ cat𝒮 ⟩ S) φ)
-            → IsHomLift p S S X.0 Z.0 (𝟙⟨ cat𝒮 ⟩ S) (φ.0 ≫ ψ.0)
-        fiber_category-IsHomLift-comp {X} {Y} {Z} φ ψ =
-            let this : El (IsHomLiftᵖ p S S X.0 Y.0 (𝟙⟨ cat𝒮 ⟩ S) φ.0) = φ.1 in
-            let this' : El (IsHomLiftᵖ p S S Y.0 Z.0 (𝟙⟨ cat𝒮 ⟩ S) ψ.0) = ψ.1 in
-            Root.IsHomLift.comp_of_lift_id p S φ.0 ψ.0 ⦃hlp = dec this⦄ ⦃hlp' = dec this'⦄
+      instance pub mere : Mere (IsPreFibered p)
+      mere = Root.mere λ x _ _. x
 
-        -- `Fiber p S` has the structure of a category with morphisms being those lying over `𝟙ᶜ S`.
-        abbrev pub fiber_category : Category {κ, ν} (Fiber p S)
-        fiber_category = record {
-          to_category_struct = record {
-            to_quiver = record {
-              Hom = λ a b.
-                  ⟨ Subtype (λ (φ : a.0 ⟶⟨ cat𝒳 ⟩ b.0). IsHomLiftᵖ p S S a.0 b.0 (𝟙⟨ cat𝒮 ⟩ S) φ) ⟩;
-            };
-            id = λ a. ⇑ (𝟙⟨ cat𝒳 ⟩ a.0, (Root.IsHomLift.id (dec a.1)).out);
-            comp = λ X Y Z φ ψ. ⇑ ((⇓ φ).0 ≫ (⇓ ψ).0,
-                (fiber_category-IsHomLift-comp {X = X} {Y = Y} {Z = Z} (⇓ φ) (⇓ ψ)).out);
-          };
-          id_comp' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _ _ f.
-                in_eq (ap (λ h. record { out = h }) (Subtype.ext (Category.id-comp (⇓ f).0)));
-          comp_id' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _ _ f.
-                in_eq (ap (λ h. record { out = h }) (Subtype.ext (Category.comp-id (⇓ f).0)));
-          assoc' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _ _ _ _ f g h. in_eq (
-                ap (λ k. record { out = k })
-                  (Subtype.ext (Category.assoc (⇓ f).0 (⇓ g).0 (⇓ h).0)));
-        }
+      pub mk :
+          (exists_is_cartesian' : (a : 𝒳) (R : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+            → El (∃₂ᵖ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsCartesianᵖ p f φ))
+          → IsPreFibered p
+      mk exists_is_cartesian' = record { exists_is_cartesian'' = exists_is_cartesian' }
 
-        pub fiber_inclusion-map-id : (X : Fiber p S) → (⇓ (𝟙⟨ fiber_category ⟩ X)).0 ≐ 𝟙⟨ cat𝒳 ⟩ X.0
-        unfolding CategoryStruct-id
-        fiber_inclusion-map-id _ = in_refl
+    pub intro {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮}
+        (exists_is_cartesian' : (a : 𝒳) (R : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+          → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsCartesian p f φ)
+        → IsPreFibered p
+    intro exists_is_cartesian' = record {
+      exists_is_cartesian'' = λ a R f. enc (exists_is_cartesian' a R f);
+    }
 
-        pub fiber_inclusion-map-comp :
-            (X Y Z : Fiber p S) (f : X ⟶⟨ fiber_category ⟩ Y) (g : Y ⟶⟨ fiber_category ⟩ Z)
-            → (⇓ (f ≫⟨ fiber_category ⟩ g)).0 ≐ (⇓ f).0 ≫ (⇓ g).0
-        unfolding CategoryStruct-comp
-        fiber_inclusion-map-comp _ _ _ _ _ = in_refl
+    pub exists_IsCartesian' {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} ⦃i : IsPreFibered p⦄ {a : 𝒳} {R : 𝒮}
+        (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+        → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsCartesian p f φ
+    exists_IsCartesian' ⦃i⦄ {a} {R} f = dec (i.exists_is_cartesian'' a R f)
 
-      -- The functor including `Fiber p S` into `𝒳`.
-      abbrev pub fiber_inclusion {μ ν} :
-          (cat𝒮 : Category {ℓ, μ} 𝒮) (cat𝒳 : Category {κ, ν} 𝒳) {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮}
-          → fiber_category ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {S = S} ⥤ cat𝒳
-      fiber_inclusion cat𝒮 cat𝒳 = record {
-        obj = λ a. a.0;
-        map = λ _ _ φ. (⇓ φ).0;
-        map_id' = fiber_inclusion-map-id ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄;
-        map_comp' = fiber_inclusion-map-comp ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄;
-      }
+  from IsPreFibered use encodes as IsPreFibered-encodes, mere as IsPreFibered-mere
 
-      mod _ {μ ν} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮}
-          {S : 𝒮} where
-        pub is_hom_lift_id_map_fiber_inclusion :
-            {a b : Fiber p S} (φ : a ⟶⟨ fiber_category {p = p} ⟩ b)
-            → IsHomLift p S S
-                ((fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj a)
-                ((fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj b)
-                (𝟙⟨ cat𝒮 ⟩ S)
-                (fiber_inclusion cat𝒮 cat𝒳 $₁ φ)
-        is_hom_lift_id_map_fiber_inclusion φ = dec (⇓ φ).1
+pub from Functor.IsPreFibered use
+    encodes as Functor-IsPreFibered-encodes, mere as Functor-IsPreFibered-mere
 
-        pub hom_ext :
-            {a b : Fiber p S} {φ ψ : a ⟶⟨ fiber_category {p = p} ⟩ b}
-            (h : fiber_inclusion cat𝒮 cat𝒳 $₁ φ ≡ fiber_inclusion cat𝒮 cat𝒳 $₁ ψ)
-            → φ ≡ ψ
-        hom_ext {φ} {ψ} h i = ⇑ (Subtype.ext {a1 = ⇓ φ} {a2 = ⇓ ψ} h i)
+pub mod IsPreFibered where
+  pub exists_IsCartesian {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+      ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) ⦃pfp : Functor.IsPreFibered p⦄ {a : 𝒳} {R S : 𝒮}
+      (ha : p.obj a ≡ S) (f : R ⟶⟨ cat𝒮 ⟩ S)
+      → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). Functor.IsCartesian p f φ
+  exists_IsCartesian {𝒳} ⦃cat𝒮⦄ ⦃cat𝒳⦄ p {a} {R} ha f =
+      subst (λ s. (g : R ⟶⟨ cat𝒮 ⟩ s) → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). Functor.IsCartesian p g φ)
+        ha (Functor.IsPreFibered.exists_IsCartesian' {p = p}) f
 
-        pub hom_ext_iff : {a b : Fiber p S} {φ ψ : a ⟶⟨ fiber_category {p = p} ⟩ b}
-            → φ ≡ ψ ↔ fiber_inclusion cat𝒮 cat𝒳 $₁ φ ≡ fiber_inclusion cat𝒮 cat𝒳 $₁ ψ
-        hom_ext_iff = (ap λ f. fiber_inclusion _ _ $₁ f, hom_ext)
+pub mod Functor where
+  -- Definition of a fibered category.
+  --
+  -- See SGA 1 VI.6.1.
+  pub record IsFibered {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+      ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) : Type (ℓ ⊔ κ ⊔ μ ⊔ ν) where
+    pub to_is_pre_fibered : IsPreFibered p
+    pub open to_is_pre_fibered use *
+    pub comp' :
+        (R S T : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ S) (g : S ⟶⟨ cat𝒮 ⟩ T) (a b c : 𝒳) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+        (ψ : b ⟶⟨ cat𝒳 ⟩ c)
+        → IsCartesian p f φ
+        → IsCartesian p g ψ
+        → IsCartesian p (f ≫ g) (φ ≫ ψ)
 
-        instance pub faithful_fiber_inclusion :
-            Faithful ⦃𝒞 = _⦄ (fiber_inclusion cat𝒮 cat𝒳 {p = p} {S = S})
-        faithful_fiber_inclusion = Faithful.mk ⦃𝒞 = _⦄ λ X Y. Injective.fold λ f g. hom_ext
+  abbrev pub IsFiberedᵖ {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      (p : cat𝒳 ⥤ cat𝒮)
+      → Ω
+  IsFiberedᵖ p = ⟪ IsFibered p ⟫
 
-        pub fiber_inclusion-obj_inj : Injective (fiber_inclusion cat𝒮 cat𝒳 {p = p} {S = S}).obj
-        fiber_inclusion-obj_inj = Injective.fold λ _ _. Subtype.val_inj.0
-
-      -- For fixed `S : 𝒮` this is the natural isomorphism between `fiber_inclusion ⋙ p`
-      -- and the constant function valued at `S`.
-      unfoldable pub fiber_inclusion_comp_iso_const {μ ν} :
-          (cat𝒮 : Category {ℓ, μ} 𝒮) (cat𝒳 : Category {κ, ν} 𝒳) {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮}
-          → fiber_inclusion cat𝒮 cat𝒳 ⋙ p
-            ≅ᶠ (const (fiber_category ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {S = S}) cat𝒮).obj S
-      unfolding eq_to_iso
-      fiber_inclusion_comp_iso_const cat𝒮 cat𝒳 {p} {S} =
-          let instance icat𝒮 = cat𝒮 in
-          let instance icat𝒳 = cat𝒳 in
-          NatIso.of_components ⦃𝒞 = _⦄ (λ X. eq_to_iso cat𝒮 X.1)
-            λ X Y φ.
-              let instance iφ = is_hom_lift_id_map_fiber_inclusion ⦃cat𝒮 = cat𝒮⦄ {p = p} φ in
-              in_eq (
-                simp (comp-map, const-obj-map,
-                    mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.fac' p (𝟙⟨ cat𝒮 ⟩ S)
-                      (fiber_inclusion cat𝒮 cat𝒳 {p = p} {S = S} $₁ φ),
-                    Category.id-comp, Category.comp-id, eq_to_hom_trans ⦃𝒞 = cat𝒮⦄)
-                  refl)
-
-      mod _ {μ ν} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮}
-          {S : 𝒮} where
-        pub fiber_inclusion_comp_iso_const-inv-app : (X : Fiber p S)
-            → (⇓ (fiber_inclusion_comp_iso_const cat𝒮 cat𝒳 {p = p} {S = S}).inv).app X
-              ≡ eq_to_hom (cat𝒮 ˢᵗ) (in_eq (sym (dec X.1)))
-        unfolding fiber_inclusion_comp_iso_const eq_to_iso
-        fiber_inclusion_comp_iso_const-inv-app X = refl
-
-        pub fiber_inclusion_comp_iso_const-hom-app : (X : Fiber p S)
-            → (⇓ (fiber_inclusion_comp_iso_const cat𝒮 cat𝒳 {p = p} {S = S}).hom).app X
-              ≡ eq_to_hom (cat𝒮 ˢᵗ) X.1
-        unfolding fiber_inclusion_comp_iso_const eq_to_iso
-        fiber_inclusion_comp_iso_const-hom-app X = refl
-
-        pub fiber_inclusion-comp-eq-const :
-            fiber_inclusion cat𝒮 cat𝒳 ⋙ p ≡ (const (fiber_category {p = p} {S = S}) cat𝒮).obj S
-        fiber_inclusion-comp-eq-const =
-            ext_of_iso ⦃𝒞 = _⦄ (fiber_inclusion_comp_iso_const _ _) (λ x. dec (Subtype.property x))
-              λ x. unfold fiber_inclusion_comp_iso_const eq_to_hom eq_to_iso in refl
-
-    -- The object of the fiber over `S` corresponding to a `a : 𝒳` such that `p.obj a ≡ S`.
-    abbrev pub mk {ℓ κ μ ν} :
+  pub mod IsFibered where
+    instance abbrev pub encodes {ℓ κ μ ν} :
         {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
-        {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮} {a : 𝒳} (ha : p.obj a ≐ S)
-        → Fiber p S
-    mk {a} ha = (a, ha)
+        {p : cat𝒳 ⥤ cat𝒮}
+        → Enc (IsFibered p)
+    encodes = by_prf λ x _ _. x
 
+    instance pub mere {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+        {p : cat𝒳 ⥤ cat𝒮}
+        → Mere (IsFibered p)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+        {p : cat𝒳 ⥤ cat𝒮} ⦃to_is_pre_fibered : IsPreFibered p⦄
+        (comp : (R S T : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ S) (g : S ⟶⟨ cat𝒮 ⟩ T) (a b c : 𝒳) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+            (ψ : b ⟶⟨ cat𝒳 ⟩ c)
+          → IsCartesian p f φ
+          → IsCartesian p g ψ
+          → IsCartesian p (f ≫ g) (φ ≫ ψ))
+        → IsFibered p
+    mk ⦃to_is_pre_fibered⦄ comp = record { to_is_pre_fibered = to_is_pre_fibered; comp' = comp }
+
+  from IsFibered use encodes as IsFibered-encodes, mere as IsFibered-mere
+
+  instance pub IsFibered-to_is_pre_fibered {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      {p : cat𝒳 ⥤ cat𝒮} ⦃i : IsFibered p⦄
+      → IsPreFibered p
+  IsFibered-to_is_pre_fibered ⦃i⦄ = i.to_is_pre_fibered
+
+  pub mod IsFibered where
+    pub comp {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} ⦃i : IsFibered p⦄ {R S T : 𝒮}
+        (f : R ⟶⟨ cat𝒮 ⟩ S) (g : S ⟶⟨ cat𝒮 ⟩ T) {a b c : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b) (ψ : b ⟶⟨ cat𝒳 ⟩ c)
+        ⦃carp : IsCartesian p f φ⦄ ⦃carp' : IsCartesian p g ψ⦄
+        → IsCartesian p (f ≫ g) (φ ≫ ψ)
+    comp ⦃i⦄ {R} {S} {T} f g {a} {b} {c} φ ψ ⦃carp⦄ ⦃carp'⦄ = i.comp' R S T f g a b c φ ψ carp carp'
+
+pub from Functor.IsFibered use encodes as Functor-IsFibered-encodes, mere as Functor-IsFibered-mere
+pub from Functor use IsFibered-to_is_pre_fibered as Functor-IsFibered-to_is_pre_fibered
+
+instance pub is_cartesian_comp_of_is_fibered {ℓ κ μ ν} :
+    {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+    (p : cat𝒳 ⥤ cat𝒮) ⦃fibp : Functor.IsFibered p⦄ {R S T : 𝒮} (f : R ⟶⟨ cat𝒮 ⟩ S)
+    (g : S ⟶⟨ cat𝒮 ⟩ T) {a b c : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b) (ψ : b ⟶⟨ cat𝒳 ⟩ c)
+    ⦃carp : Functor.IsCartesian p f φ⦄ ⦃carp' : Functor.IsCartesian p g ψ⦄
+    → Functor.IsCartesian p (f ≫ g) (φ ≫ ψ)
+is_cartesian_comp_of_is_fibered p ⦃fibp⦄ {R} {S} {T} f g {a} {b} {c} φ ψ ⦃carp⦄ ⦃carp'⦄ =
+    fibp.comp' R S T f g a b c φ ψ carp carp'
+
+pub mod Functor where
+  pub mod IsPreFibered where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
+        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮}
+        ⦃pfp : IsPreFibered p⦄ {R S : 𝒮} {a : 𝒳} where
+      -- Given a fibered category `p : 𝒳 ⥤ 𝒫`, a morphism `f : R ⟶ S` and an object `a` lying over
+      -- `S`, then `pullback_obj` is the domain of some choice of a Cartesian morphism
+      -- lying over `f` with codomain `a`.
+      abbrev pub pullback_obj : (ha : p.obj a ≐ S) (f : R ⟶⟨ cat𝒮 ⟩ S) → 𝒳
+      pullback_obj ha f =
+          Classical.choose (enc (Up.Fibered.IsPreFibered.exists_IsCartesian p {a = a} (dec ha) f))
+
+      -- Given a fibered category `p : 𝒳 ⥤ 𝒫`, a morphism `f : R ⟶ S` and an object `a` lying over
+      -- `S`, then `pullback_map` is a choice of a Cartesian morphism lying over `f`
+      -- with codomain `a`.
+      unfoldable pub pullback_map :
+          (ha : p.obj a ≐ S) (f : R ⟶⟨ cat𝒮 ⟩ S) → pullback_obj ha f ⟶⟨ cat𝒳 ⟩ a
+      pullback_map ha f = Classical.choose (Classical.choose_spec (enc
+            (Up.Fibered.IsPreFibered.exists_IsCartesian p {a = a} (dec ha) f)))
+
+      instance pub pullback_map-is_cartesian :
+          (ha : p.obj a ≐ S) (f : R ⟶⟨ cat𝒮 ⟩ S) → IsCartesian p f (pullback_map ha f)
+      unfolding pullback_map
+      pullback_map-is_cartesian ha f = dec (Classical.choose_spec (Classical.choose_spec (enc
+            (Up.Fibered.IsPreFibered.exists_IsCartesian p (out_eq ha) f))))
+
+      pub pullback_obj-proj : (ha : p.obj a ≐ S) (f : R ⟶⟨ cat𝒮 ⟩ S) → p.obj (pullback_obj ha f) ≡ R
+      pullback_obj-proj ha f =
+          Root.IsHomLift.domain-eq p f (pullback_map ha f)
+            ⦃hlp = (pullback_map-is_cartesian ha f).to_is_hom_lift⦄
+
+  from IsPreFibered use pullback_map-is_cartesian as IsPreFibered-pullback_map-is_cartesian
+
+  pub mod IsFibered where
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
         ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
-      pub fiber_inclusion-mk : {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮} {a : 𝒳} (ha : p.obj a ≐ S)
-          → (fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj (mk {p = p} ha) ≡ a
-      fiber_inclusion-mk ha = refl
+      -- In a fibered category, any Cartesian morphism is strongly Cartesian.
+      pub is_strongly_cartesian_of_is_cartesian :
+          (p : cat𝒳 ⥤ cat𝒮) ⦃fibp : IsFibered p⦄ {R S : 𝒮} (f : R ⟶⟨ cat𝒮 ⟩ S) {a b : 𝒳}
+          (φ : a ⟶⟨ cat𝒳 ⟩ b) ⦃carp : IsCartesian p f φ⦄
+          → IsStronglyCartesian p f φ
+      is_strongly_cartesian_of_is_cartesian p {R} f {a} φ ⦃carp⦄ =
+          IsStronglyCartesian.mk λ a' g φ' hφ'.
+            let ψ = IsPreFibered.pullback_map (in_eq (Root.IsHomLift.domain-eq p f φ)) g in
+            let cψ : IsCartesian p g ψ =
+              IsPreFibered.pullback_map-is_cartesian (in_eq (Root.IsHomLift.domain-eq p f φ)) g in
+            let cc : IsCartesian p (g ≫ f) (ψ ≫ φ) = is_cartesian_comp_of_is_fibered p g f ψ φ in
+            let τ = IsCartesian.map p (g ≫ f) (ψ ≫ φ) φ' ⦃hlp = hφ'⦄ in
+            let hl : IsHomLift p (p.obj a') R a' a g (τ ≫ ψ) =
+              Root.IsHomLift.comp_lift_id_left p g ψ τ in
+            ExistsUnique.intro (τ ≫ ψ)
+              (in_and (enc hl)
+                (in_eq (Category.assoc τ ψ φ ∙ IsCartesian.fac p (g ≫ f) (ψ ≫ φ) φ' ⦃hlp = hφ'⦄)))
+              λ π hπ.
+                let h0 : IsHomLift p (p.obj a') R a' a g π = dec (hπ ⬝₀) in
+                sym (IsCartesian.fac p g ψ π ⦃hlp = h0⦄)
+                ∙ ap (◌≫ ψ) (
+                    IsCartesian.map_uniq p (g ≫ f) (ψ ≫ φ) φ' ⦃hlp = hφ'⦄
+                      (IsCartesian.map p g ψ π ⦃hlp = h0⦄)
+                      (sym (Category.assoc (IsCartesian.map p g ψ π ⦃hlp = h0⦄) ψ φ)
+                        ∙ ap (◌≫ φ) (IsCartesian.fac p g ψ π ⦃hlp = h0⦄)
+                        ∙ out_eq (hπ ⬝₁)))
 
-      -- The morphism in the fiber over `S` corresponding to a morphism in `𝒳` lifting `𝟙ᶜ S`.
-      unfoldable pub hom_mk :
-          (p : cat𝒳 ⥤ cat𝒮) (S : 𝒮) {a b : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p S S a b (𝟙⟨ cat𝒮 ⟩ S) φ⦄
-          → mk {p = p} (in_eq (Root.IsHomLift.domain-eq p (𝟙⟨ cat𝒮 ⟩ S) φ))
-            ⟶⟨ fiber_category {p = p} ⟩
-              mk {p = p} (in_eq (Root.IsHomLift.codomain_eq p (𝟙⟨ cat𝒮 ⟩ S) φ))
-      hom_mk p S φ ⦃hlp⦄ = ⇑ (φ, hlp.out)
+      -- In a category which admits strongly Cartesian pullbacks, any Cartesian morphism is strongly
+      -- Cartesian. This is a helper-lemma for the fact that admitting strongly Cartesian pullbacks
+      -- implies being fibered.
+      pub IsStronglyCartesian-of_exists_IsCartesian :
+          (p : cat𝒳 ⥤ cat𝒮)
+          (h : (a : 𝒳) (R : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+            → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsStronglyCartesian p f φ)
+          {R S : 𝒮} (f : R ⟶⟨ cat𝒮 ⟩ S) {a b : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b) ⦃carp : IsCartesian p f φ⦄
+          → IsStronglyCartesian p f φ
+      IsStronglyCartesian-of_exists_IsCartesian p h {R} {S} f {a} {b} φ ⦃carp⦄ =
+          unbox ⦃m = Root.mere λ x _ _. x⦄
+            (IsHomLift.unfold p R S a b f φ (enc carp.to_is_hom_lift)
+              (λ R₁ S₁ a₁ b₁ f₁ φ₁. ⟪ (IsCartesian p f₁ φ₁ → IsStronglyCartesian p f₁ φ₁) ⟫)
+              λ a₀ b₀ φ₀. prf λ cr.
+                IsStronglyCartesian.mk ⦃to_is_hom_lift = cr.to_is_hom_lift⦄ λ c g φ' hφ'.
+                  obtain₂ (h b₀ (p.obj a₀) (p $₁ φ₀)) λ a' ψ hψ.
+                    let instance i₁ = cr in
+                    let instance i₂ = hφ' in
+                    let instance i₃ = hψ in
+                    let instance cψ =
+                      Cartesian.Functor.IsStronglyCartesian.is_cartesian_of_is_strongly_cartesian p
+                        (p $₁ φ₀) ψ in
+                    let instance hlψ = hψ.to_is_hom_lift in
+                    ExistsUnique.intro
+                      (IsStronglyCartesian.map p (p $₁ φ₀) ψ in_refl φ'
+                        ≫ (IsCartesian.domain_unique_up_to_iso p (p $₁ φ₀) φ₀ ψ).hom)
+                      (in_and
+                        (rw (IsCartesian.domain_unique_up_to_iso-hom p (p $₁ φ₀) φ₀ ψ) (
+                          enc (
+                            Root.IsHomLift.comp_lift_id_right p g
+                              (IsStronglyCartesian.map p (p $₁ φ₀) ψ in_refl φ')
+                              ⦃hlp = IsStronglyCartesian.map_is_hom_lift p (p $₁ φ₀) ψ in_refl φ'⦄
+                              (IsCartesian.map p (p $₁ φ₀) φ₀ ψ))))
+                        (in_eq (
+                          rw (Category.assoc,
+                              IsCartesian.domain_unique_up_to_iso-hom p (p $₁ φ₀) φ₀ ψ,
+                              IsCartesian.fac p (p $₁ φ₀) φ₀ ψ ⦃hlp = _⦄)
+                            (IsStronglyCartesian.fac p (p $₁ φ₀) ψ in_refl φ'))))
+                      λ π hπ.
+                        (Iso.comp-inv-eq (IsCartesian.domain_unique_up_to_iso p (p $₁ φ₀) φ₀ ψ)).0 (
+                          IsStronglyCartesian.map_uniq p (p $₁ φ₀) ψ {g = g} in_refl φ'
+                            (π ≫ (IsCartesian.domain_unique_up_to_iso p (p $₁ φ₀) φ₀ ψ).inv)
+                            ⦃hlp' = rw (IsCartesian.domain_unique_up_to_iso-inv p (p $₁ φ₀) φ₀ ψ) (
+                              Root.IsHomLift.comp_lift_id_right p g π ⦃hlp = dec (hπ ⬝₀)⦄
+                                (IsCartesian.map p (p $₁ φ₀) ψ φ₀))⦄
+                            (rw (Category.assoc,
+                                IsCartesian.domain_unique_up_to_iso-inv p (p $₁ φ₀) φ₀ ψ,
+                                IsCartesian.fac p (p $₁ φ₀) ψ φ₀ ⦃hlp = _⦄)
+                              (out_eq (hπ ⬝₁)))))
+            carp
 
-      pub fiber_inclusion-hom_mk :
-          (p : cat𝒳 ⥤ cat𝒮) (S : 𝒮) {a b : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p S S a b (𝟙⟨ cat𝒮 ⟩ S) φ⦄
-          → fiber_inclusion cat𝒮 cat𝒳 $₁ hom_mk p S φ ≡ φ
-      unfolding hom_mk
-      fiber_inclusion-hom_mk p S φ = refl
+      -- Alternate constructor for `IsFibered`, a functor `p : 𝒳 ⥤ 𝒴` is fibered if any diagram
+      -- of the form
+      -- ```
+      --           a
+      --           -
+      --           |
+      --           v
+      -- R --f--> p(a)
+      -- ```
+      -- admits a strongly Cartesian lift `b ⟶ a` of `f`.
+      pub of_exists_IsStronglyCartesian :
+          {p : cat𝒳 ⥤ cat𝒮}
+          (h : (a : 𝒳) (R : 𝒮) (f : R ⟶⟨ cat𝒮 ⟩ p.obj a)
+            → ∃₂ λ (b : 𝒳) (φ : b ⟶⟨ cat𝒳 ⟩ a). IsStronglyCartesian p f φ)
+          → IsFibered p
+      of_exists_IsStronglyCartesian {p} h = record {
+        to_is_pre_fibered = IsPreFibered.mk λ a R f. obtain (h a R f) λ b h. obtain h λ φ hφ.
+            in_ex b (
+              in_ex φ (
+                enc (
+                  Cartesian.Functor.IsStronglyCartesian.is_cartesian_of_is_strongly_cartesian p f φ
+                    ⦃scp = hφ⦄)));
+        comp' = λ _ _ _ f g _ _ _ φ ψ x x'.
+            let this = IsStronglyCartesian-of_exists_IsCartesian p h f φ ⦃carp = x⦄ in
+            let this' = IsStronglyCartesian-of_exists_IsCartesian p h g ψ ⦃carp = x'⦄ in
+            Cartesian.Functor.IsStronglyCartesian.is_cartesian_of_is_strongly_cartesian p (f ≫ g)
+              (φ ≫ ψ) ⦃scp = IsStronglyCartesian.comp p ⦃scp = this⦄ ⦃scp' = this'⦄⦄;
+      }
 
-      pub hom_mk-id :
-          (p : cat𝒳 ⥤ cat𝒮) (S : 𝒮) (a : 𝒳) ⦃hlp : IsHomLift p S S a a (𝟙⟨ cat𝒮 ⟩ S) (𝟙⟨ cat𝒳 ⟩ a)⦄
-          → hom_mk p S (𝟙⟨ cat𝒳 ⟩ a)
-            ≡ 𝟙⟨ fiber_category ⟩
-                (mk {p = p} (in_eq (Root.IsHomLift.domain-eq p (𝟙⟨ cat𝒮 ⟩ S) (𝟙⟨ cat𝒳 ⟩ a))))
-      unfolding CategoryStruct-id hom_mk
-      hom_mk-id p S a = refl
+      -- Given a diagram
+      -- ```
+      --                   a
+      --                   -
+      --                   |
+      --                   v
+      -- T --g--> R --f--> S
+      -- ```
+      -- we have an isomorphism T ×_S a ≅ T ×_R (R ×_S a)
+      unfoldable pub pullback_pullback_iso :
+          {p : cat𝒳 ⥤ cat𝒮} ⦃fibp : IsFibered p⦄ {R S T : 𝒮} {a : 𝒳} (ha : p.obj a ≐ S)
+          (f : R ⟶⟨ cat𝒮 ⟩ S) (g : T ⟶⟨ cat𝒮 ⟩ R)
+          → IsPreFibered.pullback_obj {p = p} ha (g ≫ f)
+            ≅⟨ cat𝒳 ⟩
+              IsPreFibered.pullback_obj {p = p}
+                (in_eq (IsPreFibered.pullback_obj-proj {p = p} ha f))
+                g
+      pullback_pullback_iso {p} ha f g =
+          let h = IsPreFibered.pullback_obj-proj {p = p} (dec ha) f in
+          let φ = IsPreFibered.pullback_map (in_eq h) g in
+          let ψ = IsPreFibered.pullback_map ha f in
+          IsCartesian.domain_unique_up_to_iso p (g ≫ f) (φ ≫ ψ)
+            ⦃carp = is_cartesian_comp_of_is_fibered p g f φ ψ
+              ⦃carp = IsPreFibered.pullback_map-is_cartesian (in_eq h) g⦄
+              ⦃carp' = IsPreFibered.pullback_map-is_cartesian (dec ha) f⦄⦄
+            (IsPreFibered.pullback_map ha (g ≫ f))
+            ⦃carp' = IsPreFibered.pullback_map-is_cartesian (dec ha) (g ≫ f)⦄
 
-      pub hom_mk-comp :
-          {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮} {a b c : 𝒳} (φ : a ⟶⟨ cat𝒳 ⟩ b) (ψ : b ⟶⟨ cat𝒳 ⟩ c)
-          ⦃hlp : IsHomLift p S S a b (𝟙⟨ cat𝒮 ⟩ S) φ⦄ ⦃hlp' : IsHomLift p S S b c (𝟙⟨ cat𝒮 ⟩ S) ψ⦄
-          → hom_mk p S φ ≫⟨ fiber_category ⟩ hom_mk p S ψ ≡ hom_mk p S (φ ≫ ψ)
-      unfolding CategoryStruct-comp hom_mk
-      hom_mk-comp φ ψ = refl
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type ℓ₂} ⦃c𝒳 : Coded 𝒳⦄
-        ⦃cat𝒮 : Category {ℓ₁, ℓ₃} 𝒮⦄ ⦃cat𝒳 : Category {ℓ₂, ℓ₄} 𝒳⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄
-        ⦃𝒞 : Category {ℓ₅, ℓ₆} C⦄ where
-      pub induced_functor-IsHomLift-map :
-          {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮} {F : 𝒞 ⥤ cat𝒳} (hF : F ⋙ p ≐ (const 𝒞 cat𝒮).obj S) {X Y : C}
-          (φ : X ⟶⟨ 𝒞 ⟩ Y)
-          → IsHomLift p S S (F.obj X) (F.obj Y) (𝟙⟨ cat𝒮 ⟩ S) (F $₁ φ)
-      unfolding eq_to_iso
-      induced_functor-IsHomLift-map {p} {S} {F} hF {X} {Y} φ =
-          let e : F ⋙ p ≡ (const 𝒞 cat𝒮).obj S = dec hF in
-          mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.of_commsq p (𝟙⟨ cat𝒮 ⟩ S)
-            (F $₁ φ) (in_eq (congr_obj e X)) (in_eq (congr_obj e Y))
-            (ap (λ g. p $₁ (F $₁ φ) ≫ g) (sym (eq_to_hom-app (in_eq e) Y))
-              ∙ NatTrans.naturality (⇓ (eq_to_iso (𝒞 ⥤ᶜ cat𝒮) hF).hom) φ
-              ∙ ap (λ g. g ≫ 𝟙⟨ cat𝒮 ⟩ S) (eq_to_hom-app (in_eq e) X))
-
-      mod _ {p : cat𝒳 ⥤ cat𝒮} {S : 𝒮} {F : 𝒞 ⥤ cat𝒳} (hF : F ⋙ p ≐ (const 𝒞 cat𝒮).obj S) where
-        -- Given a functor `F : 𝒞 ⥤ 𝒳` such that `F ⋙ p` is constant at some `S : 𝒮`, then
-        -- we get an induced functor `𝒞 ⥤ Fiber p S` that `F` factors through.
-        abbrev pub induced_functor : 𝒞 ⥤ fiber_category {p = p} {S = S}
-        induced_functor = record {
-          obj = λ x. (F.obj x, in_eq (ap (λ G. G.obj x) (out_eq hF)));
-          map = λ _ _ φ. ⇑ (F $₁ φ, (induced_functor-IsHomLift-map hF φ).out);
-          map_id' = unfold CategoryStruct-id in λ X. in_eq (ap ⇑ (Subtype.ext (map-id F X)));
-          map_comp' =
-              unfold CategoryStruct-comp in
-              λ X Y Z f g. in_eq (ap ⇑ (Subtype.ext (map-comp F f g)));
-        }
-
-        -- Given a functor `F : 𝒞 ⥤ 𝒳` such that `F ⋙ p` is constant at some `S : 𝒮`, then we get a
-        -- natural isomorphism between `induced_functor _ ⋙ fiber_inclusion`
-        -- and `F`.
-        unfoldable pub induced_functor_comp_iso_self :
-            induced_functor ⋙ fiber_inclusion cat𝒮 cat𝒳 ≅ᶠ F
-        induced_functor_comp_iso_self =
-            Iso.refl (𝒞 ⥤ᶜ cat𝒳) (induced_functor ⋙ fiber_inclusion cat𝒮 cat𝒳)
-
-        pub induced_functor_comp_iso_self-hom-app : (X : C)
-            → (⇓ induced_functor_comp_iso_self.hom).app X
-              ≡ 𝟙⟨ cat𝒳 ⟩ ((fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj (induced_functor.obj X))
-        unfolding CategoryStruct-id induced_functor_comp_iso_self
-        induced_functor_comp_iso_self-hom-app X = refl
-
-        pub induced_functor_comp_iso_self-inv-app : (X : C)
-            → (⇓ induced_functor_comp_iso_self.inv).app X
-              ≡ 𝟙⟨ cat𝒳 ⟩ ((fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj (induced_functor.obj X))
-        unfolding CategoryStruct-id induced_functor_comp_iso_self
-        induced_functor_comp_iso_self-inv-app X = refl
-
-        pub induced_functor-comp : induced_functor ⋙ fiber_inclusion cat𝒮 cat𝒳 ≡ F
-        induced_functor-comp = refl
-
-        pub induced_functor-comp-obj :
-            (X : C) → (fiber_inclusion cat𝒮 cat𝒳 {p = p}).obj (induced_functor.obj X) ≡ F.obj X
-        induced_functor-comp-obj X = refl
-
-        pub induced_functor-comp-map :
-            {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → fiber_inclusion cat𝒮 cat𝒳 $₁ induced_functor $₁ f ≡ F $₁ f
-        induced_functor-comp-map f = refl
-
-  from Fiber use faithful_fiber_inclusion as Fiber-faithful_fiber_inclusion
-
-pub from Functor.Fiber use faithful_fiber_inclusion as Functor-Fiber-faithful_fiber_inclusion
+pub from Functor.IsPreFibered use
+    pullback_map-is_cartesian as Functor-IsPreFibered-pullback_map-is_cartesian
 
 -- ── rulesets
-pub ruleset unmarked =
-    (Functor.Fiber.fiber_category, Functor.Fiber.is_hom_lift_id_map_fiber_inclusion)
-
-pub ruleset simps = (Functor.Fiber.hom_mk-comp,
-    Functor.Fiber.fiber_inclusion_comp_iso_const-inv-app,
-    Functor.Fiber.induced_functor_comp_iso_self-hom-app,
-    Functor.Fiber.induced_functor_comp_iso_self-inv-app, Functor.Fiber.hom_mk-id,
-    Functor.Fiber.fiber_inclusion_comp_iso_const-hom-app)
+pub ruleset unmarked = (Functor.IsFibered.is_strongly_cartesian_of_is_cartesian)

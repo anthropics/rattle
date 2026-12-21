@@ -1,99 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Finds what a worker ensures of the function with some id.
+-- All that `main`, the statics and the declared copies reach is kept.
 
 from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Internal.Definitions use IsPartOf
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.codegen.specs.Lemmas.Lists use test_of
-from Rattle.object.specs.Object use Definition
-from Rattle.specialized.specs.Internal.Shares use IsVersionItem, Share, Version
-from Rattle.specialized.specs.Internal.Verdict use is_changed, versions_of
-from RattleDenotation.Program use Program
-from RattleMirOptimizer.Proofs.Lists use in_either, in_left, in_right
+from Rattle.codegen.specs.Internal.Index use declarations_of
+from Rattle.codegen.specs.Lemmas.Closed.Lookups use all_code_of, found_is_in, from_selected
+from Rattle.codegen.specs.Lemmas.Lists use from_mapped, not_some, same_value
+from Rattle.codegen.specs.Program use
+    as_impl, as_static, as_thread_local, as_type, selected, without_id
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.mir.types use item-Declaration as Kinds
+from Rattle.specialized.specs.Internal.Verdict use CanDeclare, always_stays, in_declaration
+from Rattle.specialized.specs.Lemmas.Items.Picking use is_unchanged
+from Rattle.specialized.specs.Lemmas.Items.Specializing use
+    Scene, by_choice, is_listed, new, source, versions
+from Rattle.specialized.specs.Specializes use KeepsDeclared, KeepsReached
+from RattleInstances.Program use Instances
+from RattleLanguage.Syntax use Function, Impl, Static, ThreadLocal, TypeDefinition
+from RattleMirOptimizer.Inlined use with_functions
+from RattlePruning.Declared use IsRoot, instance_is_root, main_is_root
+from RattlePruning.Names use in_function, in_impl, in_static, in_thread_local, in_type_definition
+from RattlePruning.Reaching use
+    from_function, from_impl, from_static, from_thread_local, from_type, is_main
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌≡◌
+from std.Bool use true
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsMissing : List Version → (id : ℕ) → Type 0
-IsMissing versions id = (it : Version) → IsIn it versions → ¬ (it.shown.id ≡ id)
+pub type_names : (it : Declaration) (found : TypeDefinition)
+    → as_type it ≡ some found
+    → in_declaration it ≡ in_type_definition found
+type_names (Kinds.«Type» _) _ is_picked = ap in_type_definition (same_value is_picked)
+type_names _ _ is_picked = absurd (not_some is_picked)
 
-pub find_version : (versions : List Version) (id : ℕ)
-    → IsMissing versions id ⊎ ((it : Version) × IsIn it versions × (it.shown.id ≡ id))
-find_version [] _ = inl λ _ nowhere. absurd nowhere
-find_version (first ∷ rest) id = elim (test_of (eqb first.shown.id id)) [
-  | inl same ↦ inr (first, inl refl, grind_qf only same)
-  | inr differs ↦ elim (find_version rest id) [
-    | inl missing ↦ inl λ it. elim [
-      | inl here ↦ λ same. grind_qf only (differs, here, same)
-      | inr later ↦ missing it later
-    ]
-    | inr (it, later, same) ↦ inr (it, inr later, same)
+pub impl_names :
+    (it : Declaration) (found : Impl) → as_impl it ≡ some found → in_declaration it ≡ in_impl found
+impl_names (Kinds.Impl _) _ is_picked = ap in_impl (same_value is_picked)
+impl_names _ _ is_picked = absurd (not_some is_picked)
+
+pub static_names : (it : Declaration) (found : Static)
+    → as_static it ≡ some found
+    → (in_declaration it ≡ in_static found) × (always_stays it ≡ true)
+static_names (Kinds.Static _) _ is_picked = (ap in_static (same_value is_picked), refl)
+static_names _ _ is_picked = absurd (not_some is_picked)
+
+thread_local_names : (it : Declaration) (found : ThreadLocal)
+    → as_thread_local it ≡ some found
+    → (in_declaration it ≡ in_thread_local found) × (always_stays it ≡ true)
+thread_local_names (Kinds.ThreadLocal _) _ is_picked =
+    (ap in_thread_local (same_value is_picked), refl)
+thread_local_names _ _ is_picked = absurd (not_some is_picked)
+
+mod _ (scene : Scene) where
+  pub keeps_names : (id : ℕ) (f : Function) (name : ℕ)
+      → scene.keeps id ≡ true
+      → new scene id ≡ some f
+      → IsIn name (in_function f)
+      → scene.keeps name ≡ true
+  keeps_names id f name is_kept found named = elim (by_choice scene id) [
+    | inl (missing, is) ↦
+        let (it, listed, same, is_f) = is_listed scene.limits scene.crates id f (rw is at found) in
+        let unchanged =
+          scene.fit.functions it listed (rw (← same) is_kept)
+            (rw (← same) (is_unchanged (versions scene) id missing)) in
+        unchanged.0.names.each name (rw is_f at named)
+    | inr (it, is) ↦
+        let version = scene.fit.each_version.each it.version it.is_listed in
+        (version.if_kept (rw it.has_id is_kept)).kept.names.each name
+          (it.item.stands.is_bound.names name (rw (same_value (rw is at found)) named))
   ]
-]
 
-pub is_unchanged :
-    (versions : List Version) (id : ℕ) → IsMissing versions id → is_changed versions id ≡ false
-is_unchanged [] _ _ = refl
-is_unchanged (first ∷ rest) id missing =
-    grind_qf only
-      (missing first (inl refl), is_unchanged rest id λ it later. missing it (inr later))
+  keeps_from : (root : ℕ)
+      → scene.keeps root ≡ true
+      → KeepsReached (source scene) (new scene) root scene.keeps
+  keeps_from _ has_root _ is_main = has_root
+  keeps_from root has_root name (from_function id f reached found named) =
+      keeps_names id f name (keeps_from root has_root id reached) found named
+  keeps_from root has_root name (from_type id it reached found named) =
+      let all = declarations_of scene.crates in
+      let entry =
+        from_selected as_type all
+          (found_is_in _ _ (selected as_type all) (rw (all_code_of scene.crates) at found)) in
+      let declared =
+        scene.fit.declarations entry.it entry.is_listed
+          (inl (rw entry.has_id (keeps_from root has_root id reached))) in
+      declared.names.each name (rw (type_names entry.it.item it entry.is_picked) named)
+  keeps_from root has_root name (from_impl id it reached found named) =
+      let all = declarations_of scene.crates in
+      let entry =
+        from_selected as_impl all
+          (found_is_in _ _ (selected as_impl all) (rw (all_code_of scene.crates) at found)) in
+      let declared =
+        scene.fit.declarations entry.it entry.is_listed
+          (inl (rw entry.has_id (keeps_from root has_root id reached))) in
+      declared.names.each name (rw (impl_names entry.it.item it entry.is_picked) named)
+  keeps_from root has_root name (from_static it listed named) =
+      let all = declarations_of scene.crates in
+      let found =
+        from_mapped without_id (selected as_static all) (rw (all_code_of scene.crates) at listed) in
+      let entry = from_selected as_static all found.1 in
+      let (names, stays) =
+        static_names entry.it.item it (entry.is_picked ∙ ap some (sym found.2)) in
+      (scene.fit.declarations entry.it entry.is_listed (inr stays)).names.each name (rw names named)
+  keeps_from root has_root name (from_thread_local _ it _ found named) =
+      let all = declarations_of scene.crates in
+      let entry =
+        from_selected as_thread_local all (
+          found_is_in _ _ (selected as_thread_local all)
+            (rw (all_code_of scene.crates) at found)) in
+      let (names, stays) = thread_local_names entry.it.item it entry.is_picked in
+      (scene.fit.declarations entry.it entry.is_listed (inr stays)).names.each name (rw names named)
 
-mod _ (source : Program) (whole : List Definition) where
-  pub record IsMade (share : Share) : Type 1 where
-    pub definitions : List Definition
-    pub are_linked : IsPartOf definitions whole
-    pub versions : Every (IsVersionItem source share.called definitions) share.versions
-
-  abbrev pub AreMade : List Share → Type 1
-  AreMade [] = Unit
-  AreMade (first ∷ rest) = IsMade first × AreMade rest
-
-  pub are_made : (shares : List Share) → Every IsMade shares → AreMade shares
-  are_made [] _ = tt
-  are_made (first ∷ rest) all = (all.each first (inl refl),
-      are_made rest (record { each = λ it later. all.each it (inr later) }))
-
-  pub record Picked (shares : List Share) (id : ℕ) : Type 1 where
-    pub share : Share
-    pub has_share : IsIn share shares
-    pub made : IsMade share
-    pub version : Version
-    pub is_listed : IsIn version (versions_of shares)
-    pub has_id : version.shown.id ≡ id
-    pub item : IsVersionItem source share.called made.definitions version
-
-  pub pick : (shares : List Share)
-      → AreMade shares
-      → (id : ℕ) → IsMissing (versions_of shares) id ⊎ Picked shares id
-  pick [] _ _ = inl λ _ nowhere. absurd nowhere
-  pick (first ∷ rest) (own, others) id = elim (find_version first.versions id) [
-    | inr (it, listed, same) ↦ inr (record {
-      share = first;
-      has_share = inl refl;
-      made = own;
-      version = it;
-      is_listed = in_left it _ _ listed;
-      has_id = same;
-      item = own.versions.each it listed;
-    })
-    | inl not_here ↦ elim (pick rest others id) [
-      | inl missing ↦ inl λ it listed. elim (in_either it first.versions _ listed) [
-        | inl here ↦ not_here it here
-        | inr later ↦ missing it later
-      ]
-      | inr later ↦ inr (record {
-        share = later.share;
-        has_share = inr later.has_share;
-        made = later.made;
-        version = later.version;
-        is_listed = in_right later.version first.versions _ later.is_listed;
-        has_id = later.has_id;
-        item = later.item;
-      })
-    ]
-  ]
+  pub keeps_declared : (declared : Instances)
+      → CanDeclare scene.limits scene.crates scene.main scene.shares scene.origins scene.known
+          scene.keeps scene.is_whole declared
+      → KeepsDeclared (source scene) (new scene) declared scene.main scene.keeps
+  keeps_declared declared can id it = keeps_from it.root (keeps_root it.is_root) id it.reaches
+    where
+      keeps_root : {root : ℕ}
+          → IsRoot (with_functions (source scene) (new scene)) declared scene.main root
+          → scene.keeps root ≡ true
+      keeps_root main_is_root = scene.fit.keeps_main
+      keeps_root {root} (instance_is_root callee _ _ is_declared) =
+          (can callee root is_declared).is_kept

@@ -1,9 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.conditions.crate.needs use size_of-size-allowed-goal
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from std.Logic use inl
 
-program_test(
-    name = "conditions",
-    status = 7,
-)
+pub size_of-size-allowed {𝓁} : size_of-size-allowed-goal {𝓁}
+size_of-size-allowed = λ _ known does. inl (inl (inl (known.args.it, does)))

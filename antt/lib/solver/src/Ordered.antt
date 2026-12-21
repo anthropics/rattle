@@ -1,112 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A linear order on a commutative ring, and what linear arithmetic needs of it.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ
-from solver.Algebra use Ring
+-- The records at hand: the semiring of the native numbers, and a field from a ring in which being 𝟘 is decided.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, ℕ
+use native.Nat as N
+from native.Numerals use add-one
+from solver.Algebra use Field, Ring, Semiring
 use solver.Laws
-use solver.RingLaws
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from solver.Ring use Setting
+from solver.Settings use of_semiring
 from std.Logic use ◌≢◌
-from std.Path use ap, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
--- By `lt_of_not_le` and `le_of_not_lt` an order is proved by refuting its negation.
-pub record Ordered {ℓ κ} {R : Type ℓ} (A : Ring R) : Type (ℓ ⊔ (κ + 1)) where
-  infix 50 ◌≤◌ ◌<◌
-  pub ◌≤◌ : R → R → Type κ
-  pub ◌<◌ : R → R → Type κ
-  pub le_trans : (x y z : R) → x ≤ y → y ≤ z → x ≤ z
-  pub le_antisymm : (x y : R) → x ≤ y → y ≤ x → x ≡ y
-  pub le_of_lt : (x y : R) → x < y → x ≤ y
-  pub not_le_of_lt : (x y : R) → x < y → ¬ (y ≤ x)
-  pub lt_of_not_le : (x y : R) → ¬ (y ≤ x) → x < y
-  pub le_of_not_lt : (x y : R) → ¬ (y < x) → x ≤ y
-  pub add-le-add_right : (x y z : R) → x ≤ y → A.semiring.◌+◌ x z ≤ A.semiring.◌+◌ y z
-  pub mul_nonneg :
-      (x y : R) → A.semiring.𝟘 ≤ x → A.semiring.𝟘 ≤ y → A.semiring.𝟘 ≤ A.semiring.◌*◌ x y
-  pub mul_pos : (x y : R) → A.semiring.𝟘 < x → A.semiring.𝟘 < y → A.semiring.𝟘 < A.semiring.◌*◌ x y
-  pub zero_lt_one : A.semiring.𝟘 < A.semiring.𝟙
+abbrev pub ℕ_semiring : Semiring ℕ
+ℕ_semiring = record {
+  𝟘 = 0;
+  𝟙 = 1;
+  ◌+◌ = Nat.◌+◌;
+  ◌*◌ = Nat.◌*◌;
+  ◌^◌ = Nat.◌^◌;
+  nat = λ n. n;
+  recip = λ n. n;
+  add_assoc = N.add_assoc;
+  add_comm = N.add_comm;
+  add-zero = N.add-zero;
+  mul_assoc = N.mul_assoc;
+  mul_comm = N.mul_comm;
+  mul-one = N.mul-one;
+  mul-zero = N.mul-zero;
+  mul-add = N.mul-add;
+  pow-zero = N.pow-zero;
+  pow-suc = N.pow-suc;
+  nat-zero = refl;
+  nat-suc = λ n. sym (add-one n);
+}
 
-mod _ {ℓ κ} {R : Type ℓ} {A : Ring R} (O : Ordered {ℓ, κ} A) where
-  infixl 65 ◌+◌ ◌-◌
+-- the setting of that semiring, in which `suc` is read too
+abbrev pub ℕ_setting : Setting ℕ
+ℕ_setting = record (of_semiring ℕ_semiring) { succ = suc; succ-eq = λ n. sym (add-one n) }
+
+mod _ {ℓ} {R : Type ℓ} (S : Semiring R) (dec : (x : R) → Dec (x ≡ S.𝟘))
+    (mul-recip : (x : R) → x ≢ S.𝟘 → S.◌*◌ x (S.recip x) ≡ S.𝟙)
+    (recip-zero : S.recip S.𝟘 ≡ S.𝟘) where
   infixl 70 ◌*◌
-  infixr 75 ◌^◌
-  infix 50 ◌≤◌ ◌<◌
-  open A use
-      neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat, add_comm, pow-zero, pow-suc, nat-zero, nat-suc}
-  open O use
-      ◌≤◌, ◌<◌, le_trans, le_of_lt, not_le_of_lt, lt_of_not_le, le_of_not_lt, add-le-add_right,
-      mul_nonneg, mul_pos, zero_lt_one
-  from Laws A.semiring use nat-add, zero-add
-  from RingLaws A use neg-mul-neg, sub-add_cancel, zero-sub
+  open S use 𝟘, 𝟙, ◌*◌, recip, mul_comm, mul-one, mul-zero
+  from Laws S use mul-mul-mul_comm, mul_left_comm, one-ne-zero_of_ne-zero, zero-mul
 
-  pub lt_irrefl : (x : R) → ¬ (x < x)
-  lt_irrefl x h = not_le_of_lt x x h (le_of_lt x x h)
+  cancel : (x y : R) → x ≢ 𝟘 → x * (recip x * y) ≡ y
+  cancel x y h =
+      ap (x *◌) (mul_comm (recip x) y)
+      ∙ mul_left_comm x y (recip x)
+      ∙ ap (y *◌) (mul-recip x h)
+      ∙ mul-one y
 
-  pub le_refl : (x : R) → x ≤ x
-  le_refl x = le_of_not_lt x x (lt_irrefl x)
+  unique : (x y : R) → x ≢ 𝟘 → x * y ≡ 𝟙 → recip x ≡ y
+  unique x y h e =
+      sym (mul-one (recip x)) ∙ ap (recip x *◌) (sym e) ∙ mul_left_comm (recip x) x y ∙ cancel x y h
 
-  pub le_of_eq : (x y : R) → x ≡ y → x ≤ y
-  le_of_eq x y e = subst (x ≤◌) e (le_refl x)
+  recip_of_zero : {x : R} → x ≡ 𝟘 → recip x ≡ 𝟘
+  recip_of_zero e = ap recip e ∙ recip-zero
 
-  -- 0 < x if strict, and else 0 ≤ x
-  abbrev pub Means : Bool → R → Type κ
-  Means true x = 𝟘 < x
-  Means false x = 𝟘 ≤ x
+  pub recip-mul : (x y : R) → recip (x * y) ≡ recip x * recip y
+  recip-mul x y = go (dec x) (dec y)
+    where
+      go : Dec (x ≡ 𝟘) → Dec (y ≡ 𝟘) → recip (x * y) ≡ recip x * recip y
+      go (yes e) d =
+          recip_of_zero (ap (◌* y) e ∙ zero-mul y)
+          ∙ sym (ap (◌* recip y) (recip_of_zero e) ∙ zero-mul (recip y))
+      go (no h) (yes e) =
+          recip_of_zero (ap (x *◌) e ∙ mul-zero x)
+          ∙ sym (ap (recip x *◌) (recip_of_zero e) ∙ mul-zero (recip x))
+      go (no h) (no k) =
+          let one : x * y * (recip x * recip y) ≡ 𝟙 =
+            mul-mul-mul_comm x y (recip x) (recip y)
+            ∙ ap₂ ◌*◌ (mul-recip x h) (mul-recip y k)
+            ∙ mul-one 𝟙 in
+          unique (x * y) (recip x * recip y)
+            (λ z.
+              one-ne-zero_of_ne-zero h
+                (sym one ∙ ap (◌* (recip x * recip y)) z ∙ zero-mul (recip x * recip y)))
+            one
 
-  weaken : (k : Bool) (x : R) → Means k x → 𝟘 ≤ x
-  weaken true x h = le_of_lt 𝟘 x h
-  weaken false x h = h
+  pub recip-recip : (x : R) → recip (recip x) ≡ x
+  recip-recip x = go (dec x)
+    where
+      go : Dec (x ≡ 𝟘) → recip (recip x) ≡ x
+      go (yes e) = recip_of_zero (recip_of_zero e) ∙ sym e
+      go (no h) =
+          unique (recip x) x
+            (λ z. one-ne-zero_of_ne-zero h (sym (mul-recip x h) ∙ ap (x *◌) z ∙ mul-zero x))
+            (mul_comm (recip x) x ∙ mul-recip x h)
 
-  le-add_left : (x y : R) → 𝟘 ≤ x → y ≤ x + y
-  le-add_left x y h = subst (◌≤ x + y) (zero-add y) (add-le-add_right 𝟘 x y h)
-
-  pub Means-add : (k l : Bool) (x y : R) → Means k x → Means l y → Means (k || l) (x + y)
-  Means-add true l x y h g = lt_of_not_le 𝟘 (x + y) λ t.
-      not_le_of_lt 𝟘 x h
-        (le_trans x (x + y) 𝟘 (subst (x ≤◌) (add_comm y x) (le-add_left y x (weaken l y g))) t)
-  Means-add false true x y h g =
-      lt_of_not_le 𝟘 (x + y) λ t. not_le_of_lt 𝟘 y g (le_trans y (x + y) 𝟘 (le-add_left x y h) t)
-  Means-add false false x y h g = le_trans 𝟘 y (x + y) g (le-add_left x y h)
-
-  pub Means-mul : (k l : Bool) (x y : R) → Means k x → Means l y → Means (k && l) (x * y)
-  Means-mul true true x y h g = mul_pos x y h g
-  Means-mul true false x y h g = mul_nonneg x y (le_of_lt 𝟘 x h) g
-  Means-mul false l x y h g = mul_nonneg x y h (weaken l y g)
-
-  pub nat_nonneg : (n : ℕ) → 𝟘 ≤ nat n
-  nat_nonneg zero = le_of_eq 𝟘 (nat zero) (sym nat-zero)
-  nat_nonneg (suc n) =
-      subst⁻¹ (𝟘 ≤◌) (nat-suc n)
-        (le_of_lt _ _ (Means-add false true (nat n) 𝟙 (nat_nonneg n) zero_lt_one))
-
-  pub nat_pos : (n : ℕ) → 𝟘 < nat (suc n)
-  nat_pos n = subst⁻¹ (𝟘 <◌) (nat-suc n) (Means-add false true (nat n) 𝟙 (nat_nonneg n) zero_lt_one)
-
-  pub nat_mono : (m n : ℕ) → m N.≤ n → nat m ≤ nat n
-  nat_mono m n h =
-      let e : (n N.- m) N.+ m ≡ n = omega in
-      subst (nat m ≤◌) (sym (nat-add (n N.- m) m) ∙ ap nat e)
-        (le-add_left (nat (n N.- m)) (nat m) (nat_nonneg (n N.- m)))
-
-  pub char_zero : (n : ℕ) → nat (suc n) ≢ 𝟘
-  char_zero n e = lt_irrefl 𝟘 (subst (𝟘 <◌) e (nat_pos n))
-
-  pub pow_nonneg : (x : R) (n : ℕ) → 𝟘 ≤ x → 𝟘 ≤ x ^ n
-  pow_nonneg x zero h = subst⁻¹ (𝟘 ≤◌) (pow-zero x) (le_of_lt 𝟘 𝟙 zero_lt_one)
-  pow_nonneg x (suc n) h = subst⁻¹ (𝟘 ≤◌) (pow-suc x n) (mul_nonneg (x ^ n) x (pow_nonneg x n h) h)
-
-  pub sub_nonneg : (x y : R) → x ≤ y → 𝟘 ≤ y - x
-  sub_nonneg x y h = subst₂ ◌≤◌ (A.add-neg x) (sym (A.sub-eq y x)) (add-le-add_right x y (neg x) h)
-
-  pub sub_pos : (x y : R) → x < y → 𝟘 < y - x
-  sub_pos x y h = lt_of_not_le 𝟘 (y - x) λ t.
-      not_le_of_lt x y h
-        (subst₂ ◌≤◌ (sub-add_cancel y x) (zero-add x) (add-le-add_right (y - x) 𝟘 x t))
-
-  pub square_nonneg : (x : R) → 𝟘 ≤ x * x
-  square_nonneg x = le_of_not_lt 𝟘 (x * x) λ n.
-      let below : x < 𝟘 = lt_of_not_le x 𝟘 λ h. not_le_of_lt _ _ n (mul_nonneg x x h h) in
-      let above : 𝟘 ≤ neg x = subst (𝟘 ≤◌) (zero-sub x) (sub_nonneg x 𝟘 (le_of_lt x 𝟘 below)) in
-      not_le_of_lt _ _ n (subst (𝟘 ≤◌) (neg-mul-neg x x) (mul_nonneg (neg x) (neg x) above above))
+abbrev pub field_of_dec {ℓ} : {R : Type ℓ} (A : Ring R) (div : R → R → R)
+    → ((x y : R) → div x y ≡ A.semiring.◌*◌ x (A.semiring.recip y))
+    → ((x : R) → Dec (x ≡ A.semiring.𝟘))
+    → ((x : R) → x ≢ A.semiring.𝟘 → A.semiring.◌*◌ x (A.semiring.recip x) ≡ A.semiring.𝟙)
+    → A.semiring.recip A.semiring.𝟘 ≡ A.semiring.𝟘
+    → Field R
+field_of_dec A div div-eq dec mul-recip recip-zero = record {
+  ring = A;
+  ◌/◌ = div;
+  div-eq = div-eq;
+  mul-recip = mul-recip;
+  recip-zero = recip-zero;
+  recip-mul = recip-mul A.semiring dec mul-recip recip-zero;
+  recip-recip = recip-recip A.semiring dec mul-recip recip-zero;
+}

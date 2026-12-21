@@ -1,72 +1,101 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Instructions that stop, or finish in several rounds.
-use X86.Config.Choice.Choice.{suspendKeepsRf}
-use X86.Init.{Bool, [], false, true, !◌, if◌then◌else◌, ◌==◌, ◌||◌, ◌∷◌}
-use X86.Machine.Prog.{Stop}
-use X86.Machine.Request.{Req}
-use X86.Sem.Registers.{setSystemFlags}
+-- Reading and writing registers, flags and the interrupt controller.
+use X86.Base.Address.{Loc}
+use X86.Base.Bits
+use X86.Base.Bits.{Bits}
+use X86.Base.Table
+use X86.Config.ChipResult.{ChipResult}
+use X86.Config.Choice.{Choice}
+use X86.Config.Choice.Choice.{free}
+use X86.Init.{Bool, List, Nat, [], false, !◌, if◌then◌else◌, ◌&&◌, ◌||◌, ◌∷◌}
+use X86.Machine.ApicRules.{Apic-deliverable, Apic-eoi, Apic-raced}
+use X86.Machine.Request.{PlatformReq, Req}
+use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, anyBool, anyOf, ask, commit, modifyRegs, persist, pure, regs, shows, startRegs, stop, when,
-  ◌>>=◌, ◌>>◌,
+  Sem, anyBits, anyBool, ask, askPlatform, cpu, modifyRegs, pure, regs, shows, startRegs, when,
+  whenShown, ◌>>=◌, ◌>>◌,
 }
-use X86.State.Mode.{Regs-stepsInstructions, Regs-trapDue, Regs-trapPending}
-use X86.State.Regs.{InterruptShadow, eqInterruptShadow}
+use X86.State.Apic.{Apic, VectorSet-highest, priorityClass}
+use X86.State.Control.{
+  Flag, Flags, Flags-get, Flags-ofBits, Flags-only, Flags-set, Flags-toBits, SystemFlags,
+  SystemFlags-ofBits,
+}
+use X86.State.Regs.{Gpr, eqGpr}
+use X86.State.Regs.Gpr.{rax, rbp, rbx, rcx, rdi, rdx, rsi, rsp}
+use X86.State.Uintr.{Uintr}
+use X86.Std.List
+use X86.Std.Option
 
--- The delay after STI or a load of SS may last until the next instruction is finished.
-unfoldable pub unfinishedShadow : Sem InterruptShadow
-unfinishedShadow = do
-  let start = (← startRegs).interruptShadow
-  if start == InterruptShadow.none
-      then pure InterruptShadow.none
-      else anyOf InterruptShadow.none [ start ]
+unfoldable pub gpr : (g : Gpr) → Sem (Bits 64)
+gpr g = do pure (Table.get (← regs).gpr g)
 
--- Save all but RIP and RF, so a later fault restarts with the progress made.
-unfoldable pub commitProgress : Sem Unit
-commitProgress = do
-  r ← regs
-  shadow ← unfinishedShadow
-  ask (
-      Req.persist λ saved. record r {
-        rip = saved.rip;
-        interruptShadow = shadow;
-        systemFlags.rf = saved.systemFlags.rf;
-      })
+unfoldable pub setGpr : (g : Gpr) (v : Bits 64) → Sem Unit
+setGpr g v = modifyRegs λ r. record r { gpr = Table.set r.gpr g v }
 
--- Point the working registers at the same instruction again.
-unfoldable pub restart : Sem Unit
-restart = do
-  start ← startRegs
-  shadow ← unfinishedShadow
-  modifyRegs λ r. record r { rip = start.rip; interruptShadow = shadow }
+unfoldable pub setFlags : (f : Flags → Flags) → Sem Unit
+setFlags f = modifyRegs λ r. record r { flags = f r.flags }
 
-unfoldable pub halt : Sem Unit
-halt = do commit; stop Stop.halted
+unfoldable pub setFlag : (flag : Flag) (b : Bool) → Sem Unit
+setFlag flag b = setFlags λ f. Flags-set f b flag
 
-unfoldable pub wait : (masked : Bool) → Sem Unit
-wait masked = do commit; stop (Stop.waiting masked)
+-- Give `flags` any values, or the processor's own function of the old flags, the width and the
+-- operands.
+unfoldable pub undefine :
+    (u : ChipResult) {n : Nat} (operands : List (Bits n)) (flags : List Flag) → Sem Unit
+undefine u {n} operands flags = do
+  if (← shows (free u)) then Sem.forM (λ flag. do setFlag flag (← anyBool)) flags else do
+    let inputs = Bits.toNat (Flags-toBits (← startRegs).flags) ∷ n ∷ List.map Bits.toNat operands
+    let own = Flags-ofBits ((← cpu).result u 64 inputs)
+    Sem.forM (λ flag. setFlag flag (Flags-get own flag)) flags
 
--- `m` is skipped if a debug trap is due, and may be skipped if one is perhaps due. When
--- stepping, `stopsStepped` decides.
-unfoldable pub unlessTrapped : (stopsStepped : Sem Bool) (m : Sem Unit) → Sem Unit
-unlessTrapped stopsStepped m = do
-  r ← regs
-  let untouched = if Regs-stepsInstructions r then stopsStepped else pure true
-  when (! Regs-trapDue r) do when (← if Regs-trapPending r then anyBool else untouched) m
+unfoldable pub setOnlyFlag : (flag : Flag) (b : Bool) → Sem Unit
+setOnlyFlag flag b = setFlags (Flags-only flag b)
 
-unfoldable pub setResumeFlag : Sem Unit
-setResumeFlag = setSystemFlags λ f. record f { rf = true }
+unfoldable pub forgetUpperHalf : (g : Gpr) → Sem Unit
+forgetUpperHalf g = do setGpr g (Bits.splice (← gpr g) 32 (← anyBits 32))
 
-abbrev pub clearResumeFlag : Sem Unit
-clearResumeFlag = setSystemFlags λ f. record f { rf = false }
+unfoldable pub usuallyKeepUpperHalves : (d : Choice) → Sem Unit
+usuallyKeepUpperHalves d = do
+  whenShown d (Sem.forM forgetUpperHalf [ rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi ])
 
--- Set RF, also for a fault or exit that follows.
-abbrev pub persistResumeFlag : Sem Unit
-persistResumeFlag = persist λ r. record r { systemFlags.rf = true }
+unfoldable pub setSystemFlags : (f : SystemFlags → SystemFlags) → Sem Unit
+setSystemFlags f = modifyRegs λ r. record r { systemFlags = f r.systemFlags }
 
--- Stop an instruction that is partly done, to run it again. RF is set (SDM 3B 20.3.1.1, APM 2
--- 3.1.6), or on AMD may stay clear.
-unfoldable pub suspendInstruction : Sem Unit
-suspendInstruction = do
-  when ((← startRegs).systemFlags.rf || ! (← shows suspendKeepsRf)) setResumeFlag
-  restart
+unfoldable pub setRflags : (v : Bits 64) → Sem Unit
+setRflags v =
+    modifyRegs λ r. record r { flags = Flags-ofBits v; systemFlags = SystemFlags-ofBits v }
+
+unfoldable pub setUintr : (f : Uintr → Uintr) → Sem Unit
+setUintr f = modifyRegs λ r. record r { uintr = f r.uintr }
+
+unfoldable pub writeApic : (f : Apic → Apic) → Sem Unit
+writeApic f = ask (Req.writeApic f)
+
+unfoldable pub writeEoi : Sem Unit
+writeEoi = do
+  a ← ask Req.readApic
+  writeApic Apic-eoi
+  let level = Option.filter (λ vector. Bits.bit a.tmr (Bits.toNat vector)) (VectorSet-highest a.isr)
+  when (! a.suppressEoiBroadcast)
+      (Sem.forM (λ vector. askPlatform (PlatformReq.eoi vector)) (List.ofOption level))
+
+unfoldable pub setMonitored : (line : Loc) → Sem Unit
+setMonitored line = modifyRegs λ r. record r { monitored = line }
+
+-- Write the task priority. The write races with an offered interrupt that it newly masks.
+unfoldable pub setTpr : (v : Bits 8) → Sem Unit
+setTpr v = do
+  let old = (← regs).cr8
+  modifyRegs λ r. record r { cr8 = priorityClass v }
+  writeApic λ a.
+      let offered = Option.map priorityClass (Apic-deliverable a) in
+      let raced =
+        (Apic-raced a || Option.any (Bits.ult old) offered)
+        && Option.all (λ x. Bits.ule x (priorityClass v)) offered in
+      record a {
+        subPriority = Bits.slice v 0 4;
+        priorityRaced = raced;
+        priorityReset = false;
+        priorityMoved = false;
+      }

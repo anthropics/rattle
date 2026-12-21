@@ -1,45 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Instances' `Ag`
-use collections.Part
-from collections.Part use Part, eq-some_iff, mk, ◌∈◌
-from seplogic.Ra.Basic use IsRa, of_core_id
-from seplogic.Ra.Pcs use Idem, IsPcs, OpDef, le, mk'
+-- seplogic.Ra.Instances's `Excl`: the names of that namespace, written `Excl.op`, `Excl.op-eq`.
+from collections.Part use Part, bind-none, none
+from seplogic.Ra.Basic use IsRa, of_no_idem
+from seplogic.Ra.Pcs use IsPcs, LocalUpd, LocalUpd-of_forall_not-OpDef, OpDef, le
 from std.Logic use ∥∥₁_elim, ◌↔◌
 use std.Logic.Or
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- ════════════════════════════════ Ag A — agreement (paper Lemma 12) ════════════════════════════════
-mod _ {ℓ} {A : Type ℓ} (set : IsSet A) where
-  abbrev pub op : A → A → Part {ℓ, ℓ} A
-  op a b = mk (a ≡ b) (set a b) λ e. a
+-- ════════════════════════════════ Excl A — exclusive ownership (paper Lemma 11) ════════════════════════════════
+mod _ {ℓ} {A : Type ℓ} where
+  unfoldable pub op : A → A → Part {ℓ, ℓ} A
+  unfolding none
+  op a b = none
 
-  pub OpDef-iff : {a b : A} → OpDef op a b ↔ (a ≡ b)
-  OpDef-iff = (λ h. h, λ h. h)
+  pub op-eq : (a b : A) → op a b ≡ none
+  unfolding op
+  op-eq a b = refl
 
-  pub mem-op_iff : {a b c : A} → (c ∈ op a b) ↔ ((a ≡ b) × (a ≡ c))
-  mem-op_iff = (λ m. (m.0, m.1), λ t. (t.0, t.1))
+  pub not-OpDef : (a b : A) → ¬ OpDef op a b
+  unfolding op
+  not-OpDef a b h = h.lower
 
-  pub idem : (a : A) → Idem op a
-  idem a = (refl, refl)
+  pub le_iff_eq : IsSet A → {a b : A} → le op a b ↔ (a ≡ b)
+  le_iff_eq set {a} {b} =
+      (λ h.
+          Or.elim (set a b) h (λ e. e)
+            λ hc. ∥∥₁_elim hc (set a b) λ t. absurd (not-OpDef a t.0 t.1.0),
+        λ e. Or.inl e)
 
-  pub op_self : (a : A) → op a a ≡ Part.some a
-  op_self a = eq-some_iff.1 (idem a)
+  pub LocalUpd-replace : (a a' : A) → LocalUpd op a a a' a'
+  LocalUpd-replace a a' = LocalUpd-of_forall_not-OpDef op {a = a} {b = a} a' (not-OpDef a)
 
-  pub inst_pcs : IsPcs A op
-  inst_pcs = mk' op set (λ a b c m. (sym m.0, sym m.0 ∙ m.1)) assoc
-    where
-      assoc :
-          (a b c ab d : A) → ab ∈ op a b → d ∈ op ab c → (bc : A) × (bc ∈ op b c) × (d ∈ op a bc)
-      assoc a b c ab d hab hd = (b, (sym hab.0 ∙ hab.1 ∙ hd.0, refl), (hab.0, hab.1 ∙ hd.1))
+  mod _ (set : IsSet A) where
+    pub inst_pcs : IsPcs A op
+    unfolding op
+    inst_pcs = record {
+      is_set = set;
+      op_comm = λ a b. refl;
+      op_assoc = λ a b c. bind-none (λ (x : A). op x c) ∙ sym (bind-none λ (x : A). op a x);
+    }
 
-  pub inst_ra : IsRa A op
-  inst_ra = of_core_id op inst_pcs idem
-
-  pub eq_of_mem-op : {a b c : A} → c ∈ op a b → (a ≡ b) × (a ≡ c)
-  eq_of_mem-op m = (m.0, m.1)
-
-  pub le_iff_eq : {a b : A} → le op a b ↔ (a ≡ b)
-  le_iff_eq {a} {b} =
-      (λ h. Or.elim (set a b) h (λ e. e) λ hc. ∥∥₁_elim hc (set a b) λ t. t.1.1, λ e. Or.inl e)
+    pub inst_ra : IsRa A op
+    inst_ra = of_no_idem op inst_pcs λ a h. not-OpDef a a h.0

@@ -1,155 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `btree_map/node.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Node {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc
+-- Cutting a node in two, adding to its end, and counting what its children hold.
+mod Parts {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Iterator use YieldsLast
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Counts {𝓁} use alone, opened
-from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use
-    is_nil, not_past, still_there, takes_all
-from Rattle.std.crate.proofs.Collections.Ordered.Shapes {𝓁} use
-    from_last_child, from_leaf, halves, is_smaller, merged, merged_children, moved_up, only_below,
-    pops_own, same_child, split_child
-from Rattle.std.specs.Collections.Nodes use PopsLast, Splits
-from native.List use drop_of_length-le, length, lengths, take-append-drop, take_of_length-le
-from native.Nat use lt_of_not-le
+from Rattle.std.specs.Collections.Nodes use Node, in_children, in_order
+from native.List use drop, length, length-append, set, take
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use ap, subst, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-as_popped : {A : Type 0} {old new : List A} (last : Option A) → YieldsLast old last new → PopsLast old new last
-as_popped none is = is
-as_popped (some _) is = is
+mod _ {K V : Type 0} where
+  regrouped : (front : List (K × V)) (entry : K × V) {all middle back : List (K × V)}
+      → all ≡ middle ++ back
+      → front ++ entry ∷ all ≡ (front ++ entry ∷ middle) ++ back
+  regrouped front entry {middle = middle} {back = back} parts =
+      ap (λ it. front ++ entry ∷ it) parts ∙ sym (append_assoc front (entry ∷ middle) back)
 
-pub collections-btree_map-node-tail-returns-then-len-kept-clause-front :
-    needs.collections-btree_map-node-tail-returns-then-len-kept-clause-front-goal
-collections-btree_map-node-tail-returns-then-len-kept-clause-front _ it =
-    grind take_of_length-le
+  pub in_leaf : (entries : List (K × V)) (children : List (Node K V))
+      → length children ≡ 0
+      → in_order entries children ≡ entries
+  in_leaf _ (_ ∷ _) empty = absurd (grind only empty)
+  in_leaf [] [] _ = refl
+  in_leaf (entry ∷ rest) [] _ = ap (λ it. entry ∷ it) (in_leaf rest [] refl)
 
-pub collections-btree_map-node-tail-returns-then-len-kept-clause-rest :
-    needs.collections-btree_map-node-tail-returns-then-len-kept-clause-rest-goal
-collections-btree_map-node-tail-returns-then-len-kept-clause-rest _ it =
-    grind drop_of_length-le
+  pub cut_leaf : (entries : List (K × V)) (children : List (Node K V)) (i : ℕ)
+      → i ≤ length entries
+      → length children ≤ i
+      → in_order entries children
+        ≡ in_order (take i entries) children ++ in_order (drop i entries) []
+  cut_leaf _ [] zero _ _ = refl
+  cut_leaf _ (_ ∷ _) zero _ past = absurd (grind only past)
+  cut_leaf [] _ (suc _) inside _ = absurd (grind only inside)
+  cut_leaf (entry ∷ rest) [] (suc i) inside _ =
+      ap (λ it. entry ∷ it) (cut_leaf rest [] i (grind only inside) omega)
+  cut_leaf (entry ∷ rest) (first ∷ others) (suc i) inside past =
+      regrouped first.all entry (cut_leaf rest others i (grind only inside) (grind only past))
 
-pub collections-btree_map-node-impl-Node-K-V-split-returns-clause-keeps :
-    needs.collections-btree_map-node-impl-Node-K-V-split-returns-clause-keeps-goal
-collections-btree_map-node-impl-Node-K-V-split-returns-clause-keeps _ it =
-    let own = it.fields_of-self in
-    let lower = it.borrow-pop_last.new in
-    let front = it.borrow-split_off.new in
-    let middle = it.unwrap_unchecked-middle.result in
-    let parts : front ≡ lower ++ [ middle ] = grind in
-    let count : it.start.result ≡ suc (length lower) = grind (ap length parts, lengths) in
-    let upper = it.split_off-entries.result in
-    let all : own.entries ≡ lower ++ middle ∷ upper =
-      grind (parts, take-append-drop it.start.result own.entries, append_assoc lower [ middle ] upper) in
-    grind (all, count, halves lower middle upper own.children)
+  pub cut_child :
+      (entries : List (K × V)) (children : List (Node K V)) (i : ℕ) (old lower upper : Node K V)
+      → i ≤ length entries
+      → HasAt children i old
+      → old.all ≡ lower.all ++ upper.all
+      → in_order entries children
+        ≡ in_order (take i entries) (take (suc i) (set children i lower))
+          ++ in_order (drop i entries) (upper ∷ drop (suc i) (set children i lower))
+  cut_child _ [] _ _ _ _ _ at _ = absurd (grind only at)
+  cut_child [] (_ ∷ _) zero _ _ _ _ at parts = grind only (at, parts)
+  cut_child [] (_ ∷ _) (suc _) _ _ _ inside _ _ = absurd (grind only inside)
+  cut_child (entry ∷ rest) (_ ∷ others) zero _ lower upper _ at parts =
+      grind only (at, parts, append_assoc lower.all upper.all (entry ∷ in_order rest others))
+  cut_child (entry ∷ rest) (first ∷ others) (suc i) old lower upper inside at parts =
+      regrouped first.all entry
+        (cut_child rest others i old lower upper (grind only inside) at parts)
 
-pub collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-keeps :
-    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-keeps-goal
-collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-keeps _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut.result in
-    let same = subst (Splits child.old child.new) it.in-None.is it.split-middle.ensures.keeps in
-    grind (same_child own.entries own.children it.args.index child.old child.new it.at_mut.ensures.value same)
+  -- ---- Counting
 
-pub collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-keeps :
-    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-keeps-goal
-collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-keeps _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut.result in
-    let upper = it.in-Some.field-0 in
-    let parts = subst (Splits child.old child.new) it.in-Some.is it.split-middle.ensures.keeps in
-    grind (
-      split_child own.entries own.children it.args.index child.old child.new upper.1 upper.0 (grind own.is)
-        it.at_mut.ensures.value parts)
+  in_none : (few : ℕ) → in_children {K = K} {V = V} few [] ≡ 0
+  in_none zero = refl
+  in_none (suc few) = grind only (in_none few)
 
-pub collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-keeps :
-    needs.collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-keeps-goal
-collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-keeps _ it =
-    let own = it.fields_of-self in
-    let upper = it.fields_of-upper in
-    let middle = it.args.middle in
-    let regrouped : it.borrow-append-2.new ≡ own.entries ++ middle ∷ upper.entries =
-      grind (takes_all own.entries (length own.entries), drop_of_length-le,
-        append_assoc own.entries [ middle ] upper.entries) in
-    let lower = opened _ own.entries own.children own.is in
-    let higher = opened _ upper.entries upper.children upper.is in
-    elim it.requires [
-      | inl full ↦ grind (full, lower, regrouped, merged own.entries middle upper.entries own.children upper.children)
-      | inr leaves ↦
-          grind (leaves, lower, higher, regrouped, is_nil own.children, is_nil upper.children,
-            halves own.entries middle upper.entries [])
-    ]
+  pub in_all : (entries : List (K × V)) (children : List (Node K V)) (few : ℕ)
+      → few ≤ length entries + 1
+      → (few ≤ length entries → length children ≤ few)
+      → length (in_order entries children) ≡ length entries + in_children few children
+  in_all entries [] few _ _ = grind only (in_leaf entries [] refl, in_none few)
+  in_all _ (_ ∷ _) zero _ past = absurd (grind only (past omega))
+  in_all [] (_ ∷ _) (suc zero) _ _ = grind only
+  in_all [] (_ ∷ _) (suc (suc _)) inside _ = absurd (grind only inside)
+  in_all (entry ∷ rest) (first ∷ others) (suc few) inside past =
+      grind only (length-append first.all (entry ∷ in_order rest others),
+        in_all rest others few (grind only inside) λ within. grind only (past (grind only within)))
 
-pub collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-smaller :
-    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-smaller-goal
-collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-smaller _ it _ =
-    grind (is_smaller it.fields_of-self.children it.len-index.result it.at_mut.result.old it.at_mut.ensures.value)
+  pub in_one_more : (children : List (Node K V)) (i : ℕ) (child : Node K V)
+      → HasAt children i child
+      → in_children (suc i) children ≡ in_children i children + length child.all
+  in_one_more [] _ _ at = absurd (grind only at)
+  in_one_more (_ ∷ _) zero _ at = grind only at
+  in_one_more (_ ∷ others) (suc i) child at = grind only (in_one_more others i child at)
 
-pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-pops :
-    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-pops-goal
-collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-pops _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut.result in
-    let parts = subst (PopsLast child.old.all child.new.all) it.in_ok-entry.is it.pop_last-entry.ensures.pops in
-    grind (parts, from_last_child own.entries own.children child.old child.new [ it.in_ok-entry.field-0 ])
+  pub before_set : (children : List (Node K V)) (i : ℕ) (new : Node K V)
+      → in_children i (set children i new) ≡ in_children i children
+  before_set _ zero _ = refl
+  before_set [] (suc _) _ = refl
+  before_set (first ∷ others) (suc i) new =
+      ap (λ it. length first.all + it) (before_set others i new)
 
-pub collections-btree_map-editing-impl-Node-K-V-3-pop_first-pop_first-entry-smaller :
-    needs.collections-btree_map-editing-impl-Node-K-V-3-pop_first-pop_first-entry-smaller-goal
-collections-btree_map-editing-impl-Node-K-V-3-pop_first-pop_first-entry-smaller _ it _ =
-    grind (is_smaller it.fields_of-self.children 0 it.at_mut.result.old it.at_mut.ensures.value)
-
-pub collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-keeps :
-    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-keeps-goal
-collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-keeps _ it =
-    let own = it.fields_of-self in
-    let index = it.args.index in
-    let upper : HasAt own.children (suc index) it.remove-upper.result = grind in
-    let lower = it.at_mut.result.old in
-    grind (
-      merged_children own.entries own.children index lower it.remove-upper.result it.at_mut.result.new
-        it.remove_seldom-middle.result it.remove_seldom-middle.ensures.value
-        (still_there own.children index lower (lt_of_not-le (not_past own.children _ _ upper)) grind) upper
-        it.merge.ensures.keeps)
-
-pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-pops :
-    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-pops-goal
-collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-pops _ it =
-    let own = it.fields_of-self in
-    pops_own own.entries it.borrow-pop_last.new own.children it.pop_last.result
-      (as_popped it.pop_last.result it.pop_last.ensures.value)
-      (λ child at. absurd (not_past own.children _ child at omega)) grind grind
-
-pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-pops :
-    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-pops-goal
-collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-pops _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut.result in
-    let empty : PopsLast child.old.all child.new.all none = rw it.in_err-entry.is at it.pop_last-entry.ensures.pops in
-    let (height, settled) = it.requires in
-    let bare = is_nil own.entries (
-      alone height _ own.entries own.children _ child.old own.is settled it.at_mut.ensures.value empty.0) in
-    let first : it.len-index.result ≡ 0 = grind bare in
-    grind (bare, first, empty, only_below own.children child.old child.new (rw first at it.at_mut.ensures.value))
-
-pub collections-btree_map-node-take_own-returns-then-len-eq0-clause-rest :
-    needs.collections-btree_map-node-take_own-returns-then-len-eq0-clause-rest-goal
-collections-btree_map-node-take_own-returns-then-len-eq0-clause-rest _ it =
-    grind (from_leaf it.args.entries.old it.args.children.old it.args.index)
-
-pub collections-btree_map-node-take_own-returns-clause-rest :
-    needs.collections-btree_map-node-take_own-returns-clause-rest-goal
-collections-btree_map-node-take_own-returns-clause-rest _ it =
-    let child = it.at_mut.result in
-    let before = it.unwrap_unchecked-before in
-    let parts = subst (PopsLast child.old.all child.new.all) before.ensures.value it.pop_last.ensures.pops in
-    grind (
-      moved_up it.args.entries.old it.args.children.old it.args.index child.old child.new before.result
-        it.requires.inside it.at_mut.ensures.value parts)
-
+  pub before_removed : (children : List (Node K V)) (i : ℕ)
+      → in_children i (take i children ++ drop (suc i) children) ≡ in_children i children
+  before_removed _ zero = refl
+  before_removed [] (suc _) = refl
+  before_removed (first ∷ others) (suc i) =
+      ap (λ it. length first.all + it) (before_removed others i)

@@ -1,205 +1,195 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A whole function is copied into an empty listing.
+-- What is made from values that can be written can be written.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.specializer_rules.specs.Building use
-    Condition, Expects, IsUnderWay, IsWorld, Scene, State, Variable, World, no_index, side_of
-from Rattle.specializer_rules.specs.Following use Follows, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Binding use value_agrees, value_stands
-from Rattle.specializer_rules.specs.Lemmas.Alike.Versions use known_arguments
-from Rattle.specializer_rules.specs.Lemmas.Building.Ends use
-    Arguments, BothReturn, ended, is_whole, parameters, started, whole_scene
-from Rattle.specializer_rules.specs.Lemmas.Building.Listing use row_in_world, same_op
-from Rattle.specializer_rules.specs.Lemmas.Building.Reading use not_later
-from Rattle.specializer_rules.specs.Lemmas.Open.Bringing use follows_brought
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Inlining use counts_values
-from Rattle.specializer_rules.specs.Moves use unknown
-from Rattle.specializer_rules.specs.Open use row
-from Rattle.specializer_rules.specs.Visiting use
-    Agree, Guest, HasLeft, IsAt, IsGuest, IsVisit, Visit, itself
-from RattleDenotation.Denotation use normally, returning
-from RattleDenotation.Expressions use Locals
-from RattleLanguage.Syntax use Body, Function, skip
-from RattleLanguage.Value use Value, to_values
-from RattleLists.Elements use is_below
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_pure
-from RattleMirOptimizer.Proofs.Hiding.Relation use KnowsValues, Relation, Secrets, no_secrets
-from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
-from RattleSpecializer.Code use Op
-use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use Frame, Ready, Spells, at
-from RattleTrees.Proofs.Tree use bind-pure, pure-bind
-from RattleTrees.Tree use pure
-from native.Bool use ltb, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.specializer_rules.specs.Writable use CanWrite, CanWriteAll
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use
+    Generics, Term, Ty, apply_term, array, array_term, const_term, generic, impl_term, isize,
+    maybe_uninit, named, named_term, part_term, simd, simd_term, type_term, usize
+from RattleLanguage.Target use Target
+from RattleLanguage.Types use
+    Concrete, Declarations, Environment, GenericArgs, add_terms, apply_witness, as_const,
+    concrete_term, concrete_type, environment_by, fits_usize, from_args, lookup, next_arg, no_args,
+    part_of, to_args, witness_of
+from RattleLists.Cases use same_some
+from RattleLists.Elements use front_or_end, mapped_from
+from RattleLists.Members use in_at, in_parts
+from RattleTables.Table use IsIn
+from native.Bool use eqb
 from native.List use get_elem?, length
-from std.Bool use false, false≢true, true
-from std.List use List, []
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none-ne-some, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none-ne-some, some
+from std.Path use refl, subst, ◌≡◌
 
-mod _ (setting : Setting) (world : World) (guest : Guest) (f : Function) where
-  abbrev new : Frame
-  new = world.frame
+mod _ (target : Target) where
+  abbrev pub AreWritable : List Concrete → Type 0
+  AreWritable values = (it : Concrete) → IsIn it values → CanWrite target it
 
-  abbrev old : Frame
-  old = guest.frame
+  abbrev HasWritable : Environment → Type 0
+  HasWritable environment =
+      (index : ℕ) (it : Concrete)
+      → get_elem? environment index ≡ some (some it)
+      → CanWrite target it
 
-  abbrev pub BothStart : List Value → Relation Locals Locals
-  BothStart values now l m =
-      (now ≡ no_secrets now.known)
-      × KnowsValues now.known (to_values values)
-      × (l ≡ get_elem? values)
-      × (m ≡ get_elem? values)
+  pub as_arguments :
+      (values : List Concrete) → AreWritable values → CanWriteAll target (to_args values)
+  as_arguments [] _ = tt
+  as_arguments (first ∷ rest) each =
+      (each first (inl refl), as_arguments rest λ it p. each it (inr p))
 
-  abbrev pub BothBegin : Condition (Arguments old.context f)
-  BothBegin i now l left =
-      (m : Locals) × BothStart i.0 now l m × (left ≡ run (side_of old) f.body m)
+  pub as_list :
+      (arguments : GenericArgs) → CanWriteAll target arguments → AreWritable (from_args arguments)
+  as_list no_args _ _ never = absurd never
+  as_list (next_arg _ _) can _ (inl is) = rw is can.0
+  as_list (next_arg _ rest) can it (inr later) = as_list rest can.1 it later
 
-  abbrev pub walk_scene : Scene
-  walk_scene = whole_scene setting world old.context f BothBegin
+  pub both_writable : (first second : List Concrete)
+      → AreWritable first
+      → AreWritable second
+      → AreWritable (first ++ second)
+  both_writable first second p q it listed = elim (in_parts first second it listed) [
+    | inl a ↦ p it a
+    | inr b ↦ q it b
+  ]
 
-  abbrev pub whole_visit : Visit (Arguments old.context f)
-  whole_visit = record {
-    guest = guest;
-    ending = itself;
-    Ghost = Unit;
-    Start = λ _ _ _ _. Unit;
-    base = parameters world;
-    around = [];
-    then = λ _. pure;
-    only = λ _. no_index;
-    limit = 0;
-  }
+  pub applied_writes : (more : List Concrete) (witness it : Concrete)
+      → AreWritable more
+      → CanWrite target witness
+      → apply_witness more witness ≡ some it
+      → CanWrite target it
+  applied_writes more (witness_of _ arguments) _ each can is =
+      rw (← same_some is) (as_arguments _ (both_writable _ more (as_list arguments can) each))
+  applied_writes _ _ it _ _ never = absurd (none-ne-some it never)
 
-  pub is_whole_visit : IsGuest world guest → IsVisit walk_scene whole_visit
-  is_whole_visit is_guest = record {
-    is_guest = is_guest;
-    exits = λ _ _ _ never. absurd (none-ne-some _ never);
-    returns = (λ _ _ _ _ _ _ knows. (knows, refl), tt);
-    apart = λ _ _ _ _ never _. absurd (none-ne-some _ never.0);
-    not_returned_to = λ _ _ _ never. never;
-  }
+  mod _ (environment : Environment) (has : HasWritable environment) where
+    looked_up :
+        (index : ℕ) (it : Concrete) → lookup environment index ≡ some it → CanWrite target it
+    looked_up index it found =
+        let (entry, there, is) = bind_found (get_elem? environment index) (λ own. own) found in
+        has index it (rw (← is) there)
 
-  pub record HasParameters (state : State) : Type 0 where
-    pub counted :
-        (length state.out ≡ new.parameter_count)
-        × (old.parameter_count ≡ new.parameter_count)
-        × (length f.parameters ≡ new.parameter_count)
-    pub rows : (index : ℕ)
-        → index < new.parameter_count
-        → ((row state.out index).op ≡ Op.parameter)
-          × ((at new index).folds ≡ false)
-          × ((at old index).folds ≡ false)
-          × (guest.binding index ≡ index)
-    pub variables : (number : ℕ) (entry : Variable)
-        → get_elem? state.variables number ≡ some entry
-        → entry.value ≡ no_index
-    pub is_fresh : (state.held ≡ unknown) × (state.is_reachable ≡ true)
+    all_looked_up : (indices : List ℕ) (values : List Concrete)
+        → traverse (lookup environment) indices ≡ some values
+        → AreWritable values
+    all_looked_up [] _ is = rw (← same_some is) λ _ never. absurd never
+    all_looked_up (index ∷ rest) _ found =
+        let (first, has_first, more) = bind_found (lookup environment index) _ found in
+        let (others, has_others, is) = bind_found (traverse (lookup environment) rest) _ more in
+        rw (← same_some is) λ it. elim [
+          | inl same ↦ rw same (looked_up index first has_first)
+          | inr later ↦ all_looked_up rest others has_others it later
+        ]
 
-  mod _ (is_world : IsWorld world) (state : State) (expects : Expects world state)
-      (it : HasParameters state) where
-    below : (index : ℕ) → ltb index old.parameter_count ≡ true → index < new.parameter_count
-    below index p = omega only ((ltb-eq-true_iff index _).0 p, it.counted.1)
+    type_writes : (ty : Ty) (it : Concrete)
+        → concrete_type target environment ty ≡ some it
+        → CanWrite target it
+    type_writes (generic index) it found = looked_up index it found
+    type_writes (array ty _) _ found =
+        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
+        rw (← same_some is) (type_writes ty inner has_inner)
+    type_writes (simd ty _) _ found =
+        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
+        rw (← same_some is) (type_writes ty inner has_inner)
+    type_writes (maybe_uninit ty) _ found =
+        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
+        rw (← same_some is) (type_writes ty inner has_inner)
+    type_writes (named _) _ is = rw (← same_some is) tt
+    type_writes usize _ is = rw (← same_some is) (refl, refl)
+    type_writes isize _ is = rw (← same_some is) (refl, refl)
+    type_writes _ _ is = rw (← same_some is) (refl, refl)
 
-    is_small : (index : ℕ) → index < new.parameter_count → index < 2 ^ 31
-    is_small index inside =
-        let (is, _, _, _) = it.rows index inside in
-        omega only (is_world.is_small.0,
-          (row_in_world expects index (omega only (inside, it.counted.0)) (rw is refl)).0)
+  mod _ (part : (witness : Concrete) (index : ℕ) → Option Concrete)
+      (parts : (witness : Concrete) (index : ℕ) (it : Concrete)
+        → CanWrite target witness
+        → part witness index ≡ some it
+        → CanWrite target it) where
+    term_writes : (environment : Environment) (term : Term) (it : Concrete)
+        → HasWritable environment
+        → concrete_term target part environment term ≡ some it
+        → CanWrite target it
+    term_writes environment (type_term ty) it has found = type_writes environment has ty it found
+    term_writes environment (named_term _ indices) _ has found =
+        let (values, are, is) = bind_found (traverse (lookup environment) indices) _ found in
+        rw (← same_some is) (as_arguments values (all_looked_up environment has indices values are))
+    term_writes _ (const_term n) _ _ found =
+        let (fits, is) = only_if_found (fits_usize target n) _ found in rw (← is) fits
+    term_writes environment (array_term element count) _ has found =
+        let (ty, has_type, more) = bind_found (lookup environment element) _ found in
+        let (_, _, is) = bind_found (bind (lookup environment count) as_const) _ more in
+        rw (← same_some is) (looked_up environment has element ty has_type)
+    term_writes environment (simd_term lane count) _ has found =
+        let (ty, has_type, more) = bind_found (lookup environment lane) _ found in
+        let (_, _, is) = bind_found (bind (lookup environment count) as_const) _ more in
+        rw (← same_some is) (looked_up environment has lane ty has_type)
+    term_writes environment (impl_term _ indices) _ has found =
+        let (values, are, is) = bind_found (traverse (lookup environment) indices) _ found in
+        rw (← same_some is) (as_arguments values (all_looked_up environment has indices values are))
+    term_writes environment (apply_term witness indices) it has found =
+        let (values, are, more) = bind_found (traverse (lookup environment) indices) _ found in
+        let (own, has_own, is) = bind_found (lookup environment witness) _ more in
+        applied_writes values own it (all_looked_up environment has indices values are)
+          (looked_up environment has witness own has_own) is
+    term_writes environment (part_term witness index) it has found =
+        let (own, has_own, is) = bind_found (lookup environment witness) _ found in
+        parts own index it (looked_up environment has witness own has_own) is
 
-    arguments_agree : (i : Arguments old.context f) (now : Secrets)
-        → KnowsValues now.known (to_values i.0)
-        → Agree world guest
-            (λ value. ltb value old.parameter_count)
-            now
-            (get_elem? i.0)
-            (get_elem? i.0)
-    arguments_agree (values, typed) now knows = record {
-      values = λ index p _.
-          let inside = below index p in
-          let (_, kept, was_kept, bound) = it.rows index inside in
-          let is_first : ltb index new.parameter_count ≡ true =
-            (ltb-eq-true_iff index _).1 inside in
-          rw bound (
-            value_agrees new old (get_elem? values) (get_elem? values) index index
-              (is_small index inside) (λ folded. false≢true (sym was_kept ∙ folded.1))
-              λ x there.
-                (_, Meaning.of_position (is_small index inside) kept, rw is_first (rw p at there)));
-      variables = λ number x _ found. absurd (
-          omega only (is_below values _ found, counts_values old.context values f.parameters typed,
-            it.counted.1, it.counted.2));
-      knows = known_arguments now.known values knows;
-    }
+    terms_write : (terms : List Term) (earlier : Environment)
+        → HasWritable earlier
+        → HasWritable (add_terms target part terms earlier)
+    terms_write [] _ has = has
+    terms_write (term ∷ rest) earlier has = terms_write rest _ λ index it found.
+        elim (front_or_end earlier (concrete_term target part earlier term) index found) [
+          | inl was ↦ has index it was
+          | inr (_, is) ↦ term_writes earlier term it has is
+        ]
 
-    pub whole_starts :
-        IsAt walk_scene whole_visit state
-          (parameters world)
-          (λ value. ltb value old.parameter_count)
-          f.body old.parameter_count no_index
-    whole_starts = record {
-      has_base = λ _ p. p;
-      exited = λ _ _ _ never. absurd (none-ne-some _ never);
-      under_way = inl (refl,
-          λ _.
-            (λ index p _.
-                let inside = below index p in
-                let (is, kept, was_kept, bound) = it.rows index inside in
-                let unfolded = λ (folded : (index < 2 ^ 31) × ((at old index).folds ≡ true)).
-                  false≢true (sym was_kept ∙ folded.1) in
-                let there =
-                  row_in_world expects index (omega only (inside, it.counted.0)) (rw is refl) in
-                rw bound (λ _. ((ltb-eq-true_iff index _).1 inside, rw (same_op there.1, is) refl),
-                  record {
-                    stands =
-                        value_stands new old index index _ unfolded
-                          (Meaning.of_position (is_small index inside) kept);
-                    same_term = λ folded. absurd (unfolded folded);
-                  }),
-              λ index p. (ltb-eq-true_iff index _).0 p),
-          started walk_scene state _ (is_whole setting world old.context f BothBegin) expects
-            (it.counted.0, λ index inside. (it.rows index inside).0) it.variables it.is_fresh
-            λ i now l _ (m, (_, knows, p, q), is). (tt, m, (now, l, tt, not_later world _ _ now l),
-              rw (p, q) (arguments_agree i now knows), is ∙ sym (bind-pure _)));
-    }
+    environment_writes :
+        (generics : Generics) (arguments : List Concrete) (environment : Environment)
+        → AreWritable arguments
+        → environment_by target part generics arguments ≡ some environment
+        → HasWritable environment
+    environment_writes generics arguments _ each found =
+        let (_, is) = only_if_found (eqb (length arguments) generics.parameter_count) _ found in
+        rw (← is) (
+          terms_write generics.terms _ λ index it there.
+            let (own, listed, same) = mapped_from some arguments index there in
+            subst (CanWrite target) (same_some same) (each own (in_at arguments index listed)))
 
-  mod _ {state : State} {ready own : Ready} {position returned : ℕ}
-      (ends : IsAt walk_scene whole_visit state ready own skip position returned) where
-    pub whole_way :
-        IsUnderWay walk_scene state ready
-          (HasLeft walk_scene whole_visit own (run (side_of old) skip))
-    whole_way = elim ends.under_way [
-      | inl (_, _, way) ↦ way
-      | inr (never, _, _, _) ↦ absurd (cc only never)
-    ]
+mod _ (declarations : Declarations) where
+  pub part_writes : (depth : ℕ) (witness : Concrete) (index : ℕ) (it : Concrete)
+      → CanWrite declarations.target witness
+      → part_of declarations depth witness index ≡ some it
+      → CanWrite declarations.target it
+  part_writes (suc depth) (witness_of id arguments) index it can found =
+      let (impl, _, more) = bind_found (declarations.impls id) _ found in
+      let (environment, has, last) =
+        bind_found
+          (environment_by declarations.target (λ w i. part_of declarations depth w i) impl.generics
+            (from_args arguments))
+          _ more in
+      let (position, _, is) = bind_found (get_elem? impl.parts index) _ last in
+      looked_up declarations.target environment
+        (environment_writes declarations.target _ (part_writes depth) impl.generics _ environment
+          (as_list declarations.target arguments can) has)
+        position it is
+  part_writes zero _ _ it _ never = absurd (none-ne-some it never)
+  part_writes _ _ _ it _ never = absurd (none-ne-some it never)
 
-    pub whole_ends :
-        state.out ≡ new.listing
-        → (body : Body) × Spells new []
-            (parameters world)
-            new.parameter_count
-            (length new.listing)
-            body
-            (λ _. false)
-          × ((i : Arguments old.context f)
-              → Follows setting
-                  (side_of new)
-                  (side_of old)
-                  (BothStart i.0)
-                  body f.body
-                  (BothReturn old.context f))
-    whole_ends is_last =
-        let (body, spells, brings) =
-          ended walk_scene state ready _ is_last whole_way
-            (is_whole setting world old.context f BothBegin) in
-        (body, spells,
-          λ i. follows_brought (brings i) λ now flow left. elim [
-            | inl (x, is, (knows, same)) ↦ hides_at refl same (
-                hides_pure flow (returning x)
-                  λ value p _. let equal : x ≡ value = cc only p in rw (← equal) (is, knows))
-            | inr (_, _, (_, m, _, _, same)) ↦
-                hides_at refl (same ∙ pure-bind (normally m) pure)
-                  (hides_pure flow (normally m) λ _ never _. absurd (cc only never))
-          ])
+  pub listed_write :
+      (depth : ℕ) (generics : Generics) (arguments values : List Concrete)
+      (environment : Environment) (indices : List ℕ)
+      → AreWritable declarations.target arguments
+      → environment_by declarations.target (part_of declarations depth) generics arguments
+        ≡ some environment
+      → traverse (lookup environment) indices ≡ some values
+      → AreWritable declarations.target values
+  listed_write depth generics arguments values environment indices each has =
+      all_looked_up declarations.target environment
+        (environment_writes declarations.target _ (part_writes depth) generics arguments environment
+          each has)
+        indices values

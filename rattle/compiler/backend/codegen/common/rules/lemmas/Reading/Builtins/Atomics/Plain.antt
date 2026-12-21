@@ -1,385 +1,297 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loading, storing, swapping and exchanging.
+-- MIR's loop of tries, beside code that loops as it does.
 
-from Prim.Native.Nat use zero, ℕ, ◌%◌, ◌<◌, ◌^◌
-from Rattle.o3_interface.specs.Lowered use MirState
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.o3_interface.specs.Lowered use MirState, Points
 use Rattle.o3_interface.specs.Names
-from Rattle.o3_interface.specs.Names use Atomic, access_of, answer, atomic
-from Rattle.o3_rules.specs.Lemmas.Builtins.Atomics.Layouts use
-    IsAtomic, has_no_nan, holds_decoded, is_atomic, is_small, is_whole, spells_encoded
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86, performing
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Atomics.Accessing use AreFor, accesses
+from Rattle.o3_rules.specs.Lemmas.Builtins.Atomics.Changing use Applies, operand_size, spells_change
+from Rattle.o3_rules.specs.Lemmas.Builtins.Atomics.Layouts use IsAtomic, is_small
+from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use by_step
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Atomics.Accessing use AreFor
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Atomics.Plain use
+    exchanges_alike, loads_alike, one_word
 from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Operating use
-    AreInputs, IsIn, IsInput, Operates, faults, given_more, pointer_input, still_in, unit_is_in,
-    unless_none
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, knowing, learning, unless_fault
-from Rattle.o3_rules.specs.Lemmas.Runtime.Atomics use Spells, WriteAlike
-from Rattle.o3_tracking.specs.Activation use Activation, Describes, Stands, setting
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Reading.Calling use
-    AreWhole, GetsAny, GetsLow, HasLow, IsInLine, SendsFirst, callee_at
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, Reader, Taken
-from Rattle.wide_run.specs.Run use AreWords
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Fetches use spells_same
+    IsIn, IsInput, pointer_input, still_in
+from Rattle.o3_rules.specs.Lemmas.Reading.Following use
+    as_tree, in_loop, still_settled, unless_fault
+from Rattle.o3_rules.specs.Lemmas.Runtime.Atomics use Spells
+from Rattle.o3_rules.specs.Lemmas.Values.Bytes use byte_of_low
+from Rattle.o3_tracking.specs.Activation use Describes, Stands, setting
+from Rattle.o3_tracking.specs.Known use Known, Scope
+from Rattle.o3_tracking.specs.Reading.Laws use Obeys
+from Rattle.o3_tracking.specs.Reading.Reader use Facts, IsLater, Reader, steady
+from Rattle.o3_tracking.specs.Reading.Statements use At, IsAt
+use Rattle.o3_tracking.specs.Tracks
+from Rattle.o3_tracking.specs.Tracks use either
+use Rattle.wide_run.specs.Run as Machine
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Fetches use changed_bytes, or_uninit, spells_same
 from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Spelling use spelled_number
-from RattleDenotation.Denotation use or_fault, run_action
-from RattleDenotation.Intrinsics use atomic_layout, atomically, intrinsic_action
-use RattleDenotation.Operations
-from RattleDenotation.Operations use AtomicAnswer, AtomicOp, Call, Op, on_world
-from RattleFunction.Operations use atomic_access
-from RattleFunction.Proofs.Blocks use by_test
-from RattleFunction.Proofs.Frame use Grows
-from RattleLanguage.Bytes use Bytes, range, read_number
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves
+from RattleDenotation.Denotation use by_tries, or_fault
+from RattleDenotation.Operations use Call, Op, atomic, atomic_load, on_world, update_if
+from RattleFunction.Operations use resumed
+from RattleInstances.Thread use chooses
+from RattleLanguage.Bytes use Bytes, read_number
 from RattleLanguage.Layout use Layout
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Intrinsic, Ordering, Ty, acquire_release, seq_cst
-from RattleLanguage.Target use Target, little_endian
+from RattleLanguage.Syntax use BinaryOp, Ordering, can_fetch
+from RattleLanguage.Target use little_endian, x86_64
 from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value, ptr, unit
-use RattleMachine.World
-from RattleMachine.World use atomic_answer
-from RattleTables.View use Extends
-from RattleTrees.Node use ◌⊕◌
-from RattleTrees.Proofs.Tree use pure-bind
-from RattleTrees.Tree use Tree, ◌>>=◌
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleMachine.Thread use Computation
+from RattleTrees.Node use choose, fin, op, ◌⊕◌
+from RattleTrees.Proofs.Tree use
+    again, bind_assoc, iterate_unfold, pure-bind, root-node, step-bind, trigger-bind
+from RattleTrees.Tree use Tree, iterate, node, pure, trigger, ◌>>=◌
 from native.Bool use eqb
-from native.List use get_or
-from native.Nat use mod-eq_of_lt
-from std.Bool use false, false≢true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from native.Nat use mod-eq_of_lt, mod-lt, one-le-pow
+from std.Bool use cond, false, true
+from std.List use List, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- Nothing has what the code is given.
-pub never_given :
-    {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState}
-    {action : Tree (Op ⊕ Call) Value} {Given : Facts it} {result : it.Word}
-    → ((regs : it.Regs) (bytes : ℕ → ℕ) → ¬ (Given regs bytes))
-    → Operates it taken from to known now action Given result
-never_given never = record {
-  finds = λ _ _ _ _ _ _ _ _ given _.
-      learning false (λ regs bytes shows. absurd (never regs bytes (given regs bytes shows)))
-        λ wrong. absurd (false≢true wrong);
-}
-
-pub one_word : (word : ℕ) → word < 2 ^ 64 → AreWords [ word ]
-one_word _ small zero = small
-one_word _ _ _ = omega only
-
-mod _ {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState}
-    {own : Concrete} {layout : Layout} (is_for : IsAtomic own layout) (order : Ordering)
-    (pointer : Pointer) (operation : Atomic) (number size : ℕ) (operands : List it.Word)
-    (found : it.Word) (has_size : layout.size ≡ size)
-    (is_action : (callee_at it number).action ≡ atomic operation size) where
-  -- An operation that gives the old value.
-  pub reading : (o : AtomicOp) (result : AtomicAnswer o → Option Value)
-      → IsInLine it taken from to number operands (GetsLow it size found)
-      → ((words : List ℕ) (old : ℕ) → answer words operation old ≡ [ old ])
-      → ((old : Bytes) → layout.decode old ≡ result (atomic_answer o old))
-      → Operates it taken from to known now
-          (run_action (atomically it.context order layout pointer o result))
-          (λ regs _.
-            AreWhole it operands regs
-            × ((words : List ℕ)
-                → SendsFirst it operands regs words
-                → AreFor it now order o pointer layout.size operation words))
-          found
-  reading o result is_call answers decodes = record {
-    finds = λ next hidden points scope Extra fits lasts settled given rest.
-        performing next (on_world (Operations.atomic order o pointer layout.size)) result (
-          accesses order o pointer layout.size (λ old. or_fault (result old) >>= next) operation
-            number (λ old regs. HasLow it regs found layout.size old) (rw has_size is_action)
-            (is_whole is_for) is_call
-            (λ _ words old _ _ got. rw has_size (rw (answers words old) at got)) hidden points scope
-            Extra fits lasts settled given
-            λ (old, word) later is_later is_settled (_, spells).
-              unless_fault (result (atomic_answer o old)) next λ value is_value.
-                let is_decoded = decodes old ∙ is_value in
-                knowing _
-                  (λ _ _ shows. (shows.0,
-                    (holds_decoded (setting it.call).program.declarations
-                      it.call.scene.host.is_linked.is_for_x86 is_for _ value old
-                      (Describes it.call later) later.memory
-                      (spells_same (Stands it.call later) layout.size old word _ (sym shows.1.0)
-                        spells)
-                      is_decoded,
-                    shows.1.1)))
-                  (rest value later is_later is_settled (has_no_nan old value is_for is_decoded)));
-  }
-
-  -- A store gives `()`, which any word holds.
-  storing : (new : Bytes)
-      → IsInLine it taken from to number operands (GetsAny it found)
-      → Operates it taken from to known now
-          (run_action (
-            atomically it.context order layout pointer
-              (Operations.atomic_store new)
-              λ _. some unit))
-          (λ regs _.
-            AreWhole it operands regs
-            × ((words : List ℕ)
-                → SendsFirst it operands regs words
-                → AreFor it now order
-                    (Operations.atomic_store new)
-                    pointer layout.size operation words))
-          found
-  storing new is_call = record {
-    finds = λ next hidden points scope Extra fits lasts settled given rest.
-        let o = Operations.atomic_store new in
-        let access = on_world (Operations.atomic order o pointer layout.size) in
-        performing next access (λ _. some unit)
-          (accesses order o pointer layout.size (λ _. or_fault (some unit) >>= next) operation
-            number (λ _ regs. it.operand regs found < 2 ^ 64) (rw has_size is_action)
-            (is_whole is_for) is_call (λ _ _ _ _ _ got. got) hidden points scope Extra fits lasts
-            settled given
-            λ _ later is_later is_settled _. as_tree (pure-bind unit next) (
-              knowing _ (λ _ _ shows. (shows.0, (unit_is_in it later _, shows.1)))
-                (rest unit later is_later is_settled refl)));
-  }
+-- ## The words of each access
 
 mod _ (it : Reader) (now : MirState) {own : Concrete} {layout : Layout}
-    (is_for : IsAtomic own layout) where
-  pub spells_later : (later : MirState) (word : ℕ) (value : Value) (bytes : Bytes)
-      → Grows (setting it.call) now.memory later.memory
-      → Extends now.tables.view later.tables.view
-      → IsIn it now word value
-      → layout.encode 0 value ≡ some bytes
-      → Spells it.call later layout.size bytes word
-  spells_later later word value bytes memory tables given =
-      spells_encoded (setting it.call).program.declarations it.call.scene.host.is_linked.is_for_x86
-        is_for word value bytes (Stands it.call later)
-        (still_in it now word later value memory tables given)
+    (is_for : IsAtomic own layout) (order : Ordering) (pointer : Pointer) (address : ℕ)
+    (points : IsInput it now address (ptr pointer)) (rest : List ℕ) where
+  pub suits_load :
+      AreFor it now order atomic_load pointer layout.size Names.atomic_load (address ∷ rest)
+  suits_load =
+      let points_to = pointer_input it now address pointer points in
+      record {
+        is_public = points_to.2;
+        has_address = points_to.1;
+        same_access = rw points_to.1;
+        write_alike = loads_alike it.call now layout.size (address ∷ rest);
+        answers_words = λ n small. one_word n (is_small n is_for small);
+      }
 
-pub loads_alike : (call : Activation) (now : MirState) (size : ℕ) (words : List ℕ)
-    → WriteAlike call now Operations.atomic_load Names.atomic_load size words
-loads_alike _ _ size _ _ _ new found _ _ small _ _ =
-    (λ never. absurd (none-ne-some new never), λ _. mod-eq_of_lt small)
+  pub suits_try :
+      (operator : BinaryOp) (word : ℕ → ℕ → ℕ) (value : Value) (operand expected new : ℕ)
+      (old changed : Bytes)
+      → (can_fetch operator ≡ true) × Applies operator word own
+      → changed_bytes it.context operator layout value old ≡ some changed
+      → IsIn it now operand value
+      → expected < 256 ^ layout.size
+      → word expected (operand % 256 ^ layout.size) % 256 ^ layout.size ≡ new % 256 ^ layout.size
+      → AreFor it now order
+          (update_if expected
+            λ there. or_uninit (changed_bytes it.context operator layout value there))
+          pointer layout.size Names.compare_swap
+          (address ∷ expected ∷ new ∷ rest)
+  suits_try operator word value operand expected new old changed (may_fetch, applies) is_changed
+        given small is_new =
+      let size = layout.size in
+      let low = operand % 256 ^ size in
+      let points_to = pointer_input it now address pointer points in
+      let program = (setting it.call).program.declarations in
+      let on_x86 = it.call.scene.host.is_linked.is_for_x86 in
+      let same_size =
+        operand_size program on_x86 (Describes it.call now) now.memory it.context operator value old
+          changed is_for (is_for_x86 it) may_fetch is_changed in
+      let change =
+        λ (there : Bytes). or_uninit (changed_bytes it.context operator layout value there) in
+      record {
+        is_public = points_to.2;
+        has_address = points_to.1;
+        same_access = rw points_to.1;
+        write_alike = λ later there written n memory tables narrow spells is_read.
+            exchanges_alike it.call later size expected address expected new n there written
+              (change there) (mod-eq_of_lt small) narrow (is_read refl)
+              λ same.
+                spells_same (Stands it.call later) size (change there) (word n low) new
+                  (rw same is_new)
+                  (spells_change program on_x86 (Describes it.call later) later.memory it.context
+                    operator word value low there n is_for (is_for_x86 it) may_fetch applies
+                    (holds_moves (word_bytes low)
+                        (still_in it now operand later value memory tables given)
+                        λ i inside. byte_of_low size operand i (omega only (inside, same_size)),
+                      subst⁻¹ (λ count. low < 256 ^ count) same_size
+                        (mod-lt _ (omega only (one-le-pow size 256 (omega only)))))
+                    narrow spells);
+        answers_words = λ n narrow. one_word n (is_small n is_for narrow);
+      }
 
--- What a compare-exchange writes, given what it writes if it finds the expected number.
-pub exchanges_alike :
-    (call : Activation) (later : MirState) (size expected address given word found : ℕ)
-    (old new write : Bytes)
-    → given % 256 ^ size ≡ expected
-    → found < 256 ^ size
-    → read_number little_endian size old ≡ some found
-    → (found ≡ expected → Spells call later size write word)
-    → let outcome = bind (read_number little_endian size old) λ n. only_if (eqb n expected) write in
-      let written = Names.written size [ address, given, word ] Names.compare_swap found in
-      (outcome ≡ some new → Spells call later size new written)
-      × (outcome ≡ none → written % 256 ^ size ≡ found)
-exchanges_alike call later size expected _ _ word found _ new write is_expected small is_number
-      spells =
-    rw (is_number, is_expected)
-      (by_test (eqb found expected)
-        (λ same.
-          rw same
-            (λ is_new.
-                subst (λ bytes. Spells call later size bytes word) (some-injective write new is_new)
-                  (spells (grind_qf only same)),
-              λ never. absurd (none-ne-some write (sym never))))
-        λ differ. rw differ (λ never. absurd (none-ne-some new never), λ _. mod-eq_of_lt small))
+-- ## The loop
 
--- An operation that writes its second word, whatever it finds.
-for_writing :
-    (it : Reader) (now : MirState) {own : Concrete} {layout : Layout} (order : Ordering)
-    (o : AtomicOp) (operation : Atomic) (pointer : Pointer) (value : Value) (new : Bytes)
-    (address word : ℕ) (rest : List ℕ)
-    → IsAtomic own layout
-    → layout.encode 0 value ≡ some new
-    → IsInput it now address (ptr pointer)
-    → IsInput it now word value
-    → ((old : Bytes) → World.written little_endian o layout.size old ≡ some new)
-    → ((old : ℕ) → Names.written layout.size (address ∷ word ∷ rest) operation old ≡ word)
-    → access_of layout.size (address ∷ word ∷ rest) operation
-      ≡ atomic_access (setting it.call) order o false (range address layout.size)
-    → ((old : ℕ) → old < 2 ^ 64 → AreWords (answer (address ∷ word ∷ rest) operation old))
-    → AreFor it now order o pointer layout.size operation (address ∷ word ∷ rest)
-for_writing it now _ _ _ pointer value new address word _ is_for is_new has_address has_value writes
-      writes_word same_access answers =
-    let points_to = pointer_input it now address pointer has_address in
-    record {
-      is_public = points_to.2;
-      has_address = points_to.1;
-      same_access = rw (← points_to.1) same_access;
-      write_alike = λ later old written found memory tables _ _ _.
-          (λ is_written.
-              rw (writes_word found, ← some-injective new written (sym (writes old) ∙ is_written))
-                (spells_later it now is_for later word value new memory tables has_value.0 is_new),
-            λ never. absurd (none-ne-some new (sym never ∙ writes old)));
-      answers_words = λ old small. answers old (is_small old is_for small);
+mod _ (it : Reader) (scope : Scope) (known : Known) (first : MirState) (order : Ordering)
+    (change : Bytes → Bytes) (pointer : Pointer) (size : ℕ) where
+  -- An access has found these bytes, which the code has as a number.
+  pub record HasFound (bytes : Bytes) (n : ℕ) (now : MirState) : Type 0 where
+    pub is_later : IsLater it known first known now
+    pub is_settled : it.IsSettled scope known now
+    pub is_small : n < 256 ^ size
+    pub spells : Spells it.call now size bytes n
+
+  -- Each try starts at `top`. One that finds another number ends at `back`, and expects it next.
+  pub record Retries (points : Points it.call.mid) (answering : Bytes → Computation)
+      (from : it.Code) (First : Facts it) : Type 1 where
+    pub top : it.Code
+    pub back : it.Code
+    pub to : it.Code
+    pub Expects : (n : ℕ) → MirState → Facts it
+    pub Missed : (n : ℕ) → MirState → Facts it
+    pub Got : (n : ℕ) → MirState → Facts it
+    pub loads : (after : Bytes → Computation)
+        → ((bytes : Bytes) (n : ℕ) (later : MirState)
+            → HasFound bytes n later
+            → At it points (after bytes) later top (Expects n later))
+        → At it points
+            (node (op (inl (on_world (atomic order atomic_load pointer size))) after))
+            first from First
+    pub tries :
+        (inner : Points it.call.mid) (after : Bytes → Computation) (guess : Bytes) (n : ℕ)
+        (now : MirState)
+        → HasFound guess n now
+        → ((bytes : Bytes) (later : MirState)
+            → HasFound bytes n later
+            → At it inner (after bytes) later to (Got n later))
+        → ((bytes : Bytes) (other : ℕ) (later : MirState)
+            → eqb other n ≡ false
+            → HasFound bytes other later
+            → At it inner (after bytes) later back (Missed other later))
+        → At it inner
+            (node (op (inl (on_world (atomic order (update_if n change) pointer size))) after))
+            now top
+            (Expects n now)
+    pub goes_back : (n : ℕ) (now : MirState)
+        → it.IsSettled scope known now
+        → it.Steps now back top (Missed n now) (Expects n now)
+    pub still_missed : (n : ℕ) (now later : MirState) (regs : it.Regs) (bytes : Machine.Bytes)
+        → (later.memory ≡ now.memory) × (later.tables ≡ now.tables)
+        → Missed n now regs bytes
+        → Missed n later regs bytes
+    pub answers : (bytes : Bytes) (n : ℕ) (now : MirState)
+        → HasFound bytes n now
+        → At it points (answering bytes) now to (Got n now)
+
+  is_read : {bytes : Bytes} {n : ℕ} {now : MirState} (read : ℕ)
+      → HasFound bytes n now
+      → read_number little_endian size bytes ≡ some read
+      → n ≡ read
+  is_read {bytes} {n} {now} read found reads =
+      sym (mod-eq_of_lt found.is_small)
+      ∙ spelled_number (Describes it.call now) now.memory size bytes n read found.spells reads
+
+  mod _ ⦃laws : Obeys it⦄ {points : Points it.call.mid} {answering : Bytes → Computation}
+      {from : it.Code} {First : Facts it} (code : Retries points answering from First) where
+    abbrev outcome : (expected : ℕ) → Bytes → Tree (Op ⊕ Call) (Bytes ⊎ Bytes)
+    outcome expected found = or_fault (read_number little_endian size found) >>= λ n.
+        pure (cond (eqb n expected) (inr found) (inl found))
+
+    abbrev turn : Bytes → Tree (Op ⊕ Call) (Bytes ⊎ Bytes)
+    turn guess = or_fault (read_number little_endian size guess) >>= λ expected.
+        trigger (inl (on_world (atomic order (update_if expected change) pointer size)))
+        >>= outcome expected
+
+    abbrev onward : Bytes ⊎ Bytes → Computation
+    onward result = again turn result >>= answering
+
+    record AtHead (now : MirState) : Type 0 where
+      guess : Bytes
+      number : ℕ
+      found : HasFound guess number now
+      is_running : now.thread ≡ resumed (iterate turn guess >>= answering) it.call.site.callers
+
+    abbrev head : Points it.call.mid
+    head = record {
+      At = AtHead;
+      Related = λ {now} point. IsAt it code.top (code.Expects point.number now);
     }
 
-mod _ {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState} (ty : Ty)
-    (size number : ℕ)
-    (has_size : (layout : Layout)
-      → atomic_layout it.context ty ≡ some layout
-      → layout.size ≡ size) where
-  pub load_operates :
-      (order : Ordering) (operands : List it.Word) (found : it.Word) (values : List Value)
-      → (callee_at it number).action ≡ atomic Names.atomic_load size
-      → IsInLine it taken from to number operands (GetsLow it size found)
-      → Operates it taken from to known now
-          (run_action (intrinsic_action it.context (Intrinsic.atomic_load order ty) values))
-          (λ regs _. AreInputs it now regs operands values)
-          found
-  load_operates order [ address ] found [ ptr pointer ] is_action is_call =
-      unless_none (atomic_layout it.context ty) _ λ layout has_layout.
-        let (_, _, is_for) = is_atomic it.context ty layout (is_for_x86 it) has_layout in
-        let o = Operations.atomic_load in
-        given_more
-          (λ regs _ _ given. ((given.0.1, tt),
-            λ words (_, same).
-              let points_to = pointer_input it now _ pointer given.0 in
-              let is_at = ap (λ all. get_or all 0 0) same ∙ points_to.1 in
-              record {
-                is_public = points_to.2;
-                has_address = is_at;
-                same_access = rw is_at;
-                write_alike = loads_alike it.call now layout.size words;
-                answers_words = λ old small. one_word old (is_small old is_for small);
-              }))
-          (reading is_for order pointer Names.atomic_load number size [ address ] found
-            (has_size layout has_layout) is_action o layout.decode is_call (λ _ _. refl) λ _. refl)
-  load_operates _ [] _ [ ptr _ ] _ _ = never_given λ _ _ given. given
-  load_operates _ (_ ∷ _ ∷ _) _ [ ptr _ ] _ _ = never_given λ _ _ given. given.1
-  load_operates _ _ _ _ _ _ = faults
+    repeats : (guess : Bytes) (n : ℕ) (now : MirState)
+        → HasFound guess n now
+        → At it (either points head) (onward (inl guess)) now code.back (code.Missed n now)
+    repeats guess n now found =
+        let tree = iterate turn guess >>= answering in
+        let ticking = choose (fin 0) λ _. tree in
+        as_tree {it = it} {now = now} (step-bind (iterate turn guess) answering) (record {
+          goes = λ is_running.
+              by_step it.call (resumed tree it.call.site.callers)
+                (steady it found.is_settled).is_laid_out
+                (rw (is_running, root-node ticking)
+                  (chooses (fin 0) (λ _. tree) it.call.site.callers (0, omega)))
+                λ later stepped.
+                  let frames : later.frames ≡ now.frames =
+                    stepped.frames ∙ rw (is_running, root-node ticking) refl in
+                  let settled =
+                    still_settled now later stepped.memory stepped.tables it frames
+                      stepped.holds_more found.is_settled in
+                  let point : AtHead later = record {
+                    guess = guess;
+                    number = n;
+                    found = record {
+                      is_later = record {
+                        slots = found.is_later.slots;
+                        frames = found.is_later.frames;
+                        memory = rw stepped.memory found.is_later.memory;
+                        tables = rw stepped.tables found.is_later.tables;
+                      };
+                      is_settled = settled;
+                      is_small = found.is_small;
+                      spells = rw (stepped.memory, stepped.tables) found.spells;
+                    };
+                    is_running = stepped.thread;
+                  } in
+                  laws.by_steps _ true false later code.back code.top _ (code.Expects n later)
+                    (laws.steps_given later code.back code.top _ _ _
+                      (λ regs bytes.
+                        code.still_missed n now later regs bytes (stepped.memory, stepped.tables))
+                      (code.goes_back n later settled))
+                    (Tracks.arrives (inr point) λ _ _ holds. holds);
+        })
 
-  pub swap_operates :
-      (order : Ordering) (operands : List it.Word) (found : it.Word) (values : List Value)
-      → (callee_at it number).action ≡ atomic Names.swap size
-      → IsInLine it taken from to number operands (GetsLow it size found)
-      → Operates it taken from to known now
-          (run_action (intrinsic_action it.context (Intrinsic.swap order ty) values))
-          (λ regs _. AreInputs it now regs operands values)
-          found
-  swap_operates order [ address, source ] found [ ptr pointer, value ] is_action is_call =
-      unless_none (atomic_layout it.context ty) _ λ layout has_layout.
-        unless_none (layout.encode 0 value) _ λ new is_new.
-          let (_, _, is_for) = is_atomic it.context ty layout (is_for_x86 it) has_layout in
-          let o = Operations.swap new in
-          given_more
-            (λ _ _ _ given. ((given.0.1, (given.1.0.1, tt)),
-              λ _ (rest, same).
-                subst⁻¹ (AreFor it now order o pointer layout.size Names.swap) same (
-                  for_writing it now order o Names.swap pointer value new _ _ rest is_for is_new
-                    given.0 given.1.0 (λ _. refl) (λ _. refl) refl one_word)))
-            (reading is_for order pointer Names.swap number size [ address, source ] found
-              (has_size layout has_layout) is_action o layout.decode is_call (λ _ _. refl)
-              λ _. refl)
-  swap_operates _ [] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given
-  swap_operates _ [ _ ] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1
-  swap_operates _ (_ ∷ _ ∷ _ ∷ _) _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1.1
-  swap_operates _ _ _ _ _ _ = faults
+    -- What MIR goes on with is decided by the number that was found.
+    deciding : {at : it.Code} {Holds : Facts it} (bytes : Bytes) (n expected : ℕ) (now : MirState)
+        → HasFound bytes n now
+        → At it
+            (either points head)
+            (onward (cond (eqb n expected) (inr bytes) (inl bytes)))
+            now at Holds
+        → At it (either points head) (outcome expected bytes >>= onward) now at Holds
+    deciding bytes _ _ _ found rest = as_tree (bind_assoc _ _ onward) (
+        unless_fault (read_number little_endian size bytes) _
+          λ read reads. as_tree (pure-bind _ onward) (rw (← is_read read found reads) rest))
 
-  pub compare_exchange_operates :
-      (order : Ordering) (operands : List it.Word) (found : it.Word) (values : List Value)
-      → (callee_at it number).action ≡ atomic Names.compare_swap size
-      → IsInLine it taken from to number operands (GetsLow it size found)
-      → Operates it taken from to known now
-          (run_action (intrinsic_action it.context (Intrinsic.compare_exchange order ty) values))
-          (λ regs _. AreInputs it now regs operands values)
-          found
-  compare_exchange_operates order [ address, expected, source ] found
-        [ ptr pointer, old_value, value ] is_action is_call =
-      unless_none (atomic_layout it.context ty) _ λ layout has_layout.
-        unless_none
-          (bind (layout.encode 0 old_value)
-            (read_number it.context.declarations.target.endianness layout.size))
-          _
-          λ wanted is_wanted. unless_none (layout.encode 0 value) _ λ new is_new.
-            let (_, _, is_for) = is_atomic it.context ty layout (is_for_x86 it) has_layout in
-            let (old, is_old, is_number) = bind_found (layout.encode 0 old_value) _ is_wanted in
-            let o = Operations.compare_exchange wanted new in
-            given_more
-              (λ regs _ _ given. ((given.0.1, (given.1.0.1, (given.1.1.0.1, tt))),
-                λ _ (_, same).
-                  let points_to = pointer_input it now _ pointer given.0 in
-                  let is_expected =
-                    spelled_number (Describes it.call now) now.memory layout.size old
-                      (it.operand regs expected) wanted
-                      (spells_encoded (setting it.call).program.declarations
-                        it.call.scene.host.is_linked.is_for_x86 is_for _ old_value old
-                        (Stands it.call now) given.1.0.0 is_old)
-                      (ap (λ (target : Target). read_number target.endianness layout.size old)
-                          (sym (is_for_x86 it))
-                        ∙ is_number) in
-                  subst⁻¹ (AreFor it now order o pointer layout.size Names.compare_swap) same
-                    (record {
-                      is_public = points_to.2;
-                      has_address = points_to.1;
-                      same_access = rw points_to.1;
-                      write_alike = λ later there written word memory tables small _ is_read.
-                          exchanges_alike it.call later layout.size wanted (it.operand regs address)
-                            (it.operand regs expected) (it.operand regs source) word there written
-                            new is_expected small (is_read refl)
-                            λ _.
-                              spells_later it now is_for later _ value new memory tables
-                                given.1.1.0.0 is_new;
-                      answers_words = λ word small. one_word word (is_small word is_for small);
-                    })))
-              (reading is_for order pointer Names.compare_swap number size
-                [ address, expected, source ] found (has_size layout has_layout) is_action o
-                layout.decode is_call (λ _ _. refl) λ _. refl)
-  compare_exchange_operates _ [] _ [ ptr _, _, _ ] _ _ = never_given λ _ _ given. given
-  compare_exchange_operates _ [ _ ] _ [ ptr _, _, _ ] _ _ = never_given λ _ _ given. given.1
-  compare_exchange_operates _ [ _, _ ] _ [ ptr _, _, _ ] _ _ = never_given λ _ _ given. given.1.1
-  compare_exchange_operates _ (_ ∷ _ ∷ _ ∷ _ ∷ _) _ [ ptr _, _, _ ] _ _ =
-      never_given λ _ _ given. given.1.1.1
-  compare_exchange_operates _ _ _ _ _ _ = faults
+    turns : (now : MirState) (point : AtHead now)
+        → At it
+            (either points head)
+            (iterate turn point.guess >>= answering)
+            now code.top
+            (code.Expects point.number now)
+    turns now point =
+        let n = point.number in
+        let same : eqb n n ≡ true = grind_qf only in
+        as_tree
+          (ap (λ t. t >>= answering) (iterate_unfold turn point.guess)
+            ∙ bind_assoc _ _ answering
+            ∙ bind_assoc _ _ onward)
+          (unless_fault (read_number little_endian size point.guess) _ λ expected reads.
+            let after = λ (bytes : Bytes). outcome n bytes >>= onward in
+            rw (← is_read expected point.found reads) (
+              as_tree (bind_assoc _ _ onward ∙ trigger-bind _ after) (
+                code.tries (either points head) after point.guess n now point.found
+                  (λ bytes later found. deciding bytes n n later found (
+                    rw same (
+                      as_tree (pure-bind bytes answering)
+                        (in_loop head (code.answers bytes n later found)))))
+                  λ bytes other later differs found.
+                    deciding bytes other n later found
+                      (rw differs (repeats bytes other later found)))))
 
-  pub release_store_operates : (operands : List it.Word) (found : it.Word) (values : List Value)
-      → (callee_at it number).action ≡ atomic Names.release_store size
-      → IsInLine it taken from to number operands (GetsAny it found)
-      → Operates it taken from to known now
-          (run_action
-            (intrinsic_action it.context (Intrinsic.atomic_store acquire_release ty) values))
-          (λ regs _. AreInputs it now regs operands values)
-          found
-  release_store_operates [ address, source ] found [ ptr pointer, value ] is_action is_call =
-      unless_none (atomic_layout it.context ty) _ λ layout has_layout.
-        unless_none (layout.encode 0 value) _ λ new is_new.
-          let (_, _, is_for) = is_atomic it.context ty layout (is_for_x86 it) has_layout in
-          let o = Operations.atomic_store new in
-          given_more
-            (λ _ _ _ given. ((given.0.1, (given.1.0.1, tt)),
-              λ _ (rest, same).
-                subst⁻¹ (AreFor it now acquire_release o pointer layout.size Names.release_store)
-                  same
-                  (for_writing it now acquire_release o Names.release_store pointer value new _ _
-                    rest is_for is_new given.0 given.1.0 (λ _. refl) (λ _. refl) refl
-                    λ _ _ _. omega only)))
-            (storing is_for acquire_release pointer Names.release_store number size
-              [ address, source ] found (has_size layout has_layout) is_action new is_call)
-  release_store_operates [] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given
-  release_store_operates [ _ ] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1
-  release_store_operates (_ ∷ _ ∷ _ ∷ _) _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1.1
-  release_store_operates _ _ _ _ _ = faults
-
-  -- A swap, whose answer nothing reads.
-  pub ordered_store_operates : (operands : List it.Word) (found : it.Word) (values : List Value)
-      → (callee_at it number).action ≡ atomic Names.swap size
-      → IsInLine it taken from to number operands (GetsAny it found)
-      → Operates it taken from to known now
-          (run_action (intrinsic_action it.context (Intrinsic.atomic_store seq_cst ty) values))
-          (λ regs _. AreInputs it now regs operands values)
-          found
-  ordered_store_operates [ address, source ] found [ ptr pointer, value ] is_action is_call =
-      unless_none (atomic_layout it.context ty) _ λ layout has_layout.
-        unless_none (layout.encode 0 value) _ λ new is_new.
-          let (_, _, is_for) = is_atomic it.context ty layout (is_for_x86 it) has_layout in
-          let o = Operations.atomic_store new in
-          given_more
-            (λ _ _ _ given. ((given.0.1, (given.1.0.1, tt)),
-              λ _ (rest, same).
-                subst⁻¹ (AreFor it now seq_cst o pointer layout.size Names.swap) same (
-                  for_writing it now seq_cst o Names.swap pointer value new _ _ rest is_for is_new
-                    given.0 given.1.0 (λ _. refl) (λ _. refl) refl one_word)))
-            (storing is_for seq_cst pointer Names.swap number size [ address, source ] found
-              (has_size layout has_layout) is_action new is_call)
-  ordered_store_operates [] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given
-  ordered_store_operates [ _ ] _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1
-  ordered_store_operates (_ ∷ _ ∷ _ ∷ _) _ [ ptr _, _ ] _ _ = never_given λ _ _ given. given.1.1
-  ordered_store_operates _ _ _ _ _ = faults
+    pub retries :
+        At it points (by_tries x86_64 order change pointer size >>= answering) first from First
+    retries =
+        let after = λ (guess : Bytes). iterate turn guess >>= answering in
+        as_tree (bind_assoc _ _ answering ∙ trigger-bind _ after) (
+          code.loads after λ guess n later found. record {
+            goes = λ is_running.
+                Tracks.by_loop head
+                  (record { guess = guess; number = n; found = found; is_running = is_running })
+                  (λ _ _ holds. holds) λ now point. (turns now point).goes point.is_running;
+          })

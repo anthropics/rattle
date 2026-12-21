@@ -1,77 +1,70 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `L1`.
+-- What the library has under `Language`.
 
-pub from mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1 use
-    AeMeasurable-coe_fn, AeStronglyMeasurable-coe_fn, HasFiniteIntegral-coe_fn, Integrable-coe_fn,
-    Measurable-coe_fn, StronglyMeasurable-coe_fn, dist_def, edist_def, norm-sub-eq-lintegral,
-    norm_def, of_real-norm-eq-lintegral, of_real-norm-sub-eq-lintegral
-pub from mathlib.MeasureTheory.Integral.Bochner.Basic.L1 use
-    dist-eq-integral-dist, integral-eq-integral, integral_of_fun-eq-integral,
-    integral_of_fun-eq-integral', norm-eq-integral-norm, norm_of_fun-eq-integral-norm
-pub from mathlib.MeasureTheory.Integral.Bochner.L1.L1 use
-    Continuous-integral, integral-add, integral-eq, integral-eq', integral-eq-norm-pos_part-sub,
-    integral-eq-set_to_l1, integral-neg, integral-smul, integral-sub, integral-zero, integral_def,
-    nnnorm-integral-le, nnnorm-integral-le-one, norm-integral-le, norm-integral-le-one
-unfoldable pub from mathlib.MeasureTheory.Integral.Bochner.L1.L1 use
-    integral, integral_clm, integral_clm'
-pub from mathlib.MeasureTheory.Integral.SetToL1.Function.L1 use set_to_fun-eq-set_to_l1
-pub from mathlib.MeasureTheory.Integral.SetToL1.L1.L1 use
-    Tendsto-set_to_l1, norm-set_to_l1-le, norm-set_to_l1-le', norm-set_to_l1-le-mul-norm,
-    norm-set_to_l1-le-mul-norm', norm-set_to_l1-le-norm-set_to_l1_sclm,
-    set_to_l1'-eq-set_to_l1_sclm, set_to_l1'_apply_coe_to_lp, set_to_l1-LipschitzWith,
-    set_to_l1-add_left, set_to_l1-add_left', set_to_l1-const, set_to_l1-eq-set_to_l1',
-    set_to_l1-eq-set_to_l1_sclm, set_to_l1-indicator_const_lp,
-    set_to_l1-simple_func-indicator_const, set_to_l1-smul, set_to_l1-smul_left,
-    set_to_l1-smul_left', set_to_l1-zero_left, set_to_l1-zero_left', set_to_l1_apply_coe_to_lp,
-    set_to_l1_congr_left, set_to_l1_congr_left', set_to_l1_mono, set_to_l1_mono_left,
-    set_to_l1_mono_left', set_to_l1_nonneg, set_to_l1_unique
-unfoldable pub from mathlib.MeasureTheory.Integral.SetToL1.L1.L1 use set_to_l1, set_to_l1'
-pub mod SimpleFunc where
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.L1.SimpleFunc use
-      integrable, to_lp-one-eq-to_l1
-  pub from mathlib.MeasureTheory.Integral.Bochner.L1.L1.SimpleFunc use
-      coe-neg_part, coe-pos_part, integral-L1-eq-integral, integral-add, integral-eq-integral,
-      integral-eq-lintegral, integral-eq-norm-pos_part-sub, integral-eq-set_to_l1_s, integral-smul,
-      integral_clm'-L1-eq-integral, integral_congr, neg_part-to_simple_func, norm-eq-integral,
-      norm-integral-le-norm, norm-integral-le-one, pos_part-to_simple_func
-  pub from mathlib.MeasureTheory.Integral.SetToL1.SimpleFunc.L1.SimpleFunc use
-      norm-eq-sum-mul, norm-set_to_l1_s-le, norm-set_to_l1_sclm-le, norm-set_to_l1_sclm-le',
-      set_to_l1_s-add, set_to_l1_s-add_left, set_to_l1_s-add_left', set_to_l1_s-const,
-      set_to_l1_s-eq-set_to_simple_func, set_to_l1_s-indicator_const, set_to_l1_s-neg,
-      set_to_l1_s-smul, set_to_l1_s-smul_left, set_to_l1_s-smul_left', set_to_l1_s-smul_real,
-      set_to_l1_s-sub, set_to_l1_s-zero_left, set_to_l1_s-zero_left', set_to_l1_s_congr,
-      set_to_l1_s_congr_left, set_to_l1_s_congr_measure, set_to_l1_s_mono, set_to_l1_s_mono_left,
-      set_to_l1_s_mono_left', set_to_l1_s_nonneg, set_to_l1_sclm-add_left, set_to_l1_sclm-add_left',
-      set_to_l1_sclm-const, set_to_l1_sclm-smul_left, set_to_l1_sclm-smul_left',
-      set_to_l1_sclm-zero_left, set_to_l1_sclm-zero_left', set_to_l1_sclm_congr_left,
-      set_to_l1_sclm_congr_left', set_to_l1_sclm_congr_measure, set_to_l1_sclm_mono,
-      set_to_l1_sclm_mono_left, set_to_l1_sclm_mono_left', set_to_l1_sclm_nonneg
-  unfoldable pub from mathlib.MeasureTheory.Integral.Bochner.L1.L1.SimpleFunc use
-      integral, integral_clm, integral_clm', neg_part, pos_part
-  unfoldable pub from mathlib.MeasureTheory.Integral.SetToL1.SimpleFunc.L1.SimpleFunc use
-      set_to_l1_s, set_to_l1_sclm, set_to_l1_sclm'
+pub from mathlib.Computability.ContextFreeGrammar.Language use
+    IsContextFree, is_context_free-reverse
+unfoldable pub from mathlib.Computability.ContextFreeGrammar.Language use IsContextFreeᵖ
+pub from mathlib.Computability.Dfa.Language use IsRegular, IsRegular_compl
+unfoldable pub from mathlib.Computability.Dfa.Language use IsRegularᵖ
+unfoldable pub from mathlib.Computability.Language use Language
+pub from mathlib.Computability.Language.Language use
+    add-i_sup, add_def, add_self, append-mem-mul, compl-compl, complete_atomic_boolean_algebra, ext,
+    ext_iff, has_add, has_insert, has_membership, has_mul, has_one, has_singleton, has_sub,
+    has_zero, i_sup-add, i_sup-mul, i_sup-sub, inhabited, join-mem-kstar, k_star, kleene_algebra,
+    kstar-eq-i_sup-pow, kstar_def, kstar_def_nonempty, le_iff, map-id, map-kstar, map-map, mem-add,
+    mem-i_sup, mem-inf, mem-kstar, mem-kstar_iff_exists_nonempty, mem-mul, mem-one, mem-pow,
+    mem-reverse, mem-sub, mul-i_sup, mul_def, mul_left_mono, mul_right_mono, mul_self_kstar_comm,
+    nil-mem-kstar, nil-mem-one, not_mem-zero, one-add-kstar-mul_self_eq-kstar,
+    one-add_self_mul-kstar-eq-kstar, one_def, ordered_sub, reverse-Bijective, reverse-Injective,
+    reverse-Involutive, reverse-Surjective, reverse-add, reverse-eq-image, reverse-i_inf,
+    reverse-i_sup, reverse-kstar, reverse-mem-reverse, reverse-mul, reverse-one, reverse-pow,
+    reverse-reverse, reverse-zero, reverse_iso_apply, reverse_iso_symm_apply, self_eq-mul-add_iff,
+    semiring, sub-i_sup, sub_def, zero_def
+unfoldable pub from mathlib.Computability.Language.Language use
+    coded, map, reverse, reverse_iso, unwrap, wrap
+pub from mathlib.Computability.MyhillNerode.Language use
+    accepts-to_dfa, left_quotient-accepts, left_quotient-accepts_apply, left_quotient-append,
+    left_quotient-nil, mem-accept-to_dfa, mem-left_quotient, start_to_dfa, step-to_dfa
+unfoldable pub from mathlib.Computability.MyhillNerode.Language use left_quotient, to_dfa
+pub mod IsContextFree where
+  pub from mathlib.Computability.ContextFreeGrammar.Language.IsContextFree use
+      fold, of_reverse, reverse, «unfold»
+pub mod IsRegular where
+  pub from mathlib.Computability.Dfa.Language.IsRegular use
+      add, compl, fold, iff, inf, of_compl, «unfold»
+  pub from mathlib.Computability.MyhillNerode.Language.IsRegular use
+      Finite-range-left_quotient, iff_Finite-range-left_quotient, of_Finite-range-left_quotient
+  pub from mathlib.Computability.Nfa.Language.IsRegular use of_reverse, reverse, reverse_iff
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1.AeMeasurable-coe_fn,
-    mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1.AeStronglyMeasurable-coe_fn,
-    mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1.Integrable-coe_fn,
-    mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1.Measurable-coe_fn,
-    mathlib.MeasureTheory.Function.L1Space.AeEqFun.L1.StronglyMeasurable-coe_fn,
-    mathlib.MeasureTheory.Function.SimpleFuncDenseLp.L1.SimpleFunc.integrable)
-
-pub ruleset simps = (mathlib.MeasureTheory.Integral.Bochner.Basic.L1.integral_of_fun-eq-integral',
-    mathlib.MeasureTheory.Integral.Bochner.L1.L1.integral-zero,
-    mathlib.MeasureTheory.Integral.SetToL1.L1.L1.set_to_l1'_apply_coe_to_lp,
-    mathlib.MeasureTheory.Integral.SetToL1.L1.L1.set_to_l1-zero_left,
-    mathlib.MeasureTheory.Integral.SetToL1.L1.L1.set_to_l1_apply_coe_to_lp,
-    mathlib.MeasureTheory.Integral.SetToL1.SimpleFunc.L1.SimpleFunc.set_to_l1_s-zero_left,
-    mathlib.MeasureTheory.Integral.SetToL1.SimpleFunc.L1.SimpleFunc.set_to_l1_sclm-zero_left)
-
-pub ruleset continuity = (mathlib.MeasureTheory.Integral.Bochner.L1.L1.Continuous-integral)
-
-pub ruleset integral_simps = (mathlib.MeasureTheory.Integral.Bochner.L1.L1.integral-add,
-    mathlib.MeasureTheory.Integral.Bochner.L1.L1.integral-neg,
-    mathlib.MeasureTheory.Integral.Bochner.L1.L1.integral-smul,
-    mathlib.MeasureTheory.Integral.Bochner.L1.L1.integral-sub)
+pub ruleset simps = (mathlib.Computability.ContextFreeGrammar.Language.is_context_free-reverse,
+    mathlib.Computability.Dfa.Language.IsRegular_compl,
+    mathlib.Computability.Language.Language.add_self,
+    mathlib.Computability.Language.Language.map-id,
+    mathlib.Computability.Language.Language.map-kstar,
+    mathlib.Computability.Language.Language.map-map,
+    mathlib.Computability.Language.Language.mem-inf,
+    mathlib.Computability.Language.Language.mem-one,
+    mathlib.Computability.Language.Language.mem-reverse,
+    mathlib.Computability.Language.Language.not_mem-zero,
+    mathlib.Computability.Language.Language.one-add-kstar-mul_self_eq-kstar,
+    mathlib.Computability.Language.Language.one-add_self_mul-kstar-eq-kstar,
+    mathlib.Computability.Language.Language.reverse-add,
+    mathlib.Computability.Language.Language.reverse-i_inf,
+    mathlib.Computability.Language.Language.reverse-i_sup,
+    mathlib.Computability.Language.Language.reverse-kstar,
+    mathlib.Computability.Language.Language.reverse-mul,
+    mathlib.Computability.Language.Language.reverse-one,
+    mathlib.Computability.Language.Language.reverse-pow,
+    mathlib.Computability.Language.Language.reverse-reverse,
+    mathlib.Computability.Language.Language.reverse-zero,
+    mathlib.Computability.Language.Language.reverse_iso_apply,
+    mathlib.Computability.Language.Language.reverse_iso_symm_apply,
+    mathlib.Computability.MyhillNerode.Language.accepts-to_dfa,
+    mathlib.Computability.MyhillNerode.Language.left_quotient-nil,
+    mathlib.Computability.MyhillNerode.Language.mem-accept-to_dfa,
+    mathlib.Computability.MyhillNerode.Language.mem-left_quotient,
+    mathlib.Computability.MyhillNerode.Language.step-to_dfa,
+    mathlib.Computability.Nfa.Language.IsRegular.reverse_iff)

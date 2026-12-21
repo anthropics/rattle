@@ -1,101 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Whether the function that a thread is in keeps its waits apart.
+-- The threads still match after one of them has moved on both sides.
 
-from RattleDenotation.Operations use Builtin, BuiltinAnswer, Call, Invocation, Op, call
-from RattleInstances.Program use IsAmong, Program, no_instances, own_tree
-from RattleLanguage.Syntax use FunctionId
-from RattleLanguage.Value use Value
-from RattleMachine.Thread use Caller, Thread
-from RattleMirOptimizer.Inlined use Functions, plain_callee
+from Prim.Native.Nat use ℕ
+from RattleBehavior.Budget use RuntimeConfig, Usage, usage_after
+from RattleInstances.Program use Program
+from RattleMachine.Machine use is_asleep
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World
 from RattleMirOptimizer.Proofs.Declaring use Change, ProgramSetting, after_change
-from RattleMirOptimizer.Proofs.Discipline.Sleepers use neat_is_calm
-from RattleMirOptimizer.Proofs.Discipline.Trees use
-    NeatRoot, depth_after, effect_of, neat_child, permits, sleeps
-from RattleMirOptimizer.Proofs.Programs.Leading use Moody, Rests, running_in
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, callee_of
-from RattleTrees.Node use Arity, Choice, choose, op, ◌⊕◌
-from RattleTrees.Tree use root
-from std.Bool use false, true
-from std.List use List, []
+from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
+from RattleMirOptimizer.Proofs.Lists use found_in_set, set_keeps_length
+from RattleMirOptimizer.Proofs.Programs.Asking use Resembles
+from RattleMirOptimizer.Proofs.Programs.Basics use IsAsleep
+from RattleMirOptimizer.Proofs.Programs.Leading use Rests
+from RattleMirOptimizer.Proofs.Programs.Quiet use other_entry, own_entry
+from RattleMirOptimizer.Proofs.Programs.States use Matched, with_secrets
+from RattleMirOptimizer.Proofs.Programs.Threads use Settled, Tracks
+from native.List use get_elem?, set
+from std.Bool use Bool, false, false≢true, true
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none-ne-some
-from std.Path use subst, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- A call enters a function that keeps its waits apart, or one that wasn't touched.
-abbrev pub HasMoods : ProgramSetting → (Excused : Type 0) (target : Program) → Type 1
-HasMoods setting Excused target =
-    (new old : Invocation)
-    → (new ≡ old) ⊎ setting.leeway.Replaces new old
-    → Moody Excused (root (own_tree target new))
-      ⊎ ((own_tree target new ≡ own_tree setting.source old) × Unit {1})
+mod _ (setting : ProgramSetting) (Excused : Type 0) (change : Change) (config : RuntimeConfig)
+    {ut us : Usage} {ts ss : List Thread} (w : World) (secrets : ℕ → Secrets)
+    (matched : Matched setting Excused
+      (after_change setting.source change)
+      secrets
+      (IsAsleep w)
+      (is_asleep w)
+      ts ss ut us)
+    (me : ℕ) (s : Thread) (found : get_elem? ss me ≡ some s) (awake : is_asleep w me ≡ false) where
+  abbrev target : Program
+  target = after_change setting.source change
 
-abbrev pub instance_call : FunctionId → Invocation → Invocation
-instance_call id (call _ values result) = call (plain_callee id) values result
+  abbrev pub FallsAsleep : (now : ℕ → Bool) (t' s' : Thread) → Type 0
+  FallsAsleep now t' s' =
+      (id : ℕ) → now id ≡ true → ((id ≡ me) × Rests Excused t' s') ⊎ (is_asleep w id ≡ true)
 
--- An instance that the target declares may replace the source's call, or the source declares it too.
-abbrev pub Picks : ProgramSetting → (target : Program) → Type 0
-Picks setting target =
-    (new old : Invocation) (id : FunctionId)
-    → (new ≡ old) ⊎ setting.leeway.Replaces new old
-    → IsAmong id (target.instance (callee_of new))
-    → setting.leeway.Replaces (instance_call id new) old
-      ⊎ ((new ≡ old) × IsAmong id (setting.source.instance (callee_of new)))
-
-abbrev pub Decides : ProgramSetting → (Excused : Type 0) (target : Program) → Type 1
-Decides setting Excused target = HasMoods setting Excused target × Picks setting target
-
--- The source declares no instance for a callee that stands for another.
-abbrev pub SparesCopies : ProgramSetting → Type 0
-SparesCopies setting =
-    (new old : Invocation)
-    → setting.leeway.Replaces new old
-    → setting.source.instance (callee_of new) ≡ []
-
-abbrev pub only_functions : ProgramSetting → Functions → Change
-only_functions setting functions = record {
-  functions = functions;
-  instance = setting.source.instance;
-}
-
-pub same_picks : (setting : ProgramSetting) (functions : Functions)
-    → SparesCopies setting
-    → Picks setting (after_change setting.source (only_functions setting functions))
-same_picks _ _ _ _ _ _ (inl same) declared = inr (same, declared)
-same_picks _ _ spares new old id (inr replaced) declared =
-    absurd (none-ne-some id (subst (IsAmong id) (spares new old replaced) declared).1)
-
-pub spares_all :
-    (setting : ProgramSetting) → setting.source.instance ≡ no_instances → SparesCopies setting
-spares_all _ declares_none new _ _ = λ i. declares_none i (callee_of new)
-
-mod _ (Excused : Type 0) where
-  pub moody_after : (o : (Op ⊕ Call).Operation) (next : (Op ⊕ Call).Answer o → Code Value)
-      → Moody Excused (op o next)
-      → (answer : (Op ⊕ Call).Answer o) → Moody Excused (root (next answer))
-  moody_after _ _ (inl it) _ = inl it
-  moody_after _ _ (inr (_, _, neat)) a = inr (_, neat.now.0, neat_child neat (neat.now.2 a))
-
-  pub moody_choice : (arity : Arity) (next : Choice arity → Code Value)
-      → Moody Excused (choose arity next)
-      → (choice : Choice arity) → Moody Excused (root (next choice))
-  moody_choice _ _ (inl it) _ = inl it
-  moody_choice _ _ (inr (depth, mode, neat)) c = inr (depth, mode, neat_child neat (neat.now c))
-
-  pub rests_after :
-      (o : Builtin) (next : BuiltinAnswer o → Code Value) (tc : List Caller) (s : Thread)
-      → Moody Excused (op (inl o) next)
-      → effect_of (inl o) ≡ sleeps
-      → (answer : BuiltinAnswer o) → Rests Excused (running_in (next answer) tc) s
-  rests_after _ _ _ _ (inl it) _ _ = inl it.0
-  rests_after o next tc _ (inr (depth, mode, neat)) waits a =
-      let later : neat.now.0 ≡ true =
-        (λ i. permits false (sym waits i) depth mode neat.now.0) ∙ neat.now.1 in
-      inr (inl (
-        neat_is_calm (root (next a)) tc (
-          subst (λ m. NeatRoot false (depth_after (effect_of (inl o)) depth) m (root (next a)))
-            later (neat_child neat (neat.now.2 a)))))
-
-pub excuses_all : (setting : ProgramSetting) (target : Program) → HasMoods setting (Unit {0}) target
-excuses_all _ _ _ _ _ = inl (inl (tt, tt))
+  pub matched_after : (all : Secrets) (now : ℕ → Bool) (t own t' s' : Thread)
+      → FallsAsleep now t' s'
+      → own ≡ s
+      → Resembles config t s
+      → Settled setting Excused target all t' s' ⊎ Tracks setting Excused all t' s'
+      → Matched setting Excused target
+          (with_secrets secrets me all)
+          (λ _. Unit)
+          now
+          (set ts me t')
+          (set ss me s')
+          (usage_after config (some (me, t)) ut)
+          (usage_after config (some (me, own)) us)
+  matched_after all _ t own t' s' falls is alike tracks =
+      let it = subst (Resembles config t) (sym is) alike in
+      record {
+        same_count =
+            set_keeps_length ts me t' ∙ matched.same_count ∙ sym (set_keeps_length ss me s');
+        paired = λ id a b p q. elim (found_in_set ts me id t' a p) [
+          | inl (same, x) ↦ elim (found_in_set ss me id s' b q) [
+            | inl (_, y) ↦
+                let z = own_entry id me all (secrets id) same in
+                elim tracks [
+                  | inl settled ↦
+                      inl (coe 0 1 (i. Settled setting Excused target (z i) (x i) (y i)) settled)
+                  | inr behind ↦
+                      inr (tt, coe 0 1 (i. Tracks setting Excused (z i) (x i) (y i)) behind)
+                ]
+            | inr never ↦ absurd (never.0 same)
+          ]
+          | inr (differs, x) ↦ elim (found_in_set ss me id s' b q) [
+            | inl never ↦ absurd (differs never.0)
+            | inr (_, y) ↦
+                let z = other_entry id me all (secrets id) differs in
+                elim (matched.paired id a b x y) [
+                  | inl settled ↦
+                      inl (coe 0 1 (i. Settled setting Excused target (z i) a b) settled)
+                  | inr behind ↦ inr (tt, coe 0 1 (i. Tracks setting Excused (z i) a b) behind.1)
+                ]
+          ]
+        ];
+        rested = λ id a b p q sleeps. elim (found_in_set ts me id t' a p) [
+          | inl (same, x) ↦ elim (found_in_set ss me id s' b q) [
+            | inl (_, y) ↦ elim (falls id sleeps) [
+              | inl (_, rests) ↦ inr (coe 0 1 (i. Rests Excused (x i) (y i)) rests, tt)
+              | inr before ↦ absurd (false≢true (sym awake ∙ ap (is_asleep w) (sym same) ∙ before))
+            ]
+            | inr never ↦ absurd (never.0 same)
+          ]
+          | inr (differs, x) ↦ elim (found_in_set ss me id s' b q) [
+            | inl never ↦ absurd (differs never.0)
+            | inr (_, y) ↦ elim (falls id sleeps) [
+              | inl (same, _) ↦ absurd (differs same)
+              | inr before ↦ elim (matched.rested id a b x y before) [
+                | inl settled ↦ inl (
+                    coe 0 1
+                      (i.
+                        Settled setting Excused target
+                          (other_entry id me all (secrets id) differs i) a b)
+                      settled)
+                | inr rests ↦ inr rests
+              ]
+            ]
+          ]
+        ];
+        uses_less = record {
+          asked = λ resource. omega only (matched.uses_less.asked resource, it.asked resource);
+        };
+      }

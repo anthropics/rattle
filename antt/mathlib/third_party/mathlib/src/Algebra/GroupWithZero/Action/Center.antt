@@ -1,99 +1,102 @@
--- Copyright (c) 2020 Kexing Ying. All rights reserved.
+-- Copyright (c) 2022 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kexing Ying
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # The center of a group with zero
+-- # Conjugation action of a group with zero on itself
 
-from mathlib.Algebra.Group.Center use IsMulCentral, IsMulCentral-encodes
-use mathlib.Algebra.Group.Center.IsMulCentral
-use mathlib.Algebra.Group.Center.Set
-use mathlib.Algebra.Group.Commute.Defs.Commute
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid
-from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe, ◌≃*◌
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, MulAction, SMulCommClass, mul-smul_comm, smul-mul_assoc
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, inv-one, mul-inv_rev
+from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use MonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-from mathlib.Algebra.Group.Semigroup use Commuteᵖ, SemiconjByᵖ
-from mathlib.Algebra.Group.Subgroup.Defs use
-    Subgroup-set_like, Subgroup-set_like-sort, Subgroup-to_group
-from mathlib.Algebra.Group.Submonoid.Defs use
-    Submonoid-set_like, Submonoid-set_like-sort, Submonoid-to_monoid
-from mathlib.Algebra.Group.Units.Defs use Units-coded, Units-computes, Units-group, ◌ˣ
+from mathlib.Algebra.Group.Monoid use
+    Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulOne-to_one,
+    mul-one, one-mul
+from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc
+use mathlib.Algebra.GroupWithZero.Action.ConjActCasts.Zero
 from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroOneClass-to_mul_zero_class, mul-zero, zero-mul
+    GroupWithZero, GroupWithZero-to_div_inv_monoid, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero,
+    MulZeroOneClass-to_mul_zero_class
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.GroupTheory.Submonoid.Center use units_center_to_center_units
-from mathlib.Instances.Parts.Algebra use basics, groups_with_zero
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, ap, dec, in_all, in_refl, or_elim, out_eq, refl, 𝟘, ↥◌, ◌∈ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, SetLike-has_membership, eq-or-ne
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use cod_restrict
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.MonoidHom use to_hom_units
-pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use to_group
-  unfoldable pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use to_monoid
-  pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use mem-center_iff
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use subtype
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use center
-mod Units where
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right, map
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+from mathlib.Core.Prelude use smul_of_mul
+from mathlib.GroupTheory.GroupAction.ConjAct use
+    ConjAct, ConjAct-coded, ConjAct-div_inv_monoid, ConjAct-has_smul
+from mathlib.Instances.Parts.Algebra use groups_with_zero
+from mathlib.Prelude.Base use Coded, SMul, ap, in_eq, refl, sym, 𝟘, ◌*◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟦◌⟧
+pub mod ConjAct where
+  pub from mathlib.GroupTheory.GroupAction.ConjAct.ConjAct use div_inv_monoid, has_smul, smul_def
+  unfoldable pub from mathlib.GroupTheory.GroupAction.ConjAct.ConjAct use of_conj_act, to_conj_act
 
-pub mod Subgroup where
-  mod _ {ℓ} (G₀ : Type ℓ) ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
-    -- For a group with zero, the center of the units is the same as the units of the center.
-    unfoldable pub center_units_equiv_units_center :
-        ↥ (center (G₀ ˣ)) ≃* (↥ (Submonoid.center G₀)) ˣ
-    unfolding Commuteᵖ DFunLike.coe MonoidHom.cod_restrict MonoidHom.mk' MonoidHom.to_hom_units
-        SemiconjByᵖ Set Set.center SetLike.coe center Submonoid.center Submonoid.subtype
-        Units.lift_right Units.map Units.mk0 units_center_to_center_units ◌∈ᵖ◌ Units-computes
-    center_units_equiv_units_center = record {
-      to_equiv =
-          let g = to_group (center (G₀ ˣ)) in
-          let m = Submonoid.to_monoid (Submonoid.center G₀) in
-          Equiv.mk
-            ⟦ MonoidHom.to_hom_units ⦃gG = g⦄ ⦃mM = m⦄ (
-              MonoidHom.mk
-                ⦃moM = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = g.to_monoid⦄⦄⦄
-                ⦃moN = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = m⦄⦄⦄
-                (record {
-                  to_fun = λ u. (u.0.val,
-                      Submonoid.mem-center_iff.1 λ r.
-                        or_elim (eq-or-ne r 𝟘) (λ h. rw (h, mul-zero _, zero-mul _))
-                          λ hr.
-                            ap (λ (a : G₀ ˣ). a.val)
-                              (out_eq (Commute.symm (
-                                  IsMulCentral.comm (dec {P = IsMulCentral u.0} u.1)
-                                    (Units.mk0 r hr)))));
-                  map_one'' = in_refl;
-                })
-                λ _ _. in_refl) ⟧
-            ⟦ units_center_to_center_units G₀ ⟧ (in_all λ _. in_refl) (in_all λ _. in_refl);
-      map_mul'' = λ _ _. in_refl;
+pub mod ConjAct where
+  instance abbrev pub group_with_zero {ℓ} :
+      {G₀ : Type ℓ} ⦃gG₀ : GroupWithZero G₀⦄ → GroupWithZero (ConjAct G₀)
+  group_with_zero ⦃gG₀⦄ = record {
+    to_monoid_with_zero = record {
+      to_monoid = div_inv_monoid.to_monoid;
+      to_zero = Zero.via_conj_act gG₀.to_zero;
+      zero_mul' = unfold ConjAct in gG₀.zero_mul';
+      mul_zero' = unfold ConjAct in gG₀.mul_zero';
+    };
+    to_inv = div_inv_monoid.to_inv;
+    to_div = div_inv_monoid.to_div;
+    to_zpow = div_inv_monoid.to_zpow;
+    div_eq_mul_inv' = unfold ConjAct in gG₀.div_eq_mul_inv';
+    zpow_zero'' = unfold ConjAct in gG₀.zpow_zero'';
+    zpow_succ'' = unfold ConjAct in gG₀.zpow_succ'';
+    zpow_neg'' = unfold ConjAct in gG₀.zpow_neg'';
+    to_nontrivial = unfold ConjAct in gG₀.to_nontrivial;
+    inv_zero' = unfold ConjAct in gG₀.inv_zero';
+    mul_inv_cancel' = unfold ConjAct in gG₀.mul_inv_cancel';
+  }
+
+  mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
+    pub of_conj_act-zero : ⟦ of_conj_act {G = G₀} ⟧ 𝟘 ≡ 𝟘
+    unfolding of_conj_act DFunLike.coe
+    of_conj_act-zero = refl
+
+    pub to_conj_act-zero : ⟦ to_conj_act {G = G₀} ⟧ 𝟘 ≡ 𝟘
+    unfolding of_conj_act to_conj_act DFunLike.coe MulEquiv.symm
+    to_conj_act-zero = refl
+
+    instance abbrev pub mul_action₀ : MulAction (ConjAct G₀) G₀
+    mul_action₀ = record {
+      to_semigroup_action = record {
+        to_smul = has_smul;
+        mul_smul' =
+            unfold of_conj_act DFunLike.coe in
+            λ _ _ _. in_eq (simp (mul_assoc {G = G₀} _, mul-inv_rev {G = G₀} _));
+      };
+      one_smul' =
+          unfold of_conj_act DFunLike.coe in
+          λ b. in_eq (simp (one-mul b, inv-one {G = G₀}, mul-one b));
     }
 
-    pub val-center_units_equiv_units_center_apply_coe :
-        (a : ↥ (center (G₀ ˣ))) → (⟦ center_units_equiv_units_center ⟧ a).val.0 ≡ a.0.val
-    unfolding DFunLike.coe MonoidHom.to_hom_units center_units_equiv_units_center Units.lift_right
-    val-center_units_equiv_units_center_apply_coe a = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃smulαG₀ : SMul α G₀⦄ where
+    instance pub smul_comm_class₀ : ⦃scα : SMulCommClass α G₀ G₀⦄ ⦃stα : IsScalarTower α G₀ G₀⦄
+        → SMulCommClass α (ConjAct G₀) G₀
+    smul_comm_class₀ = SMulCommClass.mk λ a ug g. in_eq (
+        ap (a •◌) (smul_def ug g)
+        ∙ sym (
+            smul_def ug (a • g)
+            ∙ ap (◌* ⟦ of_conj_act {G = G₀} ⟧ ug ⁻¹)
+                (mul-smul_comm a (⟦ of_conj_act {G = G₀} ⟧ ug) g)
+            ∙ smul-mul_assoc a (⟦ of_conj_act {G = G₀} ⟧ ug * g) (⟦ of_conj_act {G = G₀} ⟧ ug ⁻¹)))
 
-    pub val-center_units_equiv_units_center_symm_apply_coe : (u : (↥ (Submonoid.center G₀)) ˣ)
-        → (⟦ MulEquiv.symm center_units_equiv_units_center ⟧ u).0.val ≡ u.val.0
-    unfolding DFunLike.coe MonoidHom.cod_restrict MonoidHom.mk' MulEquiv.symm
-        center_units_equiv_units_center Submonoid.subtype Units.map units_center_to_center_units
-    val-center_units_equiv_units_center_symm_apply_coe u = refl
+    instance pub smul_comm_class₀' : ⦃scG₀ : SMulCommClass G₀ α G₀⦄ ⦃stα : IsScalarTower α G₀ G₀⦄
+        → SMulCommClass (ConjAct G₀) α G₀
+    smul_comm_class₀' =
+        SMulCommClass.symm α (ConjAct G₀) G₀
+          ⦃scM = smul_comm_class₀ ⦃scα = SMulCommClass.symm G₀ α G₀⦄⦄
+
+pub from ConjAct use
+    group_with_zero as ConjAct-group_with_zero, mul_action₀ as ConjAct-mul_action₀,
+    smul_comm_class₀ as ConjAct-smul_comm_class₀, smul_comm_class₀' as ConjAct-smul_comm_class₀'
 
 -- ── rulesets
-pub ruleset simps = (Subgroup.val-center_units_equiv_units_center_apply_coe,
-    Subgroup.val-center_units_equiv_units_center_symm_apply_coe)
+pub ruleset simps = (ConjAct.of_conj_act-zero, ConjAct.to_conj_act-zero)

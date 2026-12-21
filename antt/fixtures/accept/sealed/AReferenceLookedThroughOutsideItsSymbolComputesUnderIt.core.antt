@@ -1,20 +1,37 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": where the context entails the face a reference is its term, whatever was found before. coe has to know what T
--- is, so T is looked through with nothing assumed first, and is stuck. Under Υ υT the same coe computes.
--- Twin of reject/sealed/AStuckCoeAlongASealedTypeIsNotItsArgument.core.antt.
+-- A seal opens under five symbols of which one entails its face.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data N : Type 0 where
+  z : N
+  s : N → N
 
-symbol υT
+symbol u0
 
-δT : Type 0
-δT = ℕ
+symbol u1
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+symbol u2
 
-row : (x : T) → (P : T → Type 0) → P (coe 0 1 (i. T) x) → [Υ υT] → P x
-row = λ x P p. λ [Υ υT]. p
+symbol u3
+
+symbol u4
+
+symbol u5
+
+symbol u6
+
+symbol u7
+
+sealed a : Sub N [Υ u0 ∧ Υ u1 ↦ z]
+
+sealed b : Sub N [Υ u4 ↦ z]
+
+symbol v ≤ Υ u5
+
+sealed c : Sub N [Υ u5 ↦ z]
+
+symbol w ≤ Υ v ∧ Υ u6
+
+t : [Υ w] → [Υ u0] → [Υ u1] → [Υ u2] → [Υ u3] → Path N c z
+t = λ [Υ w]. λ [Υ u0]. λ [Υ u1]. λ [Υ u2]. λ [Υ u3]. ⟨i⟩ z

@@ -1,7 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- RecursiveCallVariesADimension at a higher inductive type.
+-- Twin of accept/clauses/RecursiveCallVariesADimensionAtAHigherInductiveMatch.antt: the extension type with no faces
+-- is a type, so the motive may end in it and the induction hypothesis is a whole cube, applied at any dimension.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -11,7 +12,7 @@ data T : Type 0 where
   s : T → T
   l : (i : 𝕀) → T [ i = 0 ↦ pt | i = 1 ↦ pt ]
 
-abbrev f : (i : 𝕀) → T → ℕ
-f i pt = zero
-f i (s x) = f 0 x
-f i (l j) = zero
+abbrev f : T → (i : 𝕀) → ℕ [ ]
+f pt = λ i. zero
+f (s x) = λ i. f x 0
+f (l j) = λ i. zero

@@ -2,30 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Lives {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Threading use IsFollowing, IsRerunning, IsRight, holding_of
+from Rattle.flat.specs.Threading use AreFoundBelow
+from Rattle.flat.specs.View use program_of
+from Rattle.flat_ir.specs.Program use kind_at
+from Rattle.flat_ir.types use Kind
 use Rattle.goal_lemmas.specs.Loops as loops
+from std.Path use ◌≡◌
 
-abbrev pub improve-thread-check-follow : goal.improve-thread-check-follow-given {0}
-improve-thread-check-follow = record {
-  loop-walk = λ now. IsFollowing now.b.now now.search.now now.start now.walk.old;
-}
-
-abbrev pub improve-thread-check-may_thread : goal.improve-thread-check-may_thread-given {0}
-improve-thread-check-may_thread = record {
+abbrev pub improve-thread-lives-impl-Lives-find :
+    goal.improve-thread-lives-impl-Lives-find-given {0}
+improve-thread-lives-impl-Lives-find = record {
   loop-position = λ now.
       loops.Ranged now.position-initial
         (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
         λ position-at.
-          (position : ℕ) → position < position-at → IsRight now.b.now now.search.now position;
-}
-
-abbrev pub improve-thread-check-rerun : goal.improve-thread-check-rerun-given {0}
-improve-thread-check-rerun = record {
-  loop-walk = λ now.
-      IsRerunning now.b.now now.search.now now.start (holding_of now.args.walk.old.held)
-        now.walk.old
-      × (now.walk.old.position ≤ now.branch);
+          AreFoundBelow now.b.now now.self.old position-at
+          × ((earlier : ℕ)
+              → earlier < position-at
+              → kind_at (program_of now.b.now) earlier ≡ Kind.Loop
+              → earlier ≤ now.latest);
 }

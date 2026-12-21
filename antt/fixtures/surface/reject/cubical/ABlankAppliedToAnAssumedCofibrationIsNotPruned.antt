@@ -1,25 +1,13 @@
--- expect: reject [Unsolved] inst
--- message: s H ψ` ≟
+-- expect: reject [ExpectedFunctionType] extra
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Under `ψ` the second blank has to ignore `y` on `ψ` alone. `general` forces it to `s y ψ`. In `inst` nothing forces it: `s y ψ` and `s zero ψ` both fit.
-
+-- `h 0` takes two arguments, and the `_` is the first (accept/cubical/ABlankAfterASilentProofIsTheNextArgument), so the third is one too many.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (x : ℕ) : ℕ → Type 0 where
-  rf : Eq x x
+abbrev h : (i : 𝕀) → [ i = 0 ] → ℕ → ℕ → ℕ
+h i a b = b
 
-abbrev by : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G H : (𝔽 → ℕ) → Type 0) (f : (ψ : 𝔽) → [ ψ ] → ℕ) (u : ℕ → 𝔽 → ℕ)
-  → ((y : ℕ) → G (u y) → G (λ ψ. s y ψ))
-  → ((y : ℕ) (ψ : 𝔽) → [ ψ ] → Eq (f ψ) (suc (u y ψ)))
-  → (H (u zero) → H (λ ψ. s zero ψ))
-  → ℕ → 𝔽 → ℕ
-by s G H f u a b c = u
-
-abbrev general : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G H : (𝔽 → ℕ) → Type 0) → ℕ → 𝔽 → ℕ
-general s G H = by s G H (λ ψ. _) (λ y. _) (λ y g. g) (λ y ψ. rf) (λ g. g)
-
-abbrev inst : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (H : (𝔽 → ℕ) → Type 0) → ℕ → 𝔽 → ℕ
-inst s H = by s (λ _. ℕ) H (λ ψ. _) (λ y. _) (λ y g. g) (λ y ψ. rf) (λ g. g)
+extra : ℕ
+extra = h 0 _ zero zero

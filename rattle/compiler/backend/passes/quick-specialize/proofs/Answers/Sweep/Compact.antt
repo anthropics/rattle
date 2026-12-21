@@ -2,520 +2,565 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Compact {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌
+mod Mark {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌^◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Internal.Compacting use kept_types
-from Rattle.specializer.specs.Internal.Tables use has_flag, instruction_of, op_of
-from Rattle.specializer.specs.Lemmas.Sweep.Compacting use
-    adds_nothing, adds_row, as_marked, can_move_kept, copies_nothing, copies_row, end_as_start,
-    fault_stays, list_is_below, lists_next, skips_row, start_is_marked, tracks_row
-from Rattle.specializer.specs.Lemmas.Sweep.Sweeping use as_return, flagged
-from Rattle.specializer.specs.Lemmas.Sweep.Unmoved use
-    moves_none, none_moved, stays_put, unmoved_next
-from Rattle.specializer_passes.specs.Compacts use is_kept
-from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
-from Rattle.specializer_passes.specs.Marking use row
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.List use length, length-append
+from Rattle.specializer.specs.Lemmas.Sweep.Marking use
+    arm_begins, block_begins, block_ends, can_visit, dead_arm, dropped_exit, dropped_set,
+    dropped_store, dropped_switch, dropped_value, ends_pass, grown_is_long, inner_loop_ends,
+    kept_exit, kept_get, kept_step, kept_storage, lacks_a_store, loop_begins, loop_ends,
+    loop_repeats, reads_one_more, reset_is_long, same_sizes, sets_below, starts_marking,
+    starts_pass, still_has_room, storage_ends, switch_ends, used_is_plain, uses_storage
+from Rattle.specializer.specs.Lemmas.Sweep.Sweeping use
+    as_switch, flagged, needs_next, op_is, row_marked, sets_flag
+from Rattle.specializer_passes.specs.Lemmas.Marking.Kept use needs_one
+from RattleLemmas.Proofs.Rules use common_steps, elements
+from native.List use length, length-set
+from std.Bool use false, true, true≢false
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub sweep-compact-compact-is_kept-requires-clause-start :
-    goal.sweep-compact-compact-is_kept-requires-clause-start-goal
-sweep-compact-compact-is_kept-requires-clause-start known = bridge.but known.len-start.result (
-    simp (known.len-start.ensures.value, known.len.ensures.value)
-      (λ shut.
-          let (_, given, _, _) = known.requires.can in
-          let it = known.item-it.result in
-          start_is_marked _ _ given _ _ it known.requires.rows known.item-it.ensures.value
-            (sym (flagged it (given.rows _ it known.item-it.ensures.value).0).ends ∙ shut),
+pub sweep-mark-choose-loop-is_open-init : goal.sweep-mark-choose-loop-is_open-init-goal
+sweep-mark-choose-loop-is_open-init known =
+    let plan = known.args.plan.old in
+    let len = known.len-len.ensures.value in
+    ((omega (len, ap length known.reset.ensures.value,
+          (reset_is_long plan.is_used known.len-len.result false).0,
+          ap length known.reset-2.ensures.value,
+          (reset_is_long known.borrow-reset.new known.args.parameters true).1),
+        rw (known.reset-4.ensures.value, ← len) (reset_is_long plan.leads _ _).0,
+        rw (known.grow.ensures.value, ← len) (grown_is_long plan.outer _ _)),
+      (rw known.reset-3.ensures.value (reset_is_long plan.is_read _ _).0,
+        rw known.reset-5.ensures.value (reset_is_long plan.dropped_in _ _).0),
+      λ given same.
+        (starts_marking _ _ given _ _ _ _ len known.reset.ensures.value
+            (rw same.0 known.reset-2.ensures.value),
+          λ never. absurd (true≢false never)))
+
+pub sweep-mark-choose-mark-is_open-requires-clause-can :
+    goal.sweep-mark-choose-mark-is_open-requires-clause-can-goal
+sweep-mark-choose-mark-is_open-requires-clause-can known =
+    let (rows, variables, marks) = known.loop-is_open.invariant in
+    let (given, count, named) = known.requires in
+    let step = known.use_all_storage.ensures in
+    (given,
+      still_has_room _ _ given known.loop-is_open.plan _ step.sizes (rows, rw named variables),
+      step.uses _ given (marks given (count, named)).0)
+
+pub sweep-mark-choose-loop-is_open-preserved : goal.sweep-mark-choose-loop-is_open-preserved-goal
+sweep-mark-choose-loop-is_open-preserved known =
+    let (rows, variables, marks) = known.loop-is_open.invariant in
+    let step = known.use_all_storage.ensures in
+    let (used, leads, outer, read, dropped_in) =
+      same_sizes known.loop-is_open.plan _ _ step.sizes known.mark-is_open.ensures.sizes in
+    (rw (used, leads, outer) rows, rw (read, dropped_in) variables,
+      λ given same.
+        known.mark-is_open.ensures.passes given
+          (still_has_room _ _ given known.loop-is_open.plan _ step.sizes
+            (rows, rw same.1 variables))
+          (step.uses _ given (marks given same).0))
+
+pub sweep-mark-use_all_storage-loop-here-preserved :
+    goal.sweep-mark-use_all_storage-loop-here-preserved-goal
+sweep-mark-use_all_storage-loop-here-preserved known =
+    let (sizes, uses) = known.loop-here.invariant in
+    let plan = record known.args.plan.old { is_used = known.loop-here.plan-is_used } in
+    elim known.after-match-op.branch [
+      | inl way ↦ rw (way.plan-is_used-is, way.put.ensures.items) (
+          (length-set plan.is_used _ _ ∙ sizes.0, refl, refl, refl, refl),
+          λ lists given between.
+            uses_storage _ plan _ _ known.item.ensures.value
+              (way.in-Storage.is, way.put.ensures.in_range) lists given (uses lists given between))
+      | inr way ↦ rw way.plan-is_used-is (sizes, uses)
+    ]
+
+pub sweep-mark-enter_block-returns-clause-moves :
+    goal.sweep-mark-enter_block-returns-clause-moves-goal
+sweep-mark-enter_block-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ lists is code found given room before. elim (known).if-next-eq4294967295.branch [
+        | inl w ↦ rw w.scan-next-is (
+            block_ends lists known.args.it known.args.plan.old known.args.scan.old known.args.here
+              code found given before _ _ is (inl (w.if-next-eq4294967295.is, refl))
+              ((simp (known.end-scan, known.end-plan) at
+                  (bridge.beside known.args.scan.new known.put.ensures.in_range)).0,
+                rw w.scan-next-is at (
+                  (simp (known.end-scan, known.end-plan) at
+                    (bridge.beside known.args.scan.new known.put.ensures.items)).0)))
+        | inr w ↦ rw w.scan-next-is (
+            block_ends lists known.args.it known.args.plan.old known.args.scan.old known.args.here
+              code found given before _ _ is (inr (w.if-next-eq4294967295.is, refl))
+              ((simp (known.end-scan, known.end-plan) at
+                  (bridge.beside known.args.scan.new known.put.ensures.in_range)).0,
+                rw w.scan-next-is at (
+                  (simp (known.end-scan, known.end-plan) at
+                    (bridge.beside known.args.scan.new known.put.ensures.items)).0)))
+      ],
         refl))
 
-pub sweep-compact-compact-is_kept-requires-clause-next :
-    goal.sweep-compact-compact-is_kept-requires-clause-next-goal
-sweep-compact-compact-is_kept-requires-clause-next known =
-    let (_, given, _, _) = known.requires.can in
-    bridge.but known.len-start.result (
-      simp (known.len-start.ensures.value, known.len.ensures.value)
-        ((omega only
-              ((simp (known.len-start.ensures.value, known.len.ensures.value) at
-                  (bridge.beside known.len-start.result known.loop-here-test.is)).0,
-                known.len.ensures.value),
-            λ it found is. start_is_marked _ _ given _ _ it known.requires.rows found (rw is refl)),
-          refl))
+pub sweep-mark-enter_loop-returns-clause-moves :
+    goal.sweep-mark-enter_loop-returns-clause-moves-goal
+sweep-mark-enter_loop-returns-clause-moves known =
+    rw (known.end-scan, known.end-plan)
+      λ lists is code found given room before.
+        let put = known.put.ensures in
+        elim known.if-loop_start-eq4294967295.branch [
+          | inl w ↦
+              rw (w.scan-loop_start-is, w.scan-loop_end-is, w.scan-is_stale-is)
+                (loop_ends lists known.args.it known.args.plan.old known.args.scan.old
+                  known.args.here code found given before _ is (put.in_range, put.items)
+                  w.if-loop_start-eq4294967295.is)
+          | inr w ↦
+              rw (w.scan-loop_start-is, w.scan-loop_end-is, w.scan-is_stale-is)
+                (inner_loop_ends lists known.args.it known.args.plan.old known.args.scan.old
+                  known.args.here code found given before _ is (put.in_range, put.items)
+                  w.if-loop_start-eq4294967295.is)
+        ]
 
-pub sweep-compact-compact-loop-here-preserved : goal.sweep-compact-compact-loop-here-preserved-goal
-sweep-compact-compact-loop-here-preserved known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    loops.ranged_at (known.loop-here.here + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (same, copying, variables, size, adding, longer, counted) =
-            (simp (known.len-start.ensures.value, known.len.ensures.value) at
-              (bridge.beside known.len-start.result here-holds)).0 in
-          bridge.but known.len-start.result (
-            simp (known.len-start.ensures.value, known.len.ensures.value) ((same,
-                  skips_row known.args.source.now known.args.plan.now
-                    known.args.numbers.old.variables known.args.store.old
-                    (record known.args.store.old {
-                      instructions = known.loop-here.store-instructions;
-                      lists = known.loop-here.store-lists;
-                      constants = known.borrow-copy_unmoved-3.new.constants;
-                      arms = known.borrow-copy_unmoved-3.new.arms;
-                      keys = known.borrow-copy_unmoved-3.new.keys;
-                      others = known.borrow-copy_unmoved-3.new.others;
-                    })
-                    known.loop-here.here known.loop-here.count known.loop-here.measures _ _
-                    known.item-it.result known.item-it.ensures.value known.push.ensures.items
-                    copying (rw known.if-not-is_kept.is at known.is_kept.ensures.value),
-                  variables, size, adding, longer, omega only counted),
-                refl));
-    })
-
-pub sweep-compact-compact-move_list-requires : goal.sweep-compact-compact-move_list-requires-goal
-sweep-compact-compact-move_list-requires known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    let (lists, given, done, ranks) = known.requires.can in
-    bridge.but known.len-start.result (
-      simp (known.len-start.ensures.value, known.len.ensures.value)
-        (rw (known.list.ensures.value.0, known.list.ensures.value.1)
-            (list_is_below known.args.source.now known.args.plan.now
-              known.args.numbers.old.variables known.args.store.old
-              (record known.args.store.old {
-                instructions = known.loop-here.store-instructions;
-                lists = known.loop-here.store-lists;
-                constants = known.borrow-copy_unmoved-3.new.constants;
-                arms = known.borrow-copy_unmoved-3.new.arms;
-                keys = known.borrow-copy_unmoved-3.new.keys;
-                others = known.borrow-copy_unmoved-3.new.others;
-              })
-              known.loop-here.here known.loop-here.count known.loop-here.measures _ _
-              known.item-it.result known.item-it.ensures.value known.push.ensures.items
-              ((simp (known.len-start.ensures.value, known.len.ensures.value) at
-                  (bridge.beside known.len-start.result here-holds)).0
-                ).1
-              lists given done ranks (sym (rw known.if-has.is at known.has.ensures.value))),
-          refl))
-
-pub sweep-compact-compact-moved-requires : goal.sweep-compact-compact-moved-requires-goal
-sweep-compact-compact-moved-requires known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    let (lists, given, done, ranks) = known.requires.can in
-    let (_, copying, variables, _, _, _, _) =
-      (simp (known.len-start.ensures.value, known.len.ensures.value) at
-        (bridge.beside known.len-start.result here-holds)).0 in
-    bridge.but known.len-start.result (
-      simp (known.len-start.ensures.value, known.len.ensures.value)
-        (rw variables (
-            can_move_kept known.args.source.now known.args.plan.now known.args.numbers.old.variables
-              known.args.store.old
-              (record known.args.store.old {
-                instructions = known.loop-here.store-instructions;
-                lists = known.loop-here.store-lists;
-                constants = known.borrow-copy_unmoved-3.new.constants;
-                arms = known.borrow-copy_unmoved-3.new.arms;
-                keys = known.borrow-copy_unmoved-3.new.keys;
-                others = known.borrow-copy_unmoved-3.new.others;
-              })
-              known.loop-here.here known.loop-here.count known.loop-here.measures _ _
-              known.item-it.result known.item-it.ensures.value known.push.ensures.items copying
-              lists given done ranks (rw known.if-not-is_kept.is at known.is_kept.ensures.value)),
-          refl))
-
-pub sweep-compact-compact-loop-here-preserved-2 :
-    goal.sweep-compact-compact-loop-here-preserved-2-goal
-sweep-compact-compact-loop-here-preserved-2 known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    loops.ranged_at (known.loop-here.here + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (same, copying, variables, size, adding, longer, counted) =
-            (simp (known.len-start.ensures.value, known.len.ensures.value, known.count.is) at
-              (bridge.beside known.len-start.result here-holds)).0 in
-          let moves = rw variables at known.moved.ensures.value in
-          bridge.but known.len-start.result (
-            simp (known.len-start.ensures.value, known.len.ensures.value, known.count.is)
-              (elim (known).if-has.branch [
-                | inl v11 ↦
-                    let pushed = known.push-2.ensures.items in
-                    (same,
-                      copies_row known.args.source.now known.args.plan.now
-                        known.args.numbers.old.variables known.args.store.old
-                        (record known.args.store.old {
-                          instructions = known.loop-here.store-instructions;
-                          lists = known.loop-here.store-lists;
-                          constants = known.borrow-copy_unmoved-3.new.constants;
-                          arms = known.borrow-copy_unmoved-3.new.arms;
-                          keys = known.borrow-copy_unmoved-3.new.keys;
-                          others = known.borrow-copy_unmoved-3.new.others;
-                        })
-                        known.loop-here.here known.loop-here.count known.loop-here.measures _ _
-                        known.item-it.result known.item-it.ensures.value known.push.ensures.items
-                        copying _ _ _ v11.list.result
-                        (rw known.if-not-is_kept.is at known.is_kept.ensures.value) moves
-                        known.push-2.ensures.items
-                        (inr (rw v11.if-has.is at known.has.ensures.value, v11.list.ensures.value,
-                          rw v11.store-lists-is v11.move_list.ensures.moves))
-                        known.measure-measures.ensures.tracks,
-                      variables, rw v11.store-lists-is (v11.move_list.ensures.size ∙ size),
-                      adds_row known.args.source.now known.args.store.old
-                        (record known.args.store.old {
-                          instructions = known.loop-here.store-instructions;
-                          lists = known.loop-here.store-lists;
-                          constants = known.borrow-copy_unmoved-3.new.constants;
-                          arms = known.borrow-copy_unmoved-3.new.arms;
-                          keys = known.borrow-copy_unmoved-3.new.keys;
-                          others = known.borrow-copy_unmoved-3.new.others;
-                        })
-                        _ known.loop-here.here known.item-it.result known.moved.result
-                        known.item-it.ensures.value known.moved.ensures.value.0 pushed
-                        (inr (rw v11.if-has.is at known.has.ensures.value,
-                          rw v11.store-lists-is
-                            (rw v11.list.ensures.value.0 at v11.move_list.ensures.below)))
-                        adding,
-                      omega (longer, ap length pushed,
-                        length-append known.loop-here.store-instructions [ known.moved.result ]),
-                      omega only (counted, known.measure-measures.ensures.free))
-                | inr v11 ↦
-                    let pushed = known.push-2.ensures.items in
-                    (same,
-                      copies_row known.args.source.now known.args.plan.now
-                        known.args.numbers.old.variables known.args.store.old
-                        (record known.args.store.old {
-                          instructions = known.loop-here.store-instructions;
-                          lists = known.loop-here.store-lists;
-                          constants = known.borrow-copy_unmoved-3.new.constants;
-                          arms = known.borrow-copy_unmoved-3.new.arms;
-                          keys = known.borrow-copy_unmoved-3.new.keys;
-                          others = known.borrow-copy_unmoved-3.new.others;
-                        })
-                        known.loop-here.here known.loop-here.count known.loop-here.measures _ _
-                        known.item-it.result known.item-it.ensures.value known.push.ensures.items
-                        copying _ _ _ (record { start = 0; len = 0 })
-                        (rw known.if-not-is_kept.is at known.is_kept.ensures.value) moves
-                        known.push-2.ensures.items
-                        (inl (rw v11.if-has.is at known.has.ensures.value, rw v11.store-lists-is))
-                        known.measure-measures.ensures.tracks,
-                      variables, rw v11.store-lists-is size,
-                      adds_row known.args.source.now known.args.store.old
-                        (record known.args.store.old {
-                          instructions = known.loop-here.store-instructions;
-                          lists = known.loop-here.store-lists;
-                          constants = known.borrow-copy_unmoved-3.new.constants;
-                          arms = known.borrow-copy_unmoved-3.new.arms;
-                          keys = known.borrow-copy_unmoved-3.new.keys;
-                          others = known.borrow-copy_unmoved-3.new.others;
-                        })
-                        _ known.loop-here.here known.item-it.result known.moved.result
-                        known.item-it.ensures.value known.moved.ensures.value.0 pushed
-                        (inl (rw v11.store-lists-is)) adding,
-                      omega (longer, ap length pushed,
-                        length-append known.loop-here.store-instructions [ known.moved.result ]),
-                      omega only (counted, known.measure-measures.ensures.free))
-              ],
-                refl));
-    })
-
-pub sweep-compact-compact-returns-clause-copies :
-    goal.sweep-compact-compact-returns-clause-copies-goal
-sweep-compact-compact-returns-clause-copies known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    let here-stays = here-loop.stays in
-    rw known.end-store λ lists given done ranks.
-      let fits =
-        here-stays
-          (omega only (known.copy_unmoved-first.ensures.inside, known.len.ensures.value)) in
-      let last : known.loop-here.here ≡ length known.args.source.now =
-        omega only (fits, known.loop-here-test.is, known.len.ensures.value) in
-      let (it, _, tracks, _, _) = (rw last at here-holds.1) lists given done ranks in
-      (it, known.len-start.ensures.value,
-        omega only (known.len-start.ensures.value, known.len-2.ensures.value, known.len-3.is,
-          ap length it.rows, length-append known.args.store.old.instructions it.added),
-        tracks.last)
-
-pub sweep-compact-copy_unmoved-loop-here-init : goal.sweep-compact-copy_unmoved-loop-here-init-goal
-sweep-compact-copy_unmoved-loop-here-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = bridge.but known.len.result (
-      simp known.len.ensures.value ((((refl, refl, refl, refl),
-            rw known.clear.ensures.value (
-              copies_nothing known.args.source.now known.args.plan.now
-                known.args.numbers.old.variables known.args.store.old _),
-            refl, refl, adds_nothing _ _, omega, omega only known.requires.free),
-          rw known.clear.ensures.value none_moved, ap length known.clear.ensures.value),
-        refl));
-}
-
-pub sweep-compact-copy_unmoved-is_kept-requires-clause-start :
-    goal.sweep-compact-copy_unmoved-is_kept-requires-clause-start-goal
-sweep-compact-copy_unmoved-is_kept-requires-clause-start known = bridge.but known.len.result (
-    simp known.len.ensures.value
-      (λ shut.
-          let (_, given, _, _) = known.requires.can in
-          let it = known.item-it.result in
-          start_is_marked _ _ given _ _ it known.requires.rows known.item-it.ensures.value
-            (sym (flagged it (given.rows _ it known.item-it.ensures.value).0).ends ∙ shut),
+pub sweep-mark-enter_switch-returns-clause-moves :
+    goal.sweep-mark-enter_switch-returns-clause-moves-goal
+sweep-mark-enter_switch-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ lists is code found given room before.
+          switch_ends lists known.args.it known.args.plan.old known.args.scan.old known.args.here
+            code found given before _ _ is
+            ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.in_range)).0,
+              (simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.items)).0)
+            ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put-2.ensures.in_range)).0,
+              (simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put-2.ensures.items)).0),
         refl))
 
-pub sweep-compact-copy_unmoved-is_kept-requires-clause-next :
-    goal.sweep-compact-copy_unmoved-is_kept-requires-clause-next-goal
-sweep-compact-copy_unmoved-is_kept-requires-clause-next known =
-    let (_, given, _, _) = known.requires.can in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        ((omega only
-              ((simp known.len.ensures.value at
-                  (bridge.beside known.len.result known.loop-here-test.is)).0,
-                known.len.ensures.value),
-            λ it found is. start_is_marked _ _ given _ _ it known.requires.rows found (rw is refl)),
-          refl))
+pub sweep-mark-is_hidden-returns-clause-hidden :
+    goal.sweep-mark-is_hidden-returns-clause-hidden-goal
+sweep-mark-is_hidden-returns-clause-hidden known = grind (usual, elements)
 
-pub sweep-compact-copy_unmoved-returns-then-not-is_kept-clause-copies :
-    goal.sweep-compact-copy_unmoved-returns-then-not-is_kept-clause-copies-goal
-sweep-compact-copy_unmoved-returns-then-not-is_kept-clause-copies known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-measures, known.end-store, known.end-numbers)
-        (((simp (known.len.ensures.value, known.end-measures, known.end-store, known.end-numbers) at
-              (bridge.beside known.len.result here-holds)).0
-            ).0,
-          refl))
+pub sweep-mark-is_last_arm-returns : goal.sweep-mark-is_last_arm-returns-goal
+sweep-mark-is_last_arm-returns known = elim known.after-match.branch [
+  | inl way ↦ grind_qf
+  | inr (inl way) ↦ λ _.
+      let code = known.args.code.now in
+      let here = known.args.here in
+      let place : here - 1 ≡ suc (here - 2) = omega only known.if-here-lt2.is in
+      let next : known.after.result ≡ suc here = omega only known.after.ensures.value in
+      (here - 2, omega only known.if-here-lt2.is,
+        op_is code _ _ (rw place at known.item-2.ensures.value) way.in-Case.is,
+        λ is.
+          let switch = as_switch _ (sym (op_is code _ _ known.item.ensures.value refl) ∙ is) in
+          grind_qf only (switch, way.in_default.is),
+        λ _.
+          op_is code _ _ (rw next at (sym known.find-next.ensures.value ∙ known.in-Some.is))
+            way.in-EndSwitch.is)
+  | inr (inr way) ↦ elim way.not-in-Case.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+]
 
-pub sweep-compact-copy_unmoved-keeps_target-requires-clause-variable :
-    goal.sweep-compact-copy_unmoved-keeps_target-requires-clause-variable-goal
-sweep-compact-copy_unmoved-keeps_target-requires-clause-variable known = grind (usual, elements)
+pub sweep-mark-keep_get-returns-clause-moves : goal.sweep-mark-keep_get-returns-clause-moves-goal
+sweep-mark-keep_get-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ is code found given room before.
+          kept_get known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+            known.args.here code found given before _ _ _ _ is
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.item-is_read.ensures.value)).0)
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.item-dropped_in.ensures.value)).0)
+            ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.in_range)).0,
+              (simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.items)).0)
+            (((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.keep_row.ensures.keeps)).0)
+              code given found)
+            _ (λ p. grind_qf only p) λ p q. grind_qf only (p, q),
+        refl))
 
-pub sweep-compact-copy_unmoved-keeps_target-requires-clause-target :
-    goal.sweep-compact-copy_unmoved-keeps_target-requires-clause-target-goal
-sweep-compact-copy_unmoved-keeps_target-requires-clause-target known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (λ is.
-            let (lists, given, done, ranks) = known.requires.can in
-            let copying =
-              ((simp known.len.ensures.value at (bridge.beside known.len.result here-holds)).0
-              ).0.1 in
-            ((can_move_kept known.args.source.now known.args.plan.now
-                known.args.numbers.old.variables known.args.store.old
-                (record known.args.store.old {
-                  instructions = known.loop-here.store-instructions;
-                  lists = known.args.store.old.lists;
-                  constants = known.args.store.old.constants;
-                  arms = known.args.store.old.arms;
-                  keys = known.args.store.old.keys;
-                  others = known.args.store.old.others;
-                })
-                known.loop-here.here known.loop-here.here known.loop-here.measures _ _
-                known.item-it.result known.item-it.ensures.value refl copying lists given done ranks
-                (rw known.if-not-is_kept.is at known.is_kept.ensures.value)).target
-              is).0,
-          refl))
-
-pub sweep-compact-copy_unmoved-returns-then-not-keeps_target-clause-copies :
-    goal.sweep-compact-copy_unmoved-returns-then-not-keeps_target-clause-copies-goal
-sweep-compact-copy_unmoved-returns-then-not-keeps_target-clause-copies known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-measures, known.end-store, known.end-numbers)
-        (((simp (known.len.ensures.value, known.end-measures, known.end-store, known.end-numbers) at
-              (bridge.beside known.len.result here-holds)).0
-            ).0,
-          refl))
-
-pub sweep-compact-copy_unmoved-loop-here-preserved :
-    goal.sweep-compact-copy_unmoved-loop-here-preserved-goal
-sweep-compact-copy_unmoved-loop-here-preserved known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    loops.ranged_at (known.loop-here.here + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let ((same, copying, variables, size, adding, longer, free), unmoved, count) =
-            (simp known.len.ensures.value at (bridge.beside known.len.result here-holds)).0 in
-          let it = known.item-it.result in
-          let pushed = known.push-2.ensures.items in
-          let still = unmoved_next _ _ _ known.push.ensures.items count unmoved in
-          let stays =
-            stays_put it _ (record { instructions = known.borrow-push.new; variables = _ }) still
-              (rw variables at
-                ((rw known.if-not-keeps_target.is at known.keeps_target.ensures).variable refl))
-              ((rw known.if-not-keeps_target.is at known.keeps_target.ensures).target refl) in
-          bridge.but known.len.result (
-            simp known.len.ensures.value (((same,
-                  copies_row known.args.source.now known.args.plan.now
-                    known.args.numbers.old.variables known.args.store.old
-                    (record known.args.store.old {
-                      instructions = known.loop-here.store-instructions;
-                      lists = known.args.store.old.lists;
-                      constants = known.args.store.old.constants;
-                      arms = known.args.store.old.arms;
-                      keys = known.args.store.old.keys;
-                      others = known.args.store.old.others;
-                    })
-                    known.loop-here.here known.loop-here.here known.loop-here.measures _ _ it
-                    known.item-it.ensures.value known.push.ensures.items copying _ it _
-                    (record { start = it.a; len = it.b })
-                    (rw known.if-not-is_kept.is at known.is_kept.ensures.value) stays pushed
-                    (by_cases (has_flag it 4)
-                      (λ p. inr (sym p, (refl, refl), moves_none _ _ _ still))
-                      λ p. inl (sym p, refl))
-                    known.measure-measures.ensures.tracks,
-                  variables, size,
-                  adds_row known.args.source.now known.args.store.old
-                    (record known.args.store.old {
-                      instructions = known.loop-here.store-instructions;
-                      lists = known.args.store.old.lists;
-                      constants = known.args.store.old.constants;
-                      arms = known.args.store.old.arms;
-                      keys = known.args.store.old.keys;
-                      others = known.args.store.old.others;
-                    })
-                    _ known.loop-here.here it it known.item-it.ensures.value stays.0 pushed
-                    (inl refl) adding,
-                  omega only (longer, ap length pushed,
-                    length-append known.loop-here.store-instructions [ it ]),
-                  omega only (free, known.measure-measures.ensures.free)),
-                still,
-                omega only (count, ap length known.push.ensures.items,
-                  length-append known.loop-here.numbers-instructions [ known.loop-here.here ])),
-              refl));
-    })
-
-pub sweep-compact-copy_unmoved-returns-clause-copies :
-    goal.sweep-compact-copy_unmoved-returns-clause-copies-goal
-sweep-compact-copy_unmoved-returns-clause-copies known =
-    let here-loop = known.loop-here.invariant in
-    let here-holds = here-loop.holds in
-    let here-stays = here-loop.stays in
-    let last : known.len-2.result ≡ known.loop-here.here = omega only (here-stays omega,
-      known.loop-here-test.is, known.len.ensures.value, known.len-2.ensures.value) in
-    rw (known.end-measures, known.end-store, known.end-numbers, last) here-holds.0
-
-pub sweep-compact-ends_dropped-returns-then-position-len :
-    goal.sweep-compact-ends_dropped-returns-then-position-len-goal
-sweep-compact-ends_dropped-returns-then-position-len known = grind (usual, common_steps)
-
-pub sweep-compact-ends_dropped-returns : goal.sweep-compact-ends_dropped-returns-goal
-sweep-compact-ends_dropped-returns known = grind (usual, elements)
-
-pub sweep-compact-is_kept-returns-then-has : goal.sweep-compact-is_kept-returns-then-has-goal
-sweep-compact-is_kept-returns-then-has known = elim known.match-op.branch [
-  | inl way ↦ grind (usual, elements)
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ nested _ _ has found.
-            end_as_start known.args.source.now known.args.is_used.now known.args.it known.args.here
-              has found _ nested (rw known.if-has.is at known.has.ensures.value) grind_qf
-              way.item.ensures.value,
+pub sweep-mark-keep_row-returns-clause-keeps : goal.sweep-mark-keep_row-returns-clause-keeps-goal
+sweep-mark-keep_row-returns-clause-keeps known = elim known.if-has.branch [
+  | inl way ↦ λ code given found.
+      row_marked known.args.lists.now known.args.it known.args.here code given found _ _ _ _ _ _ _
+        (known.put.ensures.in_range, known.put.ensures.items)
+        (known.need.ensures.size, known.need-2.ensures.size)
+        (known.operand.ensures.value, known.need.ensures.needs)
+        (known.operand-2.ensures.value, known.need-2.ensures.needs)
+        (inr (rw (way.list.ensures.value.0, way.list.ensures.value.1) at way.need_all.ensures.needs,
+          rw way.if-has.is at known.has.ensures.value))
+  | inr way ↦ bridge.but known.args.is_used.new (
+      simp way.end-is_used
+        (λ code given found.
+            row_marked known.args.lists.now known.args.it known.args.here code given found _ _ _ _ _
+              _ _
+              ((simp way.end-is_used at
+                  (bridge.beside known.args.is_used.new known.put.ensures.in_range)).0,
+                (simp way.end-is_used at
+                  (bridge.beside known.args.is_used.new known.put.ensures.items)).0)
+              (known.need.ensures.size, known.need-2.ensures.size)
+              (known.operand.ensures.value, known.need.ensures.needs)
+              (known.operand-2.ensures.value, known.need-2.ensures.needs)
+              (inl (rw way.if-has.is at known.has.ensures.value, refl)),
           refl))
 ]
 
-pub sweep-compact-is_kept-returns : goal.sweep-compact-is_kept-returns-goal
-sweep-compact-is_kept-returns known = elim known.match-op-2.branch [
-  | inl way ↦ grind (usual, elements)
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ _ _ small has found.
-            let next : way.after.result ≡ suc known.args.here =
-              omega only way.after.ensures.value in
-            let both =
-              fault_stays known.args.source.now known.args.is_used.now known.args.it known.args.here
-                has found _ _ (rw known.if-has.is at known.has.ensures.value) way.in-Unreachable.is
-                way.item-in-Unreachable.ensures.value (rw next at way.ends_dropped.ensures.value) in
-            grind_qf only both,
-          refl))
-  | inr (inr way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ _ _ _ has found.
-            as_marked known.args.source.now known.args.is_used.now known.args.it known.args.here has
-              found _ (rw known.if-has.is at known.has.ensures.value) (grind_qf, grind_qf)
-              way.item-in_default.ensures.value,
-          refl))
-]
+pub sweep-mark-keep_step-returns-clause-moves : goal.sweep-mark-keep_step-returns-clause-moves-goal
+sweep-mark-keep_step-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ can code found given room before.
+          kept_step known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+            known.args.here code found given before _ can
+            (((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.keep_row.ensures.keeps)).0)
+              code given found),
+        refl))
 
-pub sweep-compact-measure-returns-clause-tracks :
-    goal.sweep-compact-measure-returns-clause-tracks-goal
-sweep-compact-measure-returns-clause-tracks known = elim known.match-op-2.branch [
-  | inl way ↦ grind (usual, elements)
-  | inr (inl way) ↦ grind (usual, elements)
-  | inr (inr (inl way)) ↦ grind (usual, elements)
-  | inr (inr (inr (inl way))) ↦ grind (usual, elements)
-  | inr (inr (inr (inr way))) ↦ bridge.but (way.measures-free-is 0) (
-      simp (way.measures-free-is, way.measures-has_loop-is, way.measures-has_returned-is)
-        (λ rows row is. elim (known).match-op.branch [
-          | inl v11 ↦ rw v11.measures-returns_early-is (
-              tracks_row _ _ rows row (λ p. (p, λ q. grind_qf (as_return _ (sym is ∙ q))))
-                λ p. (p, inr (is ∙ ap op_of v11.in-EndStorage.is)))
-          | inr v11 ↦ rw v11.measures-returns_early-is (
-              tracks_row _ _ rows row (λ p. (p, λ q. grind_qf (as_return _ (sym is ∙ q))))
-                λ p. (grind_qf only p, inl (grind_qf only p)))
-        ],
+pub sweep-mark-leave_block-returns-clause-moves :
+    goal.sweep-mark-leave_block-returns-clause-moves-goal
+sweep-mark-leave_block-returns-clause-moves known = elim known.if-next-here.branch [
+  | inl way ↦ bridge.but known.args.scan.new (
+      simp (known.end-scan, way.scan-next-is)
+        (λ lists it is code found given room before.
+            block_begins lists it known.args.plan.now known.args.scan.old known.args.here code found
+              given before _ _ is known.item.ensures.value
+              (inl
+                ((simp (known.end-scan, way.scan-next-is) at
+                    (bridge.beside known.args.scan.new way.if-next-here.is)).0,
+                  refl)),
+          refl))
+  | inr way ↦ bridge.but known.args.scan.new (
+      simp (known.end-scan, way.scan-next-is)
+        (λ lists it is code found given room before.
+            block_begins lists it known.args.plan.now known.args.scan.old known.args.here code found
+              given before _ _ is known.item.ensures.value
+              (inr
+                ((simp (known.end-scan, way.scan-next-is) at
+                    (bridge.beside known.args.scan.new way.if-next-here.is)).0,
+                  refl)),
           refl))
 ]
 
-pub sweep-compact-move_list-loop-index-preserved :
-    goal.sweep-compact-move_list-loop-index-preserved-goal
-sweep-compact-move_list-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
+pub sweep-mark-mark-loop-position-init : goal.sweep-mark-mark-loop-position-init-goal
+sweep-mark-mark-loop-position-init known = ((refl, refl, refl, refl, refl),
+    (omega known.len-position.ensures.value, λ p. omega (p, known.len-position.ensures.value)),
+    λ given _.
+      starts_pass _ _ given _
+        (record {
+          next = 2 ^ 32 - 1;
+          is_needed = false;
+          loop_start = 2 ^ 32 - 1;
+          loop_end = 0;
+          is_stale = false;
+          lacks_store = false;
+          repeats = 0;
+        })
+        _ known.len-position.ensures.value (refl, refl))
 
-pub sweep-compact-moved-returns : goal.sweep-compact-moved-returns-goal
-sweep-compact-moved-returns known = ((refl, refl, refl, known.moved_target-c.ensures.value.0),
-    λ store listing plan leads rows variables short has can.
-      let kind = flagged known.args.it has in
-      let test = is_kept store listing plan in
-      let a = rw kind.first at (known.moved_operand-a.ensures.value test rows) in
-      let b = rw kind.second at (known.moved_operand-b.ensures.value test rows) in
-      let target =
-        known.moved_target-c.ensures.value.1 store listing plan leads rows variables short has
-          can in
-      λ i. record (instruction_of known.args.it) { a = a i; b = b i; c = target i })
+pub sweep-mark-mark-visit-position-requires-clause-can :
+    goal.sweep-mark-mark-visit-position-requires-clause-can-goal
+sweep-mark-mark-visit-position-requires-clause-can known = bridge.but known.len-position.result (
+    simp known.len-position.ensures.value
+      (λ it found.
+          let (sizes, _, marks) =
+            (simp known.len-position.ensures.value at
+              (bridge.beside known.len-position.result known.loop-position.invariant)).0 in
+          let (given, room, between) = known.requires.can in
+          let next : known.loop-position.position ≡ suc (known.loop-position.position - 1) =
+            omega known.loop-position-test.is in
+          can_visit _ it known.loop-position.plan known.loop-position.scan _ _ found given
+            (rw next at (marks given room between))
+            (still_has_room _ _ given known.args.plan.old known.loop-position.plan sizes room),
+        refl))
 
-pub sweep-compact_variables-loop-index-init : goal.sweep-compact_variables-loop-index-init-goal
-sweep-compact_variables-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = search bounds;
-}
+pub sweep-mark-mark-visit-position-requires-clause-sets :
+    goal.sweep-mark-mark-visit-position-requires-clause-sets-goal
+sweep-mark-mark-visit-position-requires-clause-sets known =
+    let (given, room, _) = known.requires.can in
+    rw known.loop-position.invariant.0.3 (sets_below _ _ given known.args.plan.old room)
 
-pub sweep-compact_variables-loop-index-preserved :
-    goal.sweep-compact_variables-loop-index-preserved-goal
-sweep-compact_variables-loop-index-preserved known =
+pub sweep-mark-mark-returns-clause-passes : goal.sweep-mark-mark-returns-clause-passes-goal
+sweep-mark-mark-returns-clause-passes known = bridge.but known.len-position.result (
+    simp (known.len-position.ensures.value, known.end-plan)
+      (λ given room between.
+        ends_pass _ _ given _ known.loop-position.scan _ (omega known.loop-position-test.is) (
+          ((simp (known.len-position.ensures.value, known.end-plan) at
+              (bridge.beside known.len-position.result known.loop-position.invariant.2)).0)
+            given room between),
+        refl))
+
+pub sweep-mark-need-returns-clause-needs : goal.sweep-mark-need-returns-clause-needs-goal
+sweep-mark-need-returns-clause-needs known = elim known.if-value-lt2147483648.branch [
+  | inl way ↦ λ _ listing here _ earlier.
+      let small = way.if-value-lt2147483648.is in
+      let now = sets_flag known.args.is_used.old known.args.value true way.put.ensures.in_range in
+      rw way.put.ensures.items
+        (needs_one listing here known.args.value _ _ now
+            ((earlier small).0, grind_qf only (earlier small).1),
+          λ _. now.0)
+  | inr way ↦ grind_qf
+]
+
+pub sweep-mark-need_all-loop-index-preserved : goal.sweep-mark-need_all-loop-index-preserved-goal
+sweep-mark-need_all-loop-index-preserved known =
     let index-loop = known.loop-index.invariant in
     let index-holds = index-loop.holds in
+    let index-starts = index-loop.starts in
     loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          let kept =
-            kept_types known.args.variables.now known.args.is_read.now known.loop-index.index in
-          let longer = length-append known.args.lists.old kept in
-          lists_next _ _ _ _ _ _ _ _ _ _
-            (omega (known.len-2.ensures.value, known.len-start.ensures.value,
-              ap length index-holds.lists, longer))
-            known.push.ensures.items known.item.ensures.value
-            (elim known.if-item.branch [
-              | inl w ↦ inr (w.if-item.is, w.item-then-item.result, w.item-then-item.ensures.value,
-                  w.lists-is ∙ w.push-then-item.ensures.items)
-              | inr w ↦ inl (w.if-item.is, w.lists-is)
-            ])
-            index-holds;
+      holds = (known.need.ensures.size ∙ index-holds.0,
+          λ _.
+            let order = index-starts in
+            needs_next _ _ _ _ _ _ _ (order, index-holds.0) known.item.ensures.value
+              (index-holds.1 order) known.need.ensures.needs);
     })
+
+pub sweep-mark-visit-returns-then-has-clause-visits :
+    goal.sweep-mark-visit-returns-then-has-clause-visits-goal
+sweep-mark-visit-returns-then-has-clause-visits known = elim known.if-item.branch [
+  | inl way ↦ grind (usual, elements)
+  | inr way ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ given room before.
+            dropped_value known.args.lists.now known.item-it.result known.args.plan.old
+              known.args.scan.old known.args.here known.args.code.now known.item-it.ensures.value
+              given before (sym (rw known.if-has.is at known.has.ensures.value))
+              (rw way.if-item.is at (
+                (simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new known.item.ensures.value)).0)),
+          refl))
+]
+
+pub sweep-mark-visit-returns-clause-visits : goal.sweep-mark-visit-returns-clause-visits-goal
+sweep-mark-visit-returns-clause-visits known = elim known.match-op.branch [
+  | inl way ↦ grind (usual, common_steps)
+  | inr (inl way) ↦ grind (usual, common_steps)
+  | inr (inr (inl way)) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inl way))) ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ given room before.
+            storage_ends known.args.lists.now known.item-it.result known.args.plan.old
+              known.args.scan.old known.args.here known.args.code.now known.item-it.ensures.value
+              given before way.in-EndStorage.is,
+          refl))
+  | inr (inr (inr (inr (inl way)))) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inl way))))) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ given room before.
+            arm_begins known.args.lists.now known.item-it.result known.args.plan.old
+              known.args.scan.old known.args.here known.args.code.now known.item-it.ensures.value
+              given before _ way.in-Case.is
+              ((simp (way.end-plan, way.end-scan) at
+                (bridge.beside known.args.plan.new way.item-next.ensures.value)).0),
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
+      grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦
+      grind (usual, common_steps)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))) ↦ λ given.
+      let it = known.item-it.result in
+      let kind = flagged it (given.rows known.args.here it known.item-it.ensures.value).0 in
+      let (real, other) = kind.impure (sym (rw known.if-has.is at known.has.ensures.value)) in
+      let arm = way.in_default.is in
+      way.keep_step.ensures.moves (grind_qf only (real, other, arm),
+          λ is. absurd (grind_qf only (is, arm)), λ is. absurd (grind_qf only (is, arm)))
+        known.args.code.now known.item-it.ensures.value given
+]
+
+pub sweep-mark-visit_exit-returns-then-target-next-clause-moves :
+    goal.sweep-mark-visit_exit-returns-then-target-next-clause-moves-goal
+sweep-mark-visit_exit-returns-then-target-next-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ lists is code found given room before.
+          dropped_exit lists known.args.it known.args.plan.old known.args.scan.old known.args.here
+            code found given before _ is
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.item-target.ensures.value)).0)
+            _
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.if-target-next.is)).0)
+            ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.in_range)).0,
+              (simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put.ensures.items)).0),
+        refl))
+
+pub sweep-mark-visit_exit-returns-clause-moves :
+    goal.sweep-mark-visit_exit-returns-clause-moves-goal
+sweep-mark-visit_exit-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ lists is code found given room before.
+          kept_exit lists known.args.it known.args.plan.old known.args.scan.old known.args.here code
+            found given before _ is
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.item-target.ensures.value)).0)
+            _ _
+            ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put-2.ensures.in_range)).0,
+              (simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.put-2.ensures.items)).0)
+            (known.put-3.ensures.in_range, known.put-3.ensures.items),
+        refl))
+
+pub sweep-mark-visit_fault-returns-clause-moves :
+    goal.sweep-mark-visit_fault-returns-clause-moves-goal
+sweep-mark-visit_fault-returns-clause-moves known = elim known.if-is_last_arm.branch [
+  | inl way ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ is found given room before.
+            dead_arm known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+              known.args.here known.args.code.now found given before _ is
+              ((rw way.if-is_last_arm.is at known.is_last_arm.ensures.value) refl)
+              ((simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.in_range)).0,
+                (simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.items)).0),
+          refl))
+  | inr way ↦ grind usual
+]
+
+pub sweep-mark-read_all_set-loop-here-preserved :
+    goal.sweep-mark-read_all_set-loop-here-preserved-goal
+sweep-mark-read_all_set-loop-here-preserved known =
+    let (size, more) = known.loop-here.invariant in
+    elim known.after-match-op.branch [
+      | inl way ↦ rw (way.is_read-is, way.put.ensures.items) (
+          length-set known.loop-here.is_read _ _ ∙ size,
+          reads_one_more _ _ _ way.put.ensures.in_range more)
+      | inr way ↦ rw way.is_read-is (size, more)
+    ]
+
+pub sweep-mark-visit_loop-read_all_set-requires-clause-rows :
+    goal.sweep-mark-visit_loop-read_all_set-requires-clause-rows-goal
+sweep-mark-visit_loop-read_all_set-requires-clause-rows known = elim known.if-repeats-lt8.branch [
+  | inl way ↦ omega only way.last-is
+  | inr way ↦ omega only (way.last-is, known.requires.end.1)
+]
+
+pub sweep-mark-visit_loop-returns-then-is_stale-clause-moves :
+    goal.sweep-mark-visit_loop-returns-then-is_stale-clause-moves-goal
+sweep-mark-visit_loop-returns-then-is_stale-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ _ code found given room before.
+          rw
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.after.ensures.value)).0)
+            (loop_repeats known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+              known.args.here code found given before _ known.read_all_set.ensures.more
+              ((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.if-loop_start-here.is)).0)),
+        refl))
+
+pub sweep-mark-visit_loop-returns-clause-moves :
+    goal.sweep-mark-visit_loop-returns-clause-moves-goal
+sweep-mark-visit_loop-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ _ code found given room before.
+          loop_begins known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+            known.args.here code found given before _
+            ((simp (known.end-scan, known.end-plan) at
+              (bridge.beside known.args.scan.new known.if-loop_start-here.is)).0)
+            (let said =
+                (simp (known.end-scan, known.end-plan) at
+                  (bridge.beside known.args.scan.new known.if-loop_start-here.is)).0 in
+              grind_qf)
+            (((simp (known.end-scan, known.end-plan) at
+                (bridge.beside known.args.scan.new known.keep_row.ensures.keeps)).0)
+              code given found),
+        refl))
+
+pub sweep-mark-visit_set-returns-clause-moves : goal.sweep-mark-visit_set-returns-clause-moves-goal
+sweep-mark-visit_set-returns-clause-moves known = elim known.if-item.branch [
+  | inl way ↦ grind (usual, elements)
+  | inr way ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ is code found given room before.
+            dropped_set known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+              known.args.here code found given before _ is
+              (rw way.if-item.is at (
+                (simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new known.item.ensures.value)).0))
+              ((simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.in_range)).0,
+                (simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.items)).0),
+          refl))
+]
+
+pub sweep-mark-visit_storage-returns-clause-moves :
+    goal.sweep-mark-visit_storage-returns-clause-moves-goal
+sweep-mark-visit_storage-returns-clause-moves known = bridge.but known.args.scan.new (
+    simp (known.end-scan, known.end-plan)
+      (λ lists it is code found given room before. elim known.if-is_used-leads.branch [
+        | inl w ↦
+            rw (w.plan-leads-is, w.scan-lacks_store-is)
+              (lacks_a_store lists it known.args.plan.old known.args.scan.old known.args.here code
+                found given before _ is (w.put.ensures.in_range, w.put.ensures.items))
+        | inr w ↦
+            rw (w.plan-leads-is, w.scan-lacks_store-is)
+              (kept_storage lists it known.args.plan.old known.args.scan.old known.args.here code
+                found given before _ _ is
+                ((simp (known.end-scan, known.end-plan) at
+                    (bridge.beside known.args.scan.new known.item.ensures.value)).0,
+                  (simp (known.end-scan, known.end-plan) at
+                    (bridge.beside known.args.scan.new known.item-2.ensures.value)).0)
+                λ p. grind_qf only (p, w.if-is_used-leads.is))
+      ],
+        refl))
+
+pub sweep-mark-visit_store-returns-clause-moves :
+    goal.sweep-mark-visit_store-returns-clause-moves-goal
+sweep-mark-visit_store-returns-clause-moves known = elim known.if-is_hidden.branch [
+  | inl way ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ is found given room before.
+            dropped_store known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+              known.args.here known.args.code.now found given before _ is
+              ((rw way.if-is_hidden.is at known.is_hidden.ensures).hidden refl)
+              ((simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.in_range)).0,
+                (simp (way.end-plan, way.end-scan) at
+                  (bridge.beside known.args.plan.new way.put.ensures.items)).0),
+          refl))
+  | inr way ↦ grind usual
+]
+
+pub sweep-mark-visit_switch-returns-clause-moves :
+    goal.sweep-mark-visit_switch-returns-clause-moves-goal
+sweep-mark-visit_switch-returns-clause-moves known = elim known.if-is_needed-b.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ bridge.but known.args.plan.new (
+      simp (way.end-plan, way.end-scan)
+        (λ is code found given room before.
+            let test =
+              (simp (way.end-plan, way.end-scan) at
+                (bridge.beside known.args.plan.new way.if-is_needed-b.is)).0 in
+            let unused : known.item-is_used.result ≡ false = grind_qf only test in
+            dropped_switch known.args.lists.now known.args.it known.args.plan.old
+              known.args.scan.old known.args.here code found given before _ is (grind_qf only test,
+                rw unused at (
+                  (simp (way.end-plan, way.end-scan) at
+                    (bridge.beside known.args.plan.new known.item-is_used.ensures.value)).0),
+                grind_qf only test)
+              ((simp (way.end-plan, way.end-scan) at
+                (bridge.beside known.args.plan.new way.item-is_needed.ensures.value)).0),
+          refl))
+]
+
+pub sweep-mark-visit_value-returns-clause-moves :
+    goal.sweep-mark-visit_value-returns-clause-moves-goal
+sweep-mark-visit_value-returns-clause-moves known = elim known.match-op.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ λ pure used code found given room before.
+      way.keep_step.ensures.moves
+        (used_is_plain known.args.lists.now known.args.it known.args.plan.old known.args.scan.old
+          known.args.here code found given before pure used grind_qf)
+        code found given room before
+]

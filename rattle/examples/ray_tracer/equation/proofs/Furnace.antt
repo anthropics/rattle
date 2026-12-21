@@ -1,190 +1,224 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Every path shows the floor's color, unless one die's last face sends it along the floor.
+-- `on_sphere` reaches every direction, and away from its seams it keeps dice apart.
 
-use Prim.Native.Nat as Nat
-from Rattle.darboux.specs.Darboux use mean
-from Rattle.darboux.specs.Fundamental use In-of_Piece
-from Rattle.darboux.specs.Mean use mean-const, mean_telescopes
-from Rattle.equation.crate.proofs.Expectation use 𝔼-const
-from Rattle.equation.crate.proofs.Floor use
-    InView, eye, in_view, is_floor, never_returns, up, view, view_length
-from Rattle.equation.specs.Bias use path, 𝔼
-from Rattle.equation.specs.Equation use Channel, red, ◌!◌
-from Rattle.equation.specs.Furnace use FloorHasLittleSpread, floor, furnace
-from Rattle.lemmas.specs.Lengths use
-    InCube, coordinates, length_nonneg, loosely, same_vec, unit_squared
+from Rattle.equation.crate.proofs.Turns use OnCircle, Turn, chord², sin_above
+from Rattle.equation.specs.Equation use 1/π
+from Rattle.lemmas.specs.Lengths use projection, same_vec, unit_of
 from Rattle.lemmas.specs.Prelude use
-    In, Thing, Vec, ap, atom, color, follows, fun_ext, inl, inr, length, linear, neg, of_≡, subst⁻¹,
-    suc, to_≡, vec, whole, whole-suc, whole_mono, zero, ℕ, ℝ, ℝ_field, ≤_of_<, ≤_stable, ≤_trans, 𝟘,
-    𝟙, ◌&◌, ◌*◌, ◌-◌, ◌/◌, ◌·◌, ◌∙◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
-from Rattle.lemmas.specs.Reals use by_margin
-from Rattle.optics.specs.Light use
-    Dice, Reaches, after, black, on_sphere, radiance, sunlight, things
-from Rattle.optics.specs.May use ◌>>=◌, ◌∈◌
-from Rattle.optics.specs.Picture use sample
-from Rattle.optics.specs.Solids use
-    IsNormal, Passes, Ray, StartsIn, Strikes, Touches, aim, along, block, grown
-from Rattle.optics.specs.Throws use Throw
-from native.List use get_or
-from reals.Field.FieldLaws use not-≤_of_<
-from reals.Field.Stable use by_cases
-from std.List use mem-cons_self
+    In, Vec, ap₂, atom, follows, inl, inr, linear, mul-inv, multiple, neg, of_≡, sqrt,
+    sqrt-mul-sqrt_of_nonneg, sqrt_nonneg, sqrt_unique, square, to_≡, vec, whole, ℝ, ℝ_field,
+    ≤_cases, ≤±_cancel, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌·◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌⊎◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
+from Rattle.lemmas.specs.Reals use by_squares
+from Rattle.optics.specs.Light use on_sphere
+from Rattle.optics.specs.Space use ℝ_archimedean, ℝ_complete
+from reals.Analysis.Atan use In-asin, asin, sin-asin
+from reals.Analysis.Pi use In-π, cos-π/2-sub, cos_periodic, sin_periodic, π, π/2
+from reals.Analysis.Sqrt use sqrt_mono, sqrt_near
+from reals.Analysis.Trig use cos, cos-add, cos-neg, cos-sub, cos_size, pythagoras, sin, sin-neg
+from reals.Field.CompleteField use inv, ◌^◌
+from reals.Field.FieldLaws use mul_nonneg, not-≤_of_<, ≤_of_not-lt
 
-abbrev IsShade : Vec → Type 0
-IsShade light = light ∈ block black (vec 𝟙 𝟙 𝟙)
+abbrev pub height : ℝ → ℝ
+height a = 𝟙 - whole 2 * a
 
-mod _ (ε : ℝ) (small : In 𝟘 (whole 3 / 100_000) ε) (sun : Vec) where
-  unfolding follows aim grown Passes Touches Strikes StartsIn sunlight radiance on_sphere
+abbrev pub girth : ℝ → ℝ
+girth a = sqrt (𝟙 - height a * height a)
 
-  no_sun : (p n light : Vec) → light ∈ sunlight ε furnace sun p n → light ∈ block black black
-  no_sun _ _ _ (_, _, inl (_, is)) = rw (← is) (linear tt (reify atom))
-  no_sun _ _ _ (_, _, inr (_, _, (_, _, (_, is)))) = rw (← is) (linear tt (reify atom))
+abbrev pub azimuth : ℝ → ℝ
+azimuth b = whole 2 * π * b
 
-  any_path : (left : ℕ) (dice : Dice) (ray : Ray) (light : Vec)
-      → light ∈ radiance ε furnace sun left dice ray
-      → IsShade light
-  any_path zero _ _ _ is = rw (← is) (linear tt (reify atom))
-  any_path (suc left) _ _ _ (inl (_, is)) = rw (← is) (linear tt (reify atom))
-  any_path (suc left) _ _ _ (inr (inl (_, _, (_, is)))) = rw (← is) (linear tt (reify atom))
-  any_path (suc left) dice _ _ (inr (inr (_, member, ((_, p, n), _, (_, (light, bounce, is)))))) =
-      let shade : IsShade light = elim bounce [
-        | inl (_, (next, _, seen)) ↦ any_path left (after 3 dice) next light seen
-        | inr (_, (direct, lit, (rest, (next, _, seen), both))) ↦ rw (← both) (
-            linear (no_sun p n direct lit & any_path left (after 3 dice) next rest seen)
-              (reify atom))
-      ] in
-      rw (← is, is_floor member) (linear shade (reify atom))
+abbrev pub globe : (r z s c : ℝ) → Vec
+globe r z s c = vec (r * c) (r * s) z
 
-  aimed_near : (p v : Vec) (ray : Ray) → ray ∈ aim ε p v → InCube ε (ray.toward ⊛ length v ⊖ v)
-  aimed_near p v ray aimed = linear (aimed.2 & coordinates (ray.toward ⊛ length v ⊖ v)) (reify atom)
+abbrev pub IsUnit : Vec → Type 1
+IsUnit u = u · u ≡ 𝟙
 
-  sees_sky : (left : ℕ) (dice : Dice) (p v light : Vec)
-      → IsNormal (grown floor.shape ε) p up
-      → ε ≺ v.z
-      → light ∈ (aim ε p v >>= radiance ε furnace sun (suc left) dice)
-      → color furnace.sky ≡ light
-  sees_sky left dice p v light normal steep (ray, aimed, seen) = elim seen [
-    | inl (_, is) ↦ is
-    | inr (inl (it, member, ((_, t, touch), _))) ↦ absurd (misses it t member touch)
-    | inr (inr (it, member, ((t, _, _), _, ((_, strike), _)))) ↦
-        absurd (misses it t member strike.0)
-  ]
-    where
-      misses : (it : Thing) (t : ℝ) → it ∈ things furnace → ¬ Touches ε ray it.shape t
-      misses it t member touch =
-          let falls =
-            never_returns ray.from ray.toward (rw aimed.0 normal) (rw (is_floor member) at touch) in
-          linear (falls ✕ length_nonneg v & steep & aimed_near p v ray aimed) (reify atom)
+-- Half the square of the distance between two directions.
+abbrev pub gap : Vec → Vec → ℝ
+gap u v = 𝟙 - u · v
 
-  mod _ (v : Vec) (ray : Ray) (seen : InView v) (aimed : ray ∈ aim ε eye v) where
-    from_eye : ray.from ∈ block eye eye
-    from_eye = subst⁻¹ (block eye eye) aimed.0 (linear tt (reify atom))
+-- This grows at least as fast as the distance from the pole.
+abbrev pub arc : ℝ → ℝ
+arc a = whole 2 * (sqrt a - sqrt (𝟙 - a))
 
-    stops_soon : (t : ℝ) → Reaches furnace ray t → t ≤ whole 3 / 8
-    stops_soon t reaches = ≤_stable _ _ λ far.
-        let facts =
-          far & small & seen & from_eye & view_length v seen & aimed_near eye v ray aimed in
-        reaches floor mem-cons_self (length v * whole 17 / 16)
-          (by_margin 8 (linear facts (reify atom)), by_margin 8 (linear facts (reify atom)))
-          (linear facts (reify atom))
-
-    -- The floor goes on to every side of p and below it, which leaves one normal.
-    lands_on_top :
-        (t : ℝ) (p n : Vec) → Reaches furnace ray t → Strikes ε ray floor.shape t p n → n ≡ up
-    lands_on_top t p n reaches ((ahead, _), close, (inside, unit, behind), _) =
-        let speed = rw aimed.1 at (coordinates ray.toward) in
-        let facts =
-          small
-          & from_eye
-          & stops_soon t reaches
-          & speed ✕ ≤_of_< _ _ ahead
-          & close
-          & coordinates (p ⊖ along ray t)
-          & inside in
-        let step : (x y z : ℝ) → (x ≤± 𝟙) × (y ≤± 𝟙) × In 𝟘 𝟙 z → 𝟘 ≤ vec x y z · n = λ x y z h.
-          linear (behind (p ⊖ vec x y z ⊛ (𝟙 / 16)) (linear (facts & h) (reify atom)))
-            (reify atom) in
-        let x = step 𝟙 𝟘 𝟘 (linear tt (reify atom)) & step (neg 𝟙) 𝟘 𝟘 (linear tt (reify atom)) in
-        let y = step 𝟘 𝟙 𝟘 (linear tt (reify atom)) & step 𝟘 (neg 𝟙) 𝟘 (linear tt (reify atom)) in
-        let z = step 𝟘 𝟘 𝟙 (linear tt (reify atom)) & (rw unit at (coordinates n)).2 in
-        same_vec
-          (linear (x & y & z & x ✕ x & y ✕ y & z ✕ z & of_≡ (unit_squared n unit)) (reify atom))
-
-    most_paths : (left : ℕ) (dice : Dice) (light : Vec)
-        → (whole 65536 * dice 0 ≤ whole 65535) × (𝟘 ≤ dice 2)
-        → light ∈ radiance ε furnace sun (suc (suc left)) dice ray
-        → light ≡ color floor.color
-    most_paths _ _ _ _ (inl (free, _)) = absurd (linear (stops_soon 𝟙 (free 𝟙)) (reify atom))
-    most_paths _ _ _ _ (inr (inl (_, member, (starts, _)))) =
-        absurd (linear (small & from_eye & (rw (is_floor member) at starts.0)) (reify atom))
-    most_paths left dice _ fair
-          (inr (inr (_, member, ((t, p, n), _, ((reaches, hit), (_, bounce, is)))))) =
-        elim bounce [
-          | inl (glossy, _) ↦
-              absurd (not-≤_of_< _ _ glossy (rw (is_floor member) (linear fair (reify atom))))
-          | inr (_, (direct, lit, (rest, onward, both))) ↦
-              let strike : Strikes ε ray floor.shape t p n = rw (is_floor member) at hit in
-              let top = lands_on_top t p n reaches strike in
-              let sky =
-                sees_sky left (after 3 dice) p (n ⊕ on_sphere (dice 0) (dice 1)) rest
-                  (rw top at strike.2)
-                  (λ k. linear (k & small & fair & of_≡ (ap (◌· up) top)) (reify atom)) onward in
-              rw (← is, ← both, ← sky, is_floor member)
-                (same_vec (linear (no_sun p n direct lit) (reify atom)))
-        ]
-
-one_die : (count i : ℕ) (f : ℕ → ℝ)
-    → i Nat.< count
-    → 𝔼 65536 count (λ throw. f (get_or throw i 0)) ≡ mean 65536 f
-unfolding 𝔼
-one_die zero i f h = absurd omega
-one_die (suc count) zero f h = ap (mean 65536) (fun_ext λ die. 𝔼-const 65536 count (f die) omega)
-one_die (suc count) (suc i) f h = mean-const 65536 _ omega ∙ one_die count i f omega
-
--- 1 on the last face, and 0 on the others.
-abbrev last : ℕ → ℝ
-last die = whole (suc die Nat.- 65535) - whole (die Nat.- 65535)
+abbrev pub Apart : (γ a b : ℝ) → Type 0
+Apart γ a b = (γ ≤ b - a) ⊎ (γ ≤ a - b)
 
 mod _ where
-  unfolding follows path sample
+  unfolding follows on_sphere
 
-  shades : (c : Channel) (u v : Vec) → IsShade u × IsShade v → u ! c - v ! c ≤ 𝟙
-  shades red _ _ h = linear h (reify atom)
-  shades _ _ _ h = linear h (reify atom)
+  pub over_π : (π * 1/π ≡ 𝟙) × (𝟘 ≤ 1/π)
+  over_π =
+      let cancels : π * 1/π ≡ 𝟙 = mul-inv π _ in
+      (cancels, linear (multiple 1/π (of_≡ cancels) & square 1/π ✕ In-π) (reify atom))
 
-  one_path : (c : Channel) (throw : Throw) (a : ℝ)
-      → a ∈ path furnace c 0 0 4 65536 (whole 3 / 100_000) throw
-      → (light : Vec) × (light ! c ≡ a)
-        × IsShade light
-        × (get_or throw 4 0 Nat.< 65535 → light ≡ color floor.color)
-  one_path c throw a (ε, small, (dice, _, (pieces, (light, (ray, aimed, seen), is)))) =
-      let die = λ (i : ℕ) (h : i Nat.< 16). In-of_Piece 65536 _ (dice i) (pieces i h) in
-      (light, is, any_path ε small _ 4 _ ray light seen,
-        λ early.
-          most_paths ε small _ (view (dice 0) (dice 1)) ray (in_view (die 0 omega) (die 1 omega))
-            (loosely (linear small (reify atom)) aimed) 2 (after 4 dice) light
-            (≤_trans _ _ _ (pieces 4 omega).1.1 (whole_mono ℝ _ _ early), (die 6 omega).0) seen)
+  pub gap_size : (u v : Vec) → IsUnit u → IsUnit v → In 𝟘 (whole 2) (gap u v)
+  gap_size u v h k =
+      linear
+        (rw (unit_of u (to_≡ (linear (of_≡ h) (reify atom)))) at
+          (projection u v (unit_of v (to_≡ (linear (of_≡ k) (reify atom))))))
+        (reify atom)
 
-  pub floor_has_little_spread : FloorHasLittleSpread
-  floor_has_little_spread = (λ throw. last (get_or throw 4 0),
-      one_die 16 4 last omega
-        ∙ mean_telescopes 65536 (λ die. whole {R = ℝ} (die Nat.- 65535))
-        ∙ to_≡ (linear tt (reify atom)),
-      λ c throw a b (one, other).
-        let (u, is_a, shade_u, mostly_u) = one_path c throw a one in
-        let (v, is_b, shade_v, mostly_v) = one_path c throw b other in
-        let die = get_or throw 4 0 in
-        let grows = λ (n : ℕ). whole_mono ℝ n (suc die Nat.- 65535) in
-        rw (← is_a, ← is_b)
-          (by_cases (die Nat.< 65535) (≤_stable _ _)
-            (λ early.
-              rw (mostly_u early, mostly_v early)
-                (linear (grows (die Nat.- 65535) omega) (reify atom)))
-            λ late.
-              linear
-                (shades c u v (shade_u, shade_v)
-                  & grows (suc (die Nat.- 65535)) omega
-                  & of_≡ (whole-suc (die Nat.- 65535)))
-                (reify atom)))
+  pub gap_via :
+      (u v w : Vec) → IsUnit u × IsUnit v × IsUnit w → gap u w ≤ whole 2 * (gap u v + gap v w)
+  gap_via u v w (h, k, l) =
+      let d = u ⊕ w ⊖ v ⊛ whole 2 in
+      linear (of_≡ h & of_≡ k & of_≡ l & square d.x & square d.y & square d.z) (reify atom)
+
+  pub latitude : {a : ℝ} → In 𝟘 𝟙 a → OnCircle (girth a) (height a)
+  latitude {a} h = to_≡ (
+      linear
+        (of_≡ (sqrt-mul-sqrt_of_nonneg (𝟙 - height a * height a) (linear (h.0 ✕ h.1) (reify atom))))
+        (reify atom))
+
+  pub globe_unit : {r z s c : ℝ} → OnCircle r z → OnCircle s c → IsUnit (globe r z s c)
+  globe_unit {r} h k = to_≡ (linear (of_≡ h & multiple (r * r) (of_≡ k)) (reify atom))
+
+  pub on_sphere_unit : {a : ℝ} (b : ℝ) → In 𝟘 𝟙 a → IsUnit (on_sphere a b)
+  on_sphere_unit b h = globe_unit (latitude h) (pythagoras _)
+
+  pub two_chords : {a a' : ℝ} (b b' : ℝ)
+      → In 𝟘 𝟙 a
+      → In 𝟘 𝟙 a'
+      → whole 2 * gap (on_sphere a b) (on_sphere a' b')
+        ≡ chord² (girth a) (height a) (girth a') (height a')
+          + girth a * girth a' * (whole 2 * (𝟙 - cos (azimuth b' - azimuth b)))
+  two_chords b b' h k =
+      rw cos-sub (to_≡ (linear (of_≡ (latitude h) & of_≡ (latitude k)) (reify atom)))
+
+  -- The first die is the square of the sine of half the angle from the pole.
+  pub half_angle : {s c : ℝ} → OnCircle s c → (𝟘 ≤ s) × (𝟘 ≤ c) → girth (s * s) ≡ whole 2 * s * c
+  half_angle {s} on signs =
+      sqrt_unique _ _ (linear (signs.0 ✕ signs.1) (reify atom))
+        (to_≡ (linear (multiple (s * s) (of_≡ on)) (reify atom)))
+
+  doubled : {s c s' c' : ℝ}
+      → OnCircle s c
+      → OnCircle s' c'
+      → In 𝟘 s' s × In 𝟘 c c'
+      → let ℓ = whole 2 * (s' - c') - whole 2 * (s - c) in
+        (𝟘 ≤ ℓ)
+        × (chord² (girth (s * s)) (height (s * s)) (girth (s' * s')) (height (s' * s')) ≤ ℓ * ℓ)
+  doubled {s} {c} {s'} {c'} h k order =
+      let facts =
+        multiple (s * s - c' * c' - 𝟙) (of_≡ h)
+        & multiple (s * s + s' * s') (of_≡ k)
+        & of_≡ k
+        & multiple (c' * c') (of_≡ h)
+        & multiple (s * s) (of_≡ k)
+        & of_≡ h in
+      rw (half_angle h (linear order (reify atom)), half_angle k (linear order (reify atom)))
+        (linear (facts & order & order.0.1 ✕ order.1.1 & square (𝟙 - s * s' - c * c')) (reify atom))
+
+  pub south_turn : {a b : ℝ}
+      → In 𝟘 b a × (b ≤ 𝟙)
+      → Turn (arc b - arc a) (girth a) (height a) (girth b) (height b)
+  south_turn {a} {b} h =
+      let (first, second) : In 𝟘 𝟙 a × In 𝟘 𝟙 b = linear h (reify atom) in
+      (latitude first, latitude second,
+        rw (sqrt-mul-sqrt_of_nonneg a first.0, sqrt-mul-sqrt_of_nonneg b second.0) at
+          (doubled (roots first) (roots second) ((sqrt_nonneg _, sqrt_mono _ _ h.0.1),
+            (sqrt_nonneg _, sqrt_mono _ _ (linear h (reify atom))))))
+    where
+      roots : {x : ℝ} → In 𝟘 𝟙 x → OnCircle (sqrt x) (sqrt (𝟙 - x))
+      roots {x} k =
+          rw
+            (sqrt-mul-sqrt_of_nonneg x k.0, sqrt-mul-sqrt_of_nonneg (𝟙 - x) (linear k (reify atom)))
+            (to_≡ (linear tt (reify atom)))
+
+  pub arc_near : (η a b : ℝ) → (𝟘 ≤ η) × (b - a ≤± η * η / 16) → arc b - arc a ≤ η
+  arc_near η a b h =
+      linear
+        (sqrt_near b a (η / 4) (linear h (reify atom)) (linear h (reify atom))
+          & sqrt_near (𝟙 - b) (𝟙 - a) (η / 4) (linear h (reify atom)) (linear h (reify atom)))
+        (reify atom)
+
+  -- ---- It reaches every direction
+
+  some_ratio : (x r : ℝ) → x ≤± r → ¬ ¬ ((c : ℝ) × (c ≤± 𝟙) × (r * c ≡ x))
+  some_ratio x r h found =
+      let flat = ≤_of_not-lt r 𝟘 λ wide.
+        let c = x * inv r (inr wide) in
+        let is = multiple x (of_≡ (mul-inv r (inr wide))) in
+        found (c, ≤±_cancel r c 𝟙 (not-≤_of_< _ _ wide) (linear (h & is) (reify atom)),
+          to_≡ (linear is (reify atom))) in
+      found (𝟘, linear tt (reify atom), to_≡ (linear (h & flat) (reify atom)))
+
+  some_angle : (x y r : ℝ)
+      → 𝟘 ≤ r
+      → x * x + y * y ≡ r * r
+      → ¬ ¬ ((φ : ℝ) × In 𝟘 (whole 2 * π) φ × (r * cos φ ≡ x) × (r * sin φ ≡ y))
+  some_angle x y r sign on found =
+      some_ratio x r (by_squares (linear (sign & of_≡ on & square y) (reify atom))) λ (c, size, is).
+        let φ = π/2 - asin c size in
+        let range = In-asin c size in
+        let is_x : r * cos φ ≡ x = rw (cos-π/2-sub, sin-asin) is in
+        let facts =
+          sign ✕ sin_above 𝟘 φ (linear range (reify atom))
+          & of_≡ on
+          & of_≡ (ap₂ ◌*◌ is_x is_x)
+          & multiple (r * r) (of_≡ (pythagoras φ)) in
+        let most : y ≤± r * sin φ = by_squares (linear facts (reify atom)) in
+        ≤_cases 𝟘 y (λ h. h λ k. k)
+          (λ side.
+            let least : r * sin φ ≤± y = by_squares (linear (facts & side) (reify atom)) in
+            found (φ, linear range (reify atom), is_x, to_≡ (linear (most & least) (reify atom))))
+          λ side.
+            let least : r * sin φ ≤± neg y = by_squares (linear (facts & side) (reify atom)) in
+            found (neg φ + whole 2 * π, linear range (reify atom), rw (cos_periodic, cos-neg) is_x,
+              rw (sin_periodic, sin-neg) (to_≡ (linear (most & least) (reify atom))))
+
+  pub some_dice : (u : Vec) → IsUnit u → ¬ ¬ ((a b : ℝ) × In 𝟘 𝟙 a × In 𝟘 𝟙 b × (on_sphere a b ≡ u))
+  some_dice u unit found =
+      let a = (𝟙 - u.z) / 2 in
+      let die : In 𝟘 𝟙 a =
+        linear (gap_size u (vec 𝟘 𝟘 𝟙) unit (to_≡ (linear tt (reify atom)))) (reify atom) in
+      some_angle u.x u.y (girth a) (sqrt_nonneg _)
+        (to_≡ (linear (of_≡ unit & of_≡ (latitude die)) (reify atom)))
+        λ (φ, range, x, y).
+          let is : azimuth (φ * 1/π / 2) ≡ φ =
+            to_≡ (linear (multiple φ (of_≡ over_π.0)) (reify atom)) in
+          found (a, φ * 1/π / 2, die, linear (range ✕ over_π.1 & of_≡ over_π.0) (reify atom),
+            rw is (same_vec (linear (of_≡ x & of_≡ y) (reify atom))))
+
+  -- ---- It keeps dice apart
+
+  pub wide_turn :
+      (γ b b' : ℝ) → (𝟘 ≤ γ) × In γ (𝟙 - γ) (b' - b) → γ * γ / 2 ≤ 𝟙 - cos (azimuth b' - azimuth b)
+  wide_turn γ b b' h =
+      let x = π * (b' - b) in
+      let twice : azimuth b' - azimuth b ≡ x + x = to_≡ (linear tt (reify atom)) in
+      let big = sin_above γ x (linear (h & h ✕ In-π.0) (reify atom)) in
+      rw (twice, cos-add) (linear (big ✕ big & big ✕ h.0 & of_≡ (pythagoras x)) (reify atom))
+
+  pub kept_apart : (γ a b a' b' : ℝ)
+      → (𝟘 ≤ γ) × (In γ (𝟙 - γ) a × In γ (𝟙 - γ) b) × (In 𝟘 𝟙 a' × In 𝟘 𝟙 b')
+      → Apart γ a a' ⊎ Apart γ b b'
+      → γ ^ 4 / 2 ≤ gap (on_sphere a b) (on_sphere a' b')
+  kept_apart γ a b a' b' h apart =
+      let die : In 𝟘 𝟙 a = linear h (reify atom) in
+      let (r, r', bend) : ℝ × ℝ × ℝ = (girth a, girth a', cos (azimuth b' - azimuth b)) in
+      let signs : (𝟘 ≤ r * r') × (γ * γ ≤ 𝟙) = (mul_nonneg _ _ (sqrt_nonneg _) (sqrt_nonneg _),
+        linear (h.1.0 & h.0 ✕ h.1.0) (reify atom)) in
+      let chords = of_≡ (two_chords b b' die h.2.0) & square (r' - r) & square (a' - a) in
+      let south = chords & signs.0 ✕ cos_size (azimuth b' - azimuth b) & signs.1 ✕ square γ in
+      let east = λ (wide : γ * γ / 2 ≤ 𝟙 - bend).
+        let inland : whole 4 * γ * γ ≤ (r + r') * (r + r') =
+          linear (of_≡ (latitude die) & h.1.0.0 ✕ h.1.0.1 & h.0 ✕ h.1.0 & signs & square r')
+            (reify atom) in
+        chords & signs.0 ✕ wide & signs.1 ✕ square (r' - r) & inland ✕ square γ in
+      elim apart [
+        | inl (inl far) ↦ linear (south & far ✕ (far & h.0)) (reify atom)
+        | inl (inr far) ↦ linear (south & far ✕ (far & h.0)) (reify atom)
+        | inr (inl far) ↦
+            linear (east (wide_turn γ b b' (linear (h & far) (reify atom)))) (reify atom)
+        | inr (inr far) ↦
+            linear
+              (east (
+                rw cos-sub (
+                  linear (rw cos-sub at (wide_turn γ b' b (linear (h & far) (reify atom))))
+                    (reify atom))))
+              (reify atom)
+      ]

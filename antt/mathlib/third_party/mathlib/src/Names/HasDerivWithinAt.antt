@@ -1,71 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasDerivWithinAt`.
+-- What the library has under `HasFDerivAt`.
 
-pub from mathlib.Analysis.Calculus.Darboux.HasDerivWithinAt use forall_lt-or_forall_gt_of_forall_ne
-pub from mathlib.Analysis.Calculus.Deriv.Abs.HasDerivWithinAt use abs, abs-neg, abs-pos
-pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivWithinAt use
-    add, add-const, add-const_iff, const-add, const-add_iff, const-sub, fun-add, fun-neg, fun-sub,
-    fun-sum, neg, sub, sub-const, sub-const_iff, sum
-pub from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivWithinAt
-pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
-    Ici_of_Ioi, Iic_of_Iio, Iio_iff_Iic, Iio_of_Iic, Ioi_iff_Ici, Ioi_iff_Ioo, Ioi_of_Ici,
-    Ioi_of_Ioo, Ioo_of_Ioi, congr, congr_Set, congr_Set', congr_deriv, congr_mono,
-    congr_of_EventuallyEq, congr_of_EventuallyEq_of_mem, congr_of_mem, const, continuous_on,
-    continuous_within_at, deriv-eq-zero, deriv_within, deriv_within_iff, differentiable_within_at,
-    fold, has_deriv_at, has_fderiv_within_at, id, iff_HasFDerivWithinAt, iff_IsLittleO, iff_Tendsto,
-    int_cast, inter, inter', is_little_o, mono, mono_of_mem-nhds_within, nat_cast, of_IsLittleO,
-    of_nat, one, sdiff-singleton, «unfold», union, univ, univᵖ, zero
-pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivWithinAt use
-    comp, comp-HasDerivAt, comp-HasDerivAt_of_eq, comp-HasFDerivAt, comp-HasFDerivAt_of_eq,
-    comp-HasFDerivWithinAt, comp-HasFDerivWithinAt_of_eq, comp_of_eq, iterate, scomp,
-    scomp-HasDerivAt, scomp-HasDerivAt_of_eq, scomp_of_eq
-pub from mathlib.Analysis.Calculus.Deriv.CompMul.HasDerivWithinAt use comp-mul_left_smul_iff
-pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivWithinAt use div, fun-div, fun-inv, inv
-pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasDerivWithinAt use
-    Eventually-ne, Eventually-not_mem, Tendsto-nhds_within-nhds_ne
-pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivWithinAt use
-    clm-comp, clm_apply, const-mul, const-smul, div-const, finset_prod, fun-const-smul,
-    fun-finset_prod, fun-mul, fun-smul, mul, mul-const, smul, smul-const
-pub from mathlib.Analysis.Calculus.Deriv.Pow.HasDerivWithinAt use fun-pow, fun-pow', pow, pow'
-pub from mathlib.Analysis.Calculus.Deriv.Prod.HasDerivWithinAt use fin_cons, fin_cons', pi, prod_mk
-pub from mathlib.Analysis.Calculus.Deriv.Slope.HasDerivWithinAt use
-    iff_Tendsto-slope, iff_Tendsto-slope', liminf_right_norm-slope-le, liminf_right_slope-le,
-    liminf_right_slope-norm-le, limsup-norm-slope-le, limsup-slope-le, limsup-slope-le',
-    limsup-slope-norm-le, nonneg_of_MonotoneOn, nonpos_of_AntitoneOn
-pub from mathlib.Analysis.Calculus.Deriv.Star.HasDerivWithinAt use star
-pub from mathlib.Analysis.Calculus.Deriv.Support.HasDerivWithinAt use of_not_mem-tsupport
-pub from mathlib.Analysis.Calculus.Deriv.ZPow.HasDerivWithinAt use zpow
-pub from mathlib.Analysis.Calculus.FDeriv.Extend.HasDerivWithinAt use
-    Ici_of_Tendsto-deriv, Iic_of_Tendsto-deriv
-pub from mathlib.Analysis.Calculus.LHopital.HasDerivWithinAt use lhopital_zero-nhds_within-Convex
-pub from mathlib.Analysis.Calculus.Taylor.HasDerivWithinAt use
-    taylor_coeff_within, taylor_within_eval, taylor_within_eval_at_Icc
-pub from mathlib.Analysis.Complex.RealDeriv.HasDerivWithinAt use
-    complex_to_real-fderiv, complex_to_real-fderiv', of_real-comp
-pub from mathlib.Analysis.InnerProductSpace.Calculus.HasDerivWithinAt use inner, norm-sq
-pub from mathlib.Analysis.SpecialFunctions.Arsinh.HasDerivWithinAt use arsinh
-pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.HasDerivWithinAt use clog, clog_real
-pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivWithinAt use cexp, exp
-pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.HasDerivWithinAt use log
-pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.HasDerivWithinAt use
-    const-cpow, const-rpow, cpow, cpow-const, rpow, rpow-const
-pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasDerivWithinAt use sqrt
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.HasDerivWithinAt use arctan
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasDerivWithinAt use
-    ccos, cos, csin, sin
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.HasDerivWithinAt use
+pub from mathlib.Analysis.Calculus.ContDiff.Convolution.HasFDerivAt use
+    convolution_right_with_param, convolution_right_with_param-smul_comm_class
+pub from mathlib.Analysis.Calculus.Deriv.Abs.HasFDerivAt use abs, abs_of_neg, abs_of_pos
+pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at, iff_HasDerivAt
+pub from mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt use
+    comp-HasDerivAt, comp-HasDerivAt_of_eq, comp-HasDerivWithinAt, comp-HasDerivWithinAt_of_eq
+pub from mathlib.Analysis.Calculus.Deriv.Inv.HasFDerivAt use inv
+pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use
+    add, add-const, add-const_iff, add-const_iffᵖ, comp-add_left, comp-add_right, comp-sub,
+    const-add, const-add_iff, const-add_iffᵖ, const-smul, const-sub, fun-add, fun-const-smul,
+    fun-neg, fun-sub, fun-sum, neg, sub, sub-const, sub-const_iff, sum
+pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFDerivAt use
+    ContinuousMultilinearMap-apply, linear_multilinear_comp, multilinear_comp
+pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use
+    IsBigO-sub, IsBigOTvs-sub, IsEquivalent-sub, IsTheta-sub, IsThetaTvs-sub, comp_semilinear,
+    continuous_at, differentiable_at, fderiv, has_fderiv_at_filter, has_fderiv_within_at, id,
+    iff_IsLittleO-nhds-zero, iff_Tendsto, le_of_lip', le_of_lipschitz, le_of_lipschitz_on, lim,
+    unique
+pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp, comp-HasFDerivWithinAt, iterate
+pub from mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt use
+    ContinuousAlternatingMap-apply_const, clm-comp, clm_apply, continuous_multilinear_apply_const
+pub from mathlib.Analysis.Calculus.FDeriv.Congr.HasFDerivAt use congr_fderiv, congr_of_EventuallyEq
+pub from mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt use
+    const, int_cast, nat_cast, of_Subsingleton, of_nat, of_not_mem-tsupport, one, zero,
+    zero_of_eventually_const
+pub from mathlib.Analysis.Calculus.FDeriv.ContinuousAlternatingMap.HasFDerivAt use
+    ContinuousAlternatingMap-apply, continuous_alternating_map_comp_continuous_linear_map
+pub from mathlib.Analysis.Calculus.FDeriv.ContinuousMultilinearMap.HasFDerivAt use
+    continuous_multilinear_map_comp_continuous_linear_map
+pub from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt
+pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasFDerivAt use
+    fold, iff_IsLittleO, iff_IsLittleOTvs, is_little_o, is_little_otvs, of_IsLittleO,
+    of_IsLittleOTvs, «unfold»
+pub from mathlib.Analysis.Calculus.FDeriv.Equiv.HasFDerivAt use
+    Eventually-ne, Eventually-not_mem, Tendsto-nhds_ne, lim_real
+pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use
+    List-prod', List-prod-attach', Multiset-prod, const-mul, finset_prod, fun-mul, fun-mul',
+    fun-smul, inv', list_prod-fin_range', mul, mul', mul-const, mul-const', ring_inverse, smul,
+    smul-const
+pub from mathlib.Analysis.Calculus.FDeriv.Norm.HasFDerivAt use
+    HasFDerivAt-norm-smul, HasFDerivAt-norm-smul-neg, HasFDerivAt-norm-smul-pos
+pub from mathlib.Analysis.Calculus.FDeriv.OfCompLeft.HasFDerivAt use
+    of_comp_of_IsEmbedding, of_comp_of_LeftInverse, of_local_LeftInverse
+pub from mathlib.Analysis.Calculus.FDeriv.Pi.HasFDerivAt use single, update
+pub from mathlib.Analysis.Calculus.FDeriv.Pow.HasFDerivAt use fun-pow', pow, pow'
+pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use
+    apply, fin_cons, fin_cons', fst, pi, pi', pi'', prod_map, prod_mk, prod_mk_left, prod_mk_right,
+    snd
+pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivAt use
+    of_restrict_scalars, restrict_scalars
+pub from mathlib.Analysis.Calculus.FDeriv.Star.HasFDerivAt use star, star-star
+pub from mathlib.Analysis.Calculus.Gradient.Basic.HasFDerivAt use has_gradient_at, iff_HasGradientAt
+pub from mathlib.Analysis.Calculus.LineDeriv.Basic.HasFDerivAt use
+    apply_self_eq-nsmul_of_homogeneous, apply_self_eq-smul_of_EventuallyEq,
+    apply_self_eq-smul_of_homogeneous, has_line_deriv_at
+pub from mathlib.Analysis.Calculus.ParametricCircleIntegral.HasFDerivAt use
+    circle_integral_of_dominated_loc_of_lip, circle_integral_of_dominated_of_fderiv-le
+pub from mathlib.Analysis.Calculus.ParametricIntegral.HasFDerivAt use
+    integral_of_dominated_loc_of_lip, integral_of_dominated_loc_of_lip',
+    integral_of_dominated_loc_of_lip'-smul_comm_class, integral_of_dominated_loc_of_lip_interval,
+    integral_of_dominated_of_fderiv-le, integral_of_dominated_of_fderiv-le''
+pub from mathlib.Analysis.Calculus.SmoothSeries.HasFDerivAt use tsum, tsum_of_IsPreconnected
+pub from mathlib.Analysis.Calculus.UniformLimitsDeriv.HasFDerivAt use
+    of_TendstoLocallyUniformlyOn, of_TendstoUniformly, of_TendstoUniformlyOn,
+    of_TendstoUniformlyOnFilter, of_Tendsto_locally_uniformly_on'
+pub from mathlib.Analysis.Complex.Conformal.HasFDerivAt use complex_of_real-HasFDerivAt
+pub from mathlib.Analysis.InnerProductSpace.Calculus.HasFDerivAt use inner, norm-sq
+pub from mathlib.Analysis.InnerProductSpace.NormPow.HasFDerivAt use norm-rpow
+pub from mathlib.Analysis.SpecialFunctions.Arsinh.HasFDerivAt use arsinh
+pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.HasFDerivAt use clog
+pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasFDerivAt use cexp, exp
+pub from mathlib.Analysis.SpecialFunctions.Exponential.HasFDerivAt use
+    exp-smul-const, exp-smul-const', exp-smul-const_of_mem-ball, exp-smul-const_of_mem-ball',
+    exp-zero, exp-zero_of_radius-pos, exp_of_mem-ball
+pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.HasFDerivAt use log
+pub from mathlib.Analysis.SpecialFunctions.PolarCoord.HasFDerivAt use
+    pi-polar_coord_symm, polar_coord_symm
+pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.HasFDerivAt use
+    const-cpow, const-rpow, cpow, rpow, rpow-const
+pub from mathlib.Analysis.SpecialFunctions.Sqrt.HasFDerivAt use sqrt
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.HasFDerivAt use arctan
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.HasFDerivAt use ccos, cos, csin, sin
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.HasFDerivAt use
     ccosh, cosh, csinh, sinh
-pub from mathlib.Link.Analysis.HasDerivWithinAt use iff
+pub from mathlib.Geometry.Euclidean.Inversion.Calculus.HasFDerivAt use inversion
+pub from mathlib.Geometry.Manifold.Instances.Sphere.HasFDerivAt use
+    stereo_inv_fun_aux, stereo_inv_fun_aux-comp-coe
+pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.HasFDerivAt use has_mfderiv_at
+pub from mathlib.MeasureTheory.Integral.CurveIntegral.Basic.HasFDerivAt use
+    curve_integral-segment-source, curve_integral-segment-source'
+pub from mathlib.NumberTheory.ModularForms.JacobiTheta.TwoVariable.HasFDerivAt use
+    jacobi_theta₂, jacobi_theta₂-term
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Calculus.Deriv.Add.HasDerivWithinAt.add-const_iff,
-    mathlib.Analysis.Calculus.Deriv.Add.HasDerivWithinAt.const-add_iff,
-    mathlib.Analysis.Calculus.Deriv.Add.HasDerivWithinAt.sub-const_iff,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.Iio_iff_Iic,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.Ioi_iff_Ici,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.deriv_within_iff,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.sdiff-singleton,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.univ,
-    mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt.univᵖ)
+pub ruleset fun_prop = (mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.add,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.add-const,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.const-add,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.const-smul,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.const-sub,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.fun-add,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.fun-const-smul,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.fun-neg,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.fun-sub,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.fun-sum,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.neg,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.sub,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.sub-const,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.sum,
+    mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt.differentiable_at,
+    mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt.has_fderiv_within_at,
+    mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt.id,
+    mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt.comp,
+    mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt.comp-HasFDerivWithinAt,
+    mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt.iterate,
+    mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt.ContinuousAlternatingMap-apply_const,
+    mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt.clm-comp,
+    mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt.clm_apply,
+    mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt.continuous_multilinear_apply_const,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.const,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.int_cast,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.nat_cast,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.of_Subsingleton,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.of_nat,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.one,
+    mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt.zero,
+    mathlib.Analysis.Calculus.FDeriv.Defs.HasFDerivAt,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.List-prod',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.List-prod-attach',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.Multiset-prod,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.const-mul,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.fun-mul,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.fun-mul',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.fun-smul,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.inv',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.list_prod-fin_range',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.mul,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.mul',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.mul-const,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.mul-const',
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.ring_inverse,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.smul,
+    mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt.smul-const,
+    mathlib.Analysis.Calculus.FDeriv.Pi.HasFDerivAt.single,
+    mathlib.Analysis.Calculus.FDeriv.Pi.HasFDerivAt.update,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.apply,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.fin_cons,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.fst,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.pi'',
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.prod_map,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.prod_mk,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.prod_mk_left,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.prod_mk_right,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.snd,
+    mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivAt.of_restrict_scalars,
+    mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivAt.restrict_scalars,
+    mathlib.Analysis.Calculus.FDeriv.Star.HasFDerivAt.star,
+    mathlib.Analysis.Calculus.FDeriv.Star.HasFDerivAt.star-star,
+    mathlib.Analysis.SpecialFunctions.Pow.Deriv.HasFDerivAt.rpow-const)
+
+pub ruleset simps = (mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.add-const_iff,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.add-const_iffᵖ,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.const-add_iff,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.const-add_iffᵖ,
+    mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt.sub-const_iff,
+    mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt.pi')

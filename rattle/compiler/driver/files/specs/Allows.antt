@@ -1,17 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
+-- A file system is a map from paths to contents.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, no_more
-from RattleGenerated.Prelude.Allowed {𝓁} use calls_named
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use ℕ
+from Rattle.base.specs.Text use Bytes, Text
+use Rattle.std.specs.System.Io.Errors as errors
+from RattleGenerated.Prelude use Result
+from RattleLemmas.Results use IsErrAnd
+from std.Option use Option
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("", allocations),
-  ("disk::Disk::impl-Clone::clone", no_more),
-  ("disk::impl-Files-for-Disk::read", calls_named [ "close", "fstat", "openat", "read" ]),
-]
+abbrev pub FileSystem : Type 0
+FileSystem = Text → Option Bytes
+
+abbrev pub IsNotFound : {A : Type 0} → Result A ℕ → Type 0
+IsNotFound result = IsErrAnd result errors.IsNotFound

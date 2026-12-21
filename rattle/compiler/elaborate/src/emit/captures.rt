@@ -1,157 +1,153 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `async` block that awaits a future which it captured.
-//!
-//! Its first poll gives each capture a variable. That empties the field of their struct, and the future
-//! is then polled there, where it would otherwise need as much room again.
+//! Keeping a future from being copied, or from having room twice in the frame that awaits it.
 
-ghost { from Rattle.elaborate.specs.Internal.Drafting use Has };
+ghost { from Prim.Native.Nat use ◌≤◌ };
+ghost { from Rattle.elaborate.specs.Internal.Balance use IsPlain };
+ghost { from Rattle.elaborate.specs.Internal.Drafting use Has, HasOp };
 ghost { from Rattle.elaborate.specs.Internal.Emitting use CanEmit, Continues };
+ghost { from Rattle.elaborate.specs.Internal.Ends use op_terms };
 ghost { from Rattle.elaborate.specs.Internal.Output use WroteVariable };
-ghost { from Rattle.elaborate.specs.Internal.Typing use Extends };
+ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasTy };
 ghost { from RattleLemmas.Options use IfSome };
 
 use crate::context::Context;
 use crate::emit::Emitter;
-use crate::emit::in_place::is_invariant;
-use crate::frame::guess_size;
-use crate::op::Value;
+use crate::op::{Name, Op, Rvalue, Value};
 use crate::place::{Place, Use};
-use body::{Declaration, Home, Operand, Site, Statement, Variable};
-use limits::MAX_BYTES_BESIDE_FUTURE;
-use types::Ty;
+use base::Span;
+use body::{Home, Variable};
+use types::{Head, ItemKind, Ty, Variance};
+use walk::Preorder;
 
 impl Emitter {
-    /// The capture that is worth it, if this parameter has a block's captures.
-    pub(super) fn captured_future(&mut self, cx: &mut Context<'_>, captures: Place) -> Option<Place>
-        requires captures { Has self.old.draft captures }
-        requires known { CanEmit self.old cx.old.types }
-        ensures continues { Continues self.old self.new × IfSome result (Has self.new.draft) }
+    /// A new future is made after its `await`'s scope opens, so that it can be built where it is stored.
+    #[inline(never)]
+    pub(super) fn op_in_coroutine(&mut self, cx: &mut Context<'_>, op: Op, name: Name)
+        requires op { HasOp self.old.draft op × IsPlain op }
+        requires known { CanEmit self.old cx.old.types × (op_terms op ≤ cx.old.types.terms) }
+        ensures continues { Continues self.old self.new }
         ensures typed { Extends cx.old.types cx.new.types }
     {
-        if cx.block_output.is_none() || !self.draft.places().is(captures, Use::Split) {
+        let (position, span) = (self.position, self.span);
+        if self.makes_future(position) || self.awaited_where_it_is(cx, position).is_some() {
+            return;
+        }
+        if let Some(earlier) = position.checked_sub(2)
+            && self.makes_future(earlier)
+            && let Some((making, its_span, its_name)) = self.draft.op(earlier)
+            && matches!(making, Op::Assign(..) | Op::Call(..))
+        {
+            self.op_at(cx, making, its_span, its_name);
+        }
+        self.op_at(cx, op, span, name);
+    }
+
+    #[inline(never)]
+    fn op_at(&mut self, cx: &mut Context<'_>, op: Op, span: Span, name: Name)
+        requires op { HasOp self.old.draft op × IsPlain op }
+        requires known { CanEmit self.old cx.old.types × (op_terms op ≤ cx.old.types.terms) }
+        ensures continues { Continues self.old self.new }
+        ensures typed { Extends cx.old.types cx.new.types }
+    {
+        self.move_to(self.position, span);
+        self.op(cx, op, name);
+    }
+
+    /// Whether this statement is followed by the scope of an `await`, and the move of its value there.
+    fn makes_future(&self, position: usize) -> bool {
+        let Some((Op::Assign(made, _) | Op::Call(made, ..), _, _)) = self.draft.op(position) else {
+            return false;
+        };
+        self.moved_to_await(position.saturating_add(2)) == Some(made)
+            && self.in_local(made).is_some()
+    }
+
+    /// Whether its `await` has just emptied it. A variable that was polled in place doesn't end there.
+    pub(super) fn is_finished(&self, place: Place) -> bool
+        requires { Has self.now.draft place }
+    {
+        self.draft.places().is(place, Use::Awaited)
+            && matches!(self.draft.op(self.position.saturating_sub(1)), Some((Op::Close(_), _, _)))
+    }
+
+    fn moved_to_await(&self, position: usize) -> Option<Place>
+        ensures { IfSome result (Has self.now.draft) }
+    {
+        match self.draft.op(position)?.0 {
+            Op::Assign(to, Rvalue::Value(Value::Move(from)))
+                if self.draft.places().is(to, Use::Awaited) => Some(from),
+            _ => None,
+        }
+    }
+
+    /// If this statement would move a resident to be awaited, that is polled instead. An `await` clears
+    /// no drop flag, changes no lifetime, and mustn't hide a move of what is pinned.
+    pub(super) fn awaited_where_it_is(&self, cx: &Context<'_>, position: usize) -> Option<Variable>
+        requires { CanEmit self.now cx.now.types }
+        ensures { IfSome result (WroteVariable self.now.builder) }
+    {
+        let (future, places) = (self.moved_to_await(position)?, self.draft.places());
+        if places.step(future).is_some() && !self.slots.is_capture(future) {
             return None;
         }
-        let (mut future, mut others) = (None, 0u32);
-        for &capture in self.draft.places().children(captures).as_slice() {
-            // A new variable could be given a shorter lifetime than the capture has.
-            let own = self.draft.places().ty(capture);
-            if self.draft.places().is_changed(capture) && !is_invariant(cx, own) {
-                return None;
-            }
-            let size = guess_size(cx, own);
-            if future.is_none() && size > MAX_BYTES_BESIDE_FUTURE {
-                future = Some(capture);
-            } else {
-                others = others.saturating_add(size);
-            }
-        }
-        let only = future?;
-        let inferred = self.draft.places().ty(only);
-        let ty = self.ty(cx, inferred);
-        if others <= MAX_BYTES_BESIDE_FUTURE
-            && self.draft.places().is(only, Use::Moved)
-            && is_invariant(cx, inferred)
-            && self.awaits_one(cx, ty)
+        let variable = self.builder.root_of(self.places[future.index()]?);
+        let declaration = self.builder.declaration(variable);
+        let is_pinned = declaration.is_pinned || places.is(future, Use::Pinned);
+        let may_have_flag = places.has_children(future) || self.plan.flagged.contains(&future);
+        if declaration.home == Home::InFrame
+            && !is_pinned
+            && !may_have_flag
+            && is_invariant(cx, places.ty(future))
         {
-            Some(only)
+            Some(variable)
         } else {
             None
         }
     }
+}
 
-    fn awaits_one(&mut self, cx: &mut Context<'_>, ty: Ty) -> bool
-        requires known { CanEmit self.old cx.old.types }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        for index in 0..self.draft.places().len() {
-            let place = self.draft.places().at(index);
-            if self.draft.places().is(place, Use::Awaited)
-                && self.ty(cx, self.draft.places().ty(place)) == ty
+/// Whether it surely has no other subtype or supertype.
+pub(super) fn is_invariant(cx: &Context<'_>, ty: Ty) -> bool
+    requires { HasTy cx.now.types ty }
+{
+    if cx.types.is_too_large(ty) {
+        return false;
+    }
+    let mut walk = Preorder::new(ty);
+    while let Some(part) = walk.next() {
+        match settles_variance(cx, cx.types.head(part)) {
+            Some(true) => {}
+            Some(false) => return false,
+            None => walk.enter(cx.types.children(part)),
+        }
+    }
+    true
+}
+
+/// Whether a type with this head is invariant, unless that depends on its children.
+fn settles_variance(cx: &Context<'_>, head: Head) -> Option<bool> {
+    match head {
+        Head::Part(_) | Head::AsyncBlock(_) => Some(true),
+        Head::Reference(_) | Head::Function { .. } | Head::Closure(_) | Head::Dyn => Some(false),
+        Head::Named(id) => {
+            let item = cx.types.find(id)?;
+            let ItemKind::Type(definition) = item.kind() else {
+                return Some(false);
+            };
+            if definition
+                .variances()
+                .iter()
+                .all(|&it| it == Variance::Invariant)
             {
-                return true;
+                Some(true)
+            } else if item.generics().lifetime_count() > 0 {
+                Some(false)
+            } else {
+                None
             }
         }
-        false
-    }
-
-    pub(super) fn take_captures_apart(
-        &mut self,
-        cx: &mut Context<'_>,
-        captures: Place,
-        incoming: Variable,
-        future: Place,
-    )
-        requires places { Has self.old.draft captures × Has self.old.draft future }
-        requires known { CanEmit self.old cx.old.types × WroteVariable self.old.builder incoming }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let ty = self.ty(cx, self.draft.places().ty(future));
-        self.note_taken_apart(captures, future, ty);
-        self.bind_as_place(captures, incoming);
-
-        // Nothing is written before the future, so a backend needn't copy that aside.
-        for &capture in self.draft.places().children(captures).as_slice() {
-            if capture != future {
-                let taken = self.in_variable(cx, Value::Move(capture));
-                self.bind_as_place(capture, taken);
-            }
-        }
-        self.house_capture(cx, future);
-        self.house_all_but(cx, captures, future);
-    }
-
-    fn house_all_but(&mut self, cx: &mut Context<'_>, captures: Place, future: Place)
-        requires captures { Has self.old.draft captures }
-        requires known { CanEmit self.old cx.old.types }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        for &capture in self.draft.places().children(captures).as_slice() {
-            if capture != future {
-                self.house_capture(cx, capture);
-            }
-        }
-    }
-
-    /// Its uses go through a place, even if the variable is in a local.
-    fn bind_as_place(&mut self, place: Place, variable: Variable)
-        requires { Has self.old.draft place × WroteVariable self.old.builder variable }
-        ensures { Continues self.old self.new }
-    {
-        self.bind(place, variable, Home::InFrame);
-    }
-
-    fn note_taken_apart(&mut self, captures: Place, future: Place, ty: Ty)
-        ensures { self.new ≡ record self.old { slots = self.new.slots } }
-    {
-        self.slots.take_apart(captures, future, ty);
-    }
-
-    fn house_capture(&mut self, cx: &mut Context<'_>, capture: Place)
-        requires capture { Has self.old.draft capture }
-        requires known { CanEmit self.old cx.old.types }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let taken = self.in_variable(cx, Value::Move(capture));
-        let (ty, index) = (
-            self.ty(cx, self.draft.places().ty(capture)),
-            self.in_scope.len(),
-        );
-        let variable = self.add_variable(Declaration {
-            site: Site::at(self.span),
-            ty,
-            is_mutable: true,
-            is_pinned: false,
-            home: Home::InFrame,
-        });
-        self.bind(capture, variable, Home::InFrame);
-        self.add_resident(cx, capture, variable, ty, index);
-        let target = self.place(cx, capture);
-        self.push(Statement::Write(target, Operand::Move(taken)));
+        _ => None,
     }
 }

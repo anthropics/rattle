@@ -1,57 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A proved build's code, for linking again with the hosted runtime.
+//! Recipes that are there, and that the program doesn't need. The theorem doesn't rely on this.
 
-use crate::program::link_with_libc;
-use crate::{BuildError, fills};
+use crate::{Unit, pointed};
 use base::ItemId;
-use limits::CompilationConfig;
-use link::Rope;
-use object::{Batch, Declaration, Object};
-use pool::Pool;
-use runtime::RuntimeConfig;
+use mir::{Declaration, PackedDeclaration};
+use std::collections::{HashMap, HashSet};
 
-/// All of an executable but its runtime.
-#[derive(Clone, Drop)]
-pub struct Unlinked {
-    batches: Vec<Batch>,
-    /// What the runtime calls.
-    entry: Declaration,
-    /// The copies that it first puts behind descriptors.
-    copies: Vec<ItemId>,
-}
-
-impl Unlinked {
-    #[never_panics]
-    pub(crate) fn of(batches: &[Batch], entry: &Declaration, copies: &[ItemId]) -> Self {
-        Unlinked {
-            batches: batches.to_vec(),
-            entry: entry.clone(),
-            copies: copies.to_vec(),
+/// What such a recipe leads to may be missing. `pending` is needed, and has what the scopes name.
+#[never_panics]
+pub(crate) fn recipes(
+    crates: &[Unit],
+    with_tables: &HashSet<u64>,
+    mut pending: Vec<ItemId>,
+) -> Vec<ItemId> {
+    let mut left = HashMap::new();
+    'crates: for unit in crates {
+        'functions: for named in unit.functions() {
+            if with_tables.contains(&named.id().to_bits()) {
+                pointed::add_heads(named.item().get().generics.terms, &mut pending);
+            }
+        }
+        'declarations: for named in unit.declarations() {
+            add_static(named.item(), &mut pending);
+            if has_recipe(named.item()) {
+                left.insert(named.id().to_bits(), named.item());
+            }
         }
     }
 
-    /// Links it as a program that libc starts. No theorem covers this.
-    #[never_panics]
-    pub fn link_hosted(
-        self,
-        limits: CompilationConfig,
-        config: RuntimeConfig,
-        foreign_stack: u64,
-        pool: &Pool,
-    ) -> Result<Rope, BuildError> {
-        let objects = vec![Object::from_batches(self.batches, Vec::new())];
-        let (fills, _) = fills::of_statics(&objects, self.copies)?;
-        fills::check_short(&fills)?;
-        link_with_libc(
-            objects,
-            Some(self.entry),
-            &fills,
-            limits,
-            config,
-            foreign_stack,
-            pool,
-        )
+    'needed: while let Some(id) = pending.pop() {
+        if let Some(declaration) = left.remove(&id.to_bits()) {
+            add_listed(declaration, &mut pending);
+        }
+    }
+    let mut unneeded = Vec::with_capacity(left.len());
+    'unneeded: for id in left.keys() {
+        unneeded.push(ItemId::from_bits(*id));
+    }
+    unneeded
+}
+
+#[never_panics]
+pub(crate) fn add_static(declaration: &PackedDeclaration, out: &mut Vec<ItemId>) {
+    if let Declaration::Static(it) = declaration.get() {
+        pointed::add_static_heads(&it, out);
+        pointed::add_constant(&it.initial, out);
+    }
+}
+
+#[never_panics]
+fn has_recipe(declaration: &PackedDeclaration) -> bool {
+    matches!(
+        declaration.get(),
+        Declaration::Type(_) | Declaration::Impl(_)
+    )
+}
+
+#[never_panics]
+pub(crate) fn add_listed(declaration: &PackedDeclaration, out: &mut Vec<ItemId>) {
+    match declaration.get() {
+        Declaration::Type(it) => pointed::add_heads(it.generics.terms, out),
+        Declaration::Impl(it) => pointed::add_heads(it.generics.terms, out),
+        _ => {}
     }
 }

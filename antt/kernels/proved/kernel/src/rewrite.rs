@@ -1,226 +1,198 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! States of code: values in which a free variable stands for the register of its number. What has none is a constant.
-use crate::advice::code as how;
+//! The checker's contexts, and premises under hypotheses.
+use crate::cof;
 use crate::prelude::*;
 
-/// `forced` is noted in place of a type, for advice.
-pub fn register(m: &mut M, k: usize, forced: bool) -> T {
-    let note = mk0(m, NAT, how::note(forced));
-    mk1(m, FVAR, k as u64, note)
+/// `types` holds the type of each variable that a `let` binds; the value of any other is a free variable, which holds its own.
+/// Every name in the two is below `next`.
+pub struct Scope {
+    pub terms: Env,
+    pub types: Env,
+    pub next: u64,
 }
 
-/// Appends the registers from `k` up to `to`.
-pub fn push_registers(m: &mut M, out: &mut Vec<T>, mut k: usize, to: usize) {
-    while k < to {
-        out.push(register(m, k, false));
-        k += 1;
+/// The scope of a value's text, where the closure `types` (or none) has the types.
+pub fn scope_of(m: &mut M, v: T, types: T) -> Scope {
+    Scope {
+        terms: enter(m, v),
+        types: enter(m, types),
+        next: above(top(v), types),
     }
 }
 
-/// How many kids at the front of a node that binds nothing are no values.
+pub fn end_scope(m: &mut M, s: Scope) {
+    leave(m, s.terms);
+    leave(m, s.types)
+}
+
 #[inline(always)]
-pub fn fixed(t: T) -> usize {
-    assert!(tag(t) > FVAR && tag(t) < BINDERS);
-    if tag(t) == WCLO && aux(t) != 0 {
-        3
-    } else if is_closure(t) {
-        2
-    } else if tag(t) >= STATIC {
-        1
+pub fn define(s: &mut Scope, ty: T, v: T) {
+    s.next = above(above(s.next, ty), v);
+    bind(&mut s.terms, v);
+    bind(&mut s.types, ty)
+}
+
+/// One more variable of the type `dom`, which is fresh for `other` too.
+pub fn assume(m: &mut M, cx: T, s: &mut Scope, dom: T, other: T) -> T {
+    let x = fvar(m, above(above(above(s.next, cx), dom), other), dom);
+    define(s, none(), x);
+    x
+}
+
+/// Takes the last variable away; `next` is as it was before that.
+#[inline(always)]
+pub fn forget(s: &mut Scope, next: u64) {
+    s.terms.vals.pop();
+    s.types.vals.pop();
+    s.next = next
+}
+
+#[inline(always)]
+pub fn type_of_index(s: &Scope, i: usize) -> T {
+    let v = lookup(&s.terms, i);
+    let ty = lookup(&s.types, i);
+    if is_none(ty) {
+        want(tag(v) == FVAR, UNBOUND_VARIABLE);
+        kid(v, 0)
     } else {
-        0
+        want(!is_none(v), UNBOUND_VARIABLE);
+        ty
     }
 }
 
-/// The other kids are terms, each of which may be reduced in its place.
-pub fn is_plain(k: u8) -> bool {
-    (k >= PRF && k <= THE) || (k >= TUPLE && k <= HCOM) || k == CON || k == REC
+/// The value of kid `i` of a text.
+#[inline(always)]
+pub fn val(m: &mut M, s: &Scope, t: T, i: usize) -> T {
+    later(m, &s.terms, kid(t, i))
 }
 
-fn all_shaped(m: &mut M, t: T) -> bool {
+/// The head form of a type, which has to have this former.
+#[inline(always)]
+pub fn headed(m: &mut M, g: &G, cx: T, ty: T, k: u8, refusal: u8) -> T {
+    if tag(ty) == k || k >= BINDERS && former(ty) == k {
+        return ty;
+    }
+    let form = knot::whnf(m, g, cx, ty);
+    want(tag(form) == k || k >= BINDERS && former(form) == k, refusal);
+    form
+}
+
+#[inline(always)]
+pub fn same_type(m: &mut M, g: &G, cx: T, found: T, ty: T, refusal: u8) {
+    if !same(found, ty) {
+        want(knot::conv_ty(m, g, cx, found, ty), refusal)
+    }
+}
+
+fn agree(m: &mut M, g: &G, cx: T, ty: T, a: T, b: T) {
+    if tag(ty) == PRE {
+        want(knot::conv_ty(m, g, cx, a, b), BOUNDARY_MISMATCH)
+    } else {
+        want(knot::conv(m, g, cx, ty, a, b), BOUNDARY_MISMATCH)
+    }
+}
+
+/// Two values are equal in `ty`, which may be PRE, where φ holds.
+pub fn agree_under(m: &mut M, g: &G, cx: T, phi: T, ty: T, a: T, b: T) {
+    let all = cof::clauses(m, cx, phi);
     let mut i = 0;
-    while i < len(t) {
-        if !knot::shaped(m, kid(t, i)) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-fn shaped_telescope(m: &mut M, mut t: T) -> bool {
-    while tag(t) == PI {
-        if !knot::shaped(m, kid(t, 0)) {
-            return false;
-        }
-        t = kid(t, 1);
-    }
-    tag(t) == NIL
-}
-
-fn shaped_node(m: &mut M, t: T) -> bool {
-    if tag(t) == RECTY {
-        shaped_telescope(m, kid(t, 1))
-    } else if tag(t) == TUPLETY {
-        shaped_telescope(m, kid(t, 0))
-    } else if tag(t) == EXT {
-        aux(t) == 0 && loose(kid(t, 1)) <= 1 && all_shaped(m, t)
-    } else {
-        (is_plain(tag(t)) || is_closure(t) || tag(t) >= BINDERS) && all_shaped(m, t)
-    }
-}
-
-/// The text's variables stand where terms do, so that their values may be reduced in their places.
-pub fn shaped(m: &mut M, t: T) -> bool {
-    if closed(t)
-        || tag(t) == BVAR
-        || !is_none(store::get(&m.memo, MEMO_SHAPED, none(), t, none(), none()))
-    {
-        return true;
-    }
-    let yes = shaped_node(m, t);
-    if yes {
-        store::put(&mut m.memo, MEMO_SHAPED, none(), t, none(), none(), t);
-    } else {
-        how::found_unshaped(&mut m.adv, t);
-    }
-    yes
-}
-
-/// What the rules put for `t`; or none.
-#[inline(always)]
-pub fn ruled(rules: &Vec<(T, T)>, t: T) -> T {
-    let at = how::rule_for(rules, t);
-    if at >= rules.len() {
-        return none();
-    }
-    let (from, to) = rules[at];
-    assert!(same(from, t));
-    to
-}
-
-#[inline(always)]
-pub fn add_rule(rules: &mut Vec<(T, T)>, from: T, to: T) {
-    rules.push((from, to))
-}
-
-fn rewrite_kids(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> T {
-    let (mut kids, mut i) = (buffer(m), fixed(t));
-    push_kids(&mut kids, t, 0, i);
-    while i < len(t) {
-        kids.push(knot::rewrite(m, rules, done, kid(t, i)));
-        i += 1;
-    }
-    if how::unchanged(t, &kids) {
-        release(m, kids);
-        t
-    } else {
-        finish(m, tag(t), aux(t), kids)
-    }
-}
-
-fn rewrite_below(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> T {
-    if top(t) != 0 && (is_plain(tag(t)) || is_closure(t) && knot::shaped(m, kid(t, 0))) {
-        rewrite_kids(m, rules, done, t)
-    } else {
-        t
-    }
-}
-
-/// The state with the rules applied wherever they may be.
-pub fn rewrite(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> T {
-    if how::is_untouched(&m.adv, t) {
-        return t;
-    }
-    let known = ruled(done, t);
-    if !is_none(known) {
-        return known;
-    }
-    let next = ruled(rules, t);
-    let r = rewrite_below(m, rules, done, if is_none(next) { t } else { next });
-    add_rule(done, t, r);
-    r
-}
-
-pub fn rewritten(m: &mut M, rules: &Vec<(T, T)>, t: T) -> T {
-    let mut done = Vec::new();
-    how::begin_rewrite(&mut m.adv, rules);
-    knot::rewrite(m, rules, &mut done, t)
-}
-
-pub fn replaced(m: &mut M, t: T, from: T, to: T) -> T {
-    let mut rules = Vec::new();
-    add_rule(&mut rules, from, to);
-    rewritten(m, &rules, t)
-}
-
-fn text_of_kids(m: &mut M, held: &Vec<T>, done: &mut Vec<(T, T)>, t: T) -> T {
-    let (mut kids, mut i) = (buffer(m), fixed(t));
-    push_kids(&mut kids, t, 0, i);
-    while i < len(t) {
-        kids.push(knot::text_of(m, held, done, kid(t, i)));
-        i += 1;
-    }
-    finish(m, tag(t), aux(t), kids)
-}
-
-/// The state as a text, whose variables have the values `held`.
-pub fn text_of(m: &mut M, held: &Vec<T>, done: &mut Vec<(T, T)>, t: T) -> T {
-    if top(t) == 0 {
-        return t;
-    }
-    if tag(t) == FVAR {
-        let at = how::place_of(held, t);
-        assert!(same(held[at], t));
-        return mk0(m, BVAR, at as u64);
-    }
-    let known = ruled(done, t);
-    if !is_none(known) {
-        return known;
-    }
-    let r = text_of_kids(m, held, done, t);
-    add_rule(done, t, r);
-    r
-}
-
-fn gather_kids(m: &mut M, held: &mut Vec<T>, t: T) {
-    let mut i = fixed(t);
-    while i < len(t) {
-        knot::gather(m, held, kid(t, i));
+    while i < len(all) {
+        agree(m, g, kid(all, i), ty, a, b);
         i += 1;
     }
 }
 
-/// Appends the registers of a state.
-pub fn gather(m: &mut M, held: &mut Vec<T>, t: T) {
-    if how::is_new(&mut m.adv, t) {
-        if tag(t) == FVAR {
-            held.push(t)
-        } else {
-            gather_kids(m, held, t)
-        }
-    }
-}
-
-#[inline(always)]
-pub fn push_all(out: &mut Vec<T>, more: &Vec<T>) {
+/// The text has the type where φ holds.
+pub fn check_under(m: &mut M, g: &G, cx: T, s: &mut Scope, phi: T, t: T, ty: T) {
+    let all = cof::clauses(m, cx, phi);
     let mut i = 0;
-    while i < more.len() {
-        out.push(more[i]);
+    while i < len(all) {
+        knot::check(m, g, kid(all, i), s, t, ty);
         i += 1;
     }
 }
 
-/// The state as one closure over its registers.
-pub fn outlined(m: &mut M, t: T) -> T {
-    let (mut held, mut done) = (Vec::new(), Vec::new());
-    how::begin_walk(&mut m.adv);
-    knot::gather(m, &mut held, t);
-    let mut kids = buffer(m);
-    kids.push(knot::text_of(m, &held, &mut done, t));
-    kids.push(none());
-    push_all(&mut kids, &held);
-    finish(m, WCLO, 0, kids)
+/// The text is a dimension (DIMT), a cofibration (COFT), or a type or pretype (PRE); the answer is its value.
+pub fn checked_as(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, sort: u8) -> T {
+    let ty = mk0(m, sort, 0);
+    checked(m, g, cx, s, t, ty)
+}
+
+/// The text has the type; the answer is its value.
+pub fn checked(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) -> T {
+    knot::check(m, g, cx, s, t, ty);
+    later(m, &s.terms, t)
+}
+
+/// The text is a type; the answer is its UNIV.
+pub fn kan_type(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, refusal: u8) -> T {
+    let k = knot::sort_of(m, g, cx, s, t);
+    want(tag(k) == UNIV, refusal);
+    k
+}
+
+/// `check`, with no call for a variable that has this very type.
+#[inline(always)]
+fn check_soon(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, ty: T) {
+    if tag(t) != BVAR || !same(type_of_index(s, aux(t) as usize), ty) {
+        knot::check(m, g, cx, s, t, ty)
+    }
+}
+
+/// An argument for the Π that is written `p` in `e`. It is bound there, unless nothing names it.
+#[inline(always)]
+fn argument(m: &mut M, g: &G, cx: T, s: &mut Scope, a: T, e: &mut Env, p: T) {
+    let dom = later(m, e, kid(p, 0));
+    check_soon(m, g, cx, s, a, dom);
+    let v = if mask(kid(p, 1)) % 2 == 1 {
+        later(m, &s.terms, a)
+    } else {
+        none()
+    };
+    bind(e, v)
+}
+
+/// The kids of `t` from `i` on are arguments for as many Π as are written at the head of `p` in `e`: where they end, and what is left.
+#[inline(always)]
+pub fn run_of_arguments(
+    m: &mut M,
+    g: &G,
+    cx: T,
+    s: &mut Scope,
+    t: T,
+    mut i: usize,
+    mut e: Env,
+    mut p: T,
+) -> (usize, T) {
+    while i < len(t) && tag(p) == PI {
+        argument(m, g, cx, s, kid(t, i), &mut e, p);
+        p = kid(p, 1);
+        i += 1;
+    }
+    let rest = later(m, &e, p);
+    leave(m, e);
+    (i, rest)
+}
+
+/// The kids of `t` from `i` on are arguments for a function of the type `ty`; the answer is the type of the application.
+pub fn arguments(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, mut i: usize, mut ty: T) -> T {
+    while i < len(t) {
+        let pi = headed(m, g, cx, ty, PI, EXPECTED_FUNCTION);
+        let e = enter(m, pi);
+        (i, ty) = run_of_arguments(m, g, cx, s, t, i, e, text(pi));
+    }
+    ty
+}
+
+/// The same where the Π are there with nothing computed, as in a telescope.
+pub fn entries(m: &mut M, g: &G, cx: T, s: &mut Scope, t: T, mut i: usize, mut tele: T) -> T {
+    while i < len(t) {
+        let pi = expose(m, tele);
+        want(former(pi) == PI, FIELD_MISMATCH);
+        let e = enter(m, pi);
+        (i, tele) = run_of_arguments(m, g, cx, s, t, i, e, text(pi));
+    }
+    tele
 }

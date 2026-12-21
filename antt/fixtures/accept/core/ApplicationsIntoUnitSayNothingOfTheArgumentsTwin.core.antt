@@ -1,24 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The nearby text that is well typed.
+-- The ascribed type well typed.
+-- Twin of reject/core/AscriptionAtAnIllTypedType.core.antt.
 
-U : Type 0
-U = {}
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-axiom A : Type 0
+K : (A : Type 0) → Bool → Type 0
+K = λ A b. A
 
-axiom a : A
-
-ka : A
-ka = a
-
-axiom g : A → U
-
-axiom f : A → A → A → A → A → A → A → A → A → A → A → A
-
-ka2 : A
-ka2 = a
-
-t : (P : U → Type 0) (Q : A → Type 0) → P (g (f a a a a a a a a a a ka)) → Q (f a a a a a a a a a a ka) → P (g (f a a a a a a a a a a ka2)) × Q (f a a a a a a a a a a ka2)
-t = λ P Q x y. record {0 = x; 1 = y}
+ok : Bool
+ok = the (K Bool false) true

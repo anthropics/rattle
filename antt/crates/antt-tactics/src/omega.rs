@@ -1,230 +1,431 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `omega` (s4 §4.13): linear arithmetic over the native numbers.
+//! Atoms: classes of terms that convert. Terms are compared only if nothing tells them apart at sight.
 
-mod atoms;
-mod forms;
-mod goal;
-mod hand;
-pub mod kit;
-mod lemmas;
-mod list;
-mod means;
-mod proof;
-mod read;
-mod rules;
-mod solve;
-mod told;
-pub mod write;
-
-use crate::list::Function;
-use crate::no::{Class, Part};
-use crate::{Given, Made, No, Res, Tc};
-use antt_values::{Cx, Limit, Map, Stopped, Tm, Val};
-use means::{FUNCTIONS, Later, PAST};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use super::Call;
+use super::kit::K;
+use super::read::{Look, Shape};
+use super::write::{Ex, Node};
+use antt_values::{Cx, DataId, Lenv, Levels, Machine, Map, Reach, Run, Set, Tag, Val, View};
 use std::rc::Rc;
 
-/// What search grants for one goal. A goal with many parts has as much.
-pub const SHARE: u64 = 3_000_000;
-/// The steps that all questions of one search have for lemmas.
-const FOR_LEMMAS: u64 = 2_000_000;
+/// A term with more nodes than this is long.
+const SHORT: u32 = 100;
+/// The steps in which to see whether an atom computes to a predecessor.
+const A_LOOK: u64 = 2_000;
 
-/// What one call, or one question of search's, works with.
-struct Call<'c, 'a, 'h> {
-    tc: &'c mut Tc<'a, 'h>,
-    kit: kit::Kit,
-    cx: Cx,
-    goal: Val,
-    for_search: bool,
-    /// the count of steps past which a question of search's is given up
-    give_up_at: u64,
-    known: read::Known,
-    proofs: proof::Proofs,
-    lemmas: lemmas::Known,
-    list: Vec<list::Listed>,
-    /// the list's rules and lemmas, once they are read
-    listed: Option<Rc<[Rc<rules::Lemma>]>>,
-    hand: hand::Hand,
-    place: goal::Place,
-    plans: goal::Plans,
-    later: Later,
-    /// a part was not read in which a function at hand may end
-    a_function_may_turn: bool,
-    /// a field that the look for such a function did not enter
-    large: Option<(Cx, Val)>,
-    /// By context and statement: the proofs; and by the reading and whether the counts were on, what came of the first means.
-    proved: Map<(Val, Val), Tm>,
-    bases: Map<(Val, Val, u8, bool), Rc<means::Base>>,
+/// A class of terms that convert, by the order in which the call has met it; or a product of such classes.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Atom(pub u32);
+
+#[derive(Clone)]
+pub enum Is {
+    Plain,
+    /// of `* - / % min max ^`
+    Op(K, Val, Val),
+    Pred(Val),
+    /// of two atoms or more, sorted; no text has written it
+    Monomial(Rc<[Atom]>),
 }
 
-impl<'c, 'a, 'h> Call<'c, 'a, 'h> {
-    fn new(tc: &'c mut Tc<'a, 'h>, kit: kit::Kit, (cx, goal): (Cx, Val), for_search: bool) -> Self {
-        let (known, proofs, lemmas, list, listed, hand) = Default::default();
-        let (place, plans, later, a_function_may_turn, large, proved, bases) = Default::default();
-        Call {
-            tc,
-            kit,
-            cx,
-            goal,
-            for_search,
-            give_up_at: u64::MAX,
-            known,
-            proofs,
-            lemmas,
-            list,
-            listed,
-            hand,
-            place,
-            plans,
-            later,
-            a_function_may_turn,
-            large,
-            proved,
-            bases,
+pub struct Class {
+    pub is: Is,
+    /// those whose variables are in sight, and all
+    writings: Vec<Val>,
+    anywhere: Vec<Val>,
+    /// of the first: with its calls folded, and in head form
+    folded: Val,
+    pub head: Val,
+    /// of each argument in the head form, a number that equal values share, if one is seen
+    prints: Option<Rc<[Option<u64>]>>,
+    /// no text has written it, and it is not shown
+    pub own: bool,
+    /// of one that no text writes as a predecessor: of what it is one
+    after: Option<Option<Val>>,
+}
+
+/// The classes that have one head under the same frames: all, and those with an argument that shows no print.
+#[derive(Default)]
+struct Kin {
+    all: Vec<Atom>,
+    unseen: Vec<Atom>,
+}
+
+#[derive(Default)]
+pub struct Atoms {
+    pub all: Vec<Class>,
+    by_value: Map<Val, Atom>,
+    /// the class among whose writings a value stands
+    written: Map<Val, Atom>,
+    /// an operation on numbers that are read is told by these
+    by_operands: Map<(u8, Ex, Ex), Atom>,
+    families: Map<Val, u64>,
+    kin: Map<u64, Kin>,
+    by_prints: Map<(u64, Rc<[Option<u64>]>), Vec<Atom>>,
+    monomials: Map<Rc<[Atom]>, Atom>,
+    /// the depth and the variables of the context in which a number was read last
+    home: (u32, Val),
+    /// The writings that were met under a binder of the goal's, each with a front of that context in which it stands; and those that are out of sight.
+    inner: Vec<(Atom, Val, (u32, Val))>,
+    hidden: Set<Val>,
+    /// the classes whose writings in sight have changed
+    unsettled: Vec<Atom>,
+    reach: Reach,
+    /// above all variables that atoms name
+    depth: u32,
+    /// What is read now is of our own writing. Work that was broken off may have left it set.
+    pub writes: bool,
+}
+
+fn mix(h: u64, x: u64) -> u64 {
+    (h.rotate_left(23) ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+impl<'h> Call<'_, '_, 'h> {
+    pub fn class(&self, it: Atom) -> &Class {
+        &self.known.atoms.all[it.0 as usize]
+    }
+
+    pub fn class_mut(&mut self, it: Atom) -> &mut Class {
+        &mut self.known.atoms.all[it.0 as usize]
+    }
+
+    /// The class of a term that is read as an atom.
+    pub fn atom(&mut self, cx: Cx, v: Val) -> Atom {
+        self.known.atoms.writes = false;
+        let e = self.number(cx, v, false);
+        match *self.known.exs.node(e) {
+            Node::At(it) => Atom(it),
+            _ => self.class_of(cx, v, Is::Plain, None),
         }
     }
 
-    /// What `work` gives, unless it is seen to have passed these steps. One long computation is left to search, which says so.
-    fn on_a_share<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        self.give_up_at = self.tc.steps() + steps;
-        let (doing, notes) = (self.tc.doing.clone(), self.tc.notes.len());
-        let work = |it: &mut Self| crate::tc::not_too_deep(it, |it| it.tc, work);
-        let done = antt_values::view::catch(self, |it| it.tc.m, work);
-        match (done, std::mem::replace(&mut self.give_up_at, u64::MAX)) {
-            (Ok(None), _) => antt_values::limit::limit(Limit::Nesting),
-            (Ok(done), _) => done,
-            (Err(Stopped::Broke), 0) => {
-                self.tc.doing = doing;
-                self.tc.notes.truncate(notes);
-                None
+    /// Its writings, the first met first.
+    pub fn writings(&self, it: Atom) -> &[Val] {
+        &self.class(it).writings
+    }
+
+    /// The writing that proofs and messages show.
+    pub fn shown(&mut self, it: Atom) -> Val {
+        let class = self.class(it);
+        let first = class.writings.first().unwrap_or(&class.anywhere[0]);
+        let (first, head) = (*first, class.head);
+        match first != head && !self.is_short(first) && self.is_short(head) {
+            true => head,
+            false => first,
+        }
+    }
+
+    /// Whether the value has few nodes as it is written, each counted where it stands.
+    pub fn is_short(&mut self, v: Val) -> bool {
+        let (m, mut todo, mut size) = (&*self.tc.m, vec![v], 0);
+        while let Some(v) = todo.pop().filter(|_| size <= SHORT) {
+            size += 1;
+            if v.tag() > Tag::Lit && v.tag() != Tag::Var {
+                if m.is_closure(v) {
+                    size += u32::from(m.terms.weight(m.text_in(v)));
+                }
+                todo.extend(m.parts(v).from(m.has_lenv(v).into()).iter());
             }
-            (Err(stopped), _) => stopped.go_on(),
+        }
+        self.toil(u64::from(size) / 8);
+        size <= SHORT
+    }
+
+    pub fn at(&mut self, cx: Cx, v: Val, is: Is, operands: Option<(K, Ex, Ex)>) -> Ex {
+        let it = self.class_of(cx, v, is, operands);
+        self.ex(Node::At(it.0))
+    }
+
+    fn class_of(&mut self, cx: Cx, v: Val, is: Is, operands: Option<(K, Ex, Ex)>) -> Atom {
+        let look = self.top(v);
+        let (key, all) = (
+            operands.map(|(op, a, b)| (op as u8, a, b)),
+            &mut self.known.atoms,
+        );
+        all.depth = all.depth.max(cx.depth);
+        let known = (key.and_then(|it| all.by_operands.get(&it)))
+            .or_else(|| all.by_value.get(&look.folded))
+            .copied();
+        let it = known.unwrap_or_else(|| {
+            let [folded, head] = self.compared_as(&look);
+            let told = key.is_some() && !matches!(is, Is::Pred(_));
+            let known = self.known.atoms.by_value.get(&head).copied();
+            let it = known.unwrap_or_else(|| self.among_its_kin(folded, head, told));
+            self.known.atoms.by_value.insert(head, it);
+            it
+        });
+        let (is, all) = (self.or_a_power(is, look.head), &mut self.known.atoms);
+        all.by_value.insert(look.folded, it);
+        let met = all.written.insert(v, it).is_some();
+        all.by_operands.extend(key.map(|key| (key, it)));
+        if !met && cx.depth > self.tc.cx.depth {
+            all.inner.push((it, v, (cx.depth, cx.env.list)));
+        }
+        let class = &mut all.all[it.0 as usize];
+        // (what a text has written is shown before what we have)
+        let (first, unseen) = (class.own && !all.writes, class.writings.is_empty());
+        for list in [&mut class.writings, &mut class.anywhere] {
+            list.retain(|it| !first || *it != v);
+            match first {
+                true => list.insert(0, v),
+                false => list.extend((!met).then_some(v)),
+            }
+        }
+        class.own &= !first;
+        if unseen && class.anywhere.len() > 1 {
+            all.unsettled.push(it);
+            self.settle_all();
+        } else if matches!(class.is, Is::Plain) && !matches!(is, Is::Plain) {
+            class.is = is;
+            if !unseen {
+                self.known.forms.forget();
+            }
+        }
+        it
+    }
+
+    fn or_a_power(&self, is: Is, head: Val) -> Is {
+        match (is, self.tc.m.view(head)) {
+            (Is::Plain, View::Rigid(d, _, args))
+                if args.len() == 2 && self.kit.operation(d) == Some(K::Pow) =>
+            {
+                Is::Op(K::Pow, args.get(0), args.get(1))
+            }
+            (is, _) => is,
         }
     }
 
-    /// It unwinds as a fault does, with a mark: a limit would be taken for that of an allowance, or end the task.
-    fn keeps_to_its_share(&mut self) {
-        if self.give_up_at != u64::MAX && self.tc.steps() > self.give_up_at {
-            self.give_up_at = 0;
-            Stopped::Broke.go_on()
+    /// Conversion tells variables by their levels, and a proof names what is in sight. So a class goes by its writings in sight.
+    pub fn enters(&mut self, cx: Cx) {
+        let (m, all) = (&mut *self.tc.m, &mut self.known.atoms);
+        let in_sight =
+            |m: &Machine, (depth, list)| depth <= cx.depth && m.cut(cx.env.list, depth) == list;
+        let here = (cx.depth, cx.env.list);
+        if all.home != here && !(all.hidden.is_empty() && in_sight(m, all.home)) {
+            // (what may be broken off comes first)
+            m.meter.tick(all.inner.len() as u64);
+            for (_, v, front) in &mut all.inner {
+                if !in_sight(m, *front) {
+                    let depth = m.reach(*v, &mut all.reach);
+                    *front = (depth, m.cut(front.1, depth));
+                }
+            }
+            for &(it, v, front) in &all.inner {
+                let changed = match in_sight(m, front) {
+                    true => all.hidden.remove(&v),
+                    false => all.hidden.insert(v),
+                };
+                all.unsettled.extend(changed.then_some(it));
+            }
+            all.inner.retain(|it| it.2.0 > self.tc.cx.depth);
+        }
+        all.home = here;
+        self.settle_all();
+    }
+
+    fn settle_all(&mut self) {
+        while let Some(&it) = self.known.atoms.unsettled.last() {
+            let all = &mut self.known.atoms;
+            let class = &mut all.all[it.0 as usize];
+            let seen = class.anywhere.iter().filter(|v| !all.hidden.contains(*v));
+            class.writings = seen.copied().collect();
+            self.settle(it);
+            self.known.atoms.unsettled.pop();
         }
     }
 
-    fn of_search(tc: &'c mut Tc<'a, 'h>, at: (Cx, Val), pieces: &[kit::Piece]) -> Option<Self> {
-        let kit = kit::Kit::of(tc, pieces)?;
-        Some(Call::new(tc, kit, at, true))
-    }
-}
-
-/// The tactic. It finds `arith` in its list, or among what the host hands over unlisted.
-pub fn omega(tc: &mut Tc, given: Given) -> Res<Made> {
-    let (cx, goal) = (tc.cx, tc.goal);
-    tc.doing = Part::Form("omega-solving", vec![("way", Part::List(Vec::new()))]);
-    let (pieces, others) = kit::apart(tc, given.list.into_iter().flatten().chain(given.own));
-    let kit = kit::Kit::of(tc, &pieces);
-    let kit = kit.ok_or_else(|| told::no(Class::CallIllFormed, "omega-has-no-kit", tc.at))?;
-    if let Some(it) = others.iter().find(|it| it.back) {
-        let no = told::no(Class::EntryUnusable, "omega-mark-on-an-entry", it.at);
-        return Err(no.with("entry", Part::Text(it.whole)));
-    }
-    // (a hole behind a `let` has a name)
-    let shown = |tc: &mut Tc| {
-        let written = tc.first_open(cx, goal).map(|_| tc.m.quote(cx, goal));
-        tc.m.first_in_term(written?)
-    };
-    if let Some(open) = hand::unknown(tc, cx, goal).or_else(|| shown(tc)) {
-        return Err(told::not_determined(tc, (goal, "the goal", tc.at), open));
-    }
-    let mut call = Call::new(tc, kit, (cx, goal), false);
-    (call.later.past, call.later.functions) = (PAST, FUNCTIONS);
-    (call.later.lemmas, call.later.by_lemmas) = (u64::MAX, true);
-    call.take_the_list(others)?;
-    let done = catch_unwind(AssertUnwindSafe(|| call.all_passes())).unwrap_or_else(|stop| {
-        call.tc.doing = told::doing(&mut call);
-        resume_unwind(stop)
-    });
-    let proof = call.with_what_is_unread(done)?;
-    Ok(Made::of(proof))
-}
-
-/// What [`closes`] comes to.
-pub enum Closed {
-    Proof(Tm),
-    /// no goal for `omega`
-    NotRead,
-    Refused(Box<No>),
-    /// the share that ran out
-    GaveUp(u64),
-}
-
-/// Search asks for a proof of a type of a context. The first try goes by what is in reach, by `listed` (values with their types) and by
-/// fields; the second adds `lemmas`, which are dear to make, and the functions at hand. `spent` counts what second tries have taken
-/// for the one and for the other.
-pub fn closes(
-    tc: &mut Tc,
-    at: (Cx, Val),
-    (pieces, fits): (&[kit::Piece], u64),
-    listed: &[(Val, Val)],
-    lemmas: &mut dyn FnMut(&mut Tc) -> Vec<Function>,
-    spent: &mut [u64; 2],
-) -> Res<Closed> {
-    let share = |n: u64| n * fits.clamp(100, 1000) / 1000;
-    let Some(mut call) = Call::of_search(tc, at, pieces) else {
-        return Ok(Closed::NotRead);
-    };
-    let alone = |call: &mut Call| {
-        call.take_values(listed);
-        call.pass()
-    };
-    let first = match call.on_a_share(share(SHARE), alone) {
-        None => return Ok(Closed::GaveUp(share(SHARE))),
-        Some(Ok(proof)) => return Ok(Closed::Proof(proof)),
-        Some(Err(no)) if no.code == told::TOO_MANY_PARTS => return Ok(Closed::Refused(no)),
-        Some(Err(no)) => no,
-    };
-    let left =
-        [(FOR_LEMMAS, spent[0]), (FUNCTIONS, spent[1])].map(|it| share(it.0).saturating_sub(it.1));
-    let with_lemmas = |call: &mut Call| {
-        let all = if left[0] > 0 {
-            lemmas(call.tc)
-        } else {
-            Vec::new()
+    /// What the class is, by its writings in sight.
+    fn settle(&mut self, it: Atom) {
+        let looks = Vec::from_iter(self.writings(it).to_vec().into_iter().map(|v| self.top(v)));
+        let Some(first) = looks.first() else {
+            return;
         };
-        call.take_functions(all);
-        (
-            [call.later.lemmas, call.later.functions],
-            call.later.by_lemmas,
-        ) = (left, true);
-        call.all_passes()
-    };
-    let from = call.tc.steps();
-    let second = crate::tc::within(&mut call, |it| it.tc, left[0] + left[1], with_lemmas);
-    let functions = left[1] - call.later.functions.min(left[1]);
-    spent[0] += (call.tc.steps() - from).saturating_sub(functions);
-    spent[1] += functions;
-    Ok(match second.unwrap_or(Err(first)) {
-        Ok(proof) => Closed::Proof(proof),
-        Err(no) if no.code == told::NOT_READ => Closed::NotRead,
-        Err(no) => Closed::Refused(no),
-    })
-}
+        let told = looks.iter().find_map(|look| match look.shape {
+            Shape::Op(op, a, b) => Some(Is::Op(op, a, b)),
+            Shape::Pred(a) => Some(Is::Pred(a)),
+            _ => None,
+        });
+        let is = self.or_a_power(told.unwrap_or(Is::Plain), first.head);
+        let [folded, head] = self.compared_as(first);
+        let class = self.class_mut(it);
+        (class.is, class.folded, class.head, class.after) = (is, folded, head, None);
+        self.known.forms.forget();
+    }
 
-/// Advice for search's refusal: an equation with a flag at hand, like `t ≡ true`, of which nothing could be made, by its type.
-pub fn flag_advice(
-    tc: &mut Tc,
-    cx: Cx,
-    pieces: &[kit::Piece],
-    listed: &[(Val, Val)],
-    lemmas: Vec<Function>,
-) -> Option<Val> {
-    let mut call = Call::of_search(tc, (cx, Val::NONE), pieces)?;
-    call.take_values(listed);
-    call.take_functions(lemmas);
-    (call.later.lemmas, call.later.by_lemmas) = (FOR_LEMMAS, true);
-    let mut laid = call.laid_out(true);
-    call.add_fields(cx, true, &mut laid);
-    call.turn(&laid.items);
-    call.flag(&laid.items)
+    /// The value that is compared, and the head form. An operation is compared by its operands.
+    fn compared_as(&mut self, look: &Look) -> [Val; 2] {
+        match look.shape {
+            Shape::Op(..) => [look.head; 2],
+            Shape::Pred(_) => [look.folded, self.tc.m.force(look.head)],
+            _ => [look.folded, look.head],
+        }
+    }
+
+    fn new_class(&mut self, is: Is, folded: Val, head: Val) -> Atom {
+        let all = &mut self.known.atoms;
+        all.all.push(Class {
+            is,
+            writings: Vec::new(),
+            anywhere: Vec::new(),
+            folded,
+            head,
+            prints: None,
+            own: true,
+            after: None,
+        });
+        Atom(all.all.len() as u32 - 1)
+    }
+
+    /// The class with which the term converts, or a new one. `told`: its operands have told that there is none.
+    fn among_its_kin(&mut self, folded: Val, head: Val, told: bool) -> Atom {
+        if told || head.tag() == Tag::Var {
+            return self.new_class(Is::Plain, folded, head);
+        }
+        let family = self.family(head);
+        let first = self.known.atoms.kin.get(&family).map(|it| it.all[0]);
+        let Some(first) = first else {
+            let it = self.new_class(Is::Plain, folded, head);
+            self.known.atoms.kin.entry(family).or_default().all.push(it);
+            return it;
+        };
+        // (the first of its kin is looked at when there is a second)
+        if self.class(first).prints.is_none() {
+            let prints = self.prints(self.class(first).head);
+            self.filed(family, first, prints);
+        }
+        let (prints, all) = (self.prints(head), &self.known.atoms);
+        let (kin, seen) = (&all.kin[&family], prints.iter().all(Option::is_some));
+        let alike = seen.then(|| all.by_prints.get(&(family, prints.clone())));
+        let others = if seen { &kin.unseen } else { &kin.all };
+        let may_be = |it: &&Atom| {
+            let its = all.all[it.0 as usize].prints.as_deref().unwrap_or_default();
+            (its.iter().zip(&*prints)).all(|(a, b)| a.is_none() || b.is_none() || a == b)
+        };
+        let looked = others.len() as u64;
+        let alike = alike.flatten().into_iter().flatten();
+        let in_sight = |it: &&Atom| !all.all[it.0 as usize].writings.is_empty();
+        let likely = alike.chain(others.iter().filter(may_be)).filter(in_sight);
+        let likely = Vec::from_iter(likely.copied());
+        self.toil(looked / 4);
+        let (depth, nat) = (self.known.atoms.depth as usize, self.kit.numbers);
+        for it in likely {
+            let other = self.class(it).folded;
+            if self.tc.m.conv(depth, nat, other, folded) {
+                return it;
+            }
+        }
+        let it = self.new_class(Is::Plain, folded, head);
+        (self.known.atoms.kin.entry(family).or_default().all).push(it);
+        self.filed(family, it, prints);
+        it
+    }
+
+    fn filed(&mut self, family: u64, it: Atom, prints: Rc<[Option<u64>]>) {
+        self.class_mut(it).prints = Some(prints.clone());
+        let all = &mut self.known.atoms;
+        match prints.iter().all(Option::is_some) {
+            true => all.by_prints.entry((family, prints)).or_default().push(it),
+            false => all.kin.entry(family).or_default().unseen.push(it),
+        }
+    }
+
+    /// Of a head form or a call: a mark for its outermost frame or its head, the arguments there, and what the frame stands on.
+    fn layer(&mut self, v: Val) -> (u64, Run<'h>, Option<Val>) {
+        self.toil(1);
+        let (mark, below) = match self.tc.m.view(v) {
+            View::App(f, args) => return (0, args, Some(self.tc.m.force(f))),
+            View::Rigid(d, _, args) | View::Call(d, _, args) => {
+                return (1 << 32 | u64::from(d.0), args, None);
+            }
+            View::Proj(r, label) => (2 << 32 | u64::from(label.0), Some(r)),
+            View::ExtApp(p, _) => (3 << 32, Some(p)),
+            View::OutS(x) => (4 << 32, Some(x)),
+            View::Elim(_, on, ..) => {
+                let (data, sort) = self.tc.eliminator(v);
+                // (any two elements of an empty type may be equal)
+                let empty = self.tc.m.data(DataId(data)).cons.is_empty();
+                let mark = mix(5 << 32 | u64::from(data), sort.into());
+                (mark, (!empty).then_some(on))
+            }
+            View::Var(l) => (6 << 32 | u64::from(l), None),
+            _ => (7 << 32, None),
+        };
+        (mark, Run::EMPTY, below.map(|it| self.tc.m.force(it)))
+    }
+
+    /// A number for its head and the kinds of its frames, which terms that convert share.
+    fn family(&mut self, v: Val) -> u64 {
+        let (mut way, mut next, mut family) = (Vec::new(), Some(v), 0);
+        while let Some(v) = next {
+            if let Some(&known) = self.known.atoms.families.get(&v) {
+                family = known;
+                break;
+            }
+            let (mark, args, below) = self.layer(v);
+            way.push((v, mark, args.len()));
+            next = below;
+        }
+        for (v, mark, args) in way.into_iter().rev() {
+            // (arguments count one by one, however they are grouped)
+            family = if mark == 0 { family } else { mix(family, mark) };
+            family = (0..args).fold(family, |h, _| mix(h, 1));
+            self.known.atoms.families.insert(v, family);
+        }
+        family
+    }
+
+    /// Of each argument.
+    fn prints(&mut self, v: Val) -> Rc<[Option<u64>]> {
+        let (mut all, mut next) = (Vec::new(), Some(v));
+        while let Some(v) = next {
+            let (_, args, below) = self.layer(v);
+            self.toil(args.len() as u64);
+            all.extend(args.iter().rev().map(|x| self.tc.m.print_of(x)));
+            next = below;
+        }
+        all.into()
+    }
+
+    /// The product of these atoms, which are sorted.
+    pub fn monomial(&mut self, factors: Vec<Atom>) -> Atom {
+        self.toil(1 + factors.len() as u64 / 4);
+        if let [it] = factors[..] {
+            return it;
+        }
+        if let Some(&known) = self.known.atoms.monomials.get(&factors[..]) {
+            return known;
+        }
+        let factors = Rc::<[Atom]>::from(factors);
+        let it = self.new_class(Is::Monomial(factors.clone()), Val::NONE, Val::NONE);
+        self.known.atoms.monomials.insert(factors, it);
+        it
+    }
+
+    /// The operation at these numbers, as a value.
+    pub fn operation(&mut self, cx: Cx, op: K, args: &[Val]) -> Val {
+        let (d, lv) = (self.kit.def(op), Lenv::new(Levels::NONE, cx.held()));
+        self.tc.m.call_value(d, lv, args)
+    }
+
+    /// The number of which the atom computes to the predecessor, though no text writes it so.
+    pub fn computes_to_a_predecessor(&mut self, cx: Cx, it: Atom) -> Option<Val> {
+        let class = self.class(it);
+        if let Some(known) = class.after {
+            return known;
+        }
+        let (head, folded) = (class.head, class.folded);
+        let found = match self.tc.m.view(head) {
+            View::Elim(_, on, ..) if self.tc.eliminator(head).0 == self.kit.nat.0.0 => {
+                let (depth, nat) = (self.known.atoms.depth as usize, self.kit.numbers);
+                let less = self.operation(cx, K::Pred, &[on]);
+                let same = (self.tc).a_look(A_LOOK, |tc| tc.m.conv(depth, nat, folded, less));
+                (same == Some(true)).then_some(on)
+            }
+            _ => None,
+        };
+        self.class_mut(it).after = Some(found);
+        found
+    }
 }

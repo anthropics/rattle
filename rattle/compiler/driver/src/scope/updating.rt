@@ -1,291 +1,286 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Brings a scope up to date after an edit, if that needs no new round.
+//! The passes' buffers, which a thread reuses from one item to the next.
 
-use crate::batch::{Kind, Member};
-use crate::error::Failure;
-use crate::evaluate::{EVALUATED, evaluated_key, evaluation_key, unnoted_key};
-use crate::macros;
-use crate::query::Key;
-use crate::scope::source;
-use crate::session::Session;
+use crate::passes::Claim;
+use crate::passes::locations::Printed;
 use base::ItemId;
-use pool::Pool;
-use resolve::Changes;
-use std::sync::Arc;
-use syntax::ParsedFile;
-use traits::Impls;
-use types::Item;
+use std::collections::{HashMap, HashSet};
+use std::mem::swap;
+use std::sync::{Arc, Mutex};
+use typeck::{Promoting, Tree};
+use types::{Inference, Items, KeptMarks, Tested};
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Update {
-    /// The whole crate has to resolve again.
-    Refused,
-    /// Each item and each batch is as it was, but for its text.
-    Bodies,
-    Items,
+#[derive(Drop)]
+pub struct Scratch {
+    pub(crate) syntax: syntax::Scratch,
+    pub(crate) inference: Inference,
+    pub(crate) typeck: typeck::Scratch,
+    pub(crate) elaborate: elaborate::Scratch,
+    pub(crate) borrowck: borrowck::Scratch,
+    pub(crate) lower: lower::Scratch,
+    pub(crate) codegen: codegen::Scratch,
+    /// The memory of types that were set aside.
+    spare_types: Vec<Box<Types>>,
+
+    /// The items that are being lowered for the interpreter.
+    pub(crate) loading: HashSet<ItemId>,
+    /// The function that is being checked again, with more of its borrows promoted.
+    pub(crate) promoting: Option<(ItemId, Promoting)>,
+    /// What computing values has loaded and looked up, since this was last cleared.
+    pub(crate) evaluation_reads: Vec<ItemId>,
+    /// The item of each static that computing has loaded. A value may point to another item's.
+    pub(crate) owners: HashMap<ItemId, ItemId>,
+    /// The ids of the parts that have been made up, since this was last cleared.
+    pub(crate) claims: Vec<Claim>,
+    /// Likewise, the locations that have been put in code.
+    pub(crate) printed: Vec<Printed>,
+    /// The constant that each item's body was seen to wait for, so that its next user needn't check it.
+    pub(crate) awaited: HashMap<ItemId, ItemId>,
 }
 
-/// Stops at the first edit that it has to refuse.
-pub(super) fn update_in_place(session: &mut Session, pool: &Pool) -> Result<Update, Failure> {
-    let Some(edited) = session.edited.take() else {
-        return Ok(Update::Refused);
-    };
-    let Some(is_unused) = update_below(session) else {
-        return Ok(Update::Refused);
-    };
-    session.are_outputs_kept = is_unused && edited.is_empty();
+/// What checking a body's types leaves for elaborating it.
+#[derive(Drop)]
+pub(crate) struct Types {
+    pub(crate) inference: Inference,
+    pub(crate) tree: Tree,
+}
 
-    // An update from below changes none of the crate's own items.
-    let mut keeps_items = true;
-    for (module, file) in files_of(session, &edited) {
-        let Some((changes, members)) = update_file(session, module, &file, pool) else {
-            return Ok(Update::Refused);
-        };
-        forget_affected(session, &changes);
-        let groups = match session.batches.group(session.items(), &[members]) {
-            Ok(groups) => groups,
-            Err(failure) => {
-                mark_affected(session, &changes);
-                return Err(failure);
-            }
-        };
-        keeps_items &= changes.is_empty() && session.has_groups(module, &groups);
-        session.set_batches(module, file, groups);
-        if !absorb(session, changes) {
-            return Ok(Update::Refused);
+impl Scratch {
+    pub(crate) fn promoting_in(&self, id: ItemId) -> Promoting {
+        match &self.promoting {
+            Some((function, promoting)) if *function == id => promoting.clone(),
+            _ => Promoting::least(),
         }
     }
-    if !session.are_outputs_kept {
-        session.passes.scope.definitions.index_members_again();
-    }
-    Ok(match session.passes.scope.definitions.close(pool) {
-        Ok(()) if keeps_items => Update::Bodies,
-        Ok(()) => Update::Items,
-        Err(_) => Update::Refused,
-    })
-}
 
-/// Gives `false` if the update isn't enough.
-fn absorb(session: &mut Session, mut changes: Changes) -> bool {
-    let is_enough = keeps_constants(session, &changes) && !takes_private_id(session, &changes);
-    // A value may have run what changed.
-    if !changes.is_empty() {
-        add_values(&mut changes);
-    }
-    note_changes(session, &changes);
-    is_enough
-}
-
-fn files_of(session: &Session, modules: &[ItemId]) -> Vec<(ItemId, Arc<ParsedFile>)> {
-    let mut files = Vec::new();
-    for module in &session.modules {
-        if modules.contains(&module.id()) {
-            files.push((module.id(), module.file().clone()));
-        }
-    }
-    files
-}
-
-/// Takes in the dependencies' new interfaces of both kinds, and says whether no output used what has
-/// changed.
-fn update_below(session: &mut Session) -> Option<bool> {
-    let different = update_imported(session)?;
-    let Some(mut changes) = update_dependencies(session) else {
-        recompute_values(session);
-        return None;
-    };
-    let is_enough = keeps_constants(session, &changes) && !takes_private_id(session, &changes);
-
-    let mut ids: Vec<ItemId> = changes.keys().iter().copied().collect();
-    let is_narrow = match &different {
-        Some(more) if is_enough && stays_below(session, &changes) => {
-            changes.add_children(EVALUATED);
-            for &id in more {
-                changes.add(evaluated_key(id));
-            }
-            ids.extend_from_slice(more);
-            if !ids.is_empty() {
-                changes.add(unnoted_key());
-            }
-            true
-        }
-        _ => {
-            add_values(&mut changes);
-            false
-        }
-    };
-    let was_read = note_changes(session, &changes);
-    let is_apart = is_narrow && uses_none(session, &ids);
-    session.are_imports_new &= !is_apart;
-    session.note_new_imports();
-    if !is_apart && !(is_narrow && ids.is_empty()) || was_read && may_be_held(session, &changes) {
-        session.forget_outputs();
-    } else if was_read {
-        session.lasting.forget_exported();
-    }
-    is_enough.then_some(is_apart && !was_read && !session.is_interface_stale)
-}
-
-fn forget_affected(session: &mut Session, changes: &Changes) {
-    if changes.is_empty() {
-        return;
-    }
-    if changes.is_of_functions() || changes.only_adds() {
-        session.lasting.forget_exported();
-    } else {
-        session.forget_outputs();
-    }
-}
-
-/// Whether none of the crate's own items counts as changed.
-fn stays_below(session: &Session, changes: &Changes) -> bool {
-    changes.is_listed() && !changes.reaches_own(&session.passes.scope.definitions)
-}
-
-/// Whether a future or a returned `impl Trait` may hold what has changed. It may then lose a marker that
-/// a body assumed, while all MIR stays the same.
-fn may_be_held(session: &Session, changes: &Changes) -> bool {
-    let readers = session.readers_of(changes);
-    readers.iter().any(|it| it.kind == Kind::AsyncFunctions)
-}
-
-/// Whether no output of the crate has anything of these items of other crates.
-fn uses_none(session: &Session, ids: &[ItemId]) -> bool {
-    session.given.omits_unused_impls
-        && session.exported.iter().all(|it| it.ignores(ids))
-        && ids.iter().all(|&id| {
-            session.last_value(Key::Layout(id)).is_none()
-                && session.last_value(Key::Header(id)).is_none()
-                && session.last_imports.binary_search(&id).is_err()
-                && !session.claims.has(id)
-                && !session.lasting.has_reached(id)
-                && !session.in_frames.contains(&id)
+    pub fn new() -> Box<Self> {
+        let mut elaborate = elaborate::Scratch::new();
+        elaborate.set_marks_names(false);
+        Box::new(Scratch {
+            syntax: syntax::Scratch::new(),
+            inference: Inference::new(),
+            typeck: typeck::Scratch::new(),
+            elaborate,
+            borrowck: borrowck::Scratch::new(),
+            lower: lower::Scratch::new(),
+            codegen: codegen::Scratch::new(),
+            spare_types: Vec::new(),
+            loading: HashSet::new(),
+            promoting: None,
+            evaluation_reads: Vec::new(),
+            owners: HashMap::new(),
+            claims: Vec::new(),
+            awaited: HashMap::new(),
+            printed: Vec::new(),
         })
-}
-
-/// Gives the ids that have changed, if it can tell.
-fn update_imported(session: &mut Session) -> Option<Option<Vec<ItemId>>> {
-    let imported = session.imported.clone();
-    let scope = &mut session.passes.scope;
-    if scope.computing.imported.is_shared(&imported) {
-        return Some(Some(Vec::new()));
     }
-    let different = scope.computing.imported.differences(&imported);
-    let are_distinct = match &different {
-        Some(ids) => imported.are_distinct(&scope.definitions, ids),
-        None => imported.has_distinct_ids(&scope.definitions),
-    };
-    if !are_distinct {
-        return None;
+
+    /// Sets those of the latest body aside.
+    pub(crate) fn take_types(&mut self) -> Box<Types>
+        ensures {
+            (result.inference ≡ self.old.inference)
+            × (result.tree ≡ self.old.typeck.tree)
+        }
+    {
+        let mut types = self.spare_types.pop().unwrap_or_else(|| {
+            let (inference, tree) = (Inference::new(), Tree::new());
+            Box::new(Types { inference, tree })
+        });
+        self.swap_types(&mut types);
+        types
     }
-    scope.computing.replace_imported(imported)?;
-    Some(different)
-}
 
-/// Has each batch that computed a value checked again.
-pub(super) fn recompute_values(session: &mut Session) {
-    let mut changes = Changes::none();
-    add_values(&mut changes);
-    session.mark_stale(&changes);
-}
+    pub(crate) fn put_back_types(&mut self, mut types: Box<Types>)
+        ensures {
+            (self.new.inference ≡ types.inference) × (self.new.typeck.tree ≡ types.tree)
+        }
+    {
+        self.swap_types(&mut types);
+        self.spare_types.push(types);
+    }
 
-fn add_values(changes: &mut Changes) {
-    changes.add(evaluation_key());
-    changes.add(unnoted_key());
-}
-
-/// Whether a new item has the id of a dependency's private one.
-fn takes_private_id(session: &Session, changes: &Changes) -> bool {
-    for &id in changes.keys().iter() {
-        if session
-            .imported
-            .collides(&session.passes.scope.definitions, id)
-        {
-            return true;
+    /// A thread has one set of buffers for each item of a stage, so those can't all stay large.
+    pub(crate) fn free_large_types(&mut self) {
+        let entries = self.typeck.tree().nodes().len();
+        if entries.max(self.inference.count() as usize) > self.elaborate.entries_per_spare() {
+            self.inference = Inference::new();
+            self.typeck.swap_tree(&mut Tree::new());
         }
     }
-    false
-}
 
-/// Whether the changes reach no constant and no header's number.
-fn keeps_constants(session: &Session, changes: &Changes) -> bool {
-    let reads = &session.passes.scope.computing.reads;
-    reads.is_empty() || !changes.touches(reads)
-}
-
-fn update_dependencies(session: &mut Session) -> Option<Changes> {
-    let scope = &mut session.passes.scope;
-    if scope.has_dependencies(&session.dependencies) {
-        return Some(Changes::none());
-    }
-    let changes = scope
-        .definitions
-        .update_dependencies(&scope.dependencies, &session.dependencies)?;
-    scope.dependencies = session.dependencies.clone();
-    Some(changes)
-}
-
-/// Also gives the file's items.
-fn update_file(
-    session: &mut Session,
-    module: ItemId,
-    new: &Arc<ParsedFile>,
-    pool: &Pool,
-) -> Option<(Changes, Vec<Member>)> {
-    let old = session.batches.files.get(&module)?.file.clone();
-
-    let mut located = Vec::new();
-    for member in session.members_in(module) {
-        located.push((member.id, member.span));
-    }
-
-    let scope = &mut session.passes.scope;
-    let sites = macros::locate_sites(&scope.expansions, module, &mut located);
-    let (before, after) = (source(module, &old), source(module, new));
-    let mut updated = scope.definitions.update_functions(before, &located, after);
-    if updated.is_none() {
-        updated = scope.definitions.add_items(before, &located, after, pool);
-    }
-    let (changes, locations) = match updated {
-        Some(updated) => updated,
-        // Resolving the file again would forget its constants' values.
-        None if scope.computing.files.contains(&module) => return None,
-        None => scope
-            .definitions
-            .update_file(before, &located, after, pool)?,
-    };
-
-    let members = macros::move_sites(&mut scope.expansions, &sites, &locations);
-    scope.computing.move_sites(&members);
-    Some((changes, members))
-}
-
-/// Says whether anything had read what has changed.
-pub(super) fn note_changes(session: &mut Session, changes: &Changes) -> bool {
-    let was_read = mark_affected(session, changes);
-    for item in changes.old_impls() {
-        session.passes.scope.impls.remove(item);
-    }
-    add_impls(&mut session.passes.scope.impls, changes.impls());
-    was_read
-}
-
-fn mark_affected(session: &mut Session, changes: &Changes) -> bool {
-    if matches!(&session.interface, Some(interface) if !session.interface_has_names || interface.may_show(changes))
+    fn swap_types(&mut self, other: &mut Types)
+        ensures taken {
+            (other.new.inference ≡ self.old.inference) × (other.new.tree ≡ self.old.typeck.tree)
+        }
+        ensures given {
+            (self.new.inference ≡ other.old.inference) × (self.new.typeck.tree ≡ other.old.tree)
+        }
     {
-        session.is_interface_stale = true;
+        swap(&mut self.inference, &mut other.inference);
+        self.typeck.swap_tree(&mut other.tree);
     }
-    if changes.is_empty() {
-        return false;
+
+    /// Leaves only the passes' buffers.
+    pub(crate) fn forget(&mut self) {
+        self.loading.clear();
+        self.promoting = None;
+        self.evaluation_reads.clear();
+        self.owners.clear();
+        self.claims.clear();
+        self.awaited.clear();
+        self.printed.clear();
+        self.borrowck.forget_items();
     }
-    session.markers.forget();
-    session.mark_stale(changes)
+
+    pub fn take_owners(&mut self) -> HashMap<ItemId, ItemId> {
+        std::mem::replace(&mut self.owners, HashMap::new())
+    }
+
+    /// Those of `evaluation_reads`, from `first` on, that are in the set.
+    pub fn reads_among(&self, first: usize, set: &HashSet<ItemId>) -> Vec<ItemId> {
+        let mut found = Vec::new();
+        for index in first..self.evaluation_reads.len() {
+            let read = self.evaluation_reads[index];
+            if set.contains(&read) {
+                found.push(read);
+            }
+        }
+        found
+    }
 }
 
-fn add_impls(impls: &mut Impls, items: &[Item]) {
-    for item in items {
-        impls.add(item);
+/// Those not in use. There are never more than there are threads. A build's crates share them.
+#[derive(Drop)]
+pub struct Scratches {
+    spare: Arc<Mutex<Vec<Box<Scratch>>>>,
+}
+
+impl Scratches {
+    pub fn new() -> Self {
+        Scratches {
+            spare: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    pub fn share(&self) -> Self {
+        Scratches {
+            spare: self.spare.clone(),
+        }
+    }
+
+    pub fn take(&self) -> Box<Scratch> {
+        let spare = self.spare.lock().pop();
+        let mut scratch = spare.unwrap_or_else(|| Scratch::new());
+        // It may come from another crate.
+        scratch.forget();
+        scratch
+    }
+
+    pub fn take_all(&self) -> Vec<Box<Scratch>> {
+        std::mem::replace(&mut *self.spare.lock(), Vec::new())
+    }
+
+    pub fn give_back(&self, scratch: Box<Scratch>) {
+        self.spare.lock().push(scratch);
+    }
+}
+
+/// What an earlier step found out by testing a crate's items.
+#[derive(Drop)]
+pub struct LatestMarks {
+    kept: Mutex<Option<KeptMarks>>,
+}
+
+impl LatestMarks {
+    pub fn new() -> Self {
+        LatestMarks {
+            kept: Mutex::new(None),
+        }
+    }
+
+    pub fn new_tested<'a>(&self, items: &'a Items) -> Tested<'a> {
+        match &*self.kept.lock() {
+            Some(kept) => Tested::resume(items, kept),
+            None => Tested::new(items),
+        }
+    }
+}
+
+/// Spares for the marks on items that have passed, so that a thread tests each item once.
+#[derive(Drop)]
+pub struct SpareTested<'a> {
+    items: &'a Items,
+    latest: &'a LatestMarks,
+    spare: Mutex<Vec<Tested<'a>>>,
+}
+
+impl<'a> SpareTested<'a> {
+    pub fn new(items: &'a Items, latest: &'a LatestMarks) -> Self {
+        SpareTested {
+            items,
+            latest,
+            spare: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn take(&self) -> Tested<'a> {
+        let spare = self.spare.lock().pop();
+        match spare {
+            Some(tested) => tested,
+            None => self.latest.new_tested(self.items),
+        }
+    }
+
+    /// Leaves one thread's marks for the next step.
+    pub fn leave_marks(&self) {
+        let kept = self.spare.lock().first().and_then(|it| it.keep());
+        if kept.is_some() {
+            *self.latest.kept.lock() = kept;
+        }
+    }
+
+    pub fn give_back(&self, tested: Tested<'a>) {
+        self.spare.lock().push(tested);
+    }
+
+    pub fn take_lazy(&self) -> LazyTested<'a> {
+        let tested = self.spare.lock().pop();
+        LazyTested {
+            items: self.items,
+            tested,
+        }
+    }
+
+    pub fn give_back_lazy(&self, lazy: LazyTested<'a>) {
+        let LazyTested { tested, .. } = lazy;
+        if let Some(it) = tested {
+            self.give_back(it);
+        }
+    }
+}
+
+/// Marks that cost nothing until they are used.
+#[derive(Drop)]
+pub struct LazyTested<'a> {
+    items: &'a Items,
+    tested: Option<Tested<'a>>,
+}
+
+impl<'a> LazyTested<'a> {
+    pub fn new(items: &'a Items) -> Self {
+        LazyTested {
+            items,
+            tested: None,
+        }
+    }
+
+    pub fn get(&mut self) -> &mut Tested<'a> {
+        let tested = match self.tested.take() {
+            Some(it) => it,
+            None => Tested::new(self.items),
+        };
+        self.tested.insert(tested)
     }
 }

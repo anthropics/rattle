@@ -1,108 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the solvers need of a carrier, and of the numbers with which they compute.
--- A hierarchy of structures gives these records once, as `abbrev`s, so that their operations compute to its own.
-from Prim.Native.Nat use Ordering, suc, zero, ℕ
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use ◌≢◌
-from std.Path use ◌≡◌
+-- What exponents mean, and what the orders decide.
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌*◌, ◌+◌, ◌^◌
+use Prim.Native.Nat.compare
+use native.Nat as Nat
+from solver.Algebra use Holds, IsEq
+from solver.Poly use
+    Exp, Exps, by_order, exps_add, exps_mul, exps_nat, exps_pow, exps_times, insert, mul_exp,
+    order_exp, then
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Holds : Bool → Type 0
-Holds true = Unit
-Holds false = ⊥
+pub by_order_ind {ℓ κ} : {A : Type κ} (P : A → Type ℓ) (o : Ordering) {l e g : A}
+    → P l
+    → (IsEq o → P e)
+    → P g
+    → P (by_order o l e g)
+by_order_ind P Ordering.lt x y z = x
+by_order_ind P Ordering.eq x y z = y tt
+by_order_ind P Ordering.gt x y z = z
 
-abbrev pub IsEq : Ordering → Type 0
-IsEq Ordering.lt = ⊥
-IsEq Ordering.eq = Unit
-IsEq Ordering.gt = ⊥
+pub cond_ind {ℓ κ} :
+    {A : Type κ} (P : A → Type ℓ) (b : Bool) {x y : A} → (Holds b → P x) → P y → P (cond b x y)
+cond_ind P true h k = h tt
+cond_ind P false h k = k
 
--- A commutative semiring. `recip` has no law here: where there is none, give the identity, or a shut function.
-pub record Semiring {ℓ} (R : Type ℓ) : Type ℓ where
-  infixl 65 ◌+◌
-  infixl 70 ◌*◌
-  infixr 75 ◌^◌
-  pub 𝟘 : R
-  pub 𝟙 : R
-  pub ◌+◌ : R → R → R
-  pub ◌*◌ : R → R → R
-  pub ◌^◌ : R → ℕ → R
-  pub nat : ℕ → R
-  pub recip : R → R
-  pub add_assoc : (x y z : R) → x + y + z ≡ x + (y + z)
-  pub add_comm : (x y : R) → x + y ≡ y + x
-  pub add-zero : (x : R) → x + 𝟘 ≡ x
-  pub mul_assoc : (x y z : R) → x * y * z ≡ x * (y * z)
-  pub mul_comm : (x y : R) → x * y ≡ y * x
-  pub mul-one : (x : R) → x * 𝟙 ≡ x
-  pub mul-zero : (x : R) → x * 𝟘 ≡ 𝟘
-  pub mul-add : (x y z : R) → x * (y + z) ≡ x * y + x * z
-  pub pow-zero : (x : R) → x ^ zero ≡ 𝟙
-  pub pow-suc : (x : R) (n : ℕ) → x ^ suc n ≡ x ^ n * x
-  pub nat-zero : nat zero ≡ 𝟘
-  pub nat-suc : (n : ℕ) → nat (suc n) ≡ nat n + 𝟙
+pub of_then : (o p : Ordering) → IsEq (then o p) → IsEq o × IsEq p
+of_then Ordering.lt p t = absurd t
+of_then Ordering.eq p t = (tt, t)
+of_then Ordering.gt p t = absurd t
 
-pub record Ring {ℓ} (R : Type ℓ) : Type ℓ where
-  infixl 65 ◌-◌
-  pub semiring : Semiring R
-  open semiring use *
-  pub neg : R → R
-  pub ◌-◌ : R → R → R
-  pub add-neg : (x : R) → x + neg x ≡ 𝟘
-  pub sub-eq : (x y : R) → x - y ≡ x + neg y
+pub of_compare : (m n : ℕ) → IsEq (compare m n) → m ≡ n
+of_compare zero zero t = refl
+of_compare zero (suc n) t = absurd (subst IsEq (compare.zero-suc n) t)
+of_compare (suc m) zero t = absurd (subst IsEq (compare.suc-zero m) t)
+of_compare (suc m) (suc n) t = ap suc (of_compare m n (subst IsEq (compare.suc-suc m n) t))
 
--- A field with a total inverse, which sends 𝟘 to 𝟘.
-pub record Field {ℓ} (R : Type ℓ) : Type ℓ where
-  infixl 70 ◌/◌
-  pub ring : Ring R
-  open ring use *
-  pub ◌/◌ : R → R → R
-  pub div-eq : (x y : R) → x / y ≡ x * recip y
-  pub mul-recip : (x : R) → x ≢ 𝟘 → x * recip x ≡ 𝟙
-  pub recip-zero : recip 𝟘 ≡ 𝟘
-  pub recip-mul : (x y : R) → recip (x * y) ≡ recip x * recip y
-  pub recip-recip : (x : R) → recip (recip x) ≡ x
+pub of_order_exp : (m n : Exp) → IsEq (order_exp m n) → m ≡ n
+of_order_exp [] [] t = refl
+of_order_exp [] (j ∷ n) t = absurd t
+of_order_exp (i ∷ m) [] t = absurd t
+of_order_exp (i ∷ m) (j ∷ n) t =
+    let u = of_then (compare i j) (order_exp m n) t in
+    ap₂ ◌∷◌ (of_compare i j u.0) (of_order_exp m n u.1)
 
--- The same without negation.
-pub record Semifield {ℓ} (R : Type ℓ) : Type ℓ where
-  infixl 70 ◌/◌
-  pub semiring : Semiring R
-  open semiring use *
-  pub ◌/◌ : R → R → R
-  pub div-eq : (x y : R) → x / y ≡ x * recip y
-  pub mul-recip : (x : R) → x ≢ 𝟘 → x * recip x ≡ 𝟙
-  pub recip-zero : recip 𝟘 ≡ 𝟘
-  pub recip-mul : (x y : R) → recip (x * y) ≡ recip x * recip y
-  pub recip-recip : (x : R) → recip (recip x) ≡ x
+-- element i, or the first argument
+abbrev pub at {ℓ} : {A : Type ℓ} → A → List A → ℕ → A
+at d [] i = d
+at d (x ∷ ρ) zero = x
+at d (x ∷ ρ) (suc i) = at d ρ i
 
-abbrev pub semifield {ℓ} : {R : Type ℓ} → Field R → Semifield R
-semifield F = record {
-  semiring = F.ring.semiring;
-  ◌/◌ = F.◌/◌;
-  div-eq = F.div-eq;
-  mul-recip = F.mul-recip;
-  recip-zero = F.recip-zero;
-  recip-mul = F.recip-mul;
-  recip-recip = F.recip-recip;
-}
+mod _ (σ : List ℕ) where
+  abbrev pub exp : Exp → ℕ
+  exp [] = 1
+  exp (i ∷ e) = at 0 σ i * exp e
 
--- Numbers that compute. They need no law: `Cast` says what they mean.
-pub record Numbers (C : Type 0) : Type 0 where
-  pub one : C
-  pub add : C → C → C
-  pub mul : C → C → C
-  pub of_nat : ℕ → C
-  pub is_zero : C → Bool
-  pub compare : C → C → Ordering
-  -- numbers whose product it is, primes where they are found; the product is tested
-  pub factors : C → List C
+  abbrev pub exps : Exps → ℕ
+  exps [] = 0
+  exps (x ∷ s) = exp x.1 * suc x.0 + exps s
 
-pub record Cast {ℓ} {R : Type ℓ} {C : Type 0} (S : Semiring R) (K : Numbers C) : Type ℓ where
-  pub cast : C → R
-  pub cast-one : cast K.one ≡ S.𝟙
-  pub cast-add : (c d : C) → cast (K.add c d) ≡ S.◌+◌ (cast c) (cast d)
-  pub cast-mul : (c d : C) → cast (K.mul c d) ≡ S.◌*◌ (cast c) (cast d)
-  pub cast-nat : (n : ℕ) → cast (K.of_nat n) ≡ S.nat n
-  pub of_is_zero : (c : C) → Holds (K.is_zero c) → cast c ≡ S.𝟘
-  pub of_compare : (c d : C) → IsEq (K.compare c d) → cast c ≡ cast d
+  exp-insert : (i : ℕ) (n : Exp) → exp (insert i n) ≡ at 0 σ i * exp n
+  exp-insert i [] = refl
+  exp-insert i (j ∷ n) =
+      by_order_ind (λ r. exp r ≡ at 0 σ i * exp (j ∷ n)) (compare i j)
+        (ap (λ w. at 0 σ j * w) (exp-insert i n) ∙ Nat.mul_left_comm _ _ _) (λ _. refl) refl
+
+  pub exp-mul : (m n : Exp) → exp (mul_exp m n) ≡ exp m * exp n
+  exp-mul [] n = sym (Nat.one-mul _)
+  exp-mul (i ∷ m) n =
+      exp-insert i (mul_exp m n) ∙ ap (λ w. at 0 σ i * w) (exp-mul m n) ∙ sym (Nat.mul_assoc _ _ _)
+
+  pub exps-nat : (n : ℕ) → exps (exps_nat n) ≡ n
+  exps-nat zero = refl
+  exps-nat (suc n) = omega
+
+  pub exps-add : (s t : Exps) → exps (exps_add s t) ≡ exps s + exps t
+  exps-add [] t = omega
+  exps-add (x ∷ s) t = ap (λ w. exp x.1 * suc x.0 + w) (exps-add s t) ∙ sym (Nat.add_assoc _ _ _)
+
+  regroup : (a b k l : ℕ) → a * b * suc (k * l + k + l) ≡ a * suc k * (b * suc l)
+  regroup a b k l = omega
+
+  exps-times : (k : ℕ) (e : Exp) (t : Exps) → exps (exps_times k e t) ≡ exp e * suc k * exps t
+  exps-times k e [] = sym (Nat.mul-zero _)
+  exps-times k e (x ∷ t) =
+      ap₂ ◌+◌ (ap (λ w. w * suc (k * x.0 + k + x.0)) (exp-mul e x.1) ∙ regroup _ _ k x.0)
+        (exps-times k e t)
+      ∙ sym (Nat.mul-add _ _ _)
+
+  pub exps-mul : (s t : Exps) → exps (exps_mul s t) ≡ exps s * exps t
+  exps-mul [] t = sym (Nat.zero-mul _)
+  exps-mul (x ∷ s) t =
+      exps-add (exps_times x.0 x.1 t) (exps_mul s t)
+      ∙ ap₂ ◌+◌ (exps-times x.0 x.1 t) (exps-mul s t)
+      ∙ sym (Nat.add-mul _ _ _)
+
+  pub exps-pow : (s : Exps) (n : ℕ) → exps (exps_pow s n) ≡ exps s ^ n
+  exps-pow s zero = sym (Nat.pow-zero _)
+  exps-pow s (suc n) =
+      exps-mul (exps_pow s n) s ∙ ap (λ w. w * exps s) (exps-pow s n) ∙ sym (Nat.pow-suc _ n)

@@ -1,183 +1,257 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sums of four products of bytes, where one factor of each is a small number.
+//! Products of lanes that were widened, as long products of the narrow lanes. The rules wait for
+//! the last walk, since those of `products`, `dots` and `packs` read the wide lines.
 
-ghost { from Rattle.lanes_theory.specs.Lemmas.Multiplying.Dots use SmallPairs };
-ghost { from Rattle.machine.types use Width };
-ghost { from Rattle.mid.types use BinOp, LaneOp, Operand, VectorOp };
 ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
 ghost {
-  from Rattle.simplify.specs.Walk.Told.Sides use
-    DotOf, Parted, PartedNumber, SidesLive, Weighed, Weighs
+  from Rattle.simplify.specs.Walk.Told.Long use
+    DefinedBy, Extended, HalfOf, Halved, MovedFrom, NarrowOf, long_op, narrow
 };
-ghost { from Rattle.simplify.specs.Walk.Told.Units use IsWord };
+ghost { from Rattle.simplify.specs.Walk.Told.Sides use Divided as Divided_ };
+ghost { from Rattle.simplify.specs.Walk.Told.Units use SameIf, SameWord };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::lanes::choosing::masks::{AND, defined, is_word};
-use crate::walk::lanes::sides::Sides;
-use crate::walk::lanes::{Line, beside, sides};
-use crate::walk::state::Walk;
+use crate::walk::lanes::choosing::masks::defined;
+use crate::walk::lanes::divided::each_lane;
+use crate::walk::lanes::{Line, beside, moved, numbered};
+use crate::walk::state::{Dest, Stage, Walk};
 use machine::Width;
 use mid::{BinOp, LaneOp, Operand, Reg, VectorOp};
 use mid_func::lanes;
-use mid_func::operand::{imm, same};
+use mid_func::operand::{imm, reg, same};
 use support::word;
 
-const MUL_ADD: LaneOp = LaneOp::Vector {
-    op: VectorOp::MulAdd,
-};
+const MUL: LaneOp = LaneOp::Each { op: BinOp::Mul };
 
-const MUL_ADD_BYTES: LaneOp = LaneOp::Vector {
-    op: VectorOp::MulAddBytes,
-};
-
-const SHR: LaneOp = LaneOp::Vector { op: VectorOp::Shr };
-
-const EVEN_BYTES: u64 = 0x00FF_00FF_00FF_00FF;
-
-/// Whether the line keeps the even bytes of its left operand.
-fn is_even_bytes(w: &Walk, line: Line) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) line.rhs }
-    ensures {
-        T result → (line.op ≡ LaneOp.Each BinOp.And) × IsWord w.now line.rhs 0x00FF00FF00FF00FF
-    }
-{
-    lanes::same(line.op, AND) && is_word(w, line.rhs, EVEN_BYTES)
-}
-
-/// Whether the line moves the odd bytes of its left operand down.
-fn is_odd_bytes(line: Line) -> bool
-    ensures {
-        T result
-        → (line.op ≡ LaneOp.Vector VectorOp.Shr) × (line.w ≡ Width.W16) × (line.rhs ≡ Operand.Imm 8)
-    }
-{
-    lanes::same(line.op, SHR) && line.w == Width::W16 && same(line.rhs, imm(8))
-}
-
-/// The word whose even bytes and whose odd bytes these are.
-fn parted(w: &Walk, even: Operand, odd: Operand) -> Option<Operand>
-    requires { WalkOk w.now × Live (out_of w.now) even × Live (out_of w.now) odd }
-    ensures { Parted w.now even odd result }
-{
-    let low = defined(w, even)?;
-    let high = defined(w, odd)?;
-    if is_even_bytes(w, low) && is_odd_bytes(high) && same(low.lhs, high.lhs) {
-        Some(low.lhs)
-    } else {
-        None
-    }
-}
-
-/// The same, as a number.
-fn known(w: &Walk, even: Operand, odd: Operand) -> Option<u64>
-    requires { WalkOk w.now × Live (out_of w.now) even × Live (out_of w.now) odd }
-    ensures { PartedNumber w.now even odd result }
-{
-    let low = w.t.values.known_of(even);
-    let high = defined(w, odd)?;
-    let whole = w.t.values.known_of(high.lhs);
-    if is_odd_bytes(high) && whole.is_exact() && low.is_exact() && low.lo == whole.lo & EVEN_BYTES {
-        Some(whole.lo)
-    } else {
-        None
-    }
-}
-
-/// Whether each two bytes come to at most 127, so that 255 times their sum fits 15 bits.
-fn are_small(weights: u64) -> bool
-    ensures { T result → SmallPairs weights }
-{
-    for k in 0..4u32 {
-        let pair = weights >> (16 * k);
-        if word::low(Width::W8, pair) + word::low(Width::W8, pair >> 8) > 127 {
-            return false;
-        }
-    }
-    true
-}
-
-/// Each 32-bit lane of the sum is the four bytes of that lane of `bytes`, weighed by the same four
-/// bytes of `weights`.
+/// The lanes of the low or the high half of `of`, which were extended to twice their width with
+/// their signs.
 #[derive(Clone, Copy)]
-struct Dot {
-    bytes: Operand,
-    weights: u64,
+pub struct Narrow {
+    pub of: Operand,
+    pub high: bool,
 }
 
-fn dot_of(w: &Walk, line: Line) -> Option<Dot>
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
-    ensures { DotOf w.now line result }
+impl Narrow {
+    fn new(of: Operand, high: bool) -> Narrow
+        ensures { result ≡ narrow of high }
+    {
+        Narrow { of, high }
+    }
+}
+
+/// What the word was widened from, out of lanes of the width `half`.
+fn narrow_of(w: &Walk, half: Width, a: Operand) -> Option<Narrow>
+    requires { WalkOk w.now × Live (out_of w.now) a }
+    ensures { NarrowOf w.now half a result }
 {
-    let even = defined(w, line.lhs)?;
-    let odd = defined(w, line.rhs)?;
-    if !lanes::same(even.op, MUL_ADD) || !lanes::same(odd.op, MUL_ADD) {
+    let line = defined(w, a)?;
+    let LaneOp::Vector { op } = line.op else {
+        return None;
+    };
+    if line.w != half {
         return None;
     }
-    let bytes = parted(w, even.lhs, odd.lhs)?;
-    let weights = known(w, even.rhs, odd.rhs)?;
-    if are_small(weights) {
-        Some(Dot { bytes, weights })
+    match op {
+        VectorOp::ExtendLow => Some(Narrow::new(line.rhs, false)),
+        VectorOp::ExtendHigh => Some(Narrow::new(line.rhs, true)),
+        _ => None,
+    }
+}
+
+fn long_op(x: Narrow) -> LaneOp
+    ensures { result ≡ long_op x }
+{
+    let op = match x.high {
+        false => VectorOp::MulLongLow,
+        true => VectorOp::MulLongHigh,
+    };
+    LaneOp::Vector { op }
+}
+
+/// The width of the narrow lanes, if the line is a product in the last walk.
+fn half_of(w: &Walk, line: Line) -> Option<Width>
+    ensures { HalfOf line result }
+{
+    if w.stage != Stage::Last || !lanes::same(line.op, MUL) {
+        return None;
+    }
+    match line.w {
+        Width::W8 => None,
+        Width::W16 => Some(Width::W8),
+        Width::W32 => Some(Width::W16),
+        Width::W64 => Some(Width::W32),
+    }
+}
+
+/// A product of two words that were widened alike.
+pub fn of_widened(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
+{
+    let half = half_of(w, line)?;
+    let x = narrow_of(w, half, line.lhs)?;
+    let y = narrow_of(w, half, line.rhs)?;
+    let op = long_op(x);
+    if x.high != y.high || !lanes::has(&w.t.lanes, op, half) {
+        return None;
+    }
+    Some(Line {
+        op,
+        w: half,
+        lhs: x.of,
+        rhs: y.of,
+    })
+}
+
+const ADD: LaneOp = LaneOp::Each { op: BinOp::Add };
+
+const WIDE: LaneOp = LaneOp::Vector {
+    op: VectorOp::MulWide,
+};
+
+const UP: LaneOp = LaneOp::Vector { op: VectorOp::Shl };
+
+const DOWN: LaneOp = LaneOp::Vector { op: VectorOp::Shr };
+
+/// The line that wrote the word, if it does `op` at that width.
+pub fn defined_by(w: &Walk, a: Operand, op: LaneOp, width: Width) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) a }
+    ensures { DefinedBy w.now a op width result }
+{
+    let line = defined(w, a)?;
+    if lanes::same(line.op, op) && line.w == width {
+        Some(line)
     } else {
         None
     }
 }
 
-/// The dot of the line on the other word of the vector register, or `own` where there is none, so
-/// that `written` can write both side by side.
-fn mate_of(w: &Walk, dst: Reg, line: Line, own: Dot) -> Dot
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+/// The word that a shift by 32 made `a` of.
+pub fn moved_from(w: &Walk, a: Operand, op: LaneOp) -> Option<Operand>
+    requires { WalkOk w.now × Live (out_of w.now) a }
+    ensures { MovedFrom w.now a op result }
 {
-    let Some(other) = beside::mate(w, dst) else {
-        return own;
-    };
-    let mate = Line {
-        op: line.op,
-        w: line.w,
-        lhs: sides::with_mate(w, line.lhs, other.lhs).mate,
-        rhs: sides::with_mate(w, line.rhs, other.rhs).mate,
-    };
-    match dot_of(w, mate) {
-        Some(dot) => dot,
-        None => own,
+    let line = defined_by(w, a, op, Width::W64)?;
+    if same(line.rhs, imm(32)) {
+        Some(line.lhs)
+    } else {
+        None
     }
 }
 
-/// The bytes of each side, weighed by a number for each, and added in two steps.
-fn written(w: &mut Walk, bytes: Sides, own: u64, mate: u64) -> Sides
-    requires { WalkOk w.old × SidesLive w.old bytes }
-    ensures { Weighs w.old w.new bytes own result }
+fn same_pair(a: Operand, b: Operand, line: Line) -> bool
+    ensures { T result → (a ≡ line.lhs) × (b ≡ line.rhs) }
 {
-    let weights = Sides {
-        own: sides::number(w, own).own,
-        mate: sides::number(w, mate).own,
-    };
-    let pairs = sides::step(w, MUL_ADD_BYTES, Width::W8, bytes, weights);
-    let ones = sides::number(w, lanes::units(Width::W16));
-    sides::step(w, MUL_ADD, Width::W16, pairs, ones)
+    same(a, line.lhs) && same(b, line.rhs)
 }
 
-fn is_sum(line: Line) -> bool
-    ensures { T result → (line.op ≡ LaneOp.Each BinOp.Add) × (line.w ≡ Width.W32) }
+/// The product of two words, which lowering writes as three products of their halves where the
+/// machine has none.
+fn of_parts(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
 {
-    lanes::same(line.op, LaneOp::Each { op: BinOp::Add }) && line.w == Width::W32
+    if !lanes::same(line.op, ADD) {
+        return None;
+    }
+    if line.w != Width::W64 {
+        return None;
+    }
+    let low = defined_by(w, line.lhs, WIDE, Width::W32)?;
+    let upper = moved_from(w, line.rhs, UP)?;
+    let mixed = defined_by(w, upper, ADD, Width::W64)?;
+    let one = defined_by(w, mixed.lhs, WIDE, Width::W32)?;
+    let other = defined_by(w, mixed.rhs, WIDE, Width::W32)?;
+    let a = moved_from(w, one.lhs, DOWN)?;
+    let b = moved_from(w, other.rhs, DOWN)?;
+    if !same_pair(a, one.rhs, low) {
+        return None;
+    }
+    if !same_pair(other.lhs, b, low) {
+        return None;
+    }
+    Some(Line {
+        op: MUL,
+        w: Width::W64,
+        lhs: low.lhs,
+        rhs: low.rhs,
+    })
 }
 
-pub fn weighed(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
+/// The same as `of_widened`, for a product in three parts.
+pub fn of_widened_parts(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
+{
+    let whole = of_parts(w, line)?;
+    of_widened(w, whole)
+}
+
+/// A lane of the width `half`, at twice that width.
+fn extended(half: Width, lane: u64) -> u64
+    ensures { Extended half lane result }
+{
+    word::low(lanes::twice(half), word::sign_extend(half, lane))
+}
+
+/// The number that each lane of the word holds, cut to the width `half`, if extending it gives the
+/// lane back.
+fn halved(w: &Walk, half: Width, a: Operand) -> Option<u64>
+    requires { WalkOk w.now × Live (out_of w.now) a }
+    ensures { Halved w.now half a result }
+{
+    let lane = each_lane(w, lanes::twice(half), a)?;
+    let low = word::low(half, lane);
+    if extended(half, low) == lane {
+        Some(low)
+    } else {
+        None
+    }
+}
+
+/// A product of low halves as the product of the words, where both fit their low halves.
+fn as_whole(w: &Walk, line: Line) -> Line
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameWord w.now line result × (result.lhs ≡ line.lhs) × (result.rhs ≡ line.rhs) }
+{
+    let (a, b) = (w.t.values.known_of(line.lhs), w.t.values.known_of(line.rhs));
+    if lanes::same(line.op, WIDE) && a.fits(Width::W32) && b.fits(Width::W32) {
+        Line {
+            op: MUL,
+            w: Width::W64,
+            ..line
+        }
+    } else {
+        line
+    }
+}
+
+/// A product of a word that was widened and one number in each lane.
+pub fn by_number(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
     requires {
         WalkOk w.old
         × (dst.id < (out_of w.old).nregs)
         × Live (out_of w.old) line.lhs
         × Live (out_of w.old) line.rhs
     }
-    ensures { Weighed w.old w.new dst line result }
+    ensures { Divided_ w.old w.new dst line result }
 {
-    if !is_sum(line) || !lanes::has(&w.t.lanes, MUL_ADD_BYTES, Width::W8) {
+    let whole = as_whole(w, line);
+    let half = half_of(w, whole)?;
+    let x = narrow_of(w, half, line.lhs)?;
+    let number = halved(w, half, line.rhs)?;
+    let op = long_op(x);
+    if !lanes::has(&w.t.lanes, op, half) || !beside::counts_alike(w, dst, line) {
         return None;
     }
-    let own = dot_of(w, line)?;
-    let mate = mate_of(w, dst, line, own);
-    let bytes = sides::with_mate(w, own.bytes, mate.bytes);
-    Some(written(w, bytes, own.weights, mate.weights).own)
+    let all = imm(word::mul(number, lanes::units(half)));
+    let made = Line {
+        op,
+        w: half,
+        lhs: x.of,
+        rhs: reg(moved(w, Dest::Fresh, all)),
+    };
+    Some(numbered(w, Dest::Reg { reg: dst }, made))
 }

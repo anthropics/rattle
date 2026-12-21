@@ -1,225 +1,190 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The LAW of the `nat` extension's native operations (see
-//! `antt_terms::native::ScalarLiterals::reduce`): on numerals, what the extension computes IS what
-//! the module's checked body computes. The kernel cannot check it. This test samples it, through
-//! the kernel. The module's own definitions are admitted a second time under reference names (`◌+ᴿ◌`,
-//! …), which nothing binds, so they compute by their clauses over the same ℕ. For a spread
-//! of argument pairs, one past the 64-bit word among them, conversion must find
-//! `a ∘ᴺ b ≡ a ∘ᴿ b`: the left side natively (the module's operation, renamed at the import), the
-//! right by the body. The reference text is the module's source with the operation names changed
-//! and its comments, marks and unneeded declarations dropped, so it cannot drift.
+//! The LAW of the `char` and `string` extensions' native operations (see
+//! `antt_terms::native::ScalarLiterals::reduce`): at literals, what the extension computes IS what the module's checked
+//! body computes. The kernel cannot check it. This test samples it, through the kernel, as `native_ops_law.rs` does for
+//! `nat`: the modules' own definitions are admitted a second time under reference names (`lenᴿ`, …), which nothing binds,
+//! so they compute by their clauses over the same `Char` and `String`. For a spread of texts conversion must find the
+//! native answer and the reference's equal. The reference text is the modules' source with the operations' names changed
+//! and its comments, marks, lemmas and data declarations dropped, so it cannot drift.
 
-// (Rattle's gate builds this test under Bazel from this one file. A second file taken in here builds under Cargo and
-// breaks their gate.)
 use antt_elab::session::{CheckOptions, Status, check_file_with};
 
-/// The module's definitions under reference names. Its data types ℕ and Ordering are dropped and
-/// imported instead, so that both sides compute in the one ℕ that is bound to the numerals. The
-/// order, `Fin` and `∣`, which no operation mentions, are dropped. The native operations are imported as `◌+ᴺ◌` and
-/// so on: a use that the renaming missed is then an unknown name, not a call of the native one.
+/// The operations, by their names in the two modules.
+const OPS: [&str; 8] = [
+    "len_utf8", "◌++◌", "len", "count", "compare", "char_at", "slice", "find",
+];
+
+/// The definitions of `module` from its first operation on, as abbreviations: no comment, mark, `use` line, fixity, data
+/// declaration or lemma (the one that stands in a module itself ends in `-def`).
+fn definitions(module: &str, from: &str) -> String {
+    let body = &module[module.find(from).expect("the module has this line")..];
+    let mut out = String::new();
+    for block in body.split("\n\n") {
+        let lines = block
+            .lines()
+            .filter(|l| !l.starts_with("--") && !l.starts_with("infix"));
+        let lines: Vec<&str> = lines.collect();
+        let Some(first) = lines.first() else { continue };
+        let bare = ["abbrev ", "pub "]
+            .iter()
+            .fold(*first, |l, mark| l.strip_prefix(mark).unwrap_or(l));
+        let name = bare.split(' ').next().expect("a signature");
+        if bare.starts_with("data ") || name.ends_with("_def") {
+            continue;
+        }
+        out += &format!("abbrev {bare}\n{}\n\n", lines[1..].join("\n"));
+    }
+    out
+}
+
 fn reference_module() -> String {
-    let src = antt_native::nat::MODULE;
-    let body = src
-        .split_once("data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n")
-        .expect("the module declares ℕ first")
-        .1;
-    let mut out = body.to_string();
-    for dropped in [
-        "pub data Ordering : Type 0 where\n  lt eq gt : Ordering\n",
-        "infix 50 ◌≤◌ ◌<◌\npub data ◌≤◌ : ℕ → ℕ → Type 0 where\n  zero-le : {n : ℕ} → zero ≤ n\n  suc-le-suc : {n m : ℕ} → n ≤ m → suc n ≤ suc m\n",
-        "abbrev pub ◌<◌ : ℕ → ℕ → Type 0\nn < m = suc n ≤ m\n",
-        "abbrev pub Fin : ℕ → Type 0\nFin n = (i : ℕ) × (i < n)\n",
-        "infix 50 ◌∣◌\nabbrev pub ◌∣◌ : ℕ → ℕ → Type 0\na ∣ b = ∥ ((c : ℕ) × ((i : 𝕀) → ℕ [ i = 0 ↦ b | i = 1 ↦ a * c ])) ∥₁\n",
-    ] {
-        assert!(out.contains(dropped), "the module declares:\n{dropped}");
-        out = out.replace(dropped, "");
-    }
-    // (comments go first: an operator's sign may stand in one; the `unfolding` lines go, and each marked definition is an
-    // `abbrev`, so that the reference computes by its clauses; `pub` goes too: nothing names the reference from outside)
-    out = (out.lines())
-        .filter(|l| !l.starts_with("--") && !l.starts_with("unfolding "))
-        .fold(String::new(), |s, l| {
-            let marks = ["unfoldable ", "abbrev ", "pub "];
-            let bare = (marks.iter()).fold(l, |l, mark| l.strip_prefix(mark).unwrap_or(l));
-            let defines =
-                bare.len() < l.len() && !bare.starts_with("data ") && !bare.starts_with("record ");
-            s + if defines { "abbrev " } else { "" } + bare + "\n"
-        });
-    for op in ["+", "*", "-", "/", "%", "^"] {
-        out = out
-            .replace(&format!("◌{op}◌"), &format!("◌{op}ᴿ◌"))
-            .replace(&format!(" {op} "), &format!(" {op}ᴿ "));
-    }
+    let mut out = definitions(antt_native::char::MODULE, "abbrev width₃")
+        + &definitions(antt_native::string::MODULE, "-- (native) Rust's `push_str`");
+    out = out.replace("◌++◌", "◌++ᴿ◌").replace(" ++ ", " ++ᴿ ");
+    // (`compare_ℕ` is `nat`'s, and stays; in `char`'s module it is written `compare`)
+    out = out
+        .replace("compare_ℕ", "\0")
+        .replace("(compare (code c)", "(\0 (code c)");
     for f in [
-        "compare",
-        "divmod",
-        "div_helper",
-        "mod_helper",
-        "pred",
-        "min",
-        "max",
-        "digits",
-        "bitwise",
-        "differ",
-        "bit_and",
-        "bit_or",
-        "bit_xor",
-        "shift_left",
-        "shift_right",
-        "halvings",
-        "log2",
+        "len_utf8", "len", "count", "compare", "char_at", "slice", "find", "width₃", "width₂",
+        "width", "then", "past", "fits", "same", "begins",
     ] {
-        out = out.replace(f, &format!("{f}ᴿ"));
+        // (whole words: `len` begins `len_utf8`)
+        let mut renamed = String::new();
+        let mut rest = &*out;
+        while let Some(at) = rest.find(f) {
+            let after = &rest[at + f.len()..];
+            let whole = !after
+                .starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | 'ᴿ' | '₂' | '₃'))
+                && !rest[..at].ends_with(char::is_alphanumeric);
+            renamed += &rest[..at + f.len()];
+            renamed += if whole { "ᴿ" } else { "" };
+            rest = after;
+        }
+        out = renamed + rest;
     }
+    out = out.replace('\0', "compare_ℕ");
     assert!(
-        !out.contains(" + ")
-            && out.contains("abbrev ◌+ᴿ◌ : ℕ → ℕ → ℕ")
-            && out.contains("Ordering.lt"),
-        "renamed the operations, kept the types"
-    );
-    // (the names are replaced wherever their letters stand: none may be the beginning of a longer name)
-    assert!(
-        (out.split('ᴿ').skip(1)).all(|after| !after.starts_with(char::is_alphanumeric)),
-        "a renamed name is the beginning of a longer one:\n{out}"
+        out.contains("abbrev lenᴿ : String → ℕ")
+            && out.contains("len_utf8ᴿ c + lenᴿ s")
+            && !out.contains("_def"),
+        "renamed the operations, dropped the lemmas:\n{out}"
     );
     format!(
-        "from Prim.Native.Nat use ℕ, zero, suc, Ordering, ◌+◌ as ◌+ᴺ◌, ◌*◌ as ◌*ᴺ◌, ◌-◌ as ◌-ᴺ◌, ◌/◌ as ◌/ᴺ◌, ◌%◌ as ◌%ᴺ◌, ◌^◌ as ◌^ᴺ◌, compare as compareᴺ, min as minᴺ, max as maxᴺ, bit_and as bit_andᴺ, bit_or as bit_orᴺ, bit_xor as bit_xorᴺ, shift_left as shift_leftᴺ, shift_right as shift_rightᴺ, log2 as log2ᴺ\n{out}"
+        "from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, Ordering, compare as compare_ℕ\n\
+         from Prim.Native.Char use Char, char, code, nul, len_utf8, IsScalar\n\
+         from Prim.Native.String use String, [], ◌∷◌, ◌++◌, len, count, compare, char_at, slice, find\n\
+         infixl 65 ◌++ᴿ◌\n\n{out}"
     )
 }
 
-/// Argument pairs: every pair of small numerals (the clauses' base and step cases many times
-/// over, division by zero included), a few larger ones, and — because the bodies recurse on the
-/// FIRST argument of `+`/`*`, on the smaller of `-`/`compare`/`min`/`max`, and on the dividend of `/` and `%` —
-/// a small operand against a HUGE one (2⁶⁴−1, 2⁶⁴, 2⁶⁴+1, 10³⁰, 2¹²⁷): those reach `reduce`'s large
-/// branch and `checked_add`'s overflow seam while the body stays affordable. (Two huge operands,
-/// `*`'s large branch except `0 * huge`, and every power whose value passes 400, except `huge ^ 0`, are beyond the
-/// unary body; `native_ops_large.rs` and `crates/antt-native/tests/nat_second_oracle` hold those to another oracle.)
-fn samples() -> Vec<(u128, u128)> {
-    let mut v = Vec::new();
-    for a in 0..=12u128 {
-        for b in 0..=12u128 {
-            v.push((a, b));
-        }
-    }
-    for &(a, b) in &[
-        (40, 7),
-        (7, 40),
-        (63, 64),
-        (64, 63),
-        (100, 1),
-        (1, 100),
-        (99, 99),
-        (128, 3),
-    ] {
-        v.push((a, b));
-    }
-    v
-}
-
-/// (small, HUGE) pairs per operation index, ordered so the body's recursion is on the small side.
-fn seam_samples(op: usize) -> Vec<(u128, u128)> {
-    let w = 1u128 << 64;
-    let huge = [w - 1, w, w + 1, 10u128.pow(30), 1u128 << 127];
-    let small = [0u128, 1, 2, 3, 5, 12];
-    let mut v = Vec::new();
-    for &h in &huge {
-        for &s in &small {
-            match op {
-                // +: recursion on the first argument; *: only 0 · huge is affordable by the body
-                0 => v.push((s, h)),
-                1 => {
-                    if s == 0 {
-                        v.push((s, h));
-                    }
-                }
-                // -, compare, min and max: the smaller operand bounds the recursion, on either side
-                2 | 5 | 7 | 8 => {
-                    v.push((s, h));
-                    v.push((h, s));
-                }
-                // on binary digits: the body halves the second argument too, unless the first is 0
-                9..=11 => {
-                    if s == 0 {
-                        v.push((s, h));
-                    }
-                }
-                // ^: a huge base to the power 0 is the body's first clause; its other powers multiply
-                // by the base, which is beyond the body
-                6 => {
-                    if s == 0 {
-                        v.push((h, s));
-                    }
-                }
-                // / and %: recursion on the dividend; and huge by 0, the first clause
-                _ => {
-                    v.push((s, h));
-                    if s == 0 {
-                        v.push((h, 0));
-                    }
-                }
-            }
-        }
-    }
-    v
-}
+/// Texts of one to four bytes a character, the empty one, two in which a beginning repeats, what needs an escape, and the
+/// ends of the ranges.
+const TEXTS: [&str; 14] = [
+    "",
+    "a",
+    "ab",
+    "ba",
+    "aab",
+    "aaab",
+    "λ",
+    "aλb",
+    "→𝕀",
+    "𝕀→",
+    "a\0b",
+    "\u{7f}\u{80}\u{7ff}\u{800}",
+    "\u{ffff}\u{10000}",
+    "\u{d7ff}\u{e000}\u{10ffff}",
+];
 
 #[test]
-fn native_operations_agree_with_their_checked_bodies_on_numerals() {
+fn native_operations_agree_with_their_checked_bodies_at_literals() {
     antt_terms::with_large_stack(|stack| {
-        let mut src = reference_module();
-        src.push('\n');
-        let ops: [(&str, &str, &str); 15] = [
-            ("+ᴺ", "+ᴿ", "ℕ"),
-            ("*ᴺ", "*ᴿ", "ℕ"),
-            ("-ᴺ", "-ᴿ", "ℕ"),
-            ("/ᴺ", "/ᴿ", "ℕ"),
-            ("%ᴺ", "%ᴿ", "ℕ"),
-            ("compareᴺ", "compareᴿ", "Ordering"),
-            ("^ᴺ", "^ᴿ", "ℕ"),
-            ("minᴺ", "minᴿ", "ℕ"),
-            ("maxᴺ", "maxᴿ", "ℕ"),
-            ("bit_andᴺ", "bit_andᴿ", "ℕ"),
-            ("bit_orᴺ", "bit_orᴿ", "ℕ"),
-            ("bit_xorᴺ", "bit_xorᴿ", "ℕ"),
-            ("shift_leftᴺ", "shift_leftᴿ", "ℕ"),
-            ("shift_rightᴺ", "shift_rightᴿ", "ℕ"),
-            ("log2ᴺ", "log2ᴿ", "ℕ"),
-        ];
-        let mut names = Vec::new();
-        for (k, (nat, reference, ty)) in ops.iter().enumerate() {
-            for (a, b) in samples().into_iter().chain(seam_samples(k)) {
-                // (multiplication by the unary body is quadratic: keep its larger samples out)
-                if k == 1 && a * b > 400 {
-                    continue;
+        let (mut src, mut names) = (reference_module(), Vec::new());
+        let mut law = |ty: &str, native: String, reference: String| {
+            let name = format!("law-{}", names.len());
+            src.push_str(&format!(
+                "abbrev {name} : (i : 𝕀) → {ty} [ i = 0 ↦ {native} | i = 1 ↦ {reference} ]\n{name} i = {reference}\n\n"
+            ));
+            names.push(name);
+        };
+        let lit = antt_text::quoted::write;
+        for s in TEXTS {
+            let q = lit(s);
+            law("ℕ", format!("len {q}"), format!("lenᴿ {q}"));
+            law("ℕ", format!("count {q}"), format!("countᴿ {q}"));
+            for c in s.chars() {
+                let c = lit(c.encode_utf8(&mut [0; 4]));
+                law("ℕ", format!("len_utf8 {c}"), format!("len_utf8ᴿ {c}"));
+            }
+            for i in 0..=s.len() + 1 {
+                law(
+                    "Char",
+                    format!("char_at {q} {i}"),
+                    format!("char_atᴿ {q} {i}"),
+                );
+                for j in 0..=s.len() + 1 {
+                    law(
+                        "String",
+                        format!("slice {q} {i} {j}"),
+                        format!("sliceᴿ {q} {i} {j}"),
+                    );
                 }
-                // (and a power by it is worse: keep to results that it can write out)
-                if k == 6 && b > 1 && a.checked_pow(b as u32).is_none_or(|p| p > 400) {
-                    continue;
-                }
-                // (a shift computes that power; `log2` has one argument)
-                if matches!(k, 12 | 13) && (b > 6 || a > 12) || k == 14 && (b > 12 || a > 128) {
-                    continue;
-                }
-                let name = format!("law-{k}-{a}-{b}");
-                let (lhs, rhs) = if k == 14 {
-                    let n = 13 * a.min(12) + b;
-                    (format!("{nat} {n}"), format!("{reference} {n}"))
-                } else if nat.starts_with(char::is_alphabetic) {
-                    (format!("{nat} {a} {b}"), format!("{reference} {a} {b}"))
-                } else {
-                    (format!("{a} {nat} {b}"), format!("{a} {reference} {b}"))
-                };
-                src.push_str(&format!(
-                    "abbrev {name} : (i : 𝕀) → {ty} [ i = 0 ↦ {lhs} | i = 1 ↦ {rhs} ]\n{name} i = {rhs}\n\n"
-                ));
-                names.push(name);
+            }
+            // positions past 2⁶⁴
+            let (far, farther) = ("18446744073709551617", "18446744073709551618");
+            law(
+                "Char",
+                format!("char_at {q} {far}"),
+                format!("char_atᴿ {q} {far}"),
+            );
+            for (a, b) in [
+                ("0", far),
+                ("1", far),
+                (far, farther),
+                (farther, far),
+                (far, "1"),
+            ] {
+                law(
+                    "String",
+                    format!("slice {q} {a} {b}"),
+                    format!("sliceᴿ {q} {a} {b}"),
+                );
+            }
+            for t in TEXTS {
+                let t = lit(t);
+                law("String", format!("{q} ++ {t}"), format!("{q} ++ᴿ {t}"));
+                law(
+                    "Ordering",
+                    format!("compare {q} {t}"),
+                    format!("compareᴿ {q} {t}"),
+                );
+                law("ℕ", format!("find {q} {t}"), format!("findᴿ {q} {t}"));
             }
         }
+        // the clause that proof fields put on trust: the module's `IsScalar` holds at the number of
+        // every character that has a payload. Sampled: a constructor folds only where it does. (Where it does not hold:
+        // fixtures/native/accept/ACharIsANumberWithAProof.antt.)
+        let ends = [
+            0, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF, 0x1_0000, 0x10_FFFF,
+        ];
+        let spread = (0..0x11_0000).step_by(4099);
+        for c in ends.into_iter().chain(spread).filter_map(char::from_u32) {
+            let q = lit(c.encode_utf8(&mut [0; 4]));
+            law("Char", format!("char {} tt", u32::from(c)), q);
+        }
+        // the upper end of the range, from both sides (its other ends are in that fixture)
+        law("Type 0", "IsScalar 1114111".to_string(), "Unit".to_string());
+        law("Type 0", "IsScalar 1114112".to_string(), "⊥".to_string());
+        assert_eq!(
+            OPS.len(),
+            antt_native::char::OPS.len() + antt_native::string::OPS.len()
+        );
         let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
-            .select("nat")
-            .expect("nat is offered");
+            .select("nat,char,string")
+            .expect("all three are offered");
         let checked = check_file_with(
             &src,
             CheckOptions {
@@ -227,18 +192,12 @@ fn native_operations_agree_with_their_checked_bodies_on_numerals() {
                 ..CheckOptions::on(stack)
             },
         );
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let failures: Vec<String> = checked
-            .decls
-            .iter()
+        assert!(checked.stopped.is_none(), "{:?}\n{src}", checked.stopped);
+        let failures: Vec<String> = (checked.decls.iter())
             .filter(|d| d.status != Status::Admitted)
             .map(|d| {
-                format!(
-                    "{}: {:?} {}",
-                    d.name,
-                    d.status,
-                    (d.errors.first()).map_or(String::new(), |e| e.message.finding())
-                )
+                let why = (d.errors.first()).map_or(String::new(), |e| e.message.finding());
+                format!("{}: {:?} {why}", d.name, d.status)
             })
             .collect();
         assert!(
@@ -246,7 +205,6 @@ fn native_operations_agree_with_their_checked_bodies_on_numerals() {
             "the native result and the body disagree (or the reference module failed):\n{}",
             failures.join("\n")
         );
-        // every law declaration was there and admitted
         for n in &names {
             assert!(checked.decls.iter().any(|d| &d.name == n), "{n} missing");
         }

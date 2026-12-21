@@ -1,689 +1,559 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A three-state futex lock is total, given a credit each time it is taken.
+-- A logically atomic test-and-set that another thread carries out.
 --
--- It wakes only after contention, and its waits may read old values. This tests `Blocking.antt` alone,
--- so the code is a bare tree, the lock guards nothing and its invariant lasts forever.
-mod FutexProtocol {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use
-    Assertion, Objective, Resources, emp, seen, ◌-∗◌, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never, ◌or◌
-from RattleAssertions.Ghost {𝓁} use Table, variable
-from RattleAssertions.Quantifiers use exists, given, truth
+-- The caller's atomic update is a stored law between two ghost types that the library never sees. The
+-- helper runs it inside its own swap, and there it opens the caller's invariant.
+mod Helping {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
 from RattleAssertions.Shares use half, whole
-from RattleAssertions.Views use ◌⊆◌
-from RattleContractsTests.Support.Effects use MayWait, MayWake
-from RattleDenotation.Operations use
-    AtomicAnswer, AtomicOp, atomic, compare_exchange, swap, wait, wake
-from RattleLanguage.Bytes use Bytes, number_bytes, overwrite, range, read_number
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use acquire_release
-from RattleLanguage.Target use Endianness, big_endian, little_endian
+from RattleContracts.AtomicSteps {𝓁} use
+    HasAtomicPointers, HasAtomics, a_load, a_store, a_swap, atomic_pointer, atomic_u32, not_that,
+    on_word, pointer_is_atomic, trading, u32_is_atomic
+from RattleContracts.Crate {𝓁} use
+    Crate, Implements, Proved, Sees, crate, declares, known_from, no_exports
+from RattleContracts.Proofs.Marking {𝓁} use known_by_rules
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving, making_law, thread_is_free
+from RattleContracts.Threads.Escrows {𝓁} use after_looking, looks
+from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
+from RattleContractsTests.Support.Impls {𝓁} use Earned, earned, rules_with
+from RattleContractsTests.Threads.Sent {𝓁} use Following, in_cargo, no_rules, sending
+from RattleContractsTests.Threads.Sync.Code use
+    ask_once, desk_definition, helping_main, serve_one, test_and_set
+from RattleContractsTests.Threads.Sync.JoinInterface {𝓁} use
+    Side, join_declared, join_exports, side_contract
+from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use a_u32, is_held
+from RattleContractsTests.Threads.Sync.Sides {𝓁} use
+    any_call, field_at, may_join, numbered_function, returns_one, safely, side, side_impls,
+    the_struct, word_type
+from RattleDenotation.Intrinsics use null
+from RattleIntegers.Integer use pos
+from RattleLanguage.Layout.Scalars use pointer_layout
+from RattleLanguage.Syntax use u32
 from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer, no_provenance, uninit
-from RattleMachine.History use Message, View, join
-from RattleMachine.World use atomic_answer, reads, written
-from RattleSep.Derived {𝓁} use anything, seen_twice
-from RattleSep.Ghost {𝓁} use agree, exclusive, rejoin, reset
-from RattleSep.Milestones {𝓁} use credit_below, credit_objective, heard_objective
+from RattleLanguage.Value use Callee, Pointer, Value, from_bits, ptr, to_bits, unit
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use datum_model
+from RattleOwnership.Formula {𝓁} use
+    Definition, Formula, Row, WithName, falive, fas_free, feither, finvariant, flaw, fown, fpoints,
+    ftrue, fvariable, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Marking {𝓁} use IsSend, IsSync, Rules, Threadless, send, sendable, sync
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, nil, number
+from RattleOwnership.Name {𝓁} use
+    Name, Subtype, a_model, arg_0, arg_1, datum, item, nothing, sub_datum
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Shift {𝓁} use IsAsFree
+from RattleOwnership.Stored.Meaning {𝓁} use no_type
+from RattleOwnership.Tokens use Token, entire, halved
+from RattleOwnership.Values use
+    HasType, IsPlace, integer_of, non_null_type, pointer_of, raw_pointer_type, unit_type
+from RattleOwnership.Word {𝓁} use Cargo, fword_for
+from RattleSep.Ghost {𝓁} use agree, exclusive, halve, reset
 from RattleSep.Obtaining use learn
-from RattleSep.Operations.Atomics {𝓁} use Accessor, OpenWord, atomic_rule
-from RattleSep.Operations.Blocking {𝓁} use HasLedger, WaitAccessor, wait_rule, wake_all_rule
-from RattleSep.Operations.Ledger {𝓁} use
-    announce_wake, await_promise, expects_wake, make_promise, obligations_objective,
-    will_wake_objective, will_wake_twice, withdraw_promise
-from RattleSep.Operations.Reasons {𝓁} use excusing, promise_reason, reason_objective
-from RattleSep.Operations.Requests {𝓁} use requesting
-from RattleSep.Script {𝓁} use refute, ◌▸◌
-from RattleSep.State.Messages {𝓁} use
-    AtomicStep, Position, after_writing, is_claimed, messages_after, new_message
-from RattleSep.State.Wait {𝓁} use AreNumbers
-from RattleSep.Triple {𝓁} use
-    bind_rule, doing, every_next, frame, pure_rule, starting, waiting_post, waiting_rule, yielding
+from RattleSep.Places.Fields {𝓁} use points_fields, rooms_room
+from RattleSep.Places.Laws {𝓁} use points_room, room_place
+from RattleSep.Places.Typing use int_typed, raw_pointer_typed
+from RattleSep.Script {𝓁} use in_left, in_right, refute, ◌▸◌
+from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant, wide_atomic
+from RattleSep.Statements.Scalars use space_at_least, typed_int
+from RattleSep.Statements.Steps {𝓁} use
+    Invariant, assigning, comparing, looping_freely, repeating, returning, rewriting, typing,
+    unchanging
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
+from RattleSpecs.Marking {𝓁} use always
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, applied, assoc, assoc', at_join, at_mono, at_seen, at_split,
-    both_objective, comm, emp_objective, first, forget, from_view, itself, mono, rotate, same,
-    second, to_view, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right, seen_at
+    add_emp, alone, along, assoc', assuming, both_objective, choosing₁, comm, first, forget, give₁,
+    itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
 from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each, give
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, cases, entailed, exact, finish, framed, from, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleSpecs.Proofs.SepTripleStarting use from_each
-from RattleTrees.Tree use iterate, pure, ◌>>=◌ as followed_by
-from RattleTriples.Memory {𝓁} use Machine, obligations, word_at
-from RattleTriples.Milestones {𝓁} use heard
-from RattleTriples.Obligations use Futex, IsBelow, News, Obligation, Patience, no_milestone
-from RattleTriples.Rule {𝓁} use Claim, Code, Logic
-from RattleTriples.State.Book use obligation
-from RattleTriples.State.Ledger {𝓁} use ledger, promise, will_wake
-from RattleTriples.State.Reasons {𝓁} use reason
-from RattleTriples.Triple {𝓁} use Triple
+    begin, by, cases, entailed, finish, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {0, 𝓁} use on_thread
+from RattleTriples.Fold use partial_fold
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Formula {𝓁} use fsome_as
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Marking {𝓁} use threadless
+from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, ghost, within
+from RattleTypes.Rules.Invariants {𝓁} use invariant_access, invariant_new, law_in_slot
+from RattleTypes.Rules.Loans {𝓁} use new_variable
+from RattleTypes.Rules.Ownership {𝓁} use pack, unpack
+from RattleTypes.Rules.Threadless {𝓁} use as_send, by_shape, in_both, in_either, in_some_name
+from RattleTypes.Rules.Words {𝓁} use
+    Handles, cargo_for, lend_word, step_world, word_back, word_for_twice
+from RattleTypes.Word {𝓁} use escrow, is_unset
+from RattleTypes.World {𝓁} use Valid
 from native.Bool use eqb
-from std.Bool use Bool, false, true
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+from std.Option use Option, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub data Word : Type 0 where
-  unlocked locked contended : Word
-
-abbrev number_of : Word → ℕ
-number_of unlocked = 0
-number_of locked = 1
-number_of contended = 2
-
-abbrev word_of : Option ℕ → Word
-word_of (some zero) = unlocked
-word_of (some (suc zero)) = locked
-word_of _ = contended
-
-abbrev bytes_of : ⦃D : Declarations⦄ → Word → Bytes
-bytes_of ⦃D⦄ v = number_bytes D.target.endianness 4 (number_of v) no_provenance
-
-abbrev Reads : ⦃D : Declarations⦄ → Bytes → Word → Type 0
-Reads ⦃D⦄ xs v = read_number D.target.endianness 4 xs ≡ some (number_of v)
-
-read_back : ⦃D : Declarations⦄ (xs : Bytes) (v : Word)
-    → Reads xs v
-    → v ≡ word_of (read_number D.target.endianness 4 xs)
-read_back xs unlocked e = ap word_of (sym e)
-read_back xs locked e = ap word_of (sym e)
-read_back xs contended e = ap word_of (sym e)
-
-stored_in : (order : Endianness) (v : Word)
-    → read_number order 4
-        (overwrite (range 0 4) (number_bytes order 4 (number_of v) no_provenance) λ _. uninit)
-      ≡ some (number_of v)
-stored_in little_endian unlocked = refl
-stored_in little_endian _ = refl
-stored_in big_endian unlocked = refl
-stored_in big_endian _ = refl
-
-stored : ⦃D : Declarations⦄ (v : Word) → Reads (overwrite (range 0 4) (bytes_of v) λ _. uninit) v
-stored ⦃D⦄ = stored_in D.target.endianness
-
--- ---- The code
-
-mod _ ⦃D : Declarations⦄ (p : Pointer) where
-  abbrev exchange : (o : AtomicOp) → (AtomicAnswer o → Bytes) → Code Word
-  exchange o old =
-      followed_by (requesting (atomic acquire_release o p 4))
-        λ answer. pure (word_of (read_number D.target.endianness 4 (old answer)))
-
-  abbrev swap_in : Word → Code Word
-  swap_in v = exchange (swap (bytes_of v)) λ xs. xs
-
-  abbrev after_swap : Word → Code (Unit {0} ⊎ Unit {0})
-  after_swap unlocked = pure (inr tt)
-  after_swap _ = followed_by (requesting (wait p 2 false)) λ _. pure (inl tt)
-
-  abbrev retry : Unit {0} → Code (Unit {0} ⊎ Unit {0})
-  retry _ = followed_by (swap_in contended) after_swap
-
-  abbrev after_first_try : Word → Code (Unit {0})
-  after_first_try unlocked = pure tt
-  after_first_try _ = iterate retry tt
-
-  -- if word.compare_exchange(0, 1) != 0 { while word.swap(2) != 0 { wait(word, 2) } }
-  abbrev pub lock : Code (Unit {0})
-  lock = followed_by (exchange (compare_exchange 0 (bytes_of locked)) λ xs. xs) after_first_try
-
-  abbrev after_unlock : Word → Code (Unit {0})
-  after_unlock contended = requesting (wake p.address none)
-  after_unlock _ = pure tt
-
-  -- if word.swap(0) == 2 { wake_all(word) }
-  abbrev pub unlock : Code (Unit {0})
-  unlock = followed_by (swap_in unlocked) after_unlock
-
--- ---- The proof
-
-not_empty : (passed : List Message) (found : Message) (older : List Message)
-    → ¬ (passed ++ found ∷ older ≡ [])
-not_empty [] found older e = let clash : found ∷ older ≡ [] = e in cc
-not_empty (m ∷ rest) found older e = let clash : m ∷ (rest ++ found ∷ older) ≡ [] = e in cc
-
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ where
-  -- The ghost variable `holder` of `names` says which promise is the holder's.
-  pub record Lock : Type (𝓁 + 2) where
-    pub place : Pointer
-    pub level : ℕ
-    pub credits : ℕ
-    pub start : View
-    pub names : Table ℕ
-    pub holder : ℕ
-
-  mod _ (l : Lock) where
-    abbrev pub futex : Futex
-    futex = record {
-      address = l.place.address;
-      level = l.level;
-      place = 0;
-      sole = none;
-      credits = l.credits;
-    }
-
-    abbrev key : ℕ → Assertion
-    key = variable l.names l.holder (half whole)
-
-    abbrev holding_by : Bool → Assertion
-    holding_by is_awaited = exists λ i. key i ∗ promise (obligation i futex) is_awaited
-
-    abbrev now : Word → Assertion
-    now unlocked = exists λ i. key i ∗ key i
-    -- The holder leaves a credit for whoever first counts on its promise.
-    now locked = holding_by false ∗ credit_below l.credits
-    now contended = holding_by true
-
-    -- A message that ends contention is followed by a wake.
-    abbrev edge : (old new : Word) → Message → Assertion
-    edge contended contended m = emp
-    edge contended _ m = exists λ i. will_wake (obligation i futex) (eqb m.access)
-    edge _ _ m = emp
-
-    abbrev past : Word → List Message → Assertion
-    past v [] = never
-    past v (m ∷ older) =
-        given (Reads m.bytes v)
-          (truth (older ≡ []) or given (m.is_update ≡ true) (exists λ u. edge u v m ∗ past u older))
-
-    abbrev protocol : List Message → Assertion
-    protocol messages = exists λ v. now v ∗ past v messages
-
-    abbrev pub lock_invariant : Assertion
-    lock_invariant =
-        exists λ (z : View × List Message). word_at l.place 4 l.start z.1 at z.0 ∗ protocol z.1
-
-    all_numbers :
-        (v : Word) (messages : List Message) → past v messages ⊢ truth (AreNumbers messages)
-    all_numbers v [] = anything
-    all_numbers v (m ∷ older) = for_each λ e.
-        either (for_each λ last. give (ap is_some e, subst AreNumbers (sym last) tt)) (
-          for_each λ _.
-            for_each
-              λ u. second _ ⨾ all_numbers u older ⨾ for_each λ rest. give (ap is_some e, rest))
-
-    earlier :
-        (v : Word) (m : Message) (passed : List Message) (found : Message) (older : List Message)
-        → past v (m ∷ (passed ++ found ∷ older))
-          ⊢ given (m.is_update ≡ true) (exists λ u. edge u v m ∗ past u (passed ++ found ∷ older))
-    earlier v m passed found older =
-        for_each λ _. either (for_each λ e. absurd (not_empty passed found older e)) itself
-
-    -- Only the latest message can be followed by a write.
-    found_as : (v : Word) (passed : List Message) (found : Message) (older : List Message)
-        → past v (passed ++ found ∷ older)
-          ⊢ truth (
-              (u : Word) × Reads found.bytes u
-              × ((above : Bool)
-                  → is_claimed above passed ≡ false
-                  → (above ≡ false) × ([] ≡ passed) × (v ≡ u)))
-    found_as v [] found older = for_each λ e. forget ⨾ give (v, e, λ above h. (h, refl, refl))
-    found_as v (m ∷ rest) found older =
-        earlier v m rest found older
-        ⨾ for_each λ is_update. for_each λ u.
-          second _
-          ⨾ found_as u rest found older
-          ⨾ for_each λ z.
-            give
-              (z.0, z.1, λ above h. let clash = sym is_update ∙ (z.2 m.is_update h).0 in absurd cc)
-
-    over_edge : (V woken : View) (v : Word) (m : Message)
-        → join V woken m.access ≡ false
-        → edge contended v m ⊢ truth (contended ≡ v) or expects_wake futex woken
-    over_edge V woken contended m unseen = give refl ⨾ on_left _
-    over_edge V woken _ m unseen = for_each λ i.
-        choosing _ i (
-          choosing _ (eqb m.access) (give λ h. let seen_it = h.each m.access grind in grind)
-          ⨾ on_right _)
-        ⨾ on_right _
-
-    stale_contention :
-        (V woken : View) (v : Word) (passed : List Message) (found : Message) (older : List Message)
-        → All (λ (m : Message). join V woken m.access ≡ false) passed
-        → Reads found.bytes contended
-        → past v (passed ++ found ∷ older) ⊢ truth (contended ≡ v) or expects_wake futex woken
-    stale_contention V woken v [] found older unseen two = for_each λ e.
-        forget
-        ⨾ give (read_back found.bytes contended two ∙ sym (read_back found.bytes v e))
-        ⨾ on_left _
-    stale_contention V woken v (m ∷ rest) found older unseen two =
-        earlier v m rest found older
-        ⨾ for_each λ _. for_each λ u. by do
-          from [ "edge", "past" ]
-          cases "past" (stale_contention V woken u rest found older unseen.1 two) do
-            e ← obtain "past" itself
-            exact [ "edge" ] (along (λ x. edge x v m) (sym e) ⨾ over_edge V woken v m unseen.0)
-          exact [ "past" ] (on_right _)
-
-    wake_is_coming :
-        (V woken : View) (messages : List Message) (position : Position (join V woken) messages)
-        → Reads position.found.bytes contended
-        → protocol messages ⊢ expects_wake futex woken
-    wake_is_coming V woken messages position two = for_each λ v. by do
-      from [ "now", "past" ]
-      cases "past"
-          (along (past v) position.parts
-            ⨾ stale_contention V woken v position.passed position.found position.older
-                position.unseen two)
-          do
-            e ← obtain "past" itself
-            i ← obtain "now" (along now (sym e))
-            exact [ "now" ] (choosing _ i (second _ ⨾ on_left _))
-      exact [ "past" ] itself
-
-    abbrev pub holds : (me : ℕ) → List Obligation → Assertion
-    holds me O = exists λ i. key i ∗ obligations me (obligation i futex ∷ O)
-
-    holds_objective : (me : ℕ) (O : List Obligation) → Objective (holds me O)
-    holds_objective me O =
-        exists_objective
-          λ i. both_objective (variable_objective _ _ _ _) (obligations_objective _ _)
-
-    acquiring_it : (me : ℕ) (O : List Obligation)
-        → Update ledger (now unlocked ∗ obligations me O) (holding_by false ∗ holds me O)
-    acquiring_it me O = by do
-      begin [ "keys", "mine" ]
-      _ ← obtain "keys" itself
-      update [ "mine" ] [ "mine" ] (make_promise _ _ futex)
-      i ← obtain "mine" itself
-      have [ "mine" ] [ "mine", "promise" ] itself
-      update [ "keys" ] [ "key", "my key" ] (reset _ _ _ _ i)
-      finish [ "key", "promise", "my key", "mine" ]
-          (assoc' _ _ _ ⨾ mono (choosing _ i itself) (choosing _ i itself))
-
-    counting_on_it : Update ledger (holding_by false ∗ credit_below l.credits) (holding_by true)
-    counting_on_it = by do
-      begin [ "now", "credit" ]
-      i ← obtain "now" itself
-      paid ← obtain "credit" itself
-      have [ "now" ] [ "key", "promise" ] itself
-      update [ "promise", "credit" ] [ "promise" ] (await_promise _ _ paid.0 paid.1)
-      finish [ "key", "promise" ] (choosing _ i itself)
-
-    abbrev outcome : (me : ℕ) → List Obligation → (Lost : Assertion) → Word → Assertion
-    outcome me O Lost unlocked = holds me O
-    outcome me O Lost _ = Lost
-
-    outcome_objective : {Lost : Assertion} (me : ℕ) (O : List Obligation)
-        → Objective Lost
-        → (v : Word) → Objective (outcome me O Lost v)
-    outcome_objective me O lost unlocked = holds_objective me O
-    outcome_objective me O lost _ = lost
-
-    abbrev contender : (me : ℕ) → List Obligation → Assertion
-    contender me O = obligations me O ∗ credit_below l.credits
-
-    contender_objective : (me : ℕ) (O : List Obligation) → Objective (contender me O)
-    contender_objective me O =
-        both_objective (obligations_objective _ _) (exists_objective λ z. credit_objective z.0)
-
-    abbrev returning : (me : ℕ) → List Obligation → News → Assertion
-    returning me O news = heard news ∗ contender me O
-
-    -- A loser's excuse is the holder's promise.
-    abbrev loser : (me : ℕ) → List Obligation → News → Assertion
-    loser me O news = reason news l.level l.credits ∗ contender me O
-
-    losing : (me : ℕ) (O : List Obligation) (news : News)
-        → Update ledger (holding_by true ∗ returning me O news) (holding_by true ∗ loser me O news)
-    losing me O news = by do
-      begin [ "now", "news", "mine", "credit" ]
-      i ← obtain "now" itself
-      have [ "now" ] [ "key", "promise" ] itself
-      update [ "news", "promise" ] [ "promise", "reason" ] (promise_reason _ news refl)
-      have [ "key", "promise" ] [ "now" ] (choosing _ i itself ⨾ same (holding_by true))
-      finish [ "now", "reason", "mine", "credit" ] itself
-
-    swapping_two : (me : ℕ) (O : List Obligation) (news : News) (v : Word)
-        → Update ledger
-            (now v ∗ returning me O news)
-            (holding_by true ∗ outcome me O (loser me O news) v)
-    swapping_two me O news locked = record { it = framed _ counting_on_it } ▸ losing me O news
-    swapping_two me O news contended = losing me O news
-    swapping_two me O news unlocked = by do
-      begin [ "now", "_", "mine", "credit" ]
-      update [ "now", "mine" ] [ "now", "mine" ] (acquiring_it me O)
-      update [ "now", "credit" ] [ "now" ] counting_on_it
-      finish [ "now", "mine" ] itself
-
-    releasing : (me : ℕ) (O : List Obligation) (is_awaited : Bool)
-        → holding_by is_awaited ∗ holds me O
-          ⊢ now unlocked
-            ∗ exists λ i.
-              obligations me (obligation i futex ∷ O) ∗ promise (obligation i futex) is_awaited
-    releasing me O is_awaited = by do
-      from [ "now", "mine" ]
-      j ← obtain "now" itself
-      i ← obtain "mine" itself
-      e ← learn [ "now", "mine" ] (mono (first _) (first _) ⨾ agree _ _ _ _ _ _)
-      have [ "now" ] [ "key", "promise" ]
-          (along (λ k. key k ∗ promise (obligation k futex) is_awaited) e)
-      have [ "mine" ] [ "my key", "mine" ] itself
-      exact [ "key", "my key", "mine", "promise" ]
-          (assoc' _ _ _ ⨾ mono (choosing _ i itself) (choosing _ i itself))
-
-    abbrev released : (me : ℕ) → List Obligation → Word → Assertion
-    released me O contended = exists λ (z : ℕ × View).
-        seen z.1 ∗ obligations me (obligation z.0 futex ∷ O) ∗ will_wake (obligation z.0 futex) z.1
-    released me O _ = obligations me O
-
-    swapping_zero : (me : ℕ) (O : List Obligation) (v : Word) (m : Message)
-        → m.view m.access ≡ true
-        → Update ledger
-            (now v ∗ holds me O)
-            (now unlocked ∗ edge v unlocked m ∗ released me O v at m.view)
-    swapping_zero me O unlocked m has_seen = by do
-      begin [ "now", "mine" ]
-      j ← obtain "now" itself
-      i ← obtain "mine" itself
-      refute [ "now", "mine" ] (mono (rejoin _ _ _ _) (first _) ⨾ exclusive _ _ _ _ _)
-    swapping_zero me O locked m has_seen = by do
-      begin [ "both" ]
-      have [ "both" ] [ "now", "mine" ] (mono (first _) itself ⨾ releasing me O false)
-      i ← obtain "mine" itself
-      update [ "mine" ] [ "mine" ] (withdraw_promise _ _ _)
-      finish [ "now", "mine" ] (mono itself (to_view _ (obligations_objective _ _) ⨾ add_emp))
-    swapping_zero me O contended m has_seen = by do
-      begin [ "both" ]
-      have [ "both" ] [ "now", "mine" ] (releasing me O true)
-      i ← obtain "mine" itself
-      have [ "mine" ] [ "mine", "promise" ] itself
-      update [ "promise" ] [ "due" ] (announce_wake _ (eqb m.access))
-      have [ "due" ] [ "due", "edge" ] (will_wake_twice _ _)
-      let within : eqb m.access ⊆ m.view = record {
-        each = λ k h. let e : k ≡ m.access = grind in ap m.view e ∙ has_seen;
-      }
-      finish [ "now", "edge", "mine", "due" ] (
-          mono itself (
-            mono (choosing _ i itself) (
-              add_emp
-              ⨾ mono (at_seen within)
-                  (to_view _ (both_objective (obligations_objective _ _) (will_wake_objective _ _)))
-              ⨾ at_join _ _ _
-              ⨾ at_mono _ (choosing _ (i, eqb m.access) itself))))
-
-  mod _ ⦃L : Logic⦄ (has : HasLedger) (l : Lock)
-      (kept : L.outer ⊢ lock_invariant l ∗ (lock_invariant l -∗ L.outer)) where
-    abbrev rest_of : Assertion → OpenWord → Assertion
-    rest_of P x =
-        given (x.start ≡ l.start) (protocol l x.messages ∗ (lock_invariant l -∗ L.outer) ∗ P)
-
-    opening : (P : Assertion)
-        → Objective P
-        → (V : View)
-        → L.outer ∗ (seen l.start ∗ P) at V
-          ⊢ exists λ (x : OpenWord).
-            given
-              (x.start ⊆ V × AreNumbers x.messages)
-              (word_at l.place 4 x.start x.messages at x.view ∗ rest_of P x)
-    opening P objective V = by do
-      from [ "outer", "mine" ]
-      have [ "mine" ] [ "seen", "p" ] (at_split _ _ _ ⨾ mono (seen_at _ _) (from_view _ objective))
-      has_seen ← obtain "seen" itself
-      have [ "outer" ] [ "invariant", "outer" ] kept
-      z ← obtain "invariant" itself
-      have [ "invariant" ] [ "word", "protocol" ] itself
-      numbers ← learn [ "protocol" ] (for_each λ v. second _ ⨾ all_numbers l v z.1)
-      exact [ "word", "protocol", "outer", "p" ] (
-          choosing _ (record { start = l.start; view = z.0; messages = z.1 })
-            (choosing _ (has_seen, numbers) (mono itself (give refl))))
-
-    closing : (start U : View) (messages : List Message)
-        → start ≡ l.start
-        → (lock_invariant l -∗ L.outer)
-            ∗ word_at l.place 4 start messages at U
-            ∗ protocol l messages
-          ⊢ L.outer
-    closing start U messages e =
-        mono itself (
-          choosing _ (U, messages) (mono (along (λ V. word_at l.place 4 V messages at U) e) itself))
-        ⨾ applied _
-
-    -- What an operation does when it finds the word u: nothing, or a step of the protocol.
-    abbrev Effect : AtomicOp → Assertion → (Word → Assertion) → Word → Bytes → Type (𝓁 + 1)
-    Effect o P Φ u xs =
-        ((written D.target.endianness o 4 xs ≡ none) × P ⊢ Φ u)
-        ⊎ ((v : Word) × (written D.target.endianness o 4 xs ≡ some (bytes_of v))
-            × ((m : Message)
-                → m.view m.access ≡ true
-                → Update ledger (now l u ∗ P) (now l v ∗ edge l u v m ∗ Φ u at m.view)))
-
-    exchange_rule :
-        {c : Claim} (o : AtomicOp) (old : AtomicAnswer o → Bytes) (P : Assertion)
-        (Φ : Word → Assertion)
-        → Objective P
-        → reads o ≡ true
-        → ((xs : Bytes) → xs ≡ old (atomic_answer o xs))
-        → ((u : Word) (xs : Bytes) → Reads xs u → Effect o P Φ u xs)
-        → Triple c (seen l.start ∗ P) (exchange l.place o old) Φ
-    exchange_rule o old P Φ objective is_update answers effect =
-        let Ψ = λ (answer : AtomicAnswer o).
-          Φ (word_of (read_number D.target.endianness 4 (old answer))) in
-        let accessor : Accessor o l.place 4 (seen l.start ∗ P) (λ _. Ψ) = record {
-          Rest = λ _ x. rest_of P x ∗ L.world;
-          numbers = λ _ _ x.
-              first _ ⨾ for_each λ _. first _ ⨾ for_each λ v. second _ ⨾ all_numbers l v x.messages;
-          opens = λ V. by do
-            begin [ "world", "mine" ]
-            have [ "world" ] [ "world", "outer" ] itself
-            have [ "outer", "mine" ] [ "word" ] (opening P objective V)
-            x ← obtain "word" itself
-            facts ← obtain "word" itself
-            finish [ "word", "world" ] (choosing _ x (choosing _ facts.0 (assoc _ _ _)));
-          closes = λ V x s. by do
-            begin [ "word", "rest", "world" ]
-            update [ "world", "word", "rest" ] [ "all" ] (basic (stepping V x s).it)
-            finish [ "all" ] (assoc' _ _ _);
-        } in
-        bind_rule _ (atomic_rule accessor)
-          λ answer. strengthen (for_each λ _. itself) (pure_rule _ Φ)
-      where
-        stepping : (V : View) (x : OpenWord) (s : AtomicStep o 4 V x.messages)
-            → Update L.world
-                (word_at l.place 4 x.start (messages_after s) at join x.view s.view ∗ rest_of P x)
-                (L.outer
-                  ∗ Φ (word_of (
-                      read_number D.target.endianness 4
-                        (old (atomic_answer o s.position.found.bytes))))
-                    at s.view)
-        stepping V x s = by do
-          begin [ "word", "rest" ]
-          same_start ← obtain "rest" itself
-          have [ "rest" ] [ "protocol", "outer", "p" ] itself
-          v ← obtain "protocol" itself
-          have [ "protocol" ] [ "now", "past" ] itself
-          let found = s.position.found
-          let word =
-              λ (messages : List Message). word_at l.place 4 x.start messages at join x.view s.view
-          z ← learn [ "past" ] (
-              along (past l v) s.position.parts
-              ⨾ found_as l v s.position.passed found s.position.older)
-          let result =
-              along (λ u. Φ u at s.view)
-                (read_back found.bytes z.0 z.1
-                  ∙ ap (λ xs. word_of (read_number D.target.endianness 4 xs)) (answers found.bytes))
-          elim (effect z.0 found.bytes z.1) [
-            | inl nothing ↦ do
-              have [ "word" ] [ "word" ] (along (λ y. word (after_writing s y)) nothing.0)
-              have [ "outer", "word", "now", "past" ] [ "outer" ] (
-                  mono itself (mono itself (choosing _ v itself))
-                  ⨾ closing x.start (join x.view s.view) x.messages same_start)
-              finish [ "outer", "p" ]
-                  (mono itself (to_view _ objective ⨾ at_mono _ nothing.1 ⨾ result))
-            | inr step ↦ do
-              let latest = z.2 false (s.unclaimed (ap is_some step.1))
-              let m = new_message s (bytes_of step.0)
-              let before : List Message = found ∷ s.position.older
-              have [ "word" ] [ "word" ] (
-                  along (λ y. word (after_writing s y)) step.1
-                  ⨾ along (λ y. word (y ++ m ∷ before)) (sym latest.1))
-              have [ "now" ] [ "now" ] (along (now l) latest.2)
-              have [ "past" ] [ "past" ] (
-                  along (past l v) (s.position.parts ∙ ap (λ y. y ++ before) (sym latest.1))
-                  ⨾ along (λ u. past l u before) latest.2)
-              update [ "now", "p" ] [ "now", "edge", "result" ]
-                  (has.steps _ _ (step.2 m s.has_access))
-              have [ "edge", "past" ] [ "past" ] (
-                  choosing _ (stored step.0)
-                    (choosing _ is_update (choosing _ z.0 itself) ⨾ on_right _)
-                  ⨾ same (past l step.0 (m ∷ before)))
-              have [ "outer", "word", "now", "past" ] [ "outer" ] (
-                  mono itself (mono itself (choosing _ step.0 itself))
-                  ⨾ closing x.start (join x.view s.view) (m ∷ before) same_start)
-              finish [ "outer", "result" ] (mono itself result)
-          ]
-
-    quietly : (u v : Word) (P Q : Assertion) (m : Message)
-        → emp ⊢ edge l u v m
-        → Objective Q
-        → Update ledger P (now l v ∗ Q)
-        → Update ledger P (now l v ∗ edge l u v m ∗ Q at m.view)
-    quietly u v P Q m no_wake objective step =
-        step ▸ entailed (mono itself (add_emp ⨾ mono no_wake (to_view _ objective)))
-
-    mod _ (c : Claim) ⦃may_wait : MayWait c.fold⦄ (O : List Obligation)
-        (below : IsBelow l.level O) where
-      abbrev trying : Assertion
-      trying = seen l.start ∗ contender l c.thread O
-
-      abbrev acquired : Unit {0} → Assertion
-      acquired _ = holds l c.thread O
-
-      abbrev waiter : WaitAccessor l.place (seen l.start ∗ emp) emp
-      waiter = record {
-        Rest = λ _. rest_of emp;
-        opens = λ V. entailed (opening emp emp_objective V);
-        closes = λ V W x _. by do
-          begin [ "word", "rest" ]
-          e ← obtain "rest" itself
-          have [ "rest" ] [ "protocol", "outer", "nothing" ] itself
-          have [ "outer", "word", "protocol" ] [ "outer" ]
-              (closing x.start (join x.view W) x.messages e)
-          finish [ "outer", "nothing" ] (mono itself (to_view _ emp_objective));
-      }
-
-      abbrev patience : Patience
-      patience = (no_milestone, l.credits)
-
-      abbrev round_post : News → Unit {0} ⊎ Unit {0} → Assertion
-      round_post =
-          waiting_post {Stage = Unit {0}} c (λ _ _. trying) (λ _ _. ⊥) (λ _. patience) acquired tt
-
-      waits : (news : News) (old : Word)
-          → Triple c
-              (outcome l c.thread O (loser l c.thread O news) old ∗ seen l.start)
-              (after_swap l.place old)
-              (round_post news)
-      waits news unlocked = do starting [ "holds", "_" ]; yielding _ [ "holds" ] itself
-      waits news _ = do
-        starting [ "lost", "seen" ]
-        have [ "lost" ] [ "reason", "mine", "credit" ] itself
-        have [ "seen" ] [ "seen", "copy" ] (seen_twice _ ⨾ mono itself alone)
-        _ ← doing _ [ "copy", "mine" ] "result" (
-            wait_rule waiter 2 ⦃allowed = may_wait _ _ _⦄ has (record { futex = futex l; owes = O })
-              refl below
-              λ V woken x position two.
-                for_each λ _. first _ ⨾ wake_is_coming l V woken x.messages position two)
-        have [ "result" ] [ "_", "mine" ] itself
-        yielding _ [ "reason", "mine", "seen", "credit" ]
-            (excusing _ _ _ patience l.level O below (rotate _ _ _) ⨾ on_right _)
-
-      retries : (news : News) → Triple c (heard news ∗ trying) (retry l.place tt) (round_post news)
-      retries news =
-          strengthen
-            (by do
-              from [ "news", "seen", "mine" ]
-              have [ "seen" ] [ "seen", "copy" ] (seen_twice _)
-              have [ "copy", "news", "mine" ] [ "mine" ] itself
-              exact [ "mine", "seen" ] itself)
-            (bind_rule (after_swap l.place)
-              (frame (seen l.start) (
-                exchange_rule (swap (bytes_of contended)) (λ xs. xs) (returning l c.thread O news)
-                  (outcome l c.thread O (loser l c.thread O news))
-                  (both_objective (heard_objective news) (contender_objective l c.thread O)) refl
-                  (λ _. refl)
-                  λ u xs _. inr (contended, refl,
-                    λ m _.
-                      quietly u contended _ _ m
-                        (elim u as (λ v. emp ⊢ edge l v contended m) [
-                          | unlocked ↦ itself
-                          | locked ↦ itself
-                          | contended ↦ itself
-                        ])
-                        (outcome_objective l c.thread O
-                          (both_objective (reason_objective _ _ _)
-                            (contender_objective l c.thread O))
-                          u)
-                        (swapping_two l c.thread O news u))))
-              (waits news))
-
-      abbrev FirstTry : Word → Bytes → Type (𝓁 + 1)
-      FirstTry =
-          Effect (compare_exchange 0 (bytes_of locked)) (contender l c.thread O)
-            (outcome l c.thread O (contender l c.thread O))
-
-      first_try : (u : Word) (xs : Bytes) → Reads xs u → FirstTry u xs
-      first_try u xs e =
-          by_word u (ap (λ n. bind n λ held. only_if (eqb held 0) (bytes_of locked)) e)
-        where
-          by_word : (v : Word)
-              → written D.target.endianness (compare_exchange 0 (bytes_of locked)) 4 xs
-                ≡ only_if (eqb (number_of v) 0) (bytes_of locked)
-              → FirstTry v xs
-          by_word unlocked writes = inr (locked, writes,
-              λ m _. quietly unlocked locked _ _ m itself (holds_objective l c.thread O) (
-                by do
-                  begin [ "now", "mine", "credit" ]
-                  update [ "now", "mine" ] [ "now", "mine" ] (acquiring_it l c.thread O)
-                  finish [ "now", "credit", "mine" ] (assoc' _ _ _)))
-          by_word _ writes = inl (writes, itself)
-
-      pub lock_rule :
-          Triple c
-            (seen l.start ∗ obligations c.thread O ∗ credit_below l.credits)
-            (lock l.place)
-            acquired
-      lock_rule = strengthen (mono (seen_twice _) itself ⨾ assoc _ _ _ ⨾ comm _ _) (
-          bind_rule (after_first_try l.place)
-            (frame (seen l.start) (
-              exchange_rule (compare_exchange 0 (bytes_of locked)) (λ xs. xs) _
-                (outcome l c.thread O (contender l c.thread O)) (contender_objective l c.thread O)
-                refl (λ _. refl) first_try))
-            goes_on)
-        where
-          goes_on : (old : Word)
-              → Triple c
-                  (outcome l c.thread O (contender l c.thread O) old ∗ seen l.start)
-                  (after_first_try l.place old)
-                  acquired
-          goes_on unlocked = strengthen (first _) (pure_rule tt acquired)
-          goes_on _ = strengthen (comm _ _) (
-              waiting_rule {Stage = Unit {0}} c (λ _ _. trying) (λ _ _. ⊥) (λ _. patience) acquired
-                (retry l.place) (λ _ news _. retries news) tt (every_next λ _ bad. absurd bad) tt)
-
-    pub unlock_rule : {c : Claim} ⦃may_wake : MayWake c.fold⦄ (O : List Obligation)
-        → Triple c (seen l.start ∗ holds l c.thread O) (unlock l.place) λ _. obligations c.thread O
-    unlock_rule {c} ⦃may_wake⦄ O =
-        bind_rule (after_unlock l.place)
-          (exchange_rule (swap (bytes_of unlocked)) (λ xs. xs) _ (released l c.thread O)
-            (holds_objective l c.thread O) refl (λ _. refl)
-            λ u xs _. inr (unlocked, refl, swapping_zero l c.thread O u))
-          wakes
-      where
-        wakes : (old : Word)
-            → Triple c
-                (released l c.thread O old)
-                (after_unlock l.place old)
-                λ _. obligations c.thread O
-        wakes contended =
-            from_each
-              λ z. wake_all_rule has (obligation z.0 (futex l)) ⦃allowed = may_wake _ _⦄ O z.1
-        wakes _ = pure_rule tt λ _. obligations c.thread O
+abbrev pub as_model : Bool → Model
+as_model b = number (cond b 1 0)
+
+-- One half of the flag's abstract state.
+abbrev pub fstate : ℕ → (unset : Bool) → Formula
+fstate α unset = fvariable α (half whole) (as_model unset)
+
+abbrev pub before_update : ℕ → Name → Bool → Formula
+before_update α P unset = fown P nil unit ⋆ fstate α unset
+
+abbrev pub after_update : ℕ → Name → Bool → Formula
+after_update α Q unset = fstate α false ⋆ fown Q (as_model unset) unit
+
+abbrev pub fatomic_update : ℕ → (P Q : Name) → Formula
+fatomic_update α P Q = fown P nil unit ⋆ flaw Bool (before_update α P) (after_update α Q)
+
+abbrev pub flag_cargo : ℕ → Cargo
+flag_cargo α = record { passed = λ v. fstate α (is_unset v); kept = λ _. ftrue }
+
+abbrev pub fanswer : Name → Value → Formula
+fanswer Q v = fown Q (as_model (is_held v)) unit
+
+abbrev pub reply_cargo : ℕ → Token → Name → Cargo
+reply_cargo γ τ Q = escrow γ λ v. falive τ ⋆ fanswer Q v
+
+-- ---- The client's ghost types. Its ticket shows that nobody set the flag before it.
+
+abbrev pub fclient : (α ticket : ℕ) → Formula
+fclient α ticket = feither (fstate α true) (fvariable ticket whole nil)
+
+abbrev pub Asking : ℕ → Name
+Asking α = item unit_type 610 (datum (a_model (number α)))
+
+abbrev pub Won : Name
+Won = item unit_type 611 nothing
+
+abbrev pub fasking : ℕ → Formula
+fasking α = fsome ℕ λ ticket. finvariant (fclient α ticket) ⋆ fvariable ticket whole nil
+
+abbrev pub asking_type : Name → Definition
+asking_type a = record no_type {
+  owned = λ _ _. fasking (RattleOwnership.Model.number_of (datum_model a));
+}
+
+-- The update runs on the helper's thread, so what it takes and gives must be `Send`.
+abbrev pub fboth_send : (P Q : Name) → Formula → Formula
+fboth_send P Q rest = fas_free sendable P (fas_free sendable Q rest)
+
+abbrev pub as_request : WithName (λ _. ℕ × Token) → Name × Name × ℕ × Token
+as_request (names, z) = (arg_0 names, arg_1 names, z.0, z.1)
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub frequest : ℕ → (reply : Pointer) → Formula
+  frequest α reply =
+      fsome_as (λ _. ℕ × Token) as_request
+        λ z. fboth_send z.0 z.1 (
+          falive z.3
+          ⋆ fword_for z.3.lifetime word_type reply (reply_cargo z.2 z.3 z.1)
+          ⋆ fatomic_update α z.0 z.1)
+
+  abbrev pub slot_cargo : ℕ → Cargo
+  slot_cargo α = record {
+    passed = λ v. feither (ftruth ((pointer_of v).address ≡ 0)) (frequest α (pointer_of v));
+    kept = λ _. ftrue;
+  }
+
+  abbrev pub fslot : Lifetime → ℕ → Pointer → Formula
+  fslot κ α desk =
+      fgiven (IsPlace the_struct desk)
+        (fword_for κ raw_pointer_type (field_at 1 desk) (slot_cargo α))
+
+  abbrev pub test_and_set_contract : Lifetime → ℕ → Pointer → (P Q : Name) → Contract
+  test_and_set_contract κ α desk P Q =
+      safely [ non_null_type ] word_type [ ptr desk ] κ
+        (fboth_send P Q (fslot κ α desk ⋆ fatomic_update α P Q)) (fanswer Q)
+
+  abbrev pub helper : Lifetime → ℕ → Pointer → Side
+  helper κ α desk =
+      side 601 desk (fslot κ α desk ⋆ fword_for κ word_type (field_at 0 desk) (flag_cargo α)) ftrue
+
+  abbrev pub client : Lifetime → ℕ → Pointer → Side
+  client κ α desk =
+      let result = fpoints word_type whole (field_at 2 desk) in
+      side 602 desk (fslot κ α desk ⋆ fstate α true ⋆ result (a_u32 0)) (result (a_u32 1))
+
+  pub data HelpingDeclares : Callee → Row → Type (𝓁 + 1) where
+    helping_declared : HelpingDeclares (numbered_function 600) (row_of returns_one)
+    helper_declared : (κ : Lifetime) (α : ℕ) (desk : Pointer)
+        → HelpingDeclares
+            (numbered_function 601)
+            (row_of (side_contract κ partial_fold (helper κ α desk)))
+    client_declared : (κ : Lifetime) (α : ℕ) (desk : Pointer)
+        → HelpingDeclares
+            (numbered_function 602)
+            (row_of (side_contract κ partial_fold (client κ α desk)))
+    test_and_set_declared : (κ : Lifetime) (α : ℕ) (desk : Pointer) (P Q : Name)
+        → HelpingDeclares (numbered_function 603) (row_of (test_and_set_contract κ α desk P Q))
+
+abbrev pub helping : Crate
+helping =
+    crate
+      (record no_exports {
+        types = [ (600, desk_definition) ];
+        impls = side_impls;
+        definitions = [
+          (610, asking_type),
+          (611, λ _. record no_type { owned = λ m _. ftruth (m ≡ as_model true) }),
+        ];
+        specs = one_triple_each HelpingDeclares;
+      })
+      [ (600, helping_main), (601, serve_one), (602, ask_once), (603, test_and_set) ]
+
+abbrev pub helping_impls : List Earned
+helping_impls =
+    [ earned 610 (λ _. asking_type) always []
+        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
+      earned 611 (λ _ _. record no_type { owned = λ m _. ftruth (m ≡ as_model true) }) always []
+        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+
+abbrev pub helping_rules : Rules
+helping_rules = rules_with (heap_impls ++ helping_impls)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃F : Following helping_rules⦄ ⦃A : HasAtomics⦄
+    ⦃pointers : HasAtomicPointers⦄ (this : Sees helping.exports) (joins : Sees join_exports) where
+  -- ---- The library
+
+  asks : (κ : Lifetime) (α : ℕ) (desk : Pointer) (P Q : Name)
+      → Implements test_and_set [] (row_of (test_and_set_contract κ α desk P Q))
+  asks κ α desk P Q =
+      implementing test_and_set [] (test_and_set_contract κ α desk P Q) (known_from this) refl refl
+        λ _ τ t live suits. do
+          let instance calm : t.owes ≡ [] = suits
+          takes ← obtain "pre" itself
+          gives ← obtain "pre" itself
+          have [ "pre" ] [ "slot", "update" ] itself
+          here ← obtain "slot" itself
+          reply ← reserving "reply" "right" refl
+          storing "reply" refl itself
+          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+          a ← obtain "alive" itself
+          let σ = halved (within a τ)
+          update [] [ "ticket" ] (ghost _ (new_variable nil))
+          γ ← obtain "ticket" itself
+          let C = reply_cargo γ σ Q
+          have [] [ "cargo" ] add_emp
+          update [ "reply", "cargo", "alive" ] [ "reply", "lent", "alive" ]
+              (lend_word emp (within a τ) reply (a_u32 0) C u32_is_atomic)
+          have [ "reply" ] [ "reply", "copy" ] (word_for_twice σ.lifetime word_type reply C)
+          have [ "alive" ] [ "alive", "theirs" ] (alive_split (within a τ))
+          have [ "theirs", "copy", "update" ] [ "request" ] (
+              choosing₁ _ (Name.args P Q, (γ, σ)) (give gives ⨾ give takes)
+              ⨾ same (mean (frequest α reply)))
+          addressing refl here
+          pointer ← typing 1 refl
+          _ ←
+              on_word (slot_cargo α) σ (λ _. alive σ ∗ emp) "slot" [ "request" ] "alive" refl
+                (a_store atomic_pointer
+                  (wide_atomic (pointer_layout S.declarations.target 0) pointers.wide) pointer)
+                refl (⊑_trans ⊑_parent live) itself
+                λ old w _ wrote.
+                  trading _ _ _ (slot_cargo α) false old w (some (ptr reply)) wrote
+                    λ W. entailed (mono itself (on_right _) ⨾ alone)
+          have [ "alive" ] [ "alive" ] (first _)
+          let between_tries : Invariant = record unchanging { holds = λ _. on_thread t }
+          _ ←
+              looping_freely (λ total. total) between_tries (λ _. thread_is_free t calm) tt
+                [ "thread" ] "thread" refl itself
+          have [ "reply" ] [ "reply", "copy" ] (word_for_twice σ.lifetime word_type reply C)
+          answer ←
+              on_word C σ (λ v. alive σ ∗ after_looking γ (falive σ ⋆ fanswer Q v) (is_unset v))
+                "copy" [ "ticket" ] "found" refl (a_load atomic_u32 refl) refl ⊑_refl itself
+                λ v w _ wrote. looks γ (λ u. falive σ ⋆ fanswer Q u) σ v w wrote
+          let found = after_looking γ (falive σ ⋆ fanswer Q answer)
+          have [ "found" ] [ "alive", "ticket" ] itself
+          typed ← typing 3 refl
+          comparing refl
+              (λ unset. do
+                have [ "ticket" ] [ "ticket" ] (along (λ n. found (eqb (to_bits u32 n) 0)) unset)
+                repeating tt [ "thread" ] refl itself itself tt)
+              λ other. do
+                have [ "ticket" ] [ "theirs", "answer" ] (along found (not_that 0 typed other))
+                have [ "alive", "theirs" ] [ "alive" ] (alive_join (within a τ))
+                update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
+                update [ "lent", "dead" ] [ "reply", "_" ]
+                    (word_back _ σ.lifetime word_type reply C)
+                returning refl
+                releasing "reply" "right" refl (mono (for_each λ _. points_room _ _ _) itself)
+                leaving [ "answer" ] refl itself
+
+  -- The linearization point.
+  commits : (α : ℕ) (P Q : Name) (unset : Bool)
+      → Update step_world
+          (mean (fstate α unset) ∗ mean (fatomic_update α P Q))
+          (mean (after_update α Q unset))
+  commits α P Q unset = by do
+    begin [ "state", "resources", "law" ]
+    update [ "law" ] [ "law" ] (in_right _ (law_in_slot _ _ _))
+    valid ← obtain₁ "law" itself
+    update [ "resources", "state" ] [ "after" ] (in_left _ (valid unset))
+    finish [ "after" ] itself
+
+  replies_with : (γ : ℕ) (τ : Token) (Q : Name) (old : Value) (w : Option Value) (unset : Bool)
+      → some (a_u32 (cond unset 1 2)) ≡ w
+      → Handles (reply_cargo γ τ Q) τ false old w (own Q (as_model unset) unit) emp
+  replies_with γ τ Q old w unset wrote =
+      subst (λ o. Handles (reply_cargo γ τ Q) τ false old o (own Q (as_model unset) unit) emp) wrote
+        λ W. entailed (mono itself (second _ ⨾ assuming _ _ _ (comm _ _ ⨾ loaded unset ⨾ alone)))
+    where
+      loaded : (b : Bool)
+          → alive τ ∗ own Q (as_model b) unit
+            ⊢ cargo_for (reply_cargo γ τ Q) (some (a_u32 (cond b 1 2)))
+      loaded true = on_left _ ⨾ alone
+      loaded false = on_left _ ⨾ alone
+
+  null_typed : HasType raw_pointer_type (ptr null)
+  null_typed = let space = space_at_least S.declarations.target in raw_pointer_typed null omega
+
+  helps : (κ : Lifetime) (α : ℕ) (desk : Pointer)
+      → Implements serve_one [] (row_of (side_contract κ partial_fold (helper κ α desk)))
+  helps κ α desk =
+      implementing serve_one [] (side_contract κ partial_fold (helper κ α desk)) (known_from this)
+        refl refl
+        λ _ τ t live suits. do
+          let instance calm : t.owes ≡ [] = suits.1
+          have [ "pre" ] [ "slot", "flag" ] itself
+          here ← obtain "slot" itself
+          addressing refl here
+          addressing refl here
+          let between_tries : Invariant = record unchanging { holds = λ _. on_thread t }
+          _ ←
+              looping_freely (λ total. total) between_tries (λ _. thread_is_free t calm) tt
+                [ "thread" ] "thread" refl itself
+          have [ "slot" ] [ "slot", "copy" ]
+              (word_for_twice κ raw_pointer_type (field_at 1 desk) (slot_cargo α))
+          reply ←
+              on_word (slot_cargo α) τ (λ v. alive τ ∗ mean ((slot_cargo α).passed v)) "copy" []
+                "taken" refl
+                (a_swap atomic_pointer
+                  (wide_atomic (pointer_layout S.declarations.target 0) pointers.wide) null_typed)
+                refl live itself
+                λ v w _ wrote. trading _ _ _ (slot_cargo α) true v w (some (ptr null)) wrote λ W.
+                  entailed
+                    (first _ ⨾ mono (forget ⨾ add_emp ⨾ mono itself (give refl ⨾ on_left _)) itself)
+          have [ "taken" ] [ "alive", "request" ] itself
+          assigning refl
+          comparing refl (λ _. repeating tt [ "thread" ] refl itself itself tt)
+              λ not_null. do
+                cases "request" itself
+                    do is_null ← obtain "request" itself; absurd (not_null (ap pos is_null))
+                found ← obtain₁ "request" itself
+                _ ← obtain "request" itself
+                _ ← obtain "request" itself
+                let z = as_request found
+                let C = reply_cargo z.2 z.3 z.1
+                let result = λ (unset : Bool). own z.1 (as_model unset) unit
+                have [ "request" ] [ "theirs", "reply", "update" ] itself
+                old ←
+                    on_word (flag_cargo α) τ (λ v. alive τ ∗ result (is_unset v)) "flag"
+                      [ "update" ] "done" refl (a_swap atomic_u32 refl (int_typed u32 (pos 1) refl))
+                      refl live itself
+                      λ v w _ wrote.
+                        trading _ _ _ (flag_cargo α) true v w (some (a_u32 1)) wrote λ W.
+                          entailed (mono (second _) itself)
+                          ▸ commits α z.0 z.1 (is_unset v)
+                          ▸ entailed (mono add_emp itself)
+                have [ "theirs", "done" ] [ "alive", "caller's", "result" ] itself
+                typed ← typing 5 refl
+                comparing refl
+                    (λ unset. do
+                      have [ "result" ] [ "result" ]
+                          (along (λ n. result (eqb (to_bits u32 n) 0)) unset)
+                      _ ←
+                          on_word C z.3 (λ _. emp) "reply" [ "result" ] "_" refl
+                            (a_store atomic_u32 refl (int_typed u32 (pos 1) refl)) refl ⊑_refl
+                            itself λ v w _. replies_with z.2 z.3 z.1 v w true
+                      have [ "caller's" ] [ "alive" ] itself
+                      returning refl
+                      leaving [] refl itself)
+                    λ other. do
+                      have [ "result" ] [ "result" ] (along result (not_that 0 typed other))
+                      _ ←
+                          on_word C z.3 (λ _. emp) "reply" [ "result" ] "_" refl
+                            (a_store atomic_u32 refl (int_typed u32 (pos 2) refl)) refl ⊑_refl
+                            itself λ v w _. replies_with z.2 z.3 z.1 v w false
+                      have [ "caller's" ] [ "alive" ] itself
+                      returning refl
+                      leaving [] refl itself
+
+  -- ---- The client
+
+  asking_variance : (α : ℕ) (b : Name)
+      → Subtype b (datum (a_model (number α)))
+      → mean ((asking_type b).owned nil unit) ⊢ mean (fasking α)
+  asking_variance α _ sub_datum = itself
+
+  abbrev no_token : Token
+  no_token = record { lifetime = []; portions = λ _. entire }
+
+  always_alive : emp ⊢ alive no_token
+  unfolding alive
+  always_alive = itself
+
+  wins : (α : ℕ) → Valid Bool (before_update α (Asking α)) (after_update α Won)
+  wins α unset = by do
+    begin [ "asking", "state" ]
+    ticket ← obtain "asking" (unpack _ _ _ (this.defines {id = 610} refl) _ (asking_variance α))
+    have [ "asking" ] [ "invariant", "ticket" ] itself
+    have [ "ticket", "state" ] [ "given", "alive" ] (alone ⨾ mono itself always_alive)
+    update [ "invariant", "given", "alive" ] [ "after", "_" ] (
+        invariant_access no_token (fclient α ticket) (mean (after_update α Won unset))
+          (both_objective (variable_objective _ _ _ _) (variable_objective _ _ _ _))
+          λ G r. by do
+            begin [ "body", "given", "alive" ]
+            have [ "given" ] [ "ticket", "state" ] itself
+            cases "body" itself do
+              was_unset ← learn [ "state", "body" ] (agree _ _ _ _ _ _)
+              update [ "state", "body" ] [ "state", "_" ] (reset _ _ _ _ (as_model false))
+              have [] [ "won" ] (
+                  give was_unset
+                  ⨾ pack (as_model unset) unit (this.defines {id = 611} refl) unit_type nothing)
+              finish [ "ticket", "state", "won", "alive" ] (mono (on_right _) (assoc' _ _ _))
+            refute [ "body", "ticket" ] (exclusive _ _ _ _ _))
+    finish [ "after" ] itself
+
+  answers_one :
+      {v : Value} → HasType word_type v → as_model (is_held v) ≡ as_model true → v ≡ a_u32 1
+  answers_one {v} typed won =
+      let counted : cond (is_held v) 1 0 ≡ 1 = ap RattleOwnership.Model.number_of won in
+      let bits : to_bits u32 (integer_of v) ≡ 1 = grind in
+      let (is, fitting) = typed_int typed in
+      is
+      ∙ ap (Value.int u32) (
+          sym (RattleLanguage.Proofs.Value.from_bits-to_bits u32 (integer_of v) fitting)
+          ∙ ap (from_bits u32) bits)
+
+  abbrev here_known : RattleOwnership.Marking.Known {𝓁} helping_rules
+  here_known = known_by_rules helping_rules F.each
+
+  as_sendable :
+      (T : Name) → IsSend here_known T → IsSync here_known T → IsAsFree (S.mark sendable) (S.mark T)
+  as_sendable _ sends syncs = record { send = λ _. sends.is; sync = λ _. syncs.is }
+
+  in_reply : (γ : ℕ) (τ : Token) (Q : Name) (p : Pointer)
+      → IsSend no_rules Q
+      → Threadless no_rules (fword_for τ.lifetime word_type p (reply_cargo γ τ Q))
+  in_reply γ τ Q _ is = hlevel (by_shape,
+      in_cargo {K = no_rules} (reply_cargo γ τ Q) (hlevel (by_shape, is)) (hlevel (by_shape, is)))
+
+  in_request : (α : ℕ) (p : Pointer) → Threadless no_rules (frequest α p)
+  in_request _ p = in_some_name _ _ λ found.
+      let z = as_request found in
+      as_send sendable z.0 _ (search by_shape depth 10) λ takes.
+        as_send sendable z.1 _ (search by_shape depth 10) λ gives. in_both _ _ (hlevel by_shape) (
+          in_both _ _ (in_reply z.2 z.3 z.1 p gives) (
+            threadless no_rules _ (record { lower = takes },
+              λ _. ((record { lower = takes }, tt), (tt, record { lower = gives })))))
+
+  in_helper : (κ : Lifetime) (α : ℕ) (desk : Pointer) → Threadless no_rules (helper κ α desk).pre
+  in_helper _ α _ = hlevel (by_shape,
+      in_cargo {K = no_rules} (slot_cargo α)
+        (λ v. in_either _ _ (hlevel by_shape) (in_request α (pointer_of v))) (hlevel by_shape),
+      in_cargo {K = no_rules} (flag_cargo α) (hlevel by_shape) (hlevel by_shape))
+
+  client_meets : (κ : Lifetime) (α : ℕ) (desk : Pointer)
+      → Implements ask_once [] (row_of (side_contract κ partial_fold (client κ α desk)))
+  client_meets κ α desk =
+      implementing ask_once [] (side_contract κ partial_fold (client κ α desk)) (known_from this)
+        refl refl
+        λ _ τ t live suits. do
+          let instance calm : t.owes ≡ [] = suits.1
+          have [ "pre" ] [ "slot", "state", "result" ] itself
+          update [] [ "ticket" ] (ghost _ (new_variable nil))
+          ticket ← obtain "ticket" itself
+          update [ "state" ] [ "invariant" ]
+              (entailed (on_left _) ▸ (invariant_new _) (fclient α ticket))
+          have [ "invariant", "ticket" ] [ "asking" ] (
+              choosing _ ticket itself
+              ⨾ pack nil unit (this.defines {id = 610} refl) unit_type (datum (a_model (number α))))
+          making_law "law" Bool (before_update α (Asking α)) (after_update α Won) (wins α)
+          v ←
+              invoking _ _ (declares this (test_and_set_declared κ α desk (Asking α) Won)) tt
+                [ "slot", "asking", "law" ] "won" refl live calm any_call
+                (give (as_sendable Won (search by_shape depth 10) (search by_shape depth 10))
+                  ⨾ give (
+                      as_sendable (Asking α) (search by_shape depth 10) (search by_shape depth 10)))
+          won ←
+              learn {fact = as_model (is_held v) ≡ as_model true} [ "won" ]
+                (unpack _ _ _ (this.defines {id = 611} refl) nothing λ _ _. itself)
+          typed ← typing 1 refl
+          rewriting 1 refl (answers_one typed won)
+          storing "result" refl (points_room _ _ _)
+          returning refl
+          leaving [ "result" ] refl itself
+
+  main_meets : Implements helping_main [] (row_of returns_one)
+  main_meets = implementing helping_main [] returns_one (known_from this) refl refl λ _ τ t _ suits.
+      do
+        let instance calm : t.owes ≡ [] = suits
+        let shape = known_variant (known_from this) the_struct 0 refl
+        desk ← reserving "desk" "right" refl
+        here ← learn [ "desk" ] (room_place _ _)
+        assigning refl
+        storing "desk" refl itself
+        have [ "desk" ] [ "flag", "slot", "result", "rest" ]
+            (points_fields _ _ shape (a_u32 0, (ptr null, (a_u32 0, tt))))
+        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+        a ← obtain "alive" itself
+        let κ = a ∷ τ.lifetime
+        update [] [ "state" ] (ghost _ (new_variable (as_model true)))
+        α ← obtain "state" itself
+        have [ "state" ] [ "state", "cargo" ] (halve _ _ _ _ ⨾ mono itself add_emp)
+        update [ "flag", "cargo", "alive" ] [ "flag", "flag lent", "alive" ]
+            (lend_word emp (within a τ) (field_at 0 desk) (a_u32 0) (flag_cargo α) u32_is_atomic)
+        have [] [ "cargo" ] (
+            add_emp
+            ⨾ mono itself (give refl ⨾ on_left _)
+            ⨾ same (cargo_for (slot_cargo α) (some (ptr null))))
+        update [ "slot", "cargo", "alive" ] [ "slot", "slot lent", "alive" ] (
+            lend_word emp (within a τ) (field_at 1 desk) (ptr null) (slot_cargo α)
+              pointer_is_atomic)
+        have [ "slot" ] [ "slot", "copy" ] (
+            word_for_twice κ raw_pointer_type (field_at 1 desk) (slot_cargo α)
+            ⨾ mono (give here) (give here))
+        _ ←
+            invoking _ _
+              (declares joins (
+                join_declared κ (helper κ α desk) (client κ α desk) (
+                  may_join (known_from this) (helper κ α desk) (client κ α desk) refl refl (λ _. tt)
+                    λ _. tt)))
+              tt [ "slot", "flag", "copy", "state", "result" ] "result" refl ⊑_refl (tt, calm)
+              any_call
+              (assoc' _ _ _
+                ⨾ sending [] tt (helper κ α desk).pre ftrue (in_helper κ α desk) (hlevel by_shape)
+                ⨾ give₁ (declares this (client_declared κ α desk))
+                ⨾ give₁ (declares this (helper_declared κ α desk)))
+        update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
+        update [ "flag lent", "dead" ] [ "flag", "dead" ]
+            (word_back _ κ word_type (field_at 0 desk) (flag_cargo α))
+        update [ "slot lent", "dead" ] [ "slot", "_" ]
+            (word_back _ κ raw_pointer_type (field_at 1 desk) (slot_cargo α))
+        loading _ _ "result" refl (second _)
+        assigning refl
+        returning refl
+        have [ "flag", "slot", "result", "rest" ] [ "desk" ] (
+            mono (for_each λ _. points_room _ _ _)
+              (mono (for_each λ _. points_room _ _ _) (mono (points_room _ _ _) itself))
+            ⨾ rooms_room _ shape)
+        releasing "desk" "right" refl itself
+        leaving [] refl (give refl)
+
+  pub helping_proved : Proved helping
+  helping_proved _ _ helping_declared = main_meets
+  helping_proved _ _ (helper_declared κ α desk) = helps κ α desk
+  helping_proved _ _ (client_declared κ α desk) = client_meets κ α desk
+  helping_proved _ _ (test_and_set_declared κ α desk P Q) = asks κ α desk P Q

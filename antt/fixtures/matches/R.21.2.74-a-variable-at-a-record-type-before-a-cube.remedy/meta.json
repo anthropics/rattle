@@ -1,10 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "row": "21.2.74",
- "derivation": "src: in each case no side is a candidate, and each is shut: Record by the sides; Field c ≔ a; Field d ≔ b: the fields stand behind the cube, and nothing before it is solved. law.antt holds the other remedy: with x before p the cube stands before p, and p ≔ (c , d) by one J in both cases.",
- "term_by": "none",
- "remedy_of": "R.21.2.74-a-variable-at-a-record-type-before-a-cube"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, E2, c2, S¹, base, loop
+
+abbrev pub f : (a b : ℕ) (x : S¹) → E2 (a , b) → ℕ
+f a b base (c2 c d) = d
+f a b (loop i) (c2 c d) = d

@@ -1,10 +1,43 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The honest twin of reject/universe/TwoCapsOfOnePrincipalUnderTheirOwnFace.core.antt: under its own
--- face a cap carrying any line P1 from A to B is the coercion back along THAT line.
+-- Two sides of a box agree at the line of either where both faces hold.
 
-free : (A B : Type 0) (P P1 : Path (Type 0) A B) (j : 𝕀)
-       (t : hcom 0 1 (Type 0) [j = 0 ↦ z. P @ z] A) (Q : A → Type 0)
-     → [j = 0] → Q (cap 0 1 A [j = 0 ↦ z. P1 @ z] t) → Q (coe 1 0 (z. P1 @ z) t)
-free = λ A B P P1 (j : 𝕀) t Q. λ [j = 0]. λ q. q
+data B : Type 0 where
+  tt : B
+  ff : B
+
+symbol υa
+
+axiom A : Type 0
+
+axiom a : A
+
+axiom f : (i : 𝕀) → A
+
+axiom P : A → Type 0
+
+axiom Q : (x : A) → P x → Type 0
+
+axiom F : (i j : 𝕀) → Type 0
+
+axiom G : (i j k : 𝕀) → Sub (Type 0) [k = 0 ↦ B]
+
+axiom pa : P a
+
+sealed c : Sub A [Υ υa ↦ a]
+
+idP : (x : A) → P x → P x
+idP = λ x y. y
+
+an : (T : Type 0) → T → B
+an = λ T x. tt
+
+axiom h : (i : 𝕀) → B
+
+axiom o : (i j : 𝕀) → out_s (G i j 1)
+
+axiom w : (i j : 𝕀) → Sub B [i = 0 ∧ j = 1 ↦ coe 1 0 (z. out_s (G 0 1 z)) (o 0 1)]
+
+t : (i j : 𝕀) → B
+t = λ (i j : 𝕀). an (hcom 0 1 (Type 0) [i = 0 ∧ j = 1 ↦ z. out_s (G 0 j z) | j = 1 ∧ i = 0 ↦ z. out_s (G i 1 z)] B) (box 0 1 B [i = 0 ∧ j = 1 ↦ (z. out_s (G 0 j z)) (o 0 1) | j = 1 ∧ i = 0 ↦ (z. out_s (G i 1 z)) (o 0 1)] (out_s (w i j)))

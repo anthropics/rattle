@@ -2,97 +2,117 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Prelude
-public import X86.Base.Trie
+/-! How compiled code stores a `Table`. Lean only; it has no effect on what a table holds. -/
 
 @[expose] public section
 namespace X86
 
-/-- A total map: register files, memory, per-processor state. -/
-structure Table (κ α : Type) where
-  lookup : κ → α
-  /-- The same map in a form that compiled code updates quickly. -/
-  stored : Squash { p : Patched κ α // p.get = lookup } := .mk ⟨.plain (.fn lookup), rfl⟩
+/-- A search tree that branches on the bits of a path, lowest first. -/
+inductive Trie (κ α : Type)
+  | leaf
+  | node (k : κ) (a : α) (even odd : Trie κ α)
 
-namespace Table
-variable {κ α : Type}
+variable {κ α β : Type}
 
-def ofFn (f : κ → α) : Table κ α := { lookup := f }
+def Trie.map (f : α → β) : Trie κ α → Trie κ β
+  | .leaf => .leaf
+  | .node k a even odd => .node k (f a) (map f even) (map f odd)
 
-def const (a : α) : Table κ α := { lookup := fun _ => a }
+def Trie.redo (g : κ → α) : Trie κ α → Trie κ α
+  | .leaf => .leaf
+  | .node k _ even odd => .node k (g k) (redo g even) (redo g odd)
 
-@[noinline] def get (t : Table κ α) (k : κ) : α := t.lookup k
+/-- A function, or the value of a constant one. -/
+inductive Patched.Base (κ α : Type)
+  | fn (f : κ → α)
+  | const (a : α)
 
-def set [DecidableEq κ] [Hashable κ] (t : Table κ α) (k : κ) (a : α) : Table κ α :=
-  { lookup := fun j => if j == k then a else get t j }
+def Patched.Base.get : Base κ α → κ → α
+  | .fn f => f
+  | .const a => fun _ => a
 
-def map {β : Type} (t : Table κ α) (f : α → β) : Table κ β := { lookup := fun k => f (get t k) }
+def Patched.Base.map (g : α → β) : Base κ α → Base κ β
+  | .fn f => .fn fun k => g (f k)
+  | .const a => .const (g a)
 
-/-- New values for `count` keys from `first` on. -/
-def cover (t : Table Nat α) (first count : Nat) (f : Nat → α) : Table Nat α :=
-  { lookup := fun k => if first ≤ᵇ k && k <ᵇ first + count then f k else get t k }
+variable [DecidableEq κ]
 
-@[simp] theorem get_ofFn (f : κ → α) (k : κ) : get (ofFn f) k = f k := rfl
+def Trie.get (other : Patched.Base κ α) (j : κ) : Trie κ α → (path : Nat) → α
+  | .leaf, _ => other.get j
+  | .node k a even odd, path =>
+    if j == k then a
+    else if path % 2 == 0 then get other j even (path / 2) else get other j odd (path / 2)
 
-@[simp] theorem get_const (a : α) (k : κ) : get (const a) k = a := rfl
+def Trie.set (j : κ) (b : α) : Trie κ α → (path : Nat) → Trie κ α
+  | .leaf, _ => .node j b .leaf .leaf
+  | .node k a even odd, path =>
+    if j == k then .node k b even odd
+    else if path % 2 == 0 then .node k a (set j b even (path / 2)) odd
+    else .node k a even (set j b odd (path / 2))
 
-theorem get_set [DecidableEq κ] [Hashable κ] (t : Table κ α) (k j : κ) (a : α) :
-    get (set t k a) j = if j == k then a else get t j := rfl
+theorem Trie.get_set (other : Patched.Base κ α) (t : Trie κ α) (k j : κ) (a : α) (p q : Nat)
+    (same : j = k → q = p) :
+    get other j (set k a t p) q = if j == k then a else get other j t q := by
+  fun_induction set k a t p generalizing q <;> rcases Decidable.em (j = k) with rfl | h <;>
+    simp_all only [get, beq_iff_eq, ite_true, ite_false, ite_self, false_implies, true_implies]
 
-@[simp] theorem get_map {β : Type} (t : Table κ α) (f : α → β) (k : κ) :
-    get (map t f) k = f (get t k) := rfl
+theorem Trie.get_map (other : Patched.Base κ α) (f : α → β) (t : Trie κ α) (j : κ) (p : Nat) :
+    get (other.map f) j (map f t) p = f (get other j t p) := by
+  induction t generalizing p with
+  | leaf => cases other <;> rfl
+  | node => simp only [get, map, apply_ite f, *]
 
-@[ext] theorem ext (t u : Table κ α) (h : ∀ k, get t k = get u k) : t = u := by
-  obtain ⟨⟨f, x⟩, ⟨g, y⟩⟩ := t, u
-  obtain rfl : f = g := funext h
-  exact congrArg _ (Subsingleton.elim x y)
+theorem Trie.get_redo (a : α) (g : κ → α) (t : Trie κ α) (j : κ) (p : Nat)
+    (keeps : get (.const a) j t p = a → g j = a) : get (.const a) j (redo g t) p = g j := by
+  fun_induction get (.const a) j t p
+  · exact (keeps rfl).symm
+  all_goals simp_all only [get, redo, beq_iff_eq, ite_true, ite_false, implies_true]
 
-/-! Compiled code runs the definitions below in place of `const`, `set`, `map` and `cover`. -/
+/-- A function with a tree of changes to it. `path` only spreads keys over the tree. -/
+inductive Patched (κ α : Type)
+  | plain (f : Patched.Base κ α)
+  | patched (f : Patched.Base κ α) (eq : DecidableEq κ) (path : κ → Nat) (changes : Trie κ α)
 
-def ofPatched (p : Patched κ α) : Table κ α := ⟨p.get, .mk ⟨p, rfl⟩⟩
+def Patched.get {κ α : Type} : Patched κ α → κ → α
+  | .plain f => f.get
+  | .patched f _ path changes => fun k => changes.get f k (path k)
 
-def fastConst (a : α) : Table κ α := ⟨fun _ => a, .mk ⟨.plain (.const a), rfl⟩⟩
+/-- Paths keep 62 bits of the hash, so they stay machine words. -/
+def Patched.set [Hashable κ] : Patched κ α → κ → α → Patched κ α
+  | .plain f, k, a =>
+    .patched f inferInstance (fun j => (hash j % 0x4000000000000000).toNat)
+      (.node k a .leaf .leaf)
+  | .patched f eq path changes, k, a => .patched f eq path (changes.set k a (path k))
 
-@[csimp] theorem const_eq_fastConst : @const = @fastConst := by
-  funext κ α a
-  exact ext _ _ fun _ => rfl
+theorem Patched.get_set [Hashable κ] (t : Patched κ α) (k j : κ) (a : α) :
+    (t.set k a).get j = if j == k then a else t.get j := by
+  cases t with
+  | plain f => simp only [get, set, Trie.get, ite_self]
+  | patched f eq path changes =>
+    refine (@Trie.get_set _ _ eq f changes k j a _ _ (congrArg path)).trans ?_
+    simp only [get, beq_iff_eq]
 
-def fastSet [DecidableEq κ] [Hashable κ] (t : Table κ α) (k : κ) (a : α) : Table κ α :=
-  Quot.liftOn t.stored (fun p => ofPatched (p.1.set k a)) fun p q _ => ext _ _ fun j =>
-    (p.1.get_set k j a).trans (p.2.trans q.2.symm ▸ (q.1.get_set k j a).symm)
+def Patched.map {κ α β : Type} (g : α → β) : Patched κ α → Patched κ β
+  | .plain f => .plain (f.map g)
+  | .patched f eq path changes => .patched (f.map g) eq path (changes.map g)
 
-@[csimp] theorem set_eq_fastSet : @set = @fastSet := by
-  funext κ α _ _ ⟨_, x⟩ k a
-  obtain ⟨p, rfl⟩ := x
-  exact ext _ _ fun j => (p.get_set k j a).symm
+theorem Patched.get_map {κ α β : Type} (g : α → β) (t : Patched κ α) (j : κ) :
+    (t.map g).get j = g (t.get j) := by
+  cases t with
+  | plain f => cases f <;> rfl
+  | patched f eq path changes => exact @Trie.get_map _ _ _ eq f g changes j _
 
-def fastMap {β : Type} (t : Table κ α) (f : α → β) : Table κ β :=
-  Quot.liftOn t.stored (fun p => ofPatched (p.1.map f)) fun p q _ => ext _ _ fun j =>
-    (p.1.get_map f j).trans (p.2.trans q.2.symm ▸ (q.1.get_map f j).symm)
+/-- The function `g`, if it is empty wherever the old one is. -/
+def Patched.refill {κ α : Type} (g : κ → List α) : Patched κ (List α) → Patched κ (List α)
+  | .plain (.const []) => .plain (.const [])
+  | .patched (.const []) eq path changes => .patched (.const []) eq path (changes.redo g)
+  | _ => .plain (.fn g)
 
-@[csimp] theorem map_eq_fastMap : @map = @fastMap := by
-  funext κ α β ⟨_, x⟩ f
-  obtain ⟨p, rfl⟩ := x
-  exact ext _ _ fun j => (p.get_map f j).symm
+theorem Patched.get_refill {κ α : Type} (g : κ → List α) (t : Patched κ (List α)) (j : κ)
+    (keeps : t.get j = [] → g j = []) : (t.refill g).get j = g j := by
+  fun_cases refill g t
+  · exact (keeps rfl).symm
+  next eq path changes => exact @Trie.get_redo _ _ eq [] g changes j _ keeps
+  · rfl
 
-/-- The bound affects only speed. The first key is stored, as the next range may be made from it. -/
-def fastCover (t : Table Nat α) (first count : Nat) (f : Nat → α) : Table Nat α :=
-  if count ≤ 512 then (List.range' first count).foldl (fun u k => u.set k (f k)) t
-  else (t.cover first count f).set first (f first)
-
-@[csimp] theorem cover_eq_fastCover : @cover = @fastCover := by
-  funext α t first count f
-  have get_cover (t : Table Nat α) first count k : get (t.cover first count f) k =
-      if first ≤ k ∧ k < first + count then f k else get t k := by simp [cover, get]
-  refine ext _ _ fun k => ?_
-  rw [fastCover]
-  split
-  next short =>
-    clear short
-    induction count generalizing first t with
-    | zero => grind
-    | succ count ih => exact .trans (by grind [get_set]) (ih (t.set first (f first)) (first + 1))
-  next => grind [get_set]
-
-end Table
 end X86

@@ -3,322 +3,560 @@
 -- Authors: Dexin Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Presburger arithmetic
+-- # Presburger definability and semilinear sets
 --
--- This file defines the first-order language of Presburger arithmetic as (0,1,+).
+-- This file formalizes the classical result that Presburger definable sets are the same as
+-- semilinear sets. As an application of this result, we show that the graph of multiplication is
+-- not Presburger definable.
 --
--- ## Main Definitions
+-- ## Main Results
 --
--- - `FirstOrder.Language.presburger`: the language of Presburger arithmetic.
+-- - `FirstOrder.Language.presburger-Definable-iff_IsSemilinearSet`: a set is Presburger definable
+--   in `ℕ` if and only if it is semilinear.
+-- - `FirstOrder.Language.presburger-Definable₁-iff_ultimately_periodic`: in the 1-dimensional case,
+--   a set is Presburger arithmetic definable in `ℕ` if and only if it is ultimately periodic, i.e.
+--   periodic after some number `k`.
+-- - `FirstOrder.Language.presburger-mul-not-Definable`: the graph of multiplication is not
+--   Presburger definable in `ℕ`.
+--
+-- ## References
+--
+-- * [Seymour Ginsburg and Edwin H. Spanier, *Bounded ALGOL-Like Languages*][ginsburg1964]
+-- * [Seymour Ginsburg and Edwin H. Spanier, *Semigroups, Presburger Formulas, and
+--   Languages*][ginsburg1966]
+-- * [Samuel Eilenberg and M. P. Schützenberger, *Rational Sets in Commutative
+--   Monoids*][eilenberg1969]
 
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, same_refit, tags_apart
-use mathlib.Basic.IsEmpty.Defs.Empty
+use mathlib.Algebra.Group.Equiv.Basic.AddEquiv
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
+use mathlib.Algebra.Group.Submonoid.Finsupp.AddSubmonoid
+use mathlib.Algebra.Module.Equiv.Basic.LinearMap
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.Finite.Sum.Finite
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Zero use nsmul_rec
-use mathlib.Core.Prelude.Decidable
-use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Finset.Dedup.Finset
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Instances.Parts.Algebra use semirings
-from mathlib.ModelTheory.Basic use FirstOrder-Language-IsAlgebraic-encodes
+from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.Matrix.Mul use add-dot_product, single-dot_product, zero-dot_product, ◌*ᵥ◌, ◌⬝ᵥ◌
+from mathlib.GroupTheory.Finiteness use AddMonoid-fg_nat
+use mathlib.GroupTheory.Finiteness.AddMonoid
+use mathlib.LinearAlgebra.Pi.LinearEquiv
+from mathlib.ModelTheory.Arithmetic.Presburger.Basic use
+    FirstOrder-Language-presburger-has_add_term, FirstOrder-Language-presburger-has_nat_cast_term,
+    FirstOrder-Language-presburger-has_smul_nat_term, FirstOrder-Language-presburger-structure,
+    PresburgerFunc
+from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs use IsLinearSet, IsSemilinearSet
+from mathlib.ModelTheory.LanguageMap use
+    FirstOrder-Language-params_structure, FirstOrder-Language-with_constants_expansion
+from mathlib.ModelTheory.Syntax use FirstOrder-Language-BoundedFormula-coded
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_comm_monoid,
-    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, Fin-has_of_nat, NSMul-to_smul, Nat-has_add, Nat-monoid, Nat-ne_zero_succ,
-    add-nsmul, mul_action_nat_of_add_monoid, one-smul, zero-nsmul, ℕ↑, ∑∈
+    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoid-to_nsmul, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddSemigroup-to_add, AddSubmonoid-coded, AddSubmonoid-set_like,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMagma-to_mul,
+    CommSemiring-to_non_unital_comm_semiring, Distrib-to_mul, Fin-has_of_nat,
+    LinearEquiv-add_equiv_class, LinearEquiv-coded, LinearEquiv-equiv_like,
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    NSMul-to_smul, Nat-add_comm_monoid, Nat-add_monoid_with_one, Nat-comm_semiring, Nat-has_add,
+    Nat-has_le, Nat-has_lt, Nat-has_max, Nat-has_mul, Nat-has_one, Nat-mul_one_class,
+    Nat-ne_zero_succ, Nat-semiring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Pi-Function-has_module, Pi-add_comm_monoid, Pi-has_add,
+    RingHomInvPair-ids, Semiring-to_module, Semiring-to_non_assoc_semiring, add-zero, mul_comm,
+    one-mul, smul-eq-mul, vadd-eq-add, vadd_of_add, zero-add, ℕ↑, ∑◌, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    #', Add, Coded, Empty, Fin, List, NatCast, One, PUnit, Prf, SMul, U, V⁰, Zero, ap, dec, enc,
-    in_all, in_refl, out_eq, refl, suc, sym, zero, Ω, ℕ, ℕ#, 𝟘, 𝟙, ◌+◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
+    #', Coded, El, El-coded, El-encodes, El-mere, Fin, ap, by_em, dec, fun_ext, fun_ext⁻,
+    funext_iff, in_all, in_eq, in_ex, in_refl, max, obtain, obtain₂, out_eq, out_ex, out_false,
+    refl, subst, subst⁻¹, suc, suppose_not, sym, witness₂, zero, Π_coded, Π_congr, Σ_coded, Ω_coded,
+    ℕ, ∃ᵖ, ∃₂, ∥∥₁_mere, ≡_encodes, ⊥_mere, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌>◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤◌, ◌≥◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable, Decidable-coded, DecidableEq, Empty-coded, Empty-is_empty, Finset, IsEmpty-encodes,
-    PUnit-coded, is_empty_elim
-from std.List use [], ◌∷◌
+    Equiv-equiv_like-coe, EquivLike-to_fun_like, Fin-coded, Fin-fintype, Fin-is_empty', Fin-unique,
+    Finite, Finite-of_fintype, Finset, Finset-Subtype-fintype, Finset-set_like, Finset-set_like-coe,
+    Finset-set_like-sort, Fintype, Nat-linear_order, Nat-preorder, Pi-unique_of_is_empty, Set,
+    Set-Elem-sort, Set-has_compl, Set-has_inter, Set-has_membership, SetLike-has_membership,
+    Sum-coded, Surjectiveᵖ, Unique-inhabited, classical_eq, default, ge_trans, le-max_left, not-le,
+    set_of, ◌''◌, ◌∘◌
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Logic.Equiv.Sum.Equiv use sum_empty_symm_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use fun_unique, pi_unique
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_empty
 mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-one, last_cases
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use snoc, snoc-cast_succ, snoc-last
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum_congr
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
 
 pub mod FirstOrder where
-  pub from mathlib.ModelTheory.Basic.FirstOrder use Language
+  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+      Formula as Language-Formula, Term as Language-Term
 
   pub mod Language where
-    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
-        IsAlgebraic, Structure, Structure-fun_map
-    pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use Term
-    unfoldable pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use Functions-apply₂
+    pub from mathlib.ModelTheory.Arithmetic.Presburger.Basic.FirstOrder.Language use
+        presburger, presburger-realize-add, presburger-realize-nat_cast, presburger-realize-nsmul,
+        presburger-realize-sum, presburger-sum
+    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use Structure
+    pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
+        Functions-cast_constants_on_func, constants_on-structure-not_functions_succ, with_constants,
+        with_constants_structure
+    pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use BoundedFormula
+    unfoldable pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use constants_on
 
-    pub mod Constants where
-      unfoldable pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Constants use term
+    pub mod BoundedFormula where
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use
+          Realizeᵖ
 
-    pub mod Structure where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use of_defaults
+    pub mod Formula where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realize, realize_equal
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Formula use i_exs, i_inf, i_sup
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realizeᵖ
+
+      pub mod Realize where
+        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula.Realize use
+            i_exs, i_inf, i_sup
 
     pub mod Term where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use
+          realize-var, realize-vars_to_constants
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Term use equal, vars_to_constants
       unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use realize
 
-mod List where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.List use sum-to_finset
-  pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, sum
+pub mod IsLinearSet where
+  pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsLinearSet use iff
 
--- The type of Presburger arithmetic functions, defined as (0, 1, +).
-pub data PresburgerFunc : ℕ → Type 0 where
-  zero : PresburgerFunc 0
-  one : PresburgerFunc 0
-  add : PresburgerFunc 2
+pub mod IsSemilinearSet where
+  pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Basic.IsSemilinearSet use
+      compl, inter
+  pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsSemilinearSet use
+      empty, iff, image, image_iff, proj
 
-pub mod PresburgerFunc where
-  abbrev pub code : (a : ℕ) → PresburgerFunc a → V⁰ {0}
-  code _ PresburgerFunc.zero = ind_tag 0 ind_nil
-  code _ PresburgerFunc.one = ind_tag 1 ind_nil
-  code _ PresburgerFunc.add = ind_tag 2 ind_nil
+mod Matrix where
+  pub from mathlib.Algebra.Group.Fin.Tuple.Matrix use add-cons, empty-add-empty
+  pub from mathlib.Data.Fin.VecNotation.Matrix use head-cons, tail-cons, vec_cons_inj, vec_empty
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
+  pub from mathlib.LinearAlgebra.Matrix.Notation.Matrix use cons-mul_vec, empty-mul_vec
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
 
-  abbrev pub code_inj : (a : ℕ) (x : PresburgerFunc a) (a' : ℕ) (x' : PresburgerFunc a')
-      → Prf (code a x ≡ code a' x')
-      → Id {0} ((w : ℕ) × PresburgerFunc w) (a, x) (a', x')
-  code_inj _ PresburgerFunc.zero _ PresburgerFunc.zero _ = Id.refl
-  code_inj _ PresburgerFunc.one _ PresburgerFunc.one _ = Id.refl
-  code_inj _ PresburgerFunc.add _ PresburgerFunc.add _ = Id.refl
-  code_inj _ _ _ _ p = tags_apart p tt
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use pi
+    pub from mathlib.RingTheory.Finiteness.Defs.Module.Finite use iff_add_monoid-Fg
 
-  instance abbrev pub coded : {n : ℕ} → Coded (PresburgerFunc n)
-  coded {n} = record {
-    code = code n;
-    inj = λ x y p. same_refit ℕ ℕ_coded (λ w. PresburgerFunc w) n x y (code_inj n x n y p);
-  }
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      le-mul_self, lt_iff_add-one-le, mul_self_le-mul_self
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-id
+  pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Basic.Nat use
+      IsSemilinearSet-preimage, IsSemilinearSet-set_of_pred-mul_vec-eq
+  pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.Nat use
+      IsSemilinearSet-iff_ultimately_periodic
 
-  abbrev pub decidable_eq-dec_eq-cases {ℓ} :
-      (motive : (a : ℕ) → PresburgerFunc a → PresburgerFunc a → Type ℓ)
-      ⦃c_motive : (a : ℕ) (x x' : PresburgerFunc a) → Coded (motive a x x')⦄ (a : ℕ)
-      (x y : PresburgerFunc a) (h₁ : Unit {0} → motive 0 PresburgerFunc.zero PresburgerFunc.zero)
-      (h₂ : Unit {0} → motive 0 PresburgerFunc.zero PresburgerFunc.one)
-      (h₃ : Unit {0} → motive 0 PresburgerFunc.one PresburgerFunc.zero)
-      (h₄ : Unit {0} → motive 0 PresburgerFunc.one PresburgerFunc.one)
-      (h₅ : Unit {0} → motive 2 PresburgerFunc.add PresburgerFunc.add)
-      → motive a x y
-  decidable_eq-dec_eq-cases motive a x y h₁ h₂ h₃ h₄ h₅ =
-      (elim x as (λ a t. (x : PresburgerFunc a) → motive a t x) [
-        | PresburgerFunc.zero ↦ λ x.
-            elim x
-              as (λ a t.
-                ((elim a as (λ t. PresburgerFunc t → U) [
-                  | zero ↦ λ x. ⟨ motive 0 PresburgerFunc.zero x ⟩
-                  | suc _ ↦ λ _. ⟨ PUnit ⟩
-                ])
-                  t).carrier) [
-                    | PresburgerFunc.zero ↦ h₁ tt
-                    | PresburgerFunc.one ↦ h₂ tt
-                    | PresburgerFunc.add ↦ record {}
-                  ]
-        | PresburgerFunc.one ↦ λ x.
-            elim x
-              as (λ a x.
-                ((elim a as (λ t. PresburgerFunc t → U) [
-                  | zero ↦ λ x. ⟨ motive 0 PresburgerFunc.one x ⟩
-                  | suc _ ↦ λ _. ⟨ PUnit ⟩
-                ])
-                  x).carrier) [
-                    | PresburgerFunc.zero ↦ h₃ tt
-                    | PresburgerFunc.one ↦ h₄ tt
-                    | PresburgerFunc.add ↦ record {}
-                  ]
-        | PresburgerFunc.add ↦ λ x.
-            elim x
-              as (λ a t.
-                ((elim a as (λ t. PresburgerFunc t → U) [
-                  | zero ↦ λ _. ⟨ PUnit ⟩
-                  | suc n ↦ elim n as (λ t. PresburgerFunc (suc t) → U) [
-                    | zero ↦ λ _. ⟨ PUnit ⟩
-                    | suc n ↦ elim n as (λ t. PresburgerFunc (suc (suc t)) → U) [
-                      | zero ↦ λ x. ⟨ motive 2 PresburgerFunc.add x ⟩
-                      | suc _ ↦ λ _. ⟨ PUnit ⟩
-                    ]
-                  ]
-                ])
-                  t).carrier) [ PresburgerFunc.add ↦ h₅ tt | _ ↦ record {} ]
-      ])
-        y
+mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use smul_apply
 
-  unfoldable pub decidable_eq-dec_eq : {a : ℕ} (x y : PresburgerFunc a) → Decidable (x ≡ᵖ y)
-  decidable_eq-dec_eq {a} x y =
-      decidable_eq-dec_eq-cases (λ _ x x''. Decidable (x ≡ᵖ x'')) a x y
-        (λ _. Decidable.is_true in_refl) (λ _. Decidable.is_false λ a. cc only (out_eq a))
-        (λ _. Decidable.is_false λ a. cc only (out_eq a)) (λ _. Decidable.is_true in_refl)
-        λ _. Decidable.is_true in_refl
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use mem-vadd-Set
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-of_pred, mem-preimage
+  pub from mathlib.ModelTheory.Definability.Set use Definable, Definable₁
+  pub from mathlib.Order.SetNotation.Set use mem-s_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.ModelTheory.Definability.Set use Definableᵖ, Definable₁ᵖ
 
-  instance abbrev pub decidable_eq : {a : ℕ} → DecidableEq (PresburgerFunc a)
-  decidable_eq = decidable_eq-dec_eq
+  pub mod Definable where
+    pub from mathlib.ModelTheory.Definability.Set.Definable use
+        fold, image-comp, preimage-comp, «unfold»
 
-pub from PresburgerFunc use
-    coded as PresburgerFunc-coded, decidable_eq as PresburgerFunc-decidable_eq
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Data.Sum.Basic.Sum use elim_inl, elim_inr
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use elim_comp-inl-inr
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+
+mod Unique where
+  pub from mathlib.Basic.Unique.Unique use eq_default
+
+pub mod IsLinearSet where
+  pub definable {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {s : Set (α → ℕ)} {A : Set ℕ}
+      (hs : IsLinearSet s)
+      → Set.Definable A FirstOrder.Language.presburger s
+  definable {α} {A} hs = obtain₂ (iff.0 hs) λ v t e. Set.Definable.fold (
+      ∣ (FirstOrder.Language.Formula.i_exs (↥ t) (ψ v t),
+        e
+          ∙ Set.ext λ x.
+            (λ h. obtain ((Set.mem-vadd-Set {α = α → ℕ}).0 h) λ y (hy, ey).
+                obtain (AddSubmonoid.mem-closure-Finset'.0 (SetLike.mem-coe.0 hy)) λ a ea.
+                  unfold Set ◌∈ᵖ◌ in
+                  (FirstOrder.Language.Formula.Realize.i_exs ⦃strLM = _⦄).1
+                    (∣ (a, (core v t x a).1 (sym ey ∙ vadd-eq-add v y ∙ ap (v +◌) ea)) ∣₁),
+              λ h.
+                obtain
+                  ((FirstOrder.Language.Formula.Realize.i_exs ⦃strLM = _⦄).0 unfold Set ◌∈ᵖ◌ in h)
+                  λ a ha. (Set.mem-vadd-Set {α = α → ℕ}).1 (
+                    ∣ (∑ λ (i : ↥ t). a i • i.0,
+                      (SetLike.mem-coe.1 (AddSubmonoid.mem-closure-Finset'.1 (∣ (a, refl) ∣₁)),
+                      vadd-eq-add v _ ∙ sym ((core v t x a).0 ha))) ∣₁))) ∣₁)
+    where
+      ψ : (v : α → ℕ) (t : Finset (α → ℕ))
+          → FirstOrder.Language-Formula
+              (FirstOrder.Language.with_constants FirstOrder.Language.presburger (↥ A))
+              (α ⊎ ↥ t)
+      ψ v t = FirstOrder.Language.Formula.i_inf λ i.
+          FirstOrder.Language.Term.equal (FirstOrder.Language-Term.var (Sum.inl i)) (
+            FirstOrder.Language.Term.vars_to_constants (
+              ℕ↑ (v i)
+              + FirstOrder.Language.presburger-sum Finset.univ
+                  λ (x : ↥ t). x.0 i • FirstOrder.Language-Term.var (Sum.inr (Sum.inr x))))
+
+      sc : (t : Finset (α → ℕ)) (a : ↥ t → ℕ) (i : α)
+          → ∑ (λ (c : ↥ t). c.0 i • a c) ≡ ∑ λ (c : ↥ t). a c • c.0 i
+      sc t a i =
+          Fintype.sum_congr _ _ λ c.
+            smul-eq-mul (c.0 i) (a c) ∙ mul_comm (c.0 i) (a c) ∙ sym (smul-eq-mul (a c) (c.0 i))
+
+      core : (v : α → ℕ) (t : Finset (α → ℕ)) (x : α → ℕ) (a : ↥ t → ℕ)
+          → FirstOrder.Language.Formula.Realize
+              ⦃strLM = FirstOrder.Language.with_constants_structure FirstOrder.Language.presburger
+                (↥ A)⦄
+              (ψ v t)
+              (Sum.elim x a)
+            ↔ x ≡ v + ∑ λ (i : ↥ t). a i • i.0
+      core v t x a = Iff.trans (FirstOrder.Language.Formula.Realize.i_inf ⦃strLM = _⦄) (
+          Iff.symm (
+            Iff.trans funext_iff (
+              Π_congr λ i. Iff.symm (
+                Iff.trans (FirstOrder.Language.Formula.realize_equal ⦃strLM = _⦄) (
+                  simp (FirstOrder.Language.Term.realize-var,
+                      FirstOrder.Language.Term.realize-vars_to_constants,
+                      FirstOrder.Language.presburger-realize-add,
+                      FirstOrder.Language.presburger-realize-nat_cast,
+                      FirstOrder.Language.presburger-realize-sum,
+                      FirstOrder.Language.presburger-realize-nsmul, Finset.sum_apply, Pi.smul_apply,
+                      Sum.elim_inl, Sum.elim_inr, Nat.cast-id)
+                    (λ h. h ∙ ap (v i +◌) (sc t a i), λ h. h ∙ ap (v i +◌) (sym (sc t a i))))))))
+
+pub mod IsSemilinearSet where
+  pub definable {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {s : Set (α → ℕ)} {A : Set ℕ}
+      (hs : IsSemilinearSet s)
+      → Set.Definable A FirstOrder.Language.presburger s
+  unfolding Set Set.Definableᵖ ◌∈ᵖ◌
+  definable {A} hs =
+      let instance iA =
+        FirstOrder.Language.with_constants_structure FirstOrder.Language.presburger {M = ℕ} (↥ A) in
+      obtain (iff.0 hs) λ S (hS, e).
+        let φ = λ (b : ↥ S). Classical.choose (IsLinearSet.definable {A = A} (hS b.0 (dec b.1))) in
+        let hφ : (b : ↥ S) → b.0 ≡ set_of (FirstOrder.Language.Formula.Realizeᵖ (φ b)) =
+          λ b. dec (Classical.choose_spec (IsLinearSet.definable {A = A} (hS b.0 (dec b.1)))) in
+        rw e (
+          Set.Definable.fold (
+            ∣ (FirstOrder.Language.Formula.i_sup φ,
+              Set.ext λ x.
+                (λ h. obtain (Set.mem-s_union.0 h) λ t (ht, hx).
+                    FirstOrder.Language.Formula.Realize.i_sup.1
+                      (∣ ((t, ht), rw (hφ (t, ht)) at hx) ∣₁),
+                  λ h.
+                    obtain (FirstOrder.Language.Formula.Realize.i_sup.0 h)
+                      λ b hb. Set.mem-s_union.1 (∣ (b.0, (b.1, rw (hφ b) hb)) ∣₁))) ∣₁))
 
 pub mod FirstOrder where
   pub mod Language where
-    -- The language of Presburger arithmetic, defined as (0, 1, +).
-    abbrev pub presburger : Language {0, 0}
-    presburger = record { Functions = λ a. ⟨ PresburgerFunc a ⟩; Relations = λ _. ⟨ Empty ⟩ }
+    pub presburger-Term-realize-eq-add-dot_product {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {A : Set ℕ}
+        (t : Language-Term (with_constants presburger (↥ A)) α)
+        → ∃₂ λ (k : ℕ) (u : α → ℕ). (v : α → ℕ)
+            → Term.realize ⦃strLM = with_constants_structure presburger (↥ A)⦄ v t ≡ k + u ⬝ᵥ v
+    unfolding Term.realize Sum.elim
+    presburger-Term-realize-eq-add-dot_product {α} (Language-Term.var i) =
+        let instance d = classical_eq {α = α} in
+        witness₂ 0 (Pi.single i 1) λ v. rw (zero-add, single-dot_product v 1 i, one-mul) refl
+    presburger-Term-realize-eq-add-dot_product
+          (Language-Term.func (Sum.inl PresburgerFunc.zero) ts) =
+        witness₂ 0 𝟘 λ v. rw (zero-dot_product v, add-zero) refl
+    presburger-Term-realize-eq-add-dot_product
+          (Language-Term.func (Sum.inl PresburgerFunc.one) ts) =
+        witness₂ 1 𝟘 λ v. rw (zero-dot_product v, add-zero) refl
+    presburger-Term-realize-eq-add-dot_product
+          (Language-Term.func (Sum.inl PresburgerFunc.add) ts) =
+        obtain₂ (presburger-Term-realize-eq-add-dot_product (ts (#' 0))) λ k₀ u₀ h₀.
+          obtain₂ (presburger-Term-realize-eq-add-dot_product (ts (#' 1))) λ k₁ u₁ h₁.
+            witness₂ (k₀ + k₁) (u₀ + u₁)
+              λ v. rw (h₀ v, h₁ v, add-dot_product u₀ u₁ v) (omega nat_arith)
+    presburger-Term-realize-eq-add-dot_product (Language-Term.func {l = zero} (Sum.inr c) ts) =
+        witness₂ (Functions-cast_constants_on_func c).0 𝟘
+          λ v. rw (zero-dot_product v, add-zero {M = ℕ}) refl
+    presburger-Term-realize-eq-add-dot_product (Language-Term.func {l = suc n} (Sum.inr c) ts) =
+        absurd (out_false (constants_on-structure-not_functions_succ {0, 0} n c))
 
-    instance pub is_algebraic_presburger : IsAlgebraic presburger
-    is_algebraic_presburger = dec (in_all λ n. enc Empty.is_empty)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      instance abbrev pub presburger-has_zero_term : Zero (Term presburger α)
-      presburger-has_zero_term = record { zero = Constants.term PresburgerFunc.zero }
-
-      instance abbrev pub presburger-has_one_term : One (Term presburger α)
-      presburger-has_one_term = record { one = Constants.term PresburgerFunc.one }
-
-    instance abbrev pub presburger-has_add_term {ℓ} : {α : Type ℓ} → Add (Term presburger α)
-    presburger-has_add_term = record { add = Functions-apply₂ PresburgerFunc.add }
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      instance abbrev pub presburger-has_nat_cast_term : NatCast (Term presburger α)
-      presburger-has_nat_cast_term = record { nat_cast = Nat.unary_cast }
-
-      pub presburger-nat_cast-zero : ℕ↑ {R = Term presburger α} 0 ≡ 𝟘
-      unfolding Nat.unary_cast
-      presburger-nat_cast-zero = refl
-
-      pub presburger-nat_cast-succ : (n : ℕ) → ℕ↑ {R = Term presburger α} (n + 1) ≡ ℕ↑ n + 𝟙
-      unfolding Nat.unary_cast
-      presburger-nat_cast-succ n = refl
-
-      instance abbrev pub presburger-has_smul_nat_term : SMul ℕ (Term presburger α)
-      presburger-has_smul_nat_term = record { smul = nsmul_rec }
-
-      pub presburger-zero-nsmul : {t : Term presburger α} → ℕ# 0 • t ≡ 𝟘
-      unfolding nsmul_rec
-      presburger-zero-nsmul = refl
-
-      pub presburger-succ-nsmul : {t : Term presburger α} {n : ℕ} → (n + 1) • t ≡ n • t + t
-      unfolding nsmul_rec
-      presburger-succ-nsmul = refl
-
-      -- Summation over a finite set of terms in Presburger arithmetic.
-      --
-      -- It is defined via choice, so the result only makes sense when the structure satisfies
-      -- commutativity (see `FirstOrder.Language.presburger-realize-sum`).
-      unfoldable pub presburger-sum {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ (s : Finset β) (f : β → Term presburger α) → Term presburger α
-      presburger-sum s f = List.sum (List.map f (Finset.to_list s))
-
-    abbrev pub presburger-structure-cases_func {ℓ κ} :
-        {M : Type ℓ} (motive : (n : ℕ) → (presburger.Functions n).carrier → (Fin n → M) → Type κ)
-        (n : ℕ) (x : (presburger.Functions n).carrier) (y : Fin n → M)
-        (h₁ : (x : Fin 0 → M) → motive 0 PresburgerFunc.zero x)
-        (h₂ : (v : Fin 0 → M) → motive 0 PresburgerFunc.one v)
-        (h₃ : (v : Fin 2 → M) → motive 2 PresburgerFunc.add v)
-        → motive n x y
-    presburger-structure-cases_func {M} motive n x y h₁ h₂ h₃ =
-        elim x as (λ a t. (x : Fin a → M) → motive a t x) [
-          | PresburgerFunc.zero ↦ h₁
-          | PresburgerFunc.one ↦ h₂
-          | PresburgerFunc.add ↦ h₃
-        ]
-          y
-
-    instance abbrev pub presburger-structure {ℓ} :
-        {M : Type ℓ} ⦃zeroM : Zero M⦄ ⦃oneM : One M⦄ ⦃addM : Add M⦄ → Structure presburger M
-    presburger-structure {M} =
-        Structure.of_defaults
-          (λ n x x'.
-            presburger-structure-cases_func (λ _ _ _. M) n x x' (λ _. 𝟘) (λ _. 𝟙)
-              λ v. v (#' 0) + v (#' 1))
-          λ n a. is_empty_elim {p = λ _. (Fin n → M) → Ω} a
-
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄ ⦃oneM : One M⦄ ⦃addM : Add M⦄ where
-      pub presburger-fun_map-zero :
-          {v : Fin 0 → M} → Structure-fun_map {L = presburger} PresburgerFunc.zero v ≡ 𝟘
-      presburger-fun_map-zero = refl
-
-      pub presburger-fun_map-one :
-          {v : Fin 0 → M} → Structure-fun_map {L = presburger} PresburgerFunc.one v ≡ 𝟙
-      presburger-fun_map-one = refl
-
-      pub presburger-fun_map-add : {v : Fin 2 → M}
-          → Structure-fun_map {L = presburger} PresburgerFunc.add v ≡ v (#' 0) + v (#' 1)
-      presburger-fun_map-add = refl
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄
-        ⦃oneM : One M⦄ ⦃addM : Add M⦄ where
-      pub presburger-realize-zero : {v : α → M} → Term.realize {L = presburger} v 𝟘 ≡ 𝟘
-      unfolding Constants.term Term.realize
-      presburger-realize-zero = refl
-
-      pub presburger-realize-one : {v : α → M} → Term.realize {L = presburger} v 𝟙 ≡ 𝟙
-      unfolding Constants.term Term.realize
-      presburger-realize-one = refl
-
-      pub presburger-realize-add : {t₁ t₂ : Term presburger α} {v : α → M}
-          → Term.realize v (t₁ + t₂) ≡ Term.realize v t₁ + Term.realize v t₂
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Functions-apply₂ Term.realize
-          Matrix.vec_cons
-      presburger-realize-add = refl
-
-    pub presburger-realize-nat_cast {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddMonoidWithOne M⦄
-        {v : α → M} {n : ℕ}
-        → Term.realize {L = presburger} v (ℕ↑ n) ≡ ℕ↑ n
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Constants.term Functions-apply₂
-        Term.realize Matrix.vec_cons Nat.unary_cast
-    presburger-realize-nat_cast {n = zero} = sym Nat.cast-zero
-    presburger-realize-nat_cast {M} {v} {n = suc n} =
-        ap (◌+ 𝟙) (presburger-realize-nat_cast {v = v} {n = n})
-        ∙ sym (Nat.cast-add {R = M} n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one)
-
-    pub presburger-realize-nsmul {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddMonoidWithOne M⦄
-        {t : Term presburger α} {v : α → M} {n : ℕ}
-        → Term.realize v (n • t) ≡ n • Term.realize v t
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Constants.term Functions-apply₂
-        Term.realize Matrix.vec_cons nsmul_rec
-    presburger-realize-nsmul {n = zero} = sym (zero-nsmul _)
-    presburger-realize-nsmul {t} {v} {n = suc n} =
-        ap (◌+ Term.realize v t) (presburger-realize-nsmul {t = t} {v = v} {n = n})
-        ∙ sym (add-nsmul _ n 1 ∙ ap (n • Term.realize v t +◌) (one-smul ℕ _))
-
-    pub presburger-realize-sum {ℓ κ μ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoidWithOne M⦄
-        {β : Type μ} ⦃cβ : Coded β⦄ {v : α → M} {s : Finset β} {f : β → Term presburger α}
-        → Term.realize v (presburger-sum s f) ≡ ∑∈ s λ i. Term.realize v (f i)
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go presburger-sum Constants.term
-        Functions-apply₂ Term.realize List.foldr List.sum Matrix.vec_cons
-    presburger-realize-sum {β} {v} {s} {f} =
-        go (Finset.to_list s)
-        ∙ sym (List.sum-to_finset ⦃dι = d⦄ _ (Finset.Nodup-to_list s))
-        ∙ ap (λ t. ∑∈ t λ i. Term.realize v (f i)) (Finset.to_list-to_finset ⦃dα = d⦄ s)
+    pub presburger-IsSemilinearSet-BoundedFormula-Realize {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {A : Set ℕ} {n : ℕ}
+        (φ : BoundedFormula (with_constants presburger (↥ A)) α n)
+        → IsSemilinearSet (
+            set_of λ (v : α ⊎ Fin n → ℕ).
+              BoundedFormula.Realizeᵖ ⦃strLM = with_constants_structure presburger (↥ A)⦄ φ
+                (v ∘ Sum.inl)
+                (v ∘ Sum.inr))
+    unfolding BoundedFormula.Realizeᵖ constants_on Sum.elim
+    presburger-IsSemilinearSet-BoundedFormula-Realize {α} ⦃finα⦄ {A} φ = go φ
       where
-        d : DecidableEq β
-        d a b = Classical.prop_decidable (a ≡ᵖ b)
+        tr : {m : ℕ} {s t : Set (α ⊎ Fin m → ℕ)}
+            → IsSemilinearSet s
+            → ((v : α ⊎ Fin m → ℕ) → v ∈ s ↔ v ∈ t)
+            → IsSemilinearSet t
+        tr h f = subst IsSemilinearSet (Set.ext f) h
 
-        go : (l : List β)
-            → Term.realize v (List.sum (List.map f l))
-              ≡ List.sum (List.map (λ i. Term.realize v (f i)) l)
-        go [] = refl
-        go (a ∷ l) = ap (Term.realize v (f a) +◌) (go l)
+        vec : {m : ℕ} ⦃ft : Fintype α⦄ (k : ℕ) (u v : α ⊎ Fin m → ℕ)
+            → (k ::ᵥ []ᵥ) + Matrix.of· (u ::ᵥ []ᵥ) *ᵥ v ≡ (k + u ⬝ᵥ v) ::ᵥ []ᵥ
+        vec k u v =
+            rw (Matrix.cons-mul_vec u []ᵥ v, Matrix.empty-mul_vec,
+                Matrix.add-cons (k ::ᵥ []ᵥ) (u ⬝ᵥ v) []ᵥ, Matrix.tail-cons k []ᵥ,
+                Matrix.empty-add-empty {α = ℕ} []ᵥ []ᵥ, Matrix.head-cons k []ᵥ)
+              refl
 
-  from Language use
-      is_algebraic_presburger as Language-is_algebraic_presburger,
-      presburger-has_zero_term as Language-presburger-has_zero_term,
-      presburger-has_one_term as Language-presburger-has_one_term,
-      presburger-has_add_term as Language-presburger-has_add_term,
-      presburger-has_nat_cast_term as Language-presburger-has_nat_cast_term,
-      presburger-has_smul_nat_term as Language-presburger-has_smul_nat_term,
-      presburger-structure as Language-presburger-structure
+        fs : {m : ℕ} → Finite (α ⊎ Fin m)
+        fs = Finite.has_sum
 
-pub from FirstOrder.Language use
-    is_algebraic_presburger as FirstOrder-Language-is_algebraic_presburger,
-    presburger-has_zero_term as FirstOrder-Language-presburger-has_zero_term,
-    presburger-has_one_term as FirstOrder-Language-presburger-has_one_term,
-    presburger-has_add_term as FirstOrder-Language-presburger-has_add_term,
-    presburger-has_nat_cast_term as FirstOrder-Language-presburger-has_nat_cast_term,
-    presburger-has_smul_nat_term as FirstOrder-Language-presburger-has_smul_nat_term,
-    presburger-structure as FirstOrder-Language-presburger-structure
+        fii : {m : ℕ} → Finite ((α ⊎ Fin m) ⊎ Fin 1)
+        fii = Finite.has_sum ⦃finα = fs⦄
 
--- ── rulesets
-pub ruleset simps = (FirstOrder.Language.presburger-nat_cast-succ,
-    FirstOrder.Language.presburger-realize-sum, FirstOrder.Language.presburger-realize-one,
-    FirstOrder.Language.presburger-succ-nsmul, FirstOrder.Language.presburger-zero-nsmul,
-    FirstOrder.Language.presburger-realize-add, FirstOrder.Language.presburger-realize-nsmul,
-    FirstOrder.Language.presburger-realize-zero, FirstOrder.Language.presburger-nat_cast-zero,
-    FirstOrder.Language.presburger-realize-nat_cast)
+        fg : {ι : Type ℓ} ⦃cι : Coded ι⦄ → Finite ι → AddMonoid.Fg (ι → ℕ)
+        fg {ι} f = Module.Finite.iff_add_monoid-Fg.0 (
+            Module.Finite.pi {M = λ (_ : ι). ℕ} ⦃finι = f⦄
+              ⦃h = λ _. Module.Finite.iff_add_monoid-Fg.1 AddMonoid.fg_nat⦄)
+
+        fl : {m : ℕ} → α ⊎ Fin (m + 1) → (α ⊎ Fin m) ⊎ Fin 1
+        fl (Sum.inl a) = Sum.inl (Sum.inl a)
+        fl (Sum.inr i) = Fin.snoc (λ j. Sum.inl (Sum.inr j)) (Sum.inr (#' 0)) i
+
+        snoceq : {m : ℕ} (v : α ⊎ Fin m → ℕ) (y : Fin 1 → ℕ)
+            → (λ (i : Fin (m + 1)). Sum.elim v y (fl (Sum.inr i)))
+              ≡ Fin.snoc (v ∘ Sum.inr) (y (#' 0))
+        snoceq {m} v y = fun_ext λ i. out_eq (
+            Fin.last_cases
+              {motive = λ i.
+                El (Sum.elim v y (fl (Sum.inr i)) ≡ᵖ Fin.snoc (v ∘ Sum.inr) (y (#' 0)) i)}
+              (in_eq (
+                rw
+                  (Fin.snoc-last {α = λ _. (α ⊎ Fin m) ⊎ Fin 1} (Sum.inr (#' 0))
+                      λ j. Sum.inl (Sum.inr j),
+                    Fin.snoc-last {α = λ _. ℕ} (y (#' 0)) (v ∘ Sum.inr))
+                  refl))
+              (λ j. in_eq (
+                rw (Fin.snoc-cast_succ (Sum.inr (#' 0)) (λ j. Sum.inl (Sum.inr j)) j,
+                    Fin.snoc-cast_succ (y (#' 0)) (v ∘ Sum.inr) j)
+                  refl))
+              i)
+
+        cv :
+            {m : ℕ} (ψ : BoundedFormula (with_constants presburger (↥ A)) α (m + 1))
+            (v : α ⊎ Fin m → ℕ) (y : Fin 1 → ℕ)
+            → El (
+                BoundedFormula.Realizeᵖ {M = ℕ} ⦃strLM = with_constants_structure presburger (↥ A)⦄
+                  ψ
+                  ((⟦ LinearMap.fun_left ℕ ℕ (fl {m = m}) ⟧ (Sum.elim v y)) ∘ Sum.inl)
+                  ((⟦ LinearMap.fun_left ℕ ℕ (fl {m = m}) ⟧ (Sum.elim v y)) ∘ Sum.inr))
+              ↔ El (
+                  BoundedFormula.Realizeᵖ {M = ℕ}
+                    ⦃strLM = with_constants_structure presburger (↥ A)⦄ ψ
+                    (v ∘ Sum.inl)
+                    (Fin.snoc (v ∘ Sum.inr) (y (#' 0))))
+        cv {m} ψ v y =
+            let e₁ : (⟦ LinearMap.fun_left ℕ ℕ (fl {m = m}) ⟧ (Sum.elim v y)) ∘ Sum.inl
+                ≡ v ∘ Sum.inl =
+              fun_ext λ a. LinearMap.fun_left_apply ℕ ℕ fl (Sum.elim v y) (Sum.inl a) in
+            let e₂ : (⟦ LinearMap.fun_left ℕ ℕ (fl {m = m}) ⟧ (Sum.elim v y)) ∘ Sum.inr
+                ≡ Fin.snoc (v ∘ Sum.inr) (y (#' 0)) =
+              fun_ext (λ i. LinearMap.fun_left_apply ℕ ℕ fl (Sum.elim v y) (Sum.inr i))
+              ∙ snoceq v y in
+            rw (e₁, e₂) Iff.rfl
+
+        go : {m : ℕ} (ψ : BoundedFormula (with_constants presburger (↥ A)) α m)
+            → IsSemilinearSet (
+                set_of λ (v : α ⊎ Fin m → ℕ).
+                  BoundedFormula.Realizeᵖ ⦃strLM = with_constants_structure presburger (↥ A)⦄ ψ
+                    (v ∘ Sum.inl)
+                    (v ∘ Sum.inr))
+        go BoundedFormula.falsum = IsSemilinearSet.empty
+        go (BoundedFormula.equal t₁ t₂) =
+            let instance ft = Fintype.of_finite α in
+            obtain₂ (presburger-Term-realize-eq-add-dot_product t₁) λ k₁ u₁ ht₁.
+              obtain₂ (presburger-Term-realize-eq-add-dot_product t₂) λ k₂ u₂ ht₂.
+                tr
+                  (Nat.IsSemilinearSet-set_of_pred-mul_vec-eq (k₁ ::ᵥ []ᵥ) (k₂ ::ᵥ []ᵥ)
+                    (Matrix.of· (u₁ ::ᵥ []ᵥ)) (Matrix.of· (u₂ ::ᵥ []ᵥ)))
+                  λ v.
+                    let c₁ =
+                      ht₁ (Sum.elim (v ∘ Sum.inl) (v ∘ Sum.inr))
+                      ∙ ap (λ w. k₁ + u₁ ⬝ᵥ w) (Sum.elim_comp-inl-inr v) in
+                    let c₂ =
+                      ht₂ (Sum.elim (v ∘ Sum.inl) (v ∘ Sum.inr))
+                      ∙ ap (λ w. k₂ + u₂ ⬝ᵥ w) (Sum.elim_comp-inl-inr v) in
+                    (λ h. Set.mem-of_pred.1 (in_eq (
+                          c₁
+                          ∙ (Matrix.vec_cons_inj.0
+                              (sym (vec k₁ u₁ v) ∙ out_eq (Set.mem-of_pred.0 h) ∙ vec k₂ u₂ v)).0
+                          ∙ sym c₂)),
+                      λ h. Set.mem-of_pred.1 (in_eq (
+                          vec k₁ u₁ v
+                          ∙ ap (λ z. z ::ᵥ []ᵥ) (sym c₁ ∙ out_eq (Set.mem-of_pred.0 h) ∙ c₂)
+                          ∙ sym (vec k₂ u₂ v))))
+        go (BoundedFormula.rel (Sum.inl f) ts) = elim f [ ]
+        go (BoundedFormula.rel (Sum.inr f) ts) = elim f [ ]
+        go {m} (BoundedFormula.imp a b) =
+            tr
+              (IsSemilinearSet.compl ⦃fgM = fg (fs {m = m})⦄ (
+                IsSemilinearSet.inter (IsSemilinearSet.compl ⦃fgM = fg (fs {m = m})⦄ (go b))
+                  (go a)))
+              λ v.
+                (λ h. Set.mem-of_pred.1 (
+                    in_all λ ra. suppose_not λ nb. (Set.mem-compl_iff _ v).0 h (
+                      (Set.mem-inter_iff v _ _).1
+                        ((Set.mem-compl_iff _ v).1 λ mb. nb (Set.mem-of_pred.0 mb),
+                          Set.mem-of_pred.1 ra))),
+                  λ h. (Set.mem-compl_iff _ v).1 λ mi.
+                    let p = (Set.mem-inter_iff v _ _).0 mi in
+                    (Set.mem-compl_iff _ v).0 p.0
+                      (Set.mem-of_pred.1 (Set.mem-of_pred.0 h ⬝ Set.mem-of_pred.0 p.1)))
+        go {m} (BoundedFormula.all ψ) =
+            tr
+              (IsSemilinearSet.compl ⦃fgM = fg (fs {m = m})⦄ (
+                IsSemilinearSet.proj {ι = α ⊎ Fin m} {κ = Fin 1} (
+                  IsSemilinearSet.compl ⦃fgM = fg (fii {m = m})⦄ (
+                    Nat.IsSemilinearSet-preimage ⦃finι = fii {m = m}⦄ (go ψ)
+                      (LinearMap.fun_left ℕ ℕ (fl {m = m}))))))
+              λ v.
+                (λ mv. Set.mem-of_pred.1 (
+                    in_all λ x0. suppose_not λ nr. (Set.mem-compl_iff _ v).0 mv (
+                      Set.mem-of_pred.1 (
+                        in_ex (λ _. x0)
+                          ((Set.mem-compl_iff _ _).1 λ ms.
+                            nr ((cv ψ v λ _. x0).0 (Set.mem-of_pred.0 (Set.mem-preimage.0 ms))))))),
+                  λ mv. (Set.mem-compl_iff _ v).1 λ mp.
+                    obtain (out_ex (Set.mem-of_pred.0 mp)) λ y my. (Set.mem-compl_iff _ _).0 my (
+                      Set.mem-preimage.1 (Set.mem-of_pred.1
+                        ((cv ψ v y).1 (Set.mem-of_pred.0 mv ⬝ y (#' 0))))))
+
+    pub presburger-IsSemilinearSet-formula_Realize_semilinear {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {A : Set ℕ}
+        (φ : Language-Formula (with_constants presburger (↥ A)) α)
+        → IsSemilinearSet (set_of
+            (Formula.Realizeᵖ {M = ℕ} ⦃strLM = with_constants_structure presburger (↥ A)⦄ φ))
+    unfolding DFunLike.coe Equiv.sum_empty Formula.Realizeᵖ LinearMap.fun_left Set.Unwrapᵖ Sum.elim
+        ◌∈ᵖ◌
+    presburger-IsSemilinearSet-formula_Realize_semilinear {α} {A} φ =
+        subst IsSemilinearSet (Set.ext λ x. (fwd x, bwd x))
+          (IsSemilinearSet.image (presburger-IsSemilinearSet-BoundedFormula-Realize φ) F)
+      where
+        S : Structure (with_constants presburger (↥ A)) ℕ
+        S = with_constants_structure presburger (↥ A)
+
+        F : (α ⊎ Fin 0 → ℕ) →ₗ⟨ ℕ ⟩ (α → ℕ)
+        F = LinearMap.fun_left ℕ ℕ ⟦ Equiv.symm (Equiv.sum_empty α (Fin 0)) ⟧
+
+        key : (v : α ⊎ Fin 0 → ℕ) → ⟦ F ⟧ v ≡ v ∘ Sum.inl
+        key v = fun_ext λ a. ap v (Equiv.sum_empty_symm_apply α (Fin 0) a)
+
+        fwd : (x : α → ℕ)
+            → x ∈ ⟦ F ⟧
+                '' set_of (λ (v : α ⊎ Fin 0 → ℕ).
+                  BoundedFormula.Realizeᵖ ⦃strLM = S⦄ φ (v ∘ Sum.inl) (v ∘ Sum.inr))
+            → El (Formula.Realizeᵖ ⦃strLM = S⦄ φ x)
+        fwd x h = obtain ((Set.mem-image ⟦ F ⟧ _ x).0 h) λ v hv.
+            subst (λ y. El (Formula.Realizeᵖ ⦃strLM = S⦄ φ y)) (sym (key v) ∙ hv.1)
+              (subst (λ w. El (BoundedFormula.Realizeᵖ ⦃strLM = S⦄ φ (v ∘ Sum.inl) w))
+                (Unique.eq_default (v ∘ Sum.inr)) hv.0)
+
+        bwd : (x : α → ℕ)
+            → El (Formula.Realizeᵖ ⦃strLM = S⦄ φ x)
+            → x ∈ ⟦ F ⟧
+                '' set_of λ (v : α ⊎ Fin 0 → ℕ).
+                  BoundedFormula.Realizeᵖ ⦃strLM = S⦄ φ (v ∘ Sum.inl) (v ∘ Sum.inr)
+        bwd x h =
+            (Set.mem-image ⟦ F ⟧ _ x).1 (∣ (Sum.elim x default, (h, key (Sum.elim x default))) ∣₁)
+
+    -- A set is Presburger definable in `ℕ` if and only if it is semilinear.
+    pub presburger-Definable-iff_IsSemilinearSet {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {A : Set ℕ} {s : Set (α → ℕ)}
+        → Set.Definable A presburger s ↔ IsSemilinearSet s
+    presburger-Definable-iff_IsSemilinearSet =
+        (λ h.
+            obtain (Set.Definable.unfold h)
+              λ φ hφ. rw hφ (presburger-IsSemilinearSet-formula_Realize_semilinear φ),
+          IsSemilinearSet.definable)
+
+    -- In the 1-dimensional case, a set is Presburger arithmetic definable in `ℕ` if and only if it
+    -- is ultimately periodic, i.e. periodic after some number `k`.
+    pub presburger-Definable₁-iff_ultimately_periodic : {A s : Set ℕ}
+        → Set.Definable₁ A presburger s
+          ↔ ∃₂ λ (k p : ℕ). p > 0 × ((x : ℕ) (h : x ≥ k) → x ∈ s ↔ x + p ∈ s)
+    unfolding AddEquiv.fun_unique DFunLike.coe Equiv.fun_unique Equiv.pi_unique Fin.cases Fin.cons
+        Fin.induction Fin.induction-go LinearEquiv.fun_unique Matrix.vec_cons Set Set.Definable₁ᵖ
+        Surjectiveᵖ
+    presburger-Definable₁-iff_ultimately_periodic {s} =
+        Iff.trans presburger-Definable-iff_IsSemilinearSet (
+          Iff.trans (Iff.symm (IsSemilinearSet.image_iff (LinearEquiv.fun_unique (Fin 1) ℕ ℕ))) (
+            subst⁻¹
+              (λ t.
+                IsSemilinearSet t ↔ ∃₂ λ (k p : ℕ). p > 0 × ((x : ℕ) → x ≥ k → x ∈ s ↔ x + p ∈ s))
+              (Set.image-preimage-eq s (in_all λ x. in_ex (x ::ᵥ []ᵥ) in_refl))
+              Nat.IsSemilinearSet-iff_ultimately_periodic))
+
+    -- The graph of multiplication is not Presburger definable in `ℕ`.
+    pub presburger-mul-not-Definable : {A : Set ℕ}
+        → ¬ Set.Definable A presburger {α = Fin 3} (set_of λ v. v (#' 0) ≡ᵖ v (#' 1) * v (#' 2))
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Set Set.Definable₁ᵖ
+        ◌∈ᵖ◌
+    presburger-mul-not-Definable hmul =
+        let hsq =
+          obtain
+            (Set.Definable.unfold (
+              Set.Definable.image-comp
+                (Set.Definable.preimage-comp
+                  (Matrix.vec_cons (#' 0)
+                    (Matrix.vec_cons (#' 1) (Matrix.vec_cons (#' 1) Matrix.vec_empty)))
+                  hmul)
+                λ _. #' 0))
+            λ φ hφ. Set.Definable.fold (
+              ∣ (φ,
+                Set.ext λ v.
+                  (λ hv.
+                      subst (λ s. v ∈ s) hφ
+                        ((Set.mem-image _ _ v).1 (
+                          obtain (out_ex hv) λ x hx.
+                            ∣ (Matrix.vec_cons (v (#' 0)) (Matrix.vec_cons x Matrix.vec_empty),
+                              (in_eq (sym (out_eq hx)),
+                              fun_ext λ i. out_eq (
+                                (Fin.forall_Fin-one {p = λ i. El (v (#' 0) ≡ᵖ v i)}).1 in_refl
+                                  i))) ∣₁)),
+                    λ hv. obtain ((Set.mem-image _ _ v).0 (subst (λ s. v ∈ s) (sym hφ) hv)) λ w hw.
+                      in_ex (w (#' 1)) (in_eq (sym (out_eq hw.0) ∙ fun_ext⁻ hw.1 (#' 0))))) ∣₁) in
+        obtain₂
+          ((presburger-Definable₁-iff_ultimately_periodic {s = set_of λ y. ∃ᵖ λ x. x * x ≡ᵖ y}).0
+            hsq)
+          λ k p hkp.
+            let m = max k p in
+            let hk : k ≤ m * m = ge_trans (Nat.le-mul_self m) (le-max_left k p) in
+            let hm = (hkp.1 (m * m) hk).0 (in_ex m in_refl) in
+            obtain (out_ex hm) λ x hx.
+              by_em (x ≤ m) (λ h2. let l = Nat.mul_self_le-mul_self h2 in omega nat_arith)
+                λ n2.
+                  let l = Nat.mul_self_le-mul_self (Nat.lt_iff_add-one-le.0 (not-le.0 n2)) in
+                  grind nat_arith

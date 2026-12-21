@@ -1,427 +1,422 @@
--- Copyright (c) 2024 Moritz Firsching. All rights reserved.
+-- Copyright (c) 2022 Niels Voss. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Firsching, Ralf Stephan
+-- Authors: Niels Voss
 -- Modified by Anthropic, 2026-12-13
 --
--- # Fermat numbers
+-- # Fermat Pseudoprimes
 --
--- The Fermat numbers are a sequence of natural numbers defined as
--- `Nat.fermat_number n ≡ 2 ^ (# 2 ^ n) + 1`, for all natural numbers `n`.
+-- In this file we define Fermat pseudoprimes: composite numbers that pass the Fermat primality
+-- test. A natural number `n` passes the Fermat primality test to base `b` (and is therefore deemed
+-- a "probable prime") if `n` divides `b ^ (n - 1) - 1`. `n` is a Fermat pseudoprime to base `b` if
+-- `n` is a composite number that passes the Fermat primality test to base `b` and is coprime with
+-- `b`.
 --
--- ## Main theorems
+-- Fermat pseudoprimes can also be seen as composite numbers for which Fermat's little theorem holds
+-- true.
 --
--- - `Nat.Coprime.fermat_number-fermat_number`: two distinct Fermat numbers are coprime.
--- - `Nat.pepin_primality`: For 0 < n, Fermat number Fₙ is prime if 3 ^ (2 ^ (2 ^ n - 1)) = -1 mod
---   Fₙ
--- - `Nat.fermat_prime_factors-one-lt`: For 1 < n, Prime factors the Fermat number Fₙ are of
---   form `k * 2 ^ (n + 2) + 1`.
+-- Numbers which are Fermat pseudoprimes to all bases are known as Carmichael numbers
+-- (defined in `mathlib.NumberTheory.CarmichaelNumber`).
+--
+-- ## Main Results
+--
+-- The main definitions for this file are
+--
+-- - `Nat.ProbablePrime`: A number `n` is a probable prime to base `b` if it passes the Fermat
+--   primality test; that is, if `n` divides `b ^ (n - 1) - 1`
+-- - `Nat.FermatPsp`: A number `n` is a pseudoprime to base `b` if it is a probable prime to base
+--   `b`, is composite, and is coprime with `b` (this last condition is automatically true if `n`
+--   divides `b ^ (n - 1) - 1`, but some sources include it in the definition).
+--
+-- Note that all composite numbers are pseudoprimes to base 0 and 1, and that the definition of
+-- `Nat.ProbablePrime` in this file implies that all numbers are probable primes to bases 0 and 1,
+-- and that 0 and 1 are probable primes to any base.
+--
+-- The main theorems are
+-- - `Nat.exists_infinite_pseudoprimes`: there are infinitely many pseudoprimes to any base `b` with
+--   `1 ≤ b`
 
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Field.ZMod use ZMod-field
-use mathlib.Algebra.Group.Even.IsSquare
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Monoid.NatCast use two-pos
-from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
-from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
-from mathlib.Algebra.Ring.Commute use neg-one-sq
+from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd as Nat-decidable_dvd
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Order.Sub.Basic use tsub_self
 from mathlib.Algebra.Ring.Parity use Odd
 use mathlib.Algebra.Ring.Parity.Even
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt', Nat-fact_prime_two
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.GroupTheory.OrderOfElement use order_of-eq-Prime-pow
-from mathlib.Instances.Parts.Ring use
-    basics, fields, integers, linear_ordered_monoids, naturals, ordered_rings, orders, star_rings,
-    zmods
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.NumberTheory.LucasPrimality use lucas_primality
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Basic.Finite.Defs.Set
+use mathlib.Core.Prelude.And
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
+use mathlib.Data.ZMod.Basic.ZMod
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
+use mathlib.Order.Filter.AtTopBot.Basic.Frequently
 use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
-    AddSemigroup-to_add, AddZero-to_zero, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_non_unital_comm_semiring, DivisionRing-to_ring, Int-monoid,
-    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, Nat-comm_monoid, Nat-comm_semiring, Nat-monoid_with_zero,
-    Nat-non_unital_semiring, Nat-semigroup, Nat-star_ring, NeZero-of_gt', NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semigroup-to_mul,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, add-sub_cancel_right, dvd_defᵖ,
-    eq-neg_iff_add-eq-zero, mul-one, mul_assoc, mul_comm, one-ne-zero, one-pos, one-pow, pow-add,
-    pow-mul, pow-mul', pow-ne-zero, pow-pos, pow-succ, sq, two-ne-zero, zero-eq-neg, zero-pow, ℕ↑,
-    ∏∈, #◌, #⟨◌⟩, ↑ℤ◌
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_add, AddZeroClass-to_add_zero,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_mul, Int-comm_semiring, Int-has_nat_cast, Int-monoid,
+    Int-ring, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_zero_le_one_class,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_npow,
+    MonoidWithZero-to_monoid, MulOne-to_mul, MulOneClass-to_mul_one, MulZeroClass-to_zero,
+    NPow-to_pow, Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-canonically_ordered_add,
+    Nat-comm_semigroup, Nat-comm_semiring, Nat-has_add, Nat-has_div, Nat-has_dvd, Nat-has_le,
+    Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-is_ordered_add_monoid,
+    Nat-is_ordered_cancel_add_monoid, Nat-is_strict_ordered_ring,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-monoid_with_zero, Nat-mul_left_mono,
+    Nat-mul_one_class, Nat-mul_zero_class, Nat-ordered_sub, Nat-semigroup, Nat-semigroup_with_zero,
+    Nat-semiring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring,
+    dvd-mul_of_dvd_left, dvd-mul_of_dvd_right, dvd-pow_self, dvd_refl, dvd_trans, mul-dvd-mul,
+    mul-one, mul-pos, mul_assoc, mul_comm, one-le-pow₀, one-lt-mul'', one-pow, pow-mul, pow-one,
+    pow-pos, pow_right_mono₀, sub-eq-zero, ℕ↑, ∣◌∣
 from mathlib.Prelude.Base use
-    ap, ap₂, by_em, dec, enc, obtain, obtain₂, or_inl, refl, subst, suc, sym, via, zero, ℕ, ℕ#, ℤ,
-    ∃, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    El, El-coded, El-encodes, El-mere, El-reads, ap, ap₂, by_em, code_of, dec, enc, in_not, obtain,
+    of_true, refl, subst, suc, sym, ×_encodes, ×_reads, Π_encodes, Π_reads, Ω, ℕ, ℤ, ℤ_coded, ∃,
+    ∃_encodes, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_reads, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Injective, Monotone, Pairwise, StrictMono, le_of_lt, le_rfl, lt_of_le_of_ne, lt_trans, mt,
-    ne_of_gt
+    And-decidable, Decidable, Nat-dec_lt, Nat-inhabited, Nat-nat_pow, Nat-partial_order,
+    Nat-preorder, Not-decidable, Preorder-to_le, decide, has_pow_nat, le_of_lt, le_trans,
+    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited, set_of
+from mathlib.Prelude.Topology use at_top, ∃ᶠ
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
+from std.Bool use ◌&&◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-range-succ
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use dvd-prod_of_mem
-  pub from mathlib.Data.Finset.Range.Finset use mem-range
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-lt-sum
+  pub from mathlib.Data.Finset.Card.Finset use card-range
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+
+mod Int where
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvd
+
+  pub mod ModEq where
+    pub from mathlib.Data.Int.ModEq.Int.ModEq use dvd, symm
+    pub from mathlib.FieldTheory.Finite.Basic.Int.ModEq use pow-card-sub-one-eq-one
 
 pub mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      add-sub_cancel, add-sub_self_right, add_right_cancel, le-add_left, lt-add_right,
-      sub-add_cancel, sub-eq_iff_eq-add, sub-eq_iff_eq-addᵖ, sub-one_cancel, succ-lt-succ,
-      zero-lt-two
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime, Coprimeᵖ
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use comm as Coprime-comm
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_cancel
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
-  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-dvd_left, gcd-dvd_right
+      add-sub_assoc, add-sub_cancel_left, mul-sub_left_distrib, mul-sub_right_distrib,
+      pos_of_ne-zero, pow-le-pow_left, sub-add_cancel, sub-sub
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
+      mul-dvd_of_dvd_of_dvd as Coprime-mul-dvd_of_dvd_of_dvd,
+      one_left_eq-true as Coprime-one_left_eq-true, symm as Coprime-symm
+  pub from mathlib.Algebra.Arithmetic.NatDiv use le-div_iff_mul-le
+  pub from mathlib.Algebra.Arithmetic.NatDvd use
+      decidable_dvd, div-mul_cancel, dvd-add_iff_right, dvd_of_mul-dvd-mul_left
   pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      dvd-add_right, exists_eq-add_of_le', mod-add-mod, mul-mod, one-le-two-pow, one-lt-pow,
-      one-lt-pow_iff, pow-div, pow-eq_self_iff, pow-lt-pow_iff_right, pow-succ'
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Algebra.Ring.GeomSum.Nat use sub-dvd-pow-sub-pow
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Basic.Nat use pow_right_Injective
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Factorization.Basic.Nat use exists_eq-two-pow-mul-Odd
-  pub from mathlib.Data.Nat.Init.Nat use two-le_iff
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ, dvd-Prime
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+      div-mul-div_comm, le-mul_of_pos_right, not-dvd_of_pos_of_lt, one-le-pow, pow-succ'
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-lt-succ
+  pub from mathlib.Algebra.Ring.GeomSum.Nat use geom_sum-eq, sub-dvd-pow-sub-pow
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-pred, cast-sub
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.Data.Nat.Init.Nat use sq-sub-sq
+  pub from mathlib.Data.Nat.ModEq.Nat use mod_eq_of_dvd
+  pub from mathlib.Data.Nat.Prime.Basic.Nat use not-Prime-mul
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ, coprime_of_dvd
+  pub from mathlib.Data.Nat.Prime.Infinite.Nat use exists_infinite_primes
+  pub from mathlib.Order.Filter.Cofinite.Nat use Frequently-at_top_iff_Infinite
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Coprime where
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Coprime use or-dvd_of_Prime
+    pub from mathlib.RingTheory.Coprime.Lemmas.Nat.Coprime use is_coprime
+
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use add, pow'
+
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use comm, dvd
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_iff_eq, dvd_of_dvd-pow
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use
-        def, dvd-Prime_iff_eq, eq-one-or_self_of_dvd, one-le, one_lt', pos, two, two-le
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use Odd-of_ne-two
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use Coprime-iff_not-dvd, ne-zero, not-dvd-one
 
 mod Odd where
-  pub from mathlib.Algebra.Order.Ring.Abs.Odd use ne-two_of_dvd_nat
   pub from mathlib.Algebra.Ring.GeomSum.Odd use Nat-add-dvd-pow-add-pow
-  pub from mathlib.Algebra.Ring.Parity.Odd use not-two-dvd_nat
-
-mod Or where
-  pub from mathlib.Core.Prelude.Or use resolve_right
-  pub from mathlib.Core.SimpLemmas.Or use imp
-
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use injective
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone
-
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use pow-add
-
-mod ZMod where
-  pub from mathlib.Algebra.Field.ZMod.ZMod use field
-  pub from mathlib.Data.ZMod.Basic.ZMod use
-      cast-id, nat_cast-eq-zero_iff, nat_cast-val, neg-one-ne-one, nontrivial, val
-  pub from mathlib.FieldTheory.Finite.Basic.ZMod use order_of-dvd-card-sub-one
-  pub from mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity.ZMod use exists_sq-eq-two_iff
+  pub from mathlib.Algebra.Ring.Parity.Odd use «unfold»
 
 mod Root where
-  pub from mathlib.Algebra.Ring.Parity use Odd
-
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Parity.Odd use not-two-dvd_nat
-    pub from mathlib.Algebra.Ring.GeomSum.Odd use Nat-add-dvd-pow-add-pow
-    pub from mathlib.Algebra.Order.Ring.Abs.Odd use ne-two_of_dvd_nat
+  pub mod Even where
+    pub from mathlib.Algebra.Ring.Parity.Even use iff_two-dvd
 
 pub mod Nat where
-  -- Fermat numbers: the `n`-th Fermat number is defined as `2 ^ (# 2 ^ n) + 1`.
-  unfoldable pub fermat_number : (n : ℕ) → ℕ
-  fermat_number n = 2 ^ ℕ# 2 ^ n + 1
+  unfoldable pub ProbablePrimeᵖ : (n b : ℕ) → Ω
+  ProbablePrimeᵖ n b = n ∣ᵖ b ^ (n - 1) - 1
 
-  pub fermat_number-zero : fermat_number 0 ≡ 3
-  unfolding fermat_number pow
-  fermat_number-zero = refl
+  -- `n` is a probable prime to base `b` if `n` passes the Fermat primality test; that is, `n`
+  -- divides `b ^ (n - 1) - 1`.
+  -- This definition implies that all numbers are probable primes to base 0 or 1, and that 0 and 1
+  -- are probable primes to any base.
+  abbrev pub ProbablePrime : (n b : ℕ) → Type 0
+  ProbablePrime n b = El (ProbablePrimeᵖ n b)
 
-  pub fermat_number-one : fermat_number 1 ≡ 5
-  unfolding fermat_number pow
-  fermat_number-one = refl
+  pub mod ProbablePrime where
+    mod _ {n b : ℕ} where
+      pub fold : (h : n ∣ b ^ (n - 1) - 1) → ProbablePrime n b
+      unfolding ProbablePrimeᵖ
+      fold h = h
 
-  pub fermat_number-two : fermat_number 2 ≡ 17
-  unfolding fermat_number pow
-  fermat_number-two = refl
+      pub «unfold» : (h : ProbablePrime n b) → n ∣ b ^ (n - 1) - 1
+      unfolding ProbablePrimeᵖ
+      «unfold» h = h
 
-  pub fermat_number-StrictMono : StrictMono fermat_number
-  unfolding fermat_number
-  fermat_number-StrictMono = StrictMono.fold λ a b h.
-      succ-lt-succ
-        ((pow-lt-pow_iff_right (omega nat_arith)).1 ((pow-lt-pow_iff_right (omega nat_arith)).1 h))
+    pub iff_ZMod-one :
+        (n : ℕ) {b : ℕ} (hb : b ≢ 0) → ProbablePrime n b ↔ ℕ↑ {R = ZMod n} b ^ (n - 1) ≡ 𝟙
+    unfolding ProbablePrimeᵖ
+    iff_ZMod-one n {b} hb = Iff.trans (Iff.symm (ZMod.nat_cast-eq-zero_iff (b ^ (n - 1) - 1) n)) (
+        rw (cast-pred {R = ZMod n} (pow-pos (pos_of_ne-zero hb) (n - 1)),
+            cast-pow {α = ZMod n} b (n - 1))
+          sub-eq-zero)
 
-  pub fermat_number_mono : Monotone fermat_number
-  fermat_number_mono = StrictMono.monotone fermat_number-StrictMono
+  unfoldable pub FermatPspᵖ : (n b : ℕ) → Ω
+  FermatPspᵖ n b = code_of (ProbablePrime n b × (¬ Prime n × 1 < n))
 
-  pub fermat_number-Injective : Injective fermat_number
-  fermat_number-Injective = StrictMono.injective fermat_number-StrictMono
+  -- `n` is a Fermat pseudoprime to base `b` if `n` is a probable prime to base `b` and is
+  -- composite. By this definition, all composite natural numbers are pseudoprimes to base 0 and 1.
+  -- This definition also permits `n` to be less than `b`, so that 4 is a pseudoprime to base 5, for
+  -- example.
+  abbrev pub FermatPsp : (n b : ℕ) → Type 0
+  FermatPsp n b = El (FermatPspᵖ n b)
 
-  pub three-le-fermat_number : (n : ℕ) → 3 ≤ fermat_number n
-  unfolding fermat_number pow
-  three-le-fermat_number n = Monotone.unfold fermat_number_mono 0 n (zero-le n)
+  instance abbrev pub decidable_probable_prime : (n b : ℕ) → Decidable (ProbablePrimeᵖ n b)
+  decidable_probable_prime n b = record {
+    decide = decide (n ∣ᵖ b ^ (n - 1) - 1);
+    reflects_decide' =
+        unfold ProbablePrimeᵖ in (decidable_dvd n (b ^ (n - 1) - 1)).reflects_decide';
+  }
 
-  pub two-lt-fermat_number : (n : ℕ) → 2 < fermat_number n
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  two-lt-fermat_number n = three-le-fermat_number n
+  instance abbrev pub decidable_psp : (n b : ℕ) → Decidable (FermatPspᵖ n b)
+  decidable_psp n b = record {
+    decide = decide (ProbablePrimeᵖ n b) && decide (¬ᵖ Primeᵖ n ∧ᵖ 1 <ᵖ n);
+    reflects_decide' =
+        unfold FermatPspᵖ in
+        And.decidable-reflects_decide {p = ProbablePrimeᵖ n b} {q = ¬ᵖ Primeᵖ n ∧ᵖ 1 <ᵖ n};
+  }
 
-  pub fermat_number-ne-one : (n : ℕ) → fermat_number n ≢ 1
-  fermat_number-ne-one n e = let h = rw e at (three-le-fermat_number n) in omega nat_arith
-
-  pub mod Odd where
-    pub fermat_number : (n : ℕ) → Root.Odd (Nat.fermat_number n)
-    unfolding Nat.fermat_number
-    fermat_number n = Even.add-one (Even.pow_of_ne-zero Even.two (ne_of_gt (pow-pos two-pos n)))
-
-  pub prod-fermat_number :
-      (n : ℕ) → ∏∈ (Finset.range n) (λ k. fermat_number k) ≡ fermat_number n - 2
-  unfolding Finset.prod Finset.range List.foldr List.range List.range-loop Multiset.foldr
-      Multiset.map Multiset.prod Multiset.range fermat_number pow sub
-  prod-fermat_number zero = refl
-  prod-fermat_number (suc n) =
-      rw (Finset.prod-range-succ fermat_number n, prod-fermat_number n)
-        (h (2 ^ₙ 2 ^ₙ n) ∙ ap (λ z. z + 1 - 2) (sym (sq n)))
-    where
-      h : (y : ℕ) → (y + 1 - 2) * (y + 1) ≡ y * y + 1 - 2
-      h zero = refl
-      h (suc z) = grind nat_arith
-
-      sq : (m : ℕ) → ◌≡◌ {A = ℕ} (2 ^ₙ 2 ^ₙ (m + 1)) (2 ^ₙ 2 ^ₙ m * 2 ^ₙ 2 ^ₙ m)
-      sq m =
-          let e0 : ◌≡◌ {A = ℕ} (2 ^ₙ (m + 1)) (2 ^ₙ m + 2 ^ₙ m) =
-            first_of (omega nat_arith, grind nat_arith) in
-          rw e0 (Tactic.Ring.pow-add refl refl refl)
-
-  pub fermat_number-eq-prod-add-two :
-      (n : ℕ) → fermat_number n ≡ ∏∈ (Finset.range n) (λ k. fermat_number k) + 2
-  fermat_number-eq-prod-add-two n =
-      rw (prod-fermat_number n, sub-add_cancel (le_of_lt (two-lt-fermat_number n)))
-
-  pub fermat_number-succ : (n : ℕ) → fermat_number (n + 1) ≡ (fermat_number n - 1) ^ₙ 2 + 1
-  unfolding fermat_number pow sub
-  fermat_number-succ n = rw (mul_comm _, pow-mul' _)
-
-  pub two-mul-fermat_number-sub-one-sq-le-fermat_number-sq :
-      (n : ℕ) → 2 * (fermat_number n - 1) ^ₙ 2 ≤ fermat_number (n + 1) ^ₙ 2
-  unfolding fermat_number pow sub
-  two-mul-fermat_number-sub-one-sq-le-fermat_number-sq n =
-      subst (λ z. 2 * (2 ^ₙ 2 ^ₙ n) ^ₙ 2 ≤ (z + 1) ^ₙ 2) (sym (sq n)) (g (2 ^ₙ 2 ^ₙ n))
-    where
-      r : (y : ℕ) → (y * y + 1) ^ₙ 2 ≡ y * y * (y * y) + 1 + 2 * y ^ₙ 2
-      r y = grind nat_arith
-
-      g : (y : ℕ) → 2 * y ^ₙ 2 ≤ (y * y + 1) ^ₙ 2
-      g y = subst (λ z. 2 * y ^ₙ 2 ≤ z) (sym (r y)) (le-add_left (2 * y ^ₙ 2) (y * y * (y * y) + 1))
-
-      sq : (m : ℕ) → ◌≡◌ {A = ℕ} (2 ^ₙ 2 ^ₙ (m + 1)) (2 ^ₙ 2 ^ₙ m * 2 ^ₙ 2 ^ₙ m)
-      sq m =
-          let e0 : ◌≡◌ {A = ℕ} (2 ^ₙ (m + 1)) (2 ^ₙ m + 2 ^ₙ m) =
-            first_of (omega nat_arith, grind nat_arith) in
-          rw e0 (Tactic.Ring.pow-add refl refl refl)
-
-  pub fermat_number-eq-fermat_number-sq-sub-two-mul-fermat_number-sub-one-sq :
-      (n : ℕ) → fermat_number (n + 2) ≡ fermat_number (n + 1) ^ₙ 2 - 2 * (fermat_number n - 1) ^ₙ 2
-  unfolding fermat_number pow sub
-  fermat_number-eq-fermat_number-sq-sub-two-mul-fermat_number-sub-one-sq n =
-      ap (λ z. z + 1) (sq (n + 1) ∙ ap₂ ◌*◌ (sq n) (sq n))
-      ∙ k (2 ^ₙ 2 ^ₙ n)
-      ∙ ap (λ z. (z + 1) ^ₙ 2 - 2 * (2 ^ₙ 2 ^ₙ n) ^ₙ 2) (sym (sq n))
-    where
-      r : (y : ℕ) → (y * y + 1) ^ₙ 2 ≡ y * y * (y * y) + 1 + 2 * y ^ₙ 2
-      r y = grind nat_arith
-
-      k : (y : ℕ) → y * y * (y * y) + 1 ≡ (y * y + 1) ^ₙ 2 - 2 * y ^ₙ 2
-      k y =
-          sym
-            (ap (λ z. z - 2 * y ^ₙ 2) (r y) ∙ add-sub_self_right (y * y * (y * y) + 1) (2 * y ^ₙ 2))
-
-      sq : (m : ℕ) → ◌≡◌ {A = ℕ} (2 ^ₙ 2 ^ₙ (m + 1)) (2 ^ₙ 2 ^ₙ m * 2 ^ₙ 2 ^ₙ m)
-      sq m =
-          let e0 : ◌≡◌ {A = ℕ} (2 ^ₙ (m + 1)) (2 ^ₙ m + 2 ^ₙ m) =
-            first_of (omega nat_arith, grind nat_arith) in
-          rw e0 (Tactic.Ring.pow-add refl refl refl)
-
-pub mod Int where
-  pub fermat_number-eq-fermat_number-sq-sub-two-mul-fermat_number-sub-one-sq : (n : ℕ)
-      → ↑ℤ (Nat.fermat_number (n + 2))
-        ≡ ↑ℤ (Nat.fermat_number (n + 1)) ^ₙ 2 - # 2 * (↑ℤ (Nat.fermat_number n) - 𝟙) ^ₙ 2
-  unfolding Nat.fermat_number Nat.sub
-  fermat_number-eq-fermat_number-sq-sub-two-mul-fermat_number-sub-one-sq n =
-      rw (Nat.fermat_number-eq-fermat_number-sq-sub-two-mul-fermat_number-sub-one-sq,
-          Nat.cast-sub {R = ℤ} (Nat.two-mul-fermat_number-sub-one-sq-le-fermat_number-sq n))
-        (simp (Nat.cast-pow {α = ℤ} _, Nat.cast-add {R = ℤ} (2 ^ ℕ# 2 ^ (n + 1)) 1,
-          Nat.cast-mul {α = ℤ} _, Nat.cast-add {R = ℤ} (2 ^ ℕ# 2 ^ n) 1,
-          add-sub_cancel_right _ (ℕ↑ {R = ℤ} 1)))
-
-pub mod Nat where
   pub mod Coprime where
-    -- **Goldbach's theorem** : no two distinct Fermat numbers share a common factor greater than
-    -- one.
+    -- If `n` passes the Fermat primality test to base `b`, then `n` is coprime with `b`, assuming
+    -- that `n` and `b` are both positive.
+    pub of_ProbablePrime : {n b : ℕ} (h : ProbablePrime n b) (h₁ : 1 ≤ n) (h₂ : 1 ≤ b) → Coprime n b
+    unfolding ProbablePrimeᵖ ◌<ᵖ◌ ◌∣ᵖ◌ ◌≤ᵖ◌
+    of_ProbablePrime {n} {b} h h₁ h₂ =
+        by_em (2 ≤ n)
+          (λ h₃. coprime_of_dvd λ k hk ka kb. Prime.not-dvd-one hk (
+            (dvd-add_iff_right (dvd_trans ka h)).1 (
+              rw (sub-add_cancel (one-le-pow (n - 1) b h₂))
+                (dvd_trans kb (dvd-pow_self b (omega (nat_arith, h₃)))))))
+          λ h₃.
+            rw (let a : n ≡ 1 = omega (nat_arith, h₁, in_not h₃) in a)
+              (of_true (Coprime-one_left_eq-true b))
+
+  pub mod ProbablePrime where
+    pub iff_ModEq : (n : ℕ) {b : ℕ} (h : 1 ≤ b) → ProbablePrime n b ↔ b ^ (n - 1) ≡mod⟨ n ⟩ 1
+    unfolding ProbablePrimeᵖ
+    iff_ModEq n h =
+        (λ h₁. ModEq.comm.0 (mod_eq_of_dvd (rw (← cast-sub (one-le-pow₀ h)) (Int.of_nat-dvd.1 h₁))),
+          λ h₁. Int.of_nat-dvd.0 (rw (cast-sub (one-le-pow₀ h)) (ModEq.dvd (ModEq.comm.0 h₁))))
+
+  pub mod FermatPsp where
+    pub «unfold» : {n b : ℕ} (h : FermatPsp n b) → ProbablePrime n b × (¬ Prime n × 1 < n)
+    unfolding FermatPspᵖ
+    «unfold» h = dec h
+
+  pub mod Coprime where
+    -- If `n` is a Fermat pseudoprime to base `b`, then `n` is coprime with `b`, assuming that `b`
+    -- is positive.
     --
-    -- From a letter to Euler, see page 37 in [juskevic2022].
-    pub fermat_number-fermat_number :
-        {m n : ℕ} (hmn : m ≢ n) → Coprime (fermat_number m) (fermat_number n)
-    fermat_number-fermat_number {m} {n} hmn =
-        by_em (m < n) c λ h. Coprime-comm.0 (c (omega only (nat_arith, hmn, enc h)))
-      where
-        c : {a b : ℕ} → a < b → Coprime (fermat_number a) (fermat_number b)
-        c {a} {b} h =
-            let d = gcd-dvd_right (fermat_number a) (fermat_number b) in
-            let e : gcd (fermat_number a) (fermat_number b) ≡ 1 =
-              Or.resolve_right
-                ((dvd-Prime Prime.two).0 (
-                  (dvd-add_right (
-                      Dvd.dvd-trans (gcd-dvd_left (fermat_number a) (fermat_number b))
-                        (Finset.dvd-prod_of_mem fermat_number (Finset.mem-range.1 h)))).0
-                    (rw (← fermat_number-eq-prod-add-two) d)))
-                λ t. Root.Odd.not-two-dvd_nat (Nat.Odd.fermat_number b) (rw (← t) d) in
-            enc e
+    -- This lemma is a small wrapper based on `of_ProbablePrime`
+    pub of_FermatPsp : {n b : ℕ} (h : FermatPsp n b) (h₁ : 1 ≤ b) → Coprime n b
+    of_FermatPsp h h₁ =
+        let (hp, (_, hn)) = FermatPsp.unfold h in of_ProbablePrime hp (omega nat_arith) h₁
 
-  pub Pairwise-Coprime-fermat_number :
-      Pairwise λ (m n : ℕ). Coprimeᵖ (fermat_number m) (fermat_number n)
-  Pairwise-Coprime-fermat_number =
-      Pairwise.fold λ m n h. enc (Coprime.fermat_number-fermat_number h)
+  pub mod FermatPsp where
+    pub fold : {n b : ℕ} (h : ProbablePrime n b × (¬ Prime n × 1 < n)) → FermatPsp n b
+    unfolding FermatPspᵖ
+    fold h = enc h
 
-  -- Prime `a ^ n + 1` implies `n` is a power of two (**Fermat primes**).
-  pub pow_of_pow-add-Prime :
-      {a n : ℕ} (ha : 1 < a) (hn : n ≢ 0) (hP : Prime (a ^ n + 1)) → ∃ λ (m : ℕ). n ≡ 2 ^ m
-  pow_of_pow-add-Prime {a} ha hn hP = obtain₂ (exists_eq-two-pow-mul-Odd hn) λ k m (hm, e).
-      let b : 1 < a ^ ℕ# 2 ^ k = one-lt-pow (pow-ne-zero k (two-ne-zero {α = ℕ})) ha in
-      let q : Prime ((a ^ ℕ# 2 ^ k) ^ m + 1) =
-        rw (pow-mul {M = ℕ} a) at (subst (λ z. Prime (a ^ z + 1)) e hP) in
-      ∣ (k,
-        e
-          ∙ ap (λ z. 2 ^ k * z)
-              ((pow-eq_self_iff b).0 (
-                add_right_cancel {m = 1} (
-                  (Prime.dvd_iff_eq q (ne_of_gt (lt-add_right 1 b))).0 (
-                    rw (one-pow {M = ℕ} m) at
-                      (Root.Odd.Nat-add-dvd-pow-add-pow (a ^ ℕ# 2 ^ k) 1 hm)))))
-          ∙ mul-one _) ∣₁
+    -- All composite numbers are Fermat pseudoprimes to base 1.
+    pub base-one : {n : ℕ} (h₁ : 1 < n) (h₂ : ¬ Prime n) → FermatPsp n 1
+    unfolding ProbablePrimeᵖ
+    base-one {n} h₁ h₂ = fold (rw (one-pow (n - 1), tsub_self {α = ℕ} 1) (dvd-zero n), (h₂, h₁))
 
-  -- Fₙ = 2^(2^n)+1 is prime if 3^(2^(2^n-1)) = -1 mod Fₙ (**Pépin's test**).
-  pub pepin_primality : (n : ℕ) (h : #⟨ ZMod (fermat_number n) ⟩ 3 ^ ℕ# 2 ^ (ℕ# 2 ^ n - 1) ≡ - 𝟙)
-      → Prime (fermat_number n)
-  unfolding fermat_number
-  pepin_primality n h =
-      let e : ℕ# 2 ^ ℕ# 2 ^ n ≡ 2 ^ (ℕ# 2 ^ n - 1) * 2 =
-        ap (λ k. ℕ# 2 ^ k) (sym (sub-add_cancel (one-le-two-pow {n = n})))
-        ∙ pow-succ (ℕ# 2) (2 ^ n - 1) in
-      let a = #◌ 3 in
-      let c = add-sub_cancel (2 ^ ℕ# 2 ^ n) 1 in
-      lucas_primality _ a
-        (rw c (ap (λ k. a ^ k) e ∙ pow-mul a _ 2 ∙ ap (λ y. y ^ₙ 2) h ∙ neg-one-sq))
-        λ q hq hd.
-          rw (c,
-              (Prime.dvd-Prime_iff_eq hq Prime.two).0
-                (Prime.dvd_of_dvd-pow {n = 2 ^ n} hq (rw c at hd)),
-              ap (λ k. k / 2) e ∙ mul-div_cancel _ two-pos, h)
-            (ZMod.neg-one-ne-one ⦃hn = Fact.mk (two-lt-fermat_number n)⦄)
+  a-id_helper : {a b : ℕ} (ha : 2 ≤ a) (hb : 2 < b) → b < (a ^ b - 1) / (a - 1)
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  a-id_helper {a} {b} ha hb = rw (← geom_sum-eq ha) (
+      simp (Finset.sum-const, Finset.card-range, mul-one {M = ℕ} _) at
+        (Finset.sum-lt-sum {M = ℕ} {f = λ _. 1} {g = a ^◌} {s = Finset.range b}
+          (λ i _. one-le-pow i a (omega only (nat_arith, ha)))
+          (∣ (1, (Finset.mem-range.1 (omega only (nat_arith, hb)), rw (pow-one a) ha)) ∣₁)))
 
-  -- Fₙ = 2^(2^n)+1 is prime if 3^((Fₙ - 1)/2) = -1 mod Fₙ (**Pépin's test**).
-  pub pepin_primality' :
-      (n : ℕ) (h : #⟨ ZMod (fermat_number n) ⟩ 3 ^ ((fermat_number n - 1) / 2) ≡ - 𝟙)
-      → Prime (fermat_number n)
-  unfolding fermat_number pow
-  pepin_primality' n h =
-      pepin_primality n (rw (← pow-div one-le-two-pow zero-lt-two) (rw add-sub_cancel at h))
+  b-id_helper : {a b : ℕ} (ha : 2 ≤ a) (hb : 2 < b) → 2 ≤ (a ^ b + 1) / (a + 1)
+  unfolding pow pred sub
+  b-id_helper {a} {b} ha hb =
+      (le-div_iff_mul-le (zero-lt-succ a)).1
+        let h3 : suc (2 * a) ≤ ◌^◌ {β = ℕ} a 3 = grind nat_arith in
+          let h1 : 1 ≤ a = omega nat_arith in
+          let h2 : 3 ≤ b = omega nat_arith in
+          let h4 : suc (2 * a) ≤ a ^ b =
+            le_trans h3 (Monotone.unfold (pow_right_mono₀ h1) 3 b h2) in
+          let h5 : 2 * suc a ≤ a ^ b + 1 = omega nat_arith in h5
 
-  -- Prime factors of `a ^ (# 2 ^ n) + 1` are of form `k * 2 ^ (n + 1) + 1`.
-  pub pow-pow-add-prime_factors-one-lt :
-      {a n p : ℕ} (hp : Prime p) (hp2 : p ≢ 2) (hpdvd : p ∣ a ^ ℕ# 2 ^ n + 1)
-      → ∃ λ (k : ℕ). p ≡ k * 2 ^ (n + 1) + 1
-  unfolding Subtype.denumerable pow pred shift_left shift_right sub
-  pow-pow-add-prime_factors-one-lt {a} {n} {p} hp hp2 hpdvd =
-      let instance f = Fact.mk {p = Primeᵖ p} hp in
-      let instance z = ZMod.field p in
-      let instance o = Prime.one_lt' p in
-      let ha1 : ℕ↑ {R = ZMod p} a ^ ℕ# 2 ^ n ≡ - 𝟙 = eq-neg_iff_add-eq-zero.1 (
-        rw (cast-add {R = ZMod p} (a ^ ℕ# 2 ^ n) 1, cast-pow {α = ZMod p} a (2 ^ n),
-            cast-one {R = ZMod p})
-          at ((ZMod.nat_cast-eq-zero_iff _ p).1 hpdvd)) in
-      let ha0 : ℕ↑ {R = ZMod p} a ≢ 𝟘 = λ e.
-        one-ne-zero {α = ZMod p} ⦃h = NeZero.one ⦃ntM₀ = ZMod.nontrivial p⦄⦄ (
-          zero-eq-neg.0
-            (rw (e, zero-pow {M₀ = ZMod p} (pow-ne-zero n (two-ne-zero {α = ℕ}))) at ha1)) in
-      let ha =
-        order_of-eq-Prime-pow {G = ZMod p} {x = ℕ↑ a} {n = n} {p = 2}
-          (rw ha1
-            (ZMod.neg-one-ne-one ⦃hn = Fact.mk (lt_of_le_of_ne (Prime.two-le hp) (Ne.symm hp2))⦄))
-          (rw (pow-mul {M = ZMod p} _, ha1, neg-one-sq {R = ZMod p})) in
-      via (ZMod.order_of-dvd-card-sub-one ha0) (
-        simp
-          (ha, dvd_defᵖ {α = ℕ} {a = _}, mul_comm {G = ℕ} _, sub-eq_iff_eq-addᵖ (Prime.one-le hp)))
+  Ab-id_helper : (b p : ℕ)
+      → 2 ≤ b
+      → (hp : Odd p)
+      → (b ^ p - 1) / (b - 1) * ((b ^ p + 1) / (b + 1)) ≡ (b ^ (2 * p) - 1) / (b ^ₙ 2 - 1)
+  unfolding pow
+  Ab-id_helper b p h hp =
+      div-mul-div_comm (rw (one-pow {M = ℕ} p) at (sub-dvd-pow-sub-pow b 1 p))
+        (rw (one-pow {M = ℕ} p) at (Odd.Nat-add-dvd-pow-add-pow b 1 hp))
+      ∙ ap₂ ◌/◌ e1 e2
+    where
+      e1 : (b ^ p - 1) * (b ^ p + 1) ≡ b ^ (2 * p) - 1
+      e1 = rw (mul_comm (b ^ p - 1), ← sq-sub-sq, mul_comm 2 p, pow-mul) refl
 
-  pub fermat_prime_factors-one-lt :
-      (n p : ℕ) (hn : 1 < n) (hp : Prime p) (hpdvd : p ∣ fermat_number n)
-      → ∃ λ (k : ℕ). p ≡ k * 2 ^ (n + 2) + 1
-  unfolding fermat_number Subtype.denumerable pow pred shift_left shift_right sub ◌<ᵖ◌ ◌≤ᵖ◌
-  fermat_prime_factors-one-lt n p hn hp hpdvd =
-      let instance f = Fact.mk {p = Primeᵖ p} hp in
-      let instance z = ZMod.field p in
-      let instance o = Prime.one_lt' p in
-      let Z = ZMod p in
-      let q =
-        Root.Odd.ne-two_of_dvd_nat
-          (Even.add-one
-            (Even.pow_of_ne-zero (Even.two {α = ℕ}) (pow-ne-zero n (two-ne-zero {α = ℕ}))))
-          hpdvd in
-      let hp8 : p % 8 ≡ 1 =
-        obtain (pow-pow-add-prime_factors-one-lt {a = 2} {n = n} hp q hpdvd) λ k h. rw h (
-          obtain (exists_eq-add_of_le' {m = suc 1} {n = n} (dec hn)) λ m h. grind only (h,
-            pow-add (ℕ# 2) m (suc 1 + 1), mul_assoc k (2 ^ m) (2 ^ (suc 1 + 1)),
-            mod-add-mod (k * 2 ^ m * 2 ^ (suc 1 + 1)) 8 1,
-            mul-mod (k * 2 ^ m) (2 ^ (suc 1 + 1)) 8)) in
-      obtain (IsSquare.unfold ((ZMod.exists_sq-eq-two_iff q).1 (or_inl hp8))) λ a ha.
-        pow-pow-add-prime_factors-one-lt {a = ZMod.val a} {n = n + 1} hp q (
-          simp (← ZMod.nat_cast-eq-zero_iff) (
-            rw (cast-add {R = Z} (ZMod.val a ^ ℕ# 2 ^ (n + 1)) 1, cast-one {R = Z},
-                cast-pow {α = Z} _, ZMod.nat_cast-val {R = Z} a, ZMod.cast-id,
-                pow-succ' {m = 2} {n = n}, pow-mul {M = Z} _, sq a, ← ha)
-              (rw (cast-add {R = Z} (2 ^ ℕ# 2 ^ n) 1, cast-one {R = Z}, cast-pow {α = Z} _) at
-                (simp (← ZMod.nat_cast-eq-zero_iff) at hpdvd))))
+      e2 : (b - 1) * (b + 1) ≡ b ^ₙ 2 - 1
+      e2 = rw (mul_comm (b - 1), ← sq-sub-sq) refl
 
-  -- ### Primality of Mersenne numbers Mₙ = a ^ n - 1
+  -- Used in the proof of `psp_from_Prime-psp`
+  bp_helper : {b p : ℕ} (hb : 0 < b) (hp : 1 ≤ p)
+      → b ^ (2 * p) - 1 - (b ^ₙ 2 - 1) ≡ b * (b ^ (p - 1) - 1) * (b ^ p + b)
+  bp_helper {b} {p} hb hp =
+      rw (sub-sub, ← add-sub_assoc (one-le-pow 2 b hb) 1, add-sub_cancel_left, mul_comm 2 p,
+          pow-mul, sq-sub-sq, mul_comm (b ^ p + b), mul-sub_left_distrib, mul-one, ← pow-succ')
+        (ap (λ x. (b ^ x - b) * (b ^ p + b)) (sym (sub-add_cancel hp)))
 
-  pub mod Prime where
-    -- Prime `a ^ n - 1` implies `a ≡ 2` and prime `n`.
-    pub of_pow-sub-one-Prime : {a n : ℕ} (hn1 : n ≢ 1) (hP : Prime (a ^ n - 1)) → a ≡ 2 × Prime n
-    unfolding pow sub
-    of_pow-sub-one-Prime {a} {n} hn1 hP =
-        let han1 : 1 < a ^ n = tsub-pos_iff_lt.0 (pos hP) in
-        let hn0 : n ≢ 0 = λ h. ne_of_gt (rw h at han1) refl in
-        let ha1 : 1 < a = (one-lt-pow_iff hn0).0 han1 in
-        let ha0 : 0 < a = lt_trans one-pos ha1 in
-        let ha2 : a ≡ 2 =
-          Contrapose.contrapose₂
-            (λ hne. (pow-eq_self_iff ha1).0 (
-              sym (
-                sub-one_cancel ha0 (pow-pos ha0 n) (
-                  sym (
-                    (dvd_iff_eq hP (mt (sub-eq_iff_eq-add (le_of_lt ha1)).0 hne)).0
-                      (rw (one-pow n) at (sub-dvd-pow-sub-pow a 1 n)))))))
-            hn1 in
-        let h2 : 0 < 2 = rw ha2 at ha0 in
-        let hP2 : Prime (2 ^ n - 1) = rw ha2 at hP in
-        let hinj : (x y : ℕ) → 2 ^ x - 1 ≡ 2 ^ y - 1 → x ≡ y = λ x y h.
-          Injective.unfold (pow_right_Injective le_rfl) x y
-            (sub-one_cancel (pow-pos h2 x) (pow-pos h2 y) h) in
-        (ha2,
-          def.1 ((two-le_iff n).1 (hn0, hn1),
-            λ d hdn. Or.imp (hinj d 1) (hinj d n) (
-              eq-one-or_self_of_dvd hP2 (2 ^ d - 1) (
-                rw (one-pow (n / d), ← pow-mul, mul-div_cancel' hdn) at
-                  (sub-dvd-pow-sub-pow (2 ^ d) 1 (n / d))))))
+  -- Given a prime `p` which does not divide `b * (b ^ₙ 2 - 1)`, we can produce a number `n` which
+  -- is larger than `p` and pseudoprime to base `b`. We do this by defining
+  -- `n ≡ ((b ^ p - 1) / (b - 1)) * ((b ^ p + 1) / (b + 1))`
+  --
+  -- The primary purpose of this definition is to help prove `Nat.exists_infinite_pseudoprimes`. For
+  -- a proof that `n` is actually pseudoprime to base `b`, see `psp_from_Prime-psp`, and for a proof
+  -- that `n` is greater than `p`, see `psp_from_prime_gt-p`.
+  --
+  -- This lemma is intended to be used when `2 ≤ b`, `2 < p`, `p` is prime, and
+  -- `¬ p ∣ b * (b ^ₙ 2 - 1)`, because those are the hypotheses for `psp_from_Prime-psp`.
+  unfoldable pub psp_from_prime : (b p : ℕ) → ℕ
+  psp_from_prime b p = (b ^ p - 1) / (b - 1) * ((b ^ p + 1) / (b + 1))
 
--- ── rulesets
-pub ruleset simps = (Nat.fermat_number-one, Nat.fermat_number-two, Nat.fermat_number-zero)
+  -- This is a proof that the number produced using `psp_from_prime` is actually pseudoprime to
+  -- base `b`. The primary purpose of this lemma is to help prove
+  -- `Nat.exists_infinite_pseudoprimes`.
+  --
+  -- We use <https://primes.utm.edu/notes/proofs/a_pseudoprimes.html> as a rough outline of the
+  -- proof.
+  psp_from_Prime-psp :
+      {b : ℕ} (b_ge_two : 2 ≤ b) {p : ℕ} (p_prime : Prime p) (p_gt_two : 2 < p)
+      (not_dvd : ¬ p ∣ b * (b ^ₙ 2 - 1))
+      → FermatPsp (psp_from_prime b p) b
+  unfolding ProbablePrimeᵖ psp_from_prime
+  psp_from_Prime-psp {b} b_ge_two {p} p_prime p_gt_two not_dvd =
+      let A = (b ^ p - 1) / (b - 1) in
+      let B = (b ^ p + 1) / (b + 1) in
+      let h1 : p < A = a-id_helper b_ge_two p_gt_two in
+      let h2 : 2 ≤ B = b-id_helper b_ge_two p_gt_two in
+      let a : 1 < A = omega nat_arith in
+      let a2 : 1 < B = omega nat_arith in
+      let hb : 0 < b = omega nat_arith in
+      let hp : 1 ≤ p = omega nat_arith in
+      let h4 : 2 ^ₙ 2 ≤ b ^ₙ 2 = pow-le-pow_left b_ge_two 2 in
+      let hs : 0 < b ^ₙ 2 - 1 = omega nat_arith in
+      let c = b ^ₙ 2 - 1 in
+      let po = Prime.Odd-of_ne-two p_prime (ne_of_gt p_gt_two) in
+      let hd : c ∣ b ^ (2 * p) - 1 = rw (pow-mul b 2 p) (sd _ p) in
+      let e : A * B * c ≡ b ^ (2 * p) - 1 =
+        ap (◌* c) (Ab-id_helper b p b_ge_two po) ∙ div-mul_cancel hd in
+      let o : 1 * c ≡ c = omega nat_arith in
+      let d3 : p ∣ b ^ (p - 1) - 1 = Int.of_nat-dvd.0 (
+        rw (cast-sub (one-le-pow (p - 1) b hb), cast-pow {α = ℤ} b (p - 1), cast-one {R = ℤ})
+          (Int.ModEq.dvd (Int.ModEq.symm (
+              Int.ModEq.pow-card-sub-one-eq-one p_prime (
+                Coprime.is_coprime (Coprime-symm (
+                  Or.resolve_right (Coprime.or-dvd_of_Prime p_prime b)
+                    λ h. not_dvd (dvd-mul_of_dvd_left h _)))))))) in
+      let d4 : c ∣ b ^ (p - 1) - 1 =
+        obtain (Odd.unfold po)
+          λ k hk. let hc : p - 1 ≡ 2 * k = omega nat_arith in rw (hc, pow-mul b 2 k) (sd _ k) in
+      let q : p * c * 2 ∣ (b ^ (p - 1) - 1) * (b ^ p + b) =
+        mul-dvd-mul
+          (Coprime-mul-dvd_of_dvd_of_dvd
+            ((Prime.Coprime-iff_not-dvd p_prime).1 λ h. not_dvd (dvd-mul_of_dvd_right h b)) d3 d4)
+          (Root.Even.iff_two-dvd.0 (Nat.Even.add.1 (Nat.Even.pow' (Prime.ne-zero p_prime)))) in
+      let d6 : 2 * p ∣ A * B - 1 = dvd_of_mul-dvd-mul_left {k = c} hs (
+        rw (mul_comm c (2 * p),
+            mul_comm c (A * B - 1)
+              ∙ mul-sub_right_distrib (A * B) 1 c
+              ∙ ap₂ ◌-◌ e o
+              ∙ bp_helper hb hp,
+            mul_assoc b)
+          (rw (mul_comm (p * c) 2, ← mul_assoc 2 p) at (dvd-mul_of_dvd_right q b))) in
+      FermatPsp.fold
+        (dvd_trans (subst (λ z. A * B ∣ z) e (dvd-mul_of_dvd_left (dvd_refl _) c)) (
+            obtain (dec {P = ∃ λ (m : ℕ). A * B - 1 ≡ 2 * p * m} unfold ◌∣ᵖ◌ in d6) λ r hr.
+              subst (λ z. b ^ (2 * p) - 1 ∣ b ^ z - 1) (sym hr)
+                (rw (pow-mul b (2 * p) r) (sd _ r))),
+          (not-Prime-mul (ne_of_gt a) (ne_of_gt a2), one-lt-mul'' a a2))
+    where
+      sd : (x n : ℕ) → x - 1 ∣ x ^ n - 1
+      sd x n = rw (one-pow n) at (sub-dvd-pow-sub-pow x 1 n)
+
+  -- This is a proof that the number produced using `psp_from_prime` is greater than the prime `p`
+  -- used to create it. The primary purpose of this lemma is to help prove
+  -- `Nat.exists_infinite_pseudoprimes`.
+  psp_from_prime_gt-p :
+      {b : ℕ} (b_ge_two : 2 ≤ b) {p : ℕ} (p_gt_two : 2 < p) → p < psp_from_prime b p
+  unfolding psp_from_prime
+  psp_from_prime_gt-p {b} b_ge_two {p} p_gt_two =
+      lt_of_lt_of_le {α = ℕ} (a-id_helper b_ge_two p_gt_two) (le-mul_of_pos_right _ hB)
+    where
+      h2 : 2 ≤ (b ^ p + 1) / (b + 1)
+      h2 = b-id_helper b_ge_two p_gt_two
+
+      hB : 0 < (b ^ p + 1) / (b + 1)
+      hB = omega (nat_arith, h2)
+
+  -- For all positive bases, there exist infinitely many **Fermat pseudoprimes** to that base. Given
+  -- in this form: for all numbers `b ≥ 1` and `m`, there exists a pseudoprime `n` to base `b` such
+  -- that `m ≤ n`. This form is similar to `Nat.exists_infinite_primes`.
+  pub exists_infinite_pseudoprimes :
+      {b : ℕ} (h : 1 ≤ b) (m : ℕ) → ∃ λ (n : ℕ). FermatPsp n b × m ≤ n
+  exists_infinite_pseudoprimes {b} h m =
+      by_em (2 ≤ b)
+        (λ bg. obtain (exists_infinite_primes (b * (b ^ₙ 2 - 1) + 1 + m)) λ p hp.
+          let h2 : 2 ^ₙ 2 ≤ b ^ₙ 2 = pow-le-pow_left bg 2 in
+          let h3 : 0 < b ^ₙ 2 - 1 = omega nat_arith in
+          let h4 : 0 < b * (b ^ₙ 2 - 1) = mul-pos (omega nat_arith) h3 in
+          let h5 : b * (b ^ₙ 2 - 1) < p = omega nat_arith in
+          let h9 : 2 < p = lt_of_le_of_lt (le_trans bg (le-mul_of_pos_right b h3)) h5 in
+          ∣ (psp_from_prime b p, (psp_from_Prime-psp bg hp.1 h9 (not-dvd_of_pos_of_lt h4 h5),
+            le_trans (omega nat_arith) (le_of_lt (psp_from_prime_gt-p bg h9)))) ∣₁)
+        λ n.
+          let e : b ≡ 1 = omega nat_arith in
+          rw e (
+            ∣ (2 * (m + 2),
+              (FermatPsp.base-one (omega nat_arith)
+                (not-Prime-mul {a = 2} {b = ◌+◌ m 2} (omega nat_arith) (omega nat_arith)),
+              omega nat_arith)) ∣₁)
+
+  pub Frequently-at_top-FermatPsp : {b : ℕ} (h : 1 ≤ b) → ∃ᶠ at_top λ (n : ℕ). FermatPspᵖ n b
+  Frequently-at_top-FermatPsp h =
+      Frequently.at_top.1
+        λ n. ∥∥₁_map (exists_infinite_pseudoprimes h n) λ (p, hp). (p, (hp.1, hp.0))
+
+  -- Infinite set variant of `exists_infinite_pseudoprimes`
+  pub Infinite-set_of_pred_pseudoprimes :
+      {b : ℕ} (h : 1 ≤ b) → Set.Infinite (set_of λ (n : ℕ). FermatPspᵖ n b)
+  Infinite-set_of_pred_pseudoprimes h =
+      Frequently-at_top_iff_Infinite.0 (Frequently-at_top-FermatPsp h)
+
+pub from Nat use
+    decidable_probable_prime as Nat-decidable_probable_prime, decidable_psp as Nat-decidable_psp

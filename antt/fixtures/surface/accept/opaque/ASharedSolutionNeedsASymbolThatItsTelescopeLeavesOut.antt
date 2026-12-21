@@ -1,53 +1,35 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Each shared solution holds `mk zero : D d0`, which is well typed only where `d0` unfolds. In `t`, `d0` is a symbol that the blanks'
--- telescopes leave out, so the kernel can type the definition only through the binder that is put on as it leaves the task. In `u` the symbol
--- that is needed is the last of the line (the order is by name), which the telescopes keep.
-data Unit : Type 0 where
-  tt : Unit
-
+-- docs/elaborator/s4 §4.14, "The body is read under the guards": what is found inside a tube under an `unfolding` line is closed over a telescope
+-- with two kinds of hypothesis, the symbol, which comes first, and the tube's face, which comes after the dimension that it mentions.
+--   sq     the implicit of `idf` is found inside each tube; the cap meets the tube at `i = 0` only because `double` computes
+--   sq'    the same with a `where`-bound function, used under the face
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data D : ℕ → Type 0 where
-  mk : (n : ℕ) → D n
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
-Pair A B = (P : Type ℓ) → (A → B → P) → P
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
-dup a = λ P p. p a a
+abbrev idf {ℓ} : {A : Type ℓ} → A → A
+idf x = x
 
-d0 : ℕ
-d0 = zero
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-d1 : Unit
-d1 = tt
+abbrev sq : (i : 𝕀) → ℕ [ i = 0 ↦ double (suc zero) | i = 1 ↦ suc (suc zero) ]
+unfolding double
+sq i = hcom 0 1 (suc (suc zero)) [ i = 0 ↦ _. idf (double (suc zero)) | i = 1 ↦ _. idf (suc (suc zero)) ]
 
-d2 : Unit
-d2 = tt
-
-data W : D d0 → Type 0 where
-  wmk : (x : D d0) → W x
-
-t : Unit
-unfolding d0 d1 d2
-t = let x0 = wmk (mk zero) in let x1 = dup x0 in let x2 = dup x1 in let x3 = dup x2 in let x4 = dup x3 in let x5 = dup x4 in let x6 = dup x5 in let x7 = dup x6 in let x8 = dup x7 in let x9 = dup x8 in let x10 = dup x9 in tt
-
-e0 : Unit
-e0 = tt
-
-e1 : Unit
-e1 = tt
-
-ze : ℕ
-ze = zero
-
-data Vz : D ze → Type 0 where
-  vmk : (x : D ze) → Vz x
-
-u : Unit
-unfolding e0 e1 ze
-u = let x0 = vmk (mk zero) in let x1 = dup x0 in let x2 = dup x1 in let x3 = dup x2 in let x4 = dup x3 in let x5 = dup x4 in let x6 = dup x5 in let x7 = dup x6 in let x8 = dup x7 in let x9 = dup x8 in let x10 = dup x9 in tt
+abbrev sq' : (i : 𝕀) → ℕ [ i = 0 ↦ double (suc zero) | i = 1 ↦ suc (suc zero) ]
+unfolding double
+sq' i = hcom 0 1 two [ i = 0 ↦ _. idf two | i = 1 ↦ _. suc (suc zero) ]
+  where
+    two : ℕ
+    two = double (suc zero)

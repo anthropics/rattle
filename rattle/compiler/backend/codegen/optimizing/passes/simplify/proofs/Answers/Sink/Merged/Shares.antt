@@ -2,238 +2,292 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Shares {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Taken {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.lanes_theory.specs.Lane use Cuts
+from Rattle.lanes_theory.specs.Lemmas.Lookups.Picking use of_four
+from Rattle.mid.specs.Graph use line_of
+from Rattle.mid.specs.Meaning use Regs, operand
+use Rattle.mid.types as mid-types
+from Rattle.mid.types use Operand
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Checking.Sharing.Shares use
-    add_commutes, and_commutes, bin_lane, chooses, chooses_turned, cuts_share, half_small,
-    high_small, load_small, move_lane, mul_commutes, not_share, not_small, or_commutes, past_of,
-    rol_counted, sar_counted, select_lane, shl_counted, shr_counted, single_lane, single_small,
-    un_lane, word_shr_counted, word_small, xor_commutes, zext_lane, zext_small
-from RattleLemmas.Proofs.Rules use bounds, bounds as rules, common_steps, elements
-from RattleLemmas.Proofs.Tests use le_of_Passes-leb
+from Rattle.simplify.specs.Checks.Sharing use Knows, RaisedIn, RaisedOf
+from Rattle.simplify.specs.Lemmas.Checking.Sharing.Filling use
+    fact_fills, from_one, from_three, from_two, joined_high, joined_low, low_fills, low_lane,
+    picked_word, shifted_lane, two_regs
+from Rattle.simplify.specs.Lemmas.Checking.Sharing.Rows use move_takes, pick_takes, zext_takes
+from Rattle.simplify.specs.Lemmas.Checking.Sharing.Shares use bin_gives, lanes_gives
+from Rattle.simplify.specs.Lemmas.Checking.Sharing.Standing use few_lanes
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from RattleLemmas.Widths use w32
+from RattleLemmas.Words use truncate
+from native.Nat use mod-eq_of_lt
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from std.Option use Option
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub sink-merged-shares-commutes-returns : goal.sink-merged-shares-commutes-returns-goal
-sink-merged-shares-commutes-returns known = elim known.match-op-2.branch [
+pub sink-merged-taken-impl-Here-halves_of-returns-in-Some :
+    goal.sink-merged-taken-impl-Here-halves_of-returns-in-Some-goal
+sink-merged-taken-impl-Here-halves_of-returns-in-Some known =
+    let line =
+      (rw known.in_ok-line_of.is at (
+        (simp known.end-list at
+          (bridge.beside known.args.list.new known.line_of.ensures.value)).0)).1 in
+    let is = (rw known.in_ok-x.is at known.joined-x.ensures.value).1 in
+    let regs = two_regs known.in_ok-x.field-0.0 known.in_ok-x.field-0.1 (rw is at line.0) in
+    bridge.but known.args.list.new (
+      simp known.end-list (((rw known.in-Some.is at known.raised_in.ensures.value).0, (regs.0,
+          (rw known.in-Some.is at known.raised_in.ensures.value).1.0,
+          from_two line.1 (rw known.in-Some.is at known.raised_in.ensures.value).1.1
+            λ area ρ m small gives up fits.
+              let value =
+                bin_gives area ρ m _ _ _ _ _ _ (rw (is, known.reg.ensures.value) at gives) in
+              rw (← value, up) (joined_low _ _ fits))),
+        refl))
+
+pub sink-merged-taken-impl-Here-halves_of-returns :
+    goal.sink-merged-taken-impl-Here-halves_of-returns-goal
+sink-merged-taken-impl-Here-halves_of-returns known =
+    let line = (rw known.in_ok-line_of.is at known.line_of.ensures.value).1 in
+    let is = (rw known.in_ok-x.is at known.joined-x.ensures.value).1 in
+    let regs = two_regs known.in_ok-x.field-0.0 known.in_ok-x.field-0.1 (rw is at line.0) in
+    ((rw known.in_ok-high.is at known.raised_in-high.ensures.value).0, (regs.1,
+      (rw known.in_ok-high.is at known.raised_in-high.ensures.value).1.0,
+      from_two line.1 (rw known.in_ok-high.is at known.raised_in-high.ensures.value).1.1
+        λ area ρ m small gives up fits.
+          let value = bin_gives area ρ m _ _ _ _ _ _ (rw (is, known.reg.ensures.value) at gives) in
+          rw (← value, up) (joined_high _ _ fits)))
+
+pub sink-merged-taken-impl-Here-joins-returns : goal.sink-merged-taken-impl-Here-joins-returns-goal
+sink-merged-taken-impl-Here-joins-returns known = elim known.after-if-lends.branch [
   | inl way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        (λ t. rw known.in-Each.is (elim way.in-Add.is [
-          | inl e ↦ rw e.is add_commutes
-          | inr (inl e) ↦ rw e.is mul_commutes
-          | inr (inr (inl e)) ↦ rw e.is and_commutes
-          | inr (inr (inr (inl e))) ↦ rw e.is or_commutes
-          | inr (inr (inr (inr e))) ↦ rw e.is xor_commutes
-        ]),
+        (let four = λ (ρ : Regs).
+              of_four (operand ρ known.in-Some-picked.field-0.1.0)
+                (operand ρ known.in-Some-picked.field-0.1.1) in
+            let both : Knows known.args.self.now λ area ρ m.
+              (operand ρ known.args.src
+                ≡ four ρ known.in-Some-picked.field-0.0.0
+                  + 2 ^ 32 * four ρ known.in-Some-picked.field-0.0.1)
+              × (operand ρ known.in-Some-halves_of.field-0.0 < 2 ^ 32
+                  → ρ known.args.whole.id
+                    ≡ operand ρ known.in-Some-halves_of.field-0.0
+                      + 2 ^ 32 * truncate w32 (operand ρ known.in-Some-halves_of.field-0.1)) =
+              from_two (rw known.in-Some.is at known.line_of-line.ensures.value).1.1
+                (rw known.in-Some-halves_of.is at known.halves_of-a.ensures.value).1.2
+                λ area ρ m small gives whole.
+                  (sym (
+                        lanes_gives area ρ m _ _ _ _ _ _ (
+                          rw (rw known.in-Some-picked.is at known.picked-low.ensures.value).2 at
+                            gives))
+                      ∙ picked_word m.space.floats known.in-Some-picked.field-0.0.0
+                          known.in-Some-picked.field-0.0.1
+                          (rw known.in-Some-picked.is at known.picked-low.ensures.value).0 _ _,
+                    whole) in
+            (way.lends-then-lends.ensures.value.0,
+              λ t.
+                from_three both ((rw way.if-lends.is at known.lends.ensures.value).1 tt)
+                  ((rw way.if-lends-then-lends.is at way.lends-then-lends.ensures.value).1 tt)
+                  λ area ρ m given low high.
+                    let fits = low.1 tt in
+                    given.0 ∙ rw (low.0, high.0, mod-eq_of_lt fits) (sym (given.1 fits))),
           refl))
-  | inr way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
-
-pub sink-merged-shares-counting-returns-in-Shl :
-    goal.sink-merged-shares-counting-returns-in-Shl-goal
-sink-merged-shares-counting-returns-in-Shl known = rw known.in-Shl.is (shl_counted _ _)
-
-pub sink-merged-shares-counting-returns-in-W64 :
-    goal.sink-merged-shares-counting-returns-in-W64-goal
-sink-merged-shares-counting-returns-in-W64 known =
-    rw (known.in-Shr.is, known.in-S64.is, known.in-W64.is) word_shr_counted
-
-pub sink-merged-shares-counting-returns : goal.sink-merged-shares-counting-returns-goal
-sink-merged-shares-counting-returns known = elim known.match-op-2.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw (way.in-Shr-op.is, known.in-S32-2.is, known.in-W32.is) shr_counted, refl))
-  | inr (inl way) ↦
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (way.in-Sar.is, known.in-S32-2.is, known.in-W32.is) sar_counted, refl))
-  | inr (inr (inl way)) ↦
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (way.in-Rol.is, known.in-S32-2.is, known.in-W32.is) rol_counted, refl))
-  | inr (inr (inr way)) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
-
-pub sink-merged-shares-cuts-returns : goal.sink-merged-shares-cuts-returns-goal
-sink-merged-shares-cuts-returns known = elim known.match-op.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t. elim way.in-Add.is [
-          | inl e ↦ rw e.is Cuts.adds
-          | inr (inl e) ↦ rw e.is Cuts.subtracts
-          | inr (inr (inl e)) ↦ rw e.is Cuts.multiplies
-          | inr (inr (inr (inl e))) ↦ rw e.is Cuts.ands
-          | inr (inr (inr (inr (inl e)))) ↦ rw e.is Cuts.ors
-          | inr (inr (inr (inr (inr e)))) ↦ rw e.is Cuts.xors
-        ],
-          refl))
-  | inr way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
-
-pub sink-merged-shares-gives_small-returns-in-Some :
-    goal.sink-merged-shares-gives_small-returns-in-Some-goal
-sink-merged-shares-gives_small-returns-in-Some known = λ t.
-    rw (rw known.in-Some.is at known.lowered.ensures.value).1
-      (high_small _ _ known.args.w (rw known.bits-bits.ensures.value at (le_of_Passes-leb _ _ t)))
-
-pub sink-merged-shares-gives_small-returns : goal.sink-merged-shares-gives_small-returns-goal
-sink-merged-shares-gives_small-returns known = elim known.after-match-inst.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t.
-            rw (way.in-Bin.is, way.in-S32.is)
-              (half_small _ _ _ _ known.args.w
-                (rw known.bits-bits.ensures.value at (le_of_Passes-leb _ _ t))),
-          refl))
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t.
-            rw (way.in-FloatBin.is, way.in-F32.is)
-              (single_small _ _ _ _ known.args.w
-                (rw known.bits-bits.ensures.value at (le_of_Passes-leb _ _ t))),
-          refl))
-  | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t. rw way.in-Zext.is (
-            zext_small _ _ _ known.args.w (
-              rw (known.bits-bits.ensures.value, way.bits.ensures.value) at
-                (le_of_Passes-leb _ _ t))),
-          refl))
-  | inr (inr (inr (inl way))) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t. rw way.in-Load.is (
-            load_small _ _ _ known.args.w (
-              rw (known.bits-bits.ensures.value, way.bits-in-Load.ensures.value) at
-                (le_of_Passes-leb _ _ t))),
-          refl))
-  | inr (inr (inr (inr way))) ↦ elim way.match-inst.branch [
+  | inr way ↦ elim way.not-then-lends.branch [
     | inl way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
-    | inr (inl way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr way_2) ↦
+    | inr way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
   ]
 ]
 
-pub sink-merged-shares-gives_word-returns : goal.sink-merged-shares-gives_word-returns-goal
-sink-merged-shares-gives_word-returns known = elim known.after-match-inst.branch [
-  | inl way ↦ λ t. rw (way.in-Bin.is, way.in-S64.is, known.in-W64.is) (word_small _ _ _ _)
-  | inr (inl way) ↦
-      λ t. rw (way.in-Un.is, way.in-Not.is, way.in-S64-s.is, known.in-W64.is) (not_small _ _)
-  | inr (inr way) ↦ λ t. absurd (rw way.value-is at t)
-]
+pub sink-merged-taken-impl-Here-low_as-returns :
+    goal.sink-merged-taken-impl-Here-low_as-returns-goal
+sink-merged-taken-impl-Here-low_as-returns known =
+    let it = known.in_ok-it.field-0 in
+    let low = rw known.in_ok-it.is at known.low_fact_of-it.ensures.value in
+    let is =
+      sym known.first.ensures.value ∙ (rw known.if-not-same.is at known.same.ensures.value).0 tt in
+    from_one (low_fills it low.1)
+      λ area ρ m small fills. rw (← low.0, ← is) (sym (low_lane it.w _) ∙ fills.0, fills.1)
 
-pub sink-merged-shares-is_past-returns : goal.sink-merged-shares-is_past-returns-goal
-sink-merged-shares-is_past-returns known = elim known.match-offset_addr.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ t.
-            let off = rw way.in-To.is at known.offset_addr.ensures.value in
-            rw (← way.same_addr.ensures.value t)
-              (past_of known.args.first way.in-To.addr known.args.bytes off),
+pub sink-merged-taken-impl-Here-raised_in-returns :
+    goal.sink-merged-taken-impl-Here-raised_in-returns-goal
+sink-merged-taken-impl-Here-raised_in-returns known =
+    ((rw known.in_ok-line_of.is at known.line_of.ensures.value).0,
+      by known.raised.result known.raised.ensures.value)
+  where
+    by : (r : Option Operand)
+        → IfSome r (RaisedOf known.in_ok-line_of.field-0)
+        → IfSome r (RaisedIn known.args.self.now known.args.a)
+    by Option.none found = tt
+    by (Option.some b) (d, is) =
+        let line = (rw known.in_ok-line_of.is at known.line_of.ensures.value).1 in
+        ((two_regs b (Operand.Imm 32) (rw is at line.0)).0,
+          from_one line.1
+            λ area ρ m small gives. sym (bin_gives area ρ m _ _ _ _ _ _ (rw is at gives)))
+
+pub sink-merged-taken-impl-Here-shifted_to-returns-then-same :
+    goal.sink-merged-taken-impl-Here-shifted_to-returns-then-same-goal
+sink-merged-taken-impl-Here-shifted_to-returns-then-same known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    let k-starts = k-loop.starts in
+    let k-stays = k-loop.stays in
+    let same_1 = sym (
+      bridge.element_is known.in_ok-it.field-0.parts known.loop-k.k known.element-it-parts.value
+        (mid-types.Reg (record { id = 0 })) known.element-it-parts.is) in
+    let it = known.in_ok-it.field-0 in
+    let k = known.loop-k.k in
+    let few = few_lanes it.w in
+    let inside = rw known.lanes_of.ensures.value.0 at known.loop-k-test.is in
+    let by =
+      rw ((simp (known.by.is, same_1) at (bridge.beside known.by.result known.imm.ensures.value)).0,
+          known.bits.ensures.value)
+        at ((rw known.if-same.is at known.same.ensures.value).0 tt) in
+    let is = rw by at (rw known.in_ok-word.is at known.dropped-word.ensures.value).1 in
+    bridge.but known.by.result (
+      simp (known.by.is, same_1) (((rw known.in_ok-line_of.is at known.line_of.ensures.value).0,
+            from_two (rw known.in_ok-line_of.is at known.line_of.ensures.value).1.1
+              (fact_fills it (rw known.in_ok-it.is at known.fact_of-it.ensures.value).1
+                (rw known.in_ok-it.is at known.fact_of-it.ensures.value).2)
+              λ area ρ m small gives fills.
+                let value =
+                  bin_gives area ρ m _ _ _ _ _ _ (rw (is, known.reg.ensures.value) at gives) in
+                let here =
+                  rw
+                    ((rw known.if-same-then-same.is at (
+                          (simp (known.by.is, same_1) at
+                            (bridge.beside known.by.result
+                              known.same-then-same.ensures.value)).0)).0
+                        tt,
+                      (rw known.in_ok-it.is at known.fact_of-it.ensures.value).0)
+                    at (fills k omega inside) in
+                (rw (← value) (shifted_lane it.w _ k inside ∙ here.0), here.1)),
           refl))
+
+pub sink-merged-taken-impl-Here-stores_part-returns :
+    goal.sink-merged-taken-impl-Here-stores_part-returns-goal
+sink-merged-taken-impl-Here-stores_part-returns known = elim known.match-holding.branch [
+  | inl way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.f.now.insts known.args.x known.element-f-insts.value
+          mid-types.Nop known.element-f-insts.is) in
+      let same_1 = sym (
+        bridge.element_is known.args.self.now.g.now.insts known.args.self.now.at.row
+          known.element-self-g-insts.value mid-types.Nop known.element-self-g-insts.is) in
+      let also =
+        let same : known.in-Store.w ≡ known.in-Store-new.w = first_of (grind_qf, grind usual) in
+        same in
+      bridge.but known.element-f-insts.value (
+        simp (same_0, same_1, way.value-is) (((rw way.in-Some.is at known.holding.ensures.value).0,
+              λ t. (known.in-Store.w, known.in-Store.addr, known.in-Store.src,
+                known.in-Store-new.src,
+                ap (line_of known.args.f.now) (
+                  (simp (same_0, same_1, way.value-is) at
+                    (bridge.beside known.element-f-insts.value known.in-Store.is)).0),
+                ap (line_of known.args.self.now.g.now) (
+                  rw (← also, ← (rw known.if-not-same_addr.is at known.same_addr.ensures.value) tt)
+                    at
+                    ((simp (same_0, same_1, way.value-is) at
+                      (bridge.beside known.element-f-insts.value known.in-Store-new.is)).0)),
+                from_one (rw way.in-Some.is at known.holding.ensures.value).1
+                  λ area ρ m small alike.
+                    rw (known.in-Reg.is,
+                        ← let same : way.in-Some.field-0.w ≡ known.in-Store.w =
+                            first_of (grind_qf, grind usual) in
+                          same)
+                      alike.0)),
+            refl))
   | inr way ↦
       first_of
-        (grind_qf, grind usual, search rules, grind (usual, common_steps), grind (usual, elements))
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 ]
 
-pub sink-merged-shares-lane_of-returns-in-Un : goal.sink-merged-shares-lane_of-returns-in-Un-goal
-sink-merged-shares-lane_of-returns-in-Un known =
-    rw known.in-Un.is (un_lane _ _ _ _ _ _ known.of_un.ensures.value)
-
-pub sink-merged-shares-lane_of-returns : goal.sink-merged-shares-lane_of-returns-goal
-sink-merged-shares-lane_of-returns known = elim known.after-match-inst-2.branch [
+pub sink-merged-taken-impl-Here-takes-returns : goal.sink-merged-taken-impl-Here-takes-returns-goal
+sink-merged-taken-impl-Here-takes-returns known = elim known.after-match-inst.branch [
   | inl way ↦
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw way.in-Bin.is (bin_lane _ _ _ _ _ _ _ way.of_bin.ensures.value), refl))
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw way.in-Select.is (select_lane _ _ _ _ _ _ way.of_select.ensures.value), refl))
-  | inr (inr (inl way)) ↦ elim way.after-match.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp (way.value-is, way_2.value-is)
-          (rw (way_2.reg.ensures.value, way_2.reg-in-W32.ensures.value, way.in-FloatBin.is,
-                way_2.in-F32.is, way_2.in-W32.is)
-              (single_lane _ _ _ _),
+      let same_0 = sym (
+        bridge.element_is known.args.self.now.g.now.insts known.args.self.now.at.row
+          known.element-self-g-insts.value mid-types.Nop known.element-self-g-insts.is) in
+      bridge.but known.element-self-g-insts.value (
+        simp (same_0, way.value-is) ((way.joins.ensures.value.0,
+              λ t.
+                move_takes known.args.self.now way.in-Move.dst _
+                  ((simp (same_0, way.value-is) at
+                    (bridge.beside known.element-self-g-insts.value way.in-Move.is)).0)
+                  (way.joins.ensures.value.1 t)),
             refl))
-    | inr way_2 ↦ elim way_2.not-in-F32.branch [
+  | inr (inl way) ↦ elim way.match-holding.branch [
+    | inl way_2 ↦ elim way_2.after-if-exact.branch [
+      | inl way_3 ↦
+          let same_0 = sym (
+            bridge.element_is known.args.self.now.g.now.insts known.args.self.now.at.row
+              known.element-self-g-insts.value mid-types.Nop known.element-self-g-insts.is) in
+          bridge.but known.element-self-g-insts.value (
+            simp (same_0, way.value-is, way_2.value-is, way_3.value-is)
+              (((rw way_2.in-Some.is at way.holding.ensures.value).0,
+                  λ t.
+                    zext_takes known.args.self.now way.in-Zext.dst way.in-Zext.src
+                      way_2.in-Some.field-0
+                      (rw
+                        (← let same : way_2.in-Some.field-0.w ≡ way.in-Zext.from =
+                            first_of (grind_qf, grind usual) in
+                          same)
+                        at
+                        ((simp (same_0, way.value-is, way_2.value-is, way_3.value-is) at
+                          (bridge.beside known.element-self-g-insts.value way.in-Zext.is)).0))
+                      (rw way_3.if-exact.is tt)
+                      (rw way.reg.ensures.value at
+                        (rw way_2.in-Some.is at way.holding.ensures.value).1)),
+                refl))
+      | inr way_3 ↦ elim way_3.not-then-exact.branch [
+        | inl way_4 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+            grind (usual, elements))
+        | inr way_4 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+            grind (usual, elements))
+      ]
+    ]
+    | inr way_2 ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+  ]
+  | inr (inr (inl way)) ↦ elim way.after-if-lends.branch [
+    | inl way_2 ↦
+        let same_0 = sym (
+          bridge.element_is known.args.self.now.g.now.insts known.args.self.now.at.row
+            known.element-self-g-insts.value mid-types.Nop known.element-self-g-insts.is) in
+        bridge.but known.element-self-g-insts.value (
+          simp (same_0, way.value-is, way_2.value-is) ((way_2.lends-then-lends.ensures.value.0,
+                λ t.
+                  pick_takes known.args.self.now way.in-Lanes.dst way.in-Pick.low way.in-Pick.high
+                    way.in-Lanes.w way.in-Lanes.lhs way.in-Lanes.rhs
+                    (rw way.in-Pick.is at (
+                      (simp (same_0, way.value-is, way_2.value-is) at
+                        (bridge.beside known.element-self-g-insts.value way.in-Lanes.is)).0))
+                    (rw way.reg-in-Pick.ensures.value at
+                      ((rw way_2.if-lends.is at way.lends.ensures.value).1 tt))
+                    (rw way_2.imm.ensures.value at (
+                      (rw way_2.if-lends-then-lends.is at way_2.lends-then-lends.ensures.value).1
+                        tt))),
+              refl))
+    | inr way_2 ↦ elim way_2.not-then-lends.branch [
       | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
       | inr way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
     ]
   ]
-  | inr (inr (inr (inl way))) ↦
-      bridge.but (way.value-is 0) (simp way.value-is (rw way.in-Move.is (move_lane _ _ _), refl))
-  | inr (inr (inr (inr (inl way)))) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (rw (way.reg-then-eq.ensures.value, way.in-Zext.is,
-              let same : way.in-Zext.from ≡ known.args.w = first_of (grind_qf, grind usual) in same)
-            (zext_lane _ _ _),
-          refl))
-  | inr (inr (inr (inr (inr (inl way))))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inr (inr (inr way))))) ↦ elim way.after-match-inst-3.branch [
+  | inr (inr (inr way)) ↦ elim way.match-inst.branch [
     | inl way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
-    | inr (inl way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr way_2) ↦
+    | inr way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
   ]
 ]
-
-pub sink-merged-shares-of_bin-returns-then-cuts :
-    goal.sink-merged-shares-of_bin-returns-then-cuts-goal
-sink-merged-shares-of_bin-returns-then-cuts known =
-    cuts_share known.args.op known.args.s known.args.lhs known.args.rhs known.args.w
-      ((rw known.if-not-covers.is at known.covers.ensures.value) tt)
-      ((rw known.if-cuts.is at known.cuts.ensures.value) tt)
-
-pub sink-merged-shares-of_un-returns : goal.sink-merged-shares-of_un-returns-goal
-sink-merged-shares-of_un-returns known = elim known.after-match.branch [
-  | inl way ↦
-      rw (way.value-is, way.reg.ensures.value, way.imm.ensures.value, way.in-Not.is, way.in-S64.is,
-          way.in-W64.is)
-        (not_share known.args.src)
-  | inr way ↦ rw way.value-is λ φ ρ. tt
-]
-
-pub sink-merged-shares-of_select-returns-then-same :
-    goal.sink-merged-shares-of_select-returns-then-same-goal
-sink-merged-shares-of_select-returns-then-same known =
-    let same =
-      let same : known.in-Int.w ≡ known.args.w = first_of (grind_qf, grind usual) in same in
-    rw (known.in-Int.is, ← (rw known.if-same.is at known.same.ensures.value).0 tt,
-        ← (rw known.if-same-then-same.is at known.same-then-same.ensures.value).0 tt, same)
-      (chooses known.in-Int.cond known.args.w known.args.yes known.args.no)
-
-pub sink-merged-shares-of_select-returns-then-same-2 :
-    goal.sink-merged-shares-of_select-returns-then-same-2-goal
-sink-merged-shares-of_select-returns-then-same-2 known =
-    let same =
-      let same : known.in-Int.w ≡ known.args.w = first_of (grind_qf, grind usual) in same in
-    rw (known.swapped-cond.ensures.value, known.in-Int.is,
-        ← (rw known.if-same-2.is at known.same-2.ensures.value).0 tt,
-        ← (rw known.if-same-then-same-2.is at known.same-then-same-2.ensures.value).0 tt, same)
-      (chooses_turned known.in-Int.cond known.args.w known.args.yes known.args.no)

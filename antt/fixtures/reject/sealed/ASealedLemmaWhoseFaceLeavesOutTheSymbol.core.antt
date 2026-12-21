@@ -1,9 +1,7 @@
--- expect: reject [CofibrationNotEntailed] h
+-- expect: reject [DuplicateDefinition] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "Unfolding is transitive, and the kernel enforces it": δh asks for a proof of Υ υf, so δh * is typed only where the
--- face entails it. Were this admitted, h would unfold to a path that is ill typed where f is sealed.
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `h`; broken: the face is ⊤
+-- docs/kernel/sealed.md, "The sealed constant": f is a new name.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -16,7 +14,4 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-δh : [Υ υf] → Path ℕ (f zero) (suc (suc zero))
-δh = λ [Υ υf]. ⟨_⟩ suc (suc zero)
-
-sealed h : Sub (Path ℕ (f zero) (suc (suc zero))) [⊤ ↦ δh *]
+sealed f : Sub ℕ [⊤ ↦ zero]

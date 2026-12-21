@@ -1,279 +1,481 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Edits of whole FILES of a library: a module's file removed or renamed, with its parent's `mod` line or without, a
-//! module `M.S` added where `M` declares a type `S`, two files' texts exchanged. After each, `antt check DIR` over the cache as it stood before the edit must say what
-//! `antt check --no-cache DIR` says. `incremental_oracle.rs` edits inside one file and never adds or removes one.
+//! The record of what was judged UNDER `--allow-holes` (docs/packaging.md §4.3a), under the command itself: `antt check DIR --allow-holes` and `antt report DIR --allow-holes`
+//! over one cache directory, run after run and edit after edit. A module that states a hole or rests on one stands as judged there, unopened, its rows kept on its line. So the kernel of such a run
+//! holds nothing of it, and all that the command says of holes, of axioms and of what is assumed has to come from the rows.
+//!
+//! What is held: over a project with holes, axioms and a native extension above, in and below one another, the command says of them what a run with `--no-cache` says: with every module
+//! standing, with some standing, and after each kind of edit. Of `antt report`: the verdict, the exit status, `"axioms"`, `"trust"."assumed"`, the extensions, the sums, and of each module, in order,
+//! its verdict, its counts and every row. Of `antt check`: the exit status, and every printed line that speaks of a hole, an axiom, an assumption or an extension.
+//! (`antt report DIR` shows no `depends_on_holes`, only what rests on a refused body: what rests on which hole is held at the API, in antt-elab's `tests/standing/with_holes.rs`.)
 
 mod common;
 
-use common::num_before;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::process::Command;
 
-/// The output that must match with and without the cache.
-#[derive(Debug, PartialEq, Eq)]
+/// A project in a folder of its own, with its cache directories in it, removed on drop.
+struct Project(std::path::PathBuf);
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Project {
+    fn new(tag: &str, files: &[(&str, &str)]) -> Project {
+        let dir = option_env!("CARGO_TARGET_TMPDIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join(format!("antt-with-holes-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("a directory");
+        // (not the axiom that the last edit adds)
+        let project = r#"{"native-extensions": ["nat"], "axioms": ["l.Ax.given", "l.UH.axUH", "l.NT.axNT", "Prim.Axiom.lem"], "name": "l"}"#;
+        std::fs::write(dir.join("antt-project.json"), project).expect("a file");
+        let p = Project(dir);
+        for (module, text) in files {
+            p.write(module, text);
+        }
+        p
+    }
+
+    fn write(&self, module: &str, text: &str) {
+        std::fs::write(self.0.join("src").join(format!("{module}.antt")), text).expect("a file");
+    }
+
+    /// `antt <sub> . -j 1 --allow-holes`, over the cache directory `cache` of the project, or with `--no-cache`: the exit status, stdout, stderr.
+    fn antt(&self, sub: &str, cache: Option<&str>) -> (Option<i32>, String, String) {
+        let mut command = Command::new(common::antt_program());
+        command
+            .args([sub, ".", "-j", "1", "--allow-holes"])
+            .current_dir(&self.0)
+            .env_remove("ANTT_CACHE_DEBUG");
+        match cache {
+            Some(cache) => command.env("ANTT_CACHE_DIR", self.0.join(cache)),
+            None => command.arg("--no-cache"),
+        };
+        let out = command.output().expect("antt runs");
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    }
+
+    /// What the two commands say ([`Said`]). Each has a cache directory of its own, so that each meets every state of the record: the one that ran first would else leave the other nothing to visit.
+    fn says(&self, cached: bool) -> Said {
+        let (status, stdout, stderr) = self.antt("report", cached.then_some("cache-of-report"));
+        let doc: Value = serde_json::from_str(&stdout)
+            .unwrap_or_else(|e| panic!("no JSON ({e}), status {status:?}:\n{stdout}\n{stderr}"));
+        let (checked, stdout, stderr) = self.antt("check", cached.then_some("cache-of-check"));
+        Said {
+            statuses: (status, checked),
+            report: told_by(&doc),
+            lines: (stdout.lines().chain(stderr.lines()))
+                .map(however_it_came)
+                .filter(|line| speaks_of_trust(line))
+                .collect(),
+            found: (doc["modules"].as_array().expect("modules").iter())
+                .map(|m| (word(&m["name"]), word(&m["checked_file"]["found"])))
+                .collect(),
+        }
+    }
+}
+
+fn word(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+/// What `antt report` and `antt check` say of a project under the flag.
 struct Said {
-    exit: Option<i32>,
-    /// by module file: declarations admitted, rejected, with holes
-    modules: BTreeMap<String, (usize, usize, usize)>,
-    /// the library's modules, declarations admitted, declarations not admitted
-    library: (usize, usize, usize),
-    /// the other unindented lines but notes: the errors
-    errors: BTreeSet<String>,
+    /// the exit statuses of the two commands
+    statuses: (Option<i32>, Option<i32>),
+    /// [`told_by`]
+    report: Value,
+    /// the lines of `antt check`, of both streams, that speak of a hole, an axiom, an assumption or an extension, each without what says how its module came
+    lines: Vec<String>,
+    /// by module: what `antt report` made of its checked file. It is not compared: a test reads off it which modules stood.
+    found: BTreeMap<String, String>,
 }
 
-/// What `antt check` says of the library in `dir`, and how many modules it loaded from the cache.
-fn check(dir: &Path, cache: Option<&Path>) -> (Said, usize) {
-    let mut antt = Command::new(common::antt_program());
-    antt.current_dir(dir)
-        .env_remove("ANTT_CACHE_DEBUG")
-        .arg("check");
-    match cache {
-        Some(c) => antt.env("ANTT_CACHE_DIR", c),
-        None => antt.arg("--no-cache"),
-    };
-    let out = antt.arg(".").output().expect("antt runs");
-    let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
-    let mut said = Said {
-        exit: out.status.code(),
-        modules: BTreeMap::new(),
-        library: (0, 0, 0),
-        errors: BTreeSet::new(),
-    };
-    let mut loaded = 0;
-    for line in text.lines() {
-        let counted = |what: &str| num_before(line, what).unwrap_or(0);
-        if line.contains(": library `") {
-            loaded = counted(" unchanged, loaded from the cache");
-            said.library = (
-                counted(" module(s)"),
-                counted(" declaration(s) admitted"),
-                counted(" not"),
-            );
-        } else if let Some((file, rest)) = line.split_once(".antt: ")
-            && rest.contains(" declaration(s) admitted")
-        {
-            // (a cached module prints no rejected or hole count: it has neither)
-            let counts = (
-                counted(" declaration(s) admitted"),
-                counted(" rejected"),
-                counted(" with holes"),
-            );
-            said.modules.insert(file.to_string(), counts);
-        } else if line.contains(" checked together: ") {
-            // (the run's own line: the one library's counts again, and the seconds)
-        } else if !line.starts_with(' ') && !line.contains(": note: ") && !line.is_empty() {
-            said.errors.insert(line.to_string());
-        }
-    }
-    (said, loaded)
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("a directory");
-    for entry in std::fs::read_dir(from).expect("a directory to read") {
-        let entry = entry.expect("an entry");
-        let (src, dst) = (entry.path(), to.join(entry.file_name()));
-        if src.is_dir() {
-            copy_dir(&src, &dst);
-        } else {
-            std::fs::copy(&src, &dst).expect("a file copied");
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-enum Edit {
-    /// the file, and its parent's `mod` line
-    Removed(String),
-    /// the file, and the name on its parent's `mod` line
-    Renamed(String),
-    /// the file alone: its parent's `mod` line is left and names no file
-    RemovedAlone(String),
-    /// the file alone: its parent's `mod` line names no file, and no line names the file
-    RenamedAlone(String),
-    /// a module `M.S` where module `M` declares a data type or a record `S`
-    AddedBeside(String),
-    Exchanged(String, String),
-}
-
-/// The module files under `src`, relative to it, sorted.
-fn modules_of(src: &Path) -> Vec<String> {
-    fn walk(dir: &Path, src: &Path, out: &mut Vec<String>) {
-        for entry in std::fs::read_dir(dir).expect("a directory to read") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                walk(&path, src, out);
-            } else if path.extension().is_some_and(|e| e == "antt") {
-                let rel = path.strip_prefix(src).expect("under src");
-                out.push(rel.to_str().expect("a name in UTF-8").to_string());
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(src, src, &mut out);
-    out.sort();
-    out
-}
-
-fn edits_of(src: &Path) -> Vec<Edit> {
-    let files = modules_of(src);
-    let mut edits = Vec::new();
-    for f in &files {
-        edits.push(Edit::Removed(f.clone()));
-        edits.push(Edit::Renamed(f.clone()));
-        edits.push(Edit::RemovedAlone(f.clone()));
-        edits.push(Edit::RenamedAlone(f.clone()));
-        let text = std::fs::read_to_string(src.join(f)).expect("a module's text");
-        for line in text.lines() {
-            let line = line.strip_prefix("pub ").unwrap_or(line);
-            let declared = (line.strip_prefix("data ")).or_else(|| line.strip_prefix("record "));
-            if let Some(name) = declared.and_then(|rest| rest.split(' ').next()) {
-                let module = f.strip_suffix(".antt").expect("a module file");
-                edits.push(Edit::AddedBeside(format!("{module}/{name}.antt")));
-            }
-        }
-    }
-    for pair in files.windows(2) {
-        edits.push(Edit::Exchanged(pair[0].clone(), pair[1].clone()));
-    }
-    edits
-}
-
-/// Rewrites the `mod` line for the module file `f` in its parent's header: `to` gives the new line from the old one's
-/// mark (`""` or `"pub "`) and name, or none. The root has no such line.
-fn mod_line(src: &Path, f: &str, to: impl Fn(&str, &str) -> Option<String>) {
-    if f == "Lib.antt" {
-        return;
-    }
-    let module = Path::new(f.strip_suffix(".antt").expect("a module file"));
-    let name = module.file_name().and_then(|n| n.to_str()).expect("a name");
-    let parent = match module.parent().filter(|p| *p != Path::new("")) {
-        Some(folder) => src.join(folder).with_extension("antt"),
-        None => src.join("Lib.antt"),
-    };
-    let text = std::fs::read_to_string(&parent).expect("the parent's text");
-    let mut found = 0;
-    let lines = text.lines().filter_map(|l| {
-        let (mark, rest) = l
-            .strip_prefix("pub ")
-            .map_or(("", l), |rest| ("pub ", rest));
-        match rest.strip_prefix("mod ") == Some(name) {
-            true => {
-                found += 1;
-                to(mark, name)
-            }
-            false => Some(l.to_string()),
-        }
-    });
-    let text: String = lines.map(|l| l + "\n").collect();
-    // (or the edit would be the one that leaves the line alone)
-    assert_eq!(found, 1, "{f}: the lines `mod {name}` in {parent:?}");
-    std::fs::write(parent, text).expect("the parent's header");
-}
-
-fn apply(edit: &Edit, src: &Path) {
-    let moved = |f: &str| {
-        format!(
-            "{}Moved.antt",
-            f.strip_suffix(".antt").expect("a module file")
-        )
-    };
-    match edit {
-        Edit::Removed(f) => {
-            std::fs::remove_file(src.join(f)).expect("removed");
-            mod_line(src, f, |_, _| None);
-        }
-        Edit::Renamed(f) => {
-            std::fs::rename(src.join(f), src.join(moved(f))).expect("renamed");
-            mod_line(src, f, |mark, name| Some(format!("{mark}mod {name}Moved")));
-        }
-        Edit::RemovedAlone(f) => std::fs::remove_file(src.join(f)).expect("removed"),
-        Edit::RenamedAlone(f) => std::fs::rename(src.join(f), src.join(moved(f))).expect("renamed"),
-        Edit::AddedBeside(f) => {
-            let path = src.join(f);
-            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder made");
-            common::write(path, "abbrev fresh : Type 1\nfresh = Type 0\n").expect("written");
-        }
-        Edit::Exchanged(a, b) => {
-            let read = |f: &str| std::fs::read(src.join(f)).expect("read");
-            let (ta, tb) = (read(a), read(b));
-            common::write(src.join(a), tb).expect("written");
-            common::write(src.join(b), ta).expect("written");
-        }
-    }
-}
-
-/// The cache is keyed by file path, so each thread keeps one directory of its own and fills a cache there once.
-#[test]
-fn a_check_over_the_cache_says_what_a_fresh_one_says_after_a_whole_file_edit() {
-    let fixture =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface/libraries/incr");
-    let base = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!("antt-whole-file-edits-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    let edits = edits_of(&fixture.join("src"));
-    assert!(
-        edits.len() > 100,
-        "only {} edits; expected over 100",
-        edits.len()
-    );
-    const THREADS: usize = 8;
-    let workers: Vec<_> = (0..THREADS)
-        .map(|shard| {
-            let (fixture, base, edits) = (fixture.clone(), base.clone(), edits.clone());
-            std::thread::spawn(move || {
-                let (tree, cold, warm) = (
-                    base.join(format!("{shard}/tree")),
-                    base.join(format!("{shard}/cold")),
-                    base.join(format!("{shard}/warm")),
-                );
-                copy_dir(&fixture, &tree);
-                assert_eq!(
-                    check(&tree, Some(&cold)).0.exit,
-                    Some(0),
-                    "the fixture checks"
-                );
-                let (mut differ, mut at_stake, mut from_cache) = (Vec::new(), 0, 0);
-                for edit in edits.iter().skip(shard).step_by(THREADS) {
-                    let _ = std::fs::remove_dir_all(&tree);
-                    let _ = std::fs::remove_dir_all(&warm);
-                    copy_dir(&fixture, &tree);
-                    copy_dir(&cold, &warm);
-                    apply(edit, &tree.join("src"));
-                    let (fresh, _) = check(&tree, None);
-                    let (cached, loaded) = check(&tree, Some(&warm));
-                    at_stake += usize::from(fresh.exit != Some(0));
-                    from_cache += usize::from(loaded > 0);
-                    if fresh != cached {
-                        differ.push(format!(
-                            "{edit:?}:\n  fresh:  {fresh:?}\n  cached: {cached:?}"
-                        ));
-                    }
-                }
-                (differ, at_stake, from_cache)
+/// Of a project's report: all that it says of verdicts, holes, axioms, what is assumed and extensions, and nothing of how a module came into the run or how long that took.
+fn told_by(doc: &Value) -> Value {
+    let modules: Vec<Value> = (doc["modules"].as_array().expect("modules").iter())
+        .map(|m| {
+            json!({
+                "name": m["name"],
+                "verdict": m["verdict"],
+                "axioms_not_accepted": m["axioms_not_accepted"],
+                "holes": m["holes"],
+                "counts": m["counts"],
+                "stopped": m["stopped"],
+                "unused_use": m["unused_use"],
+                "declaration_reports": m["declaration_reports"],
+                "over_refused_bodies": m["over_refused_bodies"],
             })
         })
         .collect();
-    let (mut differ, mut at_stake, mut from_cache) = (Vec::new(), 0, 0);
-    for w in workers {
-        let (d, n, c) = w.join().expect("a thread of this test");
-        differ.extend(d);
-        at_stake += n;
-        from_cache += c;
+    json!({
+        "verdict": doc["verdict"],
+        "exit_status": doc["exit_status"],
+        "axioms": doc["axioms"],
+        "axioms_not_accepted": doc["axioms_not_accepted"],
+        "assumed": doc["trust"]["assumed"],
+        "native_extensions": doc["trust"]["native_extensions"],
+        "native_extensions_by_the_project_file": doc["trust"]["native_extensions_by_the_project_file"],
+        "admitted": doc["sums"]["admitted"],
+        "not_admitted": doc["sums"]["not_admitted"],
+        "modules_with_errors": doc["sums"]["modules_with_errors"],
+        "libraries": (doc["libraries"].as_array().expect("libraries").iter())
+            .map(|l| [&l["sums"]["modules_with_holes"], &l["sums"]["admitted_by_signature"]])
+            .collect::<Vec<_>>(),
+        "modules": modules,
+    })
+}
+
+fn speaks_of_trust(line: &str) -> bool {
+    let line = line.to_lowercase();
+    [
+        "hole",
+        "axiom",
+        "assum",
+        "native",
+        "extension",
+        "refused definition",
+    ]
+    .iter()
+    .any(|word| line.contains(word))
+}
+
+/// A line of `antt check DIR` without what says how a module came into the run, and how long that took.
+///
+/// A module's own line: of one that was elaborated it counts what was rejected and what has holes also where that is none, and ends in the seconds; of one that was taken from the cache it says
+/// so at its end. The library's line is a row of clauses. Of the modules it says in brackets how many were taken from the cache; some clauses speak of the cache alone; and the clause on native
+/// code goes on to say in how many of this run's own checks it answered.
+fn however_it_came(line: &str) -> String {
+    let mut line = line
+        .replace(", 0 rejected", "")
+        .replace(", 0 with holes", "");
+    for from in [" (unchanged since it was last checked", ", in "] {
+        if let Some(at) = line.find(from) {
+            line.truncate(at);
+        }
     }
-    let _ = std::fs::remove_dir_all(&base);
-    assert!(differ.is_empty(), "{}", differ.join("\n"));
-    // (so that the test cannot pass because no edit breaks anything, or because the cache is never used)
-    assert!(
-        at_stake > 40,
-        "only {at_stake} edits leave the library with an error"
+    // "(3 with holes; 7 unchanged, loaded from the cache (elaboration taken from it))" is "(3 with holes)"; with no hole there is no bracket
+    if let Some(at) = line.find(" unchanged, loaded from the cache") {
+        let begins = line[..at].rfind([';', '(']).expect("it stands in brackets");
+        let ends = at + line[at..].find("))").expect("the brackets close") + 2;
+        let (closes, begins) = match line.as_bytes()[begins] {
+            b';' => (")", begins),
+            _ => ("", begins - 1),
+        };
+        line.replace_range(begins..ends, closes);
+    }
+    let of_the_cache_alone = |clause: &&str| {
+        [
+            "(--no-cache checks everything)",
+            " installed from their records",
+            " taken from the cache import an extension's module themselves",
+        ]
+        .iter()
+        .any(|words| clause.contains(words))
+    };
+    (line
+        .split("; ")
+        .filter(|clause| !of_the_cache_alone(clause)))
+    .map(|clause| match clause.split_once("): it answered in ") {
+        Some((who_enabled_it, _)) => format!("{who_enabled_it})"),
+        None => clause.to_string(),
+    })
+    .collect::<Vec<_>>()
+    .join("; ")
+}
+
+#[track_caller]
+fn hold(at: &str, cached: &Said, from_nothing: &Said) {
+    assert_eq!(
+        cached.statuses, from_nothing.statuses,
+        "{at}: the exit statuses"
+    );
+    for key in from_nothing.report.as_object().expect("an object").keys() {
+        assert_eq!(
+            cached.report[key], from_nothing.report[key],
+            "{at}: `antt report`'s {key}, over the cache, and with no cache"
+        );
+    }
+    assert_eq!(
+        cached.lines, from_nothing.lines,
+        "{at}: the lines of `antt check`, over the cache, and with no cache"
+    );
+}
+
+const N: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n";
+const AX: &str = "from l.N use N\n\naxiom pub given : N\n";
+/// A hole, over an axiom.
+const H: &str =
+    "from l.N use N, z\nfrom l.Ax use given\n\npub h : N\nh = ?\n\npub g : N\ng = given\n";
+/// An axiom, in a module that rests on the hole; and what rests on an axiom that is built in, of which no module has a row.
+const UH: &str = "from Prim.Axiom use Lem, lem\nfrom l.N use N\nfrom l.H use h\n\naxiom pub axUH : N\n\npub uh : N\nuh = h\n\npub em : Lem {0}\nem = lem\n";
+/// A hole whose type rests on the hole two modules down, over that axiom.
+const TOP: &str = "from l.N use N\nfrom l.UH use uh, axUH\n\npub t : N\nt = uh\n\npub t2 : N\nt2 = axUH\n\npub th : Id N uh uh\nth = ?\n";
+/// What a native extension answers.
+const NB: &str = "from Prim.Native.Nat use ℕ, ◌^◌\n\npub b : Id ℕ (2 ^ 10) 1024\nb = refl\n";
+/// The same, and a hole.
+const NH: &str = "from Prim.Native.Nat use ℕ, ◌^◌\nfrom l.NB use b\n\npub p : Id ℕ (2 ^ 11) 2048\np = refl\n\npub nh : ℕ\nnh = ?\n";
+/// The same, an axiom, and what rests on that hole.
+const NT: &str = "from Prim.Native.Nat use ℕ, ◌^◌\nfrom l.NH use nh\n\naxiom pub axNT : ℕ\n\npub q : ℕ\nq = nh\n\npub r : Id ℕ (2 ^ 5) 32\nr = refl\n";
+/// It reaches no hole, no axiom and no extension.
+const CLEAN: &str = "from l.N use N, z\n\npub c : N\nc = z\n";
+
+const FILES: [(&str, &str); 10] = [
+    (
+        "Lib",
+        "pub mod N\npub mod Ax\npub mod H\npub mod UH\npub mod Top\npub mod NB\npub mod NH\npub mod NT\npub mod Clean\n",
+    ),
+    ("N", N),
+    ("Ax", AX),
+    ("H", H),
+    ("UH", UH),
+    ("Top", TOP),
+    ("NB", NB),
+    ("NH", NH),
+    ("NT", NT),
+    ("Clean", CLEAN),
+];
+
+/// THE COMMAND SAYS OF HOLES, AXIOMS AND WHAT IS ASSUMED WHAT A RUN WITH NO CACHE SAYS: from nothing; with everything standing; and after each kind of edit, in the first run, in which some
+/// modules stand and some are visited, and in the second, in which all stand again. The edits: a comment in the low modules, in the middle ones, in the top ones; a hole dug; a hole filled; an axiom
+/// added.
+#[test]
+fn the_command_says_of_holes_axioms_and_what_is_assumed_what_a_run_with_no_cache_says() {
+    let p = Project::new("said", &FILES);
+    // (at the end, so that no place moves)
+    let commented = |text: &str| format!("{text}-- a comment\n");
+    let standing = |said: &Said| {
+        (said.found.values())
+            .filter(|found| *found == "stands-as-judged")
+            .count()
+    };
+    let from_nothing = p.says(false);
+    assert_eq!(from_nothing.report["verdict"], "accepted:with-holes");
+    assert_eq!(
+        from_nothing.report["assumed"],
+        json!([
+            "l.H.h",
+            "l.NH.nh",
+            "l.Top.th",
+            "Prim.Axiom.lem",
+            "l.Ax.given",
+            "l.NT.axNT",
+            "l.UH.axUH"
+        ]),
+        "PREMISE"
+    );
+    assert_eq!(
+        from_nothing.report["axioms"],
+        json!(["Prim.Axiom.lem", "l.Ax.given", "l.NT.axNT", "l.UH.axUH"]),
+        "PREMISE"
+    );
+    assert_eq!(
+        from_nothing.report["native_extensions"],
+        json!(["nat"]),
+        "PREMISE"
     );
     assert!(
-        from_cache * 2 > edits.len(),
-        "a module was loaded from the cache after only {from_cache} edits"
+        !from_nothing.lines.is_empty(),
+        "PREMISE: `antt check` speaks of them"
     );
+    hold("into an empty cache", &p.says(true), &from_nothing);
+    let second = p.says(true);
+    assert_eq!(standing(&second), FILES.len(), "{:?}", second.found);
+    hold("with everything standing", &second, &from_nothing);
+    let edits: [(&str, &[(&str, String)]); 6] = [
+        (
+            "a comment low",
+            &[("Ax", commented(AX)), ("NB", commented(NB))],
+        ),
+        (
+            "a comment in the middle",
+            &[("UH", commented(UH)), ("NH", commented(NH))],
+        ),
+        (
+            "a comment at the top",
+            &[("Top", commented(TOP)), ("NT", commented(NT))],
+        ),
+        ("a hole dug", &[("Clean", CLEAN.replace("c = z", "c = ?"))]),
+        ("a hole filled", &[("H", H.replace("h = ?", "h = z"))]),
+        (
+            "an axiom added",
+            &[(
+                "Clean",
+                format!("{}\naxiom pub axC : N\n", CLEAN.replace("c = z", "c = ?")),
+            )],
+        ),
+    ];
+    let mut before = from_nothing;
+    for (what, files) in edits {
+        for (module, text) in files {
+            p.write(module, text);
+        }
+        let from_nothing = p.says(false);
+        let moved = from_nothing.report != before.report;
+        assert_eq!(
+            moved,
+            !what.starts_with("a comment"),
+            "PREMISE, {what}: what a run says moves"
+        );
+        let first = p.says(true);
+        assert!(
+            (1..FILES.len()).contains(&standing(&first)),
+            "PREMISE, {what}: some stand and some are visited: {:?}",
+            first.found
+        );
+        hold(
+            &format!("{what}, with some standing"),
+            &first,
+            &from_nothing,
+        );
+        let second = p.says(true);
+        assert_eq!(standing(&second), FILES.len(), "{what}: {:?}", second.found);
+        hold(
+            &format!("{what}, with everything standing"),
+            &second,
+            &from_nothing,
+        );
+        before = from_nothing;
+    }
+}
+
+/// A MODULE WITH A HOLE AND A SKIP stands on its file in part, and is counted as a run with no cache counts it: among the modules with errors alone.
+#[test]
+fn a_module_with_a_hole_beside_a_skip_is_counted_as_a_run_with_no_cache_counts_it() {
+    let files = [
+        ("Lib", "pub mod N\npub mod Bad\npub mod Both\n"),
+        ("N", N),
+        ("Bad", "from l.N use N\n\npub bad : N N\nbad = N\n"),
+        (
+            "Both",
+            "from l.N use N\nfrom l.Bad use bad\n\npub x : N\nx = bad\n\npub h : N\nh = ?\n",
+        ),
+    ];
+    let p = Project::new("both", &files);
+    let from_nothing = p.says(false);
+    hold("into an empty cache", &p.says(true), &from_nothing);
+    let second = p.says(true);
+    assert_eq!(second.found["l.Both"], "stands-as-judged");
+    hold("standing", &second, &from_nothing);
+}
+
+/// A module that rests on a hole or on a refused body is not simply accepted, and its entry and a line of `antt check` name what rests on the refused body, with or without the cache.
+#[test]
+fn an_entry_tells_what_rests_on_a_refused_body() {
+    let files = [
+        ("Lib", "pub mod N\npub mod H\npub mod U\npub mod W\n"),
+        ("N", N),
+        ("H", ""),
+        (
+            "U",
+            "from l.N use N, z\nfrom l.H use h\n\npub x : N\nx = h\n\npub y : N\ny = z\n",
+        ),
+        ("W", "from l.N use N\nfrom l.U use y\n\npub w : N\nw = y\n"),
+    ];
+    let p = Project::new("refused", &files);
+    for (body, of_the_user, over) in [
+        ("N", "accepted:with-holes", json!([["x", ["l.H.h"]]])),
+        ("_", "accepted:with-holes", json!([["x", ["l.H.h"]]])),
+        ("?", "accepted:with-holes", json!([])),
+        ("z", "accepted", json!([])),
+    ] {
+        p.write(
+            "H",
+            &format!("from l.N use N, z\n\npub h : N\nh = {body}\n\npub k : N\nk = z\n"),
+        );
+        let from_nothing = p.says(false);
+        let entry = |name: &str| {
+            let modules = from_nothing.report["modules"].as_array().expect("modules");
+            (modules.iter().find(|m| m["name"] == name)).expect("an entry")
+        };
+        let told: Vec<Value> = (entry("l.U")["over_refused_bodies"].as_array().iter())
+            .flat_map(|rows| rows.iter())
+            .map(|d| json!([d["name"], d["depends_on_refused"]]))
+            .collect();
+        assert_eq!(entry("l.U")["verdict"], of_the_user, "{body}");
+        assert_eq!(json!(told), over, "{body}");
+        assert_eq!(entry("l.W")["verdict"], "accepted", "{body}");
+        let named = |line: &String| line.ends_with("not proved yet: x (on l.H.h)");
+        let said = |what: &dyn Fn(&String) -> bool| from_nothing.lines.iter().any(what);
+        assert_eq!(said(&named), over != json!([]), "{body}");
+        let despite = |line: &String| line.contains("1 usable by signature despite undetermined");
+        assert_eq!(said(&despite), body == "_", "{body}");
+        for run in ["after the edit", "standing"] {
+            hold(&format!("{body}, {run}"), &p.says(true), &from_nothing);
+        }
+    }
+}
+
+/// What the kernel read for an `unfold … in` counts where the form's constant does not stay: in a sketch, and in a try that was dropped. After an edit two definitions below what the form
+/// unfolds, each of these is refused over the cache as it is from nothing.
+#[test]
+fn what_was_read_for_a_form_that_did_not_stay_holds_the_record() {
+    const A: &str = "\
+pub data N : Type 0 where
+  z : N
+  s : N → N
+
+abbrev pub w : N
+w = z
+
+abbrev pub w2 : N
+w2 = s w
+
+unfoldable pub x : N
+x = s w2
+
+pub u0 : Path N x (s (s z)) × N
+u0 = (unfold x in λ _. s (s z), ?)
+";
+    const B: &str = "\
+from l.A use N, z, s, x
+
+pub u : Path N x (s (s z)) × N
+u = (unfold x in λ _. s (s z), ?)
+
+pub v : N → N
+v n = let e : Path N x (s (s z)) = unfold x in λ _. s (s z) in ?
+
+pub c : N → N
+c z = ?
+c (s n) = g n
+  where
+    g : N → N
+    g m = let e : Path N x (s (s z)) = unfold x in λ _. s (s z) in m
+
+pub r : (n : N) → Path N n n → Path N n n
+r n p = first_of (rw (let e : Path N x (s (s z)) = unfold x in λ _. s (s z) in e), assumption)
+
+data No : Type 0 where
+
+id : N → N
+id n = n
+
+same : (n : N) → Path N (id n) n
+unfolding id
+same n = λ i. n
+
+k : Path N x (s (s z)) → No → (n : N) → Path N (id n) n
+k e b n = same n
+
+row : (n : N) → Path N (id n) n
+row n = first_of (rw (k (unfold x in λ _. s (s z)) search), simp same)
+";
+    let p = Project::new(
+        "forms",
+        &[("Lib", "pub mod A\npub mod B\n"), ("A", A), ("B", B)],
+    );
+    let before = p.says(true);
+    assert_eq!(before.statuses, (Some(0), Some(0)));
+    p.write("A", &A.replace("w = z", "w = s z"));
+    let from_nothing = p.says(false);
+    assert_eq!(from_nothing.statuses, (Some(1), Some(1)));
+    hold("after the edit", &p.says(true), &from_nothing);
 }

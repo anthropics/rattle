@@ -1,418 +1,555 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ways around tests may be put in.
+-- A program with ways around its tests refines the old one.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Lemmas.Passes.Bridging use
+    gap_shows, has_gap, has_label, is_hoist, is_left_out, is_start, middle_is_shaped, moves,
+    rerun_shows, same_end, together, widens
 use Rattle.flat.specs.Lemmas.Passes.Dropping
-from Rattle.flat.specs.Lemmas.Passes.Dropping use
-    is_gone, is_kept, is_still_loop, same_label, stays, was_loop
-from Rattle.flat.specs.Lemmas.Passes.Naming use
-    Facts, IsLike, IsPlain, Shows, copy_is_plain, facts_of, taken_jumps
-from Rattle.flat.specs.Lemmas.Passes.Picking.Parts use ahead, behind, exit, is_part
-use Rattle.flat.specs.Lemmas.Passes.Shifting
+from Rattle.flat.specs.Lemmas.Passes.Dropping use same_label, same_loop
+from Rattle.flat.specs.Lemmas.Passes.Foreseeing use
+    Begins, Forward, forward_slides, forward_then, is_decided, one_way, rests
+use Rattle.flat.specs.Lemmas.Passes.Leveling
+from Rattle.flat.specs.Lemmas.Passes.Leveling use
+    TakesWays, are_level, has_none, in_the_end, is_own_base, isnt_inside, lands_at, placed,
+    read_values, refines, seen_earlier, seen_in_loop, start_isnt_loop
+from Rattle.flat.specs.Lemmas.Passes.Matching use beside
+from Rattle.flat.specs.Lemmas.Passes.Naming use Facts, Shows, facts_of, taken_jumps
+from Rattle.flat.specs.Lemmas.Passes.Operands use same_test
+from Rattle.flat.specs.Lemmas.Passes.Pacing use already, both_slide
+from Rattle.flat.specs.Lemmas.Passes.Picking.Meeting use picks
 from Rattle.flat.specs.Lemmas.Passes.Shifting use
-    Aims, IsAdded, Moves, StaysIn, Widens, apart, at_label, at_loop, at_own, shift_any
-from Rattle.flat.specs.Lemmas.Passes.Widening use as_kind, fine_bare
+    apart, lands_ahead, lands_behind, order, shift_same, still_label, still_loop
+from Rattle.flat.specs.Lemmas.Passes.Walking use
+    Abreast, Doomed, Start, copy_as, falls_by, new_moves, old_moves, takes, tested, walks
+use Rattle.flat.specs.Lemmas.Passes.Widening
 from Rattle.flat.specs.Passes.Bypassing use
-    Bypasses, IsBypass, IsHoist, Leaves, by_hoist, by_label, by_loop, gap, is_simple, rerun
-from Rattle.flat.specs.Passes.Inserting use Searches, moved
-from Rattle.flat.specs.Passes.Picking use IsPick
-from Rattle.flat.specs.Passes.Replacing use IsBare
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, op_found
+    AreDone, Bypasses, Holding, IsBypass, IsHoist, KnowsNone, Leaves, Reruns, by_hoist, by_label,
+    by_loop, gap, is_simple
+from Rattle.flat.specs.Passes.Inserting use Searches, base
+from Rattle.flat.types use improve-thread-cells-Cell as Cell
+from Rattle.flat_ir.specs.Lemmas.Equations use
+    branch_step, jump_step, label_step, move_is_step, move_of_step, nothing_step
+from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
+from Rattle.flat_ir.specs.Meaning use State, goes, next, step, takes_outgoing, test, value
 from Rattle.flat_ir.specs.Program use
-    IsOperand, IsShaped, Program, has_third, is_jump_to, is_label, is_silent, kind_at, op_at, target
-from Rattle.flat_ir.types use Kind
+    IsShaped, Placement, Program, is_label, is_loop, kind_at, op_at, target
+from Rattle.flat_ir.specs.Words use Word
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_rules.specs.Lemmas.Moving use slides_then
+from Rattle.flat_rules.specs.Lemmas.Sound use stays_sound
+from Rattle.flat_stages.specs.Building use IsSound, Slides, stays, steps
+from Rattle.flat_stages.specs.Stages use Improves
 from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb
+from RattleTables.Table use IsIn
 from native.List use length
-from std.Bool use false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, false, true
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {old new : Program} (shaped : IsShaped old) (it : Bypasses old new) where
+mod _ {old new : Program} (shaped : IsShaped old) (it : Bypasses old new) (placement : Placement)
+    (symbol : ℕ → ℕ) where
   abbrev all : Searches
   all = it.plan.all
 
   abbrev up : ℕ → ℕ
   up = it.plan.all.shift
 
-  pub middle_is_shaped : IsShaped it.middle
-  middle_is_shaped = Dropping.is_shaped it.drops shaped
+  abbrev IsSeen : (position index : ℕ) → Type 0
+  IsSeen = Leveling.IsSeen shaped it placement symbol
 
-  abbrev pub moves : Moves it.middle new
-  moves = record {
-    all = it.plan.all;
-    room = it.room;
-    header = it.header;
-    floats = it.floats;
-    size = it.size;
-    outside = it.outside;
-    inside = it.inside;
-    labels_are_old = it.labels_are_old;
-  }
+  abbrev Level : (s t : State) → Type 0
+  Level = Leveling.Level shaped it placement symbol
 
-  pub same_floats : new.is_float ≡ old.is_float
-  same_floats = it.floats ∙ it.drops.same_size.1
+  abbrev Aim : (s t : State) → Type 0
+  Aim = Leveling.Aim shaped it placement symbol
 
-  pub same_end : length new.ops ≡ up (length old.ops)
-  same_end = it.size.0 ∙ ap up it.drops.same_size.0
+  abbrev Ready : (s t : State) → Type 0
+  Ready = Leveling.Ready shaped it placement symbol
 
-  pub is_moved : (position : ℕ)
-      → it.plan.is_dropped position ≡ false
-      → op_at new (up position) ≡ moved all (op_at old position)
-  is_moved position kept =
-      it.outside position
-      ∙ ap (moved all) (is_kept it.drops position (ap (λ is. is position) it.same_drops ∙ kept))
+  abbrev Ends : (s t : State) → Type 0
+  Ends = Leveling.Ends shaped it placement symbol
 
-  pub is_left_out :
-      (position : ℕ) → it.plan.is_dropped position ≡ true → kind_at new (up position) ≡ Kind.Nothing
-  is_left_out position dropped =
-      rw (it.outside position,
-          is_gone it.drops position (ap (λ is. is position) it.same_drops ∙ dropped))
-        refl
+  -- Both compute the values that come before a test that has been made already.
+  mod _ {start : ℕ} (hoist : IsHoist old it.plan start) (held : Holding) (s t : State)
+      (ready : Ready s t) (places : (s.position ≡ start) × (t.position ≡ up start))
+      (knows : (variable : ℕ) → Begins (s.variables variable) (held variable)) where
+    abbrev branch : ℕ
+    branch = it.plan.branch start
 
-  isnt_dropped :
-      (position : ℕ) → ¬ (kind_at old position ≡ Kind.Branch) → it.plan.is_dropped position ≡ false
-  isnt_dropped position other =
-      by_test (it.plan.is_dropped position)
-        (λ dropped. absurd (other (it.only_branches position dropped).0)) λ kept. kept
+    abbrev Falls : List Cell → Type 0
+    Falls cells =
+        (now : State)
+        → Forward old placement symbol s now × (now.position ≡ branch)
+        → IsSound old placement symbol now
+        → ((own : Cell)
+            → IsIn own cells
+            → (word : Word) → value old placement now own.old ≡ some word
+            → Begins word own.known)
+        → (answer : Bool) → test old placement now (op_at old branch) ≡ some answer
+        → answer ≡ false
 
-  pub is_like :
-      (position index : ℕ) → IsOperand old position index → IsLike old new index (up index)
-  is_like _ index operand =
-      let same =
-        is_moved index (isnt_dropped index λ never. grind_qf only (rw never at operand.1)) in
-      record {
-        kind = rw same refl;
-        class = rw same refl;
-        fields = λ static.
-            let two : has_third (kind_at old index) ≡ false = grind_qf only static in
-            rw (same, two) (refl, refl);
-        is_any = shift_any all it.room index;
-      }
-
-  -- ## Where a way starts
-
-  pub record IsStart (start : ℕ) : Type 0 where
-    pub is_inside : (0 < start) × (start < length old.ops)
-    pub is_loud : is_silent (op_at old start) ≡ false
-    pub kind :
-        (kind_at old start ≡ Kind.Set)
-        ⊎ (is_simple (op_at old start) ≡ true)
-        ⊎ (kind_at old start ≡ Kind.Branch) × (it.plan.is_dropped start ≡ false)
-
-  is_later : (position : ℕ) → ¬ (kind_at old position ≡ Kind.Constant) → 0 < position
-  is_later zero other = absurd (other (rw (op_found old 0 _ shaped.starts_with_any) refl))
-  is_later (suc _) _ = omega only
-
-  pub is_start : (start : ℕ) → 0 < all.len start → IsStart start
-  is_start start some_ops = elim (it.gaps start some_ops) [
-    | inl bypass ↦
-        let (kind, real) = bypass.starts in
-        record {
-          is_inside = (is_later start λ never. cc only (never, kind),
-              is_inside old start λ never. cc only (never, kind));
-          is_loud = rw kind (grind_qf only real);
-          kind = inl kind;
-        }
-    | inr (inl hoist) ↦
-        let simple = hoist.starts.0 in
-        record {
-          is_inside = (is_later start λ never. cc only (rw never at simple),
-              is_inside old start λ never. cc only (rw never at simple));
-          is_loud = grind_qf only simple;
-          kind = inr (inl simple);
-        }
-    | inr (inr (pick, kept)) ↦
-        let kind = pick.starts.0 in
-        record {
-          is_inside = (is_later start λ never. cc only (never, kind),
-              is_inside old start λ never. cc only (never, kind));
-          is_loud = rw kind refl;
-          kind = inr (inr (kind, kept));
-        }
-  ]
-
-  pub has_no_gap : (position : ℕ)
-      → ¬ (kind_at old position ≡ Kind.Set)
-        × (is_simple (op_at old position) ≡ false)
-        × ¬ (kind_at old position ≡ Kind.Branch)
-      → all.len position ≡ 0
-  has_no_gap position other =
-      by_test (eqb (all.len position) 0) (λ none_here. grind_qf only none_here)
-        λ some_ops. elim (is_start position (grind_qf only some_ops)).kind [
-          | inl kind ↦ absurd (other.0 kind)
-          | inr (inl simple) ↦ absurd (cc only (simple, other.1))
-          | inr (inr test) ↦ absurd (other.2 test.0)
+    runs_again : Reruns old it.plan start held Falls → Ends s t
+    runs_again (index, cells, after, place, walk, are_moved, falls) =
+        let shows = rerun_shows shaped it hoist index place in
+        let kind = hoist.tests.0 in
+        let inside : branch < length old.ops =
+          is_inside old branch λ never. cc only (never, kind) in
+        let there : up start + index ≡ up branch =
+          sym (together shaped it hoist index (omega only place)) ∙ ap up place in
+        let fits : up branch < length new.ops =
+          omega only (same_end shaped it, apart all it.room branch (length old.ops) inside) in
+        let begun : Start shaped placement symbol shows held s t = record {
+          places = places;
+          is_beside = ready.is_beside;
+          runs = ready.runs;
+          is_loud = (is_start shaped it start (has_gap shaped it hoist)).is_loud;
+          variables = ready.variables;
+          values = read_values shaped it placement symbol s t ready start places.0;
+          is_sound = ready.is_sound;
+          held = knows;
+          fits = omega only (there, fits);
+        } in
+        let facts = facts_of shaped shows walk (omega only) in
+        elim (walks shaped placement symbol shows held s t begun walk (omega only)) [
+          | inl doomed ↦ (doomed.last, doomed.forward, inl doomed.stops)
+          | inr before ↦
+              elim (tested shaped placement symbol shows held s t begun facts before kind) [
+                | inl doomed ↦ (doomed.last, doomed.forward, inl doomed.stops)
+                | inr (answer, is) ↦
+                    let is_false =
+                      falls before.now (before.forward, before.places.0) before.is_sound
+                        before.noted answer is in
+                    let past =
+                      falls_by shaped placement symbol shows held s t begun facts before kind
+                        (rw is_false at is) in
+                    let here : past.other.position ≡ up branch = past.places.1 ∙ there in
+                    let is_move =
+                      move_of_step new placement past.other symbol _ (rw here fits)
+                        (ap (λ (state : State). state.gives_up) past.is_beside ∙ past.runs.0)
+                        (rw (ap (λ (state : State). state.outgoing) past.is_beside ∙ past.runs.1)
+                          refl)
+                        (nothing_step new placement past.other symbol _
+                          (rw here (is_left_out shaped it branch hoist.is_dropped))) in
+                    (past.now, past.forward,
+                      inr (omega only (places.0, past.places.0, hoist.starts.1),
+                        next new placement past.other,
+                        slides_then _ _ _ past.slides (steps is_move stays),
+                        are_level shaped it placement symbol past.now
+                          (next new placement past.other)
+                          (record {
+                            is_beside = ap (next new placement) past.is_beside;
+                            runs = past.runs;
+                            variables = past.variables;
+                            values = λ own seen. elim (past.olds own) [
+                              | inr (made, listed, simple, same) ↦
+                                  rw (← same, ← are_moved made listed)
+                                    (past.values made listed simple)
+                              | inl kept ↦ elim (past.news (up own)) [
+                                | inr (made, listed, simple, same) ↦
+                                    let source : made.old ≡ own = grind_qf only (same,
+                                      are_moved made listed, shift_same all it.room made.old own) in
+                                    rw (← same, ← source) (past.values made listed simple)
+                                | inl also ↦
+                                    also
+                                    ∙ ready.values own (
+                                        rw places.0 (
+                                          seen_earlier shaped it placement symbol start
+                                            past.now.position own
+                                            (omega only (past.places.0, hoist.starts.1),
+                                              start_isnt_loop shaped it placement symbol start
+                                                (has_gap shaped it hoist))
+                                            seen))
+                                    ∙ sym kept
+                              ]
+                            ];
+                            is_sound = past.is_sound;
+                          })
+                          (rw past.places.0 (omega only (here, it.room.1 branch)),
+                            past.is_cleared (omega only hoist.starts.1))
+                          (rw past.places.0 hoist.is_over)))
+              ]
         ]
 
-  pub is_hoist : (start : ℕ)
-      → (0 < all.len start) × (is_simple (op_at old start) ≡ true)
-      → IsHoist old it.plan start
-  is_hoist start (some_ops, simple) = elim (it.gaps start some_ops) [
-    | inl bypass ↦ absurd (cc only (rw bypass.starts.0 at simple))
-    | inr (inl hoist) ↦ hoist
-    | inr (inr (pick, _)) ↦ absurd (cc only (rw pick.starts.0 at simple))
-  ]
-
-  pub gap_shows :
-      (start : ℕ) → 0 < all.len start → Shows old new (gap old it.plan start) (all.len start)
-  gap_shows start some_ops =
-      let later = (is_start start some_ops).is_inside.0 in
-      record {
-        is_later = (later, omega only (apart all it.room 0 start later));
-        ops = it.inside start;
-        floats = same_floats;
-        outer = λ index operand.
-            (is_like start index operand, omega only (apart all it.room index start operand.0));
-        any = it.room.0;
-      }
-
-  mod _ {start : ℕ} (hoist : IsHoist old it.plan start) where
-    pub has_gap : 0 < all.len start
-    has_gap = omega only hoist.ends.1
-
-    pub together :
-        (index : ℕ) → start + index ≤ it.plan.branch start → up (start + index) ≡ up start + index
-    together zero _ = let same : start + 0 ≡ start = omega only in rw same (omega only)
-    together (suc index) within =
-        let next : start + suc index ≡ suc (start + index) = omega only in
-        rw next (
-          omega only (it.room.1 (start + index), together index (omega only within),
-            hoist.are_together (suc (start + index)) (omega only) (omega only within)))
-
-    pub rerun_shows : (count : ℕ)
-        → start + count ≡ it.plan.branch start
-        → Shows old new (rerun old it.plan start) count
-    rerun_shows count last =
-        let later = (is_start start has_gap).is_inside.0 in
-        record {
-          is_later = (later, omega only (apart all it.room 0 start later));
-          ops = λ index inside.
-              let quiet =
-                hoist.are_quiet (start + index) (omega only) (omega only (inside, last)) in
-              ap (op_at new) (sym (together index (omega only (inside, last))))
-              ∙ is_moved (start + index)
-                  (isnt_dropped (start + index) λ never. grind_qf only (rw never at quiet));
-          floats = same_floats;
-          outer = λ index operand.
-              (is_like start index operand, omega only (apart all it.room index start operand.0));
-          any = it.room.0;
-        }
-
-    pub has_label : (name : ℕ)
-        → (all.op start (all.len start - 1)).c ≡ name
-        → let op = all.op start (suc hoist.index) in (op.c ≡ name) × (is_label name op ≡ true)
-    has_label _ same =
-        let last : all.len start - 1 ≡ suc hoist.index = omega only hoist.ends.1 in
-        let named = rw last at same in (named, rw (hoist.ends.0.0, named) (grind_qf only))
-
-  -- ## The new operations
-
-  stays_in : (from to : ℕ) → StaysIn old from to → StaysIn it.middle from to
-  stays_in _ _ does outer first end loop =
-      does outer first end (was_loop it.drops outer first end loop)
-
-  mod _ (start : ℕ) (some_ops : 0 < all.len start) where
+  mod _ (s t : State) (ready : Ready s t) (start : ℕ) (some_ops : 0 < all.len start)
+      (places : (s.position ≡ start) × (t.position ≡ base all start)) (first : Holding)
+      (knows_none : KnowsNone first) where
     abbrev shows : Shows old new (gap old it.plan start) (all.len start)
-    shows = gap_shows start some_ops
+    shows = gap_shows shaped it start some_ops
 
-    plain_part : (index : ℕ)
-        → IsPlain shaped shows index
-        → ((name : ℕ) → is_jump_to name (all.op start index) ≡ true → Aims moves start index name)
-        → IsAdded moves start index (all.op start index)
-    plain_part index plain aims = record {
-      kind = plain.kind.0;
-      is_fine = plain.is_fine;
-      frame = λ kind.
-          let was : kind_at old plain.source ≡ Kind.Frame = rw plain.is_copy at kind in
-          let same = stays it.drops plain.source (rw was refl) in
-          (plain.source, rw same was, rw (same, plain.is_copy) refl, rw (same, plain.is_copy) refl);
-      label = λ never. absurd (plain.kind.1.0 never);
-      aims = aims;
-    }
+    has_room : all.len start < up start
+    has_room = omega only (apart all it.room 0 start shows.is_later.0)
 
-    earlier_part : {position index : ℕ} {cells : _}
-        → Facts shaped shows position index cells
-        → (earlier : ℕ) → earlier < index
-        → IsAdded moves start earlier (all.op start earlier)
-    earlier_part facts earlier before =
-        let (plain, other) = facts.parts earlier before in
-        plain_part earlier plain λ _ never. absurd (grind_qf only (never, other, plain.kind.1.1))
-
-    leaves_for : (bypass : IsBypass old it.plan start) (name : ℕ)
-        → Leaves old it.plan bypass.position bypass.cells bypass.held name
-        → Aims moves start bypass.index name
-    leaves_for bypass name how =
-        let facts = facts_of shaped shows bypass.walks (omega only bypass.ends.1) in
-        let position = bypass.position in
-        elim how [
-          | by_label is_it _ ↦
-              at_label position (bypass.is_later, same_label it.drops name position ∙ is_it)
-                (stays_in start position facts.stays)
-          | by_loop first (taken, same) is_it _ ↦
-              let (end, loop) = shaped.loops_end name first is_it in
-              let within =
-                shaped.jumps_stay_inside name first end position loop
-                  (rw (← same) (taken_jumps taken)) in
-              at_loop first end (is_still_loop it.drops name first end loop)
-                (facts.stays name first end loop within, omega only (within, bypass.is_later))
-          | by_hoist there same _ _ ↦
-              let hoist = is_hoist position there in
-              let (named, is_it) = has_label hoist name same in
-              let (_, landing, owner) = rw named at hoist.ends.2 in
-              at_own (rw owner (inl bypass.is_later))
-                (rw (owner, landing) (omega only hoist.ends.1, is_it))
-                (rw owner (stays_in start position facts.stays))
-        ]
-
-    bypass_part : (bypass : IsBypass old it.plan start) (index : ℕ)
-        → index < all.len start
-        → IsAdded moves start index (all.op start index)
-    bypass_part bypass index inside =
-        let ((kind, bare, low, high), len) = bypass.ends in
-        let cases : (index < bypass.index) ⊎ (index ≡ bypass.index) = omega only (inside, len) in
-        elim cases [
-          | inl before ↦
-              earlier_part (facts_of shaped shows bypass.walks (omega only len)) index before
-          | inr same ↦
-              let op = all.op start bypass.index in
-              rw same (record {
-                kind = rw kind refl;
-                is_fine = as_kind middle_is_shaped moves op _ kind (
-                    fine_bare middle_is_shaped moves _ op _ (inr (inr refl)) bare
-                      (grind_qf only (bare, low, high)));
-                frame = λ never. absurd (cc only (never, kind));
-                label = λ never. absurd (cc only (never, kind));
-                aims = λ name is_jump.
-                    let named : op.c ≡ name = grind_qf only (rw kind at is_jump) in
-                    leaves_for bypass name (rw named at bypass.leaves);
-              })
-        ]
-
-    hoist_part : (hoist : IsHoist old it.plan start) (index : ℕ)
-        → index < all.len start
-        → IsAdded moves start index (all.op start index)
-    hoist_part hoist index inside =
-        let ((kind, bare, low, high), len, fields) = hoist.ends in
-        let branch = it.plan.branch start in
-        let facts = facts_of shaped shows hoist.walks (omega only len) in
-        let cases : (index < hoist.index) ⊎ (index ≡ hoist.index) ⊎ (index ≡ suc hoist.index) =
-          omega only (inside, len) in
-        elim cases [
-          | inl before ↦ earlier_part facts index before
-          | inr (inl same) ↦
-              let (is_test, copy) = hoist.tests in
-              let is_jump : is_jump_to (op_at old branch).c (op_at old branch) ≡ true =
-                rw is_test (grind_qf only) in
-              rw same (
-                plain_part hoist.index
-                  (copy_is_plain shaped shows facts copy (rw is_test (grind_qf only)))
-                  λ name jumps.
-                    let named : (op_at old branch).c ≡ name =
-                      grind_qf only (rw (copy.1, is_test) at jumps) in
-                    at_label hoist.to (omega only (hoist.starts.1, hoist.is_ahead.0),
-                        same_label it.drops name hoist.to ∙ rw named at hoist.is_ahead.1)
-                      (stays_in start hoist.to λ outer first end loop within.
-                        facts.stays outer first end loop
-                          (shaped.loops_have_one_way_in outer first end _ branch hoist.to loop
-                              is_jump hoist.is_ahead.1 within,
-                            omega only (within, hoist.is_ahead.0))))
-          | inr (inr same) ↦
-              let op = all.op start (suc hoist.index) in
-              rw same (record {
-                kind = rw kind refl;
-                is_fine = as_kind middle_is_shaped moves op _ kind (
-                    fine_bare middle_is_shaped moves _ op _ (inr (inl refl)) bare
-                      (grind_qf only (bare, low, high)));
-                frame = λ never. absurd (cc only (never, kind));
-                label = λ _. fields;
-                aims = λ _ never. absurd (cc only (rw kind at never));
-              })
-        ]
-
-    pick_part : (pick : IsPick old all it.plan.last start) (index : ℕ)
-        → index < all.len start
-        → IsAdded moves start index (all.op start index)
-    pick_part pick index inside =
-        let (fine, (added, frame, label), jumps) = is_part shaped pick shows index inside in
+    begun : Start shaped placement symbol shows first s t
+    begun =
+        let own = is_start shaped it start some_ops in
         record {
-          kind = added;
-          is_fine = fine;
-          frame = λ never. absurd (frame never);
-          label = λ never. absurd (label never);
-          aims = λ name is_jump. rw (jumps name is_jump) (elim (exit shaped pick) [
-            | ahead to (later, is_it) does ↦
-                at_label to (omega only (later, pick.is_inside), same_label it.drops _ to ∙ is_it)
-                  (stays_in start to does)
-            | behind first end loop within ↦
-                at_loop first end (is_still_loop it.drops _ first end loop) within
-          ]);
+          places = places;
+          is_beside = ready.is_beside;
+          runs = ready.runs;
+          is_loud = own.is_loud;
+          variables = ready.variables;
+          values = read_values shaped it placement symbol s t ready start places.0;
+          is_sound = ready.is_sound;
+          held = λ variable. rw (knows_none variable) λ _ never. absurd (omega only never);
+          fits = omega only (has_room, same_end shaped it,
+              apart all it.room start (length old.ops) own.is_inside.1);
         }
 
-  -- Only the last operation of a way around tests is no copy.
-  pub is_copy_or_last : (start index : ℕ) (inside : index < all.len start)
-      → IsBypass old it.plan start ⊎ IsHoist old it.plan start
-      → IsPlain shaped (gap_shows start (omega only inside)) index
-        ⊎ (index ≡ all.len start - 1)
-          × IsBare (all.op start index)
-          × (((all.op start index).kind ≡ Kind.Label) ⊎ ((all.op start index).kind ≡ Kind.Jump))
-  is_copy_or_last start index inside way =
-      let shows = gap_shows start (omega only inside) in
-      elim way [
-        | inl bypass ↦
-            let ((kind, bare, _, _), len) = bypass.ends in
-            let cases : (index < bypass.index) ⊎ (index ≡ bypass.index) =
-              omega only (inside, len) in
-            elim cases [
-              | inl before ↦
-                  inl ((facts_of shaped shows bypass.walks (omega only len)).parts index before).0
-              | inr same ↦ inr (omega only (same, len), rw same bare, rw same (inr kind))
-            ]
-        | inr hoist ↦
-            let ((kind, bare, _, _), len, _) = hoist.ends in
-            let facts = facts_of shaped shows hoist.walks (omega only len) in
-            let cases : (index < hoist.index) ⊎ (index ≡ hoist.index) ⊎ (index ≡ suc hoist.index) =
-              omega only (inside, len) in
-            elim cases [
-              | inl before ↦ inl (facts.parts index before).0
-              | inr (inl same) ↦ inl (
-                  rw same (
-                    copy_is_plain shaped shows facts hoist.tests.1
-                      (rw hoist.tests.0 (grind_qf only))))
-              | inr (inr same) ↦ inr (omega only (same, len), rw same bare, rw same (inl kind))
-            ]
+    is_stuck : Doomed shaped placement symbol shows first s t → Aim s t
+    is_stuck doomed = elim doomed.other [
+      | inl same ↦ inl (rw (← same) doomed.stops)
+      | inr (_, slides, moved_on) ↦
+          in_the_end shaped it placement symbol rests (slides, moved_on)
+            (doomed.last, doomed.forward, inl doomed.stops)
+    ]
+
+    mod _ {position index : ℕ} {cells : List Cell} {held : Holding}
+        (facts : Facts shaped shows position index cells)
+        (it_is : Abreast shaped placement symbol shows first s t position index cells held)
+        (later : start < position) where
+      has_moved : ¬ (it_is.other.position ≡ t.position)
+      has_moved same =
+          omega only (later, facts.has_begun.0 (omega only (same, places.1, it_is.places.1)))
+
+      abbrev IsOld : (own : ℕ) → Type 0
+      IsOld own =
+          IsSeen start own
+          × ((made : Cell)
+              → IsIn made cells
+              → is_simple (op_at old made.old) ≡ true
+              → ¬ (made.old ≡ own))
+
+      same_value : (own : ℕ) → IsOld own → it_is.other.values (up own) ≡ it_is.now.values own
+      same_value own (seen, unmade) = elim (it_is.olds own) [
+        | inr (made, listed, simple, same) ↦ absurd (unmade made listed simple same)
+        | inl kept ↦ elim (it_is.news (up own)) [
+          | inr (made, listed, _, same) ↦ absurd (
+              omega only ((facts.noted made listed).within, same, facts.has_begun.1, has_room,
+                order all it.room own start))
+          | inl also ↦ also ∙ ready.values own (rw places.0 seen) ∙ sym kept
+        ]
       ]
 
-  pub widens : Widens moves
-  widens = record {
-    starts = λ start some_ops.
-        let own = is_start start some_ops in
-        let same = is_kept it.drops start (
-          ap (λ is. is start) it.same_drops
-          ∙ by_test (it.plan.is_dropped start)
-              (λ dropped.
-                let kind = (it.only_branches start dropped).0 in
-                absurd (grind_qf only (rw kind at own.kind, dropped)))
-              λ kept. kept) in
-        record {
-          is_inside = rw it.drops.same_size.0 own.is_inside;
-          is_loud = rw same own.is_loud;
-          kind = rw same (grind_qf only own.kind);
-        };
-    parts = λ start index inside.
-        let some_ops : 0 < all.len start = omega only inside in
-        elim (it.gaps start some_ops) [
-          | inl bypass ↦ bypass_part start some_ops bypass index inside
-          | inr (inl hoist) ↦ hoist_part start some_ops hoist index inside
-          | inr (inr (pick, _)) ↦ pick_part start some_ops pick index inside
-        ];
-  }
+      done_are_unseen : (to : ℕ)
+          → start ≤ to
+          → AreDone old it.plan cells to
+          → (own : ℕ) → IsSeen to own
+          → IsOld own
+      done_are_unseen to ahead (owns, done) own seen =
+          (seen_earlier shaped it placement symbol start to own
+              (ahead, start_isnt_loop shaped it placement symbol start some_ops) seen,
+            λ made listed simple same.
+              grind_qf only (seen.1, rw same at (owns made listed simple),
+                rw same at (done made listed simple)))
 
-  pub still_lands :
-      (from name to : ℕ) → target old from name ≡ some to → target new (up from) name ≡ some (up to)
-  still_lands from name to found =
-      Shifting.still_lands middle_is_shaped widens from name to
-        (Dropping.still_lands it.drops shaped from name to found)
+      -- Both have gone on, and have changed nothing.
+      still_ready : (to there : ℕ)
+          → IsSound old placement symbol (placed it_is.now to)
+          → ((own : ℕ) → IsSeen to own → IsOld own)
+          → Ready (placed it_is.now to) (placed it_is.other there)
+      still_ready _ there sound unseen = record {
+        is_beside = ap (λ state. placed state there) it_is.is_beside;
+        runs = it_is.runs;
+        variables = it_is.variables;
+        values = λ own seen. same_value own (unseen own seen);
+        is_sound = sound;
+      }
+
+      is_placed : placed it_is.now position ≡ it_is.now
+      is_placed = rw (← it_is.places.0, ← it_is.is_cleared later)
+
+      jumps_to : (there : ℕ)
+          → (index < all.len start) × ((all.op start index).kind ≡ Kind.Jump)
+          → target new (base all start + index) (all.op start index).c ≡ some there
+          → Slides new placement symbol it_is.other (placed it_is.other there)
+      jumps_to _ (inside, kind) lands =
+          steps
+            (new_moves shaped placement symbol shows first s t begun facts it_is _ inside
+              (jump_step new placement it_is.other symbol _ kind ∙ rw (it_is.places.1, lands)))
+            stays
+
+      old_label : (name to : ℕ)
+          → (start < to) × (index < all.len start)
+          → is_label name (op_at old to) ≡ true
+          → target new (base all start + index) name ≡ some (up to)
+      old_label name to (ahead, inside) is_it =
+          lands_ahead (middle_is_shaped shaped it) (widens shaped it) _ name (up to)
+            (omega only (inside, has_room, apart all it.room start to ahead))
+            (still_label (moves shaped it) name to ∙ same_label it.drops name to ∙ is_it)
+
+      -- From the new label on.
+      enters : {at : ℕ} (hoist : IsHoist old it.plan at) (state : State)
+          → (state.gives_up ≡ false) × (state.outgoing ≡ [])
+          → state.position ≡ base all at + suc hoist.index
+          → Slides new placement symbol state (placed state (up at))
+      enters {at} hoist state runs place =
+          let own = is_start shaped it at (has_gap shaped it hoist) in
+          let room = apart all it.room 0 at own.is_inside.0 in
+          let after : up at ≡ suc state.position = omega only (place, room, hoist.ends.1) in
+          rw after (
+            steps
+              (move_of_step new placement state symbol _
+                (omega only (after, same_end shaped it,
+                  apart all it.room at (length old.ops) own.is_inside.1))
+                runs.0 (rw runs.1 refl)
+                (label_step new placement state symbol _ (
+                  rw (place, it.inside at (suc hoist.index) (omega only hoist.ends.1))
+                    hoist.ends.0.0)))
+              stays)
+
+      also_runs : (it_is.other.gives_up ≡ false) × (it_is.other.outgoing ≡ [])
+      also_runs = (ap (λ (state : State). state.gives_up) it_is.is_beside ∙ it_is.runs.0,
+          ap (λ (state : State). state.outgoing) it_is.is_beside ∙ it_is.runs.1)
+
+      leaves :
+          (index < all.len start) × ((all.op start index).kind ≡ Kind.Jump)
+          → (name : ℕ) → (all.op start index).c ≡ name
+          → Leaves old it.plan position cells held name
+          → Aim s t
+      leaves jump name named how =
+          let sound : IsSound old placement symbol (placed it_is.now position) =
+            rw is_placed it_is.is_sound in
+          let forward : Forward old placement symbol s (placed it_is.now position) =
+            rw is_placed it_is.forward in
+          elim how [
+            | by_label is_it done ↦
+                in_the_end shaped it placement symbol rests (it_is.slides, has_moved)
+                  (placed it_is.now position, forward,
+                    inr (rw places.0 later, placed it_is.other (up position),
+                      jumps_to _ jump (rw named (old_label name position (later, jump.0) is_it)),
+                      are_level shaped it placement symbol _ _
+                        (still_ready position _ sound
+                          (done_are_unseen position (omega only later) done))
+                        (is_own_base shaped it placement symbol name position (inl is_it), refl)
+                        (isnt_inside shaped it placement symbol position
+                          (inl (grind_qf only is_it)))))
+            | by_loop head (taken, same) is_it owns ↦
+                let (end, loop) = shaped.loops_end name head is_it in
+                let kind : kind_at old head ≡ Kind.Loop = grind_qf only is_it in
+                let behind = facts.stays name head end loop (
+                  shaped.jumps_stay_inside name head end position loop
+                    (rw (← same) (taken_jumps taken))) in
+                let lands =
+                  lands_at shaped it placement symbol position head (taken_jumps taken)
+                    (inr (subst (λ own. is_loop own (op_at old head) ≡ true) (sym same) is_it)) in
+                elim (takes shaped placement symbol shows first s t begun facts it_is head taken
+                  lands) [
+                    | inl doomed ↦ is_stuck doomed
+                    | inr is_move ↦ inr (t, stays,
+                        both_slide old new placement symbol Level
+                          (slides_then _ _ _ (forward_slides old placement symbol it_is.forward)
+                            (steps is_move stays))
+                          it_is.slides (omega only (behind, places.0), has_moved)
+                          (inr (placed it_is.other (up head),
+                            jumps_to _ jump (
+                              rw named (
+                                lands_behind (middle_is_shaped shaped it) (widens shaped it) _ name
+                                  (up head) (omega only (apart all it.room head start behind))
+                                  (still_loop (moves shaped it) name head
+                                    ∙ same_loop it.drops name head
+                                    ∙ is_it))),
+                            are_level shaped it placement symbol _ _
+                              (still_ready head _
+                                ((rw is_move at (
+                                    stays_sound old placement symbol shaped it_is.now
+                                      it_is.is_sound))
+                                  λ _. 0)
+                                λ own seen.
+                                  let anywhere =
+                                    seen_in_loop shaped it placement symbol head own kind seen in
+                                  ((λ never. absurd (
+                                        start_isnt_loop shaped it placement symbol start some_ops
+                                          never),
+                                      inl anywhere),
+                                    λ made listed simple is.
+                                      omega only (anywhere, rw is at (owns made listed simple))))
+                              (is_own_base shaped it placement symbol name head (inr is_it), refl)
+                              (isnt_inside shaped it placement symbol head (inr (inl kind))))))
+                  ]
+            | by_hoist there same done (count, seen, after, place, walk, are_moved, decides) ↦
+                let hoist = is_hoist shaped it position there in
+                let (_, is_it) = has_label shaped it hoist name same in
+                let spot = base all position + suc hoist.index in
+                let lands : target new (base all start + index) name ≡ some spot =
+                  lands_ahead (middle_is_shaped shaped it) (widens shaped it) _ name spot
+                    (omega only (jump.0, has_room, apart all it.room start position later))
+                    (rw (it.inside position (suc hoist.index) (omega only hoist.ends.1)) is_it) in
+                let slides = slides_then _ _ _ it_is.slides (
+                  slides_then _ _ _ (jumps_to spot jump (rw named lands))
+                    (enters hoist (placed it_is.other spot) also_runs refl)) in
+                in_the_end shaped it placement symbol forward
+                  (slides, omega only (places.1, has_room, apart all it.room start position later))
+                  (runs_again hoist held _ _
+                    (still_ready position (up position) sound
+                      (done_are_unseen position (omega only later) done))
+                    (refl, refl) it_is.holds (count, seen, after, place, walk, are_moved,
+                      λ now _ is_sound noted answer is.
+                        is_decided shaped placement symbol now is_sound noted answer decides is))
+          ]
+
+    bypasses : (bypass : IsBypass old it.plan start) → bypass.first ≡ first → Aim s t
+    bypasses bypass same =
+        let walk = rw same at bypass.walks in
+        let few : bypass.index ≤ all.len start = omega only bypass.ends.1 in
+        elim (walks shaped placement symbol shows first s t begun walk few) [
+          | inl doomed ↦ is_stuck doomed
+          | inr it_is ↦
+              leaves (facts_of shaped shows walk few) it_is bypass.is_later
+                (omega only bypass.ends.1, bypass.ends.0.0) _ refl bypass.leaves
+        ]
+
+    hoists : (hoist : IsHoist old it.plan start) → hoist.first ≡ first → Aim s t
+    hoists hoist same =
+        let walk = rw same at hoist.walks in
+        let few : hoist.index ≤ all.len start = omega only hoist.ends.1 in
+        let inside : hoist.index < all.len start = omega only hoist.ends.1 in
+        let facts = facts_of shaped shows walk few in
+        let branch = it.plan.branch start in
+        let op = op_at old branch in
+        let own = all.op start hoist.index in
+        let (kind, copy) = hoist.tests in
+        let later = hoist.starts.1 in
+        elim (walks shaped placement symbol shows first s t begun walk few) [
+          | inl doomed ↦ is_stuck doomed
+          | inr it_is ↦
+              elim (tested shaped placement symbol shows first s t begun facts it_is kind) [
+                | inl doomed ↦ is_stuck doomed
+                | inr (answer, is) ↦
+                    let (a, b) =
+                      copy_as shaped placement symbol shows first s t begun facts it_is copy in
+                    let also : test new placement it_is.other own ≡ some answer =
+                      ap (test new placement it_is.other) copy.1
+                      ∙ same_test old new placement it_is.now it_is.other op a b op.c
+                      ∙ is in
+                    let is_step =
+                      branch_step new placement it_is.other symbol own (rw copy.1 kind) in
+                    let name : own.c ≡ op.c = ap (λ (it_self : Op). it_self.c) copy.1 in
+                    by_test answer
+                      (λ taken.
+                        let to = hoist.to in
+                        let ahead : start < to = omega only (later, hoist.is_ahead.0) in
+                        let lands =
+                          lands_at shaped it placement symbol branch to (rw kind (grind_qf only))
+                            (inl hoist.is_ahead.1) in
+                        let is_move =
+                          old_moves shaped placement symbol shows first s t begun facts it_is
+                            (goes λ _. placed it_is.now to)
+                            (is_inside old branch λ never. cc only (never, kind))
+                            (branch_step old placement it_is.now symbol op kind
+                              ∙ rw (is, taken, it_is.places.0, lands)) in
+                        let follows_it =
+                          new_moves shaped placement symbol shows first s t begun facts it_is
+                            (goes λ _. placed it_is.other (up to)) inside
+                            (is_step
+                              ∙ rw (also, taken, it_is.places.1, name,
+                                  old_label facts it_is later op.c to (ahead, inside)
+                                    hoist.is_ahead.1)) in
+                        in_the_end shaped it placement symbol rests
+                          (it_is.slides, has_moved facts it_is later) (placed it_is.now to,
+                            forward_then old placement symbol it_is.forward is_move
+                              (rw it_is.places.0 hoist.is_ahead.0),
+                            inr (rw places.0 ahead, placed it_is.other (up to),
+                              steps follows_it stays,
+                              are_level shaped it placement symbol _ _
+                                (still_ready facts it_is later to _
+                                  ((rw is_move at (
+                                      stays_sound old placement symbol shaped it_is.now
+                                        it_is.is_sound))
+                                    λ _. 0)
+                                  (done_are_unseen facts it_is later to (omega only ahead)
+                                    hoist.are_done))
+                                (is_own_base shaped it placement symbol op.c to
+                                    (inl hoist.is_ahead.1),
+                                  refl)
+                                (isnt_inside shaped it placement symbol to
+                                  (inl (grind_qf only hoist.is_ahead.1))))))
+                      λ passed.
+                        let spot = suc it_is.other.position in
+                        let follows_it =
+                          new_moves shaped placement symbol shows first s t begun facts it_is
+                            (goes λ _. placed it_is.other spot) inside
+                            (is_step ∙ rw (also, passed)) in
+                        let slides = slides_then _ _ _ it_is.slides (
+                          steps follows_it (
+                            enters facts it_is later hoist (placed it_is.other spot)
+                              (also_runs facts it_is later) (omega only it_is.places.1))) in
+                        let there = placed it_is.other (up start) in
+                        let quiet = it_is.is_quiet hoist.are_quiet in
+                        let (count, seen, after, place, again, are_moved, _) = hoist.reruns in
+                        in_the_end shaped it placement symbol rests
+                          (slides, omega only (places.1, has_room, some_ops))
+                          (runs_again hoist first s there
+                            (record {
+                              is_beside =
+                                  ap (λ state. placed state (up start))
+                                    (it_is.is_beside
+                                      ∙ ap (λ state. beside state it_is.other) quiet);
+                              runs = ready.runs;
+                              variables = λ variable.
+                                  it_is.variables variable
+                                  ∙ ap (λ (state : State). state.variables variable) quiet;
+                              values = λ index sees. elim (it_is.news (up index)) [
+                                | inl kept ↦ kept ∙ ready.values index sees
+                                | inr (made, listed, _, is_new) ↦ absurd (
+                                    omega only ((facts.noted made listed).within, is_new, few,
+                                      has_room, order all it.room index start))
+                              ];
+                              is_sound = ready.is_sound;
+                            })
+                            (places.0, refl) begun.held (count, seen, after, place,
+                              rw same at again, are_moved,
+                              λ now (forward, here) _ _ other found.
+                                let is_now =
+                                  one_way old placement symbol forward it_is.forward
+                                    (here ∙ sym it_is.places.0) in
+                                some-injective _ _ (sym (rw is_now at found) ∙ is) ∙ passed))
+              ]
+        ]
+
+  -- ## Every step
+
+  at_gap : TakesWays shaped it placement symbol
+  at_gap s t even running some_ops = elim (move_is_step old placement s symbol running) [
+    | inl stops ↦ inl stops
+    | inr found ↦
+        let own = is_start shaped it s.position some_ops in
+        let loud : takes_outgoing (op_at old s.position) ≡ false =
+          grind_qf only (own.kind, own.is_loud) in
+        let ready : Ready s t = record {
+          is_beside = even.alike.is_beside;
+          runs = (running, has_none s.outgoing (rw loud at found.1));
+          variables = λ variable. even.alike.variables variable tt;
+          values = even.alike.values;
+          is_sound = even.is_sound;
+        } in
+        let places : (s.position ≡ s.position) × (t.position ≡ base all s.position) =
+          (refl, even.alike.is_placed) in
+        elim (it.gaps s.position some_ops) [
+          | inl bypass ↦
+              bypasses s t ready s.position some_ops places bypass.first bypass.knows_none bypass
+                refl
+          | inr (inl hoist) ↦
+              hoists s t ready s.position some_ops places hoist.first hoist.knows_none hoist refl
+          | inr (inr (pick, _)) ↦ picks shaped it placement symbol pick s t ready places
+        ]
+  ]
+
+mod _ {old new : Program} (shaped : IsShaped old) (it : Bypasses old new) where
+  pub improves : Improves old new
+  improves = record {
+    header = record {
+      objects = it.header.objects ∙ it.drops.header.objects;
+      symbols = it.header.symbols ∙ it.drops.header.symbols;
+      stack_parameters = it.header.stack_parameters ∙ it.drops.header.stack_parameters;
+    };
+    is_shaped = Widening.is_shaped (middle_is_shaped shaped it) (widens shaped it);
+    mentions_less = λ object unused.
+        Widening.mentions_less (middle_is_shaped shaped it) (widens shaped it) object
+          (Dropping.mentions_less it.drops object unused);
+    refines = λ placement _ _. refines shaped it placement (at_gap shaped it placement);
+  }

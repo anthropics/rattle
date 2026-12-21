@@ -1,698 +1,255 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is written for a constant encodes its value.
+-- A static's bytes, once its references are filled in.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Lemmas.Bytes use stored_writes
+from Rattle.assembler.specs.Machine use stored
 from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Convention use type_of, type_size, word_bytes
-from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes, an_int
-from Rattle.x64_refinement.specs.Internal.Shapes use AreSound, field_at, tag_bytes, tag_for
+from Rattle.x64_refinement.specs.Convention use word_bytes
 from Rattle.x64_refinement.specs.Internal.Statics use
-    AreZero, HasZeroTag, Holder, IsSlotFor, IsZero, WritesConstant, WritesEach, WritesFields,
-    Written, is_table, write_number, write_reference
-from Rattle.x64_refinement.specs.Internal.Uses use function_constants, in_constants
-from Rattle.x64_refinement.specs.Lemmas.Operands use constant_cases
-from Rattle.x64_refinement.specs.Lemmas.Places.Arrangement use fields_do_not_overlap, tag_is_clear
+    Reference, Written, is_table, nothing_written, tables_among, tables_in, with_words,
+    write_number, write_reference
 from Rattle.x64_refinement.specs.Lemmas.Places.Digits use HasDigits
-from Rattle.x64_refinement.specs.Lemmas.Places.Encodings use
-    AllEncode, composite_of_aggregate, held_encodes, parts_encode, values_in, variant_in
-from Rattle.x64_refinement.specs.Lemmas.Places.Laws use field_has_layout, tag_is_inside
-from Rattle.x64_refinement.specs.Lemmas.Places.Leaves use EncodesAs, from_some
-from Rattle.x64_refinement.specs.Lemmas.Places.Parts use Parts
-from Rattle.x64_refinement.specs.Lemmas.Statics.Scalars use
-    IsHeld, constant_is_held, pointer_is_held
-from Rattle.x64_refinement.specs.Lemmas.Statics.Writing use
-    Filler, IsBlank, SameAt, SameOutside, final_byte, loads_alike, number_is_there,
-    number_stays_inside, reference_is_there, reference_stays_inside, same_at_both, same_at_once,
-    zero_changes_nothing, zero_is_there
-from Rattle.x64_refinement.specs.Lemmas.Values use
-    own_layout, scalar_size, size_of_layout, value_size
-from RattleDenotation.Context use Context, concrete, has_type, type_layout
-from RattleDenotation.Expressions use scalar_value
-from RattleDenotation.Program use Program
-from RattleFunction.Agreement use Encodes, IsPublic, block_is, is_own, is_real
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Bytes use Bytes, Range, end_of, overlap, range
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Shapes use Field, encode_fields, is_number
-from RattleLanguage.Options use bind, is_some, repeat, traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use
-    Constant, Constants, FunctionId, Static, StaticId, TermIndex, Ty, aggregate_constant,
-    function_constant, next_constant, no_constants, repeat_constant, static_constant,
-    table_constant, u64
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Concrete, Environment, lookup
-from RattleLanguage.Value use
-    BlockId, Callee, Pointer, Provenance, Value, Values, aggregate, next_value, no_values, ptr,
-    to_function, to_table, to_values
-from RattleMachine.Statics use
-    Placement as StaticPlacement, position_of, value_of_constant, values_of_constants
-from RattleMemory.Memory use Memory, pointer_into
-from RattleTables.Proofs.Among use among_back, among_front
-from RattleTables.Proofs.Lists use value_in
-from RattleTables.Requests use callee_request, vtable_request
-from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use get_elem?
-from std.Bool use cond, false, true
+from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-stored
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-encodes_alike :
-    (Describes : Provenance → Type 0) (memory : Memory) (layout : Layout) (value : Value)
-    (old new : ℕ → ℕ)
-    → EncodesAs Describes memory layout value old
-    → ((i : ℕ) → i < layout.size → new i ≡ old i)
-    → EncodesAs Describes memory layout value new
-encodes_alike Describes memory _ _ _ _ before same nans has_digits =
-    let (bytes, encodes, each) = before nans λ i inside. has_digits i inside ∙ same i inside in
-    (bytes, encodes,
-      λ i inside. subst⁻¹ (Encodes Describes memory (bytes i)) (same i inside) (each i inside))
+mod _ (address : Symbol → ℕ) where
+  abbrev pub with_references : List Reference → (bytes : ℕ → ℕ) → ℕ → ℕ
+  with_references [] bytes = bytes
+  with_references (latest ∷ earlier) bytes =
+      stored 8 latest.offset (address latest.target + latest.addend) (with_references earlier bytes)
 
-not_in_both : (a b : Range) (i : ℕ)
-    → overlap a b ≡ false
-    → (a.start ≤ i) × (i < end_of a)
-    → (i < b.start) ⊎ (end_of b ≤ i)
-not_in_both a b i apart inside =
-    by_test (ltb i b.start) (λ holds. inl (grind_qf only holds))
-      λ fails. inr (grind_qf only (apart, inside, fails))
+  abbrev pub loaded_byte : Written → (offset : ℕ) → ℕ
+  loaded_byte it offset = with_references it.references it.bytes offset % 256
 
-not_in_either : (a b : Range) (i : ℕ)
-    → overlap a b ≡ false
-    → (b.start ≤ i) × (i < end_of b)
-    → (i < a.start) ⊎ (end_of a ≤ i)
-not_in_either a b i apart inside =
-    by_test (ltb i a.start) (λ holds. inl (grind_qf only holds))
-      λ fails. inr (grind_qf only (apart, inside, fails))
+  pub stored_alike : (count place word : ℕ) (old new : ℕ → ℕ) (i : ℕ)
+      → new i ≡ old i
+      → stored count place word new i ≡ stored count place word old i
+  unfolding stored
+  stored_alike zero _ _ _ _ _ same = same
+  stored_alike (suc count) place word old new i same =
+      ap (cond (eqb i place) (word % 256))
+        (stored_alike count (place + 1) (word / 256) old new i same)
 
-mod _ (filler : Filler) (program : Program)
-    (placement : StaticPlacement program.declarations.target) (item : Static) (shapes : Shapes)
-    (holder : Holder) (environment : Environment) (Describes : Provenance → Type 0) where
-  abbrev pub static_context : Context
-  static_context = record { declarations = program.declarations; environment = environment }
+  pub filled_alike : (references : List Reference) (old new : ℕ → ℕ) (i : ℕ)
+      → new i ≡ old i
+      → with_references references new i ≡ with_references references old i
+  filled_alike [] _ _ _ same = same
+  filled_alike (latest ∷ earlier) old new i same =
+      stored_alike 8 latest.offset _ (with_references earlier old) (with_references earlier new) i
+        (filled_alike earlier old new i same)
 
-  -- MIR puts each static and function where the references point.
-  pub record ReferencesAreRight : Type 0 where
-    pub static_is_there :
-        (id : StaticId) → placement.of_static id ≡ filler.address (Symbol.Static id)
-    pub function_is_there : (id : FunctionId)
-        → IsIn (id, []) (function_constants item.initial)
-        → let origin = filler.address (Symbol.Descriptors id) + 8 in
-          let callee : Callee = record { id = id; generic_args = [] } in
-          ((placement.of_function item.id callee).0 + 1 ≡ origin)
-          × Describes (to_function origin callee)
-    pub vtable_is_there : (term : TermIndex) (addend : ℕ) (witness : Concrete)
-        → IsSlotFor holder (vtable_request term) addend
-        → lookup environment term ≡ some witness
-        → ((placement.of_table item.id witness).0 + 1 ≡ filler.word addend)
-          × Describes (to_table (filler.word addend) witness)
-    pub instance_is_there :
-        (id : FunctionId) (first : TermIndex) (rest : List TermIndex) (addend : ℕ)
-        (values : List Concrete)
-        → IsSlotFor holder (callee_request id (first ∷ rest)) addend
-        → traverse (lookup environment) (first ∷ rest) ≡ some values
-        → let callee : Callee = record { id = id; generic_args = values } in
-          ((placement.of_function item.id callee).0 + 1 ≡ filler.word addend)
-          × Describes (to_function (filler.word addend) callee)
+  -- The start code then stores each table's address.
+  abbrev pub filled_byte : (word : (addend : ℕ) → ℕ) → Written → (offset : ℕ) → ℕ
+  filled_byte word it = with_words word (tables_in it) (loaded_byte it)
 
-  mod _ (is_for_x86 : program.declarations.target ≡ x86_64) (HasShape : ShapeId → Concrete → Type 0)
-      (sound : AreSound shapes static_context HasShape) (right : ReferencesAreRight)
-      (memory : Memory)
-      (are_real : (id : StaticId) (position : BlockId)
-        → position_of id program.statics ≡ some position
-        → block_is is_real memory position ≡ true) where
-    abbrev pub WritesValue : Value → (offset : ℕ) (before after : Written) → Type 0
-    WritesValue value offset before after =
-        (ty : Concrete) (layout : Layout) (nans : ℕ) (bytes : Bytes)
-        → layout_of program.declarations ty ≡ some layout
-        → layout.encode nans value ≡ some bytes
-        → IsBlank filler before offset layout.size
-        → SameOutside filler before after offset layout.size
-          × EncodesAs Describes memory layout value λ i. final_byte filler after (offset + i)
+stored_is_byte :
+    (count place word : ℕ) (old : ℕ → ℕ) (i : ℕ) → old i < 256 → stored count place word old i < 256
+unfolding stored
+stored_is_byte zero _ _ _ _ is_byte = is_byte
+stored_is_byte (suc count) place word old i is_byte =
+    grind_qf only (stored_is_byte count (place + 1) (word / 256) old i is_byte)
 
-    writes_leaf : (value : Value) (offset size : ℕ) (before after : Written)
-        → value_size program.declarations value ≡ size
-        → SameOutside filler before after offset size
-        → (IsBlank filler before offset size
-            → IsHeld program.declarations is_for_x86 Describes memory
-                (λ i. final_byte filler after (offset + i))
-                value)
-        → WritesValue value offset before after
-    writes_leaf value offset size before after has_size same held ty layout nans bytes has_layout
-          encodes blank =
-        let (own, has_own, same_size, same_encoding, _) =
-          own_layout program.declarations ty layout nans value bytes has_layout encodes in
-        let is_size : layout.size ≡ size =
-          sym same_size
-          ∙ sym (size_of_layout program.declarations (type_of value) own has_own)
-          ∙ has_size in
-        (subst⁻¹ (SameOutside filler before after offset) is_size same,
-          held_encodes program.declarations is_for_x86 Describes memory ty layout value
-            (λ i. final_byte filler after (offset + i)) has_layout (λ _. omega only is_size)
-            (held (subst (IsBlank filler before offset) is_size blank) own nans bytes has_own
-              (same_encoding nans ∙ encodes))
-            nans bytes encodes)
+pub record Filler : Type 0 where
+  pub address : Symbol → ℕ
+  pub word : (addend : ℕ) → ℕ  -- what a slot holds
 
-    writes_pointer :
-        (pointer : Pointer) (target : Symbol) (addend offset : ℕ) (before after : Written)
-        → write_reference offset target addend before ≡ after
-        → pointer.address ≡ cond
-            (is_table target)
-            (filler.word addend)
-            (filler.address target + addend)
-        → IsPublic Describes memory pointer.provenance
-        → WritesValue (ptr pointer) offset before after
-    writes_pointer pointer target addend offset before after is_after is_address is_public =
-        let written = write_reference offset target addend before in
-        let has_size : value_size program.declarations (ptr pointer) ≡ 8 =
-          scalar_size program.declarations is_for_x86 Describes memory (ptr pointer) (an_int u64)
-            refl in
-        subst (WritesValue (ptr pointer) offset before) is_after (
-          writes_leaf (ptr pointer) offset 8 before written has_size
-            (reference_stays_inside filler offset target addend before)
-            λ blank.
-              pointer_is_held program.declarations is_for_x86 Describes memory
-                (λ i. final_byte filler written (offset + i)) pointer is_public
-                λ i inside.
-                  ap (λ n. word_bytes n i) is_address
-                  ∙ reference_is_there filler offset target addend before blank i
-                      (omega only (inside, has_size)))
+mod _ (filler : Filler) where
+  abbrev pub store_if : Bool → Reference → (bytes : ℕ → ℕ) → ℕ → ℕ
+  store_if true it bytes = stored 8 it.offset (filler.word it.addend) bytes
+  store_if false _ bytes = bytes
 
-    size_by_shape : (ty : Ty) (shape : ShapeId) (value : Value)
-        → shapes.shape ty ≡ some shape
-        → has_type static_context value ty ≡ true
-        → value_size program.declarations value ≡ shapes.size shape
-    size_by_shape ty shape value has_shape is_typed =
-        let (own, is_own, describes) = sound.shape ty shape has_shape in
-        let (layout, has_layout, has_size, _) = sound.layout shape own describes in
-        let is_layout : type_layout static_context ty ≡ some layout =
-          ap (λ found. bind found (layout_of program.declarations)) is_own ∙ has_layout in
-        let (bytes, encodes) = value_in (layout.encode 0 value) (
-          ap (λ (found : Option Layout). is_some (bind found λ it. it.encode 0 value))
-            (sym is_layout)
-          ∙ is_typed) in
-        let (other, has_other, same_size, _, _) =
-          own_layout program.declarations own layout 0 value bytes has_layout encodes in
-        size_of_layout program.declarations (type_of value) other has_other ∙ same_size ∙ has_size
+  abbrev pub with_tables : List Reference → (bytes : ℕ → ℕ) → ℕ → ℕ
+  with_tables [] bytes = bytes
+  with_tables (latest ∷ earlier) bytes =
+      store_if (is_table latest.target) latest (with_tables earlier bytes)
 
-    writes_scalar : (ty : Ty) (bits offset : ℕ) (before after : Written) (value : Value)
-        → WritesConstant shapes holder (Constant.scalar_constant ty bits) offset before after
-        → scalar_value static_context ty bits ≡ some value
-        → WritesValue value offset before after
-    writes_scalar ty bits offset before after value (inl (is_zero, same)) found =
-        let size = value_size program.declarations value in
-        subst (WritesValue value offset before) same (
-          writes_leaf value offset size before before refl (λ i _. same_at_once filler before i)
-            λ blank.
-              constant_is_held program.declarations is_for_x86 Describes memory
-                (λ i. final_byte filler before (offset + i)) bits environment ty value found
-                (subst⁻¹ (λ n. HasDigits size n λ i. final_byte filler before (offset + i)) is_zero
-                  (zero_is_there filler offset size before blank)))
-    writes_scalar ty bits offset before after value (inr (shape, has_shape, same)) found =
-        let size = shapes.size shape in
-        let written = write_number offset size (some bits) before in
-        let has_size =
-          size_by_shape ty shape value has_shape
-            (constant_cases static_context ty bits value found).0 in
-        subst (WritesValue value offset before) same (
-          writes_leaf value offset size before written has_size
-            (number_stays_inside filler offset size (some bits) before)
-            λ blank.
-              constant_is_held program.declarations is_for_x86 Describes memory
-                (λ i. final_byte filler written (offset + i)) bits environment ty value found
-                λ i inside.
-                  number_is_there filler offset size bits before blank i
-                    (subst (λ n. i < n) has_size inside))
+  -- `filled_byte`, by recursion on the latest reference.
+  abbrev pub final_byte : Written → (offset : ℕ) → ℕ
+  final_byte it offset = with_tables it.references (loaded_byte filler.address it) offset % 256
 
-    record AreFields (fields : List Field) (offsets : ℕ → Option ℕ) : Type 0 where
-      has_type_at : (index : ℕ) (field : Field)
-          → get_elem? fields index ≡ some field
-          → (ty : Concrete) × (layout_of program.declarations ty ≡ some field.layout)
-      has_offset : (index inner : ℕ) (field : Field)
-          → get_elem? fields index ≡ some field
-          → offsets index ≡ some inner
-          → inner ≡ field.offset
-      are_apart : (j k : ℕ) (a b : Field)
-          → j < k
-          → get_elem? fields j ≡ some a
-          → get_elem? fields k ≡ some b
-          → overlap (range a.offset a.layout.size) (range b.offset b.layout.size) ≡ false
+  in_turn : (references : List Reference) (later : List (ℕ × ℕ)) (bytes : ℕ → ℕ)
+      → with_words filler.word (tables_among references later) bytes
+        ≡ with_words filler.word later (with_tables references bytes)
+  in_turn [] _ _ = refl
+  in_turn (latest ∷ earlier) later bytes =
+      let under = with_tables earlier bytes in
+      in_turn earlier (cond (is_table latest.target) ((latest.offset, latest.addend) ∷ later) later)
+        bytes
+      ∙ (elim (is_table latest.target)
+          as (λ it.
+            with_words filler.word (cond it ((latest.offset, latest.addend) ∷ later) later) under
+            ≡ with_words filler.word later (store_if it latest under)) [
+              | true ↦ refl
+              | false ↦ refl
+            ])
 
-    abbrev WritesValues :
-        Values → (offsets : ℕ → Option ℕ) (offset : ℕ) (before after : Written) → Type 0
-    WritesValues values offsets offset before after =
-        (fields : List Field) (nans : ℕ) (bytes : Bytes)
-        → encode_fields nans fields values ≡ some bytes
-        → AreFields fields offsets
-        → ((index : ℕ) (field : Field)
-            → get_elem? fields index ≡ some field
-            → IsBlank filler before (offset + field.offset) field.layout.size)
-        → ((i : ℕ)
-            → ((index : ℕ) (field : Field)
-                → get_elem? fields index ≡ some field
-                → (i < offset + field.offset) ⊎ (offset + field.offset + field.layout.size ≤ i))
-            → SameAt filler before after i)
-          × ((actual : ℕ → ℕ)
-              → ((index i : ℕ) (field : Field)
-                  → get_elem? fields index ≡ some field
-                  → i < field.layout.size
-                  → actual (field.offset + i) ≡ final_byte filler after (offset + field.offset + i))
-              → AllEncode Describes memory actual actual fields values)
+  tables_give_bytes : (references : List Reference) (bytes : ℕ → ℕ) (i : ℕ)
+      → bytes i < 256
+      → with_tables references bytes i < 256
+  tables_give_bytes [] _ _ is_byte = is_byte
+  tables_give_bytes (latest ∷ earlier) bytes i is_byte =
+      let under = with_tables earlier bytes in
+      let was_byte = tables_give_bytes earlier bytes i is_byte in
+      elim (is_table latest.target) as (λ it. store_if it latest under i < 256) [
+        | true ↦ stored_is_byte 8 latest.offset (filler.word latest.addend) under i was_byte
+        | false ↦ was_byte
+      ]
 
-    writes_none : (offsets : ℕ → Option ℕ) (offset : ℕ) (it : Written)
-        → WritesValues no_values offsets offset it it
-    writes_none _ _ it [] _ _ _ _ _ = (λ i _. same_at_once filler it i, λ _ _. tt)
-    writes_none _ _ _ (_ ∷ _) _ _ never _ _ = absurd (cc only never)
+  pub filled_is_final :
+      (it : Written) (i : ℕ) → filled_byte filler.address filler.word it i ≡ final_byte it i
+  filled_is_final it i =
+      let loaded = loaded_byte filler.address it in
+      omega only (ap (λ (bytes : ℕ → ℕ). bytes i) (in_turn it.references [] loaded),
+        tables_give_bytes it.references loaded i (omega only))
 
-    writes_next_in_place :
-        (value : Value) (values : Values) (offsets : ℕ → Option ℕ) (offset : ℕ)
-        (before middle after : Written)
-        → ((place : ℕ)
-            → ((inner : ℕ) → offsets 0 ≡ some inner → inner ≡ place)
-            → WritesValue value (offset + place) before middle)
-        → WritesValues values (λ index. offsets (suc index)) offset middle after
-        → WritesValues (next_value value values) offsets offset before after
-    writes_next_in_place _ _ _ _ _ _ _ _ _ [] _ _ never _ _ = absurd (cc only never)
-    writes_next_in_place value values offsets offset before middle after first rest (field ∷ fields)
-          nans bytes encodes listed blank =
-        let (own, is_first, later) =
-          bind_found (field.layout.encode (nans / 256 ^ field.offset) value) _ encodes in
-        let (others, are_rest, _) = bind_found (encode_fields nans fields values) _ later in
-        let (ty, has_layout) = listed.has_type_at 0 field refl in
-        let (stays_inside, is_encoded) =
-          first field.offset (λ inner. listed.has_offset 0 inner field refl) ty field.layout _ own
-            has_layout is_first (blank 0 field refl) in
-        let is_apart = λ (index : ℕ) (other : Field) (found : get_elem? fields index ≡ some other).
-          listed.are_apart 0 (suc index) field other (omega only) refl found in
-        let (keeps, all_encode) =
-          rest fields nans others are_rest
-            (record {
-              has_type_at = λ index. listed.has_type_at (suc index);
-              has_offset = λ index. listed.has_offset (suc index);
-              are_apart = λ j k a b order. listed.are_apart (suc j) (suc k) a b (omega only order);
-            })
-            λ index other found i inside.
-              same_at_both filler (blank (suc index) other found i inside) (
-                stays_inside i (
-                  omega only (inside,
-                    not_in_either (range field.offset field.layout.size)
-                      (range other.offset other.layout.size) (i - offset)
-                      (is_apart index other found) (omega only inside)))) in
-        (λ i outside.
-            same_at_both filler (stays_inside i (outside 0 field refl))
-              (keeps i λ index. outside (suc index)),
-          λ actual agrees.
-            (encodes_alike Describes memory field.layout value _ (λ i. actual (field.offset + i))
-                is_encoded
-                λ i inside.
-                  agrees 0 i field refl inside
-                  ∙ loads_alike filler (
-                      keeps (offset + field.offset + i) λ index other found. omega only (
-                        not_in_both (range field.offset field.layout.size)
-                          (range other.offset other.layout.size) (field.offset + i)
-                          (is_apart index other found) (omega only inside))),
-              all_encode actual λ index. agrees (suc index)))
+  tables_alike : (references : List Reference) (old new : ℕ → ℕ) (i : ℕ)
+      → new i ≡ old i
+      → with_tables references new i ≡ with_tables references old i
+  tables_alike [] _ _ _ same = same
+  tables_alike (latest ∷ earlier) old new i same =
+      let under = tables_alike earlier old new i same in
+      elim (is_table latest.target)
+        as (λ it.
+          store_if it latest (with_tables earlier new) i
+          ≡ store_if it latest (with_tables earlier old) i) [
+            | true ↦
+                stored_alike filler.address 8 latest.offset _ (with_tables earlier old)
+                  (with_tables earlier new) i under
+            | false ↦ under
+          ]
 
-    writes_next :
-        (value : Value) (values : Values) (offsets : ℕ → Option ℕ) (offset inner : ℕ)
-        (before middle after : Written)
-        → offsets 0 ≡ some inner
-        → WritesValue value (offset + inner) before middle
-        → WritesValues values (λ index. offsets (suc index)) offset middle after
-        → WritesValues (next_value value values) offsets offset before after
-    writes_next value values offsets offset inner before middle after has_inner first =
-        writes_next_in_place value values offsets offset before middle after λ _ is_place.
-          subst (λ n. WritesValue value (offset + n) before middle) (is_place inner has_inner) first
+  -- Nothing was written at this offset in between.
+  pub record SameAt (before after : Written) (i : ℕ) : Type 0 where
+    pub bytes : after.bytes i ≡ before.bytes i
+    pub references : (under : ℕ → ℕ)
+        → with_references filler.address after.references under i
+          ≡ with_references filler.address before.references under i
+    pub tables : (under : ℕ → ℕ)
+        → with_tables after.references under i ≡ with_tables before.references under i
 
-    writes_copies :
-        (Writes : (offset : ℕ) (before after : Written) → Type 0) (value : Value) (count : ℕ)
-        (offsets : ℕ → Option ℕ) (offset : ℕ) (before after : Written)
-        → ((at : ℕ) (old new : Written) → Writes at old new → WritesValue value at old new)
-        → WritesEach Writes count offsets offset before after
-        → WritesValues (to_values (repeat count value)) offsets offset before after
-    writes_copies _ _ zero offsets offset before _ _ same =
-        subst (WritesValues no_values offsets offset before) same
-          (writes_none offsets offset before)
-    writes_copies Writes value (suc count) offsets offset before after each
-          (inner, middle, has_inner, first, rest) =
-        writes_next value _ offsets offset inner before middle after has_inner
-          (each (offset + inner) before middle first)
-          (writes_copies Writes value count (λ index. offsets (suc index)) offset middle after each
-            rest)
+  pub same_at_once : (it : Written) (i : ℕ) → SameAt it it i
+  same_at_once _ _ = record { bytes = refl; references = λ _. refl; tables = λ _. refl }
 
-    mod _ (own : Concrete) (layout : Layout) (value : Value) (shape : ShapeId)
-        (describes : HasShape shape own)
-        (has_layout : layout_of program.declarations own ≡ some layout)
-        (parts : Parts program.declarations own layout value) where
-      is_laid_out : is_some (layout_of program.declarations own) ≡ true
-      is_laid_out = ap is_some has_layout
+  pub same_at_both : {a b c : Written} {i : ℕ} → SameAt a b i → SameAt b c i → SameAt a c i
+  same_at_both first second = record {
+    bytes = second.bytes ∙ first.bytes;
+    references = λ under. second.references under ∙ first.references under;
+    tables = λ under. second.tables under ∙ first.tables under;
+  }
 
-      field_is : (index : ℕ) (field : Field)
-          → get_elem? parts.fields index ≡ some field
-          → (ty : Concrete) × (field_at program.declarations own parts.variant index
-              ≡ some (field.offset, ty))
-            × (type_size program.declarations ty ≡ field.layout.size)
-            × (field.offset + field.layout.size ≤ layout.size)
-      field_is index field found =
-          let (ty, is_at, has_own) = parts.has_field index field found in
-          let has_size = size_of_layout program.declarations ty field.layout has_own in
-          (ty, is_at, has_size,
-            omega only (has_size, size_of_layout program.declarations own layout has_layout,
-              (field_has_layout program.declarations is_for_x86 own ty parts.variant index
-                field.offset is_laid_out is_at).1))
+  pub loads_alike : {before after : Written} {i : ℕ}
+      → SameAt before after i
+      → final_byte after i ≡ final_byte before i
+  loads_alike {before} {after} {i} same =
+      let loaded =
+        ap (λ n. n % 256)
+          (same.references after.bytes
+            ∙ filled_alike filler.address before.references before.bytes after.bytes i
+                same.bytes) in
+      ap (λ n. n % 256)
+        (same.tables (loaded_byte filler.address after)
+          ∙ tables_alike before.references (loaded_byte filler.address before)
+              (loaded_byte filler.address after) i loaded)
 
-      are_fields : AreFields parts.fields (shapes.offset shape parts.variant)
-      are_fields = record {
-        has_type_at = λ index field found.
-            let (ty, _, has_own) = parts.has_field index field found in (ty, has_own);
-        has_offset = λ index inner field found has_inner.
-            ap
-              (λ (it : Option (ℕ × Concrete)). elim it as (λ _. ℕ) [
-                | some place ↦ place.0
-                | none ↦ 0
-              ])
-              (sym (sound.field shape own parts.variant index inner describes has_inner).1
-                ∙ (parts.has_field index field found).1);
-        are_apart = λ j k a b order is_a is_b.
-            let (first, first_at, first_size, _) = field_is j a is_a in
-            let (second, second_at, second_size, _) = field_is k b is_b in
-            (λ i. overlap (range a.offset (sym first_size i)) (range b.offset (sym second_size i)))
-            ∙ fields_do_not_overlap program.declarations is_for_x86 own parts.variant j k
-                (a.offset, first) (b.offset, second) order first_at second_at;
-      }
+  abbrev pub IsBlank : Written → (offset size : ℕ) → Type 0
+  IsBlank it offset size =
+      (i : ℕ) → (offset ≤ i) × (i < offset + size) → SameAt nothing_written it i
 
-      writes_parts : (offset nans : ℕ) (bytes : Bytes) (before untagged : Written)
-          → encode_fields nans parts.fields parts.values ≡ some bytes
-          → WritesValues parts.values (shapes.offset shape parts.variant) offset before untagged
-          → IsBlank filler before offset layout.size
-          → (number : Option ℕ) → tag_for program.declarations own parts.variant ≡ number
-          → let after =
-              write_number
-                (offset + (tag_bytes program.declarations own).start)
-                (tag_bytes program.declarations own).size
-                number untagged in
-            SameOutside filler before after offset layout.size
-            × EncodesAs Describes memory layout value λ i. final_byte filler after (offset + i)
-      writes_parts offset nans bytes before untagged encodes wrote blank number is_number =
-          let place = tag_bytes program.declarations own in
-          let after = write_number (offset + place.start) place.size number untagged in
-          let is_inside : end_of place ≤ layout.size =
-            omega only (tag_is_inside program.declarations is_for_x86 own is_laid_out,
-              size_of_layout program.declarations own layout has_layout) in
-          let (keeps, all_encode) =
-            wrote parts.fields nans bytes encodes are_fields λ index field found i inside.
-              blank i (omega only (inside, (field_is index field found).3)) in
-          let is_clear : (n index : ℕ) (field : Field)
-              → number ≡ some n
-              → get_elem? parts.fields index ≡ some field
-              → overlap (range field.offset field.layout.size) place ≡ false =
-            λ n index field is_tagged found.
-              let (ty, is_at, has_size, _) = field_is index field found in
-              ap (λ size. overlap (range field.offset size) place) (sym has_size)
-              ∙ tag_is_clear program.declarations is_for_x86 own parts.variant index n
-                  (field.offset, ty) (is_number ∙ is_tagged) is_at in
-          (λ i outside.
-              same_at_both filler
-                (keeps i λ index field found. omega only (outside, (field_is index field found).3))
-                (number_stays_inside filler (offset + place.start) place.size number untagged i
-                  (omega only (outside, is_inside))),
-            parts_encode program.declarations is_for_x86 Describes memory own layout value _
-              (λ i. final_byte filler after (offset + i)) has_layout parts
-              (all_encode (λ i. final_byte filler after (offset + i))
-                λ index i field found inside.
-                  let same : offset + (field.offset + i) ≡ offset + field.offset + i =
-                    omega only inside in
-                  ap (final_byte filler after) same
-                  ∙ loads_alike filler (
-                      (elim number
-                          as (λ it.
-                            number ≡ it
-                            → SameAt filler untagged
-                                (write_number (offset + place.start) place.size it untagged)
-                                (offset + field.offset + i)) [
-                                  | none ↦ λ _. same_at_once filler untagged _
-                                  | some n ↦ λ is_tagged.
-                                      number_stays_inside filler (offset + place.start) place.size
-                                        (some n) untagged _
-                                        (omega only (
-                                          not_in_both (range field.offset field.layout.size) place
-                                            (field.offset + i)
-                                            (is_clear n index field is_tagged found)
-                                            (omega only inside)))
-                                ])
-                        refl))
-              λ n has_tag i inside.
-                let is_tagged = sym is_number ∙ has_tag in
-                let same : offset + place.start + i ≡ offset + (place.start + i) =
-                  omega only inside in
-                number_is_there filler (offset + place.start) place.size n untagged
-                  (λ j within. same_at_both filler (blank j (omega only (within, is_inside))) (
-                    keeps j λ index field found. omega only (within,
-                      not_in_either (range field.offset field.layout.size) place (j - offset)
-                        (is_clear n index field is_tagged found) (omega only within))))
-                  i inside
-                ∙ λ k.
-                    final_byte filler
-                      (write_number (offset + place.start) place.size (sym is_tagged k) untagged)
-                      (same k))
+  abbrev pub SameOutside : (before after : Written) (offset size : ℕ) → Type 0
+  SameOutside before after offset size =
+      (i : ℕ) → (i < offset) ⊎ (offset + size ≤ i) → SameAt before after i
 
-    writes_aggregate :
-        (own : Concrete) (variant offset : ℕ) (values : Values) (shape : ShapeId)
-        (before untagged : Written)
-        → HasShape shape own
-        → WritesValues values (shapes.offset shape variant) offset before untagged
-        → WritesValue (aggregate own variant values) offset before (
-            write_number
-              (offset + (shapes.tag shape).start)
-              (shapes.tag shape).size
-              (shapes.tag_of_variant shape variant)
-              untagged)
-    writes_aggregate own variant offset values shape before untagged has_shape wrote ty layout nans
-          bytes has_layout encodes blank =
-        let value = aggregate own variant values in
-        let (parts, fields, are_encoded) =
-          (composite_of_aggregate program.declarations is_for_x86 ty layout nans own variant values
-              bytes has_layout encodes).encoded
-            nans value bytes encodes in
-        let describes = subst⁻¹ (HasShape shape) (ap type_of parts.is_value) has_shape in
-        let tags = sound.tags shape ty describes (omega only parts.is_counted) in
-        let number = shapes.tag_of_variant shape variant in
-        subst⁻¹
-          (λ (place : Range).
-            let after = write_number (offset + place.start) place.size number untagged in
-            SameOutside filler before after offset layout.size
-            × EncodesAs Describes memory layout value λ i. final_byte filler after (offset + i))
-          tags.bytes
-          (writes_parts ty layout value shape describes has_layout parts offset nans fields before
-            untagged are_encoded
-            (subst⁻¹
-              (λ it.
-                WritesValues (values_in it) (shapes.offset shape (variant_in it)) offset before
-                  untagged)
-              parts.is_value wrote)
-            blank number
-            (sym (tags.number parts.variant (omega only (parts.is_counted, tags.count)))
-              ∙ ap (λ it. shapes.tag_of_variant shape (variant_in it)) parts.is_value))
+  pub number_stays_inside : (offset size : ℕ) (number : Option ℕ) (before : Written)
+      → SameOutside before (write_number offset size number before) offset size
+  number_stays_inside _ _ none before i _ = same_at_once before i
+  number_stays_inside offset size (some n) before i outside = record {
+    bytes = (stored_writes size offset n before.bytes).keeps i outside;
+    references = λ _. refl;
+    tables = λ _. refl;
+  }
 
-    shape_describes : (ty : Ty) (shape : ShapeId) (own : Concrete)
-        → shapes.shape ty ≡ some shape
-        → concrete static_context ty ≡ some own
-        → HasShape shape own
-    shape_describes ty shape _ has_shape is_own =
-        let (_, is_described, describes) = sound.shape ty shape has_shape in
-        from_some (HasShape shape) (sym is_described ∙ is_own) describes
+  pub number_is_there : (offset size n : ℕ) (before : Written)
+      → IsBlank before offset size
+      → HasDigits size n λ i. final_byte (write_number offset size (some n) before) (offset + i)
+  number_is_there offset size n before blank i inside =
+      omega only
+        ((blank (offset + i) (omega only inside)).tables
+            (loaded_byte filler.address (write_number offset size (some n) before)),
+          (blank (offset + i) (omega only inside)).references (stored size offset n before.bytes)
+            ∙ word_bytes-stored size offset n i before.bytes inside)
 
-    -- Blank bytes already encode a value of zeros.
-    mod _ (it : Written) where
-      abbrev IsThere : Value → Type 0
-      IsThere value = (offset : ℕ) → WritesValue value offset it it
+  pub zero_is_there : (offset size : ℕ) (it : Written)
+      → IsBlank it offset size
+      → HasDigits size 0 λ i. final_byte it (offset + i)
+  zero_is_there offset _ _ blank i inside =
+      ap (λ n. n % 256) (native.Nat.zero-div (256 ^ i))
+      ∙ sym (loads_alike (blank (offset + i) (omega only inside)))
 
-      abbrev AreThere : Values → Type 0
-      AreThere values =
-          (offsets : ℕ → Option ℕ) (offset : ℕ) → WritesValues values offsets offset it it
+  stored_zero : (count place : ℕ) (old : ℕ → ℕ) (i : ℕ) → old i ≡ 0 → stored count place 0 old i ≡ 0
+  unfolding stored
+  stored_zero zero _ _ _ blank = blank
+  stored_zero (suc count) place old i blank =
+      grind_qf only (stored_zero count (place + 1) old i blank)
 
-      next_is_there : (value : Value) (values : Values)
-          → IsThere value
-          → AreThere values
-          → AreThere (next_value value values)
-      next_is_there value values first rest offsets offset =
-          writes_next_in_place value values offsets offset it it it
-            (λ place _. first (offset + place)) (rest (λ index. offsets (suc index)) offset)
+  pub zero_changes_nothing : (offset size : ℕ) (number : Option ℕ) (it : Written) (i : ℕ)
+      → ((n : ℕ) → number ≡ some n → n ≡ 0)
+      → SameAt nothing_written it i
+      → SameAt (write_number offset size number it) it i
+  zero_changes_nothing _ _ none it i _ _ = same_at_once it i
+  zero_changes_nothing offset size (some n) it i is_zero blank = record {
+    bytes =
+        subst⁻¹ (λ m. it.bytes i ≡ stored size offset m it.bytes i) (is_zero n refl)
+          (blank.bytes ∙ sym (stored_zero size offset it.bytes i blank.bytes));
+    references = λ _. refl;
+    tables = λ _. refl;
+  }
 
-      copies_are_there :
-          (value : Value) (count : ℕ) → IsThere value → AreThere (to_values (repeat count value))
-      copies_are_there _ zero _ offsets offset = writes_none offsets offset it
-      copies_are_there value (suc count) each offsets offset =
-          next_is_there value _ each (copies_are_there value count each) offsets offset
+  mod _ (offset : ℕ) (target : Symbol) (addend : ℕ) (before : Written) where
+    pub reference_stays_inside :
+        SameOutside before (write_reference offset target addend before) offset 8
+    reference_stays_inside i outside = record {
+      bytes = refl;
+      references = λ under.
+          (stored_writes 8 offset (filler.address target + addend)
+              (with_references filler.address before.references under)).keeps
+            i outside;
+      tables = λ under.
+          let earlier = with_tables before.references under in
+          elim (is_table target)
+            as (λ it.
+              store_if it (record { offset = offset; target = target; addend = addend }) earlier i
+              ≡ earlier i) [
+                | true ↦ (stored_writes 8 offset (filler.word addend) earlier).keeps i outside
+                | false ↦ refl
+              ];
+    }
 
-      aggregate_is_there : (ty : Ty) (own : Concrete) (variant : ℕ) (values : Values)
-          → concrete static_context ty ≡ some own
-          → HasZeroTag shapes ty variant
-          → AreThere values
-          → IsThere (aggregate own variant values)
-      aggregate_is_there ty own variant values is_own (shape, has_shape, is_zero) fields offset at
-            layout nans bytes has_layout encodes blank =
-          let (_, tagged) =
-            writes_aggregate own variant offset values shape it it
-              (shape_describes ty shape own has_shape is_own) (fields _ offset) at layout nans bytes
-              has_layout encodes blank in
-          (λ i _. same_at_once filler it i,
-            encodes_alike Describes memory layout (aggregate own variant values) _ _ tagged
-              λ i inside. loads_alike filler (
-                zero_changes_nothing filler _ _ (shapes.tag_of_variant shape variant) it
-                  (offset + i) is_zero (blank (offset + i) (omega only inside))))
-
-      mutual
-        zero_is_written : (constant : Constant) (value : Value)
-            → IsZero shapes constant
-            → value_of_constant program placement item.id static_context constant ≡ some value
-            → IsThere value
-        zero_is_written (Constant.scalar_constant ty bits) value is_zero found =
-            λ offset. writes_scalar ty bits offset it it value (inl (is_zero, refl)) found
-        zero_is_written (aggregate_constant ty variant fields) _ (tag, are_zero) found =
-            let (own, is_own, more) = bind_found (concrete static_context ty) _ found in
-            let (values, are_values, is_value) =
-              bind_found (values_of_constants program placement item.id static_context fields) _
-                more in
-            from_some IsThere is_value (
-              aggregate_is_there ty own variant values is_own tag
-                (zeros_are_written fields values are_zero are_values))
-        zero_is_written (repeat_constant ty count element) _ (tag, is_zero) found =
-            let (own, is_own, more) = bind_found (concrete static_context ty) _ found in
-            let (each, is_each, is_value) =
-              bind_found (value_of_constant program placement item.id static_context element) _
-                more in
-            from_some IsThere is_value (
-              aggregate_is_there ty own 0 _ is_own tag
-                (copies_are_there each count (zero_is_written element each is_zero is_each)))
-        zero_is_written _ _ never _ = absurd never
-
-        zeros_are_written : (fields : Constants) (values : Values)
-            → AreZero shapes fields
-            → values_of_constants program placement item.id static_context fields ≡ some values
-            → AreThere values
-        zeros_are_written no_constants _ _ found =
-            from_some AreThere found λ offsets offset. writes_none offsets offset it
-        zeros_are_written (next_constant first rest) _ (is_zero, are_zero) found =
-            let (value, is_value, more) =
-              bind_found (value_of_constant program placement item.id static_context first) _
-                found in
-            let (others, are_others, are_values) =
-              bind_found (values_of_constants program placement item.id static_context rest) _
-                more in
-            from_some AreThere are_values (
-              next_is_there value others (zero_is_written first value is_zero is_value)
-                (zeros_are_written rest others are_zero are_others))
-
-    abbrev pub AreOwn : List (FunctionId × List TermIndex) → Type 0
-    AreOwn functions =
-        (it : FunctionId × List TermIndex)
-        → IsIn it functions
-        → IsIn it (function_constants item.initial)
-
-    mutual
-      pub writes_value : (it : Constant) (offset : ℕ) (before after : Written) (value : Value)
-          → WritesConstant shapes holder it offset before after
-          → value_of_constant program placement item.id static_context it ≡ some value
-          → AreOwn (function_constants it)
-          → WritesValue value offset before after
-      writes_value (Constant.scalar_constant ty bits) offset before after value wrote found _ =
-          writes_scalar ty bits offset before after value wrote found
-      writes_value (aggregate_constant ty variant fields) offset before after value
-            (shape, untagged, has_shape, wrote, is_after) found are_own =
-          let (own, is_own, more) = bind_found (concrete static_context ty) _ found in
-          let (values, are_values, is_value) =
-            bind_found (values_of_constants program placement item.id static_context fields) _
-              more in
-          from_some (λ it. WritesValue it offset before after) is_value
-            (subst (WritesValue (aggregate own variant values) offset before) is_after (
-              writes_aggregate own variant offset values shape before untagged
-                (shape_describes ty shape own has_shape is_own)
-                (writes_values fields (shapes.offset shape variant) offset before untagged values
-                  wrote are_values are_own)))
-      writes_value (repeat_constant ty count element) offset before _ value (inl (is_zero, same))
-            found _ =
-          subst (WritesValue value offset before) same
-            (zero_is_written before (repeat_constant ty count element) value is_zero found offset)
-      writes_value (repeat_constant ty count element) offset before after _
-            (inr (shape, untagged, has_shape, wrote, is_after)) found are_own =
-          let (own, is_own, more) = bind_found (concrete static_context ty) _ found in
-          let (each, is_each, is_value) =
-            bind_found (value_of_constant program placement item.id static_context element) _
-              more in
-          let values = to_values (repeat count each) in
-          from_some (λ it. WritesValue it offset before after) is_value
-            (subst (WritesValue (aggregate own 0 values) offset before) is_after (
-              writes_aggregate own 0 offset values shape before untagged
-                (shape_describes ty shape own has_shape is_own)
-                (writes_copies (WritesConstant shapes holder element) each count
-                  (shapes.offset shape 0) offset before untagged
-                  (λ at old new one. writes_value element at old new each one is_each are_own)
-                  wrote)))
-      writes_value (static_constant id addend) offset before after value wrote found _ =
-          let (position, is_position, is_value) =
-            bind_found (position_of id program.statics) _ found in
-          from_some (λ it. WritesValue it offset before after) is_value
-            (writes_pointer (pointer_into position (placement.of_static id + addend))
-              (Symbol.Static id) addend offset before after wrote
-              (ap (λ n. n + addend) (right.static_is_there id)) (are_real id position is_position))
-      writes_value (table_constant term) offset before after _ (addend, is_slot, wrote) found _ =
-          let (witness, is_witness, is_value) = bind_found (lookup environment term) _ found in
-          let origin = (placement.of_table item.id witness).0 + 1 in
-          let (is_there, is_described) =
-            right.vtable_is_there term addend witness is_slot is_witness in
-          from_some (λ it. WritesValue it offset before after) is_value
-            (writes_pointer (record { address = origin; provenance = to_table origin witness })
-              (Symbol.Shortcut holder.id) addend offset before after wrote is_there
-              (subst⁻¹ (λ it. Describes (to_table it witness)) is_there is_described))
-      writes_value (function_constant id (first ∷ rest)) offset before after _
-            (addend, is_slot, wrote) found _ =
-          let (values, are_values, is_value) =
-            bind_found (traverse (lookup environment) (first ∷ rest)) _ found in
-          let callee : Callee = record { id = id; generic_args = values } in
-          let origin = (placement.of_function item.id callee).0 + 1 in
-          let (is_there, is_described) =
-            right.instance_is_there id first rest addend values is_slot are_values in
-          from_some (λ it. WritesValue it offset before after) is_value
-            (writes_pointer (record { address = origin; provenance = to_function origin callee })
-              (Symbol.Shortcut holder.id) addend offset before after wrote is_there
-              (subst⁻¹ (λ it. Describes (to_function it callee)) is_there is_described))
-      writes_value (function_constant id []) offset before after value wrote found are_own =
-          let callee : Callee = record { id = id; generic_args = [] } in
-          let origin = (placement.of_function item.id callee).0 + 1 in
-          let (is_there, is_described) = right.function_is_there id (are_own (id, []) (inl refl)) in
-          from_some (λ it. WritesValue it offset before after) found
-            (writes_pointer (record { address = origin; provenance = to_function origin callee })
-              (Symbol.Descriptors id) 8 offset before after wrote (omega only is_there)
-              (subst⁻¹ (λ it. Describes (to_function it callee)) is_there is_described))
-
-      writes_values :
-          (fields : Constants) (offsets : ℕ → Option ℕ) (offset : ℕ) (before after : Written)
-          (values : Values)
-          → WritesFields shapes holder fields offsets offset before after
-          → values_of_constants program placement item.id static_context fields ≡ some values
-          → AreOwn (in_constants fields)
-          → WritesValues values offsets offset before after
-      writes_values no_constants offsets offset before after _ same found _ =
-          from_some (λ it. WritesValues it offsets offset before after) found
-            (subst (WritesValues no_values offsets offset before) same
-              (writes_none offsets offset before))
-      writes_values (next_constant first rest) offsets offset before after _
-            (inner, middle, has_inner, wrote_first, wrote_rest) found are_own =
-          let (value, is_value, more) =
-            bind_found (value_of_constant program placement item.id static_context first) _ found in
-          let (others, are_others, are_values) =
-            bind_found (values_of_constants program placement item.id static_context rest) _ more in
-          from_some (λ it. WritesValues it offsets offset before after) are_values
-            (writes_next value others offsets offset inner before middle after has_inner
-              (writes_value first (offset + inner) before middle value wrote_first is_value
-                λ it listed.
-                  are_own it (among_front (function_constants first) (in_constants rest) it listed))
-              (writes_values rest (λ index. offsets (suc index)) offset middle after others
-                wrote_rest are_others
-                λ it listed.
-                  are_own it (among_back (function_constants first) (in_constants rest) it listed)))
+    pub reference_is_there :
+        IsBlank before offset 8
+        → HasDigits 8
+            (cond (is_table target) (filler.word addend) (filler.address target + addend))
+            λ i. final_byte (write_reference offset target addend before) (offset + i)
+    reference_is_there blank i inside =
+        let plain = filler.address target + addend in
+        let loaded = loaded_byte filler.address (write_reference offset target addend before) in
+        let earlier = with_tables before.references loaded in
+        elim (is_table target)
+          as (λ it.
+            word_bytes (cond it (filler.word addend) plain) i
+            ≡ store_if it (record { offset = offset; target = target; addend = addend }) earlier
+                (offset + i)
+              % 256) [
+                | true ↦
+                    omega only (word_bytes-stored 8 offset (filler.word addend) i earlier inside)
+                | false ↦ omega only ((blank (offset + i) (omega only inside)).tables loaded,
+                    word_bytes-stored 8 offset plain i
+                      (with_references filler.address before.references before.bytes) inside)
+              ]

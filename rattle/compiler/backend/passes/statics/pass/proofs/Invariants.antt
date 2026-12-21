@@ -1,22 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Whole
-pub mod Types
-pub mod Steady
-pub mod Scalars
-pub mod Program
-pub mod Parts
-pub mod Bodies
-pub from Rattle.static_loads.crate.invariants.Bodies {𝓁} use bodies-fold_body
-pub from Rattle.static_loads.crate.invariants.Parts {𝓁} use
-    parts-along, parts-field_at, parts-scalars
-pub from Rattle.static_loads.crate.invariants.Program {𝓁} use
-    program-copy_declarations, program-fold_functions, program-fold_with
-pub from Rattle.static_loads.crate.invariants.Scalars {𝓁} use
-    scalars-add_all, scalars-statics, scalars-statics_among
-pub from Rattle.static_loads.crate.invariants.Steady {𝓁} use steady-spares_first, steady-steady_in
-pub from Rattle.static_loads.crate.invariants.Types {𝓁} use
-    types-add_pairs, types-is_same_term, types-term_at
-pub from Rattle.static_loads.crate.invariants.Whole {𝓁} use whole-bare_calls, whole-handed_on
+from RattleGenerated.Prelude use ThisTarget
+mod Bodies {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
+use Rattle.static_loads.crate.given {𝓁} as goal
+from Rattle.static_loads.specs.Nesting use Leads, place_of
+from Rattle.static_loads.specs.Scalars use Suits
+from RattleStaticReads.Folded use Scope
+
+abbrev pub bodies-fold_body : goal.bodies-fold_body-given {0}
+bodies-fold_body = record {
+  steps = λ now.
+      (scope : Scope)
+      → Suits now.statics.now now.own.now scope
+      → Leads scope (body_of now.args.body) (place_of now.rewrite);
+}

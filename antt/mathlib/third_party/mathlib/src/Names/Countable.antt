@@ -1,33 +1,35 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Countable`.
+-- What the library has under `CovBy`.
 
-pub from mathlib.Basic.Countable.Basic.Countable use
-    iff_Nonempty-Embedding, left_of_prod_of_Nonempty, prod-swap, right_of_prod_of_Nonempty
-pub from mathlib.Basic.Countable.Defs use Countable
-pub from mathlib.Basic.Countable.Defs.Countable use
-    encodes, exists_Injective_nat', iff_exists_Injective, iff_exists_Injectiveᵖ,
-    iff_exists_Surjective, intro, mere, mk, of_equiv
-pub from mathlib.Basic.Countable.Small.Countable use to_small
-pub from mathlib.Data.Set.Countable.Countable use to_Set
-pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Countable use borel_space
-pub from mathlib.MeasureTheory.Integral.Layercake.Countable use meas-le-ne-meas-lt
-pub from mathlib.MeasureTheory.SetAlgebra.Countable use generate_set_algebra
-pub from mathlib.Order.Filter.CountableInter.Countable use b_inter-mem, i_inter-mem, s_inter-mem
-pub from mathlib.Order.SuccPred.LinearLocallyFinite.Countable use
-    of_linear_order_locally_finite_order
-pub from mathlib.Topology.Compactness.Lindelof.Countable use
-    cover_nhds, cover_nhds-interior, lindelof_space, of_lindelof_of_discrete
-pub from mathlib.Topology.Compactness.SigmaCompact.Countable use
-    cover_nhds_of_sigma_compact, cover_nhds_within_of_sigma_compact
-pub from mathlib.Topology.Order.Basic.Countable use
-    image-gt-image-Iio, image-gt-image-Iio_within, image-gt-image-Ioi, image-gt-image-Ioi_within,
-    image-lt-image-Iio, image-lt-image-Iio_within, image-lt-image-Ioi, image-lt-image-Ioi_within,
-    of_isolated_left', set_of_pred-CovBy_left, set_of_pred-CovBy_right
-pub from mathlib.Topology.Order.LeftRightNhds.Countable use
-    set_of_pred_isolated_left, set_of_pred_isolated_left_within, set_of_pred_isolated_right,
-    set_of_pred_isolated_right_within
+pub from mathlib.Data.Finset.Grade.CovBy use
+    Finset-coe, Finset-val, card-Finset, card-Multiset, exists_Finset-cons, exists_Finset-erase,
+    exists_Finset-insert, exists_Multiset-cons
+pub from mathlib.Order.Atoms.CovBy use iff_IsAtom-Ici, iff_IsCoatom-Iic, is_atom, is_coatom, top_iff
+pub from mathlib.Order.Cover.CovBy use
+    Icc-eq, Ico-eq, Iio-eq, Ioc-eq, Ioi-eq, Ioo-eq, Ioo-eq-Ico, Ioo-eq-Ioc,
+    IsGlb-Ioi_of_LinearOrder, IsLub-Iio_of_LinearOrder, asymm, congr_left, congr_right, eq-or-eq,
+    eq_of_between, exists_Set-insert, exists_Set-sdiff-singleton, ge_of_gt, iff_Ioo-eq,
+    iff_WCovBy-and-lt, iff_WCovBy-and-ne, iff_WCovBy-and-not-le, iff_le_iff_lt_left,
+    iff_le_iff_lt_right, iff_lt-and-eq-or-eq, iff_lt_iff_le_left, iff_lt_iff_le_right, image,
+    irrefl, le, le_iff_lt_left, le_iff_lt_right, le_of_lt, lt, lt_iff_le_left, lt_iff_le_right, ne,
+    ne', of_dual, of_eq-or-eq, of_image, of_le_of_lt, of_lt_of_le, to_dual, trans_AntisymmRel,
+    unique_left, unique_right, wcov_by
+pub from mathlib.Order.Defs.PartialOrder use CovBy
+pub from mathlib.Order.Defs.PartialOrder.CovBy use fold, «unfold»
+pub from mathlib.Order.Grade.CovBy use grade, iff_lt-CovBy-grade
+pub from mathlib.Order.ModularLattice.CovBy use
+    inf_of_sup_left, inf_of_sup_of_sup_left, inf_of_sup_of_sup_right, inf_of_sup_right,
+    sup_of_inf-CovBy_left, sup_of_inf-CovBy_of_inf-CovBy_left, sup_of_inf-CovBy_of_inf-CovBy_right,
+    sup_of_inf-CovBy_right, sup_of_inf_left, sup_of_inf_of_inf_left, sup_of_inf_of_inf_right,
+    sup_of_inf_right
+pub from mathlib.Order.SuccPred.Basic.CovBy use pred-eq, succ-eq
+pub from mathlib.Order.SuccPred.Int.CovBy use int_cast
+pub from mathlib.Order.SuccPred.Nat.CovBy use coe-Fin
+pub from mathlib.RingTheory.LocalRing.Length.CovBy use length-base_change, length-restrict_scalars
+pub from mathlib.RingTheory.SimpleModule.Basic.CovBy use iff_quot-IsSimple
+pub from mathlib.Topology.Order.OrderClosed.CovBy use nhds_ge, nhds_gt, nhds_le, nhds_lt
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Countable.borel_space)
+pub ruleset simps = (mathlib.Order.Atoms.CovBy.top_iff, mathlib.Order.Cover.CovBy.irrefl)

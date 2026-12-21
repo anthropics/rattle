@@ -1,33 +1,34 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The line of this `com` leaves an implicit argument out (`I0 e`), so it is elaborated once and its term is moved under each tube
--- Under the tube's face `k = 1` a part of `V k A A (I0 e)` stands in a dead position,
--- where the kernel types nothing: the line is moved as it stands, and the kernel sees the declaration once.
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (j : 𝕀) → A [ j = 0 ↦ a | j = 1 ↦ b ]
-
-abbrev Fib {ℓ} : (A B : Type ℓ) (f : A → B) (b : B) → Type ℓ
-Fib A B f b = (a : A) × Path B (f a) b
-
-abbrev Contr {ℓ} : (C : Type ℓ) → Type ℓ
-Contr C = (c : C) × ((x : C) → Path C x c)
-
-abbrev Eqv {ℓ} : (A B : Type ℓ) → Type ℓ
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-abbrev I : {X : Type 1} → X → X
-I x = x
-
-abbrev I0 : {X : Type 0} → X → X
-I0 x = x
-
+-- The annotation's domain `Exf 2 1` meets `Exf (dbl ?k) ?k`. Conversion stops at `2 ≟ dbl ?k`, for the blank `k`. The pair is taken apart (docs/elaborator/s5
+-- §5.3, "A comparison stops where it must wait"), and `E3`'s second place decides `k`. Of two extension types not every place is looked at, so the pair
+-- is conversion's to judge, and it is run again at once, since what the first run stopped for is solved by now. Were it posted on `k`, nothing
+-- would wake it before the end of the declaration. The λ would stay stood for, `r` with it, and `λ z. z` would be refused against `P r`, "a type not yet
+-- determined", though no blank is undecided.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Box : ℕ → Type 0 where
-  bx : (n : ℕ) → Box n
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev comLine : (A : Type 0) (e : Eqv A A) (k : 𝕀) (v : V k A A e) → V k A A e
-comLine A e k v = com 0 1 (i. V k A A (I0 e)) v [ k = 1 ↦ j. v ]
+data E3 : ℕ → ℕ → Type 0 where
+  mk3 : (a b : ℕ) → E3 a b
+
+abbrev K : {A : Type 0} → A → Type 0 → Type 0
+K a B = B
+
+abbrev Exf : ℕ → ℕ → Type 0
+Exf a b = (i : 𝕀) → E3 a b [ i = 0 ↦ mk3 a b ]
+
+abbrev P : ℕ → Type 0
+P zero = ℕ → ℕ
+P (suc n) = ℕ
+
+abbrev pick : (m : ℕ) → (b : ℕ) → (((p : Exf m b) → K p ℕ) → ℕ) → ℕ
+pick m b f = f (λ p. zero)
+
+abbrev good : ℕ
+good = let k : ℕ = _ in let r : ℕ = pick (dbl k) k (λ (f : (p : Exf (suc (suc zero)) (suc zero)) → K p ℕ). zero) in let q : P r = λ z. z in zero

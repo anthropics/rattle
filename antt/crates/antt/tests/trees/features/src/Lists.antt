@@ -1,27 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from feat.Base use N, z, s, D, get, ◌≡◌, rfl
-from feat.Inst use n_d
+from feat.Base use N, z, D, get, get2, ◌≡◌, rfl
+from feat.Pass use n_d, m_d, o_d, both
+from feat.Inst use O, W, w, T, Boxed, boxed_d
 
-pub data Lst (A : Type 0) : Type 0 where
-  nil : Lst A
-  cons : A → Lst A → Lst A
+abbrev pub x : N
+x = get N
 
-instance abbrev pub l_d : {A : Type 0} ⦃a : D A⦄ → D (Lst A)
-l_d ⦃a⦄ = record { value = cons a.value nil }
+abbrev pub xo : O × N
+xo = get (O × N)
 
-abbrev pub x : Lst (Lst N)
-x = get (Lst (Lst N))
+abbrev pub two : N × N
+two = get2 N
 
-pub e : x ≡ cons (cons z nil) nil
-e = rfl
+abbrev pub at_t : T
+at_t = get T
 
-pub hl : ⦃s : IsSet N⦄ → IsSet (Lst N) → IsSet (N × Lst N)
-hl ⦃s⦄ l = hlevel (s, l)
+abbrev pub in_a_field : N
+in_a_field = w.f
 
-abbrev pub bytes : N
-bytes = 0x3
+pub sealed : Boxed
+sealed = get Boxed
 
-pub by_search : (n : N) → n ≡ n → n ≡ n
-by_search n h = assumption
+abbrev pub local : N
+local = let instance e = m_d in get N ⦃d = e⦄

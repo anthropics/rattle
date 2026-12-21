@@ -2,248 +2,106 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Retrying {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Rotations {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Existing.Words use value_is_within
-from Rattle.flat.specs.Lemmas.Fine.Flow.Nesting use repeats
-from Rattle.flat.specs.Lemmas.Readers.Values.Filling.Retrying use writes_retry
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from RattleLemmas.Proofs.Rules use bounds
-from native.List use set
-from std.Path use refl, sym, ◌∙◌
+from Rattle.flat.specs.Adding use Has
+from Rattle.flat.specs.Internal.Fine use IsSide
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, makes_after, makes_word, side_stays
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Rotating use
+    either_way, rotates_then_wraps, shifts_then_joins, turns_either_way
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use
+    calculates, calculates_then, grows, grows_by_one, grows_then, pushed, still
+from Rattle.flat_rules.specs.Lemmas.Giving use has_any
+from std.Bool use false
+from std.Logic use inl
+from std.Path use refl, ◌≡◌
 
-pub scalars-retrying-fetch-returns-then-not-is_scalar-clause-exists :
-    goal.scalars-retrying-fetch-returns-then-not-is_scalar-clause-exists-goal
-scalars-retrying-fetch-returns-then-not-is_scalar-clause-exists known = grind_qf
+pub scalars-rotations-push_rotation-returns-clause-fine :
+    goal.scalars-rotations-push_rotation-returns-clause-fine-goal
+scalars-rotations-push_rotation-returns-clause-fine known = λ fine (value, wide) turn.
+    makes_word
+      (record {
+        value = known.push.ensures.value;
+        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
+        keeps = known.push.ensures.keeps;
+      })
+      fine (value, any_side _ fine false) (grind_qf only (wide, turn), grind_qf only wide) refl
+      (inl refl)
 
-pub scalars-retrying-fetch-variable-requires : goal.scalars-retrying-fetch-variable-requires-goal
-scalars-retrying-fetch-variable-requires known = grind_qf
+pub scalars-rotations-rotate-returns-clause-meaning :
+    goal.scalars-rotations-rotate-returns-clause-meaning-goal
+scalars-rotations-rotate-returns-clause-meaning known = λ has.
+    let starts = has_any _ _ has in
+    let appends = known.push_rotation-bits.ensures.meaning in
+    let grown = grows_by_one (pushed appends) starts (refl, refl) in
+    calculates_then (calculates grown tt) (known.in_mode.ensures.meaning grown.has) λ _.
+      rotates_then_wraps known.args.ty known.args.value known.args.turn starts
+        (rw known.width.ensures.value at appends) grown
 
-pub scalars-retrying-fetch-label-requires : goal.scalars-retrying-fetch-label-requires-goal
-scalars-retrying-fetch-label-requires known = grind_qf
+pub scalars-rotations-rotate-returns-clause-fine :
+    goal.scalars-rotations-rotate-returns-clause-fine-goal
+scalars-rotations-rotate-returns-clause-fine known = λ fine (ty, value, wide) turn.
+    let same : known.width.result ≡ known.args.ty.size =
+      grind_qf only (known.width.ensures.value, wide) in
+    let (one, bits) =
+      known.push_rotation-bits.ensures.fine fine (value, rw same wide) (rw same turn) in
+    makes_after one (known.in_mode.ensures.fine one.are_fine (ty, bits))
 
-pub scalars-retrying-fetch-push-loaded-requires :
-    goal.scalars-retrying-fetch-push-loaded-requires-goal
-scalars-retrying-fetch-push-loaded-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.values 0 known.element-values.value 0 known.element-values.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.values 1 known.element-values-2.value 0
-        known.element-values-2.is) in
-    bridge.but known.element-values.value (
-      simp (same_0, same_1)
-        (rw
-            ((simp (same_0, same_1) at
-              (bridge.beside known.element-values.value known.op.ensures.value)).0)
-            (grind_qf only (known.requires.exist, known.requires.exist.0.0.0.has_any,
-              value_is_within known.args.values 0, known.variable.ensures.exists,
-              known.label.ensures.exists)),
-          refl))
+pub scalars-rotations-both_ways-returns-clause-meaning :
+    goal.scalars-rotations-both_ways-returns-clause-meaning-goal
+scalars-rotations-both_ways-returns-clause-meaning known = λ (value, up, down).
+    let raised = known.shift-high.ensures.adds value in
+    let one = grows raised in
+    let lowered = known.shift-low.ensures.adds (still one _ value) in
+    let joins = known.alu.ensures.meaning (still (grows lowered) _ raised.1) lowered.1 in
+    (grows_then (grows_then one (grows lowered)) (grows joins),
+      shifts_then_joins known.args.width known.args.value known.args.up known.args.down
+        (raised, known.shift-high.ensures.meaning value up)
+        (lowered, known.shift-low.ensures.meaning (still one _ value) (still one _ down)) joins)
 
-pub scalars-retrying-fetch-widen-first-requires :
-    goal.scalars-retrying-fetch-widen-first-requires-goal
-scalars-retrying-fetch-widen-first-requires known = grind_qf
+pub scalars-rotations-both_ways-returns-clause-fine :
+    goal.scalars-rotations-both_ways-returns-clause-fine-goal
+scalars-rotations-both_ways-returns-clause-fine known = λ fine (raised, (value, down), wide).
+    let (one, high) = known.shift-high.ensures.fine fine (raised, (refl, wide)) in
+    let (two, low) =
+      known.shift-low.ensures.fine one.are_fine
+        ((side_stays one value, side_stays one down), (refl, wide)) in
+    makes_after one (
+      makes_after two
+        (known.alu.ensures.fine two.are_fine ((side_stays two high, low), (refl, wide))))
 
-pub scalars-retrying-fetch-set-requires : goal.scalars-retrying-fetch-set-requires-goal
-scalars-retrying-fetch-set-requires known = search bounds
+pub scalars-rotations-rotate_by-returns-clause-meaning :
+    goal.scalars-rotations-rotate_by-returns-clause-meaning-goal
+scalars-rotations-rotate_by-returns-clause-meaning known = λ (value, count).
+    let zero = known.constant-zero.ensures.meaning (has_any _ _ value) in
+    let negates = known.alu-opposite.ensures.meaning zero.1 (still (grows zero) _ count) in
+    let two = grows_then (grows zero) (grows negates) in
+    let (up, down) =
+      either_way (Has known.borrow-alu.new) known.args.operator _ _
+        (still two _ count, negates.1) in
+    let (grown, both) =
+      known.both_ways-bits.ensures.meaning (still two _ value, rw known.ways-up.ensures.value up,
+        rw known.ways-up.ensures.value down) in
+    calculates_then (calculates (grows_then two grown) tt) (known.in_mode.ensures.meaning grown.has)
+      λ _ wraps.
+        turns_either_way known.args.ty known.args.value known.args.count zero negates grown wraps
+          known.args.operator (rw (known.ways-up.ensures.value, known.width.ensures.value) at both)
 
-pub scalars-retrying-fetch-start_loop-requires :
-    goal.scalars-retrying-fetch-start_loop-requires-goal
-scalars-retrying-fetch-start_loop-requires known = search bounds
-
-pub scalars-retrying-fetch-get-old-requires : goal.scalars-retrying-fetch-get-old-requires-goal
-scalars-retrying-fetch-get-old-requires known = search bounds
-
-pub scalars-retrying-fetch-push-new-requires : goal.scalars-retrying-fetch-push-new-requires-goal
-scalars-retrying-fetch-push-new-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.values 0 known.element-values.value 0 known.element-values.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.values 1 known.element-values-2.value 0
-        known.element-values-2.is) in
-    bridge.but known.element-values.value (
-      simp (same_0, same_1)
-        (rw
-            ((simp (same_0, same_1) at
-              (bridge.beside known.element-values.value known.op-2.ensures.value)).0)
-            (grind_qf only (known.requires.exist, known.requires.exist.0.0.0.has_any,
-              value_is_within known.args.values 1, known.variable.ensures.exists,
-              known.label.ensures.exists, known.push-loaded.ensures.exists,
-              known.widen-first.ensures.exists, known.set.ensures.exists,
-              known.start_loop.ensures.exists, known.get-old.ensures.exists)),
-          refl))
-
-pub scalars-retrying-fetch-push-there-requires :
-    goal.scalars-retrying-fetch-push-there-requires-goal
-scalars-retrying-fetch-push-there-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.values 0 known.element-values.value 0 known.element-values.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.values 1 known.element-values-2.value 0
-        known.element-values-2.is) in
-    bridge.but known.element-values.value (
-      simp (same_0, same_1)
-        (rw
-            ((simp (same_0, same_1) at
-              (bridge.beside known.element-values.value known.op-3.ensures.value)).0)
-            (grind_qf only (known.requires.exist, known.requires.exist.0.0.0.has_any,
-              value_is_within known.args.values 0, known.variable.ensures.exists,
-              known.label.ensures.exists, known.push-loaded.ensures.exists,
-              known.widen-first.ensures.exists, known.set.ensures.exists,
-              known.start_loop.ensures.exists, known.get-old.ensures.exists,
-              known.push-new.ensures.exists)),
-          refl))
-
-pub scalars-retrying-fetch-widen-found-requires :
-    goal.scalars-retrying-fetch-widen-found-requires-goal
-scalars-retrying-fetch-widen-found-requires known = search bounds
-
-pub scalars-retrying-fetch-set-2-requires : goal.scalars-retrying-fetch-set-2-requires-goal
-scalars-retrying-fetch-set-2-requires known = search bounds
-
-pub scalars-retrying-fetch-branch-requires : goal.scalars-retrying-fetch-branch-requires-goal
-scalars-retrying-fetch-branch-requires known = search bounds
-
-pub scalars-retrying-fetch-end_loop-requires : goal.scalars-retrying-fetch-end_loop-requires-goal
-scalars-retrying-fetch-end_loop-requires known = search bounds
-
-pub scalars-retrying-fetch-get-requires : goal.scalars-retrying-fetch-get-requires-goal
-scalars-retrying-fetch-get-requires known = search bounds
-
-pub scalars-retrying-fetch-returns-clause-meaning :
-    goal.scalars-retrying-fetch-returns-clause-meaning-goal
-scalars-retrying-fetch-returns-clause-meaning known = λ count name is.
-    let values = known.args.values in
-    let pointer = bridge.element_is values 0 known.element-values.value 0 known.element-values.is in
-    let operand =
-      bridge.element_is values 1 known.element-values-2.value 0 known.element-values-2.is in
-    rw known.end-l (
-      writes_retry known.args.l.old known.borrow-get-2.new values count name known.args.accessed _ _
-        (is, sym known.is_scalar.ensures.value ∙ known.if-not-is_scalar.is)
-        (rw (pointer, operand, ← known.width.ensures.value)
-          (record {
-            declared = known.borrow-variable.new;
-            labeled = known.borrow-label.new;
-            loaded = known.borrow-push.new;
-            widened = known.borrow-widen.new;
-            primed = known.borrow-set.new;
-            top = known.borrow-start_loop.new;
-            read = known.borrow-get.new;
-            combined = known.borrow-push-2.new;
-            tried = known.borrow-push-3.new;
-            narrowed = known.borrow-widen-2.new;
-            counted = known.borrow-set-2.new;
-            forked = known.borrow-branch.new;
-            closed = known.borrow-end_loop.new;
-            guess = known.variable.result;
-            again = known.label.result;
-            load = known.push-loaded.result;
-            first = known.widen-first.result;
-            old = known.get-old.result;
-            new = known.push-new.result;
-            there = known.push-there.result;
-            found = known.widen-found.result;
-            declares = (known.variable.ensures.meaning, known.variable.range);
-            labels = (known.label.ensures.meaning, known.label.range);
-            loads =
-                (record {
-                  value = known.push-loaded.ensures.value;
-                  pushes = rw known.op.ensures.value at known.push-loaded.ensures.pushes;
-                  keeps = known.push-loaded.ensures.keeps;
-                },
-                  known.push-loaded.range);
-            primes = record {
-              widens = known.widen-first.ensures.meaning;
-              makes = known.widen-first.ensures.fine;
-              varies = known.widen-first.ensures.varies;
-              sets = known.set.ensures.meaning;
-              refines = known.set.ensures.fine;
-            };
-            starts = known.start_loop.ensures.meaning;
-            reads = known.get-old.ensures.meaning;
-            combines = record {
-              value = known.push-new.ensures.value;
-              pushes = rw known.op-2.ensures.value at known.push-new.ensures.pushes;
-              keeps = known.push-new.ensures.keeps;
-            };
-            tries =
-                (record {
-                  value = known.push-there.ensures.value;
-                  pushes = rw known.op-3.ensures.value at known.push-there.ensures.pushes;
-                  keeps = known.push-there.ensures.keeps;
-                },
-                  known.push-there.range);
-            counts = record {
-              widens = known.widen-found.ensures.meaning;
-              makes = known.widen-found.ensures.fine;
-              varies = known.widen-found.ensures.varies;
-              sets = known.set-2.ensures.meaning;
-              refines = known.set-2.ensures.fine;
-            };
-            branches = known.branch.ensures.meaning;
-            refines = known.branch.ensures.fine;
-            goes_on = λ varies is_reached. (known.branch.ensures.aims varies is_reached).0;
-            ends = known.end_loop.ensures.meaning;
-            gives = known.get.ensures.meaning;
-          })))
-
-pub scalars-retrying-fetch-returns-clause-exists :
-    goal.scalars-retrying-fetch-returns-clause-exists-goal
-scalars-retrying-fetch-returns-clause-exists known =
-    let same_0 = sym (
-      bridge.element_is known.args.values 0 known.element-values.value 0 known.element-values.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.values 1 known.element-values-2.value 0
-        known.element-values-2.is) in
-    bridge.but known.element-values.value (simp (same_0, same_1, known.end-l) (search bounds, refl))
-
-pub scalars-retrying-fetch-returns-clause-flows :
-    goal.scalars-retrying-fetch-returns-clause-flows-goal
-scalars-retrying-fetch-returns-clause-flows known =
-    let same_0 = sym (
-      bridge.element_is known.args.values 0 known.element-values.value 0 known.element-values.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.values 1 known.element-values-2.value 0
-        known.element-values-2.is) in
-    bridge.but known.element-values.value (
-      simp (same_0, same_1, known.end-l)
-        (λ flow was. known.get.ensures.flows flow (
-            repeats (λ _. Unit) known.borrow-variable.new known.borrow-label.new
-              known.borrow-branch.new known.borrow-end_loop.new known.label.result (λ _ _ _ _ _. tt)
-              (grind_qf only (known.label.ensures.exists, known.push-loaded.ensures.exists,
-                known.widen-first.ensures.exists, known.set.ensures.exists,
-                known.start_loop.ensures.exists, known.get-old.ensures.exists,
-                known.push-new.ensures.exists, known.push-there.ensures.exists,
-                known.widen-found.ensures.exists, known.set-2.ensures.exists,
-                known.branch.ensures.exists, known.end_loop.ensures.exists))
-              known.borrow-set.new known.borrow-start_loop.new (known.label.ensures.flows.1,
-                λ it before. known.set.ensures.flows it (
-                  known.widen-first.ensures.flows it (
-                    known.push-loaded.ensures.flows
-                      (rw
-                        ((simp (same_0, same_1, known.end-l) at
-                          (bridge.beside known.element-values.value known.op.ensures.value)).0)
-                        refl)
-                      it before)))
-              known.start_loop.ensures.flows
-              (λ it (_, own) before. known.branch.ensures.flows it own (
-                known.set-2.ensures.flows it (
-                  known.widen-found.ensures.flows it (
-                    known.push-there.ensures.flows
-                      (rw
-                        ((simp (same_0, same_1, known.end-l) at
-                          (bridge.beside known.element-values.value known.op-3.ensures.value)).0)
-                        refl)
-                      it
-                      (known.push-new.ensures.flows
-                        (rw
-                          ((simp (same_0, same_1, known.end-l) at
-                            (bridge.beside known.element-values.value known.op-2.ensures.value)).0)
-                          refl)
-                        it (known.get-old.ensures.flows it before))))))
-              known.end_loop.ensures.flows flow tt
-              (((simp (same_0, same_1, known.end-l) at
-                  (bridge.beside known.element-values.value known.variable.ensures.flows)).0)
-                flow was)),
-          refl))
+pub scalars-rotations-rotate_by-returns-clause-fine :
+    goal.scalars-rotations-rotate_by-returns-clause-fine-goal
+scalars-rotations-rotate_by-returns-clause-fine known = λ fine (ty, (value, count), wide).
+    let same : known.width.result ≡ known.args.ty.size =
+      grind_qf only (known.width.ensures.value, wide) in
+    let (one, zero) = known.constant-zero.ensures.fine fine in
+    let (two, other) =
+      known.alu-opposite.ensures.fine one.are_fine ((zero, side_stays one count), (refl, refl)) in
+    let kept = side_stays two (side_stays one value) in
+    let (up, down) =
+      either_way (IsSide known.borrow-alu.new false) known.args.operator _ _
+        (side_stays two (side_stays one count), other) in
+    let (three, bits) = known.both_ways-bits.ensures.fine two.are_fine ((kept,
+        rw known.ways-up.ensures.value up),
+      (kept, rw known.ways-up.ensures.value down), rw same wide) in
+    makes_after one
+      (makes_after two (makes_after three (known.in_mode.ensures.fine three.are_fine (ty, bits))))

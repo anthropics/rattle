@@ -1,406 +1,390 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2024 Edward Watine. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Edward Watine
 -- Modified by Anthropic, 2026-12-13
 --
--- # Non-integrable functions
+-- # Ordinary hypergeometric function in a Banach algebra
 --
--- In this file we prove that the derivative of a function that tends to infinity is not interval
--- integrable, see `not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter` and
--- `not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured`. Then we apply the
--- latter lemma to prove that the function `λ x. x ⁻¹` is integrable on the interval between a and b
--- if and only if `a ≡ b` or `𝟘ℝ ∉ ⟦⟦ a ， b ⟧⟧`.
+-- In this file, we define `ordinary_hypergeometric`, the _ordinary_ or _Gaussian_ hypergeometric
+-- function in a topological algebra `𝔸` over a field `𝕂` given by: ₂F₁(a, b, c, x) = ∑_{n=0}^∞
+-- ((a)ₙ (b)ₙ / (c)ₙ) (xⁿ / n!), with (a)ₙ is the ascending Pochhammer symbol (see
+-- `asc_pochhammer`).
 --
--- ## Main results
+-- This file contains the basic definitions over a general field `𝕂`, as well as showing that terms
+-- of the series are zero if any of the `(a b c : 𝕂)` are sufficiently large non-positive integers,
+-- rendering the series finite. In this file "sufficiently large" means that `- n < a` for the
+-- `n`-th term, and similarly for `b` and `c`.
 --
--- * `not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured`: if `f` tends to
---   infinity along `𝓝≠ c` and f' = O(g) along the same filter, then `g` is not interval integrable
---   on any nontrivial interval between a and b with `c ∈ ⟦⟦ a ， b ⟧⟧`.
+-- - `ordinary_hypergeometric_series` is the `FormalMultilinearSeries` given above for some
+--   `a b c : 𝕂`
+-- - `ordinary_hypergeometric` is the sum of the series for some `x : 𝔸`
+-- - `ordinary_hypergeometric_series-eq-zero_of_neg_nat` shows that the `n`-th term of the series is
+--   zero if any of the parameters are sufficiently large non-positive integers
 --
--- * `not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter`: a version of
---   `not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured` that works for
---   one-sided neighborhoods;
+-- ## `RcLike 𝕂`
 --
--- * `not-IntervalIntegrable_of_sub-inv-IsBigO_punctured`: if 1 / (x - c) = O(f) as `x → c`,
---   `x ≢ c`, then `f` is not interval integrable on any nontrivial interval between a and b with
---   `c ∈ ⟦⟦ a ， b ⟧⟧`;
+-- If we have `RcLike 𝕂`, then we show that the latter result is an iff, and hence prove that the
+-- radius of convergence of the series is unity if the series is infinite, or `⊤` otherwise.
 --
--- * `IntervalIntegrable.sub-inv_iff`, `IntervalIntegrable.inv_iff`: integrability conditions for
---   `(x - c) ⁻¹` and `x ⁻¹`.
+-- - `ordinary_hypergeometric_series-eq-zero_iff` is iff variant of the result that the `n`-th term
+--   of the series is zero if any of the parameters are sufficiently large non-positive integers
+-- - `ordinary_hypergeometric_series-radius-eq-one` proves that the radius of convergence of the
+--   `ordinary_hypergeometric_series` is unity under non-trivial parameters
+--
+-- ## References
+--
+-- See <https://en.wikipedia.org/wiki/Hypergeometric_function>.
 --
 -- ## Tags
 --
--- integrable function
+-- hypergeometric, gaussian, ordinary
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Analysis.Asymptotics.Basic use is_big_o-norm-norm
-use mathlib.Analysis.Asymptotics.Basic.IsBigO
-from mathlib.Analysis.Asymptotics.Defs use ◌=O⟨◌⟩◌
-use mathlib.Analysis.Asymptotics.Defs.IsBigOWith
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivAtᵖ, deriv
-from mathlib.Analysis.Calculus.Deriv.Comp use fderiv-comp-deriv
-use mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAtᵖ
-use mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap
-use mathlib.Analysis.Calculus.FDeriv.Measurable.AeStronglyMeasurable
-from mathlib.Analysis.Normed.Group.Completion use
-    UniformSpace-Completion-has_norm, UniformSpace-Completion-normed_add_comm_group
-from mathlib.Analysis.Normed.Module.Completion use UniformSpace-Completion-normed_space
-from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometry-fun_like-coe
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
+use mathlib.Algebra.Field.Defs.DivisionRing
+use mathlib.Algebra.Group.Semigroup.CommSemigroup
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
+from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
+from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Measure use
-    basics, complete_lattices, fields, measures, modules, normed_spaces, order_topologies,
-    ordered_modules, ordered_rings, real_numbers, sets
-use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
-use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use norm-integral-le-integral-norm, ∫∈∂
-from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_mono_Set, set_integral_mono_on
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    IntervalIntegrable, interval_integral-norm-integral-eq-norm-integral-u_ioc
-from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
-    interval_integral-integral-deriv-eq-sub
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-mem
-use mathlib.MeasureTheory.Measure.Restrict.Measure
-from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use restrict-Ioi-eq-restrict-Ici
-use mathlib.Order.Basic.Lt
-from mathlib.Order.Filter.Interval use
-    Filter-OrdConnected-tendsto_icc, Filter-tendsto_icc_at_top_at_top
-from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_iio, Set-ord_connected_ioi
-from mathlib.Order.Interval.Set.UnorderedInterval use Ι, ⟦⟦◌，◌⟧⟧
-from mathlib.Order.Max use no_top_order_of_no_max_order
-from mathlib.Order.MinMax use min-lt-max
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Analysis use
+    algebras, basics, fields, inner_product_spaces, ordered_rings, rationals, real_field
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddZero-to_zero, DivisionRing-to_ring, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero,
-    NegZeroClass-to_zero, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul_nonneg, one-div, one-ne-zero, smul-eq-mul,
-    sub-le_iff_le-add', sub-ne-zero, sub-zero, sub_self
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_zero, Algebra, Algebra-to_module, Algebra-to_smul,
+    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
+    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, GroupWithZero-to_div_inv_monoid,
+    InvOneClass-to_inv, Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulOne-to_one, MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-has_lt,
+    NegZeroClass-to_neg, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_sub_neg_monoid, div-one, inv-eq-zero, inv-one, is_domain_of_semifield,
+    mul-eq-zero, mul-one, mul_assoc, mul_comm, neg-neg, one-mul, one-ne-zero, one-smul, pow-zero,
+    smul-zero, zero-pow, ℕ↑
 from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_seminormed_add_group, NormedField-to_field, NormedSpace, Real-add_comm_group,
-    Real-densely_normed_field, Real-div_inv_monoid, Real-normed_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top,
-    norm, norm-sub-norm-le, norm_nonneg, ℝ, 𝟘ℝ, ‖◌‖
+    DenselyNormedField-to_normed_field, EnnReal-has_one, NnReal-nontrivial, NnReal-semiring,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra, NormedAlgebra-to_algebra,
+    NormedAlgebra-to_normed_space, NormedDivisionRing, NormedDivisionRing-to_division_ring,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedRing-to_seminormed_ring, RcLike, Real-field, SeminormedAddGroup-to_norm,
+    SeminormedRing-to_pseudo_metric_space, norm-inv, norm-mul, norm-ne-zero_iff, norm-one,
+    normed_algebra_rat, ℝ, ∞, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, fun_ext, in_all, in_and, in_eq, obtain, or_elim, or_inl, or_inr,
-    subst, sym, Ω, ∀ᵖ, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, inf-le_left, le-inf, le_rfl,
-    le_trans, ne_of_gt, ne_of_mem_of_not-mem, nonempty_of_inhabited, not-le_of_gt, set_of, ◌⊆◌,
-    ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Prelude.Measure use ae_of_all, second_countable_topology_either_of_left, volume
+    Coded, ap, dec, fun_ext, obtain, or_elim, or_inl, or_inr, refl, suc, sym, zero, ℕ, ∃, ∥∥₁_map,
+    𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Nat-decidable_eq, Nat-preorder
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-fun_like-coe, EMetricSpace-to_pseudo_emetric_space,
-    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Filter-complete_lattice,
-    Filter-has_membership, Icc-mem-nhds_ge_of_mem, Icc-mem-nhds_le_of_mem, NeBot, Tendsto, at_top,
-    nhds_within, nhds_within_mono, tendsto_icc_class_nhds, tendsto_ixx_nhds_within, ∀ᶠ, ◌=ᶠ⟨◌⟩◌,
-    ◌×ᶠ◌, ◌→L⟨◌⟩◌, 𝓝<◌, 𝓝>◌, 𝓝≠◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Algebra.GroupCompletion use UniformSpace-Completion-has_module
-from mathlib.Topology.NhdsWithin use sdiff-mem-nhds_within-sdiff, self_mem-nhds_within
-from mathlib.Topology.Order.DenselyOrdered use nhds_lt_ne_bot
-from mathlib.Topology.UniformSpace.Completion use
-    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space
+    IsTopologicalRing, SMulCommClass-continuous_const_smul, Tendsto, TopologicalSpace, at_top, 𝓝◌
+from mathlib.RingTheory.Polynomial.Pochhammer use
+    asc_pochhammer, asc_pochhammer-eval-eq-zero_iff, asc_pochhammer-succ-eval
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.Algebra.InfiniteSum.Constructions use tsum-pi-single
+from mathlib.Topology.Algebra.InfiniteSum.Defs use tsum_along, ∑'◌
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like-coe,
+    ContinuousMultilinearMap-has_zero
+use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
+from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Continuous use sub_right
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-mod ContinuousOn where
-  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.ContinuousOn use
-      interval_integrable
-  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousOn use inv₀
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, and, exists, mono
-  pub from mathlib.Order.Filter.SmallSets.Eventually use small_sets
-mod EventuallyEq where
-  pub from mathlib.Analysis.Asymptotics.Basic.EventuallyEq use is_big_o
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use rfl
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Ici-mem-at_top, Ioi-mem-at_top
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use mem-prod_self_iff
-  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem, le-principal_iff
-  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset, mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.Interval.Filter use TendstoIxxClass
-  pub from mathlib.Order.Filter.Prod.Filter use tendsto-fst, tendsto-snd
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallySubsetᵖ
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub-const
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, differentiable_at, id
-  pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasDerivAt use Tendsto-nhds_ne
-  pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.HasDerivAt use log
-pub mod IntervalIntegrable where
-  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use
-      def', iff, iff', norm, refl
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      Tendsto-log-at_top, Tendsto-log-nhds_ne-zero, log
-  pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.Real use HasDerivAt-log
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_right
-  pub from mathlib.Data.Set.Prod.Set use prod-subset_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici
-  unfoldable pub from mathlib.Data.Set.Defs.Set use diff, inter, singleton
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioi
-  unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc, u_ioc
-
-  pub mod Ici where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use sdiff_left
-
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use sdiff_right
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Icc_self
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
+mod FormalMultilinearSeries where
+  pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
+      radius, radius-eq-top_of_forall_image-add-eq-zero
+  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use
+      of_scalars-eq-zero, of_scalars-radius-eq_of_Tendsto, of_scalars_apply_eq, of_scalars_apply_eq'
+  unfoldable pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use sum
+  unfoldable pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use of_scalars
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-ne-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
 mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Real.Tendsto use norm-at_top-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use abs-at_bot-at_top
-  pub from mathlib.Order.Filter.Interval.Tendsto use u_icc
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr, eventually, mono_left
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use add-mul-div-add-mul-at_top-nhds
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
 
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+mod _ {ℓ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ where
+  -- The coefficients in the ordinary hypergeometric sum.
+  abbrev pub ordinary_hypergeometric_coefficient : ⦃f𝕂 : Field 𝕂⦄ → 𝕂 → (b c : 𝕂) (n : ℕ) → 𝕂
+  ordinary_hypergeometric_coefficient a b c n =
+      (ℕ↑ (n !)) ⁻¹
+      * Polynomial.eval a (asc_pochhammer 𝕂 n)
+      * Polynomial.eval b (asc_pochhammer 𝕂 n)
+      * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹
 
-  pub mod Completion where
-    pub from mathlib.Analysis.Normed.Module.Completion.UniformSpace.Completion use to_complₗᵢ
+  -- `ordinary_hypergeometric_series 𝔸 a b c`, for a, b, c in `𝕂`, is a `FormalMultilinearSeries`.
+  -- Its sum is the `ordinary_hypergeometric` map.
+  unfoldable pub ordinary_hypergeometric_series {κ} :
+      (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : Field 𝕂⦄ ⦃r𝔸 : Ring 𝔸⦄ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄
+      ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
+      → 𝕂
+      → (b c : 𝕂) → FormalMultilinearSeries 𝕂 𝔸 𝔸
+  ordinary_hypergeometric_series 𝔸 a b c =
+      FormalMultilinearSeries.of_scalars 𝔸 (ordinary_hypergeometric_coefficient a b c)
 
--- If `f` is eventually differentiable along a nontrivial filter `l : Filter ℝ` that is generated
--- by convex sets, the norm of `f` tends to infinity along `l`, and f' = O(g) along `l`, where `f'`
--- is the derivative of `f`, then `g` is not integrable on any set `k` belonging to `l`.
--- Auxiliary version assuming that `E` is complete.
-pub not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter_aux {ℓ κ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃cplE : CompleteSpace E⦄ {f : ℝ → E}
-    {g : ℝ → F} {k : Set ℝ} (l : Filter ℝ) ⦃nel : NeBot l⦄
-    ⦃til : Filter.TendstoIxxClass Set.Icc l l⦄ (hl : k ∈ l) (hd : ∀ᶠ l λ x. DifferentiableAtᵖ ℝ f x)
-    (hf : Tendsto (λ x. ‖ f x ‖) l at_top) (hfg : deriv f =O⟨ l ⟩ g)
-    → ¬ IntegrableOn g k volume
-unfolding EventuallyLeᵖ Filter.EventuallySubsetᵖ IntegrableOnᵖ Set.u_icc Set.u_ioc ◌≤ᵖ◌
-not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter_aux {f} {g} {k} l hl hd hf hfg hgi =
-    obtain (IsBigO.exists_nonneg hfg) λ C (C₀, hC).
-      obtain
-        (Filter.mem-prod_self_iff.0 (mem (
-            Tendsto.eventually (Tendsto.u_icc Filter.tendsto-fst Filter.tendsto-snd) (
-              Eventually.small_sets
-                (Eventually.and (Eventually.and hd (IsBigOWith.bound hC)) (ev hl))))))
-        λ s (hsl, hs). obtain (Set.Nonempty.unfold (Filter.Nonempty-of_mem hsl)) λ c hc.
-          obtain
-            (Eventually.exists (
-              Eventually.and
-                (Tendsto.eventually hf
-                  (Eventually.gt-at_top (‖ f c ‖ + ∫∈∂ k volume λ y. C * ‖ g y ‖)))
-                (ev hsl)))
-            λ d hd.
-              let Q : (z : ℝ)
-                  → z ∈ ⟦⟦ c ， d ⟧⟧
-                  → El ((DifferentiableAtᵖ ℝ f z ∧ᵖ ‖ deriv f z ‖ ≤ᵖ C * ‖ g z ‖) ∧ᵖ z ∈ᵖ k) =
-                λ z hz. unfold Set ◌∈ᵖ◌ in Set.prod-subset_iff.0 hs c hc d (hd ⬝₁) ⬝ z ⬝ hz in
-              let hgi' : IntegrableOn (λ x. C * ‖ g x ‖) k volume =
-                subst (λ G. Integrable G (Measure.restrict volume k))
-                  (fun_ext λ x. smul-eq-mul C (‖ g x ‖))
-                  (Integrable.smul C (Integrable.norm hgi)) in
-              let hsub' : Ι c d ⊆ k =
-                Set.Subset.trans Set.Ioc.subset-Icc_self (Set.Subset.fold λ z hz. Q z hz ⬝₁) in
-              let hgc = IntegrableOn.mono_Set hgi' hsub' in
-              let hg : (x : ℝ) → x ∈ Ι c d → ‖ deriv f x ‖ ≤ C * ‖ g x ‖ =
-                λ z hz. Q z (Set.Subset.unfold Set.Ioc.subset-Icc_self z hz) ⬝₀ ⬝₁ in
-              let hfi : IntervalIntegrable (deriv f) volume c d = IntervalIntegrable.iff.1 (
-                Integrable.mono' hgc (AeStronglyMeasurable.deriv f _)
-                  (Eventually.mono (ae-restrict-mem MeasurableSet.u_ioc) hg)) in
-              not-le_of_gt (hd ⬝₀) (
-                (sub-le_iff_le-add' {α = ℝ}).0 (
-                  le_trans {α = ℝ} (norm-sub-norm-le (f d) (f c)) (
-                    le_trans {α = ℝ}
-                      (subst (λ x. ‖ f d - f c ‖ ≤ x)
-                        (ap norm (
-                            sym
-                              (interval_integral-integral-deriv-eq-sub (λ z hz. Q z hz ⬝₀ ⬝₀) hfi))
-                          ∙ interval_integral-norm-integral-eq-norm-integral-u_ioc (deriv f))
-                        (le_rfl {α = ℝ}))
-                      (le_trans {α = ℝ} (norm-integral-le-integral-norm (deriv f)) (
-                        le_trans {α = ℝ}
-                          (set_integral_mono_on
-                            (IntervalIntegrable.def' (IntervalIntegrable.norm hfi)) hgc
-                            MeasurableSet.u_ioc hg)
-                          (set_integral_mono_Set hgi'
-                            (ae_of_all _ λ x. mul_nonneg {α = ℝ} C₀ (norm_nonneg (g x)))
-                            (ae_of_all _ λ x. in_all (Set.Subset.unfold hsub' x))))))))
-  where
-    ev : {t : Set ℝ} → t ∈ l → ∀ᶠ l λ x. x ∈ᵖ t
-    ev h = unfold Eventuallyᵖ Set ◌∈ᵖ◌ in h
+mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : Field 𝕂⦄
+    ⦃r𝔸 : Ring 𝔸⦄ where
+  mod _ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ where
+    -- `ordinary_hypergeometric : (a b c : 𝕂) → 𝔸 → 𝔸` is the ordinary hypergeometric map, defined
+    -- as the sum of the `FormalMultilinearSeries` `ordinary_hypergeometric_series 𝔸 a b c`.
+    --
+    -- Note that this takes the junk value `𝟘` outside the radius of convergence and for the poles.
+    unfoldable pub ordinary_hypergeometric : 𝕂 → (b c : 𝕂) (x : 𝔸) → 𝔸
+    ordinary_hypergeometric a b c x =
+        FormalMultilinearSeries.sum (ordinary_hypergeometric_series 𝔸 a b c) x
 
-    mem : {p : ℝ × ℝ → Ω} → ∀ᶠ (l ×ᶠ l) p → set_of p ∈ l ×ᶠ l
-    mem h = unfold Eventuallyᵖ in h
+    pub ordinary_hypergeometric_series_apply_eq : (a b c : 𝕂) (x : 𝔸) (n : ℕ)
+        → ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ (λ _. x)
+          ≡ ((ℕ↑ (n !)) ⁻¹
+              * Polynomial.eval a (asc_pochhammer 𝕂 n)
+              * Polynomial.eval b (asc_pochhammer 𝕂 n)
+              * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
+            • x ^ n
+    unfolding ordinary_hypergeometric_series
+    ordinary_hypergeometric_series_apply_eq a b c x n =
+        FormalMultilinearSeries.of_scalars_apply_eq _ x n
 
-mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃nE : NormedSpace ℝ E⦄ ⦃gF : NormedAddCommGroup F⦄ {f : ℝ → E} {g : ℝ → F} where
-  pub not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter :
-      {k : Set ℝ} (l : Filter ℝ) ⦃nel : NeBot l⦄ ⦃til : Filter.TendstoIxxClass Set.Icc l l⦄
-      (hl : k ∈ l) (hd : ∀ᶠ l λ x. DifferentiableAtᵖ ℝ f x) (hf : Tendsto (λ x. ‖ f x ‖) l at_top)
-      (hfg : deriv f =O⟨ l ⟩ g)
-      → ¬ IntegrableOn g k volume
-  unfolding DFunLike.coe EventuallyEqᵖ LinearIsometry.to_continuous_linear_map
-  not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter l hl hd hf hfg =
-      let a = UniformSpace.Completion.to_complₗᵢ in
-      let t = LinearIsometry.to_continuous_linear_map a in
-      let n : (y : E) → ‖ ⟦ a ⟧ y ‖ ≡ ‖ y ‖ = LinearIsometry.norm-map a in
-      let h : (λ x. ‖ deriv (λ y. ⟦ a ⟧ (f y)) x ‖) =ᶠ⟨ l ⟩ (λ x. ‖ deriv f x ‖) =
-        Eventually.mono hd λ x hx. in_eq (
-          ap ‖◌‖ (
-            fderiv-comp-deriv x (ContinuousLinearMap.differentiable_at t) hx
-            ∙ ap (λ (L : E →L⟨ ℝ ⟩ UniformSpace.Completion E). ⟦ L ⟧ (deriv f x))
-                (ContinuousLinearMap.fderiv t))
-          ∙ n (deriv f x)) in
-      not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter_aux l hl
-        (Eventually.mono hd λ x. DifferentiableAt.comp x (ContinuousLinearMap.differentiable_at t))
-        (Tendsto.congr (λ x. sym (n (f x))) hf)
-        (IsBigO.trans (is_big_o-norm-norm.0 (EventuallyEq.is_big_o h)) hfg)
+    -- This naming follows the convention of `NormedSpace.exp_series_apply_eq'`.
+    pub ordinary_hypergeometric_series_apply_eq' : (a b c : 𝕂) (x : 𝔸)
+        → Path
+            (ℕ → 𝔸)
+            (λ n. ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ λ _. x)
+            λ n.
+              ((ℕ↑ (n !)) ⁻¹
+                * Polynomial.eval a (asc_pochhammer 𝕂 n)
+                * Polynomial.eval b (asc_pochhammer 𝕂 n)
+                * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
+              • x ^ n
+    unfolding ordinary_hypergeometric_series
+    ordinary_hypergeometric_series_apply_eq' a b c x =
+        FormalMultilinearSeries.of_scalars_apply_eq' _ x
 
-  -- If `f` is eventually differentiable along a nontrivial filter `l : Filter ℝ` that is generated
-  -- by convex sets, the norm of `f` tends to infinity along `l`, and f' = O(g) along `l`, where
-  -- `f'` is the derivative of `f`, then `g` is not integrable on any interval between a and b such
-  -- that `⟦⟦ a ， b ⟧⟧ ∈ l`.
-  pub not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter :
-      {a b : ℝ} (l : Filter ℝ) ⦃nel : NeBot l⦄ ⦃til : Filter.TendstoIxxClass Set.Icc l l⦄
-      (hl : ⟦⟦ a ， b ⟧⟧ ∈ l) (hd : ∀ᶠ l λ x. DifferentiableAtᵖ ℝ f x)
-      (hf : Tendsto (λ x. ‖ f x ‖) l at_top) (hfg : deriv f =O⟨ l ⟩ g)
-      → ¬ IntervalIntegrable g volume a b
-  not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter l hl hd hf hfg hi =
-      not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter l hl hd hf hfg
-        ((IntervalIntegrable.iff' (enorm-ne-top {E = F})).0 hi)
+    pub ordinary_hypergeometric-sum-eq : (a b c : 𝕂) (x : 𝔸)
+        → FormalMultilinearSeries.sum (ordinary_hypergeometric_series 𝔸 a b c) x
+          ≡ ∑' λ (n : ℕ).
+            ((ℕ↑ (n !)) ⁻¹
+              * Polynomial.eval a (asc_pochhammer 𝕂 n)
+              * Polynomial.eval b (asc_pochhammer 𝕂 n)
+              * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
+            • x ^ n
+    unfolding FormalMultilinearSeries.sum
+    ordinary_hypergeometric-sum-eq a b c x = simp ordinary_hypergeometric_series_apply_eq
 
-  -- If `a ≢ b`, `c ∈ ⟦⟦ a ， b ⟧⟧`, `f` is differentiable in the neighborhood of `c` within
-  -- `⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ`, `‖ f x ‖ → ∞` as `x → c` within `⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ`, and f' = O(g)
-  -- along `𝓝⟨ ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ⟩ c`, where `f'` is the derivative of `f`, then `g` is not
-  -- interval integrable on the interval between a and b.
-  pub not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_within_sdiff-singleton :
-      {a b c : ℝ} (hne : a ≢ b) (hc : c ∈ ⟦⟦ a ， b ⟧⟧)
-      (h_deriv : ∀ᶠ (𝓝⟨ ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ⟩ c) λ x. DifferentiableAtᵖ ℝ f x)
-      (h_infty : Tendsto (λ x. ‖ f x ‖) (𝓝⟨ ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ⟩ c) at_top)
-      (hg : deriv f =O⟨ 𝓝⟨ ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ⟩ c ⟩ g)
-      → ¬ IntervalIntegrable g volume a b
-  unfolding Set Set.Icc Set.Ico Set.Ioc Set.u_icc nhds_within ◌∈ᵖ◌
-  not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_within_sdiff-singleton {a} {b} {c}
-        hne hc h_deriv h_infty hg =
-      or_elim (Lt.lt-gt-or-lt (min-lt-max.1 hne) c)
-        (λ hlt. go (𝓝< c) inf-le_left (
-          rw (← Set.Iic.sdiff_right)
-            (sdiff-mem-nhds_within-sdiff (Icc-mem-nhds_le_of_mem (in_and hlt (hc ⬝₁))) ｛ c ｝ˢ)))
-        λ hlt. go (𝓝> c) inf-le_left (
-          rw (← Set.Ici.sdiff_left)
-            (sdiff-mem-nhds_within-sdiff (Icc-mem-nhds_ge_of_mem (in_and (hc ⬝₀) hlt)) ｛ c ｝ˢ))
+    pub ordinary_hypergeometric-eq-tsum : (a b c : 𝕂)
+        → ordinary_hypergeometric a b c ≡ λ x. ∑' λ (n : ℕ).
+          ((ℕ↑ (n !)) ⁻¹
+            * Polynomial.eval a (asc_pochhammer 𝕂 n)
+            * Polynomial.eval b (asc_pochhammer 𝕂 n)
+            * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
+          • x ^ n
+    unfolding FormalMultilinearSeries.sum ordinary_hypergeometric tsum_along
+    ordinary_hypergeometric-eq-tsum a b c = simp ordinary_hypergeometric-sum-eq
+
+  pub ordinary_hypergeometric_series_apply_zero :
+      ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ (a b c : 𝕂)
+      (n : ℕ)
+      → ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ (λ _. 𝟘) ≡ Pi.single₁ 0 𝟙 n
+  unfolding Nat.factorial asc_pochhammer ordinary_hypergeometric_series
+  ordinary_hypergeometric_series_apply_zero a b c zero =
+      rw (FormalMultilinearSeries.of_scalars_apply_eq {E = 𝔸} _ 𝟘 0, Nat.cast-one {R = 𝕂},
+        inv-one {G = 𝕂}, Polynomial.eval-one {x = a}, mul-one {M = 𝕂} 𝟙,
+        Polynomial.eval-one {x = b}, mul-one {M = 𝕂} 𝟙, Polynomial.eval-one {x = c},
+        inv-one {G = 𝕂}, mul-one {M = 𝕂} 𝟙, pow-zero {M = 𝔸} 𝟘, one-smul 𝕂 (𝟙 {α = 𝔸}),
+        Pi.single-eq_same {ι = ℕ} {M = λ _. 𝔸} 0 𝟙)
+  ordinary_hypergeometric_series_apply_zero ⦃alg𝕂𝔸 = a𝕂𝔸⦄ ⦃tr𝔸 = h𝔸⦄ a b c (suc m) =
+      rw (FormalMultilinearSeries.of_scalars_apply_eq {E = 𝔸} _ 𝟘 (suc m),
+        zero-pow {M₀ = 𝔸} {n = suc m} λ e. omega nat_arith, smul-zero {M = 𝕂} {A = 𝔸} _,
+        Pi.single-eq_of_ne {ι = ℕ} {M = λ _. 𝔸} {i = 0} {i' = suc m} (λ e. omega nat_arith) 𝟙)
+
+  mod _ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
+      (a b c : 𝕂) where
+    pub ordinary_hypergeometric-zero : ordinary_hypergeometric a b c 𝟘 ≡ 𝟙
+    ordinary_hypergeometric-zero = simp (ordinary_hypergeometric-eq-tsum,
+        ← ordinary_hypergeometric_series_apply_eq, ordinary_hypergeometric_series_apply_zero,
+        tsum-pi-single {α = 𝔸} {β = ℕ})
+
+    pub ordinary_hypergeometric_series_symm :
+        ordinary_hypergeometric_series 𝔸 a b c ≡ ordinary_hypergeometric_series 𝔸 b a c
+    unfolding ordinary_hypergeometric_series
+    ordinary_hypergeometric_series_symm = ap (FormalMultilinearSeries.of_scalars 𝔸) (
+        fun_ext λ n. ap (◌* Polynomial.eval c (asc_pochhammer 𝕂 n) ⁻¹) (
+          mul_assoc _ _ _
+          ∙ ap (ℕ↑ (n !) ⁻¹ *◌) (mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ _ _)
+          ∙ sym (mul_assoc _ _ _)))
+
+    -- If any parameter to the series is a sufficiently large nonpositive integer, then the series
+    -- term is zero.
+    --
+    -- In the case of the first two parameters these are usual zeros, whereas `c ≡ - k` is a pole
+    -- and its junk value is taken to be zero.
+    pub ordinary_hypergeometric_series-eq-zero_of_neg_nat :
+        {n k : ℕ} (habc : ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c) (hk : k < n)
+        → ordinary_hypergeometric_series 𝔸 a b c n ≡ 𝟘
+    unfolding DFunLike.coe FormalMultilinearSeries.of_scalars ordinary_hypergeometric_series
+    ordinary_hypergeometric_series-eq-zero_of_neg_nat {n} {k} habc hk =
+        ContinuousMultilinearMap.ext λ _. smul-eq-zero.1 (or_inl (m (
+            or_elim habc (λ h. or_inl (m (or_inl (m (or_inr (e a h))))))
+              λ h.
+                or_elim h (λ h. or_inl (m (or_inr (e b h)))) λ h. or_inr (inv-eq-zero.1 (e c h)))))
+      where
+        m : {x y : 𝕂} → x ≡ 𝟘 ∨₁ y ≡ 𝟘 → x * y ≡ 𝟘
+        m h = mul-eq-zero.1 h
+
+        e : (x : 𝕂) → ℕ↑ k ≡ - x → Polynomial.eval x (asc_pochhammer 𝕂 n) ≡ 𝟘
+        e x h = (asc_pochhammer-eval-eq-zero_iff n x).1 (∣ (k, (hk, h)) ∣₁)
+
+mod _ {ℓ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ where
+  mod _ {κ} (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedDivisionRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ where
+    pub ordinary_hypergeometric-radius-top_of_neg-Nat₁ : (b c : 𝕂) {k : ℕ}
+        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 (- ℕ↑ k) b c) ≡ ∞
+    ordinary_hypergeometric-radius-top_of_neg-Nat₁ b c {k} =
+        FormalMultilinearSeries.radius-eq-top_of_forall_image-add-eq-zero _ (1 + k) λ m.
+          let hk : k < m + (1 + k) = omega nat_arith in
+          ordinary_hypergeometric_series-eq-zero_of_neg_nat (- ℕ↑ k) b c (or_inl (sym (neg-neg _)))
+            hk
+
+    pub ordinary_hypergeometric-radius-top_of_neg-Nat₂ : (a c : 𝕂) {k : ℕ}
+        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a (- ℕ↑ k) c) ≡ ∞
+    ordinary_hypergeometric-radius-top_of_neg-Nat₂ a c {k} =
+        ap FormalMultilinearSeries.radius (ordinary_hypergeometric_series_symm a (- ℕ↑ k) c)
+        ∙ ordinary_hypergeometric-radius-top_of_neg-Nat₁ a c
+
+    -- The convergence radius for `c ≡ - k` is infinite, because the junk value at poles is `𝟘`.
+    pub ordinary_hypergeometric-radius-top_of_neg-Nat₃ : (a b : 𝕂) {k : ℕ}
+        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a b (- ℕ↑ k)) ≡ ∞
+    ordinary_hypergeometric-radius-top_of_neg-Nat₃ a b {k} =
+        FormalMultilinearSeries.radius-eq-top_of_forall_image-add-eq-zero _ (1 + k) λ m.
+          ordinary_hypergeometric_series-eq-zero_of_neg_nat a b (- ℕ↑ k)
+            (or_inr (or_inr (sym (neg-neg _)))) (dec (omega nat_arith))
+
+    -- An iff variation on the result that the terms of the series are zero if any of the parameters
+    -- are sufficiently large non-positive integers, for `RcLike 𝕂`.
+    pub ordinary_hypergeometric_series-eq-zero_iff : (a b c : 𝕂) (n : ℕ)
+        → ordinary_hypergeometric_series 𝔸 a b c n ≡ 𝟘
+          ↔ ∃ λ (k : ℕ). k < n × (ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
+    unfolding ordinary_hypergeometric_series
+    ordinary_hypergeometric_series-eq-zero_iff a b c n =
+        (λ h.
+            or_elim (mul-eq-zero.0 ((FormalMultilinearSeries.of_scalars-eq-zero 𝔸 n).0 h))
+              (λ h1.
+                or_elim (mul-eq-zero.0 h1)
+                  (λ h2.
+                    or_elim (mul-eq-zero.0 h2)
+                      (λ h3.
+                        absurd (Nat.factorial-ne-zero n (Nat.cast-eq-zero.0 (inv-eq-zero.0 h3))))
+                      (go a λ k. or_inl))
+                  (go b λ k x. or_inr (or_inl x)))
+              λ h1. go c (λ k x. or_inr (or_inr x)) (inv-eq-zero.0 h1),
+          λ z.
+            obtain z
+              λ k hk. ordinary_hypergeometric_series-eq-zero_of_neg_nat {𝔸 = 𝔸} a b c hk.1 hk.0)
+      where
+        go : (r : 𝕂) (f : (k : ℕ) → ℕ↑ {R = 𝕂} k ≡ - r → ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
+            → Polynomial.eval r (asc_pochhammer 𝕂 n) ≡ 𝟘
+            → ∃ λ (k : ℕ). k < n × (ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
+        go r f h =
+            ∥∥₁_map ((asc_pochhammer-eval-eq-zero_iff n r).0 h) λ (k, (hk, e)). (k, (hk, f k e))
+
+  pub ordinary_hypergeometric_series-norm-div-succ-norm :
+      ⦃rc𝕂 : RcLike 𝕂⦄ (a b c : 𝕂) (n : ℕ)
+      (habc : (kn : ℕ) → kn < n → ℕ↑ kn ≢ - a × (ℕ↑ kn ≢ - b × ℕ↑ kn ≢ - c))
+      → ‖ ordinary_hypergeometric_coefficient a b c n ‖
+          / ‖ ordinary_hypergeometric_coefficient a b c (suc n) ‖
+        ≡ ‖ a + ℕ↑ n ‖ ⁻¹ * ‖ b + ℕ↑ n ‖ ⁻¹ * ‖ c + ℕ↑ n ‖ * ‖ 𝟙 {α = 𝕂} + ℕ↑ n ‖
+  unfolding Nat.factorial
+  ordinary_hypergeometric_series-norm-div-succ-norm a b c n habc =
+      let hp : (x : 𝕂)
+          → ((k : ℕ) → k < n → ℕ↑ k ≢ - x)
+          → ‖ Polynomial.eval x (asc_pochhammer 𝕂 n) ‖ ≢ 𝟘 =
+        λ x h.
+          norm-ne-zero_iff.1
+            λ e. obtain ((asc_pochhammer-eval-eq-zero_iff n x).0 e) λ k hk. h k hk.0 hk.1 in
+      let hf : ℕ↑ {R = 𝕂} ((suc n) !) ≡ ℕ↑ (n !) * (𝟙 + ℕ↑ n) =
+        Nat.cast-mul (suc n) (n !)
+        ∙ (rw (Nat.cast-add {R = 𝕂} n 1, Nat.cast-one {R = 𝕂}) (by_ring (reify terms) tt)) in
+      rw (asc_pochhammer-succ-eval n a, asc_pochhammer-succ-eval n b, asc_pochhammer-succ-eval n c,
+          hf)
+        (simp (norm-mul {α = 𝕂}, norm-inv {α = 𝕂})
+          (key (hp a λ k hk. (habc k hk).0) (hp b λ k hk. (habc k hk).1.0)
+            (hp c λ k hk. (habc k hk).1.1)
+            (norm-ne-zero_iff.1 ((Nat.cast-ne-zero {R = 𝕂}).1 (Nat.factorial-ne-zero n)))))
     where
-      go :
-          (l : Filter ℝ) ⦃nel : NeBot l⦄ ⦃til : Filter.TendstoIxxClass Set.Icc l l⦄ (hle : l ≤ 𝓝 c)
-          (hmem : ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ∈ l)
-          → ¬ IntervalIntegrable g volume a b
-      go l hle hmem =
-          let this : l ≤ 𝓝⟨ ⟦⟦ a ， b ⟧⟧ ∖ ｛ c ｝ˢ ⟩ c =
-            le-inf hle (Filter.le-principal_iff.1 hmem) in
-          not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter l
-            (Filter.mem_of_superset {f = l} hmem Set.sdiff-subset)
-            (Eventually.Filter-mono this h_deriv) (Tendsto.mono_left h_infty this)
-            (IsBigO.mono hg this)
+      key : {N A B C x y z w : ℝ}
+          → A ≢ 𝟘
+          → B ≢ 𝟘
+          → C ≢ 𝟘
+          → N ≢ 𝟘
+          → (N ⁻¹ * A * B * C ⁻¹) / ((N * w) ⁻¹ * (A * x) * (B * y) * (C * z) ⁻¹)
+            ≡ x ⁻¹ * y ⁻¹ * z * w
+      key {N} {A} {B} {C} {x} {y} {z} {w} hA hB hC hN =
+          let h : (N ⁻¹ * A * B * C ⁻¹) / ((N * w) ⁻¹ * (A * x) * (B * y) * (C * z) ⁻¹)
+              ≡ A * A ⁻¹ * (B * B ⁻¹) * (C * C ⁻¹) * (N * N ⁻¹) * (x ⁻¹ * y ⁻¹ * z * w) =
+            by_field (reify terms) tt in
+          h
+          ∙ rw (DivisionRing.mul-inv_cancel A hA, DivisionRing.mul-inv_cancel B hB,
+                DivisionRing.mul-inv_cancel C hC, DivisionRing.mul-inv_cancel N hN)
+              (simp one-mul refl)
 
-  -- If `f` is differentiable in a punctured neighborhood of `c`, `‖ f x ‖ → ∞` as `x → c` (more
-  -- formally, along the filter `𝓝≠ c`), and f' = O(g) along `𝓝≠ c`, where `f'` is the derivative of
-  -- `f`, then `g` is not interval integrable on any nontrivial interval between a and b such that
-  -- `c ∈ ⟦⟦ a ， b ⟧⟧`.
-  pub not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured :
-      {a b c : ℝ} (h_deriv : ∀ᶠ (𝓝≠ c) λ x. DifferentiableAtᵖ ℝ f x)
-      (h_infty : Tendsto (λ x. ‖ f x ‖) (𝓝≠ c) at_top) (hg : deriv f =O⟨ 𝓝≠ c ⟩ g) (hne : a ≢ b)
-      (hc : c ∈ ⟦⟦ a ， b ⟧⟧)
-      → ¬ IntervalIntegrable g volume a b
-  unfolding Set Set.diff Set.inter Set.u_icc ∀ᵖ ◌∈ᵖ◌
-  not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured {a} {b} {c} h_deriv
-        h_infty hg hne hc =
-      let this : 𝓝⟨ Set.u_icc a b ∖ ｛ c ｝ˢ ⟩ c ≤ 𝓝≠ c = nhds_within_mono c Set.inter-subset_right in
-      not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_within_sdiff-singleton hne hc
-        (Eventually.Filter-mono this h_deriv) (Tendsto.mono_left h_infty this) (IsBigO.mono hg this)
+  -- The radius of convergence of `ordinary_hypergeometric_series` is unity if none of the
+  -- parameters are non-positive integers.
+  pub ordinary_hypergeometric_series-radius-eq-one {κ} :
+      (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedDivisionRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ (a b c : 𝕂)
+      (habc : (kn : ℕ) → ℕ↑ kn ≢ - a × (ℕ↑ kn ≢ - b × ℕ↑ kn ≢ - c))
+      → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a b c) ≡ 𝟙
+  unfolding NnReal.mk NnReal.to_real ordinary_hypergeometric_series
+  ordinary_hypergeometric_series-radius-eq-one 𝔸 a b c habc =
+      FormalMultilinearSeries.of_scalars-radius-eq_of_Tendsto 𝔸
+        (ordinary_hypergeometric_coefficient a b c) (one-ne-zero ⦃h = NeZero.one⦄)
+        (rw e (rw (norm-one {α = 𝕂}) at (Tendsto.norm t)))
+    where
+      q : (n : ℕ)
+          → (a + ℕ↑ n) ⁻¹ * (b + ℕ↑ n) ⁻¹ * (c + ℕ↑ n) * (𝟙 + ℕ↑ n)
+            ≡ (c + ℕ↑ n) / (a + ℕ↑ n) * ((𝟙 + ℕ↑ n) / (b + ℕ↑ n))
+      q n = by_field (reify terms) tt
 
--- If `f` grows in the punctured neighborhood of `c : ℝ` at least as fast as `𝟙 / (x - c)`, then it
--- is not interval integrable on any nontrivial interval between a and b with `c ∈ ⟦⟦ a ， b ⟧⟧`.
-pub not-IntervalIntegrable_of_sub-inv-IsBigO_punctured {ℓ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ {f : ℝ → F} {a b c : ℝ}
-    (hf : (λ x. (x - c) ⁻¹) =O⟨ 𝓝≠ c ⟩ f) (hne : a ≢ b) (hc : c ∈ ⟦⟦ a ， b ⟧⟧)
-    → ¬ IntervalIntegrable f volume a b
-unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌
-not-IntervalIntegrable_of_sub-inv-IsBigO_punctured {f} {c} hf hne hc =
-    let A : ∀ᶠ (𝓝≠ c) λ x. HasDerivAtᵖ (λ y. Real.log (y - c)) ((x - c) ⁻¹) x =
-      Filter.mp_mem {f = 𝓝≠ c} self_mem-nhds_within (
-        Filter.univ-mem' {f = 𝓝≠ c} λ x. dec (
-          in_all λ hx.
-            subst (λ v. HasDerivAt (λ y. Real.log (y - c)) v x) (one-div (x - c))
-              (HasDerivAt.log (HasDerivAt.sub-const c (HasDerivAt.id x))
-                (sub-ne-zero.1 (dec hx))))) in
-    let B : Tendsto (λ x. ‖ Real.log (x - c) ‖) (𝓝≠ c) at_top = simp Real.norm-eq-abs (
-      Tendsto.comp Tendsto.abs-at_bot-at_top (
-        Tendsto.comp Real.Tendsto-log-nhds_ne-zero (
-          subst (λ v. Tendsto (λ x. x - c) (𝓝≠ c) (𝓝≠ v)) (sub_self c)
-            (HasDerivAt.Tendsto-nhds_ne (HasDerivAt.sub-const c (HasDerivAt.id c))
-              (one-ne-zero ⦃h = NeZero.char_zero_one⦄))))) in
-    not-IntervalIntegrable_of_Tendsto-norm-at_top_of_deriv-IsBigO_punctured
-      (Eventually.mono {f = 𝓝≠ c} A λ x. HasDerivAt.differentiable_at) B
-      (IsBigO.congr' hf (Eventually.mono {f = 𝓝≠ c} A λ x hx. in_eq (sym (HasDerivAt.deriv hx)))
-        (EventuallyEq.rfl {l = 𝓝≠ c}))
-      hne hc
+      e :
+          ◌≡◌ {A = ℕ → ℝ}
+            (λ (n : ℕ).
+              ‖ ordinary_hypergeometric_coefficient a b c n ‖
+              / ‖ ordinary_hypergeometric_coefficient a b c (suc n) ‖)
+            λ (k : ℕ). ‖ (c + ℕ↑ k) / (a + ℕ↑ k) * ((𝟙 + ℕ↑ k) / (b + ℕ↑ k)) ‖
+      e = fun_ext λ n.
+          ordinary_hypergeometric_series-norm-div-succ-norm a b c n (λ kn _. habc kn)
+          ∙ rw (← q n, norm-mul {α = 𝕂}, norm-mul {α = 𝕂}, norm-mul {α = 𝕂}, norm-inv {α = 𝕂},
+                norm-inv {α = 𝕂})
+              refl
 
-pub mod IntervalIntegrable where
-  -- The function `λ x. (x - c) ⁻¹` is integrable on the interval between a and b if and only if
-  -- `a ≡ b` or `c ∉ ⟦⟦ a ， b ⟧⟧`.
-  pub sub-inv_iff :
-      {a b c : ℝ} → IntervalIntegrable (λ x. (x - c) ⁻¹) volume a b ↔ a ≡ b ∨₁ c ∉ ⟦⟦ a ， b ⟧⟧
-  sub-inv_iff {a} {b} {c} =
-      (λ h. by_em (a ≡ b) or_inl λ ne.
-          or_inr λ hc. not-IntervalIntegrable_of_sub-inv-IsBigO_punctured (IsBigO.refl _ _) ne hc h,
-        λ h.
-          or_elim h (λ e. rw e refl)
-            λ h0. ContinuousOn.interval_integrable (
-              ContinuousOn.inv₀ (Continuous.continuous_on (Continuous.sub_right c))
-                λ x hx. sub-ne-zero.1 (ne_of_mem_of_not-mem hx h0)))
+      t₁ : Tendsto (λ (k : ℕ). (c + ℕ↑ k) / (a + ℕ↑ k)) at_top (𝓝 𝟙)
+      t₁ =
+          simp (one-mul {M = 𝕂}, div-one {G = 𝕂}) at
+            (Tendsto.add-mul-div-add-mul-at_top-nhds c a 𝟙 (one-ne-zero ⦃h = NeZero.one⦄))
 
-  -- The function `λ x. x ⁻¹` is integrable on the interval between a and b if and only if `a ≡ b`
-  -- or `𝟘ℝ ∉ ⟦⟦ a ， b ⟧⟧`.
-  pub inv_iff : {a b : ℝ} → IntervalIntegrable ◌⁻¹ volume a b ↔ a ≡ b ∨₁ 𝟘ℝ ∉ ⟦⟦ a ， b ⟧⟧
-  inv_iff = simp (← sub-inv_iff, sub-zero {G = ℝ} _) Iff.rfl
+      t₂ : Tendsto (λ (k : ℕ). (𝟙 + ℕ↑ k) / (b + ℕ↑ k)) at_top (𝓝 𝟙)
+      t₂ =
+          simp (one-mul {M = 𝕂}, div-one {G = 𝕂}) at
+            (Tendsto.add-mul-div-add-mul-at_top-nhds 𝟙 b 𝟙 (one-ne-zero ⦃h = NeZero.one⦄))
 
--- The function `λ x. x ⁻¹` is not integrable on any interval [a, +∞).
-pub not-IntegrableOn-Ici-inv : {a : ℝ} → ¬ IntegrableOn ◌⁻¹ (Set.Ici a) volume
-unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.Ioi ◌∈ᵖ◌
-not-IntegrableOn-Ici-inv {a} =
-    let A : ∀ᶠ at_top λ x. HasDerivAtᵖ Real.log (x ⁻¹) x =
-      Filter.mp_mem {f = at_top} (Filter.Ioi-mem-at_top 𝟘) (
-        Filter.univ-mem' {f = at_top}
-          λ _. dec (in_all λ hx. Real.HasDerivAt-log (ne_of_gt (dec hx)))) in
-    not-IntegrableOn_of_Tendsto-norm-at_top_of_deriv-IsBigO-Filter at_top (Filter.Ici-mem-at_top a)
-      (Eventually.mono {f = at_top} A λ _. HasDerivAt.differentiable_at)
-      (Tendsto.comp Tendsto.norm-at_top-at_top Real.Tendsto-log-at_top)
-      (EventuallyEq.is_big_o (Eventually.mono {f = at_top} A λ _ hx. in_eq (HasDerivAt.deriv hx)))
-
--- The function `λ x. x ⁻¹` is not integrable on any interval (a, +∞).
-pub not-IntegrableOn-Ioi-inv : {a : ℝ} → ¬ IntegrableOn ◌⁻¹ (Set.Ioi a) volume
-unfolding IntegrableOnᵖ
-not-IntegrableOn-Ioi-inv {a} h =
-    let e : Measure.restrict volume (Set.Ioi a) ≡ Measure.restrict volume (Set.Ici a) =
-      restrict-Ioi-eq-restrict-Ici in
-    not-IntegrableOn-Ici-inv (subst (λ m. El (Integrableᵖ (λ (x : ℝ). x ⁻¹) m)) e h)
+      t : Tendsto (λ (k : ℕ). (c + ℕ↑ k) / (a + ℕ↑ k) * ((𝟙 + ℕ↑ k) / (b + ℕ↑ k))) at_top (𝓝 𝟙)
+      t = rw (mul-one {M = 𝕂} 𝟙) at (Tendsto.mul t₁ t₂)
 
 -- ── rulesets
-pub ruleset simps = (IntervalIntegrable.sub-inv_iff, IntervalIntegrable.inv_iff)
+pub ruleset simps = (ordinary_hypergeometric-zero)

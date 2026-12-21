@@ -1,116 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the steps of the pass that empties statics establish.
+-- The state of the walk.
 
-from Prim.Native.Nat use ℕ, ◌+◌
+from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.codegen.specs.Program use
-    as_impl, as_static, as_thread_local, as_type, selected, without_id
 from Rattle.codegen.types use unit-Named as Named
-from Rattle.layout.specs.Internal.Memos use FixedItems, Includes
-from Rattle.layout.specs.Sources use Declares
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Items use function_of, impl_of, static_of
+from Rattle.mir.specs.Items use function_of
 from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from Rattle.mir.types use item-Declaration as Kinds
-from Rattle.pruned.specs.Vacated use whole
-from Rattle.pruning.specs.Names use in_declaration
-from Rattle.pruning.specs.Selected use All
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use ImplConstant, Static
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
+from Rattle.pruned.specs.Pruned use AreDistinct
+from Rattle.pruning.specs.Names use Adds, in_declaration
+from Rattle.pruning.specs.Roots use IsReachedFrom
+from Rattle.pruning.types use walk-Item as Item, walk-SameId as SameId
+from Rattle.std.specs.Collections.Hashed use Map, size as hash_map_len
+from Rattle.std_lemmas.specs.Maps use get
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use is_some
 from RattlePruning.Names use in_function
-from RattlePruning.Selections use by_body
-from RattlePruning.Vacated use
-    CanAlign, may_select, pointed_to, room_for, room_in, static_layout, zeros
 from RattleTables.Table use IsIn, gather
-from std.Bool use Bool, cond, false, not, true, ◌||◌
+from native.Bool use eqb
+from std.Bool use Bool, false, not, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use some
+from std.Logic use ◌⊎◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub held_in : ImplConstant → List ℕ
-held_in (Mir.in_static id) = [ id ]
-held_in _ = []
+pub data Entry : Type 0 where
+  a_function : Function → Entry
+  a_declaration : Declaration → Entry
 
-abbrev pub statics_in : Declaration → List ℕ
-statics_in (Kinds.Static it) = pointed_to (static_of it).initial
-statics_in (Kinds.Impl it) = gather held_in (impl_of it).constants
-statics_in _ = []
+abbrev pub entry_of : Item → Entry
+entry_of (Item.Function it) = a_function it.now
+entry_of (Item.Declaration it) = a_declaration it.now
 
-abbrev pub id_of : Named Declaration → ℕ
-id_of it = elim it.item [ Kinds.Static own ↦ own.id | _ ↦ it.id ]
+abbrev pub in_entry : Entry → List ℕ
+in_entry (a_function it) = in_function (function_of it)
+in_entry (a_declaration it) = in_declaration it
 
-abbrev pub declarations_in : List Crate → List (Named Declaration)
-declarations_in = gather λ (it : Crate). it.declarations
+abbrev pub function_entries : List (Named Function) → List (ℕ × Entry)
+function_entries = map λ (it : Named Function). (it.id, a_function it.item)
 
-abbrev pub statics_of : List (Named Declaration) → List Static
-statics_of items = map without_id (selected as_static items)
+abbrev pub declaration_entries : List (Named Declaration) → List (ℕ × Entry)
+declaration_entries = map λ (it : Named Declaration). (it.id, a_declaration it.item)
 
-abbrev pub IsStatic : Static → Declaration → Type 0
-IsStatic it declaration = as_static declaration ≡ some it
+abbrev pub entries_in : Crate → List (ℕ × Entry)
+entries_in it = function_entries it.functions ++ declaration_entries it.declarations
 
-abbrev pub AreDeclared : Declarations → List (Named Declaration) → Type 0
-AreDeclared program = Every λ (it : Named Declaration). Declares program it.id it.item
+abbrev pub all_entries : List Crate → List (ℕ × Entry)
+all_entries = gather entries_in
 
-pub record HasRoom (items : FixedItems) (it : Static) (room : ℕ) : Type 0 where
-  pub each : (program : Declarations)
-      → program.target ≡ x86_64
-      → Includes program items
-      → (room ≡ room_in (static_layout program it)) × CanAlign (static_layout program it)
+abbrev pub ids_of : List (ℕ × Entry) → List ℕ
+ids_of = map λ (it : ℕ × Entry). it.0
 
-mod _ (used : ℕ → Bool) where
-  pub record FunctionShows (it : Named Function) : Type 0 where
-    pub names : used it.id ≡ true → All used (in_function (function_of it.item))
-    pub statics : used it.id ≡ true → All (may_select used) (by_body (body_of it.item.body))
+abbrev pub always_stays_lem : Declaration → Bool
+always_stays_lem (Kinds.Static _) = true
+always_stays_lem _ = false
 
-  pub record DeclarationShows (it : Named Declaration) : Type 0 where
-    pub names : used (id_of it) ≡ true → All used (in_declaration it.item ++ statics_in it.item)
+abbrev pub if_static : Named Declaration → List ℕ
+if_static it = elim it.item [ Kinds.Static own ↦ in_declaration (Kinds.Static own) | _ ↦ [] ]
 
-  pub record UnitShows (it : Crate) : Type 0 where
-    pub functions : Every FunctionShows it.functions
-    pub declarations : Every DeclarationShows it.declarations
+abbrev pub in_statics : List (Named Declaration) → List ℕ
+in_statics = gather if_static
 
-  abbrev pub hidden_in : List Static → ℕ
-  hidden_in [] = 0
-  hidden_in (it ∷ rest) = cond (used it.id) 0 1 + hidden_in rest
+abbrev pub roots : List Crate → (main : ℕ) → List ℕ
+roots crates main = main ∷ gather (λ (it : Crate). in_statics it.declarations) crates
 
-  abbrev pub vacated : (room : ℕ) (has_hole : Bool) → List Static → List Static
-  vacated _ _ [] = []
-  vacated room has_hole (it ∷ rest) =
-      cond (used it.id) it (zeros it.id (cond has_hole 0 room))
-      ∷ vacated room (not (used it.id) || has_hole) rest
+abbrev pub all_roots : List Crate → (main : ℕ) (others : List ℕ) → List ℕ
+all_roots crates main others = others ++ roots crates main
 
-  abbrev pub holed : (has_hole : Bool) → List Static → Bool
-  holed has_hole [] = has_hole
-  holed has_hole (it ∷ rest) = holed (not (used it.id) || has_hole) rest
+abbrev pub is_gone : Map ℕ Item → ℕ → Bool
+is_gone waiting id = not (is_some (get eqb waiting id))
 
-  pub record Writes (room : ℕ) (before : Bool) (old new : List (Named Declaration)) (after : Bool)
-      : Type 0 where
-    pub types : selected as_type new ≡ selected as_type old
-    pub impls : selected as_impl new ≡ selected as_impl old
-    pub thread_locals : selected as_thread_local new ≡ selected as_thread_local old
-    pub statics : statics_of new ≡ vacated room before (statics_of old)
-    pub has_hole : after ≡ holed before (statics_of old)
+pub record Indexes (waiting : Map ℕ Item) (entries : List (ℕ × Entry)) : Type 0 where
+  pub distinct : AreDistinct (ids_of entries)
+  pub has_each : (id : ℕ) → IsIn id (ids_of entries) → is_gone waiting id ≡ false
+  pub are_listed :
+      (id : ℕ) (item : Item) → get eqb waiting id ≡ Some item → IsIn (id, entry_of item) entries
 
-  pub record WritesAll (room : ℕ) (before : Bool) (old new : List Crate) (after : Bool)
-      : Type 0 where
-    pub rest : whole new ≡ record (whole old) { statics = (whole new).statics }
-    pub statics : (whole new).statics ≡ vacated room before (whole old).statics
-    pub has_hole : after ≡ holed before (whole old).statics
+abbrev pub IfAdded :
+    (before more : List (ℕ × Entry)) (new : Map ℕ Item) → Result (Unit {0}) SameId → Type 0
+IfAdded before more new (Ok _) = Indexes new (before ++ more)
+IfAdded before more _ (Err _) = ¬ AreDistinct (ids_of (before ++ more))
 
-pub record Measures (items : FixedItems) (used : ℕ → Bool) (count room : ℕ)
-    (seen : List (Named Declaration)) (new_count new_room : ℕ) : Type 0 where
-  pub counts : new_count ≡ count + hidden_in used (statics_of seen)
-  pub each : (program : Declarations)
-      → program.target ≡ x86_64
-      → Includes program items
-      → (new_room ≡ room + room_for program used (statics_of seen))
-        × ((it : Static)
-            → IsIn it (statics_of seen)
-            → used it.id ≡ false
-            → CanAlign (static_layout program it))
+pub record IndexesMore (old : Map ℕ Item) (more : List (ℕ × Entry)) (new : Map ℕ Item)
+    (result : Result (Unit {0}) SameId) : Type 0 where
+  pub after : (before : List (ℕ × Entry)) → Indexes old before → IfAdded before more new result
+
+-- Each name that has come up is still to be looked at, or isn't waiting.
+pub record IsUnderWay (crates : List Crate) (main : ℕ) (others : List ℕ) (waiting : Map ℕ Item)
+    (names : List ℕ) : Type 0 where
+  pub distinct : AreDistinct (ids_of (all_entries crates))
+  pub are_listed : (id : ℕ) (item : Item)
+      → get eqb waiting id ≡ Some item
+      → IsIn (id, entry_of item) (all_entries crates)
+  pub names_are_reached : (limits : CompilationConfig) (id : ℕ)
+      → IsIn id names
+      → IsReachedFrom limits crates main others id
+  pub gone_are_reached : (limits : CompilationConfig) (id : ℕ)
+      → IsIn id (ids_of (all_entries crates))
+      → is_gone waiting id ≡ true
+      → IsReachedFrom limits crates main others id
+  pub roots_come_up : (id : ℕ)
+      → IsIn id (all_roots crates main others)
+      → IsIn id names ⊎ (is_gone waiting id ≡ true)
+  pub names_come_up : (entry : ℕ × Entry) (id : ℕ)
+      → IsIn entry (all_entries crates)
+      → is_gone waiting entry.0 ≡ true
+      → IsIn id (in_entry entry.1)
+      → IsIn id names ⊎ (is_gone waiting id ≡ true)
+
+abbrev pub GoesOn :
+    List Crate → (main : ℕ) (others : List ℕ) → Map ℕ Item → (names : List ℕ) → Option Item → Type 0
+GoesOn crates main others waiting names None =
+    IsUnderWay crates main others waiting names × (names ≡ [])
+GoesOn crates main others waiting names (Some item) =
+    (more : List ℕ)
+    → Adds names (in_entry (entry_of item)) more
+    → IsUnderWay crates main others waiting more
+
+abbrev pub named_by : List Item → List ℕ
+named_by = gather λ (item : Item). in_entry (entry_of item)
+
+pub record Carries (old : Map ℕ Item) (old_names : List ℕ) (new : Map ℕ Item) (new_names : List ℕ)
+    : Type 0 where
+  pub goes_on : (crates : List Crate) (main : ℕ) (others : List ℕ)
+      → IsUnderWay crates main others old old_names
+      → IsUnderWay crates main others new new_names

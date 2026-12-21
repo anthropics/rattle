@@ -1,126 +1,33 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same for a build whose own verdict looks for what the descriptions name.
+//! What a program has, of the items that a copy's or a scope's recipe names.
 
+ghost { from Rattle.codegen.specs.Internal.Index use Every, functions_of };
 ghost {
-  from Rattle.codegen.specs.Internal.Copies use
-    DefinesCopy, HasCopy, IsDescribed, IsForTables, StartsListed
+  from Rattle.codegen.specs.Internal.Sides use
+    AreIdsOf, HasKind, IsNew, IsPlaced, IsPointee, IsThere, function_in, is_among, is_of_kind,
+    is_omitted
 };
-ghost { from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach };
-ghost { from Rattle.codegen.specs.Internal.Index use Every };
-ghost { from Rattle.object.specs.Symbol use startup_id };
-ghost { from RattleLemmas.Results use IfOk };
+ghost { from Rattle.mir.specs.Items use function_of };
+ghost { from RattleLemmas.Options use MatchOption };
 ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from std.Option use none, some };
 
-use crate::copies::{Room, recipe_for, recipes_of, with_thunk};
-use crate::recipe::define_recipe;
-use crate::{Named, pointed, references};
+use crate::compare::Sides;
+use crate::{Named, Unit};
 use base::ItemId;
-use limits::CompilationConfig;
-use mir::PackedFunction;
-use object::{Declaration, Definition, Symbol, declaration_of_copy};
-use recipes::{Reference, Written};
-use x64_backend::Refusal;
+use mir::{Declaration, PackedFunction};
+use recipes::Reference;
+use std::collections::HashSet;
 
 #[never_panics]
-pub(crate) fn start(
-    copies: &[Named<PackedFunction>],
-    main: ItemId,
-    declared: &Declaration,
-    limits: CompilationConfig,
-    mut definitions: Vec<Definition>,
-) -> Result<(Symbol, Vec<Definition>, Vec<ItemId>), Refusal>
-    ensures {
-        IfOk result λ it.
-          (starts : StartsListed main copies.now definitions it.0 it.1) × (starts.ids
-            ≡ it.2)
-    }
+pub(super) fn has_all(sides: &Sides<'_>, references: &[Reference]) -> bool
+    requires { IsPlaced sides.now }
+    ensures { IsTrue result → Every (IsThere sides.now) references.now }
 {
-    let ids = define_each(copies, limits, &recipes_of(main), &mut definitions)?;
-    if copies.is_empty() || ids.is_empty() {
-        return Ok((Symbol::Function(main), definitions, ids));
-    }
-
-    let all = with_thunk(declared, main, ids.as_slice(), definitions)?;
-    Ok((Symbol::Thunk(main), all, ids))
-}
-
-#[never_panics]
-fn define_each(
-    copies: &[Named<PackedFunction>],
-    limits: CompilationConfig,
-    declared: &Declaration,
-    out: &mut Vec<Definition>,
-) -> Result<Vec<ItemId>, Refusal>
-    ensures {
-        IfOk result λ ids.
-          Adds out.old out.new (HasEach (HasCopy IsDescribed copies.now) ids)
-    }
-{
-    let (mut ids, mut room) = (Vec::new(), Room::new(limits));
-    for copy in copies {
-        let id = declaration_of_copy(copy.id());
-        if !define_one(copy, &mut room, id, declared, out)? {
-            continue;
-        }
-        ids.push(id);
-    }
-    Ok(ids)
-}
-
-/// It passes over a copy with large arguments, or whose recipe names more than its description.
-#[never_panics]
-fn define_one(
-    copy: &Named<PackedFunction>,
-    room: &mut Room,
-    id: ItemId,
-    declared: &Declaration,
-    out: &mut Vec<Definition>,
-) -> Result<bool, Refusal>
-    requires { id ≡ startup_id copy.now.id }
-    ensures {
-        IfOk result λ is_defined.
-          Adds out.old out.new
-            λ whole. IsTrue is_defined → DefinesCopy IsDescribed copy.now id whole
-    }
-{
-    if !room.takes(copy) {
-        return Ok(false);
-    }
-    let Some(recipe) = recipe_for(copy) else {
-        return Ok(false);
-    };
-    if !is_described(copy, &recipe) {
-        return Ok(false);
-    }
-
-    define_recipe(declared, id, recipe, true, out)?;
-    Ok(true)
-}
-
-#[never_panics]
-fn is_described(copy: &Named<PackedFunction>, recipe: &Written) -> bool
-    ensures { IsTrue result → IsDescribed copy.now (startup_id copy.now.id) recipe.now }
-{
-    let mir::Function { generics, body, .. } = copy.item().get();
-    let mut functions = Vec::new();
-    pointed::add_body(body, &mut functions);
-
-    let named = recipe.references.as_slice();
-    let own = Some(copy.id());
-    let Ok(()) = references::check(named, &generics.terms, functions.as_slice(), own) else {
-        return false;
-    };
-    are_for_tables(named)
-}
-
-#[never_panics]
-fn are_for_tables(all: &[Reference]) -> bool
-    ensures { IsTrue result → Every IsForTables all.now }
-{
-    for it in all {
-        if !is_for_tables(*it) {
+    for it in references {
+        if !has(sides, *it) {
             return false;
         }
     }
@@ -128,12 +35,126 @@ fn are_for_tables(all: &[Reference]) -> bool
 }
 
 #[never_panics]
-fn is_for_tables(it: Reference) -> bool
-    ensures { IsTrue result → IsForTables it }
+pub(crate) fn has(sides: &Sides<'_>, it: Reference) -> bool
+    requires { IsPlaced sides.now }
+    ensures { IsTrue result → IsThere sides.now it }
 {
     match it {
-        Reference::Descriptor(_) => false,
-        Reference::Static(_) => false,
-        _ => true,
+        Reference::Named(id) => has_recipe(sides, id, false),
+        Reference::Impl(id) => has_recipe(sides, id, true),
+        Reference::Function(id) => has_thunk(sides, id),
+        Reference::Thunk(id) => has_thunk(sides, id),
+        _ => false,
     }
+}
+
+#[never_panics]
+fn has_recipe(sides: &Sides<'_>, id: ItemId, is_impl: bool) -> bool
+    requires { IsPlaced sides.now }
+    ensures { IsTrue result → HasKind sides.now is_impl id }
+{
+    let Some(found) = sides.declaration(id) else {
+        return false;
+    };
+    if found.id().to_bits() != id.to_bits() {
+        return false;
+    }
+    if !is_of_kind(&found.item().get(), is_impl) {
+        return false;
+    }
+    is_kept(sides, id)
+}
+
+#[never_panics]
+fn is_of_kind(it: &Declaration<'_>, is_impl: bool) -> bool
+    ensures { result ≡ is_of_kind is_impl it.now }
+{
+    match it {
+        Declaration::Type(_) => !is_impl,
+        Declaration::Impl(_) => is_impl,
+        Declaration::Static(_) => false,
+        Declaration::ThreadLocal(_) => false,
+    }
+}
+
+#[never_panics]
+pub(crate) fn has_thunk(sides: &Sides<'_>, id: ItemId) -> bool
+    requires { IsPlaced sides.now }
+    ensures { IsTrue result → IsPointee sides.now id }
+{
+    if !sides.functions.contains(&id.to_bits()) {
+        return false;
+    }
+    is_kept(sides, id)
+}
+
+#[never_panics]
+pub(crate) fn is_kept(sides: &Sides<'_>, id: ItemId) -> bool
+    ensures { IsTrue result → is_omitted sides.now id ≡ false }
+{
+    !sides.omitted.contains(&id.to_bits())
+}
+
+#[never_panics]
+pub(crate) fn is_new(sides: &Sides<'_>, id: ItemId) -> bool
+    requires { IsPlaced sides.now }
+    ensures { IsTrue result → IsNew sides.now id }
+{
+    if sides.functions.contains(&id.to_bits()) {
+        return false;
+    }
+    !sides.index.declares(id)
+}
+
+#[never_panics]
+pub(crate) fn function_ids(crates: &[Unit]) -> HashSet<u64>
+    ensures { AreIdsOf result (functions_of crates.now) }
+{
+    let mut ids = HashSet::new();
+    for unit in crates {
+        add_ids_of(unit.functions(), &mut ids);
+    }
+    ids
+}
+
+#[never_panics]
+fn add_ids_of(functions: &[Named<PackedFunction>], out: &mut HashSet<u64>)
+    ensures {
+        (rest : _) (id : ℕ) → is_among out.old (functions.now ++ rest) id ≡ is_among out.new rest id
+    }
+{
+    for it in functions {
+        out.insert(it.id().to_bits());
+    }
+}
+
+#[never_panics]
+pub(super) fn function_with(crates: &[Unit], id: ItemId) -> Option<&PackedFunction>
+    ensures {
+        let found = function_in (functions_of crates.now) id in
+        MatchOption result (found ≡ none) (λ it. found ≡ some (function_of it.now))
+    }
+{
+    for unit in crates {
+        if let Some(found) = first_with(unit.functions(), id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[never_panics]
+fn first_with(functions: &[Named<PackedFunction>], id: ItemId) -> Option<&PackedFunction>
+    ensures {
+        (rest : _)
+        → let found = function_in (functions.now ++ rest) id in
+          MatchOption result (found ≡ function_in rest id) (λ it. found ≡ some (function_of it.now))
+    }
+{
+    for it in functions {
+        if it.id().to_bits() == id.to_bits() {
+            return Some(it.item());
+        }
+    }
+    None
 }

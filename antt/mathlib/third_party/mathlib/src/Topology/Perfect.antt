@@ -1,415 +1,381 @@
--- Copyright (c) 2022 Felix Weilacher. All rights reserved.
+-- Copyright (c) 2019 Reid Barton. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Felix Weilacher
+-- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Perfect Sets
---
--- In this file we define perfect subsets of a topological space, and prove some basic properties,
--- including a version of the Cantor-Bendixson Theorem.
---
--- ## Main Definitions
---
--- * `Preperfect C`: A set `C` is preperfect if every point of `C` is an accumulation point
---   of `C`. Equivalently, if it has no isolated points in the induced topology.
---   This property is also called dense-in-itself.
--- * `Perfect C`: A set `C` is perfect, meaning it is closed and every point of it
---   is an accumulation point of itself.
--- * `PerfectSpace X`: A topological space `X` is perfect if its universe is a perfect set.
---
--- ## Main Statements
---
--- * `Preperfect.iff_Perfect-closure`: In a T1 space, a set is preperfect iff its closure is
---   perfect.
--- * `Perfect.splitting`: A perfect nonempty set contains two disjoint perfect nonempty subsets.
---   The main inductive step in the construction of an embedding from the Cantor space to a
---   perfect nonempty complete metric space.
--- * `exists_Countable-union-Perfect_of_IsClosed`: One version of the **Cantor-Bendixson Theorem**:
---   A closed set in a second countable space can be written as the union of a countable set and a
---   perfect set.
---
--- ## Implementation Notes
---
--- We do not require perfect sets to be nonempty.
---
--- ## See also
---
--- `mathlib.Topology.MetricSpace.Perfect`, for properties of perfect sets in metric spaces,
--- namely Polish spaces.
---
--- ## References
---
--- * [kechris1995] (Chapters 6-7)
---
--- ## Tags
---
--- accumulation point, perfect set, dense-in-itself, cantor-bendixson.
+-- # Continuity of piecewise defined functions
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Data use basics, complete_lattices, filters, sets
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Tendsto
+use mathlib.Order.Filter.Tendsto.Filter
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Enc, Mere, by_em, by_prf, code_of, dec, enc, in_and, in_ex, in_not, mere,
-    obtain, out_and, out_ex, out_false, prf, subst, sym, unbox, via, witness₂, Π_reads, Ω, ∃, ∃ᵖ,
-    ∃₂, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, El, by_em, dec, enc, fun_ext, in_and, or_elim, or_inl, or_inr, propext, refl, subst, sym,
+    Ω, ¬ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, Nontrivial,
-    SemilatticeInf-to_partial_order, Set, and_assoc, inf_assoc, inf_of_le_left, le-top, not-andᵖ,
-    not-notᵖ, not_existsᵖ, set_of, ⋃∈, ◌⊆◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    AccPt, AccPtᵖ, Filter-coded, Filter-complete_lattice, IsClosed, IsOpen, NeBot,
-    SecondCountableTopology, T1Space, TopologicalSpace, closure, closure_mono,
-    mem-closure_iff_Frequently, subset-closure, 𝓝≠◌, 𝓝◌, 𝓟◌
-use mathlib.Topology as Up
-use mathlib.Topology.Bases.IsTopologicalBasis
-use mathlib.Topology.Bases.TopologicalSpace
-from mathlib.Topology.ClusterPt use mem-closure_iff_ClusterPt
-from mathlib.Topology.Connected.Basic use ConnectedSpace, IsPreconnected
-from mathlib.Topology.NhdsWithin use mem-nhds_within_of_mem-nhds
-use mathlib.Topology.Separation.Basic.Ne
-from mathlib.Topology.Separation.Regular use T25Space, exists_IsOpen-nhds-Disjoint-closure
-from std.Logic use ◌≢◌
-pub mod AccPt where
-  pub from mathlib.Topology.ClusterPt.AccPt use
-      iff_Frequently, iff_nhds, mono, principal_iff_ClusterPt
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use
-      inf-principal, le-principal_iff, principal-univ, principal_mono
-  pub from mathlib.Order.Filter.Defs.Filter use univ-mem
-mod Frequently where
-  pub from mathlib.Order.Filter.Basic.Frequently use mono
-  pub from mathlib.Topology.Neighborhoods.Frequently use Frequently-nhds
-  pub from mathlib.Topology.NhdsWithin.Frequently use nhds_within_iff
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use sdiff, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-subset_iff
-  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+    Decidable, DecidableEq, EqOn, Set, Set-has_compl, Set-has_inter, Set-has_membership,
+    Set-has_sdiff, Set-has_union, ite-eq_left, ite-eq_right, ite_self, set_of, if◌then◌else◌, ◌ᶜ,
+    ｛◌｝ˢ
+from mathlib.Topology.Closure use
+    closure-compl, closure-eq_self_union-frontier, closure-inter-subset-inter-closure,
+    frontier-compl, interior-subset, subset-closure
+from mathlib.Topology.Defs.Basic use
+    Continuous, IsOpen, TopologicalSpace, closure, frontier, interior
+from mathlib.Topology.Defs.Filter use
+    ContinuousAt, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ, 𝓝≠◌, 𝓝◌, 𝓝⟨◌⟩
+use mathlib.Topology.NhdsWithin.Tendsto
+from mathlib.Topology.Order.Defs use sierpinski_space
+use std.Logic.Iff
+pub mod Continuous where
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+pub mod ContinuousOn where
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono, univ
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
+pub mod ContinuousWithinAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use
+      congr, of_not_mem-closure, sdiff_self, union, univ
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
 pub mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use bi_union
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-pub mod IsPreconnected where
-  pub from mathlib.Topology.Connected.Basic.IsPreconnected use IsClosed_iff, univ
+  pub from mathlib.Topology.Order.Defs.IsOpen use iff_Continuous-mem
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, inter-univ, inter_comm, mem-inter, mem-inter_iff,
-      mem-union_left, mem-union_right, sep-subset, sep-subset-of_pred, subset-union_right,
-      union-empty, union-subset-union_right
-  pub from mathlib.Data.Set.Countable.Set use Countable, Countableᵖ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, univ
-  pub from mathlib.Data.Set.Insert.Set use
-      inter-singleton-Nonempty, mem-singleton_iff, singleton-inter-Nonempty, subset-insert
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-inter
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff, mem-univ
-  pub from mathlib.Data.Set.Subsingleton.Set use Nontrivial
+      inter-subset-inter_right, inter-subset_left, inter-union_distrib_left, inter-univ,
+      mem-inter_iff, mem-union, univ-inter
+  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-sdiff
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
   pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      inter-union-sdiff, mem-compl-singleton_iff, union-sdiff_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Subsetᵖ, diff, insert, inter, singleton, union
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use bi_union, mono, singleton, union
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, right
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Topology.Closure.Set.Nonempty use closure
-
-  pub mod Nontrivial where
-    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use exists_ne, univ_iff
+      compl-eq-univ-sdiff, ite-compl, ite-inter_of_inter-eq, ite-inter_self, union-compl_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use diff, inter, singleton
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
+  unfoldable pub from mathlib.Order.BooleanAlgebra.Set.Set use ite
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+pub mod ContinuousWithinAt where
+  pub update_same {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃dα : DecidableEq α⦄ {f : α → β} {s : Set α} {x : α} {y : β}
+      → ContinuousWithinAt (Function.update f x y) s x ↔ Tendsto f (𝓝⟨ s ∖ ｛ x ｝ˢ ⟩ x) (𝓝 y)
+  unfolding ContinuousWithinAtᵖ EventuallyEqᵖ Set.diff Set.singleton ◌∈ᵖ◌
+  update_same {α} {f} {s} {x} {y} = Iff.trans (Iff.symm sdiff_self) (
+      Iff.trans e (
+        Filter.tendsto_congr' (Eventually.nhds_within_iff.1
+          (Eventually.of_forall λ z. enc (hz' z)))))
+    where
+      e :
+          ContinuousWithinAt (Function.update f x y) (s ∖ ｛ x ｝ˢ) x
+          ↔ Tendsto (Function.update f x y) (𝓝⟨ s ∖ ｛ x ｝ˢ ⟩ x) (𝓝 y)
+      e =
+          subst
+            (λ w.
+              ContinuousWithinAt (Function.update f x y) (s ∖ ｛ x ｝ˢ) x
+              ↔ Tendsto (Function.update f x y) (𝓝⟨ s ∖ ｛ x ｝ˢ ⟩ x) (𝓝 w))
+            (Function.update_self x y f) Iff.rfl
 
-pub mod AccPt where
-  -- If `x` is an accumulation point of a set `C` and `U` is a neighborhood of `x`,
-  -- then `x` is an accumulation point of `U ∩ C`.
-  pub nhds-inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {C : Set α} {x : α} {U : Set α}
-      (h_acc : AccPt x (𝓟 C)) (hU : U ∈ 𝓝 x)
-      → AccPt x (𝓟 (U ∩ C))
-  unfolding AccPtᵖ
-  nhds-inter {C} {U} h_acc hU =
-      rw (← Filter.inf-principal, ← inf_assoc _ (𝓟 U) (𝓟 C),
-          inf_of_le_left (Filter.le-principal_iff.1 (mem-nhds_within_of_mem-nhds hU)))
-        h_acc
+      hz' : (z : α) → z ∈ s ∖ ｛ x ｝ˢ → Function.update f x y z ≡ f z
+      hz' z hz = Function.update_of_ne (unfold Set in dec (hz ⬝₁)) y f
 
-mod _ {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (C : Set α) where
-  unfoldable pub Preperfectᵖ : Ω
-  Preperfectᵖ = code_of ((x : α) → x ∈ C → AccPt x (𝓟 C))
+pub mod ContinuousAt where
+  pub update_same {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃dα : DecidableEq α⦄ {f : α → β} {x : α} {y : β}
+      → ContinuousAt (Function.update f x y) x ↔ Tendsto f (𝓝≠ x) (𝓝 y)
+  update_same {x} =
+      Iff.trans (Iff.symm (ContinuousWithinAt.univ _ x))
+        (Iff.trans ContinuousWithinAt.update_same (rw (Set.compl-eq-univ-sdiff ｛ x ｝ˢ) Iff.rfl))
 
-  -- A set `C` is preperfect if all of its points are accumulation points of itself.
-  -- If `α` is a T1 space, this is equivalent to the closure of `C` being perfect,
-  -- see `Preperfect.iff_Perfect-closure`. This property is also called dense-in-itself.
-  abbrev pub Preperfect : Type 0
-  Preperfect = El Preperfectᵖ
+pub mod ContinuousOn where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ where
+    pub if' :
+        {s : Set α} {p : α → Ω} {f g : α → β} ⦃dp : (a : α) → Decidable (p a)⦄
+        (hpf : (a : α)
+          → a ∈ s ∩ frontier (set_of p)
+          → Tendsto f (𝓝⟨ s ∩ set_of p ⟩ a) (𝓝 (if p a then f a else g a)))
+        (hpg : (a : α)
+          → a ∈ s ∩ frontier (set_of p)
+          → Tendsto g (𝓝⟨ s ∩ set_of (λ a. ¬ᵖ p a) ⟩ a) (𝓝 (if p a then f a else g a)))
+        (hf : ContinuousOn f (s ∩ set_of p)) (hg : ContinuousOn g (s ∩ set_of λ a. ¬ᵖ p a))
+        → ContinuousOn (λ a. if p a then f a else g a) s
+    unfolding ContinuousWithinAtᵖ Set.diff Set.inter Set.piecewise frontier ◌∈ᵖ◌ ◌≤ᵖ◌
+    if' {s} {p} {f} {g} ⦃dp⦄ hpf hpg hf hg = fold λ x r.
+        by_em (x ∈ frontier (set_of p))
+          (λ k.
+            unfold Set in
+            Tendsto.piecewise-nhds_within ⦃dt = dp⦄ (hpf x (in_and r k)) (
+              subst
+                (λ S. Tendsto g (𝓝⟨ s ∩ S ⟩ x) (𝓝 (if◌then◌else◌ (p x) ⦃dc = dp x⦄ (f x) (g x)))) e
+                (hpg x (in_and r k))))
+          λ k.
+            rw (← Set.inter-univ s, ← Set.union-compl_self (set_of p),
+                Set.inter-union_distrib_left s)
+              (by_em (El (p x))
+                (λ q.
+                  ContinuousWithinAt.union
+                    (ContinuousWithinAt.congr (ContinuousOn.unfold hf x unfold Set in in_and r q)
+                      (λ y h. ite-eq_left (unfold Set in h ⬝₁) {e = g y}) (ite-eq_left q {e = g x}))
+                    (ContinuousWithinAt.of_not_mem-closure λ h.
+                      k
+                        unfold Set in
+                          in_and (Set.Subset.unfold subset-closure x q) (
+                            enc (
+                              (Set.mem-compl_iff (interior (set_of p)) x).0 (
+                                subst (λ S. x ∈ closure s ∩ S) closure-compl
+                                  (Set.Subset.unfold
+                                    (closure-inter-subset-inter-closure s (set_of p ᶜ)) x h) ⬝₁)))))
+                λ n.
+                  ContinuousWithinAt.union
+                    (ContinuousWithinAt.of_not_mem-closure λ h.
+                      k
+                        unfold Set in
+                          in_and
+                            (Set.Subset.unfold (closure-inter-subset-inter-closure s (set_of p)) x
+                              h ⬝₁)
+                            (enc (c x n)))
+                    (ContinuousWithinAt.congr
+                      (ContinuousOn.unfold (subst (λ S. ContinuousOn g (s ∩ S)) e hg) x
+                        unfold Set in in_and r (a x n))
+                      (λ y h. ite-eq_right (b y unfold Set in h ⬝₁) {t = f y})
+                      (ite-eq_right n {t = f x})))
+      where
+        a : (z : α) → ¬ El (p z) → z ∈ set_of p ᶜ
+        a z n = (Set.mem-compl_iff (set_of p) z).1 λ q. n unfold Set in q
 
--- A set `C` is called perfect if it is closed and all of its
--- points are accumulation points of itself.
--- Note that we do not require `C` to be nonempty.
-pub record Perfect {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (C : Set α) : Type 0 where
-  pub closed' : IsClosed C
-  pub acc' : Preperfect C
+        b : (z : α) → z ∈ set_of p ᶜ → ¬ El (p z)
+        b z h q = (Set.mem-compl_iff (set_of p) z).0 h unfold Set in q
 
-abbrev pub Perfectᵖ {ℓ} : {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (C : Set α) → Ω
-Perfectᵖ C = ⟪ Perfect C ⟫
+        e : set_of (λ a. ¬ᵖ p a) ≡ set_of p ᶜ
+        e = Set.ext λ z. (λ h. a z unfold Set in dec h, λ h. unfold Set in enc (b z h))
 
-pub mod Perfect where
-  mod _ {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ {C : Set α} where
-    instance abbrev pub encodes : Enc (Perfect C)
-    encodes = by_prf λ x _ _. x
+        c : (z : α) → ¬ El (p z) → ¬ (z ∈ interior (set_of p))
+        c z n h = n unfold Set in Set.Subset.unfold interior-subset z h
 
-    instance pub mere : Mere (Perfect C)
-    mere = Root.mere λ x _ _. x
+    pub piecewise' :
+        {f g : α → β} {s t : Set α} ⦃dt : (a : α) → Decidable (a ∈ᵖ t)⦄
+        (hpf : (a : α) → a ∈ s ∩ frontier t → Tendsto f (𝓝⟨ s ∩ t ⟩ a) (𝓝 (Set.piecewise t f g a)))
+        (hpg : (a : α)
+          → a ∈ s ∩ frontier t
+          → Tendsto g (𝓝⟨ s ∩ t ᶜ ⟩ a) (𝓝 (Set.piecewise t f g a)))
+        (hf : ContinuousOn f (s ∩ t)) (hg : ContinuousOn g (s ∩ t ᶜ))
+        → ContinuousOn (Set.piecewise t f g) s
+    unfolding Set Set.piecewise ◌∈ᵖ◌
+    piecewise' ⦃dt⦄ hpf hpg hf hg = if' ⦃dp = dt⦄ hpf hpg hf hg
 
-    pub mk : (closed : IsClosed C) (acc : Preperfect C) → Perfect C
-    mk closed acc = record { closed' = closed; acc' = acc }
+pub ContinuousOn-if {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {s : Set α} {p : α → Ω} ⦃dp : (a : α) → Decidable (p a)⦄
+    (hp : (a : α) → a ∈ s ∩ frontier (set_of p) → f a ≡ g a)
+    (hf : ContinuousOn f (s ∩ closure (set_of p)))
+    (hg : ContinuousOn g (s ∩ closure (set_of λ a. ¬ᵖ p a)))
+    → ContinuousOn (λ a. if p a then f a else g a) s
+unfolding ContinuousWithinAtᵖ Set.diff Set.inter frontier ◌∈ᵖ◌
+ContinuousOn-if {α} {f} {g} {s} {p} hp hf hg =
+    ContinuousOn.if'
+      (λ a ha.
+        subst (λ z. Tendsto f (𝓝⟨ s ∩ set_of p ⟩ a) (𝓝 z)) (sym (e1 a ha))
+          (Tendsto.nhds_within_mono_left (Set.inter-subset-inter_right s subset-closure)
+            (ContinuousOn.unfold hf a unfold Set in in_and (ha ⬝₀) (ha ⬝₁ ⬝₀))))
+      (λ a ha.
+        subst (λ z. Tendsto g (𝓝⟨ s ∩ set_of (λ a. ¬ᵖ p a) ⟩ a) (𝓝 z)) (sym (e2 a ha))
+          (Tendsto.nhds_within_mono_left (Set.inter-subset-inter_right s subset-closure)
+            (ContinuousOn.unfold hg a unfold Set in in_and (ha ⬝₀) (m a ha))))
+      (ContinuousOn.mono hf (Set.inter-subset-inter_right s subset-closure))
+      (ContinuousOn.mono hg (Set.inter-subset-inter_right s subset-closure))
+  where
+    e1 : (a : α) → a ∈ s ∩ frontier (set_of p) → (if p a then f a else g a) ≡ f a
+    e1 a ha = rw (← hp a ha) (ite_self (f a))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub def : (C : Set α) → Perfect C ↔ IsClosed C × Preperfect C
-    def C = (λ h. (h.closed', h.acc'), λ p. mk p.0 p.1)
+    e2 : (a : α) → a ∈ s ∩ frontier (set_of p) → (if p a then f a else g a) ≡ g a
+    e2 a ha = rw (hp a ha) (ite_self (g a))
 
-    pub closed : {C : Set α} (h : Perfect C) → IsClosed C
-    closed h = h.closed'
+    mc : (z : α) → ¬ El (p z) → z ∈ set_of p ᶜ
+    mc z n = (Set.mem-compl_iff (set_of p) z).1 λ q. n unfold Set in q
 
-    pub acc : {C : Set α} (h : Perfect C) → Preperfect C
-    acc h = h.acc'
+    nc : (z : α) → z ∈ set_of p ᶜ → ¬ El (p z)
+    nc z h pz = (Set.mem-compl_iff (set_of p) z).0 h unfold Set in pz
 
-pub from Perfect use encodes as Perfect-encodes, mere as Perfect-mere
+    e' : set_of (λ a. ¬ᵖ p a) ≡ set_of p ᶜ
+    e' = Set.ext λ z. (λ h. mc z unfold Set in dec h, λ h. unfold Set in enc (nc z h))
 
-pub mod Preperfect where
-  pub iff_nhds {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {C : Set α}
-      → Preperfect C ↔ ((x : α) → x ∈ C → (U : Set α) → U ∈ 𝓝 x → ∃ λ (y : α). y ∈ U ∩ C × y ≢ x)
-  unfolding Preperfectᵖ
-  iff_nhds =
-      (λ h x hx. AccPt.iff_nhds.0 (h ⬝ x ⬝ hx), λ h. in_all₂ λ x hx. AccPt.iff_nhds.1 (h x hx))
+    m : (a : α) → a ∈ s ∩ frontier (set_of p) → a ∈ closure (set_of λ a. ¬ᵖ p a)
+    m a ha =
+        subst (λ S. a ∈ closure S) (sym e')
+          (subst (λ S. a ∈ S) (sym (closure-compl {s = set_of p}))
+            ((Set.mem-compl_iff (interior (set_of p)) a).1 unfold Set in dec (ha ⬝₁ ⬝₁)))
 
--- A topological space `X` is said to be perfect if its universe is a perfect set.
--- Equivalently, this means that `𝓝≠ x ≢ ⊥ₒ` for every point `x : X`.
-pub record PerfectSpace {ℓ} (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ : Type 0 where
-  pub univ_preperfect' : Preperfect (Set.univ {α = α})
+pub mod ContinuousOn where
+  pub piecewise {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {s t : Set α} ⦃dt : (a : α) → Decidable (a ∈ᵖ t)⦄
+      (ht : (a : α) → a ∈ s ∩ frontier t → f a ≡ g a) (hf : ContinuousOn f (s ∩ closure t))
+      (hg : ContinuousOn g (s ∩ closure (t ᶜ)))
+      → ContinuousOn (Set.piecewise t f g) s
+  unfolding Set Set.piecewise ◌∈ᵖ◌
+  piecewise ⦃dt⦄ ht hf hg = ContinuousOn-if ⦃dp = dt⦄ ht hf hg
 
-abbrev pub PerfectSpaceᵖ {ℓ} : (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ → Ω
-PerfectSpaceᵖ α = ⟪ PerfectSpace α ⟫
+pub mod Continuous where
+  pub if' {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {p : α → Ω} ⦃dp : (a : α) → Decidable (p a)⦄
+      (hpf : (a : α)
+        → a ∈ frontier (set_of p)
+        → Tendsto f (𝓝⟨ set_of p ⟩ a) (𝓝 (if p a then f a else g a)))
+      (hpg : (a : α)
+        → a ∈ frontier (set_of p)
+        → Tendsto g (𝓝⟨ set_of (λ x. ¬ᵖ p x) ⟩ a) (𝓝 (if p a then f a else g a)))
+      (hf : ContinuousOn f (set_of p)) (hg : ContinuousOn g (set_of λ x. ¬ᵖ p x))
+      → Continuous λ (a : α). if p a then f a else g a
+  if' {p} hpf hpg hf hg = ContinuousOn.univ.0 (
+      ContinuousOn.if' {p = p} (λ a h. rw Set.univ-inter (hpf a (rw Set.univ-inter at h)))
+        (λ a h. rw Set.univ-inter (hpg a (rw Set.univ-inter at h))) (rw Set.univ-inter hf)
+        (rw Set.univ-inter hg))
 
-pub mod PerfectSpace where
-  mod _ {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ where
-    instance abbrev pub encodes : Enc (PerfectSpace α)
-    encodes = by_prf λ x _ _. x
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃tβ : TopologicalSpace β⦄ where
+  pub continuous_if :
+      {f g : α → β} {p : α → Ω} ⦃dp : (a : α) → Decidable (p a)⦄
+      (hp : (a : α) → a ∈ frontier (set_of p) → f a ≡ g a)
+      (hf : ContinuousOn f (closure (set_of p)))
+      (hg : ContinuousOn g (closure (set_of λ x. ¬ᵖ p x)))
+      → Continuous λ (a : α). if p a then f a else g a
+  continuous_if {p} hp hf hg = ContinuousOn.univ.0 (
+      ContinuousOn-if {p = p} (λ a ha. hp a (rw (Set.univ-inter (frontier (set_of p))) at ha))
+        (rw (Set.univ-inter (closure (set_of p))) hf)
+        (rw (Set.univ-inter (closure (set_of λ x. ¬ᵖ p x))) hg))
 
-    instance pub mere : Mere (PerfectSpace α)
-    mere = Root.mere λ x _ _. x
+  pub Continuous-if :
+      {f g : α → β} {p : α → Ω} ⦃dp : (a : α) → Decidable (p a)⦄
+      (hp : (a : α) → a ∈ frontier (set_of p) → f a ≡ g a) (hf : Continuous f) (hg : Continuous g)
+      → Continuous λ (a : α). if p a then f a else g a
+  Continuous-if hp hf hg = search (continuous_if, Continuous.continuous_on)
 
-    pub mk : (univ_preperfect : Preperfect (Set.univ {α = α})) → PerfectSpace α
-    mk univ_preperfect = record { univ_preperfect' = univ_preperfect }
+  pub continuous_if_const :
+      {f g : α → β} (p : Ω) ⦃dp : Decidable p⦄ (hf : El p → Continuous f)
+      (hg : ¬ El p → Continuous g)
+      → Continuous λ (a : α). if p then f a else g a
+  continuous_if_const {f} {g} p hf hg =
+      by_em (El p) (λ h. subst Continuous (sym (fun_ext λ a. ite-eq_left h {e = g a})) (hf h))
+        λ n. subst Continuous (sym (fun_ext λ a. ite-eq_right n {t = f a})) (hg n)
 
-  pub def {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
-      → PerfectSpace α ↔ Preperfect (Set.univ {α = α})
-  def α = (λ h. h.univ_preperfect', mk)
+pub mod Continuous where
+  pub if_const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f g : α → β} (p : Ω) ⦃dp : Decidable p⦄ (hf : Continuous f)
+      (hg : Continuous g)
+      → Continuous λ (a : α). if p then f a else g a
+  if_const p hf hg = grind continuous_if_const
 
-  pub univ-Preperfect {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃i : PerfectSpace α⦄
-      → Preperfect (Set.univ {α = α})
-  univ-Preperfect ⦃i⦄ = i.univ_preperfect'
+pub continuous-piecewise {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {s : Set α} ⦃ds : (a : α) → Decidable (a ∈ᵖ s)⦄
+    (hs : (a : α) → a ∈ frontier s → f a ≡ g a) (hf : ContinuousOn f (closure s))
+    (hg : ContinuousOn g (closure (s ᶜ)))
+    → Continuous (Set.piecewise s f g)
+unfolding Set Set.piecewise ◌∈ᵖ◌
+continuous-piecewise ⦃ds⦄ hs hf hg = continuous_if ⦃dp = ds⦄ hs hf hg
 
-  pub univ-Perfect {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃perα : PerfectSpace α⦄
-      → Perfect (Set.univ {α = α})
-  univ-Perfect α = search IsClosed.univ
-
-pub from PerfectSpace use encodes as PerfectSpace-encodes, mere as PerfectSpace-mere
-
-pub mod Preperfect where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub fold : {C : Set α} (h : (x : α) → x ∈ C → AccPt x (𝓟 C)) → Preperfect C
-    unfolding Preperfectᵖ
-    fold h = enc h
-
-    pub «unfold» : {C : Set α} (h : Preperfect C) (x : α) → x ∈ C → AccPt x (𝓟 C)
-    unfolding Preperfectᵖ
-    «unfold» h = dec h
-
-    -- The intersection of a preperfect set and an open set is preperfect.
-    pub IsOpen-inter : {C U : Set α} (hC : Preperfect C) (hU : IsOpen U) → Preperfect (U ∩ C)
-    IsOpen-inter {C} {U} hC hU = fold λ x hx.
-        let p = (Set.mem-inter_iff x U C).0 hx in
-        AccPt.nhds-inter («unfold» hC x p.1) (IsOpen.mem-nhds hU p.0)
-
-    -- The closure of a preperfect set is perfect.
-    -- For a converse, see `Preperfect.iff_Perfect-closure`.
-    pub Perfect-closure : {C : Set α} (hC : Preperfect C) → Perfect (closure C)
-    Perfect-closure {C} hC = Perfect.mk IsClosed.closure (
-        fold λ x hx.
-          by_em (x ∈ C) (λ h. AccPt.mono («unfold» hC x h) (Filter.principal_mono.1 subset-closure))
-            λ n.
-              AccPt.mono
-                (AccPt.principal_iff_ClusterPt.1 (
-                  rw
-                    (Set.ext λ y. (λ h. ((Set.mem-sdiff y).0 h).0,
-                      λ h.
-                        (Set.mem-sdiff y).1
-                          (h, λ hy. n (subst (λ z. z ∈ C) (Set.mem-singleton_iff.0 hy) h))))
-                    (mem-closure_iff_ClusterPt.0 hx)))
-                (Filter.principal_mono.1 subset-closure))
+pub mod Continuous where
+  pub piecewise {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {s : Set α} ⦃ds : (a : α) → Decidable (a ∈ᵖ s)⦄
+      (hs : (a : α) → a ∈ frontier s → f a ≡ g a) (hf : Continuous f) (hg : Continuous g)
+      → Continuous (Set.piecewise s f g)
+  unfolding Set.piecewise ◌∈ᵖ◌
+  piecewise {s} hs hf hg = Continuous-if (λ a ha. hs a (subst (λ z. a ∈ frontier z) eq ha)) hf hg
+    where
+      eq : set_of (λ a. a ∈ᵖ s) ≡ s
+      eq = unfold Set in refl
 
 pub mod IsOpen where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃perα : PerfectSpace α⦄
-      {U : Set α} (hU : IsOpen U) where
-    pub preperfect : Preperfect U
-    preperfect = rw (Set.inter-univ U) at (Preperfect.IsOpen-inter PerfectSpace.univ-Preperfect hU)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {s s' t : Set α} (hs : IsOpen s)
+      (hs' : IsOpen s') where
+    pub ite' : (ht : (x : α) (h : x ∈ frontier t) → x ∈ s ↔ x ∈ s') → IsOpen (Set.ite t s s')
+    unfolding Set.ite
+    ite' ht = iff_Continuous-mem.1 (
+        subst Continuous eq (
+          continuous-piecewise ⦃ds = D⦄ (λ x hx. propext (ht x hx))
+            (Continuous.continuous_on (iff_Continuous-mem.0 hs))
+            (Continuous.continuous_on (iff_Continuous-mem.0 hs'))))
+      where
+        D : (a : α) → Decidable (a ∈ᵖ t)
+        D a = Classical.prop_decidable (a ∈ᵖ t)
 
-    pub Perfect-closure : Perfect (closure U)
-    Perfect-closure = search (Preperfect.Perfect-closure, Up.Perfect.IsOpen.preperfect)
+        pos : (x : α) → x ∈ t → El (x ∈ᵖ s) ↔ El (x ∈ᵖ Set.ite t s s')
+        pos x hx =
+            (λ h.
+                (Set.mem-union x (s ∩ t) (s' ∖ t)).1 (or_inl ((Set.mem-inter_iff x s t).1 (h, hx))),
+              λ h.
+                or_elim ((Set.mem-union x (s ∩ t) (s' ∖ t)).0 h)
+                  (λ a. ((Set.mem-inter_iff x s t).0 a).0)
+                  λ b. absurd (((Set.mem-sdiff x).0 b).1 hx))
 
-pub mod Preperfect where
-  -- In a T1 space, being preperfect is equivalent to having perfect closure.
-  pub iff_Perfect-closure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃t1α : T1Space α⦄ {C : Set α}
-      → Preperfect C ↔ Perfect (closure C)
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  iff_Perfect-closure = (Perfect-closure,
-      λ h. fold λ x xC. AccPt.iff_Frequently.1 (Frequently.Frequently-nhds.0 (
-          Frequently.mono
-            (AccPt.iff_Frequently.0 («unfold» h.acc' x (Set.Subset.unfold subset-closure x xC)))
-            λ y hy.
-              let hne : y ≢ x = dec (hy ⬝₀) in
-              let a = mem-closure_iff_Frequently.0 (hy ⬝₁) in
-              let b =
-                Frequently.nhds_within_iff.0 (rw (← Ne.nhds_within-compl-singleton hne) at a) in
-              Frequently.mono b
-                λ z hz. in_and (enc (Set.mem-compl-singleton_iff.0 (hz ⬝₁))) (hz ⬝₀))))
+        neg : (x : α) → ¬ (x ∈ t) → El (x ∈ᵖ s') ↔ El (x ∈ᵖ Set.ite t s s')
+        neg x hx =
+            (λ h. (Set.mem-union x (s ∩ t) (s' ∖ t)).1 (or_inr ((Set.mem-sdiff x).1 (h, hx))),
+              λ h.
+                or_elim ((Set.mem-union x (s ∩ t) (s' ∖ t)).0 h)
+                  (λ a. absurd (hx ((Set.mem-inter_iff x s t).0 a).1))
+                  λ b. ((Set.mem-sdiff x).0 b).0)
 
-pub mod Perfect where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub closure-nhds-inter :
-        {C U : Set α} (hC : Perfect C) (x : α) (xC : x ∈ C) (xU : x ∈ U) (Uop : IsOpen U)
-        → Perfect (closure (U ∩ C)) × Set.Nonempty (closure (U ∩ C))
-    unfolding Set.Nonemptyᵖ ∃ᵖ
-    closure-nhds-inter {C} {U} hC x xC xU Uop =
-        (Preperfect.Perfect-closure (Preperfect.IsOpen-inter hC.acc' Uop),
-          Set.Nonempty.closure (in_ex x ((Set.mem-inter_iff x U C).1 (xU, xC))))
+        eq : Set.piecewise t (λ x. x ∈ᵖ s) (λ x. x ∈ᵖ s') ⦃ds = D⦄ ≡ λ x. x ∈ᵖ Set.ite t s s'
+        eq = fun_ext λ x.
+            by_em (x ∈ t)
+              (λ hx.
+                Set.piecewise-eq_of_mem t (λ x. x ∈ᵖ s) (λ x. x ∈ᵖ s') ⦃ds = D⦄ hx
+                ∙ propext (pos x hx))
+              λ hx.
+                Set.piecewise-eq_of_not_mem t (λ x. x ∈ᵖ s) (λ x. x ∈ᵖ s') ⦃ds = D⦄ hx
+                ∙ propext (neg x hx)
 
-    -- Given a perfect nonempty set in a T2.5 space, we can find two disjoint perfect subsets.
-    -- This is the main inductive step in the proof of the Cantor-Bendixson Theorem.
-    pub splitting : ⦃t25α : T25Space α⦄ {C : Set α} (hC : Perfect C) (hnonempty : Set.Nonempty C)
-        → ∃₂ λ (C₀ C₁ : Set α).
-          (Perfect C₀ × (Set.Nonempty C₀ × C₀ ⊆ C))
-          × ((Perfect C₁ × (Set.Nonempty C₁ × C₁ ⊆ C)) × Disjoint C₀ C₁)
-    unfolding Set.Nonemptyᵖ Set.inter
-    splitting {C} hC hnonempty = obtain (out_ex hnonempty) λ y yC.
-        obtain
-          (let a : ∃ λ (x : α). x ∈ C × x ≢ y =
-              let this = Preperfect.unfold hC.acc' y yC in
-              obtain ((simp AccPt.iff_nhds at this) Set.univ Filter.univ-mem) λ x (xC, hxy).
-                ∣ (x, (◌⬝₁ {p = x ∈ᵖ Set.univ {α = α}} unfold Set ◌∈ᵖ◌ in xC, hxy)) ∣₁ in
-            a)
-          λ x (xC, hxy). obtain (exists_IsOpen-nhds-Disjoint-closure hxy) λ U (xU, (Uop, right')).
-            obtain right' λ V (yV, (Vop, hUV)).
-              witness₂ (closure (U ∩ C)) (closure (V ∩ C))
-                (simp (← and_assoc) (closure-nhds-inter hC x xC xU Uop,
-                    (IsClosed.closure-subset_iff (closed hC)).1 Set.inter-subset_right),
-                  simp (← and_assoc) ((closure-nhds-inter hC y yC yV Vop,
-                      (IsClosed.closure-subset_iff (closed hC)).1 Set.inter-subset_right),
-                    Disjoint.mono (closure_mono Set.inter-subset_left)
-                      (closure_mono Set.inter-subset_left) hUV))
-
-pub mod IsPreconnected where
-  pub Preperfect-of_Nontrivial {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃t1α : T1Space α⦄ {U : Set α}
-      (hu : Set.Nontrivial U) (h : IsPreconnected U)
-      → Preperfect U
-  unfolding Set Set.Subsetᵖ Set.insert Set.singleton Set.union ◌∈ᵖ◌ ◌≤ᵖ◌
-  Preperfect-of_Nontrivial {α} {U} hu h = Preperfect.fold λ x hx.
-      let c = closure (U ∖ ｛ x ｝ˢ) in
-      let a : U ⊆ ｛ x ｝ˢ ∪ U = Set.subset-insert x U in
-      let a2 : U ⊆ ｛ x ｝ˢ ∪ U ∖ ｛ x ｝ˢ =
-        subst (λ (s : Set α). U ⊆ s) (sym Set.union-sdiff_self) a in
-      let b : ｛ x ｝ˢ ∪ U ∖ ｛ x ｝ˢ ⊆ ｛ x ｝ˢ ∪ c =
-        Set.union-subset-union_right ｛ x ｝ˢ subset-closure in
-      let d : U ⊆ ｛ x ｝ˢ ∪ c =
-        Set.Subset.fold λ y hy. Set.Subset.unfold b y (Set.Subset.unfold a2 y hy) in
-      AccPt.principal_iff_ClusterPt.1 (mem-closure_iff_ClusterPt.0 (Set.singleton-inter-Nonempty.0 (
-      Set.Nonempty.right (
-        IsClosed_iff.0 h ｛ x ｝ˢ c IsClosed.singleton IsClosed.closure d
-          (Set.inter-singleton-Nonempty.1 hx)
-          (obtain (Set.Nontrivial.exists_ne hu x) λ y hy. Set.Nonempty.fold (
-            ∣ (y,
-              (Set.mem-inter_iff y U c).1 (hy.0,
-                Set.Subset.unfold subset-closure y
-                  ((Set.mem-sdiff y).1 (hy.0, λ e. hy.1 (Set.mem-singleton_iff.0 e))))) ∣₁))))))
+    pub ite : (ht : s ∩ frontier t ≡ s' ∩ frontier t) → IsOpen (Set.ite t s s')
+    ite ht = ite' λ x hx.
+        (λ h.
+            ((Set.mem-inter_iff x s' (frontier t)).0
+              ((Set.ext_iff.0 ht x).0 ((Set.mem-inter_iff x s (frontier t)).1 (h, hx)))).0,
+          λ h.
+            ((Set.mem-inter_iff x s (frontier t)).0
+              ((Set.ext_iff.0 ht x).1 ((Set.mem-inter_iff x s' (frontier t)).1 (h, hx)))).0)
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-  instance pub perfect_space_of_connected_space :
-      ⦃t1α : T1Space α⦄ ⦃conα : ConnectedSpace α⦄ ⦃ntα : Nontrivial α⦄ → PerfectSpace α
-  perfect_space_of_connected_space ⦃ntα⦄ = PerfectSpace.mk (
-      IsPreconnected.Preperfect-of_Nontrivial (Set.Nontrivial.univ_iff.1 ntα) (
-        IsPreconnected.univ
-          ⦃i = mathlib.Topology.Connected.Basic.ConnectedSpace-to_preconnected_space⦄))
+  pub ite-inter-closure-eq_of_inter-frontier-eq :
+      {s s' t : Set α} (ht : s ∩ frontier t ≡ s' ∩ frontier t)
+      → Set.ite t s s' ∩ closure t ≡ s ∩ closure t
+  ite-inter-closure-eq_of_inter-frontier-eq {t} ht = rw (closure-eq_self_union-frontier t,
+      Set.inter-union_distrib_left, Set.inter-union_distrib_left, Set.ite-inter_self,
+      Set.ite-inter_of_inter-eq t ht)
 
-  mod _ ⦃sctα : SecondCountableTopology α⦄ {C : Set α} (hclosed : IsClosed C) where
-    -- The **Cantor-Bendixson Theorem**: Any closed subset of a second countable space
-    -- can be written as the union of a countable set and a perfect set.
-    pub exists_Countable-union-Perfect_of_IsClosed :
-        ∃₂ λ (V D : Set α). Set.Countable V × (Perfect D × C ≡ V ∪ D)
-    unfolding Set Set.Subsetᵖ Set.diff Set.inter Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Countable-union-Perfect_of_IsClosed =
-        obtain (TopologicalSpace.exists_Countable-basis α) λ b (bct, (_, bb)).
-          let p = λ (U : Set α). Set.Countableᵖ (U ∩ C) in
-          let v = set_of λ U. U ∈ᵖ b ∧ᵖ p U in
-          let V = ⋃∈ v λ U. U in
-          let D = C ∖ V in
-          let Vct : Set.Countable (V ∩ C) = simp Set.i_union-inter (
-            Set.Countable.bi_union (Set.Countable.mono (Set.sep-subset b p) bct)
-              (dec (Set.sep-subset-of_pred b p))) in
-          witness₂ (V ∩ C) D (Vct,
-            (Perfect.mk
-              (IsClosed.sdiff hclosed
-                (IsOpen.bi_union λ x h. IsTopologicalBasis.is_open bb (out_and h).0))
-              (Preperfect.iff_nhds.1 λ x xD E xE. Classical.by_contradiction λ h.
-                let e =
-                  Set.Countable.mono (via h (simp (not_existsᵖ, not-andᵖ, not-notᵖ)))
-                    (Set.Countable.singleton x) in
-                obtain ((IsTopologicalBasis.mem-nhds_iff bb).0 xE) λ U (hUb, (xU, hU)).
-                  let s : U ∩ C ⊆ E ∩ D ∪ V ∩ C = Set.Subset.fold λ y a.
-                    let (yU, yC) = out_and a in
-                    by_em (y ∈ V)
-                      (λ k. Set.mem-union_right (E ∩ D) (Set.mem-inter {a = V} {b = C} k yC))
-                      λ k. Set.mem-union_left (V ∩ C) (
-                        Set.mem-inter {a = E} {b = D} (Set.Subset.unfold hU y yU)
-                          (in_and yC (in_not k))) in
-                  let t : U ∈ v = in_and hUb (Set.Countable.mono s (Set.Countable.union e Vct)) in
-                  out_false (xD ⬝₁ ⬝ Set.mem-bi_union t xU)),
-            rw (Set.inter_comm V C, Set.inter-union-sdiff)))
+  pub ite-inter-closure-compl-eq_of_inter-frontier-eq :
+      {s s' t : Set α} (ht : s ∩ frontier t ≡ s' ∩ frontier t)
+      → Set.ite t s s' ∩ closure (t ᶜ) ≡ s' ∩ closure (t ᶜ)
+  ite-inter-closure-compl-eq_of_inter-frontier-eq {s} {s'} {t} ht =
+      rw (← Set.ite-compl t s' s)
+        (ite-inter-closure-eq_of_inter-frontier-eq (rw (frontier-compl t) (sym ht)))
 
-    -- Any uncountable closed set in a second countable space contains a nonempty perfect subset.
-    pub exists_Perfect-Nonempty_of_IsClosed_of_not-Countable :
-        (hunc : ¬ Set.Countable C) → ∃ λ (D : Set α). Perfect D × (Set.Nonempty D × D ⊆ C)
-    exists_Perfect-Nonempty_of_IsClosed_of_not-Countable hunc =
-        obtain exists_Countable-union-Perfect_of_IsClosed λ V h. obtain h λ D q.
-          let Vct = q.0 in
-          let Dperf = q.1.0 in
-          let VD = q.1.1 in
-          ∣ (D, (Dperf, (Set.Nonempty.iff_ne-empty.1 λ e. hunc (rw (VD, e, Set.union-empty V) Vct),
-            rw VD Set.subset-union_right))) ∣₁
+pub mod ContinuousOn where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f g : α → β} {s s' t : Set α}
+      ⦃dt : (x : α) → Decidable (x ∈ᵖ t)⦄ where
+    pub piecewise-ite' :
+        (h : ContinuousOn f (s ∩ closure t)) (h' : ContinuousOn g (s' ∩ closure (t ᶜ)))
+        (H : s ∩ frontier t ≡ s' ∩ frontier t) (Heq : EqOn f g (s ∩ frontier t))
+        → ContinuousOn (Set.piecewise t f g) (Set.ite t s s')
+    piecewise-ite' h h' H Heq =
+        piecewise (λ a ha. EqOn.unfold Heq a (rw (Set.ite-inter_of_inter-eq t H) at ha))
+          (rw (ite-inter-closure-eq_of_inter-frontier-eq H) h)
+          (rw (ite-inter-closure-compl-eq_of_inter-frontier-eq H) h')
 
-pub mod PerfectSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub iff_forall_not_isolated : PerfectSpace X ↔ ((x : X) → NeBot (𝓝≠ x))
-    unfolding AccPtᵖ
-    iff_forall_not_isolated =
-        (λ h x. unbox ⦃m = Root.mere λ x _ _. x⦄ (
-            rw (Filter.principal-univ, inf_of_le_left (le-top {a = 𝓝≠ x})) at
-              (Preperfect.unfold h.univ_preperfect' x (Set.mem-univ x))),
-          λ h. mk (
-            Preperfect.fold
-              λ x _. rw (Filter.principal-univ, inf_of_le_left (le-top {a = 𝓝≠ x})) (prf (h x))))
+    pub piecewise-ite :
+        (h : ContinuousOn f s) (h' : ContinuousOn g s') (H : s ∩ frontier t ≡ s' ∩ frontier t)
+        (Heq : EqOn f g (s ∩ frontier t))
+        → ContinuousOn (Set.piecewise t f g) (Set.ite t s s')
+    piecewise-ite h h' H Heq = search (piecewise-ite', mono, Set.inter-subset_left)
 
-    instance pub not_isolated : ⦃perX : PerfectSpace X⦄ (x : X) → NeBot (𝓝≠ x)
-    not_isolated x = grind iff_forall_not_isolated
-
-pub from PerfectSpace use not_isolated as PerfectSpace-not_isolated
+-- ── rulesets
+pub ruleset simps = (ContinuousWithinAt.update_same, ContinuousAt.update_same)

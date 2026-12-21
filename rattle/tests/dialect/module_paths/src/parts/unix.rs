@@ -1,8 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Its submodules are beside it.
+//! A path starts beside this file, or else in the folder of the module around it.
 
-pub mod beside;
+#[path = "parts/leaf.rs"]
+pub mod near;
 
-pub const NAME: &str = "unix";
+pub mod inline {
+    #[path = "far_away.rs"]
+    pub mod far;
+}

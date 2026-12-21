@@ -1,43 +1,76 @@
 -- expect: accept
+-- nf: use
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- A `where`-bound function does not see the function it belongs to (docs/elaborator/s4 §4.12, D10). A recursive
+-- result that it needs is written in the clause's own right-hand side, where it is resolved like any recursive call (matches §11), and
+-- passed in. `depth`: as a value. `sum`: as a function, where the helper varies an argument of the call. `tree`: at a
+-- function-valued field. `twice`: handed on from one helper to another. `named`: a call that is only given a name is a `let`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data B : ℕ → Type 0 where
-  nil : B zero
-  cons : {n : ℕ} → B n → B (suc n)
-  p : {n : ℕ} (r : B n) → Path (B (suc (suc n))) (cons (cons r)) (cons (cons r))
+data Bool : Type 0 where
+  true false : Bool
 
--- The index is left unmatched, so the recursion goes by the second argument.
-abbrev length : (n : ℕ) → B n → ℕ
-length _ nil = zero
-length _ (cons r) = suc (length _ r)
-length _ (p r i) = suc (suc (length _ r))
+data Node : Type 0 where
+  leaf : Node
+  node : Node → Node
 
-on_the_path : (n : ℕ) (r : B n) (i : 𝕀) → Id ℕ (length (suc (suc n)) (p r i)) (suc (suc (length n r)))
-on_the_path n r i = refl
+data Tree : Type 0 where
+  tip : Tree
+  fork : (Bool → Tree) → Tree
 
--- An earlier argument is matched first, so that it is not taken apart inside the path.
-data Vec : ℕ → Type 0 where
-  vnil : Vec zero
-  vcons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+abbrev plus : ℕ → ℕ → ℕ
+plus zero m = m
+plus (suc n) m = suc (plus n m)
 
-first : {n : ℕ} → Vec n → B n → ℕ
-first vnil nil = zero
-first (vcons x v) (cons r) = let dropped = first v r in x
-first (vcons x (vcons y v)) (p r i) = let dropped = first v r in x
+abbrev isZero : ℕ → Bool
+isZero zero = true
+isZero (suc n) = false
 
--- Beside a call that keeps its constructor, a call is read as written: `value (lit b)` is the second part.
-data Ex : ℕ → Type 0 where
-  lit : (n : ℕ) → Ex n
-  both : {n m : ℕ} → Ex n → Ex m → Ex zero
-  tag : {n : ℕ} → ℕ → Ex n → Ex n
+abbrev depth : ℕ → Node → ℕ
+depth n leaf = zero
+depth n (node h) = w (isZero n) (depth n h)
+  where
+    w : Bool → ℕ → ℕ
+    w true d = d
+    w false d = suc d
 
-value : {k : ℕ} → Ex k → ℕ
-value (lit n) = n
-value (both (lit c) (lit b)) = value (lit b)
-value (both x y) = zero
-value (tag zero u) = value u
-value (tag (suc x) u) = suc (value (tag x u))
+abbrev sum : ℕ → ℕ → ℕ
+sum zero k = k
+sum (suc n) k = go (λ j. sum n j) k
+  where
+    go : (ℕ → ℕ) → ℕ → ℕ
+    go r zero = r zero
+    go r (suc j) = suc (plus (r j) (go r j))
+
+abbrev tree : Tree → ℕ
+tree tip = suc zero
+tree (fork h) = both (λ b. tree (h b))
+  where
+    both : (Bool → ℕ) → ℕ
+    both r = plus (r true) (r false)
+
+abbrev twice : ℕ → ℕ
+twice zero = zero
+twice (suc n) = outer (twice n)
+  where
+    inner : ℕ → ℕ
+    inner r = suc r
+
+    outer : ℕ → ℕ
+    outer r = suc (inner r)
+
+abbrev named : ℕ → ℕ
+named zero = zero
+named (suc n) = let ih : ℕ = named n in plus ih ih
+
+abbrev «use» : ℕ × ℕ × ℕ × ℕ × ℕ
+«use» = (
+  depth (suc zero) (node (node leaf)),
+  sum (suc zero) (suc zero),
+  tree (fork (λ b. tip)),
+  twice (suc (suc zero)),
+  named (suc zero),
+)

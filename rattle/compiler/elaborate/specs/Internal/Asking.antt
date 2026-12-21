@@ -1,145 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each question about types needs, and what kind of answer it gets.
+-- What it means for a draft's statements to nest.
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.base.specs.Span use Extent
-from Rattle.elaborate.specs.Internal.Typing use
-    Extends, HasAnyTy, HasCaptures, HasTrait, HasTy, HasTys, Knowledge
+from Rattle.elaborate.specs.Internal.Bound use bound
 from Rattle.elaborate.types use
-    context-Candidate as Candidate, context-Evidence as Evidence, context-Found as Found,
-    context-questions-Answer as Answer, context-questions-Question as Question,
-    context-questions-Waiting as Waiting, writer-Top as Top
-from Rattle.stack.specs.Machine use Contract, lifted
-from Rattle.stack.types use step-Step as Step
-from Rattle.std_lemmas.specs.Owners use arc_value
-from Rattle.types.types use table-Ty as Ty
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Quantifiers use All
-from std.List use List, List as Vec
-from std.Option use Option, none as None
+    draft-balance-Mark as Mark, draft-balance-Nesting as Nesting, draft-balance-Takes as Takes,
+    op-Name as Name, op-Op as Op
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Lists use first?
+from RattleLemmas.Options use IsSomeAnd
+from native.List use drop, get_elem?, length, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-pub data Kind : Type 0 where
-  written witness evidence count shape : Kind
+abbrev pub Written : Type 0
+Written = List (Op × Extent × Name)
 
-abbrev pub kind_of : Answer → Kind
-kind_of (Answer.Written _) = written
-kind_of (Answer.Witness _) = witness
-kind_of (Answer.Evidence _) = evidence
-kind_of (Answer.Count _) = count
-kind_of (Answer.Shape _) = shape
+abbrev pub mark_of : Op → Mark
+mark_of (Op.Scope _) = Mark.Opens Takes.NoArm
+mark_of Op.Block = Mark.Opens Takes.NoArm
+mark_of Op.Loop = Mark.Opens Takes.NoArm
+mark_of (Op.Await _ _ _ _ _) = Mark.Opens Takes.NoArm
+mark_of (Op.Branch _) = Mark.Opens Takes.LastArm
+mark_of (Op.Switch _) = Mark.Opens Takes.AnyArm
+mark_of (Op.Arm keys) = Mark.Arm keys.len
+mark_of (Op.Close _) = Mark.Close
+mark_of _ = Mark.Plain
 
-abbrev pub asks : Question → Kind
-asks (Question.Erased _ _) = written
-asks (Question.Part _ _) = written
-asks (Question.Witness _ _) = witness
-asks (Question.CopyWitness _) = witness
-asks (Question.Candidate _ _ _) = witness
-asks (Question.Evidence _ _) = evidence
-asks (Question.StructLifetimes _) = count
-asks (Question.DroppedShape _) = shape
-asks (Question.CalledShape _) = shape
-asks (Question.Signature _) = written
+abbrev pub IsPlain : Op → Type 0
+IsPlain op = mark_of op ≡ Mark.Plain
 
-abbrev pub takes : Waiting → Kind
-takes (Waiting.LibraryDrop _ _) = witness
-takes (Waiting.CloneByCopying _ _ _) = witness
-takes (Waiting.Evidence _) = witness
-takes (Waiting.ClosureWitness _ _ _) = evidence
-takes (Waiting.Candidate _) = evidence
-takes (Waiting.StructRoot _ _) = count
-takes (Waiting.ImplRoot _ _ _) = shape
-takes (Waiting.CalledShape _) = shape
-takes _ = written
+abbrev pub Begins : Mark → Type 0
+Begins (Mark.Opens _) = ⊤
+Begins _ = ⊥
 
-abbrev pub gives : Waiting → Kind
-gives (Waiting.Representative _ _) = witness
-gives (Waiting.Candidate _) = witness
-gives (Waiting.Evidence _) = evidence
-gives (Waiting.StructLifetimes _) = count
-gives (Waiting.DroppedShape _) = shape
-gives (Waiting.CalledShape _) = shape
-gives (Waiting.Signature _ _) = shape
-gives _ = written
+abbrev pub IsOpener : Op → Type 0
+IsOpener op = Begins (mark_of op)
 
-abbrev pub witness_in : Answer → Option Ty
-witness_in (Answer.Witness it) = it
-witness_in _ = None
+-- The open statements come innermost first.
+abbrev pub Allows : Mark → List Takes → Type 0
+Allows (Mark.Arm keys) around =
+    (first? around ≡ Some Takes.AnyArm) ⊎ ((keys ≡ 0) × (first? around ≡ Some Takes.LastArm))
+Allows Mark.Close around = 0 < length around
+Allows _ _ = ⊤
 
-abbrev pub evidence_in : Answer → Option (Vec Ty)
-evidence_in (Answer.Evidence it) = it
-evidence_in _ = None
+abbrev pub after_arm : (keys : ℕ) → Takes
+after_arm zero = Takes.NoArm
+after_arm (suc _) = Takes.AnyArm
 
-mod _ (known : Knowledge) where
-  abbrev pub HasTop : Top → Type 0
-  HasTop (Top.Inferred ty) = HasTy known ty
-  HasTop (Top.Made root) = HasTys known root.parts
+abbrev pub after : Mark → List Takes → List Takes
+after Mark.Plain around = around
+after (Mark.Opens it) around = it ∷ around
+after (Mark.Arm keys) around = after_arm keys ∷ drop 1 around
+after Mark.Close around = drop 1 around
 
-  abbrev pub HasFound : Found → Type 0
-  HasFound (Found.Answer it) = HasAnyTy known it
-  HasFound (Found.Candidate it) = HasTy known it
+unfoldable pub passed : Written → List Takes → List Takes
+passed [] around = around
+passed (it ∷ later) around = passed later (after (mark_of it.0) around)
 
-  abbrev pub HasCandidate : Candidate → Type 0
-  HasCandidate it = HasTy known it.ty × HasTy known it.witness × HasTys known it.unchecked
+-- The statements that are open before this position.
+unfoldable pub open_at : Written → ℕ → List Takes
+open_at all position = passed (take position all) []
 
-  abbrev pub HasEvidence : Evidence → Type 0
-  HasEvidence it =
-      HasTrait known it.wanted.trait_id × HasTys known it.captured × HasTys known it.found
+-- Each arm and each close fits the statement that it is in, and these are left open.
+unfoldable pub Leads : Written → (around left : List Takes) → Type 0
+Leads [] around left = around ≡ left
+Leads (it ∷ later) around left =
+    Allows (mark_of it.0) around × Leads later (after (mark_of it.0) around) left
 
-  abbrev pub HasBounds : List (Extent × Ty) → Type 0
-  HasBounds = All λ it. HasTy known it.1
+unfoldable pub Nests : Written → List Takes → Type 0
+Nests all left = Leads all [] left
 
-  abbrev pub HasQuestion : Question → Type 0
-  HasQuestion (Question.Erased _ ty) = HasTy known ty
-  HasQuestion (Question.Part _ ty) = HasTy known ty
-  HasQuestion (Question.Witness wanted ty) = HasTrait known wanted.trait_id × HasTy known ty
-  HasQuestion (Question.CopyWitness ty) = HasTy known ty
-  HasQuestion (Question.Candidate _ ty it) = HasTy known ty × HasTy known it
-  HasQuestion (Question.Evidence trait_id _) = HasTrait known trait_id
-  HasQuestion (Question.StructLifetimes it) = HasTy known it.closure
-  HasQuestion (Question.DroppedShape it) = HasTy known it.closure
-  HasQuestion (Question.CalledShape it) = HasTy known it.closure
-  HasQuestion (Question.Signature it) = HasTy known it.closure
+abbrev pub between : Written → (start end : ℕ) → Written
+between all start end = drop start (take end all)
 
-  abbrev pub HasAnswer : Answer → Type 0
-  HasAnswer it = HasAnyTy known (witness_in it) × IfSome (evidence_in it) λ all. HasTys known all
+abbrev pub StillNests : (old new : Written) → Type 0
+StillNests old new = (left : List Takes) → Nests old left → Nests new left
 
-  abbrev pub HasWaiting : Waiting → Type 0
-  HasWaiting (Waiting.Parts it) = HasTop it.top
-  HasWaiting (Waiting.LibraryDrop _ it) = HasTy known it
-  HasWaiting (Waiting.CloneByCopying _ it array) = HasTy known it × HasTy known array
-  HasWaiting (Waiting.ClosureWitness _ trait_id _) = HasTrait known trait_id
-  HasWaiting (Waiting.StructRoot _ it) = HasCaptures known it
-  HasWaiting (Waiting.ImplRoot _ it _) = HasCaptures known it
-  HasWaiting (Waiting.Representative wanted ty) = HasTrait known wanted.trait_id × HasTy known ty
-  HasWaiting (Waiting.Candidate it) = HasCandidate it
-  HasWaiting (Waiting.Evidence it) = HasEvidence it
-  HasWaiting (Waiting.CalledShape it) = HasTy known it.closure
-  HasWaiting (Waiting.Inherited it bounds _) = HasTy known it.closure × HasBounds bounds
-  HasWaiting _ = Unit {0}
+abbrev pub TakesNoArm : Op → Type 0
+TakesNoArm op = mark_of op ≡ Mark.Opens Takes.NoArm
 
-  -- The step leads to an answer of this kind.
-  abbrev pub Leads : Kind → Step Question Waiting Answer → Type 0
-  Leads kind (Step.Done answer) = HasAnswer answer × (kind_of answer ≡ kind)
-  Leads kind (Step.Tail next) = HasQuestion next × (asks next ≡ kind)
-  Leads kind (Step.Call inner waiting) =
-      HasQuestion inner × HasWaiting waiting × (takes waiting ≡ asks inner) × (gives waiting ≡ kind)
+abbrev pub OpensPlainly : Written → ℕ → Type 0
+OpensPlainly all position = IsSomeAnd (get_elem? all position) λ it. TakesNoArm it.0
 
-abbrev pub plain_asking :
-    {State : Type 0} → (State → Knowledge) → Contract {0} State Question Waiting Answer
-plain_asking types = record {
-  Pre = λ old question. HasQuestion (types old) question;
-  Post = λ old question new answer.
-      Extends (types old) (types new)
-      × HasAnswer (types new) answer
-      × (kind_of answer ≡ asks question);
-  Awaits = λ waiting old question middle inner.
-      Extends (types old) (types middle)
-      × HasWaiting (types middle) waiting
-      × (takes waiting ≡ asks inner)
-      × (gives waiting ≡ asks question);
-}
+abbrev pub IsPair : (first last : Op) → Type 0
+IsPair first last = TakesNoArm first × (mark_of last ≡ Mark.Close)
 
-abbrev pub asking :
-    {State : Type 0} → (State → Knowledge) → Contract {1} State Question Waiting Answer
-asking types = lifted (plain_asking types)
+-- The statement at this position fits, and leads to those that are open at the next.
+abbrev pub IsAt : Written → ℕ → Op → Type 0
+IsAt all position op =
+    (position < length all)
+    × Allows (mark_of op) (open_at all position)
+    × (open_at all (position + 1) ≡ after (mark_of op) (open_at all position))
+
+abbrev pub opened_of : Nesting → List Takes
+opened_of it = it.skipped ++ it.written
+
+unfoldable pub IsNesting : Nesting → Written → (depth : ℕ) → Type 0
+IsNesting it all depth = (length (opened_of it) + 1 ≡ depth) × Nests all it.written
+
+-- The statements need no more of anything than those in the other two lists.
+abbrev pub IsFrom : (all first second : Written) → Type 0
+IsFrom all first second =
+    (need : Op × Extent × Name → ℕ) → bound all need ≤ max (bound first need) (bound second need)

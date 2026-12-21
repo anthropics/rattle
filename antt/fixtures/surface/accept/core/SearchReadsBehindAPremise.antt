@@ -1,45 +1,74 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In its last attempt `search` reads under a binder behind a premise in `⦃ ⦄` (docs/elaborator/s4 §4.13).
+-- `search` rewrites a goal that nothing else proves by the entries of its list that end in a path, as its last rule.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record Pointed (A : Type 0) : Type 0 where
-  point : A
+record St : Type 0 where
+  x : ℕ
+  k : ℕ
 
-Good : {A : Type 0} → (A → ℕ) → Type 0
-Good f = ℕ
+data Le : ℕ → ℕ → Type 0 where
+  le-refl : (n : ℕ) → Le n n
 
-next : {A : Type 0} ⦃p : Pointed A⦄ {f : A → ℕ} → Good f → Good λ (x : A). suc (f x)
-unfolding Good
-next n = n
+-- an identity by a lemma and not by computation: it is no `abbrev`, so it does not unfold
+back : St → St
+back s = s
 
-mod _ {A : Type 0} ⦃p : Pointed A⦄ (f : A → ℕ) (good : Good f) where
-  behind_an_instance : Good λ (x : A). suc (f x)
-  behind_an_instance = search next
+back-is : (s : St) → Path St (back s) s
+unfolding back
+back-is s = λ _. s
 
-  twice : Good λ (x : A). suc (suc (f x))
-  twice = search next
+data Ok : St → Type 0 where
+  ok : (s : St) → Ok s
 
--- The way to a middle term goes forward through a lemma over an instance.
-Near : ℕ → ℕ → Type 0
-Near a b = ℕ
+back-if : (s : St) → Ok s → Path St (back s) s
+unfolding back
+back-if s o = λ _. s
 
-Far : ℕ → ℕ → Type 0
-Far a b = ℕ
+ruleset trips = (back-is, le-refl)
 
-Reached : ℕ → Type 0
-Reached a = ℕ
+-- the lemma fits only the part under the projection
+under-a-projection : (n m : ℕ) → Path ℕ (back (record { x = n; k = m })).x n
+under-a-projection n m = search back-is
 
-step : {a m : ℕ} → Far a m → Reached a
-unfolding Far Reached
-step n = n
+-- a goal that is no path: once it is rewritten, a lemma proves what is left
+no-path : (n m : ℕ) → Le (back (record { x = n; k = m })).x n
+no-path n m = search trips
 
-widen : ⦃p : Pointed ℕ⦄ {a m : ℕ} → Near a m → Far a m
-unfolding Near Far
-widen n = n
+-- an equation's premise is proved by the same search, from the same list; or by a hypothesis
+with-a-premise : (n m : ℕ) → Path ℕ (back (record { x = n; k = m })).x n
+with-a-premise n m = search (back-if, ok)
 
-forward : ⦃p : Pointed ℕ⦄ (a m : ℕ) → Near a m → Reached a
-forward a m near = search (step, widen)
+by-a-hypothesis : (s : St) → Ok s → Path ℕ (back s).x s.x
+by-a-hypothesis s o = search back-if
+
+-- the goal itself holds nothing to rewrite: it is a premise of `fine` that does, which no `simp L (search L)` sees
+data Fine : ℕ → Type 0 where
+  fine : (m : ℕ) → Le (back (record { x = zero; k = m })).x zero → Fine m
+
+only-a-premise : (m : ℕ) → Fine m
+only-a-premise m = search (trips, fine)
+
+-- a listed hypothesis that is a path is an equation
+a-listed-hypothesis : (a b : ℕ) → Path ℕ a b → Le a b
+a-listed-hypothesis a b e = search (e, le-refl)
+
+-- `←` turns an entry round, for the rewriting alone
+there : ℕ → ℕ
+there n = n
+
+here : ℕ → ℕ
+here n = n
+
+there-here : (n : ℕ) → Path ℕ (there n) (here n)
+unfolding there here
+there-here n = λ _. n
+
+turned : (Q : ℕ → Type 0) (a : ℕ) → Q (there a) → Q (here a)
+turned Q a h = search (← there-here)
+
+as-it-is-stated : (a : ℕ) → Path ℕ (there a) (here a)
+as-it-is-stated a = search (← there-here)

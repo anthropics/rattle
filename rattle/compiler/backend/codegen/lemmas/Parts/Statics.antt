@@ -1,187 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Finds what was compiled for each of a program's statics.
+-- Collecting the system calls that some MIR names.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
-from Rattle.codegen.specs.Internal.Definitions use DefinesDeclaration, HasStatic, laid_out_terms
-from Rattle.codegen.specs.Internal.Fills use holds_table
-from Rattle.codegen.specs.Internal.Index use AreLayoutsOf, Assumed
-from Rattle.codegen.specs.Internal.Parts use HasDeclarations, IsDefined, is_stored
-from Rattle.codegen.specs.Lemmas.Closed.Lookups use
-    found_static, from_selected, static_id, static_with
-from Rattle.codegen.specs.Lemmas.Lists use from_mapped, lookup_of, not_some, same_value
-from Rattle.codegen.specs.Program use as_static, selected, without_id
-from Rattle.codegen.types use unit-Named as Named
-from Rattle.layout.specs.Internal.Lookups use layout_with, no_extent
-from Rattle.layout.specs.Layouts use IsFor
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.layout.types use layouts-Kind as Kind
-from Rattle.mir.specs.Items use generics_of
-from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
-from Rattle.mir.types use item-Declaration as Kinds
-from Rattle.object.specs.Object use Definition
-from Rattle.table_linking.specs.Written use copy_needs
-from Rattle.x64_backend.specs.Statics use static_needs
-use Rattle.x64_refinement.specs.Internal.Frame
-from Rattle.x64_refinement.specs.Internal.Statics use CompiledStatic, nothing_written
-from RattleDenotation.Program use Program
-from RattleLanguage.Layout.Shapes use tag_of_variant, variant_of_tag
-from RattleLanguage.Options use only_if
+from Rattle.codegen.specs.Files use Origin
+from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.codegen.specs.Internal.SystemCalls use
+    Gains, HasCalls, IsWithin, SuitsBody, SuitsOrigin, Wanted, by_name, suits_statement
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Items use enter, function_of, written_function_of
+from Rattle.mir.specs.Types.Items.ItemEntry use Entry
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.specs.Walks use all_in_arms, all_in_body, all_in_statement
+from Rattle.mir.types use item-Entry as Entry-variants
+from Rattle.runtime.specs.Object use wanted_by
+from Rattle.runtime.types use wanted-Calls as Calls
+from RattleInstances.Calls use arms_call_only, calls_only, statement_calls_only
+from RattleInstances.Proofs.Calls.Text use entries_call_only
+from RattleLanguage.Options use all
 use RattleLanguage.Syntax as Mir
-from RattleTables.Requests use Needs
-from RattleTables.Table use IsIn
-from std.Bool use Bool, false, true
+from RattleLanguage.Syntax use Arms, Body, Statement, skip, ◌⨾◌
+from RattleLemmas.Quantifiers use AllZip
+from std.Bool use ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none as None, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
 
-mod _ (id : ℕ) (layouts : Layouts) (whole : List Definition) where
-  of_static : {found : Mir.Static} (assumed : Assumed) (it : Declaration)
-      → as_static it ≡ some found
-      → AreLayoutsOf assumed (generics_of (laid_out_terms id it)) layouts
-      → DefinesDeclaration id layouts it whole
-      → AreLayoutsOf assumed (record { parameter_count = 0; terms = found.terms }) layouts
-        × HasStatic found layouts whole
-  of_static assumed (Kinds.Static _) is_picked are_layouts defines =
-      subst
-        (λ (it : Mir.Static).
-          AreLayoutsOf assumed (record { parameter_count = 0; terms = it.terms }) layouts
-          × HasStatic it layouts whole)
-        (same_value is_picked) (are_layouts, defines)
-  of_static _ _ is_picked _ _ = elim (not_some is_picked) [ ]
+pub gains_nothing :
+    {now : Calls} {Then : Wanted → Type 0} → ((last : Wanted) → Then last) → Gains now now Then
+gains_nothing each = record { keeps = λ _ has. has; adds = λ last _. each last }
 
-static_is_stored :
-    {found : Mir.Static} (it : Declaration) → as_static it ≡ some found → is_stored it ≡ true
-static_is_stored (Kinds.Static _) _ = refl
-static_is_stored _ is_picked = elim (not_some is_picked) [ ]
-
--- For an id that isn't a static's. Nothing is claimed of it.
-pub no_static : CompiledStatic
-no_static = record {
-  shapes = record {
-    terms_have_values = false;
-    shape = λ _. none;
-    size = λ _. 0;
-    align = λ _. 0;
-    kind = λ _. Frame.array_kind 0;
-    is_vector = λ _. false;
-    offset = λ _ _ _. none;
-    field = λ _ _ _. none;
-    element = λ _. none;
-    variant_count = λ _. 0;
-    tag = λ _. record { start = 0; size = 0 };
-    tag_of_variant = λ _ _. none;
-    variant_of_tag = λ _ _. none;
-    untagged = λ _. none;
-  };
-  environment = [];
-  shape = record {
-    home = record { owner = None; ty = record { index = 0 } };
-    kind = Kind.MaybeUninit;
-    layout = layout_with no_extent;
-  };
-  written = nothing_written;
-  needs = copy_needs (record { parameter_count = 0; terms = [] });
+pub gains_both : {old middle new : Calls} {First Second Both : Wanted → Type 0}
+    → Gains old middle First
+    → Gains middle new Second
+    → ((last : Wanted) → First last → Second last → Both last)
+    → Gains old new Both
+gains_both first second both = record {
+  keeps = λ id has. second.keeps id (first.keeps id has);
+  adds = λ last within.
+      both last (first.adds last λ id has. within id (second.keeps id has))
+        (second.adds last within);
 }
 
--- What was compiled for one of the program's statics.
-pub record StaticPart (program : Program) (whole : List Definition) : Type 1 where
-  pub item : Mir.Static
-  pub is_listed : IsIn item program.statics
-  pub layouts : Layouts
-  pub is_for :
-      IsFor layouts program.declarations (record { parameter_count = 0; terms = item.terms })
-  pub has : HasStatic item layouts whole
+mod _ (wanted : Wanted) where
+  mutual
+    pub suits_all : (body : Body) (after : List Statement)
+        → all (suits_statement wanted) (all_in_body body after)
+          ≡ (calls_only (by_name wanted) body && all (suits_statement wanted) after)
+    suits_all skip _ = refl
+    suits_all (first ⨾ rest) after =
+        grind_qf only (in_statement first (all_in_body rest after), suits_all rest after)
 
-mod _ {program : Program} {whole : List Definition} where
-  abbrev pub needs_of : StaticPart program whole → Needs
-  needs_of it = static_needs it.item it.has.slots
+    in_statement : (it : Statement) (after : List Statement)
+        → all (suits_statement wanted) (it ∷ all_in_statement it after)
+          ≡ (statement_calls_only (by_name wanted) it && all (suits_statement wanted) after)
+    in_statement (Mir.with_storage _ _ body) after = suits_all body after
+    in_statement (Mir.with_witness _ _ _ _ body) after = suits_all body after
+    in_statement (Statement.cond _ on_true on_false) after =
+        grind_qf only (suits_all on_true (all_in_body on_false after), suits_all on_false after)
+    in_statement (Mir.switch _ arms) after = in_arms arms after
+    in_statement (Mir.block body) after = suits_all body after
+    in_statement (Mir.loop body) after = suits_all body after
+    in_statement _ _ = refl
 
-  abbrev id_or : ℕ → Option (StaticPart program whole) → ℕ
-  id_or _ (some it) = it.item.id
-  id_or other none = other
+    in_arms : (arms : Arms) (after : List Statement)
+        → all (suits_statement wanted) (all_in_arms arms after)
+          ≡ (arms_call_only (by_name wanted) arms && all (suits_statement wanted) after)
+    in_arms (Mir.arm _ body rest) after =
+        grind_qf only (suits_all body (all_in_arms rest after), in_arms rest after)
+    in_arms (Mir.otherwise body) after = suits_all body after
 
-  abbrev pub needs_if_any : Option (StaticPart program whole) → Option Needs
-  needs_if_any (some it) = only_if (holds_table it.item.initial) (needs_of it)
-  needs_if_any none = none
+  suits_entered : (entry : Entry) (f : Mir.Function)
+      → SuitsBody f.body wanted
+      → SuitsBody (enter entry f).body wanted
+  suits_entered Entry-variants.Start _ suits = suits
+  suits_entered (Entry-variants.Resume _ _ count) f suits =
+      grind_qf only (entries_call_only (by_name wanted) f.body count suits)
 
-mod _ (program : Program) (declarations : List (Named Declaration)) (whole : List Definition)
-    (lists : HasDeclarations program declarations) (is_kept : ℕ → Bool)
-    (is_defined : (it : Named Declaration)
-      → IsIn it declarations
-      → (is_kept it.id ≡ true) ⊎ (is_stored it.item ≡ true)
-      → IsDefined program whole it.id it.item) where
-  pub declaration_of : (item : Mir.Static)
-      → IsIn item program.statics
-      → (it : Named Declaration) × IsIn it declarations × (as_static it.item ≡ some item)
-  declaration_of item is_in =
-      let listed =
-        from_mapped without_id (selected as_static declarations)
-          (subst (IsIn item) lists.statics is_in) in
-      let entry = from_selected as_static declarations listed.1 in
-      (entry.it, entry.is_listed, entry.is_picked ∙ ap some (sym listed.2))
+  pub suits_function :
+      (it : Function) → SuitsBody (body_of it.body) wanted → SuitsBody (function_of it).body wanted
+  suits_function it = suits_entered it.entry (written_function_of it)
 
-  static_part : (item : Mir.Static)
-      → IsIn item program.statics
-      → (it : StaticPart program whole) × (it.item ≡ item)
-  static_part item is_in =
-      let it = declaration_of item is_in in
-      let has = is_defined it.0 it.1 (inr (static_is_stored (it.0).item it.2)) in
-      let parts =
-        of_static (it.0).id has.layouts whole has.assumed (it.0).item it.2 has.are_layouts
-          has.defines in
-      (record {
-        item = item;
-        is_listed = is_in;
-        layouts = has.layouts;
-        is_for = (parts.0).within program.declarations lists.is_x86 has.has_items;
-        has = parts.1;
-      },
-        refl)
-
-  pub record Found (id : ℕ) : Type 1 where
-    pub part : Option (StaticPart program whole)
-    pub has_id : (it : StaticPart program whole) → part ≡ some it → it.item.id ≡ id
-    pub is_there : (item : Mir.Static)
-        → static_with program.statics id ≡ some item
-        → (it : StaticPart program whole) × (part ≡ some it) × (it.item ≡ item)
-
-  found_as : (id : ℕ) (item : Mir.Static)
-      → static_with program.statics id ≡ some item
-      → item.id ≡ id
-      → (it : StaticPart program whole) → it.item ≡ item
-      → Found id
-  found_as id _ found has_id it is_item = record {
-    part = some it;
-    has_id = λ _ same. sym (ap (id_or id) same) ∙ ap static_id is_item ∙ has_id;
-    is_there = λ _ again. (it, refl, is_item ∙ same_value (sym found ∙ again));
-  }
-
-  not_found : (id : ℕ) → static_with program.statics id ≡ none → Found id
-  not_found id missing = record {
-    part = none;
-    has_id = λ _ never. sym (ap (id_or id) never);
-    is_there = λ _ found. absurd (not_some (sym missing ∙ found));
-  }
-
-  pub look_up : (id : ℕ) → Found id
-  look_up id = elim (lookup_of (static_with program.statics id)) [
-    | inl (item, found) ↦
-        let it = found_static id program.statics found in
-        found_as id item found it.1 (static_part item it.0).0 (static_part item it.0).1
-    | inr missing ↦ not_found id missing
-  ]
-
-  abbrev pub part_of_static : (id : ℕ) → Option (StaticPart program whole)
-  part_of_static id = (look_up id).part
-
-  abbrev pub if_listed : (id : ℕ) (item : Mir.Static)
-      → static_with program.statics id ≡ some item
-      → (it : StaticPart program whole) × (part_of_static id ≡ some it) × (it.item ≡ item)
-  if_listed id = (look_up id).is_there
-
-  -- What a static's recipe makes, if it holds a table.
-  unfoldable pub needs_of_static : (id : ℕ) → Option Needs
-  needs_of_static id = needs_if_any (part_of_static id)
+pub all_suit : (last : Wanted) (origins : List Origin) (found : List Calls)
+    → AllZip HasCalls origins found
+    → Every (λ more. IsWithin (wanted_by more) last) found
+    → Every (SuitsOrigin last) origins
+all_suit _ [] _ _ _ = record { each = λ _ never. absurd never }
+all_suit _ (_ ∷ _) [] never _ = absurd never
+all_suit last (_ ∷ origins) (first ∷ found) (own, others) within = record {
+  each = λ it. elim [
+    | inl here ↦ rw here (own last (within.each first (inl refl)))
+    | inr later ↦
+        (all_suit last origins found others
+            (record { each = λ other listed. within.each other (inr listed) })).each
+          it later
+  ];
+}

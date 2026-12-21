@@ -1,17 +1,14 @@
 -- expect: accept
--- theory: B5
+-- theory: B5, R3, N4
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row B5: the type of a composition in a face is a sort of the
--- declaration at its own parameters p̄, and at external indices.
+-- docs/kernel/theory-data.md, row B5: a tube's cofibration may be a disjunction or a conjunction of
+-- equations. A tube on several disjuncts counts as one tube for each (theory.md, R3).
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data T : Type 0 where
+  b : T
+  l : (i : 𝕀) → T [i = 0 ↦ b | i = 1 ↦ b]
+  s : (i j : 𝕀) → T [i = 0 ↦ hcom 0 1 T [j = 0 ∨ j = 1 ↦ z. b | j = 0 ∧ j = 0 ↦ z. b] (l j)]
 
-data D (A : Type 0) : ℕ → Type 0 where
-  c : D A zero
-  p : (x : D A zero) → (i : 𝕀) → D A zero [i = 0 ↦ hcom 0 1 (D A zero) [] x]
-
-row : (A : Type 0) (x : D A zero) → Path (D A zero) (p A x 0) (hcom 0 1 (D A zero) [] x)
-row = λ A x. ⟨_⟩ p A x 0
+row : (j : 𝕀) → Path T (s 0 j) (hcom 0 1 T [j = 0 ∨ j = 1 ↦ z. b | j = 0 ∧ j = 0 ↦ z. b] (l j))
+row = λ (j : 𝕀). ⟨_⟩ s 0 j

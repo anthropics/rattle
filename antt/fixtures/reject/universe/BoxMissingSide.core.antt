@@ -1,12 +1,28 @@
--- expect: reject [AnnotationMismatch] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A box has a side on every tube of its composite type (docs/kernel/universe.md "Formal composite
--- types": φ ⊢ u : B[s/i], with φ the TYPE's tube cofibration): each tube φⱼ must entail the
--- disjunction of the written side faces, or under φⱼ the box would have no face to restrict to
--- although the type has computed to the tube's end there. The type has tubes on j = 0 and k = 0;
--- the box gives a side — coherent with the cap — for j = 0 only, so the composite it carries has
--- one tube where the expected type has two (docs/kernel/universe.md "Unstable formers as input": a box carries its composite type's data, which must form a type and BE the expected type — tube systems compared on a cover).
+-- The sides of a box agree PAIRWISE, each pair where both faces hold (docs/kernel/universe.md "Formal composite
+-- types"). The tubes are a V line over the constant function K, as in reject/universe/BoxSidesDisagreeOnlyPairwise, so
+-- `true` and `false` both coerce back to the cap, `true`. The first side never holds with the others. The second and
+-- third differ where j = 0 and k = 0.
+-- Accepted with sides that are one where j = 0 and k = 0: accept/universe/BoxSecondAndThirdSidesDisagreeTwin.core.antt.
 
-bad : (A : Type 0) (j k : 𝕀) (a : A) → hcom 0 1 (Type 0) [j = 0 ↦ z. A | k = 0 ↦ z. A] A
-bad = λ A (j k : 𝕀) a. box 0 1 A [j = 0 ↦ (z. A) a] (coe 1 0 (z. A) a)
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
+
+K : Bool → Bool
+K = λ _. true
+IsEquivK : Type 0
+IsEquivK = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool K b)
+kEquiv : IsEquivK → Equiv {0} Bool Bool
+kEquiv = λ c. record { 0 = K; 1 = c }
+uaK : IsEquivK → Path (Type 0) Bool Bool
+uaK = λ c. ⟨x⟩ V x Bool Bool (kEquiv c)
+FK : IsEquivK → (i j k : 𝕀) → Type 0
+FK = λ c (i j k : 𝕀). hcom 1 0 (Type 0) [i = 0 ∧ j = 1 ∧ k = 1 ↦ z. uaK c @ z
+  | j = 0 ↦ z. uaK c @ z | k = 0 ↦ z. uaK c @ z] Bool
+
+bad : (c : IsEquivK) (i j k : 𝕀) → FK c i j k
+bad = λ c (i j k : 𝕀). box 1 0 Bool [i = 0 ∧ j = 1 ∧ k = 1 ↦ (z. uaK c @ z) true
+  | j = 0 ↦ (z. uaK c @ z) true | k = 0 ↦ (z. uaK c @ z) false] true

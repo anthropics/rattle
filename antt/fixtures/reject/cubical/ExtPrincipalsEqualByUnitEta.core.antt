@@ -1,9 +1,9 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [ExtBoundaryScope] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the arguments are of a type without η, so the principals differ.
--- twin: accept/cubical/ExtPrincipalsEqualByUnitEtaTwin.core.antt
+-- An extension type's faces are built from its own bound dimensions alone (docs/kernel/theory.md, row P4, and D9).
+-- With two bound dimensions, the first face is such a one. The second, j = k, has the ambient k on its right.
+-- Twin: accept/cubical/ExtSecondFaceAgainstAnAmbientDimensionTwin.
 
-claim : (U A : Type 0) (g h : U → A) (f : (u : U) → Path A (g u) (h u)) (x y : U) (i : 𝕀) →
-  Path A (f x @ i) (f y @ i)
-claim = λ U A g h f x y (i : 𝕀). ⟨_⟩ f x @ i
+bad : (A : Type 0) (u : A) (k : 𝕀) → Type 0
+bad = λ A u (k : 𝕀). Ext (i j. A) [i = 0 ↦ u | j = k ↦ u]

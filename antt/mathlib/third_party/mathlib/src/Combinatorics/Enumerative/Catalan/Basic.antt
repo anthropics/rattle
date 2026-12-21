@@ -3,300 +3,209 @@
 -- Authors: Julian Kuelshammer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Catalan numbers
---
--- The Catalan numbers (http://oeis.org/A000108) are probably the most ubiquitous sequence of
--- integers in mathematics. They enumerate several important objects like binary trees, Dyck paths,
--- and triangulations of convex polygons.
---
--- ## Main definitions
---
--- * `catalan n`: the `n`th Catalan number, defined recursively as
---   `catalan (n + 1) ≡ ∑ λ (i : Fin (n + 1)). catalan i * catalan (n - i)`.
---
 -- ## Main results
---
--- * `catalan-eq-central_binom-div`: The explicit formula for the Catalan number using the central
---   binomial coefficient, `catalan n ≡ Nat.central_binom n / (n + 1)`.
---
--- ## Implementation details
---
--- The proof of `catalan-eq-central_binom-div` follows
--- https://math.stackexchange.com/questions/3304415
+-- * `BinaryTree.trees_of_num_nodes_eq-card-eq-catalan`: The number of binary trees with `n`
+--   internal nodes is `catalan n`
 
-from mathlib.Algebra.Arithmetic.Rat use has_add, has_div, has_mul, has_nat_cast, has_sub, ℚ
-from mathlib.Algebra.Field.Rat use Rat-field
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-from mathlib.Algebra.Order.Sub.Basic use tsub-le_self
-from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_group_with_zero, Rat-comm_ring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Rat use ℚ_coded
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+from mathlib.Base.Solve use connectives
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+from mathlib.Combinatorics.Enumerative.Catalan.Basic use catalan, catalan-succ', catalan-zero
+use mathlib.Core.Core.Prod
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Subtype.Basic.Subtype
 from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZeroClass-to_add_zero,
-    CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_division_comm_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, Int-has_nat_cast,
-    InvOneClass-to_one, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, Nat-add_comm_monoid, Nat-canonically_ordered_add,
-    Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-ordered_sub,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, div_self, mul-div, one-ne-zero, ℕ↑, ∑∈, #◌, ∑◌
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+use mathlib.Data.Nat.Init.Nat
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
+from mathlib.Data.Tree.Basic use BinaryTree, BinaryTree-coded, BinaryTree-decidable_eq
+from mathlib.Instances.Parts.Data use basics, finsets, naturals
 from mathlib.Prelude.Base use
-    El, El-encodes, Fin, U-coded, ap, dec, refl, suc, sym, zero, Π_encodes, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌
+    El, ap, ap₂, dec, iff_by, in_eq, logicᵖ, obtain, out_eq, refl, subst, suc, sym, via, zero, ℕ,
+    ∃ᵖ, ↥◌, ◌+◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fin-coded, Fin-fintype, InvImage, InvImageᵖ, Nat-partial_order, PartialOrder-to_preorder
+    Embedding-coded, Embedding-embedding_like, Embedding-fun_like, Finset, InvImage,
+    PUnit-decidable_eq, Set, Unit', exists_propᵖ, set_of, true-and, ♯◌, ｛◌｝ᶠ
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_le, is_lt'
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
-
+pub mod BinaryTree where
+  pub from mathlib.Data.Tree.Basic.BinaryTree use node-inj_eq
+  unfoldable pub from mathlib.Data.Tree.Basic.BinaryTree use num_nodes
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Fin.Finset use sum-range
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-sub, sum_congr
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-bi_union, sum_congr
+  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attachᵖ
+  pub from mathlib.Data.Finset.Card.Finset use card-map, card-singleton
+  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Prod.Finset use card-product, mem-product
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union, mem-bi_unionᵖ
 
-  pub mod Nat where
-    pub from mathlib.Algebra.BigOperators.NatAntidiagonal.Finset.Nat use
-        sum-antidiagonal-eq-sum-range-succ
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
 
-mod Int where
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
-  pub from mathlib.Data.Int.CharZero.Int use cast-div-of_nat-CharZero
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use sub_self
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use eq-mul_of_div-eq_right
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast-ne-zero, cast_inj
-  pub from mathlib.Core.Wf.Nat use case_strong_rec_on
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Choose.Central.Nat use
-      central_binom-zero, succ-dvd-central_binom, succ-mul-central_binom-succ
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
-  unfoldable pub from mathlib.Data.Nat.Choose.Central.Nat use central_binom
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
 
 mod WellFounded where
   pub mod Nat where
     pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
 
-pub catalan-decreasing : (n : ℕ) (i : Fin (suc n)) → InvImage ◌<ᵖ◌ (λ x. x) (n - i.val) (suc n)
-catalan-decreasing n i = let h : n - i.val < suc n = omega nat_arith in dec h
+pub mod BinaryTree where
+  -- Given two finsets, find all trees that can be formed with
+  -- left child in `a` and right child in `b`
+  abbrev pub pairwise_node :
+      Finset (BinaryTree (Unit {0}))
+      → (b : Finset (BinaryTree (Unit {0}))) → Finset (BinaryTree (Unit {0}))
+  pairwise_node s b =
+      Finset.map
+        (record {
+          to_fun = λ x. BinaryTree.node tt x.0 x.1;
+          inj'' =
+              Injective.fold λ (_, _) (_, _) h. via h (simp (Prod.mk-inj_eq, node-inj_eq, logicᵖ));
+        })
+        (s ×ˢᶠ b)
 
-abbrev pub catalan-step : (a : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → ℕ) → ℕ
-catalan-step zero _ = 1
-catalan-step (suc x) ih =
-    ∑ λ (i : Fin (suc x)). ih i.val (Fin.is_lt i) * ih (x - i.val) (catalan-decreasing x i)
+  pub trees_of_num_nodes_eq-decreasing_fst :
+      (n : ℕ) (ijh : ↥ (antidiagonal n)) → InvImage ◌<ᵖ◌ (λ x. x) ijh.0.0 (suc n)
+  trees_of_num_nodes_eq-decreasing_fst n ijh =
+      grind only (nat_arith, connectives, HasAntidiagonal.antidiagonal-fst-le {n = n} ijh.1)
 
--- The recursive definition of the sequence of Catalan numbers:
--- `catalan (n + 1) ≡ ∑ λ (i : Fin (n + 1)). catalan i * catalan (n - i)`
-unfoldable pub catalan : ℕ → ℕ
-catalan n = WellFounded.Nat.fix (λ x. x) catalan-step n
+  pub trees_of_num_nodes_eq-decreasing_snd :
+      (n : ℕ) (ijh : ↥ (antidiagonal n)) → InvImage ◌<ᵖ◌ (λ x. x) ijh.0.1 (suc n)
+  trees_of_num_nodes_eq-decreasing_snd n ijh =
+      grind only (nat_arith, connectives, HasAntidiagonal.antidiagonal-snd-le {n = n} ijh.1)
 
-pub catalan-zero : catalan 0 ≡ 1
-unfolding catalan
-catalan-zero = refl
+  abbrev pub trees_of_num_nodes_eq-step : (a : ℕ)
+      → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → Finset (BinaryTree (Unit {0})))
+      → Finset (BinaryTree (Unit {0}))
+  trees_of_num_nodes_eq-step zero _ = ｛ BinaryTree.nil ｝ᶠ
+  trees_of_num_nodes_eq-step (suc n) ih = Finset.bi_union (Finset.attach (antidiagonal n)) λ ijh.
+      pairwise_node (ih ijh.0.0 (trees_of_num_nodes_eq-decreasing_fst n ijh))
+        (ih ijh.0.1 (trees_of_num_nodes_eq-decreasing_snd n ijh))
 
-pub catalan-succ :
-    (n : ℕ) → catalan (n + 1) ≡ ∑ λ (i : Fin (suc n)). catalan i.val * catalan (n - i.val)
-unfolding catalan
-catalan-succ n =
-    WellFounded.Nat.fix-eq {motive = λ _. ℕ} (λ x. x)
-      (λ a a'.
-        (elim a as (λ z. ((y : ℕ) → El (InvImageᵖ ◌<ᵖ◌ (λ x. x) y z) → ℕ) → ℕ) [
-          | zero ↦ λ _. 1
-          | suc m ↦ λ x. ∑ λ (i : Fin (suc m)).
-              x i.val (Fin.is_lt' i)
-              * x (m - i.val) let h : m - i.val < suc m = omega nat_arith in dec h
-        ])
-          a')
-      (suc n)
+  -- A Finset of all trees with `n` nodes.
+  unfoldable pub trees_of_num_nodes_eq : ℕ → Finset (BinaryTree (Unit {0}))
+  trees_of_num_nodes_eq n = WellFounded.Nat.fix (λ x. x) trees_of_num_nodes_eq-step n
 
-pub catalan-succ' :
-    (n : ℕ) → catalan (n + 1) ≡ ∑∈ (antidiagonal n) λ ij. catalan ij.0 * catalan ij.1
-catalan-succ' n = rw (catalan-succ n,
-    Finset.Nat.sum-antidiagonal-eq-sum-range-succ (λ x y. catalan x * catalan y) n,
-    Finset.sum-range)
+  pub trees_of_num_nodes_eq-zero : trees_of_num_nodes_eq 0 ≡ ｛ BinaryTree.nil ｝ᶠ
+  unfolding trees_of_num_nodes_eq
+  trees_of_num_nodes_eq-zero = refl
 
-pub catalan-one : catalan 1 ≡ 1
-unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn Multiset.foldr
-    Multiset.map Multiset.sum Nat.sub catalan
-catalan-one = refl
+  pub trees_of_num_nodes_eq-succ : (n : ℕ)
+      → trees_of_num_nodes_eq (n + 1)
+        ≡ Finset.bi_union
+            (antidiagonal n)
+            λ ij. pairwise_node (trees_of_num_nodes_eq ij.0) (trees_of_num_nodes_eq ij.1)
+  unfolding trees_of_num_nodes_eq ∃ᵖ ◌∧ᵖ◌
+  trees_of_num_nodes_eq-succ n =
+      rw (WellFounded.Nat.fix-eq (λ x. x) trees_of_num_nodes_eq-step (n + 1)) (h (antidiagonal n) _)
+    where
+      h : (s : Finset (ℕ × ℕ)) (g : ℕ × ℕ → Finset (BinaryTree Unit'))
+          → Finset.bi_union (Finset.attach s) (λ x. g x.0) ≡ Finset.bi_union s g
+      h s g = Finset.ext λ _.
+          iff_by (
+            simp
+              (Finset.mem-bi_unionᵖ, Subtype.existsᵖ, Finset.mem-attachᵖ, true-and, exists_propᵖ))
 
--- A helper sequence that can be used to prove the equality of the recursive and the explicit
--- definition using a telescoping sum argument.
-unfoldable pub gosper_catalan : (n j : ℕ) → ℚ
-gosper_catalan n j =
-    ℕ↑ (Nat.central_binom j)
-    * ℕ↑ (Nat.central_binom (n - j))
-    * (# 2 * ℕ↑ j - ℕ↑ n)
-    / (# 2 * ℕ↑ n * (ℕ↑ n + # 1))
+  pub mem-trees_of_num_nodes_eq :
+      {x : BinaryTree (Unit {0})} {n : ℕ} → x ∈ trees_of_num_nodes_eq n ↔ num_nodes x ≡ n
+  unfolding num_nodes DFunLike.coe
+  mem-trees_of_num_nodes_eq {x} {n} = go x n
+    where
+      IsNode : BinaryTree Unit' → Type 0
+      IsNode BinaryTree.nil = ⊥
+      IsNode (BinaryTree.node _ _ _) = Unit
 
-gosper-trick : {n i : ℕ} (h : i ≤ n)
-    → gosper_catalan (n + 1) (i + 1) - gosper_catalan (n + 1) i
-      ≡ ℕ↑ (Nat.central_binom i) / (ℕ↑ i + 𝟙) * ℕ↑ (Nat.central_binom (n - i)) / (ℕ↑ n - ℕ↑ i + 𝟙)
-gosper-trick {n} {i} h =
-    rw (gc (n + 1) (i + 1), gc (n + 1) i, e₁, e₂, s i, s (n - i), Nat.cast-sub {R = ℚ} h)
-      (Gv (p n) (rw (Nat.cast-add (n + 1) 1) at (p (n + 1))) (rw (Nat.cast-add i 1) at (p i))
-        (rw (Nat.cast-sub {R = ℚ} h) at (rw (Nat.cast-add (n - i) 1) at (p (n - i))))
-        (Nat.cast-add n 1) (Nat.cast-add i 1))
-  where
-    gc : (a b : ℕ)
-        → gosper_catalan a b
-          ≡ ℕ↑ (Nat.central_binom b)
-            * ℕ↑ (Nat.central_binom (a - b))
-            * (# 2 * ℕ↑ b - ℕ↑ a)
-            / (# 2 * ℕ↑ a * (ℕ↑ a + # 1))
-    gc a b = unfold gosper_catalan in refl
+      IsSuc : ℕ → Type 0
+      IsSuc zero = ⊥
+      IsSuc (suc _) = Unit
 
-    e₁ : n + 1 - (i + 1) ≡ n - i
-    e₁ = omega nat_arith
+      pred_n : ℕ → ℕ
+      pred_n zero = zero
+      pred_n (suc k) = k
 
-    e₂ : n + 1 - i ≡ n - i + 1
-    e₂ = omega nat_arith
+      lft : BinaryTree Unit' → BinaryTree Unit'
+      lft BinaryTree.nil = BinaryTree.nil
+      lft (BinaryTree.node _ l _) = l
 
-    p : (m : ℕ) → ℕ↑ {R = ℚ} (m + 1) ≢ 𝟘
-    p m = (Nat.cast-ne-zero {R = ℚ}).1 (omega nat_arith)
+      rgt : BinaryTree Unit' → BinaryTree Unit'
+      rgt BinaryTree.nil = BinaryTree.nil
+      rgt (BinaryTree.node _ _ r) = r
 
-    s : (m : ℕ)
-        → ℕ↑ {R = ℚ} (Nat.central_binom (m + 1))
-          ≡ # 2 * (# 2 * ℕ↑ m + # 1) * ℕ↑ (Nat.central_binom m) / (ℕ↑ m + # 1)
-    s m =
-        field_simp
-          (in_field ℚ
-            ⨾ (Nat.cast-add-one-ne-zero {R = ℚ} m)
-            ⨾ (simp (Nat.cast-mul {α = ℚ}, Nat.cast-add {R = ℚ}, Nat.cast-one {R = ℚ}) at
-                (ap (ℕ↑ {R = ℚ}) (Nat.succ-mul-central_binom-succ m))))
-          (reify terms) found tt
+      go : (t : BinaryTree Unit') (m : ℕ) → t ∈ trees_of_num_nodes_eq m ↔ num_nodes t ≡ m
+      go BinaryTree.nil zero =
+          (λ _. refl, λ _. rw trees_of_num_nodes_eq-zero (Finset.mem-singleton.1 refl))
+      go BinaryTree.nil (suc k) =
+          (λ h.
+              obtain (Finset.mem-bi_union.0 (rw (trees_of_num_nodes_eq-succ k) at h))
+                λ ij hij. obtain (Finset.mem-map.0 hij.1) λ p hp. absurd (subst IsNode hp.1 tt),
+            λ e. absurd (subst IsSuc (sym e) tt))
+      go (BinaryTree.node u a b) zero =
+          (λ h.
+              absurd
+                (subst IsNode (Finset.mem-singleton.0 (rw trees_of_num_nodes_eq-zero at h)) tt),
+            λ e. absurd (subst IsSuc e tt))
+      go (BinaryTree.node u a b) (suc k) =
+          (λ h. obtain (Finset.mem-bi_union.0 (rw (trees_of_num_nodes_eq-succ k) at h)) λ ij hij.
+              obtain (Finset.mem-map.0 hij.1) λ p hp.
+                let hm = Finset.mem-product.0 hp.0 in
+                ap suc (
+                  ap₂ (λ i j. i + j)
+                    ((go a ij.0).0 (subst (λ t. t ∈ trees_of_num_nodes_eq ij.0) (ap lft hp.1) hm.0))
+                    ((go b ij.1).0 (subst (λ t. t ∈ trees_of_num_nodes_eq ij.1) (ap rgt hp.1) hm.1))
+                  ∙ HasAntidiagonal.mem-antidiagonal.0 hij.0),
+            λ e.
+              let e' : num_nodes a + num_nodes b ≡ k = ap pred_n e in
+              rw (trees_of_num_nodes_eq-succ k) (
+                Finset.mem-bi_union.1 (
+                  ∣ ((num_nodes a, num_nodes b), (HasAntidiagonal.mem-antidiagonal.1 e',
+                    Finset.mem-map.1 (
+                      ∣ ((a, b),
+                        (Finset.mem-product.1
+                          ((go a (num_nodes a)).1 refl, (go b (num_nodes b)).1 refl),
+                        refl)) ∣₁))) ∣₁)))
 
-    Gv : {B C j x y v : ℚ}
-        → y ≢ 𝟘
-        → y + # 1 ≢ 𝟘
-        → j + # 1 ≢ 𝟘
-        → x - j + # 1 ≢ 𝟘
-        → y ≡ x + # 1
-        → v ≡ j + # 1
-        → (# 2 * (# 2 * j + # 1) * B / (j + # 1)) * C * (# 2 * v - y) / (# 2 * y * (y + # 1))
-            - B
-              * (# 2 * (# 2 * (x - j) + # 1) * C / (x - j + # 1))
-              * (# 2 * j - y)
-              / (# 2 * y * (y + # 1))
-          ≡ B / (j + # 1) * C / (x - j + # 1)
-    Gv a b c d e f = field_simp (in_field ℚ ⨾ a ⨾ b ⨾ c ⨾ d ⨾ e ⨾ f) (reify terms) found tt
+  pub mem-trees_of_num_nodes_eq-num_nodes :
+      (x : BinaryTree (Unit {0})) → x ∈ trees_of_num_nodes_eq (num_nodes x)
+  mem-trees_of_num_nodes_eq-num_nodes x = mem-trees_of_num_nodes_eq.1 refl
 
-gosper-catalan-sub-eq-central-binom-div : (n : ℕ)
-    → gosper_catalan (n + 1) (n + 1) - gosper_catalan (n + 1) 0
-      ≡ ℕ↑ (Nat.central_binom (n + 1)) / (ℕ↑ n + # 2)
-gosper-catalan-sub-eq-central-binom-div n =
-    rw (gc (n + 1) (n + 1), gc (n + 1) 0, Nat.sub_self (n + 1), e₁, Nat.central_binom-zero, e₃)
-      (Hv (ℕ↑ (Nat.central_binom (n + 1))) (ℕ↑ (n + 1)) (ℕ↑ (n + 1) + # 1) hy hz)
-  where
-    gc : (a b : ℕ)
-        → gosper_catalan a b
-          ≡ ℕ↑ (Nat.central_binom b)
-            * ℕ↑ (Nat.central_binom (a - b))
-            * (# 2 * ℕ↑ b - ℕ↑ a)
-            / (# 2 * ℕ↑ a * (ℕ↑ a + # 1))
-    gc a b = unfold gosper_catalan in refl
+  pub coe-trees_of_num_nodes_eq :
+      (n : ℕ) → ⟦ trees_of_num_nodes_eq n ⟧ ≡ set_of λ x. num_nodes x ≡ᵖ n
+  unfolding Set ◌∈ᵖ◌
+  coe-trees_of_num_nodes_eq n = Set.ext λ x.
+      (λ h. in_eq (mem-trees_of_num_nodes_eq.0 (Finset.mem-coe.0 h)),
+        λ h. Finset.mem-coe.1 (mem-trees_of_num_nodes_eq.1 (out_eq h)))
 
-    e₁ : n + 1 - 0 ≡ n + 1
-    e₁ = omega nat_arith
-
-    e₃ : ℕ↑ {R = ℚ} n + # 2 ≡ ℕ↑ (n + 1) + # 1
-    e₃ = sym (Nat.cast-add n 2) ∙ Nat.cast-add (n + 1) 1
-
-    hy : ℕ↑ {R = ℚ} (n + 1) ≢ 𝟘
-    hy = Nat.cast-ne-zero.1 (omega nat_arith)
-
-    hz : ℕ↑ {R = ℚ} (n + 1) + # 1 ≢ 𝟘
-    hz =
-        rw (Nat.cast-add (n + 1) 1) at
-          ((Nat.cast-ne-zero {R = ℚ} {n = n + 1 + 1}).1 (omega nat_arith))
-
-    Hv : (c y z : ℚ)
-        → y ≢ 𝟘
-        → z ≢ 𝟘
-        → c * # 1 * (# 2 * y - y) / (# 2 * y * z) - # 1 * c * (# 2 * # 0 - y) / (# 2 * y * z)
-          ≡ c / z
-    Hv c y z ny nz = field_simp (in_field ℚ ⨾ ny ⨾ nz) (reify terms) found tt
-
-pub catalan-eq-central_binom-div : (n : ℕ) → catalan n ≡ Nat.central_binom n / (n + 1)
-unfolding Int.computes
-catalan-eq-central_binom-div n = Nat.cast_inj.0 (
-    Q n
-    ∙ ap (λ x. ℕ↑ (Nat.central_binom n) / x) (e₁ n)
-    ∙ sym (Int.cast-div-of_nat-CharZero (Nat.succ-dvd-central_binom n))
-    ∙ Int.cast-nat_cast (Nat.central_binom n / (n + 1)))
-  where
-    e₁ : (m : ℕ) → ℕ↑ {R = ℚ} m + # 1 ≡ ℕ↑ (m + 1)
-    e₁ m = by_ring (reify terms) tt
-
-    e₂ : (m : ℕ) → ℕ↑ {R = ℚ} (m + 1) + # 1 ≡ ℕ↑ m + # 2
-    e₂ m = by_ring (reify terms) tt
-
-    Q : (m : ℕ) → ℕ↑ {R = ℚ} (catalan m) ≡ ℕ↑ (Nat.central_binom m) / (ℕ↑ m + # 1)
-    Q m =
-        Nat.case_strong_rec_on
-          {motive = λ m. ℕ↑ (catalan m) ≡ ℕ↑ (Nat.central_binom m) / (ℕ↑ m + # 1)} m
-          (rw (catalan-zero, Nat.central_binom-zero)
-            (sym (
-              ap (λ x. ℕ↑ 1 / x) (e₁ 0)
-              ∙ div_self (rw Nat.cast-one (one-ne-zero ⦃h = NeZero.one⦄))
-              ∙ sym Nat.cast-one)))
-          λ d hd.
-            simp (catalan-succ, Nat.cast-sum {R = ℚ} {ι = Fin (suc d)} Finset.univ,
-                Nat.cast-mul {α = ℚ})
-              (Finset.sum_congr refl (λ i _. rw (hd i.val (Fin.is_le i),
-                  hd (d - i.val) (tsub-le_self {b = i.val}), Nat.cast-sub (Fin.is_le i), mul-div,
-                  gosper-trick (Fin.is_le i)))
-                ∙ sym (
-                    Finset.sum-range λ i. gosper_catalan (d + 1) (i + 1) - gosper_catalan (d + 1) i)
-                ∙ Finset.sum-range-sub (gosper_catalan (d + 1)) (d + 1)
-                ∙ gosper-catalan-sub-eq-central-binom-div d
-                ∙ ap (λ x. ℕ↑ (Nat.central_binom (d + 1)) / x) (sym (e₂ d)))
-
-pub succ-mul-catalan-eq-central_binom : (n : ℕ) → (n + 1) * catalan n ≡ Nat.central_binom n
-succ-mul-catalan-eq-central_binom n = sym (
-    Nat.eq-mul_of_div-eq_right (Nat.succ-dvd-central_binom n)
-      (sym (catalan-eq-central_binom-div n)))
-
-pub catalan-two : catalan 2 ≡ 2
-unfolding Nat.central_binom Nat.choose
-catalan-two = rw (catalan-eq-central_binom-div 2) refl
-
-pub catalan-three : catalan 3 ≡ 5
-unfolding Nat.central_binom Nat.choose
-catalan-three = rw (catalan-eq-central_binom-div 3) refl
+  pub trees_of_num_nodes_eq-card-eq-catalan : (n : ℕ) → ♯ (trees_of_num_nodes_eq n) ≡ catalan n
+  unfolding PairwiseDisjointᵖ
+  trees_of_num_nodes_eq-card-eq-catalan n = dec (
+      Nat.case_strong_induction_on {p = λ n. El (♯ (trees_of_num_nodes_eq n) ≡ᵖ catalan n)} n
+        (in_eq (rw (trees_of_num_nodes_eq-zero, Finset.card-singleton, catalan-zero)))
+        λ n ih. in_eq (
+          rw (trees_of_num_nodes_eq-succ n,
+              Finset.card-bi_union {s = antidiagonal n}
+                {t = λ ij. pairwise_node (trees_of_num_nodes_eq ij.0) (trees_of_num_nodes_eq ij.1)}
+                (Set.Pairwise.fold λ x _ y _ ne. Finset.Disjoint-left.1 λ a ha hb.
+                  obtain (Finset.mem-map.0 ha) λ b u. obtain (Finset.mem-map.0 hb) λ c v.
+                    let bc = (EmbeddingLike.apply_eq_iff_eq _).0 (u.1 ∙ sym v.1) in
+                    let p = rw bc at (k u.0) in
+                    let q = k v.0 in
+                    let f : ℕ → ℕ → ℕ × ℕ = λ i j. (i, j) in
+                    ne (ap₂ f (sym p.0 ∙ q.0) (sym p.1 ∙ q.1))),
+              catalan-succ' n)
+            (Finset.sum_congr refl λ ij H. rw (Finset.card-map, Finset.card-product,
+              out_eq (ih _ (HasAntidiagonal.antidiagonal-fst-le H)),
+              out_eq (ih _ (HasAntidiagonal.antidiagonal-snd-le H))))))
+    where
+      k : {i j : ℕ} {b : BinaryTree (Unit {0}) × BinaryTree (Unit {0})}
+          → b ∈ trees_of_num_nodes_eq i ×ˢᶠ trees_of_num_nodes_eq j
+          → (num_nodes b.0 ≡ i) × (num_nodes b.1 ≡ j)
+      k m = (mem-trees_of_num_nodes_eq.0 (Finset.mem-product.0 m).0,
+          mem-trees_of_num_nodes_eq.0 (Finset.mem-product.0 m).1)
 
 -- ── rulesets
-pub ruleset simps = (catalan-zero, catalan-one)
+pub ruleset simps = (BinaryTree.trees_of_num_nodes_eq-zero, BinaryTree.mem-trees_of_num_nodes_eq,
+    BinaryTree.coe-trees_of_num_nodes_eq)

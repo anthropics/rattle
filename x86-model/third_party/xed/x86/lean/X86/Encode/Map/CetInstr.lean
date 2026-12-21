@@ -22,7 +22,7 @@ module
 
 public import X86.Encode.SystemField
 
-/-! Forms of control-flow enforcement.
+/-! Forms for enclaves, trusted launch, memory encryption and wrapped keys.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,21 +30,36 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def cetForms : CetInstr → List Form
-  | .endbr32 => op 0x0F1E [.mandatory .pF3, .modrm 0xFB] []
-  | .endbr64 => op 0x0F1E [.mandatory .pF3, .modrm 0xFA] []
-  | .rdssp sz dst => op 0x0F1E [.mandatory .pF3, .register, .digit 1] [opSize32or64 sz, rmGpr dst]
-  | .incssp sz count =>
-    op 0x0FAE [.mandatory .pF3, .register, .digit 5, .has .cetSs] [opSize32or64 sz, rmGpr count]
-  | .rstorssp token => op 0x0F01 [.mandatory .pF3, .memory, .digit 5, .has .cetSs] [mem token]
-  | .saveprevssp => op 0x0F01 [.mandatory .pF3, .modrm 0xEA, .has .cetSs] []
-  | .wrss sz dst src =>
-    withApx 0x0F38F6 0x0466 [.mandatory .np, .memory, .has .cetSs]
-      [opSize32or64 sz, mem dst, regGpr src]
-  | .wruss sz dst src =>
-    withApx 0x0F38F5 0x0465 [.mandatory .p66, .memory, .has .cetSs]
-      [opSize32or64 sz, mem dst, regGpr src]
-  | .setssbsy => op 0x0F01 [.mandatory .pF3, .modrm 0xE8, .has .cetSs] []
-  | .clrssbsy token => op 0x0FAE [.mandatory .pF3, .memory, .digit 6, .has .cetSs] [mem token]
+def keyLockerOp (code : Nat) (conditions : List When) : List Operands → List Form :=
+  op code (.mandatory .pF3 :: .has .keyLocker :: conditions)
+
+def confidentialForms : Confidential → List Form
+  | .encls => op 0x0F01 [.mandatory .np, .modrm 0xCF, .has .sgx] []
+  | .enclu => op 0x0F01 [.mandatory .np, .modrm 0xD7, .has .sgx] []
+  | .getsec => op 0x0F37 [.mandatory .np, .has .smx] []
+  | .pconfig => op 0x0F01 [.mandatory .np, .modrm 0xC5, .has .pconfig] []
+  | .pbndkb => op 0x0F01 [.only64, .mandatory .np, .modrm 0xC7, .has .pbndkb] []
+  | .tdcall =>  -- Under a hypervisor Intel may reject it.
+    op 0x0F01 [.mandatory .p66, .modrm 0xCC, .has .vmx] [needing (.fails (.has .hypervisor))] ++
+    op 0x0F01 [.mandatory .p66, .modrm 0xCC, .has .vmx] [needing (.holds .amd)]
+  | .snp .rmpadjust => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFE, .has .snp] []
+  | .snp .rmpquery => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFD, .has .rmpquery] []
+  | .snp .rmpread => op 0x0F01 [.only64, .mandatory .pF2, .modrm 0xFD, .has .rmpread] []
+  | .snp .rmpupdate => op 0x0F01 [.mandatory .pF2, .modrm 0xFE, .has .snp] []
+  | .snp .psmash => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFF, .has .snp] []
+  | .pvalidate s asz =>
+    op 0x0F01 [.mandatory .pF2, .modrm 0xFF, .has .snp] [dataSeg s, addressSize asz]
+  | .keyLocker (.loadiwkey first second) =>
+    keyLockerOp 0x0F38DC [.register] [vecReg first, vecRm second]
+  | .keyLocker .encodekey128 => keyLockerOp 0x0F38FA [.register] [anyRegister]
+  | .keyLocker .encodekey256 => keyLockerOp 0x0F38FB [.register] [anyRegister]
+  | .keyLocker .aesenc128kl => keyLockerOp 0x0F38DC [.memory] [anyMemory]
+  | .keyLocker .aesdec128kl => keyLockerOp 0x0F38DD [.memory] [anyMemory]
+  | .keyLocker .aesenc256kl => keyLockerOp 0x0F38DE [.memory] [anyMemory]
+  | .keyLocker .aesdec256kl => keyLockerOp 0x0F38DF [.memory] [anyMemory]
+  | .keyLocker .aesencwide128kl => keyLockerOp 0x0F38D8 [.memory, .digit 0] [anyMemory]
+  | .keyLocker .aesdecwide128kl => keyLockerOp 0x0F38D8 [.memory, .digit 1] [anyMemory]
+  | .keyLocker .aesencwide256kl => keyLockerOp 0x0F38D8 [.memory, .digit 2] [anyMemory]
+  | .keyLocker .aesdecwide256kl => keyLockerOp 0x0F38D8 [.memory, .digit 3] [anyMemory]
 
 end X86.Encode

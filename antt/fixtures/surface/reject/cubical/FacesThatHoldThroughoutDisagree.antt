@@ -1,15 +1,10 @@
--- expect: reject [BoundaryMismatch] both
--- message: this face is `1`, but an earlier face, which holds throughout here, is `0` — a system's faces must agree where they overlap
+-- expect: reject [NotKan] bad
+-- message: the type of lines is the extension type with no faces, `(i : 𝕀) → A [ ]`
+-- message: if the type of lines is meant, write `(i : 𝕀) → A [ ]`; otherwise put the `hcom` where the goal is the Kan type itself
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Beneath the `let` the context gives `i = 0`, so both faces hold throughout, and so does their overlap. A formula that the context
--- gives would print as `0 = 0`: it is not shown. `fine` agrees.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev fine : (i : 𝕀) → [ i = 0 ] → ℕ
-fine i = let h : ℕ = zero in [ i = 0 ↦ zero | i = 0 ↦ zero ]
-
-abbrev both : (i : 𝕀) → [ i = 0 ] → ℕ
-both i = let h : ℕ = zero in [ i = 0 ↦ zero | i = 0 ↦ suc zero ]
+-- A function from `𝕀` is a pretype whatever its codomain (docs/kernel/cubical.md, "The judgmental layer").
+-- `hcom` composes in a type. The refusal says what to write instead.
+-- Accepted with `(i : 𝕀) → A [ ]`: accept/cubical/HcomAtALineTwin.antt.
+abbrev bad : (A : Type 0) (f : (i : 𝕀) → A) → (i : 𝕀) → A
+bad A f = hcom 0 1 f [ ]

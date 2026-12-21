@@ -1,137 +1,52 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! The steps of a whole-program build, one at a time.
-
-use crate::samples::id;
-use base::ItemId;
-use codegen::{
-    BuildError, Declarations, Draft, Header, Neighbors, NoBackend, Piece, ProvedBackend, Scratch,
-    Unit, Wanted, draft_piece, executable_for, link_pieces,
-};
-use layout::Layouts;
-use limits::CompilationConfig;
-use mir::Function;
-use o3_worker::Worker;
-use object::Symbol;
-use pool::Pool;
-use std::sync::Arc;
-use x64_backend::{Compiled, Signatures};
-
-#[derive(Clone, Copy)]
-pub enum Level {
-    OnePass,
-    O3,
-}
-
-#[derive(Drop)]
-pub struct O3(pub Worker);
-
-impl ProvedBackend for O3 {
-    fn compile_proved<'a>(
-        &mut self,
-        id: ItemId,
-        function: &'a Function<'a>,
-        layouts: &'a Layouts<'a>,
-        signatures: &'a Signatures<'a>,
-    ) -> Option<Compiled> {
-        self.0.compile(id, function, layouts, signatures).ok()
-    }
-}
-
-#[derive(Drop)]
-struct NoHeaders(Declarations);
-
-impl Neighbors for NoHeaders {
-    fn declarations(&self) -> &Declarations {
-        &self.0
-    }
-
-    fn callees(&self, _unit: &Unit) -> &[ItemId] {
-        &[]
-    }
-
-    fn header(&self, _id: ItemId) -> Option<&Header> {
-        None
-    }
-}
-
-/// The code of `program`, with the extras that `other` needs.
-pub fn pieces(
-    program: &Unit,
-    other: &Unit,
-    level: Level,
-    backend: &mut O3,
-    pool: &Pool,
-) -> Result<Vec<Piece>, BuildError> {
-    let wanted = reached(&drafts(other, level, backend, pool)?);
-    let mut pieces = Vec::new();
-    for draft in drafts(program, level, backend, pool)? {
-        pieces.push(draft.finish(&wanted));
-    }
-    Ok(pieces)
-}
-
-/// Each item is a piece by itself.
-fn drafts(
-    program: &Unit,
-    level: Level,
-    backend: &mut O3,
-    pool: &Pool,
-) -> Result<Vec<Draft>, BuildError> {
-    let (mut parts, mut declared) = (Vec::new(), Vec::new());
-    for it in program.functions() {
-        parts.push(Unit::new(vec![it.clone()], Vec::new()));
-    }
-    for it in program.declarations() {
-        parts.push(Unit::new(Vec::new(), vec![it.clone()]));
-        declared.push(it);
-    }
-
-    let neighbors = NoHeaders(Declarations::new(&declared, CompilationConfig::default(), pool));
-    let (mut drafts, mut scratch) = (Vec::new(), Scratch::new());
-    for part in parts {
-        let unit = Arc::new(part);
-        drafts.push(match level {
-            Level::OnePass => draft_piece(unit, &neighbors, &mut NoBackend, &mut scratch)?,
-            Level::O3 => draft_piece(unit, &neighbors, backend, &mut scratch)?,
-        });
-    }
-    Ok(drafts)
-}
-
-fn reached(drafts: &[Draft]) -> Wanted {
-    let mut all = Vec::new();
-    for draft in drafts {
-        all.push(draft);
-    }
-    Wanted::reached(&all)
-}
-
-pub fn finish(program: Unit, pieces: Vec<Piece>, pool: &Pool) -> Result<(), BuildError> {
-    let linked = link_pieces(
-        pieces,
-        id("main"),
-        CompilationConfig::default(),
-        codegen::runtime_config(),
-        pool,
-    )?;
-    executable_for(
-        &[program],
-        id("main"),
-        CompilationConfig::default(),
-        &linked,
-    )?;
-    Ok(())
-}
-
-pub fn defines(pieces: &[Piece], symbol: Symbol) -> bool {
-    for piece in pieces {
-        for definition in piece.definitions() {
-            if definition.symbol() == symbol {
-                return true;
-            }
-        }
-    }
-    false
-}
+fixed: built 5
+fixed: own bytes at most 77300: true
+fixed: own thunks at most 19: true
+fixed: runtime bytes a file at most 40000: true
+fixed: functions of core at most 22: true
+fixed: with the emptied ones at most 210: true
+whole: built 14
+whole: app::count# code true, thunk false
+separate: built 14
+separate: app::count# code true, thunk true
+one pass called: thunk false, descriptor false
+one pass own_thunk: thunk true, descriptor false
+one pass pointed: thunk true, descriptor true
+one pass ignored: thunk true, descriptor true
+one pass in_static: thunk true, descriptor true
+one pass method: thunk true, descriptor true
+one pass spare_method: thunk false, descriptor false
+one pass Impl: recipe true
+one pass Type: recipe true
+one pass SpareImpl: recipe false
+one pass SpareType: recipe false
+one pass sample: built
+one pass without pointed: does not link
+one pass without ignored: does not link
+one pass without in_static: does not link
+one pass without method: does not link
+one pass without Impl: does not link
+one pass without Type: does not link
+one pass wide called: thunk false, descriptor false, built
+one pass wide pointed to: thunk true, descriptor true, built
+one pass wide in a static: thunk true, descriptor true, built
+O3 called: thunk false, descriptor false
+O3 own_thunk: thunk true, descriptor false
+O3 pointed: thunk true, descriptor true
+O3 ignored: thunk true, descriptor true
+O3 in_static: thunk true, descriptor true
+O3 method: thunk true, descriptor true
+O3 spare_method: thunk false, descriptor false
+O3 Impl: recipe true
+O3 Type: recipe true
+O3 SpareImpl: recipe false
+O3 SpareType: recipe false
+O3 sample: built
+O3 without pointed: does not link
+O3 without ignored: missing ignored
+O3 without in_static: does not link
+O3 without method: does not link
+O3 without Impl: does not link
+O3 without Type: does not link
+O3 wide called: thunk false, descriptor false, built
+O3 wide pointed to: thunk true, descriptor true, built
+O3 wide in a static: thunk true, descriptor true, built

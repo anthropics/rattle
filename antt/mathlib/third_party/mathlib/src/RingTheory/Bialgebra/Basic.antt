@@ -1,578 +1,506 @@
--- Copyright (c) 2024 Ali Ramsey. All rights reserved.
+-- Copyright (c) 2025 Yaël Dillies, Michał Mrugała. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Ali Ramsey, Kevin Buzzard
+-- Authors: Yaël Dillies, Michał Mrugała
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bialgebras
+-- # Convolution product on bialgebra homs
 --
--- In this file we define `Bialgebra`s.
---
--- ## Main definitions
---
--- * `Bialgebra R A`: the structure of a bialgebra on the `R`-algebra `A`;
--- * `CommSemiring.to_bialgebra`: a commutative semiring is a bialgebra over itself.
---
--- ## Implementation notes
---
--- Rather than the "obvious" axiom `(a b : A) → counit (a * b) ≡ counit a * counit b`, the far more
--- convoluted `Bialgebra.mul-compr₂-counit` is used as a structure field; this says that the
--- corresponding two maps `A →ₗ⟨ R ⟩ A →ₗ⟨ R ⟩ R` are equal; a similar trick is used for
--- comultiplication as well. An alternative constructor `Bialgebra.mk'` is provided with the more
--- easily-readable axioms. The argument for using the more convoluted axioms is that in practice
--- there is evidence that they will be easier to prove (especially when dealing with things like
--- tensor products of bialgebras). This does make the definition more surprising to mathematicians,
--- however this library is no stranger to definitions which are surprising to mathematicians -- see
--- for example its definition of a group. Note that this design decision is also compatible with
--- that of `Coalgebra`. The lengthy comments on these convoluted fields attempt to explain what is
--- going on.
---
--- The constructor `Bialgebra.of_alg_hom` is dual to the record constructor: For `R` is a
--- commutative semiring and `A` an `R`-algebra, it consumes the counit and comultiplication as
--- algebra homomorphisms that satisfy the coalgebra axioms to define a bialgebra structure on `A`.
---
--- ## References
---
--- * <https://en.wikipedia.org/wiki/Bialgebra>
---
--- ## Tags
---
--- bialgebra
+-- This file constructs the ring structure on algebra homs `C → A` where `C` is a bialgebra and `A`
+-- an algebra, and also the ring structure on bialgebra homs `C → A` where `C` and `A` are
+-- bialgebras. Both multiplications are given by
+-- ```
+--          |
+--          μ
+-- |   |   / \
+-- f * g = f g
+-- |   |   \ /
+--          δ
+--          |
+-- ```
+-- diagrammatically, where `μ` stands for multiplication and `δ` for comultiplication.
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class'
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
 from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-coded, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right,
-    algebra_map
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use
-    AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class,
-    ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgHom-mul_hom_class, AlgHom-non_unital_alg_hom_class, NonUnitalAlgHomClass-linear_map_class
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_one_hom_class, map-mul, map-one, map-pow
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+use mathlib.Algebra.Group.Commute.Defs.Commute
+from mathlib.Algebra.Group.Hom.Defs use map-one
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid, MulOne-to_one, mul-one
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-use mathlib.Algebra.Module.Equiv.Basic.LinearEquiv
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module, ◌∘ₗ◌
+    AddCommMonoid-to_add_monoid, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOneClass,
+    mul-one, one-mul, pow-succ
+use mathlib.Algebra.Group.Monoid.CommMonoid
+use mathlib.Algebra.Group.Monoid.Monoid
+from mathlib.Algebra.Group.Semigroup use
+    CommMagma-to_mul, CommSemigroup-to_comm_magma, Semigroup, Semigroup-to_mul
+use mathlib.Algebra.Group.Semigroup.CommSemigroup
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring,
+    Semiring-to_add_comm_monoid
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Basic.FunLike.Basic use ⟦◌⟧⟨◌⟩
+from mathlib.Algebra.WithConv use WithConv, WithConv-coded
+use mathlib.Algebra.WithConv.WithConv
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.RightInverse
-use mathlib.Core.Prelude.List
-from mathlib.Data.Nat.Cast.Basic use map-nat_cast
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one
-from mathlib.Instances.Parts.Ring use basics, monoids, tensor_products
-from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗⟨◌⟩◌
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, algebras, basics, class_codes, semirings, tensor_products
+from mathlib.Logic.Function.Conjugate use Semiconj
+use mathlib.Logic.Function.Conjugate.Semiconj
 from mathlib.Prelude.Base use
-    Coded, ap, codes, dec, fun_ext⁻, in_all, in_eq, in_refl, out_eq, recode, refl, sym, ℕ, 𝟙, ◌*◌,
-    ◌^◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective, Nontrivial, Quotient, Surjective
-from mathlib.RingTheory.Coalgebra.Basic use
-    Coalgebra, Coalgebra-coded, Coalgebra-to_coalgebra_struct, CommSemiring-to_coalgebra
-use mathlib.RingTheory.Coalgebra.Basic.Coalgebra
+    Coded, Mul, One, Pow, ap, dec, enc, in_eq, law, out_eq, recode, refl, suc, sym, zero, ℕ, 𝟙, ◌*◌,
+    ◌+◌, ◌^◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.RingTheory.Bialgebra.Basic use
+    Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra, CommSemiring-to_bialgebra
+from mathlib.RingTheory.Bialgebra.Hom use
+    BialgHom-bialg_hom_class, BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe,
+    BialgHomClass-to_coalg_hom_class, ◌→ₐc⟨◌⟩◌
+from mathlib.RingTheory.Coalgebra.Basic use Coalgebra, Coalgebra-to_coalgebra_struct
+from mathlib.RingTheory.Coalgebra.Convolution use
+    LinearMap-conv_algebra, LinearMap-conv_comm_semiring, LinearMap-conv_mul,
+    LinearMap-conv_semiring, LinearMap-has_one_with_conv_id
+from mathlib.RingTheory.Coalgebra.Hom use CoalgHom-coded, CoalgHomClass-to_semilinear_map_class
+from mathlib.RingTheory.Coalgebra.TensorProduct use TensorProduct-coalgebra_struct
 from mathlib.RingTheory.TensorProduct.Basic use
     Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra,
     Algebra-TensorProduct-semiring
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
+pub mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
+      comp-to_linear_map, comp_apply, comp_assoc, ext, to_linear_map-Injective
+  pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars_apply
+  pub from mathlib.RingTheory.Coalgebra.Convolution.AlgHom use
+      conv_postcomp, conv_postcomp_apply_of_conv
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map, to_linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use coded, id
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
 
   pub mod TensorProduct where
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use mul
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
+        ext, include_left_apply, include_right_apply
+    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+        lift, lift-comp-include_left, lift-comp-include_right, lmul'_apply_tmul, map-comp, map-tmul
     unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_equiv_of_linear_equiv_tensor_product, alg_hom_of_linear_map_tensor_product, assoc, lid,
-        map, rid
+        alg_hom_of_linear_map_tensor_product, lmul', lmul'', map
 
-pub mod CommSemiring where
-  pub from mathlib.RingTheory.Coalgebra.Basic.CommSemiring use to_coalgebra
+pub mod BialgHom where
+  pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use
+      coe-LinearMap-Injective, map-comp-comul_alg_hom
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use comp, of_alg_hom, to_alg_hom
+
+mod Bialgebra where
+  pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use comul_alg_hom_apply
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use comul_alg_hom, counit_alg_hom
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.Bialgebra use
+      counit_bialg_hom, unit_bialg_hom
+  unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra use
+      comul_bialg_hom, mul_bialg_hom, mul_coalg_hom
+
+  pub mod TensorProduct where
+    unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct use map
+
+mod CoalgHom where
+  pub from mathlib.RingTheory.Coalgebra.Convolution.CoalgHom use
+      conv_precomp, conv_precomp_apply_of_conv
+  unfoldable pub from mathlib.RingTheory.Coalgebra.Hom.CoalgHom use comp, of_class
+
+mod Coalgebra where
+  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use IsCocomm, comul, counit
+  unfoldable pub from mathlib.RingTheory.Coalgebra.Hom.Coalgebra use counit_coalg_hom
+
+  pub mod TensorProduct where
+    unfoldable pub from mathlib.RingTheory.Coalgebra.TensorProduct.Coalgebra.TensorProduct use map
 
 mod Injective where
-  pub from mathlib.Basic.Nontrivial.Defs.Injective use nontrivial
-  pub from mathlib.Core.Data.Function.Injective use fold
+  pub from mathlib.Algebra.Group.InjSurj.Injective use comm_semigroup, mul_one_class, semigroup
+  pub from mathlib.Core.Data.Function.Injective use comp, «unfold»
 
 mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, ext_ring, fun_like-coe-Injective
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₁₂, compl₂, compr₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, r_tensor
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.RingTheory.Coalgebra.Convolution.LinearMap use AlgHom-comp-conv_mul_distrib
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class, restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
 
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
-      is_scalar_tower, smul_comm_class_left
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use assoc, lid
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      curry, lift, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use
-      hom_tensor_hom_map, map, map_bilinear, map₂
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
 
   pub mod AlgebraTensorModule where
     unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        assoc, curry, lcurry, lift, map, mk, rid
+        lift, map, mk
 
--- A bialgebra over a commutative (semi)ring `R` is both an algebra and a coalgebra over `R`, such
--- that the counit and comultiplication are algebra morphisms.
-pub record Bialgebra {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄
-    ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ : Type (ℓ ⊔ κ) where
-  pub to_algebra : Algebra R A
-  pub open to_algebra use *
-  pub to_coalgebra : let instance i = to_algebra in Coalgebra R A
-  pub open to_coalgebra use *
-  -- The counit on a bialgebra preserves 1.
-  pub counit_one' :
-      let instance i = to_algebra in
-      let instance j = to_coalgebra in ⟦ Coalgebra.counit {R = R} {A = A} ⟧ 𝟙 ≐ 𝟙
-  -- The counit on a bialgebra preserves multiplication. Note that this is written in a rather
-  -- obscure way: it says that two bilinear maps `A →ₗ⟨ R ⟩ A →ₗ⟨ R ⟩ R` are equal. The two
-  -- corresponding equal linear maps `A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ R` are the following: the first factors
-  -- through `A` and is multiplication on `A` followed by `counit`. The second factors through
-  -- `R ⊗⟨ R ⟩ R`, and is `counit ⊗ counit` followed by multiplication on `R`.
-  --
-  -- See `Bialgebra.mk'` for a constructor for bialgebras which uses
-  -- the more familiar but mathematically equivalent `counit (a * b) ≡ counit a * counit b`.
-  pub mul_compr₂_counit' :
-      let instance i = to_algebra in
-      let instance j = to_coalgebra in
-      LinearMap.compr₂ {Qₗ = R} (LinearMap.mul R A) Coalgebra.counit
-      ≐ LinearMap.compl₁₂ (LinearMap.mul R R) Coalgebra.counit Coalgebra.counit
-  -- The comultiplication on a bialgebra preserves `𝟙`.
-  pub comul_one' :
-      let instance i = to_algebra in
-      let instance j = to_coalgebra in ⟦ Coalgebra.comul {R = R} {A = A} ⟧ 𝟙 ≐ 𝟙
-  -- The comultiplication on a bialgebra preserves multiplication. This is written in
-  -- a rather obscure way: it says that two bilinear maps `A →ₗ⟨ R ⟩ A →ₗ⟨ R ⟩ (A ⊗⟨ R ⟩ A)`
-  -- are equal. The corresponding equal linear maps `A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A ⊗⟨ R ⟩ A`
-  -- are firstly multiplication followed by `comul`, and secondly `comul ⊗ comul` followed
-  -- by multiplication on `A ⊗⟨ R ⟩ A`.
-  --
-  -- See `Bialgebra.mk'` for a constructor for bialgebras which uses the more familiar
-  -- but mathematically equivalent `comul (a * b) ≡ comul a * comul b`.
-  pub mul_compr₂_comul' :
-      let instance i = to_algebra in
-      let instance j = to_coalgebra in
-      LinearMap.compr₂ ⦃scR' = TensorProduct.smul_comm_class_left⦄
-        ⦃stR = TensorProduct.is_scalar_tower⦄
-        (LinearMap.mul R A)
-        (Coalgebra.comul {R = R} {A = A})
-      ≐ LinearMap.compl₁₂ (LinearMap.mul R (A ⊗⟨ R ⟩ A)) Coalgebra.comul Coalgebra.comul
+pub mod AlgHom where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRC : Bialgebra R C⦄
+      ⦃algRA : Algebra R A⦄ where
+    instance abbrev pub has_one_with_conv : One (WithConv (C →ₐ⟨ R ⟩ A))
+    has_one_with_conv = record {
+      one = record { of_conv = comp (Algebra.of_id R A) (Bialgebra.counit_alg_hom R C) };
+    }
 
-pub mod Bialgebra where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄
-      → Coded (Bialgebra R A)
-  coded = hlevel (codes, Algebra.coded, Coalgebra.coded)
+    instance abbrev pub has_mul_with_conv : Mul (WithConv (C →ₐ⟨ R ⟩ A))
+    has_mul_with_conv = record {
+      mul = λ f g. record {
+        of_conv =
+            comp (Algebra.TensorProduct.lmul' R)
+              (comp (Algebra.TensorProduct.map f.of_conv g.of_conv) (Bialgebra.comul_alg_hom R C));
+      };
+    }
 
-pub from Bialgebra use coded as Bialgebra-coded
+    instance abbrev pub has_pow_with_conv_nat : Pow (WithConv (C →ₐ⟨ R ⟩ A)) ℕ
+    has_pow_with_conv_nat = record { pow = λ f n. npow_rec n f }
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-    ⦃sA : Semiring A⦄ ⦃i : Bialgebra R A⦄ where
-  instance abbrev pub Bialgebra-to_algebra : Algebra R A
-  Bialgebra-to_algebra = i.to_algebra
+    pub conv_one_def :
+        𝟙 ≡ WithConv.to_conv (comp (Algebra.of_id R A) (Bialgebra.counit_alg_hom R C))
+    conv_one_def = refl
 
-  instance abbrev pub Bialgebra-to_coalgebra : Coalgebra R A
-  Bialgebra-to_coalgebra = i.to_coalgebra
+    pub conv_mul_def : (f g : WithConv (C →ₐ⟨ R ⟩ A))
+        → f * g
+          ≡ WithConv.to_conv (
+              comp (Algebra.TensorProduct.lmul' R) (
+                comp (Algebra.TensorProduct.map f.of_conv g.of_conv) (Bialgebra.comul_alg_hom R C)))
+    conv_mul_def f g = refl
 
-pub mod Bialgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ where
-    pub counit-one : ⦃i : Bialgebra R A⦄ → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ 𝟙 ≡ 𝟙
-    counit-one ⦃i⦄ = dec i.counit_one'
+    pub conv_pow-succ : (f : WithConv (C →ₐ⟨ R ⟩ A)) (n : ℕ) → f ^ (n + 1) ≡ f ^ n * f
+    unfolding npow_rec
+    conv_pow-succ f n = refl
 
-    pub mul-compr₂-counit : ⦃i : Bialgebra R A⦄
-        → LinearMap.compr₂ (LinearMap.mul R A) Coalgebra.counit
-          ≡ LinearMap.compl₁₂ (LinearMap.mul R R) Coalgebra.counit Coalgebra.counit
-    mul-compr₂-counit ⦃i⦄ = dec i.mul_compr₂_counit'
+    pub conv_one_apply : (c : C)
+        → ⟦ (𝟙 {α = WithConv (C →ₐ⟨ R ⟩ A)}).of_conv ⟧ c
+          ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = C} ⟧ c)
+    unfolding comp of_linear_map Algebra.of_id Bialgebra.counit_alg_hom DFunLike.coe
+        RingHomClass.to_ring_hom
+    conv_one_apply c = refl
 
-    pub comul-one : ⦃i : Bialgebra R A⦄ → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ 𝟙 ≡ 𝟙
-    comul-one ⦃i⦄ = dec i.comul_one'
+    pub conv_mul_apply : (f g : WithConv (C →ₐ⟨ R ⟩ A)) (c : C)
+        → ⟦ (f * g).of_conv ⟧ c
+          ≡ ⟦ Algebra.TensorProduct.lift f.of_conv g.of_conv
+                (λ x x'. Commute.all (⟦ f.of_conv ⟧ x) (⟦ g.of_conv ⟧ x')) ⟧
+              (⟦ Coalgebra.comul {R = R} {A = C} ⟧ c)
+    conv_mul_apply f g c =
+        let F = f.of_conv in
+        let G = g.of_conv in
+        let L = Algebra.TensorProduct.lmul' R {S = A} in
+        let M = Algebra.TensorProduct.map F G in
+        let e : comp L M ≡ Algebra.TensorProduct.lift F G (λ x y. Commute.all _ _) =
+          Algebra.TensorProduct.ext
+            (ext (λ x.
+                comp_apply _ _ x
+                ∙ comp_apply L M _
+                ∙ ap (λ w. ⟦ L ⟧ w)
+                    (ap (λ w. ⟦ M ⟧ w) (Algebra.TensorProduct.include_left_apply x)
+                      ∙ Algebra.TensorProduct.map-tmul F G x 𝟙)
+                ∙ Algebra.TensorProduct.lmul'_apply_tmul {R = R} (⟦ F ⟧ x) (⟦ G ⟧ 𝟙)
+                ∙ ap (⟦ F ⟧ x *◌) (map-one G)
+                ∙ mul-one _)
+              ∙ sym (Algebra.TensorProduct.lift-comp-include_left F G _))
+            (ext (λ x.
+                comp_apply _ _ x
+                ∙ restrict_scalars_apply R _ _
+                ∙ comp_apply L M _
+                ∙ ap (λ w. ⟦ L ⟧ w)
+                    (ap (λ w. ⟦ M ⟧ w) (Algebra.TensorProduct.include_right_apply x)
+                      ∙ Algebra.TensorProduct.map-tmul F G 𝟙 x)
+                ∙ Algebra.TensorProduct.lmul'_apply_tmul {R = R} (⟦ F ⟧ 𝟙) (⟦ G ⟧ x)
+                ∙ ap (◌* ⟦ G ⟧ x) (map-one F)
+                ∙ one-mul _)
+              ∙ sym (Algebra.TensorProduct.lift-comp-include_right F G _)) in
+        ap (λ h. ⟦ h.of_conv ⟧ c) (conv_mul_def f g)
+        ∙ comp_apply L _ c
+        ∙ ap (λ w. ⟦ L ⟧ w)
+            (comp_apply M (Bialgebra.comul_alg_hom R C) c
+              ∙ ap (λ w. ⟦ M ⟧ w) (Bialgebra.comul_alg_hom_apply R C c))
+        ∙ sym (comp_apply L M _)
+        ∙ ap (λ φ. ⟦ φ ⟧ (⟦ Coalgebra.comul {R = R} {A = C} ⟧ c)) e
 
-    pub mul-compr₂-comul : ⦃i : Bialgebra R A⦄
-        → LinearMap.compr₂ (LinearMap.mul R A) Coalgebra.comul
-          ≡ LinearMap.compl₁₂ (LinearMap.mul R (A ⊗⟨ R ⟩ A)) Coalgebra.comul Coalgebra.comul
-    mul-compr₂-comul ⦃i⦄ = dec i.mul_compr₂_comul'
+    pub to_linear_map-conv_one :
+        WithConv.to_conv (to_linear_map (𝟙 {α = WithConv (C →ₐ⟨ R ⟩ A)}).of_conv) ≡ 𝟙
+    unfolding comp of_linear_map to_linear_map Algebra.linear_map Algebra.of_id
+        Bialgebra.counit_alg_hom DFunLike.coe RingHomClass.to_ring_hom
+    to_linear_map-conv_one = refl
 
-    pub counit-mul : ⦃biaRA : Bialgebra R A⦄ (a b : A)
-        → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (a * b)
-          ≡ ⟦ Coalgebra.counit {R = R} {A = A} ⟧ a * ⟦ Coalgebra.counit {R = R} {A = A} ⟧ b
-    unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-    counit-mul a b = ap (λ F. ⟦ ⟦ F ⟧ a ⟧ b) mul-compr₂-counit
+    pub to_linear_map-conv_mul : (f g : WithConv (C →ₐ⟨ R ⟩ A))
+        → WithConv.to_conv (to_linear_map (f * g).of_conv)
+          ≡ WithConv.to_conv (to_linear_map f.of_conv) * WithConv.to_conv (to_linear_map g.of_conv)
+    unfolding comp of_linear_map restrict_scalars to_linear_map
+        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
+        Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map Bialgebra.comul_alg_hom DFunLike.coe
+        LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
+        LinearMap.restrict_scalars RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.lift
+        TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk TensorProduct.map
+    to_linear_map-conv_mul f g = refl
 
-    pub comul-mul : ⦃biaRA : Bialgebra R A⦄ (a b : A)
-        → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (a * b)
-          ≡ ⟦ Coalgebra.comul {R = R} {A = A} ⟧ a * ⟦ Coalgebra.comul {R = R} {A = A} ⟧ b
-    unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-    comul-mul a b = fun_ext⁻ (ap (λ F. ⟦ F ⟧) (fun_ext⁻ (ap (λ F. ⟦ F ⟧) mul-compr₂-comul) a)) b
+  pub to_linear_map-conv_pow {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRC : Bialgebra R C⦄
+      ⦃algRA : Algebra R A⦄ (f : WithConv (C →ₐ⟨ R ⟩ A)) (n : ℕ)
+      → WithConv.to_conv (to_linear_map (f ^ n).of_conv)
+        ≡ WithConv.to_conv (to_linear_map f.of_conv) ^ n
+  unfolding npow_rec
+  to_linear_map-conv_pow f zero = to_linear_map-conv_one
+  to_linear_map-conv_pow f (suc n) =
+      ap (λ h. WithConv.to_conv (to_linear_map h.of_conv)) (conv_pow-succ f n)
+      ∙ to_linear_map-conv_mul (f ^ n) f
+      ∙ ap (λ x. x * WithConv.to_conv (to_linear_map f.of_conv)) (to_linear_map-conv_pow f n)
+      ∙ sym (pow-succ (WithConv.to_conv (to_linear_map f.of_conv)) n)
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ where
-    mod _ ⦃algRA : Algebra R A⦄ ⦃C : Coalgebra R A⦄ where
-      pub mk'-mul-compr₂-counit :
-          (counit_mul : (a b : A)
-            → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (a * b)
-              ≐ ⟦ Coalgebra.counit {R = R} {A = A} ⟧ a * ⟦ Coalgebra.counit {R = R} {A = A} ⟧ b)
-          → LinearMap.compr₂ {Qₗ = R} (LinearMap.mul R A) Coalgebra.counit
-            ≐ LinearMap.compl₁₂ (LinearMap.mul R R) Coalgebra.counit Coalgebra.counit
-      unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-          LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-      mk'-mul-compr₂-counit counit_mul =
-          in_eq (LinearMap.ext λ x. LinearMap.ext λ x'. dec (counit_mul x x'))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+    mod _ {μ ν} {B : Type μ} ⦃cB : Coded B⦄ {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄
+        ⦃sA : CommSemiring A⦄ ⦃sB : CommSemiring B⦄ ⦃sC : Semiring C⦄ ⦃biaRC : Bialgebra R C⦄
+        ⦃algRA : Algebra R A⦄ where
+      pub conv_mul-comp-BialgHom_distrib :
+          ⦃biaRB : Bialgebra R B⦄ (f g : WithConv (C →ₐ⟨ R ⟩ A)) (h : B →ₐc⟨ R ⟩ C)
+          → comp (f * g).of_conv (BialgHom.to_alg_hom h)
+            ≡ (WithConv.to_conv (comp f.of_conv (BialgHom.to_alg_hom h))
+                * WithConv.to_conv (comp g.of_conv (BialgHom.to_alg_hom h))).of_conv
+      conv_mul-comp-BialgHom_distrib f g h =
+          comp_assoc _ _ _
+          ∙ ap (comp (Algebra.TensorProduct.lmul' R)) (
+              comp_assoc _ _ _
+              ∙ ap (comp (Algebra.TensorProduct.map f.of_conv g.of_conv))
+                  (sym (BialgHom.map-comp-comul_alg_hom h))
+              ∙ sym (comp_assoc _ _ _)
+              ∙ ap (λ φ. comp φ (Bialgebra.comul_alg_hom R B))
+                  (sym (Algebra.TensorProduct.map-comp _ _ _ _)))
 
-      pub mk'-mul-compr₂-comul :
-          (comul_mul : (a b : A)
-            → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (a * b)
-              ≐ ⟦ Coalgebra.comul {R = R} {A = A} ⟧ a * ⟦ Coalgebra.comul {R = R} {A = A} ⟧ b)
-          → LinearMap.compr₂ ⦃scR' = TensorProduct.smul_comm_class_left⦄
-              ⦃stR = TensorProduct.is_scalar_tower⦄
-              (LinearMap.mul R A)
-              (Coalgebra.comul {R = R} {A = A})
-            ≐ LinearMap.compl₁₂ (LinearMap.mul R (A ⊗⟨ R ⟩ A)) Coalgebra.comul Coalgebra.comul
-      unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-          LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-      mk'-mul-compr₂-comul comul_mul =
-          in_eq (LinearMap.ext λ x. LinearMap.ext λ x'. dec (comul_mul x x'))
+      pub comp-conv_mul_distrib :
+          ⦃algRB : Algebra R B⦄ (h : A →ₐ⟨ R ⟩ B) (f g : WithConv (C →ₐ⟨ R ⟩ A))
+          → comp h (f * g).of_conv
+            ≡ (WithConv.to_conv (comp h f.of_conv) * WithConv.to_conv (comp h g.of_conv)).of_conv
+      comp-conv_mul_distrib h f g = Injective.unfold to_linear_map-Injective _ _ (
+          Injective.unfold WithConv.to_conv-Injective _ _ (
+            rw (comp-to_linear_map (f * g).of_conv h,
+                ap (λ (x : WithConv (C →ₗ⟨ R ⟩ A)). x.of_conv) (to_linear_map-conv_mul f g),
+                LinearMap.AlgHom-comp-conv_mul_distrib,
+                to_linear_map-conv_mul (WithConv.to_conv (comp h f.of_conv))
+                  (WithConv.to_conv (comp h g.of_conv)),
+                comp-to_linear_map f.of_conv h, comp-to_linear_map g.of_conv h)
+              refl))
 
-      -- If `R` is a field (or even a commutative semiring) and `A`
-      -- is an `R`-algebra with a coalgebra structure, then `mk'`
-      -- consumes proofs that the counit and comultiplication preserve
-      -- the identity and multiplication, and produces a bialgebra
-      -- structure on `A`.
-      abbrev pub mk' :
-          (counit_one : ⟦ Coalgebra.counit {R = R} {A = A} ⟧ 𝟙 ≐ 𝟙)
-          (counit_mul : (a b : A)
-            → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (a * b)
-              ≐ ⟦ Coalgebra.counit {R = R} {A = A} ⟧ a * ⟦ Coalgebra.counit {R = R} {A = A} ⟧ b)
-          (comul_one : ⟦ Coalgebra.comul {R = R} {A = A} ⟧ 𝟙 ≐ 𝟙)
-          (comul_mul : (a b : A)
-            → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (a * b)
-              ≐ ⟦ Coalgebra.comul {R = R} {A = A} ⟧ a * ⟦ Coalgebra.comul {R = R} {A = A} ⟧ b)
-          → Bialgebra R A
-      mk' counit_one counit_mul comul_one comul_mul = record {
-        to_algebra = algRA;
-        to_coalgebra = C;
-        counit_one' = counit_one;
-        mul_compr₂_counit' = mk'-mul-compr₂-counit counit_mul;
-        comul_one' = comul_one;
-        mul_compr₂_comul' = mk'-mul-compr₂-comul comul_mul;
+    mod _ {μ} {C : Type μ} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄
+        ⦃sC : Semiring C⦄ ⦃biaRC : Bialgebra R C⦄ ⦃algRA : Algebra R A⦄ where
+      instance abbrev pub monoid_with_conv : Monoid (WithConv (C →ₐ⟨ R ⟩ A))
+      monoid_with_conv = Monoid.of_defaults s.mul_assoc' o.one_mul' o.mul_one'
+        where
+          s : Semigroup (WithConv (C →ₐ⟨ R ⟩ A))
+          s =
+              Injective.semigroup
+                (λ (x : WithConv (C →ₐ⟨ R ⟩ A)). WithConv.to_conv (to_linear_map x.of_conv))
+                (Injective.comp WithConv.to_conv-Injective
+                  (Injective.comp to_linear_map-Injective WithConv.of_conv-Injective))
+                (dec (enc (to_linear_map-conv_mul {R = R} {A = A} {C = C})))
+
+          o : MulOneClass (WithConv (C →ₐ⟨ R ⟩ A))
+          o =
+              Injective.mul_one_class
+                (λ (x : WithConv (C →ₐ⟨ R ⟩ A)). WithConv.to_conv (to_linear_map x.of_conv))
+                (Injective.comp WithConv.to_conv-Injective
+                  (Injective.comp to_linear_map-Injective WithConv.of_conv-Injective))
+                (in_eq to_linear_map-conv_one)
+                (dec (enc (to_linear_map-conv_mul {R = R} {A = A} {C = C})))
+
+      instance abbrev pub comm_monoid_with_conv :
+          ⦃cocRC : Coalgebra.IsCocomm R C⦄ → CommMonoid (WithConv (C →ₐ⟨ R ⟩ A))
+      comm_monoid_with_conv = record {
+        to_monoid = monoid_with_conv;
+        mul_comm' =
+            unfold law in
+            λ a b.
+              let i : Injective
+                  λ (x : WithConv (C →ₐ⟨ R ⟩ A)). WithConv.to_conv (to_linear_map x.of_conv) =
+                Injective.comp WithConv.to_conv-Injective
+                  (Injective.comp to_linear_map-Injective WithConv.of_conv-Injective) in
+              in_eq (
+                Injective.unfold i _ _ (
+                  rw (to_linear_map-conv_mul a b, to_linear_map-conv_mul b a,
+                    CommSemigroup.mul_comm {G = WithConv (C →ₗ⟨ R ⟩ A)} _ _)));
       }
 
-    mod _ ⦃biaRA : Bialgebra R A⦄ where
-      -- `counit_alg_hom R A` is the counit of the `R`-bialgebra `A`, as an `R`-algebra map.
-      unfoldable pub counit_alg_hom : A →ₐ⟨ R ⟩ R
-      counit_alg_hom =
-          AlgHom.of_linear_map Coalgebra.counit (in_eq counit-one)
-            (recode (counit-mul {R = R} {A = A}))
+pub from AlgHom use
+    has_one_with_conv as AlgHom-has_one_with_conv, has_mul_with_conv as AlgHom-has_mul_with_conv,
+    has_pow_with_conv_nat as AlgHom-has_pow_with_conv_nat,
+    monoid_with_conv as AlgHom-monoid_with_conv,
+    comm_monoid_with_conv as AlgHom-comm_monoid_with_conv
 
-      pub counit_alg_hom_apply :
-          (a : A) → ⟦ counit_alg_hom ⟧ a ≡ ⟦ Coalgebra.counit {R = R} {A = A} ⟧ a
-      unfolding AlgHom.of_linear_map counit_alg_hom DFunLike.coe
-      counit_alg_hom_apply a = refl
+pub mod BialgHom where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ where
+    pub conv_precomp-eq-conv_postcomp :
+        ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃coaRA : Coalgebra R A⦄ ⦃sC : Semiring C⦄
+        ⦃algRC : Algebra R C⦄ ⦃coaRC : Coalgebra R C⦄ (f : A →ₐc⟨ R ⟩ C) {g : C →ₗ⟨ R ⟩ C}
+        {g' : A →ₗ⟨ R ⟩ A} (h : Semiconj ⟦ f ⟧ ⟦ g' ⟧ ⟦ g ⟧)
+        → ⟦ CoalgHom.conv_precomp {A = C} f.to_coalg_hom ⟧ (WithConv.to_conv g)
+          ≡ ⟦ AlgHom.conv_postcomp {C = A} (to_alg_hom f) ⟧ (WithConv.to_conv g')
+    unfolding AlgHom.to_linear_map to_alg_hom DFunLike.coe LinearMap.of_class
+    conv_precomp-eq-conv_postcomp f {g} {g'} h = WithConv.ext (
+        CoalgHom.conv_precomp_apply_of_conv f.to_coalg_hom (WithConv.to_conv g)
+        ∙ LinearMap.ext (λ a. sym (Semiconj.unfold h a))
+        ∙ sym (AlgHom.conv_postcomp_apply_of_conv (to_alg_hom f) (WithConv.to_conv g')))
 
-      -- `comul_alg_hom R A` is the comultiplication of the `R`-bialgebra `A`, as an
-      -- `R`-algebra map.
-      unfoldable pub comul_alg_hom : A →ₐ⟨ R ⟩ A ⊗⟨ R ⟩ A
-      comul_alg_hom =
-          AlgHom.of_linear_map Coalgebra.comul (in_eq comul-one)
-            (recode (comul-mul {R = R} {A = A}))
+    mod _ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRA : Bialgebra R A⦄
+        ⦃biaRC : Bialgebra R C⦄ where
+      instance abbrev pub has_one_with_conv : One (WithConv (C →ₐc⟨ R ⟩ A))
+      has_one_with_conv = record {
+        one = record {
+          of_conv = comp (Bialgebra.unit_bialg_hom R A) (Bialgebra.counit_bialg_hom R C);
+        };
+      }
 
-      pub comul_alg_hom_apply :
-          (a : A) → ⟦ comul_alg_hom ⟧ a ≡ ⟦ Coalgebra.comul {R = R} {A = A} ⟧ a
-      unfolding AlgHom.of_linear_map comul_alg_hom DFunLike.coe
-      comul_alg_hom_apply a = refl
+      pub conv_one_def :
+          𝟙 ≡ WithConv.to_conv
+            (comp (Bialgebra.unit_bialg_hom R A) (Bialgebra.counit_bialg_hom R C))
+      conv_one_def = refl
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ where
-    pub to_linear_map-counit_alg_hom : AlgHom.to_linear_map (counit_alg_hom R A) ≡ Coalgebra.counit
-    unfolding AlgHom.of_linear_map AlgHom.to_linear_map counit_alg_hom DFunLike.coe
-    to_linear_map-counit_alg_hom = refl
+      pub conv_one_apply : (c : C)
+          → ⟦ (𝟙 {α = WithConv (C →ₐc⟨ R ⟩ A)}).of_conv ⟧ c
+            ≡ ⟦ algebra_map R A ⟧ (⟦ Coalgebra.counit {R = R} {A = C} ⟧ c)
+      unfolding Algebra.of_id comp of_alg_hom Bialgebra.counit_bialg_hom Bialgebra.unit_bialg_hom
+          CoalgHom.comp CoalgHom.of_class Coalgebra.counit_coalg_hom DFunLike.coe LinearMap.of_class
+      conv_one_apply c = refl
 
-    pub to_linear_map-comul_alg_hom : AlgHom.to_linear_map (comul_alg_hom R A) ≡ Coalgebra.comul
-    unfolding AlgHom.of_linear_map AlgHom.to_linear_map comul_alg_hom DFunLike.coe
-    to_linear_map-comul_alg_hom = refl
+      pub to_linear_map-conv_one :
+          WithConv.to_conv {A = C →ₗ⟨ R ⟩ A}
+            (LinearMap.of_class (𝟙 {α = WithConv (C →ₐc⟨ R ⟩ A)}).of_conv)
+          ≡ 𝟙
+      unfolding Algebra.linear_map Algebra.of_id comp of_alg_hom Bialgebra.counit_bialg_hom
+          Bialgebra.unit_bialg_hom CoalgHom.comp CoalgHom.of_class Coalgebra.counit_coalg_hom
+          DFunLike.coe LinearMap.of_class
+      to_linear_map-conv_one = refl
 
-    pub counit-algebra_map :
-        (r : R) → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (⟦ algebra_map R A ⟧ r) ≡ r
-    unfolding AlgHom.of_linear_map counit_alg_hom DFunLike.coe
-    counit-algebra_map r = AlgHom.commutes (counit_alg_hom R A) r
+      pub to_alg_hom-conv_one :
+          WithConv.to_conv (to_alg_hom (𝟙 {α = WithConv (C →ₐc⟨ R ⟩ A)}).of_conv) ≡ 𝟙
+      unfolding AlgHom.comp AlgHom.of_linear_map comp of_alg_hom to_alg_hom Bialgebra.counit_alg_hom
+          Bialgebra.counit_bialg_hom Bialgebra.unit_bialg_hom CoalgHom.comp CoalgHom.of_class
+          Coalgebra.counit_coalg_hom DFunLike.coe LinearMap.of_class RingHomClass.to_ring_hom
+      to_alg_hom-conv_one = refl
 
-    pub comul-algebra_map : (r : R)
-        → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (⟦ algebra_map R A ⟧ r)
-          ≡ ⟦ algebra_map R (A ⊗⟨ R ⟩ A) ⟧ r
-    unfolding AlgHom.of_linear_map comul_alg_hom DFunLike.coe
-    comul-algebra_map r = AlgHom.commutes (comul_alg_hom R A) r
+      instance abbrev pub has_mul_with_conv :
+          ⦃cocRC : Coalgebra.IsCocomm R C⦄ → Mul (WithConv (C →ₐc⟨ R ⟩ A))
+      has_mul_with_conv = record {
+        mul = λ f g. record {
+          of_conv = comp (Bialgebra.mul_bialg_hom R A) (
+              comp (Bialgebra.TensorProduct.map f.of_conv g.of_conv)
+                (Bialgebra.comul_bialg_hom R C));
+        };
+      }
 
-    pub counit-nat_cast : (n : ℕ) → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (ℕ↑ n) ≡ ℕ↑ n
-    counit-nat_cast n = sym (counit_alg_hom_apply R A (ℕ↑ n)) ∙ map-nat_cast (counit_alg_hom R A) n
+      instance abbrev pub has_pow_with_conv_nat :
+          ⦃cocRC : Coalgebra.IsCocomm R C⦄ → Pow (WithConv (C →ₐc⟨ R ⟩ A)) ℕ
+      has_pow_with_conv_nat = record { pow = λ f n. npow_rec n f }
 
-    pub comul-nat_cast : (n : ℕ) → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (ℕ↑ n) ≡ ℕ↑ n
-    comul-nat_cast n = sym (comul_alg_hom_apply R A (ℕ↑ n)) ∙ map-nat_cast (comul_alg_hom R A) n
+      pub conv_mul_def : ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f g : WithConv (C →ₐc⟨ R ⟩ A))
+          → f * g
+            ≡ WithConv.to_conv (
+                comp (Bialgebra.mul_bialg_hom R A) (
+                  comp
+                    (Bialgebra.TensorProduct.map f.of_conv g.of_conv)
+                    (Bialgebra.comul_bialg_hom R C)))
+      conv_mul_def f g = refl
 
-    pub counit-pow : (a : A) (n : ℕ)
-        → ⟦ Coalgebra.counit {R = R} {A = A} ⟧ (a ^ n) ≡ ⟦ Coalgebra.counit {R = R} {A = A} ⟧ a ^ n
-    counit-pow a n =
-        sym (counit_alg_hom_apply R A (a ^ n))
-        ∙ map-pow (counit_alg_hom R A) a n
-        ∙ ap (λ x. x ^ n) (counit_alg_hom_apply R A a)
+      conv_pow-succ : ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f : WithConv (C →ₐc⟨ R ⟩ A)) (n : ℕ)
+          → f ^ (n + 1) ≡ f ^ n * f
+      unfolding npow_rec
+      conv_pow-succ f n = refl
 
-    pub comul-pow : (a : A) (n : ℕ)
-        → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ (a ^ n) ≡ ⟦ Coalgebra.comul {R = R} {A = A} ⟧ a ^ n
-    comul-pow a n =
-        sym (comul_alg_hom_apply R A (a ^ n))
-        ∙ map-pow (comul_alg_hom R A) a n
-        ∙ ap (λ x. x ^ n) (comul_alg_hom_apply R A a)
-
-pub mod CommSemiring where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub to_bialgebra-mul-compr₂-comul :
-        LinearMap.compr₂ ⦃scR' = TensorProduct.smul_comm_class_left⦄
-          ⦃stR = TensorProduct.is_scalar_tower⦄
-          (LinearMap.mul R R)
-          (Coalgebra.comul {R = R} {A = R})
-        ≐ LinearMap.compl₁₂ (LinearMap.mul R (R ⊗⟨ R ⟩ R)) Coalgebra.comul Coalgebra.comul
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' Algebra.TensorProduct.mul DFunLike.coe
-        Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-        FreeAddMonoid.to_list LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
-        Quotient.lift_on' Quotient.mk TensorProduct.hom_tensor_hom_map TensorProduct.lift
-        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
-        TensorProduct.map_bilinear TensorProduct.map₂ TensorProduct.mk TensorProduct.tmul
-    to_bialgebra-mul-compr₂-comul = in_eq (LinearMap.ext_ring (LinearMap.ext_ring
-          (ap (λ a. TensorProduct.tmul R a (𝟙 * 𝟙)) (sym (mul-one 𝟙)))))
-
-    pub to_bialgebra-mul-compr₂-counit :
-        LinearMap.compr₂ {Qₗ = R} (LinearMap.mul R R) Coalgebra.counit
-        ≐ LinearMap.compl₁₂ (LinearMap.mul R R) Coalgebra.counit Coalgebra.counit
-    unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip
-        LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-    to_bialgebra-mul-compr₂-counit = in_refl
-
-    pub to_bialgebra-counit-one : ⟦ Coalgebra.counit {R = R} {A = R} ⟧ 𝟙 ≐ 𝟙
-    unfolding DFunLike.coe
-    to_bialgebra-counit-one = in_refl
-
-    pub to_bialgebra-comul-one : ⟦ Coalgebra.comul {R = R} {A = R} ⟧ 𝟙 ≐ 𝟙
-    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ TensorProduct.mk
-    to_bialgebra-comul-one = in_refl
-
-  -- Every commutative (semi)ring is a bialgebra over itself
-  instance abbrev pub to_bialgebra {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → Bialgebra R R
-  to_bialgebra R = record {
-    to_algebra = Algebra.id R;
-    to_coalgebra = to_coalgebra R;
-    counit_one' = to_bialgebra-counit-one R;
-    mul_compr₂_counit' = to_bialgebra-mul-compr₂-counit R;
-    comul_one' = to_bialgebra-comul-one R;
-    mul_compr₂_comul' = to_bialgebra-mul-compr₂-comul R;
-  }
-
-pub from CommSemiring use to_bialgebra as CommSemiring-to_bialgebra
-
-pub mod Bialgebra where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub counit_alg_hom_self : ⦃sR : CommSemiring R⦄ → counit_alg_hom R R ≡ AlgHom.id R R
-    unfolding AlgHom.id AlgHom.of_linear_map counit_alg_hom DFunLike.coe
-    counit_alg_hom_self = refl
-
-    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-        ⦃algRA : Algebra R A⦄ (comul : A →ₐ⟨ R ⟩ A ⊗⟨ R ⟩ A) where
-      pub of_alg_hom-coassoc :
-          (h_coassoc : AlgHom.comp (AlgEquiv.to_alg_hom (Algebra.TensorProduct.assoc R R R A A A)) (
-              AlgHom.comp ⦃algRC = _⦄
-                (Algebra.TensorProduct.map ⦃stR' = TensorProduct.is_scalar_tower⦄ comul
-                  (AlgHom.id R A))
-                comul)
-            ≐ AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) comul) comul)
-          → (TensorProduct.assoc R A A A).to_linear_map
-              ∘ₗ LinearMap.r_tensor {R = R} A {N = A} {P = A ⊗⟨ R ⟩ A} (LinearMap.of_class comul)
-              ∘ₗ LinearMap.of_class {M = A} {M₃ = A ⊗⟨ R ⟩ A} {σ = RingHom.id R} comul
-            ≐ LinearMap.l_tensor {R = R} A {N = A} {P = A ⊗⟨ R ⟩ A} (LinearMap.of_class comul)
-              ∘ₗ LinearMap.of_class comul
-      unfolding AlgEquiv.of_linear_equiv AlgEquiv.to_alg_hom AlgHom.comp AlgHom.id
-          AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.assoc
-          Algebra.TensorProduct.map DFunLike.coe LinearEquiv.of_linear_map LinearMap.compl₂
-          LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.of_class
-          LinearMap.r_tensor LinearMap.restrict_scalars RingHomClass.to_ring_hom
-          TensorProduct.AlgebraTensorModule.assoc TensorProduct.AlgebraTensorModule.curry
-          TensorProduct.AlgebraTensorModule.lcurry TensorProduct.AlgebraTensorModule.lift
-          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
-          TensorProduct.assoc TensorProduct.curry TensorProduct.map
-      of_alg_hom-coassoc h_coassoc = in_eq (ap AlgHom.to_linear_map (out_eq h_coassoc))
-
-      pub of_alg_hom-r_tensor-counit-comp-comul :
-          (counit : A →ₐ⟨ R ⟩ R)
-          (h_r_tensor : AlgHom.comp (Algebra.TensorProduct.map counit (AlgHom.id R A)) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.lid R A)))
-          → LinearMap.r_tensor A {N = A} (LinearMap.of_class counit) ∘ₗ LinearMap.of_class comul
-            ≐ ⟦ TensorProduct.mk R R A ⟧ 𝟙
-      unfolding AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp AlgHom.id AlgHom.of_linear_map
-          AlgHom.to_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lid
-          Algebra.TensorProduct.map DFunLike.coe LinearEquiv.of_linear_map LinearMap.compl₂
-          LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.of_class LinearMap.r_tensor
-          LinearMap.restrict_scalars MulEquiv.symm RingEquiv.symm RingHomClass.to_ring_hom
+      pub to_linear_map-conv_mul : ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f g : WithConv (C →ₐc⟨ R ⟩ A))
+          → WithConv.to_conv (f * g).of_conv.to_linear_map
+            ≡ WithConv.to_conv f.of_conv.to_linear_map * WithConv.to_conv g.of_conv.to_linear_map
+      unfolding AlgHom.of_linear_map comp Bialgebra.TensorProduct.map Bialgebra.comul_alg_hom
+          Bialgebra.comul_bialg_hom Bialgebra.mul_bialg_hom Bialgebra.mul_coalg_hom CoalgHom.comp
+          CoalgHom.of_class Coalgebra.TensorProduct.map DFunLike.coe LinearMap.compl₂ LinearMap.flip
+          LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.of_class LinearMap.restrict_scalars
           TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-          TensorProduct.AlgebraTensorModule.mk TensorProduct.lid TensorProduct.map
-      of_alg_hom-r_tensor-counit-comp-comul counit h_r_tensor =
-          in_eq (ap AlgHom.to_linear_map (out_eq h_r_tensor))
+          TensorProduct.AlgebraTensorModule.mk TensorProduct.map
+      to_linear_map-conv_mul f g = refl
 
-      pub of_alg_hom-l_tensor-counit-comp-comul :
-          (counit : A →ₐ⟨ R ⟩ R)
-          (h_l_tensor : AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) counit) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.rid R R A)))
-          → LinearMap.l_tensor {R = R} A {N = A} {P = R} (LinearMap.of_class counit)
-              ∘ₗ LinearMap.of_class comul
-            ≐ ⟦ LinearMap.flip ⦃scS₂ = TensorProduct.smul_comm_class_left⦄
-                  (TensorProduct.mk R A R) ⟧
-                𝟙
-      unfolding AlgEquiv.symm AlgEquiv.to_alg_hom AlgHom.comp AlgHom.id AlgHom.of_linear_map
-          AlgHom.to_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-          Algebra.TensorProduct.rid DFunLike.coe LinearEquiv.of_linear_map LinearMap.compl₂
-          LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.of_class
-          LinearMap.restrict_scalars MulEquiv.symm RingEquiv.symm RingHomClass.to_ring_hom
-          TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-          TensorProduct.AlgebraTensorModule.mk TensorProduct.AlgebraTensorModule.rid
-          TensorProduct.map
-      of_alg_hom-l_tensor-counit-comp-comul counit h_l_tensor =
-          in_eq (ap AlgHom.to_linear_map (out_eq h_l_tensor))
+      pub to_alg_hom-conv_mul : ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f g : WithConv (C →ₐc⟨ R ⟩ A))
+          → WithConv.to_conv (to_alg_hom (f * g).of_conv)
+            ≡ WithConv.to_conv (to_alg_hom f.of_conv) * WithConv.to_conv (to_alg_hom g.of_conv)
+      unfolding AlgHom.comp AlgHom.of_linear_map AlgHom.restrict_scalars AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
+          Algebra.TensorProduct.lmul'' Algebra.TensorProduct.map comp to_alg_hom
+          Bialgebra.TensorProduct.map Bialgebra.comul_bialg_hom Bialgebra.mul_bialg_hom
+          Bialgebra.mul_coalg_hom CoalgHom.comp CoalgHom.of_class Coalgebra.TensorProduct.map
+          DFunLike.coe LinearMap.of_class RingHomClass.to_ring_hom
+      to_alg_hom-conv_mul f g = refl
 
-      mod _ (counit : A →ₐ⟨ R ⟩ R)
-          (h_coassoc : AlgHom.comp (AlgEquiv.to_alg_hom (Algebra.TensorProduct.assoc R R R A A A)) (
-              AlgHom.comp
-                (Algebra.TensorProduct.map ⦃stR' = TensorProduct.is_scalar_tower⦄ comul
-                  (AlgHom.id R A))
-                comul)
-            ≐ AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) comul) comul)
-          (h_r_tensor : AlgHom.comp (Algebra.TensorProduct.map counit (AlgHom.id R A)) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.lid R A)))
-          (h_l_tensor : AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) counit) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.rid R R A))) where
-        pub of_alg_hom-counit-one :
-            ⟦ LinearMap.of_class {M = A} {M₃ = R} {σ = RingHom.id R} counit ⟧ 𝟙 ≐ 𝟙
-        unfolding DFunLike.coe LinearMap.of_class
-        of_alg_hom-counit-one = in_eq (map-one {M = A} counit)
+  pub to_linear_map-conv_pow {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃biaRC : Bialgebra R C⦄ ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f : WithConv (C →ₐc⟨ R ⟩ A)) (n : ℕ)
+      → WithConv.to_conv (f ^ n).of_conv.to_linear_map
+        ≡ WithConv.to_conv f.of_conv.to_linear_map ^ n
+  unfolding Algebra.linear_map Algebra.of_id comp of_alg_hom Bialgebra.counit_bialg_hom
+      Bialgebra.unit_bialg_hom CoalgHom.comp CoalgHom.of_class Coalgebra.counit_coalg_hom
+      DFunLike.coe LinearMap.of_class npow_rec
+  to_linear_map-conv_pow f zero = refl
+  to_linear_map-conv_pow f (suc n) =
+      ap (λ g. WithConv.to_conv g.of_conv.to_linear_map) (conv_pow-succ f n)
+      ∙ to_linear_map-conv_mul (f ^ n) f
+      ∙ ap (◌* WithConv.to_conv f.of_conv.to_linear_map) (to_linear_map-conv_pow f n)
+      ∙ sym (pow-succ (WithConv.to_conv f.of_conv.to_linear_map) n)
 
-        pub of_alg_hom-counit-mul : (a b : A)
-            → ⟦ LinearMap.of_class {M = A} {M₃ = R} {σ = RingHom.id R} counit ⟧ (a * b)
-              ≐ ⟦ LinearMap.of_class {M = A} {M₃ = R} {σ = RingHom.id R} counit ⟧ a
-                * ⟦ LinearMap.of_class {M = A} {M₃ = R} {σ = RingHom.id R} counit ⟧ b
-        unfolding DFunLike.coe LinearMap.of_class
-        of_alg_hom-counit-mul a b = in_eq (map-mul counit a b)
+  pub to_alg_hom-conv_pow {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃biaRC : Bialgebra R C⦄ ⦃cocRC : Coalgebra.IsCocomm R C⦄ (f : WithConv (C →ₐc⟨ R ⟩ A)) (n : ℕ)
+      → WithConv.to_conv (to_alg_hom (f ^ n).of_conv) ≡ WithConv.to_conv (to_alg_hom f.of_conv) ^ n
+  to_alg_hom-conv_pow f zero = unfold npow_rec in to_alg_hom-conv_one
+  to_alg_hom-conv_pow f (suc n) =
+      ap (λ g. WithConv.to_conv (to_alg_hom g.of_conv)) (conv_pow-succ f n)
+      ∙ to_alg_hom-conv_mul (f ^ n) f
+      ∙ ap (◌* WithConv.to_conv (to_alg_hom f.of_conv)) (to_alg_hom-conv_pow f n)
+      ∙ sym (AlgHom.conv_pow-succ (WithConv.to_conv (to_alg_hom f.of_conv)) n)
 
-        pub of_alg_hom-comul-one :
-            ⟦ LinearMap.of_class {M = A} {M₃ = A ⊗⟨ R ⟩ A} {σ = RingHom.id R} comul ⟧ 𝟙 ≐ 𝟙
-        unfolding DFunLike.coe LinearMap.of_class
-        of_alg_hom-comul-one = in_eq (map-one {M = A} comul)
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃sC : Semiring C⦄ ⦃biaRA : Bialgebra R A⦄
+      ⦃biaRC : Bialgebra R C⦄ ⦃cocRC : Coalgebra.IsCocomm R C⦄ where
+    pub comm_monoid_with_conv-mul_assoc :
+        (a b c : WithConv (C →ₐc⟨ R ⟩ A)) → a * b * c ≐ a * (b * c)
+    unfolding DFunLike.coe LinearMap.of_class
+    comm_monoid_with_conv-mul_assoc =
+        (Injective.semigroup _
+          (Injective.comp WithConv.to_conv-Injective
+            (Injective.comp coe-LinearMap-Injective WithConv.of_conv-Injective))
+          (recode (to_linear_map-conv_mul {A = A} ⦃cocRC = cocRC⦄))).mul_assoc'
 
-        pub of_alg_hom-comul-mul : (a b : A)
-            → ⟦ LinearMap.of_class {M = A} {M₃ = A ⊗⟨ R ⟩ A} {σ = RingHom.id R} comul ⟧ (a * b)
-              ≐ ⟦ LinearMap.of_class {M = A} {M₃ = A ⊗⟨ R ⟩ A} {σ = RingHom.id R} comul ⟧ a
-                * ⟦ LinearMap.of_class {M = A} {M₃ = A ⊗⟨ R ⟩ A} {σ = RingHom.id R} comul ⟧ b
-        unfolding DFunLike.coe LinearMap.of_class
-        of_alg_hom-comul-mul a b = in_eq (map-mul comul a b)
+    pub comm_monoid_with_conv-mul-one : (a : WithConv (C →ₐc⟨ R ⟩ A)) → a * 𝟙 ≐ a
+    unfolding DFunLike.coe LinearMap.of_class
+    comm_monoid_with_conv-mul-one =
+        (Injective.mul_one_class _
+          (Injective.comp WithConv.to_conv-Injective
+            (Injective.comp coe-LinearMap-Injective WithConv.of_conv-Injective))
+          (in_eq to_linear_map-conv_one)
+          (recode (to_linear_map-conv_mul {A = A} ⦃cocRC = cocRC⦄))).mul_one'
 
-      -- If `R` is a commutative semiring and `A` is an `R`-algebra,
-      -- then `of_alg_hom` consumes the counit and comultiplication
-      -- as algebra homomorphisms that satisfy the coalgebra axioms to define
-      -- a bialgebra structure on `A`.
-      abbrev pub of_alg_hom :
-          (counit : A →ₐ⟨ R ⟩ R)
-          (h_coassoc : AlgHom.comp
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.assoc R R R A A A))
-              (AlgHom.comp (Algebra.TensorProduct.map comul (AlgHom.id R A)) comul)
-            ≐ AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) comul) comul)
-          (h_r_tensor : AlgHom.comp (Algebra.TensorProduct.map counit (AlgHom.id R A)) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.lid R A)))
-          (h_l_tensor : AlgHom.comp (Algebra.TensorProduct.map (AlgHom.id R A) counit) comul
-            ≐ AlgEquiv.to_alg_hom (AlgEquiv.symm (Algebra.TensorProduct.rid R R A)))
-          → Bialgebra R A
-      of_alg_hom counit h_coassoc h_r_tensor h_l_tensor =
-          mk' R A
-            ⦃C = record {
-              to_coalgebra_struct = record {
-                comul = LinearMap.of_class comul;
-                counit = LinearMap.of_class counit;
-              };
-              coassoc' = of_alg_hom-coassoc h_coassoc;
-              r_tensor_counit_comp_comul' = of_alg_hom-r_tensor-counit-comp-comul counit h_r_tensor;
-              l_tensor_counit_comp_comul' = of_alg_hom-l_tensor-counit-comp-comul counit h_l_tensor;
-            }⦄
-            (of_alg_hom-counit-one counit h_coassoc h_r_tensor h_l_tensor)
-            (of_alg_hom-counit-mul counit h_coassoc h_r_tensor h_l_tensor)
-            (of_alg_hom-comul-one counit h_coassoc h_r_tensor h_l_tensor)
-            (of_alg_hom-comul-mul counit h_coassoc h_r_tensor h_l_tensor)
+    pub comm_monoid_with_conv-mul_comm : (a b : WithConv (C →ₐc⟨ R ⟩ A)) → a * b ≐ b * a
+    unfolding DFunLike.coe LinearMap.of_class
+    comm_monoid_with_conv-mul_comm =
+        (Injective.comm_semigroup _
+          (Injective.comp WithConv.to_conv-Injective
+            (Injective.comp coe-LinearMap-Injective WithConv.of_conv-Injective))
+          (recode (to_linear_map-conv_mul {A = A} ⦃cocRC = cocRC⦄))).mul_comm'
 
-    pub algebra_map-Injective {κ} :
-        (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄
-        → Injective ⟦ algebra_map R A ⟧
-    algebra_map-Injective A = Injective.fold λ a b e.
-        sym (counit-algebra_map a)
-        ∙ ap
-            (λ x.
-              ⟦ Coalgebra.counit ⟧⟨ record {
-                coe' = λ f. f.to_add_hom.to_fun;
-                coe_injective' = LinearMap.fun_like-coe-Injective;
-              } ⟩
-                x)
-            e
-        ∙ counit-algebra_map b
+    instance abbrev pub comm_monoid_with_conv : CommMonoid (WithConv (C →ₐc⟨ R ⟩ A))
+    comm_monoid_with_conv =
+        CommMonoid.of_defaults comm_monoid_with_conv-mul_assoc
+          (λ a. in_eq (
+            out_eq (comm_monoid_with_conv-mul_comm 𝟙 a) ∙ out_eq (comm_monoid_with_conv-mul-one a)))
+          comm_monoid_with_conv-mul-one comm_monoid_with_conv-mul_comm
 
-    pub counit-Surjective {κ} :
-        {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄
-        → Surjective ⟦ Coalgebra.counit {R = R} {A = A} ⟧
-    counit-Surjective = RightInverse.surjective (in_all λ r. in_eq (counit-algebra_map r))
-
-  -- A bialgebra over a nontrivial ring is nontrivial.
-  pub nontrivial {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ ⦃ntR : Nontrivial R⦄
-      → Nontrivial A
-  nontrivial R {A} = Injective.nontrivial {α = R} (algebra_map-Injective A)
+pub from BialgHom use
+    has_one_with_conv as BialgHom-has_one_with_conv,
+    has_mul_with_conv as BialgHom-has_mul_with_conv,
+    has_pow_with_conv_nat as BialgHom-has_pow_with_conv_nat,
+    comm_monoid_with_conv as BialgHom-comm_monoid_with_conv
 
 -- ── rulesets
-pub ruleset simps = (Bialgebra.counit-one, Bialgebra.counit-mul, Bialgebra.counit-nat_cast,
-    Bialgebra.counit-pow, Bialgebra.to_linear_map-counit_alg_hom, Bialgebra.counit-algebra_map,
-    Bialgebra.comul-one, Bialgebra.comul-mul, Bialgebra.comul-algebra_map,
-    Bialgebra.to_linear_map-comul_alg_hom, Bialgebra.counit_alg_hom_self, Bialgebra.comul-pow,
-    Bialgebra.counit_alg_hom_apply, Bialgebra.comul-nat_cast, Bialgebra.comul_alg_hom_apply)
+pub ruleset simps = (AlgHom.to_linear_map-conv_one, BialgHom.to_linear_map-conv_one,
+    AlgHom.to_linear_map-conv_mul, AlgHom.to_linear_map-conv_pow, BialgHom.to_alg_hom-conv_pow,
+    AlgHom.conv_one_apply, BialgHom.to_alg_hom-conv_mul, BialgHom.conv_one_apply,
+    BialgHom.to_alg_hom-conv_one)

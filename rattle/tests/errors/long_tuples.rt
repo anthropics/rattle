@@ -1,39 +1,43 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8)`, found `(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8))`
+ --> long_tuples.rt:9:5
+  |
+9 |     all
+  |     ^^^
 
-type Seventeen = (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8);
+error: `(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8)` has no visible field `17`
+  --> long_tuples.rt:13:9
+   |
+13 |     all.17
+   |         ^^
 
-type EndsInPair = (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8));
+error: this pattern should have 17 parts
+  --> long_tuples.rt:17:9
+   |
+17 |     let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = all;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn other_length(all: EndsInPair) -> (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8) {
-    all
-}
+error: expected `T`, found `(T,)`
+  --> long_tuples.rt:21:60
+   |
+21 |     (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, (last,))
+   |                                                            ^^^^^^^
 
-fn no_such_field(all: Seventeen) -> u8 {
-    all.17
-}
+error: `(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, Linear)` doesn't implement `Clone`, since `Linear` doesn't implement `Clone`
+  --> long_tuples.rt:27:5
+   |
+27 |     Clone::clone(&all).17
+   |     ^^^^^^^^^^^^^^^^^^
 
-fn too_few(all: Seventeen) {
-    let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = all;
-}
+error: this needs an `unsafe` block
+  --> long_tuples.rt:34:5
+   |
+34 |     named(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn last_is_generic<T>(last: T) -> (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, T) {
-    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, (last,))
-}
+error: expected `fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8) -> ()`, found `fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8)) -> ()`
+  --> long_tuples.rt:38:5
+   |
+38 |     f
+   |     ^
 
-struct Linear;
-
-fn not_clone(all: (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, Linear)) -> Linear {
-    Clone::clone(&all).17
-}
-
-unsafe fn risky(_a0: u8, _a1: u8, _a2: u8, _a3: u8, _a4: u8, _a5: u8, _a6: u8, _a7: u8, _a8: u8, _a9: u8, _a10: u8, _a11: u8, _a12: u8, _a13: u8, _a14: u8, _a15: u8, _a16: u8) {}
-
-fn stays_unsafe() {
-    let named = risky;
-    named(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
-}
-
-fn other_parameters(f: fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8))) -> fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8) {
-    f
-}
+found 7 errors

@@ -1,21 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= 02 returns 0
+//= returns 1
 
-mod support;
-use support::*;
+trait A { fn a() -> u8; }
+impl A for u8 { fn a() -> u8 { 1 } }
+impl A for u16 { fn a() -> u8 { 2 } }
 
-fn t() {
-    let arr = [1u32, 2];
-    let c;
-    {
-        let sl: &[u32] = &arr;
-        c = || sl[1];
-    }
-    say(c());
-}
-fn main() -> u8 {
-    t();
-    0
-}
+trait T { fn f<X: A, Y: A>() -> u8; }
+impl T for bool { fn f<X, Y: A>() -> u8 where X: A { X::a() } }
+
+fn main() -> u8 { <bool as T>::f::<u8, u16>() }

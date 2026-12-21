@@ -1,13 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-use allocator::fits_in_heap;
+load("//tests:defs.bzl", "program_test")
 
-fn main() -> u8
-    ensures { result ≤ 1 }
-{
-    if fits_in_heap(64) {
-        return 1;
-    }
-    0
-}
+exports_files(["variants.sh"])
+
+program_test(
+    name = "allowing",
+    output = "output",
+    status = 7,
+    deps = ["//library/std"],
+)

@@ -1,279 +1,144 @@
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
+-- Copyright (c) 2018 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
+-- Authors: Johan Commelin, Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # `List.take_while` and `List.drop_while`
+-- # The Following Are Equivalent
+--
+-- This file allows to state that all propositions in a list are equivalent.
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌
-use mathlib.Core.Prelude.Fin
-from mathlib.Instances.Parts.Base use basics, decidables, lists
+from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Data.List.Basic use ◌~◌
+from mathlib.Core.GetElem use ◌⟬◌⟭?
+from mathlib.Core.PropLemmas use forall_eqᵖ
+use mathlib.Core.PropLemmas.Decidable
+from mathlib.Core.SimpLemmas use or-false
+from mathlib.Instances.Parts.Base use basics, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, List, ap, eqv, false, fun_ext, iff_by, law, or_elim, or_inl, or_inr, refl, some,
-    subst, suc, sym, true, via, ∀ᵖ, ∃, ∥∥₁_map, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    Nat-preorder, and_self_iffᵖ, decide, lt_self_iff_false, not_forallᵖ, not_impᵖ
-from mathlib.Solve.Omega use nat_arith
+    Coded, El, El-reads, List, code_of, dec, decode, enc_iff, in_all, in_all₄, in_iff, in_not,
+    logicᵖ, obtain, of_true, out_false, out_iff, out_not, propext, some, Π_congr, Π_reads, Ω, ℕ, ∀ᵖ,
+    ∃_congr, ∃ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌-◌, ◌↔◌, ◌∈◌, ◌≡◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌, ◌⟺◌, ◌⬝◌
 from std.List use [], ◌∷◌
-mod Bool where
-  pub from mathlib.Core.Prelude.Bool use not
-  pub from mathlib.Core.SimpLemmas.Bool use
-      not-eq-eq-eq-notᵖ, not-eq-false, not-eq-true, not-not, not-true
-  pub from mathlib.Data.Bool.Basic.Bool use decide_congr
-pub mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use head-eq_iff_head?-eq-some, mem-cons, not-mem-nil
-  pub from mathlib.Core.Data.List.TakeDrop.List use take_while-cons_of_neg, take_while-cons_of_pos
-  pub from mathlib.Core.Prelude.List use get, length
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      drop_while, find?, head, head?, take_while
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 
 pub mod List where
-  pub drop_while-get-zero-not {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α) (hl : 0 < length (drop_while p l))
-      → p (get (drop_while p l) (Fin.mk 0 hl)) ≢ true
-  unfolding drop_while
-  drop_while-get-zero-not p [] hl = λ _. omega nat_arith
-  drop_while-get-zero-not p (a ∷ l) hl = go (p a) refl hl (drop_while-get-zero-not p l)
-    where
-      go : (b : Bool)
-          → p a ≡ b
-          → (h : 0 < length (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]))
-          → ((h' : 0 < length (drop_while p l)) → p (get (drop_while p l) (Fin.mk 0 h')) ≢ true)
-          → p (get (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]) (Fin.mk 0 h)) ≢ true
-      go false e h r = λ q. subst (λ c. elim c [ false ↦ Unit | true ↦ ⊥ ]) (sym e ∙ q) tt
-      go true e h r = r h
+  pub from mathlib.Core.Data.List.Basic.List use reverse
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      forall_mem-map, forall_mem-nil, mem-consᵖ, mem-map, mem-map_of_mem, mem_of_get_elem?,
+      not-mem-nilᵖ
+  pub from mathlib.Core.Data.List.Perm.List use reverse-perm
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use Subsetᵖ
 
-  pub length-drop_while-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α) → length (drop_while p l) ≤ length l
-  unfolding drop_while
-  length-drop_while-le p [] = omega nat_arith
-  length-drop_while-le p (a ∷ l) = go (p a) (length-drop_while-le p l)
-    where
-      go : (b : Bool)
-          → length (drop_while p l) ≤ length l
-          → length (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]) ≤ suc (length l)
-      go false h = omega nat_arith
-      go true h = omega nat_arith
+  pub mod Perm where
+    pub from mathlib.Core.Data.List.Perm.List.Perm use subset, symm
 
-  pub drop_while-eq-nil_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → drop_while p l ≡ [] ↔ ((x : α) → x ∈ l → p x ≡ true)
-  unfolding drop_while
-  drop_while-eq-nil_iff {α} {p} {l = []} = (λ _ x hx. absurd (not-mem-nil hx), λ _. refl)
-  drop_while-eq-nil_iff {α} {p} {l = a ∷ l} = go (p a) refl (drop_while-eq-nil_iff {p = p} {l = l})
-    where
-      go : (b : Bool)
-          → p a ≡ b
-          → (drop_while p l ≡ [] ↔ ((x : α) → x ∈ l → p x ≡ true))
-          → elim b [ false ↦ a ∷ l | true ↦ drop_while p l ] ≡ []
-            ↔ ((x : α) → x ∈ a ∷ l → p x ≡ true)
-      go false e r = (λ q. absurd (subst (λ c. elim c [ [] ↦ ⊥ | _ ∷ _ ↦ Unit {0} ]) q tt),
-          λ h. absurd (
-            subst (λ c. elim c [ false ↦ Unit {0} | true ↦ ⊥ ])
-              (sym e ∙ h a (mem-cons.1 (or_inl refl))) tt))
-      go true e r = (λ q x hx. or_elim (mem-cons.0 hx) (λ y. rw y e) (r.0 q x),
-          λ h. r.1 λ x m. h x (mem-cons.1 (or_inr m)))
+pub mod List where
+  unfoldable pub Tfaeᵖ : (l : List Ω) → Ω
+  Tfaeᵖ l = code_of ((x : Ω) → x ∈ l → (y : Ω) (h : y ∈ l) → x ⟺ y)
 
-  pub drop_while-eq_self_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → drop_while p l ≡ l ↔ ((hl : 0 < length l) → p (l ⟬ 0 ⟭' hl) ≢ true)
-  unfolding drop_while
-  drop_while-eq_self_iff {p} {l = []} = (λ _ hl. absurd ((lt_self_iff_false _).0 hl), λ _. refl)
-  drop_while-eq_self_iff {p} {l = hd ∷ tl} = g (p hd) refl
-    where
-      bc : Bool → Type 0
-      bc false = Unit
-      bc true = ⊥
+  -- TFAE: The Following (propositions) Are Equivalent.
+  abbrev pub Tfae : (l : List Ω) → Type 0
+  Tfae l = El (Tfaeᵖ l)
 
-      nt : {b : Bool} → b ≡ false → b ≢ true
-      nt e t = subst bc (sym e ∙ t) tt
+  pub mod Tfae where
+    pub fold : {l : List Ω} (h : (x : Ω) → x ∈ l → (y : Ω) (h' : y ∈ l) → El x ↔ El y) → Tfae l
+    unfolding Tfaeᵖ
+    fold h = in_all₄ λ x a y a'. enc_iff (h x a y a')
 
-      g : (b : Bool)
-          → p hd ≡ b
-          → drop_while p (hd ∷ tl) ≡ hd ∷ tl
-            ↔ ((hl : 0 < length (hd ∷ tl)) → p ((hd ∷ tl) ⟬ 0 ⟭' hl) ≢ true)
-      g true e =
-          let d : drop_while p (hd ∷ tl) ≡ drop_while p tl =
-            ap (λ (c : Bool). elim c [ false ↦ hd ∷ tl | true ↦ drop_while p tl ]) e in
-          (λ x. absurd (omega (nat_arith, ap length (sym d ∙ x), length-drop_while-le p tl)),
-            λ k. absurd (k (Nat.zero-lt-succ _) e))
-      g false e = (λ _ _. nt e,
-          λ _. ap (λ (c : Bool). elim c [ false ↦ hd ∷ tl | true ↦ drop_while p tl ]) e)
+    pub nil : Tfae []
+    unfolding Tfaeᵖ ∀ᵖ
+    nil = in_all λ x. in_all λ h. absurd (out_false (forall_mem-nil (λ _. El ⊥ᵖ) x (dec h)))
 
-  pub take_while-eq_self_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → take_while p l ≡ l ↔ ((x : α) → x ∈ l → p x ≡ true)
-  unfolding take_while
-  take_while-eq_self_iff {α} {p} {l = []} = (λ _ x hx. absurd (not-mem-nil hx), λ _. refl)
-  take_while-eq_self_iff {α} {p} {l = a ∷ l} =
-      go (p a) refl (take_while-eq_self_iff {p = p} {l = l})
-    where
-      go : (b : Bool)
-          → p a ≡ b
-          → (take_while p l ≡ l ↔ ((x : α) → x ∈ l → p x ≡ true))
-          → elim b [ false ↦ [] | true ↦ a ∷ take_while p l ] ≡ a ∷ l
-            ↔ ((x : α) → x ∈ a ∷ l → p x ≡ true)
-      go false e r = (λ q. absurd (subst (λ c. elim c [ [] ↦ Unit {0} | _ ∷ _ ↦ ⊥ ]) q tt),
-          λ h. absurd (
-            subst (λ c. elim c [ false ↦ Unit {0} | true ↦ ⊥ ])
-              (sym e ∙ h a (mem-cons.1 (or_inl refl))) tt))
-      go true e r =
-          (λ q x hx.
-              or_elim (mem-cons.0 hx) (λ y. rw y e)
-                (r.0 (ap (λ c. elim c [ [] ↦ l | _ ∷ t ↦ t ]) q) x),
-            λ h. ap (a ∷◌) (r.1 λ x m. h x (mem-cons.1 (or_inr m))))
+    pub singleton : (p : Ω) → Tfae [ p ]
+    unfolding Tfaeᵖ
+    singleton p = of_true (simp (not-mem-nilᵖ, mem-consᵖ, forall_eqᵖ, or-false, logicᵖ))
 
-  pub take_while-eq-nil_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → take_while p l ≡ [] ↔ ((hl : 0 < length l) → p (get l (Fin.mk 0 hl)) ≢ true)
-  unfolding take_while
-  take_while-eq-nil_iff {α} {p} {l = []} = (λ _ hl. absurd ((lt_self_iff_false _).0 hl), λ _. refl)
-  take_while-eq-nil_iff {α} {p} {l = hd ∷ tl} = go (p hd) refl
-    where
-      nc : List α → Type 0
-      nc [] = ⊥
-      nc (_ ∷ _) = Unit
+    pub «unfold» : {l : List Ω} (h : Tfae l) (x : Ω) → x ∈ l → (y : Ω) (h' : y ∈ l) → El x ↔ El y
+    unfolding Tfaeᵖ
+    «unfold» h x a y a' = out_iff (h ⬝ x ⬝ a ⬝ y ⬝ a')
 
-      bc : Bool → Type 0
-      bc false = Unit
-      bc true = ⊥
+    pub subset : {l₁ l₂ : List Ω} (h : Tfae l₂) (hl : l₁ ⊆ₗ l₂) → Tfae l₁
+    unfolding Subsetᵖ ∀ᵖ ◌⊆ₗᵖ◌
+    subset h hl = fold λ p hp q hq. «unfold» h p (hl ⬝ p ⬝ hp) q (hl ⬝ q ⬝ hq)
 
-      go : (b : Bool)
-          → p hd ≡ b
-          → take_while p (hd ∷ tl) ≡ []
-            ↔ ((hl : 0 < length (hd ∷ tl)) → p (get (hd ∷ tl) (Fin.mk 0 hl)) ≢ true)
-      go true e = (λ x. absurd (subst nc (sym (take_while-cons_of_pos {p = p} e) ∙ x) tt),
-          λ f. absurd (f (Nat.zero-lt-succ _) e))
-      go false e =
-          let n : p hd ≢ true = λ t. subst bc (sym e ∙ t) tt in
-          (λ _ _. n, λ _. take_while-cons_of_neg {p = p} n)
+    pub congr : {l₁ l₂ : List Ω} (h₁₂ : l₁ ⊆ₗ l₂) (h₂₁ : l₂ ⊆ₗ l₁) → Tfae l₁ ↔ Tfae l₂
+    congr h₁₂ h₂₁ = search subset
 
-  pub mem-take_while_imp {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} {x : α} (hx : x ∈ take_while p l)
-      → p x ≡ true
-  unfolding take_while
-  mem-take_while_imp {p} {l = []} {x} hx = absurd (not-mem-nil hx)
-  mem-take_while_imp {p} {l = hd ∷ tl} {x} hx = go (p hd) refl hx (mem-take_while_imp {l = tl})
-    where
-      go : (b : Bool)
-          → p hd ≡ b
-          → x ∈ elim b [ false ↦ [] | true ↦ hd ∷ take_while p tl ]
-          → (x ∈ take_while p tl → p x ≡ true)
-          → p x ≡ true
-      go false e h r = absurd (not-mem-nil h)
-      go true e h r = or_elim (mem-cons.0 h) (λ q. rw q e) r
+  pub mod Perm where
+    pub Tfae-iff : {l₁ l₂ : List Ω} (h : l₁ ~ l₂) → Tfae l₁ ↔ Tfae l₂
+    Tfae-iff h = search (symm, subset, Tfae.congr)
 
-  pub take_while-take_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p q : α → Bool) (l : List α)
-      → take_while p (take_while q l) ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) l
-  unfolding take_while
-  take_while-take_while {α} p q l = go l
-    where
-      bc : Bool → Type 0
-      bc false = Unit
-      bc true = ⊥
+  pub mod Tfae where
+    pub reverse : {l : List Ω} → Tfae (List.reverse l) ↔ Tfae l
+    reverse = search (reverse-perm, Perm.Tfae-iff)
 
-      nt : {b : Bool} → b ≡ false → b ≢ true
-      nt e t = subst bc (sym e ∙ t) tt
+    pub of_forall {ℓ} : {b : Type ℓ} {l : List Ω} (h : (a : Ω) (h' : a ∈ l) → El a ↔ b) → Tfae l
+    of_forall h = fold λ a h₁ c h₂. Iff.trans (h a h₁) (Iff.symm (h c h₂))
 
-      g2 :
-          (hd : α) (tl : List α)
-          (ih : take_while p (take_while q tl)
-            ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) tl)
-          (b c : Bool)
-          → p hd ≡ b
-          → q hd ≡ c
-          → take_while p (take_while q (hd ∷ tl))
-            ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) (hd ∷ tl)
-      g2 hd tl ih true true e1 e2 =
-          rw (take_while-cons_of_pos e2, take_while-cons_of_pos e1,
-              take_while-cons_of_pos (simp (e1, e2) refl))
-            (ap (hd ∷◌) ih)
-      g2 hd tl ih false true e1 e2 = rw (take_while-cons_of_pos e2, take_while-cons_of_neg (nt e1),
-          take_while-cons_of_neg (nt (simp (e1, e2) refl)))
-      g2 hd tl ih true false e1 e2 =
-          rw (take_while-cons_of_neg (nt e2), take_while-cons_of_neg (nt (simp (e1, e2) refl)))
-      g2 hd tl ih false false e1 e2 =
-          rw (take_while-cons_of_neg (nt e2), take_while-cons_of_neg (nt (simp (e1, e2) refl)))
+    mod _ {l : List Ω} (h : Tfae l) (i j : ℕ) {a b : Ω} (h₁ : l ⟬ i - 1 ⟭? ≡ some a)
+        (h₂ : l ⟬ j - 1 ⟭? ≡ some b) where
+      -- `out`, applied to a proof of `Tfae` for the list [P₁, P₂, P₃, ...] and to
+      -- indices `i`, `j`, which are the **1-indexed** indices for TFAE statements, yields a proof
+      -- of Pᵢ ↔ Pⱼ. Indices therefore must be greater than `0`.
+      pub out : (h₃ : i ≢ 0) (h₄ : j ≢ 0) → El a ↔ El b
+      out h₃ h₄ = «unfold» h a (mem_of_get_elem? h₁) b (mem_of_get_elem? h₂)
 
-      go : (l : List α)
-          → take_while p (take_while q l) ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) l
-      go [] = refl
-      go (hd ∷ tl) = g2 hd tl (go tl) (p hd) (q hd) refl refl
+      pub outᵖ : i ≢ 0 → j ≢ 0 → a ≡ b
+      outᵖ h₃ h₄ = propext (out h₃ h₄)
 
-  pub take_while_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → take_while p (take_while p l) ≡ take_while p l
-  take_while_idem {α} {p} = rw take_while-take_while (
-      simp λ (a : α).
-        Bool.decide_congr {p = p a ≡ᵖ true ∧ᵖ p a ≡ᵖ true} {q = p a ≡ᵖ true} (iff_by and_self_iffᵖ))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (l : List (α → Ω))
+      (H : (a : α) → Tfae (map (λ p. p a) l)) where
+    -- If P₁ x ↔ ... ↔ Pₙ x for all x, then (∀ x, P₁ x) ↔ ... ↔ (∀ x, Pₙ x).
+    pub forall_Tfae : Tfae (map (λ p. ∀ᵖ λ (a : α). p a) l)
+    unfolding Tfaeᵖ
+    forall_Tfae =
+        simp (forall_mem-map, decode)
+          λ p₁ hp₁ p₂ hp₂.
+            Π_congr λ a. Tfae.unfold (H a) (p₁ a) (mem-map_of_mem hp₁) (p₂ a) (mem-map_of_mem hp₂)
 
-  pub find?-eq-head?-drop_while-not {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
-      → find? p l ≡ head? (drop_while (λ x. Bool.not (p x)) l)
-  unfolding drop_while find? head?
-  find?-eq-head?-drop_while-not p [] = refl
-  find?-eq-head?-drop_while-not p (a ∷ l) = go (p a) (find?-eq-head?-drop_while-not p l)
-    where
-      go : (b : Bool)
-          → find? p l ≡ head? (drop_while (λ x. Bool.not (p x)) l)
-          → elim b [ false ↦ find? p l | true ↦ some a ]
-            ≡ head?
-                (elim (Bool.not b) [ false ↦ a ∷ l | true ↦ drop_while (λ x. Bool.not (p x)) l ])
-      go false r = r
-      go true r = refl
+    -- If P₁ x ↔ ... ↔ Pₙ x for all x, then (∃ x, P₁ x) ↔ ... ↔ (∃ x, Pₙ x).
+    pub exists_Tfae : Tfae (map (λ p. ∃ᵖ λ (a : α). p a) l)
+    unfolding Tfaeᵖ
+    exists_Tfae =
+        simp (forall_mem-map, decode)
+          λ p₁ hp₁ p₂ hp₂.
+            ∃_congr
+              λ (a : α). Tfae.unfold (H a) (p₁ a) (mem-map_of_mem hp₁) (p₂ a) (mem-map_of_mem hp₂)
 
-  pub find?-not-eq-head?-drop_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
-      → find? (λ x. Bool.not (p x)) l ≡ head? (drop_while p l)
-  find?-not-eq-head?-drop_while p l =
-      simp Bool.not-not at (find?-eq-head?-drop_while-not (λ x. Bool.not (p x)) l)
+  pub mod Tfae where
+    pub not_iff : {l : List Ω} → Tfae (map ¬ᵖ◌ l) ↔ Tfae l
+    unfolding Tfaeᵖ
+    not_iff {l} = (mp, mpr)
+      where
+        mp : Tfae (map (λ b. ¬ᵖ b) l) → Tfae l
+        mp T = in_all λ x.
+            in_all
+              λ hx. in_all λ y. in_all λ hy. let r : El x ↔ El y = f x hx y hy in in_iff r.0 r.1
+          where
+            f : (x : Ω) → x ∈ l → (y : Ω) → y ∈ l → El x ↔ El y
+            f x hx y hy =
+                (Decidable.not_iff_not ⦃da = Classical.prop_decidable x⦄
+                    ⦃db = Classical.prop_decidable y⦄).0
+                  let e : El (¬ᵖ x) ↔ El (¬ᵖ y) =
+                      «unfold» T (¬ᵖ x) (mem-map_of_mem hx) (¬ᵖ y) (mem-map_of_mem hy) in
+                    (λ n. out_not (e.0 (in_not n)), λ n. out_not (e.1 (in_not n)))
 
-  pub drop_while-eq-nil_iffᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
-      → drop_while p l ≡ᵖ [] ≡ ∀ᵖ λ (x : α). x ∈ᵖ l →ᵖ p x ≡ᵖ true
-  drop_while-eq-nil_iffᵖ {p} {l} = eqv (drop_while-eq-nil_iff {p = p} {l = l})
+        mpr : Tfae l → Tfae (map (λ b. ¬ᵖ b) l)
+        mpr T = in_all λ x.
+            in_all
+              λ hx. in_all λ y. in_all λ hy. let r : El x ↔ El y = g x hx y hy in in_iff r.0 r.1
+          where
+            g : (x : Ω) → x ∈ map (λ b. ¬ᵖ b) l → (y : Ω) → y ∈ map (λ b. ¬ᵖ b) l → El x ↔ El y
+            g x hx y hy = obtain (mem-map.0 hx) λ a ha. obtain (mem-map.0 hy) λ b hb.
+                rw (← ha.1, ← hb.1)
+                  let e : El a ↔ El b = «unfold» T a ha.0 b hb.0 in
+                    (λ n. in_not λ z. out_not n (e.1 z), λ n. in_not λ z. out_not n (e.0 z))
 
-  pub drop_while-not-ne-nil {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≡ true)
-      → drop_while (λ x. Bool.not (p x)) l ≢ []
-  drop_while-not-ne-nil {p} {l} h =
-      unfold law in
-      via h (
-        simp (drop_while-eq-nil_iffᵖ, Bool.not-eq-eq-eq-notᵖ, Bool.not-true,
-          not_forallᵖ {p = λ a. a ∈ᵖ l →ᵖ p a ≡ᵖ false}, not_impᵖ, Bool.not-eq-false))
-
-  pub find?-eq-head-drop_while-not {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≡ true)
-      → find? p l ≡ some (head (drop_while (λ x. Bool.not (p x)) l) (drop_while-not-ne-nil h))
-  find?-eq-head-drop_while-not h =
-      rw find?-eq-head?-drop_while-not ((head-eq_iff_head?-eq-some _).0 refl)
-
-  pub find?-not-eq-head-drop_while {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≢ true)
-      → find? (λ x. Bool.not (p x)) l
-        ≡ some (
-            head
-              (drop_while p l)
-              unfold law in
-                via h (simp (drop_while-eq-nil_iffᵖ, not_forallᵖ, not_impᵖ, Bool.not-eq-true)))
-  unfolding head
-  find?-not-eq-head-drop_while {α} {p} {l} h = g (
-      via h (
-        simp (drop_while-eq-nil_iffᵖ, not_forallᵖ {p = λ x. x ∈ᵖ l →ᵖ p x ≡ᵖ true},
-          λ (x : α). not_impᵖ {a = x ∈ᵖ l} {b = p x ≡ᵖ true}, λ (x : α). Bool.not-eq-true (p x))))
-    where
-      nt : (b : Bool) → b ≢ true → Bool.not b ≡ true
-      nt false n = refl
-      nt true n = absurd (n refl)
-
-      hd : (a b : List α) (e : a ≡ b) (h2 : b ≢ []) → head a (λ z. h2 (sym e ∙ z)) ≡ head b h2
-      hd a b e h2 =
-          subst (λ c. (k : c ≢ []) → head a (λ z. h2 (sym e ∙ z)) ≡ head c k) e (λ k. refl) h2
-
-      g : (h2 : drop_while p l ≢ [])
-          → find? (λ x. Bool.not (p x)) l ≡ some (head (drop_while p l) h2)
-      g h2 =
-          find?-eq-head-drop_while-not {p = λ x. Bool.not (p x)} {l = l}
-            (∥∥₁_map h λ (x, (m, n)). (x, (m, nt (p x) n)))
-          ∙ ap some (
-              hd (drop_while (λ x. Bool.not (Bool.not (p x))) l) (drop_while p l)
-                (ap (λ q. drop_while q l) (fun_ext λ x. Bool.not-not (p x))) h2)
+    pub not : {l : List Ω} → Tfae l → Tfae (map ¬ᵖ◌ l)
+    not h = grind not_iff
 
 -- ── rulesets
-pub ruleset simps = (List.drop_while-eq-nil_iff, List.drop_while-eq-nil_iffᵖ,
-    List.take_while-eq-nil_iff, List.drop_while-eq_self_iff, List.take_while-eq_self_iff)
+pub ruleset simps = (List.Tfae.singleton, List.Tfae.reverse)

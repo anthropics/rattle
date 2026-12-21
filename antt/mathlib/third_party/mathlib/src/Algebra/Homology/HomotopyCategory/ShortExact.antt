@@ -3,702 +3,387 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The mapping cone of a monomorphism, up to a quasi-isomorphism
+-- # Single functors from the homotopy category
 --
--- If `S` is a short exact short complex of cochain complexes in an abelian category, we construct a
--- quasi-isomorphism `CochainComplex.mapping_cone-desc_short_complex S : CochainComplex.mapping_cone
--- S.f ⟶ S.X₃`.
---
--- We obtain this by comparing the homology sequence of `S` and the homology
--- sequence of the homology functor on the homotopy category, applied to the
--- distinguished triangle attached to the mapping cone of `S.f`.
+-- Let `C` be a preadditive category with a zero object.
+-- In this file, we put together all the single functors `𝒞 ⥤ CochainComplex C ℤ` along with their
+-- compatibilities with shifts into the definition
+-- `CochainComplex.single_functors C : SingleFunctors C (CochainComplex C ℤ) ℤ`.
+-- Similarly, we define
+-- `HomotopyCategory.single_functors C : SingleFunctors C (HomotopyCategory C (ComplexShape.up ℤ))
+-- ℤ`.
 
 from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
-from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Basic use neg-eq_iff_add-eq-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid, add-neg_cancel_right
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Basic use smul-dite
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_one, add-zero, zero-add
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero, zero-add
 from mathlib.Algebra.Group.Semigroup use
     AddCommMagma-to_add, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_comm
-from mathlib.Algebra.Homology.Additive use preserves_zero_morphisms_map_homological
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_assoc, add_comm,
+    add_right_cancel
+from mathlib.Algebra.Group.Units.Defs use Units-coded
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-smul_zero_class
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-preadditive
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, CochainComplexᶜ, HomologicalComplex, HomologicalComplex-Hom-coded,
-    HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomotopyCategory use HomotopyCategory-has_zero_object
-from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
-    CochainComplex-HomComplex-Cochain-add_comm_group, CochainComplex-HomComplex-Cochain-coded
-from mathlib.Algebra.Homology.HomotopyCategory.HomologicalFunctor use
-    HomotopyCategory-is_homological_int_up_homology_functor
-from mathlib.Algebra.Homology.HomotopyCategory.MappingCone use CochainComplex-has_homotopy_cofiber
-from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated use HomotopyCategory-pretriangulated
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use HomotopyCategory-comm_shift_quotient
-from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
-    CochainComplex-shift_sequence_homological_complex,
-    HomotopyCategory-shift_sequence_int_up_homology_functor
-from mathlib.Algebra.Homology.QuasiIso use QuasiIso
-use mathlib.Algebra.Homology.QuasiIso.QuasiIso
-use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplexᶜ
-from mathlib.Algebra.Homology.ShortComplex.Homology use CategoryWithHomology-has_homology
-from mathlib.CategoryTheory.Abelian.Basic use Abelian
+    CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
+from mathlib.Algebra.Homology.HomotopyCategory use
+    HomotopyCategory-additive_homological_complex_quotient, HomotopyCategory-category,
+    HomotopyCategory-coded, HomotopyCategory-linear,
+    HomotopyCategory-linear_homological_complex_quotient, HomotopyCategory-preadditive,
+    HomotopyCategoryᶜ
+from mathlib.Algebra.Homology.HomotopyCategory.Shift use
+    CochainComplex-has_shift, HomotopyCategory-comm_shift_quotient, HomotopyCategory-has_shift
+from mathlib.Algebra.Homology.Linear use HomologicalComplex-linear
+from mathlib.Algebra.Homology.Single use
+    HomologicalComplex-faithful_single, HomologicalComplex-full_single
+from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
+from mathlib.Algebra.Ring.Defs use Ring
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian, Abelian-has_zero_object, Abelian-to_preadditive
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
-use mathlib.CategoryTheory.EpiMono.IsSplitMono
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproducts-has_binary_biproduct
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_trans, eq_to_hom_trans_assoc, eq_to_iso
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, HasZeroObject-zero'
+from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
+use mathlib.CategoryTheory.Linear.Basic.Linear
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-use mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom
-use mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Instances.Parts.Commutative use
-    additive_categories, basics, categories, complexes, integers, orders, rings
+from mathlib.CategoryTheory.Shift.Basic use shift_functor, shift_functor_add, shift_functor_zero
+from mathlib.CategoryTheory.Shift.SingleFunctors use
+    SingleFunctors, SingleFunctors-category, SingleFunctors-coded, SingleFunctorsᶜ
+use mathlib.CategoryTheory.Shift.SingleFunctors.SingleFunctors
+from mathlib.Instances.Parts.Category use categories, encodings, integers, modules, rings
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, in_eq, in_refl, obtain, obtain₂, out_eq, recode, refl, subst, sym, ℤ,
-    ⇓, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El, ap, ap₂, by_em, dec, fun_ext, in_eq, in_refl, in_true, law, out_eq, propext, refl,
+    sym, ℤ, ℤ_coded, ≡_mere, ⊤ᵖ, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use dite, dite-eq_left_of_eq-true, ite-eq_right
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, Epi-encodes, HasZeroMorphisms-zero, IsIso, cancel_Epi, comp-zero,
-    zero-comp, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.SolverAdapter.Order use linarith, over_int
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod Abelian where
-  pub from mathlib.CategoryTheory.Abelian.Basic.Abelian use has_finite_limits
-  pub from mathlib.CategoryTheory.Abelian.DiagramLemmas.Four.Abelian use
-      IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono
-
+    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms-zero, Preadditive,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, comp-zero, zero-comp, ◌$₁◌,
+    ◌ˢᵗ, ◌≅ᶠ◌, ◌≅ₛ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.CochainComplex use next
-  pub from mathlib.Algebra.Homology.HomotopyCategory.MappingCone.CochainComplex use
-      mapping_cone, mapping_cone-d-snd-v, mapping_cone-decomp_to, mapping_cone-desc,
-      mapping_cone-desc-f, mapping_cone-ext_from_iff, mapping_cone-fst, mapping_cone-inl,
-      mapping_cone-inl-v-desc-f, mapping_cone-inl-v-desc-f_assoc, mapping_cone-inl-v-fst-v,
-      mapping_cone-inl-v-snd-v, mapping_cone-inl-v-snd-v_assoc, mapping_cone-inr,
-      mapping_cone-inr-desc, mapping_cone-inr-f-desc-f, mapping_cone-inr-f-desc-f_assoc,
-      mapping_cone-inr-f-fst-v, mapping_cone-inr-f-snd-v, mapping_cone-inr-f-snd-v_assoc,
-      mapping_cone-snd
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.CochainComplex use
-      mapping_cone-inl-v-triangle-mor₃-f_assoc, mapping_cone-inr-f-triangle-mor₃-f_assoc,
-      mapping_cone-map-desc-δ-eq, mapping_cone-triangle, mapping_cone-triangleh
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use
+  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use
       shift_functor_obj_x_iso
-  pub from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence.CochainComplex use
-      lift_cycles-shift-homology_π_assoc
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.MappingCone.CochainComplex use
-      mapping_cone-map_homological_complex_iso, mapping_cone-map_homological_complex_x_iso,
-      mapping_cone-map_homological_complex_x_iso'
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.CochainComplex use
-      mapping_cone-map
 
-  pub mod HomComplex where
-    pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
-        δ, δ-zero
-
-    pub mod Cochain where
-      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
-          coded, of_hom-v, of_hom-zero, v, zero-Cochain-comp-v, zero-v
-      unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
-          of_hom
-
-mod ComposableArrows where
-  unfoldable pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use
-      hom_mk₂, hom_mk₃, hom_mk₄
-
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.Exact use δ_last
-
-mod Functor where
+pub mod Functor where
   pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  pub from mathlib.CategoryTheory.Shift.ShiftSequence.Functor use shift, shift_iso
-  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use map_triangle
-  pub from mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor use
-      homology_sequence_composable_arrows₅-Exact, homology_sequence_δ-one-add-eq
-  unfoldable pub from mathlib.CategoryTheory.Shift.ShiftSequence.Functor use shift_map
-  unfoldable pub from mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor use
-      homology_sequence_composable_arrows₅, homology_sequence_δ
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear, linear_comp
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
+
+  pub mod Linear where
+    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
 
 mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.Additive.HomologicalComplex use
+      additive_single, single_map_homological_complex
   pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use hom_ext
-  pub from mathlib.Algebra.Homology.Refinements.HomologicalComplex use
-      eq-lift_cycles-homology_π-up_to_refinements
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology, homology_functor, homology_map, homology_map-comp, homology_π_naturality_assoc,
-      lift_cycles, lift_cycles-comp-cycles_map_assoc, sc
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp
+  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
+      faithful_single, full_single, single, single-obj-X_self, to_single-hom_ext
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      comp, id, x_iso_of_eq
 
   pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use
+        iso_of_components
 
-  pub mod HomologySequence where
-    pub from mathlib.Algebra.Homology.HomologySequenceLemmas.HomologicalComplex.HomologySequence use
-        composable_arrows₅-Exact
+pub mod HomotopyCategory where
+  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use quotient
 
-mod HomotopyCategory where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use
-      homology_functor, homology_functor_factors, quotient
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.HomotopyCategory use
-      mapping_cone-triangleh-distinguished
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.HomotopyCategory use
-      additive_int_up_shift_functor
-  pub from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence.HomotopyCategory use
-      homology_functor-shift_map
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use inv-hom-id
-  pub from mathlib.CategoryTheory.NatIso.Iso use inv-hom-id-app
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map, zero
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₁₂, comm₂₃
-
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.HomologySequence.ShortComplex.ShortExact use δ, δ-eq
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use decidable_eq
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow
 
 pub mod CochainComplex where
-  pub homology_sequence_δ-quotient-map_triangle-obj-one-add-eq :
-      (n₀ n₁ : ℤ) (h : n₀ + # 1 ≐ n₁) → # 1 + n₀ ≐ n₁
-  homology_sequence_δ-quotient-map_triangle-obj-one-add-eq n₀ n₁ h =
-      in_eq (linarith (over_int ⨾ out_eq h) (reify terms) found tt)
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ where
+    pub single_functors-X-eq : (n a a' : ℤ) (ha' : n + a ≐ a') (X : C) (i : ℤ)
+        → ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'
+                ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) n).obj
+              X).X
+            i
+          ≐ ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a).obj X).X i
+    single_functors-X-eq n a a' ha' X i =
+        let l = Preadditive.preadditive_has_zero_morphisms ⦃𝒞 = 𝒞⦄ in
+        let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
+        rw (sym (out_eq ha') ∙ add_comm n a) (
+          by_em (i ≡ a)
+            (λ h. rw (← h) (
+              in_eq (
+                simp
+                  (HomologicalComplex.single-obj-X_self ⦃𝒱 = 𝒞⦄ ⦃zmV = l⦄ (ComplexShape.up ℤ)
+                      (i + n) X,
+                    HomologicalComplex.single-obj-X_self ⦃𝒱 = 𝒞⦄ ⦃zmV = l⦄ (ComplexShape.up ℤ) i
+                      X))))
+            λ h.
+              rw (ite-eq_right {h = Int.decidable_eq i a} (λ e. h (out_eq e)) {t = X} {e = 𝟘},
+                  ite-eq_right {c = i + n ≡ᵖ a + n} λ h'. h (add_right_cancel (out_eq h')))
+                in_refl)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    mod _ (T : Pretriangulated.Triangle (CochainComplexᶜ 𝒞 ℤ)) (n₀ n₁ : ℤ) where
-      pub homology_sequence_δ-quotient-map_triangle-obj : (h : n₀ + 𝟙 ≐ n₁)
-          → Functor.homology_sequence_δ
-              (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-              ((Functor.map_triangle (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))).obj T)
-              n₀ n₁ h
-            ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₀).hom).app
-                T.obj₃
-              ≫ Functor.shift_map
-                  (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                  {Y = T.obj₁}
-                  T.mor₃ n₀ n₁
-                  (homology_sequence_δ-quotient-map_triangle-obj-one-add-eq n₀ n₁ h)
-              ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₁).inv).app
-                  T.obj₁
-      unfolding Functor.homology_sequence_δ ShiftedHom.map
-      homology_sequence_δ-quotient-map_triangle-obj h =
-          HomotopyCategory.homology_functor-shift_map T.mor₃ n₀ n₁
-            (in_eq (rw (add_comm (# 1) n₀, out_eq h)))
+    pub single_functors-d_comm : (n a a' : ℤ) (ha' : n + a ≐ a') (X : C) (i j : ℤ)
+        → El ((ComplexShape.up ℤ).Rel i j)
+        → (eq_to_iso 𝒞 (single_functors-X-eq n a a' ha' X i)).hom
+            ≫ ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a).obj X).d i j
+          ≐ ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'
+                  ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) n).obj
+                X).d
+              i j
+            ≫ (eq_to_iso 𝒞 (single_functors-X-eq n a a' ha' X j)).hom
+    single_functors-d_comm n a a' ha' X i j _ =
+        in_eq (comp-zero ∙ sym (rw (smul-zero (Int.neg_one_pow n), zero-comp) refl))
 
-      pub homology_sequence_δ-quotient-map_triangle-obj_assoc :
-          (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C}
-          (h₂ : (Functor.shift (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘) n₁).obj
-              ((Functor.map_triangle (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))).obj T).obj₁
-            ⟶⟨ 𝒞 ⟩ Z)
-          → Functor.homology_sequence_δ
-                (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                ((Functor.map_triangle (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))).obj T)
-                n₀ n₁ h₁
-              ≫ h₂
-            ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₀).hom).app
-                T.obj₃
-              ≫ Functor.shift_map
-                  (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                  {Y = T.obj₁}
-                  T.mor₃ n₀ n₁
-                  (homology_sequence_δ-quotient-map_triangle-obj-one-add-eq n₀ n₁ h₁)
-              ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₁).inv).app
-                  T.obj₁
-              ≫ h₂
-      homology_sequence_δ-quotient-map_triangle-obj_assoc h₁ h₂ =
-          Reassoc.eq-whisker' (homology_sequence_δ-quotient-map_triangle-obj h₁) h₂
-          ∙ Category.assoc _ _ _
-          ∙ ap (◌≫◌ _) (Category.assoc _ _ _)
+    pub single_functors-naturality : (n a a' : ℤ) (ha' : n + a ≐ a') (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'
+                ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) n)
+              $₁ f
+            ≫ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄
+                {C₁ = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'
+                    ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) n).obj
+                  Y}
+                {C₂ = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a).obj Y}
+                (λ i. eq_to_iso 𝒞 (single_functors-X-eq n a a' ha' Y i))
+                (single_functors-d_comm n a a' ha' Y)).hom
+          ≐ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄
+              {C₁ = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'
+                  ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) n).obj
+                X}
+              {C₂ = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a).obj X}
+              (λ i. eq_to_iso 𝒞 (single_functors-X-eq n a a' ha' X i))
+              (single_functors-d_comm n a a' ha' X)).hom
+            ≫ HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a $₁ f
+    unfolding CategoryStruct-comp HomologicalComplex.comp eq_to_iso
+    single_functors-naturality n a a' ha' X Y f =
+        let s : (a + n ≡ᵖ a') ≡ ⊤ᵖ = propext (λ _. in_true, λ _. in_eq (add_comm a n ∙ dec ha')) in
+        let r : (a ≡ᵖ a) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. in_refl) in
+        in_eq (HomologicalComplex.to_single-hom_ext (
+          simp (dite-eq_left_of_eq-true s, dite-eq_left_of_eq-true r, Category.assoc)
+            (g _ _ _ _ _ _)))
+      where
+        g :
+            {A A' B B' : C} (e1 : A ≐ X) (e2 : Y ≐ B) (e3 : B ≐ B') (e4 : A ≐ A') (e5 : A' ≐ X)
+            (e6 : Y ≐ B')
+            → eq_to_hom (𝒞 ˢᵗ) e1 ≫ f ≫ eq_to_hom (𝒞 ˢᵗ) e2 ≫ eq_to_hom (𝒞 ˢᵗ) e3
+              ≡ eq_to_hom (𝒞 ˢᵗ) e4 ≫ eq_to_hom (𝒞 ˢᵗ) e5 ≫ f ≫ eq_to_hom (𝒞 ˢᵗ) e6
+        g e1 e2 e3 e4 e5 e6 =
+            ap (λ h. eq_to_hom (𝒞 ˢᵗ) e1 ≫ f ≫ h) (eq_to_hom_trans (dec e2) (dec e3))
+            ∙ sym (eq_to_hom_trans_assoc (dec e4) (dec e5) (f ≫ eq_to_hom (𝒞 ˢᵗ) e6))
 
-    mod _ (S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)) where
-      mapping_cone-desc_short_complex-δ-zero :
-          HomComplex.δ (-# 1) (# 0) 𝟘 ≐ HomComplex.Cochain.of_hom (S.f ≫ S.g)
-      mapping_cone-desc_short_complex-δ-zero = in_eq (
-          HomComplex.δ-zero (-# 1) (# 0)
-          ∙ sym (
-              ap HomComplex.Cochain.of_hom (ShortComplex.zero S)
-              ∙ HomComplex.Cochain.of_hom-zero S.X₁ S.X₃))
+    pub single_functors-shift_iso-zero : (a : ℤ)
+        → NatIso.of_components
+            (λ X.
+              HomologicalComplex.Hom.iso_of_components
+                (λ i. eq_to_iso 𝒞 (single_functors-X-eq 𝟘 a a (in_eq (zero-add a)) X i))
+                (single_functors-d_comm 𝟘 a a (in_eq (zero-add a)) X))
+            (single_functors-naturality 𝟘 a a (in_eq (zero-add a)))
+          ≐ Functor.iso_whisker_left
+              (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a)
+              (shift_functor_zero ℤ (CochainComplexᶜ 𝒞 ℤ))
+    unfolding shift_functor_obj_x_iso HomologicalComplex.x_iso_of_eq shift_functor_zero
+    single_functors-shift_iso-zero _ = in_refl
 
-      -- The canonical morphism `CochainComplex.mapping_cone S.f ⟶ S.X₃` when `S` is a short complex
-      -- of cochain complexes.
-      unfoldable pub mapping_cone-desc_short_complex :
-          mapping_cone S.f ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ S.X₃
-      mapping_cone-desc_short_complex = mapping_cone-desc S.f 𝟘 S.g (
-          in_eq (
-            HomComplex.δ-zero (-# 1) (# 0)
-            ∙ sym (
-                ap HomComplex.Cochain.of_hom (ShortComplex.zero S)
-                ∙ HomComplex.Cochain.of_hom-zero S.X₁ S.X₃)))
+    pub single_functors-shift_iso-add : (n m a a' a'' : ℤ) (ha' : n + a ≡ a') (ha'' : m + a' ≡ a'')
+        → NatIso.of_components ⦃𝒞 = 𝒞⦄ ⦃𝒟 = CochainComplexᶜ 𝒞 ℤ⦄
+            {F = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a''
+              ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) (m + n)}
+            {G = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a}
+            (λ (X : C).
+              HomologicalComplex.Hom.iso_of_components
+                (λ i.
+                  eq_to_iso 𝒞
+                    unfold law in
+                      single_functors-X-eq
+                        (m + n)
+                        a a''
+                        (rw (add_assoc m n a, ha', ha'') in_refl)
+                        X i)
+                unfold law in
+                  single_functors-d_comm (m + n) a a'' (rw (add_assoc m n a, ha', ha'') in_refl) X)
+            (unfold law in
+              single_functors-naturality (m + n) a a'' (rw (add_assoc m n a, ha', ha'') in_refl))
+          ≐ Functor.iso_whisker_left
+              (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'')
+              (shift_functor_add (CochainComplexᶜ 𝒞 ℤ) m n)
+            ≪≫ Iso.symm (
+                Functor.associator
+                  (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'')
+                  (shift_functor (CochainComplexᶜ 𝒞 ℤ) m)
+                  (shift_functor (CochainComplexᶜ 𝒞 ℤ) n))
+            ≪≫ Functor.iso_whisker_right ⦃𝒞 = 𝒞⦄
+                {G = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a''
+                  ⋙ shift_functor (CochainComplexᶜ 𝒞 ℤ) m}
+                {H = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) a'}
+                (NatIso.of_components
+                  (λ X.
+                    HomologicalComplex.Hom.iso_of_components
+                      (λ i. eq_to_iso 𝒞 (single_functors-X-eq m a' a'' (in_eq ha'') X i))
+                      (single_functors-d_comm m a' a'' (in_eq ha'') X))
+                  (single_functors-naturality m a' a'' (in_eq ha'')))
+                (shift_functor (CochainComplexᶜ 𝒞 ℤ) n)
+            ≪≫ NatIso.of_components
+                (λ X.
+                  HomologicalComplex.Hom.iso_of_components
+                    (λ i. eq_to_iso 𝒞 (single_functors-X-eq n a a' (in_eq ha') X i))
+                    (single_functors-d_comm n a a' (in_eq ha') X))
+                (single_functors-naturality n a a' (in_eq ha'))
+    unfolding CategoryStruct-comp CategoryStruct-id shift_functor_add shift_functor_obj_x_iso
+        HomologicalComplex.x_iso_of_eq HomologicalComplex.comp HomologicalComplex.id eq_to_iso
+    single_functors-shift_iso-add n m a a' a'' ha' ha'' = in_eq (Iso.ext (NatTrans.ext'
+          (fun_ext λ X. HomologicalComplex.to_single-hom_ext (h4 _ _ _ _))))
+      where
+        h4 : {A B D E : C} (p : A ≐ B) (q : B ≐ D) (r : D ≐ E) (s : A ≐ E)
+            → eq_to_hom (𝒞 ˢᵗ) s
+              ≡ eq_to_hom (𝒞 ˢᵗ) p ≫ 𝟙⟨ 𝒞 ⟩ B ≫ eq_to_hom (𝒞 ˢᵗ) q ≫ eq_to_hom (𝒞 ˢᵗ) r
+        h4 {B} {D} p q r s = sym (
+            ap (λ h. eq_to_hom (𝒞 ˢᵗ) p ≫ h)
+              (Category.id-comp (eq_to_hom (𝒞 ˢᵗ) q ≫ eq_to_hom (𝒞 ˢᵗ) r)
+                ∙ eq_to_hom_trans (dec q) (dec r))
+            ∙ eq_to_hom_trans (dec p) (in_eq (dec {P = B ≡ D} q ∙ dec r)))
 
-      pub mapping_cone-inr-desc_short_complex :
-          mapping_cone-inr S.f ≫ mapping_cone-desc_short_complex ≡ S.g
-      unfolding mapping_cone-desc_short_complex HomComplex.Cochain.of_hom
-      mapping_cone-inr-desc_short_complex =
-          mapping_cone-inr-desc S.f _ S.g
-            (in_eq (rw (HomComplex.δ-zero, ShortComplex.zero S, HomComplex.Cochain.of_hom-zero)))
+  -- The collection of all single functors `𝒞 ⥤ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)` along
+  -- with their compatibilities with shifts.
+  abbrev pub single_functors {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄
+      → SingleFunctors 𝒞 (CochainComplexᶜ 𝒞 ℤ) ℤ
+  single_functors {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        functor = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ);
+        shift_iso = λ n a a' ha'.
+            NatIso.of_components
+              (λ X.
+                HomologicalComplex.Hom.iso_of_components
+                  (λ i. eq_to_iso 𝒞 (single_functors-X-eq C ⦃𝒞 = 𝒞⦄ n a a' ha' X i))
+                  (single_functors-d_comm C ⦃𝒞 = 𝒞⦄ n a a' ha' X))
+              (single_functors-naturality C ⦃𝒞 = 𝒞⦄ n a a' ha');
+        shift_iso_zero' = single_functors-shift_iso-zero C ⦃𝒞 = 𝒞⦄;
+        shift_iso_add' = single_functors-shift_iso-add C ⦃𝒞 = 𝒞⦄;
+      }
 
-      pub mapping_cone-inr-desc_short_complex_assoc :
-          {Z : CochainComplex 𝒞 ℤ} (h : S.X₃ ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Z)
-          → mapping_cone-inr S.f ≫ mapping_cone-desc_short_complex ≫ h ≡ S.g ≫ h
-      mapping_cone-inr-desc_short_complex_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' mapping_cone-inr-desc_short_complex h
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ where
+    pub additive_int_functor_single_functors :
+        (n : ℤ) → Functor.Additive ((single_functors 𝒞).functor n)
+    additive_int_functor_single_functors n = HomologicalComplex.additive_single _ _
 
-      pub mapping_cone-inr-f-desc_short_complex-f : (n : ℤ)
-          → (⇓ (mapping_cone-inr S.f)).f n ≫ (⇓ mapping_cone-desc_short_complex).f n ≡ (⇓ S.g).f n
-      unfolding mapping_cone-desc_short_complex HomComplex.Cochain.of_hom
-      mapping_cone-inr-f-desc_short_complex-f n =
-          mapping_cone-inr-f-desc-f S.f _ S.g
-            (in_eq (rw (HomComplex.δ-zero, ShortComplex.zero S, HomComplex.Cochain.of_hom-zero))) n
+    pub linear_int_functor_single_functors {μ} :
+        (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (n : ℤ) ⦃linRC : Linear R 𝒞⦄
+        → Functor.Linear R ((single_functors 𝒞).functor n)
+    linear_int_functor_single_functors R n = Functor.Linear.mk λ X Y f r. in_eq (
+        HomologicalComplex.hom_ext _ _ λ i.
+          ap₂ (dite (i ≡ᵖ n)) (fun_ext λ h. simp (Linear.smul-comp, Linear.comp-smul) refl)
+            (fun_ext λ h. sym (smul-zero r))
+          ∙ sym (smul-dite (i ≡ᵖ n) _ _ r))
 
-      pub mapping_cone-inr-f-desc_short_complex-f_assoc : (n : ℤ) {Z : C} (h : S.X₃.X n ⟶⟨ 𝒞 ⟩ Z)
-          → (⇓ (mapping_cone-inr S.f)).f n ≫ (⇓ mapping_cone-desc_short_complex).f n ≫ h
-            ≡ (⇓ S.g).f n ≫ h
-      mapping_cone-inr-f-desc_short_complex-f_assoc n h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (mapping_cone-inr-f-desc_short_complex-f n) h
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    -- The single functor `𝒞 ⥤ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)` which sends `X` to the
+    -- complex consisting of `X` in degree `n : ℤ` and zero otherwise. (This is
+    -- `HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) n`, but `single_functor 𝒞 n` is
+    -- the preferred term when interactions with shifts are relevant.)
+    abbrev pub single_functor {κ} :
+        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (n : ℤ)
+        → 𝒞 ⥤ CochainComplexᶜ 𝒞 ℤ
+    single_functor 𝒞 n = (single_functors 𝒞).functor n
 
-      pub mapping_cone-inl-v-desc_short_complex-f : (i j : ℤ) (h : i + -# 1 ≐ j)
-          → HomComplex.Cochain.v (mapping_cone-inl S.f) i j h
-              ≫ (⇓ mapping_cone-desc_short_complex).f j
-            ≡ 𝟘
-      unfolding mapping_cone-desc_short_complex
-      mapping_cone-inl-v-desc_short_complex-f i j h =
-          mapping_cone-inl-v-desc-f S.f _ S.g
-            (in_eq (
-              HomComplex.δ-zero (-# 1) (# 0)
-              ∙ sym (
-                  ap HomComplex.Cochain.of_hom (ShortComplex.zero S)
-                  ∙ HomComplex.Cochain.of_hom-zero S.X₁ S.X₃)))
-            i j h
-          ∙ HomComplex.Cochain.zero-v {F = S.X₁} {G = S.X₃} i j h
+    pub single_functor-obj-d {κ} :
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (X : C) (n p q : ℤ)
+        → ((single_functor 𝒞 n).obj X).d p q ≡ 𝟘
+    single_functor-obj-d X n p q = refl
 
-      pub mapping_cone-inl-v-desc_short_complex-f_assoc :
-          (i j : ℤ) (h₁ : i + -# 1 ≐ j) {Z : C} (h₂ : S.X₃.X j ⟶⟨ 𝒞 ⟩ Z)
-          → HomComplex.Cochain.v (mapping_cone-inl S.f) i j h₁
-              ≫ (⇓ mapping_cone-desc_short_complex).f j
-              ≫ h₂
-            ≡ 𝟘 ≫ h₂
-      mapping_cone-inl-v-desc_short_complex-f_assoc i j h₁ h₂ =
-          sym (Category.assoc _ _ h₂)
-          ∙ Reassoc.eq-whisker' (mapping_cone-inl-v-desc_short_complex-f i j h₁) h₂
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ (n : ℤ) where
+    pub full_int_single_functor : Functor.Full (single_functor 𝒞 n)
+    full_int_single_functor = HomologicalComplex.full_single _
 
-    mod _ (S₁ S₂ : ShortComplex (CochainComplexᶜ 𝒞 ℤ))
-        (f : S₁ ⟶⟨ ShortComplexᶜ (CochainComplexᶜ 𝒞 ℤ) ⟩ S₂) where
-      pub mapping_cone-map-desc_short_complex :
-          mapping_cone-map S₁.f S₂.f (⇓ f).τ₁ (⇓ f).τ₂ (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-            ≫ mapping_cone-desc_short_complex S₂
-          ≡ mapping_cone-desc_short_complex S₁ ≫ (⇓ f).τ₃
-      unfolding CategoryStruct-comp mapping_cone-map HomologicalComplex.comp
-      mapping_cone-map-desc_short_complex = HomologicalComplex.hom_ext _ _ λ i.
-          let e = out_eq (
-            mapping_cone-map-desc-δ-eq S₁.f S₂.f (⇓ f).τ₁ (⇓ f).τ₂
-              (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))) in
-          let p = add-neg_cancel_right i (# 1) in
-          (mapping_cone-ext_from_iff S₁.f (i + # 1) i refl _ _).1
-            (mapping_cone-inl-v-desc-f_assoc S₁.f _ _ (in_eq e) (i + # 1) i (in_eq p) _
-                ∙ Reassoc.eq-whisker'
-                    (HomComplex.Cochain.zero-Cochain-comp-v (HomComplex.Cochain.of_hom (⇓ f).τ₁)
-                        (mapping_cone-inl S₂.f) (i + # 1) i (in_eq p)
-                      ∙ Reassoc.eq-whisker' (HomComplex.Cochain.of_hom-v (⇓ f).τ₁ (i + # 1)) _)
-                    _
-                ∙ Category.assoc _ _ _
-                ∙ ap (◌≫◌ ((⇓ (⇓ f).τ₁).f (i + # 1)))
-                    (mapping_cone-inl-v-desc_short_complex-f S₂ (i + # 1) i (in_eq p))
-                ∙ comp-zero
-                ∙ sym (
-                    mapping_cone-inl-v-desc_short_complex-f_assoc S₁ (i + # 1) i (in_eq p) _
-                    ∙ zero-comp),
-              mapping_cone-inr-f-desc-f_assoc S₁.f _ _ (in_eq e) i _
-                ∙ Category.assoc ((⇓ (⇓ f).τ₂).f i) ((⇓ (mapping_cone-inr S₂.f)).f i)
-                    ((⇓ (mapping_cone-desc_short_complex S₂)).f i)
-                ∙ ap (◌≫◌ ((⇓ (⇓ f).τ₂).f i)) (mapping_cone-inr-f-desc_short_complex-f S₂ i)
-                ∙ ap (λ h. (⇓ h).f i) (ShortComplex.Hom.comm₂₃ (⇓ f))
-                ∙ sym (mapping_cone-inr-f-desc_short_complex-f_assoc S₁ i _))
+    pub faithful_int_single_functor : Functor.Faithful (single_functor 𝒞 n)
+    faithful_int_single_functor = HomologicalComplex.faithful_single _
 
-      pub mapping_cone-map-desc_short_complex-map {μ ν} :
-          {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : CochainComplexᶜ 𝒞 ℤ ⥤ 𝒟)
-          → F
-                $₁ mapping_cone-map S₁.f S₂.f
-                    (⇓ f).τ₁
-                    (⇓ f).τ₂
-                    (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-              ≫ F $₁ mapping_cone-desc_short_complex S₂
-            ≡ F $₁ mapping_cone-desc_short_complex S₁ ≫ F $₁ (⇓ f).τ₃
-      mapping_cone-map-desc_short_complex-map F =
-          sym (Functor.map-comp F _ _)
-          ∙ Functor.congr_map F mapping_cone-map-desc_short_complex
-          ∙ Functor.map-comp F _ _
+pub mod Functor where
+  -- `CochainComplex.single_functor` commutes with `F` and `Functor.map_homological_complex F`.
+  unfoldable pub map_cochain_complex_single_functor {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃abD : Abelian 𝒟⦄
+      (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (n : ℤ)
+      → CochainComplex.single_functor 𝒞 n ⋙ map_homological_complex F (ComplexShape.up ℤ)
+        ≅ᶠ F ⋙ CochainComplex.single_functor 𝒟 n
+  map_cochain_complex_single_functor F n =
+      HomologicalComplex.single_map_homological_complex F (ComplexShape.up ℤ) n
 
-      pub mapping_cone-map-desc_short_complex_assoc :
-          {Z : CochainComplex 𝒞 ℤ} (h : S₂.X₃ ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Z)
-          → mapping_cone-map S₁.f S₂.f
-                (⇓ f).τ₁
-                (⇓ f).τ₂
-                (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-              ≫ mapping_cone-desc_short_complex S₂
-              ≫ h
-            ≡ mapping_cone-desc_short_complex S₁ ≫ (⇓ f).τ₃ ≫ h
-      mapping_cone-map-desc_short_complex_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' mapping_cone-map-desc_short_complex h
-          ∙ Category.assoc _ _ h
+pub mod HomotopyCategory where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ where
+    -- The collection of all single functors `𝒞 ⥤ HomotopyCategory C (ComplexShape.up ℤ)`
+    -- for `n : ℤ` along with their compatibilities with shifts.
+    unfoldable pub single_functors :
+        let instance i𝒞 = 𝒞 in SingleFunctors 𝒞 (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)) ℤ
+    single_functors =
+        let instance i𝒞 = 𝒞 in
+        SingleFunctors.postcomp (CochainComplex.single_functors 𝒞) (quotient 𝒞 (ComplexShape.up ℤ))
 
-      pub mapping_cone-map-desc_short_complex-map_assoc {μ ν} :
-          {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : CochainComplexᶜ 𝒞 ℤ ⥤ 𝒟) {Z : D}
-          (h : F.obj S₂.X₃ ⟶⟨ 𝒟 ⟩ Z)
-          → F
-                $₁ mapping_cone-map S₁.f S₂.f
-                    (⇓ f).τ₁
-                    (⇓ f).τ₂
-                    (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-              ≫ F $₁ mapping_cone-desc_short_complex S₂
-              ≫ h
-            ≡ F $₁ mapping_cone-desc_short_complex S₁ ≫ F $₁ (⇓ f).τ₃ ≫ h
-      mapping_cone-map-desc_short_complex-map_assoc F h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (mapping_cone-map-desc_short_complex-map F) h
-          ∙ Category.assoc _ _ h
+    -- The single functor `𝒞 ⥤ HomotopyCategory C (ComplexShape.up ℤ)`
+    -- which sends `X` to the complex consisting of `X` in degree `n : ℤ` and zero otherwise.
+    abbrev pub single_functor : (n : ℤ) → 𝒞 ⥤ HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)
+    single_functor n = (single_functors).functor n
 
-    mod _ {S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (hS : ShortComplex.ShortExact S) where
-      decomp-comp :
-          {A U V Q R : C} {z : A ⟶⟨ 𝒞 ⟩ Q} {a : A ⟶⟨ 𝒞 ⟩ U} {b : A ⟶⟨ 𝒞 ⟩ V} {x : U ⟶⟨ 𝒞 ⟩ Q}
-          {y : V ⟶⟨ 𝒞 ⟩ Q} {g : Q ⟶⟨ 𝒞 ⟩ R} {p : U ⟶⟨ 𝒞 ⟩ R} {q : V ⟶⟨ 𝒞 ⟩ R}
-          → z ≡ a ≫ x + b ≫ y
-          → x ≫ g ≡ p
-          → y ≫ g ≡ q
-          → z ≫ g ≡ a ≫ p + b ≫ q
-      decomp-comp {a} {b} hab hx hy =
-          Reassoc.eq-whisker' hab _
-          ∙ Preadditive.add-comp _ _ _ _ _ _
-          ∙ ap₂ ◌+◌ (Category.assoc a _ _ ∙ ap (◌≫◌ a) hx) (Category.assoc b _ _ ∙ ap (◌≫◌ b) hy)
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ where
+    pub additive_int_up_single_functor : (n : ℤ) → Functor.Additive (single_functor 𝒞 n)
+    unfolding single_functors
+    additive_int_up_single_functor n =
+        Functor.additive_comp _ ⦃addF = CochainComplex.additive_int_functor_single_functors C n⦄
+          (quotient 𝒞 (ComplexShape.up ℤ))
 
-      whisker-zero : {A X Y Z : C} {z : A ⟶⟨ 𝒞 ⟩ X} {d : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z}
-          → z ≫ d ≐ 𝟘
-          → z ≫ d ≫ g ≡ 𝟘
-      whisker-zero hz = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (out_eq hz) _ ∙ zero-comp
+    pub quotient-obj-single_functors-obj : (n : ℤ) (X : C)
+        → (quotient 𝒞 (ComplexShape.up ℤ)).obj ((CochainComplex.single_functor 𝒞 n).obj X)
+          ≡ (single_functor 𝒞 n).obj X
+    unfolding single_functors
+    quotient-obj-single_functors-obj n X = refl
 
-      f-d-eq-zero :
-          {A : C} {K M : CochainComplex 𝒞 ℤ} {i j : ℤ} {z : A ⟶⟨ 𝒞 ⟩ K.X i}
-          (g : K ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ M)
-          → z ≫ K.d i j ≐ 𝟘
-          → (z ≫ (⇓ g).f i) ≫ M.d i j ≡ 𝟘
-      f-d-eq-zero {i} {j} {z} g hz =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ z) (HomologicalComplex.Hom.comm (⇓ g) i j)
-          ∙ whisker-zero hz
+    pub linear_int_up_single_functor {μ} :
+        (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ (n : ℤ)
+        → Functor.Linear R (single_functor 𝒞 n)
+    unfolding single_functors
+    linear_int_up_single_functor R n =
+        Functor.linear_comp (CochainComplex.single_functor 𝒞 n)
+          ⦃linRF = CochainComplex.linear_int_functor_single_functors C R n⦄
+          (quotient 𝒞 (ComplexShape.up ℤ))
 
-      lift_cycles-congr :
-          {A : C} {L : CochainComplex 𝒞 ℤ} {i j : ℤ} {x y : A ⟶⟨ 𝒞 ⟩ L.X i} (e : x ≡ y)
-          {hj : ComplexShape.next (ComplexShape.up ℤ) i ≐ j} {hx : x ≫ L.d i j ≐ 𝟘}
-          → HomologicalComplex.lift_cycles L x j hj hx
-            ≡ HomologicalComplex.lift_cycles L y j hj (subst (λ t. t ≫ L.d i j ≐ 𝟘) e hx)
-      lift_cycles-congr {L} {i} {j} {x} e {hj} {hx} =
-          subst
-            (λ t.
-              (ht : t ≫ L.d i j ≐ 𝟘)
-              → HomologicalComplex.lift_cycles L x j hj hx
-                ≡ HomologicalComplex.lift_cycles L t j hj ht)
-            e (λ _. refl) _
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ where
+    -- The isomorphism given by the very definition of `single_functors C`.
+    unfoldable pub single_functors_postcomp_quotient_iso :
+        let instance i𝒞 = 𝒞 in
+        single_functors 𝒞
+        ≅ₛ SingleFunctors.postcomp
+            (CochainComplex.single_functors 𝒞)
+            (quotient 𝒞 (ComplexShape.up ℤ))
+    unfolding single_functors
+    single_functors_postcomp_quotient_iso =
+        let instance i𝒞 = 𝒞 in
+        Iso.refl (SingleFunctorsᶜ 𝒞 (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)) ℤ) (single_functors 𝒞)
 
-      pub mapping_cone-homology_sequence_δ-triangleh : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-          → Functor.homology_sequence_δ
-              (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-              (mapping_cone-triangleh S.f)
-              n₀ n₁ h
-            ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₀).hom).app
-                (mapping_cone S.f)
-              ≫ HomologicalComplex.homology_map (mapping_cone-desc_short_complex S) n₀
-              ≫ ShortComplex.ShortExact.δ hS n₀ n₁ h
-              ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n₁).inv).app
-                  S.X₁
-      unfolding Functor.shift_map
-      mapping_cone-homology_sequence_δ-triangleh n₀ n₁ h =
-          homology_sequence_δ-quotient-map_triangle-obj (mapping_cone-triangle S.f) n₀ n₁ h
-          ∙ ap (◌≫◌ _) (Reassoc.eq-whisker' key _ ∙ Category.assoc _ _ _)
-        where
-          hj : ComplexShape.next (ComplexShape.up ℤ) n₀ ≐ n₁
-          hj = in_eq (next ℤ n₀ ∙ ap (◌+◌ n₀) (sym Nat.cast-one) ∙ out_eq h)
-
-          hm : n₁ + - # 1 ≐ n₀
-          hm = in_eq (ap (λ t. t + - # 1) (sym (out_eq h)) ∙ add-neg_cancel_right n₀ (# 1))
-
-          ha : # 1 + n₀ ≐ n₁
-          ha = Functor.homology_sequence_δ-one-add-eq n₀ n₁ h
-
-          key :
-              Functor.shift_map
-                (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-                {Y = (mapping_cone-triangle S.f).obj₁}
-                (mapping_cone-triangle S.f).mor₃
-                n₀ n₁ ha
-              ≡ HomologicalComplex.homology_map (mapping_cone-desc_short_complex S) n₀
-                ≫ ShortComplex.ShortExact.δ hS n₀ n₁ h
-          key =
-              obtain₂
-                (HomologicalComplex.eq-lift_cycles-homology_π-up_to_refinements (mapping_cone S.f)
-                  (𝟙⟨ 𝒞 ⟩ _) n₁ hj)
-                λ A' pr r. obtain₂ r λ e z r2. obtain r2 λ hz hpr.
-                  obtain₂ (mapping_cone-decomp_to S.f z n₁ (out_eq h)) λ a b hab.
-                    let T = mapping_cone-triangle S.f in
-                    let D = mapping_cone-desc_short_complex S in
-                    let si =
-                      Functor.shift_iso
-                        (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0)) (# 1) n₀
-                        n₁ ha in
-                    let l = HomologicalComplex.lift_cycles (mapping_cone S.f) z n₁ hj hz in
-                    let u = sym (Category.comp-id pr) ∙ hpr in
-                    let hk = in_eq (next ℤ n₁) in
-                    let hx1 : (- a) ≫ (⇓ S.f).f n₁ ≡ b ≫ S.X₂.d n₀ n₁ =
-                      Preadditive.neg-comp a _
-                      ∙ neg-eq_iff_add-eq-zero.1 (
-                          ap₂ (λ x y. x ≫ (⇓ S.f).f n₁ + y ≫ S.X₂.d n₀ n₁)
-                            (sym (
-                              decomp-comp hab (mapping_cone-inl-v-fst-v S.f n₁ n₀ h)
-                                (mapping_cone-inr-f-fst-v S.f n₀ n₁ h)
-                              ∙ ap₂ ◌+◌ (Category.comp-id a) comp-zero
-                              ∙ add-zero a))
-                            (sym (
-                              decomp-comp hab (mapping_cone-inl-v-snd-v S.f n₁ n₀ hm)
-                                (mapping_cone-inr-f-snd-v S.f n₀)
-                              ∙ ap₂ ◌+◌ comp-zero (Category.comp-id b)
-                              ∙ zero-add b))
-                          ∙ ap₂ ◌+◌ (Category.assoc z _ _) (Category.assoc z _ _)
-                          ∙ sym (Preadditive.comp-add _ _ _ z _ _)
-                          ∙ ap (◌≫◌ z) (sym (mapping_cone-d-snd-v S.f n₀ n₁ h))
-                          ∙ whisker-zero hz) in
-                    let zd =
-                      decomp-comp hab (mapping_cone-inl-v-desc_short_complex-f S n₁ n₀ hm)
-                        (mapping_cone-inr-f-desc_short_complex-f S n₀)
-                      ∙ ap₂ ◌+◌ comp-zero refl
-                      ∙ zero-add _ in
-                    let xi = shift_functor_obj_x_iso S.X₁ (# 1) n₀ n₁ (in_eq (sym (out_eq h))) in
-                    let E : (z ≫ (⇓ T.mor₃).f n₀) ≫ xi.hom ≡ - a =
-                      Category.assoc z _ _
-                      ∙ decomp-comp hab
-                          (mapping_cone-inl-v-triangle-mor₃-f_assoc S.f n₁ n₀ hm _
-                            ∙ Preadditive.neg-comp _ _
-                            ∙ ap -◌ (Iso.inv-hom-id xi))
-                          (mapping_cone-inr-f-triangle-mor₃-f_assoc S.f n₀ _ ∙ zero-comp)
-                      ∙ ap₂ ◌+◌ (Preadditive.comp-neg a _ ∙ ap -◌ (Category.comp-id a)) comp-zero
-                      ∙ add-zero _ in
-                    (cancel_Epi pr ⦃epif = dec e⦄).0 (
-                      Reassoc.eq-whisker' u _
-                      ∙ Category.assoc _ _ _
-                      ∙ ap (◌≫◌ l) (
-                          HomologicalComplex.homology_π_naturality_assoc T.mor₃ n₀
-                            ((⇓ si.hom).app T.obj₁))
-                      ∙ HomologicalComplex.lift_cycles-comp-cycles_map_assoc z n₁ hj hz T.mor₃ _
-                      ∙ lift_cycles-shift-homology_π_assoc S.X₁ (z ≫ (⇓ T.mor₃).f n₀) n₁ hj
-                          (in_eq (f-d-eq-zero T.mor₃ hz)) n₁ ha (n₁ + 𝟙) hk _
-                      ∙ ap (◌≫◌ _) (ap (◌≫◌ _) (Iso.inv-hom-id-app si S.X₁) ∙ Category.comp-id _)
-                      ∙ Reassoc.eq-whisker' (lift_cycles-congr E) _
-                      ∙ sym (
-                          ap (◌≫◌ l) (HomologicalComplex.homology_π_naturality_assoc D n₀ _)
-                          ∙ HomologicalComplex.lift_cycles-comp-cycles_map_assoc z n₁ hj hz D _
-                          ∙ Reassoc.eq-whisker' (lift_cycles-congr zd) _
-                          ∙ ShortComplex.ShortExact.δ-eq hS n₀ n₁ h (b ≫ (⇓ S.g).f n₀)
-                              (in_eq (sym (Reassoc.eq-whisker' zd _) ∙ f-d-eq-zero D hz)) b refl
-                              (- a) hx1 (n₁ + 𝟙) hk)
-                      ∙ sym (Category.assoc _ _ _)
-                      ∙ Reassoc.eq-whisker' (sym u) _)
-
-      pub mapping_cone-QuasiIso-desc_short_complex : QuasiIso (mapping_cone-desc_short_complex S)
-      unfolding ComposableArrows.hom_mk₂ ComposableArrows.hom_mk₃ ComposableArrows.hom_mk₄
-          Functor.homology_sequence_composable_arrows₅
-      mapping_cone-QuasiIso-desc_short_complex = QuasiIso.mk λ n.
-          (QuasiIsoAt.iff_IsIso-homology_map _ n).1
-            let F = HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n in
-              IsIso.of_IsIso-comp_left ((⇓ F.hom).app (mapping_cone S.f)) _
-                ⦃isof = NatIso.hom_app_is_iso F _⦄ ⦃isofg = comp n⦄
-        where
-          hh : (K : CochainComplex 𝒞 ℤ) (i : ℤ) → HomologicalComplex.HasHomology K i
-          hh K i = recode (CategoryWithHomology-has_homology (HomologicalComplex.sc K i))
-
-          rel : (n : ℤ) → El ((ComplexShape.up ℤ).Rel n (n + # 1))
-          rel n = ComplexShape.up'-mk _ n (n + # 1) refl
-
-          comp : (n : ℤ)
-              → IsIso (
-                  (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n).hom).app
-                    (mapping_cone S.f)
-                  ≫ HomologicalComplex.homology_map (mapping_cone-desc_short_complex S) n)
-          comp n =
-              let F = HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) in
-              let m = n + # 1 in
-              let e = ⇓ (F n).hom in
-              let e' = ⇓ (F m).hom in
-              let r = mapping_cone-inr S.f in
-              let q = mapping_cone-desc_short_complex S in
-              let a = e.app (mapping_cone S.f) in
-              let b = HomologicalComplex.homology_map q n in
-              let d = ShortComplex.ShortExact.δ hS n m (rel n) in
-              let i = (⇓ (F m).inv).app S.X₁ in
-              let h = e'.app S.X₁ in
-              Abelian.IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono
-                (ComposableArrows.Exact.δ_last (
-                  Functor.homology_sequence_composable_arrows₅-Exact
-                    (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-                    ⦃addC = HomotopyCategory.additive_int_up_shift_functor C⦄
-                    (mapping_cone-triangleh S.f)
-                    (HomotopyCategory.mapping_cone-triangleh-distinguished S.f) n m in_refl))
-                (ComposableArrows.Exact.δ_last
-                  (HomologicalComplex.HomologySequence.composable_arrows₅-Exact hS n m (rel n)))
-                (ComposableArrows.hom_mk₄ (e.app S.X₁) (e.app S.X₂) (a ≫ b) h (e'.app S.X₂)
-                  (in_eq (NatTrans.naturality e S.f))
-                  (in_eq (
-                    NatTrans.naturality_assoc e r b
-                    ∙ ap (e.app S.X₂ ≫◌) (
-                        sym (HomologicalComplex.homology_map-comp r q n)
-                        ∙ ap (λ g. HomologicalComplex.homology_map g n)
-                            (mapping_cone-inr-desc_short_complex S))))
-                  (in_eq (
-                    ap (◌≫ h) (mapping_cone-homology_sequence_δ-triangleh n m in_refl)
-                    ∙ Category.assoc a (b ≫ d ≫ i) h
-                    ∙ ap (a ≫◌) (
-                        Category.assoc b (d ≫ i) h
-                        ∙ ap (b ≫◌) (
-                            Category.assoc d i h
-                            ∙ ap (d ≫◌) (Iso.inv-hom-id-app (F m) S.X₁)
-                            ∙ Category.comp-id d))
-                    ∙ sym (Category.assoc a b d)))
-                  (in_eq (NatTrans.naturality e' S.f)))
-                (epi_of_effective_epi _
-                  ⦃eef = effective_epi_of_is_iso _ ⦃isof = NatIso.hom_app_is_iso (F n) S.X₁⦄⦄)
-                (NatIso.hom_app_is_iso (F n) S.X₂) (NatIso.hom_app_is_iso (F m) S.X₁)
-                (strong_mono_of_is_regular_mono _
-                  ⦃rmf = is_regular_mono_of_is_split_mono _
-                    ⦃smf = IsSplitMono.of_iso _ ⦃isof = NatIso.hom_app_is_iso (F m) S.X₂⦄⦄⦄).mono
-
-    mod _ {S₁ S₂ : ShortComplex (CochainComplexᶜ 𝒞 ℤ)}
-        (f : S₁ ⟶⟨ ShortComplexᶜ (CochainComplexᶜ 𝒞 ℤ) ⟩ S₂) where
-      pub mapping_cone-desc_short_complex_naturality :
-          mapping_cone-map S₁.f S₂.f (⇓ f).τ₁ (⇓ f).τ₂ (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-            ≫ mapping_cone-desc_short_complex S₂
-          ≡ mapping_cone-desc_short_complex S₁ ≫ (⇓ f).τ₃
-      mapping_cone-desc_short_complex_naturality = mapping_cone-map-desc_short_complex S₁ S₂ f
-
-      pub mapping_cone-desc_short_complex_naturality_assoc :
-          {Z : CochainComplex 𝒞 ℤ} (h : S₂.X₃ ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Z)
-          → mapping_cone-map S₁.f S₂.f
-                (⇓ f).τ₁
-                (⇓ f).τ₂
-                (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))
-              ≫ mapping_cone-desc_short_complex S₂
-              ≫ h
-            ≡ mapping_cone-desc_short_complex S₁ ≫ (⇓ f).τ₃ ≫ h
-      mapping_cone-desc_short_complex_naturality_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' mapping_cone-desc_short_complex_naturality h
-          ∙ Category.assoc _ _ h
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃addF : Functor.Additive F⦄ where
-    pub mapping_cone-map_homological_complex_iso-hom-desc_short_complex-preserves_zero_morphisms :
-        Functor.PreservesZeroMorphisms (Functor.map_homological_complex F (ComplexShape.up ℤ))
-    mapping_cone-map_homological_complex_iso-hom-desc_short_complex-preserves_zero_morphisms =
-        preserves_zero_morphisms_map_homological F (ComplexShape.up ℤ)
-
-    pub mapping_cone-map_homological_complex_iso-hom-desc_short_complex :
-        (S : ShortComplex (CochainComplexᶜ 𝒞 ℤ))
-        → let instance i = preserves_zero_morphisms_map_homological F (ComplexShape.up ℤ) in
-          (mapping_cone-map_homological_complex_iso S.f F).hom
-            ≫ mapping_cone-desc_short_complex
-                (ShortComplex.map S (Functor.map_homological_complex F (ComplexShape.up ℤ)))
-          ≡ Functor.map_homological_complex F (ComplexShape.up ℤ)
-            $₁ mapping_cone-desc_short_complex S
-    unfolding CategoryStruct-comp mapping_cone-desc_short_complex
-        mapping_cone-map_homological_complex_iso mapping_cone-map_homological_complex_x_iso
-        mapping_cone-map_homological_complex_x_iso' HomologicalComplex.comp
-    mapping_cone-map_homological_complex_iso-hom-desc_short_complex S =
-        let instance i = preserves_zero_morphisms_map_homological F (ComplexShape.up ℤ) in
-        let S' = ShortComplex.map S (Functor.map_homological_complex F (ComplexShape.up ℤ)) in
-        HomologicalComplex.hom_ext _ _ λ n.
-          let e = add-neg_cancel_right n (# 1) in
-          let m = n + # 1 in
-          let z = add-zero n in
-          let Ac = HomComplex.Cochain.v (mapping_cone-fst S.f).0 n m in_refl in
-          let Ad = HomComplex.Cochain.v (mapping_cone-fst S'.f).0 n m in_refl in
-          let A = F $₁ Ac in
-          let A2 = HomComplex.Cochain.v (mapping_cone-inl S'.f) m n (in_eq e) in
-          let P = HomComplex.Cochain.v (mapping_cone-snd S.f) n n (in_eq z) in
-          let B = F $₁ P in
-          let B2 = (⇓ (mapping_cone-inr S'.f)).f n in
-          let q = (⇓ S.g).f n in
-          let g = F $₁ q in
-          let X = HomComplex.Cochain.v (mapping_cone-snd S'.f) n n (in_eq z) ≫ g in
-          let Q = P ≫ q in
-          ap ((A ≫ A2 + B ≫ B2) ≫◌) (
-            mapping_cone-desc-f S'.f (𝟘 ⦃i = _⦄) S'.g
-              (in_eq
-                (out_eq ⦃c = HomComplex.Cochain.coded⦄ (mapping_cone-desc_short_complex-δ-zero S')))
-              n m in_refl
-            ∙ ap (λ (x : S'.X₁.X m ⟶⟨ 𝒟 ⟩ S'.X₃.X n). Ad ≫ x + X)
-                (HomComplex.Cochain.zero-v {F = S'.X₁} {G = S'.X₃} m n (in_eq e))
-            ∙ ap (λ x. x + X) (comp-zero {f = Ad})
-            ∙ zero-add X)
-          ∙ Preadditive.add-comp _ _ _ (A ≫ A2) (B ≫ B2) X
-          ∙ ap₂ ◌+◌
-              (Category.assoc A A2 X
-                ∙ ap (A ≫◌)
-                    (mapping_cone-inl-v-snd-v_assoc S'.f m n (in_eq e) g ∙ zero-comp {f = g})
-                ∙ comp-zero {f = A})
-              (Category.assoc B B2 X
-                ∙ ap (B ≫◌) (mapping_cone-inr-f-snd-v_assoc S'.f n g)
-                ∙ sym (Functor.map-comp F P q))
-          ∙ zero-add (F $₁ Q)
-          ∙ ap (F $₁◌) (
-              sym (
-                mapping_cone-desc-f S.f (𝟘 ⦃i = _⦄) S.g
-                  (in_eq (
-                    out_eq ⦃c = HomComplex.Cochain.coded⦄
-                      (mapping_cone-desc_short_complex-δ-zero S)))
-                  n m in_refl
-                ∙ ap (λ (x : S.X₁.X m ⟶⟨ 𝒞 ⟩ S.X₃.X n). Ac ≫ x + Q)
-                    (HomComplex.Cochain.zero-v {F = S.X₁} {G = S.X₃} m n (in_eq e))
-                ∙ ap (λ x. x + Q) (comp-zero {f = Ac})
-                ∙ zero-add Q))
-
-    pub mapping_cone-map_homological_complex_iso-hom-desc_short_complex_assoc :
-        (S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)) {Z : HomologicalComplex 𝒟 (ComplexShape.up ℤ)}
-        (h : (ShortComplex.map S
-            (Functor.map_homological_complex F (ComplexShape.up ℤ))
-            ⦃pzmF = mapping_cone-map_homological_complex_iso-hom-desc_short_complex-preserves_zero_morphisms⦄).X₃
-          ⟶⟨ CochainComplexᶜ 𝒟 ℤ ⟩ Z)
-        → let instance i = preserves_zero_morphisms_map_homological F (ComplexShape.up ℤ) in
-          (mapping_cone-map_homological_complex_iso S.f F).hom
-            ≫ mapping_cone-desc_short_complex
-                (ShortComplex.map S (Functor.map_homological_complex F (ComplexShape.up ℤ)))
-            ≫ h
-          ≡ Functor.map_homological_complex F (ComplexShape.up ℤ)
-              $₁ mapping_cone-desc_short_complex S
-            ≫ h
-    mapping_cone-map_homological_complex_iso-hom-desc_short_complex_assoc S h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (mapping_cone-map_homological_complex_iso-hom-desc_short_complex S) h
+    -- `single_functor C n` is induced by `CochainComplex.single_functor C n`.
+    unfoldable pub single_functor_postcomp_quotient_iso : (n : ℤ)
+        → single_functor 𝒞 n ≅ᶠ CochainComplex.single_functor 𝒞 n ⋙ quotient 𝒞 (ComplexShape.up ℤ)
+    single_functor_postcomp_quotient_iso n =
+        let instance i𝒞 = 𝒞 in
+        Functor.map_iso (SingleFunctors.evaluation 𝒞 (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)) n)
+          single_functors_postcomp_quotient_iso
 
 -- ── rulesets
-pub ruleset simps = (CochainComplex.mapping_cone-inl-v-desc_short_complex-f,
-    CochainComplex.mapping_cone-inl-v-desc_short_complex-f_assoc,
-    CochainComplex.mapping_cone-inr-f-desc_short_complex-f,
-    CochainComplex.mapping_cone-inr-f-desc_short_complex-f_assoc,
-    CochainComplex.mapping_cone-map_homological_complex_iso-hom-desc_short_complex,
-    CochainComplex.mapping_cone-map_homological_complex_iso-hom-desc_short_complex_assoc,
-    CochainComplex.mapping_cone-inr-desc_short_complex,
-    CochainComplex.mapping_cone-inr-desc_short_complex_assoc)
+pub ruleset unmarked = (CochainComplex.linear_int_functor_single_functors,
+    CochainComplex.full_int_single_functor, CochainComplex.additive_int_functor_single_functors,
+    HomotopyCategory.linear_int_up_single_functor, HomotopyCategory.additive_int_up_single_functor,
+    CochainComplex.faithful_int_single_functor)
+
+pub ruleset simps = (HomotopyCategory.quotient-obj-single_functors-obj)

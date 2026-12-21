@@ -2,68 +2,56 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Machine.UserConfig
+public import X86.Base.Address
 
-/-! What entering and leaving the kernel keeps, sets and loses. -/
+/-! The types that an operating system supplies, and the events of a trace. -/
 
 @[expose] public section
 namespace X86.User
 
-def inBreakpointGate (la : Bits 64) : Bool := la.toNat / 16 == idtBase / 16 + 3
+abbrev U64 := Bits 64
 
-/-- INT3 and INT 3 read gate 3. In a space that does not grant it, they arrive as a page fault. -/
-def readsBreakpointGate (la : Bits 64) (acc : Access) : Bool :=
-  acc.privilege == .implicit && inBreakpointGate la
+inductive OrError (α : Type)
+  | error (number : Nat)
+  | ok (a : α)
 
-def atUserCodeEntry (la : Bits 64) : Bool := isGdtBase (la.toNat - 8 * 6)
+/-- What a kernel exchanges with the world, and what its specification leaves open. -/
+structure Interface where
+  /-- What the kernel asks of the world for a thread. -/
+  Request : Type
+  Reply : Request → Type
+  /-- Others may have written buffers of the thread that awaits a reply to the request. `input` is
+  what the call now finds in the data that it reads (`Pin.isLooseInput`). No reply follows. -/
+  changed : Request → (input : List Byte) → Request
+  /-- What the kernel tells the world. -/
+  Notice : Type
+  /-- What the world does unasked. -/
+  Act : Type
+  /-- The acts that the model covers. Nothing is claimed after any other. -/
+  modelled : Act → Bool
+  /-- How a run ends. -/
+  Status : Type
+  /-- What a thread may load in place of its program. -/
+  Program : Type
+  /-- What the specification leaves to the kernel. -/
+  Choice : Type
+  Answer : Choice → Type
+  allows : (c : Choice) → Answer c → Bool
 
-/-- IRET to 64-bit user code reads descriptor 6, and arrives in the same way. -/
-def readsUserCodeEntry (la : Bits 64) (acc : Access) : Bool :=
-  acc.privilege == .implicit && atUserCodeEntry la
+/-- What RDTSC and RDTSCP read, and what RDRAND and RDSEED draw from. -/
+inductive SampleSource | tsc | random
 
-/-- The data segments are unusable, with zero selectors, which entering the kernel keeps. -/
-def nullDataSegments (u : UserRegs) : Bool :=
-  [u.ds, u.es, u.fs, u.gs].all fun s => s.selector.toBits == 0#16 && !(s.readable || s.isCode)
+abbrev SampleSource.Value : SampleSource → Type
+  | .tsc => U64
+  | .random => Option U64
 
-/-- No trap, delivery or interrupt shadow is pending. -/
-def NothingPending (x : HiddenRegs) : Prop :=
-  x = { HiddenRegs.initial with xrstorInfo := x.xrstorInfo, monitored := x.monitored }
-
-/-- SYSCALL left the return address in RCX. Its switch to the kernel is undone. -/
-def syscallContext (saved r : Regs) : UserRegs :=
-  { r.user with
-    rip := r.gpr.get .rcx, flags := saved.flags, cs := saved.cs, ss := saved.ss, ssp := saved.ssp
-    systemFlags := { saved.systemFlags with rf := false } }
-
-/-- What SYSCALL leaves. The tracker of branches may change. -/
-structure SyscallEntry (saved r : Regs) : Prop where
-  system : r.system = (Regs.withTracker { saved with cpl := ring0 } r.cet.kernel.tracker).system
-  hidden : NothingPending r.hidden ∧ r.xrstorInfo = saved.xrstorInfo
-  entry : r.rip = r.lstar
-  code : r.cs = .flatCode64 { r.star.kernel with rpl := ring0 } ring0
-  stack : r.ss = .flatData (r.star.kernel.plus 1#13) ring0
-  data : nullDataSegments r.user
-  /-- R11 holds the flags of user code, with RF clear. -/
-  kept : r.gpr.get .r11 = Regs.rflags { saved with user := syscallContext saved r }
-  flags : r.flags = .ofBits (r.gpr.get .r11 &&& ~~~r.fmask)
-  systemFlags : r.systemFlags = .ofBits (r.gpr.get .r11 &&& ~~~r.fmask)
-
-def clobberSegment (s : Segment) (v : Bits 128) : Segment :=
-  { s with
-    base := v.slice 0 64, limit := v.slice 64 32, dpl := v.slice 96 2, spareBits := v.slice 112 16 }
-
-/-- After a stay in the kernel RF may be set, and the record of the last x87 instruction is lost. So
-is what 64-bit user code cannot see: SSP and the hidden parts of SS and the data segments, but for
-the bases of FS and GS. -/
-def clobber (u : UserRegs) (v : Bits 896) : UserRegs :=
-  { u with
-    x87 := { u.x87 with
-      lastIp := v.slice 0 64, lastData := v.slice 64 64
-      lastOpcode := v.slice 192 11, lastCs := v.slice 208 16, lastDs := v.slice 224 16 }
-    ssp := v.slice 128 64, ss := clobberSegment u.ss (v.slice 256 128)
-    ds := clobberSegment u.ds (v.slice 384 128), es := clobberSegment u.es (v.slice 512 128)
-    fs := { clobberSegment u.fs (v.slice 640 128) with base := u.fs.base }
-    gs := { clobberSegment u.gs (v.slice 768 128) with base := u.gs.base }
-    systemFlags.rf := u.systemFlags.rf || v.bit 240 }
+/-- One entry of a trace. Threads are numbered from zero, across processes. -/
+inductive Event (I : Interface)
+  | request (thread : Nat) (q : I.Request)
+  | notice (thread : Nat) (what : I.Notice)
+  | reply (thread : Nat) (q : I.Request) (a : I.Reply q)
+  /-- The answer to an instruction. -/
+  | sample (thread : Nat) (x : SampleSource) (v : x.Value)
+  | act (a : I.Act)
 
 end X86.User

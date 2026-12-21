@@ -1,1434 +1,1145 @@
--- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quotients of Polynomial Functors
+-- # Quotient types
 --
--- We assume the following:
+-- This module extends the core library's treatment of quotient types (`mathlib.Core.Core`).
 --
--- * `P`: a polynomial functor
--- * `W`: its W-type
--- * `M`: its M-type
--- * `F`: a functor
+-- ## Tags
 --
--- We define:
---
--- * `q`: `Qpf` data, representing `F` as a quotient of `P`
---
--- The main goal is to construct:
---
--- * `Qpf.Fix`: the initial algebra with structure map `F (Qpf.Fix F) → Qpf.Fix F`.
--- * `Qpf.Cofix`: the final coalgebra with structure map `Qpf.Cofix F → F (Qpf.Cofix F)`
---
--- We also show that the composition of qpfs is a qpf, and that the quotient of a qpf
--- is a qpf.
---
--- The present theory focuses on the univariate case for qpfs
---
--- ## References
---
--- * [Jeremy Avigad, Mario M. Carneiro and Simon Hudon, *Data Types as Quotients of Polynomial
---   Functors*][avigad-carneiro-hudon2019]
+-- quotient
 
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Control.Functor use Lean-Functor-Comp-functor
-from mathlib.Core.Control.Lawful.Basic use LawfulFunctor
+from mathlib.Base.Notation use Unwrap
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Unique use Unique, Unique-inhabited, Unique-subsingleton
+use mathlib.Basic.Unique.Unique
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Control.Lawful.Basic use LawfulMonad
+use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
 use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Prelude.Function
-from mathlib.Data.PFunctor.Univariate.Basic use PFunctor, PFunctor-coded
-from mathlib.Data.PFunctor.Univariate.M use PFunctor-M-coded, PFunctor-M-inhabited
-from mathlib.Data.W.Basic use WType, WType-coded
-from mathlib.Instances.Parts.Data use basics, readings, sets
+use mathlib.Core.Control.Lawful.Basic.LawfulMonad
+from mathlib.Core.Core use
+    Decidable-subsingleton, HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded,
+    Quotient-unwrap-cast, Quotient⁰ᵖ, Setoid, Setoid-r, Subsingleton, Subsingleton-mere,
+    has_equiv_of_setoid, ◌≈ᵖ◌, ◌≈◌
+use mathlib.Core.Core.Subsingleton
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective, Surjectiveᵖ
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use
+    Applicative-to_seq, Decidable, Decidable-coded, DecidablePred, Inhabited, Monad,
+    Monad-to_applicative, decide, default, id, ◌∘◌, ◌≍◌
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Monad
+use mathlib.Core.PropLemmas.Exists
+from mathlib.Instances.Parts.Base use encodings, mere_types
+use mathlib.Logic.Relation.Relation
+from mathlib.Order.Defs.Unbundled use IsEquiv
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Quot, Quot-coded, Subtype, U, ap, code_of, codes, dec, enc, enc_iff,
-    fun_ext, iff_by, in_all, in_all₃, in_all₄, in_and, in_eq, in_ex, in_left, in_refl, in_right,
-    law, mere, obtain, obtain₂, obtain₃, or_elim, or_inr, out_all, out_eq, out_ex, out_iff, out_or,
-    prf, propext, recode, refl, subst, sym, unbox, witness₂, witness₃, Π_coded', Π_encodes, Ω, ∀ᵖ,
-    ∀₂ᵖ, ∀₃ᵖ, ∀₄ᵖ, ∃, ∃ᵖ, ∃₂, ∃₃, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌⟺◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    HasEquiv-Equivˢ⁰-encodes, Inhabited, Lean-Functor-coded, Quotient, Quotient-coded, Set, Setoid,
-    default, forall_apply_eq_imp_iffᵖ, forall_exists_indexᵖ, has_equiv_of_setoid, id, set_of, ◌''◌,
-    ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌, ◌⊆◌
-use std.Logic.Iff
+    Coded, El, El-coded, Mere, Nonempty, Quot, Quot-coded, Wrap, ap, by_law, dec, enc, eqv, fun_ext,
+    iff_by, in_all, in_all₃, in_eq, in_ex, in_exists, in_refl, in_true, obtain, out_eq, propext,
+    quot_ind, recode, refl, subst, Π_coded, Ω, Ω_coded, ⇓, ∀ᵖ, ∀₂ᵖ, ∃, ∥∥₁_map, ⊤ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∙◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use ndrec
 
-mod Lean where
-  pub from mathlib.Core.Prelude.Lean use Functor, Functor-map, Functor-map_const
+pub mod Lean where
+  pub from mathlib.Core.Core.Lean use Equivalence
 
   pub mod Equivalence where
     pub from mathlib.Core.Core.Lean.Equivalence use mk
 
-  pub mod Functor where
-    pub from mathlib.Control.Functor.Lean.Functor use Comp, Liftp, Liftpᵖ, Liftr
-    pub from mathlib.Core.Prelude.Lean.Functor use coded, of_defaults
-    unfoldable pub from mathlib.Control.Functor.Lean.Functor use supp
+pub mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-    pub mod Comp where
-      pub from mathlib.Control.Functor.Lean.Functor.Comp use ext, functor, run, run-mk
-      unfoldable pub from mathlib.Control.Functor.Lean.Functor.Comp use map, mk
+pub mod Quot where
+  pub from mathlib.Base.Quot.Quot use coded, ind, lift, mk, rec, sound
+  pub from mathlib.Core.Core.Quot use exists_rep, hrec_on, rec_on_subsingleton
+  pub from mathlib.Core.Prelude.Quot use lift_on
+  pub from mathlib.Logic.Relation.Quot use EqvGen-exact, EqvGen-sound
 
-    pub mod Liftp where
-      pub from mathlib.Control.Functor.Lean.Functor.Liftp use fold, «unfold»
+pub mod Quotient where
+  pub from mathlib.Core.Core.Quotient use
+      coded, exact, ind, induction_on, induction_on₂, induction_on₃, ind₂, lift, lift_on, lift_on₂,
+      lift₂, mk', rec_on_subsingleton, rec_on_subsingleton₂, sound
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
-    pub mod Liftr where
-      pub from mathlib.Control.Functor.Lean.Functor.Liftr use fold, «unfold»
-
-mod PFunctor where
-  pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor use
-      Liftp-iff', Obj, W, coded, comp, map-eq, map-map, supp-eq
-  pub from mathlib.Data.PFunctor.Univariate.M.PFunctor use M
-  unfoldable pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor use map
-
-  pub mod M where
-    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M use corec, dest, dest-corec
-
-  pub mod Obj where
-    pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Obj use functor, mk
-
-  pub mod W where
-    pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W use coded, dest-mk
-    unfoldable pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W use dest, mk
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, ind, lift, mk, sound
-  pub from mathlib.Data.Quot.Quot use factor, factor-mk-eq
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Image.Set use image-comp, image-univ
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-rangeᵖ, mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+pub mod Setoid where
+  pub from mathlib.Core.Core.Setoid use rᵖ, symm, trans
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere, refl
-
--- Quotients of polynomial functors.
---
--- Roughly speaking, saying that `F` is a quotient of a polynomial functor means that for each `α`,
--- elements of `F α` are represented by pairs `(a, f)`, where `a` is the shape of the object and
--- `f` indexes the relevant elements of `α`, in a suitably natural manner.
-pub record Qpf {ℓ κ μ} (F : U {ℓ} → Type κ) : Type ((ℓ + 1) ⊔ (μ + 1) ⊔ κ) where
-  pub to_functor : Lean.Functor {ℓ, κ} F
-  pub open to_functor use *
-  pub P : PFunctor {ℓ, μ}
-  pub abs : (α : U {ℓ}) → PFunctor.Obj P α.carrier → F α
-  pub repr : (α : U {ℓ}) → F α → PFunctor.Obj P α.carrier
-  pub abs_repr' : (α : U {ℓ}) (x : F α) → abs α (repr α x) ≐ x
-  pub abs_map' : (α β : U {ℓ}) (f : α.carrier → β.carrier) (p : PFunctor.Obj P α.carrier)
-      → abs β (PFunctor.map P f p) ≐ ◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f to_functor (abs α p)
-
-pub mod Qpf where
-  instance pub coded {ℓ κ μ} :
-      {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ → Coded (Qpf {ℓ, κ, μ} F)
-  coded = hlevel (codes, Lean.Functor.coded, PFunctor.coded, Sigma.coded)
-
-pub from Qpf use coded as Qpf-coded
-
-abbrev pub Qpf-P {ℓ κ μ} : (F : U {ℓ} → Type κ) ⦃i : Qpf {ℓ, κ, μ} F⦄ → PFunctor {ℓ, μ}
-Qpf-P F ⦃i⦄ = i.P
-
-mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} ⦃i : Qpf {ℓ, κ, μ} F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ where
-  abbrev pub Qpf-abs : PFunctor.Obj {ℓ, μ, ℓ} (Qpf-P F) α → F ⟨ α ⟩
-  Qpf-abs a = i.abs ⟨ α ⟩ a
-
-  abbrev pub Qpf-repr : F ⟨ α ⟩ → PFunctor.Obj {ℓ, μ, ℓ} (Qpf-P F) α
-  Qpf-repr a = i.repr ⟨ α ⟩ a
-
-pub mod Qpf where
-  abbrev pub of_defaults {ℓ κ μ} :
-      {F : U {ℓ} → Type κ} (map : (α β : U {ℓ}) → (α.carrier → β.carrier) → F α → F β)
-      (P : PFunctor {ℓ, μ}) (abs : (α : U {ℓ}) → PFunctor.Obj P α.carrier → F α)
-      (repr : (α : U {ℓ}) → F α → PFunctor.Obj P α.carrier)
-      (abs_repr : (α : U {ℓ}) (x : F α) → abs α (repr α x) ≐ x)
-      (abs_map : (α β : U {ℓ}) (f : α.carrier → β.carrier) (p : PFunctor.Obj P α.carrier)
-        → abs β (PFunctor.map P f p) ≐ map α β f (abs α p))
-      → Qpf {ℓ, κ, μ} F
-  of_defaults map P abs repr abs_repr abs_map = record {
-    to_functor = Lean.Functor.of_defaults map;
-    P = P;
-    abs = abs;
-    repr = repr;
-    abs_repr' = abs_repr;
-    abs_map' = abs_map;
-  }
-
-abbrev pub Qpf-to_functor {ℓ κ μ} : {F : U {ℓ} → Type κ} ⦃i : Qpf {ℓ, κ, μ} F⦄ → Lean.Functor F
-Qpf-to_functor ⦃i⦄ = i.to_functor
-
-pub mod Qpf where
-  mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ where
-    mod _ {μ} ⦃i : Qpf {ℓ, κ, μ} F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub abs-repr : (x : F ⟨ α ⟩) → Qpf-abs ⦃i = i⦄ (Qpf-repr ⦃i = i⦄ x) ≡ x
-      abs-repr x = out_eq (i.abs_repr' _ x)
-
-      pub abs-map : {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → β) (p : PFunctor.Obj {ℓ, μ, ℓ} (Qpf-P F) α)
-          → Qpf-abs ⦃i = i⦄ (PFunctor.map {ℓ, μ, ℓ, ℓ} (Qpf-P F) f p)
-            ≡ f <$>⟨ i.to_functor ⟩ Qpf-abs ⦃i = i⦄ p
-      abs-map f p = out_eq (i.abs_map' _ _ f p)
-
-    mod _ {μ} ⦃q : Qpf {ℓ, κ, μ} F⦄ where
-      pub id-map : {α : Type ℓ} ⦃cα : Coded α⦄ (x : F ⟨ α ⟩) → id <$>⟨ q.to_functor ⟩ x ≡ x
-      unfolding PFunctor.map
-      id-map x = rw (← abs-repr ⦃i = q⦄ x, ← abs-map)
-
-      pub comp-map :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄
-          (f : α → β) (g : β → γ) (x : F ⟨ α ⟩)
-          → (g ∘ f) <$>⟨ q.to_functor ⟩ x ≡ g <$>⟨ q.to_functor ⟩ f <$>⟨ q.to_functor ⟩ x
-      unfolding PFunctor.map
-      comp-map f g x =
-          rw (← abs-repr ⦃i = q⦄ x, ← abs-map (g ∘ f) (Qpf-repr ⦃i = q⦄ x), ← abs-map, ← abs-map)
-
-      pub lawful_functor :
-          (h : let instance iq = q.to_functor in
-            (α β : U {ℓ})
-            → Lean.Functor-map_const {f = F} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-              ≡ ◌<$>◌ {m = F} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ ∘ Function.const β.carrier)
-          → LawfulFunctor F ⦃funf = q.to_functor⦄
-      lawful_functor h =
-          let instance iq = q.to_functor in
-          LawfulFunctor.intro h (λ α. let instance c = α.coded in id-map)
-            λ α β γ.
-              let instance c = α.coded in
-              let instance d = β.coded in let instance e = γ.coded in comp-map
-
-      pub Liftp-iff : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (x : F ⟨ α ⟩)
-          → Lean.Functor.Liftp ⦃funF = q.to_functor⦄ p x
-            ↔ ∃₂ λ (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α).
-              x ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-              × ((i : ((Qpf-P F ⦃i = q⦄).B a).carrier) → El (p (f i)))
-      unfolding PFunctor.map
-      Liftp-iff p x =
-          let instance iq = q.to_functor in
-          (λ a. obtain (Lean.Functor.Liftp.unfold a) λ y hy.
-              let r = Qpf-repr {F = F} y in
-              ∣ (r.fst,
-                ∣ (λ i. (r.snd i).0,
-                  (sym hy
-                    ∙ ap (Lean.Functor-map {f = F} λ (b : Subtype p). b.0)
-                        (sym (abs-repr ⦃i = q⦄ y))
-                    ∙ sym (abs-map ⦃i = q⦄ (λ (b : Subtype p). b.0) r),
-                  λ i. (r.snd i).1)) ∣₁) ∣₁,
-            λ a. obtain₂ a λ a f (h₀, h₁). Lean.Functor.Liftp.fold (
-              ∣ (Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a λ i. (f i, h₁ i)),
-                rw (← abs-map, h₀)) ∣₁))
-
-      pub Liftp-iff' : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (x : F ⟨ α ⟩)
-          → Lean.Functor.Liftp ⦃funF = q.to_functor⦄ p x
-            ↔ ∃ λ (u : PFunctor.Obj {ℓ, μ, ℓ} (Qpf-P F) α).
-              Qpf-abs ⦃i = q⦄ u ≡ x × ((i : ((Qpf-P F).B u.fst).carrier) → El (p (u.snd i)))
-      Liftp-iff' p x =
-          Iff.trans (Liftp-iff p x)
-            (λ h. obtain₂ h λ a f (hx, hf). ∣ (PFunctor.Obj.mk {P = Qpf-P F} a f, (sym hx, hf)) ∣₁,
-              λ h. obtain h λ u (hx, hf). witness₂ u.fst u.snd (sym hx, hf))
-
-      pub Liftr-iff : {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) (x y : F ⟨ α ⟩)
-          → Lean.Functor.Liftr ⦃funF = q.to_functor⦄ r x y
-            ↔ ∃₃ λ (a : q.P.A.carrier) (f₀ f₁ : (q.P.B a).carrier → α).
-              x ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = q.P} a f₀)
-              × (y ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = q.P} a f₁)
-                  × ((i : (q.P.B a).carrier) → El (r (f₀ i) (f₁ i))))
-      unfolding PFunctor.map
-      Liftr-iff r x y =
-          let instance iq = q.to_functor in
-          (λ a. obtain (Lean.Functor.Liftr.unfold a) λ u' (e₀, e₁).
-              rw (← e₀, ← e₁)
-                let s = Qpf-repr ⦃i = q⦄ u' in
-                  ∣ (s.fst,
-                    ∣ (λ i. (s.snd i).0.0,
-                      ∣ (λ i. (s.snd i).0.1,
-                        (sym (abs-map ⦃i = q⦄ _ s ∙ ap (◌<$>◌ {m = F} _) (abs-repr ⦃i = q⦄ u')),
-                        (sym (abs-map ⦃i = q⦄ _ s ∙ ap (◌<$>◌ {m = F} _) (abs-repr ⦃i = q⦄ u')),
-                        λ i. (s.snd i).1))) ∣₁) ∣₁) ∣₁,
-            λ a. obtain₃ a λ a f₀ f₁ (e₀, (e₁, h)).
-              rw (e₀, e₁)
-                (Lean.Functor.Liftr.fold (
-                  ∣ (Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a λ i. ((f₀ i, f₁ i), h i)),
-                    (sym (abs-map ⦃i = q⦄ _ _), sym (abs-map ⦃i = q⦄ _ _))) ∣₁)))
-
-  -- does recursion on `PFunctor.W q.P` using `g : F α → α` rather than `g : P α → α`
-  unfoldable pub rec_f {ℓ κ μ} :
-      {F : U {ℓ} → Type κ} ⦃q : Qpf {ℓ, κ, μ} F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (g : F ⟨ α ⟩ → α)
-      → PFunctor.W {ℓ, μ} (Qpf-P F)
-      → α
-  rec_f {F} ⦃q⦄ {α} g (WType.mk a' f) =
-      g (Qpf-abs ⦃i = q⦄ {α = α} (Sigma.mk a' λ x. rec_f {F = F} g (f x)))
-
-  mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, μ} F⦄
-      {α : Type ℓ} ⦃cα : Coded α⦄ (g : F ⟨ α ⟩ → α) where
-    pub rec_f-eq : (x : PFunctor.W (Qpf-P F))
-        → rec_f {F = F} g x
-          ≡ g (
-              Qpf-abs ⦃i = q⦄ (
-                PFunctor.map {ℓ, μ, ℓ ⊔ μ, ℓ}
-                  (Qpf-P F)
-                  (rec_f ⦃q = q⦄ g)
-                  (PFunctor.W.dest {P = Qpf-P F} x)))
-    unfolding PFunctor.W.dest PFunctor.map rec_f
-    rec_f-eq (WType.mk a f) = refl
-
-    pub rec_f-eq' :
-        (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F).B a).carrier → PFunctor.W (Qpf-P F))
-        → rec_f {F = F} g (WType.mk a f)
-          ≡ g (
-              Qpf-abs ⦃i = q⦄ (
-                PFunctor.map
-                  (Qpf-P F ⦃i = q⦄)
-                  (rec_f ⦃q = q⦄ g)
-                  (PFunctor.Obj.mk {P = Qpf-P F} a f)))
-    unfolding PFunctor.map rec_f
-    rec_f-eq' a f = refl
-
-  unfoldable pub Wequivᵖ {ℓ κ} : {F : U {ℓ} → Type κ} ⦃q : Qpf {ℓ, κ, ℓ} F⦄
-      → PFunctor.W {ℓ, ℓ} (Qpf-P F)
-      → PFunctor.W {ℓ, ℓ} (Qpf-P F)
-      → Ω
-  Wequivᵖ {F} ⦃q⦄ a b =
-      let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-      ∀ᵖ λ (P : PFunctor.W (Qpf-P F) → PFunctor.W (Qpf-P F) → Ω).
-        ∀₃ᵖ
-          (λ (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-              (f f' : ((Qpf-P F).B a).carrier → PFunctor.W (Qpf-P F)).
-            ∀ᵖ (λ (x : ((Qpf-P F).B a).carrier). P (f x) (f' x))
-            →ᵖ P (WType.mk a f) (WType.mk a f'))
-        →ᵖ ∀₄ᵖ
-            (λ (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-                (f : ((Qpf-P F).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-                (a' : (Qpf-P F ⦃i = q⦄).A.carrier)
-                (f' : ((Qpf-P F).B a').carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F)).
-              Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-                ≡ᵖ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f')
-              →ᵖ P (WType.mk a f) (WType.mk a' f'))
-        →ᵖ ∀₃ᵖ (λ (u v w : PFunctor.W (Qpf-P F)). P u v →ᵖ P v w →ᵖ P u w)
-        →ᵖ P a b
-
-  -- two trees are equivalent if their F-abstractions are
-  pub record Wequiv {ℓ κ} {F : U {ℓ} → Type κ} ⦃q : Qpf {ℓ, κ, ℓ} F⦄
-      (a b : PFunctor.W {ℓ, ℓ} (Qpf-P F)) : Type 0 where
-    pub out : El (Wequivᵖ {F = F} a b)
-
-  pub mod Wequiv where
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃q : Qpf {ℓ, κ, ℓ} F⦄ where
-      instance abbrev pub encodes : {a b : PFunctor.W {ℓ, ℓ} (Qpf-P F)} → Enc (Wequiv {F = F} a b)
-      encodes {a} {b} = record {
-        code = Wequivᵖ a b;
-        enc = λ h. h.out;
-        dec = λ h. record { out = h };
-      }
-
-      instance pub mere : {a b : PFunctor.W {ℓ, ℓ} (Qpf-P F)} → Mere (Wequiv {F = F} a b)
-      mere = Root.mere λ x _ _. x
-
-      pub fold :
-          let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-          (a b : PFunctor.W {ℓ, ℓ} (Qpf-P F))
-          → ((P : PFunctor.W {ℓ, ℓ} (Qpf-P F) → PFunctor.W {ℓ, ℓ} (Qpf-P F) → Ω)
-              → ((a : (Qpf-P F ⦃i = q⦄).A.carrier)
-                    (f f' : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-                  → El (∀ᵖ λ (x : ((Qpf-P F ⦃i = q⦄).B a).carrier). P (f x) (f' x))
-                  → El (P (WType.mk a f) (WType.mk a f')))
-              → ((a : (Qpf-P F ⦃i = q⦄).A.carrier)
-                    (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-                    (a' : (Qpf-P F ⦃i = q⦄).A.carrier)
-                    (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-                  → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a f)
-                    ≐ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a' f')
-                  → El (P (WType.mk a f) (WType.mk a' f')))
-              → ((u v w : PFunctor.W {ℓ, ℓ} (Qpf-P F)) → El (P u v) → El (P v w) → El (P u w))
-              → El (P a b))
-          → El (Wequivᵖ {F = F} a b)
-      unfolding Wequivᵖ
-      fold _ _ x = in_all₄ λ P x' x'' x₃.
-          x P (λ a f f'. out_all (x' ⬝ a ⬝ f ⬝ f')) (λ a f a' f'. out_all (x'' ⬝ a ⬝ f ⬝ a' ⬝ f'))
-            λ u v w a. out_all (x₃ ⬝ u ⬝ v ⬝ w ⬝ a)
-
-      pub «unfold» :
-          let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-          (a b : PFunctor.W {ℓ, ℓ} (Qpf-P F))
-          → El (Wequivᵖ {F = F} a b)
-          → (P : PFunctor.W {ℓ, ℓ} (Qpf-P F) → PFunctor.W {ℓ, ℓ} (Qpf-P F) → Ω)
-          → ((a : (Qpf-P F ⦃i = q⦄).A.carrier)
-                (f f' : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-              → El (∀ᵖ λ (x : ((Qpf-P F ⦃i = q⦄).B a).carrier). P (f x) (f' x))
-              → El (P (WType.mk a f) (WType.mk a f')))
-          → ((a : (Qpf-P F ⦃i = q⦄).A.carrier)
-                (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-                (a' : (Qpf-P F ⦃i = q⦄).A.carrier)
-                (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-              → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a f)
-                ≐ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a' f')
-              → El (P (WType.mk a f) (WType.mk a' f')))
-          → ((u v w : PFunctor.W {ℓ, ℓ} (Qpf-P F)) → El (P u v) → El (P v w) → El (P u w))
-          → El (P a b)
-      unfolding Wequivᵖ
-      «unfold» _ _ x P x' x'' x₃ =
-          x
-          ⬝ P
-          ⬝ in_all₃ (λ a f f'. in_all (x' a f f'))
-          ⬝ in_all₄ (λ a f a' f'. in_all (x'' a f a' f'))
-          ⬝ in_all₄ λ u v w a. in_all (x₃ u v w a)
-
-      pub ind :
-          (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f f' : ((Qpf-P F).B a).carrier → PFunctor.W (Qpf-P F))
-          → ((x : ((Qpf-P F).B a).carrier) → Wequiv {F = F} (f x) (f' x))
-          → Wequiv {F = F} (WType.mk a f) (WType.mk a f')
-      ind a f f' h = dec (
-          fold (WType.mk a f) (WType.mk a f')
-            λ x x' x'' x₃. x' a f f' (in_all λ x₄. «unfold» (f x₄) (f' x₄) (h x₄).out x x' x'' x₃))
-
-      pub abs :
-          (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-          (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-          (a' : (Qpf-P F ⦃i = q⦄).A.carrier)
-          (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-          → (let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-              Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-              ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f'))
-          → Wequiv {F = F} (WType.mk a f) (WType.mk a' f')
-      abs a f a' f' h = dec (fold (WType.mk a f) (WType.mk a' f') λ _ _ x _. x a f a' f' (in_eq h))
-
-      pub trans : (u v w : PFunctor.W (Qpf-P F))
-          → Wequiv {F = F} u v
-          → Wequiv {F = F} v w
-          → Wequiv {F = F} u w
-      trans u v w h₁ h₂ = dec (
-          fold u w λ x x' x'' x₃.
-            x₃ u v w («unfold» u v h₁.out x x' x'' x₃) («unfold» v w h₂.out x x' x'' x₃))
-
-  from Wequiv use encodes as Wequiv-encodes, mere as Wequiv-mere
-
-  mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, ℓ} F⦄ where
-    -- `rec_f` is insensitive to the representation
-    pub rec_f-eq_of_Wequiv :
-        {α : Type ℓ} ⦃cα : Coded α⦄ (u : F ⟨ α ⟩ → α) (x y : PFunctor.W (Qpf-P F))
-        → Wequiv {F = F} x y
-        → rec_f {F = F} u x ≡ rec_f {F = F} u y
-    unfolding PFunctor.map rec_f
-    rec_f-eq_of_Wequiv {α} u x y h =
-        let instance iq = q.to_functor in
-        let P = Qpf-P F in
-        let instance cq = PFunctor.W.coded {P = P} in
-        let r = rec_f {F = F} u in
-        let b = abs-map {ℓ, κ, ℓ} {F = F} r in
-        out_eq (
-          Wequiv.unfold x y (enc h) (λ x y. r x ≡ᵖ r y)
-            (λ a f f' ih. in_eq (
-              ap
-                (λ (g : (P.B a).carrier → α).
-                  u (Qpf-abs {ℓ, κ, ℓ} {F = F} (PFunctor.Obj.mk {P = P} a g)))
-                (fun_ext λ x. out_eq (ih ⬝ x))))
-            (λ a f a' f' e. in_eq (
-              ap u (
-                b (PFunctor.Obj.mk {P = P} a f)
-                ∙ ap (◌<$>◌ {m = F} r) (out_eq e)
-                ∙ sym (b (PFunctor.Obj.mk {P = P} a' f')))))
-            λ _ y _ i j. in_eq (out_eq i ∙ out_eq j))
-
-  pub mod Wequiv where
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, ℓ} F⦄ where
-      pub rec {μ} :
-          {motive : (a a' : PFunctor.W {ℓ, ℓ} (Qpf-P F)) → El (Wequivᵖ a a') → Type μ}
-          ⦃m_motive : (a a' : PFunctor.W {ℓ, ℓ} (Qpf-P F)) (t : El (Wequivᵖ {F = F} a a'))
-            → Mere (motive a a' t)⦄
-          (ind : (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-              (f f' : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-              (a' : (x : ((Qpf-P F ⦃i = q⦄).B a).carrier) → Wequiv {F = F} (f x) (f' x))
-            → ((x : ((Qpf-P F ⦃i = q⦄).B a).carrier) → motive (f x) (f' x) (a' x).out)
-            → motive (WType.mk a f) (WType.mk a f') (Wequiv.ind a f f' a').out)
-          (abs : let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-            (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-            (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-            (a' : (Qpf-P F ⦃i = q⦄).A.carrier)
-            (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → PFunctor.W {ℓ, ℓ} (Qpf-P F))
-            (a'' : Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-              ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f'))
-            → motive (WType.mk a f) (WType.mk a' f') (Wequiv.abs {F = F} a f a' f' a'').out)
-          (trans : (u v w : PFunctor.W {ℓ, ℓ} (Qpf-P F)) (a : Wequiv {F = F} u v)
-              (a' : Wequiv {F = F} v w)
-            → motive u v a.out
-            → motive v w a'.out
-            → motive u w (Wequiv.trans u v w a a').out)
-          {a b : PFunctor.W {ℓ, ℓ} (Qpf-P F)} (t : Wequiv {F = F} a b)
-          → motive a b t.out
-      rec {motive} ind abs trans {a} {b} t = unbox (
-          Wequiv.unfold a b t.out
-            (λ x x'. Wequivᵖ x x' ∧ᵖ ∀ᵖ λ (x'' : El (Wequivᵖ x x')). ⟪ motive x x' x'' ⟫)
-            (λ x x' x'' x₃. in_and (Wequiv.ind x x' x'' λ x. dec (x₃ ⬝ x ⬝₀)).out (
-              in_all λ _.
-                prf (ind x x' x'' (λ x. dec (x₃ ⬝ x ⬝₀)) λ x. unbox (x₃ ⬝ x ⬝₁ ⬝ (x₃ ⬝ x ⬝₀)))))
-            (λ x x' x'' x₃ x₄.
-              in_and (Wequiv.abs x x' x'' x₃ (dec x₄)).out
-                (in_all λ _. prf (abs x x' x'' x₃ (dec x₄))))
-            (λ a b x x' x''. in_and (Wequiv.trans a b x (dec (x' ⬝₀)) (dec (x'' ⬝₀))).out (
-              in_all λ _. prf (
-                trans a b x (dec (x' ⬝₀)) (dec (x'' ⬝₀)) (unbox (x' ⬝₁ ⬝ (x' ⬝₀)))
-                  (unbox (x'' ⬝₁ ⬝ (x'' ⬝₀)))))) ⬝₁
-          ⬝ t.out)
-
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, ℓ} F⦄ where
-      pub abs' :
-          (x y : PFunctor.W {ℓ, ℓ} (Qpf-P F))
-          (h : let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-            Qpf-abs ⦃i = q⦄ (PFunctor.W.dest {P = Qpf-P F} x)
-            ≡ Qpf-abs ⦃i = q⦄ (PFunctor.W.dest {P = Qpf-P F} y))
-          → Wequiv {F = F} x y
-      unfolding PFunctor.W.dest
-      abs' (WType.mk a f) (WType.mk a' f') h = abs a f a' f' h
-
-      pub refl : (x : PFunctor.W (Qpf-P F)) → Wequiv {F = F} x x
-      refl (WType.mk a f) = abs a f a f Root.refl
-
-      pub symm : (x y : PFunctor.W (Qpf-P F)) → Wequiv {F = F} x y → Wequiv {F = F} y x
-      symm x y h =
-          rec {motive = λ x y _. Wequiv y x} (λ a f f' _. ind a f' f)
-            (λ a f a' f' h. abs a' f' a f (sym h)) (λ x y z _ _ ih₁ ih₂. trans z y x ih₂ ih₁) h
-
-  -- maps every element of the W type to a canonical representative
-  unfoldable pub wrepr {ℓ κ} : {F : U {ℓ} → Type κ} ⦃q : Qpf {ℓ, κ, ℓ} F⦄
-      → PFunctor.W {ℓ, ℓ} (Qpf-P F)
-      → PFunctor.W {ℓ, ℓ} (Qpf-P F)
-  wrepr {F} ⦃q⦄ a =
-      let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-      rec_f {F = F} (PFunctor.W.mk {ℓ, ℓ} {P = Qpf-P F} ∘ Qpf-repr ⦃i = q⦄) a
-
-  pub wrepr-equiv {ℓ κ} :
-      {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, ℓ} F⦄
-      (x : PFunctor.W (Qpf-P F))
-      → Wequiv {F = F} (wrepr {F = F} x) x
-  unfolding PFunctor.W.dest PFunctor.W.mk wrepr rec_f
-  wrepr-equiv {F} ⦃q⦄ (WType.mk a f) =
-      let instance code₂ : (a' : q.P.A.carrier) → Coded (q.P.B a').carrier =
-        λ a'. (q.P.B a').coded in
-      let instance code₁ = q.P.A.coded in
-      Wequiv.trans _ (WType.mk a λ x. wrepr {F = F} (f x)) _
-        (Wequiv.abs' _ _ (abs-repr {ℓ, κ, ℓ} {F = F} _)) (Wequiv.ind a _ f λ x. wrepr-equiv (f x))
-
-  -- Define the fixed point as the quotient of trees under the equivalence relation `Wequiv`.
-  abbrev pub w_setoid {ℓ κ} :
-      {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, κ, ℓ} F⦄
-      → Setoid (PFunctor.W {ℓ, ℓ} (Qpf-P F))
-  w_setoid {F} ⦃q⦄ = record {
-    r = Wequivᵖ ⦃q = q⦄;
-    iseqv' =
-        unfold law in
-        let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-        Lean.Equivalence.mk (recode (Wequiv.refl ⦃q = q⦄)) (recode (Wequiv.symm ⦃q = q⦄))
-          (recode (Wequiv.trans ⦃q = q⦄));
-  }
-
-  -- inductive type defined as initial algebra of a Quotient of Polynomial Functor
-  unfoldable pub Fix {ℓ} :
-      (F : U {ℓ} → Type ℓ) ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ → Type ℓ
-  Fix F ⦃q⦄ = Quotient (w_setoid ⦃q = q⦄)
-
-  pub mod Fix where
-    instance unfoldable abbrev pub coded {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ {q : Qpf {ℓ, ℓ, ℓ} F}
-        → Coded (Fix F ⦃q = q⦄)
-    unfolding Fix
-    coded {F} {q} = let instance iq = q in Quotient.coded ⦃cα = PFunctor.W.coded {P = Qpf-P F}⦄
-
-  from Fix use coded as Fix-coded
-
-  mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-    -- access the underlying W-type of a fixpoint data type
-    unfoldable pub fix_to_w : Fix F → PFunctor.W {ℓ, ℓ} (Qpf-P F)
-    unfolding Fix wrepr
-    fix_to_w a =
-        let instance iq = w_setoid ⦃q = q⦄ in
-        let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-        Quotient.lift (wrepr {F = F})
-          (recode (
-            rec_f-eq_of_Wequiv {F = F} {α = PFunctor.W {ℓ, ℓ} (Qpf-P F)}
-              λ x. PFunctor.W.mk {P = Qpf-P F} (Qpf-repr ⦃i = q⦄ x)))
-          a
-
-  pub mod Fix where
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      -- recursor of a type defined by a qpf
-      unfoldable pub rec : {α : Type ℓ} ⦃cα : Coded α⦄ (g : F ⟨ α ⟩ → α) → Fix F → α
-      unfolding Fix Quotient
-      rec g a =
-          let instance cq = PFunctor.W.coded {ℓ, ℓ} {P = Qpf-P F} in
-          Quot.lift (rec_f ⦃q = q⦄ g) (enc (rec_f-eq_of_Wequiv {F = F} g)) a
-
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      -- constructor of a type defined by a qpf
-      unfoldable pub mk : (x : F ⟨ Fix F ⟩) → Fix F
-      unfolding Fix Quotient
-      mk x = Quot.mk (w_setoid ⦃q = q⦄).r (
-          PFunctor.W.mk {P = Qpf-P F}
-            (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (fix_to_w {F = F}) (Qpf-repr ⦃i = q⦄ x)))
-
-      -- destructor of a type defined by a qpf
-      unfoldable pub dest : Fix F → F ⟨ Fix F ⟩
-      dest a = rec (◌<$>◌ ⦃funm = q.to_functor⦄ mk) a
-
-    unfoldable abbrev pub wrap {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (α : U {ℓ}) → Coded (F α)⦄ {q : Qpf {ℓ, ℓ, ℓ} F}
-        (x : Quotient (w_setoid ⦃q = q⦄))
-        → Fix F ⦃q = q⦄
-    unfolding Fix
-    wrap x = x
-
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      unfoldable abbrev pub unwrap : (x : Fix F) → Quotient (w_setoid ⦃q = q⦄)
-      unfolding Fix
-      unwrap x = x
-
-      instance abbrev pub wrap-cast : Wrap (Fix F)
-      wrap-cast = record { Inner = Quotient (w_setoid ⦃q = q⦄); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Fix F)
-      unwrap-cast = record { Inner = Quotient (w_setoid ⦃q = q⦄); fn = unwrap }
-
-    pub rec_eq {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ {α : Type ℓ}
-        ⦃cα : Coded α⦄ (g : F ⟨ α ⟩ → α) (x : F ⟨ Fix F ⟩)
-        → rec g (mk {F = F} x) ≡ g (rec g <$>⟨ q.to_functor ⟩ x)
-    unfolding mk rec fix_to_w
-    rec_eq {F} g x =
-        let t : (λ y. rec_f g (fix_to_w {F = F} y)) ≡ rec {F = F} g = fun_ext λ y. out_eq (
-          Quot.ind {β = λ z. rec_f {F = F} g (fix_to_w {F = F} z) ≡ᵖ rec {F = F} g z}
-            (λ a. in_eq (rec_f-eq_of_Wequiv g _ _ (wrepr-equiv a))) y) in
-        rw (rec_f-eq, PFunctor.W.dest-mk, PFunctor.map-map (Qpf-P F) ⦃cβ = PFunctor.W.coded⦄, t,
-          abs-map, abs-repr)
-
-    pub ind_aux {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (α : U {ℓ}) → Coded (F α)⦄ ⦃q : Qpf F⦄
-        (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-        (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → PFunctor.W (Qpf-P F))
-        → mk {F = F} (
-            Qpf-abs ⦃i = q⦄
-              (PFunctor.Obj.mk {P = Qpf-P F} a λ x. wrap (Quotient.mk (w_setoid {F = F}) (f x))))
-          ≡ wrap (Quotient.mk (w_setoid {F = F}) (WType.mk a f))
-    unfolding PFunctor.W.dest PFunctor.map mk wrepr fix_to_w Quotient.mk
-    ind_aux ⦃q⦄ a f =
-        Quot.sound
-          (Wequiv.abs' _ _ (
-            rw (PFunctor.W.dest-mk, abs-map, abs-repr ⦃i = q⦄,
-              ← abs-map ⦃i = q⦄ ⦃cβ = PFunctor.W.coded {P = q.P}⦄ (fix_to_w ⦃q = q⦄)
-                (PFunctor.Obj.mk {P = q.P} a λ x. Quotient.mk (w_setoid ⦃q = q⦄) (f x)),
-              PFunctor.map-eq q.P ⦃cβ = PFunctor.W.coded {P = q.P}⦄ (fix_to_w ⦃q = q⦄) a
-                λ x. Quotient.mk (w_setoid ⦃q = q⦄) (f x),
-              rec_f-eq ⦃q = q⦄, PFunctor.W.dest-mk, abs-repr ⦃i = q⦄))).out
-        ∙ Quot.sound (wrepr-equiv (WType.mk a f)).out
-
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      pub ind_rec :
-          {α : Type ℓ} ⦃cα : Coded α⦄ (g₁ g₂ : Fix F → α)
-          (h : (x : F ⟨ Fix F ⟩)
-            → g₁ <$>⟨ q.to_functor ⟩ x ≡ g₂ <$>⟨ q.to_functor ⟩ x
-            → g₁ (mk x) ≡ g₂ (mk x))
-          (x : Fix F)
-          → g₁ x ≡ g₂ x
-      unfolding PFunctor.map Fix Quotient.mk
-      ind_rec {α} g₁ g₂ h x = dec (
-          Quot.ind {β = λ x. g₁ x ≡ᵖ g₂ x}
-            (λ x.
-              in_eq
-                (elim x
-                  as (λ x.
-                    g₁ (Quotient.mk (w_setoid {F = F}) x) ≡ g₂ (Quotient.mk (w_setoid {F = F}) x)) [
-                      | WType.mk a (f → ih) ↦
-                          let s =
-                            PFunctor.Obj.mk {P = Qpf-P F} a
-                              λ x. Quotient.mk (w_setoid {F = F}) (f x) in
-                          rw (← ind_aux a f) (
-                            h (Qpf-abs {ℓ, ℓ, ℓ} {F = F} s) (
-                              sym (abs-map {ℓ, ℓ, ℓ} {F = F} g₁ s)
-                              ∙ ap
-                                  (λ (k : ((Qpf-P F).B a).carrier → α).
-                                    Qpf-abs {ℓ, ℓ, ℓ} {F = F} (PFunctor.Obj.mk {P = Qpf-P F} a k))
-                                  (fun_ext ih)
-                              ∙ abs-map {ℓ, ℓ, ℓ} {F = F} g₂ s))
-                    ]))
-            x)
-
-      pub rec_unique :
-          {α : Type ℓ} ⦃cα : Coded α⦄ (g : F ⟨ α ⟩ → α) (h : Fix F → α)
-          (hyp : (x : F ⟨ Fix F ⟩) → h (mk x) ≡ g (h <$>⟨ q.to_functor ⟩ x))
-          → rec g ≡ h
-      rec_unique g h hyp = fun_ext (ind_rec _ h λ y e. rec_eq {F = F} g y ∙ ap g e ∙ sym (hyp y))
-
-      pub mk-dest : (x : Fix F) → mk (dest x) ≡ x
-      unfolding dest
-      mk-dest x =
-          ind_rec (λ y. mk (dest y)) (λ y. y)
-            (λ y e. ap mk (
-              rec_eq _ y ∙ sym (comp-map {ℓ, ℓ, ℓ} {F = F} _ _ y) ∙ e ∙ id-map {ℓ, ℓ, ℓ} {F = F} y))
-            x
-
-      pub dest-mk : (x : F ⟨ Fix F ⟩) → dest (mk {F = F} x) ≡ x
-      unfolding dest
-      dest-mk x =
-          rec_eq _ x
-          ∙ sym (comp-map {ℓ, ℓ, ℓ} {F = F} _ _ x)
-          ∙ ap (λ k. ◌<$>◌ ⦃funm = q.to_functor⦄ k x) (fun_ext mk-dest)
-          ∙ id-map {ℓ, ℓ, ℓ} {F = F} x
-
-      pub ind :
-          (p : Fix F → Ω)
-          (h : (x : F ⟨ Fix F ⟩) → Lean.Functor.Liftp ⦃funF = q.to_functor⦄ p x → El (p (mk x)))
-          (x : Fix F)
-          → El (p x)
-      unfolding Fix Quotient.mk
-      ind p h x =
-          Quot.ind {β = p}
-            (elim [
-              | WType.mk a (f → ih) ↦ rw (← ind_aux a f) (
-                  h _ (
-                    (Liftp-iff {ℓ, ℓ, ℓ} _ _).1
-                      (witness₂ a (λ x. Quotient.mk (w_setoid {F = F}) (f x)) (refl, ih))))
-            ])
-            x
-
-  -- does recursion on `PFunctor.M q.P` using `g : α → F α` rather than `g : α → P α`
-  unfoldable pub corec_f {ℓ κ} :
-      {F : U {ℓ} → Type ℓ} ⦃q : Qpf {ℓ, ℓ, κ} F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (g : α → F ⟨ α ⟩)
-      → α
-      → PFunctor.M {ℓ, κ} (Qpf-P F)
-  corec_f ⦃q⦄ g a = PFunctor.M.corec (λ x. Qpf-repr ⦃i = q⦄ (g x)) a
-
-  pub corec_f-eq {ℓ κ} :
-      {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄ {α : Type ℓ}
-      ⦃cα : Coded α⦄ (g : α → F ⟨ α ⟩) (x : α)
-      → PFunctor.M.dest (corec_f ⦃q = q⦄ g x)
-        ≡ PFunctor.map {ℓ, κ, ℓ, ℓ ⊔ κ} (Qpf-P F) (corec_f ⦃q = q⦄ g) (Qpf-repr ⦃i = q⦄ (g x))
-  unfolding corec_f
-  corec_f-eq g x = PFunctor.M.dest-corec _ x
-
-  mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-    mod _ (r : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Ω) where
-      unfoldable pub IsPrecongrᵖ : Ω
-      IsPrecongrᵖ = code_of (
-          (x y : PFunctor.M (Qpf-P F))
-          → El (r x y)
-          → Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest x))
-            ≡ Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest y)))
-
-      -- A pre-congruence on `PFunctor.M q.P` *viewed as an F-coalgebra*. Not necessarily symmetric.
-      abbrev pub IsPrecongr : Type 0
-      IsPrecongr = El IsPrecongrᵖ
-
-    unfoldable pub Mcongrᵖ : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Ω
-    Mcongrᵖ a b =
-        code_of
-          (∃ λ (r : PFunctor.M (Qpf-P F) → PFunctor.M (Qpf-P F) → Ω). IsPrecongr r × El (r a b))
-
-    -- The maximal congruence on `PFunctor.M q.P`.
-    abbrev pub Mcongr : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Type 0
-    Mcongr a b = El (Mcongrᵖ a b)
-
-  -- coinductive type defined as the final coalgebra of a qpf
-  unfoldable pub Cofix {ℓ} : (F : U {ℓ} → Type ℓ) ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ → Type ℓ
-  Cofix F = Quot (Mcongrᵖ {F = F})
-
-  pub mod Cofix where
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} {q : Qpf {ℓ, ℓ, ℓ} F} where
-      instance unfoldable abbrev pub coded : Coded (Cofix F ⦃q = q⦄)
-      unfolding Cofix
-      coded = let instance iq = q in Quot.coded (Mcongrᵖ {F = F})
-
-      unfoldable abbrev pub wrap : (x : Quot (Mcongrᵖ ⦃q = q⦄)) → Cofix F ⦃q = q⦄
-      unfolding Cofix
-      wrap x = x
-
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      unfoldable abbrev pub unwrap : (x : Cofix F) → Quot (Mcongrᵖ {F = F})
-      unfolding Cofix
-      unwrap x = x
-
-      instance abbrev pub wrap-cast : Wrap (Cofix F)
-      wrap-cast = record { Inner = Quot (Mcongrᵖ {F = F}); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Cofix F)
-      unwrap-cast = record { Inner = Quot (Mcongrᵖ {F = F}); fn = unwrap }
-
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      instance abbrev pub inhabited :
-          ⦃inhF : Inhabited (Qpf-P F ⦃i = q⦄).A.carrier⦄ → Inhabited (Cofix F)
-      inhabited = record { default = wrap (Quot.mk (Mcongrᵖ {F = F}) default) }
-
-      -- corecursor for type defined by `Cofix`
-      unfoldable pub corec : {α : Type ℓ} ⦃cα : Coded α⦄ (g : α → F ⟨ α ⟩) (x : α) → Cofix F
-      unfolding Cofix
-      corec g x = Quot.mk (Mcongrᵖ {F = F}) (corec_f {F = F} g x)
-
-    -- destructor for type defined by `Cofix`
-    unfoldable pub dest {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄
-        → Cofix F
-        → F ⟨ Cofix F ⟩
-    unfolding Cofix IsPrecongrᵖ Mcongrᵖ
-    dest {F} ⦃q⦄ a =
-        let l = coded {q = q} in
-        Quot.lift
-          (λ x.
-            ◌<$>⟨◌⟩◌ {m = F} ⦃cβ = l⦄ (Quot.mk (Mcongrᵖ {F = F})) q.to_functor
-              (Qpf-abs ⦃i = q⦄ (PFunctor.M.dest x)))
-          (in_all₃ λ x y a. obtain (out_ex a) λ r h.
-            let pr = h ⬝₀ in
-            let rxy = h ⬝₁ in
-            in_eq (
-              rw (← Quot.factor-mk-eq r (Mcongrᵖ {F = F}) λ _ _ k. in_ex r (in_and pr k),
-                  comp-map {F = F} {α = PFunctor.M (Qpf-P F)} {β = Quot r} {γ = Cofix F} ⦃cγ = _⦄
-                    (Quot.mk r),
-                  comp-map {F = F} {α = PFunctor.M (Qpf-P F)} {β = Quot r} {γ = Cofix F} ⦃cγ = _⦄
-                    (Quot.mk r),
-                  ← out_eq (q.abs_map' _ _ (Quot.mk r) (PFunctor.M.dest x)),
-                  out_eq (pr ⬝ x ⬝ y ⬝ rxy),
-                  out_eq (q.abs_map' _ _ (Quot.mk r) (PFunctor.M.dest y)))
-                refl))
-          a
-
-  from Cofix use coded as Cofix-coded, inhabited as Cofix-inhabited
-
-  pub mod IsPrecongr where
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      pub «unfold» :
-          {r : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Ω}
-          (h : IsPrecongr {F = F} r) (x y : PFunctor.M {ℓ, ℓ} (Qpf-P F))
-          → El (r x y)
-          → Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest x))
-            ≡ Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest y))
-      unfolding IsPrecongrᵖ
-      «unfold» h = dec h
-
-  pub mod Mcongr where
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      pub fold :
-          {a b : PFunctor.M {ℓ, ℓ} (Qpf-P F)}
-          (h : ∃ λ (r : PFunctor.M (Qpf-P F) → PFunctor.M (Qpf-P F) → Ω).
-            IsPrecongr {F = F} r × El (r a b))
-          → Mcongr {F = F} a b
-      unfolding Mcongrᵖ
-      fold h = enc h
-
-      pub «unfold» : {a b : PFunctor.M {ℓ, ℓ} (Qpf-P F)} (h : Mcongr {F = F} a b)
-          → ∃ λ (r : PFunctor.M (Qpf-P F) → PFunctor.M (Qpf-P F) → Ω).
-            IsPrecongr {F = F} r × El (r a b)
-      unfolding Mcongrᵖ
-      «unfold» h = dec h
-
-  pub mod Cofix where
-    pub dest-corec {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ {α : Type ℓ}
-        ⦃cα : Coded α⦄ (g : α → F ⟨ α ⟩) (x : α)
-        → dest (corec {F = F} g x) ≡ corec g <$>⟨ q.to_functor ⟩ g x
-    unfolding Cofix corec dest
-    dest-corec g x = rw (corec_f-eq, abs-map, abs-repr, ← comp-map)
-
-  pub mod IsPrecongr where
-    pub fold {ℓ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄
-        {r : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Ω}
-        (h : (x y : PFunctor.M (Qpf-P F))
-          → El (r x y)
-          → Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest x))
-            ≡ Qpf-abs ⦃i = q⦄ (PFunctor.map {ℓ, ℓ, ℓ, ℓ} (Qpf-P F) (Quot.mk r) (PFunctor.M.dest y)))
-        → IsPrecongr {F = F} r
-    unfolding IsPrecongrᵖ
-    fold h = enc h
-
-  pub mod Cofix where
-    mod _ {ℓ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, ℓ} F⦄ where
-      bisim_aux :
-          (r : Cofix F → Cofix F → Ω) (h' : (x : Cofix F) → El (r x x))
-          (h : (x y : Cofix F)
-            → El (r x y)
-            → Quot.mk r <$>⟨ q.to_functor ⟩ dest x ≡ Quot.mk r <$>⟨ q.to_functor ⟩ dest y)
-          (x y : Cofix F)
-          → El (r x y)
-          → x ≡ y
-      unfolding PFunctor.map Cofix dest
-      bisim_aux r h' h x y h'' =
-          qi ⦃cB = cc⦄ (λ z. z) (λ z. z)
-            (λ a b rab. Quot.sound (Mcongr.fold {F = F} (∣ (r', (prec, rab)) ∣₁))) x y h''
+  pub mod Setoid where
+    pub from mathlib.Core.Core.Setoid use refl
+
+pub mod Setoid where
+  pub ext {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s t : Setoid α}
+      → ((a b : α) → Setoid-r ⦃i = s⦄ a b ↔ Setoid-r ⦃i = t⦄ a b)
+      → s ≡ t
+  ext {s} {t} h =
+      subst (λ r. (e : Lean.Equivalence r) → s ≡ record { r = r; iseqv' = e })
+        (fun_ext λ a. fun_ext λ b. propext (h a b)) (λ e. refl) t.iseqv'
+
+pub mod Quot where
+  pub induction_on' {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {β : Quot r → Type κ}
+      ⦃mβ : (a : Quot r) → Mere (β a)⦄ (q : Quot r) (h : (a : α) → β (mk r a))
+      → β q
+  induction_on' {β} q h = quot_ind {β = β} h q
+
+  instance abbrev pub inhabited {ℓ} :
+      {α : Type ℓ} (r : α → α → Ω) ⦃inhα : Inhabited α⦄ → Inhabited (Quot r)
+  inhabited r = record { default = mk r default }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance pub subsingleton : ⦃ssα : Subsingleton α⦄ {ra : α → α → Ω} → Subsingleton (Quot ra)
+    subsingleton {ra} = Subsingleton.intro λ x y.
+        ind {β = λ x. x ≡ᵖ y}
+          (λ a. ind {β = λ y. mk ra a ≡ᵖ y} (λ b. in_eq (ap (mk ra) (Subsingleton.elim a b))) y) x
+
+    instance abbrev pub unique : ⦃uqα : Unique α⦄ {ra : α → α → Ω} → Unique (Quot ra)
+    unique {ra} = Unique.mk' (Quot ra)
+
+  pub hrec_on₂-hrec_on_respects {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {ra : α → α → Ω} {rb : β → β → Ω}
+      {φ : Quot ra → Quot rb → Type μ} ⦃cφ : (a : Quot ra) (a' : Quot rb) → Coded (φ a a')⦄
+      (qb : Quot rb) (f : (a : α) (b : β) → φ (mk ra a) (mk rb b))
+      (ca : (b : β) (a₁ a₂ : α) → El (ra a₁ a₂) → f a₁ b ≍ f a₂ b)
+      (cb : (a : α) (b₁ b₂ : β) → El (rb b₁ b₂) → f a b₁ ≍ f a b₂) (a₁ a₂ : α)
+      → El (ra a₁ a₂)
+      → hrec_on {motive = φ (mk ra a₁)} qb (f a₁) (cb a₁)
+        ≍ hrec_on {motive = φ (mk ra a₂)} qb (f a₂) (cb a₂)
+  hrec_on₂-hrec_on_respects {ra} {φ} qb f ca cb a₁ a₂ pa =
+      induction_on'
+        {β = λ x.
+          hrec_on {motive = φ (mk ra a₁)} x (f a₁) (cb a₁)
+          ≍ hrec_on {motive = φ (mk ra a₂)} x (f a₂) (cb a₂)}
+        qb λ b. ca b a₁ a₂ pa
+
+  -- Recursion on two `Quotient` arguments `a` and `b`, result type depends on `Quot.mk ra a` and
+  -- `Quot.mk rb b`.
+  unfoldable pub hrec_on₂ {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ra : α → α → Ω} {rb : β → β → Ω}
+      {φ : Quot ra → Quot rb → Type μ} ⦃cφ : (a : Quot ra) (a' : Quot rb) → Coded (φ a a')⦄
+      (qa : Quot ra) (qb : Quot rb) (f : (a : α) (b : β) → φ (mk ra a) (mk rb b))
+      (ca : (b : β) (a₁ a₂ : α) → El (ra a₁ a₂) → f a₁ b ≍ f a₂ b)
+      (cb : (a : α) (b₁ b₂ : β) → El (rb b₁ b₂) → f a b₁ ≍ f a b₂)
+      → φ qa qb
+  hrec_on₂ {ra} {φ} qa qb f ca cb =
+      hrec_on {motive = λ qa. φ qa qb} qa (λ a. hrec_on {motive = φ (mk ra a)} qb (f a) (cb a))
+        (hrec_on₂-hrec_on_respects {φ = φ} qb f ca cb)
+
+  -- Map a function `f : α → β` such that `ra x y` implies `rb (f x) (f y)`
+  -- to a map `Quot ra → Quot rb`.
+  unfoldable pub map {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {ra : α → α → Ω} {rb : β → β → Ω} (f : α → β)
+      (h : (a b : α) → El (ra a b) → El (rb (f a) (f b)))
+      → Quot ra
+      → Quot rb
+  map {rb} f h a =
+      lift (λ x. mk rb (f x)) (in_all₃ λ x x' hra. in_eq (sound {r = rb} (h x x' hra))) a
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- If `ra` is a subrelation of `ra'`, then we have a natural map `Quot ra → Quot ra'`.
+    unfoldable pub map_right :
+        {ra ra' : α → α → Ω} (h : (a₁ a₂ : α) → El (ra a₁ a₂) → El (ra' a₁ a₂)) → Quot ra → Quot ra'
+    map_right h a = map id h a
+
+    mod _ (r s : α → α → Ω) (h : (x y : α) → El (r x y) → El (s x y)) where
+      -- Weaken the relation of a quotient. This is the same as `map id`.
+      unfoldable pub factor : Quot r → Quot s
+      factor a = lift (mk s) (in_all₃ λ x y rxy. in_eq (sound {r = s} (h x y rxy))) a
+
+      pub factor-mk-eq : factor ∘ mk r ≡ mk s
+      unfolding factor
+      factor-mk-eq = refl
+
+    mod _ {κ} {γ : Type κ} ⦃cγ : Coded γ⦄ {r : α → α → Ω} where
+      pub lift-mk : (f : α → γ) (h : El (∀₂ᵖ λ (a₁ a₂ : α). r a₁ a₂ →ᵖ f a₁ ≡ᵖ f a₂)) (a : α)
+          → lift f h (mk r a) ≡ f a
+      lift-mk f h a = refl
+
+      pub lift_on-mk : (a : α) (f : α → γ) (h : (a₁ a₂ : α) → El (r a₁ a₂) → f a₁ ≐ f a₂)
+          → lift_on (mk r a) f h ≡ f a
+      lift_on-mk a f h = refl
+
+      pub Surjective-lift : {f : α → γ} (h : El (∀₂ᵖ λ (a₁ a₂ : α). r a₁ a₂ →ᵖ f a₁ ≡ᵖ f a₂))
+          → Surjective (lift f h) ↔ Surjective f
+      unfolding Surjectiveᵖ
+      Surjective-lift h = (λ hf. Surjective.comp hf hq,
+          λ hf. in_all λ y. obtain (Surjective.unfold hf y) λ x hx. in_ex (mk r x) (in_eq hx))
         where
-          cc : Coded (Cofix F)
-          cc = coded {q = q}
+          hq : Surjective (mk r)
+          hq = in_all λ q. obtain (exists_rep q) λ a e. in_ex a (in_eq e)
 
-          r' : PFunctor.M {ℓ, ℓ} (Qpf-P F) → PFunctor.M {ℓ, ℓ} (Qpf-P F) → Ω
-          r' a b = r (Quot.mk _ a) (Quot.mk _ b)
+  mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {r : α → α → Ω}
+      {s : β → β → Ω} (f : α → β → γ) (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+      (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b) where
+    pub lift₂-lift-respects :
+        (a₁ a₂ : α) → El (r a₁ a₂) → lift {r = s} (f a₁) (enc (hr a₁)) ≐ lift (f a₂) (enc (hr a₂))
+    lift₂-lift-respects = λ a₁ a₂ ha. in_eq (
+        fun_ext λ q.
+          induction_on' {β = λ x. lift (f a₁) (enc (hr a₁)) x ≡ lift (f a₂) (enc (hr a₂)) x} q
+            λ b. dec (hs a₁ a₂ b ha))
 
-          qi :
-              {B : Type ℓ} ⦃cB : Coded B⦄ (G H : Cofix F → B)
-              (e : (a b : PFunctor.M {ℓ, ℓ} (Qpf-P F))
-                → El (r' a b)
-                → G (Quot.mk _ a) ≡ H (Quot.mk _ b))
-              (c d : Cofix F)
-              → El (r c d)
-              → G c ≡ H d
-          qi G H e c d rcd = dec (
-              Quot.ind {β = λ c. ∀ᵖ λ d. r c d →ᵖ G c ≡ᵖ H d}
-                (λ a. in_all (
-                  Quot.ind {β = λ d. r (Quot.mk _ a) d →ᵖ G (Quot.mk _ a) ≡ᵖ H d} λ b. enc (e a b)))
-                c
-              ⬝ d
-              ⬝ rcd)
+    -- Descends a function `f : α → β → γ` to quotients of `α` and `β`.
+    unfoldable pub lift₂ : (q₁ : Quot r) (q₂ : Quot s) → γ
+    lift₂ q₁ q₂ =
+        lift {β = Quot s → γ} (λ a. lift (f a) (enc (hr a)))
+          (in_all₂ λ a b. in_all (lift₂-lift-respects a b)) q₁ q₂
 
-          g : Cofix F → Quot r'
-          g = Quot.lift (Quot.mk r') (
-              in_all₃ λ u v cuv. in_eq (Quot.sound
-                  (subst (λ z. El (r z (Quot.mk _ v))) (sym (Quot.sound cuv)) (h' _))))
+  pub lift₂-mk {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {r : α → α → Ω} {s : β → β → Ω} (f : α → β → γ)
+      (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+      (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b) (a : α) (b : β)
+      → lift₂ f hr hs (mk r a) (mk s b) ≡ f a b
+  unfolding lift₂
+  lift₂-mk f hr hs a b = refl
 
-          f : Quot r → Quot r'
-          f =
-              Quot.lift g
-                (in_all₃ λ a b rab. in_eq (qi ⦃cB = Quot.coded r'⦄ g g (λ a b. Quot.sound) a b rab))
+  -- Descends a function `f : α → β → γ` to quotients of `α` and `β` and applies it.
+  unfoldable pub lift_on₂ {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {r : α → α → Ω}
+      {s : β → β → Ω} (p : Quot r) (q : Quot s) (f : α → β → γ)
+      (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+      (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b)
+      → γ
+  lift_on₂ p q f hr hs = lift₂ f hr hs p q
 
-          key : (c : PFunctor.M {ℓ, ℓ} (Qpf-P F))
-              → let instance cr = Quot.coded ⦃cα = cc⦄ r in
-                let instance cr' = Quot.coded r' in
-                let instance iq = q.to_functor in
-                Qpf-abs ⦃i = q⦄ (PFunctor.map (Qpf-P F ⦃i = q⦄) (Quot.mk r') (PFunctor.M.dest c))
-                ≡ ◌<$>◌ {m = F} ⦃cα = cr⦄ ⦃cβ = cr'⦄ f
-                    (◌<$>◌ {m = F} ⦃cα = cc⦄ ⦃cβ = cr⦄ (Quot.mk r) (dest {F = F} (Quot.mk _ c)))
-          key c =
-              let instance cr = Quot.coded ⦃cα = cc⦄ r in
-              let instance cr' = Quot.coded r' in
-              let instance iq = q.to_functor in
-              abs-map ⦃i = q⦄ ⦃cα = cr⦄ ⦃cβ = cr'⦄ f (
-                PFunctor.map (Qpf-P F ⦃i = q⦄) (Quot.mk r)
-                  (PFunctor.map (Qpf-P F ⦃i = q⦄) (Quot.mk _) (PFunctor.M.dest c)))
-              ∙ ap (◌<$>◌ {m = F} ⦃cα = cr⦄ ⦃cβ = cr'⦄ f) (
-                  abs-map ⦃i = q⦄ ⦃cα = cc⦄ ⦃cβ = cr⦄ (Quot.mk r) _
-                  ∙ ap (◌<$>◌ {m = F} ⦃cα = cc⦄ ⦃cβ = cr⦄ (Quot.mk r))
-                      (abs-map ⦃i = q⦄ ⦃cβ = cc⦄ (Quot.mk (Mcongrᵖ {F = F})) _))
+  pub lift_on₂-mk {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {r : α → α → Ω} {s : β → β → Ω} (a : α) (b : β) (f : α → β → γ)
+      (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+      (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b)
+      → lift_on₂ (mk r a) (mk s b) f hr hs ≡ f a b
+  unfolding lift_on₂ lift₂
+  lift_on₂-mk a b f hr hs = refl
 
-          prec : IsPrecongr {F = F} r'
-          prec =
-              let instance cr = Quot.coded ⦃cα = cc⦄ r in
-              let instance cr' = Quot.coded r' in
-              let instance iq = q.to_functor in
-              IsPrecongr.fold {F = F}
-                λ a b e. key a ∙ ap (◌<$>◌ {m = F} ⦃cα = cr⦄ ⦃cβ = cr'⦄ f) (h _ _ e) ∙ sym (key b)
+  -- Descends a function `f : α → β → γ` to quotients of `α` and `β` with values in a quotient of
+  -- `γ`.
+  unfoldable pub map₂ {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {r : α → α → Ω}
+      {s : β → β → Ω} {t : γ → γ → Ω} (f : α → β → γ)
+      (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → El (t (f a b₁) (f a b₂)))
+      (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → El (t (f a₁ b) (f a₂ b))) (q₁ : Quot r)
+      (q₂ : Quot s)
+      → Quot t
+  map₂ {t} f hr hs q₁ q₂ =
+      lift₂ (λ a b. mk t (f a b)) (λ a b₁ b₂ hb. in_eq (sound {r = t} (hr a b₁ b₂ hb)))
+        (λ a₁ a₂ b ha. in_eq (sound {r = t} (hs a₁ a₂ b ha))) q₁ q₂
 
-      pub bisim_rel :
-          (r : Cofix F → Cofix F → Ω)
-          (h : (x y : Cofix F)
-            → El (r x y)
-            → Quot.mk r <$>⟨ q.to_functor ⟩ dest x ≡ Quot.mk r <$>⟨ q.to_functor ⟩ dest y)
-          (x y : Cofix F)
-          → El (r x y)
-          → x ≡ y
-      bisim_rel r h x y h' =
-          bisim_aux (λ x y. x ≡ᵖ y ∨ᵖ r x y) (λ _. in_left in_refl)
-            (λ x y r'xy.
-              or_elim (out_or r'xy) (λ r'xy. rw (out_eq r'xy))
-                λ r'xy.
-                  let this : (x y : Cofix F) → El (r x y) → x ≡ y ∨₁ El (r x y) = λ _ _. or_inr in
-                  rw (← Quot.factor-mk-eq r (λ x y. x ≡ᵖ y ∨ᵖ r x y) (recode this),
-                    comp-map ⦃q = q⦄ (Quot.mk r)
-                      (Quot.factor r (λ x y. x ≡ᵖ y ∨ᵖ r x y) (recode this)) (dest x),
-                    comp-map {F = F} {α = Cofix F} {β = Quot r}
-                      {γ = Quot λ x'' y''. (x'' ≡ᵖ y'') ∨ᵖ r x'' y''},
-                    h x y r'xy))
-            x y (in_right h')
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map₂-mk {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {r : α → α → Ω} {s : β → β → Ω} {t : γ → γ → Ω} (f : α → β → γ)
+        (hr : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → El (t (f a b₁) (f a b₂)))
+        (hs : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → El (t (f a₁ b) (f a₂ b))) (a : α) (b : β)
+        → map₂ f hr hs (mk r a) (mk s b) ≡ mk t (f a b)
+    unfolding lift₂ map₂
+    map₂-mk f hr hs a b = refl
 
-      pub bisim :
-          (r : Cofix F → Cofix F → Ω)
-          (h : (x y : Cofix F)
-            → El (r x y)
-            → Lean.Functor.Liftr ⦃funF = q.to_functor⦄ r (dest x) (dest y))
-          (x y : Cofix F)
-          → El (r x y)
-          → x ≡ y
-      bisim r h x y h' =
-          bisim_rel r
-            (λ x y rxy.
-              obtain₃ ((Liftr-iff {ℓ, ℓ, ℓ} r _ _).0 (h x y rxy)) λ a f₀ f₁ (dxeq, (dyeq, h'')).
-                rw (dxeq, dyeq,
-                    ← abs-map {ℓ, ℓ, ℓ} {F = F} (Quot.mk r)
-                      (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a f₀),
-                    ← abs-map, PFunctor.map-eq {ℓ, ℓ, ℓ, ℓ} (Qpf-P F),
-                    PFunctor.map-eq {ℓ, ℓ, ℓ, ℓ} _)
-                  (ap
-                    (λ g.
-                      Qpf-abs {ℓ, ℓ, ℓ} {F = F} {α = Quot r}
-                        (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F} a g))
-                    (fun_ext λ i. Quot.sound {r = r} (h'' i))))
-            x y h'
+    -- A binary version of `Quot.rec_on_subsingleton`.
+    unfoldable pub rec_on_subsingleton₂ {μ} :
+        {r : α → α → Ω} {s : β → β → Ω} {φ : Quot r → Quot s → Type μ}
+        ⦃cφ : (a : Quot r) (a' : Quot s) → Coded (φ a a')⦄
+        ⦃h : (a : α) (b : β) → Subsingleton (φ (mk r a) (mk s b))⦄ (q₁ : Quot r) (q₂ : Quot s)
+        (f : (a : α) (b : β) → φ (mk r a) (mk s b))
+        → φ q₁ q₂
+    rec_on_subsingleton₂ {r} {φ} ⦃h⦄ q₁ q₂ f =
+        rec_on_subsingleton {motive = λ q. φ q q₂}
+          ⦃h = λ a. quot_ind {β = λ b. Subsingleton (φ (mk r a) b)} (h a) q₂⦄ q₁
+          λ a. rec_on_subsingleton {motive = φ (mk r a)} q₂ (f a)
 
-      pub bisim' {κ μ} :
-          {α : Type κ} ⦃cα : Coded α⦄ (Q : α → Type μ) ⦃mQ : (a : α) → Mere (Q a)⦄
-          (u v : α → Cofix F)
-          (h : (x : α)
-            → Q x
-            → ∃₃ λ (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f f' : ((Qpf-P F).B a).carrier → Cofix F).
-              dest (u x) ≡ Qpf-abs ⦃i = q⦄ (Sigma.mk a f)
-              × (dest (v x) ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f')
-                  × ((i : ((Qpf-P F).B a).carrier)
-                      → ∃ λ (x' : α). Q x' × (f i ≡ u x' × f' i ≡ v x'))))
-          (x : α)
-          → Q x
-          → u x ≡ v x
-      bisim' {α} Q u v h x h' =
-          let instance iq = q.to_functor in
-          let R : Cofix F → Cofix F → Ω = λ w z. ∃ᵖ λ (y : α). ⟪ Q y ⟫ ∧ᵖ w ≡ᵖ u y ∧ᵖ z ≡ᵖ v y in
-          let g : (w z : Cofix F) → El (R w z) → Lean.Functor.Liftr R (dest w) (dest z) = λ w z e.
-            obtain (out_ex e) λ y k. obtain₃ (h y (unbox (k ⬝₀))) λ a f f' (p, (s, t)).
-              (Liftr-iff ⦃q = q⦄ _ _ _).1 (
-                witness₃ a f f' (rw (out_eq (k ⬝₁ ⬝₀)) p, (rw (out_eq (k ⬝₁ ⬝₁)) s,
-                  λ i. obtain (t i) λ y p. in_ex y (in_and (prf p.0) (enc p.1))))) in
-          bisim R g (u x) (v x) (in_ex x (in_and (prf h') (in_and in_refl in_refl)))
+    pub induction_on₂ {μ} :
+        {r : α → α → Ω} {s : β → β → Ω} {δ : Quot r → Quot s → Type μ}
+        ⦃mδ : (a : Quot r) (a' : Quot s) → Mere (δ a a')⦄ (q₁ : Quot r) (q₂ : Quot s)
+        (h : (a : α) (b : β) → δ (mk r a) (mk s b))
+        → δ q₁ q₂
+    induction_on₂ {r} {δ} q₁ q₂ h =
+        quot_ind {β = λ a. δ a q₂} (λ a₁. quot_ind {β = δ (mk r a₁)} (h a₁) q₂) q₁
 
-  mod _ {ℓ κ} {F₂ : U {ℓ} → Type ℓ} ⦃cF₂ : (a : U {ℓ}) → Coded (F₂ a)⦄ ⦃q₂ : Qpf {ℓ, ℓ, ℓ} F₂⦄
-      {F₁ : U {ℓ} → Type ℓ} ⦃cF₁ : (a : U {ℓ}) → Coded (F₁ a)⦄ ⦃q₁ : Qpf {ℓ, ℓ, κ} F₁⦄ where
-    pub comp-abs-map : (α : U {ℓ})
-        → let instance cα = α.coded in
-          (β : U {ℓ})
-          → let instance cβ = β.coded in
-            (f : α.carrier → β.carrier)
-            (p : PFunctor.Obj (PFunctor.comp {ℓ, ℓ, ℓ, κ} (Qpf-P F₂) (Qpf-P F₁)) α.carrier)
-            → Lean.Functor.Comp.mk (
-                Qpf-abs ⦃i = q₂⦄ (
-                  PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F₂}
-                    (PFunctor.map (PFunctor.comp {ℓ, ℓ, ℓ, κ} (Qpf-P F₂) (Qpf-P F₁)) f p).fst.fst
-                    λ x. Qpf-abs ⦃i = q₁⦄ (
-                      PFunctor.Obj.mk {ℓ, κ, ℓ} {P = Qpf-P F₁}
-                        ((PFunctor.map
-                            (PFunctor.comp {ℓ, ℓ, ℓ, κ} (Qpf-P F₂) (Qpf-P F₁))
-                            f p).fst.snd
-                          x)
-                        λ y.
-                          (PFunctor.map (PFunctor.comp {ℓ, ℓ, ℓ, κ} (Qpf-P F₂) (Qpf-P F₁)) f p).snd
-                            (Sigma.mk x y))))
-              ≐ f
-                <$>⟨ Lean.Functor.Comp.functor ⦃funF = q₂.to_functor⦄ ⦃funG = q₁.to_functor⦄ ⟩
-                  Lean.Functor.Comp.mk (
-                    Qpf-abs ⦃i = q₂⦄ (
-                      PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F₂} p.fst.fst λ x. Qpf-abs ⦃i = q₁⦄ (
-                        PFunctor.Obj.mk {ℓ, κ, ℓ} {P = Qpf-P F₁}
-                          (p.fst.snd x)
-                          λ y. p.snd (Sigma.mk x y))))
-    unfolding Lean.Functor.Comp.map Lean.Functor.Comp.mk PFunctor.map
-    comp-abs-map α β f p = in_eq (simp (← abs-map) (simp (← abs-map) refl))
+    pub induction_on₃ {μ ν} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {r : α → α → Ω} {s : β → β → Ω} {t : γ → γ → Ω}
+        {δ : Quot r → Quot s → Quot t → Type ν}
+        ⦃mδ : (a : Quot r) (a' : Quot s) (a'' : Quot t) → Mere (δ a a' a'')⦄ (q₁ : Quot r)
+        (q₂ : Quot s) (q₃ : Quot t) (h : (a : α) (b : β) (c : γ) → δ (mk r a) (mk s b) (mk t c))
+        → δ q₁ q₂ q₃
+    induction_on₃ {r} {s} {δ} q₁ q₂ q₃ h =
+        quot_ind {β = λ a. δ a q₂ q₃}
+          (λ a₁.
+            quot_ind {β = λ b. δ (mk r a₁) b q₃}
+              (λ a₂. quot_ind {β = δ (mk r a₁) (mk s a₂)} (h a₁ a₂) q₃) q₂)
+          q₁
 
-    -- composition of qpfs gives another qpf
-    abbrev pub comp : Qpf {ℓ, ℓ, ℓ ⊔ κ} λ a. Lean.Functor.Comp F₂ F₁ a.carrier ⦃cα = a.coded⦄
-    comp =
-        of_defaults
-          (λ α.
-            let instance cα = α.coded in
-            λ β.
-              ◌<$>◌ ⦃funm = Lean.Functor.Comp.functor ⦃funF = q₂.to_functor⦄ ⦃funG = q₁.to_functor⦄⦄
-                ⦃cβ = β.coded⦄)
-          (PFunctor.comp (Qpf-P F₂) (Qpf-P F₁))
-          (λ α.
-            let instance cα = α.coded in
-            λ p. Lean.Functor.Comp.mk (
-              Qpf-abs ⦃i = q₂⦄ (
-                PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F₂} p.fst.fst λ x. Qpf-abs ⦃i = q₁⦄ (
-                  PFunctor.Obj.mk {ℓ, κ, ℓ} {P = Qpf-P F₁} (p.fst.snd x)
-                    λ y. p.snd (Sigma.mk x y)))))
-          (λ α.
-            let instance cα = α.coded in
-            λ y.
-              PFunctor.Obj.mk {P = PFunctor.comp (Qpf-P F₂) (Qpf-P F₁)}
-                (Sigma.mk (Qpf-repr ⦃i = q₂⦄ {α = F₁ α} (Lean.Functor.Comp.run y)).fst λ u.
-                  (Qpf-repr ⦃i = q₁⦄
-                    ((Qpf-repr ⦃i = q₂⦄ {α = F₁ α} (Lean.Functor.Comp.run y)).snd u)).fst)
-                λ x.
-                  (Qpf-repr ⦃i = q₁⦄
-                      ((Qpf-repr ⦃i = q₂⦄ {α = F₁ α} (Lean.Functor.Comp.run y)).snd x.fst)).snd
-                    x.snd)
-          (λ α x. in_eq (
-            Lean.Functor.Comp.ext ⦃cα = (⟨◌⟩ α.carrier ⦃c = α.coded⦄).coded⦄ (
-              rw Lean.Functor.Comp.run-mk (
-                ap (Qpf-abs ⦃i = q₂⦄) (
-                  ap (PFunctor.Obj.mk {ℓ, ℓ, ℓ} {P = Qpf-P F₂} _)
-                    (fun_ext λ u. abs-repr ⦃i = q₁⦄ ⦃cα = α.coded⦄ _))
-                ∙ abs-repr ⦃i = q₂⦄ _))))
-          comp-abs-map
+  abbrev pub lift-decidable_pred {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) (f : α → Ω)
+      (h : (a b : α) → El (r a b) → f a ≐ f b) ⦃hf : DecidablePred f⦄
+      → DecidablePred (lift f (enc h))
+  lift-decidable_pred r f h ⦃hf⦄ q =
+      rec_on_subsingleton {motive = λ x. Decidable (lift f (enc h) x)} q hf
 
-  mod _ {ℓ κ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄ where
-    -- Given a qpf `F` and a well-behaved surjection `FG_abs` from `F α` to functor `G α`, `G` is a
-    -- qpf. We can consider `G` a quotient on `F` where elements `x y : F α` are in the same
-    -- equivalence class if `FG_abs α x ≡ FG_abs α y`.
-    abbrev pub quotient_qpf :
-        {G : U {ℓ} → Type ℓ} ⦃cG : (a : U {ℓ}) → Coded (G a)⦄ ⦃funG : Lean.Functor G⦄
-        {FG_abs : (α : U {ℓ}) → F α → G α} {FG_repr : (α : U {ℓ}) → G α → F α}
-        (FG_abs_repr : (α : U {ℓ}) (x : G α) → FG_abs α (FG_repr α x) ≐ x)
-        (FG_abs_map : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (β : U {ℓ})
-            → let instance cβ = β.coded in
-              (f : α.carrier → β.carrier) (x : F α)
-              → FG_abs β (f <$>⟨ q.to_functor ⟩ x) ≐ f <$>⟨ funG ⟩ FG_abs α x)
-        → Qpf {ℓ, ℓ, κ} G
-    quotient_qpf ⦃funG⦄ {FG_abs} {FG_repr} FG_abs_repr FG_abs_map = record {
-      to_functor = funG;
-      P = Qpf-P F;
-      abs = λ x p. FG_abs x (Qpf-abs ⦃i = q⦄ ⦃cα = x.coded⦄ p);
-      repr = λ x x'. Qpf-repr ⦃i = q⦄ ⦃cα = x.coded⦄ (FG_repr x x');
-      abs_repr' = λ α x. rw (abs-repr) (FG_abs_repr α x);
-      abs_map' = λ α β f x.
-          rw (abs-map ⦃cα = α.coded⦄) (FG_abs_map α β f (Qpf-abs ⦃i = q⦄ ⦃cα = α.coded⦄ x));
+  pub lift₂-decidable_pred-reflects_decide {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (r : α → α → Ω) (s : β → β → Ω) (f : α → β → Ω)
+      (ha : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+      (hb : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b)
+      ⦃hf : (a : α) → DecidablePred (f a)⦄ (a : α) (b : β)
+      → Bool.Reflects (decide (f a b)) (lift₂ f ha hb (mk r a) (mk s b))
+  unfolding lift₂
+  lift₂-decidable_pred-reflects_decide r s f ha hb ⦃hf⦄ a b = (hf a b).reflects_decide'
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Note that this provides `DecidableRel (lift₂ f ha hb)` when `α ≡ β`.
+    instance abbrev pub lift₂-decidable_pred {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ (r : α → α → Ω) (s : β → β → Ω) (f : α → β → Ω)
+        (ha : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+        (hb : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b)
+        ⦃hf : (a : α) → DecidablePred (f a)⦄ (q₁ : Quot r)
+        → DecidablePred (lift₂ f ha hb q₁)
+    lift₂-decidable_pred r s f ha hb q₁ q₂ =
+        rec_on_subsingleton₂ {φ = λ x x'. Decidable (lift₂ f ha hb x x')} q₁ q₂ λ a b. record {
+          decide = decide (f a b);
+          reflects_decide' = lift₂-decidable_pred-reflects_decide r s f ha hb a b;
+        }
+
+    abbrev pub decidable_lift_on :
+        (r : α → α → Ω) (q : Quot r) (f : α → Ω) (h : (a b : α) → El (r a b) → f a ≐ f b)
+        ⦃df : DecidablePred f⦄
+        → Decidable (lift_on q f h)
+    decidable_lift_on r q f h = lift-decidable_pred r f h q
+
+    instance abbrev pub decidable_lift_on₂ {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ (r : α → α → Ω) (s : β → β → Ω) (q₁ : Quot r) (q₂ : Quot s)
+        (f : α → β → Ω) (ha : (a : α) (b₁ b₂ : β) → El (s b₁ b₂) → f a b₁ ≐ f a b₂)
+        (hb : (a₁ a₂ : α) (b : β) → El (r a₁ a₂) → f a₁ b ≐ f a₂ b)
+        ⦃df : (a : α) → DecidablePred (f a)⦄
+        → Decidable (lift_on₂ q₁ q₂ f ha hb)
+    decidable_lift_on₂ r s q₁ q₂ f ha hb = record {
+      decide = decide (lift₂ f ha hb q₁ q₂);
+      reflects_decide' =
+          unfold lift_on₂ in (lift₂-decidable_pred r s f ha hb q₁ q₂).reflects_decide';
     }
 
-    mod _ {α : Type ℓ} ⦃cα : Coded α⦄ (x : F ⟨ α ⟩) where
-      pub mem-supp : (u : α)
-          → u ∈ Lean.Functor.supp ⦃funF = q.to_functor⦄ x ↔ (
-              (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α)
-              → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f) ≡ x
-              → u ∈ f '' Set.univ)
-      unfolding Lean.Functor.supp Set Set.image ◌∈ᵖ◌
-      mem-supp u =
-          (λ h a.
-              let instance ca = ((Qpf-P {ℓ, ℓ, κ} F).B a).coded in
-              λ f haf. dec (
-                h
-                ⬝ (λ y. y ∈ᵖ f '' Set.univ)
-                ⬝ (Liftp-iff {ℓ, ℓ, κ} (λ y. y ∈ᵖ f '' Set.univ) x).1
-                    (witness₂ a f (sym haf, λ i. Set.mem-image_of_mem f (Set.mem-univ i)))),
-            λ h. in_all λ p. in_all λ hl. obtain₂ ((Liftp-iff p x).0 hl) λ a f (xeq, h'').
-              obtain (out_ex (h a f (sym xeq))) λ i hi. rw (← out_eq (hi ⬝₁)) (h'' i))
+pub from Quot use
+    inhabited as Quot-inhabited, subsingleton as Quot-subsingleton, unique as Quot-unique,
+    lift₂-decidable_pred as Quot-lift₂-decidable_pred, decidable_lift_on₂ as Quot-decidable_lift_on₂
 
-      pub supp-eq :
-          Lean.Functor.supp ⦃funF = q.to_functor⦄ x
-          ≡ set_of λ u.
-            ∀₂ᵖ λ (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α).
-              Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f) ≡ᵖ x →ᵖ u ∈ᵖ f '' Set.univ
-      unfolding Set ◌∈ᵖ◌
-      supp-eq = Set.ext λ y.
-          let e = mem-supp y in
-          (λ h. in_all₃ λ a f e'. e.0 h a f (out_eq e'), λ h. e.1 λ a f e'. h ⬝ a ⬝ f ⬝ in_eq e')
+pub mod Quotient where
+  instance abbrev pub inhabited {ℓ} :
+      {α : Type ℓ} (s : Setoid α) ⦃inhα : Inhabited α⦄ → Inhabited (Quotient s)
+  inhabited s = record { default = mk s default }
 
-      pub has_good_supp_iff :
-          let instance iq = q.to_functor in
-          ((p : α → Ω)
-            → Lean.Functor.Liftp {F = F} p x
-              ↔ ((u : α) → u ∈ Lean.Functor.supp {F = F} x → El (p u)))
-          ↔ ∃₂ λ (a : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α).
-            Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f) ≡ x
-            × ((a' : (Qpf-P F ⦃i = q⦄).A.carrier) (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → α)
-                → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f') ≡ x
-                → f '' Set.univ ⊆ f' '' Set.univ)
-      unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-      has_good_supp_iff =
-          let instance iq = q.to_functor in
-          (λ h.
-              obtain₂
-                ((Liftp-iff {ℓ, ℓ, κ} _ x).0 ((h λ y. y ∈ᵖ Lean.Functor.supp {F = F} x).1 λ y k. k))
-                λ a f (xeq, h'). witness₂ a f (sym xeq,
-                  λ a' f' h''. dec (
-                    Set.Subset.fold λ y m.
-                      obtain (out_ex m)
-                        λ i hi. (mem-supp y).0 (rw (← out_eq (hi ⬝₁)) (h' i)) a' f' h'')),
-            λ g p. obtain₂ g λ a.
-              let instance ca = ((Qpf-P {ℓ, ℓ, κ} F).B a).coded in
-              λ f (xeq, hs).
-                Iff.trans (Liftp-iff {ℓ, ℓ, κ} p x)
-                  (λ e. obtain₂ e λ a' f' (xeq', h'') y ys.
-                      obtain (out_ex ((mem-supp y).0 ys a' f' (sym xeq')))
-                        λ i hi. rw (← out_eq (hi ⬝₁)) (h'' i),
-                    λ h''. witness₂ a f (sym xeq,
-                      λ i. h'' (f i) (
-                        (mem-supp (f i)).1 λ a' f' xeq'.
-                          Set.Subset.unfold (hs a' f' xeq') (f i)
-                            (Set.mem-image_of_mem f (Set.mem-univ i))))))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance pub subsingleton : (s : Setoid α) ⦃ssα : Subsingleton α⦄ → Subsingleton (Quotient s)
+    unfolding Quotient
+    subsingleton s = Quot.subsingleton
 
-  mod _ {ℓ κ} (F : U {ℓ} → Type ℓ) ⦃q : Qpf {ℓ, ℓ, κ} F⦄ where
-    unfoldable pub IsUniformᵖ : Ω
-    IsUniformᵖ = code_of (
-        (α : U)
-        → let instance cα = α.coded in
-          (a a' : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α.carrier)
-          (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → α.carrier)
-          → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-            ≐ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f')
-          → f '' Set.univ ≡ f' '' Set.univ)
+    instance abbrev pub unique : (s : Setoid α) ⦃uqα : Unique α⦄ → Unique (Quotient s)
+    unique s = Unique.mk' (Quotient s)
 
-    -- A qpf is said to be uniform if every polynomial functor
-    -- representing a single value all have the same range.
-    abbrev pub IsUniform : Type 0
-    IsUniform = El IsUniformᵖ
+    instance pub is_equiv_equiv : ⦃setα : Setoid α⦄ → IsEquiv α ◌≈ᵖ◌
+    is_equiv_equiv = search (Setoid.trans, Setoid.symm, Root.Setoid.refl)
 
-    unfoldable pub LiftpPreservationᵖ : Ω
-    LiftpPreservationᵖ =
-        let instance iq = q.to_functor in
-        code_of (
-          (α : U)
-          → let instance cα = α.coded in
-            (p : α.carrier → Ω) (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-            → Lean.Functor.Liftpᵖ {F = F} p (Qpf-abs ⦃i = q⦄ x)
-              ⟺ Lean.Functor.Liftpᵖ ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ p x)
+    -- Induction on two `Quotient` arguments `a` and `b`, result type depends on `Quotient.mk sa a`
+    -- and `Quotient.mk sb b`.
+    unfoldable pub hrec_on₂ {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄ ⦃sb : Setoid β⦄
+        {φ : Quotient sa → Quotient sb → Type μ}
+        ⦃cφ : (a : Quotient sa) (a' : Quotient sb) → Coded (φ a a')⦄ (qa : Quotient sa)
+        (qb : Quotient sb) (f : (a : α) (b : β) → φ (mk sa a) (mk sb b))
+        (c : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≍ f a₂ b₂)
+        → φ qa qb
+    unfolding mk
+    hrec_on₂ {φ} qa qb f c =
+        Quot.hrec_on₂ {φ = φ} qa qb f
+          (λ b a₁ a₂ p. c a₁ b a₂ b (dec p) (mathlib.Core.Core.Setoid.refl b))
+          λ a b₁ b₂ p. c a b₁ a b₂ (mathlib.Core.Core.Setoid.refl a) (dec p)
 
-    -- does `abs` preserve `Lean.Functor.Liftp`?
-    abbrev pub LiftpPreservation : Type 0
-    LiftpPreservation = El LiftpPreservationᵖ
+  -- Map a function `f : α → β` that sends equivalent elements to equivalent elements
+  -- to a function `Quotient sa → Quotient sb`. Useful to define unary operations on quotients.
+  unfoldable pub map {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄ ⦃sb : Setoid β⦄ (f : α → β)
+      (h : (a b : α) → a ≈ b → f a ≈ f b)
+      → Quotient sa
+      → Quotient sb
+  unfolding Quotient
+  map f h a = Quot.map f (λ a b. recode (h a b)) a
 
-    unfoldable pub SuppPreservationᵖ : Ω
-    SuppPreservationᵖ =
-        let instance iq = q.to_functor in
-        let instance iq' = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F) in
-        code_of (
-          (α : U)
-          → let instance cα = α.coded in
-            (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-            → Lean.Functor.supp {F = F} (Qpf-abs ⦃i = q⦄ x)
-              ≡ Lean.Functor.supp
-                  {F = λ α.
-                    let instance cα' = α.coded in PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier}
-                  x)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄
+      ⦃sb : Setoid β⦄ where
+    pub map-mk :
+        (f : α → β) (h : (a b : α) → a ≈ b → f a ≈ f b) (x : α) → map f h (mk sa x) ≡ mk sb (f x)
+    unfolding Quot.map map mk
+    map-mk f h x = refl
 
-    -- does `abs` preserve `Lean.Functor.supp`?
-    abbrev pub SuppPreservation : Type 0
-    SuppPreservation = El SuppPreservationᵖ
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃sc : Setoid γ⦄ (f : α → β → γ)
+        (h : (a₁ a₂ : α) → a₁ ≈ a₂ → (b₁ b₂ : β) → b₁ ≈ b₂ → f a₁ b₁ ≈ f a₂ b₂) where
+      -- Map a function `f : α → β → γ` that sends equivalent elements to equivalent elements
+      -- to a function `f : Quotient sa → Quotient sb → Quotient sc`.
+      -- Useful to define binary operations on quotients.
+      unfoldable pub map₂ : Quotient sa → Quotient sb → Quotient sc
+      unfolding mk
+      map₂ a b =
+          lift₂ ⦃cφ = coded {s = sc}⦄ (λ (x : α) (y : β). mk sc (f x y))
+            (λ x x' x'' x₃ h₁ h₂.
+              in_eq
+                (Quot.sound {r = Setoid.rᵖ} {a = f x x'} {b = f x'' x₃} (h x x'' h₁ x' x₃ h₂).out))
+            a b
 
-  pub mod IsUniform where
-    mod _ {ℓ κ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-        (h : IsUniform {ℓ, κ} F) where
-      pub «unfold» : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (a a' : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α.carrier)
-            (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → α.carrier)
-            → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-              ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f')
-            → f '' Set.univ ≡ f' '' Set.univ
-      unfolding IsUniformᵖ
-      «unfold» =
-          let instance cq = (Qpf-P F ⦃i = q⦄).A.coded in
-          dec
-            ⦃d = Π_encodes
-              ⦃a = λ α.
-                let instance cα = α.coded in
-                Π_encodes
-                  ⦃a = λ a.
-                    Π_encodes
-                      ⦃a = λ a'.
-                        Π_encodes
-                          ⦃c = Π_coded' ((Qpf-P F).B a).carrier (λ _. α.carrier)
-                            ((Qpf-P F).B a).coded λ _. α.coded⦄
-                          ⦃a = λ _.
-                            Π_encodes
-                              ⦃c = Π_coded' ((Qpf-P F).B a').carrier (λ _. α.carrier)
-                                ((Qpf-P F).B a').coded λ _. α.coded⦄⦄⦄⦄⦄⦄
-            h
+      pub map₂-mk : (x : α) (y : β) → map₂ (mk sa x) (mk sb y) ≡ mk sc (f x y)
+      unfolding map₂ mk
+      map₂-mk x y = refl
 
-  mod _ {ℓ κ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-      (h : IsUniform {ℓ, κ} F) where
-    pub supp-eq_of_IsUniform :
-        {α : Type ℓ} ⦃cα : Coded α⦄ (a : (Qpf-P F ⦃i = q⦄).A.carrier)
-        (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α)
-        → Lean.Functor.supp ⦃funF = q.to_functor⦄
-            (Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f))
-          ≡ f '' Set.univ
-    supp-eq_of_IsUniform {α} a f = Set.ext λ u'. (λ h'. (mem-supp _ u').0 h' a f refl,
-        λ h'. (mem-supp _ u').1 λ a' f' e. rw (← (IsUniform.unfold h) ⟨ α ⟩ a a' f f' (sym e)) h')
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    abbrev pub lift-decidable_pred :
+        ⦃sa : Setoid α⦄ (f : α → Ω) (h : (a b : α) → a ≈ b → f a ≐ f b) ⦃df : DecidablePred f⦄
+        → DecidablePred (lift f h)
+    lift-decidable_pred f h a = Quot.lift-decidable_pred ◌≈ᵖ◌ f (recode h) (⇓ a)
 
-    pub Liftp-iff_of_IsUniform : {α : Type ℓ} ⦃cα : Coded α⦄ (x : F ⟨ α ⟩) (p : α → Ω)
-        → let instance iq = q.to_functor in
-          Lean.Functor.Liftp {F = F} p x ↔ ((u : α) → u ∈ Lean.Functor.supp {F = F} x → El (p u))
-    unfolding Set Set.image ◌∈ᵖ◌
-    Liftp-iff_of_IsUniform {α} x p =
-        rw (← abs-repr {ℓ, ℓ, κ} {F = F} x) (k (Qpf-repr {ℓ, ℓ, κ} {F = F} x))
-      where
-        k :
-            let instance iq = q.to_functor in
-            (s : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α)
-            → Lean.Functor.Liftp {F = F} p (Qpf-abs {ℓ, ℓ, κ} {F = F} s)
-              ↔ ((y : α) → y ∈ Lean.Functor.supp {F = F} (Qpf-abs {ℓ, ℓ, κ} {F = F} s) → El (p y))
-        k (record { fst = a; snd = f }) =
-            let instance ca = ((Qpf-P {ℓ, ℓ, κ} F).B a).coded in
-            Iff.trans (Liftp-iff p _)
-              (λ e. obtain₂ e λ a' f' ab y.
-                  rw (supp-eq_of_IsUniform a f ∙ (IsUniform.unfold h) ⟨ α ⟩ a a' f f' ab.0)
-                    λ m. obtain (out_ex m) λ i hi. rw (← out_eq (hi ⬝₁)) (ab.1 i),
-                λ h'. witness₂ a f (refl,
-                  λ i.
-                    h' (f i)
-                      (rw (supp-eq_of_IsUniform a f) (in_ex i (in_and (Set.mem-univ i) in_refl)))))
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄ ⦃sb : Setoid β⦄ (f : α → β → Ω)
+        (h : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≐ f a₂ b₂)
+        ⦃hf : (a : α) → DecidablePred (f a)⦄ where
+      pub lift₂-decidable_pred-reflects_decide :
+          (a : α) (b : β) → Bool.Reflects (decide (f a b)) (lift₂ f h (mk sa a) (mk sb b))
+      unfolding mk
+      lift₂-decidable_pred-reflects_decide a b = (hf a b).reflects_decide'
 
-    pub supp-map : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (g : α → β) (x : F ⟨ α ⟩)
-        → let instance iq = q.to_functor in
-          Lean.Functor.supp {F = F} (g <$>⟨ q.to_functor ⟩ x) ≡ g '' Lean.Functor.supp {F = F} x
-    supp-map {α} g x =
-        let instance iq = q.to_functor in
-        let r = Qpf-repr ⦃i = q⦄ x in rw (← abs-repr ⦃i = q⦄ x) (k r.fst r.snd)
-      where
-        k :
-            let instance iq = q.to_functor in
-            (a : _) (f : _ → α)
-            → let y = Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P {ℓ, ℓ, κ} F} a f) in
-              Lean.Functor.supp {F = F} (◌<$>◌ {m = F} g y) ≡ g '' Lean.Functor.supp {F = F} y
-        k a f =
-            let instance ca = ((Qpf-P {ℓ, ℓ, κ} F).B a).coded in
-            rw (← abs-map, PFunctor.map-eq _ g, supp-eq_of_IsUniform a (g ∘ f),
-              supp-eq_of_IsUniform, Set.image-comp g f)
+      -- Note that this provides `DecidableRel (lift₂ f h)` when `α ≡ β`.
+      abbrev pub lift₂-decidable_pred : (q₁ : Quotient sa) → DecidablePred (lift₂ f h q₁)
+      lift₂-decidable_pred q₁ q₂ =
+          rec_on_subsingleton₂ {motive = λ x x'. Decidable (lift₂ f h x x')} q₁ q₂ λ a b. record {
+            decide = decide (f a b);
+            reflects_decide' = lift₂-decidable_pred-reflects_decide a b;
+          }
 
-  pub mod SuppPreservation where
-    mod _ {ℓ κ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄ where
-      pub fold :
-          (h : (α : U)
-            → let instance cα = α.coded in
-              (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-              → Lean.Functor.supp ⦃funF = q.to_functor⦄ (Qpf-abs ⦃i = q⦄ x)
-                ≡ Lean.Functor.supp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ x)
-          → SuppPreservation {ℓ, κ} F
-      unfolding SuppPreservationᵖ
-      fold h =
-          enc
-            ⦃d = Π_encodes
-              ⦃a = λ α.
-                let instance cα = α.coded in
-                Π_encodes
-                  ⦃c = Sigma.coded ⦃cα = (Qpf-P F ⦃i = q⦄).A.coded⦄
-                    ⦃cβ = λ x.
-                      Π_coded' ((Qpf-P F).B x).carrier (λ _. α.carrier) ((Qpf-P F).B x).coded
-                        λ _. α.coded⦄⦄⦄⦄
-            h
+    abbrev pub decidable_lift_on :
+        ⦃sa : Setoid α⦄ (q : Quotient sa) (f : α → Ω) (h : (a b : α) → a ≈ b → f a ≐ f b)
+        ⦃df : DecidablePred f⦄
+        → Decidable (lift_on q f h)
+    decidable_lift_on q f h = lift-decidable_pred f h q
 
-      pub «unfold» : (h : SuppPreservation {ℓ, κ} F) (α : U {ℓ})
-          → let instance cα = α.coded in
-            (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-            → Lean.Functor.supp ⦃funF = q.to_functor⦄ (Qpf-abs ⦃i = q⦄ x)
-              ≡ Lean.Functor.supp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ x
-      unfolding SuppPreservationᵖ
-      «unfold» h =
-          dec
-            ⦃d = Π_encodes
-              ⦃a = λ α.
-                let instance cα = α.coded in
-                Π_encodes
-                  ⦃c = Sigma.coded ⦃cα = (Qpf-P F ⦃i = q⦄).A.coded⦄
-                    ⦃cβ = λ x.
-                      Π_coded' ((Qpf-P F).B x).carrier (λ _. α.carrier) ((Qpf-P F).B x).coded
-                        λ _. α.coded⦄⦄⦄⦄
-            h
+    abbrev pub decidable_lift_on₂ {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄ ⦃sb : Setoid β⦄ (q₁ : Quotient sa)
+        (q₂ : Quotient sb) (f : α → β → Ω)
+        (h : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≐ f a₂ b₂)
+        ⦃df : (a : α) → DecidablePred (f a)⦄
+        → Decidable (lift_on₂ q₁ q₂ f h)
+    decidable_lift_on₂ q₁ q₂ f h = lift₂-decidable_pred f h q₁ q₂
 
-  pub mod IsUniform where
-    pub fold {ℓ κ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-        (h : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (a a' : (Qpf-P F ⦃i = q⦄).A.carrier) (f : ((Qpf-P F ⦃i = q⦄).B a).carrier → α.carrier)
-            (f' : ((Qpf-P F ⦃i = q⦄).B a').carrier → α.carrier)
-            → Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a f)
-              ≡ Qpf-abs ⦃i = q⦄ (PFunctor.Obj.mk {P = Qpf-P F} a' f')
-            → f '' Set.univ ≡ f' '' Set.univ)
-        → IsUniform {ℓ, κ} F
-    unfolding IsUniformᵖ
-    fold {F} ⦃q⦄ h =
-        let instance cq = (Qpf-P F ⦃i = q⦄).A.coded in
-        enc
-          ⦃d = Π_encodes
-            ⦃a = λ α.
-              let instance cα = α.coded in
-              Π_encodes
-                ⦃a = λ a.
-                  Π_encodes
-                    ⦃a = λ a'.
-                      Π_encodes
-                        ⦃c = Π_coded' ((Qpf-P F).B a).carrier (λ _. α.carrier) ((Qpf-P F).B a).coded
-                          λ _. α.coded⦄
-                        ⦃a = λ _.
-                          Π_encodes
-                            ⦃c = Π_coded' ((Qpf-P F).B a').carrier (λ _. α.carrier)
-                              ((Qpf-P F).B a').coded λ _. α.coded⦄⦄⦄⦄⦄⦄
-          h
+pub from Quotient use
+    inhabited as Quotient-inhabited, subsingleton as Quotient-subsingleton,
+    unique as Quotient-unique, is_equiv_equiv as Quotient-is_equiv_equiv
 
-  pub mod SuppPreservation where
-    pub iff_uniform {ℓ κ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-        → SuppPreservation {ℓ, κ} F ↔ IsUniform {ℓ, κ} F
-    iff_uniform {F} ⦃q⦄ =
-        let P = Qpf-P F in
-        (λ s. IsUniform.fold λ α.
-            let instance c = α.coded in
-            λ a a' f f' e.
-              let t = «unfold» s α in
-              rw (← PFunctor.supp-eq {P = P} a f, ← PFunctor.supp-eq,
-                  ← t (PFunctor.Obj.mk {P = P} a f), e)
-                (t (PFunctor.Obj.mk {P = P} a' f')),
-          λ h. fold (k h))
-      where
-        k :
-            IsUniform {ℓ, κ} F
-            → (α : U)
-            → let instance c = α.coded in
-              (s : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-              → Lean.Functor.supp ⦃funF = q.to_functor⦄ (Qpf-abs {ℓ, ℓ, κ} {F = F} s)
-                ≡ Lean.Functor.supp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ s
-        k h α (record { fst = a; snd = f }) =
-            let instance code₁ = α.coded in rw (supp-eq_of_IsUniform h a f, PFunctor.supp-eq)
+pub mod Quot where
+  pub eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {x y : α}
+      → mk r x ≡ mk r y ↔ Relation.EqvGen r x y
+  eq = search (EqvGen-sound, EqvGen-exact)
 
-  pub mod LiftpPreservation where
-    mod _ {ℓ κ} {F : U {ℓ} → Type ℓ} ⦃cF : (a : U) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄ where
-      pub fold :
-          (h : let instance iq = q.to_functor in
-            (α : U)
-            → let instance cα = α.coded in
-              (p : α.carrier → Ω) (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-              → Lean.Functor.Liftp {F = F} p (Qpf-abs ⦃i = q⦄ x)
-                ↔ Lean.Functor.Liftp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ p x)
-          → LiftpPreservation {ℓ, κ} F
-      unfolding LiftpPreservationᵖ
-      fold h = in_all₃ λ α p x. enc_iff (h α p x)
+pub mod Quotient where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃r : Setoid α⦄ {x y : α} where
+    pub eq : mk r x ≡ mk r y ↔ Setoid-r x y
+    eq = grind (sound, exact)
 
-      pub «unfold» : (h : LiftpPreservation {ℓ, κ} F)
-          → let instance iq = q.to_functor in
-            (α : U)
-            → let instance cα = α.coded in
-              (p : α.carrier → Ω) (x : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-              → Lean.Functor.Liftp {F = F} p (Qpf-abs ⦃i = q⦄ x)
-                ↔ Lean.Functor.Liftp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ p x
-      unfolding LiftpPreservationᵖ
-      «unfold» h α p x = out_iff (h ⬝ α ⬝ p ⬝ x)
+    pub eqᵖ : mk r x ≡ᵖ mk r y ≡ Setoid.rᵖ x y
+    eqᵖ = eqv eq
 
-  pub mod SuppPreservation where
-    pub iff_LiftpPreservation {ℓ κ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-        → SuppPreservation {ℓ, κ} F ↔ LiftpPreservation {ℓ, κ} F
-    unfolding Lean.Functor.supp
-    iff_LiftpPreservation {F} ⦃q⦄ =
-        (λ hs.
-            LiftpPreservation.fold
-              λ α. let instance cα = α.coded in λ p. k α p ((iff_uniform).0 hs),
-          λ hl. fold λ α.
-            let instance cα = α.coded in
-            λ x.
-              ap (λ (P : (α.carrier → Ω) → Ω). set_of λ y. ∀ᵖ λ (p : α.carrier → Ω). P p →ᵖ p y)
-                (fun_ext λ p. propext (LiftpPreservation.unfold hl α p x)))
-      where
-        k : (α : U) (p : α.carrier → Ω)
-            → IsUniform {ℓ, κ} F
-            → (s : PFunctor.Obj {ℓ, κ, ℓ} (Qpf-P F) α.carrier)
-            → Lean.Functor.Liftp ⦃funF = q.to_functor⦄ ⦃cα = α.coded⦄ p
-                (Qpf-abs {ℓ, ℓ, κ} {F = F} ⦃cα = α.coded⦄ s)
-              ↔ Lean.Functor.Liftp ⦃funF = PFunctor.Obj.functor {ℓ, κ, ℓ} (Qpf-P F)⦄ ⦃cα = α.coded⦄
-                  p s
-        k α p hu record { fst = a; snd = f } =
-            let instance cα = α.coded in
-            let instance ca = ((Qpf-P {ℓ, ℓ, κ} F).B a).coded in
-            Iff.trans (Liftp-iff_of_IsUniform hu _ p) (
-              rw (supp-eq_of_IsUniform hu a f) (
-                simp PFunctor.Liftp-iff' (
-                  iff_by (
-                    simp (Set.image-univ, Set.mem-rangeᵖ, forall_exists_indexᵖ,
-                      forall_apply_eq_imp_iffᵖ)))))
+    pub eq_iff_equiv : mk r x ≡ mk r y ↔ x ≈ y
+    eq_iff_equiv = iff_by (simp eqᵖ)
 
-  pub mod LiftpPreservation where
-    pub iff_uniform {ℓ κ} :
-        {F : U {ℓ} → Type ℓ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃q : Qpf {ℓ, ℓ, κ} F⦄
-        → LiftpPreservation {ℓ, κ} F ↔ IsUniform {ℓ, κ} F
-    iff_uniform =
-        Iff.trans (Iff.symm SuppPreservation.iff_LiftpPreservation) SuppPreservation.iff_uniform
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Setoid α} {p : Quotient s → Type κ} where
+    pub forall :
+        ⦃mp : (a : Quotient s) → Mere (p a)⦄ → ((a : Quotient s) → p a) ↔ ((a : α) → p (mk s a))
+    forall = (λ h a. h (mk s a), ind {motive = p})
 
-pub from Qpf.Fix use wrap-cast as Qpf-Fix-wrap-cast, unwrap-cast as Qpf-Fix-unwrap-cast
-pub from Qpf.Cofix use wrap-cast as Qpf-Cofix-wrap-cast, unwrap-cast as Qpf-Cofix-unwrap-cast
-pub from Qpf.Wequiv use encodes as Qpf-Wequiv-encodes, mere as Qpf-Wequiv-mere
-unfoldable pub from Qpf.Fix use coded as Qpf-Fix-coded
-unfoldable pub from Qpf.Cofix use coded as Qpf-Cofix-coded
-pub from Qpf.Cofix use inhabited as Qpf-Cofix-inhabited
+    pub exists : ∃ (λ (a : Quotient s). p a) ↔ ∃ λ (a : α). p (mk s a)
+    exists =
+        (λ x. obtain x (ind {motive = λ x. p x → ∃ λ (a : α). p (mk s a)} λ a a'. ∣ (a, a') ∣₁),
+          λ x. obtain x λ a ha. ∣ (mk s a, ha) ∣₁)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub lift-mk : ⦃s : Setoid α⦄ (f : α → β) (h : (a b : α) → a ≈ b → f a ≐ f b) (x : α)
+        → lift f h (mk s x) ≡ f x
+    unfolding mk
+    lift-mk f h x = refl
+
+    pub lift-comp-mk :
+        ⦃setα : Setoid α⦄ (f : α → β) (h : (a b : α) → a ≈ b → f a ≐ f b) → lift f h ∘ mk setα ≡ f
+    unfolding mk
+    lift-comp-mk f h = refl
+
+    pub lift-Surjective_iff : ⦃s : Setoid α⦄ (f : α → β) (h : (a b : α) → a ≈ b → f a ≐ f b)
+        → Surjective (lift f h) ↔ Surjective f
+    unfolding Quotient
+    lift-Surjective_iff f h = Quot.Surjective-lift (in_all₃ λ a b e. h a b (record { out = e }))
+
+    pub lift-Surjective :
+        ⦃s : Setoid α⦄ (f : α → β) (h : (a b : α) → a ≈ b → f a ≐ f b) (hf : Surjective f)
+        → Surjective (lift f h)
+    unfolding Quotient
+    lift-Surjective f h hf =
+        (Quot.Surjective-lift (in_all₃ λ a b e. h a b (record { out = e }))).1 hf
+
+    pub lift₂-mk {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃setα : Setoid α⦄ ⦃setβ : Setoid β⦄ (f : α → β → γ)
+        (h : (a₁ : α) (a₂ : β) (b₁ : α) (b₂ : β) → a₁ ≈ b₁ → a₂ ≈ b₂ → f a₁ a₂ ≐ f b₁ b₂) (a : α)
+        (b : β)
+        → lift₂ f h (mk setα a) (mk setβ b) ≡ f a b
+    unfolding mk
+    lift₂-mk f h a b = refl
+
+    pub lift_on-mk : ⦃s : Setoid α⦄ (f : α → β) (h : (a b : α) → a ≈ b → f a ≐ f b) (x : α)
+        → lift_on (mk s x) f h ≡ f x
+    unfolding mk
+    lift_on-mk f h x = refl
+
+    pub lift_on₂-mk {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃setα : Setoid α⦄ ⦃setβ : Setoid β⦄ (f : α → β → γ)
+        (h : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≐ f a₂ b₂) (x : α)
+        (y : β)
+        → lift_on₂ (mk setα x) (mk setβ y) f h ≡ f x y
+    unfolding mk
+    lift_on₂-mk f h x₃ y = refl
+
+pub mod Quot where
+  -- `Quot.mk r` is a surjective function.
+  pub mk-Surjective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → Surjective (mk r)
+  unfolding Surjectiveᵖ
+  mk-Surjective = in_all λ q. obtain (exists_rep q) λ a e. in_ex a (in_eq e)
+
+pub mod Quotient where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- `Quotient.mk` is a surjective function.
+    pub mk-Surjective : {s : Setoid α} → Surjective (mk s)
+    unfolding mk Surjectiveᵖ
+    mk-Surjective = search Quot.mk-Surjective
+
+    -- `Quotient.mk'` is a surjective function.
+    pub mk'-Surjective : ⦃s : Setoid α⦄ → Surjective (mk' {α = α})
+    unfolding Quotient mk
+    mk'-Surjective = Quot.mk-Surjective
+
+pub mod Quot where
+  pub map-Surjective {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ra : α → α → Ω} {rb : β → β → Ω}
+      {f : α → β} (h : (a b : α) → El (ra a b) → El (rb (f a) (f b))) (hf : Surjective f)
+      → Surjective (map {rb = rb} f h)
+  unfolding map
+  map-Surjective h hf =
+      (Surjective-lift (in_all₃ λ a b r. in_eq (sound (h a b r)))).1
+        (Surjective.comp mk-Surjective hf)
+
+pub mod Quotient where
+  pub map-Surjective {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sa : Setoid α⦄ ⦃sb : Setoid β⦄
+      {f : α → β} (h : (a b : α) → a ≈ b → f a ≈ f b) (hf : Surjective f)
+      → Surjective (map f h)
+  unfolding Quot.map Quotient map
+  map-Surjective ⦃sa⦄ ⦃sb⦄ h hf = Surjective.fold ⦃cα = coded {s = sa}⦄ ⦃cβ = coded {s = sb}⦄ λ q.
+      obtain (Surjective.unfold ⦃cβ = Quot.coded _⦄ Quot.mk-Surjective q) λ b hb.
+        obtain (Surjective.unfold hf b) λ a ha. ∣ (Quot.mk sa.r a, ap (Quot.mk sb.r) ha ∙ hb) ∣₁
+
+pub mod Quot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Choose an element of the equivalence class using the axiom of choice.
+    unfoldable pub out : {r : α → α → Ω} (q : Quot r) → α
+    out q = Classical.choose (enc (exists_rep q))
+
+    pub out-eq : {r : α → α → Ω} (q : Quot r) → mk r (out q) ≡ q
+    unfolding out
+    out-eq q =
+        out_eq (Classical.choose_spec (in_exists (∥∥₁_map (exists_rep q) λ (a, e). (a, in_eq e))))
+
+pub mod Quotient where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Choose an element of the equivalence class using the axiom of choice.
+    unfoldable pub out : {s : Setoid α} → Quotient s → α
+    unfolding Quotient
+    out a = Quot.out a
+
+    pub out-eq : {s : Setoid α} (q : Quotient s) → mk s (out q) ≡ q
+    unfolding Quotient out mk
+    out-eq q = simp Quot.out-eq
+
+    pub mk-out : ⦃s : Setoid α⦄ (a : α) → Setoid-r (out (mk s a)) a
+    mk-out a = grind (out-eq, exact)
+
+    pub mk-eq_iff_out : ⦃s : Setoid α⦄ {x : α} {y : Quotient s} → mk s x ≡ y ↔ x ≈ out y
+    mk-eq_iff_out = grind (eq, out-eq)
+
+    pub eq-mk_iff_out : ⦃s : Setoid α⦄ {x : Quotient s} {y : α} → x ≡ mk s y ↔ out x ≈ y
+    eq-mk_iff_out = grind (eq, out-eq)
+
+    pub out-equiv-out : ⦃s : Setoid α⦄ {x y : Quotient s} → out x ≈ out y ↔ x ≡ y
+    out-equiv-out = grind (eq-mk_iff_out, out-eq)
+
+    pub out-Injective : {s : Setoid α} → Injective (out {s = s})
+    unfolding Injectiveᵖ
+    out-Injective {s} = enc {P = (a b : Quotient s) → out a ≡ out b → a ≡ b} λ a b h.
+        (out-equiv-out ⦃s = s⦄).0 (rw (← h) (mathlib.Core.Core.Setoid.refl ⦃setα = s⦄ (out a)))
+
+    pub out_inj : {s : Setoid α} {x y : Quotient s} → out x ≡ out y ↔ x ≡ y
+    out_inj {x} {y} = (Injective.unfold out-Injective x y, ap out)
+
+mod _ {ℓ κ} {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+    ⦃setα : (i : ι) → Setoid (α i)⦄ where
+  pub pi_setoid-iseqv : Lean.Equivalence λ (a b : (i : ι) → α i). ∀ᵖ λ (i : ι). a i ≈ᵖ b i
+  pi_setoid-iseqv = record {
+    refl' = λ x. in_all λ x'. (Root.Setoid.refl (x x')).out;
+    symm' = λ x y h. in_all λ x'. (Setoid.symm {b = y x'} (dec (h ⬝ x'))).out;
+    trans' =
+        λ x y z h₁ h₂. in_all λ x'. (Setoid.trans {b = y x'} (dec (h₁ ⬝ x')) (dec (h₂ ⬝ x'))).out;
+  }
+
+  instance abbrev pub pi_setoid : Setoid ((i : ι) → α i)
+  pi_setoid = record { r = λ a b. ∀ᵖ λ (i : ι). a i ≈ᵖ b i; iseqv' = pi_setoid-iseqv }
+
+pub mod Quotient where
+  -- Given a class of functions `q : Quotient (pi_setoid ⦃setα = S⦄)`, returns the class of `i`-th
+  -- projection `Quotient (S i)`.
+  unfoldable pub eval {ℓ κ} :
+      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃S : (i : ι) → Setoid (α i)⦄
+      (q : Quotient (pi_setoid {α = α})) (i : ι)
+      → Quotient (S i)
+  eval q i = map (λ x. x i) (λ _ _ h. dec (h.out ⬝ i)) q
+
+  pub eval-mk {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃S : (i : ι) → Setoid (α i)⦄ (f : (i : ι) → α i)
+      → eval (mk pi_setoid f) ≡ λ i. mk (S i) (f i)
+  unfolding Quot.map eval map mk
+  eval-mk f = refl
+
+  -- Given a function `f : (i : _) → Quotient (S i)`, returns the class of functions `(i : _) → α i`
+  -- sending each `i` to an element of the class `f i`.
+  unfoldable pub choice {ℓ κ} :
+      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃S : (i : ι) → Setoid (α i)⦄
+      (f : (i : ι) → Quotient (S i))
+      → Quotient (pi_setoid {α = α})
+  choice f = mk pi_setoid λ i. out (f i)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+    pub choice-eq : ⦃S : (i : ι) → Setoid (α i)⦄ (f : (i : ι) → α i)
+        → choice (λ i. mk (S i) (f i)) ≡ mk pi_setoid f
+    unfolding choice
+    choice-eq f = sound (dec (in_all λ i. mk-out (f i)))
+
+    pub induction_on_pi {μ} :
+        {s : (i : ι) → Setoid (α i)} {p : ((i : ι) → Quotient (s i)) → Type μ}
+        (f : (i : ι) → Quotient (s i)) (h : (a : (i : ι) → α i) → p λ i. mk (s i) (a i))
+        → p f
+    induction_on_pi {p} f h = subst p (fun_ext λ i. out-eq (f i)) (h λ i. out (f i))
+
+pub mod Nonempty where
+  pub quotient_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Setoid α) → Nonempty (Quotient s) ↔ Nonempty α
+  quotient_iff s = (λ h. cases_on h λ q. Quotient.induction_on q intro,
+      λ h. cases_on h λ a. intro (Quotient.mk s a))
+
+-- ### Truncation
+
+pub true-Equivalence {ℓ} : {α : Type ℓ} → Lean.Equivalence λ (_ _ : α). ⊤ᵖ
+true-Equivalence = Lean.Equivalence.mk (λ _. in_true) (λ _ _ _. in_true) λ _ _ _ _ _. in_true
+
+-- Always-true relation as a `Setoid`.
+abbrev pub true_setoid {ℓ} : {α : Type ℓ} → Setoid α
+true_setoid = record { r = λ _ _. ⊤ᵖ; iseqv' = true-Equivalence }
+
+-- `Trunc α` is the quotient of `α` by the always-true relation. This is related to the
+-- propositional truncation in HoTT, and is similar in effect to `Nonempty α`, but unlike
+-- `Nonempty α`, `Trunc α` is data.
+unfoldable pub Trunc {ℓ} : (α : Type ℓ) → Type ℓ
+Trunc α = Quotient (true_setoid {α = α})
+
+pub mod Trunc where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Trunc α)
+  unfolding Trunc
+  coded = Quotient.coded
+
+unfoldable pub from Trunc use coded as Trunc-coded
+
+unfoldable pub Trunc⁰ᵖ : (α : Ω) → Ω
+Trunc⁰ᵖ α = Quotient⁰ᵖ {α = α} true_setoid
+
+pub record Trunc⁰ (α : Ω) : Type 0 where
+  pub out : El (Trunc⁰ᵖ α)
+
+abbrev pub Trunc⁰-coded : {α : Ω} → Coded (Trunc⁰ α)
+Trunc⁰-coded = by_law λ _ _. Id.refl
+
+pub mod Trunc where
+  -- Constructor for `Trunc α`
+  unfoldable pub mk {ℓ} : {α : Type ℓ} → α → Trunc α
+  unfolding Quotient Trunc
+  mk a = Quot.mk true_setoid.r a
+
+  pub mk⁰ : {α : Ω} → El α → Trunc⁰ α
+  unfolding Quotient⁰ᵖ Trunc⁰ᵖ
+  mk⁰ h = record { out = h }
+
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Inhabited (Trunc α)
+  inhabited = record { default = mk default }
+
+  -- Any constant function lifts to a function out of the truncation
+  unfoldable pub lift {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (c : (a b : α) → f a ≐ f b) → Trunc α → β
+  unfolding Quotient Trunc
+  lift f c a = Quot.lift f (in_all₃ λ a b _. c a b) a
+
+  pub ind {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Trunc α → Ω}
+      → ((a : α) → El (β (mk a)))
+      → (q : Trunc α) → El (β q)
+  unfolding Quotient Trunc mk
+  ind {β} h q = Quot.ind {β = β} h q
+
+  pub ind⁰ : {α : Ω} {β : El (Trunc⁰ᵖ α) → Ω}
+      → ((a : El α) → El (β (mk⁰ a).out))
+      → (q : Trunc⁰ α) → El (β q.out)
+  unfolding Quotient⁰ᵖ Trunc⁰ᵖ
+  ind⁰ h q = h q.out
+
+  pub lift-mk {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β)
+      (c : (a b : α) → f a ≐ f b) (a : α)
+      → lift f c (mk a) ≡ f a
+  unfolding lift mk
+  lift-mk f c a = refl
+
+  -- Lift a constant function on `q : Trunc α`.
+  unfoldable pub lift_on {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (q : Trunc α) (f : α → β) (c : (a b : α) → f a ≐ f b)
+      → β
+  lift_on q f c = lift f c q
+
+  pub exists_rep⁰ : {α : Ω} (q : Trunc⁰ α) → ∃ λ (a : El α). (mk⁰ a).out ≡ q.out
+  unfolding Quotient⁰ᵖ Trunc⁰ᵖ
+  exists_rep⁰ q = ∣ (q.out, refl) ∣₁
+
+  pub induction_on {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Trunc α → Ω} (q : Trunc α) (h : (a : α) → El (β (mk a)))
+      → El (β q)
+  induction_on q h = grind ind
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub exists_rep : (q : Trunc α) → ∃ λ (a : α). mk a ≡ q
+    unfolding mk
+    exists_rep q = Quot.exists_rep q
+
+    pub induction_on₂ {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {C : Trunc α → Trunc β → Ω} (q₁ : Trunc α) (q₂ : Trunc β)
+        (h : (a : α) (b : β) → El (C (mk a) (mk b)))
+        → El (C q₁ q₂)
+    induction_on₂ {C} q₁ q₂ h =
+        induction_on {β = λ q. C q q₂} q₁ λ a. induction_on {β = C (mk a)} q₂ (h a)
+
+    pub eq : (a b : Trunc α) → a ≡ b
+    unfolding Trunc mk
+    eq a b =
+        out_eq ⦃c = coded⦄ (induction_on₂ {C = λ x y. x ≡ᵖ y} a b λ x y. in_eq (Quot.sound in_true))
+
+    instance pub subsingleton : Subsingleton (Trunc α)
+    subsingleton = Subsingleton.intro λ a b. in_eq (eq a b)
+
+  -- The `bind` operator for the `Trunc` monad.
+  unfoldable pub bind {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (q : Trunc α) (f : α → Trunc β) → Trunc β
+  bind q f = lift_on q f λ x x'. in_eq (eq (f x) (f x'))
+
+  pub bindˢ⁰ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Ω} (q : Trunc α) (f : α → Trunc⁰ β) → Trunc⁰ β
+  bindˢ⁰ q f = lift_on ⦃cβ = Trunc⁰-coded⦄ q f λ a b. in_refl
+
+  pub bind⁰⁰ : {α β : Ω} (q : Trunc⁰ α) (f : El α → Trunc⁰ β) → Trunc⁰ β
+  bind⁰⁰ {β} q f = record { out = ind⁰ {β = λ _. Trunc⁰ᵖ β} (λ a. (f a).out) q }
+
+  -- A function `f : α → β` defines a function `map f : Trunc α → Trunc β`.
+  unfoldable pub map {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (q : Trunc α) → Trunc β
+  map f q = bind q (mk ∘ f)
+
+  pub mapˢ⁰ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Ω} (f : α → El β) (q : Trunc α) → Trunc⁰ β
+  mapˢ⁰ f q = bindˢ⁰ q λ a. mk⁰ (f a)
+
+  pub map⁰⁰ : {α β : Ω} (f : El α → El β) (q : Trunc⁰ α) → Trunc⁰ β
+  map⁰⁰ f q = bind⁰⁰ q λ a. mk⁰ (f a)
+
+  instance abbrev pub monad {ℓ} : Monad {ℓ, ℓ} λ a. Trunc a.carrier
+  monad =
+      Monad.of_defaults ⦃purem = record { pure = λ _. mk }⦄
+        ⦃bindm = record { bind = λ _ β. bind ⦃cβ = β.coded⦄ }⦄
+
+  instance pub lawful_monad {ℓ} : LawfulMonad {ℓ, ℓ} λ a. Trunc a.carrier
+  lawful_monad =
+      LawfulMonad.mk
+        ⦃to_lawful_applicative = LawfulApplicative.mk ⦃appf = _⦄
+          ⦃to_lawful_functor = LawfulFunctor.mk ⦃funf = _⦄
+            (λ a _. in_eq (fun_ext λ _. fun_ext λ _. eq ⦃cα = a.coded⦄ _ _))
+            (λ a _. in_eq (eq ⦃cα = a.coded⦄ _ _)) λ _ _ c _ _ _. in_eq (eq ⦃cα = c.coded⦄ _ _)⦄
+          (λ a _ _ _. in_eq (eq ⦃cα = a.coded⦄ _ _)) (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _))
+          (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _)) (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _))
+          (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _)) λ _ _ c _ _ _. in_eq (eq ⦃cα = c.coded⦄ _ _)⦄
+        (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _)) (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _))
+        (λ _ b _ _. in_eq (eq ⦃cα = b.coded⦄ _ _)) λ _ _ c _ _ _. in_eq (eq ⦃cα = c.coded⦄ _ _)
+
+pub from Trunc use
+    inhabited as Trunc-inhabited, subsingleton as Trunc-subsingleton, monad as Trunc-monad,
+    lawful_monad as Trunc-lawful_monad
+
+pub mod Trunc where
+  -- Recursion/induction principle for `Trunc`.
+  unfoldable pub rec {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : Trunc α → Type κ} ⦃cC : (a : Trunc α) → Coded (C a)⦄
+      (f : (a : α) → C (Trunc.mk a))
+      (h : (a b : α)
+        → Eq.ndrec {motive = C} (f a) (in_eq (Trunc.eq (Trunc.mk a) (Trunc.mk b))) ≐ f b)
+      (q : Trunc α)
+      → C q
+  unfolding Trunc.mk
+  rec {C} f h q = Quot.rec {motive = C} f (in_all₃ λ a b _. h a b) q
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {C : Trunc α → Type κ} ⦃cC : (a : Trunc α) → Coded (C a)⦄ where
+      -- A version of `Trunc.rec` taking `q : Trunc α` as the first argument.
+      unfoldable pub rec_on :
+          (q : Trunc α) (f : (a : α) → C (mk a))
+          (h : (a b : α) → Eq.ndrec {motive = C} (f a) (in_eq (eq (mk a) (mk b))) ≐ f b)
+          → C q
+      rec_on q f h = rec {C = C} f h q
+
+      -- A version of `rec_on` assuming the codomain is a `Subsingleton`.
+      unfoldable pub rec_on_subsingleton :
+          ⦃ssC : (a : α) → Subsingleton (C (mk a))⦄ (q : Trunc α) (f : (a : α) → C (mk a)) → C q
+      rec_on_subsingleton q f =
+          rec {C = C} f
+            (λ x b.
+              in_eq
+                (Subsingleton.elim (Eq.ndrec {motive = C} (f x) (in_eq (eq (mk x) (mk b)))) (f b)))
+            q
+
+    -- Extract a representative of `Trunc α` (using the axiom of choice).
+    unfoldable pub out : Trunc α → α
+    unfolding Quotient Trunc
+    out a = Quot.out a
+
+    pub out-eq : (q : Trunc α) → mk (out q) ≡ q
+    out-eq q = eq _ _
+
+    pub nonempty : (q : Trunc α) → Nonempty α
+    nonempty q = Exists.nonempty (∥∥₁_map (exists_rep q) λ (a, h). (a, h))
+
+-- ### `Quotient` with implicit `Setoid`
+
+pub mod Quotient where
+  -- A version of `Quotient.mk` taking `{s : Setoid α}` as an implicit argument instead of an
+  -- instance argument.
+  abbrev pub mk'' {ℓ} : {α : Type ℓ} {s₁ : Setoid α} → α → Quotient s₁
+  mk'' {s₁} a = mk s₁ a
+
+  -- `mk''` is a surjective function.
+  pub mk''-Surjective {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {s₁ : Setoid α} → Surjective (mk'' {s₁ = s₁})
+  unfolding Quotient mk Surjectiveᵖ
+  mk''-Surjective = in_all λ q. obtain (Quot.exists_rep q) λ a ha. in_ex a (in_eq ha)
+
+  -- A version of `Quotient.lift_on`.
+  unfoldable pub lift_on' {ℓ κ} :
+      {α : Type ℓ} {φ : Type κ} ⦃cφ : Coded φ⦄ ⦃s₁ : Setoid α⦄ (q : Quotient s₁) (f : α → φ)
+      (h : (a b : α) → Setoid-r a b → f a ≐ f b)
+      → φ
+  lift_on' q f h = lift_on q f λ a b. dec (in_all (h a b))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub lift_on'-mk'' {κ} :
+        {φ : Type κ} ⦃cφ : Coded φ⦄ ⦃s₁ : Setoid α⦄ (f : α → φ)
+        (h : (a b : α) → Setoid-r a b → f a ≐ f b) (x : α)
+        → lift_on' (mk'' x) f h ≡ f x
+    unfolding lift_on' mk
+    lift_on'-mk'' f h x = refl
+
+    pub Surjective-lift_on' {κ} :
+        {φ : Type κ} ⦃cφ : Coded φ⦄ ⦃s₁ : Setoid α⦄ {f : α → φ}
+        (h : (a b : α) → Setoid-r a b → f a ≐ f b)
+        → Surjective (λ (x : Quotient s₁). lift_on' x f h) ↔ Surjective f
+    unfolding Quotient lift_on'
+    Surjective-lift_on' h = Quot.Surjective-lift (in_all₃ λ a b e. h a b (dec e))
+
+    -- A version of `Quotient.lift_on₂`.
+    unfoldable pub lift_on₂' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄
+        (q₁ : Quotient s₁) (q₂ : Quotient s₂) (f : α → β → γ)
+        (h : (a₁ : α) (a₂ : β) (b₁ : α) (b₂ : β)
+          → Setoid-r a₁ b₁
+          → Setoid-r a₂ b₂
+          → f a₁ a₂ ≐ f b₁ b₂)
+        → γ
+    lift_on₂' q₁ q₂ f h = lift_on₂ q₁ q₂ f (recode h)
+
+    pub lift_on₂'-mk'' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄
+        (f : α → β → γ)
+        (h : (a₁ : α) (a₂ : β) (b₁ : α) (b₂ : β)
+          → Setoid-r a₁ b₁
+          → Setoid-r a₂ b₂
+          → f a₁ a₂ ≐ f b₁ b₂)
+        (a : α) (b : β)
+        → lift_on₂' (mk'' a) (mk'' b) f h ≡ f a b
+    unfolding lift_on₂' mk
+    lift_on₂'-mk'' f h a b = refl
+
+    -- A version of `Quotient.ind` taking `{s : Setoid α}` as an implicit argument instead of an
+    -- instance argument.
+    pub ind' {κ} :
+        {s₁ : Setoid α} {p : Quotient s₁ → Type κ} ⦃mp : (a : Quotient s₁) → Mere (p a)⦄
+        (h : (a : α) → p (mk'' a)) (q : Quotient s₁)
+        → p q
+    ind' {p} h q = ind {motive = p} h q
+
+    -- A version of `Quotient.ind₂` taking `{s₁ : Setoid α} {s₂ : Setoid β}` as implicit arguments
+    -- instead of instance arguments.
+    pub ind₂' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {s₁ : Setoid α} {s₂ : Setoid β}
+        {p : Quotient s₁ → Quotient s₂ → Type μ}
+        ⦃mp : (a : Quotient s₁) (a' : Quotient s₂) → Mere (p a a')⦄
+        (h : (a₁ : α) (a₂ : β) → p (mk'' a₁) (mk'' a₂)) (q₁ : Quotient s₁) (q₂ : Quotient s₂)
+        → p q₁ q₂
+    ind₂' {p} h q₁ q₂ = ind₂ {motive = p} h q₁ q₂
+
+    -- A version of `Quotient.induction_on` taking `{s : Setoid α}` as an implicit argument instead
+    -- of an instance argument.
+    pub induction_on' {κ} :
+        {s₁ : Setoid α} {p : Quotient s₁ → Type κ} ⦃mp : (a : Quotient s₁) → Mere (p a)⦄
+        (q : Quotient s₁) (h : (a : α) → p (mk'' a))
+        → p q
+    induction_on' {p} q h = induction_on {motive = p} q h
+
+    -- A version of `Quotient.induction_on₂` taking `{s₁ : Setoid α} {s₂ : Setoid β}` as implicit
+    -- arguments instead of instance arguments.
+    pub induction_on₂' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {s₁ : Setoid α} {s₂ : Setoid β}
+        {p : Quotient s₁ → Quotient s₂ → Type μ}
+        ⦃mp : (a : Quotient s₁) (a' : Quotient s₂) → Mere (p a a')⦄ (q₁ : Quotient s₁)
+        (q₂ : Quotient s₂) (h : (a₁ : α) (a₂ : β) → p (mk'' a₁) (mk'' a₂))
+        → p q₁ q₂
+    induction_on₂' {p} q₁ q₂ h = induction_on₂ {motive = p} q₁ q₂ h
+
+    -- A version of `Quotient.induction_on₃` taking
+    -- `{s₁ : Setoid α} {s₂ : Setoid β} {s₃ : Setoid γ}` as implicit arguments instead of instance
+    -- arguments.
+    pub induction_on₃' {κ μ ν} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {s₁ : Setoid α} {s₂ : Setoid β}
+        {s₃ : Setoid γ} {p : Quotient s₁ → Quotient s₂ → Quotient s₃ → Type ν}
+        ⦃mp : (a : Quotient s₁) (a' : Quotient s₂) (a'' : Quotient s₃) → Mere (p a a' a'')⦄
+        (q₁ : Quotient s₁) (q₂ : Quotient s₂) (q₃ : Quotient s₃)
+        (h : (a₁ : α) (a₂ : β) (a₃ : γ) → p (mk'' a₁) (mk'' a₂) (mk'' a₃))
+        → p q₁ q₂ q₃
+    induction_on₃' {p} q₁ q₂ q₃ h = induction_on₃ {motive = p} q₁ q₂ q₃ h
+
+    -- A version of `Quotient.rec_on_subsingleton` taking `{s₁ : Setoid α}` as an implicit argument
+    -- instead of an instance argument.
+    unfoldable pub rec_on_subsingleton' {κ} :
+        {s₁ : Setoid α} {φ : Quotient s₁ → Type κ} ⦃cφ : (a : Quotient s₁) → Coded (φ a)⦄
+        ⦃ssφs₁ : (a : α) → Subsingleton (φ (mk s₁ a))⦄ (q : Quotient s₁) (f : (a : α) → φ (mk'' a))
+        → φ q
+    rec_on_subsingleton' {φ} q f = rec_on_subsingleton {motive = φ} q f
+
+    -- A version of `Quotient.rec_on_subsingleton₂` taking `{s₁ : Setoid α} {s₂ : Setoid β}` as
+    -- implicit arguments instead of instance arguments.
+    unfoldable pub rec_on_subsingleton₂' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {s₁ : Setoid α} {s₂ : Setoid β}
+        {φ : Quotient s₁ → Quotient s₂ → Type μ}
+        ⦃cφ : (a : Quotient s₁) (a' : Quotient s₂) → Coded (φ a a')⦄
+        ⦃ssφs₁ : (a : α) (b : β) → Subsingleton (φ (mk s₁ a) (mk s₂ b))⦄ (q₁ : Quotient s₁)
+        (q₂ : Quotient s₂) (f : (a₁ : α) (a₂ : β) → φ (mk'' a₁) (mk'' a₂))
+        → φ q₁ q₂
+    rec_on_subsingleton₂' {φ} q₁ q₂ f = rec_on_subsingleton₂ {motive = φ} q₁ q₂ f
+
+    -- Recursion on a `Quotient` argument `a`, result type depends on `mk'' a`.
+    unfoldable pub hrec_on' {κ} :
+        ⦃s₁ : Setoid α⦄ {φ : Quotient s₁ → Type κ} ⦃cφ : (a : Quotient s₁) → Coded (φ a)⦄
+        (qa : Quotient s₁) (f : (a : α) → φ (mk'' a)) (c : (a₁ a₂ : α) → a₁ ≈ a₂ → f a₁ ≍ f a₂)
+        → φ qa
+    unfolding mk
+    hrec_on' {φ} qa f c = Quot.hrec_on {motive = φ} qa f (recode c)
+
+    pub hrec_on'-mk'' {κ} :
+        ⦃s₁ : Setoid α⦄ {φ : Quotient s₁ → Type κ} ⦃cφ : (a : Quotient s₁) → Coded (φ a)⦄
+        (f : (a : α) → φ (mk'' a)) (c : (a₁ a₂ : α) → a₁ ≈ a₂ → f a₁ ≍ f a₂) (x : α)
+        → hrec_on' {φ = φ} (mk'' x) f c ≡ f x
+    unfolding hrec_on'
+    hrec_on'-mk'' f c x = refl
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃s₁ : Setoid α⦄
+      ⦃s₂ : Setoid β⦄ {φ : Quotient s₁ → Quotient s₂ → Type μ}
+      ⦃cφ : (a : Quotient s₁) (a' : Quotient s₂) → Coded (φ a a')⦄ where
+    -- Recursion on two `Quotient` arguments `a` and `b`, result type depends on `mk'' a` and
+    -- `mk'' b`.
+    unfoldable pub hrec_on₂' :
+        (qa : Quotient s₁) (qb : Quotient s₂) (f : (a : α) (b : β) → φ (mk'' a) (mk'' b))
+        (c : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≍ f a₂ b₂)
+        → φ qa qb
+    hrec_on₂' qa qb f c = hrec_on₂ {φ = φ} qa qb f c
+
+    pub hrec_on₂'-mk'' :
+        (f : (a : α) (b : β) → φ (mk'' a) (mk'' b))
+        (c : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β) → a₁ ≈ a₂ → b₁ ≈ b₂ → f a₁ b₁ ≍ f a₂ b₂) (x : α)
+        (qb : Quotient s₂)
+        → hrec_on₂' (mk'' x) qb f c
+          ≡ hrec_on' {φ = φ (mk'' x)} qb (f x) λ x' x''. c x x' x x'' (Root.Setoid.refl x)
+    unfolding Quot.hrec_on₂ hrec_on' hrec_on₂ hrec_on₂'
+    hrec_on₂'-mk'' f c x qb = refl
+
+  -- Map a function `f : α → β` that sends equivalent elements to equivalent elements
+  -- to a function `Quotient sa → Quotient sb`. Useful to define unary operations on quotients.
+  -- This is a version of `map` using `Setoid-r` instead of `≈`.
+  unfoldable pub map' {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄ (f : α → β)
+      (h : (a b : α) → Setoid-r a b → Setoid-r (f a) (f b))
+      → Quotient s₁
+      → Quotient s₂
+  unfolding Quotient
+  map' f h a = Quot.map f h a
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map'-mk'' :
+        ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄ (f : α → β)
+        (h : (a b : α) → Setoid-r a b → Setoid-r (f a) (f b)) (x : α)
+        → map' f h (mk'' x) ≡ mk'' (f x)
+    unfolding Quot.map map' mk
+    map'-mk'' f h x = refl
+
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄ ⦃s₃ : Setoid γ⦄
+        (f : α → β → γ)
+        (h : (a₁ a₂ : α)
+          → Setoid-r a₁ a₂
+          → (b₁ b₂ : β) → Setoid-r b₁ b₂
+          → Setoid-r (f a₁ b₁) (f a₂ b₂)) where
+      -- Map a function `f : α → β → γ` that sends equivalent elements to equivalent elements to a
+      -- function `f : Quotient sa → Quotient sb → Quotient sc`. Useful to define binary operations
+      -- on quotients. This is a version of `map₂` using `Setoid-r` instead of `≈`.
+      unfoldable pub map₂' : Quotient s₁ → Quotient s₂ → Quotient s₃
+      map₂' a b = map₂ f (recode h) a b
+
+      pub map₂'-mk'' : (x : α) → map₂' (mk'' x) ≡ map' (f x) (h x x (Root.Setoid.refl x).out)
+      unfolding Quot.map map' map₂ map₂'
+      map₂'-mk'' x = refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃s₁ : Setoid α⦄ {a b : α} where
+    pub exact' : mk'' {s₁ = s₁} a ≡ mk'' b → Setoid-r a b
+    exact' h = grind exact
+
+    pub sound' : Setoid-r a b → mk'' {s₁ = s₁} a ≡ mk'' b
+    sound' h = search sound
+
+    pub eq' : mk' a ≡ mk' b ↔ Setoid-r a b
+    eq' = eq
+
+    pub eq'ᵖ : mk' a ≡ᵖ mk' b ≡ Setoid.rᵖ a b
+    eq'ᵖ = eqv eq'
+
+    pub eq'' : mk'' {s₁ = s₁} a ≡ mk'' b ↔ Setoid-r a b
+    eq'' = eq
+
+    pub eq''ᵖ : mk'' {s₁ = s₁} a ≡ᵖ mk'' b ≡ Setoid.rᵖ a b
+    eq''ᵖ = eqv eq''
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub out-eq' : {s₁ : Setoid α} (q : Quotient s₁) → mk'' (out q) ≡ q
+    out-eq' q = out-eq _
+
+    pub mk-out' : ⦃s₁ : Setoid α⦄ (a : α) → Setoid-r (out {s = s₁} (mk'' a)) a
+    mk-out' a = grind (out-eq, exact)
+
+    pub mk''-eq-mk : {s : Setoid α} → mk'' ≡ mk s
+    mk''-eq-mk = refl
+
+    pub lift_on'-mk {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s : Setoid α⦄ (x : α) (f : α → β)
+        (h : (a b : α) → Setoid-r a b → f a ≐ f b)
+        → lift_on' (mk s x) f h ≡ f x
+    unfolding lift_on' mk
+    lift_on'-mk x f h = refl
+
+    pub lift_on₂'-mk {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃s : Setoid α⦄ ⦃t : Setoid β⦄
+        (f : α → β → γ)
+        (h : (a₁ : α) (a₂ : β) (b₁ : α) (b₂ : β)
+          → Setoid-r a₁ b₁
+          → Setoid-r a₂ b₂
+          → f a₁ a₂ ≐ f b₁ b₂)
+        (a : α) (b : β)
+        → lift_on₂' (mk s a) (mk t b) f h ≡ f a b
+    unfolding lift_on₂' mk
+    lift_on₂'-mk f h a b = refl
+
+    pub map'-mk {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s : Setoid α⦄ ⦃t : Setoid β⦄ (f : α → β)
+        (h : (a b : α) → Setoid-r a b → Setoid-r (f a) (f b)) (x : α)
+        → map' f h (mk s x) ≡ mk t (f x)
+    unfolding Quot.map map' mk
+    map'-mk f h x = refl
+
+    instance abbrev pub decidable_lift_on' :
+        ⦃s₁ : Setoid α⦄ (q : Quotient s₁) (f : α → Ω) (h : (a b : α) → Setoid-r a b → f a ≐ f b)
+        ⦃df : DecidablePred f⦄
+        → Decidable (lift_on' q f h)
+    decidable_lift_on' q f h = record {
+      decide = decide (lift f (recode h) q) ⦃i = lift-decidable_pred f (recode h) q⦄;
+      reflects_decide' = unfold lift_on' in (lift-decidable_pred f (recode h) q).reflects_decide';
+    }
+
+    instance abbrev pub decidable_lift_on₂' {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s₁ : Setoid α⦄ ⦃s₂ : Setoid β⦄ (q₁ : Quotient s₁)
+        (q₂ : Quotient s₂) (f : α → β → Ω)
+        (h : (a₁ : α) (b₁ : β) (a₂ : α) (b₂ : β)
+          → Setoid-r a₁ a₂
+          → Setoid-r b₁ b₂
+          → f a₁ b₁ ≐ f a₂ b₂)
+        ⦃df : (a : α) → DecidablePred (f a)⦄
+        → Decidable (lift_on₂' q₁ q₂ f h)
+    decidable_lift_on₂' q₁ q₂ f h = record {
+      decide = decide (lift₂ f (recode h) q₁ q₂) ⦃i = lift₂-decidable_pred f (recode h) q₁ q₂⦄;
+      reflects_decide' =
+          unfold lift_on₂' in (lift₂-decidable_pred f (recode h) q₁ q₂).reflects_decide';
+    }
+
+pub from Quotient use
+    decidable_lift_on' as Quotient-decidable_lift_on',
+    decidable_lift_on₂' as Quotient-decidable_lift_on₂'
+
+pub mod Lean where
+  pub mod Equivalence where
+    pub quot-mk-eq_iff {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (h : Equivalence r) (x y : α)
+        → Quot.mk r x ≡ Quot.mk r y ↔ El (r x y)
+    unfolding Quotient.mk
+    quot-mk-eq_iff {r} h x y = Quotient.eq ⦃r = record { r = r; iseqv' = h }⦄
+
+pub mod Trunc where
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Quotient (true_setoid {α = α})) → Trunc α
+  unfolding Trunc
+  wrap x = x
+
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (Trunc α)
+  wrap-cast {α} = record { Inner = Quotient (true_setoid {α = α}); fn = wrap }
+
+  mod _ {ℓ} {α : Type ℓ} where
+    unfoldable abbrev pub unwrap : (x : Trunc α) → Quotient (true_setoid {α = α})
+    unfolding Trunc
+    unwrap x = x
+
+    instance abbrev pub unwrap-cast : Unwrap (Trunc α)
+    unwrap-cast = record { Inner = Quotient (true_setoid {α = α}); fn = unwrap }
+
+pub from Trunc use unwrap-cast as Trunc-unwrap-cast
+pub from Trunc use wrap-cast as Trunc-wrap-cast
 
 -- ── rulesets
-pub ruleset unmarked = (Qpf-to_functor)
+pub ruleset simps = (Quotient.lift_on₂'-mk, Quot.out-eq, Quotient.out-eq, Quotient.map-mk,
+    Quotient.out-equiv-out, Quotient.lift₂-mk, Quot.Surjective-lift, Quotient.Surjective-lift_on',
+    Quotient.eval-mk, Quotient.lift-comp-mk, Quotient.hrec_on₂'-mk'', Quotient.eq', Quotient.eq'ᵖ,
+    Quot.map₂-mk, Lean.Equivalence.quot-mk-eq_iff, Quotient.out_inj, Quotient.hrec_on'-mk'',
+    Quot.lift_on₂-mk, Quotient.lift_on'-mk'', Quotient.lift-mk, Quot.lift₂-mk, Quotient.map₂'-mk'',
+    Quotient.map'-mk'', Quotient.lift_on₂'-mk'', Quotient.choice-eq, Quotient.map₂-mk,
+    Quotient.lift-Surjective_iff, Trunc.out-eq, Quotient.lift_on₂-mk, Quotient.lift_on'-mk)
+
+pub ruleset unmarked = (Quot.lift-decidable_pred, Quotient.lift-decidable_pred,
+    Quot.decidable_lift_on, Quotient.lift₂-decidable_pred, Quotient.decidable_lift_on₂,
+    Quotient.decidable_lift_on)

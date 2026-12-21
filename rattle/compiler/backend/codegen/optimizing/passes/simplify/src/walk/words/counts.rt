@@ -1,102 +1,150 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A shift reads only the low bits of its count. So a mask that keeps all those bits does nothing,
-//! also in a count `(x & mask) << by`, as in code that picks a field of a packed table.
+//! A loop that takes a part from a total at each turn adds the part's negation until the last walk,
+//! since lanes gather sums and not differences.
 
-ghost { from Rattle.simplify.specs.Walk.Reading use MaskedAlike, Recounted };
+ghost { from Rattle.mid.types use BinOp };
+ghost { from Rattle.simplify.specs.Rules.Drained use Negation };
 ghost {
   from Rattle.simplify.specs.Walk.Told use
     Aimed, Both as Both_, Live, Readable as Readable_, Valued, WalkOk, out_of, word_of
 };
+ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
 ghost { from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On };
-ghost { from Rattle.walk_rules.specs.Lemmas.Shifts use Shifts };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::walk::arith::plain;
-use crate::walk::arith::rotations::unmasked;
+use crate::blocks::row_in;
+use crate::walk::arith;
+use crate::walk::bytes::masks;
+use crate::walk::deciding::cheaper::is_local;
 use crate::walk::state::{Dest, Stage, Walk};
-use crate::walk::tables::values::{Values, def};
+use crate::walk::tables::values::{Values, def, resolved};
 use machine::Size;
-use mid::{BinOp, Func, Inst, Operand};
-use mid_func::operand::{imm, same};
-use support::word;
+use mid::{BLOCKS, BinOp, Func, Inst, Operand, REGS, Reg, Term};
+use mid_func::operand::{imm, reg, same};
 
-/// A count moved up further keeps no bit of what a shift of 32 bits reads.
-const MAX_RAISED: u64 = 5;
+/// A longer turn is left as it is.
+const MAX_ROWS: u32 = 40;
 
-/// The count `from << by`, at 32 bits.
-#[derive(Clone, Copy)]
-pub struct Plain {
-    pub from: Operand,
-    pub by: u64,
-}
-
-/// What was masked to give `a`, if the mask keeps these bits, and else `a`.
-fn under_mask(out: &Func, v: &Values, a: Operand, kept: u64) -> Operand
-    requires { Readable_ out.now v.now × Live out.now a × (kept < 64) }
-    ensures { MaskedAlike out.now v.now a kept result }
-{
-    match def(out, v, a) {
-        Inst::Bin {
-            op: BinOp::And,
-            lhs,
-            rhs: Operand::Imm { bits },
-            ..
-        } if bits & kept == kept => lhs,
-        _ => a,
+fn goes_round(w: &Walk) -> bool {
+    let block = w.f.blocks[w.block.id as usize % BLOCKS];
+    match block.term {
+        Term::Branch { yes, no, .. } => yes.id == w.block.id || no.id == w.block.id,
+        _ => false,
     }
 }
 
-/// A count with the same low bits and no mask. It waits for the last walk, since `known::bin` reads
-/// the bound that the masks set on the count.
-fn raised(w: &Walk, s: Size, count: Operand) -> Option<Plain>
-    requires { WalkOk w.now × Live (out_of w.now) count }
-    ensures { Recounted w.now s count result }
-{
-    if w.stage == Stage::Early {
-        return None;
+/// Whether the line reads the register otherwise than by a move.
+fn works_on(inst: Inst, r: Reg) -> bool {
+    match inst {
+        Inst::Move { .. } | Inst::Nop | Inst::Load { .. } => false,
+        Inst::Bin { lhs, rhs, .. } => same(lhs, reg(r)) || same(rhs, reg(r)),
+        Inst::Zext { src, .. } | Inst::Sext { src, .. } | Inst::Un { src, .. } => src.id == r.id,
+        _ => true,
     }
-    let Inst::Bin {
-        op: BinOp::Shl,
-        lhs,
-        rhs: Operand::Imm { bits: by },
+}
+
+/// Whether `total` is what the turn before left, `dst` goes to the next turn in its place, and no
+/// other line works on `dst`.
+fn is_total(w: &Walk, dst: Reg, total: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) total }
+{
+    let Inst::Move {
+        src: Operand::Reg { reg: phi },
         ..
-    } = def(w.out, &w.t.values, count)
+    } = def(w.out, &w.t.values, total)
+    else {
+        return false;
+    };
+    let insts = w.f.blocks[w.block.id as usize % BLOCKS].insts;
+    if phi.id as usize >= REGS || !w.roles.is_phi(phi) || insts.len > MAX_ROWS || !goes_round(w) {
+        return false;
+    }
+    let mut is_handed_on = false;
+    for k in 0..insts.len {
+        let inst = row_in(w.f, insts, k);
+        if let Inst::Move { dst: to, src } = inst {
+            is_handed_on |= to.id == phi.id && same(src, reg(dst));
+        }
+        if works_on(inst, dst) {
+            return false;
+        }
+    }
+    is_handed_on
+}
+
+/// The `x` of an operand that is `0 - x`.
+fn taken(out: &Func, v: &Values, s: Size, a: Operand) -> Option<Operand>
+    requires { Readable_ out.now v.now × Live out.now a }
+    ensures { IfSome result (Negation out.now v.now s a) }
+{
+    let Inst::Bin {
+        op: BinOp::Sub,
+        s: size,
+        lhs,
+        rhs,
+        ..
+    } = def(out, v, a)
     else {
         return None;
     };
-    if by > MAX_RAISED {
-        return None;
+    if size == s && same(resolved(out, v, lhs), imm(0)) {
+        Some(rhs)
+    } else {
+        None
     }
-    let read = word::bits(word::width_of(s)) as u64 - 1;
-    let once = under_mask(w.out, &w.t.values, lhs, read >> by);
-    if same(once, lhs) {
-        return None;
-    }
-    // The first mask may stand on a second, as a byte's cast does.
-    let from = under_mask(w.out, &w.t.values, once, read >> by);
-    Some(Plain { from, by })
 }
 
-/// A shift by a register, whose count sheds such masks in the last walk.
-pub fn shifted(w: &mut Walk, dest: Dest, op: BinOp, s: Size, a: Operand, b: Operand) -> Operand
+fn less(w: &mut Walk, dst: Reg, s: Size, a: Operand, b: Operand) -> Operand
     requires {
         WalkOk w.old
-        × Aimed (out_of w.old) dest
+        × Aimed (out_of w.old) (Dest.Reg dst)
         × Live (out_of w.old) a
         × Live (out_of w.old) b
-        × Shifts op
     }
-    ensures { Valued w.old w.new dest (Both_ a b) (word_of (On s op a b)) result }
+    ensures { Valued w.old w.new (Dest.Reg dst) (Both_ a b) (word_of (On s BinOp.Sub a b)) result }
 {
-    if let Some(found) = raised(w, s, b) {
-        let by = imm(found.by);
-        let count = plain(w, Dest::Fresh, BinOp::Shl, Size::S32, found.from, by);
-        return plain(w, dest, op, s, a, count);
+    if w.stage == Stage::Last || !is_local(&w.t.values, w.block, b) || !is_total(w, dst, a) {
+        return masks::bin(w, dst, BinOp::Sub, s, a, b);
     }
-    if w.stage == Stage::Early {
-        return plain(w, dest, op, s, a, b);
+    let negated = arith::plain(w, Dest::Fresh, BinOp::Sub, s, imm(0), b);
+    arith::plain(w, Dest::Reg { reg: dst }, BinOp::Add, s, a, negated)
+}
+
+fn more(w: &mut Walk, dst: Reg, s: Size, a: Operand, b: Operand) -> Operand
+    requires {
+        WalkOk w.old
+        × Aimed (out_of w.old) (Dest.Reg dst)
+        × Live (out_of w.old) a
+        × Live (out_of w.old) b
     }
-    let count = unmasked(w.out, &w.t.values, s, b);
-    plain(w, dest, op, s, a, count)
+    ensures { Valued w.old w.new (Dest.Reg dst) (Both_ a b) (word_of (On s BinOp.Add a b)) result }
+{
+    let Some(part) = taken(w.out, &w.t.values, s, b) else {
+        return masks::bin(w, dst, BinOp::Add, s, a, b);
+    };
+    if w.stage == Stage::Last {
+        return masks::bin(w, dst, BinOp::Sub, s, a, part);
+    }
+    if is_total(w, dst, a) {
+        return arith::plain(w, Dest::Reg { reg: dst }, BinOp::Add, s, a, b);
+    }
+    masks::bin(w, dst, BinOp::Add, s, a, b)
+}
+
+pub fn bin(w: &mut Walk, dst: Reg, op: BinOp, s: Size, a: Operand, b: Operand) -> Operand
+    requires {
+        WalkOk w.old
+        × Aimed (out_of w.old) (Dest.Reg dst)
+        × Live (out_of w.old) a
+        × Live (out_of w.old) b
+    }
+    ensures { Valued w.old w.new (Dest.Reg dst) (Both_ a b) (word_of (On s op a b)) result }
+{
+    match op {
+        BinOp::Sub => less(w, dst, s, a, b),
+        BinOp::Add => more(w, dst, s, a, b),
+        _ => masks::bin(w, dst, op, s, a, b),
+    }
 }

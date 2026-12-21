@@ -1,20 +1,19 @@
--- expect: reject [IndexMismatch] X
+-- expect: reject [IndexMismatch] reflOverLoop
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A path constructor of an INDEXED sort whose i = 1 face lives in a different fiber from the
--- constructor's target. Each face is typed, under its equation, at the sort instance the
--- constructor targets (docs/kernel/signatures.md: boundary terms are "typed by the signature
--- theory's own judgment at a sort instance (CH Fig. 2)"; R4: typed by the ordinary checker once
--- the sorts provisionally exist), so `pt m : X m` against `X n` is a constructor at the wrong
--- index and is refused when the declaration is checked. Admitted, `pth false true 1` would be an
--- element of X false that computes, by the boundary equation, to `pt true` — a constructor
--- targeting index true: a point in the wrong fiber, which is exactly what the index discipline
--- exists to exclude. Honest indexed path constructors: fixtures/accept/indexed-families/
--- IndexedTrunc.core.antt.
-data Bool : Type 0 where
-  true  : Bool
-  false : Bool
+-- The loop method the circle's eliminator asks for at the motive P x = Id S¹ base x is a
+-- dependent path PathP (i. Id S¹ base (loop i)) refl refl (docs/kernel/eliminators.md: a path
+-- constructor's method is a dependent path in the motive over the constructor). In homotopy type
+-- theory that type is EMPTY — it says transport of refl along loop is refl, i.e. loop = refl. The
+-- one candidate the core can write, ⟨i⟩ refl, needs refl : Id S¹ base (loop i) at a generic i,
+-- and the index check by conversion (docs/kernel/signatures.md, CH's introduction rule) refuses
+-- it: base ≢ loop i away from the endpoints — closing this route to K through Id, beside K.core.antt
+-- (the motive) and JOnVariableAtSameIndex.core.antt (computation on a neutral).
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
-data X : Bool → Type 0 where
-  pt  : (b : Bool) → X b
-  pth : (n m : Bool) → (i : 𝕀) → X n [i = 0 ↦ pt n | i = 1 ↦ pt m]
+reflOverLoop : PathP (i. Id S¹ base (loop i)) refl refl
+reflOverLoop = ⟨i⟩ refl

@@ -1,26 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsGaussian`.
+-- What the library has under `IsGaussianProcess`.
 
-pub from mathlib.Instances.SpecialCases.Distributions.IsGaussian use is_probability_measure_ℝ
-pub from mathlib.Probability.Distributions.Gaussian.Basic use IsGaussian
-pub from mathlib.Probability.Distributions.Gaussian.Basic.IsGaussian use
-    Integrable-dual, MemLp-dual, char_fun-eq, char_fun_dual-eq, encodes, eq-gaussian_real,
-    iff_char_fun-eq, iff_char_fun_dual-eq, intro, map-eq-gaussian_real, map-equiv_iff,
-    map_of_Measurable, mere, mk, of_IsGaussian-map, of_Subsingleton, of_char_fun_dual-eq,
-    of_map-eq-gaussian_real, to_is_probability_measure
-pub from mathlib.Probability.Distributions.Gaussian.CharFun.IsGaussian use
-    char_fun-eq', char_fun_dual-eq', ext, ext_covariance_bilin_dual, ext_iff,
-    ext_iff_covariance_bilin_dual, iff_IsGaussian-char_fun, iff_IsGaussian-char_fun_dual
-pub from mathlib.Probability.Distributions.Gaussian.Fernique.IsGaussian use
-    Integrable-exp-sq_of_conv-neg, Integrable-fun-id, Integrable-id, MemLp-id, MemLp-two-fun-id,
-    MemLp-two-id, char_fun_dual-eq_of_forall_StrongDual-eq-zero,
-    char_fun_dual-eq_of_integral-eq-zero, eq-dirac_of_variance-eq-zero, exists_Integrable-exp-sq,
-    integral-dual, integral-dual-conv-map-neg-eq-zero, map-rotation-eq_self,
-    map-rotation-eq_self_of_forall_StrongDual-eq-zero, null_singleton_class
-pub from mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic.IsGaussian use
-    HasGaussianLaw-id, has_gaussian_law
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Probability.Distributions.Gaussian.Basic.IsGaussian.Integrable-dual)
+pub from mathlib.Probability.BrownianMotion.Basic.IsGaussianProcess use
+    IsPreBrownianReal-of_covariance
+pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Basic.IsGaussianProcess use
+    HasGaussianLaw-add, HasGaussianLaw-eval, HasGaussianLaw-fun-add, HasGaussianLaw-fun-sub,
+    HasGaussianLaw-fun-sum, HasGaussianLaw-increments, HasGaussianLaw-prod_mk, HasGaussianLaw-sub,
+    HasGaussianLaw-sum, aemeasurable, comp_left, comp_right, congr, is_probability_measure,
+    of_IsGaussianProcess, restrict, shift, smul
+pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Def use IsGaussianProcess
+pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Def.IsGaussianProcess use
+    encodes, has_gaussian_law, mere, mk
+pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Independence.IsGaussianProcess use
+    IIndepFun-of_covariance-StrongDual, IIndepFun-of_covariance-eq-zero,
+    IIndepFun-of_covariance-inner, IndepFun-of_covariance-StrongDual,
+    IndepFun-of_covariance-eq-zero, IndepFun-of_covariance-inner

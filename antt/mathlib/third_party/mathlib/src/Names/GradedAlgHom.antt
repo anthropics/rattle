@@ -1,52 +1,61 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `GradedAlgHom`.
+-- What the library has under `GradedMonoid`.
 
-pub from mathlib.RingTheory.GradedAlgebra.AlgHom use GradedAlgHom
-pub from mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom use
-    alg_hom_class, cancel_left, cancel_right, coded, coe-LinearMap-Injective, coe-RingHom-Injective,
-    coe-comp, coe-fn-Injective, coe-fn_inj, coe-id, coe-mk, coe-mk', coe-mks, coe-mul, coe-of_class,
-    coe-one, coe-pow, coe-restrict_scalars, coe-to_alg_hom, coe-to_alg_hom-Injective,
-    coe-to_alg_hom-mk, commutes, comp-id, comp-of_id, comp-to_alg_hom, comp-to_graded_ring_hom,
-    comp_apply, comp_assoc, congr_arg, congr_fun, default_apply, ext, ext_iff, fun_like,
-    graded_fun_like, id-comp, id-to_alg_hom, id_apply, map-mem, mk, mk-coe, monoid,
-    restrict_scalars-Injective, restrict_scalars-coe-LinearMap, restrict_scalars-to_alg_hom,
-    restrict_scalars_apply, to_add_monoid_hom-Injective, to_alg_hom-of_class, to_end_apply,
-    to_graded_ring_hom, to_graded_ring_hom-Injective, to_graded_ring_hom-of_class,
-    to_monoid_hom-Injective, to_mul-mul, to_one-one, unique
-unfoldable pub from mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom use
-    comp, id, mk', of_class, restrict_scalars, to_end
-pub from mathlib.RingTheory.GradedAlgebra.TensorProduct.GradedAlgHom use
-    include_right_apply, lift_equiv-tmul, lift_equiv_symm_apply
-unfoldable pub from mathlib.RingTheory.GradedAlgebra.TensorProduct.GradedAlgHom use
-    include_right, lift_equiv
+pub from mathlib.Algebra.DirectSum.Algebra.GradedMonoid use
+    is_scalar_tower_right, smul_comm_class_right
+unfoldable pub from mathlib.Algebra.GradedMonoid use GradedMonoid
+pub from mathlib.Algebra.GradedMonoid.GradedMonoid use
+    GCommMonoid, GCommMonoid-to_g_monoid, GMonoid, GMonoid-gnpow, GMonoid-to_g_mul,
+    GMonoid-to_g_one, GMul, GMul-mul, GOne, GOne-one, List-prod-map-eq-d_prod, fst-mul, fst-one,
+    fst-pow, fst-smul, has_smul, inhabited, is_scalar_tower, list_prod-of_fn-eq-d_prod,
+    mk-List-d_prod, mk-mul-mk, mk-pow, mk-zero-pow, mk-zero-smul, mul_action, nat_pow, smul-mk,
+    smul_comm_class, snd-mul, snd-one, snd-pow, snd-smul
+unfoldable pub from mathlib.Algebra.GradedMonoid.GradedMonoid use
+    coded, mk, mk_zero_monoid_hom, unwrap, wrap
+pub from mathlib.Algebra.GradedMulAction.GradedMonoid use GMulAction, GsMul, GsMul-smul, mk-smul-mk
+pub mod GCommMonoid where
+  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GCommMonoid use
+      coded, mul_comm, of_defaults, to_comm_monoid
+pub mod GMonoid where
+  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid use
+      coded, gnpow-succ', gnpow-zero', gnpow_rec-succ, gnpow_rec-zero, mul-one, mul_assoc,
+      of_defaults, one-mul, to_monoid
+  pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMonoid use to_g_mul_action
+  unfoldable pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid use gnpow_rec
+pub mod GMul where
+  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GMul use coded, to_mul
+  pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMul use to_gsmul
+pub mod GMulAction where
+  pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMulAction use
+      coded, mul-smul, one-smul, to_gsmul, to_mul_action
+pub mod GOne where
+  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GOne use coded, to_one
+pub mod GradeZero where
+  pub from mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero use
+      comm_monoid, monoid, mul, mul_action, one, smul, smul-eq-mul
+pub mod GsMul where
+  pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GsMul use coded, to_smul
 
 -- ── rulesets
-pub ruleset simps = (mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-comp,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-id,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-mk,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-mk',
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-mul,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-of_class,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-one,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-pow,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-restrict_scalars,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.coe-to_alg_hom,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.commutes,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.comp-id,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.comp_apply,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.default_apply,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.id-comp,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.id-to_alg_hom,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.id_apply,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.mk-coe,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.restrict_scalars-coe-LinearMap,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.restrict_scalars-to_alg_hom,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.restrict_scalars_apply,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.to_alg_hom-of_class,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.to_end_apply,
-    mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom.to_graded_ring_hom-of_class,
-    mathlib.RingTheory.GradedAlgebra.TensorProduct.GradedAlgHom.include_right_apply,
-    mathlib.RingTheory.GradedAlgebra.TensorProduct.GradedAlgHom.lift_equiv-tmul,
-    mathlib.RingTheory.GradedAlgebra.TensorProduct.GradedAlgHom.lift_equiv_symm_apply)
+pub ruleset simps = (mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid.gnpow_rec-succ,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GMonoid.gnpow_rec-zero,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-mul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-one,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-pow,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.fst-smul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.mk-zero-pow,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.mk-zero-smul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-mul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-one,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-pow,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.snd-smul)
+
+pub ruleset unmarked = (mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.comm_monoid,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.monoid,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.mul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.mul_action,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.one,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.GradeZero.smul,
+    mathlib.Algebra.GradedMonoid.GradedMonoid.nat_pow)

@@ -1,25 +1,95 @@
-error: an alignment is a power of two, up to 4096
- --> alignments.rs:4:8
-  |
-4 | #[repr(align(3))]
-  |        ^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an alignment is a power of two, up to 4096
- --> alignments.rs:7:8
-  |
-7 | #[repr(align(8192))]
-  |        ^^^^^^^^^^^
+// A message names the type, the field or the variable that is at fault.
 
-error: not supported yet: a `repr` other than a struct's `C`, `transparent` or `align`, or an enum's integer type of up to 64 bits
-  --> alignments.rs:10:8
-   |
-10 | #[repr(align(8))]
-   |        ^^^^^^^^
+use std::cell::Cell;
 
-error: `transparent` has to be the only `repr`, and all fields but one have to be `()` or `PhantomData`
-  --> alignments.rs:16:8
-   |
-16 | #[repr(transparent, align(8))]
-   |        ^^^^^^^^^^^
+struct Opaque;
 
-found 4 errors
+#[derive(Clone)]
+struct Pair {
+    pub left: u8,
+    right: Opaque,
+    pub last: u8,
+}
+
+#[derive(PartialEq)]
+enum Token {
+    End,
+    Word(u8, Option<Opaque>),
+}
+
+mod wire {
+    pub struct Opaque;
+}
+
+fn namesakes(it: Option<wire::Opaque>) -> Option<Opaque> {
+    it
+}
+
+fn associated<C: IntoIterator>(it: C::Item) -> <C::Item as Iterator>::Item
+where
+    C::Item: Iterator,
+{
+    it
+}
+
+fn wide(it: (&str,)) -> &mut [u8] {
+    it
+}
+
+fn method_behind_a_bound(it: Vec<Option<Opaque>>) {
+    it.clone();
+}
+
+trait Pick<T> {
+    fn pick(self) -> Option<T>;
+}
+
+impl Pick<u8> for Opaque {
+    fn pick(self) -> Option<u8> {
+        None
+    }
+}
+
+impl Pick<u16> for Opaque {
+    fn pick(self) -> Option<u16> {
+        None
+    }
+}
+
+fn undecided() -> Option<()> {
+    let _picked = Opaque.pick()?;
+    None
+}
+
+struct Tally {
+    next: Option<Box<Tally>>,
+    count: Cell<u32>,
+}
+
+fn read(_tally: &Tally, _step: u32) {}
+
+fn share(_task: impl Fn() + Send) {}
+
+fn capture(step: u32, tally: Tally) {
+    share(|| read(&tally, step));
+}
+
+fn changes(mut count: u32) {
+    let task = move || count += 1;
+    share(task);
+}
+
+fn one_error(it: Opaque) {
+    if let Some((tally, _)) = it.parts() {
+        read(tally, 0);
+    }
+}
+
+fn one_more_error(it: Opaque) {
+    if let Token::Word(first, _) = it.token() {
+        let _: &u8 = first;
+    }
+}

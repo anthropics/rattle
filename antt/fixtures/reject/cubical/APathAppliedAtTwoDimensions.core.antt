@@ -1,7 +1,18 @@
--- expect: reject [ExpectedPath] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, the elimination rule: `Γ ⊢ r̄ : 𝕀ⁿ`, as many dimensions as the type binds, and no more.
+-- A path that is bound by a let under a let is applied to an endpoint.
 
-bad : (A : Type 0) (p : Ext (i. A) []) (k : 𝕀) → A
-bad = λ A p (k : 𝕀). p @ k k
+axiom A : Type 0
+
+axiom a : A
+
+axiom b : A
+
+axiom P : A → Type 0
+
+U : Type 0
+U = {}
+
+t : P a → U
+t = λ x. let p : Path A a a = (let q : A = a in ⟨_⟩ q) in let y : P (p @ 0) = x in let z : P b = y in record {}

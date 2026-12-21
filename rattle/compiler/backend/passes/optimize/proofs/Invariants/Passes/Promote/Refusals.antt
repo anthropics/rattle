@@ -2,15 +2,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Refusals {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Scope {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Promote.CheckingSteps use CanCheck
-from Rattle.mir_optimizer.specs.Promote.Refusing use AreParts
+from Rattle.mir_optimizer.specs.Promote.Marking use mark_of
+from std.Path use ◌≡◌
 
-abbrev pub passes-promote-refusals-walk_leaves : goal.passes-promote-refusals-walk_leaves-given {0}
-passes-promote-refusals-walk_leaves = record {
-  loop-rest = λ now. record {
-    ready : CanCheck now.plan.now now.rest;
-    parts : AreParts now.plan.now now.refused.old;
-  };
+abbrev pub passes-promote-scope-reach : goal.passes-promote-scope-reach-given {0}
+passes-promote-scope-reach = record {
+  loop-marks = λ now. (other : ℕ) → mark_of now.marks.old other ≡ mark_of now.args.marks.old other;
 }

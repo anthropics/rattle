@@ -1,10 +1,21 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-# Runs each build of the program in each way that it panics.
-for program; do
-  for way in add borrow divide index key radix range remove sum unwrap within zero; do
-    "$program" $way 2>&1 | cat
-  done 2> /dev/null | diff "$(dirname "$0")/messages.txt" - || exit
-done
+panicked at tests/dialect/messages/src/main.rs:16:18:
+attempt to add with overflow
+panicked at tests/dialect/messages/src/main.rs:17:27:
+RefCell already borrowed
+panicked at tests/dialect/messages/src/main.rs:18:21:
+attempt to divide by zero
+panicked at tests/dialect/messages/src/main.rs:19:20:
+index out of bounds
+panicked: no entry found for key
+panicked: the radix is out of range
+panicked at tests/dialect/messages/src/main.rs:22:20:
+range out of bounds, or not on a char boundary
+panicked at tests/dialect/messages/src/main.rs:23:27:
+index out of bounds
+panicked: attempt to add with overflow
+panicked at tests/dialect/messages/src/main.rs:25:33:
+called `Result::unwrap()` on an `Err` value: ParseIntError { kind: InvalidDigit }
+panicked at tests/dialect/messages/src/main.rs:27:19:
+range out of bounds
+panicked at tests/dialect/messages/src/main.rs:30:25:
+the size must not be zero

@@ -2,60 +2,139 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Convention {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Delay {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use At
 use Rattle.o3_emit.crate.given {𝓁} as goal
-from Rattle.o3_emit.specs.Internal use AreSeen, IsNamed, LinesMatch, is_gpr
-from Rattle.x64_layout_theory.specs.Laid use Each
-from native.List use take
-from std.Bool use false
-from std.List use map
+from Rattle.o3_emit.specs.Pieces use AreBelow, AreTrees, JoinBelow
+from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub convention-are_named : goal.convention-are_named-given {0}
-convention-are_named = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. Each (IsNamed now.graph.now) (take item-index now.items.now);
+abbrev pub delay-count_checks : goal.delay-count_checks-given {0}
+delay-count_checks = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub convention-are_registers : goal.convention-are_registers-given {0}
-convention-are_registers = record {
+abbrev pub delay-count_ends : goal.delay-count_ends-given {0}
+delay-count_ends = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. length now.ends ≡ length now.pieces.now;
+}
+
+abbrev pub delay-count_moves : goal.delay-count_moves-given {0}
+delay-count_moves = record {
+  loop-link = λ now. loops.Counted now.link-iterator-initial now.link-iterator λ link-index. Unit;
+  loop-group = λ now.
+      loops.Ranged now.group-initial (λ at. now.group-initial ≤ now.group-end → at ≤ now.group-end)
+        now.group λ group-at. Unit;
+}
+
+abbrev pub delay-count_runs : goal.delay-count_runs-given {0}
+delay-count_runs = record {
+  loop-sweep = λ now.
+      loops.Ranged now.sweep-initial (λ at. now.sweep-initial ≤ now.sweep-end → at ≤ now.sweep-end)
+        now.sweep
+        λ sweep-at.
+          (length now.runs ≡ length now.pieces.now) × (length now.first ≡ length now.pieces.now);
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
-        λ index-at. take index-at now.locations.now ≡ map At.Gpr (take index-at now.numbers.now);
+        λ index-at.
+          (length now.runs ≡ length now.pieces.now) × (length now.arrivals ≡ length now.pieces.now);
+  loop-index-2 = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-2-at. length now.first ≡ length now.pieces.now;
 }
 
-abbrev pub convention-are_seen : goal.convention-are_seen-given {0}
-convention-are_seen = record {
+abbrev pub delay-dispatch : goal.delay-dispatch-given {0}
+delay-dispatch = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreSeen (take index-at now.real.now) (take index-at now.seen.now);
+        now.index λ index-at. Unit;
 }
 
-abbrev pub convention-calls_match : goal.convention-calls_match-given {0}
-convention-calls_match = record {
-  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
-      Each
-        (λ block.
-          LinesMatch now.graph.now now.signatures.now (rows now.function.now.insts block.insts))
-        (take block-index now.block-iterator-initial);
+abbrev pub delay-group : goal.delay-group-given {0}
+delay-group = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. (length now.parents ≡ index-at) × AreTrees now.parents;
+  loop-index-2 = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-2-at. (length now.parents ≡ length now.pieces.now) × AreTrees now.parents;
+  loop-index-3 = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-3-at.
+          (length now.parents ≡ length now.pieces.now)
+          × AreTrees now.parents
+          × (length now.groups ≡ index-3-at)
+          × AreBelow (length now.pieces.now) now.groups;
 }
 
-abbrev pub convention-has_register : goal.convention-has_register-given {0}
-convention-has_register = record {
-  loop-location = λ now.
-      loops.Counted now.location-iterator-initial now.location-iterator λ location-index.
-        Each (λ it. is_gpr now.number it ≡ false) (take location-index now.locations.now);
+abbrev pub delay-keep_frame : goal.delay-keep_frame-given {0}
+delay-keep_frame = record {
+  loop-framed = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ framed-at. Unit;
+  loop-link = λ now. loops.Counted now.link-iterator-initial now.link-iterator λ link-index. Unit;
 }
 
-abbrev pub convention-lines_match : goal.convention-lines_match-given {0}
-convention-lines_match = record {
-  loop-line = λ now.
-      loops.Counted now.line-iterator-initial now.line-iterator
-        λ line-index. LinesMatch now.graph.now now.signatures.now (take line-index now.lines.now);
+abbrev pub delay-link : goal.delay-link-given {0}
+delay-link = record {
+  loop-next = λ now.
+      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
+        now.next λ next-at. JoinBelow (length now.pieces.now) now.links;
+}
+
+abbrev pub delay-mark_unchecked : goal.delay-mark_unchecked-given {0}
+delay-mark_unchecked = record {
+  loop-pieces = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ pieces-at. Unit;
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub delay-needs : goal.delay-needs-given {0}
+delay-needs = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. length now.framed ≡ length now.pieces.now;
+  loop-index-2 = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-2-at. length now.framed ≡ length now.pieces.now;
+}
+
+abbrev pub delay-root : goal.delay-root-given {0}
+delay-root = record { loop-parents = λ now. AreTrees now.parents.old × now.at ≤ now.args.piece }
+
+abbrev pub delay-spread_frame : goal.delay-spread_frame-given {0}
+delay-spread_frame = record {
+  loop-framed = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ framed-at. Unit;
+  loop-link = λ now. loops.Counted now.link-iterator-initial now.link-iterator λ link-index.
+      (length now.saves ≡ length now.framed.old) × (length now.costs ≡ length now.framed.old);
+  loop-group = λ now.
+      loops.Ranged now.group-initial (λ at. now.group-initial ≤ now.group-end → at ≤ now.group-end)
+        now.group λ group-at. Unit;
+}
+
+abbrev pub delay-write : goal.delay-write-given {0}
+delay-write = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. length now.by_piece ≡ index-at;
+  loop-marks = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ marks-at. Unit;
+  loop-home = λ now. loops.Counted now.home-iterator-initial now.home-iterator λ home-index. Unit;
 }

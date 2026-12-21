@@ -1,127 +1,238 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operations on 32 bits, with their errors as reals.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌/◌, ◌^◌
-from RattleFloats.Ieee use Float, binary32, mul_add, odd, of_bits, sub
-from RattleFloats.Proofs.FloatOps use
-    Gives, HasVal-of_HasValue, Made, mul_add_made, round_gives, sub_made
-from RattleFloats.Proofs.Fractions use nat-mul-//
-from RattleFloats.Proofs.Held use abs_cases
-from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects
-from RattleFloats.Proofs.Rounding use fl_error_in_binade, reach
-from RattleFloats.Rounds use real
+-- What `exp2` hands to `settled` is near enough.
+from Prim.Native.Nat use ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.ExpTaylor use exp_taylor
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Polynomials use
+    is_within, polynomial, within
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use of_abs, rat_in, to_abs
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Operations use
+    Near, constant, fused, gives, less, rounded, sides, single
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Horner use horner
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use ln_2_near
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_reduced
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary.Functions use exp2, ln_2
+from Rattle.core.specs.Numbers.Elementary.Models.Settled use IsOnly, Settles, exponent
+from RattleFloats.Ieee use Float, add, binary32, fin, fits, inf, mul_add, nan, sub
+from RattleFloats.Proofs.ErrorFree use add-fits
+from RattleFloats.Proofs.Exact use fl-val, sterbenz
+from RattleFloats.Proofs.FloatOps use Made, add_made, sub_val
+from RattleFloats.Proofs.Held use fl_nearest
+from RattleFloats.Proofs.Real use rat-add, rat-sub, rat_mono, ℝ_algebra
+from RattleFloats.Proofs.Rounding use fl_error_of_result
+from RattleFloats.Proofs.Rounds use Float-discrete, bounds_of_Within
+from RattleFloats.Rounds use RoundsWithin, real
 use RattleFloats.Solve.Rat as Rat
-from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌
-from RattleFloats.Support.Numbers use eqb, leb, pow_pos
-from RattleFloats.Value use IsFinite, largest, step, val
-from RattleSep.Proofs.Ieee.Exact use odd_sign
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, fl, val
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits
+from reals.Analysis.Exp use exp, exp_nonneg
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use rat, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌
+from reals.Field.CompleteField use rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use ≤±-mul
+from reals.Rational.Dec use T
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, ◌//◌
-from reals.Rational.RatLaws use ≤_antisymm
-from std.Bool use false
+from reals.Rational.Rat use computes, nat, ℚ, ◌//◌
+from reals.Rational.RatLaws use ℚ_algebra, ≤_antisymm
+from reals.Solver.Order use abs_of_nonneg
+from reals.Solver.Poly use var
+from reals.Solver.Ring use eval
+from std.HLevel use dec→stable
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev pub single : ℕ → Float
-single = of_bits binary32
+-- ---- The shift
 
--- x is finite, and its value is within an error of v.
-pub record Near (x : Float) (v : ℝ) (error : ℚ) : Type 0 where
-  pub finite : IsFinite x
-  pub close : real x - v ≤± rat error
+abbrev pub shift : Float
+shift = single 0x46c00000
 
-pub constant : (bits : ℕ) (q : ℚ)
-    → Q.◌≤◌ (val (single bits)) q × Q.◌≤◌ q (val (single bits))
-    → real (single bits) ≡ rat q
-constant bits q (below, above) = ap rat (≤_antisymm _ _ below above)
+shifting : {shifted : Float} {q : ℚ} (v : ℝ)
+    → Made binary32 shifted q
+    → rat q ≡ v + real shift
+    → T (fits binary32 shifted)
+    → IsFinite shifted
+    → exponent shifted ≤± rat (125 // 1)
+    → let k = sub binary32 shifted shift in
+      IsFinite k × (real k ≡ exponent shifted) × (v - exponent shifted ≤± rat (1 // 1024))
+shifting {shifted} {q} v made is fit finite range =
+    let size : val shift ≡ 24576 // 1 = unfold val computes in ≤_antisymm _ _ tt tt in
+    let ends = sides _ (rat-sub (val shifted) (24576 // 1)) range & size in
+    let value = (gives made (inr finite)).1 in
+    let rough =
+      fl_error_of_result binary32 q
+      & abs_of_nonneg ℚ_algebra (fl binary32 q)
+          (Rat.lin (ends & value) (reify atom) unfold follows in tt)
+      & value
+      & ends in
+    let close = rounded 140 (nat 25000) (unfold computes in (tt, tt)) made is (
+      lin
+        (rat_mono Q.𝟘 q (Rat.lin rough (reify atom) unfold follows in tt)
+          & rat_mono q (nat 25000) (Rat.lin rough (reify atom) unfold follows in tt)
+          & of_≡ is)
+        (reify atom) unfold follows in tt) in
+    let difference =
+      sub_val binary32 shifted shift finite tt (Rat.lin ends (reify atom) unfold follows in tt) in
+    let exact =
+      sterbenz binary32 shifted shift fit (of_bits-fits binary32 0x46c00000) finite tt
+        (Rat.lin ends (reify atom) unfold follows in tt)
+        (Rat.lin ends (reify atom) unfold follows in tt) in
+    (difference.0, ap rat (difference.1 ∙ exact ∙ ap (Q.◌-◌ (val shifted)) size) ∙ rat-sub _ _,
+      lin (close.close & of_≡ (ap (rat {R = ℝ}) size)) (reify atom) unfold follows in tt)
 
--- The leading digit of n carries into the exponent's field.
-pub normal : (k n bits : ℕ)
-    → (bits ≡ N.◌+◌ (N.◌*◌ k (2 ^ 23)) n) × N.◌≤◌ (2 ^ 23) n × N.◌<◌ n (2 ^ 24) × N.◌≤◌ k 253
-    → IsFinite (single bits) × (real (single bits) ≡ rat (nat n) * rat (step binary32 k))
-normal k n bits (is, low, high, short) =
-    let sign : leb (2 ^ 31) bits ≡ false = grind_qf in
-    let exponent : bits % 2 ^ 31 / 2 ^ 23 ≡ suc k = omega in
-    let ordinary : eqb (suc k) 255 ≡ false = grind_qf in
-    let digits : N.◌+◌ (2 ^ 23) (bits % 2 ^ 23) ≡ n = omega in
-    let shape : single bits ≡ odd 24 false n k 149 = rw (sign, exponent, ordinary, digits) refl in
-    let (finite, value) = HasVal-of_HasValue _ _ _ _ (pow_pos 149) (odd_sign 24 false n k 149) in
-    (subst IsFinite (sym shape) finite,
-      ap rat (ap val shape ∙ value ∙ sym (nat-mul-// n _ _)) ∙ rat-mul _ _)
+-- ---- The series
 
-pub gives : {r : Float} {q : ℚ} → Made binary32 r q → Gives binary32 r q
-gives (s, a, c, positive, result, value) =
-    subst₂ (Gives binary32) (sym result) (sym value) (round_gives binary32 s a c positive)
+quadratic : (z : ℝ)
+    → z ≤± rat (679 // 1000000)
+    → exp z - (𝟙 + z + rat (1 // 2) * z * z) ≤± rat (53 // 1000000000000)
+quadratic z small =
+    let terms = [ Q.𝟘, Q.𝟘, Q.𝟘, 1 // 6, 1 // 24, 1 // 120, 1 // 720 ] in
+    let rest : horner terms z ≤± rat (525 // 10000000000000) =
+      unfold eval in
+      within (polynomial terms (var 0)) (Q.neg (679 // 1000000)) (679 // 1000000)
+        (525 // 10000000000000) (unfold is_within computes in tt) z
+        (lin small (reify atom) unfold follows in tt) in
+    lin (exp_taylor z _ small (lin tt (reify atom) unfold follows in tt) & rest) (reify atom)
+      unfold follows in tt
 
-pub sides :
-    {q : ℚ} {v : ℝ} (most : ℚ) → rat q ≡ v → v ≤± rat most → Q.◌≤◌ Q.𝟘 (Q.◌+◌ q most) × Q.◌≤◌ q most
-sides {q} most is size =
-    (rat_reflects _ _
-        (lin (size & of_≡ is & of_≡ (rat-add q most)) (reify atom) unfold follows in tt),
-      rat_reflects _ _ (lin (size & of_≡ is) (reify atom) unfold follows in tt))
+product : (rest slope z : ℝ)
+    → z ≤± rat (679 // 1000000)
+    → rest - z ≤± rat (61 // 1000000000000)
+    → slope - (𝟙 + rat (1 // 2) * z) ≤± rat (18 // 100000000)
+    → rest * slope - (z + rat (1 // 2) * z * z) ≤± rat (19 // 100000000000)
+product rest slope z small first second =
+    lin
+      (first
+        & ≤±-mul _ _ _ _ first small
+        & ≤±-mul _ _ _ _ second small
+        & ≤±-mul _ _ _ _ first second)
+      (reify atom) unfold follows in tt
 
-abbrev pub half_step : ℕ → ℚ
-half_step j = Q.◌*◌ (1 // 2) (step binary32 j)
+no_other : {shifted rest slope result other : Float} {found : Option Float} (x z : ℝ)
+    → Settles shifted rest slope found
+    → found ≡ some result
+    → x ≡ exponent shifted * ln_2 + z
+    → z ≤± rat (679 // 1000000)
+    → IsFinite rest × IsFinite slope
+    → real rest * real slope - (z + rat (1 // 2) * z * z) ≤± rat (19 // 100000000000)
+    → RoundsWithin binary32 52 (exp x) other
+    → result ≡ other
+unfolding Settles RoundsWithin
+no_other {shifted} {rest} {slope} {result} {other} x z settles is reduced small (R, S) close
+      rounds =
+    let square = ≤±-mul _ _ _ _ small small in
+    let near : exp z - (𝟙 + real rest * real slope) ≤± rat (243 // 1000000000000) =
+      lin (quadratic z small & close) (reify atom) unfold follows in tt in
+    let slight : real rest * real slope ≤± rat (68 // 100000) =
+      lin (small & square & close) (reify atom) unfold follows in tt in
+    let positive : 𝟘 ≤ exp2 (exponent shifted) = exp_nonneg _ in
+    let facts =
+      (near & slight) ✕ positive
+      & positive
+      & of_≡ (exp_reduced _ _ _ reduced)
+      & of_≡ (abs_of_nonneg ℝ_algebra _ (exp_nonneg x)) in
+    dec→stable (Float-discrete result other) λ differ. rounds λ (q, within, rounded). differ (
+      (settles result is).2 R S slight q
+        (lin (facts & bounds_of_Within 52 _ q within) (reify atom) unfold follows in tt)
+      ∙ rounded)
 
--- Numbers up to this size have steps of 2 ^ (j - 149) at most.
-abbrev pub Below : ℕ → ℚ → Type 0
-Below j most =
-    Q.◌≤◌ (Q.◌+◌ most (step binary32 0)) (reach binary32 j) × Q.◌≤◌ most (largest binary32)
+-- ---- The two functions
 
-mod _ (j : ℕ) (most : ℚ) (below : Below j most) where
-  pub rounded : {r : Float} {q : ℚ} {v : ℝ}
-      → Made binary32 r q
-      → rat q ≡ v
-      → v ≤± rat most
-      → Near r v (half_step j)
-  rounded {r} {q} made is size =
-      let range = sides most is size & below in
-      let (finite, value) = gives made (inl (Rat.lin range (reify atom) unfold follows in tt)) in
-      let error = fl_error_in_binade binary32 j q (elim (abs_cases q) [
-        | inl it ↦ Rat.lin (range & it.1) (reify atom) unfold follows in tt
-        | inr it ↦ Rat.lin (range & it.1) (reify atom) unfold follows in tt
-      ]) in
-      let up =
-        rat_mono (val r) (Q.◌+◌ q (half_step j))
-          (Rat.lin (error & value) (reify atom) unfold follows in tt) in
-      let down =
-        rat_mono q (Q.◌+◌ (val r) (half_step j))
-          (Rat.lin (error & value) (reify atom) unfold follows in tt) in
-      record {
-        finite = finite;
-        close =
-            lin
-              (up
-                & down
-                & of_≡ is
-                & of_≡ (rat-add q (half_step j))
-                & of_≡ (rat-add (val r) (half_step j)))
-              (reify atom) unfold follows in tt;
-      }
+abbrev pub lift : Float
+lift = single 0x21800000
 
-pub fused_is :
-    (x y z : Float) → rat (Q.◌+◌ (Q.◌*◌ (val x) (val y)) (val z)) ≡ real x * real y + real z
-fused_is x y z = rat-add _ _ ∙ ap (λ v. v + real z) (rat-mul _ _)
+-- Rounding takes the sum no farther than back to x.
+lifted : (x : Float)
+    → T (fits binary32 x)
+    → IsFinite x
+    → real x ≤± rat (126 // 1)
+    → Near (add binary32 x lift) (real x) (1 // (2 ^ 59))
+lifted x fit X size =
+    let y = val (add binary32 x lift) in
+    let small : val lift ≡ 1 // (2 ^ 60) = unfold val computes in ≤_antisymm _ _ tt tt in
+    let ends = sides _ refl size & small in
+    let (finite, value) =
+      gives (add_made binary32 x lift X tt)
+        (inl (Rat.lin ends (reify atom) unfold follows in tt)) in
+    let facts =
+      value
+      & small
+      & of_abs _ _
+          (fl_nearest binary32 (Q.◌+◌ (val x) (val lift)) (val x) (fl-val binary32 x fit X))
+      & to_abs (Q.◌-◌ (val x) (Q.◌+◌ (val x) (val lift))) (1 // (2 ^ 60))
+          (Rat.lin small (reify atom) unfold follows in tt) in
+    record {
+      finite = finite;
+      close =
+          lin
+            (rat_in (Q.◌-◌ y (val x)) (1 // (2 ^ 59))
+                (Rat.lin facts (reify atom) unfold follows in tt)
+              & of_≡ (rat-sub y (val x)))
+            (reify atom) unfold follows in tt;
+    }
 
-pub fused : (j : ℕ) (most : ℚ)
-    → Below j most
-    → (x y z : Float) → IsFinite x
-    → IsFinite y
-    → IsFinite z
-    → real x * real y + real z ≤± rat most
-    → Near (mul_add binary32 x y z) (real x * real y + real z) (half_step j)
-fused j most below x y z X Y Z =
-    rounded j most below (mul_add_made binary32 x y z X Y Z) (fused_is x y z)
-
-pub less : (j : ℕ) (most : ℚ)
-    → Below j most
-    → (x y : Float) → IsFinite x
-    → IsFinite y
-    → real x - real y ≤± rat most
-    → Near (sub binary32 x y) (real x - real y) (half_step j)
-less j most below x y X Y = rounded j most below (sub_made binary32 x y X Y) (rat-sub _ _)
+pub only_exp2 : (x : Float) (found : Option Float)
+    → T (fits binary32 x)
+    → let rest = sub binary32 (add binary32 x lift) (sub binary32 (add binary32 x shift) shift) in
+      Settles
+        (add binary32 x shift)
+        rest
+        (mul_add binary32 rest (single 0x3e75fdf0) (single 0x3f317218))
+        found
+      → IsOnly (It.exp2 x) found
+unfolding IsOnly Settles
+only_exp2 (nan _ _ _) _ _ settles result _ is _ = absurd (settles result is).0
+only_exp2 (inf _) _ _ settles result _ is _ = absurd (settles result is).0
+only_exp2 (fin s m e) _ fit settles result _ is rounds = go (fin s m e) fit tt settles is rounds
+  where
+    go : (x : Float)
+        → T (fits binary32 x)
+        → IsFinite x
+        → {found : Option Float} {result other : Float}
+        → let rest =
+            sub binary32 (add binary32 x lift) (sub binary32 (add binary32 x shift) shift) in
+          Settles
+            (add binary32 x shift)
+            rest
+            (mul_add binary32 rest (single 0x3e75fdf0) (single 0x3f317218))
+            found
+          → found ≡ some result
+          → RoundsWithin binary32 52 (exp2 (real x)) other
+          → result ≡ other
+    go x fit X {result} settles is =
+        let shifted = add binary32 x shift in
+        let r = sub binary32 (add binary32 x lift) (sub binary32 shifted shift) in
+        let s = mul_add binary32 r (single 0x3e75fdf0) (single 0x3f317218) in
+        let first = constant 0x3f317218 (0xb17218 // (2 ^ 24)) unfold val computes in (tt, tt) in
+        let second = constant 0x3e75fdf0 (0xf5fdf0 // (2 ^ 26)) unfold val computes in (tt, tt) in
+        let (finite, range, _) = settles result is in
+        let (K, exact, nearest) =
+          shifting (real x) (add_made binary32 x shift X tt) (rat-add _ _)
+            (add-fits binary32 x shift) finite range in
+        let z = (real x - exponent shifted) * ln_2 in
+        let moved = lifted x fit X (lin (nearest & range) (reify atom) unfold follows in tt) in
+        let rest =
+          less 116 (1 // 1000) (unfold computes in (tt, tt)) _ _ moved.finite K
+            (lin (nearest & of_≡ exact & moved.close) (reify atom) unfold follows in tt) in
+        let facts =
+          nearest
+          & ≤±-mul _ _ _ _ nearest ln_2_near
+          & of_≡ exact
+          & moved.close
+          & rest.close
+          & of_≡ first
+          & multiple (real r) (of_≡ second) in
+        let small : z ≤± rat (679 // 1000000) = lin facts (reify atom) unfold follows in tt in
+        let slope =
+          fused 125 (3 // 4) (unfold computes in (tt, tt)) r (single 0x3e75fdf0) (single 0x3f317218)
+            rest.finite tt tt (lin facts (reify atom) unfold follows in tt) in
+        let close =
+          product (real r * rat (0xb17218 // (2 ^ 24))) (real s * rat ((2 ^ 24) // 0xb17218)) z
+            small (lin facts (reify atom) unfold follows in tt)
+            (lin (facts & slope.close) (reify atom) unfold follows in tt) in
+        no_other _ z settles is (ring (reify atom) unfold alike in tt) small
+          (rest.finite, slope.finite) (lin close (reify atom) unfold follows in tt)

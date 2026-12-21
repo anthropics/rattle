@@ -1,2 +1,10 @@
-3 6 2 20
-false true
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "kept_pointers_proved",
+    const_eval = True,
+    deps = ["//library/std"],
+)

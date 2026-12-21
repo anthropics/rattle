@@ -1,10 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallsEarlierArgumentDependsOnAFieldOfALaterOneThroughAnIndex, but the match on `refl` forces one field of the first argument, `b`, to a term
--- over another field of the same argument, `a`. Two nodes, on the third argument and beneath it on the fourth; the first two arguments are in the
--- reach (matches §11.3, step 5; §11.5). Guards against a refusal as `NotYetSupported`.
--- Twin: ACallsFieldDependsOnAnotherFieldOfTheSameArgumentThroughAnEquationTwin.
+-- ACallsFieldDependsOnAnotherFieldOfTheSameArgumentThroughAnEquation with the two arguments on which `f` recurses declared first.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,7 +19,7 @@ p1 (p2 a b) = a
 abbrev q2 : P → ℕ
 q2 (p2 a b) = b
 
-abbrev f : (w : P) → Id ℕ (dbl (p1 w)) (q2 w) → ℕ → ℕ → ℕ
-f (p2 a b) refl zero zero = b
-f (p2 a b) refl zero (suc l) = f (p2 (suc a) (dbl (suc a))) refl zero l
-f (p2 a b) refl (suc j) l = f (p2 (suc a) (dbl (suc a))) refl j (suc l)
+abbrev f : ℕ → ℕ → (w : P) → Id ℕ (dbl (p1 w)) (q2 w) → ℕ
+f zero zero (p2 a b) refl = b
+f zero (suc l) (p2 a b) refl = f zero l (p2 (suc a) (dbl (suc a))) refl
+f (suc j) l (p2 a b) refl = f j (suc l) (p2 (suc a) (dbl (suc a))) refl

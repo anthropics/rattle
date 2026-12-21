@@ -1,408 +1,524 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each change of shape does to a tree's balance.
-mod Balance {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- The functions of `btree_map/node.rt` keep a tree balanced.
+from RattleGenerated.Prelude use ThisTarget
+mod Balanced {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use each_of_both, each_so
+from Rattle.core.specs.Traits.Iterator use YieldsLast
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.crate.proofs.Collections.Ordered.Balance {𝓁} use
+    MaySplit, are_level, around_so, dented_is_mended, each_around, each_drop, each_take,
+    forked_is_balanced, holds_own, is_ragged, is_settled, mended_is_ragged, merged_at,
+    refills_dented, refills_ragged, sibling, still_loose
+from Rattle.std.crate.proofs.Collections.Ordered.Changes {𝓁} use
+    alike_loses, dents, even_is_wide, is_wide, leaf_is_balanced, leaf_is_dented, leaf_is_settled,
+    loose_child, loses, loses_settles, only_child
+from Rattle.std.crate.proofs.Collections.Ordered.Counts {𝓁} use
+    child_of, empty_tree, full_child, has, is_inner, is_leaf, opened, parts, replaced, same_below,
+    shapes
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use
+    not_past, set_after_remove, set_then_insert, still_there
+from Rattle.std.crate.proofs.Collections.Ordered.Node {𝓁} use
+    collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-keeps
 from Rattle.std.specs.Collections.BTree use Each
 from Rattle.std.specs.Collections.Nodes.Balance use
-    Around, AreLevel, CanMerge, IsCut, Has, HasAtMost, IsBalanced, IsDented, IsFirm, IsFull,
-    IsInner, IsLeaf, IsLoose, IsMendedTo, IsRagged, IsSettled, IsShort, IsTree, Merges,
-    MergesChildren, Shape, Shrinks, SplitsChild, below, own, total, totals
-from native.List use drop, length, length-append, set, take
-from native.Nat use mul-le-mul_left, mul-suc, pow-suc
+    HasAtLeast, HasAtMost, IsBalanced, IsDented, IsFull, IsSettled, MergesChildren, Shape,
+    SplitsChild, below, own
+from Rattle.std.specs.Collections.Nodes use IsSplit, Node, PopsLast, node, shape_of
+from native.List use drop, length, lengths, map-drop, map-take, take
+from native.Nat use lt_of_not-le
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], map-append, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
+from std.Option use none
 from std.Path use ap, refl, subst, sym, ◌≡◌
 
--- ---- Each kind of balance implies the looser ones.
+mod _ {K V : Type 0} (whole : Node K V) (entries low high : List (K × V))
+    (children : List (Node K V)) (is : whole ≡ node entries children)
+    (counts : length low + 1 + length high ≡ length entries) where
+  pub halves : (height : ℕ) → IsBalanced height (shape_of whole)
+      → IsBalanced height (shape_of (node low (take (length low + 1) children)))
+        × IsBalanced height (shape_of (node high (drop (length low + 1) children)))
+  halves zero leaf =
+      let none : length children ≡ 0 = grind only (leaf.0, (opened whole entries children is).2) in
+      (is_leaf _ low _ refl (omega (none, lengths)), is_leaf _ high _ refl (omega (none, lengths)))
+  halves (suc height) balanced =
+      let made = opened whole entries children is in
+      let wide : length children ≡ length entries + 1 = grind only (made.0, made.2, balanced.0.0) in
+      let each : Each (IsFull height) (shapes children) = rw made.1 at balanced.1 in
+      (has _ low _ refl (omega (wide, counts, lengths)) (rw map-take (each_take _ _ each)),
+        has _ high _ refl (omega (wide, counts, lengths)) (rw map-drop (each_drop _ _ each)))
 
-pub is_settled : (height : ℕ) (it : Shape) → IsBalanced height it → IsSettled height it
-is_settled zero _ leaf = leaf
-is_settled (suc _) _ balanced = inl balanced
+sibling_is : (index value : ℕ) → (index ≡ 0 → value ≡ 1) → (¬ (index ≡ 0) → value ≡ index - 1) → value ≡ sibling index
+sibling_is zero _ first _ = first refl
+sibling_is (suc _) _ _ later = grind only later
 
-pub is_loose : (height : ℕ) (it : Shape) → IsFull height it → IsLoose height it
-is_loose height it full = (full.1, is_settled height it full.2)
+merged_at_is : (index value : ℕ) (is_split : Bool)
+    → (index ≡ 0 → value ≡ 0) → (is_split ≡ true → value ≡ index)
+    → (¬ (index ≡ 0) → is_split ≡ false → value ≡ index - 1)
+    → value ≡ merged_at index is_split
+merged_at_is zero _ _ first _ _ = first refl
+merged_at_is (suc _) _ true _ split _ = split refl
+merged_at_is (suc _) _ false _ _ later = grind only later
 
-pub is_ragged : (height : ℕ) (it : Shape) → IsSettled height it → IsRagged height it
-is_ragged zero _ leaf = leaf
-is_ragged (suc height) it (inl balanced) = (balanced.0, each_so _ _ (below it) (is_loose height) balanced.1)
-is_ragged (suc _) _ (inr chain) = chain.1
+may_split : (index : ℕ) (old new : Shape) (did : Bool)
+    → (did ≡ true → SplitsChild index 48 32 old new) → (did ≡ false → (new ≡ old) × HasAtMost index 48 old)
+    → MaySplit index old did new
+may_split _ _ _ true splits _ = splits refl
+may_split _ _ _ false _ stays = stays refl
 
-pub is_balanced : (height : ℕ) (it : Shape) → IsSettled height it → 0 < own it → IsBalanced height it
-is_balanced zero _ leaf _ = leaf
-is_balanced (suc _) _ (inl balanced) _ = balanced
-is_balanced (suc _) _ (inr chain) some = absurd (omega only (chain.0, some))
+still_has : (index : ℕ) (old new : Shape) (did : Bool)
+    → MaySplit (sibling index) old did new → 0 < own old → index ≤ own old
+    → merged_at index did < own new × own old ≤ own new × own new ≤ own old + 1
+still_has zero _ _ true split some _ = (omega only (split.0, some), omega only split.0, omega only split.0)
+still_has (suc _) _ _ true split _ inside = (omega only (split.0, inside), omega only split.0, omega only split.0)
+still_has zero _ _ false stays some _ = (grind only (stays.0, some), grind only stays.0, grind only stays.0)
+still_has (suc _) _ _ false stays _ inside = (grind only (stays.0, inside), grind only stays.0, grind only stays.0)
 
-pub is_firm : (height : ℕ) (it : Shape) → IsFull height it → IsFirm it
-is_firm height _ full = ((height, full.2), λ _. omega only full.0)
+dented_if_bare : (index height : ℕ) (it : Shape)
+    → IsDented index height it → HasAtMost index 14 it → (lower : ℕ) × IsDented index (suc lower) it
+dented_if_bare _ zero _ leaf sparse = absurd (grind only (leaf.0, sparse.1))
+dented_if_bare _ (suc height) _ dented _ = (height, dented)
 
-pub holds_own : (height : ℕ) (it : Shape) → IsBalanced height it → own it ≤ total it
-holds_own zero _ leaf = omega only leaf.1
-holds_own (suc _) _ balanced = omega only balanced.0.1
+needs_no_refill : (index : ℕ) (it : Shape)
+    → HasAtLeast index 15 it → (height : ℕ) → IsDented index height it → IsBalanced height it
+needs_no_refill _ _ _ zero leaf = leaf
+needs_no_refill index it full (suc _) dented = (dented.0,
+    each_around (below it) index (
+      around_so (below it) index (λ _ x. x) (λ x at short. (full x at, short.1, short.2)) (λ _ x. x) dented.2))
 
--- A node that has a child isn't at height 0.
-pub above : (Is : ℕ → Shape → Type 0) (Goal : ℕ → Type 0) (height : ℕ) (it : Shape)
-    → (Is 0 it → IsLeaf it)
-    → 0 < length (below it)
-    → Is height it
-    → ((lower : ℕ) → Is (suc lower) it → Goal (suc lower))
-    → Goal height
-above _ _ zero _ leaf some is _ = absurd (grind only ((leaf is).0, some))
-above _ _ (suc lower) _ _ _ is goal = goal lower is
+pub collections-btree_map-node-impl-Node-K-V-new-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-new-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-new-returns-clause-shape _ it =
+    rw (it.new.ensures.value, it.new-2.ensures.value) empty_tree
 
--- ---- Lists of children
+pub collections-btree_map-node-impl-Node-K-V-split-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-split-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-split-returns-clause-shape _ it =
+    let f = it.fields_of-self in
+    let low = it.borrow-pop_last.new in
+    let high = it.split_off-entries.result in
+    let made = opened _ f.entries f.children f.is in
+    let pops : it.borrow-split_off.new ≡ low ++ [ it.unwrap_unchecked-middle.result ] = grind in
+    let kept : it.start.result ≡ length low + 1 = grind (ap length pops, lengths) in
+    let counts : length low + 1 + length high ≡ length f.entries = grind kept in
+    let lower : it.args.self.new ≡ node low (take (length low + 1) f.children) = grind kept in
+    let upper : it.tail-children.result ≡ drop (length low + 1) f.children = grind kept in
+    let first = opened _ low _ lower in
+    let rest = opened (node high it.tail-children.result) high _ refl in
+    ((grind made.0, it.requires), grind (kept, first.0), grind (made.0, counts, rest.0, first.0),
+      rw (lower, upper) (halves _ f.entries low high f.children f.is counts),
+      rw (first.0, first.1, made.1) (map-take shape_of _ f.children),
+      rw (first.0, rest.1, made.1, upper) (map-drop shape_of _ f.children))
 
-mod _ {P : Shape → Type 0} where
-  pub each_at : (list : List Shape) (i : ℕ) (x : Shape) → Each P list → HasAt list i x → P x
-  each_at [] _ _ _ at = absurd (grind only at)
-  each_at (first ∷ _) zero x each at = subst P (grind only at) each.0
-  each_at (_ ∷ rest) (suc i) x each at = each_at rest i x each.1 at
+pub collections-btree_map-node-impl-Node-K-V-split_child-at_mut-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-at_mut-requires-goal
+collections-btree_map-node-impl-Node-K-V-split_child-at_mut-requires _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    grind (made, it.requires.inside.0.0, (parts it.args.self.old).0)
 
-  pub each_take : (i : ℕ) (list : List Shape) → Each P list → Each P (take i list)
-  each_take zero _ _ = tt
-  each_take (suc _) [] _ = tt
-  each_take (suc i) (_ ∷ rest) each = (each.0, each_take i rest each.1)
+pub collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-inner :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-inner-goal
+collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-inner _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    is_inner _ f.entries _ it.end-self (grind (made, it.requires.inside.0.0, lengths))
 
-  pub each_drop : (i : ℕ) (list : List Shape) → Each P list → Each P (drop i list)
-  each_drop zero _ each = each
-  each_drop (suc _) [] _ = tt
-  each_drop (suc i) (_ ∷ rest) each = each_drop i rest each.1
+pub collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-stays :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-stays-goal
+collections-btree_map-node-impl-Node-K-V-split_child-returns-else-split-clause-stays _ it _ =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let stays : IsSplit it.args.most it.args.kept child.old child.new none =
+      rw it.in-None.is at it.split-middle.ensures.shape in
+    (grind (same_below f.entries f.children it.args.index child.old child.new it.at_mut.ensures.value (ap shape_of
+        stays.1)),
+      (shape_of child.old, child_of _ f.entries f.children _ child.old f.is it.at_mut.ensures.value,
+        grind only (stays.0, (parts child.old).0)))
 
-  pub each_set : (list : List Shape) (i : ℕ) (x : Shape) → Each P list → P x → Each P (set list i x)
-  each_set [] _ _ _ _ = tt
-  each_set (_ ∷ _) zero _ each new = (new, each.1)
-  each_set (_ ∷ rest) (suc i) x each new = (each.0, each_set rest i x each.1 new)
+pub collections-btree_map-node-impl-Node-K-V-split_child-overflow_add-index :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-overflow_add-index-goal
+collections-btree_map-node-impl-Node-K-V-split_child-overflow_add-index _ it =
+    grind (not_past it.fields_of-self.children it.args.index _ it.at_mut.ensures.value)
 
-  pub each_split : (list : List Shape) (i : ℕ) (lower upper : Shape)
-      → Each P list → P lower → P upper
-      → Each P (take i list ++ lower ∷ upper ∷ drop (suc i) list)
-  each_split list i lower upper each low up =
-      each_of_both P (take i list) (lower ∷ upper ∷ drop (suc i) list) (each_take i list each)
-        (low, (up, each_drop (suc i) list each))
+pub collections-btree_map-node-impl-Node-K-V-split_child-insert-allowed :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-insert-allowed-goal
+collections-btree_map-node-impl-Node-K-V-split_child-insert-allowed _ it cause =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    grind (made, it.requires.inside.0.0, (parts it.args.self.old).0, lengths)
 
-mod _ {Before At After : Shape → Type 0} where
-  pub around_at : (list : List Shape) (i : ℕ) (x : Shape) → Around Before At After i list → HasAt list i x → At x
-  around_at (first ∷ _) zero x around at = subst At (grind only at) around.0
-  around_at (_ ∷ rest) (suc i) x around at = around_at rest i x around.1 at
-  around_at [] _ _ _ at = absurd (grind only at)
+pub collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-inner :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-inner-goal
+collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-inner _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    is_inner _ _ _ it.end-self (grind (made, it.requires.inside.0.0, (parts it.args.self.old).0, lengths))
 
-  pub around_inside : (list : List Shape) (i : ℕ) → Around Before At After i list → i < length list
-  around_inside (_ ∷ _) zero _ = grind only
-  around_inside (_ ∷ rest) (suc i) around = grind only (around_inside rest i around.1)
-  around_inside [] _ around = absurd around
+pub collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-splits :
+    needs.collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-splits-goal
+collections-btree_map-node-impl-Node-K-V-split_child-returns-clause-splits _ it _ =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    let child = it.at_mut.result in
+    let index = it.args.index in
+    let upper = it.in-Some.field-0.1 in
+    let now = opened _ _ _ it.end-self in
+    let at = it.at_mut.ensures.value in
+    let children : it.borrow-insert.new ≡ take index f.children ++ child.new ∷ upper ∷ drop (suc index) f.children =
+      grind (set_then_insert f.children index child.old child.new upper at) in
+    (grind (made.0, now.0, (parts it.args.self.old).0, lengths), shape_of child.old, shape_of child.new, shape_of upper,
+      child_of _ f.entries f.children index child.old f.is at, rw it.in-Some.is at it.split-middle.ensures.shape,
+      rw (now.1, made.1, children, map-append, map-take, map-drop) refl)
 
-  pub around_set : {New : Shape → Type 0} (list : List Shape) (i : ℕ) (x : Shape)
-      → Around Before At After i list → New x → Around Before New After i (set list i x)
-  around_set (_ ∷ _) zero _ around new = (new, around.1)
-  around_set (_ ∷ rest) (suc i) x around new = (around.0, around_set rest i x around.1 new)
-  around_set [] _ _ around _ = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-shape _ it =
+    let f = it.fields_of-self in
+    let u = it.fields_of-upper in
+    let lower = opened _ f.entries f.children f.is in
+    let upper = opened _ u.entries u.children u.is in
+    let now = opened _ _ _ it.end-self in
+    let all = collections-btree_map-node-impl-Node-K-V-2-merge-returns-clause-keeps _ it in
+    (grind (lower.0, upper.0, now.0, lengths),
+      grind (ap length all, lengths, (parts it.args.self.old).1, (parts it.args.upper).1, (parts it.args.self.new).1),
+      rw (now.1, lower.1, upper.1, it.append-2.ensures.elements) (map-append shape_of f.children u.children))
 
-  pub around_so : {P Q R : Shape → Type 0} (list : List Shape) (i : ℕ)
-      → ((x : Shape) → Before x → P x)
-      → ((x : Shape) → HasAt list i x → At x → Q x)
-      → ((x : Shape) → After x → R x)
-      → Around Before At After i list → Around P Q R i list
-  around_so (first ∷ rest) zero _ at after around = (at first refl around.0, each_so _ _ rest after around.1)
-  around_so (first ∷ rest) (suc i) before at after around =
-      (before first around.0, around_so rest i before at after around.1)
-  around_so [] _ _ _ _ around = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-merge_children-overflow_add-upper :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-overflow_add-upper-goal
+collections-btree_map-node-impl-Node-K-V-2-merge_children-overflow_add-upper _ it =
+    let f = it.fields_of-self in
+    grind (opened _ f.entries f.children f.is, it.requires.0.0.0, (parts it.args.self.old).0)
 
-  split_before : (list : List Shape) (i : ℕ) (lower upper : Shape)
-      → Around Before At After (suc i) list → Before lower → Before upper
-      → Around Before At After (suc (suc i)) (take i list ++ lower ∷ upper ∷ drop (suc i) list)
-  split_before (_ ∷ _) zero _ _ around low up = (low, (up, around.1))
-  split_before (_ ∷ rest) (suc i) lower upper around low up =
-      (around.0, split_before rest i lower upper around.1 low up)
-  split_before [] _ _ _ around _ _ = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-merge_children-remove-upper-allowed :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-remove-upper-allowed-goal
+collections-btree_map-node-impl-Node-K-V-2-merge_children-remove-upper-allowed _ it cause =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    grind (made, it.requires.0.0.0, (parts it.args.self.old).0)
 
-  before_at : (list : List Shape) (i : ℕ) (x : Shape) → Around Before At After (suc i) list → HasAt list i x → Before x
-  before_at (first ∷ _) zero x around at = subst Before (grind only at) around.0
-  before_at (_ ∷ rest) (suc i) x around at = before_at rest i x around.1 at
-  before_at [] _ _ _ at = absurd (grind only at)
+pub collections-btree_map-node-impl-Node-K-V-2-merge_children-merge-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-merge-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-merge_children-merge-requires _ it =
+    let f = it.fields_of-self in
+    let index = it.args.index in
+    let upper : HasAt f.children (suc index) it.remove-upper.result = grind in
+    let lower : HasAt f.children index it.at_mut.result.old =
+      still_there f.children index _ (lt_of_not-le (not_past f.children _ _ upper)) grind in
+    it.requires.0.1 _ _ (child_of _ f.entries f.children index _ f.is lower)
+      (child_of _ f.entries f.children (suc index) _ f.is upper)
 
-  with_previous : {New : Shape → Type 0} (list : List Shape) (i : ℕ) (whole : Shape)
-      → Around Before At After (suc i) list → New whole
-      → Around Before New After i (take i list ++ whole ∷ drop (suc (suc i)) list)
-  with_previous (_ ∷ _ ∷ _) zero _ around new = (new, around.1.1)
-  with_previous (_ ∷ []) zero _ around _ = absurd around.1
-  with_previous (_ ∷ rest) (suc i) whole around new = (around.0, with_previous rest i whole around.1 new)
-  with_previous [] _ _ around _ = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-inner :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-inner-goal
+collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-inner _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    is_inner _ _ _ it.end-self (grind (made, it.requires.0.0.0, lengths))
 
-pub each_around : {P : Shape → Type 0} (list : List Shape) (i : ℕ) → Around P P P i list → Each P list
-each_around (_ ∷ _) zero around = around
-each_around (_ ∷ rest) (suc i) around = (around.0, each_around rest i around.1)
-each_around [] _ around = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-merge_children-returns-clause-shape _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    let index = it.args.index in
+    let upper : HasAt f.children (suc index) it.remove-upper.result = grind in
+    let lower : HasAt f.children index it.at_mut.result.old =
+      still_there f.children index _ (lt_of_not-le (not_past f.children _ _ upper)) grind in
+    let whole = it.at_mut.result.new in
+    let now = opened _ _ _ it.end-self in
+    let children : it.borrow-at_mut.new ≡ take index f.children ++ whole ∷ drop (suc (suc index)) f.children =
+      grind (set_after_remove f.children index it.at_mut.result.old whole lower) in
+    (grind (made.0, now.0), _, _, shape_of whole, child_of _ f.entries f.children index _ f.is lower,
+      child_of _ f.entries f.children (suc index) _ f.is upper, it.merge.ensures.shape,
+      rw (now.1, made.1, children, map-append, map-take, map-drop) refl)
 
-pub around_each : {P : Shape → Type 0} (list : List Shape) (i : ℕ) → i < length list → Each P list → Around P P P i list
-around_each (_ ∷ _) zero _ each = each
-around_each (_ ∷ rest) (suc i) inside each = (each.0, around_each rest i (grind only inside) each.1)
-around_each [] _ inside _ = absurd (grind only inside)
+pub collections-btree_map-node-impl-Node-K-V-2-refill-split_child-is_split-requires-clause-inside :
+    needs.collections-btree_map-node-impl-Node-K-V-2-refill-split_child-is_split-requires-clause-inside-goal
+collections-btree_map-node-impl-Node-K-V-2-refill-split_child-is_split-requires-clause-inside _ it =
+    let old = shape_of it.args.self.old in
+    let (some, sparse, _, mended) = it.requires in
+    (mended.0, grind (some, mended.0.0, not_past (below old) it.args.index sparse.0 sparse.1, (parts
+        it.args.self.old).0))
 
--- One of them changes.
-pub around_new : {P New : Shape → Type 0} (list : List Shape) (i : ℕ) (x : Shape)
-    → i < length list → Each P list → New x → Around P New P i (set list i x)
-around_new list i x inside each new = around_set list i x (around_each list i inside each) new
+pub collections-btree_map-node-impl-Node-K-V-2-refill-merge_children-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-refill-merge_children-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-refill-merge_children-requires _ it =
+    let old = shape_of it.args.self.old in
+    let middle = shape_of it.borrow-split_child.new in
+    let index = it.args.index in
+    let did = it.split_child-is_split.result in
+    let (some, sparse, height, mended) = it.requires in
+    let inside : index ≤ own old = grind only (mended.0.0, not_past (below old) index sparse.0 sparse.1) in
+    let beside = sibling_is index it.if-index-eq0.value grind grind in
+    let split : MaySplit (sibling index) old did middle =
+      may_split _ old middle did (rw beside at it.split_child-is_split.ensures.splits)
+        (rw beside at it.split_child-is_split.ensures.stays) in
+    let place = merged_at_is index it.after-if-index-eq0.lower did grind grind grind in
+    let counts = still_has index old middle did split some inside in
+    let loose = still_loose height _ old did middle (mended_is_ragged height index old mended).1 split in
+    (are_level height _ middle (it.split_child-is_split.ensures.inner, loose),
+      grind only (place, counts.0, (parts it.borrow-split_child.new).0))
 
-upper_at : (list : List Shape) (i : ℕ) (x lower upper : Shape)
-    → HasAt list i x → HasAt (take i list ++ lower ∷ upper ∷ drop (suc i) list) (suc i) upper
-upper_at (_ ∷ _) zero _ _ _ _ = refl
-upper_at (_ ∷ rest) (suc i) x lower upper at = upper_at rest i x lower upper at
-upper_at [] _ _ _ _ at = absurd (grind only at)
+pub collections-btree_map-node-impl-Node-K-V-2-refill-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-refill-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-refill-returns-clause-shape _ it =
+    let old = shape_of it.args.self.old in
+    let middle = shape_of it.borrow-split_child.new in
+    let index = it.args.index in
+    let did = it.split_child-is_split.result in
+    let (some, sparse, height, mended) = it.requires in
+    let inside : index ≤ own old = grind only (mended.0.0, not_past (below old) index sparse.0 sparse.1) in
+    let beside = sibling_is index it.if-index-eq0.value grind grind in
+    let split : MaySplit (sibling index) old did middle =
+      may_split _ old middle did (rw beside at it.split_child-is_split.ensures.splits)
+        (rw beside at it.split_child-is_split.ensures.stays) in
+    let place = merged_at_is index it.after-if-index-eq0.lower did grind grind grind in
+    let counts = still_has index old middle did split some inside in
+    let new = shape_of it.args.self.new in
+    let merges : MergesChildren (merged_at index did) middle new = rw place at it.merge_children.ensures.shape in
+    let inner = it.merge_children.ensures.inner in
+    (omega only (merges.0, counts.2), omega only (merges.0, counts.1),
+      λ lower. refills_dented lower index did old middle new sparse split merges inner,
+      λ lower was. (inner, rw place (refills_ragged lower index did old middle new sparse split merges inner was)))
 
--- ---- Splitting and merging
+pub collections-btree_map-node-impl-Node-K-V-2-mend-refill-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-mend-refill-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-mend-refill-requires _ it =
+    let sparse = it.is_sparse.ensures.sparse it.if-is_sparse.is in
+    let (height, dented) = dented_if_bare it.args.index it.requires.0 _ it.requires.1 sparse in
+    (dented.1, sparse, height, dented_is_mended height it.args.index _ dented)
 
-pub totals-append : (front back : List Shape) → totals (front ++ back) ≡ totals front + totals back
-totals-append [] _ = omega
-totals-append (_ ∷ rest) back = grind only (totals-append rest back)
+pub collections-btree_map-node-impl-Node-K-V-2-mend-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-mend-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-mend-returns-clause-shape _ it =
+    let old = shape_of it.args.self.old in
+    elim it.if-is_sparse.branch [
+      | inl way ↦
+          let refills = way.refill.ensures.shape in
+          let sparse = it.is_sparse.ensures.sparse way.if-is_sparse.is in
+          let go : (height : ℕ) → IsDented it.args.index height old → IsBalanced height (shape_of it.args.self.new) =
+            elim [ zero ↦ λ leaf. absurd (grind only (leaf.0, sparse.1)) | suc height ↦ refills.2 height ] in
+          (refills.0, refills.1, go, λ bare. absurd (grind only (bare, not_past (below old) _ sparse.0 sparse.1)))
+      | inr way ↦
+          let same : it.args.self.new ≡ it.args.self.old = grind in
+          rw same (omega, omega,
+            needs_no_refill it.args.index old (it.is_sparse.ensures.full way.if-is_sparse.is), λ _. refl)
+    ]
 
-merged_inner : {P : Shape → Type 0} (lower upper whole : Shape)
-    → Has P lower → Has P upper → Merges lower upper whole → Has P whole
-merged_inner {P} lower upper whole low up merges =
-    let count = length-append (below lower) (below upper) in
-    let sum = totals-append (below lower) (below upper) in
-    ((grind only (count, low.0.0, up.0.0, merges.0, merges.2), grind only (sum, low.0.1, up.0.1, merges.0, merges.1,
-        merges.2)),
-      subst (Each P) (sym merges.2) (each_of_both P (below lower) (below upper) low.1 up.1))
+pub collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-sparse :
+    needs.collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-sparse-goal
+collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-sparse _ it sparse =
+    let f = it.fields_of-self in
+    elim it.after-if-index-len.branch [
+      | inl way ↦
+          let child = way.at.result.now in
+          (shape_of child, child_of _ f.entries f.children _ child f.is way.at.ensures.value, grind (parts child).0)
+      | inr way ↦ absurd grind
+    ]
 
-merged_leaf : (lower upper whole : Shape) → IsLeaf lower → IsLeaf upper → Merges lower upper whole → IsLeaf whole
-merged_leaf _ _ _ low up merges = (grind only (low.0, up.0, merges.2), omega only (low.1, up.1, merges.0, merges.1))
+pub collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-full :
+    needs.collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-full-goal
+collections-btree_map-node-impl-Node-K-V-2-is_sparse-returns-clause-full _ it full x at =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    elim it.after-if-index-len.branch [
+      | inl way ↦ absurd grind
+      | inr way ↦ elim way.not-then-index-len.branch [
+        | inl past ↦ absurd (not_past _ it.args.index x at (omega only (made.2, it.len.ensures.value, past.if-index-len.is)))
+        | inr here ↦
+            let child = here.at.result.now in
+            grind ((parts child).0, child_of _ f.entries f.children _ child f.is here.at.ensures.value)
+      ]
+    ]
 
-merged_balanced : (height : ℕ) (lower upper whole : Shape)
-    → IsBalanced height lower → IsBalanced height upper → Merges lower upper whole → IsBalanced height whole
-merged_balanced zero = merged_leaf
-merged_balanced (suc _) = merged_inner
+pub collections-btree_map-node-impl-Node-K-V-2-shrink-returns-then-len-eq0-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-shrink-returns-then-len-eq0-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-shrink-returns-then-len-eq0-clause-shape _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    (λ some. grind made, ap shape_of it.end-self)
 
-merged_ragged : (height : ℕ) (lower upper whole : Shape)
-    → IsSettled height lower → IsSettled height upper → Merges lower upper whole → IsRagged height whole
-merged_ragged zero lower upper whole low up = merged_leaf lower upper whole low up
-merged_ragged (suc height) lower upper whole low up =
-    merged_inner lower upper whole (is_ragged (suc height) lower low) (is_ragged (suc height) upper up)
+pub collections-btree_map-node-impl-Node-K-V-2-shrink-returns-clause-shape :
+    needs.collections-btree_map-node-impl-Node-K-V-2-shrink-returns-clause-shape-goal
+collections-btree_map-node-impl-Node-K-V-2-shrink-returns-clause-shape _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    (grind made.0, rw it.end-self (child_of _ f.entries f.children 0 _ f.is it.swap_remove-self.ensures.value))
 
-can_merge : (height : ℕ) (lower upper : Shape) → IsRagged height lower → IsRagged height upper → CanMerge lower upper
-can_merge zero _ _ low up = inr (grind only (low.0, up.0))
-can_merge (suc _) _ _ low _ = inl low.0.0
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-settled :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-settled-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-settled _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    let now = opened _ _ _ it.end-self in
+    let bare : length (below (shape_of it.args.self.old)) ≡ 0 = grind made.2 in
+    let leaf = is_leaf _ _ _ it.end-self grind in
+    (grind (made.0, now.0, lengths), leaf_is_settled bare leaf)
 
-pub are_level : (height index : ℕ) (it : Shape) → Has (IsLoose height) it → AreLevel index it
-are_level height index it has = (has.0, λ lower upper low up.
-    can_merge height lower upper
-      (is_ragged height lower (each_at (below it) index lower has.1 low).1)
-      (is_ragged height upper (each_at (below it) (suc index) upper has.1 up).1))
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-balanced :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-balanced-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-balanced _ it _ =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    let now = opened _ _ _ it.end-self in
+    let bare : length (below (shape_of it.args.self.old)) ≡ 0 = grind made.2 in
+    let leaf = is_leaf _ _ _ it.end-self grind in
+    (grind (made.0, now.0, lengths), grind (made.0, now.0, lengths), leaf_is_balanced bare leaf)
 
-parts_are_full : (height most : ℕ) {kept : ℕ} (whole lower upper : Shape)
-    → own whole ≤ 64 → IsBalanced height whole → IsCut most kept whole lower upper
-    → IsFull height lower × IsFull height upper
-parts_are_full height _ _ _ _ fits balanced cut =
-    let both = cut.3 height balanced in
-    ((omega only (cut.0, cut.1), omega only (fits, cut.2), both.0),
-      (omega only (cut.0, cut.1, cut.2), omega only (fits, cut.1, cut.2), both.1))
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-absent :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-absent-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-then-len-eq0-clause-absent _ it absent =
+    let f = it.fields_of-self in
+    let popped : YieldsLast f.entries none it.borrow-pop_last.new = rw absent at it.pop_last.ensures.value in
+    grind popped
 
-abbrev pub IsOverfull : (height : ℕ) → Shape → Type 0
-IsOverfull height it = 15 ≤ own it × own it ≤ 64 × IsBalanced height it
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-at_mut-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-at_mut-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-at_mut-requires _ it =
+    let f = it.fields_of-self in
+    let made = opened _ f.entries f.children f.is in
+    let (height, settled) = it.requires in
+    grind (made, (is_wide height _ (is_ragged height _ settled) (grind made.2)).0)
 
-pub after_split : (height index : ℕ) {kept : ℕ} (old new : Shape)
-    → Around (IsFull height) (IsOverfull height) (IsFull height) index (below old)
-    → SplitsChild index 63 kept old new
-    → Each (IsFull height) (below new)
-after_split height index old new around (_, child, lower, upper, at, cut, parts) =
-    let over = around_at (below old) index child around at in
-    let full = parts_are_full height 63 child lower upper over.1 over.2 cut in
-    subst (Each (IsFull height)) (sym parts) (go (below old) index around full.0 full.1)
-  where
-    go : {P Q : Shape → Type 0} {lower upper : Shape} (list : List Shape) (i : ℕ)
-        → Around P Q P i list → P lower → P upper → Each P (take i list ++ lower ∷ upper ∷ drop (suc i) list)
-    go (_ ∷ _) zero around low up = (low, (up, around.1))
-    go (_ ∷ rest) (suc i) around low up = (around.0, go rest i around.1 low up)
-    go [] _ around _ _ = absurd around
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-pop_last-entry-requires _ it =
+    let f = it.fields_of-self in
+    let (height, settled) = it.requires in
+    let (lower, loose) =
+      loose_child height _ _ _ (is_ragged height _ settled)
+        (child_of _ f.entries f.children _ it.at_mut.result.old f.is it.at_mut.ensures.value) in
+    (lower, loose.1)
 
-pub after_early_split : (height index : ℕ) {kept : ℕ} (old new : Shape)
-    → Each (IsFull height) (below old) → SplitsChild index 62 kept old new → Each (IsFull height) (below new)
-after_early_split height index old _ each (_, child, lower, upper, at, cut, parts) =
-    let was = each_at (below old) index child each at in
-    let full = parts_are_full height 62 child lower upper (omega only was.1) was.2 cut in
-    subst (Each (IsFull height)) (sym parts) (each_split (below old) index lower upper each full.0 full.1)
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-settled :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-settled-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-settled _ it =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let same : shape_of it.args.self.new ≡ shape_of it.args.self.old =
+      grind (same_below f.entries f.children _ child.old child.new it.at_mut.ensures.value
+        (it.pop_last-entry.ensures.absent it.in_err-entry.is)) in
+    (grind only same, λ height. subst (IsSettled height) (sym same))
 
--- ---- Refilling a child
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-absent :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-absent-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-absent _ it _ =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let same : shape_of it.args.self.new ≡ shape_of it.args.self.old =
+      grind (same_below f.entries f.children _ child.old child.new it.at_mut.ensures.value
+        (it.pop_last-entry.ensures.absent it.in_err-entry.is)) in
+    same
 
-abbrev pub sibling : (index : ℕ) → ℕ
-sibling zero = 1
-sibling (suc index) = index
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-balanced :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-balanced-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-in_err-entry-clause-balanced _ it _ =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let same : shape_of it.args.self.new ≡ shape_of it.args.self.old =
+      grind (same_below f.entries f.children _ child.old child.new it.at_mut.ensures.value
+        (it.pop_last-entry.ensures.absent it.in_err-entry.is)) in
+    alike_loses same
 
-abbrev pub merged_at : (index : ℕ) (is_split : Bool) → ℕ
-merged_at zero _ = 0
-merged_at (suc index) true = suc index
-merged_at (suc index) false = index
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-mend-requires :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-mend-requires-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-mend-requires _ it =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let step =
+      replaced it.args.self.old (node f.entries it.borrow-at_mut.new) f.entries f.entries f.children it.len-index.result
+        child.old child.new f.is (ap (node f.entries) it.at_mut.ensures.writes_back) refl it.at_mut.ensures.value in
+    let some : 0 < own (shape_of it.args.self.old) = grind (opened _ f.entries f.children f.is).0 in
+    let (height, settled) = it.requires in
+    (height, dents step it.pop_last-entry.ensures.balanced some height (forked_is_balanced height _ settled λ _. some))
 
-abbrev pub MaySplit : (index : ℕ) (old : Shape) (is_split : Bool) (new : Shape) → Type 0
-MaySplit index old true new = SplitsChild index 48 32 old new
-MaySplit index old false new = (new ≡ old) × HasAtMost index 48 old
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-settled :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-settled-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-settled _ it =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let step =
+      replaced it.args.self.old (node f.entries it.borrow-at_mut.new) f.entries f.entries f.children it.len-index.result
+        child.old child.new f.is (ap (node f.entries) it.at_mut.ensures.writes_back) refl it.at_mut.ensures.value in
+    let count = (opened _ f.entries f.children f.is).0 in
+    elim it.if-index-gt0.branch [
+      | inl way ↦
+          let some : 0 < own (shape_of it.args.self.old) = grind count in
+          let new : it.args.self.new ≡ way.borrow-mend.new = grind in
+          rw new (
+            loses_settles some (loses step it.pop_last-entry.ensures.balanced (λ _. some) way.mend.ensures.shape))
+      | inr way ↦
+          let new : it.args.self.new ≡ node f.entries it.borrow-at_mut.new = grind in
+          rw new (omega only step.count, only_child step (grind count) it.pop_last-entry.ensures.settled)
+    ]
 
-pub still_loose : (height index : ℕ) (old : Shape) (is_split : Bool) (new : Shape)
-    → Each (IsLoose height) (below old) → MaySplit index old is_split new → Each (IsLoose height) (below new)
-still_loose height _ _ false _ each stays = subst (λ it. Each (IsLoose height) (below it)) (sym stays.0) each
-still_loose height index old true _ each (_, child, lower, upper, at, cut, parts) =
-    let loose = each_at (below old) index child each at in
-    let full =
-      parts_are_full height 48 child lower upper (omega only loose.0)
-        (is_balanced height child loose.1 (omega only cut.0)) cut in
-    subst (Each (IsLoose height)) (sym parts)
-      (each_split (below old) index lower upper each (is_loose height lower full.0) (is_loose height upper full.1))
+pub collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-balanced :
+    needs.collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-balanced-goal
+collections-btree_map-node-impl-Node-K-V-2-pop_last-returns-clause-balanced _ it forked =
+    let f = it.fields_of-self in
+    let child = it.at_mut.result in
+    let step =
+      replaced it.args.self.old (node f.entries it.borrow-at_mut.new) f.entries f.entries f.children it.len-index.result
+        child.old child.new f.is (ap (node f.entries) it.at_mut.ensures.writes_back) refl it.at_mut.ensures.value in
+    let made = opened _ f.entries f.children f.is in
+    elim it.if-index-gt0.branch [
+      | inl way ↦
+          let new : it.args.self.new ≡ way.borrow-mend.new = grind in
+          rw new (loses step it.pop_last-entry.ensures.balanced forked way.mend.ensures.shape)
+      | inr way ↦ absurd (grind (made, forked (grind made.2)))
+    ]
 
-mod _ (height : ℕ) {At After New : Shape → Type 0}
-    (from_full : (it : Shape) → IsFull height it → After it)
-    (to_loose : (it : Shape) → After it → IsLoose height it)
-    (with_next : (a b whole : Shape) → At a → After b → own b ≤ 48 → Merges a b whole → New whole)
-    (with_last : (a b whole : Shape) → After a → own a ≤ 48 → At b → Merges a b whole → New whole) where
-  first_refilled : (list : List Shape) (a b whole : Shape)
-      → Around (IsFull height) At After 0 list → HasAt list 0 a → HasAt list 1 b → own b ≤ 48 → Merges a b whole
-      → Around (IsFull height) New After 0 (whole ∷ drop 2 list)
-  first_refilled (x ∷ y ∷ _) a b whole around low up small merges =
-      (with_next a b whole (subst At (grind only low) around.0) (subst After (grind only up) around.1.0) small merges,
-        around.1.1)
-  first_refilled (_ ∷ []) _ _ _ _ _ up _ _ = absurd (grind only up)
-  first_refilled [] _ _ _ around _ _ _ _ = absurd around
+pub collections-btree_map-node-take_own-returns-then-len-eq0-clause-shape :
+    needs.collections-btree_map-node-take_own-returns-then-len-eq0-clause-shape-goal
+collections-btree_map-node-take_own-returns-then-len-eq0-clause-shape _ it =
+    let entries = it.args.entries in
+    let children = it.args.children in
+    let made = opened (node entries.old children.old) entries.old children.old refl in
+    let now = opened (node entries.new children.new) entries.new children.new refl in
+    (grind (made.0, now.0), grind (made.0, now.0), λ some. absurd (grind now.2), grind (made.2, now.2),
+      leaf_is_dented (grind made.2) (is_leaf _ entries.new children.new refl grind) it.args.index)
 
-  second_split : (list : List Shape) (lower upper : Shape)
-      → Around (IsFull height) At After 0 list → After lower → After upper
-      → Around (IsFull height) At After 0 (take 1 list ++ lower ∷ upper ∷ drop 2 list)
-        × HasAt (take 1 list ++ lower ∷ upper ∷ drop 2 list) 1 lower
-  second_split (_ ∷ rest) _ _ around low up = ((around.0, (low, (up, each_drop 1 rest around.1))), refl)
-  second_split [] _ _ around _ _ = absurd around
+pub collections-btree_map-node-take_own-at_mut-requires :
+    needs.collections-btree_map-node-take_own-at_mut-requires-goal
+collections-btree_map-node-take_own-at_mut-requires _ it =
+    let entries = it.args.entries in
+    let children = it.args.children in
+    let made = opened (node entries.old children.old) entries.old children.old refl in
+    grind (made, (even_is_wide _ it.requires.even (grind made.2)).0)
 
-  second_is : (list : List Shape) (x : Shape) → Around (IsFull height) At After 0 list → HasAt list 1 x → After x
-  second_is (_ ∷ rest) x around at = each_at rest 0 x around.1 at
-  second_is [] _ around _ = absurd around
+pub collections-btree_map-node-take_own-pop_last-requires :
+    needs.collections-btree_map-node-take_own-pop_last-requires-goal
+collections-btree_map-node-take_own-pop_last-requires _ it =
+    let (height, balanced) = it.requires.even in
+    let child = it.at_mut.result.old in
+    let (lower, _, full) =
+      full_child height _ it.args.entries.old it.args.children.old _ child refl balanced it.at_mut.ensures.value in
+    (lower, is_settled lower _ full.2)
 
-  refilled : (index : ℕ) (is_split : Bool) (old middle new : Shape)
-      → Around (IsFull height) At After index (below old)
-      → MaySplit (sibling index) old is_split middle
-      → MergesChildren (merged_at index is_split) middle new
-      → Around (IsFull height) New After (merged_at index is_split) (below new)
-  refilled zero false old middle _ around (same, (other, at, small)) (_, a, b, whole, low, up, merges, parts) =
-      subst (Around (IsFull height) New After 0) (sym parts) (
-        first_refilled (below middle) a b whole (rw same around) low up (grind only (same, at, up, small)) merges)
-  refilled zero true old middle _ around (_, child, lower, upper, at, cut, split)
-      (_, a, b, whole, low, up, merges, parts) =
-      let loose = to_loose child (second_is (below old) child around at) in
-      let full =
-        parts_are_full height 48 child lower upper (omega only loose.0)
-          (is_balanced height child loose.1 (omega only cut.0)) cut in
-      let (now, second) = second_split (below old) lower upper around (from_full lower full.0) (from_full upper
-          full.1) in
-      let is : b ≡ lower = grind only (split, second, up) in
-      subst (Around (IsFull height) New After 0) (sym parts) (
-        first_refilled (below middle) a b whole (subst (Around (IsFull height) At After 0) (sym split) now) low up
-          (grind only (is, loose.0, cut.1)) merges)
-  refilled (suc index) false old middle _ around (same, (other, at, small)) (_, a, b, whole, low, up, merges, parts) =
-      let now : Around (IsFull height) At After (suc index) (below middle) = rw same around in
-      subst (Around (IsFull height) New After index) (sym parts) (
-        with_previous (below middle) index whole now (
-          with_last a b whole (from_full a (before_at (below middle) index a now low)) (grind only (same, at, low,
-              small))
-            (around_at (below middle) (suc index) b now up) merges))
-  refilled (suc index) true old middle _ around (_, child, lower, upper, at, cut, split)
-      (_, a, b, whole, low, up, merges, parts) =
-      let was = before_at (below old) index child around at in
-      let full = parts_are_full height 48 child lower upper (omega only was.1) was.2 cut in
-      let now : Around (IsFull height) At After (suc (suc index)) (below middle) =
-        subst (Around (IsFull height) At After (suc (suc index))) (sym split)
-          (split_before (below old) index lower upper around full.0 full.1) in
-      let is : a ≡ upper = grind only (split, upper_at (below old) index child lower upper at, low) in
-      subst (Around (IsFull height) New After (suc index)) (sym parts) (
-        with_previous (below middle) (suc index) whole now (
-          with_last a b whole (from_full a (before_at (below middle) (suc index) a now low))
-            (grind only (is, was.1, cut.1, cut.2)) (around_at (below middle) (suc (suc index)) b now up) merges))
+pub collections-btree_map-node-take_own-unwrap_unchecked-before-requires :
+    needs.collections-btree_map-node-take_own-unwrap_unchecked-before-requires-goal
+collections-btree_map-node-take_own-unwrap_unchecked-before-requires _ it absent =
+    let (height, balanced) = it.requires.even in
+    let child = it.at_mut.result.old in
+    let (lower, _, full) =
+      full_child height _ it.args.entries.old it.args.children.old _ child refl balanced it.at_mut.ensures.value in
+    let popped : PopsLast child.all it.at_mut.result.new.all none = rw absent at it.pop_last.ensures.pops in
+    grind only (popped.0, full.0, holds_own lower _ full.2, (parts child).1)
 
-mod _ (height index : ℕ) (is_split : Bool) (old middle new : Shape)
-    (sparse : HasAtMost index 14 old) (split : MaySplit (sibling index) old is_split middle)
-    (merges : MergesChildren (merged_at index is_split) middle new) (inner : IsInner new) where
-  is_sparse : (x : Shape) → HasAt (below old) index x → own x ≤ 14
-  is_sparse x at = grind only (sparse.1, sparse.2, at)
-
-  pub refills_dented : IsDented index (suc height) old → IsBalanced (suc height) new
-  refills_dented dented = (inner, each_around (below new) _ (
-      refilled height {At = λ it. (own it ≡ 14) × IsBalanced height it} (λ _ full. full) (is_loose height)
-        (λ a b whole at full small it.
-          (omega only (at.0, full.0, it.0), omega only (at.0, small, it.0), merged_balanced height a b whole at.1
-              full.2 it))
-        (λ a b whole full small at it.
-          (omega only (at.0, full.0, it.0), omega only (at.0, small, it.0), merged_balanced height a b whole full.2
-              at.1 it))
-        index is_split old middle new
-        (around_so (below old) index (λ _ full. full)
-          (λ x at short. (omega only (short.0, is_sparse x at), short.2)) (λ _ full. full) dented.2)
-        split merges))
-
-  pub refills_ragged : IsMendedTo index height old
-      → Around (IsFull height) (λ it. own it ≤ 63 × IsRagged height it) (IsLoose height) (merged_at index is_split)
-          (below new)
-  refills_ragged mended =
-      refilled height {At = λ it. own it ≤ 14 × IsSettled height it} (is_loose height) (λ _ loose. loose)
-        (λ a b whole at loose small it. (omega only (at.0, small, it.0), merged_ragged height a b whole at.1 loose.1
-            it))
-        (λ a b whole loose small at it. (omega only (at.0, small, it.0), merged_ragged height a b whole loose.1 at.1
-            it))
-        index is_split old middle new
-        (around_so (below old) index (λ _ full. full) (λ x at loose. (is_sparse x at, loose.1)) (λ _ loose. loose)
-            mended.1)
-        split merges
-
-pub dented_is_mended : (height index : ℕ) (it : Shape) → IsDented index (suc height) it → IsMendedTo index height it
-dented_is_mended height index it dented = (dented.0,
-    around_so (below it) index (λ _ full. full) (λ x _ short. (short.1, is_settled height x short.2)) (is_loose height)
-      dented.2)
-
-pub mended_is_ragged : (height index : ℕ) (it : Shape) → IsMendedTo index height it → Has (IsLoose height) it
-mended_is_ragged height index it mended = (mended.0,
-    each_around (below it) index
-      (around_so (below it) index (is_loose height) (λ _ _ loose. loose) (λ _ loose. loose) mended.1))
-
--- ---- The root
-
-pub shrunk : (old : Shape) (did : Bool) (new : Shape) → IsShort old → Shrinks old did new → IsTree new
-shrunk _ false _ (height, low, fits, balanced) (forked, same) = subst IsTree (sym same) (height, low, fits, balanced,
-    forked)
-shrunk _ true _ (zero, _, _, leaf) shrinks = absurd (grind only (leaf.0, shrinks.1))
-shrunk old true new (suc height, low, _, balanced) shrinks =
-    let full = each_at (below old) 0 new balanced.1 shrinks.1 in
-    (height, omega only low, full.1, full.2, λ _. omega only full.0)
-
-pub shrunk_loose : (height : ℕ) (old new : Shape)
-    → IsLoose height old → Shrinks old true new → (lower : ℕ) × lower < height × IsLoose lower new
-shrunk_loose zero _ _ loose shrinks = absurd (grind only (loose.1.0, shrinks.1))
-shrunk_loose (suc height) old new loose shrinks =
-    (height, omega, each_at (below old) 0 new (is_ragged (suc height) old loose.1).1 shrinks.1)
-
-pub forked_is_balanced : (height : ℕ) (it : Shape)
-    → IsSettled height it → (0 < length (below it) → 0 < own it) → IsBalanced height it
-forked_is_balanced zero _ leaf _ = leaf
-forked_is_balanced (suc _) _ (inl balanced) _ = balanced
-forked_is_balanced (suc _) _ (inr chain) forked = absurd (grind only (chain.0, chain.1.0.0, forked))
-
--- ---- The height is logarithmic.
-
-in_full_nodes : (least : ℕ) (list : List Shape)
-    → Each (λ it. least ≤ total it + 1) list → least * length list ≤ totals list + length list
-in_full_nodes least [] _ = omega
-in_full_nodes least (_ ∷ rest) each =
-    grind only (in_full_nodes least rest each.1, each.0, mul-suc least (length rest))
-
-gaps_below : (height : ℕ) (it : Shape) → IsBalanced height it → 16 ^ height * (own it + 1) ≤ total it + 1
-gaps_below zero _ leaf = omega only leaf.1
-gaps_below (suc height) it balanced =
-    let each =
-      each_so _ (λ child. 16 ^ suc height ≤ total child + 1) (below it)
-        (λ child full. more height (own child) (total child) full.0 (gaps_below height child full.2)) balanced.1 in
-    grind only (in_full_nodes (16 ^ suc height) (below it) each, balanced.0.0, balanced.0.1)
-  where
-    more : (height count sum : ℕ) → 15 ≤ count → 16 ^ height * (count + 1) ≤ sum + 1 → 16 ^ suc height ≤ sum + 1
-    more height count _ full holds =
-        grind only (holds, pow-suc 16 height, mul-le-mul_left {m = 16} {n = count + 1} (16 ^ height) (omega only full))
-
--- A tree of height 3 has at least 4,095 entries, for example.
-pub height_is_logarithmic : (height : ℕ) (it : Shape) → IsBalanced height it → 16 ^ height ≤ total it + 1
-height_is_logarithmic height it balanced =
-    grind only (gaps_below height it balanced, mul-le-mul_left {m = 1} {n = own it + 1} (16 ^ height) omega)
+pub collections-btree_map-node-take_own-returns-clause-shape :
+    needs.collections-btree_map-node-take_own-returns-clause-shape-goal
+collections-btree_map-node-take_own-returns-clause-shape _ it =
+    let entries = it.args.entries in
+    let children = it.args.children in
+    let made = opened (node entries.old children.old) entries.old children.old refl in
+    let now = opened (node entries.new children.new) entries.new children.new refl in
+    let child = it.at_mut.result in
+    let step =
+      replaced (node entries.old children.old) (node entries.new children.new) entries.old entries.new children.old
+        it.args.index child.old child.new refl (ap (node entries.new) it.at_mut.ensures.writes_back) (grind lengths)
+        it.at_mut.ensures.value in
+    (omega only step.count, omega only step.count, λ _. step.count, grind (made.2, now.2, lengths),
+      dents step it.pop_last.ensures.balanced (grind made.0))

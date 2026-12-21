@@ -1,46 +1,40 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An INFINITARY recursive field applied, in a face, to an external term that mentions the
--- constructor's dimension through an earlier field: `lim f h i` has faces `f (h @ i)` and
--- `node f`, with `h : Ext (j. ℕ) []` a field — "application of a recursive variable to an external
--- term", CH's `app(f, e)`
--- (docs/kernel/signatures.md BdryTm `m e`, R1: dimensions are in scope in the boundary's external
--- subterms; docs/kernel/hits.md "This stage": recursive-field variables "possibly applied to external
--- terms"). Read dependently, `f e` is the hypothesis `fᴰ` applied to `e` with the dimension replaced
--- by the endpoint (docs/kernel/eliminators.md: "recursive variables as their hypothesis variables … λ
--- and application homomorphically"), so the method for `lim` is `PathP (i. P (lim f h i))
--- (fᴰ (h @ 0)) (mnode f fᴰ)` — `fᴰ (h @ 0)`, not `fᴰ (h @ 1)`, which is rejected
--- (checked when this file was written).
--- `ind` states the type by hand and checks only if the derivation agrees; ι at a variable dimension
--- by refl; and the face computes, `lim f h 0 ≡ f (h @ 0)`. The field `h` is a variable of the
--- extension type with no faces, not a closed term, so the endpoint read for the dimension matters.
-
+-- A path constructor whose face applies an INFINITARY recursive field to TWO arguments,
+-- `f zero (suc zero)`: the dependent reading of that face (docs/kernel/eliminators.md — a
+-- recursive variable reads as its hypothesis, application homomorphically, β-reduced on the spot
+-- when the hypothesis is a λ) folds along a two-argument spine, once as the method variable
+-- `fd zero (suc zero)` in `medge`'s type and once as the ι statement's λ-hypothesis contracted
+-- twice. `E` ascribes the derived eliminator its hand-written type; `edge-β` pins ι on `edge`
+-- against the face's own eliminator application; `got` pins a closed fold through two nodes.
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-data C : Type 0 where
-  node : (ℕ → C) → C
-  lim  : (f : ℕ → C) → (h : Ext (j. ℕ) []) → (i : 𝕀) → C [i = 0 ↦ f (h @ i) | i = 1 ↦ node f]
+data R : Type 0 where
+  leaf : R
+  node : (ℕ → ℕ → R) → R
+  edge : (f : ℕ → ℕ → R) → (i : 𝕀) → R [i = 0 ↦ node f | i = 1 ↦ f zero (suc zero)]
 
-ind : (P : C → Type 0)
-    → (mnode : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) → P (node f))
-    → (mlim : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) (h : Ext (j. ℕ) [])
-              → PathP (i. P (lim f h i)) (fᴰ (h @ 0)) (mnode f fᴰ))
-    → (x : C) → P x
-ind = λ P mnode mlim x. elim C {0} P mnode mlim x
+E : (P : R → Type 0)
+  → (mleaf : P leaf)
+  → (mnode : (f : ℕ → ℕ → R) (fd : (a b : ℕ) → P (f a b)) → P (node f))
+  → (medge : (f : ℕ → ℕ → R) (fd : (a b : ℕ) → P (f a b))
+             → PathP (i. P (edge f i)) (mnode f fd) (fd zero (suc zero)))
+  → (r : R) → P r
+E = elim R {0}
 
--- ι at a variable dimension, by refl
-ind-lim : (P : C → Type 0)
-    → (mnode : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) → P (node f))
-    → (mlim : (f : ℕ → C) (fᴰ : (k : ℕ) → P (f k)) (h : Ext (j. ℕ) [])
-              → PathP (i. P (lim f h i)) (fᴰ (h @ 0)) (mnode f fᴰ))
-    → (f : ℕ → C) (h : Ext (j. ℕ) []) (i : 𝕀)
-    → Path (P (lim f h i)) (ind P mnode mlim (lim f h i))
-        (mlim f (λ k. ind P mnode mlim (f k)) h @ i)
-ind-lim = λ P mnode mlim f h (i : 𝕀). ⟨_⟩ ind P mnode mlim (lim f h i)
+-- into ℕ, reading a node through its (0, 1) child: mnode f fd = fd zero (suc zero) definitionally,
+-- so the constant path is a genuine method for edge
+probe : R → ℕ
+probe = λ r. elim R {0} (λ _. ℕ) (suc zero) (λ f fd. fd zero (suc zero)) (λ f fd. ⟨_⟩ fd zero (suc zero)) r
 
--- the face computes: lim f h 0 ≡ f (h @ 0)
-face0 : (f : ℕ → C) (h : Ext (j. ℕ) []) → Path C (lim f h 0) (f (h @ 0))
-face0 = λ f h. ⟨_⟩ f (h @ 0)
+edge-β : (f : ℕ → ℕ → R) (i : 𝕀) → Path ℕ (probe (edge f i)) (probe (f zero (suc zero)))
+edge-β = λ f (i : 𝕀). ⟨_⟩ probe (edge f i)
+
+ex : R
+ex = node (λ a b. node (λ c d. leaf))
+
+got : Path ℕ (probe ex) (suc zero)
+got = ⟨_⟩ suc zero

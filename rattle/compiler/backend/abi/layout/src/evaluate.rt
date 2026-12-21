@@ -1,276 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Evaluates terms, as `Types.antt` does.
+//! Finds the numbers that a tag in front leaves unused.
 
-ghost { from Rattle.layout.specs.Errors use Gives, Relates, to_maybe };
-ghost { from Rattle.layout.specs.Handles use Agrees, Meaning, value_of };
-ghost { from Rattle.layout.specs.Internal.Nodes use Grows };
+ghost { from Rattle.layout.specs.Internal.Tags use IsNarrow };
 ghost {
-  from Rattle.layout.specs.Internal.Ranges use IsList, IsValue, Knows, KnowsAll, unknowns_in
+  from Rattle.layout.specs.Internal.Variants use
+    IsConsecutive, gap_after, gap_score, later_best, steps_to
 };
-ghost { from Rattle.layout.specs.Internal.Steps use Step, node_value, term_value };
-ghost { from Rattle.layout.specs.Interpreting use IsMethod };
-ghost { from Rattle.layout.types use concrete-Node as Node };
-ghost { from Rattle.mir.specs.Items use generics_of };
-ghost { from RattleLanguage.Options use traverse };
-ghost { from RattleLanguage.Target use x86_64 };
-ghost { use RattleLanguage.Types };
-ghost { from RattleLanguage.Types use environment_by, lookup, part_of };
-ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleUsable.Conditions use Each };
-ghost { from native.List use get_elem? as get_elem__ };
+ghost { from Rattle.layout.specs.Shape use niche_of };
+ghost { from RattleLanguage.Bytes use range };
+ghost { from RattleLanguage.Layout.Rules use largest, last_best, longest_gap };
+ghost { from RattleLanguage.Layout.Scalars use niche };
+ghost { from RattleLanguage.Options use any };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleUsable.Conditions use Each, are_distinct };
 ghost { from std.List use map };
 ghost { from std.Option use some };
 
-use crate::concrete::{Arguments, Concrete, NO_ARGUMENTS, Node};
-use crate::environment::Environment;
-use crate::error::Error;
-use crate::interner::Interner;
-use crate::lookup::{Lookup, max_type_depth};
-use crate::parts::{self, KnownParts};
-use base::ItemId;
-use mir::{Element, Generics, List, Term, TermIndex};
+use crate::layout::Niche;
+use crate::tags::{modulus, wrap};
+use crate::third_party::enum_layout::niches::niche_in_front;
 
-/// Adds the values of an item's terms to those of its parameters.
-#[partial]
-pub(crate) fn instantiate<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    generics: &Generics<'_>,
-    arguments: Environment,
-) -> Result<Environment, Error>
-    requires { KnowsAll nodes.old arguments }
-    ensures step {
-        Step S-Lookup.source items.old items.new nodes.old nodes.new λ m. (values : List Types.Concrete)
-          → Agrees m arguments (map some values)
-          → Relates result (Agrees m) (
-              environment_by x86_64
-                (part_of m.program m.program.limits.max_type_depth)
-                (generics_of generics.now)
-                values)
+/// The longest run of unused numbers. Of equals it is the one after the greatest, and otherwise the
+/// lowest. `None` if a number is used twice.
+///
+/// This takes quadratic time, unless the numbers are 0, 1, 2 and so on.
+#[inline]
+pub(crate) fn longest_gap(size: u64, used: &[u64]) -> Option<Niche>
+    requires narrow { IsNarrow size }
+    requires used { Each (λ number. number < 256 ^ size) used.now }
+    ensures {
+        IfSome result λ gap.
+          (niche_of gap ≡ niche (range 0 size) (longest_gap (256 ^ size) used.now))
+          × (are_distinct used.now ≡ true)
     }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-    ensures known { IfOk result (KnowsAll nodes.new) }
 {
-    let depth = max_type_depth(items);
-    let mut known = KnownParts::new();
-    parts::instantiate(items, nodes, &mut known, generics, arguments, depth)
+    let count = modulus(size);
+    let taken = used.len() as u128;
+    if taken == 0 {
+        return Some(niche_in_front(size, 1, count - 1));
+    }
+    if taken > count {
+        return None;
+    }
+    if is_consecutive(used) {
+        return Some(niche_in_front(size, wrap(taken, count), count - taken));
+    }
+    if !are_distinct(used) {
+        return None;
+    }
+
+    let (before, free) = search_gaps(count, used);
+    Some(niche_in_front(size, wrap(before as u128 + 1, count), free))
 }
 
 #[inline]
-#[partial]
-pub(crate) fn evaluate<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    earlier: &Environment,
-    term: &Term<'_>,
-) -> Result<Concrete, Error>
-    requires { KnowsAll nodes.old earlier.now }
-    ensures step {
-        Step S-Lookup.source items.old items.new nodes.old nodes.new λ m. (environment : Types.Environment)
-          → Agrees m earlier.now environment
-          → Gives result
-              (value_of m)
-              (term_value m m.program.limits.max_type_depth environment term.now)
-    }
-    ensures known { IfOk result (Knows nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
+fn is_consecutive(used: &[u64]) -> bool
+    ensures { IsTrue result → IsConsecutive used.now }
 {
-    let depth = max_type_depth(items);
-    let mut known = KnownParts::new();
-    parts::evaluate(items, nodes, &mut known, earlier, term, depth)
-}
-
-/// A witness's associated type, or the witness of one of its supertraits.
-#[partial]
-pub(crate) fn part<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    witness: Concrete,
-    index: u32,
-) -> Result<Concrete, Error>
-    requires { Knows nodes.old witness }
-    ensures step {
-        Step S-Lookup.source items.old items.new nodes.old nodes.new λ m.
-          Gives result
-            (value_of m)
-            (part_of m.program m.program.limits.max_type_depth (value_of m witness) index)
-    }
-    ensures known { IfOk result (Knows nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-{
-    let depth = max_type_depth(items);
-    let mut known = KnownParts::new();
-    parts::part(items, nodes, &mut known, witness, index, depth)
-}
-
-#[inline]
-pub(crate) fn is_marked(marks: &[bool], index: TermIndex) -> bool {
-    (index as usize) < marks.len() && marks[index as usize]
-}
-
-/// A witness's method, as a function and its first generic arguments.
-#[partial]
-pub(crate) fn method<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    witness: Concrete,
-    trait_id: ItemId,
-    index: u32,
-) -> Result<(ItemId, Vec<Concrete>), Error>
-    requires { Knows nodes.old witness }
-    ensures step {
-        Step S-Lookup.source items.old items.new nodes.old nodes.new
-          λ m. IsMethod m (value_of m witness) trait_id index result
-    }
-    ensures known { IfOk result λ found. Each (Knows nodes.new) found.1 }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-{
-    let (id, arguments) = nodes.as_witness(witness)?;
-    let Some(found) = items.get(id) else {
-        return Err(Error::Missing(id));
-    };
-    let declaration = found.as_impl()?;
-    let Some(method) = nth(&declaration.methods, index) else {
-        return Err(Error::Malformed);
-    };
-    if declaration.trait_id != trait_id {
-        return Err(Error::Malformed);
-    }
-
-    let arguments = nodes.unpack(arguments, Environment::new());
-    let environment = instantiate(items, nodes, &declaration.generics, arguments)?;
-    Ok((
-        method.function,
-        lookup_all(&environment, &method.arguments)?,
-    ))
-}
-
-fn lookup_all(
-    environment: &Environment,
-    indices: &List<'_, TermIndex>,
-) -> Result<Vec<Concrete>, Error>
-    ensures values {
-        (m : Meaning) (values : Types.Environment)
-        → Agrees m environment.now values
-        → Gives result
-            (λ found. map (value_of m) found)
-            (traverse (lookup values) indices.now)
-    }
-    ensures known {
-        (nodes : List Node)
-        → KnowsAll nodes environment.now
-        → IfOk result λ found. Each (Knows nodes) found
-    }
-{
-    let mut values = Vec::with_capacity(indices.len());
-    for index in indices.copy() {
-        values.push(environment.lookup(index)?);
-    }
-    Ok(values)
-}
-
-/// Evaluates a term that needs no declarations.
-pub(crate) fn build(
-    nodes: &mut Interner,
-    earlier: &Environment,
-    term: &Term<'_>,
-) -> Result<Concrete, Error>
-    requires { KnowsAll nodes.old earlier.now }
-    ensures step {
-        Grows nodes.old nodes.new λ m. (depth : ℕ) (environment : Types.Environment)
-          → Agrees m earlier.now environment
-          → Gives result (value_of m) (term_value m depth environment term.now)
-    }
-    ensures known { IfOk result (Knows nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-{
-    match term {
-        Term::Type(ty) => earlier.resolve(*ty),
-        _ => {
-            let node = node_for(nodes, earlier, term)?;
-            Ok(nodes.handle(node))
+    for index in 0..used.len() {
+        if used[index] != index as u64 {
+            return false;
         }
     }
+    true
 }
 
-#[inline]
-fn node_for(nodes: &mut Interner, earlier: &Environment, term: &Term<'_>) -> Result<Node, Error>
-    requires { KnowsAll nodes.old earlier.now }
-    ensures step {
-        Grows nodes.old nodes.new λ m. (depth : ℕ) (environment : Types.Environment)
-          → Agrees m earlier.now environment
-          → Relates result
-              (λ node value. node_value m node ≡ some value)
-              (term_value m depth environment term.now)
-    }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-    ensures parts { IfOk result (IsValue nodes.new) }
+fn are_distinct(used: &[u64]) -> bool
+    ensures { result ≡ are_distinct used.now }
 {
-    match term {
-        Term::FixedArray(element, length) => Ok(Node::Array(earlier.resolve(*element)?, *length)),
-        Term::FixedSimd(lane, count) => Ok(Node::Simd(earlier.resolve(*lane)?, *count as u64)),
-        Term::MaybeUninit(inner) => Ok(Node::MaybeUninit(earlier.resolve(*inner)?)),
-        Term::Const(number) => Ok(Node::Const(*number)),
-        Term::Array(element, length) => Ok(Node::Array(
-            earlier.lookup(*element)?,
-            nodes.as_const(earlier.lookup(*length)?)?,
-        )),
-        Term::Simd(lane, count) => Ok(Node::Simd(
-            earlier.lookup(*lane)?,
-            nodes.as_const(earlier.lookup(*count)?)?,
-        )),
-        Term::Named(id, indices) => Ok(Node::Instance(
-            append(nodes, NO_ARGUMENTS, earlier, indices)?,
-            *id,
-        )),
-        Term::Impl(id, indices) => Ok(Node::Witness(
-            append(nodes, NO_ARGUMENTS, earlier, indices)?,
-            *id,
-        )),
-        Term::Apply(witness, indices) => {
-            let (id, arguments) = nodes.as_witness(earlier.lookup(*witness)?)?;
-            Ok(Node::Witness(append(nodes, arguments, earlier, indices)?, id))
+    for index in 0..used.len() {
+        if has_number(&used[index + 1..], used[index]) {
+            return false;
         }
-        Term::Type(_) | Term::Part(..) => Err(Error::Open),
+    }
+    true
+}
+
+fn has_number(numbers: &[u64], wanted: u64) -> bool
+    ensures { result ≡ any (eqb wanted) numbers.now }
+{
+    for number in numbers {
+        if wanted == *number {
+            return true;
+        }
+    }
+    false
+}
+
+/// The number before the best gap, and the gap's length.
+fn search_gaps(count: u128, used: &[u64]) -> (u64, u128)
+    requires positive { 0 < count }
+    requires small { count ≤ 2 ^ 64 }
+    requires some_used { 0 < length used.now }
+    requires used { Each (λ number. number < count) used.now }
+    ensures short { result.1 < count }
+    ensures best {
+        last_best
+          (gap_score count (largest (λ n. n) used.now))
+          (map (gap_after count used.now) used.now)
+        ≡ some result
+    }
+{
+    let greatest = greatest_of(used);
+
+    let mut best = gap_after(count, used, used[0]);
+    for index in 1..used.len() {
+        let gap = gap_after(count, used, used[index]);
+        best = better_gap(count, greatest, best, gap);
+    }
+    best
+}
+
+fn better_gap(count: u128, greatest: u64, best: (u64, u128), later: (u64, u128)) -> (u64, u128)
+    requires positive { 0 < count }
+    requires small { count ≤ 2 ^ 64 }
+    requires best { (best.0 < count) × (best.1 < count) }
+    requires later { (later.0 < count) × (later.1 < count) }
+    ensures value { result ≡ later_best (gap_score count greatest) best later }
+    ensures short { (result.0 < count) × (result.1 < count) }
+{
+    if gap_score(count, greatest, later) < gap_score(count, greatest, best) {
+        best
+    } else {
+        later
     }
 }
 
-/// A list of arguments, followed by the values of these terms.
+fn gap_score(count: u128, greatest: u64, gap: (u64, u128)) -> u128
+    requires positive { 0 < count }
+    requires small { count ≤ 2 ^ 64 }
+    requires short { (gap.0 < count) × (gap.1 < count) }
+    ensures { result ≡ gap_score count greatest gap }
+{
+    gap.1 * count + steps_to(count, gap.0, greatest)
+}
+
+fn greatest_of(numbers: &[u64]) -> u64
+    ensures { result ≡ largest (λ n. n) numbers.now }
+{
+    let mut greatest: u64 = 0;
+    for number in numbers {
+        greatest = greatest.max(*number);
+    }
+    greatest
+}
+
+fn gap_after(count: u128, used: &[u64], from: u64) -> (u64, u128)
+    requires positive { 0 < count }
+    requires small { count ≤ 2 ^ 64 }
+    requires some_used { 0 < length used.now }
+    requires from { from < count }
+    ensures value { result ≡ gap_after count used.now from }
+    ensures short { (result.0 < count) × (result.1 < count) }
+{
+    let mut free = count;
+    for number in used {
+        free = free.min(steps_to(count, from, *number));
+    }
+    (from, free)
+}
+
+/// How many numbers come after `from` and before `to`.
 #[inline]
-fn append(
-    nodes: &mut Interner,
-    first: Arguments,
-    earlier: &Environment,
-    indices: &List<'_, TermIndex>,
-) -> Result<Arguments, Error>
-    requires known { KnowsAll nodes.old earlier.now }
-    requires list { IsList nodes.old first }
-    ensures step {
-        Grows nodes.old nodes.new λ m. (environment : Types.Environment)
-          → Agrees m earlier.now environment
-          → Relates result
-              (λ list more. m.lists list ≡ m.lists first ++ more)
-              (traverse (lookup environment) indices.now)
-    }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-    ensures list { IfOk result (IsList nodes.new) }
+fn steps_to(count: u128, from: u64, to: u64) -> u128
+    requires from { from < count }
+    requires small { count ≤ 2 ^ 64 }
+    ensures { result ≡ steps_to count from to }
 {
-    let mut list = first;
-    for index in indices.copy() {
-        let argument = earlier.lookup(index)?;
-        list = nodes.intern(Node::Argument(list, argument));
-    }
-    Ok(list)
-}
-
-pub(crate) fn nth<'a, T: Element<'a>>(list: &List<'a, T>, index: u32) -> Option<T>
-    ensures { to_maybe result ≡ get_elem__ list.now index }
-{
-    let mut rest = list.copy();
-    for _skipped in 0..index {
-        rest.next();
-    }
-    rest.next()
+    wrap(to as u128 + count - from as u128 - 1, count)
 }

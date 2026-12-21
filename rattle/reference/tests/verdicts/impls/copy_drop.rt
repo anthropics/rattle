@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a Copy type has a written drop
+//= invalid: a bound doesn't hold
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct N;
-impl Drop for N {
-    fn drop(&mut self) {}
-}
+#[derive(Clone)]
+struct W(N);
+impl Copy for W {}
 fn main() -> u8 { 0 }

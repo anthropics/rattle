@@ -2,32 +2,44 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- (A case that no clause reaches, and that its own index equations do not refute, wants its
--- absurd clause written: matches §4.8. So `pq k (pc zero s) x = elim x [ ]` is written. Where the words below tell how such a match is
--- compiled, they tell of an earlier compiler.)
--- The case `north`, `fs z` is unfinished, and the faces of `merid`'s cases read it, so it stands for them as a constant. The match on `suc a` binds an induction
--- hypothesis that no call reaches, so the later match on `Fin k` leaves it behind at a stale type (matches §11.5). The blank
--- `{X}` of `cst` does not list that hypothesis (matches §5). Guards against antt's own error, "the eliminator's motive built here is not a type family the kernel accepts".
+-- (An argument that a recursive call varies, and that stands before the recursion's argument,
+-- is written: `k2 {a = a}`, `f {n = n}`: matches §11.5.)
+-- A `_` or an omitted implicit argument that is undetermined when a declaration with a hole ends BELONGS TO THE HOLE if text written for the hole can decide it (docs/elaborator/s5 §5.7, "A blank
+-- that hangs on a hole"). It is then no obligation of the declaration's: it stands under the goal (`decides` in antt's JSON report), and the declaration is admitted by its signature like any other
+-- with a hole. crates/antt-elab/src/tests/holes.rs reads the reports.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-abbrev cst : {X : Type 0} → X → ℕ → ℕ
-cst x y = y
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data P : ℕ → Type 0 where
-  pc : (k' : ℕ) → Susp ℕ → P k'
-abbrev pq : (k : ℕ) → P k → Fin k → ℕ
-pq k (pc zero s) x = elim x [ ]
-pq k (pc (suc a) north) fz = a
-pq k (pc (suc a) north) (fs z) = cst ?h a
-pq k (pc (suc a) south) fz = a
-pq k (pc (suc a) south) (fs z) = a
-pq k (pc (suc a) (merid zero j)) fz = a
-pq k (pc (suc a) (merid zero j)) (fs z) = a
-pq k (pc (suc a) (merid (suc c) j)) fz = a
-pq k (pc (suc a) (merid (suc c) j)) (fs z) = a
+
+data Px : ℕ → Type 0 where
+  px : (n : ℕ) → Px n
+
+abbrev down : (n : ℕ) → Px (suc n) → Px n
+down n p = px n
+
+abbrev plus : ℕ → ℕ → ℕ
+plus zero m = m
+plus (suc n) m = suc (plus n m)
+
+abbrev ign : {k : ℕ} → Px k → ℕ
+ign p = zero
+
+-- `{k}` stands in the hole's type, `Px ?k`
+abbrev in-the-goal : ℕ
+in-the-goal = ign ?
+
+-- the text at the hole can name `x`, whose value is the blank
+abbrev in-a-let : ℕ
+in-a-let = let x : ℕ = _ in ?
+
+-- `down a p` decides `{a}`, and only the hole `{b}`
+abbrev k2 : {a b : ℕ} → ℕ → Px a → Px b → ℕ
+k2 zero p q = zero
+k2 {a = zero} (suc m) p q = zero
+k2 {a = suc a} (suc m) p q = k2 {a = a} m (down a p) ?
+
+-- the clause as written decides neither the second call's `_` nor its `{n}`; the first call has its `{n}` all the same
+abbrev f : {n : ℕ} → ℕ → Px n → ℕ
+f {n = zero} m p = zero
+f {n = suc n} zero p = zero
+f {n = suc n} (suc m) p = plus (f {n = n} m (down n p)) (f {n = n} m (down _ ?))

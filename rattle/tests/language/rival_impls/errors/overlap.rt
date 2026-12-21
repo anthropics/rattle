@@ -1,83 +1,85 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:28:1
+   |
+28 | impl Lookup for Listed {}
+   | ^
 
-// In each of these, both impls may hold for some type.
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:29:1
+   |
+29 | impl<T> Lookup for Some<T> {}
+   | ^
 
-#![dialect(Rust)]
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:30:1
+   |
+30 | impl<'a> Lookup for Borrows<'a> {}
+   | ^
 
-use lookup::{Keeps, Sealed};
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:31:1
+   |
+31 | impl Lookup for (Based,) {}
+   | ^
 
-trait Items {}
-trait Lookup {}
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:34:1
+   |
+34 | impl<T> Lookup for &T {}
+   | ^
 
-impl<S: Items> Lookup for S {}
+error: this impl applies to some of the same types as `app::impl-Lookup-for-S`
+  --> overlap.rt:35:1
+   |
+35 | impl<T> Lookup for Box<T> {}
+   | ^
 
-struct Listed;
-struct Some<T>(T);
-struct Borrows<'a>(&'a u8);
-struct Based;
+error: this impl applies to some of the same types as `app::impl-Gets-X-for-S`
+  --> overlap.rt:41:1
+   |
+41 | impl<X> Gets<X> for Listed {}
+   | ^
 
-trait Base {}
+error: this impl applies to some of the same types as `app::impl-Shown-for-T`
+  --> overlap.rt:47:1
+   |
+47 | impl Shown for Vec<u8> {}
+   | ^
 
-impl<T: Base> Items for (T,) {}
-impl Base for Based {}
-impl Items for Listed {}
-impl Items for Some<u8> {}
-impl Items for Borrows<'static> {}
+error: this impl applies to some of the same types as `app::impl-Shown-for-T`
+  --> overlap.rt:51:1
+   |
+51 | impl Shown for &dyn Object {}
+   | ^
 
-impl Lookup for Listed {}
-impl<T> Lookup for Some<T> {}
-impl<'a> Lookup for Borrows<'a> {}
-impl Lookup for (Based,) {}
+error: this impl applies to some of the same types as `lookup::impl-Sealed-for-S`
+  --> overlap.rt:57:1
+   |
+57 | impl Sealed for Cloned {}
+   | ^
 
-// A crate that depends on this one may implement `Items` for these.
-impl<T> Lookup for &T {}
-impl<T> Lookup for Box<T> {}
+error: this impl applies to some of the same types as `lookup::impl-Keeps-X-for-S`
+  --> overlap.rt:58:1
+   |
+58 | impl<T> Keeps<Listed> for Vec<T> {}
+   | ^
 
-trait Has<X> {}
-trait Gets<X> {}
+error: this impl applies to some of the same types as `app::impl-Sent-for-T`
+  --> overlap.rt:65:1
+   |
+65 | impl Sent for Pointer {}
+   | ^
 
-impl<X, S: Has<X>> Gets<X> for S {}
-impl<X> Gets<X> for Listed {}
+error: this impl applies to some of the same types as `app::impl-Called-for-F`
+  --> overlap.rt:70:1
+   |
+70 | impl Called for Box<dyn Fn()> {}
+   | ^
 
-// A later version of the library may implement `Display`.
-trait Shown {}
+error: this impl applies to some of the same types as `app::impl-Converted-for-T`
+  --> overlap.rt:81:1
+   |
+81 | impl Converted for Listed {}
+   | ^
 
-impl<T: std::fmt::Display> Shown for T {}
-impl Shown for Vec<u8> {}
-
-trait Object: std::fmt::Display {}
-
-impl Shown for &dyn Object {}
-
-// The impls that meet these bounds are private to the library.
-#[derive(Clone)]
-struct Cloned;
-
-impl Sealed for Cloned {}
-impl<T> Keeps<Listed> for Vec<T> {}
-
-trait Sent {}
-
-struct Pointer(*const u8);
-
-impl<T: Send> Sent for T {}
-impl Sent for Pointer {}
-
-trait Called {}
-
-impl<F: Fn()> Called for F {}
-impl Called for Box<dyn Fn()> {}
-
-trait Converted {}
-
-impl From<Listed> for u8 {
-    fn from(_: Listed) -> u8 {
-        0
-    }
-}
-
-impl<T: Into<u8>> Converted for T {}
-impl Converted for Listed {}
-
-fn main() {}
+found 14 errors

@@ -1,171 +1,134 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A row that stays says what it said.
+-- What sweeping needs of a listing still holds.
 
-from Prim.Native.Nat use ℕ
-from Rattle.specializer_passes.specs.Sinking use Sinks, returns_here, returns_next, stays, was_exit
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Operand, Place, Rvalue, Statement
-from RattleSpecializer.Code use Instruction, Listing, Op
-from RattleSpecializer.Meaning use
-    Acts, AreOperands, CanRun, Closes, Computes, Copies, Frame, IsOperand, Leaves, Names, PointsTo,
-    Ready, Steps, Target, aborts, an_instance, at, by_folding, by_pointer, calls, computes, copies,
-    exits, faults, local_of, of_constant, of_position, operands_of, returns, sets, steps, stored_to,
-    stores, the_function, to_element, to_field, to_further, variable
-from RattleSpecializer.Proofs.Pairs use each_more
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌
+from Rattle.specializer_passes.specs.Orderly use IsEarlier, IsOrderly
+from Rattle.specializer_passes.specs.Sinking use
+    ReturnsFor, Sinks, Waits, returns_here, returns_next, row_of, stays, was_exit
+from Rattle.specializer_rules.specs.Building use AreListed, can_be_read, has_list
+from Rattle.specializer_rules.specs.Finished use IsInside, operands_in
+from RattleSpecializer.Code use Instruction, Listing, Op, Store, reads_a, reads_b
 from RattleTables.Table use IsIn
-from std.Bool use Bool, false, true
-from std.List use List
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub may_change : Op → Bool
-may_change Op.set = true
-may_change Op.exit = true
-may_change _ = false
+mod _ {old new : Listing} (it : Sinks old new) where
+  -- A row is as it was, is nothing, or returns what an earlier `Set` read.
+  data Now (here : ℕ) : Type 0 where
+    as_before : row_of new here ≡ row_of old here → Now here
+    is_gone :
+        can_be_read (row_of old here).op ≡ false → (row_of new here).op ≡ Op.nothing → Now here
+    is_return : (set : ℕ)
+        → can_be_read (row_of old here).op ≡ false
+        → set < suc here
+        → (row_of old set).op ≡ Op.set
+        → ReturnsFor old it.tails new set here
+        → Now here
 
-pub record Sinking : Type 0 where
-  pub old : Frame
-  pub rows : Listing
-  pub sinks : Sinks old.listing rows
-
-mod _ (s : Sinking) where
-  abbrev pub new : Frame
-  new = record s.old { listing = s.rows }
-
-  pub same_row : (here : ℕ) → may_change (at s.old here).op ≡ false → at new here ≡ at s.old here
-  same_row here fixed = elim (s.sinks.rows here) [
-    | stays same ↦ same
-    | returns_here last _ ↦ absurd (grind_qf only (ap may_change last.0, fixed))
-    | returns_next last _ _ ↦ absurd (grind_qf only (ap may_change last.0, fixed))
-    | was_exit _ is _ ↦ absurd (grind_qf only (ap may_change is, fixed))
+  waited :
+      (here : ℕ) → Waits old it.tails new here → can_be_read (row_of old here).op ≡ false → Now here
+  waited zero never _ = absurd never
+  waited (suc set) dropped unread = elim (it.rows set) [
+    | stays same ↦ absurd (cc only (ap (λ (i : Instruction). i.op) same, dropped.0, dropped.1))
+    | returns_here _ returns ↦ absurd (cc only (returns.0, dropped.1))
+    | returns_next _ _ next ↦ is_return set unread omega dropped.0 next.1
+    | was_exit _ is _ ↦ absurd (cc only (is, dropped.0))
   ]
 
-  pub same_as : (here : ℕ) (op : Op)
-      → (at s.old here).op ≡ op
-      → may_change op ≡ false
-      → at new here ≡ at s.old here
-  same_as here _ is fixed = same_row here (ap may_change is ∙ fixed)
-
-  still_plain : (here : ℕ) → (at s.old here).folds ≡ false → (at new here).folds ≡ false
-  still_plain here plain = elim (s.sinks.rows here) [
-    | stays same ↦ ap (λ (it : Instruction). it.folds) same ∙ plain
-    | returns_here _ it ↦ it.2
-    | returns_next _ it _ ↦ it.1
-    | was_exit _ _ it ↦ it.1
+  now : (here : ℕ) → Now here
+  now here = elim (it.rows here) [
+    | stays same ↦ as_before same
+    | returns_here last returns ↦ is_return here (ap can_be_read last.0) omega last.0 returns
+    | returns_next last gone _ ↦ is_gone (ap can_be_read last.0) gone.0
+    | was_exit waits is _ ↦ waited here waits (ap can_be_read is)
   ]
 
-  pub operand_again : (value : ℕ) (a : Operand) → IsOperand s.old value a → IsOperand new value a
-  operand_again value _ (of_position below plain) = of_position below (still_plain value plain)
-  operand_again _ _ (of_constant own ty found is) = of_constant own ty found is
+  still_read : (value : ℕ)
+      → can_be_read (row_of old value).op ≡ true
+      → can_be_read (row_of new value).op ≡ true
+  still_read value read = elim (now value) [
+    | as_before same ↦ rw same read
+    | is_gone unread _ ↦ absurd (grind_qf only (read, unread))
+    | is_return _ unread _ _ _ ↦ absurd (grind_qf only (read, unread))
+  ]
 
-  operands_again : (start count : ℕ) (operands : List Operand)
-      → AreOperands s.old start count operands
-      → AreOperands new start count operands
-  operands_again _ _ operands (inside, each) = (inside, each_more _ _ _ operands operand_again each)
+  was_listed : (here : ℕ) → has_list (row_of new here).op ≡ true → row_of new here ≡ row_of old here
+  was_listed here has = elim (now here) [
+    | as_before same ↦ same
+    | is_gone _ is ↦ absurd (grind_qf only (ap has_list is, has))
+    | is_return _ _ _ _ is ↦ absurd (grind_qf only (ap has_list is.0, has))
+  ]
 
-  step_stays : {value : ℕ} {place : Place}
-      → Steps s.old (at s.old value) place
-      → at new value ≡ at s.old value
-  step_stays {value} (to_field is _) = same_as value _ is refl
-  step_stays {value} (to_element is _ _) = same_as value _ is refl
-  step_stays {value} (to_further is _ _) = same_as value _ is refl
+  mod _ (store : Store) where
+    still_earlier : (there here value : ℕ)
+        → there < suc here
+        → IsEarlier store old there value
+        → IsEarlier store new here value
+    still_earlier _ _ value order was below =
+        (omega only (order, (was below).0), still_read value (was below).1)
 
-  mutual
-    pointing_again : {value term : ℕ} {place : Place}
-        → PointsTo s.old value term place
-        → PointsTo new value term place
-    pointing_again (by_pointer {value} {pointer = pointer} operand is) =
-        by_pointer (operand_again value pointer operand) is
-    pointing_again (by_folding {value} {place} below folded step typed) =
-        let same = step_stays step in
-        subst (λ (it : Instruction). PointsTo new value it.ty place) same
-          (by_folding below (ap (λ (it : Instruction). it.folds) same ∙ folded)
-            (subst (λ it. Steps new it place) (sym same) (step_again step)) (rw same typed))
-
-    step_again :
-        {step : Instruction} {place : Place} → Steps s.old step place → Steps new step place
-    step_again (to_field p base) = to_field p (pointing_again base)
-    step_again (to_element p base index) =
-        to_element p (pointing_again base) (operand_again _ _ index)
-    step_again (to_further p base count) =
-        to_further p (pointing_again base) (operand_again _ _ count)
-
-  computes_again :
-      (i : Instruction) (op : Op) (e : Rvalue) → Computes s.old i op e → Computes new i op e
-  computes_again _ Op.literal _ it = it
-  computes_again _ Op.size_of _ it = it
-  computes_again _ Op.align_of _ it = it
-  computes_again _ Op.const_value _ it = it
-  computes_again _ Op.get _ it = it
-  computes_again i (Op.unary _) _ (ty, a, is, first, same) =
-      (ty, a, is, operand_again i.a a first, same)
-  computes_again i (Op.binary _) _ (b, second, (ty, a, is, first, same)) =
-      (b, operand_again i.b b second, (ty, a, is, operand_again i.a a first, same))
-  computes_again i Op.cast _ (to, result, (ty, a, is, first, same)) =
-      (to, result, (ty, a, is, operand_again i.a a first, same))
-  computes_again i Op.truncating_cast _ (to, result, (ty, a, is, first, same)) =
-      (to, result, (ty, a, is, operand_again i.a a first, same))
-  computes_again i Op.addr _ (a, first, same) = (a, operand_again i.a a first, same)
-  computes_again i Op.with_addr _ (b, second, (a, first, same)) =
-      (b, operand_again i.b b second, (a, operand_again i.a a first, same))
-  computes_again i Op.construct _ (ty, fields, is, operands, same) =
-      (ty, fields, is, operands_again i.a i.b fields operands, same)
-  computes_again i Op.extract _ (a, first, same) = (a, operand_again i.a a first, same)
-  computes_again i Op.variant_of _ (a, first, same) = (a, operand_again i.a a first, same)
-  computes_again _ Op.load _ (place, points, same) = (place, pointing_again points, same)
-  computes_again _ Op.variant_at _ (place, points, same) = (place, pointing_again points, same)
-  computes_again _ _ _ never = absurd never
-
-  mod _ {here : ℕ} (same : at new here ≡ at s.old here) where
-    copy_again : {it : Statement} → Copies s.old here it → Copies new here it
-    copy_again it = record {
-      source = it.source;
-      old_parts = it.old_parts;
-      new_parts = it.new_parts;
-      is_listed = rw same it.is_listed;
-      are_parts = it.are_parts;
-      same_form = it.same_form;
-      same_counts = it.same_counts;
-      operands = rw same (operands_again _ _ it.new_parts.operands it.operands);
-      is_inside = rw same it.is_inside;
-      mentions = rw same it.mentions;
-      target = it.target;
+    pub still_listed : (floor : ℕ) → AreListed store floor old → AreListed store floor new
+    still_listed _ was = record {
+      inside =
+          λ here has. let same = was_listed here has in rw same (was.inside here (rw same at has));
+      apart = λ here later order (one, two).
+          let first = was_listed here one in
+          let second = was_listed later two in
+          rw (first, second) (was.apart here later order (rw first at one, rw second at two));
     }
 
-    pub act_again : {it : Statement} → Acts s.old here it → Acts new here it
-    act_again (computes {e} it typed) =
-        computes (rw same (computes_again (at s.old here) _ e it)) (rw same typed)
-    act_again (steps it reach typed) = steps (rw same (step_again it)) (rw same reach) typed
-    act_again (sets {a} p inside given) =
-        subst
-          (λ (row : Instruction). Acts new here (Mir.assign (variable new row.c) (Mir.operand a)))
-          same (sets (rw same p) (rw same inside) (rw same (operand_again _ _ given)))
-    act_again (stores {place} {b} p points given) =
-        subst (λ (row : Instruction). Acts new here (Mir.store (stored_to row place) b)) same
-          (stores (rw same p) (rw same (pointing_again points)) (rw same (operand_again _ _ given)))
-    act_again (calls {name} {arguments} p named operands typed) =
-        calls (rw same p) (rw same (name_again named))
-          (rw same (operands_again _ _ arguments operands)) (rw same typed)
-      where
-        name_again : {term : ℕ} {it : _} → Names s.old term it → Names new term it
-        name_again (an_instance id callee p q) = an_instance id callee p q
-        name_again (the_function callee arguments p q each) = the_function callee arguments p q each
-    act_again (copies p it typed) = copies (rw same p) (copy_again it) (rw same typed)
+    pub still_orderly : (floor : ℕ) → IsOrderly store old floor → IsOrderly store new floor
+    still_orderly floor was = record {
+      first = λ here reads. elim (now here) [
+        | as_before same ↦
+            rw same (still_earlier here here _ omega (was.first here (rw same at reads)))
+        | is_gone _ is ↦ absurd (grind_qf only (ap reads_a is, reads))
+        | is_return set _ order is returns ↦
+            rw returns.1 (still_earlier set here _ order (was.first set (ap reads_a is)))
+      ];
+      second = λ here reads. elim (now here) [
+        | as_before same ↦
+            rw same (still_earlier here here _ omega (was.second here (rw same at reads)))
+        | is_gone _ is ↦ absurd (grind_qf only (ap reads_b is, reads))
+        | is_return _ _ _ _ returns ↦ absurd (grind_qf only (ap reads_b returns.0, reads))
+      ];
+      listed = λ here index has low high.
+          let same = was_listed here has in
+          still_earlier here here _ omega
+            (was.listed here index (rw same at has) (rw same at low) (rw same at high));
+      lists = still_listed floor was.lists;
+      is_small = rw it.same_length was.is_small;
+      is_short = was.is_short;
+    }
 
-    pub leaving_again : {around : List Target} {ready : Ready} {it : Statement}
-        → Leaves s.old around ready here it
-        → Leaves new around ready here it
-    leaving_again (exits p found among) = exits (rw same p) (rw same found) among
-    leaving_again (returns p a) = returns (rw same p) (rw same (operand_again _ _ a))
-    leaving_again (aborts p) = aborts (rw same p)
-    leaving_again (faults p) = faults (rw same p)
+    operands_by : (row : Instruction) (op : Op) (value : ℕ)
+        → row.op ≡ op
+        → IsIn value (operands_in store row)
+        → IsIn value (operands_in store (record row { op = op }))
+    operands_by row _ value is =
+        subst (λ op. IsIn value (operands_in store (record row { op = op }))) is
 
-    pub ready_again : (ready : Ready) → CanRun s.old ready here → CanRun new ready here
-    ready_again _ can value listed = can value (rw same at listed)
-
-  pub closes_again : (op : Op) (start position : ℕ)
-      → may_change op ≡ false
-      → Closes s.old op start position
-      → Closes new op start position
-  closes_again op _ position fixed closed = rw (same_as position op closed.0 fixed) closed
+    pub still_inside : (here : ℕ)
+        → ((position : ℕ) → IsInside store (row_of old position))
+        → IsInside store (row_of new here)
+    still_inside here was = elim (now here) [
+      | as_before same ↦ rw same (was here)
+      | is_gone _ is ↦ record {
+        list = λ has. absurd (grind_qf only (ap has_list is, has));
+        leaf = λ other. absurd (cc only (is, other));
+        constants =
+            λ value listed. absurd (operands_by (row_of new here) Op.nothing value is listed);
+      }
+      | is_return set _ _ is returns ↦ record {
+        list = λ has. absurd (grind_qf only (ap has_list returns.0, has));
+        leaf = λ other. absurd (cc only (returns.0, other));
+        constants = λ value listed. (was set).constants value (
+            subst (λ op. IsIn value (operands_in store (record (row_of old set) { op = op })))
+              (sym is)
+              (rw returns.1 at (operands_by (row_of new here) Op.return value returns.0 listed)));
+      }
+    ]

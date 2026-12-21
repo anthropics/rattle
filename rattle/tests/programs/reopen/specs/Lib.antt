@@ -1,23 +1,35 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- The byte goes nowhere but file 2, which is "b", whatever descriptors Linux gives. It needn't be written.
+//! A thread drops one file while `main` opens a second, which may get the same descriptor.
+//! `main` prints while that one is open, and returns without waiting for the thread.
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.std.specs.System.Files use Kept
-from Rattle.std.specs.System.Fs.Clauses use IsClose, IsCreate, IsWrite
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use Log, no_calls, then_call
-from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
+#![never_panics]
 
-pub data IsExpected (call : Exchange) : (file : ℕ) → Type 0 where
-  prints : IsWrite 1 [ 10 ] call → IsExpected call 0
-  creates_first : IsCreate [ 97, 0 ] call → IsExpected call 1
-  creates_second : IsCreate [ 98, 0 ] call → IsExpected call 2
-  writes : (descriptor : ℕ) → IsWrite descriptor [ 120 ] call → IsExpected call 2
-  closes : (file descriptor : ℕ) → IsClose descriptor call → IsExpected call file
+use std::fs::File;
+use std::fs::logged::Logged;
+use std::io;
+use std::thread;
 
-abbrev pub AllExpected : Log → Type 0
-AllExpected no_calls = Unit {0}
-AllExpected (then_call earlier file call) = AllExpected earlier × IsExpected call file
+fn run() -> io::Result<()>
+    requires io { length io.old ≡ 0 }
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    let first = File::create("a")?;
+    thread::spawn_detached(move || drop(first));
+
+    let mut second = File::create("b")?;
+    second.write(&[120])?;
+    io::write(1, &[10])?;
+    Ok(())
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    match run() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

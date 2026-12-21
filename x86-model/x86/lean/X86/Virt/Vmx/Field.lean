@@ -2,69 +2,160 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Virt.Vmx.Check
-public import X86.Insn.ReadWrite
-public import X86.Insn.System.Privileged
+public import X86.Virt.VirtualApic
+public import X86.Virt.Rights
 
-/-! Making a VMCS active, and reading and writing its fields. SDM 3C 27.1, 27.11 and 33.3. -/
+/-! The parts of VMCS fields. SDM 3C Tables 27-2 to 27-4 and 27-18, 29.8 and 30.7. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt Vmcs VmxError
+open Insn
 
-namespace VmxRoot
+/-- The four fields of a segment register. -/
+structure SegmentFields where
+  (selector base limit rights : Bits 64)
 
-def hold (x : VmxRoot) (address : PAddr) (v : Vmcs) : VmxRoot :=
-  { x with active := (address, v) :: x.active.filter (·.1 != address) }
+namespace SegmentFields
+variable (s : SegmentFields)
 
-def vmSucceed : Sem Unit := setOnlyFlag .cf false
+def rpl : Nat := s.selector.field 0 2
+def isLocal : Bool := s.selector.bit 2
+def type : Nat := s.rights.field 0 4
+def accessed : Bool := s.rights.bit 0
+def readable : Bool := !s.rights.bit 3 || s.rights.bit 1
+def isSystem : Bool := !s.rights.bit 4
+def dpl : Nat := s.rights.field 5 2
+def present : Bool := s.rights.bit 7
+def long : Bool := s.rights.bit 13
+def big : Bool := s.rights.bit 14
+def granular : Bool := s.rights.bit 15
+def usable : Bool := !s.rights.bit 16
 
-def vmFailInvalid : Sem Unit := setOnlyFlag .cf true
+/-! Types of system segments, then of accessed data and code. -/
 
-/-- The processor's own bytes of a region, from `first`. -/
-def occupyFrom (a : PAddr) (first : Nat) : Sem Unit := do
-  occupy (a + first) ((← cpu).vmx.regionBytes - first)
+def isLocalTable : Bool := s.type == 2
+def isBusyTask16 : Bool := s.type == 3
+def isBusyTask32 : Bool := s.type == 11
+def isWritableData : Bool := s.type == 3
+def isWritableDown : Bool := s.type == 7
+def isNonconformingCode : Bool := s.type == 9 || s.type == 11
+def isConformingCode : Bool := s.type == 13 || s.type == 15
 
-def image (a : PAddr) : Sem VmcsImage := do
-  pure (Bits.zext 32704 (← loadPhysical (8 * ((← cpu).vmx.regionBytes - 8)) (a + 8)))
+def taskSize : Size16To32 := if s.rights.bit 3 then .b32 else .b16
 
-/-- Bit 31 of the region marks a shadow VMCS. Software must leave its byte alone. -/
-def activate (a : PAddr) : Sem Vmcs := do
-  let v := (← cpu).vmx.read (← image a)
-  misusedIf v.launched
-  lease (a + 3) 1
-  occupyFrom a 8
-  pure v
+end SegmentFields
 
-def activated (x : VmxRoot) (a : PAddr) : Sem Vmcs :=
-  ((x.active.lookup a).map pure).getD (activate a)
+namespace PendingDebug
+def hits : Bits 64 := 0xF#64
+def busLock : Nat := 11
+def enabled : Nat := 12
+def singleStep : Nat := 14
+def transaction : Nat := 16
+end PendingDebug
 
-variable (fail : (error : Nat) → Sem Unit)
+/-! Flags in the exit reason, above the basic reason in bits 15:0. SDM 3C Table 27-19. -/
+namespace ExitReason
+def busLock : Nat := 26
+def entryFailed : Nat := 31
+end ExitReason
 
-/-- An odd number names the upper half of a 64-bit field. `stray` is for an undocumented field. -/
-def withField (number : Gpr) (stray : Sem Unit)
-    (m : (field shift : Nat) → (kept : Bits 64) → Sem Unit) : Sem Unit := do
-  let e ← readNative number
-  let field := (e.setBit 0 false).toNat
-  let s := (← cpu).vmx
-  if !Bits.subsetOf e numberBits || (e.bit 0 && !hasUpperHalf field) then fail noSuchField
-  else if s.hasField field then m field (if e.bit 0 then 32 else 0) (s.kept field)
-  else if !s.undocumented e.toNat then fail noSuchField else do
-    stray
-    vmSucceed
+def withResumeFlag (rflags : Bits 64) (rf : Bool) : Bits 64 := rflags.setBit 16 rf
 
-def readField (v : Vmcs) (size : Size32Up) (dst : RegMem size.size) (number : Gpr) : Sem Unit :=
-  withField fail number (do dst.write (← anyBits size.bits)) fun field shift kept => do
-    dst.write ((v.get field &&& kept).slice shift size.bits)
-    vmSucceed
+def ActivityState.all : List ActivityState := [.active, .halted, .shutdown, .waitForSipi]
 
-def writeField (update : Vmcs → Sem Unit) (v : Vmcs) (size : Size32Up) (number : Gpr)
-    (src : RegMem size.size) : Sem Unit := do
-  let value := Bits.zext 64 (← src.read)
-  withField fail number (pure ()) fun field shift kept => do
-    if reportsExit field && !(← cpu).vmx.writesExitFields then fail readOnlyField else do
-      update (v.set field ((v.get field).splice shift value &&& kept))
-      vmSucceed
+def ActivityState.number (a : ActivityState) : Bits 64 := Bits.ofNat 64 (all.idxOf a)
 
-end VmxRoot
+def Regs.interruptibility (r : Regs) : Bits 64 :=
+  Bits.ofFlags 64
+    [(0, r.interruptShadow == .sti), (1, r.interruptShadow == .movSs), (3, r.nmiBlocked)]
+
+namespace Vmcs
+variable (v : Vmcs)
+
+def Slot.ofSeg : Seg → Slot
+  | .es => .es
+  | .cs => .cs
+  | .ss => .ss
+  | .ds => .ds
+  | .fs => .fs
+  | .gs => .gs
+
+def hostSelector (s : Seg) : Nat := hostEsSelector + 2 * s.number
+
+def segmentFields (k : Slot) : SegmentFields :=
+  ⟨v.get (guestSelector k), v.get (guestBase k), v.get (guestLimit k), v.get (guestRights k)⟩
+
+def cs : SegmentFields := v.segmentFields .cs
+def ss : SegmentFields := v.segmentFields .ss
+def cr0 : Cr0 := .ofBits (v.get guestCr0)
+def cr4 : Cr4 := .ofBits (v.get guestCr4)
+def flags : SystemFlags := .ofBits (v.get guestRflags)
+
+def blockedBySti : Bool := (v.get interruptibility).bit 0
+def blockedByMovSs : Bool := (v.get interruptibility).bit 1
+def blockedBySmi : Bool := (v.get interruptibility).bit 2
+def blockedByNmi : Bool := (v.get interruptibility).bit 3
+def leftEnclave : Bool := (v.get interruptibility).bit 4
+
+def inState (a : ActivityState) : Bool := v.get activityState == a.number
+
+def pends (bit : Nat) : Bool := (v.get pendingDebug).bit bit
+
+def injected : EventWord :=
+  (v.get injectedEvent).splice 32 (Bits.zext 32 (v.get injectedErrorCode))
+
+def injects (kinds : List EventKind) : Bool := v.injected.isOneOf kinds
+
+def injectsException (vector : Bits 8) : Bool :=
+  v.injects [.hardwareException] && v.injected.vector == vector
+
+def injectsMonitorTrap : Bool := v.injects [.other] && v.injected.vector == 0#8
+
+/-- A return from a handler does not unblock NMIs. SDM 3C 28.3. -/
+def iretKeepsBlocking : Bool := v.has .nmiExiting && !v.has .virtualNmis
+
+def shadowVmcs : Option PAddr :=
+  if v.has .shadowing && v.get linkPointer != everyBit then some (v.get linkPointer).toNat else none
+
+def virtualTpr : PAddr := (v.get virtualApic).toNat + VirtualApic.tpr
+
+end Vmcs
+
+def VmxGuest.setGuest (g : VmxGuest) : Sem Unit := Virt.setMode (.vmxGuest g)
+def VmxGuest.persistGuest (g : VmxGuest) : Sem Unit := Virt.persistMode (.vmxGuest g)
+
+/-! Errors of VMX instructions. SDM 3C Table 33-1. -/
+namespace VmxError
+def callInRoot : Nat := 1
+def clearBadAddress : Nat := 2
+def clearOwnRegion : Nat := 3
+def notClear : Nat := 4
+def notLaunched : Nat := 5
+def invalidControls : Nat := 7
+def invalidHost : Nat := 8
+def loadBadAddress : Nat := 9
+def loadOwnRegion : Nat := 10
+def wrongRevision : Nat := 11
+def noSuchField : Nat := 12
+def readOnlyField : Nat := 13
+def alreadyOn : Nat := 15
+def afterMovSs : Nat := 26
+def badInvalidation : Nat := 28
+end VmxError
+
+/-! Qualifications of an entry that finds the guest's state invalid. -/
+namespace EntryFailure
+def general : Nat := 0
+def pdptes : Nat := 2
+def nmiAfterSti : Nat := 3
+def link : Nat := 4
+end EntryFailure
+
+namespace VmxAbort
+def storingMsrs : Bits 32 := 1#32
+def pdptes : Bits 32 := 2#32
+def loadingMsrs : Bits 32 := 4#32
+def leavingLongMode : Bits 32 := 6#32
+end VmxAbort
+
 end X86

@@ -1,68 +1,66 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
+//! Sleeping until a word changes.
 
-use core::sync::atomic::Ordering::{AcqRel, Acquire};
-use core::sync::atomic::{AtomicU32, AtomicUsize};
-use crate::fmt::{self, Debug, Formatter};
-use super::futex;
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicU32, Ordering};
+use core::time::Duration;
+use crate::intrinsics;
+use crate::time::Instant;
 
-/// Makes a number of threads wait for one another. It can be used again at once.
-pub struct Barrier {
-    threads: usize,
-    /// How many calls of `wait` there have been.
-    arrivals: AtomicUsize,
-    /// How many rounds have ended, wrapping around.
-    rounds: AtomicU32,
+pub(crate) const fn zero() -> AtomicU32 {
+    AtomicU32::new(0)
 }
 
-impl Barrier {
-    pub const fn new(threads: usize) -> Barrier {
-        Barrier { threads, arrivals: AtomicUsize::new(0), rounds: futex::zero() }
-    }
+/// Sleeps unless the word has another value by now. It may wake for no reason.
+#[partial]
+pub(crate) fn wait(word: &AtomicU32, expected: u32)
+    panics_only_if { ⊥ }
+{
+    unsafe { intrinsics::wait(&raw const *word as *const UnsafeCell<u32> as *const u32, expected) }
+}
 
-    #[partial]
-    pub fn wait(&self) -> BarrierWaitResult
-        panics_only_if { ⊥ }
-    {
-        if self.threads <= 1 {
-            return BarrierWaitResult { is_leader: true };
+pub(crate) fn wake_all(word: &AtomicU32) {
+    intrinsics::wake_all(&raw const *word as *const UnsafeCell<u32> as *const u32)
+}
+
+/// It may pick any sleeper, so it pays no debt.
+pub(crate) fn wake_one(word: &AtomicU32) {
+    intrinsics::wake(&raw const *word as *const UnsafeCell<u32> as *const u32, 1)
+}
+
+/// Like `wait`, for at most this long.
+fn timed_wait(word: &AtomicU32, expected: u32, nanoseconds: u64) {
+    unsafe { intrinsics::timed_wait(&raw const *word as *const UnsafeCell<u32> as *const u32, expected, nanoseconds) }
+}
+
+/// It may wake early, and doesn't yield if the timeout is zero.
+pub(crate) fn wait_at_most(word: &AtomicU32, expected: u32, timeout: Duration) {
+    let nanoseconds = timeout.as_secs().saturating_mul(1_000_000_000).saturating_add(timeout.subsec_nanos() as u64);
+    if nanoseconds != 0 {
+        timed_wait(word, expected, nanoseconds);
+    }
+}
+
+/// Waits for the word to have another value, and returns whether it did in time. Only the clock can tell a timeout
+/// from waking early.
+#[partial]
+#[unconfined]
+pub(crate) fn wait_timeout(word: &AtomicU32, expected: u32, timeout: Duration) -> bool {
+    let start = Instant::now();
+    wait_at_most(word, expected, timeout);
+    while word.load(Ordering::Acquire) == expected {
+        let left = timeout.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return false;
         }
-
-        let ticket = self.arrivals.fetch_add(1, AcqRel);
-        if ticket % self.threads == self.threads - 1 {
-            self.rounds.fetch_add(1, AcqRel);
-            futex::wake_all(&self.rounds);
-            return BarrierWaitResult { is_leader: true };
-        }
-
-        let round = (ticket / self.threads) as u32;
-        loop {
-            let ended = self.rounds.load(Acquire);
-            if ended.wrapping_sub(round) as i32 > 0 {
-                return BarrierWaitResult { is_leader: false };
-            }
-            futex::wait(&self.rounds, ended);
-        }
+        wait_at_most(word, expected, left);
     }
+    true
 }
 
-impl Debug for Barrier {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("Barrier { .. }")
-    }
-}
-
-#[derive(Debug)]
-pub struct BarrierWaitResult {
-    is_leader: bool,
-}
-
-impl BarrierWaitResult {
-    /// Whether this thread was the last of its round to arrive.
-    pub fn is_leader(&self) -> bool {
-        self.is_leader
-    }
+/// A wait with no time at all only lets other threads run.
+pub(crate) fn yield_now() {
+    timed_wait(&zero(), 0, 0)
 }

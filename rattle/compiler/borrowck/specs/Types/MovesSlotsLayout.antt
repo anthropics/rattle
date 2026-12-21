@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-use Rattle.borrowck.specs.Internal.Slots.Layout as spec
+from Rattle.borrowck.specs.Types.Tables use Tables as Held0
+use Rattle.borrowck.types
 
-abbrev pub Layout : Type 0
-Layout = spec.Layout
+abbrev pub Reader : Type 0
+Reader = types.regions-terms-Reader Held0

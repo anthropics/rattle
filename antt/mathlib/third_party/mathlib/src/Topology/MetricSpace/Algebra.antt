@@ -1,867 +1,492 @@
--- Copyright (c) 2021 Heather Macbeth. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Heather Macbeth
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Compatibility of algebraic operations with metric space structures
+-- # Antilipschitz functions
 --
--- In this file we define mixin classes `LipschitzMul`, `LipschitzAdd`, `IsBoundedSMul` expressing
--- compatibility of multiplication, addition and scalar-multiplication operations with an underlying
--- metric space structure. The intended use case is to abstract certain properties shared by normed
--- groups and by `ℝ≥0`.
+-- We say that a map `f : α → β` between two (extended) metric spaces is
+-- `AntilipschitzWith K`, `K ≥ 𝟘`, if for all `x, y` we have `edist x y ≤ K * edist (f x) (f y)`.
+-- For a metric space, the latter inequality is equivalent to `dist x y ≤ K * dist (f x) (f y)`.
 --
 -- ## Implementation notes
 --
--- We deduce a `ContinuousMul` instance from `LipschitzMul`, etc.  In principle there should
--- be an intermediate class for uniform spaces, but the algebraic hierarchy there (see
--- `IsUniformGroup`) is structured differently.
+-- The parameter `K` has type `ℝ≥0`. This way we avoid conjunction in the definition. We do not
+-- require `𝟘 < K` in the definition, mostly because we do not have a type of positive reals.
 
-from mathlib.Algebra.Group.Opposite use AddOpposite-add_monoid, MulOpposite-monoid
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
-from mathlib.Algebra.Notation.Prod use Prod-has_smul, Prod-has_zero
-from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_monoid, OrderDual-monoid
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal, NnReal-coded, NnReal-semiring, ℝ≥0, ↑ℝ◌
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_comm_monoid, Real-comm_ring, Real-div_inv_monoid, Real-field,
-    Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast, Real-has_one, Real-has_sub,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-partial_order, Real-preorder, Real-semilattice_sup, Real-semiring, ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Function
-use mathlib.Data.Quot.Quot
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Topology use
-    basics, extended_reals, functions, orders, product_spaces, sets, type_tags
-use mathlib.Order.Filter.IsBounded.IsBoundedUnder
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add, EnnReal-coded,
+    EnnReal-comm_semiring, EnnReal-div_inv_monoid, EnnReal-has_inv, EnnReal-has_le,
+    EnnReal-has_zero, EnnReal-is_ordered_monoid, EnnReal-order_top, EnnReal-partial_order, ∞, ↑ℝ≥0∞◌
+from mathlib.Basic.NnReal.Defs use
+    NnReal, NnReal-coded, NnReal-has_inv, NnReal-has_one, NnReal-has_zero, NnReal-linear_order,
+    NnReal-linear_ordered_comm_group_with_zero, NnReal-partial_order, NnReal-semiring, ℝ≥0, ↑ℝ◌
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Basic.Real.Basic use Real-has_le, Real-has_mul
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Basic.Subtype
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
+from mathlib.Order.Filter.Defs use
+    Filter-coded, Filter-has_membership, Filter-partial_order, Tendsto, Tendstoᵖ
+use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Order.TypeTags.WithTop
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid, AddMonoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddOpposite-coded, AddSemigroup-to_add, AddSubmonoid,
-    AddSubmonoid-set_like-sort, AddSubmonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring, Distrib-to_mul, DivInvMonoid-to_div,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    GroupWithZero-to_monoid_with_zero, IsCentralScalar, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, Monoid, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOneClass-to_mul_one, MulOpposite,
-    MulOpposite-coded, MulOpposite-has_zero, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Pi-has_mul,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_mono,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_semiring,
-    Semifield-to_division_semiring, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    Submonoid, Submonoid-set_like-sort, Submonoid-to_monoid,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    abs-add-le, add-le-add, add-sub-add_comm, distrib_of_semiring, div-pos, mul-le-mul,
-    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-pos, mul-sub, mul_nonneg,
-    mul_zero_class_of_semiring, op-smul-eq-smul, sub-mul, sub-zero, two-mul, #◌, ∣◌∣, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, CommGroupWithZero-to_division_comm_monoid,
+    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
+    Distrib-to_mul, IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono,
+    LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, MulZeroOneClass-to_mul_one_class,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_semiring, NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalSemiring-to_semigroup_with_zero, SemigroupWithZero-to_semigroup, distrib_of_semiring,
+    div-eq-inv-mul, div-eq-mul-inv, is_bot_zero_class, le-zero_iff, mul-le-mul', mul-zero,
+    mul_assoc, mul_comm, mul_right_mono, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    one-mul, zero-le, zero-mul
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Mul, SMul, Zero, by_prf, dec, enc, in_ex, in_exists, le_of_le_of_eq, max,
-    obtain, out_ex, subst, via, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Subtype, by_em, code_of, dec, decode, enc,
+    in_all, in_eq, le_of_le_of_eq, obtain, or_inl, or_inr, out_eq, subst, suppose_not, sym, Π_coded,
+    Π_encodes, Π_reads, Σ_coded, Ω, Ω_coded, ℚ_coded, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, ↥◌, ◌*◌, ◌<◌, ◌⁻¹,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Fintype, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    LinearOrder-to_max, LinearOrder-to_partial_order, OrderDual, OrderDual-coded,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_max, Set, Set-is_concrete_le,
-    distrib_lattice_of_linear_order, le-max_left, le-max_right, le_of_eq, le_of_lt, le_trans,
-    max-le, max-le_iff, max-lt, max-lt_iff, max_comm, mem_of_le_of_mem, ne_of_gt, smul_of_mul, ◌×ˢ◌,
-    ◌ᵒᵈ
-from mathlib.Prelude.Topology use
-    Additive-pseudo_metric_space, Continuous, ContinuousAdd, ContinuousMul, ContinuousOn,
-    ContinuousWithinAtᵖ, Eventuallyᵖ, Filter, Filter-has_inf, IsBoundedUnder, IsBoundedUnderᵖ,
-    IsOpenᵖ, Multiplicative-pseudo_metric_space, OrderDual-pseudo_metric_space,
-    OrderTopology-to_order_closed_topology, Prod-pseudo_emetric_space_max,
-    PseudoEMetricSpace-to_uniform_space, PseudoEMetricSpace-to_weak_pseudo_emetric_space,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Injective, LeftInvOnᵖ, MapsTo, Monotoneᵖ,
+    Nontrivial, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, RightInvOn, RightInverse,
+    Set, Set-Elem-sort, Set-boolean_algebra, Set-coded, Set-complete_atomic_boolean_algebra,
+    Set-has_membership, Subsingleton, Surjective, compl-Surjective, flip, forall₂_congr, id,
+    le_antisymm, le_imp_le_of_le_of_le, le_refl, le_trans, lt_of_le_of_lt, ne-top_of_le-ne-top,
+    ne_of_gt, ne_of_lt, not-Subsingleton, not-lt, subset_rfl, ◌''◌, ◌⁻¹'◌, ◌∘◌
+from mathlib.Topology.Bornology.Basic use cobounded
+use mathlib.Topology.Compactness.Compact.IsCompact
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Continuous.IsClosed
+from mathlib.Topology.Defs.Basic use Continuous, IsClosed
+from mathlib.Topology.Defs.Filter use IsCompact, 𝓝◌
+from mathlib.Topology.Defs.Induced use IsClosedEmbedding, IsEmbedding, IsInducing
+from mathlib.Topology.EMetricSpace.Basic use EMetricSpace-t0_space
+from mathlib.Topology.EMetricSpace.Defs use
+    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
+    PseudoEMetricSpace, PseudoEMetricSpace-to_edist, PseudoEMetricSpace-to_uniform_space,
+    PseudoEMetricSpace-to_weak_pseudo_emetric_space, Subtype-pseudo_emetric_space,
+    WeakPseudoEMetricSpace-to_edist, edist, edist-le-zero, edist_self, uniformity-basis-edist
+from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
+from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.ProperSpace use ProperSpace
+use mathlib.Topology.MetricSpace.ProperSpace.ProperSpace
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
     PseudoMetricSpace, PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist,
     PseudoMetricSpace-to_nndist, PseudoMetricSpace-to_pseudo_emetric_space,
-    PseudoMetricSpace-to_uniform_space, Real-order_topology, Real-pseudo_metric_space,
-    SeparationQuotient, SeparationQuotient-metric_space, TopologicalSpace, UniformContinuousOn,
-    UniformContinuousOnᵖ, UniformSpace-to_topological_space, WeakPseudoEMetricSpace-to_edist, ball,
-    closed_ici_topology, dist, dist_nonneg, dist_triangle, dist_triangle_left, edist,
-    inseparable_setoid, nndist, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Tactic.NormNum.Result.NormNum
-use mathlib.Topology.Algebra.Monoid.Defs.ContinuousAdd
-use mathlib.Topology.Algebra.Monoid.Defs.ContinuousMul
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Algebra.MulAction.ContinuousSMul
-from mathlib.Topology.Algebra.SeparationQuotient.Basic use SeparationQuotient-has_smul
-from mathlib.Topology.Algebra.UniformMulAction use
-    UniformContinuousConstSMul, UniformContinuousConstSMul-continuous_const_smul
-use mathlib.Topology.Algebra.UniformMulAction.UniformContinuousConstSMul
-from mathlib.Topology.Bornology.Constructions use Prod-bornology
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith, LipschitzWithᵖ
-from mathlib.Topology.Inseparable use SeparationQuotient-has_zero
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use
-    AddOpposite-pseudo_metric_space, MulOpposite-pseudo_metric_space, NnReal-pseudo_metric_space,
-    Prod-pseudo_metric_space_max
-from mathlib.Topology.MetricSpace.Pseudo.Pi use
-    dist-le-pi-dist, dist-pi-le_iff, pseudo_metric_space_pi
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.NhdsWithin use nhds_within-univ
-from mathlib.Topology.Order.LiminfLimsup use BoundedLeNhdsClass-of_closed_ici_topology
-use mathlib.Topology.UniformSpace.Basic.UniformContinuousOn
-from mathlib.Topology.UniformSpace.LocallyUniformConvergence use
-    TendstoLocallyUniformly, TendstoLocallyUniformlyOn
-pub mod AddOpposite where
-  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, unop
+    PseudoMetricSpace-to_uniform_space, closed_ball, dist, edist-lt-top, edist-nndist, nndist
+from mathlib.Topology.UniformSpace.Cauchy use CompleteSpace, IsComplete
+use mathlib.Topology.UniformSpace.CompleteSeparated.IsComplete
+from mathlib.Topology.UniformSpace.Defs use
+    IsUniformEmbedding, IsUniformInducing, UniformContinuous, UniformContinuousᵖ,
+    UniformSpace-to_topological_space, nhds-eq-comap-uniformity, 𝓤◌
+use mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformEmbedding
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+use std.Logic.Or
 
-pub mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded, Nonempty-of_not-IsBounded
+  unfoldable pub from mathlib.Topology.Bornology.Basic.Bornology use IsBoundedᵖ, IsCoboundedᵖ
 
   pub mod IsBounded where
-    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use subset-ball-lt
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use subset
+    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use ediam-ne-top
 
-mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use continuous_at
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use «unfold»
-
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use and, mono
-  pub from mathlib.Order.Filter.Map.Eventually use map
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-le-coe, coe-lt-top, coe-mul, coe-ne-top
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use div-le_of_le-mul', inv-ne-zero, mul-lt_of_lt-div
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-lt-top, mul-ne-top, mul-pos
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
 
 mod Filter where
-  pub from mathlib.Order.Filter.Prod.Filter use tendsto-snd
-  pub from mathlib.Order.Filter.Tendsto.Filter use tendsto-inf
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use IsBoundedᵖ
+  pub from mathlib.Order.Filter.Defs.Filter use comap
+  pub from mathlib.Order.Filter.Map.Filter use comap-comap, comap_mono
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, le-basis_iff
+
+mod IsInducing where
+  pub from mathlib.Topology.Maps.Basic.IsInducing use iff_nhds
+  pub from mathlib.Topology.Separation.Basic.IsInducing use is_embedding
+
+mod IsUniformInducing where
+  pub from mathlib.Topology.UniformSpace.Defs.IsUniformInducing use intro
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use IsComplete-range
 
 pub mod LipschitzWith where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use
-      continuous, fold, «unfold», uniform_continuous
-  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use iff_dist-le-mul, of_dist-le-mul
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use fold, «unfold»
+
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use univ
+  pub from mathlib.Data.Set.Operations.MapsTo use «unfold»
 
 mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsBounded-ball
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      IsOpen-ball, UniformContinuousOn-iff_le, dist-mem-uniformity, mem-ball
+  pub from mathlib.Topology.EMetricSpace.Diam.Metric use
+      ediam, ediam-le, ediam_mono, edist-le-ediam_of_mem
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
+      IsBounded-closed_ball, IsBounded-iff_ediam-ne-top, IsCompact-iff_IsClosed-IsBounded
+  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
 
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use rec', unop
+mod Prod where
+  pub from mathlib.Base.Data.Prod use mk
+  pub from mathlib.Core.Core.Prod use map
 
-pub mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-of_nat
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.NnReal use pseudo_metric_space
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use subset-preimage-image
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+  pub from mathlib.Data.Set.NAry.Set use image2-singleton_right, image2-subset, image2-swap
+  pub from mathlib.Data.Set.Operations.Set use image2, mem-preimage, range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict, dom_restrict
 
-pub mod Prod where
-  pub from mathlib.Algebra.Notation.Prod.Prod use fst-zero, snd-zero
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Prod use dist-eq
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use ind, ind₂
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on₂', map'
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-pub mod Real where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
-
-pub mod SeparationQuotient where
-  unfoldable pub from mathlib.Topology.Inseparable.SeparationQuotient use lift₂, mk
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually, principal
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Tendsto use dist
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use IsBoundedUnder-le
-
-pub mod TendstoLocallyUniformlyOn where
-  pub from mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoLocallyUniformlyOn use
-      iff_forall_Tendsto, prod_mk, univ
+mod Surjective where
+  pub from mathlib.Data.Set.Image.Surjective use image-preimage
+  pub from mathlib.Logic.Function.Basic.Surjective use forall
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs use edist-lt-top
+  pub from mathlib.Prelude.Basic use id
 
--- Class `LipschitzAdd M` says that the addition `◌+◌ : X × X → X` is Lipschitz jointly in
--- the two arguments.
-pub record LipschitzAdd {ℓ} (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄
-    ⦃mβ : AddMonoid β⦄ : Type 0 where
-  pub lipschitz_add' : El (∃ᵖ λ (C : ℝ≥0). LipschitzWithᵖ C λ (p : β × β). p.0 + p.1)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+    ⦃metβ : PseudoEMetricSpace β⦄ (K : ℝ≥0) (f : α → β) where
+  unfoldable pub AntilipschitzWithᵖ : Ω
+  AntilipschitzWithᵖ = code_of ((x y : α) → edist x y ≤ ↑ℝ≥0∞ K * edist (f x) (f y))
 
-abbrev pub LipschitzAddᵖ {ℓ} :
-    (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄ → Ω
-LipschitzAddᵖ β = ⟪ LipschitzAdd β ⟫
+  -- We say that `f : α → β` is `AntilipschitzWith K` if for any two points `x`, `y` we have
+  -- `edist x y ≤ K * edist (f x) (f y)`. This can also be used as a predicate for bounded below
+  -- linear operators, see `AntilipschitzWith.iff_exists_mul-le-norm`.
+  abbrev pub AntilipschitzWith : Type 0
+  AntilipschitzWith = El AntilipschitzWithᵖ
 
-pub mod LipschitzAdd where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄ where
-    instance abbrev pub encodes : Enc (LipschitzAdd β)
-    encodes = by_prf λ x _ _. x
+pub mod AntilipschitzWith where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub «unfold» :
+        ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+        (h : AntilipschitzWith K f) (x y : α)
+        → edist x y ≤ ↑ℝ≥0∞ K * edist (f x) (f y)
+    unfolding AntilipschitzWithᵖ
+    «unfold» h = dec h
 
-    instance pub mere : Mere (LipschitzAdd β)
-    mere = Root.mere λ x _ _. x
+    mod _ ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+        (h : AntilipschitzWith K f) (x y : α) where
+      pub edist-lt-top : edist x y < ∞
+      edist-lt-top =
+          lt_of_le_of_lt («unfold» h x y)
+            (EnnReal.mul-lt-top EnnReal.coe-lt-top (Root.edist-lt-top (f x) (f y)))
 
-    pub mk : (lipschitz_add : El (∃ᵖ λ (C : ℝ≥0). LipschitzWithᵖ C λ (p : β × β). p.0 + p.1))
-        → LipschitzAdd β
-    mk lipschitz_add = record { lipschitz_add' = lipschitz_add }
+      pub edist-ne-top : edist x y ≢ ∞
+      edist-ne-top = ne_of_lt edist-lt-top
 
-    pub lipschitz_add :
-        ⦃i : LipschitzAdd β⦄ → ∃ λ (C : ℝ≥0). LipschitzWith C λ (p : β × β). p.0 + p.1
-    lipschitz_add ⦃i⦄ = dec i.lipschitz_add'
+    mod _ ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} {f : α → β} where
+      pub iff_le-mul-nndist :
+          AntilipschitzWith K f ↔ ((x y : α) → nndist x y ≤ K * nndist (f x) (f y))
+      unfolding AntilipschitzWithᵖ EnnReal.of_nn_real WithTop.some
+      iff_le-mul-nndist = simp edist-nndist (simp (EnnReal.coe-le-coe, decode) Iff.rfl)
 
-    pub intro :
-        (lipschitz_add : ∃ λ (C : ℝ≥0). LipschitzWith C λ (p : β × β). p.0 + p.1) → LipschitzAdd β
-    intro lipschitz_add = mk (in_exists lipschitz_add)
+      pub le-mul-nndist : AntilipschitzWith K f → (x y : α) → nndist x y ≤ K * nndist (f x) (f y)
+      le-mul-nndist h x y = grind iff_le-mul-nndist
 
-pub from LipschitzAdd use encodes as LipschitzAdd-encodes, mere as LipschitzAdd-mere
+      pub of_le-mul-nndist :
+          ((x y : α) → nndist x y ≤ K * nndist (f x) (f y)) → AntilipschitzWith K f
+      of_le-mul-nndist h = grind iff_le-mul-nndist
 
--- Class `LipschitzMul M` says that the multiplication `◌*◌ : X × X → X` is Lipschitz jointly
--- in the two arguments.
-pub record LipschitzMul {ℓ} (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄
-    : Type 0 where
-  pub lipschitz_mul' : El (∃ᵖ λ (C : ℝ≥0). LipschitzWithᵖ C λ (p : β × β). p.0 * p.1)
+      pub iff_le-mul-dist : AntilipschitzWith K f ↔ ((x y : α) → dist x y ≤ ↑ℝ K * dist (f x) (f y))
+      unfolding NnReal.to_real dist nndist
+      iff_le-mul-dist =
+          Iff.trans iff_le-mul-nndist (forall₂_congr λ x y. Iff.symm NnReal.coe-le-coe)
 
-abbrev pub LipschitzMulᵖ {ℓ} :
-    (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄ → Ω
-LipschitzMulᵖ β = ⟪ LipschitzMul β ⟫
+      pub of_le-mul-dist : ((x y : α) → dist x y ≤ ↑ℝ K * dist (f x) (f y)) → AntilipschitzWith K f
+      of_le-mul-dist h = grind iff_le-mul-dist
 
-pub mod LipschitzMul where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄ where
-    instance abbrev pub encodes : Enc (LipschitzMul β)
-    encodes = by_prf λ x _ _. x
+      pub le-mul-dist : AntilipschitzWith K f → (x y : α) → dist x y ≤ ↑ℝ K * dist (f x) (f y)
+      le-mul-dist h x y = grind iff_le-mul-dist
 
-    instance pub mere : Mere (LipschitzMul β)
-    mere = Root.mere λ x _ _. x
+      pub mul-le-nndist :
+          (hf : AntilipschitzWith K f) (x y : α) → K ⁻¹ * nndist x y ≤ nndist (f x) (f y)
+      mul-le-nndist hf x y =
+          rw (div-eq-inv-mul (nndist x y) K) at (NnReal.div-le_of_le-mul' (le-mul-nndist hf x y))
 
-    pub mk : (lipschitz_mul : El (∃ᵖ λ (C : ℝ≥0). LipschitzWithᵖ C λ (p : β × β). p.0 * p.1))
-        → LipschitzMul β
-    mk lipschitz_mul = record { lipschitz_mul' = lipschitz_mul }
+      pub mul-le-dist :
+          (hf : AntilipschitzWith K f) (x y : α) → ↑ℝ (K ⁻¹) * dist x y ≤ dist (f x) (f y)
+      unfolding NnReal NnReal.to_real ◌≤ᵖ◌ dist nndist
+      mul-le-dist hf x y = mul-le-nndist hf x y
 
-    pub lipschitz_mul :
-        ⦃i : LipschitzMul β⦄ → ∃ λ (C : ℝ≥0). LipschitzWith C λ (p : β × β). p.0 * p.1
-    lipschitz_mul ⦃i⦄ = dec i.lipschitz_mul'
+    -- Extract the constant from `hf : AntilipschitzWith K f`. This is useful, e.g.,
+    -- if `K` is given by a long formula, and we want to reuse this value.
+    unfoldable pub k :
+        ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+        (hf : AntilipschitzWith K f)
+        → ℝ≥0
+    k {K} hf = K
 
-    pub intro :
-        (lipschitz_mul : ∃ λ (C : ℝ≥0). LipschitzWith C λ (p : β × β). p.0 * p.1) → LipschitzMul β
-    intro lipschitz_mul = mk (in_exists lipschitz_mul)
+    pub injective :
+        ⦃metα : EMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+        (hf : AntilipschitzWith K f)
+        → Injective f
+    injective {K} {f} hf =
+        Injective.fold λ a b e.
+          edist-le-zero.0 (rw (e, edist_self (f b), mul-zero (↑ℝ≥0∞ K)) at («unfold» hf a b))
 
-  -- The Lipschitz constant of a monoid `β` satisfying `LipschitzMul`
-  unfoldable pub C {ℓ} :
-      (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄ ⦃i : LipschitzMul β⦄
-      → ℝ≥0
-  C β = Classical.choose (in_exists (lipschitz_mul {β = β}))
+    mod _ ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β} where
+      pub mul-le-edist :
+          (hf : AntilipschitzWith K f) (x y : α) → (↑ℝ≥0∞ K) ⁻¹ * edist x y ≤ edist (f x) (f y)
+      mul-le-edist hf x y =
+          subst (λ z. z ≤ edist (f x) (f y))
+            (div-eq-mul-inv (edist x y) (↑ℝ≥0∞ K) ∙ mul_comm (edist x y) ((↑ℝ≥0∞ K) ⁻¹))
+            (EnnReal.div-le_of_le-mul' («unfold» hf x y))
 
-pub from LipschitzMul use encodes as LipschitzMul-encodes, mere as LipschitzMul-mere
+      pub ediam-preimage-le : (hf : AntilipschitzWith K f) (s : Set β)
+          → Metric.ediam (f ⁻¹' s) ≤ ↑ℝ≥0∞ K * Metric.ediam s
+      ediam-preimage-le hf s = Metric.ediam-le λ x hx y hy.
+          le_imp_le_of_le_of_le («unfold» hf x y)
+            (mul-le-mul' (le_refl (↑ℝ≥0∞ K))
+              (Metric.edist-le-ediam_of_mem (Set.mem-preimage.0 hx) (Set.mem-preimage.0 hy)))
+            (le_refl _)
 
-pub mod LipschitzAdd where
-  -- The Lipschitz constant of an `AddMonoid` `β` satisfying `LipschitzAdd`
-  unfoldable pub C {ℓ} :
-      (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄
-      ⦃i : LipschitzAdd β⦄
-      → ℝ≥0
-  C β = Classical.choose (in_exists (lipschitz_add {β = β}))
+      pub le-mul-ediam-image : (hf : AntilipschitzWith K f) (s : Set α)
+          → Metric.ediam s ≤ ↑ℝ≥0∞ K * Metric.ediam (f '' s)
+      le-mul-ediam-image hf s =
+          le_trans (Metric.ediam_mono (Set.subset-preimage-image f s))
+            (ediam-preimage-le hf (f '' s))
 
-pub mod LipschitzWith where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ where
-    pub lipschitz_const-mul-edist : ⦃mβ : Monoid β⦄ ⦃i : LipschitzMul β⦄
-        → LipschitzWith (LipschitzMul.C β) λ (p : β × β). p.0 * p.1
-    unfolding LipschitzMul.C
-    lipschitz_const-mul-edist =
-        Classical.choose_spec (in_exists (∥∥₁_map LipschitzMul.lipschitz_mul λ (x, h). (x, h)))
+      pub fold : (h : (x y : α) → edist x y ≤ ↑ℝ≥0∞ K * edist (f x) (f y)) → AntilipschitzWith K f
+      unfolding AntilipschitzWithᵖ
+      fold h = enc h
 
-    pub lipschitz_const-add-edist : ⦃mβ : AddMonoid β⦄ ⦃i : LipschitzAdd β⦄
-        → LipschitzWith (LipschitzAdd.C β) λ (p : β × β). p.0 + p.1
-    unfolding LipschitzAdd.C
-    lipschitz_const-add-edist ⦃i⦄ = Classical.choose_spec {α = ℝ≥0} i.lipschitz_add'
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub id : ⦃metα : PseudoEMetricSpace α⦄ → AntilipschitzWith 𝟙 (Root.id {α = α})
+    id = fold λ x y. rw (one-mul (edist x y)) (le_refl _)
 
-    pub lipschitz_const-mul : ⦃mβ : Monoid β⦄ ⦃lmβ : LipschitzMul β⦄ (p q : β × β)
-        → dist (p.0 * p.1) (q.0 * q.1) ≤ ↑ℝ (LipschitzMul.C β) * dist p q
-    lipschitz_const-mul p q = iff_dist-le-mul.0 lipschitz_const-mul-edist p q
+    pub comp {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃metα : PseudoEMetricSpace α⦄
+        ⦃metβ : PseudoEMetricSpace β⦄ ⦃metγ : PseudoEMetricSpace γ⦄ {Kg : ℝ≥0} {g : β → γ}
+        (hg : AntilipschitzWith Kg g) {Kf : ℝ≥0} {f : α → β} (hf : AntilipschitzWith Kf f)
+        → AntilipschitzWith (Kf * Kg) (g ∘ f)
+    unfolding Monotoneᵖ
+    comp hg {f} hf = fold λ x y.
+        le_trans («unfold» hf x y) (
+          grind only (EnnReal.coe-mul, mul_assoc, mul_right_mono ⬝ _ ⬝ _ ⬝ «unfold» hg (f x) (f y)))
 
-    pub lipschitz_const-add : ⦃mβ : AddMonoid β⦄ ⦃laβ : LipschitzAdd β⦄ (p q : β × β)
-        → dist (p.0 + p.1) (q.0 + q.1) ≤ ↑ℝ (LipschitzAdd.C β) * dist p q
-    lipschitz_const-add p q = iff_dist-le-mul.0 lipschitz_const-add-edist p q
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+        ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β} where
+      pub dom_restrict :
+          (hf : AntilipschitzWith K f) (s : Set α) → AntilipschitzWith K (Set.dom_restrict s f)
+      unfolding Set.dom_restrict edist
+      dom_restrict hf s = fold λ x y. «unfold» hf x.0 y.0
 
-pub mod LipschitzAdd where
-  instance pub continuous_add {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄
-      ⦃laβ : LipschitzAdd β⦄
-      → ContinuousAdd β
-  continuous_add =
-      ContinuousAdd.mk (LipschitzWith.continuous LipschitzWith.lipschitz_const-add-edist)
+      pub cod_restrict : (hf : AntilipschitzWith K f) {s : Set β} (hs : (x : α) → f x ∈ s)
+          → AntilipschitzWith K (Set.cod_restrict f s hs)
+      unfolding AntilipschitzWithᵖ NnReal Set.cod_restrict edist
+      cod_restrict hf hs = search
 
-pub from LipschitzAdd use continuous_add as LipschitzAdd-continuous_add
+      pub to_RightInvOn' :
+          {s : Set α} (hf : AntilipschitzWith K (Set.dom_restrict s f)) {g : β → α} {t : Set β}
+          (g_maps : MapsTo g t s) (g_inv : RightInvOn g f t)
+          → LipschitzWith K (Set.dom_restrict t g)
+      unfolding LeftInvOnᵖ Set.dom_restrict edist
+      to_RightInvOn' {s} hf {g} g_maps g_inv = LipschitzWith.fold λ x y.
+          let a : ↥ s = (g x.0, MapsTo.unfold g_maps x.0 (Subtype.mem x)) in
+          let b : ↥ s = (g y.0, MapsTo.unfold g_maps y.0 (Subtype.mem y)) in
+          let h = «unfold» hf a b in
+          rw (out_eq (g_inv ⬝ x.0 ⬝ Subtype.mem x), out_eq (g_inv ⬝ y.0 ⬝ Subtype.mem y)) at h
 
-pub mod LipschitzMul where
-  instance pub continuous_mul {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄
-      ⦃lmβ : LipschitzMul β⦄
-      → ContinuousMul β
-  continuous_mul =
-      ContinuousMul.mk (LipschitzWith.continuous LipschitzWith.lipschitz_const-mul-edist)
+      pub to_RightInvOn :
+          (hf : AntilipschitzWith K f) {g : β → α} {t : Set β} (h : RightInvOn g f t)
+          → LipschitzWith K (Set.dom_restrict t g)
+      to_RightInvOn hf {g} {t} h = to_RightInvOn' (dom_restrict hf Set.univ) (MapsTo.univ g t) h
 
-pub from LipschitzMul use continuous_mul as LipschitzMul-continuous_mul
+      pub to_RightInverse :
+          (hf : AntilipschitzWith K f) {g : β → α} (hg : RightInverse g f) → LipschitzWith K g
+      to_RightInverse hf {g} hg =
+          LipschitzWith.fold
+            λ x y. let h = «unfold» hf (g x) (g y) in rw (out_eq (hg ⬝ x), out_eq (hg ⬝ y)) at h
 
-pub mod AddSubmonoid where
-  instance pub lipschitz_add {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄
-      ⦃laβ : LipschitzAdd β⦄ (s : AddSubmonoid β)
-      → LipschitzAdd (↥ s)
-  unfolding edist
-  lipschitz_add {β} s = LipschitzAdd.mk (
-      in_ex (LipschitzAdd.C β) (
-        enc (
-          LipschitzWith.fold {α = ↥ s × ↥ s} {f = λ p. p.0 + p.1} λ x y.
-            LipschitzWith.unfold LipschitzWith.lipschitz_const-add-edist (x.0.0, x.1.0)
-              (y.0.0, y.1.0))))
+      pub comap-uniformity-le :
+          (hf : AntilipschitzWith K f) → Filter.comap (Prod.map f f) (𝓤 β) ≤ 𝓤 α
+      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      comap-uniformity-le hf =
+          (Filter.HasBasis.le-basis_iff
+              (Filter.HasBasis.comap (Prod.map f f) uniformity-basis-edist)
+              uniformity-basis-edist).1
+            λ ε h₀. ∣ ((↑ℝ≥0∞ K) ⁻¹ * ε,
+              (EnnReal.mul-pos (EnnReal.inv-ne-zero.1 EnnReal.coe-ne-top) (ne_of_gt h₀),
+              dec (
+                Set.Subset.fold λ x hx.
+                  let h : edist (f x.0) (f x.1) < (↑ℝ≥0∞ K) ⁻¹ * ε = hx in
+                  let h2 : ↑ℝ≥0∞ K * edist (f x.0) (f x.1) < ε =
+                    subst (λ z. z < ε) (mul_comm (edist (f x.0) (f x.1)) (↑ℝ≥0∞ K))
+                      (EnnReal.mul-lt_of_lt-div (
+                        subst (λ z. edist (f x.0) (f x.1) < z)
+                          (sym (div-eq-mul-inv ε (↑ℝ≥0∞ K) ∙ mul_comm ε ((↑ℝ≥0∞ K) ⁻¹))) h)) in
+                  lt_of_le_of_lt («unfold» hf x.0 x.1) h2))) ∣₁
 
-pub from AddSubmonoid use lipschitz_add as AddSubmonoid-lipschitz_add
+      pub is_uniform_inducing :
+          (hf : AntilipschitzWith K f) (hfc : UniformContinuous f) → IsUniformInducing f
+      unfolding UniformContinuousᵖ
+      is_uniform_inducing hf hfc =
+          IsUniformInducing.intro (le_antisymm (comap-uniformity-le hf) (Tendsto.le-comap hfc))
 
-pub mod Submonoid where
-  instance pub lipschitz_mul {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄
-      ⦃lmβ : LipschitzMul β⦄ (s : Submonoid β)
-      → LipschitzMul (↥ s)
-  unfolding LipschitzWithᵖ edist
-  lipschitz_mul {β} s = LipschitzMul.mk (
-      in_ex (LipschitzMul.C β)
-        (in_all₂ λ x y. LipschitzWith.lipschitz_const-mul-edist ⬝ (x.0.0, x.1.0) ⬝ (y.0.0, y.1.0)))
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
+      pub is_uniform_embedding :
+          ⦃metα : EMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+          (hf : AntilipschitzWith K f) (hfc : UniformContinuous f)
+          → IsUniformEmbedding f
+      is_uniform_embedding hf hfc = search (injective, is_uniform_inducing)
 
-pub from Submonoid use lipschitz_mul as Submonoid-lipschitz_mul
+      pub comap-nhds-le :
+          ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+          (hf : AntilipschitzWith K f) (x : α)
+          → Filter.comap f (𝓝 (f x)) ≤ 𝓝 x
+      unfolding Monotoneᵖ
+      comap-nhds-le {f} hf x =
+          let h : Filter.comap (Prod.mk x) (Filter.comap (Prod.map f f) (𝓤 β))
+              ≤ Filter.comap (Prod.mk x) (𝓤 α) =
+            Filter.comap_mono ⬝ _ ⬝ _ ⬝ comap-uniformity-le hf in
+          rw (nhds-eq-comap-uniformity, nhds-eq-comap-uniformity, Filter.comap-comap)
+            (rw Filter.comap-comap at h)
 
-pub mod MulOpposite where
-  instance pub lipschitz_mul {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : Monoid β⦄
-      ⦃lmβ : LipschitzMul β⦄
-      → LipschitzMul (β ᵐᵒᵖ)
-  unfolding MulOpposite edist
-  lipschitz_mul {β} = LipschitzMul.intro (
-      ∣ (LipschitzMul.C β,
-        LipschitzWith.fold λ (x₁, x₂) (y₁, y₂).
-          le_of_le_of_eq
-            (LipschitzWith.unfold (LipschitzWith.lipschitz_const-mul-edist {β = β})
-              (unop x₂, unop x₁) (unop y₂, unop y₁))
-            (rw (max_comm (edist (unop x₂) (unop y₂)) (edist (unop x₁) (unop y₁))))) ∣₁)
+      pub is_inducing :
+          ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+          (hf : AntilipschitzWith K f) (hfc : Continuous f)
+          → IsInducing f
+      is_inducing hf hfc =
+          IsInducing.iff_nhds.1
+            λ x. le_antisymm (Tendsto.le-comap (Continuous.tendsto hfc x)) (comap-nhds-le hf x)
 
-pub from MulOpposite use lipschitz_mul as MulOpposite-lipschitz_mul
+      pub is_embedding :
+          ⦃metα : EMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β}
+          (hf : AntilipschitzWith K f) (hfc : Continuous f)
+          → IsEmbedding f
+      is_embedding hf hfc = search (is_inducing, IsInducing.is_embedding)
 
-pub mod AddOpposite where
-  instance pub lipschitz_add {ℓ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃mβ : AddMonoid β⦄
-      ⦃laβ : LipschitzAdd β⦄
-      → LipschitzAdd (β ᵃᵒᵖ)
-  unfolding op unop edist
-  lipschitz_add {β} = LipschitzAdd.intro (
-      ∣ (LipschitzAdd.C β,
-        LipschitzWith.fold λ (x₁, x₂) (y₁, y₂).
-          le_of_le_of_eq
-            (LipschitzWith.unfold (LipschitzWith.lipschitz_const-add-edist {β = β})
-              (unop x₂, unop x₁) (unop y₂, unop y₁))
-            (rw (max_comm (edist (unop x₂) (unop y₂)) (edist (unop x₁) (unop y₁))))) ∣₁)
+      pub IsComplete-range :
+          ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ ⦃cplα : CompleteSpace α⦄
+          {K : ℝ≥0} {f : α → β} (hf : AntilipschitzWith K f) (hfc : UniformContinuous f)
+          → IsComplete (Set.range f)
+      IsComplete-range hf hfc = search (is_uniform_inducing, IsUniformInducing.IsComplete-range)
 
-pub from AddOpposite use lipschitz_add as AddOpposite-lipschitz_add
+      pub IsClosed-range :
+          ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : EMetricSpace β⦄ ⦃cplα : CompleteSpace α⦄ {f : α → β}
+          {K : ℝ≥0} (hf : AntilipschitzWith K f) (hfc : UniformContinuous f)
+          → IsClosed (Set.range f)
+      IsClosed-range hf hfc = search (IsComplete-range, IsComplete.is_closed)
 
-pub mod Real where
-  instance pub has_lipschitz_add : LipschitzAdd ℝ
-  has_lipschitz_add = LipschitzAdd.intro (
-      ∣ (# 2,
-        LipschitzWith.of_dist-le-mul λ p q.
-          rw (dist-eq (p.0 + p.1) (q.0 + q.1), Prod.dist-eq, dist-eq p.0 q.0, dist-eq p.1 q.1,
-              add-sub-add_comm p.0 p.1 q.0 q.1, NnReal.coe-of_nat 2 ⦃altn = NormNum.at_least_two 0⦄,
-              two-mul {α = ℝ})
-            (le_trans (abs-add-le (p.0 - q.0) (p.1 - q.1))
-              (add-le-add (le-max_left _ _) (le-max_right _ _)))) ∣₁)
+      pub is_closed_embedding :
+          ⦃metα : EMetricSpace α⦄ ⦃metβ : EMetricSpace β⦄ ⦃cplα : CompleteSpace α⦄ {K : ℝ≥0}
+          {f : α → β} (hf : AntilipschitzWith K f) (hfc : UniformContinuous f)
+          → IsClosedEmbedding f
+      is_closed_embedding hf hfc =
+          search (IsClosed-range, is_uniform_embedding, IsUniformEmbedding.is_embedding)
 
-pub from Real use has_lipschitz_add as Real-has_lipschitz_add
+    pub Subtype-coe : ⦃metα : PseudoEMetricSpace α⦄ (s : Set α)
+        → AntilipschitzWith 𝟙 λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
+    unfolding Set.dom_restrict
+    Subtype-coe s = dom_restrict id s
 
-pub mod NnReal where
-  instance pub has_lipschitz_add : LipschitzAdd ℝ≥0
-  unfolding LipschitzWithᵖ NnReal edist
-  has_lipschitz_add = LipschitzAdd.mk ⦃metβ = _⦄ ⦃mβ = _⦄ (
-      in_ex (LipschitzAdd.C ℝ)
-        (in_all₂ λ x y. LipschitzWith.lipschitz_const-add-edist ⬝ (x.0.0, x.1.0) ⬝ (y.0.0, y.1.0)))
+    pub of_Subsingleton {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄
+        ⦃ssα : Subsingleton α⦄ {f : α → β} {K : ℝ≥0}
+        → AntilipschitzWith K f
+    of_Subsingleton = fold λ x y. rw (Subsingleton.elim x y, edist_self y) zero-le
 
-pub from NnReal use has_lipschitz_add as NnReal-has_lipschitz_add
+    -- If `f : α → β` is `𝟘`-antilipschitz, then `α` is a `Subsingleton`.
+    pub subsingleton {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : EMetricSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄
+        {f : α → β} (h : AntilipschitzWith 𝟘 f)
+        → Subsingleton α
+    subsingleton h =
+        Subsingleton.intro
+          λ x y. in_eq (edist-le-zero.0 (le_of_le_of_eq («unfold» h x y) (zero-mul _)))
 
--- Mixin class on a scalar action of a metric space `α` on a metric space `β` both with
--- distinguished points `𝟘`, requiring compatibility of the action in the sense that
--- `dist (x • y₁) (x • y₂) ≤ dist x 𝟘 * dist y₁ y₂` and
--- `dist (x₁ • y) (x₂ • y) ≤ dist x₁ x₂ * dist y 𝟘`.
-pub record IsBoundedSMul {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃metα : PseudoMetricSpace α⦄
-    ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-    : Type (ℓ ⊔ κ) where
-  pub dist_smul_pair'' : (x : α) (y₁ y₂ : β) → dist (x • y₁) (x • y₂) ≤ dist x 𝟘 * dist y₁ y₂
-  pub dist_pair_smul'' : (x₁ x₂ : α) (y : β) → dist (x₁ • y) (x₂ • y) ≤ dist x₁ x₂ * dist y 𝟘
-
-abbrev pub IsBoundedSMulᵖ {ℓ κ} :
-    (α : Type ℓ) (β : Type κ) ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄
-    ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-    → Ω
-IsBoundedSMulᵖ α β = ⟪ IsBoundedSMul α β ⟫
-
-pub mod IsBoundedSMul where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄
-      ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄ where
-    instance abbrev pub encodes : Enc (IsBoundedSMul α β)
-    encodes = by_prf λ x _ _. x
-
-    pub mk :
-        (dist_smul_pair' : (x : α) (y₁ y₂ : β) → dist (x • y₁) (x • y₂) ≤ dist x 𝟘 * dist y₁ y₂)
-        (dist_pair_smul' : (x₁ x₂ : α) (y : β) → dist (x₁ • y) (x₂ • y) ≤ dist x₁ x₂ * dist y 𝟘)
-        → IsBoundedSMul α β
-    mk dist_smul_pair' dist_pair_smul' = record {
-      dist_smul_pair'' = dist_smul_pair';
-      dist_pair_smul'' = dist_pair_smul';
-    }
+  -- If `f : α → β` is `K`-antilipschitz and `α` is nontrivial, `K` is positive.
+  pub pos {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoEMetricSpace β⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃metα : EMetricSpace α⦄ ⦃ntα : Nontrivial α⦄ {K : ℝ≥0} {f : α → β}
+      (hf : AntilipschitzWith K f)
+      → 𝟘 < K
+  pos {α} {f} hf = suppose_not λ n.
+      not-Subsingleton α
+        (subsingleton (subst (λ k. AntilipschitzWith k f) (le-zero_iff.0 (not-lt.0 n)) hf))
 
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-      ⦃i : IsBoundedSMul α β⦄ where
-    pub dist-smul-pair' : (x : α) (y₁ y₂ : β) → dist (x • y₁) (x • y₂) ≤ dist x 𝟘 * dist y₁ y₂
-    dist-smul-pair' = i.dist_smul_pair''
+      ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} {f : α → β} (hf : AntilipschitzWith K f) where
+    pub IsBounded-preimage :
+        {s : Set β} (hs : Bornology.IsBounded s) → Bornology.IsBounded (f ⁻¹' s)
+    IsBounded-preimage {s} hs = Metric.IsBounded-iff_ediam-ne-top.1 (
+        ne-top_of_le-ne-top
+          (EnnReal.mul-ne-top EnnReal.coe-ne-top (Bornology.IsBounded.ediam-ne-top hs))
+          (ediam-preimage-le hf s))
 
-    pub dist-pair-smul' : (x₁ x₂ : α) (y : β) → dist (x₁ • y) (x₂ • y) ≤ dist x₁ x₂ * dist y 𝟘
-    dist-pair-smul' = i.dist_pair_smul''
+    pub Tendsto-cobounded : Tendsto f (cobounded α) (cobounded β)
+    unfolding Bornology.IsBoundedᵖ Bornology.IsCoboundedᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    Tendsto-cobounded =
+        in_all ((Surjective.forall compl-Surjective).1 λ x. in_all IsBounded-preimage)
 
-pub from IsBoundedSMul use encodes as IsBoundedSMul-encodes
+  -- The image of a proper space under an expanding onto map is proper.
+  pub proper_space {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : PseudoMetricSpace β⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃metα : MetricSpace α⦄ ⦃proα : ProperSpace α⦄ {K : ℝ≥0} {f : α → β}
+      (hK : AntilipschitzWith K f) (f_cont : Continuous f) (hf : Surjective f)
+      → ProperSpace β
+  proper_space {f} hK f_cont hf = ProperSpace.mk (dec (
+        in_all₂ λ x r.
+          let h : IsCompact (f '' (f ⁻¹' closed_ball x r)) =
+            IsCompact.image
+              (Metric.IsCompact-iff_IsClosed-IsBounded.1
+                (IsClosed.preimage f_cont Metric.IsClosed-closed_ball,
+                  IsBounded-preimage hK Metric.IsBounded-closed_ball))
+              f_cont in
+          rw (Surjective.image-preimage hf (closed_ball x r)) at h))
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-    ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-    ⦃bsmαβ : IsBoundedSMul α β⦄ where
-  pub dist-smul-pair : (x : α) (y₁ y₂ : β) → dist (x • y₁) (x • y₂) ≤ dist x 𝟘 * dist y₁ y₂
-  dist-smul-pair x y₁ y₂ = search IsBoundedSMul.dist-smul-pair'
-
-  pub dist-pair-smul : (x₁ x₂ : α) (y : β) → dist (x₁ • y) (x₂ • y) ≤ dist x₁ x₂ * dist y 𝟘
-  dist-pair-smul x₁ x₂ y = search IsBoundedSMul.dist-pair-smul'
-
-pub mod Bornology where
-  pub mod IsBounded where
-    pub UniformContinuousOn-smul {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-        ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-        ⦃bsmαβ : IsBoundedSMul α β⦄ {s : Set (α × β)} (hs : IsBounded s)
-        → UniformContinuousOn (Function.uncurry ◌•◌) s
-    unfolding Function.uncurry
-    UniformContinuousOn-smul {α} {β} {s} hs = Metric.UniformContinuousOn-iff_le.1 λ ε hε.
-        obtain (subset-ball-lt hs 𝟘 𝟘) λ C hC.
-          let h2 : 𝟘 < # 2 = by_numbers (over_field ℝ) (reify terms) tt in
-          let le : s ≤ ball 𝟘 C = hC.1 in
-          let bd : (p : α × β) → p ∈ s → dist p.0 𝟘 < C × dist p.1 𝟘 < C = λ p hp. max-lt_iff.0 (
-            rw (Prod.dist-eq, Prod.fst-zero {M = α} {N = β}, Prod.snd-zero {M = α} {N = β}) at
-              (Metric.mem-ball.0 (mem_of_le_of_mem le hp))) in
-          ∣ (ε / (# 2 * C), (div-pos hε (mul-pos h2 hC.0),
-            λ p hp q hq h.
-              go C ε hC.0 p.0 q.0 p.1 q.1 (bd p hp).0 (bd q hq).1
-                (max-le_iff.0 (rw Prod.dist-eq at h)).0 (max-le_iff.0 (rw Prod.dist-eq at h)).1)) ∣₁
-      where
-        go : (C ε : ℝ)
-            → 𝟘 < C
-            → (a x : α) (b y : β) → dist a 𝟘 < C
-            → dist y 𝟘 < C
-            → dist a x ≤ ε / (# 2 * C)
-            → dist b y ≤ ε / (# 2 * C)
-            → dist (a • b) (x • y) ≤ ε
-        go C ε c0 a x b y ha hy hax hby =
-            let e : C * (ε / (# 2 * C)) + ε / (# 2 * C) * C ≡ ε =
-              field_simp (in_field ℝ ⨾ (ne_of_gt c0)) (reify terms) found tt in
-            subst (λ z. dist (a • b) (x • y) ≤ z) e
-              (le_trans (dist_triangle (a • b) (a • y) (x • y)) (
-                add-le-add
-                  (le_trans (dist-smul-pair a b y) (
-                    le_trans (mul-le-mul_of_nonneg_right (le_of_lt ha) (dist_nonneg {α = β}))
-                      (mul-le-mul_of_nonneg_left hby (le_of_lt c0))))
-                  (le_trans (dist-pair-smul a x y) (
-                    le_trans (mul-le-mul_of_nonneg_right hax (dist_nonneg {α = β})) (
-                      mul-le-mul_of_nonneg_left (le_of_lt hy)
-                        (le_trans (dist_nonneg {α = α}) hax))))))
-
-pub mod IsBoundedSMul where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-      ⦃bsmαβ : IsBoundedSMul α β⦄ where
-    -- The class `IsBoundedSMul` on a metric-space scalar action implies continuity of the
-    -- action.
-    instance pub continuous_smul : ContinuousSMul α β
-    unfolding Function.uncurry
-    continuous_smul = ContinuousSMul.mk (
-        Continuous.iff_ContinuousAt.1 λ x.
-          ContinuousOn.continuous_at
-            (UniformContinuousOn.continuous_on (Bornology.IsBounded.UniformContinuousOn-smul
-                (Metric.IsBounded-ball {x = 𝟘} {r = dist x 𝟘 + 𝟙})))
-            (IsOpen.mem-nhds Metric.IsOpen-ball
-              (Metric.mem-ball.1 (by_numbers (over_field ℝ) (reify terms) tt))))
-
-    instance pub to_uniform_continuous_const_smul : UniformContinuousConstSMul α β
-    unfolding NnReal.to_real dist nndist
-    to_uniform_continuous_const_smul = UniformContinuousConstSMul.mk λ c.
-        LipschitzWith.uniform_continuous
-          ((LipschitzWith.iff_dist-le-mul {K = nndist c 𝟘}).1 (dist-smul-pair c))
-
-pub from IsBoundedSMul use
-    continuous_smul as IsBoundedSMul-continuous_smul,
-    to_uniform_continuous_const_smul as IsBoundedSMul-to_uniform_continuous_const_smul
-
-pub mod TendstoLocallyUniformlyOn where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      ⦃smulαβ : SMul α β⦄ ⦃bsmαβ : IsBoundedSMul α β⦄ {X : Type μ} ⦃cX : Coded X⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {F : ι → X → α} {G : ι → X → β}
-      {f : X → α} {g : X → β} {l : Filter ι} (hF : TendstoLocallyUniformlyOn F f l s)
-      (hG : TendstoLocallyUniformlyOn G g l s)
-      (hf : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (f y) 𝟘)
-      (hg : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (g y) 𝟘) where
-    pub smul₀_of_IsBoundedUnder : TendstoLocallyUniformlyOn (F • G) (f • g) l s
-    unfolding Eventuallyᵖ Filter.IsBoundedᵖ Function.uncurry IsBoundedUnderᵖ UniformContinuousOnᵖ
-    smul₀_of_IsBoundedUnder = iff_forall_Tendsto.1 λ x hx.
-        obtain (out_ex (IsBoundedUnder.sup (hf x hx) (hg x hx))) λ C hC.
-          Tendsto.comp
-            (Bornology.IsBounded.UniformContinuousOn-smul
-              (Metric.IsBounded-ball {x = 𝟘} {r = C + 𝟙}))
-            (Filter.tendsto-inf.1 (iff_forall_Tendsto.0 (prod_mk hF hG) x hx,
-              Tendsto.principal.1 (
-                Eventually.mono
-                  (Eventually.and
-                    (Tendsto.eventually (iff_forall_Tendsto.0 hF x hx)
-                      (Metric.dist-mem-uniformity {α = α} Linarith.zero-lt-one))
-                    (Eventually.and
-                      (Tendsto.eventually (iff_forall_Tendsto.0 hG x hx)
-                        (Metric.dist-mem-uniformity {α = β} Linarith.zero-lt-one))
-                      (Tendsto.eventually Filter.tendsto-snd (Eventually.map.0 hC))))
-                  λ p h. pt p.0 p.1 C (dec (h ⬝₀)) (dec (h ⬝₁ ⬝₀)) (dec (h ⬝₁ ⬝₁)))))
-      where
-        pt : (n : ι) (y : X) (C : ℝ)
-            → dist (f y) (F n y) < 𝟙
-            → dist (g y) (G n y) < 𝟙
-            → max (dist (f y) 𝟘) (dist (g y) 𝟘) ≤ C
-            → El (
-                ◌∈ᵖ◌ {α = (α × β) × (α × β)}
-                  ((f y, g y), (F n y, G n y))
-                  (ball {α = α × β} 𝟘 (C + 𝟙) ×ˢ ball {α = α × β} 𝟘 (C + 𝟙)))
-        pt n y C a b c =
-            Set.mem-prod.1
-              (Metric.mem-ball.1 (
-                  rw (Prod.dist-eq, Prod.fst-zero {M = α} {N = β}, Prod.snd-zero {M = α} {N = β})
-                    (linarith (over_field ℝ ⨾ c) (reify terms) found tt)),
-                Metric.mem-ball.1 (
-                  rw (Prod.dist-eq, Prod.fst-zero {M = α} {N = β}, Prod.snd-zero {M = α} {N = β})
-                    (max-lt
-                      (linarith
-                        (over_field ℝ
-                          ⨾ (dist_triangle_left (F n y) 𝟘 (f y))
-                          ⨾ a
-                          ⨾ (max-le_iff.0 c).0)
-                        (reify terms) found tt)
-                      (linarith
-                        (over_field ℝ
-                          ⨾ (dist_triangle_left (G n y) 𝟘 (g y))
-                          ⨾ b
-                          ⨾ (max-le_iff.0 c).1)
-                        (reify terms) found tt))))
-
-    pub fun-smul₀_of_IsBoundedUnder :
-        TendstoLocallyUniformlyOn (λ i j. F i j • G i j) (λ i. f i • g i) l s
-    fun-smul₀_of_IsBoundedUnder = smul₀_of_IsBoundedUnder
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {M : Type κ} ⦃cM : Coded M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃metM : PseudoMetricSpace M⦄ ⦃zeroM : Zero M⦄ ⦃mulM : Mul M⦄
-      ⦃bsmM : IsBoundedSMul M M⦄ where
-    pub mul₀_of_IsBoundedUnder :
-        {s : Set X} {F G : ι → X → M} {f g : X → M} {l : Filter ι}
-        (hF : TendstoLocallyUniformlyOn F f l s) (hG : TendstoLocallyUniformlyOn G g l s)
-        (hf : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (f y) 𝟘)
-        (hg : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (g y) 𝟘)
-        → TendstoLocallyUniformlyOn (F * G) (f * g) l s
-    mul₀_of_IsBoundedUnder hF hG hf hg = smul₀_of_IsBoundedUnder hF hG hf hg
-
-    pub fun-mul₀_of_IsBoundedUnder :
-        {s : Set X} {F G : ι → X → M} {f g : X → M} {l : Filter ι}
-        (hF : TendstoLocallyUniformlyOn F f l s) (hG : TendstoLocallyUniformlyOn G g l s)
-        (hf : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (f y) 𝟘)
-        (hg : (x : X) → x ∈ s → IsBoundedUnder ◌≤ᵖ◌ (𝓝⟨ s ⟩ x) λ y. dist (g y) 𝟘)
-        → TendstoLocallyUniformlyOn (λ i j. F i j * G i j) (λ i. f i * g i) l s
-    fun-mul₀_of_IsBoundedUnder hF hG hf hg = mul₀_of_IsBoundedUnder hF hG hf hg
-
-pub mod TendstoLocallyUniformly where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      ⦃smulαβ : SMul α β⦄ ⦃bsmαβ : IsBoundedSMul α β⦄ {X : Type μ} ⦃cX : Coded X⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ {F : ι → X → α} {G : ι → X → β} {f : X → α}
-      {g : X → β} {l : Filter ι} (hF : TendstoLocallyUniformly F f l)
-      (hG : TendstoLocallyUniformly G g l)
-      (hf : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (f y) 𝟘)
-      (hg : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (g y) 𝟘) where
-    pub smul₀_of_IsBoundedUnder : TendstoLocallyUniformly (F • G) (f • g) l
-    smul₀_of_IsBoundedUnder = TendstoLocallyUniformlyOn.univ.0 (
-        TendstoLocallyUniformlyOn.smul₀_of_IsBoundedUnder (TendstoLocallyUniformlyOn.univ.1 hF)
-          (TendstoLocallyUniformlyOn.univ.1 hG) (λ x _. rw (nhds_within-univ x) (hf x))
-          λ x _. rw (nhds_within-univ x) (hg x))
-
-    pub fun-smul₀_of_IsBoundedUnder :
-        TendstoLocallyUniformly (λ (i : ι) (j : X). F i j • G i j) (λ i. f i • g i) l
-    fun-smul₀_of_IsBoundedUnder = smul₀_of_IsBoundedUnder
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {M : Type κ} ⦃cM : Coded M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃metM : PseudoMetricSpace M⦄ ⦃zeroM : Zero M⦄ ⦃mulM : Mul M⦄
-      ⦃bsmM : IsBoundedSMul M M⦄ where
-    pub mul₀_of_IsBoundedUnder :
-        {F G : ι → X → M} {f g : X → M} {l : Filter ι} (hF : TendstoLocallyUniformly F f l)
-        (hG : TendstoLocallyUniformly G g l)
-        (hf : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (f y) 𝟘)
-        (hg : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (g y) 𝟘)
-        → TendstoLocallyUniformly (F * G) (f * g) l
-    mul₀_of_IsBoundedUnder hF hG hf hg = smul₀_of_IsBoundedUnder hF hG hf hg
-
-    pub fun-mul₀_of_IsBoundedUnder :
-        {F G : ι → X → M} {f g : X → M} {l : Filter ι} (hF : TendstoLocallyUniformly F f l)
-        (hG : TendstoLocallyUniformly G g l)
-        (hf : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (f y) 𝟘)
-        (hg : (x : X) → IsBoundedUnder ◌≤ᵖ◌ (𝓝 x) λ y. dist (g y) 𝟘)
-        → TendstoLocallyUniformly (λ (i : ι) (j : X). F i j * G i j) (λ i. f i * g i) l
-    fun-mul₀_of_IsBoundedUnder hF hG hf hg = mul₀_of_IsBoundedUnder hF hG hf hg
-
-pub mod TendstoLocallyUniformlyOn where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      ⦃smulαβ : SMul α β⦄ ⦃bsmαβ : IsBoundedSMul α β⦄ {X : Type μ} ⦃cX : Coded X⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {F : ι → X → α} {G : ι → X → β}
-      {f : X → α} {g : X → β} {l : Filter ι} (hF : TendstoLocallyUniformlyOn F f l s)
-      (hG : TendstoLocallyUniformlyOn G g l s) (hfc : ContinuousOn f s)
-      (hgc : ContinuousOn g s) where
-    pub smul₀ : TendstoLocallyUniformlyOn (F • G) (f • g) l s
-    unfolding ContinuousWithinAtᵖ
-    smul₀ =
-        smul₀_of_IsBoundedUnder hF hG
-          (λ x hx.
-            Tendsto.IsBoundedUnder-le
-              (Tendsto.dist {b = 𝟘} (ContinuousOn.unfold hfc x hx) Tendsto.const-nhds))
-          λ x hx.
-            Tendsto.IsBoundedUnder-le
-              (Tendsto.dist {b = 𝟘} (ContinuousOn.unfold hgc x hx) Tendsto.const-nhds)
-
-    pub fun-smul₀ : TendstoLocallyUniformlyOn (λ i j. F i j • G i j) (λ i. f i • g i) l s
-    fun-smul₀ = smul₀
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {M : Type κ} ⦃cM : Coded M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃metM : PseudoMetricSpace M⦄ ⦃zeroM : Zero M⦄ ⦃mulM : Mul M⦄
-      ⦃bsmM : IsBoundedSMul M M⦄ {s : Set X} {F G : ι → X → M} {f g : X → M} {l : Filter ι}
-      (hF : TendstoLocallyUniformlyOn F f l s) (hG : TendstoLocallyUniformlyOn G g l s)
-      (hf : ContinuousOn f s) (hg : ContinuousOn g s) where
-    pub mul₀ : TendstoLocallyUniformlyOn (F * G) (f * g) l s
-    mul₀ = smul₀ hF hG hf hg
-
-    pub fun-mul₀ : TendstoLocallyUniformlyOn (λ i j. F i j * G i j) (λ i. f i * g i) l s
-    fun-mul₀ = mul₀
-
-pub mod TendstoLocallyUniformly where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      ⦃smulαβ : SMul α β⦄ ⦃bsmαβ : IsBoundedSMul α β⦄ {X : Type μ} ⦃cX : Coded X⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub smul₀ :
-        {F : ι → X → α} {G : ι → X → β} {f : X → α} {g : X → β} {l : Filter ι}
-        (hF : TendstoLocallyUniformly F f l) (hG : TendstoLocallyUniformly G g l)
-        (hfc : Continuous f) (hgc : Continuous g)
-        → TendstoLocallyUniformly (F • G) (f • g) l
-    smul₀ hF hG hfc hgc =
-        smul₀_of_IsBoundedUnder hF hG
-          (λ x.
-            Tendsto.IsBoundedUnder-le (Tendsto.dist (Continuous.tendsto hfc x) Tendsto.const-nhds))
-          λ x.
-            Tendsto.IsBoundedUnder-le (Tendsto.dist (Continuous.tendsto hgc x) Tendsto.const-nhds)
-
-    pub fun-smul₀ :
-        {F : ι → X → α} {G : ι → X → β} {f : X → α} {g : X → β} {l : Filter ι}
-        (hF : TendstoLocallyUniformly F f l) (hG : TendstoLocallyUniformly G g l)
-        (hfc : Continuous f) (hgc : Continuous g)
-        → TendstoLocallyUniformly (λ (i : ι) (j : X). F i j • G i j) (λ i. f i • g i) l
-    fun-smul₀ hF hG hfc hgc = smul₀ hF hG hfc hgc
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {M : Type κ} ⦃cM : Coded M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃metM : PseudoMetricSpace M⦄ ⦃zeroM : Zero M⦄ ⦃mulM : Mul M⦄
-      ⦃bsmM : IsBoundedSMul M M⦄ where
-    pub mul₀ :
-        {F G : ι → X → M} {f g : X → M} {l : Filter ι} (hF : TendstoLocallyUniformly F f l)
-        (hG : TendstoLocallyUniformly G g l) (hf : Continuous f) (hg : Continuous g)
-        → TendstoLocallyUniformly (F * G) (f * g) l
-    mul₀ hF hG hf hg = smul₀ hF hG hf hg
-
-    pub fun-mul₀ :
-        {F G : ι → X → M} {f g : X → M} {l : Filter ι} (hF : TendstoLocallyUniformly F f l)
-        (hG : TendstoLocallyUniformly G g l) (hf : Continuous f) (hg : Continuous g)
-        → TendstoLocallyUniformly (λ (i : ι) (j : X). F i j * G i j) (λ i. f i * g i) l
-    fun-mul₀ hF hG hf hg = mul₀ hF hG hf hg
-
-pub mod Real where
-  instance pub is_bounded_smul : IsBoundedSMul ℝ ℝ
-  unfolding dist
-  is_bounded_smul = record {
-    dist_smul_pair'' = λ x y₁ y₂.
-        via (le_of_eq (abs-mul x (y₁ - y₂))) (simp (sub-zero {G = ℝ} _, mul-sub {α = ℝ} _));
-    dist_pair_smul'' = λ x₁ x₂ y.
-        via (le_of_eq (abs-mul (x₁ - x₂) y)) (simp (sub-zero {G = ℝ} _, sub-mul {α = ℝ} _));
-  }
-
-pub from Real use is_bounded_smul as Real-is_bounded_smul
-
-pub mod NnReal where
-  instance pub is_bounded_smul : IsBoundedSMul ℝ≥0 ℝ≥0
-  unfolding NnReal mk dist
-  is_bounded_smul =
-      IsBoundedSMul.mk ⦃metα = pseudo_metric_space⦄ ⦃metβ = pseudo_metric_space⦄
-        (λ x y₁ y₂. dist-smul-pair x.0 y₁.0 y₂.0) λ x₁ x₂ y. dist-pair-smul x₁.0 x₂.0 y.0
-
-pub from NnReal use is_bounded_smul as NnReal-is_bounded_smul
-
-pub mod IsBoundedSMul where
-  -- If a scalar is central, then its right action is bounded when its left action is.
-  instance pub op {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-      ⦃bsmαβ : IsBoundedSMul α β⦄ ⦃smulαβ' : SMul (α ᵐᵒᵖ) β⦄ ⦃csαβ : IsCentralScalar α β⦄
-      → IsBoundedSMul (α ᵐᵒᵖ) β
-  unfolding MulOpposite dist
-  op =
-      mk
-        (MulOpposite.rec'
-          λ x y₁ y₂. rw (op-smul-eq-smul x y₁, op-smul-eq-smul x y₂) (dist-smul-pair x y₁ y₂))
-        (MulOpposite.rec' λ x₁.
-          MulOpposite.rec'
-            λ x₂ y. rw (op-smul-eq-smul x₁ y, op-smul-eq-smul x₂ y) (dist-pair-smul x₁ x₂ y))
-
-pub from IsBoundedSMul use op as IsBoundedSMul-op
-
-pub mod Additive where
-  instance pub lipschitz_add {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃mα : Monoid α⦄
-      ⦃lmα : LipschitzMul α⦄
-      → LipschitzAdd (Additive α)
-  unfolding Additive DFunLike.coe IsOpenᵖ Set
-  lipschitz_add α ⦃mα⦄ =
-      LipschitzAdd.mk ⦃mβ = _⦄ (enc (LipschitzMul.lipschitz_mul {β = α} ⦃mβ = mα⦄))
-
-pub from Additive use lipschitz_add as Additive-lipschitz_add
-
-pub mod Multiplicative where
-  instance pub lipschitz_mul {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃mα : AddMonoid α⦄
-      ⦃laα : LipschitzAdd α⦄
-      → LipschitzMul (Multiplicative α)
-  unfolding DFunLike.coe IsOpenᵖ Multiplicative Set
-  lipschitz_mul α ⦃mα⦄ =
-      LipschitzMul.mk ⦃metβ = _⦄ ⦃mβ = _⦄ (enc (LipschitzAdd.lipschitz_add {β = α} ⦃mβ = mα⦄))
-
-pub from Multiplicative use lipschitz_mul as Multiplicative-lipschitz_mul
-
-pub mod OrderDual where
-  instance pub lipschitz_mul {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃mα : Monoid α⦄
-      ⦃lmα : LipschitzMul α⦄
-      → LipschitzMul (α ᵒᵈ)
-  unfolding IsOpenᵖ OrderDual Set
-  lipschitz_mul α ⦃mα⦄ =
-      LipschitzMul.mk ⦃mβ = _⦄ (enc (LipschitzMul.lipschitz_mul {β = α} ⦃mβ = mα⦄))
-
-  instance pub lipschitz_add {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃mα : AddMonoid α⦄
-      ⦃laα : LipschitzAdd α⦄
-      → LipschitzAdd (α ᵒᵈ)
-  unfolding IsOpenᵖ OrderDual Set
-  lipschitz_add α ⦃mα⦄ =
-      LipschitzAdd.mk ⦃mβ = _⦄ (enc (LipschitzAdd.lipschitz_add {β = α} ⦃mβ = mα⦄))
-
-pub from OrderDual use
-    lipschitz_mul as OrderDual-lipschitz_mul, lipschitz_add as OrderDual-lipschitz_add
-
-pub mod Pi {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
-  instance pub is_bounded_smul {κ μ} :
-      {α : Type κ} ⦃cα : Coded α⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : (i : ι) → PseudoMetricSpace (β i)⦄ ⦃zeroα : Zero α⦄
-      ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smulαβ : (i : ι) → SMul α (β i)⦄
-      ⦃bsmαβ : (i : ι) → IsBoundedSMul α (β i)⦄
-      → IsBoundedSMul α ((i : ι) → β i)
-  is_bounded_smul {α} {β} = record {
-    dist_smul_pair'' = λ x y₁ y₂.
-        (dist-pi-le_iff {X = β}
-            (mul_nonneg (dist_nonneg {α = α}) (dist_nonneg {α = (i : ι) → β i}))).1
-          λ i.
-            le_trans (dist-smul-pair x (y₁ i) (y₂ i))
-              (mul-le-mul_of_nonneg_left (dist-le-pi-dist y₁ y₂ i) (dist_nonneg {α = α}));
-    dist_pair_smul'' = λ x₁ x₂ y.
-        (dist-pi-le_iff {X = β}
-            (mul_nonneg (dist_nonneg {α = α}) (dist_nonneg {α = (i : ι) → β i}))).1
-          λ i.
-            le_trans (dist-pair-smul x₁ x₂ (y i))
-              (mul-le-mul_of_nonneg_left (dist-le-pi-dist y 𝟘 i) (dist_nonneg {α = α}));
-  }
-
-  instance pub is_bounded_smul_pi {κ μ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-      ⦃metα : (i : ι) → PseudoMetricSpace (α i)⦄ ⦃metβ : (i : ι) → PseudoMetricSpace (β i)⦄
-      ⦃zeroα : (i : ι) → Zero (α i)⦄ ⦃zeroβ : (i : ι) → Zero (β i)⦄
-      ⦃smulαβ : (i : ι) → SMul (α i) (β i)⦄ ⦃bsmαβ : (i : ι) → IsBoundedSMul (α i) (β i)⦄
-      → IsBoundedSMul ((i : ι) → α i) ((i : ι) → β i)
-  is_bounded_smul_pi {α} {β} =
-      IsBoundedSMul.mk
-        (λ x y₁ y₂.
-          (dist-pi-le_iff {X = β}
-              (mul_nonneg (dist_nonneg {α = (i : ι) → α i}) (dist_nonneg {α = (i : ι) → β i}))).1
-            λ i. le_trans (dist-smul-pair (x i) (y₁ i) (y₂ i)) (
-              mul-le-mul (dist-le-pi-dist x 𝟘 i) (dist-le-pi-dist y₁ y₂ i) (dist_nonneg {α = β i})
-                (dist_nonneg {α = (i : ι) → α i})))
-        λ x₁ x₂ y.
-          (dist-pi-le_iff {X = β}
-              (mul_nonneg (dist_nonneg {α = (i : ι) → α i}) (dist_nonneg {α = (i : ι) → β i}))).1
-            λ i. le_trans (dist-pair-smul (x₁ i) (x₂ i) (y i)) (
-              mul-le-mul (dist-le-pi-dist x₁ x₂ i) (dist-le-pi-dist y 𝟘 i) (dist_nonneg {α = β i})
-                (dist_nonneg {α = (i : ι) → α i}))
-
-pub from Pi use is_bounded_smul as Pi-is_bounded_smul, is_bounded_smul_pi as Pi-is_bounded_smul_pi
-
-pub mod Prod where
-  instance pub is_bounded_smul {ℓ κ μ} :
+  pub IsBounded-of_image2_left {ℓ κ μ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
       ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃metγ : PseudoMetricSpace γ⦄
-      ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃zeroγ : Zero γ⦄ ⦃smulαβ : SMul α β⦄ ⦃smulαγ : SMul α γ⦄
-      ⦃bsmαβ : IsBoundedSMul α β⦄ ⦃bsmαγ : IsBoundedSMul α γ⦄
-      → IsBoundedSMul α (β × γ)
-  unfolding dist
-  is_bounded_smul = record {
-    dist_smul_pair'' = λ x y z.
-        max-le
-          (le_trans (dist-smul-pair x y.0 z.0)
-            (mul-le-mul_of_nonneg_left (le-max_left _ _) (dist_nonneg {x = x})))
-          (le_trans (dist-smul-pair x y.1 z.1)
-            (mul-le-mul_of_nonneg_left (le-max_right _ _) (dist_nonneg {x = x})));
-    dist_pair_smul'' = λ x x' y.
-        max-le
-          (le_trans (dist-pair-smul x x' y.0)
-            (mul-le-mul_of_nonneg_left (le-max_left _ _) (dist_nonneg {x = x})))
-          (le_trans (dist-pair-smul x x' y.1)
-            (mul-le-mul_of_nonneg_left (le-max_right _ _) (dist_nonneg {x = x})));
-  }
+      (f : α → β → γ) {K₁ : ℝ≥0} (hf : (b : β) → AntilipschitzWith K₁ λ (a : α). f a b) {s : Set α}
+      {t : Set β} (hst : Bornology.IsBounded (Set.image2 f s t))
+      → Bornology.IsBounded s ∨₁ Bornology.IsBounded t
+  IsBounded-of_image2_left f hf {s} {t} hst = by_em (Bornology.IsBounded s) or_inl λ ns.
+      by_em (Bornology.IsBounded t) or_inr λ nt.
+        obtain (Set.Nonempty.unfold (Bornology.Nonempty-of_not-IsBounded nt)) λ b hb. absurd (ns (
+            Bornology.IsBounded.subset
+              (IsBounded-preimage (hf b) (
+                rw Set.image2-singleton_right at (
+                  Bornology.IsBounded.subset hst
+                    (Set.image2-subset subset_rfl (Set.singleton-subset_iff.1 hb)))))
+              (Set.subset-preimage-image (λ a. f a b) s)))
 
-pub from Prod use is_bounded_smul as Prod-is_bounded_smul
+  pub IsBounded-of_image2_right {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄ ⦃metγ : PseudoMetricSpace γ⦄
+      {f : α → β → γ} {K₂ : ℝ≥0} (hf : (a : α) → AntilipschitzWith K₂ (f a)) {s : Set α} {t : Set β}
+      (hst : Bornology.IsBounded (Set.image2 f s t))
+      → Bornology.IsBounded s ∨₁ Bornology.IsBounded t
+  unfolding flip
+  IsBounded-of_image2_right {f} hf {s} {t} hst =
+      Or.symm (IsBounded-of_image2_left (flip f) hf (rw (Set.image2-swap f s t) at hst))
 
-pub mod SeparationQuotient where
-  instance pub is_bounded_smul {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smulαβ : SMul α β⦄
-      ⦃bsmαβ : IsBoundedSMul α β⦄
-      → IsBoundedSMul α (SeparationQuotient β)
-  unfolding Quot.map Quotient.lift_on₂' Quotient.map' Quotient.mk lift₂ mk dist
-  is_bounded_smul {β} =
-      let l = PseudoMetricSpace-to_dist in
-      record {
-        dist_smul_pair'' = λ x p q. dec (
-            Quotient.ind₂ {s₁ = inseparable_setoid β} {s₂ = inseparable_setoid β}
-              {motive = λ p q. El (dist ⦃i = l⦄ (x • p) (x • q) ≤ᵖ dist x 𝟘 * dist ⦃i = l⦄ p q)}
-              (dist-smul-pair x) p q);
-        dist_pair_smul'' = λ x y p. dec (
-            Quotient.ind {s = inseparable_setoid β}
-              {motive = λ p. El (dist ⦃i = l⦄ (x • p) (y • p) ≤ᵖ dist x y * dist ⦃i = l⦄ p 𝟘)}
-              (dist-pair-smul x y) p);
-      }
-
-pub from SeparationQuotient use is_bounded_smul as SeparationQuotient-is_bounded_smul
+pub mod LipschitzWith where
+  pub to_RightInverse {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+      ⦃metβ : PseudoEMetricSpace β⦄ {K : ℝ≥0} {f : α → β} (hf : LipschitzWith K f) {g : β → α}
+      (hg : RightInverse g f)
+      → AntilipschitzWith K g
+  to_RightInverse hf {g} hg = AntilipschitzWith.fold λ x y.
+      let h = LipschitzWith.unfold hf (g x) (g y) in rw (out_eq (hg ⬝ x), out_eq (hg ⬝ y)) at h

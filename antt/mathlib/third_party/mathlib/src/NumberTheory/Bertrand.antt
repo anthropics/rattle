@@ -1,488 +1,433 @@
--- Copyright (c) 2020 Patrick Stevens. All rights reserved.
+-- Copyright (c) 2026 Felix Pernegger. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Stevens, Bolton Bailey
+-- Authors: Felix Pernegger
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bertrand's Postulate
+-- # Carmichael numbers
 --
--- This file contains a proof of Bertrand's postulate: That between any positive number and its
--- double there is a prime.
+-- This file defines Carmichael numbers and proves Korselt's criterion about them.
 --
--- The proof follows the outline of the Erdős proof presented in "Proofs from THE BOOK": One
--- considers the prime factorization of the binomial coefficient (2n choose n), and splits the
--- constituent primes up into various groups, then upper bounds the contribution of each group. This
--- upper bounds the central binomial coefficient, and if the postulate does not hold, this upper
--- bound conflicts with a simple lower bound for large enough `n`. This proves the result holds for
--- large enough `n`, and for smaller `n` an explicit list of primes is provided which covers the
--- remaining cases.
+-- ## Main definitions
 --
--- As in the [Metamath implementation][carneiro2015arithmetic], we rely on some optimizations from
--- [Shigenori Tochiori][tochiori_bertrand]. In particular we use the cleaner bound on the central
--- binomial coefficient given in `Nat.four-pow-lt-mul-central_binom`.
+-- * `Nat.IsCarmichael`: a predicate for Carmicheal numbers
+--
+-- ## Main results
+--
+-- * `Nat.IsCarmichael.iff_korselt`: Korselt's criterion for Carmichael numbers
+-- * `Nat.IsCarmichael.561`: `561` is a Carmichael number
 --
 -- ## References
 --
--- * [M. Aigner and G. M. Ziegler _Proofs from THE BOOK_][aigner1999proofs]
--- * [S. Tochiori, _Considering the Proof of “There is a Prime between n and
---   2n”_][tochiori_bertrand]
--- * [M. Carneiro, _Arithmetic in Metamath, Case Study: Bertrand's
---   Postulate_][carneiro2015arithmetic]
---
--- ## Tags
---
--- Bertrand, prime, binomial coefficients
+-- https://en.wikipedia.org/wiki/Carmichael_number
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Monoid.NatCast use four-pos, three-pos, two-pos
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Convex.Function use ConcaveOn
-use mathlib.Analysis.Convex.Function.ConcaveOn
-use mathlib.Analysis.Convex.Function.ConvexOn
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-from mathlib.Base.Real.Carry use field
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, Real-has_nat_cast, ℝ
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
+use mathlib.Algebra.Divisibility.Basic.Dvd
+from mathlib.Algebra.GcdMonoid.Basic use normalized_gcd_monoid_of_strong
+from mathlib.Algebra.GcdMonoid.Nat use Nat-strong_normalized_gcd_monoid
+from mathlib.Algebra.GroupWithZero.Units.Fintype use Units-fintype
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Algebra.Ring.Parity use Odd, Oddᵖ, neg-one-pow-eq-ite
+from mathlib.Algebra.Squarefree.Basic use Squarefree
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Solve use atoms, atomₛ, by_cases_on, connectives, ◌&◌
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Core.Grind.Ring.Basic use Grind-CommSemiring-to_semiring
+use mathlib.Data.Nat.Factorization.PrimePow.IsPrimePow
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.Data.ZMod.Units use ZMod-finite_zmod_units
+use mathlib.GroupTheory.Exponent.Monoid
+from mathlib.GroupTheory.OrderOfElement use order_of, order_of-dvd_of_pow-eq-one
+use mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic
 from mathlib.Instances.Parts.Ring use
-    basics, fields, lattices, linear_ordered_monoids, modules, naturals, ordered_modules,
-    ordered_rings, real_field
-from mathlib.NumberTheory.Primorial use primorial, primorial-le-four-pow
-use mathlib.Order.Monotone.Defs.Monotone
+    basics, fields, finsets, linear_ordered_monoids, monoid_homs, naturals, ordered_rings, readings,
+    star_rings, units, zmods
+use mathlib.NumberTheory.ArithmeticFunction.Carmichael.ArithmeticFunction
+from mathlib.NumberTheory.ArithmeticFunction.Defs use ArithmeticFunction-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_zero, CommMagma-to_mul, CommMonoid-to_monoid,
-    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_semiring,
-    GroupWithZero-to_div_inv_monoid, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
-    MulOne-to_mul, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, Nat-comm_monoid,
-    Nat-comm_semiring, Nat-monoid_with_zero, Nat-mul_left_mono, Nat-semigroup,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Semifield-to_comm_semiring, add-le-add,
-    div-div-eq-mul-div, div-le-one, div-pos, div_nonneg, mul-le-mul, mul-le-mul',
-    mul-le-mul_of_nonneg_left, mul-pos, mul_assoc, mul_comm, pow-one, pow-zero, pow_right_mono₀,
-    smul-eq-mul, ℕ↑, ∏∈, #◌
+    AddMonoidWithOne-to_add_monoid, CommRing-to_comm_semiring, DivInvMonoid-to_monoid,
+    Nat-comm_monoid_with_zero, Nat-comm_semigroup, Nat-monoid_with_zero, Nat-non_unital_semiring,
+    Nat-semigroup, Nat-star_ring, Semiring-to_monoid_with_zero, Units-group, dvd-mul_left,
+    dvd-mul_right, dvd_trans, map-one, map-pow, not-lt-zero, one-pow, pow-mul, pow-ne-zero, pow-one,
+    pow-two, ∣◌∣, ◌ˣ
 from mathlib.Prelude.Base use
-    ap, by_em, enc, false, in_all, or_elim, out_not, out_or, refl, suppose_not, sym, true, via, ℕ,
-    ℕ#, ∃, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ⟦◌⟧
+    El, ap, by_em, code_of, dec, enc, enc_iff, in_refl, logicᵖ, obtain, obtain₂, of_true, or_elim,
+    out_eq, out_not, refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ∃, ∃ᵖ, ⊤ᵖ, 𝟙, -◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finsupp-fun_like-coe, LinearOrder-to_partial_order, Nat-nontrivial, Not-decidable,
-    SemilatticeInf-to_partial_order, Set-has_membership, imp_iff_not-orᵖ, le_of_eq, le_of_lt,
-    le_refl, le_trans, lt-or-ge, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, ne_of_gt, not-le, not-lt,
-    not-lt_of_ge, not-lt_of_geᵖ, not-ltᵖ
+    Finsupp-fun_like-coe, List-has_membership, Nontrivial, eq-false_of_decide, forall_eq-or_impᵖ,
+    forall_eqᵖ, ite-eq_right, ♯◌
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from std.Logic use ◌≢◌
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use le, mul, one, rat
+use mathlib.Tactic.Contrapose.Contrapose
+from std.List use [], ◌∷◌
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-const, prod-filter-mul-prod-filter-not, prod-filter_of_ne, prod-subset
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      prod-le-prod, prod-le-prod_of_subset_of_one-le
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-subset, mem-filter
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, mem-rangeᵖ, range, range-subset-range
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use mem-Icc
+  pub from mathlib.Algebra.GcdMonoid.Finset.Finset use lcm-dvd
+  pub from mathlib.Data.Finset.Card.Finset use card-ne-zero_of_mem
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
+
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use Nodup
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-consᵖ, not-mem-nilᵖ
+  pub from mathlib.Core.Data.List.Pairwise.List use nodup-consᵖ
+
+  pub mod Nodup where
+    pub from mathlib.Core.Data.List.Pairwise.List.Nodup use nilᵖ
 
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-sub_cancel, lt-succ_iff, lt-succ_iffᵖ, mul-le-mul_left, pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-le_self, div-lt_iff_lt-mul
-  pub from mathlib.Base.Nat.Nat use beq, ble
-  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-leᵖ, cast-pos'
-  pub from mathlib.Data.Nat.Cast.Order.Field.Nat use cast-div-le
-  pub from mathlib.Data.Nat.Choose.Central.Nat use four-pow-lt-mul-central_binom
-  pub from mathlib.Data.Nat.Choose.Factorization.Nat use
-      factorization-central_binom_of_two-mul_self_lt-three-mul, factorization-choose-le-one,
-      pow-factorization-choose-le, prod-pow-factorization-central_binom
-  pub from mathlib.Data.Nat.Factorization.Defs.Nat use
-      factorization, factorization-eq-zero_of_not-Prime
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-  pub from mathlib.Data.Nat.Sqrt.Nat use sqrt-lt'
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use card-Icc
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-  unfoldable pub from mathlib.Data.Nat.Choose.Central.Nat use central_binom
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatDvd use
+      dvd-eq-true_of_mod-eq-zero, dvd-mul_left, dvd-sub_iff_right, le_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-zero_left
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use dvd-add_left
+  pub from mathlib.Core.Prelude.Nat use decidable_eq
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use not-of_nat-lt-one
+  pub from mathlib.Data.Nat.Factors.Nat use mem-prime_factors_list', prime_factors_list
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+  pub from mathlib.Data.Nat.PrimeFin.Nat use
+      mem-prime_factors, prime_factors, prime_factors-eq-empty
+  pub from mathlib.Data.Nat.Squarefree.Nat use factorization-eq-one_of_Squarefree
+  pub from mathlib.Data.Nat.Totient.Nat use totient, totient-Prime-pow-succ
+  pub from mathlib.NumberTheory.FermatPsp.Nat use ProbablePrime
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-eq-Fintype-card
+  unfoldable pub from mathlib.Algebra.Arithmetic.Nat use blt
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
+
+  pub mod Odd where
+    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-lt, two
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, not-dvd-one, one-lt
+
+  pub mod ProbablePrime where
+    pub from mathlib.NumberTheory.FermatPsp.Nat.ProbablePrime use iff_ZMod-one
+
+  pub mod Squarefree where
+    pub from mathlib.Data.Nat.Squarefree.Nat.Squarefree use
+        and-Prime-pow_iff_Prime, and-prime_factors-card-eq-two_iff, iff_Nodup-prime_factors_list,
+        iff_Prime-Squarefree
 
 mod NormNum where
-  pub from mathlib.Tactic.NormNum.Prime.NormNum use MinFacHelper
+  pub from mathlib.Tactic.NormNum.Prime.NormNum use not-Prime-mul_of_ble
+  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNat
 
   pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Prime.NormNum.IsNat use Prime_2, min_fac_4
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use raw_refl
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use mul
+    pub from mathlib.Tactic.NormNum.Prime.NormNum.IsNat use min_fac_4
+    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use mk
 
   pub mod MinFacHelper where
     pub from mathlib.Tactic.NormNum.Prime.NormNum.MinFacHelper use «0», «3»
 
-mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use Nat-sqrt-le-Real-sqrt, sqrt-eq_iff_mul_self_eq_of_pos
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      log, log-div, log-mul, log_nonneg, log_nonpos_iff
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      log-rpow, rpow-le-rpow_of_exponent-le, rpow-nat_cast, rpow-pos_of_pos, rpow-sub
+mod Odd where
+  pub from mathlib.Algebra.Order.Ring.Abs.Odd use of_dvd_nat
+  pub from mathlib.Algebra.Ring.Parity.Odd use fold, pow
 
-mod Set where
-  pub from mathlib.Order.Interval.Set.Basic.Set use Ioi-subset-Ioi
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
+mod Simproc where
+  pub mod FactorsHelper where
+    pub from mathlib.Tactic.Simproc.Factors.Simproc.FactorsHelper use
+        cons, prime_factors_list-eq, singleton
 
-mod StrictConcaveOn where
-  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use concave_on
-  pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.StrictConcaveOn use log-Ioi
-  pub from mathlib.Analysis.Convex.SpecificFunctions.Deriv.StrictConcaveOn use sqrt-mul-log-Ioi
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, ext_iff, val-one, val-pow-eq-pow-val
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
 
-pub mod Bertrand where
-  -- A refined version of the `bertrand_main_inequality` below.
-  -- This is not best possible: it actually holds for 464 ≤ x.
-  pub Real-main_inequality :
-      {x : ℝ} (x_large : # 512 ≤ x) → x * (# 2 * x) ^ √ (# 2 * x) * # 4 ^ (# 2 * x / # 3) ≤ # 4 ^ x
-  Real-main_inequality {x} x_large = (div-le-one (Real.rpow-pos_of_pos fp x)).0 (
-      rw (← div-div-eq-mul-div (x * (# 2 * x) ^ √ (# 2 * x)) (# 4 ^ x) (# 4 ^ (# 2 * x / # 3)),
-          ← Real.rpow-sub fp x (# 2 * x / # 3), e3)
-        H)
-    where
-      tp : 𝟘 {α = ℝ} < # 2
-      tp = two-pos ⦃h = NeZero.char_zero_one⦄
+mod ZMod where
+  pub from mathlib.Data.Nat.Totient.ZMod use card-Units-eq-totient
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      Nontrivial-iff, coe-unit_of_coprime, nat_cast-ZMod-val, neg-one-eq-one_iff, unit_of_coprime,
+      val, val-coe-unit-Coprime, val-eq-zero
+  pub from mathlib.Data.ZMod.Defs.ZMod use fintype
+  pub from mathlib.Data.ZMod.Units.ZMod use units_map, units_map-Surjective
+  pub from mathlib.RingTheory.ZMod.UnitsCyclic.ZMod use IsCyclic-Units_iff_of_Odd
 
-      fp : 𝟘 {α = ℝ} < # 4
-      fp = four-pos ⦃h = NeZero.char_zero_one⦄
+mod Root where
+  pub from mathlib.Algebra.Ring.Parity use Odd
+  pub from mathlib.Algebra.Squarefree.Basic use Squarefree
+  pub from mathlib.Prelude.Algebra use dvd-mul_left
 
-      e3 : x - # 2 * x / # 3 ≡ x / # 3
-      e3 = by_field (reify terms) tt
-
-      o0 : 𝟘 {α = ℝ} < 𝟙
-      o0 = by_numbers (over_field ℝ) (reify terms) tt
-
-      o512 : 𝟙 {α = ℝ} < # 512
-      o512 = by_numbers (over_field ℝ) (reify terms) tt
-
-      h5 : 𝟘 < x
-      h5 = lt_trans o0 (lt_of_lt_of_le o512 x_large)
-
-      gpos : (y : ℝ) → 𝟘 < y → 𝟘 < y * (# 2 * y) ^ √ (# 2 * y) / # 4 ^ (y / # 3)
-      gpos y h =
-          div-pos (mul-pos h (Real.rpow-pos_of_pos (mul-pos tp h) _)) (Real.rpow-pos_of_pos fp _)
-
-      hF : (y : ℝ)
-          → 𝟘 < y
-          → Real.log y + √ (# 2 * y) * Real.log (# 2 * y) - Real.log (# 4) / # 3 * y
-            ≡ Real.log (y * (# 2 * y) ^ √ (# 2 * y) / # 4 ^ (y / # 3))
-      hF y h =
-          rw
-            (Real.log-div (ne_of_gt (mul-pos h (Real.rpow-pos_of_pos (mul-pos tp h) (√ (# 2 * y)))))
-                (ne_of_gt (Real.rpow-pos_of_pos fp (y / # 3))),
-              Real.log-mul (ne_of_gt h)
-                (ne_of_gt (Real.rpow-pos_of_pos (mul-pos tp h) (√ (# 2 * y)))),
-              Real.log-rpow (mul-pos tp h) (√ (# 2 * y)), Real.log-rpow fp (y / # 3))
-            (by_field (reify terms) tt)
-
-      e2 : (a b p q : ℝ) → a • (# 2 * p) + b • (# 2 * q) ≡ # 2 * (a • p + b • q)
-      e2 a b p q = simp smul-eq-mul (by_ring (reify terms) tt)
-
-      m : (t : ℝ) → t ∈ Set.Ioi {α = ℝ} 𝟙 → # 2 * t ∈ Set.Ioi {α = ℝ} 𝟙
-      m t ht = Set.mem-Ioi.1 (linarith (over_field ℝ ⨾ Set.mem-Ioi.0 ht) (reify terms) found tt)
-
-      h1 : ConcaveOn ℝ (Set.Ioi 𝟙) Real.log
-      h1 =
-          ConcaveOn.subset (StrictConcaveOn.concave_on StrictConcaveOn.log-Ioi)
-            (Set.Ioi-subset-Ioi (le_of_lt o0)) (Convex.ioi 𝟙)
-
-      h2 : ConcaveOn ℝ (Set.Ioi 𝟙) λ (y : ℝ). √ (# 2 * y) * Real.log (# 2 * y)
-      h2 = ConcaveOn.fold (Convex.ioi 𝟙,
-          λ p hp q hq a b ha hb hab. rw (← e2 a b p q) (
-            (ConcaveOn.unfold (StrictConcaveOn.concave_on StrictConcaveOn.sqrt-mul-log-Ioi)).1
-              (# 2 * p) (m p hp) (# 2 * q) (m q hq) a b ha hb hab))
-
-      cpos : 𝟘 ≤ Real.log (# 4) / # 3
-      cpos =
-          div_nonneg (Real.log_nonneg (by_numbers (over_field ℝ) (reify terms) tt))
-            (by_numbers (over_field ℝ) (reify terms) tt)
-
-      hc :
-          ConcaveOn ℝ
-            (Set.Ioi 𝟙)
-            λ (y : ℝ). Real.log y + √ (# 2 * y) * Real.log (# 2 * y) - Real.log (# 4) / # 3 * y
-      hc = ConcaveOn.sub (ConcaveOn.add h1 h2) (ConvexOn.smul cpos (ConvexOn.id (Convex.ioi 𝟙)))
-
-      i18 : Nat.cast {R = ℝ} 18 ∈ Set.Ioi {α = ℝ} 𝟙
-      i18 = Set.mem-Ioi.1 (by_numbers (over_field ℝ) (reify terms) tt)
-
-      l18 : Nat.cast {R = ℝ} 18 < # 512
-      l18 = by_numbers (over_field ℝ) (reify terms) tt
-
-      g18 : 𝟘 ≤ Real.log (# 18)
-      g18 = Real.log_nonneg (by_numbers (over_field ℝ) (reify terms) tt)
-
-      g9 : 𝟘 ≤ Real.log (# 9)
-      g9 = Real.log_nonneg (by_numbers (over_field ℝ) (reify terms) tt)
-
-      g2 : 𝟘 ≤ Real.log (# 2)
-      g2 = Real.log_nonneg (by_numbers (over_field ℝ) (reify terms) tt)
-
-      n9 : Nat.cast {R = ℝ} 9 ≢ 𝟘
-      n9 = ne_of_gt (by_numbers (over_field ℝ) (reify terms) tt)
-
-      p6 : 𝟘 < Nat.cast {R = ℝ} 6
-      p6 = by_numbers (over_field ℝ) (reify terms) tt
-
-      p32 : 𝟘 < Nat.cast {R = ℝ} 32
-      p32 = by_numbers (over_field ℝ) (reify terms) tt
-
-      sq6 : √ (# 2 * # 18) ≡ # 6
-      sq6 = (Real.sqrt-eq_iff_mul_self_eq_of_pos p6).1 (by_ring (reify terms) tt)
-
-      sq32 : √ (# 2 * # 512) ≡ # 32
-      sq32 = (Real.sqrt-eq_iff_mul_self_eq_of_pos p32).1 (by_ring (reify terms) tt)
-
-      e36 : Nat.cast {R = ℝ} 2 * # 18 ≡ # 4 * # 9
-      e36 = by_ring (reify terms) tt
-
-      F18 :
-          𝟘 ≤ Real.log (# 18) + √ (# 2 * # 18) * Real.log (# 2 * # 18) - Real.log (# 4) / # 3 * # 18
-      F18 =
-          rw (sq6, e36, Real.log-mul (ne_of_gt fp) n9)
-            (linarith (over_field ℝ ⨾ g18 ⨾ g9) (reify terms) found tt)
-
-      pw : (n : ℕ) (y : ℝ) → # 2 ^ₙ n ≡ y → Real.log y ≡ Nat.cast n * Real.log (# 2)
-      pw n y e = ap Real.log (sym (Real.rpow-nat_cast (# 2) n ∙ e)) ∙ Real.log-rpow tp (Nat.cast n)
-
-      F512 :
-          Real.log (# 512) + √ (# 2 * # 512) * Real.log (# 2 * # 512) - Real.log (# 4) / # 3 * # 512
-          ≤ 𝟘
-      F512 =
-          rw (sq32, pw 10 (# 2 * # 512) (by_ring (reify terms) tt),
-              pw 9 (# 512) (by_ring (reify terms) tt), pw 2 (# 4) (by_ring (reify terms) tt))
-            (linarith (over_field ℝ ⨾ g2) (reify terms) found tt)
-
-      Fx : Real.log x + √ (# 2 * x) * Real.log (# 2 * x) - Real.log (# 4) / # 3 * x ≤ 𝟘
-      Fx =
-          le_trans
-            (ConcaveOn.right_le_of_le_left'' hc i18 (Set.mem-Ioi.1 (lt_of_lt_of_le o512 x_large))
-              l18 x_large (le_trans F512 F18))
-            F512
-
-      H : x * (# 2 * x) ^ √ (# 2 * x) / # 4 ^ (x / # 3) ≤ 𝟙
-      H = (Real.log_nonpos_iff (le_of_lt (gpos x h5))).0 (rw (← hF x h5) Fx)
-
--- The inequality which contradicts Bertrand's postulate, for large enough `n`.
-pub bertrand_main_inequality :
-    {n : ℕ} (n_large : 512 ≤ n) → n * (2 * n) ^ Nat.sqrt (2 * n) * 4 ^ (2 * n / 3) ≤ 4 ^ n
-unfolding Cut.le Cut.mul Cut.one Cut.rat field mathlib.Base.Real.Cut.Real.ordered_field
-    reals.Dedekind.RealField.ℝ_field ◌<ᵖ◌ ◌≤ᵖ◌
-bertrand_main_inequality {n} n_large =
-    let n2 : 0 < 2 * n = omega nat_arith in
-    let hn : 𝟘 < ℕ↑ {R = ℝ} n =
-      (Nat.cast-pos' {α = ℝ} ⦃h = NeZero.char_zero_one⦄).1 (omega nat_arith) in
-    simp (← Nat.cast-le {α = ℝ}) (
-      simp (Nat.cast-mul {α = ℝ} _, Nat.cast-pow {α = ℝ} _, ← Real.rpow-nat_cast)
-        (le_trans {α = ℝ}
-          (mul-le-mul {α = ℝ}
-            (mul-le-mul_of_nonneg_left {α = ℝ}
-              (Real.rpow-le-rpow_of_exponent-le
-                (via n2 (simp (← Nat.cast-leᵖ {α = ℝ}, Nat.cast-mul {α = ℝ} _)))
-                (via (Real.Nat-sqrt-le-Real-sqrt {a = 2 * n}) (simp (Nat.cast-mul {α = ℝ} _))))
-              (le_of_lt {α = ℝ} hn))
-            (Real.rpow-le-rpow_of_exponent-le {x = # 4} (by_numbers (over_field ℝ) (reify terms) tt)
-              (le_trans {α = ℝ} (Nat.cast-div-le {α = ℝ} {m = 2 * n} {n = 3})
-                (simp (← Nat.cast-mul {α = ℝ} _) (le_refl {α = ℝ} _))))
-            (le_of_lt {α = ℝ}
-              (Real.rpow-pos_of_pos {x = # 4} (by_numbers (over_field ℝ) (reify terms) tt) _))
-            (le_of_lt {α = ℝ} (
-              mul-pos {α = ℝ} hn (
-                Real.rpow-pos_of_pos
-                  (mul-pos {α = ℝ} {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt) hn) _))))
-          (Bertrand.Real-main_inequality (via n_large (simp (← Nat.cast-leᵖ {α = ℝ}))))))
-
--- A lemma that tells us that, in the case where Bertrand's postulate does not hold, the prime
--- factorization of the central binomial coefficient only has factors at most `2 * n / 3 + 1`.
-pub central_binom-factorization_small :
-    (n : ℕ) (n_large : 2 < n) (no_prime : (p : ℕ) → Nat.Prime p → n < p → 2 * n < p)
-    → Nat.central_binom n
-      ≡ ∏∈ (Finset.range (2 * n / 3 + 1)) λ p. p ^ ⟦ Nat.factorization (Nat.central_binom n) ⟧ p
-unfolding Nat.pow
-central_binom-factorization_small n n_large no_prime = sym (
-    Finset.prod-subset
-      (Finset.range-subset-range.1 (add-le-add (Nat.div-le_self (2 * n) 3) (le_refl (ℕ# 1))))
-      (λ x hx h2x.
-        or_elim
-          (out_or (
-            simp (not-lt_of_geᵖ (simp Nat.lt-succ_iff at (simp Finset.mem-range at hx)), not-ltᵖ,
-                imp_iff_not-orᵖ {b = x ≤ᵖ n})
-              at (enc (no_prime x))))
-          (λ h. rw (Nat.factorization-eq-zero_of_not-Prime _ (out_not h)))
-          λ h. rw (
-            Nat.factorization-central_binom_of_two-mul_self_lt-three-mul n_large h (
-              rw (mul_comm x 3) at (
-                simp (Nat.div-lt_iff_lt-mul three-pos) at (
-                  simp (not-le {α = ℕ} {a = _}) at
-                    (rw (Finset.mem-rangeᵖ, Nat.lt-succ_iffᵖ) at h2x))))))
-    ∙ Nat.prod-pow-factorization-central_binom n)
-
--- An upper bound on the central binomial coefficient used in the proof of Bertrand's postulate. The
--- bound splits the prime factors of `Nat.central_binom n` into those 1. At most `Nat.sqrt (2 * n)`,
--- which contribute at most `2 * n` for each such prime.
--- 2. Between `Nat.sqrt (2 * n)` and `2 * n / 3`, which contribute at most `4 ^ (2 * n / 3)` in
---    total.
--- 3. Between `2 * n / 3` and `n`, which do not exist.
--- 4. Between `n` and `2 * n`, which would not exist in the case where Bertrand's postulate is
---    false.
--- 5. Above `2 * n`, which do not exist.
-pub central_binom-le_of_no_bertrand_Prime :
-    (n : ℕ) (n_large : 2 < n) (no_prime : (p : ℕ) → Nat.Prime p → n < p → 2 * n < p)
-    → Nat.central_binom n ≤ (2 * n) ^ Nat.sqrt (2 * n) * 4 ^ (2 * n / 3)
-unfolding Nat.central_binom primorial
-central_binom-le_of_no_bertrand_Prime n n_large no_prime =
-    rw (central_binom-factorization_small n n_large no_prime,
-        ← Finset.prod-filter_of_ne λ x _ h.
-          by_em (Nat.Prime x) (λ hp. hp)
-            λ np. absurd (h (
-                rw (Nat.factorization-eq-zero_of_not-Prime (Nat.central_binom n) np, pow-zero x)
-                  refl)),
-        ← Finset.prod-filter-mul-prod-filter-not
-          (Finset.filter Nat.Primeᵖ (Finset.range (2 * n / 3 + 1))) (λ p. p ≤ᵖ Nat.sqrt (2 * n))
-          λ x. x ^ ⟦ Nat.factorization (Nat.central_binom n) ⟧ x)
-      (mul-le-mul'
-        (let n0 : 0 < 2 * n = omega nat_arith in
-          let n2 : 1 ≤ 2 * n = omega nat_arith in
-          le_trans (Finset.prod-le-prod λ p _. Nat.pow-factorization-choose-le n0) (
-            rw (Finset.prod-const (2 * n)) (
-              Monotone.unfold (pow_right_mono₀ n2) _ _ (
-                le_trans
-                  (Finset.card-le-card
-                    unfold ◌≤ᵖ◌ in
-                      in_all λ x. in_all λ hx.
-                        let (a, b) = Finset.mem-filter.0 hx in
-                        Finset.mem-Icc.1 (le_of_lt (Nat.Prime.one-lt (Finset.mem-filter.0 a).1), b))
-                  (le_of_eq (Nat.card-Icc 1 (Nat.sqrt (2 * n)) ∙ Nat.add-sub_cancel _ 1))))))
-        (le_trans
-          (le_trans
-            (Finset.prod-le-prod λ p hp.
-              let (a, b) = Finset.mem-filter.0 hp in
-              le_trans
-                (Monotone.unfold
-                  (pow_right_mono₀ (le_of_lt (Nat.Prime.one-lt (Finset.mem-filter.0 a).1))) _ _
-                  (Nat.factorization-choose-le-one (Nat.sqrt-lt'.0 (not-le.0 (out_not b)))))
-                (le_of_eq (pow-one p)))
-            (Finset.prod-le-prod_of_subset_of_one-le (Finset.filter-subset _ _)
-              λ p hp _. le_of_lt (Nat.Prime.one-lt (Finset.mem-filter.0 hp).1)))
-          (primorial-le-four-pow _)))
+  pub mod Odd where
+    pub from mathlib.Algebra.Ring.Parity.Odd use fold, pow
+    pub from mathlib.Algebra.Order.Ring.Abs.Odd use of_dvd_nat
 
 pub mod Nat where
-  -- Proves that **Bertrand's postulate** holds for all sufficiently large `n`.
-  pub exists_Prime-lt-and-le-two-mul_eventually :
-      (n : ℕ) (n_large : 512 ≤ n) → ∃ λ (p : ℕ). Prime p × (n < p × p ≤ 2 * n)
-  exists_Prime-lt-and-le-two-mul_eventually n n_large = suppose_not λ np. absurd (
-      not-lt_of_ge
-        (le_trans
-          (mul-le-mul_left n (
-            central_binom-le_of_no_bertrand_Prime n (omega nat_arith) λ p hp hnp.
-              by_em (p ≤ 2 * n) (λ hle. absurd (np (∣ (p, (hp, (hnp, hle))) ∣₁))) not-le.0))
-          (rw mul_assoc at (bertrand_main_inequality n_large)))
-        (four-pow-lt-mul-central_binom n (omega nat_arith)))
+  unfoldable pub IsCarmichaelᵖ : (n : ℕ) → Ω
+  IsCarmichaelᵖ n = code_of (2 < n × (¬ Prime n × ((b : ℕ) → Coprime b n → ProbablePrime n b)))
 
-  -- Proves that Bertrand's postulate holds over all positive naturals less than n by identifying a
-  -- descending list of primes, each no more than twice the next, such that the list contains a
-  -- witness for each number ≤ n.
-  pub exists_Prime-lt-and-le-two-mul-succ :
-      {n : ℕ} (q : ℕ) {p : ℕ} (prime_p : Prime p) (covering : p ≤ 2 * q)
-      (H : n < q → ∃ λ (p : ℕ). Prime p × (n < p × p ≤ 2 * n)) (hn : n < p)
-      → ∃ λ (p : ℕ). Prime p × (n < p × p ≤ 2 * n)
-  exists_Prime-lt-and-le-two-mul-succ {n} q {p} prime_p covering H hn =
-      by_em (n < q) H
-        λ h. ∣ (p, (prime_p, (hn, le_trans covering (mul-le-mul_left 2 (not-lt.0 h))))) ∣₁
+  -- We say a natural number `n` is a Carmichael number if it is greater than 2, composite and
+  -- for all natural numbers `b` coprime to `n` we have `n ∣ b ^ (n - 1) - 1`.
+  abbrev pub IsCarmichael : (n : ℕ) → Type 0
+  IsCarmichael n = El (IsCarmichaelᵖ n)
 
-  -- **Bertrand's Postulate**: For any positive natural number, there is a prime which is greater
-  -- than it, but no more than twice as large.
-  pub exists_Prime-lt-and-le-two-mul :
-      (n : ℕ) (hn0 : n ≢ 0) → ∃ λ (p : ℕ). Prime p × (n < p × p ≤ 2 * n)
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  exists_Prime-lt-and-le-two-mul n hn0 =
-      or_elim (lt-or-ge 511 n) (exists_Prime-lt-and-le-two-mul_eventually n) λ h.
-        exists_Prime-lt-and-le-two-mul-succ 317
-          (P
-            (st
-              (st
-                (st
-                  (st (st (st (st (st (st (st (F 521 refl refl) refl) refl) refl) refl) refl) refl)
-                    refl)
-                  refl)
-                refl)
-              refl)
-            refl refl)
-          (omega nat_arith)
-          (λ h.
-            exists_Prime-lt-and-le-two-mul-succ 163
-              (P
-                (st
-                  (st (st (st (st (st (st (st (F 317 refl refl) refl) refl) refl) refl) refl) refl)
-                    refl)
-                  refl)
-                refl refl)
-              (omega nat_arith)
-              (λ h.
-                exists_Prime-lt-and-le-two-mul-succ 83
-                  (P (st (st (st (st (st (F 163 refl refl) refl) refl) refl) refl) refl) refl refl)
-                  (omega nat_arith)
-                  (λ h.
-                    exists_Prime-lt-and-le-two-mul-succ 43
-                      (P (st (st (st (st (F 83 refl refl) refl) refl) refl) refl) refl refl)
-                      (omega nat_arith)
-                      (λ h.
-                        exists_Prime-lt-and-le-two-mul-succ 23
-                          (P (st (st (F 43 refl refl) refl) refl) refl refl) (omega nat_arith)
-                          (λ h.
-                            exists_Prime-lt-and-le-two-mul-succ 13
-                              (P (st (F 23 refl refl) refl) refl refl) (omega nat_arith)
-                              (λ h.
-                                exists_Prime-lt-and-le-two-mul-succ 7
-                                  (P (st (F 13 refl refl) refl) refl refl) (omega nat_arith)
-                                  (λ h.
-                                    exists_Prime-lt-and-le-two-mul-succ 5
-                                      (P (F 7 refl refl) refl refl) (omega nat_arith)
-                                      (λ h.
-                                        exists_Prime-lt-and-le-two-mul-succ 3
-                                          (P (F 5 refl refl) refl refl) (omega nat_arith)
-                                          (λ h.
-                                            exists_Prime-lt-and-le-two-mul-succ 2
-                                              (P (F 3 refl refl) refl refl) (omega nat_arith)
-                                              (λ h. ∣ (2, (Prime.two, (h,
-                                                mul-le-mul_left 2 (pos_of_ne-zero hn0)))) ∣₁)
-                                              h)
-                                          h)
-                                      h)
-                                  h)
-                              h)
-                          h)
-                      h)
-                  h)
-              h)
-          (lt_of_le_of_lt {α = ℕ} h (omega nat_arith))
-    where
-      F : (m : ℕ) → ble 2 m ≡ true → 1 ≡ m % 2 → NormNum.MinFacHelper m 3
-      F = NormNum.MinFacHelper.«0»
+  pub mod IsCarmichael where
+    pub «unfold» : {n : ℕ} (h : IsCarmichael n)
+        → 2 < n × (¬ Prime n × ((b : ℕ) → Coprime b n → ProbablePrime n b))
+    unfolding IsCarmichaelᵖ
+    «unfold» h = dec h
 
-      st : {m k : ℕ}
-          → NormNum.MinFacHelper m k
-          → beq (m % k) 0 ≡ false
-          → NormNum.MinFacHelper m (k + 2)
-      st h e = NormNum.MinFacHelper.«3» refl e h
+    pub two-lt : {n : ℕ} (h : IsCarmichael n) → 2 < n
+    two-lt h = («unfold» h).0
 
-      P : {m k : ℕ} → NormNum.MinFacHelper m k → ble 2 m ≡ true → ble (k * k) m ≡ false → Prime m
-      P {m} h b e =
-          NormNum.IsNat.Prime_2 (NormNum.IsNat.raw_refl m) b
-            (NormNum.IsNat.min_fac_4 (NormNum.IsNat.raw_refl m) h e)
+    pub ne_zero : {n : ℕ} (h : IsCarmichael n) → NeZero n
+    ne_zero {n} h =
+        NeZero.mk λ e. let t : 2 < n = two-lt h in let t2 : 2 < 0 = rw e at t in not-lt-zero t2
 
-  pub bertrand : (n : ℕ) (hn0 : n ≢ 0) → ∃ λ (p : ℕ). Prime p × (n < p × p ≤ 2 * n)
-  bertrand n hn0 = exists_Prime-lt-and-le-two-mul n hn0
+    pub not-Prime : {n : ℕ} (h : IsCarmichael n) → ¬ Prime n
+    not-Prime h = («unfold» h).1.0
+
+    pub ProbablePrime-of_Coprime :
+        {n b : ℕ} (h : IsCarmichael n) (hb : Coprime b n) → ProbablePrime n b
+    ProbablePrime-of_Coprime {b} h hb = («unfold» h).1.1 b hb
+
+  pub mod Prime where
+    pub not-IsCarmichael : {n : ℕ} (hn : Prime n) → ¬ IsCarmichael n
+    not-IsCarmichael hn h = IsCarmichael.not-Prime h hn
+
+  pub not-IsCarmichael-zero : ¬ IsCarmichael 0
+  not-IsCarmichael-zero h = not-lt-zero (IsCarmichael.two-lt h)
+
+  pub not-IsCarmichael-one : ¬ IsCarmichael 1
+  not-IsCarmichael-one h = not-of_nat-lt-one (IsCarmichael.two-lt h)
+
+  pub mod IsCarmichael where
+    pub ZMod-unit-pow-sub-one : {n : ℕ} (s : (ZMod n) ˣ) (hn : IsCarmichael n) → s ^ (n - 1) ≡ 𝟙
+    ZMod-unit-pow-sub-one {n} s hn =
+        let nz : NeZero n = ne_zero hn in
+        let nt : Nontrivial (ZMod n) =
+          ZMod.Nontrivial-iff.1 λ e. not-IsCarmichael-one (rw e at hn) in
+        let hb0 : ZMod.val s.val ≢ 0 =
+          λ e. Units.ne-zero ⦃ntM₀ = nt⦄ s ((ZMod.val-eq-zero s.val).0 e) in
+        Units.ext (
+          rw (Units.val-one, Units.val-pow-eq-pow-val s (n - 1),
+              ← ZMod.nat_cast-ZMod-val ⦃nzn = nz⦄ s.val)
+            ((ProbablePrime.iff_ZMod-one n hb0).0
+              (ProbablePrime-of_Coprime hn (ZMod.val-coe-unit-Coprime s))))
+
+    -- A Carmichael number is odd.
+    pub odd : {n : ℕ} (h : IsCarmichael n) → Root.Odd n
+    unfolding Oddᵖ
+    odd {n = zero} h = absurd (not-IsCarmichael-zero h)
+    odd {n = suc n} h =
+        let H = ZMod-unit-pow-sub-one (- 𝟙) h in
+        Root.Odd.fold (
+          Contrapose.contrapose₁
+            (λ H.
+              rw
+                (ite-eq_right
+                  (out_not (
+                    by_cases_on
+                      (◌&◌ (enc H)
+                        (◌&◌ (enc_iff (Even.iff {n = n})) (enc_iff (Nat.Odd.iff {n = n + 1}))))
+                      (reify atomₛ) (grind only (nat_arith, atoms, out_eq))))
+                  {α = ZMod (n + 1) ˣ})
+                (simp (Units.ext_iff, ZMod.neg-one-eq-one_iff)
+                  (dec (
+                    by_cases_on (◌&◌ (enc H) (enc_iff (Nat.Odd.iff {n = n + 1}))) (reify atomₛ)
+                      (grind only (nat_arith, atoms, out_eq, h, two-lt h))))))
+            (rw (neg-one-pow-eq-ite {R = ZMod (n + 1) ˣ}) at H))
+
+    -- A Carmichael number is squarefree.
+    pub squarefree : {n : ℕ} (h : IsCarmichael n) → Root.Squarefree n
+    squarefree {n} h = Nat.Squarefree.iff_Prime-Squarefree.1 λ p hp d.
+        let z : NeZero (p ^ₙ 2) = NeZero.mk (pow-ne-zero 2 (Prime.ne-zero hp)) in
+        let instance f = ZMod.fintype (p ^ₙ 2) ⦃nzn = z⦄ in
+        let o = Root.Odd.of_dvd_nat (odd h) (dvd_trans (dvd-mul_left p p) d) in
+        let e : p ^ₙ 2 ∣ n = rw (pow-two p) d in
+        obtain
+          ((IsCyclic.iff_exists_order_of-eq-nat_card {α = ZMod (p ^ₙ 2) ˣ}).0 (
+            (ZMod.IsCyclic-Units_iff_of_Odd (Root.Odd.pow {n = 2} o)).1
+              (witness₂ p 2 (hp, (o, refl)))))
+          λ r hr.
+            obtain (Surjective.unfold (ZMod.units_map-Surjective ⦃hm = ne_zero h⦄ e) r) λ s hs.
+              let m = ZMod.units_map e in
+              let t : order_of r ≡ totient (p ^ₙ 2) =
+                hr ∙ card-eq-Fintype-card ∙ ZMod.card-Units-eq-totient _ ⦃nzn = z⦄ in
+              let q : totient (p ^ₙ 2) ∣ n - 1 =
+                subst (λ x. x ∣ n - 1) (ap order_of hs ∙ t)
+                  (order_of-dvd_of_pow-eq-one (
+                    sym (map-pow m s (n - 1))
+                    ∙ ap (λ x. ⟦ m ⟧ x) (ZMod-unit-pow-sub-one s h)
+                    ∙ map-one m)) in
+              Prime.not-dvd-one hp (
+                (dvd-sub_iff_right (grind only (nat_arith, connectives, two-lt h, h))
+                    (dvd_trans (Root.dvd-mul_left p p) d)).0
+                  (dvd_trans {a = p}
+                    (rw (totient-Prime-pow-succ hp 1, pow-one p) (dvd-mul_right p (p - 1))) q))
+
+    pub carmichael-dvd-sub-one :
+        {n : ℕ} (h : IsCarmichael n) → ⟦ ArithmeticFunction.carmichael ⟧ n ∣ n - 1
+    carmichael-dvd-sub-one {n} h =
+        rw (ArithmeticFunction.carmichael-eq-exponent' n ⦃nzn = ne_zero h⦄)
+          (Monoid.exponent-dvd_of_forall_pow-eq-one λ g. ZMod-unit-pow-sub-one g h)
+
+    pub Prime-sub-one-dvd :
+        {n p : ℕ} (h : IsCarmichael n) (hp : Prime p) (hpn : p ∣ n) → p - 1 ∣ n - 1
+    Prime-sub-one-dvd h hp hpn =
+        dvd_trans
+          (rw (← ArithmeticFunction.carmichael_of_Prime hp) (ArithmeticFunction.carmichael-dvd hpn))
+          (carmichael-dvd-sub-one h)
+
+    pub fold : {n : ℕ} (h : 2 < n × (¬ Prime n × ((b : ℕ) → Coprime b n → ProbablePrime n b)))
+        → IsCarmichael n
+    unfolding IsCarmichaelᵖ
+    fold h = enc h
+
+    -- **Korselt's criterion** for Carmichael numbers:
+    -- `n` is a Carmichael number if and only if it is greater than two, composite, squarefree, and
+    -- for each prime divisor `p` of `n`, we have `p - 1 ∣ n - 1`.
+    pub iff_korselt : {n : ℕ}
+        → IsCarmichael n
+          ↔ 2 < n × (¬ Prime n × (Root.Squarefree n × ((p : ℕ) → Prime p → p ∣ n → p - 1 ∣ n - 1)))
+    unfolding ◌∣ᵖ◌
+    iff_korselt {n} = (λ h. (two-lt h, (not-Prime h, (squarefree h, λ _. Prime-sub-one-dvd h))),
+        λ (hn, (hp, (hs, hd))). fold (hn, (hp,
+          λ b hb.
+            let ne : n ≢ 0 = λ z. omega nat_arith in
+            let hc : ⟦ ArithmeticFunction.carmichael ⟧ n ∣ n - 1 =
+              rw (ArithmeticFunction.carmichael-factorization n ⦃nzn = NeZero.mk ne⦄) (
+                Finset.lcm-dvd λ p hq.
+                  let m = mem-prime_factors.0 hq in
+                  rw (factorization-eq-one_of_Squarefree hs m.0 m.1.0, pow-one p,
+                      ArithmeticFunction.carmichael_of_Prime m.0)
+                    (hd p m.0 m.1.0)) in
+            let hb0 : b ≢ 0 = λ e.
+              let g0 : gcd b n ≡ 1 = out_eq (enc hb) in
+              let g : n ≡ 1 = sym (gcd-zero_left n) ∙ rw e at g0 in omega nat_arith in
+            obtain (dec {P = ∃ λ (c : ℕ). n - 1 ≡ ⟦ ArithmeticFunction.carmichael ⟧ n * c} hc)
+              λ d he.
+                let u = ZMod.unit_of_coprime b hb in
+                let q : u ^ (n - 1) ≡ 𝟙 =
+                  ap (λ k. u ^ k) he
+                  ∙ pow-mul u (⟦ ArithmeticFunction.carmichael ⟧ n) d
+                  ∙ ap (λ x. x ^ d) (ArithmeticFunction.pow-carmichael u)
+                  ∙ one-pow d in
+                (ProbablePrime.iff_ZMod-one n hb0).1 (
+                  ap (λ x. x ^ (n - 1)) (sym (ZMod.coe-unit_of_coprime b hb))
+                  ∙ sym (Units.val-pow-eq-pow-val u (n - 1))
+                  ∙ ap (λ x. x.val) q
+                  ∙ Units.val-one))))
+
+    pub three-le-card-prime_factors : {n : ℕ} (h : IsCarmichael n) → 3 ≤ ♯ (prime_factors n)
+    three-le-card-prime_factors {n} h =
+        let k = iff_korselt.0 h in
+        let h2 = k.0 in
+        let hnp = k.1.0 in
+        let hs = k.1.1.0 in
+        let hk = k.1.1.1 in
+        suppose_not λ h3.
+          by_em (♯ (prime_factors n) ≡ 0)
+            (λ c0.
+              or_elim
+                ((prime_factors-eq-empty).0 (
+                  Finset.ext λ a. (λ ha. absurd (Finset.card-ne-zero_of_mem ha c0),
+                    λ ha. absurd (Finset.not_mem-empty a ha))))
+                (λ e. omega nat_arith) λ e. omega nat_arith)
+            λ c0.
+              by_em (♯ (prime_factors n) ≡ 1)
+                (λ c1. hnp (
+                  Squarefree.and-Prime-pow_iff_Prime.0
+                    (hs, IsPrimePow.iff_card-prime_factors-eq-one.1 c1)))
+                λ c1.
+                  let c2 : ♯ (prime_factors n) ≡ 2 = omega nat_arith in
+                  obtain₂ ((Squarefree.and-prime_factors-card-eq-two_iff n).0 (hs, c2)) λ p q t.
+                    let pq = t.0 in
+                    let hp = t.1.0 in
+                    let hq = t.1.1.0 in
+                    let hn = t.1.1.1 in
+                    let p1 = Prime.one-lt hp in
+                    let q1 = Prime.one-lt hq in
+                    let hd : q - 1 ∣ p - 1 + (q - 1) * p =
+                      rw (eqh p q p1 q1, hn) (hk q hq (Dvd.intro_left p hn)) in
+                    let hd2 : q - 1 ∣ p - 1 = (dvd-add_left (dvd-mul_right (q - 1) p)).0 hd in
+                    let z : 0 < p - 1 = omega nat_arith in
+                    let le : q - 1 ≤ p - 1 = le_of_dvd z hd2 in omega nat_arith
+      where
+        eqh : (p q : ℕ) → 1 < p → 1 < q → p - 1 + (q - 1) * p ≡ p * q - 1
+        eqh p q a b = grind nat_arith
+
+    -- **Korselt's criterion** stated in a form suitable for concrete calculations.
+    pub iff_korselt_prime_factors_list : {n : ℕ}
+        → IsCarmichael n
+          ↔ 2 < n
+            × (¬ Prime n
+                × (List.Nodup (prime_factors_list n)
+                    × ((p : ℕ) → p ∈ prime_factors_list n → p - 1 ∣ n - 1)))
+    iff_korselt_prime_factors_list {n} =
+        (λ c.
+            let k = iff_korselt.0 c in
+            (k.0, (k.1.0, ((Squarefree.iff_Nodup-prime_factors_list (ne k.0)).0 k.1.1.0,
+              λ p hp. let m = mem-prime_factors_list'.0 hp in k.1.1.1 p m.0 m.1.0))),
+          λ (a, (b, (c, d))). iff_korselt.1 (a, (b,
+            ((Squarefree.iff_Nodup-prime_factors_list (ne a)).1 c,
+            λ p hp hpn. d p (mem-prime_factors_list'.1 (hp, (hpn, ne a)))))))
+      where
+        ne : 2 < n → n ≢ 0
+        ne a e = omega nat_arith
+
+    -- 561 is a Carmichael number.
+    pub «561» : IsCarmichael 561
+    unfolding blt sub ∃ᵖ ⊤ᵖ ◌∣ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+    «561» = IsCarmichael.iff_korselt_prime_factors_list.1 (omega nat_arith,
+        (NormNum.not-Prime-mul_of_ble 3 187 561 refl refl refl,
+        rw e (
+          of_true (
+            simp (List.nodup-consᵖ, List.mem-consᵖ,
+              eq-false_of_decide {dp = decidable_eq 3 11} refl,
+              eq-false_of_decide {dp = decidable_eq 3 17} refl, List.not-mem-nilᵖ,
+              eq-false_of_decide {dp = decidable_eq 11 17} refl, List.Nodup.nilᵖ, forall_eq-or_impᵖ,
+              dvd-eq-true_of_mod-eq-zero {m = 2} {n = 560} refl,
+              dvd-eq-true_of_mod-eq-zero {m = 10} {n = 560} refl, forall_eqᵖ,
+              dvd-eq-true_of_mod-eq-zero {m = 16} {n = 560} refl, logicᵖ)))))
+      where
+        i : {a : ℕ} → NormNum.IsNat a a
+        i = NormNum.IsNat.mk in_refl
+
+        e : prime_factors_list 561 ≡ 3 ∷ 11 ∷ 17 ∷ []
+        e = Simproc.FactorsHelper.prime_factors_list-eq (
+            Simproc.FactorsHelper.cons 3 (NormNum.IsNat.mul {a = 3} {b = 187} refl i i refl) refl
+              (NormNum.IsNat.min_fac_4 i (NormNum.MinFacHelper.«0» 3 refl refl) refl)
+              (Simproc.FactorsHelper.cons 11 (NormNum.IsNat.mul {a = 11} {b = 17} refl i i refl)
+                refl
+                (NormNum.IsNat.min_fac_4 i
+                  (NormNum.MinFacHelper.«3» refl refl (NormNum.MinFacHelper.«0» 11 refl refl)) refl)
+                (Simproc.FactorsHelper.singleton 17 {a = 11} refl (
+                  NormNum.IsNat.min_fac_4 i
+                    (NormNum.MinFacHelper.«3» refl refl (NormNum.MinFacHelper.«0» 17 refl refl))
+                    refl))))
+
+    -- 1105 is a Carmichael number.
+    pub «1105» : IsCarmichael 1105
+    unfolding blt sub ∃ᵖ ⊤ᵖ ◌∣ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+    «1105» = IsCarmichael.iff_korselt_prime_factors_list.1 (omega nat_arith,
+        (NormNum.not-Prime-mul_of_ble 5 221 1105 refl refl refl,
+        rw e (
+          of_true (
+            simp (List.nodup-consᵖ, List.mem-consᵖ,
+              eq-false_of_decide {dp = decidable_eq 5 13} refl,
+              eq-false_of_decide {dp = decidable_eq 5 17} refl, List.not-mem-nilᵖ,
+              eq-false_of_decide {dp = decidable_eq 13 17} refl, List.Nodup.nilᵖ, forall_eq-or_impᵖ,
+              dvd-eq-true_of_mod-eq-zero {m = 4} {n = 1104} refl,
+              dvd-eq-true_of_mod-eq-zero {m = 12} {n = 1104} refl, forall_eqᵖ,
+              dvd-eq-true_of_mod-eq-zero {m = 16} {n = 1104} refl, logicᵖ)))))
+      where
+        i : {a : ℕ} → NormNum.IsNat a a
+        i = NormNum.IsNat.mk in_refl
+
+        e : prime_factors_list 1105 ≡ 5 ∷ 13 ∷ 17 ∷ []
+        e = Simproc.FactorsHelper.prime_factors_list-eq (
+            Simproc.FactorsHelper.cons 5 (NormNum.IsNat.mul {a = 5} {b = 221} refl i i refl) refl
+              (NormNum.IsNat.min_fac_4 i (NormNum.MinFacHelper.«0» 5 refl refl) refl)
+              (Simproc.FactorsHelper.cons 13 (NormNum.IsNat.mul {a = 13} {b = 17} refl i i refl)
+                refl
+                (NormNum.IsNat.min_fac_4 i
+                  (NormNum.MinFacHelper.«3» refl refl (NormNum.MinFacHelper.«0» 13 refl refl)) refl)
+                (Simproc.FactorsHelper.singleton 17 {a = 13} refl (
+                  NormNum.IsNat.min_fac_4 i
+                    (NormNum.MinFacHelper.«3» refl refl (NormNum.MinFacHelper.«0» 17 refl refl))
+                    refl))))
+
+-- ── rulesets
+pub ruleset simps = (Nat.not-IsCarmichael-one, Nat.not-IsCarmichael-zero)

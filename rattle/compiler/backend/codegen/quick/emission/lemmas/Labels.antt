@@ -1,240 +1,300 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a label's line is, and how a jump gets there.
+-- Where each line is, and how one line runs.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.flat_emission.specs.Internal use Call, line_of
-from Rattle.flat_emission.specs.Lemmas.Lines use
-    AreAt, back_is_at, next_line_is, own_are_at, processor
-from Rattle.flat_emission.specs.Lemmas.Onward use ends_in
-from Rattle.flat_emission.specs.Lemmas.Processor use Leads, granted, leads_by
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, target_is_bound
-from Rattle.flat_ir.specs.Program use Binds, is_label, is_loop, op_at, target
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_machine.specs.Internal.Selected use
-    EndsWith, Owns, joined, labels_below, mark, prologue
-from Rattle.flat_machine.specs.Internal.Shows use Setup, settled
-use Rattle.flat_machine.specs.Lines
-from Rattle.flat_machine.specs.Lines use Line, RunsOrIsEmpty, effect, here
-from Rattle.flat_machine.specs.Live use jumps
-from Rattle.x64.specs.State use Core
-from Rattle.x86_processor.specs.Instruction use Registers
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.flat_emission.specs.Internal use Call, function, line_of, scene
+from Rattle.flat_emission.specs.Lemmas.Processor use
+    HasEffect, Leads, Processor, ShownAt, granted, leads_by, leads_by_bump, leads_sooner, run_from
+from Rattle.flat_ir.specs.Operators use x86_floats
+from Rattle.flat_machine.specs.Internal.Selected use joined, moving_rsp, prologue
+from Rattle.flat_machine.specs.Lines use
+    Line, branch, branch_to, call_to, effect, entry, here, jump, jump_to, measured,
+    plain as instruction, spread, spread_if_at, spreads, trap
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.o3_bytes.specs.Lemmas.Lists use get_elem?-append_back
+from Rattle.o3_emission.specs.Lemmas.Single.Bumping use Bumped
+from Rattle.o3_interface.specs.Emitted use Runs
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.x64.specs.Exec use imm_val
+from Rattle.x64.specs.State use Core, State, rsp
+from Rattle.x64.specs.Values use alu_val
+from Rattle.x64.types use AluOp, Imm
+from Rattle.x64_layout_theory.specs.Lemmas.Items use Writes
+from Rattle.x86_processor.specs.Instruction use Registers, is_code
+from Rattle.x86_processor.specs.Lemmas.Attempt use permission_allows
 from RattleFunction.Processor use Cpu
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleIntegers.Integer use pos
+from RattleLemmas.Memory use allowed, can_read, load_bytes
 from RattleLemmas.Processor use IsWellFormed, at
-from RattleTables.Table use IsIn
+from RattleLemmas.Proofs.Memory use allowed_of_each
+from RattleLemmas.Proofs.Tests use true_of_Passes
+from RattleLemmas.Widths use bytes, w64
 from native.Bool use eqb
 from native.List use get_elem?, length, length-append
-from std.Bool use Bool, true
+from native.Nat use div-div-eq-div-mul, pow-succ'
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-found_is_in :
-    (part : List Line) (i : ℕ) (line : Line) → get_elem? part i ≡ some line → IsIn line part
-found_is_in [] _ _ never = cc
-found_is_in (_ ∷ _) zero _ found = inl (cc only found)
-found_is_in (_ ∷ rest) (suc i) line found = inr (found_is_in rest i line found)
+abbrev pub processor : Call → Processor
+processor it = record {
+  linked = it.linked;
+  x86 = it.x86;
+  names = (scene it).names;
+  floats = x86_floats;
+  entry = it.entry;
+  constants = 0;
+  function = function it;
+}
 
-mod _ (it : Setup) (position label : ℕ) (binds : Binds it.program position label) where
-  is_below : (count : ℕ) → position < count → label < labels_below it count
-  unfolding labels_below
-  is_below zero never = absurd (omega only never)
-  is_below (suc count) inside =
-      by_test (eqb position count)
-        (λ last. let same : count ≡ position = grind_qf only last in rw same (grind_qf only binds))
-        λ other. let below = is_below count (grind_qf only (other, inside)) in grind_qf only below
+pub symbol_is_low : (it : Call) (symbol : Symbol) → it.linked.address symbol < 2 ^ 47
+symbol_is_low it symbol = omega only ((it.linked.has_symbol symbol).1, it.linked.in_user_space)
 
-  pub is_unmarked : label < labels_below it (length it.program.ops)
-  is_unmarked = is_below _ (is_inside it.program position (grind_qf only binds))
+-- ## Places
+
+found_in_front : (front back : List Line) (i : ℕ)
+    → i < length front
+    → get_elem? (front ++ back) i ≡ get_elem? front i
+found_in_front [] _ _ never = absurd (omega only never)
+found_in_front (_ ∷ _) _ zero _ = refl
+found_in_front (_ ∷ rest) back (suc i) small = found_in_front rest back i omega
 
 mod _ (it : Call) where
-  abbrev total : ℕ
-  total = length it.setup.program.ops
+  -- These lines stand from line `first` on.
+  abbrev pub AreAt : (first : ℕ) → List Line → Type 0
+  AreAt first part = (i : ℕ) → i < length part → get_elem? it.lines (first + i) ≡ get_elem? part i
 
-  is_among : (first i : ℕ) (part : List Line) (line : Line)
-      → AreAt it first part
-      → (first ≤ i) × (i < first + length part)
-      → get_elem? it.lines i ≡ some line
-      → IsIn line part
-  is_among first i part line listed within found =
-      let same : first + (i - first) ≡ i = omega only within in
-      found_is_in part (i - first) line
-        (sym (listed (i - first) (omega only within)) ∙ ap (get_elem? it.lines) same ∙ found)
+  mod _ (first : ℕ) where
+    pub front_is_at : (front back : List Line) → AreAt first (front ++ back) → AreAt first front
+    front_is_at front back listed i small =
+        listed i (omega only (small, length-append front back)) ∙ found_in_front front back i small
 
-  mod _ (position label later : ℕ) (beyond : line_of it (suc position) ≤ later)
-      (found : get_elem? it.lines later ≡ some (here label)) where
-    abbrev IsBoundLater : Type 0
-    IsBoundLater = (owner : ℕ) × (position < owner) × Owns it.setup owner label
+    pub back_is_at :
+        (front back : List Line) → AreAt first (front ++ back) → AreAt (first + length front) back
+    back_is_at front back listed i small =
+        ap (get_elem? it.lines) omega
+        ∙ listed (length front + i) (omega only (small, length-append front back))
+        ∙ get_elem?-append_back front back i
 
-    bound_before : (more count : ℕ)
-        → count ≡ suc position + more
-        → count ≤ total
-        → later < line_of it count
-        → IsBoundLater
-    bound_before zero count same _ before =
-        let is_next : count ≡ suc position = omega only same in
-        absurd (omega only (beyond, rw is_next at before))
-    bound_before (suc more) zero same _ _ = absurd (omega only same)
-    bound_before (suc more) (suc count) same inside before =
-        let cases : (later < line_of it count) ⊎ (line_of it count ≤ later) = omega in
-        elim cases [
-          | inl earlier ↦ bound_before more count (omega only same) (omega only inside) earlier
-          | inr from ↦ (count, omega only same,
-              it.selected.binds_own count label (
-                is_among (line_of it count) later _ (here label)
-                  (own_are_at it count (omega only inside))
-                  (from, omega only (before, next_line_is it count)) found))
-        ]
+    pub head_is_at : (line : Line) (rest : List Line)
+        → AreAt first (line ∷ rest)
+        → get_elem? it.lines first ≡ some line
+    head_is_at _ _ listed = ap (get_elem? it.lines) omega ∙ listed 0 omega
 
-    is_not_last : later < line_of it total
-    is_not_last =
-        let body = prologue it.setup ++ joined it.setup it.selected.own total in
-        let listed : AreAt it 0 (body ++ it.selected.last) =
-          subst (AreAt it 0) it.selected.has_lines λ i _. ap (get_elem? it.lines) omega in
-        let size = length-append (prologue it.setup) (joined it.setup it.selected.own total) in
-        let cases : (later < line_of it total) ⊎ (0 + length body ≤ later) = omega only size in
-        elim cases [
-          | inl before ↦ before
-          | inr from ↦ absurd (
-              it.selected.ends_unbound label (
-                is_among (0 + length body) later _ (here label)
-                  (back_is_at it 0 body it.selected.last listed) (from,
-                    omega only (index_in_bounds it.lines later _ found,
-                      ap length it.selected.has_lines, length-append body it.selected.last))
-                  found))
-        ]
+    pub tail_is_at :
+        (line : Line) (rest : List Line) → AreAt first (line ∷ rest) → AreAt (suc first) rest
+    tail_is_at _ _ listed i small = ap (get_elem? it.lines) omega ∙ listed (suc i) omega
 
-    is_bound_later : position < total → IsBoundLater
-    is_bound_later inside =
-        bound_before (total - suc position) total (omega only inside) omega is_not_last
+  abbrev body : (count : ℕ) → List Line
+  body = joined it.setup it.selected.own
 
-  pub record IsBound (to label : ℕ) : Type 0 where
-    pub is_bound : Lines.Binds it.lines label
-    pub address : it.behaves.label label ≡ it.behaves.address (line_of it (suc to))
-    pub is_reached :
-        (it.selected.is_reached (suc to) ≡ true) × (it.selected.waiting (suc to) ≡ settled)
+  abbrev first : ℕ
+  first = length (prologue it.setup)
 
-  pub bound_at : (to label : ℕ)
-      → ¬ ((op_at it.setup.program to).kind ≡ Kind.Nothing)
-      → EndsWith it.setup (it.selected.own to) [ here label ] (λ _. Unit)
-        × (it.selected.is_reached (suc to) ≡ true)
-        × (it.selected.waiting (suc to) ≡ settled)
-      → IsBound to label
-  bound_at to label is_there ((first, has_lines, _), later, waits) =
-      let inside = is_inside it.setup.program to is_there in
-      let ends = ends_in it to inside first (here label) has_lines in
-      let (is_label, is_empty) = it.behaves.each _ (here label) ends.is_at tt in
-      record {
-        is_bound = (_, ends.is_at);
-        address = is_label ∙ sym is_empty ∙ ap it.behaves.address ends.is_last;
-        is_reached = (later, waits);
-      }
+  abbrev whole : List Line
+  whole = body (length it.setup.program.ops)
 
-  mod _ (position to : ℕ) where
-    abbrev label : ℕ
-    label = (op_at it.setup.program position).c
+  all_are_at : AreAt 0 (prologue it.setup ++ whole)
+  all_are_at =
+      front_is_at 0 (prologue it.setup ++ whole) it.selected.last
+        (subst (AreAt 0) it.selected.has_lines λ i _. ap (get_elem? it.lines) omega)
 
-    -- What a jump from `position` finds at `to`.
-    pub record IsLanding : Type 0 where
-      pub direction :
-          (position < to) × (is_label label (op_at it.setup.program to) ≡ true)
-          ⊎ (to ≤ position) × (is_loop label (op_at it.setup.program to) ≡ true)
-      pub is_bound : Lines.Binds it.lines label
-      pub address : it.behaves.label label ≡ it.behaves.address (line_of it (suc to))
-      pub is_reached :
-          (it.selected.is_reached (suc to) ≡ true) × (it.selected.waiting (suc to) ≡ settled)
+  pub prologue_is_at : AreAt 0 (prologue it.setup)
+  prologue_is_at = front_is_at 0 (prologue it.setup) whole all_are_at
 
-    pub landing_at :
-        target it.setup.program position label ≡ some to
-        → EndsWith it.setup (it.selected.own to) [ here label ] (λ _. Unit)
-          × (it.selected.is_reached (suc to) ≡ true)
-          × (it.selected.waiting (suc to) ≡ settled)
-        → IsLanding
-    landing_at found written =
-        let is_target = target_is_bound it.setup.program position label to found in
-        let bound = bound_at to label (grind_qf only is_target) written in
-        record {
-          direction = grind_qf only is_target;
-          is_bound = bound.is_bound;
-          address = bound.address;
-          is_reached = bound.is_reached;
-        }
+  fewer_are_at : (more count total : ℕ)
+      → total ≡ count + more
+      → AreAt first (body total)
+      → AreAt first (body count)
+  fewer_are_at zero count total same listed =
+      let is_count : total ≡ count = omega only same in
+      subst (λ it'. AreAt first (body it')) is_count listed
+  fewer_are_at (suc more) count total same listed =
+      front_is_at first (body count) (it.selected.own count)
+        (fewer_are_at more (suc count) total (omega only same) listed)
 
-    pub is_landing :
-        it.selected.is_reached position ≡ true
-        → jumps (op_at it.setup.program position) ≡ true
-        → target it.setup.program position label ≡ some to
-        → IsLanding
-    is_landing reached is_jump found =
-        landing_at found (it.selected.follows position to reached is_jump found)
+  pub own_are_at : (position : ℕ)
+      → position < length it.setup.program.ops
+      → AreAt (line_of it position) (it.selected.own position)
+  own_are_at position inside =
+      let total = length it.setup.program.ops in
+      let rest = back_is_at 0 (prologue it.setup) whole all_are_at in
+      back_is_at first (body position) (it.selected.own position) (
+        fewer_are_at (total - suc position) (suc position) total (omega only inside)
+          λ i small. ap (get_elem? it.lines) omega ∙ rest i small)
 
-    -- Only a jump forward may have no bytes.
-    pub ahead_is_forward : (line later : ℕ)
-        → position < total
-        → IsLanding
-        → suc line ≡ line_of it (suc position)
-        → line < later
-        → get_elem? it.lines later ≡ some (here label)
-        → position < to
-    ahead_is_forward line later inside landing is_last ahead found = elim landing.direction [
-      | inl forward ↦ forward.0
-      | inr (back, at_loop) ↦
-          let (owner, beyond, owns) =
-            is_bound_later position label later (omega only (is_last, ahead)) found inside in
-          elim owns [
-            | inl binds ↦
-                let same = it.setup.is_shaped.binds_once label owner to binds (inr at_loop) in
-                absurd (omega only (back, beyond, same))
-            | inr marks ↦ absurd (omega only (marks, is_unmarked it.setup to label (inr at_loop)))
-          ]
-    ]
+  pub next_line_is : (position : ℕ)
+      → line_of it (suc position) ≡ line_of it position + length (it.selected.own position)
+  next_line_is position =
+      omega only
+        (length-append (joined it.setup it.selected.own position) (it.selected.own position))
 
-  line_grows : (more position : ℕ) → line_of it position ≤ line_of it (position + more)
-  line_grows zero position = let same : position + 0 ≡ position = omega only in rw same (omega only)
-  line_grows (suc more) position =
-      let same : position + suc more ≡ suc (position + more) = omega only in
-      rw same (omega only (line_grows more position, next_line_is it (position + more)))
+-- ## One line
 
-  -- A mark stands before the lines that jump to it.
-  pub mark_is_behind : (test from later : ℕ)
-      → (test < from) × (from < total)
-      → line_of it from ≤ later
-      → ¬ (get_elem? it.lines later ≡ some (here (mark it.setup test)))
-  mark_is_behind test from later (before, inside) late found =
-      let same : suc test + (from - suc test) ≡ from = omega only before in
-      let grows = rw same at (line_grows (from - suc test) (suc test)) in
-      let (owner, beyond, owns) =
-        is_bound_later test _ later (omega only (grows, late)) found
-          (omega only (before, inside)) in
-      elim owns [
-        | inl binds ↦ omega only (is_unmarked it.setup owner _ binds)
-        | inr marks ↦ omega only (marks, beyond)
-      ]
+-- These always run, with one effect.
+abbrev pub always_runs : Line → Bool
+always_runs (here _) = false
+always_runs (jump _) = false
+always_runs (branch _ _) = false
+always_runs (entry _) = false
+always_runs (call_to _) = false
+always_runs (jump_to _) = false
+always_runs (branch_to _ _) = false
+always_runs (spreads _ _ _) = false
+always_runs trap = false
+always_runs _ = true
 
-pub leads_by_jump :
-    (it : Call) {readable writable : ℕ → Bool} {Goal : ℕ → Cpu Registers → Type 0} {core : Core}
-    {ran : ℕ} (IsAhead : ℕ → Type 0) (line : Line) (label start next destination : ℕ)
-    → RunsOrIsEmpty it.behaves.label it.linked.address IsAhead it.x86.machine it.x86.setting.image
-        start next line label
+has_effect : (it : Call) (i : ℕ) (line : Line)
+    → always_runs line ≡ true
+    → get_elem? it.lines i ≡ some line
+    → HasEffect
+        (processor it)
+        (it.behaves.address i)
+        (effect it.behaves.label it.linked.address line (it.behaves.address (suc i)))
+has_effect it i (instruction own) _ found = (it.behaves.each i (instruction own) found tt).0
+has_effect it i (measured own size) _ found = (it.behaves.each i (measured own size) found tt).0
+has_effect _ _ (here _) never _ = cc
+has_effect _ _ (entry _) never _ = cc
+has_effect _ _ (jump _) never _ = cc
+has_effect _ _ (branch _ _) never _ = cc
+has_effect _ _ (call_to _) never _ = cc
+has_effect _ _ (jump_to _) never _ = cc
+has_effect _ _ (branch_to _ _) never _ = cc
+has_effect _ _ (spreads _ _ _) never _ = cc
+has_effect _ _ trap never _ = cc
+has_effect it i _ _ found = it.behaves.each i _ found tt
+
+pub runs_line :
+    (it : Call) {readable writable : ℕ → Bool} {Goal : ℕ → Cpu Registers → Type 0} {count : ℕ}
+    (i : ℕ) (line : Line) (core : Core) (cpu : Cpu Registers) (after : State)
+    → always_runs line ≡ true
+    → get_elem? it.lines i ≡ some line
     → IsWellFormed core
-    → effect it.behaves.label it.linked.address line next
+    → ShownAt (processor it) (it.behaves.address i) core cpu
+    → effect it.behaves.label it.linked.address line
+        (it.behaves.address (suc i))
         (granted (processor it) readable writable core)
-      ≡ some (at destination (granted (processor it) readable writable core))
-    → (destination ≡ it.behaves.label label) ⊎ (destination ≡ next)
-    → ((count : ℕ)
-        → ran ≤ count
-        → (0 < count) ⊎ IsAhead label
-        → Leads (processor it) readable writable Goal count destination core)
-    → Leads (processor it) readable writable Goal ran start core
-leads_by_jump it {core = core} {ran} _ line _ _ next destination (inl from) fits runs _ rest =
-    leads_by (effect it.behaves.label it.linked.address line next) destination core from fits runs
-      (rest (suc ran) omega (inl omega))
-leads_by_jump it {readable} {writable} {Goal} {core} {ran} _ _ _ start _ destination
-      (inr (is_empty, is_here, ahead)) _ _ which rest =
-    let same : destination ≡ start = omega only (which, is_empty, is_here) in
-    subst (λ address. Leads (processor it) readable writable Goal ran address core) same
-      (rest ran omega (inr ahead))
+      ≡ some after
+    → ((more : ℕ) (later : Cpu Registers)
+        → count < more
+        → ShownAt (processor it) after.pc after.core later
+        → Runs (scene it) readable writable Goal more later)
+    → Runs (scene it) readable writable Goal count cpu
+runs_line it i line core cpu after runs found =
+    run_from (processor it)
+      (effect it.behaves.label it.linked.address line (it.behaves.address (suc i))) core cpu after
+      (has_effect it i line runs found)
+
+loads_digits : (memory : ℕ → ℕ) (count kept bits : ℕ)
+    → bits < 256 ^ count
+    → ((i : ℕ) → i < count → memory (kept + i) ≡ bits / 256 ^ i % 256)
+    → load_bytes memory count kept ≡ bits
+unfolding load_bytes
+loads_digits _ zero _ _ small _ = omega only small
+loads_digits memory (suc count) kept bits small each =
+    let here : kept + 0 ≡ kept = omega only in
+    let rest =
+      loads_digits memory count (suc kept) (bits / 256)
+        (omega only (rw (pow-succ' 256 count) at small))
+        λ i inside.
+          let next : suc kept + i ≡ kept + suc i = omega only in
+          rw (next, div-div-eq-div-mul bits 256 (256 ^ i), ← pow-succ' 256 i)
+            (each (suc i) (omega only inside)) in
+    omega only (rest, rw here at (each 0 (omega only)))
+
+-- Memory has the image's bytes, and code may be read.
+pub runs_spread :
+    (it : Call) {readable writable : ℕ → Bool} {Goal : ℕ → Cpu Registers → Type 0} {count : ℕ}
+    (i : ℕ) (lane : Width) (register bits : ℕ) (core : Core) (cpu : Cpu Registers)
+    → get_elem? it.lines i ≡ some (spreads lane register bits)
+    → IsWellFormed core
+    → ShownAt (processor it) (it.behaves.address i) core cpu
+    → ((more : ℕ) (later : Cpu Registers)
+        → count < more
+        → ShownAt
+            (processor it)
+            (it.behaves.address (suc i))
+            (spread lane register bits (granted (processor it) readable writable core))
+            later
+        → Runs (scene it) readable writable Goal more later)
+    → Runs (scene it) readable writable Goal count cpu
+runs_spread it {readable} {writable} i lane register bits core cpu found fits shown rest =
+    let (kept, small, in_code, from) = it.behaves.each i (spreads lane register bits) found tt in
+    let given = granted (processor it) readable writable core in
+    let size = bytes (width lane) in
+    let next = it.behaves.address (suc i) in
+    Runs.assumes λ sane _.
+      let may : allowed can_read given.perm size kept ≡ true = true_of_Passes _ (
+        allowed_of_each can_read _ size kept λ k inside.
+          let (has, is_inside) = in_code k inside in
+          let code : is_code it.x86.setting.image (kept + k) ≡ true = rw (has, is_inside) in
+          rw ((permission_allows (writable (kept + k)) (is_code it.x86.setting.image (kept + k))
+                (readable (kept + k))).0,
+              code)
+            (grind_qf only)) in
+      let has : load_bytes core.mem size kept ≡ bits =
+        loads_digits core.mem size kept bits small λ k inside.
+          sym (shown.bytes (kept + k)) ∙ sane.has_image (kept + k) _ (in_code k inside).0 in
+      let same : eqb bits bits ≡ true = grind_qf only in
+      run_from (processor it) (spread_if_at lane register bits kept next) core cpu
+        (at next (spread lane register bits given)) from fits shown (rw (may, has, same)) rest
+
+mod _ (it : Call) {readable writable : ℕ → Bool} {Goal : ℕ → Cpu Registers → Type 0} {count i : ℕ}
+    {core : Core} where
+  pub leads_from_same : {j : ℕ}
+      → i ≡ j
+      → Leads (processor it) readable writable Goal count (it.behaves.address j) core
+      → Leads (processor it) readable writable Goal count (it.behaves.address i) core
+  leads_from_same same =
+      subst⁻¹
+        (λ line. Leads (processor it) readable writable Goal count (it.behaves.address line) core)
+        same
+
+  pub leads_by_line : (line : Line) (next : ℕ) (after : Core)
+      → always_runs line ≡ true
+      → get_elem? it.lines i ≡ some line
+      → IsWellFormed core
+      → effect it.behaves.label it.linked.address line
+          (it.behaves.address (suc i))
+          (granted (processor it) readable writable core)
+        ≡ some (at next (granted (processor it) readable writable after))
+      → Leads (processor it) readable writable Goal (suc count) next after
+      → Leads (processor it) readable writable Goal count (it.behaves.address i) core
+  leads_by_line line next after runs found =
+      leads_by (effect it.behaves.label it.linked.address line (it.behaves.address (suc i))) next
+        after (has_effect it i line runs found)
+
+  -- The stack pointer moves by a constant, which takes no line if it is zero.
+  pub leads_by_moving : (operator : AluOp) (bytes new_rsp : ℕ)
+      → Writes operator
+      → AreAt it i (moving_rsp operator bytes)
+      → IsWellFormed core
+      → alu_val operator 0 w64 (core.gpr rsp) (imm_val (Imm.I64 (pos bytes))) ≡ new_rsp
+      → (bytes ≡ 0 → core.gpr rsp ≡ new_rsp)
+      → ((after : Core)
+          → Bumped new_rsp core after
+          → Leads
+              (processor it)
+              readable writable Goal count
+              (it.behaves.address (i + length (moving_rsp operator bytes)))
+              after)
+      → Leads (processor it) readable writable Goal count (it.behaves.address i) core
+  leads_by_moving _ zero _ _ _ fits _ stays rest =
+      let same : i + 0 ≡ i = omega in
+      rw (← same) (
+        rest core record {
+          fits = fits;
+          has_rsp = stays refl;
+          gprs = λ _ _. refl;
+          xmms = refl;
+          bytes = refl;
+        })
+  leads_by_moving operator (suc bytes) new_rsp writes listed fits value _ rest =
+      let next : i + 1 ≡ suc i = omega in
+      leads_by_bump operator _ (it.behaves.address (suc i)) new_rsp writes
+        (has_effect it i _ refl (head_is_at it i _ [] listed)) fits value
+        λ after bumped. leads_sooner omega (rw next at rest after bumped)

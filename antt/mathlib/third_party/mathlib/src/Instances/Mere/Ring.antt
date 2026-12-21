@@ -2,294 +2,359 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `Mere` for the records of proofs of rings, modules and fields whose own files have none.
-from mathlib.Algebra.Algebra.Defs use Algebra
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_division_semiring, DivisionSemiring-to_semiring, Field,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SemigroupAction-to_smul, smul_comm_class_of_is_scalar_tower
-from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid, Group
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_semigroup
-from mathlib.Algebra.GroupWithZero.Defs use CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid
-from mathlib.Algebra.Lie.Basic use LieAlgebra, LieModule, LieRing, LieRingModule
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommGroupWithZero,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.Module.Defs use
-    IsOrderedModule, IsStrictOrderedModule, PosSMulMono, PosSMulStrictMono, SMulPosMono
-from mathlib.Algebra.Order.Star.Basic use StarOrderedRing
-from mathlib.Algebra.Polynomial.Basic use ◌[X]
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid_with_zero, IsDomain, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocRing, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalSemiring, Semiring
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-from mathlib.Algebra.Star.Basic use StarRing
+-- `Mere` for the records of proofs of topology whose own files have none.
+from mathlib.Algebra.Field.Defs use DivisionRing
+from mathlib.Algebra.Group.Defs use AddGroup
+from mathlib.Algebra.Notation.Defs use Star
+from mathlib.Algebra.Ring.Defs use NonUnitalNonAssocRing, NonUnitalNonAssocSemiring
+from mathlib.Algebra.Torsor.Defs use AddTorsor
+from mathlib.Basic.FunLike.Basic use FunLike
 from mathlib.Data.Set.Defs use Set
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed, IsAlgClosure
-from mathlib.FieldTheory.Perfect use PerfectRing
-from mathlib.GroupTheory.Subgroup.Simple use IsSimpleGroup
-from mathlib.Instances.Parts.Algebra use fields
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, complex_field, direct_sums, domains, extended_real_basics, graphs,
-    ideals, idempotent_semirings, lie_algebras, localizations, matrices, monoid_algebras,
-    nonneg_real_basics, number_algebras, ordered_modules, polynomials, real_field, star_rings,
-    subalgebras, tensor_products, zmods
-from mathlib.LinearAlgebra.InvariantBasisNumber use StrongRankCondition
-from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder, Preorder-to_le
-from mathlib.Order.DirectedInverseSystem use DirectedSystem
+from mathlib.Instances.Parts.Topology use
+    continuous_maps, extended_real_line_basics, metric_spaces, open_sets, order_topologies,
+    product_spaces, real_line, separation, topological_rings
+from mathlib.Order.Defs.PartialOrder use Preorder
+from mathlib.Order.Filter.CountableInter use CountableInterFilter
 from mathlib.Order.Filter.Defs use Filter
-from mathlib.Prelude.Base use Coded, Mere, Pow, SMul, Zero, mere, ℕ, ◌≤◌
-from mathlib.RingTheory.AdicCompletion.Basic use IsAdicComplete
-from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
-from mathlib.RingTheory.DiscreteValuationRing.Basic use IsDiscreteValuationRing
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.SimpleRing.Defs use IsSimpleRing
-from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
-from mathlib.RingTheory.Valuation.Basic use Valuation
-from mathlib.RingTheory.Valuation.ValuationRing use ValuationRing
-from mathlib.SolverAdapter.Copies.Roads use Algebra-to_module'
-pub mod Algebra where
-  pub from mathlib.RingTheory.IsTensorProduct.Algebra use IsPushout
-  pub from mathlib.RingTheory.Smooth.Basic.Algebra use Smooth
-pub mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasAntitoneBasis
-pub mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use IsTwoSided
-pub mod LinearMap where
-  pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap use IsSymm
-mod Module where
-  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+from mathlib.Prelude.Base use Add, Coded, Div, Inv, Max, Mere, Min, Mul, SMul, Sub, VAdd, Zero, mere
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, ContinuousConstVAdd
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing
+from mathlib.Topology.Algebra.Group.Defs use ContinuousDiv, ContinuousSub
+from mathlib.Topology.Algebra.Group.Torsor use IsTopologicalAddTorsor
+from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀
+from mathlib.Topology.Algebra.Monoid.Defs use SeparatelyContinuousAdd, SeparatelyContinuousMul
+from mathlib.Topology.Algebra.Ring.Basic use
+    IsSemitopologicalRing, IsTopologicalRing, IsTopologicalSemiring
+from mathlib.Topology.Algebra.Star use ContinuousStar
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul
+from mathlib.Topology.Bases use FirstCountableTopology
+from mathlib.Topology.Bornology.Basic use Bornology, BoundedSpace
+from mathlib.Topology.Connected.TotallyDisconnected use TotallySeparatedSpace
+from mathlib.Topology.Constructions use IsDiscrete
+from mathlib.Topology.Defs.Basic use TopologicalSpace
+from mathlib.Topology.Defs.Filter use WeaklyLocallyCompactSpace
+from mathlib.Topology.Defs.Induced use IsClosedEmbedding, IsEmbedding, IsInducing
+from mathlib.Topology.Defs.Sequences use SequentialSpace
+from mathlib.Topology.DenseEmbedding use IsDenseEmbedding, IsDenseInducing
+from mathlib.Topology.Hom.ContinuousEvalConst use ContinuousEvalConst
+from mathlib.Topology.Maps.Proper.Basic use IsProperMap
+from mathlib.Topology.Order.Basic use OrderTopology
+from mathlib.Topology.Order.Compact use CompactIccSpace
+from mathlib.Topology.Order.Lattice use ContinuousInf, ContinuousSup
+from mathlib.Topology.Order.OrderClosed use
+    ClosedIciTopology, ClosedIicTopology, OrderClosedTopology
+from mathlib.Topology.QuasiSeparated use QuasiSeparatedSpace
+from mathlib.Topology.Separation.Basic use T1Space
+from mathlib.Topology.Separation.Hausdorff use T2Space
+from mathlib.Topology.Separation.Regular use NormalSpace, T3Space
+from mathlib.Topology.UniformSpace.Defs use IsUniformEmbedding, IsUniformInducing, UniformSpace
 mod Root where
   pub from mathlib.Prelude.Base use mere
-pub mod Polynomial where
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial use IsSplittingField
-pub mod Valuation where
-  pub from mathlib.RingTheory.Valuation.Integers.Valuation use Integers
 
-pub mod LieModule where
+pub mod CountableInterFilter where
+  instance pub mere {ℓ} : {α : Type ℓ} {l : Filter α} → Mere (CountableInterFilter l)
+  mere = Root.mere λ x _ _. x
+
+pub from CountableInterFilter use mere as CountableInterFilter-mere
+
+pub mod ContinuousConstSMul where
+  instance pub mere {ℓ κ} : {Γ : Type ℓ} {T : Type κ} ⦃tT : TopologicalSpace T⦄ ⦃smulΓT : SMul Γ T⦄
+      → Mere (ContinuousConstSMul Γ T)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousConstSMul use mere as ContinuousConstSMul-mere
+
+pub mod ContinuousConstVAdd where
+  instance pub mere {ℓ κ} : {Γ : Type ℓ} {T : Type κ} ⦃tT : TopologicalSpace T⦄ ⦃vaddΓT : VAdd Γ T⦄
+      → Mere (ContinuousConstVAdd Γ T)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousConstVAdd use mere as ContinuousConstVAdd-mere
+
+pub mod IsTopologicalDivisionRing where
+  instance pub mere {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ ⦃tK : TopologicalSpace K⦄
+      → Mere (IsTopologicalDivisionRing K)
+  mere = Root.mere λ x _ _. x
+
+pub from IsTopologicalDivisionRing use mere as IsTopologicalDivisionRing-mere
+
+pub mod ContinuousSub where
+  instance pub mere {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃subG : Sub G⦄ → Mere (ContinuousSub G)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousSub use mere as ContinuousSub-mere
+
+pub mod ContinuousDiv where
+  instance pub mere {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃divG : Div G⦄ → Mere (ContinuousDiv G)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousDiv use mere as ContinuousDiv-mere
+
+pub mod IsTopologicalAddTorsor where
+  instance pub mere {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : AddGroup V⦄ ⦃tV : TopologicalSpace V⦄ {P : Type κ}
+      ⦃cP : Coded P⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+      → Mere (IsTopologicalAddTorsor V P)
+  mere = Root.mere λ x _ _. x
+
+pub from IsTopologicalAddTorsor use mere as IsTopologicalAddTorsor-mere
+
+pub mod ContinuousInv₀ where
+  instance pub mere {ℓ} :
+      {G₀ : Type ℓ} ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      → Mere (ContinuousInv₀ G₀)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousInv₀ use mere as ContinuousInv₀-mere
+
+pub mod SeparatelyContinuousAdd where
+  instance pub mere {ℓ} :
+      {M : Type ℓ} ⦃tM : TopologicalSpace M⦄ ⦃addM : Add M⦄ → Mere (SeparatelyContinuousAdd M)
+  mere = Root.mere λ x _ _. x
+
+pub from SeparatelyContinuousAdd use mere as SeparatelyContinuousAdd-mere
+
+pub mod SeparatelyContinuousMul where
+  instance pub mere {ℓ} :
+      {M : Type ℓ} ⦃tM : TopologicalSpace M⦄ ⦃mulM : Mul M⦄ → Mere (SeparatelyContinuousMul M)
+  mere = Root.mere λ x _ _. x
+
+pub from SeparatelyContinuousMul use mere as SeparatelyContinuousMul-mere
+
+pub mod IsTopologicalSemiring where
+  instance pub mere {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
+      → Mere (IsTopologicalSemiring R)
+  mere = Root.mere λ x _ _. x
+
+pub from IsTopologicalSemiring use mere as IsTopologicalSemiring-mere
+
+pub mod IsTopologicalRing where
+  instance pub mere {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
+      → Mere (IsTopologicalRing R)
+  mere = Root.mere λ x _ _. x
+
+pub from IsTopologicalRing use mere as IsTopologicalRing-mere
+
+pub mod IsSemitopologicalRing where
+  instance pub mere {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
+      → Mere (IsSemitopologicalRing R)
+  mere = Root.mere λ x _ _. x
+
+pub from IsSemitopologicalRing use mere as IsSemitopologicalRing-mere
+
+pub mod ContinuousStar where
+  instance pub mere {ℓ} :
+      {R : Type ℓ} ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ → Mere (ContinuousStar R)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousStar use mere as ContinuousStar-mere
+
+pub mod UniformContinuousConstSMul where
+  instance pub mere {ℓ κ} : {M : Type ℓ} {X : Type κ} ⦃uX : UniformSpace X⦄ ⦃smulMX : SMul M X⦄
+      → Mere (UniformContinuousConstSMul M X)
+  mere = Root.mere λ x _ _. x
+
+pub from UniformContinuousConstSMul use mere as UniformContinuousConstSMul-mere
+
+pub mod FirstCountableTopology where
+  instance pub mere {ℓ} : {α : Type ℓ} ⦃t : TopologicalSpace α⦄ → Mere (FirstCountableTopology α)
+  mere = Root.mere λ x _ _. x
+
+pub from FirstCountableTopology use mere as FirstCountableTopology-mere
+
+pub mod BoundedSpace where
+  instance pub mere {ℓ} : {α : Type ℓ} ⦃borα : Bornology α⦄ → Mere (BoundedSpace α)
+  mere = Root.mere λ x _ _. x
+
+pub from BoundedSpace use mere as BoundedSpace-mere
+
+pub mod TotallySeparatedSpace where
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Mere (TotallySeparatedSpace α)
+  mere = Root.mere λ x _ _. x
+
+pub from TotallySeparatedSpace use mere as TotallySeparatedSpace-mere
+
+pub mod IsDiscrete where
+  instance pub mere {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} → Mere (IsDiscrete s)
+  mere = Root.mere λ x _ _. x
+
+pub from IsDiscrete use mere as IsDiscrete-mere
+
+pub mod WeaklyLocallyCompactSpace where
+  instance pub mere {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ → Mere (WeaklyLocallyCompactSpace X)
+  mere = Root.mere λ x _ _. x
+
+pub from WeaklyLocallyCompactSpace use mere as WeaklyLocallyCompactSpace-mere
+
+pub mod IsInducing where
+  instance pub mere {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+      {f : X → Y}
+      → Mere (IsInducing f)
+  mere = Root.mere λ x _ _. x
+
+pub from IsInducing use mere as IsInducing-mere
+
+pub mod IsEmbedding where
+  instance pub mere {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+      {f : X → Y}
+      → Mere (IsEmbedding f)
+  mere = Root.mere λ x _ _. x
+
+pub from IsEmbedding use mere as IsEmbedding-mere
+
+pub mod IsClosedEmbedding where
+  instance pub mere {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+      {f : X → Y}
+      → Mere (IsClosedEmbedding f)
+  mere = Root.mere λ x _ _. x
+
+pub from IsClosedEmbedding use mere as IsClosedEmbedding-mere
+
+pub mod SequentialSpace where
+  instance pub mere {ℓ} : {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ → Mere (SequentialSpace X)
+  mere = Root.mere λ x _ _. x
+
+pub from SequentialSpace use mere as SequentialSpace-mere
+
+pub mod IsDenseInducing where
+  instance pub mere {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      {i : α → β}
+      → Mere (IsDenseInducing i)
+  mere = Root.mere λ x _ _. x
+
+pub from IsDenseInducing use mere as IsDenseInducing-mere
+
+pub mod IsDenseEmbedding where
+  instance pub mere {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      {e : α → β}
+      → Mere (IsDenseEmbedding e)
+  mere = Root.mere λ x _ _. x
+
+pub from IsDenseEmbedding use mere as IsDenseEmbedding-mere
+
+pub mod ContinuousEvalConst where
   instance pub mere {ℓ κ μ} :
-      {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄
-      → Mere (LieModule R L M)
+      {F : Type ℓ} {α : Type κ} {X : Type μ} ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+      ⦃tX : TopologicalSpace X⦄
+      → Mere (ContinuousEvalConst F α X)
   mere = Root.mere λ x _ _. x
 
-pub from LieModule use mere as LieModule-mere
+pub from ContinuousEvalConst use mere as ContinuousEvalConst-mere
 
-pub mod PosSMulMono where
+pub mod IsProperMap where
   instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃smulαβ : SMul α β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃zeroα : Zero α⦄
-      → Mere (PosSMulMono α β)
+      {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
+      → Mere (IsProperMap f)
   mere = Root.mere λ x _ _. x
 
-pub from PosSMulMono use mere as PosSMulMono-mere
+pub from IsProperMap use mere as IsProperMap-mere
 
-pub mod PosSMulStrictMono where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃smulαβ : SMul α β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃zeroα : Zero α⦄
-      → Mere (PosSMulStrictMono α β)
-  mere = Root.mere λ x _ _. x
-
-pub from PosSMulStrictMono use mere as PosSMulStrictMono-mere
-
-pub mod SMulPosMono where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃smulαβ : SMul α β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃zeroβ : Zero β⦄
-      → Mere (SMulPosMono α β)
-  mere = Root.mere λ x _ _. x
-
-pub from SMulPosMono use mere as SMulPosMono-mere
-
-pub mod IsOrderedModule where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃smulαβ : SMul α β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      → Mere (IsOrderedModule α β)
-  mere = Root.mere λ x _ _. x
-
-pub from IsOrderedModule use mere as IsOrderedModule-mere
-
-pub mod IsStrictOrderedModule where
-  instance pub mere {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃smulαβ : SMul α β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
-      → Mere (IsStrictOrderedModule α β)
-  mere = Root.mere λ x _ _. x
-
-pub from IsStrictOrderedModule use mere as IsStrictOrderedModule-mere
-
-pub mod StarOrderedRing where
+pub mod OrderTopology where
   instance pub mere {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonUnitalSemiring R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : StarRing R⦄
-      → Mere (StarOrderedRing R)
+      {α : Type ℓ} ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Mere (OrderTopology α)
   mere = Root.mere λ x _ _. x
 
-pub from StarOrderedRing use mere as StarOrderedRing-mere
+pub from OrderTopology use mere as OrderTopology-mere
 
-pub mod IsAlgClosed where
-  instance pub mere {ℓ} : {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ → Mere (IsAlgClosed k)
+pub mod CompactIccSpace where
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Mere (CompactIccSpace α)
   mere = Root.mere λ x _ _. x
 
-pub from IsAlgClosed use mere as IsAlgClosed-mere
+pub from CompactIccSpace use mere as CompactIccSpace-mere
 
-pub mod IsAlgClosure where
+pub mod ContinuousInf where
+  instance pub mere {ℓ} :
+      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄ → Mere (ContinuousInf L)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousInf use mere as ContinuousInf-mere
+
+pub mod ContinuousSup where
+  instance pub mere {ℓ} :
+      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄ → Mere (ContinuousSup L)
+  mere = Root.mere λ x _ _. x
+
+pub from ContinuousSup use mere as ContinuousSup-mere
+
+pub mod ClosedIicTopology where
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Mere (ClosedIicTopology α)
+  mere = Root.mere λ x _ _. x
+
+pub from ClosedIicTopology use mere as ClosedIicTopology-mere
+
+pub mod ClosedIciTopology where
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Mere (ClosedIciTopology α)
+  mere = Root.mere λ x _ _. x
+
+pub from ClosedIciTopology use mere as ClosedIciTopology-mere
+
+pub mod OrderClosedTopology where
+  instance pub mere {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
+      → Mere (OrderClosedTopology α)
+  mere = Root.mere λ x _ _. x
+
+pub from OrderClosedTopology use mere as OrderClosedTopology-mere
+
+pub mod QuasiSeparatedSpace where
+  instance pub mere {ℓ} : {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ → Mere (QuasiSeparatedSpace α)
+  mere = Root.mere λ x _ _. x
+
+pub from QuasiSeparatedSpace use mere as QuasiSeparatedSpace-mere
+
+pub mod T1Space where
+  instance pub mere {ℓ} : {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ → Mere (T1Space X)
+  mere = Root.mere λ x _ _. x
+
+pub from T1Space use mere as T1Space-mere
+
+pub mod T2Space where
+  instance pub mere {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Mere (T2Space X)
+  mere = Root.mere λ x _ _. x
+
+pub from T2Space use mere as T2Space-mere
+
+pub mod T3Space where
+  instance pub mere {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Mere (T3Space X)
+  mere = Root.mere λ x _ _. x
+
+pub from T3Space use mere as T3Space-mere
+
+pub mod NormalSpace where
+  instance pub mere {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Mere (NormalSpace X)
+  mere = Root.mere λ x _ _. x
+
+pub from NormalSpace use mere as NormalSpace-mere
+
+pub mod IsUniformInducing where
   instance pub mere {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃tfRK : Module.IsTorsionFree R K⦄
-      → Mere (IsAlgClosure R K)
+      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {f : α → β}
+      → Mere (IsUniformInducing f)
   mere = Root.mere λ x _ _. x
 
-pub from IsAlgClosure use mere as IsAlgClosure-mere
+pub from IsUniformInducing use mere as IsUniformInducing-mere
 
-pub mod PerfectRing where
-  instance pub mere {ℓ} : {R : Type ℓ} {p : ℕ} ⦃powR : Pow R ℕ⦄ → Mere (PerfectRing R p)
-  mere = Root.mere λ x _ _. x
-
-pub from PerfectRing use mere as PerfectRing-mere
-
-pub mod Polynomial where
-  pub mod IsSplittingField where
-    instance pub mere {ℓ κ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-        ⦃algKL : Algebra K L⦄ {f : K [X]}
-        → Mere (Polynomial.IsSplittingField K L f)
-    mere = Root.mere λ x _ _. x
-
-pub from Polynomial.IsSplittingField use mere as Polynomial-IsSplittingField-mere
-
-pub mod IsSimpleGroup where
-  instance pub mere {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Mere (IsSimpleGroup G)
-  mere = Root.mere λ x _ _. x
-
-pub from IsSimpleGroup use mere as IsSimpleGroup-mere
-
-pub mod StrongRankCondition where
-  instance pub mere {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → Mere (StrongRankCondition R)
-  mere = Root.mere λ x _ _. x
-
-pub from StrongRankCondition use mere as StrongRankCondition-mere
-
-pub mod LinearMap where
-  pub mod IsSymm where
-    instance pub mere {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {I : R →+* R} {B : M →ₛₗ⟨ I ⟩ M →ₗ⟨ R ⟩ R}
-        → Mere (LinearMap.IsSymm B)
-    mere = Root.mere λ x _ _. x
-
-pub from LinearMap.IsSymm use mere as LinearMap-IsSymm-mere
-
-pub mod DirectedSystem where
+pub mod IsUniformEmbedding where
   instance pub mere {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {F : ι → Type κ}
-      {f : (i j : ι) → i ≤ j → F i → F j}
-      → Mere (DirectedSystem F f)
+      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {f : α → β}
+      → Mere (IsUniformEmbedding f)
   mere = Root.mere λ x _ _. x
 
-pub from DirectedSystem use mere as DirectedSystem-mere
-
-pub mod Filter where
-  pub mod HasAntitoneBasis where
-    instance pub mere {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {ι'' : Type κ} ⦃oι'' : Preorder ι''⦄ {l : Filter α}
-        {s : ι'' → Set α}
-        → Mere (Filter.HasAntitoneBasis l s)
-    mere = Root.mere λ x _ _. x
-
-pub from Filter.HasAntitoneBasis use mere as Filter-HasAntitoneBasis-mere
-
-pub mod IsAdicComplete where
-  instance pub mere {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {I : Ideal R} {M : Type κ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → Mere (IsAdicComplete I M)
-  mere = Root.mere λ x _ _. x
-
-pub from IsAdicComplete use mere as IsAdicComplete-mere
-
-pub mod IsDedekindDomain where
-  instance pub mere {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ → Mere (IsDedekindDomain A)
-  mere = Root.mere λ x _ _. x
-
-pub from IsDedekindDomain use mere as IsDedekindDomain-mere
-
-pub mod IsDiscreteValuationRing where
-  instance pub mere {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      → Mere (IsDiscreteValuationRing R)
-  mere = Root.mere λ x _ _. x
-
-pub from IsDiscreteValuationRing use mere as IsDiscreteValuationRing-mere
-
-pub mod Ideal where
-  pub mod IsTwoSided where
-    instance pub mere {ℓ} : {α : Type ℓ} ⦃sα : Semiring α⦄ {I : Ideal α} → Mere (Ideal.IsTwoSided I)
-    mere = Root.mere λ x _ _. x
-
-pub from Ideal.IsTwoSided use mere as Ideal-IsTwoSided-mere
-
-pub mod Algebra where
-  pub mod IsPushout where
-    instance pub mere {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-        ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ {R' : Type μ} ⦃cR' : Coded R'⦄ {S' : Type ν}
-        ⦃cS' : Coded S'⦄ ⦃sR' : CommSemiring R'⦄ ⦃sS' : CommSemiring S'⦄ ⦃algRR' : Algebra R R'⦄
-        ⦃algSS' : Algebra S S'⦄ ⦃algR'S' : Algebra R' S'⦄ ⦃algRS' : Algebra R S'⦄
-        ⦃stR : IsScalarTower R R' S'⦄ ⦃stR' : IsScalarTower R S S'⦄
-        → Mere (Algebra.IsPushout R S R' S')
-    mere = Root.mere λ x _ _. x
-
-pub from Algebra.IsPushout use mere as Algebra-IsPushout-mere
-
-pub mod IsSimpleRing where
-  instance pub mere {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Mere (IsSimpleRing R)
-  mere = Root.mere λ x _ _. x
-
-pub from IsSimpleRing use mere as IsSimpleRing-mere
-
-pub mod Algebra where
-  pub mod Smooth where
-    instance pub mere {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄
-        → Mere (Algebra.Smooth R A)
-    mere = Root.mere λ x _ _. x
-
-pub from Algebra.Smooth use mere as Algebra-Smooth-mere
-
-pub mod UniqueFactorizationMonoid where
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃mα : CommMonoidWithZero α⦄ → Mere (UniqueFactorizationMonoid α)
-  mere = Root.mere λ x _ _. x
-
-pub from UniqueFactorizationMonoid use mere as UniqueFactorizationMonoid-mere
-
-pub mod Valuation where
-  pub mod Integers where
-    instance pub mere {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃rR : CommRing R⦄
-        ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {v : Valuation R Γ₀} {O : Type μ}
-        ⦃rO : CommRing O⦄ ⦃algOR : Algebra O R⦄
-        → Mere (Valuation.Integers v O)
-    mere = Root.mere λ x _ _. x
-
-pub from Valuation.Integers use mere as Valuation-Integers-mere
-
-pub mod ValuationRing where
-  instance pub mere {ℓ} :
-      {A : Type ℓ} ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ → Mere (ValuationRing A)
-  mere = Root.mere λ x _ _. x
-
-pub from ValuationRing use mere as ValuationRing-mere
+pub from IsUniformEmbedding use mere as IsUniformEmbedding-mere

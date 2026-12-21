@@ -1,252 +1,208 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2026 Hang Lu Su. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Hang Lu Su
 -- Modified by Anthropic, 2026-12-13
 --
--- # Growth in the quotient and intersection with a subgroup
+-- # The word metric
 --
--- For a group `G` and a subgroup `H ≤ G`, this file gives upper and lower bounds on the growth of a
--- finset by its growth in `H` and `G ⧸ H`.
+-- The word length of an element is the length of a shortest representing word, over a generating
+-- family given by `Group.Generators`. The word length defines a norm on `G` inducing the word
+-- metric
+-- `dist g h ≡ ‖ g ⁻¹ * h ‖`.
+--
+-- ## Main definitions
+--
+-- * `Group.Generators.word_length`: the word length of an element of `G` with respect to a
+--   generating family `P`.
+-- * `Group.Generators.IsGeodesic`: a word is geodesic if it is of minimal length among the words
+--   representing the same group element.
+-- * `Group.Generators.group_norm`: the word length as a norm on `G`.
+-- * `Group.Generators.normed_group`: the normed group structure on `G` induced by the word length.
+--   This gives rise to a word metric on `G`.
+--
+-- ## Main results
+--
+-- * `Group.Generators.exists_IsGeodesic`: every element of `G` is represented by some geodesic
+--   word.
+--
+-- ## Implementation notes
+--
+-- * The API in this file is modeled on the length API for Coxeter groups (`CoxeterSystem.length`).
+-- * We define `Group.Generators.word_length` in terms of `s_inf`. The junk value `0` on `∅` is
+--   never reached because every group element has at least one word representing it.
+--   `Group.Generators.word_length` is characterized by `Group.Generators.word_length-le_iff`.
+--
+-- ## Tags
+--
+-- word metric, word length, geometric group theory
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use
-    Finset-add, Finset-add_monoid, Finset-inv, Finset-monoid, Finset-mul, Finset-neg
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Set.Function.Function
-use mathlib.Data.Set.Operations.InjOn
-use mathlib.Data.Set.Operations.Set
-from mathlib.GroupTheory.Coset.Defs use
-    QuotientAddGroup-decidable_eq_quotient_add_subgroup, QuotientAddGroup-has_quotient_add_subgroup,
-    QuotientGroup-decidable_eq_quotient_subgroup, QuotientGroup-has_quotient_subgroup
-from mathlib.GroupTheory.QuotientGroup.Defs use
-    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+use mathlib.Analysis.Normed.Group.Defs.GroupNorm
+from mathlib.Analysis.Normed.Group.Seminorm use GroupNorm
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Set.Defs.Set
+use mathlib.GroupTheory.FreeGroup.Basic.FreeGroup
+from mathlib.Instances.Parts.Ring use basics, groups_with_zero, ordered_rings, real_field
+from mathlib.Order.Lattice.Nat use Nat-inf_set
 from mathlib.Prelude.Algebra use
-    AddCancelMonoid-to_add_left_cancel_monoid, AddGroup, AddGroup-to_add_cancel_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, AddSemigroup-to_add, AddSubgroup,
-    AddSubgroup-set_like, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CancelMonoid-to_left_cancel_monoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionMonoid-to_involutive_inv, Group,
-    Group-to_cancel_monoid, Group-to_div_inv_monoid, Group-to_division_monoid,
-    HasQuotient-Quotient-coded, InvOneClass-to_one, InvolutiveInv-to_inv, InvolutiveNeg-to_neg,
-    IsOrderedAddMonoid-to_add_left_mono, LeftCancelMonoid-to_left_cancel_semigroup,
-    LeftCancelSemigroup-to_is_left_cancel_mul, Monoid-to_mul_one_class, Monoid-to_npow,
-    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
-    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MulOne-to_mul,
-    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, Nat-add_comm_monoid, Nat-has_add,
-    Nat-has_le, Nat-has_mul, Nat-is_ordered_add_monoid, NegZeroClass-to_zero, One-nonempty,
-    Semigroup-to_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup, Subgroup-set_like,
-    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, add-neg_cancel, add-nsmul, add-zero,
-    add_right_inj, inv-inv, map-add, map-inv, map-mul, map-neg, mul-inv_cancel, mul-one,
-    mul_right_inj, neg-neg, pow-add, sq, two-nsmul, ◌⧸◌
+    AddGroupWithOne-to_add_monoid_with_one, DivInvMonoid-to_monoid, Group, Group-to_division_monoid,
+    InvOneClass-to_inv, InvOneClass-to_one, Monoid-to_mul_one_class, MulOne-to_mul, Nat-has_add,
+    Nat-has_le, Ring-to_add_group_with_one, Ring-to_semiring, inv-inv, ℕ↑
+from mathlib.Prelude.Analysis use NormedGroup, Real-has_nat_cast, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, ap, ap₂, in_refl, le_of_le_of_eq, obtain, out_eq, refl, subst,
-    sym, Σ_coded, ℕ, ℕ#, ∃, ∥∥₁_map, ≡_mere, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Bool, Coded, El, List, dec, decode, in_and, in_eq, in_ex, in_refl, logic, obtain, out_eq,
+    out_ex, refl, sym, Ω, ℕ, ∃, ∃ᵖ, 𝟙, ◌*◌, ◌++◌, ◌+◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌,
+    ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    DecidableEq, DecidablePred, Finset, Finset-coded, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, InjOn, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
-    Set-has_membership, SetLike-has_membership, ◌×ˢ◌, ♯◌
+    List-has_append, Nat-partial_order, Nat-preorder, Set, Set-has_membership, le_antisymm,
+    le_trans, s_inf, set_of
+from std.List use []
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use rat, zero
 
-pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-eq-sum-card-image
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
-      add-mem-add, add-subset_iff, card-add_iff, card-le-card-add_left, card-le-card-mul_left,
-      card-mul_iff, mem-inv', mem-neg', mul-mem-mul, mul-subset_iff
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-card-nsmul
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_InjOn, card-le-card
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, forall_mem-image, image, mem-image
+pub mod Group where
+  pub from mathlib.GroupTheory.Generators.Group use Generators
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+  pub mod Generators where
+    pub from mathlib.Geometry.Group.WordProd.Group.Generators use
+        word_prod, word_prod-Surjective, word_prod-append, word_prod-inv_rev, word_prod-nil
 
-mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use mk
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use eq-one_iff
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use mk'
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use length-append
+  pub from mathlib.Core.Data.List.Lemmas.List use length-eq-zero_iff
+  pub from mathlib.Core.Prelude.List use length
 
-pub mod Finset where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub card-pow-quotient-mul-pow-inter-Subgroup-le :
-        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {H : Subgroup G} ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄
-        ⦃norH : Subgroup.Normal H⦄ {A : Finset G} {m n : ℕ}
-        → ♯ (image ⟦ QuotientGroup.mk' H ⟧ (A ^ m)) * ♯ (filter (◌∈ᵖ H) (A ^ n)) ≤ ♯ (A ^ (m + n))
-    card-pow-quotient-mul-pow-inter-Subgroup-le {H} {A} {m} {n} =
-        let π : G → G ⧸ H = λ x. ⟦ QuotientGroup.mk' H ⟧ x in
-        let mk : (x : G) → π x ≡ QuotientGroup.mk x =
-          λ x. unfold DFunLike.coe MonoidHom.mk' QuotientGroup.mk' in refl in
-        let φ = Function.inv_fun_on π ⟦ A ^ m ⟧ in
-        let ex : (c : G ⧸ H) → c ∈ image π (A ^ m) → ∃ λ (a : G). a ∈ ⟦ A ^ m ⟧ × π a ≡ c =
-          λ c hc. ∥∥₁_map (mem-image.0 hc) λ (a, ha). (a, (mem-coe.1 ha.0, ha.1)) in
-        let hB : (x : G) → x ∈ image φ (image π (A ^ m)) → φ (π x) ≡ x = λ x hx.
-          obtain (mem-image.0 hx)
-            λ c ch. subst (λ z. φ (π z) ≡ z) ch.1 (ap φ (Function.inv_fun_on-eq (ex c ch.0))) in
-        let hπ : (x y : G) → y ∈ H → π (x * y) ≡ π x = λ x y hy.
-          map-mul (QuotientGroup.mk' H) x y
-          ∙ ap (π x *◌) (mk y ∙ (QuotientGroup.eq-one_iff y).1 hy)
-          ∙ mul-one (π x) in
-        let pr : G → G → G × G = λ a b. (a, b) in
-        subst (λ k. k ≤ ♯ (A ^ (m + n)))
-          (card-mul_iff.1 (
-              InjOn.fold λ p₁ h₁ p₂ h₂ e.
-                let (a₁, b₁) = Set.mem-prod.0 h₁ in
-                let (a₂, b₂) = Set.mem-prod.0 h₂ in
-                let a : p₁.0 ≡ p₂.0 =
-                  sym (hB p₁.0 (mem-coe.0 a₁))
-                  ∙ ap φ (
-                      sym (hπ p₁.0 p₁.1 (mem-filter.0 (mem-coe.0 b₁)).1)
-                      ∙ ap π e
-                      ∙ hπ p₂.0 p₂.1 (mem-filter.0 (mem-coe.0 b₂)).1)
-                  ∙ hB p₂.0 (mem-coe.0 a₂) in
-                ap₂ pr a ((mul_right_inj p₁.0).0 (e ∙ ap (◌* p₂.1) (sym a))))
-            ∙ ap (◌* ♯ (filter (◌∈ᵖ H) (A ^ n))) (
-                card-image_of_InjOn
-                  (subst (InjOn φ) (sym coe-image) (Function.inv_fun_on-InjOn-image π ⟦ A ^ m ⟧))))
-          (card-le-card (
-            mul-subset_iff.1 λ x hx y hy.
-              subst (λ Z. x * y ∈ Z) (sym (pow-add A m n))
-                (mul-mem-mul
-                  (obtain (mem-image.0 hx) λ c ch.
-                    subst (λ z. z ∈ A ^ m) ch.1 (mem-coe.0 (Function.inv_fun_on-mem (ex c ch.0))))
-                  (mem-filter.0 hy).0)))
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le-zero
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Order.Lattice.Nat.Nat use s_inf-le, s_inf-mem
 
-    mod _ ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {H : AddSubgroup G}
-        ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄ ⦃norH : AddSubgroup.Normal H⦄ {A : Finset G} where
-      pub card-nsmul-quotient-add-nsmul-inter-AddSubgroup-le : {m n : ℕ}
-          → ♯ (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)) * ♯ (filter (◌∈ᵖ H) (n • A))
-            ≤ ♯ ((m + n) • A)
-      card-nsmul-quotient-add-nsmul-inter-AddSubgroup-le {m} {n} =
-          rw
-            (← card-image_of_InjOn (
-                rw (← coe-image) at
-                  (Function.inv_fun_on-InjOn-image ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)),
-              ← card-add_iff.1 inj)
-            (card-le-card (
-              rw (add-nsmul A m n) (
-                add-subset_iff.1 λ x hx y hy.
-                  add-mem-add
-                    (obtain (mem-image.0 hx)
-                      λ a p. rw (← p.1) (mem-coe.0 (Function.inv_fun_on-mem (ex p.0))))
-                    (mem-filter.0 hy).0)))
-        where
-          ex : {a : G ⧸ H}
-              → a ∈ image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)
-              → ∃ λ (b : G). b ∈ ⟦ m • A ⟧ × ⟦ QuotientAddGroup.mk' H ⟧ b ≡ a
-          ex {a} h =
-              (Set.mem-image ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧ a).0
-                (rw coe-image at (mem-coe.1 h))
+pub mod Group where
+  pub mod Generators where
+    mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄
+        (P : Generators G ι) where
+      -- ### Definition of word length
 
-          fix : (x : G)
-              → x ∈ image
-                  (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)
-                  (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A))
-              → Function.inv_fun_on
-                  ⟦ QuotientAddGroup.mk' H ⟧
-                  ⟦ m • A ⟧
-                  (⟦ QuotientAddGroup.mk' H ⟧ x)
-                ≡ x
-          fix x h = obtain (mem-image.0 h) λ a p. rw (← p.1, Function.inv_fun_on-eq (ex p.0))
+      -- The word length of `g` with respect to the generating family `P`.
+      unfoldable pub word_length : (g : G) → ℕ
+      word_length g =
+          s_inf (set_of λ n. ∃ᵖ λ (l : List (ι × Bool)). word_prod P l ≡ᵖ g ∧ᵖ List.length l ≡ᵖ n)
 
-          hz : (y : G) → y ∈ filter (◌∈ᵖ H) (n • A) → ⟦ QuotientAddGroup.mk' H ⟧ y ≡ 𝟘
-          hz y h =
-              unfold AddMonoidHom.mk' DFunLike.coe QuotientAddGroup.mk' in
-              (QuotientAddGroup.eq-zero_iff ⦃cG = cG⦄ y).1 ((mem-filter ⦃cα = cG⦄).0 h).1
+      -- ### Geodesic words
 
-          inj :
-              InjOn
-                (λ (p : G × G). p.0 + p.1)
-                (⟦ image
-                    (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)
-                    (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)) ⟧
-                  ×ˢ ⟦ filter (◌∈ᵖ H) (n • A) ⟧)
-          inj = InjOn.fold λ p hp q hq e.
-              let h0 : p.0 ≡ q.0 =
-                sym (fix p.0 (mem-coe.0 (Set.mem-prod.0 hp).0))
-                ∙ ap (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧) (
-                    sym (add-zero _)
-                    ∙ ap (⟦ QuotientAddGroup.mk' H ⟧ p.0 +◌)
-                        (sym (hz p.1 (mem-coe.0 (Set.mem-prod.0 hp).1)))
-                    ∙ sym (map-add (QuotientAddGroup.mk' H) p.0 p.1)
-                    ∙ ap ⟦ QuotientAddGroup.mk' H ⟧ e
-                    ∙ map-add (QuotientAddGroup.mk' H) q.0 q.1
-                    ∙ ap (⟦ QuotientAddGroup.mk' H ⟧ q.0 +◌)
-                        (hz q.1 (mem-coe.0 (Set.mem-prod.0 hq).1))
-                    ∙ add-zero _)
-                ∙ fix q.0 (mem-coe.0 (Set.mem-prod.0 hq).0) in
-              let pr : G → G → G × G = λ a b. (a, b) in
-              ap₂ pr h0 ((add_right_inj p.0).0 (e ∙ ap (◌+ q.1) (sym h0)))
+      unfoldable pub IsGeodesicᵖ : (l : List (ι × Bool)) → Ω
+      IsGeodesicᵖ l = word_length (word_prod P l) ≡ᵖ List.length l
 
-      pub le-card-quotient-add-sq-inter-AddSubgroup : (h_asymm : - A ≡ A)
-          → ♯ A ≤ ♯ (image ⟦ QuotientAddGroup.mk' H ⟧ A) * ♯ (filter (◌∈ᵖ H) (ℕ# 2 • A))
-      le-card-quotient-add-sq-inter-AddSubgroup h_asymm =
-          let m = QuotientAddGroup.mk' H in
-          let bound = ♯ (filter (◌∈ᵖ H) (ℕ# 2 • A)) in
-          subst (λ z. z ≤ ♯ (image ⟦ m ⟧ A) * bound) (sym (card-eq-sum-card-image ⟦ m ⟧ A))
-            (sum-le-card-nsmul _ (λ c. ♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A)) bound
-              ((forall_mem-image {p = λ c. El (♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A) ≤ᵖ bound)}
-                  {f = ⟦ m ⟧} {s = A}).1
-                λ a ha.
-                  let fiber = filter (λ b. ⟦ m ⟧ b ≡ᵖ ⟦ m ⟧ a) A in
-                  le_of_le_of_eq
-                    (Nat.le_trans
-                      (card-le-card-add_left {s = - fiber} (
-                        Nonempty.fold
-                          (∣ (- a, mem-neg'.1 (rw (neg-neg a) (mem-filter.1 (ha, in_refl)))) ∣₁)))
-                      (card-le-card (
-                        add-subset_iff.1 λ x hx y hy.
-                          let (h1, h2) = mem-filter.0 (mem-neg'.0 hx) in
-                          let (h3, h4) = mem-filter.0 hy in
-                          mem-filter.1 (add-mem-add (mem-neg'.1 h1) h3,
-                            let e : ⟦ m ⟧ (x + y) ≡ 𝟘 =
-                                map-add m x y
-                                ∙ ap (◌+◌ (⟦ m ⟧ x)) (out_eq h4 ∙ sym (out_eq h2) ∙ map-neg m x)
-                                ∙ add-neg_cancel (⟦ m ⟧ x) in
-                              (QuotientAddGroup.eq-zero_iff (x + y)).0
-                                unfold AddMonoidHom.mk' DFunLike.coe QuotientAddGroup.mk' in e))))
-                    (ap (λ B. ♯ (filter (◌∈ᵖ H) B)) (ap (◌+ A) h_asymm ∙ sym (two-nsmul A)))))
+      -- A word `l` is geodesic if its length is exactly the word length of the group element it
+      -- represents.
+      abbrev pub IsGeodesic : (l : List (ι × Bool)) → Type 0
+      IsGeodesic l = El (IsGeodesicᵖ l)
 
-    pub le-card-quotient-mul-sq-inter-Subgroup :
-        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {H : Subgroup G} ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄
-        ⦃norH : Subgroup.Normal H⦄ {A : Finset G} (h_asymm : A ⁻¹ ≡ A)
-        → ♯ A ≤ ♯ (image ⟦ QuotientGroup.mk' H ⟧ A) * ♯ (filter (◌∈ᵖ H) (A ^ₙ 2))
-    le-card-quotient-mul-sq-inter-Subgroup {H} {A} h_asymm =
-        let m = QuotientGroup.mk' H in
-        let mkap : (x : G) → ⟦ m ⟧ x ≡ QuotientGroup.mk x =
-          λ x. unfold DFunLike.coe MonoidHom.mk' QuotientGroup.mk' in refl in
-        let inter_card = ♯ (filter (◌∈ᵖ H) (A ^ₙ 2)) in
-        subst (λ z. z ≤ ♯ (image ⟦ m ⟧ A) * inter_card) (sym (card-eq-sum-card-image ⟦ m ⟧ A))
-          (sum-le-card-nsmul _ (λ c. ♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A)) inter_card
-            ((forall_mem-image {p = λ c. El (♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A) ≤ᵖ inter_card)}
-                {f = ⟦ m ⟧} {s = A}).1
-              λ a ha.
-                let fiber = filter (λ b. ⟦ m ⟧ b ≡ᵖ ⟦ m ⟧ a) A in
-                le_of_le_of_eq
-                  (Nat.le_trans
-                    (card-le-card-mul_left {s = fiber ⁻¹} (
-                      Nonempty.fold
-                        (∣ (a ⁻¹, mem-inv'.1 (rw (inv-inv a) (mem-filter.1 (ha, in_refl)))) ∣₁)))
-                    (card-le-card (
-                      mul-subset_iff.1 λ x hx y hy.
-                        let (h1, h2) = mem-filter.0 (mem-inv'.0 hx) in
-                        let (h3, h4) = mem-filter.0 hy in
-                        mem-filter.1 (mul-mem-mul (mem-inv'.1 h1) h3,
-                          (QuotientGroup.eq-one_iff (x * y)).0 (
-                            sym (mkap (x * y))
-                            ∙ map-mul m x y
-                            ∙ ap (◌*◌ (⟦ m ⟧ x)) (out_eq h4 ∙ sym (out_eq h2) ∙ map-inv m x)
-                            ∙ mul-inv_cancel (⟦ m ⟧ x))))))
-                  (ap (λ B. ♯ (filter (◌∈ᵖ H) B)) (ap (◌* A) h_asymm ∙ sym (sq A)))))
+    pub mod IsGeodesic where
+      pub fold {ℓ κ} :
+          {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄
+          {P : Generators G ι} {l : List (ι × Bool)}
+          (h : word_length P (word_prod P l) ≡ List.length l)
+          → IsGeodesic P l
+      unfolding IsGeodesicᵖ
+      fold h = in_eq h
+
+      mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄ where
+        pub «unfold» : {P : Generators G ι} {l : List (ι × Bool)} (h : IsGeodesic P l)
+            → word_length P (word_prod P l) ≡ List.length l
+        unfolding IsGeodesicᵖ
+        «unfold» h = dec h
+
+        pub eq : (P : Generators G ι) {l : List (ι × Bool)} (hl : IsGeodesic P l)
+            → word_length P (word_prod P l) ≡ List.length l
+        eq P hl = «unfold» hl
+
+    mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄
+        (P : Generators G ι) where
+      -- Every group element has a geodesic word representative.
+      pub exists_IsGeodesic :
+          (g : G) → ∃ λ (l : List (ι × Bool)). IsGeodesic P l × word_prod P l ≡ g
+      unfolding IsGeodesicᵖ word_length Set Set.Nonemptyᵖ ◌∈ᵖ◌
+      exists_IsGeodesic g = obtain (Surjective.unfold (word_prod-Surjective P) g) λ l0 e0.
+          obtain
+            (out_ex (
+              Nat.s_inf-mem
+                {s = set_of
+                  λ n. ∃ᵖ λ (l : List (ι × Bool)). word_prod P l ≡ᵖ g ∧ᵖ List.length l ≡ᵖ n}
+                (in_ex (List.length l0) (in_ex l0 (in_and (in_eq e0) in_refl)))))
+            λ l h. ∣ (l, (in_eq (rw (out_eq (h ⬝₀)) (sym (out_eq (h ⬝₁)))), out_eq (h ⬝₀))) ∣₁
+
+      -- ### Word length
+
+      pub word_length-word_prod-le :
+          (l : List (ι × Bool)) → word_length P (word_prod P l) ≤ List.length l
+      unfolding word_length Set ◌∈ᵖ◌
+      word_length-word_prod-le l = Nat.s_inf-le (in_ex l (in_and in_refl in_refl))
+
+      -- The characterization of word length: the word length of a group element is less or equal to
+      -- `n` if and only if there exists a word `l` of length at most `n` which evaluates to `g`.
+      pub word_length-le_iff : (g : G) {n : ℕ}
+          → word_length P g ≤ n ↔ ∃ λ (l : List (ι × Bool)). List.length l ≤ n × word_prod P l ≡ g
+      word_length-le_iff g =
+          (λ h.
+              obtain (exists_IsGeodesic g)
+                λ l hl. ∣ (l, (rw (← IsGeodesic.eq P hl.0, hl.1) h, hl.1)) ∣₁,
+            λ e. obtain e λ l hl. rw (← hl.1) (le_trans (word_length-word_prod-le l) hl.0))
+
+      pub word_length-eq-zero_iff : {g : G} → word_length P g ≡ 0 ↔ g ≡ 𝟙
+      word_length-eq-zero_iff {g} =
+          (λ h. obtain ((word_length-le_iff g).0 (Nat.le-zero.1 h)) λ l hl.
+              sym hl.1 ∙ rw (List.length-eq-zero_iff.0 (Nat.le-zero.0 hl.0)) (word_prod-nil P),
+            λ e.
+              Nat.le-zero.0 (
+                (word_length-le_iff g).1 (∣ ([], (Nat.le-zero.1 refl, rw e (word_prod-nil P))) ∣₁)))
+
+      pub word_length-one : word_length P 𝟙 ≡ 0
+      word_length-one = (word_length-eq-zero_iff).1 refl
+
+      word_length-inv-le : (g : G) → word_length P (g ⁻¹) ≤ word_length P g
+      word_length-inv-le g = obtain (exists_IsGeodesic g) λ l hl.
+          rw (← hl.1, ← word_prod-inv_rev P l, IsGeodesic.eq P hl.0, ← FreeGroup.inv_rev-length)
+            (word_length-word_prod-le (FreeGroup.inv_rev l))
+
+      pub word_length-inv : (g : G) → word_length P (g ⁻¹) ≡ word_length P g
+      word_length-inv g =
+          le_antisymm (word_length-inv-le g) (rw (inv-inv g) at (word_length-inv-le (g ⁻¹)))
+
+      pub word_length-mul-le : (g h : G) → word_length P (g * h) ≤ word_length P g + word_length P h
+      word_length-mul-le g h = obtain (exists_IsGeodesic g) λ l₁ hl₁.
+          obtain (exists_IsGeodesic h) λ l₂ hl₂.
+            rw (← hl₁.1, ← hl₂.1, ← word_prod-append P l₁ l₂, IsGeodesic.eq P hl₁.0,
+                IsGeodesic.eq P hl₂.0, ← List.length-append)
+              (word_length-word_prod-le (l₁ ++ l₂))
+
+    -- The `word_length` with respect to a generating family `P` defines a norm on `G`.
+    unfoldable pub group_norm {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄ (P : Generators G ι)
+        → GroupNorm G
+    unfolding Cut.rat Cut.zero
+    group_norm {G} {ι} P = record {
+      to_group_seminorm = record {
+        to_fun = λ g. ℕ↑ (word_length P g);
+        map_one'' = in_eq (simp word_length-one);
+        mul_le'' =
+            simp (← Nat.cast-add {R = ℝ} _, Nat.cast-le {α = ℝ} {m = _}) (word_length-mul-le P);
+        inv'' = λ _. in_eq (rw word_length-inv);
+      };
+      eq_one_of_map_eq_zero'' =
+          λ _. simp (Nat.cast-eq-zero {R = ℝ} {n = _}, word_length-eq-zero_iff, decode, logic) tt;
+    }
+
+    -- ### Word metric
+
+    -- `G` as a metric space `NormedGroup G` with respect to a generating family `P`. The metric is
+    -- given by `dist g h ≡ ‖ g ⁻¹ * h ‖`, where the norm is given by `group_norm`.
+    abbrev pub normed_group {ℓ κ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gG : Group G⦄ (P : Generators G ι)
+        → NormedGroup G
+    normed_group P = GroupNorm.to_normed_group (group_norm P)
+
+-- ── rulesets
+pub ruleset simps = (Group.Generators.word_length-eq-zero_iff, Group.Generators.word_length-one,
+    Group.Generators.word_length-inv)

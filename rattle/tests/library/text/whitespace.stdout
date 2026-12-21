@@ -1,15 +1,87 @@
-[] [] ""
-[] [] ""
-["a"] ["a"] "a"
-["a", "b", "c\u{1f}d"] ["b\u{b}c\u{1f}d", "a"] "a\tb\u{b}c\u{1f}d"
-["é", "ぁ"] ["\u{3000}é\u{a0}\u{2003}ぁ\u{85}"] "é\u{a0}\u{2003}ぁ"
-every character 3890967815478334499
-"a" 8704689037743740351
-"é" 9893868821802857531
-"Ж" 8269065283459928455
-"ぁ" 89108873948359555
-"漢" 18193928364535905839
-"😀" 6877184706935761211
-"\u{1}" 4579535122729829719
-"‐" 15178204853881124483
-runs 16564626405822724959
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "errors_test", "program_test")
+
+# Don't regenerate the output with the compiler that it tests.
+[
+    program_test(
+        name = name,
+        srcs = [name + ".rt"],
+        const_eval = True,
+        output = name + ".stdout",
+        # Those owe goals or follow raw pointers, and have no proofs.
+        proved = name not in ["detaching", "pointers"],
+        root = name + ".rt",
+        deps = ["//library/std"],
+    )
+    for name in [
+        "atomics",
+        "detaching",
+        "handles",
+        "locks",
+        "parking",
+        "pointers",
+    ]
+]
+
+program_test(
+    name = "lazy",
+    srcs = ["lazy.rt"],
+    output = "lazy.stdout",
+    root = "lazy.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "notices",
+    srcs = ["notices.rt"],
+    interpret = False,
+    root = "notices.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "orphans",
+    srcs = ["orphans.rt"],
+    root = "orphans.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "deferred",
+    srcs = ["deferred.rt"],
+    root = "deferred.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "timeouts",
+    srcs = ["timeouts.rt"],
+    root = "timeouts.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "turns",
+    srcs = ["turns.rt"],
+    # It owes goals, and has no proofs.
+    proved = False,
+    root = "turns.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "widths",
+    srcs = ["widths.rt"],
+    output = "widths.stdout",
+    root = "widths.rt",
+    deps = ["//library/std"],
+)
+
+errors_test(
+    name = "orderings_test",
+    src = "orderings.rt",
+    expected = "orderings.stderr",
+    deps = ["//library/core"],
+)

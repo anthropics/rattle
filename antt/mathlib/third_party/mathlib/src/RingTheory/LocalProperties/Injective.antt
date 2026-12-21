@@ -3,453 +3,436 @@
 -- Authors: Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Being injective is a local property
---
--- ## Main Results
---
--- * `Module.Injective.of_IsLocalizedModule` : For module `M` over Noetherian ring `R`,
---   being injective is preserved under localization.
---
--- * `Module.Injective.of_localization-IsMaximal` : For module `M` over Noetherian ring `R`,
---   being injective can be checked at localization at maximal ideals.
+-- # Relation of Injective Dimension with Localizations
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.FinitePresentation use
-    Module-FinitePresentation-is_localized_module_map_extend_scalars, finite_presentation_self
+from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
+    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-module_category,
+    ModuleCat-preadditive, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.EnoughInjectives use ModuleCat-enough_injectives_of_small
+from mathlib.Algebra.Category.ModuleCat.Localization use
+    ModuleCat-additive_localization_localized,
+    ModuleCat-carrier-module_localization_localized_module,
+    ModuleCat-is_scalar_tower_localization_carrier, ModuleCat-localized_module_is_localized_module,
+    ModuleCat-preserves_finite_colimits_localized, ModuleCat-preserves_finite_limits_localized,
+    small_localized_module
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
 from mathlib.Algebra.Module.LocalizedModule.Basic use
-    IsLocalizedModule, LocalizedModule, localized_module_is_localized_module
-from mathlib.Algebra.Module.LocalizedModule.IsLocalization use is_localized_module_linear_map
-from mathlib.Algebra.Module.LocalizedModule.Submodule use Submodule-is_localized_module
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
+    LocalizedModule, LocalizedModule-subsingleton_of_subsingleton,
+    localized_module_is_localized_module
+use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
+use mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule
+use mathlib.Algebra.Module.Shrink.Shrink
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
 from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-use mathlib.Core.Data.Function.Injective
+from mathlib.CategoryTheory.Abelian.Injective.Dimension use
+    HasInjectiveDimensionLe, HasInjectiveDimensionLt-mere, injective_dimension,
+    injective_dimension-eq-bot_iff, injective_dimension-le_iff
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    HasCoequalizer-encodes, WalkingParallelPair-coded, coequalizer-π_epi,
+    walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+use mathlib.CategoryTheory.Preadditive.Injective.Basic as PreadditiveInjective
+use mathlib.CategoryTheory.Preadditive.Injective.Preserves.Functor
+from mathlib.Data.ENat.Basic use ENat-has_le, ENat-order_top, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat, ENat-coded, ENat-has_nat_cast, ℕ∞
+use mathlib.Data.ENat.Defs.ENat
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
 from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-is_scalar_tower
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
 from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Logic.Small.Defs use Small
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Basic use small_prod, small_subtype
+use mathlib.Logic.Small.Basic.Small
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
+use mathlib.Order.CompleteBooleanAlgebra as OrderCompleteBooleanAlgebra
+use mathlib.Order.ConditionallyCompleteLattice.Defs as OrderConditionallyCompleteLattice
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, Ideal, IsScalarTower, IsScalarTower-left, IsScalarTower-right,
-    IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class', IsUnit, LinearEquiv-coded,
-    LinearEquiv-equiv_like, LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid,
-    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-is_scalar_tower,
-    Module, Module-End-algebra, Module-End-monoid, Module-End-semiring,
-    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_semigroup,
-    MonoidHomClass-to_one_hom_class, MulAction-to_semigroup_action, MulOneClass-to_mul_one,
-    MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingEquiv-coded,
-    RingEquiv-equiv_like, RingEquiv-ring_equiv_class, RingEquivClass-to_ring_hom_class,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_hom_class, RingHomCompTriple-ids, RingHomInvPair-ids, Semigroup-to_mul,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, Submodule-add_comm_group,
-    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-is_scalar_tower',
-    Submodule-module', Submodule-set_like, Submodule-set_like-sort, Submonoid,
-    Submonoid-set_like-sort, algebra_map, algebra_map_smul, distrib_of_semiring, map-one,
-    mul_zero_one_class_of_semiring, one-smul, smul-smul, smul_assoc, smul_comm_class_self, ◌→+*◌,
-    ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃+*◌, ⟦◌⟧₂
+    AddCommGroup-to_add_comm_monoid, AddMonoid-to_add_zero_class, Algebra-id, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, IsScalarTower-left, IsScalarTower-right,
+    Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulZeroOneClass-to_mul_one_class, Ring,
+    Ring-to_semiring, Semiring-to_module, Submonoid, Submonoid-set_like, Submonoid-set_like-sort,
+    mul_zero_one_class_of_semiring, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, ap, ap₂, enc, fun_ext⁻, in_eq, obtain, obtain₂,
-    out_eq, subst, sym, Π_encodes, Σ_coded, ∥∥₁_mere, 𝟙, ↥◌, ◌•◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, dec, nonempty_elim, refl, subst, suc, sym, zero, ×_mere, Π_congr,
+    Π_encodes, Π_mere, Σ_coded, ℕ, ◌↔◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    EquivLike-to_fun_like, SetLike-has_membership, Surjective, smul_of_mul, ◌∘◌
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
+    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, OrderBot-to_bot, PartialOrder-to_preorder,
+    Preorder-to_le, SetLike-has_membership, Subsingleton, WithBot, WithBot-coded,
+    WithBot-complete_lattice, WithBot-order_bot, WithBot-order_top, WithBot-partial_order,
+    WithBot-preorder, WithBot-sup_set, eq_of_forall_ge_iff, i_sup-eq-bot, i_sup-le_iff, le-bot_iff,
+    le-top, le_of_forall_ge, ⊥ₒ, ⨆◌
+from mathlib.Prelude.Category use
+    HasColimit-encodes, HasZeroMorphisms-zero, Preadditive-preadditive_has_zero_morphisms
 from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes, Ideal-IsMaximal-is_prime'
-use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
-from mathlib.RingTheory.Localization.Defs use IsLocalization, Localization-is_localization
-from mathlib.RingTheory.Noetherian.Basic use Module-finite_subtype_mem_ideal
+from mathlib.RingTheory.Localization.Defs use Localization-is_localization
 from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
 from mathlib.RingTheory.OreLocalization.Basic use
     OreLocalization-add_comm_group, OreLocalization-add_comm_monoid
+use mathlib.RingTheory.OreLocalization.Basic.OreLocalization
 from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-comm_semiring,
-    OreLocalization-has_module, OreLocalization-module_of_is_scalar_tower
+    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-has_module,
+    OreLocalization-module_of_is_scalar_tower, OreLocalization-ring
+from mathlib.RingTheory.Spectrum.Maximal.Defs use MaximalSpectrum, MaximalSpectrum-coded
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum, PrimeSpectrum-coded
+use std.Logic.Iff
+
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use Injective
+
+  pub mod Injective where
+    pub from mathlib.CategoryTheory.Abelian.Injective.Dimension.CategoryTheory.Injective use
+        iff_HasInjectiveDimensionLt-one
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, IsMaximalᵖ
   pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
-  pub from mathlib.RingTheory.Localization.Ideal.Ideal use localized'-eq-map
 
   pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use encodes, is_prime'
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
 
-mod IsLocalization where
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.IsLocalization use AtPrime
-  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use
-      exists_mk'-eq, map-id-mk', mk', mk'_spec, smul-mk'_self
-  pub from mathlib.RingTheory.Localization.Ideal.IsLocalization use map-under
-  unfoldable pub from mathlib.RingTheory.Localization.Basic.IsLocalization use alg_equiv
-  unfoldable pub from mathlib.RingTheory.Localization.Defs.IsLocalization use
-      ring_equiv_of_ring_equiv
+mod Localization where
+  pub from mathlib.GroupTheory.MonoidLocalization.Basic.Localization use mk_hom-Surjective
+  pub from mathlib.RingTheory.Localization.Defs.Localization use is_localization
 
-mod IsLocalizedModule where
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule use
-      LinearMap-ext, ext, iso, linear_equiv, map, map_apply, map_units, surj
-  pub from mathlib.RingTheory.Localization.Module.IsLocalizedModule use
-      map_extend_scalars, map_extend_scalars_apply_apply
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      coe-comp, coe-restrict_scalars, comp_apply, ext, map-smul, restrict_scalars,
-      restrict_scalars-Injective, restrict_scalars_apply
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lcomp, lcomp_apply
-
-mod LocalizedModule where
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use mk_linear_map
-  pub from mathlib.RingTheory.Localization.Module.LocalizedModule use map, restrict_scalars-map-eq
-
-pub mod Module where
-  pub from mathlib.Algebra.Algebra.Basic.Module use algebra_map-End_apply
-  pub from mathlib.Algebra.Module.FinitePresentation.Module use FinitePresentation
-  pub from mathlib.Algebra.Module.Injective.Module use Injective
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+mod Module where
+  pub from mathlib.RingTheory.LocalProperties.Submodule.Module use
+      Subsingleton-of_localization-IsMaximal
 
   pub mod Baer where
-    pub from mathlib.Algebra.Module.Injective.Module.Baer use
-        iff_Injective, iff_Surjective, of_Injective
-
-  pub mod End where
-    pub mod IsUnit where
-      pub from mathlib.Algebra.Module.Equiv.Basic.Module.End.IsUnit use iff
-
-  pub mod FinitePresentation where
-    pub from mathlib.Algebra.Module.FinitePresentation.Module.FinitePresentation use of_Finite
+    pub from mathlib.Algebra.Module.Injective.Module.Baer use iff_Injective, of_equiv
 
   pub mod Injective where
-    pub from mathlib.Algebra.Module.Injective.Module.Injective use of_RingEquiv
+    pub from mathlib.Algebra.Category.ModuleCat.Injective.Module.Injective use
+        Module_of_Injective_object, iff_Injective_object
+    pub from mathlib.RingTheory.LocalProperties.Injective.Module.Injective use
+        of_IsLocalizedModule, of_localization-IsMaximal
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.LocalizedModule.Submodule.Submodule use
-      localized', to_localized', to_localized'_apply_coe
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype, subtype_apply
+pub mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+      IsZero-iff_Subsingleton, module_category, of, of_coe
+  pub from mathlib.Algebra.Category.ModuleCat.Localization.ModuleCat use
+      localized_module, localized_module_functor, localized_module_is_localized_module,
+      localized_module_mk_linear_map
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use carrier-coded
 
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-  pub from mathlib.RingTheory.LocalProperties.Exactness.Surjective use of_localized-IsMaximal
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
 
-mod Root where
-  pub mod Injective where
-    pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub mod Exact where
+    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use cokernel
 
-pub mod Module where
-  pub mod Injective where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      pub of_IsLocalizedModule {μ ν} :
-          (S : Submonoid R) ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄ {Rₛ : Type μ}
-          ⦃cRₛ : Coded Rₛ⦄ ⦃smallRₛ : Small {μ, ν} Rₛ⦄ ⦃rRₛ : CommRing Rₛ⦄ ⦃algRRₛ : Algebra R Rₛ⦄
-          {Mₛ : Type ν} ⦃cMₛ : Coded Mₛ⦄ ⦃gMₛ : AddCommGroup Mₛ⦄ ⦃modRMₛ : Module R Mₛ⦄
-          ⦃modRₛMₛ : Module Rₛ Mₛ⦄ ⦃stR : IsScalarTower R Rₛ Mₛ⦄ (f : M →ₗ⟨ R ⟩ Mₛ)
-          ⦃injRM : Injective R M⦄ ⦃locSRₛ : IsLocalization S Rₛ⦄ ⦃lmSf : IsLocalizedModule S f⦄
-          → Injective Rₛ Mₛ
-      of_IsLocalizedModule S {Rₛ} {Mₛ} f ⦃injRM⦄ = Baer.iff_Injective.0 (
-          Baer.iff_Surjective.1 λ Iₛ.
-            subst (λ J. Surjective ⟦ LinearMap.lcomp Rₛ Mₛ (Submodule.subtype J) ⟧)
-              (Ideal.localized'-eq-map Rₛ S _ ∙ IsLocalization.map-under S Rₛ Iₛ) (main_i _))
-        where
-          core : (I : Ideal R) (g : R →ₗ⟨ R ⟩ M)
-              → ⟦ LinearMap.lcomp Rₛ Mₛ
-                    (Submodule.subtype (Submodule.localized' Rₛ S (Algebra.linear_map R Rₛ) I)) ⟧
-                  (⟦ IsLocalizedModule.map_extend_scalars S (Algebra.linear_map R Rₛ) f Rₛ ⟧ g)
-                ≡ ⟦ IsLocalizedModule.map_extend_scalars S
-                      (Submodule.to_localized' Rₛ S (Algebra.linear_map R Rₛ) I)
-                      f Rₛ ⟧
-                    (⟦ LinearMap.lcomp R M (Submodule.subtype I) ⟧ g)
-          core I g = Root.Injective.unfold (LinearMap.restrict_scalars-Injective R) _ _ (
-              IsLocalizedModule.LinearMap-ext S
-                (Submodule.to_localized' Rₛ S (Algebra.linear_map R Rₛ) I) f
-                (LinearMap.ext λ c.
-                  LinearMap.comp_apply _ _ _
-                  ∙ LinearMap.restrict_scalars_apply R _ _
-                  ∙ (LinearMap.lcomp_apply _ _ _
-                      ∙ ap
-                          (λ z.
-                            ⟦ ⟦ IsLocalizedModule.map_extend_scalars S (Algebra.linear_map R Rₛ) f
-                                  Rₛ ⟧
-                                g ⟧
-                              z)
-                          (Submodule.subtype_apply _
-                            ∙ Submodule.to_localized'_apply_coe Rₛ S (Algebra.linear_map R Rₛ) I c)
-                      ∙ IsLocalizedModule.map_extend_scalars_apply_apply S (Algebra.linear_map R Rₛ)
-                          f Rₛ g _
-                      ∙ IsLocalizedModule.map_apply S (Algebra.linear_map R Rₛ) f g c.0
-                      ∙ sym (
-                          IsLocalizedModule.map_extend_scalars_apply_apply S
-                            (Submodule.to_localized' Rₛ S (Algebra.linear_map R Rₛ) I) f Rₛ
-                            (⟦ LinearMap.lcomp R M (Submodule.subtype I) ⟧ g) _
-                          ∙ IsLocalizedModule.map_apply S
-                              (Submodule.to_localized' Rₛ S (Algebra.linear_map R Rₛ) I) f
-                              (⟦ LinearMap.lcomp R M (Submodule.subtype I) ⟧ g) c
-                          ∙ ap ⟦ f ⟧
-                              (LinearMap.lcomp_apply _ _ _ ∙ ap ⟦ g ⟧ (Submodule.subtype_apply _))))
-                  ∙ sym (LinearMap.restrict_scalars_apply R _ _)
-                  ∙ sym (LinearMap.comp_apply _ _ _)))
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+        map_of_exact, mk
+    pub from mathlib.CategoryTheory.Abelian.Injective.Dimension.ShortComplex.ShortExact use
+        HasInjectiveDimensionLt-X₃_iff
 
-          gen :
-              {N : Type (μ ⊔ ν)} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃mRN : Module R N⦄
-              ⦃mRₛN : Module Rₛ N⦄ ⦃st : IsScalarTower R Rₛ N⦄ (a : ↥ S) (x : N)
-              → IsLocalization.mk' Rₛ 𝟙 a • (a.0 • x) ≡ x
-          gen a x = rw (← algebra_map_smul Rₛ a.0 x, smul-smul, IsLocalization.mk'_spec Rₛ 𝟙 a,
-              map-one (algebra_map R Rₛ), one-smul Rₛ x)
+mod WithBot where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.WithBot use complete_lattice
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  pub from mathlib.Order.WithBot.WithBot use le-bot_iff, partial_order
 
-          main_i : (I : Ideal R)
-              → Surjective
-                  ⟦ LinearMap.lcomp Rₛ Mₛ
-                    (Submodule.subtype (Submodule.localized' Rₛ S (Algebra.linear_map R Rₛ) I)) ⟧
-          main_i I =
-              let instance fp = FinitePresentation.of_Finite R (↥ I) in
-              Surjective.fold λ g.
-                obtain
-                  (IsLocalizedModule.surj S
-                    (IsLocalizedModule.map_extend_scalars S
-                      (Submodule.to_localized' Rₛ S (Algebra.linear_map R Rₛ) I) f Rₛ)
-                    g)
-                  λ p e.
-                    obtain
-                      (Surjective.unfold (Baer.iff_Surjective.0 (Baer.of_Injective injRM) I) p.0)
-                      λ h e2.
-                        ∣ (IsLocalization.mk' Rₛ 𝟙 p.1
-                            • ⟦ IsLocalizedModule.map_extend_scalars S (Algebra.linear_map R Rₛ) f
-                                  Rₛ ⟧
-                                h,
-                          LinearMap.map-smul _ _ _
-                            ∙ ap (IsLocalization.mk' Rₛ 𝟙 p.1 •◌)
-                                (core I h ∙ sym (rw (← e2) at (rw (Submonoid.smul_def p.1 g) at e)))
-                            ∙ gen p.1 g) ∣₁
+pub mod ModuleCat where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃smallR : Small {ℓ, κ} R⦄
+      ⦃nrR : IsNoetherianRing R⦄ where
+    instance pub preserves_injective_objects_localized_module :
+        (S : Submonoid R) → Functor.PreservesInjectiveObjects (localized_module_functor {ℓ, κ} S)
+    preserves_injective_objects_localized_module S = Functor.PreservesInjectiveObjects.mk λ X i.
+        let F = (localized_module_functor S).obj X in
+        (η F).1 (
+          (Module.Injective.iff_Injective_object _ _).0 (
+            Module.Injective.of_IsLocalizedModule S
+              ⦃smallRₛ = Small.of_Surjective Localization.mk_hom-Surjective⦄ ⦃modRMₛ = _⦄
+              (localized_module_mk_linear_map X S)
+              ⦃injRM = (Module.Injective.iff_Injective_object _ _).1 ((η X).0 i)⦄
+              ⦃locSRₛ = Localization.is_localization⦄
+              ⦃lmSf = localized_module_is_localized_module X S⦄))
+      where
+        η : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (Y : ModuleCat A)
+            → CategoryTheory.Injective (module_category A) Y
+              ↔ CategoryTheory.Injective (module_category {ℓ, κ} A) (of A (↥ᴹ Y))
+        η Y = unfold ModuleCat-carrier in Iff.rfl
 
-      pub of_localization-IsMaximal :
-          ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄
-          (H : (I : Ideal R) (x : Ideal.IsMaximal I)
-            → let instance x' = x in
-              Injective (Localization.AtPrime I) (LocalizedModule (Ideal.prime_compl I) M))
-          → Injective R M
-      of_localization-IsMaximal ⦃smallR⦄ H =
-          Baer.iff_Injective.0
-            (Baer.iff_Surjective.1 λ I. Surjective.of_localized-IsMaximal _ λ m hm. step I m hm)
-        where
-          fin :
-              (S : Submonoid R) {P : Type (ℓ ⊔ κ)} ⦃cP : Coded P⦄ {Q : Type (ℓ ⊔ κ)} ⦃cQ : Coded Q⦄
-              {P' : Type (ℓ ⊔ κ)} ⦃cP' : Coded P'⦄ {Q' : Type (ℓ ⊔ κ)} ⦃cQ' : Coded Q'⦄
-              ⦃mP : AddCommMonoid P⦄ ⦃mQ : AddCommMonoid Q⦄ ⦃mP' : AddCommMonoid P'⦄
-              ⦃mQ' : AddCommMonoid Q'⦄ ⦃modP : Module R P⦄ ⦃modQ : Module R Q⦄ ⦃modP' : Module R P'⦄
-              ⦃modQ' : Module R Q'⦄ (g₁ : P →ₗ⟨ R ⟩ P') (g₂ : Q →ₗ⟨ R ⟩ Q')
-              ⦃l₁ : IsLocalizedModule S g₁⦄ ⦃l₂ : IsLocalizedModule S g₂⦄ (l : P →ₗ⟨ R ⟩ Q)
-              (T : P' →ₗ⟨ R ⟩ Q') (hT : (x : P) → ⟦ T ⟧ (⟦ g₁ ⟧ x) ≡ ⟦ g₂ ⟧ (⟦ l ⟧ x))
-              (sT : Surjective ⟦ T ⟧)
-              → Surjective (⟦ LocalizedModule.map S {M = P} {N = Q} ⟧₂ l)
-          fin S {P} {Q} g₁ g₂ ⦃l₁⦄ ⦃l₂⦄ l T hT sT =
-              let φ = ⟦ IsLocalizedModule.map S g₁ ⦃lmSf = l₁⦄ g₂ ⦃lmSg = l₂⦄ ⟧ l in
-              let eq' : T ≡ φ =
-                IsLocalizedModule.ext S g₁ ⦃lmSf = l₁⦄ (IsLocalizedModule.map_units g₂ ⦃i = l₂⦄) (
-                  LinearMap.ext λ x.
-                    LinearMap.comp_apply T g₁ x
-                    ∙ hT x
-                    ∙ sym (
-                        LinearMap.comp_apply φ g₁ x
-                        ∙ IsLocalizedModule.map_apply S g₁ ⦃lmSf = l₁⦄ g₂ ⦃lmSg = l₂⦄ l x)) in
-              let e₁ = IsLocalizedModule.iso S g₁ ⦃lmSf = l₁⦄ in
-              let e₂ = LinearEquiv.symm (IsLocalizedModule.iso S g₂ ⦃lmSf = l₂⦄) in
-              let s1 =
-                (EquivLike.Surjective-comp e₁ ⟦ φ ⟧).1 (subst (λ ψ. Surjective ⟦ ψ ⟧) eq' sT) in
-              let s2 = (EquivLike.comp-Surjective _ e₂).1 s1 in
-              let c =
-                LinearMap.coe-comp e₂.to_linear_map (φ ∘ₗ e₁.to_linear_map)
-                ∙ ap₂ (λ a b. a ∘ b) (LinearEquiv.coe-to_linear_map e₂)
-                    (LinearMap.coe-comp φ e₁.to_linear_map
-                      ∙ ap (λ b. ⟦ φ ⟧ ∘ b) (LinearEquiv.coe-to_linear_map e₁)) in
-              let k : LocalizedModule S P →ₗ⟨ Localization S ⟩ LocalizedModule S Q =
-                ⟦ LocalizedModule.map S {M = P} {N = Q} ⟧ l in
-              subst (λ ψ. Surjective ψ) (LinearMap.coe-restrict_scalars R k)
-                (subst (λ ψ. Surjective ⟦ ψ ⟧)
-                  (sym
-                    (LocalizedModule.restrict_scalars-map-eq S g₁ g₂ ⦃lmSg₁ = l₁⦄ ⦃lmSg₂ = l₂⦄ l))
-                  (subst (λ ψ. Surjective ψ) (sym c) s2))
+    pub localized_module-HasInjectiveDimensionLe :
+        (n : ℕ) (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
+        ⦃idlMn : HasInjectiveDimensionLe (module_category R) M n⦄
+        → HasInjectiveDimensionLe (module_category (Localization S)) (localized_module M S) n
+    localized_module-HasInjectiveDimensionLe n S M = go n M
+      where
+        ofc : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (N : ModuleCat {ℓ, κ} A) → of A (↥ᴹ N) ≡ N
+        ofc N = unfold carrier-coded in refl
 
-          inner :
-              (S : Submonoid R) {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃aA : Algebra R A⦄
-              {N : Type (ℓ ⊔ κ)} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃mRN : Module R N⦄
-              ⦃mAN : Module A N⦄ ⦃tN : IsScalarTower R A N⦄ {X : Type ℓ} ⦃cX : Coded X⦄
-              ⦃mX : AddCommMonoid X⦄ ⦃mRX : Module R X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄
-              ⦃mY : AddCommMonoid Y⦄ ⦃mRY : Module R Y⦄ ⦃mAY : Module A Y⦄
-              ⦃tY : IsScalarTower R A Y⦄ (g : X →ₗ⟨ R ⟩ Y) ⦃lg : IsLocalizedModule S g⦄
-              (mu : (s : ↥ S) → IsUnit (⟦ algebra_map R (End R N) ⟧ s.0)) (j k : Y →ₗ⟨ A ⟩ N)
-              (e : (x : X) → ⟦ j ⟧ (⟦ g ⟧ x) ≡ ⟦ k ⟧ (⟦ g ⟧ x))
-              → j ≡ k
-          inner S {A} g ⦃lg⦄ mu j k e =
-              Root.Injective.unfold (LinearMap.restrict_scalars-Injective R {S = A}) j k (
-                IsLocalizedModule.ext S g ⦃lmSf = lg⦄ mu (
-                  LinearMap.ext λ x.
-                    LinearMap.comp_apply (LinearMap.restrict_scalars R j) g x
-                    ∙ fun_ext⁻ (LinearMap.coe-restrict_scalars R j) (⟦ g ⟧ x)
-                    ∙ e x
-                    ∙ sym (
-                        LinearMap.comp_apply (LinearMap.restrict_scalars R k) g x
-                        ∙ fun_ext⁻ (LinearMap.coe-restrict_scalars R k) (⟦ g ⟧ x))))
+        go : (k : ℕ) (N : ModuleCat {ℓ, κ} R) ⦃h : HasInjectiveDimensionLe (module_category R) N k⦄
+            → HasInjectiveDimensionLe (module_category (Localization S)) (localized_module N S) k
+        go zero N ⦃h⦄ =
+            let instance sL : Small {ℓ, κ} (Localization S) =
+              Small.of_Surjective Localization.mk_hom-Surjective in
+            CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.0 (
+              subst (CategoryTheory.Injective _) (ofc _) (
+                (Module.Injective.iff_Injective_object _ _).0 (
+                  Module.Injective.of_IsLocalizedModule S (localized_module_mk_linear_map N S)
+                    ⦃injRM = (Module.Injective.iff_Injective_object _ _).1 (
+                      subst (CategoryTheory.Injective _) (sym (ofc N))
+                        (CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.1 h))⦄)))
+        go (suc k) N ⦃h⦄ = nonempty_elim (PreadditiveInjective.EnoughInjectives-presentation N) λ P.
+            let t =
+              ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel P.f) ⦃mono_f = P.mono⦄
+                ⦃epi_g = coequalizer-π_epi ⦃coefg = _⦄⦄ in
+            (ShortComplex.ShortExact.HasInjectiveDimensionLt-X₃_iff
+                (ShortComplex.ShortExact.map_of_exact t (localized_module_functor S)) k
+                (Functor.injective_obj (localized_module_functor S) P.J ⦃injX = P.injective⦄)).0
+              (go k _
+                ⦃h = (ShortComplex.ShortExact.HasInjectiveDimensionLt-X₃_iff t k P.injective).1 h⦄)
 
-          core :
-              (I : Ideal R) (S : Submonoid R) {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-              ⦃aA : Algebra R A⦄ ⦃lA : IsLocalization S A⦄ {N : Type (ℓ ⊔ κ)} ⦃cN : Coded N⦄
-              ⦃gN : AddCommGroup N⦄ ⦃mRN : Module R N⦄ ⦃mAN : Module A N⦄ ⦃tN : IsScalarTower R A N⦄
-              (f : M →ₗ⟨ R ⟩ N) ⦃lf : IsLocalizedModule S f⦄
-              ⦃lh : IsLocalizedModule S (Algebra.linear_map R A)⦄ (J : Ideal A)
-              (g : ↥ I →ₗ⟨ R ⟩ ↥ J) ⦃lg : IsLocalizedModule S g⦄
-              ⦃lφh : IsLocalizedModule S
-                (IsLocalizedModule.map_extend_scalars S (Algebra.linear_map R A) f A)⦄
-              ⦃lφg : IsLocalizedModule S (IsLocalizedModule.map_extend_scalars S g f A)⦄
-              (hg : (x : ↥ I) → (⟦ g ⟧ x).0 ≡ ⟦ Algebra.linear_map R A ⟧ x.0)
-              (surj : Surjective ⟦ LinearMap.lcomp A N (Submodule.subtype J) ⟧)
-              → Surjective (
-                  ⟦ LocalizedModule.map S {M = R →ₗ⟨ R ⟩ M} {N = ↥ I →ₗ⟨ R ⟩ M} ⟧₂
-                    (LinearMap.lcomp R M (Submodule.subtype I)))
-          core I S {A} {N} f ⦃lf⦄ ⦃lh⦄ J g ⦃lg⦄ ⦃lφh⦄ ⦃lφg⦄ hg surj =
-              let h = Algebra.linear_map R A in
-              let φh = IsLocalizedModule.map_extend_scalars S h f A in
-              let φg = IsLocalizedModule.map_extend_scalars S g f A in
-              let L = LinearMap.lcomp A N (Submodule.subtype J) in
-              let l = LinearMap.lcomp R M (Submodule.subtype I) in
-              let cL = LinearMap.coe-restrict_scalars R L in
-              let mhf = IsLocalizedModule.map S h ⦃lmSf = lh⦄ f ⦃lmSg = lf⦄ in
-              let mu = IsLocalizedModule.map_units f ⦃i = lf⦄ in
-              fin S ⦃mP = _⦄ ⦃mQ = _⦄ ⦃mP' = _⦄ ⦃mQ' = _⦄ ⦃modP = _⦄ ⦃modQ = _⦄ ⦃modP' = _⦄
-                ⦃modQ' = _⦄ φh φg ⦃l₁ = lφh⦄ ⦃l₂ = lφg⦄ l (LinearMap.restrict_scalars R L)
-                (λ l'.
-                  let φ₁ = ⟦ φh ⟧ l' in
-                  let ll = ⟦ l ⟧ l' in
-                  fun_ext⁻ cL φ₁
-                  ∙ inner S ⦃mN = _⦄ ⦃mX = _⦄ ⦃mRX = _⦄ ⦃mY = _⦄ ⦃mRY = _⦄ ⦃mAY = _⦄ g ⦃lg = lg⦄ mu
-                      (⟦ L ⟧ φ₁) (⟦ φg ⟧ ll)
-                      λ x.
-                        let y = ⟦ g ⟧ x in
-                        LinearMap.lcomp_apply {S = A} (Submodule.subtype J) φ₁ y
-                        ∙ ap ⟦ φ₁ ⟧ (Submodule.subtype_apply y)
-                        ∙ IsLocalizedModule.map_extend_scalars_apply_apply S h ⦃lmSf = lh⦄ f
-                            ⦃lmSg = lf⦄ A l' y.0
-                        ∙ ap ⟦ ⟦ mhf ⟧ l' ⟧ (hg x)
-                        ∙ IsLocalizedModule.map_apply S h ⦃lmSf = lh⦄ f ⦃lmSg = lf⦄ l' x.0
-                        ∙ ap ⟦ f ⟧ (
-                            sym (
-                              LinearMap.lcomp_apply {S = R} (Submodule.subtype I) l' x
-                              ∙ ap ⟦ l' ⟧ (Submodule.subtype_apply x)))
-                        ∙ sym (
-                            IsLocalizedModule.map_extend_scalars_apply_apply S g ⦃lmSf = lg⦄ f
-                              ⦃lmSg = lf⦄ A ll y
-                            ∙ IsLocalizedModule.map_apply S g ⦃lmSf = lg⦄ f ⦃lmSg = lf⦄ ll x))
-                (subst (λ ψ. Surjective ψ) (sym cL) surj)
+    pub injective_dimension-le-injective_dimension_of_IsLocalizedModule :
+        (S : Submonoid R) (M : ModuleCat {ℓ, κ} R)
+        → injective_dimension (module_category (Localization S)) (localized_module M S)
+          ≤ injective_dimension (module_category R) M
+    injective_dimension-le-injective_dimension_of_IsLocalizedModule S M = le_of_forall_ge λ N.
+        WithBot.rec_bot_coe
+          {C = λ N. injective_dimension _ M ≤ N → injective_dimension _ (localized_module M S) ≤ N}
+          (λ h.
+            let hs =
+              IsZero-iff_Subsingleton.0
+                ((injective_dimension-eq-bot_iff M).0 (WithBot.le-bot_iff.0 h)) in
+            let z = (injective_dimension-eq-bot_iff _).1 (
+              IsZero-iff_Subsingleton.1 (
+                IsLocalizedModule.Subsingleton-of_Subsingleton S
+                  (localized_module_mk_linear_map M S) ⦃ssM = hs⦄)) in
+            WithBot.le-bot_iff.1 z)
+          (ENat.rec_top_coe (λ _. le-top)
+            λ n h. (injective_dimension-le_iff _ n).1 (
+              localized_module-HasInjectiveDimensionLe n S M
+                ⦃idlMn = (injective_dimension-le_iff M n).0 h⦄))
+          N
 
-          mid :
-              (I : Ideal R) (S : Submonoid R) {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-              ⦃aA : Algebra R A⦄ ⦃lA : IsLocalization S A⦄ {N : Type (ℓ ⊔ κ)} ⦃cN : Coded N⦄
-              ⦃gN : AddCommGroup N⦄ ⦃mRN : Module R N⦄ ⦃mAN : Module A N⦄ ⦃tN : IsScalarTower R A N⦄
-              ⦃fp : FinitePresentation R (↥ I)⦄ (f : M →ₗ⟨ R ⟩ N) ⦃lf : IsLocalizedModule S f⦄
-              (surj : (J : Ideal A) → Surjective ⟦ LinearMap.lcomp A N (Submodule.subtype J) ⟧)
-              → Surjective (
-                  ⟦ LocalizedModule.map S {M = R →ₗ⟨ R ⟩ M} {N = ↥ I →ₗ⟨ R ⟩ M} ⟧₂
-                    (LinearMap.lcomp R M (Submodule.subtype I)))
-          mid I S {A} f surj =
-              let h = Algebra.linear_map R A in
-              let J = Submodule.localized' A S h I in
-              core I S f J (Submodule.to_localized' A S h I)
-                (Submodule.to_localized'_apply_coe A S h I) (surj J)
+    pub HasInjectiveDimensionLe-iff_forall_MaximalSpectrum : (n : ℕ) (M : ModuleCat {ℓ, κ} R)
+        → HasInjectiveDimensionLe (module_category R) M n ↔ (
+            (m : MaximalSpectrum R)
+            → let instance im = m.is_maximal in
+              HasInjectiveDimensionLe
+                (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                (localized_module M (Ideal.prime_compl m.as_ideal))
+                n)
+    HasInjectiveDimensionLe-iff_forall_MaximalSpectrum n M = go n M
+      where
+        sp : (n : ℕ) (S : ShortComplex (module_category {ℓ, κ} R))
+            → ShortComplex.ShortExact S
+            → CategoryTheory.Injective (module_category R) S.X₂
+            → (m : MaximalSpectrum R)
+            → let instance im = m.is_maximal in
+              HasInjectiveDimensionLe
+                (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                (localized_module S.X₃ (Ideal.prime_compl m.as_ideal))
+                n
+              ↔ HasInjectiveDimensionLe
+                  (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                  (localized_module S.X₁ (Ideal.prime_compl m.as_ideal))
+                  (suc n)
+        sp n S hS inj m =
+            let instance im = m.is_maximal in
+            let F = localized_module_functor (Ideal.prime_compl m.as_ideal) in
+            let k =
+              ShortComplex.ShortExact.HasInjectiveDimensionLt-X₃_iff
+                (ShortComplex.ShortExact.map_of_exact hS F) n
+                (Functor.injective_obj F S.X₂ ⦃injX = inj⦄) in
+            (λ h. k.0 h, λ h. k.1 h)
 
-          step : (I m : Ideal R) (hm : Ideal.IsMaximal m)
-              → let instance i' = hm in
-                Surjective (
-                  ⟦ LocalizedModule.map (Ideal.prime_compl m) ⟧₂
-                    (LinearMap.lcomp R M (Submodule.subtype I)))
-          step I m hm =
-              let instance i = hm in
-              let S = Ideal.prime_compl m in
-              mid I S ⦃fp = FinitePresentation.of_Finite R (↥ I)⦄
-                (LocalizedModule.mk_linear_map S M)
-                (Baer.iff_Surjective.0 (
-                  Baer.of_Injective {R = Localization.AtPrime m}
-                    ⦃smallR = UnivLe-small ⦃i = univ_le_of_max⦄ (Localization.AtPrime m)⦄ (H m hm)))
+        sc : (n : ℕ) {S : ShortComplex (module_category {ℓ, κ} R)}
+            → ShortComplex.ShortExact S
+            → CategoryTheory.Injective (module_category R) S.X₂
+            → ((X : ModuleCat {ℓ, κ} R)
+                → HasInjectiveDimensionLe (module_category R) X n ↔ (
+                    (m : MaximalSpectrum R)
+                    → let instance im = m.is_maximal in
+                      HasInjectiveDimensionLe
+                        (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                        (localized_module X (Ideal.prime_compl m.as_ideal))
+                        n))
+            → HasInjectiveDimensionLe (module_category R) S.X₁ (suc n) ↔ (
+                (m : MaximalSpectrum R)
+                → let instance im = m.is_maximal in
+                  HasInjectiveDimensionLe
+                    (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                    (localized_module S.X₁ (Ideal.prime_compl m.as_ideal))
+                    (suc n))
+        sc n {S} hS inj ih =
+            let k = ShortComplex.ShortExact.HasInjectiveDimensionLt-X₃_iff hS n inj in
+            let j = ih S.X₃ in
+            (λ h m. (sp n S hS inj m).0 (j.0 (k.1 h) m),
+              λ h. k.0 (j.1 λ m. (sp n S hS inj m).1 (h m)))
 
-      -- A variant of `of_localization-IsMaximal` that accepts `IsLocalizedModule`.
-      pub of_localization-IsMaximal' {μ ν} :
-          (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
-          ⦃cRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Rₚ P i)⦄
-          ⦃rRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → CommRing (Rₚ P i)⦄
-          ⦃smallRₚ : (P : Ideal R) (i : Ideal.IsMaximal P) → Small {μ, ν} (Rₚ P (enc i))⦄
-          ⦃algRRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Algebra R (Rₚ P i)⦄
-          ⦃apRₚ : (P : Ideal R) (i : Ideal.IsMaximal P)
-            → let instance i' = i in IsLocalization.AtPrime (Rₚ P (enc i)) P⦄
-          (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ν)
-          ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
-          ⦃gMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommGroup (Mₚ P i)⦄
-          ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
-          ⦃modRₚMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module (Rₚ P i) (Mₚ P i)⦄
-          ⦃stR : (P : Ideal R) (i : Ideal.IsMaximal P)
-            → IsScalarTower R (Rₚ P (enc i)) (Mₚ P (enc i))⦄
-          (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
-          ⦃smallR : Small {ℓ, κ} R⦄ ⦃nrR : IsNoetherianRing R⦄
-          ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
-            → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
-          (H : (I : Ideal R) (x : Ideal.IsMaximal I) → Injective (Rₚ I (enc x)) (Mₚ I (enc x)))
-          → Injective R M
-      of_localization-IsMaximal' Rₚ Mₚ f H = of_localization-IsMaximal λ P i.
-          let instance j = i in
-          let S = Ideal.prime_compl P in
-          let A = Rₚ P (enc i) in
-          let B = Localization.AtPrime P in
-          let K = LocalizedModule.mk_linear_map S M in
-          let L = IsLocalizedModule.linear_equiv S (f P (enc i)) K in
-          let E : A ≃+* B = AlgEquiv.to_ring_equiv (IsLocalization.alg_equiv S A B) in
-          let σ : A →+* B = RingHomClass.to_ring_hom E in
-          let h : (a : R) (z : Mₚ P (enc i)) → L.to_fun (a • z) ≡ a • L.to_fun z =
-            λ a z. unfold DFunLike.coe in out_eq (L.map_smul'' ⬝ a ⬝ z) in
-          of_RingEquiv E
-            (LinearEquiv.mk ⦃rhipσσ' = RingHomInvPair.of_RingEquiv E⦄ ⦃rhipσ'σ = _⦄
-              (record {
-                to_add_hom = L.to_add_hom;
-                map_smul'' = in_all₂ λ m x. obtain₂ (IsLocalization.exists_mk'-eq S m) λ r s e.
-                    in_eq
-                      let y = IsLocalization.mk' A r s in
-                        let q : ⟦ σ ⟧ y ≡ IsLocalization.mk' B r s =
-                          unfold DFunLike.coe IsLocalization.alg_equiv
-                            IsLocalization.ring_equiv_of_ring_equiv MulEquiv.symm
-                            MulEquiv.to_monoid_hom RingEquiv.refl RingEquiv.symm
-                            RingHomClass.to_ring_hom in
-                          IsLocalization.map-id-mk' r s in
-                        let F = algebra_map-End_apply R R (LocalizedModule S M) s.0 in
-                        rw (← e) (
-                          Root.Injective.unfold
-                            (Bijective.unfold
-                              ((End.IsUnit.iff _).0 (IsLocalizedModule.map_units K s))).0
-                            _ _
-                            (F _
-                              ∙ sym (h s.0 (y • x))
-                              ∙ ap L.to_fun (
-                                  sym (
-                                    smul_assoc {M = R}
-                                      {N = Rₚ P (enc ⦃d = Ideal.IsMaximal.encodes⦄ i)} _ _ _)
-                                  ∙ ap (λ (t : A). t • x) IsLocalization.smul-mk'_self
-                                  ∙ algebra_map_smul A r x)
-                              ∙ h r x
-                              ∙ sym (algebra_map_smul B r (L.to_fun x))
-                              ∙ ap (λ (t : B). t • L.to_fun x)
-                                  (sym IsLocalization.smul-mk'_self ∙ ap (s.0 •◌) (sym q))
-                              ∙ smul_assoc {M = R}
-                                  {N = Localization.AtPrime P ⦃hp = Ideal.IsMaximal.is_prime' P⦄} _
-                                  _ _
-                              ∙ sym (F _)));
-              })
-              L.inv_fun L.left_inv' L.right_inv')
-            ⦃injRM = H P i⦄
+        go : (n : ℕ) (M : ModuleCat {ℓ, κ} R)
+            → HasInjectiveDimensionLe (module_category R) M n ↔ (
+                (m : MaximalSpectrum R)
+                → let instance im = m.is_maximal in
+                  HasInjectiveDimensionLe
+                    (module_category (Localization (Ideal.prime_compl m.as_ideal)))
+                    (localized_module M (Ideal.prime_compl m.as_ideal))
+                    n)
+        go zero M =
+            (λ h m.
+                let instance im = m.is_maximal in
+                CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.0 (
+                  Functor.injective_obj (localized_module_functor (Ideal.prime_compl m.as_ideal)) M
+                    ⦃injX = CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.1 h⦄),
+              λ h. CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.0 (
+                subst (CategoryTheory.Injective (module_category {ℓ, κ} R)) (of_coe R M) (
+                  (Module.Injective.iff_Injective_object R (↥ᴹ M)).0 (
+                    Module.Injective.of_localization-IsMaximal λ I x.
+                      let instance x' = x in
+                      let instance ul = univ_le_of_max {ℓ, ℓ ⊔ κ} in
+                      let instance md = M.is_module in
+                      let instance sm = small_localized_module R (↥ᴹ M) (Ideal.prime_compl I) in
+                      let X = localized_module M (Ideal.prime_compl I) in
+                      let hb =
+                        (Module.Baer.iff_Injective ⦃gQ = X.is_add_comm_group⦄ ⦃modRQ = X.is_module⦄
+                            ⦃smallR = Small.of_Surjective Localization.mk_hom-Surjective⦄).1
+                          (Module.Injective.Module_of_Injective_object
+                            (Localization (Ideal.prime_compl I)) X.carrier.carrier
+                            ⦃gM = X.is_add_comm_group⦄ ⦃modRM = X.is_module⦄
+                            ⦃injRM = CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.1 (
+                              h (record { as_ideal = I; is_maximal = x }))⦄) in
+                      (Module.Baer.iff_Injective ⦃gQ = _⦄).0 (
+                        Module.Baer.of_equiv ⦃gQ = X.is_add_comm_group⦄ ⦃modRQ = X.is_module⦄
+                          ⦃gM = _⦄
+                          (Shrink.linear_equiv (Localization (Ideal.prime_compl I))
+                            (LocalizedModule (Ideal.prime_compl I) (↥ᴹ M)) ⦃mα = _⦄)
+                          hb)))))
+        go (suc n) M = nonempty_elim (PreadditiveInjective.EnoughInjectives-presentation M) λ P.
+            sc n
+              (ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel P.f) ⦃mono_f = P.mono⦄
+                ⦃epi_g = coequalizer-π_epi ⦃coefg = _⦄⦄)
+              P.injective (go n)
+
+    pub HasInjectiveDimensionLe-iff_forall_PrimeSpectrum : (n : ℕ) (M : ModuleCat {ℓ, κ} R)
+        → HasInjectiveDimensionLe (module_category R) M n ↔ (
+            (p : PrimeSpectrum R)
+            → let instance ip = p.is_prime in
+              HasInjectiveDimensionLe
+                (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+                (localized_module M (Ideal.prime_compl p.as_ideal))
+                n)
+    HasInjectiveDimensionLe-iff_forall_PrimeSpectrum n M =
+        (λ h p. localized_module-HasInjectiveDimensionLe n _ _ ⦃idlMn = h⦄,
+          λ h. (HasInjectiveDimensionLe-iff_forall_MaximalSpectrum n M).1 λ m.
+            h (record { as_ideal = m.as_ideal; is_prime = Ideal.IsMaximal.is_prime m.is_maximal }))
+
+    pub injective_dimension-eq-i_sup-localized_module_prime : (M : ModuleCat {ℓ, κ} R)
+        → injective_dimension (module_category R) M
+          ≡ ⨆ λ (p : PrimeSpectrum R).
+            let instance ip = p.is_prime in
+            injective_dimension
+              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+              (localized_module M (Ideal.prime_compl p.as_ideal))
+    injective_dimension-eq-i_sup-localized_module_prime M =
+        let l =
+          WithBot.complete_lattice
+            ⦃lα = OrderCompleteBooleanAlgebra.CompletelyDistribLattice-to_complete_lattice⦄ in
+        go
+          (Iff.trans (injective_dimension-eq-bot_iff M) (
+            Iff.trans IsZero-iff_Subsingleton (
+              Iff.symm (
+                Iff.trans (i_sup-eq-bot ⦃lα = l⦄) (
+                  Iff.trans
+                    (Π_congr
+                      {q = λ p.
+                        Subsingleton
+                          (LocalizedModule (Ideal.prime_compl p.as_ideal ⦃hp = p.is_prime⦄) (↥ᴹ M))}
+                      λ p.
+                        let instance ip = p.is_prime in
+                        Iff.trans (injective_dimension-eq-bot_iff _) (
+                          Iff.trans IsZero-iff_Subsingleton
+                            let e = Iff.symm (Equiv.Subsingleton-congr (
+                                  equiv_shrink _
+                                    ⦃smallα = small_localized_module R (↥ᴹ M)
+                                      (Ideal.prime_compl p.as_ideal)⦄)) in
+                              unfold ModuleCat-carrier in e))
+                    (λ h.
+                        Module.Subsingleton-of_localization-IsMaximal {R = R}
+                          (λ P i.
+                            LocalizedModule
+                              (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime (dec i)⦄) (↥ᴹ M))
+                          ⦃mMₚ = λ P i.
+                            OreLocalization.add_comm_monoid ⦃mR = _⦄
+                              ⦃actRX = mathlib.Algebra.Module.Defs.Module-to_distrib_mul_action⦄⦄
+                          ⦃modRMₚ = _⦄ (λ P i. LocalizedModule.mk_linear_map _ _)
+                          λ P i. h (record { as_ideal = P; is_prime = Ideal.IsMaximal.is_prime i }),
+                      λ h p. LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄ _))))))
+          λ n.
+            simp (injective_dimension-le_iff, HasInjectiveDimensionLe-iff_forall_PrimeSpectrum,
+                i_sup-le_iff ⦃lα = l⦄)
+              Iff.rfl
+      where
+        go : {a b : WithBot ENat} → (a ≡ ⊥ₒ ↔ b ≡ ⊥ₒ) → ((n : ℕ) → a ≤ ℕ↑ n ↔ b ≤ ℕ↑ n) → a ≡ b
+        go h k =
+            let instance o =
+              WithBot.partial_order {α = ENat}
+                ⦃oα = OrderConditionallyCompleteLattice.ConditionallyCompletePartialOrderSup-to_partial_order⦄ in
+            eq_of_forall_ge_iff (
+              WithBot.rec_bot_coe (Iff.trans le-bot_iff (Iff.trans h (Iff.symm le-bot_iff)))
+                (ENat.rec_top_coe (λ _. le-top, λ _. le-top) k))
+
+    pub injective_dimension-eq-i_sup-localized_module_maximal : (M : ModuleCat {ℓ, κ} R)
+        → injective_dimension (module_category R) M
+          ≡ ⨆ λ (p : MaximalSpectrum R).
+            let instance ip = p.is_maximal in
+            injective_dimension
+              (module_category (Localization (Ideal.prime_compl p.as_ideal)))
+              (localized_module M (Ideal.prime_compl p.as_ideal))
+    injective_dimension-eq-i_sup-localized_module_maximal M =
+        let l =
+          WithBot.complete_lattice
+            ⦃lα = OrderCompleteBooleanAlgebra.CompletelyDistribLattice-to_complete_lattice⦄ in
+        go _ _
+          (λ n.
+            simp (injective_dimension-le_iff, i_sup-le_iff ⦃lα = l⦄)
+              (HasInjectiveDimensionLe-iff_forall_MaximalSpectrum n M))
+          (Iff.trans (injective_dimension-eq-bot_iff M) (
+            Iff.trans IsZero-iff_Subsingleton (
+              Iff.symm (
+                Iff.trans (i_sup-eq-bot ⦃lα = l⦄) (
+                  Iff.trans
+                    (Π_congr λ p.
+                      let instance ip = p.is_maximal in
+                      let S = Ideal.prime_compl p.as_ideal in
+                      let L = LocalizedModule S (↥ᴹ M) in
+                      let e₀ : Subsingleton (Shrink L ⦃smallα = small_localized_module R (↥ᴹ M) S⦄)
+                          ↔ Subsingleton L =
+                        Iff.symm (Equiv.Subsingleton-congr (equiv_shrink L ⦃smallα = _⦄)) in
+                      let e : Subsingleton (↥ᴹ (localized_module M S)) ↔ Subsingleton L =
+                        unfold ModuleCat-carrier in e₀ in
+                      Iff.trans (injective_dimension-eq-bot_iff _)
+                        (Iff.trans IsZero-iff_Subsingleton e))
+                    (λ h.
+                        Module.Subsingleton-of_localization-IsMaximal
+                          (λ P i.
+                            LocalizedModule
+                              (Ideal.prime_compl P ⦃hp = Ideal.IsMaximal.is_prime (dec i)⦄) (↥ᴹ M))
+                          ⦃mMₚ = _⦄ ⦃modRMₚ = _⦄ (λ P i. LocalizedModule.mk_linear_map _ _)
+                          λ P i. h (record { as_ideal = P; is_maximal = i }),
+                      λ h p. LocalizedModule.subsingleton_of_subsingleton ⦃ssM = h⦄ _))))))
+      where
+        go : (a b : WithBot ℕ∞) → ((n : ℕ) → a ≤ ℕ↑ n ↔ b ≤ ℕ↑ n) → (a ≡ ⊥ₒ ↔ b ≡ ⊥ₒ) → a ≡ b
+        go a b h k =
+            let o =
+              WithBot.partial_order
+                ⦃oα = OrderConditionallyCompleteLattice.ConditionallyCompletePartialOrderSup-to_partial_order⦄ in
+            eq_of_forall_ge_iff ⦃oα = o⦄ (
+              WithBot.rec_bot_coe (simp le-bot_iff k)
+                (ENat.rec_top_coe (λ _. le-top, λ _. le-top) h))
+
+pub from ModuleCat use
+    preserves_injective_objects_localized_module as ModuleCat-preserves_injective_objects_localized_module

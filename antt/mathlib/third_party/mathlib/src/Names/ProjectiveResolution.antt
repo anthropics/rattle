@@ -1,118 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ProjectiveResolution`.
+-- What the library has under `Projectivization`.
 
-unfoldable pub from mathlib.CategoryTheory.Abelian.Ext.ProjectiveResolution use iso_ext
-pub from mathlib.CategoryTheory.Abelian.LeftDerived.ProjectiveResolution use
-    from_left_derived_zero'_naturality, from_left_derived_zero'_naturality_assoc,
-    from_left_derived_zero-eq, is_iso_from_left_derived_zero'_self,
-    iso_left_derived_obj-hom_naturality, iso_left_derived_obj-hom_naturality_assoc,
-    iso_left_derived_obj-inv_naturality, iso_left_derived_obj-inv_naturality_assoc,
-    iso_left_derived_to_homotopy_category_obj-hom_naturality,
-    iso_left_derived_to_homotopy_category_obj-hom_naturality_assoc,
-    iso_left_derived_to_homotopy_category_obj-inv_naturality,
-    iso_left_derived_to_homotopy_category_obj-inv_naturality_assoc, left_derived-app-eq,
-    left_derived_to_homotopy_category-app-eq, p_opcycles-comp-from_left_derived_zero',
-    p_opcycles-comp-from_left_derived_zero'_assoc
-unfoldable pub from mathlib.CategoryTheory.Abelian.LeftDerived.ProjectiveResolution use
-    from_left_derived_zero', iso_left_derived_obj, iso_left_derived_to_homotopy_category_obj
-pub from mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution use
-    add-ext_mk, ext_add_equiv_cohomology_class_apply, ext_add_equiv_cohomology_class_symm_apply,
-    ext_equiv_cohomology_class-add, ext_equiv_cohomology_class-ext_mk,
-    ext_equiv_cohomology_class-neg, ext_equiv_cohomology_class-sub, ext_equiv_cohomology_class-zero,
-    ext_equiv_cohomology_class_symm_add, ext_equiv_cohomology_class_symm_mk-hom,
-    ext_equiv_cohomology_class_symm_neg, ext_equiv_cohomology_class_symm_smul,
-    ext_equiv_cohomology_class_symm_sub, ext_equiv_cohomology_class_symm_zero,
-    ext_linear_equiv_cohomology_class_apply, ext_linear_equiv_cohomology_class_symm_apply,
-    ext_mk-comp-mk₀, ext_mk-eq-zero_iff, ext_mk-hom, ext_mk-zero, ext_mk_surjective,
-    is_k_projective_cochain_complex, mk₀-comp-ext_mk, neg-ext_mk, smul-ext_mk, sub-ext_mk
-unfoldable pub from mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution use
-    ext_add_equiv_cohomology_class, ext_equiv_cohomology_class, ext_linear_equiv_cohomology_class,
-    ext_mk
-pub from mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution use
-    cochain_complex, cochain_complex-d, cochain_complex-d_assoc, is_ge_cochain_complex,
-    is_strictly_le_cochain_complex, projective_x_int_cochain_complex, quasi_iso_int_π', π'-f-zero,
-    π'-f-zero_assoc
-unfoldable pub from mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution use
-    cochain_complex_x_iso, π'
-pub from mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution use
-    exact₀, has_projective_resolution, has_projective_resolutions, homotopy_equiv-hom-π,
-    homotopy_equiv-hom-π_assoc, homotopy_equiv-inv-π, homotopy_equiv-inv-π_assoc,
-    iso-hom_naturality, iso-hom_naturality_assoc, iso-inv_naturality, iso-inv_naturality_assoc,
-    lift_commutes, lift_commutes_assoc, lift_commutes_zero, lift_commutes_zero_assoc,
-    lift_f_one-zero_comm, lift_homotopy_zero_one-comp, lift_homotopy_zero_one-comp_assoc,
-    lift_homotopy_zero_succ-comp, lift_homotopy_zero_succ-comp_assoc, lift_homotopy_zero_zero-comp,
-    lift_homotopy_zero_zero-comp_assoc, of_complex, of_complex-ExactAt-succ, of_complex-d_1_0,
-    of_def, projective_x_nat
-unfoldable pub from mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution use
-    homotopy_equiv, iso, lift, lift_comp_homotopy, lift_f_one, lift_f_succ, lift_f_zero,
-    lift_homotopy, lift_homotopy_zero, lift_homotopy_zero_one, lift_homotopy_zero_succ,
-    lift_homotopy_zero_zero, lift_id_homotopy, of
-pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution use ProjectiveResolution
-pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution use
-    Exact-succ, Hom, coded, cokernel_cofork, complex-ExactAt-succ, complex-d-comp-π-f-zero,
-    complex-d-comp-π-f-zero_assoc, complex-d-succ-comp, epi_f_nat_π, self, self_complex, self_π,
-    π-f-succ
-unfoldable pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution use
-    is_colimit_cokernel_cofork
-pub from mathlib.Instances.Coded.Limits.ProjectiveResolution use coded'
-pub mod Hom where
-  pub from mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.Hom use
-      hom'-comp-π', hom'-comp-π'_assoc, hom'-f, hom'-f_assoc
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.Hom use
-      coded, hom-comp-π, hom-comp-π_assoc, hom-f-zero-comp-π-f-zero, hom-f-zero-comp-π-f-zero_assoc
-  unfoldable pub from mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.Hom use
-      hom'
+pub from mathlib.LinearAlgebra.Projectivization.Action.Projectivization use
+    GeneralLinearGroup-smul_def, Pgl-mk-smul-mk, Sl-mul_action-ker, SpecialLinearGroup-smul_def,
+    faithful_smul, general_linear_group_is_two_pretransitive, is_multiply_pretransitive_sl,
+    is_preprimitive_projective_special, is_preprimitive_special_linear_group,
+    linear_equiv_is_two_pretransitive, matrix_special_linear_group-smul_def, mul_action,
+    mul_action-module-end-Injective, mul_action_proj_gen_lin_group_forall,
+    mul_action_projective_special, pre_primitive_sl, smul-mk, smul_def,
+    special_linear_group_is_two_pretransitive
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Action.Projectivization use
+    PslAction-to_perm_hom
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Basic use Projectivization
+pub from mathlib.LinearAlgebra.Projectivization.Basic.Projectivization use
+    LinearIndepOn-pair, LinearIndependent-pair_iff_ne, exists_smul-eq-mk-rep,
+    finite_dimensional_submodule, finrank-submodule, ind, lift-mk, map-Injective, map-comp, map-id,
+    map-mk, mk''-submodule, mk'-eq-mk, mk-eq-mk_iff, mk-eq-mk_iff', mk-rep, nonempty, rep_nonzero,
+    submodule-Injective, submodule-eq, submodule-mk, submodule-mk''
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Basic.Projectivization use
+    coded, equiv_submodule, lift, map, mk, mk', mk'', rep, submodule, unwrap, wrap
+pub from mathlib.LinearAlgebra.Projectivization.Cardinality.Projectivization use
+    Finite-iff_of_Finite, card, card', card'', card_of_finrank, card_of_finrank-two,
+    finite_of_finite, is_empty_of_subsingleton
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Cardinality.Projectivization use
+    equiv_quotient_orbit_rel, non_zero_equiv_projectivization_prod_units
+pub from mathlib.LinearAlgebra.Projectivization.Collinear.Projectivization use
+    IsCollinear, IsCollinear_iff, IsCollinear_iff_rank, line_unique, line_unique'
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Collinear.Projectivization use
+    IsCollinearᵖ
+pub from mathlib.LinearAlgebra.Projectivization.Constructions.Projectivization use
+    Orthogonal, cross-Orthogonal_left, cross-Orthogonal_right, cross-mk, cross-mk_of_cross-eq-zero,
+    cross-mk_of_cross-ne-zero, cross-mk_of_ne, cross_comm, cross_self, exists_not-Orthogonal_self,
+    exists_not_self_Orthogonal, mk-eq-mk_iff_cross_product-eq-zero
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Constructions.Projectivization use
+    Orthogonalᵖ, cross
+pub from mathlib.LinearAlgebra.Projectivization.Independence.Projectivization use
+    Dependent, Dependentᴰ, Independent, Independentᴰ
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Independence.Projectivization use
+    Dependentᵖ, Independentᵖ
+pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization use Subspace
+pub from mathlib.NumberTheory.Height.Projectivization.Projectivization use
+    log_height-eq-log-mul_height, log_height-mk, log_height_aux, log_height_nonneg, mul_height-mk,
+    mul_height-ne-zero, mul_height-pos, mul_height_aux, one-le-mul_height
+unfoldable pub from mathlib.NumberTheory.Height.Projectivization.Projectivization use
+    log_height, mul_height
+pub mod Dependent where
+  pub from mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Dependent use
+      close, iff, iff_not-Independent, mk, «open», pair_iff_eq, rec
+pub mod Independent where
+  pub from mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Independent use
+      close, iff, iff_ISupIndep, iff_not-Dependent, mk, mk_iff_LinearIndependent, «open»,
+      pair_iff_ne, pair_iff_neᵖ, rec
+pub mod IsCollinear where
+  pub from mathlib.LinearAlgebra.Projectivization.Collinear.Projectivization.IsCollinear use
+      empty, fold, of_card-eq-two, pair, singleton', subset, subsingleton, «unfold»
+pub mod Orthogonal where
+  pub from mathlib.LinearAlgebra.Projectivization.Constructions.Projectivization.Orthogonal use
+      comm, cross_left, cross_right, mk
+
+pub mod Subspace where
+  pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace use
+      MemSpan, MemSpanᴰ, Monotone-span, Monotone-span-gcongr, bot-coe, coded, complete_lattice, ext,
+      ext_iff, has_inf, inf_set, mem-add, mem-add', mem-carrier_iff, mem-span, mem-submodule_iff,
+      mk, mk-inj_eq, partial_order, set_like, span-coe, span-empty, span-eq-s_inf, span-eq-span_iff,
+      span-eq_of_le, span-i_union, span-le-Subspace_iff, span-le-span, span-sup, span-union,
+      span-univ, span_induction, subset-span, subset-span_trans, subspace_inhabited, sup-span
+  unfoldable pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace use
+      MemSpanᵖ, gi, span, submodule
+
+  pub mod MemSpan where
+    pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.MemSpan use
+        add, close, of_mem, «open»
 
 -- ── rulesets
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Abelian.LeftDerived.ProjectiveResolution.is_iso_from_left_derived_zero'_self,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.is_k_projective_cochain_complex,
-      mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.is_ge_cochain_complex,
-      mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.is_strictly_le_cochain_complex,
-      mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.projective_x_int_cochain_complex,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.projective_x_nat,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.epi_f_nat_π)
+pub ruleset simps = (mathlib.LinearAlgebra.Projectivization.Action.Projectivization.Pgl-mk-smul-mk,
+    mathlib.LinearAlgebra.Projectivization.Action.Projectivization.smul-mk,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.lift-mk,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.map-comp,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.map-id,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.mk''-submodule,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.mk'-eq-mk,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.mk-rep,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.submodule-mk,
+    mathlib.LinearAlgebra.Projectivization.Basic.Projectivization.submodule-mk'',
+    mathlib.LinearAlgebra.Projectivization.Collinear.Projectivization.IsCollinear.empty,
+    mathlib.LinearAlgebra.Projectivization.Collinear.Projectivization.IsCollinear.singleton',
+    mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Dependent.pair_iff_eq,
+    mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Independent.pair_iff_ne,
+    mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Independent.pair_iff_neᵖ,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.bot-coe,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.mem-carrier_iff,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.mem-submodule_iff,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.span-coe,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.span-empty,
+    mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.span-univ)
 
-pub ruleset simps =
-    (mathlib.CategoryTheory.Abelian.LeftDerived.ProjectiveResolution.p_opcycles-comp-from_left_derived_zero',
-      mathlib.CategoryTheory.Abelian.LeftDerived.ProjectiveResolution.p_opcycles-comp-from_left_derived_zero'_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_add_equiv_cohomology_class_apply,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_add_equiv_cohomology_class_symm_apply,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class-add,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class-ext_mk,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class-neg,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class-sub,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class-zero,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class_symm_add,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class_symm_neg,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class_symm_smul,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class_symm_sub,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_equiv_cohomology_class_symm_zero,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_linear_equiv_cohomology_class_apply,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_linear_equiv_cohomology_class_symm_apply,
-      mathlib.CategoryTheory.Abelian.Projective.Ext.ProjectiveResolution.ext_mk-zero,
-      mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.Hom.hom'-comp-π',
-      mathlib.CategoryTheory.Abelian.Projective.Extend.ProjectiveResolution.Hom.hom'-comp-π'_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.homotopy_equiv-hom-π,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.homotopy_equiv-hom-π_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.homotopy_equiv-inv-π,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.homotopy_equiv-inv-π_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_commutes,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_commutes_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_commutes_zero,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_commutes_zero_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_f_one-zero_comm,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_one-comp,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_one-comp_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_succ-comp,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_succ-comp_assoc,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_zero-comp,
-      mathlib.CategoryTheory.Abelian.Projective.Resolution.ProjectiveResolution.lift_homotopy_zero_zero-comp_assoc,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.Hom.hom-comp-π,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.Hom.hom-comp-π_assoc,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.Hom.hom-f-zero-comp-π-f-zero_assoc,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.complex-d-comp-π-f-zero,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.complex-d-comp-π-f-zero_assoc,
-      mathlib.CategoryTheory.Preadditive.Projective.Resolution.ProjectiveResolution.π-f-succ)
+pub ruleset gcongr =
+    (mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.Monotone-span-gcongr,
+      mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.span-le-span)
+
+pub ruleset grw_rules =
+    (mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.Monotone-span-gcongr,
+      mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace.span-le-span)

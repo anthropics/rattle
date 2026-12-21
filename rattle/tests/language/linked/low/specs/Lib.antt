@@ -1,25 +1,36 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What a `Token` owns, given the type that defines it.
-mod specs {𝓁} where
-from RattleOwnership.Formula {𝓁} use Definition, fas_free, fown
-from RattleOwnership.Formula.Forms {𝓁} use ffalse
-from RattleOwnership.Marking {𝓁} use IsEarned, Rule, Rules, sendable
-from RattleOwnership.Name {𝓁} use Name
-from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from std.List use []
-from std.Option use none, some
+unsafe extern "Rattle" {
+    #[total]
+    pub safe fn next(value: u8) -> u8
+        requires { value < 100 }
+        ensures { result ≡ value + 1 };
 
-abbrev pub owned_as : Name → Definition
-owned_as T = record {
-  owned = λ m v. fas_free sendable T (fown T m v);
-  lent = λ _ _ _. ffalse;
-  pinned = none;
+    pub safe fn read(value: &impl Copy);
+
+    #[total]
+    pub safe fn keep(value: &(impl Copy + 'static));
+
+    #[total]
+    pub safe fn copy(value: &impl Copy)
+        ghost other: { impl-Copy }
+        requires { value.now ≡ other };
 }
 
-abbrev only_send : Rule
-only_send = record { for_send = some []; for_sync = none }
+#[total]
+pub fn first() -> u8
+    ensures { result ≡ 1 }
+{
+    next(0)
+}
 
-pub owned_anywhere : (T : Name) {relied_on : Rules} → IsEarned relied_on (λ _. owned_as T) only_send
-owned_anywhere _ _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+pub mod token {
+    unsafe extern "Rattle" {
+        pub type Token;
+    }
+
+    pub const SIZE: usize = size_of::<Token>();
+
+    pub struct Tagged(pub Token, pub u8);
+}

@@ -1,97 +1,48 @@
--- Copyright (c) 2024 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2021 Patrick Lutz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
+-- Authors: Patrick Lutz, Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Notations for operations involving order and algebraic structure
+-- # Bracket Notation
+--
+-- This file provides notation which can be used for the Lie bracket, for the commutator of two
+-- subgroups, and for other similar operations.
+--
+-- ## Main Definitions
+--
+-- * `Bracket L M` for a binary operation that takes something in `L` and something in `M` and
+--   produces something in `M`. Defining an instance of this structure gives access to the notation
+--   `⁅ x ， y ⁆`
 --
 -- ## Notation
 --
--- * `a ⁺ᵐ ≡ a ⊔ 𝟙`: *Positive component* of an element `a` of a multiplicative lattice ordered
---   group
--- * `a ⁻ᵐ ≡ a ⁻¹ ⊔ 𝟙`: *Negative component* of an element `a` of a multiplicative lattice ordered
---   group
--- * `a ⁺ ≡ a ⊔ 𝟘`: *Positive component* of an element `a` of a lattice ordered group
--- * `a ⁻ ≡ (- a) ⊔ 𝟘`: *Negative component* of an element `a` of a lattice ordered group
+-- We introduce the notation `⁅ x ， y ⁆` for the `bracket` of any `Bracket` structure. Note that
+-- these are the Unicode "square with quill" brackets rather than the usual square brackets.
 
-pub mod Bracket
-pub mod Defs
-pub mod FiniteSupport
-pub mod Indicator
-pub mod Lemmas
-pub mod Pi
-pub mod Prod
-pub mod Support
 from mathlib.Prelude.Base use Coded, codes, Π_coded
 
--- A notation class for the *positive part* function: `a ⁺`.
-pub record PosPart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *positive part* of an element `a`.
-  pub pos_part : α → α
+-- The `Bracket` class has three intended uses:
+-- 1. for certain binary operations on structures, like the product `⁅ x ， y ⁆` of two elements
+--   `x`, `y` in a Lie algebra or the commutator of two elements `x` and `y` in a group.
+-- 2. for certain actions of one structure on another, like the action `⁅ x ， m ⁆` of an element `x`
+--   of a Lie algebra on an element `m` in one of its modules (analogous to `SMul` in the
+--   associative setting).
+-- 3. for binary operations on substructures, like the commutator `⁅ H ， K ⁆` of two subgroups `H`
+--    and `K` of a group.
+pub record Bracket {ℓ κ} (L : Type ℓ) (M : Type κ) : Type (ℓ ⊔ κ) where
+  -- `⁅ x ， y ⁆` is the result of a bracket operation on elements `x` and `y`.
+  -- It is supported by the `Bracket` class.
+  pub bracket : L → M → M
 
-pub mod PosPart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (PosPart α)
+pub mod Bracket where
+  instance pub coded {ℓ κ} :
+      {L : Type ℓ} ⦃cL : Coded L⦄ {M : Type κ} ⦃cM : Coded M⦄ → Coded (Bracket L M)
   coded = hlevel codes
 
-pub from PosPart use coded as PosPart-coded
+pub from Bracket use coded as Bracket-coded
 
-abbrev pub pos_part {ℓ} : {α : Type ℓ} ⦃i : PosPart α⦄ → α → α
-pos_part ⦃i⦄ a = i.pos_part a
+abbrev pub Bracket-bracket {ℓ κ} : {L : Type ℓ} {M : Type κ} ⦃i : Bracket L M⦄ → L → M → M
+Bracket-bracket ⦃i⦄ a b = i.bracket a b
 
--- A notation class for the *positive part* function (multiplicative version): `a ⁺ᵐ`.
-pub record OneLePart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *positive part* of an element `a`.
-  pub one_le_part : α → α
-
-pub mod OneLePart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (OneLePart α)
-  coded = hlevel codes
-
-pub from OneLePart use coded as OneLePart-coded
-
-abbrev pub one_le_part {ℓ} : {α : Type ℓ} ⦃i : OneLePart α⦄ → α → α
-one_le_part ⦃i⦄ a = i.one_le_part a
-
--- A notation class for the *negative part* function: `a ⁻`.
-pub record NegPart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *negative part* of an element `a`.
-  pub neg_part : α → α
-
-pub mod NegPart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (NegPart α)
-  coded = hlevel codes
-
-pub from NegPart use coded as NegPart-coded
-
-abbrev pub neg_part {ℓ} : {α : Type ℓ} ⦃i : NegPart α⦄ → α → α
-neg_part ⦃i⦄ a = i.neg_part a
-
--- A notation class for the *negative part* function (multiplicative version): `a ⁻ᵐ`.
-pub record LeOnePart {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The *negative part* of an element `a`.
-  pub le_one_part : α → α
-
-pub mod LeOnePart where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (LeOnePart α)
-  coded = hlevel codes
-
-pub from LeOnePart use coded as LeOnePart-coded
-
-abbrev pub le_one_part {ℓ} : {α : Type ℓ} ⦃i : LeOnePart α⦄ → α → α
-le_one_part ⦃i⦄ a = i.le_one_part a
-
-infixl 1024 ◌⁺
-abbrev pub ◌⁺ {ℓ} : {α : Type ℓ} ⦃ppα : PosPart α⦄ → α → α
-◌⁺ a = pos_part a
-
-infixl 1024 ◌⁺ᵐ
-abbrev pub ◌⁺ᵐ {ℓ} : {α : Type ℓ} ⦃olpα : OneLePart α⦄ → α → α
-◌⁺ᵐ a = one_le_part a
-
-infixl 1024 ◌⁻ᵐ
-abbrev pub ◌⁻ᵐ {ℓ} : {α : Type ℓ} ⦃lopα : LeOnePart α⦄ → α → α
-◌⁻ᵐ a = le_one_part a
-
-infixl 1024 ◌⁻
-abbrev pub ◌⁻ {ℓ} : {α : Type ℓ} ⦃npα : NegPart α⦄ → α → α
-◌⁻ a = neg_part a
+abbrev pub ⁅◌，◌⁆ {ℓ κ} : {L : Type ℓ} {M : Type κ} ⦃braLM : Bracket L M⦄ → L → (b : M) → M
+⁅◌，◌⁆ a b = Bracket-bracket a b

@@ -1,355 +1,265 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Dead code elimination by mark and sweep. A register is needed if it is read by an instruction
-//! with an effect, by a terminator, or by an instruction that writes a needed register.
+//! Drops a store or copy into the area whose words are written again, on every way on, before
+//! anything can read them. A search proposes the words that are dead after each row, and a check
+//! reads each row against its neighbors.
 
-ghost { from Rattle.mid.specs.Graph use graph, line_of };
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost {
-  from Rattle.mid.specs.Shape use
-    Below as Below_, InstRuns, Shaped, Within as Within_, addr_regs, base_regs, index_regs,
-    line_reads, operand_regs
-};
-ghost { from Rattle.mid.specs.TheConstants use REGS };
+mod search;
+
+ghost { from Rattle.mid.specs.Grown use block_row };
 ghost { from Rattle.mid_flow.specs.Same use SameEdges };
-ghost { from Rattle.mid_func.specs.Filled use ids_of };
 ghost {
-  from Rattle.simplify.specs.Bounds.Marks use
-    Dropped, Ended, Final, Fresh, Grew, Held as Held_, Linked, Nothing, Rooted, Roots, RowsOk,
-    Settled, Sizes, Steps, Work, effect_of
+  from Rattle.simplify.specs.Checks.Forgetting use
+    AllHold, Among, BlockHolds, EndHolds, Goes, IsCovered, IsDead, IsSpan, RowHolds, Stays
 };
-ghost { from Rattle.simplify_theory.specs.Swept use Swept };
+ghost { from Rattle.simplify.specs.Kept use Good, Kept as Kept_ };
+ghost { from RattleLanguage.Bits use bit_at as bit };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::edit;
-use crate::edit::Written;
-use crate::link::Link;
-use crate::ssa::roles::Roles;
-use crate::walk::state::Stage;
-use ids::Run;
-use mid::{Addr, Base, Func, INSTS, Index, Inst, Operand, REGS, Reg, Test, UnOp};
-use mid_flow::loops::Loops;
-use mid_func::regs;
-use mid_func::regs::{Regs, reads, term_reads};
+use crate::analyses::Analyses;
+use mid::{Addr, BLOCKS, Base, Func, INSTS, Index, Inst, Term};
+use mid_func::regs::{edge, edges};
+pub use search::release_inner;
+use support::word;
 
+/// How many words are looked at together, and their bytes.
+const WORDS: u64 = 64;
+
+const BYTES: u64 = 8 * WORDS;
+
+/// How many such parts of the area are looked at.
+const MAX_PARTS: u32 = 4;
+
+/// A set of words is a number with a bit for each.
 #[derive(Drop)]
 pub struct Tables {
-    pub needed: [bool; REGS],
-    /// For each register, the list of rows without an effect that write it, but for earlier havocs
-    /// and those whose reads were marked at once.
-    pub writers: [Link; REGS],
-    pub next: [Link; INSTS],
-    pub queue: [Reg; REGS],
-    pub nqueued: usize,
-    pub regs: Regs,
+    /// The words that are dead where a block starts, and after each row.
+    pub entry: [u64; BLOCKS],
+    pub after: [u64; INSTS],
+    /// The rows that are to be dropped.
+    pub gone: [bool; INSTS],
+    /// The words that some way into a block has stored. Each search keeps what a block last saw in
+    /// the other's table.
+    pub stored: [u64; BLOCKS],
+    /// What `was_swept` last counted.
+    pub seen: u64,
 }
 
-impl Tables {
-    fn need(&mut self, reg: Reg)
-        requires { Held_ self.old × (reg.id < REGS) }
-        ensures { Grew self.old self.new (reg.id ∷ []) }
-    {
-        if !self.needed[reg.id as usize] {
-            self.needed[reg.id as usize] = true;
-            self.queue[self.nqueued] = reg;
-            self.nqueued += 1;
-        }
-    }
+/// How bytes of the area lie among the words from some start on.
+#[derive(Clone, Copy)]
+struct Span {
+    /// The words of which they have some byte, and those of which they have all.
+    touched: u64,
+    covered: u64,
+    /// None lies outside the words.
+    is_inside: bool,
+}
 
-    fn need_operand(&mut self, operand: Operand)
-        requires { Held_ self.old × Below_ REGS (operand_regs operand) }
-        ensures { Grew self.old self.new (operand_regs operand) }
-    {
-        if let Operand::Reg { reg } = operand {
-            self.need(reg);
-        }
-    }
+/// The first `n` words.
+fn below(n: u64) -> u64
+    ensures { (j : ℕ) → j < 64 → bit result j ≡ ltb j n }
+{
+    if n >= WORDS { u64::MAX } else { (1 << n) - 1 }
+}
 
-    fn need_both(&mut self, lhs: Operand, rhs: Operand)
-        requires { Held_ self.old × Below_ REGS (operand_regs lhs) × Below_ REGS (operand_regs rhs) }
-        ensures { Grew self.old self.new (operand_regs lhs ++ operand_regs rhs) }
-    {
-        self.need_operand(lhs);
-        self.need_operand(rhs);
+/// The `len` bytes at the address, if that is a known place in the area.
+fn span(start: u32, addr: Addr, len: u32) -> Option<Span>
+    ensures { IfSome result (IsSpan start addr len) }
+{
+    let (Base::Area, Index::None) = (addr.base, addr.index) else {
+        return None;
+    };
+    if addr.disp < 0 {
+        return None;
     }
+    let first = addr.disp as u64;
+    let end = first + len as u64;
+    let from = first.saturating_sub(start as u64);
+    let to = end.saturating_sub(start as u64);
+    Some(Span {
+        touched: below((to + 7) / 8) & !below(from / 8),
+        covered: below(to / 8) & !below((from + 7) / 8),
+        is_inside: (start as u64 <= first) & (to <= BYTES),
+    })
+}
 
-    fn need_base(&mut self, base: Base)
-        requires { Held_ self.old × Below_ REGS (base_regs base) }
-        ensures { Grew self.old self.new (base_regs base) }
-    {
-        if let Base::Reg { reg } = base {
-            self.need(reg);
-        }
+fn is_among(some: u64, all: u64) -> bool
+    ensures { T result → Among some all }
+{
+    some & !all == 0
+}
+
+fn lies_in(start: u32, addr: Addr, len: u32, dead: u64) -> bool
+    ensures { T result → IsDead start addr len dead }
+{
+    match span(start, addr, len) {
+        Some(it) => it.is_inside & is_among(it.touched, dead),
+        None => false,
     }
+}
 
-    fn need_index(&mut self, index: Index)
-        requires { Held_ self.old × Below_ REGS (index_regs index) }
-        ensures { Grew self.old self.new (index_regs index) }
-    {
-        if let Index::Scaled { reg, .. } = index {
-            self.need(reg);
-        }
+/// Whether the line only writes words that are dead after it.
+fn is_dropped(start: u32, inst: Inst, after: u64) -> bool
+    ensures { T result → Goes start after inst }
+{
+    match inst {
+        Inst::Store { w, addr, .. } => lies_in(start, addr, word::bytes(w), after),
+        Inst::Copy { dst, len, .. } => lies_in(start, dst, len, after),
+        _ => false,
     }
+}
 
-    fn need_addr(&mut self, addr: Addr)
-        requires {
-            Held_ self.old × Below_ REGS (base_regs addr.base) × Below_ REGS (index_regs addr.index)
-        }
-        ensures { Grew self.old self.new (addr_regs addr) }
-    {
-        self.need_base(addr.base);
-        self.need_index(addr.index);
+fn covered(start: u32, addr: Addr, len: u32) -> u64
+    ensures { IsCovered start addr len result }
+{
+    match span(start, addr, len) {
+        Some(it) => it.covered,
+        None => 0,
     }
+}
 
-    /// Marks the registers of `t.regs`.
-    fn mark_needed(&mut self)
-        requires { Held_ self.old × Below_ REGS (ids_of self.old.regs) }
-        ensures { Grew self.old self.new (ids_of self.old.regs) }
-    {
-        for k in 0..self.regs.len {
-            let reg = self.regs.regs[k];
-            if !self.needed[reg.id as usize] {
-                self.needed[reg.id as usize] = true;
-                self.queue[self.nqueued] = reg;
-                self.nqueued += 1;
+/// The words that are dead before a line that stays.
+fn before(start: u32, inst: Inst, after: u64) -> u64
+    ensures { Stays start result after inst }
+{
+    match inst {
+        Inst::Load { w, addr, .. } => match span(start, addr, word::bytes(w)) {
+            Some(read) => after & !read.touched,
+            None => 0,
+        },
+        Inst::Store { w, addr, .. } => after | covered(start, addr, word::bytes(w)),
+        Inst::Copy {
+            dst,
+            src,
+            len,
+            apart,
+        } => {
+            let written = covered(start, dst, len);
+            match span(start, src, len) {
+                Some(read) => (after | written) & !read.touched,
+                None if apart => written,
+                None => 0,
             }
         }
+        Inst::Bulk { .. } | Inst::Call { .. } => 0,
+        _ => after,
     }
 }
 
-/// Marks the registers that the row reads. The commonest rows need no list of them.
-fn need_reads(f: &Func, t: &mut Tables, inst: &Inst)
-    requires {
-        Sized f.now
-        × Held_ t.old
-        × InstRuns f.now inst.now
-        × Below_ REGS (line_reads (line_of f.now inst.now))
-    }
-    ensures { Grew t.old t.new (line_reads (line_of f.now inst.now)) }
+/// The words that are dead wherever the block's end goes.
+fn onward(f: &Func, t: &Tables, b: usize) -> u64
+    requires { Good f.now × (b < f.now.nblocks) }
+    ensures { (start : ℕ) → EndHolds f.now t.now start (block_row f.now b).term result }
 {
-    match *inst {
-        Inst::Move { src, .. } => t.need_operand(src),
-        Inst::Bin { lhs, rhs, .. } => t.need_both(lhs, rhs),
-        Inst::Load { addr, .. } => t.need_addr(addr),
-        Inst::Lea { addr, .. } => t.need_addr(addr),
-        Inst::Store { addr, src, .. } => {
-            t.need_addr(addr);
-            t.need_operand(src);
+    let term = &f.blocks[b].term;
+    if let Term::Return { .. } = *term {
+        return 0;
+    }
+    let mut dead = u64::MAX;
+    for k in 0..edges(term) {
+        dead &= t.entry[edge(f, term, k).id as usize];
+    }
+    dead
+}
+
+fn row_holds(f: &Func, t: &Tables, start: u32, dead: u64, row: usize) -> bool
+    requires { Good f.now × (row < f.now.ninsts) }
+    ensures { T result → RowHolds f.now t.now start dead row }
+{
+    let (inst, after) = (f.insts[row], t.after[row]);
+    if t.gone[row] {
+        is_dropped(start, inst, after) & is_among(dead, after)
+    } else {
+        is_among(dead, before(start, inst, after))
+    }
+}
+
+fn block_holds(f: &Func, t: &Tables, start: u32, b: usize) -> bool
+    requires { Good f.now × (b < f.now.nblocks) }
+    ensures { T result → BlockHolds f.now t.now start b }
+{
+    let insts = f.blocks[b].insts;
+    let mut dead = t.entry[b];
+    for row in insts.first as usize..insts.first as usize + insts.len as usize {
+        if !row_holds(f, t, start, dead, row) {
+            return false;
         }
-        Inst::Zext { src, .. } => t.need(src),
-        Inst::Set {
-            test: Test::Int { lhs, rhs, .. },
-            ..
-        } => t.need_both(lhs, rhs),
-        Inst::Havoc { .. } => {}
-        _ => need_listed(f, t, inst),
+        dead = t.after[row];
     }
+    is_among(dead, onward(f, t, b))
 }
 
-/// The same for a row of any kind.
-fn need_listed(f: &Func, t: &mut Tables, inst: &Inst)
-    requires {
-        Sized f.now
-        × Held_ t.old
-        × InstRuns f.now inst.now
-        × Below_ REGS (line_reads (line_of f.now inst.now))
-    }
-    ensures { Grew t.old t.new (line_reads (line_of f.now inst.now)) }
+fn holds(f: &Func, t: &Tables, start: u32) -> bool
+    requires { Good f.now }
+    ensures { T result → AllHold f.now t.now start f.now.nblocks }
 {
-    reads(f, inst, &mut t.regs);
-    t.mark_needed();
-}
-
-/// In the early stage an `AssumeFits` of a needed register stays, for what it tells the next walk.
-pub fn sweep(f: &mut Func, roles: &Roles, loops: &Loops, t: &mut Tables, stage: Stage)
-    requires { Sized f.old × Shaped f.old × Sizes t.old }
-    ensures {
-        Sized f.new
-        × Shaped f.new
-        × Sizes t.new
-        × Swept (graph f.old) (graph f.new)
-        × SameEdges f.old f.new
-    }
-{
-    mark(f, t);
     for b in 0..f.nblocks {
-        let settles = stage == Stage::Early && loops.depth[b] > 0;
-        sweep_block(f, roles, t, f.blocks[b].insts, stage, settles);
-    }
-}
-
-/// Leaves in `t.needed` the registers that are needed.
-fn mark(f: &Func, t: &mut Tables)
-    requires { Sized f.now × Shaped f.now × Sizes t.old }
-    ensures { Final f.now t.new }
-{
-    for r in 0..f.nregs {
-        t.needed[r] = false;
-        t.writers[r] = Link::End;
-    }
-    t.nqueued = 0;
-    mark_roots(f, t);
-    while t.nqueued > 0 {
-        t.nqueued -= 1;
-        let mut link = t.writers[t.queue[t.nqueued].id as usize];
-        while let Link::Row { row } = link {
-            need_reads(f, t, &f.insts[row as usize]);
-            link = t.next[row as usize];
+        if !block_holds(f, t, start, b) {
+            return false;
         }
     }
+    true
 }
 
-fn sweep_block(f: &mut Func, roles: &Roles, t: &Tables, insts: Run, stage: Stage, settles: bool)
-    requires {
-        Sized f.old
-        × RowsOk f.old
-        × Linked f.old t.now
-        × Held_ t.now
-        × Within_ insts f.old.ninsts
-        × Shaped f.old
-    }
-    ensures {
-        Sized f.new
-        × RowsOk f.new
-        × Linked f.new t.now
-        × Steps t.now stage f.old f.new insts.first (insts.first + insts.len)
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × Shaped f.new
-    }
+fn drop_if_checked(f: &mut Func, t: &Tables, start: u32)
+    requires { Good f.old }
+    ensures { Kept_ f.old f.new × SameEdges f.old f.new }
 {
-    for row in insts.first..insts.first + insts.len {
-        drop_if_dead(f, t, row as usize, stage);
-        if settles {
-            settle_havoc(f, roles, t, insts, row as usize);
-        }
+    if !holds(f, t, start) {
+        return;
     }
-}
-
-pub fn divides(f: &Func) -> bool
-    requires { Sized f.now }
-{
     for row in 0..f.ninsts {
-        if let Inst::Div { .. } = f.insts[row] {
-            return true;
+        if t.gone[row] {
+            f.insts[row] = Inst::Nop;
         }
     }
-    false
 }
 
-/// A prefetch stays for its time.
-fn has_effect(inst: &Inst) -> bool
-    ensures { result ≡ effect_of inst.now }
+/// Looks at the parts of the area to which a word that may hold anything is stored. With
+/// `is_patient`, marks the stores of such words that are to stay for now.
+pub fn sweep(
+    f: &mut Func,
+    a: &Analyses,
+    t: &mut Tables,
+    waits: &mut [bool; INSTS],
+    is_patient: bool,
+)
+    requires { Good f.old }
+    ensures { Kept_ f.old f.new × SameEdges f.old f.new }
 {
-    match *inst {
-        Inst::Un { op, .. } => op == UnOp::Prefetch,
-        _ => regs::writes_memory(inst),
-    }
-}
-
-/// Whether the row is listed under what it writes, until that is needed. `settle_havoc` looks there
-/// for the last havoc that writes a register: an earlier one is a row that no block holds any more,
-/// and rows are visited from the last.
-fn waits(inst: &Inst, t: &Tables, dst: Reg) -> bool
-    requires { (length t.now.needed ≡ REGS) × (length t.now.writers ≡ REGS) × (dst.id < REGS) }
-{
-    if let Inst::Havoc { .. } = *inst {
-        return match t.writers[dst.id as usize] {
-            Link::End => true,
-            Link::Row { .. } => false,
+    let mut from = 0;
+    for counter in 0..MAX_PARTS {
+        let Some(start) = search::next_part(f, from) else {
+            return;
         };
-    }
-    !t.needed[dst.id as usize]
-}
-
-/// Marks what the row reads if it has an effect or writes what is needed, and if not lists it under
-/// what it writes.
-fn note_row(f: &Func, t: &mut Tables, row: usize)
-    requires {
-        Sized f.now
-        × Shaped f.now
-        × (row < f.now.ninsts)
-        × Work f.now t.old (row + 1) Nothing
-        × Rooted f.now t.old (row + 1)
-    }
-    ensures {
-        Work f.now t.new row Nothing
-        × Rooted f.now t.new row
-        × (Ended f.now t.old f.now.nblocks → Ended f.now t.new f.now.nblocks)
-    }
-{
-    let inst = &f.insts[row];
-    if has_effect(inst) {
-        need_reads(f, t, inst);
-    } else if let Written::One { dst } = edit::written_by(inst) {
-        if waits(inst, t, dst) {
-            t.next[row] = t.writers[dst.id as usize];
-            t.writers[dst.id as usize] = Link::Row { row: row as u32 };
-        } else {
-            need_reads(f, t, inst);
+        if search::propose(f, a, t, start) {
+            drop_if_checked(f, t, start);
         }
+        if is_patient {
+            search::mark_waiting(f, a, t, waits, start);
+        }
+        from = start.saturating_add(BYTES as u32);
     }
 }
 
-/// Goes from the last row to the first, since most rows that read a register follow what writes it.
-fn mark_roots(f: &Func, t: &mut Tables)
-    requires { Sized f.now × Shaped f.now × Held_ t.old × Fresh f.now t.old }
-    ensures { Roots f.now t.new }
+/// Whether the function has as many copies and lines that name the area as when this last asked.
+pub fn was_swept(f: &Func, t: &mut Tables) -> bool
+    requires { Good f.now }
 {
-    for b in 0..f.nblocks {
-        term_reads(f, &f.blocks[b].term, &mut t.regs);
-        t.mark_needed();
+    let mut count = 1u64;
+    for row in 0..f.ninsts {
+        let touches = match f.insts[row] {
+            Inst::Load { addr, .. } | Inst::Store { addr, .. } | Inst::Lea { addr, .. } => {
+                matches!(addr.base, Base::Area)
+            }
+            Inst::Copy { .. } => true,
+            _ => false,
+        };
+        count = count.wrapping_add(touches as u64);
     }
-    let mut row = f.ninsts;
-    while row > 0 {
-        row -= 1;
-        note_row(f, t, row);
-    }
-}
-
-fn drop_if_dead(f: &mut Func, t: &Tables, row: usize, stage: Stage)
-    requires { Sized f.old × RowsOk f.old × (row < f.old.ninsts) × Held_ t.now }
-    ensures { Sized f.new × Dropped t.now stage f.old f.new row }
-{
-    let inst = &f.insts[row];
-    if has_effect(inst) {
-        return;
-    }
-    if let Written::One { dst } = edit::written_by(inst) {
-        if t.needed[dst.id as usize] {
-            return;
-        }
-    }
-    if let Inst::AssumeFits { src, .. } = *inst {
-        if stage == Stage::Early && t.needed[src.id as usize] {
-            return;
-        }
-    }
-    f.insts[row] = Inst::Nop;
-}
-
-/// If this row moves a havoc's result from another block to a phi register, the havoc becomes a
-/// move of 0, which is one of the values that it may give. The next walk propagates the constant,
-/// so no register holds it round a loop. Outside loops the two registers share a place, which saves
-/// the move.
-fn settle_havoc(f: &mut Func, roles: &Roles, t: &Tables, block: Run, row: usize)
-    requires { Sized f.old × RowsOk f.old × (row < f.old.ninsts) × Held_ t.now × Linked f.old t.now }
-    ensures { Sized f.new × Settled f.old f.new }
-{
-    let Inst::Move {
-        dst,
-        src: Operand::Reg { reg },
-    } = f.insts[row]
-    else {
-        return;
-    };
-    let Link::Row { row: writer } = t.writers[reg.id as usize] else {
-        return;
-    };
-    let is_local = block.first <= writer && (writer as usize) < row;
-    if let Inst::Havoc { dst: any } = f.insts[writer as usize] {
-        if roles.is_phi(dst) && !is_local {
-            let src = Operand::Imm { bits: 0 };
-            f.insts[writer as usize] = Inst::Move { dst: any, src };
-        }
-    }
+    let same = count == t.seen;
+    t.seen = count;
+    same
 }

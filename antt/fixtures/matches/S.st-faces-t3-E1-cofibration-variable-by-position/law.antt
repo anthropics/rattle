@@ -1,9 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, S¹, base, loop, D, d0, d1, h, T4
-from fx.hand use ee1·hand
-
--- the law is carried by the face of the subtype and not by an Id: on φ the term at open φ, s is the term as read under φ
-abbrev law : (φ : 𝔽) (s : S¹ [ φ ↦ base ]) → (T4 φ s [ φ ↦ λ n' d'. (elim n' as (λ n''. D (h n'' s) → ℕ) [ zero ↦ λ _. zero | suc _ ↦ λ _. suc zero ]) d' ])
-law φ s = ee1·hand φ s
+{
+ "functions": [
+  "ee1"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "4.5",
+  "5.1 no index",
+  "5.1 all of Δ₂ by position",
+  "9.3 η-long",
+  "9.4",
+  "14.9 a visit under a cofibration variable",
+  "15.1",
+  "15.6 (why φ and s are in Γ and not in Δ)"
+ ],
+ "derivation": "Γ = φ, s ; n , d : D (h n s) ⊢ ℕ. Plain split of n (ℕ has no index: no q̄, x̂ = x'; no calls: no recursion node), Δ₂ = d bound again by position: motive λ n''. D (h n'' s) → ℕ, each method λ d. leaf, applied to d. No step of section 7. The visit under φ (s ≡ base, D (h n'' s) ≡ D base) has the same derivation and still binds d.",
+ "term_by": "a hand"
+}

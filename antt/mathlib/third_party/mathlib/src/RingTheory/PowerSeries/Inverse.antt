@@ -1,654 +1,334 @@
--- Copyright (c) 2019 Johan Commelin. All rights reserved.
+-- Copyright (c) 2026 Ralf Stephan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Kenny Lau, María Inés de Frutos-Fernández, Filippo A. E. Nuccio
+-- Authors: Ralf Stephan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Formal power series - Inverses
+-- # Logarithmic Power Series
 --
--- If the constant coefficient of a formal (univariate) power series is invertible,
--- then this formal power series is invertible.
--- (See the discussion in `mathlib.RingTheory.MvPowerSeries.Inverse` for
--- the construction.)
+-- This file defines the logarithmic power series log A = ∑ (-1)^(n+1)/n · Xⁿ
+-- over ℚ-algebras and establishes its key properties.
 --
--- Formal (univariate) power series over a local ring form a local ring.
+-- ## Main definitions
 --
--- Formal (univariate) power series over a field form a discrete valuation ring, and a normalization
--- monoid. The definition `PowerSeries.residue_field_of_power_series` provides the isomorphism
--- between the residue field of `k ⟦X⟧` and `k`, when `k` is a field.
+-- * `PowerSeries.log`: The power series log(1+X) = X - X²/2 + X³/3 - ⋯.
+--
+-- ## Main results
+--
+-- * `PowerSeries.coeff-log`: The coefficient of `PowerSeries.log A` at `n` is (-1)^(n+1)/n for
+--   `n ≥ 1`, and 0 for `n ≡ 0`.
+-- * `PowerSeries.constant_coeff-log`: The constant term of `log A` is `0`.
+-- * `PowerSeries.map-log`: `log` is preserved by ring homomorphisms between ℚ-algebras.
+-- * `PowerSeries.coeff-one-log`: The coefficient of `log A` at `1` is `1`.
+-- * `PowerSeries.order-log`: The order of `log A` is `1`.
+-- * `PowerSeries.derivative-log`: The derivative of log(1+X) is the geometric series
+--   ∑ (-1)^n · Xⁿ = 1/(1+X).
+-- * `PowerSeries.derivative-log-mul-one-add-X`: (log(1+X))' · (1 + X) = 1.
+-- * `PowerSeries.subst-exp-log`: exp and log are mutually inverse: substituting log(1+X) into exp
+--   yields 1 + X.
+-- * `PowerSeries.subst-log-exp-sub-one`: Substituting exp X - 1 into log(1+X) yields X.
+-- * `PowerSeries.log_of-exp`: The reformulation `PowerSeries.log_of` (exp X) = X, where
+--   `PowerSeries.log_of f` is log(1+X) evaluated at `f - 𝟙`.
 
-from mathlib.Algebra.GcdMonoid.Basic use
-    CommGroupWithZero-strong_normalized_gcd_monoid, NormalizedGcdMonoid-to_normalization_monoid,
-    StrongNormalizationMonoid, StrongNormalizationMonoid-to_normalization_monoid, norm_unit,
-    normalize, normalized_gcd_monoid_of_strong
-use mathlib.Algebra.GcdMonoid.Basic.StrongNormalizationMonoid
-from mathlib.Algebra.Group.Invertible.Basic use unit_of_invertible
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-from mathlib.Algebra.Group.Units.Hom use IsLocalHom
-use mathlib.Algebra.GroupWithZero.Associated.Associated
-from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
-use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-from mathlib.Algebra.Polynomial.FieldDivision use
-    Polynomial-euclidean_domain, Polynomial-normalization_monoid
-use mathlib.Algebra.Prime.Defs.Prime
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Base.Data use ℕ_coded
+use mathlib.Algebra.Algebra.Rat.RingHom
+from mathlib.Algebra.Arithmetic.Rat use Rat-has_pow_nat, ℚ
+from mathlib.Algebra.Group.Invertible.Defs use Invertible, inv_of-mul_self, mul-inv_of_self
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Module.Rat.HasUniqueDiv
+from mathlib.Algebra.Ring.GrindInstances use CommRing-to_grind_comm_ring
+use mathlib.Algebra.Ring.Parity.Even
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Eq
-use mathlib.Core.Prelude.PUnit
-use mathlib.Data.ENat.Basic.ENat
-from mathlib.Data.ENat.Defs use ENat
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
-from mathlib.Data.Finsupp.Order use Finsupp-decidable_lt
-use mathlib.Data.Multiset.Count.Multiset
-use mathlib.Data.Prod.Basic.Prod
+from mathlib.Core.Grind.Module.Basic use
+    Grind-AddCommMonoid-to_zero, Grind-NatModule-to_add_comm_monoid
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommSemiring-to_semiring, Grind-Semiring-nat_cast,
+    Grind-Semiring-to_add, Grind-Semiring-to_mul, Grind-Semiring-to_nat_module
+from mathlib.Data.ENat.Basic use ENat-has_one
+from mathlib.Data.ENat.Defs use ENat-coded, ℕ∞
+from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one
 from mathlib.Instances.Parts.Ring use
-    basics, extended_naturals, fields, finsets, finsupps, linear_ordered_monoids, naturals, orders,
-    polynomials, ring_homs, units
-use mathlib.LinearAlgebra.Pi.LinearMap
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Order.Preorder.Finsupp use Finsupp-preorder
+    add_groups, algebra_homs, basics, groups_with_zero, modules, rationals
 from mathlib.Prelude.Algebra use
-    AddCancelMonoid-to_is_cancel_add, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
-    Algebra-id, Algebra-to_smul, CommGroupWithZero-to_comm_monoid_with_zero,
-    CommMonoid-to_comm_semigroup, CommMonoidWithZero-to_comm_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_semiring,
-    CommSemigroup-to_comm_magma, CommSemiring-to_comm_monoid_with_zero, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    HasQuotient-Quotient-coded, Ideal-is_two_sided, InvOneClass-to_inv, InvolutiveInv-to_inv,
-    IsDomain-to_no_zero_divisors, IsOrderedAddMonoid-to_add_left_mono, IsUnit,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NonAssocSemiring-to_mul_zero_one_class,
-    Ring, Ring-to_add_comm_group, Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_sub, Submodule-set_like, inv-eq-one, inv_inj, is_domain_of_semifield, map-sub,
-    mul-inv, mul-ne-zero, mul-one, mul_comm, one-mul, pow-zero, sub-eq-zero, sub-eq_iff_eq-add,
-    sub-sub_cancel, ℕ↑, ∑∈, 𝐗, ∣◌∣, ◌[X], ◌ˣ, ◌→+*◌, ◌≃+*◌
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_zero, Algebra, Algebra-id,
+    Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_semifield, HasUniqueDiv,
+    Int-has_nat_cast, InvOneClass-to_one, IsUnit, Monoid-to_mul_one_class,
+    MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
+    MulOne-to_one, MulZeroOneClass-to_mul_zero_class, Nat-add_monoid_with_one, Nat-has_add,
+    NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semifield-to_division_semiring, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid, add-sub_cancel_left, add-zero, algebra_map,
+    distrib_of_semiring, div_self, map-add, map-mul, map-nat_cast, map-neg, map-one, map-pow,
+    map-sub, map-zero, mul-one, mul_assoc, mul_zero_class_of_semiring, one-mul, one-ne-zero,
+    one-pow, one-smul, pow-succ, smul-eq-mul, sub-zero, sub_self, zero-add, ℕ↑, -#◌, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, ap, dec, decode, in_eq, in_refl, logic, obtain, out_eq, refl, subst, sym, ℕ, ↔-false,
-    ↔_mpr, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, fun_ext⁻, in_refl, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌^ₙ◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
-    PUnit-decidable_eq, Unit', classical, classical_eq, dite-eq_left, dite-eq_right, diteᶜ,
-    eq_of_forall_le_iff, ite-eq_left, ite_congr, le_of_lt, lt_iff_le-not-ge, not-le_of_gt,
-    if◌then◌else◌, ◌→₀◌, ｛◌｝ˢ
-from mathlib.RingTheory.DiscreteValuationRing.Basic use IsDiscreteValuationRing
-use mathlib.RingTheory.DiscreteValuationRing.Basic.IsDiscreteValuationRing
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-use mathlib.RingTheory.LocalRing.Defs as LocalRing
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use IsLocalRing-ResidueField-field
-from mathlib.RingTheory.Multiplicity use emultiplicity, pow-dvd_iff_le-emultiplicity
+    Nat-decidable_eq, Nontrivial, ite-eq_left, ite-eq_right, if◌then◌else◌
+from mathlib.RingTheory.Derivation.Basic use
+    Derivation-add_monoid_hom_class, Derivation-coded, Derivation-fun_like, Derivation-fun_like-coe
+use mathlib.RingTheory.Derivation.Basic.Derivation
 from mathlib.RingTheory.MvPowerSeries.Basic use
+    MvPowerSeries, MvPowerSeries-add_comm_group, MvPowerSeries-add_comm_monoid,
     MvPowerSeries-algebra, MvPowerSeries-coded, MvPowerSeries-comm_ring,
-    MvPowerSeries-comm_semiring, MvPowerSeries-nontrivial, MvPowerSeries-ring,
-    MvPowerSeries-semiring
-from mathlib.RingTheory.MvPowerSeries.Inverse use
-    MvPowerSeries-has_inv, MvPowerSeries-is_local_ring, MvPowerSeries-map-is_local_hom
+    MvPowerSeries-comm_semiring, MvPowerSeries-has_module, MvPowerSeries-semiring
+use mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries
 from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
-from mathlib.RingTheory.PowerSeries.NoZeroDivisors use PowerSeries-is_domain
-from mathlib.RingTheory.PrincipalIdealDomain use
-    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
-from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
-from mathlib.RingTheory.Valuation.ValuationRing use
-    ValuationRing-of_field, ValuationRing-to_pre_valuation_ring
-use mathlib.RingTheory.Valuation.ValuationRing.ValuationRing
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum_nbij'
-  pub from mathlib.Data.Finset.Image.Finset use mem-map
-mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_zero_class
-  pub from mathlib.Data.Finsupp.Antidiagonal.Finsupp use antidiagonal-single
-  pub from mathlib.Data.Finsupp.Order.Finsupp use single-le_iff
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq-zero, single-eq_same
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext, sub-mem
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use eq-top_iff_one, eq-top_of_IsUnit-mem
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-  pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use quot_equiv_of_eq
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, mem-span-singletonᵖ, span
-
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use iff
-
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use eq-maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
-
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.FieldSimp use in_field'
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
 mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero
-
-mod MvPowerSeries where
-  pub from mathlib.RingTheory.MvPowerSeries.Inverse.MvPowerSeries use
-      C-inv, IsUnit-iff_constant_coeff, X-inv, coeff-inv_aux, constant_coeff-inv,
-      eq-inv_iff_mul-eq-one, eq-mul-inv_iff_mul-eq, inv-aux, inv-eq-zero, inv-eq_iff_mul-eq-one,
-      inv-mul_cancel, inv-pow, inv_of_unit-eq', inv_of_unit-mul, map-is_local_hom, mul-inv_cancel,
-      mul-inv_of_unit, mul-inv_rev, smul-inv, zero-inv
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use coeff, constant_coeff
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Inverse.MvPowerSeries use inv, inv_of_unit
-
+  pub from mathlib.Algebra.Group.Invertible.Basic.IsUnit use invertible
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use one
 mod Nat where
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use add_comm_monoid, add_monoid
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use X-pow-dvd_iff
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use X-eq-normalize
-  pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use
-      coe-eq-zero_iff, coeff-coe, to_power_series
-
-  pub mod Irreducible where
-    pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial.Irreducible use X
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero
+  pub from mathlib.Core.Prelude.Nat use decidable_eq
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-succ
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
 
 pub mod PowerSeries where
   pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C·, X-dvd_iff, X-dvd_iffᵖ, X-ne-zero, X-pow-dvd_iff, coeff-zero-eq-constant_coeff,
-      coeff-zero-eq-constant_coeff_apply, coeff·, constant_coeff-C, constant_coeff_surj,
-      constant_coeff·, eq-X-mul-shift-add-const, eq-shift-mul-X-add-const, mk
-  pub from mathlib.RingTheory.PowerSeries.NoZeroDivisors.PowerSeries use X-Irreducible, X-Prime
-  pub from mathlib.RingTheory.PowerSeries.Order.PowerSeries use
-      X-pow-order-mul-div_x_pow_order, constant_coeff-div_x_pow_order-eq-zero_iff, div_x_pow_order,
-      div_x_pow_order-X, div_x_pow_order-mul, order, order-zero_of_IsUnit
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, X, coeff, constant_coeff, map
+      C, X, coeff-map, coeff-mk, coeff-one, coeff-zero-eq-constant_coeff_apply, coeff·,
+      constant_coeff-C, constant_coeff-X, constant_coeff-eq, constant_coeff·, ext, map, mk,
+      smul-eq-C-mul
+  pub from mathlib.RingTheory.PowerSeries.Derivative.PowerSeries use
+      coeff-derivative, derivative, derivative-C, derivative-X, derivative-ext, derivative-inv_of,
+      derivative-one, derivative-subst
+  pub from mathlib.RingTheory.PowerSeries.Exp.PowerSeries use
+      coeff-exp, constant_coeff-exp, derivative-exp, exp
+  pub from mathlib.RingTheory.PowerSeries.Inverse.PowerSeries use IsUnit-iff_constant_coeff
+  pub from mathlib.RingTheory.PowerSeries.Order.PowerSeries use order, order-eq_nat
+  pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use
+      HasSubst, X-subst, coe-subst_alg_hom, constant_coeff-subst-eq-zero,
+      constant_coeff-subst_of_constant_coeff-zero, subst-eq-X_of_subst-eq-X, subst-sub,
+      subst_alg_hom
+  pub from mathlib.RingTheory.PowerSeries.WellKnown.PowerSeries use
+      mk-neg-one-pow-mul-one-add-eq-one
+  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use coeff, constant_coeff
+  unfoldable pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use subst
 
-mod RingHom where
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
-  pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use quotient_ker_equiv_of_surjective
-
-mod UniqueFactorizationMonoid where
-  pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.UniqueFactorizationMonoid use
-      emultiplicity-eq-count-normalized_factors
-  pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
-      normalized_factors
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext_iff, val-eq-one, val-mul
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+  pub mod HasSubst where
+    pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries.HasSubst use
+        of_constant_coeff-zero'
 
 mod Root where
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use not
-
-  pub mod Unit where
-    pub from mathlib.Core.Prelude.Unit use unit
+  pub from mathlib.Prelude.Base use subst
 
 pub mod PowerSeries where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    -- Auxiliary function used for computing inverse of a power series
-    unfoldable pub inv-aux : R → R ⟦X⟧ → R ⟦X⟧
-    inv-aux a b = MvPowerSeries.inv-aux a b
+  -- Power series for log(1 + X) = X - X²/2 + X³/3 - ⋯.
+  unfoldable pub log {ℓ} : (A : Type ℓ) ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ → A ⟦X⟧
+  log A = mk λ n. if n ≡ᵖ 0 then 𝟘 else ⟦ algebra_map ℚ A ⟧ ((-# 1) ^ (n + 1) / ℕ↑ n)
 
-    pub coeff-inv_aux : (n : ℕ) (a : R) (φ : R ⟦X⟧)
-        → coeff· n (inv-aux a φ) ≡ (
-            if n ≡ᵖ 0
-            then a
-            else - a
-              * ∑∈
-                  (antidiagonal n)
-                  λ x. if x.1 <ᵖ n then coeff· x.0 φ * coeff· x.1 (inv-aux a φ) else 𝟘)
-    unfolding inv-aux coeff
-    coeff-inv_aux n a φ =
-        MvPowerSeries.coeff-inv_aux (Finsupp.single mathlib.Core.Prelude.Unit.unit n) a φ
-        ∙ ite_congr
-            {b = Finsupp.single ⦃cα = PUnit.coded {0}⦄ ⦃cM = ℕ_coded⦄
-                ⦃zeroM = AddZero-to_zero {M = ℕ}
-                  ⦃i = AddZeroClass.to_add_zero {M = ℕ}
-                    ⦃i = AddMonoid.to_add_zero_class {M = ℕ} ⦃i = Nat.add_monoid⦄⦄⦄⦄
-                mathlib.Core.Prelude.Unit.unit n
-              ≡ᵖ 𝟘
-                  {α = ◌→₀◌ (Unit {0}) ℕ
-                    ⦃zeroβ = AddZero-to_zero {M = ℕ}
-                      ⦃i = AddZeroClass.to_add_zero {M = ℕ}
-                        ⦃i = AddMonoid.to_add_zero_class {M = ℕ}
-                          ⦃i = mathlib.Algebra.Group.Monoid.AddCommMonoid-to_add_monoid {M = ℕ}
-                            ⦃i = Nat.add_comm_monoid⦄⦄⦄⦄⦄}
-                  ⦃i = AddZero-to_zero
-                    {M = ◌→₀◌ (Unit {0}) ℕ
-                      ⦃zeroβ = AddZero-to_zero {M = ℕ}
-                        ⦃i = AddZeroClass.to_add_zero {M = ℕ}
-                          ⦃i = AddMonoid.to_add_zero_class {M = ℕ}
-                            ⦃i = mathlib.Algebra.Group.Monoid.AddCommMonoid-to_add_monoid {M = ℕ}
-                              ⦃i = Nat.add_comm_monoid⦄⦄⦄⦄⦄}
-                    ⦃i = AddZeroClass.to_add_zero
-                      {M = ◌→₀◌ (Unit {0}) ℕ
-                        ⦃zeroβ = AddZero-to_zero {M = ℕ}
-                          ⦃i = AddZeroClass.to_add_zero {M = ℕ}
-                            ⦃i = AddMonoid.to_add_zero_class {M = ℕ}
-                              ⦃i = mathlib.Algebra.Group.Monoid.AddCommMonoid-to_add_monoid {M = ℕ}
-                                ⦃i = Nat.add_comm_monoid⦄⦄⦄⦄⦄}
-                      ⦃i = Finsupp.add_zero_class {ι = Unit {0}} ⦃cι = PUnit.coded {0}⦄ {M = ℕ}
-                        ⦃cM = ℕ_coded⦄
-                        ⦃azM = AddMonoid.to_add_zero_class {M = ℕ}
-                          ⦃i = mathlib.Algebra.Group.Monoid.AddCommMonoid-to_add_monoid {M = ℕ}
-                            ⦃i = Nat.add_comm_monoid⦄⦄⦄⦄⦄⦄}
-            (Eq.prop_intro (λ h. in_eq (Finsupp.single-eq-zero.0 (out_eq h)))
-              λ h. in_eq (Finsupp.single-eq-zero.1 (out_eq h)))
-            (λ _. refl)
-            λ _.
-              ap (λ (s : R). - a * s)
-                (sym (
-                  Finset.sum_nbij'
-                    (λ (p : ℕ × ℕ).
-                      (Finsupp.single Root.Unit.unit p.0, Finsupp.single Root.Unit.unit p.1))
-                    (λ (q : (Unit' →₀ ℕ) × (Unit' →₀ ℕ)).
-                      (⟦ q.0 ⟧ Root.Unit.unit, ⟦ q.1 ⟧ Root.Unit.unit))
-                    (λ p hp. rw (Finsupp.antidiagonal-single Root.Unit.unit n) (
-                      Finset.mem-map.1
-                        (∣ (p, (hp, unfold DFunLike.coe Embedding.prod_map in refl)) ∣₁)))
-                    hj (λ p _. jb p) ri λ p _. ite_congr (hlt p.1) (λ _. refl) λ _. refl))
+  pub coeff-log {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ (n : ℕ)
+      → coeff· n (log A) ≡ (if n ≡ᵖ 0 then 𝟘 else ⟦ algebra_map ℚ A ⟧ ((-# 1) ^ (n + 1) / ℕ↑ n))
+  unfolding DFunLike.coe log coeff
+  coeff-log n = simp coeff-mk
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ where
+    pub constant_coeff-log : constant_coeff· (log A) ≡ 𝟘
+    constant_coeff-log =
+        rw (← coeff-zero-eq-constant_coeff_apply, coeff-log, ite-eq_left (in_refl {A = ℕ}))
+
+    pub map-log {κ} :
+        {A' : Type κ} ⦃cA' : Coded A'⦄ ⦃rA' : CommRing A'⦄ ⦃algA' : Algebra ℚ A'⦄ (f : A →+* A')
+        → ⟦ map f ⟧ (log A) ≡ log A'
+    map-log f = ext λ n.
+        rw (coeff-map f n (log A), coeff-log, coeff-log)
+          (by_em (El (n ≡ᵖ 0))
+            (λ h. rw (ite-eq_left {c = n ≡ᵖ 0} {h = Nat.decidable_eq n 0} h,
+              ite-eq_left {c = n ≡ᵖ 0} {h = Nat.decidable_eq n 0} h, map-zero f))
+            λ h. rw (ite-eq_right {c = n ≡ᵖ 0} {h = Nat.decidable_eq n 0} h,
+              ite-eq_right {c = n ≡ᵖ 0} {h = Nat.decidable_eq n 0} h,
+              RingHom.map-Rat-algebra_map f))
+
+    pub coeff-one-log : coeff· 1 (log A) ≡ 𝟙
+    coeff-one-log = simp (coeff-log, Even.neg-pow {α = ℚ} Even.two, one-pow {M = ℚ} _,
+        div_self {G₀ = ℚ} (one-ne-zero ⦃h = NeZero.one⦄), map-one {M = ℚ} {N = A} {F = ℚ →+* A} _)
+
+    pub order-log : ⦃ntA : Nontrivial A⦄ → order (log A) ≡ 𝟙
+    order-log = rw (← Nat.cast-one {R = ℕ∞}) (
+        order-eq_nat.1 (λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym coeff-one-log ∙ e),
+          λ i hi. rw (Nat.lt-one_iff.0 hi, coeff-log 0, ite-eq_left in_refl)))
+
+    -- The derivative of log(1+X) is the geometric series 1 - X + X² - X³ + ⋯ = 1/(1+X).
+    pub derivative-log : ⟦ derivative {R = A} ⟧ (log A) ≡ mk ((- 𝟙) ^◌)
+    derivative-log = ext λ n.
+        rw (coeff-derivative, coeff-log, coeff-mk, cast n, ← map-mul (algebra_map ℚ A))
+          (ap (λ x. ⟦ algebra_map ℚ A ⟧ x) (hq n)
+            ∙ rw (map-pow (algebra_map ℚ A), map-neg (algebra_map ℚ A),
+                map-nat_cast (algebra_map ℚ A) 1, Nat.cast-one {R = A}))
       where
-        jb : (p : ℕ × ℕ)
-            → (⟦ Finsupp.single Root.Unit.unit p.0 ⟧ Root.Unit.unit,
-                ⟦ Finsupp.single Root.Unit.unit p.1 ⟧ Root.Unit.unit)
-              ≡ p
-        jb p = rw (Finsupp.single-eq_same, Finsupp.single-eq_same) Prod.mk-eta
+        cast : (n : ℕ) → ℕ↑ n + 𝟙 ≡ ⟦ algebra_map ℚ A ⟧ (ℕ↑ n + 𝟙)
+        cast n = sym (
+            map-add (algebra_map ℚ A) (ℕ↑ n) 𝟙
+            ∙ ap₂ (λ a b. a + b) (map-nat_cast (algebra_map ℚ A) n) (map-one (algebra_map ℚ A)))
 
-        mi : (q : (Unit' →₀ ℕ) × (Unit' →₀ ℕ))
-            → ◌∈◌ {α = (Unit' →₀ ℕ) × (Unit' →₀ ℕ)} q
-                (antidiagonal (Finsupp.single Root.Unit.unit n))
-            → ∃ λ (p : ℕ × ℕ).
-              p ∈ antidiagonal n
-              × (Finsupp.single Root.Unit.unit p.0, Finsupp.single Root.Unit.unit p.1) ≡ q
-        mi q hq =
-            ∥∥₁_map (Finset.mem-map.0 (rw (Finsupp.antidiagonal-single Root.Unit.unit n) at hq))
-              λ (p, hp). (p, (hp.0, unfold DFunLike.coe Embedding.prod_map in hp.1))
+        hq : (n : ℕ) → ((-# 1) ^ (n + 1 + 1) / ℕ↑ (n + 1)) * (ℕ↑ {R = ℚ} n + 𝟙) ≡ (-# 1) ^ n
+        hq n =
+            rw (pow-succ {M = ℚ}, pow-succ, Nat.cast-succ {R = ℚ} n)
+              (field_simp (in_field' ℚ ⨾ Nat.cast-add-one-ne-zero {R = ℚ} n) (reify terms) found tt)
 
-        hj : (q : (Unit' →₀ ℕ) × (Unit' →₀ ℕ))
-            → ◌∈◌ {α = (Unit' →₀ ℕ) × (Unit' →₀ ℕ)} q
-                (antidiagonal (Finsupp.single Root.Unit.unit n))
-            → ◌∈◌ {α = ℕ × ℕ} (⟦ q.0 ⟧ Root.Unit.unit, ⟦ q.1 ⟧ Root.Unit.unit) (antidiagonal n)
-        hj q hq =
-            obtain (mi q hq)
-              λ p hp. rw (← hp.1) (subst (λ (r : ℕ × ℕ). r ∈ antidiagonal n) (sym (jb p)) hp.0)
+    -- The derivative of log(1+X) is the inverse of `𝟙 + X`.
+    pub derivative-log-mul-one-add-X : ⟦ derivative {R = A} ⟧ (log A) * (𝟙 + X) ≡ 𝟙
+    derivative-log-mul-one-add-X = rw (derivative-log, mk-neg-one-pow-mul-one-add-eq-one A)
 
-        ri : (q : (Unit' →₀ ℕ) × (Unit' →₀ ℕ))
-            → ◌∈◌ {α = (Unit' →₀ ℕ) × (Unit' →₀ ℕ)} q
-                (antidiagonal (Finsupp.single Root.Unit.unit n))
-            → (Finsupp.single Root.Unit.unit (⟦ q.0 ⟧ Root.Unit.unit),
-                Finsupp.single Root.Unit.unit (⟦ q.1 ⟧ Root.Unit.unit))
-              ≡ q
-        ri q hq = obtain (mi q hq) λ p hp. rw (← hp.1) (
-            ap
-              (λ (r : ℕ × ℕ).
-                (Finsupp.single Root.Unit.unit r.0, Finsupp.single Root.Unit.unit r.1))
-              (jb p))
+    -- `log_of f` is log(1+X) substituted at `f - 𝟙`, i.e., (f-1) - (f-1)²/2 + (f-1)³/3 -
+    -- ⋯.
+    unfoldable pub log_of : (f : A ⟦X⟧) → A ⟦X⟧
+    log_of f = subst (f - 𝟙) (log A)
 
-        lel : (x y : ℕ) → Finsupp.single Root.Unit.unit x ≤ Finsupp.single Root.Unit.unit y ↔ x ≤ y
-        lel x y =
-            let h : Finsupp.single Root.Unit.unit x ≤ Finsupp.single Root.Unit.unit y
-                ↔ x ≤ ⟦ Finsupp.single Root.Unit.unit y ⟧ Root.Unit.unit =
-              Finsupp.single-le_iff in
-            rw Finsupp.single-eq_same at h
+    pub log_of-eq : (f : A ⟦X⟧) → log_of f ≡ subst (f - 𝟙) (log A)
+    unfolding log_of subst
+    log_of-eq f = refl
 
-        hlt : (m : ℕ)
-            → (m <ᵖ n) ≡ (Finsupp.single Root.Unit.unit m <ᵖ Finsupp.single Root.Unit.unit n)
-        hlt m =
-            Eq.prop_intro
-              (λ h.
-                lt_iff_le-not-ge.1
-                  ((lel m n).1 (le_of_lt h), λ h2. not-le_of_gt h ((lel n m).0 h2)))
-              λ h.
-                let (u, v) = lt_iff_le-not-ge.0 h in
-                lt_iff_le-not-ge.1 ((lel m n).0 u, λ h2. v ((lel n m).1 h2))
+    pub constant_coeff-log_of :
+        {f : A ⟦X⟧} (hf : constant_coeff· f ≡ 𝟙) → constant_coeff· (log_of f) ≡ 𝟘
+    unfolding MvPowerSeries.constant_coeff constant_coeff
+    constant_coeff-log_of {f} hf = rw (log_of-eq f) (
+        constant_coeff-subst-eq-zero
+          (rw (map-sub {G = A ⟦X⟧} {H = A} {F = A ⟦X⟧ →+* A} MvPowerSeries.constant_coeff f 𝟙,
+            map-one {M = A ⟦X⟧} {N = A} {F = A ⟦X⟧ →+* A} MvPowerSeries.constant_coeff,
+            ← constant_coeff-eq f, hf, sub_self {G = A} 𝟙))
+          (log A) constant_coeff-log)
 
-    -- A formal power series is invertible if the constant coefficient is invertible.
-    unfoldable pub inv_of_unit : (φ : R ⟦X⟧) (u : R ˣ) → R ⟦X⟧
-    inv_of_unit φ u = MvPowerSeries.inv_of_unit φ u
+  pub mod HasSubst where
+    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ where
+      -- ## Substitution
 
-    pub coeff-inv_of_unit : (n : ℕ) (φ : R ⟦X⟧) (u : R ˣ)
-        → coeff· n (inv_of_unit φ u) ≡ (
-            if n ≡ᵖ 0
-            then (u ⁻¹).val
-            else - (u ⁻¹).val
-              * ∑∈
-                  (antidiagonal n)
-                  λ x. if x.1 <ᵖ n then coeff· x.0 φ * coeff· x.1 (inv_of_unit φ u) else 𝟘)
-    unfolding MvPowerSeries.inv_of_unit inv-aux inv_of_unit
-    coeff-inv_of_unit n φ u = coeff-inv_aux n (u ⁻¹).val φ
+      pub log : HasSubst (PowerSeries.log A)
+      log = of_constant_coeff-zero' constant_coeff-log
 
-    pub constant_coeff-inv_of_unit :
-        (φ : R ⟦X⟧) (u : R ˣ) → constant_coeff· (inv_of_unit φ u) ≡ (u ⁻¹).val
-    constant_coeff-inv_of_unit φ u =
-        rw (← coeff-zero-eq-constant_coeff_apply, coeff-inv_of_unit, ite-eq_left in_refl)
+      pub exp-sub-one : HasSubst (exp A - 𝟙)
+      exp-sub-one = of_constant_coeff-zero' (
+          rw (map-sub {G = A ⟦X⟧} {H = A} {F = (A ⟦X⟧) →+* A}, constant_coeff-exp {A = A},
+              map-one {M = A ⟦X⟧} {N = A} {F = (A ⟦X⟧) →+* A} (constant_coeff {R = A}),
+              sub_self {G = A})
+            refl)
 
-    pub mul-inv_of_unit :
-        (φ : R ⟦X⟧) (u : R ˣ) (h : constant_coeff· φ ≡ u.val) → φ * inv_of_unit φ u ≡ 𝟙
-    unfolding inv_of_unit constant_coeff
-    mul-inv_of_unit φ u h = MvPowerSeries.mul-inv_of_unit φ u h
+  pub log_of-one-add-X {ℓ} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ → log_of (𝟙 + X) ≡ log A
+  log_of-one-add-X A =
+      rw (log_of-eq {A = A}, add-sub_cancel_left {G = MvPowerSeries Unit A}, X-subst)
 
-    pub inv_of_unit-mul :
-        (φ : R ⟦X⟧) (u : R ˣ) (h : constant_coeff· φ ≡ u.val) → inv_of_unit φ u * φ ≡ 𝟙
-    unfolding inv_of_unit constant_coeff
-    inv_of_unit-mul φ u h = simp MvPowerSeries.inv_of_unit-mul
+  -- ## Log and exp as inverses
 
-    pub IsUnit-iff_constant_coeff : {φ : R ⟦X⟧} → IsUnit φ ↔ IsUnit (constant_coeff· φ)
+  pub eq_of_derivative-mul-one-add-X-eq_self {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃udA : HasUniqueDiv A⦄ {g : A ⟦X⟧}
+      (hderiv : ⟦ derivative {R = A} ⟧ g * (𝟙 + X) ≡ g)
+      → g ≡ constant_coeff· g • (𝟙 + X)
+  eq_of_derivative-mul-one-add-X-eq_self {A} {g} hderiv =
+      sym (mul-one g)
+      ∙ ap (g *◌) (sym (inv_of-mul_self (𝟙 + X) ⦃inva = inv⦄))
+      ∙ sym (mul_assoc g inv.inv_of (𝟙 + X))
+      ∙ ap (◌* (𝟙 + X)) key
+      ∙ sym (smul-eq-C-mul _ _)
+    where
+      hccu : ⟦ constant_coeff {R = A} ⟧ (𝟙 + X) ≡ 𝟙
+      hccu =
+          map-add (constant_coeff {R = A}) 𝟙 X
+          ∙ ap₂ ◌+◌ (map-one (constant_coeff {R = A})) constant_coeff-X
+          ∙ add-zero 𝟙
+
+      inv : Invertible (𝟙 + X {R = A})
+      inv =
+          IsUnit.invertible (IsUnit-iff_constant_coeff.1 (Root.subst IsUnit (sym hccu) IsUnit.one))
+
+      hcu : ⟦ constant_coeff {R = A} ⟧ inv.inv_of ≡ 𝟙
+      hcu =
+          sym (one-mul (⟦ constant_coeff {R = A} ⟧ inv.inv_of))
+          ∙ ap (◌* ⟦ constant_coeff {R = A} ⟧ inv.inv_of) (sym hccu)
+          ∙ sym (map-mul (constant_coeff {R = A}) _ inv.inv_of)
+          ∙ ap (λ z. ⟦ constant_coeff {R = A} ⟧ z) (mul-inv_of_self _ ⦃inva = inv⦄)
+          ∙ map-one (constant_coeff {R = A})
+
+      hg : g * inv.inv_of ≡ ⟦ derivative {R = A} ⟧ g
+      hg =
+          ap (◌* inv.inv_of) (sym hderiv)
+          ∙ mul_assoc _ _ inv.inv_of
+          ∙ ap (⟦ derivative {R = A} ⟧ g *◌) (mul-inv_of_self _ ⦃inva = inv⦄)
+          ∙ mul-one _
+
+      ring0 : g * (- inv.inv_of ^ₙ 2) + inv.inv_of * (g * inv.inv_of) ≡ 𝟘
+      ring0 = by_ring (reify terms) tt
+
+      key : g * inv.inv_of ≡ ⟦ C {R = A} ⟧ (⟦ constant_coeff {R = A} ⟧ g)
+      key =
+          derivative-ext
+            (Derivation.leibniz derivative g inv.inv_of
+              ∙ ap₂ ◌+◌
+                  (smul-eq-mul g _
+                    ∙ ap (g *◌) (
+                        derivative-inv_of _ ⦃invf = inv⦄
+                        ∙ ap ((- inv.inv_of ^ₙ 2) *◌) (
+                            map-add derivative 𝟙 X
+                            ∙ ap₂ ◌+◌ derivative-one derivative-X
+                            ∙ zero-add 𝟙)
+                        ∙ mul-one _))
+                  (smul-eq-mul inv.inv_of _ ∙ ap (inv.inv_of *◌) (sym hg))
+              ∙ ring0
+              ∙ sym derivative-C)
+            (map-mul (constant_coeff {R = A}) g inv.inv_of
+              ∙ ap (⟦ constant_coeff {R = A} ⟧ g *◌) hcu
+              ∙ mul-one _
+              ∙ sym (constant_coeff-C _))
+
+  mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algA : Algebra ℚ A⦄ where
+    pub subst-exp-log : subst (log A) (exp A) ≡ 𝟙 + X
     unfolding constant_coeff
-    IsUnit-iff_constant_coeff = simp MvPowerSeries.IsUnit-iff_constant_coeff Iff.rfl
+    subst-exp-log =
+        let hd : ⟦ derivative {R = A} ⟧ (subst (log A) (exp A)) * (𝟙 + X) ≡ subst (log A) (exp A) =
+          ap (◌* (𝟙 + X)) (
+            derivative-subst HasSubst.log
+            ∙ ap (λ u. subst (log A) u * ⟦ derivative {R = A} ⟧ (log A)) (derivative-exp A))
+          ∙ mul_assoc _ _ _
+          ∙ ap (subst (log A) (exp A) *◌) derivative-log-mul-one-add-X
+          ∙ mul-one _ in
+        let hc : ⟦ constant_coeff {R = A} ⟧ (subst (log A) (exp A)) ≡ 𝟙 =
+          constant_coeff-subst_of_constant_coeff-zero constant_coeff-log (exp A)
+          ∙ ap ⟦ algebra_map A A ⟧ constant_coeff-exp
+          ∙ map-one (algebra_map A A) in
+        eq_of_derivative-mul-one-add-X-eq_self ⦃udA = HasUniqueDiv.of_Module_rat A⦄ hd
+        ∙ ap (◌• (𝟙 + X)) hc
+        ∙ one-smul A _
 
-    -- Two ways of removing the constant coefficient of a power series are the same.
-    pub sub-const-eq-shift-mul-X :
-        (φ : R ⟦X⟧) → φ - C· (constant_coeff· φ) ≡ mk (λ p. coeff· (p + 1) φ) * X
-    sub-const-eq-shift-mul-X φ = sub-eq_iff_eq-add.1 (eq-shift-mul-X-add-const φ)
+    pub subst-log-exp-sub-one : subst (exp A - 𝟙) (log A) ≡ X
+    unfolding Nat.factorial
+    subst-log-exp-sub-one =
+        let e : coeff· 1 (exp A - 𝟙) ≡ 𝟙 =
+          simp (map-sub {G = A ⟦X⟧} {H = A} (coeff 1), coeff-exp, coeff-one, sub-zero {G = A},
+              div_self {G₀ = ℚ} (one-ne-zero ⦃h = NeZero.one⦄), map-one {M = ℚ} _)
+            refl in
+        let r : 𝟙 + X - 𝟙 ≡ X = by_ring (reify terms) tt in
+        subst-eq-X_of_subst-eq-X (exp A - 𝟙)
+          (map-sub constant_coeff (exp A) 𝟙
+            ∙ ap₂ ◌-◌ constant_coeff-exp (map-one constant_coeff)
+            ∙ sub_self 𝟙)
+          (mathlib.Prelude.Base.subst IsUnit (sym e) IsUnit.one) HasSubst.log
+          (subst-sub HasSubst.log (exp A) 𝟙
+            ∙ ap₂ ◌-◌ subst-exp-log (
+                fun_ext⁻ (sym (coe-subst_alg_hom {R = A} HasSubst.log)) 𝟙
+                ∙ map-one (subst_alg_hom HasSubst.log))
+            ∙ r)
 
-    pub sub-const-eq-X-mul-shift :
-        (φ : R ⟦X⟧) → φ - C· (constant_coeff· φ) ≡ X * mk λ p. coeff· (p + 1) φ
-    sub-const-eq-X-mul-shift φ = sub-eq_iff_eq-add.1 (eq-X-mul-shift-add-const φ)
-
-  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ where
-    -- The inverse 1/f of a power series f defined over a field
-    abbrev pub inv : k ⟦X⟧ → k ⟦X⟧
-    inv a = MvPowerSeries.inv a
-
-    pub inv-eq-inv_aux : (φ : k ⟦X⟧) → φ ⁻¹ ≡ inv-aux ((constant_coeff· φ) ⁻¹) φ
-    unfolding MvPowerSeries.inv inv-aux constant_coeff
-    inv-eq-inv_aux φ = refl
-
-    pub coeff-inv : (n : ℕ) (φ : k ⟦X⟧)
-        → coeff· n (φ ⁻¹) ≡ (
-            if n ≡ᵖ 0
-            then (constant_coeff· φ) ⁻¹
-            else - (constant_coeff· φ) ⁻¹
-              * ∑∈ (antidiagonal n) λ x. if x.1 <ᵖ n then coeff· x.0 φ * coeff· x.1 (φ ⁻¹) else 𝟘)
-    coeff-inv n φ = rw (inv-eq-inv_aux φ, coeff-inv_aux n)
-
-    pub constant_coeff-inv : (φ : k ⟦X⟧) → constant_coeff· (φ ⁻¹) ≡ (constant_coeff· φ) ⁻¹
-    unfolding constant_coeff
-    constant_coeff-inv φ = simp MvPowerSeries.constant_coeff-inv
-
-    pub inv-eq-zero : {φ : k ⟦X⟧} → φ ⁻¹ ≡ 𝟘 ↔ constant_coeff· φ ≡ 𝟘
-    unfolding constant_coeff
-    inv-eq-zero = MvPowerSeries.inv-eq-zero
-
-    pub zero-inv : (𝟘 {α = k ⟦X⟧}) ⁻¹ ≡ 𝟘
-    zero-inv = MvPowerSeries.zero-inv
-
-    pub inv_of_unit-eq : (φ : k ⟦X⟧) (h : constant_coeff· φ ≢ 𝟘)
-        → inv_of_unit φ (Units.mk0 (constant_coeff· φ) h) ≡ φ ⁻¹
-    unfolding MvPowerSeries.constant_coeff MvPowerSeries.inv MvPowerSeries.inv_of_unit inv_of_unit
-        constant_coeff Units.mk0
-    inv_of_unit-eq φ h = refl
-
-    pub inv_of_unit-eq' :
-        (φ : k ⟦X⟧) (u : k ˣ) (h : constant_coeff· φ ≡ u.val) → inv_of_unit φ u ≡ φ ⁻¹
-    unfolding inv_of_unit constant_coeff
-    inv_of_unit-eq' φ u h = MvPowerSeries.inv_of_unit-eq' φ u h
-
-    pub mul-inv_cancel : (φ : k ⟦X⟧) (h : constant_coeff· φ ≢ 𝟘) → φ * φ ⁻¹ ≡ 𝟙
-    unfolding constant_coeff
-    mul-inv_cancel φ h = MvPowerSeries.mul-inv_cancel φ h
-
-    pub inv-mul_cancel : (φ : k ⟦X⟧) (h : constant_coeff· φ ≢ 𝟘) → φ ⁻¹ * φ ≡ 𝟙
-    unfolding constant_coeff
-    inv-mul_cancel φ h = simp MvPowerSeries.inv-mul_cancel
-
-    pub eq-mul-inv_iff_mul-eq :
-        {φ₁ φ₂ φ₃ : k ⟦X⟧} (h : constant_coeff· φ₃ ≢ 𝟘) → φ₁ ≡ φ₂ * φ₃ ⁻¹ ↔ φ₁ * φ₃ ≡ φ₂
-    unfolding DFunLike.coe constant_coeff
-    eq-mul-inv_iff_mul-eq h = simp MvPowerSeries.eq-mul-inv_iff_mul-eq Iff.rfl
-
-    pub eq-inv_iff_mul-eq-one : {φ ψ : k ⟦X⟧} (h : constant_coeff· ψ ≢ 𝟘) → φ ≡ ψ ⁻¹ ↔ φ * ψ ≡ 𝟙
-    unfolding DFunLike.coe constant_coeff
-    eq-inv_iff_mul-eq-one h = simp MvPowerSeries.eq-inv_iff_mul-eq-one Iff.rfl
-
-    pub inv-eq_iff_mul-eq-one : {φ ψ : k ⟦X⟧} (h : constant_coeff· ψ ≢ 𝟘) → ψ ⁻¹ ≡ φ ↔ φ * ψ ≡ 𝟙
-    unfolding DFunLike.coe constant_coeff
-    inv-eq_iff_mul-eq-one h = simp MvPowerSeries.inv-eq_iff_mul-eq-one Iff.rfl
-
-    pub mul-inv_rev : (φ ψ : k ⟦X⟧) → (φ * ψ) ⁻¹ ≡ ψ ⁻¹ * φ ⁻¹
-    mul-inv_rev φ ψ = MvPowerSeries.mul-inv_rev _ _
-
-    pub inv-pow : (φ : k ⟦X⟧) (n : ℕ) → φ ⁻¹ ^ n ≡ (φ ^ n) ⁻¹
-    inv-pow φ n = MvPowerSeries.inv-pow _ _
-
-    pub C-inv : (r : k) → (C· r) ⁻¹ ≡ C· (r ⁻¹)
-    unfolding C
-    C-inv r = simp MvPowerSeries.C-inv
-
-    pub X-inv : (X {R = k}) ⁻¹ ≡ 𝟘
-    unfolding X
-    X-inv = MvPowerSeries.X-inv _
-
-    pub smul-inv : (r : k) (φ : k ⟦X⟧) → (r • φ) ⁻¹ ≡ r ⁻¹ • φ ⁻¹
-    smul-inv r φ = MvPowerSeries.smul-inv _ _
-
-    -- `first_unit_coeff` is the non-zero coefficient whose index is
-    -- `PowerSeries.order f`, seen as a unit of the field. It is obtained using
-    -- `PowerSeries.div_x_pow_order`.
-    unfoldable pub first_unit_coeff : {f : k ⟦X⟧} (hf : f ≢ 𝟘) → k ˣ
-    first_unit_coeff {f} hf =
-        unit_of_invertible (constant_coeff· (div_x_pow_order f))
-          ⦃inva = invertible_of_nonzero
-            ((Root.Iff.not constant_coeff-div_x_pow_order-eq-zero_iff).1 hf)⦄
-
-    -- `inv_divided_by_x_pow_order` is the inverse of the element obtained by diving a
-    -- non-zero power series by the largest power of `X` dividing it. Useful to create a unit.
-    unfoldable pub inv_divided_by_x_pow_order : {f : k ⟦X⟧} (hf : f ≢ 𝟘) → k ⟦X⟧
-    inv_divided_by_x_pow_order {f} hf = inv_of_unit (div_x_pow_order f) (first_unit_coeff hf)
-
-    pub inv_divided_by_x_pow_order-right_inv :
-        {f : k ⟦X⟧} (hf : f ≢ 𝟘) → div_x_pow_order f * inv_divided_by_x_pow_order hf ≡ 𝟙
-    unfolding inv_divided_by_x_pow_order first_unit_coeff unit_of_invertible
-    inv_divided_by_x_pow_order-right_inv hf = mul-inv_of_unit _ _ refl
-
-    pub inv_divided_by_x_pow_order-left_inv :
-        {f : k ⟦X⟧} (hf : f ≢ 𝟘) → inv_divided_by_x_pow_order hf * div_x_pow_order f ≡ 𝟙
-    unfolding inv_divided_by_x_pow_order first_unit_coeff unit_of_invertible
-    inv_divided_by_x_pow_order-left_inv hf = mul_comm _ _ ∙ mul-inv_of_unit _ _ refl
-
-    -- `unit_of_divided_by_x_pow_order` is the unit power series obtained by dividing a
-    -- non-zero power series by the largest power of `X` that divides it.
-    unfoldable pub unit_of_divided_by_x_pow_order : (f : k ⟦X⟧) → k ⟦X⟧ ˣ
-    unit_of_divided_by_x_pow_order f =
-        diteᶜ (f ≡ᵖ 𝟘) (λ _. 𝟙)
-          λ hf. record {
-            val = div_x_pow_order f;
-            inv = inv_divided_by_x_pow_order {f = f} (dec hf);
-            val_inv' = in_eq (inv_divided_by_x_pow_order-right_inv {f = f} (dec hf));
-            inv_val' = in_eq (inv_divided_by_x_pow_order-left_inv {f = f} (dec hf));
-          }
-
-    pub IsUnit-divided_by_X-pow-order : {f : k ⟦X⟧} (hf : f ≢ 𝟘) → IsUnit (div_x_pow_order f)
-    unfolding unit_of_divided_by_x_pow_order
-    IsUnit-divided_by_X-pow-order {f} hf = IsUnit.fold (
-        ∣ (unit_of_divided_by_x_pow_order f,
-          ap (λ (u : k ⟦X⟧ ˣ). u.val)
-            (dite-eq_right {h = Classical.prop_decidable _} (λ e. hf (dec e)) {t = λ _. 𝟙})) ∣₁)
-
-    pub unit_of_divided_by_x_pow_order_nonzero :
-        {f : k ⟦X⟧} (hf : f ≢ 𝟘) → (unit_of_divided_by_x_pow_order f).val ≡ div_x_pow_order f
-    unfolding unit_of_divided_by_x_pow_order
-    unit_of_divided_by_x_pow_order_nonzero hf = simp (dite-eq_right λ x. hf (dec x))
-
-    pub unit_of_divided_by_x_pow_order-zero : unit_of_divided_by_x_pow_order 𝟘 ≡ 𝟙
-    unfolding unit_of_divided_by_x_pow_order
-    unit_of_divided_by_x_pow_order-zero =
-        rw (dite-eq_left {h = classical} (in_refl {a = 𝟘 {α = k ⟦X⟧}}))
-
-    pub eq-divided_by_X-pow-order-Iff-Unit :
-        {f : k ⟦X⟧} (hf : f ≢ 𝟘) → f ≡ div_x_pow_order f ↔ IsUnit f
-    eq-divided_by_X-pow-order-Iff-Unit {f} hf =
-        (λ h. subst IsUnit (sym h) (IsUnit-divided_by_X-pow-order hf),
-          λ h.
-            sym (X-pow-order-mul-div_x_pow_order {f = f})
-            ∙ ap (λ n. X ^ₙ n * div_x_pow_order f)
-                (ap ENat.to_nat (order-zero_of_IsUnit ⦃ntR = LocalRing.IsLocalRing-to_nontrivial⦄ h)
-                  ∙ ENat.to_nat-zero)
-            ∙ ap (◌* div_x_pow_order f) (pow-zero X)
-            ∙ one-mul (div_x_pow_order f))
-
-  instance pub map-is_local_hom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      (f : R →+* S) ⦃lhf : IsLocalHom R S f⦄
-      → IsLocalHom (R ⟦X⟧) (S ⟦X⟧) (map f)
-  unfolding map
-  map-is_local_hom f = MvPowerSeries.map-is_local_hom f
-
-  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ where
-    pub has_unit_mul_pow_irreducible_factorization :
-        IsDiscreteValuationRing.HasUnitMulPowIrreducibleFactorization (k ⟦X⟧)
-    has_unit_mul_pow_irreducible_factorization =
-        IsDiscreteValuationRing.HasUnitMulPowIrreducibleFactorization.fold (
-          ∣ (X, (X-Irreducible,
-            λ f hf. ∣ (ENat.to_nat (order f),
-              Associated.fold (
-                ∣ (unit_of_divided_by_x_pow_order f,
-                  rw (unit_of_divided_by_x_pow_order_nonzero hf)
-                    X-pow-order-mul-div_x_pow_order) ∣₁)) ∣₁)) ∣₁)
-
-    instance pub unique_factorization_monoid : UniqueFactorizationMonoid (k ⟦X⟧)
-    unique_factorization_monoid =
-        IsDiscreteValuationRing.HasUnitMulPowIrreducibleFactorization.to_unique_factorization_monoid
-          has_unit_mul_pow_irreducible_factorization
-
-    instance pub is_discrete_valuation_ring : IsDiscreteValuationRing (k ⟦X⟧)
-    is_discrete_valuation_ring =
-        IsDiscreteValuationRing.of_has_unit_mul_pow_irreducible_factorization
-          has_unit_mul_pow_irreducible_factorization
-
-    -- The maximal ideal of `k ⟦X⟧` is generated by `X`.
-    pub maximal_ideal-eq-span-X : IsLocalRing.maximal_ideal (k ⟦X⟧) ≡ Ideal.span ｛ X ｝ˢ
-    unfolding DFunLike.coe LinearMap.proj MvPowerSeries.coeff MvPowerSeries.constant_coeff
-        constant_coeff ◌≤ᵖ◌
-    maximal_ideal-eq-span-X =
-        let hX : Ideal.IsMaximal (Ideal.span ｛ X {R = k} ｝ˢ) =
-          Ideal.IsMaximal.iff.1
-            (simp (Ideal.mem-span-singleton {α = k ⟦X⟧} {x = _}) (Prime.not-dvd-one X-Prime),
-              λ I f hI hfX hfI.
-                let c : k ⟦X⟧ = C· (f 𝟘) in
-                (Ideal.eq-top_iff_one I).0 (
-                  Ideal.eq-top_of_IsUnit-mem I
-                    (subst (λ z. z ∈ I) (sub-sub_cancel f c)
-                      (Ideal.sub-mem I {b = f - c} hfI (
-                        hI
-                        ⬝ (f - c)
-                        ⬝ (Ideal.mem-span-singleton {y = X}).1 (
-                            X-dvd_iff.1 (
-                              rw (map-sub {G = k ⟦X⟧} {H = k} {F = k ⟦X⟧ →+* k} _, constant_coeff-C,
-                                  ← coeff-zero-eq-constant_coeff_apply)
-                                (sub-eq-zero.1 (rw (coeff-zero-eq-constant_coeff {R = k}))))))))
-                    (IsUnit.map (C {R = k}) (
-                      Ne.is_unit {a = f 𝟘} λ a.
-                        (rw (Ideal.mem-span-singletonᵖ {α = k ⟦X⟧} {x = _}, X-dvd_iffᵖ) at hfX)
-                          (in_eq a))))) in
-        rw (IsLocalRing.eq-maximal_ideal hX) refl
-
-    instance abbrev pub strong_normalization_monoid : StrongNormalizationMonoid (k ⟦X⟧)
-    strong_normalization_monoid =
-        StrongNormalizationMonoid.of_defaults (λ f. (unit_of_divided_by_x_pow_order f) ⁻¹)
-          (in_eq (simp unit_of_divided_by_x_pow_order-zero refl))
-          (λ _ _ hf hg.
-            simp (← mul-inv {α = k ⟦X⟧ ˣ} _, inv_inj {G = k ⟦X⟧ ˣ} {a = _}, decode)
-              (simp (Units.ext_iff, Units.val-mul,
-                unit_of_divided_by_x_pow_order_nonzero (mul-ne-zero hf hg),
-                unit_of_divided_by_x_pow_order_nonzero hf,
-                unit_of_divided_by_x_pow_order_nonzero hg, ← div_x_pow_order-mul)))
-          let instance ifk = LocalRing.IsLocalRing-to_nontrivial {R = k} in
-            λ u.
-              let h₀ : IsUnit u.val = IsUnit.fold (∣ (u, refl) ∣₁) in
-              in_eq (
-                (inv_inj {a = unit_of_divided_by_x_pow_order u.val} {b = u}).1 (
-                  ↔_mpr Units.ext_iff (
-                    rw (unit_of_divided_by_x_pow_order_nonzero (IsUnit.ne-zero h₀))
-                      (sym (↔_mpr (eq-divided_by_X-pow-order-Iff-Unit (IsUnit.ne-zero h₀)) h₀)))))
-
-    pub norm_unit-X : norm_unit (X {R = k}) ≡ 𝟙
-    norm_unit-X =
-        let instance ifk = LocalRing.IsLocalRing-to_nontrivial {R = k} in
-        simp (inv-eq-one, ← Units.val-eq-one,
-          unit_of_divided_by_x_pow_order_nonzero {k = k} {f = X}
-            (simp (↔-false X-ne-zero, logic) tt),
-          div_x_pow_order-X)
-
-    pub X-eq-normalize_x : X {R = k} ≡ normalize X
-    unfolding normalize
-    X-eq-normalize_x = sym (ap (λ u'. X * u'.val) norm_unit-X ∙ mul-one X)
-
-    pub normalized-count-X-eq_of_coe : {P : k [X]} (hP : P ≢ 𝟘)
-        → let instance ik = classical_eq {α = k} in
-          Multiset.count ⦃dα = classical_eq⦄ X
-            (UniqueFactorizationMonoid.normalized_factors (Polynomial.to_power_series P))
-          ≡ Multiset.count 𝐗 (UniqueFactorizationMonoid.normalized_factors P)
-    normalized-count-X-eq_of_coe {P} hP =
-        let instance ik = classical_eq {α = k} in
-        let D = classical_eq {α = k ⟦X⟧} in
-        let Q = Polynomial.to_power_series P in
-        let e1 =
-          ap (λ x. ℕ↑ (Multiset.count ⦃dα = D⦄ x (UniqueFactorizationMonoid.normalized_factors Q)))
-            X-eq-normalize_x
-          ∙ sym (
-              UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors ⦃dR = D⦄
-                X-Irreducible λ h. hP (Polynomial.coe-eq-zero_iff.0 h)) in
-        let e2 =
-          ap (λ x. ℕ↑ (Multiset.count x (UniqueFactorizationMonoid.normalized_factors P)))
-            Polynomial.X-eq-normalize
-          ∙ sym (
-              UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors
-                Polynomial.Irreducible.X hP) in
-        eq_of_forall_le_iff λ c.
-          let M : (ℕ↑ c ≤ emultiplicity X Q) ↔ (ℕ↑ c ≤ emultiplicity 𝐗 P) =
-            let N : ((m : ℕ) → m < c → coeff· m Q ≡ 𝟘)
-                ↔ ((d : ℕ) → d < c → ⟦ Polynomial.coeff P ⟧ d ≡ 𝟘) =
-              (λ h m hm. sym (Polynomial.coeff-coe P m) ∙ h m hm,
-                λ h m hm. Polynomial.coeff-coe P m ∙ h m hm) in
-            Iff.trans (Iff.symm (pow-dvd_iff_le-emultiplicity)) (
-              Iff.trans X-pow-dvd_iff (
-                Iff.trans N (
-                  Iff.trans (Iff.symm (Polynomial.X-pow-dvd_iff {f = P}))
-                    (pow-dvd_iff_le-emultiplicity)))) in
-          Iff.trans (Iff.symm Nat.cast-le) (
-            Iff.trans
-              (subst
-                (λ (x : ENat).
-                  (◌≤◌ {α = ENat} (ℕ↑ c) (
-                    ℕ↑
-                      (Multiset.count ⦃dα = D⦄ X (UniqueFactorizationMonoid.normalized_factors Q))))
-                  ↔ (◌≤◌ (ℕ↑ c) x))
-                (sym e2)
-                (subst (λ (x : ENat). (◌≤◌ (ℕ↑ c) x) ↔ (◌≤◌ (ℕ↑ c) (emultiplicity 𝐗 P))) (sym e1)
-                  M))
-              Nat.cast-le)
-
-    pub ker-coeff-eq-max-Ideal : RingHom.ker· constant_coeff ≡ IsLocalRing.maximal_ideal (k ⟦X⟧)
-    ker-coeff-eq-max-Ideal = Ideal.ext λ x. Iff.trans RingHom.mem-ker (
-        Iff.trans (Iff.symm X-dvd_iff) (
-          subst (λ I. X ∣ x ↔ x ∈ I) (sym maximal_ideal-eq-span-X)
-            (Iff.symm Ideal.mem-span-singleton)))
-
-    -- The ring isomorphism between the residue field of the ring of power series valued in a field
-    -- `k` and `k` itself.
-    unfoldable pub residue_field_of_power_series : IsLocalRing.ResidueField (k ⟦X⟧) ≃+* k
-    unfolding IsLocalRing.ResidueField
-    residue_field_of_power_series =
-        let instance ifk = LocalRing.IsLocalRing-to_nontrivial {R = k} in
-        let instance ifk' = ValuationRing.is_local_ring k in
-        RingEquiv.trans (Ideal.quot_equiv_of_eq (in_eq (sym ker-coeff-eq-max-Ideal)))
-          (RingHom.quotient_ker_equiv_of_surjective {R = k ⟦X⟧} {S = k} constant_coeff_surj)
-
-pub from PowerSeries use
-    map-is_local_hom as PowerSeries-map-is_local_hom,
-    unique_factorization_monoid as PowerSeries-unique_factorization_monoid,
-    is_discrete_valuation_ring as PowerSeries-is_discrete_valuation_ring,
-    strong_normalization_monoid as PowerSeries-strong_normalization_monoid
+    pub log_of-exp : log_of (exp A) ≡ X
+    unfolding log_of
+    log_of-exp = subst-log-exp-sub-one
 
 -- ── rulesets
-pub ruleset simps = (PowerSeries.mul-inv_of_unit, PowerSeries.inv_divided_by_x_pow_order-right_inv,
-    PowerSeries.inv_divided_by_x_pow_order-left_inv,
-    PowerSeries.unit_of_divided_by_x_pow_order-zero, PowerSeries.C-inv, PowerSeries.inv-mul_cancel,
-    PowerSeries.constant_coeff-inv, PowerSeries.constant_coeff-inv_of_unit,
-    PowerSeries.inv_of_unit-eq, PowerSeries.mul-inv_cancel, PowerSeries.inv_of_unit-eq',
-    PowerSeries.inv_of_unit-mul, PowerSeries.X-inv)
+pub ruleset simps = (PowerSeries.coeff-log, PowerSeries.constant_coeff-log, PowerSeries.log_of-exp,
+    PowerSeries.log_of-one-add-X, PowerSeries.map-log)

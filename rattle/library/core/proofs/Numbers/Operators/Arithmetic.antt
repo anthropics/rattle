@@ -1,42 +1,35 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What goals need to know of a word's width.
+-- The goals that the generator leaves for checked indices and unwrap.
+from RattleGenerated.Prelude use ThisTarget
+mod Indices {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌^◌
+use Rattle.core.crate.needs {𝓁} as needs
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Target use
-    PointerSize, Target, address_space, bits32, bits64, signed_word, unsigned_word
-from RattleLanguage.Value use max_value, min_value, width
-from RattleSpecs.ThisTarget use ThisTarget, usize_bits
-from RattleStatements.ThisTarget use usize_bits_cases
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌≡◌
+pub option-impl-Option-T-unwrap : (x : needs.option-impl-Option-T-unwrap-subject.contract.Generics)
+    → needs.option-impl-Option-T-unwrap-needs x
+option-impl-Option-T-unwrap x = record {
+  abort-ends = λ _ _. grind;
+  abort-allowed = λ it _. it.in-None.is;
+  returns = λ it. it.in-Some.is;
+}
 
-abbrev pub HasWidth : Target → ℕ → Type 0
-HasWidth target bits =
-    (address_space target ≡ 2 ^ bits)
-    × (width (unsigned_word target) ≡ bits)
-    × (width (signed_word target) ≡ bits)
-    × (min_value (signed_word target) ≡ negsuc (2 ^ (bits - 1) - 1))
-    × (max_value (signed_word target) ≡ pos (2 ^ (bits - 1) - 1))
+pub slice-checked_index : (x : needs.slice-checked_index-subject.contract.Generics)
+    → needs.slice-checked_index-needs x
+slice-checked_index x = record {
+  abort-ends = λ _ _. grind;
+  abort-allowed = λ it cause. grind;
+  in_bounds-slice = λ it. grind;
+  returns = λ it. it.element-slice.is;
+}
 
-pub word_width : (target : Target) → HasWidth target 32 ⊎ HasWidth target 64
-word_width target =
-    let sized = λ (size : PointerSize). record target { pointer_size = size } in
-    elim target.pointer_size as (λ size. HasWidth (sized size) 32 ⊎ HasWidth (sized size) 64) [
-      | bits32 ↦ inl (refl, refl, refl, refl, refl)
-      | bits64 ↦ inr (refl, refl, refl, refl, refl)
-    ]
-
--- A goal's target has the width that clauses name.
-pub by_width {ℓ} : ⦃this : ThisTarget⦄ {P : Type ℓ} (target : Target)
-    → address_space target ≡ 2 ^ usize_bits
-    → (HasWidth target 32 → usize_bits ≡ 32 → P)
-    → (HasWidth target 64 → usize_bits ≡ 64 → P)
-    → P
-by_width target same narrow wide =
-    elim (word_width target) [
-      | inl word ↦ narrow word (grind only (word.0, same, usize_bits_cases))
-      | inr word ↦ wide word (grind only (word.0, same, usize_bits_cases))
-    ]
+pub slice-checked_index_mut : (x : needs.slice-checked_index_mut-subject.contract.Generics)
+    → needs.slice-checked_index_mut-needs x
+slice-checked_index_mut x = record {
+  abort-ends = λ _ _. grind;
+  abort-allowed = λ it cause. grind;
+  index_mut-requires = λ it. grind;
+  returns = λ it. it.index_mut.ensures.value;
+  returns-clause-writes_back = λ it. grind;
+}

@@ -1,148 +1,76 @@
 -- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Yury Kudryashov
+-- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo, Yury Kudryashov, Frédéric Dupuis,
+--   Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Restriction of scalars for continuous linear maps
---
--- In this file, we define and study `ContinuousLinearMap.restrict_scalars`, which reinterprets
--- a continuous `R`-linear map as a continuous `S`-linear map, for suitable `R` and `S`.
--- This is the continuous version of `LinearMap.restrict_scalars`.
+-- # The determinant of a continuous linear map.
 
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Algebra use encodings, modules, rings
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Instances.Parts.Ring use algebras, fields
+use mathlib.LinearAlgebra.Determinant.LinearEquiv
+use mathlib.LinearAlgebra.Determinant.LinearMap
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, LinearMap-fun_like-coe, Module,
-    Ring, RingHom-fun_like-coe, SMulCommClass, SMulZeroClass-to_smul, Semiring,
-    SubNegMonoid-to_add_monoid, ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Base use Coded, enc, recode, refl, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌≡◌, ⟦◌⟧
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, Algebra-id, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, Field, Field-to_comm_ring, InvOneClass-to_inv,
+    Module, Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_module, Ring-to_add_comm_group,
+    RingHomInvPair-ids, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, one-mul, ∏◌
+from mathlib.Prelude.Base use Coded, ap, fun_ext⁻, refl, sym, Π_coded, 𝟙, ◌*◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Topology use
-    ContinuousAdd, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_map_class,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    ContinuousLinearMap-has_smul, ContinuousLinearMap-neg, ContinuousLinearMap-sub,
-    ContinuousLinearMap-zero, IsTopologicalAddGroup, TopologicalSpace, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousAddMonoidHom
+    ContinuousLinearMap-fun_like-coe, ContinuousMul, ContinuousMul-to_continuous_smul,
+    Pi-topological_space, TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
+pub mod ContinuousLinearEquiv where
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      symm, to_continuous_linear_map
 pub mod ContinuousLinearMap where
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      continuous
+      smul_right-id, to_span_singleton
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id, smul_right
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+      pi, proj
+mod Module where
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
 pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ where
-    -- If `A` is an `R`-algebra, then a continuous `A`-linear map can be interpreted as a continuous
-    -- `R`-linear map. We assume `LinearMap.CompatibleSMul M₁ M₂ R A` to match assumptions of
-    -- `LinearMap.map-smul_of_tower`.
-    unfoldable pub restrict_scalars {ν} :
-        (R : Type ν) ⦃cR : Coded R⦄ ⦃sA : Semiring A⦄ ⦃sR : Semiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄ ⦃tM₁ : TopologicalSpace M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modAM₂ : Module A M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        ⦃tM₂ : TopologicalSpace M₂⦄ ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ (f : M₁ →L⟨ A ⟩ M₂)
-        → M₁ →L⟨ R ⟩ M₂
-    restrict_scalars R f = record {
-      to_linear_map = LinearMap.restrict_scalars R f.to_linear_map;
-      cont' = unfold DFunLike.coe LinearMap.restrict_scalars in continuous f;
-    }
+  -- The determinant of a continuous linear map, mainly as a convenience device to be able to write
+  -- `det A` instead of `LinearMap.det· A.to_linear_map`.
+  abbrev pub det {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (A : M →L⟨ R ⟩ M)
+      → R
+  det A = LinearMap.det· A.to_linear_map
 
-    mod _ {ν} {R : Type ν} ⦃cR : Coded R⦄ ⦃sA : Semiring A⦄ ⦃sR : Semiring R⦄
-        ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modAM₂ : Module A M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-        ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ where
-      pub coe-restrict_scalars : (f : M₁ →L⟨ A ⟩ M₂)
-          → (restrict_scalars R f).to_linear_map ≡ LinearMap.restrict_scalars R f.to_linear_map
-      unfolding restrict_scalars LinearMap.restrict_scalars
-      coe-restrict_scalars f = refl
+  pub det-pi {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃ftι : Fintype ι⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄ ⦃finRM : Module.Finite R M⦄
+      (f : ι → M →L⟨ R ⟩ M)
+      → det (pi λ i. f i ∘L proj i) ≡ ∏ λ (i : ι). det (f i)
+  unfolding comp pi proj
+  det-pi f = LinearMap.det-pi λ i. (f i).to_linear_map
 
-      pub coe-restrict_scalars' : (f : M₁ →L⟨ A ⟩ M₂) → ⟦ restrict_scalars R f ⟧ ≡ ⟦ f ⟧
-      unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-      coe-restrict_scalars' f = refl
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : CommRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
+      ⦃cm𝕜 : ContinuousMul 𝕜⦄ where
+    pub det-smul_right : (f : 𝕜 →L⟨ 𝕜 ⟩ 𝕜) (v : 𝕜) → det (smul_right f v) ≡ ⟦ f ⟧ 𝟙 * v
+    det-smul_right f v = LinearMap.det-ring _ ∙ unfold smul_right DFunLike.coe in refl
 
-      pub to_continuous_add_monoid_hom-restrict_scalars : (f : M₁ →L⟨ A ⟩ M₂)
-          → ContinuousAddMonoidHom.to_continuous_add_monoid_hom {A = M₁} {B = M₂}
-              (restrict_scalars R f)
-            ≡ ContinuousAddMonoidHom.to_continuous_add_monoid_hom f
-      unfolding ContinuousAddMonoidHom.to_continuous_add_monoid_hom restrict_scalars DFunLike.coe
-          LinearMap.restrict_scalars
-      to_continuous_add_monoid_hom-restrict_scalars f = refl
+    pub det-to_span_singleton : (v : 𝕜) → det (to_span_singleton 𝕜 v) ≡ v
+    unfolding id DFunLike.coe
+    det-to_span_singleton v =
+        sym (ap det (fun_ext⁻ (smul_right-id 𝕜) v)) ∙ det-smul_right (id 𝕜 𝕜) v ∙ one-mul v
 
-      pub restrict_scalars-zero : restrict_scalars R 𝟘 ≡ 𝟘
-      unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-      restrict_scalars-zero = refl
-
-      pub restrict_scalars-add : ⦃caM₂ : ContinuousAdd M₂⦄ (f g : M₁ →L⟨ A ⟩ M₂)
-          → restrict_scalars R (f + g) ≡ restrict_scalars R f + restrict_scalars R g
-      unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-      restrict_scalars-add f g = refl
-
-  pub restrict_scalars-smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {A : Type ℓ₁} ⦃cA : Coded A⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄
-      {R : Type ℓ₄} ⦃cR : Coded R⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃sA : Semiring A⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modAM₂ : Module A M₂⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-      ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ ⦃modSM₂ : Module S M₂⦄
-      ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄ ⦃scA : SMulCommClass A S M₂⦄ ⦃scR : SMulCommClass R S M₂⦄
-      (c : S) (f : M₁ →L⟨ A ⟩ M₂)
-      → restrict_scalars R (c • f) ≡ c • restrict_scalars R f
-  unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-  restrict_scalars-smul c f = refl
-
-  -- `restrict_scalars` as a `LinearMap`. See also
-  -- `ContinuousLinearMap.restrict_scalars_l`.
-  unfoldable pub restrict_scalarsₗ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (A : Type ℓ₁) ⦃cA : Coded A⦄ (M₁ : Type ℓ₂) ⦃cM₁ : Coded M₁⦄ (M₂ : Type ℓ₃) ⦃cM₂ : Coded M₂⦄
-      (R : Type ℓ₄) ⦃cR : Coded R⦄ (S : Type ℓ₅) ⦃cS : Coded S⦄ ⦃sA : Semiring A⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modAM₂ : Module A M₂⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-      ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ ⦃modSM₂ : Module S M₂⦄
-      ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄ ⦃scA : SMulCommClass A S M₂⦄ ⦃scR : SMulCommClass R S M₂⦄
-      ⦃caM₂ : ContinuousAdd M₂⦄
-      → (M₁ →L⟨ A ⟩ M₂) →ₗ⟨ S ⟩ M₁ →L⟨ R ⟩ M₂
-  restrict_scalarsₗ A M₁ M₂ R S ⦃csmM₁⦄ ⦃scR⦄ = record {
-    to_add_hom = record {
-      to_fun = restrict_scalars R;
-      map_add'' = recode (restrict_scalars-add ⦃csmM₁ = csmM₁⦄);
-    };
-    map_smul'' = unfold DFunLike.coe in enc (restrict_scalars-smul ⦃csmM₁ = csmM₁⦄ ⦃scR = scR⦄);
-  }
-
-  pub coe-restrict_scalarsₗ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {A : Type ℓ₁} ⦃cA : Coded A⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄
-      {R : Type ℓ₄} ⦃cR : Coded R⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃sA : Semiring A⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modAM₂ : Module A M₂⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-      ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ ⦃modSM₂ : Module S M₂⦄
-      ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄ ⦃scA : SMulCommClass A S M₂⦄ ⦃scR : SMulCommClass R S M₂⦄
-      ⦃caM₂ : ContinuousAdd M₂⦄
-      → ⟦ restrict_scalarsₗ A M₁ M₂ R S ⟧ ≡ restrict_scalars R
-  unfolding restrict_scalars restrict_scalarsₗ DFunLike.coe
-  coe-restrict_scalarsₗ = refl
-
-  mod _ {ℓ κ μ ν} {A : Type ℓ} ⦃cA : Coded A⦄ {R : Type κ} ⦃cR : Coded R⦄ {M₁ : Type μ}
-      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃rA : Ring A⦄ ⦃rR : Ring R⦄
-      ⦃gM₁ : AddCommGroup M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modAM₂ : Module A M₂⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-      ⦃csmM₁ : LinearMap.CompatibleSMul M₁ M₂ R A⦄ ⦃tagM₂ : IsTopologicalAddGroup M₂⦄
-      (f : M₁ →L⟨ A ⟩ M₂) where
-    pub restrict_scalars-sub : (g : M₁ →L⟨ A ⟩ M₂)
-        → restrict_scalars R (f - g) ≡ restrict_scalars R f - restrict_scalars R g
-    unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-    restrict_scalars-sub g = refl
-
-    pub restrict_scalars-neg : restrict_scalars R (- f) ≡ - restrict_scalars R f
-    unfolding restrict_scalars DFunLike.coe LinearMap.restrict_scalars
-    restrict_scalars-neg = refl
+pub mod ContinuousLinearEquiv where
+  pub det-coe_symm {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (A : M ≃L⟨ R ⟩ M)
+      → ContinuousLinearMap.det (to_continuous_linear_map (symm A))
+        ≡ (ContinuousLinearMap.det (to_continuous_linear_map A)) ⁻¹
+  unfolding symm to_continuous_linear_map
+  det-coe_symm A = simp LinearEquiv.det-coe_symm
 
 -- ── rulesets
-pub ruleset simps = (ContinuousLinearMap.to_continuous_add_monoid_hom-restrict_scalars,
-    ContinuousLinearMap.restrict_scalars-add, ContinuousLinearMap.restrict_scalars-smul,
-    ContinuousLinearMap.coe-restrict_scalarsₗ, ContinuousLinearMap.restrict_scalars-zero,
-    ContinuousLinearMap.restrict_scalars-neg, ContinuousLinearMap.restrict_scalars-sub,
-    ContinuousLinearMap.coe-restrict_scalars, ContinuousLinearMap.coe-restrict_scalars')
+pub ruleset simps = (ContinuousLinearEquiv.det-coe_symm)

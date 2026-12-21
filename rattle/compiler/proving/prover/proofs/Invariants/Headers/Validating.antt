@@ -2,21 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Validating {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Hiding {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
 
-abbrev pub headers-validating-validate : goal.headers-validating-validate-given {0}
-headers-validating-validate = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-  loop-it-2 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-2-index. Unit;
-  loop-contracts = λ now. Unit;
-  loop-it-3 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-3-index. Unit;
-  loop-fault = λ now. Unit;
-  loop-claim =
-      λ now. loops.Counted now.claim-iterator-initial now.claim-iterator λ claim-index. Unit;
-  loop-opaque = λ now. Unit;
-  loop-part = λ now. Unit;
-  loop-it-4 = λ now. Unit;
+abbrev pub hiding-may_hold_mut : goal.hiding-may_hold_mut-given {0}
+hiding-may_hold_mut = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub hiding-split : goal.hiding-split-given {0}
+hiding-split = record {
+  loop-item = λ now. Unit;
+  loop-variant =
+      λ now. loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index. Unit;
+  loop-definition = λ now. Unit;
+  loop-definition-2 = λ now. Unit;
 }

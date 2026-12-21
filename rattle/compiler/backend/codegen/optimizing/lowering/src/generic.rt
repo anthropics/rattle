@@ -1,689 +1,537 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds and reads tables, for `dyn`, function pointers and calls of shared generic code.
+//! Intrinsics: addresses, atomics, and calls to the runtime.
 
-ghost { from Rattle.mir.specs.Meaning use function_ref_of, generic_arg_of, operand_of, rvalue_of };
+ghost { from Prim.Native.Nat use suc };
+ghost { from Rattle.mid.specs.Meaning use operand };
+ghost { from Rattle.mid.types use Operand as Word };
+ghost { from Rattle.mir.specs.Meaning use intrinsic_of, operand_of, wide_op_of };
+ghost { from Rattle.to_mid.specs.Internal.Builtins.Acting use Performs };
 ghost {
-  from Rattle.mir.types use
-    rvalue-FunctionRef as FunctionRef_variants_, rvalue-GenericArg as GenericArg
-};
-ghost { from Rattle.o3_tracking.specs.Builtins.Finding use is_zero };
-ghost { from Rattle.recipes.specs.Slots use Asks, is_plain, slot_count };
-ghost { from Rattle.to_mid.specs.Internal.Asking use AreMore };
-ghost {
-  from Rattle.to_mid.specs.Internal.Builtins.Finding use
-    AreInScope, AreMeasuresOf, AsksLayout, CallsInLine, CallsTables, Evaluated, FillsGlobals,
-    FillsSlots, FindsAlign, FindsDescriptor, FindsMethod, FindsNothing, FindsSite, FindsSlot,
-    FindsTable, FindsTerm, FindsThreadLocal, FindsWitness, ListsTables, LoadsLowest, LoadsSlot,
-    ReadsPointer, ReadsSlot, SetsOwnTable, StopsAt, StoresTables, TakesSymbol, TakesTable,
-    TrustsLayout, is_table_value
+  from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use
+    CanOperate, SetsPair, funnel_to, is_on_words, takes
 };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    Calls, CallsFor, Has, HasAddress, HasRegister, HasTest, HasWords, IsSet as IsSet_, IsSound,
-    Knows, Makes, Stays, depth_of, greatest, named_by, named_by_argument, named_by_callee,
-    named_by_rvalue
+    AreAfter, CallsFor, HasLong, HasWords, IsSet as IsSet_, IsSound, Knows, Makes, MakesLong, Stays,
+    greatest, named_by, needed_by
 };
-ghost { from Rattle.to_mid.specs.Internal.Locals use in_area };
-ghost { from Rattle.to_mid.specs.Internal.Moves use LoadsBits, LoadsPower };
-ghost { from RattleIntegers.Integer use negsuc };
+ghost { from Rattle.to_mid.specs.Internal.Shaped use AreSized, IsSized };
+ghost { from Rattle.to_mid.specs.Internal.Statements use LowersStatement };
+ghost { use Rattle.to_mid.specs.Internal.Words.Long as Halves };
+ghost { from Rattle.to_mid.specs.Internal.Words.Long use GivesHalves };
 ghost { use RattleLanguage.Syntax as Mir };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfErr, IfOk };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleTables.Requests use Request };
+ghost { from native.List use get_elem? as get_elem__ };
 ghost { from std.List use map };
+ghost { from std.Option use some };
 
-use crate::builder::{Builder, Word, number, test, word};
+pub(crate) mod answer;
+mod atomic;
+mod checked;
+mod pointer;
+mod routine;
+
+use crate::builder::{Builder, Word, is_true, number};
 use crate::call::words;
-use crate::function::Lowering;
-use crate::place::address;
-use crate::{Declined, statement};
-use base::ItemId;
-use ids::{Atomic, Class};
+use crate::function::{Lowering, word_for};
+use crate::operator::long::{Long, long};
+use crate::operator::{bits, integer, long, overflow};
+use crate::place::{address, blank, storage};
+use crate::scalar::{Int, bytes_in};
+use crate::value::{Source, Value};
+use crate::{Declined, assign, value};
 use layout::Layouts;
-use limits::MAX_TERMS;
-use machine::Width;
-use mid::{Addr, Base, BinOp, Cond, Index, Reg, Test};
-use mir::{AbortKind, FunctionRef, GenericArg, Generics, List, Operand, Rvalue, TermIndex, Ty};
+use machine::{Size, Width};
+use mid::BinOp;
+use mir::{Intrinsic, List, Local, Operand, WideOp};
 use o3_graph::Target;
-use object::Symbol;
-use tables::{
-    ALIGN_LOG, CODE, CONST_VALUE, Error, FIRST_METHOD, FIRST_PART, Routine, SIZE, Slots, WITNESS,
-};
 
-/// A word of the cache is zero until it is filled.
-fn is_unfilled(slot: Word) -> Test
-    ensures { result ≡ is_zero slot }
+pub fn nth(list: &[Word], index: usize) -> Word
+    requires { index < length list.now }
+    ensures value { get_elem__ list.now index ≡ some result }
+    ensures exists { needed_by result ≤ greatest needed_by list.now }
 {
-    test(Cond::Eq, Width::W64, slot, number(0))
-}
-
-/// Another thread may be filling the word.
-pub(crate) fn read_cache<level l>(out: &mut Builder, pointer: Word, offset: i32) -> Word
-where
-    l >= 1,
-    logic l
-    requires { Has out.old pointer × IsSound out.old }
-    ensures value { ReadsSlot out.old out.new pointer offset result }
-    ensures exists { CallsFor out.old out.new result }
-{
-    let reg = out.register(Class::Int, pointer);
-    let place = Addr {
-        base: Base::Reg { reg },
-        index: Index::None,
-        disp: offset,
+    let Some(&found) = list.get(index) else {
+        unreachable!()
     };
-    let address = address::pointer(out, place);
-    words::call_with_words(out, Target::Atomic(Atomic::Load), &[address])
+    found
 }
 
-pub(crate) fn call_routine<level l>(out: &mut Builder, routine: Routine, words: &[Word]) -> Word
-where
-    l >= 1,
-    logic l
-    requires { HasWords out.old words.now × IsSound out.old }
-    ensures value { CallsTables out.old out.new routine words.now result }
-    ensures line { CallsInLine out.old out.new routine words.now result }
-    ensures exists { CallsFor out.old out.new result }
+fn takes(intrinsic: &Intrinsic<'_>, operands: usize) -> bool
+    ensures { result ≡ takes intrinsic.now operands }
 {
-    words::call_with_words(out, Target::Symbol(routine.symbol()), words)
+    match *intrinsic {
+        Intrinsic::Transmute(..) | Intrinsic::Repeat(_) | Intrinsic::BlackBox(_) => operands == 1,
+        Intrinsic::FunnelShl | Intrinsic::FunnelShr => operands == 3,
+        Intrinsic::Select(_) => 3 <= operands,
+        Intrinsic::Prefetch
+        | Intrinsic::Addr
+        | Intrinsic::ExposeProvenance
+        | Intrinsic::WithExposedProvenance
+        | Intrinsic::Wake => 1 <= operands,
+        Intrinsic::Wide(..)
+        | Intrinsic::WithAddr
+        | Intrinsic::Offset
+        | Intrinsic::Distance
+        | Intrinsic::Wait
+        | Intrinsic::Fetch(..) => 2 <= operands,
+        _ => true,
+    }
 }
 
-/// MIR has no value for something that is too large or too deep.
-pub(crate) fn overflow_if<level l>(out: &mut Builder, is_missing: Test)
+pub(crate) fn intrinsic<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    intrinsic: &Intrinsic<'_>,
+    operands: List<'_, Operand>,
+)
 where
     l >= 1,
     logic l
-    requires { IsSound out.old × HasTest out.old is_missing }
-    ensures value { StopsAt out.old out.new is_missing }
-    ensures exists { Calls out.old out.new }
-{
-    let done = out.skip_unless(is_missing);
-    statement::trap(out, AbortKind::TypeOverflow);
-    out.bind(done);
-}
-
-/// A plain function's slots are globals.
-pub(crate) fn find_own_table<level l>(pass: &mut Lowering<'_>, id: ItemId)
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
-    ensures unused { pass.old.table ≡ None → pass.new ≡ pass.old }
-    ensures keeps { (pass.new.table ≡ pass.old.table) × AreMore pass.old.slots pass.new.slots }
-    ensures used {
-        (table : _)
-        → pass.old.table ≡ Some table
-        → (0 < slot_count pass.new.slots)
-          × (is_plain pass.old.slots ≡ true → SetsOwnTable pass.old.out pass.new.out id table)
+    requires {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
+    }
+    ensures value {
+        LowersStatement pass.old pass.new (
+          Mir.assign local
+            (Mir.intrinsic (intrinsic_of intrinsic.now) (map operand_of operands)))
     }
     ensures exists { Stays pass.old pass.new }
 {
-    let Some(table) = pass.table else { return };
-    pass.slots.reserve_ready();
-    let globals = symbol_address(&mut pass.out, Symbol::Shortcut(id));
-    fill_slots(pass, id, globals);
-    pass.out.set(table, globals);
+    if !takes(intrinsic, operands.len()) {
+        return pass.out.declined = Some(Declined::IllTyped);
+    }
+
+    match *intrinsic {
+        Intrinsic::Transmute(..) => transmute(pass, local, only(operands)),
+        Intrinsic::Repeat(_) => blank::repeat(pass, local, only(operands)),
+        Intrinsic::BlackBox(_) => black_box(pass, local, only(operands)),
+        Intrinsic::Select(_) => choose(pass, local, operands),
+        Intrinsic::Wide(op, _) => wide(pass, local, op, operands),
+        Intrinsic::FunnelShl => funnel_shift(pass, local, true, operands),
+        Intrinsic::FunnelShr => funnel_shift(pass, local, false, operands),
+        _ => on_words(pass, local, intrinsic, operands),
+    }
 }
 
-/// Slot 0 is filled last, so it says whether the rest are.
-pub(crate) fn fill_slots<level l>(pass: &mut Lowering<'_>, id: ItemId, table: Word)
+fn on_words<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    intrinsic: &Intrinsic<'_>,
+    operands: List<'_, Operand>,
+)
 where
     l >= 1,
     logic l
-    requires { IsSet_ pass.old × Has pass.old.out table }
-    ensures value { FillsSlots pass.old.out pass.new.out pass.old.slots id table }
-    ensures plain { FillsGlobals pass.old.out pass.new.out pass.old.slots id table }
-    ensures keeps { pass.new ≡ record pass.old { out = pass.new.out } }
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
+    }
+    requires given { takes intrinsic.now (length operands) ≡ true }
+    requires kind { is_on_words intrinsic.now ≡ true }
+    ensures value {
+        LowersStatement pass.old pass.new (
+          Mir.assign local
+            (Mir.intrinsic (intrinsic_of intrinsic.now) (map operand_of operands)))
+    }
     ensures exists { Stays pass.old pass.new }
 {
-    if !pass.slots.has_steps() {
+    if !answer::are_words(pass, operands.clone()) {
+        pass.out.decline(Declined::Long);
         return;
     }
-    let ready = read_cache(&mut pass.out, table, pass.slots.ready());
-    let done = pass.out.skip_unless(is_unfilled(ready));
-    let recipe = symbol_address(&mut pass.out, Symbol::Recipe(id));
-    call_routine(&mut pass.out, Routine::Start, &[recipe, table]);
-    pass.out.bind(done);
+    let words = answer::words_of(operands);
+    let found = operate(&mut pass.out, pass.layouts, intrinsic, &words);
+    answer::set(pass, local, found);
 }
 
-pub(crate) fn own_table(pass: &mut Lowering<'_>) -> Reg
-    requires { IsSet_ pass.old }
-    ensures value { TakesTable pass.old pass.new result }
-    ensures exists { Stays pass.old pass.new × HasRegister pass.new.out result }
-{
-    if let Some(table) = pass.table {
-        return table;
-    }
-    let table = pass.out.fresh(Class::Int);
-    pass.table = Some(table);
-    table
-}
-
-/// The slot is filled already.
-pub(crate) fn load_slot<level l>(out: &mut Builder, table: Word, offset: i32) -> Word
+/// The answer may have any bits beyond the value's own.
+fn operate<level l>(
+    out: &mut Builder,
+    layouts: &Layouts,
+    intrinsic: &Intrinsic<'_>,
+    words: &[Word],
+) -> Word
 where
     l >= 1,
     logic l
-    requires { Has out.old table }
-    ensures value { LoadsSlot out.old out.new table offset result }
-    ensures exists { Makes out.old out.new result }
-{
-    out.load_word(table, offset)
-}
-
-/// Reads the slot that a request gave.
-pub(crate) fn own_slot<level l>(pass: &mut Lowering<'_>, slot: Result<i32, Error>) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
+    requires exist { HasWords out.old words.now × IsSound out.old }
+    requires given { takes intrinsic.now (length words.now) ≡ true }
+    requires kind { is_on_words intrinsic.now ≡ true }
     ensures value {
-        (request : Request)
-        → IfOk slot (Asks pass.old.slots request)
-        → FindsSlot pass.old pass.new result request
+        Performs out.old out.new
+          (CanOperate layouts.now)
+          (intrinsic_of intrinsic.now)
+          words.now result
     }
-    ensures refused { IfErr slot λ _. FindsNothing pass.old pass.new result }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
+    ensures exists { CallsFor out.old out.new result }
 {
-    match slot {
-        Ok(offset) => {
-            let table = own_table(pass);
-            load_slot(&mut pass.out, word(table), offset)
-        }
-        Err(error) => give_up(pass, reason_for(error)),
+    match *intrinsic {
+        Intrinsic::Prefetch
+        | Intrinsic::SpinLoop
+        | Intrinsic::Addr
+        | Intrinsic::ExposeProvenance
+        | Intrinsic::WithExposedProvenance
+        | Intrinsic::WithAddr
+        | Intrinsic::Offset
+        | Intrinsic::Distance => pointer::operate(out, intrinsic, words),
+
+        Intrinsic::MapPages
+        | Intrinsic::UnmapPages
+        | Intrinsic::RemapPages
+        | Intrinsic::Spawn
+        | Intrinsic::Wake
+        | Intrinsic::Wait
+        | Intrinsic::SystemCall(_) => routine::operate(out, intrinsic, words),
+
+        _ => atomic::operate(out, layouts, intrinsic, words),
     }
 }
 
-fn symbol_address<level l>(out: &mut Builder, symbol: Symbol) -> Word
+fn decline<level l>(out: &mut Builder, reason: Declined) -> Word
 where
     l >= 1,
     logic l
-    requires { IsSound out.old }
-    ensures value { TakesSymbol out.old out.new symbol result }
+    ensures value {
+        (Needs : _) (name : Mir.Intrinsic) (words : List Word)
+        → Performs out.old out.new Needs name words result
+    }
     ensures exists { Makes out.old out.new result }
 {
-    out.address_of(symbol)
-}
-
-fn give_up<level l>(pass: &mut Lowering<'_>, reason: Declined) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
-    ensures value { FindsNothing pass.old pass.new result }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    pass.out.decline(reason);
+    out.decline(reason);
     number(0)
 }
 
-/// A pointer to a table or a function.
-pub(crate) fn pointer_in<level l>(pass: &mut Lowering<'_>, operand: Operand) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by operand) }
-    ensures value { ReadsPointer pass.old pass.new result (operand_of operand) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    pass.word(operand)
-}
-
-/// A local's type is laid out already, so its own table will do.
-pub(crate) fn layout_slot(slots: &mut Slots, term: TermIndex) -> Result<i32, Error>
-    ensures more { AreMore slots.old slots.new }
-    ensures asks { IfOk result (AsksLayout slots.new term) }
-{
-    if slots.is_required(term) {
-        slots.term(term)
-    } else {
-        slots.layout(term)
-    }
-}
-
-pub(crate) fn term_table<level l>(pass: &mut Lowering<'_>, term: TermIndex) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
-    ensures value { FindsTerm pass.old pass.new result term }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    let slot = pass.slots.term(term);
-    own_slot(pass, slot)
-}
-
-/// A generic function's descriptor.
-pub(crate) fn site<level l>(
+fn funnel_shift<level l>(
     pass: &mut Lowering<'_>,
-    id: ItemId,
-    arguments: List<'_, GenericArg>,
-) -> Word
+    local: Local,
+    to_the_left: bool,
+    mut operands: List<'_, Operand>,
+)
 where
     l >= 1,
     logic l
-    requires { IsSet_ pass.old }
-    ensures value { FindsSite pass.old pass.new result id (map generic_arg_of arguments) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    let slot = pass.slots.callee(id, arguments);
-    own_slot(pass, slot)
-}
-
-pub(crate) fn reason_for(error: Error) -> Declined {
-    match error {
-        Error::TooManyTerms
-        | Error::TooManySites
-        | Error::TooLarge
-        | Error::TooManyMembers
-        | Error::NoLayout => Declined::TooLarge,
-        Error::TermOutOfScope
-        | Error::TableArgument
-        | Error::Inconsistent
-        | Error::UnsupportedRepr
-        | Error::MisplacedRange
-        | Error::BadOrder
-        | Error::RepeatedDiscriminant => Declined::IllTyped,
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
     }
-}
-
-fn part_offset(index: u32) -> i32
-    requires { index < 2 ^ 24 }
-    ensures { result ≡ pos (32 + 8 * index) }
-{
-    FIRST_PART + 8 * index as i32
-}
-
-fn method_offset(index: u32) -> i32
-    requires { index < 2 ^ 24 }
-    ensures { result ≡ negsuc (7 + 8 * index) }
-{
-    FIRST_METHOD - 8 * index as i32
-}
-
-/// A type that is laid out, or a vtable.
-fn part_of<level l>(pass: &mut Lowering<'_>, vtable: Operand, index: u32) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by vtable) }
-    ensures value { FindsTable pass.old pass.new result (Mir.table_part (operand_of vtable) index) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    if index >= MAX_TERMS {
-        return give_up(pass, Declined::IllTyped);
+    requires given { length operands ≡ 3 }
+    ensures value {
+        LowersStatement pass.old pass.new
+          (Mir.assign local (Mir.intrinsic (funnel_to to_the_left) (map operand_of operands)))
     }
-    let whole = pointer_in(pass, vtable);
-    let part = read_cache(&mut pass.out, whole, part_offset(index));
-    overflow_if(&mut pass.out, is_unfilled(part));
-    part
-}
-
-fn vtable_of<level l>(pass: &mut Lowering<'_>, witness: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires exist { IsSet_ pass.old × Knows pass.old (named_by_argument witness) }
-    requires given { (term : _) → ¬ (witness ≡ GenericArg.Known term) }
-    ensures value { FindsTable pass.old pass.new result (generic_arg_of witness) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
+    ensures exists { Stays pass.old pass.new }
 {
-    match witness {
-        GenericArg::Known(_) => unreachable!(),
-        GenericArg::FromTable(operand) => pointer_in(pass, operand),
-        GenericArg::TablePart(operand, index) => part_of(pass, operand, index),
-    }
+    let high = next(&mut operands);
+    let low = next(&mut operands);
+    let amount = only(operands);
+    let Some(int) = answer::integer_type(pass, high) else {
+        pass.out.decline(Declined::Long);
+        return;
+    };
+
+    let shifted = bits::funnel_shift(
+        &mut pass.out,
+        to_the_left,
+        int,
+        word_for(high),
+        word_for(low),
+        word_for(amount),
+    );
+    answer::set(pass, local, shifted);
 }
 
-fn witness_of<level l>(pass: &mut Lowering<'_>, argument: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by_argument argument) }
-    ensures value { FindsWitness pass.old pass.new result (generic_arg_of argument) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    if let GenericArg::Known(term) = argument {
-        return term_table(pass, term);
-    }
-    let vtable = vtable_of(pass, argument);
-    load_slot(&mut pass.out, vtable, WITNESS)
-}
-
-/// MIR faults here if the type has no layout, so there is no test.
-fn measured<level l>(pass: &mut Lowering<'_>, ty: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by_argument ty) }
-    ensures value { TrustsLayout pass.old pass.new result (generic_arg_of ty) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    match ty {
-        GenericArg::Known(term) => {
-            let slot = layout_slot(&mut pass.slots, term);
-            own_slot(pass, slot)
-        }
-        GenericArg::FromTable(_) => give_up(pass, Declined::IllTyped),
-        GenericArg::TablePart(operand, index) => part_of(pass, operand, index),
-    }
-}
-
-/// Reads part of a word that is filled.
-pub(crate) fn load_bits<level l>(out: &mut Builder, width: Width, table: Word, offset: i32) -> Word
-where
-    l >= 1,
-    logic l
-    requires { Has out.old table }
-    ensures bits { LoadsBits out.old out.new width table offset result }
-    ensures lowest { LoadsLowest out.old out.new width table offset result }
-    ensures exists { Makes out.old out.new result }
-{
-    let mut address = address::at(out, table);
-    address.disp = offset;
-    out.load(Class::Int, width, address)
-}
-
-pub(crate) fn align_in<level l>(out: &mut Builder, table: Word) -> Word
-where
-    l >= 1,
-    logic l
-    requires { Has out.old table }
-    ensures value { FindsAlign out.old out.new table result }
-    ensures bits { LoadsPower out.old out.new table (negsuc 15) result }
-    ensures exists { Makes out.old out.new result }
-{
-    let log = load_bits(out, Width::W8, table, ALIGN_LOG);
-    out.whole(BinOp::Shl, number(1), log)
-}
-
-pub(crate) fn descriptor<level l>(pass: &mut Lowering<'_>, function: FunctionRef<'_>) -> Word
-where
-    l >= 1,
-    logic l
-    requires exist { IsSet_ pass.old × Knows pass.old (named_by_callee function) }
-    requires given { (pointer : _) → ¬ (function ≡ FunctionRef_variants_.IndirectC pointer) }
-    ensures value { FindsDescriptor pass.old pass.new result (function_ref_of function) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    match function {
-        FunctionRef::Function(id, arguments) => {
-            if arguments.len() > 0 {
-                return site(pass, id, arguments);
-            }
-            let code = symbol_address(&mut pass.out, Symbol::Descriptors(id));
-            pass.out.whole(BinOp::Add, code, number(-CODE as u64))
-        }
-        FunctionRef::Method(witness, _, index, arguments) => {
-            method(pass, witness, index, arguments)
-        }
-        FunctionRef::Indirect(pointer) => pointer_in(pass, pointer),
-        FunctionRef::IndirectC(_) => unreachable!(),
-    }
-}
-
-fn method<level l>(
-    pass: &mut Lowering<'_>,
-    witness: GenericArg,
-    index: u32,
-    arguments: List<'_, GenericArg>,
-) -> Word
+fn transmute<level l>(pass: &mut Lowering<'_>, local: Local, operand: Operand)
 where
     l >= 1,
     logic l
     requires {
         IsSet_ pass.old
-        × Knows pass.old (named_by_argument witness)
-        × Knows pass.old (greatest named_by_argument arguments)
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by operand)
+        × IsSized pass.old operand
     }
     ensures value {
-        FindsMethod pass.old pass.new result
-          (generic_arg_of witness)
-          index
-          (map generic_arg_of arguments)
+        (from to : Mir.Ty)
+        → LowersStatement pass.old pass.new
+            (Mir.assign local (Mir.intrinsic (Mir.transmute from to) [ operand_of operand ]))
     }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
+    ensures exists { Stays pass.old pass.new }
 {
-    if index >= MAX_TERMS {
-        return give_up(pass, Declined::IllTyped);
+    let value = pass.value(operand);
+    pass.set(local, value);
+}
+
+fn black_box<level l>(pass: &mut Lowering<'_>, local: Local, operand: Operand)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by operand)
+        × IsSized pass.old operand
     }
-    if let GenericArg::Known(term) = witness {
-        return known_method(pass, term, index, arguments);
+    ensures value {
+        (ty : Mir.Ty)
+        → LowersStatement pass.old pass.new
+            (Mir.assign local (Mir.intrinsic (Mir.black_box ty) [ operand_of operand ]))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let value = pass.value(operand);
+    let address = value::spill(&mut pass.out, value);
+    let pointer = address::pointer(&mut pass.out, address);
+    words::call_for_effect(&mut pass.out, Target::Opaque, &[pointer]);
+
+    if let Source::Memory(_) = value.source {
+        return pass.set(local, value);
+    }
+    pass.set(local, Value::new(Source::Memory(address), value.size));
+}
+
+fn choose<level l>(pass: &mut Lowering<'_>, local: Local, mut operands: List<'_, Operand>)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
+    }
+    requires given { 3 ≤ length operands }
+    ensures value {
+        (ty : Mir.Ty)
+        → LowersStatement pass.old pass.new (
+            Mir.assign local
+              (Mir.intrinsic (Mir.Intrinsic.select ty) (map operand_of operands)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let flag = word_for(next(&mut operands));
+    let otherwise = pass.out.skip_unless(is_true(flag));
+    let done = pass.out.new_label();
+
+    assign::copy(pass, local, next(&mut operands));
+    pass.out.jump(done);
+    pass.out.bind(otherwise);
+    assign::copy(pass, local, next(&mut operands));
+    pass.out.bind(done);
+}
+
+fn wide<level l>(pass: &mut Lowering<'_>, local: Local, op: WideOp, operands: List<'_, Operand>)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
+    }
+    requires given { 2 ≤ length operands }
+    ensures value {
+        (ty : Mir.Ty)
+        → LowersStatement pass.old pass.new (
+            Mir.assign local
+              (Mir.intrinsic (Mir.wide (wide_op_of op) ty) (map operand_of operands)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let Some(int) = answer::integer_type(pass, next(&mut operands.clone())) else {
+        return long_wide(pass, local, op, operands);
+    };
+    if !answer::are_words(pass, operands.clone()) {
+        pass.out.decline(Declined::Long);
+        return;
+    }
+    if let WideOp::WideningCarrylessMul = op {
+        pass.out.decline(Declined::Operator);
+        return;
     }
 
-    let vtable = vtable_of(pass, witness);
-    let count = arguments.len() as u64;
-    if count == 0 {
-        return load_slot(&mut pass.out, vtable, method_offset(index));
+    let words = answer::words_of(operands);
+    let both = halves(&mut pass.out, op, int, &words);
+    let size = bytes_in(int.width);
+    set_pair(pass, local, both, size, second_size(op, size));
+}
+
+fn long_wide<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    op: WideOp,
+    mut operands: List<'_, Operand>,
+)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by operands)
+        × AreSized pass.old operands
     }
-    let list = list_tables(pass, arguments);
-    call_routine(
-        &mut pass.out,
-        Routine::Method,
-        &[vtable, number(index as u64), list, number(count)],
+    requires given { 2 ≤ length operands }
+    ensures value {
+        (ty : Mir.Ty)
+        → LowersStatement pass.old pass.new (
+            Mir.assign local
+              (Mir.intrinsic (Mir.wide (wide_op_of op) ty) (map operand_of operands)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let is_plain = operands.len() == 2;
+    let left = next(&mut operands);
+    match checked::long_type(pass, left) {
+        Some(signed) if is_plain => {
+            checked::overflowing(pass, local, op, signed, left, only(operands))
+        }
+        _ => {
+            pass.out.decline(Declined::Long);
+        }
+    }
+}
+
+fn halves(out: &mut Builder, op: WideOp, int: Int, words: &[Word]) -> Long
+    requires exist { HasWords out.old words.now }
+    requires given { 2 ≤ length words.now }
+    requires covered { Halves.covers_wide op ≡ true }
+    ensures value {
+        GivesHalves out.old out.new result λ regs. Halves.wide int op (map (operand regs) words.now)
+    }
+    ensures is_new { AreAfter out.old result }
+    ensures exists { MakesLong out.old out.new result }
+{
+    match op {
+        WideOp::OverflowingAdd => with_overflow(out, BinOp::Add, int, words),
+        WideOp::OverflowingSub => with_overflow(out, BinOp::Sub, int, words),
+        WideOp::OverflowingMul => with_overflow(out, BinOp::Mul, int, words),
+        WideOp::WideningMul => widening_mul(out, int, words),
+        WideOp::WideningCarrylessMul => unreachable!(),
+    }
+}
+
+fn second_size(op: WideOp, first_size: u32) -> u32
+    ensures { result ≡ Halves.second_size op first_size }
+{
+    match op {
+        WideOp::WideningMul | WideOp::WideningCarrylessMul => first_size,
+        _ => 1,
+    }
+}
+
+/// The local's two fields are the low bytes of these words.
+fn set_pair<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    both: Long,
+    first_size: u32,
+    second_size: u32,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasLong pass.old.out both
+        × Knows pass.old (suc local)
+        × (first_size ≤ 8)
+        × (second_size ≤ 8)
+    }
+    ensures value { SetsPair pass.old pass.new local both first_size second_size }
+    ensures exists { Stays pass.old pass.new }
+{
+    let pair = value::from_words(&mut pass.out, &[both.low, both.high], 16);
+    let shape = pass.shape_of(Operand::Copy(local));
+    if !address::has_fields(pass.layouts, shape, 0, 2) {
+        pass.out.decline(Declined::IllTyped);
+        return;
+    }
+    storage::construct_from(
+        pass,
+        local,
+        shape,
+        0,
+        &[pair.slice(0, first_size), pair.slice(8, second_size)],
+    );
+}
+
+/// The wrapped result and the flag. A third word is a carry.
+fn with_overflow(out: &mut Builder, op: BinOp, int: Int, words: &[Word]) -> Long
+    requires exist { HasWords out.old words.now }
+    requires given { 2 ≤ length words.now }
+    ensures value {
+        GivesHalves out.old out.new result
+          λ regs. Halves.with_overflow int op (map (operand regs) words.now)
+    }
+    ensures is_new { AreAfter out.old result }
+    ensures exists { MakesLong out.old out.new result }
+{
+    let (wrapped, overflowed) = overflow::overflowing(out, op, int, nth(words, 0), nth(words, 1));
+    let flag = out.flag(overflowed);
+    if words.len() < 3 {
+        return long(wrapped, flag);
+    }
+
+    // A second overflow can only undo the first, and only if they are signed.
+    let (carried, again) = overflow::overflowing(out, op, int, wrapped, nth(words, 2));
+    let second = out.flag(again);
+    let joins = if int.signed { BinOp::Xor } else { BinOp::Or };
+    long(carried, out.whole(joins, flag, second))
+}
+
+/// The halves of a product, plus any words after its factors. Each may have extra high bits.
+fn widening_mul(out: &mut Builder, int: Int, words: &[Word]) -> Long
+    requires exist { HasWords out.old words.now }
+    requires given { 2 ≤ length words.now }
+    ensures value {
+        GivesHalves out.old out.new result
+          λ regs. Halves.widening_mul int (map (operand regs) words.now)
+    }
+    ensures is_new { AreAfter out.old result }
+    ensures exists { MakesLong out.old out.new result }
+{
+    let left = integer::extend(out, int, Size::S64, nth(words, 0));
+    let right = integer::extend(out, int, Size::S64, nth(words, 1));
+    let low = out.whole(BinOp::Mul, left, right);
+    let mut total = long(low, overflow::high_product(out, int.signed, left, right));
+
+    for index in 2..words.len() {
+        let addend = long::widen(out, int, nth(words, index));
+        total = long::long_add(out, total, addend);
+    }
+
+    if let Width::W64 = int.width {
+        return total;
+    }
+    long(
+        total.low,
+        out.whole(BinOp::Shr, total.low, number(int.last_bit() + 1)),
     )
 }
 
-fn known_method<level l>(
-    pass: &mut Lowering<'_>,
-    witness: TermIndex,
-    index: u32,
-    arguments: List<'_, GenericArg>,
-) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
-    ensures value {
-        FindsMethod pass.old pass.new result
-          (Mir.known witness)
-          index
-          (map generic_arg_of arguments)
-    }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
+fn next(operands: &mut List<'_, Operand>) -> Operand
+    requires { 0 < length operands.old }
+    ensures { operands.old ≡ result ∷ operands.new }
 {
-    if !are_in_scope(pass.generics, arguments.clone()) {
-        return give_up(pass, Declined::IllTyped);
-    }
-    let slot = pass.slots.method(witness, index, arguments);
-    own_slot(pass, slot)
-}
-
-fn list_tables<level l>(pass: &mut Lowering<'_>, arguments: List<'_, GenericArg>) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (greatest named_by_argument arguments) }
-    ensures value { ListsTables pass.old pass.new result (map generic_arg_of arguments) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    let count = arguments.len();
-    if count > MAX_TERMS as usize {
-        return give_up(pass, Declined::ManyOpen);
-    }
-
-    let start = pass.out.allocate(8 * count as u64);
-    store_tables(pass, start, arguments);
-    address::pointer(&mut pass.out, start)
-}
-
-fn store_tables<level l>(pass: &mut Lowering<'_>, start: Addr, mut arguments: List<'_, GenericArg>)
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × HasAddress pass.old.out start
-        × Knows pass.old (greatest named_by_argument arguments)
-        × (depth_of start + 8 * length arguments < 2 ^ 31)
-    }
-    ensures value { StoresTables pass.old pass.new start (map generic_arg_of arguments) }
-    ensures exists { Stays pass.old pass.new }
-{
-    let mut next = start;
-    while let Some(argument) = arguments.next() {
-        match argument {
-            GenericArg::Known(term) if is_in_scope(pass.generics, term) => {
-                let table = term_table(pass, term);
-                pass.out.store(Width::W64, next, table);
-                next = word_after(next);
-            }
-            _ => {
-                pass.out.declined = Some(Declined::Generic);
-                return;
-            }
-        }
-    }
-}
-
-pub(crate) fn is_in_scope(generics: &Generics<'_>, term: TermIndex) -> bool
-    ensures { IsTrue result → term < generics.now.parameter_count + length generics.now.terms }
-{
-    let count = generics.parameter_count;
-    term < count || ((term - count) as usize) < generics.terms.len()
-}
-
-fn are_in_scope(generics: &Generics<'_>, mut arguments: List<'_, GenericArg>) -> bool
-    ensures { IsTrue result → AreInScope generics.now (map generic_arg_of arguments) }
-{
-    while let Some(argument) = arguments.next() {
-        if !matches!(argument, GenericArg::Known(term) if is_in_scope(generics, term)) {
-            return false;
-        }
-    }
-    true
-}
-
-fn word_after(address: Addr) -> Addr
-    requires { depth_of address + 8 < 2 ^ 31 }
-    ensures value { (offset : ℕ) → address ≡ in_area offset → result ≡ in_area (offset + 8) }
-    ensures same { (result.base ≡ address.base) × (result.index ≡ address.index) }
-    ensures near { depth_of result ≤ depth_of address + 8 }
-{
-    Addr {
-        base: address.base,
-        index: address.index,
-        disp: address.disp + 8,
-    }
-}
-
-/// The expressions that may read a table, or that name a symbol.
-pub(crate) fn table_value<level l>(pass: &mut Lowering<'_>, rvalue: Rvalue<'_>) -> Word
-where
-    l >= 1,
-    logic l
-    requires exist { IsSet_ pass.old × Knows pass.old (named_by_rvalue rvalue) }
-    requires kind { is_table_value rvalue ≡ true }
-    ensures value { Evaluated pass.old pass.new result (rvalue_of rvalue) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    match rvalue {
-        Rvalue::SizeFrom(ty) => size_from(pass, ty),
-        Rvalue::AlignFrom(ty) => align_from(pass, ty),
-        Rvalue::ConstValue(term) => const_value(pass, term),
-        Rvalue::IsSame(left, right) => is_same(pass, left, right),
-        Rvalue::FunctionPointer(FunctionRef::IndirectC(_)) => give_up(pass, Declined::IllTyped),
-        Rvalue::FunctionPointer(function) => descriptor(pass, function),
-        Rvalue::CFunctionPointer(id) => symbol_address(&mut pass.out, Symbol::Function(id)),
-        Rvalue::TablePointer(term) => {
-            let slot = pass.slots.vtable(term);
-            own_slot(pass, slot)
-        }
-        Rvalue::StaticPointer(id) => symbol_address(&mut pass.out, Symbol::Static(id)),
-        Rvalue::ThreadLocalPointer(id) => thread_local(&mut pass.out, id),
-        _ => unreachable!(),
-    }
-}
-
-/// The size and the alignment of a type that needs no table for them.
-fn known_measures(layouts: &Layouts<'_>, ty: GenericArg) -> Option<(u64, u64)>
-    ensures { IfSome result λ it. AreMeasuresOf layouts.now (generic_arg_of ty) it.0 it.1 }
-{
-    let GenericArg::Known(term) = ty else {
-        return None;
+    let Some(operand) = operands.next() else {
+        unreachable!()
     };
-    let layout = layouts.layout(layouts.shape(Ty::Term(term))?);
-    Some((layout.size(), layout.align()))
+    operand
 }
 
-fn size_from<level l>(pass: &mut Lowering<'_>, ty: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by_argument ty) }
-    ensures value { Evaluated pass.old pass.new result (Mir.size_from (generic_arg_of ty)) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
+pub(crate) fn only(mut operands: List<'_, Operand>) -> Operand
+    requires { length operands ≡ 1 }
+    ensures { operands ≡ [ result ] }
 {
-    if let Some((size, _)) = known_measures(pass.layouts, ty) {
-        return number(size);
-    }
-    let table = measured(pass, ty);
-    load_slot(&mut pass.out, table, SIZE)
-}
-
-fn align_from<level l>(pass: &mut Lowering<'_>, ty: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by_argument ty) }
-    ensures value { Evaluated pass.old pass.new result (Mir.align_from (generic_arg_of ty)) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    if let Some((_, align)) = known_measures(pass.layouts, ty) {
-        return number(align);
-    }
-    let table = measured(pass, ty);
-    align_in(&mut pass.out, table)
-}
-
-fn const_value<level l>(pass: &mut Lowering<'_>, term: TermIndex) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old }
-    ensures value { Evaluated pass.old pass.new result (Mir.const_value term) }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    if let Some(value) = mir::constant_of(pass.generics, term) {
-        return number(value);
-    }
-    let table = term_table(pass, term);
-    load_slot(&mut pass.out, table, CONST_VALUE)
-}
-
-/// Tables are interned, so this compares their addresses.
-fn is_same<level l>(pass: &mut Lowering<'_>, left: GenericArg, right: GenericArg) -> Word
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × Knows pass.old (named_by_argument left)
-        × Knows pass.old (named_by_argument right)
-    }
-    ensures value {
-        Evaluated pass.old pass.new result
-          (Mir.is_same (generic_arg_of left) (generic_arg_of right))
-    }
-    ensures exists { Stays pass.old pass.new × Has pass.new.out result }
-{
-    let first = witness_of(pass, left);
-    let second = witness_of(pass, right);
-    pass.out.flag(test(Cond::Eq, Width::W64, first, second))
-}
-
-fn thread_local<level l>(out: &mut Builder, id: ItemId) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSound out.old }
-    ensures value { FindsThreadLocal out.old out.new id result }
-    ensures exists { CallsFor out.old out.new result }
-{
-    let offset = words::call_with_words(out, Target::ThreadOffset, &[]);
-    let in_main = symbol_address(out, Symbol::ThreadLocal(id));
-    out.whole(BinOp::Add, in_main, offset)
+    next(&mut operands)
 }

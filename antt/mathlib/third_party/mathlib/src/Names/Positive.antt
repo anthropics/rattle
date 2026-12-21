@@ -1,14 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Positive`.
+-- What the library has under `PositiveCompacts`.
 
-pub from mathlib.Algebra.Order.Positive.Field.Positive use
-    Subtype-inv, coe-inv, coe-zpow, comm_group_subtype_lt, has_pow_subtype_lt_of_nat_int
-pub from mathlib.Algebra.Order.Positive.Ring.Positive use
-    add_comm_semigroup, add_left_cancel_semigroup, add_left_mono, add_left_reflect_le,
-    add_left_reflect_lt, add_left_strict_mono, add_right_cancel_semigroup, add_right_reflect_le,
-    add_right_reflect_lt, add_right_strict_mono, add_semigroup, coe-add, comm_monoid,
-    distrib_subtype_lt, has_add_subtype_lt, has_mul_subtype_lt, has_one_subtype_lt,
-    has_pow_subtype_lt_of_nat_nat, is_ordered_cancel_monoid, is_ordered_monoid, monoid_subtype_lt,
-    semigroup_subtype_lt, val-mul, val-one, val-pow
+unfoldable pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.PositiveCompacts use
+    icc01, pi_icc01
+pub from mathlib.Topology.Algebra.Group.Compact.PositiveCompacts use
+    LocallyCompactSpace-of_AddGroup, LocallyCompactSpace-of_Group
+pub from mathlib.Topology.Sets.Compacts use PositiveCompacts
+pub from mathlib.Topology.Sets.Compacts.PositiveCompacts use
+    carrier-eq-coe, coded, coe-map, coe-mk, coe-prod, coe-sup, coe-to_compacts, coe-top, ext,
+    ext_iff, has_max, has_sprod, has_top, inhabited, interior-Nonempty, interior-Nonempty',
+    is_compact, map-comp, map-id, mk, nonempty, nonempty', order_top, partial_order,
+    semilattice_sup, set_like
+unfoldable pub from mathlib.Topology.Sets.Compacts.PositiveCompacts use map, to_nonempty_compacts
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-map,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-mk,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-prod,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-sup,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-to_compacts,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.coe-top,
+    mathlib.Topology.Sets.Compacts.PositiveCompacts.map-id)

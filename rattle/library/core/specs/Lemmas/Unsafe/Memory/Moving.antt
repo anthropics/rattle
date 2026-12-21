@@ -1,229 +1,189 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A run of values as its bytes, which may be put anywhere.
-mod Moving {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
-from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use rooms, rooms_raw, values
-from Rattle.core.specs.Unsafe.Memory use size_of
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, for_any, truth
+-- The place of a `MaybeUninit`, as `Slots.antt` has it for a slot. These hold at any arguments, since a
+-- law of `Copy` has to.
+mod Rooms {𝓁} where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Unsafe.Memory.SlotLayout {𝓁} use IsSlotFor, keeps_bytes, slot_of
+from Rattle.core.specs.Unsafe.MaybeUninit {𝓁} use Holds, definition
+from Rattle.core.specs.Unsafe.Slot.Owning use ReadsAs
+use Rattle.core.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, given
 from RattleAssertions.Shares use Share, whole
-from RattleLanguage.Bytes use Bytes, from_offset
-from RattleLanguage.Target use address_space
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Meaning {𝓁} use own
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Place {𝓁} use points, raw_bytes
+from RattleOwnership.Formula {𝓁} use Definition
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, number, pair
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, item
+from RattleOwnership.Place {𝓁} use out_of, points, raw_bytes, room
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use AreBytes, IsPlace, Represents
-from RattleSep.Ghost {𝓁} use each_mono
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Values use AreBytes, IsPlace, Represents, type_size
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room, raw_bytes_of, raw_room, raw_split, room_place
-from RattleSep.Places.Runs {𝓁} use each_append, each_cut, mixed, mixed_are_bytes, offset_twice
-from RattleSep.Statements.Scalars use space_at_least
-from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSep.Places.Laws {𝓁} use points_room, room_as, room_place, room_raw
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, along, applied, assuming, comm, first, forget, itself, mono, ◌⨾◌
+    alone, along, assuming, first, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each, give, picking
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
 from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use offset_by
-from RattleTriples.Memory {𝓁} use byte_at, bytes_at
-from RattleTypes.Builtin.Owned {𝓁} use place_in
-from native.Bool use ltb
-from native.List use length
-from std.Bool use cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Path use sym, ◌≡◌
+from RattleStatements.Proofs.DataType {𝓁} use parameters_vary, same_fixed_part
+from RattleStatements.Proofs.Variance {𝓁} use as_subtype
+from RattleTriples.Memory {𝓁} use bytes_at
+from RattleTypes.Name {𝓁} use same_concrete
+from RattleTypes.Rules.Ownership {𝓁} use pack, subtype, unpack
+from std.List use [], ◌∷◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub joined : (size : ℕ) (front back : Bytes) → Bytes
-joined size front back = mixed (λ i. ltb i size) front λ i. back (i - size)
+abbrev pub room_id : ℕ
+room_id = types.mem-maybe_uninit-MaybeUninit-head.id
 
-pub joined_are_bytes : (size : ℕ) (front back : Bytes)
-    → AreBytes front
-    → AreBytes back
-    → AreBytes (joined size front back)
-joined_are_bytes size front back a b =
-    mixed_are_bytes (λ i. ltb i size) front (λ i. back (i - size)) a λ i. b (i - size)
+abbrev pub outer : (arguments : Name) → Concrete
+outer a = (fixed_in a).self
 
-pub one_more : (count size : ℕ) → suc count * size ≡ size + count * size
-one_more count size = grind
+abbrev pub inner : (arguments : Name) → Name
+inner a = parameter_in types.mem-maybe_uninit-MaybeUninit-head a 0
+
+pub same_outer : {a b : Name} → Subtype b a → outer b ≡ outer a
+same_outer below = λ i. (same_fixed_part below i).self
+
+pub inner_below : {a b : Name} → Subtype b a → Subtype (inner b) (inner a)
+inner_below below = as_subtype (parameters_vary types.mem-maybe_uninit-MaybeUninit-head below 0)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- Bytes
+  abbrev pub room_meaning : Name → Definition
+  room_meaning a = definition (outer a) (inner a)
 
-  pub bytes_split : {q : Share} (p : Pointer) (m n : ℕ) (b : Bytes)
-      → bytes_at q p (m + n) b
-        ⊢ bytes_at q p m b ∗ bytes_at q (offset_by p m) n (from_offset m b)
-  unfolding bytes_at
-  bytes_split {q} p m n b =
-      each_cut m n (λ i. byte_at q (offset_by p i) (b i))
-      ⨾ mono itself (
-          each_mono n _ (λ j. byte_at q (offset_by (offset_by p m) j) (b (m + j)))
-            λ j _. along (λ x. byte_at q x (b (m + j))) (sym (offset_twice p m j)))
+  abbrev pub IsLaid : (arguments : Name) → Type 0
+  IsLaid a = IsSlotFor (outer a) (concrete_of (inner a))
 
-  pub alike : {q : Share} (p : Pointer) (size : ℕ) (a b : Bytes)
-      → ((i : ℕ) → i < size → a i ≡ b i)
-      → bytes_at q p size a ⊢ bytes_at q p size b
-  unfolding bytes_at
-  alike {q} p size a b h = each_mono size _ _ λ i l. along (byte_at q (offset_by p i)) (h i l)
+  pub laid_above : {a b : Name} → Subtype b a → IsLaid b → IsLaid a
+  laid_above below it =
+      coe 0 1 (i. IsSlotFor (same_outer below i) (same_concrete (inner_below below) i)) it
 
-  pub in_front : (m : ℕ) (a b : Bytes) (i : ℕ) → i < m → a i ≡ joined m a b i
-  in_front m a b i l = let e : true ≡ ltb i m = grind_qf only l in λ k. cond (e k) (a i) (b (i - m))
+  -- The value of a place with these bytes.
+  abbrev pub room_value : (arguments : Name) → Bytes → Value
+  room_value a b =
+      let c = concrete_of (inner a) in slot_of (outer a) c (type_size c) b
 
-  pub in_back : (m : ℕ) (a b : Bytes) (i : ℕ) → b i ≡ joined m a b (m + i)
-  in_back m a b i =
-      let e : false ≡ ltb (m + i) m = grind in
-      let back : i ≡ m + i - m = omega in λ k. cond (e k) (a (m + i)) (b (back k))
+  pub represents : (a : Name) (p : Pointer) (b : Bytes)
+      → IsLaid a → IsPlace (outer a) p → AreBytes b
+      → Represents (outer a) p (room_value a b) b
+  represents _ _ b laid is_place are_bytes = record {
+    place = is_place;
+    typed = laid.typed b are_bytes;
+    decodes = laid.decodes b;
+    are_bytes = are_bytes;
+  }
 
-  pub bytes_join : {q : Share} (p : Pointer) (m n : ℕ) (a b : Bytes)
-      → bytes_at q p m a ∗ bytes_at q (offset_by p m) n b
-        ⊢ bytes_at q p (m + n) (joined m a b)
-  unfolding bytes_at
-  bytes_join {q} p m n a b =
-      mono (alike p m a (joined m a b) (in_front m a b)) (
-        alike (offset_by p m) n b (from_offset m (joined m a b)) (λ i _. in_back m a b i)
-        ⨾ each_mono n _ (λ j. byte_at q (offset_by p (m + j)) (joined m a b (m + j)))
-            λ j _. along (λ x. byte_at q x (joined m a b (m + j))) (offset_twice p m j))
-      ⨾ each_append m n λ i. byte_at q (offset_by p i) (joined m a b i)
+  mod _ (defined : Defines room_id room_meaning) (a : Name) where
+    abbrev T : Name
+    T = inner a
 
-  pub bytes_unjoin : {q : Share} (p : Pointer) (m n : ℕ) (a b : Bytes)
-      → bytes_at q p (m + n) (joined m a b)
-        ⊢ bytes_at q p m a ∗ bytes_at q (offset_by p m) n b
-  bytes_unjoin p m n a b =
-      bytes_split p m n (joined m a b)
-      ⨾ mono (alike p m (joined m a b) a λ i l. sym (in_front m a b i l))
-          (alike (offset_by p m) n (from_offset m (joined m a b)) b λ i _. sym (in_back m a b i))
+    abbrev c : Concrete
+    c = outer a
 
-  -- ---- Empty places
+    abbrev U : Name
+    U = item c room_id a
 
-  abbrev pub run : Name → Pointer → (count : ℕ) → Bytes → Assertion
-  run T p count = bytes_at whole p (count * size_of T)
+    pub empty_owned : (n : ℕ) (v : Value) → emp ⊢ own U (number n) v
+    empty_owned n v = pack (number n) v defined c a
 
-  abbrev pub ArePlaces : Name → Pointer → (count : ℕ) → Type 0
-  ArePlaces T p zero = Unit {0}
-  ArePlaces T p (suc count) =
-      IsPlace (concrete_of T) p × ArePlaces T (offset_by p (size_of T)) count
+    pub value_in : (m r : Model) (v : Value) (z : Holds c (concrete_of T) v)
+        → own T m z.0 ⊢ own U (pair m r) v
+    value_in m r v z = choosing _ z itself ⨾ pack (pair m r) v defined c a
 
-  pub last_fits : (T : Name) (p : Pointer) (count : ℕ)
-      → ArePlaces T p (suc count)
-      → p.address + suc count * size_of T < address_space S.declarations.target
-  last_fits T p zero h = let fits = h.0.in_space in omega
-  last_fits T p (suc count) h =
-      let fits = last_fits T (offset_by p (size_of T)) count h.1 in
-      let e = one_more (suc count) (size_of T) in omega
-
-  pub run_fits : (T : Name) (p : Pointer) (count : ℕ)
-      → ArePlaces T p count
-      → count * size_of T < address_space S.declarations.target
-  run_fits T p zero _ = let space = space_at_least S.declarations.target in omega
-  run_fits T p (suc count) h = let fits = last_fits T p count h in omega
-
-  pub rooms_are_places :
-      (T : Name) (p : Pointer) (count : ℕ) → rooms T p count ⊢ truth (ArePlaces T p count)
-  rooms_are_places T p zero = give tt
-  rooms_are_places T p (suc count) = by do
-    from [ "first", "rest" ]
-    here ← learn [ "first" ] (room_place (concrete_of T) p)
-    later ← learn [ "rest" ] (rooms_are_places T (offset_by p (size_of T)) count)
-    exact [] (give (here, later))
-
-  pub raw_places : (T : Name) (p : Pointer) (count : ℕ)
-      → ArePlaces T p count
-      → raw_bytes p (count * size_of T) ⊢ rooms T p count
-  raw_places T p zero _ = forget
-  raw_places T p (suc count) h =
-      along (raw_bytes p) (one_more count (size_of T))
-      ⨾ raw_split p _ _
-      ⨾ mono (raw_room h.0) (raw_places T (offset_by p (size_of T)) count h.1)
-
-  abbrev pub Contents : Name → Pointer → (count : ℕ) → Type 0
-  Contents T p count = (b : Bytes) × AreBytes b × ArePlaces T p count
-
-  pub run_rooms : (T : Name) (p : Pointer) (count : ℕ) (z : Contents T p count)
-      → run T p count z.0 ⊢ rooms T p count
-  run_rooms T p count z =
-      raw_bytes_of p (count * size_of T) z.0 (λ i _. z.1 i) ⨾ raw_places T p count z.2
-
-  pub rooms_run : (T : Name) (p : Pointer) (count : ℕ)
-      → rooms T p count ⊢ exists λ (z : Contents T p count). run T p count z.0
-  unfolding raw_bytes
-  rooms_run T p count = by do
-    from [ "rooms" ]
-    places ← learn [ "rooms" ] (rooms_are_places T p count)
-    b ← obtain "rooms" (rooms_raw T p count)
-    are_bytes ← obtain "rooms" itself
-    exact [ "rooms" ] (choosing _ (b, are_bytes, places) itself)
-
-  -- ---- Values
-
-  pub values_rooms :
-      (T : Name) (p : Pointer) (models : List Model) → values T p models ⊢ rooms T p (length models)
-  values_rooms T p [] = itself
-  values_rooms T p (m ∷ rest) =
-      mono (for_each λ v. first _ ⨾ points_room (concrete_of T) p v)
-        (values_rooms T (offset_by p (size_of T)) rest)
-
-  -- All that the values own besides their bytes, which may then be put in any places.
-  abbrev pub in_transit : Name → List Model → Bytes → Assertion
-  in_transit T models b = for_any λ (z : (p : Pointer) × ArePlaces T p (length models)).
-      run T z.0 (length models) b -∗ values T z.0 models
-
-  pub arrive : (T : Name) (p : Pointer) (models : List Model) (b : Bytes)
-      → ArePlaces T p (length models)
-      → in_transit T models b ∗ run T p (length models) b ⊢ values T p models
-  arrive T p models b places = mono (picking _ (p, places)) itself ⨾ applied _
-
-  pub one_more_in_transit :
-      (T : Name) (p : Pointer) (m : Model) (rest : List Model) (v : Value) (a b : Bytes)
-      → Represents (concrete_of T) p v a
-      → own T m v ∗ in_transit T rest b ⊢ in_transit T (m ∷ rest) (joined (size_of T) a b)
-  unfolding points
-  one_more_in_transit T p m rest v a b is = for_all λ z. assuming _ _ _ (
-      by do
-        let moved : Represents (concrete_of T) z.0 v a = record {
-          place = (z.1).0;
-          typed = is.typed;
-          decodes = is.decodes;
-          are_bytes = is.are_bytes;
-        }
-        from [ "owned", "bytes" ]
-        have [ "owned" ] [ "value", "others" ] itself
-        have [ "bytes" ] [ "first", "rest" ] (
-            along (λ n. bytes_at whole z.0 n (joined (size_of T) a b))
-              (one_more (length rest) (size_of T))
-            ⨾ bytes_unjoin z.0 (size_of T) (length rest * size_of T) a b)
-        have [ "first", "value" ] [ "first" ]
-            (mono (choosing _ a (give moved)) itself ⨾ place_in m z.0 v T)
-        exact [ "first", "others", "rest" ]
-            (mono itself (arrive T (offset_by z.0 (size_of T)) rest b (z.1).1)))
-
-  pub depart : (T : Name) (p : Pointer) (models : List Model)
-      → values T p models
-        ⊢ exists λ (z : Contents T p (length models)).
-          run T p (length models) z.0 ∗ in_transit T models z.0
-  unfolding points
-  depart T p [] = by do
-    from [ "bytes" ]
-    z ← obtain "bytes" (rooms_run T p 0)
-    exact [ "bytes" ]
-        (choosing _ z (add_emp ⨾ comm _ _ ⨾ mono itself (for_all λ _. assuming _ _ _ forget)))
-  depart T p (m ∷ rest) = by do
-    let size = size_of T
-    from [ "first", "rest" ]
-    v ← obtain "first" itself
-    have [ "first" ] [ "first", "value" ] itself
-    a ← obtain "first" itself
-    is ← obtain "first" itself
-    z ← obtain "rest" (depart T (offset_by p size) rest)
-    have [ "rest" ] [ "rest", "others" ] itself
-    have [ "first", "rest" ] [ "bytes" ] (
-        bytes_join p size (length rest * size) a z.0
-        ⨾ along (λ n. bytes_at whole p n (joined size a z.0)) (sym (one_more (length rest) size)))
-    exact [ "bytes", "value", "others" ] (
+    pub value_out : (m r : Model) (v : Value)
+        → own U (pair m r) v ⊢ exists λ (z : Holds c (concrete_of T) v). own T m z.0
+    value_out m r v = unpack c (pair m r) v defined a λ b below. for_each λ z.
         choosing _
-          (joined size a z.0, joined_are_bytes size a z.0 is.are_bytes z.1, (is.place, z.2))
-          (mono itself (one_more_in_transit T p m rest v a z.0 is)))
+          (z.0, subst (λ d. ReadsAs d v z.0) (same_concrete (inner_below below)) z.1,
+            laid_above below z.2)
+          (subtype _ _ (inner_below below))
+
+    mod _ (laid : IsLaid a) where
+      as_outer : (p : Pointer) → room (concrete_of T) p ⊢ room c p
+      as_outer p = room_as _ p laid.outer (sym laid.size) (sym laid.align)
+
+      pub room_out : (m : Model) (p : Pointer) → place U m p ⊢ room (concrete_of T) p
+      room_out _ p =
+          (for_each λ v. first _ ⨾ points_room _ p v) ⨾ room_as _ p laid.inner laid.size laid.align
+
+      pub room_in : (n : ℕ) (p : Pointer) → room (concrete_of T) p ⊢ place U (number n) p
+      unfolding points raw_bytes
+      room_in n p = by do
+        from [ "room" ]
+        is_place ← learn [ "room" ] (as_outer p ⨾ room_place c p)
+        b ← obtain "room" (as_outer p ⨾ room_raw c p)
+        are_bytes ← obtain "room" itself
+        let v = room_value a b
+        let is = represents a p b laid is_place are_bytes
+        exact [ "room" ] (choosing _ v (alone ⨾ mono (choosing _ b (give is)) (empty_owned n v)))
+
+      pub filled_out : (m r : Model) (p : Pointer) → place U (pair m r) p ⊢ place T m p
+      unfolding points
+      filled_out m r p = by do
+        from [ "room" ]
+        is_place ← learn [ "room" ] (room_out (pair m r) p ⨾ room_place _ p)
+        v ← obtain "room" itself
+        have [ "room" ] [ "bytes", "value" ] itself
+        b ← obtain "bytes" itself
+        old ← obtain "bytes" itself
+        z ← obtain "value" (value_out m r v)
+        let is : Represents (concrete_of T) p z.0 b = record {
+          place = is_place;
+          typed = (z.1).0;
+          decodes = sym (keeps_bytes laid b old.decodes) ∙ (z.1).1;
+          are_bytes = old.are_bytes;
+        }
+        have [ "bytes" ] [ "bytes" ] (along (λ n. bytes_at whole p n b) laid.size)
+        exact [ "bytes", "value" ] (choosing _ z.0 (mono (choosing _ b (give is)) itself))
+
+      pub filled_in : (m r : Model) (p : Pointer) → place T m p ⊢ place U (pair m r) p
+      unfolding points
+      filled_in m r p = by do
+        from [ "place" ]
+        w ← obtain "place" itself
+        have [ "place" ] [ "bytes", "value" ] itself
+        is_place ← learn [ "bytes" ] (points_room (concrete_of T) p w ⨾ as_outer p ⨾ room_place c p)
+        b ← obtain "bytes" itself
+        old ← obtain "bytes" itself
+        let v = room_value a b
+        let is = represents a p b laid is_place old.are_bytes
+        have [ "bytes" ] [ "bytes" ] (along (λ n. bytes_at whole p n b) (sym laid.size))
+        have [ "value" ] [ "value" ]
+            (value_in m r v (w, (old.typed, keeps_bytes laid b is.decodes ∙ old.decodes), laid))
+        exact [ "bytes", "value" ] (choosing _ v (mono (choosing _ b (give is)) itself))
+
+      -- A share of a value's bytes is a share of the room's, and can be given back.
+      pub read_as_room : (q : Share) (p : Pointer) (w : Value)
+          → IsPlace c p
+          → points (concrete_of T) q p w
+            ⊢ exists λ (v : Value).
+              given
+                (ReadsAs (concrete_of T) v w)
+                (out_of (points c q p v) (points (concrete_of T) q p w))
+      unfolding points
+      read_as_room q p w is_place = for_each λ b. for_each λ old.
+          let v = room_value a b in
+          let is = represents a p b laid is_place old.are_bytes in
+          let reads = keeps_bytes laid b is.decodes ∙ old.decodes in
+          let back : points c q p v ⊢ points (concrete_of T) q p w = for_each λ d. for_each λ new.
+            let again : Represents (concrete_of T) p w d = record {
+              place = old.place;
+              typed = old.typed;
+              decodes = sym (keeps_bytes laid d new.decodes) ∙ reads;
+              are_bytes = new.are_bytes;
+            } in
+            along (λ n. bytes_at q p n d) laid.size ⨾ choosing _ d (give again) in
+          along (λ n. bytes_at q p n b) (sym laid.size)
+          ⨾ choosing _ v (
+              choosing _ b (give is)
+              ⨾ alone
+              ⨾ mono itself (assuming _ _ _ (second _ ⨾ back))
+              ⨾ give (old.typed, reads))

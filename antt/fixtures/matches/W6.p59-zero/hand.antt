@@ -1,9 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-
-abbrev pub zs·hand : {n : ℕ} → Id ℕ zero (suc n) → ⊥
-zs·hand {n} a₁ = (elim a₁ as (λ y₁ a₂. (e₁ : Id ℕ y₁ (suc n)) → ⊥) [ refl ↦ λ q₁. ℕ.no_confusion {0} ⊥ zero (suc n) q₁ ]) refl
--- the clauses, stated of the emitted term: cl- at the leaf (13.9's third answer), wl- over Λ (its first two)
-
+{
+ "functions": [
+  "zs"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "7.4 conflict",
+  "4.8 absurd clause",
+  "5.1"
+ ],
+ "derivation": "attack/walk6/p59-zero/DERIVATION.txt (copied beside: DERIVATION.txt)",
+ "term_by": "a program"
+}

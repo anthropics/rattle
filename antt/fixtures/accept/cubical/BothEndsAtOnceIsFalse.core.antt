@@ -1,9 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ⊥ and i = 0 ∧ i = 1 are equal cofibrations.
+-- The type of the stuck elimination is its motive at the scrutinee (docs/kernel/extension-types.md, section 12).
+-- Twin of reject/cubical/BoundaryOfAStuckEliminationIsAtItsScrutinee.core.antt.
 
-axiom R : (φ : 𝔽) → Type 0
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-t : (i : 𝕀) → R ⊥ → R (i = 0 ∧ i = 1)
-t = λ (i : 𝕀) x. x
+claim : (z : Path ℕ zero zero) (s : (k : ℕ) → Path ℕ k k → Path ℕ (suc k) (suc k)) (n : ℕ) (Q : ℕ → Type 0)
+  → Q (elim ℕ {0} (λ b. Path ℕ b b) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) @ 0) → Q (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n)
+claim = λ z s n Q h. h

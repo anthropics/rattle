@@ -1,45 +1,17 @@
-error: this is assigned while it is borrowed
-  --> chains.rt:18:5
-   |
-18 |     *x = 1;
-   |     ^^^^^^
-note: the borrow is at chains.rt:17:30
-   |
-17 |     let end = next(next(next(x)));
-   |                              ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this is mutably borrowed while it is already borrowed
-  --> chains.rt:26:21
-   |
-26 |         let again = &mut *start;
-   |                     ^^^^^^^^^^^
+// A function is refused exactly if its name starts with `bad`.
 
-error: this is mutably borrowed while it is already borrowed
-  --> chains.rt:40:5
-   |
-40 |     all.push(3);
-   |     ^^^
-note: the borrow is at chains.rt:39:16
-   |
-39 |     let rest = all.iter().map(|it| *it).skip(1).take(2);
-   |                ^^^
+struct Lasting<'a>(&'a u8);
 
-error: a lifetime may not live long enough
-  --> chains.rt:54:23
-   |
-54 |     left.iter().chain(right.iter()).skip(1).take(1).next()
-   |                       ^^^^^
+impl Drop for Lasting<'static> {
+    fn drop(&mut self) { let _it = *self.0; }
+}
 
-error: a lifetime may not live long enough
-  --> chains.rt:69:16
-   |
-69 |     let rest = left.iter().map(|it| it).map(|it| it).map(|it| it);
-   |                ^^^^^^^^^^^
+fn read(it: &Lasting<'_>) -> u8 { *it.0 }
+fn call<F: FnOnce() -> u8>(f: F) -> u8 { f() }
 
-error: a lifetime may not live long enough
-  --> chains.rt:70:5
-   |
-70 |     right.iter().map(|it| it).map(|it| it).zip(rest).map(|it| it)
-   |     ^^^^^^^^^^^^
-
-found 6 errors
+fn dropped(it: Lasting<'static>) { drop(move || read(&it)) }
+fn bad_dropped<'a>(it: Lasting<'a>) { drop(move || read(&it)) }
+fn bad_called_inside<'a>(it: Lasting<'a>) -> u8 { let inner = move || read(&it); call(move || call(inner)) }

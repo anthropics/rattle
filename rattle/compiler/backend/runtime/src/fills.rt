@@ -1,161 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Making tables before `main`, and putting them in the statics that hold them.
+//! Sleeping and waking.
 
-ghost { from Rattle.assembler.specs.Assembler use Appends };
+ghost { from Rattle.assembler.specs.Assembler use Appends, Meets };
 ghost { from Rattle.assembler.specs.Labels use SettlesWithin };
 ghost { use Rattle.runtime.specs.Routines as spec };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
 
 use crate::at;
-use assembler::Instruction::{Mov, Store};
-use assembler::Register::{Rcx, Rdi, Rsi};
-use assembler::RelativeOp::{Call, LoadAddress};
-use assembler::Source::Mem;
-use assembler::{Assembler, Width};
-use base::ItemId;
-use limits::{MAX_OFFSET, MAX_STATIC_TABLES};
-use object::{Declaration, Runtime, Symbol};
-use std::marker::Model;
+use crate::linux::{self, SYS_FUTEX, SYS_SCHED_YIELD};
+use assembler::Instruction::{Alu, Div, Lea, Mov, Ret, Store, ZeroExtend};
+use assembler::Register::{R10, Rax, Rcx, Rdx, Rsi, Rsp};
+use assembler::RelativeOp::JumpIf;
+use assembler::Source::{Imm, Reg};
+use assembler::{AluOp, Assembler, Condition, Width};
+use object::Code;
 
-/// The table runtime's routine that runs a recipe.
-const START: u8 = 0;
+const FUTEX_WAIT_PRIVATE: i32 = 128;
 
-/// A word of a static that gets a table's address, from a slot of the static's own globals.
-#[derive(Drop)]
-pub struct Hole {
-    id: ItemId,
-    offset: u32,
-    slot: u32,
+const FUTEX_WAKE_PRIVATE: i32 = 129;
 
-    ghost fits: { (offset < 2 ^ 31) × (slot < 2 ^ 31) },
-}
+const NANOSECONDS_PER_SECOND: i32 = 1_000_000_000;
 
-impl Model for Hole {
-    ghost Value = { spec.Hole };
+/// The count that the manual gives for waking all.
+const MAX_WAKE_COUNT: i32 = 0x7fff_ffff;
 
-    ghost Hole = {
-        λ id offset slot. record { id = id; offset = offset; slot = slot }
-    };
-}
-
-impl Hole {
-    /// Both offsets are in bytes. Fails if an instruction can't hold them.
-    pub fn new(id: ItemId, offset: u64, slot: u64) -> Option<Self>
-        ensures { IfSome result λ it. it ≡ record { id = id; offset = offset; slot = slot } }
-    {
-        if offset > MAX_OFFSET as u64 || slot > MAX_OFFSET as u64 {
-            return None;
-        }
-        Some(Hole {
-            id,
-            offset: offset as u32,
-            slot: slot as u32,
-        })
-    }
-
-    pub fn id(&self) -> ItemId
-        ensures { result ≡ self.now.id }
-    {
-        self.id
-    }
-
-    fn is_same(&self, other: &Hole) -> bool {
-        self.id == other.id && self.offset == other.offset && self.slot == other.slot
-    }
-
-    fn fill(&self, asm: &mut Assembler)
-        ensures appends { Appends asm.old asm.new (spec.FillsHole self.now) }
-        ensures settles { SettlesWithin asm.old asm.new 64 }
-    {
-        let (id, offset, slot) = (self.id, self.offset as i32, self.slot as i32);
-        asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
-        asm.emit(Mov(Rcx, Mem(at(Rsi, slot))));
-        asm.refer(LoadAddress(Rdi), Symbol::Static(id));
-        asm.emit(Store(Width::Bits64, at(Rdi, offset), Rcx));
-    }
-}
-
-/// The tables to make before `main`.
-#[derive(Drop)]
-pub struct Fills {
-    /// The items whose recipes to run, in order.
-    pub ids: Vec<ItemId>,
-    pub holes: Vec<Hole>,
-    /// The symbols that these refer to.
-    pub imports: Vec<Declaration>,
-}
-
-impl Fills {
-    pub fn new() -> Self
-        ensures { spec.AreFew result.ids result.holes }
-    {
-        Fills {
-            ids: Vec::new(),
-            holes: Vec::new(),
-            imports: Vec::new(),
-        }
-    }
-
-    pub fn is_short(&self) -> bool
-        ensures { IsTrue result → spec.AreFew self.now.ids self.now.holes }
-    {
-        self.ids.len() <= MAX_STATIC_TABLES && self.holes.len() <= MAX_STATIC_TABLES
-    }
-
-    pub fn is_same(&self, other: &Fills) -> bool {
-        self.ids == other.ids
-            && self.holes.len() == other.holes.len()
-            && self
-                .holes
-                .iter()
-                .zip(&other.holes)
-                .all(|(a, b)| a.is_same(b))
-            && self.imports.len() == other.imports.len()
-            && self
-                .imports
-                .iter()
-                .zip(&other.imports)
-                .all(|(a, b)| a.matches(b))
-    }
-
-    pub(crate) fn make_tables(&self, asm: &mut Assembler)
-        requires { spec.AreFew self.now.ids self.now.holes }
-        ensures appends {
-            Appends asm.old asm.new (spec.FillsTables self.now.ids self.now.holes)
-        }
-        ensures settles { SettlesWithin asm.old asm.new (2 ^ 30) }
-    {
-        start_all(asm, self.ids.as_slice());
-        fill_all(asm, self.holes.as_slice());
-    }
-}
-
-fn start_all(asm: &mut Assembler, ids: &[ItemId])
-    ensures appends { Appends asm.old asm.new (spec.StartsItems ids.now) }
-    ensures settles { SettlesWithin asm.old asm.new (64 * length ids.now) }
+/// `fn(word: *const u32, expected: u32, has_timeout: bool, nanoseconds: u64)`. The timeout counts
+/// from now, and the wait may end early. A timeout of zero only lets other threads run.
+pub fn wait() -> Code
+    ensures { Meets result spec.WaitCode }
 {
-    for id in ids {
-        start(asm, *id);
-    }
+    let mut asm = Assembler::new();
+    let sleep = asm.new_label();
+    let to_sleep = sleep.label();
+    let no_time = asm.new_label();
+    let to_no_time = no_time.label();
+
+    asm.emit(Mov(R10, Imm(0)));
+    asm.emit(ZeroExtend(Rdx, Width::Bits8));
+    asm.emit(Alu(AluOp::Cmp, Rdx, Imm(0)));
+    asm.jump(JumpIf(Condition::Equal), to_sleep);
+    asm.emit(Alu(AluOp::Cmp, Rcx, Imm(0)));
+    asm.jump(JumpIf(Condition::Equal), to_no_time);
+    store_timeout(&mut asm);
+
+    asm.bind(sleep);
+    asm.emit(Mov(Rdx, Reg(Rsi)));
+    asm.emit(ZeroExtend(Rdx, Width::Bits32));
+    asm.emit(Mov(Rsi, Imm(FUTEX_WAIT_PRIVATE)));
+    linux::call(&mut asm, SYS_FUTEX);
+    asm.emit(Ret);
+
+    asm.bind(no_time);
+    linux::call(&mut asm, SYS_SCHED_YIELD);
+    asm.emit(Ret);
+
+    asm.finish_short()
 }
 
-fn start(asm: &mut Assembler, id: ItemId)
-    ensures appends { Appends asm.old asm.new (spec.StartsItem id) }
-    ensures settles { SettlesWithin asm.old asm.new 64 }
+/// Points `r10` at the timeout in `rcx`, split into seconds and nanoseconds.
+fn store_timeout(asm: &mut Assembler)
+    ensures appends { Appends asm.old asm.new spec.StoresTimeout }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
 {
-    asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
-    asm.refer(LoadAddress(Rdi), Symbol::Recipe(id));
-    asm.refer(Call, Symbol::Runtime(Runtime::Table(START)));
+    asm.emit(Mov(Rax, Reg(Rcx)));
+    asm.emit(Mov(Rdx, Imm(0)));
+    asm.emit(Mov(Rcx, Imm(NANOSECONDS_PER_SECOND)));
+    asm.emit(Div(Rcx));
+
+    asm.emit(Lea(R10, at(Rsp, -16)));
+    asm.emit(Store(Width::Bits64, at(R10, 0), Rax));
+    asm.emit(Store(Width::Bits64, at(R10, 8), Rdx));
 }
 
-fn fill_all(asm: &mut Assembler, holes: &[Hole])
-    ensures appends { Appends asm.old asm.new (spec.FillsHoles holes.now) }
-    ensures settles { SettlesWithin asm.old asm.new (64 * length holes.now) }
+/// `fn(address: u64, count: u32)`.
+pub fn wake() -> Code
+    ensures { Meets result spec.WakeCode }
 {
-    for hole in holes {
-        hole.fill(asm);
-    }
+    let mut asm = Assembler::new();
+    let clamped = asm.new_label();
+    let to_clamped = clamped.label();
+
+    asm.emit(Mov(Rdx, Reg(Rsi)));
+    asm.emit(ZeroExtend(Rdx, Width::Bits32));
+    asm.emit(Alu(AluOp::Cmp, Rdx, Imm(MAX_WAKE_COUNT)));
+    asm.jump(JumpIf(Condition::BelowOrEqual), to_clamped);
+    asm.emit(Mov(Rdx, Imm(MAX_WAKE_COUNT)));
+
+    asm.bind(clamped);
+    asm.emit(Mov(Rsi, Imm(FUTEX_WAKE_PRIVATE)));
+    linux::call(&mut asm, SYS_FUTEX);
+    asm.emit(Ret);
+
+    asm.finish_short()
 }

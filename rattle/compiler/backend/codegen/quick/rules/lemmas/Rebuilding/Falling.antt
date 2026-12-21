@@ -1,249 +1,229 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each case of a turn has in common.
+-- The whole run.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.flat_ir.specs.Lemmas.Positions use op_found
-use Rattle.flat_ir.specs.Meaning
-from Rattle.flat_ir.specs.Meaning use State, changed, goes, is_empty, step, takes_outgoing
-from Rattle.flat_ir.specs.Program use gives_value, op_at, third
-from Rattle.flat_ir.specs.Words use Word
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.flat_ir.specs.Lemmas.Equations use gives_up
+from Rattle.flat_ir.specs.Meaning use State, forbidden, is_empty, meaning, takes_outgoing
+from Rattle.flat_ir.specs.Program use IsPlacement, IsShaped, Placement, Program, gives_value, op_at
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.More use IsMoreAs, StandsFor, StandsWhole
-from Rattle.flat_rules.specs.Lemmas.Moving use or_halts
+from Rattle.flat_rules.specs.Lemmas.Bytes use more_than_unknown
+from Rattle.flat_rules.specs.Lemmas.Knowing use starts_informed
+from Rattle.flat_rules.specs.Lemmas.Lockstep use by_lockstep
+from Rattle.flat_rules.specs.Lemmas.Marks use starts_named
+from Rattle.flat_rules.specs.Lemmas.More use unknown_as
+from Rattle.flat_rules.specs.Lemmas.Moving use is_blocked, is_past, steps
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Accessing
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Computing
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Copying
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Falling use Done, Turn
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Leaping
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Marking use copies_mark
 from Rattle.flat_rules.specs.Lemmas.Rebuilding.Relating use
-    AreMore, Case, Fell, HasArrived, HasStore, HasValues, IsFine, IsStaying, new_move, stands,
-    stands_whole, total, values_stay
-from Rattle.flat_rules.specs.Lemmas.Rebuilding.Turning use
-    Decided, alone, both_empty, fine_by, moves_by
-from Rattle.flat_rules.specs.Lemmas.Sound use given_value, same_value
-from Rattle.flat_rules.specs.Rebuilt use anew, copies_third
-from Rattle.flat_stages.specs.Building use IsSound, falls_through, stays, steps as slides_on
+    Case, Fell, Goal, Related, fell, follows_earlier, landed, new_move, old_move, related_after,
+    stopped, total
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Sending use copies_any
+use Rattle.flat_rules.specs.Lemmas.Rebuilding.Storing
+from Rattle.flat_rules.specs.Lemmas.Rebuilding.Turning use both_give_up
+from Rattle.flat_rules.specs.Lemmas.Sound use starts_sound
+from Rattle.flat_rules.specs.Lockstep use both_move, source_goes, source_halts
+from Rattle.flat_rules.specs.Rebuilt use
+    Choice, IsRebuilding, Plan, anew, binds, branches, clears_cells, computes, copies, gets,
+    is_mark, jumps, loads, marked, marks, may_be_copied, reads_cells, reads_vector, skips, stores,
+    weaves, writes_cells, writes_vector
+from Rattle.flat_stages.specs.Building use falls_through, stays
+from Rattle.flat_stages.specs.Stages use HidesUnused
+from Rattle.wide_run.specs.Run use ◌⊑◌
 from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use false, true, ◌||◌
-from std.List use [], ◌∷◌
+from native.Bool use ltb
+from std.Bool use true, ◌||◌
 from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
--- The old program is about to move, and the new one is at the start of the code for this.
-pub record Turn (it : Case) (rank : ℕ) (s t : State) : Type 0 where
-  pub fell : Fell it s t
-  pub bound : (s.position < total it) × (2 * (total it - s.position) ≤ rank)
-  pub running : s.gives_up ≡ false
-  pub may : is_empty s.outgoing || takes_outgoing (op_at it.old s.position) ≡ true
+mod _ (it : Case) where
+  abbrev IsLike : (op copy : Op) → Type 0
+  IsLike op copy =
+      (takes_outgoing op ≡ true → takes_outgoing copy ≡ true)
+      × (falls_through copy ≡ falls_through op)
 
-mod _ {it : Case} {rank : ℕ} {s t : State} (turn : Turn it rank s t) where
-  abbrev pub here : Op
-  here = op_at it.old s.position
+  like_copy : (op : Op)
+      → may_be_copied op.kind ≡ true
+      → IsLike op (anew it.old it.choice it.whole it.plan op)
+  like_copy record { kind = Kind.Set; .. } never = absurd (cc only never)
+  like_copy _ _ = (λ takes. takes, refl)
 
-  abbrev pub GoesOn : Type 0
-  GoesOn = it.plan.is_reached (suc s.position) ≡ true
+  like_mark :
+      (op : Op) → is_mark op.kind ≡ true → IsLike op (marked it.old it.choice it.whole it.plan op)
+  like_mark record { kind = Kind.Set; a = a; .. } _ =
+      (λ any. let same : a ≡ 0 = grind_qf only any in rw (same, it.is_rebuilding.starts.1) refl,
+        refl)
+  like_mark record { kind = Kind.Loop; .. } _ = (λ takes. takes, refl)
+  like_mark record { kind = Kind.EndLoop; .. } _ = (λ takes. takes, refl)
+  like_mark _ never = absurd (cc only never)
 
-  abbrev pub Done : Type 0
-  Done = Decided it rank s t (step it.old it.placement s it.symbol here)
+  no_value : (kind : Kind) → is_mark kind ≡ true → ¬ (gives_value kind ≡ true)
+  no_value Kind.Set _ never = cc only never
+  no_value Kind.Loop _ never = cc only never
+  no_value Kind.EndLoop _ never = cc only never
+  no_value _ never _ = cc only never
 
-  pub also_running : t.gives_up ≡ false
-  also_running = turn.fell.gives_up ∙ turn.running
+  by_operation : {rank : ℕ} {s t : State} (turn : Turn it rank s t) → Done turn
+  by_operation {s = s} turn =
+      elim (it.is_rebuilding.each s.position turn.bound.0 turn.fell.is_reached) [
+        | skips idle same ↦ Computing.skips turn idle same
+        | copies may stay (found, next) result on kept ↦
+            copies_any turn
+              (record {
+                stay = stay;
+                found = found;
+                is_like = like_copy (op_at it.old s.position) may;
+                next = next;
+                result = result;
+                on = on;
+                kept = (kept, λ set. absurd (cc only (rw set at may)));
+              })
+              may
+        | marks is_one stay (found, next) on read ↦
+            copies_mark turn
+              (record {
+                stay = stay;
+                found = found;
+                is_like = like_mark (op_at it.old s.position) is_one;
+                next = next;
+                result = λ gives_one. absurd (no_value _ is_one gives_one);
+                on = λ _. on;
+                kept = (λ frame. absurd (cc only (rw frame at is_one)), read);
+              })
+              is_one
+        | computes pure stay between on ↦ Computing.computes turn pure stay between on
+        | weaves fresh kinds stay (found, next, result) gives on ↦
+            Copying.weaves turn fresh
+              (record {
+                stay = stay;
+                found = found;
+                is_like = rw (kinds.0, kinds.1) (λ never. never, refl);
+                next = next;
+                result = λ _. result;
+                on = λ _. on;
+                kept = (λ frame. absurd (cc only (frame, kinds.0)),
+                    λ set. absurd (cc only (set, kinds.0)));
+              })
+              kinds gives
+        | gets kind known side how on ↦ Computing.gets turn kind known (side it.placement) how on
+        | loads aim middle class is_signed kind reaches there fields place ↦
+            Accessing.loads turn aim middle class is_signed kind reaches there fields place
+        | stores aim middle source kind reaches taken how on ↦
+            Storing.stores turn aim middle source kind reaches taken how on
+        | reads_cells cells offset kind inside reading on ↦
+            Accessing.reads_cells turn cells offset kind inside
+              (λ wide. reading wide it.placement it.symbol) on
+        | writes_cells cells offset kind inside writing on ↦
+            Accessing.writes_cells turn cells offset kind inside (writing it.placement it.symbol) on
+        | reads_vector cells offset kind inside reading on ↦
+            Accessing.reads_vector turn cells offset kind inside (reading it.placement it.symbol) on
+        | writes_vector cells offset kind inside writing on ↦
+            Accessing.writes_vector turn cells offset kind inside (writing it.placement it.symbol)
+              on
+        | clears_cells cells promoted clearing on ↦
+            Accessing.clears_cells turn cells promoted (clearing it.placement it.symbol) on
+        | jumps kind leaps ↦ Leaping.jumps turn kind leaps
+        | branches tested middle kind stay between decides ↦
+            Leaping.branches turn tested middle kind stay between decides
+        | binds kind how on ↦ Leaping.binds turn kind how on
+      ]
 
-  -- Both are one position further.
-  pub falls : (later ready : State)
-      → GoesOn
-      → (later.position ≡ suc s.position) × (ready.position ≡ it.plan.place (suc s.position))
-      → (ready.gives_up ≡ later.gives_up) × (later.sent ≡ none) × (ready.sent ≡ none)
-      → (ready.base ≡ later.base) × (ready.thread_pointer ≡ later.thread_pointer)
-      → HasValues it later ready × HasStore it later ready
-      → HasArrived it later ready × AreMore later.outgoing ready.outgoing
-      → IsFine it ready
-      → IsSound it.old it.placement it.symbol later
-      → Fell it later ready
-  falls _ _ on (next, placed) flags frame (values, store) (arrived, outgoing) fine sound = record {
-    is_reached = rw next on;
-    is_placed = (rw next placed, omega only (next, turn.bound));
-    gives_up = flags.0;
-    sent = (flags.1, flags.2);
-    is_alike = record {
-      frame = frame;
-      values = values;
-      store = store;
-      arrived = arrived;
-      outgoing = outgoing;
-    };
-    is_sound = sound;
-    is_fine = fine;
-  }
+  after_falling :
+      (rank : ℕ) (s t : State) → Fell it s t → 2 * (total it - s.position) ≤ rank → Goal it rank s t
+  after_falling _ s t has bound =
+      by_test s.gives_up
+        (λ quits. both_move t stays (
+          rw (gives_up it.old it.placement s it.symbol quits,
+              gives_up it.whole it.placement t it.symbol (has.gives_up ∙ quits))
+            (related_after it (forbidden it.old it.placement s) (forbidden it.whole it.placement t)
+              (both_give_up it s t))))
+        λ running.
+          by_test (ltb s.position (total it))
+            (λ is_inside.
+              let inside : s.position < total it = grind_qf only is_inside in
+              by_test (is_empty s.outgoing || takes_outgoing (op_at it.old s.position))
+                (λ may.
+                  (by_operation (record {
+                    fell = has;
+                    bound = (inside, bound);
+                    running = running;
+                    may = may;
+                  })).follows
+                    (steps it.old it.placement it.symbol s running inside may))
+                λ blocked.
+                  source_halts (is_blocked it.old it.placement it.symbol s running inside blocked))
+            λ past.
+              source_halts (is_past it.old it.placement it.symbol s running (grind_qf only past))
 
-  pub store_stays : {later ready : State}
-      → (later.variables ≡ s.variables) × (later.hidden ≡ s.hidden)
-      → (ready.variables ≡ t.variables) × (ready.hidden ≡ t.hidden)
-      → HasStore it later ready
-  store_stays own other =
-      let store = turn.fell.is_alike.store in
-      record {
-        variables = rw (own.0, other.0) store.variables;
-        hidden = rw (own.1, other.1) store.hidden;
-        cells = rw (own.1, other.0) store.cells;
-      }
+  follows : (rank : ℕ) (s t : State) → Related it rank s t → Goal it rank s t
+  follows _ _ _ (inl (stopped stops)) = source_halts stops
+  follows rank s _ (inl (fell ready slides has bound)) =
+      follows_earlier it slides (after_falling rank s ready has bound)
+  follows _ _ _ (inl (landed later ready moves slides has bound)) =
+      source_goes (λ _. later) (λ _. 0) ready _ moves slides bound
+        (inl (fell ready stays has (omega only)))
+  follows _ s _ (inr (ready, slides, both)) =
+      both_move ready slides (related_after it (old_move it s) (new_move it ready) both)
 
-  pub none_arrived :
-      (later ready : State) → later.incoming ≡ (λ _. none) → HasArrived it later ready
-  none_arrived _ _ gone _ _ never = absurd (cc only (rw gone at never))
-
-  pub nothing_new : (later ready : State)
-      → ¬ (here.kind ≡ Kind.Loop)
-      → (later.values ≡ s.values) × (ready.values ≡ t.values) × (ready.base ≡ t.base)
-      → HasValues it later ready
-  nothing_new later ready no_loop (own, other, base) =
-      values_stay it later ready turn.fell no_loop (λ _ _. rw own refl) (λ _ _. rw other refl, base)
-        λ found stays is_found.
-          let (more, sides) =
-            turn.fell.is_alike.values s.position found stays (rw own at is_found) in
-          (rw (same_value it.whole it.placement it.symbol t ready _ base (rw other refl)) more,
-            sides)
-
-  -- Position zero has the constant that starts every program.
-  pub is_later : ¬ (here.kind ≡ Kind.Constant) → 0 < s.position
-  is_later other =
-      by_test (eqb s.position 0)
-        (λ first.
-          let same : s.position ≡ 0 = grind_qf only first in
-          absurd (other (rw (same, op_found it.old 0 _ it.are_shaped.0.starts_with_any) refl)))
-        λ later. grind_qf only later
-
-  pub has_nothing_out : takes_outgoing here ≡ false → (s.outgoing ≡ []) × (t.outgoing ≡ [])
-  has_nothing_out blocked =
-      let empty : is_empty s.outgoing ≡ true = grind_qf only (turn.may, blocked) in
-      let also = both_empty s.outgoing t.outgoing turn.fell.is_alike.outgoing ∙ empty in
-      (is_nil s.outgoing empty, is_nil t.outgoing also)
-    where
-      is_nil : (list : std.List.List (ℕ × Word)) → is_empty list ≡ true → list ≡ []
-      is_nil [] _ = refl
-      is_nil (_ ∷ _) never = absurd (cc only never)
-
-  pub record IsCopied (copy : Op) : Type 0 where
-    pub stay : IsStaying it here.a × IsStaying it here.b × IsStaying it (third here)
-    pub found : get_elem? it.whole.ops (it.plan.place s.position) ≡ some copy
-    pub is_like :
-        (takes_outgoing here ≡ true → takes_outgoing copy ≡ true)
-        × (falls_through copy ≡ falls_through here)
-    pub next : it.plan.place (suc s.position) ≡ suc (it.plan.place s.position)
-    pub result : gives_value here.kind ≡ true → it.plan.value s.position ≡ it.plan.place s.position
-    pub on : falls_through here ≡ true → GoesOn
-    pub kept :
-        (here.kind ≡ Kind.Frame → it.choice.cells here.c ≡ none)
-        × (here.kind ≡ Kind.Set → it.choice.is_read here.c ≡ true)
-
-  mod _ {copy : Op} (copied : IsCopied copy) where
-    pub is_here : get_elem? it.whole.ops t.position ≡ some copy
-    is_here = rw turn.fell.is_placed.0 copied.found
-
-    pub same_op : op_at it.whole t.position ≡ copy
-    same_op = op_found it.whole t.position copy is_here
-
-    pub may_too : is_empty t.outgoing || takes_outgoing copy ≡ true
-    may_too =
-        grind_qf only
-          (turn.may, copied.is_like.0, both_empty s.outgoing t.outgoing turn.fell.is_alike.outgoing)
-
-    pub is_move : new_move it t ≡ or_halts (step it.whole it.placement t it.symbol copy)
-    is_move = moves_by it t copy is_here also_running may_too
-
-    pub further : (later : State)
-        → later.position ≡ suc t.position
-        → later.position ≡ it.plan.place (suc s.position)
-    further _ on_by_one = on_by_one ∙ ap suc turn.fell.is_placed.0 ∙ sym copied.next
-
-    pub first :
-        ¬ (here.kind ≡ Kind.Constant)
-        → StandsFor it.old it.whole it.placement s t here.a (it.plan.value here.a)
-    first other =
-        stands it turn.fell.is_alike s.position here.a (is_later other) (inl refl) copied.stay.0
-
-    pub second :
-        ¬ (here.kind ≡ Kind.Constant)
-        → StandsFor it.old it.whole it.placement s t here.b (it.plan.value here.b)
-    second other =
-        stands it turn.fell.is_alike s.position here.b (is_later other) (inr (inl refl))
-          copied.stay.1
-
-    pub wholes :
-        ¬ (here.kind ≡ Kind.Constant)
-        → StandsWhole it.old it.whole it.placement s t here.a (it.plan.value here.a)
-          × StandsWhole it.old it.whole it.placement s t here.b (it.plan.value here.b)
-    wholes other =
-        let whole =
-          λ (index : ℕ). stands_whole it turn.fell.is_alike s.position index (is_later other) in
-        (whole here.a (inl refl) copied.stay.0, whole here.b (inr (inl refl)) copied.stay.1)
-
-    -- Each takes one step that touches no memory.
-    pub slips : (later ready : State)
-        → falls_through here ≡ true
-        → step it.whole it.placement t it.symbol copy ≡ some (goes λ _. ready)
-        → (later.position ≡ suc s.position) × (ready.position ≡ suc t.position)
-        → (later.gives_up ≡ s.gives_up) × (later.sent ≡ s.sent)
-        → (ready.gives_up ≡ t.gives_up) × (ready.sent ≡ t.sent)
-        → (ready.base ≡ later.base) × (ready.thread_pointer ≡ later.thread_pointer)
-        → HasValues it later ready × HasStore it later ready
-        → HasArrived it later ready × AreMore later.outgoing ready.outgoing
-        → Decided it rank s t (some (goes λ _. later))
-    slips later ready goes_on is_step (own, other) (quits, sent) (also_quits, also_sent) frame
-          contents words =
-        let moves = is_move ∙ ap or_halts is_step in
-        alone it later ready turn.bound own (slides_on moves stays) (turn.fell.is_sound,
-          falls later ready (copied.on goes_on) (own, further ready other)
-            (also_quits ∙ turn.fell.gives_up ∙ sym quits, sent ∙ turn.fell.sent.0,
-              also_sent ∙ turn.fell.sent.1)
-            frame contents words
-            (fine_by it t _ turn.fell.is_fine moves (λ _. 0)
-              (inr (other, rw same_op (copied.is_like.1 ∙ goes_on)))))
-
-  mod _ {copy : Op} (copied : IsCopied copy)
-      (alike : (copy.kind ≡ here.kind) × (copy.class ≡ here.class)) where
-    pub has_given_by : (later ready : State) (less more : Word)
-        → (gives_value here.kind ≡ true) × ¬ (here.kind ≡ Kind.Constant)
-        → IsMoreAs (eqb here.class 16) less more
-        → (later.values ≡ changed s.values s.position (some less))
-          × (ready.values ≡ changed t.values t.position (some more))
-          × (ready.base ≡ t.base)
-        → HasValues it later ready
-    has_given_by later ready less more (gives, other) has (own, also, base) =
-        let at : it.plan.value s.position ≡ t.position =
-          copied.result gives ∙ sym turn.fell.is_placed.0 in
-        let late : eqb s.position 0 ≡ false = grind_qf only (is_later other) in
-        values_stay it later ready turn.fell (λ loop. cc only (rw loop at gives))
-          (λ index differs.
-            let apart : eqb index s.position ≡ false = grind_qf only differs in
-            rw (own, apart) refl)
-          (λ index early.
-              let apart : eqb index t.position ≡ false = grind_qf only early in
-              rw (also, apart) refl,
-            base)
-          λ found _ is_found.
-            let same : less ≡ found = grind_qf only (rw own at is_found) in
-            let is_it : eqb t.position t.position ≡ true = grind_qf only in
-            rw at ((more,
-                given_value it.whole it.placement it.symbol it.are_shaped.1 ready t.position
-                    (rw (same_op copied, alike.0) gives)
-                  ∙ rw (also, is_it) refl,
-                rw (← same) has),
-              λ _ side. rw (same_op copied, alike.1) (grind_qf only (rw late at side)))
-
-  mod _ (copied : IsCopied (anew it.old it.choice it.whole it.plan here)) where
-    abbrev copy : Op
-    copy = anew it.old it.choice it.whole it.plan here
-
-    pub has_given : (later ready : State) (less more : Word)
-        → (gives_value here.kind ≡ true) × ¬ (here.kind ≡ Kind.Constant)
-        → IsMoreAs (eqb here.class 16) less more
-        → (later.values ≡ changed s.values s.position (some less))
-          × (ready.values ≡ changed t.values t.position (some more))
-          × (ready.base ≡ t.base)
-        → HasValues it later ready
-    has_given = has_given_by copied (refl, refl)
-
-    pub same_but_operands :
-        copies_third here.kind ≡ false → copy ≡ record here { a = copy.a; b = copy.b }
-    same_but_operands two = rw two
+pub rebuilt_refines : (old whole : Program) (choice : Choice) (plan : Plan)
+    → IsRebuilding old choice whole plan
+    → IsShaped old × IsShaped whole
+    → (whole.objects ≡ old.objects) × (whole.stack_parameters ≡ old.stack_parameters)
+    → (placement : Placement) → IsPlacement old.objects placement
+    → HidesUnused whole placement
+    → meaning old placement ⊑ meaning whole placement
+rebuilt_refines old whole choice plan rebuilding shaped (objects, parameters) placement placed
+      hides =
+    let case = λ (symbol : ℕ → ℕ). the_case symbol in
+    by_lockstep old whole placement (λ symbol. Related (case symbol))
+      (λ symbol base words junk _.
+        let (place, _, reached) = rebuilding.starts in
+        (2 * total (case symbol),
+          inl (
+            fell _ stays
+              (record {
+                is_reached = reached;
+                is_placed = (rw place refl, omega only);
+                gives_up = refl;
+                sent = (refl, refl);
+                is_alike = record {
+                  frame = (refl, refl);
+                  values = λ _ _ _ never. absurd (cc only never);
+                  store = record {
+                    variables = λ _ _. unknown_as _ _;
+                    hidden = λ _ _ _. more_than_unknown _;
+                    cells = λ _ _ _ _ _. more_than_unknown _;
+                  };
+                  arrived = λ _ _ came. rw parameters came;
+                  outgoing = tt;
+                };
+                is_sound = starts_sound old placement symbol shaped.0 base words junk;
+                is_fine = record {
+                  is_sound = starts_sound whole placement symbol shaped.1 base words junk;
+                  is_informed = starts_informed whole placement symbol shaped.1 base words junk;
+                  are_named = starts_named whole placement symbol base words junk;
+                };
+              })
+              (omega only))))
+      λ symbol. follows (case symbol)
+  where
+    the_case : (symbol : ℕ → ℕ) → Case
+    the_case symbol = record {
+      old = old;
+      whole = whole;
+      choice = choice;
+      plan = plan;
+      is_rebuilding = rebuilding;
+      are_shaped = shaped;
+      same_objects = objects;
+      same_parameters = parameters;
+      placement = placement;
+      is_placement = placed;
+      hides = hides;
+      symbol = symbol;
+    }

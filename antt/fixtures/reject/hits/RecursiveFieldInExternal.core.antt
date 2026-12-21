@@ -1,17 +1,17 @@
--- expect: reject [InvalidSignature] W
+-- expect: reject [NotStrictlyPositive] Q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Inside a boundary, a recursive field stands only in boundary-term position — as a face, or
--- as a recursive argument of an earlier constructor — never inside an EXTERNAL argument
--- (docs/kernel/signatures.md R2; the counterexample at the end of that file is what this
--- prevents). Here `cell`'s second face feeds the recursive field `w` to `node`'s external ℕ
--- argument through a (constant) function: β-equal to `node zero`, but the rule is syntactic.
+-- A recursive argument of PATH type: set truncation as the cubical Agda library and cctt write
+-- it, `trunc : (x y : Q) (p q : x ≡ y) → p ≡ q`, whose fields `p`, `q` have type `Path Q x y` —
+-- the sort inside an external field's type. Cavallo–Harper's argument types are `X(M) | (a:A) → a`
+-- with `A` ambient, so this presentation is outside the schema (docs/kernel/hits.md, "Set
+-- quotients and set truncation, inside the schema", which gives the two replacements: the
+-- relation part plus hub-and-spoke over S¹ — accept/hits/Trunc.core.antt, SetQuotient.core.antt,
+-- SetTruncElimIntoSets.core.antt); the front end classifies the field as external, finds the
+-- sort in it, and refuses the declaration as not strictly positive before the kernel is asked
+-- (docs/kernel/signatures.md R1).
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-data W : Type 0 where
-  node : ℕ → W
-  sub  : W → W
-  cell : (w : W) → (i : 𝕀) → W [i = 0 ↦ sub w | i = 1 ↦ node ((λ _. zero) w)]
+data Q : Type 0 where
+  pt    : Q
+  trunc : (x : Q) → (y : Q) → (p : Path Q x y) → (q : Path Q x y) → (i : 𝕀) → (j : 𝕀)
+        → Q [i = 0 ↦ p @ j | i = 1 ↦ q @ j | j = 0 ↦ x | j = 1 ↦ y]

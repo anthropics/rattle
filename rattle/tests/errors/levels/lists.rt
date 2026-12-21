@@ -1,89 +1,115 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `main`, a foreign function and a trait's method can bind only the logic's level, so name this one with `logic`
+ --> lists.rt:7:18
+  |
+7 |     fn own<level n>(&self);
+  |                  ^
 
-trait Owes<level l> logic l {}
+error: a level's bound may name only levels that come before it, and not the logic's
+  --> lists.rt:37:36
+   |
+37 | fn later<level m, level n>() where m >= n {}
+   |                                    ^
 
-trait Above<level m> {
-    fn own<level n>(&self);
-}
+error: a level's bound may name only levels that come before it, and not the logic's
+  --> lists.rt:39:46
+   |
+39 | fn above_the_logic<level l, level m>() where m >= l, logic l {}
+   |                                              ^
 
-trait Both<level l, level m> logic l {}
+error: this takes the logic's level here, so write `_`, or that level's name if this item binds it
+  --> lists.rt:41:30
+   |
+41 | fn not_the_logic<level m, T: Owes<m>>() {}
+   |                              ^^^^
 
-struct Held<level m, T>(T);
+error: a header can't have `_` for a type or a further level
+  --> lists.rt:43:18
+   |
+43 | fn left_out(_it: Held<_, u8>) {}
+   |                  ^^^^
 
-struct Sized<level m, const N: usize>([u8; N]);
+error: this has the wrong number of level arguments, which come before the types
+  --> lists.rt:45:24
+   |
+45 | fn too_few<level l, T: Both<l>>() logic l {}
+   |                        ^^^^
 
-struct Rising<level m, level n> where n >= m + 1;
+error: this has the wrong number of level arguments, which come before the types
+  --> lists.rt:47:31
+   |
+47 | fn after_a_type<level m>(_it: Held<u8, m>) {}
+   |                               ^^^^
 
-trait Has {
-    type Out;
-}
+error: this has the wrong number of level arguments, which come before the types
+  --> lists.rt:49:22
+   |
+49 | fn two<level m>(_it: fn<m, m>()) {}
+   |                      ^^^^^^^^^^
 
-impl Has for Held<3, u8> {
-    type Out = u8;
-}
+error: expected a level: the name of one, a number up to 16, or a block such as `{ max(l, m) + 1 }`
+  --> lists.rt:51:28
+   |
+51 | fn subtracts<level m>(_it: Held<{ m - 1 }, u8>) {}
+   |                            ^^^^
 
-fn many<level l, level m, level n>() where n >= { m + 1 }, l >= max(n, 2) + 1, logic l {}
+error: these levels may break a bound, or be above the logic's level
+  --> lists.rt:53:24
+   |
+53 | fn breaks_a_bound(_it: Rising<3, 0>) {}
+   |                        ^^^^^^
 
-fn arguments<level m, level n, A: Above<{ m + 1 }>, B: Both<_, 2>>(_a: Held<m, A>, _b: Held<B>)
-where
-    n >= m + 1,
-{}
+error: these levels may break a bound, or be above the logic's level
+  --> lists.rt:55:29
+   |
+55 | fn bare_breaks_a_bound(_it: Rising) {}
+   |                             ^^^^^^
 
-fn pointers<level m>(_at: fn<m>(u8), _bare: fn(u8), _object: &dyn Above<m>) {}
+error: these levels may break a bound, or be above the logic's level
+  --> lists.rt:57:27
+   |
+57 | fn too_high<level m>(_it: Held<{ m + 1 }, u8>) {}
+   |                           ^^^^
 
-fn numbers(_level: Held<3, u8>, _both: Sized<1, 2>, _length: Sized<2>) {}
+error: no bound in scope and no impl shows what this type needs
+  --> lists.rt:59:33
+   |
+59 | fn no_impl(_it: <Held<5, u8> as Has>::Out) {}
+   |                                 ^^^
 
-fn later<level m, level n>() where m >= n {}
+error: no bound in scope and no impl shows what this type needs
+  --> lists.rt:67:45
+   |
+67 | fn breaks_an_impls_bound(_it: <Two<3, 0> as Has>::Out) {}
+   |                                             ^^^
 
-fn above_the_logic<level l, level m>() where m >= l, logic l {}
+error: a level here has too much added to it
+  --> lists.rt:79:1
+   |
+79 | fn past_the_limit(_it: <Low<16> as Has>::Out) {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn not_the_logic<level m, T: Owes<m>>() {}
+error: lifetimes go first, then levels, and parameters with defaults go last
+  --> lists.rt:81:23
+   |
+81 | fn misplaced<T, level m>() {}
+   |                       ^
 
-fn left_out(_it: Held<_, u8>) {}
+error: an item may have at most 8 levels besides the logic's, counting its impl's or trait's
+  --> lists.rt:83:87
+   |
+83 | fn nine<level a, level b, level c, level d, level e, level f, level g, level h, level i>() {}
+   |                                                                                       ^
 
-fn too_few<level l, T: Both<l>>() logic l {}
+error: `main`, a foreign function and a trait's method can bind only the logic's level, so name this one with `logic`
+  --> lists.rt:85:27
+   |
+85 | extern "C" fn entry<level m>() {}
+   |                           ^
 
-fn after_a_type<level m>(_it: Held<u8, m>) {}
+error: `main`, a foreign function and a trait's method can bind only the logic's level, so name this one with `logic`
+  --> lists.rt:87:15
+   |
+87 | fn main<level m>() -> u8 {
+   |               ^
 
-fn two<level m>(_it: fn<m, m>()) {}
-
-fn subtracts<level m>(_it: Held<{ m - 1 }, u8>) {}
-
-fn breaks_a_bound(_it: Rising<3, 0>) {}
-
-fn bare_breaks_a_bound(_it: Rising) {}
-
-fn too_high<level m>(_it: Held<{ m + 1 }, u8>) {}
-
-fn no_impl(_it: <Held<5, u8> as Has>::Out) {}
-
-struct Two<level a, level b>;
-
-impl<level a, level b> Has for Two<a, b> where b >= a + 1 {
-    type Out = Rising<a, b>;
-}
-
-fn breaks_an_impls_bound(_it: <Two<3, 0> as Has>::Out) {}
-
-struct Low<level m>;
-
-impl<level l, level m> Has for Low<m>
-where
-    l >= m + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16,
-    logic l
-{
-    type Out = Low<{ m + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 }>;
-}
-
-fn past_the_limit(_it: <Low<16> as Has>::Out) {}
-
-fn misplaced<T, level m>() {}
-
-fn nine<level a, level b, level c, level d, level e, level f, level g, level h, level i>() {}
-
-extern "C" fn entry<level m>() {}
-
-fn main<level m>() -> u8 {
-    0
-}
+found 19 errors

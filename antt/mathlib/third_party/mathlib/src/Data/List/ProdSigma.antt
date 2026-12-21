@@ -1,115 +1,121 @@
--- Copyright (c) 2015 Leonardo de Moura. All rights reserved.
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Mario Carneiro
+-- Authors: Mario Carneiro, Kenny Lau, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lists in product and sigma types
+-- # Ranges of naturals as lists
 --
--- This file proves basic properties of `List.product` and `List.sigma`, which are list
--- constructions living in `Prod` and `Sigma` types respectively. Their definitions can be found in
--- `mathlib.Data.List.Defs`. Beware, this is not about `List.prod`, the multiplicative product.
+-- This file shows basic results about `List.range`, `List.range'` and defines `List.fin_range`.
+-- `List.fin_range n` is the list of elements of `Fin n`. `List.range n` is the list [0, ..., n -
+-- 1], and `List.range' a b` is the list [a, ..., a + b - 1], which is there to help prove
+-- properties about `List.range`. Actual maths should use `List.Ico` instead.
 
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
-from mathlib.Basic.SProd use SProd-sprod
-from mathlib.Core.Core use Sigma-coded
-use mathlib.Core.Core.Sigma
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.List.Basic use List-has_append, List-has_membership
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Core.Prelude use （◌，◌）
-from mathlib.Data.List.Defs use List-has_sprod
+from mathlib.Core.GetElem use ◌⟬◌⟭'◌
+from mathlib.Core.Prelude use List-coded
 from mathlib.Prelude.Base use
-    Coded, El-mere, List, ap, obtain, refl, subst, sym, ×_mere, Σ_coded, ◌*◌, ◌++◌, ◌↔◌, ◌∈◌, ◌≡◌
+    El, El-mere, List, ap₂, obtain, refl, subst, suc, sym, zero, Ω, ℕ, ⊥_mere, ◌++◌, ◌+◌, ◌-◌, ◌<◌,
+    ◌↔◌, ◌∙◌, ◌≡◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
+use std.Logic.Iff
+
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use length-append
-  pub from mathlib.Core.Data.List.Lemmas.List use length-map, mem-flat_map, mem-map
+  pub from mathlib.Batteries.Data.List.Basic.List use Disjointᵖ, IsChain
+  pub from mathlib.Core.Data.List.Basic.List use
+      Pairwise, append_assoc, pairwise_cons, range', range'_by
+  pub from mathlib.Core.Data.List.Lemmas.List use length-map, map-map, map_congr_left, mem-map
+  pub from mathlib.Core.Data.List.Nat.Range.List use mem-range
+  pub from mathlib.Core.Data.List.Pairwise.List use pairwise_map
+  pub from mathlib.Core.Data.List.Range.List use
+      get_elem-range', length-range, range-succ, range-succ-eq-map
   pub from mathlib.Core.Prelude.List use length, map
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use product, sigma
+  pub from mathlib.Data.List.Basic.List use disjoint-map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use range, range-loop
 
--- ### product
+  pub mod Disjoint where
+    pub from mathlib.Batteries.Data.List.Basic.List.Disjoint use fold
+
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons-cons, nil, singleton
+    pub from mathlib.Data.List.Chain.List.IsChain use append-cons-cons
+
+  pub mod Pairwise where
+    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
+    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use imp
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use add_left_cancel, one-mul
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_left_cancel_iff, forall_lt-succ_right
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 pub mod List where
-  pub nil-product {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l : List β)
-      → SProd-sprod {α = List α} {γ = List (α × β)} [] l ≡ []
-  unfolding product
-  nil-product l = refl
+  pub get_elem-range'_1 :
+      {n m : ℕ} (i : ℕ) (H : i < length (range'_by n m 1)) → range'_by n m 1 ⟬ i ⟭' H ≡ n + i
+  get_elem-range'_1 i H = simp (get_elem-range', Nat.add_left_cancel_iff, Nat.one-mul)
 
-  pub product-cons {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (a : α) (l₁ : List α) (l₂ : List β)
-      → SProd-sprod {γ = List (α × β)} (a ∷ l₁) l₂ ≡ map (λ b. (a, b)) l₂ ++ SProd-sprod l₁ l₂
-  unfolding product
-  product-cons a l₁ l₂ = refl
+  pub mod IsChain where
+    pub range : (r : ℕ → ℕ → Ω) (n : ℕ)
+        → IsChain r (List.range n) ↔ ((m : ℕ) → m < n - 1 → El (r m (suc m)))
+    unfolding List.range range-loop Nat.sub
+    range r zero = (λ _ m hm. absurd (Nat.not-lt-zero m hm), λ _. nil)
+    range r (suc zero) = (λ _ m hm. absurd (Nat.not-lt-zero m hm), λ _. singleton 0)
+    range r (suc (suc k)) =
+        let e : List.range (suc (suc k)) ≡ List.range k ++ k ∷ suc k ∷ [] =
+          rw (List.range-succ, List.range-succ, append_assoc) refl in
+        let c = range r (suc k) in
+        let A = append-cons-cons in
+        let F = Nat.forall_lt-succ_right in
+        (λ h m hm.
+            let p = A.0 (subst (IsChain r) e h) in
+            F.1 (c.0 (subst (IsChain r) (sym (List.range-succ {n = k})) p.0), p.1.0) m hm,
+          λ g.
+            let g' = F.0 g in
+            subst (IsChain r) (sym e) (
+              A.1 (subst (IsChain r) (List.range-succ {n = k}) (c.1 g'.0), (g'.1,
+                singleton (suc k)))))
 
-  pub product-nil {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l : List α)
-      → SProd-sprod {β = List β} {γ = List (α × β)} l [] ≡ []
-  unfolding product
-  product-nil [] = refl
-  product-nil (x ∷ l) = product-nil l
+    pub range-succ : (r : ℕ → ℕ → Ω) (n : ℕ)
+        → IsChain r (List.range (suc n)) ↔ ((m : ℕ) → m < n → El (r m (suc m)))
+    unfolding Nat.sub
+    range-succ r n = range r (suc n)
 
-  pub mem-product {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l₁ : List α} {l₂ : List β} {a : α}
-      {b : β}
-      → （ a ， b ） ∈ SProd-sprod {γ = List (α × β)} l₁ l₂ ↔ a ∈ l₁ × b ∈ l₂
-  unfolding product
-  mem-product {l₁} {l₂} {a} {b} =
-      (λ h. obtain (mem-flat_map.0 h) λ c hc. obtain (mem-map.0 hc.1) λ d hd.
-          (subst (λ z. z ∈ l₁) (ap (λ p. p.0) hd.1) hc.0,
-            subst (λ z. z ∈ l₂) (ap (λ p. p.1) hd.1) hd.0),
-        λ h. mem-flat_map.1 (∣ (a, (h.0, mem-map.1 (∣ (b, (h.1, refl)) ∣₁))) ∣₁))
+    pub cons-range-succ : (r : ℕ → ℕ → Ω) (n a : ℕ)
+        → IsChain r (a ∷ List.range (suc n)) ↔ El (r a 0) × ((m : ℕ) → m < n → El (r m (suc m)))
+    cons-range-succ r n a =
+        rw range-succ-eq-map
+          (Iff.trans cons-cons (Iff.and Iff.rfl (rw (← range-succ-eq-map) (range-succ r n))))
 
-  pub length-product {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l₁ : List α) (l₂ : List β)
-      → length {α = α × β} (SProd-sprod l₁ l₂) ≡ length l₁ * length l₂
-  unfolding product
-  length-product [] l₂ = sym (Nat.zero-mul (length l₂))
-  length-product (x ∷ l₁) l₂ =
-      rw (length-append, length-map, length-product l₁ l₂) (omega nat_arith)
+  -- From `l : List ℕ`, construct `ranges l : List (List ℕ)` such that
+  -- `List.map length (ranges l) ≡ l` and the concatenation of the lists in `ranges l`
+  -- is `List.range` of the sum of `l`
+  -- * Example: `ranges (1 ∷ 2 ∷ 3 ∷ []) ≡ (0 ∷ []) ∷ (1 ∷ 2 ∷ []) ∷ (3 ∷ 4 ∷ 5 ∷ []) ∷ []`
+  unfoldable pub ranges : List ℕ → List (List ℕ)
+  ranges [] = []
+  ranges (a ∷ l') = range a ∷ map (map (a +◌)) (ranges l')
 
-  -- ### sigma
+  -- The members of `ranges l` are pairwise disjoint
+  pub ranges-Disjoint : (l : List ℕ) → Pairwise Disjointᵖ (ranges l)
+  unfolding ranges
+  ranges-Disjoint [] = Pairwise.nil
+  ranges-Disjoint (a ∷ l) =
+      pairwise_cons.1
+        (λ s hs. obtain (mem-map.0 hs) λ s' hh. rw (sym hh.1) (
+            Disjoint.fold λ u hu hu2. obtain (mem-map.0 hu2) λ v hv.
+              let k : u < a = mem-range.0 hu in let e : a + v ≡ u = hv.1 in omega nat_arith),
+          pairwise_map.1 (
+            Pairwise.imp (λ u v. disjoint-map (Injective.fold λ x y. Nat.add_left_cancel))
+              (ranges-Disjoint l)))
 
-  pub nil-sigma {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : α → Type κ} ⦃cσ : (a : α) → Coded (σ a)⦄
-      (l : (a : α) → List (σ a))
-      → sigma [] l ≡ []
-  unfolding sigma
-  nil-sigma l = refl
-
-  pub sigma-cons {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : α → Type κ} ⦃cσ : (a : α) → Coded (σ a)⦄ (a : α)
-      (l₁ : List α) (l₂ : (a : α) → List (σ a))
-      → sigma (a ∷ l₁) l₂ ≡ map (Sigma.mk a) (l₂ a) ++ sigma l₁ l₂
-  unfolding sigma
-  sigma-cons a l₁ l₂ = refl
-
-  pub sigma-nil {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : α → Type κ} ⦃cσ : (a : α) → Coded (σ a)⦄ (l : List α)
-      → sigma {σ = σ} l (λ _. []) ≡ []
-  unfolding sigma
-  sigma-nil [] = refl
-  sigma-nil (x ∷ l) = sigma-nil l
-
-  pub mem-sigma {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : α → Type κ} ⦃cσ : (a : α) → Coded (σ a)⦄ {l₁ : List α}
-      {l₂ : (a : α) → List (σ a)} {a : α} {b : σ a}
-      → Sigma.mk {β = σ} a b ∈ sigma l₁ l₂ ↔ a ∈ l₁ × b ∈ l₂ a
-  unfolding sigma
-  mem-sigma {l₁} {l₂} {a} {b} =
-      (λ h. obtain (mem-flat_map.0 h) λ c hc.
-          obtain (mem-map.0 hc.1)
-            λ d hd. subst (λ p. p.fst ∈ l₁ × p.snd ∈ l₂ p.fst) hd.1 (hc.0, hd.0),
-        λ h. mem-flat_map.1 (∣ (a, (h.0, mem-map.1 (∣ (b, (h.1, refl)) ∣₁))) ∣₁))
-
-  -- ### Miscellaneous lemmas
-
-  pub mem-map-swap {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (x : α) (y : β) (xs : List (α × β))
-      → （ y ， x ） ∈ map Prod.swap xs ↔ （ x ， y ） ∈ xs
-  mem-map-swap x y xs =
-      (λ h. obtain (mem-map.0 h) λ c hp. subst (λ p. p ∈ xs) (ap Prod.swap hp.1) hp.0,
-        λ h. mem-map.1 (∣ (（ x ， y ）, (h, refl)) ∣₁))
-
--- ── rulesets
-pub ruleset simps = (List.product-nil, List.mem-map-swap, List.sigma-nil, List.mem-product,
-    List.mem-sigma, List.nil-sigma, List.product-cons, List.nil-product, List.sigma-cons)
+  -- The lengths of the members of `ranges l` are those given by `l`
+  pub ranges-length : (l : List ℕ) → map length (ranges l) ≡ l
+  unfolding ranges
+  ranges-length [] = refl
+  ranges-length (a ∷ l) =
+      ap₂ ◌∷◌ length-range
+        (map-map ∙ map_congr_left (λ s _. length-map λ x. a + x) ∙ ranges-length l)

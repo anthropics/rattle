@@ -1,704 +1,588 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The canonical t-structure on the derived category
+-- # Homological complexes are differential graded objects.
 --
--- In this file, we introduce the canonical t-structure on the
--- derived category of an abelian category.
+-- We verify that a `HomologicalComplex` indexed by an `AddCommGroup` is
+-- essentially the same thing as a differential graded object.
+--
+-- This equivalence is probably not particularly useful in practice;
+-- it's here to check that definitions match up as expected.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt,
-    has_nat_cast as Int-has_nat_cast, ℤ#
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Defs use AddGroup-to_add_cancel_monoid
-from mathlib.Algebra.Group.Int.Defs use Int-add_group, Int-add_monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup
+from mathlib.Algebra.Arithmetic.Int use ◌•ℤ◌
+from mathlib.Algebra.Group.Action.Defs use one-smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use ZSMul-to_smul
+from mathlib.Algebra.Group.Int.Defs use Int-monoid
 from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-from mathlib.Algebra.Homology.DerivedCategory.Basic use
-    DerivedCategory, DerivedCategory-category, DerivedCategory-coded,
-    DerivedCategory-comm_shift_cochain_complex_int_q,
-    DerivedCategory-ess_surj_cochain_complex_int_q, DerivedCategory-has_shift,
-    DerivedCategory-has_zero_object, DerivedCategory-is_iso_map_cochain_complex_int_q,
-    DerivedCategory-preadditive, DerivedCategory-pretriangulated, DerivedCategoryᶜ,
-    HasDerivedCategory
-from mathlib.Algebra.Homology.Embedding.AreComplementary use
-    HomologicalComplex-quasi_iso_short_complex
-from mathlib.Algebra.Homology.Embedding.Basic use
-    ComplexShape-is_trunc_ge_nat_int_embedding_up_int_ge,
-    ComplexShape-is_trunc_le_nat_int_embedding_up_int_le
-use mathlib.Algebra.Homology.Embedding.Basic.ComplexShape
-from mathlib.Algebra.Homology.Embedding.CochainComplex use
-    CochainComplex-is_strictly_ge_obj_int_single_functor,
-    CochainComplex-is_strictly_le_obj_int_single_functor, CochainComplex-quasi_iso_int_ι_trunc_le,
-    CochainComplex-quasi_iso_int_π_trunc_ge
-from mathlib.Algebra.Homology.Embedding.IsSupported use
-    HomologicalComplex-IsStrictlySupported-encodes, HomologicalComplex-IsSupported-encodes,
-    HomologicalComplex-is_supported
-from mathlib.Algebra.Homology.Embedding.TruncGe use
-    HomologicalComplex-is_strictly_supported_trunc_ge,
-    HomologicalComplex-is_strictly_supported_trunc_ge'
-from mathlib.Algebra.Homology.Embedding.TruncLe use
-    HomologicalComplex-is_strictly_supported_trunc_le
+    AddCommMagma-to_add, AddRightCancelSemigroup-to_is_right_cancel_add
+use mathlib.Algebra.Homology as Up
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplex-has_zero_morphisms
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use CochainComplex-has_shift
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
-    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-of
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes
-from mathlib.Algebra.Order.ZeroLeOne use Int-zero_le_one_class, zero-lt-one
-from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one, mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Int.Defs use Int-ring, Int-semiring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Base.Steps use in_all₂
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_zero_object, Abelian-to_preadditive
+    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
+from mathlib.Algebra.Module.NatInt use mul_action_int_of_subtraction_monoid
+from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
+from mathlib.Algebra.Ring.Int.Defs use Int-ring
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero, IsZero-encodes, IsZero-mere
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms use
-    ObjectProperty-IsClosedUnderIsomorphisms-encodes
+from mathlib.CategoryTheory.DifferentialObject use
+    DifferentialObject, DifferentialObject-category_of_differential_objects,
+    DifferentialObject-coded, DifferentialObjectᶜ
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_naturality, eq_to_hom_refl
+from mathlib.CategoryTheory.GradedObject use
+    GradedObject-has_zero_hom, GradedObject-has_zero_morphisms, GradedObjectᶜ
+use mathlib.CategoryTheory.GradedObject.GradedObject
+use mathlib.CategoryTheory.NatIso.NatIso
 from mathlib.CategoryTheory.Shift.Basic use shift_functor, ◌⇧⟨◌⟩◌
-from mathlib.CategoryTheory.Triangulated.Basic use Pretriangulated-triangle_category
-from mathlib.CategoryTheory.Triangulated.Pretriangulated use Pretriangulated-distinguished_triangles
-from mathlib.CategoryTheory.Triangulated.TStructure.Basic use
-    Triangulated-TStructure-IsGe-encodes, Triangulated-TStructure-IsLe-encodes
-use mathlib.CategoryTheory.Triangulated.TStructure.Basic.Triangulated
-use mathlib.Core.Core.Subsingleton
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one
+from mathlib.Instances.Parts.Algebra use add_groups, encodings
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, Nonempty,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded,
-    Unit-encodes, Unit-mere, VAdd-coded, Zero-coded, ap, dec, enc, in_all, in_eq, in_ex,
-    nonempty_elim, obtain, obtain₂, obtain₃, out_ex, recode, sym, witness₂, witness₃, ×_encodes,
-    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃,
-    ∃_encodes, ∃₂, ∃₂ᵖ, ∃₃, ∃₃ᵖ, ∃₄ᵖ, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘,
-    ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El, U, U-coded, ap, ap₂, dec, eq_self, in_eq, in_refl, in_true, law, out_eq, propext,
+    refl, subst, sym, Π_coded, ℤ, ℤ_coded, ⇑, ⇓, 𝟘, 𝟙, ◌+◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    IsEquiv-to_is_preorder, IsPreorder-to_refl, classical, dite-eq_left_of_eq-true, dite-eq_right,
+    diteᶜ, eq_is_equiv, refl'
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, FullSubcategoryᶜ, Functor-category,
-    HasZeroMorphisms-zero, Iso-coded, ObjectProperty-FullSubcategory-coded,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, as_iso, cancel_Epi, cancel_Mono,
-    ◌$₁◌, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use over_int
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Written use as_written
-use std.Logic.Iff
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
+    HasZeroMorphisms, HasZeroMorphisms-zero, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, zero-comp, 𝟙ᶜ, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌,
+    𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use mathlib.Tactic.TermCongr.TermCongr
 
-mod CochainComplex where
-  pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex use
-      ExactAt-of_IsGe, ExactAt-of_IsLe, IsGe, IsLe, IsStrictlyGe, IsStrictlyGeᵖ, IsStrictlyLe,
-      IsStrictlyLeᵖ, exists_iso-single, quasi_iso_int_ι_trunc_le, quasi_iso_int_π_trunc_ge,
-      short_complex_trunc_le, short_complex_trunc_le-ShortExact,
-      short_complex_trunc_lex₃_to_trunc_ge, trunc_ge, trunc_le, ι_trunc_le, π_trunc_ge
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use has_shift
+pub mod DifferentialObject where
+  pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject use
+      comp-f, d_squared, ext, id-f
 
-  pub mod IsGe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsGe use iff
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom use comm
+    unfoldable pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom use
+        comp, id
 
-  pub mod IsLe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsLe use iff
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  unfoldable pub from mathlib.Core.Core.Eq use mpr
 
-  pub mod IsStrictlyGe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsStrictlyGe use
-        of_ge, shift
+pub mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      comp-f, d-comp-d, hom_ext, id-f
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
 
-  pub mod IsStrictlyLe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsStrictlyLe use
-        of_le, shift
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
 
-pub mod DerivedCategory where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      Q, additive_shift_functor_int, category, has_shift, is_iso_map_cochain_complex_int_q,
-      single_functor, single_functor_iso_comp_q
-  pub from mathlib.Algebra.Homology.DerivedCategory.Fractions.DerivedCategory use
-      Subsingleton-hom_of_IsStrictlyLe_of_IsStrictlyGe
-  pub from mathlib.Algebra.Homology.DerivedCategory.HomologySequence.DerivedCategory use
-      homology_functor, homology_functor_factors
-  pub from mathlib.Algebra.Homology.DerivedCategory.ShortExact.DerivedCategory use
-      triangle_of_ses, triangle_of_ses-distinguished
+pub mod DifferentialObject where
+  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ {V : Type κ} ⦃cV : Coded V⦄
+      ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {b : β} where
+    mod _ (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = GradedObject.has_shift b⦄) where
+      -- We first prove some results about differential graded objects.
 
-mod Functor where
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use comm_shift_iso
+      abbrev pub obj_eq_to_hom : {i j : β} (h : i ≐ j) → X.obj i ⟶⟨ 𝒱 ⟩ X.obj j
+      obj_eq_to_hom h = eq_to_hom (𝒱 ˢᵗ) (in_eq (ap X.obj (out_eq h)))
 
-mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex use
-      IsStrictlySupported, is_supported
-  pub from mathlib.Algebra.Homology.Embedding.TruncGe.HomologicalComplex use
-      is_strictly_supported_trunc_ge, is_strictly_supported_trunc_ge'
-  pub from mathlib.Algebra.Homology.Embedding.TruncLe.HomologicalComplex use
-      is_strictly_supported_trunc_le
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology, sc
+      pub obj_eq_to_hom_refl : (i : β) → obj_eq_to_hom (refl' {r = ◌≡ᵖ◌} i) ≡ 𝟙⟨ 𝒱 ⟩ (X.obj i)
+      unfolding Eq.mpr eq_to_hom
+      obj_eq_to_hom_refl i =
+          Eq.rec_refl U U-coded ⟨ X.obj i ⟶⟨ 𝒱 ⟩ X.obj i ⟩ (λ x _. x.carrier) (𝟙⟨ 𝒱 ⟩ (X.obj i))
+            (in_eq (sym (rw (ap X.obj (out_eq (refl' {r = ◌≡ᵖ◌} i))))))
 
-  pub mod ExactAt where
-    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.ExactAt use
-        IsZero-homology, iff_IsZero-homology
+      pub obj_eq_to_hom-d : {x y : β} (h : x ≐ y)
+          → obj_eq_to_hom h ≫ ⇓ X.d y
+            ≡ ⇓ X.d x ≫ obj_eq_to_hom (in_eq (ap (λ (b' : β). b' + 𝟙 •ℤ b) (out_eq h)))
+      obj_eq_to_hom-d {x} h =
+          subst
+            (λ y'.
+              (e : El (x ≡ᵖ y')) (p : El (x + 𝟙 •ℤ b ≡ᵖ y' + 𝟙 •ℤ b))
+              → obj_eq_to_hom e ≫ ⇓ X.d y' ≡ ⇓ X.d x ≫ obj_eq_to_hom p)
+            (out_eq h)
+            (λ e p.
+              ap (◌≫ ⇓ X.d x) (obj_eq_to_hom_refl x)
+              ∙ Category.id-comp _
+              ∙ sym (ap (⇓ X.d x ≫◌) (obj_eq_to_hom_refl (x + 𝟙 •ℤ b)) ∙ Category.comp-id _))
+            h (in_eq (ap (◌+ 𝟙 •ℤ b) (out_eq h)))
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      hom-inv-id_assoc, is_iso_hom, is_iso_inv, refl, symm, trans
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.Iso use IsZero-iff
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
+      pub obj_eq_to_hom-d_assoc :
+          {x y : β} (h₁ : x ≐ y) {Z : V}
+          (h₂ : (X.obj ⇧⟨ GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b ⟩ 𝟙) y ⟶⟨ 𝒱 ⟩ Z)
+          → obj_eq_to_hom h₁ ≫ ⇓ X.d y ≫ h₂
+            ≡ ⇓ X.d x ≫ obj_eq_to_hom (in_eq (ap (λ (b' : β). b' + 𝟙 •ℤ b) (out_eq h₁))) ≫ h₂
+      obj_eq_to_hom-d_assoc h₁ h₂ =
+          grind only (Category.assoc, Reassoc.eq-whisker' (obj_eq_to_hom-d h₁) h₂)
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+      pub d_squared_apply : {x : β} → ⇓ X.d x ≫ ⇓ X.d (x + 𝟙 •ℤ b) ≡ 𝟘
+      d_squared_apply {x} =
+          unfold CategoryStruct-comp in λ i. ⇓ (d_squared ⦃𝒞 = _⦄ ⦃shiftCS = _⦄ X i) x
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      FullSubcategory, ι
+      pub d_squared_apply_assoc :
+          {x : β} {Z : V}
+          (h : (X.obj ⇧⟨ GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b ⟩ 𝟙) (x + 𝟙 •ℤ b) ⟶⟨ 𝒱 ⟩ Z)
+          → ⇓ X.d x ≫ ⇓ X.d (x + 𝟙 •ℤ b) ≫ h ≡ 𝟘 ≫ h
+      d_squared_apply_assoc h = rw (← Category.assoc) (Reassoc.eq-whisker' d_squared_apply h)
 
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
-        coded
+    mod _ {X Y : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄}
+        (f : let instance i𝒱 = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          X ⟶⟨ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⟩ Y)
+        {x y : β} where
+      pub eq_to_hom-f' :
+          (h : x ≐ y) → obj_eq_to_hom X h ≫ ⇓ (⇓ f).f y ≡ ⇓ (⇓ f).f x ≫ obj_eq_to_hom Y h
+      eq_to_hom-f' h =
+          subst
+            (λ y'.
+              (k : El (x ≡ᵖ y'))
+              → obj_eq_to_hom X k ≫ ⇓ (⇓ f).f y' ≡ ⇓ (⇓ f).f x ≫ obj_eq_to_hom Y k)
+            (out_eq h)
+            (λ k.
+              let e1 : obj_eq_to_hom X k ≡ 𝟙ᶜ (X.obj x) = obj_eq_to_hom_refl X x in
+              let e2 : obj_eq_to_hom Y k ≡ 𝟙ᶜ (Y.obj x) = obj_eq_to_hom_refl Y x in
+              rw (e1, e2, Category.id-comp, Category.comp-id))
+            h
 
-  pub mod IsClosedUnderIsomorphisms where
-    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
-        mk
+      pub eq_to_hom-f'_assoc : (h₁ : x ≐ y) {Z : V} (h₂ : Y.obj y ⟶⟨ 𝒱 ⟩ Z)
+          → obj_eq_to_hom X h₁ ≫ ⇓ (⇓ f).f y ≫ h₂ ≡ ⇓ (⇓ f).f x ≫ obj_eq_to_hom Y h₁ ≫ h₂
+      eq_to_hom-f'_assoc h₁ h₂ =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (eq_to_hom-f' h₁) h₂
+          ∙ Category.assoc _ _ _
 
-mod Pretriangulated where
-  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      isomorphic_distinguished
+pub mod HomologicalComplex where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ (b : β) where
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub d-eq_to_hom : (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) {x y z : β} (h : y ≐ z)
+          → X.d x y ≫ eq_to_hom (𝒱 ˢᵗ) (in_eq (ap X.X (out_eq h))) ≡ X.d x z
+      d-eq_to_hom X {x} {y} h =
+          subst
+            (λ w. (e : El (X.X y ≡ᵖ X.X w)) → X.d x y ≫ eq_to_hom 𝒱.to_category_struct e ≡ X.d x w)
+            (out_eq h)
+            (λ e.
+              ap (λ k. X.d x y ≫ k) (eq_to_hom_refl (X.X y) in_refl) ∙ Category.comp-id (X.d x y))
+            (in_eq (ap X.X (out_eq h)))
 
-  pub mod Triangle where
-    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use iso_mk, mk
+      pub d-eq_to_hom_assoc :
+          (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) {x y z : β} (h₁ : y ≐ z) {Z : V}
+          (h₂ : X.X (TermCongr.c_hole z h₁) ⟶⟨ 𝒱 ⟩ Z)
+          → X.d x y ≫ eq_to_hom (𝒱 ˢᵗ) (in_eq (ap X.X (out_eq h₁))) ≫ h₂ ≡ X.d x z ≫ h₂
+      d-eq_to_hom_assoc X {x} h₁ h₂ =
+          simp Category.assoc at (Reassoc.eq-whisker' (d-eq_to_hom X {x = x} h₁) h₂)
 
-pub mod DerivedCategory where
-  pub mod TStructure where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ where
-      pub t-le-shift : (n a n' : ℤ)
-          → a + n' ≡ n
-          → (X : DerivedCategory 𝒞 ⦃derC = derC⦄)
-          → ∃₂ (λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-            CochainComplex.IsStrictlyLe K n)
-          → El (
-              ∃₂ᵖ
-                λ (K : CochainComplex 𝒞 ℤ)
-                    (_ : X ⇧⟨ has_shift ⟩ a ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-                  CochainComplex.IsStrictlyLeᵖ K n')
-      t-le-shift n a n' h _ hX = obtain₂ hX λ K e h'. in_ex (K ⇧⟨ CochainComplex.has_shift C ⟩ a) (
-          in_ex
-            (Functor.map_iso (shift_functor (category C) a) e
-              ≪≫ Iso.app (Iso.symm (Functor.comm_shift_iso (Q 𝒞) a)) K)
-            (enc (CochainComplex.IsStrictlyLe.shift K n ⦃slKn = h'⦄ a n' h)))
+      pub dgo_to_homological_complex-comm' :
+          {X Y : DifferentialObject ℤ
+            (GradedObjectᶜ 𝒱 β)
+            ⦃shiftCS = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b⦄}
+          (f : let instance i𝒱 = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+            X ⟶⟨ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⟩ Y)
+          (i j : β)
+          → El ((ComplexShape.up' b).Rel i j)
+          → ⇓ (⇓ f).f i
+              ≫ diteᶜ {α = Y.obj i ⟶⟨ 𝒱 ⟩ Y.obj j}
+                  (i + b ≡ᵖ j)
+                  (λ h.
+                    ⇓ Y.d i
+                    ≫ DifferentialObject.obj_eq_to_hom {b = b} Y {j = j}
+                        unfold law in in_eq (simp (one-smul ℤ {α = β} _, out_eq h)))
+                  (λ _. 𝟘)
+            ≐ diteᶜ
+                (i + b ≡ᵖ j)
+                (λ h.
+                  ⇓ X.d i
+                  ≫ DifferentialObject.obj_eq_to_hom {b = b} X {j = j}
+                      unfold law in in_eq (simp (one-smul ℤ {α = β} _, out_eq h)))
+                (λ _. 𝟘)
+              ≫ ⇓ (⇓ f).f j
+      dgo_to_homological_complex-comm' {X} {Y} f = λ i j h.
+          let p : i + 𝟙 •ℤ b ≡ i + b = ap (i +◌) (one-smul ℤ b) in
+          let this : ⇓ (⇓ f).f i ≫ ⇓ Y.d i ≡ ⇓ X.d i ≫ ⇓ (⇓ f).f (i + 𝟙 •ℤ b) =
+            sym
+              unfold CategoryStruct-comp in
+                let instance i𝒱 = GradedObject.has_shift ⦃cC = cV⦄ ⦃𝒞 = 𝒱⦄ ⦃cβ = cβ⦄ ⦃gβ = gβ⦄ b in
+                λ k.
+                  ⇓
+                    (DifferentialObject.Hom.comm ⦃cS = ℤ_coded⦄ ⦃mS = _⦄ ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃zmC = _⦄
+                      (⇓ f) k)
+                    i in
+          rw (← out_eq h) (
+            in_eq (
+              ap (⇓ (⇓ f).f i ≫◌) (
+                dite-eq_left_of_eq-true {dc = classical}
+                  {t = λ h'.
+                    ⇓ Y.d i ≫ DifferentialObject.obj_eq_to_hom {b = b} Y (in_eq (p ∙ out_eq h'))}
+                  {e = λ _. 𝟘} (eq_self (i + b)))
+              ∙ sym (Category.assoc ⦃c_obj = cV⦄ _ _ _)
+              ∙ ap (◌≫ DifferentialObject.obj_eq_to_hom {b = b} Y (in_eq p)) this
+              ∙ Category.assoc ⦃c_obj = cV⦄ _ _ _
+              ∙ ap (⇓ X.d i ≫◌) (sym (DifferentialObject.eq_to_hom-f' {b = b} f (in_eq p)))
+              ∙ sym (Category.assoc ⦃c_obj = cV⦄ _ _ _)
+              ∙ sym (
+                  ap (◌≫ ⇓ (⇓ f).f (i + b)) (
+                    dite-eq_left_of_eq-true {dc = classical}
+                      {t = λ h'.
+                        ⇓ X.d i
+                        ≫ DifferentialObject.obj_eq_to_hom {b = b} X (in_eq (p ∙ out_eq h'))}
+                      {e = λ _. 𝟘} (eq_self (i + b))))))
 
-      pub t-ge-shift : (n a n' : ℤ)
-          → a + n' ≡ n
-          → (X : DerivedCategory 𝒞 ⦃derC = derC⦄)
-          → ∃₂ (λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-            CochainComplex.IsStrictlyGe K n)
-          → El (
-              ∃₂ᵖ
-                λ (K : CochainComplex 𝒞 ℤ)
-                    (_ : X ⇧⟨ has_shift ⟩ a ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-                  CochainComplex.IsStrictlyGeᵖ K n')
-      t-ge-shift n a n' h _ hX = obtain₂ hX λ K e h'. in_ex (K ⇧⟨ CochainComplex.has_shift C ⟩ a) (
-          in_ex
-            (Functor.map_iso (shift_functor (category C) a) e
-              ≪≫ Iso.app (Iso.symm (Functor.comm_shift_iso (Q 𝒞) a)) K)
-            (enc (CochainComplex.IsStrictlyGe.shift K n ⦃sgKn = h'⦄ a n' h)))
-
-      pub t-zero' : (X Y : DerivedCategory 𝒞 ⦃derC = derC⦄) (f : X ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩ Y)
-          → ∃₂ (λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-            CochainComplex.IsStrictlyLe K (# 0))
-          → ∃₂ (λ (K : CochainComplex 𝒞 ℤ) (_ : Y ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-            CochainComplex.IsStrictlyGe K (# 1))
-          → f ≐ 𝟘
-      t-zero' _ _ f hX hY = obtain₂ hX λ K e₁ h. obtain₂ hY λ L e₂ h'.
-          let instance i = Iso.is_iso_inv e₁ in
-          let instance j = Iso.is_iso_hom e₂ in
-          let instance k =
-            Subsingleton-hom_of_IsStrictlyLe_of_IsStrictlyGe ⦃derC = derC⦄ K L (# 0) (# 1)
-              zero-lt-one ⦃slXa = h⦄ ⦃sgYb = h'⦄ in
-          in_eq ((cancel_Epi e₁.inv).0 ((cancel_Mono e₂.hom).0 (Subsingleton.elim _ _)))
-
-      pub t-le-zero-le :
-          ◌≤◌ {α = ObjectProperty ((DerivedCategoryᶜ 𝒞) ˢᵗ)}
-            (λ X. ∃₂ᵖ λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-              CochainComplex.IsStrictlyLeᵖ K (# 0))
-            λ X.
-              ∃₂ᵖ
-                λ (K : CochainComplex 𝒞 ℤ)
-                    (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩ (Q 𝒞 ⦃derC = derC⦄).obj K).
-                  CochainComplex.IsStrictlyLeᵖ K (# 1)
-      unfolding ◌≤ᵖ◌
-      t-le-zero-le = in_all₂ λ X a. obtain (out_ex a) λ K b. obtain (out_ex b) λ e h. in_ex K (
-          in_ex e (
-            enc (
-              CochainComplex.IsStrictlyLe.of_le K (# 0) (# 1)
-                (by_numbers over_int (simp as_written (reify terms)) tt) ⦃slKp = dec h⦄)))
-
-      pub t-ge-one-le :
-          ◌≤◌ {α = ObjectProperty ((DerivedCategoryᶜ 𝒞) ˢᵗ)}
-            (λ X. ∃₂ᵖ λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K).
-              CochainComplex.IsStrictlyGeᵖ K (# 1))
-            λ X.
-              ∃₂ᵖ
-                λ (K : CochainComplex 𝒞 ℤ)
-                    (_ : X ≅⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩ (Q 𝒞 ⦃derC = derC⦄).obj K).
-                  CochainComplex.IsStrictlyGeᵖ K (# 0)
-      unfolding ◌≤ᵖ◌
-      t-ge-one-le = in_all₂ λ X a. obtain (out_ex a) λ K b. obtain (out_ex b) λ e h. in_ex K (
-          in_ex e (
-            enc (
-              CochainComplex.IsStrictlyGe.of_ge K (# 0) (# 1)
-                (by_numbers over_int (simp as_written (reify terms)) tt) ⦃sgKq = dec h⦄)))
-
-    pub t-exists_Triangle-zero-one {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory 𝒞 ⦃derC = derC⦄)
-        → El (
-            ∃₃ᵖ
-              λ (X' Y : DerivedCategory 𝒞 ⦃derC = derC⦄)
-                  (_ : El (
-                    ∃₂ᵖ
-                      λ (K : CochainComplex 𝒞 ℤ)
-                          (_ : X'
-                            ≅⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩
-                              (DerivedCategory.Q 𝒞 ⦃derC = derC⦄).obj K).
-                        CochainComplex.IsStrictlyLeᵖ K (# 0))).
-                ∃₄ᵖ
-                  λ (_ : El (
-                        ∃₂ᵖ
-                          λ (K : CochainComplex 𝒞 ℤ)
-                              (_ : Y
-                                ≅⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩
-                                  (DerivedCategory.Q 𝒞 ⦃derC = derC⦄).obj K).
-                            CochainComplex.IsStrictlyGeᵖ K (# 1)))
-                      (f : X' ⟶⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩ X)
-                      (g : X ⟶⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩ Y)
-                      (h : Y ⟶⟨ DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄ ⟩ X' ⇧⟨ has_shift ⦃𝒞 = 𝒞⦄ ⟩ ℤ# 1).
-                    Pretriangulated.Triangle.mk f g h
-                    ∈ᵖ Pretriangulated-distinguished_triangles
-                        (DerivedCategoryᶜ 𝒞 ⦃derC = derC⦄)
-                        ⦃addC = additive_shift_functor_int⦄)
-    t-exists_Triangle-zero-one {C} ⦃𝒞⦄ ⦃derC⦄ X =
-        let Q = DerivedCategory.Q 𝒞 in
-        let K = Functor.obj_preimage Q X in
-        let e = Functor.obj_obj_preimage_iso Q X in
-        let p : Path ℤ (# 0 + # 1) (# 1) = omega (nat_arith, int_arith) in
-        let S = CochainComplex.short_complex_trunc_le K (# 0) in
-        let hS = CochainComplex.short_complex_trunc_le-ShortExact K (# 0) in
-        let x = CochainComplex.short_complex_trunc_lex₃_to_trunc_ge K (# 0) (# 1) (in_eq p) in
-        let T = triangle_of_ses hS in
-        let G1 = CochainComplex.trunc_ge K (# 1) in
-        let h1 : HomologicalComplex.IsStrictlySupported S.X₁
-            (ComplexShape.embedding_up_int_le (# 0)) =
-          HomologicalComplex.is_strictly_supported_trunc_le K
-            (ComplexShape.embedding_up_int_le (# 0)) in
-        let h2 : HomologicalComplex.IsStrictlySupported G1
-            (ComplexShape.embedding_up_int_ge (# 1)) =
-          HomologicalComplex.is_strictly_supported_trunc_ge K
-            (ComplexShape.embedding_up_int_ge (# 1)) in
-        let instance qi = is_iso_map_cochain_complex_int_q {derC = derC} x in
-        in_ex (Q.obj S.X₁) (
-          in_ex (Q.obj G1) (
-            in_ex (in_ex S.X₁ (in_ex (Iso.refl _ _) (enc h1))) (
-              in_ex (in_ex G1 (in_ex (Iso.refl _ _) (enc h2))) (
-                in_ex (T.mor₁ ≫ e.hom) (
-                  in_ex (e.inv ≫ Q $₁ (S.g ≫ x)) (
-                    in_ex (CategoryTheory.inv (Q $₁ x) ≫ T.mor₃) (
-                      Pretriangulated.isomorphic_distinguished ⦃addC = additive_shift_functor_int⦄ _
-                        (triangle_of_ses-distinguished hS) _
-                        (Iso.symm (
-                          Pretriangulated.Triangle.iso_mk _ _ (Iso.refl _ _) e (as_iso (Q $₁ x))
-                            (in_eq (sym (Category.id-comp _)))
-                            (in_eq (sym (Functor.map-comp Q _ _) ∙ sym (Iso.hom-inv-id_assoc e _)))
-                            (in_eq (
-                              ap (λ m. T.mor₃ ≫ m)
-                                (Functor.map-id (shift_functor (category C) (ℤ# 1)) (Q.obj S.X₁))
-                              ∙ Category.comp-id _
-                              ∙ sym (IsIso.hom-inv-id_assoc (Q $₁ x) _))))))))))))
-
-    -- The canonical t-structure on `DerivedCategory C`.
-    unfoldable pub t {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          Triangulated.TStructure (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞) ⦃addC = additive_shift_functor_int⦄
-    t {C} 𝒞 ⦃derC⦄ =
-        let instance i𝒞 = 𝒞 in
+    -- The functor from differential graded objects to homological complexes.
+    abbrev pub dgo_to_homological_complex {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          let instance i = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⥤ HomologicalComplexᶜ 𝒱 (ComplexShape.up' b)
+    dgo_to_homological_complex {V} ⦃cV⦄ 𝒱 =
+        let instance i𝒱 = 𝒱 in
         record {
-          le = λ n X.
-              ∃₂ᵖ λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ category C ⟩ (DerivedCategory.Q 𝒞).obj K).
-                CochainComplex.IsStrictlyLeᵖ K n;
-          ge = λ n X.
-              ∃₂ᵖ λ (K : CochainComplex 𝒞 ℤ) (_ : X ≅⟨ category C ⟩ (DerivedCategory.Q 𝒞).obj K).
-                CochainComplex.IsStrictlyGeᵖ K n;
-          le_is_closed_under_isomorphisms =
-              in_all λ n. enc (cl λ K. CochainComplex.IsStrictlyLeᵖ K n);
-          ge_is_closed_under_isomorphisms =
-              in_all λ n. enc (cl λ K. CochainComplex.IsStrictlyGeᵖ K n);
-          le_shift' = recode (t-le-shift ⦃derC = derC⦄);
-          ge_shift' = recode (t-ge-shift ⦃derC = derC⦄);
-          zero'' = enc (t-zero' ⦃derC = derC⦄);
-          le_zero_le' = t-le-zero-le;
-          ge_one_le' = t-ge-one-le;
-          exists_triangle_zero_one' = t-exists_Triangle-zero-one;
+          obj = λ X. record {
+            X = λ i. X.obj i;
+            d = λ i j.
+                diteᶜ (i + b ≡ᵖ j)
+                  (λ h.
+                    ⇓ X.d i
+                    ≫ DifferentialObject.obj_eq_to_hom X (in_eq (rw (one-smul ℤ b) (out_eq h))))
+                  λ _. 𝟘;
+            shape' = unfold law in λ i j w. in_eq (dite-eq_right {h = classical} w {e = λ _. 𝟘});
+            d_comp_d'' =
+                unfold law in
+                λ i _ k hij hjk.
+                  rw (← out_eq hij)
+                    let hjk' : i + b + b ≐ k = rw (← out_eq hij) at hjk in
+                      let p₁ : i + 𝟙 •ℤ b ≡ i + b = ap (i +◌) (one-smul ℤ b) in
+                      let p₃ : i + b + 𝟙 •ℤ b ≡ i + b + b = ap (i + b +◌) (one-smul ℤ b) in
+                      rw (← out_eq hjk') (
+                        in_eq (
+                          ap₂ ◌≫◌ (dite-eq_left_of_eq-true {dc = classical} (eq_self (i + b)))
+                            (dite-eq_left_of_eq-true {dc = classical} (eq_self (i + b + b)))
+                          ∙ Category.assoc _ _ _
+                          ∙ ap (⇓ X.d i ≫◌)
+                              (DifferentialObject.obj_eq_to_hom-d_assoc X (in_eq p₁) _)
+                          ∙ DifferentialObject.d_squared_apply_assoc {b = b} X _
+                          ∙ zero-comp));
+          };
+          map =
+              λ _ _ f. ⇑ (record { f = ⇓ (⇓ f).f; comm'' = dgo_to_homological_complex-comm' V f });
+          map_id' = unfold CategoryStruct-id DifferentialObject.Hom.id id in λ _. in_refl;
+          map_comp' =
+              unfold CategoryStruct-comp DifferentialObject.Hom.comp comp in λ _ _ _ _ _. in_refl;
         }
-      where
-        cl : (Q : CochainComplex 𝒞 ℤ → Ω)
-            → ObjectProperty.IsClosedUnderIsomorphisms (category C ⦃𝒞 = 𝒞⦄) λ X.
-              ∃₂ᵖ
-                λ (K : CochainComplex 𝒞 ℤ)
-                    (_ : X ≅⟨ category C ⦃𝒞 = 𝒞⦄ ⟩ (DerivedCategory.Q 𝒞 ⦃derC = derC⦄).obj K).
-                  Q K
-        cl Q = ObjectProperty.IsClosedUnderIsomorphisms.mk ⦃𝒞 = _⦄ λ _ _ e h.
-            obtain (out_ex h) λ K h'.
-              obtain (out_ex h')
-                λ e' hK. in_ex K (in_ex (Iso.trans ⦃𝒞 = _⦄ (Iso.symm ⦃𝒞 = _⦄ e) e') hK)
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory {ℓ, κ, μ} 𝒞) (n : ℤ) where
-    abbrev pub IsLeᵖ : Ω
-    IsLeᵖ = Triangulated.TStructure.IsLeᵖ ⦃addC = _⦄ (TStructure.t 𝒞) X n
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub dgo_to_homological_complex-map-f :
+          {X Y : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄}
+          (f : let instance i𝒱 = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+            X ⟶⟨ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⟩ Y)
+          (i : β)
+          → (⇓ (dgo_to_homological_complex 𝒱 $₁ f)).f i ≡ ⇓ (⇓ f).f i
+      dgo_to_homological_complex-map-f f i = refl
 
-    -- Given `X : DerivedCategory C` and `n : ℤ`, this property means
-    -- that `X` is `≤ n` for the canonical t-structure.
-    abbrev pub IsLe : Type 0
-    IsLe = Triangulated.TStructure.IsLe ⦃addC = _⦄ (TStructure.t 𝒞) X n
+      pub dgo_to_homological_complex-obj-d :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄) (i j : β)
+          → ((dgo_to_homological_complex 𝒱).obj X).d i j
+            ≡ diteᶜ
+                (i + b ≡ᵖ j)
+                (λ h.
+                  ⇓ X.d i
+                  ≫ DifferentialObject.obj_eq_to_hom X
+                      unfold law in in_eq (simp (one-smul ℤ _, out_eq h)))
+                λ _. 𝟘
+      dgo_to_homological_complex-obj-d X i j = refl
 
-    abbrev pub IsGeᵖ : Ω
-    IsGeᵖ = Triangulated.TStructure.IsGeᵖ ⦃addC = _⦄ (TStructure.t 𝒞) X n
+      pub dgo_to_homological_complex-obj-X :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄) (i : β)
+          → ((dgo_to_homological_complex 𝒱).obj X).X i ≡ X.obj i
+      dgo_to_homological_complex-obj-X X i = refl
 
-    -- Given `X : DerivedCategory C` and `n : ℤ`, this property means
-    -- that `X` is `≥ n` for the canonical t-structure.
-    abbrev pub IsGe : Type 0
-    IsGe = Triangulated.TStructure.IsGe ⦃addC = _⦄ (TStructure.t 𝒞) X n
+      pub homological_complex_to_dgo-d_squared : (X : HomologicalComplex 𝒱 (ComplexShape.up' b))
+          → ⇑
+                {F = (λ i. X.X i)
+                  ⟶⟨ GradedObjectᶜ 𝒱 β ⟩ (λ i. X.X i) ⇧⟨ GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b ⟩ 𝟙}
+                (λ i. X.d i (i + 𝟙 •ℤ b))
+              ≫⟨ GradedObjectᶜ 𝒱 β ⟩
+                shift_functor (GradedObjectᶜ 𝒱 β) ⦃shiftCA = GradedObject.has_shift b⦄ 𝟙
+                $₁ ⇑
+                    {F = (λ i. X.X i)
+                      ⟶⟨ GradedObjectᶜ 𝒱 β ⟩ (λ i. X.X i) ⇧⟨ GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b ⟩ 𝟙}
+                    (λ i. X.d i (i + 𝟙 •ℤ b))
+            ≐ 𝟘
+      homological_complex_to_dgo-d_squared X =
+          in_eq (GradedObject.hom_ext _ 𝟘 λ _. unfold CategoryStruct-comp in simp d-comp-d)
 
-  pub mod IsGe where
-    pub iff {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory {ℓ, κ, μ} 𝒞) (n : ℤ)
-        → IsGe X n ↔ ((i : ℤ) → i < n → IsZero 𝒞 ((homology_functor 𝒞 i).obj X))
-    unfolding TStructure.t
-    iff ⦃𝒞⦄ ⦃derC⦄ X n =
-        let Q = DerivedCategory.Q 𝒞 ⦃derC = derC⦄ in
-        let F = homology_functor_factors 𝒞 ⦃derC = derC⦄ in
-        let H = homology_functor 𝒞 ⦃derC = derC⦄ in
-        (λ a.
-            obtain₂ {P = λ K _. CochainComplex.IsStrictlyGe K n} (dec a.ge')
-              λ (K : CochainComplex 𝒞 ℤ) e h i hi.
-                IsZero.of_iso
-                  (HomologicalComplex.ExactAt.IsZero-homology
-                    ⦃homKi = recode (CategoryWithHomology-has_homology (HomologicalComplex.sc K i))⦄
-                    (CochainComplex.ExactAt-of_IsGe K n i hi
-                      ⦃geKn = HomologicalComplex.is_supported K (ComplexShape.embedding_up_int_ge n)
-                        ⦃ssKe = h⦄⦄))
-                  (Functor.map_iso ⦃𝒟 = 𝒞⦄ (H i) e ≪≫ Iso.app (F i) K),
-          λ hX.
-            let s = Functor.obj_preimage Q X in
-            let hK : (i : ℤ) → HomologicalComplex.HasHomology s i = λ i. recode (
-              (category_with_homology_of_abelian ⦃𝒞 = 𝒞⦄).has_homology
-                (HomologicalComplex.sc s i)) in
-            let e = Functor.obj_obj_preimage_iso Q X in
-            let π = CochainComplex.π_trunc_ge s ⦃homK = hK⦄ n in
-            Triangulated.TStructure.IsGe.mk ⦃addC = _⦄ (
-              in_ex (CochainComplex.trunc_ge s ⦃homK = hK⦄ n) (
-                in_ex
-                  (Iso.symm e
-                    ≪≫ as_iso (Q $₁ π)
-                        ⦃isof = is_iso_map_cochain_complex_int_q π
-                          ⦃qif = CochainComplex.quasi_iso_int_π_trunc_ge s ⦃homK = hK⦄ n
-                            ⦃geKn = (CochainComplex.IsGe.iff s n).1 λ i hi.
-                              (HomologicalComplex.ExactAt.iff_IsZero-homology ⦃𝒞 = 𝒞⦄ _ _
-                                  ⦃homKi = hK i⦄).1
-                                (IsZero.of_iso (hX i hi)
-                                  (Iso.app (Iso.symm (F i)) s ≪≫ Functor.map_iso (H i) e))⦄⦄⦄)
-                  (enc (
-                    HomologicalComplex.is_strictly_supported_trunc_ge s
-                      (ComplexShape.embedding_up_int_ge n) ⦃homK = hK⦄)))))
+      pub homological_complex_to_dgo-comm :
+          {X Y : HomologicalComplex 𝒱 (ComplexShape.up' b)}
+          (f : X ⟶⟨ HomologicalComplexᶜ 𝒱 (ComplexShape.up' b) ⟩ Y)
+          → let instance i𝒱 = GradedObjectᶜ 𝒱 β in
+            ⇑
+                {F = (λ i. X.X i)
+                  ⟶⟨ GradedObjectᶜ 𝒱 β ⟩ (λ i. X.X i) ⇧⟨ GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b ⟩ 𝟙}
+                (λ i. X.d i (i + 𝟙 •ℤ b))
+              ≫ shift_functor (GradedObjectᶜ 𝒱 β) ⦃shiftCA = GradedObject.has_shift b⦄ 𝟙
+                $₁ ⇑ {F = (λ i. X.X i) ⟶⟨ GradedObjectᶜ 𝒱 β ⟩ λ i. Y.X i} (⇓ f).f
+            ≐ ⇑ {F = (λ i. X.X i) ⟶⟨ GradedObjectᶜ 𝒱 β ⟩ λ i. Y.X i} (⇓ f).f
+              ≫ ⇑ λ i. Y.d i (i + 𝟙 •ℤ b)
+      homological_complex_to_dgo-comm f =
+          in_eq (GradedObject.hom_ext _ _ λ _. unfold CategoryStruct-comp in simp Hom.comm)
 
-  pub mod IsLe where
-    pub iff {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory {ℓ, κ, μ} 𝒞) (n : ℤ)
-        → IsLe X n ↔ ((i : ℤ) → n < i → IsZero 𝒞 ((homology_functor 𝒞 i).obj X))
-    unfolding TStructure.t
-    iff {C} ⦃𝒞⦄ ⦃derC⦄ X n =
-        let Q = DerivedCategory.Q 𝒞 ⦃derC = derC⦄ in
-        let H = homology_functor 𝒞 ⦃derC = derC⦄ in
-        let F = homology_functor_factors 𝒞 ⦃derC = derC⦄ in
-        (λ a.
-            obtain₂ {β = λ K. X ≅⟨ category C ⦃𝒞 = 𝒞⦄ {derC = derC} ⟩ Q.obj K}
-              {P = λ K _. CochainComplex.IsStrictlyLe K n} (dec a.le')
-              λ K e h i hi.
-                IsZero.of_iso
-                  (HomologicalComplex.ExactAt.IsZero-homology
-                    ⦃homKi = recode (CategoryWithHomology-has_homology (HomologicalComplex.sc K i))⦄
-                    (CochainComplex.ExactAt-of_IsLe K n i hi
-                      ⦃leKn = HomologicalComplex.is_supported K (ComplexShape.embedding_up_int_le n)
-                        ⦃ssKe = h⦄⦄))
-                  (Functor.map_iso (H i) e ≪≫ Iso.app (F i) K),
-          λ hX.
-            let s₁ = Functor.obj_preimage Q X in
-            let p = Functor.obj_obj_preimage_iso Q X in
-            let hK : (i : ℤ) → HomologicalComplex.HasHomology s₁ i =
-              λ i. recode (CategoryWithHomology-has_homology (HomologicalComplex.sc s₁ i)) in
-            let t = CochainComplex.ι_trunc_le s₁ ⦃homK = hK⦄ n in
-            Triangulated.TStructure.IsLe.mk ⦃addC = _⦄ (
-              in_ex (CochainComplex.trunc_le s₁ ⦃homK = hK⦄ n) (
-                in_ex
-                  (Iso.symm p
-                    ≪≫ Iso.symm (
-                        as_iso (Q $₁ t)
-                          ⦃isof = is_iso_map_cochain_complex_int_q t
-                            ⦃qif = CochainComplex.quasi_iso_int_ι_trunc_le s₁ ⦃homK = hK⦄ n
-                              ⦃leKn = (CochainComplex.IsLe.iff s₁ n).1 λ i hi.
-                                (HomologicalComplex.ExactAt.iff_IsZero-homology s₁ i
-                                    ⦃homKi = hK i⦄).1
-                                  (IsZero.of_iso (hX i hi)
-                                    (Iso.app (Iso.symm (F i)) s₁ ≪≫ Functor.map_iso (H i) p))⦄⦄⦄))
-                  (enc (
-                    HomologicalComplex.is_strictly_supported_trunc_le s₁
-                      (ComplexShape.embedding_up_int_le n) ⦃homK = hK⦄)))))
+    -- The functor from homological complexes to differential graded objects.
+    abbrev pub homological_complex_to_dgo {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          let instance i = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          HomologicalComplexᶜ 𝒱 (ComplexShape.up' b) ⥤ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β)
+    homological_complex_to_dgo {V} 𝒱 = record {
+      obj = λ X. record {
+        obj = λ i. X.X i;
+        d = ⇑ λ i. X.d i (i + 𝟙 •ℤ b);
+        d_squared' = homological_complex_to_dgo-d_squared V ⦃𝒱 = 𝒱⦄ X;
+      };
+      map = λ _ _ f.
+          ⇑ (record { f = ⇑ (⇓ f).f; comm' = homological_complex_to_dgo-comm V ⦃𝒱 = 𝒱⦄ f });
+      map_id' =
+          unfold CategoryStruct-comp CategoryStruct-id DifferentialObject.Hom.id id in λ _. in_refl;
+      map_comp' =
+          unfold CategoryStruct-comp DifferentialObject.Hom.comp comp in λ _ _ _ _ _. in_refl;
+    }
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory {ℓ, κ, μ} 𝒞) (n i : ℤ) where
-    pub IsZero-of_IsGe : (hi : i < n) ⦃hX : IsGe X n⦄ → IsZero 𝒞 ((homology_functor 𝒞 i).obj X)
-    IsZero-of_IsGe hi ⦃hX⦄ = (IsGe.iff X n).0 hX i hi
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub homological_complex_to_dgo-obj-d : (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) (i : β)
+          → ⇓ ((homological_complex_to_dgo 𝒱).obj X).d i ≡ X.d i (i + 𝟙 •ℤ b)
+      homological_complex_to_dgo-obj-d X i = refl
 
-    pub IsZero-of_IsLe : (hi : n < i) ⦃hX : IsLe X n⦄ → IsZero 𝒞 ((homology_functor 𝒞 i).obj X)
-    IsZero-of_IsLe hi ⦃hX⦄ = (IsLe.iff X n).0 hX i hi
+      pub homological_complex_to_dgo-map-f :
+          {X Y : HomologicalComplex 𝒱 (ComplexShape.up' b)}
+          (f : X ⟶⟨ HomologicalComplexᶜ 𝒱 (ComplexShape.up' b) ⟩ Y) (i : β)
+          → ⇓ (⇓ (homological_complex_to_dgo 𝒱 $₁ f)).f i ≡ (⇓ f).f i
+      homological_complex_to_dgo-map-f f i = refl
 
-  pub mod IsGe where
-    pub Q-obj_iff {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : CochainComplex 𝒞 ℤ) (n : ℤ)
-        → IsGe ((Q {ℓ, κ, μ} 𝒞).obj K) n ↔ CochainComplex.IsGe K n
-    Q-obj_iff K n =
-        let e = λ (i : ℤ). Iso.IsZero-iff (Iso.app (homology_functor_factors _ i) K) in
-        Iff.trans (iff _ n) (
-          Iff.trans
-            (λ h i hi. (HomologicalComplex.ExactAt.iff_IsZero-homology K i).1 ((e i).0 (h i hi)),
-              λ h i hi. (e i).1 ((HomologicalComplex.ExactAt.iff_IsZero-homology K i).0 (h i hi)))
-            (Iff.symm (CochainComplex.IsGe.iff K n)))
+      pub homological_complex_to_dgo-obj-obj :
+          (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) (i : β)
+          → ((homological_complex_to_dgo 𝒱).obj X).obj i ≡ X.X i
+      homological_complex_to_dgo-obj-obj X i = refl
 
-  pub mod IsLe where
-    pub Q-obj_iff {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : CochainComplex 𝒞 ℤ) (n : ℤ)
-        → IsLe ((Q {ℓ, κ, μ} 𝒞).obj K) n ↔ CochainComplex.IsLe K n
-    Q-obj_iff K n =
-        let e = λ (i : ℤ). Iso.IsZero-iff (Iso.app (homology_functor_factors _ i) K) in
-        Iff.trans (iff _ n) (
-          Iff.trans
-            (λ h i hi. (HomologicalComplex.ExactAt.iff_IsZero-homology K i).1 ((e i).0 (h i hi)),
-              λ h i hi. (e i).1 ((HomologicalComplex.ExactAt.iff_IsZero-homology K i).0 (h i hi)))
-            (Iff.symm (CochainComplex.IsLe.iff K n)))
+      pub dgo_equiv_homological_complex_unit_iso-comm :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄)
+          → let instance i𝒱 = GradedObjectᶜ 𝒱 β in
+            let instance j = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+            ((𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))).obj X).d
+              ≫ shift_functor {A = ℤ} (GradedObjectᶜ 𝒱 β) 𝟙
+                $₁ ⇑
+                    {F = ((𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))).obj X).obj
+                      ⟶⟨ GradedObjectᶜ 𝒱 β ⟩
+                        ((dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱).obj X).obj}
+                    (λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i))
+            ≐ ⇑ (λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i))
+              ≫ ((dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱).obj X).d
+      unfolding CategoryStruct-comp
+      dgo_equiv_homological_complex_unit_iso-comm X = in_eq (
+          GradedObject.hom_ext _ _ λ i.
+            Category.comp-id _
+            ∙ sym (
+                Category.id-comp _
+                ∙ dite-eq_left_of_eq-true {dc = classical}
+                    (propext (λ _. in_true, λ _. in_eq (ap (i +◌) (sym (one-smul ℤ b)))))
+                ∙ ap (⇓ X.d i ≫◌) (eq_to_hom_refl _ in_refl)
+                ∙ Category.comp-id _))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    mod _ {μ} {derC : HasDerivedCategory {ℓ, κ, μ} 𝒞} where
-      instance pub is_ge_obj_cochain_complex_int_q :
-          (K : CochainComplex 𝒞 ℤ) (n : ℤ) ⦃geKn : CochainComplex.IsGe K n⦄
-          → IsGe ⦃derC = derC⦄ ((Q 𝒞 ⦃derC = derC⦄).obj K) n
-      is_ge_obj_cochain_complex_int_q K n ⦃geKn⦄ = (IsGe.Q-obj_iff ⦃derC = _⦄ K n).1 geKn
+      pub dgo_equiv_homological_complex_unit_iso-inv_comm :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄)
+          → let instance i𝒱 = GradedObjectᶜ 𝒱 β in
+            let instance j = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+            ((dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱).obj X).d
+              ≫ shift_functor {A = ℤ} (GradedObjectᶜ 𝒱 β) 𝟙
+                $₁ ⇑
+                    {F = ((dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱).obj X).obj
+                      ⟶⟨ GradedObjectᶜ 𝒱 β ⟩
+                        ((𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))).obj X).obj}
+                    (λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i))
+            ≐ ⇑ (λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i)) ≫ ((𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))).obj X).d
+      unfolding CategoryStruct-comp
+      dgo_equiv_homological_complex_unit_iso-inv_comm X = in_eq (
+          GradedObject.hom_ext _ _ λ i.
+            Category.comp-id _
+            ∙ dite-eq_left_of_eq-true {dc = classical}
+                (propext (λ _. in_true, λ _. in_eq (ap (i +◌) (sym (one-smul ℤ b)))))
+            ∙ ap (⇓ X.d i ≫◌) (eq_to_hom_refl _ in_refl)
+            ∙ Category.comp-id _
+            ∙ sym (Category.id-comp _))
 
-      instance pub is_le_obj_cochain_complex_int_q :
-          (K : CochainComplex 𝒞 ℤ) (n : ℤ) ⦃leKn : CochainComplex.IsLe K n⦄
-          → IsLe ⦃derC = derC⦄ ((Q 𝒞 ⦃derC = derC⦄).obj K) n
-      is_le_obj_cochain_complex_int_q K n ⦃leKn⦄ = (IsLe.Q-obj_iff ⦃derC = _⦄ K n).1 leKn
+      pub dgo_equiv_homological_complex_unit_iso-naturality :
+          let instance i𝒱 = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          (X Y : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β))
+          (f : X ⟶⟨ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⟩ Y)
+          → 𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β)) $₁ f
+              ≫ ⇑
+                  {F = (𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))).obj Y
+                    ⟶⟨ DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ⟩
+                      (dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱).obj Y}
+                  (record {
+                    f = ⇑ λ i. 𝟙⟨ 𝒱 ⟩ (Y.obj i);
+                    comm' = dgo_equiv_homological_complex_unit_iso-comm Y;
+                  })
+            ≐ ⇑ (record {
+              f = ⇑ λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i);
+              comm' = dgo_equiv_homological_complex_unit_iso-comm X;
+            })
+              ≫ (dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱) $₁ f
+      unfolding CategoryStruct-comp DifferentialObject.Hom.comp
+      dgo_equiv_homological_complex_unit_iso-naturality X Y f = in_eq (
+          DifferentialObject.ext ⦃𝒞 = GradedObject.category_of_graded_objects β⦄ ⦃shiftCS = _⦄ (
+            GradedObject.hom_ext _ _
+              λ x. Category.comp-id (⇓ (⇓ f).f x) ∙ sym (Category.id-comp (⇓ (⇓ f).f x))))
 
-      instance pub is_ge_obj_single_functor :
-          (X : C) (n : ℤ) → IsGe ⦃derC = derC⦄ ((single_functor 𝒞 ⦃derC = derC⦄ n).obj X) n
-      is_ge_obj_single_functor X n =
-          let instance d = derC in
-          Triangulated.TStructure.IsGe.of_iso ⦃addC = _⦄ (TStructure.t 𝒞)
-            (Iso.symm (Iso.app (single_functor_iso_comp_q 𝒞 n) X)) n
+    -- The unit isomorphism for `HomologicalComplex.dgo_equiv_homological_complex`.
+    unfoldable pub dgo_equiv_homological_complex_unit_iso {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          let instance i = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          𝟭 (DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β))
+          ≅ᶠ dgo_to_homological_complex 𝒱 ⋙ homological_complex_to_dgo 𝒱
+    dgo_equiv_homological_complex_unit_iso {V} 𝒱 =
+        NatIso.of_components
+          (λ X. record {
+            hom = ⇑ (record {
+              f = ⇑ λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i);
+              comm' = dgo_equiv_homological_complex_unit_iso-comm V ⦃𝒱 = 𝒱⦄ X;
+            });
+            inv = ⇑ (record {
+              f = ⇑ λ i. 𝟙⟨ 𝒱 ⟩ (X.obj i);
+              comm' = dgo_equiv_homological_complex_unit_iso-inv_comm V ⦃𝒱 = 𝒱⦄ X;
+            });
+            hom_inv_id' = in_eq (
+                DifferentialObject.ext ⦃𝒞 = GradedObject.category_of_graded_objects ⦃𝒞 = 𝒱⦄ β⦄
+                  ⦃zmC = _⦄ ⦃shiftCS = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b⦄
+                  (rw (DifferentialObject.comp-f, DifferentialObject.id-f)
+                    (GradedObject.hom_ext ⦃𝒞 = 𝒱⦄ _ _ λ i.
+                      rw (GradedObject.category_of_graded_objects-comp β,
+                          GradedObject.category_of_graded_objects-id β)
+                        (Category.id-comp ⦃i = 𝒱⦄ _))));
+            inv_hom_id' = in_eq (
+                DifferentialObject.ext ⦃𝒞 = GradedObject.category_of_graded_objects ⦃𝒞 = 𝒱⦄ β⦄
+                  ⦃zmC = _⦄ ⦃shiftCS = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b⦄
+                  (rw (DifferentialObject.comp-f, DifferentialObject.id-f)
+                    (GradedObject.hom_ext ⦃𝒞 = 𝒱⦄ _ _ λ i.
+                      rw (GradedObject.category_of_graded_objects-comp β,
+                          GradedObject.category_of_graded_objects-id β)
+                        (Category.id-comp ⦃i = 𝒱⦄ _))));
+          })
+          (dgo_equiv_homological_complex_unit_iso-naturality V ⦃𝒱 = 𝒱⦄)
 
-      instance pub is_le_obj_single_functor :
-          (X : C) (n : ℤ) → IsLe ⦃derC = derC⦄ ((single_functor 𝒞 ⦃derC = derC⦄ n).obj X) n
-      is_le_obj_single_functor X n =
-          let instance d = derC in
-          Triangulated.TStructure.IsLe.of_iso ⦃addC = _⦄ (TStructure.t 𝒞)
-            (Iso.symm (Iso.app (single_functor_iso_comp_q 𝒞 n) X)) n
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub dgo_equiv_homological_complex_unit_iso-hom-app-f :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄) (i : β)
+          → ⇓ (⇓ ((⇓ (dgo_equiv_homological_complex_unit_iso 𝒱).hom).app X)).f i ≡ 𝟙⟨ 𝒱 ⟩ (X.obj i)
+      unfolding dgo_equiv_homological_complex_unit_iso
+      dgo_equiv_homological_complex_unit_iso-hom-app-f X i = refl
 
-    mod _ {μ} ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (X : DerivedCategory {ℓ, κ, μ} 𝒞) where
-      pub exists_iso-Q-obj_of_IsLe : (n : ℤ) ⦃hX : IsLe X n⦄
-          → ∃₂ λ (K : CochainComplex 𝒞 ℤ) (_ : El (CochainComplex.IsStrictlyLeᵖ K n)).
-            Nonempty (X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K)
-      unfolding TStructure.t
-      exists_iso-Q-obj_of_IsLe n ⦃hX⦄ =
-          obtain₂ {P = λ K _. CochainComplex.IsStrictlyLe K n} (dec hX.le')
-            λ K e h. witness₂ K (enc h) (Nonempty.intro e)
+      pub dgo_equiv_homological_complex_unit_iso-inv-app-f :
+          (X : DifferentialObject ℤ (GradedObjectᶜ 𝒱 β) ⦃shiftCS = _⦄) (i : β)
+          → ⇓ (⇓ ((⇓ (dgo_equiv_homological_complex_unit_iso 𝒱).inv).app X)).f i ≡ 𝟙⟨ 𝒱 ⟩ (X.obj i)
+      unfolding dgo_equiv_homological_complex_unit_iso
+      dgo_equiv_homological_complex_unit_iso-inv-app-f X i = refl
 
-      pub exists_iso-Q-obj_of_IsGe : (n : ℤ) ⦃hX : IsGe X n⦄
-          → ∃₂ λ (K : CochainComplex 𝒞 ℤ) (_ : El (CochainComplex.IsStrictlyGeᵖ K n)).
-            Nonempty (X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K)
-      unfolding TStructure.t
-      exists_iso-Q-obj_of_IsGe n ⦃hX⦄ =
-          obtain₂ {P = λ K _. CochainComplex.IsStrictlyGe K n} (dec hX.ge')
-            λ K e h. witness₂ K (enc h) (Nonempty.intro e)
+      pub dgo_equiv_homological_complex_counit_iso-inv_comm :
+          (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) (i j : β)
+          → El ((ComplexShape.up' b).Rel i j)
+          → 𝟙⟨ 𝒱 ⟩ (X.X i)
+              ≫ ((homological_complex_to_dgo 𝒱 ⋙ dgo_to_homological_complex 𝒱).obj X).d i j
+            ≐ ((𝟭 (HomologicalComplexᶜ 𝒱 (ComplexShape.up' b))).obj X).d i j ≫ 𝟙⟨ 𝒱 ⟩ (X.X j)
+      dgo_equiv_homological_complex_counit_iso-inv_comm X i j r =
+          let D = (homological_complex_to_dgo 𝒱).obj X in
+          in_eq (
+            Category.id-comp _
+            ∙ dite-eq_left_of_eq-true
+                {t = λ x.
+                  ⇓ D.d i
+                  ≫ DifferentialObject.obj_eq_to_hom D (in_eq (simp (one-smul ℤ _, out_eq x)))}
+                {e = λ _. 𝟘} (propext (λ _. in_true, λ _. r))
+            ∙ eq_to_hom_naturality (X.d i) (ap (i +◌) (one-smul ℤ b) ∙ dec r)
+            ∙ ap (◌≫ X.d i j) (eq_to_hom_refl _ in_refl)
+            ∙ Category.id-comp _
+            ∙ sym (Category.comp-id _))
 
-      pub exists_iso-Q-obj_of_IsGe_of_IsLe : (a b : ℤ) ⦃geXa : IsGe X a⦄ ⦃leXb : IsLe X b⦄
-          → ∃₃
-              λ (K : CochainComplex 𝒞 ℤ) (_ : El (CochainComplex.IsStrictlyGeᵖ K a))
-                  (_ : El (CochainComplex.IsStrictlyLeᵖ K b)).
-                Nonempty (X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q 𝒞).obj K)
-      exists_iso-Q-obj_of_IsGe_of_IsLe a b = obtain₂ (exists_iso-Q-obj_of_IsLe b) λ K hK h.
-          nonempty_elim h λ e.
-            let this : CochainComplex.IsGe K a =
-              simp (← IsGe.Q-obj_iff ⦃derC = derC⦄)
-                (Triangulated.TStructure.IsGe.of_iso ⦃addC = _⦄ (TStructure.t 𝒞) e a) in
-            witness₃ (CochainComplex.trunc_ge K a)
-              (enc (
-                HomologicalComplex.is_strictly_supported_trunc_ge K
-                  (ComplexShape.embedding_up_int_ge a)))
-              (enc (
-                HomologicalComplex.is_strictly_supported_trunc_ge' K
-                  (ComplexShape.embedding_up_int_ge a) (ComplexShape.embedding_up_int_le b)
-                  ⦃ssKe' = dec hK⦄))
-              (Nonempty.intro (
-                e
-                ≪≫ as_iso (Q 𝒞 $₁ CochainComplex.π_trunc_ge K a)
-                    ⦃isof = is_iso_map_cochain_complex_int_q (CochainComplex.π_trunc_ge K a)
-                      ⦃qif = CochainComplex.quasi_iso_int_π_trunc_ge K a ⦃geKn = this⦄⦄⦄))
+      pub dgo_equiv_homological_complex_counit_iso-comm' :
+          (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) (i j : β)
+          → El ((ComplexShape.up' b).Rel i j)
+          → 𝟙⟨ 𝒱 ⟩ (X.X i) ≫ ((𝟭 (HomologicalComplexᶜ 𝒱 (ComplexShape.up' b))).obj X).d i j
+            ≐ ((homological_complex_to_dgo 𝒱 ⋙ dgo_to_homological_complex 𝒱).obj X).d i j
+              ≫ 𝟙⟨ 𝒱 ⟩ (X.X j)
+      dgo_equiv_homological_complex_counit_iso-comm' X i j r =
+          let h = out_eq (dgo_equiv_homological_complex_counit_iso-inv_comm X i j r) in
+          -- the inverse's square, with its identities dropped, read backward
+          in_eq (
+            rw (Category.id-comp, Category.comp-id)
+              (sym (rw (Category.id-comp, Category.comp-id) at h)))
 
-      pub exists_iso-single_functor-obj_of_IsGe_of_IsLe :
-          (n : ℤ) ⦃geXn : IsGe X n⦄ ⦃leXn : IsLe X n⦄
-          → ∃ λ (Y : C). Nonempty (X ≅⟨ DerivedCategoryᶜ 𝒞 ⟩ (single_functor 𝒞 n).obj Y)
-      exists_iso-single_functor-obj_of_IsGe_of_IsLe n =
-          obtain₃ (exists_iso-Q-obj_of_IsGe_of_IsLe n n) λ K w w' h. nonempty_elim h λ e.
-            obtain (CochainComplex.exists_iso-single K n ⦃sgKn = dec w⦄ ⦃slKn = dec w'⦄)
-              λ Y h. nonempty_elim h λ e'. ∣ (Y, Nonempty.intro (e ≪≫ Functor.map_iso (Q 𝒞) e')) ∣₁
+    -- The counit isomorphism for `HomologicalComplex.dgo_equiv_homological_complex`.
+    unfoldable pub dgo_equiv_homological_complex_counit_iso {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → homological_complex_to_dgo 𝒱 ⋙ dgo_to_homological_complex 𝒱
+          ≅ᶠ 𝟭 (HomologicalComplexᶜ 𝒱 (ComplexShape.up' b))
+    dgo_equiv_homological_complex_counit_iso {V} 𝒱 =
+        let instance i𝒱 = 𝒱 in
+        NatIso.of_components
+          (λ X. record {
+            hom = ⇑ (record {
+              f = λ i. 𝟙⟨ 𝒱 ⟩ (X.X i);
+              comm'' = dgo_equiv_homological_complex_counit_iso-comm' V X;
+            });
+            inv = ⇑ (record {
+              f = λ i. 𝟙⟨ 𝒱 ⟩ (X.X i);
+              comm'' = dgo_equiv_homological_complex_counit_iso-inv_comm V X;
+            });
+            hom_inv_id' = in_eq (hom_ext _ _ λ i. rw (comp-f, id-f) (Category.id-comp _));
+            inv_hom_id' = in_eq (hom_ext _ _ λ i. rw (comp-f, id-f) (Category.id-comp _));
+          })
+          λ X Y f. in_eq (hom_ext _ _ λ i. rw (comp-f, comp-f, Category.comp-id, Category.id-comp))
 
-  -- The bounded above derived category of an abelian category.
-  abbrev pub Minus {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-      → Type (ℓ ⊔ κ)
-  Minus 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      ObjectProperty.FullSubcategory (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-        (Triangulated.TStructure.minus ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+        (X : HomologicalComplex 𝒱 (ComplexShape.up' b)) (i : β) where
+      pub dgo_equiv_homological_complex_counit_iso-inv-app-f :
+          (⇓ ((⇓ (dgo_equiv_homological_complex_counit_iso 𝒱).inv).app X)).f i ≡ 𝟙⟨ 𝒱 ⟩ (X.X i)
+      unfolding dgo_equiv_homological_complex_counit_iso
+      dgo_equiv_homological_complex_counit_iso-inv-app-f = refl
 
-  pub mod Minus where
-    abbrev pub coded {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → Coded (Minus {ℓ, κ, μ} 𝒞)
-    coded = ObjectProperty.FullSubcategory.coded
+      pub dgo_equiv_homological_complex_counit_iso-hom-app-f :
+          (⇓ ((⇓ (dgo_equiv_homological_complex_counit_iso 𝒱).hom).app X)).f i ≡ 𝟙⟨ 𝒱 ⟩ (X.X i)
+      unfolding dgo_equiv_homological_complex_counit_iso
+      dgo_equiv_homological_complex_counit_iso-hom-app-f = refl
 
-  -- The bounded below derived category of an abelian category.
-  abbrev pub Plus {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-      → Type (ℓ ⊔ κ)
-  Plus 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      ObjectProperty.FullSubcategory (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-        (Triangulated.TStructure.plus ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
+    -- The category of differential graded objects in `V` is equivalent
+    -- to the category of homological complexes in `V`.
+    abbrev pub dgo_equiv_homological_complex {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          let instance i = GradedObject.has_shift ⦃𝒞 = 𝒱⦄ b in
+          DifferentialObjectᶜ ℤ (GradedObjectᶜ 𝒱 β) ≌ HomologicalComplexᶜ 𝒱 (ComplexShape.up' b)
+    dgo_equiv_homological_complex 𝒱 = record {
+      functor = dgo_to_homological_complex 𝒱;
+      inverse = homological_complex_to_dgo 𝒱;
+      unit_iso = dgo_equiv_homological_complex_unit_iso 𝒱;
+      counit_iso = dgo_equiv_homological_complex_counit_iso 𝒱;
+      functor_unit_iso_comp' =
+          unfold CategoryStruct-comp CategoryStruct-id comp id
+            Up.DifferentialObject.HomologicalComplex.dgo_equiv_homological_complex_counit_iso
+            Up.DifferentialObject.HomologicalComplex.dgo_equiv_homological_complex_unit_iso in
+          λ X. in_eq (hom_ext ⦃𝒱 = _⦄ _ _ λ i. Category.id-comp ⦃i = 𝒱⦄ (𝟙⟨◌⟩ 𝒱 (X.obj i)));
+    }
 
-  pub mod Plus where
-    abbrev pub coded {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → Coded (Plus {ℓ, κ, μ} 𝒞)
-    coded = ObjectProperty.FullSubcategory.coded
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub dgo_equiv_homological_complex-functor :
+          (dgo_equiv_homological_complex 𝒱).functor ≡ dgo_to_homological_complex 𝒱
+      dgo_equiv_homological_complex-functor = refl
 
-  -- The bounded derived category of an abelian category.
-  abbrev pub Bounded {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-      → Type (ℓ ⊔ κ)
-  Bounded 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      ObjectProperty.FullSubcategory (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-        (Triangulated.TStructure.bounded ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
+      pub dgo_equiv_homological_complex-inverse :
+          (dgo_equiv_homological_complex 𝒱).inverse ≡ homological_complex_to_dgo 𝒱
+      dgo_equiv_homological_complex-inverse = refl
 
-  pub mod Bounded where
-    abbrev pub coded {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → Coded (Bounded {ℓ, κ, μ} 𝒞)
-    coded = ObjectProperty.FullSubcategory.coded
+      pub dgo_equiv_homological_complex-counit_iso :
+          (dgo_equiv_homological_complex 𝒱).counit_iso ≡ dgo_equiv_homological_complex_counit_iso 𝒱
+      dgo_equiv_homological_complex-counit_iso = refl
 
-  pub mod Minus where
-    -- The inclusion of the bounded above derived category.
-    abbrev pub ι {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          FullSubcategoryᶜ
-            (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-            (Triangulated.TStructure.minus ⦃addC = _⦄ (TStructure.t 𝒞))
-          ⥤ DerivedCategoryᶜ {ℓ, κ, μ} 𝒞
-    ι 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        ObjectProperty.ι (DerivedCategoryᶜ 𝒞)
-          (Triangulated.TStructure.minus ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
+      pub dgo_equiv_homological_complex-unit_iso :
+          (dgo_equiv_homological_complex 𝒱).unit_iso ≡ dgo_equiv_homological_complex_unit_iso 𝒱
+      dgo_equiv_homological_complex-unit_iso = refl
 
-  pub mod Plus where
-    -- The inclusion of the bounded below derived category.
-    abbrev pub ι {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          FullSubcategoryᶜ
-            (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-            (Triangulated.TStructure.plus ⦃addC = _⦄ (TStructure.t 𝒞))
-          ⥤ DerivedCategoryᶜ {ℓ, κ, μ} 𝒞
-    ι 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        ObjectProperty.ι (DerivedCategoryᶜ 𝒞)
-          (Triangulated.TStructure.plus ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
-
-  pub mod Bounded where
-    -- The inclusion of the bounded derived category.
-    abbrev pub ι {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          FullSubcategoryᶜ
-            (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-            (Triangulated.TStructure.bounded ⦃addC = _⦄ (TStructure.t 𝒞))
-          ⥤ DerivedCategoryᶜ {ℓ, κ, μ} 𝒞
-    ι 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        ObjectProperty.ι (DerivedCategoryᶜ 𝒞)
-          (Triangulated.TStructure.bounded ⦃addC = additive_shift_functor_int⦄ (TStructure.t 𝒞))
-
-pub from DerivedCategory use
-    is_ge_obj_cochain_complex_int_q as DerivedCategory-is_ge_obj_cochain_complex_int_q,
-    is_le_obj_cochain_complex_int_q as DerivedCategory-is_le_obj_cochain_complex_int_q,
-    is_ge_obj_single_functor as DerivedCategory-is_ge_obj_single_functor,
-    is_le_obj_single_functor as DerivedCategory-is_le_obj_single_functor
+-- ── rulesets
+pub ruleset simps = (DifferentialObject.d_squared_apply, DifferentialObject.d_squared_apply_assoc,
+    HomologicalComplex.dgo_equiv_homological_complex_unit_iso-hom-app-f,
+    HomologicalComplex.dgo_equiv_homological_complex_unit_iso-inv-app-f,
+    HomologicalComplex.dgo_equiv_homological_complex_counit_iso-inv-app-f,
+    HomologicalComplex.dgo_equiv_homological_complex_counit_iso-hom-app-f,
+    DifferentialObject.obj_eq_to_hom_refl)

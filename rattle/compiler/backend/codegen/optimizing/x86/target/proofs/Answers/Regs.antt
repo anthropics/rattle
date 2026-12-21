@@ -2,49 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Regs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod WideReads
+mod WideReads {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.low_func.specs.Lemmas.Lists use Grew-then
 from Rattle.std_lemmas.specs.Tagged use tag_of
-from Rattle.x64.specs.Tags.AluOp use the_type
-from Rattle.x64.types use AluOp, Rm
+from Rattle.wide_low.types use Loc
+from Rattle.x64.specs.Tags.WideOp use the_type
+from Rattle.x64.types use Rm, WideOp
 use Rattle.x64_machine.crate.needs {𝓁} as goal
-from Rattle.x64_machine.specs.Named use alu_written, rm_written
-from RattleLemmas.Proofs.Rules use bounds, common_steps
+from Rattle.x64_machine.specs.Named use rm_read, wide_reads
+from RattleLemmas.Proofs.Rules use common_steps
 from RattleLemmas.Proofs.Tests use not_listed
 from RattleLemmas.Tests use OneOf
 from std.List use [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
-pub regs-address-returns-clause-grew : goal.regs-address-returns-clause-grew-goal
-regs-address-returns-clause-grew known = grind (usual, common_steps)
+two_reads {ℓ ≥ 1} : (op : WideOp) (src : Rm)
+    → OneOf [ 1, 2 ] (tag_of (the_type {ℓ}) op)
+    → wide_reads op src ≡ Loc.Gpr (record { n = 2 }) ∷ Loc.Gpr (record { n = 0 }) ∷ rm_read src
+two_reads WideOp.Mul src k = absurd (not_listed [ 1, 2 ] 0 tt k)
+two_reads WideOp.Imul src k = absurd (not_listed [ 1, 2 ] 3 tt k)
+two_reads WideOp.Div src k = refl
+two_reads WideOp.Idiv src k = refl
 
-pub regs-bit_written-returns-clause-grew : goal.regs-bit_written-returns-clause-grew-goal
-regs-bit_written-returns-clause-grew known = search bounds
-
-pub regs-both-returns-clause-grew : goal.regs-both-returns-clause-grew-goal
-regs-both-returns-clause-grew known = Grew-then known.gpr.ensures.grew known.rm_read.ensures.grew
-
-pub regs-op_reads-returns-clause-grew : goal.regs-op_reads-returns-clause-grew-goal
-regs-op_reads-returns-clause-grew known = grind (usual, common_steps)
-
--- an operation that did not take the arm of a comparison writes its operand
-written {ℓ ≥ 1} : (o : AluOp) (rm : Rm)
-    → OneOf [ 0, 1, 2, 3, 4, 6, 7 ] (tag_of (the_type {ℓ}) o)
-    → alu_written o rm ≡ rm_written rm
-written AluOp.Add rm k = refl
-written AluOp.Or rm k = refl
-written AluOp.And rm k = refl
-written AluOp.Sub rm k = refl
-written AluOp.Xor rm k = refl
-written AluOp.Cmp rm k = absurd (not_listed [ 0, 1, 2, 3, 4, 6, 7 ] 5 tt k)
-written AluOp.Adc rm k = refl
-written AluOp.Sbb rm k = refl
-
-pub regs-op_writes-returns-clause-grew : goal.regs-op_writes-returns-clause-grew-goal
-regs-op_writes-returns-clause-grew known = grind (usual, common_steps)
-
-pub regs-rm_written-returns-clause-grew : goal.regs-rm_written-returns-clause-grew-goal
-regs-rm_written-returns-clause-grew known = search bounds
+pub regs-wide_reads-returns-clause-grew : goal.regs-wide_reads-returns-clause-grew-goal
+regs-wide_reads-returns-clause-grew known = grind (usual, common_steps)

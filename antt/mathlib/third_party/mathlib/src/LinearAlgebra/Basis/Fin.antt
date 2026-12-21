@@ -1,253 +1,291 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Alexander Bentkamp, Kevin H. Wilson
+-- Authors: Yury Kudryashov, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bases indexed by `Fin`
+-- # Flag of submodules defined by a basis
+--
+-- In this file we define `Basis.flag b k`, where `b : Basis (Fin n) R M`, `k : Fin (n + 1)`
+-- to be the subspace spanned by the first `k` vectors of the basis `b`.
+--
+-- We also prove some lemmas about this definition, including `Basis.flag-map`, `Basis.mk_fin_cons`
+-- and `Basis.mem-flag_iff_repr-eq-zero`.
 
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded,
-    Submodule-has_module, Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_top
-use mathlib.Algebra.Module.Submodule.LinearMap.LinearMap
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Ring.Defs use Ring, Semiring, Semiring-to_add_comm_monoid
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Group.Fin.Basic use Fin-add_comm_group
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Submodule.Ker.LinearMap
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Prelude use ◌∘◌
-use mathlib.Core.Prelude.Subtype
-from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
 from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
-from mathlib.Data.Set.Defs use Set, Set-has_insert, ◌''◌
-from mathlib.Instances.Parts.Data use
-    basics, class_codes, fins, finsupps, function_orders, linear_maps, modules, naturals, orders,
-    pairs, rings, set_like
-from mathlib.LinearAlgebra.Basis.Defs use Basis, Basis-fun_like, ⟦◌⟧ᵇ
-use mathlib.LinearAlgebra.Finsupp.Defs.Finsupp
-use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Instances.Parts.Ring use
+    basics, fins, finsupps, linear_maps, modules, orders, rings, sets, submodules
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Equiv.Fin.Basic use fin_two_arrow_equiv
+use mathlib.Order.Cover.CovBy
+from mathlib.Order.Fin.Basic use Fin-is_bot_zero_class
+use mathlib.Order.Monotone.Defs.StrictMono
+from mathlib.Order.Preorder.Chain use Flag, Flag-set_like, Flag-set_like-coe, IsChain, IsMaxChain
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddZero-to_zero, CommRing, CommRing-to_comm_semiring, DivisionRing,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, Module, Nat-has_add, Nat-ne_zero_succ,
+    NegZeroClass-to_zero, Ring, SMulZeroClass-to_smul, Semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid, Submodule, Submodule-unique', not-lt-zeroᵖ, one-ne-zeroᵖ, ◌∙ₛ◌,
+    ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, ap, ap_left, ap₂, dec, fun_ext, fun_ext⁻, in_eq, in_exists, out_eq, out_ex,
-    refl, subst, sym, ℕ, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌+◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌,
-    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Solve.Omega use nat_arith
+    #', Coded, El, Fin, dec, dec_iff, enc_iff, eq-true, eqv, iff_by, in_eq, logic, of_eq-true,
+    propext, recode, refl, subst, ℕ, ∀ᵖ, ∃, ∃ᵖ, ⊤ᵖ, 𝟘, ↥◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_bounded_order, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, Finite-of_fintype, Lattice-to_semilattice_sup,
+    Monotone, Nontrivial, SemilatticeSup-to_max, Set, StrictMono, Unique-subsingleton, forall_eq'ᵖ,
+    imp_not_commᵖ, le-sup_right, le_iff_eq-or-ltᵖ, le_of_Subsingleton, le_of_Subsingletonᵖ, le_refl,
+    lt_self_iff_false, not-ltᵖ, right_lt-sup, set_of, ⊤, ⊥ₒ, ◌''◌, ◌⋖◌, ◌⩿◌
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+use std.Logic.Iff
 pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use coe-mk, linear_independent, mk, span-eq
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use coe-of_equiv_fun
-  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map, of_equiv_fun
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mp⁰
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use one-eq-zero_iff, zero-eq-one_iff
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons, range-cons, range-snoc, snoc
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm, symm_symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearEquiv use fin_two_arrow
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use mem-span-imageᵖ, self_mem-span-image, span-eq
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use coord, coord_apply, repr_self
+  pub from mathlib.LinearAlgebra.Basis.Fin.Basis use coe-mk_fin_cons, mk_fin_cons
+  pub from mathlib.LinearAlgebra.Dual.Basis.Basis use coe-dual_basis, dual_basis
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cast_succ-lt-cast_succ_iff, cast_succ-lt-last, succ-lt-succ_iff, succ-pos
+  pub from mathlib.Data.Fin.SuccPred.Fin use cast_succ-lt-succ_iff
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons-succ, cons-zero
+  pub from mathlib.Order.Fin.Basic.Fin use Monotone-iff_le-succ, StrictMono-iff_lt-succ
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use support-subset_iffᵖ
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single_apply_eq-zeroᵖ
+mod Flag where
+  pub from mathlib.Order.Preorder.Chain.Flag use max_chain
+  unfoldable pub from mathlib.Data.Fin.FlagRange.Flag use range_fin
+mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+  pub from mathlib.Order.Preorder.Chain.Monotone use IsChain-range
+
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-comp
-  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use of_pred-true
+  pub from mathlib.Data.Set.Image.Set use
+      forall_mem-image, image-empty, image-image, image-insert-eq, image-univ
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, insert
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map, mem-comap
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-subtype-top
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use span-image
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-insert'ᵖ, span
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap_subtype_equiv_of_le
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use unique'
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, map-le_iff_le-comap, mem-comap
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use CovBy-span-singleton-sup, map-span
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      span, span-empty, span-insert, span-le, span-singleton-le_iff_mem, subset-span
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+
+pub mod Fin where
+  pub cast_succ-lt-lastᵖ : {n : ℕ} (a : Fin n) → cast_succ a <ᵖ last n ≡ ⊤ᵖ
+  cast_succ-lt-lastᵖ a = eq-true (cast_succ-lt-last a)
 
 pub mod Basis where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {n : ℕ} {N : Submodule R M} where
-    pub mk_fin_cons-eq-span : (b : Basis (Fin n) R (↥ N))
-        → N ≐ Submodule.span R (Set.range (⟦ Submodule.subtype N ⟧ ∘ ⟦ b ⟧ᵇ))
-    mk_fin_cons-eq-span b = in_eq (
-        N
-        ≡⟨ (sym (Submodule.map-subtype-top N)
-            ∙ sym λ i. Submodule.map (Submodule.subtype N) (span-eq b i))
-          ∙ sym (Submodule.span-image (Submodule.subtype N)) ⟩
-          Submodule.span R (⟦ Submodule.subtype N ⟧ '' Set.range ⟦ b ⟧ᵇ)
-        ≡⟨ sym (λ i. Submodule.span R (Set.range-comp ⟦ Submodule.subtype N ⟧ ⟦ b ⟧ᵇ i)) ⟩
-          Submodule.span R (Set.range (⟦ Submodule.subtype N ⟧ ∘ ⟦ b ⟧ᵇ)) ∎)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {n : ℕ} (b : Basis (Fin n) R M) where
+    -- The subspace spanned by the first `k` vectors of the basis `b`.
+    unfoldable pub flag : (k : Fin (n + 1)) → Submodule R M
+    flag k = Submodule.span R (⟦ b ⟧ᵇ '' set_of λ i. Fin.cast_succ i <ᵖ k)
 
-    mod _ (y : M) (b : Basis (Fin n) R (↥ N))
-        (hli : (c : R) (x : M) → x ∈ N → c • y + x ≡ 𝟘 → c ≐ 𝟘)
-        (hsp : (z : M) → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N)) where
-      -- Let `b` be a basis for a submodule `N` of `M`. If `y : M` is linear independent of `N`
-      -- and `y` and `N` together span the whole of `M`, then there is a basis for `M`
-      -- whose basis vectors are given by `Fin.cons y b`.
-      unfoldable pub mk_fin_cons : Basis (Fin (n + 1)) R M
-      unfolding DFunLike.coe Submodule.subtype ◌≤ᵖ◌
-      mk_fin_cons =
-          let span_b = mk_fin_cons-eq-span b in
-          mk
-            (LinearIndependent.fin_cons' y (⟦ Submodule.subtype N ⟧ ∘ ⟦ b ⟧ᵇ)
-              (LinearIndependent.map' (linear_independent b) (Submodule.subtype N)
-                (Submodule.ker-subtype N))
-              λ c x hx hc. dec (hli c x (subst (λ S. x ∈ S) (sym (out_eq span_b)) hx) hc))
-            (in_all₂ λ x _.
-              let e' = Fin.range-cons y ((λ a. a.0) ∘ ⟦ b ⟧ᵇ) in
-              let e'' =
-                Submodule.mem-span-insert'ᵖ ⦃modRM = modRM⦄ {x = x} {y = y}
-                  {s = Set.range ((λ a. a.0) ∘ ⟦ b ⟧ᵇ)} in
-              simp (e', e'')
-                (Eq.mp⁰ (ap ∃ᵖ (fun_ext λ _. ap_left Membership.memᵖ (dec span_b))) (hsp x)))
+    pub flag-zero : flag (#' 0) ≡ ⊥ₒ
+    unfolding flag
+    flag-zero =
+        simp
+          (λ (i : Fin n). not-lt-zeroᵖ {a = Fin.cast_succ i}, Set.image-empty, Submodule.span-empty)
 
-      pub coe-mk_fin_cons : ⟦ mk_fin_cons ⟧ᵇ ≡ Fin.cons y ((λ a. a.0) ∘ ⟦ b ⟧ᵇ)
-      unfolding mk_fin_cons DFunLike.coe Submodule.subtype
-      coe-mk_fin_cons = coe-mk _ _
+    pub flag-last : flag (Fin.last n) ≡ ⊤
+    unfolding flag
+    flag-last = simp (Fin.cast_succ-lt-lastᵖ, Set.of_pred-true, Set.image-univ, span-eq)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub mk_fin_cons_of_le-exists-mem-comap :
-        {N O : Submodule R M} (y : M) (yO : y ∈ O)
-        (hsp : (z : M) → z ∈ O → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N)) (z : ↥ O)
-        → El (∃ᵖ λ (c : R). z + c • (y, yO) ∈ᵖ Submodule.comap (Submodule.subtype O) N)
-    unfolding DFunLike.coe Set SetLike.coe Submodule.subtype ◌∈ᵖ◌
-    mk_fin_cons_of_le-exists-mem-comap y yO hsp z = hsp z.0 z.1
+    pub flag-le_iff : {k : Fin (n + 1)} {p : Submodule R M}
+        → flag k ≤ p ↔ ((i : Fin n) → Fin.cast_succ i < k → ⟦ b ⟧ᵇ i ∈ p)
+    unfolding flag Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    flag-le_iff {k} {p} = Iff.trans Submodule.span-le (
+        dec_iff (enc_iff (
+          Set.forall_mem-image {p = ◌∈ ⟦ p ⟧} {f = ⟦ b ⟧ᵇ} {s = set_of λ i. Fin.cast_succ i <ᵖ k})))
 
-    -- Let `b` be a basis for a submodule `N ≤ O`. If `y ∈ O` is linear independent of `N`
-    -- and `y` and `N` together span the whole of `O`, then there is a basis for `O`
-    -- whose basis vectors are given by `Fin.cons y b`.
-    unfoldable pub mk_fin_cons_of_le :
-        {n : ℕ} {N O : Submodule R M} (y : M) (yO : y ∈ O) (b : Basis (Fin n) R (↥ N)) (hNO : N ≤ O)
-        (hli : (c : R) (x : M) → x ∈ N → c • y + x ≡ 𝟘 → c ≐ 𝟘)
-        (hsp : (z : M) → z ∈ O → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N))
-        → Basis (Fin (n + 1)) R (↥ O)
-    unfolding DFunLike.coe Submodule.subtype
-    mk_fin_cons_of_le {O} y yO b hNO hli hsp =
-        mk_fin_cons (y, yO) (map b (LinearEquiv.symm (Submodule.comap_subtype_equiv_of_le hNO)))
-          (λ c x hc hx.
-            hli c x.0 ((Submodule.mem-comap {x = x} {f = Submodule.subtype O}).0 hc)
-              (ap (λ a. a.0) hx))
-          (mk_fin_cons_of_le-exists-mem-comap y yO hsp)
+pub mod Fin where
+  pub cast_succ-lt-cast_succ_iffᵖ : {n : ℕ} {a b : Fin n} → cast_succ a <ᵖ cast_succ b ≡ a <ᵖ b
+  cast_succ-lt-cast_succ_iffᵖ = propext cast_succ-lt-cast_succ_iff
 
-  pub coe-mk_fin_cons_of_le {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ {n : ℕ} {N O : Submodule R M} (y : M) (yO : y ∈ O)
-      (b : Basis (Fin n) R (↥ N)) (hNO : N ≤ O)
-      (hli : (c : R) (x : M) → x ∈ N → c • y + x ≡ 𝟘 → c ≐ 𝟘)
-      (hsp : (z : M) → z ∈ O → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N))
-      → ⟦ mk_fin_cons_of_le y yO b hNO hli hsp ⟧ᵇ
-        ≡ Fin.cons (y, yO) (⟦ Submodule.inclusion hNO ⟧ ∘ ⟦ b ⟧ᵇ)
-  unfolding mk_fin_cons_of_le map DFunLike.coe Equiv.trans LinearEquiv.trans LinearMap.cod_restrict
-      Submodule.comap_subtype_equiv_of_le Submodule.inclusion Submodule.subtype ◌∈ᵖ◌
-  coe-mk_fin_cons_of_le {O} y yO b hNO hli hsp =
-      coe-mk_fin_cons _ _
-        (λ c x hx e.
-          hli c x.0 ((Submodule.mem-comap {f = Submodule.subtype O}).0 hx) (ap (λ a. a.0) e))
-        λ z. in_exists (
-          ∥∥₁_map (out_ex (hsp z.0 (Subtype.property z)))
-            λ (c, hc). (c, (Submodule.mem-comap {f = Submodule.subtype O}).1 hc))
+  pub cast_succ-lt-succ_iffᵖ : {n : ℕ} {a b : Fin n} → cast_succ a <ᵖ succ b ≡ a ≤ᵖ b
+  cast_succ-lt-succ_iffᵖ = propext cast_succ-lt-succ_iff
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {n : ℕ} {N : Submodule R M}
-      (b : Basis (Fin n) R (↥ N)) (y : M) (hli : (c : R) (x : M) → x ∈ N → c • y + x ≡ 𝟘 → c ≐ 𝟘)
-      (hsp : (z : M) → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N)) where
-    -- Let `b` be a basis for a submodule `N` of `M`. If `y : M` is linear independent of `N`
-    -- and `y` and `N` together span the whole of `M`, then there is a basis for `M`
-    -- whose basis vectors are given by `Fin.snoc b y`.
-    unfoldable pub mk_fin_snoc : Basis (Fin (n + 1)) R M
-    unfolding DFunLike.coe Submodule.subtype ◌≤ᵖ◌
-    mk_fin_snoc =
-        let span_b : N ≐ Submodule.span R (Set.range (⟦ Submodule.subtype N ⟧ ∘ ⟦ b ⟧ᵇ)) =
-          mk_fin_cons-eq-span b in
-        mk
-          (LinearIndependent.fin_snoc' (⟦ Submodule.subtype N ⟧ ∘ ⟦ b ⟧ᵇ) y
-            (LinearIndependent.map' (linear_independent b) (Submodule.subtype N)
-              (Submodule.ker-subtype N))
-            λ c x hx hc. dec (hli c x (rw (← out_eq span_b) at hx) hc))
-          (in_all₂ λ x _.
-            let e' = Fin.range-snoc ((λ a. a.0) ∘ ⟦ b ⟧ᵇ) y in
-            let e'' =
-              Submodule.mem-span-insert'ᵖ ⦃modRM = modRM⦄ {x = x} {y = y}
-                {s = Set.range ((λ a. a.0) ∘ ⟦ b ⟧ᵇ)} in
-            simp (e', e'')
-              (Eq.mp⁰ (ap ∃ᵖ (fun_ext λ _. ap_left Membership.memᵖ (dec span_b))) (hsp x)))
+pub mod Basis where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    mod _ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+      pub flag-succ : {n : ℕ} (b : Basis (Fin n) R M) (k : Fin n)
+          → flag b (Fin.succ k) ≡ R ∙ₛ ⟦ b ⟧ᵇ k ⊔ flag b (Fin.cast_succ k)
+      unfolding flag Set Set.insert ◌∈ᵖ◌
+      flag-succ {n} b k =
+          simp (λ (i : Fin n). Fin.cast_succ-lt-succ_iffᵖ {a = i} {b = k},
+              λ (i : Fin n). le_iff_eq-or-ltᵖ {a = i} {b = k},
+              λ (i : Fin n). Fin.cast_succ-lt-cast_succ_iffᵖ {a = i} {b = k},
+              Set.image-insert-eq {f = ⟦ b ⟧ᵇ} {a = k} {s = set_of (◌<ᵖ k)},
+              Submodule.span-insert {R = R} (⟦ b ⟧ᵇ k) (⟦ b ⟧ᵇ '' set_of (◌<ᵖ k)))
+            refl
 
-    pub coe-mk_fin_snoc : ⟦ mk_fin_snoc ⟧ᵇ ≡ Fin.snoc ((λ a. a.0) ∘ ⟦ b ⟧ᵇ) y
-    unfolding mk_fin_snoc DFunLike.coe Submodule.subtype
-    coe-mk_fin_snoc = coe-mk _ _
+      -- `flag` commutes with `Basis.map`.
+      pub flag-map {μ} :
+          {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ {n : ℕ}
+          (b : Basis (Fin n) R M) (e : M ≃ₗ⟨ R ⟩ M₂) (k : Fin (n + 1))
+          → flag (map b e) k ≡ Submodule.map e.to_linear_map (flag b k)
+      unfolding flag map DFunLike.coe Equiv.trans LinearEquiv.trans
+      flag-map b e k = simp (Submodule.map-span, Set.image-image)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {n : ℕ} {N O : Submodule R M}
-      (b : Basis (Fin n) R (↥ N)) (hNO : N ≤ O) (y : M) (yO : y ∈ O)
-      (hli : (c : R) (x : M) → x ∈ N → c • y + x ≡ 𝟘 → c ≐ 𝟘)
-      (hsp : (z : M) → z ∈ O → El (∃ᵖ λ (c : R). z + c • y ∈ᵖ N)) where
-    -- Let `b` be a basis for a submodule `N ≤ O`. If `y ∈ O` is linear independent of `N`
-    -- and `y` and `N` together span the whole of `O`, then there is a basis for `O`
-    -- whose basis vectors are given by `Fin.snoc b y`.
-    unfoldable pub mk_fin_snoc_of_le : Basis (Fin (n + 1)) R (↥ O)
-    unfolding DFunLike.coe Submodule.subtype
-    mk_fin_snoc_of_le =
-        mk_fin_snoc (map b (LinearEquiv.symm (Submodule.comap_subtype_equiv_of_le hNO))) (y, yO)
-          (λ c x hc hx.
-            hli c x.0 ((Submodule.mem-comap {x = x} {f = Submodule.subtype O}).0 hc)
-              (ap (λ a. a.0) hx))
-          (mk_fin_cons_of_le-exists-mem-comap y yO hsp)
+      -- `x ∈ flag b k` iff `b.repr x i ≡ 𝟘` for `k ≤ Fin.cast_succ i`.
+      pub mem-flag_iff_repr-eq-zero : {n : ℕ} (b : Basis (Fin n) R M) {k : Fin (n + 1)} {x : M}
+          → x ∈ flag b k ↔ ((i : Fin n) → k ≤ Fin.cast_succ i → ⟦ ⟦ b.repr ⟧ x ⟧ i ≡ 𝟘)
+      unfolding flag Set ◌∈ᵖ◌
+      mem-flag_iff_repr-eq-zero {n} b =
+          iff_by (
+            simp
+              (mem-span-imageᵖ b, Finsupp.support-subset_iffᵖ, not-ltᵖ {α = Fin (n + 1)} {a = _}))
 
-    pub coe-mk_fin_snoc_of_le :
-        ⟦ mk_fin_snoc_of_le ⟧ᵇ ≡ Fin.snoc (⟦ Submodule.inclusion hNO ⟧ ∘ ⟦ b ⟧ᵇ) (y, yO)
-    unfolding mk_fin_snoc_of_le map DFunLike.coe Equiv.trans LinearEquiv.trans
-        LinearMap.cod_restrict Submodule.comap_subtype_equiv_of_le Submodule.inclusion
-        Submodule.subtype ◌∈ᵖ◌
-    coe-mk_fin_snoc_of_le =
-        coe-mk_fin_snoc _ _
-          (λ c x hx e.
-            hli c x.0 ((Submodule.mem-comap {f = Submodule.subtype O}).0 hx) (ap (λ a. a.0) e))
-          λ z. in_exists (
-            ∥∥₁_map (out_ex (hsp z.0 (Subtype.property z)))
-              λ (c, hc). (c, (Submodule.mem-comap {f = Submodule.subtype O}).1 hc))
+      pub self_mem-flag :
+          {n : ℕ} (b : Basis (Fin n) R M) {i : Fin n} {k : Fin (n + 1)} (h : Fin.cast_succ i < k)
+          → ⟦ b ⟧ᵇ i ∈ flag b k
+      unfolding flag Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      self_mem-flag b {i} h = dec (
+          Set.Subset.unfold Submodule.subset-span (⟦ b ⟧ᵇ i)
+            (Set.mem-image_of_mem ⟦ b ⟧ᵇ {x = i} (dec h)))
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- The basis of `R × R` given by the two vectors (1, 0) and (0, 1).
-    unfoldable pub fin_two_prod : Basis (Fin 2) R (R × R)
-    fin_two_prod = of_equiv_fun (LinearEquiv.symm (LinearEquiv.fin_two_arrow R R))
+      pub self_mem-flag_iff :
+          ⦃ntR : Nontrivial R⦄ {n : ℕ} (b : Basis (Fin n) R M) {i : Fin n} {k : Fin (n + 1)}
+          → ⟦ b ⟧ᵇ i ∈ flag b k ↔ Fin.cast_succ i < k
+      unfolding flag Set ◌∈ᵖ◌
+      self_mem-flag_iff b = self_mem-span-image b
 
-    pub fin_two_prod-zero : ⟦ fin_two_prod ⟧ᵇ (#' 0) ≡ (𝟙, 𝟘)
-    unfolding fin_two_prod
-    fin_two_prod-zero =
-        fun_ext⁻ (coe-of_equiv_fun (LinearEquiv.symm (LinearEquiv.fin_two_arrow R R))) (#' 0)
-        ∙ unfold DFunLike.coe LinearEquiv.fin_two_arrow fin_two_arrow_equiv in
-          ap₂ (λ a c. (a, c)) (Pi.single-eq_same {M = λ _. R} (#' 0) 𝟙)
-            (Pi.single-eq_of_ne {M = λ _. R}
-              (λ e. let h : 2 ≡ 1 = Fin.one-eq-zero_iff.0 e in omega h) 𝟙)
+      pub flag_mono : {n : ℕ} (b : Basis (Fin n) R M) → Monotone (flag b)
+      flag_mono b = Fin.Monotone-iff_le-succ.1 λ k. rw flag-succ le-sup_right
 
-    pub fin_two_prod-one : ⟦ fin_two_prod ⟧ᵇ (#' 1) ≡ (𝟘, 𝟙)
-    unfolding fin_two_prod
-    fin_two_prod-one =
-        rw (coe-of_equiv_fun (LinearEquiv.symm (LinearEquiv.fin_two_arrow R R)),
-            LinearEquiv.symm_symm (LinearEquiv.fin_two_arrow R R))
-          let h : ⟦ LinearEquiv.fin_two_arrow R R ⟧ (Pi.single (#' 1) 𝟙)
-                ≡ (Pi.single {M = λ _. R} (#' 1) 𝟙 (#' 0), Pi.single {M = λ _. R} (#' 1) 𝟙 (#' 1)) =
-              unfold DFunLike.coe LinearEquiv.fin_two_arrow fin_two_arrow_equiv in refl in
-            h
-            ∙ ap₂ (λ (a : R) (b : R). (a, b))
-                (Pi.single-eq_of_ne {M = λ _. R}
-                  (λ e. let k : Path ℕ 2 1 = (Fin.zero-eq-one_iff).0 e in omega nat_arith) 𝟙)
-                (Pi.single-eq_same {ι = Fin 2} {M = λ _. R} _ 𝟙)
+      pub flag_mono-gcongr :
+          {n : ℕ} (b₁ : Basis (Fin n) R M) {a b₂ : Fin (n + 1)} → a ≤ b₂ → flag b₁ a ≤ flag b₁ b₂
+      flag_mono-gcongr b₁ {a} {b₂} h = Monotone.unfold (flag_mono b₁) a b₂ h
 
-  pub coe-fin_two_prod-repr {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (x : R × R)
-      → ⟦ ⟦ (fin_two_prod R).repr ⟧ x ⟧ ≡ !⟨ x.0 ， x.1 ⟩
-  unfolding fin_two_prod of_equiv_fun DFunLike.coe Finsupp.linear_equiv_fun_on_finite
-      LinearEquiv.fin_two_arrow LinearEquiv.trans fin_two_arrow_equiv
-  coe-fin_two_prod-repr x = refl
+      pub IsChain-range-flag : {n : ℕ} (b : Basis (Fin n) R M) → IsChain ◌≤ᵖ◌ (Set.range (flag b))
+      IsChain-range-flag b = Monotone.IsChain-range (flag_mono b)
+
+      pub flag-StrictMono :
+          ⦃ntR : Nontrivial R⦄ {n : ℕ} (b : Basis (Fin n) R M) → StrictMono (flag b)
+      flag-StrictMono b = Fin.StrictMono-iff_lt-succ.1 λ _.
+          simp (flag-succ, right_lt-sup, Submodule.span-singleton-le_iff_mem, self_mem-flag_iff,
+              lt_self_iff_false _, logic)
+            tt
+
+      pub flag-StrictMono-gcongr :
+          ⦃ntR : Nontrivial R⦄ {n : ℕ} (b₁ : Basis (Fin n) R M) {a b₂ : Fin (n + 1)}
+          → a < b₂
+          → flag b₁ a < flag b₁ b₂
+      flag-StrictMono-gcongr b₁ {a} {b₂} h = StrictMono.unfold (flag-StrictMono b₁) a b₂ h
+
+    mod _ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {n : ℕ} {v : M}
+        {W : Submodule R M} {bW : Basis (Fin n) R (↥ W)}
+        {hli : (c : R) (x : M) → x ∈ W → c • v + x ≡ 𝟘 → c ≐ 𝟘}
+        {hsp : (z : M) → El (∃ᵖ λ (c : R). z + c • v ∈ᵖ W)} (k : Fin (n + 1)) where
+      -- The span of the new head vector lies in the successor flag of `Basis.mk_fin_cons`.
+      pub span-singleton-le-mk_fin_cons-flag-succ :
+          R ∙ₛ v ≤ flag (mk_fin_cons v bW hli hsp) (Fin.succ k)
+      span-singleton-le-mk_fin_cons-flag-succ =
+          let B = mk_fin_cons v bW (recode hli) (recode hsp) in
+          (Submodule.span-singleton-le_iff_mem v _).1 (
+            subst (λ m. m ∈ flag B (Fin.succ k)) (Fin.cons-zero {α = λ x. M} _ _)
+              (subst (λ f. f (#' 0) ∈ flag B (Fin.succ k)) (coe-mk_fin_cons v bW hli hsp)
+                (self_mem-flag B (Fin.succ-pos k))))
+
+      -- The image of a flag under `Submodule.subtype` lies in the successor flag of
+      -- `Basis.mk_fin_cons`.
+      pub map-flag-le-mk_fin_cons-flag-succ :
+          Submodule.map (Submodule.subtype W) (flag bW k)
+          ≤ flag (mk_fin_cons v bW hli hsp) (Fin.succ k)
+      map-flag-le-mk_fin_cons-flag-succ = Submodule.map-le_iff_le-comap.1 (
+          (flag-le_iff bW).1 λ i hi.
+            Submodule.mem-comap.1
+              let B = mk_fin_cons v bW (recode hli) (recode hsp) in
+                let h =
+                  subst (λ f. f (Fin.succ i) ∈ flag B (Fin.succ k)) (coe-mk_fin_cons v bW hli hsp)
+                    (self_mem-flag B (Fin.succ-lt-succ_iff.1 hi)) in
+                let h2 = rw Fin.cons-succ at h in unfold DFunLike.coe Submodule.subtype in h2)
+
+    flag-le_iffᵖ :
+        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {n : ℕ}
+        (b : Basis (Fin n) R M) {k : Fin (n + 1)} {p : Submodule R M}
+        → flag b k ≤ᵖ p ≡ ∀ᵖ λ (i : Fin n). Fin.cast_succ i <ᵖ k →ᵖ ⟦ b ⟧ᵇ i ∈ᵖ p
+    flag-le_iffᵖ b {k} {p} = eqv (flag-le_iff b {k = k} {p = p})
+
+    mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+      pub flag-le-ker-coord_iff :
+          ⦃ntR : Nontrivial R⦄ {n : ℕ} (b : Basis (Fin n) R M) {k : Fin (n + 1)} {l : Fin n}
+          → flag b k ≤ LinearMap.ker (coord b l) ↔ k ≤ Fin.cast_succ l
+      flag-le-ker-coord_iff {n} b = iff_by (
+          simp (flag-le_iffᵖ, LinearMap.mem-kerᵖ, coord_apply, repr_self,
+            Finsupp.single_apply_eq-zeroᵖ, one-ne-zeroᵖ {α = R} ⦃h = NeZero.one⦄, imp_not_commᵖ,
+            not-ltᵖ {α = Fin (n + 1)} {a = _}, forall_eq'ᵖ))
+
+      flag-le-ker-coord_iffᵖ :
+          ⦃ntR : Nontrivial R⦄ {n : ℕ} (b : Basis (Fin n) R M) {k : Fin (n + 1)} {l : Fin n}
+          → flag b k ≤ᵖ LinearMap.ker (coord b l) ≡ k ≤ᵖ Fin.cast_succ l
+      flag-le-ker-coord_iffᵖ b = propext (flag-le-ker-coord_iff b)
+
+      pub flag-le-ker-coord :
+          {n : ℕ} (b : Basis (Fin n) R M) {k : Fin (n + 1)} {l : Fin n} (h : k ≤ Fin.cast_succ l)
+          → flag b k ≤ LinearMap.ker (coord b l)
+      flag-le-ker-coord b {k} {l} h = dec (
+          Nontriviality.Subsingleton-or-Nontrivial_elim
+            (λ a. let instance ia = Submodule.unique' {M = M} ⦃ssR = a⦄ in le_of_Subsingleton)
+            λ a. (flag-le-ker-coord_iff ⦃ntR = a⦄ b).1 h)
+
+      pub flag-le-ker-Dual : {n : ℕ} (b : Basis (Fin n) R M) (k : Fin n)
+          → flag b (Fin.cast_succ k) ≤ LinearMap.ker (⟦ dual_basis b ⟧ᵇ k)
+      flag-le-ker-Dual b k = dec (
+          Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+            (λ a.
+              let instance ia = Submodule.unique' {M = M} ⦃ssR = a⦄ in
+              of_eq-true (simp (le_of_Subsingletonᵖ {α = Submodule R M} {a = _})))
+            λ a.
+              rw (coe-dual_basis b, flag-le-ker-coord_iffᵖ ⦃ntR = a⦄) (le_refl (Fin.cast_succ k)))
+
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {n : ℕ} (b : Basis (Fin n) K V) where
+    pub flag-CovBy : (i : Fin n) → flag b (Fin.cast_succ i) ⋖ flag b (Fin.succ i)
+    flag-CovBy i = rw flag-succ (
+        Submodule.CovBy-span-singleton-sup
+          (simp (self_mem-flag_iff, lt_self_iff_false _, logic) tt))
+
+    pub flag-WCovBy : (i : Fin n) → flag b (Fin.cast_succ i) ⩿ flag b (Fin.succ i)
+    flag-WCovBy i = CovBy.wcov_by (flag-CovBy i)
+
+    -- Range of `flag` as a `Flag`.
+    unfoldable pub to_flag : Flag (Submodule K V)
+    to_flag = Flag.range_fin (flag b) (in_eq (flag-zero b)) (in_eq (flag-last b)) flag-WCovBy
+
+    pub to_flag-carrier : ⟦ to_flag ⟧ ≡ Set.range (flag b)
+    unfolding to_flag Flag.range_fin SetLike.coe
+    to_flag-carrier = refl
+
+    pub mem-to_flag : {p : Submodule K V} → p ∈ to_flag ↔ ∃ λ (k : Fin (n + 1)). flag b k ≡ p
+    unfolding to_flag Flag.range_fin Set Set.range SetLike.coe ◌∈ᵖ◌
+    mem-to_flag = iff_by refl
+
+    pub IsMaxChain-range-flag : IsMaxChain ◌≤ᵖ◌ (Set.range (flag b))
+    unfolding to_flag Flag.range_fin SetLike.coe
+    IsMaxChain-range-flag = Flag.max_chain to_flag
 
 -- ── rulesets
-pub ruleset simps = (Basis.fin_two_prod-one, Basis.fin_two_prod-zero, Basis.coe-mk_fin_snoc,
-    Basis.coe-mk_fin_snoc_of_le, Basis.coe-fin_two_prod-repr, Basis.coe-mk_fin_cons,
-    Basis.coe-mk_fin_cons_of_le)
+pub ruleset simps = (Basis.flag-le-ker-coord_iff, Basis.flag-zero, Basis.flag-last,
+    Basis.self_mem-flag_iff, Basis.mem-to_flag, Basis.to_flag-carrier)
+
+pub ruleset gcongr = (Basis.flag_mono-gcongr, Basis.flag-StrictMono-gcongr)
+
+pub ruleset grw_rules = (Basis.flag_mono-gcongr)

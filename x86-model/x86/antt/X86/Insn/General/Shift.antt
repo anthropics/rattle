@@ -1,160 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Shifts and rotates.
-use X86.Arith.Scalar.{
-  Direction-lastOut, Direction-pick, Direction-rotateWithCarry, Direction-shiftIn, PlainShift-op,
-  ShiftOp-apply, ShiftOp-carry, countBits, resultFlags,
-}
+-- Pushes, pops and stack frames.
+use X86.Base.Address.{Loc}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
-use X86.Base.Size.{Size, Size16Up-bits, Size16Up-size, Size32Up-size, bits as Size-bits}
-use X86.Config.ChipResult.{ChipResult}
-use X86.Config.ChipResult.ChipResult.{
-  longShld, longShrd, rcl, rcr, rol, rolImm, ror, rorImm, sar, shl, shld, shr, shrd,
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Size.{
+  Size, Size16To32-size, Size16Up, Size16Up-bits, Size16Up-bytes, Size16Up-size, bits as Size-bits,
+  bytes as Size-bytes,
 }
+use X86.Base.Table
 use X86.Config.Choice.{Choice}
-use X86.Config.Quirk.{Quirk}
+use X86.Config.Choice.Choice.{
+  loadsReorder, narrowPopCarries, narrowStackCarries, partOrderFree, popaSkipsSlot,
+}
 use X86.Init.{
-  Bool, Nat, [], addNat, eqBool, eqNat, false, true, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌++◌, ◌==◌, ◌∷◌,
+  List, Nat, [], addBits, eqBits, eqNat, id, mulNat, none, some, subBits, subNat, true, !◌,
+  if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌∷◌,
 }
-use X86.Insn.General.FlagChange
-use X86.Insn.General.FlagChange.{FlagChange, FlagEffect-write, undefinedFlags}
-use X86.Insn.General.FlagChange.FlagChange.{exact, leaving}
 use X86.Insn.ReadWrite.{
-  Ndd-flagsFirst, Ndd-modify, Ndd-unlocked, RegMem-read, ShiftCount-read, modifyMem, readGpr,
-  readMem, writeGpr,
+  Address-plus, RegMemImm-read, locateMem, readGpr, requireAligned, writeGpr, writeMem, writeReg,
 }
-use X86.Sem.Registers.{gpr}
-use X86.Sem.Sem.{Sem, pure, quirk, regs, shows, showsIf, undefinedResult, when, ◌>>=◌, ◌>>◌}
-use X86.State.Control.{Flag, Flags}
-use X86.Syntax.General.{Direction, FlagEffect, Shift, ShiftOp}
-use X86.Syntax.General.Shift.{carryRotate, doubleShift, rorx, shift, shiftx}
-use X86.Syntax.General.ShiftOp.{rol, ror, sar, shl, shr}
-use X86.Syntax.Operand.{Lock, Ndd, RegMem, ShiftCount}
-use X86.Syntax.Operand.Ndd.{inPlace, into}
-use X86.Syntax.Operand.RegMem.{mem, reg}
-use X86.Syntax.Operand.ShiftCount.{cl, imm}
+use X86.Sem.Access.{copyFrom, load, locate, store}
+use X86.Sem.Order.{loadAhead, orLoad}
+use X86.Sem.Physical.{MoveSource}
+use X86.Sem.Physical.MoveSource.{memory, value}
+use X86.Sem.Registers.{gpr, setGpr}
+use X86.Sem.Sem
+use X86.Sem.Sem.{
+  Sem, anyBool, modifyRegs, par, parAllUnder, persist, pure, regs, scratch, shows, void, when,
+  withRegs, ◌>>=◌, ◌>>◌,
+}
+use X86.Sem.Stack.{moveStack, popValue, pushValue, pushWords, stackBits, stackOffset, stackWord}
+use X86.State.Regs.{Gpr, Regs, eqGpr}
+use X86.State.Regs.Gpr.{rax, rbp, rbx, rcx, rdi, rdx, rsi, rsp}
+use X86.State.Regs.Seg.{ss}
+use X86.State.Translation.{AccessKind}
+use X86.State.Translation.AccessKind.{read, write}
+use X86.Std.BitVec
+use X86.Std.List
+use X86.Syntax.General.{StackInstr}
+use X86.Syntax.General.StackInstr.{enter, leave, pop, pop2, popa, push, push2, pusha}
+use X86.Syntax.Operand.{AddrOrigin, Address, RegMem}
 
--- CF and OF after a shift or rotate of `a` to `x` by a count other than zero.
-unfoldable pub movedFlags : {n : Nat} (a x : Bits n) (carry : Bool) (f : Flags) → Flags
-movedFlags a x carry f = record f { cf = carry; of = Bits.msb a != Bits.msb x }
+-- The stack pointer plus `delta`. On a 16-bit stack the sum carries into the upper bits under
+-- `carry`. SDM 3B 25.31.1.
+unfoldable pub movedStack : (carry : Choice) (delta : Bits 64) → Sem (Bits 64)
+movedStack carry delta = do
+  old ← gpr rsp
+  let wrapped = Bits.splice old 0 (Bits.zext 16 (old + delta))
+  let loose = stackBits (← regs) == 16 && wrapped != old + delta
+  carries ← if loose then shows carry else pure true
+  pure (if carries then old + delta else wrapped)
 
-unfoldable pub rotateFlags :
-    {n : Nat} (u : ChipResult) (a x : Bits n) (k : Nat) (carry : Bool) → FlagChange
-rotateFlags {n} u a x k carry =
-    if k == 1
-    then exact (movedFlags a x carry)
-    else leaving (movedFlags a x carry) [ Flag.of ] u [ a, x, Bits.ofNat n k ]
+-- A memory operand is addressed with RSP already incremented.
+unfoldable pub popInto : (size : Size) → RegMem size → Sem Unit
+popInto size (RegMem.reg r) = do writeReg r (← popValue (Size-bits size))
+popInto size (RegMem.mem a) = do
+  base ← movedStack narrowPopCarries (Bits.ofNat 64 (Size-bytes size))
+  v ← popValue (Size-bits size)
+  r ← regs
+  withRegs (record r { gpr = Table.set r.gpr rsp base }) (writeMem size a v)
 
--- AF is undefined, and so are CF and OF if said so. OF is defined for a count of one.
-unfoldable pub shiftFlags :
-    {n : Nat} (u : ChipResult) (a x : Bits n) (k : Nat) (carry freeCarry freeOverflow : Bool)
-    → FlagChange
-shiftFlags {n} u a x k carry freeCarry freeOverflow =
-    let cf = if freeCarry then [ Flag.cf ] else [] in
-    let of = if freeOverflow && k != 1 then [ Flag.of ] else [] in
-    leaving (λ f. resultFlags x (movedFlags a x carry f)) (Flag.af ∷ cf ++ of) u
-      [ a, x, Bits.ofNat n k ]
+-- Two 64-bit slots at `delta` from an aligned stack pointer, the lower one first.
+unfoldable pub stackPair : (delta : Bits 64) (kind : AccessKind) → Sem (Loc × Loc)
+stackPair delta kind = do
+  let a : Address = record {
+    seg = ss;
+    origin = AddrOrigin.regs (some rsp) none;
+    disp = delta;
+    addressSize = Size16Up.b64;
+  }
+  requireAligned a 16
+  par (locateMem a 8 kind) (locateMem (Address-plus a 8) 8 kind)
 
--- Whether the processor leaves one more flag undefined: CF after a long shift, OF after SAR.
-unfoldable pub ShiftOp-loose : (n k : Nat) → ShiftOp → Sem Bool
-ShiftOp-loose n k rol = pure false
-ShiftOp-loose n k ror = pure false
-ShiftOp-loose n k shl = do pure (n ≤ᵇ k && (← quirk Quirk.longShiftFreesCarry))
-ShiftOp-loose n k shr = do pure (n ≤ᵇ k && (← quirk Quirk.longShiftFreesCarry))
-ShiftOp-loose n k sar = shows Choice.sarFreesOverflow
+-- In the order they are pushed.
+unfoldable pub savedGprs : List Gpr
+savedGprs = [ rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi ]
 
--- A `direct` shift is of a register by a constant.
-module _ {n : Nat} (a x : Bits n) (k : Nat) (carry direct loose : Bool) where
-  unfoldable pub ShiftOp-flags : ShiftOp → FlagChange
-  ShiftOp-flags rol = rotateFlags (if direct then rolImm else rol) a x k carry
-  ShiftOp-flags ror = rotateFlags (if direct then rorImm else ror) a x k carry
-  ShiftOp-flags shl = shiftFlags shl a x k carry loose true
-  ShiftOp-flags shr = shiftFlags shr a x k carry loose true
-  ShiftOp-flags sar = shiftFlags sar a x k carry false loose
+-- The change from popping `word`, which survives a fault on a later slot. SDM 3A 7.5. The saved
+-- stack pointer is ignored. It cannot fault under `popaSkipsSlot`, and need not on a 16-bit stack.
+unfoldable pub popSlot : (size : Size) (word : Sem (Bits 64)) → Gpr → Sem (Regs → Regs)
+popSlot size word rsp = do
+  skips ← if stackBits (← regs) == 16 then anyBool else shows popaSkipsSlot
+  when (! skips) (void word)
+  pure id
+popSlot size word g = scratch do
+  writeGpr size g (Bits.zext (Size-bits size) (← word))
+  v ← gpr g
+  let change : Regs → Regs = λ r. record r { gpr = Table.set r.gpr g v }
+  persist change
+  pure change
 
-unfoldable pub ShiftCount-masked : (count : ShiftCount) (size : Size) → Sem Nat
-ShiftCount-masked count size = do pure (Bits.field (← ShiftCount-read count) 0 (countBits size))
+-- The distance from the stack pointer to the frame pointer.
+unfoldable pub frameDistance : Sem (Bits 64)
+frameDistance = do pure ((← gpr rbp) - (← gpr rsp))
 
-unfoldable pub ShiftCount-isDirect :
-    {size : Size} → ShiftCount → Ndd (RegMem size) (RegMem size) → Bool
-ShiftCount-isDirect (imm _) (inPlace (reg _)) = true
-ShiftCount-isDirect (imm _) (into _ (reg _)) = true
-ShiftCount-isDirect _ _ = false
+-- The `i`-th frame pointer saved in the caller's frame. It is not loaded early from where
+-- ENTER's own pushes, at most 32, may fall.
+unfoldable pub outerFrame : (size : Size) (i : Nat) → Sem (MoveSource (Size-bits size))
+outerFrame size i = do
+  let below = Bits.ofNat 64 (i * Size-bytes size) - (← frameDistance)
+  loc ← locate ss (← stackOffset (BitVec.neg below)) (Size-bytes size) read
+  if Bits.field (below - 1 # 64) 0 (stackBits (← regs)) <ᵇ 33 * Size-bytes size
+      then pure (memory loc)
+      else copyFrom (Size-bits size) loc
 
-unfoldable pub ShiftCount-isConstant : ShiftCount → Bool
-ShiftCount-isConstant (imm _) = true
-ShiftCount-isConstant cl = false
+-- Push the sources and reserve `space` bytes, whose lowest slot must be writable.
+unfoldable pub pushFrame :
+    (size : Size) (sources : List (Sem (MoveSource (Size-bits size)))) (space : Bits 64) → Sem Unit
+pushFrame size sources space = do
+  last ← stackOffset (BitVec.neg (Bits.ofNat 64 (List.length sources * Size-bytes size) + space))
+  pushWords sources (void (locate ss last (Size-bytes size) write))
+  moveStack (BitVec.neg space)
 
--- Apply `f`, a shift by `k`, and return the old value.
-unfoldable pub shiftBy : {size : Size} (k : Nat) (f : Bits (Size-bits size) → Bits (Size-bits size))
-    → Ndd (RegMem size) (RegMem size)
-    → Sem (Bits (Size-bits size))
-shiftBy {size} k f (inPlace (mem a)) = do
-  skips ← showsIf Choice.shiftByZeroSkipsStore (k == 0)
-  if skips then readMem size a else modifyMem Lock.unlocked a f
-shiftBy k f dst = Ndd-modify (Ndd-unlocked dst) f
-
--- Apply `f`, a shift by `k`, and set the flags from the old and new values.
-unfoldable pub shiftWithFlags :
-    {size : Size} (count : ShiftCount) (k : Nat) (f : Bits (Size-bits size) → Bits (Size-bits size))
-    (dst : Ndd (RegMem size) (RegMem size)) (flags : (old new : Bits (Size-bits size)) → Sem Unit)
-    → Sem Unit
-shiftWithFlags count k f dst flags = do
-  when (k != 0 && ShiftCount-isConstant count)
-      (Ndd-flagsFirst (λ a. flags a (f a)) (Ndd-unlocked dst))
-  a ← shiftBy k f dst
-  when (k != 0) (flags a (f a))
-
--- Leave the result and the flags undefined.
-unfoldable pub shiftTooFar :
-    {size : Size} (effect : FlagEffect) (direction : Direction) (fill : Bits (Size-bits size))
-    (count : ShiftCount) (k : Nat) (dst : Ndd (RegMem size) (RegMem size))
-    → Sem Unit
-shiftTooFar {size} effect direction fill count k dst = do
-  f ← undefinedResult (Direction-pick longShld longShrd direction) (Size-bits size)
-  shiftWithFlags count k (λ a. f [ Bits.toNat a, Bits.toNat fill, k ]) dst
-      λ a _.
-        FlagEffect-write
-          (undefinedFlags (Direction-pick shld shrd direction)
-            [ a, fill, Bits.ofNat (Size-bits size) k ])
-          effect
-
-unfoldable pub run : Shift → Sem Unit
-run (shift op size dst count effect) = do
-  k ← ShiftCount-masked count size
-  shiftWithFlags count k (λ a. ShiftOp-apply a k op) dst
-      λ a x. do
-        FlagEffect-write
-            (ShiftOp-flags a x k (ShiftOp-carry a x k op) (ShiftCount-isDirect count dst)
-              (← ShiftOp-loose (Size-bits size) k op) op)
-            effect
-run (doubleShift direction size dst fill count effect) = do  -- SHLD SHRD
-  k ← ShiftCount-masked count (Size16Up-size size)
-  b ← readGpr (Size16Up-size size) fill
-  if Size16Up-bits size <ᵇ k
-      then shiftTooFar effect direction b count k dst
-      else shiftWithFlags count k (λ a. Direction-shiftIn a b k direction) dst
-          λ a x.
-            FlagEffect-write
-              (shiftFlags (Direction-pick shld shrd direction) a x k
-                (Direction-lastOut a k direction) false true)
-              effect
-run (carryRotate direction size dst count) = do  -- RCL RCR
-  k ← ShiftCount-masked count size
-  let carry = (← regs).flags.cf
-  a ←
-      shiftBy k (λ a. Bits.zext (Size-bits size) (Direction-rotateWithCarry carry a k direction))
-        dst
-  let x = Direction-rotateWithCarry carry a k direction
-  when (k != 0) (
-      FlagChange.write (
-        rotateFlags (Direction-pick rcl rcr direction) a (Bits.zext (Size-bits size) x) k
-          (Bits.msb x)))
-run (shiftx plain size dst src count) = do  -- SHLX SHRX SARX
-  let k = Bits.field (← gpr count) 0 (countBits (Size32Up-size size))
-  writeGpr (Size32Up-size size) dst (ShiftOp-apply (← RegMem-read src) k (PlainShift-op plain))
-run (rorx size dst src count) = do
-  writeGpr (Size32Up-size size) dst (ShiftOp-apply (← RegMem-read src) (Bits.toNat count) ror)
+unfoldable pub run : StackInstr → Sem Unit
+run (push _ src) = do pushValue (← RegMemImm-read src)
+run (pop size dst) = popInto (Size16Up-size size) dst
+run (push2 first second) = do
+  (low, high) ← stackPair (BitVec.neg (16 # 64)) write
+  void (par (store high (← gpr first)) (store low (← gpr second)))
+  moveStack (BitVec.neg (16 # 64))
+run (pop2 first second) = do
+  (low, high) ← stackPair (0 # 64) read
+  (top, next) ← par (load 64 low) (load 64 high)
+  setGpr first top
+  setGpr second next
+  moveStack (16 # 64)
+run (pusha size) =
+    pushWords (List.map (λ g. do pure (value (← readGpr (Size16To32-size size) g))) savedGprs)
+      (pure tt)
+run (popa size) = do
+  let word : Nat → Sem (Bits 64) =
+      λ i. stackWord (Size16To32-size size) (i * Size-bytes (Size16To32-size size))
+  early ← loadAhead loadsReorder word (List.range (List.length savedGprs))
+  let slots =
+      List.map (λ x. popSlot (Size16To32-size size) (orLoad word x.0) x.1)
+        (List.zip early (List.reverse savedGprs))
+  Sem.forM modifyRegs (← parAllUnder partOrderFree slots)
+  moveStack (Bits.ofNat 64 (List.length savedGprs * Size-bytes (Size16To32-size size)))
+run (enter size frameSize level) = do
+  let depth = Bits.field level 0 5
+  caller ← readGpr (Size16Up-size size) rbp
+  top ← movedStack narrowStackCarries (BitVec.neg (Bits.ofNat 64 (Size16Up-bytes size)))
+  let frame = Bits.zext (Size16Up-bits size) top
+  early ← loadAhead loadsReorder (outerFrame (Size16Up-size size)) (List.range' 1 (depth - 1))
+  let outer = List.map (orLoad (outerFrame (Size16Up-size size))) early
+  let own = if depth == 0 then [] else [ pure (value frame) ]
+  pushFrame (Size16Up-size size) (pure (value caller) ∷ outer ++ own) (Bits.zext 64 frameSize)
+  writeGpr (Size16Up-size size) rbp frame
+run (leave size) = do
+  moveStack (← frameDistance)
+  writeGpr (Size16Up-size size) rbp (← popValue (Size16Up-bits size))

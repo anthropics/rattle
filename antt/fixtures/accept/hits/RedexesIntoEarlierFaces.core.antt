@@ -1,38 +1,77 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Companions of fixtures/accept/hits/LambdaIntoEarlierFace.core.antt for the other introduction forms a
--- later face can supply for an earlier constructor's external: an abstraction `⟨i⟩` for a field whose
--- type is the extension type with no faces (the earlier face applies it with `@` to an endpoint),
--- a path abstraction for a path-typed field
--- (applied with `@`), a record literal for a record-typed field (projected), and a λ supplied to an
--- infinitary HYPOTHESIS over a function domain that the earlier face applies to a λ in turn.
--- Put into the earlier faces those arguments would make the corresponding redexes. The
--- derived method types must stay checkable (docs/kernel/hits.md, "External arguments
--- are bound"). Each block below installs. The sorts are renamed apart.
--- (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+-- The set quotient A/R INSIDE Cavallo–Harper's schema, as docs/kernel/hits.md gives it
+-- (decision (e): "with quotients by hub and spoke"): the untruncated quotient `cls`/`eq` — a
+-- two-constructor W-quotient — plus a hub-and-spokes truncation over the circle, whose `spoke`
+-- has an INFINITARY recursive argument `f : S¹ → Q` and the face `f s`, "application of a
+-- recursive variable to an external term". This file pins that the four-constructor signature
+-- is admitted and that its induction principle has exactly the method types hits.md states —
+-- `ind` below is the eliminator at those types, so it checks only if the derivation agrees —
+-- and that ι holds on each constructor (by refl, at variable dimensions). Discharging the hub
+-- and spoke methods for a family of SETS is a library lemma, not kernel business.
 
-data K1 (A : Type 0) : Type 0 where
-  pt : A → K1 A
-  ln : (l : Ext (i. A) []) → (x : 𝕀) → K1 A [x = 0 ↦ pt (l @ 0) | x = 1 ↦ pt (l @ 1)]
-  sq : (a : A) → (x w : 𝕀) → K1 A [x = 0 ↦ pt a | x = 1 ↦ pt a | w = 0 ↦ ln A (⟨i⟩ a) x | w = 1 ↦ ln A (⟨i⟩ a) x]
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 
-data K2 (A : Type 0) : Type 0 where
-  pt2 : A → K2 A
-  ln2 : (a b : A) → (p : Path A a b) → (x : 𝕀) → K2 A [x = 0 ↦ pt2 (p @ 0) | x = 1 ↦ pt2 (p @ 1)]
-  sq2 : (a : A) → (x w : 𝕀) → K2 A [x = 0 ↦ pt2 a | x = 1 ↦ pt2 a | w = 0 ↦ ln2 A a a (⟨i⟩ a) x | w = 1 ↦ ln2 A a a (⟨i⟩ a) x]
+data Quot (A : Type 0) (R : A → A → Type 0) : Type 0 where
+  cls   : A → Quot A R
+  eq    : (a b : A) → R a b → (i : 𝕀) → Quot A R [i = 0 ↦ cls a | i = 1 ↦ cls b]
+  hub   : (S¹ → Quot A R) → Quot A R
+  spoke : (s : S¹) → (f : S¹ → Quot A R) → (i : 𝕀) → Quot A R [i = 0 ↦ hub f | i = 1 ↦ f s]
 
-data K3 (A : Type 0) : Type 0 where
-  pt3 : A → K3 A
-  ln3 : (r : {fst : A; snd : A}) → (x : 𝕀) → K3 A [x = 0 ↦ pt3 (r.fst) | x = 1 ↦ pt3 (r.snd)]
-  sq3 : (a : A) → (x w : 𝕀) → K3 A [x = 0 ↦ pt3 a | x = 1 ↦ pt3 a | w = 0 ↦ ln3 A (record {fst = a; snd = a}) x | w = 1 ↦ ln3 A (record {fst = a; snd = a}) x]
+ind : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
+    → (mcls : (a : A) → P (cls a))
+    → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
+    → (mhub : (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
+    → (mspoke : (s : S¹) (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s))
+              → PathP (i. P (spoke A R s f i)) (mhub f fᴰ) (fᴰ s))
+    → (q : Quot A R) → P q
+ind = λ A R P mcls meq mhub mspoke q. elim Quot {0} A R P mcls meq mhub mspoke q
 
-data T (A : Type 0) (a : A) : Type 0 where
-  leaf : A → T A a
-  sup  : ((A → A) → T A a) → T A a
-  c1   : (g : (A → A) → T A a) → (x : 𝕀) → T A a [x = 0 ↦ sup g | x = 1 ↦ g (λ c. c)]
-  c2   : (x w : 𝕀) → T A a
-       [ x = 0 ↦ sup (λ φ. leaf (φ a))
-       | x = 1 ↦ leaf a
-       | w = 0 ↦ c1 A a (λ φ. leaf (φ a)) x
-       | w = 1 ↦ c1 A a (λ φ. leaf (φ a)) x ]
+-- ι, each by refl: on cls; on eq at a variable i; on hub, whose hypothesis is the FUNCTION
+-- λ s. ind … (f s); on spoke at a variable i — the spoke method applied to that function, at i
+ind-cls : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
+        → (mcls : (a : A) → P (cls a))
+        → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
+        → (mhub : (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
+        → (mspoke : (s : S¹) (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s))
+                  → PathP (i. P (spoke A R s f i)) (mhub f fᴰ) (fᴰ s))
+        → (a : A) → Path (P (cls a)) (ind A R P mcls meq mhub mspoke (cls a)) (mcls a)
+ind-cls = λ A R P mcls meq mhub mspoke a. ⟨_⟩ mcls a
+
+ind-eq : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
+       → (mcls : (a : A) → P (cls a))
+       → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
+       → (mhub : (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
+       → (mspoke : (s : S¹) (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s))
+                 → PathP (i. P (spoke A R s f i)) (mhub f fᴰ) (fᴰ s))
+       → (a b : A) (r : R a b) (i : 𝕀)
+       → Path (P (eq A R a b r i)) (ind A R P mcls meq mhub mspoke (eq A R a b r i))
+                                   (meq a b r @ i)
+ind-eq = λ A R P mcls meq mhub mspoke a b r (i : 𝕀). ⟨_⟩ meq a b r @ i
+
+ind-hub : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
+        → (mcls : (a : A) → P (cls a))
+        → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
+        → (mhub : (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
+        → (mspoke : (s : S¹) (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s))
+                  → PathP (i. P (spoke A R s f i)) (mhub f fᴰ) (fᴰ s))
+        → (f : S¹ → Quot A R)
+        → Path (P (hub f)) (ind A R P mcls meq mhub mspoke (hub f))
+                           (mhub f (λ s. ind A R P mcls meq mhub mspoke (f s)))
+ind-hub = λ A R P mcls meq mhub mspoke f. ⟨_⟩ mhub f (λ s. ind A R P mcls meq mhub mspoke (f s))
+
+ind-spoke : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
+          → (mcls : (a : A) → P (cls a))
+          → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
+          → (mhub : (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
+          → (mspoke : (s : S¹) (f : S¹ → Quot A R) (fᴰ : (s : S¹) → P (f s))
+                    → PathP (i. P (spoke A R s f i)) (mhub f fᴰ) (fᴰ s))
+          → (s : S¹) (f : S¹ → Quot A R) (i : 𝕀)
+          → Path (P (spoke A R s f i))
+                 (ind A R P mcls meq mhub mspoke (spoke A R s f i))
+                 (mspoke s f (λ s. ind A R P mcls meq mhub mspoke (f s)) @ i)
+ind-spoke = λ A R P mcls meq mhub mspoke s f (i : 𝕀).
+  ⟨_⟩ mspoke s f (λ s. ind A R P mcls meq mhub mspoke (f s)) @ i

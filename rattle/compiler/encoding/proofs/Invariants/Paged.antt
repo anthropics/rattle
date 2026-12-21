@@ -2,71 +2,94 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Paged {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Spliced {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.encoding.crate.given {𝓁} as goal
-from Rattle.encoding.specs.Keys use NeverFall
-from Rattle.encoding.specs.Paged use Awaits, extras_in, keys_in, rows_in
-from Rattle.encoding.specs.Words use words_of
+from Rattle.encoding.specs.Spliced use Adds, Matches, pieces_from, unspliced
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Digits use to_le_bytes
-from RattleLemmas.Lists use flat_map
-from RattleLemmas.Quantifiers use Contains
-from RattleLemmas.Widths use w64
-from native.List use get_elem?, length, take
-from std.Bool use true
-from std.List use List, ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use some as Some
+from native.List use length, take
+from std.List use ◌++◌
+from std.Option use map
 from std.Path use ◌≡◌
 
-abbrev pub paged-add_record : goal.paged-add_record-given {0}
-paged-add_record = record {
-  loop-word = λ now. loops.Counted now.word-iterator-initial now.word-iterator λ word-index.
-      now.out.old ≡ now.args.out.old
-        ++ flat_map (to_le_bytes w64)
-            (length now.args.record.now ∷ take word-index now.args.record.now);
+abbrev pub spliced-common_len : goal.spliced-common_len-given {0}
+spliced-common_len = record {
+  loop-len = λ now.
+      loops.Ranged now.len-initial (λ at. now.len-initial ≤ now.len-end → at ≤ now.len-end) now.len
+        λ len-at. take len-at now.those.now ≡ take len-at now.these.now;
 }
 
-abbrev pub paged-in_order : goal.paged-in_order-given {0}
-paged-in_order = record {
-  loop-index = λ now.
-      let done = take now.index now.args.order.now in
-      (now.keys ≡ keys_in done)
-      × (now.rest ≡ rows_in now.args.rows.now done)
-      × (now.args.keeps_extras ≡ true → now.extras ≡ extras_in now.args.rows.now done);
+abbrev pub spliced-count_repeats : goal.spliced-count_repeats-given {0}
+spliced-count_repeats = record {
+  loop-position = λ now. Unit;
+  loop-position-measure = λ now. length now.bytes - now.position;
 }
 
-abbrev pub paged-impl-Finder-repeated : goal.paged-impl-Finder-repeated-given {0}
-paged-impl-Finder-repeated = record {
-  loop-row = λ now.
-      let keys = now.args.self.now.keys.keys in
-      (at key : ℕ)
-      → at + 1 < now.row
-      → get_elem? keys at ≡ Some key
-      → get_elem? keys (at + 1) ≡ Some key
-      → Contains now.repeated key;
+abbrev pub spliced-impl-Splicer-add : goal.spliced-impl-Splicer-add-given {0}
+spliced-impl-Splicer-add = record {
+  loop-at = λ now.
+      (now.written ≤ now.at)
+      × (now.at ≤ length now.text.now)
+      × Adds now.args.self.old.bytes now.self.old.bytes (take now.written now.text.now);
+  loop-at-measure = λ now. length now.text - now.at;
 }
 
-abbrev pub paged-impl-Finder-shared_with : goal.paged-impl-Finder-shared_with-given {0}
-paged-impl-Finder-shared_with = record {
-  merge = λ now.
-      let these = now.args.self.now.keys.keys in
-      let those = now.args.other.now.keys.keys in
-      NeverFall these
-      → NeverFall those
-      → (here there key : ℕ) → get_elem? these here ≡ Some key
-      → get_elem? those there ≡ Some key
-      → (now.this ≤ here) × (now.that ≤ there) ⊎ Contains now.shared key;
-  merge-measure =
-      λ now. (length (words_of now.these) - now.this) + (length (words_of now.those) - now.that);
+abbrev pub spliced-impl-Splicer-add_literal : goal.spliced-impl-Splicer-add_literal-given {0}
+spliced-impl-Splicer-add_literal = record {
+  pieces = λ now.
+      (now.start ≤ length now.text.now)
+      × (length now.self.old.bytes ≤ length now.args.self.old.bytes + now.start * 2)
+      × Adds now.args.self.old.bytes now.self.old.bytes (take now.start now.text.now);
+  pieces-measure = λ now. length now.text - now.start;
 }
 
-abbrev pub paged-impl-Pages-add : goal.paged-impl-Pages-add-given {0}
-paged-impl-Pages-add = record {
-  loop-page = λ now.
-      let table = now.args.finder.now.pages in
-      (file : List ℕ)
-      → Awaits file table now.args.self.old now.args.first now.args.end
-      → Awaits file table now.self.old now.page now.args.end;
+abbrev pub spliced-impl-Splicer-add_plain : goal.spliced-impl-Splicer-add_plain-given {0}
+spliced-impl-Splicer-add_plain = record {
+  loop-start = λ now.
+      (now.start ≤ length now.text.now)
+      × Adds now.args.self.old.bytes now.self.old.bytes (take now.start now.text.now);
+  loop-start-measure = λ now. length now.text - now.start;
 }
+
+abbrev pub spliced-impl-Splicer-note_all : goal.spliced-impl-Splicer-note_all-given {0}
+spliced-impl-Splicer-note_all = record {
+  loop-offset = λ now.
+      loops.Ranged now.offset-initial
+        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
+        λ offset-at. now.self.old.bytes ≡ now.args.self.old.bytes;
+}
+
+abbrev pub spliced-impl-Splicer-longest_repeat : goal.spliced-impl-Splicer-longest_repeat-given {0}
+spliced-impl-Splicer-longest_repeat = record {
+  loop-place = λ now. loops.Counted now.place-iterator-initial now.place-iterator λ place-index.
+      0 < now.best.len
+      → Matches now.self.now.bytes now.text.now now.best.from now.best.len
+        × (now.here - now.best.from ≤ 0xff_ffff);
+}
+
+abbrev pub spliced-impl-Splicer-note : goal.spliced-impl-Splicer-note-given {0}
+spliced-impl-Splicer-note = record {
+  loop-way = λ now.
+      loops.Ranged now.way-initial (λ at. now.way-initial ≤ now.way-end → at ≤ now.way-end) now.way
+        λ way-at. now.self.old.bytes ≡ now.args.self.old.bytes;
+}
+
+abbrev pub spliced-impl-Splicer-savings_on : goal.spliced-impl-Splicer-savings_on-given {0}
+spliced-impl-Splicer-savings_on = record {
+  loop-at = λ now. Unit;
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub spliced-unsplice : goal.spliced-unsplice-given {0}
+spliced-unsplice = record {
+  loop-_piece = λ now.
+      loops.Ranged now._piece-initial
+        (λ at. now._piece-initial ≤ now._piece-end → at ≤ now._piece-end) now._piece
+        λ _piece-at.
+          map (λ text. now.text-initial ++ text) (unspliced now.bytes.now now.start now.end)
+          ≡ map (λ rest. now.text ++ rest)
+              (pieces_from now.bytes.now now.position now.end (now.most - _piece-at));
+}
+
+abbrev pub spliced-impl-Splicer-longest_phrase : goal.spliced-impl-Splicer-longest_phrase-given {0}
+spliced-impl-Splicer-longest_phrase = record { loop-number = λ now. Unit }

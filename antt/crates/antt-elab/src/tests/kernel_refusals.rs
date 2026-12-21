@@ -1,125 +1,242 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The words and the place of what the kernel refuses in a core text, which the rules give on values (`values/denied.rs`).
+//! Every error kind's PRINTED NAME, the elaborator's and the kernel's, pinned, and what each says to
+//! a front end that sorts antt's answers by those names.
+//!
+//! Why: a kind prints as its variant's name, a kernel kind with nothing before it
+//! (`ElabErrorKind::name`: the report's "kind" field and the command line's `Kind:` prefix), so
+//! renaming a variant silently renames what a front end reads. Rattle's driver
+//! sorts antt's answers by these names. Its authors
+//! are promised a word BEFORE a printed name changes, and before a kind is
+//! added, split off another or reclassed so that it says anything other than "against the text".
+//!
+//! What to do. A new kind that is an ordinary refusal of the text: add its line, classed
+//! `AgainstTheText`; no word is owed. Any other edit to a line of the two lists below (a rename, a
+//! change of class, a new line of another class), or a failure of the test: tell Rattle's authors
+//! BEFORE the change lands. Editing the test does not
+//! finish it.
 
-const PRE: &str =
-    "data N : Type 0 where\n  z : N\n  s : N → N\n\ndata B : Type 0 where\n  t : B\n\n";
+use crate::elab::error::ElabErrorKind as ElabKind;
+use crate::session::Status;
+use crate::span::Span;
+use antt_terms::ErrorKind as KernelKind;
 
-/// The text at which `text` is refused, to the end of its line, and the words.
-fn refused(text: &str) -> (String, String) {
-    let src = format!("{PRE}{text}");
-    antt_terms::with_large_stack(move |stack| {
-        let mut session = crate::session::kernel::core_session(stack);
-        let e = session.load(&src).expect_err("it is refused");
-        let rest = &src[e.span.expect("a place").0..];
-        (rest.lines().next().expect("a line").into(), e.message)
-    })
+/// What an error's kind tells a front end that sorts antt's answers by the kind's PRINTED NAME.
+/// (A front end's own bug, the seventh thing it can be told, has no kind of its own: it is a `Scope`
+/// error that comes with `Submitted::refused` set, src/session/entry.rs.)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Says {
+    /// a refusal of the text that was submitted
+    AgainstTheText,
+    /// the task stopped at a limit: nothing is said about the text
+    TheTaskStopped,
+    /// antt broke an invariant of its own: to be reported to
+    /// antt, not acted on
+    AnttsOwnFault,
+    /// antt does not take the form, by design or not yet
+    AnttsGap,
+    /// the declaration was not checked because another one it uses was not admitted
+    AnotherDeclaration,
+    /// the file is no module of a library, so nothing of it was checked: nothing is said about the text. (Only of a
+    /// FILE that antt is asked to check, `session::resolver_for`: a front end that names its own module never meets it.)
+    NothingWasChecked,
 }
 
-/// Of equal texts the one is blamed that is refused.
+/// For one enum: a function from a kind to its class and its printed name, and the list of kinds the
+/// test walks, both made from ONE list of lines `Variant: "PrintedName" => Class`. The name is a
+/// string of its own, so that renaming the variant, by hand or with an IDE, leaves the pin behind and
+/// the test fails. The `match` has no catch-all arm, so a new kind does not compile until it has a
+/// line. The arms in `[...]` go first; they are for a variant that carries another enum's kind, and a
+/// `_` arm there would undo the point.
+macro_rules! every_kind {
+    ($e:ident, $says:ident, $all:ident; [$($first:tt)*]
+     $($v:ident : $printed:literal => $c:ident),+ $(,)?) => {
+        fn $says(kind: &$e) -> (Says, &'static str) {
+            match kind {
+                $($first)*
+                $($e::$v => (Says::$c, $printed),)+
+            }
+        }
+        const $all: &[$e] = &[$($e::$v),+];
+    };
+}
+
+every_kind! { KernelKind, kernel_kind_says, EVERY_KERNEL_KIND; []
+    // BEFORE editing these lines read "What to do" at the top of this file: a promise to front ends
+    // rides on them.
+    //
+    // These six are reported as refusals of the text today: they are not among
+    // `DeclReport::antt_bug`'s kinds, and a kernel refusal is not told apart from a user's mistake
+    // (docs/elaborator/s5-metavariables.md §5.7). By their meaning a well-scoped surface
+    // term should never yield them, so some may be antt's own fault; nobody has traced whether a
+    // user's text can reach each. Reclassing one changes the set the test ends on, and is a change the
+    // promise above covers.
+    MetaInKernel: "MetaInKernel" => AgainstTheText,
+    UnboundVariable: "UnboundVariable" => AgainstTheText,
+    UnknownDefinition: "UnknownDefinition" => AgainstTheText,
+    LevelArity: "LevelArity" => AgainstTheText,
+    LevelScope: "LevelScope" => AgainstTheText,
+    UnknownData: "UnknownData" => AgainstTheText,
+
+    LevelTooLarge: "LevelTooLarge" => AgainstTheText,
+    DuplicateDefinition: "DuplicateDefinition" => AgainstTheText,
+    ExpectedType: "ExpectedType" => AgainstTheText,
+    ExpectedFunction: "ExpectedFunction" => AgainstTheText,
+    ExpectedRecord: "ExpectedRecord" => AgainstTheText,
+    InvalidRecordType: "InvalidRecordType" => AgainstTheText,
+    FieldMismatch: "FieldMismatch" => AgainstTheText,
+    UnknownField: "UnknownField" => AgainstTheText,
+    CannotInfer: "CannotInfer" => AgainstTheText,
+    TypeMismatch: "TypeMismatch" => AgainstTheText,
+    InvalidSignature: "InvalidSignature" => AgainstTheText,
+    ExpectedDataType: "ExpectedDataType" => AgainstTheText,
+    ConstructorArity: "ConstructorArity" => AgainstTheText,
+    IndexMismatch: "IndexMismatch" => AgainstTheText,
+    InvalidLiteral: "InvalidLiteral" => AgainstTheText,
+    ExpectedDimension: "ExpectedDimension" => AgainstTheText,
+    ExpectedCofibration: "ExpectedCofibration" => AgainstTheText,
+    NotKan: "NotKan" => AgainstTheText,
+    BoundaryMismatch: "BoundaryMismatch" => AgainstTheText,
+    ExpectedPath: "ExpectedPath" => AgainstTheText,
+    ExtBoundaryScope: "ExtBoundaryScope" => AgainstTheText,
+    AnnotationMismatch: "AnnotationMismatch" => AgainstTheText,
+    CofibrationNotEntailed: "CofibrationNotEntailed" => AgainstTheText,
+    IllSorted: "IllSorted" => AgainstTheText,
+    InvalidSeal: "InvalidSeal" => AgainstTheText,
+    ExpectedVType: "ExpectedVType" => AgainstTheText,
+    ExpectedComposite: "ExpectedComposite" => AgainstTheText,
+    NotYetSupported: "NotYetSupported" => AnttsGap,
+    Internal: "Internal" => AnttsOwnFault,
+    ResourceLimit: "ResourceLimit" => TheTaskStopped,
+}
+
+every_kind! { ElabKind, kind_says, EVERY_KIND_OF_THE_ELABORATORS_OWN;
+    // BEFORE editing these lines read "What to do" at the top of this file: a promise to front ends
+    // rides on them.
+    //
+    // (a kernel kind prints with nothing before it and is classed by the kernel's list)
+    [ElabKind::KernelRejected(k) => kernel_kind_says(k),]
+    Parse: "Parse" => AgainstTheText,
+    Layout: "Layout" => AgainstTheText,
+    Scope: "Scope" => AgainstTheText,
+    ImplicitRequired: "ImplicitRequired" => AgainstTheText,
+    ImplicitNotDetermined: "ImplicitNotDetermined" => AgainstTheText,
+    CannotInfer: "CannotInfer" => AgainstTheText,
+    ExpectedFunctionType: "ExpectedFunctionType" => AgainstTheText,
+    ExpectedRecord: "ExpectedRecord" => AgainstTheText,
+    ExpectedType: "ExpectedType" => AgainstTheText,
+    ConstructorOfWrongType: "ConstructorOfWrongType" => AgainstTheText,
+    TypeMismatch: "TypeMismatch" => AgainstTheText,
+    BoundaryMismatch: "BoundaryMismatch" => AgainstTheText,
+    LevelTooLarge: "LevelTooLarge" => AgainstTheText,
+    NumeralTooLarge: "NumeralTooLarge" => AgainstTheText,
+    NotStrictlyPositive: "NotStrictlyPositive" => AgainstTheText,
+    // (split off `NotStrictlyPositive`)
+    NestedRecursion: "NestedRecursion" => AnttsGap,
+    // (split off `NotStrictlyPositive`)
+    NotASignature: "NotASignature" => AgainstTheText,
+    NotExactSplit: "NotExactSplit" => AgainstTheText,
+    OverlappingClauses: "OverlappingClauses" => AgainstTheText,
+    MissingCases: "MissingCases" => AgainstTheText,
+    NotStructural: "NotStructural" => AgainstTheText,
+    ConstructorArity: "ConstructorArity" => AgainstTheText,
+    ExpectedDataType: "ExpectedDataType" => AgainstTheText,
+    UnreachableClause: "UnreachableClause" => AgainstTheText,
+    IndexEquationNotSolved: "IndexEquationNotSolved" => AgainstTheText,
+    ScrutineeInCase: "ScrutineeInCase" => AgainstTheText,
+    RewriteNoOccurrence: "RewriteNoOccurrence" => AgainstTheText,
+    RewriteMotiveIllTyped: "RewriteMotiveIllTyped" => AgainstTheText,
+    RewriteUndetermined: "RewriteUndetermined" => AgainstTheText,
+    RewriteNeedsPath: "RewriteNeedsPath" => AgainstTheText,
+    RewriteIntoPretype: "RewriteIntoPretype" => AgainstTheText,
+    TacticRefused: "TacticRefused" => AgainstTheText,
+    NoProofFound: "NoProofFound" => AgainstTheText,
+    ResourceLimit: "ResourceLimit" => TheTaskStopped,
+    Internal: "Internal" => AnttsOwnFault,
+    ClauseNotConfirmed: "ClauseNotConfirmed" => AgainstTheText,
+    NotYetSupported: "NotYetSupported" => AnttsGap,
+    // (split off `NotYetSupported`)
+    Unsupported: "Unsupported" => AnttsGap,
+    DependsOnUnadmitted: "DependsOnUnadmitted" => AnotherDeclaration,
+    NoModule: "NoModule" => NothingWasChecked,
+}
+
 #[test]
-fn the_place_goes_by_position() {
-    for (text, at) in [
-        (
-            "axiom g : (N → N) → (B → N) → N\n\nbad : N\nbad = g (λ x. x) (λ x. x) -- 1\n",
-            "x) -- 1",
-        ),
-        (
-            "bad : (N → B → N) → (N → N) → N → N\nbad = λ f g a. f (g a) a -- 2\n",
-            "a -- 2",
-        ),
-        (
-            "bad : Type 1\nbad = let x : Type 0 = Type 0 in N\n",
-            "Type 0 in N",
-        ),
-        ("axiom bad : Path N z N -- 4\n", "N -- 4"),
-        (
-            "axiom bad : (P : N → N → Type 0) → P z (P z) -- 5\n",
-            "P z) -- 5",
-        ),
-        ("axiom bad : (i : 𝕀) → Sub N [i = 0 ↦ N] → N\n", "N] → N"),
-        (
-            "bad : (n : N) → ((i : 𝕀) → N) → (x : n) → N\nbad = λ n f x. n\n",
-            "n) → N",
-        ),
-    ] {
-        let (found, said) = refused(text);
-        assert_eq!(found, at, "{said}");
+fn every_error_kinds_printed_name_is_pinned_and_classed() {
+    for k in EVERY_KERNEL_KIND {
+        let (_, printed) = kernel_kind_says(k);
+        assert_eq!(format!("{k:?}"), printed);
+        assert_eq!(
+            ElabKind::KernelRejected(*k).name(),
+            printed,
+            "a kernel kind prints with nothing before it"
+        );
     }
-}
-
-/// A dimension has the name that its line or tube gives it, and an equivalence its level.
-#[test]
-fn what_is_shown_is_named_as_in_the_text() {
-    for (text, shown) in [
-        (
-            "bad : (A : Type 0) → ((i : 𝕀) → A) → A → A\nbad = λ A p a. coe 0 1 (k. p k) a\n",
-            "`p k` has type `A`",
-        ),
-        (
-            "bad : (a : N) (p q : Path N a a) (i j : 𝕀) → N\n\
-             bad = λ a p q (i j : 𝕀). hcom 0 1 N [i = 1 ∧ j = 1 ↦ x. a | i = 0 ↦ k. p @ k | j = 0 ↦ k. q @ k] a\n",
-            "`q @ k` versus `p @ k`",
-        ),
-        (
-            "bad : (A : Type 1) → A → 𝕀 → Type 1\nbad = λ A a (i : 𝕀). V i A A a\n",
-            "expected to have type `Prim.Equiv {1} A A`",
-        ),
-        (
-            "bad : (φ : 𝔽) (A : Type 0) → ([φ] → A) → [φ] → A\nbad = λ (φ : 𝔽) A u. λ [φ]. u * φ\n",
-            "`u *` is applied to an argument",
-        ),
-    ] {
-        let said = refused(text).1;
-        assert!(said.contains(shown), "{said}");
+    for e in EVERY_KIND_OF_THE_ELABORATORS_OWN {
+        assert_eq!(e.name(), kind_says(e).1);
     }
-}
-
-/// A place that lies very deep is found in one walk.
-#[test]
-fn a_deep_fault_is_walked_to_once() {
-    let (open, close) = ("s (".repeat(100_000), ")".repeat(100_000));
-    let (at, said) = refused(&format!("bad : N\nbad = {open}t\n  {close}\n"));
-    assert_eq!(at, "t", "{said}");
-}
-
-/// So is one in a record type of very many fields.
-#[test]
-fn a_wide_record_type_is_walked_once() {
-    let fields = String::from_iter((0..30_000).map(|k| format!("f{k} : N; ")));
-    let (at, said) = refused(&format!("bad : Type 0\nbad = {{{fields}last : z}}\n"));
-    assert_eq!(at, "z}", "{said}");
-}
-
-/// A no of what the rules take is a bug in antt; of a kind that is not theirs nothing is said.
-#[test]
-fn a_no_of_what_the_rules_take_is_a_bug() {
-    use antt_terms::ErrorKind::{IllSorted, Internal, InvalidSignature, TypeMismatch};
-    for (text, kind, told) in [
-        ("good : N\ngood = s z\n", TypeMismatch, Some(Internal)),
-        ("good : N\ngood = s z\n", IllSorted, None),
-        ("bad : N\nbad = N\n", TypeMismatch, Some(TypeMismatch)),
-        ("bad : N\nbad = t\n", TypeMismatch, None),
-        (
-            "data D : Type 0 where\n  d : N → D\n",
-            InvalidSignature,
-            Some(Internal),
-        ),
-        (
-            "record R : Type 0 where\n  f : N\n",
-            TypeMismatch,
-            Some(Internal),
-        ),
-        ("record R : Type 0 where\n  f : N\n", IllSorted, None),
-    ] {
-        let found = antt_terms::with_large_stack(move |stack| {
-            let mut session = crate::session::kernel::core_session(stack);
-            session.load(PRE).expect("the two types");
-            session.scoped(text, |g, all, _| {
-                crate::session::kernel::words(g, &all[0], kind).map(|it| it.kind)
-            })
-        });
-        assert_eq!(found, told, "{text} {kind:?}");
+    // the two enums share ONE printed namespace: a name both can print says the same thing from either
+    for k in EVERY_KERNEL_KIND {
+        for e in EVERY_KIND_OF_THE_ELABORATORS_OWN {
+            let ((from_kernel, a), (own, b)) = (kernel_kind_says(k), kind_says(e));
+            assert!(
+                a != b || from_kernel == own,
+                "{a}: {from_kernel:?} from the kernel, {own:?} from the elaborator"
+            );
+        }
     }
+    // `AnttsOwnFault` is exactly what `DeclReport::antt_bug` counts as antt's bug
+    let counted_as_antts_bug = |kind: &ElabKind| {
+        let mut d = crate::session::DeclReport::new(
+            String::new(),
+            crate::report::DeclKind::Definition,
+            Span::default(),
+            Status::Rejected,
+        );
+        d.errors.push(crate::elab::error::ElabError::new(
+            kind.clone(),
+            Span::default(),
+            "",
+        ));
+        d.antt_bug()
+    };
+    for k in EVERY_KERNEL_KIND {
+        let own_fault = kernel_kind_says(k).0 == Says::AnttsOwnFault;
+        assert_eq!(
+            counted_as_antts_bug(&ElabKind::KernelRejected(*k)),
+            own_fault,
+            "{k:?}"
+        );
+    }
+    for e in EVERY_KIND_OF_THE_ELABORATORS_OWN {
+        assert_eq!(
+            counted_as_antts_bug(e),
+            kind_says(e).0 == Says::AnttsOwnFault,
+            "{e:?}"
+        );
+    }
+    // every name that does not mean a refusal of the text, with what it means instead (the one such
+    // answer that a name does not tell is a `Scope` with `Submitted::refused` set: see `Says`)
+    let mut not_against_the_text: Vec<(&str, Says)> = EVERY_KERNEL_KIND
+        .iter()
+        .map(kernel_kind_says)
+        .chain(EVERY_KIND_OF_THE_ELABORATORS_OWN.iter().map(kind_says))
+        .filter(|(says, _)| *says != Says::AgainstTheText)
+        .map(|(says, printed)| (printed, says))
+        .collect();
+    not_against_the_text.sort_unstable_by_key(|(printed, _)| *printed);
+    not_against_the_text.dedup();
+    assert_eq!(
+        not_against_the_text,
+        [
+            ("DependsOnUnadmitted", Says::AnotherDeclaration),
+            ("Internal", Says::AnttsOwnFault),
+            ("NestedRecursion", Says::AnttsGap),
+            ("NoModule", Says::NothingWasChecked),
+            ("NotYetSupported", Says::AnttsGap),
+            ("ResourceLimit", Says::TheTaskStopped),
+            ("Unsupported", Says::AnttsGap),
+        ]
+    );
 }

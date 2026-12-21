@@ -1,572 +1,275 @@
--- Copyright (c) 2021 Aaron Anderson. All rights reserved.
+-- Copyright (c) 2024 Michael Stoll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Michael Stoll
+-- Authors: Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # L-series
+-- # Convergence of L-series
 --
--- Given a sequence `f : ℕ → ℂ`, we define the corresponding L-series.
---
--- ## Main Definitions
---
--- * `l_series-term f s n` is the `n`th term of the L-series of the sequence `f` at `s : ℂ`. We
---   define it to be zero when `n ≡ 0`.
---
--- * `l_series f` is the L-series with a given sequence `f` as its coefficients. This is not the
---   analytic continuation (which does not necessarily exist), just the sum of the infinite series
---   if it exists and zero otherwise.
---
--- * `LSeriesSummable f s` indicates that the L-series of `f` converges at `s : ℂ`.
---
--- * `LSeriesHasSum f s a` expresses that the L-series of `f` converges (absolutely) at `s : ℂ` to
---   `a : ℂ`.
---
--- ## Main Results
---
--- * `LSeriesSummable_of_IsBigO-rpow`: the `l_series` of a sequence `f` such that f = O(n^(x-1))
---   converges at `s` when `x < s.re`.
---
--- * `LSeriesSummable.IsBigO-rpow`: if the `l_series` of `f` is summable at `s`, then f = O(n^(re
---   s)).
---
--- ## Reference
---
--- For some background on the design decisions made when implementing L-series in Mathlib (and
--- applications motivating the development), see the paper [Formalizing zeta and L-functions in
--- Lean](https://arxiv.org/abs/2503.00959) by David Loeffler and Michael Stoll.
+-- We define `l_series-abscissa_of_abs_conv f` (as an `EReal`) to be the infimum
+-- of all real numbers `x` such that the L-series of `f` converges for complex arguments with
+-- real part `x` and provide some results about it.
 --
 -- ## Tags
 --
--- L-series
+-- L-series, abscissa of convergence
 
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sub-one-lt
 from mathlib.Analysis.Asymptotics.Defs use ◌=O⟨◌⟩◌
-use mathlib.Analysis.Asymptotics.Defs.IsBigO
-from mathlib.Analysis.Complex.Basic use
-    Complex-complete_space, Complex-normed_field, Complex-rc_like, Complex-t2_space,
-    NormedSpace-complex_to_real
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.Complex.Order use Complex-partial_order
-from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
-from mathlib.Analysis.SpecialFunctions.Pow.Complex use Complex-has_pow
-from mathlib.Base.Encode use the
+from mathlib.Core.ByCases use apply_ite
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.EReal.Basic use
+    EReal, EReal-add_comm_monoid, EReal-add_monoid, EReal-coded, EReal-complete_linear_order,
+    EReal-densely_ordered, EReal-has_bot, EReal-has_one, EReal-inf_set, EReal-linear_order,
+    EReal-partial_order
+use mathlib.Data.EReal.Basic.EReal
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+use mathlib.Data.Option.NAry.Option
 from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, monoids, naturals, orders, real_numbers
-from mathlib.LinearAlgebra.Complex.FiniteDimensional use Complex-finite_dimensional_real
-use mathlib.Order.Filter.Basic.EventuallyEq
+    add_groups, basics, boolean_algebras, cancel_orders, complex_numbers, groups_with_zero,
+    normed_fields, ordered_rings, real_numbers, sets
+from mathlib.NumberTheory.LSeries.Basic use
+    LSeriesSummable, LSeriesSummable_congr, LSeriesSummable_congr', LSeriesSummable_of_IsBigO-rpow,
+    LSeriesSummable_of_le-const-mul-rpow, LSeriesSummableᵖ, l_series-term
+from mathlib.Order.Bounds.Basic use mem-lower_bounds
+from mathlib.Order.Filter.Cofinite use cofinite
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, CommGroupWithZero-to_comm_monoid_with_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_div,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, Function-has_smul,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Monoid-to_mul_action, Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring, NegZeroClass-to_neg,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-comm_magma, Pi-has_mul, Pi-has_one,
-    Pi-has_zero, Pi-mul_action, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, abs_of_nonneg, distrib_of_semiring, div-eq-inv-mul,
-    div-eq-mul-inv, div-le-div_of_nonneg_right, div-le-div₀, div-le_iff₀, div-zero, div_self,
-    is_bot_zero_class, mul-div_assoc', mul-div_cancel_left₀, mul-le-mul, mul-one, mul-pos, mul-zero,
-    mul_assoc, mul_comm, mul_nonneg, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    one-ne-zero, one-smul, sub_self, zero-div, zero-mul, ℕ↑, ∣◌∣
+    AddCommMagma-to_add, AddGroupWithOne-to_add_monoid_with_one, Ring-to_add_group_with_one,
+    Ring-to_semiring, SubNegMonoid-to_sub, distrib_of_semiring,
+    is_left_cancel_add_of_add_left_reflect_le, mul-one, mul_zero_one_class_of_semiring, zero-add, ℕ↑
 from mathlib.Prelude.Analysis use
-    Complex-add_comm_monoid, Complex-add_group_with_one, Complex-char_zero, Complex-coded,
-    Complex-div_inv_monoid, Complex-field, Complex-has_add, Complex-has_inv, Complex-has_mul,
-    Complex-has_nat_cast, Complex-has_neg, Complex-has_one, Complex-has_sub, Complex-has_zero,
-    Complex-non_unital_comm_ring, Complex-semiring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedField-to_normed_space,
-    RcLike-to_is_strict_ordered_ring, Real-add_comm_group, Real-comm_semiring, Real-div_inv_monoid,
-    Real-field, Real-has_nat_cast, Real-normed_add_comm_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_norm,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, norm, norm-div, norm-zero, norm_nonneg, ℂ, ℝ, ‖◌‖, ↑ℂ◌
+    Real-add_comm_group, Real-div_inv_monoid, Real-has_nat_cast, Real-normed_field,
+    SeminormedRing-to_pseudo_metric_space, ℂ, ℝ, 𝟙ℝ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    El, ap, by_em, dec, enc, fun_ext, insert, logic, max, obtain, or_elim, or_inl, out_eq, out_not,
-    refl, suc, sym, zero, Ω, ℕ, ↔-false, ∃, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌,
-    ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    ap, dec, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, none, obtain, refl, some, suppose_not,
+    via, ℕ, ℕ#, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊔◌
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Finset-has_insert, Lattice-to_semilattice_inf,
-    SemilatticeInf-to_partial_order, Set-has_sdiff, and_congr, distrib_lattice_of_linear_order,
-    eq-or-ne, ite, ite-eq_right, ite_self, le-max_left, le-max_right, le-or-gt, le_of_eq, le_of_lt,
-    le_refl, le_rfl, le_trans, nonempty_of_inhabited, smul_of_mul, if◌then◌else◌
-from mathlib.Prelude.Topology use
-    EventuallyEqᵖ, IsTopologicalRing-to_is_topological_semiring, PseudoMetricSpace-to_uniform_space,
-    UniformSpace-to_topological_space, at_top, ◌=ᶠ⟨◌⟩◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
+    CompleteDistribLattice-to_coframe, CompleteDistribLattice-to_frame,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLinearOrder-to_complete_lattice,
+    CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompletelyDistribLattice-to_complete_distrib_lattice,
+    CompletelyDistribLattice-to_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    LinearOrder-to_partial_order, Nat-decidable_eq, Nat-preorder,
+    Order-Coframe-to_coheyting_algebra, Order-Frame-to_heyting_algebra, Set, WithBot, WithTop,
+    ite-eq_right, le-max_left, le-max_right, le-top, le_of_eq, le_of_forall_gt_imp_ge_of_dense,
+    le_of_lt, lower_bounds, lt_irrefl, lt_of_le_of_lt, lt_self_iff_false, not-le, not-lt-bot, s_inf,
+    s_inf-eq-bot, s_inf-le, s_inf-le_iff, s_inf-lt_iff, set_of, ⊥ₒ, if◌then◌else◌, ◌''◌
+from mathlib.Prelude.Topology use EventuallyEqᵖ, Eventuallyᵖ, at_top, ◌=ᶠ⟨◌⟩◌
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.InfiniteSum.Basic use
-    summable_congr, tsum-ite-eq, tsum-zero, tsum_congr
-from mathlib.Topology.Algebra.InfiniteSum.Defs use
-    HasSumᵘ, HasSumᵘᵖ, Summableᵘ, Summableᵘᵖ, tsum-eq-zero_of_not-Summable, tsum_along, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-le_at_top_unconditional, SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵖ, Summableᵘ
+use mathlib.Topology.Algebra.InfiniteSum.Group.Summable
 from std.Logic use ◌≢◌
-use std.Logic.Iff
 mod Complex where
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm-div
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use
-      cpow-neg, nat_cast-add-one-cpow-ne-zero, one-cpow, zero-cpow
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Complex use
-      inv-nat_cast-cpow-of_real-pos, norm-nat_cast-cpow_of_pos
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-mod Finset where
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use insert-Nonempty, mem-insert, mem-insert_of_mem
-  pub from mathlib.Data.Finset.Max.Finset use le-max', max'
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero, pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos', one-le-cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
-  pub from mathlib.Order.Filter.Cofinite.Nat use cofinite-eq-at_top
+  pub from mathlib.Analysis.Complex.Basic.Complex use Summable-of_real
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Complex use of_real-cpow
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real, of_real-div, of_real-re
+pub mod LSeriesSummable where
+  pub from mathlib.NumberTheory.LSeries.Basic.LSeriesSummable use of_re-le-re
 mod Real where
-  pub from mathlib.Analysis.PSeries.Real use Summable-Nat-rpow
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      abs-rpow_of_nonneg, rpow-add, rpow-le-rpow_of_exponent-le, rpow-pos_of_pos, rpow-zero
-mod Summable where
-  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use
-      of_norm_bounded_Eventually, of_norm_bounded_Eventually_nat
-  pub from mathlib.Analysis.Normed.Module.FiniteDimension.Summable use norm, norm_iff
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use zero
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use le-tsum
-  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_left
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use rpow-zero
+  unfoldable pub from mathlib.Data.EReal.Basic.Real use to_ereal
 
--- ### The terms of an L-series
---
--- We define the `n`th term evaluated at a complex number `s` of the L-series associated
--- to a sequence `f : ℕ → ℂ`, `l_series-term f s n`, and provide some basic API.
---
--- We set `l_series-term f s 0 ≡ 𝟘`, and for positive `n`, `l_series-term f s n ≡ f n / n ^ s`.
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
 
--- The `n`th term of the L-series of `f` evaluated at `s`. We set it to zero when `n ≡ 0`.
-unfoldable pub l_series-term : (f : ℕ → ℂ) (s : ℂ) (n : ℕ) → ℂ
-l_series-term f s n = if n ≡ᵖ 0 then 𝟘 else f n / ℕ↑ n ^ s
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
+    pub from mathlib.Order.Filter.Cofinite.Set.Finite use compl-mem-cofinite
 
-pub l_series-term_def :
-    (f : ℕ → ℂ) (s : ℂ) (n : ℕ) → l_series-term f s n ≡ (if n ≡ᵖ 0 then 𝟘 else f n / ℕ↑ n ^ s)
-unfolding l_series-term
-l_series-term_def f s n = refl
+mod WithBot where
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+  unfoldable pub from mathlib.Order.WithBot.WithBot use map₂
 
--- An alternate spelling of `l_series-term_def` for the case `f 0 ≡ 𝟘`.
-pub l_series-term_def₀ :
-    {f : ℕ → ℂ} (hf : f 0 ≡ 𝟘) (s : ℂ) (n : ℕ) → l_series-term f s n ≡ f n * ℕ↑ n ^ (- s)
-unfolding l_series-term
-l_series-term_def₀ {f} hf s n =
-    by_em (n ≡ 0) (λ h. rw (h, hf, zero-mul {M₀ = ℂ} _) refl)
-      λ h.
-        rw (ite-eq_right (λ x. h (dec x)) {α = ℂ}, Complex.cpow-neg, div-eq-inv-mul {α = ℂ} _,
-            mul_comm ((ℕ↑ n ^ s) ⁻¹) (f n))
-          refl
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
 
-pub l_series-term-zero : (f : ℕ → ℂ) (s : ℂ) → l_series-term f s 0 ≡ 𝟘
-unfolding l_series-term
-l_series-term-zero f s = refl
+-- The abscissa `x : EReal` of absolute convergence of the L-series associated to `f`:
+-- the series converges absolutely at `s` when `re s > x` and does not converge absolutely
+-- when `re s < x`.
+unfoldable pub l_series-abscissa_of_abs_conv : (f : ℕ → ℂ) → EReal
+l_series-abscissa_of_abs_conv f = s_inf (Real.to_ereal '' set_of λ x. LSeriesSummableᵖ f (↑ℂ x))
 
-pub l_series-term_of_ne-zero :
-    {n : ℕ} (hn : n ≢ 0) (f : ℕ → ℂ) (s : ℂ) → l_series-term f s n ≡ f n / ℕ↑ n ^ s
-unfolding l_series-term
-l_series-term_of_ne-zero hn f s = grind ite-eq_right
+pub l_series-abscissa_of_abs_conv_congr : {f g : ℕ → ℂ} (h : (n : ℕ) → n ≢ 0 → f n ≡ g n)
+    → l_series-abscissa_of_abs_conv f ≡ l_series-abscissa_of_abs_conv g
+unfolding l_series-abscissa_of_abs_conv Set ◌∈ᵖ◌
+l_series-abscissa_of_abs_conv_congr h =
+    ap (λ s. s_inf (Real.to_ereal '' s)) (Set.ext λ x. LSeriesSummable_congr (↑ℂ x) h)
 
--- If `s ≢ 𝟘`, then the if–then–else construction in `l_series-term` isn't needed, since
--- `𝟘 ^ s ≡ 𝟘`.
-pub l_series-term_of_ne-zero' :
-    {s : ℂ} (hs : s ≢ 𝟘) (f : ℕ → ℂ) (n : ℕ) → l_series-term f s n ≡ f n / ℕ↑ n ^ s
-l_series-term_of_ne-zero' {s} hs f zero =
-    rw (l_series-term-zero f s, Nat.cast-zero {R = ℂ}, Complex.zero-cpow hs, div-zero (f 0)) refl
-l_series-term_of_ne-zero' {s} hs f (suc m) =
-    let ne : suc m ≢ 0 = omega nat_arith in l_series-term_of_ne-zero ne f s
+-- If `f` and `g` agree on large `n : ℕ`, then their `l_series` have the same
+-- abscissa of absolute convergence.
+pub l_series-abscissa_of_abs_conv_congr' : {f g : ℕ → ℂ} (h : f =ᶠ⟨ at_top ⟩ g)
+    → l_series-abscissa_of_abs_conv f ≡ l_series-abscissa_of_abs_conv g
+unfolding l_series-abscissa_of_abs_conv Set ◌∈ᵖ◌
+l_series-abscissa_of_abs_conv_congr' h =
+    ap (λ s. s_inf (Real.to_ereal '' s)) (Set.ext λ x. LSeriesSummable_congr' (↑ℂ x) h)
 
-pub l_series-term_congr : {f g : ℕ → ℂ} (h : (n : ℕ) → n ≢ 0 → f n ≡ g n) (s : ℂ) (n : ℕ)
-    → l_series-term f s n ≡ l_series-term g s n
-l_series-term_congr {f} {g} h s zero = rw (l_series-term-zero f s, l_series-term-zero g s) refl
-l_series-term_congr {f} {g} h s (suc m) =
-    let ne : suc m ≢ 0 = omega nat_arith in
-    rw (l_series-term_of_ne-zero ne f s, l_series-term_of_ne-zero ne g s, h (suc m) ne) refl
-
-pub l_series-pow-mul-term-eq :
-    (f : ℕ → ℂ) (s : ℂ) (n : ℕ) → (ℕ↑ n + 𝟙) ^ s * l_series-term f s (n + 1) ≡ f (n + 1)
-l_series-pow-mul-term-eq f s n = rw (l_series-term_of_ne-zero (λ e. omega nat_arith) f s,
-    Nat.cast-add {R = ℂ} n 1, Nat.cast-one, mul-div_assoc',
-    mul-div_cancel_left₀ (f (n + 1)) (Complex.nat_cast-add-one-cpow-ne-zero n s))
-
-pub l_series-norm-term-eq : (f : ℕ → ℂ) (s : ℂ) (n : ℕ)
-    → ‖ l_series-term f s n ‖ ≡ (if n ≡ᵖ 0 then 𝟘 else ‖ f n ‖ / ℕ↑ n ^ s.re)
-l_series-norm-term-eq f s n =
-    or_elim (eq-or-ne n 0) (λ h. rw h (simp (l_series-term-zero, the (norm-zero {E = ℂ}))))
-      λ hn. rw (l_series-term_of_ne-zero (simp (↔-false hn, logic) tt), Complex.norm-div,
-        Complex.norm-nat_cast-cpow_of_pos (Nat.pos_of_ne-zero hn), ite-eq_right λ a. hn (dec a))
-
-pub l_series-norm-term-le : {f g : ℕ → ℂ} (s : ℂ) {n : ℕ} (h : ‖ f n ‖ ≤ ‖ g n ‖)
-    → ‖ l_series-term f s n ‖ ≤ ‖ l_series-term g s n ‖
-l_series-norm-term-le {f} {g} s {n = zero} h =
-    rw (l_series-term-zero f s, l_series-term-zero g s) le_rfl
-l_series-norm-term-le {f} {g} s {n = suc m} h =
-    let ne : suc m ≢ 0 = omega nat_arith in
-    let pos : 𝟘 < ℕ↑ (suc m) ^ s.re =
-      Real.rpow-pos_of_pos ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (Nat.pos_of_ne-zero ne))
-        s.re in
-    simp (l_series-term_of_ne-zero ne f s, l_series-term_of_ne-zero ne g s,
-        Complex.norm-div (f (suc m)) (ℕ↑ (suc m) ^ s),
-        Complex.norm-div (g (suc m)) (ℕ↑ (suc m) ^ s),
-        Complex.norm-nat_cast-cpow_of_pos (Nat.pos_of_ne-zero ne) s)
-      (div-le-div_of_nonneg_right h (le_of_lt pos))
-
-pub l_series-norm-term-le_of_re-le-re : (f : ℕ → ℂ) {s s' : ℂ} (h : s.re ≤ s'.re) (n : ℕ)
-    → ‖ l_series-term f s' n ‖ ≤ ‖ l_series-term f s n ‖
-l_series-norm-term-le_of_re-le-re f h zero =
-    rw (l_series-norm-term-eq, l_series-norm-term-eq) (le_refl _)
-l_series-norm-term-le_of_re-le-re f h (suc m) =
-    let ne : suc m ≢ 0 = omega nat_arith in
-    let nc : ¬ El (suc m ≡ᵖ 0) = λ a. ne (dec a) in
-    rw (l_series-norm-term-eq, l_series-norm-term-eq, ite-eq_right nc {α = ℝ} {t = 𝟘},
-        ite-eq_right nc {α = ℝ} {t = 𝟘})
-      (div-le-div₀ (norm_nonneg (f (suc m))) (le_refl _)
-        (Real.rpow-pos_of_pos (Nat.cast-pos.1 (omega nat_arith)) _)
-        (Real.rpow-le-rpow_of_exponent-le (Nat.one-le-cast.1 (omega nat_arith)) h))
-
-pub l_series-term_nonneg : {a : ℕ → ℂ} {n : ℕ} (h : 𝟘 ≤ a n) (x : ℝ) → 𝟘 ≤ l_series-term a (↑ℂ x) n
-l_series-term_nonneg {a} {n = zero} h x = rw (l_series-term-zero a (↑ℂ x)) le_rfl
-l_series-term_nonneg {a} {n = suc m} h x =
-    let ne : suc m ≢ 0 = omega nat_arith in
-    rw (l_series-term_of_ne-zero ne a (↑ℂ x), div-eq-inv-mul (a (suc m)) (ℕ↑ (suc m) ^ ↑ℂ x),
-        mul_comm ((ℕ↑ (suc m) ^ ↑ℂ x) ⁻¹) (a (suc m)))
-      (mul_nonneg h (le_of_lt (Complex.inv-nat_cast-cpow-of_real-pos ne x)))
-
-pub l_series-term-pos :
-    {a : ℕ → ℂ} {n : ℕ} (hn : n ≢ 0) (h : 𝟘 < a n) (x : ℝ) → 𝟘 < l_series-term a (↑ℂ x) n
-l_series-term-pos {a} {n} hn h x =
-    rw (l_series-term_of_ne-zero hn a (↑ℂ x), div-eq-inv-mul (a n) (ℕ↑ n ^ ↑ℂ x),
-        mul_comm ((ℕ↑ n ^ ↑ℂ x) ⁻¹) (a n))
-      (mul-pos h (Complex.inv-nat_cast-cpow-of_real-pos hn x))
-
--- ### Definition of the L-series and related statements
---
--- We define `l_series f s` of `f : ℕ → ℂ` as the sum over `l_series-term f s`.
--- We also provide predicates `LSeriesSummable f s` stating that `l_series f s` is summable
--- and `LSeriesHasSum f s a` stating that the L-series of `f` is summable at `s` and converges
--- to `a : ℂ`.
-
--- The value of the L-series of the sequence `f` at the point `s` if it converges absolutely there,
--- and `𝟘` otherwise.
-unfoldable pub l_series : (f : ℕ → ℂ) (s : ℂ) → ℂ
-l_series f s = ∑' λ (n : ℕ). l_series-term f s n
-
--- Congruence for `l_series` with the evaluation variable `s`.
-pub l_series_congr :
-    {f g : ℕ → ℂ} (h : (n : ℕ) → n ≢ 0 → f n ≡ g n) (s : ℂ) → l_series f s ≡ l_series g s
-unfolding l_series
-l_series_congr h s = search (l_series-term_congr, tsum_congr)
-
--- An alternate spelling of `l_series` as `∑' λ n. f n / n ^ s` for the case `f 0 ≡ 𝟘`.
-pub l_series_def₀ : {f : ℕ → ℂ} (hf : f 0 ≡ 𝟘) (s : ℂ) → l_series f s ≡ ∑' λ (n : ℕ). f n / ℕ↑ n ^ s
-unfolding l_series
-l_series_def₀ hf s =
-    ap ∑'◌ (fun_ext λ n. rw (l_series-term_def₀ hf s n, Complex.cpow-neg, div-eq-mul-inv))
-
-unfoldable pub LSeriesSummableᵖ : (f : ℕ → ℂ) (s : ℂ) → Ω
-LSeriesSummableᵖ f s = Summableᵘᵖ (l_series-term f s)
-
--- `LSeriesSummable f s` indicates that the L-series of `f` converges absolutely at `s`.
-abbrev pub LSeriesSummable : (f : ℕ → ℂ) (s : ℂ) → Type 0
-LSeriesSummable f s = El (LSeriesSummableᵖ f s)
-
-pub mod LSeriesSummable where
-  mod _ {f : ℕ → ℂ} {s : ℂ} where
-    pub fold : (h : Summableᵘ (l_series-term f s)) → LSeriesSummable f s
-    unfolding LSeriesSummableᵖ
-    fold h = h
-
-    pub «unfold» : (h : LSeriesSummable f s) → Summableᵘ (l_series-term f s)
-    unfolding LSeriesSummableᵖ
-    «unfold» h = h
-
-pub LSeriesSummable_congr : {f g : ℕ → ℂ} (s : ℂ) (h : (n : ℕ) → n ≢ 0 → f n ≡ g n)
-    → LSeriesSummable f s ↔ LSeriesSummable g s
-unfolding LSeriesSummableᵖ
-LSeriesSummable_congr s h = grind (l_series-term_congr, summable_congr)
-
-pub mod LSeriesSummable where
-  -- If `f` and `g` agree on large `n : ℕ` and the `l_series` of `f` converges at `s`,
-  -- then so does that of `g`.
-  pub congr' :
-      {f g : ℕ → ℂ} (s : ℂ) (h : f =ᶠ⟨ at_top ⟩ g) (hf : LSeriesSummable f s) → LSeriesSummable g s
-  unfolding EventuallyEqᵖ l_series-term LSeriesSummableᵖ
-  congr' {f} {g} s h hf = Summable.of_norm_bounded_Eventually (Summable.norm_iff.1 hf) (
-      Eventually.mono (rw (← Nat.cofinite-eq-at_top) at h) λ n hn.
-        let e : l_series-term g s n ≡ l_series-term f s n =
-          ap (λ y. ite (n ≡ᵖ 0) 𝟘 (y / ℕ↑ n ^ s)) (sym (out_eq hn)) in
-        rw e (le_refl _))
-
--- If `f` and `g` agree on large `n : ℕ`, then the `l_series` of `f` converges at `s`
--- if and only if that of `g` does.
-pub LSeriesSummable_congr' :
-    {f g : ℕ → ℂ} (s : ℂ) (h : f =ᶠ⟨ at_top ⟩ g) → LSeriesSummable f s ↔ LSeriesSummable g s
-LSeriesSummable_congr' s h = search (LSeriesSummable.congr', EventuallyEq.symm)
-
-pub l_series-eq-zero_of_not-LSeriesSummable :
-    (f : ℕ → ℂ) (s : ℂ) → ¬ LSeriesSummable f s → l_series f s ≡ 𝟘
-unfolding l_series LSeriesSummableᵖ
-l_series-eq-zero_of_not-LSeriesSummable f s h = grind tsum-eq-zero_of_not-Summable
-
-pub mod LSeriesSummable where
-  pub zero : {s : ℂ} → LSeriesSummable 𝟘 s
-  unfolding LSeriesSummableᵖ
-  zero {s} =
-      let e : l_series-term 𝟘 s ≡ (λ _. 𝟘) =
-        fun_ext λ n. rw (l_series-term_def 𝟘 s n, zero-div) (ite_self 𝟘) in
-      rw e Summable.zero
-
-unfoldable pub LSeriesHasSumᵖ : (f : ℕ → ℂ) (s : ℂ) → ℂ → Ω
-LSeriesHasSumᵖ f s x = HasSumᵘᵖ (l_series-term f s) x
-
--- This states that the L-series of the sequence `f` converges absolutely at `s` and that
--- the value there is `a`.
-abbrev pub LSeriesHasSum : (f : ℕ → ℂ) (s : ℂ) → ℂ → Type 0
-LSeriesHasSum f s x = El (LSeriesHasSumᵖ f s x)
-
-pub mod LSeriesHasSum where
-  mod _ {f : ℕ → ℂ} {s x : ℂ} where
-    pub fold : (h : HasSumᵘ (l_series-term f s) x) → LSeriesHasSum f s x
-    unfolding LSeriesHasSumᵖ
-    fold h = h
-
-    pub «unfold» : (h : LSeriesHasSum f s x) → HasSumᵘ (l_series-term f s) x
-    unfolding LSeriesHasSumᵖ
-    «unfold» h = h
-
-  pub l_series_summable : {f : ℕ → ℂ} {s a : ℂ} (h : LSeriesHasSum f s a) → LSeriesSummable f s
-  unfolding LSeriesHasSumᵖ LSeriesSummableᵖ
-  l_series_summable h = grind HasSum.summable
-
-  pub l_series-eq : {f : ℕ → ℂ} {s a : ℂ} (h : LSeriesHasSum f s a) → l_series f s ≡ a
-  unfolding l_series l_series-term LSeriesHasSumᵖ SummationFilter.unconditional
-  l_series-eq h = grind HasSum.tsum-eq
-
-pub mod LSeriesSummable where
-  pub l_series_has_sum :
-      {f : ℕ → ℂ} {s : ℂ} (h : LSeriesSummable f s) → LSeriesHasSum f s (l_series f s)
-  unfolding l_series l_series-term LSeriesHasSumᵖ LSeriesSummableᵖ SummationFilter.unconditional
-  l_series_has_sum h = grind Summable.has_sum
-
-pub LSeriesHasSum_iff :
-    {f : ℕ → ℂ} {s a : ℂ} → LSeriesHasSum f s a ↔ LSeriesSummable f s × l_series f s ≡ a
-LSeriesHasSum_iff = grind (nat_arith, LSeriesHasSum.l_series-eq, LSeriesSummable.l_series_has_sum,
-    LSeriesHasSum.l_series_summable)
-
-pub LSeriesHasSum_congr : {f g : ℕ → ℂ} (s a : ℂ) (h : (n : ℕ) → n ≢ 0 → f n ≡ g n)
-    → LSeriesHasSum f s a ↔ LSeriesHasSum g s a
-LSeriesHasSum_congr s a h = Iff.trans LSeriesHasSum_iff (
-    Iff.trans (and_congr (LSeriesSummable_congr s h) (rw (l_series_congr h s) Iff.rfl))
-      (Iff.symm LSeriesHasSum_iff))
-
-pub mod LSeriesSummable where
-  pub of_re-le-re :
-      {f : ℕ → ℂ} {s s' : ℂ} (h : s.re ≤ s'.re) (hf : LSeriesSummable f s) → LSeriesSummable f s'
-  unfolding LSeriesSummableᵖ
-  of_re-le-re {f} {s} {s'} h hf =
-      let hs : Summableᵘ (l_series-term f s) = hf in
-      let hn : Summableᵘ (λ b. ‖ l_series-term f s b ‖) = Summable.norm_iff.1 hs in
-      Summable.norm_iff.0 (
-        Summable.of_nonneg_of_le (λ b. norm_nonneg (l_series-term f s' b))
-          (l_series-norm-term-le_of_re-le-re f h) hn)
-
-pub LSeriesSummable_iff_of_re-eq-re :
-    {f : ℕ → ℂ} {s s' : ℂ} (h : s.re ≡ s'.re) → LSeriesSummable f s ↔ LSeriesSummable f s'
-LSeriesSummable_iff_of_re-eq-re h =
-    (LSeriesSummable.of_re-le-re (le_of_eq h), LSeriesSummable.of_re-le-re (le_of_eq (sym h)))
-
--- The indicator function of {1} ⊆ ℕ with values in `ℂ`.
-unfoldable pub l_series-delta : (n : ℕ) → ℂ
-l_series-delta n = if n ≡ᵖ 1 then 𝟙 else 𝟘
-
--- ### LSeries of 0 and δ
-
-pub l_series-zero : l_series 𝟘 ≡ 𝟘
-unfolding l_series l_series-term
-l_series-zero = fun_ext λ s.
-    ap (λ f. tsum_along f (SummationFilter.unconditional Prim.Native.Nat.ℕ))
-      (fun_ext λ n. rw (zero-div _) (ite_self 𝟘))
-    ∙ tsum-zero
-
-pub l_series-term-delta :
-    (s : ℂ) (n : ℕ) → l_series-term l_series-delta s n ≡ (if n ≡ᵖ 1 then 𝟙 else 𝟘)
-unfolding l_series-delta l_series-term
-l_series-term-delta s zero = refl
-l_series-term-delta s (suc zero) =
-    rw (Nat.cast-one, Complex.one-cpow) (div_self (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-l_series-term-delta s (suc (suc m)) = zero-div _
-
-pub l_series-mul-delta-eq-smul-delta : {f : ℕ → ℂ} → f * l_series-delta ≡ f 1 • l_series-delta
-unfolding l_series-delta
-l_series-mul-delta-eq-smul-delta = fun_ext λ n.
-    by_em (n ≡ 1) (λ h. rw h refl)
-      λ h. simp (ite-eq_right (λ x. h (dec x)) {α = ℂ}, mul-zero {M₀ = ℂ})
-
-pub l_series-mul-delta : {f : ℕ → ℂ} (h : f 1 ≡ 𝟙) → f * l_series-delta ≡ l_series-delta
-l_series-mul-delta h = rw (l_series-mul-delta-eq-smul-delta, h, one-smul ℂ l_series-delta)
-
-pub l_series-delta-mul-eq-smul-delta : {f : ℕ → ℂ} → l_series-delta * f ≡ f 1 • l_series-delta
-unfolding l_series-delta
-l_series-delta-mul-eq-smul-delta = simp (l_series-mul-delta-eq-smul-delta, mul_comm)
-
-pub l_series-delta-mul : {f : ℕ → ℂ} (h : f 1 ≡ 𝟙) → l_series-delta * f ≡ l_series-delta
-l_series-delta-mul h = rw (mul_comm, l_series-mul-delta)
-
--- The L-series of `δ` is the constant function `𝟙`.
-pub l_series_delta : l_series l_series-delta ≡ 𝟙
-unfolding l_series
-l_series_delta =
-    fun_ext
-      λ s. simp (l_series-term-delta s) (tsum-ite-eq 1 (λ _. 𝟙) (SummationFilter.unconditional ℕ))
-
--- ### Criteria for and consequences of summability of L-series
---
--- We relate summability of L-series with bounds on the coefficients in terms of powers of `n`.
-
-pub mod LSeriesSummable where
-  -- If the `l_series` of `f` is summable at `s`, then `f n` is bounded in absolute value by a
-  -- constant times `n ^ s.re`.
-  pub le-const-mul-rpow : {f : ℕ → ℂ} {s : ℂ} (h : LSeriesSummable f s)
-      → ∃ λ (C : ℝ). (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C * ℕ↑ n ^ s.re
-  unfolding LSeriesSummableᵖ
-  le-const-mul-rpow {f} {s} h = ∣ (∑' λ (n : ℕ). ‖ l_series-term f s n ‖,
-      λ n hn. (div-le_iff₀ (Real.rpow-pos_of_pos (Nat.cast-pos.1 (Nat.pos_of_ne-zero hn)) s.re)).0 (
-        rw (l_series-norm-term-eq f s n,
-            ite-eq_right {c = ≡_encodes.code} {h = Nat.decidable_eq n 0} (out_not (enc hn)) {α = ℝ}
-              {t = 𝟘} {e = (‖ f n ‖) / (ℕ↑ n ^ s.re)})
-          at (Summable.le-tsum (Summable.norm h) n λ x _. norm_nonneg (l_series-term f s x)))) ∣₁
-
-  -- If the `l_series` of `f` is summable at `s`, then f = O(n^(re s)).
-  pub IsBigO-rpow :
-      {f : ℕ → ℂ} {s : ℂ} (h : LSeriesSummable f s) → f =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ s.re
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌ norm
-  IsBigO-rpow {s} h = obtain (le-const-mul-rpow h) λ C hC. IsBigO.of_bound C (
-      Eventually.at_top.1 (
-        ∣ (1,
-          λ n hn.
-            simp
-              (let a : ∣ ℕ↑ {R = ℝ} n ^ s.re ∣ ≡ ℕ↑ n ^ s.re =
-                  rw (Real.abs-rpow_of_nonneg (Nat.cast_nonneg {α = ℝ} n),
-                    abs_of_nonneg (Nat.cast_nonneg {α = ℝ} n)) in
-                a)
-              (hC n (Nat.pos_iff_ne-zero.0 hn))) ∣₁))
-
--- If `f n` is bounded in absolute value by a constant times n^(x-1) and `re s > x`,
--- then the `l_series` of `f` is summable at `s`.
-pub LSeriesSummable_of_le-const-mul-rpow :
-    {f : ℕ → ℂ} {x : ℝ} {s : ℂ} (hs : x < s.re)
-    (h : ∃ λ (C : ℝ). (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C * ℕ↑ n ^ (x - 𝟙))
+pub LSeriesSummable_of_abscissa_of_abs_conv-lt-re :
+    {f : ℕ → ℂ} {s : ℂ} (hs : l_series-abscissa_of_abs_conv f < Real.to_ereal s.re)
     → LSeriesSummable f s
-unfolding LSeriesSummableᵖ
-LSeriesSummable_of_le-const-mul-rpow {f} {x} {s} hs h = obtain h λ C hC.
-    Summable.of_norm_bounded_Eventually_nat (Summable.mul_left C (Real.Summable-Nat-rpow.1 lt))
-      (Eventually.at_top.1 (∣ (1, bd C hC) ∣₁))
+unfolding l_series-abscissa_of_abs_conv LSeriesSummableᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+LSeriesSummable_of_abscissa_of_abs_conv-lt-re {f} {s} hs =
+    obtain ((s_inf-lt_iff {s = Set.image Real.to_ereal λ x'. LSeriesSummableᵖ f (↑ℂ x')}).0 hs)
+      λ a ha.
+        obtain ((Set.mem-image _ _ _).0 ha.0) λ y hy.
+          LSeriesSummable.of_re-le-re (le_of_lt (EReal.coe-lt-coe_iff.0 (rw hy.1 ha.1))) hy.0
+
+pub mod LSeriesSummable where
+  pub lt-re_of_abscissa_of_abs_conv-lt-re :
+      {f : ℕ → ℂ} {s : ℂ} (hs : l_series-abscissa_of_abs_conv f < Real.to_ereal s.re)
+      → ∃ λ (x : ℝ). x < s.re × LSeriesSummable f (↑ℂ x)
+  lt-re_of_abscissa_of_abs_conv-lt-re hs = obtain (EReal.exists_between_coe_real hs) λ x hx.
+      ∣ (x, (EReal.coe-lt-coe_iff.0 hx.1, LSeriesSummable_of_abscissa_of_abs_conv-lt-re hx.0)) ∣₁
+
+  pub abscissa_of_abs_conv-le : {f : ℕ → ℂ} {s : ℂ} (h : LSeriesSummable f s)
+      → l_series-abscissa_of_abs_conv f ≤ Real.to_ereal s.re
+  unfolding l_series-abscissa_of_abs_conv LSeriesSummableᵖ Set.Unwrapᵖ Summableᵖ ◌∈ᵖ◌
+  abscissa_of_abs_conv-le {f} {s} h =
+      s_inf-le {s = Set.image Real.to_ereal (set_of λ x. LSeriesSummableᵖ f (↑ℂ x))}
+        ((Set.mem-image _ _ _).1 (∣ (s.re, (of_re-le-re (Std.le_refl _) h, refl)) ∣₁))
+
+pub l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable :
+    {f : ℕ → ℂ} {x : ℝ} (h : (y : ℝ) → x < y → LSeriesSummable f (↑ℂ y))
+    → l_series-abscissa_of_abs_conv f ≤ Real.to_ereal x
+unfolding EReal l_series-abscissa_of_abs_conv Real.to_ereal Set WithBot WithBot.some WithTop
+    WithTop.some ◌∈ᵖ◌
+l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable {f} {x} h =
+    s_inf-le_iff.1 λ y hy. le_of_forall_gt_imp_ge_of_dense (go y hy)
   where
-    lt : x - 𝟙 - s.re < - 𝟙
-    lt = linarith (over_field ℝ ⨾ hs) (reify terms) found tt
+    go : (y : EReal)
+        → y ∈ lower_bounds (Real.to_ereal '' set_of λ z. LSeriesSummableᵖ f (↑ℂ z))
+        → (a : EReal) → Real.to_ereal x < a
+        → y ≤ a
+    go y hy none ha = absurd (not-lt-bot ha)
+    go y hy (some none) ha = le-top
+    go y hy (some (some a₀)) ha =
+        mem-lower_bounds.0 hy (Real.to_ereal a₀)
+          ((Set.mem-image _ _ _).1 (∣ (a₀, (h a₀ (EReal.coe-lt-coe_iff.0 ha), refl)) ∣₁))
 
-    ex : x - 𝟙 - s.re + s.re ≡ x - 𝟙
-    ex = by_ring (reify terms) tt
+pub l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable' :
+    {f : ℕ → ℂ} {x : EReal} (h : (y : ℝ) → x < Real.to_ereal y → LSeriesSummable f (↑ℂ y))
+    → l_series-abscissa_of_abs_conv f ≤ x
+unfolding l_series-abscissa_of_abs_conv Real.to_ereal Set Set.image ◌∈ᵖ◌
+l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable' {f} {x} h =
+    let instance i = NeZero.char_zero_one {M = ℝ} in
+    let instance j = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in
+    EReal.rec
+      {motive = λ a.
+        ((y : ℝ) → a < Real.to_ereal y → LSeriesSummable f (↑ℂ y))
+        → l_series-abscissa_of_abs_conv f ≤ a}
+      (λ h. le_of_eq (
+        s_inf-eq-bot.1 λ y hy.
+          EReal.rec
+            {motive = λ a.
+              ⊥ₒ < a
+              → ∃ λ (b : EReal).
+                b ∈ Real.to_ereal '' set_of (λ x. LSeriesSummableᵖ f (↑ℂ x)) × b < a}
+            (λ hy. absurd ((lt_self_iff_false _).0 hy))
+            (λ y _. ∣ (Real.to_ereal (y - 𝟙),
+              (dec (in_ex (y - 𝟙) (in_and (h (y - 𝟙) (EReal.bot-lt-coe _)) in_refl)),
+              EReal.coe-lt-coe_iff.1 (sub-one-lt y))) ∣₁)
+            (λ _. ∣ (Real.to_ereal 𝟘, (dec (in_ex 𝟘 (in_and (h 𝟘 (EReal.bot-lt-coe 𝟘)) in_refl)),
+              EReal.zero-lt-top)) ∣₁)
+            y hy))
+      (λ _ h.
+        l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable
+          λ y hy. h y (EReal.coe-lt-coe_iff.1 hy))
+      (λ _. le-top) x h
 
-    bd : (C : ℝ)
-        → ((n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C * ℕ↑ n ^ (x - 𝟙))
-        → (b : ℕ) → 1 ≤ b
-        → ‖ l_series-term f s b ‖ ≤ C * ℕ↑ b ^ (x - 𝟙 - s.re)
-    bd C hC b hb =
-        let ne : b ≢ 0 = Nat.one-le_iff_ne-zero.0 hb in
-        let pos : 0 < b = Nat.pos_iff_ne-zero.1 ne in
-        let npos : 𝟘 < ℕ↑ b = Nat.cast-pos.1 pos in
-        rw
-          (l_series-term_of_ne-zero ne f s, norm-div (f b), Complex.norm-nat_cast-cpow_of_pos pos s)
-          ((div-le_iff₀ (Real.rpow-pos_of_pos npos s.re)).1
-            (rw (mul_assoc C, ← Real.rpow-add npos, ex) (hC b ne)))
+-- If `‖ f n ‖` is bounded by a constant times n^x, then the abscissa of absolute convergence
+-- of `f` is bounded by `x + 𝟙`.
+pub l_series-abscissa_of_abs_conv-le_of_le-const-mul-rpow :
+    {f : ℕ → ℂ} {x : ℝ} (h : ∃ λ (C : ℝ). (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C * ℕ↑ n ^ x)
+    → l_series-abscissa_of_abs_conv f ≤ Real.to_ereal x + 𝟙
+l_series-abscissa_of_abs_conv-le_of_le-const-mul-rpow {f} {x} h = suppose_not λ H.
+    obtain (EReal.exists_between_coe_real (not-le.0 H)) λ y hy. not-le.1 hy.1 (
+      LSeriesSummable.abscissa_of_abs_conv-le (
+        LSeriesSummable_of_le-const-mul-rpow {s = Complex.of_real y}
+          (EReal.coe-lt-coe_iff.0 (rw (← e2) hy.0)) h'))
+  where
+    e : x + 𝟙 - 𝟙 ≡ x
+    e = by_ring (reify terms) tt
 
--- If f = O(n^(x-1)) and `re s > x`, then the `l_series` of `f` is summable at `s`.
-pub LSeriesSummable_of_IsBigO-rpow :
-    {f : ℕ → ℂ} {x : ℝ} {s : ℂ} (hs : x < s.re) (h : f =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ (x - 𝟙))
-    → LSeriesSummable f s
-unfolding norm
-LSeriesSummable_of_IsBigO-rpow {f} {x} hs h = obtain (IsBigO.iff.0 h) λ C hC.
-    obtain (Eventually.at_top.0 hC) λ m hm.
-      let ratios = Finset.image (λ n. ‖ f n ‖ / ℕ↑ n ^ (x - 𝟙)) (Finset.range m) in
-      let vals = insert (𝟘 {α = ℝ}) ratios in
-      let bound = max C (Finset.max' vals (Finset.insert-Nonempty 𝟘 ratios)) in
-      let le : (y : ℝ) → ◌∈◌ ⦃i = _⦄ y vals → y ≤ bound =
-        λ y hy. le_trans (Finset.le-max' vals y hy) (le-max_right C _) in
-      LSeriesSummable_of_le-const-mul-rpow hs (
-        ∣ (bound,
-          λ n hn₀.
-            or_elim (le-or-gt m n)
-              (λ hn.
-                le_trans (dec (hm n hn))
-                  let hn₀' : 𝟘 ≤ ℕ↑ n = Nat.cast_nonneg n in
-                    mul-le-mul (le-max_left C _)
-                      (rw (Real.abs-rpow_of_nonneg hn₀', abs_of_nonneg hn₀')
-                        (le_refl (ℕ↑ n ^ (x - 𝟙))))
-                      (norm_nonneg (ℕ↑ {R = ℝ} n ^ (x - 𝟙)))
-                      (le 𝟘 (Finset.mem-insert.1 (or_inl refl))))
-              λ hn.
-                (div-le_iff₀
-                    (Real.rpow-pos_of_pos (Nat.cast-pos.1 (Nat.pos_of_ne-zero hn₀)) (x - 𝟙))).0
-                  (le (‖ f n ‖ / ℕ↑ n ^ (x - 𝟙)) (
-                    Finset.mem-insert_of_mem (Finset.mem-image.1
-                      (∣ (n, (Finset.mem-range.1 hn, refl)) ∣₁))))) ∣₁)
+    e2 : Real.to_ereal x + 𝟙 ≡ Real.to_ereal (x + 𝟙)
+    e2 =
+        unfold Option.map₂ Real.to_ereal WithBot.map₂ WithBot.some WithTop.map₂ WithTop.some in refl
 
--- If `f` is bounded, then its `l_series` is summable at `s` when `s.re > 𝟙`.
-pub LSeriesSummable_of_bounded_of_one-lt-re :
-    {f : ℕ → ℂ} {m : ℝ} (h : (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ m) {s : ℂ} (hs : 𝟙 < s.re)
-    → LSeriesSummable f s
-LSeriesSummable_of_bounded_of_one-lt-re {m} h hs =
-    LSeriesSummable_of_le-const-mul-rpow hs
-      (∣ (m, λ n hn. rw (sub_self {G = ℝ}, Real.rpow-zero, mul-one {M = ℝ}) (h n hn)) ∣₁)
+    h' : ∃ λ (C : ℝ). (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C * ℕ↑ n ^ (x + 𝟙 - 𝟙)
+    h' = rw e h
 
--- If `f` is bounded, then its `l_series` is summable at `s : ℝ` when `s > 𝟙`.
-pub LSeriesSummable_of_bounded_of_one-lt_real :
-    {f : ℕ → ℂ} {m : ℝ} (h : (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ m) {s : ℝ} (hs : 𝟙 < s)
-    → LSeriesSummable f (↑ℂ s)
-LSeriesSummable_of_bounded_of_one-lt_real h hs = LSeriesSummable_of_bounded_of_one-lt-re h hs
+-- If `‖ f n ‖` is O(n^x), then the abscissa of absolute convergence of `f` is bounded by `x + 𝟙`.
+pub l_series-abscissa_of_abs_conv-le_of_IsBigO-rpow :
+    {f : ℕ → ℂ} {x : ℝ} (h : f =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ x)
+    → l_series-abscissa_of_abs_conv f ≤ Real.to_ereal x + 𝟙
+unfolding Option.map₂ Real.to_ereal WithBot.map₂ WithBot.some WithTop.map₂ WithTop.some
+l_series-abscissa_of_abs_conv-le_of_IsBigO-rpow {f} {x} h = suppose_not λ h'.
+    obtain (EReal.exists_between_coe_real (simp (not-le {α = EReal} {a = _}) at h')) λ y (hy₁, hy₂).
+      lt_irrefl (l_series-abscissa_of_abs_conv f) (
+        lt_of_le_of_lt
+          (LSeriesSummable.abscissa_of_abs_conv-le (
+            LSeriesSummable_of_IsBigO-rpow {s = ↑ℂ y} (EReal.coe-lt-coe_iff.0 hy₁)
+              (rw (by_ring {s = x} {t = x + 𝟙 - 𝟙} (reify terms) tt) at h)))
+          hy₂)
 
--- ── rulesets
-pub ruleset simps =
-    (l_series-term_of_ne-zero, l_series-term-zero, LSeriesSummable.zero, l_series-zero)
+-- If `f` is bounded, then the abscissa of absolute convergence of `f` is bounded above by `𝟙`.
+pub l_series-abscissa_of_abs_conv-le_of_le-const :
+    {f : ℕ → ℂ} (h : ∃ λ (C : ℝ). (n : ℕ) → n ≢ 0 → ‖ f n ‖ ≤ C)
+    → l_series-abscissa_of_abs_conv f ≤ 𝟙
+l_series-abscissa_of_abs_conv-le_of_le-const {f} h =
+    simp (EReal.coe-zero, zero-add {M = EReal} _) at
+      (l_series-abscissa_of_abs_conv-le_of_le-const-mul-rpow {f = f} {x = 𝟘}
+        (simp (Real.rpow-zero, mul-one {M = ℝ} _) h))
+
+-- If `f` is O(1), then the abscissa of absolute convergence of `f` is bounded above by `𝟙`.
+pub l_series-abscissa_of_abs_conv-le-one_of_IsBigO-one :
+    {f : ℕ → ℂ} (h : f =O⟨ at_top ⟩ λ _. 𝟙ℝ) → l_series-abscissa_of_abs_conv f ≤ 𝟙
+unfolding Real.to_ereal
+l_series-abscissa_of_abs_conv-le-one_of_IsBigO-one h =
+    rw (← zero-add 𝟙)
+      (l_series-abscissa_of_abs_conv-le_of_IsBigO-rpow (rw (fun_ext λ n. Real.rpow-zero (ℕ↑ n)) h))
+
+-- If `f` is real-valued and `x` is strictly greater than the abscissa of absolute convergence
+-- of `f`, then the real series `∑' λ n. f n / n ^ x` converges.
+pub l_series-Summable-Real_of_abscissa_of_abs_conv-lt :
+    {f : ℕ → ℝ} {x : ℝ} (h : l_series-abscissa_of_abs_conv (λ x. ↑ℂ (f x)) < Real.to_ereal x)
+    → Summableᵘ λ (n : ℕ). f n / ℕ↑ n ^ x
+unfolding EventuallyEqᵖ Eventuallyᵖ l_series-term LSeriesSummableᵖ Set ◌∈ᵖ◌
+l_series-Summable-Real_of_abscissa_of_abs_conv-lt {f} {x} h =
+    let aux : l_series-term (λ x. ↑ℂ f x) (↑ℂ x) ≡ λ n. ↑ℂ (if n ≡ᵖ 0 then 𝟘 else f n / ℕ↑ n ^ x) =
+      fun_ext λ n. simp (apply_ite ↑ℂ◌ (n ≡ᵖ 0) 𝟘 (f n / ℕ↑ n ^ x), Complex.of_real-div,
+        Complex.of_real-cpow (Nat.cast_nonneg n)) in
+    let this = LSeriesSummable_of_abscissa_of_abs_conv-lt-re {s = ↑ℂ x} h in
+    Summable.congr_cofinite (simp (aux, Complex.Summable-of_real) at this) (
+      Filter.mp_mem {f = cofinite} (Set.Finite.compl-mem-cofinite (Set.Finite.singleton (ℕ# 0))) (
+        Filter.univ-mem' {f = cofinite}
+          λ n. in_all λ hn. in_eq (ite-eq_right (via hn (simp Set.mem-singleton_iffᵖ)) {t = 𝟘})))
+
+-- If `F` is a binary operation on `ℕ → ℂ` with the property that the `l_series` of `F f g`
+-- converges whenever the `l_series` of `f` and `g` do, then the abscissa of absolute convergence
+-- of `F f g` is at most the maximum of the abscissa of absolute convergence of `f`
+-- and that of `g`.
+pub l_series-abscissa_of_abs_conv_binop_le :
+    {F : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ}
+    (hF : (f g : ℕ → ℂ) (s : ℂ)
+      → LSeriesSummable f s
+      → LSeriesSummable g s
+      → LSeriesSummable (F f g) s)
+    (f g : ℕ → ℂ)
+    → l_series-abscissa_of_abs_conv (F f g)
+      ≤ l_series-abscissa_of_abs_conv f ⊔ l_series-abscissa_of_abs_conv g
+l_series-abscissa_of_abs_conv_binop_le hF f g =
+    l_series-abscissa_of_abs_conv-le_of_forall_lt-LSeriesSummable' λ y hy.
+      hF f g (↑ℂ y)
+        (LSeriesSummable_of_abscissa_of_abs_conv-lt-re
+          (rw (Complex.of_real-re y) (lt_of_le_of_lt (le-max_left _ _) hy)))
+        (LSeriesSummable_of_abscissa_of_abs_conv-lt-re
+          (rw (Complex.of_real-re y) (lt_of_le_of_lt (le-max_right _ _) hy)))

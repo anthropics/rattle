@@ -1,16 +1,9 @@
 -- expect: reject [TypeMismatch] claim
--- theory: N7
--- twin: accept/theory/N7MethodsInTheOrderOfTheConstructors.core.antt; broken: the methods are given grouped by sort
+-- theory: P1.f, R6, D5
+-- twin: accept/theory/P1PiIsAtTheJoinOfItsTwoLevels.core.antt; broken: the universe is at β, not at α ⊔ β
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row N7: where the constructors of two sorts interleave, the methods
--- grouped by sort are in the wrong order.
+-- docs/kernel/theory.md, row P1 with D5: Π sits at the ⊔ of its parts' levels, and at no other.
 
-data A0 : Type 0 | B0 : Type 0 where
-  a1 : A0
-  b1 : A0 → B0
-  a2 : B0 → A0
-
-claim : (P : A0 → Type 0) (Q : B0 → Type 0) (m1 : P a1) (m2 : (x : A0) (h : P x) → Q (b1 x))
-  (m3 : (y : B0) (h : Q y) → P (a2 y)) (x : A0) → P x
-claim = λ P Q m1 m2 m3 x. elim A0 {0} P Q m1 m3 m2 x
+claim {α β} : (A : Type α) → (A → Type β) → Type β
+claim = λ A B. (x : A) → B x

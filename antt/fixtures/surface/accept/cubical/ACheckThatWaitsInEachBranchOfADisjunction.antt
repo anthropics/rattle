@@ -1,23 +1,46 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5 "A check waits for its type". Against `[ (i = 1) ∨ (i = 0) ] → ?B` the λ's body is elaborated once for each branch
--- of the disjunction, so the tuple waits twice. When `{B}` is decided both are tried, in one run: the tube `i = 0` is dead where
--- `i = 1` is assumed and live where `i = 0` is, so it is dead text in neither `bare` nor `written`, and gets no note. (Tried each in a
--- run of its own, the first would be told that its tube is not used. That
--- no note is given: `text_that_some_visit_elaborates_gets_no_note`, crates/antt-elab/src/tests/elab.rs.)
+-- docs/elaborator/s4 §4.1, the mode switch: no blank stands for a subtype or a partial type, so `out` and a face's proof
+-- are put in at a type that waits for a blank. §4.5: a tuple waits at a type that is stuck on `hcom` over a blank.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev k2 : {B : Type 0} → ((i : 𝕀) → [ (i = 1) ∨ (i = 0) ] → B) → (B → ℕ) → ℕ
-k2 f g = zero
+data Tag (n : ℕ) : Type 0 where
+  tag : Tag n
 
-abbrev bare : (A : Type 0) (a : A) → ℕ
-bare A a = k2 (λ i. (hcom 0 1 a [ i = 0 ↦ j. a | i = 1 ↦ _. a ], zero)) (λ (p : A × ℕ). zero)
+abbrev El : ℕ → Type 0
+El zero = ℕ × ℕ
+El (suc k) = ℕ
 
-abbrev written : (A : Type 0) (a : A) → ℕ
-written A a = k2 {B = A × ℕ} (λ i. (hcom 0 1 a [ i = 0 ↦ j. a | i = 1 ↦ _. a ], zero)) (λ (p : A × ℕ). zero)
+abbrev f : {n : ℕ} → El n → Tag n → ℕ
+f x t = zero
 
-abbrev one-tube : (A : Type 0) (a : A) → ℕ
-one-tube A a = k2 (λ i. (hcom 0 1 a [ i = 0 ↦ j. a ], zero)) (λ (p : A × ℕ). zero)
+abbrev subtype : (m : ℕ) (i : 𝕀) → ℕ [ i = 0 ↦ m ] → Tag 1 → ℕ
+subtype m i s t = f s t
+
+abbrev partial : ([ 0 = 0 ] → ℕ) → Tag 1 → ℕ
+partial u t = f u t
+
+abbrev kept : {n : ℕ} → El n → Tag n → El n
+kept x t = x
+
+abbrev kept-is : (m : ℕ) (s : ℕ [ 0 = 0 ↦ m ]) (t : Tag 1) → Id ℕ (kept s t) m
+kept-is m s t = refl
+
+-- both coercions, at a type that waits and at one that is known
+abbrev both : (φ : 𝔽) (u : [ 0 = 0 ] → ℕ) → ([ 0 = 0 ] → ℕ) [ φ ↦ u ] → Tag 1 → ℕ × ℕ
+both φ u s t = (f s t, s)
+
+abbrev g : {P : ℕ → Type 0} → P 0 → ((n : ℕ) → P n) → ℕ
+g x k = zero
+
+abbrev family : (m : ℕ) (i : 𝕀) → ℕ [ i = 0 ↦ m ] → (ℕ → ℕ) → ℕ
+family m i s k = g s k
+
+abbrev h : {n : ℕ} → El (hcom 0 1 n [ ]) → Tag n → ℕ
+h x t = zero
+
+abbrev composite : Tag 0 → ℕ
+composite t = h (zero, zero) t

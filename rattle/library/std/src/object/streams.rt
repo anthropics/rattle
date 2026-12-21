@@ -1,239 +1,140 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! IO through a pointer to a `dyn`.
+//! Formatting through a pointer to a `dyn`.
 
-use crate::io::{BufRead, DynBufRead, DynRead, DynSeek, DynWrite, IoSlice, IoSliceMut, Read, Result, Seek, SeekFrom, Write};
+use core::any::Any;
+use crate::fmt::{Debug, Display, DynDebug, DynDisplay, DynWrite, Formatter, Result, Write};
+use crate::boxed::Box;
+use crate::rc::{Rc, RcDyn};
 use crate::string::String;
-use crate::vec::Vec;
-use super::{BoxDyn, MutDyn};
+use crate::sync::{Arc, ArcDyn};
+use super::{BoxDyn, MutDyn, RefDyn};
 
-impl<D: DynRead> Read for MutDyn<'_, D> {
-    #[partial]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        D::read(*self, buffer)
-    }
+macro_rules! show_through {
+    ($name:ident, $twin:ident $(, $generic:ident)?) => {
+        impl<D: $twin> $name for RefDyn<'_, D> {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                D::fmt(*self, f)
+            }
 
-    #[partial]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        D::read_to_end(*self, bytes)
-    }
+            $(
+                #[partial]
+                fn $generic<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
+                    f.call_fmt(self)
+                }
+            )?
+        }
 
-    #[partial]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize> {
-        D::read_to_string(*self, text)
-    }
+        impl<D: $twin> $name for MutDyn<'_, D> {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                D::fmt(*self, f)
+            }
 
-    #[partial]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        D::read_exact(*self, buffer)
-    }
+            $(
+                #[partial]
+                fn $generic<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
+                    f.call_fmt(self)
+                }
+            )?
+        }
 
-    #[partial]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        D::read_vectored(*self, buffers)
-    }
+        impl<D: $twin> $name for ArcDyn<D> {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                D::fmt(self.as_ref(), f)
+            }
+
+            $(
+                #[partial]
+                fn $generic<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
+                    f.call_fmt(self)
+                }
+            )?
+        }
+
+        impl<D: $twin> $name for RcDyn<D> {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                D::fmt(self.as_ref(), f)
+            }
+
+            $(
+                #[partial]
+                fn $generic<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
+                    f.call_fmt(self)
+                }
+            )?
+        }
+
+        impl<D: $twin> $name for BoxDyn<D> {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                D::fmt(self.as_ref(), f)
+            }
+
+            $(
+                #[partial]
+                fn $generic<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
+                    f.call_fmt(self)
+                }
+            )?
+        }
+    };
 }
 
-impl<D: DynRead> Read for BoxDyn<D> {
-    #[partial]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        D::read(self.as_mut(), buffer)
-    }
+show_through!(Debug, DynDebug);
+show_through!(Display, DynDisplay, fmt_to);
 
-    #[partial]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        D::read_to_end(self.as_mut(), bytes)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize> {
-        D::read_to_string(self.as_mut(), text)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        D::read_exact(self.as_mut(), buffer)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        D::read_vectored(self.as_mut(), buffers)
-    }
+macro_rules! any_is_opaque {
+    ($($pointer:ty),*) => {$(
+        impl Debug for $pointer {
+            #[partial]
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                f.write_str("Any { .. }")
+            }
+        }
+    )*};
 }
 
-impl<D: DynRead + DynBufRead> BufRead for MutDyn<'_, D> {
-    #[partial]
-    #[unconfined]
-    fn fill_buf(&mut self) -> Result<&[u8]> {
-        D::fill_buf(*self)
-    }
-
-    #[partial]
-    fn consume(&mut self, count: usize) {
-        D::consume(*self, count)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize> {
-        D::read_until(*self, delimiter, bytes)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
-        D::skip_until(*self, delimiter)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_line(&mut self, text: &mut String) -> Result<usize> {
-        D::read_line(*self, text)
-    }
+macro_rules! pointers_to_any {
+    ($($bound:ident)*) => {
+        any_is_opaque!(
+            &(dyn Any $(+ $bound)* + '_),
+            &mut (dyn Any $(+ $bound)* + '_),
+            Box<dyn Any $(+ $bound)* + '_>,
+            Rc<dyn Any $(+ $bound)* + '_>,
+            Arc<dyn Any $(+ $bound)* + '_>
+        );
+    };
 }
 
-impl<D: DynRead + DynBufRead> BufRead for BoxDyn<D> {
-    #[partial]
-    #[unconfined]
-    fn fill_buf(&mut self) -> Result<&[u8]> {
-        D::fill_buf(self.as_mut())
-    }
+pointers_to_any!();
+pointers_to_any!(Send);
+pointers_to_any!(Send Sync);
+pointers_to_any!(Drop);
+pointers_to_any!(Drop Send);
+pointers_to_any!(Drop Send Sync);
 
-    #[partial]
-    fn consume(&mut self, count: usize) {
-        D::consume(self.as_mut(), count)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize> {
-        D::read_until(self.as_mut(), delimiter, bytes)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
-        D::skip_until(self.as_mut(), delimiter)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn read_line(&mut self, text: &mut String) -> Result<usize> {
-        D::read_line(self.as_mut(), text)
-    }
-}
-
-impl<D: DynSeek> Seek for MutDyn<'_, D> {
-    #[partial]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> Result<u64> {
-        D::seek(*self, position)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn rewind(&mut self) -> Result<()> {
-        D::rewind(*self)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn stream_position(&mut self) -> Result<u64> {
-        D::stream_position(*self)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn seek_relative(&mut self, offset: i64) -> Result<()> {
-        D::seek_relative(*self, offset)
-    }
-}
-
-impl<D: DynSeek> Seek for BoxDyn<D> {
-    #[partial]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> Result<u64> {
-        D::seek(self.as_mut(), position)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn rewind(&mut self) -> Result<()> {
-        D::rewind(self.as_mut())
-    }
-
-    #[partial]
-    #[unconfined]
-    fn stream_position(&mut self) -> Result<u64> {
-        D::stream_position(self.as_mut())
-    }
-
-    #[partial]
-    #[unconfined]
-    fn seek_relative(&mut self, offset: i64) -> Result<()> {
-        D::seek_relative(self.as_mut(), offset)
-    }
-}
-
+/// A box doesn't have this trait, whatever it holds.
 impl<D: DynWrite> Write for MutDyn<'_, D> {
     #[partial]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        D::write(*self, bytes)
+    fn write_str(&mut self, text: &str) -> Result {
+        D::write_str(*self, text)
     }
 
     #[partial]
-    #[unconfined]
-    fn flush(&mut self) -> Result<()> {
-        D::flush(*self)
+    fn write_char(&mut self, character: char) -> Result {
+        D::write_char(*self, character)
     }
 
-    #[partial]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        D::write_all(*self, bytes)
+    fn string_for_fmt(&mut self) -> Option<&mut String> {
+        None
     }
 
-    #[partial]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        D::write_vectored(*self, buffers)
-    }
-}
-
-impl<D: DynWrite> Write for BoxDyn<D> {
-    #[partial]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        D::write(self.as_mut(), bytes)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn flush(&mut self) -> Result<()> {
-        D::flush(self.as_mut())
-    }
-
-    #[partial]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        D::write_all(self.as_mut(), bytes)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        D::write_vectored(self.as_mut(), buffers)
+    fn joins_pieces(&self) -> bool {
+        false
     }
 }

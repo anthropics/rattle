@@ -1,769 +1,440 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `cell/ref_cell.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod RefCell {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Unsafe.Memory.CellDrops {𝓁} use
-    bound_floor, cell_generics, drop_cell, drops_number, number_to_drop
-from Rattle.core.crate.proofs.Shared.Flagged {𝓁} use
-    FlaggedShape, cell_fields, cell_of, content_is_reference, content_mut, content_of, flag_of,
-    flagged_value, into_cells, taken_apart, unpacking
-from Rattle.core.crate.proofs.Shared.RefCellFlag {𝓁} use
-    flag_closes, flag_opens, open_flag, starts_reading, starts_writing, stops_reading, stops_writing
-from Rattle.core.crate.proofs.Shared.RefCellTypes {𝓁} use
-    Reader, RefCell, Writer, cell_head, cell_meaning, is_flagged, lend_value, look_cell,
-    look_reader, look_writer, reader_arguments, reader_in, reader_out, writer_arguments, writer_in,
-    writer_out
-use Rattle.core.crate.src
-use Rattle.core.mir
+-- What each change of a `RefCell`'s flag takes and gives.
+mod RefCellFlag {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Threads.AtomicWord use a_u32, word_type
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    calls_down, naming_pointer, passing_in, scalar_owned, with_plain
-from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use cell_to_drop, in_cell, only_cause
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Threads.ThreadCell {𝓁} use my_cells
+from Rattle.core.specs.Lemmas.Threads.Counting {𝓁} use
+    all_back, count_down, count_up, counted, new_counter, none_out, piece, some_left
+from Rattle.core.specs.Lemmas.Threads.ThreadCell {𝓁} use cell_close, cell_open
 from Rattle.core.specs.Cells.RefCell {𝓁} use
-    Sharing, by_flag, fflag, fstate, guard_value, max_writers, sharing_of, writing
-from Rattle.core.specs.Lemmas.Written use fact_of, to_clause, with_clause
-use Rattle.core.types {𝓁} as types
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
+    Piece, Sharing, by_flag, fatom_part, fcontent, fcontent_after, fflag, fphase, fstate, fwriter,
+    fwriting, max_writers, share_of, while_writing, with_readers, with_writers, writing
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update, step_to
 from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.AtomicSteps {𝓁} use u32_fits
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleContracts.Threads.Cells {𝓁} use cells_except, thread_cell_twice
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.DataType {𝓁} use DataType, fields_use, owning_fields, structure_in
-from RattleDescriptions.Use {𝓁} use Basics
-from RattleIntegers.Integer use difference, pos
-from RattleLanguage.Operators use exact, wrap
-from RattleLanguage.Syntax use Ty, TypeDefinition, u32
-from RattleLanguage.Types use Concrete, to_args, witness_of
-from RattleLanguage.Value use Pointer, Value, aggregate, int, no_values, ptr, to_values, unit
+from RattleAssertions.Shares use whole
+from RattleContracts.Threads.Cells {𝓁} use cells_except
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use Ref, freferent
-from RattleOwnership.Formula {𝓁} use fborrow, fpoints
+from RattleOwnership.Builtin {𝓁} use fmut, freferent
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, left_of, nil, number, pair
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use points, room
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use mut, mut_now, scalar_model
+from RattleOwnership.Meaning {𝓁} use mean, shared
+from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Proofs.Lifetime use ⊑_parent
+from RattleOwnership.References use mut
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines, included
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use
-    IsPlace, IsVariant, field_pointer, first_value, hides_niche, non_null_type, pointer_of,
-    raw_pointer_type
+from RattleOwnership.Stored.Setting {𝓁} use included
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
+from RattleOwnership.Tokens use Token, halved
+from RattleSep.Ghost {𝓁} use agree, change, halve, rejoin
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_field, rooms_room
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, points_typed
-from RattleSep.Places.Typing use declared_variants, the_variant
-from RattleSep.Script {𝓁} use resuming
-from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, releasing, reserving, storing
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing, addressing_part, known_variant
-from RattleSep.Statements.Known use Known
-from RattleSep.Statements.Scalars use as_raw, in_range_if, no_borrow
-from RattleSep.Statements.Steps {𝓁} use
-    assigning, branching, computing, returning, rewriting, typing
+from RattleSep.Places.Laws {𝓁} use points_typed
+from RattleSep.Script {𝓁} use putting_off, resuming, ◌▸◌
+from RattleSep.Statements.Scalars use typed_int
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assuming, choosing₁, comm, first, itself, mono, same, second, ◌⨾◌
+    alone, along, applied, assoc, assoc', assuming, comm, first, forget, itself, mono, rotate, same,
+    second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, picking
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use
-    all_met_above, called, declared_at, goal_contract, known_by
-from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTypes.Builtin.Owned {𝓁} use data_in
-from RattleTypes.Builtin.Shared {𝓁} use read_close, read_open, ref_in, ref_out
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_possible
-from RattleTypes.Rules.Borrows {𝓁} use borrow_shorter
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTypes.Rules.Ownership {𝓁} use shared_shorter
-from RattleTyping.Givens {𝓁} use use_among
-from RattleTyping.Items {𝓁} use arguments_of
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Alive {𝓁} use
+    alive_join, alive_split, atom_ends, atom_join, atom_split, dead_by_atom
+from RattleTypes.Builtin.Mutable {𝓁} use name_place
+from RattleTypes.Builtin.Owned {𝓁} use interchange
+from RattleTypes.Builtin.Shared {𝓁} use lent_place, place_lent
+from RattleTypes.Rules.Borrows {𝓁} use borrow_open, ghost, lend_one
+from RattleTypes.Rules.Inclusion {𝓁} use Fractional, extend, included_twice
+from RattleTypes.Rules.Loans {𝓁} use new_atom
+from RattleTypes.Rules.Ownership {𝓁} use share, shared_twice
+from RattleTypes.Setting {𝓁} use ghost_variable
+from RattleTypes.World {𝓁} use on_borrows
 from native.Bool use leb
-from std.Bool use cond, false
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev pub result_type : DataType
-result_type = contracts.result-Result-type mir.result-Result
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (T : Name) (s : Sharing) where
+  abbrev readers : ℕ → Assertion
+  readers count = mean (with_readers T s count)
 
-abbrev pub read_error : DataType
-read_error = contracts.cell-ref_cell-BorrowError-type mir.cell-ref_cell-BorrowError
+  abbrev any_value : Formula
+  any_value = fsome Model λ m. fplace T m s.value
 
-abbrev pub write_error : DataType
-write_error = contracts.cell-ref_cell-BorrowMutError-type mir.cell-ref_cell-BorrowMutError
+  abbrev content : Assertion
+  content = mean (fcontent T s)
 
-abbrev pub ReadError : Name
-ReadError = types.cell-ref_cell-BorrowError-name
+  abbrev pub whole_phase : Assertion
+  whole_phase = ghost_variable s.phase whole nil
 
-abbrev pub WriteError : Name
-WriteError = types.cell-ref_cell-BorrowMutError-name
+  abbrev pub a_reader : Assertion
+  a_reader = exists λ (z : ℕ × ℕ × Model).
+      piece (fphase s z.0 z.1) z.1 ∗ shared T (z.0 ∷ s.lifetime) z.2 s.value
 
-pub below_max : (count : ℕ) → leb 2147483647 (count + 0) ≡ false → count + 1 < max_writers
-below_max count e = grind
+  abbrev pub a_writer : Assertion
+  a_writer = exists λ (z : ℕ × ℕ × Piece × Model).
+      mean (fwriter s z.0 z.2)
+      ∗ mean (fatom_part z.0 z.2)
+      ∗ mean (fmut (z.0 ∷ s.lifetime) T (mut z.1 z.3) s.value)
 
-pub one_less : (count : ℕ)
-    → 1 ≤ count
-    → count ≤ writing
-    → exact u32 (difference count 1) ≡ some (a_u32 (count - 1))
-one_less count has_one fits =
-    ap (exact u32) (no_borrow count 1 has_one) ∙ in_range_if (u32_fits (count - 1) omega)
+  abbrev pub writers_piece : (ν : ℕ) → Piece → Assertion
+  writers_piece ν k = mean (fwriter s ν k) ∗ mean (fatom_part ν k)
 
-pub one_more :
-    (flag : ℕ) → some (int u32 (wrap u32 (pos (flag + 1)))) ≡ some (a_u32 ((flag + 1) % 4294967296))
-one_more flag =
-    let bits = (flag + 1) % 4294967296 in
-    ap (λ b. some (int u32 (cond b (pos bits) (difference bits 4294967296)))) (u32_fits bits omega)
+  abbrev writers_at : (ν γ count : ℕ) → Assertion
+  writers_at ν γ count = counted (fwriting s ν γ) γ count ∗ mean (fcontent_after T s ν)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub shape_in : (K : Known) (T : Name)
-      → ◌≡◌ {A = Option TypeDefinition × Option TypeDefinition}
-          (K.types cell_head.id, K.types types.cell-UnsafeCell-head.id)
-          (some mir.cell-ref_cell-RefCell, some mir.cell-UnsafeCell)
-      → FlaggedShape (concrete_of (RefCell T)) (concrete_of T)
-  shape_in K T e = record {
-    fields = declared_variants (K.has_types _ _ λ i. (e i).0) (to_args [ concrete_of T ]) refl;
-    has_cell = K.has_types _ _ λ i. (e i).1;
+  abbrev when : (is_writing : Bool) → ℕ → Assertion
+  when b flag = mean (cond b (with_writers T s (4294967296 - flag)) (with_readers T s flag))
+
+  phase_laws : (ν γ : ℕ) → Fractional (fphase s ν γ)
+  phase_laws ν γ = record {
+    split = λ r. mono (atom_split _ _) (halve _ _ _ _) ⨾ interchange _ _ _ _;
+    join = λ r. interchange _ _ _ _ ⨾ mono (atom_join _ λ _. r) (rejoin _ _ _ _);
   }
 
-  cell_opens : {κ : Lifetime} (rest clauses : Assertion) (G : Basics)
-      → Defines cell_head.id cell_meaning
-      → (T : Name) → FlaggedShape (concrete_of (RefCell T)) (concrete_of T)
-      → (τ : Token) (m : Model) (v : Value) → τ.lifetime ⊑ κ
-      → let c = concrete_of (RefCell T) in
-        ((own (Ref κ (RefCell T)) m v ∗ rest) ∗ clauses) ∗ cells_except S.home [] ∗ alive τ
-        ⇛ exists λ (z : Lifetime × ℕ × IsPlace c (pointer_of v)).
-          let s = sharing_of c z.0 (pointer_of v) z.1 in
-          included κ z.0 ∗ mean (fflag T s) ∗ open_flag T s τ
-  cell_opens {κ} _ _ G defines T shape τ m v lasts = by do
-    begin [ "cell", "cells", "alive" ]
-    have [ "cell" ] [ "cell" ]
-        (first _ ⨾ first _ ⨾ ref_out ⦃B = G.runtime.builtins⦄ κ (RefCell T) m v)
-    update [ "cell", "alive" ] [ "cell", "alive" ]
-        (look_cell defines T shape κ τ m (pointer_of v) lasts)
-    β ← obtain "cell" itself
-    have [ "cell" ] [ "included", "flag" ] itself
-    z ← obtain "flag" itself
-    let s = sharing_of (concrete_of (RefCell T)) β (pointer_of v) z.0
-    have [ "included" ] [ "included", "longer" ] (included_twice _ _)
-    have [ "flag" ] [ "flag", "copy" ] (thread_cell_twice S.home 0 (fborrow β (fstate T s)))
-    update [ "longer", "copy", "cells", "alive" ] [ "word" ] (flag_opens T s τ lasts)
-    finish [ "included", "flag", "word" ] (choosing _ (β, z.0, z.1) itself)
+  writing_laws : (ν γ : ℕ) → Fractional (fwriting s ν γ)
+  writing_laws ν γ = record {
+    split = λ r. mono (atom_split _ _) (halve _ _ _ _) ⨾ interchange _ _ _ _;
+    join = λ r. interchange _ _ _ _ ⨾ mono (atom_join _ λ _. r) (rejoin _ _ _ _);
+  }
 
-  -- ---- Results
+  new_phase : (G : Assertion) (σ : Token)
+      → σ.lifetime ⊑ s.lifetime
+      → Update (world G) (content ∗ whole_phase ∗ alive σ) (readers 0 ∗ alive σ)
+  new_phase G σ live = by do
+    begin [ "content", "phase", "alive" ]
+    update [] [ "atom" ] (ghost _ new_atom)
+    update [] [ "keys" ] (new_counter _)
+    ν ← obtain "atom" itself
+    γ ← obtain "keys" itself
+    update [ "phase" ] [ "phase" ] (basic (change _ _ _ (pair (number ν) (number γ))))
+    have [ "atom", "phase", "keys" ] [ "counted" ] (assoc' _ _ _ ⨾ none_out (fphase s ν γ) γ)
+    update [ "content", "alive" ] [ "opened", "place" ] (borrow_open G σ any_value live)
+    x ← obtain "place" itself
+    have [ "place" ] [ "place" ] (place_lent x s.value T ⨾ alone)
+    update [ "opened", "place" ] [ "borrow", "later", "alive" ] (
+        lend_one G emp σ any_value (flent_place T whole x s.value)
+          (⊑_parent {a = ν} {α = s.lifetime}) (first _ ⨾ choosing _ x (lent_place x s.value T)))
+    update [ "borrow" ] [ "shared" ] (share _ _ T whole x s.value)
+    have [ "counted", "shared", "later" ] [ "state" ]
+        (choosing _ (ν, γ, x) itself ⨾ same (readers 0))
+    finish [ "state", "alive" ] itself
 
-  abbrev pub Meant : DataType → Type (𝓁 + 1)
-  Meant it = Defines it.head.id (owning_fields it S.declarations)
+  one_more_reader : (count : ℕ) → readers count ⊢ readers (suc count) ∗ a_reader
+  one_more_reader count = for_each λ z. by do
+    from [ "counted", "shared", "later" ]
+    have [ "counted" ] [ "counted", "piece" ]
+        (count_up {Φ = fphase s z.0 z.1} (phase_laws z.0 z.1) z.1 count)
+    have [ "shared" ] [ "shared", "mine" ] (shared_twice _ _ _ _)
+    have [ "counted", "shared", "later" ] [ "state" ] itself
+    exact [ "state", "piece", "mine" ] (mono (choosing _ z itself) (choosing _ z itself))
 
-  mod _ (G : Basics) (results : Meant result_type) (A E : Name) (m : Model) (v : Value) where
-    abbrev pub Result : Name
-    Result = types.result-Result-name A E
+  one_less_reader : (ν γ flag : ℕ) (b : Bool)
+      → when b flag ∗ piece (fphase s ν γ) γ
+        ⊢ exists λ (z : (left : ℕ) × (suc left ≡ flag) × (b ≡ false)). readers z.0
+  one_less_reader ν γ flag true = by do
+    from [ "writing", "piece" ]
+    z ← obtain "writing" itself
+    _ ← obtain "writing" (
+        first _ ⨾ some_left {Φ = fwriting s z.0 z.1} (writing_laws z.0 z.1) z.1 (4294967296 - flag))
+    _ ← obtain "piece" itself
+    clash ← learn [ "writing", "piece" ] (mono (second _) (first _ ⨾ second _) ⨾ agree _ _ _ _ _ _)
+    absurd cc
+  one_less_reader ν γ count false = by do
+    from [ "state", "piece" ]
+    z ← obtain "state" itself
+    have [ "state" ] [ "counted", "rest" ] itself
+    e ← learn [ "piece", "counted" ] (
+        mono itself (some_left {Φ = fphase s z.0 z.1} (phase_laws z.0 z.1) z.1 count)
+        ⨾ for_each_beside _ _ λ i.
+          comm _ _
+          ⨾ for_each_beside _ _ λ r.
+            comm _ _
+            ⨾ mono (first _ ⨾ second _) (second _)
+            ⨾ agree S.cells s.phase _ r (pair (number ν) (number γ))
+                (pair (number z.0) (number z.1)))
+    have [ "piece" ] [ "piece" ] (
+        along
+          (λ x.
+            piece (fphase s (number_of (left_of x)) (number_of (right_of x)))
+              (number_of (right_of x)))
+          e)
+    have [ "counted", "piece" ] [ "counted" ]
+        (count_down {Φ = fphase s z.0 z.1} (phase_laws z.0 z.1) z.1 count)
+    left ← obtain "counted" itself
+    exact [ "counted", "rest" ] (choosing _ (left.0, left.1, refl) (choosing _ z itself))
 
-    abbrev pub a_result : (variant : ℕ) → Assertion
-    a_result k = exists λ x.
-        own Result x (aggregate (concrete_of Result) k (to_values [ v ])) ∗ observed λ _. Unit {𝓁}
+  readers_end : readers 0 ⇛ content ∗ whole_phase
+  readers_end = by do
+    begin [ "state" ]
+    z ← obtain "state" itself
+    have [ "state" ] [ "counted", "_", "later" ] itself
+    have [ "counted" ] [ "atom", "phase" ]
+        (all_back {Φ = fphase s z.0 z.1} (phase_laws z.0 z.1) z.1)
+    update [ "atom" ] [ "dead" ] (basic (atom_ends _))
+    update [ "phase" ] [ "phase" ] (basic (change _ _ _ nil))
+    have [ "later", "dead" ] [ "content" ] (mono itself (dead_by_atom z.0 s.lifetime) ⨾ applied _)
+    finish [ "content", "phase" ] itself
 
-    pub ok_in : own A m v ⊢ a_result 0
-    ok_in =
-        let model = pair (number 0) (pair m nil) in
-        let value = aggregate (concrete_of Result) 0 (to_values [ v ]) in
-        let a = arguments_of Result in
-        alone
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_in result_type S.declarations a) model value
-            refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields result_type results a).closes model value
-        ⨾ choosing _ model (with_plain λ _. tt)
+  -- The value is lent, and no writer has a piece yet.
+  new_loan : (G : Assertion) (σ : Token)
+      → σ.lifetime ⊑ s.lifetime
+      → Update (world G) (content ∗ whole_phase ∗ alive σ) (
+          exists λ (z : ℕ × ℕ × ℕ × Model).
+            writers_at z.0 z.1 0 ∗ mean (fmut (z.0 ∷ s.lifetime) T (mut z.2 z.3) s.value) ∗ alive σ)
+  new_loan G σ live = by do
+    begin [ "content", "phase", "alive" ]
+    update [] [ "atom" ] (ghost _ new_atom)
+    update [] [ "keys" ] (new_counter _)
+    ν ← obtain "atom" itself
+    γ ← obtain "keys" itself
+    update [ "phase" ] [ "phase" ] (basic (change _ _ _ (while_writing ν γ)))
+    have [ "atom", "phase", "keys" ] [ "counted" ] (assoc' _ _ _ ⨾ none_out (fwriting s ν γ) γ)
+    update [ "content", "alive" ] [ "opened", "place" ] (borrow_open G σ any_value live)
+    x ← obtain "place" itself
+    update [ "place" ] [ "place" ] (name_place G T x s.value)
+    δ ← obtain "place" itself
+    have [ "place" ] [ "name", "referent" ] (mono itself alone)
+    update [ "opened", "referent" ] [ "borrow", "later", "alive" ] (
+        lend_one G emp σ any_value (freferent T δ s.value) (⊑_parent {a = ν} {α = s.lifetime})
+          (first _ ⨾ for_each λ y. choosing _ y (first _)))
+    have [ "counted", "later" ] [ "state" ] itself
+    have [ "name", "borrow" ] [ "value" ] itself
+    finish [ "state", "value", "alive" ] (choosing _ (ν, γ, δ, x) itself)
 
-    pub err_in : own E m v ⊢ a_result 1
-    err_in =
-        let model = pair (number 1) (pair m nil) in
-        let value = aggregate (concrete_of Result) 1 (to_values [ v ]) in
-        let a = arguments_of Result in
-        alone
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_in result_type S.declarations a) model value
-            refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields result_type results a).closes model value
-        ⨾ choosing _ model (with_plain λ _. tt)
+  one_more_writer :
+      (ν γ count : ℕ) → writers_at ν γ count ⊢ writers_at ν γ (suc count) ∗ exists (writers_piece ν)
+  one_more_writer ν γ count = by do
+    from [ "counted", "later" ]
+    have [ "counted" ] [ "counted", "piece" ]
+        (count_up {Φ = fwriting s ν γ} (writing_laws ν γ) γ count)
+    i ← obtain "piece" itself
+    have [ "counted", "later" ] [ "state" ] itself
+    exact [ "state", "piece" ]
+        (mono itself (choosing (writers_piece ν) (γ, i) (assoc _ _ _ ⨾ comm _ _)))
 
-  abbrev pub no_fields : Model
-  no_fields = pair (number 0) nil
+  -- A writer's piece shows that the flag counts writers, and whose.
+  with_its_writers : (ν : ℕ) (k : Piece) (flag : ℕ) (b : Bool)
+      → when b flag ∗ writers_piece ν k
+        ⊢ exists λ (_ : b ≡ true). writers_at ν k.0 (4294967296 - flag) ∗ writers_piece ν k
+  with_its_writers ν k flag true = by do
+    from [ "state", "piece" ]
+    z ← obtain "state" itself
+    let count = 4294967296 - flag
+    e ← learn [ "state", "piece" ] (
+        mono (first _ ⨾ some_left {Φ = fwriting s z.0 z.1} (writing_laws z.0 z.1) z.1 count)
+          (first _ ⨾ first _)
+        ⨾ for_each_beside _ _ λ r.
+          mono (second _) itself
+          ⨾ agree S.cells s.phase r (share_of k) (while_writing z.0 z.1) (while_writing ν k.0))
+    have [ "state" ] [ "state" ] (
+        along
+          (λ x.
+            writers_at (number_of (left_of (left_of x))) (number_of (right_of (left_of x))) count)
+          e)
+    exact [ "state", "piece" ] (choosing _ refl itself)
+  with_its_writers _ _ count false = by do
+    from [ "state", "writing", "_" ]
+    z ← obtain "state" itself
+    r ← obtain "state" (first _ ⨾ some_left {Φ = fphase s z.0 z.1} (phase_laws z.0 z.1) z.1 count)
+    clash ← learn [ "state", "writing" ] (mono (second _) (first _) ⨾ agree _ _ _ _ _ _)
+    absurd cc
 
-  pub read_error_in : (G : Basics)
-      → Meant read_error
-      → emp ⊢ own ReadError no_fields (aggregate (concrete_of ReadError) 0 no_values)
-  read_error_in G it =
-      let value = aggregate (concrete_of ReadError) 0 no_values in
-      let a = arguments_of ReadError in
-      data_in ⦃B = G.runtime.builtins⦄ (structure_in read_error S.declarations a) no_fields value
-        refl
-      ⨾ with_plain (λ _. tt)
-      ⨾ (owns_its_fields read_error it a).closes no_fields value
+  writers_end : (ν γ : ℕ) → writers_at ν γ 0 ⇛ content ∗ whole_phase
+  writers_end ν γ = by do
+    begin [ "counted", "later" ]
+    have [ "counted" ] [ "atom", "phase" ] (all_back {Φ = fwriting s ν γ} (writing_laws ν γ) γ)
+    update [ "atom" ] [ "dead" ] (basic (atom_ends _))
+    update [ "phase" ] [ "phase" ] (basic (change _ _ _ nil))
+    have [ "later", "dead" ] [ "content" ] (mono itself (dead_by_atom ν s.lifetime) ⨾ applied _)
+    finish [ "content", "phase" ] itself
 
-  pub write_error_in : (G : Basics)
-      → Meant write_error
-      → emp ⊢ own WriteError no_fields (aggregate (concrete_of WriteError) 0 no_values)
-  write_error_in G it =
-      let value = aggregate (concrete_of WriteError) 0 no_values in
-      let a = arguments_of WriteError in
-      data_in ⦃B = G.runtime.builtins⦄ (structure_in write_error S.declarations a) no_fields value
-        refl
-      ⨾ with_plain (λ _. tt)
-      ⨾ (owns_its_fields write_error it a).closes no_fields value
+  as_many_writers : (ν γ count : ℕ) → writers_at ν γ 0 ⊢ writers_at ν γ count
+  as_many_writers _ _ zero = itself
+  as_many_writers ν γ (suc n) = as_many_writers ν γ n ⨾ one_more_writer ν γ n ⨾ first _
 
-  -- ---- A guard's fields
+  with_as_many : (count : ℕ) → readers 0 ⊢ readers count
+  with_as_many zero = itself
+  with_as_many (suc n) = with_as_many n ⨾ one_more_reader n ⨾ first _
 
-  mod _ (c : Concrete) (q : Share) (p : Pointer) (s : Sharing)
-      (fields : IsVariant c (hides_niche c) 0 [ raw_pointer_type, non_null_type ]) where
-    abbrev guard_at : Assertion
-    guard_at = points c q p (guard_value c s)
+  -- A cell may be shared with any flag, since its guards may have been forgotten.
+  pub any_flag : (G : Assertion) (σ : Token)
+      → σ.lifetime ⊑ s.lifetime
+      → (flag : ℕ)
+      → Update (world G) (content ∗ whole_phase ∗ alive σ) (mean (by_flag T s flag) ∗ alive σ)
+  any_flag G σ live flag =
+      elim (leb max_writers flag)
+        as (λ b. Update (world G) (content ∗ whole_phase ∗ alive σ) (when b flag ∗ alive σ)) [
+          | true ↦
+              new_loan G σ live
+              ▸ entailed (
+                  for_each λ z.
+                    mono
+                      (as_many_writers z.0 z.1 (4294967296 - flag) ⨾ choosing _ (z.0, z.1) itself)
+                      (second _))
+          | false ↦ new_phase G σ live ▸ entailed (mono (with_as_many flag) itself)
+        ]
 
-    flag_of_guard :
-        let field = points raw_pointer_type q (field_pointer c 0 0 p) (ptr s.flag) in
-        guard_at ⊢ field ∗ (field -∗ guard_at)
-    flag_of_guard =
-        points_field _ _ fields (ptr s.flag, (ptr s.value, tt)) 0 refl
-        ⨾ mono itself (picking _ (ptr s.flag))
+  -- ---- The steps
 
-    value_of_guard :
-        let field = points non_null_type q (field_pointer c 0 1 p) (ptr s.value) in
-        guard_at ⊢ field ∗ (field -∗ guard_at)
-    value_of_guard =
-        points_field _ _ fields (ptr s.flag, (ptr s.value, tt)) 1 refl
-        ⨾ mono itself (picking _ (ptr s.value))
+  as_readers : (flag : ℕ) → flag < max_writers → mean (by_flag T s flag) ⊢ readers flag
+  as_readers flag small = let e : leb max_writers flag ≡ false = grind in along (λ b. when b flag) e
 
-  -- ---- The cell
+  from_readers : (flag : ℕ) → flag < max_writers → readers flag ⊢ mean (by_flag T s flag)
+  from_readers flag small =
+      let e : false ≡ leb max_writers flag = grind in along (λ b. when b flag) e
 
-  pub cell-ref_cell-impl-RefCell-T-new-by_hand : goals.cell-ref_cell-impl-RefCell-T-new
-  cell-ref_cell-impl-RefCell-T-new-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-RefCell-T-new-contract in
-      let all = goals.cell-ref_cell-impl-RefCell-T-new-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-RefCell-T-new
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) _ _ _ _. do
-          let T = g.T.name
-          let it =
-              is_flagged (has contracts.cell-ref_cell-RefCell-ownership refl) T (shape_in K T refl)
-          assigning refl
-          assigning refl
-          assigning refl
-          returning refl
-          let made =
-              flagged_value (concrete_of (RefCell T)) (concrete_of T) (a_u32 0)
-                (first_value a.values)
-          leaving [ "pre" ] refl (
-              choosing _ nil
-                (first _ ⨾ first _ ⨾ it.packs nil (left_of a.models) made ⨾ with_plain λ _. tt))
+  from_writers : (ν γ count flag : ℕ)
+      → max_writers ≤ flag
+      → count ≡ 4294967296 - flag
+      → writers_at ν γ count ⊢ mean (by_flag T s flag)
+  from_writers ν γ count flag large is_count =
+      let e : true ≡ leb max_writers flag = grind in
+      along (writers_at ν γ) is_count
+      ⨾ choosing _ (ν, γ) itself
+      ⨾ same (when true flag)
+      ⨾ along (λ b. when b flag) e
 
-  pub cell-ref_cell-impl-RefCell-T-into_inner-by_hand :
-      goals.cell-ref_cell-impl-RefCell-T-into_inner
-  cell-ref_cell-impl-RefCell-T-into_inner-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-RefCell-T-into_inner-contract in
-      let all = goals.cell-ref_cell-impl-RefCell-T-into_inner-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-RefCell-T-into_inner
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) _ _ _ _. do
-          let T = g.T.name
-          let c = concrete_of (RefCell T)
-          let shape = shape_in K T refl
-          let it = is_flagged (has contracts.cell-ref_cell-RefCell-ownership refl) T shape
-          typed ← typing 0 refl
-          (flag, value, is) ←
-              obtain "pre"
-                (first _
-                  ⨾ first _
-                  ⨾ taken_apart (unpacking it) (left_of a.models) (first_value a.values) typed)
-          rewriting 0 refl (sym is)
-          p ← reserving "self" "storage" refl
-          storing "self" refl itself
-          let inner = in_cell (cell_of (concrete_of T)) value
-          loading_from whole value (room c p) "self" refl (
-              points_field whole p (the_variant shape.fields 0 refl)
-                (in_cell (cell_of word_type) flag, (inner, tt)) 1 refl
-              ⨾ mono
-                  (points_field whole _ (the_variant (cell_fields shape (concrete_of T)) 0 refl)
-                    (value, tt) 0 refl)
-                  (picking _ inner)
-              ⨾ assoc _ _ _
-              ⨾ mono itself (
-                  assuming _ _ _ (
-                    mono (comm _ _) itself
-                    ⨾ assoc _ _ _
-                    ⨾ mono itself (mono (picking _ value) itself ⨾ applied _)
-                    ⨾ applied _
-                    ⨾ points_room _ _ _)))
-          past_copies refl
-          returning refl
-          releasing "self" "storage" refl itself
-          leaving [ "pre" ] refl (for_each λ x. choosing _ x (with_plain λ _. tt))
+  pub starts_reading : (count : ℕ)
+      → count + 1 < max_writers
+      → mean (by_flag T s count) ⊢ mean (by_flag T s (count + 1)) ∗ a_reader
+  starts_reading count small =
+      let more : suc count ≡ count + 1 = omega in
+      as_readers count omega
+      ⨾ one_more_reader count
+      ⨾ mono (along readers more ⨾ from_readers (count + 1) small) itself
 
-  pub cell-ref_cell-impl-Drop-for-RefCell-T-drop-by_hand :
-      goals.cell-ref_cell-impl-Drop-for-RefCell-T-drop
-  cell-ref_cell-impl-Drop-for-RefCell-T-drop-by_hand G B g uses met _ =
-      let all = goals.cell-ref_cell-impl-Drop-for-RefCell-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let T = g.T.name in
-      let it =
-        is_flagged (has contracts.cell-ref_cell-RefCell-ownership refl) T (shape_in K T refl) in
-      implementing_listed src.cell-ref_cell-impl-Drop-for-RefCell-T-drop
-        [ concrete_of T, g.T-Drop-witness ]
-        contracts.cell-ref_cell-impl-Drop-for-RefCell-T-drop-contract none B g K refl refl
-        λ _ (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let cells = has contracts.cell-UnsafeCell-ownership refl
-          let c = concrete_of (RefCell T)
-          let p = pointer_of (first_value a.values)
-          let defines = has contracts.cell-ref_cell-RefCell-ownership refl
-          have [ "pre" ] [ "self", "clauses" ]
-              (mono (first _ ⨾ unpinned _ _ _ p defines λ _. refl) itself)
-          (flag, value, m, is_place) ←
-              obtain "self" (into_cells (unpacking it) (left_of a.models) p)
-          have [ "self" ] [ "flag", "value", "padding" ] itself
-          addressing refl is_place
-          let w = witness_of _ (to_args [ word_type ])
-          _ ←
-              invoking τ t (drops_number G B u32 w all uses refl refl refl refl)
-                (passing_in [] [ scalar_model flag ] [ ptr (flag_of c p) ]) [ "flag" ] "flag" refl
-                (⊑_meet ⊑_static ⊑_static) (passed_on B t _ suits) (calls_down B 2)
-                (number_to_drop G B u32 w cells _ flag)
-          addressing refl is_place
-          let bounds = all_met_above G B.wanted.is_total
-            (contracts.cell-ref_cell-impl-Drop-for-RefCell-T-drop-contract.at_generics S.declarations g).constraints
-            (to_height B B.witnesses.during 0 ⊑_refl) met
-          _ ←
-              invoking τ t
-                (declared_at B.wanted (
-                  called G drop_cell (cell_generics g.T g.T-Drop-witness g.T-Drop) (bound_floor B 0)
-                    (has (calls_function drop_cell) refl) tt bounds))
-                (passing_in [] [ m ] [ ptr (content_of c p) ]) [ "value", "clauses" ] "value" refl
-                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
-                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
-                (mono (cell_to_drop cells T m _ value) (
-                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
-                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
-                      (λ _ it. it), tt)))
-          have [ "flag", "value", "padding" ] [ "room" ] (
-              mono (for_each λ _. first _ ⨾ first _) (mono (for_each λ _. first _ ⨾ first _) itself)
-              ⨾ rooms_room p (the_variant it.shape.fields 0 refl))
-          returning refl
-          leaving [ "room" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono itself (scalar_owned G Ty.unit unit)
-                ⨾ with_clause λ _. tt))
+  pub stops_reading : (ν γ count : ℕ)
+      → mean (by_flag T s count) ∗ piece (fphase s ν γ) γ
+        ⊢ exists λ (_ : 1 ≤ count). mean (by_flag T s (count - 1))
+  stops_reading ν γ count =
+      one_less_reader ν γ count (leb max_writers count)
+      ⨾ for_each λ (left, is_less, are_readers).
+        let is_new : left ≡ count - 1 = omega only is_less in
+        let has_one : 1 ≤ count = omega only is_less in
+        let small : left < max_writers = grind only (is_less, are_readers) in
+        choosing _ has_one (from_readers left small ⨾ along (λ k. mean (by_flag T s k)) is_new)
 
-  pub cell-ref_cell-impl-RefCell-T-get_mut-by_hand : goals.cell-ref_cell-impl-RefCell-T-get_mut
-  cell-ref_cell-impl-RefCell-T-get_mut-by_hand G B g uses _ _ =
-      let f = contracts.cell-ref_cell-impl-RefCell-T-get_mut-contract in
-      let all = goals.cell-ref_cell-impl-RefCell-T-get_mut-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let T = g.T.name in
-      let it =
-        is_flagged (has contracts.cell-ref_cell-RefCell-ownership refl) T (shape_in K T refl) in
-      implementing src.cell-ref_cell-impl-RefCell-T-get_mut [ concrete_of T ]
-        (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let lasts = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
-          naming_pointer 0 refl as_raw
-          have [ "pre" ] [ "cell" ] (first _ ⨾ first _)
-          update [ "cell", "alive" ] [ "value" ] (
-              content_mut ⦃B = G.runtime.builtins⦄ it τ lasts (left_of a.models)
-                (first_value a.values))
-          (m, is_place) ← obtain "value" itself
-          have [ "value" ] [ "value", "alive" ] itself
-          addressing refl is_place
-          past_copies refl
-          addressing_part refl refl (content_is_reference it.shape is_place)
-          past_copies refl
-          returning refl
-          leaving [ "value" ] refl (choosing _ m (with_plain λ _. tt))
+  pub starts_writing : (σ : Token)
+      → σ.lifetime ⊑ s.lifetime
+      → mean (by_flag T s 0) ∗ alive σ ⇛ mean (by_flag T s writing) ∗ a_writer ∗ alive σ
+  starts_writing σ live = by do
+    begin [ "state", "alive" ]
+    update [ "state" ] [ "content", "phase" ] readers_end
+    update [ "content", "phase", "alive" ] [ "all" ] (new_loan emp σ live)
+    (ν, γ, δ, x) ← obtain "all" itself
+    have [ "all" ] [ "state", "value", "alive" ] itself
+    have [ "state" ] [ "state", "piece" ] (one_more_writer ν γ 0)
+    k ← obtain "piece" itself
+    have [ "piece" ] [ "writer", "atom" ] itself
+    have [ "state" ] [ "state" ] (from_writers ν γ 1 writing omega omega)
+    have [ "writer", "atom", "value" ] [ "writer" ] (choosing _ (ν, δ, k, x) itself ⨾ same a_writer)
+    finish [ "state", "writer", "alive" ] itself
 
-  pub cell-ref_cell-impl-RefCell-T-try_borrow-by_hand :
-      goals.cell-ref_cell-impl-RefCell-T-try_borrow
-  cell-ref_cell-impl-RefCell-T-try_borrow-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-RefCell-T-try_borrow-contract in
-      let all = goals.cell-ref_cell-impl-RefCell-T-try_borrow-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-RefCell-T-try_borrow
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ t during _. do
-          let T = g.T.name
-          let κ = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left κ B.witnesses.during)
-          let c = concrete_of (RefCell T)
-          let p = pointer_of (first_value a.values)
-          let shape = shape_in K T refl
-          naming_pointer 0 refl as_raw
-          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
-          update [ "pre", "cells", "alive" ] [ "cell" ]
-              (cell_opens _ _ G (has contracts.cell-ref_cell-RefCell-ownership refl) T shape τ _ _ lasts)
-          (β, φ, is_place) ← obtain "cell" itself
-          have [ "cell" ] [ "included", "flag", "word" ] itself
-          let s = sharing_of c β p φ
-          (count, _, σ, _) ← obtain "word" itself
-          have [ "word" ] [ "word", "state", "spare", "close" ] itself
-          let Guard = types.cell-ref_cell-Ref-name κ T
-          let results = has (fields_use result_type) refl
-          let refused =
-              read_error_in G (has (fields_use read_error) refl)
-              ⨾ err_in G results Guard ReadError no_fields _
-          addressing refl is_place
-          past_copies refl
-          loading whole (a_u32 count) "word" refl itself
-          assigning refl
-          has_room ← branching refl λ _. do
-            assigning refl
-            assigning refl
-            returning refl
-            update [ "close", "word", "state", "spare" ] [ "cells", "alive" ] (flag_closes T s count σ)
-            have [ "thread", "cells" ] [ "thread" ] (applied _)
-            leaving [] refl refused
-          let small = below_max count has_room
-          let more = u32_fits (count + 1) (omega only small)
-          computing refl (in_range_if {t = u32} {n = pos (count + 1)} more)
-          storing "word" refl (points_room _ _ _)
-          have [ "state" ] [ "state", "reader" ] (starts_reading T s count small)
-          update [ "close", "word", "state", "spare" ] [ "cells", "alive" ] (flag_closes T s (count + 1) σ)
-          have [ "thread", "cells" ] [ "thread" ] (applied _)
-          (ν, γ, m) ← obtain "reader" itself
-          addressing refl is_place
-          past_copies refl
-          addressing_part refl refl (content_is_reference shape is_place)
-          assigning refl
-          assigning refl
-          returning refl
-          leaving [ "included", "flag", "reader" ] refl (
-              choosing _ (s, ν, γ, refl) (mono itself (mono (choosing₁ _ (T, s.value) itself)
-                (mono itself (shared_shorter _ _ _ (meet_left (ν ∷ s.lifetime) κ)))))
-              ⨾ reader_in (has contracts.cell-ref_cell-Ref-ownership refl) (concrete_of Guard)
-                  κ T m (guard_value (concrete_of Guard) s)
-              ⨾ ok_in G results Guard ReadError _ _)
+  pub splits_writer : (ν : ℕ) (k : Piece) (flag : ℕ)
+      → max_writers < flag
+      → flag ≤ writing
+      → mean (by_flag T s flag) ∗ writers_piece ν k
+        ⊢ mean (by_flag T s (flag - 1)) ∗ exists (writers_piece ν) ∗ writers_piece ν k
+  splits_writer ν k flag has_room fits = by do
+    from [ "both" ]
+    _ ← obtain "both" (with_its_writers ν k flag (leb max_writers flag))
+    have [ "both" ] [ "state", "piece" ] itself
+    have [ "state" ] [ "state", "other" ] (one_more_writer ν k.0 (4294967296 - flag))
+    have [ "state" ] [ "state" ] (
+        from_writers ν k.0 (suc (4294967296 - flag)) (flag - 1) (omega only has_room)
+          (omega only (has_room, fits)))
+    exact [ "state", "other", "piece" ] itself
 
-  pub cell-ref_cell-impl-RefCell-T-try_borrow_mut-by_hand :
-      goals.cell-ref_cell-impl-RefCell-T-try_borrow_mut
-  cell-ref_cell-impl-RefCell-T-try_borrow_mut-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-RefCell-T-try_borrow_mut-contract in
-      let all = goals.cell-ref_cell-impl-RefCell-T-try_borrow_mut-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-RefCell-T-try_borrow_mut
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ t during _. do
-          let T = g.T.name
-          let κ = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left κ B.witnesses.during)
-          let c = concrete_of (RefCell T)
-          let p = pointer_of (first_value a.values)
-          let shape = shape_in K T refl
-          naming_pointer 0 refl as_raw
-          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
-          update [ "pre", "cells", "alive" ] [ "cell" ]
-              (cell_opens _ _ G (has contracts.cell-ref_cell-RefCell-ownership refl) T shape τ _ _ lasts)
-          (β, φ, is_place) ← obtain "cell" itself
-          have [ "cell" ] [ "included", "flag", "word" ] itself
-          let s = sharing_of c β p φ
-          (count, _, σ, live) ← obtain "word" itself
-          have [ "word" ] [ "word", "state", "spare", "close" ] itself
-          let Guard = types.cell-ref_cell-RefMut-name κ T
-          let results = has (fields_use result_type) refl
-          addressing refl is_place
-          past_copies refl
-          loading whole (a_u32 count) "word" refl itself
-          assigning refl
-          is_free ← branching refl λ _. do
-            assigning refl
-            assigning refl
-            returning refl
-            update [ "close", "word", "state", "spare" ] [ "cells", "alive" ] (flag_closes T s count σ)
-            have [ "thread", "cells" ] [ "thread" ] (applied _)
-            leaving [] refl (
-                write_error_in G (has (fields_use write_error) refl)
-                ⨾ err_in G results Guard WriteError _ _)
-          let is_unused : count ≡ 0 = grind
-          storing "word" refl (points_room _ _ _)
-          have [ "state" ] [ "state" ] (along (λ flag. mean (by_flag T s flag)) is_unused)
-          update [ "state", "spare" ] [ "state", "writer", "spare" ] (starts_writing T s σ live)
-          update [ "close", "word", "state", "spare" ] [ "cells", "alive" ] (flag_closes T s writing σ)
-          have [ "thread", "cells" ] [ "thread" ] (applied _)
-          (ν, δ, k, m) ← obtain "writer" itself
-          addressing refl is_place
-          past_copies refl
-          addressing_part refl refl (content_is_reference shape is_place)
-          assigning refl
-          assigning refl
-          returning refl
-          leaving [ "included", "flag", "writer" ] refl (
-              choosing _ (s, ν, δ, k, refl)
-                (mono itself (
-                  mono (choosing₁ _ (T, s.value) itself) (
-                    mono itself (
-                      mono itself (
-                        mono itself (
-                          borrow_shorter (freferent T δ s.value)
-                            (meet_left (ν ∷ s.lifetime) κ)))))))
-              ⨾ writer_in (has contracts.cell-ref_cell-RefMut-ownership refl) (concrete_of Guard) T
-                  κ m (guard_value (concrete_of Guard) s)
-              ⨾ ok_in G results Guard WriteError _ _)
+  pub stops_writing : (σ : Token)
+      → σ.lifetime ⊑ s.lifetime
+      → (ν : ℕ) (k : Piece) (flag : ℕ)
+      → mean (by_flag T s flag) ∗ mean (fwriter s ν k) ∗ mean (fatom_part ν k) ∗ alive σ
+        ⇛ mean (by_flag T s ((flag + 1) % 4294967296)) ∗ alive σ
+  stops_writing σ live ν k flag = by do
+    begin [ "state", "writer", "atom", "alive" ]
+    have [ "state", "writer", "atom" ] [ "both" ] (with_its_writers ν k flag (leb max_writers flag))
+    are_writers ← obtain "both" itself
+    have [ "both" ] [ "state", "piece" ] itself
+    have [ "state" ] [ "counted", "later" ] itself
+    have [ "piece" ] [ "piece" ]
+        (comm _ _ ⨾ assoc' _ _ _ ⨾ choosing _ k.1 itself ⨾ same (piece (fwriting s ν k.0) k.0))
+    have [ "counted", "piece" ] [ "counted" ]
+        (count_down {Φ = fwriting s ν k.0} (writing_laws ν k.0) k.0 (4294967296 - flag))
+    (left, is_less) ← obtain "counted" itself
+    have [ "counted", "later" ] [ "state" ] itself
+    update [ "state", "alive" ] [ "all" ] (with_left left (grind only are_writers) is_less)
+    finish [ "all" ] itself
+    where
+      with_left : (left : ℕ)
+          → max_writers ≤ flag
+          → suc left ≡ 4294967296 - flag
+          → writers_at ν k.0 left ∗ alive σ ⇛ mean (by_flag T s ((flag + 1) % 4294967296)) ∗ alive σ
+      with_left zero _ is_last = by do
+        begin [ "state", "alive" ]
+        let is_unused : 0 ≡ (flag + 1) % 4294967296 = omega only is_last
+        update [ "state" ] [ "content", "phase" ] (writers_end ν k.0)
+        update [ "content", "phase", "alive" ] [ "state", "alive" ] (new_phase emp σ live)
+        finish [ "state", "alive" ] (mono (along (λ n. mean (by_flag T s n)) is_unused) itself)
+      with_left (suc n) large is_less = entailed (
+          mono
+            (from_writers ν k.0 (suc n) ((flag + 1) % 4294967296) (omega only (large, is_less))
+              (omega only (large, is_less)))
+            itself)
 
-  -- ---- The guards
+  -- ---- Opening the flag
 
-  pub cell-ref_cell-impl-Drop-for-Ref-T-drop-by_hand : goals.cell-ref_cell-impl-Drop-for-Ref-T-drop
-  cell-ref_cell-impl-Drop-for-Ref-T-drop-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-Drop-for-Ref-T-drop-contract in
-      let all = goals.cell-ref_cell-impl-Drop-for-Ref-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-Drop-for-Ref-T-drop
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ t during _. do
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let lasts =
-              ⊑_trans during (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          let c = concrete_of (types.cell-ref_cell-Ref-name κ T)
-          let defines = has contracts.cell-ref_cell-Ref-ownership refl
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          naming_pointer 0 refl as_raw
-          v ← obtain "pre" (
-              first _
-              ⨾ first _
-              ⨾ unpinned c (reader_arguments c κ T) m p defines λ _. refl)
-          have [ "pre" ] [ "bytes", "guard" ] itself
-          (s, ν, γ, is) ← obtain "guard" (reader_out defines c κ T m v)
-          have [ "guard" ] [ "included", "flag", "piece", "_" ] itself
-          made ← obtain₁ "flag" itself
-          let U = made.0
-          let cell : Sharing = record s { value = made.1 }
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points c whole p) (sym is)
-              ⨾ flag_of_guard c whole p s (known_variant K c 0 refl))
-          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
-          update [ "included", "flag", "cells", "alive" ] [ "word" ] (flag_opens U cell τ lasts)
-          (count, fits, σ, _) ← obtain "word" itself
-          have [ "word" ] [ "word", "state", "spare", "close" ] itself
-          have [ "state", "piece" ] [ "state" ] (stops_reading U cell ν γ count)
-          has_one ← obtain "state" itself
-          loading whole (a_u32 count) "word" refl itself
-          computing refl (one_less count has_one fits)
-          storing "word" refl (points_room _ _ _)
-          update [ "close", "word", "state", "spare" ] [ "cells", "alive" ] (flag_closes U cell (count - 1) σ)
-          have [ "thread", "cells" ] [ "thread" ] (applied _)
-          returning refl
-          leaving [ "bytes" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono (points_room _ _ _) (scalar_owned G Ty.unit unit)
-                ⨾ with_clause λ _. tt))
+  -- It comes with a token for the lifetime that the cell was shared for, and the way to close it.
+  abbrev pub open_flag : Token → Assertion
+  open_flag τ = exists λ (z : (flag : ℕ) × flag ≤ writing × (σ : Token) × σ.lifetime ⊑ s.lifetime).
+      points word_type whole s.flag (a_u32 z.0)
+      ∗ mean (by_flag T s z.0)
+      ∗ alive z.2
+      ∗ step_to (world emp) (mean (fstate T s) ∗ alive z.2) (cells_except S.home [] ∗ alive τ)
 
-  pub cell-ref_cell-impl-Drop-for-RefMut-T-drop-by_hand :
-      goals.cell-ref_cell-impl-Drop-for-RefMut-T-drop
-  cell-ref_cell-impl-Drop-for-RefMut-T-drop-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-Drop-for-RefMut-T-drop-contract in
-      let all = goals.cell-ref_cell-impl-Drop-for-RefMut-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-Drop-for-RefMut-T-drop
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ t during _. do
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let lasts =
-              ⊑_trans during (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          let c = concrete_of (types.cell-ref_cell-RefMut-name κ T)
-          let defines = has contracts.cell-ref_cell-RefMut-ownership refl
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          naming_pointer 0 refl as_raw
-          v ←
-              obtain "pre"
-                (first _ ⨾ first _ ⨾ unpinned c (writer_arguments c κ T) m p defines λ _. refl)
-          have [ "pre" ] [ "bytes", "guard" ] itself
-          (s, ν, _, k, is) ← obtain "guard" (writer_out defines c T κ m v)
-          have [ "guard" ] [ "included", "flag", "writer", "atom", "_" ] itself
-          made ← obtain₁ "flag" itself
-          let U = made.0
-          let cell : Sharing = record s { value = made.1 }
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points c whole p) (sym is)
-              ⨾ flag_of_guard c whole p s (known_variant K c 0 refl))
-          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
-          update [ "included", "flag", "cells", "alive" ] [ "word" ] (flag_opens U cell τ lasts)
-          (flag, _, σ, live) ← obtain "word" itself
-          have [ "word" ] [ "word", "state", "spare", "close" ] itself
-          loading whole (a_u32 flag) "word" refl itself
-          computing refl (one_more flag)
-          storing "word" refl (points_room _ _ _)
-          update [ "state", "writer", "atom", "spare" ] [ "state", "spare" ]
-              (stops_writing U cell σ live ν k flag)
-          update [ "close", "word", "state", "spare" ] [ "cells", "alive" ]
-              (flag_closes U cell ((flag + 1) % 4294967296) σ)
-          have [ "thread", "cells" ] [ "thread" ] (applied _)
-          returning refl
-          leaving [ "bytes" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono (points_room _ _ _) (scalar_owned G Ty.unit unit)
-                ⨾ with_clause λ _. tt))
+  pub flag_opens : {κ : Lifetime} (τ : Token)
+      → τ.lifetime ⊑ κ
+      → included κ s.lifetime ∗ mean (fflag T s) ∗ cells_except S.home [] ∗ alive τ ⇛ open_flag τ
+  flag_opens τ lasts = by do
+    begin [ "included", "flag", "cells", "alive" ]
+    have [ "included" ] [ "included", "copy" ] (included_twice _ _)
+    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
+    update [ "copy", "spare" ] [ "spare" ] (on_borrows emp (extend s.lifetime (halved τ) lasts))
+    σ ← obtain "spare" itself
+    have [ "spare" ] [ "spare", "back" ] itself
+    update [ "included", "flag", "cells", "alive" ] [ "state", "in use", "cells" ]
+        (cell_open S.home 0 s.lifetime (fstate T s) (halved τ) [] refl lasts)
+    flag ← obtain "state" itself
+    have [ "state" ] [ "word", "state" ] itself
+    typed ← learn [ "word" ] (points_typed _ _ _ _)
+    let in_range = (typed_int typed).1
+    let fits : flag ≤ writing = grind
+    have [ "in use", "cells", "back" ] [ "close" ] (
+        putting_off {W = world emp} {Q = cells_except S.home [] ∗ alive τ} _
+          (mean (fstate T s) ∗ alive σ.0)
+          (by do
+            begin [ "kept", "state", "spare" ]
+            have [ "kept" ] [ "in use", "cells", "back" ] itself
+            update [ "back", "spare" ] [ "spare" ] (on_borrows emp (resuming _))
+            update [ "in use", "state", "cells" ] [ "cells", "alive" ]
+                (cell_close S.home 0 s.lifetime (fstate T s) (halved τ) [] refl)
+            finish [ "cells", "alive", "spare" ] (mono itself (alive_join τ))))
+    finish [ "word", "state", "spare", "close" ] (choosing _ (flag, fits, σ.0, σ.1) itself)
 
-  pub cell-ref_cell-impl-Deref-for-Ref-T-deref-by_hand :
-      goals.cell-ref_cell-impl-Deref-for-Ref-T-deref
-  cell-ref_cell-impl-Deref-for-Ref-T-deref-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-Deref-for-Ref-T-deref-contract in
-      let all = goals.cell-ref_cell-impl-Deref-for-Ref-T-deref-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-Deref-for-Ref-T-deref
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let T = g.T.name
-          let α = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left α B.witnesses.during)
-          let c = concrete_of (types.cell-ref_cell-Ref-name g.lifetime-0 T)
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          naming_pointer 0 refl as_raw
-          have [ "pre" ] [ "guard" ] (
-              first _
-              ⨾ first _
-              ⨾ ref_out ⦃B = G.runtime.builtins⦄ α (Reader c g.lifetime-0 T)
-                  m (first_value a.values))
-          update [ "guard", "alive" ] [ "guard", "alive" ] (
-              look_reader (has contracts.cell-ref_cell-Ref-ownership refl) c T
-                τ m p lasts facts.1.3.0)
-          s ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "value" ] itself
-          update [ "bytes", "alive" ] [ "bytes" ] (read_open _ τ c p (guard_value c s) lasts)
-          q ← obtain "bytes" itself
-          have [ "bytes" ] [ "opened", "bytes" ] itself
-          let field = value_of_guard c q p s (known_variant K c 0 refl)
-          loading_from _ _ _ "bytes" refl field
-          update [ "opened", "bytes" ] [ "alive" ]
-              (read_close emp α τ (fpoints c q p (guard_value c s)))
-          returning refl
-          leaving [ "value" ] refl (
-              choosing _ m (
-                ref_in ⦃B = G.runtime.builtins⦄ α T m (ptr s.value)
-                ⨾ with_clause λ _. refl))
-
-  pub cell-ref_cell-impl-Deref-for-RefMut-T-deref-by_hand :
-      goals.cell-ref_cell-impl-Deref-for-RefMut-T-deref
-  cell-ref_cell-impl-Deref-for-RefMut-T-deref-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-Deref-for-RefMut-T-deref-contract in
-      let all = goals.cell-ref_cell-impl-Deref-for-RefMut-T-deref-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-Deref-for-RefMut-T-deref
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let T = g.T.name
-          let α = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left α B.witnesses.during)
-          let c = concrete_of (types.cell-ref_cell-RefMut-name g.lifetime-0 T)
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          naming_pointer 0 refl as_raw
-          have [ "pre" ] [ "guard" ] (
-              first _
-              ⨾ first _
-              ⨾ ref_out ⦃B = G.runtime.builtins⦄ α (Writer c g.lifetime-0 T) m
-                  (first_value a.values))
-          update [ "guard", "alive" ] [ "guard", "alive" ] (
-              look_writer (has contracts.cell-ref_cell-RefMut-ownership refl) c T τ m p
-                lasts facts.1.3.0)
-          s ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "value" ] itself
-          update [ "bytes", "alive" ] [ "bytes" ] (read_open _ τ c p (guard_value c s) lasts)
-          q ← obtain "bytes" itself
-          have [ "bytes" ] [ "opened", "bytes" ] itself
-          let field = value_of_guard c q p s (known_variant K c 0 refl)
-          is_reference ← learn [ "bytes" ] (field ⨾ first _ ⨾ points_typed _ _ _ _)
-          past_copies refl
-          loading_from _ _ _ "bytes" refl field
-          past_copies refl
-          addressing_part refl refl is_reference
-          past_copies refl
-          update [ "opened", "bytes" ] [ "alive" ]
-              (read_close emp α τ (fpoints c q p (guard_value c s)))
-          returning refl
-          leaving [ "value" ] refl (
-              choosing _ m (
-                ref_in ⦃B = G.runtime.builtins⦄ α T m (ptr s.value)
-                ⨾ with_clause λ _. refl))
-
-  pub cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut-by_hand :
-      goals.cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut
-  cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut-by_hand G B g uses met _ =
-      let f = contracts.cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut-contract in
-      let all = goals.cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      implementing src.cell-ref_cell-impl-DerefMut-for-RefMut-T-deref_mut
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let T = g.T.name
-          let lasts = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
-          let c = concrete_of (types.cell-ref_cell-RefMut-name g.lifetime-0 T)
-          let self = left_of a.models
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          naming_pointer 0 refl as_raw
-          have [ "pre" ] [ "guard" ] (first _ ⨾ first _)
-          update [ "guard", "alive" ] [ "guard" ] (
-              lend_value (has contracts.cell-ref_cell-RefMut-ownership refl) c T
-                ⦃B = G.runtime.builtins⦄ τ lasts facts.1.3.0 self (first_value a.values))
-          s ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "later" ] itself
-          let field =
-              value_of_guard c whole (pointer_of (first_value a.values)) s
-                (known_variant K c 0 refl)
-          is_reference ← learn [ "bytes" ] (field ⨾ first _ ⨾ points_typed _ _ _ _)
-          past_copies refl
-          loading_from _ _ _ "bytes" refl field
-          past_copies refl
-          addressing_part refl refl is_reference
-          past_copies refl
-          update [ "later", "bytes" ] [ "value", "alive" ] (resuming _)
-          returning refl
-          leaving [ "value" ] refl (
-              for_each λ ε. choosing _ (mut ε (mut_now self)) (
-                mono itself (
-                  to_clause λ π ends_so. record {
-                    value = refl;
-                    unnamed-2 = ap (g.T.decode π) ends_so;
-                  })))
+  pub flag_closes : {Q : Assertion} (flag : ℕ) (σ : Token)
+      → step_to (world emp) (mean (fstate T s) ∗ alive σ) Q
+          ∗ points word_type whole s.flag (a_u32 flag)
+          ∗ mean (by_flag T s flag)
+          ∗ alive σ
+        ⇛ Q
+  flag_closes flag σ =
+      entailed (mono itself (assoc' _ _ _ ⨾ mono (choosing _ flag itself) itself))
+      ▸ resuming (mean (fstate T s) ∗ alive σ)

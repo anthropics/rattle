@@ -1,69 +1,113 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `option.rt`.
+-- Parsing integers.
 from RattleGenerated.Prelude use ThisTarget
-mod Option {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.core.contracts {𝓁} as contracts
+mod Parse {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.core.crate.needs {𝓁} as needs
-from RattleGenerated.Logic.Contents {𝓁} use OptionEnds, OptionPanics
-from RattleSep.Statements.Floats {𝓁} use chosen
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.crate.proofs.Values.Text.Str {𝓁} use drop_at
+from Rattle.core.specs.Text.Char use digit_value
+from Rattle.core.specs.Numbers.Decimal use IsNumeral, IsSigned, ReadsAs, minus
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use value_grows
+from Rattle.core.specs.Numbers.Digits use leading_value
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌
+from std.Option use some
+from std.Path use ◌≡◌
 
-pub option-impl-Option-T-is_some :
-    (x : needs.option-impl-Option-T-is_some-subject.contract.Generics)
-    → needs.option-impl-Option-T-is_some-needs x
-option-impl-Option-T-is_some x = record {
-  returns = λ it. elim it.match-self.branch [
-    | inl h ↦ h.value-is ∙ λ i. elim (sym h.in-Some.is i) [ some _ ↦ true | none ↦ false ]
-    | inr h ↦ h.value-is ∙ λ i. elim (sym h.in-None.is i) [ some _ ↦ true | none ↦ false ]
-  ];
-}
+leading_grows :
+    (radix earlier : ℕ) (digits : List ℕ) → 1 ≤ radix → earlier ≤ leading_value radix earlier digits
+leading_grows _ _ [] _ = omega
+leading_grows radix earlier (byte ∷ rest) positive =
+    grind only (positive, leading_grows radix (earlier * radix + digit_value byte) rest positive)
 
-pub option-impl-Option-T-take : (x : needs.option-impl-Option-T-take-subject.contract.Generics)
-    → needs.option-impl-Option-T-take-needs x
-option-impl-Option-T-take x = record {
-  returns = λ it. it.replace.ensures.value;
-  returns-clause-unnamed-2 = λ it. it.replace.ensures.unnamed-2;
-}
+pub str-parse-parse_digits-returns-then-digit-gt9-clause-parses :
+    needs.str-parse-parse_digits-returns-then-digit-gt9-clause-parses-goal
+str-parse-parse_digits-returns-then-digit-gt9-clause-parses it =
+    grind (drop_at it.args.digits.now _ _ it.element-digits.is)
 
-pub option-impl-Option-T-2-unwrap_or :
-    (x : needs.option-impl-Option-T-2-unwrap_or-subject.contract.Generics)
-    → needs.option-impl-Option-T-2-unwrap_or-needs x
-option-impl-Option-T-2-unwrap_or x = record {
-  returns-clause-chooses = λ it.
-      let chosen = λ (self : Option x.T.Value). elim self as (λ _. x.T.Value) [
-        | some value ↦ value
-        | none ↦ it.args.default
-      ] in
-      elim it.match-self.branch [
-        | inl h ↦ h.value-is ∙ ap chosen (sym h.in-Some.is)
-        | inr h ↦ h.value-is ∙ ap chosen (sym h.in-None.is)
-      ];
-  returns-clause-drops_unused = λ it value is_some. elim it.match-self.branch [
-    | inl h ↦ h.drop.ensures.value
-    | inr h ↦ absurd (none-ne-some value (sym h.in-None.is ∙ is_some))
-  ];
-}
+pub str-parse-parse_digits-returns-then-digit-gt5-clause-parses :
+    needs.str-parse-parse_digits-returns-then-digit-gt5-clause-parses-goal
+str-parse-parse_digits-returns-then-digit-gt5-clause-parses it =
+    grind (drop_at it.args.digits.now _ _ it.element-digits.is,
+      value_grows (it.loop-index.value * 10 + (it.element-digits.value - 48))
+        (drop (it.loop-index.index + 1) it.args.digits.now))
 
-pub option-Option-impl-Drop-drop :
-    (x : needs.option-Option-impl-Drop-drop-subject.contract.Generics)
-    → needs.option-Option-impl-Drop-drop-needs x
-option-Option-impl-Drop-drop x = record {
-  drop-value-field-0-ends = λ it.
-      subst (OptionEnds (x.T-Drop.drop-total_if it.this-call)) it.in-Some.is;
-  drop-value-field-0-allowed = λ it.
-      subst (OptionPanics (x.T-Drop.drop-allows it.this-call)) (sym it.in-Some.is);
-}
+pub str-parse-parse_digits-returns-then-digit-gt9-clause-kind :
+    needs.str-parse-parse_digits-returns-then-digit-gt9-clause-kind-goal
+str-parse-parse_digits-returns-then-digit-gt9-clause-kind it =
+    grind (drop_at it.args.digits.now _ _ it.element-digits.is)
 
-pub option-impl-Option-T-is_none :
-    (generics : _) → needs.option-impl-Option-T-is_none-needs generics
-option-impl-Option-T-is_none _ = record { returns = λ it. grind }
+pub str-parse-parse_digits-returns-then-digit-gt5-clause-kind :
+    needs.str-parse-parse_digits-returns-then-digit-gt5-clause-kind-goal
+str-parse-parse_digits-returns-then-digit-gt5-clause-kind it =
+    grind (drop_at it.args.digits.now _ _ it.element-digits.is,
+      leading_grows 10 (it.loop-index.value * 10 + digit_value it.element-digits.value)
+        (drop (it.loop-index.index + 1) it.args.digits.now))
 
-pub option-impl-Option-T-3-ok_or :
-    (generics : _) → needs.option-impl-Option-T-3-ok_or-needs generics
-option-impl-Option-T-3-ok_or _ = record { returns = λ it. grind }
+pub str-parse-parse_digits-returns-then-value-most-clause-kind :
+    needs.str-parse-parse_digits-returns-then-value-most-clause-kind-goal
+str-parse-parse_digits-returns-then-value-most-clause-kind it =
+    grind (drop_of_length-le it.args.digits.now {i = it.loop-index.index})
+
+pub str-parse-parse_digits-loop-index-preserved :
+    needs.str-parse-parse_digits-loop-index-preserved-goal
+str-parse-parse_digits-loop-index-preserved it =
+    grind (drop_at it.args.digits.now _ _ it.element-digits.is)
+
+pub str-parse-parse_digits-returns-then-value-most-clause-parses :
+    needs.str-parse-parse_digits-returns-then-value-most-clause-parses-goal
+str-parse-parse_digits-returns-then-value-most-clause-parses it =
+    grind (drop_of_length-le it.args.digits.now {i = it.loop-index.index})
+
+pub str-parse-parse_digits-returns-clause-parses :
+    needs.str-parse-parse_digits-returns-clause-parses-goal
+str-parse-parse_digits-returns-clause-parses it =
+    grind (drop_of_length-le it.args.digits.now {i = it.loop-index.index})
+
+has_minus : (text : List ℕ) (n : ℕ)
+    → IsSigned minus text n
+    → ¬ (length text ≡ 0) × (get_elem? text 0 ≡ some minus)
+has_minus _ _ h = grind only h.1
+
+after_minus : (text : List ℕ) (n : ℕ)
+    → get_elem? text 0 ≡ some minus
+    → ¬ (ReadsAs text n) × (IsSigned minus text n ↔ IsNumeral (drop 1 text) n)
+after_minus text _ e =
+    let is = drop_at text 0 minus e in
+    (λ reads. grind only (is, reads), (λ signed. grind only (is, signed),
+      λ numeral. (drop 1 text, is, numeral)))
+
+pub str-parse-parse_signed-returns-in_err-parse_unsigned-clause-parses :
+    needs.str-parse-parse_signed-returns-in_err-parse_unsigned-clause-parses-goal
+str-parse-parse_signed-returns-in_err-parse_unsigned-clause-parses it _ = (λ e. absurd (cc only e),
+    λ reads.
+      absurd (grind (has_minus it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0)))
+
+pub str-parse-parse_signed-returns-then-bytes-ne45-clause-parses :
+    needs.str-parse-parse_signed-returns-then-bytes-ne45-clause-parses-goal
+str-parse-parse_signed-returns-then-bytes-ne45-clause-parses it _ =
+    let n = it.in_ok-parse_unsigned.field-0 in
+    let read = (it.parse_unsigned.ensures.parses n).0 it.in_ok-parse_unsigned.is in
+    (λ e. (n, inl (read.0, read.1, cc only e)),
+      λ reads. grind (has_minus it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0))
+
+pub str-parse-parse_signed-returns-in_err-magnitude-clause-parses :
+    needs.str-parse-parse_signed-returns-in_err-magnitude-clause-parses-goal
+str-parse-parse_signed-returns-in_err-magnitude-clause-parses it _ = (λ e. absurd (cc only e),
+    λ reads. absurd (
+      grind (after_minus it.args.text.now reads.0 grind,
+        it.parse_digits-magnitude.ensures.parses reads.0)))
+
+pub str-parse-parse_signed-returns-clause-parses :
+    needs.str-parse-parse_signed-returns-clause-parses-goal
+str-parse-parse_signed-returns-clause-parses it _ =
+    let n = it.in_ok-magnitude.field-0 in
+    let read = (it.parse_digits-magnitude.ensures.parses n).0 it.in_ok-magnitude.is in
+    let signed = (after_minus it.args.text.now n grind).1.1 (grind read.0) in
+    (λ e. (n, inr (signed, grind read.1, grind auto)),
+      λ reads. grind (auto, after_minus it.args.text.now reads.0 grind,
+        it.parse_digits-magnitude.ensures.parses reads.0))

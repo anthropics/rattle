@@ -1,104 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ways to find that a list's keys ascend.
-mod Rising {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌≤◌
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering, less_then_at_most
+-- Searching a node's own keys. If they ascend, each query has a spot among them.
+from RattleGenerated.Prelude use ThisTarget
+mod Search {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Cmp use IsSorted, IsTotalOrder, Less, Ordering, is_eq
-from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use each_so
-from Rattle.std.specs.Collections.BTree use Ascends, Each
-from Rattle.std.specs.Collections.Nodes use lasts, lasts_after, lasts_from
-from native.List use drop, length, take
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌≡◌
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, Less, Ordering
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.specs.Collections.BTree use Ascends, Each, keys, pick
+from Rattle.std.specs.Collections.Nodes.Spots use Seeks, Tells, spot_of
+from Rattle.std.specs.Collections.Nodes use IsPlace
+from Rattle.std.specs.Collections.RawTree use Searches
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use refl, ◌≡◌
 
-mod _ {A : Type 0} (P : A → Type 0) where
-  by_cond :
-      (test : Bool) (one other : A) → P one → (test ≡ false → P other) → P (cond test one other)
-  by_cond true _ _ holds _ = holds
-  by_cond false _ _ _ holds = holds refl
+moved_on : (spot index : ℕ) (answer : Ordering) → Tells spot index answer → Tells (2 + spot) (suc index) answer
+moved_on _ _ Less tells = omega only tells
+moved_on _ _ Equal tells = omega only tells
+moved_on _ _ Greater tells = omega only tells
 
-  each_of_all : (list : List A) → ((i : ℕ) (x : A) → HasAt list i x → P x) → Each P list
-  each_of_all [] _ = tt
-  each_of_all (first ∷ rest) all = (all 0 first refl, each_of_all rest λ i x at. all (suc i) x at)
+mod _ {K V : Type 0} {gives : RefValue K → Ordering → Type 𝓁} {cmp : K → K → Ordering}
+    {query : K → Ordering} (searches : Searches gives cmp query) where
+  abbrev spot_in : List (K × V) → ℕ
+  spot_in [] = 0
+  spot_in (first ∷ rest) = pick (query first.0) 0 1 (2 + spot_in rest)
 
-mod _ {K V : Type 0} (cmp : K → K → Ordering) where
-  abbrev pub by_key : (one other : K × V) → Ordering
-  by_key one other = cmp one.0 other.0
+  is_inside : (list : List (K × V)) → spot_in list ≤ 2 * length (keys list)
+  is_inside [] = grind only
+  is_inside (first ∷ rest) =
+      by_ordering (query first.0) (λ e. grind only e) (λ e. grind only e) λ e. grind only (e, is_inside rest)
 
-  abbrev Precedes : (one other : K × V) → Type 0
-  Precedes one other = cmp one.0 other.0 ≡ Less
+  is_above : (low : K) (list : List (K × V)) (index : ℕ) (key : K)
+      → Each (λ (it : K × V). cmp low it.0 ≡ Less) list → HasAt (keys list) index key → cmp low key ≡ Less
+  is_above _ [] _ _ _ at = absurd (grind only at)
+  is_above _ (_ ∷ _) zero _ each at = grind only (each.0, at)
+  is_above low (_ ∷ rest) (suc index) key each at = is_above low rest index key each.1 at
 
-  pub by_neighbors :
-      IsTotalOrder cmp
-      → (first next : K × V) (rest : List (K × V)) → Precedes first next
-      → Ascends cmp (next ∷ rest)
-      → Ascends cmp (first ∷ next ∷ rest)
-  by_neighbors total first next rest less all = ((less,
-        each_so (Precedes next) (Precedes first) rest (λ it. total.trans first.0 next.0 it.0 less)
-          all.0),
-      all)
+  is_told : (list : List (K × V)) (index : ℕ) (key : K)
+      → Ascends cmp list → HasAt (keys list) index key → Tells (spot_in list) index (query key)
+  is_told [] _ _ _ at = absurd (grind only at)
+  is_told (first ∷ _) zero key _ at =
+      let same : first.0 ≡ key = grind only at in
+      by_ordering (query key) (λ e. rw (same, e) (grind only)) (λ e. rw (same, e) (grind only))
+        λ e. rw (same, e) (grind only)
+  is_told (first ∷ rest) (suc index) key all at =
+      let less : query first.0 ≢ Greater → query key ≡ Less =
+        λ other. searches.guides first.0 key other (is_above first.0 rest index key all.0 at) in
+      by_ordering (query first.0) (λ e. rw (e, less λ never. cc only (e, never)) (grind only))
+        (λ e. rw (e, less λ never. cc only (e, never)) (grind only))
+        λ e. rw e (moved_on (spot_in rest) index (query key) (is_told rest index key all.1 at))
 
-  each_last : (P : K × V → Type 0) (first : K × V) (rest : List (K × V))
-      → Each P (first ∷ rest)
-      → Each P (lasts_from cmp first rest)
-  each_last _ _ [] each = each
-  each_last P first (next ∷ rest) each =
-      let later = lasts_from cmp next rest in
-      let holds = each_last P next rest each.1 in
-      by_cond (Each P) (is_eq (cmp first.0 next.0)) later (first ∷ later) holds λ _. (each.0, holds)
+  is_place : (list : List (K × V)) (place : Result ℕ ℕ) → spot_of place ≡ spot_in list → IsPlace query list place
+  is_place [] (Ok _) is = absurd (grind only is)
+  is_place [] (Err zero) _ = (tt, λ _ at. absurd (grind only at))
+  is_place [] (Err (suc _)) is = absurd (grind only is)
+  is_place (first ∷ _) (Ok zero) is =
+      (tt, (first, refl, by_ordering (query first.0) (λ e. grind only (e, is)) (λ e. e) λ e. grind only (e, is)))
+  is_place (first ∷ _) (Err zero) is = (tt, λ _ at.
+      by_ordering (query first.0) (λ e. grind only (e, at)) (λ e. grind only (e, is)) λ e. grind only (e, is))
+  is_place (first ∷ rest) (Ok (suc index)) is =
+      by_ordering (query first.0) (λ e. absurd (grind only (e, is))) (λ e. absurd (grind only (e, is)))
+        λ e. let later = is_place rest (Ok index) (grind only (e, is)) in ((e, later.0), later.1)
+  is_place (first ∷ rest) (Err (suc index)) is =
+      by_ordering (query first.0) (λ e. absurd (grind only (e, is))) (λ e. absurd (grind only (e, is)))
+        λ e. let later = is_place rest (Err index) (grind only (e, is)) in ((e, later.0), later.1)
 
-  ascend_from :
-      IsTotalOrder cmp
-      → (first : K × V) (rest : List (K × V)) → IsSorted by_key (first ∷ rest)
-      → Ascends cmp (lasts_from cmp first rest)
-  ascend_from _ _ [] _ = (tt, tt)
-  ascend_from total first (next ∷ rest) sorted =
-      let later = lasts_from cmp next rest in
-      let all =
-        ascend_from total next rest
-          λ i j x y below. sorted (suc i) (suc j) x y (omega only below) in
-      by_cond (Ascends cmp) (is_eq (cmp first.0 next.0)) later (first ∷ later) all λ differs.
-        let less : Precedes first next =
-          by_ordering (cmp first.0 next.0) (λ e. e) (λ e. absurd (grind only (e, differs)))
-            λ e. absurd (sorted 0 1 first next omega refl refl e) in
-        let others = each_of_all (Precedes first) rest λ i x at.
-          less_then_at_most total first.0 next.0 x.0 less
-            (sorted 1 (suc (suc i)) next x omega refl at) in
-        (each_last (Precedes first) next rest (less, others), all)
+  at_spot : (list : List (K × V)) {column : List K} (place : Result ℕ ℕ)
+      → column ≡ keys list
+      → ((spot : ℕ) → Seeks gives column spot → spot_of place ≡ spot)
+      → Ascends cmp list
+      → IsPlace query list place
+  at_spot list place is finds all =
+      let seeks : Seeks gives (keys list) (spot_in list) = record {
+        inside = is_inside list;
+        tells = λ index key answer at says. rw (searches.answers key answer says) (is_told list index key.now all at);
+      } in
+      is_place list place (finds (spot_in list) (rw is seeks))
 
-  pub lasts_ascend :
-      IsTotalOrder cmp → (list : List (K × V)) → IsSorted by_key list → Ascends cmp (lasts cmp list)
-  lasts_ascend _ [] _ = tt
-  lasts_ascend total (first ∷ rest) sorted = ascend_from total first rest sorted
+pub collections-btree_map-search-search_by-returns-clause-place :
+    needs.collections-btree_map-search-search_by-returns-clause-place-goal
+collections-btree_map-search-search_by-returns-clause-place _ it _ _ searches =
+    at_spot searches it.args.entries.now it.search.result it.keys.ensures.value it.search.ensures.finds
 
-  pub lasts_of_few : (list : List (K × V)) → length list ≤ 1 → lasts cmp list ≡ list
-  lasts_of_few [] _ = refl
-  lasts_of_few [ _ ] _ = refl
-  lasts_of_few (_ ∷ _ ∷ _) few = absurd (grind only few)
-
-  pub lasts_of_more : (list : List (K × V)) (first next : K × V)
-      → HasAt list 0 first
-      → HasAt list 1 next
-      → lasts cmp list
-        ≡ cond
-            (is_eq (cmp first.0 next.0))
-            (lasts cmp (drop 1 list))
-            (take 1 list ++ lasts cmp (drop 1 list))
-  lasts_of_more [] _ _ at _ = absurd (grind only at)
-  lasts_of_more [ _ ] _ _ _ at = absurd (grind only at)
-  lasts_of_more (_ ∷ _ ∷ _) _ _ one other = grind only (one, other)
-
-  pub after_all : (front : List (K × V)) → lasts_after cmp front [] ≡ front
-  after_all [] = refl
-  after_all [ _ ] = refl
-  after_all (first ∷ next ∷ others) = ap (λ it. first ∷ it) (after_all (next ∷ others))
-
-  pub after_last : (front : List (K × V)) (last : K × V) (rest : List (K × V))
-      → lasts_after cmp (front ++ [ last ]) rest ≡ front ++ lasts cmp (last ∷ rest)
-  after_last [] _ _ = refl
-  after_last [ _ ] _ _ = refl
-  after_last (first ∷ next ∷ others) last rest = ap (λ it. first ∷ it) (after_last (next ∷ others) last rest)
+pub collections-btree_map-search-search_along-returns-clause-place :
+    needs.collections-btree_map-search-search_along-returns-clause-place-goal
+collections-btree_map-search-search_along-returns-clause-place _ it _ _ searches =
+    at_spot searches it.args.entries.now it.follow.result it.keys.ensures.value it.follow.ensures.finds

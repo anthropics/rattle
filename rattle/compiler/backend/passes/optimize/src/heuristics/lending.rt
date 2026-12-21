@@ -1,73 +1,97 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether inlining a function frees what its caller lends to it.
+//! Guesses how likely a call is to be hot, from what is known before the program runs.
+//!
+//! The unit is an eighth of a doubling. The weights come from counts of calls in many programs.
 
-use crate::reads::add_mentions;
-use crate::table::Table;
-use mir::{Body, Function, List, Local, Operand, Preorder, Rvalue, Statement, Ty};
-use std::collections::HashSet;
+use super::sites::Site;
+use crate::finished::Summary;
 
-/// Whether an address that it is given goes on to a call, or into memory.
-pub fn hands_on(function: &Function<'_>) -> bool {
-    let mut lent = addresses(function.parameters.clone());
-    let mut walk = Preorder::new(function.body.clone(), ());
-    while let Some(statement) = &walk.next_untagged() {
-        match statement {
-            Statement::Assign(target, value) if keeps(value, &lent) => {
-                lent.insert(*target);
-            }
-            Statement::Store(_, value) if is_lent(*value, &lent) => return true,
-            Statement::Call(_, _, operands) if has_lent(operands.clone(), &lent) => return true,
-            _ => walk.enter(statement, ()),
-        }
-    }
-    false
+const STEPS: u32 = 8;
+
+/// How much growth a call is worth, before what speaks for or against it.
+const USUAL: u32 = 138;
+
+/// For each doubling of the caller's own calls.
+const CALLER_IS_CALLED: u32 = 5;
+
+const MARKED_INLINE: u32 = 8;
+
+const ARGUMENT: u32 = 2;
+
+/// For each doubling of the program, of which each call is a smaller part.
+const PROGRAM_SIZE: u32 = 5;
+
+const RUNS_ONCE: u32 = 31;
+
+/// For each step of the site's rarity.
+const RARITY: u32 = 3;
+
+const LATE: u32 = 6;
+
+const CALLEE_CALLS: u32 = 12;
+
+/// For each level of the callee's loops, which take the time that the call doesn't.
+const CALLEE_LOOP: u32 = 4;
+
+/// For a call that the first run left.
+const LEFT: u32 = 15;
+
+/// Greater numbers tell no more.
+const MOST_COUNTED: u32 = 4096;
+
+const MOST_RARITY: u32 = 16;
+
+const MOST_LOOPS: u32 = 2;
+
+const MOST_DOUBLINGS: u32 = 24;
+
+const FUNCTIONS_PER_UNIT: u32 = 8;
+
+/// What the plan and the callee add to a site.
+#[derive(Clone, Copy)]
+pub struct Setting {
+    pub functions: u32,
+    pub calls_of_caller: u32,
+    pub callee: Summary,
+    pub callee_calls: bool,
+    /// The caller is optimized for the second time.
+    pub is_again: bool,
 }
 
-fn addresses(parameters: List<'_, Ty>) -> HashSet<Local> {
-    let (mut lent, mut local) = (HashSet::new(), 0u32);
-    for ty in parameters {
-        if matches!(ty, Ty::RawPointer | Ty::NonNull | Ty::Term(_)) {
-            lent.insert(local);
-        }
-        local = local.wrapping_add(1);
-    }
-    lent
+/// The most that inlining the call may add, in this unit. Higher is more likely hot.
+pub fn worth(site: &Site, setting: Setting) -> u32 {
+    let for_it = USUAL
+        + CALLER_IS_CALLED * doublings(setting.calls_of_caller)
+        + only_if(setting.callee.hint.is_inline, MARKED_INLINE)
+        + ARGUMENT * site.arguments().min(MOST_COUNTED);
+    let against = PROGRAM_SIZE * doublings(setting.functions / FUNCTIONS_PER_UNIT)
+        + only_if(site.runs_once, RUNS_ONCE)
+        + RARITY * site.rarity.min(MOST_RARITY)
+        + only_if(site.is_late, LATE)
+        + only_if(setting.callee_calls, CALLEE_CALLS)
+        + only_if(setting.is_again, LEFT)
+        + CALLEE_LOOP * setting.callee.loop_depth.min(MOST_LOOPS);
+    for_it.saturating_sub(against)
 }
 
-fn keeps(value: &Rvalue<'_>, lent: &HashSet<Local>) -> bool {
-    match value {
-        Rvalue::Operand(it) | Rvalue::Cast(_, _, it) | Rvalue::Extract(it, _, _) => {
-            is_lent(*it, lent)
-        }
-        Rvalue::AddressOf(place) => is_lent(place.pointer, lent),
-        Rvalue::Construct(_, _, fields) | Rvalue::Intrinsic(_, fields) => {
-            has_lent(fields.clone(), lent)
-        }
-        _ => false,
-    }
+/// The most statements that so many steps stand for. Between two doublings it rises evenly.
+pub fn statements(worth: u32) -> u32 {
+    let (doublings, rest) = ((worth / STEPS).min(MOST_DOUBLINGS), worth % STEPS);
+    ((STEPS + rest) << doublings) / STEPS
 }
 
-fn has_lent(operands: List<'_, Operand>, lent: &HashSet<Local>) -> bool {
-    for operand in operands {
-        if is_lent(operand, lent) {
-            return true;
-        }
-    }
-    false
+/// Those from one up to `count + 1`.
+fn doublings(count: u32) -> u32
+    ensures { result ≤ 32 }
+{
+    let half = (count.min(MOST_COUNTED) + 1) / 2;
+    u32::BITS - half.leading_zeros()
 }
 
-fn is_lent(operand: Operand, lent: &HashSet<Local>) -> bool {
-    matches!(operand, Operand::Copy(local) if lent.contains(&local))
-}
-
-/// Whether the body never names the first local, as a method that has no use for its receiver.
-pub fn ignores_first(body: Body<'_>) -> bool {
-    let (mut walk, mut named) = (Preorder::new(body, ()), Table::new());
-    while let Some(statement) = &walk.next_untagged() {
-        add_mentions(statement, &mut named);
-        walk.enter(statement, ());
-    }
-    !named.as_slice().contains(&0)
+fn only_if(holds: bool, weight: u32) -> u32
+    ensures { result ≤ weight }
+{
+    if holds { weight } else { 0 }
 }

@@ -1,7 +1,13 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/cubical.md, the cubical subtype: two elements of a subtype are equal where its face holds, and not for being elements of it.
--- twin: accept/cubical/SubtypeBaseIsASubtype.core.antt; its `etaInner`; broken: no hypothesis
-bad : (A : Type 0) (φ ψ : 𝔽) (a : A) (g : Sub (Sub A [φ ↦ a]) [ψ ↦ in_s a] → A) (x y : Sub (Sub A [φ ↦ a]) [ψ ↦ in_s a]) → Path A (g x) (g y)
-bad = λ A (φ ψ : 𝔽) a g x y. ⟨_⟩ g x
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- The argument for a parameter `(X : Type 0)` is an element of that universe.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- Accepted with `Ext (i. A) []` instead: accept/cubical/TypeArgumentIsALineTwin.core.antt.
+id : (X : Type 0) → X → X
+id = λ X x. x
+
+bad : (A : Type 0) (f : (𝕀 → A) → A) → (𝕀 → A) → A
+bad = λ A f. id ((𝕀 → A) → A) f

@@ -1,148 +1,226 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What one thread needs in order to run O3.
+//! The one source of fresh tables.
 
-#![targets("x86_64-linux")]
-#![total(derives)]
-#![never_panics]
-
-ghost { from Rattle.o3_graph.specs.Halves use MayLower };
-ghost { from Rattle.o3_interface.specs.Compiled use IsCompiled };
+ghost { from Rattle.equation_func.specs.Views use StateOk };
+ghost { from Rattle.mid.specs.Grown use Sized as MidSized };
+ghost { use Rattle.o3_emit.specs.Ready as Emit };
+ghost { use Rattle.o3_passes.specs.Ready as Passes };
 ghost { from Rattle.o3_pipeline.specs.Ready use Ready as Ready_ };
-ghost { from RattleLemmas.Results use IfOk };
+ghost { from Rattle.register_alloc.specs.Ranges use ScratchSized as AllocatorSized };
+ghost { from Rattle.simplify.specs.Bounds.Lent use SavedSized, ScratchSized as SimplifySized };
+ghost { from Rattle.wide_low.specs.Grown use Sized as LowSized };
+ghost { from Rattle.x64_select.specs.Shorter use ShorterSized };
+ghost { from Rattle.x64_select.specs.Steps use ScratchSized as SelectSized };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from native.List use get_elem? as element_at };
 
-pub mod zeroed;
+use o3::Tables;
+use o3_passes::counts::Trained;
+use o3_passes::{Back, Middle};
+use refusal::Outcome;
+use simplify::skipped;
 
-use base::ItemId;
-use fallback::{Cause, Loss};
-use layout::Layouts;
-use mir::Function;
-use o3::{Declined, Options, Tables, causes};
-use profile::Profile;
-use std::marker::Model;
-use std::sync::Arc;
-use x64_backend::{Compiled, Signatures};
-
-const GIB: usize = 1 << 30;
-
-#[derive(Drop)]
-pub struct Worker {
-    tables: Tables,
-    options: Options,
-    profile: Arc<Profile>,
-    ghost invariant: {
-        Ready_ tables
-    },
+/// The size of each table. No proof checks that the list is whole.
+fn sizes() -> [usize; 17] {
+    let function = size_of::<mid::Func>();
+    let low = size_of::<wide_x64_low::Func>();
+    [
+        function,
+        function,
+        size_of::<ids::Signatures>(),
+        size_of::<equation_func::Tables>(),
+        size_of::<simplify::Saved>(),
+        size_of::<simplify::Scratch>(),
+        low,
+        low,
+        low,
+        size_of::<x64_select::Scratch>(),
+        size_of::<x64_double::Tables>(),
+        size_of::<register_alloc::Scratch>(),
+        size_of::<x64_layout::apart::Scratch>(),
+        size_of::<x64_layout::base::Scratch>(),
+        size_of::<tails::Scratch<x64::Cond>>(),
+        size_of::<x64_select::shorter::Scratch>(),
+        size_of::<o3_emit::Tables>(),
+    ]
 }
 
-impl Model for Worker {
-    ghost Value = { Unit {0} };
+/// The addresses that `tables` takes.
+pub fn bytes() -> usize {
+    let mut sum: usize = 0;
+    for size in sizes() {
+        sum = sum.saturating_add(size);
+    }
+    sum
+}
 
-    ghost Worker = {
-        λ tables options profile. tt
+/// `None` if the system has no room for them.
+pub fn tables() -> Option<Tables>
+    ensures { IfSome result Ready_ }
+{
+    if !has_addresses() {
+        return None;
+    }
+    let passes = o3_passes::Tables {
+        function: leak_first(zeroed_mid_func())?,
+        signatures: leak_first(zeroed_ids_signatures())?,
+        equations: leak_first(zeroed_equation_func_tables())?,
+        middle: middle()?,
+        back: back()?,
     };
+    let emitter = leak_first(zeroed_o3_emit_tables())?;
+    Some(Tables {
+        passes,
+        emitter,
+        refused_plan: false,
+    })
 }
 
-impl Worker {
-    pub fn new(tables: Tables, options: Options) -> Worker
-        requires { Ready_ tables }
-    {
-        Worker {
-            tables,
-            options,
-            profile: Arc::new(Profile::none()),
-        }
-    }
-
-    pub fn follow(&mut self, profile: Arc<Profile>) {
-        self.profile = profile;
-    }
-
-    /// What the first of them follows.
-    pub fn profile_of(workers: &[Worker]) -> Arc<Profile> {
-        match workers.first() {
-            Some(worker) => Arc::clone(&worker.profile),
-            None => Arc::new(Profile::none()),
-        }
-    }
-
-    /// As many workers as are wanted, or as the limits on addresses leave room for beside the heap.
-    pub fn several(wanted: usize) -> Vec<Worker> {
-        let mut workers = Vec::new();
-        while workers.len() < wanted && has_room() {
-            let Some(worker) = Worker::fresh() else {
-                break;
-            };
-            workers.push(worker);
-        }
-        workers
-    }
-
-    /// `None` if there is no room for its tables.
-    pub fn fresh() -> Option<Worker> {
-        Some(Worker::new(zeroed::tables()?, Options::usual()))
-    }
-
-    pub fn compile<'a, level l>(
-        &mut self,
-        id: ItemId,
-        function: &'a Function<'a>,
-        layouts: &'a Layouts<'a>,
-        signatures: &'a Signatures<'a>,
-    ) -> Result<Compiled, Declined>
-    where
-        l >= 1,
-        logic l
-        ensures has_shapes { IfOk result λ _. MayLower function.now layouts.now }
-        ensures has_bytes { IfOk result λ it. 0 < length it.code.bytes }
-        ensures is_compiled {
-            IfOk result λ it. IsCompiled id function.now layouts.now signatures.now it.code it.slots
-        }
-    {
-        let (shape, counts) = self.profile.counts(id);
-        o3::take_counts(&mut self.tables, shape, counts, self.profile.marks(id));
-        o3::compile(
-            id,
-            function,
-            layouts,
-            signatures,
-            self.options,
-            &mut self.tables,
-        )
-    }
-
-    /// Why `compile` has just declined a function.
-    pub fn cause_of(&self, declined: Declined) -> Cause {
-        causes::of_decline(declined, &self.tables)
-    }
-
-    /// How many values the function that `compile` has just compiled keeps in its frame.
-    pub fn spilled(&self) -> u32 {
-        self.tables.passes.spilled()
-    }
-
-    /// What the function that `compile` has just compiled lost in `simplify`, and why.
-    pub fn unsimplified(&self) -> Option<(Loss, Cause)> {
-        causes::of_plain_code(&self.tables)
-    }
+fn middle() -> Option<Middle>
+    ensures { IfSome result Passes.MiddleReady }
+{
+    Some(Middle {
+        spare: leak_first(zeroed_mid_func())?,
+        saved: leak_first(zeroed_simplify_saved())?,
+        simplify: leak_first(zeroed_simplify_scratch())?,
+        skipped: skipped::NONE,
+        refused_simplified: None,
+        is_scalar: false,
+        last: Outcome::Ok,
+    })
 }
 
-/// Whether a worker's tables would leave the heap 1 GiB of addresses. A worker never gives its own
-/// back, so this tries first with the heap's. A small machine overcommits only smaller parts.
-fn has_room() -> bool {
-    let bytes = zeroed::bytes();
-    can_hold(1, bytes.saturating_add(GIB)) || can_hold(bytes / GIB + 2, GIB)
+fn back() -> Option<Back>
+    ensures { IfSome result Passes.BackReady }
+{
+    Some(Back {
+        selected: leak_first(zeroed_wide_x64_low_func())?,
+        spare: leak_first(zeroed_wide_x64_low_func())?,
+        allocated: leak_first(zeroed_wide_x64_low_func())?,
+        trained: Trained::none(),
+        select: leak_first(zeroed_x64_select_scratch())?,
+        double: leak_first(zeroed_x64_double_tables())?,
+        allocator: leak_first(zeroed_register_alloc_scratch())?,
+        apart: leak_first(zeroed_x64_layout_apart_scratch())?,
+        base: leak_first(zeroed_x64_layout_base_scratch())?,
+        tails: leak_first(zeroed_tails_scratch())?,
+        shorter: leak_first(zeroed_x64_select_shorter_scratch())?,
+        last: Outcome::Ok,
+        refused_pairs: false,
+    })
 }
 
-fn can_hold(parts: usize, bytes: usize) -> bool {
+/// The heap keeps a freed block up to this size, and clears it for the table that takes it next.
+const MAX_CLEARED: usize = 4 << 20;
+
+/// Whether the system gives every large table its addresses. A page costs no memory until it is written.
+/// Each table is a block of its own, since a machine may refuse one that is larger than its memory.
+fn has_addresses() -> bool {
     let mut held = Vec::new();
-    for _part in 0..parts {
+    for size in sizes() {
         let mut part = Vec::<u8>::new();
-        if part.try_reserve_exact(bytes).is_err() {
+        if size > MAX_CLEARED && part.try_reserve_exact(size).is_err() {
             return false;
         }
         held.push(part);
     }
     true
+}
+
+fn leak_first<T: Drop + 'static>(all: Vec<T>) -> Option<&'static mut T>
+    ensures { IfSome result λ it. element_at all 0 ≡ Some it.old }
+{
+    all.leak().first_mut()
+}
+
+// Zeros are a valid value of every field of a table.
+
+#[total]
+fn zeroed_mid_func() -> Vec<mid::Func>
+    ensures { IfSome (element_at result 0) MidSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_wide_x64_low_func() -> Vec<wide_x64_low::Func>
+    ensures { IfSome (element_at result 0) LowSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_ids_signatures() -> Vec<ids::Signatures> {
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_equation_func_tables() -> Vec<equation_func::Tables>
+    ensures { IfSome (element_at result 0) λ it. StateOk it.state }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_simplify_saved() -> Vec<simplify::Saved>
+    ensures { IfSome (element_at result 0) SavedSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_simplify_scratch() -> Vec<simplify::Scratch>
+    ensures { IfSome (element_at result 0) SimplifySized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_x64_select_scratch() -> Vec<x64_select::Scratch>
+    ensures { IfSome (element_at result 0) SelectSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_x64_double_tables() -> Vec<x64_double::Tables> {
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_register_alloc_scratch() -> Vec<register_alloc::Scratch>
+    ensures { IfSome (element_at result 0) AllocatorSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_x64_layout_apart_scratch() -> Vec<x64_layout::apart::Scratch> {
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_x64_layout_base_scratch() -> Vec<x64_layout::base::Scratch> {
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_tails_scratch() -> Vec<tails::Scratch<x64::Cond>> {
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_x64_select_shorter_scratch() -> Vec<x64_select::shorter::Scratch>
+    ensures { IfSome (element_at result 0) ShorterSized }
+{
+    unsafe { Vec::one_zeroed() }
+}
+
+#[total]
+fn zeroed_o3_emit_tables() -> Vec<o3_emit::Tables>
+    ensures { IfSome (element_at result 0) Emit.Ready }
+{
+    unsafe { Vec::one_zeroed() }
 }

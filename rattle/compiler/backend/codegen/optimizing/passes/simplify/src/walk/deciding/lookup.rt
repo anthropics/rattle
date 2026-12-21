@@ -1,391 +1,560 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A chain of tests of one register, or a switch on it, that only picks values. Each value is
-//! computed from the register above the tests, and each arm then passes that on, so that the tests
-//! decide nothing and `tidy` drops them. `chain`, `arms` and `table` propose the computation, and
-//! `agrees` decides whether it is used. `orders` proposes in the same way for a comparison that
-//! answers less, equal or greater, which `region` and `uses` find.
+//! The check: under the facts at this place, a proposed value is the same as an arm's.
 
-ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.TheConstants use walk-deciding-lookup-HINTS as HINTS };
 ghost {
   from Rattle.simplify.specs.Walk.Lookup use
-    ChainFits, HereReads, LookKept, LookOk, Proposed, Proposes, ReadsHere, SharedIn, ShiftHere,
-    TurnedIs
+    AboveIs, Agrees, Alike, BelowEnd, ChosenIs, CombinedIs, ConstantIs, CountIs, Covers, FitsAbove,
+    HintLive, IsShift, MaskedIs, NumberIs, Picks, ReadsHere, RuledOut, ShiftsAlike, Stands,
+    TurnedIs, WorthIs
 };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
+ghost { from Rattle.simplify.specs.Walk.Pending use worth, worth_levels };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_ };
+ghost { from Rattle.simplify.specs.Walk.Values use ValuesOk };
+ghost { from Rattle.stack.specs.Machine use lifted };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-pub mod agrees;
-mod arms;
-pub mod chain;
-mod orders;
-mod region;
-mod table;
-pub mod uses;
-
-use crate::link::Link;
-use crate::ssa::roles::{PHIS, Role};
-use crate::values::known;
-use crate::walk::deciding::keys;
-use crate::walk::state;
-use crate::walk::state::Walk;
-use crate::walk::tables::phis;
-use crate::walk::tables::values::Values;
-use arms::Shared;
-use chain::{Chain, KEYS};
-use ids::{Class, Label};
-use mid::{Func, Inst, Operand, REGS, Reg, Term};
+use crate::values::known::{Known, Truth};
+use crate::values::{eval, known};
+use crate::walk::deciding::conditions;
+use crate::walk::deciding::lookup::Hint;
+use crate::walk::deciding::lookup::arms::Masked;
+use crate::walk::deciding::lookup::chain::KEYS;
+use crate::walk::state::Tables;
+use crate::walk::tables::values::{Values, def, resolved};
+use ids::Label;
+use machine::{Size, Width};
+use mid::{BinOp, Cond, Func, Inst, Operand, Reg, Test};
 use mid_flow::dom::Dom;
-use mid_func::operand::{reg, same};
-use table::Form;
+use mid_func::operand::{imm, reg, same};
+use shallow::{FixedStack, Nested, run};
+use stack::Step;
+use support::word;
 
-const HINTS: usize = wide_limits::PICKED_VALUES;
-
-/// A phi has one mark at most.
-const MARKS: usize = PHIS;
-
-/// `picked` is computed from `key`, and is one constant from `end` up. `value` is computed from it.
+/// A value that a register is supposed to hold.
 #[derive(Clone, Copy)]
-pub struct Hint {
-    pub key: Reg,
-    pub end: u64,
-    pub picked: Operand,
-    pub value: Operand,
-    /// Where the log holds `key`, and then `value`, as long as they are in scope.
-    pub at: usize,
+struct Supposed {
+    key: Reg,
+    bits: u64,
 }
 
-/// The phi numbered `nth` is thought to take the value of a hint.
-#[derive(Clone, Copy)]
-pub struct Mark {
-    pub nth: u32,
-    pub hint: u32,
+/// How many instructions are looked through, one behind another.
+const MAX_DEPTH: usize = 8;
+
+fn immediate(operand: Operand) -> Option<u64>
+    ensures { NumberIs operand result }
+{
+    match operand {
+        Operand::Imm { bits } => Some(bits),
+        Operand::Reg { .. } => None,
+    }
 }
 
+/// Which way a test of the key goes if the key holds what is supposed.
+fn way_of(at: Supposed, test: Test, yes: Operand, no: Operand) -> Option<Operand>
+    ensures { ChosenIs at test yes no result }
+{
+    let Test::Int { cond, w, lhs, rhs } = test else {
+        return None;
+    };
+    let Operand::Imm { bits } = rhs else {
+        return None;
+    };
+    if !same(lhs, reg(at.key)) {
+        return None;
+    }
+    if eval::compare(cond, w, at.bits, bits) {
+        Some(yes)
+    } else {
+        Some(no)
+    }
+}
+
+/// Finds what operands hold if the key holds what is supposed.
 #[derive(Drop)]
-pub struct Tables {
-    /// The next walk makes proposals.
-    pub is_wanted: bool,
-    /// The first threading has looked for chains of tests. Later ones seldom find one, so they do
-    /// not look.
-    pub was_tried: bool,
-    /// The next walk also copies a block where the block after its test only tests a value that the
-    /// copy makes known.
-    pub looks_on: bool,
-    pub hints: [Hint; HINTS],
-    pub nhints: usize,
-    pub marks: [Mark; MARKS],
-    pub nmarks: usize,
-    /// Hash tables with one row for each slot, where a number is its own hash. A row counts only if
-    /// it is in use and has the number. The first finds a phi's mark, and the second the first hint
-    /// whose value is its own key.
-    pub mark_of: [u32; PHIS],
-    pub answer_of: [u32; REGS],
-    /// For each key of the chain in hand, the block that its tests lead to, and what it picks.
-    pub arms: [Label; KEYS],
-    pub values: [u64; KEYS],
+struct Worth<'a> {
+    out: &'a Func,
+    v: &'a Values,
+    at: Supposed,
 }
 
-impl Tables {
-    pub fn clear(&mut self)
-        ensures { LookOk self.new }
-    {
-        self.nhints = 0;
-        self.nmarks = 0;
-    }
+#[derive(Clone, Copy)]
+struct Wanted {
+    operand: Operand,
+    depth: usize,
+}
 
-    /// The row of the hint for this phi.
-    fn marked(&self, nth: u32) -> Option<u32>
-        requires { LookOk self.now }
-    {
-        let row = self.mark_of[nth as usize % PHIS] as usize;
-        if row < self.nmarks && self.marks[row].nth == nth {
-            Some(self.marks[row].hint)
-        } else {
-            None
+/// An operation that waits for its right side, and then for its left.
+#[derive(Clone, Copy)]
+enum Waiting {
+    Right { op: BinOp, s: Size, lhs: Wanted },
+    Left {
+        op: BinOp,
+        s: Size,
+        rhs: Option<u64>,
+    },
+}
+
+impl<'a> Nested<Wanted> for Worth<'a> {
+    type Frame = Waiting;
+
+    type Value = Option<u64>;
+
+    ghost contract = { lifted worth };
+
+    ghost levels = { worth_levels };
+
+    fn start(&mut self, task: Wanted) -> Step<Wanted, Waiting, Option<u64>> {
+        if let Operand::Imm { bits } = task.operand {
+            return Step::Done(Some(bits));
+        }
+        if same(task.operand, reg(self.at.key)) {
+            return Step::Done(Some(self.at.bits));
+        }
+        if task.depth == 0 {
+            return Step::Done(None);
+        }
+        let depth = task.depth - 1;
+        match def(self.out, self.v, task.operand) {
+            Inst::Bin {
+                op,
+                s,
+                lhs,
+                rhs,
+                ..
+            } => {
+                let lhs = Wanted {
+                    operand: lhs,
+                    depth,
+                };
+                Step::Call(
+                    Wanted {
+                        operand: rhs,
+                        depth,
+                    },
+                    Waiting::Right { op, s, lhs },
+                )
+            }
+            Inst::Zext { from, src, .. } => {
+                let (op, s, rhs) = (BinOp::And, Size::S64, Some(word::mask(from)));
+                let operand = reg(src);
+                Step::Call(Wanted { operand, depth }, Waiting::Left { op, s, rhs })
+            }
+            Inst::Move { src, .. } => Step::Done(immediate(src)),
+            Inst::Select { test, yes, no, .. } => match way_of(self.at, test, yes, no) {
+                Some(operand) => Step::Tail(Wanted { operand, depth }),
+                None => Step::Done(None),
+            },
+            _ => Step::Done(None),
         }
     }
 
-    fn value_for(&self, nth: u32) -> Option<Operand>
-        requires { LookOk self.now }
-    {
-        let row = self.marked(nth)?;
-        Some(self.hints[row as usize % HINTS].value)
+    fn resume(&mut self, frame: Waiting, value: Option<u64>) -> Step<Wanted, Waiting, Option<u64>> {
+        match frame {
+            Waiting::Right { op, s, lhs } => Step::Call(lhs, Waiting::Left { op, s, rhs: value }),
+            Waiting::Left { op, s, rhs } => Step::Done(combined(op, s, value, rhs)),
+        }
     }
+}
 
-    /// Whether `orders` proposed the value, whose hint is its own key.
-    fn is_answer(&self, value: Operand) -> bool
-        requires { LookOk self.now }
-    {
-        let Operand::Reg { reg: key } = value else {
+fn worth_of(out: &Func, v: &Values, at: Supposed, operand: Operand) -> Option<u64>
+    requires { Readable_ out.now v.now × Live out.now operand }
+    ensures { WorthIs out.now v.now at operand result }
+{
+    let depth = MAX_DEPTH;
+    let frames = FixedStack::<_, MAX_DEPTH>::new();
+    run(&mut Worth { out, v, at }, Wanted { operand, depth }, frames)
+}
+
+fn combined(op: BinOp, s: Size, a: Option<u64>, b: Option<u64>) -> Option<u64>
+    ensures { CombinedIs op s a b result }
+{
+    if let Some(lhs) = a {
+        if let Some(rhs) = b {
+            let bits = eval::bin(op, s, lhs, rhs);
+            return Some(bits);
+        }
+    }
+    None
+}
+
+/// Whether the test is that the key is below a number no greater than `end`.
+fn is_below_end(hint: &Hint, test: Test) -> bool
+    ensures { T result → BelowEnd hint.now test }
+{
+    let Test::Int { cond, w, lhs, rhs } = test else {
+        return false;
+    };
+    let Operand::Imm { bits } = rhs else {
+        return false;
+    };
+    let Cond::Ult = cond else {
+        return false;
+    };
+    let Width::W64 = w else {
+        return false;
+    };
+    if bits > hint.end {
+        return false;
+    }
+    same(lhs, reg(hint.key))
+}
+
+/// What `picked` holds if the key holds `end` or more.
+fn value_above(out: &Func, v: &Values, hint: &Hint) -> Option<u64>
+    requires { Readable_ out.now v.now × Live out.now hint.now.picked }
+    ensures { AboveIs out.now v.now hint.now result }
+{
+    let inst = def(out, v, hint.picked);
+    let Inst::Select { test, no, .. } = inst else {
+        return None;
+    };
+    if is_below_end(hint, test) {
+        constant(out, v, no)
+    } else {
+        None
+    }
+}
+
+fn constant(out: &Func, v: &Values, operand: Operand) -> Option<u64>
+    requires { Readable_ out.now v.now × Live out.now operand }
+    ensures { ConstantIs out.now v.now operand result }
+{
+    if let Operand::Imm { bits } = operand {
+        return Some(bits);
+    }
+    let inst = def(out, v, operand);
+    if let Inst::Move { src, .. } = inst {
+        return immediate(src);
+    }
+    None
+}
+
+fn is_ruled_out(out: &Func, t: &Tables, dom: &Dom, block: Label, at: Supposed) -> bool
+    requires { ReadsHere out.now t.now dom.now block × (at.key.id < out.now.nregs) }
+    ensures { T result → RuledOut out.now t.now dom.now block at }
+{
+    let test = Test::Int {
+        cond: Cond::Eq,
+        w: Width::W64,
+        lhs: reg(at.key),
+        rhs: imm(at.bits),
+    };
+    let Truth::Fails = conditions::decide(t, dom, block, test) else {
+        return false;
+    };
+    true
+}
+
+fn is_number(found: Option<u64>, bits: u64) -> bool
+    ensures { T result → found ≡ Option.some bits }
+{
+    match found {
+        None => false,
+        Some(other) => other == bits,
+    }
+}
+
+/// Whether `picked` holds `bits` if the key holds what is supposed, or the key cannot hold it.
+fn covers(
+    out: &Func,
+    t: &Tables,
+    dom: &Dom,
+    block: Label,
+    hint: &Hint,
+    at: Supposed,
+    bits: u64,
+) -> bool
+    requires {
+        ReadsHere out.now t.now dom.now block × HintLive out.now hint.now × (at.key ≡ hint.now.key)
+    }
+    ensures { T result → Covers out.now t.now dom.now block hint.now at.bits bits }
+{
+    let found = worth_of(out, &t.values, at, hint.picked);
+    if is_number(found, bits) {
+        return true;
+    }
+    is_ruled_out(out, t, dom, block, at)
+}
+
+/// Whether `picked` holds `bits` at each value of the key from `end` up that `k` allows.
+fn fits_above(out: &Func, v: &Values, hint: &Hint, k: Known, bits: u64) -> bool
+    requires { Readable_ out.now v.now × Live out.now hint.now.picked }
+    ensures { T result → FitsAbove out.now v.now hint.now k bits }
+{
+    if k.hi < hint.end {
+        return true;
+    }
+    is_number(value_above(out, v, hint), bits)
+}
+
+/// Whether `picked` holds `bits` at each value that the key may have here.
+fn picks(out: &Func, t: &Tables, dom: &Dom, block: Label, hint: &Hint, bits: u64) -> bool
+    requires { ReadsHere out.now t.now dom.now block × HintLive out.now hint.now }
+    ensures { T result → Picks out.now t.now dom.now block hint.now bits }
+{
+    let k = t.values.known_of(reg(hint.key));
+    if !fits_above(out, &t.values, hint, k, bits) {
+        return false;
+    }
+    let end = hint.end;
+    if k.lo < end {
+        if end - k.lo > KEYS as u64 {
             return false;
-        };
-        let row = self.answer_of[key.id as usize % REGS] as usize;
-        row < self.nhints && self.hints[row].key.id == key.id && same(self.hints[row].value, value)
-    }
-
-    /// Adds the hint that the latest marks name.
-    fn push(&mut self, hint: Hint)
-        requires { LookOk self.old × (self.old.nhints < HINTS) }
-        ensures { LookOk self.new × (self.new.arms ≡ self.old.arms) }
-    {
-        if same(reg(hint.key), hint.value) && !self.is_answer(hint.value) {
-            self.answer_of[hint.key.id as usize % REGS] = self.nhints as u32;
         }
-        self.hints[self.nhints] = hint;
-        self.nhints += 1;
     }
+    let mut at = Supposed {
+        key: hint.key,
+        bits: k.lo,
+    };
+    while at.bits < end && at.bits <= k.hi {
+        if !covers(out, t, dom, block, hint, at, bits) {
+            return false;
+        }
+        if at.bits == u64::MAX {
+            return true;
+        }
+        at.bits += 1;
+    }
+    true
+}
 
-    /// Marks the phi with the next hint.
-    fn mark(&mut self, nth: u32)
-        requires { LookOk self.old }
-        ensures { LookKept self.old self.new }
+fn masked_here(out: &Func, v: &Values, operand: Operand) -> Masked
+    requires { Readable_ out.now v.now × Live out.now operand }
+    ensures { MaskedIs out.now v.now operand result }
+{
+    let inst = def(out, v, operand);
+    if let Inst::Zext { from, src, .. } = inst {
+        return Masked {
+            whole: reg(src),
+            mask: word::mask(from),
+        };
+    }
+    if let Inst::Bin {
+        op,
+        s,
+        lhs,
+        rhs,
+        ..
+    } = inst
     {
-        if let None = self.marked(nth) {
-            if self.nmarks < MARKS {
-                let hint = self.nhints as u32;
-                self.marks[self.nmarks] = Mark { nth, hint };
-                self.mark_of[nth as usize % PHIS] = self.nmarks as u32;
-                self.nmarks += 1;
+        if let BinOp::And = op {
+            if let Operand::Imm { bits } = rhs {
+                return Masked {
+                    whole: lhs,
+                    mask: word::low(word::width_of(s), bits),
+                };
             }
         }
     }
+    Masked {
+        whole: operand,
+        mask: u64::MAX,
+    }
 }
 
-/// Whether the proposals are only tried, or written.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Pass {
-    Try,
-    Write,
-}
-
-/// Whether what the arms shift is written above the end of this block, so that it can be read here.
-fn is_here(f: &Func, v: &Values, dom: &Dom, block: Label, shared: Shared) -> bool
-    requires { HereReads f.now v.now dom.now block }
-    ensures { T result → ShiftHere f.now v.now dom.now block shared × SharedIn f.now shared }
+fn is_shift(op: BinOp) -> bool
+    ensures { T result → IsShift op }
 {
-    let Shared::Shift { lhs, .. } = shared else {
-        return true;
-    };
-    if lhs.id as usize >= f.nregs {
-        return false;
+    match op {
+        BinOp::Shl => true,
+        BinOp::Shr => true,
+        BinOp::Add
+        | BinOp::Sub
+        | BinOp::Mul
+        | BinOp::MulHigh
+        | BinOp::And
+        | BinOp::Or
+        | BinOp::Xor
+        | BinOp::Sar
+        | BinOp::Rol
+        | BinOp::Deposit
+        | BinOp::Extract
+        | BinOp::MulHighSigned => false,
     }
-    let named = v.names[lhs.id as usize];
-    if !phis::is_above(dom, v, f.nregs, block, reg(named)) {
-        return false;
-    }
-    let link = v.writer[named.id as usize];
-    let Link::Row { .. } = link else {
-        return false;
-    };
-    true
 }
 
-fn propose_for(w: &mut Walk, look: &mut Tables, c: &Chain, phi: Reg, nth: u32, pass: Pass) -> bool
-    requires {
-        WalkOk w.old
-        × Good w.old.f.now
-        × LookOk look.old
-        × ChainFits w.old.f.now (out_of w.old) look.old c.now
-        × (phi.id < w.old.f.now.nregs)
-    }
-    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
+/// The number by which the operand is a shift of `lhs`, of the kind `op`.
+fn count_of(out: &Func, v: &Values, op: BinOp, lhs: Operand, operand: Operand) -> Option<u64>
+    requires { Readable_ out.now v.now × Live out.now operand }
+    ensures { CountIs out.now v.now op lhs operand result }
 {
-    if let Some(_) = look.marked(nth) {
-        return false;
-    }
-    if w.f.classes[phi.id as usize] != Class::Int {
-        return false;
-    }
-    if look.nhints == HINTS {
-        return false;
-    }
-    let shared = arms::shared_by(w.f, w.roles, look, c, phi);
-    if !is_here(w.f, &w.t.values, &w.analyses.dom, w.block, shared) {
-        return false;
-    }
-    if !arms::fill_values(w.f, w.roles, look, c, phi, shared, pass) {
-        return false;
-    }
-    let mut form = Form::new();
-    if !form.fit(&look.values, c) {
-        return false;
-    }
-    let Pass::Write = pass else {
-        return true;
+    let inst = def(out, v, operand);
+    let Inst::Bin {
+        op: other,
+        s,
+        lhs: from,
+        rhs,
+        ..
+    } = inst
+    else {
+        return None;
     };
-    let picked = table::emit(w, c, &form);
-    let value = table::apply(w, shared, picked);
-    let at = w.t.values.nlog;
-    w.keep(reg(c.key));
-    w.keep(value);
-    look.mark(nth);
-    look.push(Hint {
-        key: c.key,
-        end: form.end,
-        picked,
-        value,
-        at,
-    });
-    true
-}
-
-#[derive(Drop, PartialEq, Eq)]
-enum Row {
-    Other,
-    Phi,
-    Failed,
-}
-
-/// Proposes for the phi that the row moves, if it moves one.
-fn propose_row(w: &mut Walk, look: &mut Tables, c: &Chain, k: u32, pass: Pass) -> Row
-    requires {
-        WalkOk w.old
-        × Good w.old.f.now
-        × LookOk look.old
-        × ChainFits w.old.f.now (out_of w.old) look.old c.now
-        × (k < w.old.f.now.ninsts)
-    }
-    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
-{
-    let inst = w.f.insts[k as usize];
-    let Inst::Move { src, .. } = inst else {
-        return Row::Other;
+    let Size::S64 = s else {
+        return None;
     };
-    let Operand::Reg { reg: phi } = src else {
-        return Row::Other;
-    };
-    let role = w.roles.of[phi.id as usize];
-    let Role::Phi { nth, .. } = role else {
-        return Row::Other;
-    };
-    if !propose_for(w, look, c, phi, nth, pass) {
-        return Row::Failed;
+    if other != op {
+        return None;
     }
-    Row::Phi
+    if !same(from, lhs) {
+        return None;
+    }
+    immediate(rhs)
 }
 
-/// Returns whether the chain's merge has phis, and each has a proposal.
-fn propose_all(w: &mut Walk, look: &mut Tables, c: &Chain, pass: Pass) -> bool
-    requires {
-        WalkOk w.old
-        × Good w.old.f.now
-        × LookOk look.old
-        × ChainFits w.old.f.now (out_of w.old) look.old c.now
-    }
-    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
-{
-    let insts = w.f.blocks[c.merge.id as usize].insts;
-    let mut any = false;
-    for k in insts.first..insts.first + insts.len {
-        match propose_row(w, look, c, k, pass) {
-            Row::Other => {}
-            Row::Phi => any = true,
-            Row::Failed => return false,
-        }
-    }
-    any
-}
-
-fn propose_chain(w: &mut Walk, look: &mut Tables, c: &Chain)
-    requires {
-        WalkOk w.old
-        × Good w.old.f.now
-        × LookOk look.old
-        × ChainFits w.old.f.now (out_of w.old) look.old c.now
-    }
-    ensures { Proposed w.old w.new c.now.key × LookOk look.new }
-{
-    if !propose_all(w, look, c, Pass::Try) {
-        return;
-    }
-    propose_all(w, look, c, Pass::Write);
-}
-
-/// Notes the number that the block's switch is on, where a select of numbers gave it and its test
-/// is decided here.
-fn settle_key(w: &mut Walk)
-    requires { WalkOk w.old × Good w.old.f.now }
-    ensures { Proposes w.old w.new × (w.new.f ≡ w.old.f) }
-{
-    let term = w.f.blocks[w.block.id as usize].term;
-    let Term::Switch { on, .. } = term else {
-        return;
-    };
-    let key = reg(w.t.values.names[on.id as usize]);
-    let found = agrees::settled(w.out, w.t, &w.analyses.dom, w.block, key);
-    if let Operand::Imm { bits } = found {
-        w.narrow(key, known::exactly(bits));
-    }
-}
-
-/// At the end of a block, settles what it tests, and computes what the tests below it pick.
-#[inline(always)]
-pub fn propose(w: &mut Walk, look: &mut Tables)
-    requires { WalkOk w.old × Good w.old.f.now × LookOk look.old }
-    ensures { Proposes w.old w.new × LookOk look.new }
-{
-    settle_key(w);
-    propose_picks(w, look);
-}
-
-#[inline(always)]
-fn propose_picks(w: &mut Walk, look: &mut Tables)
-    requires { WalkOk w.old × Good w.old.f.now × LookOk look.old }
-    ensures { Proposes w.old w.new × LookOk look.new }
-{
-    if !look.is_wanted {
-        return;
-    }
-    if let Some(merge) = orders::merge_below(w, look) {
-        return orders::propose(w, look, merge);
-    }
-    let Some(source) = chain::tested_by(&w.f.blocks[w.block.id as usize].term) else {
-        return;
-    };
-    let key = w.t.values.names[source.id as usize];
-    let k = w.t.values.known_of(reg(key));
-    if keys::starts_chain(w.out, &w.t.values, key) {
-        return;
-    }
-    let Some(chain) = chain::below(w.f, w.analyses, w.block, look, key, k) else {
-        return;
-    };
-    propose_chain(w, look, &chain);
-}
-
-/// The input of a phi: the value computed above, where that is the same here, or the side that a
-/// select takes here.
-pub fn phi_input(
+/// Whether `input` is `shifted`, a shift of a whole word by `picked`.
+fn shifts_alike(
     out: &Func,
-    t: &state::Tables,
+    t: &Tables,
     dom: &Dom,
     block: Label,
-    look: &Tables,
-    term: &Term,
-    nth: u32,
+    hint: &Hint,
+    shifted: Operand,
     input: Operand,
-) -> Operand
-    requires { ReadsHere out.now t.now dom.now block × LookOk look.now × Live out.now input }
-    ensures { TurnedIs out.now t.now dom.now block input result }
+) -> bool
+    requires {
+        ReadsHere out.now t.now dom.now block
+        × HintLive out.now hint.now
+        × Live out.now shifted
+        × Live out.now input
+    }
+    ensures { T result → ShiftsAlike out.now t.now dom.now block hint.now shifted input }
 {
-    let Term::Jump { .. } = *term else {
-        return input;
+    let inst = def(out, &t.values, shifted);
+    let Inst::Bin {
+        op,
+        s,
+        lhs,
+        rhs,
+        ..
+    } = inst
+    else {
+        return false;
     };
-    let Some(row) = look.marked(nth) else {
-        return agrees::settled(out, t, dom, block, input);
+    let Size::S64 = s else {
+        return false;
     };
-    if row as usize >= look.nhints {
-        return input;
+    if !same(rhs, hint.picked) {
+        return false;
     }
-    let hint = look.hints[row as usize];
-    if !agrees::stands(out, &t.values, &hint) {
-        return input;
+    if !is_shift(op) {
+        return false;
     }
-    if !agrees::holds(out, t, dom, block, &hint, input) {
-        return input;
+    if same(input, lhs) {
+        return picks(out, t, dom, block, hint, 0);
     }
-    hint.value
+    let Some(bits) = count_of(out, &t.values, op, lhs, input) else {
+        return false;
+    };
+    picks(out, t, dom, block, hint, bits)
+}
+
+fn is_live(out: &Func, operand: Operand) -> bool
+    ensures { T result → Live out.now operand }
+{
+    match operand {
+        Operand::Reg { reg } => (reg.id as usize) < out.nregs,
+        Operand::Imm { .. } => true,
+    }
+}
+
+/// Whether the hint's registers are in scope here: the log still holds them.
+pub fn stands(out: &Func, v: &Values, hint: &Hint) -> bool
+    requires { ValuesOk v.now }
+    ensures { T result → Stands out.now v.now hint.now }
+{
+    if !is_live(out, hint.value) {
+        return false;
+    }
+    if !is_live(out, reg(hint.key)) {
+        return false;
+    }
+    if !is_live(out, hint.picked) {
+        return false;
+    }
+    if !v.is_kept(hint.at, reg(hint.key)) {
+        return false;
+    }
+    v.is_kept(hint.at + 1, hint.value)
+}
+
+/// Whether `value` is `input` here, past selects whose tests are decided.
+fn follows(out: &Func, t: &Tables, dom: &Dom, block: Label, value: Operand, input: Operand) -> bool
+    requires { ReadsHere out.now t.now dom.now block × Live out.now value }
+    ensures { T result → Alike out.now t.now dom.now block value input }
+{
+    let (mut side, mut depth) = (value, MAX_DEPTH);
+    'sides: loop {
+        if same(side, input) {
+            return true;
+        }
+        if same(resolved(out, &t.values, side), input) {
+            return true;
+        }
+        if depth == 0 {
+            return false;
+        }
+        side = match def(out, &t.values, side) {
+            Inst::Select { test, yes, no, .. } => match conditions::decide(t, dom, block, test) {
+                Truth::Holds => yes,
+                Truth::Fails => no,
+                Truth::Unknown => return false,
+            },
+            Inst::Set { test, .. } => match conditions::decide(t, dom, block, test) {
+                Truth::Holds => return same(input, imm(1)),
+                Truth::Fails => return same(input, imm(0)),
+                Truth::Unknown => return false,
+            },
+            _ => return false,
+        };
+        depth -= 1;
+    }
+}
+
+/// The side of a select that is taken here, if its test is decided.
+pub fn settled(out: &Func, t: &Tables, dom: &Dom, block: Label, value: Operand) -> Operand
+    requires { ReadsHere out.now t.now dom.now block × Live out.now value }
+    ensures { TurnedIs out.now t.now dom.now block value result }
+{
+    let Inst::Select { test, yes, no, .. } = def(out, &t.values, value) else {
+        return value;
+    };
+    match conditions::decide(t, dom, block, test) {
+        Truth::Holds => resolved(out, &t.values, yes),
+        Truth::Fails => resolved(out, &t.values, no),
+        Truth::Unknown => value,
+    }
+}
+
+/// Whether the hint's value is the same as `input` here.
+pub fn holds(out: &Func, t: &Tables, dom: &Dom, block: Label, hint: &Hint, input: Operand) -> bool
+    requires {
+        ReadsHere out.now t.now dom.now block
+        × HintLive out.now hint.now
+        × Live out.now hint.now.value
+        × Live out.now input
+    }
+    ensures { T result → Agrees out.now t.now dom.now block hint.now input }
+{
+    let given = resolved(out, &t.values, input);
+    if follows(out, t, dom, block, hint.value, given) {
+        return true;
+    }
+    if let Operand::Imm { bits } = input {
+        if !same(hint.value, hint.picked) {
+            return false;
+        }
+        return picks(out, t, dom, block, hint, bits);
+    }
+    let ours = masked_here(out, &t.values, hint.value);
+    let theirs = masked_here(out, &t.values, input);
+    if ours.mask == theirs.mask {
+        return shifts_alike(out, t, dom, block, hint, ours.whole, theirs.whole);
+    }
+    let may_be_set = !known::low(Width::W64, t.values.known_of(input)).zeros;
+    if may_be_set & !ours.mask != 0 {
+        return false;
+    }
+    shifts_alike(out, t, dom, block, hint, ours.whole, input)
 }

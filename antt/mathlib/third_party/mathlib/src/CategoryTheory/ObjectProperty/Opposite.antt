@@ -3,267 +3,217 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The opposite of a property of objects
+-- # Orthogonal of a property of objects
+--
+-- Let `P` be a property of objects in a category with zero morphisms.
+-- We define `ObjectProperty.right_orthogonal P` as the property of objects `Y` such that
+-- any map `f : X ⟶ Y` vanishes when `P X` holds. Similarly, we define
+-- `ObjectProperty.left_orthogonal P` as the property of objects `X` such that
+-- any map `f : X ⟶ Y` vanishes when `P Y` holds.
 
-use mathlib.Basic.Opposite.Opposite
-use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
+    StrongEpi-epi, StrongMono-mono, strong_epi_of_is_iso, strong_mono_of_is_iso
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
+    HasZeroObject, HasZeroObject-zero', IsZero-encodes
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-use mathlib.CategoryTheory.Opposites.CategoryStruct
-use mathlib.CategoryTheory.Opposites.Functor
 from mathlib.Instances.Parts.Base use basics
 use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.Pi
+use mathlib.Order.Basic.Prop
 from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection
+use mathlib.Order.GaloisConnection.Defs.GaloisConnection
+use mathlib.Order.OrderDual.OrderDual
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, dec, fun_ext, in_all, in_all₄, in_eq, in_ex, in_refl, nonempty_elim,
-    obtain, out_ex, propext, refl, sym, ∥∥₁_map, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌
+    Coded, El, ap, dec, enc, fun_ext, in_all₃, in_all₅, in_and, in_eq, in_ex, out_eq, propext, sym,
+    ⇑, ⇓, ∀₂ᵖ, 𝟘, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    Opposite-coded, Pi-has_max, Pi-has_min, Prop-complete_lattice, SemilatticeInf-to_min,
-    SemilatticeSup-to_max, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Antitone, Antitoneᵖ, Monotoneᵖ, Opposite-coded, OrderDual-coded, OrderDual-partial_order,
+    OrderDual-preorder, PartialOrder-to_preorder, Pi-partial_order, Pi-preorder, Prop-partial_order,
+    ◌ᵒᵖ₀, ◌∘◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-opposite, CategoryStruct-to_quiver, FullSubcategoryᶜ,
-    Functor-coded, Iso-coded, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, Quiver-Hom-unwrap-cast, 𝟭, ◌ˢᵗ, ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌≌◌, ◌⋙◌, ◌⥤ᶜ◌
-from std.Equiv use ◌≃◌
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-opposite,
+    CategoryStruct-to_quiver, HasZeroMorphisms, HasZeroMorphisms-zero, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Epi, cancel_Mono, comp-zero,
+    has_zero_morphisms_opposite, zero-comp, ◌ˢᵗ, ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌
 use std.Logic.Iff
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm
-  pub from mathlib.CategoryTheory.Opposites.Iso use op, unop
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod IsZero where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use zero
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      Nonempty, arbitrary, of_obj, of_obj_iff, prop_arbitrary, singleton
   pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms, prop_of_iso
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      FullSubcategory, lift, ι
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      iso_closure
+      IsClosedUnderIsomorphisms
+  pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty use ContainsZero
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use op, unop
+
+  pub mod ContainsZero where
+    pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty.ContainsZero use
+        intro, mk
 
   pub mod IsClosedUnderIsomorphisms where
     pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
         mk
 
-  pub mod Nonempty where
-    pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use mk
-
 pub mod ObjectProperty where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (catC : CategoryStruct {ℓ, κ} C) where
-    -- The property of objects of `C ᵒᵖ` corresponding to `P : ObjectProperty C`.
-    unfoldable pub op : (P : ObjectProperty catC) → ObjectProperty (catC ᵒᵖˢ)
-    op P X = P X.unop
+  -- In a category with zero morphisms, the right orthogonal of a property of objects `P`
+  -- is the property of objects `Y` such that any map `X ⟶ Y` vanishes when `P X` holds.
+  unfoldable pub right_orthogonal {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+      → ObjectProperty (𝒞 ˢᵗ)
+  right_orthogonal {C} 𝒞 P =
+      let instance i𝒞 = 𝒞 in λ Y. ∀₂ᵖ λ (X : C) (f : X ⟶⟨ 𝒞 ⟩ Y). P X →ᵖ f ≡ᵖ 𝟘
 
-    -- The property of objects of `C` corresponding to `P : ObjectProperty (C ᵒᵖ)`.
-    unfoldable pub unop : (P : ObjectProperty (catC ᵒᵖˢ)) → ObjectProperty catC
-    unop P X = P (record { unop = X })
+  pub right_orthogonal_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      (P : ObjectProperty (𝒞 ˢᵗ)) (Y : C)
+      → El (right_orthogonal 𝒞 P Y) ↔ ((X : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (P X) → f ≡ 𝟘)
+  unfolding right_orthogonal
+  right_orthogonal_iff P Y = (dec, enc)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃catC : CategoryStruct {ℓ, κ} C⦄ where
-    pub op_iff : (P : ObjectProperty catC) (X : C ᵒᵖ) → El (op catC P X) ↔ El (P X.unop)
-    unfolding op
-    op_iff P X = Iff.rfl
+  -- In a category with zero morphisms, the left orthogonal of a property of objects `P`
+  -- is the property of objects `X` such that any map `X ⟶ Y` vanishes when `P Y` holds.
+  unfoldable pub left_orthogonal {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+      → ObjectProperty (𝒞 ˢᵗ)
+  left_orthogonal {C} 𝒞 P =
+      let instance i𝒞 = 𝒞 in λ X. ∀₂ᵖ λ (Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y). P Y →ᵖ f ≡ᵖ 𝟘
 
-    pub unop_iff : (P : ObjectProperty (catC ᵒᵖˢ)) (X : C) → El (unop catC P X) ↔ El (P (X ᵒᵖ₀))
-    unfolding unop
-    unop_iff P X = Iff.rfl
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+    pub left_orthogonal_iff : (P : ObjectProperty (𝒞 ˢᵗ)) (X : C)
+        → El (left_orthogonal 𝒞 P X) ↔ ((Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (P Y) → f ≡ 𝟘)
+    unfolding left_orthogonal
+    left_orthogonal_iff P X = (dec, enc)
 
-    instance pub nonempty_opposite_op :
-        (P : ObjectProperty catC) ⦃neP : Nonempty catC P⦄ → Nonempty (catC ᵒᵖˢ) (op catC P)
-    unfolding op
-    nonempty_opposite_op P = Nonempty.mk (in_ex (Opposite.op (arbitrary catC P)) (prop_arbitrary P))
+    -- The pair `(right_orthogonal, left_orthogonal)` forms a Galois
+    -- connection between `ObjectProperty C` and its opposite order.
+    pub gc-right_orthogonal-left_orthogonal :
+        GaloisConnection
+          (OrderDual.to_dual· ∘ right_orthogonal 𝒞)
+          (left_orthogonal 𝒞 ∘ OrderDual.of_dual·)
+    unfolding DFunLike.coe Equiv.refl left_orthogonal right_orthogonal OrderDual.of_dual
+        OrderDual.to_dual ◌≤ᵖ◌
+    gc-right_orthogonal-left_orthogonal = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ _ _.
+        (λ h. in_all₅ λ x p y f q. h ⬝ y ⬝ q ⬝ x ⬝ f ⬝ p,
+          λ h. in_all₅ λ x q y f p. h ⬝ y ⬝ p ⬝ x ⬝ f ⬝ q)
 
-    instance pub nonempty_unop :
-        (P : ObjectProperty (catC ᵒᵖˢ)) ⦃neP : Nonempty (catC ᵒᵖˢ) P⦄ → Nonempty catC (unop catC P)
-    unfolding unop
-    nonempty_unop P =
-        Nonempty.mk (in_ex (arbitrary {ℓ, κ} CategoryStruct.opposite P).unop (prop_arbitrary P))
+    pub le-left_orthogonal_iff_le-right_orthogonal :
+        (P Q : ObjectProperty (𝒞 ˢᵗ)) → P ≤ left_orthogonal 𝒞 Q ↔ Q ≤ right_orthogonal 𝒞 P
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
+    le-left_orthogonal_iff_le-right_orthogonal P Q = Iff.symm (
+        GaloisConnection.unfold ⦃oα = _⦄ ⦃oβ = _⦄ gc-right_orthogonal-left_orthogonal P
+          (OrderDual.to_dual· Q))
 
-    pub op-unop : (P : ObjectProperty (catC ᵒᵖˢ)) → op catC (unop catC P) ≡ P
-    unfolding op unop
-    op-unop P = refl
+    pub le-left_orthogonal-right_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → P ≤ left_orthogonal 𝒞 (right_orthogonal 𝒞 P)
+    unfolding left_orthogonal right_orthogonal ◌≤ᵖ◌
+    le-left_orthogonal-right_orthogonal P = in_all₅ λ X hX Y f h. h ⬝ X ⬝ f ⬝ hX
 
-    pub unop-op : (P : ObjectProperty catC) → unop catC (op catC P) ≡ P
-    unfolding op unop
-    unop-op P = refl
+    pub le-right_orthogonal-left_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → P ≤ right_orthogonal 𝒞 (left_orthogonal 𝒞 P)
+    unfolding left_orthogonal right_orthogonal ◌≤ᵖ◌
+    le-right_orthogonal-left_orthogonal P = in_all₅ λ X hX Y f h. h ⬝ X ⬝ f ⬝ hX
 
-    pub op_injective : {P Q : ObjectProperty catC} (h : op catC P ≡ op catC Q) → P ≡ Q
-    op_injective {P} {Q} h = rw (← unop-op P, ← unop-op Q, h)
+    pub Antitone-right_orthogonal : Antitone (right_orthogonal 𝒞)
+    unfolding Antitoneᵖ DFunLike.coe Equiv.refl Monotoneᵖ OrderDual.to_dual ◌≤ᵖ◌
+    Antitone-right_orthogonal =
+        GaloisConnection.Monotone-l ⦃oα = _⦄ ⦃oβ = _⦄ gc-right_orthogonal-left_orthogonal
 
-    pub unop_injective : {P Q : ObjectProperty (catC ᵒᵖˢ)} (h : unop catC P ≡ unop catC Q) → P ≡ Q
-    unop_injective {P} {Q} h = sym (op-unop P) ∙ ap (op catC) h ∙ op-unop Q
+    pub Antitone-left_orthogonal : Antitone (left_orthogonal 𝒞)
+    unfolding Antitoneᵖ DFunLike.coe Equiv.refl Monotoneᵖ OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
+    Antitone-left_orthogonal =
+        GaloisConnection.Monotone-l ⦃oα = _⦄ ⦃oβ = _⦄
+          (GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ gc-right_orthogonal-left_orthogonal)
 
-    pub op_injective_iff : {P Q : ObjectProperty catC} → op catC P ≡ op catC Q ↔ P ≡ Q
-    op_injective_iff = grind op_injective
+    pub left_orthogonal-right_orthogonal-left_orthogonal : (P : ObjectProperty (𝒞 ˢᵗ))
+        → left_orthogonal 𝒞 (right_orthogonal 𝒞 (left_orthogonal 𝒞 P)) ≡ left_orthogonal 𝒞 P
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+    left_orthogonal-right_orthogonal-left_orthogonal P =
+        GaloisConnection.l-u-l-eq-l
+          ⦃oα = OrderDual.partial_order _ ⦃oα = Pi.partial_order ⦃oπ = λ _. Prop.partial_order⦄⦄⦄
+          ⦃oβ = _⦄ (GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ gc-right_orthogonal-left_orthogonal) P
 
-    pub unop_injective_iff : {P Q : ObjectProperty (catC ᵒᵖˢ)} → unop catC P ≡ unop catC Q ↔ P ≡ Q
-    unop_injective_iff = grind unop_injective
+    pub right_orthogonal-left_orthogonal-right_orthogonal : (P : ObjectProperty (𝒞 ˢᵗ))
+        → right_orthogonal 𝒞 (left_orthogonal 𝒞 (right_orthogonal 𝒞 P)) ≡ right_orthogonal 𝒞 P
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+    right_orthogonal-left_orthogonal-right_orthogonal P =
+        GaloisConnection.l-u-l-eq-l
+          ⦃oα = OrderDual.partial_order _ ⦃oα = Pi.partial_order ⦃oπ = λ _. Prop.partial_order⦄⦄⦄
+          ⦃oβ = _⦄ gc-right_orthogonal-left_orthogonal P
 
-    pub op_monotone : {P Q : ObjectProperty catC} (h : P ≤ Q) → op catC P ≤ op catC Q
-    unfolding op ◌≤ᵖ◌
-    op_monotone h = in_all λ X. h ⬝ X.unop
+    pub right_orthogonal-op : (P : ObjectProperty (𝒞 ˢᵗ))
+        → right_orthogonal (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ≡ op (𝒞 ˢᵗ) (left_orthogonal 𝒞 P)
+    unfolding left_orthogonal right_orthogonal op
+    right_orthogonal-op P = fun_ext λ X.
+        propext (λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵘⁿᵒᵖ₁ (dec (h ⬝ x ᵒᵖ₀ ⬝ ⇑ (x' ᵒᵖ₀) ⬝ hY))),
+          λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵒᵖ₁ (dec (h ⬝ x.unop ⬝ (⇓ x').unop ⬝ hY))))
 
-    pub unop_monotone : {P Q : ObjectProperty (catC ᵒᵖˢ)} (h : P ≤ Q) → unop catC P ≤ unop catC Q
-    unfolding unop ◌≤ᵖ◌
-    unop_monotone h = in_all λ X. h ⬝ (record { unop = X })
+    pub left_orthogonal-op : (P : ObjectProperty (𝒞 ˢᵗ))
+        → left_orthogonal (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ≡ op (𝒞 ˢᵗ) (right_orthogonal 𝒞 P)
+    unfolding left_orthogonal right_orthogonal op
+    left_orthogonal-op P = fun_ext λ X.
+        propext (λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵘⁿᵒᵖ₁ (dec (h ⬝ x ᵒᵖ₀ ⬝ ⇑ (x' ᵒᵖ₀) ⬝ hY))),
+          λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵒᵖ₁ (dec (h ⬝ x.unop ⬝ (⇓ x').unop ⬝ hY))))
 
-    pub op_monotone_iff : {P Q : ObjectProperty catC} → op catC P ≤ op catC Q ↔ P ≤ Q
-    unfolding op unop
-    op_monotone_iff = (unop_monotone, op_monotone)
+    pub right_orthogonal-unop : (R : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
+        → right_orthogonal 𝒞 (unop (𝒞 ˢᵗ) R) ≡ unop (𝒞 ˢᵗ) (left_orthogonal (𝒞 ᵒᵖᶜ) R)
+    unfolding left_orthogonal right_orthogonal unop
+    right_orthogonal-unop R = fun_ext λ X.
+        propext (λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵒᵖ₁ (dec (h ⬝ x.unop ⬝ (⇓ x').unop ⬝ hY))),
+          λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵘⁿᵒᵖ₁ (dec (h ⬝ x ᵒᵖ₀ ⬝ ⇑ (x' ᵒᵖ₀) ⬝ hY))))
 
-    pub unop_monotone_iff : {P Q : ObjectProperty (catC ᵒᵖˢ)} → unop catC P ≤ unop catC Q ↔ P ≤ Q
-    unfolding op unop
-    unop_monotone_iff = (op_monotone, unop_monotone)
+    pub left_orthogonal-unop : (R : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
+        → left_orthogonal 𝒞 (unop (𝒞 ˢᵗ) R) ≡ unop (𝒞 ˢᵗ) (right_orthogonal (𝒞 ᵒᵖᶜ) R)
+    unfolding left_orthogonal right_orthogonal unop
+    left_orthogonal-unop R = fun_ext λ X.
+        propext (λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵒᵖ₁ (dec (h ⬝ x.unop ⬝ (⇓ x').unop ⬝ hY))),
+          λ h. in_all₃ λ x x' hY. in_eq (ap ◌ᵘⁿᵒᵖ₁ (dec (h ⬝ x ᵒᵖ₀ ⬝ ⇑ (x' ᵒᵖ₀) ⬝ hY))))
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- The bijection `Subtype (op P) ≃ Subtype P` for `P : ObjectProperty C`.
-    unfoldable pub subtype_op_equiv {κ} :
-        (catC : CategoryStruct {ℓ, κ} C) (P : ObjectProperty catC) → Subtype (op catC P) ≃ Subtype P
-    unfolding op
-    subtype_op_equiv catC P =
-        Equiv.mk (λ x. (x.0.unop, x.1)) (λ x. (x.0 ᵒᵖ₀, x.1)) (in_all λ _. in_refl)
-          (in_all λ _. in_refl)
+    instance pub is_closed_under_isomorphisms_right_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → IsClosedUnderIsomorphisms 𝒞 (right_orthogonal 𝒞 P)
+    unfolding right_orthogonal
+    is_closed_under_isomorphisms_right_orthogonal P = IsClosedUnderIsomorphisms.mk λ X Y e h.
+        in_all₃ λ Z f hZ. in_eq (
+          (cancel_Mono e.inv
+              ⦃monof = StrongMono-mono
+                ⦃i = strong_mono_of_is_iso e.inv ⦃isof = Iso.is_iso_inv e⦄⦄⦄).0
+            (out_eq (h ⬝ Z ⬝ (f ≫ e.inv) ⬝ hZ) ∙ sym zero-comp))
 
-    mod _ {κ} ⦃catC : CategoryStruct {ℓ, κ} C⦄ where
-      pub op-of_obj {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (X : ι → C)
-          → op catC (of_obj catC X) ≡ of_obj (catC ᵒᵖˢ) λ (i : ι). (X i) ᵒᵖ₀
-      op-of_obj X = fun_ext λ Z. propext (
-          Iff.trans (op_iff _ Z) (
-            Iff.trans (of_obj_iff X _) (
-              Iff.trans (λ h. ∥∥₁_map h λ (i, e). (i, ap Opposite.op e),
-                  λ h. ∥∥₁_map h λ (i, e). (i, ap (λ z. z.unop) e))
-                (Iff.symm (of_obj_iff _ Z)))))
+    instance pub is_closed_under_isomorphisms_left_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → IsClosedUnderIsomorphisms 𝒞 (left_orthogonal 𝒞 P)
+    unfolding left_orthogonal
+    is_closed_under_isomorphisms_left_orthogonal P = IsClosedUnderIsomorphisms.mk λ X Y e h.
+        in_all₃ λ Z f hZ. in_eq (
+          (cancel_Epi e.hom
+              ⦃epif = StrongEpi-epi ⦃i = strong_epi_of_is_iso e.hom ⦃isof = Iso.is_iso_hom e⦄⦄⦄).0
+            (out_eq (h ⬝ Z ⬝ (e.hom ≫ f) ⬝ hZ) ∙ sym comp-zero))
 
-      pub unop-of_obj {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (X : ι → C ᵒᵖ)
-          → unop catC (of_obj (catC ᵒᵖˢ) X) ≡ of_obj catC λ (i : ι). (X i).unop
-      unfolding op unop
-      unop-of_obj X = search (op_injective, op-of_obj)
+    instance pub contains_zero_right_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zoC : HasZeroObject 𝒞⦄ → ContainsZero 𝒞 (right_orthogonal 𝒞 P)
+    unfolding right_orthogonal
+    contains_zero_right_orthogonal P =
+        let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
+        ContainsZero.mk (
+          in_ex 𝟘 (
+            in_and (enc (IsZero.zero C ⦃𝒞 = 𝒞⦄))
+              (in_all₃ λ _ x _. in_eq (HasZeroObject.to_zero_ext x 𝟘))))
 
-      pub op-singleton : (X : C) → op catC (singleton catC X) ≡ singleton (catC ᵒᵖˢ) (X ᵒᵖ₀)
-      op-singleton X = op-of_obj _
-
-      pub unop-singleton : (X : C ᵒᵖ) → unop catC (singleton (catC ᵒᵖˢ) X) ≡ singleton catC X.unop
-      unop-singleton X = unop-of_obj _
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub is_closed_under_isomorphisms_opposite_op :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-          → IsClosedUnderIsomorphisms (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)
-      unfolding op
-      is_closed_under_isomorphisms_opposite_op P =
-          IsClosedUnderIsomorphisms.mk λ X Y e. prop_of_iso P (Iso.unop (Iso.symm e))
-
-      instance pub is_closed_under_isomorphisms_unop :
-          (P : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
-          ⦃cuiP : IsClosedUnderIsomorphisms (𝒞 ᵒᵖᶜ) P⦄
-          → IsClosedUnderIsomorphisms 𝒞 (unop (𝒞 ˢᵗ) P)
-      unfolding unop
-      is_closed_under_isomorphisms_unop P =
-          IsClosedUnderIsomorphisms.mk (dec (in_all₄ λ X Y e. prop_of_iso P (Iso.op (Iso.symm e))))
-
-      pub op-iso_closure : (P : ObjectProperty (𝒞 ˢᵗ))
-          → op (𝒞 ˢᵗ) (iso_closure 𝒞 P) ≡ iso_closure (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)
-      unfolding op iso_closure
-      op-iso_closure P = fun_ext λ X.
-          propext
-            (λ h. obtain (out_ex h) λ Y h2. obtain (out_ex h2) λ hY e. nonempty_elim e λ i.
-                in_ex (Opposite.op Y)
-                  (in_ex hY (mathlib.Base.Primitives.Nonempty.intro (Iso.symm (Iso.op i)))),
-              λ h. obtain (out_ex h) λ Y h2. obtain (out_ex h2) λ hY e. nonempty_elim e λ i.
-                in_ex Y.unop
-                  (in_ex hY (mathlib.Base.Primitives.Nonempty.intro (Iso.symm (Iso.unop i)))))
-
-      pub unop-iso_closure : (P : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
-          → unop (𝒞 ˢᵗ) (iso_closure (𝒞 ᵒᵖᶜ) P) ≡ iso_closure 𝒞 (unop (𝒞 ˢᵗ) P)
-      unop-iso_closure P =
-          (op_injective_iff {ℓ, κ}).0
-            (rw (op-iso_closure, op-unop (iso_closure (𝒞 ᵒᵖᶜ) P), op-unop))
-
-    mod _ {κ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) where
-      pub op_equivalence-left_op_ι_prop :
-          let instance i𝒞 = 𝒞 in
-          (X : (FullSubcategory (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)) ᵒᵖ)
-          → El (P ((Functor.left_op (ι (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P))).obj X))
-      unfolding op
-      op_equivalence-left_op_ι_prop X = X.unop.property'
-
-      pub op_equivalence-op_ι_prop :
-          (X : (FullSubcategory 𝒞 P) ᵒᵖ) → El (op (𝒞 ˢᵗ) P ((Functor.op ⦃𝒟 = 𝒞⦄ (ι 𝒞 P)).obj X))
-      unfolding op
-      op_equivalence-op_ι_prop X = X.unop.property'
-
-      -- Given `P : ObjectProperty C`, this is the equivalence between the full subcategory of
-      -- `op (𝒞 ˢᵗ) P` and the opposite of the full subcategory of `P`.
-      abbrev pub op_equivalence :
-          FullSubcategoryᶜ (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ≌ (FullSubcategoryᶜ 𝒞 P) ᵒᵖᶜ
-      op_equivalence = record {
-        functor = Functor.right_op (
-            lift ⦃𝒟 = _⦄ P (Functor.left_op ⦃𝒟 = _⦄ (ι (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)))
-              op_equivalence-left_op_ι_prop);
-        inverse = lift ⦃𝒟 = _⦄ (op (𝒞 ˢᵗ) P) (Functor.op ⦃𝒟 = 𝒞⦄ (ι 𝒞 P)) op_equivalence-op_ι_prop;
-        unit_iso = Iso.refl _ _;
-        counit_iso = Iso.refl _ _;
-        functor_unit_iso_comp' =
-            unfold CategoryStruct-comp CategoryStruct-id op in
-            λ X. in_eq (rw (Category.id-comp ⦃i = 𝒞⦄) refl);
-      }
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) where
-      pub op_equivalence-unit_iso :
-          (op_equivalence 𝒞 P).unit_iso
-          ≡ Iso.refl
-              (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ⥤ᶜ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P))
-              (𝟭 (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)))
-      op_equivalence-unit_iso = refl
-
-      pub op_equivalence-counit_iso :
-          (op_equivalence 𝒞 P).counit_iso
-          ≡ Iso.refl ((FullSubcategoryᶜ 𝒞 P) ᵒᵖᶜ ⥤ᶜ (FullSubcategoryᶜ 𝒞 P) ᵒᵖᶜ) (
-              lift (op (𝒞 ˢᵗ) P) (Functor.op (ι 𝒞 P)) (unfold op in λ X. X.unop.property')
-              ⋙ Functor.right_op (
-                  lift P
-                    (Functor.left_op (ι (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)))
-                    unfold op in λ X. X.unop.property'))
-      op_equivalence-counit_iso = refl
-
-      pub op_equivalence-functor :
-          (op_equivalence 𝒞 P).functor
-          ≡ Functor.right_op (
-              lift P (Functor.left_op (ι (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P))) unfold op in λ X. X.unop.property')
-      op_equivalence-functor = refl
-
-      pub op_equivalence-inverse :
-          (op_equivalence 𝒞 P).inverse
-          ≡ lift (op (𝒞 ˢᵗ) P) (Functor.op (ι 𝒞 P)) unfold op in λ X. X.unop.property'
-      op_equivalence-inverse = refl
-
-      pub op-inf : (Q : ObjectProperty (𝒞 ˢᵗ)) → op (𝒞 ˢᵗ) (P ⊓ Q) ≡ op (𝒞 ˢᵗ) P ⊓ op (𝒞 ˢᵗ) Q
-      unfolding op
-      op-inf Q = refl
-
-      pub op-sup : (Q : ObjectProperty (𝒞 ˢᵗ)) → op (𝒞 ˢᵗ) (P ⊔ Q) ≡ op (𝒞 ˢᵗ) P ⊔ op (𝒞 ˢᵗ) Q
-      unfolding op
-      op-sup Q = refl
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ)) where
-      pub unop-inf : unop (𝒞 ˢᵗ) (P ⊓ Q) ≡ unop (𝒞 ˢᵗ) P ⊓ unop (𝒞 ˢᵗ) Q
-      unfolding unop
-      unop-inf = refl
-
-      pub unop-sup : unop (𝒞 ˢᵗ) (P ⊔ Q) ≡ unop (𝒞 ˢᵗ) P ⊔ unop (𝒞 ˢᵗ) Q
-      unfolding unop
-      unop-sup = refl
+    instance pub contains_zero_left_orthogonal :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zoC : HasZeroObject 𝒞⦄ → ContainsZero 𝒞 (left_orthogonal 𝒞 P)
+    unfolding left_orthogonal
+    contains_zero_left_orthogonal P = ContainsZero.intro (
+        ∣ (𝟘 ⦃i = _⦄, (IsZero.zero C,
+          enc {P = (Y : C) (f : 𝟘 ⦃i = HasZeroObject-zero' C⦄ ⟶⟨ 𝒞 ⟩ Y) → El (P Y) → f ≡ 𝟘}
+            λ Y f _. HasZeroObject.from_zero_ext f 𝟘)) ∣₁)
 
 pub from ObjectProperty use
-    nonempty_opposite_op as ObjectProperty-nonempty_opposite_op,
-    nonempty_unop as ObjectProperty-nonempty_unop,
-    is_closed_under_isomorphisms_opposite_op as ObjectProperty-is_closed_under_isomorphisms_opposite_op,
-    is_closed_under_isomorphisms_unop as ObjectProperty-is_closed_under_isomorphisms_unop
+    is_closed_under_isomorphisms_right_orthogonal as ObjectProperty-is_closed_under_isomorphisms_right_orthogonal,
+    is_closed_under_isomorphisms_left_orthogonal as ObjectProperty-is_closed_under_isomorphisms_left_orthogonal,
+    contains_zero_right_orthogonal as ObjectProperty-contains_zero_right_orthogonal,
+    contains_zero_left_orthogonal as ObjectProperty-contains_zero_left_orthogonal
 
 -- ── rulesets
-pub ruleset simps = (ObjectProperty.op-inf, ObjectProperty.unop_iff, ObjectProperty.op-unop,
-    ObjectProperty.unop-sup, ObjectProperty.op_iff, ObjectProperty.op-of_obj,
-    ObjectProperty.op_monotone_iff, ObjectProperty.unop_monotone_iff, ObjectProperty.unop-op,
-    ObjectProperty.unop-of_obj, ObjectProperty.unop-singleton, ObjectProperty.unop-inf,
-    ObjectProperty.op-sup, ObjectProperty.op-singleton)
+pub ruleset simps = (ObjectProperty.left_orthogonal-right_orthogonal-left_orthogonal,
+    ObjectProperty.right_orthogonal-left_orthogonal-right_orthogonal)

@@ -1,18 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: outside a `.rs` file, the only condition is `cfg(test)`
+ --> conditions.rt:4:1
+  |
+4 | #[cfg(not(test))]
+  | ^^^^^^^^^^^^^^^^^
 
-#[cfg(not(test))]
-fn negated() {}
+error: outside a `.rs` file, the only condition is `cfg(test)`
+ --> conditions.rt:7:1
+  |
+7 | #[cfg_attr(test, total)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[cfg_attr(test, total)]
-fn marked() {}
+error: a `cfg` can't leave this out
+  --> conditions.rt:11:1
+   |
+11 | #[doc = call!(x#"""#)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
 
-#[test]
-#[doc = call!(x#"""#)]
-fn first() {}
-
-pub fn swallowed() {}
-
-#[test]
-#[doc = call!(x#"""#)]
-fn second() {}
+found 3 errors

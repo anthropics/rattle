@@ -1,1736 +1,1597 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `antt info`'s fillings, held from outside (`antt_elab::fillings`). The promise of an answer: all its
-//! changes, made together in the text asked about, give a text that elaborates to the same statuses
-//! and the same kernel items. The driver checks that itself before it answers, by digests
-//! (`fillings/tree.rs`). Here it is checked again in another way, with none of the driver's code.
+//! The fixture gate (`fixtures/README.md` at the antt root): every `.core.antt` file under
+//! `fixtures/accept/` must check and every one under `fixtures/reject/` must be rejected with
+//! exactly the error kind its header names. Only *expected* behavior is committed; a fixture
+//! joins this gate in the change that makes the kernel agree with it, so the gate is green at
+//! every commit.
 //!
-//! For each file of a library: the answer for the whole file, and for a few of its blanks that got a
-//! text the answer asked at that blank alone. The text and the text with the answer's changes are
-//! each elaborated with plain options (`session::check_path`: no fillings gathered, and no cache, where
-//! the driver has one for the imports), and:
+//! Per fixture `<area>/<Name>.core.antt` (the extension alone makes a file core format; a plain
+//! `.antt` under these trees is the surface language's and fails the gate as misplaced):
+//! - line 1 is `-- expect: accept` or `-- expect: reject [Kind] <definition>` (the definition in
+//!   which the rejection must arise; optional but customary), and must agree with the directory;
+//!   an accept fixture must admit at least one definition, and an empty fixture tree fails;
+//! - an optional line 2 `-- nf: <definition>` names a definition whose β-normal form (everything
+//!   unfolded) must equal the sidecar `<Name>.core.nf` byte for byte, trailing whitespace aside —
+//!   accept fixtures only; a `.core.nf` without that header, or without its `.core.antt`, fails
+//!   the gate;
+//! - the file is loaded into a fresh session on the kernel's large stack.
 //!
-//! - the changes stand by rising offset, none reaching into the next, on character boundaries;
-//! - each text that the answer gives for a blank stands in one of the changes;
-//! - no inserted text holds a `_` that is a blank (a binder `λ _. t` is none);
-//! - an answer does not say "stopped" of a file that checks;
-//! - the two sessions report the same declarations in the same order with the same statuses;
-//! - they hold the same items in the same order of admission, each the same tree ([`Sessions`]).
-//!
-//! How two items are compared. No hash and no encoding: the two are walked side by side, node by
-//! node. A binder's name does not count. A reference counts by the PLACE of what it refers to in its
-//! session's order of admission ([`Places`]), so that nothing needs renaming: the definitions that the
-//! elaborator numbers by metavariable (`f.@12`) get other numbers in an edited text, and two of them at
-//! one place need only agree in the name before the number. The place is not the id. A candidate that
-//! the kernel refuses uses an id up, and the kernel need not refuse as many candidates of the one text
-//! as of the other. Every item of both sessions is compared, the imports' too, and of an item every
-//! field that the kernel holds but the level parameters' names and its bookkeeping. Where two trees
-//! part, they are walked again with two clauses of the promise (docs/tooling.md): a `let`'s value counts
-//! for its variable, and the term that a `use` or `open` line of the file gives counts for the
-//! definition that antt makes of it ([`Sessions::same_as_promised`]).
-//!
-//! It prints one line a tree: files, blanks by kind, how many got a text, how many were declined for
-//! which reason, elaborations, seconds. What is declined is not a failure, and no count is pinned but one: a floor under
-//! how many of `lib`'s blanks get a text ([`LIB_WITH_A_TEXT`]).
-//! ANTT_ORACLE_SEED (default 1) seeds the choice of blanks; ANTT_ORACLE_JOBS (default 8) is how many
-//! files are at work at a time; ANTT_ORACLE_TREES picks trees (lib, cubical, collections, seplogic) for the
-//! ignored test.
+//! The walk is sorted and every failure is reported at the end, so the log is the same text
+//! whatever the order of discovery.
 
-use antt_elab::cst::{Expr, Item};
-use antt_elab::elab::Blank;
-use antt_elab::fillings::{self, Answer, Change, Request};
-use antt_elab::hash::Set;
-use antt_elab::session::kernel::judged;
-use antt_elab::session::{Cache, CheckOptions, Checked, check_path};
-use antt_terms::data::{ConDecl, DataDecl, FieldKind, Iota, PathCon, SortDecl};
-use antt_terms::globals::{Def, DefBody};
-use antt_terms::level::Level;
-use antt_terms::record::RecordDecl;
-use antt_terms::store::Limits;
-use antt_terms::syntax::{Args, Fields, LevelArgs, Terms, Tm, TmId};
-use antt_terms::{Globals, StackBudget};
-use std::collections::BTreeMap;
+#[path = "common/core_text.rs"]
+mod core_text;
+
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-mod common;
 #[path = "../../antt-elab/tests/common/internal.rs"]
 mod internal;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// What a node carries besides its children and its binders' names, in terms that mean the same in
-/// two sessions that admitted the same items in the same order.
-#[derive(PartialEq, Debug)]
-enum Carried {
-    Nothing,
-    /// a variable's index, a metavariable's number
-    Number(u32),
-    Level(Level),
-    /// an item by its place among its kind ([`Places`]), a sort or constructor by its place in that, and
-    /// the levels
-    Item(u32, u32, Vec<Level>),
-    /// field names
-    Names(Vec<Arc<str>>),
-    /// the extension's place in the binary's list, and the payload
-    Literal(usize, Arc<[u8]>),
+fn fixtures_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// For each id of a session, the place of its item among the items of that kind which the session holds,
-/// in the order of admission. `None` for an id that holds nothing: its candidate was not admitted, or its
-/// item was withdrawn (the kernel never issues an id twice).
-struct Places {
-    defs: Vec<Option<u32>>,
-    datas: Vec<Option<u32>>,
-    records: Vec<Option<u32>>,
-}
-
-impl Places {
-    fn of(g: &Globals) -> Places {
-        fn places<T>(rows: antt_terms::published::Table<'_, T>) -> Vec<Option<u32>> {
-            let mut next = 0..;
-            let place = |row: Option<&T>| row.and_then(|_| next.next());
-            rows.iter().map(place).collect()
-        }
-        Places {
-            defs: places(g.defs()),
-            datas: places(g.datas()),
-            records: places(g.records()),
-        }
-    }
-}
-
-/// The place of the item with this id. It panics at an id that holds nothing: the kernel admits no item
-/// that refers to one.
-fn place(places: &[Option<u32>], id: u32) -> u32 {
-    places[id as usize].expect("a reference to an id that holds nothing")
-}
-
-/// No wildcard and no `..`: a form, or a field of a form, that is added to the kernel does not compile
-/// until it is decided here whether it counts. The `_` are children ([`Terms::children`] lists them) and
-/// binders' names.
-fn carried(ts: &Terms, at: &Places, form: Tm) -> Carried {
-    let levels = |ls: LevelArgs| (0..ls.len()).map(|k| ts.level_arg(ls, k)).collect();
-    let names = |fs: Fields| (0..fs.len()).map(move |k| ts.name_str(ts.field(fs, k).0));
-    match form {
-        Tm::Var(i) => Carried::Number(i.0),
-        Tm::Meta(m) => Carried::Number(m.0),
-        Tm::Type(l) => Carried::Level(ts.get_level(l)),
-        Tm::Def(d, ls) => Carried::Item(place(&at.defs, d.0), 0, levels(ls)),
-        Tm::CofSym(d) => Carried::Item(place(&at.defs, d.0), 0, Vec::new()),
-        Tm::RecordTy(r, ls) => Carried::Item(place(&at.records, r.0), 0, levels(ls)),
-        Tm::DataTy(s, ls) | Tm::Elim(s, ls) => {
-            Carried::Item(place(&at.datas, s.data.0), s.sort, levels(ls))
-        }
-        Tm::PathCon(c, ls) => Carried::Item(place(&at.datas, c.data.0), c.con, levels(ls)),
-        Tm::Con(c, _) => Carried::Item(place(&at.datas, c.data.0), c.con, Vec::new()),
-        Tm::RecTy(fs) | Tm::Rec(fs) => Carried::Names(names(fs).collect()),
-        Tm::Proj(_, f) => Carried::Names(vec![ts.name_str(f)]),
-        Tm::Lit(l) => ts.with_lit(l, |l| Carried::Literal(l.ext.index(), l.bytes.clone())),
-        Tm::IType | Tm::I0 | Tm::I1 | Tm::CofType | Tm::CofTop | Tm::CofBot | Tm::Prf => {
-            Carried::Nothing
-        }
-        Tm::PrfType(_) | Tm::InS(_) | Tm::OutS(_) => Carried::Nothing,
-        Tm::ExtApp(_) | Tm::Sys(_) | Tm::TCoe(_) | Tm::HCom(_) => Carried::Nothing,
-        Tm::Spec(_) => Carried::Nothing,
-        Tm::VIn(_) | Tm::VProj(_) | Tm::Box(_) | Tm::Cap(_) => Carried::Nothing,
-        Tm::Lam(_, _) | Tm::Bind(_, _) | Tm::ILam(_, _) | Tm::CLam(_, _) => Carried::Nothing,
-        Tm::Ext(_, _) | Tm::ExtLam(_, _) => Carried::Nothing,
-        Tm::The(_, _) | Tm::App(_, _) | Tm::LamP(_, _) | Tm::ExtBody(_, _) => Carried::Nothing,
-        Tm::CofEq(_, _) | Tm::CofAnd(_, _) | Tm::CofOr(_, _) => Carried::Nothing,
-        Tm::Pi(_, _, _) | Tm::SubTy(_, _, _) => Carried::Nothing,
-        Tm::Let(_, _, _, _) | Tm::Coe(_, _, _, _) | Tm::FCoe(_, _, _, _) | Tm::V(_, _, _, _) => {
-            Carried::Nothing
-        }
-    }
-}
-
-/// An item taken apart: what is compared as it stands, written out, and its terms, each with a word
-/// for a message.
-struct Apart {
-    plain: String,
-    terms: Vec<(String, TmId)>,
-}
-
-impl Apart {
-    fn run(&mut self, ts: &Terms, what: &str, run: Args) {
-        for k in 0..run.len() {
-            self.terms.push((format!("{what} {k}"), ts.arg(run, k)));
-        }
-    }
-
-    /// The types go to the terms; gives the names.
-    fn fields(&mut self, ts: &Terms, what: &str, fs: Fields) -> Vec<Arc<str>> {
-        let each = (0..fs.len()).map(|k| {
-            let (name, ty) = ts.field(fs, k);
-            let name = ts.name_str(name);
-            self.terms.push((format!("{what} {name}"), ty));
-            name
-        });
-        each.collect()
-    }
-}
-
-/// A definition's name, with `#` for the number if the elaborator numbered it (`f.@12`).
-fn less_its_number(name: &str) -> String {
-    match name.rsplit_once('.') {
-        Some((of, _)) if antt_text::names::numbered_by_antt(name) => format!("{of}.#"),
-        _ => name.to_string(),
-    }
-}
-
-// In the three below every field is named, so that one added to the kernel's struct does not compile
-// until it is decided here (but for a record's, which has private ones). A data or record declaration's id is shown as its place. The items are
-// paired in order, so the places differ only if an id is not the index of its own row.
-
-fn definition(d: &Def) -> Apart {
-    let Def {
-        name,
-        level_params,
-        level_names: _,
-        ty,
-        body,
-        block: _,
-        trace: _,
-        mentions: _,
-        admission,
-        unfold_rank: _,
-        home: _,
-    } = d;
-    let mut terms = vec![("type".to_string(), *ty)];
-    if let DefBody::Checked(body) = body {
-        terms.push(("body".to_string(), *body));
-    }
-    let name = less_its_number(name);
-    Apart {
-        plain: format!("{name}, {level_params} level parameters, {admission:?}"),
-        terms,
-    }
-}
-
-fn record(ts: &Terms, at: &Places, r: &RecordDecl) -> Apart {
-    let RecordDecl {
-        id,
-        name,
-        level_names: _,
-        level_params,
-        level,
-        params,
-        fields,
-        formation_ty,
-        block: _,
-        trace: _,
-        mentions: _,
-        admission,
-        ..
-    } = r;
-    let mut apart = Apart {
-        plain: String::new(),
-        terms: vec![("formation type".to_string(), *formation_ty)],
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
     };
-    let params = apart.fields(ts, "parameter", *params);
-    let fields = apart.fields(ts, "field", *fields);
-    let place = place(&at.records, id.0);
-    apart.plain = format!(
-        "{name}, at place {place}, {level_params} level parameters, in {level:?}, parameters \
-         {params:?}, fields {fields:?}, {admission:?}"
-    );
-    apart
-}
-
-fn data(ts: &Terms, at: &Places, d: &DataDecl) -> Apart {
-    let DataDecl {
-        id,
-        block: _,
-        trace: _,
-        mentions: _,
-        level,
-        level_names: _,
-        level_params,
-        params,
-        sorts,
-        cons,
-        admission,
-        home: _,
-    } = d;
-    let mut apart = Apart {
-        plain: String::new(),
-        terms: Vec::new(),
-    };
-    let params = apart.fields(ts, "parameter", *params);
-    let place = place(&at.datas, id.0);
-    let mut plain = format!(
-        "at place {place}, {level_params} level parameters, in {level:?}, parameters {params:?}, \
-         {admission:?}"
-    );
-    for s in sorts {
-        let SortDecl {
-            name,
-            nindices,
-            formation_ty,
-            elim_ty,
-            cons,
-        } = s;
-        plain += &format!("; sort {name}, {nindices} indices, constructors {cons:?}");
-        let terms = [
-            ("formation type", formation_ty),
-            ("eliminator's type", elim_ty),
-        ];
-        apart
-            .terms
-            .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
-    }
-    for c in cons {
-        let ConDecl {
-            name,
-            sort,
-            dims,
-            path,
-            fields,
-            kinds,
-            composes,
-            target_indices,
-            indexed_hyps,
-            method_index,
-            ctor_ty,
-            ctor_tm,
-            iota: Iota { lhs, rhs },
-        } = c;
-        let fields = apart.fields(ts, &format!("{name}'s field"), *fields);
-        apart.run(ts, &format!("{name}'s target index"), *target_indices);
-        let mut kinds_plain = Vec::new();
-        for (k, kind) in kinds.iter().enumerate() {
-            kinds_plain.push(match kind {
-                FieldKind::Ext => "external".to_string(),
-                FieldKind::Rec {
-                    sort,
-                    arity,
-                    indices,
-                } => {
-                    apart.run(ts, &format!("{name}'s field {k}'s index"), *indices);
-                    format!("recursive at sort {sort}, arity {arity}")
-                }
-            });
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk(&p, out);
+        } else {
+            out.push(p);
         }
-        let mut faces = None;
-        if let Some(p) = path {
-            let PathCon {
-                dims,
-                boundary,
-                sort_tm,
-                fn_ty,
-            } = p;
-            faces = Some((dims.len(), boundary.iter().map(|b| b.0).collect::<Vec<_>>()));
-            for (face, t) in boundary {
-                apart.terms.push((format!("{name}'s face {face:?}"), *t));
-            }
-            let terms = [("sort instance", sort_tm), ("type as a constant", fn_ty)];
-            apart
-                .terms
-                .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
-        }
-        let terms = [
-            ("type", ctor_ty),
-            ("term", ctor_tm),
-            ("computation rule's left side", lhs),
-            ("computation rule's right side", rhs),
-        ];
-        apart
-            .terms
-            .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
-        plain += &format!(
-            "; constructor {name} of sort {sort}, {dims} dimensions, fields {fields:?}, {kinds_plain:?}, \
-             {composes:?}, indexed hypotheses {indexed_hyps}, method {method_index}, faces {faces:?}"
-        );
-    }
-    apart.plain = plain;
-    apart
-}
-
-/// Whether antt made the definition of this name of what a `use` or `open` line gives: `x.@generated` and
-/// what stands below it. (`module.@generated` is made of a `module` line's parameters.)
-fn made_of_a_line(name: &str) -> bool {
-    let segments = Vec::from_iter(name.split('.'));
-    (segments.windows(2)).any(|it| it[0] != "module" && it[1] == "@generated")
-}
-
-/// `carried`, of a node in the body of a definition, with these levels for the definition's parameters.
-fn at_levels(carried: Carried, given: &[Level]) -> Carried {
-    let there = |l: Level| {
-        let (constant, summands) = l.summands();
-        let start = Level::from_summands(constant, &[]).expect("a level");
-        summands.iter().fold(start, |most, &(p, n)| {
-            let n = u32::try_from(n).expect("a small level");
-            most.max(&given[p.0 as usize].plus(n).expect("a small level"))
-        })
-    };
-    match carried {
-        Carried::Level(l) => Carried::Level(there(l)),
-        Carried::Item(at, k, ls) => Carried::Item(at, k, ls.into_iter().map(there).collect()),
-        it => it,
     }
 }
 
-/// A term, and the innermost [`Binder`] around it.
-type Under = (TmId, usize);
-
-struct Binder {
-    around: usize,
-    /// a number that its twin in the other session has too
-    twin: usize,
-    /// what its variable stands for: the value of a `let`, or an argument
-    value: Option<Under>,
-    /// in the body of a definition, what its level parameters stand for
-    levels: Option<Rc<[Level]>>,
+#[derive(Debug)]
+enum Expect {
+    Accept,
+    /// surface files under `--allow-holes` only: every declaration admitted or a holed one
+    /// admitted by its signature, at least one of the latter (the verdict `accepted:with-holes`)
+    AcceptWithHoles,
+    /// surface files only, under no flag: every declaration admitted or an axiom, and the file or a module that it imports declares an
+    /// axiom (the verdict `accepted:with-axioms`)
+    AcceptWithAxioms,
+    /// error kind, and optionally the definition it must arise in
+    Reject(String, Option<String>),
 }
 
-/// Two sessions side by side.
-struct Sessions<'a> {
-    base: &'a Globals,
-    after: &'a Globals,
-    /// `base`'s and `after`'s
-    places: [Places; 2],
-    /// the first id among the definitions that is the file's own, in each
-    own_from: [u32; 2],
-    /// the pairs of nodes that have been walked, or are waiting to be
-    met: Set<(TmId, TmId)>,
+/// Whether `rest`, a comment line without its `-- `, is a line of a SURFACE fixture's header. The header is line 1 and the
+/// lines of these five kinds that follow it without a gap.
+fn is_header_line(rest: &str) -> bool {
+    ["message:", "nf:", "flags:", "also:", "code:"]
+        .iter()
+        .any(|kind| rest.starts_with(kind))
 }
 
-impl<'a> Sessions<'a> {
-    fn new(base: &'a Globals, after: &'a Globals) -> Sessions<'a> {
-        Sessions {
-            base,
-            after,
-            places: [Places::of(base), Places::of(after)],
-            own_from: [u32::MAX; 2],
-            met: Set::default(),
-        }
-    }
-
-    fn of(base: &'a Checked, after: &'a Checked) -> Sessions<'a> {
-        Sessions {
-            own_from: [base.own_from[0], after.own_from[0]],
-            ..Sessions::new(&base.globals, &after.globals)
-        }
-    }
-
-    /// If `t`, in session `k`, is the definition made of a line of the file, at no more arguments than its body
-    /// binds: the definition as it is named, its body under these binders, and the arguments, the last one first.
-    fn call_of_a_line(&self, k: usize, mut t: TmId) -> Option<(Tm, TmId, Vec<TmId>)> {
-        let g = [self.base, self.after][k];
-        let (ts, mut arguments) = (g.terms(), Vec::new());
-        while let Tm::App(f, x) = ts.get(t) {
-            arguments.push(x);
-            t = f;
-        }
-        let head @ Tm::Def(d, _) = ts.get(t) else {
-            return None;
-        };
-        let def = (g.def(d)).filter(|it| d.0 >= self.own_from[k] && made_of_a_line(&it.name))?;
-        let DefBody::Checked(body) = def.body else {
-            return None;
-        };
-        let under = |body, _| match ts.get(body) {
-            Tm::Lam(_, rest) => Some(rest),
-            _ => None,
-        };
-        Some((head, arguments.iter().try_fold(body, under)?, arguments))
-    }
-
-    /// Whether the two terms are the same tree; if not, the two nodes at which they part.
-    fn same_tree(&mut self, base: TmId, after: TmId) -> Result<(), String> {
-        let (ts, us) = (self.base.terms(), self.after.terms());
-        let [at, other_at] = &self.places;
-        // (a list of what is left and no recursion: a term is as deep as its source nests)
-        let mut todo = vec![(base, after)];
-        while let Some((t, u)) = todo.pop() {
-            if !self.met.insert((t, u)) {
-                continue;
-            }
-            let (form, other) = (ts.get(t), us.get(u));
-            let (carries, others) = (carried(ts, at, form), carried(us, other_at, other));
-            let (kids, other_kids) = (ts.children(t), us.children(u));
-            if std::mem::discriminant(&form) != std::mem::discriminant(&other)
-                || carries != others
-                || kids.len() != other_kids.len()
-            {
-                // (what was met on the way here was not walked to its end)
-                self.met.clear();
-                return Err(format!(
-                    "{form:?} carrying {carries:?} with {} children, against {other:?} carrying \
-                     {others:?} with {}",
-                    kids.len(),
-                    other_kids.len()
-                ));
-            }
-            todo.extend(kids.into_iter().zip(other_kids));
-        }
-        Ok(())
-    }
-
-    /// Whether they are the same tree where the variable of a `let` is read as its value, and the definition made
-    /// of a line as the line's term. (Not where both name that definition: then their arguments are compared.)
-    fn same_as_promised(&self, base: TmId, after: TmId) -> bool {
-        let both = [self.base.terms(), self.after.terms()];
-        let outermost = |levels| Binder {
-            around: 0,
-            twin: 0,
-            value: None,
-            levels,
-        };
-        let mut binders = [vec![outermost(None)], vec![outermost(None)]];
-        let carries = |k: usize, form, under: &Binder| {
-            let it = carried(both[k], &self.places[k], form);
-            match &under.levels {
-                Some(given) => at_levels(it, given),
-                None => it,
-            }
-        };
-        let (mut todo, mut met) = (vec![[(base, 0), (after, 0)]], Set::new());
-        while let Some(mut pair) = todo.pop() {
-            let mut twins = [None; 2];
-            for k in 0..2 {
-                while let (Tm::Var(i), None) = (both[k].get(pair[k].0), twins[k]) {
-                    let at = (0..i.0).fold(pair[k].1, |at, _| binders[k][at].around);
-                    match binders[k][at].value {
-                        Some(value) => pair[k] = value,
-                        None => twins[k] = Some(binders[k][at].twin),
-                    }
-                }
-            }
-            if !met.insert(pair) {
-                continue;
-            }
-            let calls = [0, 1].map(|k| {
-                let (head, body, arguments) = self.call_of_a_line(k, pair[k].0)?;
-                Some((carries(k, head, &binders[k][pair[k].1]), body, arguments))
-            });
-            let of_one =
-                matches!(&calls, [Some(a), Some(b)] if a.0 == b.0 && a.2.len() == b.2.len());
-            if !of_one && calls.iter().any(Option::is_some) {
-                for (k, call) in calls.into_iter().enumerate() {
-                    let Some((Carried::Item(_, _, levels), body, arguments)) = call else {
-                        continue;
-                    };
-                    let levels: Option<Rc<[Level]>> = Some(levels.into());
-                    binders[k].push(outermost(levels.clone()));
-                    for x in arguments.into_iter().rev() {
-                        binders[k].push(Binder {
-                            around: binders[k].len() - 1,
-                            value: Some((x, pair[k].1)),
-                            ..outermost(levels.clone())
-                        });
-                    }
-                    pair[k] = (body, binders[k].len() - 1);
-                }
-                todo.push(pair);
-                continue;
-            }
-            if twins != [None; 2] {
-                if twins[0] != twins[1] {
-                    return false;
-                }
-                continue;
-            }
-            let forms = [0, 1].map(|k| both[k].get(pair[k].0));
-            let carried = [0, 1].map(|k| carries(k, forms[k], &binders[k][pair[k].1]));
-            let kids = [0, 1].map(|k| both[k].children_under(pair[k].0));
-            if std::mem::discriminant(&forms[0]) != std::mem::discriminant(&forms[1])
-                || carried[0] != carried[1]
-                || kids[0].len() != kids[1].len()
-            {
-                return false;
-            }
-            for (&one, &other) in kids[0].iter().zip(&kids[1]) {
-                let first = binders[0].len();
-                todo.push([0, 1].map(|k| {
-                    let (kid, more) = [one, other][k];
-                    let under = (0..more as usize).fold(pair[k].1, |around, j| {
-                        let value = match forms[k] {
-                            Tm::Let(_, _, it, _) => Some((it, around)),
-                            _ => None,
-                        };
-                        binders[k].push(Binder {
-                            around,
-                            twin: first + j,
-                            value,
-                            levels: binders[k][around].levels.clone(),
-                        });
-                        binders[k].len() - 1
-                    });
-                    (kid, under)
-                }));
-            }
-        }
-        true
-    }
-
-    /// Puts into `moved`, in words, whatever differs between the two items at one place.
-    fn same_item(&mut self, kind: &str, base: Apart, after: Apart, moved: &mut Vec<String>) {
-        let words = |a: &Apart| a.terms.iter().map(|t| t.0.clone()).collect::<Vec<_>>();
-        if base.plain != after.plain || words(&base) != words(&after) {
-            let (terms, now) = (base.terms.len(), after.terms.len());
-            moved.push(format!(
-                "{kind} {} ({terms} terms)\n  became {} ({now} terms)",
-                base.plain, after.plain
-            ));
-            return;
-        }
-        for ((what, t), (_, u)) in base.terms.into_iter().zip(after.terms) {
-            if let Err(parted) = self.same_tree(t, u)
-                && !self.same_as_promised(t, u)
-            {
-                moved.push(format!("{kind} {}: its {what} moved: {parted}", base.plain));
-            }
-        }
-    }
-
-    /// Every item that is not the same in both, in words.
-    fn moved(&mut self) -> Vec<String> {
-        let (g, h) = (self.base, self.after);
-        let held = |g: &Globals| {
-            (
-                g.defs().iter().flatten().count(),
-                g.datas().iter().flatten().count(),
-                g.records().iter().flatten().count(),
-            )
-        };
-        if held(g) != held(h) {
-            let first = (g.defs().iter().flatten().zip(h.defs().iter().flatten()))
-                .find(|(d, e)| less_its_number(&d.name) != less_its_number(&e.name))
-                .map(|(d, e)| format!("{} against {}", d.name, e.name));
-            return vec![format!(
-                "{:?} definitions, data and record declarations became {:?}; the first two definitions \
-                 at one place with different names: {first:?}",
-                held(g),
-                held(h)
-            )];
-        }
-        let mut moved = Vec::new();
-        for (d, e) in g.defs().iter().flatten().zip(h.defs().iter().flatten()) {
-            self.same_item("definition", definition(d), definition(e), &mut moved);
-        }
-        for (d, e) in g.datas().iter().flatten().zip(h.datas().iter().flatten()) {
-            let [at, other_at] = &self.places;
-            let (d, e) = (data(g.terms(), at, d), data(h.terms(), other_at, e));
-            self.same_item("data declaration", d, e, &mut moved);
-        }
-        for (r, s) in g
-            .records()
-            .iter()
-            .flatten()
-            .zip(h.records().iter().flatten())
-        {
-            let [at, other_at] = &self.places;
-            let (r, s) = (record(g.terms(), at, r), record(h.terms(), other_at, s));
-            self.same_item("record declaration", r, s, &mut moved);
-        }
-        moved
-    }
+/// The lines of `src` after line 1, without the two license lines, which may stand inside a long header.
+fn after_line_one(src: &str) -> impl Iterator<Item = &str> {
+    let is_license = |l: &str| l.starts_with("-- Copyright ") || l.starts_with("-- SPDX-");
+    src.lines().skip(1).filter(move |l| !is_license(l))
 }
 
-/// The file elaborated with plain options.
-fn plainly(path: &Path, text: &str, stack: StackBudget) -> Checked {
-    let limits = Limits::on(stack);
-    check_path(path, text, CheckOptions::under(limits))
+/// The lines of a SURFACE fixture's header after line 1, each without its `-- ` ([`is_header_line`]).
+fn header_lines(src: &str) -> impl Iterator<Item = &str> {
+    after_line_one(src).map_while(|l| l.trim().strip_prefix("-- ").filter(|r| is_header_line(r)))
 }
 
-/// `text` with the changes made, and where their inserted texts lie in it; or what is wrong with the
-/// changes.
-fn made(text: &str, changes: &[Change]) -> Result<(String, Vec<std::ops::Range<usize>>), String> {
-    // `free_from`: where the text that no change has touched yet begins
-    let (mut edited, mut ranges, mut free_from) = (String::new(), Vec::new(), 0);
-    for (k, c) in changes.iter().enumerate() {
-        let from = c.offset as usize;
-        let to = from + c.delete as usize;
-        if from < free_from || (k > 0 && c.offset <= changes[k - 1].offset) {
-            return Err(format!(
-                "change {k} does not stand after the one before it: {c:?}"
-            ));
-        }
-        if to > text.len() || !text.is_char_boundary(from) || !text.is_char_boundary(to) {
-            return Err(format!(
-                "change {k} does not lie on characters of the text: {c:?}"
-            ));
-        }
-        edited += &text[free_from..from];
-        ranges.push(edited.len()..edited.len() + c.insert.len());
-        edited += &c.insert;
-        free_from = to;
-    }
-    edited += &text[free_from..];
-    Ok((edited, ranges))
-}
-
-/// Everything in which `answer`, given for `text`, whose plain elaboration is `base`, breaks its promise.
-fn broken(
-    path: &Path,
-    text: &str,
-    base: &Checked,
-    answer: &Answer,
-    stack: StackBudget,
-) -> Vec<String> {
-    if let Some(stopped) = &answer.stopped {
-        return match &base.stopped {
-            None => vec![format!(
-                "the answer says that the file stopped, and it checks: {}",
-                stopped.why
-            )],
-            Some(_) => Vec::new(),
-        };
-    }
-    let (edited, ranges) = match made(text, &answer.changes) {
-        Ok(made) => made,
-        Err(why) => return vec![why],
-    };
-    let mut broken = Vec::new();
-    for f in &answer.fillings {
-        let Ok(given) = &f.outcome else { continue };
-        let written = match f.blank {
-            Blank::Underscore => given.clone(),
-            Blank::Implicit | Blank::Field => format!(" = {given}}}"),
-        };
-        if !answer.changes.iter().any(|c| c.insert.contains(&written)) {
-            let at = f.at.start;
-            broken.push(format!(
-                "the text given for the blank at byte {at} is in no change: {given}"
-            ));
-        }
-    }
-    if ranges.is_empty() {
-        return broken;
-    }
-    if fillings::edited(text, &answer.changes) != edited {
-        broken.push("fillings::edited makes the changes otherwise than they say".to_string());
-    }
-    match antt_elab::parse_file(&edited, stack) {
-        Err(e) => broken.push(format!(
-            "the edited text does not parse: {}",
-            e.message.finding()
-        )),
-        Ok((toks, cst)) => {
-            for e in cst.exprs() {
-                let Expr::Seq(items) = e else { continue };
-                for item in items {
-                    if let Item::Underscore(t) = item
-                        && let at = toks.span(*t).start as usize
-                        && ranges.iter().any(|r| r.contains(&at))
-                    {
-                        broken.push(format!(
-                            "an inserted text holds a blank, at byte {at} of the edited text"
+/// The `-- flags:` header lines of a SURFACE fixture ([`header_lines`]): the command-line switches its verdict is stated
+/// under. One exists: `--allow-holes`.
+fn header_allow_holes(src: &str) -> Result<bool, String> {
+    let mut allow = false;
+    for rest in header_lines(src) {
+        if let Some(flags) = rest.strip_prefix("flags:") {
+            for f in flags.split_whitespace() {
+                match f {
+                    "--allow-holes" => allow = true,
+                    other => {
+                        return Err(format!(
+                            "unknown fixture flag `{other}` (known: --allow-holes)"
                         ));
                     }
                 }
             }
         }
     }
-    let after = plainly(path, &edited, stack);
-    if let (None, Some(e)) = (&base.stopped, &after.stopped) {
-        broken.push(format!("the edited text stops: {}", e.render(&edited)));
-    }
-    let statuses = |c: &Checked| -> Vec<(String, &'static str)> {
-        (c.decls.iter())
-            .map(|d| (d.name.clone(), d.status.name()))
-            .collect()
-    };
-    let (before, now) = (statuses(base), statuses(&after));
-    if before != now {
-        let first = (before.iter().zip(&now)).find(|(a, b)| a != b);
-        broken.push(format!(
-            "{} declarations became {}; the first that moved: {first:?}",
-            before.len(),
-            now.len()
-        ));
-    }
-    broken.extend(Sessions::of(base, &after).moved());
-    broken
-}
-
-/// xorshift64*, seeded by a number and a word.
-struct Rng(u64);
-
-impl Rng {
-    fn new(seed: u64, word: &str) -> Rng {
-        let mut h = 0xcbf2_9ce4_8422_2325 ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        for b in word.bytes() {
-            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-        }
-        Rng(h | 1)
-    }
-
-    /// Uniform in 0..n (n > 0).
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) % n as u64) as usize
-    }
-}
-
-/// What the line of a tree counts.
-#[derive(Default)]
-struct Tally {
-    files: usize,
-    blanks: BTreeMap<&'static str, usize>,
-    with_a_text: usize,
-    declined: BTreeMap<&'static str, usize>,
-    /// blanks asked at alone, and how many of those answers held a text
-    asked_alone: usize,
-    alone_with_a_text: usize,
-    elaborations: u64,
-    /// the file that took longest, and its seconds
-    slowest: (f64, String),
-    failures: Vec<String>,
-}
-
-impl Tally {
-    fn add(&mut self, other: Tally) {
-        self.files += other.files;
-        self.with_a_text += other.with_a_text;
-        self.asked_alone += other.asked_alone;
-        self.alone_with_a_text += other.alone_with_a_text;
-        self.elaborations += other.elaborations;
-        if other.slowest.0 > self.slowest.0 {
-            self.slowest = other.slowest;
-        }
-        self.failures.extend(other.failures);
-        for (mine, theirs) in [
-            (&mut self.blanks, other.blanks),
-            (&mut self.declined, other.declined),
-        ] {
-            for (kind, n) in theirs {
-                *mine.entry(kind).or_default() += n;
-            }
+    // a header line anywhere else would be silently ignored: refuse it instead
+    let in_header = header_lines(src).count();
+    for kind in ["-- flags:", "-- also:", "-- code:"] {
+        if (after_line_one(src).skip(in_header)).any(|l| l.trim().starts_with(kind)) {
+            return Err(format!(
+                "a `{kind}` line must stand right after line 1, among the other header lines (`-- message:`, `-- nf:`, `-- flags:`, `-- also:`, `-- code:`)"
+            ));
         }
     }
+    Ok(allow)
 }
 
-/// One file: the answer for the whole of it, then the answers at `places` of its blanks that got a text.
-/// The driver loads the file's imports from `cache`, on trust: it elaborates the file tens of times, and
-/// the imports are not what is tested.
-fn one_file(
-    path: &Path,
-    shown: &str,
-    places: usize,
-    seed: u64,
-    cache: &Path,
-    stack: StackBudget,
-) -> Tally {
-    let started = std::time::Instant::now();
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{shown}: {e}"));
-    let ask = |at: Option<u32>| {
-        fillings::answer(&Request {
-            path,
-            text: &text,
-            at,
-            limits: Limits::on(stack),
-            natives: Default::default(),
-            cache: Some(Cache {
-                dir: cache.to_path_buf(),
-                threads: 0,
-            }),
-            rounds: fillings::ROUNDS,
+/// The `-- also: [Kind] <name>` lines of a SURFACE reject fixture's header, as (kind, name): the declarations that must end
+/// rejected beside the one that line 1 names.
+fn header_also(src: &str) -> Result<Vec<(&str, &str)>, String> {
+    (header_lines(src).filter_map(|l| l.strip_prefix("also:")))
+        .map(|l| {
+            (l.trim().strip_prefix('[').and_then(|r| r.split_once(']')))
+                .map(|(kind, name)| (kind.trim(), name.trim()))
+                .filter(|(kind, name)| !kind.is_empty() && !name.is_empty())
+                .ok_or_else(|| format!("`-- also:{l}` does not read `-- also: [Kind] <name>`"))
         })
-    };
-    let mut tally = Tally {
-        files: 1,
-        ..Tally::default()
-    };
-    let base = plainly(path, &text, stack);
-    tally.failures.extend(internal::in_checked(shown, &base));
-    let whole = ask(None);
-    tally.elaborations += u64::from(whole.elaborations);
-    let fail = |asked: &str, broken: Vec<String>| {
-        broken
-            .into_iter()
-            .map(move |b| format!("{shown}, asked {asked}: {b}"))
-            .collect::<Vec<_>>()
-    };
-    tally.failures.extend(fail(
-        "about the whole file",
-        broken(path, &text, &base, &whole, stack),
-    ));
-    let mut written: Vec<u32> = Vec::new();
-    for f in &whole.fillings {
-        let kind = match f.blank {
-            Blank::Underscore => "_",
-            Blank::Implicit => "implicit arguments",
-            Blank::Field => "implicit fields",
-        };
-        *tally.blanks.entry(kind).or_default() += 1;
-        match &f.outcome {
-            Ok(_) => written.push(f.ask),
-            Err(why) => *tally.declined.entry(why.kind()).or_default() += 1,
-        }
-    }
-    tally.with_a_text = written.len();
-    written.sort_unstable();
-    written.dedup();
-    let mut rng = Rng::new(seed, shown);
-    for _ in 0..places.min(written.len()) {
-        let at = written.swap_remove(rng.below(written.len()));
-        let alone = ask(Some(at));
-        tally.asked_alone += 1;
-        tally.alone_with_a_text += usize::from(alone.fillings.iter().any(|f| f.outcome.is_ok()));
-        tally.elaborations += u64::from(alone.elaborations);
-        let asked = format!("at byte {at}");
-        tally
-            .failures
-            .extend(fail(&asked, broken(path, &text, &base, &alone, stack)));
-    }
-    tally.slowest = (started.elapsed().as_secs_f64(), shown.to_string());
-    tally
+        .collect()
 }
 
-/// Every `.antt` file under `dir`, sorted.
-fn texts_under(dir: &Path) -> Vec<PathBuf> {
-    let (mut dirs, mut files) = (vec![dir.to_path_buf()], Vec::new());
-    while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).unwrap_or_else(|e| panic!("{}: {e}", d.display())) {
-            let p = e.expect("an entry").path();
-            match p.is_dir() {
-                true => dirs.push(p),
-                false if p.extension().is_some_and(|x| x == "antt") => files.push(p),
-                false => {}
-            }
-        }
-    }
-    files.sort();
-    files
+/// The `-- code: <code> <name>` lines of a SURFACE reject fixture's header, as (code, name): the code of the first error of
+/// the declaration `name` (`docs/elaborator/messages-as-data.md`).
+fn header_codes(src: &str) -> Result<Vec<(&str, &str)>, String> {
+    (header_lines(src).filter_map(|l| l.strip_prefix("code:")))
+        .map(|l| {
+            (l.trim().split_once(' '))
+                .map(|(code, name)| (code, name.trim()))
+                .filter(|(_, name)| !name.is_empty())
+                .ok_or_else(|| format!("`-- code:{l}` does not read `-- code: <code> <name>`"))
+        })
+        .collect()
 }
 
-fn env_number(name: &str, default: u64) -> u64 {
-    match std::env::var(name) {
-        Ok(s) if !s.is_empty() => s
-            .parse()
-            .unwrap_or_else(|_| panic!("{name}={s}: not a number")),
-        _ => default,
-    }
-}
-
-/// The oracle over the files under `<tree>/src` of at most `bytes` bytes, one in `every` of them, some at a time, each on a thread with a large stack.
-/// Prints the tree's line and gives its failures. `floor`: the fewest blanks that must get a text.
-fn over(
-    tree: &'static str,
-    (bytes, every): (u64, usize),
-    places: usize,
-    floor: usize,
-) -> Vec<String> {
-    let started = std::time::Instant::now();
-    let (seed, jobs) = (
-        env_number("ANTT_ORACLE_SEED", 1),
-        env_number("ANTT_ORACLE_JOBS", 8),
-    );
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(tree)
-        .join("src");
-    let mut files = texts_under(&root);
-    files.retain(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= bytes));
-    // (by name, so that an edit of a file does not move the sample)
-    files.sort();
-    let mut files: Vec<_> = files.into_iter().step_by(every).collect();
-    assert!(!files.is_empty(), "no text under {}", root.display());
-    // (the longest first: the last to end is then not one that began late)
-    files.sort_by_key(|f| std::cmp::Reverse(std::fs::metadata(f).map_or(0, |m| m.len())));
-    let files = Arc::new(files);
-    let next = Arc::new(AtomicUsize::new(0));
-    let scratch = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!(
-            "antt-fillings-oracle-{}-{}",
-            tree.replace('/', "-"),
-            std::process::id()
+fn header(src: &str) -> Result<(Expect, Option<String>), String> {
+    let mut lines = src.lines();
+    let first = lines.next().unwrap_or("").trim();
+    let expect = if first == "-- expect: accept" {
+        Expect::Accept
+    } else if first == "-- expect: accept-with-holes" {
+        Expect::AcceptWithHoles
+    } else if first == "-- expect: accept-with-axioms" {
+        Expect::AcceptWithAxioms
+    } else if let Some((kind, rest)) = first
+        .strip_prefix("-- expect: reject [")
+        .and_then(|r| r.split_once(']'))
+    {
+        let name = rest.trim();
+        Expect::Reject(
+            kind.trim().to_string(),
+            (!name.is_empty()).then(|| name.to_string()),
+        )
+    } else {
+        return Err(format!(
+            "line 1 must be `-- expect: accept` or `-- expect: reject [Kind] <definition>`, found `{first}`"
         ));
-    let _ = std::fs::remove_dir_all(&scratch);
-    let workers: Vec<_> = (0..(jobs as usize).clamp(1, files.len()))
-        .map(|_| {
-            let (files, next, root) = (files.clone(), next.clone(), root.clone());
-            let scratch = scratch.clone();
-            std::thread::spawn(move || {
-                antt_terms::with_large_stack(move |stack| {
-                    let mut tally = Tally::default();
-                    while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let shown = path.strip_prefix(&root).unwrap_or(path).display();
-                        let shown = format!("{tree}/src/{shown}");
-                        // (a panic is that file's failure, and the others are still run)
-                        let one = || one_file(path, &shown, places, seed, &scratch, stack);
-                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(one)) {
-                            Ok(one) => tally.add(one),
-                            Err(p) => {
-                                let words = (p.downcast_ref::<String>().map(String::as_str))
-                                    .or(p.downcast_ref::<&str>().copied())
-                                    .unwrap_or("with no words");
-                                tally.failures.push(format!("{shown}: a panic: {words}"));
-                            }
+    };
+    let nf = lines
+        .next()
+        .and_then(|l| l.trim().strip_prefix("-- nf:"))
+        .map(|n| n.trim().to_string());
+    Ok((expect, nf))
+}
+
+/// `text` without the license lines at its top, which end at a blank line.
+fn below_the_license(text: &str) -> &str {
+    match text.starts_with("-- Copyright ") || text.starts_with("-- Modified by ") {
+        true => text.split_once("\n\n").map_or(text, |it| it.1),
+        false => text,
+    }
+}
+
+/// Whether `src` is the text of a module that is there for the tree alone: `mod` and `pub mod` lines, at least one, and
+/// nothing else (a file is a module because its parent's header names it). Such a file is no fixture
+/// and has no `-- expect:` line.
+fn names_its_children_alone(src: &str) -> bool {
+    let is_mod_line =
+        |l: &str| l.strip_prefix("pub ").unwrap_or(l).starts_with("mod ") && !l.ends_with(" where");
+    !src.is_empty() && src.lines().all(is_mod_line)
+}
+
+/// Whether `src` is the text of a module that only passes names on: beside comments, blank lines and `mod` lines it holds `pub use` lines, `unfoldable` or not, at least one, and
+/// nothing else. Such an accept fixture admits nothing: that its header is read to the end is what it shows.
+fn passes_names_on_alone(src: &str) -> bool {
+    // (a long group goes on over lines that begin with a space or with its closer)
+    let beside = |l: &str| {
+        l.is_empty()
+            || l.starts_with("--")
+            || l.starts_with([' ', '}'])
+            || names_its_children_alone(l)
+    };
+    let mut lines = src.lines().filter(|l| !beside(l));
+    let mut any = false;
+    lines.all(|l| {
+        any = true;
+        let l = l.strip_prefix("unfoldable ").unwrap_or(l);
+        l.starts_with("pub use ") || l.starts_with("pub from ")
+    }) && any
+}
+
+/// One `.antt` file of a surface fixture tree. A file that [`names_its_children_alone`] must be accepted, so each of its
+/// lines has its file. (That each file has its line is seen at the file: what no `mod` line names is not checked, and so
+/// fails as a fixture.) Any other is a fixture, counted in `count` and run by [`run_surface`].
+fn run_surface_file(
+    path: &Path,
+    under: Option<&str>,
+    natives: antt_terms::native::NativeSet,
+    count: &mut usize,
+    stack: antt_terms::StackBudget,
+) -> Result<(), String> {
+    let src = std::fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    if !names_its_children_alone(below_the_license(&src)) {
+        *count += 1;
+        return run_surface(path, under, natives, stack);
+    }
+    let opts = antt_elab::session::CheckOptions::on(stack);
+    let checked = antt_elab::session::check_path(path, &src, opts);
+    match &checked.stopped {
+        Some(e) => Err(format!(
+            "stopped before the end of the file: {}",
+            e.render(&src)
+        )),
+        None => Ok(()),
+    }
+}
+
+fn run_one(path: &Path, under: &str, stack: antt_terms::StackBudget) -> Result<(), String> {
+    let src = std::fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    let (expect, nf_name) = header(&src)?;
+    match (&expect, under) {
+        (Expect::Accept, "accept") | (Expect::Reject(..), "reject") => {}
+        _ => {
+            return Err(format!(
+                "header says {expect:?} but the file is under {under}/"
+            ));
+        }
+    }
+    let nf_path = path.with_extension("nf");
+    let mut session = core_text::session(stack);
+    let result = session.load(&src);
+    match expect {
+        // (the core format has no holes)
+        Expect::AcceptWithHoles => Err(
+            "`-- expect: accept-with-holes` is for surface fixtures; a core file has no holes"
+                .into(),
+        ),
+        // (a core file that declares an axiom is accepted or rejected like any other: that front end has no verdict of its own for it)
+        Expect::AcceptWithAxioms => Err(
+            "`-- expect: accept-with-axioms` is for surface fixtures; a core fixture that declares an axiom says `-- expect: accept`"
+                .into(),
+        ),
+        Expect::Accept => {
+            match result {
+                Err(e) => return Err(format!("expected to be accepted, but: {e}")),
+                Ok(o) if o.is_empty() => {
+                    return Err("accepted, but it contains no definitions — an accept fixture must admit something".into());
+                }
+                Ok(_) => {}
+            }
+            match (nf_name, nf_path.exists()) {
+                (Some(name), true) => {
+                    let want = std::fs::read_to_string(&nf_path).map_err(|e| format!("{e}"))?;
+                    let got = session
+                        .normal_form(&name, core_text::BY)
+                        .map_err(|e| format!("`-- nf: {name}`: {e}"))?;
+                    if got.trim_end() != want.trim_end() {
+                        return Err(format!(
+                            "normal form of `{name}` differs from {}:\n  expected: {}\n  actual:   {}",
+                            nf_path.display(),
+                            want.trim_end(),
+                            got.trim_end()
+                        ));
+                    }
+                }
+                (Some(name), false) => {
+                    return Err(format!(
+                        "`-- nf: {name}` but no sidecar {}",
+                        nf_path.display()
+                    ));
+                }
+                (None, true) => {
+                    return Err(format!(
+                        "sidecar {} but no `-- nf: <definition>` header on line 2",
+                        nf_path.display()
+                    ));
+                }
+                (None, false) => {}
+            }
+            Ok(())
+        }
+        Expect::Reject(kind, name) => match result {
+            Ok(_) => Err(format!(
+                "expected to be rejected with [{kind}], but it was accepted"
+            )),
+            Err(e) if e.kind.name() != kind => Err(format!(
+                "expected rejection [{kind}], got [{}]: {e}",
+                e.kind.name()
+            )),
+            Err(e) => match (name, &e.definition) {
+                (Some(want), Some(got)) if want != *got => Err(format!(
+                    "rejected with [{kind}] as expected, but in `{got}`, not in `{want}`: {e}"
+                )),
+                (Some(want), None) => Err(format!(
+                    "rejected with [{kind}] as expected, but before any definition was being read, not in `{want}`: {e}"
+                )),
+                _ => Ok(()),
+            },
+        },
+    }
+}
+
+/// The `-- nf: NAME` pin of a surface file (a fixture's second header line, a library
+/// module's first): NAME's β-normal form must equal the sidecar `<Name>.nf` beside the file,
+/// trailing whitespace apart, and a sidecar without the header (or the reverse) is a failure.
+fn check_nf(
+    path: &Path,
+    nf_name: Option<&str>,
+    normal_form: impl Fn(&str) -> Result<String, antt_text::refusal::Refusal>,
+) -> Result<(), String> {
+    let nf_path = path.with_extension("nf");
+    match (nf_name, nf_path.exists()) {
+        (Some(name), true) => {
+            let want = std::fs::read_to_string(&nf_path).map_err(|e| format!("{e}"))?;
+            let got = normal_form(name).map_err(|e| format!("`-- nf: {name}`: {e}"))?;
+            if got.trim_end() != want.trim_end() {
+                return Err(format!(
+                    "normal form of `{name}` differs from {}:\n  expected: {}\n  actual:   {}",
+                    nf_path.display(),
+                    want.trim_end(),
+                    got.trim_end()
+                ));
+            }
+            Ok(())
+        }
+        (Some(name), false) => Err(format!(
+            "`-- nf: {name}` but no sidecar {}",
+            nf_path.display()
+        )),
+        (None, true) => Err(format!(
+            "sidecar {} but no `-- nf:` header",
+            nf_path.display()
+        )),
+        (None, false) => Ok(()),
+    }
+}
+
+/// A surface-language fixture `fixtures/surface/{accept,reject}/…/<Name>.antt`: the same header
+/// convention, checked through the elaborator (`antt_elab::session::check_file`). `-- expect:
+/// reject [Kind] <name>` names the DECLARATION that must end rejected and the kind of its first
+/// error (an elaborator kind, or the kernel's kind when the kernel rejected the elaborated term);
+/// no other declaration may be rejected (one with holes is fine: that is how a dependent's
+/// rejection is provoked), but for those that `-- also: [Kind] <name>` lines name, each of which must be, with that kind.
+/// Optional `-- message: <text>` lines after line 1
+/// each pin one line that the rendered errors of the declaration of line 1 must contain, and `-- code: <code> <name>` lines the code
+/// of the first error of a declaration that line 1 or an `-- also:` line names. `-- nf:` and a
+/// `.nf` sidecar work as for core fixtures. `natives`: the native extensions the run enables.
+fn run_surface(
+    path: &Path,
+    under: Option<&str>,
+    natives: antt_terms::native::NativeSet,
+    stack: antt_terms::StackBudget,
+) -> Result<(), String> {
+    use antt_elab::session::Status;
+    let src = std::fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    let (expect, nf_name) = header(&src)?;
+    let allow_holes = header_allow_holes(&src)?;
+    match (&expect, under) {
+        (_, None)
+        | (Expect::Accept | Expect::AcceptWithHoles | Expect::AcceptWithAxioms, Some("accept"))
+        | (Expect::Reject(..), Some("reject")) => {}
+        (_, Some(under)) => {
+            return Err(format!(
+                "header says {expect:?} but the file is under {under}/"
+            ));
+        }
+    }
+    let messages: Vec<&str> = (header_lines(&src).filter_map(|l| l.strip_prefix("message:")))
+        .map(str::trim)
+        .collect();
+    let (also, codes) = (header_also(&src)?, header_codes(&src)?);
+    let has_a_reject_line = !also.is_empty() || !codes.is_empty();
+    if has_a_reject_line && !matches!(expect, Expect::Reject(..)) {
+        return Err("`-- also:` and `-- code:` lines are for a reject fixture".into());
+    }
+    if matches!(expect, Expect::AcceptWithHoles) && !allow_holes {
+        return Err("`-- expect: accept-with-holes` needs `-- flags: --allow-holes` (without the flag a hole is never admitted)".into());
+    }
+    if matches!(expect, Expect::AcceptWithAxioms) && allow_holes {
+        return Err("`-- expect: accept-with-axioms` takes no `-- flags:` line: an axiom needs no flag, and beside a hole that is let through the verdict is the holes'".into());
+    }
+    // through the project file above it when there is one (a library fixture's imports), as
+    // `antt check` would — the one path; a file with no imports never consults it
+    let checked = antt_elab::session::check_path(
+        path,
+        &src,
+        antt_elab::session::CheckOptions {
+            allow_holes,
+            natives,
+            for_a_report: true,
+            ..antt_elab::session::CheckOptions::on(stack)
+        },
+    );
+    if let Some(e) = &checked.stopped {
+        return Err(format!(
+            "stopped before the end of the file: {}",
+            e.render(&src)
+        ));
+    }
+    // Any report of an internal fault of antt's, which the verdict may not show (s7 §7.2), fails a fixture whatever it expects.
+    if let Some(told) = internal::in_checked("an internal fault of antt's", &checked).first() {
+        return Err(told.clone());
+    }
+    for m in &checked.modules {
+        // (an imported module with holed declarations admitted by their signatures is in order
+        // for a fixture stated under --allow-holes)
+        let usable = match m.verdict() {
+            antt_elab::session::Verdict::Accepted => true,
+            antt_elab::session::Verdict::AcceptedWithHoles => allow_holes,
+            // (and one with axioms: the fixture's own verdict says whether it rests on them)
+            antt_elab::session::Verdict::AcceptedWithAxioms => true,
+            antt_elab::session::Verdict::RejectedUser
+            | antt_elab::session::Verdict::RejectedElaboratorBug
+            | antt_elab::session::Verdict::OutOfMemory
+            | antt_elab::session::Verdict::OutOfStack
+            | antt_elab::session::Verdict::MemoryLimit
+            | antt_elab::session::Verdict::StepLimit
+            | antt_elab::session::Verdict::BodyNotHanded
+            | antt_elab::session::Verdict::NoModule => false,
+        };
+        if !usable {
+            let why = m
+                .stopped
+                .as_ref()
+                .map(|e| e.render(&m.src))
+                .or_else(|| {
+                    m.decls
+                        .iter()
+                        .find(|d| d.status != Status::Admitted)
+                        .map(|d| format!("`{}` {:?}", d.name, d.status))
+                })
+                .unwrap_or_default();
+            return Err(format!(
+                "imported module `{}` was not admitted: {why}",
+                m.name
+            ));
+        }
+    }
+    let rendered =
+        |d: &antt_elab::session::DeclReport| -> String {
+            d.errors
+                .iter()
+                .map(|e| e.render(&src))
+                .chain(d.obligations.iter().map(|o| {
+                    format!(
+                        "Unsolved: {} — {} : {} was not determined{}",
+                        o.id,
+                        o.origin.describe,
+                        o.ty.glued,
+                        o.constraints
+                            .iter()
+                            .map(|c| format!("; tried {}", antt_elab::report::constraint_text(c)))
+                            .chain(o.decided_by.iter().map(|e| format!(
+                                "; decided by {}",
+                                antt_elab::report::edit_text(e)
+                            )),)
+                            .chain(o.note.iter().map(|h| format!("; note {h}")))
+                            .collect::<String>()
+                    )
+                }))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+    match expect {
+        Expect::Accept => {
+            if checked.decls.is_empty() && !passes_names_on_alone(&src) {
+                return Err(
+                    "accepted, but it declares nothing — an accept fixture must admit something, or pass something on by a `pub use` line"
+                        .into(),
+                );
+            }
+            if let Some(d) = checked.decls.iter().find(|d| d.status != Status::Admitted) {
+                return Err(format!(
+                    "expected every declaration admitted, but `{}` is {:?}: {}",
+                    d.name,
+                    d.status,
+                    rendered(d)
+                ));
+            }
+            if let Some(axiom) = checked.axioms_rested_on().first() {
+                return Err(format!(
+                    "it rests on the axiom `{}`: such a fixture says `-- expect: accept-with-axioms`",
+                    axiom.whole_name()
+                ));
+            }
+            check_nf(path, nf_name.as_deref(), |n| checked.normal_form(n))
+        }
+        // under --allow-holes: every declaration admitted or a holed one admitted by its
+        // signature (status has-holes, `assumed`), at least one of the latter — the verdict
+        // `accepted:with-holes`; `-- message:` lines pin `depends_on_holes` entries, as
+        // `<user> -> <holed>`
+        Expect::AcceptWithHoles => {
+            use antt_elab::session::Verdict;
+            let verdict = checked.verdict();
+            if verdict != Verdict::AcceptedWithHoles {
+                let why = checked
+                    .decls
+                    .iter()
+                    .find(|d| d.status != Status::Admitted && !d.assumed)
+                    .map(|d| {
+                        format!(
+                            ": `{}` is {:?} and not admitted by its signature: {}",
+                            d.name,
+                            d.status,
+                            rendered(d)
+                        )
+                    })
+                    .unwrap_or_default();
+                return Err(format!(
+                    "expected the verdict accepted:with-holes, got {}{why}",
+                    verdict.name()
+                ));
+            }
+            for m in messages {
+                let Some((user, holed)) = m.split_once("->") else {
+                    return Err(format!(
+                        "an accept-with-holes fixture's `-- message:` lines read `<user> -> <holed>` (a depends_on_holes entry), found `{m}`"
+                    ));
+                };
+                let (user, holed) = (user.trim(), holed.trim());
+                let Some(d) = checked.decls.iter().find(|d| d.name == user) else {
+                    return Err(format!("`-- message: {m}`: no declaration `{user}`"));
+                };
+                if !d.depends_on_holes.iter().any(|h| h == holed) {
+                    return Err(format!(
+                        "`-- message: {m}`: `{user}`'s depends_on_holes is {:?}",
+                        d.depends_on_holes
+                    ));
+                }
+            }
+            check_nf(path, nf_name.as_deref(), |n| checked.normal_form(n))
+        }
+        // under no flag: every declaration admitted or an axiom, and the file declares an axiom or rests on one — the verdict
+        // `accepted:with-axioms`; `-- message:` lines pin `depends_on_axioms`, as `<user> -> <axiom>` for an entry and as
+        // `<user> ->` for a declaration that rests on none
+        Expect::AcceptWithAxioms => {
+            use antt_elab::session::Verdict;
+            let verdict = checked.verdict();
+            if verdict != Verdict::AcceptedWithAxioms {
+                let why = checked
+                    .decls
+                    .iter()
+                    .find(|d| !matches!(d.status, Status::Admitted | Status::Axiom))
+                    .map(|d| format!(": `{}` is {:?}: {}", d.name, d.status, rendered(d)))
+                    .unwrap_or_default();
+                return Err(format!(
+                    "expected the verdict accepted:with-axioms, got {}{why}",
+                    verdict.name()
+                ));
+            }
+            // The run's list, which is made from the reports, names what the kernel holds with no body, and no more, but for the built-in
+            // axioms. (This run has no cache, so its session holds every module that it reports.)
+            let mut listed: Vec<String> = checked.axioms().iter().map(|a| a.whole_name()).collect();
+            listed.extend(antt_elab::session::BUILT_IN_AXIOMS.map(String::from));
+            let mut held: Vec<String> = (checked.globals.trust_report().assumed.iter())
+                .map(|name| name.to_string())
+                .collect();
+            listed.sort();
+            held.sort();
+            if listed != held {
+                return Err(format!(
+                    "the run lists the axioms {listed:?}, and the kernel holds with no body {held:?}"
+                ));
+            }
+            for m in messages {
+                let Some((user, axiom)) = m.split_once("->") else {
+                    return Err(format!(
+                        "an accept-with-axioms fixture's `-- message:` lines read `<user> -> <axiom>` (a depends_on_axioms entry) or `<user> ->` (it rests on none), found `{m}`"
+                    ));
+                };
+                let (user, axiom) = (user.trim(), axiom.trim());
+                let Some(d) = checked.decls.iter().find(|d| d.name == user) else {
+                    return Err(format!("`-- message: {m}`: no declaration `{user}`"));
+                };
+                let holds = match axiom {
+                    "" => d.depends_on_axioms.is_empty(),
+                    _ => d.depends_on_axioms.iter().any(|a| a == axiom),
+                };
+                if !holds {
+                    return Err(format!(
+                        "`-- message: {m}`: `{user}`'s depends_on_axioms is {:?}",
+                        d.depends_on_axioms
+                    ));
+                }
+            }
+            check_nf(path, nf_name.as_deref(), |n| checked.normal_form(n))
+        }
+        Expect::Reject(kind, name) => {
+            let Some(name) = name else {
+                return Err("a surface reject fixture must name the declaration: `-- expect: reject [Kind] <name>`".into());
+            };
+            // the declaration `name`, which must have ended rejected with `kind` as the kind of its first error
+            let refused = |kind: &str, name: &str| {
+                let Some(d) = checked.decls.iter().find(|d| d.name == name) else {
+                    return Err(format!("no declaration `{name}` was reached"));
+                };
+                if d.status == Status::Admitted {
+                    return Err(format!(
+                        "`{name}` was admitted; expected rejection [{kind}]"
+                    ));
+                }
+                // a declaration withheld for undetermined metavariables (spec §5.7) has no error:
+                // its pinned kind is the pseudo-kind `Unsolved`, and the pinned messages are matched
+                // against the obligations' text; one with goals alone is `HasHoles`
+                let got =
+                    d.errors
+                        .first()
+                        .map(|e| e.kind.name())
+                        .unwrap_or_else(|| match d.status {
+                            Status::Unsolved => "Unsolved".into(),
+                            _ => "HasHoles".into(),
+                        });
+                if got != kind {
+                    return Err(format!(
+                        "`{name}`: expected [{kind}], got [{got}]: {}",
+                        rendered(d)
+                    ));
+                }
+                Ok(d)
+            };
+            let d = refused(&kind, &name)?;
+            for (kind, name) in &also {
+                refused(kind, name)?;
+            }
+            // (a member of a `mutual` block refused as a whole shares the verdict with no error of
+            // its own: that is the named declaration's rejection, not another one)
+            for other in &checked.decls {
+                let named = other.name == name || also.iter().any(|(_, n)| other.name == *n);
+                if !named && other.status.is_rejected() && !other.errors.is_empty() {
+                    return Err(format!(
+                        "`{}` was also rejected: {}",
+                        other.name,
+                        rendered(other)
+                    ));
+                }
+            }
+            for (code, of) in codes {
+                if of != name && !also.iter().any(|(_, n)| *n == of) {
+                    return Err(format!(
+                        "`-- code: {code} {of}`: neither line 1 nor an `-- also:` line names `{of}`"
+                    ));
+                }
+                let first =
+                    (checked.decls.iter().find(|d| d.name == of)).and_then(|d| d.errors.first());
+                let got = first.and_then(|e| e.message.matter()).map(|m| m.code());
+                if got != Some(code) {
+                    return Err(format!(
+                        "`{of}`: expected its first error to have the code `{code}`, got {got:?}"
+                    ));
+                }
+            }
+            let text = rendered(d);
+            for m in messages {
+                if !text.lines().any(|l| l.contains(m)) {
+                    return Err(format!(
+                        "`{name}`: no error line contains the pinned message `{m}`; the errors were:\n{text}"
+                    ));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Every `.antt` file under `fixtures/surface/{accept,reject,libraries}` is a fixture ([`run_surface`]), but for the files
+/// that hold `mod` lines alone, which make the others modules ([`run_surface_file`]).
+#[test]
+fn surface_fixture_gate() {
+    antt_terms::with_large_stack(|stack| {
+        let root = fixtures_root().join("surface");
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for under in ["accept", "reject"] {
+            let mut files = Vec::new();
+            walk(&root.join(under), &mut files);
+            for p in &files {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                let core = name.ends_with(".core.antt") || name.ends_with(".core.nf");
+                match p.extension().and_then(|e| e.to_str()) {
+                    _ if core => failures.push(format!(
+                        "{}: a core-format file (.core.antt/.core.nf) under fixtures/surface/{under}/; surface fixtures are plain .antt",
+                        p.display()
+                    )),
+                    Some("antt") => {
+                        if let Err(msg) =
+                            run_surface_file(p, Some(under), Default::default(), &mut count, stack)
+                        {
+                            failures.push(format!(
+                                "{}: {msg}",
+                                p.strip_prefix(&root).unwrap_or(p).display()
+                            ));
                         }
                     }
-                    tally
-                })
-            })
-        })
-        .collect();
-    let mut all = Tally::default();
-    for w in workers {
-        all.add(w.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
-    }
-    let _ = std::fs::remove_dir_all(&scratch);
-    all.failures.sort();
-    eprintln!(
-        "FILLINGS-ORACLE {tree}: {} files; blanks {:?}; {} with a text; declined {:?}; {} asked at alone, \
-         {} of them with a text; {} elaborations by the driver; {} failure(s); {:.1} s, of which {:.1} s \
-         for {} (seed {seed}, {jobs} at a time)",
-        all.files,
-        all.blanks,
-        all.with_a_text,
-        all.declined,
-        all.asked_alone,
-        all.alone_with_a_text,
-        all.elaborations,
-        all.failures.len(),
-        started.elapsed().as_secs_f64(),
-        all.slowest.0,
-        all.slowest.1
-    );
-    // (so that the test cannot come to hold nothing, or much less than it did)
-    if all.with_a_text < floor {
-        all.failures.push(format!(
-            "{tree}: {} blanks got a text, and at least {floor} should: the tree's line says what the others were declined for",
-            all.with_a_text
-        ));
-    }
-    all.failures
-}
-
-fn fail_with(failures: Vec<String>) {
-    assert!(
-        failures.is_empty(),
-        "FILLINGS-ORACLE: {} failure(s):\n\n{}",
-        failures.len(),
-        failures.join("\n\n")
-    );
-}
-
-/// The fewest blanks of a third of `lib`'s shorter files that must get a text. A blank that is declined is no failure, so without a floor the
-/// test stays green while `antt info` comes to answer for far fewer blanks. To reset it when `lib` changes: run the test
-/// with `--nocapture`, read "with a text" off the tree's line, and leave about eighty below that.
-const LIB_WITH_A_TEXT: usize = 2_450;
-
-#[test]
-fn fillings_oracle_lib() {
-    fail_with(over("lib", (24_000, 3), 2, LIB_WITH_A_TEXT));
-}
-
-/// All of `lib`, and the ports (`cargo test --test fillings_oracle -- --ignored --nocapture`), one tree after another.
-#[test]
-#[ignore = "it elaborates four trees many times over"]
-fn fillings_oracle_ports() {
-    const PORTS: [(&str, &str); 4] = [
-        ("lib", "lib"),
-        ("cubical", "port/cubical"),
-        ("collections", "port/collections"),
-        ("seplogic", "port/seplogic"),
-    ];
-    let trees: Vec<&'static str> = match std::env::var("ANTT_ORACLE_TREES") {
-        Ok(list) if !list.is_empty() => (list.split(',').map(str::trim))
-            .map(|w| {
-                let known = PORTS.iter().find(|p| p.0 == w);
-                known
-                    .unwrap_or_else(|| panic!("ANTT_ORACLE_TREES: no tree `{w}`"))
-                    .1
-            })
-            .collect(),
-        _ => PORTS.iter().map(|p| p.1).collect(),
-    };
-    fail_with(
-        trees
-            .into_iter()
-            .flat_map(|tree| over(tree, (u64::MAX, 1), 1, 1))
-            .collect(),
-    );
-}
-
-/// An answer made by hand: `to` in place of the one `from` in `text`, for each pair.
-fn by_hand(text: &str, swaps: &[(&str, &str)]) -> Answer {
-    let changes = swaps.iter().map(|(from, to)| {
-        assert_eq!(text.matches(from).count(), 1, "{from}");
-        Change {
-            offset: text.find(from).expect("counted") as u32,
-            delete: from.len() as u32,
-            insert: to.to_string(),
-        }
-    });
-    Answer {
-        fillings: Vec::new(),
-        changes: changes.collect(),
-        stopped: None,
-        elaborations: 0,
-        caught: Vec::new(),
-    }
-}
-
-/// A path at which no file stands, in a folder with the one-line project file and a root module whose `mod` line names
-/// it: where a text made by hand is "at". Beside it stands the module `Lent` ([`LENT`]).
-fn no_such_file() -> PathBuf {
-    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    let laid = || {
-        let dir = std::env::temp_dir().join(format!("fillings-oracle-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a folder");
-        // (by hand: no file stands behind the line)
-        std::fs::write(dir.join("Lib.antt"), "mod NoSuchFile\n").expect("the root module");
-        std::fs::write(dir.join("Lent.antt"), LENT).expect("a module beside it");
-        common::scratch_project(&dir);
-        dir
-    };
-    DIR.get_or_init(laid).join("NoSuchFile.antt")
-}
-
-/// What [`broken`] says of answers made by hand for `text`: for each list of swaps, the failures joined.
-fn said_of(
-    text: &'static str,
-    answers: &'static [&'static [(&'static str, &'static str)]],
-) -> Vec<String> {
-    antt_terms::with_large_stack(move |stack| {
-        let path = no_such_file();
-        let base = plainly(&path, text, stack);
-        assert!(base.stopped.is_none() && base.decls.iter().all(|d| d.errors.is_empty()));
-        (answers.iter())
-            .map(|swaps| broken(&path, text, &base, &by_hand(text, swaps), stack).join("\n"))
-            .collect()
-    })
-}
-
-const TEXT: &str = "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev id : {A : Type 0} → A → A
-id x = x
-
-abbrev const : {A B : Type 0} → A → B → A
-const x y = x
-
-abbrev Nat : Type 0
-Nat = ℕ
-
-abbrev one : ℕ
-one = id (suc zero)
-
-abbrev two : ℕ
-two = const (suc one) zero
-
-data Side : Type 0 where
-  left : Side
-  right : ℕ → Side
-
-record Both : Type 0 where
-  fst : ℕ
-  snd : Side
-";
-
-/// The oracle itself: right edits pass, and each kind of wrong one is seen for what it is.
-#[test]
-fn the_oracle_passes_right_edits_and_sees_wrong_ones() {
-    let said = said_of(
-        TEXT,
-        &[
-            // right: the omitted arguments as antt solves them; a binder named _
-            &[
-                ("id (suc", "id {A = ℕ} (suc"),
-                ("const (suc", "const {A = ℕ} {B = ℕ} (suc"),
-            ],
-            &[("const x y = x", "const x = λ _. x")],
-            // another term of the same type; another type for an implicit, refused
-            &[("(suc zero)", "(suc (suc zero))")],
-            &[("id (suc", "id {A = ℕ → ℕ} (suc")],
-            // accepted, the same normal form, another tree
-            &[("id (suc zero)", "id (id (suc zero))")],
-            // a blank in what is inserted; a text that does not parse; a declaration more
-            &[("id (suc", "id {A = _} (suc")],
-            &[("id (suc", "id {A = (suc")],
-            // (the mark before `two` becomes `three`'s)
-            &[("two : ℕ", "three : ℕ\nthree = zero\n\nabbrev two : ℕ")],
-            // a data declaration: the constructors' order; a field's type
-            &[(
-                "  left : Side\n  right : ℕ → Side\n",
-                "  right : ℕ → Side\n  left : Side\n",
-            )],
-            &[("right : ℕ → Side", "right : (ℕ → ℕ) → Side")],
-            // a record: a field's type; its name
-            &[("  snd : Side", "  snd : ℕ")],
-            &[("  snd : Side", "  other : Side")],
-            // a definition's type, with the same body
-            &[(
-                "id : {A : Type 0} → A → A",
-                "id : {A : Type 0} → (x : A) → A",
-            )],
-            &[(
-                "const : {A B : Type 0} → A → B → A",
-                "const : {B A : Type 0} → B → A → B",
-            )],
-            &[("two : ℕ\n", "two : Nat\n")],
-            // one item more, with the declarations as they were
-            &[(
-                "one = id (suc zero)\n",
-                "one = id (suc zero)\n  where\n  unused : ℕ\n  unused = zero\n",
-            )],
-        ],
-    );
-    let expected = [
-        "",
-        "",
-        "definition scratch.NoSuchFile.one, 0 level parameters, Checked: its body moved",
-        "the first that moved: Some(((\"one\", \"admitted\"), (\"one\", \"rejected\")))",
-        "definition scratch.NoSuchFile.one, 0 level parameters, Checked: its body moved",
-        "an inserted text holds a blank",
-        "the edited text does not parse",
-        "8 declarations became 9",
-        "constructor scratch.NoSuchFile.left of sort 0",
-        ": its scratch.NoSuchFile.right's field",
-        "fields [\"fst\", \"snd\"], Checked: its field snd moved",
-        "fields [\"fst\", \"other\"], Checked",
-        "",
-        "",
-        "definition scratch.NoSuchFile.two, 0 level parameters, Checked: its type moved",
-        "definitions, data and record declarations became",
-    ];
-    assert_eq!(said.len(), expected.len());
-    for (k, (said, expected)) in said.iter().zip(expected).enumerate() {
-        match expected {
-            "" => assert_eq!(said, "", "answer {k}"),
-            _ => assert!(said.contains(expected), "answer {k}: {said}"),
-        }
-    }
-}
-
-const LENT: &str = "\
-pub data ℕ : Type 0 where
-  zero : ℕ
-
-abbrev pub Nat : Type 0
-Nat = ℕ
-
-pub record Has : Type 1 where
-  pub It : Type 0
-
-abbrev pub has : Type 0 → Has
-has A = record { It = A }
-
-pub mod R {ℓ} (A : Type ℓ) where
-  pub same : A → A
-  same x = x
-
-pub keep : {A : Type 0} {a : A} → Id A a a → ℕ
-keep e = zero
-
-from R (ℕ → ℕ) use same
-
-pub far : (f : ℕ → ℕ) → Id (ℕ → ℕ) (same f) (same f)
-far f = refl
-";
-
-/// The term that a line of the file gives passes for the definition made of it. Another item does not, though it converts, and
-/// neither does the term of another module's line.
-#[test]
-fn the_term_of_a_line_passes_for_the_definition_made_of_it() {
-    const LINES: &str = "\
-from scratch.Lent use ℕ, Nat, has, keep, far
-use scratch.Lent.R
-
-from R (ℕ → ℕ) use same as once
-
-t : (f : ℕ → ℕ) → Id _ (once f) (once f)
-t f = refl
-
-mod _ {ℓ κ} (X : Type ℓ) (Y : Type κ) where
-  from R (X → Y) use same
-
-  u : (g : X → Y) → Id _ (same g) (same g)
-  u g = refl
-
-v : (h : ℕ → Nat) → ℕ
-v h = keep (u ℕ Nat h)
-
-w : (k : ℕ → ℕ) → ℕ
-w k = keep (far k)
-
-open (has ℕ) use It
-
-x : It → ℕ
-x n = keep {A = _} {a = n} refl
-";
-    let said = said_of(
-        LINES,
-        &[
-            &[("_ (once", "(ℕ → ℕ) (once")],
-            &[("_ (same", "(X → Y) (same")],
-            &[("keep (u", "keep {a = R.same (ℕ → Nat) h} (u")],
-            &[("{A = _}", "{A = (has ℕ).It}")],
-            &[("_ (once", "(ℕ → Nat) (once")],
-            &[("keep (u", "keep {a = R.same (Nat → ℕ) h} (u")],
-            &[("{A = _}", "{A = (has Nat).It}")],
-            &[("{A = _}", "{A = ℕ}")],
-            &[("keep (far", "keep {a = R.same (ℕ → ℕ) k} (far")],
-        ],
-    );
-    let moved = ["", "", "", "", "t", "v", "x", "x", "w"];
-    for (k, (said, moved)) in said.iter().zip(moved).enumerate() {
-        let named = format!("definition scratch.NoSuchFile.{moved}");
-        match moved {
-            "" => assert_eq!(said, "", "answer {k}"),
-            _ => assert!(said.starts_with(&named), "answer {k}: {said}"),
-        }
-    }
-}
-
-/// Terms made by hand: the line's term stands at the levels and the arguments of the call, and only for a definition so named.
-#[test]
-fn the_term_of_a_line_stands_at_the_levels_and_arguments_of_the_call() {
-    use antt_terms::level::LevelParam;
-    use antt_terms::syntax::Ix;
-    let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-    let own_from = g.defs().len() as u32;
-    let x = g.terms().name("x");
-    let universe = |g: &Globals, l| g.terms().add(Tm::Type(g.terms().level(l)));
-    let [small, large] = [0, 1].map(|n| universe(&g, Level::param(LevelParam(0), n)));
-    let [v0, v1] = [0, 1].map(|i| g.terms().add(Tm::Var(Ix(i))));
-    let pi = |g: &Globals, a, b| g.terms().add(Tm::Pi(x, a, b));
-    let over_two = |g: &Globals, t| g.terms().add(Tm::Lam(x, g.terms().add(Tm::Lam(x, t))));
-    // λ A B. A → Type ℓ
-    let (ty, body) = (
-        pi(&g, small, pi(&g, small, large)),
-        over_two(&g, pi(&g, v1, small)),
-    );
-    let names = [
-        "m.f.@generated.@where.1",
-        "m.g.@generated",
-        "m.module.@generated",
-        "m.h",
-    ];
-    let [f, other, parameters, plain] =
-        names.map(|it| g.add_definition(it, &["ℓ"], ty, body).expect("well typed"));
-    let ts = g.terms();
-    let call = |d, level, a, b| {
-        let levels = ts.level_args(&[ts.level(Level::constant(level))]);
-        let head = ts.add(Tm::Def(d, levels));
-        over_two(&g, ts.add(Tm::App(ts.add(Tm::App(head, a)), b)))
-    };
-    let term = |a, level| over_two(&g, pi(&g, a, universe(&g, Level::constant(level))));
-    for (k, (own_from, t, u, same)) in [
-        (own_from, call(f, 1, v0, v1), term(v0, 1), true),
-        (own_from, term(v1, 2), call(other, 2, v1, v0), true),
-        (own_from, call(f, 1, v0, v1), call(other, 1, v0, v0), true),
-        (own_from, call(f, 1, v0, v1), term(v0, 0), false),
-        (own_from, call(f, 1, v0, v1), term(v1, 1), false),
-        (own_from, call(f, 1, v0, v1), call(other, 1, v1, v1), false),
-        (own_from, call(f, 1, v0, v1), call(f, 1, v0, v0), false),
-        (own_from, call(parameters, 1, v0, v1), term(v0, 1), false),
-        (own_from, call(plain, 1, v0, v1), term(v0, 1), false),
-        (own_from + 1, call(f, 1, v0, v1), term(v0, 1), false),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let sessions = Sessions {
-            own_from: [own_from; 2],
-            ..Sessions::new(&g, &g)
-        };
-        assert_eq!(sessions.same_as_promised(t, u), same, "pair {k}");
-    }
-}
-
-#[test]
-fn changes_out_of_order_or_off_the_text_are_seen() {
-    let change = |offset, delete, insert: &str| Change {
-        offset,
-        delete,
-        insert: insert.to_string(),
-    };
-    let text = "aℕb";
-    let right = made(
-        text,
-        &[change(0, 1, "xyz"), change(1, 3, ""), change(4, 0, "w")],
-    );
-    assert_eq!(right, Ok(("xyzwb".to_string(), vec![0..3, 3..3, 3..4])));
-    for wrong in [
-        vec![change(1, 0, "x"), change(0, 0, "y")],
-        vec![change(1, 0, "x"), change(1, 0, "y")],
-        vec![change(0, 4, "x"), change(1, 0, "y")],
-        vec![change(2, 0, "x")],
-        vec![change(1, 1, "x")],
-        vec![change(4, 2, "x")],
-    ] {
-        assert!(made(text, &wrong).is_err(), "{wrong:?}");
-    }
-}
-
-#[test]
-fn a_text_that_stands_in_no_change_is_seen() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = no_such_file();
-        let base = plainly(&path, TEXT, stack);
-        ["ℕ", "ℕ → ℕ"].map(|given| {
-            let filling = fillings::Filling {
-                blank: Blank::Implicit,
-                of: "id".to_string(),
-                binder: antt_elab::ast::ImplicitBinder::in_braces("A"),
-                at: antt_elab::span::Span::new(0, 0),
-                ask: 0,
-                outcome: Ok(given.to_string()),
-            };
-            let answer = Answer {
-                fillings: vec![filling],
-                ..by_hand(TEXT, &[("id (suc", "id {A = ℕ} (suc")])
-            };
-            broken(&path, TEXT, &base, &answer, stack).join("\n")
-        })
-    });
-    assert_eq!(said[0], "");
-    assert!(said[1].contains("is in no change: ℕ → ℕ"), "{}", said[1]);
-}
-
-/// An answer that says "stopped" is a failure exactly if the file checks.
-#[test]
-fn stopped_is_believed_only_of_a_file_that_stops() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = no_such_file();
-        let stopped = Answer {
-            stopped: Some(antt_elab::fillings::Stopped {
-                why: "it stopped".to_string(),
-                could_not_tell: false,
-            }),
-            ..by_hand("", &[])
-        };
-        [TEXT, "one : (\n"]
-            .map(|text| broken(&path, text, &plainly(&path, text, stack), &stopped, stack).len())
-    });
-    assert_eq!(said, [1, 0]);
-}
-
-/// The fixture of chained implicit arguments: with one omitted argument written every item is the same. With that argument written at the SECOND
-/// `dup` as if it were the first's, the file is refused.
-#[test]
-fn a_chain_of_implicits_with_one_written_is_the_same_item() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/core/ChainedImplicitsBecomeDefinitions.antt");
-        let text = std::fs::read_to_string(&path).expect("readable");
-        let base = plainly(&path, &text, stack);
-        let at = |word: &str| text.find(word).expect("in the fixture") as u32 + 3;
-        [("dup x0 in", " {A = Unit}"), ("dup x1 in", " {A = Unit}")].map(|(word, insert)| {
-            let answer = Answer {
-                changes: vec![Change {
-                    offset: at(word),
-                    delete: 0,
-                    insert: insert.to_string(),
-                }],
-                ..by_hand("", &[])
-            };
-            broken(&path, &text, &base, &answer, stack).len()
-        })
-    });
-    assert_eq!(said[0], 0);
-    assert!(said[1] > 0);
-}
-
-/// Two declarations are rejected in both texts: in the one by the kernel, which leaves their ids used
-/// up, and in the other by the elaborator, before the kernel is asked. What follows them has other ids
-/// in the two sessions and is the same all the same. A field whose type the edit changes is reported.
-#[test]
-fn what_follows_a_candidate_that_the_kernel_refused_is_the_same_item() {
-    const REFUSED: &str = "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Wrap : Type 0 where
-  wrap : Type 0 → Wrap
-
-record Big : Type 0 where
-  big : Type 0
-
-data Side : Type 0 where
-  left : Side
-  right : ℕ → Side
-
-record Both : Type 0 where
-  fst : ℕ
-  snd : Side
-
-abbrev first : Both → ℕ
-first b = b.fst
-";
-    let by_the_elaborator = [
-        ("wrap : Type 0 → Wrap", "wrap : (Wrap → ℕ) → Wrap"),
-        ("big : Type 0", "big : nowhere"),
-    ];
-    let said = antt_terms::with_large_stack(move |stack| {
-        let path = no_such_file();
-        let base = plainly(&path, REFUSED, stack);
-        let answer = by_hand(REFUSED, &by_the_elaborator);
-        let edited = made(REFUSED, &answer.changes).expect("two changes").0;
-        let after = plainly(&path, &edited, stack);
-        let ids = |c: &Checked| [c.globals.datas().len(), c.globals.records().len()];
-        assert_ne!(ids(&base), ids(&after));
-        let and_a_field = [&by_the_elaborator[..], &[("  snd : Side", "  snd : ℕ")]].concat();
-        [answer, by_hand(REFUSED, &and_a_field)]
-            .map(|answer| broken(&path, REFUSED, &base, &answer, stack).join("\n"))
-    });
-    assert_eq!(said[0], "");
-    assert!(said[1].contains(": its field snd moved"), "{}", said[1]);
-}
-
-/// A definition that was withdrawn spends an id and takes no place: what is admitted after it is the same items as without it. The check of
-/// the written clauses admits definitions only while the kernel is asked and withdraws them, and how many can differ
-/// between a text and the text with a blank written out. A reference to ANOTHER held definition is still seen, with and without a
-/// withdrawn one between.
-#[test]
-fn a_withdrawn_definition_moves_ids_and_no_place() {
-    /// `a`, `b = a`, then `c` = the definition at place `c_is`; with `withdrawn` definitions admitted and taken back after `a`.
-    fn session(withdrawn: usize, c_is: usize) -> Globals {
-        let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-        let universe =
-            |g: &Globals, n| (g.terms()).add(Tm::Type(g.terms().level(Level::constant(n))));
-        let (small, large) = (universe(&g, 0), universe(&g, 1));
-        let named = |g: &Globals, d| g.terms().add(Tm::Def(d, g.terms().level_args(&[])));
-        let a = g.add_definition("a", &[], large, small).expect("a");
-        for k in 0..withdrawn {
-            g.begin_group();
-            (g.add_definition(&format!("passing{k}"), &[], large, small)).expect("well typed");
-            g.end_group(false);
-        }
-        let body = named(&g, a);
-        let b = g.add_definition("b", &[], large, body).expect("b");
-        let body = named(&g, [a, b][c_is]);
-        g.add_definition("c", &[], large, body).expect("c");
-        g
-    }
-    for (base, after, same) in [
-        ((0, 1), (0, 1), true),
-        ((0, 1), (1, 1), true),
-        ((2, 1), (1, 1), true),
-        ((0, 0), (3, 0), true),
-        ((0, 1), (0, 0), false),
-        ((0, 1), (1, 0), false),
-        ((2, 0), (0, 1), false),
-    ] {
-        let (g, h) = (session(base.0, base.1), session(after.0, after.1));
-        let moved = Sessions::new(&g, &h).moved();
-        assert_eq!(moved.is_empty(), same, "{base:?}, {after:?}: {moved:?}");
-    }
-}
-
-/// Hand-made terms that differ in one thing each: [`Sessions::same_tree`] says yes of each with itself
-/// (in another session's arena, where every item that it names has another id) and no of every two.
-#[test]
-fn two_terms_are_the_same_tree_only_if_nothing_that_counts_differs() {
-    use antt_terms::data::{DataSig, SortSig};
-    use antt_terms::level::LevelParam;
-    use antt_terms::native::{ExtensionRef, NativeExtension, NativeRegistry};
-    use antt_terms::record::RecordSig;
-    use antt_terms::syntax::{ConRef, DataId, DefId, Ix, Lit, MetaId, RecordId, SortRef};
-    type Ids = (DefId, DataId, RecordId);
-    /// A definition, a data declaration and a record of these names, handed to the kernel.
-    fn add(g: &mut Globals, [def, data, record]: [&str; 3]) -> Result<Ids, antt_terms::Error> {
-        let universe = |n| g.terms().add(Tm::Type(g.terms().level(Level::constant(n))));
-        let (ty, body) = (universe(1), universe(0));
-        let def = g.add_definition(def, &[], ty, body);
-        let data = g.add_data(&DataSig {
-            level_names: Vec::new(),
-            level: Level::constant(0),
-            params: Vec::new(),
-            sorts: vec![SortSig {
-                name: data.to_string(),
-                indices: Vec::new(),
-            }],
-            cons: Vec::new(),
-        });
-        let record = g.add_record(&RecordSig {
-            name: record.to_string(),
-            level_names: Vec::new(),
-            level: Level::constant(0),
-            params: Vec::new(),
-            fields: Vec::new(),
-        });
-        Ok((def?, data?, record?))
-    }
-    /// A session that holds two items of each kind beyond the prelude, and their ids. With `refusals`,
-    /// the kernel has refused a candidate of each kind before each of them, because its name is taken.
-    fn session(refusals: bool) -> (Globals, [Ids; 2]) {
-        let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-        let taken = g.defs().iter().flatten().next().expect("a prelude");
-        let taken = taken.name.to_string();
-        let ids = [["a", "A", "Ra"], ["b", "B", "Rb"]].map(|names| {
-            if refusals {
-                let rows = |g: &Globals| [g.defs().len(), g.datas().len(), g.records().len()];
-                let before = rows(&g);
-                assert!(add(&mut g, [taken.as_str(); 3]).is_err());
-                assert_eq!(rows(&g), before.map(|n| n + 1));
+                    Some("nf") if p.with_extension("antt").exists() => {}
+                    _ if *p == root.join(under).join(antt_elab::project::PROJECT_FILE) => {}
+                    // a report golden beside its fixture (tests/report.rs `report_goldens`)
+                    Some("json")
+                        if name.ends_with(".report.json")
+                            && p.with_extension("").with_extension("antt").exists() => {}
+                    _ => failures.push(format!(
+                        "{}: unexpected file in fixtures/surface/{under}/",
+                        p.display()
+                    )),
+                }
             }
-            add(&mut g, names).expect("admitted")
-        });
-        (g, ids)
-    }
-    /// An extension that only has a name, for literals to belong to.
-    #[derive(Debug)]
-    struct Toy(&'static str);
-    impl NativeExtension for Toy {
-        fn name(&self) -> &'static str {
-            self.0
         }
-        fn summary(&self) -> &'static str {
-            "for this test"
+        // library fixtures (docs/packaging.md §2.2): trees with an `antt-project.json` at their
+        // root and modules under `src/`, importing each other; every module carries the usual
+        // header and is checked as `antt check` would check it, through the project file
+        let mut files = Vec::new();
+        walk(&root.join("libraries"), &mut files);
+        let mut libraries = 0;
+        for p in &files {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            match p.extension().and_then(|e| e.to_str()) {
+                _ if name == antt_elab::project::PROJECT_FILE => libraries += 1,
+                Some("antt") if !name.ends_with(".core.antt") => {
+                    if let Err(msg) =
+                        run_surface_file(p, None, Default::default(), &mut count, stack)
+                    {
+                        failures.push(format!(
+                            "{}: {msg}",
+                            p.strip_prefix(&root).unwrap_or(p).display()
+                        ));
+                    }
+                }
+                Some("nf") if p.with_extension("antt").exists() => {}
+                // a library may say what it is for beside its project file
+                Some("md")
+                    if name == "README.md"
+                        && p.with_file_name(antt_elab::project::PROJECT_FILE).exists() => {}
+                // and there the incremental oracle writes its edits of the library down (`the_edits_of_the_fixture_are_written_down`)
+                Some("jsonl")
+                    if name == "EDITS.jsonl"
+                        && p.with_file_name(antt_elab::project::PROJECT_FILE).exists() => {}
+                _ => failures.push(format!(
+                    "{}: unexpected file in fixtures/surface/libraries/",
+                    p.display()
+                )),
+            }
         }
-    }
-    static TOYS: [ExtensionRef; 2] = [&Toy("one"), &Toy("two")];
-    /// The same list in whichever arena; `ids` are the items that the terms name, and `x` is the name
-    /// of every binder.
-    fn terms(ts: &Terms, ids: &[Ids; 2], x: &str) -> Vec<TmId> {
-        let x = ts.name(x);
-        let (f, g) = (ts.name("f"), ts.name("g"));
-        let [a, b, c, d] = [0, 1, 2, 3].map(|i| ts.add(Tm::Var(Ix(i))));
-        let level = |l: Level| ts.level(l);
-        let (l0, l1) = (level(Level::constant(0)), level(Level::constant(1)));
-        let (la, lb) = (
-            level(Level::param(LevelParam(0), 0)),
-            level(Level::param(LevelParam(1), 0)),
+        if libraries == 0 {
+            failures.push(format!(
+                "no library fixture (a tree with an {}) under {}/libraries — the gate refuses to pass vacuously",
+                antt_elab::project::PROJECT_FILE,
+                root.display()
+            ));
+        }
+        eprintln!(
+            "SURFACE-FIXTURE-GATE: {count} fixture(s) under {} ({libraries} librar{})",
+            root.display(),
+            if libraries == 1 { "y" } else { "ies" }
         );
-        let sort = |data: usize, sort| SortRef {
-            data: ids[data].1,
-            sort,
-        };
-        let con = |data: usize, con| ConRef {
-            data: ids[data].1,
-            con,
-        };
-        let mut forms = vec![Tm::Var(Ix(4)), Tm::Meta(MetaId(4)), Tm::Meta(MetaId(5))];
-        forms.extend([l0, l1, la, lb].map(Tm::Type));
-        for ls in [&[][..], &[l0], &[l1], &[l0, l0], &[l0, l1], &[l1, l0]] {
-            let ls = ts.level_args(ls);
-            forms.extend([
-                Tm::Def(ids[0].0, ls),
-                Tm::Def(ids[1].0, ls),
-                Tm::RecordTy(ids[0].2, ls),
-                Tm::RecordTy(ids[1].2, ls),
-            ]);
-            for (i, j) in [(0, 0), (0, 1), (1, 0)] {
-                forms.extend([
-                    Tm::DataTy(sort(i, j), ls),
-                    Tm::Elim(sort(i, j), ls),
-                    Tm::PathCon(con(i, j), ls),
-                ]);
-            }
+        if count == 0 {
+            failures.push(format!(
+                "no fixtures found under {} — the gate refuses to pass vacuously",
+                root.display()
+            ));
         }
-        for kids in [&[][..], &[a], &[b], &[a, b], &[b, a]] {
-            let run = ts.args(kids);
-            forms.extend([
-                Tm::Con(con(0, 0), run),
-                Tm::Con(con(0, 1), run),
-                Tm::Con(con(1, 0), run),
-            ]);
-        }
-        for fs in [
-            &[][..],
-            &[(f, a)],
-            &[(g, a)],
-            &[(f, b)],
-            &[(f, a), (g, b)],
-            &[(g, a), (f, b)],
-        ] {
-            let fs = ts.fields(fs);
-            forms.extend([Tm::RecTy(fs), Tm::Rec(fs)]);
-        }
-        forms.extend([Tm::Proj(a, f), Tm::Proj(a, g), Tm::Proj(b, f)]);
-        for (ext, bytes) in [
-            ("one", &[0][..]),
-            ("one", &[1]),
-            ("one", &[0, 0]),
-            ("two", &[0]),
-        ] {
-            let ext = NativeRegistry::new(&TOYS).get(ext).expect("registered").0;
-            let bytes = bytes.into();
-            forms.push(Tm::Lit(ts.lit(Lit { ext, bytes }).0));
-        }
-        forms.extend([
-            Tm::IType,
-            Tm::I0,
-            Tm::I1,
-            Tm::CofType,
-            Tm::CofTop,
-            Tm::CofBot,
-            Tm::Prf,
-        ]);
-        for k in [a, b] {
-            forms.extend([
-                Tm::Lam(x, k),
-                Tm::Bind(x, k),
-                Tm::ILam(x, k),
-                Tm::CLam(x, k),
-                Tm::Ext(x, k),
-                Tm::ExtLam(x, k),
-                Tm::PrfType(k),
-                Tm::InS(k),
-                Tm::OutS(k),
-            ]);
-        }
-        for (k, l) in [(a, b), (b, a), (a, a)] {
-            forms.extend([
-                Tm::The(k, l),
-                Tm::App(k, l),
-                Tm::Pi(x, k, l),
-                Tm::LamP(k, l),
-                Tm::ExtBody(k, l),
-                Tm::CofEq(k, l),
-                Tm::CofAnd(k, l),
-                Tm::CofOr(k, l),
-            ]);
-        }
-        for (k, l, m) in [(a, b, c), (a, c, b), (b, a, c)] {
-            forms.extend([Tm::Let(x, k, l, m), Tm::SubTy(k, l, m)]);
-            forms.extend([Tm::Coe(k, l, m, d), Tm::FCoe(k, l, m, d), Tm::V(k, l, m, d)]);
-            forms.extend([Tm::Coe(d, k, l, m), Tm::FCoe(d, k, l, m), Tm::V(d, k, l, m)]);
-        }
-        for kids in [&[a, b, c, d][..], &[a, b, d, c], &[a, b, c, d, a, b]] {
-            let run = ts.args(kids);
-            forms.extend([
-                Tm::ExtApp(run),
-                Tm::Sys(run),
-                Tm::TCoe(run),
-                Tm::Spec(run),
-                Tm::HCom(run),
-                Tm::Cap(run),
-            ]);
-        }
-        forms.push(Tm::Box(ts.args(&[a, b, c, d])));
-        forms.push(Tm::Box(ts.args(&[a, b, c, d, a, b, c])));
-        forms.push(Tm::VIn(ts.args(&[a, b, c, d, a, b])));
-        forms.push(Tm::VIn(ts.args(&[a, b, c, d, b, a])));
-        forms.push(Tm::VProj(ts.args(&[a, b, c, d, a])));
-        forms.push(Tm::VProj(ts.args(&[a, b, c, d, b])));
-        forms.into_iter().map(|form| ts.add(form)).collect()
-    }
-    let ((base, ids), (after, other_ids)) = (session(false), session(true));
-    for (a, b) in ids.iter().zip(&other_ids) {
-        assert!(a.0 != b.0 && a.1 != b.1 && a.2 != b.2, "{a:?}, {b:?}");
-    }
-    // (another arena, filled otherwise before, and other names for the binders)
-    after.terms().add(Tm::I0);
-    let ts = terms(base.terms(), &ids, "x");
-    let us = terms(after.terms(), &other_ids, "y");
-    assert!(ts.len() >= 200, "{}", ts.len());
-    let mut sessions = Sessions::new(&base, &after);
-    for (i, &t) in ts.iter().enumerate() {
-        for (j, &u) in us.iter().enumerate() {
-            let same = sessions.same_tree(t, u).is_ok();
-            assert_eq!(
-                same,
-                i == j,
-                "{:?}, {:?}",
-                base.terms().get(t),
-                after.terms().get(u)
+        if !failures.is_empty() {
+            panic!(
+                "SURFACE-FIXTURE-GATE: {} failure(s):\n{}",
+                failures.len(),
+                failures.join("\n")
             );
         }
+    });
+}
+
+/// A note has the kind that the code which made it gave it. For each kind that some fixture draws: one fixture that draws it. The kinds in `elsewhere` are
+/// those that no fixture happens to draw: they are met in antt-elab's own tests. No text is known that draws the one in `by_no_test`: a limit
+/// would have to stop the kernel at a constant within which the elaboration of the whole declaration had stayed. The three lists are all the kinds there are.
+#[test]
+fn for_each_kind_of_note_that_the_fixtures_draw_there_is_one_that_draws_it() {
+    use antt_elab::report::NoteKind as K;
+    let drawn = [
+        (
+            K::WhichRunIsTold,
+            "surface/reject/core/TwoPairsFitAConjunctionOfBlanks.antt",
+        ),
+        (K::NeverHolds, "surface/accept/cubical/DeadBinders.antt"),
+        (
+            K::NotChecked,
+            "surface/reject/axioms/AnAxiomInAMutualBlock.antt",
+        ),
+        (
+            K::PatternRead,
+            "surface/accept/core/APrintedBlankIsReadAsABlank.antt",
+        ),
+        (
+            K::ProbeNotJudged,
+            "surface/reject/hits/AClashBesideAProbeIsTheDeclarationsError.antt",
+        ),
+        (K::Tactic, "surface/accept/core/Simp.antt"),
+        (K::TacticIdleEntry, "surface/accept/core/Simp.antt"),
+        (K::TacticReadByOthers, "surface/accept/core/Cc.antt"),
+        (
+            K::UnfoldingHelp,
+            "native/reject/ACallAtAVariableIsNoNumeral.antt",
+        ),
+        (
+            K::UnfoldsNothing,
+            "surface/accept/axioms/AnAxiomOnAnUnfoldingLineIsIdle.antt",
+        ),
+        (
+            K::WaitedFor,
+            "surface/accept/holes/InASketchAClauseThatLeavesABlankOpenIsCompiledAsBefore.antt",
+        ),
+        (
+            K::WaitingTerm,
+            "surface/accept/holes/InASketchAClauseThatLeavesABlankOpenIsCompiledAsBefore.antt",
+        ),
+        (
+            K::WithItsBlock,
+            "surface/accept/holes/ABlankAmongAHolesArgumentsWaitsForTheHole.antt",
+        ),
+    ];
+    let elsewhere = [
+        K::Internal,
+        K::LargeSolution,
+        K::SolvedLate,
+        K::ImplicitBinders,
+        K::VariableLikeAConstructor,
+        K::ElimOnATerm,
+        K::NoTypesRecorded,
+        K::TacticChoseData,
+        K::CasesNotChecked,
+    ];
+    let by_no_test = [K::SignatureNotAdmitted];
+    let sorted = |mut keys: Vec<&'static str>| {
+        keys.sort_unstable();
+        keys
+    };
+    assert_eq!(
+        sorted(
+            (drawn.iter().map(|(kind, _)| *kind))
+                .chain(elsewhere)
+                .chain(by_no_test)
+                .map(K::key)
+                .collect()
+        ),
+        sorted(K::ALL.map(K::key).to_vec())
+    );
+    antt_terms::with_large_stack(move |stack| {
+        for (kind, fixture) in drawn {
+            let path = fixtures_root().join(fixture);
+            let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{fixture}: {e}"));
+            let natives = match fixture.starts_with("native/") {
+                true => antt_terms::native::NativeRegistry::new(antt_native::ALL)
+                    .select("nat,char,string")
+                    .expect("all three are offered"),
+                false => Default::default(),
+            };
+            let checked = antt_elab::session::check_path(
+                &path,
+                &src,
+                antt_elab::session::CheckOptions {
+                    allow_holes: header_allow_holes(&src).expect("a header"),
+                    natives,
+                    ..antt_elab::session::CheckOptions::on(stack)
+                },
+            );
+            let kinds: Vec<K> = (checked.decls.iter().flat_map(|d| &d.noted))
+                .map(|note| note.kind)
+                .collect();
+            assert!(
+                kinds.contains(&kind),
+                "{fixture}: no note of the kind {kind:?} among {kinds:?}"
+            );
+        }
+    });
+}
+
+/// The fixtures under `fixtures/native/{accept,reject}/`: surface fixtures, read as
+/// [`surface_fixture_gate`] reads its own (a file that holds `mod` lines alone is no fixture here either), in a run that
+/// enables the `nat`, `char` and `string` extensions. A tree of their own, because the other tests that walk `fixtures/surface` enable nothing.
+#[test]
+fn native_fixture_gate() {
+    antt_terms::with_large_stack(|stack| {
+        let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
+            .select("nat,char,string")
+            .expect("all three are offered");
+        let root = fixtures_root().join("native");
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for under in ["accept", "reject"] {
+            let mut files = Vec::new();
+            walk(&root.join(under), &mut files);
+            for p in &files {
+                match p.extension().and_then(|e| e.to_str()) {
+                    Some("antt") => {
+                        if let Err(msg) =
+                            run_surface_file(p, Some(under), natives, &mut count, stack)
+                        {
+                            failures.push(format!(
+                                "{}: {msg}",
+                                p.strip_prefix(&root).unwrap_or(p).display()
+                            ));
+                        }
+                    }
+                    Some("nf") if p.with_extension("antt").exists() => {}
+                    _ if *p == root.join(under).join(antt_elab::project::PROJECT_FILE) => {}
+                    _ => failures.push(format!(
+                        "{}: unexpected file in fixtures/native/{under}/",
+                        p.display()
+                    )),
+                }
+            }
+        }
+        assert!(count > 0, "no fixtures under {}", root.display());
+        assert!(
+            failures.is_empty(),
+            "NATIVE-FIXTURE-GATE: {} failure(s):\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    });
+}
+
+/// A host that wants no limit names the largest number: what is accepted stays so, and one charge past every limit stops at the limit that holds.
+#[test]
+fn fixtures_pass_under_the_largest_step_limit() {
+    use antt_elab::session::{CheckOptions, Verdict, check_file_with, check_path};
+    antt_terms::with_large_stack(|stack| {
+        let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
+            .select("nat,char,string")
+            .expect("all three are offered");
+        let limits = antt_terms::store::Limits::on(stack).with_max_steps(u64::MAX);
+        let opts = || CheckOptions {
+            natives,
+            ..CheckOptions::under(limits)
+        };
+        for name in [
+            "surface/accept/clauses/ABlankOfACallIsLeftToATactic.antt",
+            "native/accept/EachCallOfARowHasItsLastTries.antt",
+            "native/accept/RewritingBesideNumerals.antt",
+        ] {
+            let path = fixtures_root().join(name);
+            let src = std::fs::read_to_string(&path).expect("a text");
+            let checked = check_path(&path, &src, opts());
+            let broke = internal::in_checked("an internal fault of antt's", &checked);
+            assert_eq!((checked.verdict(), broke), (Verdict::Accepted, vec![]));
+        }
+        for huge in [
+            "abbrev F : ℕ → Type 0\nF zero = ℕ → ℕ\nF (suc _) = ℕ → ℕ → ℕ\n\nabbrev x : F (2 ^ 2 ^ 40)\nx = λ y. y\n",
+            "abbrev g : {n : ℕ} → Id ℕ (n + 1) (2 ^ 2 ^ 40) → ℕ\ng _ = 0\n\nabbrev x : ℕ\nx = g refl\n",
+        ] {
+            let src = format!("from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌^◌\n\n{huge}");
+            let checked = check_file_with(&src, opts());
+            assert_eq!(checked.verdict(), Verdict::StepLimit);
+            let words = checked.decls.last().expect("x").errors[0].render(&src);
+            assert!(words.contains("(10000000000000000 steps a task"), "{words}");
+        }
+    });
+}
+
+/// The library `native` under `lib/native/` (`lib/README.md`): every module admitted in full, in a
+/// run that enables the `nat` extension. It has a project file of its own, so that nothing that reads
+/// `lib/antt-project.json` meets a module it cannot check without the flag.
+#[test]
+fn native_library_gate() {
+    use antt_elab::session::Status;
+    // (This gate is also what checks again all that the kernel derives for a library's data declarations, which only a kernel with
+    // debug assertions does.)
+    if !antt_terms::DEBUG_ASSERTIONS {
+        panic!(
+            "run this gate with debug assertions on, as plain `cargo test` does: without them the kernel does not check again what it derives for a data declaration"
+        );
     }
+    antt_terms::with_large_stack(|stack| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/native");
+        let project =
+            antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+                .unwrap_or_else(|e| panic!("lib/native/{}: {e}", antt_elab::project::PROJECT_FILE));
+        let opts = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeRegistry::new(antt_native::ALL)
+                .select("nat")
+                .expect("nat is offered"),
+            ..antt_elab::session::CheckOptions::on(stack)
+        };
+        let checked = antt_elab::session::check_library(&project, 0, opts)
+            .unwrap_or_else(|e| panic!("lib/native: {e}"));
+        assert!(!checked.modules.is_empty());
+        let mut failures = Vec::new();
+        for m in &checked.modules {
+            if let Some(e) = &m.stopped {
+                failures.push(format!("{}: {}", m.name, e.render(&m.src)));
+            }
+            for d in m.decls.iter().filter(|d| d.status != Status::Admitted) {
+                let why = d.errors.first().map_or(String::new(), |e| e.render(&m.src));
+                failures.push(format!("{}: `{}` {:?}: {why}", m.name, d.name, d.status));
+            }
+        }
+        failures.extend(internal::in_library(&checked));
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    });
+}
+
+/// What a refusal at a native operation advises is what works. `Numerals.antt` proves six mismatches that authors met by the
+/// two lines that the refusal names, and [`native_library_gate`] has those admitted. Here each is given `h` alone, in a copy of the library: it is
+/// refused. Where `omega` reads the goal and its operations the refusal names that (`tests/omega.rs` follows that advice); else its note names the laws' module, the rule set and both lines.
+#[test]
+fn the_advice_at_a_native_operation_is_what_the_library_runs() {
+    use antt_elab::session::Status;
+    const MET: [&str; 6] = [
+        "a_sum_at_a_successor",
+        "less_nothing",
+        "a_power_at_a_successor",
+        "a_product_at_a_successor",
+        "one_more",
+        "a_sum_at_a_small_numeral",
+    ];
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).expect("a folder");
+        for entry in std::fs::read_dir(from)
+            .expect("a folder")
+            .map(|e| e.expect("an entry"))
+        {
+            if entry.path().is_dir() {
+                copy(&entry.path(), &to.join(entry.file_name()));
+            } else {
+                std::fs::copy(entry.path(), to.join(entry.file_name())).expect("a copy");
+            }
+        }
+    }
+    antt_terms::with_large_stack(|stack| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/native");
+        let mut project =
+            antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+                .unwrap_or_else(|e| panic!("lib/native/{}: {e}", antt_elab::project::PROJECT_FILE));
+        let dir = std::env::temp_dir().join(format!("antt-native-advice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy(
+            project.libraries[0].src().expect("a library of files"),
+            &dir,
+        );
+        let file = dir.join("Numerals.antt");
+        let text = std::fs::read_to_string(&file).expect("the module");
+        let (at_h, of_the_goal) = (" = simp unary_clauses at h\n", " = simp unary_clauses h\n");
+        // (the six, and one that is made up for the order of the set)
+        assert_eq!(
+            text.matches(at_h).count() + text.matches(of_the_goal).count(),
+            MET.len() + 1
+        );
+        let bare = text.replace(at_h, " = h\n").replace(of_the_goal, " = h\n");
+        std::fs::write(&file, bare).expect("written");
+        project.libraries[0].source = antt_elab::project::Source::Folder { src: dir.clone() };
+        let opts = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeRegistry::new(antt_native::ALL)
+                .select("nat")
+                .expect("nat is offered"),
+            ..antt_elab::session::CheckOptions::on(stack)
+        };
+        let checked = antt_elab::session::check_library(&project, 0, opts)
+            .unwrap_or_else(|e| panic!("the copy of lib/native: {e}"));
+        let module = (checked.modules.iter())
+            .find(|m| m.name == "native.Numerals")
+            .expect("the module");
+        for name in MET {
+            let d = (module.decls.iter().find(|d| d.name == name))
+                .unwrap_or_else(|| panic!("no {name}"));
+            assert_eq!(d.status, Status::Rejected, "{name}");
+            // (the advice stands once, in the note under the refusal, after the words that the two sides may simply be different)
+            let refusal = d.errors[0].render(&module.src);
+            assert!(!refusal.contains("unary_clauses"), "{name}: {refusal}");
+            let said = (d.notes.iter().map(|(_, words)| words.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !["a_power_at_a_successor", "a_sum_at_a_small_numeral"].contains(&name) {
+                assert!(refusal.contains("`omega`"), "{name}: {refusal}");
+                assert_eq!(said, "", "{name}");
+                continue;
+            }
+            assert_eq!(
+                said.matches("simp unary_clauses at h").count(),
+                1,
+                "{name}: {said}"
+            );
+            for words in [
+                "the two sides may simply be different. If they should be equal, what stands between them may be `",
+                "` (`Prim.Native.Nat.",
+                "Then: write `simp unary_clauses at h` to rewrite the type of a term `h`, or `simp unary_clauses t` to rewrite the goal for `t` to prove, with `from native.Numerals use unary_clauses`.",
+                "of `native.Nat`",
+            ] {
+                assert!(said.contains(words), "{name}: no {words:?} in: {said}");
+            }
+            assert!(!said.contains("use a lemma about"), "{name}: {said}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        // The lines as another library writes them, with the `use` line that the refusal names and no other for the set's members.
+        std::fs::create_dir_all(&dir).expect("a folder");
+        std::fs::write(dir.join("Lib.antt"), "pub mod Outside\n").expect("written");
+        std::fs::write(
+            dir.join("Outside.antt"),
+            "from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌≤◌
+from native.Numerals use unary_clauses
+
+of-a-term : (a n p : ℕ) → a + suc n ≤ p → suc (a + n) ≤ p
+of-a-term a n p h = simp unary_clauses at h
+
+of-the-goal : (k l : ℕ) → k ≤ l → k ≤ l - 0
+of-the-goal k l h = simp unary_clauses h
+",
+        )
+        .expect("written");
+        let mut project =
+            antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+                .expect("read above");
+        project.libraries.push(antt_elab::project::Library {
+            name: "outside".to_string(),
+            source: antt_elab::project::Source::Folder { src: dir.clone() },
+            deps: vec![0],
+        });
+        let opts = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeRegistry::new(antt_native::ALL)
+                .select("nat")
+                .expect("nat is offered"),
+            ..antt_elab::session::CheckOptions::on(stack)
+        };
+        let checked =
+            antt_elab::session::check_library(&project, project.libraries.len() - 1, opts)
+                .unwrap_or_else(|e| panic!("the library outside: {e}"));
+        let module = (checked.modules.iter())
+            .find(|m| m.name == "outside.Outside")
+            .expect("the module");
+        assert!(module.stopped.is_none(), "{:?}", module.stopped);
+        for name in ["of-a-term", "of-the-goal"] {
+            let d = (module.decls.iter().find(|d| d.name == name))
+                .unwrap_or_else(|| panic!("no {name}"));
+            let why = d
+                .errors
+                .first()
+                .map_or(String::new(), |e| e.render(&module.src));
+            assert_eq!(d.status, Status::Admitted, "{name}: {why}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+/// The library `text` under `lib/native-text/` (`lib/README.md`): every module admitted in full, with the extensions
+/// that its project file names, `nat`, `char` and `string`. It stands apart from `native`, so that
+/// a project that reaches `native` needs `nat` alone.
+#[test]
+fn native_text_library_gate() {
+    use antt_elab::session::Status;
+    antt_terms::with_large_stack(|stack| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/native-text");
+        let project =
+            antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+                .unwrap_or_else(|e| {
+                    panic!("lib/native-text/{}: {e}", antt_elab::project::PROJECT_FILE)
+                });
+        assert_eq!(project.libraries[0].name, "text");
+        let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
+        let opts = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeSet::none_of(registry),
+            ..antt_elab::session::CheckOptions::on(stack)
+        };
+        let checked = antt_elab::session::check_library(&project, 0, opts)
+            .unwrap_or_else(|e| panic!("lib/native-text: {e}"));
+        assert!(checked.modules.iter().any(|m| m.name == "text.Text"));
+        let mut failures = Vec::new();
+        for m in &checked.modules {
+            if let Some(e) = &m.stopped {
+                failures.push(format!("{}: {}", m.name, e.render(&m.src)));
+            }
+            for d in m.decls.iter().filter(|d| d.status != Status::Admitted) {
+                let why = d.errors.first().map_or(String::new(), |e| e.render(&m.src));
+                failures.push(format!("{}: `{}` {:?}: {why}", m.name, d.name, d.status));
+            }
+        }
+        failures.extend(internal::in_library(&checked));
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    });
+}
+
+/// `bytes` of `lib/native-text` is an ordinary definition. This holds it to the bytes that Rust gives, at both ends of each of
+/// UTF-8's four ranges and at every 4,099th character.
+#[test]
+fn the_bytes_of_a_text_are_those_that_rust_gives() {
+    use antt_elab::session::Status;
+    antt_terms::with_large_stack(|stack| {
+        let ends = [
+            0, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff,
+        ];
+        let mut text = "from std.Path use ◌≡◌, refl
+from std.List use [], ◌∷◌
+from text.TextBytes use bytes
+"
+        .to_string();
+        let characters = ends.into_iter().chain((0..0x110000).step_by(4099));
+        for (i, c) in characters.filter_map(char::from_u32).enumerate() {
+            let bytes: String = c.to_string().bytes().map(|b| format!("{b} ∷ ")).collect();
+            let literal = c.escape_unicode();
+            text += &format!("\nat{i} : bytes \"{literal}\" ≡ {bytes}[]\nat{i} = refl\n");
+        }
+        let dir = std::env::temp_dir().join(format!("antt-text-bytes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        std::fs::write(dir.join("Lib.antt"), text).expect("written");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/native-text");
+        let mut project =
+            antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+                .expect("the project file");
+        let deps = (0..project.libraries.len()).collect();
+        project.libraries.push(antt_elab::project::Library {
+            name: "outside".to_string(),
+            source: antt_elab::project::Source::Folder { src: dir.clone() },
+            deps,
+        });
+        let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
+        let opts = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeSet::none_of(registry),
+            ..antt_elab::session::CheckOptions::on(stack)
+        };
+        let checked =
+            antt_elab::session::check_library(&project, project.libraries.len() - 1, opts)
+                .unwrap_or_else(|e| panic!("the library outside: {e}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let module = (checked.modules.iter())
+            .find(|m| m.name == "outside")
+            .expect("the module");
+        assert!(module.stopped.is_none(), "{:?}", module.stopped);
+        assert!(module.decls.len() > 250);
+        for d in &module.decls {
+            assert_eq!(d.status, Status::Admitted, "{}", d.name);
+        }
+    });
+}
+
+/// The surface LIBRARY under `lib/` (docs/packaging.md §2.2; `lib/README.md`): not fixtures —
+/// no `-- expect:` header — but every module must be admitted in full, checked through its
+/// project file exactly as `antt check` checks it, so the library cannot fall behind the language
+/// unnoticed, and must declare something, unless, comments aside, it [`names_its_children_alone`] or [`passes_names_on_alone`]. A module MAY pin one normal form the way a surface fixture does, by a first line
+/// `-- nf: NAME` and a sidecar `<Name>.nf` (lib/README.md says which do and why: the goldens that
+/// cannot yet live under fixtures/ because a fixture tree cannot import the library).
+#[test]
+fn library_gate() {
+    use antt_elab::session::Status;
+    // (This gate is also what checks again all that the kernel derives for a library's data declarations, which only a kernel with
+    // debug assertions does.)
+    if !antt_terms::DEBUG_ASSERTIONS {
+        panic!(
+            "run this gate with debug assertions on, as plain `cargo test` does: without them the kernel does not check again what it derives for a data declaration"
+        );
+    }
+    antt_terms::with_large_stack(|stack| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib");
+        let mut failures = Vec::new();
+        // what lies under src/ that is neither a module nor a pinned normal form's sidecar
+        let mut files = Vec::new();
+        walk(&root.join("src"), &mut files);
+        for p in &files {
+            let shown = p.strip_prefix(&root).unwrap_or(p).display().to_string();
+            match p.extension().and_then(|e| e.to_str()) {
+                Some("antt") => {}
+                Some("nf") if p.with_extension("antt").exists() => {}
+                _ => failures.push(format!("{shown}: unexpected file under lib/src/")),
+            }
+        }
+        // the whole library in ONE session (session::check_library): every module elaborated
+        // once, dependencies first — the verdicts `antt check` gives file by file — with the
+        // thread's stack budget in the kernel's default limits, as `antt check` passes them
+        let project =
+            match antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE)) {
+                Ok(p) => p,
+                Err(e) => panic!(
+                    "LIBRARY-GATE: lib/{}: {e}",
+                    antt_elab::project::PROJECT_FILE
+                ),
+            };
+        let opts = antt_elab::session::CheckOptions::on(stack);
+        let mut count = 0;
+        for lib in 0..project.libraries.len() {
+            let checked = match antt_elab::session::check_library(&project, lib, opts.clone()) {
+                Ok(c) => c,
+                Err(e) => {
+                    failures.push(e.to_string());
+                    continue;
+                }
+            };
+            for (p, why) in &checked.unusable {
+                let shown = p.strip_prefix(&root).unwrap_or(p).display().to_string();
+                failures.push(format!("{shown}: {why} (docs/packaging.md §2.2)"));
+            }
+            for m in &checked.modules {
+                count += 1;
+                let shown = m.path.as_ref().map_or_else(
+                    || m.name.clone(),
+                    |p| p.strip_prefix(&root).unwrap_or(p).display().to_string(),
+                );
+                failures.extend(internal::in_caught(&shown, &m.caught));
+                if let Some(e) = &m.stopped {
+                    failures.push(format!("{shown}: stopped: {}", e.render(&m.src)));
+                    continue;
+                }
+                let src = below_the_license(&m.src);
+                let code: Vec<&str> = (src.lines().filter(|l| !l.starts_with("--"))).collect();
+                if m.decls.is_empty()
+                    && !names_its_children_alone(&code.join("\n"))
+                    && !passes_names_on_alone(&m.src)
+                {
+                    failures.push(format!("{shown}: declares nothing"));
+                }
+                let mut admitted = true;
+                for d in m.decls.iter().filter(|d| d.status != Status::Admitted) {
+                    admitted = false;
+                    let errs: Vec<String> = d.errors.iter().map(|e| e.render(&m.src)).collect();
+                    failures.push(format!(
+                        "{shown}: `{}` is {:?}: {}",
+                        d.name,
+                        d.status,
+                        errs.join("; ")
+                    ));
+                }
+                // (as for a surface fixture: any report of an internal fault of antt's, which the verdict may not show)
+                failures.extend(internal::in_decls(&shown, &m.decls));
+                if admitted && let Some(p) = &m.path {
+                    let nf_name = (src.lines().next())
+                        .and_then(|l| l.trim().strip_prefix("-- nf:"))
+                        .map(str::trim);
+                    // (by the road that `antt nf` takes: a check of the file)
+                    let by_a_file_check = |n: &str| {
+                        antt_elab::session::check_path(p, &m.src, opts.clone()).normal_form(n)
+                    };
+                    if let Err(msg) = check_nf(p, nf_name, by_a_file_check) {
+                        failures.push(format!("{shown}: {msg}"));
+                    }
+                }
+            }
+        }
+        eprintln!("LIBRARY-GATE: {count} module(s) under {}", root.display());
+        if count == 0 {
+            failures.push(format!(
+                "no modules under {}/src — the gate refuses to pass vacuously",
+                root.display()
+            ));
+        }
+        if !failures.is_empty() {
+            panic!(
+                "LIBRARY-GATE: {} failure(s):\n{}",
+                failures.len(),
+                failures.join("\n")
+            );
+        }
+    });
+}
+
+/// An item as [`items_of`] shows it.
+struct ItemShown {
+    /// antt's own content hashes of it: a definition's interface and body, a declaration's one
+    hashes: String,
+    /// whether the session took it on trust, as it takes what it decodes from a cached file, and did not check it
+    on_trust: bool,
+    /// whether it is the library's own, and not the prelude's: its name begins with the library's
+    of_the_library: bool,
+}
+
+/// Every item that the kernel holds, by kind and name. The hashes are made anew from the session's terms at each call
+/// (`antt_text::digest::HashedAsStored`), and they see SHARING: under each term that is hashed, a node that is met again is written
+/// as a reference back to its first meeting. So an item has equal hashes in two sessions only if each of those terms is
+/// the same graph in both, with the same binders' names. They do not see whether two of those terms, or the terms of two items, share a
+/// node. Of a definition they hash the type and the body. Of a data declaration they hash the formation and eliminator types,
+/// each constructor's type and term, the faces and both sides of each computation rule, and no other term that it holds. Of
+/// a record declaration they hash the formation type and each parameter's and field's type.
+fn items_of(
+    g: &antt_terms::Globals,
+    library: &str,
+) -> std::collections::BTreeMap<String, ItemShown> {
+    use antt_terms::syntax::{DataId, DefId, RecordId};
+    use antt_terms::trust::Admission;
+    use antt_text::digest::HashedAsStored as _;
+    let hex =
+        |d: Option<antt_text::hash::Digest>| d.expect("an item that is held has a hash").to_hex();
+    let shown = |name: &str, admission: Admission, hashes: String| ItemShown {
+        hashes,
+        on_trust: matches!(admission, Admission::Trusted),
+        of_the_library: name.starts_with(&format!("{library}.")),
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for (d, i) in g.defs().iter().zip(0..) {
+        if let Some(d) = d {
+            let (iface, body) = (hex(g.iface_hash(DefId(i))), hex(g.body_hash(DefId(i))));
+            let item = shown(&d.name, d.admission, format!("{iface} {body}"));
+            out.insert(format!("definition `{}`", d.name), item);
+        }
+    }
+    for (d, i) in g.datas().iter().zip(0..) {
+        if let Some(d) = d {
+            let name = &d.sorts[0].name;
+            let item = shown(name, d.admission, hex(g.data_hash(DataId(i))));
+            out.insert(format!("data declaration `{name}`"), item);
+        }
+    }
+    for (r, i) in g.records().iter().zip(0..) {
+        if let Some(r) = r {
+            let item = shown(&r.name, r.admission, hex(g.record_hash(RecordId(i))));
+            out.insert(format!("record declaration `{}`", r.name), item);
+        }
+    }
+    out
+}
+
+/// The cache's decoder held against the elaborator, item by item, over the library under `lib/`. The library is checked twice
+/// over a cache directory that is new and empty: the first check elaborates every module and fills the cache, the second
+/// loads every module from it. Every item must have the same hashes in both sessions ([`items_of`]).
+///
+/// WHAT A FAILURE MEANS. The panic lists one line for each thing that is wrong. A line that says that an item's hashes
+/// differ, of an item that the second session decoded, means that the decoder gave it another graph than the elaborator made:
+/// the same tree, perhaps, with a node shared in one session and copied in the other. Some walks of the elaborator count a
+/// step for each node that they meet for the first time. So what a
+/// declaration costs, and whether it stays under the step limit, could then turn on whether its import was elaborated or
+/// loaded. (The prelude's items are compared too. Both sessions elaborate those, so such a
+/// line about one of them means that two elaborations differ.)
+///
+/// The other lines say that an item is in one session only, or that the first check did not elaborate and accept everything,
+/// or that the second did not load a module or decode an item. Then less was compared than the test is for. The cause may
+/// be outside the decoder: the library is not accepted, the cache folder cannot be written. It may also be the decoder: as
+/// antt loads a module it makes anew the hashes of what the module read of its imports and holds them to those that the
+/// cached file records; a file that fails this is set aside, and its module is elaborated again. In a build with debug
+/// assertions, as `cargo test` makes, that failure is a panic, which ends the second check before this test compares anything.
+/// Both were seen with the decoder made to copy one node of each application.
+///
+/// Both checks ask for the session (`CheckOptions::session_wanted`), so every cached file is opened, in the import graph's
+/// order. NOT HELD HERE: `antt check DIR`, which does not ask for it, leaves a module unopened until another needs it.
+#[test]
+fn an_item_loaded_from_the_cache_has_the_graph_that_was_elaborated() {
+    use antt_elab::session::{Cache, CheckOptions, ModuleOrigin};
+    antt_terms::with_large_stack(|stack| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib");
+        let file = root.join(antt_elab::project::PROJECT_FILE);
+        let project = antt_elab::project::Project::read(&file)
+            .unwrap_or_else(|e| panic!("LOADED-GRAPHS: {}: {e}", file.display()));
+        let dir = std::env::temp_dir().join(format!("antt-loaded-graphs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let opts = CheckOptions {
+            cache: Some(Cache {
+                dir: dir.clone(),
+                threads: 0,
+            }),
+            session_wanted: true,
+            ..CheckOptions::on(stack)
+        };
+        let mut failures = Vec::new();
+        let (mut modules, mut decoded, mut others) = (0, 0, 0);
+        for lib in 0..project.libraries.len() {
+            let check = |which: &str| {
+                antt_elab::session::check_library(&project, lib, opts.clone())
+                    .unwrap_or_else(|e| panic!("LOADED-GRAPHS: the {which} check: {e}"))
+            };
+            let (elaborated, loaded) = (check("first"), check("second"));
+            // (the first check must have elaborated everything and the second loaded everything)
+            for m in &elaborated.modules {
+                let from_source = !matches!(m.origin, ModuleOrigin::Artifact { .. })
+                    && m.decls.iter().all(|d| !d.reused);
+                if !from_source {
+                    failures.push(format!(
+                        "module `{}`: the first check, over an empty cache, took some of it from the cache",
+                        m.name
+                    ));
+                }
+                if !m.accepted() {
+                    failures.push(format!(
+                        "module `{}`: the first check did not accept it (this test says nothing of why: check `lib` itself)",
+                        m.name
+                    ));
+                }
+            }
+            for m in &loaded.modules {
+                modules += 1;
+                if !matches!(m.origin, ModuleOrigin::Artifact { .. }) {
+                    failures.push(format!(
+                        "module `{}`: the second check did not load it from the cache that the first filled (its origin: {:?}; its cached file: {:?})",
+                        m.name, m.origin, m.checked_file
+                    ));
+                }
+            }
+            let library = &project.libraries[lib].name;
+            let (made, read) = (
+                items_of(&elaborated.globals, library),
+                items_of(&loaded.globals, library),
+            );
+            for name in made
+                .keys()
+                .chain(read.keys().filter(|n| !made.contains_key(*n)))
+            {
+                let (Some(a), Some(b)) = (made.get(name), read.get(name)) else {
+                    let (has, lacks) = match made.contains_key(name) {
+                        true => ("first", "second"),
+                        false => ("second", "first"),
+                    };
+                    failures.push(format!(
+                        "{name}: the {has} session holds it, and the {lacks} does not"
+                    ));
+                    continue;
+                };
+                if a.hashes != b.hashes {
+                    failures.push(format!(
+                        "{name}: its content hashes in the first session ({}) are not those in the second ({})",
+                        a.hashes, b.hashes
+                    ));
+                }
+                if !a.of_the_library {
+                    others += 1;
+                } else if a.on_trust {
+                    failures.push(format!(
+                        "{name}: the first session took it on trust, so it did not elaborate it"
+                    ));
+                } else if !b.on_trust {
+                    failures.push(format!(
+                        "{name}: the second session checked it, so it did not take it from its cached file"
+                    ));
+                } else {
+                    decoded += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        eprintln!(
+            "LOADED-GRAPHS: {decoded} item(s) of {modules} module(s) elaborated, then decoded from the cache; {others} of the prelude"
+        );
+        if modules == 0 || decoded == 0 {
+            failures.push("nothing was decoded: the test refuses to pass vacuously".to_string());
+        }
+        if !failures.is_empty() {
+            panic!(
+                "LOADED-GRAPHS: {} failure(s) (this test's comment says what a red means):\n{}",
+                failures.len(),
+                failures.join("\n")
+            );
+        }
+    });
+}
+
+#[test]
+fn fixture_gate() {
+    antt_terms::with_large_stack(|stack| {
+        let root = fixtures_root();
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for under in ["accept", "reject"] {
+            let mut files = Vec::new();
+            walk(&root.join(under), &mut files);
+            for p in &files {
+                // the extension alone makes a file core format: `.core.antt`, sidecar `.core.nf`
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name.ends_with(".core.antt") {
+                    count += 1;
+                    if let Err(msg) = run_one(p, under, stack) {
+                        failures.push(format!(
+                            "{}: {msg}",
+                            p.strip_prefix(&root).unwrap_or(p).display()
+                        ));
+                    }
+                } else if name.ends_with(".core.nf") {
+                    if !p.with_extension("antt").exists() {
+                        failures.push(format!(
+                            "{}: orphan .core.nf sidecar (no .core.antt beside it)",
+                            p.display()
+                        ));
+                    }
+                } else {
+                    failures.push(format!(
+                        "{}: unexpected file in fixtures/{under}/ (kernel fixtures are <Name>.core.antt with an optional <Name>.core.nf; a plain .antt is the surface language's and lives under fixtures/surface/)",
+                        p.display()
+                    ));
+                }
+            }
+        }
+        eprintln!("FIXTURE-GATE: {count} fixture(s) under {}", root.display());
+        if count == 0 {
+            failures.push(format!(
+                "no fixtures found under {} — the gate refuses to pass vacuously",
+                root.display()
+            ));
+        }
+        if !failures.is_empty() {
+            panic!(
+                "FIXTURE-GATE: {} failure(s):\n{}",
+                failures.len(),
+                failures.join("\n")
+            );
+        }
+    });
 }

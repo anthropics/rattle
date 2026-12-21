@@ -2,122 +2,207 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Theory.Theorems
-public import X86.Proofs.Encode.Portable
-public import X86.Proofs.Encode.Forms.General
-public import X86.Proofs.Encode.Forms.Arithmetic
-public import X86.Proofs.Encode.Forms.X87
-public import X86.Proofs.Encode.Forms.SimdMove
-public import X86.Proofs.Encode.Forms.SimdInt
-public import X86.Proofs.Encode.Forms.SimdShuffle
-public import X86.Proofs.Encode.Forms.SimdFloat
-public import X86.Proofs.Encode.Forms.SimdMath
-public import X86.Proofs.Encode.Forms.SimdConvert
-public import X86.Proofs.Encode.Forms.System
-public import X86.Proofs.Encode.Lines.OneByte
-public import X86.Proofs.Encode.Lines.X87Escape
-public import X86.Proofs.Encode.Lines.Map0F
-public import X86.Proofs.Encode.Lines.Map0F38
-public import X86.Proofs.Encode.Lines.Map0F3A
-public import X86.Proofs.Encode.Lines.Map4
-public import X86.Proofs.Encode.Lines.Map5
-public import X86.Proofs.Encode.Lines.Map6
-public import X86.Proofs.Encode.Lines.Map7
+public import X86.Encode.Encoder
+public import X86.Proofs.Encode.GetsBase
+public import X86.Proofs.Encode.PutsOperand
+public import X86.Proofs.Encode.Sound
 
-/-! The round trip. -/
+/-! Lines whose forms depend on more than their conditions. -/
 
 @[expose] public section
-namespace X86
-open Encode
+namespace X86.Encode
+open Insn Decode
+variable {w : Seen} {E : Slots} {o : Operands} {fs : List Form} {first count : Nat}
+  {us : List Variant}
 
-theorem Encode.allForms : (i : Instr) → Good i (forms i)
-  | .move i => decodes.move i
-  | .exchange i => decodes.exchange i
-  | .stack i => decodes.stack i
-  | .bitOps i => decodes.bitOps i
-  | .branch i => decodes.branch i
-  | .far i => decodes.far i
-  | .string i => decodes.string i
-  | .port i => decodes.port i
-  | .flag i => decodes.flag i
-  | .segment i => decodes.segment i
-  | .cache i => decodes.cache i
-  | .arithmetic i => decodes.arithmetic i
-  | .shift i => decodes.shift i
-  | .x87 i => decodes.x87 i
-  | .mmxMove i => decodes.mmxMove i
-  | .simdMove i => decodes.simdMove i
-  | .simdInt i => decodes.simdInt i
-  | .simdCompare i => decodes.simdCompare i
-  | .simdShuffle i => decodes.simdShuffle i
-  | .opmask i => decodes.opmask i
-  | .simdFloat i => decodes.simdFloat i
-  | .simdMath i => decodes.simdMath i
-  | .simdConvert i => decodes.simdConvert i
-  | .crypto i => decodes.crypto i
-  | .amx i => decodes.amx i
-  | .state i => decodes.state i
-  | .system i => decodes.system i
-  | .privileged i => decodes.privileged i
-  | .wait i => decodes.wait i
-  | .tsx i => decodes.tsx i
-  | .cet i => decodes.cet i
-  | .uintr i => decodes.uintr i
-  | .vmx i => decodes.vmx i
-  | .svm i => decodes.svm i
-  | .confidential i => decodes.confidential i
+theorem Picks.one {u} (p : Picks w first 1 [u]) : w.h.opcodeKey = first ∧ w.v = u :=
+  ⟨by have := p.key; omega, List.mem_singleton.1 p.variant⟩
 
-theorem Encode.allLines : Every (Covers forms) Decode.lines :=
-  encodes.oneByteLines.append encodes.x87EscapeLines |>.append encodes.map0FLines
-    |>.append encodes.map0F38Lines |>.append encodes.map0F3ALines |>.append encodes.map4Lines
-    |>.append encodes.map5Lines |>.append encodes.map6Lines |>.append encodes.map7Lines
+theorem Done.given {x} (g : Granted w [.fails] x) (l : Only [.fails] (needing x))
+    (h : Done w [.fails] fs (needing x)) : Done w [] fs blank :=
+  ⟨fun n seen _ ok => h.out n seen l { ok with needs := List.forall_mem_singleton.2 g }⟩
 
-theorem Encode.least_mem : (all : List (List Byte)) → ∀ bs, leastBytes all = some bs → bs ∈ all
-  | x :: rest, _, rfl => by
-    cases e : (leastBytes rest).filter _
-    · exact .head _
-    · exact .tail _ (least_mem rest _ (Option.filter_eq_some_iff.1 e).1)
+theorem Covers.Row.skinit : Covers forms
+    ⟨0x0F01, 1, [⟨.legacy, [.mandatory .np, .modrm 0xDE, .has .svm], .unscaled⟩],
+      pure (.svm .skinit)⟩ := by
+  refine .gets (fun w p => .pure (.given (x := .fails (.has .svmLock)) ⟨rfl, nofun, ?_⟩
+    ⟨rfl, rfl, rfl⟩ (.right (.entry (rows := [(_, _)]) p (by decide +kernel))))) rfl
+  have e := w.earlier (cs := [.mandatory .np, .modrm 0xDE, .has .svmLock])
+    (by rw [p.one.1, p.one.2]; decide +kernel)
+  have t := w.holds
+  simp_all [p.one.2]
 
-theorem Encode.best_mem {write : Nat → Form → _} {fs bs} (e : best (write 0) fs = some bs) :
-    bs ∈ everyWidth write fs := by
-  refine List.mem_append_left _ ?_
-  rcases Option.or_eq_some_iff.1 e with e | ⟨-, e⟩
-  · exact (List.filter_sublist.filterMap _).subset (least_mem _ _ e)
-  · exact least_mem _ _ e
+theorem Covers.Row.tdcall : Covers forms
+    ⟨0x0F01, 1, [⟨.legacy, [.mandatory .p66, .modrm 0xCC, .has .vmx], .unscaled⟩],
+      pure (.confidential .tdcall)⟩ := by
+  refine .gets (fun w p => .pure ?_) rfl
+  cases k : test w.d w.h w.m .intel
+  · exact .given (x := .holds .amd) ⟨rfl, (Bool.not_eq_false' _).mp k⟩ ⟨rfl, rfl, rfl⟩
+      (.right (.entry (rows := [(_, _)]) p (by decide +kernel)))
+  refine .given (x := .fails (.has .hypervisor)) ⟨rfl, nofun, ?_⟩ ⟨rfl, rfl, rfl⟩
+    (.left (.entry (rows := [(_, _)]) p (by decide +kernel)))
+  have e := w.earlier (cs := [.intel, .mandatory .p66, .modrm 0xCC, .has .hypervisor])
+    (by rw [p.one.1, p.one.2]; decide +kernel)
+  have t := w.holds
+  simp_all [p.one.2]
 
-theorem Encode.best_some {write fs f} (m : f ∈ fs) (e : (write f).isSome) :
-    ∃ bs, best write fs = some bs := by
-  obtain ⟨bs, e⟩ := Option.isSome_iff_exists.1 e
-  have m : bs ∈ fs.filterMap write := List.mem_filterMap.2 ⟨f, m, e⟩
-  unfold best
-  cases k : fs.filterMap write
-  · cases k ▸ m
-  · cases leastBytes (List.filterMap write _) <;> exact ⟨_, rfl⟩
+theorem Done.low (h : o.low = w.h.opcodeKey % 256 % align E → Done w E fs o) : Done w E fs o :=
+  ⟨fun n seen only ok =>
+    (h ((key_parts w.parsed.tidy.map).2.2 ▸ ok.low)).out n seen only ok⟩
 
-theorem encodingsDecode : Theorems.EncodingsDecode := fun d i bs m =>
-  let ⟨n, _, m⟩ := List.mem_flatMap.1 m
-  let ⟨f, m, e⟩ := List.mem_filterMap.1 m
-  (allForms i).all f m n d bs e
+def movrsRead : DecodeM Instr := do
+  return .move (.movrs (← DecodeM.opSizeOrByte) (← Field.reg) (← DecodeM.mem))
 
-theorem encodeDecodes : Theorems.EncodeDecodes := fun d i bs e =>
-  encodingsDecode d i bs (best_mem e)
+theorem Covers.movrs {u} (k : ∀ w, Picks w first 1 [u] → ∀ sz (r : Reg sz) a,
+    (opSizeOrByte sz).low = first % 2 → Done w (seq byteSlots (seq regSlots (seq memSlots [])))
+      (movrs sz [opSizeOrByte sz, reg r, mem a]) (join [opSizeOrByte sz, reg r, mem a])) :
+    Covers forms ⟨first, 1, [u], movrsRead⟩ := by
+  refine .gets (fun w p => .step .opSizeOrByte (fun sz => .step .reg (fun r => .step .mem
+    (fun a => .pure (.low fun e => k w p sz r a ?_)) rfl) rfl) rfl) rfl
+  have e : (opSizeOrByte sz).low + (0 + (addressSize a.addressSize).low) = _ % 256 % 2 := e
+  have : (addressSize a.addressSize).low = 0 := by cases a.addressSize <;> rfl
+  have := p.one.1
+  omega
 
-theorem encodeComplete : Theorems.EncodeComplete := fun _ _ ⟨_, e⟩ =>
-  let ⟨_, m, e⟩ := complete_of allLines e
-  best_some m e
+theorem Covers.Row.movrsWide : Covers forms
+    ⟨0x048B, 1, [⟨.evex, [.lengthIn [.v128], .only64, .noRep, .has .movrs], .unscaled⟩],
+      movrsRead⟩ :=
+  .movrs fun _ p sz _ _ e => by
+    cases sz <;> cases e <;> exact .right (.entry (rows := [(_, _)]) p (by decide +kernel))
 
-theorem portableEncodingsDecode : Theorems.PortableEncodingsDecode := fun _ d i bs x m =>
-  encodingsDecode d i bs (encodings_of_portable x m)
+theorem bytes_rexB {d code o} (r : o.rep = none)
+    (b : (Form.head d ⟨code, ⟨.legacy, [], .unscaled⟩, o⟩).b ≠ 0) :
+    Form.bytes 0 d ⟨code, ⟨.legacy, [.noRep, .rexB], .unscaled⟩, o⟩ =
+      Form.bytes 0 d ⟨code, ⟨.legacy, [], .unscaled⟩, o⟩ := by
+  have : [When.noRep, .rexB].all
+      (Form.meets d ⟨code, ⟨.legacy, [.noRep, .rexB], .unscaled⟩, o⟩) = true := by
+    show ((o.rep.getD .none == .none) && (_ != 0 && true)) = true
+    simp [r]; exact b
+  simp only [Form.bytes, Form.valid, Form.segmentFits, Form.broadcastFits, Form.roundingFits,
+    this]
+  rfl
 
-theorem encodePortablyDecodes : Theorems.EncodePortablyDecodes := fun base d i bs x e =>
-  portableEncodingsDecode base d i bs x (best_mem e)
+theorem Done.withRax {s : Size16Up} {r : Reg s.size} (n : (register r).number ≠ 0)
+    (lt : (register r).number < 32) (h : Done w E (op 0x90 [] [opSize s, opcodeReg r]) o) :
+    Done w E (exchangeWithRax s.size (.reg r) (.low .rax)) o := by
+  have : exchangeWithRax s.size (.reg r) (.low .rax) = op 0x90
+      (if (register r).number % 8 == 0 then [.noRep, .rexB] else []) [opSize s, opcodeReg r] := by
+    cases s <;> rfl
+  rw [this]
+  split; rotate_left; · exact h
+  refine ⟨fun k seen a b c d => ⟨_, .head _, ?_⟩⟩
+  obtain ⟨_, m, e⟩ := h.out k seen a b c d
+  have : upper (register r).number ≠ 0 := by simp [upper, bit3, bit4] at *; omega
+  rw [bytes_rexB (by cases s <;> rfl) (by cases s <;> exact this)]
+  exact List.mem_singleton.1 m ▸ e
 
-theorem encodePortablyComplete : Theorems.EncodePortablyComplete := fun _ i h =>
-  let ⟨_, m, e⟩ := (Somewhere.everywhere (allForms i) fun d x =>
-    let ⟨_, e⟩ := h d x
-    let ⟨f, m, e⟩ := complete_of allLines e
-    ⟨f, m, Option.isSome_iff_exists.1 e⟩).portable
-  let ⟨bs, e⟩ := best_some m e
-  ⟨bs, best_mem e, e⟩
+/-- The register in the opcode is not RAX. -/
+def notRax (first count : Nat) (us : List Variant) : Bool :=
+  (List.range' first count).all (· % 8 != 0) || us.all (·.conditions.contains .rexB)
 
-end X86
+theorem Picks.notRax (p : Picks w first count us) (k : notRax first count us) :
+    w.h.opcode.field 0 3 + w.h.b ≠ 0 := by
+  have := (key_parts w.parsed.tidy.map).2.2
+  simp only [Encode.notRax, Bool.or_eq_true, List.all_eq_true, List.mem_range'_1] at k
+  rcases k with k | k
+  · have := k _ p.key
+    simp [field_eq] at *; omega
+  · have := w.holds _ (List.contains_iff_mem.1 (k _ p.variant))
+    simp_all [test]
+
+def xchgSlots : Slots := seq sizeSlots (seq opcodeSlots [])
+
+def xchgRead : DecodeM Instr := do
+  return .exchange (.xchg (← DecodeM.opSize).size (.reg (← Field.opcodeReg)) (.low .rax))
+
+theorem Covers.Row.xchg (n : notRax first count us)
+    (k : covers xchgSlots first count us (opRows 0x90 [])) :
+    Covers forms ⟨first, count, us, xchgRead⟩ := by
+  refine .gets (fun w p => .step .opSize (fun s => .bind (Gets.Row.numbered fun r e =>
+    .pure (.left (.withRax (e ▸ p.notRax n) ?_ (.entry p k)))) rfl) rfl)
+    (List.all_eq_true.2 fun _ _ => rfl)
+  have := field_lt w.h.opcode 0; have := w.parsed.tidy.b
+  omega
+
+theorem Done.Row.nop : Done w E (forms (.move .nop)) o :=
+  .always fun d => by
+    obtain ⟨_, mode, _, all⟩ := d
+    cases mode <;> cases all <;> rfl
+
+theorem Done.Row.ud2 : Done w E (forms (.move .ud2)) o :=
+  .always fun d => by
+    obtain ⟨_, mode, _, all⟩ := d
+    cases mode <;> cases all <;> rfl
+
+theorem Done.having {x} (p : Picks w first count us) (k : us.all (·.conditions.contains (.has x)))
+    (h : ∀ d : Dialect, d.cpu.has x → fs.any fun f => (f.bytes 0 d).isSome) : Done w E fs o :=
+  ⟨fun _ _ _ _ _ _ => List.any_eq_true.1
+    (h _ (w.holds _ (List.contains_iff_mem.1 (List.all_eq_true.1 k _ p.variant))))⟩
+
+theorem Done.Row.vmmcall (p : Picks w first count us)
+    (k : us.all (·.conditions.contains (.has .svm))) : Done w E (forms (.svm .vmmcall)) o :=
+  .having p k fun ⟨_, mode, _, all⟩ h => by
+    simp only [forms, svmForms, op, List.any, Form.bytes, Form.valid, List.all, Form.meets, h]
+    cases mode <;> cases all <;> rfl
+
+theorem Done.Row.never (k : o.needs.any Need.never) : Done w E fs o := by
+  refine ⟨fun _ _ _ ok => ?_⟩
+  obtain ⟨x, m, n⟩ := List.any_eq_true.1 k
+  have := ok.needs x m
+  cases x <;> first | cases n; done | cases this
+
+theorem Done.Row.notRegister (p : Picks w first count us)
+    (k : us.all (·.conditions.contains .memory) && !E.contains .loose)
+    (r : o.rm.any (·.isRegister)) : Done w E fs o := by
+  refine ⟨fun _ _ _ ok => ?_⟩
+  obtain ⟨x, e, r⟩ := (Option.any_eq_true ..).1 r
+  obtain ⟨_, -, y⟩ := ok.rm
+  simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, Bool.not_eq_true'] at k
+  have := w.holds _ (k.1 _ p.variant)
+  simp [test, (y x e).kind k.2 (by simp [RmField.bare, r]), r] at this
+
+/-- What the need says of the processor. -/
+def factsFrom : Need → Facts
+  | .fails (.has x) => [(.has x, false)]
+  | .holds .amd => [(.amd, true)]
+  | _ => []
+
+theorem Good.Row.given {i cs x} (a : Need.steady [.fails] x)
+    (s : Selects [.fails] (fun _ => factsFrom x) (pure i) (opRows 0x0F01 cs))
+    (k : (opRows 0x0F01 cs).all (calm [.fails]))
+    (p : (opRows 0x0F01 cs).all fun r => portable [.fails] r.2 i) :
+    Good i (op 0x0F01 cs [needing x]) := by
+  refine .extra (.need (.widen (.pure rfl) rfl) a) s k p fun _ _ c => ?_
+  have v := c.valid
+  simp only [Form.valid, Form.segmentFits, Form.broadcastFits, Form.roundingFits,
+    Bool.and_eq_true, List.all_eq_true] at v
+  have := v.1.1.1.1.1.2 _ (.head _)
+  unfold factsFrom
+  split
+  · exact List.forall_mem_singleton.2 ((Bool.not_eq_true' _).mp this)
+  · exact List.forall_mem_singleton.2 this
+  · nofun
+
+theorem Good.Row.xchg {sz left right}
+    (a : Selects xchgSlots (fun _ => []) xchgRead (opRows 0x90 [.noRep, .rexB]))
+    (b : Selects xchgSlots (fun low => factIf (low == 0) .rexB true) xchgRead (opRows 0x90 [])) :
+    Good (.exchange (.xchg sz left right)) (exchangeWithRax sz left right) := by
+  have one : ∀ (s : Size16Up) r, Good (.exchange (.xchg s.size (.reg r) (.low .rax))) (op 0x90
+      (if (register r).number % 8 == 0 then [.noRep, .rexB] else []) [opSize s, opcodeReg r]) := by
+    intro s r
+    have h : Puts xchgSlots xchgRead _ (join [opSize s, opcodeReg r]) :=
+      .bind .opSize (.bind .opcodeReg (.pure rfl) rfl) rfl
+    split
+    · exact .entry h a rfl rfl
+    · have : (join [opSize s, opcodeReg r]).low = 0 + (register r).number % 8 := by cases s <;> rfl
+      exact .extra h b rfl rfl (by simp_all [factIf])
+  cases left; rotate_left; · exact .nil
+  cases right; rotate_left; · exact .nil
+  refine .onlyIf fun e => eq_of_beq e ▸ ?_
+  cases sz
+  · exact .nil
+  · exact one .b16 _
+  · exact one .b32 _
+  · exact one .b64 _
+
+end X86.Encode

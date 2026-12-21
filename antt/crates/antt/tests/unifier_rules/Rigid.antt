@@ -1,584 +1,86 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- What two calls of one name force.
-from unify.Base use ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply
-
-abbrev Pk : (n : ℕ) → F (dbl n) → Type 0
-Pk n x = D (dbl n) x
-
-abbrev mk_vec : (n : ℕ) → (ℕ → Vec ℕ n) → Vec ℕ n
-mk_vec n g = g zero
-
-abbrev by_type : (n : ℕ) → (Two n n → ℕ) → ℕ
-by_type n g = g two
-
-abbrev inner : ℕ → ℕ → ℕ
-inner a b = suc (K a b)
-
-abbrev let_drops : ℕ → ℕ → ℕ
-let_drops a b = let c = b in suc a
-
-abbrev fam_at : (ℕ → Type 0) → Type 0
-fam_at P = (x : ℕ) → P x
-
-abbrev fam_twice : (ℕ → ℕ → Type 0) → Type 0
-fam_twice P = (x : ℕ) → P x x
-
-abbrev fam_param : (ℕ → Type 0) → ℕ → Type 0
-fam_param P a = List (P a)
-
-abbrev ends : ℕ → Line → Type 0
-ends a q = (i : 𝕀) → ℕ [ i = 0 ↦ q i ]
-
-abbrev Lifted {ℓ κ} : Type ℓ → Type (ℓ ⊔ κ)
-Lifted A = A × Unit {(ℓ ⊔ κ)}
-
-abbrev lv_drop {ℓ} : ℕ → ℕ
-lv_drop a = suc a
-
-abbrev part : ℕ → (i : 𝕀) → [ i = 0 ] → ℕ
-part a i = suc a
-
-abbrev sub_of : (φ : 𝔽) → ℕ → (a : ℕ) → ℕ [ φ ↦ a ]
-sub_of φ b a = a
-
-outer_shut : ℕ → ℕ
-unfolding shut
-outer_shut a = suc (shut a)
-
-abbrev via_shut : ℕ → ℕ
-via_shut a = suc (shut a)
-
-keeps : (B : Type 0) → B → ℕ → B
-keeps B b n = b
-
-abbrev via_keeps : (B : Type 0) → B → ℕ → B
-via_keeps B b n = keeps B b n
-
-abbrev use_f : (n : ℕ) → F n → ℕ
-use_f zero f = f 1
-use_f (suc n) x = x
-
-at_units : ((ℕ → U) → U) → ℕ
-at_units f = zero
-
-abbrev by_units : ℕ → ℕ
-by_units a = at_units (λ g. g a)
-
-at_unit : U → ℕ
-at_unit u = zero
-
-abbrev by_unit : ℕ → ℕ
-by_unit a = at_unit (via_keeps U tt a)
-
--- refuse Unsolved
-b2_drops : ℕ
-b2_drops =
-    let n : ℕ = _ in
-    let e : Id ℕ (K zero n) (K zero 1) = refl in
-    zero
-
--- admit
-b2_drops_later : ℕ
-b2_drops_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (K zero n) (K zero 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-b2_keeps : ℕ
-b2_keeps =
-    let n : ℕ = _ in
-    let e : Id ℕ (idn n) (idn 1) = refl in
-    zero
-
--- admit
-b2_sealed : ℕ
-b2_sealed =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut n) (shut 1) = refl in
-    zero
-
--- admit
-b2_axiom : ℕ
-b2_axiom =
-    let n : ℕ = _ in
-    let e : Id ℕ (ax n) (ax 1) = refl in
-    zero
-
--- refuse Unsolved
-b2_unfolded : ℕ
-unfolding shut
-b2_unfolded =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut n) (shut 1) = refl in
-    zero
-
--- admit
-b2_unfolded_later : ℕ
-unfolding shut
-b2_unfolded_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut n) (shut 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse TypeMismatch
-b2_sealed_body : ℕ
-b2_sealed_body =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut_id n) 1 = refl in
-    zero
-
--- refuse TypeMismatch
-b2_sealed_body_s : ℕ
-b2_sealed_body_s =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut_s n) (suc 1) = refl in
-    zero
-
--- admit
-b2_opened_body : ℕ
-unfolding shut_s
-b2_opened_body =
-    let n : ℕ = _ in
-    let e : Id ℕ (shut_s n) (suc 1) = refl in
-    zero
-
--- refuse Unsolved
-b2_level : ℕ
-b2_level =
-    let e : Id ℕ ph (ph {1}) = refl in
-    zero
-
--- refuse Unsolved
-b2_unread : (g : U → ℕ) (k : ℕ → U) → ℕ
-b2_unread g k =
-    let n : ℕ = _ in
-    let e : Id ℕ (through g k n) (through g k 1) = refl in
-    zero
-
--- admit
-b2_unread_later : (g : U → ℕ) (k : ℕ → U) → ℕ
-b2_unread_later g k =
-    let n : ℕ = _ in
-    let e : Id ℕ (through g k n) (through g k 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-b2_under_a_parameter : ℕ
-b2_under_a_parameter =
-    let n : ℕ = _ in
-    let e : Id ℕ (at (K zero) n) (at (K zero) 1) = refl in
-    zero
-
--- admit
-b2_under_a_parameter_later : ℕ
-b2_under_a_parameter_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (at (K zero) n) (at (K zero) 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-b2_under_a_variable : (g : ℕ → ℕ) → ℕ
-b2_under_a_variable g =
-    let n : ℕ = _ in
-    let e : Id ℕ (at g n) (at g 1) = refl in
-    zero
-
--- admit
-b2_under_an_open_head_later : ℕ
-b2_under_an_open_head_later =
-    let n : ℕ = _ in
-    let g : ℕ → ℕ = _ in
-    let e : Id ℕ (at g n) (at g 1) = refl in
-    let e : (x : ℕ) → Id ℕ (g x) zero = λ x. refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-b2_projected : ℕ
-b2_projected =
-    let n : ℕ = _ in
-    let e : Id ℕ ((both 1 n).0) ((both 1 2).0) = refl in
-    zero
-
--- admit
-b2_projected_later : ℕ
-b2_projected_later =
-    let n : ℕ = _ in
-    let e : Id ℕ ((both 1 n).0) ((both 1 2).0) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-b2_projected_kept : ℕ
-b2_projected_kept =
-    let n : ℕ = _ in
-    let e : Id ℕ ((both 1 n).1) ((both 1 2).1) = refl in
-    zero
-
--- refuse Unsolved
-b2_applied_further : ℕ
-b2_applied_further =
-    let n : ℕ = _ in
-    let e : Id ℕ (feed n (K zero)) (feed 2 (K zero)) = refl in
-    zero
-
--- admit
-b2_applied_further_later : ℕ
-b2_applied_further_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (feed n (K zero)) (feed 2 (K zero)) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- refuse Unsolved
-b2_taken_apart : ℕ
-b2_taken_apart =
-    let n : ℕ = _ in
-    let e : Id ℕ (nil_or (s n)) (nil_or (s 2)) = refl in
-    zero
-
--- admit
-b2_taken_apart_later : ℕ
-b2_taken_apart_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (nil_or (s n)) (nil_or (s 2)) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- refuse Unsolved
-b2_at_an_end : ℕ
-b2_at_an_end =
-    let n : ℕ = _ in
-    let e : Id Quo (glued 1 n 0) (glued 1 2 0) = refl in
-    zero
-
--- admit
-b2_at_an_end_later : ℕ
-b2_at_an_end_later =
-    let n : ℕ = _ in
-    let e : Id Quo (glued 1 n 0) (glued 1 2 0) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-b2_on_a_face_later : ℕ
-b2_on_a_face_later =
-    let n : ℕ = _ in
-    let e : (i : 𝕀) → [ i = 0 ] → Id Quo (glued 1 n i) (glued 1 2 i) = λ i. refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-b2_inside_a_path : (i : 𝕀) → ℕ
-b2_inside_a_path i =
-    let n : ℕ = _ in
-    let e : Id Quo (glued 1 n i) (glued 1 2 i) = refl in
-    zero
-
--- refuse Unsolved
-b2_at_a_unit : (k : ℕ → U) → ℕ
-b2_at_a_unit k =
-    let n : ℕ = _ in
-    let e : Id U (k n) (k 1) = refl in
-    zero
-
--- admit
-b2_at_a_unit_later : (k : ℕ → U) → ℕ
-b2_at_a_unit_later k =
-    let n : ℕ = _ in
-    let e : Id U (k n) (k 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-b2_type_drops : ℕ
-b2_type_drops =
-    let n : ℕ = _ in
-    let e : Id (Type 0) (Drops n) (Drops 1) = refl in
-    zero
-
--- admit
-b2_type_drops_later : ℕ
-b2_type_drops_later =
-    let n : ℕ = _ in
-    let e : Id (Type 0) (Drops n) (Drops 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-b2_first_order : (g : ℕ → ℕ) → ℕ
-b2_first_order g =
-    let f : ℕ → ℕ = _ in
-    let e : Id ℕ (f zero) (g zero) = refl in
-    zero
-
--- admit
-b2_first_order_later : (g : ℕ → ℕ) → ℕ
-b2_first_order_later g =
-    let f : ℕ → ℕ = _ in
-    let e : Id ℕ (f zero) (g zero) = refl in
-    let e : (x : ℕ) → Id ℕ (f x) (g zero) = λ x. refl in
-    zero
-
--- refuse TypeMismatch
-b2_mismatch : ℕ
-b2_mismatch =
-    let n : ℕ = _ in
-    let e : Id ℕ (suc n) zero = refl in
-    zero
-
--- refuse TypeMismatch
-p3_typed_by_a_place_that_waits : ℕ
-p3_typed_by_a_place_that_waits =
-    let k : ℕ = _ in
-    let h : F (dbl k) = _ in
-    let e : Id (Type 0) (Pk 1 zero) (Pk k h) = refl in
-    let e : Id ℕ k zero = refl in
-    zero
-
--- admit
-p3_typed_by_a_place_let_through : ℕ
-p3_typed_by_a_place_let_through =
-    let k : ℕ = _ in
-    let h : F (dbl k) = _ in
-    let e : Id (Type 0) (Pk 1 zero) (Pk k h) = refl in
-    let e : Id ℕ k 1 = refl in
-    zero
-
--- admit
-p3_typed_by_a_place_unused : ℕ
-p3_typed_by_a_place_unused =
-    let k : ℕ = _ in
-    let h : F (dbl k) = _ in
-    let u : Pk 1 zero → Pk k h → ℕ = λ a b. zero in
-    let e : Id ℕ k zero = refl in
-    let e : Id (ℕ → ℕ) h (λ x. x) = refl in
-    zero
-
--- admit
-p3_result_type_projected_later : (g : ℕ → Vec ℕ 1) (k : ℕ → Vec ℕ 2) → ℕ
-p3_result_type_projected_later g k =
-    let n : ℕ = _ in
-    let u : (ℕ → Vec ℕ n) → ℕ = λ w. let e : Id ℕ (nil_or (K zero (vlen n (mk_vec n w)))) (nil_or (K zero (vlen 1 (mk_vec 1 g)))) = refl in zero in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-p3_domain_only_later : ℕ
-p3_domain_only_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (by_type n (λ t. zero)) (by_type 1 (λ t. zero)) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-p3_inner_drops_later : ℕ
-p3_inner_drops_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (inner 1 n) (inner 1 2) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-p3_inner_keeps : ℕ
-p3_inner_keeps =
-    let n : ℕ = _ in
-    let e : Id ℕ (inner n 1) (inner 1 2) = refl in
-    zero
-
--- admit
-p3_let_drops_later : ℕ
-p3_let_drops_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (let_drops 1 n) (let_drops 1 2) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-p3_family : ℕ
-p3_family =
-    let P : ℕ → Type 0 = _ in
-    let e : Id (Type 0) (fam_at P) (fam_at (Vec ℕ)) = refl in
-    zero
-
--- refuse Unsolved
-p3_family_twice : ℕ
-p3_family_twice =
-    let P : ℕ → ℕ → Type 0 = _ in
-    let e : Id (Type 0) (fam_twice P) (fam_twice Two) = refl in
-    zero
-
--- admit
-p3_family_twice_later : ℕ
-p3_family_twice_later =
-    let P : ℕ → ℕ → Type 0 = _ in
-    let e : Id (Type 0) (fam_twice P) (fam_twice Two) = refl in
-    let e : (x y : ℕ) → Id (Type 0) (P x y) (Two y x) = λ x y. refl in
-    zero
-
--- refuse Unsolved
-p3_family_at_a_parameter : ℕ
-p3_family_at_a_parameter =
-    let P : ℕ → Type 0 = _ in
-    let e : Id (Type 0) (fam_param P 1) (fam_param (Vec ℕ) 1) = refl in
-    zero
-
--- admit
-p3_family_argument_later : ℕ
-p3_family_argument_later =
-    let n : ℕ = _ in
-    let e : Id (Type 0) (fam_param Drops n) (fam_param Drops 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-p3_only_an_end : (q : Line) → ℕ
-p3_only_an_end q =
-    let r : Line = _ in
-    let e : Id (Type 0) (ends 1 r) (ends 1 q) = refl in
-    zero
-
--- admit
-p3_only_an_end_later : (q : Line) → ℕ
-p3_only_an_end_later q =
-    let r : Line = _ in
-    let e : Id (Type 0) (ends 1 r) (ends 1 q) = refl in
-    let e : (i : 𝕀) → Id ℕ (r i) (q 0) = λ i. refl in
-    zero
-
--- refuse Unsolved
-p3_joined_level : ℕ
-p3_joined_level =
-    let u : Lifted (Type 0) → Lifted {1, 0} (Type 0) = λ x. x in
-    zero
-
--- refuse Unsolved
-p3_dropped_level : ℕ
-p3_dropped_level =
-    let n : ℕ = _ in
-    let e : Id ℕ (lv_drop n) (lv_drop {1} 2) = refl in
-    zero
-
--- admit
-p3_dropped_level_solves_the_term : ℕ
-p3_dropped_level_solves_the_term =
-    let n : ℕ = _ in
-    let e : Id ℕ (lv_drop {0} n) (lv_drop {1} 2) = refl in
-    zero
-
--- admit
-p3_behind_a_face_later : (i : 𝕀) (g : ([ i = 0 ] → ℕ) → ℕ) (r : ℕ [ i = 0 ↦ 2 ]) → ℕ
-p3_behind_a_face_later i g r =
-    let n : ℕ = _ in
-    let e : Id ℕ (g (part n i)) (g (part 2 i)) = refl in
-    let e : Id ℕ n r = refl in
-    zero
-
--- admit
-p3_subtype_later : (φ : 𝔽) → ℕ
-p3_subtype_later φ =
-    let n : ℕ = _ in
-    let e : Id ℕ (sub_of φ n 1) (sub_of φ 2 1) = refl in
-    let e : Id ℕ n 3 = refl in
-    zero
-
--- admit
-p3_sealed_inside : ℕ
-p3_sealed_inside =
-    let n : ℕ = _ in
-    let e : Id ℕ (via_shut n) (via_shut 1) = refl in
-    zero
-
--- admit
-p3_sealed_inside_opened_later : ℕ
-unfolding shut
-p3_sealed_inside_opened_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (via_shut n) (via_shut 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-p3_opened_both_later : ℕ
-unfolding outer_shut
-p3_opened_both_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (outer_shut n) (outer_shut 1) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- admit
-p3_in_an_attempt_later : ℕ
-p3_in_an_attempt_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (K 1 (s n)) (K 1 (s 2)) = refl in
-    let e : Id ℕ n 5 = refl in
-    zero
-
--- admit
-p3_partly_applied : ℕ
-p3_partly_applied =
-    let n : ℕ = _ in
-    let e : Id (ℕ → ℕ) (inner n) (inner 1) = refl in
-    zero
-
--- refuse TypeMismatch
-p3_differs_elsewhere : ℕ
-p3_differs_elsewhere =
-    let n : ℕ = _ in
-    let e : Id ℕ (add (s n) 1) (add (s 1) 2) = refl in
-    let e : Id ℕ n 1 = refl in
-    zero
-
--- admit
-p3_not_injective_later : ℕ
-p3_not_injective_later =
-    let n : ℕ = _ in
-    let e : Id ℕ (add (s n) 1) (add (s 1) 2) = refl in
-    let e : Id ℕ n 2 = refl in
-    zero
-
--- refuse Unsolved
-p3_sealed_at_a_unit : ℕ
-p3_sealed_at_a_unit =
-    let n : ℕ = _ in
-    let e : Id U (via_keeps U tt n) (via_keeps U tt 1) = refl in
-    zero
-
--- admit
-p3_sealed_at_data : ℕ
-p3_sealed_at_data =
-    let n : ℕ = _ in
-    let e : Id ℕ (via_keeps ℕ zero n) (via_keeps ℕ zero 1) = refl in
-    zero
-
--- refuse TypeMismatch
-p3_typed_by_a_place_computed : ℕ
-p3_typed_by_a_place_computed =
-    let k : ℕ = _ in
-    let h : F (dbl k) = _ in
-    let m : ℕ = _ in
-    let e : Id (Type 0) (Pk 1 zero) (Pk k h) = refl in
-    let e : Id ℕ (add (use_f (dbl k) h) m) zero = refl in
-    let e : Id ℕ k zero = refl in
-    zero
-
--- refuse Unsolved
-p3_bound_head_at_a_unit : ℕ
-p3_bound_head_at_a_unit =
-    let n : ℕ = _ in
-    let e : Id ℕ (by_units n) (by_units 1) = refl in
-    zero
-
--- refuse Unsolved
-p3_inner_at_a_unit : ℕ
-p3_inner_at_a_unit =
-    let n : ℕ = _ in
-    let e : Id ℕ (by_unit n) (by_unit 1) = refl in
-    zero
+f1_folded = λ a. w ℕ (twice (dbl a)) (twice (dbl a)) refl
+f1_closed_folded = w ℕ (dbl (suc (suc zero))) (dbl (suc (suc zero))) refl
+f1_type_folded = λ v. drop0 (Box (suc zero)) v
+f1_alias = λ a. drop0 Nat a
+f1_offense_in_an_argument = λ a. wx ℕ (twice (dbl a)) (λ x. twice (K (dbl a) x)) (λ x. refl)
+f1_offense_at_the_head = λ a. wx ℕ (twice a) (λ x. K (twice a) x) (λ x. refl)
+f1_offense_beside = λ a. wx (ℕ × ℕ) record {0 = twice a; 1 = dbl a} (λ x. record {0 = twice a; 1 = K (dbl a) x}) (λ x. refl)
+f1_offense_under_a_case = λ a. wx ℕ (twice a) (λ x. cond true (twice a) x) (λ x. refl)
+f1_stuck_call = λ a. w ℕ (suc (suc (dbl a))) (dbl (suc a)) refl
+f1_stuck_call_closed = w ℕ (suc (suc (suc (suc zero)))) (dbl (suc (suc zero))) refl
+f1_solved_blank = λ a. let n : ℕ = twice a in let e : Id {0} ℕ n (twice a) = refl in w ℕ (suc (twice a)) (suc n) refl
+f1_where = λ a. w ℕ (suc a) (f1_where.@where.h a) refl
+f2_other_call = λ a. wi (twice a) idn (twice a) refl
+f2_other_call_later_name = λ a. wi (dbl a) late_id (dbl a) refl
+f2_one_name = λ a. wi (twice a) idn (idn (twice a)) refl
+f2_one_name_type = λ a v. on_box (twice a) v
+f2_unfolded_type = λ a v. on_vec (suc (twice a)) v
+f2_both_blanks = λ a. let n : ℕ = twice a in let m : ℕ = idn (twice a) in let e : Id {0} ℕ (idn n) (idm m) = refl in let k : Id {0} ℕ n (twice a) = refl in w ℕ n m refl
+f2_record_call = λ a. w Pt record {x = (origin a).x; y = (origin a).y} (origin a) refl
+f2_record_behind_a_call = λ a. w Pt (id_pt record {x = (origin a).x; y = (origin a).y}) (origin a) refl
+f2_record_variable = λ p. w Pt record {x = p.x; y = p.y} p refl
+f2_waited = λ a. let b : Bool = true in let n : ℕ = twice a in let e : Id {0} ℕ (cond b n zero) (twice a) = refl in let k : Id {0} Bool b true = refl in n
+f3_let = λ a. let y : ℕ = twice a in w ℕ (suc (twice a)) (suc y) refl
+f3_let_type = λ a. let B : Type 0 = List ℕ in let l : B = nil in drop0 (List ℕ) l
+f3_let_variable = λ a. let y : ℕ = a in w ℕ a y refl
+f3_end = λ q. wq (q @ 0) (q @ 1) (⟨i⟩ q @ i)
+f3_end_computes = λ a b q. wq (twice a) b (⟨i⟩ q @ i)
+f4_whole = λ g. w (ℕ → ℕ) g g refl
+f4_whole_call = w (ℕ → ℕ) (add (suc zero)) (add (suc zero)) refl
+f4_applied = λ g. wf (λ x. g x) g (λ x. refl)
+f4_lambda = w (ℕ → ℕ) (λ x. suc x) (λ z. suc z) refl
+f4_lambda_eta = λ g. w (ℕ → ℕ) g (λ z. g z) refl
+f4_inner_lambda = λ g h. w ℕ (g (λ z. h z)) (g (λ z. h z)) refl
+f4_record_whole = λ p. w Pt p p refl
+f4_record_literal = λ p. w Pt p record {x = p.x; y = p.y} refl
+f4_split_back = λ p. wp p p.x p.y refl refl
+f4_split_call = λ a. wp record {x = (origin a).x; y = (origin a).y} (origin a).x (origin a).y refl refl
+f4_split_function = λ g a. wp record {x = (g a).x; y = (g a).y} (g a).x (g a).y refl refl
+f4_path_whole = λ q. w (Path {0} ℕ (suc zero) (suc (suc zero))) q q refl
+f4_path_lambda = λ q. w (Path {0} ℕ (suc zero) (suc (suc zero))) (⟨j⟩ q @ j) (⟨j⟩ q @ j) refl
+f4_face_fires = λ a g. w ℕ (g (λ p. p @ 0)) (g (λ p. p @ 0)) refl
+f4_unit = w U (tt {0}) (tt {0}) refl
+f4_unit_variable = λ u. w U u u refl
+f5_folded = λ xs ys. wl (app xs ys) (len (app xs ys)) refl
+f5_short = λ g. wg g g (λ x. refl)
+f5_end = λ g k. wd (g (k 0)) (λ (i : 𝕀). g (k i)) (λ (i : 𝕀). refl)
+f6_first_argument = λ a b. two_of Nat a b
+f6_first_argument_other = λ a b. two_of ℕ a b
+f6_argument_before_goal = λ a. let l : List ℕ = mk Nat a in zero
+f6_constructor_first = let l : List Nat = mk ℕ zero in zero
+f6_goal_first = let l : List Nat = mk Nat zero in zero
+f6_lambda_looks_ahead = λ l. let k : List (Nat × Nat) = map Nat (Nat × Nat) (λ x. record {0 = x; 1 = x}) l in zero
+f6_lambda_does_not = λ l. let k : List Nat = map ℕ ℕ (λ x. x) l in zero
+f7_beta = λ a. let f : ℕ → ℕ = λ x. suc x in let e : (x : ℕ) → Id {0} ℕ (f x) (suc x) = λ x. refl in w ℕ (suc a) (f a) refl
+f_opened = λ [Υ shut_s]. λ a. w ℕ (shut_s a) (shut_s a) refl
+f_opened_inside = λ [Υ shut_s]. λ a. w ℕ (suc (shut_s a)) (shut_s (shut_s a)) refl
+f_sealed = λ a. w ℕ (shut_s a) (shut_s a) refl
+f_inferred_type = λ g a. drop0 (Box (twice (dbl a))) (g (dbl a))
+f_field_type = λ p. drop0 (Vec ℕ p.n) p.v
+f_literal_field = λ a. w ℕ (origin a).y (origin a).y refl
+f1_where_inside = λ a. w ℕ (suc (f1_where_inside.@where.h a)) (suc (f1_where_inside.@where.h a)) refl
+f1_still_a_function = λ a m. w ℕ (suc (suc m)) (add (suc (suc zero)) m) refl
+f1_hypothesis = λ g. w (ℕ → ℕ) (λ m. suc (wrap m (iter (suc zero)))) (λ m. suc (wrap m (iter (suc zero)))) refl
+f1_variable_case = λ a m. w ℕ (suc (add a m)) (add (suc a) m) refl
+f6_earlier_call = λ b. then record {Op = Or Bool Bool; Ans = S0.Ans} (S0.Ans (inl true)) ℕ (either (Tr record {Op = Or Bool Bool; Ans = S0.Ans} (S0.Ans (inl true))) b (trig record {Op = Or Bool Bool; Ans = S0.Ans} (inl true)) other) (λ x. other)
+f6_later_call = λ b. then S0 ℕ ℕ (either (Tr S0 ℕ) b other (trig record {Op = Or Bool Bool; Ans = S0.Ans} (inl true))) (λ x. other)
+f6_earlier_empty = λ l. two_of (List ℕ) (mk ℕ zero) l
+o_goal_after_a_lambda = λ n. all ℕ (λ x. Tw ℕ n) (λ i. one_of n)
+o_lambda_before_a_later_argument = λ y z l h. cases (Id {0} ℕ y z) (In y l) ℕ (λ e. zero) (λ k. uses y l k) h
+o_annotation = λ l. on Ns ℕ (λ x. let x' : Ns = x in zero) l
+o_boundary = λ a h. trans (and a a) (and true true) true (⟨i⟩ and (h @ i) (h @ i)) (stays true)
+o_call_before_the_goal = λ n. same_ends (idn n) (idn n) (settled n)
+o_constructor_needs = put Ns (cons zero nil)
+o_plain_constructor = put ℕ zero
+o_tuple_first = λ a p. both_of Nat record {0 = a; 1 = a} p
+o_waits_gives_way = λ p. two_of (Nat × Nat) record {0 = suc zero; 1 = suc (suc zero)} p
+o_no_let_of_an_annotation = fam_of (λ i. let x : ℕ = i in Bool) (λ i. true) Bool refl
+o_no_let_under_a_binder = λ g. w ℕ (g (λ z. twice (suc z))) (g (λ z. let x : ℕ = z in let y : ℕ = suc z in twice y)) refl
+o_inversion_on_the_spot = λ n a b. three (pred n) a b
+o_split_on_the_spot = λ n a b e. three_p record {x = n; y = dbl n} a b e
+o_needs_under_a_lambda = λ b. look (by_case Mn b (λ u. cons zero nil) (λ u. nil))
+o_call_that_looks_ahead = λ p. ap0 Bool (Found (List ℕ)) (λ t. let x : Bool = t in wrap1 (List ℕ) t (cons zero nil)) true true p
+o_first_end = takes (rfl2 (dbl (suc zero)))
+o_blank_by_the_argument = λ a w. owed (twice a) w
+o_lambda_tells = λ a h. nonzero (twice a) (λ e. h e)
+o_bare_under_a_former = λ w. truth Two w

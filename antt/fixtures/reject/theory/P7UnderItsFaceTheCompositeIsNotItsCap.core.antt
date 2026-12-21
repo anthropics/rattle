@@ -1,11 +1,17 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: P7.2
--- twin: accept/theory/P7UnderItsFaceTheCompositeIsItsTubesFarEnd.core.antt; broken: b r, which is the cap, stands for b s on the right, and in the body
+-- expect: reject [IllSorted] claim
+-- theory: R12
+-- twin: accept/theory/R12AParameterMayBeARedex.core.antt; broken: the former is not written at the head of the line
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P7: under φ, F is the tube at its far end, B(s). The near end B(r) is
--- the cap A, which F is under r = s and not here.
+-- docs/kernel/theory-data.md, row R12: the sort is part of the form.
 
-claim {α} : (r s : 𝕀) (φ : 𝔽) (b : 𝕀 → Type α) → [φ] →
-  Path (Type α) (hcom r s (Type α) [φ ↦ z. b z] (b r)) (b r)
-claim = λ (r s : 𝕀) (φ : 𝔽) b. λ [φ]. ⟨_⟩ b r
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+
+claim : (A : 𝕀 → Type 0) (r s : 𝕀) (n : ℕ) (v : Vec (A r) n) → Vec (A s) n
+claim = λ A (r s : 𝕀) n v. tcoe r s (z. (the (Type 0 → ℕ → Type 0) (λ X. Vec X)) (A z)) ⟨n⟩ v

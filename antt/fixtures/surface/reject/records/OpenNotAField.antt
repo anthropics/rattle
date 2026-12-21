@@ -1,8 +1,7 @@
--- expect: reject [TypeMismatch] ◌·◌
+-- expect: reject [ExpectedRecord] e'
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "record" (open): every item of the list must be a FIELD of the value's record; `inv` is not a
--- field of Monoid, and the message lists the fields.
+-- docs/surface-syntax.md §2.2 "record" (open): what is opened is a VALUE of a record type; `Monoid` is the record itself.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -16,7 +15,7 @@ pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
   pub ◌·◌ : A → A → A
 
 mod _ (M : Monoid ℕ) where
-  open M use ◌·◌, inv
+  open Monoid use ε as e'
 
-  abbrev z : ℕ
-  z = M.ε
+  abbrev e : ℕ
+  e = M.ε

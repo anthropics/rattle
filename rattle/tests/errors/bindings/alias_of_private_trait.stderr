@@ -1,7 +1,8 @@
-error: `reveal` is private
-  --> alias_of_private_trait.rs:19:21
-   |
-19 |     sealed::Output::reveal(&1u8);
-   |                     ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+//! An `async` closure takes no clause.
+
+fn main() {
+    let _call = async |x: u8| requires { x < 2 } { x };
+}

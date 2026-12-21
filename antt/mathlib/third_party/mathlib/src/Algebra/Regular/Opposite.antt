@@ -3,183 +3,82 @@
 -- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about `IsRegular` and `MulOpposite`
+-- # Results about `IsRegular` and pi types
 
-from mathlib.Algebra.Opposites use
-    AddOpposite-coded, AddOpposite-has_add, MulOpposite, MulOpposite-coded, MulOpposite-has_mul,
-    ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.AddOpposite
-use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add, Pi-has_mul, Pi-has_smul
 from mathlib.Algebra.Regular.Defs use
     IsAddLeftRegular, IsAddRegular, IsAddRightRegular, IsLeftRegular, IsRegular, IsRightRegular
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Core use and_comm
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Add, Coded, Mul, ◌*◌, ◌+◌, ◌↔◌
-use std.Logic.Iff
-pub mod IsAddRegular where
-  pub from mathlib.Algebra.Regular.Defs.IsAddRegular use iff
-pub mod IsRegular where
-  pub from mathlib.Algebra.Regular.Defs.IsRegular use iff
+from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
+from mathlib.Prelude.Base use Add, Coded, Mul, Nonempty, SMul, ◌*◌, ◌+◌, ◌↔◌
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod Pi where
+  pub from mathlib.Logic.Function.Basic.Pi use map-Injective
+  unfoldable pub from mathlib.Logic.Function.Defs.Pi use map
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub is_left_regular-op :
-      ⦃mulR : Mul R⦄ {a : R} → IsLeftRegular (MulOpposite.op a) ↔ IsRightRegular a
-  unfolding DFunLike.coe MulOpposite MulOpposite.op_equiv
-  is_left_regular-op {a} =
-      (λ h.
-          (Equiv.comp-Injective (λ x. x * a) MulOpposite.op_equiv).0
-            ((Equiv.Injective-comp MulOpposite.op_equiv λ x. MulOpposite.op a * x).1 h),
-        λ h.
-          (Equiv.Injective-comp MulOpposite.op_equiv λ x. MulOpposite.op a * x).0
-            ((Equiv.comp-Injective (λ x. x * a) MulOpposite.op_equiv).1 h))
+pub mod Pi where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    mod _ {κ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ where
+      pub IsLeftRegular-iff : ⦃mulR : (i : ι) → Mul (R i)⦄ {a : (i : ι) → R i}
+          → IsLeftRegular a ↔ ((i : ι) → IsLeftRegular (a i))
+      unfolding map
+      IsLeftRegular-iff {a} =
+          ((map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄ {f = λ j x. a j * x}).0,
+            λ h. (map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄).1 h)
 
-  pub is_add_left_regular-op :
-      ⦃addR : Add R⦄ {a : R} → IsAddLeftRegular (AddOpposite.op a) ↔ IsAddRightRegular a
-  unfolding AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe
-  is_add_left_regular-op {a} =
-      (λ h.
-          (Equiv.comp-Injective (λ x. x + a) AddOpposite.op_equiv).0
-            ((Equiv.Injective-comp AddOpposite.op_equiv λ x. AddOpposite.op a + x).1 h),
-        λ h.
-          (Equiv.Injective-comp AddOpposite.op_equiv λ x. AddOpposite.op a + x).0
-            ((Equiv.comp-Injective (λ x. x + a) AddOpposite.op_equiv).1 h))
+      pub IsAddLeftRegular-iff : ⦃addR : (i : ι) → Add (R i)⦄ {a : (i : ι) → R i}
+          → IsAddLeftRegular a ↔ ((i : ι) → IsAddLeftRegular (a i))
+      unfolding map
+      IsAddLeftRegular-iff {a} =
+          ((map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄ {f = λ j x. a j + x}).0,
+            λ h. (map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄).1 h)
 
-  pub is_right_regular-op :
-      ⦃mulR : Mul R⦄ {a : R} → IsRightRegular (MulOpposite.op a) ↔ IsLeftRegular a
-  unfolding DFunLike.coe MulOpposite MulOpposite.op_equiv
-  is_right_regular-op {a} =
-      (λ h.
-          (Equiv.comp-Injective (λ x. a * x) MulOpposite.op_equiv).0
-            ((Equiv.Injective-comp MulOpposite.op_equiv λ x. x * MulOpposite.op a).1 h),
-        λ h.
-          (Equiv.Injective-comp MulOpposite.op_equiv λ x. x * MulOpposite.op a).0
-            ((Equiv.comp-Injective (λ x. a * x) MulOpposite.op_equiv).1 h))
+      pub IsRightRegular-iff : ⦃mulR : (i : ι) → Mul (R i)⦄ {a : (i : ι) → R i}
+          → IsRightRegular a ↔ ((i : ι) → IsRightRegular (a i))
+      unfolding map
+      IsRightRegular-iff {a} =
+          ((map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄ {f = λ j x. x * a j}).0,
+            λ h. (map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄).1 h)
 
-  pub is_add_right_regular-op :
-      ⦃addR : Add R⦄ {a : R} → IsAddRightRegular (AddOpposite.op a) ↔ IsAddLeftRegular a
-  unfolding AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe
-  is_add_right_regular-op {a} =
-      (λ h.
-          (Equiv.comp-Injective (λ x. a + x) AddOpposite.op_equiv).0
-            ((Equiv.Injective-comp AddOpposite.op_equiv λ x. x + AddOpposite.op a).1 h),
-        λ h.
-          (Equiv.Injective-comp AddOpposite.op_equiv λ x. x + AddOpposite.op a).0
-            ((Equiv.comp-Injective (λ x. a + x) AddOpposite.op_equiv).1 h))
+      pub IsAddRightRegular-iff : ⦃addR : (i : ι) → Add (R i)⦄ {a : (i : ι) → R i}
+          → IsAddRightRegular a ↔ ((i : ι) → IsAddRightRegular (a i))
+      unfolding map
+      IsAddRightRegular-iff {a} =
+          ((map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄ {f = λ j x. x + a j}).0,
+            λ h. (map-Injective ⦃neα = λ j. Nonempty.intro (a j)⦄).1 h)
 
-  pub is_regular-op : ⦃mulR : Mul R⦄ {a : R} → IsRegular (MulOpposite.op a) ↔ IsRegular a
-  is_regular-op = Iff.trans IsRegular.iff (
-      Iff.trans (Iff.and is_left_regular-op is_right_regular-op)
-        (Iff.trans and_comm (Iff.symm IsRegular.iff)))
+    mod _ {κ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ where
+      pub IsRegular-iff : ⦃mulR : (i : ι) → Mul (R i)⦄ {a : (i : ι) → R i}
+          → IsRegular a ↔ ((i : ι) → IsRegular (a i))
+      IsRegular-iff =
+          (λ h i. record {
+            left' = IsLeftRegular-iff.0 h.left' i;
+            right' = IsRightRegular-iff.0 h.right' i;
+          },
+            λ h. record {
+              left' = IsLeftRegular-iff.1 λ i. (h i).left';
+              right' = IsRightRegular-iff.1 λ i. (h i).right';
+            })
 
-  pub is_add_regular-op : ⦃addR : Add R⦄ {a : R} → IsAddRegular (AddOpposite.op a) ↔ IsAddRegular a
-  is_add_regular-op = Iff.trans IsAddRegular.iff (
-      Iff.trans (Iff.and is_add_left_regular-op is_add_right_regular-op)
-        (Iff.trans and_comm (Iff.symm IsAddRegular.iff)))
+      pub IsAddRegular-iff : ⦃addR : (i : ι) → Add (R i)⦄ {a : (i : ι) → R i}
+          → IsAddRegular a ↔ ((i : ι) → IsAddRegular (a i))
+      IsAddRegular-iff =
+          (λ h i. record {
+            left' = IsAddLeftRegular-iff.0 h.left' i;
+            right' = IsAddRightRegular-iff.0 h.right' i;
+          },
+            λ h. record {
+              left' = IsAddLeftRegular-iff.1 λ i. (h i).left';
+              right' = IsAddRightRegular-iff.1 λ i. (h i).right';
+            })
 
-pub mod IsAddLeftRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
-      → IsAddRightRegular a
-      → IsAddLeftRegular (AddOpposite.op a)
-  op h = grind is_add_left_regular-op
-
-pub mod IsLeftRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
-      → IsRightRegular a
-      → IsLeftRegular (MulOpposite.op a)
-  op h = grind is_left_regular-op
-
-pub mod IsRightRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
-      → IsLeftRegular a
-      → IsRightRegular (MulOpposite.op a)
-  op h = grind is_right_regular-op
-
-pub mod IsAddRightRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
-      → IsAddLeftRegular a
-      → IsAddRightRegular (AddOpposite.op a)
-  op h = grind is_add_right_regular-op
-
-pub mod IsRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
-      → IsRegular a
-      → IsRegular (MulOpposite.op a)
-  op h = is_regular-op.1 h
-
-pub mod IsAddRegular where
-  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
-      → IsAddRegular a
-      → IsAddRegular (AddOpposite.op a)
-  op h = is_add_regular-op.1 h
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub is_add_left_regular-unop :
-      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddLeftRegular (AddOpposite.unop a) ↔ IsAddRightRegular a
-  unfolding AddOpposite.op AddOpposite.unop
-  is_add_left_regular-unop = Iff.symm is_add_right_regular-op
-
-  pub is_left_regular-unop :
-      ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsLeftRegular (MulOpposite.unop a) ↔ IsRightRegular a
-  unfolding MulOpposite
-  is_left_regular-unop = simp is_right_regular-op Iff.rfl
-
-  pub is_right_regular-unop :
-      ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsRightRegular (MulOpposite.unop a) ↔ IsLeftRegular a
-  unfolding MulOpposite
-  is_right_regular-unop = simp is_left_regular-op Iff.rfl
-
-  pub is_add_right_regular-unop :
-      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddRightRegular (AddOpposite.unop a) ↔ IsAddLeftRegular a
-  unfolding AddOpposite.op AddOpposite.unop
-  is_add_right_regular-unop = Iff.symm is_add_left_regular-op
-
-  pub is_add_regular-unop :
-      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddRegular (AddOpposite.unop a) ↔ IsAddRegular a
-  unfolding AddOpposite.op AddOpposite.unop
-  is_add_regular-unop = Iff.symm is_add_regular-op
-
-  pub is_regular-unop : ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsRegular (MulOpposite.unop a) ↔ IsRegular a
-  unfolding MulOpposite
-  is_regular-unop = simp is_regular-op Iff.rfl
-
-pub mod IsAddLeftRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
-      → IsAddRightRegular a
-      → IsAddLeftRegular (AddOpposite.unop a)
-  unop h = grind is_add_left_regular-unop
-
-pub mod IsLeftRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
-      → IsRightRegular a
-      → IsLeftRegular (MulOpposite.unop a)
-  unop h = grind is_left_regular-unop
-
-pub mod IsAddRightRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
-      → IsAddLeftRegular a
-      → IsAddRightRegular (AddOpposite.unop a)
-  unop h = grind is_add_right_regular-unop
-
-pub mod IsRightRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
-      → IsLeftRegular a
-      → IsRightRegular (MulOpposite.unop a)
-  unop h = grind is_right_regular-unop
-
-pub mod IsAddRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
-      → IsAddRegular a
-      → IsAddRegular (AddOpposite.unop a)
-  unop h = is_add_regular-unop.1 h
-
-pub mod IsRegular where
-  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
-      → IsRegular a
-      → IsRegular (MulOpposite.unop a)
-  unop h = is_regular-unop.1 h
+    pub IsSMulRegular-iff {κ μ} :
+        {α : Type κ} ⦃cα : Coded α⦄ {R : ι → Type μ} ⦃cR : (a : ι) → Coded (R a)⦄
+        ⦃smulαR : (i : ι) → SMul α (R i)⦄ ⦃neR : (i : ι) → Nonempty (R i)⦄ {r : α}
+        → IsSMulRegular ((i : ι) → R i) r ↔ ((i : ι) → IsSMulRegular (R i) r)
+    unfolding IsSMulRegularᵖ map
+    IsSMulRegular-iff = map-Injective
 
 -- ── rulesets
-pub ruleset simps = (is_left_regular-op, is_right_regular-op, is_regular-op, is_add_left_regular-op,
-    is_add_right_regular-op, is_add_regular-op, is_add_regular-unop, is_add_left_regular-unop,
-    is_right_regular-unop, is_add_right_regular-unop, is_regular-unop, is_left_regular-unop)
+pub ruleset simps = (Pi.IsLeftRegular-iff, Pi.IsRightRegular-iff, Pi.IsRegular-iff,
+    Pi.IsAddRightRegular-iff, Pi.IsSMulRegular-iff, Pi.IsAddLeftRegular-iff, Pi.IsAddRegular-iff)

@@ -1,262 +1,302 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Products of lanes that were widened.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use Doubles, lane, result, units
-from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each
-from Rattle.lanes_theory.specs.Lemmas.Folds.Sums use mul_wide
-from Rattle.lanes_theory.specs.Lemmas.Multiplying.Long use
-    extend_high, extend_low, long_product, spread, spread_splat
-from Rattle.lanes_theory.specs.Lemmas.Multiplying.Parts use in_parts, sum, upper, wide
-from Rattle.lanes_theory.specs.Lemmas.Words use lane_field, lane_whole
+-- Packs of what zips spread, and the lanes that a clamp before a pack leaves as they would be.
+pub mod Small
+pub mod Clamps
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.lanes_theory.specs.Lane use Doubles, lane, per, result
+from Rattle.lanes_theory.specs.Lemmas.Moving use
+    lane-Narrow, lane-Pack, lane-zero, lane_pack_signed, lane_zip_high, lane_zip_low,
+    near_unsigned_fits, pair, widen_high, widen_low
+from Rattle.lanes_theory.specs.Lemmas.Multiplying.Products use HoldsBytes, bytes_high, bytes_low
+from Rattle.lanes_theory.specs.Lemmas.Signed.Wraps use near_in
+from Rattle.lanes_theory.specs.Lemmas.Words use lane-cut, lane-lt, lane_whole, lanes_decide
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Meaning use operand
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp, LaneOp, Operand, Reg-Type as Reg, VectorOp
-from Rattle.mid_func.specs.Lanes use half_of, twice_of
-from Rattle.simplify.specs.Lemmas.Walking.Lanes.Masks.Clamps use same_then
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use Known-Tells
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling use Agrees-Has, Has-more, widen-Inside
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling.Composing use Valued-by, Valued-then
-from Rattle.simplify.specs.Walk.Known use k_of
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.types use LaneOp, Operand, VectorOp
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling.Composing use Gets-none, Valued-read
 from Rattle.simplify.specs.Walk.Reading use lanes_word
-from Rattle.simplify.specs.Walk.Told use
-    Both, HeldIn, Holding, Live, Valued, Word, operand_word, out_of, values_of
-from Rattle.simplify.specs.Walk.Told.Long use
-    DefinedBy, HalfOf, Halved, MovedFrom, NarrowOf, long_op
-from Rattle.simplify.specs.Walk.Told.Units use Defined, SameIf, SameWord
-from Rattle.simplify.specs.Walk.Values use KnownIs
+from Rattle.simplify.specs.Walk.Told use Both, Has, Holding, Valued, WalkOk
+from Rattle.simplify.specs.Walk.Told.Clamps use Spread, Undone
+from Rattle.simplify.specs.Walk.Told.HighProducts use ClearAbove
+from Rattle.simplify.specs.Walk.Told.Units use Defined, IsWord, Unzipped, Wherever
 from Rattle.simplify.types use
-    values-known-Known as Known, walk-lanes-Line as Line, walk-lanes-widths-long-Narrow as Narrow,
-    walk-state-Dest as Dest, walk-state-Walk as Walk
-from Rattle.walk_rules.specs.Lemmas.Signs use extend-neg, extend_pos
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits, fitted
+    walk-lanes-Line as Line, walk-state-Dest as Dest, walk-state-Walk as Walk
+from Rattle.walk_theory.specs.Facts use current
 from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use bits, w16, w32, w64, w8
-from RattleLemmas.Words use sign_extend, truncate, twice
-from native.Bool use ltb
+from RattleLanguage.Options use is_some
+from RattleLemmas.Proofs.Words use truncate-lt
+from RattleLemmas.Widths use w32, w64
+from RattleLemmas.Words use truncate
 from native.Decide use dec_lt
-from native.Nat use mul-le-mul
-from std.Bool use false, true
-from std.Option use Option, some
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false≢true, true
+from std.List use ◌∷◌
+from std.Option use Option, some-injective
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-pub half_found : (l : Line)
-    → l.op ≡ LaneOp.Each BinOp.Mul
-    → (u : Width) → l.w ≡ u
-    → Passes (ltb 8 (bits (width u)))
-    → HalfOf l (Option.some (half_of u))
-half_found l e Width.W8 at h = absurd h
-half_found l e Width.W16 at h = (e, rw at Doubles.bytes_halves, sym at)
-half_found l e Width.W32 at h = (e, rw at Doubles.halves_quarters, sym at)
-half_found l e Width.W64 at h = (e, rw at Doubles.quarters_word, sym at)
+-- a word that is live holds 64 bits
+pub small_of : (o : Operand) (sc : ℕ → Bool) (ρ : Regs)
+    → ((r : ℕ) → ρ r < 2 ^ 64)
+    → Has sc o
+    → operand ρ o < 2 ^ 64
+small_of (Operand.Reg d) sc ρ regs h = regs d.id
+small_of (Operand.Imm n) sc ρ regs h = h
 
-pub extended_low : (w : Walk) (half : Width) (a : Operand) (l : Line)
-    → Defined w a (Option.some l)
-    → l.op ≡ LaneOp.Vector VectorOp.ExtendLow
-    → l.w ≡ half
-    → NarrowOf w half a (Option.some (record { of = l.rhs; high = false }))
-extended_low w half a l d e at = (d.1,
-    λ u k fs sc told pre area ρ ρ' ε m under.
-      (rw (e, at) at (d.2 fs sc told pre area ρ ρ' ε m under)) ∙ extend_low m.space.floats half _ _)
+-- words that agree on the lanes of each half
+halves_equal : (w u : Width) (r s : ℕ)
+    → Doubles w u
+    → r < 2 ^ 64
+    → s < 2 ^ 64
+    → ((i : ℕ)
+        → i < per u
+        → (lane w r i ≡ lane w s i) × (lane w r (per u + i) ≡ lane w s (per u + i)))
+    → r ≡ s
+halves_equal w u r s d hr hs each = lanes_decide w r s hr hs λ i h.
+    let many = (pair w u d).lanes_double in
+    elim (dec_lt i (per u)) [
+      | yes l ↦ (each i l).0
+      | no g ↦ let back : per u + (i - per u) ≡ i = omega in rw back at (each (i - per u) omega).1
+    ]
 
-pub extended_high : (w : Walk) (half : Width) (a : Operand) (l : Line)
-    → Defined w a (Option.some l)
-    → l.op ≡ LaneOp.Vector VectorOp.ExtendHigh
-    → l.w ≡ half
-    → NarrowOf w half a (Option.some (record { of = l.rhs; high = true }))
-extended_high w half a l d e at = (d.1,
-    λ u k fs sc told pre area ρ ρ' ε m under.
-      (rw (e, at) at (d.2 fs sc told pre area ρ ρ' ε m under))
-      ∙ extend_high m.space.floats half _ _)
+pub pack_undone : (φ : Floats) (w u : Width) (o : ℕ)
+    → Doubles w u
+    → result φ
+        (LaneOp.Vector VectorOp.Pack)
+        w
+        (result φ (LaneOp.Vector VectorOp.ZipLow) w o 0)
+        (result φ (LaneOp.Vector VectorOp.ZipHigh) w o 0)
+      ≡ truncate w64 o
+pack_undone φ w u o d = halves_equal w u _ _ d (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
+    let many = (pair w u d).lanes_double in
+    let packed =
+      lane-Pack φ w u (result φ (LaneOp.Vector VectorOp.ZipLow) w o 0)
+        (result φ (LaneOp.Vector VectorOp.ZipHigh) w o 0) i d h in
+    (packed.0
+        ∙ rw (widen_low φ w u o i d h, near_unsigned_fits w _ (lane-lt w o i))
+            (mod-eq_of_lt (lane-lt w o i))
+        ∙ sym (lane-cut w o i omega),
+      packed.1
+        ∙ rw (widen_high φ w u o i d h, near_unsigned_fits w _ (lane-lt w o (per u + i)))
+            (mod-eq_of_lt (lane-lt w o (per u + i)))
+        ∙ sym (lane-cut w o (per u + i) omega))
 
-pub Same-long : (w : Walk) (l : Line) (half : Width) (x y : Narrow)
-    → HalfOf l (Option.some half)
-    → NarrowOf w half l.lhs (Option.some x)
-    → NarrowOf w half l.rhs (Option.some y)
-    → x.high ≡ y.high
-    → SameWord w l (record { op = long_op x; w = half; lhs = x.of; rhs = y.of })
-Same-long w l half x y h p q e = record {
-  left = p.0.0;
-  right = q.0.0;
-  scope = λ fs sc told pre. (p.0.1 fs sc told pre.0, q.0.1 fs sc told pre.1);
-  word = λ fs sc told pre area ρ ρ' ε m under.
-      let a = p.1 l.w h.1 fs sc told pre.0 area ρ ρ' ε m under in
-      let b : operand ρ' l.rhs ≡ spread true x.high half (operand ρ' y.of) =
-        rw e (q.1 l.w h.1 fs sc told pre.1 area ρ ρ' ε m under) in
-      rw (h.0, a, b) (ap some (long_product m.space.floats x.high half l.w h.1 _ _));
-}
+pub narrow_undone : (φ : Floats) (w u : Width) (o : ℕ)
+    → Doubles w u
+    → result φ
+        (LaneOp.Vector VectorOp.Narrow)
+        w
+        (result φ (LaneOp.Vector VectorOp.ZipLow) w o 0)
+        (result φ (LaneOp.Vector VectorOp.ZipHigh) w o 0)
+      ≡ truncate w64 o
+narrow_undone φ w u o d = halves_equal w u _ _ d (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
+    let many = (pair w u d).lanes_double in
+    let narrowed =
+      lane-Narrow φ w u (result φ (LaneOp.Vector VectorOp.ZipLow) w o 0)
+        (result φ (LaneOp.Vector VectorOp.ZipHigh) w o 0) i d h in
+    (narrowed.0
+        ∙ rw (widen_low φ w u o i d h) (mod-eq_of_lt (lane-lt w o i))
+        ∙ sym (lane-cut w o i omega),
+      narrowed.1
+        ∙ rw (widen_high φ w u o i d h) (mod-eq_of_lt (lane-lt w o (per u + i)))
+        ∙ sym (lane-cut w o (per u + i) omega))
 
-pub moved_by : (w : Walk) (a : Operand) (op : LaneOp) (l : Line)
-    → DefinedBy w a op Width.W64 (Option.some l)
-    → l.rhs ≡ Operand.Imm 32
-    → MovedFrom w a op (Option.some l.lhs)
-moved_by w a op l (d, e, at) by = (d.0,
-    λ fs sc told pre area ρ ρ' ε m under.
-      rw (e, at, by) at (d.2 fs sc told pre area ρ ρ' ε m under))
+pub pack_signed_undone : (φ : Floats) (o : ℕ)
+    → HoldsBytes o
+    → result φ
+        (LaneOp.Vector VectorOp.PackSigned)
+        Width.W16
+        (result φ (LaneOp.Vector VectorOp.ZipLow) Width.W16 o 0)
+        (result φ (LaneOp.Vector VectorOp.ZipHigh) Width.W16 o 0)
+      ≡ truncate w64 o
+pack_signed_undone φ o bytes =
+    halves_equal Width.W16 Width.W32 _ _ Doubles.halves_quarters (truncate-lt w64 _)
+      (truncate-lt w64 _)
+      λ i h.
+        let d = Doubles.halves_quarters in
+        let u = Width.W16 in
+        let packed =
+          lane_pack_signed φ u Width.W32 (result φ (LaneOp.Vector VectorOp.ZipLow) u o 0)
+            (result φ (LaneOp.Vector VectorOp.ZipHigh) u o 0) i d h in
+        let first = bytes i omega in
+        let second = bytes (2 + i) omega in
+        (packed.0
+            ∙ rw (widen_low φ u Width.W32 o i d h, near_in u (lane u o i) omega)
+                (mod-eq_of_lt (lane-lt u o i))
+            ∙ sym (lane-cut u o i omega),
+          packed.1
+            ∙ rw (widen_high φ u Width.W32 o i d h, near_in u (lane u o (2 + i)) omega)
+                (mod-eq_of_lt (lane-lt u o (2 + i)))
+            ∙ sym (lane-cut u o (2 + i) omega))
 
-pub Same-parts : (w : Walk) (l low mixed one other : Line) (up a b : Operand)
-    → l.op ≡ LaneOp.Each BinOp.Add
-    → l.w ≡ Width.W64
-    → DefinedBy w l.lhs (LaneOp.Vector VectorOp.MulWide) Width.W32 (Option.some low)
-    → MovedFrom w l.rhs (LaneOp.Vector VectorOp.Shl) (Option.some up)
-    → DefinedBy w up (LaneOp.Each BinOp.Add) Width.W64 (Option.some mixed)
-    → DefinedBy w mixed.lhs (LaneOp.Vector VectorOp.MulWide) Width.W32 (Option.some one)
-    → DefinedBy w mixed.rhs (LaneOp.Vector VectorOp.MulWide) Width.W32 (Option.some other)
-    → MovedFrom w one.lhs (LaneOp.Vector VectorOp.Shr) (Option.some a)
-    → MovedFrom w other.rhs (LaneOp.Vector VectorOp.Shr) (Option.some b)
-    → (a ≡ low.lhs) × (one.rhs ≡ low.rhs)
-    → (other.lhs ≡ low.lhs) × (b ≡ low.rhs)
-    → SameWord w l
-        (record { op = LaneOp.Each BinOp.Mul; w = Width.W64; lhs = low.lhs; rhs = low.rhs })
-Same-parts w l low mixed one other up a b adds at (d₁, e₁, u₁) shifted (d₂, e₂, u₂) (d₃, e₃, u₃)
-      (d₄, e₄, u₄) from_a from_b (s₁, s₂) (s₃, s₄) =
-    record {
-      left = d₁.0.0;
-      right = d₁.1.0;
-      scope = λ fs sc told pre. (d₁.0.1 fs sc told pre.0, d₁.1.1 fs sc told pre.0);
-      word = λ fs sc told pre area ρ ρ' ε m under.
-          let φ = m.space.floats in
-          let x = operand ρ' low.lhs in
-          let y = operand ρ' low.rhs in
-          let h₂ = shifted.0.1 fs sc told pre.1 in
-          let h₃ = d₂.0.1 fs sc told h₂ in
-          let h₄ = d₂.1.1 fs sc told h₂ in
-          let v₅ : operand ρ' one.lhs ≡ upper φ x =
-            rw s₁ at (from_a.1 fs sc told (d₃.0.1 fs sc told h₃) area ρ ρ' ε m under) in
-          let v₆ : operand ρ' other.rhs ≡ upper φ y =
-            rw s₄ at (from_b.1 fs sc told (d₄.1.1 fs sc told h₄) area ρ ρ' ε m under) in
-          let v₃ : operand ρ' mixed.lhs ≡ wide φ (upper φ x) y =
-            rw (e₃, u₃, v₅, s₂) at (d₃.2 fs sc told h₃ area ρ ρ' ε m under) in
-          let v₄ : operand ρ' mixed.rhs ≡ wide φ x (upper φ y) =
-            rw (e₄, u₄, v₆, s₃) at (d₄.2 fs sc told h₄ area ρ ρ' ε m under) in
-          let v₂ : operand ρ' up ≡ sum φ (wide φ (upper φ x) y) (wide φ x (upper φ y)) =
-            rw (e₂, u₂, v₃, v₄) at (d₂.2 fs sc told h₂ area ρ ρ' ε m under) in
-          let v₁ : operand ρ' l.lhs ≡ wide φ x y =
-            rw (e₁, u₁) at (d₁.2 fs sc told pre.0 area ρ ρ' ε m under) in
-          let v₀ = rw v₂ at (shifted.1 fs sc told pre.1 area ρ ρ' ε m under) in
-          rw (adds, at, v₁, v₀) (ap some (in_parts φ x y));
-    }
+-- ---- a zip of the lanes that a narrowing took, where those fit
+low_lanes : (a : ℕ) → a < 2 ^ 32 → (lane Width.W32 a 0 ≡ a) × (lane Width.W32 a 1 ≡ 0)
+unfolding lane
+low_lanes a small = (omega, omega)
 
--- a product of low halves, where both words fit them
-pub whole_product : (φ : Floats) (u : Width) (a b : ℕ)
+narrowed_low : (φ : Floats) (a b : ℕ)
     → a < 2 ^ 32
+    → result φ
+        (LaneOp.Vector VectorOp.ZipLow)
+        Width.W32
+        (result φ (LaneOp.Vector VectorOp.Narrow) Width.W32 a b)
+        0
+      ≡ a
+narrowed_low φ a b small =
+    let u = Width.W32 in
+    let d = Doubles.quarters_word in
+    let n = result φ (LaneOp.Vector VectorOp.Narrow) u a b in
+    let zipped = lane_zip_low φ u Width.W64 n 0 0 d omega in
+    let taken = lane-Narrow φ u Width.W64 a b 0 d omega in
+    let first : truncate w32 (lane Width.W64 a 0) ≡ a = rw (lane_whole a) omega in
+    let (lane_a, lane_b) = low_lanes a small in
+    lanes_decide u _ a (truncate-lt w64 _) omega λ i h. elim (dec_lt i 1) [
+      | yes l ↦ let zero : i ≡ 0 = omega in rw zero (zipped.0 ∙ taken.0 ∙ first ∙ sym lane_a)
+      | no g ↦ let one : i ≡ 1 = omega in rw one (zipped.1 ∙ lane-zero u 0 ∙ sym lane_b)
+    ]
+
+narrowed_high : (φ : Floats) (a b : ℕ)
     → b < 2 ^ 32
-    → result φ (LaneOp.Vector VectorOp.MulWide) u a b
-      ≡ result φ (LaneOp.Each BinOp.Mul) Width.W64 a b
-unfolding bin
-whole_product φ u a b h k =
-    let X = result φ (LaneOp.Each BinOp.Mul) Width.W64 a b in
-    let low_a : lane Width.W32 a 0 ≡ a = rw (lane_field Width.W32 a 0) omega in
-    let low_b : lane Width.W32 b 0 ≡ b = rw (lane_field Width.W32 b 0) omega in
-    let whole_a : truncate w64 a ≡ a = omega in
-    let whole_b : truncate w64 b ≡ b = omega in
-    let small_a : a ≤ 0xffff_ffff = omega in
-    let small_b : b ≤ 0xffff_ffff = omega in
-    let small : a * b ≤ 0xffff_ffff * 0xffff_ffff = mul-le-mul small_a small_b in
-    let x : truncate w64 X ≡ truncate w64 (truncate w64 a * truncate w64 b % 2 ^ 64) =
-      sym (lane_whole X)
-      ∙ lane-Each φ BinOp.Mul Width.W64 a b 0 omega
-      ∙ ap₂ (λ (s t : ℕ). truncate w64 (s * t % 2 ^ 64)) (lane_whole a) (lane_whole b) in
-    let same : truncate w64 (truncate w64 a * truncate w64 b % 2 ^ 64)
-        ≡ truncate w64 (a * b % 2 ^ 64) =
-      ap₂ (λ (s t : ℕ). truncate w64 (s * t % 2 ^ 64)) whole_a whole_b in
-    let kept : truncate w64 (a * b % 2 ^ 64) ≡ a * b = omega small in
-    let whole_x : truncate w64 X ≡ X = omega in
-    mul_wide φ u a b ∙ ap₂ (λ (s t : ℕ). s * t) low_a low_b ∙ sym kept ∙ sym same ∙ sym x ∙ whole_x
+    → result φ
+        (LaneOp.Vector VectorOp.ZipHigh)
+        Width.W32
+        (result φ (LaneOp.Vector VectorOp.Narrow) Width.W32 a b)
+        0
+      ≡ b
+narrowed_high φ a b small =
+    let u = Width.W32 in
+    let d = Doubles.quarters_word in
+    let n = result φ (LaneOp.Vector VectorOp.Narrow) u a b in
+    let zipped = lane_zip_high φ u Width.W64 n 0 0 d omega in
+    let taken = lane-Narrow φ u Width.W64 a b 0 d omega in
+    let first : truncate w32 (lane Width.W64 b 0) ≡ b = rw (lane_whole b) omega in
+    let (lane_a, lane_b) = low_lanes b small in
+    lanes_decide u _ b (truncate-lt w64 _) omega λ i h. elim (dec_lt i 1) [
+      | yes l ↦ let zero : i ≡ 0 = omega in rw zero (zipped.0 ∙ taken.1 ∙ first ∙ sym lane_a)
+      | no g ↦ let one : i ≡ 1 = omega in rw one (zipped.1 ∙ lane-zero u 1 ∙ sym lane_b)
+    ]
 
-pub whole_line : (w : Walk) (l : Line) (k k' : Known)
-    → Live (out_of w) l.lhs
-    → Live (out_of w) l.rhs
-    → l.op ≡ LaneOp.Vector VectorOp.MulWide
-    → KnownIs k (values_of w) l.lhs
-    → KnownIs k' (values_of w) l.rhs
-    → Fits w32 (k_of k)
-    → Fits w32 (k_of k')
-    → SameWord w l (record { op = LaneOp.Each BinOp.Mul; w = Width.W64; lhs = l.lhs; rhs = l.rhs })
-whole_line w l k k' left right wide known known' fits fits' = record {
-  left = left;
-  right = right;
-  scope = λ fs sc told pre. pre;
-  word = λ fs sc told pre area ρ ρ' ε m under.
-      let a =
-        Known-Tells fs sc (out_of w) (values_of w) l.lhs k told.knows pre.0 known area ρ ρ' ε m
-          (under.0, under.1.1) in
-      let b =
-        Known-Tells fs sc (out_of w) (values_of w) l.rhs k' told.knows pre.1 known' area ρ ρ' ε m
-          (under.0, under.1.1) in
-      let x : operand ρ' l.lhs < 2 ^ 32 = fitted w32 (k_of k) fits a in
-      let y : operand ρ' l.rhs < 2 ^ 32 = fitted w32 (k_of k') fits' b in
-      ap some (rw wide (whole_product m.space.floats l.w _ _ x y));
-}
+-- ---- the rules
+pub spread_found : (w : Walk) (op : VectorOp) (u : Width) (a : Operand) (z : Line)
+    → Defined w a (Option.some z)
+    → z.op ≡ LaneOp.Vector op
+    → z.w ≡ u
+    → IsWord w z.rhs 0
+    → Spread w op u a (Option.some z.lhs)
+spread_found w op u a z d is_op is_width zero = (d.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let o = zero fs sc told (d.1.1 fs sc told pre) area ρ ρ' ε m under in
+      rw (is_op, is_width, o) at (d.2 fs sc told pre area ρ ρ' ε m under))
 
-pub same_if_then :
-    (w : Walk) (l x : Line) (r : Option Line) → SameWord w l x → SameIf w x r → SameIf w l r
-same_if_then w l x Option.none p q = tt
-same_if_then w l x (Option.some y) p q = same_then w l x y p q
+pub holds_low : (w : Walk) (a : Operand) (r : Option Operand)
+    → Spread w VectorOp.ZipLow Width.W8 a r
+    → is_some r ≡ true
+    → Wherever w (Holding a) λ area ρ m. HoldsBytes (operand ρ a)
+holds_low w a Option.none s e = absurd (false≢true e)
+holds_low w a (Option.some o) s e = λ fs sc told pre area ρ ρ' ε m under.
+    rw (s.1 fs sc told pre area ρ ρ' ε m under) (bytes_low m.space.floats (operand ρ' o))
 
--- a number extended to a word and cut to twice its width
-pub extended_cut : (w : Width) (n : ℕ)
-    → n < 2 ^ bits (width w)
-    → Doubles w (twice_of w)
-    → sign_extend (width w) (twice (width w)) n
-      ≡ sign_extend (width w) w64 n % 2 ^ bits (width (twice_of w))
-extended_cut Width.W8 n h k = elim (dec_lt n (2 ^ 7)) [
-  | yes l ↦ rw (extend_pos w8 w16 n l, extend_pos w8 w64 n l) omega
-  | no f ↦ rw (extend-neg w8 w16 n omega h omega, extend-neg w8 w64 n omega h omega) omega
-]
-extended_cut Width.W16 n h k = elim (dec_lt n (2 ^ 15)) [
-  | yes l ↦ rw (extend_pos w16 w32 n l, extend_pos w16 w64 n l) omega
-  | no f ↦ rw (extend-neg w16 w32 n omega h omega, extend-neg w16 w64 n omega h omega) omega
-]
-extended_cut Width.W32 n h k = elim (dec_lt n (2 ^ 31)) [
-  | yes l ↦ rw (extend_pos w32 w64 n l) omega
-  | no f ↦ rw (extend-neg w32 w64 n omega h omega) omega
-]
-extended_cut Width.W64 n h k = elim k [ ]
+pub holds_high : (w : Walk) (a : Operand) (r : Option Operand)
+    → Spread w VectorOp.ZipHigh Width.W8 a r
+    → is_some r ≡ true
+    → Wherever w (Holding a) λ area ρ m. HoldsBytes (operand ρ a)
+holds_high w a Option.none s e = absurd (false≢true e)
+holds_high w a (Option.some o) s e = λ fs sc told pre area ρ ρ' ε m under.
+    rw (s.1 fs sc told pre area ρ ρ' ε m under) (bytes_high m.space.floats (operand ρ' o))
 
-abbrev long_line : Narrow → Width → Operand → Line
-long_line x half o = record { op = long_op x; w = half; lhs = x.of; rhs = o }
+pub unzipped_found : (w : Walk) (u : Width) (low high o p : Operand)
+    → Spread w VectorOp.ZipLow u low (Option.some o)
+    → Spread w VectorOp.ZipHigh u high (Option.some p)
+    → o ≡ p
+    → Unzipped w u low high (Option.some o)
+unzipped_found w u low high o p first second same = (first.0,
+    λ fs sc told pre area ρ ρ' ε m under. (first.1 fs sc told pre.0 area ρ ρ' ε m under,
+      rw (← same) at (second.1 fs sc told pre.1 area ρ ρ' ε m under)))
 
-abbrev long_word : Narrow → Width → ℕ → Word
-long_word x half p area ρ m = some (result m.space.floats (long_op x) half (operand ρ x.of) p)
+pub undone_pack : (w : Walk) (l : Line) (v : Width) (r : Option Operand)
+    → l.op ≡ LaneOp.Vector VectorOp.Pack
+    → Doubles l.w v
+    → Unzipped w l.w l.lhs l.rhs r
+    → Undone w l r
+undone_pack w l v Option.none op d uz = tt
+undone_pack w l v (Option.some o) op d uz = (uz.0.0, λ fs sc told pre. uz.0.1 fs sc told pre.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let e = uz.1 fs sc told pre area ρ ρ' ε m under in
+      rw (op, e.0, e.1)
+        (pack_undone m.space.floats l.w v (operand ρ' o) d
+          ∙ mod-eq_of_lt (small_of o sc ρ' under.0.0 (uz.0.1 fs sc told pre.0))))
 
-pub Valued-long :
-    (w w₁ w₂ : Walk) (dest : Dest) (l : Line) (half : Width) (x : Narrow) (n : ℕ) (o : Reg)
-    (r : Operand)
-    → HalfOf l (Option.some half)
-    → NarrowOf w half l.lhs (Option.some x)
-    → Halved w half l.rhs (Option.some n)
-    → HeldIn w w₁ Dest.Fresh (Operand.Imm (n * units half % 2 ^ 64)) (Operand.Reg o)
-    → Valued w₁ w₂ dest
-        (Both x.of (Operand.Reg o))
-        (lanes_word (long_line x half (Operand.Reg o)))
-        r
-    → Valued w w₂ dest (Both l.lhs l.rhs) (lanes_word l) r
-Valued-long w w₁ w₂ dest l half x n o r h narrow number held V =
-    let p = n * units half % 2 ^ 64 in
-    let lo = Operand.Reg o in
-    let C =
-      Valued-then w w₁ w₂ dest (Holding (Operand.Imm p)) (Both x.of lo) (Holding x.of)
-        (operand_word (Operand.Imm p)) (lanes_word (long_line x half lo)) (long_word x half p) lo r
-        held.valued V
-        λ fs sc told pre. (omega,
-          λ g. ((Has-more sc _ (widen-Inside sc g.lines) x.of pre, g.result),
-            λ area ρ ρ' ε m under v e.
-              (_, refl, λ τ agrees at facts. rw (Agrees-Has sc ρ' τ x.of pre agrees, at) e))) in
-    let k : Doubles half (twice_of half) = subst (Doubles half) (sym h.2) h.1 in
-    let (small, d, fits, each, is) = number in
-    Valued-by w w₂ dest (Holding x.of) (Both l.lhs l.rhs) _ (lanes_word l) r C λ fs sc told pre.
-      (narrow.0.1 fs sc told pre.0,
-        λ area ρ ρ' ε m under v e.
-          let a = narrow.1 _ k fs sc told pre.0 area ρ ρ' ε m under in
-          let b : operand ρ' l.rhs ≡ spread true x.high half p =
-            each fs sc told pre.1 area ρ ρ' ε m under
-            ∙ sym (spread_splat true x.high half _ k n d small (is k) fits) in
-          let same : result m.space.floats (long_op x) half (operand ρ' x.of) p
-              ≡ result m.space.floats l.op l.w (operand ρ' l.lhs) (operand ρ' l.rhs) =
-            rw (h.0, ← h.2, a, b) (sym (long_product m.space.floats x.high half _ k _ _)) in
-          ap some same ∙ e)
+pub undone_narrow : (w : Walk) (l : Line) (v : Width) (r : Option Operand)
+    → l.op ≡ LaneOp.Vector VectorOp.Narrow
+    → Doubles l.w v
+    → Unzipped w l.w l.lhs l.rhs r
+    → Undone w l r
+undone_narrow w l v Option.none op d uz = tt
+undone_narrow w l v (Option.some o) op d uz = (uz.0.0, λ fs sc told pre. uz.0.1 fs sc told pre.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let e = uz.1 fs sc told pre area ρ ρ' ε m under in
+      rw (op, e.0, e.1)
+        (narrow_undone m.space.floats l.w v (operand ρ' o) d
+          ∙ mod-eq_of_lt (small_of o sc ρ' under.0.0 (uz.0.1 fs sc told pre.0))))
+
+pub undone_signed : (w : Walk) (l : Line) (o : Operand)
+    → l.op ≡ LaneOp.Vector VectorOp.PackSigned
+    → l.w ≡ Width.W16
+    → Unzipped w Width.W16 l.lhs l.rhs (Option.some o)
+    → Wherever w (Holding o) (λ area ρ m. HoldsBytes (operand ρ o))
+    → Undone w l (Option.some o)
+undone_signed w l o op is_width uz bytes = (uz.0.0, λ fs sc told pre. uz.0.1 fs sc told pre.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let has = uz.0.1 fs sc told pre.0 in
+      let e = uz.1 fs sc told pre area ρ ρ' ε m under in
+      rw (op, is_width, e.0, e.1)
+        (pack_signed_undone m.space.floats (operand ρ' o) (bytes fs sc told has area ρ ρ' ε m under)
+          ∙ mod-eq_of_lt (small_of o sc ρ' under.0.0 has)))
+
+-- a zip by 0 of a narrowing gives back the word that it took
+pub record Halved (w : Walk) (l both : Line) (o : Operand) : Type 0 where
+  pub width : l.w ≡ Width.W32
+  pub defined : Defined w l.lhs (Option.some both)
+  pub narrow : both.op ≡ LaneOp.Vector VectorOp.Narrow
+  pub both_width : both.w ≡ Width.W32
+  pub zero : IsWord w l.rhs 0
+  pub clear : ClearAbove w o
+
+pub undone_low : (w : Walk) (l both : Line)
+    → l.op ≡ LaneOp.Vector VectorOp.ZipLow
+    → Halved w l both both.lhs
+    → Undone w l (Option.some both.lhs)
+undone_low w l both op H = (H.defined.0.0, λ fs sc told pre. H.defined.0.1 fs sc told pre.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let z = H.zero fs sc told pre.1 area ρ ρ' ε m under in
+      let word =
+        rw (H.narrow, H.both_width) at (H.defined.2 fs sc told pre.0 area ρ ρ' ε m under) in
+      let high = H.clear fs sc told (H.defined.0.1 fs sc told pre.0) area ρ ρ' ε m under in
+      rw (op, H.width, word, z)
+        (narrowed_low m.space.floats (operand ρ' both.lhs) (operand ρ' both.rhs) omega))
+
+pub undone_high : (w : Walk) (l both : Line)
+    → l.op ≡ LaneOp.Vector VectorOp.ZipHigh
+    → Halved w l both both.rhs
+    → Undone w l (Option.some both.rhs)
+undone_high w l both op H = (H.defined.1.0, λ fs sc told pre. H.defined.1.1 fs sc told pre.0,
+    λ fs sc told pre area ρ ρ' ε m under.
+      let z = H.zero fs sc told pre.1 area ρ ρ' ε m under in
+      let word =
+        rw (H.narrow, H.both_width) at (H.defined.2 fs sc told pre.0 area ρ ρ' ε m under) in
+      let high = H.clear fs sc told (H.defined.1.1 fs sc told pre.0) area ρ ρ' ε m under in
+      rw (op, H.width, word, z)
+        (narrowed_high m.space.floats (operand ρ' both.lhs) (operand ρ' both.rhs) omega))
+
+-- a line that gives a word of its own operands
+pub Valued-undone : (w : Walk) (dest : Dest) (l : Line) (o : Operand)
+    → WalkOk w
+    → Undone w l (Option.some o)
+    → Valued w w dest (Both l.lhs l.rhs) (lanes_word l) o
+Valued-undone w dest l o ok u =
+    Valued-read w dest (Both l.lhs l.rhs) (lanes_word l) o ok u.0 λ fs sc told pre.
+      (u.1 fs sc told pre,
+        Gets-none (current w.version.nth ∷ fs) (lanes_word l) o λ area ρ ρ' ε m under v e.
+          sym (u.2 fs sc told pre area ρ ρ' ε m under) ∙ some-injective _ _ e)

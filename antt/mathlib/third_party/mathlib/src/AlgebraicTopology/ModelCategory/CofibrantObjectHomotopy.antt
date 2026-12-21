@@ -3,756 +3,790 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The homotopy category of cofibrant objects
+-- # Cylinders
 --
--- Let `C` be a model category. By using the right homotopy relation,
--- we introduce the homotopy category `CofibrantObject.HoCat C` of cofibrant objects
--- in `C`, and we define a cofibrant resolution functor
--- `CofibrantObject.HoCat.resolution : 𝒞 ⥤ CofibrantObject.HoCat C`.
+-- We introduce a notion of cylinder for an object `A : C` in a model category.
+-- It consists of an object `I`, a weak equivalence `π : I ⟶ A` equipped with two sections
+-- `i₀` and `i₁`. This notion shall be important in the definition of "left homotopies"
+-- in model categories.
+--
+-- ## Implementation notes
+--
+-- The most important definition in this file is `Cylinder A`. This structure
+-- extends another structure `Precylinder A` (which does not assume that `C`
+-- has a notion of weak equivalences, which can be interesting in situations
+-- where we have not yet obtained the model category axioms).
+--
+-- The good properties of cylinders are stated as classes `Cylinder.IsGood`
+-- and `Cylinder.IsVeryGood`.
+--
+-- The existence of very good cylinder objects in model categories is stated
+-- in the lemma `Cylinder.exists_very_good`.
 --
 -- ## References
 -- * [Daniel G. Quillen, Homotopical algebra][Quillen1967]
+-- * https://ncatlab.org/nlab/show/cylinder+object
 
 from mathlib.AlgebraicTopology.ModelCategory.Basic use
     ModelCategory, ModelCategory-category_with_cofibrations, ModelCategory-category_with_fibrations,
-    ModelCategory-category_with_weak_equivalences, ModelCategory-cm2, ModelCategory-cm3a,
-    ModelCategory-cm3c, ModelCategory-cm5b, ModelCategory-has_finite_colimits,
-    ModelCategory-has_finite_limits,
+    ModelCategory-category_with_weak_equivalences, ModelCategory-cm1b, ModelCategory-cm2,
+    ModelCategory-cm3a, ModelCategory-cm5b,
     ModelCategory-is_weak_factorization_system_cofibrations_trivial,
     ModelCategory-is_weak_factorization_system_trivial_cofibrations
-from mathlib.AlgebraicTopology.ModelCategory.Bifibrant use
-    CofibrantObject, CofibrantObjectᶜ, cofibrant_objects
 from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    CategoryWithWeakEquivalences, Cofibration-encodes, Fibration, Fibration-encodes,
-    ObjectProperty-FullSubcategory-category_with_weak_equivalences, WeakEquivalence,
-    WeakEquivalence-encodes, WeakEquivalence-mere, cofibrations, trivial_fibrations,
-    weak_equivalences
+    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences, Cofibration,
+    Fibration, WeakEquivalence, cofibrations, fibrations, trivial_fibrations, weak_equivalences
+use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
 from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    cofibration_i_cofibrations_trivial_fibrations, fibration_p_cofibrations_trivial_fibrations,
-    is_multiplicative_cofibrations, is_multiplicative_fibrations,
-    is_multiplicative_weak_equivalences, weak_equivalence_p_trivial_fibrations
-from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use IsCofibrant, IsCofibrantᵖ, IsFibrant
+    cofibration_comp, cofibration_i_cofibrations_trivial_fibrations,
+    fibration_p_cofibrations_trivial_fibrations, is_multiplicative_cofibrations,
+    is_multiplicative_weak_equivalences, is_stable_under_cobase_change_cofibrations,
+    is_stable_under_cobase_change_trivial_cofibrations, weak_equivalence_comp, weak_equivalence_id,
+    weak_equivalence_p_trivial_fibrations, weak_equivalence_pushout_inl
+from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use
+    IsCofibrant, IsFibrant, cofibration_inl_of_is_cofibrant, cofibration_inr_of_is_cofibrant
 use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsCofibrant
 use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsFibrant
-from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy use LeftHomotopyRel
-from mathlib.AlgebraicTopology.ModelCategory.PathObject use PathObject-weak_equivalence_ι
-from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy use RightHomotopyRel
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.LiftingProperties.Basic use sq_has_lift_of_has_lifting_property
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use HasBinaryProduct-of
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+    HasBinaryCoproduct, HasBinaryCoproduct-encodes, HasBinaryCoproduct-of, HasBinaryCoproducts,
+    codiag, coprod-braiding, coprod-braiding-hom, coprod-desc, coprod-desc-comp, coprod-hom_ext,
+    coprod-inl, coprod-inl-desc, coprod-inr, coprod-inr-desc, coprod-map, coprod-map-desc, ◌⨿⟨◌⟩◌
 from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteColimits-encodes, HasFiniteLimits-encodes, fintype_walking_pair
+    HasFiniteColimits-encodes, fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
+    has_finite_wide_pushouts_of_has_finite_limits
 from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
-    has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    initial-to, initial-to_comp, initial_is_initial, ⊥_
-from mathlib.CategoryTheory.Localization.Construction use
-    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
-use mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism
-from mathlib.CategoryTheory.Localization.Predicate use
-    CategoryTheory-Localization-Lifting-id, Functor-q_is_localization
-use mathlib.CategoryTheory.Localization.Predicate.AreEqualizedByLocalization
-use mathlib.CategoryTheory.Localization.Quotient.HomRel
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-complete_boolean_algebra
+    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPushout, HasPushout-encodes, HasPushout-of, pushout, pushout-condition, pushout-desc,
+    pushout-inl, pushout-inr
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasInitial, HasTerminal
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePushoutShape-category, WidePushoutShape-coded
 from mathlib.CategoryTheory.MorphismProperty.Composition use
     MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition,
     MorphismProperty-IsMultiplicative-to_contains_identities,
     MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-from mathlib.CategoryTheory.MorphismProperty.Retract use MorphismProperty-respects_iso
-use mathlib.CategoryTheory.NatIso.NatTrans
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
 use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Quotient use
-    CategoryTheory-Quotient-category, CategoryTheory-Quotient-coded,
-    CategoryTheory-Quotient-full_functor, HomRel
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
 from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Function.Basic.Bijective
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, fun_ext⁻, in_all₃, in_all₄, in_eq, in_exists, nonempty_elim, obtain,
-    out_ex, refl, sym, via, witness₃, ⇑, ⇓, ∃, ∃₃, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
-from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteSemilatticeInf-to_partial_order, Finite-of_fintype, PEmpty-coded, Surjective, le_refl
+    Coded, El, Enc, Mere, Nonempty, ap, by_fields, by_prf, dec, enc, in_eq, law, obtain, out_eq,
+    recode, refl, subst, sym, Σ_coded, Ω, ∃, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use Finite-of_fintype, PEmpty-coded
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete-coded,
-    FullSubcategoryᶜ, Functor-category, Functor-coded, IsIso,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, as_iso, cancel_Epi,
-    discrete_category, has_limit_of_has_limits_of_shape, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+    Category, Category-to_category_struct, CategoryStruct-comp, Discrete-coded, FullSubcategoryᶜ,
+    HasColimit-encodes, ObjectProperty-FullSubcategory-category, Quiver-Hom-coded,
+    WalkingPair-coded, colimit-ι-desc, discrete_category, has_colimit_of_has_colimits_of_shape,
+    ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
-
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Quotient.CategoryTheory use Quotient
-
-  pub mod HomRel where
-    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.HomRel use
-        CompClosure-eq_self, IsStableUnderPostcomp, IsStableUnderPrecomp
-
-    pub mod IsStableUnderPostcomp where
-      pub from mathlib.CategoryTheory.Quotient.CategoryTheory.HomRel.IsStableUnderPostcomp use mk
-
-    pub mod IsStableUnderPrecomp where
-      pub from mathlib.CategoryTheory.Quotient.CategoryTheory.HomRel.IsStableUnderPrecomp use mk
-
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        inverts, lift_nat_iso
-
-  pub mod Quotient where
-    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use
-        category, coded, full_functor, functor, functor-hom_rel-eq-CompClosure-EqvGen, lift,
-        nat_iso_lift, sound
-    unfoldable pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use comp
-
-pub mod CofibrantObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Bifibrant.CofibrantObject use
-      WeakEquivalence-hom_mk_iff, hom_mk, hom_mk-hom_mk, is_cofibrant_obj_cofibrant_objects, mk, ι
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Quotient.Functor use hom_rel_iff
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, iso_whisker_right, whisker_right
-
-mod InducedCategory where
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.InducedCategory.InducedCategory.Hom use mk
-
-mod Lean where
-  pub from mathlib.Core.Core.Lean use Equivalence
-
-  pub mod Equivalence where
-    pub from mathlib.Logic.Relation.Lean.Equivalence use EqvGen-eq, comap
-
-mod LeftHomotopyClass where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Homotopy.LeftHomotopyClass use
-      postcomp-Bijective_of_Fibration_of_WeakEquivalence
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyClass use mk-eq-mk_iff
-  unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyClass use
-      mk, postcomp
-
-mod LeftHomotopyRel where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Homotopy.LeftHomotopyRel use right_homotopy_rel
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyRel use refl
+mod IsPushout where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
+      of_coprod-inl_with_id, of_top
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
+      flip, of_HasPushout
+mod Limits where
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits use span
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image_iff, le_def
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative-to_contains_identities
+      ContainsIdentities, HasTwoOutOfThreeProperty,
+      HasTwoOutOfThreeProperty-to_is_stable_under_composition,
+      IsMultiplicative-to_contains_identities, IsStableUnderComposition, comp-mem
   pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
       MapFactorizationData, factorization_data
-  pub from mathlib.CategoryTheory.MorphismProperty.Quotient.MorphismProperty use
-      HasQuotient, eq-inverse_image-quotient_functor, quotient, quotient_iff
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      IsStableUnderCobaseChange, of_IsPushout
 
-  pub mod HasQuotient where
-    pub from mathlib.CategoryTheory.MorphismProperty.Quotient.MorphismProperty.HasQuotient use mk
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        fold, «unfold»
+  pub mod MapFactorizationData where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
+        fac
 
-mod PathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject use is_cofibrant_p
-
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PathObject.RightHomotopy use
-        WeakEquivalence-iff
-
-mod PrepathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PrepathObject use ι-p₀, ι-p₁
-
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PrepathObject.RightHomotopy use
-        h₀, h₁
-
-mod RightHomotopyRel where
-  pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.RightHomotopyRel use
-      equivalence, exists_very_good_PathObject, postcomp, precomp
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 mod WeakEquivalence where
   pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence use
-      iff, iff_of_ObjectProperty
+      coded
   pub from mathlib.AlgebraicTopology.ModelCategory.Instances.WeakEquivalence use
-      postcomp_iff, precomp_iff
+      of_postcomp_of_fac, of_precomp
 
-pub mod CofibrantObject where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- The right homotopy relation on the category of cofibrant objects.
-    unfoldable pub hom_rel {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ → HomRel ((CofibrantObjectᶜ 𝒞) ᵠ)
-    hom_rel 𝒞 x x' f g = RightHomotopyRel 𝒞 x.obj x'.obj (⇓ f).hom (⇓ g).hom
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-      pub hom_rel_iff_RightHomotopyRel :
-          {X Y : CofibrantObject 𝒞} {f g : X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Y}
-          → El (hom_rel 𝒞 X Y f g) ↔ El (RightHomotopyRel 𝒞 X.obj Y.obj (⇓ f).hom (⇓ g).hom)
-      unfolding hom_rel
-      hom_rel_iff_RightHomotopyRel = Iff.rfl
+-- A precylinder for `A : C` is the data of a morphism
+-- `π : I ⟶ A` equipped with two sections.
+pub record Precylinder {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (A : C) : Type (ℓ ⊔ κ) where
+  -- the underlying object of a (pre)cylinder
+  pub I : C
+  -- the first "inclusion" in the (pre)cylinder
+  pub i₀ : A ⟶⟨ 𝒞 ⟩ I
+  -- the second "inclusion" in the (pre)cylinder
+  pub i₁ : A ⟶⟨ 𝒞 ⟩ I
+  -- the codiagonal of the (pre)cylinder
+  pub π : I ⟶⟨ 𝒞 ⟩ A
+  pub i₀_π' : i₀ ≫⟨ 𝒞 ⟩ π ≐ 𝟙⟨ 𝒞 ⟩ A
+  pub i₁_π' : i₁ ≫⟨ 𝒞 ⟩ π ≐ 𝟙⟨ 𝒞 ⟩ A
 
-      instance pub is_stable_under_postcomp_hom_rel :
-          CategoryTheory.HomRel.IsStableUnderPostcomp (hom_rel 𝒞)
-      unfolding CategoryStruct-comp hom_rel
-      is_stable_under_postcomp_hom_rel =
-          CategoryTheory.HomRel.IsStableUnderPostcomp.mk λ X _ _ _ _ x h.
-            RightHomotopyRel.postcomp ⦃cofX = is_cofibrant_obj_cofibrant_objects ⦃iniC = _⦄ X⦄ h
-              (⇓ x).hom
+pub mod Precylinder where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {A : C} → Coded (Precylinder 𝒞 A)
+  coded =
+      by_fields (_ × (_ × (_ × (_ × (_ × _)))))
+        (λ s. (s.I, (s.i₀, (s.i₁, (s.π, (s.i₀_π', s.i₁_π'))))))
+        (λ t. record {
+          I = t.0;
+          i₀ = t.1.0;
+          i₁ = t.1.1.0;
+          π = t.1.1.1.0;
+          i₀_π' = t.1.1.1.1.0;
+          i₁_π' = t.1.1.1.1.1;
+        })
+        λ _. Id.refl
 
-      instance pub is_stable_under_precomp_hom_rel :
-          CategoryTheory.HomRel.IsStableUnderPrecomp (hom_rel 𝒞)
-      unfolding CategoryStruct-comp hom_rel
-      is_stable_under_precomp_hom_rel =
-          CategoryTheory.HomRel.IsStableUnderPrecomp.mk
-            λ _ _ _ x _ _ h. RightHomotopyRel.precomp h (⇓ x).hom
+  abbrev pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A : C} (I : C) (i₀ i₁ : A ⟶⟨ 𝒞 ⟩ I) (π : I ⟶⟨ 𝒞 ⟩ A)
+      (i₀_π : i₀ ≫ π ≐ 𝟙⟨ 𝒞 ⟩ A) (i₁_π : i₁ ≫ π ≐ 𝟙⟨ 𝒞 ⟩ A)
+      → Precylinder 𝒞 A
+  mk I i₀ i₁ π i₀_π i₁_π = record { I = I; i₀ = i₀; i₁ = i₁; π = π; i₀_π' = i₀_π; i₁_π' = i₁_π }
 
-      pub hom_rel-Equivalence_of_IsFibrant-tgt :
-          {X Y : CofibrantObject 𝒞} ⦃fibY : IsFibrant 𝒞 Y.obj⦄
-          → Lean.Equivalence λ (x₁ x₂ : X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Y). hom_rel 𝒞 X Y x₁ x₂
-      unfolding hom_rel cofibrant_objects
-      hom_rel-Equivalence_of_IsFibrant-tgt =
-          Lean.Equivalence.comap (RightHomotopyRel.equivalence _ _) λ f. (⇓ f).hom
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : C}
+      (p : Precylinder 𝒞 A) where
+    pub i₀-π : p.i₀ ≫ p.π ≡ 𝟙⟨ 𝒞 ⟩ A
+    i₀-π = dec p.i₀_π'
 
-    -- The homotopy category of cofibrant objects.
-    abbrev pub HoCat {κ} : (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ → Type ℓ
-    HoCat 𝒞 = CategoryTheory.Quotient (hom_rel 𝒞)
+    pub i₁-π : p.i₁ ≫ p.π ≡ 𝟙⟨ 𝒞 ⟩ A
+    i₁-π = dec p.i₁_π'
 
-  pub mod HoCat where
-    abbrev pub coded {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃modelC : ModelCategory 𝒞⦄
-        → Coded (HoCat 𝒞)
-    coded = CategoryTheory.Quotient.coded
+    pub i₀-π_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → p.i₀ ≫ p.π ≫ h ≡ h
+    i₀-π_assoc h = rw (← Category.assoc, i₀-π, Category.id-comp)
 
-  -- The quotient functor from the category of cofibrant objects to its
-  -- homotopy category.
-  abbrev pub to_ho_cat {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄
-      → CofibrantObjectᶜ 𝒞 ⥤ CategoryTheory.Quotient.category (hom_rel 𝒞)
-  to_ho_cat 𝒞 = CategoryTheory.Quotient.functor (hom_rel 𝒞)
+    pub i₁-π_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → p.i₁ ≫ p.π ≫ h ≡ h
+    i₁-π_assoc h = rw (← Category.assoc, i₁-π, Category.id-comp)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub to_ho_cat-obj-Surjective : Surjective (to_ho_cat 𝒞).obj
-    to_ho_cat-obj-Surjective = Surjective.fold λ x. ∣ (x.as', refl) ∣₁
+  -- The precylinder object obtained by switching the two inclusions.
+  abbrev pub symm {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A : C} (P : Precylinder 𝒞 A) → Precylinder 𝒞 A
+  symm P = record P { i₀ = P.i₁; i₁ = P.i₀; i₀_π' = P.i₁_π'; i₁_π' = P.i₀_π' }
 
-    instance pub full_ho_cat_to_ho_cat : Functor.Full (to_ho_cat 𝒞)
-    full_ho_cat_to_ho_cat = CategoryTheory.Quotient.full_functor (hom_rel 𝒞)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {A : C} (P : Precylinder 𝒞 A) where
+      pub symm_π : (symm P).π ≡ P.π
+      symm_π = refl
 
-    pub to_ho_cat-map-eq :
-        {X Y : CofibrantObject 𝒞} {f g : X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Y} (h : El (hom_rel 𝒞 X Y f g))
-        → to_ho_cat 𝒞 $₁ f ≡ to_ho_cat 𝒞 $₁ g
-    to_ho_cat-map-eq h = CategoryTheory.Quotient.sound (hom_rel 𝒞) h
+      pub symm_i₁ : (symm P).i₁ ≡ P.i₀
+      symm_i₁ = refl
 
-    pub to_ho_cat-map-eq_iff :
-        {X Y : CofibrantObject 𝒞} ⦃fibY : IsFibrant 𝒞 Y.obj⦄ (f g : X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Y)
-        → to_ho_cat 𝒞 $₁ f ≡ to_ho_cat 𝒞 $₁ g ↔ El (hom_rel 𝒞 X Y f g)
-    to_ho_cat-map-eq_iff f g = Iff.trans (Iff.symm (Functor.hom_rel_iff _ f g)) (
-        Iff.trans (CategoryTheory.Quotient.functor-hom_rel-eq-CompClosure-EqvGen _ f g) (
-          rw (CategoryTheory.HomRel.CompClosure-eq_self _,
-              fun_ext⁻
-                (fun_ext⁻ (Lean.Equivalence.EqvGen-eq hom_rel-Equivalence_of_IsFibrant-tgt) f) g)
-            Iff.rfl))
+      pub symm_I : (symm P).I ≡ P.I
+      symm_I = refl
 
-    instance pub has_quotient_weak_equivalences_hom_rel :
-        MorphismProperty.HasQuotient (weak_equivalences (CofibrantObjectᶜ 𝒞)) (hom_rel 𝒞)
-    unfolding hom_rel RightHomotopyRel
-    has_quotient_weak_equivalences_hom_rel = MorphismProperty.HasQuotient.mk λ _ _ f g h.
-        simp (← WeakEquivalence.iff, WeakEquivalence.iff_of_ObjectProperty)
-          (obtain (out_ex h) λ P h. nonempty_elim h (
-            PathObject.RightHomotopy.WeakEquivalence-iff P
-              ⦃ciC = MorphismProperty.IsMultiplicative-to_contains_identities
-                ⦃i = is_multiplicative_weak_equivalences C⦄⦄))
+      pub symm_i₀ : (symm P).i₀ ≡ P.i₁
+      symm_i₀ = refl
 
-  pub mod HoCat where
-    instance abbrev pub category_with_weak_equivalences {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-        → CategoryWithWeakEquivalences (CategoryTheory.Quotient.category (hom_rel 𝒞))
-    category_with_weak_equivalences ⦃𝒞⦄ ⦃modelC⦄ =
-        let instance imodelC = dec {P = HasFiniteColimits 𝒞} modelC.cm1b in
-        record {
-          weak_equivalences =
-              MorphismProperty.quotient
-                (weak_equivalences (FullSubcategoryᶜ 𝒞 (cofibrant_objects 𝒞))) (hom_rel 𝒞);
-        }
+    mod _ {A : C} (P P' : Precylinder 𝒞 A) ⦃pusPP' : HasPushout P.i₁ P'.i₀⦄ where
+      pub trans-i₀-π :
+          (P.i₀ ≫ pushout-inl P.i₁ P'.i₀)
+            ≫ pushout-desc P.π P'.π (unfold law in in_eq (rw (i₁-π, i₀-π)))
+          ≐ 𝟙⟨ 𝒞 ⟩ A
+      trans-i₀-π = in_eq (
+          Category.assoc P.i₀ (pushout-inl P.i₁ P'.i₀)
+            (pushout-desc P.π P'.π (in_eq (rw (i₁-π, i₀-π))))
+          ∙ (simp (
+              colimit-ι-desc ⦃colF = dec pusPP'.out⦄
+                (PushoutCocone.mk {f = P.i₁} {g = P'.i₀} P.π P'.π (in_eq (rw (i₁-π, i₀-π))))
+                WalkingSpan.left))
+          ∙ i₀-π P)
 
-  from HoCat use category_with_weak_equivalences as HoCat-category_with_weak_equivalences
+      pub trans-i₁-π :
+          (P'.i₁ ≫ pushout-inr P.i₁ P'.i₀)
+            ≫ pushout-desc P.π P'.π (unfold law in in_eq (rw (i₁-π, i₀-π)))
+          ≐ 𝟙⟨ 𝒞 ⟩ A
+      trans-i₁-π = in_eq (
+          Category.assoc P'.i₁ (pushout-inr P.i₁ P'.i₀)
+            (pushout-desc P.π P'.π (in_eq (rw (i₁-π, i₀-π))))
+          ∙ (simp (
+              colimit-ι-desc ⦃colF = dec pusPP'.out⦄
+                (PushoutCocone.mk {f = P.i₁} {g = P'.i₀} P.π P'.π (in_eq (rw (i₁-π, i₀-π))))
+                WalkingSpan.right))
+          ∙ i₁-π P')
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub WeakEquivalence-to_ho_cat-map_iff {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : CofibrantObject 𝒞}
-        (f : X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Y)
-        → WeakEquivalence (to_ho_cat 𝒞 $₁ f) ↔ WeakEquivalence f
-    unfolding weak_equivalences
-    WeakEquivalence-to_ho_cat-map_iff f =
-        Iff.trans (WeakEquivalence.iff _)
-          (Iff.trans (MorphismProperty.quotient_iff _ _ f) (Iff.symm (WeakEquivalence.iff f)))
+      -- The gluing of two precylinders.
+      abbrev pub trans : Precylinder 𝒞 A
+      trans = record {
+        I = pushout P.i₁ P'.i₀;
+        i₀ = P.i₀ ≫ pushout-inl P.i₁ P'.i₀;
+        i₁ = P'.i₁ ≫ pushout-inr P.i₁ P'.i₀;
+        π = pushout-desc P.π P'.π (in_eq w);
+        i₀_π' = trans-i₀-π;
+        i₁_π' = trans-i₁-π;
+      }
+        where
+          w : P.i₁ ≫ P.π ≡ P'.i₀ ≫ P'.π
+          w = rw (i₁-π, i₀-π)
 
-    -- The functor `CofibrantObject C ⥤ HoCat C`, considered as a localizer morphism.
-    unfoldable pub to_ho_cat_localizer_morphism {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄
-        → LocalizerMorphism
-            (weak_equivalences (CofibrantObjectᶜ 𝒞))
-            (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞)))
-    to_ho_cat_localizer_morphism 𝒞 = record {
-      functor = to_ho_cat 𝒞;
-      map' =
-          unfold ◌≤ᵖ◌ in
-          in_all₄ λ _ _ _ h. grind only (MorphismProperty.inverse_image_iff, WeakEquivalence.iff,
-            WeakEquivalence-to_ho_cat-map_iff, simp (← WeakEquivalence.iff) at h);
-    }
+      pub trans_i₀ : trans.i₀ ≡ P.i₀ ≫ pushout-inl P.i₁ P'.i₀
+      trans_i₀ = refl
 
-  pub factors_through_localization {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      → HomRel.FactorsThroughLocalization (hom_rel 𝒞) (weak_equivalences (CofibrantObjectᶜ 𝒞))
-  unfolding hom_rel
-  factors_through_localization C ⦃𝒞⦄ ⦃modelC⦄ =
-      let instance imodelC =
-        has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-      HomRel.FactorsThroughLocalization.fold λ X.
-        let instance iX = is_cofibrant_obj_cofibrant_objects X in
-        λ Y.
-          let instance iY = is_cofibrant_obj_cofibrant_objects Y in
-          let L =
-            MorphismProperty.Q (weak_equivalences (FullSubcategoryᶜ 𝒞 (cofibrant_objects 𝒞))) in
-          λ f g h. obtain (RightHomotopyRel.exists_very_good_PathObject h) λ P (left, right).
-            nonempty_elim right λ h.
-              (AreEqualizedByLocalization.iff L _ _ _).1
-                let c = PathObject.is_cofibrant_p P ⦃vgP = left⦄ in
-                  let s₂ = L $₁ hom_mk ⦃cofX = c⦄ P.p₀ in
-                  let s₃ = L $₁ hom_mk ⦃cofX = c⦄ P.p₁ in
-                  let m₀ = hom_mk ⦃cofY = c⦄ P.ι in
-                  let m₁ = hom_mk ⦃cofY = c⦄ h.h in
-                  let m₂ = hom_mk ⦃cofX = c⦄ P.p₀ in
-                  let m₃ = hom_mk ⦃cofX = c⦄ P.p₁ in
-                  let this : s₂ ≡ s₃ =
-                    let Lι = L $₁ m₀ in
-                    let this' : IsIso Lι =
-                      MorphismProperty.IsInvertedBy.unfold
-                        (CategoryTheory.Localization.inverts L
-                          (weak_equivalences (FullSubcategoryᶜ 𝒞 (cofibrant_objects 𝒞))))
-                        (mk 𝒞 Y.obj) (mk 𝒞 P.P ⦃cofX = c⦄) m₀
-                        ((WeakEquivalence.iff m₀).0 (
-                          (WeakEquivalence-hom_mk_iff ⦃cofY = c⦄ P.ι).1
-                            (PathObject-weak_equivalence_ι P))) in
-                    let e₀ : m₀ ≫ m₂ ≡ m₀ ≫ m₃ =
-                      hom_mk-hom_mk ⦃cofY = c⦄ P.ι P.p₀
-                      ∙ ap hom_mk (
-                          PrepathObject.ι-p₀ P.to_prepath_object
-                          ∙ sym (PrepathObject.ι-p₁ P.to_prepath_object))
-                      ∙ sym (hom_mk-hom_mk ⦃cofY = c⦄ P.ι P.p₁) in
-                    (cancel_Epi Lι
-                        ⦃epif = epi_of_effective_epi Lι
-                          ⦃eef = effective_epi_of_is_iso Lι ⦃isof = this'⦄⦄⦄).0
-                      (sym (Functor.map-comp L m₀ m₂)
-                        ∙ ap (λ k. L $₁ k) e₀
-                        ∙ Functor.map-comp L m₀ m₃) in
-                  let a : f ≡ m₁ ≫ m₂ = sym (
-                    hom_mk-hom_mk ⦃cofY = c⦄ h.h P.p₀
-                    ∙ ap hom_mk (PrepathObject.RightHomotopy.h₀ h)) in
-                  let b : g ≡ m₁ ≫ m₃ = sym (
-                    hom_mk-hom_mk ⦃cofY = c⦄ h.h P.p₁
-                    ∙ ap hom_mk (PrepathObject.RightHomotopy.h₁ h)) in
-                  ap (λ k. L $₁ k) a
-                  ∙ Functor.map-comp L m₁ m₂
-                  ∙ ap (λ k. L $₁ m₁ ≫ k) this
-                  ∙ sym (Functor.map-comp L m₁ m₃)
-                  ∙ ap (λ k. L $₁ k) (sym b)
+      pub trans_π : trans.π ≡ pushout-desc P.π P'.π unfold law in in_eq (rw (i₁-π, i₀-π))
+      trans_π = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    instance pub is_localized_equivalence_ho_cat :
-        LocalizerMorphism.IsLocalizedEquivalence (to_ho_cat_localizer_morphism 𝒞)
-    unfolding to_ho_cat_localizer_morphism LocalizerMorphism.of_eq weak_equivalences
-    is_localized_equivalence_ho_cat =
-        HomRel.FactorsThroughLocalization.is_localized_equivalence (factors_through_localization C)
-          (in_eq (MorphismProperty.eq-inverse_image-quotient_functor _ _))
+      pub trans_i₁ : trans.i₁ ≡ P'.i₁ ≫ pushout-inr P.i₁ P'.i₀
+      trans_i₁ = refl
 
-    pub is_localization_comp_ho {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-        (L : CategoryTheory.Quotient.category (hom_rel 𝒞) ⥤ 𝒟)
-        ⦃locLC : Functor.IsLocalization L
-          (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞)))⦄
-        → Functor.IsLocalization (to_ho_cat 𝒞 ⋙ L) (weak_equivalences (CofibrantObjectᶜ 𝒞))
-    unfolding to_ho_cat_localizer_morphism
-    is_localization_comp_ho L =
-        LocalizerMorphism.IsLocalizedEquivalence.is_localization (to_ho_cat_localizer_morphism 𝒞) L
+      pub trans_I : trans.I ≡ pushout P.i₁ P'.i₀
+      trans_I = refl
 
-  pub mod HoCat where
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      pub exists_resolution {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ (X : C)
-          → ∃₃ λ (X' : C) (_ : El (IsCofibrantᵖ 𝒞 X')) (p : X' ⟶⟨ 𝒞 ⟩ X).
-            Fibration p × WeakEquivalence p
-      exists_resolution ⦃𝒞⦄ ⦃modelC⦄ X =
-          let instance imodelC =
-            has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-          let h : MorphismProperty.MapFactorizationData (cofibrations 𝒞) (trivial_fibrations 𝒞)
-              (initial-to 𝒞 X) =
-            MorphismProperty.factorization_data (cofibrations 𝒞) (trivial_fibrations 𝒞) (⊥_ 𝒞) X
-              (initial-to 𝒞 X) in
-          witness₃ h.Z
-            (rw (IsCofibrant.iff_of_IsInitialᵖ h.i (initial_is_initial 𝒞))
-              (enc (cofibration_i_cofibrations_trivial_fibrations C _ h)))
-            h.p (fibration_p_cofibrations_trivial_fibrations C _ h,
-              weak_equivalence_p_trivial_fibrations C _ h)
+    mod _ {A : C} (P : Precylinder 𝒞 A) ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ where
+      -- the map from the coproduct of two copies of `A` to `P.I`, when `P` is
+      -- a cylinder object for `A`. `P` shall be a *good* cylinder object
+      -- when this morphism is a cofibration.
+      unfoldable pub i : A ⨿⟨ 𝒞 ⟩ A ⟶⟨ 𝒞 ⟩ P.I
+      i = coprod-desc P.i₀ P.i₁
 
-      -- Given `X : C`, this is a cofibrant object `X'` equipped with a
-      -- trivial fibration `X' ⟶ X` (see `CofibrantObject.HoCat.p_resolution_obj`).
-      unfoldable pub resolution_obj {κ} :
-          (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ (X : C) → C
-      resolution_obj 𝒞 X = Exists.choose (enc (exists_resolution ⦃𝒞 = 𝒞⦄ X))
+      pub inl-i : coprod-inl 𝒞 ≫ i ≡ P.i₀
+      unfolding CategoryStruct-comp i
+      inl-i = simp colimit-ι-desc
 
-  instance pub is_cofibrant_resolution_obj {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ (X : C)
-      → IsCofibrant 𝒞 (HoCat.resolution_obj 𝒞 X)
-  unfolding HoCat.resolution_obj
-  is_cofibrant_resolution_obj ⦃𝒞⦄ X =
-      dec (Exists.choose (Exists.choose_spec (enc (HoCat.exists_resolution ⦃𝒞 = 𝒞⦄ X))))
+      pub inl-i_assoc : {Z : C} (h : P.I ⟶⟨ 𝒞 ⟩ Z) → coprod-inl 𝒞 ≫ i ≫ h ≡ P.i₀ ≫ h
+      inl-i_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' inl-i h
 
-  pub mod HoCat where
-    -- This is a trivial fibration `resolution_obj 𝒞 X ⟶ X` where
-    -- `resolution_obj 𝒞 X` is a choice of a cofibrant resolution of `X`.
-    unfoldable pub p_resolution_obj {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ (X : C)
-        → resolution_obj 𝒞 X ⟶⟨ 𝒞 ⟩ X
-    unfolding resolution_obj
-    p_resolution_obj 𝒞 X = Exists.choose (Exists.choose_spec (Exists.choose_spec (in_exists (
-        out_ex (enc (exists_resolution ⦃𝒞 = 𝒞⦄ X))))))
+      pub inr-i : coprod-inr 𝒞 ≫ i ≡ P.i₁
+      unfolding CategoryStruct-comp i
+      inr-i = simp colimit-ι-desc
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    instance pub fibration_p_resolution_obj : (X : C) → Fibration (HoCat.p_resolution_obj 𝒞 X)
-    unfolding HoCat.p_resolution_obj
-    fibration_p_resolution_obj X = dec (
-        Exists.choose_spec
-          (Exists.choose_spec (Exists.choose_spec (enc (HoCat.exists_resolution ⦃𝒞 = 𝒞⦄ X)))) ⬝₀)
+      pub inr-i_assoc : {Z : C} (h : P.I ⟶⟨ 𝒞 ⟩ Z) → coprod-inr 𝒞 ≫ i ≫ h ≡ P.i₁ ≫ h
+      inr-i_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' inr-i h
 
-    instance pub weak_equivalence_p_resolution_obj :
-        (X : C) → WeakEquivalence (HoCat.p_resolution_obj 𝒞 X)
-    unfolding HoCat.p_resolution_obj
-    weak_equivalence_p_resolution_obj X = dec (
-        Exists.choose_spec
-          (Exists.choose_spec (Exists.choose_spec (enc (HoCat.exists_resolution ⦃𝒞 = 𝒞⦄ X)))) ⬝₁)
+    mod _ {A : C} (P : Precylinder 𝒞 A) ⦃bcC : HasBinaryCoproducts 𝒞⦄ where
+      pub symm_i : i (symm P) ≡ (coprod-braiding 𝒞 A A).hom ≫ i P
+      unfolding i
+      symm_i = rw (coprod-braiding-hom A A, coprod-desc-comp, inr-i P, inl-i P) refl
 
-    instance pub is_fibrant_resolution_obj :
-        (X : C) ⦃fibX : IsFibrant 𝒞 X⦄ → IsFibrant 𝒞 (HoCat.resolution_obj 𝒞 X)
-    is_fibrant_resolution_obj X = IsFibrant.of_Fibration (HoCat.p_resolution_obj _ X)
+      pub symm_i_assoc : {Z : C} (h : (symm P).I ⟶⟨ 𝒞 ⟩ Z)
+          → i (symm P) ≫ h ≡ ((coprod-braiding 𝒞 A A).hom ≫ i P) ≫ h
+      symm_i_assoc h = Reassoc.eq-whisker' symm_i h
 
-  pub mod HoCat where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-        {X : C} where
-      mod _ {Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
-        pub exists_resolution-map : ∃ λ (g : resolution_obj 𝒞 X ⟶⟨ 𝒞 ⟩ resolution_obj 𝒞 Y).
-            g ≫ p_resolution_obj 𝒞 Y ≡ p_resolution_obj 𝒞 X ≫ f
-        exists_resolution-map =
-            let instance imodelC =
-              has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-            let R = resolution_obj 𝒞 in
-            let p = p_resolution_obj 𝒞 in
-            let instance iY =
-              modelC.cm4b _ (R X) (R Y) Y (initial-to 𝒞 (R X)) (p Y) (is_cofibrant_resolution_obj X)
-                (fibration_p_resolution_obj Y) (weak_equivalence_p_resolution_obj Y) in
-            let sq : CommSq (initial-to 𝒞 (R Y)) (initial-to 𝒞 (R X)) (p Y) (p X ≫ f) =
-              CommSq.mk (in_eq (rw (initial-to_comp (p Y), initial-to_comp))) in
-            ∣ (CommSq.lift sq, CommSq.fac_right sq) ∣₁
-
-        -- A lifting of a morphism `f : X ⟶ Y` on cofibrant resolutions.
-        -- (This is functorial only up to homotopy, see `CofibrantObject.HoCat.resolution`.)
-        unfoldable pub resolution_map : resolution_obj 𝒞 X ⟶⟨ 𝒞 ⟩ resolution_obj 𝒞 Y
-        resolution_map = Exists.choose (enc exists_resolution-map)
-
-        pub resolution_map_fac : resolution_map ≫ p_resolution_obj 𝒞 Y ≡ p_resolution_obj 𝒞 X ≫ f
-        unfolding resolution_map
-        resolution_map_fac = dec (Exists.choose_spec (enc exists_resolution-map))
-
-        pub resolution_map_fac_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-            → resolution_map ≫ p_resolution_obj 𝒞 Y ≫ h ≡ p_resolution_obj 𝒞 X ≫ f ≫ h
-        resolution_map_fac_assoc h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' resolution_map_fac h
-            ∙ Category.assoc _ _ h
-
-        pub WeakEquivalence-resolution_map_iff : WeakEquivalence resolution_map ↔ WeakEquivalence f
-        WeakEquivalence-resolution_map_iff =
-            Iff.trans (Iff.symm (WeakEquivalence.postcomp_iff _ (p_resolution_obj _ Y)))
-              (rw resolution_map_fac (WeakEquivalence.precomp_iff _ f))
-
-      pub resolution_obj-hom_ext :
-          ⦃cofX : IsCofibrant 𝒞 X⦄ {Y : C} {f g : X ⟶⟨ 𝒞 ⟩ resolution_obj 𝒞 Y}
-          (h : El (LeftHomotopyRel 𝒞 X Y (f ≫ p_resolution_obj 𝒞 Y) (g ≫ p_resolution_obj 𝒞 Y)))
-          → to_ho_cat 𝒞 $₁ hom_mk f ≡ to_ho_cat 𝒞 $₁ hom_mk g
-      unfolding LeftHomotopyClass.mk LeftHomotopyClass.postcomp
-      resolution_obj-hom_ext {Y} {f} {g} h = to_ho_cat-map-eq (hom_rel_iff_RightHomotopyRel.1 (
-          LeftHomotopyRel.right_homotopy_rel (
-            (LeftHomotopyClass.mk-eq-mk_iff f g).0 (
-              Injective.unfold
-                (Bijective.injective (
-                  LeftHomotopyClass.postcomp-Bijective_of_Fibration_of_WeakEquivalence X
-                    (p_resolution_obj _ Y)))
-                _ _ ((LeftHomotopyClass.mk-eq-mk_iff _ _).1 h)))))
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ where
-      -- A cofibrant resolution functor from a model category to the homotopy category
-      -- of cofibrant objects.
-      abbrev pub resolution : 𝒞 ⥤ CategoryTheory.Quotient.category (hom_rel 𝒞)
-      resolution =
-          let instance i𝒞 = 𝒞 in
-          let instance imodelC =
-            has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-          record {
-            obj = λ X. (to_ho_cat 𝒞).obj (mk 𝒞 (resolution_obj 𝒞 X));
-            map = λ _ _ f. to_ho_cat 𝒞 $₁ hom_mk (resolution_map f);
-            map_id' =
-                unfold CategoryStruct-id in
-                λ X. rw (← Functor.map-id (to_ho_cat 𝒞) _) (
-                  in_eq (resolution_obj-hom_ext (
-                    simp (resolution_map_fac, Category.comp-id, Category.id-comp)
-                      (LeftHomotopyRel.refl (p_resolution_obj 𝒞 X)))));
-            map_comp' =
-                unfold CategoryStruct-comp in
-                λ X₁ _ _ f g. rw (← Functor.map-comp (to_ho_cat 𝒞)) (
-                  in_eq (resolution_obj-hom_ext (
-                    rw (resolution_map_fac, Category.assoc, resolution_map_fac, ← Category.assoc,
-                        ← Category.assoc, resolution_map_fac)
-                      (LeftHomotopyRel.refl _))));
-          }
-
-      -- The cofibrant resolution functor `resolution`, as a localizer morphism.
-      unfoldable pub localizer_morphism_resolution :
-          let instance i𝒞 = 𝒞 in
-          LocalizerMorphism
-            (weak_equivalences 𝒞)
-            (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞)))
-      localizer_morphism_resolution = record {
-        functor = resolution;
-        map' = (MorphismProperty.le_def C ⦃catC = 𝒞 ˢᵗ⦄).1 λ X Y f h.
-            (MorphismProperty.inverse_image_iff ⦃𝒞 = _⦄ _ _ f).1 (
-              (WeakEquivalence.iff _).0 (
-                (WeakEquivalence-to_ho_cat-map_iff ⦃𝒞 = _⦄ _).1 (
-                  (WeakEquivalence-hom_mk_iff ⦃𝒞 = _⦄ ⦃iniC = _⦄ _).1 (
-                    (WeakEquivalence-resolution_map_iff ⦃𝒞 = _⦄ f).1
-                      ((WeakEquivalence.iff ⦃𝒞 = _⦄ f).1 h)))));
+    mod _ {P : ObjectProperty (𝒞 ˢᵗ)} {X : ObjectProperty.FullSubcategory 𝒞 P}
+        (Q : Precylinder 𝒞 X.obj) (hQ : El (P Q.I)) where
+      -- The precylinder in a full subcategory of `C` induced by a precylinder
+      -- in the category `C`.
+      abbrev pub to_full_subcategory : Precylinder (FullSubcategoryᶜ 𝒞 P) X
+      to_full_subcategory = record {
+        I = record { obj = Q.I; property' = hQ };
+        i₀ = ObjectProperty.hom_mk Q.i₀;
+        i₁ = ObjectProperty.hom_mk Q.i₁;
+        π = ObjectProperty.hom_mk Q.π;
+        i₀_π' =
+            unfold law in
+            in_eq (
+              ObjectProperty.hom_ext P (
+                simp (ObjectProperty.FullSubcategory.id-hom,
+                  ObjectProperty.FullSubcategory.comp-hom, i₀-π)));
+        i₁_π' =
+            unfold law in
+            in_eq (
+              ObjectProperty.hom_ext P (
+                simp (ObjectProperty.FullSubcategory.id-hom,
+                  ObjectProperty.FullSubcategory.comp-hom, i₁-π)));
       }
 
-    pub localizer_morphism_resolution-functor {ℓ κ} :
-        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-        → (localizer_morphism_resolution 𝒞).functor ≡ resolution 𝒞
-    unfolding localizer_morphism_resolution
-    localizer_morphism_resolution-functor C = refl
+      pub to_full_subcategory-i₁ : to_full_subcategory.i₁ ≡ ObjectProperty.hom_mk Q.i₁
+      to_full_subcategory-i₁ = refl
 
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      -- The map `p_resolution_obj`, when applied to already cofibrant objects,
-      -- gives a natural transformation `CofibrantObject.ι 𝒞 ⋙ resolution 𝒞 ⟶
-      -- to_ho_cat 𝒞`.
-      unfoldable pub ι_comp_resolution_nat_trans {κ} :
-          (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ → ι 𝒞 ⋙ resolution 𝒞 ⟹ to_ho_cat 𝒞
-      unfolding CategoryStruct-comp CategoryTheory.Quotient.comp
-      ι_comp_resolution_nat_trans 𝒞 ⦃modelC⦄ =
-          let instance i𝒞 = 𝒞 in
-          let instance imodelC =
-            has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-          ⇑ (record {
-            app = λ X.
-                to_ho_cat 𝒞
-                $₁ ⇑
-                    {F = mk 𝒞 (resolution_obj 𝒞 ((ι 𝒞).obj X))
-                      ⟶⟨ FullSubcategoryᶜ 𝒞 (cofibrant_objects 𝒞) ⟩ X}
-                    (InducedCategory.Hom.mk (p_resolution_obj 𝒞 ((ι 𝒞).obj X)));
-            naturality' = in_all₃ λ X Y f. in_eq (
-                Functor.congr_map (to_ho_cat 𝒞)
-                  (ObjectProperty.hom_ext (cofibrant_objects 𝒞) (resolution_map_fac (⇓ f).hom)));
-          })
+      pub to_full_subcategory-I-obj : to_full_subcategory.I.obj ≡ Q.I
+      to_full_subcategory-I-obj = refl
 
-      pub ι_comp_resolution_nat_trans-app {κ} :
-          ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ (X : CofibrantObject 𝒞)
-          → (⇓ (ι_comp_resolution_nat_trans 𝒞)).app X
-            ≡ to_ho_cat 𝒞 $₁ ⇑ (InducedCategory.Hom.mk (p_resolution_obj 𝒞 ((ι 𝒞).obj X)))
-      unfolding ι_comp_resolution_nat_trans
-      ι_comp_resolution_nat_trans-app X = refl
+      pub to_full_subcategory-i₀ : to_full_subcategory.i₀ ≡ ObjectProperty.hom_mk Q.i₀
+      to_full_subcategory-i₀ = refl
+
+      pub to_full_subcategory-π : to_full_subcategory.π ≡ ObjectProperty.hom_mk Q.π
+      to_full_subcategory-π = refl
+
+  -- The image of a precylinder by a functor.
+  abbrev pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (P : Precylinder 𝒞 X) {D : Type μ}
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
+      → Precylinder 𝒟 (F.obj X)
+  map {X} P F = record {
+    I = F.obj P.I;
+    i₀ = F $₁ P.i₀;
+    i₁ = F $₁ P.i₁;
+    π = F $₁ P.π;
+    i₀_π' =
+        unfold law in
+        in_eq (rw (← out_eq (F.map_comp' X P.I X P.i₀ P.π), out_eq P.i₀_π', out_eq (F.map_id' X)));
+    i₁_π' =
+        unfold law in
+        in_eq (rw (← out_eq (F.map_comp' X P.I X P.i₁ P.π), out_eq P.i₁_π', out_eq (F.map_id' X)));
+  }
+
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (P : Precylinder 𝒞 X)
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
+    pub map-i₁ : (map P F).i₁ ≡ F $₁ P.i₁
+    map-i₁ = refl
+
+    pub map-i₀ : (map P F).i₀ ≡ F $₁ P.i₀
+    map-i₀ = refl
+
+    pub map-I : (map P F).I ≡ F.obj P.I
+    map-I = refl
+
+    pub map-π : (map P F).π ≡ F $₁ P.π
+    map-π = refl
+
+pub from Precylinder use coded as Precylinder-coded
+
+-- In a category with weak equivalences, a cylinder is the
+-- data of a weak equivalence `π : I ⟶ A` equipped with two sections
+pub record Cylinder {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ (A : C) : Type (ℓ ⊔ κ) where
+  pub to_precylinder : Precylinder 𝒞 A
+  pub open to_precylinder use *
+  pub weak_equivalence_π : WeakEquivalence ⦃𝒞 = 𝒞⦄ to_precylinder.π
+
+pub mod Cylinder where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      {A : C}
+      → Coded (Cylinder 𝒞 A)
+  coded {𝒞} =
+      by_fields (_ × _) (λ s. (s.to_precylinder, s.weak_equivalence_π))
+        (λ t. record { to_precylinder = t.0; weak_equivalence_π = t.1 }) (λ _. Id.refl)
+        ⦃c = Σ_coded ⦃b = λ _. WeakEquivalence.coded ⦃𝒞 = 𝒞⦄⦄⦄
+
+pub from Cylinder use coded as Cylinder-coded
+
+pub Cylinder-weak_equivalence_π {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C}
+    (s : Cylinder 𝒞 A)
+    → WeakEquivalence s.π
+Cylinder-weak_equivalence_π s = s.weak_equivalence_π
+
+pub mod Cylinder where
+  -- The cylinder object obtained by switching the two inclusions.
+  abbrev pub symm {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C}
+      (P : Cylinder 𝒞 A)
+      → Cylinder 𝒞 A
+  symm ⦃𝒞⦄ {A} P =
+      let x : Precylinder 𝒞 A = Precylinder.symm P.to_precylinder in
+      record { to_precylinder = x; weak_equivalence_π = P.weak_equivalence_π }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : Cylinder 𝒞 A) where
+    pub symm_i₀ : (symm P).i₀ ≡ P.i₁
+    symm_i₀ = refl
+
+    pub symm_i₁ : (symm P).i₁ ≡ P.i₀
+    symm_i₁ = refl
+
+    pub symm_I : (symm P).I ≡ P.I
+    symm_I = refl
+
+    pub symm_π : (symm P).π ≡ P.π
+    symm_π = refl
+
+    pub symm_i : ⦃bcC : HasBinaryCoproducts 𝒞⦄
+        → Precylinder.i (symm P).to_precylinder
+          ≡ (coprod-braiding 𝒞 A A).hom ≫ Precylinder.i P.to_precylinder
+    symm_i = Precylinder.symm_i _
+
+    pub symm_i_assoc : ⦃bcC : HasBinaryCoproducts 𝒞⦄ {Z : C} (h : (symm P).I ⟶⟨ 𝒞 ⟩ Z)
+        → Precylinder.i (symm P).to_precylinder ≫ h
+          ≡ ((coprod-braiding 𝒞 A A).hom ≫ Precylinder.i P.to_precylinder) ≫ h
+    symm_i_assoc h = Reassoc.eq-whisker' symm_i h
+
+    pub weak_equivalence_i₀ :
+        ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
+        ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄
+        → WeakEquivalence P.i₀
+    weak_equivalence_i₀ ⦃ciC⦄ =
+        WeakEquivalence.of_postcomp_of_fac (Precylinder.i₀-π P.to_precylinder)
+          ⦃weg = Cylinder-weak_equivalence_π P⦄ ⦃hfg = record { mem' = (enc ciC.id_mem') ⬝ A }⦄
+
+    pub weak_equivalence_i₁ :
+        ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
+        ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄
+        → WeakEquivalence P.i₁
+    weak_equivalence_i₁ ⦃ciC⦄ =
+        WeakEquivalence.of_postcomp_of_fac (Precylinder.i₁-π P.to_precylinder)
+          ⦃weg = Cylinder-weak_equivalence_π P⦄ ⦃hfg = record { mem' = (enc ciC.id_mem') ⬝ A }⦄
+
+  -- A cylinder object `P` is good if the morphism
+  -- `Precylinder.i P.to_precylinder : A ⨿⟨ 𝒞 ⟩ A ⟶ P.I` is a cofibration.
+  pub record IsGood {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : Cylinder 𝒞 A)
+      ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ : Type 0 where
+    pub cofibration_i : Cofibration (Precylinder.i P.to_precylinder)
+
+  abbrev pub IsGoodᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      {A : C} (P : Cylinder 𝒞 A) ⦃catC' : CategoryWithCofibrations 𝒞⦄
+      ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄
+      → Ω
+  IsGoodᵖ P = ⟪ IsGood P ⟫
+
+  pub mod IsGood where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄ {A : C}
+        {P : Cylinder 𝒞 A} ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ where
+      instance abbrev pub encodes : Enc (IsGood P)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsGood P)
+      mere = Root.mere λ x _ _. x
+
+      pub mk : (cofibration_i : Cofibration (Precylinder.i P.to_precylinder)) → IsGood P
+      mk cofibration_i = record { cofibration_i = cofibration_i }
+
+  from IsGood use encodes as IsGood-encodes, mere as IsGood-mere
+
+  pub IsGood-cofibration_i {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      ⦃catC' : CategoryWithCofibrations 𝒞⦄ {A : C} {P : Cylinder 𝒞 A} ⦃h : HasBinaryCoproduct 𝒞 A A⦄
+      ⦃i : IsGood P⦄
+      → Cofibration (Precylinder.i P.to_precylinder)
+  IsGood-cofibration_i ⦃i⦄ = i.cofibration_i
+
+  -- A good cylinder object `P` is very good if `P.π` is a (trivial) fibration.
+  pub record IsVeryGood {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {A : C} (P : Cylinder 𝒞 A)
+      ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+      ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ : Type 0 where
+    pub to_is_good : IsGood P
+    pub open to_is_good use *
+    pub fibration_π : Fibration P.π
+
+  abbrev pub IsVeryGoodᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      {A : C} (P : Cylinder 𝒞 A) ⦃catC' : CategoryWithCofibrations 𝒞⦄
+      ⦃catC'' : CategoryWithFibrations 𝒞⦄ ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄
+      → Ω
+  IsVeryGoodᵖ P = ⟪ IsVeryGood P ⟫
+
+  pub mod IsVeryGood where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+        ⦃catC'' : CategoryWithFibrations 𝒞⦄ {A : C} {P : Cylinder 𝒞 A}
+        ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ where
+      instance abbrev pub encodes : Enc (IsVeryGood P)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsVeryGood P)
+      mere = Root.mere λ x _ _. x
+
+      pub mk : ⦃to_is_good : IsGood P⦄ (fibration_π : Fibration P.π) → IsVeryGood P
+      mk ⦃to_is_good⦄ fibration_π = record { to_is_good = to_is_good; fibration_π = fibration_π }
+
+  from IsVeryGood use encodes as IsVeryGood-encodes, mere as IsVeryGood-mere
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
+    mod _ ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {A : C}
+        {P : Cylinder 𝒞 A} ⦃h : HasBinaryCoproduct 𝒞 A A⦄ ⦃i : IsVeryGood P⦄ where
+      instance pub IsVeryGood-to_is_good : IsGood P
+      IsVeryGood-to_is_good = i.to_is_good
+
+      pub IsVeryGood-fibration_π : Fibration P.π
+      IsVeryGood-fibration_π = i.fibration_π
+
+    mod _ {A : C} (P : Cylinder 𝒞 A) ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+        ⦃sucC : MorphismProperty.IsStableUnderComposition (cofibrations 𝒞)⦄
+        ⦃succC : MorphismProperty.IsStableUnderCobaseChange (cofibrations 𝒞)⦄
+        ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ ⦃cofA : IsCofibrant 𝒞 A⦄ ⦃goodP : IsGood P⦄ where
+      pub cofibration_i₀ : Cofibration P.i₀
+      cofibration_i₀ =
+          rw (← Precylinder.inl-i P.to_precylinder)
+            (cofibration_comp C _ _ ⦃hg = IsGood-cofibration_i {P = P}⦄)
+
+      pub cofibration_i₁ : Cofibration P.i₁
+      cofibration_i₁ =
+          rw (← Precylinder.inr-i P.to_precylinder)
+            (cofibration_comp C _ _ ⦃hg = IsGood-cofibration_i {P = P}⦄)
+
+      pub is_cofibrant_i : IsCofibrant 𝒞 P.I
+      is_cofibrant_i = IsCofibrant.of_Cofibration P.i₀ ⦃cofi = cofibration_i₀⦄
+
+    mod _ {A : C} (P : Cylinder 𝒞 A) where
+      pub is_good_symm :
+          ⦃bcC : HasBinaryCoproducts 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+          ⦃riC : MorphismProperty.RespectsIso (cofibrations 𝒞)⦄ ⦃goodP : IsGood P⦄
+          → IsGood (symm P)
+      unfolding coprod-braiding
+      is_good_symm ⦃goodP⦄ =
+          IsGood.mk
+            let e = symm_i P in
+              subst (λ x. Cofibration x) (sym e)
+                ((Cofibration.iff _).1 (
+                  (MorphismProperty.Arrow.mk-iso_iff (cofibrations 𝒞) (
+                      Arrow.iso_mk (coprod-braiding 𝒞 A A) (Iso.refl 𝒞 _) (
+                        in_eq (sym (Category.comp-id
+                          ((coprod-braiding 𝒞 A A).hom ≫ Precylinder.i P.to_precylinder)))))).1
+                    ((Cofibration.iff _).0 goodP.cofibration_i)))
+
+      pub is_fibrant_i :
+          ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+          ⦃sucC : MorphismProperty.IsStableUnderComposition (fibrations 𝒞)⦄ ⦃terC : HasTerminal 𝒞⦄
+          ⦃bcA : HasBinaryCoproduct 𝒞 A A⦄ ⦃fibA : IsFibrant 𝒞 A⦄ ⦃vgP : IsVeryGood P⦄
+          → IsFibrant 𝒞 P.I
+      is_fibrant_i = search IsFibrant.of_Fibration
+
+      pub is_very_good_symm :
+          ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+          ⦃riC : MorphismProperty.RespectsIso (cofibrations 𝒞)⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄
+          ⦃vgP : IsVeryGood P⦄
+          → IsVeryGood (symm P)
+      is_very_good_symm ⦃vgP⦄ = record { to_is_good = is_good_symm; fibration_π = vgP.fibration_π }
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    instance pub weak_equivalence_ho_cat :
-        (X : CofibrantObject 𝒞) → WeakEquivalence ((⇓ (HoCat.ι_comp_resolution_nat_trans 𝒞)).app X)
-    unfolding HoCat.ι_comp_resolution_nat_trans
-    weak_equivalence_ho_cat X =
-        (WeakEquivalence-to_ho_cat-map_iff _).1
-          ((WeakEquivalence.iff_of_ObjectProperty C _).1 (weak_equivalence_p_resolution_obj X.obj))
+    pub trans_i₀-has_binary_coproduct : (A : C) → HasBinaryCoproduct 𝒞 A A
+    trans_i₀-has_binary_coproduct A =
+        recode (has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 A A))
 
-    pub is_iso_functor_whisker {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-        (L : CategoryTheory.Quotient.category (hom_rel 𝒞) ⥤ 𝒟)
-        ⦃locLC : Functor.IsLocalization L
-          (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞)))⦄
-        → IsIso (Functor.whisker_right (HoCat.ι_comp_resolution_nat_trans 𝒞) L)
-    is_iso_functor_whisker L = (NatTrans.IsIso-iff_IsIso-app _).1 λ X.
-        MorphismProperty.IsInvertedBy.unfold
-          (CategoryTheory.Localization.inverts L
-            (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞))))
-          _ _ ((⇓ (HoCat.ι_comp_resolution_nat_trans 𝒞)).app X)
-          ((WeakEquivalence.iff _).0 (weak_equivalence_ho_cat X))
+    pub of_factorization_data-i₀-π :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (coprod-inl 𝒞 {Y = A} ≫ h.i) ≫ h.p ≐ 𝟙⟨ 𝒞 ⟩ A
+    of_factorization_data-i₀-π h =
+        in_eq (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac, colimit-ι-desc))
 
-  pub mod HoCat where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟)
-        ⦃locLC : Functor.IsLocalization L (weak_equivalences 𝒞)⦄ where
-      -- The induced functor `HoCat C ⥤ 𝒟`, when `D` is a localization
-      -- of `C` with respect to weak equivalences.
-      abbrev pub to_localization : CategoryTheory.Quotient.category (hom_rel 𝒞) ⥤ 𝒟
-      to_localization =
-          let instance imodelC =
-            has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
-          CategoryTheory.Quotient.lift (hom_rel 𝒞) (ι 𝒞 ⋙ L) λ x x' f g h. in_eq (
-            AreEqualizedByLocalization.map-eq_of_IsInvertedBy
-              (HomRel.FactorsThroughLocalization.unfold (factors_through_localization C) x x' f g h)
-              (ι 𝒞 ⋙ L)
-              (MorphismProperty.IsInvertedBy.fold λ _ _ w hw.
-                MorphismProperty.IsInvertedBy.unfold
-                  (CategoryTheory.Localization.inverts L (weak_equivalences 𝒞)) _ _ _
-                  ((WeakEquivalence.iff _).0 (
-                    (WeakEquivalence.iff_of_ObjectProperty C w).0 ((WeakEquivalence.iff w).1 hw)))))
+    pub of_factorization_data-i₁-π :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (coprod-inr 𝒞 {X = A} ≫ h.i) ≫ h.p ≐ 𝟙⟨ 𝒞 ⟩ A
+    of_factorization_data-i₁-π h =
+        in_eq (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac, colimit-ι-desc))
 
-      -- The isomorphism `to_ho_cat 𝒞 ⋙ to_localization L ≅
-      -- ι 𝒞 ⋙ L` which expresses that if `L : 𝒞 ⥤ 𝒟` is a localization functor, then
-      -- its restriction on the full subcategory of cofibrant objects factors through the homotopy
-      -- category of cofibrant objects.
-      unfoldable pub to_ho_cat_comp_to_localization_iso : to_ho_cat 𝒞 ⋙ to_localization ≅ᶠ ι 𝒞 ⋙ L
-      to_ho_cat_comp_to_localization_iso =
-          let instance imodelC = dec {P = HasFiniteColimits 𝒞} modelC.cm1b in
-          Iso.refl (FullSubcategoryᶜ 𝒞 (cofibrant_objects 𝒞) ⥤ᶜ 𝒟) (to_ho_cat 𝒞 ⋙ to_localization)
+    -- A cylinder object for `A` can be obtained from a factorization of the obvious
+    -- map `A ⨿⟨ 𝒞 ⟩ A ⟶ A` as a cofibration followed by a trivial fibration.
+    abbrev pub of_factorization_data :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → Cylinder 𝒞 A
+    of_factorization_data {A} h =
+        let instance imodelC =
+          has_finite_coproducts_of_has_finite_colimits C ⦃𝒞 = 𝒞⦄ ⦃fcC = dec modelC.cm1b⦄ in
+        record {
+          to_precylinder = record {
+            I = h.Z;
+            i₀ =
+                coprod-inl 𝒞
+                  ⦃bcXY = recode (has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 A A))⦄
+                ≫ h.i;
+            i₁ =
+                coprod-inr 𝒞
+                  ⦃bcXY = recode (has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 A A))⦄
+                ≫ h.i;
+            π = h.p;
+            i₀_π' = of_factorization_data-i₀-π h;
+            i₁_π' = of_factorization_data-i₁-π h;
+          };
+          weak_equivalence_π =
+              weak_equivalence_p_trivial_fibrations C
+                (codiag 𝒞 A
+                  ⦃bcX = recode (has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 A A))⦄)
+                h;
+        }
 
-      -- The natural isomorphism
-      -- `resolution 𝒞 ⋙ to_localization L ⟶ L` when
-      -- `L : 𝒞 ⥤ 𝒟` is a localization functor.
-      unfoldable pub resolution_comp_to_localization_nat_trans : resolution 𝒞 ⋙ to_localization ⟹ L
-      resolution_comp_to_localization_nat_trans = ⇑ (record {
-        app = λ X. L $₁ p_resolution_obj 𝒞 X;
-        naturality' =
-            enc
-              {P = (x x' : C) (f : x ⟶⟨ 𝒞 ⟩ x')
-                → (resolution 𝒞 ⋙ to_localization) $₁ f ≫ L $₁ p_resolution_obj 𝒞 x'
-                  ≐ L $₁ p_resolution_obj 𝒞 x ≫ L $₁ f}
-              λ _ _ f. via (Functor.congr_map L (resolution_map_fac f)) (simp Functor.map-comp);
-      })
+    pub of_factorization_data-i₀ :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (of_factorization_data h).i₀ ≡ coprod-inl 𝒞 ≫ h.i
+    of_factorization_data-i₀ h = refl
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    instance pub is_iso_functor_resolution {κ μ ν} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) ⦃locLC : Functor.IsLocalization L (weak_equivalences 𝒞)⦄
-        → IsIso (HoCat.resolution_comp_to_localization_nat_trans L)
-    unfolding HoCat.resolution_comp_to_localization_nat_trans
-    is_iso_functor_resolution ⦃𝒞⦄ L = (NatTrans.IsIso-iff_IsIso-app _).1 λ X.
-        MorphismProperty.IsInvertedBy.unfold
-          (CategoryTheory.Localization.inverts L (weak_equivalences 𝒞)) _ X
-          (HoCat.p_resolution_obj 𝒞 X)
-          ((WeakEquivalence.iff _).0 (weak_equivalence_p_resolution_obj X))
+    pub of_factorization_data-i₁ :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (of_factorization_data h).i₁ ≡ coprod-inr 𝒞 ≫ h.i
+    of_factorization_data-i₁ h = refl
 
-    -- The inclusion `CofibrantObject C ⥤ 𝒞`, as a localizer morphism.
-    unfoldable pub localizer_morphism {κ} : (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          LocalizerMorphism (weak_equivalences (CofibrantObjectᶜ 𝒞)) (weak_equivalences 𝒞)
-    localizer_morphism 𝒞 ⦃modelC⦄ =
-        let instance imodelC = dec {P = HasFiniteColimits 𝒞} modelC.cm1b in
-        record { functor = ι 𝒞; map' = unfold weak_equivalences in le_refl _ }
+    pub of_factorization_data-π :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (of_factorization_data h).π ≡ h.p
+    of_factorization_data-π h = refl
 
-  pub localizer_morphism-functor {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      → (localizer_morphism 𝒞).functor ≡ ι 𝒞
-  unfolding localizer_morphism
-  localizer_morphism-functor C = refl
+    pub of_factorization_data-I :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → (of_factorization_data h).I ≡ h.Z
+    of_factorization_data-I h = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    instance pub is_localized_equivalence_weak_equivalences :
-        LocalizerMorphism.IsLocalizedEquivalence (localizer_morphism 𝒞)
-    unfolding HoCat.localizer_morphism_resolution localizer_morphism
-    is_localized_equivalence_weak_equivalences =
-        let Φ = localizer_morphism 𝒞 in
-        let Q =
-          MorphismProperty.Q (weak_equivalences (CategoryTheory.Quotient.category (hom_rel 𝒞))) in
-        let M = to_ho_cat 𝒞 ⋙ Q in
-        let instance h = is_localization_comp_ho Q in
-        let L = MorphismProperty.Q (weak_equivalences 𝒞) in
-        let instance q = LocalizerMorphism.cat_comm_sq Φ M L in
-        let F = LocalizerMorphism.localized_functor Φ M L in
-        let Ψ = HoCat.localizer_morphism_resolution 𝒞 in
-        let G = LocalizerMorphism.localized_functor Ψ L Q in
-        let R = HoCat.resolution 𝒞 in
-        let e = Iso.symm (LocalizerMorphism.cat_comm_sq Ψ L Q).iso in
-        let I = ι 𝒞 ⦃iniC = _⦄ in
-        let K = HoCat.to_localization L in
-        LocalizerMorphism.IsLocalizedEquivalence.mk' Φ M L F
-          ⦃equG = Equivalence.is_equivalence_functor (
-            Equivalence.mk F G
-              (CategoryTheory.Localization.lift_nat_iso M _ ⦃locLW = h⦄ M (I ⋙ R ⋙ Q) (𝟭 _) (F ⋙ G)
-                ⦃h₂ = record {
-                  iso =
-                      Functor.iso_whisker_right (Iso.symm q.iso) G ≪≫ Functor.iso_whisker_left I e;
-                }⦄
-                (Iso.symm (
-                  as_iso (Functor.whisker_right (HoCat.ι_comp_resolution_nat_trans 𝒞) Q)
-                    ⦃isof = is_iso_functor_whisker Q⦄)))
-              (CategoryTheory.Localization.lift_nat_iso L (weak_equivalences 𝒞) (R ⋙ K) L (G ⋙ F)
-                (𝟭 _)
-                ⦃h₁ = record {
-                  iso =
-                      Functor.iso_whisker_right e F
-                      ≪≫ Functor.iso_whisker_left R (
-                          Iso.symm (
-                            CategoryTheory.Quotient.nat_iso_lift _ {F = K} {G = Q ⋙ F} (
-                              HoCat.to_ho_cat_comp_to_localization_iso L
-                              ≪≫ q.iso
-                              ≪≫ Functor.associator _ Q F)));
-                }⦄
-                (as_iso (HoCat.resolution_comp_to_localization_nat_trans L))))⦄
+    pub of_factorization_data-i :
+        {A : C}
+        (h : let instance iA = trans_i₀-has_binary_coproduct A in
+          MorphismProperty.MapFactorizationData
+            (cofibrations 𝒞)
+            (trivial_fibrations 𝒞)
+            (codiag 𝒞 A))
+        → let instance iA = trans_i₀-has_binary_coproduct A in
+          Precylinder.i (of_factorization_data h).to_precylinder ≡ h.i
+    of_factorization_data-i h =
+        coprod-hom_ext (Precylinder.inl-i _ ∙ of_factorization_data-i₀ h)
+          (Precylinder.inr-i _ ∙ of_factorization_data-i₁ h)
 
-    pub is_cofibrant_obj_functor :
-        (X : CofibrantObject 𝒞) → IsCofibrant 𝒞 ((localizer_morphism 𝒞).functor.obj X)
-    unfolding localizer_morphism
-    is_cofibrant_obj_functor X = is_cofibrant_obj_cofibrant_objects ⦃iniC = _⦄ X
+    pub is_very_good :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        → IsVeryGood (of_factorization_data h)
+    is_very_good h =
+        IsVeryGood.mk
+          ⦃to_is_good = IsGood.mk (
+            subst (λ f. Cofibration f) (sym (of_factorization_data-i h))
+              (cofibration_i_cofibrations_trivial_fibrations C _ h))⦄
+          (fibration_p_cofibrations_trivial_fibrations C _ h)
 
-    pub is_localization_comp_ι_weak_equivalences {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟)
-        ⦃locLC : Functor.IsLocalization L (weak_equivalences 𝒞)⦄
-        → Functor.IsLocalization (ι 𝒞 ⋙ L) (weak_equivalences (CofibrantObjectᶜ 𝒞))
-    unfolding localizer_morphism
-    is_localization_comp_ι_weak_equivalences L =
-        LocalizerMorphism.IsLocalizedEquivalence.is_localization (localizer_morphism 𝒞) L
+    pub is_fibrant_i_of_factorization_data :
+        {A : C}
+        (h : MorphismProperty.MapFactorizationData
+          (cofibrations 𝒞)
+          (trivial_fibrations 𝒞)
+          (codiag 𝒞 A))
+        ⦃terC : HasTerminal 𝒞⦄ ⦃sucC : MorphismProperty.IsStableUnderComposition (fibrations 𝒞)⦄
+        ⦃fibA : IsFibrant 𝒞 A⦄
+        → IsFibrant 𝒞 (of_factorization_data h).I
+    is_fibrant_i_of_factorization_data h =
+        IsFibrant.of_Fibration (of_factorization_data h).π
+          ⦃fibp = IsVeryGood-fibration_π ⦃i = is_very_good h⦄⦄
 
-pub from CofibrantObject use
-    is_stable_under_postcomp_hom_rel as CofibrantObject-is_stable_under_postcomp_hom_rel,
-    is_stable_under_precomp_hom_rel as CofibrantObject-is_stable_under_precomp_hom_rel,
-    full_ho_cat_to_ho_cat as CofibrantObject-full_ho_cat_to_ho_cat,
-    has_quotient_weak_equivalences_hom_rel as CofibrantObject-has_quotient_weak_equivalences_hom_rel,
-    is_localized_equivalence_ho_cat as CofibrantObject-is_localized_equivalence_ho_cat,
-    is_cofibrant_resolution_obj as CofibrantObject-is_cofibrant_resolution_obj,
-    fibration_p_resolution_obj as CofibrantObject-fibration_p_resolution_obj,
-    weak_equivalence_p_resolution_obj as CofibrantObject-weak_equivalence_p_resolution_obj,
-    is_fibrant_resolution_obj as CofibrantObject-is_fibrant_resolution_obj,
-    weak_equivalence_ho_cat as CofibrantObject-weak_equivalence_ho_cat,
-    is_iso_functor_resolution as CofibrantObject-is_iso_functor_resolution,
-    is_localized_equivalence_weak_equivalences as CofibrantObject-is_localized_equivalence_weak_equivalences
-pub from CofibrantObject.HoCat use
-    category_with_weak_equivalences as CofibrantObject-HoCat-category_with_weak_equivalences
+    pub exists_very_good : (A : C) → ∃ λ (P : Cylinder 𝒞 A). IsVeryGood P
+    exists_very_good A = ∣ (_,
+        is_very_good (
+          MorphismProperty.factorization_data (cofibrations 𝒞) (trivial_fibrations 𝒞) _ A
+            (codiag 𝒞 A))) ∣₁
+
+    instance pub nonempty : {A : C} → Nonempty (Cylinder 𝒞 A)
+    nonempty {A} = obtain (exists_very_good A) λ P _. Nonempty.intro P
+
+    mod _ {A : C} ⦃cofA : IsCofibrant 𝒞 A⦄ (P P' : Cylinder 𝒞 A) where
+      -- The gluing of two good cylinders.
+      abbrev pub trans : ⦃goodP' : IsGood P'⦄ → Cylinder 𝒞 A
+      trans ⦃goodP'⦄ =
+          let instance l =
+            MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition
+              {W = weak_equivalences 𝒞} in
+          let instance m =
+            MorphismProperty.IsMultiplicative-to_contains_identities
+              ⦃i = is_multiplicative_weak_equivalences C ⦃sucC = l⦄⦄ in
+          record {
+            to_precylinder =
+                Precylinder.trans P.to_precylinder P'.to_precylinder
+                  ⦃pusPP' = recode (has_colimit_of_has_colimits_of_shape (Limits.span P.i₁ P'.i₀))⦄;
+            weak_equivalence_π =
+                v (Precylinder.trans P.to_precylinder P'.to_precylinder ⦃pusPP' = _⦄)
+                  ⦃hq = weak_equivalence_comp C P.i₀ _ ⦃sucC = l⦄
+                    ⦃hf = weak_equivalence_i₀ P ⦃ciC = m⦄⦄
+                    ⦃hg = weak_equivalence_pushout_inl C P.i₁ P'.i₀ ⦃pusfg = _⦄
+                      ⦃cofg = cofibration_i₀ P' ⦃goodP = goodP'⦄⦄
+                      ⦃weg = weak_equivalence_i₀ P' ⦃ciC = m⦄⦄⦄⦄
+                  ⦃ci = m⦄;
+          }
+        where
+          v :
+              (Q : Precylinder 𝒞 A) ⦃hq : WeakEquivalence Q.i₀⦄
+              ⦃ci : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄
+              → WeakEquivalence Q.π
+          v Q ⦃ci⦄ =
+              WeakEquivalence.of_precomp Q.i₀ Q.π
+                ⦃hfg = rw (Precylinder.i₀-π Q) (weak_equivalence_id C ⦃ciC = ci⦄ A)⦄
+
+      pub trans_i₀ : ⦃goodP' : IsGood P'⦄ → trans.i₀ ≡ P.i₀ ≫ pushout-inl P.i₁ P'.i₀
+      trans_i₀ = refl
+
+      pub trans_i₁ : ⦃goodP' : IsGood P'⦄ → trans.i₁ ≡ P'.i₁ ≫ pushout-inr P.i₁ P'.i₀
+      trans_i₁ = refl
+
+      pub trans_I : ⦃goodP' : IsGood P'⦄ → trans.I ≡ pushout P.i₁ P'.i₀
+      trans_I = refl
+
+      pub trans_π : ⦃goodP' : IsGood P'⦄
+          → trans.π ≡ pushout-desc P.π P'.π
+              unfold law in in_eq (rw (Precylinder.i₁-π, Precylinder.i₀-π))
+      trans_π = refl
+
+      pub is_good_trans : ⦃goodP : IsGood P⦄ ⦃goodP' : IsGood P'⦄ → IsGood trans
+      unfolding Precylinder.i
+      is_good_trans ⦃goodP'⦄ =
+          IsGood.mk
+            let ψ = coprod-desc (pushout-inl P.i₁ P'.i₀) (P'.i₁ ≫ pushout-inr P.i₁ P'.i₀) in
+              let e1 : coprod-inl 𝒞 ≫ ψ ≡ pushout-inl P.i₁ P'.i₀ = coprod-inl-desc _ _ in
+              let sq : IsPushout P.i₁ (coprod-inl 𝒞 ≫ Precylinder.i P'.to_precylinder)
+                  (coprod-inl 𝒞 ≫ ψ) (pushout-inr P.i₁ P'.i₀) =
+                rw (Precylinder.inl-i P'.to_precylinder, e1) (IsPushout.of_HasPushout P.i₁ P'.i₀) in
+              let h₁ =
+                coprod-inl-desc _ _
+                ∙ pushout-condition
+                ∙ sym (Precylinder.inl-i_assoc P'.to_precylinder _) in
+              let h₂ =
+                coprod-inr-desc _ _
+                ∙ Category.id-comp _
+                ∙ sym (Precylinder.inr-i_assoc P'.to_precylinder _) in
+              let fac : coprod-map P.i₁ (𝟙⟨ 𝒞 ⟩ A) ≫ ψ
+                  ≡ Precylinder.i P'.to_precylinder ≫ pushout-inr P.i₁ P'.i₀ =
+                coprod-map-desc _ _ _ _ ∙ coprod-hom_ext h₁ h₂ in
+              let hψ : El (cofibrations 𝒞 _ _ ψ) =
+                MorphismProperty.of_IsPushout {P = cofibrations 𝒞}
+                  (IsPushout.of_top sq fac
+                    (IsPushout.flip (IsPushout.of_coprod-inl_with_id P.i₁ A)))
+                  ((Cofibration.iff _).0 goodP'.cofibration_i) in
+              let h₀ : El (cofibrations 𝒞 _ _ (coprod-map P.i₀ (𝟙⟨ 𝒞 ⟩ A))) =
+                MorphismProperty.of_IsPushout {P = cofibrations 𝒞}
+                  (IsPushout.of_coprod-inl_with_id P.i₀ A)
+                  ((Cofibration.iff _).0 (cofibration_i₀ P)) in
+              let e =
+                coprod-map-desc _ _ _ _
+                ∙ ap (coprod-desc (P.i₀ ≫ pushout-inl P.i₁ P'.i₀)) (Category.id-comp _) in
+              subst (λ f. Cofibration f) e
+                ((Cofibration.iff _).1 (MorphismProperty.comp-mem (cofibrations 𝒞) _ _ h₀ hψ))
+
+pub from Cylinder.IsGood use encodes as Cylinder-IsGood-encodes, mere as Cylinder-IsGood-mere
+pub from Cylinder.IsVeryGood use
+    encodes as Cylinder-IsVeryGood-encodes, mere as Cylinder-IsVeryGood-mere
+pub from Cylinder use
+    IsVeryGood-to_is_good as Cylinder-IsVeryGood-to_is_good, nonempty as Cylinder-nonempty
 
 -- ── rulesets
-pub ruleset simps = (CofibrantObject.HoCat.resolution_map_fac,
-    CofibrantObject.HoCat.resolution_map_fac_assoc,
-    CofibrantObject.HoCat.WeakEquivalence-resolution_map_iff,
-    CofibrantObject.HoCat.ι_comp_resolution_nat_trans-app,
-    CofibrantObject.localizer_morphism-functor,
-    CofibrantObject.HoCat.localizer_morphism_resolution-functor)
+pub ruleset simps = (Precylinder.i₁-π, Precylinder.i₀-π, Precylinder.inl-i, Precylinder.inl-i_assoc,
+    Precylinder.inr-i, Precylinder.inr-i_assoc, Precylinder.symm_i, Cylinder.symm_i,
+    Cylinder.of_factorization_data-i, Precylinder.i₀-π_assoc, Precylinder.i₁-π_assoc)
 
-pub ruleset unmarked = (CofibrantObject.is_iso_functor_whisker,
-    CofibrantObject.is_localization_comp_ho,
-    CofibrantObject.is_localization_comp_ι_weak_equivalences,
-    CofibrantObject.is_cofibrant_obj_functor)
+pub ruleset unmarked = (Cylinder-weak_equivalence_π, Cylinder.weak_equivalence_i₀,
+    Cylinder.IsGood-cofibration_i, Cylinder.cofibration_i₀, Cylinder.is_good_trans,
+    Cylinder.is_good_symm, Cylinder.IsVeryGood-fibration_π, Cylinder.is_very_good,
+    Cylinder.is_fibrant_i_of_factorization_data, Cylinder.is_fibrant_i, Cylinder.is_cofibrant_i,
+    Cylinder.weak_equivalence_i₁, Cylinder.is_very_good_symm, Cylinder.cofibration_i₁)

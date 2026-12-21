@@ -2,26 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Futures {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Names {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.elaborate.crate.given {𝓁} use
-    closures-futures-add_impl-given, closures-futures-at_self-given,
-    closures-futures-shapes_of-given
-from Rattle.elaborate.specs.Internal.Typing use Extends
+    closures-names-behind_references-given, closures-names-holds_for_use-given,
+    closures-names-may_be_called-given
+from Rattle.elaborate.specs.Internal.Typing use HasTy
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub closures-futures-add_impl : closures-futures-add_impl-given {0}
-closures-futures-add_impl = record {
-  loop-id = λ now.
-      loops.Counted now.id-iterator-initial now.id-iterator
-        λ id-index. Extends now.cx-initial.old.types now.cx.old.types;
+abbrev pub closures-names-behind_references : closures-names-behind_references-given {0}
+closures-names-behind_references = record { loop-pointee = λ now. HasTy now.cx.now.types now.ty }
+
+abbrev pub closures-names-holds_for_use : closures-names-holds_for_use-given {0}
+closures-names-holds_for_use = record {
+  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
 
-abbrev pub closures-futures-at_self : closures-futures-at_self-given {0}
-closures-futures-at_self = record { loop-walk = λ now. Unit }
-
-abbrev pub closures-futures-shapes_of : closures-futures-shapes_of-given {0}
-closures-futures-shapes_of = record {
+abbrev pub closures-names-may_be_called : closures-names-may_be_called-given {0}
+closures-names-may_be_called = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;

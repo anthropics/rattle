@@ -1,131 +1,193 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Writes compose, and so do the bytes that they put.
-
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.sparse_file.specs.Internal.Sparse use Puts
-from Rattle.sparse_file.specs.Writing use
-    IsAnyWriteAt, MayWrite, Writes, nothing, put, was_interrupted, wrote
-from Rattle.std.specs.Lemmas.Fs use may_again, may_now
-from Rattle.std.specs.System.Fs.Clauses use Ghost, MayDo, OpenFile
-from Rattle.std.specs.System.Fs.Control use Did, IsWriteAt
-from Rattle.std.specs.System.Io use decode
-from RattleDenotation.Platform use Exchange
+from RattleGenerated.Prelude use ThisTarget
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.object.contracts {𝓁} use rope-Rope-read-Hidden
+from Rattle.object.specs.Rope use joined
+use Rattle.sparse_file.crate.needs {𝓁} as goal
+from Rattle.sparse_file.specs.Internal.Sparse use Gathers, padded, place
+from Rattle.sparse_file.specs.Lemmas.Sparse use
+    Gathers-then, by_flushing, by_skipping, by_waiting, by_writing, is_filled, is_sized
+from Rattle.sparse_file.specs.Lemmas.Writing use
+    may_write_again, may_write_now, puts_more, puts_no_more, puts_nothing
+from Rattle.sparse_file.specs.Writing use Writes, nothing
 from RattleGenerated.Prelude use Err, Ok, Result
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLinuxSignatures.Signatures use named
-from RattleSpecs.SystemCalls use IsAnswer
-from native.List use
-    drop, drop-drop, drop_left, get_or, length, lengths, replicate, take, take-add, take_left
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Lists.Maps use flat_map-append
+from RattleLemmas.Results use IfOk
+from native.List use length, length-append, replicate, take_of_length-le
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub Writes-then : {one two : OpenFile} {old middle : List ℕ} {three : OpenFile} {new : List ℕ}
-    → Writes one old two middle
-    → Writes two middle three new
-    → Writes one old three new
-Writes-then first nothing = first
-Writes-then first (wrote before now held bytes offset count so_far did) =
-    wrote before now held bytes offset count (Writes-then first so_far) did
-Writes-then first (was_interrupted before now held bytes offset so_far did) =
-    was_interrupted before now held bytes offset (Writes-then first so_far) did
+pub impl-Buffered-flush-returns-clause-gathers :
+    goal.impl-Buffered-flush-returns-clause-gathers-goal
+impl-Buffered-flush-returns-clause-gathers generics known =
+    let puts = rw known.in_ok-write_all_at.is at known.write_all_at.ensures.puts in
+    let same : known.deref.result.now ≡ known.args.self.old.bytes = grind_qf in
+    rw (known.end-self, known.clear.ensures.empties, known.len.ensures.value)
+      (by_flushing (rw same at puts))
 
-pub put_after : (front bytes rest : List ℕ)
-    → put (length front) bytes (front ++ rest) ≡ (front ++ bytes) ++ drop (length bytes) rest
-put_after front [] rest = ap (λ it. it ++ rest) (sym (append-nil front))
-put_after front (first ∷ others) rest =
-    let bytes = first ∷ others in
-    let zeros = replicate (length front - length (front ++ rest)) 0 in
-    let start =
-      ap (take (length front)) (append_assoc front rest zeros) ∙ take_left front (rest ++ zeros) in
-    let left =
-      sym (drop-drop (length bytes) (length front) (front ++ rest))
-      ∙ ap (drop (length bytes)) (drop_left front rest) in
-    (λ i. start i ++ (bytes ++ left i)) ∙ sym (append_assoc front bytes _)
+pub impl-Buffered-write-returns-then-len-lt65536-clause-gathers :
+    goal.impl-Buffered-write-returns-then-len-lt65536-clause-gathers-goal
+impl-Buffered-write-returns-then-len-lt65536-clause-gathers generics known =
+    let joined = known.if-len-gt65536 in
+    let waits = by_waiting joined.file joined.self-offset joined.self-bytes known.args.bytes.now in
+    rw (known.end-file, known.end-self, bridge.appended known.extend_from_slice.ensures.value)
+      (elim joined.branch [
+        | inl way ↦
+            let flushed = rw way.in_ok-flush.is at way.flush.ensures.gathers in
+            Gathers-then flushed
+              (rw (← way.file-is, ← way.self-offset-is, ← way.self-bytes-is) waits)
+        | inr way ↦ rw (← way.file-is, ← way.self-offset-is, ← way.self-bytes-is) waits
+      ])
 
-pub put-append : (offset : ℕ) (front back held : List ℕ)
-    → put (offset + length front) back (put offset front held) ≡ put offset (front ++ back) held
-put-append offset [] back held =
-    let same : offset + 0 ≡ offset = omega in ap (λ it. put it back held) same
-put-append offset (first ∷ others) back held =
-    let front = first ∷ others in
-    let start = take offset (held ++ replicate (offset - length held) 0) in
-    let rest = drop (offset + length front) held in
-    let reaches : offset + length front ≡ length (start ++ front) = omega lengths in
-    let sum : offset + length front + length back ≡ offset + length (front ++ back) =
-      omega lengths in
-    let left = drop-drop (length back) (offset + length front) held ∙ ap (λ it. drop it held) sum in
-    (λ i. put (reaches i) back (sym (append_assoc start front rest) i))
-    ∙ put_after (start ++ front) back rest
-    ∙ (λ i. append_assoc start front back i ++ left i)
-    ∙ append_assoc start (front ++ back) _
+pub impl-Buffered-write-returns-clause-gathers :
+    goal.impl-Buffered-write-returns-clause-gathers-goal
+impl-Buffered-write-returns-clause-gathers generics known =
+    let joined = known.if-len-gt65536 in
+    let puts = rw known.in_ok-write_all_at.is at known.write_all_at.ensures.puts in
+    let is_empty : joined.self-bytes ≡ [] = grind usual in
+    let writes : Gathers (place joined.file joined.self-offset joined.self-bytes)
+        known.args.bytes.now
+        (place known.args.file.new (joined.self-offset + length known.args.bytes.now)
+          joined.self-bytes) =
+      rw is_empty (by_writing puts) in
+    rw (known.end-self, known.len-4.ensures.value)
+      (elim joined.branch [
+        | inl way ↦
+            let flushed = rw way.in_ok-flush.is at way.flush.ensures.gathers in
+            Gathers-then flushed
+              (rw (← way.file-is, ← way.self-offset-is, ← way.self-bytes-is) writes)
+        | inr way ↦ rw (← way.file-is, ← way.self-offset-is, ← way.self-bytes-is) writes
+      ])
 
-mod _ {κ} (ghost : Ghost {κ}) (file : OpenFile) (may : MayWrite ghost file) where
-  pub may_write_now : (bytes : List ℕ) (offset : ℕ)
-      → MayDo ghost file.session (IsWriteAt file.descriptor bytes offset)
-  may_write_now bytes offset =
-      may_now ghost file.session (IsAnyWriteAt file.descriptor) may λ _ is. (bytes, offset, is)
+pub impl-Buffered-write_zeros-returns-then-count-lt4096-clause-gathers :
+    goal.impl-Buffered-write_zeros-returns-then-count-lt4096-clause-gathers-goal
+impl-Buffered-write_zeros-returns-then-count-lt4096-clause-gathers generics known =
+    let grown = bridge.grown known.args.count known.resize.ensures.value grind_qf in
+    rw (known.end-file, known.end-self, grown)
+      (by_waiting known.args.file.old known.args.self.old.offset known.args.self.old.bytes
+        (replicate known.args.count 0))
 
-  pub may_write_again : {now : OpenFile} {bytes : List ℕ} {offset : ℕ} {Gives : Exchange → Type 0}
-      → Did file now (IsWriteAt file.descriptor bytes offset) Gives
-      → MayWrite ghost now
-  may_write_again {bytes = bytes} {offset = offset} did = subst (MayWrite ghost) did.made.is (
-      may_again ghost file.session (IsAnyWriteAt file.descriptor) may did.call
-        (bytes, offset, did.is))
+pub impl-Buffered-write_zeros-returns-clause-gathers :
+    goal.impl-Buffered-write_zeros-returns-clause-gathers-goal
+impl-Buffered-write_zeros-returns-clause-gathers generics known =
+    let flushed = rw known.in_ok-flush.is at known.flush.ensures.gathers in
+    let is_empty = rw known.in_ok-flush.is at known.flush.ensures.empty in
+    rw (known.end-self, is_empty) (Gathers-then (rw is_empty at flushed) (by_skipping _ _ _))
 
-pub puts_nothing :
-    (file : OpenFile) (offset : ℕ) (bytes : List ℕ) → Puts file offset (take 0 bytes) file
-puts_nothing _ _ _ _ = nothing
+pub write_all_at-loop-done-init : goal.write_all_at-loop-done-init-goal
+write_all_at-loop-done-init generics known = (known.requires.allowed, omega,
+    puts_nothing known.args.file.old known.args.offset known.args.bytes.now)
 
-is_count :
-    (answer : ℤ) (count : ℕ) → Ok count ≡ decode {A = Result ℕ ℕ} Ok Err answer → answer ≡ pos count
-is_count (pos _) _ is = grind only is
-is_count (negsuc _) _ is = absurd (cc only is)
+pub write_all_at-write_at-requires : goal.write_all_at-write_at-requires-goal
+write_all_at-write_at-requires generics known =
+    may_write_now generics.File-ghosts.allows known.loop-done.file known.loop-done.invariant.0 _ _
 
-is_interruption : (answer : ℤ) → Err 4 ≡ decode {A = Result ℕ ℕ} Ok Err answer → answer ≡ negsuc 3
-is_interruption (pos _) is = absurd (cc only is)
-is_interruption (negsuc _) is = grind only is
+pub write_all_at-loop-done-preserved : goal.write_all_at-loop-done-preserved-goal
+write_all_at-loop-done-preserved generics known =
+    let (may, within, so_far) = known.loop-done.invariant in
+    let did = rw known.split_at.ensures.rest at known.write_at.ensures.value in
+    let again = may_write_again generics.File-ghosts.allows known.loop-done.file may did in
+    elim known.after-match-write_at.branch [
+      | inl way ↦
+          let done = way.done-is ∙ way.done.is in
+          let (inside, more) = puts_more within so_far did way.in-Ok.field-0 way.in-Ok.is in
+          (again, rw done inside, rw done more)
+      | inr way ↦
+          let was_interrupted : known.write_at.result ≡ Err 4 = grind usual in
+          (again, rw way.done-is within,
+            rw way.done-is (puts_no_more within so_far did was_interrupted))
+    ]
 
-at_most : {descriptor offset count : ℕ} {bytes : List ℕ} (call : Exchange)
-    → IsWriteAt descriptor bytes offset call
-    → call.result ≡ pos count
-    → count ≤ length bytes
-at_most {count = count} call (asked, answers) is =
-    subst (λ it. count ≤ length (get_or it.sent 0 [])) asked
-      (subst (IsAnswer (named "pwrite64") call) is answers).0
+pub write_all_at-returns-clause-puts : goal.write_all_at-returns-clause-puts-goal
+write_all_at-returns-clause-puts generics known =
+    let (_, _, so_far) = known.loop-done.invariant in
+    let all = take_of_length-le known.args.bytes.now {i = known.loop-done.done} omega in
+    rw known.end-file (rw all at so_far)
 
-giving :
-    {old new : OpenFile} {Is Gives : Exchange → Type 0} {answer : ℤ} (did : Did old new Is Gives)
-    → did.call.result ≡ answer
-    → Did old new Is λ call. call.result ≡ answer
-giving did is = record { call = did.call; is = did.is; made = did.made; gives = is }
+length-next : {rest later : List (List ℕ)} {run : List ℕ}
+    → rest ≡ run ∷ later
+    → length (joined rest) ≡ length run + length (joined later)
+length-next {later = later} {run} steps =
+    ap (λ it. length (joined it)) steps ∙ length-append run (joined later)
 
--- One more call, of what is left after `done` bytes.
-mod _ {first before now : OpenFile} {bytes : List ℕ} {offset done : ℕ} {result : Result ℕ ℕ}
-    (within : done ≤ length bytes) (so_far : Puts first offset (take done bytes) before)
-    (did : Did before now
-      (IsWriteAt before.descriptor (drop done bytes) (offset + done))
-      λ call. result ≡ decode Ok Err call.result) where
-  pub puts_more : (count : ℕ)
-      → result ≡ Ok count
-      → (done + count ≤ length bytes) × Puts first offset (take (done + count) bytes) now
-  puts_more count is_ok =
-      let is = is_count did.call.result count (sym is_ok ∙ did.gives) in
-      let fits = at_most did.call did.is is in
-      let front = take done bytes in
-      let back = take count (drop done bytes) in
-      let reaches : offset + done ≡ offset + length front = omega lengths in
-      (omega lengths,
-        λ held.
-          subst (Writes first held now)
-            (ap (λ it. put it back (put offset front held)) reaches
-              ∙ put-append offset front back held
-              ∙ ap (λ it. put offset it held) (sym (take-add done count bytes)))
-            (wrote before now _ (drop done bytes) (offset + done) count (so_far held)
-              (giving did is)))
+pub write_rope-loop-run-init :
+    ⦃hidden-0 : rope-Rope-read-Hidden⦄ → goal.write_rope-loop-run-init-goal
+write_rope-loop-run-init generics known =
+    let run-same : known.into_iter.result ≡ known.runs.result.now = grind_qf in
+    (grind usual, grind usual,
+      record {
+        yielded = [];
+        whole = refl;
+        holds = rw known.new.ensures.value (by_waiting _ 0 [] []);
+      })
 
-  pub puts_no_more : result ≡ Err 4 → Puts first offset (take done bytes) now
-  puts_no_more is_error held =
-      was_interrupted before now _ (drop done bytes) (offset + done) (so_far held)
-        (giving did (is_interruption did.call.result (sym is_error ∙ did.gives)))
+pub write_rope-write-requires-clause-fits :
+    ⦃hidden-0 : rope-Rope-read-Hidden⦄ → goal.write_rope-write-requires-clause-fits-goal
+write_rope-write-requires-clause-fits generics known =
+    let run-steps : known.loop-run.run-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    let (_, fits, _) = known.loop-run.invariant in
+    omega only (fits, length-next run-steps, known.parts-bytes.ensures.len)
+
+pub write_rope-write_zeros-requires-clause-fits :
+    ⦃hidden-0 : rope-Rope-read-Hidden⦄ → goal.write_rope-write_zeros-requires-clause-fits-goal
+write_rope-write_zeros-requires-clause-fits generics known =
+    let run-steps : known.loop-run.run-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    let (_, fits, _) = known.loop-run.invariant in
+    let bytes = rw known.in_ok-write.is at known.write.ensures.gathers in
+    omega only (fits, length-next run-steps, known.parts-bytes.ensures.len, bytes.ends)
+
+pub write_rope-loop-run-preserved :
+    ⦃hidden-0 : rope-Rope-read-Hidden⦄ → goal.write_rope-loop-run-preserved-goal
+write_rope-loop-run-preserved generics known =
+    let run = known.in-Some-next.field-0.now in
+    let run-steps : known.loop-run.run-iterator ≡ run ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    let (_, fits, run-loop) = known.loop-run.invariant in
+    let bytes = rw known.in_ok-write.is at known.write.ensures.gathers in
+    let zeros = rw known.in_ok-write_zeros.is at known.write_zeros.ensures.gathers in
+    let both = rw (← known.parts-bytes.ensures.whole) at (Gathers-then bytes zeros) in
+    let one_more : joined (run-loop.yielded ++ [ run ]) ≡ joined run-loop.yielded ++ run =
+      simp (flat_map-append, append-nil) in
+    (rw known.in_ok-write_zeros.is at known.write_zeros.ensures.allowed,
+      omega only (fits, length-next run-steps, both.ends),
+      loops.yielded_step run-loop run-steps (rw one_more (Gathers-then run-loop.holds both)))
+
+from_both : {E P Q R : Type 0} (it : Result Unit E)
+    → IfOk it (λ _. P)
+    → IfOk it (λ _. Q)
+    → (P → Q → R)
+    → IfOk it λ _. R
+from_both (Ok _) one other gives = gives one other
+from_both (Err _) _ _ _ = tt
+
+pub write_rope-returns : ⦃hidden-0 : rope-Rope-read-Hidden⦄ → goal.write_rope-returns-goal
+unfolding replicate
+write_rope-returns generics known =
+    let rope = known.args.rope.now in
+    let (_, _, run-loop) = known.loop-run.invariant in
+    let run-ended : known.loop-run.run-iterator ≡ [] =
+      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
+    let all : joined run-loop.yielded ++ [] ≡ rope = grind (usual, append-nil) in
+    let sizing : Writes known.args.file.old [] known.after-match-checked_sub.file
+        (padded (length rope) []) =
+      elim known.after-match-checked_sub.branch [
+        | inl way ↦
+            let size : length rope ≡ way.in-Some.field-0 + 1 = grind usual in
+            rw (way.file-is, size)
+              (is_sized (rw way.in_ok-write_all_at.is at way.write_all_at.ensures.puts))
+        | inr way ↦ let size : length rope ≡ 0 = grind usual in rw (way.file-is, size) nothing
+      ] in
+    from_both known.flush.result known.flush.ensures.gathers known.flush.ensures.empty
+      λ flushed is_empty.
+        is_filled sizing (rw (all, is_empty) at (Gathers-then run-loop.holds flushed))

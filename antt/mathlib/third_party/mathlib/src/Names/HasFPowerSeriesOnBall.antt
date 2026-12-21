@@ -1,27 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFPowerSeriesOnBall`.
+-- What the library has under `HasFPowerSeriesWithinAt`.
 
-pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesOnBall
-pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall use
-    Eventually-HasSum, Eventually-HasSum-sub, Eventually-eq-zero, HasSum-sub,
-    IsBigO-image-sub-image-sub-deriv-principal, Tendsto-partial_sum, Tendsto-partial_sum-prod,
-    analytic_at, coeff-zero, comp-sub, congr, continuous_on, encodes, has_fpower_series_at,
-    has_fpower_series_within_on_ball, has_sum, image-sub-sub-deriv-le, mk, mono, r-le, r-pos,
-    radius-pos, sum, tendsto_locally_uniformly_on, tendsto_locally_uniformly_on',
-    tendsto_uniformly_on, tendsto_uniformly_on', uniform_geometric_approx,
-    uniform_geometric_approx', unique
-pub from mathlib.Analysis.Analytic.ChangeOrigin.HasFPowerSeriesOnBall use
-    AnalyticAt-of_mem, analytic_on_nhd, change_origin
-pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesOnBall use
-    add, comp_continuous_linear_map, const, const-smul, inv-one-add, inv-one-sub, inverse-one-add,
-    inverse-one-sub, neg, pi, pi_iff, prod, restrict_scalars, sub, unshift
-pub from mathlib.Analysis.Analytic.IteratedFDeriv.HasFPowerSeriesOnBall use
-    iterated_fderiv-eq-sum, iterated_fderiv-eq-sum_of_CompleteSpace
-pub from mathlib.Analysis.Analytic.Uniqueness.HasFPowerSeriesOnBall use
-    exchange_radius, r-eq-top_of_exists
-pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesOnBall use
-    HasSum-iterated_fderiv, differentiable_on, factorial-smul, fderiv, fderiv-eq, has_fderiv_at,
-    iterated_fderiv-zero_apply_diag
-pub from mathlib.Instances.Mere.Analysis.HasFPowerSeriesOnBall use mere
+pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesWithinAt
+pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt use
+    ContinuousWithinAt-insert, IsBigO-image-sub-norm-mul-norm-sub, IsBigO-sub-partial_sum-pow,
+    analytic_within_at, coeff-zero, comp-sub, congr, continuous_within_at, eventually, fold,
+    iff_of_nhds, insert, mono, mono_of_mem-nhds_within, «unfold», univ
+pub from mathlib.Analysis.Analytic.Composition.HasFPowerSeriesWithinAt use comp
+pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesWithinAt use
+    add, comp_continuous_linear_map, const-smul, neg, pi, pi_iff, prod, restrict_scalars, sub,
+    unshift
+pub from mathlib.Analysis.Analytic.Within.HasFPowerSeriesWithinAt use iff_exists_HasFPowerSeriesAt
+pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesWithinAt use
+    differentiable_within_at, fderiv_within-eq, has_fderiv_within_at, has_strict_fderiv_within_at
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt.insert,
+    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt.univ)

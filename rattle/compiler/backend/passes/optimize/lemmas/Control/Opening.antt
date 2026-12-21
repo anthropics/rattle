@@ -1,133 +1,226 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ways once points have been added and a block has been opened.
+-- Adding a point.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir_optimizer.specs.Control.Blocks use points_of
-from Rattle.mir_optimizer.specs.Control.Cursors use Follows
-from Rattle.mir_optimizer.specs.Control.Leaving use in_loop
-from Rattle.mir_optimizer.specs.Control.Points use AddsNext, Grows, Reading
-from Rattle.mir_optimizer.specs.Control.Ways use
-    CanEnter, CanKeep, CanPrecede, CanWrite, Chart, Charts, GoesNext, IsPlainAt, IsPlainIn,
-    IsStored, Jumps, Lands, TellsJump, chart_of, is_written, opened, route_at, way
-from Rattle.mir_optimizer.specs.Lemmas.Control.Charts use
-    Extends, by_opening, enliven, extends_twice, hence_here, lands_once_open, later, once_open,
-    same_chart, still_lands, still_reaches
-from Rattle.mir_optimizer.specs.Lemmas.Control.Points use grows_twice
-from Rattle.mir_optimizer.specs.Lemmas.Control.Ways use
-    enters_moved, jumps_if_told, loop_later, plain_if_told, still_precedes, writes_kept, writes_loop
-from Rattle.mir_optimizer.specs.Types.Control.PassesControl use Control
+from Rattle.mir_optimizer.specs.Control.Points use
+    Adds, ArmsFrom, Fits, Grows, IsBefore, IsEarlier, IsInside, IsNode, IsOrdered, IsRouted,
+    IsSatisfiable, IsShortcut, IsStart, IsTarget, Knows, Reading, Routes, at_id, count_of,
+    is_assign, value_of
+from Rattle.mir_optimizer.specs.Lemmas.Lists use in_range_at
 from Rattle.mir_optimizer.types use
-    passes-control-cursor-Cursor as Cursor, passes-control-points-Around as Around,
-    passes-control-points-Node as Node, passes-control-points-Points as Points,
-    passes-control-points-Route as Route, passes-control-shapes-Measured as Measured
-from RattleLanguage.Syntax use Statement, skip
-from native.List use get_elem?
-from std.Bool use Bool, false, true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, ◌≢◌
+    passes-control-points-Around as Around, passes-control-points-Node as Node,
+    passes-control-points-Points as Points, passes-control-points-Route as Route
+from RattleLanguage.Syntax use Body, Statement, assign, exit, skip, ◌⨾◌
+from RattleMirOptimizer.Control use IsAt, at_exit, is_straight, nowhere, push, start_of, top_of
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use get_elem?, get_or, length, length-append
+from std.Bool use cond, false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some as Some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-mod _ {old new : Points} {id : ℕ} {P : Reading → Type 0} (adds : AddsNext old new id P) where
-  pub plain_added : (route : Route)
-      → route_at new.nodes id ≡ route
-      → is_written route ≡ false
-      → IsPlainIn new.nodes id
-  plain_added _ same plain = (omega only adds.count, ap is_written same ∙ plain)
+mod _ {A : Type 0} where
+  pub found_in_range : (list : List A) (i : ℕ) (a : A) → get_elem? list i ≡ Some a → i < length list
+  found_in_range [] _ _ never = absurd (grind_qf only never)
+  found_in_range (_ ∷ rest) zero _ _ = omega
+  found_in_range (_ ∷ rest) (suc i) a found = omega (found_in_range rest i a found)
 
-  found_later : {last : Points} {node : Node}
-      → Grows new last
-      → get_elem? new.nodes id ≡ Some node
-      → get_elem? last.nodes id ≡ Some node
-  found_later grows found = grows.lasts id (omega only adds.count) ∙ found
+  pub found_in_longer : (list : List A) (last : A) (i : ℕ) (a : A)
+      → get_elem? list i ≡ Some a
+      → get_elem? (list ++ [ last ]) i ≡ Some a
+  found_in_longer [] _ _ _ never = absurd (grind_qf only never)
+  found_in_longer (_ ∷ _) _ zero _ found = found
+  found_in_longer (_ ∷ rest) last (suc i) a found = found_in_longer rest last i a found
 
-mod _ (a : Chart) {b : Chart} (id : ℕ) (more : Extends (opened a id) b) where
-  past_opening : Extends a b
-  past_opening = extends_twice (by_opening a id) more
+  pub found_or_last : (list : List A) (last : A) (i : ℕ) (a : A)
+      → get_elem? (list ++ [ last ]) i ≡ Some a
+      → (get_elem? list i ≡ Some a) ⊎ ((length list ≡ i) × (last ≡ a))
+  found_or_last [] _ zero _ found = inr (refl, grind_qf only found)
+  found_or_last [] _ (suc _) _ never = inl never
+  found_or_last (_ ∷ _) _ zero _ found = inl found
+  found_or_last (_ ∷ rest) last (suc i) a found = elim (found_or_last rest last i a found) [
+    | inl it ↦ inl it
+    | inr it ↦ inr (ap {B = ℕ} suc it.0, it.1)
+  ]
 
-  lands_now : IsPlainAt a id → Lands b id
-  lands_now plain = still_lands more id (lands_once_open a id plain)
+pub same_points : {points : Points} → Grows points points
+same_points = record {
+  satisfiable = λ it. it;
+  keeps = λ _ it. it;
+  ordered = λ it. it;
+  longer = omega only;
+  lasts = λ _ _. refl;
+}
 
-pub next_later : {a b : Control} {P : Chart → Type 0} (around : Around) {fall : ℕ}
-    → Charts a (λ chart. GoesNext around fall chart × P chart)
-    → Grows a.points b.points
-    → points_of b.blocks ≡ points_of a.blocks
-    → Charts b (GoesNext around fall)
-next_later around {fall} it grows same =
-    later it grows same λ more can. still_reaches more around.storages around.next fall can.0
+pub still_before : {a b : ℕ} {around : Around} → IsBefore a around → a ≤ b → IsBefore b around
+still_before it later = record {
+  next = omega only (it.next, later);
+  scope = omega only (it.scope, later);
+  storages = omega only (it.storages, later);
+}
 
-mod _ {a b : Control} (around : Around) (inner : Cursor) {scope : ℕ} {P : Reading → Type 0} where
-  pub in_kept_block : {points : Points}
-      → Charts a (CanKeep around inner)
-      → AddsNext a.points points scope P
-      → get_elem? points.nodes scope ≡ Some (Node.Scope around.next around.scope)
-      → Grows points b.points
-      → points_of b.blocks ≡ points_of a.blocks ++ [ around.next ]
-      → Charts b (CanWrite (record around { scope = scope }) inner around.next)
-  in_kept_block it adds found grows leads =
-      once_open it (grows_twice adds.adds.grows grows) around.next leads λ more (plain, follows).
-        writes_kept (past_opening _ around.next more) around inner scope
-          (found_later adds grows found) (lands_now _ around.next more plain) follows
+pub still_routed :
+    {a b : ℕ} (route : Route) (body : Body) → IsRouted a route body → a ≤ b → IsRouted b route body
+still_routed (Route.Test _) _ it later = (omega only (it.0, later), it.1)
+still_routed _ _ _ _ = tt
 
-  pub in_new_loop : {first second : Points} {top : ℕ} {Q : Reading → Type 0}
-      → Charts a (λ chart. Follows (in_loop (way chart around)) inner)
-      → AddsNext a.points first top Q
-      → route_at first.nodes top ≡ Route.Jump
-      → AddsNext first second scope P
-      → get_elem? second.nodes scope ≡ Some (Node.Scope top around.scope)
-      → Grows second b.points
-      → points_of b.blocks ≡ points_of a.blocks ++ [ top ]
-      → Charts b (CanWrite (record around { next = top; scope = scope }) inner top)
-  in_new_loop {first} {top} it adds route next found grows leads =
-      let with_top : Charts (record a { points = first })
-          λ chart. IsPlainAt chart top × Follows (in_loop (way chart around)) inner =
-        later it adds.adds.grows refl λ more follows.
-          (plain_added adds Route.Jump route refl, loop_later more around inner follows) in
-      once_open with_top (grows_twice next.adds.grows grows) top leads λ more (plain, follows).
-        writes_loop (past_opening _ top more) around inner top scope (found_later next grows found)
-          (lands_now _ top more plain) follows
+mod _ {a b : Points} where
+  pub grows_twice : {c : Points} → Grows a b → Grows b c → Grows a c
+  grows_twice first second = record {
+    satisfiable = λ it. second.satisfiable (first.satisfiable it);
+    keeps = λ reading fits. first.keeps reading (second.keeps reading fits);
+    ordered = λ it. second.ordered (first.ordered it);
+    longer = omega only (first.longer, second.longer);
+    lasts = λ id early. second.lasts id (omega only (early, first.longer)) ∙ first.lasts id early;
+  }
 
-mod _ {around : Around} {it : Statement} {shapes : Measured} {rest : Cursor} {fall moved : ℕ}
-    (some : body_of rest.body ≢ skip) where
-  moves_rest : {control : Control} (end : ℕ)
-      → IsStored control.points.nodes moved
-          (record { at = rest; around = around; route = Route.Move })
-      → Charts control (λ chart.
-        CanPrecede around it shapes rest fall chart × Jumps chart around.storages around.next)
-      → Charts control (CanEnter (record around { next = moved }) it shapes end)
-  moves_rest {control} end stored now =
-      let (can, jumps) = now.holds in
-      enliven now moved _ stored refl (jumps, can.follows)
-        (enters_moved (same_chart (chart_of control now.live)) some can moved end _ stored refl)
+  pub still_inside : {around : Around} → IsInside a around → Grows a b → IsInside b around
+  still_inside it grows = (grows.ordered it.0, still_before it.1 grows.longer)
 
-  mod _ {a : Control} (first : Charts a (CanPrecede around it shapes rest fall)) (b : Control)
-      {P : Reading → Type 0} (adds : AddsNext a.points b.points moved P)
-      (same : points_of b.blocks ≡ points_of a.blocks)
-      (stored : IsStored b.points.nodes moved
-        (record { at = rest; around = around; route = Route.Move }))
-      (answer : Bool) (tells : TellsJump b around.next answer) where
-    added : Charts b (CanPrecede around it shapes rest fall)
-    added = later first adds.adds.grows same still_precedes
+  pub still : {P : Reading → Type 0} → Knows a P → Grows a b → Knows b P
+  still knows grows = record { of = λ reading fits. knows.of reading (grows.keeps reading fits) }
 
-    pub moves_directly :
-        answer ≡ true → Charts b (CanEnter (record around { next = moved }) it shapes fall)
-    moves_directly can_jump = moves_rest fall stored (
-        hence_here added λ closed can. (can,
-          jumps_if_told b added.live around.storages around.next fall answer closed tells can_jump
-            can.next))
+mod _ {points : Points} {P Q : Reading → Type 0} where
+  pub hence : Knows points P → ((reading : Reading) → P reading → Q reading) → Knows points Q
+  hence knows implies = record { of = λ reading fits. implies reading (knows.of reading fits) }
 
-    pub moves_into_block : {c : Control}
-        → answer ≡ false
-        → Grows b.points c.points
-        → points_of c.blocks ≡ points_of b.blocks ++ [ around.next ]
-        → Charts c (CanEnter (record around { next = moved }) it shapes around.next)
-    moves_into_block cannot grows leads = moves_rest around.next (found_later adds grows stored) (
-        once_open added grows around.next leads λ more can.
-          (still_precedes (past_opening _ around.next more) can,
-            inl (
-              lands_now _ around.next more (
-                plain_if_told b added.live around.storages around.next fall answer tells cannot
-                  can.next))))
+  pub both : Knows points P → Knows points Q → Knows points λ reading. P reading × Q reading
+  both first second = record {
+    of = λ reading fits. (first.of reading fits, second.of reading fits);
+  }
+
+  pub adds_hence : {old : Points}
+      → Adds old points P
+      → ((reading : Reading) → P reading → Q reading)
+      → Adds old points Q
+  adds_hence adds implies = record { grows = adds.grows; knows = hence adds.knows implies }
+
+pub adds_both : {a b c : Points} {P Q : Reading → Type 0}
+    → Adds a b P
+    → Adds b c Q
+    → Adds a c λ reading. P reading × Q reading
+adds_both first second = record {
+  grows = grows_twice first.grows second.grows;
+  knows = both (still first.knows second.grows) second.knows;
+}
+
+pub always :
+    {points : Points} {P : Reading → Type 0} → ((reading : Reading) → P reading) → Knows points P
+always holds = record { of = λ reading _. holds reading }
+
+pub none_earlier : (points : Points) → count_of points ≡ 0 → IsOrdered points
+none_earlier points empty = record {
+  each = λ id node found. absurd (omega only (empty, found_in_range points.nodes id node found));
+}
+
+pub no_points : (points : Points) → count_of points ≡ 0 → IsSatisfiable points
+no_points points empty = record {
+  reading = λ _ _. nowhere;
+  fits = λ _ _. record {
+    each = λ id node found. absurd (omega only (empty, found_in_range points.nodes id node found));
+  };
+}
+
+reads_earlier : (count : ℕ) (a b : Reading)
+    → ((id : ℕ) → id < count → a id ≡ b id)
+    → (node : Node) → IsEarlier count node
+    → value_of node a ≡ value_of node b
+reads_earlier _ _ _ _ Node.Nowhere _ = refl
+reads_earlier _ _ _ same (Node.Start code) (it, _) = λ i _.
+    start_of code.around.storages (body_of code.at.body) (same _ it.next i 0) (same _ it.scope i)
+reads_earlier _ _ _ same (Node.Top body around) it =
+    λ i _. top_of around.storages (body_of body) (same _ it.next i 0) (same _ it.scope i)
+reads_earlier _ _ _ same (Node.Scope _ _) (target, outer) =
+    λ i. push (same _ target i 0) (same _ outer i)
+
+pub adds_node : (old new : Points) (node : Node) (id : ℕ)
+    → new.nodes ≡ old.nodes ++ [ node ]
+    → id ≡ count_of old
+    → IsEarlier id node
+    → Knows old (Routes node)
+    → Adds old new (IsNode id node)
+adds_node old new node id longer is_next earlier routes = record {
+  grows = record {
+    longer = omega only (count, is_next);
+    lasts = λ i early.
+        let found = in_range_at old.nodes i node early in
+        ap (λ list. get_elem? list i) longer ∙ found_in_longer old.nodes node i _ found ∙ sym found;
+    ordered = λ it. record {
+      each = λ i found_node found.
+          elim (found_or_last old.nodes node i found_node (rw longer at found)) [
+            | inl before ↦ it.each i found_node before
+            | inr (at_last, is) ↦ subst₂ IsEarlier (is_next ∙ at_last) is earlier
+          ];
+    };
+    keeps = λ reading fits. record {
+      each = λ i it found.
+          fits.each i it
+            (ap (λ list. get_elem? list i) longer ∙ found_in_longer old.nodes node i it found);
+    };
+    satisfiable = λ it. record { reading = extended it.reading; fits = fits_new it };
+  };
+  knows = record {
+    of = λ reading fits. fits.each id node (ap₂ get_elem? longer is_next ∙ found_last old.nodes);
+  };
+}
+  where
+    found_last : (list : List Node) → get_elem? (list ++ [ node ]) (length list) ≡ Some node
+    found_last [] = refl
+    found_last (_ ∷ rest) = found_last rest
+
+    count : length new.nodes ≡ suc id
+    count = omega only (ap length longer, length-append old.nodes [ node ], is_next)
+
+    extended : Reading → Reading
+    extended reading i = cond (ltb i id) (reading i) (value_of node reading)
+
+    fits_new : (it : IsSatisfiable old) (other : Reading)
+        → ((i : ℕ) → i < length new.nodes → other i ≡ extended it.reading i)
+        → Fits new other
+    fits_new it other same =
+        let below : (i : ℕ) → i < id → other i ≡ it.reading i = λ i early.
+          same i (omega only (early, count))
+          ∙ ap (λ test. cond test (it.reading i) (value_of node it.reading))
+              ((ltb-eq-true_iff i id).1 early) in
+        let fits = it.fits other λ i early. below i (omega only (early, is_next)) in
+        let last : IsNode id node other =
+          (same id (omega only count)
+              ∙ ap (λ test. cond test (it.reading id) (value_of node it.reading))
+                  ((ltb-eq-false_iff id id).1 (omega only count))
+              ∙ sym (reads_earlier id other it.reading below node earlier),
+            routes.of other fits) in
+        record {
+          each = λ i found_node found.
+              elim (found_or_last old.nodes node i found_node
+                (ap (λ list. get_elem? list i) (sym longer) ∙ found)) [
+                  | inl before ↦ fits.each i found_node before
+                  | inr (at_last, is) ↦
+                      subst (λ j. IsNode j found_node other) (is_next ∙ at_last)
+                        (subst (λ n. IsNode id n other) is last)
+                ];
+        }
+
+pub one_more_arm : (first : ℕ) (around : Around) (arm : Body) (rest : List Body) (reading : Reading)
+    → IsStart first around arm reading × ArmsFrom (suc first) around rest reading
+    → ArmsFrom first around (arm ∷ rest) reading
+one_more_arm first around arm _ reading (it, _) zero _ =
+    subst (λ id. IsStart id around arm reading) {y = first + 0} (omega only) it
+one_more_arm first around _ rest reading (_, others) (suc i) short =
+    subst (λ id. IsStart id around (get_or rest i skip) reading) {y = first + suc i} (omega only)
+      (others i (omega only short))
+
+pub exit_leads : (id : ℕ) (around : Around) (depth : ℕ) (rest : Body) (reading : Reading)
+    → IsTarget id around.scope depth reading
+    → IsShortcut id around (exit depth ⨾ rest) reading
+exit_leads _ around depth rest reading same =
+    subst
+      (IsAt around.storages (at_id around.next reading) (reading around.scope) (exit depth ⨾ rest))
+      (sym same) (at_exit depth rest)
+
+pub assign_is_straight : (it : Statement) → is_assign it ≡ true → is_straight it ≡ true
+assign_is_straight (assign _ _) _ = refl
+assign_is_straight _ never = absurd (false≢true never)

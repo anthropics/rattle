@@ -1,238 +1,117 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the names of a path mean.
+//! What the library's names mean in a module with loose comparisons.
+//!
+//! `lang::rust` is a module of both `core` and `std`. In it, `native` lists the items that are replaced,
+//! `names` has their replacements under the same names or with `Loose` first,
+//! and `prelude` has the traits that need no import.
 
-use super::common::Binders;
-use super::{ALL_CRATES, Names, Namespace, Target};
-use crate::Error;
+use super::{Binding, Names, Namespace, Target};
 use base::ItemId;
-use syntax::Origin;
-use types::Visibility;
-
-/// What a path's first name meant in a module. A body often follows one path twice.
-#[derive(Clone, Copy)]
-pub(crate) struct Found<'a> {
-    module: ItemId,
-    name: &'a str,
-    namespace: Namespace,
-    target: Target,
-}
+use types::Item;
 
 impl Names {
-    /// The same as [`Self::first`]. `latest` has to be of these names.
-    pub(crate) fn first_after<'a>(
-        &self,
-        latest: &mut Option<Found<'a>>,
-        module: ItemId,
-        name: &'a str,
-        namespace: Namespace,
-    ) -> Result<Target, Error> {
-        if let Some(it) = *latest
-            && it.module == module
-            && it.namespace == namespace
-            && it.name == name
+    pub(crate) fn set_loose(&mut self, module: ItemId, is_loose: bool) {
+        self.loose.insert(module, is_loose);
+    }
+
+    pub(crate) fn is_loose(&self, module: ItemId) -> bool {
+        let mut next = Some(module);
+        while !self.loose.is_empty()
+            && let Some(current) = next
         {
-            return Ok(it.target);
-        }
-
-        let target = self.first(module, name, namespace)?;
-        *latest = Some(Found {
-            module,
-            name,
-            namespace,
-            target,
-        });
-        Ok(target)
-    }
-
-    /// What the first name of a path means in a module.
-    #[inline(always)]
-    pub(crate) fn first(
-        &self,
-        module: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Result<Target, Error> {
-        let outside = match self.binders_of(module, name, namespace) {
-            Binders::None => self.outer_target(self.named_module(module), name, namespace),
-            Binders::Preludes => self.fallback(self.named_module(module), name, namespace),
-            Binders::Any => return self.search_first(module, name, namespace),
-        };
-        outside.ok_or(Error::UnknownName)
-    }
-
-    fn search_first(
-        &self,
-        module: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Result<Target, Error> {
-        if let Some(binding) = self.get(module, name, namespace) {
-            return self.unless_parameter(module, binding.target);
-        }
-        match self.search_globs(module, name, namespace)? {
-            Some((target, _)) => self.unless_parameter(module, target),
-            None => self.first_outside(module, name, namespace),
-        }
-    }
-
-    /// Whether a glob gives this name its meaning in the module, though an outer scope gives it another. The
-    /// library's own meanings of a name don't count.
-    pub(crate) fn glob_hides(&self, module: ItemId, name: &str, namespace: Namespace) -> bool {
-        let mut scope = module;
-        while self.get(scope, name, namespace).is_none() {
-            if let Ok(Some((target, _))) = self.through_globs(scope, name, namespace) {
-                let outside = self.first_outside(scope, name, namespace);
-                if outside != Ok(target) {
-                    return outside != Err(Error::UnknownName)
-                        && !self.is_in_library(name, namespace, target);
-                }
+            if let Some(&own) = self.loose.get(&current) {
+                return own;
             }
-            let Some(outer) = self.around_block(scope) else {
-                break;
-            };
-            scope = outer;
+            next = self.parent(current);
         }
         false
     }
 
-    /// Whether one of the library's roots or preludes has this name for the target.
-    fn is_in_library(&self, name: &str, namespace: Namespace, target: Target) -> bool {
-        let mut scopes = self.std_preludes.clone();
-        scopes.extend(self.prelude);
-        for library in ["core", "alloc", "std"] {
-            scopes.extend(self.dependency(library));
-        }
-        scopes.iter().any(
-            |it| matches!(self.get(*it, name, namespace), Some(found) if found.target == target),
-        )
-    }
-
-    /// The same as `first`, if the module didn't have it.
-    pub(crate) fn first_outside(
-        &self,
-        module: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Result<Target, Error> {
-        let mut scope = module;
-        while let Some(outer) = self.around_block(scope) {
-            if let Some((target, _)) = self.member(outer, name, namespace)? {
-                return self.unless_parameter(outer, target);
-            }
-            scope = outer;
-        }
-        self.fallback(scope, name, namespace)
-            .ok_or(Error::UnknownName)
-    }
-
-    /// Refuses a generic parameter of a function that an item is in.
-    #[inline]
-    pub(crate) fn unless_parameter(&self, module: ItemId, target: Target) -> Result<Target, Error> {
-        if matches!(target, Target::Module(id) if id == module) && self.is_block(module) {
-            Err(Error::OuterParameter)
-        } else {
-            Ok(target)
-        }
-    }
-
-    /// What a name means in a named module that doesn't have it.
-    pub(crate) fn fallback(
-        &self,
-        module: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Option<Target> {
-        if let Some(target) = self.outer_target(module, name, namespace) {
-            return Some(target);
-        }
-
-        for &prelude in &self.std_preludes {
-            // Importing the macro `vec` brings the module `vec` too.
-            if let Some(binding) = self.get(prelude, name, namespace)
-                && !matches!(binding.target, Target::Module(_))
-            {
-                return Some(self.loosened(module, None, name, namespace, binding.target));
-            }
-        }
-
-        let binding = self.get(self.prelude?, name, namespace)?;
-        if binding.visibility == Visibility::Public {
-            Some(self.loosened(module, None, name, namespace, binding.target))
-        } else {
-            None
-        }
-    }
-
-    /// What `parent::name` means in a module.
-    pub(crate) fn next(
-        &self,
-        module: ItemId,
-        parent: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Result<Target, Error> {
-        let member = self.member(parent, name, namespace)?;
-        self.next_with(module, parent, name, namespace, member)
-    }
-
-    /// The same, given what [`Self::member`] finds.
+    /// What `module` means by a name that `parent` has. The crate's own modules mean what they say.
     #[inline(always)]
-    pub(crate) fn next_with(
+    pub(super) fn loosened(
         &self,
         module: ItemId,
-        parent: ItemId,
+        parent: Option<ItemId>,
         name: &str,
         namespace: Namespace,
-        member: Option<(Target, Visibility)>,
-    ) -> Result<Target, Error> {
-        match member {
-            Some((target, visibility)) if self.can_see(module, visibility) => Ok(self.loosened(
-                module,
-                Some(parent),
-                name,
-                namespace,
-                target,
-            )),
-            Some(_) => Err(Error::Private),
-            None if name == "super" && namespace == Namespace::Types => Ok(Target::Module(
-                self.named_parent(parent).ok_or(Error::UnknownName)?,
-            )),
-            None if parent == ItemId::root(ALL_CRATES) && namespace == Namespace::Types => Ok(
-                Target::Module(self.crate_named(name).ok_or(Error::UnknownName)?),
-            ),
-            None => Err(Error::UnknownName),
+        target: Target,
+    ) -> Target {
+        if !self.may_loosen(module, target.id())
+            || self.listed("native", name, namespace) != Some(target)
+        {
+            return target;
         }
+        if let Some(id) = parent
+            && (id == self.root
+                || self.modules.contains_key(&id)
+                || id == list("core", "native")
+                || id == list("std", "native"))
+        {
+            return target;
+        }
+        // An import can't give a derive's name to one of `core`'s traits.
+        self.loose_meaning(name, namespace).unwrap_or(target)
     }
 
-    /// What comes before the preludes.
-    fn outer_target(&self, module: ItemId, name: &str, namespace: Namespace) -> Option<Target> {
-        match namespace {
-            Namespace::Types => Some(Target::Module(self.outer_module(module, name)?)),
-            Namespace::Macros => self.lent_macro(name),
-            Namespace::Values | Namespace::Rules => None,
-        }
+    fn loose_meaning(&self, name: &str, namespace: Namespace) -> Option<Target> {
+        self.listed("names", name, namespace)
+            .or(self.listed("names", &format!("Loose{name}"), namespace))
     }
 
-    /// One of a module's own names, or else one that its globs bring.
-    pub(crate) fn member(
-        &self,
-        parent: ItemId,
-        name: &str,
-        namespace: Namespace,
-    ) -> Result<Option<(Target, Visibility)>, Error> {
-        if let Some(binding) = self.get(parent, name, namespace) {
-            return Ok(Some((binding.target, binding.visibility)));
+    /// What some module's globs could bring in place of this name.
+    pub(crate) fn possible_replacement(&self, binding: &Binding) -> Option<ItemId> {
+        let name = binding.name.as_str();
+        if self.listed("native", name, binding.namespace) != Some(binding.target) {
+            return None;
         }
-        self.through_globs(parent, name, namespace)
+        Some(self.loose_meaning(name, binding.namespace)?.id())
+    }
+
+    /// What a module's globs bring in place of this name.
+    pub(crate) fn replacement_in(&self, module: ItemId, binding: &Binding) -> Option<ItemId> {
+        let (name, parent) = (binding.name.as_str(), Some(binding.parent));
+        let target = self.loosened(module, parent, name, binding.namespace, binding.target);
+        if target == binding.target {
+            return None;
+        }
+
+        let mut replaced = binding.clone();
+        replaced.target = target;
+        matches!(self.visibility_in(module, &replaced), Ok(Some(_))).then_some(target.id())
+    }
+
+    /// Whether the module is loose, and one of the lists may have the item.
+    #[inline]
+    pub(crate) fn may_loosen(&self, module: ItemId, id: ItemId) -> bool {
+        self.may_be_listed(id) && self.is_loose(module)
+    }
+
+    /// Whether one of `lang::rust`'s lists has this trait.
+    pub(crate) fn lists_trait(&self, which: &str, declared: &Item) -> bool {
+        self.listed(which, declared.name(), Namespace::Types) == Some(Target::Item(declared.id()))
+    }
+
+    fn listed(&self, which: &str, name: &str, namespace: Namespace) -> Option<Target> {
+        match self.get(list("std", which), name, namespace) {
+            Some(binding) => Some(binding.target),
+            None => Some(self.get(list("core", which), name, namespace)?.target),
+        }
     }
 }
 
-/// The root that a `$crate` names.
-pub(crate) fn dollar_crate(origin: Origin, namespace: Namespace) -> Option<Target> {
-    match (origin, namespace) {
-        (Origin::Crate(root), Namespace::Types) => Some(Target::Module(root)),
-        _ => None,
-    }
+pub(super) fn list(library: &str, which: &str) -> ItemId {
+    ItemId::root(library)
+        .child("lang")
+        .child("rust")
+        .child(which)
+}
+
+pub(crate) fn is_loose_item(item: &Item) -> bool {
+    let path = item.path().as_str();
+    path.starts_with("core::lang::rust::")
+        || path.starts_with("alloc::lang::rust::")
+        || path.starts_with("std::lang::rust::")
 }

@@ -1,22 +1,31 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 12
+//= returns 50
 
-struct Message { kind: u8, text: &'static str }
+fn unit() -> u8 { 1 }
 
-macro_rules! message {
-    ($kind:literal, $text:literal) => {{
-        const IT: &Message = &Message { kind: $kind, text: $text };
-        IT
-    }};
+macro_rules! twice {
+    ($e:expr) => {{ let total = 2; total * $e + unit() }};
 }
 
-fn first() -> Option<&'static Message> { Some(message!(1, "abc")) }
-fn second<T>() -> Option<&'static Message> { Some(message!(2, "abcdef")) }
-fn clobber(junk: [u8; 512]) -> u8 { junk[511] - 200 }
+macro_rules! until {
+    ($body:block) => { 'outer: loop { $body; break 'outer; } };
+}
+
+#[derive(Clone, Copy)]
+struct Pair { total: u8, other: u8 }
+
+macro_rules! pair {
+    ($name:ident) => {{ let total = 7; let Pair { total, other } = Pair { total, other: $name }; total + other }};
+}
 
 fn main() -> u8 {
-    let (one, two) = (first().unwrap(), second::<u8>().unwrap());
-    clobber([200; 512]) + one.kind + two.kind + (one.text.len() + two.text.len()) as u8
+    let (total, unit) = (5, 9);
+    let mut rounds = 0;
+    'outer: while rounds < 3 {
+        rounds += 1;
+        until!({ if rounds == 2 { break 'outer; } });
+    }
+    twice!(twice!(total + 1)) + unit + rounds + pair!(total)
 }

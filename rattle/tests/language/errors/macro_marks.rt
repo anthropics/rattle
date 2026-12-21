@@ -1,56 +1,49 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:25:1
+   |
+25 | nests!(by_another_macro);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#![total]
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:26:1
+   |
+26 | nests!(partial by_a_bare_word);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! spins {
-    (#[$mark:ident] $($name:ident)*) => { $(#[$mark] fn $name() { loop {} })* };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:32:1
+   |
+32 | moves! { #[partial] fn marked() {} fn unmarked() {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-spins!(#[partial] one other);
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:33:1
+   |
+33 | moves! { #[partial] struct Marked; fn after_a_type() {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// A macro of this crate may cancel the crate's mark on its own function, but not on its caller's.
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:39:1
+   |
+39 | borrows! { fn by_a_parameter(partial: u8) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! adds {
-    ($name:ident) => { #[partial] fn $name() {} };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:45:1
+   |
+45 | hides! { fn by_a_module(partial: u8) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-adds!(by_itself);
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:48:1
+   |
+48 | spins!(#[unconfined] does_any_io);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! nests {
-    ($name:ident) => { spins!(#[partial] $name); };
-    ($mark:ident $name:ident) => { spins!(#[$mark] $name); };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_marks.rt:56:1
+   |
+56 | mixes!(partial);
+   | ^^^^^^^^^^^^^^^^
 
-nests!(by_another_macro);
-nests!(partial by_a_bare_word);
-
-macro_rules! moves {
-    (#[$mark:ident] $first:item $second:item) => { $first #[$mark] $second };
-}
-
-moves! { #[partial] fn marked() {} fn unmarked() {} }
-moves! { #[partial] struct Marked; fn after_a_type() {} }
-
-macro_rules! borrows {
-    (fn $name:ident($mark:ident: u8) {}) => { #[$mark] fn $name(_: u8) {} };
-}
-
-borrows! { fn by_a_parameter(partial: u8) {} }
-
-macro_rules! hides {
-    (fn $name:ident($mark:ident: u8) {}) => { mod inner { spins!(#[$mark] $name); } };
-}
-
-hides! { fn by_a_module(partial: u8) {} }
-
-// Nor is any other mark passed on.
-spins!(#[unconfined] does_any_io);
-
-// A mark of its own doesn't let it write its caller's.
-
-macro_rules! mixes {
-    ($mark:ident) => { #[partial] fn own() {} #[$mark] fn by_a_word() {} };
-}
-
-mixes!(partial);
+found 8 errors

@@ -1,85 +1,76 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Looks for two things that fight. They overlap, so wherever we cut, one side has them both.
+//! Two shapes tie if they are equal balls, or overlapping blocks that are flush on some side.
 
-use crate::Flaw;
-use crate::ties::{Axis, fight};
-use optics::Thing;
+use optics::{Color, Point, Shape, Thing};
 
-ghost { from Rattle.ordinary.specs.Flaws use IsSide, NoFights };
-
-/// Each cut halves one of three ranges of 16 bits.
-pub(crate) const DEPTH: u8 = 48;
-
-pub(crate) fn by_halves(things: &[Thing], depth: u8) -> Result<(), Flaw>
-    ensures { result ≡ Ok tt → NoFights things.now }
-{
-    if depth == 0 || things.len() <= 12 {
-        return by_pairs(things);
-    }
-    let Some(cut) = choose(things) else {
-        return by_pairs(things)
-    };
-    by_halves(&side(things, cut, false), depth - 1)?;
-    by_halves(&side(things, cut, true), depth - 1)
-}
-
-fn by_pairs(things: &[Thing]) -> Result<(), Flaw>
-    ensures { result ≡ Ok tt → NoFights things.now }
-{
-    for a in things {
-        for b in things {
-            if fight(*a, *b) {
-                return Err(Flaw::ZFighting(a.shape, b.shape));
-            }
-        }
-    }
-    Ok(())
-}
+ghost { use Rattle.ordinary.specs.Flaws as spec };
 
 #[derive(Clone, Copy)]
-struct Cut {
-    axis: Axis,
-    at: i32,
+pub(crate) enum Axis {
+    X,
+    Y,
+    Z,
 }
 
-fn side(things: &[Thing], cut: Cut, is_above: bool) -> Vec<Thing>
-    ensures { IsSide things.now cut is_above result }
+impl Axis {
+    fn of(self, point: Point) -> i16
+        ensures { result ≡ spec.coordinate self point }
+    {
+        match self {
+            Axis::X => point.x,
+            Axis::Y => point.y,
+            Axis::Z => point.z
+        }
+    }
+
+    /// Where a shape starts and ends. A ball counts as one cell at its center.
+    pub(crate) fn span(self, shape: Shape) -> (i32, i32)
+        ensures { result ≡ spec.span self shape }
+    {
+        match shape {
+            Shape::Ball { center, .. } => (self.of(center) as i32, self.of(center) as i32 + 1),
+            Shape::Block { low, high } => (self.of(low) as i32, self.of(high) as i32),
+        }
+    }
+
+    fn overlap(self, a: Shape, b: Shape) -> bool
+        ensures { (result ≡ true) ↔ spec.Overlap (spec.span self a) (spec.span self b) }
+    {
+        let (a, b) = (self.span(a), self.span(b));
+        a.0.max(b.0) < a.1.min(b.1)
+    }
+}
+
+pub(crate) fn overlap(a: Shape, b: Shape) -> bool
+    ensures { (result ≡ true) ↔ spec.ShareACell a b }
 {
-    let mut kept = Vec::new();
-    for thing in things {
-        let (start, end) = cut.axis.span(thing.shape);
-        let reaches = if is_above {
-            cut.at < end
-        } else {
-            start < cut.at
-        };
-        if reaches {
-            kept.push(*thing);
-        }
-    }
-    kept
+    Axis::X.overlap(a, b) && Axis::Y.overlap(a, b) && Axis::Z.overlap(a, b)
 }
 
-/// Midway between the two things that are furthest apart, unless they all overlap.
-fn choose(things: &[Thing]) -> Option<Cut> {
-    let (mut best, mut widest) = (None, 0);
-    for axis in [Axis::X, Axis::Y, Axis::Z] {
-        let (mut first_end, mut last_start) = (i32::MAX, i32::MIN);
-        for thing in things {
-            let (start, end) = axis.span(thing.shape);
-            first_end = first_end.min(end);
-            last_start = last_start.max(start);
+fn are_flush(a: Shape, b: Shape) -> bool
+    ensures { spec.AreFlush a b → result ≡ true }
+{
+    match (a, b) {
+        (Shape::Ball { radius: r, .. }, Shape::Ball { radius: s, .. }) => r == s,
+        (Shape::Block { low: p, high: q }, Shape::Block { low: r, high: s }) => {
+            p.x == r.x || p.y == r.y || p.z == r.z || q.x == s.x || q.y == s.y || q.z == s.z
         }
-        let gap = last_start.saturating_sub(first_end);
-        if gap >= widest {
-            best = Some(Cut {
-                axis,
-                at: first_end.midpoint(last_start),
-            });
-            widest = gap;
-        }
+        _ => false,
     }
-    best
+}
+
+fn same(a: Color, b: Color) -> bool
+    ensures { result ≡ true → spec.Same a b }
+{
+    a.red == b.red && a.green == b.green && a.blue == b.blue
+}
+
+pub(crate) fn fight(a: Thing, b: Thing) -> bool
+    ensures { result ≡ false → ¬ spec.Fight a b }
+{
+    overlap(a.shape, b.shape)
+        && are_flush(a.shape, b.shape)
+        && !(same(a.color, b.color) && a.gloss == b.gloss && same(a.glow, b.glow))
 }

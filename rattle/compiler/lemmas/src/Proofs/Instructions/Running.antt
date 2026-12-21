@@ -1,158 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows from an instruction having run.
+-- Laws of the integers, and more of the facts through which `omega` reads them.
 
-from Prim.Native.Nat use ℕ
-from RattleLanguage.Options use ◌>>=◌
-from RattleLemmas.Instructions use
-    Destination, Outcome, Source, move, perform, read, read_all, reading0, reading1, reading2,
-    reading3, to_counted, to_mem, to_spread, write, write_all, write_back
-from RattleLemmas.Memory use allowed, can_write, store_bytes
-from RattleLemmas.Processor use Architecture, Core, set_flags, set_mem, store_lanes
-from RattleLemmas.Proofs.Options use by_bind
-from RattleLists.Cases use by_test, none_or_some, same_some
-from RattleLists.Options use bind-some
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use min, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleIntegers.Integer use
+    floor_div, leb_ℤ, ltb_ℤ, magnitude, neg_ℤ, negative_part, negsuc, pos, positive_part, ℤ, ◌%ℤ◌,
+    ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, integers, negative_part-mul, negative_part-neg, negative_part-negative,
+    positive_part-mul, positive_part-neg, positive_part-negative
+from RattleLemmas.Integers use extent, leb_by_signs, ltb_by_signs
+from RattleLemmas.Proofs.Tests use Passes_of_true, true_of_Passes
+from RattleLemmas.Tests use Passes
+from native.Nat use div-le_self, mod-add-div'
+from std.Bool use false, true
+from std.Path use ap, refl, ◌≡◌
 
--- ## It read its operands, and wrote the outcome
+-- ## Parts
 
-mod _ {I : Architecture} where
-  unfolding perform
+pub same_parts :
+    (a b : ℤ) → a ≡ b → (positive_part a ≡ positive_part b) × (negative_part a ≡ negative_part b)
+same_parts _ _ same = (ap positive_part same, ap negative_part same)
 
-  pub reading0_ran :
-      (writes : List (Destination I)) (f : I.Flags → Outcome I) (core : Core I) {after : Core I}
-      → perform (reading0 writes f) core ≡ some after
-      → write_back core writes (f core.flags) ≡ some after
-  reading0_ran _ _ _ ran = ran
+-- Unlike `positive_part-add`, this subtracts nothing, so it costs `omega` no case split.
+pub +ℤ_parts : (a b : ℤ)
+    → positive_part (a +ℤ b) + negative_part a + negative_part b
+      ≡ negative_part (a +ℤ b) + positive_part a + positive_part b
++ℤ_parts _ _ = omega integers
 
-  -- Once the first operand is read, what remains is an instruction with one fewer.
-  first_read :
-      {Goal : Type 0} (a : Source I) (rest : List (Source I)) (writes : List (Destination I))
-      (run : List ℕ → I.Flags → Outcome I) (core : Core I) {after : Core I}
-      → perform (record { reads = a ∷ rest; writes = writes; run = run }) core ≡ some after
-      → ((x : ℕ)
-          → read core a ≡ some x
-          → perform
-              (record { reads = rest; writes = writes; run = λ others. run (x ∷ others) })
-              core
-            ≡ some after
-          → Goal)
-      → Goal
-  first_read a rest _ _ core ran next =
-      by_bind (read_all core (a ∷ rest)) _ ran λ values all_read written.
-        by_bind (read core a) _ all_read λ x first later.
-          by_bind (read_all core rest) _ later
-            λ others rest_read same. next x first (rw (rest_read, same_some same) written)
+pub neg_ℤ_parts : (a : ℤ)
+    → (positive_part (neg_ℤ a) ≡ negative_part a) × (negative_part (neg_ℤ a) ≡ positive_part a)
+neg_ℤ_parts a = (positive_part-neg a, negative_part-neg a)
 
-mod _ {I : Architecture} {Goal : Type 0} where
-  pub reading1_ran :
-      (a : Source I) (writes : List (Destination I)) (f : ℕ → I.Flags → Outcome I) (core : Core I)
-      {after : Core I}
-      → perform (reading1 a writes f) core ≡ some after
-      → ((x : ℕ)
-          → read core a ≡ some x
-          → write_back core writes (f x core.flags) ≡ some after
-          → Goal)
-      → Goal
-  reading1_ran a writes f core ran next =
-      first_read a _ writes _ core ran
-        λ x first rest. next x first (reading0_ran writes (f x) core rest)
+pub *ℤ_parts : (a b : ℤ)
+    → (positive_part (a *ℤ b)
+        ≡ positive_part a * positive_part b + negative_part a * negative_part b)
+      × (negative_part (a *ℤ b)
+          ≡ positive_part a * negative_part b + negative_part a * positive_part b)
+*ℤ_parts a b = (positive_part-mul a b, negative_part-mul a b)
 
-  pub reading2_ran :
-      (a b : Source I) (writes : List (Destination I)) (f : ℕ → ℕ → I.Flags → Outcome I)
-      (core : Core I) {after : Core I}
-      → perform (reading2 a b writes f) core ≡ some after
-      → ((x y : ℕ)
-          → read core a ≡ some x
-          → read core b ≡ some y
-          → write_back core writes (f x y core.flags) ≡ some after
-          → Goal)
-      → Goal
-  reading2_ran a b writes f core ran next =
-      first_read a _ writes _ core ran
-        λ x first rest. reading1_ran b writes (f x) core rest λ y. next x y first
+pub extent_parts : (a : ℤ)
+    → (extent a ≡ positive_part a + (negative_part a - 1))
+      × (min (positive_part a) (negative_part a) ≡ 0)
+extent_parts (pos _) = omega
+extent_parts (negsuc _) = omega
 
-  pub reading3_ran :
-      (a b c : Source I) (writes : List (Destination I)) (f : ℕ → ℕ → ℕ → I.Flags → Outcome I)
-      (core : Core I) {after : Core I}
-      → perform (reading3 a b c writes f) core ≡ some after
-      → ((x y z : ℕ)
-          → read core a ≡ some x
-          → read core b ≡ some y
-          → read core c ≡ some z
-          → write_back core writes (f x y z core.flags) ≡ some after
-          → Goal)
-      → Goal
-  reading3_ran a b c writes f core ran next =
-      first_read a _ writes _ core ran
-        λ x first rest. reading2_ran b c writes (f x) core rest λ y z. next x y z first
+-- With these, `omega` proves an equation between sums and differences.
+pub ruleset sums =
+    (eq_of_parts, same_parts, +ℤ_parts, neg_ℤ_parts, positive_part-negative, negative_part-negative)
 
-mod _ {I : Architecture} where
-  pub wrote_one :
-      (before : ℕ → ℕ) (to : Destination I) (value : ℕ) (unused : List ℕ) (core : Core I)
-      {after : Core I}
-      → write_all before [ to ] (value ∷ unused) core ≡ some after
-      → write before core to value ≡ some after
-  wrote_one before to value _ core wrote = sym (bind-some (write before core to value)) ∙ wrote
+-- ## Comparisons
 
-  pub perform-move : (from : Source I) (to : Destination I) (f : ℕ → ℕ) (core : Core I)
-      → perform (move from to f) core ≡ (read core from >>= λ x. write core.gpr core to (f x))
-  unfolding perform
-  perform-move from to f core = elim (none_or_some (read core from)) [
-    | inl faults ↦ rw faults refl
-    | inr (x, got) ↦ rw got (bind-some (write core.gpr core to (f x)))
-  ]
+pub leb_by_signs-eq : (a b : ℤ) → leb_by_signs a b ≡ leb_ℤ a b
+leb_by_signs-eq (pos _) (pos _) = grind_qf
+leb_by_signs-eq (negsuc _) (pos _) = grind_qf
+leb_by_signs-eq _ _ = grind_qf
 
-  pub move_ran :
-      {Goal : Type 0} (from : Source I) (to : Destination I) (f : ℕ → ℕ) (core : Core I)
-      {after : Core I}
-      → perform (move from to f) core ≡ some after
-      → ((x : ℕ) → read core from ≡ some x → write core.gpr core to (f x) ≡ some after → Goal)
-      → Goal
-  move_ran from to f core ran =
-      by_bind (read core from) (λ x. write core.gpr core to (f x))
-        (sym (perform-move from to f core) ∙ ran)
+pub ltb_by_signs-eq : (a b : ℤ) → ltb_by_signs a b ≡ ltb_ℤ a b
+ltb_by_signs-eq (pos _) (pos _) = grind_qf
+ltb_by_signs-eq (negsuc _) (pos _) = grind_qf
+ltb_by_signs-eq _ _ = grind_qf
 
--- ## The flags can be set before a write or after it
+mod _ (a b : ℤ) where
+  pub parts_of_leb :
+      leb_by_signs a b ≡ true
+      → positive_part a + negative_part b ≤ positive_part b + negative_part a
+  parts_of_leb p = grind_qf only (p, leb_by_signs-eq a b)
 
-mod _ {I : Architecture} (flags : I.Flags) where
-  store_lanes-set_flags : (core : Core I) (size : ℕ) (places : List (Option ℕ)) (value : ℕ)
-      → store_lanes (set_flags core flags) size places value
-        ≡ (store_lanes core size places value >>= λ next. some (set_flags next flags))
-  unfolding store_lanes
-  store_lanes-set_flags _ _ [] _ = refl
-  store_lanes-set_flags core size (none ∷ rest) _ = store_lanes-set_flags core size rest _
-  store_lanes-set_flags core size (some address ∷ rest) value =
-      let next = set_mem core (store_bytes core.mem size address value) in
-      by_test (allowed can_write core.perm size address)
-        (λ is. rw is (store_lanes-set_flags next size rest _)) λ is. rw is refl
+  pub parts_of_not-leb :
+      leb_by_signs a b ≡ false
+      → positive_part b + negative_part a < positive_part a + negative_part b
+  parts_of_not-leb p = grind_qf only (p, leb_by_signs-eq a b)
 
-  pub write-set_flags : (before : ℕ → ℕ) (core : Core I) (to : Destination I) (value : ℕ)
-      → write before (set_flags core flags) to value
-        ≡ (write before core to value >>= λ next. some (set_flags next flags))
-  write-set_flags before core (to_mem place size) _ =
-      by_test (allowed can_write core.perm size (I.address before place)) (λ is. rw is refl)
-        λ is. rw is refl
-  write-set_flags before core (to_counted place register) _ =
-      by_test (allowed can_write core.perm (before register) (I.address before place))
-        (λ is. rw is refl) λ is. rw is refl
-  write-set_flags _ core (to_spread _) _ = store_lanes-set_flags core _ _ _
-  write-set_flags _ _ _ _ = refl
+  pub parts_of_Passes-leb :
+      Passes (leb_by_signs a b)
+      → positive_part a + negative_part b ≤ positive_part b + negative_part a
+  parts_of_Passes-leb p = parts_of_leb (true_of_Passes _ p)
 
-pub wrote_before_flags :
-    {I : Architecture} {Goal : Type 0} (before : ℕ → ℕ) (to : Destination I) (value : ℕ)
-    (unused : List ℕ) (core : Core I) (flags : I.Flags) {after : Core I}
-    → write_all before [ to ] (value ∷ unused) (set_flags core flags) ≡ some after
-    → ((next : Core I)
-        → write before core to value ≡ some next
-        → some (set_flags next flags) ≡ some after
-        → Goal)
-    → Goal
-wrote_before_flags before to value unused core flags wrote =
-    by_bind (write before core to value) (λ next. some (set_flags next flags))
-      (sym (write-set_flags flags before core to value)
-        ∙ wrote_one before to value unused (set_flags core flags) wrote)
+  pub Passes-leb_of_parts :
+      positive_part a + negative_part b ≤ positive_part b + negative_part a
+      → Passes (leb_by_signs a b)
+  Passes-leb_of_parts p = Passes_of_true _ (grind_qf only (p, leb_by_signs-eq a b))
+
+  pub parts_of_ltb :
+      ltb_by_signs a b ≡ true
+      → positive_part a + negative_part b < positive_part b + negative_part a
+  parts_of_ltb p = grind_qf only (p, ltb_by_signs-eq a b)
+
+  pub parts_of_not-ltb :
+      ltb_by_signs a b ≡ false
+      → positive_part b + negative_part a ≤ positive_part a + negative_part b
+  parts_of_not-ltb p = grind_qf only (p, ltb_by_signs-eq a b)
+
+  pub parts_of_Passes-ltb :
+      Passes (ltb_by_signs a b)
+      → positive_part a + negative_part b < positive_part b + negative_part a
+  parts_of_Passes-ltb p = parts_of_ltb (true_of_Passes _ p)
+
+  pub Passes-ltb_of_parts :
+      positive_part a + negative_part b < positive_part b + negative_part a
+      → Passes (ltb_by_signs a b)
+  Passes-ltb_of_parts p = Passes_of_true _ (grind_qf only (p, ltb_by_signs-eq a b))
+
+pub ruleset comparisons = (parts_of_Passes-ltb, parts_of_ltb, parts_of_not-ltb, Passes-ltb_of_parts,
+    parts_of_Passes-leb, parts_of_leb, parts_of_not-leb, Passes-leb_of_parts)
+
+-- ## Laws
+
+pub +ℤ_comm : (a b : ℤ) → a +ℤ b ≡ b +ℤ a
++ℤ_comm _ _ = omega sums
+
+pub +ℤ_assoc : (a b c : ℤ) → (a +ℤ b) +ℤ c ≡ a +ℤ (b +ℤ c)
++ℤ_assoc _ _ _ = omega sums
+
+pub zero-+ℤ : (a : ℤ) → pos 0 +ℤ a ≡ a
+zero-+ℤ _ = omega sums
+
+pub +ℤ_cancel : (a b : ℤ) → a +ℤ b -ℤ b ≡ a
++ℤ_cancel _ _ = omega sums
+
+pub -ℤ_cancel : (a b : ℤ) → a -ℤ b +ℤ b ≡ a
+-ℤ_cancel _ _ = omega sums
+
+pub %ℤ-+ℤ-/ℤ : (a b : ℤ) → a %ℤ b +ℤ a /ℤ b *ℤ b ≡ a
+%ℤ-+ℤ-/ℤ (pos m) (pos n) = ap pos (mod-add-div' m n)
+%ℤ-+ℤ-/ℤ (pos m) (negsuc n) = grind (integers, mod-add-div' m (suc n))
+%ℤ-+ℤ-/ℤ (negsuc m) (pos n) = grind (integers, mod-add-div' (suc m) n)
+%ℤ-+ℤ-/ℤ (negsuc m) (negsuc n) = grind (integers, mod-add-div' (suc m) (suc n))
+
+-- ## Sizes
+
+pub magnitude-*ℤ : (a b : ℤ) → magnitude (a *ℤ b) ≡ magnitude a * magnitude b
+magnitude-*ℤ (pos _) (pos _) = refl
+magnitude-*ℤ (negsuc _) (negsuc _) = refl
+magnitude-*ℤ _ _ = omega integers
+
+pub extent-magnitude : (a : ℤ) → (extent a ≤ magnitude a) × (magnitude a ≤ extent a + 1)
+extent-magnitude (pos _) = omega
+extent-magnitude (negsuc _) = omega
+
+pub extent-+ℤ : (a b : ℤ) → extent (a +ℤ b) ≤ extent a + magnitude b
+extent-+ℤ _ _ = omega (integers, extent_parts)
+
+pub extent-%ℤ : (a b : ℤ) → extent (a %ℤ b) ≤ extent a
+extent-%ℤ _ _ = omega (integers, extent_parts)
+
+pub extent-%ℤ-lt : (a b : ℤ) → 0 < magnitude b → extent (a %ℤ b) < magnitude b
+extent-%ℤ-lt _ _ nonzero = omega (integers, extent_parts)
+
+pub extent-floor_div : (a : ℤ) (divisor : ℕ) → extent (floor_div a divisor) ≤ extent a
+extent-floor_div (pos n) divisor = div-le_self n divisor
+extent-floor_div (negsuc n) divisor = div-le_self n divisor

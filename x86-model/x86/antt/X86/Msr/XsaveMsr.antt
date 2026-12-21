@@ -1,72 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- The MSRs that enable and disable state components. SDM 1 13.3 and 13.14.
+-- Where each state component lies in a save area. Components are numbered, and a 64-bit word
+-- is a set of them. Components 0 and 1 share the first 512 bytes, a 64-byte header follows, and
+-- CPUID describes the rest. SDM 1 13.2 and 13.4, APM 2 11.5.3.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Table
-use X86.Config.Config.{CpuModel, CpuModel-has}
-use X86.Config.Feature
-use X86.Init.{Bool, Option, [], eqBits, !◌, ◌!=◌, ◌#◌, ◌∷◌}
-use X86.Msr.MsrSpec
-use X86.Msr.MsrSpec.{MsrSpec}
-use X86.Msr.XsaveOffsets.{CpuModel-disableable, CpuModel-supervisorComponents, tileDataOnly}
-use X86.Sem.Fault.{gpIf, stuckUnless}
-use X86.Sem.Sem
-use X86.Sem.Sem.{Sem, anyBits, cpu, modifyRegs, pure, regs, when, ◌>>=◌, ◌>>◌}
-use X86.State.Regs.{Regs}
-use X86.State.Tiles
-use X86.State.Tiles.{TReg}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Config.Config.{CpuModel}
+use X86.Init.{
+  Bool, List, Nat, addNat, divNat, eqNat, false, max, mulNat, subNat, true, if◌then◌else◌, ◌!=◌,
+  ◌#◌, ◌&&&◌, ◌*◌, ◌+++◌, ◌+◌, ◌-◌, ◌/◌, ◌<<<◌, ◌||◌,
+}
 use X86.Std.List
 
-pub data XsaveMsr : Type 0 where
-  xss xfd xfdErr : XsaveMsr
+unfoldable pub saveLeaf : Nat
+saveLeaf = 0xD
 
-unfoldable pub ofIndex : (index : Bits 32) → Option XsaveMsr
-ofIndex index = List.lookup index [ (0x1C4 # 32, xfd), (0x1C5 # 32, xfdErr), (0xDA0 # 32, xss) ]
+unfoldable pub mxcsrStart : Nat
+mxcsrStart = 24
 
-unfoldable pub implemented : (c : CpuModel) → XsaveMsr → Bool
-implemented c xss = CpuModel-has c Feature.xsaves
-implemented c xfd = CpuModel-has c Feature.xfd
-implemented c xfdErr = CpuModel-has c Feature.xfd
+unfoldable pub headerStart : Nat
+headerStart = 512
 
-unfoldable pub read : (r : Regs) → XsaveMsr → Bits 64
-read r xss = r.xss
-read r xfd = r.xfd
-read r xfdErr = r.xfdErr
+unfoldable pub headerEnd : Nat
+headerEnd = 576
 
--- The manuals describe disabling for tile data only.
-unfoldable pub admit : (c : CpuModel) (v : Bits 64) → XsaveMsr → Sem Unit
-admit c v xss = gpIf (! Bits.subsetOf v (CpuModel-supervisorComponents c))
-admit c v xfd = do
-  gpIf (! Bits.subsetOf v (CpuModel-disableable c))
-  stuckUnless (Bits.subsetOf v tileDataOnly)
-admit c v xfdErr = gpIf (! Bits.subsetOf v (CpuModel-disableable c))
+unfoldable pub CpuModel-componentSize : (c : CpuModel) (i : Nat) → Nat
+CpuModel-componentSize c i = Bits.toNat (c.cpuid saveLeaf i).eax
 
-unfoldable pub forgetTile : (t : TReg) → Sem Unit
-forgetTile t = do
-  let old = (Table.get (← regs).tiles.tile t).row
-  when (List.any (List.range 16) λ i. Table.get old (Bits.ofNat 4 i) != 0 # 512) do
-    rows ← Sem.mapM (λ _. anyBits 512) (List.range 16)
-    modifyRegs λ r. record r {
-      tiles = Tiles.withRows r.tiles t (Table.ofFn λ i. List.getD rows (Bits.toNat i) (0 # 512));
-    }
+-- The bits of XCR0 that may be set.
+unfoldable pub CpuModel-reportedComponents : (c : CpuModel) → Bits 64
+CpuModel-reportedComponents c = (c.cpuid saveLeaf 0).edx +++ (c.cpuid saveLeaf 0).eax
 
--- A tile that holds data while disabled is undefined once enabled again. SDM 1 19.2.
-unfoldable pub setDisabled : (v : Bits 64) → Sem Unit
-setDisabled v = do
-  when (! Bits.subsetOf (← regs).xfd v)
-      (Sem.forM forgetTile (List.map (λ i. record { number = Bits.ofNat 3 i }) (List.range 8)))
-  modifyRegs λ r. record r { xfd = v }
+-- Leaves out any that a hypervisor lists but gives no size.
+unfoldable pub CpuModel-userComponents : (c : CpuModel) → Bits 64
+CpuModel-userComponents c =
+    CpuModel-reportedComponents c
+    &&& Bits.ofFlags 64
+        (List.map (λ i. (i, i <ᵇ 2 || CpuModel-componentSize c i != 0)) (List.range 63))
 
-unfoldable pub write : (reg : XsaveMsr) (v : Bits 64) → Sem Unit
-write reg v = do
-  admit (← cpu) v reg
-  elim reg [
-    | xss ↦ modifyRegs λ r. record r { xss = v }
-    | xfd ↦ setDisabled v
-    | xfdErr ↦ modifyRegs λ r. record r { xfdErr = v }
-  ]
+unfoldable pub CpuModel-supervisorComponents : (c : CpuModel) → Bits 64
+CpuModel-supervisorComponents c = (c.cpuid saveLeaf 1).edx +++ (c.cpuid saveLeaf 1).ecx
 
-unfoldable pub spec : (reg : XsaveMsr) → MsrSpec
-spec reg = MsrSpec.serializing (λ x. implemented x reg) (λ r. pure (read r reg)) (write reg)
+-- Those that XFD can disable.
+unfoldable pub CpuModel-disableable : (c : CpuModel) → Bits 64
+CpuModel-disableable c =
+    Bits.ofFlags 64 (List.map (λ i. (i, Bits.bit (c.cpuid saveLeaf i).ecx 2)) (List.range' 2 61))
+
+-- The set with component 18 alone.
+unfoldable pub tileDataOnly : Bits 64
+tileDataOnly = 1 # 64 <<< 18
+
+-- Where component `i` starts if packed at or after `free`.
+unfoldable pub CpuModel-packAt : (c : CpuModel) (i free : Nat) → Nat
+CpuModel-packAt c i free =
+    if Bits.bit (c.cpuid saveLeaf i).ecx 1 then (free + 63) / 64 * 64 else free
+
+pub data XsaveFormat : Type 0 where
+  standard : XsaveFormat
+  -- Only the `present` components take room.
+  compacted : (present : Bits 64) → XsaveFormat
+
+unfoldable pub XsaveFormat-isCompacted : XsaveFormat → Bool
+XsaveFormat-isCompacted standard = false
+XsaveFormat-isCompacted (compacted _) = true
+
+-- The second word of the header.
+unfoldable pub XsaveFormat-toBits : XsaveFormat → Bits 64
+XsaveFormat-toBits standard = 0 # 64
+XsaveFormat-toBits (compacted present) = Bits.setBit present 63 true
+
+unfoldable pub XsaveFormat-ofBits : (x : Bits 64) → XsaveFormat
+XsaveFormat-ofBits x = if Bits.msb x then compacted (Bits.setBit x 63 false) else standard
+
+-- The members of `set` below `bound` that lie after the header.
+unfoldable pub XsaveFormat-extended : (set : Bits 64) (bound : Nat) → List Nat
+XsaveFormat-extended set bound = List.filter (Bits.bit set) (List.range' 2 (bound - 2))
+
+unfoldable pub XsaveFormat-extendedOffset : (c : CpuModel) (i : Nat) → XsaveFormat → Nat
+XsaveFormat-extendedOffset c i standard = Bits.toNat (c.cpuid saveLeaf i).ebx
+XsaveFormat-extendedOffset c i (compacted present) = CpuModel-packAt c i (
+    List.foldl (λ free j. CpuModel-packAt c j free + CpuModel-componentSize c j) headerEnd
+      (XsaveFormat-extended present i))
+
+unfoldable pub XsaveFormat-offset : (l : XsaveFormat) (c : CpuModel) (i : Nat) → Nat
+XsaveFormat-offset l c i = if i <ᵇ 2 then 0 else XsaveFormat-extendedOffset c i l
+
+unfoldable pub XsaveFormat-holds : (i : Nat) → XsaveFormat → Bool
+XsaveFormat-holds i standard = true
+XsaveFormat-holds i (compacted present) = Bits.bit present i
+
+-- The length of the area up to the last of `set` that it holds.
+unfoldable pub XsaveFormat-extent : (l : XsaveFormat) (c : CpuModel) (set : Bits 64) → Nat
+XsaveFormat-extent l c set =
+    let held = List.filter (λ i. XsaveFormat-holds i l) (XsaveFormat-extended set 63) in
+    List.foldl max headerEnd
+      (List.map (λ i. XsaveFormat-offset l c i + CpuModel-componentSize c i) held)

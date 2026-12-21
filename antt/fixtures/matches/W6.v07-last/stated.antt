@@ -1,15 +1,25 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use last
-
--- the clauses, stated of the compiler's term
-abbrev cl-last-0 : (A : Type 0) (x₃ : A) → Id (A) (last {A = A} {n = zero} (cons {n = zero} x₃ nil)) (x₃)
-cl-last-0 A x₃ = refl
-abbrev cl-last-1 : (A : Type 0) (k₆ : ℕ) (x₅ : A) (y₅ : A) (ys₃ : Vec A k₆) → Id (A) (last {A = A} {n = suc k₆} (cons {n = suc k₆} x₅ (cons {n = k₆} y₅ ys₃))) (last {A = A} {n = k₆} (cons y₅ ys₃))
-cl-last-1 A k₆ x₅ y₅ ys₃ = refl
-abbrev wl-last-0 : (A₁ : Type 0) (n₈ : ℕ) (a₃ : Vec A₁ (suc n₈)) (n₉ : ℕ) (f2₁ : A₁) (f3₃ : Vec A₁ n₉) (f2₂ : A₁) (f3₄ : Vec A₁ n₈) (a₄ : Vec A₁ (suc zero)) (n₁₀ : ℕ) (f2₃ : A₁) (f3₅ : Vec A₁ n₁₀) (f2₄ : A₁) (f3₆ : Vec A₁ zero) → Id (A₁) (last {A = A₁} {n = zero} (cons {n = zero} f2₄ nil)) (f2₄)
-wl-last-0 A₁ n₈ a₃ n₉ f2₁ f3₃ f2₂ f3₄ a₄ n₁₀ f2₃ f3₅ f2₄ f3₆ = refl
-abbrev wl-last-1 : (A₂ : Type 0) (n₁₁ : ℕ) (a₅ : Vec A₂ (suc n₁₁)) (n₁₂ : ℕ) (f2₅ : A₂) (f3₇ : Vec A₂ n₁₂) (f2₆ : A₂) (f3₈ : Vec A₂ n₁₁) (n₁₃ : ℕ) (f2₇ : A₂) (f3₉ : Vec A₂ n₁₃) (a₆ : Vec A₂ (suc (suc n₁₃))) (n₁₄ : ℕ) (f2₈ : A₂) (f3₁₀ : Vec A₂ n₁₄) (f2₉ : A₂) (f3₁₁ : Vec A₂ (suc n₁₃)) (f2₁₀ : A₂) (f3₁₂ : Vec A₂ n₁₃) → Id (A₂) (last {A = A₂} {n = suc n₁₃} (cons {n = suc n₁₃} f2₉ (cons {n = n₁₃} f2₁₀ f3₁₂))) (last {A = A₂} {n = n₁₃} (cons f2₁₀ f3₁₂))
-wl-last-1 A₂ n₁₁ a₅ n₁₂ f2₅ f3₇ f2₆ f3₈ n₁₃ f2₇ f3₉ a₆ n₁₄ f2₈ f3₁₀ f2₉ f3₁₁ f2₁₀ f3₁₂ = refl
+=== init
+3.8 root: [A : Type 0 , n : ℕ , a₁ : Vec A (suc n) ⊢ Vec A n]
+11.3: node ind on a₁ (Vec A (suc n)); serves calls (init (cons y ys)); reach Σ = (n) named by: n (an index)
+split a₁ : Vec A (suc n) ; Δ₂ = () [ind, Σ = (n)]
+case nil: [A : Type 0 , n₂ : ℕ , q₁ : zero ≗ suc n₂ ⊢ Vec A n₂]
+  in hand q₁ : zero ≗ suc n₂ at ℕ place [0]
+  Refute (conflict) zero ≠ suc; Ξ = ()
+case cons: [A : Type 0 , n₃ : ℕ , x₁ : A , f3₁ : Vec A n₃ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₃ (suc n₁)) → Vec A n₁ , n₄ : ℕ , q₂ : suc n₃ ≗ suc n₄ ⊢ Vec A n₄]
+  in hand q₂ : suc n₃ ≗ suc n₄ at ℕ place [0]
+  Heads suc; parts (q₃); Ξ = ()
+  in hand q₃ : n₃ ≗ n₄ at ℕ place [0,"suc.0"]
+  Field: bare, n₃ unsolved; case 1: n₄ stands after it: pass to Binder
+  Binder (scrutinee side): n₄ ≔ n₃ by J; Ξ = () → [A : Type 0 , n₃ : ℕ , x₁ : A , f3₁ : Vec A n₃ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₃ (suc n₁)) → Vec A n₁ ⊢ Vec A n₃]
+  split f3₁ : Vec A n₃ ; Δ₂ = (h₁)
+  case nil: [A : Type 0 , n₃ : ℕ , x₁ : A , q₅ : zero ≗ n₃ , h₃ : (n₁ : ℕ) → (e₁ : Id ℕ n₃ (suc n₁)) → Vec A n₁ ⊢ Vec A n₃]
+    in hand q₅ : zero ≗ n₃ at ℕ place [0]
+    Binder (scrutinee side): n₃ ≔ zero by J; Ξ = (x₁ , h₃) → [A : Type 0 , x₃ : A , h₆ : (n₁ : ℕ) → (e₁ : Id ℕ zero (suc n₁)) → Vec A n₁ ⊢ Vec A zero]
+    leaf of clause 0: [A : Type 0 , x₃ : A , h₆ : (n₁ : ℕ) → (e₁ : Id ℕ zero (suc n₁)) → Vec A n₁ ⊢ Vec A zero]
+  case cons: [A : Type 0 , n₃ : ℕ , x₁ : A , k₆ : ℕ , y₃ : A , ys₁ : Vec A k₆ , q₇ : suc k₆ ≗ n₃ , h₇ : (n₁ : ℕ) → (e₁ : Id ℕ n₃ (suc n₁)) → Vec A n₁ ⊢ Vec A n₃]
+    in hand q₇ : suc k₆ ≗ n₃ at ℕ place [0]
+    Binder (scrutinee side): n₃ ≔ suc k₆ by J; Ξ = (x₁ , y₃ , ys₁ , h₇); left out (k₆) → [A : Type 0 , k₆ : ℕ , x₅ : A , y₅ : A , ys₃ : Vec A k₆ , h₁₀ : (n₁ : ℕ) → (e₁ : Id ℕ (suc k₆) (suc n₁)) → Vec A n₁ ⊢ Vec A (suc k₆)]
+    leaf of clause 1: [A : Type 0 , k₆ : ℕ , x₅ : A , y₅ : A , ys₃ : Vec A k₆ , h₁₀ : (n₁ : ℕ) → (e₁ : Id ℕ (suc k₆) (suc n₁)) → Vec A n₁ ⊢ Vec A (suc k₆)]
+    11.8: init (cons y ys) ↦ ind node on a₁; part cons {n = k₆} y₅ ys₃; Σ := (k₆); Δ₂ := ()
+WALK clause 0: Λ has 14 binders: A₁ †n₈ †a₃ †n₉ †f2₁ †f3₃ †f2₂ †f3₄ †a₄ †n₁₀ †f2₃ †f3₅ f2₄ †f3₆
+WALK clause 1: Λ has 19 binders: A₂ †n₁₁ †a₅ †n₁₂ †f2₅ †f3₇ †f2₆ †f3₈ n₁₃ †f2₇ †f3₉ †a₆ †n₁₄ †f2₈ †f3₁₀ f2₉ †f3₁₁ f2₁₀ f3₁₂

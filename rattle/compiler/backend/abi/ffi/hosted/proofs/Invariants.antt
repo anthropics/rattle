@@ -1,29 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Table
-pub mod Symbols
-pub mod Routines
-pub mod Program
-pub mod Image
-pub mod Elf
-pub mod Boundary
-pub from Rattle.hosted.crate.invariants.Boundary {𝓁} use
-    boundary-find_functions, boundary-find_in, boundary-impl-Boundary-check_exports,
-    boundary-impl-Boundary-is_reserved, boundary-impl-Boundary-roots
-pub from Rattle.hosted.crate.invariants.Elf {𝓁} use
-    elf-align, elf-loader_flags, elf-overwrite, elf-push, elf-read
-pub from Rattle.hosted.crate.invariants.Image {𝓁} use
-    image-can_be_unloaded, image-extent, image-find_table, image-impl-Image-aim_jumps,
-    image-impl-Image-all_segments, image-impl-Image-all_stubs, image-impl-Image-check_exports,
-    image-impl-Image-check_imports, image-impl-Image-stubs, image-impl-Image-try_join,
-    image-largest_alignment
-pub from Rattle.hosted.crate.invariants.Program {𝓁} use
-    program-copy, program-impl-Program-read, program-impl-Program-sections_in_rest
-pub from Rattle.hosted.crate.invariants.Routines {𝓁} use
-    routines-close_frame, routines-convert, routines-open_frame
-pub from Rattle.hosted.crate.invariants.Symbols {𝓁} use
-    symbols-addresses, symbols-impl-SymbolTable-add, symbols-merge
-pub from Rattle.hosted.crate.invariants.Table {𝓁} use
-    table-impl-Writer-finish, table-imports, table-read_entries
+from RattleGenerated.Prelude use ThisTarget
+mod Boundary {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.hosted.crate.given {𝓁} as goal
+
+abbrev pub boundary-find_functions : goal.boundary-find_functions-given {0}
+boundary-find_functions = record {
+  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
+  loop-object =
+      λ now. loops.Counted now.object-iterator-initial now.object-iterator λ object-index. Unit;
+}
+
+abbrev pub boundary-find_in : goal.boundary-find_in-given {0}
+boundary-find_in = record {
+  loop-batch =
+      λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index. Unit;
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator
+        λ definition-index. Unit;
+}
+
+abbrev pub boundary-impl-Boundary-check_exports :
+    goal.boundary-impl-Boundary-check_exports-given {0}
+boundary-impl-Boundary-check_exports = record {
+  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
+}
+
+abbrev pub boundary-impl-Boundary-is_reserved : goal.boundary-impl-Boundary-is_reserved-given {0}
+boundary-impl-Boundary-is_reserved = record { loop-function = λ now. Unit }
+
+abbrev pub boundary-impl-Boundary-roots : goal.boundary-impl-Boundary-roots-given {0}
+boundary-impl-Boundary-roots = record {
+  loop-entry =
+      λ now. loops.Counted now.entry-iterator-initial now.entry-iterator λ entry-index. Unit;
+}

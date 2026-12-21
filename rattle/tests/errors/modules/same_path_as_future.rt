@@ -1,9 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a module with the name of an `async fn` can't have an item `future`
+ --> same_path_as_future.rt:9:1
+  |
+9 | async fn wait() {}
+  | ^^^^^^^^^^^^^^^^^^
 
-// An impl in the inner module could pass for one of the future's.
-mod wait {
-    mod future {}
-}
-
-async fn wait() {}
+found 1 error

@@ -1,16 +1,29 @@
--- expect: reject [TypeMismatch] z-is-not-of-the-data-type
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A label `_` binds as any label does (docs/listing.md, "What a name means in core text"): the type of z is the first field, here B, and not the data
--- type `_`.
--- Twin: accept/core/AnUnderscoreLabelBinds.
-data _ : Type 0 where
+-- That two applications into a unit type are equal says nothing of their arguments.
 
-data B : Type 0 where
-  b : B
+U : Type 0
+U = {}
 
-t : Type 1
-t = {_ : Type 0; z : _}
+axiom A : Type 0
 
-z-is-not-of-the-data-type : (x : _) → t
-z-is-not-of-the-data-type = λ x. record {_ = B; z = x}
+axiom a : A
+
+axiom b : A
+
+ka : A
+ka = a
+
+kb : A
+kb = b
+
+axiom g : A → U
+
+axiom f : A → A → A → A → A → A → A → A → A → A → A → A
+
+ka2 : A
+ka2 = a
+
+t : (P : U → Type 0) (Q : A → Type 0) → P (g (f a a a a a a a a a a ka)) → Q (f a a a a a a a a a a ka) → P (g (f a a a a a a a a a a kb)) × Q (f a a a a a a a a a a kb)
+t = λ P Q x y. record {0 = x; 1 = y}

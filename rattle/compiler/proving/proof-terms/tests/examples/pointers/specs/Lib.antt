@@ -1,25 +1,80 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
+//! A pointer meets each of the `Fn` traits, with its own contract.
 
-from RattleGenerated.Logic.Types.Pointers use PointerMembers
-from RattleOwnership.Model use Model
-from RattleOwnership.References use MutValue
-from std.Logic use Lift
-from std.Path use ◌≡◌
-
-abbrev pub Step {𝓁} : Type 0 → Type (𝓁 + 1)
-Step A = PointerMembers {𝓁, 𝓁} (MutValue A × A) A
-
-abbrev pub swapping {𝓁} : (A : Type 0) → Step {𝓁} A
-swapping _ = record {
-  pre = λ _ _. Unit;
-  post = λ _ (place, value) result. Lift {0, 𝓁} ((place.new ≡ value) × (result ≡ place.old));
-  allows = λ _ _ _. Unit;
+fn once<F: FnOnce(u8) -> u8>(f: F) -> u8
+    requires { F-FnOnce.pre f 1 }
+    ensures { F-FnOnce.post f 1 result }
+{
+    f(1)
 }
 
-abbrev pub Swaps {𝓁} : {A : Type 0} → Step {𝓁} A → (step : Model) → Type 𝓁
-Swaps {A} contract step =
-    (arguments : MutValue A × A)
-    → contract.pre step arguments
-      × ((result : A) → contract.post step arguments result → (swapping {𝓁} A).post step arguments result)
+pub fn by_once(step: fn(u8) -> u8) -> u8
+    requires { step-fn.pre step 1 }
+    ensures { step-fn.post step 1 result }
+{
+    once(step)
+}
+
+fn again<F: FnMut() + Unconditional + Drop>(mut f: F) {
+    f();
+    f()
+}
+
+pub fn with_no_arguments(step: fn())
+where
+    fn(): Unconditional,
+{
+    again(step);
+    again(&step)
+}
+
+fn compare<F: Fn(&u8, &u8) -> bool + Unconditional + Drop>(f: F) -> bool {
+    let (one, two) = (1, 2);
+    f(&one, &two)
+}
+
+pub fn at_all_lifetimes(is_less: fn(&u8, &u8) -> bool) -> bool
+where
+    fn(&u8, &u8) -> bool: Unconditional,
+{
+    compare(is_less) == compare(&is_less)
+}
+
+pub fn at_one_lifetime<'a, T, U>(item: Option<&'a T>, part: fn(&T) -> &U) -> Option<&'a U>
+where
+    fn(&T) -> &U: Unconditional,
+{
+    item.map(part)
+}
+
+/// The impl for `&F` learns its result's lifetime from the pointer's.
+pub fn through_an_impl<'a, T, U>(item: Option<&'a T>, part: fn(&T) -> &U) -> Option<&'a U>
+where
+    fn(&T) -> &U: Unconditional,
+{
+    item.map(&part)
+}
+
+pub fn as_dyn(test: fn(&u8) -> bool, byte: u8) -> bool
+where
+    fn(&u8) -> bool: Unconditional,
+{
+    let any: &(dyn Fn(&u8) -> bool + Unconditional) = &test;
+    any(&byte)
+}
+
+pub trait Bytes {
+    fn map<F: Fn(u8) -> u8 + Unconditional + Drop>(&self, f: F);
+    fn each<F: FnMut(&u8) + Unconditional + Drop>(&self, f: F);
+}
+
+pub fn to_generic_methods<B: Bytes>(bytes: &B, step: fn(u8) -> u8, visit: fn(&u8))
+where
+    fn(u8) -> u8: Unconditional,
+    fn(&u8): Unconditional,
+{
+    bytes.map(step);
+    bytes.each(visit)
+}

@@ -1,22 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.cancel.crate.contracts use run_for-Generics
+from Rattle.cancel.crate.given use run_for-given
+from RattleGenerated.Prelude use Poll
 
-from Rattle.cancel.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 0;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+abbrev pub run_for {𝓁} : (generics : run_for-Generics {𝓁}) → run_for-given {𝓁, _} generics
+run_for generics = record {
+  loop-polls = λ now. generics.F-Future.reaches now.args.future now.future Poll.Pending;
+  loop-polls-measure = λ now. now.polls;
 }
-its_claim = refl

@@ -1,60 +1,87 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "record" (open): the type of the opened value says which record's fields the names are, up to conversion, and a
--- group `f.{…}` names fields of the field `f`, and `f.x` one. Each `chk` holds only under the fixity that the record's body declares.
+-- An `open` line in a `where` block names fields of a variable of the clause, for the right side and for the functions after it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record Left : Type 0 where
-  infixl 7 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record Right : Type 0 where
-  infixr 7 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
+record M : Type 0 where
+  a : ℕ
+  b : ℕ
 
-record Both : Type 0 where
-  left : Left
-  right : Right
-  pair : ℕ × Right
-  unit : ℕ
+record Own (m : M) : Type 0 where
+  v : ℕ
 
-abbrev Which : ℕ → Type 0
-Which zero = Left
-Which (suc n) = Right
+data Asks (m : M) : Type 0 where
+  ok : Asks m
 
-abbrev same : Both → Both
-same b = b
+abbrev step : (m : M) → Own m → M
+step m o = record { a = o.v; b = m.a }
 
-mod _ (b : Both) where
-  open b use unit as e, left.{◌∙◌}, right.◌∙◌ as ◌⋆◌, pair.{0 as first, 1.{◌∙◌ as ◌⊛◌}}
+record P2 : Type 0 where
+  infixl 6 ◌⊕◌
+  m0 : M
+  f0 : Own m0
+  n : ℕ
+  k : ℕ
+  same : n ≡ k
+  good : Asks (step m0 f0)
+  ◌⊕◌ : ℕ → ℕ → ℕ
 
-  chk-left : (x : ℕ) → Id ℕ (x ∙ e ∙ x) (b.left.◌∙◌ (b.left.◌∙◌ x e) x)
-  chk-left x = refl
+abbrev Need : Type 0
+Need = (c : P2) → Asks (step c.m0 c.f0)
 
-  chk-right : (x : ℕ) → Id ℕ (x ⋆ e ⋆ x) (b.right.◌∙◌ x (b.right.◌∙◌ e x))
-  chk-right x = refl
+record W {ℓ} (A : Type ℓ) : Type ℓ where
+  val : A
+  in2 : P2
 
-  chk-pair : Id ℕ (first ⊛ e ⊛ e) (b.pair.1.◌∙◌ b.pair.0 (b.pair.1.◌∙◌ e e))
-  chk-pair = refl
+a : Need
+a c = good
+  where
+    open c use good
 
--- a term that is admitted as a definition, with its list over several lines
-mod _ (b : Both) where
-  open same b use
-    right.{
-      ◌∙◌,
-    },
-    unit
+b : Need
+b c = g
+  where
+    open c use m0, f0, good as g
 
-  chk-term : (x : ℕ) → Id ℕ (x ∙ unit ∙ x) (x ∙ (unit ∙ x))
-  chk-term x = refl
+op : P2 → ℕ
+op c = n ⊕ k ⊕ go n
+  where
+    open c use ◌⊕◌, n, k
 
--- a type that computes to the record
-mod _ (l : Which zero) (r : Which (suc zero)) where
-  open l use ◌∙◌
-  open r use ◌∙◌ as ◌⋆◌
+    go : ℕ → ℕ
+    go x = x ⊕ k
 
-  chk-which : (x : ℕ) → Id ℕ (x ∙ x ∙ x) ((x ∙ x) ∙ x) × Id ℕ (x ⋆ x ⋆ x) (x ⋆ (x ⋆ x))
-  chk-which x = (refl , refl)
+lv {ℓ} : {A : Type ℓ} → W A → A
+lv w = val
+  where
+    open w use val
+
+pr : W ℕ → ℕ
+pr w = n
+  where
+    open w.in2 use n
+
+rec : ℕ → P2 → ℕ
+rec zero c = n
+  where
+    open c use n
+rec (suc j) c = rec j c ⊕ k
+  where
+    open c use k, ◌⊕◌
+
+an : record { x : ℕ; y : ℕ } → ℕ
+an r = x
+  where
+    open r use x
+
+grouped : W ℕ → ℕ
+grouped w = j
+  where
+    open w use in2.{m0.{a as j}}

@@ -1,253 +1,334 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A coroutine's functions and frame, from what `Context::coroutine` computes.
+-- What a call names: its generic arguments, and the function that it goes to.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-use Rattle.body.specs.Coroutines as plan
-from Rattle.body.specs.Erasure use LangItems, erase_table
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.body.specs.Erasure use LangItems, is_marker
 use Rattle.body.specs.Lowering as Lower
+from Rattle.body.specs.Lowering use single
 use Rattle.body.specs.Syntax
-use Rattle.body.specs.Types as types
-from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
-from Rattle.lower.specs.Internal.Emitting use Keeps, Refuses
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, HasType
-from Rattle.lower.specs.Internal.Framing use
-    Resumes, as_written, field_types, planned, typed_coroutine
-from Rattle.lower.specs.Internal.Scene use
-    Fits, IsErasureOf, Scene, lang, number, seen, tables, typed
-from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Lemmas.Emitting.Contents use as_written-push, parameters_are_declared
-from Rattle.lower.specs.Lemmas.Emitting.Plans use after_scratch, still_planned
-from Rattle.lower.specs.Lemmas.Machines use entry_is_erased, explains_more, generics_are_erased
-from Rattle.lower.specs.Lemmas.Machines.Coroutines use counts_awaits, scene
-from Rattle.lower.specs.Lemmas.Sequences use kept_fits
-from Rattle.lower.specs.Lowers use coroutine_lowering_with
-from Rattle.lower.specs.Refusals use Explains
+use Rattle.body.specs.Types
+from Rattle.lower.specs.Internal.Emitting use
+    AddsArguments, Names, OnlyNames, Uses, call_of_lang, erased_arguments, reference_to
+from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, HasTerm, IsChecked, IsErased, whole
+from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, number, typed
+from Rattle.lower.specs.Known use Known, direct_method
+from Rattle.lower.specs.Lang use lang_of, unused_id
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use term_is, used_is_checked, used_is_seen
+from Rattle.lower.specs.Lemmas.Erasing.Numbers use
+    as_many_parameters, number_of_parameter, parameter_is_declared
+from Rattle.lower.specs.Lemmas.Erasing.Tables use parameter_has_no_term
+from Rattle.lower.specs.Lemmas.Erasing.Terms use
+    by_option, has_its_term, markers_agree, term_is_plain
+from Rattle.lower.specs.Lemmas.Lists use without-append
+from Rattle.lower.specs.Lemmas.Sequences use keeps_itself, keeps_then, kept_fits
+from Rattle.lower.specs.Lowers use listing
+from Rattle.lower.specs.Order use is_scalar
+use Rattle.lower.specs.Terms as terms
+from Rattle.lower.specs.Terms use
+    Listing, bundle_of, children, head, library_arguments, library_impl, parameter_at, plain_term_of
 from Rattle.lower.types use
-    context-Error as Error, emitter-Emitter as Emitter, erasure-Erasure as Erasure
-from Rattle.mir.specs.Items use enter, generics_of
-from Rattle.mir.specs.Meaning use term_of, ty_of
-from Rattle.mir.specs.Types.Items.ItemEntry use Entry
-from Rattle.mir.specs.Types.Items.ItemGenerics use Generics
-from Rattle.mir.specs.Types.TyTerm use Term
-from Rattle.mir.types use
-    item-Entry as Entry-variants, rvalue-Projection as Projection, ty-Ty as mir-Ty
-from Rattle.types.types use table-Ty as Ty
-from RattleDenotation.Coroutine use resumed
-from RattleLanguage.Options use bind
+    emitter-Emitter as Emitter, emitter-calls-Target as Target, erasure-Erased as Erased
+from Rattle.mir.specs.Meaning use generic_arg_of
+from Rattle.mir.types use rvalue-GenericArg as GenericArg
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.types use
+    head-Head as Head, item-Generics as Generics, lang-LangItem as LangItem, table-Ty as Ty
+from RattleLanguage.Options use without
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Lists.Maps use map-take_next
-from RattleLists.Ends use map_next
-from native.Bool use ltb
-from native.List use
-    get_or, length, length-append, length-map, length-take_of_le, take, take-append_of_le
-from std.Bool use cond
-from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
+from native.List use get_elem?, get_or, length, take
+from std.Bool use false, true, true≢false
+from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use Option, get_or as unwrap_or, none, none as None, some, some as Some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- Each field's type is one more term.
+abbrev IsErasedIn : Scene → Ty → Erased → Type 0
+IsErasedIn s ty =
+    IsErased s.known s.function.generics s.function.table
+      (listing s.known s.function s.uses s.spare) (number s ty)
 
-as_terms-push :
-    (its : LangItems) (c : Syntax.Coroutine) (first : ℕ) (written : List Mir.Ty) (last : Mir.Ty)
-    → plan.as_terms its c first (written ++ [ last ])
-      ≡ plan.as_terms its c first written ++ [ Mir.generic (first + length written) ]
-as_terms-push _ _ _ [] _ = ap (λ it. [ Mir.generic it ]) omega
-as_terms-push its c first (_ ∷ rest) last =
-    let next : first + 1 + length rest ≡ first + suc (length rest) = omega in
-    ap (Mir.generic first ∷◌) (rw (← next) (as_terms-push its c (first + 1) rest last))
-
-pub record Extends (old new : Erasure) (fields : List mir-Ty) (written : List Mir.Ty) : Type 0 where
-  pub count : new.parameter_count ≡ old.parameter_count
-  pub terms : map term_of new.terms ≡ map term_of old.terms ++ map Mir.type_term written
-  pub types : (its : LangItems) (c : Syntax.Coroutine)
-      → map ty_of fields
-        ≡ plan.u32 ∷ plan.as_terms its c (old.parameter_count + length old.terms) written
-
-abbrev pub first_written : (count : ℕ) → List mir-Ty → (index : ℕ) → List Mir.Ty
-first_written count contents index = as_written count (map ty_of (take index contents))
-
-pub extends_nothing : (it : Erasure) (fields : List mir-Ty) (count : ℕ) (contents : List mir-Ty)
-    → map ty_of fields ≡ [ plan.u32 ]
-    → Extends it it fields (first_written count contents 0)
-extends_nothing _ _ zero _ state = record {
-  count = refl;
-  terms = sym (append-nil _);
-  types = λ _ _. state;
-}
-extends_nothing _ _ (suc _) _ state = record {
-  count = refl;
-  terms = sym (append-nil _);
-  types = λ _ _. state;
-}
-
-pub extends_more :
-    {old now new : Erasure} (fields more : List mir-Ty) (count : ℕ) (contents : List mir-Ty)
-    (index : ℕ) (term : Term) (field content : mir-Ty)
-    → index < length contents
-    → content ≡ get_or contents index content
-    → term_of term
-      ≡ Mir.type_term (cond (ltb index count) (ty_of content) (Mir.maybe_uninit (ty_of content)))
-    → Extends old now fields (first_written count contents index)
-    → new.parameter_count ≡ now.parameter_count
-    → new.terms ≡ now.terms ++ [ term ]
-    → field ≡ mir-Ty.Term (now.parameter_count + length now.terms)
-    → more ≡ fields ++ [ field ]
-    → Extends old new more (first_written count contents (index + 1))
-extends_more {old} {now} fields _ count contents index term field content inside is is_term so_far
-      same pushed numbered added =
-    let written = first_written count contents index in
-    let last = cond (ltb index count) (ty_of content) (Mir.maybe_uninit (ty_of content)) in
-    let long : length (map ty_of (take index contents)) ≡ index =
-      length-map _ ty_of ∙ length-take_of_le index contents omega in
-    let next : first_written count contents (index + 1) ≡ written ++ [ last ] =
-      rw (map-take_next ty_of contents index content inside, ← is, as_written-push, long) in
-    let number : now.parameter_count + length now.terms
-        ≡ old.parameter_count + length old.terms + length written =
-      omega only (so_far.count, ap length so_far.terms, length-map now.terms term_of,
-        length-map old.terms term_of, length-map written Mir.type_term,
-        length-append (map term_of old.terms) (map Mir.type_term written)) in
-    record {
-      count = same ∙ so_far.count;
-      terms = rw (pushed, map_next, so_far.terms, next, map_next, is_term, append_assoc);
-      types = λ its c.
-          rw (added, map_next, so_far.types its c, next, as_terms-push its c, numbered, number);
-    }
-
-variables_have_locals : (its : LangItems) (f : Syntax.Function) (convention : Lower.Convention)
-    → length f.variables ≤ length (Lower.local_types its f convention)
-variables_have_locals its f convention = omega (after_scratch its f convention)
-
-mod _ (known : Known) (c : Coroutine) (spare : List types.Term) where
-  abbrev s : Scene
-  s = scene known c spare
-
-  abbrev it : Syntax.Coroutine
-  it = typed_coroutine s c
-
-  -- The scenes before and after the emitter takes up the frame
-  abbrev pub starting : Scene
-  starting = record s { convention = plan.shifted (lang s) it }
-
-  abbrev pub polling : Scene
-  polling = record s { convention = plan.convention (lang s) it }
-
-  mod _ (erasure : Erasure) (erased : IsErasureOf s c.function erasure) where
-    pub erased_type : (ty : Ty) (result : mir-Ty)
-        → HasEntry erasure ty (HasType result)
-        → ty_of result ≡ plan.mir_ty (lang s) it (number s ty)
-    unfolding typed
-    erased_type ty result = entry_is_erased s _ erasure ty result erased
-
-    pub erased_generics : (result : Generics)
-        → result.parameter_count ≡ erasure.parameter_count
-        → result.terms ≡ erasure.terms
-        → generics_of result ≡ erase_table (lang s) it.function.table
-    unfolding typed
-    erased_generics result = generics_are_erased s _ erasure result erased
-
-  pub typed_locals : Lower.local_types (lang s) (typed s) s.convention ≡ plan.locals (lang s) it
+mod _ {s : Scene} {it : Emitter} (fits : Fits s it) (ty : Ty) where
+  pub marker_is :
+      HasEntry it.erasure.now ty (λ erased. erased ≡ Erased.Marker)
+      → is_marker (lang s) (typed s).table (number s ty) ≡ true
   unfolding typed
-  typed_locals = refl
+  marker_is (erased, found, is) =
+      subst (IsErasedIn s ty) is (fits.erasure.1.each_entry ty erased found).is_erased
 
-  pub captured_locals : (last : Mir.Ty)
-      → take c.function.parameter_count (plan.locals (lang s) it ++ [ last ])
-        ≡ take c.function.parameter_count (plan.locals (lang s) it)
-  captured_locals last =
-      let declared : length it.function.variables ≡ length (tables s).declarations =
-        length-map (tables s).declarations _ in
-      take-append_of_le _ _ [ last ] (
-        omega only (parameters_are_declared s c refl, declared,
-          variables_have_locals (lang s) it.function (plan.shifted (lang s) it)))
+  pub term_is_no_marker : (term : ℕ)
+      → HasEntry it.erasure.now ty (HasTerm term)
+      → is_marker (lang s) (typed s).table (number s ty) ≡ false
+  unfolding typed
+  term_is_no_marker _ (Erased.Term _ _, found, _) =
+      (fits.erasure.1.each_entry ty _ found).is_erased.2
+  term_is_no_marker _ (_, _, has) = absurd has
 
-  pub resumes_as : (frame : mir-Ty) (entry : Entry) (function : Mir.Function)
-      → Resumes c frame 2 [ Projection.Field 0 0 ] entry
-      → ty_of frame ≡ plan.mir_ty (lang s) it it.frame
-      → enter entry function
-        ≡ resumed (record {
-          function = function;
-          tag = plan.frame_field (lang s) it 0;
-          tag_local = plan.tag (lang s) it;
-          label_count = plan.finished (lang s) it;
-        })
-  resumes_as _ Entry-variants.Start _ never _ = absurd never
-  resumes_as _ (Entry-variants.Resume _ local _) function (place, is_local, count) erased =
-      let tag : local ≡ plan.tag (lang s) it = is_local ∙ rw (length-map, length-map) omega in
-      λ i. resumed (record {
-        function = function;
-        tag = (place ∙ ap (λ ty. Mir.field_of (Mir.deref (Mir.copy 0) ty) 0 0) erased) i;
-        tag_local = tag i;
-        label_count = (count ∙ sym (counts_awaits known c spare)) i;
-      })
+erased_arguments-append : (s : Scene) (first rest : List Ty)
+    → erased_arguments s (first ++ rest) ≡ erased_arguments s first ++ erased_arguments s rest
+erased_arguments-append s first rest = rw (map-append, without-append, map-append, map-append)
 
-  abbrev pub drops_by : Mir.Body → Mir.Function
-  drops_by body = record {
-    generics = erase_table (lang s) it.function.table;
-    parameters = [ Mir.non_null ];
-    result = Mir.unit;
-    variables = Mir.non_null ∷ plan.locals (lang s) it ++ [ plan.mir_ty (lang s) it it.poll ];
-    body = body;
-  }
+pub adds_then : {a b c : Emitter} (first rest : List Ty)
+    → AddsArguments a b first
+    → AddsArguments b c rest
+    → AddsArguments a c (first ++ rest)
+adds_then {a} first rest (keeps, out, operands, adds)
+      (then_keeps, then_out, then_operands, then_adds) =
+    (keeps_then keeps then_keeps, then_out ∙ out, then_operands ∙ operands,
+      λ s fits.
+        let before = map generic_arg_of a.work.arguments in
+        then_adds s (kept_fits keeps s fits)
+        ∙ ap (λ it. it ++ erased_arguments s rest) (adds s fits)
+        ∙ append_assoc before (erased_arguments s first) (erased_arguments s rest)
+        ∙ ap (λ it. before ++ it) (sym (erased_arguments-append s first rest)))
 
-  abbrev switching : Option Mir.Arms → (Mir.Arms → Mir.Body) → Option Mir.Function
-  switching arms body = bind arms λ all. some (drops_by (body all))
+pub adds_next : {a b c : Emitter} (types : List Ty) (index : ℕ) (default : Ty)
+    → index < length types
+    → AddsArguments a b (take index types)
+    → AddsArguments b c [ get_or types index default ]
+    → AddsArguments a c (take (index + 1) types)
+adds_next {a} {c} types index default inside before after =
+    subst (AddsArguments a c) (sym (take_next-get_or types index default inside))
+      (adds_then (take index types) [ get_or types index default ] before after)
 
-  whole_of : (arms : Option Mir.Arms) (on : Mir.Arms → Mir.Body) (body : Mir.Body)
-      → bind (switching arms on) (λ its. some its.body) ≡ some body
-      → switching arms on ≡ some (drops_by body)
-  whole_of none _ _ never = absurd cc
-  whole_of (some _) _ _ same = ap (λ its. bind its λ all. some (drops_by all)) same
+pub adds_no_marker : (it : Emitter) (ty : Ty)
+    → HasEntry it.erasure.now ty (λ erased. erased ≡ Erased.Marker)
+    → AddsArguments it it [ ty ]
+adds_no_marker it ty marker =
+    (keeps_itself it, refl, refl, λ s fits. rw (marker_is fits ty marker, append-nil))
 
-  pub drop_from_body : (body : Mir.Body)
-      → bind (plan.drop (lang s) it) (λ its. some its.body) ≡ some body
-      → plan.drop (lang s) it ≡ some (drops_by body)
-  drop_from_body = whole_of _ _
+pub adds_term : {old new : Emitter} (ty : Ty) (term : ℕ)
+    → OnlyNames old new
+    → HasEntry old.erasure.now ty (HasTerm term)
+    → new.work.arguments ≡ old.work.arguments ++ [ GenericArg.Known term ]
+    → AddsArguments old new [ ty ]
+adds_term ty term (keeps, out, operands) has pushed = (keeps, out, operands,
+    λ s fits. rw (pushed, map-append, term_is_no_marker fits ty term has, term_is fits ty term has))
 
--- The emitter has taken up the frame, and the locals are listed.
-pub record IsReady (known : Known) (c : Coroutine) (spare : List types.Term) (erasure : Erasure)
-    (framed : Emitter) (contents locals : List mir-Ty) (poll : mir-Ty) : Type 0 where
-  pub erased : IsErasureOf (s known c spare) c.function erasure
-  pub fits : Fits (polling known c spare) framed
-  pub is_planned : planned (polling known c spare) framed ≡ it known c spare
-  pub fields :
-      field_types (s known c spare) (it known c spare)
-      ≡ some (as_written c.function.parameter_count (map ty_of contents))
-  pub poll_type :
-      ty_of poll ≡ plan.mir_ty (lang (s known c spare)) (it known c spare) (it known c spare).poll
-  pub are_locals :
-      let its = lang (s known c spare) in
-      let typed_c = it known c spare in
-      map ty_of locals
-      ≡ Mir.non_null ∷ Mir.non_null ∷ plan.locals its typed_c
-        ++ [ plan.mir_ty its typed_c typed_c.poll ]
+abbrev pub with_arguments : Mir.FunctionRef → List Mir.GenericArg → Mir.FunctionRef
+with_arguments (Mir.function id arguments) more = Mir.function id (arguments ++ more)
+with_arguments (Mir.method witness trait index arguments) more =
+    Mir.method witness trait index (arguments ++ more)
+with_arguments other _ = other
 
-mod _ {known : Known} {c : Coroutine} {spare : List types.Term} {erasure : Erasure}
-    {framed now : Emitter} {contents locals : List mir-Ty} {poll : mir-Ty}
-    (ready : IsReady known c spare erasure framed contents locals poll)
-    (keeps : Keeps framed now) where
-  as_planned : (spec : Scene → Syntax.Coroutine → Option Mir.Body)
-      → spec (polling known c spare) (it known c spare)
-        ≡ spec (polling known c spare) (planned (polling known c spare) now)
-  as_planned spec =
-      let at = polling known c spare in
-      ap (spec at) (sym (still_planned keeps at ∙ ready.is_planned))
+reference_with_more : (target : Target) (old new : List GenericArg) (more : List Mir.GenericArg)
+    → map generic_arg_of new ≡ map generic_arg_of old ++ more
+    → reference_to target new ≡ with_arguments (reference_to target old) more
+reference_with_more (Target.Function id) _ _ _ adds = ap (Mir.function id) adds
+reference_with_more (Target.Method witness trait index) _ _ _ adds =
+    ap (Mir.method (generic_arg_of witness) trait index) adds
+reference_with_more (Target.Indirect _) _ _ _ _ = refl
 
-  pub given : (spec : Scene → Syntax.Coroutine → Option Mir.Body) (body : Mir.Body)
-      → ((at : Scene) → Fits at now → spec at (planned at now) ≡ some body)
-      → spec (polling known c spare) (it known c spare) ≡ some body
-  given spec _ gives =
-      let at = polling known c spare in as_planned spec ∙ gives at (kept_fits keeps at ready.fits)
+pub names_more :
+    {a b c : Emitter} (target : Target) (types : List Ty) (first spec : Scene → Mir.FunctionRef)
+    → Names a b target first
+    → AddsArguments b c types
+    → ((s : Scene) → Fits s a → with_arguments (first s) (erased_arguments s types) ≡ spec s)
+    → Names a c target spec
+names_more {b} {c} target types _ _ (keeps, out, operands, names) adds makes =
+    (keeps_then keeps adds.0, adds.1 ∙ out, adds.2 ∙ operands,
+      λ s fits.
+        let more = erased_arguments s types in
+        reference_with_more target b.work.arguments c.work.arguments more
+          (adds.3 s (kept_fits keeps s fits))
+        ∙ ap (λ it. with_arguments it more) (names s fits)
+        ∙ makes s fits)
 
-  pub refused : (spec : Scene → Syntax.Coroutine → Option Mir.Body) (error : Error)
-      → (spec (polling known c spare) (it known c spare) ≡ none
-          → coroutine_lowering_with known c spare ≡ none)
-      → Refuses now (λ at. spec at (planned at now)) error
-      → Explains known c.function
-          (seen (s known c spare))
-          (coroutine_lowering_with known c spare ≡ none)
-          error
-  refused spec error spoils refuses =
-      let at = polling known c spare in
-      explains_more known c.function (seen at) {A = spec at (planned at now) ≡ none} error
-        (λ fails. spoils (as_planned spec ∙ fails)) (refuses at (kept_fits keeps at ready.fits))
+pub names_later : {a b c : Emitter} (target : Target) (spec : Scene → Mir.FunctionRef)
+    → OnlyNames a b
+    → Names b c target spec
+    → Names a c target spec
+names_later _ _ first (keeps, out, operands, names) = (keeps_then first.0 keeps, out ∙ first.1,
+    operands ∙ first.2, λ s fits. names s (kept_fits first.0 s fits))
+
+pub own_arguments_last :
+    (its : LangItems) (f : Syntax.Function) (convention : Lower.Convention)
+    (witness trait index : ℕ) (own : List Mir.GenericArg)
+    → Lower.method_ref its f convention witness trait index own
+      ≡ with_arguments (Lower.method_ref its f convention witness trait index []) own
+own_arguments_last its f convention witness trait index own =
+    by_term (Types.term_at f.table witness) refl
+  where
+    by_method : (id : ℕ) (arguments : Types.Arguments) (found : Option ℕ)
+        → Types.term_at f.table witness ≡ some (Types.impl id arguments)
+        → its.own_method id index ≡ found
+        → Lower.method_ref its f convention witness trait index own
+          ≡ with_arguments (Lower.method_ref its f convention witness trait index []) own
+    by_method _ _ none is_impl found = rw (is_impl, found)
+    by_method _ _ (some _) is_impl found = rw (is_impl, found, append-nil)
+
+    by_term : (found : Option Types.Term)
+        → Types.term_at f.table witness ≡ found
+        → Lower.method_ref its f convention witness trait index own
+          ≡ with_arguments (Lower.method_ref its f convention witness trait index []) own
+    by_term (some (Types.impl id arguments)) found =
+        by_method id arguments (its.own_method id index) found refl
+    by_term _ found = rw found
+
+pub calls_lang :
+    (s : Scene) (to id : ℕ) (item : LangItem) (arguments : List GenericArg)
+    (operands : List Mir.Operand)
+    → s.known.lang item ≡ Some id
+    → map generic_arg_of arguments ≡ erased_arguments s []
+    → call_of_lang s to item operands
+      ≡ single (Mir.call to (Mir.function id (map generic_arg_of arguments)) operands)
+calls_lang s to _ _ _ operands found erased =
+    ap₂ (λ function its. single (Mir.call to (Mir.function function its) operands))
+      (ap (λ it. unwrap_or it (unused_id s.function.table)) found) (sym erased)
+
+abbrev HasNoOwnMethod : LangItems → (index : ℕ) → Option Types.Term → Type 0
+HasNoOwnMethod its index term = elim term [
+  | some (Types.impl id _) ↦ its.own_method id index ≡ none
+  | _ ↦ Unit
+]
+
+goes_by_table :
+    (its : LangItems) (f : Syntax.Function) (convention : Lower.Convention)
+    (witness trait index : ℕ) (found : Option Types.Term)
+    → Types.term_at f.table witness ≡ found
+    → HasNoOwnMethod its index found
+    → Lower.method_ref its f convention witness trait index []
+      ≡ Mir.method (Mir.known (Lower.term its f convention witness)) trait index []
+goes_by_table _ _ _ _ _ _ (some (Types.impl _ _)) found has_none = rw (found, has_none)
+goes_by_table _ _ _ _ _ _ _ found _ = rw found
+
+mod _ (known : Known) (generics : Generics) (table : Table) (order : Listing) (ty : Ty)
+    (index : ℕ) where
+  abbrev HasNone : Types.Term → Type 0
+  HasNone term = HasNoOwnMethod (lang_of known table) index (some term)
+
+  bundle_has_none : (parts : List Ty)
+      → without (terms.is_marker known generics table) (children table ty) ≡ parts
+      → 0 < length parts
+      → HasNone (bundle_of known generics table order ty)
+  bundle_has_none [] _ some_part = absurd omega
+  bundle_has_none (_ ∷ _) is _ = rw is tt
+
+  -- Only an impl that the source declares has functions of its own.
+  plain_has_none : (its : Head)
+      → head table ty ≡ its
+      → terms.is_marker known generics table ty ≡ false
+      → IsChecked known generics table ty
+      → ((id : ℕ) → its ≡ Head.Impl id → direct_method known id index ≡ None)
+      → ((shown library : ℕ)
+          → head table ty ≡ Head.BuiltIn shown
+          → library_impl known table shown (children table ty) ≡ Some library
+          → direct_method known library index ≡ None)
+      → HasNone (plain_term_of known generics table order ty)
+  plain_has_none (Head.Impl id) is _ _ indirect _ = rw (is, indirect id refl)
+  plain_has_none (Head.BuiltIn shown) is is_not checked _ by_table =
+      by_option (library_impl known table shown (children table ty))
+        (λ library found. rw (is, found, by_table shown library is found))
+        λ missing. let unknown = (rw is at (checked is_not)).0 missing in rw (is, missing, unknown)
+  plain_has_none Head.DynTable is is_not checked _ _ =
+      rw is (bundle_has_none _ refl (rw is at (checked is_not)))
+  plain_has_none _ is _ _ _ _ = rw is tt
+
+parameter_has_none : (s : Scene) (ty : Ty) (index : ℕ)
+    → parameter_at s.known s.function.generics s.function.table ty ≡ Some index
+    → Types.term_at (typed s).table (number s ty) ≡ none
+unfolding typed
+parameter_has_none s ty index is_parameter =
+    let f = s.function in
+    let order = listing s.known f s.uses s.spare in
+    let all = whole s.known f.generics f.table order in
+    let declared = (parameter_is_declared s.known f.generics f.table ty index is_parameter).1 in
+    ap (Types.term_at all)
+      (number_of_parameter s.known f.generics f.table order ty index is_parameter)
+    ∙ parameter_has_no_term all index
+        (omega only (declared, as_many_parameters s.known f.generics f.table order))
+
+mod _ {s : Scene} {it : Emitter} (fits : Fits s it) (witness : Ty) (uses : Uses it [ witness ])
+    (trait index : ℕ) where
+  abbrev order : Listing
+  order = listing s.known s.function s.uses s.spare
+
+  abbrev reference : Mir.FunctionRef
+  reference = Lower.method_ref (lang s) (typed s) s.convention (number s witness) trait index []
+
+  plain_term :
+      terms.is_marker s.known s.function.generics s.function.table witness ≡ false
+      → parameter_at s.known s.function.generics s.function.table witness ≡ None
+      → Types.term_at (typed s).table (number s witness)
+        ≡ some (plain_term_of s.known s.function.generics s.function.table order witness)
+  unfolding typed
+  plain_term is_not is_term =
+      let f = s.function in
+      has_its_term s.known f.generics f.table order fits.erasure.1.lists_all witness
+        (used_is_checked fits witness uses).0 is_term
+      ∙ ap some (term_is_plain s.known f.generics f.table order witness is_not)
+
+  no_marker_here :
+      is_marker (lang s) (typed s).table (number s witness) ≡ false
+      → terms.is_marker s.known s.function.generics s.function.table witness ≡ false
+  unfolding typed
+  no_marker_here is_not =
+      let f = s.function in
+      sym (
+        markers_agree s.known f.generics f.table order fits.erasure.1.lists_all witness
+          (used_is_checked fits witness uses).0)
+      ∙ is_not
+
+  impl_is_no_marker : (erased : Erased)
+      → is_scalar s.function.table witness ≡ false
+      → get_elem? it.erasure.now.entries witness.index ≡ Some erased
+      → erased ≢ Erased.Marker
+      → is_marker (lang s) (typed s).table (number s witness) ≡ false
+  impl_is_no_marker (Erased.Term term ty) _ found _ =
+      term_is_no_marker fits witness term (Erased.Term term ty, found, refl)
+  impl_is_no_marker Erased.Marker _ _ other = absurd (other refl)
+  impl_is_no_marker (Erased.Scalar _) is found _ =
+      let scalar = (fits.erasure.1.each_entry witness _ found).is_scalar in
+      absurd (true≢false (sym scalar ∙ is))
+  impl_is_no_marker Erased.Unvisited is found _ = elim (used_is_seen fits witness uses) [
+    | inl is_seen ↦ absurd ((fits.erasure.1.each_entry witness _ found).is_seen.1 is_seen)
+    | inr scalar ↦ absurd (true≢false (sym scalar ∙ is))
+  ]
+
+  pub method_is_direct : (impl id : ℕ)
+      → HasEntry it.erasure.now witness (λ erased. erased ≢ Erased.Marker)
+      → head s.function.table witness ≡ Head.Impl impl
+      → direct_method s.known impl index ≡ Some id
+      → reference ≡ Mir.function id (erased_arguments s (children s.function.table witness))
+  method_is_direct impl id (erased, found, other) is direct =
+      let term =
+        plain_term (no_marker_here (impl_is_no_marker erased (rw is) found other)) (rw is) in
+      rw (term, is, direct, append-nil)
+
+  pub method_is_in_library : (shown library id : ℕ)
+      → HasEntry it.erasure.now witness (λ erased. erased ≢ Erased.Marker)
+      → head s.function.table witness ≡ Head.BuiltIn shown
+      → library_impl s.known s.function.table shown (children s.function.table witness)
+        ≡ Some library
+      → direct_method s.known library index ≡ Some id
+      → reference ≡ Mir.function id (
+          erased_arguments s
+            (library_arguments s.function.table (children s.function.table witness)))
+  method_is_in_library _ _ _ (erased, found, other) is has direct =
+      let term =
+        plain_term (no_marker_here (impl_is_no_marker erased (rw is) found other)) (rw is) in
+      rw (term, is, has, direct, append-nil)
+
+  pub method_is_by_table : (term : ℕ)
+      → HasEntry it.erasure.now witness (HasTerm term)
+      → ((impl : ℕ)
+          → head s.function.table witness ≡ Head.Impl impl
+          → direct_method s.known impl index ≡ None)
+      → ((shown library : ℕ)
+          → head s.function.table witness ≡ Head.BuiltIn shown
+          → library_impl s.known s.function.table shown (children s.function.table witness)
+            ≡ Some library
+          → direct_method s.known library index ≡ None)
+      → reference ≡ Mir.method (Mir.known term) trait index []
+  method_is_by_table term has indirect no_library =
+      let f = s.function in
+      let by_table = goes_by_table (lang s) (typed s) s.convention (number s witness) trait index in
+      let is_not = no_marker_here (term_is_no_marker fits witness term has) in
+      by_option (parameter_at s.known f.generics f.table witness)
+        (λ at is_parameter. by_table none (parameter_has_none s witness at is_parameter) tt)
+        (λ is_term. by_table _ (plain_term is_not is_term) (
+          plain_has_none s.known f.generics f.table order witness index _ refl is_not
+            (used_is_checked fits witness uses).1 indirect no_library))
+      ∙ ap (λ its. Mir.method (Mir.known its) trait index []) (sym (term_is fits witness term has))

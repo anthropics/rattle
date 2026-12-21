@@ -1,277 +1,403 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a draft's header and pieces say, once it is written and loaded.
+-- Why nothing that a recipe has is out of place.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.recipes.specs.Data use Datums
-from Rattle.recipes.specs.Drafts use Draft, Finishes, with_head, with_piece, with_plan
-from Rattle.recipes.specs.Lemmas.Lists use as_many_pairs, last_pair, map_both, regroup
-from Rattle.recipes.specs.Lemmas.Loaded use is_laid
-from Rattle.recipes.specs.Lemmas.Lying use
-    IsThere, Lies, Site, lies_back, lies_front, site_at, units_in, units_in_both
-from Rattle.recipes.specs.Lemmas.Plans use
-    both_destinations, destinations_of_both, no_destinations, slot_fits, wider
-from Rattle.recipes.specs.Loops use Pairs, Repeats, again, never, no_pairs
-from Rattle.recipes.specs.Plans use Planned
-from Rattle.recipes.specs.Recipes use targets_of
-from Rattle.recipes.types use data-Datum as Datum, writer-Written as Written
-from Rattle.table_linking.specs.Codes use IsLoadedAt
-from RattleLists.Cases use is_there, not_none, same_found
-from RattleLists.Elements use at_end, at_front, is_below
-from RattleLists.Ends use length_next
-from RattleTables.Encoding use HasPiece, past
-from RattleTables.Executable use Executable
-from RattleTables.Metadata use all_fields
-from RattleTables.Recipe use AreDestinations
-from RattleTables.Steps use Step, destinations
-from native.Decide use dec_lt
-from native.List use get_elem?, length
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.object.specs.Code use little_endian
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
+from Rattle.recipes.specs.Data use
+    AddsStep, Datums, field_data, middle_data, number_data, operand_data, path_data, word_data
+from Rattle.recipes.specs.Fitting use
+    AreKnown, AreListed, AreLoose, FitFrom, FitsAt, FollowFrom, IfPlain, IsBody, IsKnown, IsListed,
+    IsLoose, MayEmit, units_in, width_of
+from Rattle.recipes.specs.Functions use ending_data, first_of, lay_out_data
+from Rattle.recipes.specs.Graphs use Call
+from Rattle.recipes.specs.Items use EndsMethod
+from Rattle.recipes.specs.Lemmas.Lists use all_along
+from Rattle.recipes.specs.Lemmas.Lying use units_in_both
+from Rattle.recipes.specs.Loops use Repeats, again, never, no_pairs, one_more
+from Rattle.recipes.specs.Order use AreAmong, IsAmong, LookBack
+from Rattle.recipes.specs.Plans use AreHeld, IsHeld, IsPlan, Planned, cell_operand
+from Rattle.recipes.specs.Writing use
+    EmitsNumber, IsAt, Output, Resolves, Writes, WritesPlain, with_distance
+from Rattle.recipes.types use
+    data-Datum as Datum, data-Operand as Operand, data-Reference as Reference,
+    graph-Operation as Operation, graph-Value as Value, writer-Raw as Raw
+from RattleLists.Cases use either_way, not_none, same_some
+from RattleLists.Elements use at_end, at_front, front_or_end, is_below
+from RattleLists.Members use in_front_or_last
+from RattleTables.Format use end_step
+from RattleTables.Requests use FieldPath
+from RattleTables.Table use IsIn, gather
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, length-append, replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- Its head starts at this unit.
-pub record Shows (site : Site) (first : ℕ) (it : Draft) : Type 0 where
-  pub at : ℕ
-  pub head : Lies site it.head (past site.recipe first)
-  pub body : Lies site it.body at
+-- ## Data that may be anywhere
 
-abbrev pub LiesAt : Site → Datums → (index : ℕ) → Type 0
-LiesAt site items index = Lies site items (past site.recipe index)
+pub both_loose : (front back : Datums) → AreLoose front → AreLoose back → AreLoose (front ++ back)
+both_loose [] _ _ late = late
+both_loose (_ ∷ rest) back early late = (early.0, both_loose rest back early.1 late)
 
--- The head gains this many units, and `Then` holds of the first one's index.
-pub record Gains (old new : Draft) (units : ℕ) (Then : Site → ℕ → Type 0) : Type 0 where
-  pub size : units_in new.head ≡ units_in old.head + units
-  pub shows : (site : Site) (first : ℕ) → Shows site first new → Shows site first old
-  pub holds : (site : Site) (first index : ℕ)
-      → Shows site first new
-      → index ≡ first + units_in old.head
-      → Then site index
+gathered_loose : {A : Type 0} (each : A → Datums) (items : List A)
+    → ((it : A) → IsIn it items → AreLoose (each it))
+    → AreLoose (gather each items)
+gathered_loose _ [] _ = tt
+gathered_loose each (first ∷ rest) loose =
+    both_loose (each first) _ (loose first (inl refl))
+      (gathered_loose each rest λ it is_in. loose it (inr is_in))
 
-pub gains_so : {old new : Draft} {units : ℕ} {Then Other : Site → ℕ → Type 0}
-    → Gains old new units Then
-    → ((site : Site) (index : ℕ) → Then site index → Other site index)
-    → Gains old new units Other
-gains_so it f = record {
-  size = it.size;
-  shows = it.shows;
-  holds = λ site first index shows same. f site index (it.holds site first index shows same);
+pub loose_numbers : (items : List ℕ) → AreLoose (gather number_data items)
+loose_numbers items = gathered_loose number_data items λ _ _. (tt, tt)
+
+pub loose_words : (items : List ℕ) → AreLoose (gather word_data items)
+loose_words items = gathered_loose word_data items λ _ _. (tt, tt)
+
+loose_operands : {items : List Operand} → AreKnown items → AreLoose (gather operand_data items)
+loose_operands {items} known =
+    gathered_loose operand_data items λ it is_in. (known.each it is_in, tt)
+
+pub loose_fields :
+    (place : ℕ) {items : List Operand} → AreKnown items → AreLoose (gather (field_data place) items)
+loose_fields place {items} known =
+    gathered_loose (field_data place) items λ it is_in. (tt, (known.each it is_in, tt))
+
+loose_middle : (operation : Operation) {subject : Operand}
+    → IsKnown subject
+    → AreLoose (middle_data operation subject)
+loose_middle (Operation.Named _) _ = (tt, tt)
+loose_middle (Operation.Impl _) _ = (tt, tt)
+loose_middle (Operation.Function _) _ = (tt, tt)
+loose_middle (Operation.WithCode _ _) _ = (tt, (tt, tt))
+loose_middle Operation.Array known = (tt, (tt, (known, tt)))
+loose_middle Operation.Simd known = (tt, (tt, (known, tt)))
+loose_middle Operation.MaybeUninit known = (tt, (tt, (known, tt)))
+loose_middle (Operation.Const _) _ = (tt, (tt, (tt, (tt, (tt, (tt, tt))))))
+loose_middle (Operation.Part _) known = (known, (tt, tt))
+loose_middle (Operation.ArgumentOf _) known = (known, (tt, tt))
+loose_middle (Operation.Constant _) known = (known, (tt, tt))
+loose_middle (Operation.Method _) known = (known, (tt, tt))
+loose_middle Operation.MoreArguments known = (known, (tt, tt))
+loose_middle Operation.Vtable known = (known, (tt, tt))
+loose_middle Operation.Offset known = (known, (tt, tt))
+loose_middle Operation.Field known = (known, (tt, tt))
+
+loose_step :
+    {old new : Datums} {operation : Operation} {destination : Datum} {subject : Operand}
+    {inputs : List Operand} {path : FieldPath}
+    → AddsStep old operation destination subject inputs path new
+    → AreLoose old × IsLoose destination
+    → IsKnown subject × AreKnown inputs
+    → AreLoose new
+loose_step {old = old} {operation = operation} {path = path} adds loose known =
+    subst⁻¹ AreLoose adds.1 (
+      both_loose _ _
+        (both_loose _ _
+          (both_loose _ _ (both_loose old _ loose.0 (tt, (loose.1, tt)))
+            (loose_middle operation known.0))
+          (loose_operands known.1))
+        (gathered_loose path_data path λ _ _. (tt, (tt, tt))))
+
+pub loose_method : (function : ℕ) (arguments : List Operand) {ending : Datums}
+    → EndsMethod function arguments ending
+    → AreKnown arguments
+    → AreLoose ending
+loose_method function arguments ends known =
+    loose_step {old = [ Datum.Number end_step ]} {operation = Operation.Function function}
+      {destination = Datum.Number 0} {subject = Operand.Scalar 0} {inputs = arguments} {path = []}
+      ends ((tt, tt), tt) (omega, known)
+
+pub loose_ending : {types slots : List Operand}
+    → AreKnown types
+    → AreKnown slots
+    → AreLoose (ending_data types (first_of slots))
+loose_ending {types} {slots} known_types known_slots =
+    both_loose (lay_out_data types) _
+      (either_way AreLoose (eqb (length types) 0) _ _ tt
+        (tt, (tt, (tt, (tt, loose_operands known_types)))))
+      (tt, (first_known slots known_slots, tt))
+  where
+    first_known : (all : List Operand) → AreKnown all → IsKnown (first_of all)
+    first_known [] _ = omega
+    first_known (first ∷ _) known = known.each first (inl refl)
+
+-- ## Plans
+
+known_cell : (first cell : ℕ) → IsKnown (cell_operand first cell)
+known_cell _ cell = either_way IsKnown (ltb cell 32) _ _ tt tt
+
+pub held_is_known : {count : ℕ} {plan : Planned} (value : Value) {operand : Operand}
+    → IsAmong count value
+    → IsHeld plan value operand
+    → IsKnown operand
+held_is_known (Value.Argument _) _ held = subst⁻¹ IsKnown held tt
+held_is_known (Value.Scalar _) among held = subst⁻¹ IsKnown held among
+held_is_known (Value.Plain _) _ held = subst⁻¹ IsKnown held tt
+held_is_known {plan = plan} (Value.Node _) _ held =
+    subst⁻¹ IsKnown held.is_cell (known_cell plan.first held.cell)
+
+pub held_are_known : {count : ℕ} {plan : Planned} {values : List Value} {operands : List Operand}
+    → AreAmong count values
+    → AreHeld plan values operands
+    → AreKnown operands
+held_are_known _ no_pairs = record { each = λ _ never. absurd never }
+held_are_known among (one_more {a = value} held rest) = record {
+  each = λ it is_in. elim is_in [
+    | inl same ↦ subst⁻¹ IsKnown same (held_is_known value (among.each value (inl refl)) held)
+    | inr later ↦
+        (held_are_known (record { each = λ other there. among.each other (inr there) }) rest).each
+          it later
+  ];
 }
 
-gains_with : {new : Draft} (old between : Draft) (more : Datums) (Piece : Site → Type 0)
-    → new ≡ with_head between more
-    → between.head ≡ old.head
-    → ((site : Site) (at : ℕ) → Lies site between.body at → Lies site old.body at × Piece site)
-    → Gains old new (units_in more) λ site index. LiesAt site more index × Piece site
-gains_with {new} old between more _ adds same pieces =
-    let heads : new.head ≡ old.head ++ more = (λ i. (adds i).head) ∙ ap (◌++ more) same in
-    let head = λ (site : Site) (first : ℕ) (it : Shows site first new).
-      subst (λ (items : Datums). LiesAt site items first) heads it.head in
-    let body = λ (site : Site) (first : ℕ) (it : Shows site first new).
-      pieces site it.at (subst (λ (draft : Draft). Lies site draft.body it.at) adds it.body) in
-    record {
-      size = ap units_in heads ∙ units_in_both old.head more;
-      shows = λ site first it. record {
-        at = it.at;
-        head = lies_front site old.head more (past site.recipe first) (head site first it);
-        body = (body site first it).0;
-      };
-      holds = λ site first index it is_index.
-          (lies_back site old.head more (past site.recipe first) (past site.recipe index)
-              (head site first it) (omega only is_index),
-            (body site first it).1);
-    }
+pub loose_plan : {nodes : List Call} {roots : List Value} {first : ℕ} {plan : Planned}
+    → LookBack nodes
+    → IsPlan nodes roots first plan
+    → AreLoose plan.steps
+loose_plan ordered it =
+    all_along (λ (now : Planned). AreLoose now.steps)
+      (λ old _ step loose.
+        let (index, call, found, _, places) = step in
+        let uses = ordered.each index call found in
+        loose_step places.adds (loose, known_cell old.first places.cell)
+          (held_is_known call.subject (uses.each call.subject (inl refl)) places.has_subject,
+            held_are_known (record { each = λ other there. uses.each other (inr there) })
+              places.has_inputs))
+      it.reaches tt
 
-pub gains_head : {new : Draft} (old : Draft) (more : Datums)
-    → new ≡ with_head old more
-    → Gains old new (units_in more) λ site. LiesAt site more
-gains_head old more adds =
-    gains_so (gains_with old old more (λ _. Unit) adds refl λ _ _ lies. (lies, tt)) λ _ _ it. it.0
+-- ## Positions
 
-pub marked : (site : Site) (before piece : Datums) (place at : ℕ)
-    → Lies site (before ++ [ Datum.Mark place ] ++ piece) at
-    → Lies site before at × LiesAt site piece (site.base + place)
-marked site before piece place at whole =
-    let lies =
-      subst (λ (items : Datums). Lies site items at) (regroup before [ Datum.Mark place ] piece)
-        whole in
-    let (is_at, later) = lies_back site before (Datum.Mark place ∷ piece) at _ lies refl in
-    (lies_front site before _ at lies, subst (Lies site piece) (omega only is_at) later)
+fits_anywhere : (base position : ℕ) (it : Datum) → IsLoose it → FitsAt base position it
+fits_anywhere _ _ (Datum.Operand _) known = known
+fits_anywhere _ _ (Datum.Mark _) wrong = absurd wrong
+fits_anywhere _ _ (Datum.Number _) _ = tt
+fits_anywhere _ _ (Datum.Distance _) _ = tt
+fits_anywhere _ _ (Datum.Position _) _ = tt
+fits_anywhere _ _ (Datum.Word _) _ = tt
+fits_anywhere _ _ (Datum.Back _) _ = tt
 
-pub gains_piece : {new : Draft} (old : Draft) (place : ℕ) (piece more : Datums)
-    → new ≡ with_head (with_piece old place piece) more
-    → Gains old new
-        (units_in more)
-        λ site index. LiesAt site more index × LiesAt site piece (site.base + place)
-gains_piece old place piece more adds =
-    gains_with old (with_piece old place piece) more (λ site. LiesAt site piece (site.base + place))
-      adds refl λ site. marked site old.body piece place
+pub fit_anywhere :
+    (base position : ℕ) (items : Datums) → AreLoose items → FitFrom base position items
+fit_anywhere _ _ [] _ = tt
+fit_anywhere base position (first ∷ rest) loose = (fits_anywhere base position first loose.0,
+    fit_anywhere base (position + width_of first) rest loose.1)
 
-pub gains_plan : {new : Draft} (old : Draft) (place : ℕ) (plan : Planned) (ending more : Datums)
-    → new ≡ with_head (with_plan old place plan ending) more
-    → Gains old new (units_in more) λ site index.
-      LiesAt site more index × LiesAt site (plan.steps ++ ending) (site.base + place)
-gains_plan old place plan ending more adds =
-    gains_with old (with_plan old place plan ending) more
-      (λ site. LiesAt site (plan.steps ++ ending) (site.base + place)) adds refl
-      λ site at lies. marked site old.body (plan.steps ++ ending) place at (
-        subst (λ (items : Datums). Lies site items at)
-          (regroup (old.body ++ [ Datum.Mark place ]) plan.steps ending) lies)
+fits_later :
+    (base position : ℕ) (it : Datum) → FitsAt 0 position it → FitsAt base (base + position) it
+fits_later _ _ (Datum.Operand _) known = known
+fits_later _ _ (Datum.Mark _) there = omega only there
+fits_later _ _ (Datum.Number _) _ = tt
+fits_later _ _ (Datum.Distance _) _ = tt
+fits_later _ _ (Datum.Position _) _ = tt
+fits_later _ _ (Datum.Word _) _ = tt
+fits_later _ _ (Datum.Back _) _ = tt
 
-pub has_piece : (site : Site) (index place : ℕ) (Piece : ℕ → Type 0)
-    → IsThere site (Datum.Position place) (past site.recipe index)
-    → Piece (past site.recipe (site.base + place))
-    → HasPiece site.executable site.recipe index Piece
-has_piece site _ _ _ is_there holds = (_, is_there, omega only site.has_header, holds)
+pub fit_later : (base position later : ℕ) (items : Datums)
+    → later ≡ base + position
+    → FitFrom 0 position items
+    → FitFrom base later items
+fit_later _ _ _ [] _ _ = tt
+fit_later base position later (first ∷ rest) same fit =
+    (rw same (fits_later base position first fit.0),
+      fit_later base (position + width_of first) (later + width_of first) rest (omega only same)
+        fit.1)
 
-pub record IsShown (executable : Executable) (address : ℕ) (start : Datums) (it : Draft) (size : ℕ)
-    : Type 0 where
-  pub base : ℕ
-  pub has_header : 0 < base
-  pub starts : Lies (site_at executable address base has_header) start address
-  pub shows : Shows (site_at executable address base has_header) (units_in start) it
-  pub ends : past shows.at (units_in it.body) ≡ address + size
+both_fit : (base position end : ℕ) (front back : Datums)
+    → end ≡ position + units_in front
+    → FitFrom base position front
+    → FitFrom base end back
+    → FitFrom base position (front ++ back)
+both_fit base _ _ [] back same _ late = subst (λ at. FitFrom base at back) (omega only same) late
+both_fit base position end (first ∷ rest) back same early late = (early.0,
+    both_fit base (position + width_of first) end rest back (omega only same) early.1 late)
 
-pub is_shown :
-    {executable : Executable} {address : ℕ} (start : Datums) (draft : Draft) (it : Written)
-    → Finishes start draft it
-    → IsLoadedAt executable address it.code (targets_of it)
-    → IsShown executable address start draft (length it.code.bytes)
-is_shown {executable} {address} start draft _ finishes loaded =
-    let laid = is_laid finishes loaded in
-    let site = site_at executable address laid.base laid.has_header in
-    record {
-      base = laid.base;
-      has_header = laid.has_header;
-      starts = lies_front site start draft.head address laid.has_head;
-      shows = record {
-        at = laid.at;
-        head = lies_back site start draft.head address _ laid.has_head refl;
-        body = laid.has_body;
-      };
-      ends = laid.ends;
-    }
+pub body_with :
+    {body : Datums} (more : Datums) → IsBody body → AreLoose more → IsBody (body ++ more)
+body_with {body} more before loose = record {
+  fits = λ short.
+      both_fit 0 0 (units_in body) body more omega
+        (before.fits (omega only (short, units_in_both body more))) (fit_anywhere 0 _ more loose);
+}
 
--- ## A row for each of some items
+pub body_with_mark : {body : Datums} (place : ℕ)
+    → IsBody body
+    → (units_in body < 2 ^ 64 → place ≡ units_in body)
+    → IsBody (body ++ [ Datum.Mark place ])
+body_with_mark {body} place before is_next = record {
+  fits = λ short.
+      let was : units_in body < 2 ^ 64 =
+        omega only (short, units_in_both body [ Datum.Mark place ]) in
+      both_fit 0 0 (units_in body) body _ omega (before.fits was) (omega only (is_next was), tt);
+}
 
-abbrev pub strides : (width count : ℕ) → ℕ
-strides _ zero = 0
-strides width (suc count) = strides width count + width
+at_most_four : (it : Datum) → width_of it ≤ 4
+at_most_four (Datum.Operand _) = omega
+at_most_four (Datum.Mark _) = omega
+at_most_four (Datum.Number _) = omega
+at_most_four (Datum.Distance _) = omega
+at_most_four (Datum.Position _) = omega
+at_most_four (Datum.Word _) = omega
+at_most_four (Datum.Back _) = omega
 
-pub strides_of_one : (count : ℕ) → strides 1 count ≡ count
-strides_of_one zero = refl
-strides_of_one (suc count) = omega only (strides_of_one count)
+pub few_units : (items : Datums) → units_in items ≤ length items * 4
+few_units [] = omega
+few_units (first ∷ rest) = omega only (at_most_four first, few_units rest)
 
-pub strides_of_two : (count : ℕ) → strides 2 count ≡ 2 * count
-strides_of_two zero = refl
-strides_of_two (suc count) = omega only (strides_of_two count)
+pub fit_next : {base position : ℕ} (items : Datums) (index : ℕ) (it : Datum)
+    → get_elem? items index ≡ some it
+    → FitFrom base position (drop index items)
+    → FitsAt base position it × FitFrom base (position + width_of it) (drop (index + 1) items)
+fit_next [] _ _ wrong _ = absurd (not_none wrong)
+fit_next (_ ∷ _) zero _ found fit = rw (← same_some found) fit
+fit_next (_ ∷ rest) (suc index) it found fit =
+    let later : suc index + 1 ≡ suc (index + 1) = omega in
+    rw later (fit_next rest index it found fit)
 
-pub strides_of_five : (count : ℕ) → strides 5 count ≡ 5 * count
-strides_of_five zero = refl
-strides_of_five (suc count) = omega only (strides_of_five count)
+-- ## The frame
 
-abbrev pub Spends : (first limit : ℕ) → List Step → Type 0
-Spends first limit steps = first ≤ limit × AreDestinations first limit (destinations steps)
+mod _ {plain : List (ℕ × ℕ)} where
+  pub none_listed : AreListed plain []
+  none_listed = record { each = λ _ never. absurd never }
 
-pub spends_both : (first between limit : ℕ) (a b : List Step)
-    → Spends first between a
-    → Spends between limit b
-    → Spends first limit (a ++ b)
-spends_both first _ limit a b (low, one) (high, two) = (omega only (low, high),
-    subst⁻¹ (AreDestinations first limit) (destinations_of_both a b) (
-      both_destinations _ _ (wider one (omega only high)) (wider two (omega only low))
-        λ _ early late. omega only (slot_fits one early, slot_fits two late)))
-
-pub all_of_two :
-    {A : Type 0} (a b : List (List A)) → all_fields (a ++ b) ≡ all_fields a ++ all_fields b
-all_of_two [] _ = refl
-all_of_two (first ∷ rest) b = ap (first ++◌) (all_of_two rest b) ∙ sym (regroup first _ _)
-
-mod _ {A R : Type 0} (width : ℕ) (IsRight : A → R → Type 0) (Has : Site → ℕ → A → R → Type 0)
-    (Counts : Type 0) (steps_of : R → List Step) where
-  pub record AddsOne (old : Draft) (item : A) (new : Draft) : Type 0 where
-    pub row : R
-    pub is_right : IsRight item row
-    pub gains : Gains old new width λ site index. Has site index item row
-    pub spends : Counts → Spends old.word_count new.word_count (steps_of row)
-
-  abbrev pub HaveRows : List A → List R → Site → (first : ℕ) → Type 0
-  HaveRows items rows site first =
-      (number index : ℕ) (item : A) (row : R)
-      → get_elem? items number ≡ some item
-      → get_elem? rows number ≡ some row
-      → index ≡ first + strides width number
-      → Has site index item row
-
-  pub record AddsAll (old : Draft) (items : List A) (new : Draft) : Type 0 where
-    pub rows : List R
-    pub are_right : Pairs IsRight items rows
-    pub gains : Gains old new (strides width (length items)) (HaveRows items rows)
-    pub spends : Counts → Spends old.word_count new.word_count (all_fields (map steps_of rows))
-
-  pub adds_all : {Once : Draft → A → Draft → Type 0} {old new : Draft} {items : List A}
-      → ((before : Draft) (item : A) (after : Draft)
-          → Once before item after
-          → AddsOne before item after)
-      → Repeats Once old items new
-      → AddsAll old items new
-  adds_all _ never = record {
-    rows = [];
-    are_right = no_pairs;
-    gains = record {
-      size = omega;
-      shows = λ _ _ it. it;
-      holds = λ _ _ _ _ _ _ _ _ _ wrong _ _. absurd (not_none wrong);
-    };
-    spends = λ _. (omega, no_destinations);
+  pub listed_and_last : {items : Datums} {last : Datum}
+      → AreListed plain items
+      → IfPlain (IsListed plain) last
+      → AreListed plain (items ++ [ last ])
+  listed_and_last {items} {last} before listed = record {
+    each = λ it is_in. elim (in_front_or_last items last it is_in) [
+      | inl early ↦ before.each it early
+      | inr same ↦ subst⁻¹ (IfPlain (IsListed plain)) same listed
+    ];
   }
-  adds_all {old = old} {new = new} each (again {items} {before} item earlier once) =
-      let first = adds_all each earlier in
-      let last = each before item new once in
-      record {
-        rows = first.rows ++ [ last.row ];
-        are_right = last_pair first.are_right last.is_right;
-        gains = record {
-          size =
-              omega only
-                (first.gains.size, last.gains.size, ap (strides width) (length_next items item));
-          shows = λ site at it. first.gains.shows site at (last.gains.shows site at it);
-          holds = λ site at start it is_start number index own row is_item is_row is_index.
-              elim (dec_lt number (length items)) [
-                | yes early ↦
-                    first.gains.holds site at start (last.gains.shows site at it) is_start number
-                      index own row (sym (at_front items [ item ] number early) ∙ is_item)
-                      (sym (
-                          at_front first.rows [ last.row ] number
-                            (omega only (early, as_many_pairs first.are_right)))
-                        ∙ is_row)
-                      is_index
-                | no late ↦
-                    let is_last : number ≡ length items =
-                      omega only (late, is_below (items ++ [ item ]) number is_item,
-                        length_next items item) in
-                    let same_item =
-                      same_found (ap (get_elem? (items ++ [ item ])) is_last ∙ at_end items item)
-                        is_item in
-                    let same_row =
-                      same_found
-                        (ap (get_elem? (first.rows ++ [ last.row ]))
-                            (is_last ∙ sym (as_many_pairs first.are_right))
-                          ∙ at_end first.rows last.row)
-                        is_row in
-                    subst (λ (both : A × R). Has site index both.0 both.1)
-                      (λ i. (same_item i, same_row i))
-                      (last.gains.holds site at index it (
-                        omega only
-                          (is_index, is_start, first.gains.size, ap (strides width) is_last)))
-              ];
-        };
-        spends = λ counts.
-            subst⁻¹ (Spends old.word_count new.word_count)
-              (ap all_fields (map_both steps_of first.rows [ last.row ])
-                ∙ all_of_two (map steps_of first.rows) [ steps_of last.row ]
-                ∙ ap (all_fields (map steps_of first.rows) ++◌) (append-nil (steps_of last.row)))
-              (spends_both _ before.word_count _ (all_fields (map steps_of first.rows))
-                (steps_of last.row) (first.spends counts) (last.spends counts));
-      }
+
+  pub still_listed : (last : ℕ × ℕ) (id : ℕ) → IsListed plain id → IsListed (plain ++ [ last ]) id
+  still_listed last _ it = record {
+    index = it.index;
+    word = it.word;
+    found = at_front plain [ last ] it.index (is_below plain it.index it.found) ∙ it.found;
+  }
+
+  pub newly_listed : (id word : ℕ) → IsListed (plain ++ [ (id, word) ]) id
+  newly_listed id word = record { index = length plain; word = word; found = at_end plain _ }
+
+  pub follow_with : {position : ℕ} (last : ℕ × ℕ)
+      → FollowFrom position plain
+      → last.1 * 4 ≡ position + length plain * 4
+      → FollowFrom position (plain ++ [ last ])
+  follow_with last before is_next = record {
+    each = λ index it found. elim (front_or_end plain last index found) [
+      | inl early ↦ before.each index it early
+      | inr (is_last, same) ↦ rw (is_last, ← same) is_next
+    ];
+  }
+
+if_plain_then : {Holds Then : ℕ → Type 0}
+    → ((id : ℕ) → Holds id → Then id)
+    → (it : Datum) → IfPlain Holds it
+    → IfPlain Then it
+if_plain_then then (Datum.Operand (Operand.Plain id)) holds = then id holds
+if_plain_then _ (Datum.Operand (Operand.Argument _)) _ = tt
+if_plain_then _ (Datum.Operand (Operand.Slot _)) _ = tt
+if_plain_then _ (Datum.Operand (Operand.Register _)) _ = tt
+if_plain_then _ (Datum.Operand (Operand.Scalar _)) _ = tt
+if_plain_then _ (Datum.Mark _) _ = tt
+if_plain_then _ (Datum.Number _) _ = tt
+if_plain_then _ (Datum.Distance _) _ = tt
+if_plain_then _ (Datum.Position _) _ = tt
+if_plain_then _ (Datum.Word _) _ = tt
+if_plain_then _ (Datum.Back _) _ = tt
+
+pub listed_in : {old new : List (ℕ × ℕ)} {items : Datums}
+    → ((id : ℕ) → IsListed old id → IsListed new id)
+    → AreListed old items
+    → AreListed new items
+listed_in kept before = record { each = λ it is_in. if_plain_then kept it (before.each it is_in) }
+
+pub never_listed : {plain : List (ℕ × ℕ)} (id : ℕ) → IsListed [] id → IsListed plain id
+never_listed _ it = absurd (not_none it.found)
+
+pub zeros : (count : ℕ)
+    → let all = replicate count (Datum.Number 0) in
+      (AreLoose all × AreListed [] all) × (units_in all ≡ count)
+unfolding replicate
+zeros zero = ((tt, none_listed), refl)
+zeros (suc count) =
+    let ((loose, listed), units) = zeros count in
+    (((tt, loose),
+        record {
+          each = λ it is_in. elim is_in [
+            | inl same ↦ subst⁻¹ (IfPlain (IsListed [])) same tt
+            | inr later ↦ listed.each it later
+          ];
+        }),
+      omega only units)
+
+-- ## Sizes
+
+pub may_emit : {base position : ℕ} {plain : List (ℕ × ℕ)} {out : Output} (it : Datum) {raw : Raw}
+    → IsAt out position
+    → FitsAt base position it
+    → Resolves base plain it raw
+    → MayEmit out raw
+may_emit {out = out} (Datum.Mark _) at fits is = subst⁻¹ (MayEmit out) is (rw fits at)
+may_emit {out = out} (Datum.Number _) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Distance _) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Position _) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Word _) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Back _) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Operand (Operand.Argument _)) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Operand (Operand.Slot _)) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Operand (Operand.Register _)) _ _ is = subst⁻¹ (MayEmit out) is tt
+may_emit {out = out} (Datum.Operand (Operand.Scalar _)) _ _ is = subst⁻¹ (MayEmit out) is.1 tt
+may_emit {out = out} (Datum.Operand (Operand.Plain _)) _ _ is = subst⁻¹ (MayEmit out) is.same tt
+
+abbrev Adds : Output → (units : ℕ) → Output → Type 0
+Adds old units new = length new.bytes ≡ length old.bytes + 2 * units
+
+number_size :
+    {old new : Output} (units n : ℕ) → EmitsNumber (2 * units) old n new → Adds old units new
+number_size {old} units n emits = rw emits.1 (
+    omega only
+      (length-append old.bytes (little_endian (2 * units) n), length-little_endian (2 * units) n))
+
+distance_size : (old : Output) (to : Reference) → Adds old 4 (with_distance old to)
+distance_size old _ = omega only (length-append old.bytes [ 0, 0, 0, 0 ],
+    length-append (old.bytes ++ [ 0, 0, 0, 0 ]) [ 0, 0, 0, 0 ])
+
+mod _ {base : ℕ} {plain : List (ℕ × ℕ)} where
+  pub written_size :
+      {old new : Output} (it : Datum) → Writes base plain old it new → Adds old (width_of it) new
+  written_size (Datum.Mark _) (_, is, emits) = rw ((rw is at emits).1) omega
+  written_size (Datum.Number _) (_, is, emits) = number_size 1 _ (rw is at emits)
+  written_size {old} (Datum.Distance to) (_, is, emits) = rw (rw is at emits) (distance_size old to)
+  written_size (Datum.Position _) (_, is, emits) = number_size 1 _ (rw is at emits)
+  written_size (Datum.Word _) (_, is, emits) = number_size 4 _ (rw is at emits)
+  written_size (Datum.Back _) (_, is, emits) = number_size 4 _ (rw is at emits)
+  written_size (Datum.Operand (Operand.Argument _)) (_, is, emits) =
+      number_size 1 _ (rw is at emits)
+  written_size (Datum.Operand (Operand.Slot _)) (_, is, emits) = number_size 1 _ (rw is at emits)
+  written_size (Datum.Operand (Operand.Register _)) (_, is, emits) =
+      number_size 1 _ (rw is at emits)
+  written_size (Datum.Operand (Operand.Scalar _)) (_, is, emits) =
+      number_size 1 _ (rw is.1 at emits)
+  written_size (Datum.Operand (Operand.Plain _)) (_, is, emits) =
+      number_size 1 _ (rw is.same at emits)
+
+  pub all_written_size : {old new : Output} {items : Datums}
+      → Repeats (Writes base plain) old items new
+      → Adds old (units_in items) new
+  all_written_size never = omega
+  all_written_size (again {items} item earlier last) =
+      omega only (all_written_size earlier, written_size item last, units_in_both items [ item ])
+
+pub plain_size : {old new : Output} {items : List (ℕ × ℕ)}
+    → Repeats WritesPlain old items new
+    → Adds old (length items * 4) new
+plain_size never = omega
+plain_size {new = new} (again {items} {before} item earlier last) =
+    let one : Adds before 4 new = rw last.1 (distance_size before (Reference.Named item.0)) in
+    omega only (plain_size earlier, one, length-append items [ item ])

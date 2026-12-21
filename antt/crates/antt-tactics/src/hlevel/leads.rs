@@ -1,390 +1,504 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a statement speaks of, and where a premise leads from its goal: the one question by which the search ends.
+//! A record as nested pairs, and a data type as the sum of its constructors' fields: the rules that a goal's own shape gives.
 
-use crate::matcher::Frame;
+use super::leads::DECIDED;
+use super::{ALWAYS, EMPTY, LEVELS};
+use crate::added::*;
+use crate::search::fit::Shaped;
 use crate::tc::Tc;
-use antt_values::data::spine;
-use antt_values::{Cx, DataId, Level, Node, Set, Tag, Tm, Val, View};
+use antt_tree::ids;
+use antt_values::globals::{Data, Extension};
+use antt_values::{
+    Binder, ConId, Cx, DataId, Labels, Lenv, Level, Name, Node, Scope, Sort, Tm, Val, View,
+};
 
-/// What `level_of` says of `Discrete T`. As for the levels 1 and 2, its lemma on retracts stands one place below.
-pub const DECIDED: u32 = 4;
+/// A data type of two type parameters and two constructors, each with one field of one parameter's type; the constructors' places, by parameter.
+pub type Sum = (DataId, [u32; 2]);
+type Case = (ConId, Vec<(Name, Tm)>);
 
-/// A statement, read under its binders and beneath its plain paths.
-pub struct Read {
-    pub cx: Cx,
-    binds: Vec<Val>,
-    /// what stands beneath the paths, and their ends; or, if it is no path, its arguments, or itself if it has none
-    pub subjects: Vec<Val>,
-    /// the statement, if it is no path
-    pub itself: Option<Val>,
+#[derive(Default)]
+pub struct Cases {
+    /// the data types at which a rule on retracts has been tried
+    pub met: Vec<DataId>,
+    /// the sums of which a listed lemma speaks; `None` until the call has failed without them
+    pub sums: Option<Vec<Sum>>,
+    /// it has been asked of a data type that it is a set
+    pub a_set: bool,
+    /// of the data type that was last seen as a sum: whether it is itself one of `sums`, and whether one of them was used
+    pub last: (bool, bool),
+    /// a record has been seen in halves
+    pub halved: bool,
+    /// records are to be seen as a row of pairs
+    pub in_a_row: bool,
+    /// the call's goal ends in a level
+    pub a_level: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Leads {
-    /// to less than the goal speaks of
-    Down,
-    /// so too, but it binds a path's end in the place of what it drops
-    Anew,
-    /// to another statement about just the same
-    Across,
-    Aside,
+/// One type, with no index, no recursion and no path constructor.
+pub fn goes_by_cases(it: &Data) -> bool {
+    it.sorts.len() == 1
+        && it.info().plain
+        && it
+            .info()
+            .cons
+            .iter()
+            .all(|c| c.recs.iter().all(Option::is_none))
 }
 
-/// What a goal speaks of, in head form, each with its depth; and the highest level at its head.
-pub type Wholes = (Vec<(Tm, u32)>, Option<Level>);
-
-/// What a statement says of a type's level.
-pub trait Leading {
-    fn dec(&mut self) -> Option<(DataId, u32)>;
-    fn decided(&mut self, ty: Val) -> Option<Val>;
-    fn decides_a_path(&mut self, cx: Cx, ty: Val) -> Option<(Val, Val, Val)>;
-    fn a_plain_path(&mut self, cx: Cx, ty: Val) -> Option<(Val, Val, Val)>;
-    fn level_of(&mut self, cx: Cx, goal: Val) -> Option<(Val, u32)>;
-    fn level_under(&mut self, cx: Cx, ty: Val, own: usize) -> Option<(Val, u32)>;
-    fn is_bare(&mut self, cx: Cx, ty: Val) -> bool;
-    fn statement(&mut self, cx: Cx, ty: Val, decisions: bool) -> Read;
-    fn spelled(&mut self, cx: Cx, v: Val, whole: bool) -> Tm;
-    fn may_compute(&mut self, t: Tm) -> bool;
-    fn is_a_part(&mut self, _: (Tm, u32), _: (Tm, u32), base: u32) -> Option<bool>;
-    fn levels_at_the_head(&mut self, its: &Read) -> Option<Vec<Level>>;
-    fn wholes(&mut self, cx: Cx, goal: Val, normal: bool) -> Wholes;
-    fn bound_by_a_level(&mut self, cx: Cx, ty: Val, all: usize) -> u32;
-    fn leads(&mut self, cx: Cx, _: (&Wholes, Option<Tm>), premise: Val, normal: bool) -> Leads;
-}
-
-impl Leading for Tc<'_, '_> {
-    fn dec(&mut self) -> Option<(DataId, u32)> {
-        Some(self.sort_id(self.looks.prim()?.dec))
-    }
-
-    /// `P`, if the type is `Dec P`.
-    fn decided(&mut self, ty: Val) -> Option<Val> {
-        let ty = self.m.force(ty);
-        match self.m.view(ty) {
-            View::Data(d, sort, _, args) if self.dec() == Some((d, sort)) => Some(args.get(0)),
-            _ => None,
+/// The parts of `whole`, which is `n` parts in even halves.
+fn parts_of_the_halves<T: Copy>(whole: T, n: usize, half: &mut dyn FnMut(T, usize) -> T) -> Vec<T> {
+    let (mut parts, mut left) = (Vec::new(), vec![(whole, n)]);
+    while let Some((it, n)) = left.pop() {
+        match n {
+            1 => parts.push(it),
+            _ => left.extend([(half(it, 1), n - n / 2), (half(it, 0), n / 2)]),
         }
     }
+    parts
+}
 
-    fn decides_a_path(&mut self, cx: Cx, ty: Val) -> Option<(Val, Val, Val)> {
-        let path = self.decided(ty)?;
-        self.a_plain_path(cx, path)
-    }
+/// A type as sums and pairs.
+pub trait Shapes {
+    fn a_sum(&mut self, d: DataId) -> Option<Sum>;
+    fn of_levels(&mut self, which: usize, levels: &[Level]) -> Option<Tm>;
+    fn kan(&mut self, cx: Cx, ty: Tm) -> Option<Level>;
+    fn pair(&mut self) -> (Labels, [Name; 2]);
+    fn lam(&mut self, body: Tm) -> Tm;
+    fn index(&mut self, x: usize) -> Tm;
+    fn nested(&mut self, parts: &[Tm], types: bool) -> Option<Tm>;
+    fn parts_of_the_pairs(&mut self, n: usize) -> Vec<Tm>;
+    fn halved(
+        &mut self,
+        cx: Cx,
+        _: (Scope, &[Tm], &[Name]),
+        earlier: Vec<Val>,
+        n: usize,
+    ) -> (Tm, Tm);
+    fn summed(
+        &mut self,
+        cx: Cx,
+        _: (Tm, Level),
+        cons: &[Case],
+        sum: Option<Sum>,
+    ) -> Option<(Tm, Level, Tm, Vec<Tm>)>;
+    fn as_a_sum(&mut self, cx: Cx, ty: Val, cases: &mut Cases, way: usize) -> Option<[Tm; 4]>;
+    fn as_pairs(
+        &mut self,
+        cx: Cx,
+        ty: Val,
+        cases: &mut Cases,
+        way: Option<usize>,
+    ) -> Option<Option<[Tm; 4]>>;
+    fn by_its_shape(
+        &mut self,
+        cx: Cx,
+        goal: Val,
+        cases: &mut Cases,
+        way: Option<usize>,
+    ) -> Option<Shaped>;
+}
 
-    /// The ends of a path over a line of types that does not vary.
-    fn a_plain_path(&mut self, cx: Cx, ty: Val) -> Option<(Val, Val, Val)> {
-        let (ends, m) = (self.ends(ty)?, &mut *self.m);
-        let (path, i) = (m.force(ty), m.run_of(&[Val::dim(cx.depth)]));
-        let at_i = m.family(path, i);
-        m.conv_ty(cx.depth as usize + 1, at_i, ends.2)
-            .then_some(ends)
-    }
+/// The arguments of a data type in head form, each at its type. (The type's own term may be the name of a `let`.)
+fn arguments_of(tc: &mut Tc, cx: Cx, data: Val) -> Vec<Tm> {
+    let (former, args) = tc.m.function(data);
+    let each = |(k, it)| {
+        let ty = tc.m.along(former, args.to(k), true);
+        tc.m.quote_at(cx, it, ty)
+    };
+    args.iter().enumerate().map(each).collect()
+}
 
-    /// `T`, and 1 if the goal computes to `IsProp T`, 2 if to `IsSet T`, `DECIDED` if to `Discrete T`.
-    fn level_of(&mut self, cx: Cx, goal: Val) -> Option<(Val, u32)> {
-        self.m.meter.probe();
-        let (ty, pi) = self.term_pi(goal)?;
-        let (cx, x) = self.m.assume(cx, ty);
-        let rest = self.m.pi_cod(pi, x);
-        let (again, pi) = self.term_pi(rest)?;
-        let (cx, y) = self.m.assume(cx, again);
-        let rest = self.m.pi_cod(pi, y);
-        let rest = self.m.force(rest);
-        let (path, level) = match self.m.view(rest) {
-            View::Ext(..) => (rest, 1),
-            View::Pi(..) => (self.level_of(cx, rest).filter(|it| it.1 == 1)?.0, 2),
-            _ => (self.decided(rest)?, DECIDED),
+impl<'h> Shapes for Tc<'_, 'h> {
+    fn a_sum(&mut self, d: DataId) -> Option<Sum> {
+        let (it, terms) = (self.m.data(d), self.m.terms);
+        (goes_by_cases(it) && it.params.len() == 2 && it.cons.len() == 2).then_some(())?;
+        let takes = |param: u32| {
+            (0..2).find(|&n| matches!(it.info().cons[n as usize].fields[..], [one] if terms.var(one) == Some(1 - param)))
         };
-        let ((a, b, at), m, depth) = (
-            self.a_plain_path(cx, path)?,
-            &mut *self.m,
-            cx.depth as usize,
-        );
-        (m.conv_ty(depth, ty, again)
-            && m.conv_ty(depth, ty, at)
-            && m.conv(depth, ty, a, x)
-            && m.conv(depth, ty, b, y))
-        .then_some((ty, level))
+        Some((d, [takes(0)?, takes(1)?]))
     }
 
-    /// The level that the type says under all but its last `own` binders.
-    fn level_under(&mut self, cx: Cx, ty: Val, own: usize) -> Option<(Val, u32)> {
-        let outer = self
-            .open_some(ty, &[], usize::MAX)
-            .0
-            .len()
-            .checked_sub(own)?;
-        let last = self.open_some(ty, &[], outer).1;
-        self.level_of(cx, last)
+    fn of_levels(&mut self, which: usize, levels: &[Level]) -> Option<Tm> {
+        let d = self.built_in(&format!("Prim.Derive.{}", LEVELS[which]))?;
+        Some(self.def(d, levels))
     }
 
-    /// The type binds nothing but a level's own arguments.
-    fn is_bare(&mut self, cx: Cx, ty: Val) -> bool {
-        self.m.force(ty).tag() != Tag::Pi || self.level_of(cx, ty).is_some()
+    fn kan(&mut self, cx: Cx, ty: Tm) -> Option<Level> {
+        if let Ok(Sort::Kan(l)) = self.sort(cx, ty) {
+            Some(l)
+        } else {
+            None
+        }
     }
 
-    /// `decisions`: a path that is decided speaks of what the path speaks of.
-    fn statement(&mut self, mut cx: Cx, mut ty: Val, decisions: bool) -> Read {
-        let (mut binds, mut subjects) = (Vec::new(), Vec::new());
-        while let Some((dom, pi)) = self.term_pi(ty) {
-            let x;
-            (cx, x) = self.m.assume(cx, dom);
-            ty = self.m.pi_cod(pi, x);
-            binds.push(dom);
-        }
-        if let Some(path) = self
-            .decided(ty)
-            .filter(|&path| decisions && self.a_plain_path(cx, path).is_some())
-        {
-            ty = path;
-        }
-        while let Some((a, b, at)) = self.a_plain_path(cx, ty) {
-            subjects.extend([a, b]);
-            ty = at;
-        }
-        let itself = subjects.is_empty().then_some(ty);
-        if itself.is_some() {
-            let head = self.m.force(ty);
-            subjects.extend(self.constant(head).iter().flat_map(|it| it.1.iter()));
-            subjects.extend(
-                self.spine(head)
-                    .iter()
-                    .filter(|it| it.frames.iter().all(|f| matches!(f, Frame::App(_))))
-                    .flat_map(|it| it.arguments()),
+    fn pair(&mut self) -> (Labels, [Name; 2]) {
+        let names = ["0", "1"].map(|it| self.m.name(it));
+        (self.m.out().labels(&names), names)
+    }
+
+    fn lam(&mut self, body: Tm) -> Tm {
+        let x = self.m.name("x");
+        self.m.out().lam(x, Binder::Term, body)
+    }
+
+    fn index(&mut self, x: usize) -> Tm {
+        self.m.out().var(x as u32)
+    }
+
+    /// As nested pairs, of types or of terms.
+    fn nested(&mut self, parts: &[Tm], types: bool) -> Option<Tm> {
+        let labels = self.pair().0;
+        parts.iter().copied().rev().reduce(|rest, part| {
+            let both = [part, rest];
+            self.mk(if types {
+                Node::RecTy(labels, &both)
+            } else {
+                Node::Rec(labels, &both)
+            })
+        })
+    }
+
+    /// The parts of the innermost variable, which is nested pairs.
+    fn parts_of_the_pairs(&mut self, n: usize) -> Vec<Tm> {
+        let ([first, second], mut rest) = (self.pair().1, self.index(0));
+        let part = |j| {
+            let here = rest;
+            rest = self.mk(Node::Proj(here, second));
+            if j + 1 == n {
+                here
+            } else {
+                self.mk(Node::Proj(here, first))
+            }
+        };
+        (0..n).map(part).collect()
+    }
+
+    /// The next `n` fields as pairs in even halves: the type, and the tuple of the innermost variable's fields.
+    fn halved(
+        &mut self,
+        cx: Cx,
+        tele @ (at, fields, names): (Scope, &[Tm], &[Name]),
+        mut earlier: Vec<Val>,
+        n: usize,
+    ) -> (Tm, Tm) {
+        self.m.meter.probe();
+        if n == 1 {
+            let (ty, x) = (
+                self.m.eval_with(at, &earlier, fields[earlier.len()]),
+                self.index(0),
+            );
+            return (
+                self.m.quote(cx, ty),
+                self.mk(Node::Proj(x, names[earlier.len()])),
             );
         }
-        if itself.is_none() || subjects.is_empty() {
-            subjects.push(ty);
-        }
-        Read {
-            cx,
-            binds,
-            subjects,
-            itself,
-        }
-    }
-
-    /// With binders unnamed; `whole`: in normal form.
-    fn spelled(&mut self, cx: Cx, v: Val, whole: bool) -> Tm {
-        self.normal(cx, v, Val::NONE, whole)
-            .unwrap_or_else(|| self.m.quote(cx, v))
-    }
-
-    /// A call of a definition that unfolds here, or what takes such a call apart, may drop what it holds.
-    fn may_compute(&mut self, mut t: Tm) -> bool {
-        loop {
-            let (head, args) = spine(self.m.terms, t);
-            t = match self.m.node(head) {
-                Node::Def(..) => {
-                    let v = self.m.eval_in(self.cx.env, head);
-                    return !self.m.force(v).stuck();
-                }
-                Node::Blank(_) => return true,
-                Node::Proj(of, _) | Node::OutS(of) | Node::ExtApp(of, _) => of,
-                Node::Elim(.., shared, indices)
-                    if let Some(&on) = args.get((shared + indices) as usize) =>
-                {
-                    on
-                }
-                _ => return false,
-            };
-        }
-    }
-
-    /// Whether `all` is written in `whole`, and if so whether it is all of it. A variable from `base` on stands for any binder above the place, and `all` may be a
-    /// part applied to such variables. Nothing is looked for inside a call that may compute.
-    fn is_a_part(
-        &mut self,
-        (whole, its_depth): (Tm, u32),
-        (all, depth): (Tm, u32),
-        base: u32,
-    ) -> Option<bool> {
-        let (terms, mut q) = (self.m.terms, all);
-        let level = |x: u32, above: u32, depth: u32| {
-            x.checked_sub(above)
-                .map(|x| depth - 1 - x)
-                .filter(|&l| l < base)
-        };
-        loop {
-            let (mut places, mut seen) = (vec![(whole, 0, true)], Set::default());
-            while let Some((place, above, mut alike)) = places.pop() {
-                if !seen.insert((place, above, alike)) {
-                    continue;
-                }
-                let (mut pairs, mut compared) = (vec![(place, q, 0)], Set::default());
-                while alike && let Some((a, b, own)) = pairs.pop() {
-                    self.m.tick();
-                    alike = match (terms.var(a), terms.var(b)) {
-                        (Some(x), Some(y)) if x < own || y < own => x == y,
-                        (Some(x), Some(y)) => {
-                            level(x - own, above, its_depth) == level(y - own, 0, depth)
-                        }
-                        _ => crate::written::same_node(self, a, b),
-                    };
-                    if alike && compared.insert((a, b, own)) {
-                        pairs.extend(
-                            terms
-                                .kids(a)
-                                .zip(terms.children(b))
-                                .map(|((a, under), &b)| (a, b, own + under)),
-                        );
-                    }
-                }
-                if alike {
-                    return Some(place == whole && q == all);
-                }
-                let applied = terms.app(place).map(|it| it.0);
-                if applied.is_none() || !self.may_compute(place) {
-                    let had = places.len();
-                    places.extend(
-                        terms
-                            .kids(place)
-                            .map(|(part, under)| (part, above + under, Some(part) != applied)),
-                    );
-                    places[had..].reverse();
-                }
-            }
-            let (f, [before @ .., last]) = terms.app(q)? else {
-                return None;
-            };
-            terms.var(*last).filter(|&x| level(x, 0, depth).is_none())?;
-            q = self.app(f, before);
-        }
-    }
-
-    /// None: it applies neither a constant nor a variable.
-    fn levels_at_the_head(&mut self, its: &Read) -> Option<Vec<Level>> {
-        let Some(itself) = its.itself else {
-            return Some(Vec::new());
-        };
-        let itself = self.m.force(itself);
-        let head = self.head_of(itself);
-        match self.m.view(head) {
-            View::Var(_) => return Some(Vec::new()),
-            View::Rigid(..) => {}
-            _ => _ = self.constant(head)?,
-        }
-        let levels = self.m.levels_at(head);
-        Some(self.m.terms.levels(levels).to_vec())
-    }
-
-    fn wholes(&mut self, cx: Cx, goal: Val, normal: bool) -> Wholes {
-        let its = self.statement(cx, goal, true);
-        let highest = self
-            .levels_at_the_head(&its)
-            .unwrap_or_default()
-            .into_iter()
-            .reduce(|a, b| self.m.level_max(a, b));
-        let terms = self.m.terms;
-        let whole = |&it: &Val| {
-            let head = self.m.force(it);
-            (self.spelled(its.cx, head, normal), its.cx.depth)
-        };
+        let ((labels, halves), first) =
+            (self.pair(), self.halved(cx, tele, earlier.clone(), n / 2));
+        let of = self.m.eval_in(cx.env, first.0);
+        let (under, x) = self.m.assume(cx, of);
+        earlier.extend(parts_of_the_halves(x, n / 2, &mut |v, j| {
+            self.m.proj(v, halves[j])
+        }));
+        let second = self.halved(under, tele, earlier, n - n / 2);
         (
-            its.subjects
-                .iter()
-                .map(whole)
-                .filter(|it| {
-                    terms
-                        .var(it.0)
-                        .is_none_or(|x| x as usize >= its.binds.len())
-                })
-                .collect(),
-            highest,
+            self.mk(Node::RecTy(labels, &[first.0, second.0])),
+            self.mk(Node::Rec(labels, &[first.1, second.1])),
         )
     }
 
-    /// How many of the last of the `all` variables that the type binds are a level's own.
-    fn bound_by_a_level(&mut self, cx: Cx, ty: Val, all: usize) -> u32 {
-        [4, 2]
-            .into_iter()
-            .find(|&own| own <= all && self.level_under(cx, ty, own).is_some())
-            .unwrap_or(0) as u32
-    }
-
-    /// `pairs`: what stands for a record among the wholes, if the rule carries a statement along a retract.
-    fn leads(
+    /// The constructors as one type, in even halves: that type, its level, the function from it to `data`, and for each constructor, under its fields, its element.
+    fn summed(
         &mut self,
         cx: Cx,
-        ((wholes, highest), pairs): (&Wholes, Option<Tm>),
-        premise: Val,
-        normal: bool,
-    ) -> Leads {
-        let (base, its) = (cx.depth, self.statement(cx, premise, true));
-        let depth = its.cx.depth;
-        let pairs = pairs
-            .map(|it| self.m.eval_in(cx.env, it))
-            .map(|it| (self.spelled(cx, it, normal), base));
-        let all = [&wholes[..], pairs.as_slice()].concat();
-        // for each of them, whether it is a part, as written or else in head form
-        let part = |tc: &mut Self, it: Val| {
-            [it, tc.m.force(it)].into_iter().find_map(|it| {
-                let it = (tc.spelled(its.cx, it, normal), depth);
-                let of = Vec::from_iter(all.iter().map(|&whole| tc.is_a_part(whole, it, base)));
-                of.iter().any(Option::is_some).then_some(of)
-            })
-        };
-        let (mut found, mut binds_one, mut anew, mut last) = (Vec::new(), false, false, None);
-        for &it in &its.subjects {
-            let written = self.spelled(its.cx, it, normal);
-            match self.m.terms.var(written).filter(|&x| depth - 1 - x >= base) {
-                Some(x) => {
-                    binds_one |= its.itself.is_some();
-                    anew |= !binds_one
-                        && x >= *last.get_or_insert_with(|| {
-                            self.bound_by_a_level(cx, premise, its.binds.len())
-                        });
-                }
-                None => found.push(part(self, it)),
+        (data, level): (Tm, Level),
+        cons: &[Case],
+        sum: Option<Sum>,
+    ) -> Option<(Tm, Level, Tm, Vec<Tm>)> {
+        self.m.meter.probe();
+        let motive = self.m.shift(data, 1);
+        let motive = self.lam(motive);
+        let (ty, from, methods) = match cons {
+            [] => {
+                let lemma = self.of_levels(EMPTY, &[])?;
+                let says = self.m.type_of_reference(lemma)?;
+                let empty = *self.m.terms.app(says)?.1.last()?;
+                let Node::Data(d, sort, _) = self.m.node(empty) else {
+                    return None;
+                };
+                let levels = self.m.levels(&[level]);
+                let elim = self.m.elim_node(d, sort, levels);
+                (empty, self.app(elim, &[motive]), Vec::new())
             }
-        }
-        let found = found
-            .into_iter()
-            .collect::<Option<Vec<_>>>()
-            .filter(|it| !it.is_empty());
-        let Some(found) = found.or_else(|| Some(vec![part(self, its.itself?)?])) else {
-            return Leads::Aside;
-        };
-        let (mut kept, mut rest) = (vec![false; wholes.len()], Vec::new());
-        for of in found {
-            match (0..kept.len()).find(|&n| of[n] == Some(true) && !kept[n]) {
-                Some(n) => kept[n] = true,
-                None => rest.push(of),
+            [(con, fields)] => {
+                let (unit, levels) = (
+                    self.m.record_id(self.looks.prim()?.unit),
+                    self.m.levels(&[level]),
+                );
+                let ty = self
+                    .nested(&Vec::from_iter(fields.iter().map(|f| f.1)), true)
+                    .unwrap_or_else(|| self.m.reference(Node::Record(unit, levels)));
+                let (parts, vars) = (
+                    self.parts_of_the_pairs(fields.len()),
+                    Vec::from_iter((0..fields.len()).rev().map(|x| self.index(x))),
+                );
+                let (made, none) = (self.mk(Node::Con(*con, &parts)), self.m.out().labels(&[]));
+                let tuple = self
+                    .nested(&vars, false)
+                    .unwrap_or_else(|| self.mk(Node::Rec(none, &[])));
+                (ty, self.lam(made), vec![tuple])
             }
-        }
-        // a variable that the premise binds, and the pairs, stand for something only where nothing is kept
-        let none_kept = !kept.contains(&true);
-        let left = |n: usize| kept.get(n).map_or(none_kept, |kept| !kept);
-        let below = |of: &Vec<Option<bool>>| {
-            (0..all.len()).any(|n| left(n) && of[n].is_some_and(|all| !all || n == wholes.len()))
+            _ => {
+                let ((d, sides), (left, right)) = (sum?, cons.split_at(cons.len() / 2));
+                let (left, right) = (
+                    self.summed(cx, (data, level), left, sum)?,
+                    self.summed(cx, (data, level), right, sum)?,
+                );
+                let (it, terms, zero) = (self.m.data(d), self.m.terms, self.m.level_nat(0));
+                let side = |p| {
+                    (0..2).find(|&side| matches!(terms.node(it.params[side]), Node::Type(l) if terms.atom(l) == Some((p, 0))))
+                };
+                let mut levels = Vec::from_iter(
+                    (0..it.levels).map(|p| side(p).map_or(zero, |side| [left.1, right.1][side])),
+                );
+                let own = self.m.levels(&levels);
+                levels.push(level);
+                let (former, all) = (
+                    self.m.reference(Node::Data(d, 0, own)),
+                    self.m.levels(&levels),
+                );
+                let (elim, method) = (self.m.elim_node(d, 0, all), |con: u32| {
+                    [left.2, right.2][usize::from(sides[1] == con)]
+                });
+                let (ty, from) = (
+                    self.app(former, &[left.0, right.0]),
+                    self.app(elim, &[left.0, right.0, motive, method(0), method(1)]),
+                );
+                let bodies = sides
+                    .into_iter()
+                    .zip([left.3, right.3])
+                    .flat_map(|(con, all)| all.into_iter().map(move |body| (con, body)));
+                (
+                    ty,
+                    from,
+                    bodies
+                        .map(|(con, body)| self.mk(Node::Con(ConId(it.first_con.0 + con), &[body])))
+                        .collect(),
+                )
+            }
         };
-        let less = kept.contains(&false) && rest.iter().all(below) && (none_kept || !binds_one);
-        if less {
-            let brings = its
-                .binds
-                .iter()
-                .any(|&ty| self.m.force(ty).tag() == Tag::Pi && part(self, ty).is_none());
-            return if brings {
-                Leads::Aside
-            } else if anew && !none_kept {
-                Leads::Anew
-            } else {
-                Leads::Down
+        Some((ty, self.kan(cx, ty)?, from, methods))
+    }
+
+    /// The data type `ty`, in head form, as the sum of its constructors' fields by the sum numbered `way`.
+    fn as_a_sum(&mut self, cx: Cx, ty: Val, cases: &mut Cases, way: usize) -> Option<[Tm; 4]> {
+        let View::Data(d, _, lv, args) = self.m.view(ty) else {
+            return None;
+        };
+        let (sums, it) = (
+            cases.sums.as_ref()?,
+            Some(self.m.data(d)).filter(|it| goes_by_cases(it))?,
+        );
+        let (takes_one, sum) = (
+            it.cons.len() > 1,
+            sums.get(way).copied().filter(|it| it.0 != d),
+        );
+        (if takes_one { sum.is_some() } else { way == 0 }).then_some(())?;
+        cases.last = (sums.iter().any(|it| it.0 == d), takes_one);
+        let (data, at) = (
+            self.m.quote(cx, ty),
+            self.m.push_all(Scope::empty(lv), args.iter()),
+        );
+        let (params, level, levels) = (
+            arguments_of(self, cx, ty),
+            self.kan(cx, data)?,
+            self.m.levels_at(ty),
+        );
+        let case = |k: usize| {
+            (
+                ConId(it.first_con.0 + k as u32),
+                self.telescope(cx, at, &it.info().cons[k].fields, &it.cons[k].names)
+                    .1,
+            )
+        };
+        let cons = Vec::from_iter((0..it.cons.len()).map(case));
+        let (summed, its_level, from, bodies) = self.summed(cx, (data, level), &cons, sum)?;
+        (summed != data).then_some(())?;
+        let by_cases = |tc: &mut Self, above: u32, level: Level, motive: Tm, bodies: &[Tm]| {
+            let mut args = Vec::from_iter(params.iter().map(|&it| tc.m.shift(it, above)));
+            args.push(motive);
+            args.extend(cons.iter().zip(bodies).map(|(con, &body)| {
+                con.1
+                    .iter()
+                    .rev()
+                    .fold(body, |body, f| tc.m.out().lam(f.0, Binder::Term, body))
+            }));
+            let all = tc.m.levels(&[tc.m.terms.levels(levels), &[level]].concat());
+            let elim = tc.m.elim_node(d, 0, all);
+            tc.app(elim, &args)
+        };
+        // by a call with a name, so that the sum is not computed again for each case
+        let (above, universe) = (self.m.level_succ(its_level), self.mk(Node::Type(its_level)));
+        let always = self.of_levels(ALWAYS, &[level, above])?;
+        let constant = self.app(always, &[data, universe, summed]);
+        let to = by_cases(self, 0, its_level, constant, &bodies);
+        // the path stands under the two functions and the element
+        let [x, hither, forth] = [0, 1, 2].map(|x| self.index(x));
+        let (there, family) = (self.app(forth, &[x]), self.m.shift(data, 4));
+        let start = self.app(hither, &[there]);
+        let path = self.path_type(family, start, x);
+        let stays = |(con, fields): &Case| {
+            let vars = Vec::from_iter((1..=fields.len()).rev().map(|x| self.index(x)));
+            let made = self.mk(Node::Con(*con, &vars));
+            self.path(made)
+        };
+        let (stays, motive) = (Vec::from_iter(cons.iter().map(stays)), self.lam(path));
+        Some([summed, to, from, by_cases(self, 2, level, motive, &stays)])
+    }
+
+    /// Of a record type that is no plain pair and hides no field: its fields as pairs, the function to them, the one back, and, under a binder for each, the
+    /// proof that there and back is the identity. `Some(None)`: it has no field. A data type is seen as a sum if there is a `way`, and else noted.
+    fn as_pairs(
+        &mut self,
+        cx: Cx,
+        ty: Val,
+        cases: &mut Cases,
+        way: Option<usize>,
+    ) -> Option<Option<[Tm; 4]>> {
+        let head = self.m.force(ty);
+        if let View::Data(d, ..) = self.m.view(head) {
+            cases.met.extend(way.is_none().then_some(d));
+            return self.as_a_sum(cx, head, cases, way?).map(Some);
+        }
+        let (at, fields, labels) = self.m.record_fields(head).filter(|_| way.is_none())?;
+        let (names, n, (pair, halves)) = (self.m.terms.labels(labels), fields.len(), self.pair());
+        match self.m.view(head) {
+            View::Record(r, ..) => (0..n as u32)
+                .all(|k| !self.field_hidden(r, k))
+                .then_some(())?,
+            _ => (labels != pair).then_some(())?,
+        }
+        let x = self.index(0);
+        let (pairs, to, parts) = if n > 3 && !cases.in_a_row {
+            cases.halved = true;
+            let (pairs, to) = self.halved(cx, (at, fields, names), Vec::new(), n);
+            (
+                pairs,
+                to,
+                parts_of_the_halves(x, n, &mut |t, j| self.mk(Node::Proj(t, halves[j]))),
+            )
+        } else {
+            let types = Vec::from_iter(
+                self.telescope(cx, at, fields, names)
+                    .1
+                    .into_iter()
+                    .map(|it| it.1),
+            );
+            let Some(pairs) = self.nested(&types, true) else {
+                return Some(None);
             };
-        }
-        let itself = matches!((&its.subjects[..], its.itself), ([a], Some(b)) if *a == b);
-        let no_higher = |tc: &mut Self| {
-            tc.levels_at_the_head(&its).is_some_and(|all| {
-                all.iter()
-                    .all(|&l| highest.is_none_or(|most| tc.m.terms.fits_in(l, most)))
-            })
+            let all = Vec::from_iter(names.iter().map(|&f| self.mk(Node::Proj(x, f))));
+            (pairs, self.nested(&all, false)?, self.parts_of_the_pairs(n))
         };
-        let across = rest.is_empty()
-            && !binds_one
-            && self.is_bare(cx, premise)
-            && (itself || no_higher(self));
-        if across { Leads::Across } else { Leads::Aside }
+        let element = self.index(1);
+        let [to, from, back] =
+            [to, self.mk(Node::Rec(labels, &parts)), self.path(element)].map(|body| self.lam(body));
+        Some(Some([pairs, to, from, back]))
+    }
+
+    /// If the goal says a level: a function from a proof of the same statement about what its type is made of.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "bindings are in the key of the session"
+    )]
+    fn by_its_shape(
+        &mut self,
+        cx: Cx,
+        goal: Val,
+        cases: &mut Cases,
+        way: Option<usize>,
+    ) -> Option<Shaped> {
+        let (ty, level) = self.level_of(cx, goal)?;
+        let (decided, head) = (level == DECIDED, self.m.force(ty));
+        let ends = if decided { 2 } else { 2 * level as usize };
+        if level > 1
+            && let View::Data(d, sort, ..) = self.m.view(head)
+        {
+            cases.met.extend(way.is_none().then_some(d));
+            cases.a_set = true;
+            way.filter(|it| *it == 0)?;
+            let literals = [Extension::Nat, Extension::Char, Extension::String]
+                .iter()
+                .any(|&x| self.m.literal_sort(x) == Some(d));
+            let derived = self.looks.derived(ids::Sort {
+                data: self.m.outer_id(d.0).1,
+                sort,
+            });
+            let wanted = self.m.data(d).cons.iter().all(|c| c.dims == 0);
+            if derived.is_none() && wanted {
+                self.underived.get_or_insert((d, sort));
+            }
+            let derived = derived?;
+            let by = if decided {
+                derived.discrete.filter(|_| !literals)
+            } else {
+                derived.is_set
+            }?;
+            cases.last = (false, false);
+            let (args, levels, by) = (
+                arguments_of(self, cx, head),
+                self.m.levels_at(head),
+                self.m.def_id(by),
+            );
+            let rule = self.m.reference(Node::Def(by, levels));
+            let rule = self.app(rule, &args);
+            let whole = self.infer(cx, rule).ok()?;
+            let all = self.open_some(whole, &[], usize::MAX).0.len();
+            return Some((rule, whole, (0..all).map(|j| j + ends < all).collect()));
+        }
+        let Some([pairs, to, from, back]) = self.as_pairs(cx, ty, cases, way)? else {
+            // no field: the first end, under the goal's arguments and one dimension for each level
+            let end = self.index(ends + ends / 2 - 1);
+            let mut body = (0..ends / 2).fold(end, |t, _| self.path(t));
+            if let Some((dec, _)) = self.dec().filter(|_| decided) {
+                let yes = self.m.data(dec).first_con;
+                body = self.mk(Node::Con(yes, &[body]));
+            }
+            let (body, written) = (
+                (0..ends).fold(body, |t, _| self.lam(t)),
+                self.m.quote(cx, goal),
+            );
+            let rule = self.mk(Node::The(written, body));
+            return Some((rule, self.infer(cx, rule).ok()?, vec![false; ends].into()));
+        };
+        let record = self.m.quote(cx, ty);
+        let levels = [self.kan(cx, record)?, self.kan(cx, pairs)?];
+        let retract = self.of_levels(level as usize - 1, &levels)?;
+        let (d, levels) = self.m.terms.def(retract)?;
+        let mut whole = self.m.def_type(d, Lenv::new(levels, cx.held()));
+        // past these five arguments the lemma's type names neither function nor the proof
+        for arg in [
+            ty,
+            self.m.eval_in(cx.env, pairs),
+            Val::STAR,
+            Val::STAR,
+            Val::STAR,
+        ] {
+            whole = self.m.force(whole);
+            whole = self.m.pi_cod(whole, arg);
+        }
+        let (x, [forth, hither]) = (self.m.name("x"), [1, 0].map(|x| self.index(x)));
+        let [record_2, pairs_1, pairs_2, from] =
+            [(record, 2), (pairs, 1), (pairs, 2), (from, 1)].map(|(it, by)| self.m.shift(it, by));
+        let rule = self.app(retract, &[record_2, pairs_2, forth, hither, back]);
+        let [there, here] =
+            [(record, pairs_1), (pairs_1, record_2)].map(|(a, b)| self.m.out().pi(x, a, b));
+        let rule = self.m.out().let_in(x, here, from, rule);
+        Some((
+            self.m.out().let_in(x, there, to, rule),
+            whole,
+            (0..=ends).map(|j| j == 0).collect(),
+        ))
     }
 }

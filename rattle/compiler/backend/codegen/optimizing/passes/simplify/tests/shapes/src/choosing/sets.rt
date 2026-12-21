@@ -1,105 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A switch of few arms.
+//! A select that compares the low half of a word.
 
-use crate::lines::{at, branch, give, jump, local, open, set, store, words};
-use ids::{Case, Label};
-use machine::{Size, Width};
-use mid::{Cond, DivOp, Func, Inst, Otherwise, Reg, Term};
+use crate::Run;
+use crate::lines::{at, give, load, local, open};
+use machine::Width;
+use mid::{Cond, Func, Inst, Reg, Test};
 use mid_func::build;
-use mid_func::operand::{imm, reg};
+use mid_func::operand::{reg, same};
 
-const KEY: Reg = Reg { id: 0 };
+const PLACE: Reg = Reg { id: 0 };
 
-const PLACE: Reg = Reg { id: 1 };
+const BEST: Reg = Reg { id: 1 };
 
-fn arm(f: &mut Func, block: Label, days: Reg, number: u64, stores: bool, merge: Label) {
-    build::start(f, block);
-    if stores {
-        store(f, Width::W64, at(PLACE, 0), imm(number));
-    }
-    set(f, days, imm(number));
-    jump(f, block, merge);
-}
+const OTHER: Reg = Reg { id: 2 };
 
-/// How the key is made.
-#[derive(Clone, Copy)]
-pub enum Key {
-    Given,
-    /// Taken modulo this number, where it is large.
-    Wrapped {
-        by: u64,
-    },
-    /// One of two numbers, each on a way of its own.
-    Chosen,
-}
-
-/// Returns the block that is open after the key is made.
-fn make_key(f: &mut Func, from: Label, key: Key) -> Label {
-    if let Key::Given = key {
-        return from;
-    }
-    let (large, small, next) = (build::label(f), build::label(f), build::label(f));
-    branch(f, from, words(Cond::Ugt, KEY, imm(100)), large, small);
-    build::start(f, large);
-    if let Key::Wrapped { by } = key {
-        let line = Inst::Div {
-            op: DivOp::Rem,
-            s: Size::S64,
-            dst: KEY,
-            lhs: reg(KEY),
-            rhs: imm(by),
-        };
-        build::push(f, line);
-    } else {
-        set(f, KEY, imm(4));
-    }
-    jump(f, large, next);
-    build::start(f, small);
-    if let Key::Chosen = key {
-        store(f, Width::W64, at(PLACE, 8), reg(KEY));
-        set(f, KEY, imm(5));
-    }
-    jump(f, small, next);
-    build::start(f, next);
-    next
-}
-
-/// The days of a month. The first `storing` arms, from the one of a single key on, also store.
-pub fn days(f: &mut Func, storing: u32, key: Key) {
-    let first = open(f, 2);
-    let entry = make_key(f, first, key);
-    let days = local(f);
-    let (short, middle, long, merge) = (
-        build::label(f),
-        build::label(f),
-        build::label(f),
-        build::label(f),
-    );
-    for key in [4, 6, 9, 11] {
-        build::push_case(f, Case { key, to: middle });
-    }
-    build::push_case(f, Case { key: 13, to: short });
-    let end = Term::Switch {
-        on: KEY,
-        cases: support::run::from(0, 5),
-        otherwise: Otherwise::Goto { to: long },
+/// Gives the half, or with `picks_other` another value, where the half is above the best.
+fn compares_half(f: &mut Func, picks_other: bool) {
+    let entry = open(f, 3);
+    let (word, half, picked) = (local(f), local(f), local(f));
+    load(f, Width::W64, word, at(PLACE, 0));
+    let cut = Inst::Zext {
+        from: Width::W32,
+        dst: half,
+        src: word,
     };
-    build::end(f, entry, end);
-    arm(f, short, days, 28, storing > 0, merge);
-    arm(f, middle, days, 30, storing > 1, merge);
-    arm(f, long, days, 31, false, merge);
-    build::start(f, merge);
-    give(f, merge, reg(days));
+    build::push(f, cut);
+    let test = Test::Int {
+        cond: Cond::Ult,
+        w: Width::W32,
+        lhs: reg(BEST),
+        rhs: reg(half),
+    };
+    let select = Inst::Select {
+        test,
+        dst: picked,
+        yes: reg(if picks_other { OTHER } else { half }),
+        no: reg(BEST),
+    };
+    build::push(f, select);
+    give(f, entry, reg(picked));
 }
 
-pub fn switches(f: &Func) -> u32 {
-    let mut count = 0;
-    for b in 0..f.nblocks {
-        if let Term::Switch { .. } = f.blocks[b].term {
-            count += 1;
+/// Whether a select compares the two values that it picks from.
+fn compares_sides(f: &Func) -> bool {
+    for k in 0..f.ninsts {
+        if let Inst::Select {
+            test: Test::Int { lhs, rhs, .. },
+            yes,
+            no,
+            ..
+        } = f.insts[k]
+        {
+            return same(lhs, no) && same(rhs, yes);
         }
     }
-    count
+    false
+}
+
+pub fn cases(r: &mut Run) {
+    compares_half(&mut r.f, false);
+    assert!(compares_sides(r.simplified(false)));
+    compares_half(&mut r.f, true);
+    assert!(!compares_sides(r.simplified(false)));
 }

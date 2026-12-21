@@ -1,9 +1,9 @@
--- expect: reject [ConstructorArity] a
--- message: which is no recursive field: its type does not end in the type that is matched on
--- code: match-hypothesis-of-no-recursive-field a
+-- expect: reject [TypeMismatch] a
+-- message: expected type `Forest → Type 0`, but this has type `Tree → Type 0`
+-- code: type-of-a-term a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `(n → h)` at a field of an outside type, which has no hypothesis: refused at the pattern (matches §12.4).
+-- A motive that is no λ has a type of its own. In the second place stands the motive for `Forest`, and this one is over `Tree` (matches §12.1).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -39,5 +39,8 @@ mutual
     nil : Forest
     cons : Tree → Forest → Forest
 
+abbrev P : Tree → Type 0
+P t = ℕ
+
 a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf (n → h) ↦ n | node (f → h) ↦ h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+a t = elim t as P P [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]

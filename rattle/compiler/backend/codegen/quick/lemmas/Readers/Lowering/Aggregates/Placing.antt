@@ -1,568 +1,216 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A value is built from fields that are on loan, where the next statement wants it.
+-- A value's bytes as another type.
 
-from Prim.Native.Nat use max, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Aggregates use Fields, IsElsewhere, IsGiven, Nests, filling, span
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.flat.specs.Adding
+from Rattle.flat.specs.Adding use Has, ideal, known_value, reached, the_word
+from Rattle.flat.specs.Internal.Aggregates use HoldsCopies, IsElsewhere, Rereads, Spreads, TakesPart
 from Rattle.flat.specs.Internal.Data use
-    Extends, Goes, Holds, IsFree, IsThere, IsUnder, MayPut, Points, datum_of, made_of
-from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Building use
-    AreFieldsOf, AreTags, made_up, offers_construct
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Filling use Assembles, fills
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Gathering use
-    AreRead, AreThere, keeps_pieces
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Pieces use
-    Gathers, HoldsAll, MakeUp, Piece, entry_of, is_gathered
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Taking use IsOffsetOf
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use
-    Reaches, Suits, reaches_less, reaches_showing, reaches_then
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less, is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use kept_in_memory
-from Rattle.flat.specs.Open use count
-from Rattle.flat.types use data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Meaning use word
-from Rattle.flat_rules.specs.Lemmas.Reading.Building use hidden_is_not_in_block, yields_by_giving
-from Rattle.flat_rules.specs.Lemmas.Reading.Giving use at_once, holds_later, offers_if
-from Rattle.flat_rules.specs.Lemmas.Reading.Lasting use IsLentFrom, lent_from
-from Rattle.flat_rules.specs.Lemmas.Reading.Lending use store_in_place
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    Covers, IsReady, covers_itself, further_still, moves_less, moves_when_ready
-from Rattle.flat_rules.specs.Lemmas.Reading.Places use StaysThere
-from Rattle.flat_rules.specs.Lemmas.Reading.Places.Reaching use Aims
-from Rattle.flat_rules.specs.Lemmas.Reading.Showing use Avoids, points_again
-from Rattle.flat_rules.specs.Lemmas.Shadow use hidden_is_high
-use Rattle.flat_rules.specs.Reading.Data as Kept
-from Rattle.flat_rules.specs.Reading.Data use Regs, memory
-from Rattle.flat_rules.specs.Reading.Evaluating use Where, Yields
-from Rattle.flat_rules.specs.Reading.Known use
-    Code, IsSettled, Run, computed, reader_of, size_of, start_of, stored, this
-from Rattle.flat_rules.specs.Reading.Moving use
-    Allowed, Facts, IsFurther, IsWithin, Made, Travels, nothing
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
-from Rattle.o3_tracking.specs.Activation use IsOwn, setting
-from Rattle.o3_tracking.specs.Known use Known, Scope, lending, with_value, without
-from Rattle.o3_tracking.specs.Operands use image_of
-from Rattle.o3_tracking.specs.Places use Found, Locates, Overflows
-from Rattle.o3_tracking.specs.Reading.Reader use Shows
-from Rattle.o3_tracking.specs.Reading.Statements use Passes, run_reserved
-from Rattle.o3_tracking.specs.Shared.Loans use
-    AreAmong, AreApartFrom, AreHidden, Loan, Loans, is_hidden
-from Rattle.tables.specs.Lemmas.Lists use same_length
-use Rattle.wide_run.specs.Run as Machine
-from Rattle.x64_refinement.specs.Lemmas.Places.Walks use is_well_typed
-from RattleDenotation.Context use concrete
-from RattleDenotation.Denotation use and_then
-from RattleDenotation.Expressions use evaluate, read
-from RattleFunction.Agreement use IsWellFormed
-from RattleLanguage.Bytes use Bytes, in_range, range
-from RattleLanguage.Options use traverse
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Local, Operand, Place, Rvalue, Ty
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Value, aggregate, to_values
-from RattleLists.Cases use by_test, same_found, same_some
-from RattleLists.Elements use mapped_at, mapped_from
-from RattleLists.Members use at_in, in_at, in_map, in_parts
-from RattleLists.Tests use passes_in
-from RattleTables.Table use IsIn
-from RattleTrees.Tree use ◌>>=◌
-from native.Bool use eqb, leb
-from native.List use get_elem?, length
-from std.Bool use false, true, ◌||◌
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+    Finds, Goes, Holds, IsAddress, IsFit, IsFree, IsThere, IsUnder, IsWhole, NoVariable, Points,
+    Runs, StoresAt, StoresInPlace, made_of
+from Rattle.flat.specs.Internal.Fine use AreFine, IsSide, Makes
+from Rattle.flat.specs.Internal.Types use IsType, is_float, is_scalar
+from Rattle.flat.specs.Lemmas.Fine.Adding use has_value, refines_itself
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use has_part
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
+    Folds, SpellsAs, folds_address, folds_from_float, folds_same, read_is
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Gathering use
+    finds_gathered, gathers_more, gathers_none
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
+    both_last, fact_lasts, free_lasts, goes_keeping, goes_less, goes_then, holds_lasts, is_further,
+    nothing_avoids, points_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use kept_alone, of_scalar
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
+    lists_then, runs_as, runs_on, same_lists, still_fit
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use writes_less
+from Rattle.flat.types use
+    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    data-Type as Kept, fold-Address as Address
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, covers_nothing, no_further
+from Rattle.flat_rules.specs.Reading.Moving use Facts, behind
+from Rattle.flat_stages.specs.Building use result_of
+from RattleLanguage.Bytes use Bytes, from_offset
+from RattleLists.Cases use by_test
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inr
+from std.Option use Option
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Pieces on loan
+pub from_start : (image : Bytes) → from_offset 0 image ≡ image
+from_start image = fun_ext λ i. ap image (omega only)
 
-pub record IsOnLoan (it : Run) (lent_at : Local → ℕ) (IsListed : Loan → Type 0) (piece : Piece)
-    : Type 0 where
-  pub loan : Loan
-  pub is_listed : IsListed loan
-  pub is_home :
-      (it.home loan.local ≡ computed (memory piece.held.at))
-      × (size_of it loan.local ≡ piece.held.ty.size)
-  pub address : piece.address ≡ lent_at loan.local
-
-abbrev pub IsLent : Run → (lent_at : Local → ℕ) (IsListed : Loan → Type 0) → Piece → Type 0
-IsLent it lent_at IsListed piece =
-    piece.held.ty.form ≡ Form.Memory
-    → ¬ (piece.held.at ≡ 2 ^ 32 - 1)
-    → IsOnLoan it lent_at IsListed piece
-
--- No loan of these has a byte here.
-abbrev pub AreOutside :
-    (it : Run) → Known → MirState → (IsListed : Loan → Type 0) (target size : ℕ) → Type 0
-AreOutside it known now IsListed target size =
-    (loan : Loan) (pointer : ℕ)
-    → it.home loan.local ≡ computed (memory pointer)
-    → IsListed loan
-    → IsIn loan known.loans
-      × ((address : ℕ)
-          → IsLentFrom it known now loan address
-          → ¬ (in_range (range target size) address ≡ true))
-
-pub is_elsewhere :
-    (it : Run) {scope : Scope} {known : Known} {now : MirState} {IsListed : Loan → Type 0}
-    (piece : Piece) (target size : ℕ)
-    → IsSettled it scope known now
-    → IsLent it known.lent_at IsListed piece
-    → (0 < piece.held.ty.size) × (0 < size) × ¬ (piece.held.at ≡ 2 ^ 32 - 1)
-    → (piece.held.ty.form ≡ Form.Memory → AreOutside it known now IsListed target size)
-    → IsElsewhere piece.held piece.address target size
-is_elsewhere it {known} {now} piece target size settled lent (has_bytes, has_room, is_set) outside
-      form =
-    let own = lent form is_set in
-    let (listed, apart) = outside form own.loan _ own.is_home.0 own.is_listed in
-    let source = piece.address in
-    by_test (leb (source + piece.held.ty.size) target || leb (target + size) source)
-      (λ clear. grind_qf only clear)
-      λ near.
-        let shared = max source target - source in
-        absurd (
-          apart _
-            (lent_from it known now own.loan piece.held.at shared settled (listed, own.is_home.0)
-              (grind_qf only (near, has_bytes, own.is_home.1)))
-            (grind_qf only (near, has_room, own.address)))
-
--- ## A room that is given
-
-pub makes_none :
-    (it : Run) {made : Made} {from to : Code it} {known : Known} {now : MirState}
-    {allowed : Allowed} {Needs : Facts} {Gives : Regs → Machine.Bytes → Facts}
-    → allowed.objects ≤ made.objects
-    → Travels it made from to known now allowed Needs Gives
-    → Travels it made from to known now (record allowed { objects = 0 }) Needs Gives
-makes_none _ few moving = record {
-  runs = λ scope any_bytes First Then points tree within settled valid needs gives.
-      moving.runs scope any_bytes First Then points tree within settled valid needs
-        λ regs bytes next new first changes. gives regs bytes next new first (record {
-          values = changes.values;
-          variables = changes.variables;
-          hidden = λ object offset. elim (changes.hidden object offset) [
-            | inl same ↦ inl same
-            | inr (inl may) ↦ inr (inl may)
-            | inr (inr never) ↦ absurd (omega only (few, never.0))
-          ];
-          same = changes.same;
-          has_base = changes.has_base;
-          memory = λ address shown. elim (changes.memory address shown) [
-            | inl same ↦ inl same
-            | inr (inl may) ↦ inr (inl may)
-            | inr (inr (_, never, _)) ↦ absurd (omega only (few, never.0))
-          ];
-          are_bytes = changes.are_bytes;
+pub rereads_whole : (old new : Lowerer) (value : Datum) (ty : Kept) (result : Datum)
+    → TakesPart old new value 0 ty result
+    → Rereads old new value ty result
+rereads_whole old _ value ty _ takes = record {
+  was_supported = takes.was_supported;
+  claim = λ is fit ((there, is_value), is_type).
+      let (lists, same, _, finds) = takes.claim is fit (there, is_type, λ _ _. is_value) in
+      (lists, same,
+        record {
+          runs = runs_as finds.runs λ it _ now _ taking (address, image).
+              let place : address + 0 ≡ address = omega only in
+              goes_less it (covers_itself it _ _)
+                (λ regs bytes _ (holds, inside, whole).
+                  (has_part it now regs bytes old address value 0 ty.size image (omega only inside)
+                      holds,
+                    rw (from_start image) whole))
+                (taking (address, image)) λ _ _ _ held. rw (place, from_start image) at held;
+          is_there = finds.is_there;
         });
 }
 
--- The bytes are found through the pointer by which they were written.
-pub under_own_mark :
-    (it : Run) (now : MirState) (old new : Regs) (bytes after : Machine.Bytes) (pointer : ℕ)
-    (mark : Option ℕ) (address size : ℕ) (image : Bytes)
-    → 0 < size
-    → MayPut it now mark address size old bytes × Points it now pointer mark address new after
-    → Kept.Holds (this it) it.program it.placement now new after (memory pointer) address size image
-    → IsUnder it now mark address size image new after
-under_own_mark _ _ _ _ _ _ _ _ _ _ _ _ _ (_, _, inl shared) = inl shared
-under_own_mark it _ _ new _ _ _ _ _ _ _ has_bytes (inl (low, _), _)
-      (_, _, inr (object, _, hidden)) =
-    absurd (
-      omega only (low has_bytes, hidden.reaches.is_inside,
-        hidden_is_high it.placement new.state.base object hidden.reaches.is_hidden))
-under_own_mark _ _ _ _ _ _ _ _ _ _ _ _ (inr (own, marked, _), (_, found, _, marks))
-      (_, (_, also, _, others), inr (object, is_marked, hidden)) =
-    let same : own ≡ object =
-      same_found (marks own marked) (rw (same_found found also) (others object is_marked)) in
-    inr (object, rw (← same) marked, hidden)
+mod _ (old : Lowerer) (value : Datum) (form : is_scalar value.ty.form ≡ true) (b : Builder)
+    (word : ℕ) (words : List ℕ) where
+  abbrev middle : Lowerer
+  middle = record old { b = b; words = words }
 
--- ## The same bytes, wherever the pieces are
+  abbrev wrapped : Datum
+  wrapped = record {
+    ty = record { form = Form.Words; size = value.ty.size };
+    at = length old.words;
+  }
 
-abbrev pub image_in : Piece → Bytes
-image_in piece = piece.image
+  abbrev pub Converts : Type 0
+  Converts =
+      Adding.Finds old.b b (the_word word)
+        (result_of (ideal Kind.FromFloat value.ty.size 0 value.at 0 0))
+      × Adding.Finds old.b b (the_word word) (the_word value.at)
 
-mod _ (first second : List Piece)
-    (alike : (map entry_of first ≡ map entry_of second)
-      × (map image_in first ≡ map image_in second)) where
-  partner : (piece : Piece)
-      → IsIn piece second
-      → (other : Piece) × IsIn other first
-        × (entry_of other ≡ entry_of piece)
-        × (other.image ≡ piece.image)
-  partner piece listed =
-      let (index, found) = at_in second listed in
-      let (other, is_other, same) =
-        mapped_from entry_of first index (rw alike.0 (mapped_at entry_of second index found)) in
-      (other, in_at first index is_other, same,
-        same_found (mapped_at image_in first index is_other)
-          (rw alike.1 (mapped_at image_in second index found)))
+  wraps :
+      IsFit old.b × IsThere old value × IsType value.ty
+      → Converts × Makes old.b b false word
+      → (words ≡ old.words ++ [ word ]) × (length old.words < 2 ^ 32)
+      → Finds old middle wrapped
+          (ℕ × Bytes)
+          (λ it now asked. Holds it now old value asked.0 asked.1)
+          (λ asked. asked.0)
+          λ asked. asked.1
+  wraps (fit, there, is_type) ((converts, copies), makes) pushed =
+      let size = value.ty.size in
+      let alone = of_scalar value.ty.form size form in
+      let kind = is_float value.ty.form in
+      let short : size ≤ 8 = grind_qf only (alone.width is_type) in
+      let step : Folds old b Bytes (SpellsAs old b kind value.at size)
+          (SpellsAs old b false word size) =
+        by_test kind
+          (λ float.
+            rw float
+              (folds_from_float old b value.at size word converts makes (alone.wide float is_type)))
+          λ other. rw other (folds_same old b value.at size word copies makes) in
+      finds_gathered _ _ _ _ _ (0 + 1) (λ asked. asked.0) (omega only short)
+        (gathers_more _ _ _ _ _ 0 word words
+          (λ it now asked _ early.
+            holds_lasts it now old value asked.0 asked.1 (there, early.0)
+              λ _. nothing_avoids it _ _)
+          fit (gathers_none _ _ _ _ _)
+          (record {
+            lists = same_lists old b old.words;
+            same_words = refl;
+            is_word = makes.1;
+            runs = runs_as step λ it _ now _ moving (_, image).
+                let whole = λ (i : ℕ). ap (λ own. own i) (from_start image) in
+                goes_less it (covers_itself it _ _)
+                  (λ regs bytes _ held.
+                    let (own, has, (each, _, _)) =
+                      rw (kept_alone old value form, alone.side) at held in
+                    (own, sym (read_is it now regs bytes kind value.at) ∙ has,
+                      λ i inside.
+                        let same : i % 8 ≡ i = omega only inside.1 in rw same at (each i inside.0)))
+                  (moving image)
+                  λ _ _ _ (own, has, each).
+                    (own, has, λ i inside. rw (whole i) (each i (omega only inside.0, inside.1)));
+          })
+          pushed)
 
-make_up_again : (first second : List Piece) (size : ℕ) (whole : Bytes)
-    → (map entry_of first ≡ map entry_of second) × (map image_in first ≡ map image_in second)
-    → MakeUp first size whole
-    → MakeUp second size whole
-make_up_again first second _ _ (entries, images) parts =
-    let offset = λ (entry : ℕ × Datum). entry.0 in
-    let held = λ (entry : ℕ × Datum). entry.1 in
-    record {
-      separate = rw (← entries) parts.separate;
-      inside = λ piece listed.
-          let (other, was, same, _) = partner first second (entries, images) piece listed in
-          rw (← ap offset same, ← ap held same) (parts.inside other was);
-      agree = λ piece listed.
-          let (other, was, same, image) = partner first second (entries, images) piece listed in
-          rw (← ap offset same, ← ap held same, ← image) (parts.agree other was);
-      rest = λ i. elim (parts.rest i) [
-        | inl unset ↦ inl unset
-        | inr (piece, listed, inside, byte) ↦
-            let (other, is, same, image) =
-              partner second first (sym entries, sym images) piece listed in
-            inr
-              (other, is, rw (ap offset same, ap held same) inside, rw (ap offset same, image) byte)
-      ];
-    }
+  pub rereads_scalar : (new : Lowerer) (ty : Kept) (result : Datum)
+      → (IsFit old.b × IsThere old value × IsType value.ty → Converts × Makes old.b b false word)
+      → (words ≡ old.words ++ [ word ]) × (length old.words < 2 ^ 32)
+      → TakesPart middle new wrapped 0 ty result
+      → Rereads old new value ty result
+  rereads_scalar new ty result converts pushed takes = record {
+    was_supported = takes.was_supported;
+    claim = λ is fit ((there, is_value), is_type).
+        let early = wraps (fit, there, is_value) (converts (fit, there, is_value)) pushed in
+        let short = (of_scalar value.ty.form value.ty.size form).width is_value in
+        let (lists, same, late) =
+          (rereads_whole middle new wrapped ty result takes).claim is
+            (still_fit early.runs.writes fit) ((early.is_there, grind_qf only short), is_type) in
+        (lists_then (same_lists old b words) lists, same,
+          record {
+            runs = runs_on early.runs late.runs λ it _ _ _ first second (address, image).
+                let Known = (ty.size ≤ value.ty.size) × IsWhole ty.form ty.size image in
+                goes_then it (made_of middle) (λ _ _. Known)
+                  (is_further it early.runs.writes.extends)
+                  (covers_itself it _ _, covers_itself it _ _) (fact_lasts it Known)
+                  (λ _ _ _ (holds, inside, whole). (holds, (inside, whole)))
+                  (first (address, image))
+                  (λ _ _ _ (holds, (inside, whole)). (holds, inside, whole))
+                  (second (address, image));
+            is_there = late.is_there;
+          });
+  }
 
-same_tags : (declarations : Declarations) (own : Concrete) (variant : ℕ) (first second : List Piece)
-    → length first ≡ length second
-    → AreTags declarations own variant first
-    → AreTags declarations own variant second
-    → map image_in first ≡ map image_in second
-same_tags _ _ _ _ _ _ (inl (one, _)) (inl (other, _)) = rw (one, other)
-same_tags _ _ _ _ _ same (inl (one, _)) (inr (_, other, _)) =
-    absurd (omega only (rw (one, other) at same))
-same_tags _ _ _ _ _ same (inr (_, one, _)) (inl (other, _)) =
-    absurd (omega only (rw (one, other) at same))
-same_tags _ _ _ _ _ _ (inr (_, one, tag)) (inr (_, other, also)) =
-    rw (one, other, tag.image, also.image, same_found tag.has_tag also.has_tag)
+only_once : (count size : ℕ) → 0 < size → count * size ≡ size → count ≡ 1
+only_once zero _ some none = absurd (omega only (some, none))
+only_once (suc zero) _ _ _ = refl
+only_once (suc (suc more)) size some never = absurd (omega only (some, never))
 
--- ## Wherever it is wanted
-
-mod _ (it : Run) (scope : Scope) (made : Made) (from : Code it) (old new : Lowerer) (room : ℕ)
-    (result : Datum) (target : Local) (rvalue : Rvalue) (sources : List Operand)
-    (IsListed : Loan → Type 0) (Extra : Known → MirState → Facts) where
-  abbrev pub YieldsThere : Type 1
-  YieldsThere =
-      (left : Loans) (lost : Local) (allowed : Allowed) (IsWhere : Where) (mark : Option ℕ)
-      (address : ℕ)
-      → AreAmong left scope.loans × (scope.owned lost ≡ none)
-      → ((known : Known) (now : MirState) (any_bytes : Machine.Bytes)
-          → IsWellFormed (setting it.call) now.memory any_bytes
-          → IsSettled it (lending scope left) known now
-          → ((other : ℕ) → other < 2 ^ 47 → allowed.Address other → IsOwn (this it) now other)
-            × Avoids it known allowed (without known lost).locals)
-      → (MirState → Covers it made (filling old new result.ty room it mark address) allowed)
-      → StaysThere it IsWhere × ((known : Known) (now : MirState) → IsWhere known address now)
-      → (result.ty.form ≡ Form.Memory → room ≡ 0 → address ≡ start_of it (length old.b.objects))
-      → ((known : Known) (now : MirState)
-          → IsReady it made known now × IsSettled it scope known now
-          → (result.ty.form ≡ Form.Memory
-              → AreOutside it known now IsListed address (span result.ty room))
-            × ((regs : Regs) (bytes : Machine.Bytes)
-                → Shows (reader_of it) known now regs bytes
-                → IsGiven result.ty room
-                → IsFree it now room mark address result.ty.size regs bytes))
-      → Yields it scope left target lost from (some (count new.b))
-          (run_reserved (reader_of it) (Syntax.assign target rvalue)) IsWhere
-          λ other image now. Holds it now new result other image
-
-  -- MIR stores the value before the code builds it.
-  abbrev pub StoresThere : Type 1
-  StoresThere =
-      (targets : List ℕ) (left : Loans) (place : Place)
-      → (scope.owned target ≡ none)
-        × AreApartFrom scope.loans target
-        × ((home : Kept.Datum) → ¬ (it.home target ≡ stored home))
-      → IsWithin it (made_of old) scope × (made.objects ≤ length it.program.objects)
-      → AreAmong left scope.loans
-        × AreHidden left
-        × ((loan : Loan) → IsListed loan → IsIn loan left)
-      → IsGiven result.ty room
-        × (result.at ≡ room)
-        × (room < count old.b)
-        × (new.b.objects ≡ old.b.objects)
-        × (0 < result.ty.size)
-      → ((known : Known) (now : MirState)
-          → IsSettled it scope known now
-          → ¬ (Overflows it.context known.locals place))
-      → ((known : Known) (value : Value) (image : Bytes)
-          → let next = with_value known target value image in
-            (traverse (read it.context next.locals) sources
-              ≡ traverse (read it.context known.locals) sources)
-            × (map (image_of it.context next) sources ≡ map (image_of it.context known) sources))
-      → ((known : Known) (now : MirState) (found : Found) (regs : Regs) (bytes : Machine.Bytes)
-          → Locates it.context known.locals place found
-          → Extra known now regs bytes
-          → Aims it (λ state. word it.program it.placement state room) found.0 now regs bytes)
-      → Passes (reader_of it) scope targets (λ _. left)
-          (λ locals.
-            run_reserved (reader_of it) (Syntax.assign target rvalue) locals
-            >>= and_then (run_reserved (reader_of it) (Syntax.store place (Syntax.copy target))))
-          from (some (count new.b))
-
-  -- The code up to `old` gets the operands, and the rest builds the value in the room.
-  pub record Places : Type 1 where
-    pub is_type : IsType result.ty
-    pub yields : YieldsThere
-    pub stores : StoresThere
-
--- ## The whole
-
-mod _ (it : Run) (scope : Scope) (made : Made) (from : Code it) (old new : Lowerer) (room : ℕ)
-    (result : Datum) (target : Local) (ty : Ty) (variant : ℕ) (sources : List Operand)
-    (entries extra : Fields) (IsListed : Loan → Type 0) (Extra : Known → MirState → Facts) where
-  pub record Gathered (known : Known) (now : MirState) (own : Concrete) (values : List Value)
-      : Type 1 where
-    pub pieces : List Piece
-    pub more : List Piece
-    pub are_fields : AreFieldsOf it.context.declarations own variant values pieces
-    pub are_tags : AreTags it.context.declarations own variant more
-    pub are_entries : (map entry_of pieces ≡ entries) × (map entry_of more ≡ extra)
-    pub images : map image_in pieces ≡ map (image_of it.context known) sources
-    pub are_lent :
-        (piece : Piece) → IsIn piece (pieces ++ more) → IsLent it known.lent_at IsListed piece
-    pub reaches :
-        Reaches it made from 0 old known now
-          λ regs bytes. HoldsAll it now old (pieces ++ more) regs bytes × Extra known now regs bytes
-
-  -- The code up to `old` gets the pieces, and the rest puts them together.
-  pub record Builds : Type 1 where
-    pub is_within : IsWithin it made scope × IsFurther it made (made_of old)
-    pub suits : Suits it target result.ty
-    pub gathers : Gathers (entries ++ extra) old.fields
-    pub are_there : AreThere old (entries ++ extra) × (count old.b < 2 ^ 32 - 1)
-    pub is_type : IsType result.ty
-    pub nests : (field : ℕ × Datum) → IsIn field old.fields → Nests field.1.ty result.ty
-    pub gets : (known : Known) (now : MirState) (own : Concrete) (values : List Value)
-        → IsSettled it scope known now
-        → concrete it.context ty ≡ some own
-        → traverse (read it.context known.locals) sources ≡ some values
-        → Gathered known now own values
-    pub assembles : (known : Known) (now : MirState) (mark : Option ℕ) (address : ℕ)
-        → (result.ty.form ≡ Form.Memory → room ≡ 0 → address ≡ start_of it (length old.b.objects))
-        → Assembles it old new result.ty room result known now mark address
-
-  mod _ (builds : Builds) where
-    all_entries :
-        {known : Known} {now : MirState} {own : Concrete} {values : List Value}
-        (got : Gathered known now own values)
-        → map entry_of (got.pieces ++ got.more) ≡ entries ++ extra
-    all_entries got =
-        map-append entry_of got.pieces got.more ∙ rw (got.are_entries.0, got.are_entries.1)
-
-    are_there :
-        {known : Known} {now : MirState} {own : Concrete} {values : List Value}
-        (got : Gathered known now own values) (piece : Piece)
-        → IsIn piece (got.pieces ++ got.more)
-        → IsThere old piece.held × IsType piece.held.ty
-    are_there got piece listed =
-        builds.are_there.0 (entry_of piece)
-          (rw (← all_entries got) (in_map entry_of _ piece listed))
-
-    yields_built :
-        YieldsThere it scope made from old new room result target
-          (Syntax.construct ty variant sources)
-          sources IsListed Extra
-    yields_built left lost allowed IsWhere mark address fewer spares covers (stays, is_where) is_new
-          clear =
-        yields_by_giving it made from _ target lost allowed IsWhere _ left _ fewer spares
-          builds.is_within.0 stays
-          (λ other image. holds_later it (datum_of new result) other result.ty.size image)
-          λ known now settled.
-            offers_construct it made from target allowed IsWhere known now new result ty variant
-              sources builds.suits
-              λ own values _ is_own are_read _.
-                let got = builds.gets known now own values settled is_own are_read in
-                record {
-                  pieces = got.pieces;
-                  more = got.more;
-                  are_fields = got.are_fields;
-                  are_tags = got.are_tags;
-                  address = address;
-                  is_where = is_where known now;
-                  moves = λ whole parts. moves_when_ready it λ ready.
-                      let (outside, free) = clear known now (ready, settled) in
-                      reaches_then it old (reaches_showing it old got.reaches) builds.is_within.1
-                        (omega only, covers now)
-                        (λ regs bytes _ (shows, (held, _)). (held, free regs bytes shows))
-                        (fills it old new result.ty room result known now mark address _ whole
-                          (rw (all_entries got) builds.gathers) parts
-                          (λ piece is_in. (are_there got piece is_in).0, builds.are_there.1)
-                          (λ piece listed (has_bytes, is_set).
-                            let inside = parts.inside piece listed in
-                            let large : 0 < result.ty.size = omega only (has_bytes, inside) in
-                            inr (
-                              is_elsewhere it piece address _ settled (got.are_lent piece listed)
-                                (has_bytes, grind_qf only large, is_set)
-                                λ form. outside (
-                                  builds.nests (entry_of piece)
-                                    (is_gathered builds.gathers (entry_of piece)
-                                      (rw (← all_entries got) (in_map entry_of _ piece listed))
-                                      (has_bytes, is_set))
-                                    form)))
-                          (builds.assembles known now mark address is_new));
-                }
-
-    stores_built :
-        StoresThere it scope made from old new room result target
-          (Syntax.construct ty variant sources)
-          sources IsListed Extra
-    stores_built _ left place (is_free, apart, is_computed) (within, has_room)
-          (among, hidden, listed) (given, in_room, is_early, objects, has_bytes) is_laid_out unread
-          aims =
-        store_in_place it target is_free apart is_computed {middle = some (count old.b)} made
-          (made_of old) 0 (λ state. word it.program it.placement state room) place
-          (λ locals. evaluate it.context locals (Syntax.construct ty variant sources))
-          (builds.is_within.0, within) has_room (among, hidden) is_laid_out
-          λ known now settled. offers_if (concrete it.context ty) _ λ own is_own.
-            offers_if (traverse (read it.context known.locals) sources) _ λ values are_read.
-              at_once _ λ declared typed.
-                let first = builds.gets known now own values settled is_own are_read in
-                let form = builds.suits _ declared typed in
-                let (whole, is_image, parts) =
-                  made_up it.context.declarations (is_for_x86 (reader_of it)) own variant values
-                    first.pieces first.more (is_well_typed it.context _ declared typed.1)
-                    first.are_fields first.are_tags (rw (← form.size) form.is_small) in
-                (whole, is_image,
-                  λ later found size still is_stored.
-                    let value = aggregate own variant (to_values values) in
-                    let next = with_value known target value whole in
-                    let (same_values, same_images) = unread known value whole in
-                    let got =
-                      builds.gets next later own values still is_own (same_values ∙ are_read) in
-                    let all = got.pieces ++ got.more in
-                    let is_it : eqb target target ≡ true = grind_qf only in
-                    let sized : size ≡ result.ty.size =
-                      sym is_stored.has_size.1
-                      ∙ rw (← same_some (rw is_it at is_stored.has_value)) (sym form.size) in
-                    let again : MakeUp all result.ty.size whole =
-                      make_up_again _ all _ whole (all_entries first ∙ sym (all_entries got),
-                          map-append image_in first.pieces first.more
-                            ∙ rw (first.images, ← same_images, ← got.images,
-                                  same_tags _ own variant first.more got.more
-                                    (sym (same_length entry_of first.more)
-                                      ∙ ap length (first.are_entries.1 ∙ sym got.are_entries.1)
-                                      ∙ same_length entry_of got.more)
-                                    first.are_tags got.are_tags)
-                                (sym (map-append image_in got.pieces got.more)))
-                        (rw form.size parts) in
-                    rw sized (record {
-                      Ready = λ state. HoldsAll it state old all;
-                      lasts = λ state final regs bytes grows more has_base held piece is_in.
-                          holds_later it (datum_of old piece.held) piece.address piece.held.ty.size
-                            piece.image state final regs bytes grows more has_base
-                            (held piece is_in);
-                      prepares =
-                          reaches_less it {bound = 0} old got.reaches λ regs bytes _ (held, has).
-                            (aims next later found regs bytes is_stored.locates has, held);
-                      writes = λ other final mark (settled_then, lent_at) (lies, _).
-                          let address = found.0.address % 2 ^ 64 in
-                          let test : eqb room 0 ≡ false = grind_qf only given.1 in
-                          moves_when_ready it λ ready.
-                            moves_less it
-                              (record {
-                                variables = λ _ never. absurd never;
-                                hidden = λ _ _ (_, may). inl may;
-                                objects = omega only;
-                                addresses = λ _ (_, may). inl may;
-                              })
-                              (λ _ _ _ (points, may, held). (held, λ _. (points, may)))
-                              (λ regs bytes next after (_, (points, may, _)) changes holds.
-                                under_own_mark it final regs next bytes after room mark address _
-                                  whole has_bytes (may,
-                                    points_again it changes final room mark address is_early points)
-                                  (rw
-                                    (kept_in_memory new result given.0
-                                        (omega only (in_room, is_early, builds.are_there.1)),
-                                      in_room)
-                                    at holds))
-                              (makes_none it (rw objects (omega only)) (
-                                fills it old new result.ty room result other final mark address all
-                                  whole (rw (all_entries got) builds.gathers) again
-                                  (λ piece is_in. (are_there got piece is_in).0, builds.are_there.1)
-                                  (λ piece is_in (has_some, has_value). inr (
-                                    rw test (
-                                      is_elsewhere it piece address result.ty.size settled_then
-                                        (rw lent_at (got.are_lent piece is_in))
-                                        (has_some, has_bytes, has_value)
-                                        λ _ loan _ _ is_listed.
-                                          let kept = listed loan is_listed in
-                                          (rw settled_then.steady.has_loans kept,
-                                            λ byte.
-                                              hidden_is_not_in_block it ready.well_formed
-                                                settled_then loan byte address result.ty.size
-                                                (passes_in is_hidden left loan hidden kept) lies))))
-                                  (builds.assembles other final mark address
-                                    λ _ never. absurd (given.1 never))));
-                    }))
-
-    pub places_built :
-        Places it scope made from old new room result target
-          (Syntax.construct ty variant sources)
-          sources IsListed Extra
-    places_built = record { is_type = builds.is_type; yields = yields_built; stores = stores_built }
-
--- The code gets the fields, then the tag, and then what else it needs.
-pub all_gathered :
-    (it : Run) (scope : Scope) (made : Made) (start : ℕ) (listed tagged old new : Lowerer)
-    (room : ℕ) (result : Datum) (target : Local) (ty : Ty) (variant : ℕ) (sources : List Operand)
-    (entries extra : Fields) (IsListed : Loan → Type 0) (Extra : Known → MirState → Facts)
-    (known : Known) (now : MirState) (own : Concrete) (values : List Value)
-    (pieces more : List Piece)
-    → AreRead it (IsLent it known.lent_at IsListed) values entries pieces
-      × (map image_in pieces ≡ map (image_of it.context known) sources)
-    → ((index : ℕ) (entry : ℕ × Datum)
-        → get_elem? entries index ≡ some entry
-        → IsOffsetOf it.context.declarations own variant index entry.0)
-    → (map entry_of more ≡ extra)
-      × AreTags it.context.declarations own variant more
-      × ((entry : ℕ × Datum) → IsIn entry extra → ¬ (entry.1.ty.form ≡ Form.Memory))
-    → AreThere listed entries × AreThere tagged (entries ++ extra)
-    → (Extends listed tagged × Extends tagged old) × IsFurther it made (made_of listed)
-    → Reaches it made (some start) 0 listed known now (HoldsAll it now listed pieces)
-    → Goes listed tagged it known now nothing (λ _ _. Unit) (HoldsAll it now tagged more)
-    → Reaches it (made_of tagged) (some (count tagged.b)) 0 old known now (Extra known now)
-    → Gathered it scope made
-        (some start)
-        old new room result target ty variant sources entries extra IsListed Extra known now own
-        values
-all_gathered it _ _ _ listed tagged old _ _ _ _ _ _ _ entries extra _ _ _ now _ _ pieces more
-      (have, images) offsets (are_extra, are_tags, are_scalars) (there, also)
-      ((first, second), onward) reaches tags finds =
-    let all : map entry_of (pieces ++ more) ≡ entries ++ extra =
-      map-append entry_of pieces more ∙ rw (have.are_entries, are_extra) in
-    record {
-      pieces = pieces;
-      more = more;
-      are_fields = record {
-        count = have.count;
-        each = have.each;
-        offsets = λ index piece found.
-            offsets index (entry_of piece)
-              (rw (← have.are_entries) (mapped_at entry_of pieces index found));
-      };
-      are_tags = are_tags;
-      are_entries = (have.are_entries, are_extra);
-      images = images;
-      are_lent = λ piece is_in. elim (in_parts pieces more piece is_in) [
-        | inl field ↦ have.lie piece field
-        | inr tag ↦ λ never.
-            absurd (
-              are_scalars (entry_of piece) (rw (← are_extra) (in_map entry_of more piece tag))
-                never)
-      ];
-      reaches =
-          keeps_pieces it tagged old (pieces ++ more)
-            (second, further_still it _ onward (is_further it first)) (rw all also)
-            (reaches_less it {bound = 0} tagged
-              (keeps_pieces it listed tagged pieces (first, onward) (rw have.are_entries there)
-                reaches
-                (goes_less it (covers_itself it _ _) (λ _ _ _ _. tt) tags λ _ _ _ held. held))
-              λ _ _ _ (kept, held) piece is_in. elim (in_parts pieces more piece is_in) [
-                | inl field ↦ kept piece field
-                | inr tag ↦ held piece tag
-              ])
-            finds;
-    }
+pub spreads_once : (old new : Lowerer) (start : ℕ) (element : Datum) (to : Address)
+    → (Has old.b start
+        → Adding.Finds old.b old.b (reached to) (known_value start)
+          × Has old.b to.base
+          × Has old.b to.index)
+      × (AreFine old.b → IsSide old.b false start → IsAddress old to)
+    → StoresAt old new to element × StoresInPlace old new to element
+    → Spreads old new start element.ty.size element
+spreads_once old new start element to (finds, fine) (stores, objects) = record {
+  was_supported = stores.was_supported;
+  claim = λ is fit (pointer, (there, is_type), some, _).
+      let size = element.ty.size in
+      let place = fine fit.1 pointer in
+      let (lists, storing) = stores.claim is fit (place, there, is_type) in
+      let aiming =
+        folds_address old old.b start to (finds (has_value old.b _ pointer.is_there)).0
+          (refines_itself old.b fit.1, place) in
+      let both : Runs old new NoVariable (λ it known now.
+        (source count : ℕ) (image : Bytes) (mark : Option ℕ) (target : ℕ)
+        → (count * size ≡ size) × IsElsewhere element source target size
+        → Goes old new it known now (behind it mark target size)
+            (λ regs bytes.
+              HoldsCopies it now old element source count image regs bytes
+              × IsFree it now start mark target size regs bytes)
+            λ regs bytes.
+              Points it now start mark target regs bytes
+              × IsUnder it now mark target size image regs bytes) =
+        runs_on aiming storing
+          λ it _ now _ early late source count image mark target (total, elsewhere).
+            let once = only_once count size some total in
+            let nowhere : 0 * size ≡ 0 = omega only in
+            let Kept : Facts = λ regs bytes.
+              Holds it now old element source image regs bytes
+              × IsFree it now start mark target size regs bytes in
+            goes_then it (made_of old) Kept (no_further it _)
+              (covers_nothing it _ _, covers_itself it _ _)
+              (both_last it
+                (holds_lasts it now old element source image (there, omega only)
+                  λ _. nothing_avoids it _ _)
+                (free_lasts it now start mark target size pointer.is_there.0))
+              (λ _ _ _ (copies, free).
+                (free.0, (rw (nowhere, from_start image) at (copies 0 (omega only once)), free)))
+              (early (mark, target))
+              (λ _ _ _ (leads, (holds, (points, may))). ((leads, may, holds), points))
+              (goes_less it (covers_itself it _ _) (λ _ _ _ needs. needs)
+                (goes_keeping it (points_lasts it now start mark target pointer.is_there.0)
+                  (late mark target source image λ form. inr (elsewhere form)))
+                λ _ _ _ (under, points). (points, under)) in
+      (lists, objects fit (place, there, is_type), λ reached. both.same_reach ∙ reached,
+        writes_less both.writes (λ _ never. never)
+          λ it _ _ does known now source count image mark target given reached.
+            rw (both.same_reach ∙ reached) (does known now source count image mark target given));
+}

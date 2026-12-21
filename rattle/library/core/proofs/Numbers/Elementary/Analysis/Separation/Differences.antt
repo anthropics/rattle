@@ -1,188 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Divided differences at whole nodes, which may repeat.
+-- The divided differences that t ↦ f (x * t) would have if f and its derivatives took rational values at the nodes.
 
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, square, ◌&◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌ as ◌+ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use
+    Derives, Divides, Family, apart, cancel, either, factorial, over, over-linear, run
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use
+    IsCommon, Whole, inverse, one_round, rounds, slope, whole-like, whole-mul, whole-nat, whole-sub,
+    wholes
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌
 from native.Decide use ℕ_discrete
-from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
-from reals.Rational.RatFacts use nat-suc, ℚ_discrete
-from reals.Rational.RatLaws use mul-inv, nat-mul, nat_reflects
+from reals.Rational.Rat use inv, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, mul-inv
 from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, ◌≡◌
 
--- F ρ j is the divided difference at the nodes j ∷ ρ.
-abbrev pub Family : Type 0
-Family = List ℕ → ℕ → ℚ
+-- 1 where j is k, and else 0.
+abbrev is_at : (k j : ℕ) → ℚ
+is_at k j = 𝟙 - (nat j - nat k) * inv (nat j - nat k)
 
-abbrev pub Divides : Family → Type 0
-Divides F = (ρ : List ℕ) (k j : ℕ) → F ρ j - F ρ k ≡ (nat j - nat k) * F (k ∷ ρ) j
+is_at-is : (k j : ℕ) → (𝟘 ≤ is_at k j) × ((f : ℕ → ℚ) → is_at k j * (f j - f k) ≡ 𝟘)
+is_at-is k j =
+    either (ℕ_discrete j k)
+      (λ e. (lin (multiple (inv (nat j - nat k)) (ap nat e)) (reify atom) unfold follows in tt,
+        λ f. lin (multiple (is_at k j) (ap f e)) (reify atom) unfold follows in tt))
+      λ e.
+        let one = mul-inv _ (apart j k e) in
+        (lin one (reify atom) unfold follows in tt,
+          λ f. lin (multiple (f j - f k) one) (reify atom) unfold follows in tt)
 
-abbrev pub over : (ℕ → ℚ) → List ℕ → ℚ
-over f [] = 𝟘
-over f (j ∷ ρ) = f j + over f ρ
+count_nonneg : (k : ℕ) (ρ : List ℕ) → 𝟘 ≤ over (is_at k) ρ
+count_nonneg k [] = lin tt (reify atom) unfold follows in tt
+count_nonneg k (j ∷ ρ) = lin ((is_at-is k j).0 & count_nonneg k ρ) (reify atom) unfold follows in tt
 
--- G has the differences of the derivative of F's function. That decides F where a node repeats.
-pub record Derives (F G : Family) : Type 0 where
-  pub function : Divides F
-  pub derivative : Divides G
-  pub repeated : (ρ : List ℕ) (k : ℕ) → F (k ∷ ρ) k + over (F (k ∷ ρ)) ρ ≡ G ρ k
+abbrev at_repeat : (derivative : ℚ) → (ℕ → ℚ) → List ℕ → ℕ → ℚ
+at_repeat derivative f ρ k = (derivative - over (slope f k) ρ) * inv (𝟙 + over (is_at k) ρ)
 
-pub either : {A B : Type 0} → Dec A → (A → B) → (¬ A → B) → B
-either (yes a) f g = f a
-either (no a) f g = g a
+-- Family d has the differences of derivative d.
+abbrev pub IsChain : (x : ℚ) → (ℕ → Family) → Type 0
+IsChain x F = (d : ℕ) → Derives (F d) λ ρ j. x * F (suc d) ρ j
 
-pub cancel : (c a : ℚ) → ¬ (c ≡ 𝟘) → c * a ≡ 𝟘 → a ≡ 𝟘
-cancel c a h e =
-    lin (multiple a (mul-inv c h) & multiple (inv c) e) (reify atom) unfold follows in tt
+abbrev pub formal : (x : ℚ) (values : (d j : ℕ) → ℚ) (d : ℕ) → List ℕ → ℕ → ℚ
+formal x values d [] j = values d j
+formal x values d (k ∷ ρ) j =
+    slope (formal x values d ρ) k j
+    + is_at k j * at_repeat (x * formal x values (suc d) ρ k) (formal x values d ρ) ρ k
 
-pub apart : (j k : ℕ) → ¬ (j ≡ k) → ¬ (nat j - nat k ≡ 𝟘)
-apart j k h e =
-    let up = nat_reflects j k (lin e (reify atom) unfold follows in tt) in
-    let down = nat_reflects k j (lin e (reify atom) unfold follows in tt) in
-    h (omega only (up, down))
-
-pub swap : (F : Family) → Divides F → (ρ : List ℕ) (k j : ℕ) → F (k ∷ ρ) j ≡ F (j ∷ ρ) k
-swap F divides ρ k j =
-    either (ℕ_discrete j k) (λ e. subst (λ i. F (i ∷ ρ) j ≡ F (j ∷ ρ) i) e refl)
-      λ h.
-        let same =
-          cancel _ (F (k ∷ ρ) j - F (j ∷ ρ) k) (apart j k h)
-            (lin (divides ρ k j & divides ρ j k) (reify atom) unfold follows in tt) in
-        lin same (reify atom) unfold follows in tt
-
--- ---- The law holds of inner nodes too
-
--- A function that is 0 but at j.
-abbrev OnlyAt : ℕ → (ℕ → ℚ) → Type 0
-OnlyAt j f = (t : ℕ) → (nat t - nat j) * f t ≡ 𝟘
-
-one_sign : (j t : ℕ) (f : ℕ → ℚ) → OnlyAt j f → 𝟘 ≤ f j * f t
-one_sign j t f h =
-    either (ℕ_discrete t j) (λ e. subst (λ i. 𝟘 ≤ f i * f t) e (square (f t)))
-      λ k. lin (multiple (f j) (cancel _ _ (apart t j k) (h t))) (reify atom) unfold follows in tt
-
-all_one_sign : (j : ℕ) (f : ℕ → ℚ) → OnlyAt j f → (ρ : List ℕ) → 𝟘 ≤ f j * over f ρ
-all_one_sign j f h [] = lin tt (reify atom) unfold follows in tt
-all_one_sign j f h (t ∷ ρ) =
-    lin (one_sign j t f h & all_one_sign j f h ρ) (reify atom) unfold follows in tt
-
-no_sum : (j : ℕ) (f : ℕ → ℚ) (ρ : List ℕ) → OnlyAt j f → f j + over f ρ ≡ 𝟘 → f j ≡ 𝟘
-no_sum j f ρ h e =
-    either (ℚ_discrete (f j) 𝟘) (λ it. it)
-      λ k. cancel _ _ k (
-        lin (multiple (f j) e & square (f j) & all_one_sign j f h ρ) (reify atom)
-          unfold follows in tt)
-
-pub over-linear : (a b c : ℚ) (f g h it : ℕ → ℚ)
-    → ((t : ℕ) → it t ≡ a * f t + b * g t + c * h t)
-    → (ρ : List ℕ) → over it ρ ≡ a * over f ρ + b * over g ρ + c * over h ρ
-over-linear a b c f g h it e [] = ring (reify atom) unfold alike in tt
-over-linear a b c f g h it e (t ∷ ρ) =
-    lin (e t & over-linear a b c f g h it e ρ) (reify atom) unfold follows in tt
-
-pub derives-sum : {F G H K : Family} (c : ℚ) (L : Family)
-    → Derives F G
-    → Derives H K
-    → ((ρ : List ℕ) (j : ℕ) → L ρ j ≡ G ρ j + c * K ρ j)
-    → Derives (λ ρ j. F ρ j + c * H ρ j) L
-derives-sum {F} {G} {H} {K} c L h g same = record {
-  function = λ ρ k j.
-      lin (h.function ρ k j & multiple c (g.function ρ k j)) (reify atom) unfold follows in tt;
-  derivative = λ ρ k j.
-      lin
-        (h.derivative ρ k j
-          & multiple c (g.derivative ρ k j)
-          & same ρ j
-          & same ρ k
-          & multiple (nat j - nat k) (same (k ∷ ρ) j))
-        (reify atom) unfold follows in tt;
+pub formal-derives : (x : ℚ) (values : ℕ → ℕ → ℚ) → IsChain x (formal x values)
+formal-derives x values d = record {
+  function = divides d;
+  derivative = λ ρ k j. lin (multiple x (divides (suc d) ρ k j)) (reify atom) unfold follows in tt;
   repeated = λ ρ k.
+      let f = formal x values d ρ in
+      let g = x * formal x values (suc d) ρ k in
+      let count =
+        mul-inv (𝟙 + over (is_at k) ρ)
+          λ e. lin (e & count_nonneg k ρ) (reify atom) unfold follows in tt in
       lin
-        (over-linear 𝟙 c 𝟘 (F (k ∷ ρ)) (H (k ∷ ρ)) nat (λ j. F (k ∷ ρ) j + c * H (k ∷ ρ) j)
+        (over-linear 𝟙 (at_repeat g f ρ k) 𝟘 (slope f k) (is_at k) f (formal x values d (k ∷ ρ))
             (λ t. ring (reify atom) unfold alike in tt) ρ
-          & h.repeated ρ k
-          & multiple c (g.repeated ρ k)
-          & same ρ k)
+          & multiple (g - over (slope f k) ρ) count)
         (reify atom) unfold follows in tt;
 }
-
-inner : (F G : Family)
-    → Derives F G
-    → (ρ : List ℕ) (k j t : ℕ) → F (j ∷ ρ) t ≡ F (k ∷ ρ) t + (nat j - nat k) * F (j ∷ k ∷ ρ) t
-inner F G h ρ k j t = lin (nowhere t (ℕ_discrete t j)) (reify atom) unfold follows in tt
   where
-    gap : ℕ → ℚ
-    gap t = (nat j - nat k) * F (j ∷ k ∷ ρ) t + neg 𝟙 * F (j ∷ ρ) t + 𝟙 * F (k ∷ ρ) t
-
-    elsewhere : OnlyAt j gap
-    elsewhere t =
+    divides : (d : ℕ) → Divides (formal x values d)
+    divides d ρ k j =
+        let f = formal x values d ρ in
         lin
-          (multiple (nat j - nat k) (h.function (k ∷ ρ) j t)
-            & h.function ρ j t
-            & h.function ρ k t
-            & h.function ρ k j)
+          ((is_at-is k j).1 f
+            & multiple (at_repeat (x * formal x values (suc d) ρ k) f ρ k) ((is_at-is k j).1 nat))
           (reify atom) unfold follows in tt
 
-    in_all : gap j + over gap (k ∷ ρ) ≡ 𝟘
-    in_all =
-        lin
-          (over-linear (nat j - nat k) (neg 𝟙) 𝟙 (F (j ∷ k ∷ ρ)) (F (j ∷ ρ)) (F (k ∷ ρ)) gap
-              (λ _. refl) ρ
-            & multiple (nat j - nat k) (h.repeated (k ∷ ρ) j)
-            & h.repeated ρ j
-            & h.repeated ρ k
-            & h.derivative ρ k j
-            & swap F h.function ρ k j)
+-- ---- They aren't all 0
+
+abbrev pub UpTo : ℕ → List ℕ → Type 0
+UpTo m [] = Unit
+UpTo m (k ∷ ρ) = (k ≤ℕ m) × UpTo m ρ
+
+run-up_to : (last m a : ℕ) (ρ : List ℕ) → a +ℕ m ≤ℕ last → UpTo last ρ → UpTo last (run m a ρ)
+run-up_to last zero a ρ h k = (omega only h, k)
+run-up_to last (suc m) a ρ h k = run-up_to last m (suc a) (a ∷ ρ) (omega only h) (omega only h, k)
+
+pub rounds-up_to : (m n : ℕ) → UpTo m (rounds m n)
+rounds-up_to m zero = tt
+rounds-up_to m (suc n) = run-up_to m m 0 _ omega (rounds-up_to m n)
+
+abbrev pub Vanishes : ℕ → (ℕ → ℚ) → Type 0
+Vanishes m f = (j : ℕ) → j ≤ℕ m → f j ≡ 𝟘
+
+over-vanishing : (m : ℕ) (f : ℕ → ℚ) → Vanishes m f → (ρ : List ℕ) → UpTo m ρ → over f ρ ≡ 𝟘
+over-vanishing m f h [] _ = refl
+over-vanishing m f h (k ∷ ρ) g =
+    lin (h k g.0 & over-vanishing m f h ρ g.1) (reify atom) unfold follows in tt
+
+-- Of two derivatives in a row, one isn't 0 at 0.
+abbrev pub IsAlive : (ℕ → ℚ) → Type 0
+IsAlive at_zero = (d : ℕ) → at_zero d ≡ 𝟘 → ¬ (at_zero (suc d) ≡ 𝟘)
+
+pub never_vanishes : (F : ℕ → Family) (x : ℚ)
+    → IsChain x F
+    → ¬ (x ≡ 𝟘)
+    → IsAlive (λ d. F d [] 0)
+    → (m : ℕ) (ρ : List ℕ) → UpTo m ρ
+    → ((d : ℕ) → Vanishes m (F d ρ))
+    → ⊥
+never_vanishes F x h nonzero alive m [] _ none = alive 0 (none 0 0 omega) (none 1 0 omega)
+never_vanishes F x h nonzero alive m (k ∷ ρ) g none =
+    never_vanishes (λ d. F (suc d)) x (λ d. h (suc d)) nonzero (λ d. alive (suc d)) m ρ g.1
+      λ d j below.
+        let first = cancel x (F (suc d) ρ k) nonzero (
+          lin ((h d).repeated ρ k & none d k g.0 & over-vanishing m (F d (k ∷ ρ)) (none d) ρ g.1)
+            (reify atom) unfold follows in tt) in
+        lin (first & (h (suc d)).function ρ k j & multiple (nat j - nat k) (none (suc d) j below))
           (reify atom) unfold follows in tt
 
-    nowhere : (t : ℕ) → Dec (t ≡ j) → gap t ≡ 𝟘
-    nowhere t (yes e) = ap gap e ∙ no_sum j gap (k ∷ ρ) elsewhere in_all
-    nowhere t (no e) = cancel _ _ (apart t j e) (elsewhere t)
+-- ---- Their denominators are small
 
--- ---- A run of nodes gives a finite difference
+abbrev pub denominator : (first each : ℚ) (m n : ℕ) → ℚ
+denominator first each m zero = first
+denominator first each m (suc n) =
+    denominator first each m n * each * (𝟙 + nat n) * nat (factorial m)
 
-abbrev pub difference : ℕ → (ℕ → ℚ) → ℕ → ℚ
-difference zero f a = f a
-difference (suc m) f a = difference m f (suc a) - difference m f a
-
--- The nodes from a to a + m, on top of ρ.
-abbrev pub run : ℕ → ℕ → List ℕ → List ℕ
-run zero a ρ = a ∷ ρ
-run (suc m) a ρ = run m (suc a) (a ∷ ρ)
-
-abbrev pub factorial : ℕ → ℕ
-factorial zero = 1
-factorial (suc m) = N.◌*◌ (suc m) (factorial m)
-
-leibniz : (f g : ℕ → ℚ) (b c : ℚ)
-    → ((j : ℕ) → f j ≡ b + (nat j - c) * g j)
-    → (m a : ℕ)
-    → difference (suc m) f a
-      ≡ (nat a - c) * difference (suc m) g a + (𝟙 + nat m) * difference m g (suc a)
-leibniz f g b c h zero a =
-    lin (h a & h (suc a) & multiple (g (suc a)) (nat-suc a)) (reify atom) unfold follows in tt
-leibniz f g b c h (suc m) a =
-    lin
-      (leibniz f g b c h m a
-        & leibniz f g b c h m (suc a)
-        & multiple (difference (suc m) g (suc a)) (nat-suc a)
-        & multiple (difference (suc m) g (suc a)) (nat-suc m))
-      (reify atom) unfold follows in tt
-
-pub difference-run : (F G : Family)
-    → Derives F G
-    → (t m a : ℕ) (ρ : List ℕ)
-    → difference m (λ j. F (j ∷ ρ) t) a ≡ nat (factorial m) * F (run m a ρ) t
-difference-run F G h t zero a ρ = ring (reify atom) unfold alike in tt
-difference-run F G h t (suc m) a ρ =
-    let last = F (run m (suc a) (a ∷ ρ)) t in
-    lin
-      (leibniz (λ j. F (j ∷ ρ) t) (λ j. F (j ∷ a ∷ ρ) t) (F (a ∷ ρ) t) (nat a)
-          (λ j. inner F G h ρ a j t) m a
-        & multiple (𝟙 + nat m) (difference-run F G h t m (suc a) (a ∷ ρ))
-        & multiple last (nat-mul (suc m) (factorial m))
-        & multiple (nat (factorial m) * last) (nat-suc m))
-      (reify atom) unfold follows in tt
+pub are_whole : (F : ℕ → Family) (x first : ℚ) (m l b : ℕ)
+    → IsChain x F
+    → IsCommon m l
+    → Whole (nat b * x)
+    → ((d j : ℕ) → j ≤ℕ m → Whole (first * F d [] j))
+    → (n d k : ℕ) → k ≤ℕ m
+    → Whole (denominator first (nat l * nat b) m n * F d (rounds m n) k)
+are_whole F x first m l b h common whole start zero d k inside = start d k inside
+are_whole F x first m l b h common whole start (suc n) d k inside =
+    let before = are_whole F x first m l b h common whole start n in
+    one_round (λ _ u. Whole u) wholes (F d) _ (h d) m n k
+      (denominator first (nat l * nat b) m n * (nat l * nat b)) 𝟘 𝟘 inside (//_nonneg 0 1)
+      (//_nonneg 0 1)
+      (λ j below.
+        whole-like
+          (whole-mul (whole-mul (whole-nat b) (inverse m l j k common below inside).0)
+            (whole-sub (before d j below) (before d k inside)))
+          (ring (reify atom) unfold alike in tt))
+      (whole-like (whole-mul (whole-mul (whole-nat l) whole) (before (suc d) k inside))
+        (ring (reify atom) unfold alike in tt))

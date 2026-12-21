@@ -3,128 +3,206 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # fintype instance for `Set α`, when `α` is a fintype
+-- # fintype instance for the product of two fintypes.
 
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
-from mathlib.Basic.Finite.Defs use Finite, Finite-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Finite.Defs use Finite, Infinite, Infinite-mere, not-Infinite_iff_Finite
+from mathlib.Basic.Logic.Basic use of_not-not
+from mathlib.Basic.Nontrivial.Defs use Nontrivial, Nontrivial-to_nonempty
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Classical use classical_pred
-from mathlib.Core.Prelude use DecidableEq, Nat-decidable_eq, ◌⊆ᵖ◌, ◌⊆◌
-from mathlib.Core.PropLemmas use and_iff_right
-from mathlib.Core.SimpLemmas use true-and
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Core.Prelude use DecidableEq
 from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-decidable_le, Finset-has_subset_sign, Finset-partial_order,
-    Finset-set_like, Finset-set_like-coe
-use mathlib.Data.Fintype.Basic.Nonempty
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
 from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
+from mathlib.Data.Fintype.EquivFin use
+    Finite-of_fintype, Infinite-nontrivial, Prod-infinite_of_left, Prod-infinite_of_right
 use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Data.Fintype.Sets use Subtype-fintype
 use mathlib.Data.Nat.Choose.Basic.Nat
-from mathlib.Data.Set.Defs use Set, Set-has_membership
-from mathlib.Instances.Parts.Algebra use basics, monoids, orders
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use Set
+from mathlib.Data.Set.Operations use ◌×ˢ◌
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_decidable_lt
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, dec, enc, in_eq, nonempty_elim, out_eq, refl, ℕ, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌
-from mathlib.Solve.Omega use nat_arith
+    Coded, Nonempty, Subtype, by_em, dec, in_all₃, in_eq, logic, nonempty_elim, or_elim, or_inl,
+    or_inr, out_eq, refl, sym, ∃ᵖ, ↥◌, ◌*◌, ◌<ᵖ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌
 use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Core.Classical.Classical use indefinite_description, prop_decidable
 pub mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-map
   pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Filter.Finset use coe-filter, filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
-  pub from mathlib.Data.Finset.Powerset.Finset use
-      card-powerset, card-powerset_card, mem-powerset, mem-powerset_card, powerset_card,
-      powerset_inj
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, mem-univᵖ, subset-univ
+  pub from mathlib.Data.Finset.Prod.Finset use
+      card-product, card-product-filter-lt, mem-off_diag, mem-product, off_diag
+  pub from mathlib.Data.Fintype.Defs.Finset use eq-univ_iff_forall, mem-univ
   unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-  unfoldable pub from mathlib.Data.Finset.Defs.Finset use coe_emb
-  unfoldable pub from mathlib.Data.Finset.Powerset.Finset use powerset
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+  unfoldable pub from mathlib.Data.Finset.Prod.Finset use product
   unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
 pub mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use subtype-card
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
   unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+pub mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use
+      update, update-Injective, update-eq_iff, update_of_ne
+pub mod Infinite where
+  pub from mathlib.Data.Fintype.EquivFin.Infinite use nonempty, of_Injective
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod Prod where
+  pub from mathlib.Data.Fintype.EquivFin.Prod use infinite_of_left, infinite_of_right
 pub mod Set where
-  pub from mathlib.Data.Set.Operations.Set use of_pred-mem-eq
-
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ where
-    pub fintype-complete : (x : Finset α) → x ∈ powerset (univ {α = α})
-    fintype-complete x = mem-powerset.1 (subset-univ x)
-
-    instance abbrev pub fintype : Fintype (Finset α)
-    fintype = record { elems = powerset univ; complete' = fintype-complete }
-
-    pub powerset-univ : powerset (univ {α = α}) ≡ univ
-    unfolding powerset univ
-    powerset-univ = refl
-
-    pub filter-subset-univ : ⦃dα : DecidableEq α⦄ (s : Finset α) → filter (◌⊆ᵖ s) univ ≡ powerset s
-    filter-subset-univ s = ext λ t.
-        Iff.trans mem-filter
-          (Iff.trans (λ p. dec p.1, λ q. (mem-univ t, enc q)) (Iff.symm mem-powerset))
-
-    pub powerset-eq-univ : {s : Finset α} → powerset s ≡ univ ↔ s ≡ univ
-    powerset-eq-univ = rw (← powerset-univ) powerset_inj
-
-    pub mem-powerset_card-univ :
-        {s : Finset α} {k : ℕ} → s ∈ powerset_card k (univ {α = α}) ↔ ♯ s ≡ k
-    mem-powerset_card-univ = grind (nat_arith, and_iff_right, mem-powerset_card, subset-univ)
-
-pub from Finset use fintype as Finset-fintype
-
-pub mod Fintype where
-  pub card-Finset {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → card (Finset α) ≡ 2 ^ card α
-  unfolding Finset.univ card
-  card-Finset = simp Finset.card-powerset
-
-pub mod Finset where
-  pub univ-filter-card-eq {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (k : ℕ)
-      → filter (λ (s : Finset α). ♯ s ≡ᵖ k) univ ≡ powerset_card k univ
-  univ-filter-card-eq α k = ext λ s.
-      let m : (s ∈ univ × El (card s ≡ᵖ k)) ↔ (s ⊆ univ × card s ≡ k) =
-        (λ h. (subset-univ s, out_eq h.1), λ h. (mem-univ s, in_eq h.1)) in
-      Iff.trans mem-filter (Iff.trans m (Iff.symm mem-powerset_card))
-
-pub mod Fintype where
-  pub card-Finset-len {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (k : ℕ)
-      → card (Subtype λ (s : Finset α). ♯ s ≡ᵖ k) ≡ Nat.choose (card α) k
-  unfolding card
-  card-Finset-len {α} k =
-      subtype-card (Finset.filter (λ s. ♯ s ≡ᵖ k) Finset.univ)
-        (λ x. Iff.trans Finset.mem-filter (λ h. h.1, λ h. (Finset.mem-univ x, h)))
-      ∙ rw (Finset.univ-filter-card-eq α k, Finset.card-powerset_card) refl
+  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
+  pub from mathlib.Data.Set.Operations.Set use mem-off_diag, mem-prod, off_diag
 
 pub mod Set where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub fintype : ⦃ftα : Fintype α⦄ → Fintype (Set α)
-    fintype = record {
-      elems = Finset.map (Finset.coe_emb).to_embedding Finset.univ;
-      complete' =
-          unfold DFunLike.coe Finset.coe_emb in
-          λ s.
-            let instance is = classical_pred {p = Membership.memᵖ {α = α} s} in
-            Finset.mem-map.1 (
-              ∣ (Finset.filter (◌∈ᵖ s) Finset.univ, (Finset.mem-univ _,
-                Finset.coe-filter (λ (a : α). a ∈ᵖ s) Finset.univ
-                  ∙ (simp (Finset.mem-univᵖ, true-and, of_pred-mem-eq)))) ∣₁);
-    }
+    pub to_finset-prod {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ (s : Set α) (t : Set β) ⦃fts : Fintype (↥ s)⦄
+        ⦃ftt : Fintype (↥ t)⦄ ⦃ftst : Fintype (↥ (s ×ˢ t))⦄
+        → to_finset (s ×ˢ t) ≡ to_finset s ×ˢᶠ to_finset t
+    to_finset-prod s t = Finset.ext λ a. simp (Finset.mem-product, mem-to_finset, mem-prod) Iff.rfl
 
-    instance pub finite : ⦃finα : Finite α⦄ → Finite (Set α)
-    finite =
-        nonempty_elim (Nonempty.fintype α) λ f. let instance fi = f in Finite.of_fintype (Set α)
+    pub to_finset-off_diag : {s : Set α} ⦃fts : Fintype (↥ s)⦄ ⦃fts' : Fintype (↥ (off_diag s))⦄
+        → to_finset (off_diag s) ≡ Finset.off_diag (to_finset s)
+    to_finset-off_diag =
+        Finset.ext λ a. simp (Finset.mem-off_diag, mem-to_finset, mem-off_diag) Iff.rfl
 
-pub from Set use fintype as Set-fintype, finite as Set-finite
+pub mod Prod where
+  pub fintype-complete {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+      (x : α × β)
+      → x ∈ Finset.univ {α = α} ×ˢᶠ Finset.univ {α = β}
+  fintype-complete α β = λ (_, _). simp (Finset.mem-product, Finset.mem-univ, logic) tt
+
+  instance abbrev pub fintype {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+      → Fintype (α × β)
+  fintype α β = record { elems = Finset.univ ×ˢᶠ Finset.univ; complete' = fintype-complete α β }
+
+pub from Prod use fintype as Prod-fintype
+
+pub mod Finset where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄
+      ⦃ftβ : Fintype β⦄ where
+    pub univ-product-univ : univ {α = α} ×ˢᶠ univ {α = β} ≡ univ
+    unfolding product univ
+    univ-product-univ = refl
+
+    pub product-eq-univ : ⦃neα : Nonempty α⦄ ⦃neβ : Nonempty β⦄ {s : Finset α} {t : Finset β}
+        → s ×ˢᶠ t ≡ univ ↔ s ≡ univ × t ≡ univ
+    product-eq-univ ⦃neα⦄ ⦃neβ⦄ =
+        (λ h.
+            (eq-univ_iff_forall.1
+                λ x. nonempty_elim neβ λ b. (mem-product.0 (eq-univ_iff_forall.0 h (x, b))).0,
+              eq-univ_iff_forall.1
+                λ y. nonempty_elim neα λ a. (mem-product.0 (eq-univ_iff_forall.0 h (a, y))).1),
+          λ hst.
+            eq-univ_iff_forall.1
+              λ p. mem-product.1 (eq-univ_iff_forall.0 hst.0 p.0, eq-univ_iff_forall.0 hst.1 p.1))
 
 pub mod Fintype where
-  pub card-Set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → card (Set α) ≡ 2 ^ card α
-  unfolding Finset.card Finset.univ card
-  card-Set = simp (Finset.card-powerset, Finset.card-map)
+  pub card-prod {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+      → card (α × β) ≡ card α * card β
+  unfolding Finset.univ card
+  card-prod α β = simp Finset.card-product
+
+  -- The number of strictly ordered pairs `(a, b)` in `α` is `Nat.choose (card α) 2`.
+  pub card-product-filter-lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃oα : LinearOrder α⦄
+      → ♯ (Finset.filter (λ (x : α × α). x.0 <ᵖ x.1) Finset.univ) ≡ Nat.choose (card α) 2
+  unfolding Finset.card Finset.filter Finset.univ card Nat.choose
+  card-product-filter-lt = simp Finset.card-product-filter-lt
+
+pub mod Infinite where
+  pub prod {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      → Infinite (α × β) ↔ Infinite α × Nonempty β ∨₁ Nonempty α × Infinite β
+  prod {α} {β} =
+      (λ H. nonempty_elim (nonempty (α × β) ⦃infα = H⦄) λ p.
+          by_em (Infinite α) (λ h. or_inl (h, Nonempty.intro p.1))
+            λ n. or_inr (Nonempty.intro p.0,
+              record { not_finite' = λ fb. H.not_finite' (fin (not-Infinite_iff_Finite.0 n) fb) }),
+        λ H.
+          or_elim H (λ (a, b). Prod.infinite_of_left ⦃infα = a⦄ ⦃neβ = b⦄)
+            λ (a, b). Prod.infinite_of_right ⦃neα = a⦄ ⦃infβ = b⦄)
+    where
+      fin : Finite α → Finite β → Finite (α × β)
+      fin ha hb =
+          let instance i = Fintype.of_finite α ⦃finα = ha⦄ in
+          let instance j = Fintype.of_finite β ⦃finα = hb⦄ in Finite.of_fintype (α × β)
+
+pub mod Pi where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄ where
+    instance pub infinite_of_left :
+        ⦃ntπ : (i : ι) → Nontrivial (π i)⦄ ⦃infι : Infinite ι⦄ → Infinite ((i : ι) → π i)
+    unfolding Injectiveᵖ
+    infinite_of_left ⦃ntπ⦄ = Infinite.of_Injective f (
+        in_all₃ λ x y h. of_not-not λ hne'. absurd (
+          hm x (
+            sym (
+              ((Function.update-eq_iff ⦃dα = d⦄).0 (out_eq h)).0
+              ∙ Function.update_of_ne ⦃dα = d⦄ (λ e. hne' (in_eq e)) (n y) m))))
+      where
+        d : DecidableEq ι
+        d a b = Classical.prop_decidable (a ≡ᵖ b)
+
+        pr : (i : ι) → Subtype {α = π i} λ x. ∃ᵖ λ y. x ≢ᵖ y
+        pr i = Classical.indefinite_description (λ x. ∃ᵖ λ y. x ≢ᵖ y) (ntπ i).exists_pair_ne'
+
+        m : (i : ι) → π i
+        m i = (pr i).0
+
+        q : (i : ι) → Subtype λ y. m i ≢ᵖ y
+        q i = Classical.indefinite_description (λ y. m i ≢ᵖ y) (pr i).1
+
+        n : (i : ι) → π i
+        n i = (q i).0
+
+        hm : (i : ι) → m i ≢ n i
+        hm i = dec (q i).1
+
+        f : ι → (i : ι) → π i
+        f i = Function.update ⦃dα = d⦄ m i (n i)
+
+    -- If at least one `π i` is infinite and the rest nonempty, the pi type of all `π` is infinite.
+    pub Infinite-of_exists_right :
+        (i : ι) ⦃neπ : (i : ι) → Nonempty (π i)⦄ ⦃infπi : Infinite (π i)⦄ → Infinite ((i : ι) → π i)
+    Infinite-of_exists_right i =
+        Infinite.of_Injective
+          (Function.update ⦃dα = λ a b. Classical.prop_decidable _⦄ (λ j. Classical.arbitrary (π j))
+            i)
+          (Function.update-Injective ⦃dα = λ a b. Classical.prop_decidable _⦄
+            (λ j. Classical.arbitrary (π j)) i)
+
+  -- See `Infinite-of_exists_right` for the case that only one `π i` is infinite.
+  instance pub infinite_of_right {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄
+      ⦃infπ : (i : ι) → Infinite (π i)⦄ ⦃neι : Nonempty ι⦄
+      → Infinite ((i : ι) → π i)
+  infinite_of_right {ι} =
+      Infinite-of_exists_right (Classical.arbitrary ι) ⦃neπ = λ j. Nontrivial.to_nonempty⦄
+
+pub from Pi use infinite_of_left as Pi-infinite_of_left, infinite_of_right as Pi-infinite_of_right
+
+pub mod Function where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : Type κ} ⦃cπ : Coded π⦄ where
+    -- Non-dependent version of `Pi.infinite_of_left`.
+    instance pub infinite_of_left : ⦃ntπ : Nontrivial π⦄ ⦃infι : Infinite ι⦄ → Infinite (ι → π)
+    infinite_of_left = Pi.infinite_of_left
+
+    -- Non-dependent version of `Pi.Infinite-of_exists_right` and `Pi.infinite_of_right`.
+    instance pub infinite_of_right : ⦃infπ : Infinite π⦄ ⦃neι : Nonempty ι⦄ → Infinite (ι → π)
+    infinite_of_right = Pi.infinite_of_right
+
+pub from Function use
+    infinite_of_left as Function-infinite_of_left, infinite_of_right as Function-infinite_of_right
 
 -- ── rulesets
-pub ruleset simps = (Finset.univ-filter-card-eq, Finset.powerset-univ, Finset.powerset-eq-univ,
-    Fintype.card-Finset-len, Fintype.card-Finset, Fintype.card-Set)
+pub ruleset simps =
+    (Infinite.prod, Finset.product-eq-univ, Finset.univ-product-univ, Fintype.card-prod)

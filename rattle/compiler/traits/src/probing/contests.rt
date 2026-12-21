@@ -1,399 +1,232 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which goals are contested, since a guess might decide them.
+//! Telling when a second route to a supertrait shows nothing that the first didn't.
+//!
+//! There can be exponentially many routes, and a search takes the first. So a walk skips the others,
+//! unless they lead to associated types of their own. This passes over a missing trait, since name
+//! resolution uses it too.
 
-ghost { from Rattle.traits.specs.Assumptions use AssumeTraits, HasAssumption };
-ghost { from Rattle.traits.specs.Solving use IsReady };
-ghost { from Rattle.types.specs.Closure.Closed use IsClosed };
-ghost { from Rattle.types.specs.Known use AreAll, IsItem, IsTrait };
-ghost { from Rattle.types.specs.Table use Has, HasAny };
-ghost { from Rattle.types.types use closed-Sort as Sort };
+ghost { from Rattle.types.specs.Table use Has };
+ghost { from RattleLemmas.Options use OnSome };
 
-use crate::Impls;
-use crate::assumed::{Assumed, arguments_fit};
-use crate::bounds::{are_alike, argument_count, trait_in};
-use crate::built_in::Rule;
-use crate::impls::{ANY, implemented};
-use crate::matching::Fit;
-use crate::probing::has_parameter;
-use crate::proved::Solver;
-use base::{ItemId, SmallVec};
-use types::proved::Inference;
-use types::{FloatTy, Head, IntTy, Items, Parameter, Part, Scalar, Sort, Ty};
+use crate::bounds::trait_in;
+use crate::unclosed::leads_to_types;
+use base::{ItemId, SmallVec, checked};
+use types::{Head, Item, ItemKind, Items, Part, Table, Ty};
 use walk::Members;
 
-impl<'a> Solver<'a> {
-    pub(super) fn is_contested_lookup(
-        &self,
-        inference: &Inference,
-        trait_id: ItemId,
-        self_ty: Ty,
-    ) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table self_ty }
-    {
-        // A parameter's methods come straight from its bounds, so there is nothing to guess.
-        let is_parameter = matches!(inference.head(self_ty), Head::Parameter(_));
-        self.leads_to_contest(inference, trait_id, false)
-            && !(is_parameter && self.may_assume(inference, trait_id, self_ty))
-    }
+/// What one walk of supertraits has met.
+#[derive(Drop)]
+pub struct Repeats {
+    /// Each trait, with the type that it bounds.
+    met: Set<(ItemId, Ty)>,
+    /// The traits that are known to leave no type open.
+    closed: Set<ItemId>,
+}
 
-    /// Whether a witness is undecided, or has an impl where a guess might have taken an assumption.
-    /// If not, any such guess was right.
-    pub fn may_contradict_guess(&self, inference: &Inference, witness: Ty) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table witness }
-    {
-        inference.any_part(witness, |part| {
-            self.head_may_contradict_guess(inference, part)
-        })
-    }
-
-    fn head_may_contradict_guess(&self, inference: &Inference, witness: Ty) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table witness }
-    {
-        match inference.head(witness) {
-            Head::Unknown(_) => true,
-            Head::BuiltIn(trait_id) => self.is_rival(inference, trait_id, false, ANY),
-            Head::Impl(id) => {
-                if let Some((trait_id, _)) = implemented(self.items().known(id)) {
-                    return self.is_rival(
-                        inference,
-                        trait_id,
-                        self.impls().blanket(trait_id).contains(&id),
-                        self.items().known(id).self_head().unwrap_or(ANY),
-                    );
-                }
-                false
-            }
-            _ => false,
+impl Repeats {
+    #[inline]
+    pub fn new() -> Self {
+        Repeats {
+            met: Set::new(),
+            closed: Set::new(),
         }
     }
 
-    /// Only a blanket impl can rival an assumption about a parameter or an associated type.
-    /// `head` is that of the impl's `Self`.
-    fn is_rival(
-        &self,
-        inference: &Inference,
-        trait_id: ItemId,
-        is_blanket: bool,
-        head: Head,
-    ) -> bool
-        requires { IsReady self.now inference.now }
-    {
-        for it in self.assumed() {
-            let subject = inference.head(it.subject());
-            let is_opaque = matches!(subject, Head::Parameter(_) | Head::Part(_));
-            let is_for_other_type = matches!(head, Head::Named(_) | Head::Reference(_))
-                && head != subject;
-            if it.trait_id() == trait_id
-                && !is_for_other_type
-                && (is_blanket || !is_opaque)
-                && self.is_contestable(inference, trait_id, it)
-            {
-                return true;
-            }
-        }
-        is_blanket && self.declared_contests().contains(&trait_id)
+    /// Notes a bound. If this is true, the walk may skip it and its supertraits.
+    pub fn is_repeat(&mut self, items: &Items, trait_id: ItemId, subject: Ty) -> bool {
+        !self.met.insert((trait_id, subject)) && self.is_closed(items, trait_id)
     }
 
-    /// Whether a guess might give a number its type. That includes goals that the solver never
-    /// raises, as for a projection in a callee's header.
-    pub fn may_guess_number(&self, inference: &Inference) -> bool
-        requires { IsReady self.now inference.now }
-    {
-        for it in self.assumed() {
-            if self.is_contestable(inference, it.trait_id(), it)
-                && names_number(inference, it.bound())
-            {
-                return true;
-            }
+    /// Whether it takes only `Self`, and fixes each associated type of its supertraits.
+    pub fn is_closed(&mut self, items: &Items, trait_id: ItemId) -> bool {
+        if self.closed.contains(trait_id) {
+            return true;
         }
-        !self.declared_contests().is_empty()
-    }
-
-    /// Whether an assumption of this trait invites a guess at an argument that isn't its `Self`.
-    pub fn assumes_two_types(&self, inference: &Inference, trait_id: ItemId) -> bool
-        requires { IsReady self.now inference.now }
-    {
-        for it in self.assumed() {
-            if it.trait_id() == trait_id
-                && self.is_contestable(inference, it.trait_id(), it)
-                && let Some(&other) = inference.children(it.bound()).last()
-                && !inference.may_unify(it.subject(), other)
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Whether an assumption of this trait is about `left` and another type, even if no impl contests it.
-    pub fn assumes_two_types_of(&self, inference: &Inference, trait_id: ItemId, left: Ty) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires left { Has inference.now.table left }
-    {
-        for it in self.assumed() {
-            if it.trait_id() == trait_id
-                && let Some(&other) = inference.children(it.bound()).last()
-                && !inference.may_unify(it.subject(), other)
-                && inference.may_unify(it.subject(), left)
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Whether an assumption of this trait is about `left` or a type around it, but isn't `left: Trait<right>`.
-    pub fn assumes_other_pair(
-        &self,
-        inference: &Inference,
-        trait_id: ItemId,
-        left: Ty,
-        right: Ty,
-    ) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires left { Has inference.now.table left }
-        requires right { Has inference.now.table right }
-    {
-        for it in self.assumed() {
-            if it.trait_id() == trait_id
-                && let Some(&other) = inference.children(it.bound()).last()
-                && may_hold_type(inference, it.subject(), left)
-                && !(inference.may_unify(it.subject(), left) && inference.may_unify(other, right))
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Whether an assumption is about a type with a number inside. Any use of such a type may then
-    /// invite a guess, even one that is built in here.
-    pub fn assumes_around_number(&self, inference: &Inference) -> bool
-        requires { IsReady self.now inference.now }
-    {
-        for it in self.assumed() {
-            let subject = it.subject();
-            if self.impls().rule(it.trait_id()) != Some(Rule::Unconditional)
-                && !inference.children(subject).is_empty()
-                && names_number(inference, subject)
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// `Send`, `Sync` and `Unpin` depend on a type's fields, so a guess for any such goal may use
-    /// any such assumption.
-    pub(crate) fn is_contested_marker(
-        &self,
-        inference: &Inference,
-        trait_id: ItemId,
-        bound: Ty,
-    ) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table bound }
-    {
-        for it in self.assumed() {
-            if self.is_contestable(inference, it.trait_id(), it)
-                && self.goes_by_fields(it.trait_id())
-            {
-                return self.goes_by_fields(trait_id) && inference.has_unknown(bound);
-            }
-        }
-        false
-    }
-
-    /// Whether solving this trait could reach an assumption that invites a guess. It goes by traits
-    /// alone, so that it also covers the impls that the solver passes over.
-    pub fn leads_to_contest(
-        &self,
-        inference: &Inference,
-        trait_id: ItemId,
-        counts_itself: bool,
-    ) -> bool
-        requires { IsReady self.now inference.now }
-    {
-        for it in self.assumed() {
-            if self.is_contestable(inference, it.trait_id(), it)
-                && self.reaches(trait_id, it.trait_id(), counts_itself)
-            {
-                return true;
-            }
-        }
-        for &declared in self.declared_contests() {
-            if self.reaches(trait_id, declared, counts_itself) {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn reaches(&self, from: ItemId, to: ItemId, counts_itself: bool) -> bool {
-        (counts_itself && from == to) || self.impls().leads_to(from, to)
-    }
-
-    /// Whether a guess at an inherent impl's bounds might make lookup pass over its methods.
-    pub fn is_contested_impl(&self, inference: &Inference, id: ItemId, self_ty: Ty) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table self_ty }
-        requires is_item { IsItem self.now.items.now id }
-    {
-        if self.assumed().is_empty() {
+        if !matches!(items.find(trait_id), Some(item) if is_bare(item)) {
             return false;
         }
 
-        let item = self.items().known(id);
-        for parameter in item.generics().parameters() {
-            if let Parameter::Witness(bound) = parameter
-                && let Some(trait_id) = trait_in(item.table().head_at(*bound))
-                && self.leads_to_contest(inference, trait_id, inference.has_unknown(self_ty))
-            {
-                return true;
+        let (mut above, mut bare) = (Set::new(), SmallVec::new());
+        above.insert(trait_id);
+        let mut next = 0usize;
+        while let Some(&id) = above.list.as_slice().get(next) {
+            next = next.saturating_add(1);
+            if self.closed.contains(id) {
+                continue;
+            }
+            match items.find(id) {
+                Some(item) if fixes_its_supertraits(items, item, &mut above) => {
+                    if is_bare(item) {
+                        bare.push(id);
+                    }
+                }
+                _ => return false,
             }
         }
-        false
-    }
 
-    /// Of the assumptions that could fit a bound, the witness of the only one that gives an
-    /// associated type. A guess would take it before the others.
-    pub fn preferred_assumption(&self, inference: &Inference, bound: Ty) -> Option<Ty>
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table bound }
-        ensures { HasAny inference.now.table result }
-    {
-        let mut found = SmallVec::new();
-        for it in self.assumed() {
-            if are_alike(inference.head(it.bound()), inference.head(bound))
-                && argument_count(inference, it.bound()) < inference.children(it.bound()).len()
-                && arguments_fit(inference, it.bound(), bound) != Fit::No
-            {
-                found.push(it.witness());
-            }
+        for &id in bare.as_slice() {
+            self.closed.insert(id);
         }
-        match found.as_slice() {
-            &[only] => Some(only),
-            _ => None,
-        }
-    }
-
-    /// Whether a goal with an unknown could fit both this assumption and an impl or a rule.
-    fn is_contestable(&self, inference: &Inference, trait_id: ItemId, it: &Assumed) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { HasAssumption inference.now.table it.now }
-        requires is_trait { IsTrait self.now.items.now trait_id }
-    {
-        match inference.head(it.subject()) {
-            Head::Parameter(_) | Head::Part(_) => {
-                argument_count(inference, it.bound()) > 1
-                    && self.impls().has_blanket(self.items(), trait_id)
-            }
-            _ => !self.suggests_nothing(trait_id),
-        }
-    }
-
-    /// These bounds may be left unwritten, so no reader takes a type from one.
-    pub(crate) fn suggests_nothing(&self, trait_id: ItemId) -> bool {
-        matches!(
-            self.impls().rule(trait_id),
-            Some(Rule::Drop | Rule::Unconditional)
-        )
-    }
-
-    /// Whether a goal about this type could lead to one that an assumption fits. That takes a
-    /// parameter, if each assumption has one.
-    pub fn may_reach_assumption(&self, inference: &Inference, ty: Ty) -> bool
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table ty }
-    {
-        for it in self.assumed() {
-            if self.is_contestable(inference, it.trait_id(), it)
-                && !has_parameter(inference, it.bound())
-            {
-                return true;
-            }
-        }
-        has_parameter(inference, ty)
+        true
     }
 }
 
-/// The traits with arguments and a blanket impl that the assumed traits declare of their associated types.
-pub(crate) fn declared_contests(
-    items: &Items,
-    impls: &Impls,
-    assumed: &[Assumed],
-) -> SmallVec<ItemId>
-    requires closed { IsClosed items.now }
-    requires traits { AssumeTraits items.now assumed.now }
-{
-    if assumed.is_empty() {
-        return SmallVec::new();
-    }
-
-    let mut seen = SmallVec::new();
-    for it in assumed {
-        seen.push(it.trait_id());
-    }
-
-    let mut found = SmallVec::new();
-    let (mut position, mut members) = (0, Members::new());
-    while let Some(&current) = seen.as_slice().get(position) {
-        for &declared in traits_in_parts(items, current).as_slice() {
-            if !members.contains(seen.as_slice(), declared) {
-                seen.push(declared);
-            }
-            // A trait's parameters include `Self` and its witness.
-            if items.known(declared).generics().parameters().len() > 2
-                && impls.has_blanket(items, declared)
-            {
-                found.push(declared);
-            }
+/// Which of these traits and their supertraits lead to the wanted one.
+pub(crate) fn leading_to(items: &Items, mut above: Set<ItemId>, wanted: ItemId) -> Set<ItemId> {
+    let (mut edges, mut next) = (Vec::new(), 0usize);
+    while let Some(&id) = above.list.as_slice().get(next) {
+        next = next.saturating_add(1);
+        if let Some(item) = items.find(id) {
+            add_edges(item, &mut above, &mut edges);
         }
-        position += 1;
     }
-    found
+
+    let (mut leading, mut has_grown) = (Set::new(), true);
+    leading.insert(wanted);
+    while has_grown {
+        has_grown = false;
+        for &(below, supertrait) in edges.iter().rev() {
+            has_grown |= leading.contains(supertrait) && leading.insert(below);
+        }
+    }
+    leading
 }
 
-/// The types that numbers default to don't count.
-fn names_number(inference: &Inference, ty: Ty) -> bool
-    requires { Has inference.now.table ty }
-{
-    inference.any_part(ty, |part| match inference.head(part) {
-        Head::Scalar(Scalar::Int(int)) => int != IntTy::I32,
-        Head::Scalar(Scalar::Float(float)) => float != FloatTy::Binary64,
-        _ => false,
-    })
-}
-
-fn traits_in_parts(items: &Items, trait_id: ItemId) -> SmallVec<ItemId>
-    requires { IsTrait items.now trait_id }
-    ensures { AreAll items.now Sort.Trait result }
-{
-    let (mut found, table) = (SmallVec::new(), items.known(trait_id).table());
-    for part in items.known_trait(trait_id).parts() {
-        if let Part::Witness(bound) = part
-            && let Some(other) = trait_in(table.head_at(*bound))
+fn add_edges(item: &Item, above: &mut Set<ItemId>, edges: &mut Vec<(ItemId, ItemId)>) {
+    for part in parts_of(item) {
+        if let &Part::Witness(bound) = part
+            && let Some((id, Head::Parameter(0))) = trait_and_subject(item.table(), bound)
         {
-            found.push(other);
-        } else if let Part::Family(id) = part {
-            found.push(*id);
+            above.insert(id);
+            edges.push((item.id(), id));
         }
     }
-    found
 }
 
-fn may_hold_type(inference: &Inference, whole: Ty, ty: Ty) -> bool
-    requires { Has inference.now.table whole × Has inference.now.table ty }
+fn trait_and_subject(table: &Table, bound: Ty) -> Option<(ItemId, Head)>
+    ensures { OnSome result (Has table.now bound) }
 {
-    inference.any_part(
-        whole,
-        |part: Ty|
-            requires { Has inference.now.table part × Has inference.now.table ty.now }
-        { inference.may_unify(part, ty) },
-    )
+    if !table.has(bound) {
+        return None;
+    }
+    let subject = *table.children_at(bound).first()?;
+    Some((trait_in(table.head_at(bound))?, table.head_at(subject)))
+}
+
+/// A set that allocates nothing while it is small.
+#[derive(Drop)]
+#[keyed_by(Eq, std::hash::Hash)]
+pub(crate) struct Set<T: Copy + Eq + std::hash::Hash> {
+    list: SmallVec<T>,
+    members: Members<T>,
+}
+
+impl<T: Copy + Eq + std::hash::Hash> Set<T> {
+    #[inline]
+    pub(crate) fn new() -> Self {
+        Set {
+            list: SmallVec::new(),
+            members: Members::new(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn contains(&mut self, item: T) -> bool {
+        self.members.contains(self.list.as_slice(), item)
+    }
+
+    /// Says whether the item is new.
+    #[inline]
+    pub(crate) fn insert(&mut self, item: T) -> bool {
+        let is_new = !self.contains(item);
+        if is_new {
+            self.list.push(item);
+        }
+        is_new
+    }
+}
+
+/// Whether a trait has no argument and no associated type.
+fn is_bare(item: &Item) -> bool {
+    let generics = item.generics();
+    // Each trait has `Self` and its own witness.
+    if generics.parameters().len() > 2
+        || !generics.lifetimes().is_empty()
+        || !generics.levels().is_empty()
+    {
+        return false;
+    }
+
+    let parts = parts_of(item);
+    for index in 1..parts.len() {
+        if !matches!(&parts[index], Part::Witness(_)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether the trait's bounds lead to the same types by any route. It adds its supertraits to `above`.
+fn fixes_its_supertraits(items: &Items, item: &Item, above: &mut Set<ItemId>) -> bool {
+    for part in parts_of(item) {
+        if let &Part::Witness(bound) = part
+            && !fixes_bound(items, item, bound, above)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn fixes_bound(items: &Items, item: &Item, bound: Ty, above: &mut Set<ItemId>) -> bool {
+    let table = item.table();
+    let Some((id, subject)) = trait_and_subject(table, bound) else {
+        return false;
+    };
+    if subject != Head::Parameter(0) {
+        // Any other trait may be unfinished.
+        return matches!(items.find(id), Some(other) if other.lang().is_some())
+            && leads_to_types(items, id) == Some(false);
+    }
+
+    above.insert(id);
+    let own = checked::to_u32(item.generics().parameters().len()).saturating_sub(1);
+    (table.children_at(bound).len() == 1 || !table.contains_at(bound, Head::Parameter(own)))
+        && matches!(items.find(id), Some(supertrait) if fixes_types(table, bound, parts_of(supertrait)))
+}
+
+fn fixes_types(table: &Table, bound: Ty, parts: &[Part]) -> bool
+    requires { Has table.now bound }
+{
+    for index in 1..parts.len() {
+        let is_fixed = match &parts[index] {
+            Part::Witness(_) => true,
+            Part::Family(_) => false,
+            Part::Type(_) => has_binding(table, bound, checked::to_u32(index)),
+        };
+        if !is_fixed {
+            return false;
+        }
+    }
+    true
+}
+
+fn has_binding(table: &Table, bound: Ty, index: u32) -> bool
+    requires { Has table.now bound }
+{
+    for &child in table.children_at(bound) {
+        if table.head_at(child) == Head::Binding(index) {
+            return true;
+        }
+    }
+    false
+}
+
+fn parts_of(item: &Item) -> &[Part] {
+    match item.kind() {
+        ItemKind::Trait(it) => it.parts(),
+        _ => &[],
+    }
 }

@@ -1,423 +1,354 @@
--- Copyright (c) 2025 Michael Rothgang. All rights reserved.
+-- Copyright (c) 2025 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Patrick Massot, Michael Rothgang, Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Metric connections
+-- # Torsion of an affine connection
 --
--- This file defines connections on a Riemannian vector bundle which are compatible with the ambient
--- metric. A bundled connection ∇ on a Riemannian vector bundle `(V, g)` is compatible with the
--- metric `g` if and only if the differentiated metric tensor ∇ g (defined by
--- (X, σ, τ) ↦ 𝓛_X g(σ, τ) - g(∇_X σ, τ) - g(σ, ∇_X τ)) vanishes on all differentiable vector fields
--- `X` and differentiable sections `σ`, `τ`.
+-- We define the torsion tensor of an affine connection, i.e. a covariant derivative on the tangent
+-- bundle `TM` of some manifold `M`.
 --
 -- ## Main definitions and results
 --
--- * `CovariantDerivative.deriv_metric_tensor`: the tensor
---   (X, σ, τ) ↦ 𝓛_X g(σ, τ) - g(∇_X σ, τ) - g(σ, ∇_X τ) defining when a connection ∇ on a
---   Riemannian vector bundle `(V, g)` is compatible with the metric `g`.
--- * `CovariantDerivative.deriv_metric_tensor_apply` and
---   `CovariantDerivative.deriv_metric_tensor_apply_eq-extend` give formulas for applying
---   the compatibility tensor at `x` to vector fields and sections which are differentiable at `x`
---   resp. to extensions of tangent vectors and sections at `x` to differentiable vector fields and
---   sections near `x`.
--- * `CovariantDerivative.IsMetricCompatible`: predicate for a connection to be metric, namely that
---   ∇ is metric iff its `CovariantDerivative.deriv_metric_tensor` vanishes
+-- * `IsCovariantDerivativeOn.torsion`: the torsion tensor of an unbundled covariant derivative
+--   on `TM`
+-- * `CovariantDerivative.torsion`: the torsion tensor of a bundled covariant derivative on `TM`
+-- * `CovariantDerivative.torsion-eq-zero_iff`: the torsion tensor of a bundled covariant derivative
+--   ∇ vanishes if and only if ∇_X Y - ∇_Y X = [X, Y] for all differentiable vector fields
+--   `X` and `Y`.
 
-from mathlib.Algebra.Group.IsApply use add_apply, zero_apply
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Group.IsApply use zero_apply
 use mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-one
-from mathlib.Analysis.InnerProductSpace.LinearMap use inner_sl
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Bundle use T%
-use mathlib.Data.Bundle.Bundle
-from mathlib.Data.ENat.Basic use ENat-has_one
-use mathlib.Data.Set.Operations.Set
+from mathlib.Data.ENat.Defs use ENat-has_nat_cast
+from mathlib.Data.Set.Defs use Set
 from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace, ModelProd-topological_space
 from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
-    TangentSpace-has_module, TangentSpace-topological_space, 𝓘
+    IsManifold, IsManifold-one_of_two, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group,
+    TangentSpace-coded, TangentSpace-continuous_const_smul, TangentSpace-continuous_smul,
+    TangentSpace-has_module, TangentSpace-is_topological_add_group, TangentSpace-topological_space
 use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
 from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt
-from mathlib.Geometry.Manifold.MFDeriv.NormedSpace use mvfderiv, mvfderiv-fun-add, mvfderiv-fun-mul
-from mathlib.Geometry.Manifold.VectorBundle.Basic use
-    ContMDiffVectorBundle, FiberBundle-charted_space
-from mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.Basic use CovariantDerivative
-use mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.Basic.IsCovariantDerivativeOn
-use mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.VectorBundle
-from mathlib.Geometry.Manifold.VectorBundle.Riemannian use IsContMDiffRiemannianBundle
-use mathlib.Geometry.Manifold.VectorBundle.Riemannian.MDifferentiableAt
+from mathlib.Geometry.Manifold.VectorBundle.Basic use FiberBundle-charted_space
+from mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.Basic use
+    CovariantDerivative, IsCovariantDerivativeOn
 from mathlib.Geometry.Manifold.VectorBundle.Tangent use
-    TangentBundle-topological_space, TangentSpace-fiber_bundle
+    TangentBundle-topological_space, TangentSpace-cont_mdiff_vector_bundle,
+    TangentSpace-fiber_bundle, TangentSpace-vector_bundle
 from mathlib.Geometry.Manifold.VectorBundle.Tensoriality use TensorialAt
 use mathlib.Geometry.Manifold.VectorBundle.Tensoriality.TensorialAt
+use mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
 use mathlib.LinearAlgebra.BilinearMap.IsBilinearMap
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
     DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
     Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Module-to_distrib_mul_action,
-    NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_zero, Ring-to_add_comm_group, Ring-to_semiring, RingHomSurjective-ids,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    add-sub-add_comm, distrib_of_semiring, smul-eq-mul, smul_comm_class_self, sub-eq-zero_of_eq,
-    sub-sub
+    NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-has_zero, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-zero, map-add, neg-smul, smul_comm_class_self,
+    sub-eq_iff_eq-add', sub_self, #◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedSpace,
-    NormedSpace-to_module, PolynormableSpace-continuous_smul, Prod-normed_space,
-    RcLike-to_densely_normed_field, Real-densely_normed_field, Real-has_sub,
-    Real-inner_product_space_real, Real-normed_add_comm_group, Real-rc_like, RingHomIsometric-ids,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedSpace, NormedSpace-to_module, Prod-normed_space,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    inner-add_left, inner-add_right, inner-smul_right, innerₛₗ, is_normable_space,
-    polynormable_space_of_is_normable_space, ℝ, ⟪◌，◌⟫_⟨◌⟩
+    SeminormedRing-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, U-coded, ap, ap₂, dec, fun_ext, fun_ext⁻, in_eq, in_true, refl,
-    sym, Π_coded, Π_encodes, Σ_coded, Ω, ℚ_coded, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set
+    Coded, ap, ap₂, fun_ext, fun_ext⁻, in_eq, in_true, refl, sym, Σ_coded, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-add, ContinuousLinearMap-add_comm_group,
-    ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-sub,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalRing-to_is_semitopological_ring, PseudoMetricSpace-to_uniform_space,
-    SeparatelyContinuousMul-to_continuous_smul, TopologicalSpace, UniformSpace-to_topological_space,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
+    CompleteSpace, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-add_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_semilinear_map_class,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-zero,
+    ContinuousSemilinearMapClass-to_semilinear_map_class, IsTopologicalAddGroup-to_continuous_add,
+    PseudoMetricSpace-to_uniform_space, TopologicalSpace, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Module use by_module
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.SolverAdapter.Vectors use vectors
 use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
 from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-continuous_const_smul, ContinuousLinearMap-continuous_smul,
-    ContinuousLinearMap-is_topological_add_group, ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.FiberBundle.Basic use FiberBundle
-use mathlib.Topology.FiberBundle.Basic.FiberBundle
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
-from mathlib.Topology.VectorBundle.Basic use VectorBundle
+    ContinuousLinearMap-topological_space
+
+mod Bundle where
+  pub mod TotalSpace where
+    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk'
+
 pub mod CovariantDerivative where
   pub from mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.Basic.CovariantDerivative use
       is_covariant_derivative_on
+
+mod FiberBundle where
+  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.FiberBundle use
+      MDifferentiableAt-extend
+  pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use extend, extend_apply_self
+
+pub mod IsCovariantDerivativeOn where
+  pub from mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.Basic.IsCovariantDerivativeOn use
+      add, leibniz
+
 mod LinearMap where
   unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
   unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
   unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
       to_continuous_linear_map
   unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimensionBilinear.LinearMap use
       to_continuous_bilinear_map
-mod Real where
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-smul_left, inner_comm
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+
+mod TangentSpace where
+  pub from mathlib.Geometry.Manifold.IsManifold.Basic.TangentSpace use add_comm_group, has_module
+  pub from mathlib.Geometry.Manifold.VectorBundle.Tangent.TangentSpace use fiber_bundle
+
+pub mod IsCovariantDerivativeOn where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ where
+    -- ## Torsion tensor of an unbundled covariant derivative on `TM` on a set `s`
+
+    -- The torsion of a covariant derivative on the tangent bundle `TM`, as a bare function.
+    -- Prefer to use `IsCovariantDerivativeOn.torsion` (which is a 2-tensor) instead.
+    unfoldable pub torsion_aux :
+        {I : ModelWithCorners 𝕜 E H}
+        (cov : ((x : M) → TangentSpace I x) → (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x)
+        → ((x : M) → TangentSpace I x)
+        → ((x : M) → TangentSpace I x)
+        → (x : M) → TangentSpace I x
+    torsion_aux {I} cov f g x =
+        ⟦ cov g x ⟧ (f x) - ⟦ cov f x ⟧ (g x) - VectorField.mlie_bracket I f g x
+
+    pub torsion_aux_tensorial₁ :
+        ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} ⦃manI : IsManifold I (# 2) M⦄
+        {cov : ((x : M) → TangentSpace I x) → (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x}
+        (hcov : IsCovariantDerivativeOn E cov Set.univ) (x : M) (Y : (x : M) → TangentSpace I x)
+        → TensorialAt I E (λ x'. torsion_aux cov x' Y x) x
+    unfolding ContinuousLinearMap.smul_right DFunLike.coe torsion_aux
+    torsion_aux_tensorial₁ {I} {cov} h x Y =
+        TensorialAt.mk ⦃tFV = _⦄ ⦃fbFV = _⦄
+          (λ f s u v. in_eq (
+            S (ContinuousLinearMap.map-smul (cov Y x) (f x) (s x))
+              (ap (λ L. ⟦ L ⟧ (Y x)) (leibniz ⦃tFV = _⦄ ⦃fbFV = _⦄ h v u (Set.mem-univ x)))
+              (VectorField.mlie_bracket-smul_left u v) (neg-smul {R = 𝕜} _ _)))
+          λ s t u v. in_eq (
+            D (map-add (cov Y x) (s x) (t x))
+              (ap (λ L. ⟦ L ⟧ (Y x)) (add ⦃tFV = _⦄ ⦃fbFV = _⦄ h u v (Set.mem-univ x)))
+              (VectorField.mlie_bracket-add_left u v))
+      where
+        D : {k l n a b c d e h : TangentSpace I x}
+            → let instance i = TangentSpace.add_comm_group I x in
+              k ≡ a + b → l ≡ c + d → n ≡ e + h → k - l - n ≡ a - c - e + (b - d - h)
+        D p q w = rw (p, q, w) (by_abel (reify vectors) tt)
+
+        S : {r s t : 𝕜} {k l n a b d e : TangentSpace I x}
+            → let instance i = TangentSpace.add_comm_group I x in
+              k ≡ r • a
+              → l ≡ r • b + s • e
+              → n ≡ t • e + r • d
+              → t • e ≡ - (s • e)
+              → k - l - n ≡ r • (a - b - d)
+        S p q w z = rw (p, q, w, z) (by_module 𝕜 (reify vectors) tt)
+
+    pub torsion_aux_tensorial₂ :
+        ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} ⦃manI : IsManifold I (# 2) M⦄
+        {cov : ((x : M) → TangentSpace I x) → (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x}
+        (hcov : IsCovariantDerivativeOn E cov Set.univ) (x : M) (X : (x : M) → TangentSpace I x)
+        → TensorialAt I E (λ x'. torsion_aux cov X x' x) x
+    unfolding ContinuousLinearMap.smul_right torsion_aux LinearMap.smul_right Set.univ
+    torsion_aux_tensorial₂ {I} hcov x X = record {
+      smul' = λ _ _ hf hY.
+          unfold DFunLike.coe in
+          simp (leibniz hcov hY hf unfold Set ◌∈ᵖ◌ in in_true,
+              map-smul {F = TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x} {M = 𝕜}
+                {X = TangentSpace I x} {Y = TangentSpace I x}
+                ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄ _,
+              VectorField.mlie_bracket-smul_right hf hY)
+            (in_eq (by_module 𝕜 (reify vectors) tt));
+      add' = λ _ _ hY hY'.
+          unfold DFunLike.coe in
+          simp (add hcov hY hY' unfold Set ◌∈ᵖ◌ in in_true,
+              map-add {M = TangentSpace I x} {N = TangentSpace I x}
+                {F = TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x} _,
+              VectorField.mlie_bracket-add_right hY hY')
+            (in_eq (by_abel (reify vectors) tt));
+    }
+
+    mod _ ⦃cplE : CompleteSpace E⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄
+        {I : ModelWithCorners 𝕜 E H} ⦃manI : IsManifold I (# 2) M⦄
+        {cov : ((x : M) → TangentSpace I x) → (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x}
+        (hcov : IsCovariantDerivativeOn E cov Set.univ) where
+      -- The torsion tensor of an unbundled covariant derivative on `TM`.
+      unfoldable pub torsion :
+          (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x
+      torsion x =
+          TensorialAt.mk_hom₂ (λ x₁ x₂. torsion_aux cov x₁ x₂ x) x
+            (λ τ _. torsion_aux_tensorial₁ hcov x τ) λ σ _. torsion_aux_tensorial₂ hcov x σ
+
+      pub torsion_apply :
+          {x : M} {X : (x : M) → TangentSpace I x}
+          (hX : MDifferentiableAt I (ModelWithCorners.tangent I) (T% E X) x)
+          {Y : (x : M) → TangentSpace I x}
+          (hY : MDifferentiableAt I (ModelWithCorners.tangent I) (T% E Y) x)
+          → ⟦ ⟦ torsion x ⟧ (X x) ⟧ (Y x)
+            ≡ ⟦ cov Y x ⟧ (X x) - ⟦ cov X x ⟧ (Y x) - VectorField.mlie_bracket I X Y x
+      unfolding torsion torsion_aux
+      torsion_apply hX hY = TensorialAt.mk_hom₂_apply ⦃tFV = _⦄ ⦃tF'V' = _⦄ ⦃gA = _⦄ _ _ hX hY
+
+      pub torsion_apply_eq-extend : {x : M} (X₀ Y₀ : TangentSpace I x)
+          → ⟦ ⟦ torsion x ⟧ X₀ ⟧ Y₀
+            ≡ ⟦ cov (FiberBundle.extend E Y₀) x ⟧ X₀
+              - ⟦ cov (FiberBundle.extend E X₀) x ⟧ Y₀
+              - VectorField.mlie_bracket I (FiberBundle.extend E X₀) (FiberBundle.extend E Y₀) x
+      unfolding DFunLike.coe IsBilinearMap.to_linear_map torsion torsion_aux IsLinearMap.mk'
+          LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_continuous_bilinear_map
+          LinearMap.to_continuous_linear_map TensorialAt.mk_hom₂
+      torsion_apply_eq-extend X₀ Y₀ = simp (FiberBundle.extend_apply_self _)
+
+    mod _ ⦃cplE : CompleteSpace E⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄
+        {I : ModelWithCorners 𝕜 E H} {x : M} ⦃manI : IsManifold I (# 2) M⦄
+        {cov : ((x : M) → TangentSpace I x) → (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x}
+        (hcov : IsCovariantDerivativeOn E cov Set.univ) (X₀ : TangentSpace I x) where
+      pub torsion_self : ⟦ ⟦ torsion hcov x ⟧ X₀ ⟧ X₀ ≡ 𝟘
+      torsion_self =
+          torsion_apply_eq-extend hcov X₀ X₀
+          ∙ ap₂ ◌-◌ (sub_self _) (fun_ext⁻ VectorField.mlie_bracket_self x)
+          ∙ sub_self _
+
+      pub torsion_antisymm :
+          (Y₀ : TangentSpace I x) → ⟦ ⟦ torsion hcov x ⟧ X₀ ⟧ Y₀ ≡ - ⟦ ⟦ torsion hcov x ⟧ Y₀ ⟧ X₀
+      torsion_antisymm Y₀ =
+          rw (torsion_apply_eq-extend {I = I} {cov = cov} hcov {x = x} X₀ Y₀,
+              torsion_apply_eq-extend {I = I} {cov = cov} hcov {x = x} Y₀ X₀,
+              fun_ext⁻ (VectorField.mlie_bracket-swap {V = FiberBundle.extend E X₀}) x)
+            (by_abel (reify vectors) tt)
 
 pub mod CovariantDerivative where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-      (I : ModelWithCorners ℝ E H) {M : Type ℓ₃} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {V : M → Type ℓ₅} ⦃cV : (a : M) → Coded (V a)⦄
-      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → NormedAddCommGroup (V x)⦄
-      ⦃ipV : (x : M) → InnerProductSpace ℝ (V x)⦄ ⦃fbFV : FiberBundle F V⦄
-      (cov : CovariantDerivative I F V) where
-    -- ### Compatible connections
-    --
-    -- A connection on `V` is compatible with the metric on `V` iff 𝓛_X ⟨σ, τ⟩ = ⟨∇_X σ, τ⟩ + ⟨σ,
-    -- ∇_X τ⟩ holds for all sufficiently nice vector fields `X` on `M` and sections `σ`, `τ` of `V`.
-    -- The left hand side is the Lie derivative of the function ⟨σ, τ⟩ w.r.t. the vector field `X`:
-    -- its value at `x` is df(X x), where f = ⟨σ, τ⟩ (ie. `X` is seen a derivation on the algebra of
-    -- functions on the base manifold acting on the function ⟨σ, τ⟩). In our definition, we ask for
-    -- this identity to hold at each `x : M`, whenever `X`, `σ` and `τ` are differentiable at `x`.
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄ {I : ModelWithCorners 𝕜 E H} where
+    -- ## Torsion tensor of a bundled covariant derivative on `TM`
 
-    -- The function defining the compatibility tensor for ∇ w.r.t. `g`:
-    -- prefer using `CovariantDerivative.deriv_metric_tensor` instead
-    unfoldable pub deriv_metric_tensor_aux :
-        (σ τ : (x : M) → V x) (x : M) → TangentSpace I x →L⟨ ℝ ⟩ ℝ
-    deriv_metric_tensor_aux σ τ x =
-        mvfderiv I (λ x. ⟪ σ x ， τ x ⟫_⟨ ℝ ⟩) x
-        - ⟦ inner_sl ℝ {E = V x} ⟧ (τ x) ∘L cov.to_fun σ x
-        - ⟦ inner_sl ℝ {E = V x} ⟧ (σ x) ∘L cov.to_fun τ x
-
-    deriv_metric_tensor_aux_apply : (σ τ : (x : M) → V x) {x : M} (X₀ : TangentSpace I x)
-        → ⟦ deriv_metric_tensor_aux σ τ x ⟧ X₀
-          ≡ ⟦ mvfderiv I (λ x. ⟪ σ x ， τ x ⟫_⟨ ℝ ⟩) x ⟧ X₀
-            - ⟪ ⟦ cov.to_fun σ x ⟧ X₀ ， τ x ⟫_⟨ ℝ ⟩
-            - ⟪ σ x ， ⟦ cov.to_fun τ x ⟧ X₀ ⟫_⟨ ℝ ⟩
-    unfolding ContinuousLinearMap.comp deriv_metric_tensor_aux DFunLike.coe
-        LinearMap.mk_continuous_of_exists_bound LinearMap.mk_continuous_of_exists_bound₂
-        LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ inner_sl innerₛₗ
-    deriv_metric_tensor_aux_apply σ τ {x} X₀ = rw (Real.inner_comm (τ x) (⟦ cov.to_fun σ x ⟧ X₀))
-
-    pub tensorial_deriv_metric_tensor_aux₁ :
-        ⦃vbF : VectorBundle ℝ F V⦄ ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ {x : M}
-        (τ : (x : M) → V x) (hτ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F τ) x)
-        → TensorialAt I F (λ x'. deriv_metric_tensor_aux x' τ x) x
-    unfolding ContinuousLinearMap.smul_right DFunLike.coe LinearMap.smul_right Set ◌∈ᵖ◌
-    tensorial_deriv_metric_tensor_aux₁ {x} τ hτ =
-        let c = is_covariant_derivative_on cov in
-        let A = deriv_metric_tensor_aux_apply in
-        let d = inner-add_left ⦃ip𝕜E = ipV x⦄ in
-        let s = Real.inner-smul_left ⦃ipF = ipV x⦄ in
-        TensorialAt.intro
-          (λ f σ h p. ContinuousLinearMap.ext λ X.
-            A _ τ x X
-            ∙ ap₂ ◌-◌
-                (ap₂ ◌-◌
-                  (ap (λ L. ⟦ L ⟧ X)
-                      (ap (λ g. mvfderiv I g x)
-                          (fun_ext λ y. Real.inner-smul_left ⦃ipF = ipV y⦄ _ _ _)
-                        ∙ mvfderiv-fun-mul h (MDifferentiableAt.inner_bundle p hτ))
-                    ∙ add_apply (f x • mvfderiv I (λ y. ⟪ σ y ， τ y ⟫_⟨ ℝ ⟩) x)
-                        (⟪ σ x ， τ x ⟫_⟨ ℝ ⟩ • mvfderiv I f x) X
-                    ∙ ap₂ ◌+◌ (smul-eq-mul _ _) (smul-eq-mul _ _))
-                  (ap (λ L. ⟪ ⟦ L ⟧ X ， τ x ⟫_⟨ ℝ ⟩) (IsCovariantDerivativeOn.leibniz c p h in_true)
-                    ∙ d _ _ _
-                    ∙ ap₂ ◌+◌ (s _ _ _) (s _ _ _)))
-                (s _ _ _)
-            ∙ r _ _ _ _ _ _
-            ∙ sym (smul-eq-mul _ _ ∙ ap (f x *◌) (A σ τ x X)))
-          λ σ t p q. ContinuousLinearMap.ext λ X.
-            A _ τ x X
-            ∙ ap₂ ◌-◌
-                (ap₂ ◌-◌
-                  (ap (λ L. ⟦ L ⟧ X)
-                    (ap (λ g. mvfderiv I g x) (fun_ext λ y. inner-add_left ⦃ip𝕜E = ipV y⦄ _ _ _)
-                      ∙ mvfderiv-fun-add (MDifferentiableAt.inner_bundle p hτ)
-                          (MDifferentiableAt.inner_bundle q hτ)))
-                  (ap (λ L. ⟪ ⟦ L ⟧ X ， τ x ⟫_⟨ ℝ ⟩) (IsCovariantDerivativeOn.add c p q in_true)
-                    ∙ d _ _ _))
-                (d _ _ _)
-            ∙ ap₂ ◌-◌ (add-sub-add_comm _ _ _ _) refl
-            ∙ add-sub-add_comm _ _ _ _
-            ∙ sym (ap₂ ◌+◌ (A σ τ x X) (A t τ x X))
-      where
-        r : (k e b g m n : ℝ) → k * e + g * b - (k * m + b * g) - k * n ≡ k * (e - m - n)
-        r k e b g m n = by_ring (reify terms) tt
-
-    pub tensorial_deriv_metric_tensor_aux₂ :
-        ⦃vbF : VectorBundle ℝ F V⦄ ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ {x : M}
-        (σ : (x : M) → V x) (hσ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F σ) x)
-        → TensorialAt I F (λ x'. deriv_metric_tensor_aux σ x' x) x
-    unfolding ContinuousLinearMap.smul_right DFunLike.coe
-    tensorial_deriv_metric_tensor_aux₂ {x} σ hσ =
-        let d = deriv_metric_tensor_aux_apply σ in
-        let c = is_covariant_derivative_on cov in
-        let k = inner-smul_right {E = V x} in
-        let j = inner-add_right {E = V x} in
-        TensorialAt.intro
-          (λ f τ hf hτ. ContinuousLinearMap.ext λ X.
-            d _ x X
-            ∙ s
-                (DFunLike.congr_fun
-                  (ap (λ h. mvfderiv I h x) (fun_ext λ y. inner-smul_right (σ y) (τ y) (f y))
-                    ∙ mvfderiv-fun-mul hf (MDifferentiableAt.inner_bundle hσ hτ))
-                  X)
-                (k _ _ _)
-                (ap (λ w. ⟪ σ x ， w ⟫_⟨ ℝ ⟩)
-                    (DFunLike.congr_fun (IsCovariantDerivativeOn.leibniz c hτ hf (Set.mem-univ x))
-                      X)
-                  ∙ j _ _ _
-                  ∙ ap₂ ◌+◌ (k _ _ _) (k _ _ _))
-            ∙ sym (ap (f x •◌) (d τ x X)))
-          λ τ τ' hτ hτ'. ContinuousLinearMap.ext λ X.
-            d _ x X
-            ∙ t
-                (DFunLike.congr_fun
-                  (ap (λ h. mvfderiv I h x) (fun_ext λ y. inner-add_right (σ y) (τ y) (τ' y))
-                    ∙ mvfderiv-fun-add (MDifferentiableAt.inner_bundle hσ hτ)
-                        (MDifferentiableAt.inner_bundle hσ hτ'))
-                  X)
-                (j _ _ _)
-                (ap (λ w. ⟪ σ x ， w ⟫_⟨ ℝ ⟩)
-                    (DFunLike.congr_fun (IsCovariantDerivativeOn.add c hτ hτ' (Set.mem-univ x)) X)
-                  ∙ j _ _ _)
-            ∙ sym (ap₂ ◌+◌ (d τ x X) (d τ' x X))
-      where
-        s : {a b c u v p q g y : ℝ}
-            → a ≡ y • u + g • v
-            → b ≡ y * p
-            → c ≡ y * q + v * g
-            → a - b - c ≡ y • (u - p - q)
-        s h k l = simp (h, k, l, smul-eq-mul) (by_ring (reify terms) tt)
-
-        t : {a b c u v p q r w : ℝ}
-            → a ≡ u + v
-            → b ≡ p + q
-            → c ≡ r + w
-            → a - b - c ≡ u - p - r + (v - q - w)
-        t h k l = rw (h, k, l) (by_ring (reify terms) tt)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₃}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₄}
-      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {V : M → Type ℓ₅}
-      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
-      ⦃gV : (x : M) → NormedAddCommGroup (V x)⦄ ⦃ipV : (x : M) → InnerProductSpace ℝ (V x)⦄
-      ⦃fbFV : FiberBundle F V⦄ {I : ModelWithCorners ℝ E H} where
-    -- The tensor (X, σ, τ) ↦ X g(σ, τ) - g(∇_X σ, τ) - g(σ, ∇_X τ) defining when a connection
-    -- ∇ on a Riemannian bundle `(M, V)` is compatible with the metric `g`.
-    unfoldable pub deriv_metric_tensor :
-        (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄ ⦃fdF : FiniteDimensional ℝ F⦄
-        ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
+    -- The torsion tensor of a covariant derivative on the tangent bundle of a manifold.
+    unfoldable pub torsion :
+        ⦃manI : IsManifold I (# 2) M⦄ (cov : CovariantDerivative I E λ (a : M). TangentSpace I a)
         (x : M)
-        → V x →L⟨ ℝ ⟩ V x →L⟨ ℝ ⟩ TangentSpace I x →L⟨ ℝ ⟩ ℝ
-    deriv_metric_tensor cov x =
-        TensorialAt.mk_hom₂ (λ x₁ x₂. deriv_metric_tensor_aux I cov x₁ x₂ x) x
-          (tensorial_deriv_metric_tensor_aux₁ I cov) (tensorial_deriv_metric_tensor_aux₂ I cov)
+        → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x
+    torsion cov x = IsCovariantDerivativeOn.torsion (is_covariant_derivative_on cov) x
 
-    pub deriv_metric_tensor_apply :
-        {σ τ : (x : M) → V x} (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄
-        ⦃fdF : FiniteDimensional ℝ F⦄ ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄
-        {X : (x : M) → TangentSpace I x} ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ (x : M)
-        (hσ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F σ) x)
-        (hτ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F τ) x)
-        → ⟦ ⟦ ⟦ deriv_metric_tensor cov x ⟧ (σ x) ⟧ (τ x) ⟧ (X x)
-          ≡ ⟦ mvfderiv I (λ x. ⟪ σ x ， τ x ⟫_⟨ ℝ ⟩) x ⟧ (X x)
-            - ⟪ ⟦ cov.to_fun σ x ⟧ (X x) ， τ x ⟫_⟨ ℝ ⟩
-            - ⟪ σ x ， ⟦ cov.to_fun τ x ⟧ (X x) ⟫_⟨ ℝ ⟩
-    unfolding deriv_metric_tensor
-    deriv_metric_tensor_apply {σ} {τ} cov {X} x hσ hτ =
-        ap (λ f. ⟦ f ⟧ (X x))
-          (TensorialAt.mk_hom₂_apply (tensorial_deriv_metric_tensor_aux₁ I cov)
-            (tensorial_deriv_metric_tensor_aux₂ I cov) hσ hτ)
-        ∙ deriv_metric_tensor_aux_apply I cov σ τ (X x)
+    pub torsion_apply :
+        {x : M} ⦃manI : IsManifold I (# 2) M⦄
+        (cov : CovariantDerivative I E λ (a : M). TangentSpace I a)
+        {X Y : (x : M) → TangentSpace I x}
+        (hX : MDifferentiableAt I (ModelWithCorners.tangent I) (T% E X) x)
+        (hY : MDifferentiableAt I (ModelWithCorners.tangent I) (T% E Y) x)
+        → ⟦ ⟦ torsion cov x ⟧ (X x) ⟧ (Y x)
+          ≡ ⟦ cov.to_fun Y x ⟧ (X x) - ⟦ cov.to_fun X x ⟧ (Y x) - VectorField.mlie_bracket I X Y x
+    unfolding torsion
+    torsion_apply cov hX hY =
+        IsCovariantDerivativeOn.torsion_apply (is_covariant_derivative_on cov) hX hY
 
-    pub deriv_metric_tensor_apply_eq-extend :
-        (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄ ⦃fdF : FiniteDimensional ℝ F⦄
-        ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ {x : M}
-        ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ (X₀ : TangentSpace I x) (σ₀ τ₀ : V x)
-        → ⟦ ⟦ ⟦ deriv_metric_tensor cov x ⟧ σ₀ ⟧ τ₀ ⟧ X₀
-          ≡ ⟦ mvfderiv I
-                (λ x'.
-                  ⟪ FiberBundle.extend F {E = V} σ₀ x' ， FiberBundle.extend F {E = V} τ₀ x' ⟫_⟨ ℝ ⟩)
-                x ⟧
-              X₀
-            - ⟪ ⟦ cov.to_fun (FiberBundle.extend F σ₀) x ⟧ X₀ ， τ₀ ⟫_⟨ ℝ ⟩
-            - ⟪ σ₀ ， ⟦ cov.to_fun (FiberBundle.extend F τ₀) x ⟧ X₀ ⟫_⟨ ℝ ⟩
-    unfolding deriv_metric_tensor DFunLike.coe IsBilinearMap.to_linear_map IsLinearMap.mk'
-        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_continuous_bilinear_map
-        LinearMap.to_continuous_linear_map TensorialAt.mk_hom₂
-    deriv_metric_tensor_apply_eq-extend cov X₀ σ₀ τ₀ =
-        simp (deriv_metric_tensor_aux_apply _, FiberBundle.extend_apply_self _)
+    pub torsion_apply_eq-extend :
+        {x : M} ⦃manI : IsManifold I (# 2) M⦄
+        (cov : CovariantDerivative I E λ (a : M). TangentSpace I a) (X₀ Y₀ : TangentSpace I x)
+        → ⟦ ⟦ torsion cov x ⟧ X₀ ⟧ Y₀
+          ≡ ⟦ cov.to_fun (FiberBundle.extend E {E = λ a. TangentSpace I a} Y₀) x ⟧
+              (FiberBundle.extend E {E = λ a. TangentSpace I a} X₀ x)
+            - ⟦ cov.to_fun (FiberBundle.extend E {E = λ a. TangentSpace I a} X₀) x ⟧
+                (FiberBundle.extend E {E = λ a. TangentSpace I a} Y₀ x)
+            - VectorField.mlie_bracket I
+                (FiberBundle.extend E {E = λ a. TangentSpace I a} X₀)
+                (FiberBundle.extend E {E = λ a. TangentSpace I a} Y₀)
+                x
+    unfolding torsion IsCovariantDerivativeOn.torsion IsCovariantDerivativeOn.torsion_aux
+    torsion_apply_eq-extend {x} cov X₀ Y₀ =
+        let h = is_covariant_derivative_on cov in
+        TensorialAt.mk_hom₂_apply_eq-extend
+          (λ τ _. IsCovariantDerivativeOn.torsion_aux_tensorial₁ h x τ)
+          (λ σ _. IsCovariantDerivativeOn.torsion_aux_tensorial₂ h x σ) X₀ Y₀
 
-    unfoldable pub IsMetricCompatibleᵖ :
-        (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄ ⦃fdF : FiniteDimensional ℝ F⦄
-        ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-        → Ω
-    IsMetricCompatibleᵖ cov = deriv_metric_tensor cov ≡ᵖ 𝟘
+    pub torsion_self :
+        {x : M} ⦃manI : IsManifold I (# 2) M⦄
+        (cov : CovariantDerivative I E λ (a : M). TangentSpace I a) (X₀ : TangentSpace I x)
+        → ⟦ ⟦ torsion cov x ⟧ X₀ ⟧ X₀ ≡ 𝟘
+    unfolding torsion
+    torsion_self cov X₀ = IsCovariantDerivativeOn.torsion_self (is_covariant_derivative_on cov) X₀
 
-    -- Predicate saying that a connection ∇ on a Riemannian bundle `(V, g)` is compatible with the
-    -- ambient metric, i.e. for all differentiable vector fields `X` on `M` and sections `σ` and `τ`
-    -- of `V`, we have X ⟨σ, τ⟩ = ⟨∇_X σ, τ⟩ + ⟨σ, ∇_X τ⟩.
-    abbrev pub IsMetricCompatible :
-        (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄ ⦃fdF : FiniteDimensional ℝ F⦄
-        ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄ ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄
-        → Type 0
-    IsMetricCompatible cov = El (IsMetricCompatibleᵖ cov)
+    pub torsion_antisymm :
+        {x : M} ⦃manI : IsManifold I (# 2) M⦄
+        (cov : CovariantDerivative I E λ (a : M). TangentSpace I a) (X₀ Y₀ : TangentSpace I x)
+        → ⟦ ⟦ torsion cov x ⟧ X₀ ⟧ Y₀ ≡ - ⟦ ⟦ torsion cov x ⟧ Y₀ ⟧ X₀
+    unfolding torsion
+    torsion_antisymm cov X₀ Y₀ =
+        IsCovariantDerivativeOn.torsion_antisymm (is_covariant_derivative_on cov) X₀ Y₀
 
-  pub mod IsMetricCompatible where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃nE : NormedSpace ℝ E⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₃}
-        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₄}
-        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ where
-      mod _ {ℓ₅} {V : M → Type ℓ₅} ⦃cV : (a : M) → Coded (V a)⦄
-          ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → NormedAddCommGroup (V x)⦄
-          ⦃ipV : (x : M) → InnerProductSpace ℝ (V x)⦄ ⦃fbFV : FiberBundle F V⦄
-          ⦃vbF : VectorBundle ℝ F V⦄ ⦃fdF : FiniteDimensional ℝ F⦄ {I : ModelWithCorners ℝ E H}
-          {cov : CovariantDerivative I F V} ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄
-          ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ where
-        pub fold : (h : deriv_metric_tensor cov ≡ 𝟘) → IsMetricCompatible cov
-        unfolding IsMetricCompatibleᵖ
-        fold h = in_eq h
+    pub torsion-eq-zero_iff :
+        ⦃manI : IsManifold I (# 2) M⦄ (cov : CovariantDerivative I E λ (a : M). TangentSpace I a)
+        → torsion cov ≡ 𝟘 ↔ (
+            (X Y : (x : M) → TangentSpace I x) (x : M)
+            → MDifferentiableAt I (ModelWithCorners.tangent I) (T% E X) x
+            → MDifferentiableAt I (ModelWithCorners.tangent I) (T% E Y) x
+            → ⟦ cov.to_fun Y x ⟧ (X x) - ⟦ cov.to_fun X x ⟧ (Y x)
+              ≡ VectorField.mlie_bracket I X Y x)
+    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+    torsion-eq-zero_iff cov =
+        (λ h X Y x.
+            let instance ix = TangentSpace.add_comm_group I x in
+            let instance ix' = TangentSpace.has_module I x in
+            λ hX hY.
+              sub-eq_iff_eq-add'.0 (
+                sym (torsion_apply _ hX hY)
+                ∙ ap (λ t. ⟦ ⟦ t x ⟧ (X x) ⟧ (Y x)) h
+                ∙ ap (λ f. ⟦ f ⟧ (Y x))
+                    (zero_apply
+                      ⦃i = ContinuousLinearMap.is_zero_apply
+                        {M₂ = TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x}⦄
+                      (X x))
+                ∙ zero_apply (Y x))
+              ∙ add-zero _,
+          λ h. fun_ext λ x.
+            let instance ix = TangentSpace.add_comm_group I x in
+            let instance ix' = TangentSpace.has_module I x in
+            ContinuousLinearMap.ext λ u. ContinuousLinearMap.ext λ v.
+              torsion_apply_eq-extend cov u v
+              ∙ ap₂ ◌-◌
+                  (h _ _ x
+                    (FiberBundle.MDifferentiableAt-extend I E ⦃fbFV = TangentSpace.fiber_bundle⦄ u)
+                    (FiberBundle.MDifferentiableAt-extend I E ⦃fbFV = TangentSpace.fiber_bundle⦄ v))
+                  refl
+              ∙ sub_self _
+              ∙ sym (
+                  ap (λ f. ⟦ f ⟧ v)
+                    (zero_apply
+                      ⦃i = ContinuousLinearMap.is_zero_apply
+                        {M₂ = TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I x} {σ₁₂ = RingHom.id 𝕜}⦄
+                      u)
+                  ∙ zero_apply v))
 
-        pub «unfold» : (h : IsMetricCompatible cov) → deriv_metric_tensor cov ≡ 𝟘
-        unfolding IsMetricCompatibleᵖ
-        «unfold» h = dec h
-
-        pub mvfderiv-inner-eq :
-            (hcov : IsMetricCompatible cov) {x : M} (X : (x : M) → TangentSpace I x)
-            {σ τ : (x : M) → V x}
-            (hσ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F σ) x)
-            (hτ : MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F τ) x)
-            → ⟦ mvfderiv I (λ x. ⟪ σ x ， τ x ⟫_⟨ ℝ ⟩) x ⟧ (X x)
-              ≡ ⟪ ⟦ cov.to_fun σ x ⟧ (X x) ， τ x ⟫_⟨ ℝ ⟩ + ⟪ σ x ， ⟦ cov.to_fun τ x ⟧ (X x) ⟫_⟨ ℝ ⟩
-        mvfderiv-inner-eq hcov {x} X {σ} {τ} hσ hτ = k _ _ _ (
-            sym (deriv_metric_tensor_apply cov {X = X} x hσ hτ)
-            ∙ let g0 : (V x →L⟨ ℝ ⟩ V x →L⟨ ℝ ⟩ TangentSpace I x →L⟨ ℝ ⟩ ℝ) → ℝ =
-                λ f. ⟦ ⟦ ⟦ f ⟧ (σ x) ⟧ (τ x) ⟧ (X x) in
-              ap g0 (fun_ext⁻ («unfold» hcov) x)
-              ∙ let g : (V x →L⟨ ℝ ⟩ TangentSpace I x →L⟨ ℝ ⟩ ℝ) → ℝ = λ f. ⟦ ⟦ f ⟧ (τ x) ⟧ (X x) in
-                let h : (TangentSpace I x →L⟨ ℝ ⟩ ℝ) → ℝ = λ f. ⟦ f ⟧ (X x) in
-                ap g (zero_apply (σ x)) ∙ ap h (zero_apply (τ x)) ∙ zero_apply (X x))
-          where
-            k : (a b c : ℝ) → a - b - c ≡ 𝟘 → a ≡ b + c
-            k a b c e = ring_using (in_ring ℝ ⨾ e) (reify terms) found tt
-
-      pub iff {ℓ₅} :
-          {V : M → Type ℓ₅} ⦃cV : (a : M) → Coded (V a)⦄
-          ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃gV : (x : M) → NormedAddCommGroup (V x)⦄
-          ⦃ipV : (x : M) → InnerProductSpace ℝ (V x)⦄ ⦃fbFV : FiberBundle F V⦄
-          {I : ModelWithCorners ℝ E H} (cov : CovariantDerivative I F V) ⦃vbF : VectorBundle ℝ F V⦄
-          ⦃fdF : FiniteDimensional ℝ F⦄ ⦃cmdrbI : IsContMDiffRiemannianBundle I 𝟙 F V⦄
-          ⦃cmdvbF : ContMDiffVectorBundle 𝟙 F V I⦄ ⦃manI : IsManifold I 𝟙 M⦄
-          → IsMetricCompatible cov ↔ (
-              (x : M) (X : (x : M) → TangentSpace I x) (σ τ : (x : M) → V x)
-              → MDifferentiableAt I (ModelWithCorners.tangent I) (T% E X) x
-              → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F σ) x
-              → MDifferentiableAt I (ModelWithCorners.prod I (𝓘 ℝ F)) (T% F τ) x
-              → ⟦ mvfderiv I (λ x. ⟪ σ x ， τ x ⟫_⟨ ℝ ⟩) x ⟧ (X x)
-                ≡ ⟪ ⟦ cov.to_fun σ x ⟧ (X x) ， τ x ⟫_⟨ ℝ ⟩
-                  + ⟪ σ x ， ⟦ cov.to_fun τ x ⟧ (X x) ⟫_⟨ ℝ ⟩)
-      iff {V} {I} cov = (λ hcov x X σ τ _. mvfderiv-inner-eq hcov X,
-          λ h. fold (
-            fun_ext λ x.
-              Injective.unfold (VectorBundle.Injective-eval-MDifferentiableAt-sec I F V _ x) _ _ (
-                fun_ext λ σ. fun_ext λ hσ.
-                  Injective.unfold (VectorBundle.Injective-eval-MDifferentiableAt-sec I F V _ x) _ _
-                    (fun_ext λ τ. fun_ext λ hτ.
-                      Injective.unfold
-                        (VectorBundle.Injective-eval-MDifferentiableAt-sec I E (TangentSpace I) ℝ x)
-                        _ _
-                        (fun_ext λ X. fun_ext λ hX.
-                          deriv_metric_tensor_apply cov {X = X} x hσ hτ
-                          ∙ sub-sub _ _ _
-                          ∙ sub-eq-zero_of_eq (h x X σ τ hX hσ hτ)
-                          ∙ sym (
-                              ap
-                                (λ f.
-                                  ⟦◌⟧ {F = TangentSpace I x →L⟨ ℝ ⟩ ℝ}
-                                    (⟦◌⟧ {F = V x →L⟨ ℝ ⟩ (TangentSpace I x →L⟨ ℝ ⟩ ℝ)} f (τ x))
-                                    (X x))
-                                (zero_apply (σ x))
-                              ∙ ap (λ f. ⟦◌⟧ {F = TangentSpace I x →L⟨ ℝ ⟩ ℝ} f (X x))
-                                  (zero_apply (τ x))
-                              ∙ zero_apply (X x)))))))
+-- ── rulesets
+pub ruleset simps = (IsCovariantDerivativeOn.torsion_self, CovariantDerivative.torsion_self)

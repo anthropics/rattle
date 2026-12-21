@@ -5,602 +5,463 @@
 --
 -- Casts for `mathlib.AlgebraicGeometry.Spec`.
 
-use mathlib.Algebra.Category.Ring.Basic as CategoryRing
 from mathlib.Algebra.Category.Ring.Basic use
-    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded
-use mathlib.Algebra.Ring.Defs.CommRing
-from mathlib.Basic.FunLike.Basic use DFunLike, FunLike
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization
-from mathlib.Instances.Parts.Commutative use localizations, ring_categories, ring_homs, semirings
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded, CommRingCat-carrier-type,
+    CommRingCat-carrier-unwrap-cast, CommRingCat-carrier-wrap-cast, CommRingCat-category,
+    CommRingCat-coded, CommRingCat-comm_ring, CommRingCat-comm_ring_obj_forget_ring_hom_carrier,
+    CommRingCat-concrete_category
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+use mathlib.Algebra.Group.Defs as AlgebraGroup
+from mathlib.Instances.Parts.Algebra use actions, rings
 from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddMonoid, AddMonoid-to_zero, Algebra, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, Monoid, Monoid-to_mul_action, NPow,
-    NSMul, NSMul-to_smul, Nat-has_add, NonAssocSemiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, algebra_map, ◌→+*◌
+    AddCommGroup, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup, AddMonoid, AddMonoid-to_add,
+    AddMonoid-to_zero, AddSemigroup-to_add, AddZero-to_zero, CommRing, CommRing-to_comm_semiring,
+    CommSemiring, DistribMulAction, Int-has_nat_cast, Module, Monoid, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulAction, MulOne-to_one, NPow,
+    NSMul, NSMul-to_smul, Nat-has_add, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_non_assoc_semiring, NonAssocSemiring, NonUnitalNonAssocSemiring, Ring,
+    Ring-to_add_comm_group, RingHom-coded, RingHom-fun_like, Semigroup-to_mul, SemigroupAction,
+    Semiring, SubNegMonoid, SubNegMonoid-to_neg, ZSMul, ZSMul-to_smul
 from mathlib.Prelude.Base use
-    Add, Mul, NatCast, One, Zero, nat_cast, ⇓, 𝟘, 𝟙, ↥₁◌, ◌*⟬◌⟭◌, ◌+⟬◌⟭◌, ◌•⟬◌⟭◌, ⟨◌⟩
-from mathlib.Prelude.Category use Quiver-Hom-unwrap-cast, ◌⟶◌
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
-from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum
-use mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum
-
-pub mod CommRingCat where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use of
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap·
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, prime_compl
-
-pub mod Localization where
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime
-
-pub mod NonAssocSemiring where
-  pub from mathlib.AlgebraicGeometry.SpecCastsAtPrimeBasic.NonAssocSemiring use
-      via_prime_compl_at_prime
-
-pub mod OreLocalization where
-  pub from mathlib.RingTheory.OreLocalization.Ring.OreLocalization use comm_ring, semiring
-
-pub mod Semiring where
-  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
-
-pub mod CommRingCat where
-  pub carrier-cast_prime_compl-is_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} (c : a ⟶ b) (d : PrimeSpectrum (↥₁ b))
-      → Ideal.IsPrime (PrimeSpectrum.comap (Hom.hom (⇓ c)) d).as_ideal
-  carrier-cast_prime_compl-is_prime c d = (PrimeSpectrum.comap (Hom.hom (⇓ c)) d).is_prime
-
-  pub carrier-cast_prime_compl-comap-IsPrime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      → Ideal.IsPrime (Ideal.comap· (Hom.hom (⇓ c)) d.as_ideal)
-  unfolding PrimeSpectrum.comap
-  carrier-cast_prime_compl-comap-IsPrime {c} {d} = (PrimeSpectrum.comap (Hom.hom (⇓ c)) d).is_prime
-
-  unfoldable abbrev pub carrier-cast_prime_compl {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : Localization.AtPrime
-        (Ideal.comap· (Hom.hom (⇓ c)) d.as_ideal)
-        ⦃hp = carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-      → let instance id = carrier-cast_prime_compl-is_prime c d in
-        ↥₁ (of ⟨ Localization.AtPrime (PrimeSpectrum.comap (Hom.hom (⇓ c)) d).as_ideal ⟩)
-  unfolding CommRingCat-carrier PrimeSpectrum.comap
-  carrier-cast_prime_compl x = x
-
-pub mod Localization where
-  pub mod AtPrime where
-    unfoldable abbrev pub cast_prime_spectrum_comap {ℓ} :
-        {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-        (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-          ↥₁ (
-            CommRingCat.of
-              ⟨ AtPrime (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩))
-        → AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄
-    unfolding CommRingCat-carrier PrimeSpectrum.comap
-    cast_prime_spectrum_comap x = x
-
-pub mod NSMul where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        NSMul (
-          ↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩)))
-      → NSMul (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    nsmul = λ a a''.
-        Localization.AtPrime.cast_prime_spectrum_comap {c = c} {d = d}
-          (x.nsmul a (CommRingCat.carrier-cast_prime_compl {c = c} {d = d} a''));
-  }
-
-pub mod Zero where
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Zero (
-          ↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩)))
-      → Zero (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap_at_prime x = record {
-    zero = Localization.AtPrime.cast_prime_spectrum_comap (𝟘 ⦃i = x⦄);
-  }
-
-pub mod Add where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Add (
-          ↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩)))
-      → Add (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    add = λ a a''. Localization.AtPrime.cast_prime_spectrum_comap {c = c} {d = d} (
-        CommRingCat.carrier-cast_prime_compl {c = c} {d = d} a
-        +⟬ x ⟭ CommRingCat.carrier-cast_prime_compl {c = c} {d = d} a'');
-  }
-
-pub mod AddMonoid where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        AddMonoid (
-          ↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩)))
-      → AddMonoid (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    to_zero = Zero.via_comap_at_prime {c = c} {d = d} x.to_zero;
-    to_add = Add.via_comap {c = c} {d = d} x.to_add;
-    add_assoc' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.add_assoc';
-    zero_add' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.zero_add';
-    add_zero' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.add_zero';
-    to_nsmul = NSMul.via_comap {c = c} {d = d} x.to_nsmul;
-    nsmul_zero' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.nsmul_zero';
-    nsmul_succ' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.nsmul_succ';
-  }
-
-pub mod NonAssocSemiring where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        NonAssocSemiring (
-          ↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩)))
-      → NonAssocSemiring (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    to_non_unital_non_assoc_semiring = record {
-      to_add_comm_monoid = record {
-        to_add_monoid =
-            AddMonoid.via_comap {c = c} {d = d}
-              x.to_non_unital_non_assoc_semiring.to_add_comm_monoid.to_add_monoid;
-        add_comm' =
-            unfold CommRingCat-carrier PrimeSpectrum.comap in
-            x.to_non_unital_non_assoc_semiring.to_add_comm_monoid.add_comm';
-      };
-      to_mul = record {
-        mul = λ a a''. Localization.AtPrime.cast_prime_spectrum_comap {c = c} {d = d} (
-            CommRingCat.carrier-cast_prime_compl {c = c} {d = d} a
-            *⟬ x.to_non_unital_non_assoc_semiring.to_mul ⟭
-              CommRingCat.carrier-cast_prime_compl {c = c} {d = d} a'');
-      };
-      left_distrib' =
-          unfold CommRingCat-carrier PrimeSpectrum.comap in
-          x.to_non_unital_non_assoc_semiring.left_distrib';
-      right_distrib' =
-          unfold CommRingCat-carrier PrimeSpectrum.comap in
-          x.to_non_unital_non_assoc_semiring.right_distrib';
-      zero_mul' =
-          unfold CommRingCat-carrier PrimeSpectrum.comap in
-          x.to_non_unital_non_assoc_semiring.zero_mul';
-      mul_zero' =
-          unfold CommRingCat-carrier PrimeSpectrum.comap in
-          x.to_non_unital_non_assoc_semiring.mul_zero';
-    };
-    to_one = record {
-      one = Localization.AtPrime.cast_prime_spectrum_comap {c = c} {d = d} (𝟙 ⦃i = x.to_one⦄);
-    };
-    one_mul' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.one_mul';
-    mul_one' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.mul_one';
-    to_nat_cast = record {
-      nat_cast = λ a.
-          Localization.AtPrime.cast_prime_spectrum_comap {c = c} {d = d}
-            (nat_cast ⦃i = x.to_nat_cast⦄ a);
-    };
-    nat_cast_zero' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.nat_cast_zero';
-    nat_cast_succ' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.nat_cast_succ';
-  }
-
-pub mod RingHom where
-  unfoldable abbrev pub cast_localization_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {c = c} {d = d} in
-        let instance j = d.is_prime in
-        Localization.AtPrime (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-        →+* Localization.AtPrime d.as_ideal)
-      → let instance id = d.is_prime in
-        let instance j = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        ◌→+*◌
-          (Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {c = c} {d = d}⦄)
-          ⦃sα = NonAssocSemiring.via_comap {c = c} {d = d} Semiring.to_non_assoc_semiring⦄
-          (Localization.AtPrime d.as_ideal)
-          ⦃sβ = NonAssocSemiring.via_prime_compl_at_prime {b = d} (
-            Semiring.to_non_assoc_semiring
-              ⦃i = (CommRing.to_comm_semiring
-                {α = ↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)}
-                ⦃s = CategoryRing.CommRingCat-comm_ring (record {
-                  carrier = ⟨ Localization.AtPrime d.as_ideal ⟩;
-                  comm_ring = OreLocalization.comm_ring;
-                })⦄).to_semiring⦄)⦄
-  unfolding CommRingCat-carrier PrimeSpectrum.comap
-  cast_localization_comap x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_localization_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = d.is_prime in
-        let instance j = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        ◌→+*◌
-          (Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {c = c} {d = d}⦄)
-          ⦃sα = NonAssocSemiring.via_comap {c = c} {d = d} Semiring.to_non_assoc_semiring⦄
-          (Localization.AtPrime d.as_ideal)
-          ⦃sβ = NonAssocSemiring.via_prime_compl_at_prime {b = d} (
-            Semiring.to_non_assoc_semiring
-              ⦃i = (CommRing.to_comm_semiring
-                {α = ↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)}
-                ⦃s = CategoryRing.CommRingCat-comm_ring (record {
-                  carrier = ⟨ Localization.AtPrime d.as_ideal ⟩;
-                  comm_ring = OreLocalization.comm_ring;
-                })⦄).to_semiring⦄)⦄)
-      → let instance id = d.is_prime in
-        let instance j = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        ◌→+*◌
-          (↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩))
-          ⦃sα = Semiring.to_non_assoc_semiring⦄
-          (↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩))
-          ⦃sβ = Semiring.to_non_assoc_semiring
-            ⦃i = (CommRing.to_comm_semiring
-              {α = ↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)}
-              ⦃s = CategoryRing.CommRingCat-comm_ring (record {
-                carrier = ⟨ Localization.AtPrime d.as_ideal ⟩;
-                comm_ring = OreLocalization.comm_ring;
-              })⦄).to_semiring⦄⦄
-  unfolding CommRingCat-carrier PrimeSpectrum.comap
-  cast_localization_comap x = x
-
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = d.is_prime in
-        let instance j = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        FunLike
-          (◌→+*◌
-            (↥₁ (
-              CommRingCat.of
-                ⟨ Localization.AtPrime
-                  (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩))
-            ⦃sα = Semiring.to_non_assoc_semiring⦄
-            (↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩))
-            ⦃sβ = Semiring.to_non_assoc_semiring
-              ⦃i = (CommRing.to_comm_semiring
-                {α = ↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)}
-                ⦃s = CategoryRing.CommRingCat-comm_ring (record {
-                  carrier = ⟨ Localization.AtPrime d.as_ideal ⟩;
-                  comm_ring = OreLocalization.comm_ring;
-                })⦄).to_semiring⦄⦄)
-          (↥₁ (
-            CommRingCat.of
-              ⟨ Localization.AtPrime
-                (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal ⟩))
-          (↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)))
-      → let instance id = d.is_prime in
-        let instance j = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {c = c} {d = d} in
-        let instance k = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        DFunLike
-          (◌→+*◌
-            (Localization.AtPrime (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal))
-            ⦃sα = NonAssocSemiring.via_comap {c = c} {d = d} Semiring.to_non_assoc_semiring⦄
-            (Localization.AtPrime d.as_ideal)
-            ⦃sβ = NonAssocSemiring.via_prime_compl_at_prime {b = d} (
-              Semiring.to_non_assoc_semiring
-                ⦃i = (CommRing.to_comm_semiring
-                  {α = ↥₁ (CommRingCat.of ⟨ Localization.AtPrime d.as_ideal ⟩)}
-                  ⦃s = CategoryRing.CommRingCat-comm_ring (record {
-                    carrier = ⟨ Localization.AtPrime d.as_ideal ⟩;
-                    comm_ring = OreLocalization.comm_ring;
-                  })⦄).to_semiring⦄)⦄)
-          (Localization.AtPrime (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal))
-          λ _. Localization.AtPrime d.as_ideal
-  via_comap_at_prime {c} {d} x = record {
-    coe' = λ a i. ⇓ (
-        x.coe' (cast_localization_comap {c = c} {d = d} a)
-          (CommRingCat.carrier-cast_prime_compl {c = c} {d = d} i));
-    coe_injective' = unfold CommRingCat-carrier PrimeSpectrum.comap in x.coe_injective';
-  }
-
-pub mod Localization where
-  pub mod AtPrime where
-    unfoldable abbrev pub cast_comap {ℓ} :
-        {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-        (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a))
-        → AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄
-    unfolding PrimeSpectrum.comap
-    cast_comap x = x
+    Add, IntCast, Mul, NatCast, Neg, One, SMul, Sub, Zero, int_cast, nat_cast, ⇑, ⇓, 𝟘, 𝟙, -◌, ↥₁◌,
+    ◌*⟬◌⟭◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•⟬◌⟭◌, ⟨◌⟩
+pub mod CommRing where
+  pub from mathlib.Algebra.Ring.Defs.CommRing use to_comm_semiring
+pub mod Monoid where
+  pub from mathlib.Algebra.Group.Monoid.Monoid use to_semigroup
+pub mod Ring where
+  pub from mathlib.Algebra.Ring.Defs.Ring use to_add_comm_group
 
 pub mod NatCast where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        NatCast (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → NatCast (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap x = record { nat_cast = λ a. Localization.AtPrime.cast_comap (nat_cast ⦃i = x⦄ a) }
-
-pub mod One where
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        One (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → One (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap_at_prime x = record { one = Localization.AtPrime.cast_comap (𝟙 ⦃i = x⦄) }
-
-pub mod OreLocalization where
-  unfoldable abbrev pub cast_at_prime_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : Localization.AtPrime
-        (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-        ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-      → let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        OreLocalization
-          (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-          (↥₁ a)
-  unfolding PrimeSpectrum.comap
-  cast_at_prime_comap x = x
+  abbrev pub via_of_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NatCast (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → NatCast (↥₁ a)
+  via_of_comm_ring_cat x = record { nat_cast = λ a. ⇓ (nat_cast ⦃i = x⦄ a) }
 
 pub mod Mul where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Mul (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → Mul (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    mul = λ a a''. Localization.AtPrime.cast_comap {c = c} {d = d} (
-        OreLocalization.cast_at_prime_comap {c = c} {d = d} a
-        *⟬ x ⟭ OreLocalization.cast_at_prime_comap {c = c} {d = d} a'');
-  }
-
-pub mod NPow where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        NPow (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → NPow (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap x = record {
-    npow = λ a a''.
-        Localization.AtPrime.cast_comap (x.npow a (OreLocalization.cast_at_prime_comap a''));
-  }
-
-pub mod Monoid where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Monoid (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → Monoid (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    to_one = One.via_comap_at_prime {c = c} {d = d} x.to_one;
-    to_mul = Mul.via_comap {c = c} {d = d} x.to_mul;
-    mul_assoc' = unfold PrimeSpectrum.comap in x.mul_assoc';
-    one_mul' = unfold PrimeSpectrum.comap in x.one_mul';
-    mul_one' = unfold PrimeSpectrum.comap in x.mul_one';
-    to_npow = NPow.via_comap {c = c} {d = d} x.to_npow;
-    npow_zero' = unfold PrimeSpectrum.comap in x.npow_zero';
-    npow_succ' = unfold PrimeSpectrum.comap in x.npow_succ';
-  }
-
-pub mod Zero where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Zero (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → Zero (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap x = record { zero = Localization.AtPrime.cast_comap (𝟘 ⦃i = x⦄) }
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Mul (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Mul (↥₁ a)
+  via_of_carrier x = record { mul = λ a a''. ⇓ (⇑ a *⟬ x ⟭ ⇑ a'') }
 
 pub mod Add where
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Add (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → Add (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap_at_prime {c} {d} x = record {
-    add = λ a a''. Localization.AtPrime.cast_comap {c = c} {d = d} (
-        OreLocalization.cast_at_prime_comap {c = c} {d = d} a
-        +⟬ x ⟭ OreLocalization.cast_at_prime_comap {c = c} {d = d} a'');
-  }
+  abbrev pub via_of_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Add (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Add (↥₁ a)
+  via_of_comm_ring_cat x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
 
 pub mod NSMul where
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        NSMul (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → NSMul (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap_at_prime x = record {
-    nsmul = λ a a''.
-        Localization.AtPrime.cast_comap (x.nsmul a (OreLocalization.cast_at_prime_comap a''));
-  }
+  abbrev pub via_of_comm_ring_cat_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NSMul (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → NSMul (↥₁ a)
+  via_of_comm_ring_cat_carrier x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
+
+pub mod Zero where
+  abbrev pub via_of_comm_ring_cat_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Zero (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Zero (↥₁ a)
+  via_of_comm_ring_cat_obj x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
 
 pub mod AddMonoid where
-  abbrev pub via_comap_at_prime {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        AddMonoid (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → AddMonoid (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap_at_prime {c} {d} x = record {
-    to_zero = Zero.via_comap {c = c} {d = d} x.to_zero;
-    to_add = Add.via_comap_at_prime {c = c} {d = d} x.to_add;
-    add_assoc' = unfold PrimeSpectrum.comap in x.add_assoc';
-    zero_add' = unfold PrimeSpectrum.comap in x.zero_add';
-    add_zero' = unfold PrimeSpectrum.comap in x.add_zero';
-    to_nsmul = NSMul.via_comap_at_prime {c = c} {d = d} x.to_nsmul;
-    nsmul_zero' = unfold PrimeSpectrum.comap in x.nsmul_zero';
-    nsmul_succ' = unfold PrimeSpectrum.comap in x.nsmul_succ';
+  abbrev pub via_of_comm_ring_cat_coe {ℓ} :
+      {a : CommRingCat {ℓ}} (x : AddMonoid (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → AddMonoid (↥₁ a)
+  via_of_comm_ring_cat_coe x = record {
+    to_zero = Zero.via_of_comm_ring_cat_obj x.to_zero;
+    to_add = Add.via_of_comm_ring_cat x.to_add;
+    add_assoc' = unfold CommRingCat-carrier in x.add_assoc';
+    zero_add' = unfold CommRingCat-carrier in x.zero_add';
+    add_zero' = unfold CommRingCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_of_comm_ring_cat_carrier x.to_nsmul;
+    nsmul_zero' = unfold CommRingCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold CommRingCat-carrier in x.nsmul_succ';
   }
 
 pub mod AddCommMonoid where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        AddCommMonoid (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → AddCommMonoid (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap x = record {
-    to_add_monoid = AddMonoid.via_comap_at_prime x.to_add_monoid;
-    add_comm' = unfold PrimeSpectrum.comap in x.add_comm';
+  abbrev pub via_comm_ring_cat_of_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : AddCommMonoid (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → AddCommMonoid (↥₁ a)
+  via_comm_ring_cat_of_obj x = record {
+    to_add_monoid = AddMonoid.via_of_comm_ring_cat_coe x.to_add_monoid;
+    add_comm' = unfold CommRingCat-carrier in x.add_comm';
+  }
+
+pub mod NonUnitalNonAssocSemiring where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NonUnitalNonAssocSemiring (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → NonUnitalNonAssocSemiring (↥₁ a)
+  via_of_carrier x = record {
+    to_add_comm_monoid = AddCommMonoid.via_comm_ring_cat_of_obj x.to_add_comm_monoid;
+    to_mul = Mul.via_of_carrier x.to_mul;
+    left_distrib' = unfold CommRingCat-carrier in x.left_distrib';
+    right_distrib' = unfold CommRingCat-carrier in x.right_distrib';
+    zero_mul' = unfold CommRingCat-carrier in x.zero_mul';
+    mul_zero' = unfold CommRingCat-carrier in x.mul_zero';
+  }
+
+pub mod One where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : One (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → One (↥₁ a)
+  via_of_carrier x = record { one = ⇓ (𝟙 ⦃i = x⦄) }
+
+pub mod NonAssocSemiring where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NonAssocSemiring (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → NonAssocSemiring (↥₁ a)
+  via_of_carrier x = record {
+    to_non_unital_non_assoc_semiring =
+        NonUnitalNonAssocSemiring.via_of_carrier x.to_non_unital_non_assoc_semiring;
+    to_one = One.via_of_carrier x.to_one;
+    one_mul' = unfold CommRingCat-carrier in x.one_mul';
+    mul_one' = unfold CommRingCat-carrier in x.mul_one';
+    to_nat_cast = NatCast.via_of_comm_ring_cat x.to_nat_cast;
+    nat_cast_zero' = unfold CommRingCat-carrier in x.nat_cast_zero';
+    nat_cast_succ' = unfold CommRingCat-carrier in x.nat_cast_succ';
+  }
+
+pub mod NPow where
+  abbrev pub via_of_comm_ring_cat_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NPow (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → NPow (↥₁ a)
+  via_of_comm_ring_cat_obj x = record { npow = λ a a''. ⇓ (x.npow a (⇑ a'')) }
+
+pub mod Monoid where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Monoid (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Monoid (↥₁ a)
+  via_of_carrier x = record {
+    to_one = One.via_of_carrier x.to_one;
+    to_mul = Mul.via_of_carrier x.to_mul;
+    mul_assoc' = unfold CommRingCat-carrier in x.mul_assoc';
+    one_mul' = unfold CommRingCat-carrier in x.one_mul';
+    mul_one' = unfold CommRingCat-carrier in x.mul_one';
+    to_npow = NPow.via_of_comm_ring_cat_obj x.to_npow;
+    npow_zero' = unfold CommRingCat-carrier in x.npow_zero';
+    npow_succ' = unfold CommRingCat-carrier in x.npow_succ';
   }
 
 pub mod Semiring where
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Semiring (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → Semiring (
-          Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-  via_comap {c} {d} x = record {
-    to_add_comm_monoid = AddCommMonoid.via_comap {c = c} {d = d} x.to_add_comm_monoid;
-    to_monoid = Monoid.via_comap {c = c} {d = d} x.to_monoid;
-    zero_mul' = unfold PrimeSpectrum.comap in x.zero_mul';
-    mul_zero' = unfold PrimeSpectrum.comap in x.mul_zero';
-    left_distrib' = unfold PrimeSpectrum.comap in x.left_distrib';
-    right_distrib' = unfold PrimeSpectrum.comap in x.right_distrib';
-    to_nat_cast = NatCast.via_comap {c = c} {d = d} x.to_nat_cast;
-    nat_cast_zero' = unfold PrimeSpectrum.comap in x.nat_cast_zero';
-    nat_cast_succ' = unfold PrimeSpectrum.comap in x.nat_cast_succ';
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Semiring (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Semiring (↥₁ a)
+  via_of_carrier x = record {
+    to_add_comm_monoid = AddCommMonoid.via_comm_ring_cat_of_obj x.to_add_comm_monoid;
+    to_monoid = Monoid.via_of_carrier x.to_monoid;
+    zero_mul' = unfold CommRingCat-carrier in x.zero_mul';
+    mul_zero' = unfold CommRingCat-carrier in x.mul_zero';
+    left_distrib' = unfold CommRingCat-carrier in x.left_distrib';
+    right_distrib' = unfold CommRingCat-carrier in x.right_distrib';
+    to_nat_cast = NatCast.via_of_comm_ring_cat x.to_nat_cast;
+    nat_cast_zero' = unfold CommRingCat-carrier in x.nat_cast_zero';
+    nat_cast_succ' = unfold CommRingCat-carrier in x.nat_cast_succ';
   }
 
-pub mod Algebra where
-  unfoldable abbrev pub cast_at_prime_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        ↥₁ a
-        →+* OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a))
-      → let instance id = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {c = c} {d = d} in
-        ◌→+*◌
-          (↥₁ a)
-          (Localization.AtPrime (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal))
-          ⦃sβ = Semiring.to_non_assoc_semiring
-            ⦃i = Semiring.via_comap {c = c} {d = d} OreLocalization.semiring⦄⦄
-  unfolding PrimeSpectrum.comap
-  cast_at_prime_comap x = x
+pub mod CommSemiring where
+  abbrev pub via_coe_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : CommSemiring (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → CommSemiring (↥₁ a)
+  via_coe_comm_ring_cat x = record {
+    to_semiring = Semiring.via_of_carrier x.to_semiring;
+    mul_comm' = unfold CommRingCat-carrier in x.mul_comm';
+  }
 
-  abbrev pub via_comap {ℓ} :
-      {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : PrimeSpectrum (↥₁ b)}
-      (x : let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Algebra (↥₁ a) (
-          OreLocalization
-            (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-            (↥₁ a)))
-      → let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-        Algebra
+pub mod IntCast where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : IntCast (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → IntCast (↥₁ a)
+  via_comm_ring_cat x = record { int_cast = λ a. ⇓ (int_cast ⦃i = x⦄ a) }
+
+pub mod Neg where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Neg (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Neg (↥₁ a)
+  via_comm_ring_cat x = record { neg = λ a. ⇓ (-◌ ⦃i = x⦄ (⇑ a)) }
+
+pub mod Sub where
+  abbrev pub via_comm_ring_cat_forget {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Sub (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Sub (↥₁ a)
+  via_comm_ring_cat_forget x = record { sub = λ a a''. ⇓ (⇑ a -⟬ x ⟭ ⇑ a'') }
+
+pub mod ZSMul where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : ZSMul (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → ZSMul (↥₁ a)
+  via_comm_ring_cat x = record { zsmul = λ a a''. ⇓ (x.zsmul a (⇑ a'')) }
+
+pub mod NatCast where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NatCast (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → NatCast (↥₁ a)
+  via_comm_ring_cat x = record { nat_cast = λ a. ⇓ (nat_cast ⦃i = x⦄ a) }
+
+pub mod Mul where
+  abbrev pub via_comm_ring_cat_forget {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Mul (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Mul (↥₁ a)
+  via_comm_ring_cat_forget x = record { mul = λ a a''. ⇓ (⇑ a *⟬ x ⟭ ⇑ a'') }
+
+pub mod NPow where
+  abbrev pub via_comm_ring_cat_forget_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NPow (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → NPow (↥₁ a)
+  via_comm_ring_cat_forget_obj x = record { npow = λ a a''. ⇓ (x.npow a (⇑ a'')) }
+
+pub mod One where
+  abbrev pub via_comm_ring_cat_forget_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : One (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → One (↥₁ a)
+  via_comm_ring_cat_forget_obj x = record { one = ⇓ (𝟙 ⦃i = x⦄) }
+
+pub mod Monoid where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Monoid (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Monoid (↥₁ a)
+  via_comm_ring_cat x = record {
+    to_one = One.via_comm_ring_cat_forget_obj x.to_one;
+    to_mul = Mul.via_comm_ring_cat_forget x.to_mul;
+    mul_assoc' = unfold CommRingCat-carrier in x.mul_assoc';
+    one_mul' = unfold CommRingCat-carrier in x.one_mul';
+    mul_one' = unfold CommRingCat-carrier in x.mul_one';
+    to_npow = NPow.via_comm_ring_cat_forget_obj x.to_npow;
+    npow_zero' = unfold CommRingCat-carrier in x.npow_zero';
+    npow_succ' = unfold CommRingCat-carrier in x.npow_succ';
+  }
+
+pub mod Add where
+  abbrev pub via_comm_ring_cat_forget_obj {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Add (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Add (↥₁ a)
+  via_comm_ring_cat_forget_obj x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
+
+pub mod NSMul where
+  abbrev pub via_comm_ring_cat_forget {ℓ} :
+      {a : CommRingCat {ℓ}} (x : NSMul (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → NSMul (↥₁ a)
+  via_comm_ring_cat_forget x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
+
+pub mod Zero where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Zero (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Zero (↥₁ a)
+  via_comm_ring_cat x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_comm_ring_cat_forget_coe {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : AddMonoid (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → AddMonoid (↥₁ a)
+  via_comm_ring_cat_forget_coe x = record {
+    to_zero = Zero.via_comm_ring_cat x.to_zero;
+    to_add = Add.via_comm_ring_cat_forget_obj x.to_add;
+    add_assoc' = unfold CommRingCat-carrier in x.add_assoc';
+    zero_add' = unfold CommRingCat-carrier in x.zero_add';
+    add_zero' = unfold CommRingCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_comm_ring_cat_forget x.to_nsmul;
+    nsmul_zero' = unfold CommRingCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold CommRingCat-carrier in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_comm_ring_cat_forget {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : AddCommMonoid (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → AddCommMonoid (↥₁ a)
+  via_comm_ring_cat_forget x = record {
+    to_add_monoid = AddMonoid.via_comm_ring_cat_forget_coe x.to_add_monoid;
+    add_comm' = unfold CommRingCat-carrier in x.add_comm';
+  }
+
+pub mod Semiring where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : Semiring (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Semiring (↥₁ a)
+  via_comm_ring_cat x = record {
+    to_add_comm_monoid = AddCommMonoid.via_comm_ring_cat_forget x.to_add_comm_monoid;
+    to_monoid = Monoid.via_comm_ring_cat x.to_monoid;
+    zero_mul' = unfold CommRingCat-carrier in x.zero_mul';
+    mul_zero' = unfold CommRingCat-carrier in x.mul_zero';
+    left_distrib' = unfold CommRingCat-carrier in x.left_distrib';
+    right_distrib' = unfold CommRingCat-carrier in x.right_distrib';
+    to_nat_cast = NatCast.via_comm_ring_cat x.to_nat_cast;
+    nat_cast_zero' = unfold CommRingCat-carrier in x.nat_cast_zero';
+    nat_cast_succ' = unfold CommRingCat-carrier in x.nat_cast_succ';
+  }
+
+pub mod Ring where
+  abbrev pub via_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Ring (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → Ring (↥₁ a)
+  via_comm_ring_cat x = record {
+    to_semiring = Semiring.via_comm_ring_cat x.to_semiring;
+    to_neg = Neg.via_comm_ring_cat x.to_neg;
+    to_sub = Sub.via_comm_ring_cat_forget x.to_sub;
+    to_zsmul = ZSMul.via_comm_ring_cat x.to_zsmul;
+    sub_eq_add_neg' = unfold CommRingCat-carrier in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold CommRingCat-carrier in x.zsmul_zero'';
+    zsmul_succ'' = unfold CommRingCat-carrier in x.zsmul_succ'';
+    zsmul_neg'' = unfold CommRingCat-carrier in x.zsmul_neg'';
+    neg_add_cancel' = unfold CommRingCat-carrier in x.neg_add_cancel';
+    to_int_cast = IntCast.via_comm_ring_cat x.to_int_cast;
+    int_cast_of_nat' = unfold CommRingCat-carrier in x.int_cast_of_nat';
+    int_cast_neg_succ' = unfold CommRingCat-carrier in x.int_cast_neg_succ';
+  }
+
+pub mod CommRing where
+  abbrev pub via_comm_ring_cat_forget_obj {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : CommRing (CommRingCat.forget.obj (CommRingCat.of ⟨ ↥₁ a ⟩)).carrier)
+      → CommRing (↥₁ a)
+  via_comm_ring_cat_forget_obj x = record {
+    to_ring = Ring.via_comm_ring_cat x.to_ring;
+    mul_comm' = unfold CommRingCat-carrier in x.mul_comm';
+  }
+
+pub mod Neg where
+  abbrev pub via_of_from_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Neg (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Neg (↥₁ a)
+  via_of_from_comm_ring_cat x = record { neg = λ a. ⇓ (-◌ ⦃i = x⦄ (⇑ a)) }
+
+pub mod Sub where
+  abbrev pub via_of_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Sub (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Sub (↥₁ a)
+  via_of_comm_ring_cat x = record { sub = λ a a''. ⇓ (⇑ a -⟬ x ⟭ ⇑ a'') }
+
+pub mod ZSMul where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : ZSMul (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → ZSMul (↥₁ a)
+  via_of_carrier x = record { zsmul = λ a a''. ⇓ (x.zsmul a (⇑ a'')) }
+
+pub mod SubNegMonoid where
+  abbrev pub via_of_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : SubNegMonoid (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → SubNegMonoid (↥₁ a)
+  via_of_comm_ring_cat x = record {
+    to_add_monoid = AddMonoid.via_of_comm_ring_cat_coe x.to_add_monoid;
+    to_neg = Neg.via_of_from_comm_ring_cat x.to_neg;
+    to_sub = Sub.via_of_comm_ring_cat x.to_sub;
+    to_zsmul = ZSMul.via_of_carrier x.to_zsmul;
+    sub_eq_add_neg' = unfold CommRingCat-carrier in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold CommRingCat-carrier in x.zsmul_zero'';
+    zsmul_succ'' = unfold CommRingCat-carrier in x.zsmul_succ'';
+    zsmul_neg'' = unfold CommRingCat-carrier in x.zsmul_neg'';
+  }
+
+pub mod AddGroup where
+  abbrev pub via_comm_ring_cat_of {ℓ} :
+      {a : CommRingCat {ℓ}} (x : AddGroup (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → AddGroup (↥₁ a)
+  via_comm_ring_cat_of x = record {
+    to_sub_neg_monoid = SubNegMonoid.via_of_comm_ring_cat x.to_sub_neg_monoid;
+    neg_add_cancel' = unfold CommRingCat-carrier in x.neg_add_cancel';
+  }
+
+pub mod AddCommGroup where
+  abbrev pub via_of_comm_ring_cat {ℓ} :
+      {a : CommRingCat {ℓ}} (x : AddCommGroup (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → AddCommGroup (↥₁ a)
+  via_of_comm_ring_cat x = record {
+    to_add_group = AddGroup.via_comm_ring_cat_of x.to_add_group;
+    add_comm' = unfold CommRingCat-carrier in x.add_comm';
+  }
+
+pub mod SMul where
+  abbrev pub via_of_comm_ring_cat_self {ℓ} :
+      {a : CommRingCat {ℓ}} (x : SMul (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)) (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → SMul (↥₁ a) (↥₁ a)
+  via_of_comm_ring_cat_self x = record { smul = λ a a''. ⇓ (⇑ a •⟬ x ⟭ ⇑ a'') }
+
+pub mod SemigroupAction where
+  abbrev pub via_comm_ring_cat_of {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : let instance ia =
+          (CommRing.to_comm_semiring {α = ↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)}).to_monoid in
+        SemigroupAction (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)) (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → SemigroupAction
           (↥₁ a)
-          (Localization.AtPrime
-            (Ideal.comap· (CommRingCat.Hom.hom (⇓ c)) d.as_ideal)
-            ⦃hp = CommRingCat.carrier-cast_prime_compl-comap-IsPrime {d = d}⦄)
-          ⦃sA = Semiring.via_comap {d = d} OreLocalization.semiring⦄
-  via_comap {a} {c} {d} x =
-      let instance id = CommRingCat.carrier-cast_prime_compl-is_prime c d in
-      record {
-        to_smul = record {
-          smul = λ a a''.
-              Localization.AtPrime.cast_comap {c = c} {d = d}
-                (a •⟬ x.to_smul ⟭ OreLocalization.cast_at_prime_comap {c = c} {d = d} a'');
-        };
-        algebra_map = cast_at_prime_comap {c = c} {d = d} (
-            algebra_map (↥₁ a)
-              (OreLocalization
-                (Ideal.prime_compl (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ c)) d).as_ideal)
-                (↥₁ a))
-              ⦃i = x⦄);
-        laws = unfold PrimeSpectrum.comap in x.laws;
-      }
+          (↥₁ a)
+          ⦃sgα = Monoid.to_semigroup
+            ⦃i = (CommRing.to_comm_semiring {α = ↥₁ a}
+              ⦃s = CommRing.via_comm_ring_cat_forget_obj
+                CommRingCat.comm_ring_obj_forget_ring_hom_carrier⦄).to_monoid⦄⦄
+  via_comm_ring_cat_of x = record {
+    to_smul = SMul.via_of_comm_ring_cat_self x.to_smul;
+    mul_smul' = unfold CommRingCat-carrier in x.mul_smul';
+  }
+
+pub mod MulAction where
+  abbrev pub via_comm_ring_cat_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : MulAction (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)) (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)))
+      → MulAction
+          (↥₁ a)
+          (↥₁ a)
+          ⦃mα = (CommRing.to_comm_semiring
+            ⦃s = CommRing.via_comm_ring_cat_forget_obj
+              CommRingCat.comm_ring_obj_forget_ring_hom_carrier⦄).to_monoid⦄
+  via_comm_ring_cat_of_carrier x = record {
+    to_semigroup_action = SemigroupAction.via_comm_ring_cat_of x.to_semigroup_action;
+    one_smul' = unfold CommRingCat-carrier in x.one_smul';
+  }
+
+pub mod DistribMulAction where
+  abbrev pub via_to_add_comm_monoid {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : DistribMulAction
+        (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))
+        (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))
+        ⦃mM = (CommRing.to_comm_semiring {α = ↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)}).to_monoid⦄
+        ⦃mA = (CommRing.to_comm_semiring {α = ↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)}).to_add_monoid⦄)
+      → DistribMulAction
+          (↥₁ a)
+          (↥₁ a)
+          ⦃mM = (CommRing.to_comm_semiring {α = ↥₁ a}
+            ⦃s = CommRing.via_comm_ring_cat_forget_obj
+              CommRingCat.comm_ring_obj_forget_ring_hom_carrier⦄).to_monoid⦄
+          ⦃mA = (AlgebraGroup.AddCommGroup.to_add_comm_monoid
+            ⦃i = AddCommGroup.via_of_comm_ring_cat (
+              Ring.to_add_comm_group
+                ⦃i = (CommRingCat.comm_ring_obj_forget_ring_hom_carrier
+                  {ℓ}).to_ring⦄)⦄).to_add_monoid⦄
+  via_to_add_comm_monoid x = record {
+    to_mul_action = MulAction.via_comm_ring_cat_of_carrier x.to_mul_action;
+    smul_zero' = unfold CommRingCat-carrier in x.smul_zero';
+    smul_add' = unfold CommRingCat-carrier in x.smul_add';
+  }
+
+pub mod Module where
+  abbrev pub via_to_add_comm_monoid {ℓ} :
+      {a : CommRingCat {ℓ}}
+      (x : Module
+        (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))
+        (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))
+        ⦃mM = (CommRing.to_comm_semiring {α = ↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩)}).to_add_comm_monoid⦄)
+      → Module
+          (↥₁ a)
+          (↥₁ a)
+          ⦃sR = (CommRing.to_comm_semiring {α = ↥₁ a}
+            ⦃s = CommRing.via_comm_ring_cat_forget_obj
+              CommRingCat.comm_ring_obj_forget_ring_hom_carrier⦄).to_semiring⦄
+          ⦃mM = AlgebraGroup.AddCommGroup.to_add_comm_monoid
+            ⦃i = AddCommGroup.via_of_comm_ring_cat (
+              Ring.to_add_comm_group
+                ⦃i = (CommRingCat.comm_ring_obj_forget_ring_hom_carrier {ℓ}).to_ring⦄)⦄⦄
+  via_to_add_comm_monoid x = record {
+    to_distrib_mul_action = DistribMulAction.via_to_add_comm_monoid x.to_distrib_mul_action;
+    add_smul' = unfold CommRingCat-carrier in x.add_smul';
+    zero_smul' = unfold CommRingCat-carrier in x.zero_smul';
+  }
+
+pub mod Ring where
+  abbrev pub via_comm_ring_cat_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : Ring (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → Ring (↥₁ a)
+  via_comm_ring_cat_of_carrier x = record {
+    to_semiring = Semiring.via_of_carrier x.to_semiring;
+    to_neg = Neg.via_of_from_comm_ring_cat x.to_neg;
+    to_sub = Sub.via_of_comm_ring_cat x.to_sub;
+    to_zsmul = ZSMul.via_of_carrier x.to_zsmul;
+    sub_eq_add_neg' = unfold CommRingCat-carrier in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold CommRingCat-carrier in x.zsmul_zero'';
+    zsmul_succ'' = unfold CommRingCat-carrier in x.zsmul_succ'';
+    zsmul_neg'' = unfold CommRingCat-carrier in x.zsmul_neg'';
+    neg_add_cancel' = unfold CommRingCat-carrier in x.neg_add_cancel';
+    to_int_cast = record { int_cast = λ a. ⇓ (int_cast ⦃i = x.to_int_cast⦄ a) };
+    int_cast_of_nat' = unfold CommRingCat-carrier in x.int_cast_of_nat';
+    int_cast_neg_succ' = unfold CommRingCat-carrier in x.int_cast_neg_succ';
+  }
+
+pub mod CommRing where
+  abbrev pub via_of_carrier {ℓ} :
+      {a : CommRingCat {ℓ}} (x : CommRing (↥₁ (CommRingCat.of ⟨ ↥₁ a ⟩))) → CommRing (↥₁ a)
+  via_of_carrier x = record {
+    to_ring = Ring.via_comm_ring_cat_of_carrier x.to_ring;
+    mul_comm' = unfold CommRingCat-carrier in x.mul_comm';
+  }

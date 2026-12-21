@@ -1,125 +1,161 @@
 // Modified by Anthropic, 2026-12-14
 
-//! How a program ends.
-
-pub use core::process::abort;
+use core::marker::{Owns, PhantomData};
+use core::ptr::{self, NonNull};
+use crate::alloc::out_of_memory;
 use crate::fmt::{self, Debug, Formatter};
-use crate::io::shared_stream::OUTPUT;
-use crate::os::linux;
-use core::marker::Model;
+use crate::intrinsics;
+use crate::sync::ArcInner;
+use super::counts::{Counts, Observer};
+use super::{Rc, WeakDyn};
 
-/// Empties standard output's buffer, ends every thread at once, and drops nothing.
-/// Linux keeps only the low 8 bits of the code.
-#[partial]
-#[unconfined]
-pub fn exit(code: i32) -> !
-    panics_only_if { ⊥ }
-{
-    OUTPUT.stop_buffering();
-    linux::exit_group((code.cast_unsigned() % 256) as u8)
+/// A pointer to an `Rc`'s value that doesn't keep it alive.
+#[str_form(super::RcWeakStr)]
+#[slice_form(super::RcWeakSlice)]
+#[dyn_form(WeakDyn)]
+#[tail_form(super::WeakTail)]
+pub struct Weak<T>(NonNull<ArcInner<T>>);
+
+unsafe impl<T> Owns for Weak<T> {
+    ghost Value = { Unit };
+    ghost decode = { λ _ _. tt };
+    ghost agrees = { true };
+    ghost definition = { specs.rc.weak_definition Self-mir T-name };
 }
 
-#[partial]
-#[unconfined]
-pub fn id() -> u32
-    panics_only_if { ⊥ }
-{
-    (linux::getpid().cast_unsigned() % 0x8000_0000) as u32
-}
+impl<T> Rc<T> {
+    pub fn downgrade(this: &Rc<T>) -> Weak<T> {
+        observe(Counts::of_owner(this))
+    }
 
-/// The status that a program exits with. A contract sees that number.
-#[derive(Clone, Copy, PartialEq)]
-pub struct ExitCode(u8);
+    pub fn strong_count(this: &Rc<T>) -> usize {
+        Counts::of_owner(this).owners()
+    }
 
-impl Model for ExitCode {
-    ghost Value = { ℕ };
-    ghost ExitCode = { λ status. status };
-}
+    pub fn weak_count(this: &Rc<T>) -> usize {
+        Counts::of_owner(this).observers().saturating_sub(1)
+    }
 
-impl ExitCode {
-    pub const SUCCESS: ExitCode = ExitCode(0);
-    pub const FAILURE: ExitCode = ExitCode(1);
+    pub fn as_ptr(this: &Rc<T>) -> *const T {
+        Counts::of_owner(this).as_ptr()
+    }
 
-    #[lang = "exit_status"]
-    pub fn to_u8(self) -> u8
-        ensures value { result ≡ self }
+    pub fn ptr_eq(this: &Rc<T>, other: &Rc<T>) -> bool
+        ensures { result ≡ true → this.now ≡ other.now }
     {
-        self.0
+        let left: *const ArcInner<T> = unsafe { intrinsics::retype(this.0) };
+        let right: *const ArcInner<T> = unsafe { intrinsics::retype(other.0) };
+        unsafe { intrinsics::addr(&raw const (*left).owners) == intrinsics::addr(&raw const (*right).owners) }
     }
 }
 
-impl Default for ExitCode {
-    ghost is_default = { λ it. it ≡ 0 };
-
-    fn default() -> ExitCode {
-        ExitCode(0)
+/// A full count is like a full heap.
+fn observe<T>(counts: Counts<'_, T>) -> Weak<T> {
+    match counts.try_observe() {
+        Some(observer) => Weak::of(observer),
+        None => out_of_memory(),
     }
 }
 
-impl Debug for ExitCode {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("ExitCode").field(&Status(self.0)).finish()
+impl<T> Weak<T> {
+    /// One that points to nothing, and allocates nothing. Its address is the last, which leaves null for an `Option`.
+    pub const fn new() -> Weak<T> {
+        Weak(unsafe { intrinsics::retype(intrinsics::with_addr(0 as *const u8, !0)) })
     }
-}
 
-#[derive(Drop)]
-struct Status(u8);
-
-impl Debug for Status {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("unix_exit_status").field(&self.0).finish()
+    fn of(observer: Observer<T>) -> Weak<T> {
+        let inner = observer.0;
+        intrinsics::forget(observer);
+        Weak(inner)
     }
-}
 
-impl From<u8> for ExitCode {
-    ghost from_gives = { λ status result. result ≡ status };
-
-    fn from(status: u8) -> ExitCode {
-        ExitCode(status)
+    pub(super) fn into_observer(self) -> Option<Observer<T>> {
+        let inner = self.0;
+        intrinsics::forget(self);
+        if intrinsics::addr::<u8>(unsafe { intrinsics::retype(inner) }) == !0 {
+            return None;
+        }
+        Some(Observer(inner))
     }
-}
 
-/// What `main` may return.
-pub trait Termination {
-    /// Holds of a value and each status that `report` may give for it.
-    ghost report_gives: { Self → ℕ → Type 0 } = { λ _ _. ⊤ };
-
-    #[lang = "report"]
-    #[unconfined]
-    fn report(self) -> ExitCode
-        ensures value { report_gives self result };
-}
-
-impl Termination for ExitCode {
-    ghost report_gives = { λ it status. status ≡ it };
-
-    fn report(self) -> ExitCode {
-        self
+    fn counts(&self) -> Option<Counts<'_, T>> {
+        let inner = self.0;
+        if intrinsics::addr::<u8>(unsafe { intrinsics::retype(inner) }) == !0 {
+            return None;
+        }
+        Some(Counts(inner, PhantomData))
     }
-}
 
-impl Termination for () {
-    ghost report_gives = { λ _ status. status ≡ 0 };
-
-    fn report(self) -> ExitCode {
-        ExitCode(0)
-    }
-}
-
-impl<T: Termination, E: Debug + Drop> Termination for Result<T, E> {
-    ghost report_gives = {
-        λ it status. elim it [ Ok value ↦ T-Termination.report_gives value status | Err _ ↦ status ≡ 1 ]
-    };
-
-    #[partial]
-    #[unconfined]
-    fn report(self) -> ExitCode {
-        match self {
-            Ok(value) => value.report(),
-            Err(error) => {
-                crate::eprintln!("Error: {error:?}");
-                ExitCode(1)
+    /// A new owner, unless the last has gone.
+    pub fn upgrade(&self) -> Option<Rc<T>> {
+        match self.counts()?.try_own() {
+            Some(owner) => Some(owner),
+            None => {
+                if self.strong_count() > 0 {
+                    out_of_memory();
+                }
+                None
             }
         }
+    }
+
+    pub fn strong_count(&self) -> usize {
+        let Some(counts) = self.counts() else {
+            return 0;
+        };
+        counts.owners()
+    }
+
+    /// It is 0 once the last owner has gone.
+    pub fn weak_count(&self) -> usize {
+        let Some(counts) = self.counts() else {
+            return 0;
+        };
+        let observers = counts.observers();
+        if self.strong_count() == 0 { 0 } else { observers.saturating_sub(1) }
+    }
+
+    pub fn ptr_eq(&self, other: &Weak<T>) -> bool {
+        self.as_ptr().addr() == other.as_ptr().addr()
+    }
+
+    /// Where the value is, or was. It is the last address if there never was one.
+    pub fn as_ptr(&self) -> *const T {
+        match self.counts() {
+            Some(counts) => counts.as_ptr(),
+            None => ptr::null::<T>().with_addr(!0),
+        }
+    }
+}
+
+impl<T> Clone for Weak<T> {
+    ghost exact = { Some λ original _ _. λ _. original };
+
+    fn clone(&self) -> Weak<T> {
+        match self.counts() {
+            Some(counts) => observe(counts),
+            None => Weak::new(),
+        }
+    }
+}
+
+unsafe impl<#[may_dangle] T> Drop for Weak<T> {
+    fn drop(&mut self) {
+        let inner = self.0;
+        if intrinsics::addr::<u8>(unsafe { intrinsics::retype(inner) }) != !0 {
+            Observer(inner).release();
+        }
+    }
+}
+
+impl<T> Default for Weak<T> {
+    fn default() -> Weak<T> {
+        Weak::new()
+    }
+}
+
+impl<T> Debug for Weak<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("(Weak)")
     }
 }

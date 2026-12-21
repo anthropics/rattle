@@ -1,119 +1,248 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lanes of `f32` as lanes of `f64`, and back. A cast would go one lane at a time, so this moves their bits.
+//! The methods of `f32`. Each gives what that of `f64` does, rounded once more.
+//!
+//! It first takes a short path, from one of the modules below. As a rule that gives an estimate, which nearly always
+//! decides the result. Otherwise it calls the method of `f64`. That stays a call, since it would take the
+//! registers of a loop.
 
-use super::floats::{Bits, Flags, bits};
-use super::four::{Reals, Words, words};
-use crate::simd::casts::{halves_to_words, words_to_halves};
-use crate::simd::shuffles::recount;
-use crate::simd::{LaneCount, SupportedLaneCount};
+mod arc;
+mod cube;
+mod exp;
+mod log;
+mod octave;
+mod power;
+mod refined;
+mod trig;
 
-ghost { from Rattle.core.specs.Numbers.Elementary.Models.Floats use Each, flag };
-ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use real, word };
-ghost { from Rattle.core.specs.Numbers.Elementary.Models.Wide use IsFew, word_for };
+use super::double::bits_of_number;
+use super::exact::Real;
+use super::nearest::angle::narrow_atan2;
+use super::nearest::roots::narrow_hypot;
+use crate::intrinsics::{choose_bits, rounding_cast};
+use crate::num::MaybeNan;
 
-pub(super) const SIGN: u32 = 0x8000_0000;
+/// An estimate that decides nothing, since it is halfway between two of `f32`'s numbers.
+const UNCLEAR: Real = 1.0000000596046448;
 
-/// Gives each lane a word. Four lanes need only the first vector, and eight take turns, so none moves far.
-#[inline(always)]
-pub(super) fn spread<const N: usize>(x: Bits<N>) -> (Words, Words)
-where
-    LaneCount<N>: SupportedLaneCount,
-    requires { IsFew N }
-    ensures { Each N λ i. word_for N result.0.lanes result.1.lanes i ≡ word x.lanes i }
+#[inline]
+fn widen(x: f32) -> f64
+    ensures { specs.f64.forget_nan_bits result ≡ specs.f64.forget_nan_bits x }
 {
-    if N == 4 {
-        let lanes = recount::<u32, N, 4>(x.lanes).cast();
-        return (Words { lanes }, Words { lanes });
-    }
+    choose_bits(rounding_cast::<f32, MaybeNan<f64>>(x))
+}
 
-    let both = Words {
-        lanes: halves_to_words(recount::<u32, N, 8>(x.lanes)),
+#[inline]
+pub(super) fn narrow(x: f64) -> f32
+    ensures { specs.f64.forget_nan_bits result ≡ specs.f64.narrowed x }
+{
+    choose_bits(rounding_cast::<f64, MaybeNan<f32>>(x))
+}
+
+/// Whether `x` is below the limit in size. Comparing their bits takes fewer instructions than comparing floats.
+#[inline]
+fn is_below(x: f32, limit: f32) -> bool
+    ensures { specs.narrow_model.IsBelow x limit result }
+{
+    x.to_bits() << 1 < limit.to_bits() << 1
+}
+
+/// Whether all that is nearer than a part in 2^35 to the estimate rounds to the same `f32`, if that is normal.
+/// It is so if the digits that are cut off are far from halfway.
+#[inline]
+fn is_clear(estimate: Real) -> bool
+    ensures { specs.f64.NotNan estimate → result ≡ specs.narrow_model.is_clear estimate }
+{
+    bits_of_number(estimate).wrapping_add(0x1004_0000) & 0x1ff8_0000 != 0
+}
+
+#[inline]
+fn nearest(estimate: Real) -> f32
+    ensures { specs.f64.forget_nan_bits result ≡ specs.f64.narrowed estimate }
+{
+    narrow(choose_bits(estimate))
+}
+
+/// Returns the `f32` nearest to a value, if this estimate of it is enough to tell.
+macro_rules! return_if_clear {
+    ($estimate:expr) => {
+        let estimate = $estimate;
+        if is_clear(estimate) {
+            return nearest(estimate);
+        }
     };
-    (both.low_half(), both >> 32)
 }
 
-/// It undoes `spread`, for the words' low halves and for their high ones.
-#[inline(always)]
-fn halves<const N: usize>(first: Words, second: Words) -> (Bits<N>, Bits<N>)
-where
-    LaneCount<N>: SupportedLaneCount,
-    requires { IsFew N }
-    ensures {
-        Each N λ i.
-            let whole = word_for N first.lanes second.lanes i in
-            (word result.0.lanes i ≡ whole % 2 ^ 32) × (word result.1.lanes i ≡ whole / 2 ^ 32)
-    }
-{
-    if N == 4 {
-        let low = recount::<u32, 4, N>(first.lanes.cast());
-        let high = recount::<u32, 4, N>((first >> 32).lanes.cast());
-        return (Bits { lanes: low }, Bits { lanes: high });
-    }
-
-    let (low, high) = (
-        first.low_half() + (second << 32),
-        (first >> 32) + second.high_half(),
-    );
-    let low = recount::<u32, 8, N>(words_to_halves(low.lanes));
-    let high = recount::<u32, 8, N>(words_to_halves(high.lanes));
-    (Bits { lanes: low }, Bits { lanes: high })
+/// For a short path that has a test of its own.
+macro_rules! return_if_found {
+    ($found:expr) => {
+        if let Some(found) = $found {
+            return found;
+        }
+    };
 }
 
-/// The normal numbers above 0 that have these bits as `f32`s. Smaller bits give numbers from 2^-127 on, and
-/// `narrowed` gives the same bits back.
-#[inline(always)]
-pub(super) fn widened(x: Words) -> Reals
-    ensures { specs.four.Each λ i. real result.lanes i ≡ specs.wide_model.widened (word x.lanes i) }
-{
-    Reals::from_bits((x << 29) + words(0x3800_0000_0000_0000))
+macro_rules! unary {
+    ($settle:ident; $($family:ident::$name:ident, $by_f64:ident: $outcome:path, $model:path;)*) => {
+        $(
+            #[inline(never)]
+            fn $by_f64(x: f32) -> f32
+                ensures near { specs.elementary.Near32 ( $outcome x) result }
+                ensures same {
+                    specs.f64.NotNan x
+                    → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed ( $model x)
+                }
+            {
+                narrow(widen(x).$name())
+            }
+        )*
+
+        impl f32 {$(
+            pub fn $name(self) -> f32
+                ensures near { specs.elementary.Near32 ( $outcome self) result }
+                ensures same {
+                    specs.f64.NotNan self
+                    → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed ( $model self)
+                }
+            {
+                $settle!($family::$name(self));
+                $by_f64(self)
+            }
+        )*}
+    };
 }
 
-/// It takes 896 from the exponent, as far as nine bits show, and adds what `is_clear` does: a little over half of an
-/// `f32`'s last place.
-const NARROWING: u64 = 0x0800_0000_1004_0000;
-
-/// From the bits of estimates to those of the nearest `f32`s, which have to be normal, and whether each is clear.
-#[inline(always)]
-pub(super) fn narrowed<const N: usize>(first: Words, second: Words) -> (Bits<N>, Flags<N>)
-where
-    LaneCount<N>: SupportedLaneCount,
-    requires { IsFew N }
-    ensures {
-        Each N λ i.
-            (word result.0.lanes i, flag result.1.lanes i)
-            ≡ specs.wide_model.narrowed (word_for N first.lanes second.lanes i)
-    }
-{
-    let more = words(NARROWING);
-    let (low, high) = halves::<N>(first + more, second + more);
-    (
-        (high << bits(3)) + (low >> bits(29)) + (high & bits(SIGN)),
-        bits(0).is_below(low & bits(0x1ff8_0000)),
-    )
+unary! {
+    return_if_clear;
+    exp::exp_m1, exp_m1_by_f64: specs::Numbers::Elementary::exp_m1, specs::Numbers::Elementary::Models::Exp::exp_m1;
+    exp::sinh, sinh_by_f64: specs::Numbers::Elementary::sinh, specs::Numbers::Elementary::Models::Exp::sinh;
+    exp::cosh, cosh_by_f64: specs::Numbers::Elementary::cosh, specs::Numbers::Elementary::Models::Exp::cosh;
+    exp::tanh, tanh_by_f64: specs::Numbers::Elementary::tanh, specs::Numbers::Elementary::Models::Exp::tanh;
+    log::ln, ln_by_f64: specs::Numbers::Elementary::ln, specs::Numbers::Elementary::Models::Log::ln64;
+    log::log2, log2_by_f64: specs::Numbers::Elementary::log2, specs::Numbers::Elementary::Models::Log::log2;
+    log::log10, log10_by_f64: specs::Numbers::Elementary::log10, specs::Numbers::Elementary::Models::Log::log10;
+    log::ln_1p, ln_1p_by_f64: specs::Numbers::Elementary::ln_1p, specs::Numbers::Elementary::Models::Log::ln_1p;
+    log::asinh, asinh_by_f64: specs::Numbers::Elementary::asinh, specs::Numbers::Elementary::Models::Log::asinh;
+    log::acosh, acosh_by_f64: specs::Numbers::Elementary::acosh, specs::Numbers::Elementary::Models::Log::acosh;
+    log::atanh, atanh_by_f64: specs::Numbers::Elementary::atanh, specs::Numbers::Elementary::Models::Log::atanh;
+    trig::sin, sin_by_f64: specs::Numbers::Elementary::sin, specs::Numbers::Elementary::Models::Trig::sin;
+    trig::cos, cos_by_f64: specs::Numbers::Elementary::cos, specs::Numbers::Elementary::Models::Trig::cos;
+    trig::tan, tan_by_f64: specs::Numbers::Elementary::tan, specs::Numbers::Elementary::Models::Trig::tan;
+    arc::asin, asin_by_f64: specs::Numbers::Elementary::asin, specs::Numbers::Elementary::Models::Arc::asin;
+    arc::acos, acos_by_f64: specs::Numbers::Elementary::acos, specs::Numbers::Elementary::Models::Arc::acos;
+    arc::atan, atan_by_f64: specs::Numbers::Elementary::atan, specs::Numbers::Elementary::Models::Arc::atan;
+    cube::cbrt, cbrt_by_f64: specs::Numbers::Elementary::cbrt, specs::Numbers::Elementary::Models::Power::cbrt;
 }
 
-/// The same for any estimates. One isn't sure unless its size is from 2^-125 to 2^125.
-#[inline(always)]
-pub(super) fn narrowed_if_moderate<const N: usize>(
-    first: Words,
-    second: Words,
-) -> (Bits<N>, Flags<N>)
-where
-    LaneCount<N>: SupportedLaneCount,
-    requires { IsFew N }
-    ensures {
-        Each N λ i.
-            (word result.0.lanes i, flag result.1.lanes i)
-            ≡ specs.lane_model.narrowed_if_moderate (word_for N first.lanes second.lanes i)
+unary! {
+    return_if_found;
+    exp::exp, exp_by_f64: specs::Numbers::Elementary::exp, specs::Numbers::Elementary::Models::Exp::exp64;
+    exp::exp2, exp2_by_f64: specs::Numbers::Elementary::exp2, specs::Numbers::Elementary::Models::Exp::exp2;
+}
+
+macro_rules! binary {
+    ($($family:ident::$name:ident, $by_f64:ident: $outcome:path, $model:path;)*) => {
+        $(
+            #[inline(never)]
+            fn $by_f64(x: f32, y: f32) -> f32
+                ensures near { specs.elementary.Near32 ( $outcome x y) result }
+                ensures same {
+                    specs.f64.NotNan x
+                    → specs.f64.NotNan y
+                    → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed ( $model x y)
+                }
+            {
+                narrow(widen(x).$name(widen(y)))
+            }
+        )*
+
+        impl f32 {$(
+            pub fn $name(self, other: f32) -> f32
+                ensures near { specs.elementary.Near32 ( $outcome self other) result }
+                ensures same {
+                    specs.f64.NotNan self
+                    → specs.f64.NotNan other
+                    → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed ( $model self other)
+                }
+            {
+                return_if_clear!($family::$name(self, other));
+                $by_f64(self, other)
+            }
+        )*}
+    };
+}
+
+binary! {
+    arc::atan2, atan2_by_f64: specs::Numbers::Elementary::atan2, specs::Numbers::Elementary::Models::Arc::atan2;
+    power::hypot, hypot_by_f64: specs::Numbers::Elementary::hypot, specs::Numbers::Elementary::Models::Power::hypot;
+}
+
+#[inline(never)]
+fn any_power(x: f32, y: f32) -> f32
+    ensures near { specs.elementary.Near32 (specs.elementary.powf x y) result }
+    ensures same {
+        specs.f64.NotNan x
+        → specs.f64.NotNan y
+        → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed (specs.power_model.powf x y)
     }
 {
-    let more = words(NARROWING);
-    let (low, high) = halves::<N>(first + more, second + more);
-    let is_moderate = ((high << bits(1)) + bits(0x7fa0_0000)).is_below(bits(0x1f20_0000));
-    (
-        (high << bits(3)) + (low >> bits(29)) + (high & bits(SIGN)),
-        bits(0).is_below(low & bits(0x1ff8_0000)) & is_moderate,
-    )
+    return_if_clear!(power::negative_power(x, y));
+    narrow(widen(x).powf(widen(y)))
+}
+
+impl f32 {
+    pub fn powf(self, other: f32) -> f32
+        ensures near { specs.elementary.Near32 (specs.elementary.powf self other) result }
+        ensures same {
+            specs.f64.NotNan self
+            → specs.f64.NotNan other
+            → specs.f64.forget_nan_bits result ≡ specs.f64.narrowed (specs.power_model.powf self other)
+        }
+    {
+        return_if_clear!(power::powf(self, other));
+        any_power(self, other)
+    }
+
+    pub fn sin_cos(self) -> (f32, f32)
+        ensures sine { specs.elementary.Near32 (specs.elementary.sin self) result.0 }
+        ensures cosine { specs.elementary.Near32 (specs.elementary.cos self) result.1 }
+        ensures same_sine {
+            specs.f64.NotNan self
+            → specs.f64.forget_nan_bits result.0 ≡ specs.f64.narrowed (specs.trig_model.sin self)
+        }
+        ensures same_cosine {
+            specs.f64.NotNan self
+            → specs.f64.forget_nan_bits result.1 ≡ specs.f64.narrowed (specs.trig_model.cos self)
+        }
+    {
+        let (sine, cosine) = trig::sin_cos(self);
+        if is_clear(sine) && is_clear(cosine) {
+            return (nearest(sine), nearest(cosine));
+        }
+        (sin_by_f64(self), cos_by_f64(self))
+    }
+
+    /// The float nearest to the angle, which `atan2` may miss by one.
+    pub fn atan2_nearest(self, other: f32) -> f32
+        ensures { specs.elementary.Nearest32 (specs.elementary.atan2 self other) result }
+    {
+        return_if_clear!(arc::atan2(self, other));
+        narrow_atan2(widen(self), widen(other))
+    }
+
+    /// The float nearest to the diagonal, which `hypot` may miss by one.
+    pub fn hypot_nearest(self, other: f32) -> f32
+        ensures { specs.elementary.Nearest32 (specs.elementary.hypot self other) result }
+    {
+        return_if_clear!(power::hypot(self, other));
+        narrow_hypot(widen(self), widen(other))
+    }
+
+    pub fn log(self, base: f32) -> f32
+        ensures { specs.elementary.IsLog32 self base result }
+        ensures near { specs.stepwise.NearLog32 self base result }
+    {
+        choose_bits(rounding_cast::<f32, MaybeNan<f32>>(self.ln()) / rounding_cast(base.ln()))
+    }
 }

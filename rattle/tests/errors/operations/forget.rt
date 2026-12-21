@@ -1,11 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this needs an `unsafe` block
+ --> forget.rt:9:5
+  |
+9 |     mem::forget_linear(first);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-use core::{mem, operations};
+error: this needs an `unsafe` block
+  --> forget.rt:10:5
+   |
+10 |     operations::forget(second);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Ticket(u8);
-
-fn loses(first: Ticket, second: Ticket) {
-    mem::forget_linear(first);
-    operations::forget(second);
-}
+found 2 errors

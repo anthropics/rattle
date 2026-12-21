@@ -1,436 +1,270 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Zeros are valid tables. If a `refl` here fails, a table has gained a type that isn't plain.
-from RattleGenerated.Prelude use ThisTarget
-mod Tables {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.alloc.contracts {𝓁} use vec-zeroed-impl-Vec-T-2-one_zeroed-contract as one_zeroed
-from Rattle.core.specs.Lemmas.Steps.Allocating {𝓁} use asking_at_most
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    callee_contract, callee_floor, calls_down, finding, only_starred, the_callee, with_plain
-from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use CanCall, by_contract, calling_at, with_ghost
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_allocate
-from Rattle.core.specs.Lemmas.Tokens {𝓁} use for_ever
-from Rattle.core.specs.Unsafe.Allocating {𝓁} use MayAllocate
-from Rattle.core.specs.Unsafe.Zeroed {𝓁} use owns_zeros_as
-use Rattle.o3_worker.crate.contracts {𝓁} as contracts
-use Rattle.o3_worker.crate.goals {𝓁} as goals
-use Rattle.o3_worker.crate.proofs.Ready {𝓁} as ready
-from Rattle.o3_worker.crate.proofs.Tags use IfSome
-from Rattle.o3_worker.crate.proofs.Uses {𝓁} use HaveNoInvariants, IsPlainAt, reads_zeros
-from Rattle.o3_worker.crate.proofs.Zeros {𝓁} use Reads
-use Rattle.o3_worker.crate.src
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Calls use needs_for
-from RattleDescriptions.Function {𝓁} use callee_at, ranked_offer
-from RattleDescriptions.Linking.Builtins {𝓁} use has_arrays
-from RattleDescriptions.Use {𝓁} use Basics, IsOffered, Use, UsesHold
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Target use bits32, bits64
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, listed, nil
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use array_id
-from RattleOwnership.Tokens use Token
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Needs use Offers
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use AreMet, Budget, MayRoam, own_floor
-from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTyping.Givens {𝓁} use find_use, use_among
-from std.List use List, [], ◌∷◌
+-- A tag of 0 stands for some variant, however the variants are laid out.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from RattleIntegers.Integer use modulo, pos
+from RattleLanguage.Bytes use Bytes, read_digits, read_number
+from RattleLanguage.Layout use Layout, extent_of, shape_from
+from RattleLanguage.Layout.Rules use
+    Case, Extent, Plan, Slot, arrangement_of, at_offsets, best_plan, case_of, cases_from,
+    has_no_values, last_best, place_fields, place_in_order, present, round_up, tag_size,
+    takes_no_room, with_no_tag, with_tag_in_front, with_tag_in_niche
+from RattleLanguage.Layout.Shapes use Field, Shape, index_of_tag, is_number, variant_of_tag
+from RattleLanguage.Options use all, bind, only_if, pair_up
+from RattleLanguage.Syntax use Repr
+from RattleLanguage.Target use Endianness, Target, big_endian, little_endian
+from RattleLanguage.Value use byte, no_provenance, width
+from native.Bool use leb, ltb
+from native.List use get_elem?, get_or, length
+from native.Nat use zero-mod
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use refl, sym, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev IsPlain : List Use → (Declarations → one_zeroed.Generics) → Type (𝓁 + 3)
-IsPlain uses table =
-    let T = λ (D : Declarations). (table D).T.name in
-    (find_use (1, array_id) uses ≡ some has_arrays)
-    × ((D : Declarations)
-        → HaveNoInvariants uses D × IsPlainAt uses T bits32 D × IsPlainAt uses T bits64 D)
+abbrev pub zeros : Bytes
+zeros _ = byte 0 no_provenance
 
-mid_func-is_plain : IsPlain goals.zeroed-zeroed_mid_func-uses ready.mid_func
-mid_func-is_plain = (refl, λ _. (refl, refl, refl))
+zero_digits : (size : ℕ) → read_digits size zeros ≡ some 0
+zero_digits zero = refl
+zero_digits (suc size) = λ i. bind (zero_digits size i) λ high. some (0 + 256 * high)
 
-wide_x64_low_func-is_plain :
-    IsPlain goals.zeroed-zeroed_wide_x64_low_func-uses ready.wide_x64_low_func
-wide_x64_low_func-is_plain = (refl, λ _. (refl, refl, refl))
+pub reads_zero : (order : Endianness) (size : ℕ) → read_number order size zeros ≡ some 0
+reads_zero little_endian = zero_digits
+reads_zero big_endian = zero_digits
 
-ids_signatures-is_plain : IsPlain goals.zeroed-zeroed_ids_signatures-uses ready.ids_signatures
-ids_signatures-is_plain = (refl, λ _. (refl, refl, refl))
+-- ---- Options
 
-equation_func_tables-is_plain :
-    IsPlain goals.zeroed-zeroed_equation_func_tables-uses ready.equation_func_tables
-equation_func_tables-is_plain = (refl, λ _. (refl, refl, refl))
+abbrev pub IfSome {κ} : {A : Type 0} → (A → Type κ) → Option A → Type κ
+IfSome P (some a) = P a
+IfSome _ none = Unit {κ}
 
-simplify_saved-is_plain : IsPlain goals.zeroed-zeroed_simplify_saved-uses ready.simplify_saved
-simplify_saved-is_plain = (refl, λ _. (refl, refl, refl))
+pub after {ℓ κ} :
+    {A B : Type 0} (P : A → Type ℓ) (Q : B → Type κ) (first : Option A) {next : A → Option B}
+    → IfSome P first
+    → ((a : A) → P a → IfSome Q (next a))
+    → IfSome Q (bind first next)
+after _ _ none _ _ = tt
+after _ _ (some a) it rest = rest a it
 
-simplify_scratch-is_plain : IsPlain goals.zeroed-zeroed_simplify_scratch-uses ready.simplify_scratch
-simplify_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+pub if_kept {κ} : {A : Type 0} (P : A → Type κ) (b : Bool) {a : A} → P a → IfSome P (only_if b a)
+if_kept _ true it = it
+if_kept _ false _ = tt
 
-x64_select_scratch-is_plain :
-    IsPlain goals.zeroed-zeroed_x64_select_scratch-uses ready.x64_select_scratch
-x64_select_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+pub either {ℓ κ} : {A : Type ℓ} (P : A → Type κ) (b : Bool) {x y : A} → P x → P y → P (cond b x y)
+either _ true it _ = it
+either _ false _ it = it
 
-x64_double_tables-is_plain :
-    IsPlain goals.zeroed-zeroed_x64_double_tables-uses ready.x64_double_tables
-x64_double_tables-is_plain = (refl, λ _. (refl, refl, refl))
+-- ---- The variant
 
-register_alloc_scratch-is_plain :
-    IsPlain goals.zeroed-zeroed_register_alloc_scratch-uses ready.register_alloc_scratch
-register_alloc_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+abbrev pub IsBelow : (count : ℕ) → Option ℕ → Type 0
+IsBelow count (some k) = k < count
+IsBelow _ none = ⊥
 
-x64_layout_apart_scratch-is_plain :
-    IsPlain goals.zeroed-zeroed_x64_layout_apart_scratch-uses ready.x64_layout_apart_scratch
-x64_layout_apart_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+found_or_else : (tags : List (Option ℕ)) (first count : ℕ) (otherwise : Option ℕ)
+    → first + length tags ≡ count
+    → IsBelow count otherwise
+    → IsBelow count (index_of_tag 0 first tags otherwise)
+found_or_else [] _ _ _ _ it = it
+found_or_else (tag ∷ rest) first count otherwise e it =
+    let e' : first + suc (length rest) ≡ count = e in
+    let here : first < count = omega only e' in
+    either (IsBelow count) (is_number 0 tag) {x = some first} here
+      (found_or_else rest (first + 1) count otherwise (omega only e') it)
 
-x64_layout_base_scratch-is_plain :
-    IsPlain goals.zeroed-zeroed_x64_layout_base_scratch-uses ready.x64_layout_base_scratch
-x64_layout_base_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+same_length : {A B : Type 0} (f : A → B) (all : List A) → length (map f all) ≡ length all
+same_length _ [] = refl
+same_length f (_ ∷ rest) = ap suc (same_length f rest)
 
-tails_scratch-is_plain : IsPlain goals.zeroed-zeroed_tails_scratch-uses ready.tails_scratch
-tails_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+abbrev Each : (Case → Type 0) → List Case → Type 0
+Each _ [] = Unit
+Each P (first ∷ rest) = P first × Each P rest
 
-x64_select_shorter_scratch-is_plain :
-    IsPlain goals.zeroed-zeroed_x64_select_shorter_scratch-uses ready.x64_select_shorter_scratch
-x64_select_shorter_scratch-is_plain = (refl, λ _. (refl, refl, refl))
+best_is_one : (P : Case → Type 0) (score : Case → ℕ) (cases : List Case)
+    → Each P cases
+    → IfSome P (last_best score cases)
+best_is_one _ _ [] _ = tt
+best_is_one P score (first ∷ rest) each =
+    elim (last_best score rest)
+        as (λ o.
+          IfSome P o
+          → IfSome P (elim o as (λ _. Option Case) [
+            | some later ↦ some (cond (ltb (score later) (score first)) first later)
+            | none ↦ some first
+          ])) [
+            | some later ↦ either P (ltb (score later) (score first)) each.0
+            | none ↦ λ _. each.0
+          ]
+      (best_is_one P score rest each.1)
 
-o3_emit_tables-is_plain : IsPlain goals.zeroed-zeroed_o3_emit_tables-uses ready.o3_emit_tables
-o3_emit_tables-is_plain = (refl, λ _. (refl, refl, refl))
+are_numbered : (repr : Repr) (first count : ℕ) (all : List (List Extent))
+    → first + length (cases_from repr first all) ≡ count
+    → Each (λ case. case.index < count) (cases_from repr first all)
+are_numbered _ _ _ [] _ = tt
+are_numbered repr first count (_ ∷ rest) e =
+    let e' : first + suc (length (cases_from repr (first + 1) rest)) ≡ count = e in
+    let here : first < count = omega only e' in
+    (here, are_numbered repr (first + 1) count rest (omega only e'))
 
-abbrev vec_for : Declarations → one_zeroed.Generics → Name
-vec_for D x =
-    ((one_zeroed.at_generics D x).callable.stated
-      (λ _. [], record { lower = record { model = nil } })).result
+abbrev ReadsZero : List Case → Plan → Type 0
+ReadsZero cases plan =
+    IsBelow (length cases) (index_of_tag 0 0 (map plan.tag_of cases) plan.untagged)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  as_owned : (T : Name) (zeroed : Model → Model) (layout : Option Layout)
-      → IfSome (Reads (own T, zeroed)) layout
-      → (m : Model) × (emp ⊢ mean (owns_zeros_as T (zeroed m) layout))
-  as_owned _ _ none _ = (nil, itself)
-  as_owned T _ (some _) it = (it.model,
-      choosing _ (it.value, it.decodes)
-        (it.owned ⨾ along (λ m. own T m it.value) (sym it.is_fixed)))
+by_untagged :
+    (cases : List Case) (plan : Plan) → IsBelow (length cases) plan.untagged → ReadsZero cases plan
+by_untagged cases plan =
+    found_or_else (map plan.tag_of cases) 0 (length cases) plan.untagged
+      (omega only (same_length plan.tag_of cases))
 
-  -- The call gives one value, which zeros stand for.
-  to_zeros :
-      (G : Basics) (B : Budget) ⦃free : MayAllocate B.wanted.may⦄ (τ : Token) (t : Thread)
-      (used : List Use) (table : Declarations → one_zeroed.Generics)
-      → let D = S.declarations in
-        let x = table D in
-        UsesHold G B.callees used
-        → IsPlain used table
-        → IsOffered G.markers one_zeroed.id (ranked_offer one_zeroed) B.callees
-        → MayRoam one_zeroed
-          × AreMet G B.wanted.is_total (callee_floor B 0) (one_zeroed.at_generics D x).constraints
-        → Offers (needs_for B.wanted (own_floor B)) t
-        → (m : Model) × CanCall B τ t
-            (callee_at one_zeroed D x)
-            [] emp
-            (own (vec_for D x) (listed [ ready.zeroed_as used table D m ]))
-            (callee_contract B one_zeroed x).result
-  to_zeros G B τ t used table uses is_plain offered met suits =
-      let D = S.declarations in
-      let x = table D in
-      let plain = is_plain.1 D in
-      let owned =
-        as_owned x.T.name (ready.zeroed_as used table D) (layout_of D (concrete_of x.T.name)) (
-          reads_zeros G B.callees used (λ it. (table it).T.name) uses is_plain.0 plain.0 plain.1
-            plain.2) in
-      (owned.0,
-        by_contract (callee_contract B one_zeroed x) (the_callee G B one_zeroed x offered met)
-          (with_ghost (record { lower = record { model = ready.zeroed_as used table D owned.0 } })
-            [] [])
-          refl (⊑_static, passed_on B t _ suits, calls_down B 1)
-          (owned.1 ⨾ only_starred itself λ _. asking_at_most refl B.wanted tt)
-          λ v _. for_each λ o. by do
-            from [ "value", "_", "is" ]
-            _ ← obtain "value" itself
-            is_listed ← obtain "is" itself
-            exact [ "value" ] (along (λ m. own (vec_for D x) m v) is_listed))
+mod _ (target : Target) (first : Case) (rest : List Case) (has_values : has_no_values first ≡ false)
+    (is_zero : first.discriminant ≡ pos 0)
+    (numbered : Each (λ case. case.index < length (first ∷ rest)) (first ∷ rest)) where
+  in_front : (size : ℕ) → ReadsZero (first ∷ rest) (with_tag_in_front target (first ∷ rest) size)
+  in_front size =
+      let plan = with_tag_in_front target (first ∷ rest) size in
+      let is_tag : plan.tag_of first ≡ some 0 =
+        (λ i. only_if (not (has_values i)) (modulo (is_zero i) (256 ^ size)))
+        ∙ ap some {x = 0 % 256 ^ size} {y = 0} (zero-mod (256 ^ size)) in
+      let is_first : 0 < suc (length rest) = omega in
+      subst
+        (λ tag. IsBelow (suc (length rest)) (index_of_tag 0 0 (tag ∷ map plan.tag_of rest) none))
+        (sym is_tag) is_first
 
-  pub zeroed-zeroed_mid_func-by_hand : goals.zeroed-zeroed_mid_func
-  zeroed-zeroed_mid_func-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_mid_func-uses in
-      implementing_listed src.zeroed-zeroed_mid_func [] contracts.zeroed-zeroed_mid_func-contract
-        none B g (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.mid_func uses mid_func-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain λ π. record { lower = ready.mid_func-is_ready S.declarations π call.0 }))
+  with_none : ReadsZero (first ∷ rest) (with_no_tag target (first ∷ rest))
+  with_none =
+      let is_first : (with_no_tag target (first ∷ rest)).untagged ≡ some first.index = λ i.
+        bind
+          (get_elem?
+            (cond (has_values i && all takes_no_room first.extents) (present rest)
+              (first ∷ present rest))
+            0)
+          λ (case : Case). some case.index in
+      by_untagged (first ∷ rest) (with_no_tag target (first ∷ rest))
+        (subst (IsBelow (length (first ∷ rest))) (sym is_first) numbered.0)
 
-  pub zeroed-zeroed_wide_x64_low_func-by_hand : goals.zeroed-zeroed_wide_x64_low_func
-  zeroed-zeroed_wide_x64_low_func-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_wide_x64_low_func-uses in
-      implementing_listed src.zeroed-zeroed_wide_x64_low_func []
-        contracts.zeroed-zeroed_wide_x64_low_func-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.wide_x64_low_func uses wide_x64_low_func-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain
-                  λ π. record { lower = ready.wide_x64_low_func-is_ready S.declarations π call.0 }))
+  by_host : {fits : Case → Bool} {plan : Case → Plan} (whole : Option Plan)
+      → bind
+          (last_best (λ (case : Case). case.size) (first ∷ rest))
+          (λ host. only_if (fits host) (plan host))
+        ≡ whole
+      → ((host : Case) → (plan host).untagged ≡ some host.index)
+      → IfSome (ReadsZero (first ∷ rest)) whole
+  by_host {fits} {plan} _ e is_host =
+      let cases = first ∷ rest in
+      let IsCase = λ (case : Case). case.index < length cases in
+      let size = λ (case : Case). case.size in
+      subst (IfSome (ReadsZero cases)) e (
+        after IsCase (ReadsZero cases) (last_best size cases)
+          {next = λ host. only_if (fits host) (plan host)} (best_is_one IsCase size cases numbered)
+          λ host it. if_kept (ReadsZero cases) (fits host) {a = plan host} (
+            by_untagged cases (plan host) (subst (IsBelow (length cases)) (sym (is_host host)) it)))
 
-  pub zeroed-zeroed_ids_signatures-by_hand : goals.zeroed-zeroed_ids_signatures
-  zeroed-zeroed_ids_signatures-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_ids_signatures-uses in
-      implementing_listed src.zeroed-zeroed_ids_signatures []
-        contracts.zeroed-zeroed_ids_signatures-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.ids_signatures uses ids_signatures-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_plain λ _. tt))
+  in_niche : IfSome (ReadsZero (first ∷ rest)) (with_tag_in_niche target (first ∷ rest))
+  in_niche = by_host (with_tag_in_niche target (first ∷ rest)) refl λ _. refl
 
-  pub zeroed-zeroed_equation_func_tables-by_hand : goals.zeroed-zeroed_equation_func_tables
-  zeroed-zeroed_equation_func_tables-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_equation_func_tables-uses in
-      implementing_listed src.zeroed-zeroed_equation_func_tables []
-        contracts.zeroed-zeroed_equation_func_tables-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.equation_func_tables uses equation_func_tables-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain λ π. record {
-                  lower = ready.equation_func_tables-is_ready S.declarations π call.0;
-                }))
+  in_best : ReadsZero (first ∷ rest) (best_plan target (first ∷ rest))
+  in_best =
+      let cases = first ∷ rest in
+      let plain = with_tag_in_front target cases (tag_size target cases) in
+      let or_plain : (is_better : Plan → Bool) (other : Option Plan)
+          → IfSome (ReadsZero cases) other
+          → ReadsZero cases (elim other as (λ _. Plan) [
+            | some it ↦ cond (is_better it) it plain
+            | none ↦ plain
+          ]) =
+        λ is_better. elim [
+          | some it ↦ λ reads. either (ReadsZero cases) (is_better it) reads (in_front _)
+          | none ↦ λ _. in_front _
+        ] in
+      either (ReadsZero cases) (leb (length (present cases)) 1) with_none
+        (or_plain _ (with_tag_in_niche target cases) in_niche)
 
-  pub zeroed-zeroed_simplify_saved-by_hand : goals.zeroed-zeroed_simplify_saved
-  zeroed-zeroed_simplify_saved-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_simplify_saved-uses in
-      implementing_listed src.zeroed-zeroed_simplify_saved []
-        contracts.zeroed-zeroed_simplify_saved-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.simplify_saved uses simplify_saved-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain
-                  λ π. record { lower = ready.simplify_saved-is_ready S.declarations π call.0 }))
+abbrev pub shape_for : Target → Repr → List (List Layout) → Shape
+shape_for target repr variants =
+    shape_from (arrangement_of target repr (map (map extent_of) variants)) variants
 
-  pub zeroed-zeroed_simplify_scratch-by_hand : goals.zeroed-zeroed_simplify_scratch
-  zeroed-zeroed_simplify_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_simplify_scratch-uses in
-      implementing_listed src.zeroed-zeroed_simplify_scratch []
-        contracts.zeroed-zeroed_simplify_scratch-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.simplify_scratch uses simplify_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain
-                  λ π. record { lower = ready.simplify_scratch-is_ready S.declarations π call.0 }))
+mod _ (target : Target) (repr : Repr) (first : List Layout) (rest : List (List Layout))
+    (has_values : has_no_values (case_of repr 0 (map extent_of first)) ≡ false) where
+  pub is_inhabited : (shape_for target repr (first ∷ rest)).inhabited ≡ true
+  is_inhabited =
+      λ i. not (has_values i && all has_no_values (cases_from repr 1 (map (map extent_of) rest)))
 
-  pub zeroed-zeroed_x64_select_scratch-by_hand : goals.zeroed-zeroed_x64_select_scratch
-  zeroed-zeroed_x64_select_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_x64_select_scratch-uses in
-      implementing_listed src.zeroed-zeroed_x64_select_scratch []
-        contracts.zeroed-zeroed_x64_select_scratch-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.x64_select_scratch uses x64_select_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain λ π. record {
-                  lower = ready.x64_select_scratch-is_ready S.declarations π call.0;
-                }))
+  pub zero_is_a_variant :
+      get_or repr.discriminants 0 (pos 0) ≡ pos 0
+      → IsBelow
+          (length (cases_from repr 0 (map (map extent_of) (first ∷ rest))))
+          (variant_of_tag (shape_for target repr (first ∷ rest)) 0)
+  zero_is_a_variant is_zero =
+      let all = map (map extent_of) (first ∷ rest) in
+      let cases = cases_from repr 0 all in
+      let one = case_of repr 0 (map extent_of first) in
+      let others = cases_from repr 1 (map (map extent_of) rest) in
+      let numbered = are_numbered repr 0 (length cases) all omega in
+      elim repr.tag
+        as (λ tag. ReadsZero cases (elim tag as (λ _. Plan) [
+          | some ty ↦ with_tag_in_front target cases (width ty / 8)
+          | none ↦ best_plan target cases
+        ])) [
+          | some ty ↦ in_front target one others has_values is_zero numbered (width ty / 8)
+          | none ↦ in_best target one others has_values is_zero numbered
+        ]
 
-  pub zeroed-zeroed_x64_double_tables-by_hand : goals.zeroed-zeroed_x64_double_tables
-  zeroed-zeroed_x64_double_tables-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_x64_double_tables-uses in
-      implementing_listed src.zeroed-zeroed_x64_double_tables []
-        contracts.zeroed-zeroed_x64_double_tables-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.x64_double_tables uses x64_double_tables-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_plain λ _. tt))
+-- ---- The fields
 
-  pub zeroed-zeroed_register_alloc_scratch-by_hand : goals.zeroed-zeroed_register_alloc_scratch
-  zeroed-zeroed_register_alloc_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_register_alloc_scratch-uses in
-      implementing_listed src.zeroed-zeroed_register_alloc_scratch []
-        contracts.zeroed-zeroed_register_alloc_scratch-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.register_alloc_scratch uses
-                register_alloc_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain λ π. record {
-                  lower = ready.register_alloc_scratch-is_ready S.declarations π call.0;
-                }))
+abbrev pub layouts_of : List Field → List Layout
+layouts_of = map λ (field : Field). field.layout
 
-  pub zeroed-zeroed_x64_layout_apart_scratch-by_hand : goals.zeroed-zeroed_x64_layout_apart_scratch
-  zeroed-zeroed_x64_layout_apart_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_x64_layout_apart_scratch-uses in
-      implementing_listed src.zeroed-zeroed_x64_layout_apart_scratch []
-        contracts.zeroed-zeroed_x64_layout_apart_scratch-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.x64_layout_apart_scratch uses
-                x64_layout_apart_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_plain λ _. tt))
+abbrev placed : List Slot → List Layout → List Field
+placed slots =
+    pair_up {C = Field} (λ offset layout. record { offset = offset; layout = layout })
+      (map (λ (slot : Slot). slot.offset) slots)
 
-  pub zeroed-zeroed_x64_layout_base_scratch-by_hand : goals.zeroed-zeroed_x64_layout_base_scratch
-  zeroed-zeroed_x64_layout_base_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_x64_layout_base_scratch-uses in
-      implementing_listed src.zeroed-zeroed_x64_layout_base_scratch []
-        contracts.zeroed-zeroed_x64_layout_base_scratch-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.x64_layout_base_scratch uses
-                x64_layout_base_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_plain λ _. tt))
+kept_in_turn : (all : List Layout) (start : ℕ)
+    → layouts_of (placed (place_fields start (map extent_of all)) all) ≡ all
+kept_in_turn [] _ = refl
+kept_in_turn (first ∷ rest) start =
+    ap (λ others. first ∷ others) (kept_in_turn rest (round_up start first.align + first.size))
 
-  pub zeroed-zeroed_tails_scratch-by_hand : goals.zeroed-zeroed_tails_scratch
-  zeroed-zeroed_tails_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_tails_scratch-uses in
-      implementing_listed src.zeroed-zeroed_tails_scratch []
-        contracts.zeroed-zeroed_tails_scratch-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.tails_scratch uses tails_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (choosing _ _ (with_plain λ _. tt))
+kept_at_offsets : (offset : ℕ → ℕ) (all : List Layout)
+    → layouts_of (placed (at_offsets offset (map extent_of all)) all) ≡ all
+kept_at_offsets _ [] = refl
+kept_at_offsets offset (first ∷ rest) =
+    ap (λ others. first ∷ others) (kept_at_offsets (λ number. offset (suc number)) rest)
 
-  pub zeroed-zeroed_x64_select_shorter_scratch-by_hand :
-      goals.zeroed-zeroed_x64_select_shorter_scratch
-  zeroed-zeroed_x64_select_shorter_scratch-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_x64_select_shorter_scratch-uses in
-      implementing_listed src.zeroed-zeroed_x64_select_shorter_scratch []
-        contracts.zeroed-zeroed_x64_select_shorter_scratch-contract none B g
-        (known_by G B.callees used uses) refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.x64_select_shorter_scratch uses
-                x64_select_shorter_scratch-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain λ π. record {
-                  lower = ready.x64_select_shorter_scratch-is_ready S.declarations π call.0;
-                }))
+kept_in_order : (order : List ℕ) (start : ℕ) (all : List Layout)
+    → layouts_of (placed (place_in_order order start (map extent_of all)) all) ≡ all
+kept_in_order [] start all = kept_in_turn all start
+kept_in_order (_ ∷ _) _ all = kept_at_offsets _ all
 
-  pub zeroed-zeroed_o3_emit_tables-by_hand : goals.zeroed-zeroed_o3_emit_tables
-  zeroed-zeroed_o3_emit_tables-by_hand G B g uses met _ =
-      let used = goals.zeroed-zeroed_o3_emit_tables-uses in
-      implementing_listed src.zeroed-zeroed_o3_emit_tables []
-        contracts.zeroed-zeroed_o3_emit_tables-contract none B g (known_by G B.callees used uses)
-        refl refl
-        λ permitted _ τ t _ suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let call =
-              to_zeros G B τ t used ready.o3_emit_tables uses o3_emit_tables-is_plain
-                (use_among G B.callees used uses (calls_function one_zeroed) refl)
-                (tt, (for_ever, (finding G B met).1)) suits
-          _ ← calling_at directly call.1 [] "vec" refl itself
-          returning refl
-          leaving [ "vec" ] refl (
-              choosing _ _ (
-                with_plain
-                  λ π. record { lower = ready.o3_emit_tables-is_ready S.declarations π call.0 }))
+each_is_kept : (repr : Repr) (start : Case → ℕ) (index : ℕ) (variants : List (List Layout))
+    → map layouts_of (
+        pair_up
+          (pair_up {C = Field} λ offset layout. record { offset = offset; layout = layout })
+          (map
+            (λ (case : Case).
+              map
+                (λ (slot : Slot). slot.offset)
+                (place_in_order case.order (start case) case.extents))
+            (cases_from repr index (map (map extent_of) variants)))
+          variants)
+      ≡ variants
+each_is_kept _ _ _ [] = refl
+each_is_kept repr start index (first ∷ rest) = λ i.
+    let case = case_of repr index (map extent_of first) in
+    kept_in_order case.order (start case) first i ∷ each_is_kept repr start (index + 1) rest i
+
+pub has_its_fields : (target : Target) (repr : Repr) (variants : List (List Layout))
+    → map layouts_of (shape_for target repr variants).variants ≡ variants
+has_its_fields target repr variants =
+    let cases = cases_from repr 0 (map (map extent_of) variants) in
+    let plan : Plan = elim repr.tag [
+      | some ty ↦ with_tag_in_front target cases (width ty / 8)
+      | none ↦ best_plan target cases
+    ] in
+    each_is_kept repr plan.start 0 variants
+
+pub case_count : (repr : Repr) (index : ℕ) (variants : List (List Layout))
+    → length (cases_from repr index (map (map extent_of) variants)) ≡ length variants
+case_count _ _ [] = refl
+case_count repr index (_ ∷ rest) = ap suc (case_count repr (index + 1) rest)

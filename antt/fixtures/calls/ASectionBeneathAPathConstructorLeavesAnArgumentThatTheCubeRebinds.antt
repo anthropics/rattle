@@ -1,23 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A right text. `g (loop i) n` leaves `x : E s`, which the path constructor's pattern re-binds, and `y`. The hypothesis, re-presented as a point, takes them in that order.
--- antt refuses it (BoundaryMismatch). It is not refused as a swap: that would come of holding the order of what is left to the wrong list.
+-- Two right texts. The match on `rfl _` solves `n`. The calls leave their last argument to whoever applies them. No other order of matching serves: in `s7` one clause has a variable at the
+-- argument that the call descends on; in `s4` the two calls descend on different arguments. Guards against refusing every section past a solved variable.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev E : S¹ → Type 0
-E s = ℕ
+data Eq : ℕ → ℕ → Type 0 where
+  rfl : (k : ℕ) → Eq k k
 
-abbrev apq : (s : S¹) → (E s → ℕ → ℕ) → E s → ℕ → ℕ
-apq s f x y = f x y
+abbrev ap : (ℕ → ℕ) → ℕ → ℕ
+ap f x = f x
 
-abbrev g : (s : S¹) → ℕ → E s → ℕ → ℕ
-g base n x y = x
-g (loop i) zero x y = x
-g (loop i) (suc n) x y = apq (loop i) (g (loop i) n) x y
+abbrev s7 : (n : ℕ) → Eq zero n → ℕ → Bool → ℕ → ℕ
+s7 n (rfl _) k true a = a
+s7 n (rfl _) zero false a = a
+s7 n (rfl _) (suc k) false a = ap (s7 n (rfl _) k false) (suc a)
+
+abbrev s4 : (n : ℕ) → Eq zero n → ℕ → ℕ → ℕ → ℕ
+s4 n (rfl _) zero zero a = a
+s4 n (rfl _) zero (suc j) a = ap (s4 n (rfl _) zero j) (suc a)
+s4 n (rfl _) (suc k) j a = ap (s4 n (rfl _) k (suc j)) a

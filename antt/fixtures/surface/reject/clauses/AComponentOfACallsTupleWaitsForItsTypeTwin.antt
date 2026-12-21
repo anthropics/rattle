@@ -1,43 +1,29 @@
--- expect: reject [TypeMismatch] f
+-- expect: reject [TypeMismatch] fb
+-- message: expected type `ℕ`, but this has type `A`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What is told is the refusal of the clause as it is written, a comparison that waited for `m`, not the call's "keeps argument 1 as … but the call has …".
--- That READS WORSE, and the decision names it so. The clause is ill typed as written too. The run that words the refusal now ends where the call's `sel m a` is another constructor than the pattern's
--- `suc a`, before the call's other arguments are read, and after such an end the reading's refusal is the one told (matches §11.8).
--- The compiler knows `m` before it meets the call, from the clause as written.
--- accept/clauses/AComponentOfACallsTupleWaitsForItsType.antt with `m` decided as `suc zero`: the call's argument is not the pattern's instance.
+-- As in ATypeErrorBesideAHelperThatNeedsTheSecondOrderIsWhatIsTold, in a `mutual` block: `fa`'s helper `go` needs the second attempt and is in order, and
+-- the fault is in `fb`. Guards against a refusal as `NotStructural` at `go`'s call (matches §4.5).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+mutual
+  data A : Type 0 where
+    a0 : A
+    a1 : B → A
+  data B : Type 0 where
+    b1 : A → B
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-abbrev f : (p : (a : ℕ) × F a) → ℕ → Vec ℕ («use» p.0 p.1) → ℕ
-f (zero , g) k v = zero
-f (suc a , y) zero v = zero
-f (suc a , y) (suc k) v = let m : ℕ = _ in let r : ℕ = f (sel m a , pty m a y) k v in let e : Eq ℕ m (suc zero) = rfl in r
+abbrev mutual
+  fa : A → ℕ
+  fa a0 = zero
+  fa (a1 b) = go (suc zero) (fb b)
+    where
+      go : ℕ → ℕ → ℕ
+      go zero zero = zero
+      go zero (suc m) = suc m
+      go (suc n) zero = suc n
+      go (suc n) (suc m) = go (suc (suc n)) m
+  fb : B → ℕ
+  fb (b1 a) = a

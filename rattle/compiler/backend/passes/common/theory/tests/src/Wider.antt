@@ -1,152 +1,140 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Copies of atomics, vectors and late methods.
+-- Propagating in functions that have vectors and constants of witnesses.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleDenotation.Context use Context
 from RattleLanguage.Syntax use
-    Body, Function, Intrinsic, Term, Ty, acquire_release, add, assign, binary, bit_or, call,
-    constant, copy, each_lane, from_table, generic, intrinsic, known, lane_indices, masked_store,
-    method, operand, raw_pointer, simd, type_term, u32, vector, wrapping, ◌⨾◌
-from RattleLanguage.Types use scalar
-from RattleMirOptimizer.Copying use
-    Copies, CopiesFunction, Guest, Host, IsPlaced, copy_assign, copy_call, copy_late, copy_next,
-    copy_nothing, copy_return, copy_vector, drop_vector, join_vector, local_type, names
-from RattleMirOptimizer.Matching use
-    next_pair, no_pairs, same_atomic_store, same_binary, same_fetch, same_intrinsic, same_known,
-    same_method, same_table
-from RattleMirOptimizer.Renaming use new_context, old_context, same_constant, same_copy
-from RattleMirOptimizer.Vectors use same_each_lane, same_lane_indices, same_masked_store
-from RattleMirOptimizerTests.Examples use function_of, just_seven
-from RattleMirOptimizerTests.Returning use on_linux
-from native.Bool use ltb
-from native.List use length
-from std.Bool use Bool, false, false≢true, true
+    Body, Function, Local, Operand, Ty, TypeDefinition, add, assign, binary, bool, constant, copy,
+    default_repr, each_lane, from_table, int, operand, raw_pointer, read_constant, return, simd,
+    skip, u32, vector, wrapping, ◌⨾◌
+from RattleLanguage.Target use x86_64
+from RattleMirOptimizer.Operands use in_binary, in_operand, in_read_constant, in_table, in_vector
+from RattleMirOptimizer.Propagate use
+    Assigned, Fact, Facts, IsPropagation, Knows, Yields, by_fact, by_itself, equals, ignores,
+    in_turn, of_assign, of_definition, of_return, stays, yields_equal
+from RattleMirOptimizer.Vectors use same_each_lane
+from native.List use get_elem?
+from std.Bool use false, true
 from std.List use List, [], ◌∷◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inr, ◌≢◌, ◌⊎◌
+from std.Option use none, none-ne-some, some, some-injective
+from std.Path use refl, subst, ◌≡◌
 
-abbrev word : Ty
-word = Ty.int u32
-
-abbrev with_generics : (count : ℕ) → List Term → Function → Function
-with_generics count terms f = record f {
-  generics = record { parameter_count = count; terms = terms };
+abbrev wrapper : TypeDefinition
+wrapper = record {
+  generics = record { parameter_count = 0; terms = [] };
+  variants = [ [ bool ] ];
+  repr = default_repr;
+  hides_niche = false;
 }
 
--- The guest's locals are numbered on from `g.first`.
-placed : (host : Host) (g : Guest)
-    → ((x : ℕ) → g.local x ≡ some (g.first + x))
-    → ((x : ℕ)
-        → x < length g.types
-        → local_type (old_context (names host g)) g.types x
-          ≡ local_type (new_context (names host g)) host.types (g.first + x))
-    → IsPlaced host g
-placed host g counted same = record {
-  in_range = λ x y p. omega (at x y p);
-  apart = λ x x' y p q. omega (at x y p, at x' y q);
-  typed = λ x y declared p.
-      same x declared ∙ ap (local_type (new_context (names host g)) host.types) (at x y p);
+abbrev context : Context
+context = record {
+  declarations = record {
+    target = x86_64;
+    limits = record { max_type_depth = 128 };
+    types = λ _. some wrapper;
+    impls = λ _. none;
+    any_trait = 0;
+    thread_locals = λ _. none;
+  };
+  environment = [];
 }
+
+abbrev function_of : (parameters variables : List Ty) (result : Ty) → Body → Function
+function_of parameters variables result body = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = parameters;
+  result = result;
+  variables = variables;
+  body = body;
+}
+
+knows_nothing : {P : Type 0} {y : Local} {fact : Fact} → Knows [] y fact → P
+knows_nothing {y} {fact} it = absurd (none-ne-some (y, fact) it.found)
+
+forgets : {x : Local} {New : Fact → Type 0} {before : Facts} → Assigned x New before []
+forgets = record { each = λ _ _ it. knows_nothing it }
+
+learns : (x : Local) (a : Operand)
+    → ignores x (equals a) ≡ true
+    → Assigned x (Yields context [] (operand a)) [] [ (x, equals a) ]
+learns x a apart = record { each = λ y fact it. by_position y fact it.position it.found }
   where
-    at : (x y : ℕ) → g.local x ≡ some y → g.first + x ≡ y
-    at x y p = some-injective (g.first + x) y (sym (counted x) ∙ p)
+    by_position : (y : Local) (fact : Fact) (position : ℕ)
+        → get_elem? {A = Local × Fact} [ (x, equals a) ] position ≡ some (y, fact)
+        → (ignores x fact ≡ true)
+          × (((y ≢ x) × Knows [] y fact) ⊎ ((y ≡ x) × Yields context [] (operand a) fact))
+    by_position _ _ zero found =
+        subst
+          (λ (it : Local × Fact).
+            (ignores x it.1 ≡ true)
+            × (((it.0 ≢ x) × Knows [] it.0 it.1)
+                ⊎ ((it.0 ≡ x) × Yields context [] (operand a) it.1)))
+          (some-injective _ _ found) (apart, inr (refl, yields_equal a))
+    by_position _ _ (suc _) found = absurd (none-ne-some _ found)
 
--- ## Atomics, a vector and a late method, at one type
+-- ## A constant reaches every lane
 
-abbrev mixed : (count : ℕ) → List Term → Ty → Function
-mixed count terms ty = with_generics count terms (
-    function_of [ raw_pointer ] [ Ty.unit, ty, simd ty 4, ty ] (
-      assign 1 (intrinsic (Intrinsic.atomic_store acquire_release ty) [ copy 0, constant ty 1 ])
-      ⨾ assign 2 (intrinsic (Intrinsic.fetch bit_or acquire_release ty) [ copy 0, constant ty 3 ])
-      ⨾ vector 3 lane_indices
-      ⨾ vector 3 (each_lane (binary (add wrapping) ty (copy 3) (copy 3)))
-      ⨾ call 4 (method (from_table (copy 0)) 5 0 [ known 0 ]) []
-      ⨾ just_seven))
+abbrev word : ℕ → Operand
+word = constant (int u32)
 
-copies_mixed :
-    CopiesFunction
-      (on_linux [])
-      (λ _. none)
-      (mixed 1 [] (generic 0))
-      [ scalar word ]
-      (mixed 0 [ type_term word ] word)
-copies_mixed = record {
-  old_terms = [ some (scalar word) ];
-  new_terms = [ some (scalar word) ];
-  local = λ x. some (0 + x);
-  is_dead = λ _. false;
-  old_starts = record { has_terms = refl; has_layouts = refl };
-  new_starts = record { has_terms = refl; has_layouts = refl };
-  keeps_parameters = elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ];
-  parts = (next_pair refl no_pairs, refl,
-      placed _ _ (λ _. refl)
-        (elim [
-          | zero ↦ λ _. refl
-          | suc zero ↦ λ _. refl
-          | suc (suc zero) ↦ λ _. refl
-          | suc (suc (suc zero)) ↦ λ _. refl
-          | suc (suc (suc (suc zero))) ↦ λ _. refl
-          | _ ↦ λ never. absurd omega
-        ]),
-      copy_next (refl, refl)
-        (copy_assign refl (
-          same_intrinsic (same_atomic_store refl)
-            (next_pair (same_copy refl) (next_pair (same_constant refl) no_pairs))))
-        (copy_next (refl, refl)
-          (copy_assign refl (
-            same_intrinsic (same_fetch refl)
-              (next_pair (same_copy refl) (next_pair (same_constant refl) no_pairs))))
-          (copy_next (refl, refl) (copy_vector refl same_lane_indices)
-            (copy_next (refl, refl)
-              (copy_vector refl
-                (same_each_lane (same_binary refl (same_copy refl) (same_copy refl))))
-              (copy_late refl
-                (copy_call refl
-                  (same_method (same_table (same_copy refl)) (next_pair (same_known refl) no_pairs))
-                  no_pairs)
-                (copy_next (refl, refl) (copy_return refl (same_constant refl)) copy_nothing))))));
-}
+abbrev adding : Operand → Body
+adding step =
+    assign 1 (operand (word 3))
+    ⨾ vector 0 (each_lane (binary (add wrapping) (int u32) (copy 0) step))
+    ⨾ return (copy 0)
+    ⨾ skip
 
--- ## A vector that nothing reads, one that is only moved, and one that stores
-
-abbrev with_vectors : Body → Function
-with_vectors = function_of [] [ simd word 4, simd word 4, simd word 4 ]
-
-sweeps_vectors :
-    CopiesFunction
-      (on_linux [])
-      (λ _. none)
-      (with_vectors
-        (vector 0 lane_indices ⨾ vector 1 lane_indices ⨾ assign 2 (operand (copy 1)) ⨾ just_seven))
+into_lanes :
+    IsPropagation context
+      (function_of [ simd (int u32) 4 ] [ int u32 ] (simd (int u32) 4) (adding (copy 1)))
       []
-      (with_vectors (vector 2 lane_indices ⨾ just_seven))
-sweeps_vectors = record {
-  old_terms = [];
-  new_terms = [];
-  local = λ x. some (0 + x);
-  is_dead = λ x. ltb x 2;
-  old_starts = record { has_terms = refl; has_layouts = refl };
-  new_starts = record { has_terms = refl; has_layouts = refl };
-  keeps_parameters = λ _ never. absurd omega;
-  parts = (no_pairs, refl,
-      placed _ _ (λ _. refl) (elim [ suc (suc (suc _)) ↦ λ never. absurd omega | _ ↦ λ _. refl ]),
-      drop_vector refl refl (
-        join_vector refl refl refl same_lane_indices
-          (copy_next (refl, refl) (copy_return refl (same_constant refl)) copy_nothing)));
+      (adding (word 3))
+into_lanes = record {
+  has_layouts = refl;
+  ending = none;
+  of_body =
+      in_turn {a = assign 1 (operand (word 3)) ⨾ skip} {a' = assign 1 (operand (word 3)) ⨾ skip}
+        (of_assign 1 (in_operand (by_itself _ refl)) (stays _) (learns 1 (word 3) refl))
+        (in_turn
+          {a = vector 0 (each_lane (binary (add wrapping) (int u32) (copy 0) (copy 1))) ⨾ skip}
+          {a' = vector 0 (each_lane (binary (add wrapping) (int u32) (copy 0) (word 3))) ⨾ skip}
+          (of_definition 0
+            (in_vector (same_each_lane (
+                in_binary _ _ (by_itself _ refl)
+                  (by_fact 1 (word 3) omega (record { position = 0; found = refl })))))
+            forgets)
+          (of_return (by_itself _ refl)));
 }
 
-abbrev stores_lanes : Body → Bool
-stores_lanes (vector _ (masked_store _ _ _) ⨾ _) = true
-stores_lanes _ = false
+-- ## A copy of a table is read through the original
 
-keeps_masked_store : {host : Host} {g : Guest} {depth : ℕ} {old new : Body}
-    → Copies host g depth old new
-    → stores_lanes old ≡ true
-    → stores_lanes new ≡ true
-keeps_masked_store (copy_next _ (copy_vector _ (same_masked_store _ _ _)) _) _ = refl
-keeps_masked_store (copy_late _ (copy_vector _ (same_masked_store _ _ _)) _) _ = refl
-keeps_masked_store (join_vector _ _ _ (same_masked_store _ _ _) _) _ = refl
-keeps_masked_store (drop_vector {operation = masked_store _ _ _} _ never _) _ =
-    absurd (false≢true never)
-keeps_masked_store _ never = absurd (false≢true never)
+abbrev reading : (table : Local) → Body
+reading table =
+    assign 1 (operand (copy 0))
+    ⨾ read_constant 2 (from_table (copy table)) 7 0
+    ⨾ return (copy 2)
+    ⨾ skip
+
+into_constant :
+    IsPropagation context
+      (function_of [ raw_pointer ] [ raw_pointer, int u32 ] (int u32) (reading 1))
+      []
+      (reading 0)
+into_constant = record {
+  has_layouts = refl;
+  ending = none;
+  of_body =
+      in_turn {a = assign 1 (operand (copy 0)) ⨾ skip} {a' = assign 1 (operand (copy 0)) ⨾ skip}
+        (of_assign 1 (in_operand (by_itself _ refl)) (stays _) (learns 1 (copy 0) refl))
+        (in_turn {a = read_constant 2 (from_table (copy 1)) 7 0 ⨾ skip}
+          {a' = read_constant 2 (from_table (copy 0)) 7 0 ⨾ skip}
+          (of_definition 2
+            (in_read_constant 7 0
+              (in_table (by_fact 1 (copy 0) omega (record { position = 0; found = refl }))))
+            forgets)
+          (of_return (by_itself _ refl)));
+}

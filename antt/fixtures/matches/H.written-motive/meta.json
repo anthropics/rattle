@@ -1,12 +1,8 @@
-{
- "functions": [
-  "ln"
- ],
- "verdict": "admitted",
- "rules": [
-  "12.1",
-  "10.2"
- ],
- "derivation": "the text IS the term (12.1, 10.2)",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Vec, nil, cons
+
+-- 12.1: a written motive is the kernel's own rule: no equation is stated, nothing is bound again
+abbrev pub ln : (A : Type 0) (n : ℕ) → Vec A n → ℕ → ℕ
+ln A n v b = elim v as (λ k _. ℕ) [ nil ↦ b | cons m a (t → h) ↦ suc h ]

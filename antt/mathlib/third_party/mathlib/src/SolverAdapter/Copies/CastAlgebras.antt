@@ -2,144 +2,108 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- ℕ, ℤ and ℚ≥0 as scalars of an algebra. Lean's instances for all rings overlap those of
--- polynomials, matrices and quotients without being equal to them, so the `all_` sets take these.
-from mathlib.Algebra.Algebra.Basic use Ring-to_int_algebra, Semiring-to_nat_algebra
-from mathlib.Algebra.Algebra.Defs use Algebra
-from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.CharZero.Defs use CharZero
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_division_semiring, DivisionRing-to_ring, DivisionSemiring-to_semiring, Field,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use Monoid-to_mul_action
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, Monoid-to_mul_one_class
-from mathlib.Algebra.Group.Submonoid.Defs use Submonoid
-from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_char_zero
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_ring, Semiring, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-from mathlib.Basic.Complex.Basic use ℂ
-from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞
-from mathlib.Basic.Finite.Defs use Finite
-from mathlib.Basic.NnReal.Defs use NnReal-semifield, ℝ≥0
+-- Laws for sums and integrals stated at ℝ and ℂ: under a `λ`, `simp` may miss the forms for all
+-- types.
+from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Analysis.InnerProductSpace.Basic use
+    Complex-inner_product_space, RcLike-inner_product_space
+from mathlib.Analysis.InnerProductSpace.Defs use InnerProductSpace-to_normed_space
+from mathlib.Analysis.Normed.Field.Basic use
+    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space, NormedField-to_field,
+    NormedField-to_normed_division_ring, Real-densely_normed_field
+from mathlib.Analysis.Normed.Group.Continuity use SeminormedAddGroup-to_eseminormed_add_monoid
+from mathlib.Analysis.Normed.Group.Defs use
+    ESeminormedAddMonoid-to_continuous_enorm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_seminormed_add_group
+from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
+from mathlib.Analysis.Normed.Module.Basic use NormedAlgebra-id
+from mathlib.Analysis.RcLike.Basic use
+    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-rc_like
+from mathlib.Basic.Complex.Basic use Complex-coded, ℂ
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Data.ENat.Defs use ENat-coded, ℕ∞
-from mathlib.Data.ENat.Monoid use ENat-comm_semiring
-from mathlib.Data.Rat.Init use ℚ≥0
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization
-from mathlib.GroupTheory.OreLocalization.OreSet.OreLocalization use OreSet
-from mathlib.Instances.Parts.Algebra use fields, modules
-from mathlib.Instances.Parts.Base use coded_types
-from mathlib.Instances.Parts.Data use rationals
-from mathlib.Instances.Parts.Ring use
-    complex_field, extended_real_basics, nonneg_real_basics, real_field, zmods
-from mathlib.NumberTheory.Zsqrtd.Basic use Zsqrtd, Zsqrtd-coded, Zsqrtd-comm_ring
-from mathlib.Prelude.Base use Coded, ℕ, ℤ
-from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_monoid
-use mathlib.RingTheory.OreLocalization.Ring.OreLocalization as Ore
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.Algebra use all_algebra
+from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use Real-measurable_space
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-const-mul, integral-div, integral-mul-const, ∫∂
+from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use integral-im, integral-re
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
+    interval_integral-integral-const-mul, interval_integral-integral-div,
+    interval_integral-integral-mul-const, ∫⟨◌⋯◌⟩∂
+from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSpace
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure
+from mathlib.Prelude.Base use Coded, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≡◌
+from mathlib.Topology.EMetricSpace.Defs use
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
+from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
+from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
 
-pub mod Field where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    -- `CharZero` and `Finite` keep these off fields such as `AlgebraicClosure ℚ`, which are algebras
-    -- over ℤ by way of their base field: the sets find neither class for them.
-    instance abbrev pub int_algebra : ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ → Algebra ℤ K
-    int_algebra = Ring-to_int_algebra K
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} (r : ℝ)
+    (f : α → ℝ) where
+  pub integral-const-mul_real : ∫∂ μ (λ a. r * f a) ≡ r * ∫∂ μ f
+  integral-const-mul_real = integral-const-mul r f
 
-    instance abbrev pub int_algebra_of_finite : ⦃fK : Field K⦄ ⦃finK : Finite K⦄ → Algebra ℤ K
-    int_algebra_of_finite = Ring-to_int_algebra K
+  pub integral-mul-const_real : ∫∂ μ (λ a. f a * r) ≡ ∫∂ μ f * r
+  integral-mul-const_real = integral-mul-const r f
 
-    -- At ℚ≥0 itself the instance is `Algebra.id`.
-    instance abbrev pub nn_rat_algebra : ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ → Algebra ℚ≥0 K
-    nn_rat_algebra = DivisionSemiring-to_nn_rat_algebra
+  pub integral-div_real : ∫∂ μ (λ a. f a / r) ≡ ∫∂ μ f / r
+  integral-div_real = integral-div r f
 
-pub from Field use int_algebra as Field-int_algebra
-pub from Field use int_algebra_of_finite as Field-int_algebra_of_finite
-pub from Field use nn_rat_algebra as Field-nn_rat_algebra
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} where
+  pub sum-add_distrib_real : {f g : ι → ℝ} → ∑∈ s (λ x. f x + g x) ≡ ∑∈ s f + ∑∈ s g
+  sum-add_distrib_real = sum-add_distrib
 
-pub mod NnReal where
-  instance abbrev pub nn_rat_algebra : Algebra ℚ≥0 ℝ≥0
-  nn_rat_algebra = DivisionSemiring-to_nn_rat_algebra
+  pub sum-sub_distrib_real : {f g : ι → ℝ} → ∑∈ s (λ x. f x - g x) ≡ ∑∈ s f - ∑∈ s g
+  sum-sub_distrib_real {f} {g} = sum-sub_distrib f g
 
-pub from NnReal use nn_rat_algebra as NnReal-nn_rat_algebra
+  pub mul-sum_real : {f : ι → ℝ} {a : ℝ} → a * ∑∈ s f ≡ ∑∈ s λ i. a * f i
+  mul-sum_real {f} {a} = mul-sum s f a
 
-pub mod Int where
-  instance abbrev pub nat_algebra : Algebra ℕ ℤ
-  nat_algebra = Semiring-to_nat_algebra
+mod _ {a b : ℝ} {μ : Measure ℝ} (r : ℝ) (f : ℝ → ℝ) where
+  pub interval_integral-integral-const-mul_real : ∫⟨ a ⋯ b ⟩∂ μ (λ x. r * f x) ≡ r * ∫⟨ a ⋯ b ⟩∂ μ f
+  interval_integral-integral-const-mul_real = interval_integral-integral-const-mul r f
 
-pub from Int use nat_algebra as Int-nat_algebra
+  pub interval_integral-integral-mul-const_real : ∫⟨ a ⋯ b ⟩∂ μ (λ x. f x * r) ≡ ∫⟨ a ⋯ b ⟩∂ μ f * r
+  interval_integral-integral-mul-const_real = interval_integral-integral-mul-const r f
 
-pub mod Rat where
-  instance abbrev pub nat_algebra : Algebra ℕ ℚ
-  nat_algebra = Semiring-to_nat_algebra
+  pub interval_integral-integral-div_real : ∫⟨ a ⋯ b ⟩∂ μ (λ x. f x / r) ≡ ∫⟨ a ⋯ b ⟩∂ μ f / r
+  interval_integral-integral-div_real = interval_integral-integral-div r f
 
-pub from Rat use nat_algebra as Rat-nat_algebra
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} (r : ℂ)
+    (f : α → ℂ) where
+  pub integral-const-mul_complex : ∫∂ μ (λ a. r * f a) ≡ r * ∫∂ μ f
+  integral-const-mul_complex = integral-const-mul r f
 
-pub mod NnRat where
-  instance abbrev pub nat_algebra : Algebra ℕ ℚ≥0
-  nat_algebra = Semiring-to_nat_algebra
+  pub integral-mul-const_complex : ∫∂ μ (λ a. f a * r) ≡ ∫∂ μ f * r
+  integral-mul-const_complex = integral-mul-const r f
 
-pub from NnRat use nat_algebra as NnRat-nat_algebra
+  pub integral-div_complex : ∫∂ μ (λ a. f a / r) ≡ ∫∂ μ f / r
+  integral-div_complex = integral-div r f
 
-pub mod Real where
-  instance abbrev pub nat_algebra : Algebra ℕ ℝ
-  nat_algebra = Semiring-to_nat_algebra
+mod _ {a b : ℝ} {μ : Measure ℝ} (r : ℂ) (f : ℝ → ℂ) where
+  pub interval_integral-integral-const-mul_complex :
+      ∫⟨ a ⋯ b ⟩∂ μ (λ x. r * f x) ≡ r * ∫⟨ a ⋯ b ⟩∂ μ f
+  interval_integral-integral-const-mul_complex = interval_integral-integral-const-mul r f
 
-pub from Real use nat_algebra as Real-nat_algebra
+  pub interval_integral-integral-mul-const_complex :
+      ∫⟨ a ⋯ b ⟩∂ μ (λ x. f x * r) ≡ ∫⟨ a ⋯ b ⟩∂ μ f * r
+  interval_integral-integral-mul-const_complex = interval_integral-integral-mul-const r f
 
-pub mod NnReal where
-  instance abbrev pub nat_algebra : Algebra ℕ ℝ≥0
-  nat_algebra = Semiring-to_nat_algebra
+  pub interval_integral-integral-div_complex : ∫⟨ a ⋯ b ⟩∂ μ (λ x. f x / r) ≡ ∫⟨ a ⋯ b ⟩∂ μ f / r
+  interval_integral-integral-div_complex = interval_integral-integral-div r f
 
-pub from NnReal use nat_algebra as NnReal-nat_algebra
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → ℂ} where
+  pub integral-re_complex : Integrable f μ → ∫∂ μ (λ x. (f x).re) ≡ (∫∂ μ f).re
+  unfolding DFunLike.coe
+  integral-re_complex = integral-re {𝕜 = ℂ}
 
-pub mod Complex where
-  instance abbrev pub nat_algebra : Algebra ℕ ℂ
-  nat_algebra = Semiring-to_nat_algebra
-
-pub from Complex use nat_algebra as Complex-nat_algebra
-
-pub mod ENat where
-  instance abbrev pub nat_algebra : Algebra ℕ ℕ∞
-  nat_algebra = Semiring-to_nat_algebra
-
-pub from ENat use nat_algebra as ENat-nat_algebra
-
-pub mod EnnReal where
-  instance abbrev pub nat_algebra : Algebra ℕ ℝ≥0∞
-  nat_algebra = Semiring-to_nat_algebra
-
-pub from EnnReal use nat_algebra as EnnReal-nat_algebra
-
-pub mod ZMod where
-  instance abbrev pub nat_algebra : {n : ℕ} → Algebra ℕ (ZMod n)
-  nat_algebra = Semiring-to_nat_algebra
-
-  instance abbrev pub int_algebra : {n : ℕ} → Algebra ℤ (ZMod n)
-  int_algebra {n} = Ring-to_int_algebra (ZMod n)
-
-pub from ZMod use nat_algebra as ZMod-nat_algebra
-pub from ZMod use int_algebra as ZMod-int_algebra
-
-pub mod Zsqrtd where
-  instance abbrev pub int_algebra : (d : ℤ) → Algebra ℤ (Zsqrtd d)
-  int_algebra d = Ring-to_int_algebra (Zsqrtd d)
-
-pub from Zsqrtd use int_algebra as Zsqrtd-int_algebra
-
-pub mod OreLocalization where
-  -- A localized module over its own ring. Lean's, for any scalars, overlaps the modules over ℕ and
-  -- ℤ.
-  instance abbrev pub module_self {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Submonoid R} ⦃oreS : OreSet S⦄ {X : Type κ}
-      ⦃cX : Coded X⦄ ⦃mX : AddCommMonoid X⦄ ⦃modX : Module R X⦄
-      → Module R (OreLocalization S X)
-  module_self = Ore.module_of_is_scalar_tower
-
-pub from OreLocalization use module_self as OreLocalization-module_self
+  pub integral-im_complex : Integrable f μ → ∫∂ μ (λ x. (f x).im) ≡ (∫∂ μ f).im
+  unfolding DFunLike.coe
+  integral-im_complex = integral-im {𝕜 = ℂ}

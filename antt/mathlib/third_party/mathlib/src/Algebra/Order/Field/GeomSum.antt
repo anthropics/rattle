@@ -1,84 +1,59 @@
--- Copyright (c) 2019 Neil Strickland. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Neil Strickland
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Partial sums of geometric series in an ordered field
---
--- This file upper- and lower-bounds the values of the geometric series ∑ᵢ₌₀ⁿ⁻¹ xⁱ and
--- ∑ᵢ₌₀ⁿ⁻¹ xⁱ yⁿ⁻¹⁻ⁱ and variants thereof.
+-- # Lemmas about (finite domain) functions into fields.
 
-from mathlib.Algebra.Field.GeomSum use geom_sum-Ico'
-from mathlib.Algebra.Order.Sub.Basic use tsub-lt_self_iff, tsub-pos_iff_lt, tsub-pos_of_lt
-from mathlib.Algebra.Order.Sub.Defs use OrderedSub, tsub-le_iff_right
-from mathlib.Algebra.Ring.GeomSum use
-    geom_sum-mul_of_le-one, geom_sum-mul_of_one-le, geom_sum₂-mul_of_ge, geom_sum₂-mul_of_le
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Instances.Parts.Data use cancel_orders, fields, lattices, naturals, ordered_rings
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use ExistsAddOfLe, exists_pos-add_of_lt'
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Fintype.Basic.Nonempty
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddGroup-to_ordered_sub, AddGroupWithOne-to_add_group,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, CanonicallyOrderedAdd,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field, GroupWithZero-to_div_inv_monoid,
-    InvOneClass-to_inv, IsCancelAdd-to_is_left_cancel_add,
-    IsOrderedCancelAddMonoid-to_is_cancel_add, IsOrderedRing-to_is_ordered_add_monoid,
-    IsStrictOrderedRing, IsStrictOrderedRing-to_zero_le_one_class, MulZeroClass-to_mul,
-    Ring-to_add_comm_group, Semifield, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, div-le-div₀,
-    div-lt_iff₀, div_nonneg, eq-div_of_mul-eq, inv-mul_cancel₀,
-    is_right_cancel_add_of_add_right_reflect_le, le-add_iff_nonneg_right, pos_iff_ne-zero, pow-pos,
-    pow_nonneg, sub-pos, sub_nonneg, ∑∈
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddLeftMono-to_add_left_reflect_lt,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, add-lt-add_right,
+    is_left_cancel_add_of_add_left_reflect_le
 from mathlib.Prelude.Base use
-    Coded, El-mere, Sub, or_elim, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌≡◌, ◌≤◌
+    Coded, El-encodes, dec, enc, nonempty_elim, obtain, or_elim, ×_encodes, ∃, ∃_encodes, ∥∥₁_mere,
+    ≡_encodes, 𝟘, ◌+◌, ◌<◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    LinearOrder, SemilatticeInf-to_partial_order, le-or-gt, le_of_lt, le_rfl, lt_trans, ne_of_gt,
-    ne_of_lt, not-lt
-from std.Logic use ◌≢◌
+    DenselyOrdered, DistribLattice-to_lattice, Finite, Lattice-to_semilattice_inf, LinearOrder,
+    Nontrivial, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, distrib_lattice_of_linear_order, exists_between, exists_ne,
+    lt-or-gt_of_ne, lt_of_lt_of_le
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
-  pub from mathlib.Data.Finset.Range.Finset use range
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ico-eq-empty
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf'-le, lt-inf'_iff
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Semifield K⦄ ⦃oK : LinearOrder K⦄
-    ⦃sorK : IsStrictOrderedRing K⦄ ⦃coaK : CanonicallyOrderedAdd K⦄ ⦃subK : Sub K⦄
-    ⦃osK : OrderedSub K⦄ {x : K} where
-  pub geom₂_sum_of_gt : {y : K} (h : y < x) (n : ℕ)
-      → ∑∈ (Finset.range n) (λ i. x ^ i * y ^ (n - 1 - i)) ≡ (x ^ n - y ^ n) / (x - y)
-  geom₂_sum_of_gt h n =
-      search (geom_sum₂-mul_of_ge, tsub-pos_of_lt, eq-div_of_mul-eq, le_of_lt, ne_of_gt)
-
-  pub geom₂_sum_of_lt : {y : K} (h : x < y) (n : ℕ)
-      → ∑∈ (Finset.range n) (λ i. x ^ i * y ^ (n - 1 - i)) ≡ (y ^ n - x ^ n) / (y - x)
-  geom₂_sum_of_lt h n =
-      search (geom_sum₂-mul_of_le, tsub-pos_of_lt, eq-div_of_mul-eq, le_of_lt, ne_of_gt)
-
-  pub geom_sum_of_one-lt : (h : 𝟙 < x) (n : ℕ) → ∑∈ (Finset.range n) (x ^◌) ≡ (x ^ n - 𝟙) / (x - 𝟙)
-  geom_sum_of_one-lt h n =
-      search (geom_sum-mul_of_one-le, tsub-pos_of_lt, eq-div_of_mul-eq, le_of_lt, ne_of_gt)
-
-  pub geom_sum_of_lt-one : (h : x < 𝟙) (n : ℕ) → ∑∈ (Finset.range n) (x ^◌) ≡ (𝟙 - x ^ n) / (𝟙 - x)
-  geom_sum_of_lt-one h n =
-      search (geom_sum-mul_of_le-one, tsub-pos_of_lt, eq-div_of_mul-eq, le_of_lt, ne_of_gt)
-
-  pub geom_sum-lt : (h0 : x ≢ 𝟘) (h1 : x < 𝟙) (n : ℕ) → ∑∈ (Finset.range n) (x ^◌) < (𝟙 - x) ⁻¹
-  geom_sum-lt h0 h1 n =
-      let hx : 𝟘 < x = pos_iff_ne-zero.1 h0 in
-      let h1x : 𝟘 < 𝟙 - x = tsub-pos_iff_lt.1 h1 in
-      rw (geom_sum_of_lt-one h1 n) (
-        (div-lt_iff₀ h1x).1 (
-          rw (inv-mul_cancel₀ λ e. ne_of_lt h1x (sym e))
-            (tsub-lt_self_iff.1 (lt_trans hx h1, pow-pos hx n))))
-
-pub geom_sum-Ico-le_of_lt-one {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄
-    {x : K} {m n : ℕ} (hx : 𝟘 ≤ x) (h'x : x < 𝟙)
-    → ∑∈ (Finset.Ico m n) (x ^◌) ≤ x ^ m / (𝟙 - x)
-geom_sum-Ico-le_of_lt-one {m} {n} hx h'x =
-    or_elim (le-or-gt m n)
-      (λ hmn. rw (geom_sum-Ico' (ne_of_lt h'x) hmn) (
-        div-le-div₀ (pow_nonneg hx m)
-          (simp (tsub-le_iff_right, le-add_iff_nonneg_right _) (pow_nonneg hx n)) (sub-pos.1 h'x)
-          le_rfl))
-      λ hmn.
-        rw (Finset.Ico-eq-empty (not-lt.1 (le_of_lt hmn)), Finset.sum-empty)
-          (div_nonneg (pow_nonneg hx m) (sub_nonneg.1 (le_of_lt h'x)))
+pub mod Pi where
+  pub exists_forall_pos-add-lt {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃oα : LinearOrder α⦄ ⦃ocamα : IsOrderedCancelAddMonoid α⦄ ⦃ntα : Nontrivial α⦄
+      ⦃doα : DenselyOrdered α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃finι : Finite ι⦄ {x y : ι → α}
+      (h : (i : ι) → x i < y i)
+      → ∃ λ (ε : α). 𝟘 < ε × ((i : ι) → x i + ε < y i)
+  exists_forall_pos-add-lt {α} {ι} {x} {y} h =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e. obtain (exists_ne 𝟘) λ a ha.
+          or_elim (lt-or-gt_of_ne ha)
+            (λ l.
+              obtain (exists_pos-add_of_lt' l) λ b hb. ∣ (b, (hb.0, λ i. absurd (e.false' i))) ∣₁)
+            λ l.
+              obtain (exists_pos-add_of_lt' l) λ b hb. ∣ (b, (hb.0, λ i. absurd (e.false' i))) ∣₁)
+        λ ne. nonempty_elim (Nonempty.fintype ι) λ val.
+          let instance ilc = is_left_cancel_add_of_add_left_reflect_le {α = α} in
+          let s : ι → α = λ i. Classical.choose (enc (exists_pos-add_of_lt' (h i))) in
+          let p : (i : ι) → 𝟘 < s i × x i + s i ≡ y i =
+            λ i. dec (Classical.choose_spec (enc (exists_pos-add_of_lt' (h i)))) in
+          obtain
+            (exists_between
+              ((Finset.lt-inf'_iff (Finset.univ-Nonempty ⦃ftα = val⦄ ⦃neα = ne⦄)).1 λ i _. (p i).0))
+            λ δ (hδ, hδε). ∣ (δ, (hδ,
+              λ i.
+                let q : δ < s i =
+                  lt_of_lt_of_le hδε (Finset.inf'-le s (Finset.mem-univ ⦃ftα = val⦄ i)) in
+                rw (← (p i).1) (add-lt-add_right q (x i)))) ∣₁

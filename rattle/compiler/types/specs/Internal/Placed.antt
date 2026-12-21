@@ -1,159 +1,213 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where some libraries' ids are placed.
+-- What a handle's readers give.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.base.specs.FixedIndex use StillFinds, position_in
-from Rattle.base.specs.Types.ItemIndexFixedFixedIndex use FixedIndex
-from Rattle.encoding.types use keys-Keys
-from Rattle.types.specs.Internal.Stored use AreIdsOf
-from Rattle.types.specs.Layout.Layers use Below, FindsBoth, IsInFiles, position_below
-from Rattle.types.specs.Layout.Places use places
-from Rattle.types.specs.Types.Libraries.Library use Library
-from Rattle.types.specs.Types.Libraries.LibraryShelf use Shelf
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.base.specs.Item use child_id
+from Rattle.types.specs.Arity use least_children
+from Rattle.types.specs.Checks.Kinds use Extends, IsBoundWithout, IsHiddenImpl, family_in, trait_in
+from Rattle.types.specs.Checks.Strict use HasCountsOf
+from Rattle.types.specs.Closure.Mentions use bound_of, header_of, id_in, type_of, witness_of
+from Rattle.types.specs.Internal.Handles use
+    AppliesTrait, FillsIn, IsAt, IsChild, IsChildOf, IsListed, IsOf, id_of, node_in, world_in
+from Rattle.types.specs.Layout.Lookup use item_at
+from Rattle.types.specs.Types.Handles.HandlesClosedItems use ClosedItems
+from Rattle.types.specs.Types.Handles.HandlesFamilyFamilyRef use FamilyRef
+from Rattle.types.specs.Types.Handles.HandlesHeadRef use HeadRef
+from Rattle.types.specs.Types.Handles.HandlesImplsFutureRef use FutureRef
+from Rattle.types.specs.Types.Handles.HandlesImplsTraitImplRef use TraitImplRef
+from Rattle.types.specs.Types.Handles.HandlesItemRef use ItemRef
+from Rattle.types.specs.Types.Handles.HandlesKindsKindRef use KindRef
+from Rattle.types.specs.Types.Handles.HandlesKindsOwnerRef use OwnerRef
+from Rattle.types.specs.Types.Handles.HandlesKindsPartRef use PartRef
+from Rattle.types.specs.Types.Handles.HandlesParameterRef use ParameterRef
+from Rattle.types.specs.Types.Handles.HandlesShapesContentRef use ContentRef
+from Rattle.types.specs.Types.Handles.HandlesShapesShapeRef use ShapeRef
+from Rattle.types.specs.Types.Handles.HandlesTypeRef use TypeRef
 from Rattle.types.types use
-    items-settled-Pair as Pair, items-settled-placed-Copied, items-settled-placed-Placed
-from RattleLemmas.Options use and_then
-from RattleLemmas.Quantifiers use Contains
-from RattleOwnership.References use RefValue
-from native.List use get_elem?, get_or, length, take
-from std.List use List, [], ◌++◌
-from std.Logic use ◌⊎◌
+    handles-HeadRef as HeadRef-variants, handles-ParameterRef as ParameterRef-variants,
+    handles-kinds-KindRef as KindRef-variants, handles-kinds-OwnerRef as OwnerRef-variants,
+    handles-kinds-PartRef as PartRef-variants, handles-shapes-ContentRef as ContentRef-variants,
+    handles-shapes-ShapeRef as ShapeRef-variants, head-Head as Head, item-Part as Part,
+    item-parameters-Parameter as Parameter, item-signature-Owner as Owner
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IfSome, and_then
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Text use codes
+from native.List use get_or, length
+from std.List use List
 from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub Copied : Type 0
-Copied = items-settled-placed-Copied Shelf
+-- ## Heads
 
-abbrev pub Placed : Type 0
-Placed = items-settled-placed-Placed Below Shelf
+abbrev pub head_of : HeadRef → Head
+head_of (HeadRef-variants.Named it) = Head.Named (id_of it.item)
+head_of (HeadRef-variants.Bound of binds has_self) = Head.Bound has_self binds (id_of of.item)
+head_of (HeadRef-variants.Impl it) = Head.Impl (id_of it.item)
+head_of (HeadRef-variants.BuiltIn it) = Head.BuiltIn (id_of it.item)
+head_of (HeadRef-variants.Plain head) = head
 
-abbrev pub Names : Library → (ids : List ℕ) → Type 0
-Names library ids = AreIdsOf library.items ids ⊎ (ids ≡ library.ids)
+abbrev pub IsFound : ClosedItems → HeadRef → Type 0
+IsFound items (HeadRef-variants.Named it) = IsListed items it.item
+IsFound items (HeadRef-variants.Bound of _ _) = IsListed items of.item
+IsFound items (HeadRef-variants.Impl it) = IsListed items it.item
+IsFound items (HeadRef-variants.BuiltIn it) = IsListed items it.item
+IsFound _ (HeadRef-variants.Plain head) = id_in head ≡ None
 
-abbrev pub IsIdAt : Library → (position id : ℕ) → Type 0
-IsIdAt library position id = (ids : List ℕ) × Names library ids × (get_elem? ids position ≡ Some id)
+abbrev pub HasPlainCounts : TypeRef → Head → Type 0
+HasPlainCounts ty (Head.Reference _) =
+    (length (node_in ty).lifetimes ≡ 1) × (length (node_in ty).children ≡ 1)
+HasPlainCounts ty Head.Array = length (node_in ty).children ≡ 2
+HasPlainCounts ty Head.Dyn =
+    (length (node_in ty).lifetimes ≡ 1)
+    × All (IsBoundWithout (world_in ty.item) ty.item.item.now.table ty.item.item.now.generics 1)
+        (node_in ty).children
+HasPlainCounts ty head = least_children head ≤ length (node_in ty).children
 
-abbrev pub Libraries : Type 0
-Libraries = List (RefValue Library)
+-- A bound's counts depend on where it stands.
+abbrev pub HasCounts : TypeRef → HeadRef → Type 0
+HasCounts ty (HeadRef-variants.Named it) = FillsIn it.item ty
+HasCounts ty (HeadRef-variants.Impl it) = FillsIn it.item ty
+HasCounts ty (HeadRef-variants.BuiltIn it) = AppliesTrait it.item ty
+HasCounts _ (HeadRef-variants.Bound _ _ _) = ⊤
+HasCounts ty (HeadRef-variants.Plain head) = HasPlainCounts ty head
 
-abbrev pub HasId : Libraries → (place : ℕ × ℕ) (id : ℕ) → Type 0
-HasId libraries place id =
-    (library : RefValue Library) × (get_elem? libraries place.0 ≡ Some library)
-    × IsIdAt library.now place.1 id
+abbrev pub IsHeadOf : TypeRef → HeadRef → Type 0
+IsHeadOf ty it = (head_of it ≡ (node_in ty).head) × IsFound ty.item.items it × HasCounts ty it
 
-abbrev pub all_ids : Placed → List ℕ
-all_ids it = (it.index.first_ids ++ it.index.second_ids) ++ it.index.rest.ids
+-- ## Shapes
 
-abbrev pub all_places : Placed → List (ℕ × ℕ)
-all_places it = places it.first it.second it.rest
+abbrev pub function_binds : Head → Option ℕ
+function_binds (Head.Function binds _) = Some binds
+function_binds _ = None
 
-abbrev pub place_in : Placed → (id : ℕ) → Option (ℕ × ℕ)
-place_in it id = and_then (get_elem? (all_places it)) (position_below it.index id)
+abbrev pub IsOtherHead : Head → Type 0
+IsOtherHead (Head.Function _ _) = ⊥
+IsOtherHead (Head.Part _) = ⊥
+IsOtherHead (Head.Apply _) = ⊥
+IsOtherHead (Head.BuiltIn _) = ⊥
+IsOtherHead _ = ⊤
 
-abbrev pub IsCopy : Placed → Library → (position id : ℕ) → Type 0
-IsCopy it library position id =
-    Contains it.copies record { id = id; library = record { now = library }; position = position }
+abbrev pub IsShapeOf : TypeRef → ShapeRef → Type 0
+IsShapeOf ty (ShapeRef-variants.Function binds it) =
+    (function_binds (node_in ty).head ≡ Some binds) × (it.ty ≡ ty)
+IsShapeOf ty (ShapeRef-variants.Part index first) =
+    ((node_in ty).head ≡ Head.Part index) × IsChild ty 0 first
+IsShapeOf ty (ShapeRef-variants.Apply index first) =
+    ((node_in ty).head ≡ Head.Apply index) × IsChild ty 0 first
+IsShapeOf ty (ShapeRef-variants.BuiltIn of first) =
+    IsHeadOf ty (HeadRef-variants.BuiltIn of) × IsChild ty 0 first
+IsShapeOf ty (ShapeRef-variants.Other head) = IsHeadOf ty head × IsOtherHead (node_in ty).head
 
--- It has its own place, or is listed as a copy, or is a part's in the files.
-abbrev pub IsCovered : Placed → Library → (number position id : ℕ) (is_part : Type 0) → Type 0
-IsCovered it library number position id is_part =
-    (place_in it id ≡ Some (number, position))
-    ⊎ (IsCopy it library position id ⊎ (is_part × IsInFiles it.index id))
+abbrev pub IsContentOf : TypeRef → ContentRef → Type 0
+IsContentOf ty (ContentRef-variants.Reference access first) =
+    ((node_in ty).head ≡ Head.Reference access) × IsChild ty 0 first
+IsContentOf ty (ContentRef-variants.Array element count) =
+    ((node_in ty).head ≡ Head.Array) × IsChild ty 0 element × IsChild ty 1 count
+IsContentOf ty (ContentRef-variants.Tuple first) =
+    ((node_in ty).head ≡ Head.Tuple) × IsChild ty 0 first
+IsContentOf ty (ContentRef-variants.Binding index first) =
+    ((node_in ty).head ≡ Head.Binding index) × IsChild ty 0 first
 
-abbrev pub CoversFirst :
-    Placed → Library → (number : ℕ) (is_part : Type 0) (ids : List ℕ) (count : ℕ) → Type 0
-CoversFirst it library number is_part ids count =
-    (position : ℕ)
-    → position < count
-    → IsCovered it library number position (get_or ids position 0) is_part
+abbrev pub HasNoContent : Head → Type 0
+HasNoContent (Head.Reference _) = ⊥
+HasNoContent Head.Array = ⊥
+HasNoContent Head.Tuple = ⊥
+HasNoContent (Head.Binding _) = ⊥
+HasNoContent _ = ⊤
 
-abbrev pub Covers : Placed → Library → (number : ℕ) (is_part : Type 0) → Type 0
-Covers it library number is_part =
-    (ids : List ℕ) × Names library ids × CoversFirst it library number is_part ids (length ids)
+-- ## Items
 
-pub record Places (libraries : Libraries) (parts : List ℕ) (it : Placed) : Type 0 where
-  pub are_right : (id : ℕ) (place : ℕ × ℕ) → place_in it id ≡ Some place → HasId libraries place id
-  pub are_there : (id : ℕ) → ¬ (position_below it.index id ≡ None) → ¬ (place_in it id ≡ None)
-  pub cover : FindsBoth it.index
-      → (number : ℕ) (library : RefValue Library)
-      → get_elem? libraries number ≡ Some library
-      → Covers it library.now number (Contains parts number)
+mod _ (item : ItemRef) where
+  abbrev pub IsItsType : TypeRef → Type 0
+  IsItsType it = IsOf item it × (type_of item.item.now.kind ≡ Some it.ty)
 
--- The rest is for the steps on the way.
+  abbrev pub IsKindOf : KindRef → Type 0
+  IsKindOf (KindRef-variants.«Type» it) = it.item ≡ item
+  IsKindOf (KindRef-variants.Trait it) = it.item ≡ item
+  IsKindOf (KindRef-variants.Impl it) = it.item ≡ item
+  IsKindOf (KindRef-variants.Function it) = it.item ≡ item
+  IsKindOf (KindRef-variants.Alias it) = IsItsType it
+  IsKindOf (KindRef-variants.Const it) = IsItsType it
+  IsKindOf (KindRef-variants.Static it) = IsItsType it
+  IsKindOf (KindRef-variants.ThreadLocal it) = IsItsType it
 
-abbrev pub IsEven : Placed → Type 0
-IsEven it = length (all_ids it) ≡ length (all_places it)
+  abbrev pub IsParameterOf : ParameterRef → Type 0
+  IsParameterOf (ParameterRef-variants.Witness bound) = IsOf item bound.ty
+  IsParameterOf _ = ⊤
 
-abbrev pub AreInLine : Libraries → Placed → Type 0
-AreInLine libraries it =
-    (at id : ℕ) (place : ℕ × ℕ)
-    → get_elem? (all_ids it) at ≡ Some id
-    → get_elem? (all_places it) at ≡ Some place
-    → HasId libraries place id
+  abbrev pub IsOwnWitness : ParameterRef → Type 0
+  IsOwnWitness (ParameterRef-variants.Witness bound) =
+      IsOf item bound.ty × (id_of bound.of.item ≡ id_of item)
+  IsOwnWitness _ = ⊥
 
-abbrev pub HasFiles : Placed → (first second : keys-Keys (List ℕ)) → Type 0
-HasFiles it first second =
-    (it.index.first_ids ≡ first.keys) × (it.index.first_starts ≡ first.starts)
-    × (it.index.second_ids ≡ second.keys) × (it.index.second_starts ≡ second.starts)
+  abbrev pub IsPartOf : PartRef → Type 0
+  IsPartOf (PartRef-variants.Witness bound) = IsOf item bound.ty
+  IsPartOf (PartRef-variants.Family it) =
+      (it.family.outer.now ≡ item.item.now) × IsListed item.items it.of.item
+  IsPartOf _ = ⊤
 
-pub record Grows (old new : Placed) : Type 0 where
-  pub finds : FindsBoth new.index → FindsBoth old.index
-  pub in_files : (id : ℕ) → IsInFiles old.index id → IsInFiles new.index id
-  pub positions :
-      (id at : ℕ) → position_below old.index id ≡ Some at → position_below new.index id ≡ Some at
-  pub places : (at : ℕ) (place : ℕ × ℕ)
-      → get_elem? (all_places old) at ≡ Some place
-      → get_elem? (all_places new) at ≡ Some place
-  pub copies : (library : Library) (position id : ℕ)
-      → IsCopy old library position id
-      → IsCopy new library position id
+  abbrev pub IsMemberOf : (owner : ItemRef) → Type 0
+  IsMemberOf owner = Extends (world_in item) owner.item.now item.item.now
 
-pub record Adds (old new : Placed) (number : ℕ) (library : Library) : Type 0 where
-  pub grows : Grows old new
-  pub is_even : IsEven old → IsEven new
-  pub in_line : (libraries : Libraries)
-      → get_elem? libraries number ≡ Some record { now = library }
-      → IsEven old
-      → AreInLine libraries old
-      → AreInLine libraries new
+  pub record IsListedIn (member : ItemRef) : Type 0 where
+    pub listed : IsListed item.items member
+    pub extends : Extends (world_in item) item.item.now member.item.now
 
-pub record HasPair (first second : ℕ) (these those : List ℕ) (it : Placed) : Type 0 where
-  pub numbers : (it.first.0 ≡ first) × (it.second.0 ≡ second)
-  pub sizes : (it.first.1 ≡ length these) × (it.second.1 ≡ length those)
-  pub no_rest : it.rest ≡ []
-  pub ids : all_ids it ≡ these ++ those
-  pub positions : FindsBoth it.index
-      → ((at : ℕ) → at < length these → position_below it.index (get_or these at 0) ≡ Some (0 + at))
-        × ((at : ℕ)
-            → at < length those
-            → position_below it.index (get_or those at 0) ≡ Some (length these + at))
+  abbrev pub ReadsOwner : Owner → OwnerRef → Type 0
+  ReadsOwner it OwnerRef-variants.Module = it ≡ Owner.Module
+  ReadsOwner it (OwnerRef-variants.Trait of index) =
+      (it ≡ Owner.Trait (id_of of.item) index) × IsListed item.items of.item × IsMemberOf of.item
+  ReadsOwner it (OwnerRef-variants.Impl of) =
+      (it ≡ Owner.Impl (id_of of.item)) × IsListed item.items of.item × IsMemberOf of.item
+  ReadsOwner it (OwnerRef-variants.Final of) =
+      (it ≡ Owner.Final (id_of of.item)) × IsListed item.items of.item × IsMemberOf of.item
 
-pub record PlacesPair (libraries : Libraries) (first second : ℕ) (it : Placed) : Type 0 where
-  pub is_even : IsEven it
-  pub in_line : AreInLine libraries it
-  pub cover : FindsBoth it.index
-      → (number : ℕ) (library : RefValue Library)
-      → (first ≡ number) ⊎ (second ≡ number)
-      → get_elem? libraries number ≡ Some library
-      → Covers it library.now number ⊥
+  -- The family is this part of the trait that the item implements.
+  pub record IsHiddenIn (index : ℕ) (family : FamilyRef) (hidden : TraitImplRef) : Type 0 where
+    pub position : family.family.index ≡ index
+    pub outer :
+        and_then (trait_in item.item.now.table) (header_of item.item.now.kind)
+        ≡ Some family.family.outer.now.path.id
+    pub known :
+        item_at item.items.items.now family.family.outer.now.path.id ≡ Some family.family.outer.now
+    pub family_listed : IsListed item.items family.of.item
+    pub listed : IsListed item.items hidden.implementation.item
+    pub implements : hidden.bound.of.item.item.now ≡ family.of.item.item.now
+    pub generics :
+        IsHiddenImpl
+          (world_in item)
+          item.item.now family.family.outer.now family.of.item.item.now
+          hidden.implementation.item.item.now
 
-abbrev pub IsIn : Option Pair → (number : ℕ) → Type 0
-IsIn pair number = (it : Pair) × (pair ≡ Some it) × ((it.first ≡ number) ⊎ (it.second ≡ number))
+  abbrev pub IsFutureOf : FutureRef → Type 0
+  IsFutureOf it =
+      HasCountsOf item.item.now it.ty.item.item.now
+      × HasCountsOf item.item.now it.polls.implementation.item.item.now
+      × IfSome it.drops λ drops. HasCountsOf item.item.now drops.implementation.item.item.now
 
-pub record PlacesUpTo (libraries : Libraries) (pair : Option Pair) (parts : List ℕ) (it : Placed)
-    (count : ℕ) : Type 0 where
-  pub is_even : IsEven it
-  pub in_line : AreInLine libraries it
-  pub cover : FindsBoth it.index
-      → (number : ℕ) (library : RefValue Library)
-      → (number < count) ⊎ IsIn pair number
-      → get_elem? libraries number ≡ Some library
-      → Covers it library.now number (Contains parts number)
+abbrev pub IsFutureAt : ClosedItems → (id : ℕ) → FutureRef → Type 0
+IsFutureAt items id it =
+    IsAt items id it.ty.item
+    × IsAt items (child_id id (codes "impl-Future")) it.polls.implementation.item
+    × IfSome it.drops λ drops. IsChildOf items id (codes "impl-Drop") drops.implementation.item
 
-pub record AreAdded (old new : FixedIndex) (ids : List ℕ) (count : ℕ) : Type 0 where
-  pub are_last : new.ids ≡ old.ids ++ take count ids
-  pub are_found :
-      (at : ℕ) → at < count → position_in new (get_or ids at 0) ≡ Some (length old.ids + at)
-  pub keeps : StillFinds old new
+abbrev pub ReadsParameter : Parameter → ParameterRef → Type 0
+ReadsParameter it (ParameterRef-variants.Witness bound) =
+    (it ≡ Parameter.Witness bound.ty.ty)
+    × (trait_in bound.ty.item.item.now.table bound.ty.ty ≡ Some (id_of bound.of.item))
+ReadsParameter it _ = bound_of it ≡ None
+
+abbrev pub ReadsPart : Part → PartRef → Type 0
+ReadsPart it (PartRef-variants.Witness bound) = it ≡ Part.Witness bound.ty.ty
+ReadsPart it (PartRef-variants.Family family) = it ≡ Part.Family (id_of family.of.item)
+ReadsPart it (PartRef-variants.«Type» _) = (witness_of it ≡ None) × (family_in it ≡ None)
+
+-- Each is read from the entry of the first list with its index.
+abbrev pub ReadEach : {X Y : Type 0} → (X → Y → Type 0) → List X → List Y → Type 0
+ReadEach {X} {Y} Reads written read =
+    (index : ℕ) (first : X) (second : Y)
+    → index < length read
+    → Reads (get_or written index first) (get_or read index second)

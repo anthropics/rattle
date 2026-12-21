@@ -1,11 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! An impl shows with any type of its crate that its header names.
+load("//tests:defs.bzl", "program_test")
 
-use declares::{Counts, Wrapped};
-
-fn main() {
-    assert!(Wrapped(implements::Inner).count() == 5);
-    assert!(Counts::<implements::Unit>::count(&Wrapped(None)) == 6);
-}
+program_test(
+    name = "inferred_operands",
+    deps = ["//library/std"],
+)

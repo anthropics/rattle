@@ -1,307 +1,1047 @@
--- Copyright (c) 2024 Antoine Chambert-Loir. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir, María Inés de Frutos Fernandez. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir
+-- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández
 -- Modified by Anthropic, 2026-12-13
 --
--- # ZeroDivisors in a MvPowerSeries ring
+-- # Order of multivariate power series
 --
--- - `MvPowerSeries.mem-non_zero_divisors_of_constant_coeff` proves that
---   a multivariate power series whose constant coefficient is not a zero divisor
---   is itself not a zero divisor
+-- We work with `MvPowerSeries σ R`, for `Semiring R`, and `w : σ → ℕ`.
 --
--- - `MvPowerSeries.order-mul` : multiplicativity of `MvPowerSeries.order`
---   if the semiring `R` has no zero divisors
+-- ## Weighted Order
 --
--- ## Instance
+-- - `MvPowerSeries.weighted_order`: the weighted order of a multivariate power series,
+--   with respect to `w`, as an element of `ℕ∞`.
 --
--- If `R` has `NoZeroDivisors`, then so does `MvPowerSeries σ R`.
+-- - `MvPowerSeries.weighted_order-zero`: the weighted order of `0` is `0`.
 --
--- ## Remark
+-- - `MvPowerSeries.ne-zero_iff_weighted_order_finite`: a multivariate power series is nonzero if
+--   and only if its weighted order is finite.
 --
--- The analog of `Polynomial.not_mem-non_zero_divisors_iff`
--- (McCoy theorem) holds for power series over a Noetherian ring,
--- but not in general. See [Fields1971]
+-- - `MvPowerSeries.exists_coeff-ne-zero-and-weighted_order`: if the weighted order is finite, then
+--   there exists a nonzero coefficient of weight the weighted order.
+--
+-- - `MvPowerSeries.weighted_order-le` : if a coefficient is nonzero, then the weighted order is at
+--   most the weight of that exponent.
+--
+-- - `MvPowerSeries.coeff-eq-zero_of_lt-weighted_order`: all coefficients of weights strictly less
+--   than the weighted order vanish.
+--
+-- - `MvPowerSeries.weighted_order-eq-top_iff`: the weighted order of `f` is `⊤` if and only if
+--   `f ≡ 𝟘`.
+--
+-- - `MvPowerSeries.Nat-le-weighted_order`: if all coefficients of weight `< n` vanish, then the
+--   weighted order is at least `n`.
+--
+-- - `MvPowerSeries.weighted_order-eq_nat`: the weighted order is some integer `n` iff there exists
+--   a nonzero coefficient of weight `n`, and all coefficients of strictly smaller weight vanish.
+--
+-- - `MvPowerSeries.weighted_order-monomial`, `MvPowerSeries.weighted_order-monomial_of_ne-zero`:
+--   the weighted order of a monomial, of a monomial with nonzero coefficient.
+--
+-- - `MvPowerSeries.min-weighted_order-le-add`: the order of the sum of two multivariate power
+--   series is at least the minimum of their orders.
+--
+-- - `MvPowerSeries.weighted_order-add_of_weighted_order-ne`: the `MvPowerSeries.weighted_order` of
+--   the sum of two formal power series is the minimum of their orders if their orders differ.
+--
+-- - `MvPowerSeries.le-weighted_order-mul`: the `MvPowerSeries.weighted_order` of the product of two
+--   formal power series is at least the sum of their orders.
+--
+-- - `MvPowerSeries.coeff-mul_left_one-sub_of_lt-weighted_order`,
+--   `MvPowerSeries.coeff-mul_right_one-sub_of_lt-weighted_order`: the coefficients of `f * (𝟙 - g)`
+--   and `(𝟙 - g) * f` in weights strictly less than the weighted order of `g`.
+--
+-- - `MvPowerSeries.coeff-mul-prod-one-sub_of_lt-weighted_order`: the coefficients of f * ∏_{i ∈ s}
+--   (1 - g i), in weights strictly less than the weighted orders of `g i`, for `i ∈ s`.
+--
+-- ## Order
+--
+-- - `MvPowerSeries.order`: the weighted order, for `w ≡ 𝟙`.
+--
+-- - `MvPowerSeries.ne-zero_iff_order_finite`: `f` is nonzero iff its order is finite.
+--
+-- - `MvPowerSeries.order-eq-top_iff`: the order of `f` is infinite iff `f ≡ 𝟘`.
+--
+-- - `MvPowerSeries.exists_coeff-ne-zero-and-order`: if the order is finite, then there exists a
+--   nonzero coefficient of degree equal to the order.
+--
+-- - `MvPowerSeries.order-le` : if a coefficient of some degree is nonzero, then the order
+--   is at least that degree.
+--
+-- - `MvPowerSeries.Nat-le-order`: if all coefficients of degree strictly smaller than some integer
+--   vanish, then the order is at least that integer.
+--
+-- - `MvPowerSeries.order-eq_nat`: the order of a power series is an integer `n` iff there exists a
+--   nonzero coefficient in that degree, and all coefficients below that degree vanish.
+--
+-- - `MvPowerSeries.order-monomial`, `MvPowerSeries.order-monomial_of_ne-zero`: the order of a
+--   monomial, with a nonzero coefficient
+--
+-- - `MvPowerSeries.min-order-le-add`: the order of a sum of two power series is at least the
+--   minimum of their orders.
+--
+-- - `MvPowerSeries.order-add_of_order-ne`: the order of a sum of two power series of distinct
+--   orders is the minimum of their orders.
+--
+-- - `MvPowerSeries.order-mul-ge`: the order of a product of two power series is at least the sum of
+--   their orders.
+--
+-- - `MvPowerSeries.coeff-mul_left_one-sub_of_lt-order`,
+--   `MvPowerSeries.coeff-mul_right_one-sub_of_lt-order`: the coefficients of `f * (𝟙 - g)` and
+--   `(𝟙 - g) * f` below the order of `g` coincide with that of `f`.
+--
+-- - `MvPowerSeries.coeff-mul-prod-one-sub_of_lt-order`: the coefficients of f * ∏_{i ∈ s} (1 - g i)
+--   coincide with that of `f` below the minimum of the orders of the `g i`, for `i ∈ s`.
+--
+-- ## Homogeneous components
+--
+-- - `MvPowerSeries.weighted_homogeneous_component`, `MvPowerSeries.homogeneous_component`: the
+--   power series which is the sum of all monomials of given weighted degree, resp. degree.
+--
+-- NOTE: Under `Finite σ`, one can use `Finsupp.Finite-of_degree-le` to show that they have finite
+-- support, hence correspond to `MvPolynomial`.
+--
+-- However, when `σ` is infinite, this is not necessarily an `MvPolynomial`. (For example: the
+-- homogeneous components of degree 1 of the multivariate power series, all of which coefficients
+-- are `𝟙`, is the sum of all indeterminates.)
 
-use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    mem-non_zero_divisors_left_iff, mem-non_zero_divisors_right_iff,
-    mul_left_mem-non_zero_divisors_left-eq-zero_iff,
-    mul_right_mem-non_zero_divisors_right-eq-zero_iff, non_zero_divisors, non_zero_divisors_left,
-    non_zero_divisors_right, ◌⁰
-from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
 use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Group.Synonym use Lex-has_add
-use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
-from mathlib.Algebra.Order.Sub.Defs use add-tsub_cancel_right
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Algebra.Order.Ring.Canonical use CanonicallyOrderedAdd-to_mul_left_mono
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Subring.Defs use Subring
 from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.ENat.Basic use ENat-has_lt, ENat-linear_order, ENat-order_top, ENat-preorder
-use mathlib.Data.ENat.Basic.ENat
-from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ENat-has_top, ℕ∞
-from mathlib.Data.ENat.Monoid use
-    ENat-add_monoid_with_one, ENat-comm_semiring, ENat-linear_ordered_add_comm_monoid_with_top
+use mathlib.Core.Core.Decidable
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Data.ENat.Defs use ℕ∞
 from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
-from mathlib.Data.Finsupp.Order use
-    Finsupp-canonically_ordered_add, Finsupp-is_ordered_cancel_add_monoid, Finsupp-ordered_sub,
-    Finsupp-tsub
-from mathlib.Data.Finsupp.WellFounded use Finsupp-well_founded_lt'
-use mathlib.Data.Nat.Cast.Defs.Nat
-use mathlib.Data.Set.Defs.Set
-from mathlib.Order.Lex use Lex-coded
-from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
-use mathlib.Order.RelClasses.WellFoundedLt
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Data use
+    basics, extended_naturals, finsets, finsupps, lattices, linear_maps, modules, monoid_homs,
+    naturals, ordered_monoids, rings, subrings
+from mathlib.Order.BoundedOrder.Lattice use inf-eq-top_iff
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_zero_class,
-    AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    Finsupp-add_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add,
-    Finsupp-is_left_cancel_add, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le, LinearMap-add_monoid_hom_class,
-    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, Nat-add_cancel_comm_monoid, Nat-add_comm_monoid,
-    Nat-canonically_ordered_add, Nat-has_sub, Nat-is_ordered_add_monoid,
-    Nat-is_ordered_cancel_add_monoid, Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class,
-    Nat-ordered_sub, NoZeroDivisors, Semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Submonoid-set_like, add-eq_left,
-    add-zero, add_comm, distrib_of_semiring, le-add_self, map-zero, mul-eq-zero, mul-zero,
-    mul_zero_class_of_semiring, zero-add, zero-mul, ∏∈, ∑∈
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
+    Finsupp-add_zero_class, IsOrderedRing-to_is_ordered_add_monoid, Monoid-to_mul_one_class,
+    MulOne-to_mul, NSMul-to_smul, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Pi-has_one, Ring, Ring-to_add_comm_group,
+    Ring-to_non_assoc_ring, SMulZeroClass-to_smul, SemigroupWithZero-to_semigroup,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_sub, add-le-add, add-zero, add_comm, ite-add-zero, le-add_self,
+    le-mul_of_one-le_right', le_self_add, map-add, map-sub, map-zero, mul-ite, mul-one, mul-sub,
+    mul-zero, mul_assoc, mul_right_comm, neg-add_cancel, nsmul-eq-mul, one-mul, one-ne-zero,
+    pow-succ, pow-zero, sub-eq_selfᵖ, sub-mul, succ-nsmul, zero-le, zero-mul, zero-nsmul, ℕ↑, ∏∈,
+    ∑∈, ◌→+*◌, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, ap, ap₂, by_em, dec_iff, enc, enc_iff, fun_ext⁻, in_and, in_eq,
-    obtain, or_elim, out_and, out_eq, refl, sym, ×_encodes, Π_encodes, Σ_coded, ℕ, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊥_mere, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, dec, enc, encoded, in_and, in_eq, in_ex, in_exists, in_not, in_refl,
+    is_false, logic, logicᵖ, obtain, of_true, or_elim, or_inl, or_inr, out_eq, out_false, refl,
+    subst, suc, suppose_not, sym, via, zero, Ω, ℕ, ∃, ∃ᵖ, ∃₂, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, DistribLattice-to_lattice, Finset, Finsupp-coded, Lattice-to_semilattice_inf,
-    Nat-partial_order, Nat-preorder, Nat-well_founded_lt, Nontrivial, OrderTop-to_top,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
-    SetLike-has_membership, WithTop-top, and_congr, classical_eq, distrib_lattice_of_linear_order,
-    ite-eq_left, le-top, le_antisymm, le_of_eq, lt_of_le_of_ne, ne-top_of_lt, not-lt,
-    not-lt-top_iff, ⊤, ◌→₀◌, （◌，◌）
+    Decidable, Finset, LinearOrder-to_partial_order, Nontrivial, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, classical_eq, classical_pred, dite-eq_left, dite-eq_left_iff,
+    dite-eq_right, diteᶜ, eq_of_le_of_ge, forall_eq-or_imp, inf_comm, ite-eq_left, ite-eq_right,
+    ite-eq_right_iff, le-inf_iff, le_antisymm, le_imp_le_of_le_of_le, le_of_lt, le_of_not-gt,
+    le_refl, le_rfl, le_trans, lt-min_iff, lt_irrefl, lt_of_le_of_ne', lt_of_lt_of_le, lt_trans,
+    ne-top_of_lt, ne_of_lt, not-and-or, not-le, not-lt, not_imp_comm, top-le_iff, ⊤, if◌then◌else◌,
+    ◌→₀◌
+use mathlib.RingTheory.MvPowerSeries as Up
 from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-coded, MvPowerSeries-comm_semiring,
-    MvPowerSeries-has_module, MvPowerSeries-has_mul, MvPowerSeries-semiring
-from mathlib.SetTheory.Cardinal.Order use exists_WellFoundedGt
-use std.Logic.Or
+    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-coded, MvPowerSeries-comm_ring,
+    MvPowerSeries-comm_semiring, MvPowerSeries-has_module, MvPowerSeries-has_mul,
+    MvPowerSeries-ring, MvPowerSeries-semiring
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use
+      nat_cast-lt-nat_cast, nat_cast-lt-top, nat_cast-ne-top, nat_cast-to_nat-eq_self,
+      ne-top_iff_exists, to_nat-nat_cast
+  pub from mathlib.Data.ENat.Defs.ENat use rec_top_coe
+  unfoldable pub from mathlib.Data.ENat.Basic.ENat use to_nat
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-cons, sum-cons, sum-eq-single
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-empty, sum-empty
-  pub from mathlib.Data.Finset.Insert.Finset use cons_induction
+      prod-cons, prod-insert, sum-cons, sum-eq-zero, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-empty
+  pub from mathlib.Data.Finset.Insert.Finset use cons_induction, induction_on, mem-insert
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Weight.Finsupp use
+      degree-eq-weight-one, degree-eq-zero_iff, degree·, weight·
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Data.Finsupp.Weight.Finsupp use weight
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      map-add, map-smul, map-zero, semilinear_map_class
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 pub mod MvPowerSeries where
   pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use
-      X, X_def, coeff, coeff-monomial-mul, coeff-monomial_same, coeff-mul, coeff-mul-monomial,
-      coeff-zero, coeff-zero-eq-constant_coeff, constant_coeff·, ext, monomial,
-      monomial-mul-monomial, monomial·
-  pub from mathlib.RingTheory.MvPowerSeries.LexOrder.MvPowerSeries use
-      lex_order-eq-top_iff_eq-zero, lex_order-mul
-  pub from mathlib.RingTheory.MvPowerSeries.Order.MvPowerSeries use
-      le-weighted_order-mul, weighted_homogeneous_component-mul_of_le-weighted_order,
-      weighted_homogeneous_component_of_lt-weighted_order-eq-zero,
-      weighted_homogeneous_component_of_weighted_order, weighted_order, weighted_order-one
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Order.MvPowerSeries use order
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use one-mem
+      coeff-monomial, coeff-monomial_same, coeff-mul, coeff-to_subring, coeff-zero, coeff·,
+      constant_coeff·, ext, ext_iff, monomial·, ne-zero_iff_exists_coeff-ne-zero, to_subring
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use
+      coeff, constant_coeff, map
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj, cast_injᵖ
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, cast-lt-one
+  pub from mathlib.Data.Nat.Find.Nat use find, find-le_iff, find_spec
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
 pub mod MvPowerSeries where
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub mem-non_zero_divisors_right_of_constant_coeff :
-        {φ : MvPowerSeries σ R} (hφ : constant_coeff· φ ∈ non_zero_divisors_right R)
-        → φ ∈ non_zero_divisors_right (MvPowerSeries σ R)
-    mem-non_zero_divisors_right_of_constant_coeff {φ} hφ =
-        (mem-non_zero_divisors_right_iff _).1 λ x hx. ext λ d. out_eq (
-          WellFoundedLt.induction
-            {motive = λ e. El (⟦ coeff {σ = σ} {R = R} e ⟧ x ≡ᵖ ⟦ coeff {σ = σ} {R = R} e ⟧ 𝟘)} d
-            λ e he. in_eq (
-              (mul_right_mem-non_zero_divisors_right-eq-zero_iff hφ).0 (
-                sym (
-                  ap (λ c. ⟦ coeff {σ = σ} {R = R} e ⟧ x * c)
-                    (fun_ext⁻ coeff-zero-eq-constant_coeff φ))
-                ∙ sym (sm ⦃dσ = classical_eq⦄ x e he)
-                ∙ sym (coeff-mul e x φ ⦃dσ = classical_eq⦄)
-                ∙ ap (λ q. ⟦ coeff {σ = σ} {R = R} e ⟧ q) hx
-                ∙ map-zero (coeff {σ = σ} {R = R} e))
-              ∙ sym (map-zero (coeff {σ = σ} {R = R} e))))
-      where
-        sm : ⦃dσ : DecidableEq σ⦄ (x : MvPowerSeries σ R) (e : σ →₀ ℕ)
-            → ((y : σ →₀ ℕ)
-                → y < e
-                → El (⟦ coeff {σ = σ} {R = R} y ⟧ x ≡ᵖ ⟦ coeff {σ = σ} {R = R} y ⟧ 𝟘))
-            → ∑∈
-                (antidiagonal e)
-                (λ p. ⟦ coeff {σ = σ} {R = R} p.0 ⟧ x * ⟦ coeff {σ = σ} {R = R} p.1 ⟧ φ)
-              ≡ ⟦ coeff {σ = σ} {R = R} e ⟧ x * ⟦ coeff {σ = σ} {R = R} 𝟘 ⟧ φ
-        sm x e he =
-            Finset.sum-eq-single (e, 𝟘)
-              (λ b hb hne.
-                let hs : b.0 + b.1 ≡ e = HasAntidiagonal.mem-antidiagonal.0 hb in
-                rw
-                  (out_eq (
-                      he b.0 (
-                        lt_of_le_of_ne (rw (← hs, add_comm b.0 b.1) le-add_self)
-                          λ q. hne (ap₂ （◌，◌） q (add-eq_left.0 (rw q at hs))))),
-                    map-zero (coeff {σ = σ} {R = R} b.0), zero-mul)
-                  refl)
-              λ hn. absurd (hn (HasAntidiagonal.mem-antidiagonal.1 (add-zero e)))
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      (w : σ → ℕ) where
+    pub ne-zero_iff_exists_coeff-ne-zero-and-weight : {f : MvPowerSeries σ R}
+        → f ≢ 𝟘 ↔ ∃₂ λ (n : ℕ) (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × Finsupp.weight· w d ≡ n
+    ne-zero_iff_exists_coeff-ne-zero-and-weight {f} =
+        (λ h.
+            ∥∥₁_map ((ne-zero_iff_exists_coeff-ne-zero f).0 h)
+              λ (d, hd). (⟦ Finsupp.weight {R = ℕ} w ⟧ d, ∣ (d, (hd, refl)) ∣₁),
+          λ h.
+            obtain h
+              λ n hn. obtain hn λ d hd. (ne-zero_iff_exists_coeff-ne-zero f).1 (∣ (d, hd.0) ∣₁))
 
-    pub mem-non_zero_divisors_left_of_constant_coeff :
-        {φ : MvPowerSeries σ R} (hφ : constant_coeff· φ ∈ non_zero_divisors_left R)
-        → φ ∈ non_zero_divisors_left (MvPowerSeries σ R)
-    mem-non_zero_divisors_left_of_constant_coeff {φ} hφ =
-        let instance dσ = classical_eq {α = σ} in
-        let c = coeff {σ = σ} {R = R} in
-        (mem-non_zero_divisors_left_iff _).1 λ x hx. ext λ d. out_eq (
-          WellFoundedLt.induction {motive = λ e. El (⟦ c e ⟧ x ≡ᵖ ⟦ c e ⟧ 𝟘)} d λ e he. in_eq (
-            (mul_left_mem-non_zero_divisors_left-eq-zero_iff hφ).0 (
-              sym (
-                coeff-mul e φ x
-                ∙ Finset.sum-eq-single (𝟘, e)
-                    (λ b hb hne.
-                      let hs : b.0 + b.1 ≡ e = HasAntidiagonal.mem-antidiagonal.0 hb in
-                      rw
-                        (out_eq (
-                            he b.1 (
-                              lt_of_le_of_ne (rw (← hs) le-add_self) λ q.
-                                hne
-                                  (ap₂ （◌，◌） ((add-eq_left).0 (rw (q, add_comm b.0 e) at hs)) q))),
-                          map-zero (c b.1), mul-zero)
-                        refl)
-                    (λ hn. absurd (hn (HasAntidiagonal.mem-antidiagonal.1 (zero-add e))))
-                ∙ ap (◌* ⟦ c e ⟧ x) (fun_ext⁻ coeff-zero-eq-constant_coeff φ))
-              ∙ ap ⟦ c e ⟧ hx
-              ∙ map-zero (c e))
-            ∙ sym (map-zero (c e))))
+    -- The weighted order with respect to `w : σ → ℕ`. This is the minimum value of
+    -- `Finsupp.weight· w d` over all exponents `d` with nonzero coefficient
+    -- `MvPowerSeries.coeff· d f`.
+    unfoldable pub weighted_order : (f : MvPowerSeries σ R) → ℕ∞
+    weighted_order f =
+        diteᶜ (f ≡ᵖ 𝟘) (λ _. ⊤)
+          λ h. ℕ↑ (
+            Nat.find ⦃dp = classical_pred⦄
+              (enc ((ne-zero_iff_exists_coeff-ne-zero-and-weight {f = f}).0 (dec h))))
 
-    -- A multivariate power series is not a zero divisor
-    -- when its constant coefficient is not a zero divisor
-    pub mem-non_zero_divisors_of_constant_coeff :
-        {φ : MvPowerSeries σ R} (hφ : constant_coeff· φ ∈ R ⁰) → φ ∈ (MvPowerSeries σ R) ⁰
-    unfolding Set.Unwrapᵖ Set.inter SetLike.coe non_zero_divisors ◌∈ᵖ◌ ◌∧ᵖ◌
-    mem-non_zero_divisors_of_constant_coeff hφ =
-        in_and (mem-non_zero_divisors_left_of_constant_coeff (out_and hφ).0)
-          (mem-non_zero_divisors_right_of_constant_coeff (out_and hφ).1)
+    pub weighted_order-zero : weighted_order 𝟘 ≡ ⊤
+    unfolding weighted_order
+    weighted_order-zero = dite-eq_left {h = Classical.prop_decidable _} in_refl
 
-    pub monomial-mem-non_zero_divisors_left : {n : σ →₀ ℕ} {r : R}
-        → monomial· n r ∈ non_zero_divisors_left (MvPowerSeries σ R) ↔ r ∈ non_zero_divisors_left R
-    unfolding Set SetLike.coe non_zero_divisors_left ◌∈ᵖ◌
-    monomial-mem-non_zero_divisors_left {n} =
-        (λ H. in_all₂ λ s hrs.
-            in_eq
-              let t : ⟦ monomial {σ = σ} {R = R} 𝟘 ⟧ s ≡ 𝟘 = out_eq (
-                  H
-                  ⬝ (⟦ monomial {σ = σ} {R = R} 𝟘 ⟧ s)
-                  ⬝ in_eq (
-                      rw (monomial-mul-monomial, add-zero n, out_eq hrs, map-zero (monomial n))
-                        refl)) in
-                sym (coeff-monomial_same 𝟘 s)
-                ∙ ap (λ q. ⟦ coeff {σ = σ} {R = R} 𝟘 ⟧ q) t
-                ∙ coeff-zero 𝟘,
-          λ H. in_all₂ λ p hrp. in_eq (
-            ext λ i. rw (map-zero (coeff i)) (
-              out_eq (
-                H
-                ⬝ _
-                ⬝ in_eq (
-                    rw (coeff-monomial-mul {σ = σ} {R = R}, ite-eq_left le-add_self {α = R},
-                        add-tsub_cancel_right i n, map-zero (coeff (i + n)))
-                      at (ap (λ q. ⟦ coeff {R = R} (i + n) ⟧ q) (out_eq hrp)))))))
+    pub ne-zero_iff_weighted_order_finite :
+        {f : MvPowerSeries σ R} → f ≢ 𝟘 ↔ ℕ↑ (ENat.to_nat (weighted_order f)) ≡ weighted_order f
+    unfolding weighted_order
+    ne-zero_iff_weighted_order_finite =
+        Iff.trans
+          (λ hf e.
+              ENat.nat_cast-ne-top _
+                (sym (dite-eq_right {h = Classical.prop_decidable _} λ x. hf (out_eq x)) ∙ e),
+            λ hw hf.
+              hw
+                ((dite-eq_left_iff ⦃dp = Classical.prop_decidable _⦄).1 λ n. absurd (n (in_eq hf))))
+          (Iff.symm ENat.nat_cast-to_nat-eq_self)
 
-    pub monomial-mem-non_zero_divisors_right : {n : σ →₀ ℕ} {r : R}
-        → monomial· n r ∈ non_zero_divisors_right (MvPowerSeries σ R)
-          ↔ r ∈ non_zero_divisors_right R
-    unfolding Set SetLike.coe non_zero_divisors_right ◌∈ᵖ◌
-    monomial-mem-non_zero_divisors_right {n} =
-        (λ H. in_all₂ λ s hrs.
-            in_eq
-              let t : ⟦ monomial {σ = σ} {R = R} 𝟘 ⟧ s ≡ 𝟘 = out_eq (
-                  H
-                  ⬝ (⟦ monomial {σ = σ} {R = R} 𝟘 ⟧ s)
-                  ⬝ in_eq (
-                      rw (monomial-mul-monomial, zero-add n, out_eq hrs, map-zero (monomial n))
-                        refl)) in
-                sym (coeff-monomial_same 𝟘 s)
-                ∙ ap (λ q. ⟦ coeff {σ = σ} {R = R} 𝟘 ⟧ q) t
-                ∙ coeff-zero 𝟘,
-          λ H. in_all₂ λ p hrp. in_eq (
-            ext λ i. rw (map-zero (coeff i)) (
-              out_eq (
-                H
-                ⬝ _
-                ⬝ in_eq (
-                    rw (coeff-mul-monomial {σ = σ} {R = R}, ite-eq_left le-add_self {α = R},
-                        add-tsub_cancel_right i n, map-zero (coeff (i + n)))
-                      at (ap (λ q. ⟦ coeff {R = R} (i + n) ⟧ q) (out_eq hrp)))))))
+    -- The `𝟘` power series is the unique power series with infinite order.
+    pub weighted_order-eq-top_iff : {f : MvPowerSeries σ R} → weighted_order f ≡ ⊤ ↔ f ≡ 𝟘
+    unfolding weighted_order
+    weighted_order-eq-top_iff =
+        (λ e. out_eq (
+            Decidable.by_contradiction ⦃dp = Classical.prop_decidable _⦄ λ n.
+              ENat.nat_cast-ne-top _ (sym (dite-eq_right {h = Classical.prop_decidable _} n) ∙ e)),
+          λ hf. (dite-eq_left_iff ⦃dp = Classical.prop_decidable _⦄).1 λ n. absurd (n (in_eq hf)))
 
-    pub monomial-mem-non_zero_divisors :
-        {n : σ →₀ ℕ} {r : R} → monomial· n r ∈ (MvPowerSeries σ R) ⁰ ↔ r ∈ R ⁰
-    unfolding Set Set.inter SetLike.coe non_zero_divisors ◌∈ᵖ◌
-    monomial-mem-non_zero_divisors {n} {r} = dec_iff (enc_iff (
-          and_congr (monomial-mem-non_zero_divisors_left {n = n} {r = r})
-            (monomial-mem-non_zero_divisors_right {n = n} {r = r})))
+    -- If the order of a formal power series `f` is finite,
+    -- then some coefficient of weight equal to the order of `f` is nonzero.
+    pub exists_coeff-ne-zero-and-weighted_order :
+        {f : MvPowerSeries σ R} (h : ℕ↑ (ENat.to_nat (weighted_order f)) ≡ weighted_order f)
+        → ∃ λ (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × ℕ↑ (Finsupp.weight· w d) ≡ weighted_order f
+    unfolding weighted_order
+    exists_coeff-ne-zero-and-weighted_order {f} h =
+        let instance if' =
+          classical_pred
+            {p = λ a. ∃ᵖ λ (d : σ →₀ ℕ). coeff· d f ≢ᵖ 𝟘 ∧ᵖ Finsupp.weight· w d ≡ᵖ a} in
+        rw
+          (dite-eq_right
+            λ a. (Up.Order.MvPowerSeries.ne-zero_iff_weighted_order_finite _).1 h (dec a))
+          (simp (Nat.cast_inj, ∥∥₁_congr)
+            (dec (Nat.find_spec (enc (
+                (ne-zero_iff_exists_coeff-ne-zero-and-weight).0
+                  ((Up.Order.MvPowerSeries.ne-zero_iff_weighted_order_finite _).1 h))))))
 
-    pub X-mem-non_zero_divisors : {i : σ} → X {R = R} i ∈ (MvPowerSeries σ R) ⁰
-    X-mem-non_zero_divisors = rw X_def (monomial-mem-non_zero_divisors.1 (Submonoid.one-mem (R ⁰)))
+    -- If the `d`th coefficient of a formal power series is nonzero, then the weighted order of the
+    -- power series is less than or equal to `Finsupp.weight· w d`.
+    pub weighted_order-le : {f : MvPowerSeries σ R} {d : σ →₀ ℕ} (h : coeff· d f ≢ 𝟘)
+        → weighted_order f ≤ ℕ↑ (Finsupp.weight· w d)
+    unfolding weighted_order
+    weighted_order-le {f} {d} h =
+        let pn = in_ex d (in_and (in_not λ z. h (out_eq z)) in_refl) in
+        let hf : ¬ El (f ≡ᵖ 𝟘) = λ x.
+          (ne-zero_iff_exists_coeff-ne-zero-and-weight).1
+            (∣ (⟦ Finsupp.weight {R = ℕ} w ⟧ d, ∣ (d, (h, refl)) ∣₁) ∣₁) (out_eq x) in
+        rw (dite-eq_right hf) (
+          Nat.cast-le.1 (
+            (Nat.find-le_iff ⦃dp = λ a. Classical.prop_decidable _⦄
+                (in_exists (∣ (⟦ Finsupp.weight {R = ℕ} w ⟧ d, pn) ∣₁)) _).1
+              (∣ (⟦ Finsupp.weight {R = ℕ} w ⟧ d, (le_rfl, pn)) ∣₁)))
 
-    instance pub no_zero_divisors : ⦃nzdR : NoZeroDivisors R⦄ → NoZeroDivisors (MvPowerSeries σ R)
-    no_zero_divisors = NoZeroDivisors.mk λ a b h. obtain (exists_WellFoundedGt σ) λ o hw.
-        let instance io = o in
-        let instance ih = hw in
-        enc (
-          Or.imp (lex_order-eq-top_iff_eq-zero a).0 (lex_order-eq-top_iff_eq-zero b).0 (
-            WithTop.add-eq-top.0
-              (rw (← lex_order-mul, h) ((lex_order-eq-top_iff_eq-zero 𝟘).1 refl))))
+    -- The `n`th coefficient of a formal power series is `𝟘` if `n` is strictly
+    -- smaller than the order of the power series.
+    pub coeff-eq-zero_of_lt-weighted_order :
+        {f : MvPowerSeries σ R} {d : σ →₀ ℕ} (h : ℕ↑ (Finsupp.weight· w d) < weighted_order f)
+        → coeff· d f ≡ 𝟘
+    coeff-eq-zero_of_lt-weighted_order {f} {d} h = out_eq (
+        Decidable.by_contradiction {p = ⟦ coeff {R = R} d ⟧ f ≡ᵖ 𝟘}
+          ⦃dp = Classical.prop_decidable _⦄
+          λ n. ne_of_lt (lt_of_lt_of_le h (weighted_order-le λ z. n (in_eq z))) refl)
 
-    pub weighted_order-mul : ⦃nzdR : NoZeroDivisors R⦄ (w : σ → ℕ) (f g : MvPowerSeries σ R)
-        → weighted_order w (f * g) ≡ weighted_order w f + weighted_order w g
-    weighted_order-mul w f g =
+    -- The order of a formal power series is at least `n` if the `d`th coefficient is `𝟘` for all
+    -- `d` such that `Finsupp.weight· w d < n`.
+    pub Nat-le-weighted_order :
+        {f : MvPowerSeries σ R} {n : ℕ}
+        (h : (d : σ →₀ ℕ) → Finsupp.weight· w d < n → coeff· d f ≡ 𝟘)
+        → ℕ↑ n ≤ weighted_order f
+    Nat-le-weighted_order h = Decidable.by_contradiction ⦃dp = Classical.prop_decidable _⦄ λ H.
+        let H' = not-le.0 H in
+        obtain
+          (exists_coeff-ne-zero-and-weighted_order (ENat.nat_cast-to_nat-eq_self.1
+              (ne-top_of_lt H')))
+          λ d hdd. hdd.0 (h d (Nat.cast-lt.0 (rw (← hdd.1) at H')))
+
+    -- The order of a formal power series is at least `n` if the `d`th coefficient is `𝟘` for all
+    -- `d` such that `Finsupp.weight· w d < n`.
+    pub le-weighted_order :
+        {f : MvPowerSeries σ R} {n : ℕ∞}
+        (h : (d : σ →₀ ℕ) → ℕ↑ (Finsupp.weight· w d) < n → coeff· d f ≡ 𝟘)
+        → n ≤ weighted_order f
+    le-weighted_order {f} {n} h =
+        ENat.rec_top_coe
+          {C = λ m.
+            ((d : σ →₀ ℕ) → ℕ↑ (⟦ Finsupp.weight {R = ℕ} w ⟧ d) < m → ⟦ coeff {R = R} d ⟧ f ≡ 𝟘)
+            → m ≤ weighted_order f}
+          (λ h. top-le_iff.1 (
+            (weighted_order-eq-top_iff).1
+              (ext λ d. h d (ENat.nat_cast-lt-top _) ∙ sym (LinearMap.map-zero (coeff d)))))
+          (λ a h. Nat-le-weighted_order λ d hd. h d (Nat.cast-lt.1 hd)) n h
+
+    -- The order of a formal power series is exactly `n` if and only if some coefficient of weight
+    -- `n` is nonzero, and the `d`th coefficient is `𝟘` for all `d` such that
+    -- `Finsupp.weight· w d < n`.
+    pub weighted_order-eq_nat : {f : MvPowerSeries σ R} {n : ℕ}
+        → weighted_order f ≡ ℕ↑ n
+          ↔ ∃ (λ (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × Finsupp.weight· w d ≡ n)
+            × ((d : σ →₀ ℕ) → Finsupp.weight· w d < n → coeff· d f ≡ 𝟘)
+    unfolding ENat.to_nat WithTop.rec_top_coe WithTop.untop_d
+    weighted_order-eq_nat =
+        (λ e.
+            (∥∥₁_map (exists_coeff-ne-zero-and-weighted_order (rw e refl))
+                λ (d, hd). (d, (hd.0, Nat.cast_inj.0 (hd.1 ∙ e))),
+              λ e' he. coeff-eq-zero_of_lt-weighted_order (rw e (Nat.cast-lt.1 he))),
+          λ (ex, hz).
+            obtain ex
+              λ d hd. le_antisymm (rw (← hd.1) (weighted_order-le hd.0)) (Nat-le-weighted_order hz))
+
+    -- The `weighted_order` of the monomial a * X^d is infinite if `a ≡ 𝟘` and
+    -- `Finsupp.weight· w d` otherwise.
+    pub weighted_order-monomial : {d : σ →₀ ℕ} {a : R} ⦃da : Decidable (a ≡ᵖ 𝟘)⦄
+        → weighted_order (monomial· d a) ≡ (if a ≡ᵖ 𝟘 then ⊤ else ℕ↑ (Finsupp.weight· w d))
+    weighted_order-monomial {d} {a} =
+        let instance iσ = classical_eq {α = σ} in
+        by_em (a ≡ 𝟘)
+          (λ h.
+            rw (ite-eq_left (in_eq h), h)
+              ((Up.Order.MvPowerSeries.weighted_order-eq-top_iff _).1 (rw map-zero)))
+          λ h. rw (ite-eq_right λ a. h (dec a)) (
+            (Up.Order.MvPowerSeries.weighted_order-eq_nat _).1
+              (∣ (d, of_true (simp (coeff-monomial_same, is_false h, logicᵖ))) ∣₁,
+                λ b hb. rw coeff-monomial (
+                  ite-eq_right
+                    (λ a. let hb' = rw (← out_eq a) at hb in lt_irrefl (Finsupp.weight· w b) hb')
+                    {t = a})))
+
+    -- The order of the monomial a*X^n is `n` if `a ≢ 𝟘`.
+    pub weighted_order-monomial_of_ne-zero :
+        {d : σ →₀ ℕ} {a : R} (h : a ≢ 𝟘) → weighted_order (monomial· d a) ≡ ℕ↑ (Finsupp.weight· w d)
+    weighted_order-monomial_of_ne-zero h =
+        rw (weighted_order-monomial ⦃da = Classical.prop_decidable _⦄,
+          ite-eq_right λ e. h (out_eq e))
+
+    pub weighted_order-one : ⦃ntR : Nontrivial R⦄ → weighted_order 𝟙 ≡ 𝟘
+    unfolding DFunLike.coe Finset.empty Finset.sum Finsupp.linear_combination Finsupp.lsum
+        Finsupp.sum Finsupp.weight LinearMap.to_add_monoid_hom List.foldr Multiset.foldr
+        Multiset.map Multiset.of_list Multiset.sum Multiset.zero
+    weighted_order-one = weighted_order-monomial_of_ne-zero (one-ne-zero ⦃h = NeZero.one⦄)
+
+    -- The order of the sum of two formal power series is at least the minimum of their orders.
+    pub min-weighted_order-le-add :
+        {f g : MvPowerSeries σ R} → weighted_order f ⊓ weighted_order g ≤ weighted_order (f + g)
+    min-weighted_order-le-add {f} {g} = le-weighted_order λ d hd.
+        let (h1, h2) = lt-min_iff.0 hd in
+        rw (LinearMap.map-add (coeff d) f g, coeff-eq-zero_of_lt-weighted_order h1,
+          coeff-eq-zero_of_lt-weighted_order h2, add-zero 𝟘)
+
+    weighted_order_add_of_weighted_order_lt-aux :
+        {f g : MvPowerSeries σ R} (H : weighted_order f < weighted_order g)
+        → weighted_order (f + g) ≡ weighted_order f
+    weighted_order_add_of_weighted_order_lt-aux {f} H =
+        obtain (ENat.ne-top_iff_exists.0 (ne-top_of_lt H)) λ n hn. rw (← hn) (
+          (Up.Order.MvPowerSeries.weighted_order-eq_nat _ {n = n}).1 (
+            obtain ((Up.Order.MvPowerSeries.weighted_order-eq_nat _ {n = n}).0 (sym hn)).0
+              λ d (hd', hd).
+                (∣ (d,
+                    (rw (LinearMap.map-add,
+                        coeff-eq-zero_of_lt-weighted_order {d = d} (rw (← hn, ← hd) at H),
+                        add-zero {M = R} _)
+                      hd',
+                    hd)) ∣₁,
+                  λ b hb.
+                    let this : ℕ↑ (Finsupp.weight· w b) < weighted_order f =
+                      rw (← hn) (Nat.cast-lt.1 hb) in
+                    rw (LinearMap.map-add, coeff-eq-zero_of_lt-weighted_order {d = b} this,
+                      Up.Order.MvPowerSeries.coeff-eq-zero_of_lt-weighted_order _ (lt_trans this H),
+                      add-zero {M = R} 𝟘))))
+
+    -- The `weighted_order` of the sum of two formal power series
+    -- is the minimum of their orders if their orders differ.
+    pub weighted_order-add_of_weighted_order-ne :
+        {f g : MvPowerSeries σ R} (h : weighted_order f ≢ weighted_order g)
+        → weighted_order (f + g) ≡ weighted_order f ⊓ weighted_order g
+    weighted_order-add_of_weighted_order-ne {f} {g} h =
         le_antisymm
-          (by_em (weighted_order w f < ⊤)
-            (λ hf.
-              by_em (weighted_order w g < ⊤)
-                (λ hg.
-                  let hp = ENat.nat_cast-to_nat (ne-top_of_lt hf) in
-                  let hq = ENat.nat_cast-to_nat (ne-top_of_lt hg) in
-                  rw (← hp, ← hq, ← Nat.cast-add {R = ℕ∞} _)
-                    (simp (← not-lt {α = ℕ∞} {a = _}) λ H.
-                      or_elim
-                        ((mul-eq-zero {M₀ = MvPowerSeries σ R}).0 (
-                          rw
-                            (weighted_homogeneous_component-mul_of_le-weighted_order (le_of_eq hp)
-                              (le_of_eq hq))
-                            at (weighted_homogeneous_component_of_lt-weighted_order-eq-zero H)))
-                        (weighted_homogeneous_component_of_weighted_order hp)
-                        (weighted_homogeneous_component_of_weighted_order hq)))
-                λ hg.
-                  simp (simp (not-lt-top_iff {α = ℕ∞} {a = _}) at hg, add-top {α = ℕ∞} _) le-top)
-            λ hf. simp (simp (not-lt-top_iff {α = ℕ∞} {a = _}) at hf, top-add {α = ℕ∞} _) le-top)
-          (le-weighted_order-mul w)
+          (by_em (weighted_order f < weighted_order g)
+            (λ H.
+              rw (weighted_order_add_of_weighted_order_lt-aux H)
+                (le-inf_iff.1 (le_rfl, le_of_lt H)))
+            λ H.
+              let H' = lt_of_le_of_ne' (le_of_not-gt H) h in
+              rw (add_comm f g, inf_comm (weighted_order f),
+                  weighted_order_add_of_weighted_order_lt-aux H')
+                (le-inf_iff.1 (le_rfl, le_of_lt H')))
+          min-weighted_order-le-add
+
+    -- The `weighted_order` of the product of two formal power series
+    -- is at least the sum of their orders.
+    pub le-weighted_order-mul :
+        {f g : MvPowerSeries σ R} → weighted_order f + weighted_order g ≤ weighted_order (f * g)
+    le-weighted_order-mul {f} {g} =
+        let instance iσ = classical_eq {α = σ} in
+        le-weighted_order λ d hd. rw coeff-mul (
+          Finset.sum-eq-zero λ x hij.
+            by_em (ℕ↑ (⟦ Finsupp.weight {R = ℕ} w ⟧ x.0) < weighted_order f)
+              (λ hi. rw (coeff-eq-zero_of_lt-weighted_order hi) (zero-mul {M₀ = R} _))
+              λ hi.
+                by_em (ℕ↑ (⟦ Finsupp.weight {R = ℕ} w ⟧ x.1) < weighted_order g)
+                  (λ hj. rw (coeff-eq-zero_of_lt-weighted_order hj) (mul-zero {M₀ = R} _))
+                  λ hj. absurd (
+                    ne_of_lt
+                      (lt_of_lt_of_le hd
+                        (add-le-add ((not-lt {α = ℕ∞}).0 hi) ((not-lt {α = ℕ∞}).0 hj)))
+                      (rw (← (HasAntidiagonal.mem-antidiagonal {A = σ →₀ ℕ}).0 hij,
+                        map-add {N = ℕ} (Finsupp.weight {R = ℕ} w) x.0 x.1,
+                        Nat.cast-add {R = ℕ∞} _))))
+
+  pub le-weighted_order-pow {ℓ κ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (w : σ → ℕ)
+      {f : MvPowerSeries σ R} (n : ℕ)
+      → n • weighted_order w f ≤ weighted_order w (f ^ n)
+  le-weighted_order-pow w {f} zero = rw (zero-nsmul {M = ℕ∞} _, pow-zero f) zero-le
+  le-weighted_order-pow w {f} (suc n) =
+      rw (succ-nsmul {M = ℕ∞} _, pow-succ f n)
+        (le_imp_le_of_le_of_le (add-le-add (le-weighted_order-pow w {f = f} n) (le_refl _))
+          (le_refl _) (le-weighted_order-mul w))
 
   mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    pub weighted_order-prod {μ} :
-        ⦃sR : CommSemiring R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄ {ι : Type μ}
-        ⦃cι : Coded ι⦄ (w : σ → ℕ) (f : ι → MvPowerSeries σ R) (s : Finset ι)
-        → weighted_order w (∏∈ s f) ≡ ∑∈ s λ i. weighted_order w (f i)
-    weighted_order-prod w f s =
+    pub le-weighted_order-prod {μ} :
+        ⦃sR : CommSemiring R⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (w : σ → ℕ) (f : ι → MvPowerSeries σ R)
+        (s : Finset ι)
+        → ∑∈ s (λ i. weighted_order w (f i)) ≤ weighted_order w (∏∈ s f)
+    unfolding Finset.empty Finset.prod Finset.sum List.foldr Multiset.foldr Multiset.map
+        Multiset.of_list Multiset.prod Multiset.sum Multiset.zero
+    le-weighted_order-prod {ι} w f s = dec (
         Finset.cons_induction
-          {motive = λ s. weighted_order w (∏∈ s f) ≡ ∑∈ s λ i. weighted_order w (f i)}
-          (simp (Finset.sum-empty, Finset.prod-empty, weighted_order-one))
-          (λ _ _ _ ih. rw (Finset.sum-cons, Finset.prod-cons, weighted_order-mul, ih)) s
+          {motive = λ s. El (∑∈ s (λ i. weighted_order w (f i)) ≤ᵖ weighted_order w (∏∈ s f))}
+          (zero-le)
+          (λ a s ha ih.
+            rw
+              (Finset.sum-cons {ι = ι} {M = ℕ∞} {s = s} {a = a} {f = λ x. weighted_order w (f x)}
+                  ha,
+                Finset.prod-cons {ι = ι} {M = MvPowerSeries σ R} {s = s} {a = a} {f = f} ha)
+              (le_imp_le_of_le_of_le (add-le-add (le_refl _) (dec ih)) (le_refl _)
+                (le-weighted_order-mul w)))
+          s)
 
-    pub order-mul : ⦃sR : Semiring R⦄ ⦃nzdR : NoZeroDivisors R⦄ (f g : MvPowerSeries σ R)
-        → order (f * g) ≡ order f + order g
+    mod _ ⦃sR : Semiring R⦄ (w : σ → ℕ) where
+      pub weighted_order-mul-ge : {f g : MvPowerSeries σ R}
+          → weighted_order w f + weighted_order w g ≤ weighted_order w (f * g)
+      weighted_order-mul-ge = le-weighted_order-mul _
+
+      pub le-weighted_order-smul :
+          {f : MvPowerSeries σ R} {a : R} → weighted_order w f ≤ weighted_order w (a • f)
+      le-weighted_order-smul {f} {a} = le-weighted_order w λ d hd.
+          rw (LinearMap.map-smul (coeff d) a f, coeff-eq-zero_of_lt-weighted_order w hd)
+            (mul-zero a)
+
+      pub le-weighted_order-map {μ} :
+          {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ {f : MvPowerSeries σ R} (φ : R →+* S)
+          → weighted_order w f ≤ weighted_order w (⟦ map {σ = σ} φ ⟧ f)
+      unfolding map
+      le-weighted_order-map φ =
+          le-weighted_order w
+            λ i hi. rw (coeff-eq-zero_of_lt-weighted_order w hi) (map-zero {M = R} φ)
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (w : σ → ℕ) {R : Type κ} ⦃cR : Coded R⦄ where
+    pub coeff-mul_left_one-sub_of_lt-weighted_order :
+        ⦃rR : Ring R⦄ {f g : MvPowerSeries σ R} {d : σ →₀ ℕ}
+        (h : ℕ↑ (Finsupp.weight· w d) < weighted_order w g)
+        → coeff· d (f * (𝟙 - g)) ≡ coeff· d f
+    coeff-mul_left_one-sub_of_lt-weighted_order {f} {g} {d} h =
+        via
+          (coeff-eq-zero_of_lt-weighted_order w (
+            lt_of_lt_of_le (lt_of_lt_of_le h le-add_self)
+              (le-weighted_order-mul w {f = f} {g = g})))
+          (simp
+            (mul-sub f 𝟙 g, mul-one f, map-sub {H = R} (coeff {R = R} d) f (f * g), sub-eq_selfᵖ))
+
+    pub coeff-mul_right_one-sub_of_lt-weighted_order :
+        ⦃rR : Ring R⦄ {f g : MvPowerSeries σ R} {d : σ →₀ ℕ}
+        (h : ℕ↑ (Finsupp.weight· w d) < weighted_order w g)
+        → coeff· d ((𝟙 - g) * f) ≡ coeff· d f
+    coeff-mul_right_one-sub_of_lt-weighted_order {f} {g} {d} h =
+        via
+          (coeff-eq-zero_of_lt-weighted_order w (
+            lt_of_lt_of_le (lt_of_lt_of_le h le_self_add)
+              (le-weighted_order-mul w {f = g} {g = f})))
+          (simp
+            (sub-mul 𝟙 g f, one-mul f, map-sub {H = R} (coeff {R = R} d) f (g * f), sub-eq_selfᵖ))
+
+    pub coeff-mul-prod-one-sub_of_lt-weighted_order {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ (d : σ →₀ ℕ) (s : Finset ι)
+        (f : MvPowerSeries σ R) (g : ι → MvPowerSeries σ R)
+        (h : (i : ι) → i ∈ s → ℕ↑ (Finsupp.weight· w d) < weighted_order w (g i))
+        → coeff· d (f * ∏∈ s λ i. 𝟙 - g i) ≡ coeff· d f
+    coeff-mul-prod-one-sub_of_lt-weighted_order {ι} d s f g h =
+        let instance iι = classical_eq {α = ι} in
+        Finset.induction_on
+          {motive = λ s.
+            ((i : ι) → i ∈ s → ℕ↑ (Finsupp.weight· w d) < weighted_order w (g i))
+            → coeff· d (f * ∏∈ s λ i. 𝟙 - g i) ≡ coeff· d f}
+          s (λ _. simp (Finset.prod-empty, mul-one {M = MvPowerSeries σ R} _))
+          (λ _ _ ha ih h.
+            let h₃ = simp (Finset.mem-insert {α = ι} {s = _}, forall_eq-or_imp) at h in
+            rw (Finset.prod-insert {M = MvPowerSeries σ R} ha,
+              ← mul_assoc {G = MvPowerSeries σ R} _, mul_right_comm {G = MvPowerSeries σ R} _,
+              Up.Order.MvPowerSeries.coeff-mul_left_one-sub_of_lt-weighted_order _ h₃.0, ih h₃.1))
+          h
+
+    pub weighted_order-neg :
+        ⦃rR : Ring R⦄ (f : MvPowerSeries σ R) → weighted_order w (- f) ≡ weighted_order w f
+    weighted_order-neg f = suppose_not λ h.
+        let e =
+          rw (neg-add_cancel f, weighted_order-zero w) at
+            (weighted_order-add_of_weighted_order-ne w h) in
+        let p = inf-eq-top_iff.0 (sym e) in h (p.0 ∙ sym p.1)
+
+    pub weighted_order-to_subring :
+        ⦃rR : Ring R⦄ (p : MvPowerSeries σ R) (T : Subring R) (hp : (n : σ →₀ ℕ) → coeff· n p ∈ T)
+        → weighted_order w (to_subring p T hp) ≡ weighted_order w p
+    weighted_order-to_subring p T hp =
+        eq_of_le_of_ge
+          (le-weighted_order w λ d hd.
+            sym (coeff-to_subring p T hp) ∙ ap (λ x. x.0) (coeff-eq-zero_of_lt-weighted_order w hd))
+          (le-weighted_order w λ d hd.
+            SetLike.coe-eq-coe.0
+              (coeff-to_subring p T hp ∙ coeff-eq-zero_of_lt-weighted_order w hd))
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    pub ne-zero_iff_exists_coeff-ne-zero-and-degree : {f : MvPowerSeries σ R}
+        → f ≢ 𝟘 ↔ ∃₂ λ (n : ℕ) (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × Finsupp.degree· d ≡ n
+    ne-zero_iff_exists_coeff-ne-zero-and-degree =
+        simp Finsupp.degree-eq-weight-one (ne-zero_iff_exists_coeff-ne-zero-and-weight _)
+
+    -- The order of a multivariate power series is the minimum total degree over all exponents `d`
+    -- with nonzero coefficient `MvPowerSeries.coeff· d f`.
+    unfoldable pub order : (f : MvPowerSeries σ R) → ℕ∞
+    order f = weighted_order (λ _. 1) f
+
+    pub order-zero : order 𝟘 ≡ ⊤
     unfolding order
-    order-mul f g = weighted_order-mul _ f g
+    order-zero = simp weighted_order-zero
 
-    pub order-prod {μ} :
-        ⦃sR : CommSemiring R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄ {ι : Type μ}
-        ⦃cι : Coded ι⦄ (f : ι → MvPowerSeries σ R) (s : Finset ι)
-        → order (∏∈ s f) ≡ ∑∈ s λ i. order (f i)
+    pub ne-zero_iff_order_finite :
+        {f : MvPowerSeries σ R} → f ≢ 𝟘 ↔ ℕ↑ (ENat.to_nat (order f)) ≡ order f
     unfolding order
-    order-prod f s = weighted_order-prod _ f s
+    ne-zero_iff_order_finite = search ne-zero_iff_weighted_order_finite
 
-pub from MvPowerSeries use no_zero_divisors as MvPowerSeries-no_zero_divisors
+    -- The `𝟘` power series is the unique power series with infinite order.
+    pub order-eq-top_iff : {f : MvPowerSeries σ R} → order f ≡ ⊤ ↔ f ≡ 𝟘
+    unfolding order
+    order-eq-top_iff = simp (weighted_order-eq-top_iff, logic) tt
+
+    -- If the order of a formal power series `f` is finite,
+    -- then some coefficient of degree the order of `f` is nonzero.
+    pub exists_coeff-ne-zero-and-order :
+        {f : MvPowerSeries σ R} (h : ℕ↑ (ENat.to_nat (order f)) ≡ order f)
+        → ∃ λ (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × ℕ↑ (Finsupp.degree· d) ≡ order f
+    unfolding order
+    exists_coeff-ne-zero-and-order h =
+        simp Finsupp.degree-eq-weight-one (exists_coeff-ne-zero-and-weighted_order _ h)
+
+    -- If the `d`th coefficient of a formal power series is nonzero,
+    -- then the order of the power series is less than or equal to `Finsupp.degree d`.
+    pub order-le :
+        {f : MvPowerSeries σ R} {d : σ →₀ ℕ} (h : coeff· d f ≢ 𝟘) → order f ≤ ℕ↑ (Finsupp.degree· d)
+    unfolding order
+    order-le h = rw Finsupp.degree-eq-weight-one (weighted_order-le (λ _. 1) h)
+
+    -- The `n`th coefficient of a formal power series is `𝟘` if `n` is strictly
+    -- smaller than the order of the power series.
+    pub coeff_of_lt-order :
+        {f : MvPowerSeries σ R} {d : σ →₀ ℕ} (h : ℕ↑ (Finsupp.degree· d) < order f) → coeff· d f ≡ 𝟘
+    unfolding order
+    coeff_of_lt-order h =
+        coeff-eq-zero_of_lt-weighted_order (λ _. 1) (rw Finsupp.degree-eq-weight-one at h)
+
+    -- The order of a formal power series is at least `n` if
+    -- the `d`th coefficient is `𝟘` for all `d` such that `Finsupp.degree d < n`.
+    pub Nat-le-order :
+        {f : MvPowerSeries σ R} {n : ℕ} (h : (d : σ →₀ ℕ) → Finsupp.degree· d < n → coeff· d f ≡ 𝟘)
+        → ℕ↑ n ≤ order f
+    unfolding order
+    Nat-le-order h = Nat-le-weighted_order _ (rw Finsupp.degree-eq-weight-one at h)
+
+    -- The order of a formal power series is at least `n` if
+    -- the `d`th coefficient is `𝟘` for all `d` such that `Finsupp.degree d < n`.
+    pub le-order :
+        {f : MvPowerSeries σ R} {n : ℕ∞}
+        (h : (d : σ →₀ ℕ) → ℕ↑ (Finsupp.degree· d) < n → coeff· d f ≡ 𝟘)
+        → n ≤ order f
+    unfolding order
+    le-order h = le-weighted_order (λ _. 1) λ d hd. h d (rw (← Finsupp.degree-eq-weight-one) at hd)
+
+    -- The order of a formal power series is exactly `n` if and only if some coefficient of degree
+    -- `n` is nonzero, and the `d`th coefficient is `𝟘` for all `d` such that
+    -- `Finsupp.degree d < n`.
+    pub order-eq_nat : {f : MvPowerSeries σ R} {n : ℕ}
+        → order f ≡ ℕ↑ n
+          ↔ ∃ (λ (d : σ →₀ ℕ). coeff· d f ≢ 𝟘 × Finsupp.degree· d ≡ n)
+            × ((d : σ →₀ ℕ) → Finsupp.degree· d < n → coeff· d f ≡ 𝟘)
+    unfolding order
+    order-eq_nat = simp Finsupp.degree-eq-weight-one (weighted_order-eq_nat _)
+
+    -- The order of the monomial a*X^d is infinite if `a ≡ 𝟘` and `Finsupp.degree d` otherwise.
+    pub order-monomial : {d : σ →₀ ℕ} {a : R} ⦃da : Decidable (a ≡ᵖ 𝟘)⦄
+        → order (monomial· d a) ≡ (if a ≡ᵖ 𝟘 then ⊤ else ℕ↑ (Finsupp.degree· d))
+    unfolding order
+    order-monomial = rw Finsupp.degree-eq-weight-one (weighted_order-monomial _)
+
+    -- The order of the monomial a*X^n is `n` if `a ≢ 𝟘`.
+    pub order-monomial_of_ne-zero :
+        {d : σ →₀ ℕ} {a : R} (h : a ≢ 𝟘) → order (monomial· d a) ≡ ℕ↑ (Finsupp.degree· d)
+    unfolding order
+    order-monomial_of_ne-zero h =
+        rw Finsupp.degree-eq-weight-one (weighted_order-monomial_of_ne-zero _ h)
+
+    -- The order of the sum of two formal power series
+    -- is at least the minimum of their orders.
+    pub min-order-le-add : {f g : MvPowerSeries σ R} → order f ⊓ order g ≤ order (f + g)
+    unfolding order
+    min-order-le-add = search min-weighted_order-le-add
+
+    -- The order of the sum of two formal power series
+    -- is the minimum of their orders if their orders differ.
+    pub order-add_of_order-ne :
+        {f g : MvPowerSeries σ R} (h : order f ≢ order g) → order (f + g) ≡ order f ⊓ order g
+    unfolding order
+    order-add_of_order-ne h = simp weighted_order-add_of_weighted_order-ne
+
+    -- The order of the product of two formal power series
+    -- is at least the sum of their orders.
+    pub le-order-mul : {f g : MvPowerSeries σ R} → order f + order g ≤ order (f * g)
+    unfolding order
+    le-order-mul = search le-weighted_order-mul
+
+    pub order-mul-ge : {f g : MvPowerSeries σ R} → order f + order g ≤ order (f * g)
+    order-mul-ge = le-order-mul
+
+    pub le-order-pow : {f : MvPowerSeries σ R} (n : ℕ) → n • order f ≤ order (f ^ n)
+    unfolding order
+    le-order-pow n = search le-weighted_order-pow
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    pub le-order-prod {μ} :
+        ⦃sR : CommSemiring R⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → MvPowerSeries σ R) (s : Finset ι)
+        → ∑∈ s (λ i. order (f i)) ≤ order (∏∈ s f)
+    unfolding order
+    le-order-prod f s = search le-weighted_order-prod
+
+    pub one-le-order_iff_const_coeff-eq-zero :
+        ⦃sR : Semiring R⦄ {f : MvPowerSeries σ R} → 𝟙 ≤ order f ↔ constant_coeff· f ≡ 𝟘
+    unfolding DFunLike.coe constant_coeff
+    one-le-order_iff_const_coeff-eq-zero =
+        (λ h. coeff_of_lt-order (
+            rw ((Finsupp.degree-eq-zero_iff 𝟘).1 refl)
+              ((Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).0 h)),
+          λ h. le-order λ d hd. rw ((Finsupp.degree-eq-zero_iff d).0 (Nat.cast-lt-one.0 hd)) h)
+
+    pub order-ne-zero_iff_const_coeff-eq-zero :
+        ⦃sR : Semiring R⦄ {f : MvPowerSeries σ R} → order f ≢ 𝟘 ↔ constant_coeff· f ≡ 𝟘
+    order-ne-zero_iff_const_coeff-eq-zero =
+        Iff.trans (Iff.symm (Order.one-le_iff_ne-zero ⦃h = NeZero.char_zero_one⦄))
+          one-le-order_iff_const_coeff-eq-zero
+
+    pub le-order-pow_of_constant_coeff-eq-zero :
+        ⦃sR : Semiring R⦄ {f : MvPowerSeries σ R} (n : ℕ) (hf : constant_coeff· f ≡ 𝟘)
+        → ℕ↑ n ≤ order (f ^ n)
+    le-order-pow_of_constant_coeff-eq-zero {f} n hf =
+        let h1 : ℕ↑ n ≤ n • order f =
+          rw (nsmul-eq-mul n (order f))
+            (le-mul_of_one-le_right' (one-le-order_iff_const_coeff-eq-zero.1 hf)) in
+        le_trans h1 (le-order-pow n)
+
+    pub le-order-smul : ⦃sR : Semiring R⦄ {f : MvPowerSeries σ R} {a : R} → order f ≤ order (a • f)
+    unfolding order
+    le-order-smul = search le-weighted_order-smul
+
+    pub le-order-map {μ} :
+        ⦃sR : Semiring R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ (f : R →+* S)
+        {φ : MvPowerSeries σ R}
+        → order φ ≤ order (⟦ map {σ = σ} f ⟧ φ)
+    unfolding order
+    le-order-map f = search le-weighted_order-map
+
+    pub coeff-mul_left_one-sub_of_lt-order :
+        ⦃rR : Ring R⦄ {f g : MvPowerSeries σ R} (d : σ →₀ ℕ) (h : ℕ↑ (Finsupp.degree· d) < order g)
+        → coeff· d (f * (𝟙 - g)) ≡ coeff· d f
+    unfolding order
+    coeff-mul_left_one-sub_of_lt-order d h =
+        coeff-mul_left_one-sub_of_lt-weighted_order _ (rw Finsupp.degree-eq-weight-one at h)
+
+    pub coeff-mul_right_one-sub_of_lt-order :
+        ⦃rR : Ring R⦄ {f g : MvPowerSeries σ R} (d : σ →₀ ℕ) (h : ℕ↑ (Finsupp.degree· d) < order g)
+        → coeff· d ((𝟙 - g) * f) ≡ coeff· d f
+    unfolding order
+    coeff-mul_right_one-sub_of_lt-order d h =
+        coeff-mul_right_one-sub_of_lt-weighted_order _ (rw Finsupp.degree-eq-weight-one at h)
+
+    pub coeff-mul-prod-one-sub_of_lt-order {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ (d : σ →₀ ℕ) (s : Finset ι)
+        (f : MvPowerSeries σ R) (g : ι → MvPowerSeries σ R)
+        → ((i : ι) → i ∈ s → ℕ↑ (Finsupp.degree· d) < order (g i))
+        → coeff· d (f * ∏∈ s λ i. 𝟙 - g i) ≡ coeff· d f
+    unfolding order
+    coeff-mul-prod-one-sub_of_lt-order d s f g h =
+        coeff-mul-prod-one-sub_of_lt-weighted_order (λ _. 1) d s f g
+          (rw Finsupp.degree-eq-weight-one at h)
+
+    pub order-neg : ⦃rR : Ring R⦄ (f : MvPowerSeries σ R) → order (- f) ≡ order f
+    unfolding order
+    order-neg f = simp weighted_order-neg
+
+    pub order-to_subring :
+        ⦃rR : Ring R⦄ (p : MvPowerSeries σ R) (T : Subring R) (hp : (n : σ →₀ ℕ) → coeff· n p ∈ T)
+        → order (to_subring p T hp) ≡ order p
+    order-to_subring p T hp =
+        eq_of_le_of_ge (le-order λ _ hd. simp (← coeff-to_subring _ _ hp, coeff_of_lt-order hd))
+          (le-order λ d hd. Subtype.ext (rw (coeff-to_subring _ _ hp) (coeff_of_lt-order hd)))
+
+    unfoldable pub IsWeightedHomogeneousᵖ :
+        ⦃sR : Semiring R⦄ (w : σ → ℕ) (f : MvPowerSeries σ R) (p : ℕ) → Ω
+    IsWeightedHomogeneousᵖ w f p = encoded ((d : σ →₀ ℕ) → coeff· d f ≢ 𝟘 → Finsupp.weight· w d ≡ p)
+
+    -- Weighted homogeneous power series
+    abbrev pub IsWeightedHomogeneous :
+        ⦃sR : Semiring R⦄ (w : σ → ℕ) (f : MvPowerSeries σ R) (p : ℕ) → Type 0
+    IsWeightedHomogeneous w f p = El (IsWeightedHomogeneousᵖ w f p)
+
+  pub mod IsWeightedHomogeneous where
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+      mod _ {w : σ → ℕ} {f : MvPowerSeries σ R} {p : ℕ} where
+        pub «unfold» : (h : IsWeightedHomogeneous w f p) (d : σ →₀ ℕ)
+            → coeff· d f ≢ 𝟘
+            → Finsupp.weight· w d ≡ p
+        unfolding IsWeightedHomogeneousᵖ
+        «unfold» h = dec h
+
+        pub coeff-eq-zero :
+            (hf : IsWeightedHomogeneous w f p) {d : σ →₀ ℕ} (hd : Finsupp.weight· w d ≢ p)
+            → coeff· d f ≡ 𝟘
+        coeff-eq-zero hf {d} hd =
+            by_em (⟦ coeff {R = R} d ⟧ f ≡ 𝟘) (λ e. e) λ n. absurd (hd («unfold» hf d n))
+
+        pub fold : (h : (d : σ →₀ ℕ) → coeff· d f ≢ 𝟘 → Finsupp.weight· w d ≡ p)
+            → IsWeightedHomogeneous w f p
+        unfolding IsWeightedHomogeneousᵖ
+        fold h = enc h
+
+      mod _ {w : σ → ℕ} {f g : MvPowerSeries σ R} {p : ℕ} where
+        pub add : (hf : IsWeightedHomogeneous w f p) (hg : IsWeightedHomogeneous w g p)
+            → IsWeightedHomogeneous w (f + g) p
+        add hf hg = fold λ d.
+            not_imp_comm.1
+              λ hd. rw (map-add _, coeff-eq-zero hf hd, coeff-eq-zero hg hd, add-zero 𝟘)
+
+        pub mul : {q : ℕ} (hf : IsWeightedHomogeneous w f p) (hg : IsWeightedHomogeneous w g q)
+            → IsWeightedHomogeneous w (f * g) (p + q)
+        mul {q} hf hg =
+            let instance iσ = classical_eq {α = σ} in
+            fold λ d.
+              (not_imp_comm {a = coeff· d (f * g) ≡ 𝟘} {b = Finsupp.weight· w d ≡ p + q}).1 λ hd.
+                rw coeff-mul (
+                  Finset.sum-eq-zero λ x hx.
+                    let this : Finsupp.weight· w x.0 ≢ p ∨₁ Finsupp.weight· w x.1 ≢ q =
+                      (not-and-or {a = Finsupp.weight· w x.0 ≡ p} {b = Finsupp.weight· w x.1 ≡ q}).0
+                        λ (hp, hq). hd (
+                          rw (← HasAntidiagonal.mem-antidiagonal.0 hx,
+                            map-add {N = ℕ} (Finsupp.weight {R = ℕ} w) x.0 x.1, hp, hq)) in
+                    or_elim this (λ hp. rw (coeff-eq-zero hf hp, zero-mul {M₀ = R} _))
+                      λ hq. rw (coeff-eq-zero hg hq, mul-zero {M₀ = R} _))
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    -- The weighted homogeneous components of a multivariate power series `f`.
+    unfoldable pub weighted_homogeneous_component :
+        (w : σ → ℕ) (p : ℕ) → MvPowerSeries σ R →ₗ⟨ R ⟩ MvPowerSeries σ R
+    unfolding DFunLike.coe LinearMap.proj coeff
+    weighted_homogeneous_component w p =
+        let l =
+          SemilinearMapClass-to_mul_action_semi_hom_class
+            ⦃i = LinearMap.semilinear_map_class {M = MvPowerSeries σ R} {M₃ = R}
+              {σ = RingHom.id R}⦄ in
+        record {
+          to_add_hom = record {
+            to_fun = λ f d. if Finsupp.weight· w d ≡ᵖ p then coeff· d f else 𝟘;
+            map_add'' = λ f g. in_eq (
+                ext λ d.
+                  let c = Finsupp.weight· w d ≡ᵖ p in
+                  ap (λ x. if c then x else 𝟘) (map-add (coeff {R = R} d) f g)
+                  ∙ ite-add-zero {P = c}
+                  ∙ sym (
+                      map-add {M = MvPowerSeries σ R} {N = R} (coeff {R = R} d)
+                        (λ e. if Finsupp.weight· w e ≡ᵖ p then f e else 𝟘)
+                        λ e. if Finsupp.weight· w e ≡ᵖ p then g e else 𝟘));
+          };
+          map_smul'' = in_all₂ λ a f. in_eq (
+              ext λ d.
+                let c = Finsupp.weight· w d ≡ᵖ p in
+                ap (λ x. if c then x else 𝟘) (map-smul ⦃mahF = l⦄ (coeff d) a f)
+                ∙ sym (ap (λ y. if c then a * f d else y) (mul-zero a))
+                ∙ sym (mul-ite c a (f d) 𝟘)
+                ∙ sym (
+                    map-smul {X = MvPowerSeries σ R} ⦃mahF = l⦄ (coeff d) a
+                      λ e. if Finsupp.weight· w e ≡ᵖ p then f e else 𝟘));
+        }
+
+    pub coeff-weighted_homogeneous_component :
+        (w : σ → ℕ) (p : ℕ) (d : σ →₀ ℕ) (f : MvPowerSeries σ R)
+        → coeff· d (⟦ weighted_homogeneous_component w p ⟧ f)
+          ≡ (if Finsupp.weight· w d ≡ᵖ p then coeff· d f else 𝟘)
+    unfolding DFunLike.coe Finsupp.linear_combination Finsupp.weight LinearMap.proj
+        LinearMap.to_add_monoid_hom weighted_homogeneous_component coeff
+    coeff-weighted_homogeneous_component w p d f = refl
+
+    pub weighted_homogeneous_component_of_lt-weighted_order-eq-zero :
+        {w : σ → ℕ} {f : MvPowerSeries σ R} {p : ℕ} (hf : ℕ↑ p < weighted_order w f)
+        → ⟦ weighted_homogeneous_component w p ⟧ f ≡ 𝟘
+    weighted_homogeneous_component_of_lt-weighted_order-eq-zero {w} {f} {p} hf = ext λ d.
+        rw (coeff-weighted_homogeneous_component w p d f, coeff-zero d)
+          (by_em (El (Finsupp.weight· w d ≡ᵖ p))
+            (λ e. rw (ite-eq_left e) (coeff-eq-zero_of_lt-weighted_order w (rw (out_eq e) hf)))
+            λ n. rw (ite-eq_right n))
+
+    pub weighted_homogeneous_component_of_weighted_order :
+        {w : σ → ℕ} {f : MvPowerSeries σ R} {p : ℕ} (hf : ℕ↑ p ≡ weighted_order w f)
+        → ⟦ weighted_homogeneous_component w p ⟧ f ≢ 𝟘
+    unfolding weighted_homogeneous_component
+    weighted_homogeneous_component_of_weighted_order {w} {f} hf hf' =
+        obtain (exists_coeff-ne-zero-and-weighted_order w {f = f} (rw (← hf, ENat.to_nat-nat_cast)))
+          λ (d : σ →₀ ℕ) hd.
+            out_false
+              let h₁ = simp (← hf, Nat.cast_injᵖ) at (enc hd) in
+                h₁ ⬝₀ ⬝ in_eq ((simp ite-eq_right_iff at ((simp ext_iff at hf') d)) (◌⬝₁ h₁))
+
+  pub mod IsWeightedHomogeneous where
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+      pub weighted_homogeneous_component : (w : σ → ℕ) (f : MvPowerSeries σ R) (p : ℕ)
+          → IsWeightedHomogeneous w
+              (⟦ MvPowerSeries.weighted_homogeneous_component {R = R} w p ⟧ f)
+              p
+      weighted_homogeneous_component w f p = fold λ d ne.
+          by_em (⟦ Finsupp.weight {R = ℕ} w ⟧ d ≡ p) (λ e. e)
+            λ n. absurd (ne
+                (rw (coeff-weighted_homogeneous_component, ite-eq_right λ x. n (out_eq x)) refl))
+
+      pub iff_eq-weighted_homogeneous_component : {w : σ → ℕ} {f : MvPowerSeries σ R} {p : ℕ}
+          → IsWeightedHomogeneous w f p
+            ↔ f ≡ ⟦ MvPowerSeries.weighted_homogeneous_component {R = R} w p ⟧ f
+      iff_eq-weighted_homogeneous_component {w} {f} {p} =
+          (λ hf. ext λ d. sym (
+              rw (coeff-weighted_homogeneous_component w p d f) (
+                by_em (El (Finsupp.weight· w d ≡ᵖ p)) (λ hd. rw (ite-eq_left hd))
+                  λ hd. rw (ite-eq_right hd) (sym (coeff-eq-zero hf λ e. hd (in_eq e))))),
+            λ hf.
+              subst (λ g. IsWeightedHomogeneous w g p) (sym hf)
+                (weighted_homogeneous_component w f p))
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    pub weighted_homogeneous_component-mul_of_le-weighted_order :
+        {w : σ → ℕ} {f g : MvPowerSeries σ R} {p q : ℕ} (hf : ℕ↑ p ≤ weighted_order w f)
+        (hg : ℕ↑ q ≤ weighted_order w g)
+        → ⟦ weighted_homogeneous_component {R = R} w (p + q) ⟧ (f * g)
+          ≡ ⟦ weighted_homogeneous_component {R = R} w p ⟧ f
+            * ⟦ weighted_homogeneous_component {R = R} w q ⟧ g
+    weighted_homogeneous_component-mul_of_le-weighted_order {w} {f} {g} {p} {q} hf hg = ext λ d.
+        let instance dσ = Classical.dec_eq σ in
+        coeff-weighted_homogeneous_component w (p + q) d (f * g)
+        ∙ by_em (⟦ Finsupp.weight {R = ℕ} w ⟧ d ≡ p + q)
+            (λ hd.
+              ite-eq_left (in_eq hd) {e = (Zero.to_of_nat0).of_nat}
+              ∙ coeff-mul d f g
+              ∙ Finset.sum_congr refl (λ x hx. sym (
+                  ap₂ ◌*◌ (coeff-weighted_homogeneous_component w p x.0 f)
+                    (coeff-weighted_homogeneous_component w q x.1 g)
+                  ∙ or_elim
+                      (trich _ _ _ _ (
+                        sym (map-add (Finsupp.weight w) x.0 x.1)
+                        ∙ ap ⟦ Finsupp.weight {R = ℕ} w ⟧ (HasAntidiagonal.mem-antidiagonal.0 hx)
+                        ∙ hd))
+                      (λ h.
+                        ap₂ ◌*◌ (ite-eq_left (in_eq h.0) {e = (Zero.to_of_nat0).of_nat})
+                          (ite-eq_left (in_eq h.1) {e = (Zero.to_of_nat0).of_nat}))
+                      λ h.
+                        or_elim h
+                          (λ h.
+                            zl
+                              (ite-eq_right (λ e. ne_of_lt h (out_eq e))
+                                {t = DFunLike.coe (coeff x.0) f})
+                              (coeff-eq-zero_of_lt-weighted_order w
+                                (lt_of_lt_of_le (ENat.nat_cast-lt-nat_cast.1 h) hf)))
+                          λ h.
+                            zr
+                              (ite-eq_right (λ e. ne_of_lt h (out_eq e))
+                                {t = DFunLike.coe (coeff x.1) g})
+                              (coeff-eq-zero_of_lt-weighted_order w
+                                (lt_of_lt_of_le (ENat.nat_cast-lt-nat_cast.1 h) hg))))
+              ∙ sym (coeff-mul d _ _))
+            λ hd.
+              ite-eq_right (λ e. hd (out_eq e)) {t = DFunLike.coe {β = λ _. R} (coeff d) (f * g)}
+              ∙ sym (
+                  IsWeightedHomogeneous.coeff-eq-zero
+                    (IsWeightedHomogeneous.mul
+                      (IsWeightedHomogeneous.weighted_homogeneous_component w f p)
+                      (IsWeightedHomogeneous.weighted_homogeneous_component w g q))
+                    hd)
+      where
+        trich : (a b c d : ℕ) → a + b ≡ c + d → a ≡ c × b ≡ d ∨₁ a < c ∨₁ b < d
+        trich a b c d e =
+            by_em (a < c) (λ h. or_inr (or_inl h))
+              λ h.
+                by_em (b < d) (λ h'. or_inr (or_inr h'))
+                  λ h'. or_inl (omega nat_arith, omega nat_arith)
+
+        zl : {a b c e : R} → a ≡ 𝟘 → c ≡ 𝟘 → a * b ≡ c * e
+        zl {b} {e} ha hc = ap (λ y. y * b) ha ∙ zero-mul b ∙ sym (ap (λ y. y * e) hc ∙ zero-mul e)
+
+        zr : {a b c e : R} → b ≡ 𝟘 → e ≡ 𝟘 → a * b ≡ c * e
+        zr {a} {c} hb he = ap (λ y. a * y) hb ∙ mul-zero a ∙ sym (ap (λ y. c * y) he ∙ mul-zero c)
+
+    unfoldable pub IsHomogeneousᵖ : (f : MvPowerSeries σ R) (p : ℕ) → Ω
+    IsHomogeneousᵖ f p = IsWeightedHomogeneousᵖ 𝟙 f p
+
+    -- Homogeneous power series
+    abbrev pub IsHomogeneous : (f : MvPowerSeries σ R) (p : ℕ) → Type 0
+    IsHomogeneous f p = El (IsHomogeneousᵖ f p)
+
+  pub mod IsHomogeneous where
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        {f : MvPowerSeries σ R} {p : ℕ} where
+      pub fold : (h : IsWeightedHomogeneous 𝟙 f p) → IsHomogeneous f p
+      unfolding IsHomogeneousᵖ
+      fold h = h
+
+      pub «unfold» : (h : IsHomogeneous f p) → IsWeightedHomogeneous 𝟙 f p
+      unfolding IsHomogeneousᵖ
+      «unfold» h = h
+
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        {f : MvPowerSeries σ R} where
+      pub coeff-eq-zero : {p : ℕ} (hf : IsHomogeneous f p) {d : σ →₀ ℕ} (hd : Finsupp.degree· d ≢ p)
+          → coeff· d f ≡ 𝟘
+      unfolding IsHomogeneousᵖ
+      coeff-eq-zero hf hd =
+          IsWeightedHomogeneous.coeff-eq-zero
+            (IsWeightedHomogeneous.fold (IsWeightedHomogeneous.unfold hf))
+            (rw Finsupp.degree-eq-weight-one at hd)
+
+      pub add : {g : MvPowerSeries σ R} {p : ℕ} (hf : IsHomogeneous f p) (hg : IsHomogeneous g p)
+          → IsHomogeneous (f + g) p
+      unfolding IsHomogeneousᵖ
+      add hf hg = search IsWeightedHomogeneous.add
+
+      pub mul : {g : MvPowerSeries σ R} {p q : ℕ} (hf : IsHomogeneous f p) (hg : IsHomogeneous g q)
+          → IsHomogeneous (f * g) (p + q)
+      unfolding IsHomogeneousᵖ
+      mul hf hg = search IsWeightedHomogeneous.mul
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    -- The homogeneous components of an `MvPowerSeries`
+    unfoldable pub homogeneous_component : (p : ℕ) → MvPowerSeries σ R →ₗ⟨ R ⟩ MvPowerSeries σ R
+    homogeneous_component p = weighted_homogeneous_component 𝟙 p
+
+    pub coeff-homogeneous_component : (p : ℕ) (d : σ →₀ ℕ) (f : MvPowerSeries σ R)
+        → coeff· d (⟦ homogeneous_component p ⟧ f)
+          ≡ (if Finsupp.degree· d ≡ᵖ p then coeff· d f else 𝟘)
+    unfolding homogeneous_component
+    coeff-homogeneous_component p d f =
+        rw (Finsupp.degree-eq-weight-one {σ = σ} {R = ℕ})
+          (coeff-weighted_homogeneous_component 𝟙 p d f)
+
+    pub homogeneous_component_of_lt-order-eq-zero :
+        {f : MvPowerSeries σ R} {p : ℕ} (hf : ℕ↑ p < order f) → ⟦ homogeneous_component p ⟧ f ≡ 𝟘
+    unfolding homogeneous_component order
+    homogeneous_component_of_lt-order-eq-zero hf =
+        simp weighted_homogeneous_component_of_lt-weighted_order-eq-zero
+
+    pub homogeneous_component_of_order :
+        {f : MvPowerSeries σ R} {p : ℕ} (hf : ℕ↑ p ≡ order f) → ⟦ homogeneous_component p ⟧ f ≢ 𝟘
+    unfolding homogeneous_component order
+    homogeneous_component_of_order hf = search weighted_homogeneous_component_of_weighted_order
+
+  pub mod IsHomogeneous where
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+      pub homogeneous_component : (f : MvPowerSeries σ R) (p : ℕ)
+          → IsHomogeneous (⟦ MvPowerSeries.homogeneous_component {σ = σ} {R = R} p ⟧ f) p
+      unfolding IsHomogeneousᵖ IsWeightedHomogeneousᵖ MvPowerSeries.homogeneous_component
+      homogeneous_component f p = search IsWeightedHomogeneous.weighted_homogeneous_component
+
+      pub iff_eq-homogeneous_component : {f : MvPowerSeries σ R} {p : ℕ}
+          → IsHomogeneous f p ↔ f ≡ ⟦ MvPowerSeries.homogeneous_component {σ = σ} {R = R} p ⟧ f
+      unfolding IsHomogeneousᵖ MvPowerSeries.homogeneous_component
+      iff_eq-homogeneous_component =
+          simp (IsWeightedHomogeneous.iff_eq-weighted_homogeneous_component, logic) tt
+
+  pub homogeneous_component-mul_of_le-order {ℓ κ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      {f g : MvPowerSeries σ R} {p q : ℕ} (hf : ℕ↑ p ≤ order f) (hg : ℕ↑ q ≤ order g)
+      → ⟦ homogeneous_component {σ = σ} {R = R} (p + q) ⟧ (f * g)
+        ≡ ⟦ homogeneous_component {σ = σ} {R = R} p ⟧ f
+          * ⟦ homogeneous_component {σ = σ} {R = R} q ⟧ g
+  unfolding homogeneous_component order
+  homogeneous_component-mul_of_le-order hf hg =
+      simp weighted_homogeneous_component-mul_of_le-weighted_order
+
+-- ── rulesets
+pub ruleset simps = (MvPowerSeries.weighted_order-eq-top_iff, MvPowerSeries.weighted_order-one,
+    MvPowerSeries.weighted_order-zero, MvPowerSeries.weighted_order-neg,
+    MvPowerSeries.weighted_order-to_subring, MvPowerSeries.order-eq-top_iff,
+    MvPowerSeries.order-neg, MvPowerSeries.order-to_subring, MvPowerSeries.order-zero)

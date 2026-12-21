@@ -1,426 +1,218 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the body knows of a moment, from what the roles and the ranges started.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lemmas.Ring use mul_low
-from Rattle.machine.specs.Sizes use factor
-from Rattle.mid.specs.Meaning use Regs, address, operand
-from Rattle.mid.types use Addr, Base, Index, Operand, Reg-Type as Reg
-from Rattle.vector.specs.Lemmas.Emitting.Touching use address-past
-from Rattle.vector.specs.Lemmas.Planning.Heading use heading_count, heading_way, heading_with
-from Rattle.vector.specs.Lemmas.Planning.Pacing use paced_word
-from Rattle.vector.specs.Sizes use max_disp
-from Rattle.vector.specs.Turns.Moment use Counts, Moment, Scene, Times, going, turns, way_at, way_of
-from Rattle.vector.specs.Turns.Ranged use Addressed, Ranged, RangesOk, Scaled, range_of, stride_of
-from Rattle.vector.specs.Turns.Roles use KeptAt, Started, Stepping, role_at
-from Rattle.vector.specs.View use Found, len_of, loop_of, row_at, row_of, written_by
-from Rattle.vector.types use roles-Role as Role
-from Rattle.vector_theory.specs.Going use Closed
-from Rattle.vector_theory.specs.Lemmas.Across use InWord
-from Rattle.vector_theory.specs.Lemmas.Places.Going use Seen-all, Upto-all, advanced
-from Rattle.vector_theory.specs.Lemmas.Ran use Ran-seen
-from Rattle.vector_theory.specs.Stepping use Advanced
-from Rattle.vector_theory.specs.Turns use access
-from Rattle.vector_theory.specs.Way use turn_of
-from RattleIntegers.Integer use neg_ℤ, negative_part, negsuc, pos, positive_part, ℤ, ◌+ℤ◌
-from RattleIntegers.Proofs.Integer use eq_of_parts
-from RattleLemmas.Integers use leb_by_signs
-from RattleLemmas.Proofs.Integers use +ℤ_parts, parts_of_Passes-leb, same_parts
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use of_ℤ, w64
-from native.Bool use eqb
-from native.Nat use add-mul, mod-mod, mul-le-mul, mul_assoc, mul_comm, mul_left_comm
-from std.Bool use Bool, cond, false
-from std.Logic use ⊎_elim, ◌⊎◌
-from std.Option use Option, some
+-- A run of more turns than a wide turn takes: its first turns, the turns after some of them, and a
+-- memory that no row writes.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use load-effect
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Meaning use address, set
+from Rattle.mid.types use Addr, Inst, Reg-Type as Reg
+from Rattle.vector_theory.specs.Lemmas.Memory use Painted-past
+from Rattle.vector_theory.specs.Lemmas.Ran.Filing use load_view, refilled
+from Rattle.vector_theory.specs.Lemmas.Ran.Painting use Painted-same, unpainted
+from Rattle.vector_theory.specs.Turns use
+    Files, IsStore, Loop, Orderly, Painted, Pure, Ran, Row, Says, Touched, carries, gives, loads,
+    skips, stores
+from Rattle.wide_run.specs.Run use Mem, perm_of
+from RattleLemmas.Memory use load_bytes
+from RattleLemmas.Proofs.Memory use load_bytes_alike
+from RattleLemmas.Widths use bytes
+from native.Decide use dec_lt
+from native.List use get_elem?
+from native.Nat use add-suc
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- way * way is 1 in a word, so a counter that went by way undoes it
-shuffle : (x y c : ℕ) → (x * c) * (y * c) ≡ (x * y) * (c * c)
-shuffle x y c =
-    mul_assoc x c (y * c)
-    ∙ ap (λ (n : ℕ). x * n) (mul_left_comm c y c)
-    ∙ sym (mul_assoc x y (c * c))
+-- a row that gives is pure
+pub gives_pure : (earlier rows : List Row) (u : ℕ) (d : Reg) (i : Inst)
+    → Orderly earlier rows
+    → get_elem? rows u ≡ some (gives d i)
+    → Pure d i
+gives_pure earlier [] u d i ok at = absurd (none-ne-some _ at)
+gives_pure earlier (x ∷ xs) zero d i ok at = (rw (some-injective _ _ at) at ok.0).0
+gives_pure earlier (x ∷ xs) (suc u) d i ok at = gives_pure (x ∷ earlier) xs u d i ok.1 at
 
-stepped_up :
-    (o b by j : ℕ) → (o + (b + j) * by) % 2 ^ 64 ≡ (o + b * 1 % 2 ^ 64 * (by * 1) + j * by) % 2 ^ 64
-stepped_up o b by j =
-    let u = b * by in
-    let v = j * by in
-    let spread : (b + j) * by ≡ u + v = add-mul b j by in
-    let back : b * 1 % 2 ^ 64 * (by * 1) % 2 ^ 64 ≡ u % 2 ^ 64 =
-      mul_low (b * 1 % 2 ^ 64) (by * 1) b by (2 ^ 64) omega omega in
-    omega
+abbrev pub Quiet : Loop → Type 0
+Quiet l = (u : ℕ) (x : Row) → get_elem? l.rows u ≡ some x → IsStore x → ⊥
 
-stepped_down : (o b by j : ℕ)
-    → (o + (b + j) * by) % 2 ^ 64
-      ≡ (o + b * (2 ^ 64 - 1) % 2 ^ 64 * (by * (2 ^ 64 - 1)) + j * by) % 2 ^ 64
-stepped_down o b by j =
-    let c = 2 ^ 64 - 1 in
-    let u = b * by in
-    let v = j * by in
-    let spread : (b + j) * by ≡ u + v = add-mul b j by in
-    let low : b * c % 2 ^ 64 * (by * c) % 2 ^ 64 ≡ (b * c) * (by * c) % 2 ^ 64 =
-      mul_low (b * c % 2 ^ 64) (by * c) (b * c) (by * c) (2 ^ 64) omega refl in
-    let back : (b * c) * (by * c) % 2 ^ 64 ≡ u % 2 ^ 64 =
-      ap (λ (n : ℕ). n % 2 ^ 64) (shuffle b by c)
-      ∙ mul_low u (c * c) u 1 (2 ^ 64) refl omega
-      ∙ omega in
-    omega
+mod _ (l : Loop) (area : ℕ) (m : Mem) where
+  pub Ran-first : (n k : ℕ) (F : Files) → k ≤ n → Ran l area m n F → Ran l area m k F
+  Ran-first n k F few ran = record {
+    upto = record {
+      turns = λ i u x low at. ran.upto.turns i u x omega at;
+      rows = λ u x low at. absurd omega;
+      kept = λ i r low un. ran.upto.kept i r omega un;
+    };
+    touched = λ i u x low at. ran.touched i u x omega at;
+    place = ran.place;
+    placed = λ j t c x a low at acc. ran.placed j t c x a omega at acc;
+    apart = λ s t i j c o x y a b li lj at_x at_y store acc_x acc_y order z p q.
+        ran.apart s t i j c o x y a b omega omega at_x at_y store acc_x acc_y order z p q;
+    bytes = ran.bytes;
+  }
 
-zero_right : (z : ℤ) → z +ℤ pos 0 ≡ z
-zero_right z = eq_of_parts (z +ℤ pos 0) z (omega (+ℤ_parts z (pos 0)))
+  says_after : (F : Files) (e j : ℕ) (x : Row)
+      → Says l area m F (e + j) x
+      → Says l area m (λ i. F (e + i)) j x
+  says_after F e j skips h = tt
+  says_after F e j (gives d i) h = rw (add-suc e j) h
+  says_after F e j (carries d p) h = rw (add-suc e j) h
+  says_after F e j (loads w d a) h = rw (add-suc e j) h
+  says_after F e j (stores w a v) h = tt
 
-place_still : (p d b j t way : ℕ)
-    → ((p + d) % 2 ^ 64 + (b + j) * (0 * way % 2 ^ 64)) % 2 ^ 64
-      ≡ ((p + 0 + d) % 2 ^ 64 + t * 0) % 2 ^ 64
-place_still p d b j t way =
-    let zero : 0 * way % 2 ^ 64 ≡ 0 = omega in
-    let none : (b + j) * (0 * way % 2 ^ 64) ≡ 0 = rw zero omega in omega
+  touched_after : (F : Files) (e j : ℕ) (x : Row)
+      → Touched l area m F (e + j) x
+      → Touched l area m (λ i. F (e + i)) j x
+  touched_after F e j skips h = tt
+  touched_after F e j (gives d i) h = tt
+  touched_after F e j (carries d p) h = tt
+  touched_after F e j (loads w d a) h = rw (add-suc e j) h
+  touched_after F e j (stores w a v) h = rw (add-suc e j) h
 
-Place-up : (p d b j by : ℕ)
-    → ((p + d) % 2 ^ 64 + (b + j) * (by * 1 % 2 ^ 64)) % 2 ^ 64
-      ≡ ((p + b * 1 % 2 ^ 64 * by + d) % 2 ^ 64 + j * by) % 2 ^ 64
-Place-up p d b j by =
-    let u = b * by in
-    let v = j * by in
-    let first : (b + j) * (by * 1 % 2 ^ 64) % 2 ^ 64 ≡ (u + v) % 2 ^ 64 =
-      mul_low (b + j) (by * 1 % 2 ^ 64) (b + j) by (2 ^ 64) refl omega
-      ∙ ap (λ (n : ℕ). n % 2 ^ 64) (add-mul b j by) in
-    let second : b * 1 % 2 ^ 64 * by % 2 ^ 64 ≡ u % 2 ^ 64 =
-      mul_low (b * 1 % 2 ^ 64) by b by (2 ^ 64) omega refl in
-    omega
+  -- the turns after the first e
+  pub Ran-after :
+      (e k : ℕ) (F : Files) → Quiet l → Ran l area m (e + k) F → Ran l area m k λ i. F (e + i)
+  Ran-after e k F quiet ran = record {
+    upto = record {
+      turns = λ i u x low at. says_after F e i x (ran.upto.turns (e + i) u x omega at);
+      rows = λ u x low at. absurd omega;
+      kept =
+          λ i r low un. ran.upto.kept (e + i) r omega un ∙ sym (ran.upto.kept (e + 0) r omega un);
+    };
+    touched = λ i u x low at. touched_after F e i x (ran.touched (e + i) u x omega at);
+    place = λ t j. ran.place t (e + j);
+    placed = λ j t c x a low at acc. rw (add-suc e j) (ran.placed (e + j) t c x a omega at acc);
+    apart = λ s t i j c o x y a b li lj at_x at_y store. absurd (quiet s x at_x store);
+    bytes = ran.bytes;
+  }
 
-place_down : (p z e b j by c t : ℕ)
-    → t * by + j * by ≡ c
-    → e ≡ ((p + z) % 2 ^ 64 + c) % 2 ^ 64
-    → (e + (b + j) * (by * (2 ^ 64 - 1) % 2 ^ 64)) % 2 ^ 64
-      ≡ ((p + b * (2 ^ 64 - 1) % 2 ^ 64 * by + z) % 2 ^ 64 + t * by) % 2 ^ 64
-place_down p z e b j by c t whole moved =
-    let m = 2 ^ 64 - 1 in
-    let u = b * by in
-    let v = j * by in
-    let spread : (b + j) * (by * m) ≡ (u + v) * m =
-      sym (mul_assoc (b + j) by m) ∙ ap (λ (n : ℕ). n * m) (add-mul b j by) in
-    let first : (b + j) * (by * m % 2 ^ 64) % 2 ^ 64 ≡ (u + v) * m % 2 ^ 64 =
-      mul_low (b + j) (by * m % 2 ^ 64) (b + j) (by * m) (2 ^ 64) refl omega
-      ∙ ap (λ (n : ℕ). n % 2 ^ 64) spread in
-    let turned : (b * m) * by ≡ u * m =
-      mul_assoc b m by ∙ ap (λ (n : ℕ). b * n) (mul_comm m by) ∙ sym (mul_assoc b by m) in
-    let second : b * m % 2 ^ 64 * by % 2 ^ 64 ≡ u * m % 2 ^ 64 =
-      mul_low (b * m % 2 ^ 64) by (b * m) by (2 ^ 64) omega refl
-      ∙ ap (λ (n : ℕ). n % 2 ^ 64) turned in
-    omega
+  -- what a row said of the memory m it says of a memory that holds the same where the row reads
+  says_again : (m₂ : Mem) (F : Files) (e j : ℕ) (x : Row)
+      → m₂.space ≡ m.space
+      → perm_of m₂ ≡ perm_of m
+      → ((d : Reg) (i : Inst) → x ≡ gives d i → Pure d i)
+      → ((w : Width) (d : Reg) (a : Addr) (z : ℕ)
+          → x ≡ loads w d a
+          → (address area (F (suc (e + j))) a ≤ z)
+            × (z < address area (F (suc (e + j))) a + bytes (width w))
+          → m₂.at z ≡ m.at z)
+      → Says l area m F (e + j) x
+      → Says l area m₂ (λ i. F (e + i)) j x
+  says_again m₂ F e j skips space perm pure reads h = tt
+  says_again m₂ F e j (gives d i) space perm pure reads h =
+      rw (add-suc e j) ((pure d i refl).1 area (F (suc (e + j))) m m₂ space ∙ h)
+  says_again m₂ F e j (carries d p) space perm pure reads h = rw (add-suc e j) h
+  says_again m₂ F e j (loads w d a) space perm pure reads h = rw (add-suc e j) h
+  says_again m₂ F e j (stores w a v) space perm pure reads h = tt
 
-place_at_up : (p d b j by way u : ℕ)
-    → way ≡ 1
-    → u ≡ j
-    → ((p + d) % 2 ^ 64 + (b + j) * (by * way % 2 ^ 64)) % 2 ^ 64
-      ≡ ((p + b * way % 2 ^ 64 * by + d) % 2 ^ 64 + u * by) % 2 ^ 64
-place_at_up p d b j by way u one turned = rw (one, turned) (Place-up p d b j by)
+  -- and what it touched
+  touched_again : (m₂ : Mem) (F : Files) (e j : ℕ) (x : Row)
+      → m₂.space ≡ m.space
+      → perm_of m₂ ≡ perm_of m
+      → ((w : Width) (d : Reg) (a : Addr) (z : ℕ)
+          → x ≡ loads w d a
+          → (address area (F (suc (e + j))) a ≤ z)
+            × (z < address area (F (suc (e + j))) a + bytes (width w))
+          → m₂.at z ≡ m.at z)
+      → Touched l area m F (e + j) x
+      → Touched l area m₂ (λ i. F (e + i)) j x
+  touched_again m₂ F e j skips space perm reads h = tt
+  touched_again m₂ F e j (gives d i) space perm reads h = tt
+  touched_again m₂ F e j (carries d p) space perm reads h = tt
+  touched_again m₂ F e j (loads w d a) space perm reads h =
+      let ρ = F (suc (e + j)) in
+      let A = address area ρ a in
+      let n = bytes (width w) in
+      let (is, fits, can) = load_view area ρ m w d a _ h in
+      let same : load_bytes m₂.at n A ≡ load_bytes m.at n A =
+        load_bytes_alike m₂.at m.at n A A λ y low. reads w d a (A + y) refl (omega, omega) in
+      rw (add-suc e j) (
+        load-effect area ρ m₂ w d a _ refl fits (rw perm can)
+        ∙ ap (λ (v : ℕ). some (set d.id v)) same
+        ∙ ap some (sym is))
+  touched_again m₂ F e j (stores w a v) space perm reads h = rw (add-suc e j) (h.0, rw perm h.1)
 
-place_at_down : (p z e b j by c t way u : ℕ)
-    → way ≡ 2 ^ 64 - 1
-    → u ≡ t
-    → t * by + j * by ≡ c
-    → e ≡ ((p + z) % 2 ^ 64 + c) % 2 ^ 64
-    → (e + (b + j) * (by * way % 2 ^ 64)) % 2 ^ 64
-      ≡ ((p + b * way % 2 ^ 64 * by + z) % 2 ^ 64 + u * by) % 2 ^ 64
-place_at_down p z e b j by c t way u other turned whole moved =
-    rw (other, turned) (place_down p z e b j by c t whole moved)
+  -- the turns after the first e, from the memory that the first k turns left, which holds what each
+  -- row of these reads
+  pub Ran-again : (e k : ℕ) (F : Files) (m₂ : Mem) (t : ℕ)
+      → Orderly [] l.rows
+      → Ran l area m (e + k) F
+      → Painted l area m k F t m₂
+      → ((u j : ℕ) (w : Width) (d : Reg) (a : Addr) (z : ℕ)
+          → j < k
+          → get_elem? l.rows u ≡ some (loads w d a)
+          → (address area (F (suc (e + j))) a ≤ z)
+            × (z < address area (F (suc (e + j))) a + bytes (width w))
+          → m₂.at z ≡ m.at z)
+      → Ran l area m₂ k λ i. F (e + i)
+  Ran-again e k F m₂ t orderly ran painted reads = record {
+    upto = record {
+      turns = λ i u x low at.
+          says_again m₂ F e i x (ap (λ (y : Mem). y.space) painted.rest) (ap perm_of painted.rest)
+            (λ d c is. gives_pure [] l.rows u d c orderly (rw is at at))
+            (λ w d a z is. reads u i w d a z low (rw is at at))
+            (ran.upto.turns (e + i) u x omega at);
+      rows = λ u x low at. absurd omega;
+      kept =
+          λ i r low un. ran.upto.kept (e + i) r omega un ∙ sym (ran.upto.kept (e + 0) r omega un);
+    };
+    touched = λ i u x low at.
+        touched_again m₂ F e i x (ap (λ (y : Mem). y.space) painted.rest) (ap perm_of painted.rest)
+          (λ w d a z is. reads u i w d a z low (rw is at at)) (ran.touched (e + i) u x omega at);
+    place = λ u j. ran.place u (e + j);
+    placed = λ j u c x a low at acc. rw (add-suc e j) (ran.placed (e + j) u c x a omega at acc);
+    apart = λ s u i j c o x y a b li lj at_x at_y store acc_x acc_y order z p q.
+        ran.apart s u (e + i) (e + j) c o x y a b omega omega at_x at_y store acc_x acc_y
+          (elim order [ inl early ↦ inl omega | inr row ↦ inr row ]) z p q;
+    bytes = painted.small;
+  }
 
--- a displacement that a small count brought up to one near 0
-lies_in_word : (z d : ℤ) (c : ℕ)
-    → z +ℤ pos c ≡ d
-    → Passes (leb_by_signs (neg_ℤ (pos max_disp)) d)
-    → c ≤ 4194304
-    → InWord z
-lies_in_word (pos n) d c same low few = tt
-lies_in_word (negsuc n) d c same low few =
-    let parts = same_parts (negsuc n +ℤ pos c) d same in
-    let sum = +ℤ_parts (negsuc n) (pos c) in
-    let near : 0 + negative_part d ≤ positive_part d + max_disp =
-      parts_of_Passes-leb (neg_ℤ (pos max_disp)) d low in
-    omega
+  -- the two wide turns paint what the e + k turns do
+  pub Painted-tail : (e k : ℕ) (F : Files) (m₂ m₃ : Mem) (t : ℕ)
+      → e ≤ k
+      → Ran l area m (e + k) F
+      → Painted l area m k F t m₂
+      → Painted l area m₂ k (λ i. F (e + i)) t m₃
+      → Painted l area m (e + k) F t m₃
+  Painted-tail e k F m₂ m₃ t few ran first second = record {
+    rest = second.rest ∙ refilled m m₂ m₃.at first.rest;
+    small = second.small;
+    wrote = λ u j b w a v low_u low_j at low_b. elim (dec_lt j e) [
+      | yes early ↦
+          let n = bytes (width w) in
+          let A = address area (F (suc j)) a in
+          second.others (A + b) (λ u' j' w' a' v' low_u' low_j' at' within.
+            let place_u : A ≡ ran.place u j = ran.placed j u n (stores w a v) a omega at refl in
+            let place_u' =
+              ran.placed (e + j') u' (bytes (width w')) (stores w' a' v') a' omega at' refl in
+            let here : (ran.place u j ≤ A + b) × (A + b < ran.place u j + n) =
+              rw (← place_u) (omega, omega) in
+            let there : (ran.place u' (e + j') ≤ A + b)
+                × (A + b < ran.place u' (e + j') + bytes (width w')) =
+              rw (← place_u') (rw (add-suc e j') at within) in
+            ran.apart u u' j (e + j') n (bytes (width w')) (stores w a v) (stores w' a' v') a a'
+              omega omega at at' tt refl refl (inl omega) (A + b) here there)
+          ∙ first.wrote u j b w a v low_u omega at low_b
+      | no late ↦
+          let back : e + (j - e) ≡ j = omega in
+          rw (← (ap suc back))
+            (rw (add-suc e (j - e)) at (second.wrote u (j - e) b w a v low_u omega at low_b))
+    ];
+    others = λ z clear.
+        second.others z (λ u j w a v low_u low_j at within.
+          clear u (e + j) w a v low_u omega at (rw (add-suc e j) at within))
+        ∙ first.others z λ u j w a v low_u low_j at within. clear u j w a v low_u omega at within;
+  }
 
-mod _ (σ : Scene) (μ : Moment σ) where
-  pub knows_Steps : (N area b : ℕ) (H ρ₀ ρ : Regs)
-      → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-      → μ.area ≡ area
-      → Found σ.f σ.t
-      → Started σ.f σ.t σ.p.roles H N area ρ₀ ρ
-      → Closed (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀
-      → Advanced (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) b ρ₀ (μ.F 0) μ.m₀
-      → b + turns σ ≤ N
-      → ρ σ.done.id ≡ b * σ.trip.way % 2 ^ 64
-      → (σ.trip.way ≡ 1) ⊎ (σ.trip.way ≡ 2 ^ 64 - 1)
-      → (row by : ℕ) (start : Operand) (d : Reg) → row < len_of σ.f σ.t
-      → role_at σ.p.roles row ≡ Role.Step start by
-      → written_by (row_at σ.f σ.t row) ≡ Option.some d
-      → (j : ℕ) → j < turns σ
-      → μ.F (suc j) d.id % 2 ^ 64
-        ≡ (operand ρ start + ρ σ.done.id * (by * σ.trip.way) + j * by) % 2 ^ 64
-  knows_Steps N area b H ρ₀ ρ first₀ same found started closed adv few done way row by start d l
-        role written j low =
-      let up₀ = rw same at μ.ran.upto in
-      let L = loop_of σ.f σ.t in
-      let whole = Upto-all L area μ.m₀ μ.F (turns σ) 0 j (len_of σ.f σ.t) up₀ low in
-      let seen₀ =
-        Ran-seen L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) (turns σ) (turns σ) μ.F (rw same at μ.ran)
-          omega in
-      let moved =
-        advanced L (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀ closed μ.m₀ μ.F (turns σ) 0 b j
-          first₀ μ.words adv up₀ seen₀ omega omega in
-      let goes = (rw role at (started row d l written)).0 in
-      let word =
-        goes μ.m₀ μ.F j (len_of σ.f σ.t) (b + j) omega omega whole
-          (Seen-all L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) μ.F (turns σ) 0 j (len_of σ.f σ.t) seen₀
-            low)
-          moved in
-      word
-      ∙ rw done (
-          ⊎_elim (λ one. rw one (stepped_up (operand ρ start) b by j))
-            (λ other. rw other (stepped_down (operand ρ start) b by j)) way)
-
-  pub knows_paces : (N area b : ℕ) (H ρ₀ ρ : Regs)
-      → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-      → μ.area ≡ area
-      → Found σ.f σ.t
-      → Started σ.f σ.t σ.p.roles H N area ρ₀ ρ
-      → Closed (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀
-      → Advanced (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) b ρ₀ (μ.F 0) μ.m₀
-      → b + turns σ ≤ N
-      → ρ σ.done.id ≡ b * σ.trip.way % 2 ^ 64
-      → (σ.trip.way ≡ 1) ⊎ (σ.trip.way ≡ 2 ^ 64 - 1)
-      → (row : ℕ) (phi start per d : Reg) (ahead : Bool) → row < len_of σ.f σ.t
-      → role_at σ.p.roles row ≡ Role.Paced phi start per ahead
-      → written_by (row_at σ.f σ.t row) ≡ Option.some d
-      → (j : ℕ) → j < turns σ
-      → μ.F (suc j) d.id % 2 ^ 64
-        ≡ (ρ start.id + ρ σ.done.id * (ρ per.id * σ.trip.way) + j * ρ per.id) % 2 ^ 64
-  knows_paces N area b H ρ₀ ρ first₀ same found started closed adv few done way row phi start per d
-        ahead l role written j low =
-      let up₀ = rw same at μ.ran.upto in
-      let L = loop_of σ.f σ.t in
-      let whole = Upto-all L area μ.m₀ μ.F (turns σ) 0 j (len_of σ.f σ.t) up₀ low in
-      let seen₀ =
-        Ran-seen L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) (turns σ) (turns σ) μ.F (rw same at μ.ran)
-          omega in
-      let moved =
-        advanced L (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀ closed μ.m₀ μ.F (turns σ) 0 b j
-          first₀ μ.words adv up₀ seen₀ omega omega in
-      let holds = rw role at (started row d l written) in
-      let word =
-        holds.3 μ.m₀ μ.F j (len_of σ.f σ.t) (b + j) omega omega whole
-          (Seen-all L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) μ.F (turns σ) 0 j (len_of σ.f σ.t) seen₀
-            low)
-          moved in
-      word
-      ∙ paced_word (ρ start.id) _ (ρ₀ per.id) (b + j) holds.0
-      ∙ rw (done, ← holds.1)
-          (⊎_elim (λ one. rw one (stepped_up (ρ start.id) b (ρ per.id) j))
-            (λ other. rw other (stepped_down (ρ start.id) b (ρ per.id) j)) way)
-
-  -- where a turn of a scaled index lies, for a range that goes by h
-  place_scaled : (area b h n : ℕ) (ρ : Regs) (row m : ℕ) (a : Addr) (z : ℤ) (j : ℕ)
-      → RangesOk σ.f σ.t σ.p.ranges n
-      → row < len_of σ.f σ.t
-      → access (row_of σ.f σ.t row) ≡ some (a, m)
-      → turns σ ≤ 1024
-      → j < turns σ
-      → (h ≡ 1) ⊎ (h ≡ 2 ^ 64 - 1)
-      → z +ℤ pos (cond (eqb h 1) 0 ((turns σ - 1) * stride_of σ.p.ranges row)) ≡ a.disp
-      → ((ρ (range_of σ.p.ranges row).start.id + of_ℤ w64 a.disp) % 2 ^ 64
-            + (b + j) * (stride_of σ.p.ranges row * h % 2 ^ 64))
-          % 2 ^ 64
-        ≡ ((ρ (range_of σ.p.ranges row).start.id
-                + b * h % 2 ^ 64 * stride_of σ.p.ranges row
-                + of_ℤ w64 z)
-              % 2 ^ 64
-            + turn_of (going h) (turns σ) j * stride_of σ.p.ranges row)
-          % 2 ^ 64
-  unfolding address
-  place_scaled area b h n ρ row m a z j ok l acc many low way disp =
-      let rs = σ.p.ranges in
-      let by = stride_of rs row in
-      let p = ρ (range_of rs row).start.id in
-      let d = of_ℤ w64 a.disp in
-      ⊎_elim
-        (λ one.
-          let same_disp : z ≡ a.disp = sym (zero_right z) ∙ rw one at disp in
-          let turned : turn_of (going h) (turns σ) j ≡ j = rw one refl in
-          rw same_disp (place_at_up p d b j by h _ one turned))
-        (λ other.
-          let c₀ = (turns σ - 1) * by in
-          let at_c : z +ℤ pos c₀ ≡ a.disp = rw other at disp in
-          let short : by ≤ 1024 = ok.short row m a l acc in
-          let count : turns σ - 1 ≤ 1023 = omega in
-          let small : c₀ ≤ 1023 * 1024 = mul-le-mul count short in
-          let inside = lies_in_word z a.disp c₀ at_c (ok.near row m a l acc).0 omega in
-          let t = turns σ - 1 - j in
-          let splits : t * by + j * by ≡ c₀ = sym (add-mul t j by) ∙ ap (λ (x : ℕ). x * by) omega in
-          let shifted =
-            address-past area ρ
-              (record { base = Base.Reg (range_of rs row).start; index = Index.None; disp = z })
-              (record {
-                base = Base.Reg (range_of rs row).start;
-                index = Index.None;
-                disp = a.disp;
-              })
-              c₀ inside refl refl (sym at_c) in
-          let plain : p + 0 ≡ p = omega in
-          let turned : turn_of (going h) (turns σ) j ≡ t = rw other refl in
-          place_at_down p (of_ℤ w64 z) _ b j by c₀ t h _ other turned splits (rw plain at shifted))
-        way
-
-  -- what a word that stands where the row's turns go gives, for a range that goes by h
-  place_at : (area b h n : ℕ) (ρ : Regs) (row m : ℕ) (a fnd : Addr) (c : Reg) (j : ℕ)
-      → RangesOk σ.f σ.t σ.p.ranges n
-      → row < len_of σ.f σ.t
-      → access (row_of σ.f σ.t row) ≡ some (a, m)
-      → turns σ ≤ 1024
-      → j < turns σ
-      → (h ≡ 1) ⊎ (h ≡ 2 ^ 64 - 1)
-      → ρ c.id ≡ b * h % 2 ^ 64
-      → Addressed σ.p.ranges (turns σ) h c row a.disp fnd
-      → ((ρ (range_of σ.p.ranges row).start.id + of_ℤ w64 a.disp) % 2 ^ 64
-            + (b + j) * (stride_of σ.p.ranges row * h % 2 ^ 64))
-          % 2 ^ 64
-        ≡ (address area ρ fnd + turn_of (going h) (turns σ) j * stride_of σ.p.ranges row) % 2 ^ 64
-  unfolding address
-  place_at area b h n ρ row m a fnd c j ok l acc many low way done at =
-      let rs = σ.p.ranges in
-      let p = ρ (range_of rs row).start.id in
-      let d = of_ℤ w64 a.disp in
-      rw at.0 (
-        ⊎_elim
-          (λ still.
-            rw (still.0, still.1, still.2)
-              (⊎_elim (λ one. rw one (place_still p d b j j 1))
-                (λ other. rw other (place_still p d b j (turns σ - 1 - j) (2 ^ 64 - 1))) way))
-          (λ scaled.
-            let (s, fac, index, disp) = scaled in
-            rw (index, fac, done)
-              (place_scaled area b h n ρ row m a fnd.disp j ok l acc many low way disp))
-          at.1)
-
-  -- the same for an index that holds u times the count, at that part of the stride
-  place_times : (u area b h n : ℕ) (ρ : Regs) (row m : ℕ) (a fnd : Addr) (c : Reg) (j : ℕ)
-      → RangesOk σ.f σ.t σ.p.ranges n
-      → row < len_of σ.f σ.t
-      → access (row_of σ.f σ.t row) ≡ some (a, m)
-      → turns σ ≤ 1024
-      → j < turns σ
-      → (h ≡ 1) ⊎ (h ≡ 2 ^ 64 - 1)
-      → ρ c.id ≡ b * h % 2 ^ 64 * u % 2 ^ 64
-      → Scaled u σ.p.ranges (turns σ) h c row a.disp fnd
-      → ((ρ (range_of σ.p.ranges row).start.id + of_ℤ w64 a.disp) % 2 ^ 64
-            + (b + j) * (stride_of σ.p.ranges row * h % 2 ^ 64))
-          % 2 ^ 64
-        ≡ (address area ρ fnd + turn_of (going h) (turns σ) j * stride_of σ.p.ranges row) % 2 ^ 64
-  unfolding address
-  place_times u area b h n ρ row m a fnd c j ok l acc many low way done at =
-      let rs = σ.p.ranges in
-      let by = stride_of rs row in
-      let p = ρ (range_of rs row).start.id in
-      let (base, s, fac, index, disp) = at in
-      let x = b * h % 2 ^ 64 in
-      let z = of_ℤ w64 fnd.disp in
-      let low_x : ρ c.id * factor s % 2 ^ 64 ≡ x * u * factor s % 2 ^ 64 =
-        mul_low (ρ c.id) (factor s) (x * u) (factor s) (2 ^ 64) (rw done (mod-mod _ _)) refl in
-      let whole : x * u * factor s ≡ x * by =
-        mul_assoc x u (factor s) ∙ ap (λ (v : ℕ). x * v) fac in
-      let same : (p + ρ c.id * factor s + z) % 2 ^ 64 ≡ (p + x * by + z) % 2 ^ 64 =
-        omega (rw whole at low_x) in
-      rw (base, index, same)
-        (place_scaled area b h n ρ row m a fnd.disp j ok l acc many low way disp)
-
-  pub knows_places : (N area b n : ℕ) (H ρ₀ ρ : Regs)
-      → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-      → μ.area ≡ area
-      → Found σ.f σ.t
-      → RangesOk σ.f σ.t σ.p.ranges n
-      → Ranged σ.f σ.t (Stepping σ.f σ.t σ.p.roles H area ρ₀) σ.p.ranges σ.trip.way N area ρ₀ ρ
-      → Closed (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀
-      → Advanced (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) b ρ₀ (μ.F 0) μ.m₀
-      → b + turns σ ≤ N
-      → ρ σ.done.id ≡ b * σ.trip.way % 2 ^ 64
-      → (σ.trip.way ≡ 1) ⊎ (σ.trip.way ≡ 2 ^ 64 - 1)
-      → turns σ ≤ 1024
-      → (row m : ℕ) (a found : Addr) (c : Reg) (ρ' : Regs) → row < len_of σ.f σ.t
-      → access (row_of σ.f σ.t row) ≡ some (a, m)
-      → Counts σ μ ρ ρ' row c
-      → Addressed σ.p.ranges (turns σ) (way_at σ row) c row a.disp found
-      → (j : ℕ) → j < turns σ
-      → address μ.area (μ.F (suc j)) a
-        ≡ (address μ.area ρ' found
-            + turn_of (going (way_at σ row)) (turns σ) j * stride_of σ.p.ranges row)
-          % 2 ^ 64
-  knows_places N area b n H ρ₀ ρ first₀ same found ok ranged closed adv few done way many row m a
-        fnd c ρ' l acc counts at j low =
-      let up₀ = rw same at μ.ran.upto in
-      let L = loop_of σ.f σ.t in
-      let whole = Upto-all L area μ.m₀ μ.F (turns σ) 0 j (len_of σ.f σ.t) up₀ low in
-      let seen₀ =
-        Ran-seen L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) (turns σ) (turns σ) μ.F (rw same at μ.ran)
-          omega in
-      let moved =
-        advanced L (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀ closed μ.m₀ μ.F (turns σ) 0 b j
-          first₀ μ.words adv up₀ seen₀ omega omega in
-      let word =
-        ranged row m a l acc μ.m₀ μ.F j (len_of σ.f σ.t) (b + j) omega omega whole
-          (Seen-all L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) μ.F (turns σ) 0 j (len_of σ.f σ.t) seen₀
-            low)
-          moved in
-      let x = range_of σ.p.ranges row in
-      rw same (
-        word
-        ∙ rw (sym counts.0) (
-            place_at area b (way_at σ row) n ρ' row m a fnd c j ok l acc many low
-              (heading_way x σ.trip.way way) (counts.1 ∙ rw done (heading_count x b σ.trip.way way))
-              at))
-
-  pub knows_scaled : (N area b n : ℕ) (H ρ₀ ρ : Regs)
-      → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-      → μ.area ≡ area
-      → Found σ.f σ.t
-      → RangesOk σ.f σ.t σ.p.ranges n
-      → Ranged σ.f σ.t (Stepping σ.f σ.t σ.p.roles H area ρ₀) σ.p.ranges σ.trip.way N area ρ₀ ρ
-      → Closed (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀
-      → Advanced (loop_of σ.f σ.t) (Stepping σ.f σ.t σ.p.roles H area ρ₀) b ρ₀ (μ.F 0) μ.m₀
-      → b + turns σ ≤ N
-      → ρ σ.done.id ≡ b * σ.trip.way % 2 ^ 64
-      → (σ.trip.way ≡ 1) ⊎ (σ.trip.way ≡ 2 ^ 64 - 1)
-      → turns σ ≤ 1024
-      → (u row m : ℕ) (a found : Addr) (c : Reg) (ρ' : Regs) → row < len_of σ.f σ.t
-      → access (row_of σ.f σ.t row) ≡ some (a, m)
-      → (range_of σ.p.ranges row).against ≡ false
-      → Times σ μ u ρ ρ' row c
-      → Scaled u σ.p.ranges (turns σ) σ.trip.way c row a.disp found
-      → (j : ℕ) → j < turns σ
-      → address μ.area (μ.F (suc j)) a
-        ≡ (address μ.area ρ' found + turn_of (way_of σ.trip) (turns σ) j * stride_of σ.p.ranges row)
-          % 2 ^ 64
-  knows_scaled N area b n H ρ₀ ρ first₀ same found ok ranged closed adv few done way many u row m a
-        fnd c ρ' l acc plain thrice at j low =
-      let up₀ = rw same at μ.ran.upto in
-      let L = loop_of σ.f σ.t in
-      let whole = Upto-all L area μ.m₀ μ.F (turns σ) 0 j (len_of σ.f σ.t) up₀ low in
-      let seen₀ =
-        Ran-seen L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) (turns σ) (turns σ) μ.F (rw same at μ.ran)
-          omega in
-      let moved =
-        advanced L (Stepping σ.f σ.t σ.p.roles H area ρ₀) N area ρ₀ closed μ.m₀ μ.F (turns σ) 0 b j
-          first₀ μ.words adv up₀ seen₀ omega omega in
-      let word =
-        ranged row m a l acc μ.m₀ μ.F j (len_of σ.f σ.t) (b + j) omega omega whole
-          (Seen-all L area μ.m₀ (KeptAt σ.f σ.t σ.p.roles) μ.F (turns σ) 0 j (len_of σ.f σ.t) seen₀
-            low)
-          moved in
-      let x = range_of σ.p.ranges row in
-      rw same (
-        rw (heading_with x σ.trip.way plain) at word
-        ∙ rw (sym thrice.0) (
-            place_times u area b σ.trip.way n ρ' row m a fnd c j ok l acc many low way
-              (thrice.1 ∙ rw done refl) at))
+  pub quiet_same : (k t : ℕ) (F : Files) (n : Mem)
+      → Quiet l
+      → Ran l area m k F
+      → Painted l area m k F t n
+      → n ≡ m
+  quiet_same k t F n quiet ran painted = Painted-same l area m k F t n m painted (
+      Painted-past l area m k F ran 0 t m omega (λ u x low high at store. quiet u x at store)
+        (unpainted l area m k F ran.bytes))

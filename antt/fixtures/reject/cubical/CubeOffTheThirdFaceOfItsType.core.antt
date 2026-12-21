@@ -1,10 +1,12 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An abstraction is an element of an extension type only if its body is the type's term on EVERY face
--- (docs/kernel/theory.md, P4 and J6). On x = 0 and x = 1 the body, s @ x y, is a. On y = 0 it is s @ x 0, of which
--- nothing is known. Were it accepted, a square would have a third side from nothing.
--- Accepted where s has that face: accept/cubical/CubeOffTheThirdFaceOfItsTypeTwin.core.antt.
+-- rU {5} @ i is Type 5 (docs/kernel/theory.md, row Δ1), so the coercion gives an element of Type 5, not of
+-- Type w. A kernel that left u under ⟨_⟩ would read it as bad's own w and admit this: Type 4 in Type w.
+-- Accepted at Type 5: `good` in accept/cubical/CubicalBindersAtALevelInstanceTwin.core.antt.
 
-bad : (A : Type 0) (a : A) → Ext (x y. A) [x = 0 ↦ a | x = 1 ↦ a] → Ext (x y. A) [x = 0 ↦ a | x = 1 ↦ a | y = 0 ↦ a]
-bad = λ A a s. ⟨x y⟩ s @ x y
+rU {u} : Path (Type (u + 1)) (Type u) (Type u)
+rU = ⟨_⟩ Type u
+
+bad {w} : (i : 𝕀) → Type w
+bad = λ (i : 𝕀). coe 0 i (j. rU {5} @ j) (Type 4)

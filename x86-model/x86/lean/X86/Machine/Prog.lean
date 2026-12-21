@@ -2,99 +2,160 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Interrupt
 public import X86.Machine.Request
+public import X86.Machine.Mmu
 
-/-! The free monad over `Req`, with early exits. An instruction that loads from `loc` and returns
-the value is `ask (.load loc) fun v => ret v`. The machine answers one request per step, so other
-processors can run between any two requests of an instruction. -/
+/-! A processor may run later instructions while an access waits for its page walk. That shows
+only if an entry on the path changes meanwhile. Here the processor watches one such entry and
+reads bytes ahead; once the entry has changed, fetches and loads may take those bytes in order.
+So loads keep their order, except that they may miss flags that walks set during the watch. -/
 
 @[expose] public section
 namespace X86
 
-/-- What the model leaves out at a stuck state: an encoding, a kind of memory or caching, a system
-feature, or running code that changed after it was fetched. -/
-inductive Unmodelled
-  | instruction | memory | system | staleCode
-  /-- A host misused the structures that control its guest. -/
-  | controlBlock
-  deriving DecidableEq
+/-- Bytes read before the request for them. -/
+structure EarlyRead where
+  /-- `none` for a structure that controls a guest, whose address `la` is physical. -/
+  walks : Option WalkPair
+  la : Bits 64
+  /-- They have passed a user access, so they may no longer serve a supervisor access, unless it is
+  `implicit`. -/
+  user : Bool
+  /-- The present instruction has translated an access that they may serve. -/
+  claimed : Bool
+  /-- They were fetched, not loaded. -/
+  code : Bool
+  bytes : Bytes
 
-/-- Why a processor runs nothing. -/
-inductive Stop
-  /-- It waits for an interrupt. -/
-  | halted
-  /-- As `halted`, but it may resume at any time. `masked` asks to wake on an interrupt that IF
-  holds back (`Processor.wakeDue`). -/
-  | waiting (masked : Bool)
-  | shutdown
-  /-- After INIT, it waits for a startup signal. -/
-  | waitForSipi
+/-- One watched page entry, and what was read while watching it. -/
+structure ReadAhead where
+  /-- The address of the watched entry. -/
+  entry : PAddr
+  /-- The values seen in it. -/
+  (first last : PageEntry)
+  /-- The bytes in which walks have since set flags, newest first. -/
+  marked : List ByteUpdate
+  /-- Oldest first. -/
+  reads : List EarlyRead
 
-/-- How a computation ends early. The saved registers stay. -/
-inductive Exit
-  | raise (e : Exception)
-  | stop (s : Stop)
-  /-- Go on from the saved registers, as a switch between host and guest does. -/
-  | resume
-  /-- The model makes no claim about what the processor does next. -/
-  | stuck (reason : Unmodelled)
+/-- The access is in the same page and could use the same walks. If it also stores, the bytes start
+within its first 16 bytes. If it is a fetch, they start in the same aligned 8 bytes. -/
+def EarlyRead.serves (x : EarlyRead) (r : Paging) (la : Bits 64) (acc : Access) : Bool :=
+  x.la >>> 12 == la >>> 12 && x.walks.any (·.permits r acc)
+    && (acc.isUser || acc.privilege == .implicit || !x.user)
+    && (!acc.stores || Bits.ult (x.la - la) 16#64) && (!acc.isFetch || x.la >>> 3 == la >>> 3)
 
-/-- A computation that interacts with the machine through requests. -/
-inductive Prog (α : Type)
-  | ret (a : α)
-  | exit (x : Exit)
-  | ask (q : Req) (k : q.Ans → Prog α)
+def EarlyRead.claim (x : EarlyRead) (r : Paging) (la : Bits 64) (acc : Access) : EarlyRead :=
+  { x with
+    user := x.user || acc.isUser, claimed := (x.claimed && !acc.isFetch) || x.serves r la acc }
 
-namespace Prog
-variable {α β : Type}
+def EarlyRead.claimControl (x : EarlyRead) (a : PAddr) : EarlyRead :=
+  { x with claimed := x.claimed || (x.walks.isNone && x.la.toNat == a) }
 
-@[inline_if_reduce] def bind : Prog α → (α → Prog β) → Prog β
-  | .ret a, f => f a
-  | .exit x, _ => .exit x
-  | .ask q k, f => .ask q fun a => bind (k a) f
+def EarlyRead.forward (x : EarlyRead) (stored : Bytes) : EarlyRead :=
+  { x with bytes := x.bytes.map fun y => (y.1, byteAfter y.1 y.2 stored) }
 
-instance : Monad Prog where
-  pure := .ret
-  bind := bind
+def Bytes.from (a : PAddr) (values : List Byte) : Bytes := (List.range' a values.length).zip values
 
-def request (q : Req) : Prog q.Ans := .ask q .ret
+/-- A byte that still holds what a walk wrote goes back to what the walk found. -/
+def Bytes.unmark (bytes : Bytes) (missed : List ByteUpdate) : Bytes :=
+  bytes.map fun y =>
+    (y.1, (missed.filter (·.addr == y.1)).foldl (fun b z => if b == z.new then z.old else b) y.2)
 
-def anyUpTo (bound : Nat) : Prog Nat := if bound == 0 then pure 0 else request (.any bound)
+def Bytes.read (bytes : Bytes) : (code : Bool) → MemEvent
+  | true => .fetch (Bytes.loc bytes.reverse) (some (bytes.reverse.map (·.2)))
+  | false => .load bytes
 
-def anyBool : Prog Bool := do return (← anyUpTo 1) != 0
+/-- Where bytes at `la` may be read. -/
+def Mmu.sources (m : Mmu) (isRam : PAddr → Bool) (r : Paging) (la : Bits 64) :
+    List (Option WalkPair × PAddr) :=
+  (m.targets isRam r la).map (fun x => (some x.1, x.2))
+    ++ if r.inGuest && isRam la.toNat then [(none, la.toNat)] else []
 
-def shows (d : Choice) : Prog Bool := request (.choice d)
+namespace ReadAhead
 
-/-- `shows d` if it `matters`, and otherwise false without asking. -/
-abbrev showsIf (d : Choice) (matters : Bool) : Prog Bool := if matters then shows d else pure false
+/-- Look at the watched entry again, or start to watch another. -/
+def see (entry : PAddr) (value : PageEntry) (old : Option ReadAhead) : ReadAhead :=
+  match old.filter (·.entry == entry) with
+  | some x => { x with last := value }
+  | none => { entry := entry, first := value, last := value, marked := [], reads := [] }
 
-def mapM (f : α → Prog β) : List α → Prog (List β)
-  | [] => pure []
-  | a :: rest => do
-    let b ← f a
-    let bs ← mapM f rest
-    pure (b :: bs)
+def changed (x : ReadAhead) : Bool := x.first != x.last
 
-def forM (f : α → Prog Unit) : List α → Prog Unit
-  | [] => pure ()
-  | a :: rest => do
-    f a
-    forM f rest
+/-- Drop what was read. Flags may still be missed. -/
+abbrev unread (x : ReadAhead) : ReadAhead := { x with reads := [] }
 
-/-- Return a fault instead of raising it. -/
-def attempt : Prog α → Prog (Sum Exception α)
-  | .ret a => .ret (.inr a)
-  | .exit (.raise e) => .ret (.inl e)
-  | .exit x => .exit x
-  | .ask q k => .ask q fun a => attempt (k a)
+/-- Forget the marks in bytes that the processor overwrites. -/
+abbrev wrote (x : ReadAhead) (loc : Loc) : ReadAhead :=
+  { x with marked := x.marked.filter (!loc.contains ·.addr) }
 
-/-- `none` if the tree faults or is stuck. -/
-def toOption : Prog α → Prog (Option α)
-  | .ret a => .ret (some a)
-  | .exit (.raise _) | .exit (.stuck _) => .ret none
-  | .exit x => .exit x
-  | .ask q k => .ask q fun a => toOption (k a)
+/-- What is left after an ordinary answer to a request. Nothing is left after a request that is not
+listed, such as an empty load, or a translation that `marks` its page dirty. -/
+def after (x : ReadAhead) (r : Paging) (marks : Bool) : Req → Option ReadAhead
+  | .translate la acc =>
+    if marks then none else some { x with reads := x.reads.map (·.claim r la acc) }
+  | .store _ bytes => some { x.wrote bytes.loc with reads := x.reads.map (·.forward bytes) }
+  | .rmw .lock loc _ => some (x.wrote loc).unread
+  | .load (_ :: _) => some x.unread
+  | .virt (.isRam a) => some { x with reads := x.reads.map (·.claimControl a) }
+  | .readApic | .writeApic _ | .platform (.ipi _) | .platform (.eoi _) => some x
+  | .any _ | .choice _ | .persist _ | .fence .lfence | .fence .discardPrefetch
+  | .fence .discardRewritten => some x
+  | .fence (.buffered .sfence) | .fence (.buffered .endString) => some x
+  | .platform .clock | .platform .random | .platform (.invlpgb _) => some x
+  | .platform (.readMsr _) | .platform (.writeMsr _ _) | .changeTlb _ | .virt _ => some x
+  | _ => none
 
-end Prog
+/-- The oldest bytes, if they may serve `loc`. -/
+def oldest (x : ReadAhead) (code : Bool) (loc : Loc) : Option (List Byte) :=
+  (x.reads[0]?.filter fun y => x.changed && y.claimed && y.code == code && y.bytes.loc == loc).map
+    (·.bytes.map (·.2))
+
+/-- The answer, and the access that it replaces. A fetch lists its last byte first. -/
+def answer (x : ReadAhead) : (q : Req) → Option (q.Ans × MemEvent)
+  | .fetch loc => (x.oldest (code := true) loc.reverse).map fun bytes =>
+    (some bytes.reverse, .fetch loc (some bytes.reverse))
+  | .load loc => (x.oldest (code := false) loc).map fun bytes =>
+    let v := Bits.ofBytes (8 * loc.length) bytes
+    (v, .load (loc.place v))
+  | _ => none
+
+def pop (x : ReadAhead) : ReadAhead := { x with reads := x.reads.drop 1 }
+
+/-- Add a read, which misses the newest `missed` marks. -/
+def push (x : ReadAhead) (y : EarlyRead) (missed : Nat) : ReadAhead :=
+  { x with reads := x.reads ++ [{ y with bytes := y.bytes.unmark (x.marked.take missed) }] }
+
+/-- Note the flags that a walk sets. -/
+def note (x : ReadAhead) : MemEvent → ReadAhead
+  | .walkUpdate changes => { x with marked := changes.filter (fun y => y.new != y.old) ++ x.marked }
+  | _ => x
+
+variable (p : Profile) (cpu : CpuModel) (isRam : PAddr → Bool) (r : Paging) (waiting : Bits 64)
+    (acc : Access) (m : Mmu) (old : Option ReadAhead) in
+/-- Steps taken while an access to `waiting` has no translation yet. -/
+inductive Step : MemEvent → Mmu → ReadAhead → Prop
+  /-- Look at an entry on the path of the waiting access. -/
+  | watch (a : PAddr) (level : PageLevel) (e : PageEntry)
+      (next : (a, level) ∈ m.entries cpu r waiting acc) :
+      Step (Tlb.read (faults := false) (List.range' a level.entryBytes) e) m
+        (see a (e.trim level) old)
+  /-- Walk for any address. -/
+  | fill (x : ReadAhead) (e : MemEvent) (m' : Mmu)
+      (watching : old = some x) (fill : m.Fill p cpu r e m') :
+      Step e m' (x.note e)
+  /-- Set a dirty flag in the second table for the waiting access. -/
+  | dirty (x : ReadAhead) (e : MemEvent) (m' : Mmu)
+      (watching : old = some x) (marked : m.SetDirty p cpu r (.linear waiting acc) true e m') :
+      Step e m' (x.note e)
+  | read (x : ReadAhead) (w : Option WalkPair) (la : Bits 64) (a : PAddr) (values : List Byte)
+      (missed : Nat) (code : Bool) (watching : old = some x)
+      (target : (w, a) ∈ m.sources isRam r la)
+      (inPage : !values.isEmpty && la.toNat % pageBytes + values.length ≤ᵇ pageBytes) :
+      Step ((Bytes.from a values).read code) m
+        (x.push
+          { walks := w, la := la, user := false, claimed := false, code := code
+            bytes := .from a values } missed)
+
+end ReadAhead
 end X86

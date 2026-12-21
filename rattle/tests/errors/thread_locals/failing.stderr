@@ -1,7 +1,15 @@
-error: computing this constant aborts, as an overflow or a bad index does, in `core::slice::out_of_bounds`, called from `core::slice::check_bound`, called from `app::at`
-  --> failing.rs:10:1
-   |
-10 | thread_local! {
-   | ^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// A thread local can't use a plain static, and any other static needs a value.
+
+static SHARED: u8 = 0;
+
+#[thread_local(uses(SHARED))]
+static USER: u8 = 0;
+
+#[thread_local]
+#[thread_local(uses(USER))]
+static TWICE: u8 = 0;
+
+static NO_VALUE: u8;

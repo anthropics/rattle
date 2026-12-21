@@ -1,158 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function whose lines changed places is an expansion of its source.
-from Prim.Native.Nat use ℕ
-use Rattle.expand_theory.specs.Expanded as E
-from Rattle.expand_theory.specs.Expanded use
-    Closes, Expanded, Flows, Many, Stands, Turned, Walk, several, steps, there
-from Rattle.expand_theory.specs.Lemmas.Effects use bound, write_bytes
-from Rattle.expand_theory.specs.Lemmas.Rules use Jumps-kept, branch_kept, jump_kept, return_kept
-from Rattle.expand_theory.specs.Lemmas.Running use Line-kept, walk-line
-from Rattle.lower_theory.specs.Rules use straight
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, branch, jump, plain, return, stuck, switch
-from Rattle.mid.specs.Meaning use
-    Effect, Regs, State, apply, effect, finish, havoc, nothing, set, state, step, write
-from Rattle.mid.types use Inst, Operand
-from Rattle.packs_theory.specs.Lemmas.Pulling use Pulls-runs, runs, runs_first
-from Rattle.packs_theory.specs.Lemmas.Swapping use Sure, after_is, sure_after
-from Rattle.packs_theory.specs.Packed use
-    Certain, Packed, PackedLines, Pulls, done, ends, pull, run, same
-from Rattle.simplify_theory.specs.Blocks use mem_after, regs_after
-from Rattle.simplify_theory.specs.Swept use Needed
-from Rattle.simplify_theory.specs.Uses use All, end_inputs, line_inputs
-from Rattle.walk_theory.specs.Lemmas.Frames use effect-Every
-from Rattle.wide_run.specs.Run use AreBytes, Mem, store
-from RattleLemmas.Options use IfSome
-from std.Bool use Bool, true
+-- A run whose lines were pulled up leaves the registers and the memory that it left before.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.expand_theory.specs.Lemmas.Effects use bound
+from Rattle.lanes_theory.specs.Lane use Floating, lane, result
+from Rattle.lanes_theory.specs.Lemmas.Each use lane-Float
+from Rattle.lower_theory.specs.Rules use after, straight
+from Rattle.machine.types use Float, Width
+from Rattle.mid.specs.Floats use arith
+from Rattle.mid.specs.Graph use plain
+from Rattle.mid.specs.Lemmas.Floats use arith_word
+from Rattle.mid.specs.Meaning use Effect, Regs, effect, set
+from Rattle.mid.types use FloatOp, Inst, LaneOp, Operand, Reg-Type as Reg
+from Rattle.packs_theory.specs.Lemmas.Swapping use one, swap
+from Rattle.packs_theory.specs.Packed use Apart, Pulls, Stands_for, done, pull
+from Rattle.simplify_theory.specs.Uses use All
+from Rattle.wide_run.specs.Run use Floats, Mem
+from RattleIeee.Float use binary64
+from RattleLanguage.Options use ◌>>=◌
+from RattleLemmas.Proofs.Tests use lt_of_Passes-ltb
+from RattleLemmas.Proofs.Words use truncate-lt
+from RattleLemmas.Widths use w64
+from RattleLemmas.Words use truncate
+from native.Bool use ltb
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use Option, none-ne-some, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev all : ℕ → Bool
-all r = true
+abbrev pub runs : ℕ → List Inst → Regs → Mem → Option (Regs × Mem)
+runs area is ρ m = straight area (map plain is) ρ m
 
-needed : (xs : List Operand) → Needed all xs
-needed [] = tt
-needed (Operand.Reg r ∷ xs) = (tt, needed xs)
-needed (Operand.Imm n ∷ xs) = (tt, needed xs)
-
-pub certain : (area : ℕ) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect)
-    → Certain i
-    → effect area ρ m i ≡ some e
-    → Sure e
-certain area ρ m i e h p =
-    subst (λ o'. IfSome o' Sure) p
-      (effect-Every Sure tt (λ d v. tt) area ρ m i (λ d u. h d u) λ n a v. any (store m n a v))
-  where
-    any : (o : Option Mem) → IfSome o λ m'. Sure (write m')
-    any none = tt
-    any (some x) = tt
-
-sure_junk : (ρ : Regs) (z : ℕ) (e : Effect) → Sure e → regs_after ρ z e ≡ regs_after ρ 0 e
-sure_junk ρ z nothing s = refl
-sure_junk ρ z (set d v) s = refl
-sure_junk ρ z (havoc d) s = absurd s
-sure_junk ρ z (write w) s = refl
-
-pub bytes_after : (area : ℕ) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect)
-    → AreBytes m.at
-    → effect area ρ m i ≡ some e
-    → AreBytes (mem_after m e).at
-bytes_after area ρ m i nothing small p = small
-bytes_after area ρ m i (set d v) small p = small
-bytes_after area ρ m i (havoc d) small p = small
-bytes_after area ρ m i (write w) small p = write_bytes area ρ m w i small p
-
--- what holds wherever the lines run to their end holds where the source has run them
-turned : (area : ℕ) (is : List Inst) (ρ : Regs) (m : Mem) (K : Regs → Mem → Type 0)
-    → All Certain is
-    → AreBytes m.at
-    → ((σ : Regs) (n : Mem) → runs area is ρ m ≡ some (σ, n) → AreBytes n.at → K σ n)
-    → Turned area ρ m is K
+pub runs_first : (area : ℕ) (i : Inst) (is : List Inst) (ρ : Regs) (m : Mem)
+    → runs area (i ∷ is) ρ m ≡ (one area i ρ m >>= λ r. runs area is r.0 r.1)
 unfolding straight
-turned area [] ρ m K ok small k = k ρ m refl small
-turned area (i ∷ is) ρ m K ok small k = λ e p z.
-    let s = certain area ρ m i e ok.0 p in
-    rw (sure_junk ρ z e s) (
-      turned area is (regs_after ρ 0 e) (mem_after m e) K ok.1 (bytes_after area ρ m i e small p)
-        λ σ n ran. k σ n (rw (p, sure_after ρ m e s) ran))
+runs_first area i is ρ m = refl
 
-mod _ (G G' : Graph) where
-  stepped :
-      (P : State → Mem → Type 0) (area : ℕ) (i : Inst) (c : Code) (ρ : Regs) (m : Mem) (e : Effect)
-      → Sure e
-      → effect area ρ m i ≡ some e
-      → Flows G' P (state c (regs_after ρ 0 e) area) (mem_after m e)
-      → Flows G' P (state (plain i ∷ c.0, c.1) ρ area) m
-  unfolding step
-  stepped P area i c ρ m nothing s p f = steps _ m (ap (apply c ρ area m) p) λ y. f
-  stepped P area i c ρ m (set d v) s p f = steps _ m (ap (apply c ρ area m) p) λ y. f
-  stepped P area i c ρ m (havoc d) s p f = absurd s
-  stepped P area i c ρ m (write w) s p f = steps _ w (ap (apply c ρ area m) p) λ y. f
+low_double : (a : ℕ) → lane Width.W64 a 0 ≡ truncate w64 a
+unfolding lane
+low_double a = omega
 
-  flows : (area : ℕ) (js : List Inst) (c : Code) (ρ σ : Regs) (m n : Mem)
-      → runs area js ρ m ≡ some (σ, n)
-      → Flows G' (Stands all c σ area n) (state (map plain js ++ c.0, c.1) ρ area) m
-  unfolding straight
-  flows area [] c ρ σ m n p =
-      let is = some-injective _ _ p in
-      there (refl, refl, refl, λ r o. ap (λ (x : Regs × Mem). x.0 r) (sym is),
-        ap (λ (x : Regs × Mem). x.1) is)
-  flows area (j ∷ js) c ρ σ m n p =
-      let (r, first, others) = bound _ _ (σ, n) (sym (runs_first area j js ρ m) ∙ p) in
-      let (e, q, a) = bound _ _ r first in
-      let (s, is) = after_is ρ m e r a in
-      stepped _ area j (map plain js ++ c.0, c.1) ρ m e s q
-        (flows area js c _ σ _ n (rw is at others))
+double_word : (φ : Floats) (op : FloatOp) (a b : ℕ)
+    → result φ (LaneOp.Float op) Width.W64 a b
+      ≡ arith φ op binary64 (truncate w64 a) (truncate w64 b)
+double_word φ op a b =
+    let small = (arith_word φ op binary64 (truncate w64 a) (truncate w64 b)).1 in
+    sym (mod-eq_of_lt (truncate-lt w64 _))
+    ∙ sym (low_double _)
+    ∙ lane-Float φ op Width.W64 a b 0 Floating.double omega
+    ∙ rw (low_double a, low_double b) (mod-eq_of_lt small)
 
-  many : (is js : List Inst) (c : Code)
-      → All Certain is
-      → Pulls is js
-      → Many all G G' is (map plain js ++ c.0, c.1) c
-  many is js c ok pulls area ρ ρ' m agree small =
-      let both : ρ ≡ ρ' = λ k r. agree r tt k in
-      turned area is ρ m _ ok small λ σ n ran fine.
-        (fine, flows area js c ρ' σ m n (rw both at (Pulls-runs pulls area ρ m (σ, n) ran)))
+on_lane : (area : ℕ) (ρ : Regs) (m : Mem) (op : FloatOp) (d a b : Reg) (e : Effect)
+    → effect area ρ m (Inst.FloatBin op Float.F64 d a b) ≡ some e
+    → effect area ρ m (Inst.Lanes (LaneOp.Float op) Width.W64 d (Operand.Reg a) (Operand.Reg b))
+      ≡ some e
+unfolding effect
+on_lane area ρ m op d a b e p = on _ refl
+  where
+    on : (t : Bool)
+        → ltb (ρ a.id) (2 ^ 64) ≡ t
+        → some (set d.id (result m.space.floats (LaneOp.Float op) Width.W64 (ρ a.id) (ρ b.id)))
+          ≡ some e
+    on false is = absurd (none-ne-some e (rw is at p))
+    on true is =
+        let small : ρ a.id < 2 ^ 64 = lt_of_Passes-ltb _ _ (rw is tt) in
+        let whole : truncate w64 (ρ a.id) ≡ ρ a.id = mod-eq_of_lt small in
+        rw (double_word m.space.floats op (ρ a.id) (ρ b.id), whole) (rw is at p)
 
-  closes : (e : End) → Closes all G G' e ([], e)
-  unfolding step finish
-  closes (jump l) = jump_kept all G G' l
-  closes (branch t a b) = branch_kept all G G' t a b (needed (end_inputs (branch t a b)))
-  closes (switch r cases o) =
-      Jumps-kept all G G' (switch r cases o) (λ ρ area m. refl)
-        (needed (end_inputs (switch r cases o)))
-  closes (return vs) = return_kept all G G' vs (needed vs)
-  closes stuck = tt
+stands : (area : ℕ) (i j : Inst) (ρ : Regs) (m : Mem) (r : Regs × Mem)
+    → Stands_for j i
+    → one area i ρ m ≡ some r
+    → one area j ρ m ≡ some r
+stands area i j ρ m r (inl same) p = rw same p
+stands area i j ρ m r (inr (op, d, a, b, was, is)) p =
+    let (e, q, last) = bound (effect area ρ m i) (after ρ m) r p in
+    rw (is, on_lane area ρ m op d a b e (rw was at q)) last
 
-  none_pulled : {is js : List Inst} → Pulls is js → is ≡ [] → js ≡ []
-  none_pulled done e = refl
-  none_pulled (pull [] i j rest apart alike more) e = cc
-  none_pulled (pull (x ∷ before) i j rest apart alike more) e = cc
+pulled :
+    (area : ℕ) (before : List Inst) (i : Inst) (rest : List Inst) (ρ : Regs) (m : Mem)
+    (r : Regs × Mem)
+    → All (λ x. Apart x i) before
+    → runs area (before ++ i ∷ rest) ρ m ≡ some r
+    → (s : Regs × Mem) × (one area i ρ m ≡ some s) × (runs area (before ++ rest) s.0 s.1 ≡ some r)
+pulled area [] i rest ρ m r apart p = bound _ _ r (sym (runs_first area i rest ρ m) ∙ p)
+pulled area (x ∷ before) i rest ρ m r apart p =
+    let (r₁, first, others) = bound _ _ r (sym (runs_first area x (before ++ i ∷ rest) ρ m) ∙ p) in
+    let (r₂, second, last) = pulled area before i rest r₁.0 r₁.1 r apart.1 others in
+    let (s, up, down) = swap area x i ρ m r₁ r₂ apart.0 first second in
+    (s, up, runs_first area x (before ++ rest) s.0 s.1 ∙ rw down last)
 
-  together : (e : End) (is js : List Inst) (xs ys : List Line)
-      → All Certain is
-      → Pulls is js
-      → Walk all G G' e xs (ys, e)
-      → Walk all G G' e (map plain is ++ xs) (map plain js ++ ys, e)
-  together e [] js xs ys ok pulls walk = rw (none_pulled pulls refl) walk
-  together e (i ∷ is) js xs ys ok pulls walk =
-      several i is (ys, e) (many (i ∷ is) js (ys, e) ok pulls) walk
-
-  walking : (e : End) {xs ys : List Line} → PackedLines xs ys → Walk all G G' e xs (ys, e)
-  walking e ends = E.ends (closes e)
-  walking e (same {xs} {ys} x more) =
-      walk-line all G G' e x xs (x ∷ ys, e) (ys, e)
-        (Line-kept all G x (needed (line_inputs x)) G' (ys, e)) (walking e more)
-  walking e (run {xs} {ys} is js ok pulls more) = together e is js xs ys ok pulls (walking e more)
-
-  pub Packed-Expanded : Packed G G' → Expanded G G'
-  Packed-Expanded H = record {
-    old = all;
-    params = H.params;
-    area = H.area;
-    blocks = λ l b at.
-        let (c, found, (lines, end)) = H.blocks l b at in
-        (c, found,
-          subst (λ (x : End). Walk all G G' b.1 b.0 (c.0, x)) (sym end) (walking b.1 lines));
-  }
+pub Pulls-runs : {is js : List Inst}
+    → Pulls is js
+    → (area : ℕ) (ρ : Regs) (m : Mem) (r : Regs × Mem) → runs area is ρ m ≡ some r
+    → runs area js ρ m ≡ some r
+Pulls-runs done area ρ m r p = p
+Pulls-runs (pull {ys} before i j rest apart alike more) area ρ m r p =
+    let (s, first, others) = pulled area before i rest ρ m r apart p in
+    runs_first area j ys ρ m
+    ∙ rw (stands area i j ρ m s alike first) (Pulls-runs more area s.0 s.1 r others)

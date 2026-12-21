@@ -1,43 +1,58 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2014 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Moritz Doll
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cast of natural numbers to function types
---
--- This file provides a (pointwise) cast from `ℕ` to function types.
---
--- ## Main declarations
---
--- * `Pi.has_nat_cast`: map `n : ℕ` to the constant function with value n in `(i : _) → π i`
+-- # The product of two `AddMonoidWithOne`s.
 
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Prelude.Base use Coded, NatCast, refl, ℕ, ◌≡◌
-pub mod Sum where
-  pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use elim_lam-const-lam-const
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Monoid use AddMonoid-to_add, AddMonoid-to_zero
+from mathlib.Algebra.Group.Prod use Prod-add_monoid
+from mathlib.Algebra.Notation.Prod use Prod-has_one
+from mathlib.Core.Prelude use （◌，◌）
+from mathlib.Data.Nat.Cast.Defs use
+    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Data.Nat.Init use AtLeastTwo
+from mathlib.Prelude.Base use Coded, in_eq, refl, ℕ, 𝟘, 𝟙, ◌+◌, ◌≐◌, ◌≡◌
+pub mod Prod where
+  pub from mathlib.Algebra.Group.Prod.Prod use add_monoid
+  pub from mathlib.Algebra.Notation.Prod.Prod use has_one
+  pub from mathlib.Core.Ext.Prod use ext
 
-pub mod Pi where
-  instance abbrev pub has_nat_cast {ℓ κ} :
-      {ι : Type ℓ} {π : ι → Type κ} ⦃ncπ : (i : ι) → NatCast (π i)⦄ → NatCast ((i : ι) → π i)
-  has_nat_cast = record { nat_cast = λ n _. ℕ↑ n }
+pub mod Prod where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoidWithOne α⦄
+      ⦃mβ : AddMonoidWithOne β⦄ where
+    pub add_monoid_with_one-nat_cast-zero : （ ℕ↑ {R = α} 0 ， ℕ↑ {R = β} 0 ） ≐ 𝟘
+    add_monoid_with_one-nat_cast-zero = in_eq (ext (simp Nat.cast-zero) (simp Nat.cast-zero))
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄
-      ⦃ncπ : (i : ι) → NatCast (π i)⦄ (n : ℕ) where
-    pub nat_cast_apply : (i : ι) → ℕ↑ {R = (i : ι) → π i} n i ≡ ℕ↑ n
-    nat_cast_apply i = refl
+    pub add_monoid_with_one-nat_cast-succ :
+        (n : ℕ) → （ ℕ↑ {R = α} (n + 1) ， ℕ↑ {R = β} (n + 1) ） ≐ (ℕ↑ n, ℕ↑ n) + 𝟙
+    add_monoid_with_one-nat_cast-succ n = in_eq (
+        ext (simp (Nat.cast-add {R = α} n 1, Nat.cast-one))
+          (simp (Nat.cast-add {R = β} n 1, Nat.cast-one)))
 
-    pub nat_cast_def : ℕ↑ {R = (i : ι) → π i} n ≡ λ _. ℕ↑ n
-    nat_cast_def = refl
+    instance abbrev pub add_monoid_with_one : AddMonoidWithOne (α × β)
+    add_monoid_with_one = record {
+      to_nat_cast = record { nat_cast = λ n. (ℕ↑ n, ℕ↑ n) };
+      to_add_monoid = add_monoid;
+      to_one = has_one;
+      nat_cast_zero' = add_monoid_with_one-nat_cast-zero;
+      nat_cast_succ' = add_monoid_with_one-nat_cast-succ;
+    }
 
-pub from Pi use has_nat_cast as Pi-has_nat_cast
+    pub fst-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
+    fst-nat_cast n = refl
 
-pub mod Sum where
-  pub elim_nat_cast-nat_cast {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃ncγ : NatCast γ⦄ (n : ℕ)
-      → Sum.elim {β = β} (ℕ↑ {R = α → γ} n) (ℕ↑ n) ≡ ℕ↑ n
-  elim_nat_cast-nat_cast n = elim_lam-const-lam-const _
+    pub fst-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).0 ≡ ℕ↑ n
+    fst-of_nat n = refl
 
--- ── rulesets
-pub ruleset simps = (Sum.elim_nat_cast-nat_cast)
+    pub snd-nat_cast : (n : ℕ) → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
+    snd-nat_cast n = refl
+
+    pub snd-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = α × β} n).1 ≡ ℕ↑ n
+    snd-of_nat n = refl
+
+pub from Prod use add_monoid_with_one as Prod-add_monoid_with_one

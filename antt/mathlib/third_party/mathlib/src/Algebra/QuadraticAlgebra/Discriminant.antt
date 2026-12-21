@@ -3,622 +3,313 @@
 -- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Discriminant of a quadratic algebra
+-- # Quadratic algebras over `ℤ`
 --
--- This file introduces the discriminant of a quadratic algebra `QuadraticAlgebra R a b` (with the
--- convention ω² = a + b·ω), describes how it transforms under a change of generator, and derives
--- the classification of quadratic algebras up to isomorphism together with a criterion, over a
--- field, for `QuadraticAlgebra K a b` to be a field.
---
--- ## Main definitions
---
--- * `QuadraticAlgebra.discr`: the discriminant `QuadraticAlgebra.discr a b ≡ b ^ₙ 2 + # 4 * a`.
+-- For `a b : ℤ`, `QuadraticAlgebra ℤ a b` is an order in `QuadraticAlgebra ℚ a b`.
 --
 -- ## Main results
 --
--- * `QuadraticAlgebra.discr-change_generator`: the discriminant scales by `u ^ₙ 2` under the change
---   of generator ω ↦ u • ω + k.
--- * `QuadraticAlgebra.exists_sq-eq_iff_IsSquare-discr`: over a ring with `2` invertible,
---   `X ^ₙ 2 - b * X - a` has a root iff `QuadraticAlgebra.discr a b` is a square.
--- * `QuadraticAlgebra.Nonempty-AlgEquiv_iff_of_Invertible-two` and
---   `QuadraticAlgebra.Nonempty-AlgEquiv-Int_iff`: the discriminant classifies quadratic algebras
---   up to isomorphism, modulo squares of units when `2` is invertible and exactly over `ℤ`.
--- * `QuadraticAlgebra.alg_equiv_ediv_emod`: over `ℤ`, a quadratic algebra of discriminant `D` is
---   isomorphic to `QuadraticAlgebra ℤ (D / # 4) (D % # 4)`.
--- * `QuadraticAlgebra.Nonempty-AlgEquiv-Int_iff_discr-eq`: for D ≡ 0, 1 mod 4, a quadratic
---   algebra over `ℤ` is isomorphic to `QuadraticAlgebra ℤ (D / # 4) (D % # 4)` iff its discriminant
---   is `D`, so these algebras are canonical representatives.
--- * `QuadraticAlgebra.IsField-iff_not-IsSquare-discr`: over a field with `# 2 ≢ 𝟘`,
---   `QuadraticAlgebra K a b` is a field iff `QuadraticAlgebra.discr a b` is not a square.
+-- * `QuadraticAlgebra ℚ a b` is the localization of
+--   `QuadraticAlgebra ℤ a b` at the nonzero integers and its fraction ring.
+-- * `QuadraticAlgebra.Int.IsDomain-iff`: `QuadraticAlgebra ℤ a b` is an integral domain iff
+--   `QuadraticAlgebra.discr a b` is not a square.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-use mathlib.Algebra.Field.IsField.Field
-use mathlib.Algebra.Field.IsField.IsField
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
 from mathlib.Algebra.Group.Even use IsSquare, IsSquareᵖ
-use mathlib.Algebra.Group.Even.IsSquare
-from mathlib.Algebra.Group.Invertible.Basic use
-    unit_of_invertible, val-inv-unit_of_invertible, val-unit_of_invertible
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, mul-inv_of_self, ⅟◌
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    mem-non_zero_divisors_iff_ne-zero, zero-not_mem-non_zero_divisors, ◌⁰
-use mathlib.Algebra.GroupWithZero.Regular.IsRegular
-use mathlib.Algebra.Prime.Defs.Prime
-from mathlib.Algebra.QuadraticAlgebra.Basic use QuadraticAlgebra-field, QuadraticAlgebra-has_star
+    mem-non_zero_divisors_iff_ne-zero, mem-non_zero_divisors_iff_ne-zeroᵖ, ◌⁰
+use mathlib.Algebra.Order.Monoid.NatCast.ZeroLeOneClass
 from mathlib.Algebra.QuadraticAlgebra.Defs use
-    QuadraticAlgebra, QuadraticAlgebra-add_comm_monoid, QuadraticAlgebra-add_group,
-    QuadraticAlgebra-algebra_base, QuadraticAlgebra-coded, QuadraticAlgebra-comm_ring,
-    QuadraticAlgebra-comm_semiring, QuadraticAlgebra-has_smul
-from mathlib.Algebra.Regular.Defs use IsRegular
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+    QuadraticAlgebra, QuadraticAlgebra-add_comm_group, QuadraticAlgebra-add_comm_monoid,
+    QuadraticAlgebra-add_monoid, QuadraticAlgebra-algebra_base, QuadraticAlgebra-coded,
+    QuadraticAlgebra-comm_ring, QuadraticAlgebra-comm_semiring, QuadraticAlgebra-has_module,
+    QuadraticAlgebra-non_assoc_semiring
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
-from mathlib.Instances.Parts.Ring use algebra_homs, basics, domains, fields, set_like
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+use mathlib.Data.Nat.Cast.Basic.Nat
+from mathlib.Instances.Parts.Ring use
+    basics, fields, integers, lattices, linear_maps, linear_ordered_monoids, naturals,
+    number_algebras, ordered_rings, rationals, sets
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, Algebra, Algebra-id, CommMagma-to_mul,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring, CommSemiring-to_comm_monoid_with_zero, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, Int-add_comm_group, Int-add_comm_semigroup, Int-add_group, Int-add_monoid,
-    Int-comm_ring, Int-comm_semiring, Int-has_add, Int-has_mul, Int-has_nat_cast, Int-has_neg,
-    Int-has_sub, Int-is_cancel_mul_zero, Int-monoid, Int-nat_pow, Int-ring, InvOneClass-to_inv,
-    InvolutiveNeg-to_neg, IsDomain-to_no_zero_divisors, IsField, Monoid-to_mul_one_class,
-    MonoidHom-fun_like-coe, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_semigroup_with_zero, MulOne-to_mul, MulOne-to_one,
-    MulZeroOneClass-to_mul_zero_class, Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    AddMonoidWithOne-to_add_monoid, Algebra, Algebra-id, Algebra-to_smul, CommMonoid-to_monoid,
+    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, DivisionRing-to_ring, Int-comm_ring,
+    IsDomain, IsScalarTower, Monoid-to_mul_one_class, MonoidHom-fun_like-coe, NSMul-to_smul,
     NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Semifield-to_comm_semiring,
-    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_sub, Submonoid-set_like, Units-has_inv, Units-has_one, ZSMul-to_smul, add-zero,
-    add_comm, algebra_map, map-add, map-mul, map-of_nat, map-pow, mul-neg, mul-one, mul-zero,
-    mul_comm, neg-eq-zero, neg-mul, of_nat_at_least_two, one-mul, one-ne-zero, one-pow, pow-two, sq,
-    star, sub-eq-add-neg, sub-eq_iff_eq-add', sub_self, two-ne-zero, zero-add, ℤ↑, #◌, #⟨◌⟩, ◌ˣ,
-    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid_with_zero, Submonoid-set_like, Submonoid-set_like-coe,
+    Submonoid-set_like-sort, algebra_map, algebra_map-coe_inj, faithful_smul_int_of_char_zero,
+    map-nat_cast, mul-pos, mul_comm, nsmul-eq-mul, pow-eq-zero_iffᵖ, ℕ↑, ℤ↑, ↑ℤ◌, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, Nonempty, ap, ap₂, dec, enc, fun_ext, in_all, in_eq, in_ex, in_not, mere, nonempty_elim,
-    obtain, or_elim, out_eq, out_ex, out_not, refl, subst, sym, via, ℤ, ∀ᵖ, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌,
-    ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌,
+    El, dec, in_and, in_eq, in_ex, in_refl, logic, obtain, out_eq, out_ex, out_not, refl, subst,
+    sym, via, ℕ, ℤ, ↔-false, ∃, 𝟘, ¬ᵖ◌, ◌*◌, ◌<◌, ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁,
     ⟦◌⟧
-from mathlib.Prelude.Basic use Fact, Injective, Nat-at_least_two_hadd, has_pow_nat, smul_of_mul
-from mathlib.Solve.Int use int_arith
+from mathlib.Prelude.Basic use Fact, SemilatticeInf-to_partial_order, Set, ne_of_gt
+from mathlib.RingTheory.Localization.Defs use IsLocalization
+use mathlib.RingTheory.Localization.Defs.IsLocalization
+use mathlib.RingTheory.Localization.Defs.IsLocalization'
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.FieldSimp use in_field'
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_int
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
 use std.Logic.Iff
-
+pub mod Algebra where
+  unfoldable pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
 mod Int where
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
-  pub from mathlib.Algebra.Ring.Int.Parity.Int use even_or_odd', sq-emod-four
-  pub from mathlib.Base.Int.Laws.Int use mul-ediv-add-emod
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use mul-add-emod_self_left
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-of_nat
-
-  pub mod IsUnit where
-    pub from mathlib.Data.Int.Order.Units.Int.IsUnit use sq
-
-  pub mod Linear where
-    pub from mathlib.Core.Data.Int.Linear.Int.Linear use ediv-emod
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Int.Int.Prime use two
-
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero, cast-ne-zero
 mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd
-  pub from mathlib.Algebra.Group.Invertible.Basic.IsUnit use of_Invertible
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit, unit_spec
-  pub from mathlib.Algebra.Regular.Basic.IsUnit use is_regular
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
+  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
 pub mod QuadraticAlgebra where
-  pub from mathlib.Algebra.QuadraticAlgebra.AlgHom.QuadraticAlgebra use
-      IsUnit-im-omega_of_AlgEquiv, norm-AlgHom-omega, trace-AlgHom-omega
   pub from mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra use
-      change_generator_equiv_apply, change_generator_equiv_symm_apply, im-change_generator_apply,
-      im-star, norm, norm-mem-non_zero_divisors_iff, norm_def, re-change_generator_apply, re-star,
-      trace, trace_def
-  pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use ext, ext_iff
+      IsUnit-iff_norm-IsUnit, algebra, base_change-Injective, norm, norm-int_cast,
+      norm-map_ring_hom, norm-mem-non_zero_divisors_iff, trace, trace-map_ring_hom
+  pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use ext, im-smul, mk, re-smul
+  pub from mathlib.Algebra.QuadraticAlgebra.Discriminant.QuadraticAlgebra use
+      IsField-iff_not-IsSquare-discr, discr, discr-int_cast
   unfoldable pub from mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra use
-      change_generator, change_generator_equiv, lift
-  unfoldable pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use C
+      base_change, map_ring_hom
+mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat use den-pos
+  pub from mathlib.Algebra.Ring.Rat.Rat use mul-den-eq-num
+  pub from mathlib.Base.Rat.Rat use den, num
+  pub from mathlib.Data.Rat.Lemmas.Rat use IsSquare-int_cast_iff
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+mod Submonoid where
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use map
+
+  pub mod IsLocalizationMap where
+    pub from mathlib.GroupTheory.MonoidLocalization.Basic.Submonoid.IsLocalizationMap use mk
 
 mod Root where
-  pub mod QuadraticAlgebra where
-    pub from mathlib.Algebra.QuadraticAlgebra.Basic use QuadraticAlgebra-omega as omega
+  pub mod Int where
+    pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+    pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
+
+pub mod SMul where
+  unfoldable abbrev pub cast_int_cast :
+      {a b : ℤ} (x : QuadraticAlgebra ℚ (⟦ algebra_map ℤ ℚ ⟧ a) (⟦ algebra_map ℤ ℚ ⟧ b))
+      → QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)
+  unfolding DFunLike.coe
+  cast_int_cast x = x
+
+  unfoldable abbrev pub cast_algebra_map : {a b : ℤ} (x : QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      → QuadraticAlgebra ℚ (⟦ algebra_map ℤ ℚ ⟧ a) (⟦ algebra_map ℤ ℚ ⟧ b)
+  unfolding DFunLike.coe
+  cast_algebra_map x = x
+
+pub mod Algebra where
+  unfoldable abbrev pub cast_quadratic_algebra_rat :
+      {a b : ℤ}
+      (x : QuadraticAlgebra ℤ a b
+        →+* QuadraticAlgebra ℚ (⟦ algebra_map ℤ ℚ ⟧ a) (⟦ algebra_map ℤ ℚ ⟧ b))
+      → QuadraticAlgebra ℤ a b →+* QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)
+  unfolding DFunLike.coe
+  cast_quadratic_algebra_rat x = x
+
+  abbrev pub via_cast :
+      {a b : ℤ}
+      (x : Algebra
+        (QuadraticAlgebra ℤ a b)
+        (QuadraticAlgebra ℚ (⟦ algebra_map ℤ ℚ ⟧ a) (⟦ algebra_map ℤ ℚ ⟧ b)))
+      → Algebra (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+  via_cast {a} {b} x = record {
+    to_smul = record {
+      smul = λ a a''. SMul.cast_int_cast (a •⟬ x.to_smul ⟭ SMul.cast_algebra_map a'');
+    };
+    algebra_map = cast_quadratic_algebra_rat (
+        algebra_map (QuadraticAlgebra ℤ a b)
+          (QuadraticAlgebra ℚ (⟦ algebra_map ℤ ℚ ⟧ a) (⟦ algebra_map ℤ ℚ ⟧ b)) ⦃i = x⦄);
+    laws = unfold DFunLike.coe in x.laws;
+  }
 
 pub mod QuadraticAlgebra where
-  -- The discriminant of the quadratic algebra `QuadraticAlgebra R a b`, that is, the
-  -- discriminant `b ^ₙ 2 + # 4 * a` of the polynomial `X ^ₙ 2 - b * X - a`.
-  unfoldable pub discr {ℓ} : {R : Type ℓ} ⦃sR : CommSemiring R⦄ → R → (b : R) → R
-  discr a b = b ^ₙ 2 + # 4 * a
+  pub mod Int where
+    mod _ {a b : ℤ} where
+      instance abbrev pub algebra_int_rat_cast :
+          Algebra (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      algebra_int_rat_cast = Algebra.via_cast (algebra ℚ a b)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub discr_def : ⦃sR : CommSemiring R⦄ (a b : R) → discr a b ≡ b ^ₙ 2 + # 4 * a
-    unfolding discr
-    discr_def a b = refl
+      instance pub is_scalar_tower :
+          IsScalarTower ℤ (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      unfolding DFunLike.coe base_change
+      is_scalar_tower = IsScalarTower.of_alg_hom (base_change ℚ a b)
 
-    -- `z.im ^ₙ 2` times the discriminant of the algebra equals `trace z ^ₙ 2 - # 4 * norm z`.
-    pub im-sq-mul-discr : ⦃rR : CommRing R⦄ {a b : R} (z : QuadraticAlgebra R a b)
-        → z.im ^ₙ 2 * discr a b
-          ≡ ⟦ trace {a = a} {b = b} ⟧ z ^ₙ 2 - # 4 * ⟦ norm {a = a} {b = b} ⟧ z
-    im-sq-mul-discr z = rw (trace_def, norm_def, discr_def) (by_ring (reify terms) tt)
+      mod _ (x : QuadraticAlgebra ℤ a b) where
+        pub re-algebra_map :
+            (⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧ x).re
+            ≡ ℤ↑ x.re
+        unfolding DFunLike.coe map_ring_hom
+        re-algebra_map = refl
 
-  -- The discriminant commutes with a base change `R → S`.
-  pub discr-algebra_map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ (a b : R)
-      → discr (⟦ algebra_map R S ⟧ a) (⟦ algebra_map R S ⟧ b) ≡ ⟦ algebra_map R S ⟧ (discr a b)
-  discr-algebra_map {R} {S} a b =
-      simp (discr_def, map-add, map-pow, map-mul, map-of_nat {R = R} {S = S} (algebra_map R S) 4)
+        pub im-algebra_map :
+            (⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧ x).im
+            ≡ ℤ↑ x.im
+        unfolding DFunLike.coe map_ring_hom
+        im-algebra_map = refl
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- The discriminant commutes with the canonical map from `ℤ`.
-    pub discr-int_cast : (a b : ℤ) → discr (ℤ↑ {R = R} a) (ℤ↑ b) ≡ ℤ↑ (discr a b)
-    discr-int_cast a b =
-        simp (discr_def, Int.cast-add {R = R}, Int.cast-pow {R = R}, Int.cast-mul {α = R},
-            Int.cast-of_nat {R = R})
-          refl
+        pub norm-algebra_map-eq :
+            ⟦ norm {R = ℚ} {a = ℤ↑ a} {b = ℤ↑ b} ⟧
+              (⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧ x)
+            ≡ ℤ↑ (⟦ norm {a = a} {b = b} ⟧ x)
+        unfolding DFunLike.coe
+        norm-algebra_map-eq = norm-map_ring_hom (algebra_map ℤ ℚ) a b x
 
-    -- Under the change of generator `λ ω. u • ω + k` (see `QuadraticAlgebra.change_generator`), the
-    -- discriminant is multiplied by `u ^ₙ 2`.
-    pub discr-change_generator : (a b u k : R)
-        → discr (u ^ₙ 2 * a - u * b * k - k ^ₙ 2) (u * b + # 2 * k) ≡ u ^ₙ 2 * discr a b
-    unfolding discr
-    discr-change_generator a b u k = by_ring (reify terms) tt
+        pub trace-algebra_map-eq :
+            ⟦ trace {R = ℚ} {a = ℤ↑ a} {b = ℤ↑ b} ⟧
+              (⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧ x)
+            ≡ ℤ↑ (⟦ trace {a = a} {b = b} ⟧ x)
+        unfolding DFunLike.coe
+        trace-algebra_map-eq = trace-map_ring_hom (algebra_map ℤ ℚ) a b x
 
-    -- The discriminant is the square of the different
-    -- `QuadraticAlgebra.omega - star QuadraticAlgebra.omega`.
-    pub algebra_map-discr : (a b : R)
-        → ⟦ algebra_map R (QuadraticAlgebra R a b) ⟧ (discr a b)
-          ≡ (Root.QuadraticAlgebra.omega - star Root.QuadraticAlgebra.omega) ^ₙ 2
-    unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega DFunLike.coe C
-    algebra_map-discr a b =
-        rw (discr_def a b, sq {M = QuadraticAlgebra R a b} _)
-          (ext
-            (simp (re-star {R = R} {a = a} {b = b}, im-star {R = R} {a = a} {b = b})
-              (by_ring (reify terms) tt))
-            (simp (re-star {R = R} {a = a} {b = b}, im-star {R = R} {a = a} {b = b})
-              (by_ring (reify terms) tt)))
+      instance pub faithful_smul_int_rat_cast :
+          FaithfulSMul (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      unfolding DFunLike.coe base_change
+      faithful_smul_int_rat_cast =
+          (FaithfulSMul.iff_algebra_map-Injective _ _).1 (base_change-Injective ℚ _ _)
 
-    -- If `2` is invertible, the polynomial `X ^ₙ 2 - b * X - a` has a root if and only if the
-    -- discriminant is a square.
-    pub exists_sq-eq_iff_IsSquare-discr : ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {a b : R}
-        → ∃ (λ (r : R). r ^ₙ 2 ≡ a + b * r) ↔ IsSquare (discr a b)
-    exists_sq-eq_iff_IsSquare-discr {a} {b} =
-        (λ h. (IsSquare.iff_exists_sq _).1 (
-            ∥∥₁_map h λ (r, hr). (# 2 * r - b,
-              rw (discr_def a b) (ring_using (in_ring R ⨾ hr) (reify terms) found tt))),
-          λ h. ∥∥₁_map ((IsSquare.iff_exists_sq _).0 h) λ (r, hr).
-            (⅟ (#◌ 2) * (b + r), k _ r (mul-inv_of_self (#◌ 2)) (rw (discr_def a b) at hr)))
-      where
-        k : (x r : R)
-            → # 2 * x ≡ 𝟙
-            → b ^ₙ 2 + # 4 * a ≡ r ^ₙ 2
-            → (x * (b + r)) ^ₙ 2 ≡ a + b * (x * (b + r))
-        k x r e hr =
-            ring_using
-              (in_ring R
-                ⨾ (ap₂ (λ u' v. u' + v) (ap (λ y. x * x * y) (sym hr))
-                    (ap (λ y. y * (x * b * b + x * b * r + a * (# 2 * x + 𝟙))) e)))
-              (reify terms) found tt
-
-    -- The transformation law for an injective algebra map.
-    pub discr-eq-im-sq-mul-discr :
-        {a b a' b' : R} (f : QuadraticAlgebra R a b →ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-        (hf : Injective ⟦ f ⟧)
-        → discr a b ≡ (⟦ f ⟧ Root.QuadraticAlgebra.omega).im ^ₙ 2 * discr a' b'
-    discr-eq-im-sq-mul-discr {a} {b} f hf =
-        rw (im-sq-mul-discr (⟦ f ⟧ Root.QuadraticAlgebra.omega), trace-AlgHom-omega f hf,
-            norm-AlgHom-omega f hf, discr_def a b)
-          (by_ring (reify terms) tt)
-
-    mod _ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
-      pub alg_equiv_discr_zero-discr-eq : (a b : R)
-          → discr a b
-            ≐ (unit_of_invertible (#⟨ R ⟩ 2)).val ^ₙ 2 * a
-              - (unit_of_invertible (#⟨ R ⟩ 2)).val * b * - b
-              - (- b) ^ₙ 2
-      alg_equiv_discr_zero-discr-eq a b =
-          in_eq (simp (discr_def a b, val-unit_of_invertible (#⟨ R ⟩ 2)) (by_ring (reify terms) tt))
-
-      -- If `2` is a unit, `QuadraticAlgebra R a b` is isomorphic to the standard form
-      -- `QuadraticAlgebra R (discr a b) 𝟘`.
-      unfoldable pub alg_equiv_discr_zero :
-          (a b : R) → QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R (discr a b) 𝟘
-      alg_equiv_discr_zero a b = AlgEquiv.symm (
-          change_generator_equiv a b (unit_of_invertible (# 2)) (- b)
-            (alg_equiv_discr_zero-discr-eq a b)
-            (in_eq (
-              Classical.by_contradiction λ h. h (
-                ring_using (in_ring R ⨾ val-unit_of_invertible {α = R} (# 2)) (reify terms) found
-                  tt))))
-
-      pub alg_equiv_discr_zero-re : {a b : R} (z : QuadraticAlgebra R a b)
-          → (⟦ alg_equiv_discr_zero a b ⟧ z).re ≡ z.re + ⅟ (# 2) * b * z.im
-      unfolding alg_equiv_discr_zero
-      alg_equiv_discr_zero-re {a} {b} z =
-          ap (λ (w : QuadraticAlgebra R (discr a b) 𝟘). w.re)
-            (change_generator_equiv_symm_apply a b (unit_of_invertible (# 2)) (- b) (in_eq ha)
-              (in_eq hb) z)
-          ∙ re-change_generator_apply (discr a b) 𝟘 (unit_of_invertible (# 2) ⁻¹).val
-              (- ((unit_of_invertible (# 2) ⁻¹).val * (- b)))
-              (in_eq (ha₂ (unit_of_invertible (# 2) ⁻¹).val hc))
-              (in_eq (hb₂ (unit_of_invertible (# 2) ⁻¹).val hc)) z
-          ∙ rw val-inv-unit_of_invertible (by_ring (reify terms) tt)
+      pub exists_Nat-smul-mem : (z : QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+          → ∃ λ (n : ℕ).
+            0 < n
+            × n • z
+              ∈ Set.range
+                  ⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧
+      exists_Nat-smul-mem z = ∣ (Rat.den z.re * Rat.den z.im,
+          (mul-pos (Rat.den-pos z.re) (Rat.den-pos z.im),
+          subst
+            (λ t.
+              t ∈ Set.range
+                ⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧)
+            e (Set.mem-range_self _))) ∣₁
         where
-          ha :
-              discr a b
-              ≡ (unit_of_invertible (# 2)).val ^ₙ 2 * a
-                - (unit_of_invertible (# 2)).val * b * (- b)
-                - (- b) ^ₙ 2
-          ha = rw (val-unit_of_invertible, discr_def) (by_ring (reify terms) tt)
+          e :
+              ⟦ algebra_map (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) ⟧
+                (mk (↑ℤ (Rat.den z.im) * Rat.num z.re) (↑ℤ (Rat.den z.re) * Rat.num z.im))
+              ≡ (Rat.den z.re * Rat.den z.im) • z
+          e =
+              ext
+                (rw (re-algebra_map _, re-smul, nsmul-eq-mul, Root.Int.cast-mul,
+                    Root.Int.cast-nat_cast, ← Rat.mul-den-eq-num z.re, Nat.cast-mul)
+                  (by_ring (reify terms) tt))
+                (rw (im-algebra_map _, im-smul, nsmul-eq-mul, Root.Int.cast-mul,
+                    Root.Int.cast-nat_cast, ← Rat.mul-den-eq-num z.im, Nat.cast-mul)
+                  (by_ring (reify terms) tt))
 
-          hb : 𝟘 ≡ (unit_of_invertible (# 2)).val * b + # 2 * (- b)
-          hb = rw val-unit_of_invertible (by_ring (reify terms) tt)
-
-          hc : ◌≡◌ {A = R} (# 2 * (unit_of_invertible (# 2) ⁻¹).val) 𝟙
-          hc = rw val-inv-unit_of_invertible (mul-inv_of_self _)
-
-          st : (c : R)
-              → c ^ₙ 2 * (b ^ₙ 2 + # 4 * a) - c * 𝟘 * (- (c * (- b))) - (- (c * (- b))) ^ₙ 2
-                ≡ (# 2 * c) ^ₙ 2 * a
-          st c = by_ring (reify terms) tt
-
-          ha₂ : (c : R)
-              → # 2 * c ≡ 𝟙
-              → a ≡ c ^ₙ 2 * discr a b - c * 𝟘 * (- (c * (- b))) - (- (c * (- b))) ^ₙ 2
-          ha₂ c h = sym (rw discr_def (st c ∙ rw (h, one-pow, one-mul) refl))
-
-          st₂ : (c : R) → c * 𝟘 + # 2 * (- (c * (- b))) ≡ # 2 * c * b
-          st₂ c = by_ring (reify terms) tt
-
-          hb₂ : (c : R) → # 2 * c ≡ 𝟙 → b ≡ c * 𝟘 + # 2 * (- (c * (- b)))
-          hb₂ c h = sym (st₂ c ∙ rw (h, one-mul) refl)
-
-      pub alg_equiv_discr_zero-im : {a b : R} (z : QuadraticAlgebra R a b)
-          → (⟦ alg_equiv_discr_zero a b ⟧ z).im ≡ ⅟ (# 2) * z.im
-      unfolding alg_equiv_discr_zero
-      alg_equiv_discr_zero-im {a} {b} z =
-          ap (λ w. w.im)
-            (change_generator_equiv_symm_apply a b (unit_of_invertible (# 2)) (- b)
-              (alg_equiv_discr_zero-discr-eq a b) (in_eq hb) z)
-          ∙ gen _ _ z
-          ∙ rw (mul_comm, val-inv-unit_of_invertible) refl
+      -- `QuadraticAlgebra ℚ a b` is the localization of the order `QuadraticAlgebra ℤ a b` at the
+      -- nonzero integers.
+      instance pub is_localization_int_algebra :
+          IsLocalization
+            (Algebra.algebra_map_submonoid (QuadraticAlgebra ℤ a b) (ℤ ⁰))
+            (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      unfolding Algebra.algebra_map_submonoid Set Set.image Set.range SetLike.coe Submonoid.map ◌∈ᵖ◌
+      is_localization_int_algebra = IsLocalization'.mk (
+          Submonoid.IsLocalizationMap.mk
+            (λ y. obtain (out_ex y.1) λ x h.
+              rw (← out_eq (h ⬝₁),
+                  ← IsScalarTower.algebra_map_apply ℤ (QuadraticAlgebra ℤ a b)
+                    (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) x,
+                  IsScalarTower.algebra_map_apply ℤ ℚ (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) x)
+                (IsUnit.map (algebra_map ℚ (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))) (
+                  IsUnit.iff_ne-zero.1 λ e. mem-non_zero_divisors_iff_ne-zero.0 (h ⬝₀) (
+                    mathlib.Data.Int.Cast.Lemmas.Int.cast-eq-zero.0
+                      (rw (eq-int_cast (algebra_map ℤ ℚ) x) at e)))))
+            (λ z. obtain (exists_Nat-smul-mem z) λ n p. obtain (out_ex p.1) λ w e.
+              in_ex (w, (⟦ algebra_map ℤ (QuadraticAlgebra ℤ a b) ⟧ (ℕ↑ n),
+                  mem (ℕ↑ n) λ e'.
+                    ne_of_gt p.0
+                      (mathlib.Algebra.Arithmetic.IntDivModLemmas.nat_cast-eq-zero.0 e')))
+                (in_eq (
+                  rw
+                    (← IsScalarTower.algebra_map_apply ℤ (QuadraticAlgebra ℤ a b)
+                        (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b)) (ℕ↑ n),
+                      map-nat_cast (algebra_map ℤ (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))) n, out_eq e,
+                      nsmul-eq-mul n z, mul_comm z))))
+            λ x y e.
+              in_ex (⟦ algebra_map ℤ (QuadraticAlgebra ℤ a b) ⟧ (ℕ↑ 1),
+                  mem (ℕ↑ 1)
+                    λ e'. let h1 : 1 ≡ 0 = Root.Int.nat_cast-eq-zero.0 e' in omega nat_arith)
+                (in_eq (rw (
+                    (algebra_map-coe_inj (QuadraticAlgebra ℤ a b)
+                        (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))).0
+                      e))))
         where
-          hb : 𝟘 ≡ (unit_of_invertible (# 2)).val * b + # 2 * - b
-          hb =
-              ring_using (in_ring R ⨾ (val-unit_of_invertible (#◌ {R = R} 2))) (reify terms) found
-                tt
+          mem : (k : ℤ)
+              → k ≢ 𝟘
+              → El (
+                  ⟦ algebra_map ℤ (QuadraticAlgebra ℤ a b) ⟧ k
+                  ∈ᵖ Algebra.algebra_map_submonoid (QuadraticAlgebra ℤ a b) (ℤ ⁰))
+          mem k ne = in_ex k (in_and (mem-non_zero_divisors_iff_ne-zero.1 ne) in_refl)
 
-          gen :
-              {a₀ b₀ t k a₁ b₁ : R} (ha : a₁ ≐ t ^ₙ 2 * a₀ - t * b₀ * k - k ^ₙ 2)
-              (hb₁ : b₁ ≐ t * b₀ + # 2 * k) (y : QuadraticAlgebra R a₁ b₁)
-              → (⟦ change_generator a₀ b₀ t k ha hb₁ ⟧ y).im ≡ y.im * t
-          gen {a₀} {b₀} {t} {k} ha hb₁ y = im-change_generator_apply a₀ b₀ t k ha hb₁ y
+      instance pub is_fraction_ring_int_rat_cast :
+          IsFractionRing (QuadraticAlgebra ℤ a b) (QuadraticAlgebra ℚ (ℤ↑ a) (ℤ↑ b))
+      unfolding Algebra.algebra_map_submonoid DFunLike.coe Set Set.image SetLike.coe Submonoid.map
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      is_fraction_ring_int_rat_cast =
+          IsLocalization.of_le (Algebra.algebra_map_submonoid (QuadraticAlgebra ℤ a b) (ℤ ⁰)) _
+            (dec (
+              in_all₂ λ x a'.
+                obtain {P = λ x'. x' ∈ ⟦ ℤ ⁰ ⟧ × ⟦ algebra_map ℤ (QuadraticAlgebra ℤ a b) ⟧ x' ≡ x}
+                  (dec a')
+                  λ y (hx, e).
+                    subst (λ x. El (x ∈ᵖ QuadraticAlgebra ℤ a b ⁰)) e
+                      (norm-mem-non_zero_divisors_iff.0 (
+                        via hx (
+                          simp (norm-int_cast, mem-non_zero_divisors_iff_ne-zeroᵖ,
+                            pow-eq-zero_iffᵖ {n = 2}
+                              (simp (↔-false (OfNat.of_nat-ne-zero 2), logic) tt)))))))
+            λ r hr. IsUnit-iff_norm-IsUnit.1 (
+              rw (norm-algebra_map-eq r) (
+                IsUnit.iff_ne-zero.1 (mathlib.Data.Int.Cast.Lemmas.Int.cast-ne-zero.1 (
+                mem-non_zero_divisors_iff_ne-zero.0 (norm-mem-non_zero_divisors_iff.1 hr)))))
 
-      pub alg_equiv_discr_zero_symm_re : {a b : R} (z : QuadraticAlgebra R (discr a b) 𝟘)
-          → (⟦ AlgEquiv.symm (alg_equiv_discr_zero a b) ⟧ z).re ≡ z.re - b * z.im
-      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm alg_equiv_discr_zero RingEquiv.symm
-      alg_equiv_discr_zero_symm_re {a} {b} z =
-          ap (λ w. w.re)
-            (change_generator_equiv_apply a b (unit_of_invertible (# 2)) (- b)
-              (alg_equiv_discr_zero-discr-eq a b) (in_eq hb) z)
-          ∙ rw
-              (re-change_generator_apply a b (unit_of_invertible (# 2)).val (- b)
-                  (alg_equiv_discr_zero-discr-eq a b) (in_eq hb) z,
-                mul-neg, sub-eq-add-neg, mul_comm z.im b)
-              refl
-        where
-          hb : 𝟘 ≡ (unit_of_invertible (# 2)).val * b + # 2 * - b
-          hb =
-              ring_using (in_ring R ⨾ (val-unit_of_invertible (#◌ {R = R} 2))) (reify terms) found
-                tt
+      pub IsDomain-iff : IsDomain (QuadraticAlgebra ℤ a b) ↔ ¬ IsSquare (discr a b)
+      IsDomain-iff = Iff.trans IsFractionRing.IsDomain-iff_IsField (
+          Iff.trans
+            (IsField-iff_not-IsSquare-discr
+              ⦃h = ZeroLeOneClass.ne_zero-two ℚ ⦃h = NeZero.char_zero_one⦄⦄)
+            (subst (λ t. ¬ IsSquare t ↔ ¬ IsSquare (discr a b)) (sym (discr-int_cast a b))
+              (Iff.not Rat.IsSquare-int_cast_iff)))
 
-      pub alg_equiv_discr_zero_symm_im : {a b : R} (z : QuadraticAlgebra R (discr a b) 𝟘)
-          → (⟦ AlgEquiv.symm (alg_equiv_discr_zero a b) ⟧ z).im ≡ # 2 * z.im
-      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm alg_equiv_discr_zero RingEquiv.symm
-      alg_equiv_discr_zero_symm_im {a} {b} z =
-          ap (λ w. w.im)
-            (change_generator_equiv_apply a b (unit_of_invertible (# 2)) (- b)
-              (alg_equiv_discr_zero-discr-eq a b) (in_eq hb) z)
-          ∙ rw
-              (im-change_generator_apply a b (unit_of_invertible (# 2)).val (- b)
-                  (alg_equiv_discr_zero-discr-eq a b) (in_eq hb) z,
-                val-unit_of_invertible, mul_comm)
-              refl
-        where
-          hb : 𝟘 ≡ (unit_of_invertible (# 2)).val * b + # 2 * - b
-          hb =
-              ring_using (in_ring R ⨾ (val-unit_of_invertible (#◌ {R = R} 2))) (reify terms) found
-                tt
+      instance pub is_domain_int :
+          ⦃hab : Fact (¬ᵖ IsSquareᵖ (discr a b))⦄ → IsDomain (QuadraticAlgebra ℤ a b)
+      is_domain_int = IsDomain-iff.1 (out_not Fact.out)
 
-      pub alg_equiv_discr_zero-add-smul : {a b : R} (x y : R)
-          → ⟦ alg_equiv_discr_zero a b ⟧ (x • 𝟙 + y • Root.QuadraticAlgebra.omega)
-            ≡ (x + ⅟ (# 2) * b * y) • 𝟙 + (⅟ (# 2) * y) • Root.QuadraticAlgebra.omega
-      unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega DFunLike.coe
-      alg_equiv_discr_zero-add-smul x y =
-          ext (rw (alg_equiv_discr_zero-re _) (by_ring (reify terms) tt))
-            (rw (alg_equiv_discr_zero-im _) (by_ring (reify terms) tt))
+  from Int use
+      algebra_int_rat_cast as Int-algebra_int_rat_cast, is_scalar_tower as Int-is_scalar_tower,
+      faithful_smul_int_rat_cast as Int-faithful_smul_int_rat_cast,
+      is_localization_int_algebra as Int-is_localization_int_algebra,
+      is_fraction_ring_int_rat_cast as Int-is_fraction_ring_int_rat_cast,
+      is_domain_int as Int-is_domain_int
 
-      pub alg_equiv_discr_zero_symm_add-smul : {a b : R} (x y : R)
-          → ⟦ AlgEquiv.symm (alg_equiv_discr_zero a b) ⟧ (x • 𝟙 + y • Root.QuadraticAlgebra.omega)
-            ≡ (x - b * y) • 𝟙 + (# 2 * y) • Root.QuadraticAlgebra.omega
-      unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega DFunLike.coe
-      alg_equiv_discr_zero_symm_add-smul x y =
-          ext (rw (alg_equiv_discr_zero_symm_re _) (by_ring (reify terms) tt))
-            (rw (alg_equiv_discr_zero_symm_im _) (by_ring (reify terms) tt))
-
-    -- If `2` is regular, `QuadraticAlgebra R a b` and `QuadraticAlgebra R a' b'` are isomorphic iff
-    -- `discr a b ≡ u ^ₙ 2 * discr a' b'` for some unit `u` with
-    -- `# 2 ∣ b - u * b'`.
-    pub Nonempty-AlgEquiv_iff : {a b a' b' : R} (h : IsRegular (#⟨ R ⟩ 2))
-        → Nonempty (QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-          ↔ ∃ λ (u : R ˣ). discr a b ≡ u.val ^ₙ 2 * discr a' b' × # 2 ∣ b - u.val * b'
-    unfolding ◌∣ᵖ◌
-    Nonempty-AlgEquiv_iff {a} {b} {a'} {b'} h =
-        (λ n. nonempty_elim n λ e. ∣ (IsUnit.unit (IsUnit-im-omega_of_AlgEquiv e), (dd e,
-            in_ex (⟦ e ⟧ mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega).re
-              (in_eq (dv e)))) ∣₁,
-          λ ex. obtain ex λ u p. obtain (out_ex p.1) λ k hk. Nonempty.intro (
-            change_generator_equiv a' b' u k (in_eq (ha u k p.0 (out_eq hk)))
-              (in_eq (sub-eq_iff_eq-add'.0 (out_eq hk)))))
-      where
-        inj : (e : QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-            → Injective ⟦ AlgEquiv.to_alg_hom e ⟧
-        inj e = subst Injective (sym (fun_ext (AlgEquiv.to_alg_hom_apply e))) (AlgEquiv.injective e)
-
-        dd : (e : QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-            → discr a b ≡ (IsUnit.unit (IsUnit-im-omega_of_AlgEquiv e)).val ^ₙ 2 * discr a' b'
-        dd e =
-            discr-eq-im-sq-mul-discr (AlgEquiv.to_alg_hom e) (inj e)
-            ∙ ap (λ z. z ^ₙ 2 * discr a' b')
-                (ap (λ x. x.im) (AlgEquiv.to_alg_hom_apply e Root.QuadraticAlgebra.omega)
-                  ∙ sym (IsUnit.unit_spec (IsUnit-im-omega_of_AlgEquiv e)))
-
-        dv : (e : QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-            → b - (IsUnit.unit (IsUnit-im-omega_of_AlgEquiv e)).val * b'
-              ≡ # 2 * (⟦ e ⟧ Root.QuadraticAlgebra.omega).re
-        dv e = sub-eq_iff_eq-add'.1 (
-            sym (
-              sym (trace_def (⟦ e ⟧ Root.QuadraticAlgebra.omega))
-              ∙ ap (λ (z : QuadraticAlgebra R a' b'). ⟦ trace {a = a'} {b = b'} ⟧ z)
-                  (sym (AlgEquiv.to_alg_hom_apply e Root.QuadraticAlgebra.omega))
-              ∙ trace-AlgHom-omega (AlgEquiv.to_alg_hom e) (inj e))
-            ∙ add_comm _ _
-            ∙ ap (λ z. z + # 2 * (⟦ e ⟧ Root.QuadraticAlgebra.omega).re)
-                (mul_comm b' _
-                  ∙ ap (λ x. x * b') (sym (IsUnit.unit_spec (IsUnit-im-omega_of_AlgEquiv e)))))
-
-        c2 : (x y : R) → # 2 * x ≡ # 2 * y → x ≡ y
-        c2 x y = Injective.unfold h.left' x y
-
-        d' :
-            (u : R ˣ) (k : R) (d : discr a b ≡ u.val ^ₙ 2 * discr a' b')
-            (e : b - u.val * b' ≡ # 2 * k)
-            → (u.val * b' + # 2 * k) ^ₙ 2 + # 4 * a ≡ u.val ^ₙ 2 * (b' ^ₙ 2 + # 4 * a')
-        d' u k d e =
-            unfold discr in
-            subst (λ z. z ^ₙ 2 + # 4 * a ≡ u.val ^ₙ 2 * (b' ^ₙ 2 + # 4 * a'))
-              (sub-eq_iff_eq-add'.0 e) d
-
-        ha :
-            (u : R ˣ) (k : R) (d : discr a b ≡ u.val ^ₙ 2 * discr a' b')
-            (e : b - u.val * b' ≡ # 2 * k)
-            → a ≡ u.val ^ₙ 2 * a' - u.val * b' * k - k ^ₙ 2
-        ha u k d e =
-            let p : # 2 * (# 2 * a)
-                ≡ (u.val * b' + # 2 * k) ^ₙ 2
-                  + # 4 * a
-                  - u.val ^ₙ 2 * (b' ^ₙ 2 + # 4 * a')
-                  + # 2 * (# 2 * (u.val ^ₙ 2 * a' - u.val * b' * k - k ^ₙ 2)) =
-              by_ring (reify terms) tt in
-            let q : # 2 * (# 2 * a) ≡ # 2 * (# 2 * (u.val ^ₙ 2 * a' - u.val * b' * k - k ^ₙ 2)) =
-              p
-              ∙ ap
-                  (λ z.
-                    z
-                    - u.val ^ₙ 2 * (b' ^ₙ 2 + # 4 * a')
-                    + # 2 * (# 2 * (u.val ^ₙ 2 * a' - u.val * b' * k - k ^ₙ 2)))
-                  (d' u k d e)
-              ∙ ap (λ z. z + # 2 * (# 2 * (u.val ^ₙ 2 * a' - u.val * b' * k - k ^ₙ 2))) (sub_self _)
-              ∙ zero-add _ in
-            c2 _ _ (c2 _ _ q)
-
-    -- If `2` is invertible, the discriminant classifies quadratic algebras up to
-    -- isomorphism, modulo squares of units.
-    pub Nonempty-AlgEquiv_iff_of_Invertible-two : ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {a b a' b' : R}
-        → Nonempty (QuadraticAlgebra R a b ≃ₐ⟨ R ⟩ QuadraticAlgebra R a' b')
-          ↔ ∃ λ (u : R ˣ). discr a b ≡ u.val ^ₙ 2 * discr a' b'
-    Nonempty-AlgEquiv_iff_of_Invertible-two =
-        Iff.trans (Nonempty-AlgEquiv_iff (IsUnit.is_regular (IsUnit.of_Invertible (#◌ 2))))
-          (λ h. ∥∥₁_map h λ (u, (e, _)). (u, e),
-            λ h. ∥∥₁_map h λ (u, e). (u, (e, IsUnit.dvd (IsUnit.of_Invertible (#◌ 2)))))
-
-  -- Over `ℤ` the discriminant is a complete invariant of quadratic algebras up to
-  -- isomorphism.
-  pub Nonempty-AlgEquiv-Int_iff : {a b a' b' : ℤ}
-      → Nonempty (QuadraticAlgebra ℤ a b ≃ₐ⟨ ℤ ⟩ QuadraticAlgebra ℤ a' b') ↔ discr a b ≡ discr a' b'
-  unfolding ◌∣ᵖ◌
-  Nonempty-AlgEquiv-Int_iff {a} {b} {a'} {b'} =
-      Iff.trans
-        (Nonempty-AlgEquiv_iff (IsRegular.of_ne-zero (two-ne-zero ⦃onα = of_nat_at_least_two⦄)))
-        (λ x. obtain x λ u (hu, _). rw (Int.IsUnit.sq (Units.is_unit u), one-mul {M = ℤ} _) at hu,
-          λ h. ∣ (𝟙, (rw (one-pow {M = ℤ} 2, one-mul {M = ℤ} _) h,
-            rw (one-mul b') (
-              or_elim ⦃m = mere λ x _ _. x⦄
-                ((Prime.dvd-mul Int.Prime.two).0
-                  let e : (b - b') * (b - b') ≡ # 2 * (# 2 * a' - # 2 * a - b' * (b - b')) =
-                      linarith (over_int ⨾ h ⨾ (discr_def a b) ⨾ (discr_def a' b')) (reify terms)
-                        found tt in
-                    dec (in_ex _ (in_eq e)))
-                (λ z. z) λ z. z))) ∣₁)
-
-  -- For D ≡ 0, 1 mod 4, the canonical representative `QuadraticAlgebra ℤ (D / # 4) (D % # 4)` has
-  -- discriminant `D`.
-  pub discr-ediv-emod : {D : ℤ} (hD : D % # 4 ≡ 𝟘 ∨₁ D % # 4 ≡ 𝟙) → discr (D / # 4) (D % # 4) ≡ D
-  discr-ediv-emod {D} hD =
-      or_elim hD
-        (λ e. rw (discr_def, e, pow-two) (omega (Int.Linear.ediv-emod D (# 4), e, int_arith)))
-        λ e. rw (discr_def, e, pow-two) (omega (Int.Linear.ediv-emod D (# 4), e, int_arith))
-
-  pub alg_equiv_ediv_emod_aux :
-      {a b : ℤ} → a ≡ discr a b / # 4 - discr a b % # 4 * (b / # 2) - (b / # 2) ^ₙ 2
-  alg_equiv_ediv_emod_aux {a} {b} = obtain (Int.even_or_odd' b) λ k h.
-      or_elim h (λ e. rw (discr_def, e, s1 k, d1 k, m1 (k ^ₙ 2)) (g1 (k ^ₙ 2) k))
-        λ e. rw (discr_def, e, s2 k, d2 k, m2 (k ^ₙ 2 + k)) (g2 (k ^ₙ 2) k)
-    where
-      s1 : (k : ℤ) → (# 2 * k) ^ₙ 2 ≡ # 4 * k ^ₙ 2
-      s1 k = by_ring (reify terms) tt
-
-      d1 : (k : ℤ) → # 2 * k / # 2 ≡ k
-      d1 k = omega (nat_arith, int_arith)
-
-      m1 : (s : ℤ) → (# 4 * s + # 4 * a) % # 4 ≡ # 0
-      m1 s = omega (nat_arith, int_arith)
-
-      g1 : (s k : ℤ) → a ≡ (# 4 * s + # 4 * a) / # 4 - # 0 * k - s
-      g1 s k = omega (nat_arith, int_arith)
-
-      s2 : (k : ℤ) → (# 2 * k + # 1) ^ₙ 2 ≡ # 4 * (k ^ₙ 2 + k) + # 1
-      s2 k = by_ring (reify terms) tt
-
-      d2 : (k : ℤ) → (# 2 * k + # 1) / # 2 ≡ k
-      d2 k = omega (nat_arith, int_arith)
-
-      m2 : (s : ℤ) → (# 4 * s + # 1 + # 4 * a) % # 4 ≡ # 1
-      m2 s = omega (nat_arith, int_arith)
-
-      g2 : (s k : ℤ) → a ≡ (# 4 * (s + k) + # 1 + # 4 * a) / # 4 - # 1 * k - s
-      g2 s k = omega (nat_arith, int_arith)
-
-  -- Every quadratic algebra over `ℤ` is isomorphic to the canonical representative of its
-  -- discriminant, obtained by translating `QuadraticAlgebra.omega` by the integer `⌊ b / # 2 ⌋`.
-  unfoldable pub alg_equiv_ediv_emod : (a b : ℤ)
-      → QuadraticAlgebra ℤ a b ≃ₐ⟨ ℤ ⟩ QuadraticAlgebra ℤ (discr a b / # 4) (discr a b % # 4)
-  alg_equiv_ediv_emod a b =
-      change_generator_equiv (discr a b / # 4) (discr a b % # 4) 𝟙 (b / # 2)
-        (simp (one-pow {M = ℤ} _, one-mul {M = ℤ} _) (in_eq alg_equiv_ediv_emod_aux))
-        (via (sym (Int.mul-ediv-add-emod b (# 2))) (
-          simp (discr_def a b, add_comm (b ^ₙ 2) (# 4 * a),
-            Int.mul-add-emod_self_left (# 4) a (b ^ₙ 2), Int.sq-emod-four b, one-mul (b % # 2),
-            add_comm (# 2 * (b / # 2)) (b % # 2))))
-
-  pub im-alg_equiv_ediv_emod_apply :
-      (a₁ b : ℤ) (a₂ : QuadraticAlgebra ℤ a₁ b) → (⟦ alg_equiv_ediv_emod a₁ b ⟧ a₂).im ≡ a₂.im
-  unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega DFunLike.coe
-      alg_equiv_ediv_emod C change_generator change_generator_equiv lift
-  im-alg_equiv_ediv_emod_apply a₁ b a₂ =
-      rw (mul-zero a₂.re, mul-one 𝟙, add-zero {M = ℤ} 𝟙, mul-one a₂.im, zero-add a₂.im)
-
-  pub re-alg_equiv_ediv_emod_symm_apply :
-      (a₁ b : ℤ) (a₂ : QuadraticAlgebra ℤ (discr a₁ b / # 4) (discr a₁ b % # 4))
-      → (⟦ AlgEquiv.symm (alg_equiv_ediv_emod a₁ b) ⟧ a₂).re ≡ a₂.re + - (a₂.im * (b / # 2))
-  unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega AlgEquiv.symm DFunLike.coe
-      MulEquiv.symm alg_equiv_ediv_emod C change_generator change_generator_equiv lift
-      RingEquiv.symm
-  re-alg_equiv_ediv_emod_symm_apply a₁ b a₂ = simp (mul-one {M = ℤ} _, mul-zero {M₀ = ℤ} _,
-      neg-mul {α = ℤ} _, one-mul {M = ℤ} _, zero-add {M = ℤ} _, mul-neg {α = ℤ} _)
-
-  pub re-alg_equiv_ediv_emod_apply : (a₁ b : ℤ) (a₂ : QuadraticAlgebra ℤ a₁ b)
-      → (⟦ alg_equiv_ediv_emod a₁ b ⟧ a₂).re ≡ a₂.re + a₂.im * (b / # 2)
-  unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega DFunLike.coe
-      alg_equiv_ediv_emod C change_generator change_generator_equiv lift
-  re-alg_equiv_ediv_emod_apply a₁ b a₂ =
-      rw (mul-one a₂.re, mul-zero (𝟙 {α = ℤ}), zero-add (b / # 2))
-
-  pub im-alg_equiv_ediv_emod_symm_apply :
-      (a₁ b : ℤ) (a₂ : QuadraticAlgebra ℤ (discr a₁ b / # 4) (discr a₁ b % # 4))
-      → (⟦ AlgEquiv.symm (alg_equiv_ediv_emod a₁ b) ⟧ a₂).im ≡ a₂.im
-  unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega AlgEquiv.symm DFunLike.coe
-      MulEquiv.symm alg_equiv_ediv_emod C change_generator change_generator_equiv lift
-      RingEquiv.symm
-  im-alg_equiv_ediv_emod_symm_apply a₁ b a₂ =
-      simp (mul-zero {M₀ = ℤ} _, mul-one {M = ℤ} _, add-zero {M = ℤ} _, zero-add {M = ℤ} _)
-
-  pub alg_equiv_ediv_emod-omega : (a b : ℤ)
-      → ⟦ alg_equiv_ediv_emod a b ⟧ Root.QuadraticAlgebra.omega
-        ≡ (b / # 2) • 𝟙 + Root.QuadraticAlgebra.omega
-  unfolding mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra-omega C
-  alg_equiv_ediv_emod-omega a b =
-      ext (rw (re-alg_equiv_ediv_emod_apply a b _, zsmul-eq-mul, mul-one) (hlp (b / # 2)))
-        (rw (im-alg_equiv_ediv_emod_apply a b _) (h2 (b / # 2)))
-    where
-      hlp : (x : ℤ) → 𝟘 + 𝟙 * x ≡ x + 𝟘
-      hlp x = rw (zero-add, one-mul, add-zero) refl
-
-      h2 : (x : ℤ) → # 1 ≡ x * # 0 + # 1
-      h2 x = omega (nat_arith, int_arith)
-
-  -- For D ≡ 0, 1 mod 4, a quadratic algebra over `ℤ` is isomorphic to the canonical
-  -- representative `QuadraticAlgebra ℤ (D / # 4) (D % # 4)` iff its discriminant is `D`.
-  pub Nonempty-AlgEquiv-Int_iff_discr-eq : {a b D : ℤ} (hD : D % # 4 ≡ 𝟘 ∨₁ D % # 4 ≡ 𝟙)
-      → Nonempty (QuadraticAlgebra ℤ a b ≃ₐ⟨ ℤ ⟩ QuadraticAlgebra ℤ (D / # 4) (D % # 4))
-        ↔ discr a b ≡ D
-  Nonempty-AlgEquiv-Int_iff_discr-eq hD =
-      Iff.trans Nonempty-AlgEquiv-Int_iff (rw (discr-ediv-emod hD) Iff.rfl)
-
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-    pub fact_forall_ne_hpow :
-        ⦃h : NeZero (#⟨ K ⟩ 2)⦄ {a b : K} ⦃hab : Fact (¬ᵖ IsSquareᵖ (discr a b))⦄
-        → Fact (∀ᵖ λ (r : K). r ^ₙ 2 ≢ᵖ a + b * r)
-    fact_forall_ne_hpow = Fact.mk (
-        in_all λ r. in_not λ e. out_not Fact.out (
-          (exists_sq-eq_iff_IsSquare-discr
-              ⦃inst = invertible_of_nonzero (two-ne-zero ⦃onα = of_nat_at_least_two⦄)⦄).0
-            (∣ (r, out_eq e) ∣₁)))
-
-    -- If `discr a b` is a square, `QuadraticAlgebra K a b` is not a field.
-    pub not-IsField_of_IsSquare-discr :
-        ⦃h' : NeZero (#⟨ K ⟩ 2)⦄ {a b : K} (h : IsSquare (discr a b))
-        → ¬ IsField (QuadraticAlgebra K a b)
-    not-IsField_of_IsSquare-discr {a} {b} h =
-        let instance j = of_nat_at_least_two {R = K} {n = 2} in
-        let instance k = invertible_of_nonzero (two-ne-zero {α = K}) in
-        obtain (exists_sq-eq_iff_IsSquare-discr.1 h) λ r hr f.
-          let instance l = IsField.to_field f in
-          let e : ⟦ norm {a = a} {b = b} ⟧ (record { re = r; im = - 𝟙 }) ≡ 𝟘 =
-            rw norm_def (field_simp (in_field' K ⨾ hr) (reify terms) found tt) in
-          zero-not_mem-non_zero_divisors (
-            subst (λ x. x ∈ K ⁰) e
-              (norm-mem-non_zero_divisors_iff.1 (
-                mem-non_zero_divisors_iff_ne-zero.1
-                  λ p. one-ne-zero ⦃h = NeZero.one⦄ (neg-eq-zero.0 (ext_iff.0 p).1))))
-
-    -- If `# 2 ≢ 𝟘` in the field `K`, `QuadraticAlgebra K a b` is a field iff
-    -- `discr a b` is not a square.
-    pub IsField-iff_not-IsSquare-discr : ⦃h : NeZero (#⟨ K ⟩ 2)⦄ {a b : K}
-        → IsField (QuadraticAlgebra K a b) ↔ ¬ IsSquare (discr a b)
-    IsField-iff_not-IsSquare-discr ⦃h⦄ {a} {b} = (λ hf hs. not-IsField_of_IsSquare-discr hs hf,
-        λ h. go ⦃f = fact_forall_ne_hpow ⦃hab = Fact.mk (enc h)⦄⦄)
-      where
-        go : ⦃f : Fact (∀ᵖ λ (r : K). r ^ₙ 2 ≢ᵖ a + b * r)⦄ → IsField (QuadraticAlgebra K a b)
-        go = Field.to_is_field _
+pub from QuadraticAlgebra.Int use
+    algebra_int_rat_cast as QuadraticAlgebra-Int-algebra_int_rat_cast,
+    is_scalar_tower as QuadraticAlgebra-Int-is_scalar_tower,
+    faithful_smul_int_rat_cast as QuadraticAlgebra-Int-faithful_smul_int_rat_cast,
+    is_localization_int_algebra as QuadraticAlgebra-Int-is_localization_int_algebra,
+    is_fraction_ring_int_rat_cast as QuadraticAlgebra-Int-is_fraction_ring_int_rat_cast,
+    is_domain_int as QuadraticAlgebra-Int-is_domain_int
 
 -- ── rulesets
-pub ruleset simps = (QuadraticAlgebra.im-alg_equiv_ediv_emod_apply,
-    QuadraticAlgebra.alg_equiv_discr_zero-im, QuadraticAlgebra.alg_equiv_discr_zero-re,
-    QuadraticAlgebra.alg_equiv_discr_zero_symm_re, QuadraticAlgebra.alg_equiv_discr_zero-add-smul,
-    QuadraticAlgebra.re-alg_equiv_ediv_emod_symm_apply,
-    QuadraticAlgebra.alg_equiv_discr_zero_symm_im, QuadraticAlgebra.re-alg_equiv_ediv_emod_apply,
-    QuadraticAlgebra.im-alg_equiv_ediv_emod_symm_apply, QuadraticAlgebra.discr-algebra_map,
-    QuadraticAlgebra.alg_equiv_ediv_emod-omega, QuadraticAlgebra.alg_equiv_discr_zero_symm_add-smul)
-
-pub ruleset unmarked = (QuadraticAlgebra.fact_forall_ne_hpow)
+pub ruleset simps = (QuadraticAlgebra.Int.norm-algebra_map-eq,
+    QuadraticAlgebra.Int.trace-algebra_map-eq, QuadraticAlgebra.Int.re-algebra_map,
+    QuadraticAlgebra.Int.im-algebra_map)

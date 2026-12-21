@@ -1,521 +1,196 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topology on the rational numbers
+-- # Additional lemmas about the topology on rational numbers
 --
--- The structure of a metric space on `ℚ` is introduced in this file, induced from `ℝ`.
+-- The structure of a metric space on `ℚ` (`Rat.metric_space`) is introduced elsewhere, induced from
+-- `ℝ`. In this file we prove some properties of this topological space and its one-point
+-- compactification.
+--
+-- ## Main statements
+--
+-- - `Rat.totally_disconnected_space`: `ℚ` is a totally disconnected space;
+--
+-- - `Rat.not-CountablyGenerated-nhds-infty-opc`: the filter of neighborhoods of infinity in
+--   `OnePoint ℚ` is not countably generated.
+--
+-- ## Notation
+--
+-- - ℚ∞ is written in comments for `OnePoint ℚ`
 
-from mathlib.Algebra.Algebra.Rat use
-    DivisionRing-to_rat_algebra, DivisionSemiring-to_nn_rat_algebra,
-    RingHomClass-to_linear_map_class_nn_rat
-use mathlib.Algebra.Algebra.Rat.RingHomClass
-from mathlib.Algebra.Arithmetic.Rat use
-    has_add, has_int_cast, has_le, has_nat_cast, has_neg, has_sub, ℚ
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Rat use NnRat-has_inv, NnRat-semifield, Rat-field
-from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
-from mathlib.Algebra.Order.Archimedean.Basic use exists_Rat_btwn
-from mathlib.Algebra.Order.Group.Abs use abs-abs-sub-abs-le-abs-sub, abs-sub-le
-from mathlib.Algebra.Order.Nonneg.Basic use Nonneg-semiring
-use mathlib.Algebra.Order.Nonneg.Basic.Nonneg
-from mathlib.Algebra.Order.Nonneg.Field use Nonneg-division_semiring
-from mathlib.Algebra.Order.Nonneg.Ring use Nonneg-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.NnRat use NnRat-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Rat use Rat-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use
-    Rat-add_left_mono, Rat-lattice, Rat-linear_order, Rat-partial_order, Rat-preorder,
-    Rat-semilattice_sup
-from mathlib.Algebra.Ring.Action.Rat use NnRat-distrib_smul
-from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring, Rat-comm_semiring, Rat-semiring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Algebra.Arithmetic.Rat use has_lt, has_nat_cast, ℚ
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-linear_order
+from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Rat use ℚ_coded
-from mathlib.Base.Rat.Fraction use Frac-coded
 from mathlib.Base.Real use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-coded, NnReal-has_smul_nn_rat, ℝ≥0
 from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-division_ring,
-    Real-field, Real-has_add, Real-has_le, Real-has_lt, Real-has_mul, Real-has_one,
-    Real-has_rat_cast, Real-has_sub, Real-has_zero, Real-is_ordered_add_monoid,
-    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-partial_order, Real-preorder,
-    Real-ring, Real-semiring, Real-zero_le_one_class, ℝ, 𝟘ℝ
+    Real-field, Real-has_lt, Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order,
+    Real-preorder, Real-semiring, ℝ
 from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Data.NnRat.Defs use
-    NnRat-comm_semiring, NnRat-has_sub, NnRat-linear_order, Rat-pos_mul_mono
-from mathlib.Data.Rat.Defs use Rat-add_group, Rat-monoid
-from mathlib.Data.Rat.Init use
-    NnRat, NnRat-coded, NnRat-unwrap-cast, NnRat-wrap-cast, Rat-has_nn_rat_cast, ℚ≥0, ℚ≥0↑
-from mathlib.Order.Filter.Cofinite use cofinite
-from mathlib.Order.Filter.Defs use Filter, Filter-coded, Filter-inf_set, Filter-partial_order
-from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_ici
-use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.NumberTheory.Real.Irrational use Irrationalᵖ, exists_Irrational_btwn
+use mathlib.NumberTheory.Real.Irrational.Irrational
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.CountablyGenerated use
+    Filter-comap-is_countably_generated, Filter-inf-is_countably_generated
+use mathlib.Order.Interval.Set.OrdConnected.OrdConnected
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-to_module, Algebra-to_smul, CommRing-to_non_unital_comm_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionRing-to_rat_cast, DivisionRing-to_ring,
-    DivisionSemiring-to_nn_rat_cast, DivisionSemiring-to_semiring, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid,
-    IsOrderedRing-to_pos_mul_mono, IsScalarTower, IsStrictOrderedRing-to_char_zero,
+    DivisionRing-to_rat_cast, Field-to_division_ring, Field-to_semifield,
     IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    IsStrictOrderedRing-to_zero_le_one_class, Module-to_distrib_mul_action, Monoid-to_semigroup,
-    MulAction, MulAction-to_semigroup_action, MulZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalRingHomClass-to_mul_hom_class, PosMulStrictMono-to_pos_mul_mono, Rat-zero_le_one_class,
-    Real-archimedean, Real-conditionally_complete_linear_order, Real-floor_ring,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
-    RingHom-ring_hom_class, RingHomClass-to_non_unital_ring_hom_class, SMulZeroClass-to_smul,
-    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, abs, abs-sub_comm, abs-zero, mul_nonneg,
-    mul_zero_class_of_semiring, neg-sub-neg, sub_self, zero-lt-one, ℕ↑, ℤ↑, #◌, ∣◌∣
+    LinearOrderedSemiField-to_densely_ordered, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    Nat-is_strict_ordered_ring, Nat-semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-conditionally_complete_linear_order,
+    mul_zero_class_of_semiring, #◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, Subtype, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, dec, fun_ext, in_and, in_eq, law, refl, subst, sym,
-    ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℤ, ℤ_coded, →_encodes,
-    ↔_trans, ⇑, ⇓, ∃_encodes, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere,
-    -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    El-encodes, U-coded, dec, in_and, in_ex, in_refl, in_right, obtain, or_elim, out_not,
+    suppose_not, Π_encodes, Σ_coded, ∅, ≡_mere, ⊥_mere, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice,
-    Lattice-to_semilattice_inf, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_max, Set, Set-Unwrap-cast, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_inter, Set-has_membership,
-    Set-wrap-cast, Subtype-coded, Subtype-partial_order, distrib_lattice_of_linear_order,
-    le-sup_right, le_trans, lt_of_le_of_lt, smul_of_mul
-from mathlib.Topology.Algebra.Group.Defs use
-    ContinuousSub, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_sub
-use mathlib.Topology.Algebra.Group.Defs.ContinuousSub
-from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use
-    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-from mathlib.Topology.Algebra.Monoid use
-    ContinuousMul-to_continuous_smul, continuous_add-induced, continuous_mul-induced
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Algebra.MulAction.ContinuousSMul
-from mathlib.Topology.Algebra.Order.Field use
-    IsStrictOrderedRing-to_continuous_inv₀, IsStrictOrderedRing-to_is_topological_division_ring
-use mathlib.Topology.Algebra.Order.Field.IsStrictOrderedRing
-from mathlib.Topology.Algebra.Ring.Basic use
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring, IsTopologicalSemiring-to_continuous_mul
-from mathlib.Topology.Algebra.Ring.Real use Real-is_topological_ring
-from mathlib.Topology.Bornology.Basic use cobounded
-from mathlib.Topology.Compactness.Compact use Int-noncompact_space
-use mathlib.Topology.Compactness.Compact.IsClosedEmbedding
-from mathlib.Topology.Constructions use continuous-Subtype-val
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space, continuous-snd
-from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
-from mathlib.Topology.Defs.Filter use NoncompactSpace
-from mathlib.Topology.Defs.Induced use IsClosedEmbedding, IsEmbedding
-from mathlib.Topology.DenseEmbedding use IsDenseEmbedding
+    ConditionallyCompletePartialOrderSup-to_partial_order, Nat-inhabited, Nat-partial_order,
+    Nat-preorder, PartialOrder-to_preorder, Set, Set-coded, Set-has_compl, Set-has_empty_collection,
+    Set-has_insert, Set-has_membership, le_of_lt, lt-or-gt_of_ne, nonempty_of_inhabited, ◌ᶜ
+from mathlib.Prelude.Topology use
+    Dense, EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, Eventuallyᵖ,
+    Filter-at_top_ne_bot, Filter-has_inf, FirstCountableTopology,
+    FirstCountableTopology-nhds_generated_countable, IsCompact, MetricSpace-to_emetric_space, NeBot,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-first_countable_topology, PseudoMetrizableSpace-regular_space,
+    Real-metric_space, Real-order_topology, SecondCountableTopology,
+    TopologicalSpace-SecondCountableTopology-to_first_countable_topology,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, at_top,
+    cocompact, interior, interior-eq-empty_iff_Dense-compl, nhds-basis_opens, 𝓝◌
+from mathlib.Topology.Compactification.OnePoint.Basic use
+    OnePoint, OnePoint-coded, OnePoint-topological_space
+use mathlib.Topology.Compactification.OnePoint.Basic.OnePoint
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpace
+use mathlib.Topology.Connected.TotallyDisconnected.IsTotallyDisconnected
+use mathlib.Topology.Connected.TotallyDisconnected.TotallyDisconnectedSpace
+use mathlib.Topology.ContinuousOn.Continuous
 use mathlib.Topology.DenseEmbedding.IsDenseEmbedding
-from mathlib.Topology.Instances.Int use Int-has_dist
-from mathlib.Topology.Instances.Nat use Nat-has_dist
-from mathlib.Topology.MetricSpace.Basic use Real-metric_space, Subtype-metric_space
-use mathlib.Topology.MetricSpace.Basic.MetricSpace
-use mathlib.Topology.MetricSpace.Basic.Subtype
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    Dist-dist, PseudoMetricSpace, PseudoMetricSpace-edist, PseudoMetricSpace-to_bornology,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_nndist, PseudoMetricSpace-to_uniform_space,
-    Real-pseudo_metric_space, dist, dist_nonneg', nndist
-from mathlib.Topology.MetricSpace.Pseudo.Lemmas use Real-order_topology
-from mathlib.Topology.Order.Basic use
-    OrderTopology, OrderTopology-to_order_closed_topology, induced-OrderTopology,
-    order_topology_of_ord_connected
-from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
-from mathlib.Topology.Order.Defs use
-    Int-discrete_topology, Int-topological_space, Nat-discrete_topology, Nat-topological_space
-from mathlib.Topology.UniformSpace.Basic use
-    Int-uniform_space, Nat-uniform_space, Prod-uniform_space
-use mathlib.Topology.UniformSpace.Basic.UniformSpace
-from mathlib.Topology.UniformSpace.Cauchy use TotallyBounded
-from mathlib.Topology.UniformSpace.Defs use
-    IsUniformEmbedding, UniformContinuous, UniformSpace-to_topological_space,
-    UniformSpace-uniformity, uniformity, 𝓤◌
-from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
-use mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, fst', snd
-  pub from mathlib.Topology.Continuous.Continuous use comp', const, id'
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
-  pub from mathlib.Topology.Order.OrderClosed.Continuous use max
+use mathlib.Topology.DenseEmbedding.IsDenseInducing
+from mathlib.Topology.Instances.Rat use Rat-metric_space
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.Separation.Regular use r1_space_of_regular_space
+mod Dense where
+  pub from mathlib.Topology.Closure.Dense use inter-IsOpen-Nonempty
+  pub from mathlib.Topology.Instances.Irrational.Dense use irrational
 
 mod Filter where
-  pub from mathlib.Order.Filter.Cofinite.Filter use comap-cofinite-le
-  pub from mathlib.Order.Filter.Defs.Filter use comap
-  pub from mathlib.Order.Filter.Map.Filter use comap_mono, mem-comap_iff_compl
+  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Filter use exists_seq-Tendsto
+  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
+      IsCountablyGenerated, comap-is_countably_generated, inf-is_countably_generated
+  pub from mathlib.Order.Filter.Tendsto.Filter use tendsto-inf
+  pub from mathlib.Topology.Separation.Basic.Filter use coclosed_compact-eq-cocompact
 
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, eq-bi_inf
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use NeBot-iff, inf
+    pub from mathlib.Topology.Compactness.Compact.Filter.HasBasis use cocompact
 
-pub mod Int where
-  pub from mathlib.Topology.Instances.Int.Int use Pairwise-one-le-dist, dist-cast_real
-
-mod IsUniformEmbedding where
-  pub from mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding use is_uniform_inducing
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformEmbedding use
-      comap, is_dense_embedding
-
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Basic.Metric use
-      IsClosedEmbedding-of_Pairwise-le-dist, IsUniformEmbedding-bot_of_Pairwise-le-dist
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      UniformContinuous-iff, uniformity-basis-dist
-
-pub mod Nat where
-  pub from mathlib.Topology.Instances.Nat.Nat use Pairwise-one-le-dist, dist-cast_real
-
-pub mod NnRat where
-  pub from mathlib.Algebra.Field.Defs.NnRat use smul_def
-  pub from mathlib.Algebra.Module.Rat.NnRat use cast-smul-eq-nnqsmul
-  pub from mathlib.Algebra.Order.Nonneg.Field.NnRat use cast_nonneg
-  pub from mathlib.Data.Rat.Init.NnRat use cast
-
-mod NnReal where
-  pub from mathlib.Topology.UniformSpace.Real.NnReal use Continuous-coe
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
-
-mod PseudoMetricSpace where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.PseudoMetricSpace use
-      induced-compl-image-mem-cobounded
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace use
-      cobounded-sets, dist_comm, dist_self, dist_triangle, edist-dist, uniformity-dist
+mod IsPreconnected where
+  pub from mathlib.Topology.Connected.Basic.IsPreconnected use image
+  pub from mathlib.Topology.Order.IntermediateValue.IsPreconnected use iff_OrdConnected
 
 pub mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-Injective, cast-add
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-neg
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-abs, cast-lt, preimage-cast-Icc
-  pub from mathlib.Topology.Algebra.Order.Archimedean.Rat use DenseRange-cast
-
-mod Real where
-  pub from mathlib.Topology.Algebra.Ring.Real.Real use UniformContinuous-add
-  pub from mathlib.Topology.MetricSpace.Basic.Real use metric_space
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-lt
+  pub from mathlib.Topology.Instances.Rat.Rat use Continuous-coe_real, IsDenseEmbedding-coe_real
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioo
+  pub from mathlib.Data.Set.Basic.Set use inter_comm
+  pub from mathlib.Data.Set.Image.Set use image-subset-range
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use insert
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold
+
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually
+  pub from mathlib.Topology.Compactness.Compact.Tendsto use IsCompact-insert-range
 
 mod TopologicalSpace where
-  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpenᵖ
-  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use induced
-
-mod TotallyBounded where
-  pub from mathlib.Topology.MetricSpace.Bounded.TotallyBounded use icc
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.TotallyBounded use preimage
-
-mod UniformContinuous where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformContinuous use comap, continuous, prod_map
-  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp
+  pub mod SecondCountableTopology where
+    pub from mathlib.Topology.Bases.TopologicalSpace.SecondCountableTopology use
+        to_first_countable_topology
 
 pub mod Rat where
-  pub metric_space-dist_nonneg : (a b : ℚ) → 𝟘ℝ ≤ ∣ ℚ↑ a - ℚ↑ b ∣
-  metric_space-dist_nonneg a b =
-      dist_nonneg' {x = ℚ↑ a} {y = ℚ↑ b} (λ (x y : ℝ). ∣ x - y ∣)
-        (λ _. simp (sub_self {G = ℝ} _, abs-zero)) abs-sub_comm abs-sub-le
+  pub interior-IsCompact-eq-empty : {s : Set ℚ} (hs : IsCompact s) → interior s ≡ ∅
+  unfolding Irrationalᵖ
+  interior-IsCompact-eq-empty hs =
+      IsDenseInducing.interior-IsCompact-eq-empty
+        (IsDenseEmbedding.is_dense_inducing IsDenseEmbedding-coe_real) Dense.irrational hs
 
-  pub metric_space-eq_of_dist-eq-zero : (x y : ℚ) → ∣ ℚ↑ x - ℚ↑ y ∣ ≡ 𝟘ℝ → x ≐ y
-  unfolding dist
-  metric_space-eq_of_dist-eq-zero =
-      MetricSpace.induced-eq_of_dist-eq-zero ℚ↑ cast-Injective Real.metric_space
+  pub Dense-compl-IsCompact : {s : Set ℚ} (hs : IsCompact s) → Dense (s ᶜ)
+  Dense-compl-IsCompact hs = interior-eq-empty_iff_Dense-compl.0 (interior-IsCompact-eq-empty hs)
 
-  instance abbrev pub metric_space : MetricSpace ℚ
-  metric_space = record {
-    to_pseudo_metric_space = record {
-      to_dist = record { dist = λ a a'. Dist-dist (ℚ↑ {R = ℝ} a) (ℚ↑ a') };
-      dist_self' = unfold dist in λ x. in_eq (PseudoMetricSpace.dist_self (ℚ↑ {R = ℝ} x));
-      dist_comm' =
-          unfold dist in λ x x'. in_eq (PseudoMetricSpace.dist_comm (ℚ↑ {R = ℝ} x) (ℚ↑ x'));
-      dist_triangle' =
-          unfold dist in
-          λ x x' x''. PseudoMetricSpace.dist_triangle (ℚ↑ {R = ℝ} x) (ℚ↑ x') (ℚ↑ x'');
-      edist = λ a a'. PseudoMetricSpace-edist (ℚ↑ {R = ℝ} a) (ℚ↑ a');
-      edist_dist' =
-          unfold dist in λ x x'. in_eq (PseudoMetricSpace.edist-dist (ℚ↑ {R = ℝ} x) (ℚ↑ x'));
-      to_uniform_space = record {
-        to_topological_space = TopologicalSpace.induced ℚ↑ Real.metric_space.to_topological_space;
-        uniformity = Filter.comap (λ p. (ℚ↑ p.0, ℚ↑ p.1)) (𝓤 ℝ);
-        symm' = unfold law in UniformSpace.comap-symm ℚ↑ Real.metric_space.to_uniform_space;
-        comp' = unfold law in UniformSpace.comap-comp ℚ↑ Real.metric_space.to_uniform_space;
-        nhds_eq_comap_uniformity' =
-            unfold law in
-            UniformSpace.comap-nhds-eq-comap-uniformity ℚ↑ Real.metric_space.to_uniform_space;
-      };
-      uniformity_dist' =
-          unfold Set uniformity ◌∈ᵖ◌ dist in
-          in_eq (Filter.HasBasis.eq-bi_inf
-            (Filter.HasBasis.comap (λ p. (ℚ↑ p.0, ℚ↑ p.1)) (Metric.uniformity-basis-dist {α = ℝ})));
-      to_bornology = record {
-        cobounded = Filter.comap ℚ↑ (cobounded ℝ);
-        le_cofinite' =
-            unfold law in
-            le_trans
-              (Monotone.unfold (Filter.comap_mono {α = ℚ} {β = ℝ} {m = ℚ↑}) (cobounded ℝ) cofinite
-                Real.metric_space.le_cofinite')
-              (Filter.comap-cofinite-le ℚ↑);
-      };
-      cobounded_sets' =
-          unfold ◌∈ᵖ◌ dist in
-          in_eq (
-            Set.ext λ s. ↔_trans (Filter.mem-comap_iff_compl {f = ℚ↑} {l = cobounded ℝ} {s = s}) (
-              PseudoMetricSpace.induced-compl-image-mem-cobounded ℚ↑
-                Real.metric_space.to_pseudo_metric_space s));
-    };
-    eq_of_dist_eq_zero' = unfold dist in metric_space-eq_of_dist-eq-zero;
-  }
+  instance pub cocompact_inf_nhds_ne_bot : {p : ℚ} → NeBot (cocompact ℚ ⊓ 𝓝 p)
+  cocompact_inf_nhds_ne_bot {p} =
+      (Filter.HasBasis.NeBot-iff
+          (Filter.HasBasis.inf Filter.HasBasis.cocompact (nhds-basis_opens p))).1
+        λ i h. rw (Set.inter_comm (i.0 ᶜ)) (
+          Dense.inter-IsOpen-Nonempty (Dense-compl-IsCompact (h ⬝₀)) i.1 (h ⬝₁ ⬝₁)
+            (Set.Nonempty.fold (∣ (p, h ⬝₁ ⬝₀) ∣₁)))
 
-  pub dist-eq : (x y : ℚ) → dist x y ≡ ∣ ℚ↑ x - ℚ↑ y ∣
-  unfolding dist
-  dist-eq x y = refl
+  pub not-CountablyGenerated-cocompact : ¬ Filter.IsCountablyGenerated (cocompact ℚ)
+  unfolding Eventuallyᵖ Set Set.insert Set.range ◌∈ᵖ◌
+  not-CountablyGenerated-cocompact = λ H.
+      obtain
+        (Filter.exists_seq-Tendsto (cocompact ℚ ⊓ 𝓝 (# 0))
+          ⦃cgf = Filter.inf-is_countably_generated _ _ ⦃cgf = H⦄⦄)
+        λ x h.
+          let (c, d) = Filter.tendsto-inf.0 h in
+          obtain
+            (Eventually.exists {f = at_top} (
+              Tendsto.eventually c
+                (IsCompact.compl-mem-cocompact (Tendsto.IsCompact-insert-range d))))
+            λ n e. out_not e (in_right (in_ex n in_refl))
 
-  pub dist-cast : (x y : ℚ) → dist (ℚ↑ {R = ℝ} x) (ℚ↑ y) ≡ dist x y
-  unfolding dist
-  dist-cast x y = refl
+  pub not-CountablyGenerated-nhds-infty-opc :
+      ¬ Filter.IsCountablyGenerated (𝓝 (OnePoint.infty {X = ℚ}))
+  not-CountablyGenerated-nhds-infty-opc = λ H. not-CountablyGenerated-cocompact (
+      rw (OnePoint.comap-coe-nhds-infty, Filter.coclosed_compact-eq-cocompact) at
+        (Filter.comap-is_countably_generated (𝓝 OnePoint.infty) ⦃cgl = H⦄ OnePoint.some))
 
-  pub UniformContinuous-coe_real : UniformContinuous (ℚ↑ {R = ℝ})
-  UniformContinuous-coe_real = UniformContinuous.comap
+  pub not-FirstCountableTopology-opc : ¬ FirstCountableTopology (OnePoint ℚ)
+  not-FirstCountableTopology-opc =
+      λ H. not-CountablyGenerated-nhds-infty-opc (H.nhds_generated_countable OnePoint.infty)
 
-  pub IsUniformEmbedding-coe_real : IsUniformEmbedding (ℚ↑ {R = ℝ})
-  IsUniformEmbedding-coe_real = IsUniformEmbedding.comap cast-Injective
+  pub not-SecondCountableTopology-opc : ¬ SecondCountableTopology (OnePoint ℚ)
+  not-SecondCountableTopology-opc = λ H.
+      not-FirstCountableTopology-opc (
+        TopologicalSpace.SecondCountableTopology.to_first_countable_topology (OnePoint ℚ)
+          ⦃sctα = H⦄)
 
-  pub IsDenseEmbedding-coe_real : IsDenseEmbedding (ℚ↑ {R = ℝ})
-  IsDenseEmbedding-coe_real =
-      IsUniformEmbedding.is_dense_embedding IsUniformEmbedding-coe_real DenseRange-cast
-
-  pub IsEmbedding-coe_real : IsEmbedding (ℚ↑ {R = ℝ})
-  IsEmbedding-coe_real = search (IsDenseEmbedding-coe_real, IsDenseEmbedding.is_embedding)
-
-  pub Continuous-coe_real : Continuous (ℚ↑ {R = ℝ})
-  Continuous-coe_real = UniformContinuous.continuous UniformContinuous-coe_real
-
-pub from Rat use metric_space as Rat-metric_space
-
-pub mod Nat where
-  pub dist-cast_rat : (x y : ℕ) → dist (ℕ↑ {R = ℚ} x) (ℕ↑ y) ≡ dist x y
-  dist-cast_rat x y = sym (Rat.dist-cast (ℕ↑ x) (ℕ↑ y)) ∙ dist-cast_real x y
-
-  pub IsUniformEmbedding-coe_rat : IsUniformEmbedding (ℕ↑ {R = ℚ})
-  IsUniformEmbedding-coe_rat =
-      Metric.IsUniformEmbedding-bot_of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        (simp dist-cast_rat Pairwise-one-le-dist)
-
-  pub IsClosedEmbedding-coe_rat : IsClosedEmbedding (ℕ↑ {R = ℚ})
-  IsClosedEmbedding-coe_rat =
-      Metric.IsClosedEmbedding-of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        (simp dist-cast_rat Pairwise-one-le-dist)
-
-pub mod Int where
-  pub dist-cast_rat : (x y : ℤ) → dist (ℤ↑ {R = ℚ} x) (ℤ↑ y) ≡ dist x y
-  dist-cast_rat x y = sym (Rat.dist-cast (ℤ↑ x) (ℤ↑ y)) ∙ dist-cast_real x y
-
-  pub IsUniformEmbedding-coe_rat : IsUniformEmbedding (ℤ↑ {R = ℚ})
-  IsUniformEmbedding-coe_rat =
-      Metric.IsUniformEmbedding-bot_of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        (simp dist-cast_rat Pairwise-one-le-dist)
-
-  pub IsClosedEmbedding-coe_rat : IsClosedEmbedding (ℤ↑ {R = ℚ})
-  IsClosedEmbedding-coe_rat =
-      Metric.IsClosedEmbedding-of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        (simp dist-cast_rat Pairwise-one-le-dist)
-
-pub mod Rat where
-  instance pub noncompact_space : NoncompactSpace ℚ
-  noncompact_space = search (Int.IsClosedEmbedding-coe_rat, IsClosedEmbedding.noncompact_space)
-
-  pub UniformContinuous-add : UniformContinuous λ (p : ℚ × ℚ). p.0 + p.1
-  UniformContinuous-add =
-      (IsUniformInducing.UniformContinuous-iff
-          (IsUniformEmbedding.is_uniform_inducing IsUniformEmbedding-coe_real)).1
-        (simp (cast-add {α = ℝ} _) (
-          UniformContinuous.comp Real.UniformContinuous-add
-            (UniformContinuous.prod_map UniformContinuous-coe_real UniformContinuous-coe_real)))
-
-  pub UniformContinuous-neg : UniformContinuous (-◌ {α = ℚ})
-  unfolding dist
-  UniformContinuous-neg = Metric.UniformContinuous-iff.1 λ ε ε0. ∣ (ε, (ε0,
-      λ a b h.
-        rw (cast-neg {α = ℝ} a, cast-neg {α = ℝ} b, neg-sub-neg {α = ℝ} (ℚ↑ a) (ℚ↑ b),
-            abs-sub_comm {α = ℝ} (ℚ↑ b) (ℚ↑ a))
-          h)) ∣₁
-
-  instance pub is_uniform_add_group : IsUniformAddGroup ℚ
-  is_uniform_add_group =
-      search (UniformContinuous-add, UniformContinuous-neg, IsUniformAddGroup.mk')
-
-  instance pub is_topological_add_group : IsTopologicalAddGroup ℚ
-  is_topological_add_group = IsUniformAddGroup.is_topological_add_group
-
-  instance pub order_topology : OrderTopology ℚ
-  unfolding Set.Ioo Set.Unwrapᵖ ◌∈ᵖ◌
-  order_topology =
-      induced-OrderTopology ℚ↑ (λ x y. cast-lt)
-        λ x y h. ∥∥₁_map (exists_Rat_btwn h) λ (q, hq). (q, in_and hq.0 hq.1)
-
-  pub UniformContinuous-abs : UniformContinuous (abs {α = ℚ})
-  unfolding dist
-  UniformContinuous-abs = Metric.UniformContinuous-iff.1 λ ε ε0. ∣ (ε, (ε0,
-      λ a b h.
-        lt_of_le_of_lt
-          (rw (cast-abs {K = ℝ} a, cast-abs {K = ℝ} b) (abs-abs-sub-abs-le-abs-sub (ℚ↑ a) (ℚ↑ b)))
-          h)) ∣₁
-
-  instance pub is_topological_ring : IsTopologicalRing ℚ
-  is_topological_ring =
-      mathlib.Topology.Algebra.Field.IsTopologicalDivisionRing-to_is_topological_ring
-
-  pub TotallyBounded-Icc : (a b : ℚ) → TotallyBounded (Set.Icc a b)
-  TotallyBounded-Icc a b = rw (← preimage-cast-Icc {K = ℝ} a b) (
-      TotallyBounded.preimage (IsUniformEmbedding.is_uniform_inducing IsUniformEmbedding-coe_real)
-        (TotallyBounded.icc (ℚ↑ a) (ℚ↑ b)))
+  instance pub totally_disconnected_space : TotallyDisconnectedSpace ℚ
+  unfolding Set Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
+  totally_disconnected_space = TotallyDisconnectedSpace.mk (
+      IsTotallyDisconnected.fold λ s _ hs. Set.Subsingleton.fold λ x hx y hy.
+        suppose_not λ H. or_elim (lt-or-gt_of_ne H) (g s hs x hx y hy) (g s hs y hy x hx))
+    where
+      g : (s : Set ℚ) → IsPreconnected s → (x : ℚ) → x ∈ s → (y : ℚ) → y ∈ s → x < y → ⊥
+      g s hs x hx y hy hlt = obtain (exists_Irrational_btwn (cast-lt.1 hlt)) λ (z : ℝ) (hz, (a, b)).
+          Irrational.unfold hz (
+            Set.Subset.unfold (Set.image-subset-range ℚ↑ s) z (
+              Set.Subset.unfold
+                (OrdConnected.out
+                  (IsPreconnected.iff_OrdConnected.0
+                    (IsPreconnected.image hs ℚ↑ (Continuous.continuous_on Continuous-coe_real)))
+                  (Set.mem-image_of_mem ℚ↑ hx) (Set.mem-image_of_mem ℚ↑ hy))
+                z (dec (in_and (le_of_lt a) (le_of_lt b)))))
 
 pub from Rat use
-    noncompact_space as Rat-noncompact_space, is_uniform_add_group as Rat-is_uniform_add_group,
-    is_topological_add_group as Rat-is_topological_add_group, order_topology as Rat-order_topology,
-    is_topological_ring as Rat-is_topological_ring
-
-pub mod NnRat where
-  unfoldable abbrev pub metric_space-cast :
-      (x : Filter (Subtype (λ (q : ℚ). # 0 ≤ᵖ q) × Subtype λ (q : ℚ). # 0 ≤ᵖ q))
-      → Filter (ℚ≥0 × ℚ≥0)
-  unfolding NnRat
-  metric_space-cast x = x
-
-  unfoldable abbrev pub metric_space-cast_filter :
-      (x : Filter (Subtype λ (q : ℚ). # 0 ≤ᵖ q)) → Filter ℚ≥0
-  unfolding NnRat
-  metric_space-cast_filter x = x
-
-  instance abbrev pub metric_space : MetricSpace ℚ≥0
-  metric_space = record {
-    to_pseudo_metric_space = record {
-      to_dist = record { dist = λ a a'. Dist-dist (⇓ a) (⇓ a') };
-      dist_self' = unfold NnRat in P.dist_self';
-      dist_comm' = unfold NnRat in P.dist_comm';
-      dist_triangle' = unfold NnRat in P.dist_triangle';
-      edist = λ a a'. PseudoMetricSpace-edist (⇓ a) (⇓ a');
-      edist_dist' = unfold NnRat in P.edist_dist';
-      to_uniform_space = record {
-        to_topological_space = record {
-          IsOpen =
-              λ a. TopologicalSpace.IsOpenᵖ {X = Subtype λ (q : ℚ). # 0 ≤ᵖ q} (⇑ λ a'. ⇓ a (⇑ a'));
-          is_open_univ' =
-              unfold Set Set.univ in P.to_uniform_space.to_topological_space.is_open_univ';
-          is_open_inter' =
-              unfold NnRat Set in P.to_uniform_space.to_topological_space.is_open_inter';
-          is_open_s_union' =
-              unfold NnRat Set in P.to_uniform_space.to_topological_space.is_open_s_union';
-        };
-        uniformity = metric_space-cast UniformSpace-uniformity;
-        symm' = unfold NnRat in P.to_uniform_space.symm';
-        comp' = unfold NnRat in P.to_uniform_space.comp';
-        nhds_eq_comap_uniformity' =
-            unfold NnRat Set in P.to_uniform_space.nhds_eq_comap_uniformity';
-      };
-      uniformity_dist' = unfold NnRat Set in in_eq PseudoMetricSpace.uniformity-dist;
-      to_bornology = record {
-        cobounded = metric_space-cast_filter (cobounded (Subtype λ q. # 0 ≤ᵖ q));
-        le_cofinite' = unfold NnRat in P.to_bornology.le_cofinite';
-      };
-      cobounded_sets' = unfold NnRat in in_eq PseudoMetricSpace.cobounded-sets;
-    };
-    eq_of_dist_eq_zero' = unfold NnRat in Subtype.metric_space.eq_of_dist_eq_zero';
-  }
-    where
-      P : PseudoMetricSpace (Subtype λ (q : ℚ). # 0 ≤ᵖ q)
-      P = MetricSpace-to_pseudo_metric_space
-
-  pub dist-eq : (p q : ℚ≥0) → dist p q ≡ dist (ℚ≥0↑ {R = ℚ} p) (ℚ≥0↑ q)
-  unfolding dist
-  dist-eq p q = refl
-
-  pub nndist-eq : (p q : ℚ≥0) → nndist p q ≡ nndist (ℚ≥0↑ {R = ℚ} p) (ℚ≥0↑ q)
-  unfolding dist nndist
-  nndist-eq p q = refl
-
-  instance pub is_topological_semiring : IsTopologicalSemiring ℚ≥0
-  unfolding DFunLike.coe NnRat Nonneg.coe_ring_hom Set law
-  is_topological_semiring = record {
-    to_continuous_add =
-        continuous_add-induced
-          ⦃ahF = (RingHomClass.to_linear_map_class_nn_rat
-            ⦃czR = mathlib.Data.NnRat.Defs.NnRat.char_zero⦄).to_add_hom_class⦄
-          (Nonneg.coe_ring_hom {α = ℚ});
-    to_continuous_mul = continuous_mul-induced (Nonneg.coe_ring_hom {α = ℚ});
-  }
-
-  instance pub continuous_sub : ContinuousSub ℚ≥0
-  unfolding NnRat Nonneg.to_nonneg Set
-  continuous_sub = ContinuousSub.mk (
-      Continuous.Subtype-mk
-        (Continuous.max
-          (Continuous.fun-sub
-            (Continuous.comp' continuous-Subtype-val (Continuous.fst Continuous.id'))
-            (Continuous.comp' continuous-Subtype-val (Continuous.snd Continuous.id')))
-          Continuous.const)
-        λ p. le-sup_right)
-
-  instance pub order_topology : OrderTopology ℚ≥0
-  unfolding NnRat Set Set.Ici ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  order_topology = order_topology_of_ord_connected
-
-  instance pub continuous_inv₀ : ContinuousInv₀ ℚ≥0
-  continuous_inv₀ = IsStrictOrderedRing.to_continuous_inv₀
-
-  instance pub continuous_smul_rat_real : ContinuousSMul ℚ ℝ
-  continuous_smul_rat_real =
-      ContinuousSMul.mk
-        (Continuous.fun-smul (Continuous.fst' Continuous.induced_dom) continuous-snd)
-
-  instance pub continuous_smul {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃actR : MulAction ℚ R⦄
-      ⦃actR' : MulAction ℚ≥0 R⦄ ⦃stR : IsScalarTower ℚ≥0 ℚ R⦄ ⦃csmR : ContinuousSMul ℚ R⦄
-      → ContinuousSMul ℚ≥0 R
-  unfolding NnRat Set
-  continuous_smul {R} = ContinuousSMul.mk (
-      subst Continuous (fun_ext λ (p : ℚ≥0 × R). cast-smul-eq-nnqsmul ℚ p.0 p.1) (
-        Continuous.fun-smul
-          (Continuous.comp' {g = cast} Continuous.induced_dom (Continuous.fst Continuous.id'))
-          (Continuous.snd Continuous.id')))
-
-  instance pub continuous_smul_nn_real : ContinuousSMul ℚ≥0 ℝ≥0
-  unfolding NnReal.mk NnReal.to_real Set
-  continuous_smul_nn_real = ContinuousSMul.mk (
-      Continuous.Subtype-mk
-        (Continuous.fun-smul (Continuous.fst Continuous.id')
-          (Continuous.comp' NnReal.Continuous-coe (Continuous.snd Continuous.id')))
-        λ p. rw smul_def (mul_nonneg (cast_nonneg p.0) (dec p.1.1)))
-
-pub from NnRat use
-    metric_space as NnRat-metric_space, is_topological_semiring as NnRat-is_topological_semiring,
-    continuous_sub as NnRat-continuous_sub, order_topology as NnRat-order_topology,
-    continuous_inv₀ as NnRat-continuous_inv₀,
-    continuous_smul_rat_real as NnRat-continuous_smul_rat_real,
-    continuous_smul as NnRat-continuous_smul,
-    continuous_smul_nn_real as NnRat-continuous_smul_nn_real
-
-pub ruleset simps = (Rat.dist-cast)
+    cocompact_inf_nhds_ne_bot as Rat-cocompact_inf_nhds_ne_bot,
+    totally_disconnected_space as Rat-totally_disconnected_space

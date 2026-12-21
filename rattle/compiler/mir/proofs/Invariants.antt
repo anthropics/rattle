@@ -1,17 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Walk
-pub mod Raw
-pub mod Pending
-pub mod Parts
-pub mod List
-pub mod Generics
-pub from Rattle.mir.crate.invariants.Generics {𝓁} use generics-constant_at
-pub from Rattle.mir.crate.invariants.List {𝓁} use
-    list-impl-fmt-Debug-for-List-a-T-fmt, list-write_slice
-pub from Rattle.mir.crate.invariants.Parts {𝓁} use parts-impl-Fields-a-take
-pub from Rattle.mir.crate.invariants.Pending {𝓁} use pending-impl-Pending-a-are_sound
-pub from Rattle.mir.crate.invariants.Raw {𝓁} use raw-impl-RawList-a-check_all
-pub from Rattle.mir.crate.invariants.Walk {𝓁} use walk-impl-BodyList-a-T-pop_filled
+from RattleGenerated.Prelude use ThisTarget
+mod Generics {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.mir.crate.given {𝓁} as goal
+from Rattle.mir.specs.Meaning use term_of
+from native.List use get_elem?, length
+from std.List use map
+from std.Path use ◌≡◌
+
+abbrev pub generics-constant_at : goal.generics-constant_at-given {0}
+generics-constant_at = record {
+  loop-terms = λ now.
+      get_elem? (map term_of now.args.terms) now.args.position
+      ≡ get_elem? (map term_of now.terms) now.position;
+  loop-terms-measure = λ now. length now.terms;
+}

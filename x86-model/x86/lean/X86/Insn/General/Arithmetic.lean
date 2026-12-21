@@ -3,9 +3,9 @@
 module
 
 public import X86.Insn.General.FlagChange
-public import X86.Insn.General.Decimal
+public import X86.Arith.Crypto.Galois
 
-/-! Binary and decimal arithmetic, logic and comparison. -/
+/-! Bit tests, scans, counts and fields, SETcc and CRC32. -/
 
 @[expose] public section
 namespace X86.Insn
@@ -13,112 +13,109 @@ open Sem
 
 variable {n : Nat} {size : Size}
 
-def logicFlags (x : Bits n) : FlagChange :=
-  .leaving (fun f => { resultFlags x f with cf := false, of := false }) [.af] .logic [x]
+def setBitTestFlags (bit : Bool) : Sem Unit := do
+  setFlag .cf bit
+  undefine .bitTest [Bits.ofBool 1 bit] [.pf, .af, .sf, .of]
+  whenShown .bitTestFreesZero do setFlag .zf (← anyBool)
 
-def AluOp.flags (a b x : Bits n) : AluOp → FlagChange
-  | .add => .exact (addFlags a b x)
-  | .sub => .exact (subFlags a b x)
-  | .and | .or | .xor => logicFlags x
+/-- A register holds a signed offset into a bit string; a constant stays inside one word. -/
+def bitOffset : RegImm size → Sem (Bits 64)
+  | .imm v => pure (Bits.ofNat 64 (v.toNat % size.bits))
+  | .reg r => do return Bits.sext 64 (← readReg r)
 
-def comparePair (p : TwoOperands size) : Sem Unit := do
-  let a ← p.left.read
-  let b ← p.readRight
-  setFlags (compareFlags a b)
+/-- The word of memory that holds bit `k`. It may be just one byte. -/
+def bitAddress (size : Size) (k : Bits 64) (a : Address) : Sem (Size × Address) := do
+  let accessed := if ← shows .bitTestByteAccess then Size.b8 else size
+  let bytes := Bits.sshiftRight k 3 &&& -Bits.ofNat 64 accessed.bytes
+  pure (accessed, { a with disp := a.disp + bytes })
 
-def testPair (left : RegMem size) (right : RegImm size) : Sem Unit := do
-  (logicFlags ((← left.read) &&& (← right.read))).write
+def readBit (k : Bits 64) : RegMem size → Sem Bool
+  | .reg r => do return (← readReg r).bit (k.toNat % size.bits)
+  | .mem a => do
+    let (width, word) ← bitAddress size k a
+    pure ((← readMem width word).bit (k.toNat % width.bits))
 
-/-- The operands are read even if the condition fails. APX 3.1.3.2.1. -/
-def Guard.over (g : Guard) (comparison : Sem Unit) : Sem Unit := do
-  let holds := g.cond.holds (← regs).flags
-  comparison
-  when (!holds) (setFlags fun f =>
-    { f with of := g.of, sf := g.sf, zf := g.zf, cf := g.cf, pf := g.cf, af := false })
+def BtOp.inWord (op : BtOp) (k : Bits 64) (size : Size) (word : RmwDest size) : Sem Bool := do
+  let i := k.toNat % size.bits
+  word.flagsFirst fun a => setBitTestFlags (a.bit i)
+  pure ((← word.modify fun a => op.apply a i).bit i)
 
-def productFlags (u : ChipResult) (a b : Bits n) (overflows : Bool) : FlagChange :=
-  .leaving (fun f => { f with cf := overflows, of := overflows })
-    [.pf, .af, .zf, .sf] u [a, b]
+def BtOp.run (op : BtOp) (k : Bits 64) : RmwDest size → Sem Bool
+  | .reg r => op.inWord k size (.reg r)
+  | .mem lock a => do
+    let (width, word) ← bitAddress size k a
+    op.inWord k width (.mem lock word)
 
-def lowProduct (effect : FlagEffect) (a b : Bits n) : Sem (Bits n) := do
-  let product := Sign.signed.product a b
-  effect.write (productFlags .imul a b (Sign.signed.overflows n product))
-  pure (Bits.slice product 0 n)
+/-- A zero source usually leaves `dst` alone. -/
+def writeIndex (start : Half) (size : Size) (dst : Gpr) (x : Bits size.bits) : Sem Unit := do
+  let old ← readGpr size dst
+  if x.toNat == 0 then do
+    whenShownIf .zeroScanClearsUpperHalf (size == .b32) (writeGpr size dst old)
+  else writeGpr size dst (Bits.ofNat size.bits (start.firstSet x))
 
-/-- The upper half of a product or dividend. -/
-def upperHalf : (size : Size) → Reg size
-  | .b8 => .high .ah
-  | _ => .low .rdx
+/-- Intel usually clears the flags other than ZF, but chips and SDM 2A BSF differ on PF. -/
+def setScanFlags (u : ChipResult) (x : Bits n) : Sem Unit := do
+  let empty := x.toNat == 0
+  setFlag .zf empty
+  if ← quirk .scanFreesFlags then undefine u [x] [.cf, .pf, .af, .sf, .of]
+  else unlessShown .scanKeepsFlags do
+    setOnlyFlag .zf empty
+    undefine u [x] [.pf]
 
-def Arithmetic.run : Arithmetic → Sem Unit
-  | .alu op _ operands effect => do
-    let b ← operands.readSource
-    operands.dest.modifyWithFlags (fun a => op.apply a b) fun a x => effect.write (op.flags a b x)
-  | .withCarry op _ operands => do
-    let carry := (← regs).flags.cf
-    let b ← operands.readSource
-    let a ← operands.dest.modify fun a => op.apply carry a b
-    setFlags fun f => op.flags a b (op.apply carry a b) f
-  | .adx op size dst src => do
-    let flags := (← regs).flags
-    let a ← readGpr size.size dst.left
-    let b ← src.read
-    let x := CarryOp.adc.apply (op.read flags) a b
-    dst.write size.size x
-    setFlag op.flag (addFlags a b x flags).cf
-  | .unary op _ dst effect =>
-    dst.modifyWithFlags (fun a => op.apply a) fun a x =>
-      effect.write (.exact fun f => op.flags a x f)
-  | .not _ dst => void (dst.modify fun a => ~~~a)
-  | .cmp _ p => comparePair p
-  | .test _ left right => testPair left right
-  | .ccmp guard _ p => guard.over (comparePair p)
-  | .ctest guard _ left right => guard.over (testPair left right)
-  | .mul sign size src effect => do  -- MUL IMUL
-    let a ← readGpr size .rax
-    let b ← src.read
-    let product := sign.product a b
-    writeGpr size .rax (Bits.slice product 0 size.bits)
-    writeReg (upperHalf size) (Bits.slice product size.bits size.bits)
-    effect.write (productFlags (sign.pick .mul .imul) a b (sign.overflows size.bits product))
-  | .imul size dst src effect => do
-    dst.write size.size (← lowProduct effect (← readGpr size.size dst.left) (← src.read))
-  | .imulImm size dst src factor effect => do
-    writeGpr size.size dst (← lowProduct effect (← src.read) factor)
-  | .imulzu dst src factor effect => do writeGprZx dst (← lowProduct effect (← src.read) factor)
-  | .mulx size high low src => do
-    let product := Sign.unsigned.product (← readGpr size.size .rdx) (← src.read)
-    writeGprPair size.size high low product
-  | .div sign size src effect => do  -- DIV IDIV
-    let a := (← readReg (upperHalf size)) ++ (← readGpr size .rax)
-    let b ← src.read
-    let dividend := sign.magnitude (2 * size.bits + 1) a
-    let divisor := sign.magnitude (2 * size.bits + 1) b
-    let quotient := negateIf (sign.negative a != sign.negative b) (dividend / divisor)
-    let remainder := negateIf (sign.negative a) (dividend % divisor)
-    raiseIf (b.toNat == 0 || sign.overflows size.bits quotient) .divideError
-    writeGpr size .rax (Bits.zext size.bits quotient)
-    writeReg (upperHalf size) (Bits.zext size.bits remainder)
-    effect.write (undefinedFlags (sign.pick .div .idiv) [a, Bits.zext (size.bits + size.bits) b])
-  | .asciiAdjust result => do  -- AAA AAS
-    let old ← readGpr .b16 .rax
-    let carry ← result.carries
-    writeGpr .b16 .rax ((← result.digits carry) &&& 0xFF0F#16)
-    setFlags fun f => { f with cf := carry, af := carry }
-    undefine (result.pick .aaa .aas) [old] [.pf, .zf, .sf, .of]
-  | .decimalAdjust result => do  -- DAA DAS
-    let a ← readGpr .b8 .rax
-    let low ← lowDigitCarries
-    let high := 0x99 <ᵇ a.toNat || (← regs).flags.cf
-    let correction := (if low then 0x06#9 else 0#9) + (if high then 0x60#9 else 0#9)
-    let x := result.apply (Bits.zext 9 a) correction
-    writeGpr .b8 .rax (Bits.zext 8 x)
-    setFlags fun f => { resultFlags (Bits.zext 8 x) f with cf := high || Bits.msb x, af := low }
-    undefine (result.pick .daa .das) [a] [.of]
-  | .aam base => do
-    let a ← readGpr .b8 .rax
-    raiseIf (base == 0#8) .divideError
-    setDigits .aam base (a / base) (a % base)
-  | .aad base => do setDigits .aad base 0#8 ((← readReg (.high .ah)) * base + (← readGpr .b8 .rax))
+def writeNat (size : Size) (dst : Gpr) (k : Nat) : Sem Unit :=
+  writeGpr size dst (Bits.ofNat size.bits k)
+
+def BlsOp.undefined : BlsOp → ChipResult
+  | .blsi => .blsi
+  | .blsmsk => .blsmsk
+  | .blsr => .blsr
+
+/-- PF and AF are undefined, and so are the flags in `more`. -/
+def bitFieldFlags (u : ChipResult) (x : Bits n) (carry : Bool) (more : List Flag) : FlagChange :=
+  .leaving (fun f => { resultFlags x f with cf := carry, of := false })
+    (.pf :: .af :: more) u [x]
+
+def writeWithFlags (effect : FlagEffect) (u : ChipResult) (size : Size) (dst : Gpr)
+    (x : Bits size.bits) (carry : Bool) : Sem Unit := do
+  writeGpr size dst x
+  effect.write (bitFieldFlags u x carry [])
+
+def BitOps.run : BitOps → Sem Unit
+  | .bt _ base offset => do setBitTestFlags (← readBit (← bitOffset offset) base)
+  | .bitModify op _ base offset => do setBitTestFlags (← op.run (← bitOffset offset) base)
+  | .scan start size dst src => do  -- BSF BSR
+    let x ← src.read
+    writeIndex start size.size dst x
+    setScanFlags (start.pick .bsf .bsr) x
+  | .countZeros start size dst src effect => do  -- TZCNT LZCNT
+    let x ← src.read
+    writeNat size.size dst (start.zeros x)
+    effect.write (.leaving (fun f => { f with cf := x.toNat == 0, zf := start.zeros x == 0 })
+      [.pf, .af, .sf, .of] (start.pick .tzcnt .lzcnt) [x])
+  | .popcnt size dst src effect => do
+    let x ← src.read
+    writeNat size.size dst (Bits.onePositions x).length
+    effect.write (.exact (Flags.only .zf (x.toNat == 0)))
+  | .bls op size dst src effect => do
+    let x ← src.read
+    writeWithFlags effect op.undefined size.size dst (op.apply x) (op.carry x)
+  | .andn size dst left right effect => do
+    let x := ~~~(← readGpr size.size left) &&& (← right.read)
+    writeWithFlags effect .andn size.size dst x false
+  | .bextr size dst src control effect => do
+    let c ← gpr control
+    let x := lowBits ((← src.read) >>> c.field 0 8) (c.field 8 8)
+    writeGpr size.size dst x
+    effect.write (bitFieldFlags .bextr x false [.sf])
+  | .bzhi size dst src index effect => do
+    let k := (← gpr index).field 0 8
+    writeWithFlags effect .bzhi size.size dst (lowBits (← src.read) k) (size.bits ≤ᵇ k)
+  | .pdep size dst src mask => do
+    writeGpr size.size dst (Bits.pdep (← readGpr size.size src) (← mask.read))
+  | .pext size dst src mask => do
+    writeGpr size.size dst (Bits.pext (← readGpr size.size src) (← mask.read))
+  | .setcc cond dst => do dst.write (Bits.ofBool 8 (cond.holds (← regs).flags))
+  | .setzucc cond dst => do setGpr dst (Bits.ofBool 64 (cond.holds (← regs).flags))
+  | .crc32 _ dst src => do writeGpr .b32 dst (crc32c (← readGpr .b32 dst) (← src.read))
 
 end X86.Insn

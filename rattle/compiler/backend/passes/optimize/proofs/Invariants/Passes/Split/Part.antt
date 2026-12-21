@@ -1,98 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Part {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, ⊤
+mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use operand_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
+from Rattle.mir_optimizer.specs.Locals.Keeping use IsPassedOver, OpenBelow
 from Rattle.mir_optimizer.specs.Locals.Splitting use
-    Each, IsBelow, JobIn, JobNames, added_by, all_numbered, code_for, flattened, numbered, part_in,
-    value_from
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTyped
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
-from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote
-from Rattle.mir_optimizer.specs.Traversal.Writing use texts
-from RattleDenotation.Coroutine use append
+    AreBelow, ArePartsIn, AreShapes, AreShapesIn, CanOpen, Each, Fewer, HaveShapes, HaveVariants,
+    IsRow, Outline, Planned, outlines, parts_in
+from Rattle.mir_optimizer.specs.Terms use IsField, KeepsItems, Learns, count_of
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped
+from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPart use Part
 from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use Local, copy
-from RattleMirOptimizer.Split use assign_each
-from native.List use drop, get_elem?, length
-from std.List use List, map, ◌++◌
-from std.Option use some
+from native.List use length
+from std.List use List
+from std.Option use Option, none
 from std.Path use ◌≡◌
 
-abbrev pub passes-split-part-add_fields : goal.passes-split-part-add_fields-given {0}
-passes-split-part-add_fields = record {
-  types = λ now.
-      ((now.locals.old ++ now.tys) ≡ (now.args.locals.old ++ now.args.tys))
-      × ((now.fields ++ numbered (length now.locals.old) now.tys)
-          ≡ numbered (length now.args.locals.old) now.args.tys);
-}
-
-abbrev pub passes-split-part-assign_each : goal.passes-split-part-assign_each-given {0}
-passes-split-part-assign_each = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Wrote now.args.out.old now.out.old λ written.
-          append written (
-            assign_each (drop index-at now.targets.now)
-              λ offset. value_from now.source.now (index-at + offset))
-          ≡ assign_each now.targets.now (value_from now.source.now);
-}
-
-abbrev pub passes-split-part-copies : goal.passes-split-part-copies-given {0}
-passes-split-part-copies = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (map operand_of now.operands ++ map copy (drop index-at now.locals.now))
-          ≡ map copy now.locals.now;
-}
-
-abbrev pub passes-split-part-impl-Part-by_variant :
-    goal.passes-split-part-impl-Part-by_variant-given {0}
-passes-split-part-impl-Part-by_variant = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. record {
-          same : now.out.old.body ≡ now.args.out.old.body;
-          count : length (texts now.arms) ≡ variant-at;
-          each :
-              Each
-                (λ variant body.
-                  (fields : List Local)
-                  → get_elem? now.self.now.variants variant ≡ some fields
-                  → body ≡ code_for now.job (part_in now.self.now) (part_in now.other.now) variant
-                      fields)
-                (texts now.arms);
-          scoped :
-              (count : ℕ)
-              → IsBelow count (part_in now.self.now)
-              → IsBelow count (part_in now.other.now)
-              → JobNames count now.job
-              → All (IsScoped count) (texts now.arms);
-          tame : (depth : ℕ) → All (IsTame depth) (texts now.arms);
-          typed :
-              (count : ℕ)
-              → JobIn count now.job (part_in now.self.now)
-              → All (IsTyped count) (texts now.arms);
-        };
-}
-
-abbrev pub passes-split-part-impl-Part-new : goal.passes-split-part-impl-Part-new-given {0}
-passes-split-part-impl-Part-new = record {
+abbrev pub passes-split-plan-add_fields : goal.passes-split-plan-add_fields-given {0}
+passes-split-plan-add_fields = record {
   loop-variant = λ now.
       loops.Ranged now.variant-initial
         (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
         λ variant-at.
-          let rest = drop variant-at now.tys.now in
-          ((now.locals.old ++ flattened rest) ≡ (now.args.locals.old ++ added_by now.tys.now))
-          × ((now.variants ++ all_numbered (length now.locals.old) rest)
-              ≡ all_numbered (suc (length now.args.locals.old)) now.tys.now);
+          (count : ℕ)
+          → All (AreTyped count) now.rows
+          → AreTyped count now.args.inside.old
+          → AreTyped count now.inside.old;
+}
+
+abbrev pub passes-split-plan-drop_lacking : goal.passes-split-plan-drop_lacking-given {0}
+passes-split-plan-drop_lacking = record {
+  loop-opened = λ now. record {
+    count : length now.parts.old ≡ length now.args.parts.old;
+    left : OpenBelow (length now.args.parts.old) now.opened.old;
+    fewer : Fewer now.args.parts.old now.parts.old;
+    scoped : (count : ℕ) → AreBelow count now.args.parts.old → AreBelow count now.parts.old;
+    shaped :
+        (shapes : List Outline)
+        → HaveShapes shapes now.args.parts.old
+        → HaveShapes shapes now.parts.old;
+    typed : (count : ℕ) → ArePartsIn count now.args.parts.old → ArePartsIn count now.parts.old;
+    opens :
+        (last : List (Option Part))
+        → Fewer now.parts.old last
+        → All (CanOpen last) now.opened.old
+        → All (CanOpen last) now.args.opened.old;
+  };
+}
+
+abbrev pub passes-split-plan-field_types : goal.passes-split-plan-field_types-given {0}
+passes-split-plan-field_types = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. record {
+          learns :
+              (length now.rows ≡ variant-at)
+              × Learns now.args.terms.old now.terms.old
+                  λ context. Each (IsRow context now.ty) now.rows;
+          items : KeepsItems now.args.terms.old now.terms.old;
+          typed : All (AreTyped (count_of now.terms.old)) now.rows;
+        };
+}
+
+abbrev pub passes-split-plan-find_shape : goal.passes-split-plan-find_shape-given {0}
+passes-split-plan-find_shape = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub passes-split-plan-impl-Plan-new : goal.passes-split-plan-impl-Plan-new-given {0}
+passes-split-plan-impl-Plan-new = record {
+  loop-local = λ now.
+      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
+        now.local
+        λ local-at. record {
+          learns :
+              (length now.parts ≡ local-at)
+              × Learns now.args.terms.old now.terms.old λ context.
+                AreShapes context now.shapes × Planned context now.types now.parts now.locals.old;
+          shaped : HaveVariants now.shapes × HaveShapes (outlines now.shapes) now.parts;
+          scoped :
+              (length now.args.locals.old ≤ length now.locals.old)
+              × AreBelow (length now.locals.old) now.parts;
+          spares : (x : ℕ) → IsPassedOver now.wanted.now x → parts_in now.parts x ≡ none;
+          items : KeepsItems now.args.terms.old now.terms.old;
+          old_types : AreTyped (count_of now.terms.old) now.types;
+          field_types : AreShapesIn (count_of now.terms.old) now.shapes;
+          typed :
+              ArePartsIn (count_of now.terms.old) now.parts
+              × AreTyped (count_of now.terms.old) now.locals.old;
+        };
+}
+
+abbrev pub passes-split-plan-multiplies : goal.passes-split-plan-multiplies-given {0}
+passes-split-plan-multiplies = record {
+  loop-fields = λ now. record {
+    learns : Learns now.args.terms.old now.terms.old λ _. ⊤;
+    items : KeepsItems now.args.terms.old now.terms.old;
+    typed : AreTyped (count_of now.terms.old) now.fields;
+  };
+}
+
+abbrev pub passes-split-plan-variant_types : goal.passes-split-plan-variant_types-given {0}
+passes-split-plan-variant_types = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. record {
+          learns :
+              (length now.row ≡ index-at)
+              × Learns now.args.terms.old now.terms.old
+                  λ context. Each (IsField context now.ty now.variant) now.row;
+          items : KeepsItems now.args.terms.old now.terms.old;
+          typed : AreTyped (count_of now.terms.old) now.row;
+        };
+}
+
+abbrev pub passes-split-plan-weight_of : goal.passes-split-plan-weight_of-given {0}
+passes-split-plan-weight_of = record {
+  loop-_turn = λ now. record {
+    learns : Learns now.args.terms.old now.terms.old λ _. ⊤;
+    items : KeepsItems now.args.terms.old now.terms.old;
+    typed : AreTyped (count_of now.terms.old) now.inside;
+  };
 }

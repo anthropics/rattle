@@ -1,38 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type here needs an associated type to be something that it isn't
+  --> kept.rt:34:1
+   |
+34 | struct OtherType(Reader<Words>);
+   | ^
 
-// The witnesses that a header's types keep have to meet their bindings.
+error: a type here needs an associated type to be something that it isn't
+  --> kept.rt:36:1
+   |
+36 | struct UnknownType<S: Source>(Reader<S>);
+   | ^
 
-trait Source {
-    type Item;
-}
+error: a type here needs an associated type to be something that it isn't
+  --> kept.rt:38:1
+   |
+38 | struct InCondition(Peeked<Text<Words>>);
+   | ^
 
-struct Bytes;
-
-impl Source for Bytes {
-    type Item = u8;
-}
-
-struct Words;
-
-impl Source for Words {
-    type Item = u16;
-}
-
-struct Text<S>(S);
-
-impl<S: Source<Item = u8>> Source for Text<S> {
-    type Item = char;
-}
-
-struct Reader<S: Source<Item = u8>>(S);
-
-struct Peeked<S: Source>(S);
-
-struct Met(Reader<Bytes>, Peeked<Text<Bytes>>);
-
-struct OtherType(Reader<Words>);
-
-struct UnknownType<S: Source>(Reader<S>);
-
-struct InCondition(Peeked<Text<Words>>);
+found 3 errors

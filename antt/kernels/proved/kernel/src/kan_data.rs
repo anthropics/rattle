@@ -1,225 +1,404 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The right sides of the Kan operations at data, and of the eliminator on formal composites, as the proof's rules write them.
+//! The right sides of `coe` and `hcom` at Π, records, extension types, V and composites.
 //!
-//! Nothing here computes. `x` is a node that names the sort and its levels, and `d` the declaration.
+//! `v` is the COE or HCOM, and `ty` its type in head form: of a COE, at the dimension named `z`, which is above all in `v`.
 use crate::line::*;
 use crate::prelude::*;
-use crate::{codes, decl, kan_type};
+use crate::{codes, cof, data, globals};
 
 #[inline(always)]
-pub fn second(x: T) -> usize {
-    (aux(x) % PAIR) as usize
+fn rule_text(g: &G, rule: usize) -> T {
+    kid(globals::find(g, COE, 0), rule)
 }
 
-/// The node of this tag over the kids of `v` from `from` up to `to`.
+/// A text of codes.rs at its arguments.
+pub fn rule(m: &mut M, g: &G, rule: usize, args: &[T]) -> T {
+    let t = rule_text(g, rule);
+    let e = Env {
+        vals: tail(m, args, 0),
+        base: none(),
+        lv: none(),
+    };
+    let v = later(m, &e, t);
+    leave(m, e);
+    v
+}
+
+/// The codomain of a Π, as a function.
+fn family(m: &mut M, pi: T) -> T {
+    let e = enter(m, pi);
+    let t = mk1(m, LAM, 0, kid(text(pi), 1));
+    let f = later(m, &e, t);
+    leave(m, e);
+    f
+}
+
+pub fn coe_pi(m: &mut M, g: &G, v: T, z: u64, ty: T) -> T {
+    let (a, b) = (part(m, ty, 0), family(m, ty));
+    let args = [
+        kid(v, 0),
+        kid(v, 1),
+        line(m, z, a),
+        line(m, z, b),
+        kid(v, 3),
+    ];
+    rule(m, g, codes::COE_PI, &args)
+}
+
+pub fn hcom_pi(m: &mut M, g: &G, v: T, ty: T) -> T {
+    let args = [
+        kid(v, 0),
+        kid(v, 1),
+        family(m, ty),
+        kid(v, 3),
+        kid(v, 4),
+        kid(v, 5),
+    ];
+    rule(m, g, codes::HCOM_PI, &args)
+}
+
+// Records.
+
+/// The field `label` of `v`, along the line `l` as far as `s`.
+fn field(m: &mut M, g: &G, v: T, by_com: bool, label: u64, l: T, s: T) -> T {
+    if tag(v) == COE {
+        let t = mk1(m, PROJ, label, kid(v, 3));
+        return mk4(m, COE, 0, kid(v, 0), s, l, t);
+    }
+    let j = bvar(m, 0);
+    let tube = applied(m, kid(v, 4), j);
+    let tube = mk1(m, PROJ, label, tube);
+    let (tube, cap) = (dim_lam(m, tube), mk1(m, PROJ, label, kid(v, 5)));
+    if by_com {
+        let args = [kid(v, 0), s, l, kid(v, 3), tube, cap];
+        rule(m, g, codes::COM, &args)
+    } else {
+        let a = applied(m, l, s);
+        mk6(m, HCOM, 0, kid(v, 0), s, a, kid(v, 3), tube, cap)
+    }
+}
+
 #[inline(always)]
-pub fn slice(m: &mut M, tag: u8, aux: u64, v: T, from: usize, to: usize) -> T {
-    let mut kids = buffer(m);
-    push_kids(&mut kids, v, from, to);
-    finish(m, tag, aux, kids)
+fn marked(marks: T, k: usize) -> bool {
+    k >= len(marks) || aux(kid(marks, k)) != 0
 }
 
-/// `f` at the innermost variable.
-fn here(m: &mut M, f: T) -> T {
-    let z = bvar(m, 0);
-    applied(m, f, z)
-}
-
-/// `λ z.` a text under the tuple of parameters, along the line `p`.
-fn along(m: &mut M, t: T, lv: T, p: T) -> T {
-    let p = here(m, p);
-    let body = mk3(m, WCLO, 0, t, lv, p);
-    dim_lam(m, body)
-}
-
-fn move_index(m: &mut M, d: T, x: T, r: T, s: T, p: T, indices: T) -> T {
-    let l = along(m, decl::index_type(d, second(x)), kid(x, 0), p);
-    mk4(m, COE, 0, r, s, l, indices)
-}
-
-#[inline(always)]
-fn tcoe(m: &mut M, x: T, r: T, s: T, p: T, indices: T, t: T) -> T {
-    mk6(m, TCOE, aux(x), kid(x, 0), r, s, p, indices, t)
-}
-
-/// The type of the TCOE `v`.
-pub fn land(m: &mut M, d: T, v: T) -> T {
-    let (p, indices) = (
-        applied(m, kid(v, 3), kid(v, 2)),
-        move_index(m, d, v, kid(v, 1), kid(v, 2), kid(v, 3), kid(v, 4)),
-    );
-    mk3(m, DATA1, aux(v), kid(v, 0), p, indices)
-}
-
-/// G4, of the COE `v` along the lines `p` of parameters and `f` of indices.
-pub fn coe_data(m: &mut M, d: T, x: T, v: T, p: T, f: T) -> T {
-    let (r, s) = (kid(v, 0), kid(v, 1));
-    let start = applied(m, f, r);
-    let t = tcoe(m, x, r, s, p, start, kid(v, 3));
-    if decl::ni(d, second(x)) == 0 {
-        return t;
-    }
-    let (z, indices) = (bvar(m, 0), here(m, f));
-    let moved = move_index(m, d, x, z, s, p, indices);
-    let (end, l) = (applied(m, p, s), dim_lam(m, moved));
-    mk6(m, FCOE, aux(x), kid(x, 0), end, r, s, l, t)
-}
-
-/// G6, of the TCOE `v` at the FHCOM `h`.
-pub fn tcoe_fhcom(m: &mut M, d: T, v: T, h: T) -> T {
-    let tube = here(m, kid(h, 4));
-    let tube = tcoe(m, v, kid(v, 1), kid(v, 2), kid(v, 3), kid(v, 4), tube);
-    let cap = tcoe(m, v, kid(v, 1), kid(v, 2), kid(v, 3), kid(v, 4), kid(h, 5));
-    let (ty, tube) = (land(m, d, v), dim_lam(m, tube));
-    mk6(m, FHCOM, 0, kid(h, 0), kid(h, 1), ty, kid(h, 3), tube, cap)
-}
-
-/// G7, of the TCOE `v` at the FCOE `h`.
-pub fn tcoe_fcoe(m: &mut M, d: T, v: T, h: T) -> T {
-    let (r, s, p) = (kid(v, 1), kid(v, 2), kid(v, 3));
-    let (indices, start, end) = (
-        here(m, kid(h, 4)),
-        applied(m, kid(h, 4), kid(h, 2)),
-        applied(m, p, s),
-    );
-    let moved = move_index(m, d, v, r, s, p, indices);
-    let (l, t) = (dim_lam(m, moved), tcoe(m, v, r, s, p, start, kid(h, 5)));
-    mk6(m, FCOE, aux(v), kid(v, 0), end, kid(h, 2), kid(h, 3), l, t)
-}
-
-/// A constructor under a TCOE: its row, its aux, the TUPLE of its fields, and its dimensions as CONS and NIL.
-pub struct Intro {
-    pub row: T,
-    pub con: u64,
-    pub fields: T,
-    pub dims: T,
-}
-
-fn move_fields(m: &mut M, v: T, c: &Intro, y: T) -> T {
-    let l = along(m, decl::fields_type(c.row), kid(v, 0), kid(v, 3));
-    mk4(m, COE, 0, kid(v, 1), y, l, c.fields)
-}
-
-fn stage(m: &mut M, v: T, c: &Intro, y: T) -> T {
-    let fields = move_fields(m, v, c, y);
-    if tag(c.dims) == NIL {
-        return mk1(m, CON1, c.con, fields);
-    }
-    let p = applied(m, kid(v, 3), y);
-    mk4(m, PCON1, c.con, kid(v, 0), p, fields, c.dims)
-}
-
-fn stage_target(m: &mut M, v: T, c: &Intro, y: T) -> T {
-    let (fields, p) = (move_fields(m, v, c, y), applied(m, kid(v, 3), y));
-    mk4(m, WCLO, 0, decl::target(c.row), kid(v, 0), fields, p)
-}
-
-fn con_line(m: &mut M, d: T, v: T, c: &Intro) -> T {
-    let z = bvar(m, 0);
-    let target = stage_target(m, v, c, z);
-    let moved = move_index(m, d, v, z, kid(v, 2), kid(v, 3), target);
-    dim_lam(m, moved)
-}
-
-/// `t`, formally coerced from `y` back to the start.
-fn back(m: &mut M, d: T, v: T, c: &Intro, y: T, t: T) -> T {
-    if decl::ni(d, second(v)) == 0 {
-        return t;
-    }
-    let (end, l) = (applied(m, kid(v, 3), kid(v, 2)), con_line(m, d, v, c));
-    mk6(m, FCOE, aux(v), kid(v, 0), end, y, kid(v, 1), l, t)
-}
-
-/// G8, of the TCOE `v` at a constructor with no face.
-pub fn tcoe_con(m: &mut M, d: T, v: T, c: &Intro) -> T {
-    let it = stage(m, v, c, kid(v, 2));
-    back(m, d, v, c, kid(v, 2), it)
-}
-
-/// G8 at one with faces.
-pub fn tcoe_faces(m: &mut M, d: T, v: T, c: &Intro, face: T) -> T {
-    let (r, s, p, y) = (kid(v, 1), kid(v, 2), kid(v, 3), bvar(m, 0));
-    let (target, it, l) = (
-        stage_target(m, v, c, y),
-        stage(m, v, c, y),
-        con_line(m, d, v, c),
-    );
-    let tube = tcoe(m, v, y, s, p, target, it);
-    let (tube, end, indices) = (
-        back(m, d, v, c, y, tube),
-        applied(m, p, s),
-        applied(m, l, r),
-    );
-    let (ty, tube, cap) = (
-        mk3(m, DATA1, aux(v), kid(v, 0), end, indices),
-        dim_lam(m, tube),
-        tcoe_con(m, d, v, c),
-    );
-    mk6(m, FHCOM, 0, s, r, ty, face, tube, cap)
-}
-
-fn push_entries(m: &mut M, out: &mut Vec<T>, tuple: T, n: usize) {
+fn fields(
+    m: &mut M,
+    g: &G,
+    v: T,
+    z: u64,
+    ty: T,
+    marks: T,
+    mut tele: T,
+    n: usize,
+    mut out: Vec<T>,
+) -> Vec<T> {
+    let w = dimension(m, z);
     let mut k = 0;
     while k < n {
-        out.push(mk1(m, PROJ, k as u64, tuple));
+        advice::tick(&mut m.adv, 1);
+        let pi = expose(m, tele);
+        assert!(former(pi) == PI);
+        let a = part(m, pi, 0);
+        let l = line(m, z, a);
+        out.push(field(
+            m,
+            g,
+            v,
+            marked(marks, k),
+            data::label(ty, k),
+            l,
+            kid(v, 1),
+        ));
+        let filler = field(m, g, v, marked(marks, k), data::label(ty, k), l, w);
+        tele = inst(m, pi, 1, filler);
         k += 1;
+    }
+    out
+}
+
+/// Of a COE or an HCOM, at a RECTY or a TUPLETY. `marks`: a LIST that says which fields are composed by `com`, as are all past it.
+pub fn record(m: &mut M, g: &G, v: T, z: u64, ty: T, marks: T) -> T {
+    let mut out = buffer(m);
+    let it = if tag(ty) == RECTY {
+        out.push(kid(ty, 0));
+        let out = fields(m, g, v, z, ty, marks, kid(ty, 1), len(kid(ty, 0)), out);
+        finish(m, REC, 0, out)
+    } else {
+        assert!(tag(ty) == TUPLETY);
+        let out = fields(m, g, v, z, ty, marks, kid(ty, 0), aux(ty) as usize, out);
+        finish(m, TUPLE, 0, out)
+    };
+    assert!(top(it) <= z);
+    it
+}
+
+// Extension types.
+
+/// Kid `which` of the innermost of the `k + 1` binders of an extension type, with its dimensions at the indices from `base` on.
+fn under_dims(m: &mut M, ty: T, k: usize, which: usize, base: usize) -> T {
+    advice::stack(&m.adv);
+    assert!(former(ty) == EXT && aux(text(ty)) == k as u64);
+    let name = top(ty);
+    let i = dimension(m, name);
+    let x = inst(m, ty, if k == 0 { which } else { 0 }, i);
+    let x = expose(m, x);
+    let x = if k == 0 {
+        x
+    } else {
+        under_dims(m, x, k - 1, which, base)
+    };
+    abstracted(m, name, base + k, x)
+}
+
+/// `e` at the `n` indices from `base` on.
+fn at_dims(m: &mut M, mut e: T, mut n: usize, base: usize) -> T {
+    while n > 0 {
+        n -= 1;
+        let i = bvar(m, base + n);
+        e = mk2(m, EAPP, 0, e, i);
+    }
+    e
+}
+
+fn cube(m: &mut M, mut body: T, mut n: usize) -> T {
+    while n > 0 {
+        n -= 1;
+        body = mk1(m, ELAM, 0, body);
+    }
+    assert!(closed(body));
+    body
+}
+
+/// `λ z.` kid `which`, under the dimensions.
+fn ext_line(m: &mut M, z: u64, ty: T, k: usize, which: usize) -> T {
+    let x = under_dims(m, ty, k, which, 1);
+    let x = abstracted(m, z, 0, x);
+    dim_lam(m, x)
+}
+
+pub fn coe_ext(m: &mut M, g: &G, v: T, z: u64, ty: T) -> T {
+    let k = aux(text(ty)) as usize;
+    let (l, phi, e) = (
+        ext_line(m, z, ty, k, 0),
+        under_dims(m, ty, k, 1, 0),
+        at_dims(m, kid(v, 3), k + 1, 0),
+    );
+    if tag(phi) == BOT {
+        let body = mk4(m, COE, 0, kid(v, 0), kid(v, 1), l, e);
+        return cube(m, body, k + 1);
+    }
+    assert!(top(phi) <= z && tag(phi) >= TOP && tag(phi) <= COR);
+    let args = [kid(v, 0), kid(v, 1), l, phi, ext_line(m, z, ty, k, 2), e];
+    let (t, args) = (rule_text(g, codes::COM), tail(m, &args, 0));
+    let body = substituted(m, t, none(), args);
+    cube(m, body, k + 1)
+}
+
+pub fn hcom_ext(m: &mut M, v: T, ty: T) -> T {
+    let k = aux(text(ty)) as usize;
+    let (a, phi, u) = (
+        under_dims(m, ty, k, 0, 0),
+        under_dims(m, ty, k, 1, 0),
+        under_dims(m, ty, k, 2, 1),
+    );
+    let j = bvar(m, 0);
+    let tube = applied(m, kid(v, 4), j);
+    let tube = at_dims(m, tube, k + 1, 1);
+    let (u, tube, cap) = (
+        dim_lam(m, u),
+        dim_lam(m, tube),
+        at_dims(m, kid(v, 5), k + 1, 0),
+    );
+    let (faces, tubes) = (
+        mk2(m, COR, 0, phi, kid(v, 3)),
+        mk4(m, SPLIT, 0, phi, u, kid(v, 3), tube),
+    );
+    let body = mk6(m, HCOM, 0, kid(v, 0), kid(v, 1), a, faces, tubes, cap);
+    cube(m, body, k + 1)
+}
+
+// V types and composites.
+
+/// Whether the dimension is `z`. If not, `z` does not occur in it.
+fn is_named(z: u64, r: T) -> bool {
+    if tag(r) == FVAR && aux(r) == z {
+        return true;
+    }
+    assert!(top(r) <= z && (tag(r) == FVAR || tag(r) == I0 || tag(r) == I1));
+    false
+}
+
+pub fn coe_v(m: &mut M, g: &G, v: T, z: u64, ty: T) -> T {
+    let (j, b) = (expose(m, kid(ty, 0)), line(m, z, kid(ty, 2)));
+    if is_named(z, j) {
+        if tag(kid(v, 1)) == I1 {
+            let r = kid(v, 0);
+            let (a0, b0, e0) = (
+                moved(m, z, kid(ty, 1), r),
+                moved(m, z, kid(ty, 2), r),
+                moved(m, z, kid(ty, 3), r),
+            );
+            let t = mk5(m, VPROJ, 0, r, a0, b0, e0, kid(v, 3));
+            return mk4(m, COE, 0, r, kid(v, 1), b, t);
+        }
+        let (a, e) = (mk1(m, LAM, 0, kid(ty, 1)), mk1(m, LAM, 0, kid(ty, 3)));
+        let args = [
+            kid(v, 0),
+            kid(v, 1),
+            line(m, z, a),
+            b,
+            line(m, z, e),
+            kid(v, 3),
+        ];
+        rule(m, g, codes::COE_V_ALONG, &args)
+    } else {
+        let args = [
+            kid(v, 0),
+            kid(v, 1),
+            j,
+            line(m, z, kid(ty, 1)),
+            b,
+            line(m, z, kid(ty, 3)),
+            kid(v, 3),
+        ];
+        rule(m, g, codes::COE_V_ACROSS, &args)
     }
 }
 
-/// `λ z.` the motive of the ELIM `x`, of the tuple `e`.
-fn motive_line(m: &mut M, d: T, x: T, e: T, indices: T, t: T) -> T {
-    let mut kids = buffer(m);
-    kids.push(mk1(m, PROJ, (decl::np(d) + second(x)) as u64, e));
-    push_entries(m, &mut kids, indices, decl::ni(d, second(x)));
-    kids.push(t);
-    let body = finish(m, APP, 0, kids);
-    dim_lam(m, body)
-}
-
-/// E3, at the FHCOM `h`.
-pub fn elim_fhcom(m: &mut M, g: &G, d: T, x: T, e: T, indices: T, h: T) -> T {
-    let (w, tube) = (bvar(m, 0), here(m, kid(h, 4)));
-    let filler = mk6(
-        m,
-        FHCOM,
-        0,
-        kid(h, 0),
-        w,
-        kid(h, 2),
-        kid(h, 3),
-        kid(h, 4),
-        kid(h, 5),
-    );
-    let tube = mk4(m, ELIM1, aux(x), kid(x, 0), e, indices, tube);
-    let cap = mk4(m, ELIM1, aux(x), kid(x, 0), e, indices, kid(h, 5));
+pub fn hcom_v(m: &mut M, g: &G, v: T, ty: T) -> T {
     let args = [
-        kid(h, 0),
-        kid(h, 1),
-        motive_line(m, d, x, e, indices, filler),
-        kid(h, 3),
-        dim_lam(m, tube),
-        cap,
+        kid(v, 0),
+        kid(v, 1),
+        kid(ty, 0),
+        kid(ty, 1),
+        kid(ty, 2),
+        kid(ty, 3),
+        kid(v, 3),
+        kid(v, 4),
+        kid(v, 5),
     ];
-    kan_type::rule(m, g, codes::COM, &args)
+    rule(m, g, codes::HCOM_V, &args)
 }
 
-/// E4, at the FCOE `h`.
-pub fn elim_fcoe(m: &mut M, d: T, x: T, e: T, h: T) -> T {
-    assert!(tag(kid(x, 0)) == LIST);
-    let mut params = buffer(m);
-    push_entries(m, &mut params, e, decl::np(d));
-    let (lv, p, z) = (
-        slice(m, LIST, 0, kid(x, 0), 0, len(kid(x, 0)) - 1),
-        finish(m, TUPLE, 0, params),
-        bvar(m, 0),
+/// `∀ z. φ`.
+fn for_all(m: &mut M, z: u64, phi: T) -> T {
+    advice::stack(&m.adv);
+    advice::tick(&mut m.adv, 1);
+    let phi = expose(m, phi);
+    if tag(phi) == CEQ {
+        let (r, s) = (expose(m, kid(phi, 0)), expose(m, kid(phi, 1)));
+        let (x, y) = (is_named(z, r), is_named(z, s));
+        if x && y {
+            mk0(m, TOP, 0)
+        } else if x || y {
+            mk0(m, BOT, 0)
+        } else {
+            mk2(m, CEQ, 0, r, s)
+        }
+    } else if tag(phi) == CAND || tag(phi) == COR {
+        let (a, b) = (for_all(m, z, kid(phi, 0)), for_all(m, z, kid(phi, 1)));
+        mk2(m, tag(phi), 0, a, b)
+    } else {
+        assert!(top(phi) <= z && (tag(phi) == FVAR || tag(phi) >= TOP && tag(phi) <= HELD));
+        phi
+    }
+}
+
+/// `x` with `r` for `z`.
+fn moved(m: &mut M, z: u64, x: T, r: T) -> T {
+    if top(x) <= z {
+        return x;
+    }
+    let l = line(m, z, x);
+    inst(m, l, 0, r)
+}
+
+pub fn coe_fcom(m: &mut M, g: &G, v: T, z: u64, ty: T) -> T {
+    let (r, s, p, q, phi, b) = (
+        kid(v, 0),
+        kid(v, 1),
+        kid(ty, 0),
+        kid(ty, 1),
+        kid(ty, 3),
+        kid(ty, 4),
     );
-    let filler = mk6(m, FCOE, aux(x), lv, p, kid(h, 2), z, kid(h, 4), kid(h, 5));
-    let (indices, start) = (here(m, kid(h, 4)), applied(m, kid(h, 4), kid(h, 2)));
-    let (l, t) = (
-        motive_line(m, d, x, e, indices, filler),
-        mk4(m, ELIM1, aux(x), kid(x, 0), e, start, kid(h, 5)),
+    let (side, x, meet) = (applied(m, b, q), bvar(m, 0), mk2(m, CEQ, 0, p, q));
+    let back = mk4(m, COE, 0, q, p, b, x);
+    let back = mk1(m, LAM, 0, back);
+    #[rustfmt::skip]
+    let args = [
+        r, s, line(m, z, kid(ty, 2)), line(m, z, side), line(m, z, back), for_all(m, z, phi), for_all(m, z, meet), kid(v, 3),
+        moved(m, z, p, r), moved(m, z, q, r), moved(m, z, phi, r), moved(m, z, b, r),
+        moved(m, z, p, s), moved(m, z, q, s), moved(m, z, phi, s), moved(m, z, b, s),
+        moved(m, z, kid(ty, 2), r), moved(m, z, kid(ty, 2), s),
+    ];
+    rule(m, g, codes::COE_COMPOSITE, &args)
+}
+
+/// `hcom` with no tube, of `coe`, both from `r` to `s`.
+fn bare_com(m: &mut M, r: T, s: T, l: T, t: T) -> T {
+    let (ty, face, tube, cap) = (
+        applied(m, l, s),
+        mk0(m, BOT, 0),
+        mk0(m, ABORT, 0),
+        mk4(m, COE, 0, r, s, l, t),
     );
-    mk4(m, COE, 0, kid(h, 2), kid(h, 3), l, t)
+    mk6(m, HCOM, 0, r, s, ty, face, tube, cap)
+}
+
+fn never(m: &mut M, cx: T, phi: T) -> bool {
+    len(cof::clauses(m, cx, phi)) == 0
+}
+
+/// What `coe_fcom` comes to where the face holds at both ends and nowhere all along, as for a composite of paths; else none.
+pub fn coe_composed(m: &mut M, cx: T, v: T, z: u64, ty: T) -> T {
+    if advice::cof::has_atoms(marks(v)) {
+        return none();
+    }
+    let (r, s, p, q, phi) = (kid(v, 0), kid(v, 1), kid(ty, 0), kid(ty, 1), kid(ty, 3));
+    let (start, end) = (moved(m, z, phi, r), moved(m, z, phi, s));
+    if !cof::holds(m, cx, start) || !cof::holds(m, cx, end) {
+        return none();
+    }
+    let (meet, still) = (mk2(m, CEQ, 0, p, q), mk2(m, CEQ, 0, r, s));
+    let (always, flat) = (for_all(m, z, phi), for_all(m, z, meet));
+    if !never(m, cx, always) || !never(m, cx, flat) || !never(m, cx, still) {
+        return none();
+    }
+    let (p0, q0, b0) = (
+        moved(m, z, p, r),
+        moved(m, z, q, r),
+        moved(m, z, kid(ty, 4), r),
+    );
+    let (p1, q1, b1) = (
+        moved(m, z, p, s),
+        moved(m, z, q, s),
+        moved(m, z, kid(ty, 4), s),
+    );
+    let (down, base) = (
+        mk4(m, COE, 0, q0, p0, b0, kid(v, 3)),
+        line(m, z, kid(ty, 2)),
+    );
+    let over = bare_com(m, r, s, base, down);
+    bare_com(m, p1, q1, b1, over)
+}
+
+pub fn hcom_fcom(m: &mut M, g: &G, v: T, ty: T) -> T {
+    let args = [
+        kid(v, 0),
+        kid(v, 1),
+        kid(ty, 0),
+        kid(ty, 1),
+        kid(ty, 2),
+        kid(ty, 3),
+        kid(ty, 4),
+        kid(v, 3),
+        kid(v, 4),
+        kid(v, 5),
+    ];
+    rule(m, g, codes::HCOM_FCOM, &args)
 }

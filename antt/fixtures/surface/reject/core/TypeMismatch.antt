@@ -1,16 +1,12 @@
--- expect: reject [TypeMismatch] b
+-- expect: reject [Scope] _+_
+-- message: an operator's argument places are written `◌`: `◌+◌`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The mode switch: a synthesized type must convert with the expected one (s4 §4.1).
+-- A `_` in a name marks nothing (docs/elaborator/s2-lexing-layout-mixfix.md §2.1).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
-
-abbrev id {ℓ} : (A : Type ℓ) → A → A
-id A x = x
-
-abbrev b : Bool
-b = id {0} ℕ zero
+abbrev _+_ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)

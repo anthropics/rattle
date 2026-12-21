@@ -1,125 +1,132 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the arithmetic of signed integers needs beyond linear arithmetic.
+-- What the arithmetic of unsigned integers needs beyond `omega`. Each lemma serves every width.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Numbers.Int use div_euclid, power, rem_euclid, signum
-from Rattle.core.specs.Lemmas.Auto use auto
-from RattleIntegers.Integer use
-    floor_div, magnitude, neg_ℤ, negative, negative_part, negsuc, pos, positive_part, ℤ, ◌%ℤ◌, ◌*ℤ◌,
-    ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
-from RattleIntegers.Proofs.Integer use integers
-from native.Bits use two-pow-le-two-pow
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from native.Nat use
-    div-add-mod, div-eq_of_lt, div-mul-le_self, mul-add-div, mul-add-mod_self_left, mul-le-mul_left,
-    pow-succ', pow-zero
+    add-mul, div-eq_of_lt, div-mul-le_self, le-mul_of_pos_right, lt-div-mul-add, mod-eq_of_lt,
+    mod-mul-mod, mod_self, mul-le-mul, mul-le-mul_left, mul-lt-mul_of_pos_right, mul-mod-mod,
+    mul-one, mul-pos, mul-zero, mul_assoc, mul_comm, mul_right_comm, one-le-pow, pow-succ',
+    pow-zero, zero-mul
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Powers
+-- ---- Multiples
 
-abbrev IsOdd : ℤ → ℕ → Type 0
-IsOdd a n = a <ℤ pos 0 × (n % 2 ≡ 1)
+pub up_to_multiple : (x y : ℕ)
+    → (x % y ≡ 0 → (y - x % y) % y ≡ 0) × (¬ (x % y ≡ 0) → 0 < y → (y - x % y) % y ≡ y - x % y)
+up_to_multiple x y = (
+  λ none. ap (λ it. it % y) (let goal : y - x % y ≡ y = omega in goal) ∙ mod_self y,
+  λ some positive. mod-eq_of_lt omega,
+)
 
-pub power_is : (a : ℤ) (n : ℕ)
-    → (IsOdd a n × (power a n ≡ neg_ℤ (pos (magnitude a ^ n))))
-      ⊎ (¬ IsOdd a n × (power a n ≡ pos (magnitude a ^ n)))
-power_is a zero = inr (grind, ap pos (sym (pow-zero (magnitude a))))
-power_is (pos m) (suc n) =
-    elim (power_is (pos m) n) [
-      | inl odd ↦ absurd (grind integers)
-      | inr even ↦ inr (grind integers, ap (λ it. pos m *ℤ it) even.1 ∙ ap pos (sym (pow-succ' m n)))
-    ]
-power_is (negsuc m) (suc n) =
-    let next = pow-succ' (suc m) n in
-    elim (power_is (negsuc m) n) [
-      | inl odd ↦ inr (grind integers, ap (λ it. negsuc m *ℤ it) odd.1 ∙ grind integers)
-      | inr even ↦ inl (grind integers, ap (λ it. negsuc m *ℤ it) even.1 ∙ ap negative (sym next))
-    ]
+-- ---- Powers, by squaring
 
--- ---- Division
+twice : (base half : ℕ) → base ^ (half + half) ≡ (base * base) ^ half
+twice base zero = pow-zero base ∙ sym (pow-zero (base * base))
+twice base (suc half) =
+    ap (λ it. base ^ it) (let goal : suc half + suc half ≡ suc (suc (half + half)) = omega in goal)
+    ∙ pow-succ' base (suc (half + half))
+    ∙ ap (λ it. base * it) (pow-succ' base (half + half))
+    ∙ sym (mul_assoc base base (base ^ (half + half)))
+    ∙ ap (λ it. base * base * it) (twice base half)
+    ∙ sym (pow-succ' (base * base) half)
 
-one_more : (m n : ℕ)
-    → 0 < n
-    → ((suc m % n ≡ 0) × (suc m / n ≡ suc (m / n)) × (suc (m % n) ≡ n))
-      ⊎ ((suc m % n ≡ suc (m % n)) × (suc m / n ≡ m / n))
-one_more m n positive =
-    let split : suc m ≡ n * (m / n) + suc (m % n) = let whole = div-add-mod m n in omega in
-    let quotient = ap (λ it. it / n) split ∙ mul-add-div positive (m / n) (suc (m % n)) in
-    let rest = ap (λ it. it % n) split ∙ mul-add-mod_self_left n (m / n) (suc (m % n)) in
-    grind
+odd_power : (power base n : ℕ) → n % 2 ≡ 1 → power * base * (base * base) ^ (n / 2) ≡ power * base ^ n
+odd_power power base n odd =
+    mul_assoc power base _
+    ∙ ap (λ it. power * it) (
+        ap (λ it. base * it) (sym (twice base (n / 2)))
+        ∙ sym (pow-succ' base (n / 2 + n / 2))
+        ∙ ap (λ it. base ^ it) omega)
 
-halves : (m n : ℕ) → 2 * (m / suc (suc n)) ≤ m
-halves m n =
-    let whole = div-mul-le_self m (suc (suc n)) in
-    let more = mul-le-mul_left {m = 2} {n = suc (suc n)} (m / suc (suc n)) omega in
-    omega
+even_power : (power base n : ℕ) → ¬ (n % 2 ≡ 1) → power * (base * base) ^ (n / 2) ≡ power * base ^ n
+even_power power base n even =
+    ap (λ it. power * it) (sym (twice base (n / 2)) ∙ ap (λ it. base ^ it) omega)
 
-pub quotient_is : (a b : ℤ)
-    → ¬ (b ≡ pos 0)
-    → ((b ≡ pos 1) × (a /ℤ b ≡ a))
-      ⊎ ((b ≡ negsuc 0) × (a /ℤ b ≡ neg_ℤ a))
-      ⊎ (2 * magnitude (a /ℤ b) ≤ magnitude a)
-quotient_is _ (pos zero) nonzero = absurd (nonzero refl)
-quotient_is a (pos (suc zero)) _ = inl (refl, grind integers)
-quotient_is a (negsuc zero) _ = inr (inl (refl, grind integers))
-quotient_is (pos m) (pos (suc (suc n))) _ = inr (inr (halves m n))
-quotient_is (pos m) (negsuc (suc n)) _ = let half = halves m n in inr (inr (grind integers))
-quotient_is (negsuc m) (pos (suc (suc n))) _ =
-    let half = halves (suc m) n in inr (inr (grind integers))
-quotient_is (negsuc m) (negsuc (suc n)) _ = inr (inr (halves (suc m) n))
+last_power : (power base n : ℕ) → (n ≡ 0 → power * base ^ n ≡ power) × (n ≡ 1 → power * base ^ n ≡ power * base)
+last_power power base n = (
+  λ none. ap (λ it. power * base ^ it) none ∙ ap (λ it. power * it) (pow-zero base) ∙ mul-one power,
+  λ one. ap (λ it. power * base ^ it) one
+    ∙ ap (λ it. power * it) (pow-succ' base 0 ∙ ap (λ it. base * it) (pow-zero base) ∙ mul-one base),
+)
 
-abbrev Euclid : ℤ → ℤ → Type 0
-Euclid a b =
-    (pos 0 ≤ℤ a %ℤ b × (div_euclid a b ≡ a /ℤ b) × (rem_euclid a b ≡ a %ℤ b))
-    ⊎ (a %ℤ b <ℤ pos 0
-        × (div_euclid a b ≡ a /ℤ b -ℤ signum b)
-        × (rem_euclid a b ≡ a %ℤ b +ℤ pos (magnitude b)))
+grows : (power base n : ℕ) → (0 < base → 0 < power)
+    → (power * base ≤ power * base ^ suc (suc n)) × (base * base ≤ power * base ^ suc (suc n))
+grows power zero n _ = let none = mul-zero power in let nothing = mul-zero 0 in omega
+grows power (suc less) n positive =
+    let base = suc less in
+    let once = one-le-pow (suc n) base omega in
+    let others = one-le-pow n base omega in
+    let first = le-mul_of_pos_right {m = base ^ suc n} base omega in
+    let step = pow-succ' base (suc n) in
+    let second = mul-le-mul_left {m = base} {n = base ^ suc n} base
+      (let more = le-mul_of_pos_right {m = base ^ n} base omega in let inner = pow-succ' base n in omega) in
+    let scaled = le-mul_of_pos_right {m = power} (base ^ suc (suc n)) (positive omega) in
+    let turned = mul_comm power (base ^ suc (suc n)) in
+    (mul-le-mul_left {m = base} {n = base ^ suc (suc n)} power omega, omega)
 
-euclid : (a b : ℤ) → ¬ (b ≡ pos 0) → Euclid a b
-euclid _ (pos zero) nonzero = absurd (nonzero refl)
-euclid (pos _) (pos (suc _)) _ = inl (grind integers)
-euclid (pos _) (negsuc _) _ = inl (grind integers)
-euclid (negsuc m) (pos (suc n)) _ = let step = one_more m (suc n) omega in grind integers
-euclid (negsuc m) (negsuc n) _ = let step = one_more m (suc n) omega in grind integers
+shrinks : (power base : ℕ) → (0 < base → 0 < power) → 0 < base * base → (0 < power) × (0 < power * base)
+shrinks power zero _ never = let nothing = mul-zero 0 in omega
+shrinks power (suc less) positive _ = (positive omega, mul-pos (positive omega) omega)
 
-pub div_euclid_is : (a b : ℤ)
-    → ¬ (b ≡ pos 0)
-    → (pos 0 ≤ℤ a %ℤ b × (div_euclid a b ≡ a /ℤ b))
-      ⊎ (a %ℤ b <ℤ pos 0 × (div_euclid a b ≡ a /ℤ b -ℤ signum b))
-div_euclid_is a b nonzero =
-    elim (euclid a b nonzero) [ inl it ↦ inl (it.0, it.1) | inr it ↦ inr (it.0, it.1) ]
+-- One turn of the loop, which keeps `power * base ^ n`.
+abbrev pub Squaring : (power base n : ℕ) → Type 0
+Squaring power base n =
+    let whole = power * base ^ n in
+    (n % 2 ≡ 1 → power * base * (base * base) ^ (n / 2) ≡ whole)
+    × (¬ (n % 2 ≡ 1) → power * (base * base) ^ (n / 2) ≡ whole)
+    × (n ≡ 0 → whole ≡ power)
+    × (n ≡ 1 → whole ≡ power * base)
+    × (1 < n → (0 < base → 0 < power) → (power * base ≤ whole) × (base * base ≤ whole))
+    × ((0 < base → 0 < power) → 0 < base * base → (0 < power) × (0 < power * base))
 
-pub rem_euclid_is : (a b : ℤ)
-    → ¬ (b ≡ pos 0)
-    → (pos 0 ≤ℤ a %ℤ b × (rem_euclid a b ≡ a %ℤ b))
-      ⊎ (a %ℤ b <ℤ pos 0 × (rem_euclid a b ≡ a %ℤ b +ℤ pos (magnitude b)))
-rem_euclid_is a b nonzero =
-    elim (euclid a b nonzero) [ inl it ↦ inl (it.0, it.2) | inr it ↦ inr (it.0, it.2) ]
+pub squaring : (power base n : ℕ) → Squaring power base n
+squaring power base n = (
+  odd_power power base n,
+  even_power power base n,
+  (last_power power base n).0,
+  (last_power power base n).1,
+  elim n as (λ n. 1 < n → (0 < base → 0 < power) → (power * base ≤ power * base ^ n) × (base * base ≤ power * base ^ n)) [
+    | zero ↦ λ never _. omega
+    | suc zero ↦ λ never _. omega
+    | suc (suc less) ↦ λ _. grows power base less
+  ],
+  shrinks power base,
+)
 
--- ---- Shifts
+mod-pow-mod : (limit base n : ℕ) → (base % limit) ^ n % limit ≡ base ^ n % limit
+mod-pow-mod limit base zero = ap (λ it. it % limit) (pow-zero (base % limit) ∙ sym (pow-zero base))
+mod-pow-mod limit base (suc n) =
+    ap (λ it. it % limit) (pow-succ' (base % limit) n)
+    ∙ mod-mul-mod base _ limit
+    ∙ sym (mul-mod-mod base _ limit)
+    ∙ ap (λ it. base * it % limit) (mod-pow-mod limit base n)
+    ∙ mul-mod-mod base _ limit
+    ∙ ap (λ it. it % limit) (sym (pow-succ' base n))
 
-pub shifted_far : (enough n : ℕ) (a : ℤ)
-    → enough ≤ n
-    → positive_part a < 2 ^ enough
-    → negative_part a ≤ 2 ^ enough
-    → floor_div a (2 ^ enough) ≡ floor_div a (2 ^ n)
-shifted_far enough n (pos m) far fits _ =
-    let more = two-pow-le-two-pow enough n far in
-    let near : m < 2 ^ enough = omega in
-    let beyond : m < 2 ^ n = omega in
-    ap pos (div-eq_of_lt near ∙ sym (div-eq_of_lt beyond))
-shifted_far enough n (negsuc m) far _ fits =
-    let more = two-pow-le-two-pow enough n far in
-    let near : m < 2 ^ enough = omega in
-    let beyond : m < 2 ^ n = omega in
-    ap negsuc (div-eq_of_lt near ∙ sym (div-eq_of_lt beyond))
+wrapped_base : (limit power base n : ℕ) → power * (base % limit) ^ n % limit ≡ power * base ^ n % limit
+wrapped_base limit power base n =
+    sym (mul-mod-mod power _ limit)
+    ∙ ap (λ it. power * it % limit) (mod-pow-mod limit base n)
+    ∙ mul-mod-mod power _ limit
 
--- ---- Roots
+-- The same, modulo a limit.
+abbrev pub WrappedSquaring : (limit power base n : ℕ) → Type 0
+WrappedSquaring limit power base n =
+    let whole = power * base ^ n % limit in
+    let others = (base * base % limit) ^ (n / 2) in
+    (n % 2 ≡ 1 → power * base % limit * others % limit ≡ whole)
+    × (¬ (n % 2 ≡ 1) → power * others % limit ≡ whole)
+    × (n ≡ 0 → power < limit → whole ≡ power)
 
-pub within_square : (n : ℕ) → n ≤ n * n
-within_square zero = omega
-within_square (suc n) = let more = mul-le-mul_left {m = 1} {n = suc n} (suc n) omega in omega
-
-pub ruleset signed = (auto, within_square, power_is, quotient_is, div_euclid_is, rem_euclid_is)
+pub wrapped_squaring : (limit power base n : ℕ) → WrappedSquaring limit power base n
+wrapped_squaring limit power base n = (
+  λ odd. mod-mul-mod (power * base) _ limit
+    ∙ wrapped_base limit (power * base) (base * base) (n / 2)
+    ∙ ap (λ it. it % limit) (odd_power power base n odd),
+  λ even. wrapped_base limit power (base * base) (n / 2)
+    ∙ ap (λ it. it % limit) (even_power power base n even),
+  λ none fits. ap (λ it. it % limit) ((last_power power base n).0 none) ∙ mod-eq_of_lt fits,
+)

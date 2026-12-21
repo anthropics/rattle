@@ -2,66 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Generics {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Wrapping
-pub mod Rules
-pub mod Picked
-pub mod Naming
-pub mod Lives
-pub mod Families
-pub mod ExactClones
-pub mod Choices
-pub mod ByLifetimes
-pub mod Assuming
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Assuming {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.descriptions.crate.given {𝓁} as goal
-from Rattle.descriptions.specs.Internal.Binders use Grows
+from Rattle.descriptions.specs.Internal.Binders use ArePlain, Fit, Grows
 use Rattle.goal_lemmas.specs.Loops as loops
 from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub generics-impl-Generics-a-bind_laws : goal.generics-impl-Generics-a-bind_laws-given {0}
-generics-impl-Generics-a-bind_laws = record {
-  loop-measure = λ now. Grows now.args.self.old now.self.old;
+abbrev pub generics-assuming-impl-Generics-a-assume :
+    goal.generics-assuming-impl-Generics-a-assume-given {0}
+generics-assuming-impl-Generics-a-assume = record {
+  loop-agenda = λ now.
+      Fit (length now.args.self.old.binders) now.agenda (length now.self.old.binders)
+      × (now.self.old.inherited ≡ now.args.self.old.inherited);
 }
 
-abbrev pub generics-impl-Generics-a-narrow : goal.generics-impl-Generics-a-narrow-given {0}
-generics-impl-Generics-a-narrow = record { loop-index = λ now. Unit; loop-other = λ now. Unit }
+abbrev pub generics-assuming-impl-Generics-a-bind_members :
+    goal.generics-assuming-impl-Generics-a-bind_members-given {0}
+generics-assuming-impl-Generics-a-bind_members = record { loop-family = λ now. ArePlain now.jobs }
 
-abbrev pub generics-impl-Generics-a-of_header : goal.generics-impl-Generics-a-of_header-given {0}
-generics-impl-Generics-a-of_header = record {
-  loop-parameter = λ now. now.generics-2.inherited ≤ length now.generics-2.binders;
-}
-
-abbrev pub generics-impl-Generics-a-of_trait : goal.generics-impl-Generics-a-of_trait-given {0}
-generics-impl-Generics-a-of_trait = record { loop-generics = λ now. Unit }
-
-abbrev pub generics-impl-Generics-a-of_trait_header :
-    goal.generics-impl-Generics-a-of_trait_header-given {0}
-generics-impl-Generics-a-of_trait_header = record {
-  loop-parameter = λ now. now.generics-2.inherited ≤ length now.generics-2.binders;
-}
-
-abbrev pub generics-impl-Generics-a-unbind_members_below :
-    goal.generics-impl-Generics-a-unbind_members_below-given {0}
-generics-impl-Generics-a-unbind_members_below = record {
-  loop-index = λ now. now.index-iterator.end ≤ length now.self.old.binders;
-}
-
-abbrev pub generics-impl-Generics-a-variables : goal.generics-impl-Generics-a-variables-given {0}
-generics-impl-Generics-a-variables = record { loop-index = λ now. Unit }
-
-abbrev pub generics-impl-Generics-a-with_lifetimes :
-    goal.generics-impl-Generics-a-with_lifetimes-given {0}
-generics-impl-Generics-a-with_lifetimes = record { loop-index = λ now. Unit }
-
-abbrev pub generics-impl-Generics-a-with_parameters :
-    goal.generics-impl-Generics-a-with_parameters-given {0}
-generics-impl-Generics-a-with_parameters = record {
-  loop-generics = λ now. now.generics-2.inherited ≤ length now.generics-2.binders;
-}
-
-abbrev pub generics-unconditional_laws : goal.generics-unconditional_laws-given {0}
-generics-unconditional_laws = record {
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
+abbrev pub generics-assuming-impl-Generics-a-open :
+    goal.generics-assuming-impl-Generics-a-open-given {0}
+generics-assuming-impl-Generics-a-open = record {
+  loop-route = λ now. Grows now.args.self.old now.self.old;
+  loop-route-2 =
+      λ now. loops.Counted now.route-iterator-initial now.route-iterator λ route-2-index. Unit;
+  loop-index = λ now. ArePlain now.jobs;
 }

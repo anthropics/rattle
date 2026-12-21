@@ -1,10 +1,8 @@
--- expect: reject [InvalidSignature] D
+-- expect: reject [ExpectedDimension] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The live twin of DeadTubeInFaceArgument: a dimension used as a term. Here it is the external argument itself, with
--- no tube round it, so the grammar of boundary terms refuses it: an external term is of the class of terms
--- (docs/kernel/theory-data.md, 17.3, "An external term"). In the twin the dimension stands inside the external term,
--- and there the walk refuses it, as IllSorted.
+-- The live twin of accept/hits/ADeadTubeInAFieldsTypeIsNotTyped: a term field as the argument of a function from 𝕀.
+-- Here that is the field's type itself, with no tube round it, so it is typed, and refused for what it is. In the
+-- dead position nothing is typed, and it is accepted.
 data D : Type 0 where
-  c0 : {} → D
-  c1 : (i : 𝕀) → D [i = 0 ↦ c0 i]
+  c0 : (x : {}) → ((the (𝕀 → Type 0) (λ (i : 𝕀). {})) x) → D

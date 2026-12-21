@@ -1,96 +1,80 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `_` or an implicit argument that an entry of a list leaves open is an argument that the tactic looks for.
+-- A level that an entry of a list leaves open is found for each instance, as those of a lemma's bare name are.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record Two : Type 0 where
-  a : ℕ
-  b : ℕ
+pick {ℓ} : {C : Type ℓ} → ℕ → C → C → C
+pick n a b = a
 
-data Good (n : ℕ) : Type 0 where
+pick-law {ℓ} : {C : Type ℓ} (n : ℕ) (a b : C) → pick n a b ≡ a
+unfolding pick
+pick-law n a b = λ i. a
 
-mod _ (f : ℕ → Two → ℕ) (law : (n : ℕ) (t : Two) → Good n → f n t ≡ t.a) where
-  by_simp : (n k : ℕ) → Good n → f n (record { a = zero; b = k }) ≡ zero
-  by_simp n k g = simp (law n _ g)
+by_simp : (n a b : ℕ) → suc (pick n a b) ≡ suc a
+by_simp n a b = simp (pick-law n) (λ i. suc a)
 
-  -- two instances
-  twice : (n : ℕ) (s t : Two) (g : ℕ → ℕ → ℕ) → Good n → g (f n s) (f n t) ≡ g s.a t.a
-  twice n s t g h = simp (law n _ h)
+by_search : (n a b : ℕ) → suc (pick n a b) ≡ suc a
+by_search n a b = search (pick-law n)
 
-  -- a premise is left open too, and its type names the blank before it
-  a_premise : (n : ℕ) (t : Two) → Good n → f n t ≡ t.a
-  a_premise n t g = simp (law _ t _)
+at_a_parameter {κ} : {C : Type κ} (n : ℕ) (a b : C) → pick n a b ≡ a
+at_a_parameter n a b = search (pick-law n _)
 
--- the blank's type is an implicit argument before a written one
-first : {A : Type 0} → ℕ → A → ℕ
-first n x = n
+at_two_levels
+  : (f : ℕ → Type 0 → ℕ) (n a b : ℕ) (A B : Type 0) → f (pick n a b) (pick n A B) ≡ f a A
+at_two_levels f n a b A B = simp (pick-law n) (λ i. f a A)
 
-first-law : {A : Type 0} (n : ℕ) (x : A) → first n x ≡ n
-unfolding first
-first-law n x = λ i. n
+backward : (P : ℕ → Type 0) (n a : ℕ) → P (pick n zero zero) → P zero
+backward P n a h = rw (← pick-law n zero zero) h
 
-of_any_type : (n : ℕ) (t : Two) → first n t ≡ n
-of_any_type n t = simp (first-law n _)
+not_made : (n a b : ℕ) → pick n a b ≡ a → pick n a b ≡ a
+not_made n a b h = first_of (assumption, simp (pick-law n))
 
--- a λ with a typed binder stands beside the blank
-apply-law : (g : Two → ℕ) (t : Two) → first (g t) t ≡ g t
-apply-law g t = first-law (g t) t
+-- no blank is open, only the level
+weight {ℓ} : ℕ → Type ℓ → ℕ
+weight n A = n
 
-beside_a_typed_binder : (t : Two) → first t.a t ≡ t.a
-beside_a_typed_binder t = search (apply-law (λ (u : Two). u.a) _)
+weight-type {ℓ} : (n : ℕ) → weight n (Type ℓ) ≡ n
+unfolding weight
+weight-type n = λ i. n
 
--- in a call that is not made
-not_made : (n : ℕ) (t : Two) → first n t ≡ n → first n t ≡ n
-not_made n t h = first_of (assumption, simp (first-law n _))
+the_level_alone : (n : ℕ) → suc (weight n (Type 2)) ≡ suc n
+the_level_alone n = simp (weight-type n) (λ i. suc n)
 
--- as a rule of `hlevel`
-data Box (A : Type 0) (n : ℕ) : Type 0 where
+as_it_stands : (n : ℕ) → weight n (Type 2) ≡ n
+as_it_stands n = assumption (weight-type n)
 
-box_prop : (A : Type 0) (n : ℕ) (x y : Box A n) → x ≡ y
+-- a constructor
+data Le {ℓ} (A : Type ℓ) : ℕ → ℕ → Type ℓ where
+  z : {n : ℕ} → Le A zero n
+  s : {m n : ℕ} → Le A m n → Le A (suc m) (suc n)
+
+by_grw
+  : (tr : (a b c : ℕ) → Le ℕ a b → Le ℕ b c → Le ℕ a c) (a b c : ℕ) → Le ℕ a b → Le ℕ (suc b) c
+    → Le ℕ (suc a) c
+by_grw tr a b c h k = grw (tr, s, h) k
+
+-- a rule of `hlevel`
+data Box {ℓ} (A : Type ℓ) (n : ℕ) : Type ℓ where
+
+box_prop {ℓ} : (A : Type ℓ) (n : ℕ) (x y : Box A n) → x ≡ y
 box_prop A n x y = elim x [ ]
 
-by_hlevel : (n : ℕ) (x y : Box ℕ n × Box Two n) → x ≡ y
+by_hlevel : (n : ℕ) (x y : Box ℕ n × Box (Type 0) n) → x ≡ y
 by_hlevel n = hlevel (box_prop _ n)
 
--- a blank whose type has one element gets it
-abbrev One : Type 0
-One = Unit
+-- an argument in `⦃ ⦄` whose type waits for the level
+record Pointed {ℓ} (A : Type ℓ) : Type ℓ where
+  point : A
 
-unit-law : (u : One) (n : ℕ) (t : Two) → first n t ≡ n
-unit-law u n t = first-law n t
+at-point {ℓ} : {A : Type ℓ} ⦃p : Pointed A⦄ (n : ℕ) (b : A) → pick n p.point b ≡ p.point
+at-point ⦃p⦄ n b = pick-law n p.point b
 
-a_unit : (n : ℕ) (t : Two) → first n t ≡ n
-a_unit n t = simp (unit-law _ n t)
-
--- the call still waits for what a later component decides
-it_waits : (n : ℕ) (t : Two) → (m : ℕ) × (first m t ≡ m) × (m ≡ n)
-it_waits n t = (_, simp (first-law n _), λ i. n)
-
--- under a dimension
-under_a_dimension : (n : ℕ) (t : Two) (i : 𝕀) → first n t ≡ n
-under_a_dimension n t i = simp (first-law n _)
-
--- where the call stands under an `unfolding` line, a face of the signature or a face of the term
-other : ℕ → ℕ
-other n = n
-
-under_a_line : (n : ℕ) (t : Two) → first n t ≡ n
-unfolding other
-under_a_line n t = simp (first-law n _)
-
-under_a_face : (n : ℕ) (t : Two) (i : 𝕀) → [ i = 0 ] → first n t ≡ n
-under_a_face n t i = simp (first-law n _)
-
-under_both : (n : ℕ) (t : Two) (i k : 𝕀) → [ i = k ] → first n t ≡ n
-unfolding other
-under_both n t i k = simp (first-law _ _)
-
-in_a_tube : (n : ℕ) (t : Two) (i : 𝕀) → ℕ
-in_a_tube n t i = hcom 0 1 n [ i = 0 ↦ j. let e : first n t ≡ n = search (first-law _ t) in n ]
+in_brackets : ⦃p : Pointed ℕ⦄ (n b : ℕ) → suc (pick n p.point b) ≡ suc p.point
+in_brackets ⦃p⦄ n b = simp (at-point n) (λ i. suc p.point)

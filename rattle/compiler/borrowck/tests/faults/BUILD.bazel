@@ -1,26 +1,31 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
+//! An error here is found again after the walk.
 
-# Not proved, so run it only in a sandbox. It reads library/core and the program beside it.
-printing_test(
-    name = "borrow_faults",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
-        "//compiler/base",
-        "//compiler/body",
-        "//compiler/body/tests/scribe",
-        "//compiler/borrowck",
-        "//compiler/driver",
-        "//compiler/driver/files",
-        "//compiler/engine",
-        "//compiler/limits",
-        "//compiler/pool",
-        "//compiler/types",
-        "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
+trait Keep<'a> {
+    type Out;
+    fn keep(cell: &mut Option<&'static u8>, it: &'a u8);
+}
+
+struct Only;
+
+impl Keep<'static> for Only {
+    type Out = u8;
+    fn keep(cell: &mut Option<&'static u8>, it: &'static u8) {
+        *cell = Some(it);
+    }
+}
+
+trait Run {
+    fn run(&self, cell: &mut Option<&'static u8>);
+}
+
+trait Maker {
+    type Of<T: for<'a> Keep<'a, Out = u8>>;
+}
+fn handed<M: Maker>(it: M::Of<Only>) -> M::Of<Only> {
+    let call = move || it;
+    call()
+}
+

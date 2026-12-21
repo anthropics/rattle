@@ -1,79 +1,32 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use core::ops::{AddAssign, BitOrAssign, DivAssign, Neg, Not, Shl, ShlAssign, SubAssign};
+use core::time::Duration;
 
-fn add_twice(total: &mut u8)
-    requires { total.old < 100 }
-    ensures { total.new ≡ total.old + 3 }
+fn total() -> u128
+    ensures { result ≡ 3250 }
 {
-    total.add_assign(1);
-    total.add_assign(&2u8);
+    let mut span = Duration::from_secs(1) + Duration::from_millis(750);
+    span *= 4;
+    span -= Duration::from_micros(500_000);
+    span /= 2;
+    span.as_millis()
 }
 
-fn halve(value: &mut i32)
-    requires { pos 0 ≤ℤ value.old }
+fn remaining(limit: Duration, used: Duration) -> Duration
+    ensures { specs.nanos result ≡ specs.nanos limit - specs.nanos used }
 {
-    value.sub_assign(1);
-    value.div_assign(2);
-    *value = value.neg();
+    if used <= limit { limit - used } else { Duration::ZERO }
 }
 
-fn set<T: BitOrAssign>(flags: &mut T, more: T)
-    ensures { T-BitOrAssign.gives flags.old more flags.new }
+fn doubled(span: Duration) -> Duration
+    ensures { specs.nanos span ≤ specs.nanos result }
 {
-    *flags |= more;
+    if span.as_secs() < 1000 { 2 * span } else { span }
 }
 
-fn set_both(flags: &mut u8, is_set: &mut bool)
-    ensures { (flags.new ≡ bit_or flags.old 4) × (is_set.new ≡ true) }
+fn day() -> u64
+    ensures { result ≡ 86400 }
 {
-    set(flags, 4);
-    set(is_set, true);
-}
-
-fn add_to<T: AddAssign>(total: &mut T, more: T)
-    ensures { T-AddAssign.gives total.old more total.new }
-    panics_only_if { T-AddAssign.add_assign-allows this-call total more panic }
-{
-    *total += more;
-}
-
-fn count(total: &mut u32, sum: &mut f64)
-    requires { total.old < 1000 }
-    ensures { total.new ≡ total.old + 1 }
-{
-    add_to(total, 1);
-    add_to(sum, 0.5);
-}
-
-fn flipped(value: i8, bits: u8) -> (i8, u8)
-    requires { value ≡ pos 0 }
-    ensures { result ≡ (pos 0 -ℤ pos 1, 255 - bits) }
-{
-    (value.not(), bits.not())
-}
-
-fn bit(place: i32) -> u16
-    requires { place ≡ pos 3 }
-    ensures { result ≡ 8 }
-{
-    let mut bits = 1u16;
-    bits.shl_assign(place);
-    bits
-}
-
-/// A signed shift keeps the low bits, and the highest of them is the sign.
-fn into_sign() -> i8
-    ensures { result ≡ pos 0 -ℤ pos 128 }
-{
-    64i8.shl(1u32)
-}
-
-fn past_sign(mut value: i64, places: usize) -> i64
-    requires { places < 64 }
-    ensures { result ≡ specs.int.shifted_left 64 value places }
-{
-    value.shl_assign(places);
-    value
+    (Duration::from_hours(23) + Duration::from_mins(59) + Duration::new(59, 1_000_000_000)).as_secs()
 }

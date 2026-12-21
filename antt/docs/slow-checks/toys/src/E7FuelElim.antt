@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/7-function.md, a cure of E7Fuel: the cases of an elim wait.
+-- Toy of docs/slow-checks/7-function.md, a cure of E7Fuel: what a let binds is computed when something first reads it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,7 +22,7 @@ leb (suc m) (suc n) = leb m n
 -- the first number from `j` on that `n` does not exceed, looked for with fuel
 abbrev climb : ℕ → ℕ → ℕ → ℕ
 climb zero j n = j
-climb (suc d) j n = elim (leb n j) [ true ↦ j | false ↦ climb d (suc j) n ]
+climb (suc d) j n = let r = climb d (suc j) n in ite (leb n j) j r
 
 -- (the fuel by name, so that a fact does not pay for writing it out)
 abbrev f64 : ℕ

@@ -1,156 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Sets of variables as rows, and what their tables keep.
+-- The program that is left after the sweep, and how long its values and variables live.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.types use sweep-sets-Entry as Entry
-from Rattle.flat_ir.specs.Meaning use changed
-from Rattle.flat_sweeping.specs.Steps use Row
-from Rattle.specializer.types use table-Span as Span
-from RattleLemmas.Bits use bit_value
-from native.Bool use eqb
-from native.List use get_or, length
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
-from std.List use List, []
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Sets use live_in
+from Rattle.flat.specs.Types.SweepSweeper use Sweeper
+from Rattle.flat.specs.View use number_of, program_of
+from Rattle.flat.types use
+    builder-Builder as Builder, sweep-Assigned as Assigned, sweep-Life as Life
+from Rattle.flat_ir.specs.Program use
+    IsShaped, Program, gives_value, is_loop, is_silent, kind_at, nothing, op_at
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_machine.specs.Allocated use
+    Homes, IsJustAfter, Outlasts, is_incoming, is_outgoing, overwrites_rdx, stays
+from Rattle.flat_machine.specs.Live use
+    IsLiveness, Item, defines, returns_here, uses, value, variable
+from Rattle.flat_sweeping.specs.Markers use AreMarked
+from RattleTables.Table use IsIn
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
+from std.Logic use ◌↔◌, ◌⊎◌
+from std.Option use none, some
 from std.Path use ◌≡◌
 
-abbrev pub has_bit : (bits number : ℕ) → Bool
-has_bit bits number = eqb (bit_value bits (number % 64)) 1
+abbrev pub no_life : Life
+no_life = record { end = 0; weight = 0; shared = 0; slot = 0xffffffff; partner = 0; register = 255 }
 
-abbrev pub live_in : (here : List ℕ) → Row
-live_in here number = has_bit (get_or here (number / 64) 0) number
+abbrev pub unassigned : Assigned
+unassigned = record { start = 0xffffffff; next_set = 0xffffffff; is_float = false }
 
-abbrev pub no_entry : Entry
-no_entry = record { word = 0; bits = 0 }
+abbrev pub AreDescending : List ℕ → Type 0
+AreDescending (first ∷ second ∷ rest) = (second < first) × AreDescending (second ∷ rest)
+AreDescending _ = Unit
 
-abbrev pub no_span : Span
-no_span = record { start = 0; len = 0 }
+-- The life that a value shares is in the table.
+abbrev pub SharesExist : Sweeper → Type 0
+SharesExist s = (life : ℕ) → (get_or s.lives life no_life).shared < length s.lives
 
-abbrev pub hits : Entry → Row
-hits it number = eqb it.word (number / 64) && has_bit it.bits number
+-- So is the life whose register it would like.
+abbrev pub PartnersExist : Sweeper → Type 0
+PartnersExist s = (life : ℕ) → (get_or s.lives life no_life).partner < length s.lives
 
-unfoldable pub listed : List Entry → (start len : ℕ) → Row
-listed _ _ zero _ = false
-listed entries start (suc len) number =
-    listed entries start len number || hits (get_or entries (start + len) no_entry) number
+-- The table still has the loops of the program before the sweep, and names only labels that exist.
+pub record HasMarkers (b : Builder) : Type 0 where
+  pub before : Program
+  pub is_shaped : IsShaped before
+  pub are_marked : AreMarked (op_at before) (length b.targets) (op_at (program_of b))
 
-abbrev pub row_in : List Span → List Entry → (label : ℕ) → Row
-row_in spans entries label =
-    listed entries (get_or spans label no_span).start (get_or spans label no_span).len
+-- A value may live across any call in its span, and a variable only if it is marked.
+abbrev pub may_cross : Sweeper → (life : ℕ) → Bool
+may_cross s life =
+    let count = length s.lives - length s.assigned in
+    ltb life count || live_in s.crossed (life - count)
 
-pub record Seen : Type 0 where
-  pub count : ℕ
-  pub labels : ℕ
-  pub live : Row
-  pub rows : (label : ℕ) → Row
-  pub marked : List ℕ
+mod _ (b : Builder) (s : Sweeper) where
+  abbrev pub count : ℕ
+  count = length b.ops
 
--- The fields, in their order
-abbrev pub Held : Type 0
-Held = ℕ × List ℕ × List ℕ × List Span × List Entry
+  abbrev pub life_at : ℕ → Life
+  life_at index = get_or s.lives index no_life
 
-abbrev pub sets_of : Held → Seen
-sets_of (count, here, marked, spans, entries) = record {
-  count = count;
-  labels = length spans;
-  live = live_in here;
-  rows = row_in spans entries;
-  marked = marked;
-}
+  -- Variables go by their numbers.
+  abbrev pub kept : (position : ℕ) → Op → Op
+  kept position op = elim op.kind [
+    | Kind.Constant ↦ op
+    | Kind.Frame ↦ cond (ltb position (life_at position).end) (record op { x = 0 }) nothing
+    | Kind.Set ↦ record op { c = op.c - count; d = 0 }
+    | Kind.EndLoop ↦ op
+    | Kind.Unreachable ↦ op
+    | Kind.Get ↦ cond (eqb (life_at position).end 0) nothing (record op { c = number_of b op.c })
+    | _ ↦ cond (eqb (life_at position).end 0) nothing op
+  ]
 
-abbrev pub IsAmong : (word : ℕ) (words : List ℕ) (below : ℕ) → Type 0
-IsAmong word words below = (index : ℕ) × (index < below) × (get_or words index 0 ≡ word)
+  abbrev pub keep_from : (position : ℕ) → List Op → List Op
+  keep_from _ [] = []
+  keep_from position (first ∷ rest) = kept position first ∷ keep_from (suc position) rest
 
-unfoldable pub is_among : (word : ℕ) (words : List ℕ) (below : ℕ) → Bool
-is_among _ _ zero = false
-is_among word words (suc below) = is_among word words below || eqb (get_or words below 0) word
+  abbrev pub swept : Program
+  swept = record (program_of b) {
+    ops = keep_from 0 b.ops;
+    is_float =
+        λ number. elim (get_elem? s.assigned number) [ some it ↦ it.is_float | none ↦ false ];
+  }
 
-pub record Covers (marked here : List ℕ) : Type 0 where
-  pub exist : (index : ℕ) → index < length marked → get_or marked index 0 < length here
-  pub all : (word : ℕ) → ¬ (get_or here word 0 ≡ 0) → IsAmong word marked (length marked)
+  abbrev pub life_of : Item → ℕ
+  life_of (value index) = cond (eqb (life_at index).shared 0) index (life_at index).shared
+  life_of (variable number) = count + number
 
-abbrev pub IsClear : List ℕ → Type 0
-IsClear here = (word : ℕ) → get_or here word 0 ≡ 0
+  abbrev pub start_of : (life : ℕ) → ℕ
+  start_of life =
+      cond (ltb life count) life
+        (elim (get_elem? s.assigned (life - count)) [ some it ↦ it.start | none ↦ 0xffffffff ])
 
-abbrev pub AreInside : List Span → (size : ℕ) → Type 0
-AreInside spans size =
-    (label : ℕ) → (get_or spans label no_span).start + (get_or spans label no_span).len ≤ size
+  abbrev pub homeless : (is_live : ℕ → Item → Bool) → Homes
+  homeless is_live = record {
+    is_live = is_live;
+    life = life_of;
+    register = λ _. none;
+    slot = λ _. none;
+    source = λ _. none;
+    is_reloaded = λ _ _. false;
+  }
 
-abbrev pub AreSound : (count words : ℕ) → List Entry → Type 0
-AreSound count words entries =
-    (index : ℕ)
-    → index < length entries
-    → let it = get_or entries index no_entry in
-      (it.word < words) × ((number : ℕ) → hits it number ≡ true → number < count)
+  pub record Lasts (is_live : ℕ → Item → Bool) : Type 0 where
+    pub is_liveness : IsLiveness swept is_live
+    pub covers : (position : ℕ) (it : Item)
+        → is_live position it ≡ true
+        → (start_of (life_of it) ≤ position) × (position ≤ (life_at (life_of it)).end)
+    -- Even a variable that no run has set.
+    pub covers_reads : (position number : ℕ)
+        → uses swept position (variable number) ≡ true
+        → start_of (count + number) ≤ position
+    pub reads_last : (position number : ℕ)
+        → uses swept position (variable number) ≡ true
+        → position ≤ (life_at (count + number)).end
+    -- What is written has a life that reaches here, or none at all.
+    pub covers_writes : (position : ℕ) (it : Item)
+        → defines swept position it ≡ true
+        → ((start_of (life_of it) ≤ position) × (position < (life_at (life_of it)).end))
+          ⊎ ((life_of it ≡ position)
+              × ((life_at position).end ≤ position)
+              × ((life_at position).register ≡ 255))
+    pub lives_differ : (position : ℕ) (new it : Item)
+        → defines swept position new ≡ true
+        → stays swept (homeless is_live) position ≡ false
+        → Outlasts swept (homeless is_live) position it
+        → ¬ (life_of it ≡ life_of new)
 
-pub record IsSound (count : ℕ) (here marked : List ℕ) (spans : List Span) (entries : List Entry)
-    : Type 0 where
-  pub words : (count ≤ 64 * length here) × (64 * length here ≤ 2 ^ 31)
-  pub narrow : (number : ℕ) → live_in here number ≡ true → number < count
-  pub covers : Covers marked here
-  pub inside : AreInside spans (length entries)
-  pub sound : AreSound count (length here) entries
+  -- What the allocator leaves true, and the emitter relies on.
+  pub record HasTables : Type 0 where
+    pub has_lives : length s.lives ≡ count + length s.assigned
+    pub are_few : (length s.assigned < 2 ^ 31) × (s.stack_slots ≤ 2 ^ 28)
+    pub sets : (position : ℕ) (op : Op)
+        → get_elem? b.ops position ≡ some op
+        → op.kind ≡ Kind.Set
+        → (count ≤ op.c) × ((life_at position).end ≡ 0 → op.a ≡ 0)
+    pub only_values_share : (index : ℕ)
+        → ((life_at index).shared ≡ 0)
+          ⊎ ((gives_value (op_at swept index).kind ≡ true)
+              × (is_incoming (op_at swept index) ≡ false))
+    pub only_values_spill : (index : ℕ)
+        → index < count
+        → (gives_value (op_at swept index).kind ≡ true) ⊎ ((life_at index).slot ≡ 0xffffffff)
 
--- ## What the methods do
-
-abbrev pub empty : (count labels : ℕ) → Seen
-empty count labels = record {
-  count = count;
-  labels = labels;
-  live = λ _. false;
-  rows = λ _ _. false;
-  marked = [];
-}
-
-abbrev pub cleared : Seen → Seen
-cleared it = record it { live = λ _. false; marked = [] }
-
-abbrev pub with_bit : (old : Seen) (number : ℕ) → Bool → (new : Seen) → Type 0
-with_bit old number is_live new =
-    new ≡ record old { live = changed old.live number is_live; marked = new.marked }
-
-abbrev pub joined : (old : Seen) (label : ℕ) (new : Seen) → Type 0
-joined old label new =
-    new ≡ record old {
-      live = λ number. old.rows label number || old.live number;
-      marked = new.marked;
-    }
-
-abbrev pub kept_as : (old : Seen) (label : ℕ) (new : Seen) → Type 0
-kept_as old label new =
-    new ≡ record old { rows = changed old.rows label old.live; marked = new.marked }
-
-abbrev pub Lists : Seen → Type 0
-Lists it = (number : ℕ) → it.live number ≡ true → IsAmong (number / 64) it.marked (length it.marked)
-
-pub record IsWordOf (it : Seen) (index word bits : ℕ) : Type 0 where
-  pub is : get_or it.marked index 0 ≡ word
-  pub fits : 64 * word < 2 ^ 31
-  pub has : (number : ℕ) → number / 64 ≡ word → it.live number ≡ has_bit bits number
-  pub narrow : (number : ℕ) → it.live number ≡ true → number < it.count
-
--- ## And their steps
-
-pub record IsInside (words : ℕ) (entries : List Entry) (span : Span) : Type 0 where
-  pub ends : span.start + span.len ≤ length entries
-  pub exist : (index : ℕ) → index < length entries → (get_or entries index no_entry).word < words
-
-pub record Drains (here : List ℕ) (old new : List Entry) (span : Span) : Type 0 where
-  pub place : (span.start ≡ length old) × (span.start + span.len ≡ length new)
-  pub earlier :
-      (index : ℕ) → index < length old → get_or new index no_entry ≡ get_or old index no_entry
-  pub later : (index : ℕ)
-      → (length old ≤ index) × (index < length new)
-      → let it = get_or new index no_entry in
-        (it.word < length here)
-        × ((number : ℕ) → hits it number ≡ true → live_in here number ≡ true)
-  pub all : (number : ℕ) → listed new span.start span.len number ≡ live_in here number
-
-abbrev pub Joins : (old new : List ℕ) → List Entry → (start len : ℕ) → Type 0
-Joins old new entries start len =
-    (number : ℕ) → live_in new number ≡ (listed entries start len number || live_in old number)
-
-abbrev pub IsWithin : (here : List ℕ) → List Entry → (start len : ℕ) → Type 0
-IsWithin here entries start len =
-    (number : ℕ) → listed entries start len number ≡ true → live_in here number ≡ true
+  pub record IsSwept : Type 0 where
+    pub has_tables : HasTables
+    pub has_markers : HasMarkers b
+    pub start_late : (number : ℕ) → 0 < start_of (count + number)
+    pub is_live : ℕ → Item → Bool
+    pub lasts : Lasts is_live
+    -- So no register changes hands before the moves that follow a call, or the start, are made.
+    pub end_elsewhere : (call life : ℕ)
+        → (call ≡ 0) ⊎ (kind_at swept call ≡ Kind.Call)
+        → IsJustAfter swept (homeless is_live) call (life_at life).end
+        → start_of life < (life_at life).end
+        → let op = op_at swept (life_at life).end in
+          is_silent op || is_incoming op || is_loop op.c op ≡ false
+    pub only_values_last : (index : ℕ)
+        → index < count
+        → index < (life_at index).end
+        → (gives_value (kind_at swept index) ≡ true)
+          ⊎ (kind_at swept index ≡ Kind.Constant)
+          ⊎ (kind_at swept index ≡ Kind.Frame)
+    pub shares_variables : (index : ℕ)
+        → ((life_at index).shared ≡ 0)
+          ⊎ ((count ≤ (life_at index).shared)
+              × (eqb (op_at swept index).class 16
+                  ≡ swept.is_float ((life_at index).shared - count)))
+    pub has_no_slots : (index : ℕ) → (life_at index).slot ≡ 0xffffffff
+    pub lists_calls :
+        AreDescending (map (λ (it : ℕ × ℕ). it.0) s.calls)
+        × ((position : ℕ)
+            → IsIn position (map (λ (it : ℕ × ℕ). it.0) s.calls)
+              ↔ (returns_here (op_at swept position) ≡ true))
+    pub crossed : (call number : ℕ) (it : Item)
+        → returns_here (op_at swept call) ≡ true
+        → life_of it ≡ count + number
+        → (is_live call it ≡ true) × (is_live (suc call) it ≡ true)
+        → live_in s.crossed number ≡ true
+    pub lists_divisions :
+        AreDescending s.divisions
+        × ((position : ℕ)
+            → overwrites_rdx (op_at swept position) ≡ true
+            → IsIn position s.divisions)
+    pub has_slots : (position : ℕ)
+        → let op = op_at swept position in
+          is_outgoing op && eqb op.x 32 ≡ true → op.d < s.stack_slots

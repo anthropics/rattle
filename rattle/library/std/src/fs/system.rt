@@ -1,66 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the functions that call `os::linux` share.
+//! Setting when a file was last read and written.
 
-use crate::fs::path::Terminated;
-use crate::fs::status::STATUS_BYTES;
-use crate::fs::{AsPath, Metadata};
-use crate::io::{self, Error, ErrorKind, SeekFrom};
-use crate::os::fd::checked;
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::File;
+use crate::fs::extended::AT_EMPTY_PATH;
+use crate::fs::system::to_unit;
+use crate::io;
 use crate::os::linux;
-use crate::vec::Vec;
+use crate::time::SystemTime;
 
-/// The longest path that Linux takes or gives, with its zero.
-pub(super) const PATH_BYTES: u32 = 4096;
+/// In place of the nanoseconds, this leaves a time as it is.
+const UTIME_OMIT: u32 = 0x3fff_fffe;
 
-/// Most paths fit in this, and a larger buffer takes time to clear.
-pub(super) const USUAL_PATH_BYTES: u32 = 256;
-
-/// The path as Linux takes it.
-pub(super) fn to_string<P: AsPath + Drop>(path: P) -> io::Result<Vec<u8>>
-    ensures { (bytes : List ℕ) → result ≡ Ok bytes → specs.linux.is_string bytes ≡ true }
-{
-    Terminated::of(path.as_ref().bytes()).accepted()
+/// A time that isn't set here stays as it is.
+#[derive(Clone, Copy, Default)]
+pub struct FileTimes {
+    accessed: Option<SystemTime>,
+    modified: Option<SystemTime>,
 }
 
-pub(super) fn to_unit(answer: isize) -> io::Result<()> {
-    checked(answer)?;
-    Ok(())
-}
+impl FileTimes {
+    pub fn new() -> FileTimes {
+        FileTimes { accessed: None, modified: None }
+    }
 
-/// What a call filled.
-pub(super) fn start_of(buffer: &[u8], count: usize) -> &[u8] {
-    buffer.split_at(count.min(buffer.len())).0
-}
+    pub fn set_accessed(self, time: SystemTime) -> FileTimes {
+        FileTimes { accessed: Some(time), ..self }
+    }
 
-/// Appends all that is left of a file.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub(super) fn read_rest(file: u32, bytes: &mut Vec<u8>) -> io::Result<usize>
-    ensures { specs.streams.AppendsRest tt bytes.old bytes.new result tt }
-{
-    match io::seek_descriptor(file, SeekFrom::Current(0)) {
-        Ok(position) => read_from(file, position, bytes),
-        Err(_) => io::described(io::read_to_end(file, bytes)),
+    pub fn set_modified(self, time: SystemTime) -> FileTimes {
+        FileTimes { modified: Some(time), ..self }
     }
 }
 
-/// The same, for a file that is at this position. Its size is only a guess at how much there is.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub(super) fn read_from(file: u32, position: u64, bytes: &mut Vec<u8>) -> io::Result<usize>
-    ensures { specs.streams.AppendsRest tt bytes.old bytes.new result tt }
-{
-    let mut status = [0; STATUS_BYTES];
-    if linux::fstat(file, &mut status) == 0 {
-        let left = Metadata::of(&status).len().saturating_sub(position);
-        let Ok(left) = usize::try_from(left) else { return Err(Error::from(ErrorKind::OutOfMemory)) };
-        if bytes.try_reserve(left).is_err() {
-            return Err(Error::from(ErrorKind::OutOfMemory));
-        }
+impl Debug for FileTimes {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("FileTimes").field(&Fields(*self)).finish()
     }
-    io::described(io::read_to_end(file, bytes))
+}
+
+#[derive(Clone, Copy)]
+struct Fields(FileTimes);
+
+impl Debug for Fields {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileTimes").field("accessed", &self.0.accessed).field("modified", &self.0.modified).finish()
+    }
+}
+
+impl File {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub fn set_times(&self, times: FileTimes) -> io::Result<()> {
+        let mut bytes = [0; 32];
+        let whole: &mut [u8] = &mut bytes;
+        let (accessed, modified) = whole.split_at_mut(16);
+        accessed.copy_from_slice(&encode(times.accessed));
+        modified.copy_from_slice(&encode(times.modified));
+        to_unit(linux::utimensat(self.descriptor(), &[0], Some(&bytes), AT_EMPTY_PATH))
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub fn set_modified(&self, time: SystemTime) -> io::Result<()> {
+        self.set_times(FileTimes::new().set_modified(time))
+    }
+}
+
+/// As a `struct timespec`.
+fn encode(time: Option<SystemTime>) -> [u8; 16] {
+    let (seconds, nanoseconds) = match time {
+        Some(time) => time.to_unix(),
+        None => (0, UTIME_OMIT),
+    };
+    let [a, b, c, d, e, f, g, h] = seconds.to_le_bytes();
+    let [i, j, k, l] = nanoseconds.to_le_bytes();
+    [a, b, c, d, e, f, g, h, i, j, k, l, 0, 0, 0, 0]
 }

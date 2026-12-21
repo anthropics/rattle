@@ -1,122 +1,178 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What single steps give, in a form that linear arithmetic can read.
+-- The code for a count of bits gives the word of MIR's value.
 
-from Prim.Native.Nat use ◌+◌, ◌≤◌
-from Rattle.flat.specs.Internal.Composed use applied, evaluate
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Applying use is_applied
-from Rattle.flat.types use scalars-composed-Step as Step
-from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Mode as Mode
-from RattleFunction.Proofs.Blocks use by_test
-from RattleIntegers.Integer use ltb_ℤ, negative_part, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
-from RattleIntegers.Proofs.Integer use integers, one_part_zero
-from RattleLanguage.Operators use clamp
-from RattleLanguage.Proofs.Value use positive_part-min_value
-from RattleLanguage.Syntax use IntTy
-from RattleLanguage.Value use fits, max_value, min_value
-from std.Bool use Bool, cond, true
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Scalars use
+    Counts, GivesNew, IsTypeOf, IsUnary, IsWordOf, combined, type_for, word_is
+from Rattle.flat.specs.Internal.Types use is_float
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use so
+from Rattle.flat.specs.Lemmas.Readers.Operating.Values use same_type
+from Rattle.flat.types use builder-Builder as Builder, data-Type as Data-Type
+from Rattle.flat_ir.specs.Operators use is_width, width_of
+from Rattle.flat_rules.specs.Lemmas.Bytes use IsExtended
+from Rattle.flat_rules.specs.Lemmas.Counts use
+    few_places, is_above, is_under, same_leading, same_ones, same_trailing, stopped, wider_leading
+from Rattle.mid.specs.Ops use bin, un
+from Rattle.mid.types use BinOp, UnOp
+from Rattle.mir.types use operator-UnaryOp as UnaryOp
+from Rattle.x64_refinement.specs.Internal.Frame use a_float
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use low_bits-to_word, to_word
+from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, scalar_of_int
+from RattleIeee.Float use Format
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Bits use bit_at, count_places
+from RattleLanguage.Operators use count_bits
+from RattleLanguage.Proofs.Value use to_bits-lt
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use Value, fits, to_bits, width
+from RattleLemmas.Bits use count_leading_zeros, count_ones, count_trailing_zeros
+from RattleLemmas.Proofs.Bits.Counting use count_leading_zeros-le
+from RattleLemmas.Widths use bits, w32
+from native.Nat use mod-mod
+from std.Bool use Bool, false, true
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Option use some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- The program gives this number, which fits.
-abbrev pub Evaluates : IntTy → List Step → (m n z : ℤ) → Type 0
-Evaluates own steps m n z = (fits own z ≡ true) × (evaluate own [ m, n ] m steps ≡ some z)
+-- ## Narrow numbers
 
--- What a test gives.
-abbrev pub counted : Bool → ℤ
-counted answer = pos (cond answer 1 0)
+abbrev pub IsNarrow : (bytes : ℕ) → Type 0
+IsNarrow bytes = (bytes ≡ 1) ⊎ (bytes ≡ 2)
 
-abbrev pub IsAtMost : (a b : ℤ) → Type 0
-IsAtMost a b = positive_part a + negative_part b ≤ positive_part b + negative_part a
+pub is_cut : (x bytes : ℕ) → IsExtended x bytes false (x % 256 ^ bytes)
+is_cut x bytes = record {
+  unsigned = λ _. refl;
+  low_bytes = mod-mod x (256 ^ bytes);
+  signed = λ never. absurd (cc only never);
+}
 
-abbrev pub IsSame : (a b : ℤ) → Type 0
-IsSame a b = positive_part a + negative_part b ≡ positive_part b + negative_part a
+pub narrow_ones : (bytes x : ℕ)
+    → IsNarrow bytes
+    → un UnOp.CountOnes w32 (x % 256 ^ bytes % 256 ^ 4)
+      ≡ un UnOp.CountOnes (width_of bytes) (x % 256 ^ bytes)
+unfolding un
+narrow_ones _ _ (inl same) = rw same (ap count_ones (omega only))
+narrow_ones _ _ (inr same) = rw same (ap count_ones (omega only))
 
-abbrev pub IsSum : (a b c : ℤ) → Type 0
-IsSum a b c =
-    positive_part a + positive_part b + negative_part c
-    ≡ negative_part a + negative_part b + positive_part c
+less_unused : (total more x : ℕ)
+    → (total + more ≡ 32) × (x < 2 ^ total) × (x < 2 ^ 32)
+    → combined 4 (count_leading_zeros 32 (x % 256 ^ 4)) more BinOp.Sub ≡ count_leading_zeros total x
+unfolding bin
+less_unused total more x (adds_up, small, fits) =
+    let whole : x % 256 ^ 4 ≡ x = omega only fits in
+    rw whole (
+      grind_qf only
+        (rw adds_up at (wider_leading total more x small), count_leading_zeros-le total x, adds_up))
 
-abbrev pub IsEither : (a b c : ℤ) → Type 0
-IsEither a b c = IsSame c a ⊎ IsSame c b
+pub narrow_leading : (bytes x : ℕ)
+    → IsNarrow bytes
+    → combined 4 (un UnOp.LeadingZeros w32 (x % 256 ^ bytes % 256 ^ 4)) (32 - 8 * bytes) BinOp.Sub
+      ≡ un UnOp.LeadingZeros (width_of bytes) (x % 256 ^ bytes)
+unfolding un
+narrow_leading _ _ (inl same) = rw same (less_unused 8 24 _ (omega only))
+narrow_leading _ _ (inr same) = rw same (less_unused 16 16 _ (omega only))
 
-pub is_sum : (a b : ℤ) → IsSum a b (a +ℤ b)
-is_sum a b = omega only integers
+pub narrow_trailing : (bytes above x : ℕ)
+    → ((bytes ≡ 1) × (above ≡ 2 ^ 8)) ⊎ ((bytes ≡ 2) × (above ≡ 2 ^ 16))
+    → un UnOp.TrailingZeros w32 (combined 4 (x % 256 ^ bytes) above BinOp.Add % 256 ^ 4)
+      ≡ un UnOp.TrailingZeros (width_of bytes) (x % 256 ^ bytes)
+unfolding bin un
+narrow_trailing _ _ x (inl (same, is_above)) =
+    rw (same, is_above)
+      (ap (count_trailing_zeros 32) (omega only)
+        ∙ stopped 8 32 (x % 256 ^ 1) (omega only) (omega only))
+narrow_trailing _ _ x (inr (same, is_above)) =
+    rw (same, is_above)
+      (ap (count_trailing_zeros 32) (omega only)
+        ∙ stopped 16 32 (x % 256 ^ 2) (omega only) (omega only))
 
-pub is_difference : (a b : ℤ) → IsSum (a -ℤ b) b a
-is_difference a b = omega only integers
+-- ## MIR's values
 
-abbrev pub least : (a b : ℤ) → ℤ
-least a b = cond (ltb_ℤ b a) b a
+record IsSized (own : Mir.IntTy) : Type 0 where
+  is_width : is_width (min (width own / 8) 8) ≡ true
+  has_bits : bits (width_of (min (width own / 8) 8)) ≡ width own
+  has_range : 256 ^ min (width own / 8) 8 ≡ 2 ^ width own
+  holds_count : (count : ℕ)
+      → count ≤ width own
+      → (fits own (pos count) ≡ true) × (count ≡ to_word (pos count))
 
-abbrev pub greatest : (a b : ℤ) → ℤ
-greatest a b = cond (ltb_ℤ a b) b a
+is_sized : (own : Mir.IntTy) → IsWordSized own → IsSized own
+is_sized Mir.u128 never = absurd never
+is_sized Mir.i128 never = absurd never
+is_sized _ _ = record {
+  is_width = refl;
+  has_bits = refl;
+  has_range = refl;
+  holds_count = λ _ few. (grind_qf only few, grind_qf only few);
+}
 
-abbrev pub IsLeast : (a b c : ℤ) → Type 0
-IsLeast a b c = IsAtMost c a × IsAtMost c b × IsEither a b c
+no_float : {A : Type 0} (ty : Data-Type) (own : Format)
+    → is_float ty.form ≡ false
+    → IsTypeOf ty (Value.float own 0)
+    → A
+no_float _ own is_not (kind, is_kind, same) =
+    let other : kind ≡ a_float own = cc only is_kind in
+    absurd (cc only (rw (same, other) at is_not))
 
-abbrev pub IsGreatest : (a b c : ℤ) → Type 0
-IsGreatest a b c = IsAtMost a c × IsAtMost b c × IsEither a b c
+mod _ {old new : Builder} {result : ℕ} (ty : Data-Type) (value : ℕ) where
+  counts_places : (operator : UnOp) (test : ℕ → ℕ → Bool) (own : Mir.IntTy) (n : ℤ) (x : ℕ)
+      → Counts old new result operator (min ty.size 8) value
+      → IsTypeOf ty (Value.int own n)
+      → IsWordOf x (Value.int own n)
+      → ((bytes : ℕ)
+          → bits (width_of bytes) ≡ width own
+          → un operator (width_of bytes) (to_bits own n)
+            ≡ count_places (width own) (test (to_bits own n)))
+      → GivesNew old new result ty [ word_is value x ] (count_bits own n test)
+  counts_places _ test own n x counts (kind, is_kind, same) (_, is_x, sized) agrees _ found =
+      let typed = same ∙ ap type_for (sym (scalar_of_int own n kind is_kind).1) in
+      let it = is_sized own sized in
+      let count = count_places (width own) (test (to_bits own n)) in
+      let (in_range, is_word) = it.holds_count count (few_places _ _) in
+      rw (← some-injective _ _ found) ((same_type own n _ (kind, is_kind, same), refl),
+        record {
+          word = count;
+          is_word = (in_range, is_word, sized);
+          reaches =
+              so
+                (rw (typed, it.has_range, is_x, low_bits-to_word own n sized)
+                  (agrees (min (width own / 8) 8) it.has_bits))
+                (counts x (rw typed it.is_width));
+        })
 
-pub is_least : (a b : ℤ) → IsLeast a b (least a b)
-is_least a b =
-    by_test (ltb_ℤ b a) (λ less. rw less (grind_qf only less, omega only, inr (omega only)))
-      λ other. rw other (omega only, grind_qf only other, inl (omega only))
+  mod _ (is_not : is_float ty.form ≡ false) where
+    pub counts_ones :
+        Counts old new result UnOp.CountOnes (min ty.size 8) value
+        → IsUnary old new result UnaryOp.CountOnes ty value
+    unfolding un
+    counts_ones counts (Value.int own n) x typed is_a =
+        counts_places UnOp.CountOnes bit_at own n x counts typed is_a
+          λ _ _. same_ones _ _ (to_bits-lt own n)
+    counts_ones _ (Value.float own _) _ typed _ = no_float ty own is_not typed
+    counts_ones _ (Value.maybe_nan own _) _ typed _ = no_float ty own is_not typed
+    counts_ones _ _ _ _ _ = λ _ never. absurd (cc only never)
 
-pub is_greatest : (a b : ℤ) → IsGreatest a b (greatest a b)
-is_greatest a b =
-    by_test (ltb_ℤ a b) (λ less. rw less (grind_qf only less, omega only, inr (omega only)))
-      λ other. rw other (omega only, grind_qf only other, inl (omega only))
+    pub counts_leading :
+        Counts old new result UnOp.LeadingZeros (min ty.size 8) value
+        → IsUnary old new result UnaryOp.LeadingZeros ty value
+    unfolding un
+    counts_leading counts (Value.int own n) x typed is_a =
+        counts_places UnOp.LeadingZeros is_above own n x counts typed is_a
+          λ _ same. rw same (same_leading _ _)
+    counts_leading _ (Value.float own _) _ typed _ = no_float ty own is_not typed
+    counts_leading _ (Value.maybe_nan own _) _ typed _ = no_float ty own is_not typed
+    counts_leading _ _ _ _ _ = λ _ never. absurd (cc only never)
 
-mod _ (ty : IntTy) where
-  abbrev pub IsInside : ℤ → Type 0
-  IsInside a = IsAtMost (min_value ty) a × IsAtMost a (max_value ty)
-
-  pub is_inside : (a : ℤ) → fits ty a ≡ true → IsInside a
-  is_inside _ has = grind_qf only has
-
-  pub does_fit : (a : ℤ) → IsInside a → fits ty a ≡ true
-  does_fit _ inside = grind_qf only inside
-
-  pub is_clamped : (a : ℤ)
-      → let c = clamp ty a in
-        (IsInside a × IsSame c a)
-        ⊎ (IsAtMost a (min_value ty) × IsSame c (min_value ty))
-        ⊎ (IsAtMost (max_value ty) a × IsSame c (max_value ty))
-  is_clamped a =
-      by_test (fits ty a) (λ has. rw has (inl (is_inside a has, omega only)))
-        λ outside. rw outside (
-          inr (
-            by_test (ltb_ℤ a (pos 0))
-              (λ below.
-                rw below (inl (grind_qf only (outside, below, one_part_zero a), omega only)))
-              λ above. rw above (
-                inr (grind_qf only (outside, above, one_part_zero a, positive_part-min_value ty),
-                  omega only))))
-
-  mod _ (a b : ℤ) (left : fits ty a ≡ true) (right : fits ty b ≡ true) where
-    pub adds : fits ty (a +ℤ b) ≡ true → applied (BinaryOp.Add Mode.Strict) ty a b ≡ some (a +ℤ b)
-    adds has = is_applied _ ty a b _ (record { left = left; right = right; gives = rw has })
-
-    pub subtracts :
-        fits ty (a -ℤ b) ≡ true → applied (BinaryOp.Sub Mode.Strict) ty a b ≡ some (a -ℤ b)
-    subtracts has = is_applied _ ty a b _ (record { left = left; right = right; gives = rw has })
-
-    pub multiplies :
-        fits ty (a *ℤ b) ≡ true → applied (BinaryOp.Mul Mode.Strict) ty a b ≡ some (a *ℤ b)
-    multiplies has = is_applied _ ty a b _ (record { left = left; right = right; gives = rw has })
-
-    pub takes_least : applied (BinaryOp.Min Mode.Strict) ty a b ≡ some (least a b)
-    takes_least = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
-
-    pub takes_greatest : applied (BinaryOp.Max Mode.Strict) ty a b ≡ some (greatest a b)
-    takes_greatest = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
-
-    pub least_fits : fits ty (least a b) ≡ true
-    least_fits = by_test (ltb_ℤ b a) (λ less. rw less right) λ other. rw other left
-
-    pub greatest_fits : fits ty (greatest a b) ≡ true
-    greatest_fits = by_test (ltb_ℤ a b) (λ less. rw less right) λ other. rw other left
+    pub counts_trailing :
+        Counts old new result UnOp.TrailingZeros (min ty.size 8) value
+        → IsUnary old new result UnaryOp.TrailingZeros ty value
+    unfolding un
+    counts_trailing counts (Value.int own n) x typed is_a =
+        counts_places UnOp.TrailingZeros is_under own n x counts typed is_a
+          λ _ same. rw same (same_trailing _ _)
+    counts_trailing _ (Value.float own _) _ typed _ = no_float ty own is_not typed
+    counts_trailing _ (Value.maybe_nan own _) _ typed _ = no_float ty own is_not typed
+    counts_trailing _ _ _ _ _ = λ _ never. absurd (cc only never)

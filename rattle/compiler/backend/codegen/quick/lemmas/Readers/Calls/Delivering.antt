@@ -1,579 +1,364 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The arguments go out, the callee runs, and its result comes in.
+-- The remainder of floats comes from the runtime's routine.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Calls use Brings, IsLodged, ReceivesResult
-from Rattle.flat.specs.Internal.Data use
-    IsFree, IsNumber, IsThere, IsWhole, IsWord, KeepsLists, NoVariable, Points, Writes, datum_of,
-    made_of, making
-from Rattle.flat.specs.Internal.Invoking use
-    AreArguments, Delivers, FindsPlace, HoldEach, IsGiven, IsHome, IsSent, IsWhere, Lifted,
-    PassesAll, Sends, StagesAll, Suits, SuitsResult, WritesCall, action_for, answer_for, described,
-    front_for, is_by_descriptor, made_in, place_op, pointer_of, results_for, way_for
-from Rattle.flat.specs.Internal.Lines use going_out
-from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Lemmas.Readers.Calls.Answering use comes_back, comes_for, fits_result
-from Rattle.flat.specs.Lemmas.Readers.Calls.Arriving use is_whole
-from Rattle.flat.specs.Lemmas.Readers.Calls.Passing use by_value, covers_making, keeping_by
-from Rattle.flat.specs.Lemmas.Readers.Calls.Placing use IsNewPlace, IsPlaced, is_placed
-from Rattle.flat.specs.Lemmas.Readers.Calls.Staging use suits_its_way
-from Rattle.flat.specs.Lemmas.Readers.Calls.Taking use Takes, may_lodge, takes_lodged, takes_plainly
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use is_value
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Adding use Does, Finds, always, ideal, the_float, the_word
+from Rattle.flat.specs.Internal.Data use Goes, Holds, IsNumber, IsThere, NoVariable, Runs, made_of
+from Rattle.flat.specs.Internal.Fine use Makes
+from Rattle.flat.specs.Internal.Lines use WritesRoutine
+from Rattle.flat.specs.Internal.Operating use Answers, Content, HoldsNumber, IsContent, datum
+from Rattle.flat.specs.Internal.Scalars use
+    IsNew, IsTypeOf, IsWordOf, bytes_of, fact_for, float_is, provided, widened, word_is
+from Rattle.flat.specs.Internal.Types use IsType, is_float, is_scalar
+from Rattle.flat.specs.Lemmas.Readers.Calls.Routines use calls_with_three
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
+    Folds, finds_value, folds_constant, read_is
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    both_last, each_lasts, goes_then, is_further, number_lasts, points_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_word
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use
-    made_is_kept, made_is_new, still_was_made, was_made
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Pushing use may_follow_later
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use still_fit
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
-    ends_before, extends_then, opens_after, writes_less, writes_then
+    both_last, goes_keeping, goes_less, goes_next, holds_lasts, is_further, moves_here,
+    nothing_avoids, number_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use kept_alone, of_scalar
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as, runs_on
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use writes_less
+from Rattle.flat.specs.Lemmas.Readers.Operating.Answering use
+    is_word, one_holds, scene, valid_of_word
+use Rattle.flat.specs.Lemmas.Readers.Operating.Facts
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use is_fact, spelled
+from Rattle.flat.specs.Lemmas.Readers.Operating.Holding use held_number, spells_low
+from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use from_float, narrower, to_float
+from Rattle.flat.specs.Lemmas.Readers.Operating.Values use
+    a_float_operand, float_fact, holds_float, new_float_or, result_format
 from Rattle.flat.specs.Open use count
-from Rattle.flat.specs.Ready use IsFormOf
 from Rattle.flat.types use
-    calls-Callee as Written-Callee, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
-    data-Type as Data-Type
-from Rattle.flat_ir.specs.Meaning use value, word
-from Rattle.flat_ir.specs.Program use place_of, result_keys
-from Rattle.flat_ir.specs.Words use Word, number_in
-from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Staged use
-    at_by_moving, at_by_writing, avoids_new, avoids_room, held_after, lendable_after,
-    new_is_lendable, staged_after, staged_again, within_fewer
-from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Staging use DescribeEach, at_call_line
-from Rattle.flat_rules.specs.Lemmas.Reading.Keeping use word_stays
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    no_further, still_new, still_ready, still_within
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use Run, reader_of, start_of, this
-from Rattle.flat_rules.specs.Reading.Lines use AreComputed, OnlyGains, TakesIn, stack_of
-from Rattle.flat_rules.specs.Reading.Moving use Travels
-from Rattle.flat_rules.specs.Reading.Staging use Agrees, AreStaged
+    builder-Builder as Builder, data-Lowerer as Lowerer, data-Type as Data-Type
+from Rattle.flat_ir.specs.Operators use is_wide
+from Rattle.flat_ir.specs.Words use low_part, plain, unknown
+from Rattle.flat_ir.types use Kind as Op
+from Rattle.flat_rules.specs.Lemmas.Reading.Copying use divides_by_routine
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, moves_less, moves_to
+from Rattle.flat_rules.specs.Lemmas.Words use number_in_more
+from Rattle.flat_rules.specs.Reading.Known use IsHere, Run, this
+from Rattle.flat_rules.specs.Reading.Moving use nothing
+from Rattle.flat_stages.specs.Building use result_of
+from Rattle.machine.types use Float as Kind
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_interface.specs.Names use Action
-from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use assuming
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use same_declarations
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use knowing
-from Rattle.o3_tracking.specs.Activation use IsOwn, Stands, setting
-from Rattle.o3_tracking.specs.Builtins.Copying use after
-from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Known use lending, with_loans
-from Rattle.o3_tracking.specs.Reading.Invoking use Reaches, waiting
-from Rattle.o3_tracking.specs.Words use Has, IsResult, Received, Some
-from Rattle.wide_run.specs.Run use AreWords, Bytes
-from Rattle.x64_backend.specs.Meaning use passing_from
-from Rattle.x64_backend.types use signature-Passing as Passing
-use Rattle.x64_refinement.specs.Convention
-from Rattle.x64_refinement.specs.Convention use by_address, none_taken, type_of
-from Rattle.x64_refinement.specs.Linking use signature_in
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Processor use function
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Options use is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Value use Callee, Value
-from RattleLists.Cases use by_test, same_some
-from RattleLists.Elements use is_below
-from RattleLists.Members use in_back
+from Rattle.o3_rules.specs.Lemmas.Floats.Values use operand
+from Rattle.o3_tracking.specs.Floats use HasFormat, format_for
+from Rattle.o3_tracking.specs.Known use Known
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Remainder use is_narrow
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRemainder use left_is_left, left_word, rem-seen
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use IsPattern
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use float_type, represents_result, seen
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Floats use binary_value-float
+use RattleIeee.Arithmetic
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Float, Format, binary32, binary64
+from RattleLanguage.Floats use common_type, float_result
+from RattleLanguage.Operators use binary_value, float_binary
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use Value
 from native.Bool use eqb
-from native.List use get_elem?, length
 from native.Nat use mod-eq_of_lt
-from std.Bool use Bool, cond, false, not, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use [], ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## What the values are
+-- ## MIR's value
 
-describe_each :
-    (it : Run) (by_descriptor : Bool) (image : ℕ → Mir.Bytes) (first : ℕ)
-    (arguments : List (Datum × Passing)) (values : List Value)
-    → length values ≡ length arguments
-    → ((index : ℕ) (own : Datum) (way : Passing)
-        → get_elem? arguments index ≡ some (own, way)
-        → (IsType own.ty × Suits (way_for by_descriptor (own, way)) own.ty)
-          × (found : Value) × (get_elem? values index ≡ some found)
-          × IsImage (setting (this it)).program.declarations found (image (first + index))
-          × IsFormOf (setting (this it)).program.declarations (type_of found) own.ty)
-    → DescribeEach it (described by_descriptor image first arguments) values
-describe_each _ _ _ _ [] [] _ _ = tt
-describe_each _ _ _ _ [] (_ ∷ _) never _ = absurd (omega only never)
-describe_each _ _ _ _ (_ ∷ _) [] never _ = absurd (omega only never)
-describe_each it by_descriptor image first ((own, way) ∷ rest) (_ ∷ others) count each =
-    let (suits, _, found, is_image, form) = each 0 own way refl in
-    let chosen = way_for by_descriptor (own, way) in
-    let same = same_some found in
-    let here : first + 0 ≡ first = omega only in
-    (record {
-      has_image = rw same (rw here at is_image);
-      size = rw same form.size;
-      fits_word =
-          λ is. (by_value chosen own.ty suits (grind_qf only is)).is_short (grind_qf only is);
-      fits_two = λ is.
-          omega only ((by_value chosen own.ty suits (grind_qf only is)).in_two (grind_qf only is));
-    },
-      describe_each it by_descriptor image (suc first) rest others (omega only count)
-        λ index other other_way listed.
-          let later : first + suc index ≡ suc first + index = omega only in
-          rw (← later) (each (suc index) other other_way listed))
+in_format : (own : Format) (mode : Mir.Mode) (i j : Bool) (x y : Float) (value : Value)
+    → bind
+        (common_type (float_type own i) (float_type own j))
+        (λ ty. float_binary (Mir.BinaryOp.rem mode) ty x y)
+      ≡ some value
+    → float_result mode (float_type own (i || j)) (Arithmetic.rem own x y) ≡ some value
+in_format binary32 _ _ _ _ _ _ found = found
+in_format binary64 _ _ _ _ _ _ found = found
 
--- ## The words in front
+record IsDivided (ty : Data-Type) (a b value : Value) (x y : ℕ) : Type 0 where
+  format : Format
+  picks : eqb (min ty.size 8 / 8) 0 ≡ is_narrow format
+  are_patterns : IsPattern format x × IsPattern format y
+  are_small : (x < 256 ^ min ty.size 8) × (y < 256 ^ min ty.size 8)
+  are_words : (x < 2 ^ 64) × (y < 2 ^ 64) × (left_word format x y < 2 ^ 64)
+  is_new : IsNew ty value
+  is_left : IsWordOf (left_word format x y) value
+  facts :
+      (fact_for a ≡ float_is (min ty.size 8))
+      × (fact_for b ≡ float_is (min ty.size 8))
+      × (fact_for value ≡ float_is (min ty.size 8))
 
-no_stack_in_front : (way : Passing) (place pointer : ℕ) → stack_of (front_for way place pointer) ≡ 0
-no_stack_in_front Passing.Address _ pointer =
-    by_test (eqb pointer 0) (λ any. rw any) λ other. rw other
-no_stack_in_front _ _ pointer = by_test (eqb pointer 0) (λ any. rw any) λ other. rw other
-
-has_all_bytes : (it : Run) (own : Value) (image : Mir.Bytes) (ty : Data-Type)
-    → IsImage (setting (this it)).program.declarations own image
-      × IsFormOf (setting (this it)).program.declarations (type_of own) ty
-    → IsWhole ty.form ty.size image
-has_all_bytes it own image ty facts = is_whole it own image ty (
-    subst⁻¹
-      (λ declarations. IsImage declarations own image × IsFormOf declarations (type_of own) ty)
-      (same_declarations (reader_of it)) facts)
-
-unless_other : (way : Passing) → ¬ (¬ (way ≡ Passing.Address)) → way ≡ Passing.Address
-unless_other Passing.Address _ = refl
-unless_other _ never = absurd (never λ is. cc only is)
-
-mod _ (it : Run) (now : MirState) where
-  is_computed : (regs : Regs) (index : ℕ) (own : Word)
-      → word it.program it.placement regs.state index ≡ some own
-      → is_some (value it.program it.placement regs.state index) ≡ true
-  is_computed regs index own found = ap is_some (is_value it regs.state false index own found).1
-
-  front_is_computed :
-      (regs : Regs) (bytes : Bytes) (way : Passing) (place pointer : ℕ) (mark : Option ℕ)
-      (address n : ℕ)
-      → (way ≡ Passing.Address → Points it now place mark address regs bytes)
-      → (¬ (pointer ≡ 0) → IsNumber it now pointer n regs bytes)
-      → AreComputed it (front_for way place pointer) regs
-  front_is_computed regs bytes way place pointer mark address n points has_number =
-      let last : AreComputed it (cond (eqb pointer 0) [] [ going_out 10 pointer ]) regs =
-        by_test (eqb pointer 0) (λ any. rw any tt)
-          λ other.
-            let (own, found, _) =
-              bind_found (word it.program it.placement regs.state pointer) (number_in 8)
-                (has_number (grind_qf only other)) in
-            subst⁻¹ (λ test. AreComputed it (cond test [] [ going_out 10 pointer ]) regs) other
-              (is_computed regs pointer own found, tt) in
-      by_way way refl last
-    where
-      by_way : (other : Passing)
-          → way ≡ other
-          → AreComputed it (cond (eqb pointer 0) [] [ going_out 10 pointer ]) regs
-          → AreComputed it (front_for other place pointer) regs
-      by_way Passing.Address is last =
-          let (own, found, _, _) = points is in (is_computed regs place own found, last)
-      by_way _ _ last = last
-
-  reaches_after :
-      {has_pointer : Bool} {pointer way : ℕ} {called : Callee} (steps : ℕ) (action : Action)
-      → Reaches (this it) now action has_pointer pointer called way
-      → Reaches (this it) (after now steps) action has_pointer pointer called way
-  reaches_after _ _ (Reaches.by_symbol how described) = Reaches.by_symbol how described
-  reaches_after _ _ (Reaches.by_pointer how is_public) = Reaches.by_pointer how is_public
-  reaches_after _ _ (Reaches.by_descriptor how is_public) = Reaches.by_descriptor how is_public
-
-  points_gained :
-      {from : ℕ} (old regs : Regs) (bytes new : Bytes) (index : ℕ) (mark : Option ℕ) (address : ℕ)
-      → (regs.state.base ≡ old.state.base) × (index < from)
-      → OnlyGains it from old.state regs.state
-      → Points it now index mark address old bytes
-      → Points it now index mark address regs new
-  points_gained old regs _ _ index _ _ (base, early) gains (own, found, number, marks) = (own,
-      word_stays it old.state regs.state index base (λ _ there. gains.values index early ∙ there)
-        own found,
-      number, marks)
-
--- ## The whole call
-
-quietly : {first second third : Lowerer} {Early Late : Run → Type 1}
-    → Writes first second NoVariable Early
-    → Writes second third NoVariable Late
-    → Writes first third NoVariable λ _. Lifted Unit
-quietly early late =
-    writes_then early late (λ _ never. absurd never) λ _ _ _ _ _. record { holds = tt }
-
-pub delivers :
-    (old staged placed sent new : Lowerer) (callee : Written-Callee) (ty : Data-Type)
-    (way : Passing) (room inner place answer : ℕ) (result : Datum)
-    → (IsType ty × SuitsResult way ty) × AreArguments old (is_by_descriptor callee)
-    → IsWord old (pointer_of callee) × IsWord old room
-    → StagesAll old staged (is_by_descriptor callee) old.arguments inner
-    → IsPlaced staged placed inner ty way room place
-    → IsSent placed sent callee way place answer
-    → Takes sent new ty way answer room result
-    → Writes old new NoVariable λ it. Delivers old new callee it ty way room result
-delivers old staged placed sent new callee ty way room inner place answer result
-      (suits, are_arguments) (is_pointer, is_room) staging placing sending taking =
-    let by_descriptor = is_by_descriptor callee in
-    let pointer = pointer_of callee in
-    let front = front_for way place pointer in
-    let before = quietly staging.runs.writes placing.runs.writes in
-    let called = quietly before sending.writes in
-    writes_less (quietly called taking.runs.writes) (λ _ never. never)
-      λ it ends was _. record {
-        runs =
-            λ scope target fewer known now _ _ asked given_mark given next (within, settled)
-                (is_free, among, hidden) is_lent first typed rest.
-              let at_sent = ends_before taking.runs.writes it.program ends in
-              let at_placed = ends_before sending.writes it.program at_sent in
-              let at_staged = ends_before placing.runs.writes it.program at_placed in
-              let passing = staging.runs.writes.does it at_staged was known now in
-              let (mark, address, inside, where_, making_room) =
-                placing.runs.writes.does it at_placed
-                  (opens_after staging.runs.writes it.program at_staged was) known now given_mark
-                  given in
-              let line =
-                (sending.writes.does it at_sent
-                  (opens_after before it.program at_placed was)).holds in
-              let receiving =
-                taking.runs.writes.does it ends (opens_after called it.program at_sent was) in
-              let to_staged = staging.runs.writes.extends in
-              let made = made_in staged inner in
-              let onward = extends_then sending.writes.extends taking.runs.writes.extends in
-              let exists : placing.bound ≤ length new.b.objects =
-                omega only (placing.is_made, onward.objects) in
-              let is_kept =
-                λ (fresh : IsNewPlace staged placed inner ty way room place it placing.bound mark
-                      address)
-                    (in_memory : ty.form ≡ Form.Memory).
-                  made_is_kept it staged new fresh.object
-                    (still_within it (made_of old) (is_further it to_staged) within)
-                    (omega only (fresh.is_new.0, exists))
-                    (still_was_made it staged placed fresh.object (onward, ends.is_end.objects)
-                      (fresh.was_made in_memory)) in
-              let arguments = described by_descriptor asked.image 0 old.arguments in
-              let early_pointer = is_pointer.is_there.0 in
-              let HasPointer = λ (regs : Regs) (bytes : Bytes).
-                ¬ (pointer ≡ 0) → IsNumber it now pointer asked.pointer regs bytes in
-              let HasRoom = λ (regs : Regs) (bytes : Bytes).
-                IsGiven old new ty room → Points it now room given_mark given regs bytes in
-              let Ready = λ (state : MirState) (regs : Regs) (bytes : Bytes).
-                AreStaged it state made arguments none_taken staged.outgoing regs bytes
-                × HasPointer regs bytes
-                × (way ≡ Passing.Address → Points it now place mark address regs bytes) in
-              let moving : Travels it (made_of old) (some (count old.b)) (some (count placed.b))
-                  known now (making (length placed.b.objects))
-                  (λ regs bytes.
-                    HoldEach it now old asked.address asked.image regs bytes
-                    × HasPointer regs bytes
-                    × HasRoom regs bytes)
-                  λ _ _. Ready now =
-                goes_then it (made_of staged)
-                  (λ regs bytes. HasPointer regs bytes × HasRoom regs bytes)
-                  (is_further it to_staged)
-                  (covers_making it _ _ _ placing.runs.writes.extends.objects,
-                    covers_making it _ _ _ placing.is_made)
-                  (both_last it (each_lasts it _ _ λ _. number_lasts it now pointer _ early_pointer)
-                    (each_lasts it _ _ λ _. points_lasts it now room _ _ is_room.is_there.0))
-                  (λ _ _ _ (holds, has_pointer, has_room). (holds, (has_pointer, has_room)))
-                  (passing asked.address asked.image asked.may_stay) (λ _ _ _ has. has)
-                  (keeping_by it
-                    (λ regs bytes.
-                      AreStaged it now made arguments none_taken staged.outgoing regs bytes
-                      × HasPointer regs bytes)
-                    (λ _ _ (_, (_, has_room)). has_room)
-                    (λ regs bytes later after_bytes changes ((_, are_staged), (has_pointer, _)).
-                      (staged_again it now arguments none_taken staged.outgoing changes inside
-                          (no_further it made)
-                          (λ op listed. (staging.may_go op listed).1.has_operands.come_first.0.0)
-                          are_staged,
-                        λ is_one.
-                          (number_lasts it now pointer _
-                              (omega only (early_pointer, to_staged.ops))).lasts
-                            regs bytes later after_bytes changes (has_pointer is_one)))
-                    making_room
-                    λ _ _ ((are_staged, has_pointer), points). (are_staged, has_pointer, points)) in
-              let expected =
-                (signature_in (this it).scene.host.linking (setting (this it))
-                  (function asked.called asked.returned asked.entry) asked.values).result in
-              let lends : expected ≡ by_address → way ≡ Passing.Address =
-                λ is. grind_qf only (asked.signature.1, is) in
-              let object = length sent.b.objects in
-              let spot : (at : ℕ) × ((¬ (IsLodged ty way) → at ≡ address)
-                    × (IsLodged ty way → room ≡ 0 → at ≡ start_of it object))
-                  × (IsLodged ty way → ¬ (room ≡ 0) → at ≡ given)
-                  × IsWhere old new callee it ty way room result given at =
-                elim taking.how [
-                  | inl other ↦ (address, (λ _. refl, λ never. absurd (other never)),
-                      λ never. absurd (other never),
-                      λ in_memory.
-                        elim (where_ (unless_other way λ is_not. other (is_not, in_memory))) [
-                          | inl (is_given, _, same) ↦ inl (is_given.1, same)
-                          | inr fresh ↦ inr (grind_qf only (fresh.is_not_given, in_memory),
-                              fresh.object,
-                              still_new it (made_of old) (is_further it to_staged) _ _ _ exists
-                                fresh.is_new,
-                              is_kept fresh in_memory, (_, fresh.exists, omega only, omega only),
-                              fresh.is_it.1)
-                        ])
-                  | inr (lodged, inl (is_new, is_made)) ↦
-                      let early : object < length new.b.objects =
-                        is_below new.b.objects object is_made.is_room.room in
-                      let was =
-                        was_made it sent new object
-                          (taking.runs.writes.extends.rooms, ends.is_end.objects) is_made in
-                      (start_of it object, (λ never. absurd (never lodged), λ _ _. refl),
-                        λ _ never. absurd (never is_new),
-                        λ _. inr (is_new, object,
-                          still_new it (made_of old) (is_further it called.extends) _ _ _
-                            (omega only) (made_is_new it sent new object _ (omega only, early) was),
-                          made_is_kept it sent new object
-                            (still_within it (made_of old) (is_further it called.extends) within)
-                            early was,
-                          (_, ends.is_end.objects object _ is_made.is_room.room, omega only,
-                            omega only),
-                          refl))
-                  | inr (lodged, inr is_given) ↦ (given,
-                      (λ never. absurd (never lodged), λ _ never. absurd (is_given never)),
-                      λ _ _. refl, λ _. inl (is_given, refl))
-                ] in
-              let (at, is_at, at_given, is_where) = spot in
-              let is_home : IsLodged ty way × IsGiven old new ty room
-                  → IsHome old new callee it ty way room result (with_loans known fewer) target
-                      given_mark at =
-                λ how. rw (at_given how.0 how.1.1) ((is_lent how.1).is_home how.0.0) in
-              let outgoing = placing.lists.outgoing in
-              let (is_call, action) = rw outgoing at line in
-              let Reached = λ (state : MirState).
-                Reaches (this it) state (action_for callee) (not (eqb pointer 0)) asked.pointer
-                  asked.called asked.entry in
-              at_by_moving it
-                {Needs = λ regs bytes.
-                  (HoldEach it now old asked.address asked.image regs bytes
-                    × HasPointer regs bytes
-                    × HasRoom regs bytes)
-                  × Reached now}
-                scope (within, settled)
-                (λ regs bytes has.
-                  let (shows, holds, has_pointer, has_room, reaches) = first regs bytes has in
-                  (shows, ((holds, has_pointer, has_room), reaches)))
-                (keeping_by it {Gives = λ regs bytes. Ready now regs bytes × Reached now}
-                  (λ _ _. Reached now) (λ _ _ (needs, _). needs) (λ _ _ _ _ _ (_, reaches). reaches)
-                  moving λ _ _ (reaches, is_ready). (is_ready, reaches))
-                λ steps ready still.
-                  let start = after now steps in
-                  let ready_here = still_ready it (is_further it to_staged) ready in
-                  knowing _
-                    (λ regs bytes (shows, ((are_staged, has_pointer, points), reaches)). (shows,
-                      ((staged_after it now steps made regs bytes arguments none_taken
-                          staged.outgoing are_staged,
-                        has_pointer, points),
-                      reaches_after it now steps (action_for callee) reaches)))
-                    (at_call_line it (count placed.b) front staged.outgoing sending.call
-                      (results_for way) scope target fewer
-                      (λ regs bytes. Ready start regs bytes × Reached start) asked.called
-                      asked.returned asked.entry asked.values arguments expected address ty.size
-                      (not (eqb pointer 0)) asked.pointer next
-                      (is_call, no_stack_in_front way place pointer) (asked.signature.0, refl)
-                      (describe_each it by_descriptor asked.image 0 old.arguments asked.values
-                          asked.has_count
-                          λ index own own_way found.
-                            let (is_type, _, fits) = are_arguments index own own_way found in
-                            let (value, has, is_image, form) =
-                              asked.have_forms index own own_way found in
-                            let same : 0 + index ≡ index = omega only in
-                            ((is_type, suits_its_way by_descriptor own own_way fits), value, has,
-                              rw same is_image, form),
-                        asked.has_form.size)
-                      (λ _ _ (_, reaches). rw action reaches)
-                      (λ regs bytes ((are_staged, has_pointer, points), _). record {
-                        made = made;
-                        are_staged = are_staged;
-                        are_computed =
-                            front_is_computed it now regs bytes way place pointer mark address
-                              asked.pointer points has_pointer;
-                        has_room = λ is.
-                            let is_way = lends is in
-                            (going_out 11 place, (rw is_way (inl refl), refl), mark, points is_way,
-                              lendable_after it now steps mark address ty.size
-                                (elim (where_ is_way) [
-                                  | inl (is_given, same_mark, same) ↦
-                                      rw (same_mark, same) (is_lent is_given).is_lendable
-                                  | inr fresh ↦
-                                      rw (fresh.is_it.0, fresh.is_it.1)
-                                        (new_is_lendable it ready_here fresh.object ty.size _
-                                          (fresh.exists, refl) _ fresh.is_new)
-                                ]));
-                        has_pointer_word = λ is.
-                            let is_one : eqb pointer 0 ≡ false = grind_qf only is in
-                            (going_out 10 pointer,
-                              (in_back (place_op way place) _ _ (rw is_one (inl refl)), refl),
-                              has_pointer (grind_qf only is));
-                      })
-                      (is_free, among, hidden)
-                      (avoids_room it (with_loans known fewer) target expected address ty.size λ is.
-                        elim (where_ (lends is)) [
-                          | inl (is_given, _, same) ↦ rw same (is_lent is_given).avoids
-                          | inr fresh ↦ rw fresh.is_it.1 (
-                              avoids_new it ready_here fresh.object ty.size _ (fresh.exists, refl) _
-                                fewer _ by_address fresh.is_new among
-                                λ local _ found.
-                                  by_test (eqb local target)
-                                    (λ same. absurd (cc only (rw same at found)))
-                                    λ other. rw other at found)
-                        ])
-                      still
-                      λ regs _ own words later new_bytes had_base ((_, _, points), _) is_own
-                          (is_later, is_settled) (is_result, are_words).
-                        typed own later _ _ λ form.
-                          let waits = waiting known fewer target in
-                          let back = suc (count placed.b + length (front ++ staged.outgoing)) in
-                          let ends_at : count sent.b ≡ back + length (results_for way) =
-                            rw outgoing at sending.ends in
-                          let is_answer : answer ≡ answer_for way back place =
-                            sending.answer
-                            ∙ ap (λ at. answer_for way at place) (omega only ends_at) in
-                          record {
-                            goes = λ is_running.
-                                assuming (this it) is_settled.steady.is_laid_out λ _ valid.
-                                  let (image, is_image, brings) =
-                                    comes_back it later new_bytes ty own words address mark form way
-                                      expected back place valid suits asked.signature.1 are_words
-                                      is_result is_own in
-                                  let inside_now =
-                                    within_fewer it fewer (rw settled.steady.has_loans at among) (
-                                      still_within it (made_of old) (is_further it called.extends)
-                                        within) in
-                                  (at_by_writing it
-                                      {Needs = λ own_regs last.
-                                        (Brings it later ty way answer mark address image own_regs
-                                            last
-                                          × IsWhole ty.form ty.size image)
-                                        × (IsLodged ty way × IsGiven old new ty room
-                                            → IsFree it later room given_mark at ty.size own_regs
-                                                last)}
-                                      (lending scope fewer) (inside_now, is_settled)
-                                      (may_lodge sent new ty way answer room result it
-                                        (with_loans known fewer) target given_mark at is_home)
-                                      (λ own_regs _ (shows, (((gains, _), taken), same)). (shows,
-                                        ((rw (is_answer, same)
-                                            (brings own_regs taken λ is.
-                                              points_gained it later regs own_regs new_bytes
-                                                new_bytes place mark address
-                                                (shows.1.has_base ∙ sym had_base,
-                                                  placing.is_word.is_there.0)
-                                                gains (points is)),
-                                          has_all_bytes it own image ty (is_image, form)),
-                                        λ how.
-                                          (is_home how).is_free _ _ waits later _ own_regs new_bytes
-                                            (inside_now, is_settled) valid shows.1.has_base)))
-                                      (rw (← ends_at) (
-                                        receiving waits later mark address image given_mark at
-                                          is_at))
-                                      λ more _ settled_at_last.
-                                        let last = after later more in
-                                        knowing _
-                                          (λ own_regs own_bytes (shows, holds). (shows,
-                                            held_after it later more own_regs own_bytes
-                                              (datum_of new result) at result.ty.size image holds))
-                                          (rest own at image last (is_image, is_where)
-                                            (record {
-                                              slots = is_later.slots;
-                                              frames = is_later.frames;
-                                              memory = is_later.memory;
-                                              tables = is_later.tables;
-                                            },
-                                              settled_at_last))).goes
-                                    is_running;
-                          });
-      }
-
-pub writes_call :
-    (old staged middle sent new : Lowerer) (callee : Written-Callee) (ty : Data-Type)
-    (way : Passing) (room inner place answer : ℕ) (result : Datum)
-    → PassesAll old staged (is_by_descriptor callee) inner
-    → FindsPlace staged middle inner ty way room place
-    → Sends middle sent callee way place answer × (sent.is_supported ≡ middle.is_supported)
-    → ReceivesResult sent new ty way answer room result
-    → WritesCall old new callee ty way room result
-writes_call old staged middle sent new callee ty way room inner place answer result passes finds
-      (sends, supported) receives =
-    let was_sent : new.is_supported ≡ true → sent.is_supported ≡ true = elim receives [
-      | inl (_, plainly) ↦ plainly.was_supported
-      | inr (_, lodging) ↦ lodging.was_supported
-    ] in
+is_divided : (ty : Data-Type) (mode : Mir.Mode) (a b value : Value) (x y : ℕ)
+    → is_float ty.form ≡ true
+    → (IsTypeOf ty a × IsWordOf x a) × (IsTypeOf ty b × IsWordOf y b)
+    → binary_value (Mir.BinaryOp.rem mode) a b ≡ some value
+    → IsDivided ty a b value x y
+is_divided ty mode a b value x y is_so (first, second) found =
+    let it = a_float_operand ty a x is_so first.0 first.1 in
+    let also = a_float_operand ty b y is_so second.0 second.1 in
+    let same : also.f ≡ it.f = same_kind also.f it.f (sym also.width.0 ∙ it.width.0) in
+    let own = format_for it.f in
+    let has_b = subst (λ (f : Kind). HasFormat (format_for f) b) same also.has_format in
+    let (i, left) = operand own x a it.has_format (holds_float a x first.1) in
+    let (j, right) = operand own y b has_b (holds_float b y second.1) in
+    let computed =
+      ap (float_result mode (float_type own (i || j)))
+        (sym (rem-seen own i j (of_bits own x) (of_bits own y)))
+      ∙ in_format own mode i j (seen i (of_bits own x)) (seen j (of_bits own y)) value (
+          rw (left.reads_as, right.reads_as) at
+            (binary_value-float (Mir.BinaryOp.rem mode) a b value it.is_kind found).0) in
+    let kind : HasFormat own value =
+      rw computed at
+        (result_format mode own (i || j) (Arithmetic.rem own (of_bits own x) (of_bits own y))) in
+    let has = left_is_left own x y left.is_small in
     record {
-      was_supported =
-          λ is. passes.was_supported (finds.was_supported (sym supported ∙ was_sent is));
-      claim = λ is fit (is_type, suits, are_arguments, has_scope) (is_pointer, is_room).
-          let was_placed = sym supported ∙ was_sent is in
-          let passed = passes.claim (finds.was_supported was_placed) in
-          let placed = finds.claim was_placed in
-          let (cleared, staging) = passed fit (are_arguments, has_scope) in
-          let first = staging.runs.writes in
-          let staged_fit = still_fit first fit in
-          let placing =
-            is_placed staged middle inner ty way room place
-              (staging.is_inner, still_word first.extends fit.1 is_room)
-              (placed staged_fit (is_type, staging.is_inner)) in
-          let second = placing.runs.writes in
-          let placed_fit = still_fit second staged_fit in
-          let sending =
-            sends placed_fit (λ _. placing.is_word,
-                still_word second.extends staged_fit.1 (still_word first.extends fit.1 is_pointer))
-              (rw placing.lists.outgoing
-                (λ op listed.
-                    let (kind, may) = staging.may_go op listed in
-                    (kind, may_follow_later op (second.extends.refines staged_fit.1) (rw kind) may),
-                  (staging.taken, staging.in_slots))) in
-          let sent_fit = still_fit sending.writes placed_fit in
-          let is_place = still_word sending.writes.extends placed_fit.1 placing.is_word in
-          let received : KeepsLists sent new
-              × ((result.ty ≡ ty) × IsThere new result)
-              × Takes sent new ty way answer room result =
-            elim receives [
-              | inl (other, plainly) ↦
-                  let (lists, same_type, found) = plainly.claim is sent_fit (is_type,
-                    comes_for sent ty way answer _ place
-                      (λ by_value. (fits_result way ty (is_type, suits) by_value,
-                        λ in_memory. other (by_value, in_memory)))
-                      sending.are_there sending.answer is_place) in
-                  (lists, (same_type, found.is_there),
-                    takes_plainly sent new ty way answer room result other found)
-              | inr (lodged, lodging) ↦
-                  let facts = fits_result way ty (is_type, suits) lodged.0 in
-                  let lodges =
-                    lodging.claim is sent_fit
-                      (comes_for sent (record ty { form = Form.Words }) way answer _ place
-                          (λ _.
-                            (record {
-                              is_empty = facts.is_empty;
-                              is_short = facts.is_short;
-                              is_float_way =
-                                  λ is_so. absurd (cc only (facts.is_float_way is_so, lodged.1));
-                              in_two = facts.in_two;
-                              in_many = facts.in_many;
-                            },
-                              λ never. cc only never))
-                          sending.are_there sending.answer is_place,
-                        still_word sending.writes.extends placed_fit.1 (
-                          still_word second.extends staged_fit.1
-                            (still_word first.extends fit.1 is_room))) in
-                  (lodges.lists, (lodges.has_type, lodges.is_there),
-                    takes_lodged sent new ty way answer room result lodged lodges)
-            ] in
-          let (lists, is_result, taking) = received in
-          let kept = sending.keeps in
-          ((lists.fields
-                ∙ ap (λ (l : Lowerer). l.fields) kept
-                ∙ placing.lists.fields
-                ∙ staging.fields,
-              lists.arguments
-                ∙ ap (λ (l : Lowerer). l.arguments) kept
-                ∙ placing.lists.arguments
-                ∙ cleared),
-            is_result,
-            taking.runs.same_reach
-              ∙ ap (λ (l : Lowerer). l.b.is_reached) kept
-              ∙ placing.runs.same_reach
-              ∙ staging.runs.same_reach,
-            delivers old staged middle sent new callee ty way room inner place answer result
-              ((is_type, suits), are_arguments) (is_pointer, is_room) staging placing sending
-              taking);
+      format = own;
+      picks = rw it.width.0 (by_width it.f);
+      are_patterns = (left.is_small, right.is_small);
+      are_small = (rw it.width.0 it.is_small, rw also.width.0 also.is_small);
+      are_words = (fits_word own x left.is_small, fits_word own y right.is_small,
+          fits_word own _ has.is_small);
+      is_new = new_float_or ty own false value it.is_type kind;
+      is_left = represents_result (λ _. Unit) own _ _ mode (i || j) value has computed;
+      facts =
+          rw it.width.0
+            (float_fact it.f a it.has_format, float_fact it.f b has_b, float_fact it.f value kind);
     }
+  where
+    same_kind : (f g : Kind) → bytes_of f ≡ bytes_of g → f ≡ g
+    same_kind Kind.F32 Kind.F32 _ = refl
+    same_kind Kind.F64 Kind.F64 _ = refl
+    same_kind _ _ never = absurd (omega only never)
+
+    by_width : (f : Kind) → eqb (bytes_of f / 8) 0 ≡ is_narrow (format_for f)
+    by_width Kind.F32 = refl
+    by_width Kind.F64 = refl
+
+    fits_word : (format : Format) (word : ℕ) → IsPattern format word → word < 2 ^ 64
+    fits_word binary32 _ small = omega only small
+    fits_word binary64 _ small = omega only small
+
+-- ## The code
+
+runs_both : {first second third : Lowerer} {Early Late : Run → Known → MirState → Type 1}
+    → Runs first second NoVariable Early
+    → Runs second third NoVariable Late
+    → Runs first third NoVariable λ it known now. Early it known now × Late it known now
+runs_both early late = runs_on early late λ _ _ _ _ one other. (one, other)
+
+mod _ (old : Lowerer) (ty : Data-Type) (wide : is_wide (min ty.size 8) ≡ true) where
+  abbrev width : ℕ
+  width = min ty.size 8
+
+  abbrev bits_in : Content → ℕ
+  bits_in content = widened ty content.number
+
+  abbrev Operand : Type 0
+  Operand =
+      (content : Content) × IsContent ty content
+      × (fact_for content.value ≡ float_is width)
+      × (bits_in content < 256 ^ width)
+      × (bits_in content < 2 ^ 64)
+
+  abbrev Result : Type 0
+  Result =
+      (value : Value) × (n : ℕ) × (IsTypeOf ty value × IsWordOf n value)
+      × (fact_for value ≡ float_is width)
+      × (n < 2 ^ 64)
+
+  mod _ (l : Lowerer) (b : Builder) (at made : ℕ) (early : at < count l.b) where
+    abbrev new : Lowerer
+    new = record l { b = b }
+
+    takes_bits :
+        Does l.b b made Op.FromFloat width 0 at 0 0 × Makes l.b b false made
+        → Runs l new NoVariable λ it known now. (asked : Operand)
+            → Goes l new it known now nothing
+                (Holds it now old (datum ty at) asked.0.address asked.0.image)
+                (IsNumber it now made (bits_in asked.0))
+    takes_bits (does, makes) =
+        let going = λ (x : ℕ).
+          finds_value l b
+            (λ it now (asked : (own : Operand) × (bits_in own.0 ≡ x)) regs bytes.
+              IsHere it (count l.b) regs.state
+              × Holds it now old (datum ty at) asked.0.0.address asked.0.0.image regs bytes)
+            (λ it now _. IsNumber it now made x) false made
+            (provided [ float_is width at x ] (word_is made (x % 256 ^ width)))
+            (does.0.0, (from_float (Facts.first {rest = []}) wide does).yields) makes
+            λ it now ((content, right, fact, small, short), same) regs bytes (here, holds).
+              let held =
+                rw (fact, same) at
+                  (one_holds it now old regs bytes (datum ty at) content (rw here.position early)
+                    right holds) in
+              let whole : x % 256 ^ width % 256 ^ 8 ≡ x =
+                rw (mod-eq_of_lt (rw same at small)) (omega only (rw same at short)) in
+              (low_part 8 (plain (x % 256 ^ width)) unknown, rw held,
+                λ _ _ found _ has more. rw has (
+                  number_in_more 8 x _ found (omega only) more
+                    (spelled (word_is made (x % 256 ^ width)) ∙ ap some whole))) in
+        record {
+          writes =
+              writes_less (going 0).writes (λ _ never. never)
+                λ it ends was _ known now asked.
+                  moves_here it
+                    ((going (bits_in asked.0)).writes.does it ends was known now (asked, refl));
+          same_reach = (going 0).same_reach;
+        }
+
+    gives_float :
+        is_float ty.form ≡ true
+        → Finds l.b b (the_float made) (result_of (ideal Op.ToFloat width 0 at 0 0))
+          × Makes l.b b true made
+        → Runs l new NoVariable λ it known now. (asked : Result)
+            → Goes l new it known now nothing
+                (IsNumber it now at asked.1)
+                (HoldsNumber it now new (datum ty made) (asked.1 % 256 ^ ty.size))
+    gives_float is_so (finds, makes) =
+        let scalar : is_scalar ty.form ≡ true = grind_qf only is_so in
+        let going = λ (n : ℕ).
+          finds_value l b
+            (λ it now (_ : (own : Result) × (own.1 ≡ n)) regs bytes.
+              IsHere it (count l.b) regs.state × IsNumber it now at n regs bytes)
+            (λ it now _. HoldsNumber it now new (datum ty made) (n % 256 ^ ty.size)) true made
+            (provided [ word_is at n ] (float_is width made n)) (finds.0,
+              (to_float {old = l.b} {new = b} {made = made} {a = at}
+                (narrower width (grind_qf only wide) (Facts.first {rest = []})) wide
+                finds.1).yields)
+            makes
+            λ it now ((value, _, (typed, is_so_far), kind, short), same) regs bytes (here, has).
+              let held =
+                is_fact (scene it now l regs bytes) regs.state (word_is at n)
+                  (rw here.position early)
+                  (has ∙ ap some (sym (mod-eq_of_lt (rw same at short)))) in
+              (low_part width (plain n) unknown, rw held,
+                λ next later found _ given more _.
+                  rw (kept_alone new (datum ty made) scalar) (found,
+                    read_is it now next later _ made
+                      ∙ rw ((of_scalar ty.form ty.size scalar).side, is_so) given,
+                    held_number (this it) next.hiding now ty made n value found typed
+                      (rw same at is_so_far) (rw kind more))) in
+        record {
+          writes =
+              writes_less (going 0).writes (λ _ never. never)
+                λ it ends was _ known now asked.
+                  moves_here it ((going asked.1).writes.does it ends was known now (asked, refl));
+          same_reach = (going 0).same_reach;
+        }
+
+  mod _ (left right : ℕ) (one two three : Builder) (called : Lowerer) (last : Builder)
+      (x y which bits result : ℕ) where
+    pub divides_by_calling : (mode : Mir.Mode)
+        → (is_float ty.form ≡ true) × IsType ty
+        → IsThere old (datum ty left) × IsThere old (datum ty right)
+        → (left < count old.b) × (right < count old.b)
+        → Does old.b one x Op.FromFloat width 0 left 0 0 × Makes old.b one false x
+        → Does one two y Op.FromFloat width 0 right 0 0 × Makes one two false y
+        → Finds two three (the_word which) (always (plain (width / 8)))
+          × Makes two three false which
+        → WritesRoutine
+            (record old { b = three })
+            called
+            (Symbol.Runtime Runtime.Remainder)
+            [ x, y, which ]
+            bits
+        → Finds called.b last (the_float result) (result_of (ideal Op.ToFloat width 0 bits 0 0))
+          × Makes called.b last true result
+        → Answers old
+            (record called { b = last })
+            (datum ty result)
+            (Content × Content)
+            (λ asked. [ (datum ty left, asked.0), (datum ty right, asked.1) ])
+            (λ asked value.
+              binary_value (Mir.BinaryOp.rem mode) asked.0.value asked.1.value ≡ some value)
+            λ _. Unit
+    divides_by_calling mode (is_so, is_type) there early first second third calls back =
+        let at_one = record old { b = one } in
+        let at_two = record old { b = two } in
+        let at_three = record old { b = three } in
+        let takes_x = takes_bits old one left x early.0 first in
+        let takes_y =
+          takes_bits at_one two right y (omega only (early.1, takes_x.writes.extends.ops)) second in
+        let picks = folds_constant at_two three (width / 8) which third.0 third.1 (omega only) in
+        let divides : Runs at_three called NoVariable (λ it known now.
+          (format : Format) (a b : ℕ)
+          → (IsPattern format a × IsPattern format b) × (eqb (width / 8) 0 ≡ is_narrow format)
+          → Goes at_three called it known now nothing
+              (λ regs bytes.
+                IsNumber it now x a regs bytes
+                × IsNumber it now y b regs bytes
+                × IsNumber it now which (width / 8) regs bytes)
+              (IsNumber it now bits (left_word format a b))) =
+          record {
+            writes =
+                writes_less calls.writes (λ _ never. never)
+                  λ it _ _ line _ _ format a b asked.
+                    let (call, calling, next) =
+                      calls_with_three it Runtime.Remainder _ _ x y which bits line in
+                    let is_last : count three + 4 ≡ bits = omega only (next, line.is_last) in
+                    moves_to it (ap some next) (
+                      moves_less it (covers_itself it _ _) (λ _ _ _ needs. needs)
+                        (λ _ _ _ _ _ _ has. rw is_last at has)
+                        (divides_by_routine it _ _ _ call _ format a b _ calling refl asked));
+            same_reach = rw calls.keeps refl;
+          } in
+        let gives = gives_float called last bits result calls.is_word.is_there.0 is_so back in
+        let two_steps = runs_both takes_x takes_y in
+        let three_steps = runs_both two_steps picks in
+        let four_steps = runs_both three_steps divides in
+        let divided =
+          λ (asked : Content × Content) (value : Value) (a : IsContent ty asked.0)
+              (b : IsContent ty asked.1).
+            is_divided ty mode asked.0.value asked.1.value value _ _ is_so
+              ((a.is_type, is_word a), (b.is_type, is_word b)) in
+        record {
+          keeps = rw (back.0.0, calls.keeps, third.0.0, second.0.0.0, first.0.0.0) refl;
+          is_operand = record {
+            is_type = is_type;
+            is_scalar = grind_qf only is_so;
+            side = rw is_so back.1.1;
+          };
+          is_valid = λ asked value (a, (b, _)) found.
+              valid_of_word _ value (divided asked value a b found).is_left;
+          runs =
+              runs_on four_steps gives
+                λ it _ now _ (((gets_x, gets_y), gets_which), dividing) giving asked value
+                    (a, (b, _)) found.
+                  let own = divided asked value a b found in
+                  let n = left_word own.format (bits_in asked.0) (bits_in asked.1) in
+                  (n % 256 ^ ty.size, tt, own.is_new.0,
+                    spells_low ty value n own.is_new own.is_left,
+                    goes_next it (made_of called) (is_further it four_steps.writes.extends)
+                      (covers_itself it _ _, covers_itself it _ _)
+                      (goes_next it (made_of at_three) (is_further it three_steps.writes.extends)
+                        (covers_itself it _ _, covers_itself it _ _)
+                        (goes_next it (made_of at_two) (is_further it two_steps.writes.extends)
+                          (covers_itself it _ _, covers_itself it _ _)
+                          (goes_next it (made_of at_one) (is_further it takes_x.writes.extends)
+                            (covers_itself it _ _, covers_itself it _ _)
+                            (goes_less it (covers_itself it _ _)
+                              (λ _ _ _ (held, (other, _)). (held, other))
+                              (goes_keeping it
+                                (holds_lasts it now old (datum ty right) _ _ (there.1, omega only)
+                                  λ _. nothing_avoids it _ _)
+                                (gets_x
+                                  (asked.0, a, own.facts.0, own.are_small.0, own.are_words.0)))
+                              λ _ _ _ (has, other). (other, has))
+                            (goes_less it (covers_itself it _ _) (λ _ _ _ both. both)
+                              (goes_keeping it (number_lasts it now x _ first.1.1.is_there.0) (
+                                gets_y (asked.1, b, own.facts.1, own.are_small.1, own.are_words.1)))
+                              λ _ _ _ (has, other). (tt, (other, has))))
+                          (goes_less it (covers_itself it _ _) (λ _ _ _ all. all)
+                            (goes_keeping it
+                              (both_last it
+                                (number_lasts it now x _
+                                  (omega only (first.1.1.is_there.0, takes_y.writes.extends.ops)))
+                                (number_lasts it now y _ second.1.1.is_there.0))
+                              (gets_which tt))
+                            λ _ _ _ (has, (other, also)). (other, also, has)))
+                        (dividing own.format _ _ (own.are_patterns, own.picks)))
+                      (giving
+                        (value, n, (own.is_new.0, own.is_left), own.facts.2, own.are_words.2)));
+        }

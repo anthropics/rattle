@@ -1,367 +1,574 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Ext class of a short exact sequence
+-- # Ext-modules in linear categories
 --
--- In this file, given a short exact short complex `S : ShortComplex C`
--- in an abelian category, we construct the associated class in
--- `Ext S.X₃ S.X₁ 1`.
+-- In this file, we show that if `C` is an `R`-linear abelian category,
+-- then there is an `R`-module structure on the groups `Ext X Y n`
+-- for `X` and `Y` in `C` and `n : ℕ`.
 
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ#, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ↑ℤ◌
 from mathlib.Algebra.Arithmetic.NatCast use #◌
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ModuleCat-module_category, ↟◌, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
 from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
 use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, add-zero, zero-add
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-coded, AddEquiv-equiv_like, ◌≃+◌
+from mathlib.Algebra.Group.Int.Defs use Int-add_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, add-zero,
+    zero-add
+use mathlib.Algebra.Group.Monoid.AddMonoid
 from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+use mathlib.Algebra.Group.Nat.Defs.Nat
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.Homology.DerivedCategory.Basic use
-    DerivedCategory-category, DerivedCategory-coded, DerivedCategory-has_shift,
-    DerivedCategory-has_zero_object, DerivedCategory-is_localization_q, DerivedCategory-preadditive,
-    DerivedCategory-pretriangulated, HasDerivedCategory
+    DerivedCategory, DerivedCategory-category, DerivedCategory-coded, DerivedCategory-has_shift,
+    DerivedCategory-preadditive, DerivedCategoryᶜ, HasDerivedCategory
 use mathlib.Algebra.Homology.DerivedCategory.Basic.HasDerivedCategory
 from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic use
     Abelian-Ext-add_comm_group, Abelian-Ext-coded, HasExt
-use mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian
-from mathlib.Algebra.Homology.HomotopyCategory.MappingCone use CochainComplex-has_homotopy_cofiber
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use CochainComplex-has_shift
-from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
-    CochainComplex-is_compatible_with_shift_homological_complex
-from mathlib.Algebra.Homology.QuasiIso use QuasiIso-encodes
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplexᶜ
-from mathlib.Algebra.Homology.Single use HomologicalComplex-preserves_zero_morphisms_single
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_right_cancel_add_of_add_right_reflect_le
-from mathlib.Base.Data use ℕ_coded
+from mathlib.Algebra.Homology.DerivedCategory.Linear use DerivedCategory-linear
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, Ring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Int.Defs use Int-char_zero, Int-comm_ring, Int-ring
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Abelian.Basic use Abelian
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproducts-has_binary_biproduct
-from mathlib.CategoryTheory.Localization.SmallShiftedHom use
-    CategoryTheory-Localization-HasSmallLocalizedShiftedHom-encodes
-from mathlib.CategoryTheory.Shift.Basic use shift_functor, ◌⇧⟨◌⟩◌
-use mathlib.CategoryTheory.Shift.CommShift.Functor
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Linear.Basic use Linear
+from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
+from mathlib.CategoryTheory.Shift.ShiftedHom use ShiftedHom
 use mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom
-from mathlib.CategoryTheory.Triangulated.Basic use Pretriangulated-Triangle-coded
-from mathlib.Data.Int.Order.Basic use Int-linear_order
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Zero.Zero
 from mathlib.Instances.Parts.Limits use
-    additive_categories, cancel_orders, categories, encodings, integers, ordered_monoids, orders,
-    rings
+    additive_categories, basics, categories, class_codes, direct_sums, linear_maps, modules, rings
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, any_proof, ap, ap₂, dec, enc, fun_ext⁻, in_eq, in_refl, out_eq, refl, sym, ℕ, ℕ#, ℤ,
-    ℤ_coded, ⇓, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌
-from mathlib.Prelude.Category use Category, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Logic use prop, tauto
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Coded, ap, dec, enc, fun_ext, in_eq, in_refl, law, recode, refl, sym, ℕ, ℤ, ℤ_coded, ⇑, ⇓,
+    ≡ᵖ_intro, 𝟘, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ◌ᵒᵖ
+from mathlib.Prelude.Category use
+    Category, CategoryStruct-comp, CategoryStruct-id, 𝟙ᶠ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
+    ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.SolverAdapter.Plain use by_default
 
-mod CategoryTheory where
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.SmallHom.CategoryTheory.Localization use
-        HasSmallLocalizedHom
-    pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization use
-        HasSmallLocalizedShiftedHom, has_small_localized_hom_obj_shift_functor
-    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        iso_of_hom
+pub mod Abelian where
+  pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian use Ext
 
-    pub mod HasSmallLocalizedHom where
-      pub from mathlib.CategoryTheory.Localization.SmallHom.CategoryTheory.Localization.HasSmallLocalizedHom use
-          iff_target
-      pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.HasSmallLocalizedHom use
-          of_HasSmallLocalizedShiftedHom₀
+  pub mod Ext where
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
+        add-comp, comp-add, comp-cast-add_comm, comp-hom, comp-mk₀-id,
+        comp_assoc_of_second_deg-zero, comp_assoc_of_third_deg-zero, ext, hom,
+        hom_equiv₀_symm_apply, mk₀, mk₀-add_equiv₀_apply, mk₀-comp-mk₀, mk₀-comp-mk₀_assoc, mk₀-hom,
+        mk₀-id-comp
+    unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
+        add_equiv₀, comp, hom_add_equiv, hom_equiv₀
 
-    pub mod HasSmallLocalizedShiftedHom where
-      pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.HasSmallLocalizedShiftedHom use
-          iff_source
-
-    pub mod SmallHom where
-      pub from mathlib.CategoryTheory.Localization.SmallHom.CategoryTheory.Localization.SmallHom use
-          comp, equiv-comp, equiv-mk, equiv-mk_inv, mk, mk_inv
-
-    pub mod SmallShiftedHom where
-      unfoldable pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.SmallShiftedHom use
-          equiv
-
-mod CochainComplex where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.MappingCone.CochainComplex use
-      has_homotopy_cofiber, mapping_cone
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.CochainComplex use
-      mapping_cone-triangle
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use shift
-  pub from mathlib.Algebra.Homology.HomotopyCategory.ShortExact.CochainComplex use
-      mapping_cone-QuasiIso-desc_short_complex, mapping_cone-desc_short_complex
-  pub from mathlib.Algebra.Homology.HomotopyCategory.SingleFunctors.CochainComplex use
-      single_functor
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use map-add'
+  pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use «module»
+  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
 
 mod DerivedCategory where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      Q, additive_shift_functor_int, category, comm_shift_cochain_complex_int_q
-  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.ShortExact.DerivedCategory use
-      triangle_of_ses_δ
+  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use single_functor
+  pub from mathlib.Algebra.Homology.DerivedCategory.Linear.DerivedCategory use
+      linear_shift_functor_int, linear_single_functor
 
-mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
-      preserves_finite_colimits_single, preserves_finite_limits_single
-  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
-      preserves_zero_morphisms_single, single
-  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use map-smul
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom_to_equiv_apply
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, id_apply
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip_apply
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
 
-mod Pretriangulated where
-  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      comp-dist_triang-mor-zero₂₃, comp-dist_triang-mor-zero₃₁
+pub mod Abelian where
+  pub mod Ext where
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type κ} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+        {X Y : C} {n : ℕ} where
+      instance abbrev pub has_module : Module R (Ext {κ, μ, ν} 𝒞 X Y n)
+      has_module =
+          let instance iabC = HasDerivedCategory.standard 𝒞 in
+          AddEquiv.module R (hom_add_equiv {κ, μ, ν, κ ⊔ μ} 𝒞)
 
-  pub mod TriangleMorphism where
-    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.TriangleMorphism use comm₃
+      pub smul-eq-comp-mk₀ : (x : Ext {κ, μ, ν} 𝒞 X Y n) (r : R)
+          → r • x ≡ comp x (mk₀ (r • 𝟙⟨ 𝒞 ⟩ Y)) (in_eq (add-zero n))
+      unfolding hom_add_equiv AddEquiv.linear_equiv DFunLike.coe
+      smul-eq-comp-mk₀ x r =
+          let instance iabC = HasDerivedCategory.standard 𝒞 in
+          let Der = DerivedCategory {κ, μ, κ ⊔ μ} 𝒞 in
+          let F = DerivedCategory.single_functor {κ, μ, κ ⊔ μ} 𝒞 (# 0) in
+          let z : ↑ℤ 0 ≡ 𝟘 = coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl in
+          ext {κ, μ, ν, κ ⊔ μ} (
+            LinearEquiv.map-smul ⦃module_N₁ = _⦄
+              (AddEquiv.linear_equiv R (hom_add_equiv {κ, μ, ν, κ ⊔ μ} 𝒞 {X = X} {Y = Y} {n = n})) r
+              x
+            ∙ sym (
+                comp-hom {κ, μ, ν, κ ⊔ μ} ⦃𝒞 = 𝒞⦄ ⦃extC = extC⦄ x _ (in_eq (add-zero n))
+                ∙ ap
+                    (λ g. ShiftedHom.comp {M = ℤ} (hom x) g (
+                      ≡ᵖ_intro ℤ ((mathlib.Core.Prelude.has_hadd {α = ℤ}).hadd (↑ℤ 0) (↑ℤ n)) (↑ℤ n)
+                        (ap {A = ℤ} {B = ℤ} (λ x'. ◌+◌ x' (↑ℤ n))
+                            (λ i.
+                              hcom 1 0
+                                (coe 1 0 (i'. ℤ)
+                                  (refl {A = ℤ} {a = (Zero.to_of_nat0 {α = ℤ}).of_nat} i))
+                                [
+                                  | i = 0 ↦ i'.
+                                      coe i' 0 (i''. ℤ) (CharP.cast-eq-zero ℤ ⦃cR = ℤ_coded⦄ 0 i')
+                                  | i = 1 ↦ i'. coe i' 0 (i''. ℤ) (𝟘)
+                                ])
+                          ∙ zero-add (↑ℤ n))))
+                    (mk₀-hom {κ, μ, ν, κ ⊔ μ} ⦃𝒞 = 𝒞⦄ _
+                      ∙ ap (ShiftedHom.mk₀ (↑ℤ 0) (in_eq z)) (
+                          Functor.map-smul {D = Der} ⦃linRC = linRC⦄ F
+                            ⦃linRF = DerivedCategory.linear_single_functor R C (# 0)⦄ r _
+                          ∙ ap (r •◌) (Functor.map-id ⦃𝒞 = 𝒞⦄ {D = Der} F Y))
+                      ∙ ShiftedHom.mk₀-smul (↑ℤ 0) (in_eq z) r)
+                ∙ ShiftedHom.comp-smul {C = Der} {M = ℤ} {R = R}
+                    ⦃linRC' = DerivedCategory.linear_shift_functor_int R C⦄ r {a = ↑ℤ n} {b = ↑ℤ 0}
+                    {c = ↑ℤ n} _ _ (in_eq (ap (◌+ ↑ℤ n) z ∙ zero-add (↑ℤ n)))
+                ∙ ap (r •◌)
+                    (ShiftedHom.comp-mk₀-id {Y = F.obj Y} {a = ↑ℤ n} (hom x) (↑ℤ 0) (in_eq z))))
 
-pub mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
+    pub smul-hom {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {ℓ₂, ℓ₃} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+        ⦃extC : HasExt {ℓ₂, ℓ₃, ℓ₄} 𝒞⦄ {X Y : C} {n : ℕ} (x : Ext {ℓ₂, ℓ₃, ℓ₄} 𝒞 X Y n) (r : R)
+        ⦃derC : HasDerivedCategory {ℓ₂, ℓ₃, ℓ₅} 𝒞⦄
+        → hom ⦃derC = derC⦄ (r • x) ≡ r • hom x
+    smul-hom {R} {C} ⦃𝒞⦄ {Y} {n} x r =
+        let F = DerivedCategory.single_functor 𝒞 (# 0) in
+        let z : ↑ℤ 0 ≡ 𝟘 = coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl in
+        ap hom (smul-eq-comp-mk₀ x r)
+        ∙ comp-hom x _ (in_eq (add-zero n))
+        ∙ ap
+            (λ g. ShiftedHom.comp (hom x) g (
+              ≡ᵖ_intro ℤ (mathlib.Core.Prelude.has_hadd.hadd (↑ℤ 0) (↑ℤ n)) (↑ℤ n) (
+                ap (λ x'. ◌+◌ x' (↑ℤ n))
+                  (λ i. hcom 1 0 (coe 1 0 (i'. ℤ) (refl {a = Zero.to_of_nat0.of_nat} i)) [
+                    | i = 0 ↦ i'. coe i' 0 (i''. ℤ) (CharP.cast-eq-zero ℤ 0 i')
+                    | i = 1 ↦ i'. coe i' 0 (i''. ℤ) 𝟘
+                  ])
+                ∙ zero-add (↑ℤ n))))
+            (mk₀-hom _
+              ∙ ap (ShiftedHom.mk₀ (↑ℤ 0) (in_eq z)) (
+                  Functor.map-smul F ⦃linRF = DerivedCategory.linear_single_functor R C (# 0)⦄ r _
+                  ∙ ap (r •◌) (Functor.map-id F Y))
+              ∙ ShiftedHom.mk₀-smul (↑ℤ 0) (in_eq z) r)
+        ∙ ShiftedHom.comp-smul ⦃linRC' = DerivedCategory.linear_shift_functor_int R C⦄ r _ _
+            (in_eq (ap (◌+ ↑ℤ n) z ∙ zero-add (↑ℤ n)))
+        ∙ ap (r •◌) (ShiftedHom.comp-mk₀-id _ _ (in_eq z))
 
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.DerivedCategory.SingleTriangle.ShortComplex.ShortExact use
-        single_triangle-distinguished, single_triangle-map, single_triangle-map-hom₁,
-        single_triangle-map-hom₃
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        map_of_exact
-    unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.SingleTriangle.ShortComplex.ShortExact use
-        single_δ
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type κ} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+        {X Y Z : C} {a b : ℕ} (α : Ext {κ, μ, ν} 𝒞 X Y a) (β : Ext {κ, μ, ν} 𝒞 Y Z b) {c : ℕ}
+        (h : a + b ≐ c) (r : R) where
+      pub comp-smul : comp α (r • β) h ≡ r • comp α β h
+      comp-smul =
+          let instance d = HasDerivedCategory.standard 𝒞 in
+          let instance l = DerivedCategory.linear_shift_functor_int R C {derC = d} in
+          ext (
+            comp-hom α (r • β) h
+            ∙ ap (λ u. ShiftedHom.comp (hom α) u (comp-cast-add_comm h)) (smul-hom β r)
+            ∙ ShiftedHom.comp-smul ⦃linRC' = l⦄ r (hom α) (hom β) (comp-cast-add_comm h)
+            ∙ ap (λ u. r • u) (sym (comp-hom α β h))
+            ∙ sym (smul-hom (comp α β h) r))
 
-mod Root where
-  pub mod ShortComplex where
-    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
+      pub smul-comp : comp (r • α) β h ≡ r • comp α β h
+      smul-comp =
+          let instance d = HasDerivedCategory.standard 𝒞 in
+          ext ⦃derC = d⦄ (
+            comp-hom (r • α) β h
+            ∙ ap (λ u. ShiftedHom.comp u (hom β) (comp-cast-add_comm h)) (smul-hom α r)
+            ∙ ShiftedHom.smul-comp r (hom α) (hom β) (comp-cast-add_comm h)
+            ∙ ap (λ u. r • u) (sym (comp-hom α β h))
+            ∙ sym (smul-hom (comp α β h) r))
 
-pub mod ShortComplex where
-  pub ext_mk₀-f-comp_ext_mk₀-g {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ (S : ShortComplex 𝒞)
-      → Abelian.Ext.comp
-          (Abelian.Ext.mk₀ {ℓ, κ, μ} S.f)
-          (Abelian.Ext.mk₀ {ℓ, κ, μ} S.g)
-          (in_eq (zero-add (ℕ# 0)))
-        ≡ 𝟘
-  ext_mk₀-f-comp_ext_mk₀-g S =
-      Abelian.Ext.mk₀-comp-mk₀ S.f S.g
-      ∙ ap Abelian.Ext.mk₀ (Root.ShortComplex.zero S)
-      ∙ Abelian.Ext.mk₀-zero S.X₁ S.X₃
+    mod _ {ℓ₁ ℓ₂} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ where
+      -- When an instance of `HasDerivedCategory {_, _, ℓ₅} C` is available, this is the `R`-linear
+      -- equivalence between `Ext {_, _, ℓ₄} X Y n` and a type of morphisms in the derived category
+      -- of the `R`-linear abelian category `C`.
+      unfoldable pub hom_linear_equiv {ℓ₃ ℓ₄ ℓ₅} :
+          (𝒞 : Category {ℓ₂, ℓ₃} C) ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+          ⦃extC : HasExt {ℓ₂, ℓ₃, ℓ₄} 𝒞⦄ {X Y : C} {n : ℕ}
+          ⦃derC : HasDerivedCategory {ℓ₂, ℓ₃, ℓ₅} 𝒞⦄
+          → let instance i𝒞 = 𝒞 in
+            Ext {ℓ₂, ℓ₃, ℓ₄} 𝒞 X Y n
+            ≃ₗ⟨ R ⟩
+              ShiftedHom
+                (DerivedCategoryᶜ 𝒞)
+                ((DerivedCategory.single_functor {ℓ₂, ℓ₃, ℓ₅} 𝒞 𝟘).obj X)
+                ((DerivedCategory.single_functor {ℓ₂, ℓ₃, ℓ₅} 𝒞 𝟘).obj Y)
+                (↑ℤ n)
+      hom_linear_equiv 𝒞 ⦃extC⦄ {X} {Y} {n} ⦃derC⦄ =
+          let instance i𝒞 = 𝒞 in
+          let x = hom_add_equiv 𝒞 in
+          record {
+            to_linear_map = record {
+              to_add_hom = record { to_fun = x.to_equiv.0; map_add'' = x.map_add'' };
+              map_smul'' =
+                  unfold hom_add_equiv DFunLike.coe in
+                  enc
+                    {P = (m : R) (x : Ext 𝒞 ⦃extC = extC⦄ X Y n)
+                      → (hom_add_equiv 𝒞).to_equiv.0 (m • x)
+                        ≐ ⟦ RingHom.id R ⟧ m • (hom_add_equiv 𝒞 ⦃derC = derC⦄).to_equiv.0 x}
+                    λ m x. in_eq (smul-hom x m);
+            };
+            inv_fun = Equiv.inv_fun x.to_equiv;
+            left_inv' = equiv_left x.to_equiv;
+            right_inv' = equiv_right x.to_equiv;
+          }
 
-  pub mod ShortExact where
+      mod _ {ℓ₃ ℓ₄ ℓ₅} ⦃𝒞 : Category {ℓ₂, ℓ₃} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+          ⦃extC : HasExt {ℓ₂, ℓ₃, ℓ₄} 𝒞⦄ ⦃derC : HasDerivedCategory {ℓ₂, ℓ₃, ℓ₅} 𝒞⦄ {X Y : C}
+          {n : ℕ} where
+        pub hom_linear_equiv_symm_apply :
+            (a : ShiftedHom
+              (DerivedCategoryᶜ 𝒞)
+              ((DerivedCategory.single_functor 𝒞 𝟘).obj X)
+              ((DerivedCategory.single_functor 𝒞 𝟘).obj Y)
+              (↑ℤ n))
+            → ⟦ LinearEquiv.symm
+                  (hom_linear_equiv 𝒞 ⦃extC = extC⦄ {X = X} {Y = Y} {n = n} ⦃derC = derC⦄) ⟧
+                a
+              ≡ Equiv.inv_fun (hom_add_equiv 𝒞 {Y = Y}).to_equiv a
+        unfolding hom_linear_equiv DFunLike.coe
+        hom_linear_equiv_symm_apply a = refl
+
+        pub hom_linear_equiv_apply : (a : Ext 𝒞 X Y n)
+            → ⟦ hom_linear_equiv 𝒞 ⦃extC = extC⦄ {X = X} {Y = Y} {n = n} ⦃derC = derC⦄ ⟧ a
+              ≡ (hom_add_equiv 𝒞).to_equiv.0 a
+        unfolding hom_linear_equiv DFunLike.coe
+        hom_linear_equiv_apply a = refl
+
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type κ} ⦃cC : Coded C⦄ where
+      pub mk₀-smul {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          {X Y : C} (r : R) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → mk₀ {κ, μ, ν} (r • f) ≡ r • mk₀ f
+      mk₀-smul ⦃𝒞⦄ ⦃linRC⦄ ⦃extC⦄ r f =
+          let instance iabC = HasDerivedCategory.standard 𝒞 in
+          let D = DerivedCategory {κ, μ, κ ⊔ μ} 𝒞 in
+          let z = coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl in
+          ext {κ, μ, ν, κ ⊔ μ} (
+            mk₀-hom {κ, μ, ν, κ ⊔ μ} ⦃𝒞 = 𝒞⦄ ⦃extC = extC⦄ (r • f)
+            ∙ ap (λ u. ShiftedHom.mk₀ (↑ℤ 0) (in_eq z) u)
+                (Functor.map-smul {ℓ, κ, κ ⊔ μ, μ, κ ⊔ μ} {D = D} ⦃linRC = linRC⦄ _
+                  ⦃linRF = DerivedCategory.linear_single_functor R C (# 0)⦄ r f)
+            ∙ ShiftedHom.mk₀-smul {κ ⊔ μ, κ ⊔ μ, 0, ℓ} {C = D} {R = R} _ (in_eq z) r
+            ∙ ap (λ u. r • u) (sym (mk₀-hom {κ, μ, ν, κ ⊔ μ} ⦃𝒞 = 𝒞⦄ ⦃extC = extC⦄ f))
+            ∙ sym (smul-hom {ℓ, κ, μ, ν, κ ⊔ μ} (mk₀ ⦃extC = extC⦄ f) r))
+
+      -- The linear equivalence `Abelian.Ext 𝒞 X Y 0 ≃ₗ⟨ R ⟩ (X ⟶⟨ 𝒞 ⟩ Y)`.
+      unfoldable pub linear_equiv₀ {μ ν} :
+          (𝒞 : Category {κ, μ} C) ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          {X Y : C}
+          → let instance i𝒞 = 𝒞 in Ext {κ, μ, ν} 𝒞 X Y 0 ≃ₗ⟨ R ⟩ (X ⟶⟨ 𝒞 ⟩ Y)
+      unfolding add_equiv₀ DFunLike.coe
+      linear_equiv₀ 𝒞 ⦃extC⦄ {X} {Y} =
+          let instance i𝒞 = 𝒞 in
+          let x : Ext 𝒞 X Y 0 ≃+ (X ⟶⟨ 𝒞 ⟩ Y) = add_equiv₀ 𝒞 in
+          record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = x.to_equiv.0;
+                map_add'' = recode (AddEquiv.map-add' x);
+              };
+              map_smul'' =
+                  enc
+                    {P = (m : R) (x : Ext 𝒞 X Y 0)
+                      → (add_equiv₀ 𝒞 ⦃extC = extC⦄ {X = X} {Y = Y}).to_equiv.0 (m • x)
+                        ≐ ⟦ RingHom.id R ⟧ m
+                          • (add_equiv₀ 𝒞 ⦃extC = extC⦄ {X = X} {Y = Y}).to_equiv.0 x}
+                    λ m x. in_eq (
+                      Injective.unfold
+                        (Equiv.injective (Equiv.symm (hom_equiv₀ 𝒞 ⦃extC = extC⦄ {X = X} {Y = Y})))
+                        _ _
+                        (hom_equiv₀_symm_apply _
+                          ∙ mk₀-add_equiv₀_apply (m • x)
+                          ∙ sym (ap (m •◌) (mk₀-add_equiv₀_apply x))
+                          ∙ sym (mk₀-smul m _)
+                          ∙ sym (hom_equiv₀_symm_apply _)));
+            };
+            inv_fun = Equiv.inv_fun x.to_equiv;
+            left_inv' = equiv_left x.to_equiv;
+            right_inv' = equiv_right x.to_equiv;
+          }
+
+      pub linear_equiv₀_symm_apply {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          {X Y : C} (a : X ⟶⟨ 𝒞 ⟩ Y)
+          → ⟦ LinearEquiv.symm (linear_equiv₀ {μ, ν} 𝒞 {X = X} {Y = Y}) ⟧ a ≡ mk₀ a
+      unfolding linear_equiv₀ add_equiv₀ hom_equiv₀ DFunLike.coe Equiv.of_bijective
+      linear_equiv₀_symm_apply a = refl
+
+      pub mk₀-linear_equiv₀_apply {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          {X Y : C} (f : Ext 𝒞 X Y 0)
+          → mk₀ (⟦ linear_equiv₀ {μ, ν} 𝒞 {X = X} {Y = Y} ⟧ f) ≡ f
+      unfolding linear_equiv₀ add_equiv₀ hom_equiv₀ DFunLike.coe Equiv.of_bijective
+      mk₀-linear_equiv₀_apply ⦃𝒞⦄ f = dec (equiv_left (add_equiv₀ 𝒞).to_equiv ⬝ f)
+
+    -- The composition of `Abelian.Ext`, as a bilinear map.
+    unfoldable pub bilinear_comp_of_linear {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
+        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ (R : Type ν) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃linRC : Linear R 𝒞⦄ (X Y Z : C) (a b c : ℕ) (h : a + b ≐ c)
+        → let instance i𝒞 = 𝒞 in
+          Ext {ℓ, κ, μ} 𝒞 X Y a →ₗ⟨ R ⟩ Ext {ℓ, κ, μ} 𝒞 Y Z b →ₗ⟨ R ⟩ Ext {ℓ, κ, μ} 𝒞 X Z c
+    unfolding DFunLike.coe
+    bilinear_comp_of_linear 𝒞 R X Y Z a b c h =
+        let instance i𝒞 = 𝒞 in
+        record {
+          to_add_hom = record {
+            to_fun = λ α. record {
+              to_add_hom = record {
+                to_fun = λ β. comp α β h;
+                map_add'' = λ x y. in_eq (comp-add α x y (dec h));
+              };
+              map_smul'' = in_all₂ λ m x. in_eq (comp-smul α x (dec h) m);
+            };
+            map_add'' = λ x y. in_eq (LinearMap.ext λ β. add-comp x y β (dec h));
+          };
+          map_smul'' = in_all₂ λ m x. in_eq (LinearMap.ext λ β. smul-comp x β (dec h) m);
+        }
+
     mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
         ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ where
-      pub has_small_localized_shifted_hom : {S : ShortComplex 𝒞}
-          → CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
-              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
-              ℤ
-              (map S (CochainComplex.single_functor 𝒞 𝟘)).X₃
-              (map S (CochainComplex.single_functor 𝒞 𝟘)).X₁
-      has_small_localized_shifted_hom {S} = dec (extC.out ⬝ S.X₃ ⬝ S.X₁)
+      pub bilinear_comp_of_linear_apply_apply {ν} :
+          (R : Type ν) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃linRC : Linear R 𝒞⦄ (X Y Z : C) (a b c : ℕ)
+          (h : a + b ≐ c) (α : Ext {ℓ, κ, μ} 𝒞 X Y a) (β : Ext {ℓ, κ, μ} 𝒞 Y Z b)
+          → ⟦ bilinear_comp_of_linear 𝒞 R X Y Z a b c h ⟧₂ α β ≡ comp α β h
+      unfolding bilinear_comp_of_linear DFunLike.coe
+      bilinear_comp_of_linear_apply_apply R X Y Z a b c h α β = refl
 
-      mod _ {S : ShortComplex 𝒞} (hS : ShortExact S) where
-        pub HasSmallLocalizedHom-S'-X₃-K :
-            CategoryTheory.Localization.HasSmallLocalizedHom {ℓ ⊔ κ, κ, μ}
-              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
-              (map S (CochainComplex.single_functor 𝒞 𝟘)).X₃
-              (CochainComplex.mapping_cone (map S (CochainComplex.single_functor 𝒞 𝟘)).f)
-        unfolding HomologicalComplex.quasi_iso
-        HasSmallLocalizedHom-S'-X₃-K =
-            (CategoryTheory.Localization.HasSmallLocalizedHom.iff_target _ _ _ (
-                enc (CochainComplex.mapping_cone-QuasiIso-desc_short_complex (
-                  map_of_exact hS (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))
-                    ⦃pflF = HomologicalComplex.preserves_finite_limits_single (# 0)⦄
-                    ⦃pfcF = HomologicalComplex.preserves_finite_colimits_single (# 0)⦄)))).1
-              (CategoryTheory.Localization.HasSmallLocalizedHom.of_HasSmallLocalizedShiftedHom₀ _ ℤ
-                _ _ ⦃slshW = dec (extC.out ⬝ S.X₃ ⬝ S.X₃)⦄)
+      -- The postcomposition `Ext X Y a →ₗ⟨ R ⟩ Ext X Z b` with `β : Ext Y Z n` when `a + n ≡ b`.
+      abbrev pub postcomp_of_linear {ν} :
+          {Y Z : C} {n : ℕ} (β : Ext {ℓ, κ, μ} 𝒞 Y Z n) (R : Type ν) ⦃cR : Coded R⦄
+          ⦃rR : CommRing R⦄ ⦃linRC : Linear R 𝒞⦄ (X : C) {a b : ℕ} (h : a + n ≐ b)
+          → Ext {ℓ, κ, μ} 𝒞 X Y a →ₗ⟨ R ⟩ Ext {ℓ, κ, μ} 𝒞 X Z b
+      postcomp_of_linear {Y} {Z} {n} β R X {a} {b} h =
+          ⟦ LinearMap.flip (bilinear_comp_of_linear {ℓ, κ, μ, ν} 𝒞 R X Y Z a n b h) ⟧ β
 
-        pub HasSmallLocalizedShiftedHom-K-S'-X₁ :
-            CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
-              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
-              ℤ
-              (CochainComplex.mapping_cone (map S (CochainComplex.single_functor 𝒞 𝟘)).f)
-              (map S (CochainComplex.single_functor 𝒞 𝟘)).X₁
-        unfolding HomologicalComplex.quasi_iso
-        HasSmallLocalizedShiftedHom-K-S'-X₁ =
-            (CategoryTheory.Localization.HasSmallLocalizedShiftedHom.iff_source _ ℤ _
-                (enc (CochainComplex.mapping_cone-QuasiIso-desc_short_complex (
-                    map_of_exact hS (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))
-                      ⦃pflF = HomologicalComplex.preserves_finite_limits_single (# 0)⦄
-                      ⦃pfcF = HomologicalComplex.preserves_finite_colimits_single (# 0)⦄)))
-                _).1
-              (dec (in_all₂ λ a b. (has_small_localized_shifted_hom {S = S}).out ⬝ a ⬝ b))
+      -- The precomposition `Ext Y Z a →ₗ⟨ R ⟩ Ext X Z b` with `α : Ext X Y n` when `n + a ≡ b`.
+      abbrev pub precomp_of_linear {ν} :
+          {X Y : C} {n : ℕ} (α : Ext {ℓ, κ, μ} 𝒞 X Y n) (R : Type ν) ⦃cR : Coded R⦄
+          ⦃rR : CommRing R⦄ ⦃linRC : Linear R 𝒞⦄ (Z : C) {a b : ℕ} (h : n + a ≐ b)
+          → Ext {ℓ, κ, μ} 𝒞 Y Z a →ₗ⟨ R ⟩ Ext {ℓ, κ, μ} 𝒞 X Z b
+      precomp_of_linear {X} {Y} {n} α R Z {a} {b} h =
+          ⟦ bilinear_comp_of_linear {ℓ, κ, μ, ν} 𝒞 R X Y Z n a b h ⟧ α
 
-        -- The class in `Ext S.X₃ S.X₁ 1` that is attached to a short exact
-        -- short complex `S` in an abelian category.
-        unfoldable pub ext_class : Abelian.Ext {ℓ, κ, μ} 𝒞 S.X₃ S.X₁ 1
-        unfolding HomologicalComplex.quasi_iso
-        ext_class =
-            let instance ihS = HasSmallLocalizedHom-S'-X₃-K in
-            let instance ihS' = HasSmallLocalizedShiftedHom-K-S'-X₁ in
-            Abelian.Ext.wrap
-              let map₁ =
-                  map S (CochainComplex.single_functor 𝒞 (# 0))
-                    ⦃pzmF = HomologicalComplex.preserves_zero_morphisms_single (# 0)⦄ in
-                let K = map₁.X₁ in
-                let quasi_iso₁ = HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ) in
-                let f' = map₁.f in
-                let mapping_cone₁ =
-                  CochainComplex.mapping_cone f' ⦃hcφ = CochainComplex.has_homotopy_cofiber f'⦄ in
-                CategoryTheory.Localization.SmallHom.comp {Z = K ⇧⟨ CochainComplex.shift 𝒞 ⟩ ℤ# 1}
-                  ⦃slhW = HasSmallLocalizedHom-S'-X₃-K⦄
-                  ⦃slhW' = CategoryTheory.Localization.has_small_localized_hom_obj_shift_functor
-                    quasi_iso₁ mapping_cone₁ K (ℤ# 1)⦄
-                  ⦃slhW'' = CategoryTheory.Localization.has_small_localized_hom_obj_shift_functor
-                    quasi_iso₁ map₁.X₃ K
-                    ⦃slshW = dec
-                      (in_all₂ λ a b. (has_small_localized_shifted_hom {S = S}).out ⬝ a ⬝ b)⦄
-                    (ℤ# 1)⦄
-                  (CategoryTheory.Localization.SmallHom.mk_inv
-                    (CochainComplex.mapping_cone-desc_short_complex map₁)
-                    (enc (CochainComplex.mapping_cone-QuasiIso-desc_short_complex (
-                        map_of_exact hS (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))
-                          ⦃pflF = HomologicalComplex.preserves_finite_limits_single (# 0)⦄
-                          ⦃pfcF = HomologicalComplex.preserves_finite_colimits_single (# 0)⦄))))
-                  (CategoryTheory.Localization.SmallHom.mk quasi_iso₁
-                    ⦃slhW = CategoryTheory.Localization.has_small_localized_hom_obj_shift_functor
-                      quasi_iso₁ mapping_cone₁ K (ℤ# 1)⦄
-                    (CochainComplex.mapping_cone-triangle f').mor₃)
+  from Ext use has_module as Ext-has_module
 
-        pub ext_class-hom {ν} : ⦃derC : HasDerivedCategory {ℓ, κ, ν} 𝒞⦄
-            → Abelian.Ext.hom ⦃derC = derC⦄ ext_class ≡ single_δ hS
-        unfolding Abelian.Ext.hom_equiv Abelian.Ext.hom_equiv-cast
-            CategoryTheory.Localization.SmallShiftedHom.equiv CategoryTheory.Localization.iso_of_hom
-            DFunLike.coe DerivedCategory.triangle_of_ses_δ Equiv.trans ext_class single_δ
-        ext_class-hom =
-            let W = HomologicalComplex.quasi_iso 𝒞 _ in
-            let L = DerivedCategory.Q 𝒞 in
-            let p : Abelian.Ext.hom ext_class ≡ _ =
-              Iso.hom_to_equiv_apply
-                (Iso.app
-                  (Functor.comm_shift_iso L ⦃i = DerivedCategory.comm_shift_cochain_complex_int_q⦄
-                    (↑ℤ 1))
-                  ((CochainComplex.single_functor 𝒞 (# 0)).obj S.X₁))
-                _ in
-            let q : _ ≡ single_δ hS = Category.assoc _ _ _ in
-            p
-            ∙ eq-whisker
-                (CategoryTheory.Localization.SmallHom.equiv-comp L ⦃slhW = _⦄ ⦃slhW' = _⦄
-                    ⦃slhW'' = _⦄ _ _
-                  ∙ eq-whisker (CategoryTheory.Localization.SmallHom.equiv-mk_inv L _ _ ⦃slhW = _⦄)
-                      _
-                  ∙ Reassoc.eq-whisker'-whisker_eq
-                      (CategoryTheory.Localization.SmallHom.equiv-mk W L ⦃slhW = _⦄ _) _)
-                _
-            ∙ q
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} {C : Type κ} ⦃cC : Coded C⦄ where
+      pub linear_ext_functor_obj-map-comp {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          (X : C) (n : ℕ) (X' Y Z : C) (f : X' ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+          → ↟ (Ext.postcomp_of_linear (Ext.mk₀ (f ≫ g)) R X (in_eq (add-zero n)))
+            ≐ ↟ (Ext.postcomp_of_linear (Ext.mk₀ ⦃extC = extC⦄ f) R X (in_eq (add-zero n)))
+              ≫ ↟ (Ext.postcomp_of_linear (Ext.mk₀ ⦃extC = extC⦄ g) R X (in_eq (add-zero n)))
+      unfolding Ext.bilinear_comp_of_linear Ext.comp LinearMap.flip LinearMap.mk₂'ₛₗ
+      linear_ext_functor_obj-map-comp X n X' Y Z f g =
+          let e : n + 0 ≡ n = add-zero n in
+          in_eq (ModuleCat.hom_ext (
+            LinearMap.ext λ x.
+              unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier in
+              sym (
+                Ext.comp_assoc_of_second_deg-zero ⦃cC = cC⦄ x (Ext.mk₀ ⦃cC = cC⦄ f)
+                  (Ext.mk₀ ⦃cC = cC⦄ g) (in_eq e)
+                ∙ ap (λ z. Ext.comp ⦃cC = cC⦄ x z (in_eq e)) (Ext.mk₀-comp-mk₀ ⦃cC = cC⦄ f g))))
 
-        pub comp-ext_class :
-            Abelian.Ext.comp (Abelian.Ext.mk₀ S.g) ext_class (in_eq (zero-add (ℕ# 1))) ≡ 𝟘
-        comp-ext_class =
-            let instance d = HasDerivedCategory.standard 𝒞 in
-            Abelian.Ext.ext {ℓ, κ, μ, ℓ ⊔ κ} (
-              Abelian.Ext.comp-hom {ℓ, κ, μ, ℓ ⊔ κ} _ _ (in_eq (zero-add (ℕ# 1)))
-              ∙ ap₂
-                  (λ f g.
-                    ShiftedHom.comp {M = ℤ} f g
-                      (Abelian.Ext.comp-cast-add_comm {c = ℕ# 1} (in_eq (zero-add (ℕ# 1)))))
-                  (Abelian.Ext.mk₀-hom {ℓ, κ, μ, ℓ ⊔ κ} S.g) (ext_class-hom {ℓ ⊔ κ})
-              ∙ ShiftedHom.mk₀-comp {ℓ ⊔ κ, ℓ ⊔ κ, 0} _
-                  (in_eq (coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl)) _ _
-              ∙ Pretriangulated.comp-dist_triang-mor-zero₂₃
-                  ⦃addC = DerivedCategory.additive_shift_functor_int⦄ _
-                  (single_triangle-distinguished {ℓ, κ, ℓ ⊔ κ} hS)
-              ∙ sym (Abelian.Ext.zero-hom {ℓ, κ, μ, ℓ ⊔ κ} S.X₂ S.X₁ 1))
+      -- Auxiliary definition for `Abelian.linear_ext_functor`.
+      abbrev pub linear_ext_functor_obj {μ ν} :
+          (𝒞 : Category {κ, μ} C) ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          (X : C) (n : ℕ)
+          → 𝒞 ⥤ ModuleCat.module_category {ℓ, ν} R
+      linear_ext_functor_obj 𝒞 ⦃extC⦄ X n =
+          let instance i𝒞 = 𝒞 in
+          record {
+            obj = λ Y. ModuleCat.of R (Ext 𝒞 ⦃extC = extC⦄ X Y n);
+            map = λ _ _ f.
+                ↟ Ext.postcomp_of_linear (Ext.mk₀ ⦃extC = extC⦄ f) R X {a = n} (in_eq (add-zero n));
+            map_id' =
+                unfold law in
+                λ Y. in_eq (
+                  ap (λ L. ↟ L)
+                    (LinearMap.ext ⦃cR = cR⦄ λ x.
+                      LinearMap.flip_apply
+                        (Ext.bilinear_comp_of_linear 𝒞 ⦃extC = extC⦄ R X Y Y n 0 n
+                          (in_eq (add-zero n)))
+                        x (Ext.mk₀ ⦃extC = extC⦄ (𝟙⟨ 𝒞 ⟩ Y))
+                      ∙ Ext.bilinear_comp_of_linear_apply_apply ⦃extC = extC⦄ R X Y Y n 0 n
+                          (in_eq (add-zero n)) x _
+                      ∙ Ext.comp-mk₀-id ⦃extC = extC⦄ x
+                      ∙ sym (LinearMap.id_apply x))
+                  ∙ ModuleCat.of_hom-id);
+            map_comp' = linear_ext_functor_obj-map-comp ⦃𝒞 = 𝒞⦄ ⦃extC = extC⦄ X n;
+          }
 
-        pub comp-ext_class_assoc :
-            {Y : C} {n : ℕ} (γ : Abelian.Ext 𝒞 S.X₁ Y n) {n' : ℕ} (h : 1 + n ≐ n')
-            → Abelian.Ext.comp
-                (Abelian.Ext.mk₀ S.g)
-                (Abelian.Ext.comp ext_class γ h)
-                (in_eq (zero-add n'))
-              ≡ 𝟘
-        comp-ext_class_assoc γ {n'} h =
-            sym (
-              Abelian.Ext.comp_assoc {a₁₂ = 1} (Abelian.Ext.mk₀ S.g) ext_class γ
-                (omega only nat_arith) h (dec (tauto h (reify prop) tt)))
-            ∙ (rw (any_proof (Abelian.Ext.comp (Abelian.Ext.mk₀ S.g) ext_class) comp-ext_class)
-                (Abelian.Ext.zero-comp S.X₂ 1 γ n' h))
+      pub linear_ext_functor_obj-obj-carrier {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          (X : C) (n : ℕ) (Y : C)
+          → ⟨ ↥ᴹ ((linear_ext_functor_obj {μ, ν} 𝒞 X n).obj Y) ⟩ ≡ ⟨ Ext 𝒞 X Y n ⟩
+      unfolding ModuleCat-carrier
+      linear_ext_functor_obj-obj-carrier X n Y = refl
 
-        pub ext_class-comp :
-            Abelian.Ext.comp ext_class (Abelian.Ext.mk₀ S.f) (in_eq (add-zero (ℕ# 1))) ≡ 𝟘
-        ext_class-comp =
-            let instance d = HasDerivedCategory.standard 𝒞 in
-            let e : Abelian.Ext.hom
-                  (Abelian.Ext.comp ext_class (Abelian.Ext.mk₀ S.f) (in_eq (add-zero (ℕ# 1))))
-                ≡ _ =
-              Abelian.Ext.comp-hom _ _ (in_eq (add-zero (ℕ# 1))) in
-            let b =
-              Pretriangulated.comp-dist_triang-mor-zero₃₁
-                ⦃addC = DerivedCategory.additive_shift_functor_int⦄ _
-                (single_triangle-distinguished hS) in
-            let z : Abelian.Ext.hom {ℓ, κ, μ, ℓ ⊔ κ} {X = S.X₃} {Y = S.X₂} 𝟘 ≡ 𝟘 ⦃i = _⦄ =
-              Abelian.Ext.zero-hom S.X₃ S.X₂ 1 in
-            Abelian.Ext.ext (
-              e
-              ∙ ap₂
-                  (λ x y.
-                    ShiftedHom.comp x y (Abelian.Ext.comp-cast-add_comm (in_eq (add-zero (ℕ# 1)))))
-                  (ext_class-hom {ℓ ⊔ κ}) (Abelian.Ext.mk₀-hom S.f)
-              ∙ ShiftedHom.comp-mk₀ _ _ (in_eq (coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl)) _
-              ∙ b
-              ∙ sym z)
+      pub linear_ext_functor_obj-map {μ ν} :
+          ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄
+          (X₁ : C) (n : ℕ) {X₂ Y : C} (f : X₂ ⟶⟨ 𝒞 ⟩ Y)
+          → linear_ext_functor_obj {μ, ν} 𝒞 X₁ n $₁ f
+            ≡ ↟ (Ext.postcomp_of_linear (Ext.mk₀ f) R X₁ (in_eq (add-zero n)))
+      linear_ext_functor_obj-map X₁ n f = refl
 
-        pub ext_class-comp_assoc :
-            {Y : C} {n : ℕ} (γ : Abelian.Ext 𝒞 S.X₂ Y n) {n' : ℕ} {h : 1 + n ≐ n'}
-            → Abelian.Ext.comp ext_class
-                (Abelian.Ext.comp (Abelian.Ext.mk₀ S.f) γ (in_eq (zero-add n)))
-                h
-              ≡ 𝟘
-        ext_class-comp_assoc {n} γ {n'} {h} =
-            sym (
-              Abelian.Ext.comp_assoc ext_class (Abelian.Ext.mk₀ S.f) γ (in_eq (add-zero 1))
-                (in_eq (zero-add n)) (out_eq h))
-            ∙ ap (λ a. Abelian.Ext.comp a γ h) ext_class-comp
-            ∙ Abelian.Ext.zero-comp S.X₃ 1 γ n' h
+    mod _ {κ μ ν} (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄
+        ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄ (n : ℕ) where
+      pub linear_ext_functor-naturality :
+          {X₁ X₂ : C ᵒᵖ} (f : X₁ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X₂) (X Y : C) (f' : X ⟶⟨ 𝒞 ⟩ Y)
+          → linear_ext_functor_obj 𝒞 ⦃extC = extC⦄ X₁.unop n $₁ f'
+              ≫ ↟ (Ext.precomp_of_linear (Ext.mk₀ (f ᵘⁿᵒᵖ₁)) R Y (in_eq (zero-add n)))
+            ≐ ↟ (Ext.precomp_of_linear (Ext.mk₀ (f ᵘⁿᵒᵖ₁)) R X (in_eq (zero-add n)))
+              ≫ linear_ext_functor_obj 𝒞 X₂.unop n $₁ f'
+      unfolding LinearMap.flip LinearMap.mk₂'ₛₗ
+      linear_ext_functor-naturality {X₁} {X₂} f X Y f' = in_eq (ModuleCat.hom_ext (
+            LinearMap.ext λ x.
+              unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier in
+              let s =
+                zero-add ⦃cM = ℕ_coded⦄ ⦃azM = AddMonoid.to_add_zero_class ⦃i = Nat.add_monoid⦄⦄
+                  n in
+              let u = ◌ᵘⁿᵒᵖ₁ ⦃cV = cC⦄ f in
+              let a = Ext.mk₀ ⦃cC = cC⦄ f' in
+              let b = Ext.mk₀ ⦃cC = cC⦄ u in
+              let B = Ext.bilinear_comp_of_linear_apply_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ in
+              B X₂.unop X₁.unop Y 0 n n (in_eq s) b _
+              ∙ ap (λ e. Ext.comp ⦃cC = cC⦄ b e (in_eq s)) (B X₁.unop X Y n 0 n in_refl x a)
+              ∙ sym (Ext.comp_assoc_of_third_deg-zero ⦃cC = cC⦄ b x a (in_eq s))
+              ∙ sym (
+                  B X₂.unop X Y n 0 n in_refl _ a
+                  ∙ ap (λ e. Ext.comp ⦃cC = cC⦄ e a in_refl)
+                      (B X₂.unop X₁.unop X 0 n n (in_eq s) b x))))
 
-      pub ext_class_naturality :
-          {S₁ S₂ : ShortComplex 𝒞} (h₁ : ShortExact S₁) (h₂ : ShortExact S₂)
-          (f : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂)
-          → Abelian.Ext.comp (ext_class h₁) (Abelian.Ext.mk₀ (⇓ f).τ₁) (in_eq (add-zero (ℕ# 1)))
-            ≡ Abelian.Ext.comp (Abelian.Ext.mk₀ (⇓ f).τ₃) (ext_class h₂) (in_eq (zero-add 1))
-      ext_class_naturality h₁ h₂ f =
-          let instance d = HasDerivedCategory.standard 𝒞 in
-          let z = coe 1 0 (i. CharP.cast-eq-zero ℤ 0 i ≡ 𝟘) refl in
-          let s = ⇓ (single_triangle-map {ℓ, κ, ℓ ⊔ κ} h₁ h₂ f) in
-          Abelian.Ext.ext (
-            Abelian.Ext.comp-hom _ _ {c = 1} in_refl
-            ∙ fun_ext⁻
-                (ap₂ (ShiftedHom.comp {M = ℤ}) (ext_class-hom {ℓ ⊔ κ} h₁) (Abelian.Ext.mk₀-hom _)) _
-            ∙ ShiftedHom.comp-mk₀ _ _ (in_eq z) _
-            ∙ ap₂ (◌≫◌ ⦃catC = _⦄) refl (
-                ap (λ x. shift_functor (DerivedCategory.category C) (ℤ# 1) $₁ x)
-                  (sym (single_triangle-map-hom₁ h₁ h₂ f)))
-            ∙ Pretriangulated.TriangleMorphism.comm₃ s
-            ∙ ap₂ (◌≫◌ ⦃catC = _⦄) (single_triangle-map-hom₃ h₁ h₂ f) refl
-            ∙ sym (ShiftedHom.mk₀-comp _ (in_eq z) _ _)
-            ∙ sym (
-                fun_ext⁻
-                  (ap₂ (ShiftedHom.comp {M = ℤ}) (Abelian.Ext.mk₀-hom _) (ext_class-hom {ℓ ⊔ κ} h₂))
-                  _)
-            ∙ sym (Abelian.Ext.comp-hom _ _ {c = 1} in_refl))
+      pub linear_ext_functor-map-id : (X : C ᵒᵖ)
+          → ⇑
+              {F = linear_ext_functor_obj 𝒞 ⦃extC = extC⦄ X.unop n
+                ⟹ linear_ext_functor_obj 𝒞 X.unop n}
+              (NatTrans-mk
+                (λ Y. ↟ (
+                  Ext.precomp_of_linear (Ext.mk₀ ((𝟙⟨ 𝒞 ᵒᵖᶜ ⟩ X) ᵘⁿᵒᵖ₁)) R Y (in_eq (zero-add n))))
+                (enc (linear_ext_functor-naturality (𝟙⟨ 𝒞 ᵒᵖᶜ ⟩ X))))
+            ≐ 𝟙ᶠ (linear_ext_functor_obj 𝒞 X.unop n)
+      linear_ext_functor-map-id X = in_eq (NatTrans.ext' (
+            fun_ext λ Y.
+              let s = (linear_ext_functor_obj 𝒞 X.unop n).obj Y in
+              ModuleCat.hom_ext {N = s} (
+                LinearMap.ext λ x.
+                  unfold CategoryStruct-id DFunLike.coe ModuleCat-carrier in
+                  Ext.bilinear_comp_of_linear_apply_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ X.unop X.unop Y 0 n
+                    n
+                    (in_eq (
+                      zero-add ⦃cM = ℕ_coded⦄
+                        ⦃azM = AddMonoid.to_add_zero_class ⦃i = Nat.add_monoid⦄⦄ n))
+                    (Ext.mk₀ ⦃cC = cC⦄ (𝟙⟨ 𝒞 ⟩ X.unop)) x
+                  ∙ Ext.mk₀-id-comp ⦃cC = cC⦄ x)))
+
+      pub linear_ext_functor-map-comp : (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+          → ⇑ {F = linear_ext_functor_obj 𝒞 X.unop n ⟹ linear_ext_functor_obj 𝒞 Z.unop n} (
+              NatTrans-mk
+                (λ Y. ↟ (Ext.precomp_of_linear (Ext.mk₀ ((f ≫ g) ᵘⁿᵒᵖ₁)) R Y (in_eq (zero-add n))))
+                (enc (linear_ext_functor-naturality (f ≫ g))))
+            ≐ ⇑
+                {F = linear_ext_functor_obj 𝒞 ⦃extC = extC⦄ X.unop n
+                  ⟹ linear_ext_functor_obj 𝒞 Y.unop n}
+                (NatTrans-mk
+                  (λ Y. ↟ (
+                    Ext.precomp_of_linear
+                      (Ext.mk₀ ⦃extC = extC⦄ (f ᵘⁿᵒᵖ₁))
+                      R Y
+                      (in_eq (zero-add n))))
+                  (enc (linear_ext_functor-naturality f)))
+              ≫ ⇑ (
+                  NatTrans-mk
+                    (λ Y. ↟ (
+                      Ext.precomp_of_linear
+                        (Ext.mk₀ ⦃extC = extC⦄ (g ᵘⁿᵒᵖ₁))
+                        R Y
+                        (in_eq (zero-add n))))
+                    (enc (linear_ext_functor-naturality g)))
+      linear_ext_functor-map-comp X Y Z f g = in_eq (NatTrans.ext' (
+            fun_ext λ x. ModuleCat.hom_ext (
+              LinearMap.ext λ x'.
+                unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier in
+                let zero_add_n =
+                  zero-add ⦃cM = ℕ_coded⦄ ⦃azM = AddMonoid.to_add_zero_class ⦃i = Nat.add_monoid⦄⦄
+                    n in
+                let g_op = ◌ᵘⁿᵒᵖ₁ ⦃cV = cC⦄ g in
+                let f_op = ◌ᵘⁿᵒᵖ₁ ⦃cV = cC⦄ f in
+                let gf_comp = ◌≫◌ g_op f_op in
+                Ext.bilinear_comp_of_linear_apply_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ Z.unop X.unop x 0 n n
+                  (in_eq zero_add_n) (Ext.mk₀ ⦃cC = cC⦄ gf_comp) x'
+                ∙ sym (Ext.mk₀-comp-mk₀_assoc ⦃cC = cC⦄ g_op f_op x')
+                ∙ ap (λ t. Ext.comp ⦃cC = cC⦄ (Ext.mk₀ ⦃cC = cC⦄ g_op) t (in_eq zero_add_n))
+                    (sym (
+                      Ext.bilinear_comp_of_linear_apply_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ Y.unop X.unop x
+                        0 n n (in_eq zero_add_n) (Ext.mk₀ ⦃cC = cC⦄ f_op) x'))
+                ∙ sym (
+                    Ext.bilinear_comp_of_linear_apply_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ Z.unop Y.unop x 0
+                      n n (in_eq zero_add_n) (Ext.mk₀ ⦃cC = cC⦄ g_op) _))))
+
+    -- The functor `𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ ModuleCat R` which sends `X : C` and `Y : C`
+    -- to `Ext X Y n`.
+    abbrev pub linear_ext_functor {κ μ ν} :
+        {C : Type κ} ⦃cC : Coded C⦄ (𝒞 : Category {κ, μ} C) ⦃abC : Abelian 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+        ⦃extC : HasExt {κ, μ, ν} 𝒞⦄ (n : ℕ)
+        → 𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ᶜ ModuleCat.module_category {ℓ, ν} R
+    linear_ext_functor {C} 𝒞 ⦃extC⦄ n =
+        let instance i𝒞 = 𝒞 in
+        record {
+          obj = λ X. linear_ext_functor_obj 𝒞 X.unop n;
+          map = λ _ _ f. ⇑ (record {
+            app =
+                λ Y. ↟ (Ext.precomp_of_linear (Ext.mk₀ (f ᵘⁿᵒᵖ₁)) R Y {a = n} (in_eq (zero-add n)));
+            naturality' = enc (linear_ext_functor-naturality C ⦃extC = extC⦄ n f);
+          });
+          map_id' = linear_ext_functor-map-id C ⦃extC = extC⦄ n;
+          map_comp' = linear_ext_functor-map-comp C ⦃𝒞 = 𝒞⦄ ⦃extC = extC⦄ n;
+        }
+
+    mod _ {κ μ ν} (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃abC : Abelian 𝒞⦄
+        ⦃linRC : Linear R 𝒞⦄ ⦃extC : HasExt {κ, μ, ν} 𝒞⦄ (n : ℕ) where
+      pub linear_ext_functor-obj :
+          (X : C ᵒᵖ) → (linear_ext_functor {κ, μ, ν} 𝒞 n).obj X ≡ linear_ext_functor_obj 𝒞 X.unop n
+      linear_ext_functor-obj X = refl
+
+      pub linear_ext_functor-map-app : {X₁ X₂ : C ᵒᵖ} (f : X₁ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X₂) (Y : C)
+          → (⇓ (linear_ext_functor {κ, μ, ν} 𝒞 n $₁ f)).app Y
+            ≡ ↟ (Ext.precomp_of_linear (Ext.mk₀ (f ᵘⁿᵒᵖ₁)) R Y (in_eq (zero-add n)))
+      linear_ext_functor-map-app f Y = refl
+
+pub from Abelian.Ext use has_module as Abelian-Ext-has_module
 
 -- ── rulesets
-pub ruleset unmarked = (ShortComplex.ShortExact.has_small_localized_shifted_hom)
-
-pub ruleset simps = (ShortComplex.ShortExact.ext_class-hom, ShortComplex.ShortExact.ext_class-comp,
-    ShortComplex.ShortExact.ext_class-comp_assoc, ShortComplex.ShortExact.comp-ext_class,
-    ShortComplex.ShortExact.comp-ext_class_assoc)
+pub ruleset simps = (Abelian.Ext.smul-hom, Abelian.Ext.comp-smul, Abelian.Ext.smul-comp,
+    Abelian.Ext.bilinear_comp_of_linear_apply_apply, Abelian.Ext.hom_linear_equiv_symm_apply,
+    Abelian.Ext.hom_linear_equiv_apply, Abelian.linear_ext_functor_obj-obj-carrier,
+    Abelian.Ext.linear_equiv₀_symm_apply, Abelian.Ext.mk₀-linear_equiv₀_apply)

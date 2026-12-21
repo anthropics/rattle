@@ -3,10 +3,13 @@
 
 load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
+# Don't regenerate an output with the compiler that it tests.
 program_test(
-    name = "type_names",
-    optimize_too = True,
-    output = "expected.txt",
+    name = "constants",
+    srcs = ["main.rs"],
+    output = "main.stdout",
+    # No proof is generated for `Any` at some of its types.
+    proved = False,
+    root = "main.rs",
     deps = ["//library/std"],
 )

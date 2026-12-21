@@ -3,406 +3,281 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Convex join
+-- # The Krein-Milman theorem
 --
--- This file defines the convex join of two sets. The convex join of `s` and `t` is the union of the
--- segments with one end in `s` and the other in `t`. This is notably a useful gadget to deal with
--- convex hulls of finite sets.
+-- This file proves the Krein-Milman lemma and the Krein-Milman theorem.
+--
+-- ## The lemma
+--
+-- The lemma states that a nonempty compact set `s` has an extreme point. The proof goes:
+-- 1. Using Zorn's lemma, find a minimal nonempty closed `t` that is an extreme subset of `s`. We
+--    will show that `t` is a singleton, thus corresponding to an extreme point.
+-- 2. By contradiction, `t` contains two distinct points `x` and `y`.
+-- 3. With the (geometric) Hahn-Banach theorem, find a hyperplane that separates `x` and `y`.
+-- 4. Look at the extreme (actually exposed) subset of `t` obtained by going the furthest away from
+--   the separating hyperplane in the direction of `x`. It is nonempty, closed and an extreme subset
+--   of `s`.
+-- 5. It is a strict subset of `t` (`y` isn't in it), so `t` isn't minimal. Absurd.
+--
+-- ## The theorem
+--
+-- The theorem states that a compact convex set `s` is the closure of the convex hull of its extreme
+-- points. It is an almost immediate strengthening of the lemma. The proof goes:
+-- 1. By contradiction, `s ∖ closure (convex_hull ℝ (Set.extreme_points ℝ s))` is nonempty, say with
+--    `x`.
+-- 2. With the (geometric) Hahn-Banach theorem, find a hyperplane that separates `x` from
+--   `closure (convex_hull ℝ (Set.extreme_points ℝ s))`.
+-- 3. Look at the extreme (actually exposed) subset of
+--    `s ∖ closure (convex_hull ℝ (Set.extreme_points ℝ s))` obtained by going the furthest away
+--    from the separating hyperplane. It is nonempty by assumption of nonemptiness and compactness,
+--    so by the lemma it has an extreme point.
+-- 4. This point is also an extreme point of `s`. Absurd.
+--
+-- ## Related theorems
+--
+-- When the space is finite dimensional, the `closure` can be dropped to strengthen the result of
+-- the Krein-Milman theorem. This leads to the Minkowski-Carathéodory theorem, which is not proved
+-- in this library. Birkhoff's theorem is the Minkowski-Carathéodory theorem applied to the set of
+-- bistochastic matrices, permutation matrices being the extreme points.
+--
+-- ## References
+--
+-- See chapter 8 of [Barry Simon, *Convexity*][simon2011]
 
-use mathlib.Algebra.Order.Field.Basic.Positivity
-use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
-use mathlib.Analysis.Convex as Up
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
 from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Hull use
-    convex_hull, convex_hull-convex_hull-union_left, convex_hull-convex_hull-union_right,
-    convex_hull-min, convex_hull-pair, convex_hull-singleton, subset-convex_hull
-from mathlib.Analysis.Convex.Segment use
-    left_mem-segment, segment, segment_same, segment_symm, ◌─⟨◌⟩◌
-use mathlib.Analysis.Convex.Star.StarConvex
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Instances.Parts.Data use
-    basics, complete_lattices, fields, modules, ordered_rings, sets
+from mathlib.Analysis.Convex.Exposed use IsExposed
+use mathlib.Analysis.Convex.Exposed.IsExposed
+from mathlib.Analysis.Convex.Extreme use
+    IsExtreme, IsExtreme-encodes, IsExtremeᵖ, extreme_points-subset, mem-extreme_points
+use mathlib.Analysis.Convex.Extreme.IsExtreme
+from mathlib.Analysis.Convex.Hull use convex_hull, convex_hull-min, subset-convex_hull
+from mathlib.Analysis.Convex.Segment use image-open_segment, open_segment
+from mathlib.Analysis.LocallyConvex.Separation use
+    geometric_hahn_banach_IsClosed-point, geometric_hahn_banach_point-point
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Instances.Parts.Analysis use
+    basics, complete_lattices, fields, modules, normed_groups, real_numbers, sets
 from mathlib.Order.Closure use ClosureOperator-fun_like-coe
+use mathlib.Order.Directed.Directed
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Order.Filter.Extr use IsMaxFilterᵖ, IsMaxOnᵖ
+use mathlib.Order.Filter.Extr.IsMaxOn
+use mathlib.Order.Preorder.Chain.IsChain
+from mathlib.Order.Zorn use zorn_superset
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_ring, Field, Field-to_comm_ring, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, Module, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
-    add-zero, add_nonneg, mul-one, mul_nonneg
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, IsOrderedAddMonoid-to_add_right_mono, Module,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid
+from mathlib.Prelude.Analysis use Real-field, Real-normed_add_comm_group, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, fun_ext, iff_by, in_and, in_eq, in_ex, insert, obtain, or_elim, out_eq,
-    out_ex, refl, sym, ∃, ∃ᵖ, ∃₂ᵖ, ∅, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
-    ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, dec, enc, in_all₅, in_and, in_eq, in_ex, obtain, obtain₂, or_elim, out_and, out_eq, refl,
+    subst, suppose_not, via, ∀ᵖ, ∃ᵖ, ↥◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, False-is_empty, LinearOrder, PartialOrder,
-    SemilatticeInf-to_partial_order, Set, eq-or-lt_of_le, exists_propᵖ, i_sup, le_antisymm,
-    le_of_lt, le_trans, ne_of_gt, ⋃∈, ⋃◌, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ,
-    ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Module use by_module
+    ChainCompletePartialOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, SurjOn,
+    SurjOnᵖ, le_antisymm, not-le_of_gt, set_of, ⋂₀◌, ◌''◌
+from mathlib.Prelude.Topology use
+    ContinuousLinearMap-fun_like-coe, Eventuallyᵖ, IsClosed, IsClosedᵖ, IsCompact,
+    IsTopologicalAddGroup, T1Space, T2Space, TopologicalSpace, closed_ici_topology, closure,
+    closure_minimal, subset-closure
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Vectors use vectors
-pub mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use exists_mem-add-smul-eq, fold, segment-subset
+from mathlib.SolverAdapter.Written use as_written
+from mathlib.Topology.Algebra.ContinuousAffineMap use
+    ContinuousAffineMap-fun_like, ◌→ᴬ⟨◌，◌，◌⟩◌, ⟦◌⟧ᴬ
+use mathlib.Topology.Algebra.ContinuousAffineMap.ContinuousAffineMap
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+use mathlib.Topology.ContinuousOn.Continuous
+mod Convex where
   pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull
+  pub from mathlib.Analysis.Convex.Topology.Convex use closure
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use s_inter
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+pub mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed, inter_right, of_IsClosed-subset
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMaxOn
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod Minimal where
+  pub from mathlib.Order.Defs.Unbundled.Minimal use prop
+  pub from mathlib.Order.Minimal.Minimal use eq_of_ge
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      mem-unionᵖ, subset-union_left, subset-union_right, union-subset
+      eq-empty-or-Nonempty, not-subset, not_mem-empty, sep-subset
   pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-Nonempty, insert-eq, insert_idem, pair-eq-singleton, singleton-Nonempty
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      bi_union-subset-bi_union_left, bi_union_mono, i_union_of_empty
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_union-empty, i_union-i_union-eq_left, i_union-or, i_union-union_distrib, i_union_comm,
-      i_union_exists, i_union₂-subset, i_union₂_comm, subset-i_union₂, subset-i_union₂_of_subset
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
-  pub from mathlib.Order.SetNotation.Set use mem-i_unionᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, singleton
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+  pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-eq-i_inter, s_inter-subset_of_mem
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-imageᵖ
+  unfoldable pub from mathlib.Analysis.Convex.Extreme.Set use extreme_points
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, inter, singleton
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Analysis.Convex.Hull.Set.Nonempty use convex_hull
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
     pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Root where
-  pub from mathlib.Analysis.Convex.Hull use convex_hull
+pub mod IsCompact where
+  -- **Krein-Milman lemma**: In an LCTVS, any nonempty compact set has an extreme point.
+  pub extreme_points-Nonempty {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃t2E : T2Space E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃lcE : LocallyConvexSpace ℝ E⦄ {s : Set E} (hscomp : IsCompact s)
+      (hsnemp : Set.Nonempty s)
+      → Set.Nonempty (Set.extreme_points ℝ s)
+  unfolding Set Set.Nonemptyᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  extreme_points-Nonempty {E} {s} hscomp hsnemp =
+      obtain
+        (zorn_superset S λ c h k.
+          or_elim (Set.eq-empty-or-Nonempty c)
+            (λ e. ∣ (s,
+              (in_and (enc (is_closed hscomp))
+                (in_and (enc (IsExtreme.rfl {𝕜 = ℝ} {A = s})) hsnemp),
+              λ r m. absurd (Set.not_mem-empty r (rw e at m)))) ∣₁)
+            λ f.
+              let P = λ (q : ↥ c). M (Set.Subset.unfold h _ q.1) in
+              ∣ (⋂₀ c,
+                (in_and (enc (IsClosed.s_inter λ o m. (P (o, m)).0)) (
+                  in_and (enc (IsExtreme.s_inter f λ o m. (P (o, m)).1.0)) (
+                    rw Set.s_inter-eq-i_inter (
+                      Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed
+                        ⦃hι = Set.Nonempty.to_subtype f⦄ (λ q. q.0)
+                        (Directed.fold λ a b.
+                          or_elim (IsChain.total k a.1 b.1) (λ g. ∣ (a, (Set.Subset.rfl, g)) ∣₁)
+                            λ g. ∣ (b, (g, Set.Subset.rfl)) ∣₁)
+                        (λ q. (P q).1.1)
+                        (λ q. of_IsClosed-subset hscomp (P q).0 (IsExtreme.subset (P q).1.0))
+                        λ q. (P q).0))),
+                λ o. Set.s_inter-subset_of_mem)) ∣₁)
+        λ t j.
+          let (b, (d, a)) = M (Minimal.prop j) in
+          obtain (Set.Nonempty.unfold a) λ x u. in_ex x (
+            IsExtreme.mem-extreme_points (
+              rw
+                ((Set.eq-singleton_iff_unique_mem {s = t} {a = x}).1 (u,
+                  λ y v. suppose_not λ n. obtain (geometric_hahn_banach_point-point n) λ l w.
+                    obtain
+                      (exists_IsMaxOn (of_IsClosed-subset hscomp b (IsExtreme.subset d)) a
+                        (Continuous.continuous_on (ContinuousLinearMap.continuous l)))
+                      λ z (i, p). not-le_of_gt w (
+                        (rw
+                          (Minimal.eq_of_ge j
+                            (in_and
+                              (enc (IsExposed.is_closed (IsExposed.fold λ _. ∣ (l, refl) ∣₁) b))
+                              (in_and
+                                (enc (
+                                  IsExtreme.trans d
+                                    (IsExposed.is_extreme (IsExposed.fold λ _. ∣ (l, refl) ∣₁))))
+                                (in_ex z (in_and i (enc (IsMaxOn.iff.0 p))))))
+                            (Set.sep-subset t _))
+                          at v) ⬝₁
+                        ⬝ x
+                        ⬝ u)))
+                at d))
+    where
+      S : Set (Set E)
+      S = set_of λ t. IsClosedᵖ t ∧ᵖ IsExtremeᵖ ℝ s t ∧ᵖ Set.Nonemptyᵖ t
 
--- The join of two sets is the union of the segments joining them. This can be interpreted as the
--- topological join, but within the original space.
-unfoldable pub convex_join {ℓ κ} :
-    (𝕜 : Type ℓ) {E : Type κ} ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-    ⦃mod𝕜E : Module 𝕜 E⦄ (s t : Set E)
-    → Set E
-convex_join 𝕜 {E} s t = ⋃∈ s λ (x : E). ⋃∈ t (segment 𝕜 x)
+      M : {t : Set E} → t ∈ S → IsClosed t × (IsExtreme ℝ s t × Set.Nonempty t)
+      M h = dec h
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub mem-convex_join : {s t : Set E} {x : E}
-      → x ∈ convex_join 𝕜 s t ↔ ∃ λ (a : E). a ∈ s × ∃ λ (b : E). b ∈ t × x ∈ a ─⟨ 𝕜 ⟩ b
-  unfolding convex_join
-  mem-convex_join = iff_by (simp (Set.mem-i_unionᵖ, exists_propᵖ))
+-- **Krein-Milman theorem**: In an LCTVS, any compact convex set is the closure of the convex hull
+-- of its extreme points.
+pub closure-convex_hull-extreme_points {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tE : TopologicalSpace E⦄
+    ⦃t2E : T2Space E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
+    ⦃lcE : LocallyConvexSpace ℝ E⦄ {s : Set E} (hscomp : IsCompact s) (h_aconv : Convex ℝ s)
+    → closure (⟦ convex_hull ℝ {E = E} ⟧ (Set.extreme_points ℝ s)) ≡ s
+unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Subsetᵖ Set.extreme_points ◌∈ᵖ◌
+    ◌≤ᵖ◌
+closure-convex_hull-extreme_points {E} {s} hscomp h_aconv =
+    let C = ⟦ convex_hull ℝ {E = E} ⟧ (Set.extreme_points ℝ s) in
+    le_antisymm
+      (closure_minimal (convex_hull-min extreme_points-subset h_aconv) (IsCompact.is_closed hscomp))
+      (dec (Set.Subset.fold (
+          suppose_not λ hs. obtain (Set.not-subset.0 λ a. hs (dec a)) λ x (hxA, hxt).
+            obtain₂
+              (geometric_hahn_banach_IsClosed-point
+                (Convex.closure (Convex.convex_hull ℝ (Set.extreme_points ℝ s))) IsClosed.closure
+                hxt)
+              λ l r (hlr, hrx).
+                let T = set_of λ y. y ∈ᵖ s ∧ᵖ ∀ᵖ λ (z : E). z ∈ᵖ s →ᵖ ⟦ l ⟧ z ≤ᵖ ⟦ l ⟧ y in
+                let h'' : IsExposed ℝ s T = IsExposed.fold λ _. ∣ (l, refl) ∣₁ in
+                obtain
+                  (IsCompact.exists_IsMaxOn hscomp (Set.Nonempty.fold (∣ (x, hxA) ∣₁))
+                    (Continuous.continuous_on (ContinuousLinearMap.continuous l)))
+                  λ z (hzA, hz).
+                    obtain
+                      (Set.Nonempty.unfold (
+                        IsCompact.extreme_points-Nonempty (IsExposed.is_compact h'' hscomp)
+                          (Set.Nonempty.fold (∣ (z, dec (in_and hzA hz)) ∣₁))))
+                      λ y hy.
+                        linarith
+                          (over_field ℝ
+                            ⨾ hrx
+                            ⨾ hlr y (
+                                Set.Subset.unfold {s₁ = C} {s₂ = closure C} (subset-closure {s = C})
+                                  y
+                                  (Set.Subset.unfold {s₁ = Set.extreme_points ℝ s} {s₂ = C}
+                                    (subset-convex_hull ℝ (Set.extreme_points ℝ s)) y
+                                    (Set.Subset.unfold {s₁ = Set.extreme_points ℝ T}
+                                      {s₂ = Set.extreme_points ℝ s}
+                                      (IsExtreme.extreme_points-subset-extreme_points
+                                        (IsExposed.is_extreme h''))
+                                      y hy)))
+                            ⨾ (hy ⬝₀ ⬝₁ ⬝ x ⬝ hxA))
+                          (simp as_written (reify terms)) found tt)))
 
-  pub convex_join_comm : (s t : Set E) → convex_join 𝕜 s t ≡ convex_join 𝕜 t s
-  unfolding convex_join
-  convex_join_comm s t = Set.i_union₂_comm _ ∙ simp (segment_symm 𝕜) refl
-
-  pub convex_join_mono : {s₁ s₂ t₁ t₂ : Set E} (hs : s₁ ⊆ s₂) (ht : t₁ ⊆ t₂)
-      → convex_join 𝕜 s₁ t₁ ⊆ convex_join 𝕜 s₂ t₂
-  unfolding convex_join
-  convex_join_mono hs ht = Set.bi_union_mono hs λ _ _. Set.bi_union-subset-bi_union_left ht
-
-  pub convex_join_mono_left :
-      {t s₁ s₂ : Set E} (hs : s₁ ⊆ s₂) → convex_join 𝕜 s₁ t ⊆ convex_join 𝕜 s₂ t
-  convex_join_mono_left hs = convex_join_mono hs Set.Subset.rfl
-
-  pub convex_join_mono_right :
-      {s t₁ t₂ : Set E} (ht : t₁ ⊆ t₂) → convex_join 𝕜 s t₁ ⊆ convex_join 𝕜 s t₂
-  convex_join_mono_right ht = convex_join_mono Set.Subset.rfl ht
-
-  pub convex_join-empty_left : (t : Set E) → convex_join 𝕜 ∅ t ≡ ∅
-  unfolding Set Set.i_union convex_join i_sup ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  convex_join-empty_left t = simp (Set.i_union_of_empty, Set.i_union-empty) refl
-
-  pub convex_join-empty_right : (s : Set E) → convex_join 𝕜 s ∅ ≡ ∅
-  unfolding Set Set.i_union convex_join i_sup ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  convex_join-empty_right s = simp (Set.i_union_of_empty, Set.i_union-empty) refl
-
-  pub convex_join-singleton_left : (t : Set E) (x : E) → convex_join 𝕜 ｛ x ｝ˢ t ≡ ⋃∈ t (segment 𝕜 x)
-  unfolding Set Set.i_union Set.singleton convex_join i_sup ◌∈ᵖ◌ ◌≡ᵖ◌
-  convex_join-singleton_left t x = Set.i_union-i_union-eq_left
-
-  pub convex_join-singleton_right :
-      (s : Set E) (y : E) → convex_join 𝕜 s ｛ y ｝ˢ ≡ ⋃∈ s λ (x : E). x ─⟨ 𝕜 ⟩ y
-  unfolding Set Set.i_union Set.singleton convex_join i_sup ◌∈ᵖ◌ ◌≡ᵖ◌
-  convex_join-singleton_right s y =
-      ap Set.i_union (fun_ext λ x. ap Set.i_union (fun_ext λ _. Set.i_union-i_union-eq_left))
-
-  pub convex_join_singletons : {y : E} (x : E) → convex_join 𝕜 ｛ x ｝ˢ ｛ y ｝ˢ ≡ x ─⟨ 𝕜 ⟩ y
-  unfolding Set Set.singleton convex_join ◌∈ᵖ◌ ◌≡ᵖ◌
-  convex_join_singletons x = convex_join-singleton_right _ _ ∙ Set.i_union-i_union-eq_left
-
-  pub convex_join-union_left :
-      (s₁ s₂ t : Set E) → convex_join 𝕜 (s₁ ∪ s₂) t ≡ convex_join 𝕜 s₁ t ∪ convex_join 𝕜 s₂ t
-  unfolding convex_join
-  convex_join-union_left s₁ s₂ t =
-      simp Set.mem-unionᵖ (simp Set.i_union-or (rw Set.i_union-union_distrib))
-
-  pub convex_join-union_right :
-      (s t₁ t₂ : Set E) → convex_join 𝕜 s (t₁ ∪ t₂) ≡ convex_join 𝕜 s t₁ ∪ convex_join 𝕜 s t₂
-  convex_join-union_right s t₁ t₂ =
-      rw (convex_join_comm s, convex_join-union_left, convex_join_comm t₁, convex_join_comm t₂)
-
-mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-    ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub convex_join-i_union_left :
-      (s : ι → Set E) (t : Set E) → convex_join 𝕜 (⋃ s) t ≡ ⋃ λ (i : ι). convex_join 𝕜 (s i) t
-  unfolding convex_join
-  convex_join-i_union_left s t = simp (Set.mem-i_unionᵖ, Set.i_union_exists) (Set.i_union_comm _)
-
-  pub convex_join-i_union_right :
-      (s : Set E) (t : ι → Set E) → convex_join 𝕜 s (⋃ t) ≡ ⋃ λ (i : ι). convex_join 𝕜 s (t i)
-  convex_join-i_union_right s t =
-      rw (convex_join_comm s, convex_join-i_union_left)
-        (ap Set.i_union (fun_ext λ i. convex_join_comm (t i) s))
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  mod _ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub segment-subset-convex_join :
-        {s t : Set E} {x y : E} (hx : x ∈ s) (hy : y ∈ t) → x ─⟨ 𝕜 ⟩ y ⊆ convex_join 𝕜 s t
-    unfolding convex_join
-    segment-subset-convex_join {x} {y} hx hy =
-        Set.subset-i_union₂_of_subset x hx (Set.subset-i_union₂ y hy)
-
-    pub subset-convex_join_left :
-        ⦃or𝕜 : IsOrderedRing 𝕜⦄ {s t : Set E} (h : Set.Nonempty t) → s ⊆ convex_join 𝕜 s t
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    subset-convex_join_left h = in_all₂ λ x hx.
-        obtain (Set.Nonempty.unfold h)
-          λ y hy. segment-subset-convex_join hx hy ⬝ x ⬝ left_mem-segment 𝕜 x y
-
-    pub subset-convex_join_right :
-        ⦃or𝕜 : IsOrderedRing 𝕜⦄ {s t : Set E} (h : Set.Nonempty s) → t ⊆ convex_join 𝕜 s t
-    subset-convex_join_right {s} {t} h = rw (convex_join_comm s t) (subset-convex_join_left h)
-
-    pub convex_join-subset :
-        {s t u : Set E} (hs : s ⊆ u) (ht : t ⊆ u) (hu : Convex 𝕜 u) → convex_join 𝕜 s t ⊆ u
-    unfolding Set.Subsetᵖ convex_join ◌≤ᵖ◌
-    convex_join-subset hs ht hu =
-        Set.i_union₂-subset
-          λ x hx. Set.i_union₂-subset λ y hy. Convex.segment-subset hu (hs ⬝ x ⬝ hx) (ht ⬝ y ⬝ hy)
-
-    pub convex_join-subset-convex_hull :
-        (s t : Set E) → convex_join 𝕜 s t ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ (s ∪ t)
-    convex_join-subset-convex_hull s t =
-        convex_join-subset (le_trans Set.subset-union_left (subset-convex_hull 𝕜 _))
-          (le_trans Set.subset-union_right (subset-convex_hull 𝕜 _)) (Convex.convex_hull 𝕜 _)
-
-  mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub convex_join_assoc_aux :
-        (s t u : Set E) → convex_join 𝕜 (convex_join 𝕜 s t) u ⊆ convex_join 𝕜 s (convex_join 𝕜 t u)
-    convex_join_assoc_aux s t u =
-        unfold ◌≤ᵖ◌ in
-        Set.Subset.fold λ w hw. obtain (mem-convex_join.0 hw) λ p hp. obtain hp.1 λ z hz.
-          obtain (mem-convex_join.0 hp.0) λ x hx. obtain hx.1 λ y hy.
-            obtain (out_ex (seg_get p z w hz.1)) λ a₂ g₂. obtain (out_ex g₂) λ b₂ h₂.
-              obtain (out_ex (seg_get x y p hy.1)) λ a₁ g₁. obtain (out_ex g₁) λ b₁ h₁.
-                rw (← out_eq (h₂ ⬝₁ ⬝₁ ⬝₁), ← out_eq (h₁ ⬝₁ ⬝₁ ⬝₁))
-                  (fin x y z a₁ b₁ a₂ b₂ hx.0 hy.0 hz.0 (h₁ ⬝₀) (h₁ ⬝₁ ⬝₀) (out_eq (h₁ ⬝₁ ⬝₁ ⬝₀))
-                    (h₂ ⬝₀) (h₂ ⬝₁ ⬝₀) (out_eq (h₂ ⬝₁ ⬝₁ ⬝₀)))
-      where
-        seg_get : (x y z : E)
-            → z ∈ segment 𝕜 x y
-            → El (∃₂ᵖ λ (a b : 𝕜). 𝟘 ≤ᵖ a ∧ᵖ 𝟘 ≤ᵖ b ∧ᵖ a + b ≡ᵖ 𝟙 ∧ᵖ a • x + b • y ≡ᵖ z)
-        seg_get x y z h = unfold Set segment ◌∈ᵖ◌ in h
-
-        seg_mk : (x y z : E) (a b : 𝕜)
-            → 𝟘 ≤ a
-            → 𝟘 ≤ b
-            → a + b ≡ 𝟙
-            → a • x + b • y ≡ z
-            → z ∈ segment 𝕜 x y
-        seg_mk x y z a b ha hb hab e =
-            unfold Set segment ◌∈ᵖ◌ in
-            in_ex a (in_ex b (in_and ha (in_and hb (in_and (in_eq hab) (in_eq e)))))
-
-        mem_cj :
-            (a b w : E) {A B : Set E} → a ∈ A → b ∈ B → w ∈ segment 𝕜 a b → w ∈ convex_join 𝕜 A B
-        mem_cj a b w ha hb hw = mem-convex_join.1 (∣ (a, (ha, ∣ (b, (hb, hw)) ∣₁)) ∣₁)
-
-        zcase : (x y z : E) (a₁ b₁ a₂ : 𝕜)
-            → a₂ + 𝟘 ≡ 𝟙
-            → a₁ • x + b₁ • y ≡ a₂ • (a₁ • x + b₁ • y) + (𝟘 {α = 𝕜}) • z
-        zcase x y z a₁ b₁ a₂ h = rw (sym (add-zero a₂) ∙ h) (by_module 𝕜 (reify vectors) tt)
-
-        cancel : (S c : 𝕜) → S ≢ 𝟘 → S * (c / S) ≡ c
-        cancel S c h = field_simp (in_field 𝕜 ⨾ h) (reify terms) found tt
-
-        sum1 : (c d : 𝕜) → c + d ≢ 𝟘 → c / (c + d) + d / (c + d) ≡ 𝟙
-        sum1 c d h = field_simp (in_field 𝕜 ⨾ h) (reify terms) found tt
-
-        key : (x y z : E) (a₁ b₁ a₂ b₂ S c d : 𝕜)
-            → S * c ≡ a₂ * b₁
-            → S * d ≡ b₂
-            → (a₂ * a₁) • x + S • (c • y + d • z) ≡ a₂ • (a₁ • x + b₁ • y) + b₂ • z
-        key x y z a₁ b₁ a₂ b₂ S c d hc hd =
-            let m : (a₂ * a₁) • x + S • (c • y + d • z)
-                ≡ (a₂ * a₁) • x + (S * c) • y + (S * d) • z =
-              by_module 𝕜 (reify vectors) tt in
-            m ∙ rw (hc, hd) (by_module 𝕜 (reify vectors) tt)
-
-        fin : (x y z : E) (a₁ b₁ a₂ b₂ : 𝕜)
-            → x ∈ s
-            → y ∈ t
-            → z ∈ u
-            → 𝟘 ≤ a₁
-            → 𝟘 ≤ b₁
-            → a₁ + b₁ ≡ 𝟙
-            → 𝟘 ≤ a₂
-            → 𝟘 ≤ b₂
-            → a₂ + b₂ ≡ 𝟙
-            → a₂ • (a₁ • x + b₁ • y) + b₂ • z ∈ convex_join 𝕜 s (convex_join 𝕜 t u)
-        fin x y z a₁ b₁ a₂ b₂ hx hy hz ha₁ hb₁ e₁ ha₂ hb₂ e₂ =
-            or_elim (eq-or-lt_of_le hb₂)
-              (λ e. rw (← e) (
-                mem_cj x y _ hx (mem_cj y z y hy hz (left_mem-segment 𝕜 y z))
-                  (seg_mk x y _ a₁ b₁ ha₁ hb₁ e₁ (zcase x y z a₁ b₁ a₂ (rw (← e) at e₂)))))
-              λ lt.
-                let m = mul_nonneg ha₂ hb₁ in
-                let S = a₂ * b₁ + b₂ in
-                let hS : 𝟘 < S = Right.add-pos_of_nonneg_of_pos m lt in
-                let nS : S ≢ 𝟘 = ne_of_gt hS in
-                let c = a₂ * b₁ / S in
-                let d = b₂ / S in
-                let v = c • y + d • z in
-                mem_cj x v _ hx
-                  (mem_cj y z v hy hz (
-                    seg_mk y z v c d (Positivity.div_nonneg_of_nonneg_of_pos m hS)
-                      (Positivity.div_nonneg_of_nonneg_of_pos (le_of_lt lt) hS)
-                      (sum1 (a₂ * b₁) b₂ nS) refl))
-                  (seg_mk x v _ (a₂ * a₁) S (mul_nonneg ha₂ ha₁) (le_of_lt hS)
-                    (let h : a₂ * a₁ + (a₂ * b₁ + b₂) ≡ a₂ * (a₁ + b₁) + b₂ =
-                        by_ring (reify terms) tt in
-                      h
-                      ∙ rw (e₁,
-                            mul-one
-                              ⦃moM = mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass-to_mul_one_class⦄
-                              a₂)
-                          e₂)
-                    (key x y z a₁ b₁ a₂ b₂ S c d (cancel S (a₂ * b₁) nS) (cancel S b₂ nS)))
-
-    pub convex_join_assoc :
-        (s t u : Set E) → convex_join 𝕜 (convex_join 𝕜 s t) u ≡ convex_join 𝕜 s (convex_join 𝕜 t u)
-    convex_join_assoc s t u = le_antisymm (convex_join_assoc_aux s t u) (
-        rw (convex_join_comm u t, convex_join_comm (convex_join 𝕜 t u) s, convex_join_comm t s,
-            convex_join_comm u (convex_join 𝕜 s t))
-          at (convex_join_assoc_aux u t s))
-
-    pub convex_join_left_comm :
-        (s t u : Set E) → convex_join 𝕜 s (convex_join 𝕜 t u) ≡ convex_join 𝕜 t (convex_join 𝕜 s u)
-    convex_join_left_comm s t u =
-        rw (← convex_join_assoc, ← convex_join_assoc, convex_join_comm s t) refl
-
-    pub convex_join_right_comm :
-        (s t u : Set E) → convex_join 𝕜 (convex_join 𝕜 s t) u ≡ convex_join 𝕜 (convex_join 𝕜 s u) t
-    convex_join_right_comm s t u =
-        rw (convex_join_assoc, convex_join_assoc, convex_join_comm t u) refl
-
-    pub convex_join-convex_join-convex_join_comm : (s t u v : Set E)
-        → convex_join 𝕜 (convex_join 𝕜 s t) (convex_join 𝕜 u v)
-          ≡ convex_join 𝕜 (convex_join 𝕜 s u) (convex_join 𝕜 t v)
-    convex_join-convex_join-convex_join_comm s t u v =
-        rw (← convex_join_assoc, ← convex_join_assoc, convex_join_right_comm s t u) refl
-
-pub mod Convex where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub convex_join :
-          {s t : Set E} (hs : Convex 𝕜 s) (ht : Convex 𝕜 t) → Convex 𝕜 (Up.Join.convex_join 𝕜 s t)
-      unfolding segment
-      convex_join hs ht = Convex.fold λ z₁ hz. StarConvex.fold λ z₂ hw p q hp hq hpq.
-          obtain (mem-convex_join.0 hz) λ x₁ (hx₁, h1). obtain h1 λ y₁ (hy₁, g1).
-            obtain (mem-convex_join.0 hw) λ x₂ (hx₂, h2). obtain h2 λ y₂ (hy₂, g2).
-              obtain (out_ex (Set.mem-of_pred.0 g1)) λ a₁ G1. obtain (out_ex G1) λ b₁ H1.
-                obtain (out_ex (Set.mem-of_pred.0 g2)) λ a₂ G2. obtain (out_ex G2) λ b₂ H2.
-                  let A1 : 𝟘 ≤ a₁ = H1 ⬝₀ in
-                  let B1 : 𝟘 ≤ b₁ = H1 ⬝₁ ⬝₀ in
-                  let A2 : 𝟘 ≤ a₂ = H2 ⬝₀ in
-                  let B2 : 𝟘 ≤ b₂ = H2 ⬝₁ ⬝₀ in
-                  obtain
-                    (Convex.exists_mem-add-smul-eq hs hx₁ hx₂ (mul_nonneg hp A1) (mul_nonneg hq A2))
-                    λ x (hxs, hx).
-                      obtain
-                        (Convex.exists_mem-add-smul-eq ht hy₁ hy₂ (mul_nonneg hp B1)
-                          (mul_nonneg hq B2))
-                        λ y (hyt, hy).
-                          let E1 : p * a₁ + q * a₂ + (p * b₁ + q * b₂)
-                              ≡ p * (a₁ + b₁) + q * (a₂ + b₂) =
-                            by_ring (reify terms) tt in
-                          let E2 : p * 𝟙 + q * 𝟙 ≡ p + q = by_ring (reify terms) tt in
-                          mem-convex_join.1 (
-                            ∣ (x, (hxs,
-                              ∣ (y, (hyt,
-                                Set.mem-of_pred.1 (
-                                  in_ex (p * a₁ + q * a₂) (
-                                    in_ex (p * b₁ + q * b₂) (
-                                      in_and (add_nonneg (mul_nonneg hp A1) (mul_nonneg hq A2)) (
-                                        in_and (add_nonneg (mul_nonneg hp B1) (mul_nonneg hq B2)) (
-                                          in_and
-                                            (in_eq (
-                                              E1
-                                              ∙ ap₂ ◌+◌ (ap (p *◌) (out_eq (H1 ⬝₁ ⬝₁ ⬝₀)))
-                                                  (ap (q *◌) (out_eq (H2 ⬝₁ ⬝₁ ⬝₀)))
-                                              ∙ E2
-                                              ∙ hpq))
-                                            (rw (hx, hy, ← out_eq (H1 ⬝₁ ⬝₁ ⬝₁),
-                                                ← out_eq (H2 ⬝₁ ⬝₁ ⬝₁))
-                                              (in_eq
-                                                (by_module 𝕜 (reify vectors) tt)))))))))) ∣₁)) ∣₁)
-
-  pub convex_hull-union {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s t : Set E}
-      (hs : Convex 𝕜 s) (ht : Convex 𝕜 t) (hs₀ : Set.Nonempty s) (ht₀ : Set.Nonempty t)
-      → ⟦ Root.convex_hull 𝕜 {E = E} ⟧ (s ∪ t) ≡ Up.Join.convex_join 𝕜 s t
-  convex_hull-union {s} {t} hs ht hs₀ ht₀ =
-      le_antisymm
-        (convex_hull-min
-          (Set.union-subset (subset-convex_join_left ht₀) (subset-convex_join_right hs₀))
-          (convex_join hs ht))
-        (convex_join-subset-convex_hull s t)
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄
-    ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-    ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub convex_hull-union : {s t : Set E} (hs : Set.Nonempty s) (ht : Set.Nonempty t)
-      → ⟦ convex_hull 𝕜 {E = E} ⟧ (s ∪ t)
-        ≡ convex_join 𝕜 (⟦ convex_hull 𝕜 {E = E} ⟧ s) (⟦ convex_hull 𝕜 {E = E} ⟧ t)
-  convex_hull-union {s} {t} hs ht =
-      rw (← convex_hull-convex_hull-union_left, ← convex_hull-convex_hull-union_right)
-        (Convex.convex_hull-union (Convex.convex_hull 𝕜 s) (Convex.convex_hull 𝕜 t)
-          (Set.Nonempty.convex_hull hs) (Set.Nonempty.convex_hull ht))
-
-  pub convex_hull-insert : {s : Set E} {x : E} (hs : Set.Nonempty s)
-      → ⟦ convex_hull 𝕜 {E = E} ⟧ (insert x s) ≡ convex_join 𝕜 ｛ x ｝ˢ (⟦ convex_hull 𝕜 {E = E} ⟧ s)
-  convex_hull-insert {x} hs =
-      rw (Set.insert-eq, convex_hull-union (Set.singleton-Nonempty x) hs, convex_hull-singleton)
-        refl
-
-  pub convex_join_segments : (a b c d : E)
-      → convex_join 𝕜 (a ─⟨ 𝕜 ⟩ b) (c ─⟨ 𝕜 ⟩ d) ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ ｛ a ， b ， c ， d ｝ˢ
-  convex_join_segments a b c d =
-      rw (convex_hull-insert (Set.insert-Nonempty b ｛ c ， d ｝ˢ),
-          convex_hull-insert (Set.insert-Nonempty c ｛ d ｝ˢ), convex_hull-pair c d,
-          ← convex_hull-pair a b, convex_hull-insert (Set.singleton-Nonempty b),
-          convex_hull-singleton b, convex_join_assoc)
-        refl
-
-  pub convex_join-segment-singleton :
-      (a b c : E) → convex_join 𝕜 (a ─⟨ 𝕜 ⟩ b) ｛ c ｝ˢ ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ ｛ a ， b ， c ｝ˢ
-  convex_join-segment-singleton a b c =
-      rw (segment_same 𝕜 c, Set.pair-eq-singleton c) at (convex_join_segments a b c c)
-
-  pub convex_join-singleton-segment :
-      (a b c : E) → convex_join 𝕜 ｛ a ｝ˢ (b ─⟨ 𝕜 ⟩ c) ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ ｛ a ， b ， c ｝ˢ
-  convex_join-singleton-segment a b c =
-      rw (← segment_same 𝕜 a, convex_join_segments, Set.insert_idem) refl
-
--- ── rulesets
-pub ruleset simps = (convex_join-singleton_right, convex_join-i_union_left,
-    convex_join-i_union_right, convex_join-empty_left, convex_join-union_left,
-    convex_join-union_right, convex_join-empty_right, convex_join-singleton_left)
+pub mod SurjOn where
+  -- A continuous affine map is surjective from the extreme points of a compact set to the extreme
+  -- points of the image of that set. This inclusion is in general strict.
+  pub extreme_points-image {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄
+      ⦃modE : Module ℝ E⦄ ⦃tE : TopologicalSpace E⦄ ⦃t2E : T2Space E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃lcE : LocallyConvexSpace ℝ E⦄
+      ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ ⦃tF : TopologicalSpace F⦄ ⦃t1F : T1Space F⦄
+      {s : Set E} (f : E →ᴬ⟨ ℝ ， E ， F ⟩ F) (hs : IsCompact s)
+      → SurjOn ⟦ f ⟧ᴬ (Set.extreme_points ℝ s) (Set.extreme_points ℝ (⟦ f ⟧ᴬ '' s))
+  unfolding DFunLike.coe Set Set.Nonemptyᵖ Set.extreme_points Set.inter Set.singleton SurjOnᵖ ∀ᵖ ∃ᵖ
+      ◌∈ᵖ◌ ◌≡ᵖ◌ ◌≤ᵖ◌
+  extreme_points-image {E} {F} {s} f hs = Set.Subset.fold λ w hw.
+      let g = ⟦ f ⟧ᴬ in
+      let fiber = set_of λ (x : E). x ∈ᵖ s ∧ᵖ g x ≡ᵖ w in
+      let ht : IsCompact fiber =
+        IsCompact.inter_right hs
+          (IsClosed.preimage (ContinuousAffineMap.continuous f) (IsClosed.singleton {x = w})) in
+      let ht₀ : Set.Nonempty fiber =
+        via (Set.Subset.unfold (extreme_points-subset {𝕜 = ℝ} {E = F} {A = g '' s}) w hw)
+          (simp Set.mem-imageᵖ) in
+      obtain {P = λ x. x ∈ Set.extreme_points ℝ fiber}
+        (Set.Nonempty.unfold (IsCompact.extreme_points-Nonempty ht ht₀))
+        λ (x : E) h.
+          let (left, hyt) = out_and h in
+          let (hx, right) = out_and left in
+          rw (← out_eq right)
+            let hw' = rw (← out_eq right) at hw in
+              let hyt' = rw (← out_eq right) at hyt in
+              Set.mem-image_of_mem g {x = x} (
+                dec (
+                  in_and hx (
+                    in_all₅ λ y hy z hz hxyz.
+                      let this : g '' open_segment ℝ y z ≡ open_segment ℝ (g y) (g z) =
+                        image-open_segment ℝ f.to_affine_map y z in
+                      let this' =
+                        ((mem-extreme_points {𝕜 = ℝ} {A = g '' s} {x = g x}).0 hw').1 (g y)
+                          (Set.mem-image_of_mem g {x = y} (dec hy)) (g z)
+                          (Set.mem-image_of_mem g {x = z} (dec hz))
+                          (subst (λ S. g x ∈ S) this (Set.mem-image_of_mem g {x = x} (dec hxyz))) in
+                      hyt' ⬝ y ⬝ in_and hy (in_eq this'.0) ⬝ z ⬝ in_and hz (in_eq this'.1) ⬝ hxyz)))

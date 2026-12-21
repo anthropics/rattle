@@ -2,41 +2,29 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Binders {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Comparing {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    terms-binders-add_through_goals-given, terms-binders-names_outer_binder-given,
-    terms-binders-names_innermost_binder-given, terms-binders-unshift-given
-from Rattle.resolve.specs.Terms use HasFirsts
-from Rattle.types.specs.Known use AddsNothing
-from Rattle.types.specs.Table use Has
+    terms-comparing-are_all_same-given, terms-comparing-are_same-given,
+    terms-comparing-may_be_at_levels_of-given
+from Rattle.resolve.specs.Terms use HasFirsts, HasSeconds
 
-abbrev pub terms-binders-add_through_goals : terms-binders-add_through_goals-given {0}
-terms-binders-add_through_goals = record {
-  loop-walk = λ now. HasFirsts now.types.now.table now.walk;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
+abbrev pub terms-comparing-are_all_same : terms-comparing-are_all_same-given {0}
+terms-comparing-are_all_same = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub terms-binders-names_innermost_binder : terms-binders-names_innermost_binder-given {0}
-terms-binders-names_innermost_binder = record {
-  loop-walk = λ now. HasFirsts now.types.now.table now.walk;
+abbrev pub terms-comparing-are_same : terms-comparing-are_same-given {0}
+terms-comparing-are_same = record {
+  loop-walk =
+      λ now. HasFirsts now.types.now.table now.walk × HasSeconds now.types.now.table now.walk;
 }
 
-abbrev pub terms-binders-names_outer_binder : terms-binders-names_outer_binder-given {0}
-terms-binders-names_outer_binder = record {
-  loop-walk = λ now. HasFirsts now.types.now.table now.walk;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}
-
-abbrev pub terms-binders-unshift : terms-binders-unshift-given {0}
-terms-binders-unshift = record {
-  loop-types = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ types-at.
-          AddsNothing now.types-initial.old.table now.types.old.table
-          × Has now.types.old.table now.ty;
+abbrev pub terms-comparing-may_be_at_levels_of : terms-comparing-may_be_at_levels_of-given {0}
+terms-comparing-may_be_at_levels_of = record {
+  loop-walk =
+      λ now. HasFirsts now.types.now.table now.walk × HasSeconds now.types.now.table now.walk;
 }

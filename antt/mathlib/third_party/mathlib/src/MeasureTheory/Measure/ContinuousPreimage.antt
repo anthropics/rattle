@@ -1,240 +1,362 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuity of the preimage of a set under a measure-preserving continuous function
+-- # Counting measure
 --
--- In this file we prove that the preimage of a null measurable set `s : Set Y`
--- under a measure-preserving continuous function `f : X →ᶜ Y` is continuous in `f`
--- in the sense that `μ ((f a ⁻¹' s) ∆ (g ⁻¹' s))` tends to zero as `f a` tends to `g`.
---
--- As a corollary, we show that
--- for a continuous family of continuous maps `f z : X →ᶜ Y`,
--- a null measurable set `s`, and a null measurable set `t` of finite measure,
--- the set of parameters `z` such that `f z ⁻¹' t` is a.e. equal to `s` is a closed set.
+-- In this file we define the counting measure `Measure.count`
+-- as `Measure.sum Measure.dirac`
+-- and prove basic properties of this measure.
 
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add,
-    EnnReal-coded, EnnReal-div_inv_monoid, EnnReal-has_add, EnnReal-has_le, EnnReal-has_top,
-    EnnReal-has_zero, EnnReal-is_ordered_add_monoid, EnnReal-order_top, EnnReal-partial_order, ℝ≥0∞,
-    ∞
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Function.MapsTo
-use mathlib.Data.Set.Image.Set
-from mathlib.Dynamics.Ergodic.MeasurePreserving use
-    MeasurePreserving, MeasurePreserving-encodes, MeasurePreservingᵖ
-use mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving
-use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
-from mathlib.MeasureTheory.Measure.Basic use measure-sdiff-le_iff_le-add, measure-symm_diff-le
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-use mathlib.MeasureTheory.Measure.Regular.Measure
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsLocallyFiniteMeasure
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
-use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.SymmDiff use symm_diff_comm, symm_diff_of_ge, symm_diff_of_le, ◌∆◌
+from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, EnnReal-comm_semiring, ℝ≥0∞, ∞
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Real.Basic use Real-has_nat_cast, Real-has_one
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Data.ENat.Basic use ENat-has_zero, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded
+from mathlib.Instances.Parts.Topology use
+    add_monoids, basics, class_codes, extended_real_line, finiteness, finsets, naturals,
+    order_topologies, ordered_rings, orders, sets
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Subsingleton-measurable_singleton_class
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Module use Measure-has_zero, Measure-mul_action
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, DivInvMonoid-to_div,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, Nat-ne_zero_succ,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Semiring-to_non_assoc_semiring, add-le-add,
-    is_bot_zero_class, pos_iff_ne-zero, #◌
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddZero-to_zero, Algebra-id,
+    CommSemiring-to_semiring, IsScalarTower-right, Monoid-to_mul_action,
+    MulZeroOneClass-to_mul_one_class, Pi-has_one, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, mul-one, mul_zero_one_class_of_semiring, nonpos_iff_eq-zero,
+    nsmul-eq-mul, one-ne-zero, one-smul, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, ap₂, dec, enc, in_not, obtain, out_not, subst, sym, Π_coded, Ω,
-    Ω_coded, 𝟘, ◌+◌, ◌/◌, ◌<◌, ◌>◌, ◌∈ᵖ◌, ◌∖◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, Nonempty, ap, by_em, enc, fun_ext, in_not, le_of_le_of_eq, obtain, of_true, out_not,
+    refl, subst, suppose_not, sym, Ω, ∀ᵖ, ∅, 𝟘, 𝟙, ↥◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CoheytingAlgebra-to_generalized_coheyting_algebra,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_coframe, CompleteLattice-to_conditionally_complete_lattice,
-    CompleteLattice-to_lattice, ConditionallyCompleteLattice-to_lattice,
-    GeneralizedCoheytingAlgebra-to_sdiff, Lattice-to_semilattice_sup, Nat-at_least_two_hadd,
-    Order-Coframe-to_coheyting_algebra, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeSup-to_max, Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
-    Set-has_le, Set-has_membership, Set-has_sdiff, le_of_lt, le_refl, le_trans, lt_irrefl,
-    ne-top_of_le-ne-top, ne_of_gt, ne_of_lt, set_of, ⊤, ◌⁻¹'◌, ◌⊆◌
+    Countable, Finite, Finset, Injective, Monotoneᵖ, Set, Set-can_lift_finset, Subsingleton, Unique,
+    classical_eq, default, forall_constᵖ, le_trans, lt-top_iff_ne-top, not-false-eq-true,
+    top_unique, ◌''◌, ◌⁻¹'◌, ♯◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae,
-    measure-symm_diff-eq-zero_iff, measure_congr, ◌=ᵐˢᵖ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class, ContinuousMap-fun_like,
-    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter, IsClosed, IsOpen, R1Space, Tendsto,
-    TopologicalSpace, gt-mem-nhds, map-Continuous, nhds, ∀ᶠ, ◌→ᶜ◌, 𝓝◌
-from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
-use mathlib.Topology.CompactOpen.ContinuousMap
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
+    Measurable, MeasurableSet, MeasurableSingletonClass, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae_iff, ae_of_all,
+    measurable_set-singleton, measure_real_def, ∀ᵐ
+from mathlib.Prelude.Topology use Filter-at_top_ne_bot, le_of_Tendsto'
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.Lift.CanLift
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-subtype
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
 from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod ENat where
+  pub from mathlib.Basic.Real.ENatEnnReal.ENat use
+      to_enn_real-eq-zero, to_enn_real-lt-top, to_enn_real_mono
+  pub from mathlib.SetTheory.Cardinal.Finite.ENat use card, card-lt-top_of_Finite, card-ne-zero
+  unfoldable pub from mathlib.Basic.Real.ENatEnnReal.ENat use to_enn_real
+  unfoldable pub from mathlib.Data.ENat.Basic.ENat use map
 
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nat-ne-top
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use add_halves, add_thirds, div-pos
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use nat_cast-ne-top, one-lt-top, to_real-one
+  pub from mathlib.SetTheory.Cardinal.EnnReal.EnnReal use to_real-enat_card
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use le-tsum, tsum-le-tsum, tsum-one
 
   pub mod Tendsto where
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use nhds-zero
+    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use Nat-nhds-top
 
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSet
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const
+  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective, card-singleton
+  pub from mathlib.Data.Finset.Image.Finset use coe-image
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Finset use measurable_set
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Finset use tsum-Subtype
 
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use rfl, symm_diff
-
-pub mod IsClosed where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use null_measurable_set
-
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
-  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds
+pub mod Injective where
+  pub from mathlib.Data.Set.Card.Injective use encard-image
+  pub from mathlib.Data.Set.Function.Injective use inj_on
 
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-  pub from mathlib.MeasureTheory.Measure.Regular.MeasurableSet use
-      exists_IsCompact-IsClosed-sdiff-lt
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use preimage
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use singleton, univ
 
-mod NullMeasurableSet where
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use symm_diff
-  pub from mathlib.MeasureTheory.Measure.Regular.NullMeasurableSet use exists_IsOpen-symm_diff-lt
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_intro
+  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use restrict-singleton
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use
+      dirac, dirac-ne-zeroᵖ, dirac_apply', dirac_apply_of_mem, le-dirac_apply
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map_apply
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict-univ
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use le-sum_apply, sum, sum-eq-zeroᵖ, sum_apply
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Measure use
+      SigmaFinite-iff_measure-singleton-lt-top
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
 
-pub mod Tendsto where
-  -- Let `X` and `Y` be R₁ topological spaces
-  -- with Borel σ-algebras and measures `μ` and `ν`, respectively.
-  -- Suppose that `μ` is inner regular for finite measure sets with respect to compact sets
-  -- and `ν` is a locally finite measure.
-  -- Let `f : α → (X →ᶜ Y)` be a family of continuous maps
-  -- that converges to a continuous map `g : X →ᶜ Y` in the compact-open topology along a filter
-  -- `l`. Suppose that `g` is a measure-preserving map
-  -- and `f a` is a measure-preserving map eventually along `l`.
-  -- Then for any finite measure measurable set `s`,
-  -- the preimages `f a ⁻¹' s` tend to the preimage `g ⁻¹' s` in measure.
-  -- More precisely, the measure of the symmetric difference of these two sets tends to zero.
-  pub measure-symm_diff-preimage-nhds-zero {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {X : Type ℓ₂} ⦃cX : Coded X⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃borelX : BorelSpace X⦄ ⦃r1X : R1Space X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ ⦃r1Y : R1Space Y⦄
-      {μ : Measure X} {ν : Measure Y} ⦃irclμ : Measure.InnerRegularCompactLtTop μ⦄
-      ⦃lfmν : IsLocallyFiniteMeasure ν⦄ {l : Filter α} {f : α → X →ᶜ Y} {g : X →ᶜ Y} {s : Set Y}
-      (hfg : Tendsto f l (𝓝 g)) (hf : ∀ᶠ l λ a. MeasurePreservingᵖ ⟦ f a ⟧ μ ν)
-      (hg : MeasurePreserving ⟦ g ⟧ μ ν) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ∞)
-      → Tendsto (λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s))) l (𝓝 𝟘)
-  measure-symm_diff-preimage-nhds-zero {α} {X} {Y} {μ} {ν} {l} {f} {g} {s} hfg hf hg hs hνs =
-      EnnReal.Tendsto.nhds-zero.1 (gen s hs hνs)
-    where
-      iν : Measure.InnerRegularCompactLtTop ν
-      iν =
-          subst Measure.InnerRegularCompactLtTop (MeasurePreserving.map-eq hg)
-            (Measure.InnerRegularCompactLtTop.map_of_Continuous (map-Continuous g))
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Core.Data.NeZero.NeZero use mk
 
-      fu :
-          (p q r : α → Ω) (hp : ∀ᶠ l p) (hq : ∀ᶠ l q) (h : (a : α) → El (p a) → El (q a) → El (r a))
-          → ∀ᶠ l r
-      fu p q r hp hq h = Eventually.mono (Eventually.and hp hq) λ x hx. h x (hx ⬝₀) (hx ⬝₁)
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Finiteᵖ, Infinite
+  pub from mathlib.Data.Fintype.Sets.Set use to_finset-singleton
+  pub from mathlib.Data.Set.Basic.Set use eq-empty_of_forall_not_mem, mem-empty_iff_false
+  pub from mathlib.Data.Set.Card.Set use
+      encard-coe-eq-coe-finset_card, encard-le-encard, encard-univ
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, has_membership, univ
+  pub from mathlib.Data.Set.Image.Set use image-preimage-subset
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Infiniteᵖ
+  unfoldable pub from mathlib.Data.Set.Card.Set use encard
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
 
-      sl : (A B : Set X) (h : A ⊆ B) → A ≤ B
-      sl A B h = h
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        coe-to_finset, image, image_iff, image_iffᵖ, singleton
+    pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Set.Finite use measurable_set
+    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
 
-      opn :
-          (s : Set Y) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ⊤) (ε : ℝ≥0∞) (hε : ε > 𝟘)
-          (hso : IsOpen s)
-          → ∀ᶠ l λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ᵖ ε
-      opn s hs hνs ε hε hso =
-          let hνs' : ⟦ μ ⟧ (⟦ g ⟧ ⁻¹' s) ≢ ⊤ = rw (MeasurePreserving.measure-preimage hg hs) hνs in
-          let hε2 : ε / # 2 ≢ 𝟘 = ne_of_gt (EnnReal.div-pos (ne_of_gt hε) EnnReal.of_nat-ne-top) in
-          obtain
-            (MeasurableSet.exists_IsCompact-IsClosed-sdiff-lt
-              (Measurable.unfold (MeasurePreserving.measurable hg) s (IsOpen.measurable_set hso))
-              hνs' hε2)
-            λ K (hKg, (hKco, (hKcl, hKμ))).
-              let hKm : NullMeasurableSet K μ = IsClosed.null_measurable_set hKcl in
-              let hK' : ⟦ μ ⟧ K ≢ ⊤ = ne-top_of_le-ne-top hνs' (measure_mono hKg) in
-              fu _ _ _ hf
-                (ContinuousMap.Tendsto-nhds-compact_open.0 hfg K hKco s hso
-                  (MapsTo.iff_subset-preimage.1 hKg))
-                λ a hfa ha.
-                  let hfa' : MeasurePreserving ⟦ f a ⟧ μ ν = dec hfa in
-                  let ha' : K ⊆ ⟦ f a ⟧ ⁻¹' s = MapsTo.subset-preimage ha in
-                  let h1 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∖ K) ≤ ε / # 2 =
-                    (measure-sdiff-le_iff_le-add hKm ha' hK').1 (
-                      rw (MeasurePreserving.measure-preimage hfa' hs,
-                          ← MeasurePreserving.measure-preimage hg hs)
-                        ((measure-sdiff-le_iff_le-add hKm hKg hK').0 (le_of_lt hKμ))) in
-                  le_trans {α = ℝ≥0∞} (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) K (⟦ g ⟧ ⁻¹' s)) (
-                    subst (λ z. z ≤ ε)
-                      (sym (
-                        ap₂ (λ x y. ⟦ μ ⟧ x + ⟦ μ ⟧ y) (symm_diff_of_ge (sl _ _ ha'))
-                          (symm_diff_of_le (sl _ _ hKg))))
-                      (subst (λ z. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∖ K) + ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' s) ∖ K) ≤ z)
-                        (EnnReal.add_halves ε) (add-le-add {α = ℝ≥0∞} h1 (le_of_lt hKμ))))
+  pub mod Infinite where
+    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold, «unfold»
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use exists_subset-card-eq
 
-      gen : (s : Set Y) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ⊤) (ε : ℝ≥0∞) (hε : ε > 𝟘)
-          → ∀ᶠ l λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ᵖ ε
-      gen s hs hνs ε hε =
-          let H : 𝟘 < ε / # 3 = EnnReal.div-pos (ne_of_gt hε) EnnReal.of_nat-ne-top in
-          obtain (NullMeasurableSet.exists_IsOpen-symm_diff-lt ⦃irclμ = iν⦄ hs hνs (ne_of_gt H))
-            λ U (hUo, (hU, hUs)).
-              let hm_u : NullMeasurableSet U ν =
-                MeasurableSet.null_measurable_set (IsOpen.measurable_set hUo) in
-              fu _ _ _ hf (opn U hm_u (ne_of_lt hU) (ε / # 3) H hUo) λ a hfa ha.
-                let hfa' : MeasurePreserving ⟦ f a ⟧ μ ν = dec hfa in
-                let h1 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ f a ⟧ ⁻¹' U)) ≤ ε / # 3 =
-                  rw (← Set.preimage-symm_diff s U,
-                      MeasurePreserving.measure-preimage hfa' (NullMeasurableSet.symm_diff hs hm_u),
-                      symm_diff_comm s U)
-                    (le_of_lt hUs) in
-                let h2 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' U)) ≤ ε / # 3 = ha in
-                let h3 : ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ ε / # 3 =
-                  rw (← Set.preimage-symm_diff U s,
-                      MeasurePreserving.measure-preimage hg (NullMeasurableSet.symm_diff hm_u hs))
-                    (le_of_lt hUs) in
-                le_trans {α = ℝ≥0∞}
-                  (le_trans {α = ℝ≥0∞}
-                    (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) (⟦ g ⟧ ⁻¹' U) (⟦ g ⟧ ⁻¹' s))
-                    (add-le-add {α = ℝ≥0∞}
-                      (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) (⟦ f a ⟧ ⁻¹' U) (⟦ g ⟧ ⁻¹' U))
-                      (le_refl (⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s))))))
-                  (subst
-                    (λ z.
-                      ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ f a ⟧ ⁻¹' U))
-                        + ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' U))
-                        + ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s))
-                      ≤ z)
-                    (EnnReal.add_thirds ε) (add-le-add {α = ℝ≥0∞} (add-le-add {α = ℝ≥0∞} h1 h2) h3))
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
 
-pub mod IsClosed where
-  -- Let `f : Z → (X →ᶜ Y)` be a continuous (in the compact open topology) family
-  -- of continuous measure-preserving maps.
-  -- Let `t : Set Y` be a null measurable set of finite measure.
-  -- Then for any `s`, the set of parameters `z`
-  -- such that the preimage of `t` under f_z is a.e. equal to `s`
-  -- is a closed set.
-  --
-  -- In particular, if `X ≡ Y` and `s ≡ t`,
-  -- then we see that the a.e. stabilizer of a set is a closed set.
-  pub set_of_pred-preimage-ae-eq {ℓ₁ ℓ₂ ℓ₃} :
-      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃borelX : BorelSpace X⦄ ⦃r1X : R1Space X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ ⦃r1Y : R1Space Y⦄
-      ⦃tZ : TopologicalSpace Z⦄ {μ : Measure X} {ν : Measure Y}
-      ⦃irclμ : Measure.InnerRegularCompactLtTop μ⦄ ⦃lfmν : IsLocallyFiniteMeasure ν⦄
-      {f : Z → X →ᶜ Y} (hf : Continuous f) (hfm : (z : Z) → MeasurePreserving ⟦ f z ⟧ μ ν)
-      (s : Set X) {t : Set Y} (htm : NullMeasurableSet t ν) (ht : ⟦ ν ⟧ t ≢ ∞)
-      → IsClosed (set_of λ (z : Z). ⟦ f z ⟧ ⁻¹' t =ᵐˢᵖ⟨ μ ⟩ s)
-  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-  set_of_pred-preimage-ae-eq {μ} {f} hf hfm s {t} htm ht = record {
-    is_open_compl' = IsOpen.iff_mem-nhds.1 λ z hz.
-        Eventually.mono {f = nhds z}
-          (Tendsto.eventually
-            (Tendsto.measure-symm_diff-preimage-nhds-zero (Continuous.tendsto hf z)
-              (Eventually.of_forall {f = nhds z} λ w'. enc (hfm w')) (hfm z) htm ht)
-            (gt-mem-nhds {a = ⟦ μ ⟧ ((⟦ f z ⟧ ⁻¹' t) ∆ s)}
-              (pos_iff_ne-zero.1 λ e. out_not hz (enc (measure-symm_diff-eq-zero_iff.0 e)))))
-          λ w' hw. in_not λ hw'.
-            let h : Filter.EventuallyEqSet (ae μ) (⟦ f w' ⟧ ⁻¹' t) s = dec hw' in
-            lt_irrefl _ (
-              rw (measure_congr (Filter.EventuallyEqSet.symm_diff h Filter.EventuallyEqSet.rfl),
-                  symm_diff_comm s)
-                at hw);
-  }
+pub mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use «elim»
+
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map
+
+pub mod Measure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+    -- Counting measure on any measurable space.
+    unfoldable pub count : Measure α
+    count = sum dirac
+
+    pub count-ne-zero'' : ⦃neα : Nonempty α⦄ → count ≢ 𝟘
+    unfolding count
+    count-ne-zero'' =
+        of_true (simp (forall_constᵖ, not-false-eq-true, sum-eq-zeroᵖ, dirac-ne-zeroᵖ))
+
+    pub le-count_apply : {s : Set α} → ∑' (λ (_ : ↥ s). 𝟙) ≤ ⟦ count ⟧ s
+    unfolding count
+    le-count_apply {s} =
+        rw (tsum-subtype s λ _. 𝟙)
+          (le_trans (EnnReal.tsum-le-tsum λ a. le-dirac_apply) (le-sum_apply dirac s))
+
+    pub count_apply :
+        {s : Set α} (hs : MeasurableSet s) → ⟦ count ⟧ s ≡ ENat.to_enn_real (Set.encard s)
+    unfolding count Set.encard
+    count_apply {s} hs =
+        sum_apply dirac hs
+        ∙ ap (λ f. ∑' f) (fun_ext λ i. dirac_apply' i hs)
+        ∙ sym (tsum-subtype s λ _. 𝟙)
+        ∙ EnnReal.tsum-one
+
+    pub count_apply_Finset' : {s : Finset α} (hs : MeasurableSet ⟦ s ⟧) → ⟦ count ⟧ ⟦ s ⟧ ≡ ℕ↑ (♯ s)
+    unfolding ENat.map ENat.to_enn_real WithTop.map WithTop.some
+    count_apply_Finset' {s} hs = rw (count_apply hs, Set.encard-coe-eq-coe-finset_card s) refl
+
+    pub count_apply_Finset :
+        ⦃msα' : MeasurableSingletonClass α⦄ (s : Finset α) → ⟦ count ⟧ ⟦ s ⟧ ≡ ℕ↑ (♯ s)
+    count_apply_Finset s = search (count_apply_Finset', Finset.measurable_set)
+
+    pub count_apply_Finite' : {s : Set α} (s_fin : Set.Finite s) (s_mble : MeasurableSet s)
+        → ⟦ count ⟧ s ≡ ℕ↑ (♯ (Set.Finite.to_finset s_fin))
+    count_apply_Finite' s_fin s_mble =
+        let h =
+          count_apply_Finset' {s = Set.Finite.to_finset s_fin}
+            (rw (Set.Finite.coe-to_finset s_fin) s_mble) in
+        rw (Set.Finite.coe-to_finset s_fin) at h
+
+    pub count_apply_Finite : ⦃msα' : MeasurableSingletonClass α⦄ (s : Set α) (hs : Set.Finite s)
+        → ⟦ count ⟧ s ≡ ℕ↑ (♯ (Set.Finite.to_finset hs))
+    count_apply_Finite s hs = grind (nat_arith, count_apply_Finset, Set.Finite.coe-to_finset)
+
+    -- `count` measure evaluates to infinity at infinite sets.
+    pub count_apply_Infinite : {s : Set α} (hs : Set.Infinite s) → ⟦ count ⟧ s ≡ ∞
+    unfolding ◌∈ᵖ◌
+    count_apply_Infinite hs = top_unique (
+        le_of_Tendsto' EnnReal.Tendsto.Nat-nhds-top λ n.
+          obtain (Set.Infinite.exists_subset-card-eq hs n) λ t (ht, e).
+            rw (← e, ← mul-one {M = ℝ≥0∞} (ℕ↑ (♯ t)), ← nsmul-eq-mul {α = ℝ≥0∞},
+                ← Finset.sum-const {ι = α} {M = ℝ≥0∞}, ← Finset.tsum-Subtype {α = ℝ≥0∞} {β = α})
+              (le_trans le-count_apply (measure_mono ht)))
+
+    pub count_apply_eq-top' :
+        {s : Set α} (s_mble : MeasurableSet s) → ⟦ count ⟧ s ≡ ∞ ↔ Set.Infinite s
+    unfolding Set.Infiniteᵖ
+    count_apply_eq-top' {s} s_mble =
+        by_em (Set.Finite s)
+          (λ hf. (λ h. absurd (EnnReal.nat_cast-ne-top _ (sym (count_apply_Finite' hf s_mble) ∙ h)),
+            λ hi. absurd (out_not hi hf)))
+          λ n. (λ _. in_not n, count_apply_Infinite)
+
+    pub count_apply_eq-top :
+        ⦃msα' : MeasurableSingletonClass α⦄ {s : Set α} → ⟦ count ⟧ s ≡ ∞ ↔ Set.Infinite s
+    unfolding Set.Infiniteᵖ
+    count_apply_eq-top {s} =
+        by_em (Set.Finite s) (λ hf. count_apply_eq-top' (Set.Finite.measurable_set hf))
+          λ n. (λ _. in_not n, count_apply_Infinite)
+
+    pub count_apply_lt-top' :
+        {s : Set α} (s_mble : MeasurableSet s) → ⟦ count ⟧ s < ∞ ↔ Set.Finite s
+    count_apply_lt-top' s_mble = Iff.trans lt-top_iff_ne-top (
+        Iff.trans (Iff.not (count_apply_eq-top' s_mble))
+          (λ n. suppose_not λ h. n (Set.Infinite.fold h), λ fs i. Set.Infinite.unfold i fs))
+
+    pub count_apply_lt-top :
+        ⦃msα' : MeasurableSingletonClass α⦄ {s : Set α} → ⟦ count ⟧ s < ∞ ↔ Set.Finite s
+    unfolding Set.Infiniteᵖ
+    count_apply_lt-top = Iff.trans lt-top_iff_ne-top (
+        Iff.trans (Iff.not count_apply_eq-top)
+          (λ h. suppose_not λ n. h (in_not n), λ hf hi. out_not hi hf))
+
+    pub count-eq-zero_iff : {s : Set α} → ⟦ count ⟧ s ≡ 𝟘 ↔ s ≡ ∅
+    unfolding count
+    count-eq-zero_iff {s} =
+        (λ h. Set.eq-empty_of_forall_not_mem λ x hx. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (
+            nonpos_iff_eq-zero.0 (
+              le_of_le_of_eq
+                (let a = EnnReal.le-tsum {f = λ i. ⟦ dirac i ⟧ s} x in
+                  le_trans (rw (dirac_apply_of_mem hx) at a) (le-sum_apply dirac s))
+                h)),
+          λ e. rw e measure-empty)
+
+    pub count-ne-zero_iff : {s : Set α} → ⟦ count ⟧ s ≢ 𝟘 ↔ Set.Nonempty s
+    count-ne-zero_iff = simp (count-eq-zero_iff, Set.Nonempty.iff_ne-empty) Iff.rfl
+
+    pub count-ne-zero : {s : Set α} → Set.Nonempty s → ⟦ count ⟧ s ≢ 𝟘
+    count-ne-zero h = grind count-ne-zero_iff
+
+    pub ae-count_iff : {p : α → Ω} → ∀ᵐ count (λ (x : α). p x) ↔ ((x : α) → El (p x))
+    unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    ae-count_iff =
+        (λ h x. Classical.by_contradiction λ hx.
+            (Set.mem-empty_iff_false x).0
+              (subst (◌∈◌ ⦃i = Set.has_membership⦄ x) (count-eq-zero_iff.0 (ae_iff.0 h)) (enc hx)),
+          ae_of_all count)
+
+    pub count-singleton' : {a : α} (ha : MeasurableSet ｛ a ｝ˢ) → ⟦ count ⟧ ｛ a ｝ˢ ≡ 𝟙
+    unfolding Set.Finite.to_finset
+    count-singleton' {a} ha = rw (count_apply_Finite' (Set.Finite.singleton a) ha,
+        Set.to_finset-singleton a ⦃fta = _⦄, Finset.card-singleton {α = α} a,
+        Nat.cast-one {R = ℝ≥0∞})
+
+    pub count-singleton : ⦃msα' : MeasurableSingletonClass α⦄ (a : α) → ⟦ count ⟧ ｛ a ｝ˢ ≡ 𝟙
+    count-singleton a = search (count-singleton', measurable_set-singleton)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+  pub count-real-singleton' :
+      {a : α} (ha : MeasurableSet ｛ a ｝ˢ) → Measure.real Measure.count ｛ a ｝ˢ ≡ 𝟙
+  count-real-singleton' {a} ha =
+      rw (measure_real_def Measure.count ｛ a ｝ˢ, Measure.count-singleton' ha, EnnReal.to_real-one)
+
+  pub count-real-singleton :
+      ⦃msα' : MeasurableSingletonClass α⦄ (a : α) → Measure.real Measure.count ｛ a ｝ˢ ≡ 𝟙
+  count-real-singleton a = search (count-real-singleton', measurable_set-singleton)
+
+pub mod Measure where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃msβ : MeasurableSpace β⦄ where
+    pub count-Injective-image' :
+        {f : β → α} (hf : Injective f) {s : Set β} (s_mble : MeasurableSet s)
+        (fs_mble : MeasurableSet (f '' s))
+        → ⟦ count {α = α} ⟧ (f '' s) ≡ ⟦ count {α = β} ⟧ s
+    unfolding Set.Infiniteᵖ
+    count-Injective-image' {f} hf {s} s_mble fs_mble =
+        let instance iα = classical_eq {α = α} in
+        by_em (Set.Finite s)
+          (λ hs.
+            obtain {P = λ s'. ⟦ s' ⟧ ≡ s} (CanLift.prf {cond = Set.Finiteᵖ} s hs)
+              λ (t : Finset β) h. rw (← h, ← Finset.coe-image,
+                count_apply_Finset' (rw Finset.coe-image (rw (← h) at fs_mble)),
+                count_apply_Finset' (rw (← h) at s_mble), Finset.card-image_of_Injective _ hf))
+          λ hs. rw (count_apply_Infinite (in_not hs)) (
+            count_apply_Infinite (in_not
+              (rw (← Set.Finite.image_iffᵖ (Injective.inj_on hf)) at hs)))
+
+    pub count-Injective-image :
+        ⦃msα' : MeasurableSingletonClass α⦄ ⦃msβ' : MeasurableSingletonClass β⦄ {f : β → α}
+        (hf : Injective f) (s : Set β)
+        → ⟦ count {α = α} ⟧ (f '' s) ≡ ⟦ count {α = β} ⟧ s
+    count-Injective-image {f} hf s =
+        by_em (Set.Finite s)
+          (λ hs.
+            count-Injective-image' hf (Set.Finite.measurable_set hs)
+              (Set.Finite.measurable_set (Set.Finite.image f hs)))
+          λ hs. rw (count_apply_Infinite (Set.Infinite.fold hs),
+            count_apply_Infinite
+              (Set.Infinite.fold λ h. hs ((Set.Finite.image_iff (Injective.inj_on hf)).0 h)))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+    instance pub count-sigma_finite :
+        ⦃msα' : MeasurableSingletonClass α⦄ ⦃cntα : Countable α⦄ → SigmaFinite (count {α = α})
+    count-sigma_finite = grind (SigmaFinite-iff_measure-singleton-lt-top, count-singleton',
+        MeasurableSet.singleton, EnnReal.one-lt-top)
+
+    instance pub count-is_finite_measure : ⦃finα : Finite α⦄ → IsFiniteMeasure (count {α = α})
+    count-is_finite_measure = IsFiniteMeasure.mk (
+        rw (count_apply MeasurableSet.univ, Set.encard-univ α)
+          (ENat.to_enn_real-lt-top.1 ENat.card-lt-top_of_Finite))
+
+    pub count-univ : ⟦ count {α = α} ⟧ Set.univ ≡ ENat.to_enn_real (ENat.card α)
+    count-univ = search (count_apply, MeasurableSet.univ, Set.encard-univ)
+
+    pub count-real-univ : real (count {α = α}) Set.univ ≡ ℕ↑ (Nat.card α)
+    unfolding real
+    count-real-univ = rw count-univ (EnnReal.to_real-enat_card α)
+
+    instance pub ne_zero_count : ⦃neα : Nonempty α⦄ → NeZero (count {α = α})
+    unfolding DFunLike.coe
+    ne_zero_count = NeZero.mk λ h.
+        ENat.card-ne-zero (ENat.to_enn_real-eq-zero.0 (sym count-univ ∙ ap (λ m. ⟦ m ⟧ Set.univ) h))
+
+pub from Measure use
+    count-sigma_finite as Measure-count-sigma_finite,
+    count-is_finite_measure as Measure-count-is_finite_measure,
+    ne_zero_count as Measure-ne_zero_count
+
+pub mod Subsingleton where
+  pub count-eq-dirac {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃ssα : Subsingleton α⦄ (i : α)
+      → Measure.count ≡ Measure.dirac i
+  count-eq-dirac i =
+      let e : ｛ i ｝ˢ ≡ Set.univ =
+        Set.ext λ j. (λ _. Set.mem-univ j, λ _. Set.mem-singleton_iff.1 (Subsingleton.elim j i)) in
+      let m : MeasurableSet ｛ i ｝ˢ = rw e MeasurableSet.univ in
+      sym Measure.restrict-univ
+      ∙ ap (Measure.restrict Measure.count) (sym e)
+      ∙ Measure.restrict-singleton Measure.count i
+      ∙ rw (Measure.count-singleton' m) (one-smul ℝ≥0∞ _)
+
+pub mod Unique where
+  pub count-eq-dirac {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃uqα : Unique α⦄
+      → Measure.count {α = α} ≡ Measure.dirac default
+  count-eq-dirac = Subsingleton.count-eq-dirac _
+
+pub mod Injective where
+  pub map-count-le {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃msβ : MeasurableSpace β⦄ {f : α → β} (hf : Injective f) (h2f : Measurable f)
+      → Measure.map f Measure.count ≤ Measure.count
+  unfolding Monotoneᵖ
+  map-count-le {f} hf h2f = Measure.le_intro λ s hs _. grind only (Measure.map_apply h2f hs,
+      Measure.count_apply (MeasurableSet.preimage hs h2f), Measure.count_apply hs,
+      encard-image hf (f ⁻¹' s),
+      ENat.to_enn_real_mono ⬝ _ ⬝ _ ⬝ Set.encard-le-encard (Set.image-preimage-subset f s))
+
+-- ── rulesets
+pub ruleset simps = (Measure.count-eq-zero_iff, Measure.count-univ, Measure.count_apply_Finset',
+    Measure.count-singleton', Measure.ae-count_iff, Measure.count_apply_Finset,
+    Measure.count_apply_eq-top', Measure.count_apply_eq-top, Measure.count_apply_lt-top,
+    Measure.count-ne-zero'', Measure.count_apply_lt-top', count-real-singleton',
+    Measure.count-real-univ)

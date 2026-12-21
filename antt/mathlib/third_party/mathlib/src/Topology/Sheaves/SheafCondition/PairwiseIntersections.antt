@@ -1,1148 +1,1168 @@
--- Copyright (c) 2020 Kim Morrison. All rights reserved.
+-- Copyright (c) 2021 Justus Springer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Justus Springer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalent formulations of the sheaf condition
+-- # Coverings and sieves; from sheaves on sites and sheaves on spaces
 --
--- We give an equivalent formulation of the sheaf condition.
+-- In this file, we connect coverings in a topological space to sieves in the associated
+-- Grothendieck topology, in preparation of connecting the sheaf condition on sites to the various
+-- sheaf conditions on spaces.
 --
--- Given any indexed type `ι`, we define overlap ι,
--- a category with objects corresponding to
--- * individual open sets, `single i`, and
--- * intersections of pairs of open sets, `pair i j`,
---   with morphisms from `pair i j` to both `single i` and `single j`.
---
--- Any open cover `U : ι → Opens X` provides a functor diagram U : overlap ι ⥤ (Opens X)ᵒᵖ.
---
--- There is a canonical cone over this functor, `cone U`, whose cone point is `⨆ U`, and in fact
--- this is a limit cone.
---
--- A presheaf `F : TopCat.Presheaf C X` is a sheaf precisely if it preserves this limit.
--- We express this in two equivalent ways, as
--- * the image of `cone U` under F is a limit cone, or
--- * `F` preserves the limit of `CategoryTheory.Pairwise.diagram U`
---
--- We show that this sheaf condition is equivalent to the
--- `TopCat.Presheaf.SheafCondition.OpensLeCover` sheaf condition, and thereby also equivalent to the
--- default sheaf condition.
+-- We also specialize results about sheaves on sites to sheaves on spaces; we show that the
+-- inclusion functor from a topological basis to `Opens` is cover dense, that open maps induce
+-- cover-preserving functors, and that open embeddings induce continuous functors.
 
-from mathlib.Base.Std.Lifts use ULift
-use mathlib.Basic.Opposite.Opposite
-from mathlib.CategoryTheory.Category.Pairwise use
-    CategoryTheory-Pairwise-category, CategoryTheory-Pairwise-category_struct,
-    CategoryTheory-Pairwise-coded
-from mathlib.CategoryTheory.Category.Pairwise.CategoryTheory.Pairwise use
-    Hom as CategoryTheory-Pairwise-Hom
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    StructuredArrow, StructuredArrow-category
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.CategoryTheory.Category.Preorder use
+    Preorder-small_category, Preorder-subsingleton_hom, hom_of_le
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.Category.Preorder.Quiver
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrow-category
 use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-use mathlib.CategoryTheory.IsConnected.Zag
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
-from mathlib.CategoryTheory.Limits.Constructions.BinaryProducts use
-    is_product_of_is_terminal_is_pullback
-use mathlib.CategoryTheory.Limits.HasLimits.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.CategoryTheory.Opposites.NatIso
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EqToHom use eq_to_iso
+use mathlib.CategoryTheory.Filtered.Basic.IsCofiltered
+use mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty
+from mathlib.CategoryTheory.Functor.Flat use RepresentablyFlat
+use mathlib.CategoryTheory.Functor.Flat.RepresentablyFlat
+from mathlib.CategoryTheory.InducedCategory use
+    InducedCategory-coded, InducedCategory-full, induced_functor
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsTerminal
+from mathlib.CategoryTheory.Sites.CoverPreserving use
+    CompatiblePreserving, CoverPreserving, compatible_preserving_of_downward_closed,
+    compatible_preserving_of_flat
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.LocallyFullyFaithful use Functor-IsLocallyFull-of_full
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
+use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve-complete_lattice
+from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Eq
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.PLift
+use mathlib.Core.Prelude.PUnit
 use mathlib.Core.Prelude.ULift
+from mathlib.Instances.Parts.Data use basics, complete_lattices, sets
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Defs.Lattice.Lattice
-use mathlib.Order.Defs.Lattice.SemilatticeInf
+use mathlib.Order.Hom.Basic.OrderHom
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-reads, Eqᵖ, Nonempty, U, U-coded, ap, code_of, dec, enc, encoded,
-    in_all, in_all₃, in_eq, in_ex, in_refl, or_inl, or_inr, out_eq, refl, subst, sym, ×_encodes,
-    Π_coded, Π_encodes, Π_reads, Ω, →_encodes, ⇑, ⇓, ∀ᵖ, ∃ᵖ, ≡_encodes, ↥₁◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟨◌⟩
+    Coded, El, Subtype, ap, dec, fun_ext, in_and, in_eq, in_ex, in_refl, in_true, nonempty_elim,
+    obtain, out_eq, out_ex, out_false, propext, refl, subst, sym, ⇑, ⇓, ∃ᵖ, ↥₁◌, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_sup_set, GeneralizedHeytingAlgebra-to_lattice,
-    HeytingAlgebra-to_generalized_heyting_algebra, HeytingAlgebra-to_order_bot,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, Opposite, Opposite-coded, Option-coded,
-    Order-Frame-to_heyting_algebra, OrderBot-to_bot, PUnit-coded, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, ULift-coded, i_sup-le, inf-le_left, inf-le_right, inf_comm,
-    le-i_sup, le-inf, le-sup_left, le-sup_right, le_antisymm, le_refl, le_rfl, le_trans, sup-le, ⊥ₒ,
-    ◌ᵒᵖ₀, ⨆◌
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_lattice,
+    Equiv-equiv_like-coe, Opposite-coded, OrderBot-to_bot, OrderTop-to_top, PEmpty-coded,
+    SemilatticeInf-to_min, Set, Sigma, i_sup-le, inf-le_left, inf-le_right, le-inf, le-top,
+    le_antisymm, ⊤, ⊥ₒ, ◌ᵒᵖ, ◌ᵒᵖ₀, ⨆◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Comma-coded, Cone-category, Cone-coded, Coneᶜ,
-    Discrete-coded, Functor-category, Functor-coded, IsLimit, IsLimit-coded,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, PreservesLimit,
-    PreservesLimit-encodes, Quiver-Hom, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, WalkingPair, WalkingPair-coded, discrete_category, is_limit_of_preserves,
-    𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-opposite, CategoryStruct-comp, Comma-coded, Discrete-coded, Functor-category,
+    Functor-coded, IsIso, IsLimit-coded, ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, discrete_category, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    ◌ᵘⁿᵒᵖ₁, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-category,
+    TopCat-coded, TopCat-concrete_category-coe, TopCat-str
+from mathlib.Topology.Constructions use continuous-Subtype-val
+from mathlib.Topology.ContinuousMap.Defs use ContinuousMap-fun_like-coe
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+from mathlib.Topology.Defs.Basic use IsOpenMap, TopologicalSpace
+from mathlib.Topology.Defs.Induced use IsOpenEmbedding, Subtype-topological_space
 from mathlib.Topology.Sets.Opens use
-    Opens, Opens-coded, Opens-complete_lattice, Opens-frame, Opens-partial_order
-use mathlib.Topology.Sets.Opens.Opens
+    Opens, Opens-coded, Opens-complete_lattice, Opens-partial_order, Opens-set_like,
+    Opens-set_like-coe, Opens-set_like-sort
+from mathlib.Topology.Sheaves.Sheaf use TopCat-Sheaf-category
+use mathlib.Topology.Sheaves.SheafCondition.SitesCasts.GrothendieckTopology
+use mathlib.Topology.Sheaves.SheafCondition.SitesCasts.Opposite
 from std.Equiv use ◌≃◌
-from std.List use [], ◌∷◌
-use std.Logic.Iff
 mod Category where
-  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, comp-id, id-comp
-  pub from mathlib.CategoryTheory.Opposites.Category use opposite
-
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Category.Pairwise.CategoryTheory use Pairwise
-
-  pub mod IsConnected where
-    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use of_zigzag
-
-  pub mod Pairwise where
-    pub from mathlib.CategoryTheory.Category.Pairwise.CategoryTheory.Pairwise use
-        cases_on, category, category_struct, cocone, cocone_is_colimit, coded, diagram, diagram_obj,
-        pair-at, single-at
-    unfoldable pub from mathlib.CategoryTheory.Category.Pairwise.CategoryTheory.Pairwise use
-        diagram_map
+  pub from mathlib.CategoryTheory.Category.Basic.Category use id-comp
+  pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.Category use
+      via_category_opens_top_cat, via_opens_op_top_cat
+pub mod CoverPreserving where
+  pub from mathlib.CategoryTheory.Sites.CoverPreserving.CoverPreserving use mk
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use
-      map_cone, map_cone-π-app, map_cone_postcompose_equivalence_functor, map_cone_whisker
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, initial_op_of_final
   pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_right
+  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
+      IsContinuous, op-comp-IsSheaf, op-comp-IsSheaf_of_IsSheaf, sheaf_pushforward_continuous
+  pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor use IsCoverDense
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left
+  pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.Functor use cast_opens_functor
 
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use mk
+  pub mod IsContinuous where
+    pub from mathlib.CategoryTheory.Sites.Continuous.Functor.IsContinuous use comp
+    pub from mathlib.CategoryTheory.Sites.CoverPreserving.Functor.IsContinuous use
+        of_CoverPreserving
 
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use is_limit_whisker_equiv
+  pub mod IsCoverDense where
+    pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsCoverDense use
+        is_cover, iso_of_restrict-iso, mk
+    unfoldable pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsCoverDense use
+        restrict_hom_equiv_hom
 
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last
+pub mod InducedCategory where
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
+      Hom, Hom', category, full, wrap
 
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+  pub mod Hom where
+    pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.InducedCategory.Hom use
+        via_hom_top_cat_of
+
+pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.Category.TopCat.Opens.IsOpenEmbedding use functor
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use is_open_map
+
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Category.TopCat.Opens.IsOpenMap use
+      functor, functor_faithful, functor_full_of_mono
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatIso.NatTrans use IsIso-iff_IsIso-app
+  pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.NatTrans use
+      via_nat_trans_sheaf_restrict
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-mod Quiver where
-  pub from mathlib.CategoryTheory.Category.Preorder.Quiver use Hom-le
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op
+mod ObjectProperty where
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+        mk
+    pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.ObjectProperty.FullSubcategory use
+        cast_is_sheaf, cast_sheaf_top_cat_of
+
+pub mod Opens where
+  pub from mathlib.Topology.Category.TopCat.Opens.Opens use is_open_embedding, le_supr, map
+  pub from mathlib.Topology.Sets.Opens.Opens use IsBasis, ext, mem-i_sup, set_like-sort
+  pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.Opens use
+      sheaf_restrict-cast, sheaf_restrict-map-hom-app-cast_sheaf_hom,
+      sheaf_restrict-obj-obj-map-cast_op_hom
+  unfoldable pub from mathlib.CategoryTheory.Sites.Spaces.Opens use grothendieck_topology
+
+  pub mod IsBasis where
+    pub from mathlib.Topology.Sets.Opens.Opens.IsBasis use iff_nbhd
+
+mod Presieve where
+  unfoldable pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Presieve use cover_by_image
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve use
+      functor_pushforward
+
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq_of_subset
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, inter, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+mod Sheaf where
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Sheaf use is_terminal_of_bot_cover
+  unfoldable pub from mathlib.Topology.Sheaves.SheafCondition.SitesCasts.Sheaf use cast_of
+
+mod Sieve where
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use generate
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use
+      functor_pushforward
+
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
 pub mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded
-  pub from mathlib.Topology.Sheaves.Presheaf.TopCat use Presheaf
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded, of, of_hom
+  pub from mathlib.Topology.Category.TopCat.EpiMono.TopCat use Mono-iff_Injective
+  pub from mathlib.Topology.Sheaves.Presheaf.TopCat use Presheaf, Presheafᶜ
   pub from mathlib.Topology.Sheaves.Sheaf.TopCat.Presheaf use IsSheaf as Presheaf-IsSheaf
-  pub from mathlib.Topology.Sheaves.Sheaf.TopCat use Sheaf
-  pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf use
-      IsSheafOpensLeCover as Presheaf-IsSheafOpensLeCover
-  pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf.IsSheafOpensLeCover use
-      «unfold» as Presheaf-IsSheafOpensLeCover-unfold
+  pub from mathlib.Topology.Sheaves.Sheaf.TopCat use Sheaf, Sheafᶜ
+
+  pub mod Hom where
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
+    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
 
   pub mod Presheaf where
     unfoldable pub from mathlib.Topology.Sheaves.Sheaf.TopCat.Presheaf use IsSheafᵖ
-    unfoldable pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf use
-        IsSheafOpensLeCoverᵖ
-
-    pub mod IsSheaf where
-      pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf.IsSheaf use
-          iff_IsSheafOpensLeCover, is_sheaf_opens_le_cover
-
-    pub mod SheafCondition where
-      pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf.SheafCondition use
-          OpensLeCover, opens_le_cover_cocone
-
-      pub mod OpensLeCover where
-        pub from mathlib.Topology.Sheaves.SheafCondition.OpensLeCover.TopCat.Presheaf.SheafCondition.OpensLeCover use
-            hom_to_index, index
-
-  pub mod Sheaf where
-    pub from mathlib.Topology.Sheaves.Sheaf.TopCat.Sheaf use presheaf
-    pub from mathlib.Topology.Sheaves.SheafCondition.Sites.TopCat.Sheaf use is_terminal_of_eq_empty
 
 pub mod TopCat where
   pub mod Presheaf where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}}
-        (F : Presheaf 𝒞 X) where
-      unfoldable pub IsSheafPairwiseIntersectionsᵖ : Ω
-      IsSheafPairwiseIntersectionsᵖ = code_of (
-          (ι : U {μ})
-          → let instance cι = ι.coded in
-            (U' : ι.carrier → Opens (↥₁ X))
-            → Nonempty (IsLimit
-                (Functor.map_cone F (Cocone.op (CategoryTheory.Pairwise.cocone U')))))
+    mod _ {ℓ} {X : TopCat {ℓ}} (U : Opens (↥₁ X)) (R : Presieve ⌜ Opens (↥₁ X) ⌝ₛ U) where
+      -- Given a presieve `R` on `U`, we obtain a covering family of open sets in `X`, by taking as
+      -- index type the type of dependent pairs `(V, f)`, where `f : V ⟶ U` is in `R`.
+      unfoldable pub covering_of_presieve :
+          Sigma (λ (V : Opens (↥₁ X)). Subtype λ (f : V ⟶ₛ U). R V f) → Opens (↥₁ X)
+      covering_of_presieve a = a.fst
 
-      -- An alternative formulation of the sheaf condition
-      -- (which we prove equivalent to the usual one below as
-      -- `TopCat.Presheaf.IsSheaf.iff_IsSheafPairwiseIntersections`).
-      --
-      -- A presheaf is a sheaf if `F` sends the cone `Cocone.op (CategoryTheory.Pairwise.cocone U)`
-      -- to a limit cone. (Recall `CategoryTheory.Pairwise.cocone U` has cone point `⨆ U`, mapping
-      -- down to the `U i` and the `U i ⊓ U j`.)
-      abbrev pub IsSheafPairwiseIntersections : Type 0
-      IsSheafPairwiseIntersections = El IsSheafPairwiseIntersectionsᵖ
+      pub covering_of_presieve_apply :
+          (f : Sigma λ (V : Opens (↥₁ X)). Subtype λ (f : V ⟶ₛ U). R V f)
+          → covering_of_presieve f ≡ f.fst
+      unfolding covering_of_presieve
+      covering_of_presieve_apply f = refl
 
-      unfoldable pub IsSheafPreservesLimitPairwiseIntersectionsᵖ : Ω
-      IsSheafPreservesLimitPairwiseIntersectionsᵖ =
-          encoded
-            ((ι : U {μ})
-              → let instance cι = ι.coded in
-                (U' : ι.carrier → Opens (↥₁ X))
-                → PreservesLimit (Functor.op (CategoryTheory.Pairwise.diagram U')) F)
-            ⦃d = Π_encodes ⦃a = λ ι. let instance cι = ι.coded in Π_encodes⦄⦄
+      -- If `R` is a presieve in the Grothendieck topology on `Opens X`, the covering family
+      -- associated to `R` really is _covering_, i.e. the union of all open sets equals `U`.
+      pub covering_of_presieve-i_sup-eq_of_mem_grothendieck :
+          (hR : Sieve.generate R ∈ ⟦ Opens.grothendieck_topology (↥₁ X) ⟧ U)
+          → ⨆ covering_of_presieve ≡ U
+      unfolding DFunLike.coe Opens.grothendieck_topology Set Sieve.generate covering_of_presieve
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      covering_of_presieve-i_sup-eq_of_mem_grothendieck hR =
+          le_antisymm (i_sup-le {a = U} λ f. Quiver.Hom-le f.snd.0) (
+            in_all₂ λ x hx. Opens.mem-i_sup.1 (
+              obtain (out_ex (hR ⬝ x ⬝ hx)) λ V a. obtain (out_ex a) λ iVU b.
+                obtain (out_ex (b ⬝₀)) λ W c. obtain (out_ex c) λ iVW d.
+                  obtain (out_ex d)
+                    λ iWU e. ∣ (Sigma.mk W (iWU, e ⬝₀), Quiver.Hom-le iVW ⬝ x ⬝ (b ⬝₁)) ∣₁))
 
-      -- An alternative formulation of the sheaf condition
-      -- (which we prove equivalent to the usual one below as
-      -- `TopCat.Presheaf.IsSheaf.iff_IsSheafPreservesLimitPairwiseIntersections`).
-      --
-      -- A presheaf is a sheaf if `F` preserves the limit of `CategoryTheory.Pairwise.diagram U`.
-      -- (Recall `CategoryTheory.Pairwise.diagram U` is the diagram consisting of the pairwise
-      -- intersections `U i ⊓ U j` mapping into the open sets `U i`. This diagram has limit `⨆ U`.)
-      abbrev pub IsSheafPreservesLimitPairwiseIntersections : Type 0
-      IsSheafPreservesLimitPairwiseIntersections = El IsSheafPreservesLimitPairwiseIntersectionsᵖ
+    mod _ {ℓ κ} {ι : Type κ} {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X)) where
+      -- Given a family of opens `U : ι → Opens X` and any open `Y : Opens X`, we obtain a presieve
+      -- on `Y` by declaring that a morphism `f : V ⟶ Y` is a member of the presieve if and only if
+      -- there exists an index `i : ι` such that `V ≡ U i`.
+      unfoldable pub presieve_of_covering_aux : (Y : Opens (↥₁ X)) → Presieve ⌜ Opens (↥₁ X) ⌝ₛ Y
+      presieve_of_covering_aux Y V _ = ∃ᵖ λ (i : ι). V ≡ᵖ U i
 
-    pub mod SheafCondition where
-      -- Implementation detail: the object level of
-      -- `TopCat.Presheaf.SheafCondition.pairwise_to_opens_le_cover : Pairwise ι ⥤
-      -- OpensLeCover U`
-      abbrev pub pairwise_to_opens_le_cover_obj {ℓ κ} :
-          {ι : Type κ} {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X))
-          → CategoryTheory.Pairwise ι
-          → OpensLeCover U
-      pairwise_to_opens_le_cover_obj U a = elim a [
-        | CategoryTheory.Pairwise.single i ↦ record { obj = U i; property' = in_ex i le_rfl }
-        | CategoryTheory.Pairwise.pair i j ↦ record {
-          obj = U i ⊓ U j;
-          property' = in_ex i inf-le_left;
-        }
-      ]
+      -- Take `Y` to be `i_sup U` and obtain a presieve over `i_sup U`.
+      unfoldable pub presieve_of_covering : Presieve ⌜ Opens (↥₁ X) ⌝ₛ (⨆ U)
+      presieve_of_covering = presieve_of_covering_aux (⨆ U)
 
-      abbrev pub pairwise_to_opens_le_cover_map-cases_hom {ℓ κ} :
-          {ι : Type ℓ} ⦃cι : Coded ι⦄
-          (motive : (x x' : CategoryTheory.Pairwise ι)
-            → (x ⟶ˢ⟨ CategoryTheory.Pairwise.category_struct ⟩ x')
-            → Type κ)
-          (x y : CategoryTheory.Pairwise ι) (z : x ⟶ˢ⟨ CategoryTheory.Pairwise.category_struct ⟩ y)
-          (h₁ : (i : ι)
-            → motive
-                (CategoryTheory.Pairwise.single i)
-                (CategoryTheory.Pairwise.single i)
-                (⇑ (CategoryTheory-Pairwise-Hom.id_single i)))
-          (h₂ : (i j : ι)
-            → motive
-                (CategoryTheory.Pairwise.pair i j)
-                (CategoryTheory.Pairwise.pair i j)
-                (⇑ (CategoryTheory-Pairwise-Hom.id_pair i j)))
-          (h₃ : (i j : ι)
-            → motive
-                (CategoryTheory.Pairwise.pair i j)
-                (CategoryTheory.Pairwise.single i)
-                (⇑ (CategoryTheory-Pairwise-Hom.left i j)))
-          (h₄ : (i j : ι)
-            → motive
-                (CategoryTheory.Pairwise.pair i j)
-                (CategoryTheory.Pairwise.single j)
-                (⇑ (CategoryTheory-Pairwise-Hom.right i j)))
-          → motive x y z
-      pairwise_to_opens_le_cover_map-cases_hom motive x y z h₁ h₂ h₃ h₄ =
-          elim (⇓ z) as (λ x x'' x₃. motive x x'' (⇑ x₃)) [
-            | CategoryTheory-Pairwise-Hom.id_single x ↦ h₁ x
-            | CategoryTheory-Pairwise-Hom.id_pair x x'' ↦ h₂ x x''
-            | CategoryTheory-Pairwise-Hom.left x x'' ↦ h₃ x x''
-            | CategoryTheory-Pairwise-Hom.right x x'' ↦ h₄ x x''
-          ]
+    -- Given a presieve `R` on `Y`, if we take its associated family of opens via
+    -- `covering_of_presieve` (which may not cover `Y` if `R` is not covering), and take
+    -- the presieve on `Y` associated to the family of opens via
+    -- `presieve_of_covering_aux`, then we get back the original presieve `R`.
+    pub covering-Presieve-eq_self {ℓ} :
+        {X : TopCat {ℓ}} {Y : Opens (↥₁ X)} (R : Presieve ⌜ Opens (↥₁ X) ⌝ₛ Y)
+        → presieve_of_covering_aux (covering_of_presieve Y R) Y ≡ R
+    unfolding covering_of_presieve presieve_of_covering_aux
+    covering-Presieve-eq_self {Y} R = fun_ext λ Z. fun_ext λ f.
+        propext
+          (λ x. obtain (out_ex x) λ w h.
+              subst (λ W. (g : W ⟶ₛ Y) → El (R W g)) (sym (out_eq h))
+                (λ g. rw (Subsingleton.elim g w.snd.0) w.snd.1) f,
+            λ h. in_ex (Sigma.mk Z (f, h)) in_refl)
 
-      mod _ {ℓ κ} {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X)) where
-        -- Implementation detail: the morphism level of
-        -- `TopCat.Presheaf.SheafCondition.pairwise_to_opens_le_cover : Pairwise ι ⥤
-        -- OpensLeCover U`
-        unfoldable pub pairwise_to_opens_le_cover_map : {V W : CategoryTheory.Pairwise ι}
-            → (V ⟶ˢ⟨ CategoryTheory.Pairwise.category_struct ⟩ W)
-            → pairwise_to_opens_le_cover_obj U V ⟶ₛ pairwise_to_opens_le_cover_obj U W
-        pairwise_to_opens_le_cover_map {V} {W} a =
-            pairwise_to_opens_le_cover_map-cases_hom
-              (λ x x' _. pairwise_to_opens_le_cover_obj U x ⟶ₛ pairwise_to_opens_le_cover_obj U x')
-              V W a (λ _. 𝟙ₛ _) (λ _ _. 𝟙ₛ _) (λ _ _. ObjectProperty.hom_mk (hom_of_le inf-le_left))
-              λ _ _. ObjectProperty.hom_mk (hom_of_le inf-le_right)
+    mod _ {ℓ κ} {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X)) where
+      -- The sieve generated by `presieve_of_covering U` is a member of the Grothendieck
+      -- topology.
+      pub presieve_of_covering-mem-grothendieck_topology :
+          Sieve.generate (presieve_of_covering U) ∈ ⟦ Opens.grothendieck_topology (↥₁ X) ⟧ (⨆ U)
+      unfolding DFunLike.coe Opens.grothendieck_topology Set Sieve.generate presieve_of_covering
+          presieve_of_covering_aux ◌∈ᵖ◌
+      presieve_of_covering-mem-grothendieck_topology = in_all₂ λ x hx.
+          obtain (Opens.mem-i_sup.0 hx) λ i hxi. in_ex (U i) (
+            in_ex (Opens.le_supr U i) (
+              in_and
+                (in_ex (U i) (
+                  in_ex (𝟙⟨ ⌜ Opens (↥₁ X) ⌝ₛ ⟩ (U i)) (
+                    in_ex (Opens.le_supr U i)
+                      (in_and (in_ex i in_refl) (in_eq (Category.id-comp _))))))
+                hxi))
 
-        -- The category of single and double intersections of the `U i` maps into the category
-        -- of open sets below some `U i`.
-        abbrev pub pairwise_to_opens_le_cover : ⌜ CategoryTheory.Pairwise ι ⌝ₛ ⥤ ⌜ OpensLeCover U ⌝ₛ
-        pairwise_to_opens_le_cover = record {
-          obj = pairwise_to_opens_le_cover_obj U;
-          map = λ _ _ i. pairwise_to_opens_le_cover_map i;
-          map_id' = unfold CategoryStruct-id in λ _. in_refl;
-          map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-        }
+      -- An index `i : ι` can be turned into a dependent pair `(V, f)`, where `V` is an open set and
+      -- `f : V ⟶ i_sup U` is a member of `presieve_of_covering U f`.
+      unfoldable pub presieve_of_covering-hom_of_index :
+          (i : ι) → Sigma λ (V : Opens (↥₁ X)). Subtype λ (f : V ⟶ₛ ⨆ U). presieve_of_covering U V f
+      unfolding presieve_of_covering presieve_of_covering_aux
+      presieve_of_covering-hom_of_index i = record {
+        fst = U i;
+        snd = (Opens.le_supr U i, in_ex i in_refl);
+      }
 
-        pub pairwise_to_opens_le_cover-obj : (a : CategoryTheory.Pairwise ι)
-            → pairwise_to_opens_le_cover.obj a ≡ pairwise_to_opens_le_cover_obj U a
-        pairwise_to_opens_le_cover-obj a = refl
+      -- By using the axiom of choice, a dependent pair `(V, f)` where `f : V ⟶ i_sup U` is a member
+      -- of `presieve_of_covering U f` can be turned into an index `i : ι`, such that
+      -- `V ≡ U i`.
+      unfoldable pub presieve_of_covering-index_of_hom :
+          (f : Sigma λ (V : Opens (↥₁ X)). Subtype λ (f : V ⟶ₛ ⨆ U). presieve_of_covering U V f) → ι
+      unfolding presieve_of_covering presieve_of_covering_aux
+      presieve_of_covering-index_of_hom f = Exists.choose f.snd.1
 
-        pub pairwise_to_opens_le_cover-map : {x y : CategoryTheory.Pairwise ι} (i : x ⟶ₛ y)
-            → pairwise_to_opens_le_cover $₁ i ≡ pairwise_to_opens_le_cover_map i
-        pairwise_to_opens_le_cover-map i = refl
+      pub presieve_of_covering-index_of_hom_spec :
+          (f : Sigma λ (V : Opens (↥₁ X)). Subtype λ (f : V ⟶ₛ ⨆ U). presieve_of_covering U V f)
+          → f.fst ≡ U (presieve_of_covering-index_of_hom f)
+      unfolding presieve_of_covering presieve_of_covering-index_of_hom presieve_of_covering_aux
+      presieve_of_covering-index_of_hom_spec f = dec (Exists.choose_spec f.snd.1)
 
-      mod _ {ℓ κ} {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} where
-        instance pub nonempty_structured_arrow : (U : ι → Opens (↥₁ X)) (V : OpensLeCover U)
-            → Nonempty (StructuredArrow V (pairwise_to_opens_le_cover U))
-        nonempty_structured_arrow U V = Nonempty.intro (
-            StructuredArrow.mk {Y = CategoryTheory.Pairwise.single (OpensLeCover.index V)}
-              (ObjectProperty.hom_mk (OpensLeCover.hom_to_index V)))
+  pub Opens-IsCoverDense-iff_IsBasis {ℓ κ μ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃catι : Category {κ, μ} ι⦄ {X : TopCat {ℓ}}
+      (B : catι ⥤ ⌜ Opens (↥₁ X) ⌝ₛ)
+      → Functor.IsCoverDense B (Opens.grothendieck_topology (↥₁ X))
+        ↔ Opens.IsBasis (Set.range B.obj)
+  unfolding DFunLike.coe Opens.grothendieck_topology Presieve.cover_by_image Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  Opens-IsCoverDense-iff_IsBasis B =
+      simp Opens.IsBasis.iff_nbhd
+        (λ hd U x hx. obtain (out_ex (Functor.IsCoverDense.is_cover ⦃i = hd⦄ U ⬝ x ⬝ hx)) λ V a.
+            obtain (out_ex a) λ g h. nonempty_elim (h ⬝₀) λ v. ∣ (B.obj v.obj, (in_ex v.obj in_refl,
+              (Quiver.Hom-le v.lift ⬝ x ⬝ (h ⬝₁), Quiver.Hom-le v.map))) ∣₁,
+          λ hb. Functor.IsCoverDense.mk λ U. in_all₂ λ x hx. obtain (hb U x hx) λ _ (l, r).
+            obtain (out_ex l) λ i h.
+              let (hx, hi) = rw (← out_eq h) at r in
+              in_ex (B.obj i) (
+                in_ex (⇑ (ULift.up (PLift.up⁰ hi))) (
+                  in_and
+                    (Nonempty.intro (record {
+                      obj = i;
+                      lift = 𝟙ₛ (B.obj i);
+                      map = ⇑ (ULift.up (PLift.up⁰ hi));
+                      fac' = in_refl;
+                    }))
+                    hx)))
 
-        -- The diagram consisting of the `U i` and `U i ⊓ U j` is cofinal in the diagram
-        -- of all opens contained in some `U i`.
-        instance pub final_pairwise_opens :
-            (U : ι → Opens (↥₁ X)) → Functor.Final (pairwise_to_opens_le_cover U)
-        unfolding List.get_last
-        final_pairwise_opens U = Functor.Final.mk λ V. CategoryTheory.IsConnected.of_zigzag λ A B.
-            ∣ ([ sA V A, P V A B, sA V B, B ],
-              (List.IsChain.cons_cons
-                (Zag.fold (or_inl (Nonempty.intro (StructuredArrow.hom_mk' A (to_s A.right)))))
-                (List.IsChain.cons_cons
-                  (Zag.fold (or_inr (Nonempty.intro (
-                      StructuredArrow.hom_mk {f = P V A B} {f' = sA V A}
-                        (⇑ (CategoryTheory-Pairwise-Hom.left _ _)) (in_eq refl)))))
-                  (List.IsChain.cons_cons
-                    (Zag.fold (or_inl (Nonempty.intro (
-                        StructuredArrow.hom_mk {f = P V A B} {f' = sA V B}
-                          (⇑ (CategoryTheory-Pairwise-Hom.right _ _)) (in_eq refl)))))
-                    (List.IsChain.cons_cons
-                      (Zag.fold (or_inr (Nonempty.intro
-                          (StructuredArrow.hom_mk' B (to_s B.right)))))
-                      (List.IsChain.singleton B)))),
-              refl)) ∣₁
-          where
-            idx : CategoryTheory.Pairwise ι → ι
-            idx (CategoryTheory.Pairwise.single i) = i
-            idx (CategoryTheory.Pairwise.pair i j) = i
+  pub Opens-IsCoverDense-induced_functor {ℓ κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} {B : ι → Opens (↥₁ X)}
+      (h : Opens.IsBasis (Set.range B))
+      → Functor.IsCoverDense ⦃𝒞 = _⦄
+          (induced_functor ⌜ Opens (↥₁ X) ⌝ₛ B)
+          (Opens.grothendieck_topology (↥₁ X))
+  Opens-IsCoverDense-induced_functor {B} h =
+      (Opens-IsCoverDense-iff_IsBasis ⦃catι = _⦄ (induced_functor _ B)).1 (
+        subst Opens.IsBasis
+          (Set.ext λ U.
+            (λ m.
+                obtain (Set.mem-range.0 m)
+                  λ i e. Set.mem-range.1 (∣ (InducedCategory.wrap i, e) ∣₁),
+              λ m. obtain (Set.mem-range.0 m) λ i e. Set.mem-range.1 (∣ (i.out, e) ∣₁)))
+          h)
 
-            to_s : (r : CategoryTheory.Pairwise ι) → r ⟶ₛ CategoryTheory.Pairwise.single (idx r)
-            to_s (CategoryTheory.Pairwise.single i) = ⇑ (CategoryTheory-Pairwise-Hom.id_single i)
-            to_s (CategoryTheory.Pairwise.pair i j) = ⇑ (CategoryTheory-Pairwise-Hom.left i j)
+pub mod IsOpenEmbedding where
+  pub compatible_preserving {ℓ κ} : {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsOpenEmbedding ⟦ f ⟧)
+      → CompatiblePreserving {ℓ, ℓ, ℓ, ℓ, κ} (Opens.grothendieck_topology (↥₁ Y)) (functor hf)
+  unfolding DFunLike.coe OrderHom.of_class Set Set.image Set.range SetLike.coe TopCat.Hom.frame_hom
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+  compatible_preserving {f} hf =
+      compatible_preserving_of_downward_closed _ _
+        ⦃fullF = IsOpenMap.functor_full_of_mono (is_open_map hf)
+          ⦃H = (TopCat.Mono-iff_Injective f).1 hf.injective'⦄⦄
+        ⦃faiF = IsOpenMap.functor_faithful (is_open_map hf)⦄
+        λ U V i. Sigma.mk ((Opens.map f).obj V) (
+          eq_to_iso _ (
+            in_eq (Opens.ext (Set.image-preimage-eq_of_subset (
+              Set.Subset.fold λ x h.
+                obtain (out_ex (Quiver.Hom-le i ⬝ x ⬝ h))
+                  λ w p. rw (← out_eq (p ⬝₁)) (in_ex w in_refl))))))
 
-            le2 : (r : CategoryTheory.Pairwise ι)
-                → ((pairwise_to_opens_le_cover U).obj r).obj ≤ U (idx r)
-            le2 (CategoryTheory.Pairwise.single i) = le_rfl
-            le2 (CategoryTheory.Pairwise.pair i j) = inf-le_left
+pub mod IsOpenMap where
+  pub cover_preserving {ℓ} : {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsOpenMap ⟦ f ⟧)
+      → CoverPreserving
+          (Opens.grothendieck_topology (↥₁ X))
+          (Opens.grothendieck_topology (↥₁ Y))
+          (functor hf)
+  unfolding DFunLike.coe Opens.grothendieck_topology Presieve.functor_pushforward Set Set.image
+      SetLike.coe Sieve.functor_pushforward ◌∈ᵖ◌
+  cover_preserving {f} hf = CoverPreserving.mk λ U S hU. in_all₂ λ y a. obtain (out_ex a) λ x p.
+      rw (← out_eq (p ⬝₁)) (
+        obtain (out_ex (hU ⬝ x ⬝ (p ⬝₀))) λ V q. obtain (out_ex q) λ i r.
+          in_ex ((functor {f = f} hf).obj V) (
+            in_ex (functor {f = f} hf $₁ i) (
+              in_and (in_ex V (in_ex i (in_ex (𝟙ₛ _) (in_and (r ⬝₀) in_refl))))
+                (Set.mem-image_of_mem ⟦ f ⟧ (r ⬝₁)))))
 
-            sA : (V : OpensLeCover U) (A : StructuredArrow V (pairwise_to_opens_le_cover U))
-                → StructuredArrow V (pairwise_to_opens_le_cover U)
-            sA V A =
-                StructuredArrow.mk {Y = CategoryTheory.Pairwise.single (idx A.right)}
-                  (A.hom ≫ pairwise_to_opens_le_cover U $₁ to_s A.right)
+pub mod IsOpenEmbedding where
+  pub functor-IsContinuous {ℓ} : {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsOpenEmbedding ⟦ f ⟧)
+      → Functor.IsContinuous
+          (functor h)
+          (Opens.grothendieck_topology (↥₁ X))
+          (Opens.grothendieck_topology (↥₁ Y))
+  functor-IsContinuous h =
+      Functor.IsContinuous.of_CoverPreserving (compatible_preserving h)
+        (IsOpenMap.cover_preserving (is_open_map h))
 
-            le1 : (V : OpensLeCover U) (A : StructuredArrow V (pairwise_to_opens_le_cover U))
-                → V.obj ≤ U (idx A.right)
-            le1 V A = le_trans (Quiver.Hom-le (⇓ A.hom).hom) (le2 A.right)
-
-            P : (V : OpensLeCover U) (A B : StructuredArrow V (pairwise_to_opens_le_cover U))
-                → StructuredArrow V (pairwise_to_opens_le_cover U)
-            P V A B =
-                StructuredArrow.mk {Y = CategoryTheory.Pairwise.pair (idx A.right) (idx B.right)}
-                  (ObjectProperty.hom_mk (hom_of_le (le-inf (le1 V A) (le1 V B))))
-
-        -- The diagram in `Opens X` indexed by pairwise intersections from `U` is isomorphic (in
-        -- fact, equal) to the diagram factored through
-        -- `TopCat.Presheaf.SheafCondition.OpensLeCover U`.
-        unfoldable pub pairwise_diagram_iso : (U : ι → Opens (↥₁ X))
-            → CategoryTheory.Pairwise.diagram U
-              ≅ᶠ pairwise_to_opens_le_cover U
-                ⋙ ObjectProperty.ι ⌜ Opens (↥₁ X) ⌝ₛ λ V. ∃ᵖ λ (i : ι). V ≤ᵖ U i
-        pairwise_diagram_iso U =
-            let obj₁ = (CategoryTheory.Pairwise.diagram U).obj in
-            let obj₂ =
-              (pairwise_to_opens_le_cover U
-                ⋙ ObjectProperty.ι ⌜ Opens (↥₁ X) ⌝ₛ λ V. ∃ᵖ λ (i : ι). V ≤ᵖ U i).obj in
-            record {
-              hom = ⇑ (record {
-                app = λ X'. elim X' as (λ x. obj₁ x ⟶ₛ obj₂ x) [
-                  | CategoryTheory.Pairwise.single i ↦ 𝟙ₛ _
-                  | CategoryTheory.Pairwise.pair i j ↦ 𝟙ₛ _
-                ];
-                naturality' = in_all₃ λ _ _ _. in_eq refl;
-              });
-              inv = ⇑ (record {
-                app = λ X'. elim X' as (λ x. obj₂ x ⟶ₛ obj₁ x) [
-                  | CategoryTheory.Pairwise.single i ↦ 𝟙ₛ _
-                  | CategoryTheory.Pairwise.pair i j ↦ 𝟙ₛ _
-                ];
-                naturality' = in_all₃ λ _ _ _. in_eq refl;
-              });
-              hom_inv_id' = in_eq refl;
-              inv_hom_id' = in_eq refl;
-            }
-
-        -- The cocone `CategoryTheory.Pairwise.cocone U` with cocone point `⨆ U` over
-        -- `CategoryTheory.Pairwise.diagram U` is isomorphic to the cocone
-        -- `TopCat.Presheaf.SheafCondition.opens_le_cover_cocone U` (with the same cocone point)
-        -- after appropriate whiskering and postcomposition.
-        unfoldable pub pairwise_cocone_iso : (U : ι → Opens (↥₁ X))
-            → Cocone.op (CategoryTheory.Pairwise.cocone U)
-              ≅⟨ Coneᶜ (Functor.op (CategoryTheory.Pairwise.diagram U)) ⟩
-                (Cone.postcompose_equivalence (NatIso.op (pairwise_diagram_iso U))).functor.obj (
-                  Cone.whisker
-                    (Functor.op (pairwise_to_opens_le_cover U))
-                    (Cocone.op (opens_le_cover_cocone U)))
-        unfolding CategoryStruct-comp
-        pairwise_cocone_iso U =
-            Cone.ext
-              (Iso.refl (⌜ Opens (↥₁ X) ⌝ₛ ᵒᵖᶜ) (Cocone.op (CategoryTheory.Pairwise.cocone U)).pt)
-              λ _. in_refl
-
-    from SheafCondition use
-        nonempty_structured_arrow as SheafCondition-nonempty_structured_arrow,
-        final_pairwise_opens as SheafCondition-final_pairwise_opens
-
-    -- The diagram over all `Subtype λ (V : Opens X). ∃ᵖ λ i. V ≤ᵖ U i` is a limit iff the diagram
-    -- over `U i` and `U i ⊓ U j` is a limit.
-    unfoldable pub is_limit_opens_le_cover_equiv_pairwise {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} (F : Presheaf 𝒞 X)
-        {ι : Type ν} ⦃cι : Coded ι⦄ (U : ι → Opens (↥₁ X))
-        → IsLimit (Functor.map_cone F (Cocone.op (SheafCondition.opens_le_cover_cocone U)))
-          ≃ IsLimit (Functor.map_cone F (Cocone.op (CategoryTheory.Pairwise.cocone U)))
-    is_limit_opens_le_cover_equiv_pairwise F U =
-        let G = SheafCondition.pairwise_to_opens_le_cover U in
-        let E = Functor.op G in
-        let c = Cocone.op (SheafCondition.opens_le_cover_cocone U) in
-        let α = NatIso.op (SheafCondition.pairwise_diagram_iso U) in
-        let w = Cone.whisker E c in
-        Equiv.trans
-          (Equiv.trans
-            (Equiv.trans
-              (Equiv.trans
-                (Equiv.symm (
-                  Functor.Initial.is_limit_whisker_equiv E ⦃iniF = Functor.initial_op_of_final G⦄
-                    (Functor.map_cone F c)))
-                (IsLimit.equiv_iso_limit (Iso.symm
-                    (Functor.map_cone_whisker _ _ F {E = E} {c = c}))))
-              (Equiv.symm (
-                IsLimit.postcompose_hom_equiv (Functor.iso_whisker_right α F)
-                  (Functor.map_cone F w))))
-            (IsLimit.equiv_iso_limit (Iso.symm
-                (Functor.map_cone_postcompose_equivalence_functor _ F {α = α} {c = w}))))
-          (IsLimit.equiv_iso_limit (
-            Functor.map_iso (Cone.functoriality (Functor.op (CategoryTheory.Pairwise.diagram U)) F)
-              (Iso.symm (SheafCondition.pairwise_cocone_iso U))))
-
-    pub mod IsSheafOpensLeCover where
-      -- The sheaf condition
-      -- in terms of a limit diagram over all `Subtype λ (V : Opens X). ∃ᵖ λ i. V ≤ᵖ U i`
-      -- is equivalent to the reformulation
-      -- in terms of a limit diagram over `U i` and `U i ⊓ U j`.
-      pub iff_IsSheafPairwiseIntersections {ℓ κ μ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} (F : Presheaf 𝒞 X)
-          → Presheaf-IsSheafOpensLeCover F ↔ IsSheafPairwiseIntersections F
-      unfolding IsSheafPairwiseIntersectionsᵖ IsSheafOpensLeCoverᵖ ∀ᵖ
-      iff_IsSheafPairwiseIntersections F =
-          (λ h. in_all λ ι.
-              let instance cι = ι.coded in
-              in_all λ U'.
-                (Equiv.Nonempty-congr (is_limit_opens_le_cover_equiv_pairwise F U')).0
-                  (Presheaf-IsSheafOpensLeCover-unfold {F = F} h ι U'),
-            λ h. in_all λ ι.
-              let instance cι = ι.coded in
-              in_all λ U'.
-                (Equiv.Nonempty-congr (is_limit_opens_le_cover_equiv_pairwise F U')).1 (h ⬝ ι ⬝ U'))
-
-    pub mod IsSheaf where
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-        pub is_sheaf_pairwise_intersections {μ ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {X : TopCat {μ}} {F : Presheaf 𝒞 X} (U : ι → Opens (↥₁ X))
-            (h : Presheaf-IsSheaf F)
-            → Nonempty (IsLimit (Functor.map_cone F (Cocone.op (CategoryTheory.Pairwise.cocone U))))
-        is_sheaf_pairwise_intersections {F} U h =
-            (Equiv.Nonempty-congr (is_limit_opens_le_cover_equiv_pairwise F U)).0
-              (is_sheaf_opens_le_cover U h)
-
-        -- The sheaf condition in terms of an equalizer diagram is equivalent
-        -- to the reformulation in terms of a limit diagram over `U i` and `U i ⊓ U j`.
-        pub iff_IsSheafPairwiseIntersections {μ} : {X : TopCat {μ}} (F : Presheaf 𝒞 X)
-            → Presheaf-IsSheaf F ↔ IsSheafPairwiseIntersections F
-        iff_IsSheafPairwiseIntersections F =
-            simp (IsSheafOpensLeCover.iff_IsSheafPairwiseIntersections, iff_IsSheafOpensLeCover)
-              Iff.rfl
-
-        pub is_sheaf_preserves_limit_pairwise_intersections {μ ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {X : TopCat {μ}} {F : Presheaf 𝒞 X} (U : ι → Opens (↥₁ X))
-            (h : Presheaf-IsSheaf F)
-            → PreservesLimit (Functor.op (CategoryTheory.Pairwise.diagram U)) F
-        is_sheaf_preserves_limit_pairwise_intersections U h =
-            PreservesLimit.of_PreservesLimit-Cone
-              (IsColimit.op (CategoryTheory.Pairwise.cocone_is_colimit U))
-              (Nonempty.some (is_sheaf_pairwise_intersections U h))
-
-    pub mod IsSheafPairwiseIntersections where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}}
-          {F : Presheaf 𝒞 X} where
-        pub fold :
-            (h : (ι : U {μ})
-              → let instance cι = ι.coded in
-                (U' : ι.carrier → Opens (↥₁ X))
-                → Nonempty (IsLimit
-                    (Functor.map_cone F (Cocone.op (CategoryTheory.Pairwise.cocone U')))))
-            → IsSheafPairwiseIntersections F
-        unfolding IsSheafPairwiseIntersectionsᵖ
-        fold h = enc ⦃d = Π_encodes ⦃a = λ ι. let instance cι = ι.coded in Π_encodes⦄⦄ h
-
-    pub mod IsSheafPreservesLimitPairwiseIntersections where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}}
-          {F : Presheaf 𝒞 X} where
-        pub fold :
-            (h : (ι : U {μ})
-              → let instance cι = ι.coded in
-                (U' : ι.carrier → Opens (↥₁ X))
-                → PreservesLimit (Functor.op (CategoryTheory.Pairwise.diagram U')) F)
-            → IsSheafPreservesLimitPairwiseIntersections F
-        unfolding IsSheafPreservesLimitPairwiseIntersectionsᵖ
-        fold h = enc ⦃d = Π_encodes ⦃a = λ ι. let instance cι = ι.coded in Π_encodes⦄⦄ h
-
-        pub «unfold» : (h : IsSheafPreservesLimitPairwiseIntersections F) (ι : U {μ})
-            → let instance cι = ι.coded in
-              (U' : ι.carrier → Opens (↥₁ X))
-              → PreservesLimit (Functor.op (CategoryTheory.Pairwise.diagram U')) F
-        unfolding IsSheafPreservesLimitPairwiseIntersectionsᵖ
-        «unfold» h = dec ⦃d = Π_encodes ⦃a = λ ι. let instance cι = ι.coded in Π_encodes⦄⦄ h
-
-    pub mod IsSheaf where
-      -- The sheaf condition in terms of an equalizer diagram is equivalent
-      -- to the reformulation in terms of the presheaf preserving the limit of the diagram
-      -- consisting of the `U i` and `U i ⊓ U j`.
-      pub iff_IsSheafPreservesLimitPairwiseIntersections {ℓ κ μ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} (F : Presheaf 𝒞 X)
-          → Presheaf-IsSheaf F ↔ IsSheafPreservesLimitPairwiseIntersections F
-      unfolding IsSheafPairwiseIntersectionsᵖ IsSheafPreservesLimitPairwiseIntersectionsᵖ ∀ᵖ
-      iff_IsSheafPreservesLimitPairwiseIntersections F =
-          (λ h. in_all λ ι.
-              let instance cι = ι.coded in
-              in_all λ U'. enc (is_sheaf_preserves_limit_pairwise_intersections U' h),
-            λ h. (iff_IsSheafPairwiseIntersections F).1 (
-              in_all λ ι.
-                let instance cι = ι.coded in
-                in_all λ U'. Nonempty.intro (
-                  is_limit_of_preserves F
-                    (IsColimit.op (CategoryTheory.Pairwise.cocone_is_colimit U'))
-                    ⦃plKF = IsSheafPreservesLimitPairwiseIntersections.unfold h ι U'⦄)))
-
-  from Presheaf.SheafCondition use
-      nonempty_structured_arrow as Presheaf-SheafCondition-nonempty_structured_arrow,
-      final_pairwise_opens as Presheaf-SheafCondition-final_pairwise_opens
-
-  pub mod Sheaf where
-    mod _ {ℓ} {X : TopCat {ℓ}} (U V : Opens (↥₁ X)) where
-      pub inter_union_pullback_cone-inf-le_left : U ⊓ V ≤ U
-      inter_union_pullback_cone-inf-le_left = inf-le_left
-
-      pub inter_union_pullback_cone-inf-le_right : U ⊓ V ≤ V
-      unfolding TopCat-carrier
-      inter_union_pullback_cone-inf-le_right =
-          inf-le_right ⦃cα = Opens.coded ⦃cα = X.carrier.coded⦄ ⦃tα = _⦄⦄
-            ⦃lα = Lattice.to_semilattice_inf
-              ⦃i = CompleteLattice-to_lattice
-                ⦃i = Opens.complete_lattice ⦃cα = X.carrier.coded⦄ ⦃tα = _⦄⦄⦄⦄
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}}
-        (F : Sheaf 𝒞 X) (U V : Opens (↥₁ X)) where
-      pub inter_union_pullback_cone-condition :
-          F.obj $₁ (hom_of_le (le-sup_left {a = U} {b = V})) ᵒᵖ₁
-            ≫ F.obj $₁ (hom_of_le (inf-le_left {a = U} {b = V})) ᵒᵖ₁
-          ≐ F.obj $₁ (hom_of_le (le-sup_right {a = U} {b = V})) ᵒᵖ₁
-            ≫ F.obj $₁ (hom_of_le (inf-le_right {a = U} {b = V})) ᵒᵖ₁
-      unfolding CategoryStruct-comp
-      inter_union_pullback_cone-condition =
-          rw (← Functor.map-comp F.obj (hom_of_le le-sup_left ᵒᵖ₁) (hom_of_le inf-le_left ᵒᵖ₁),
-              ← Functor.map-comp ⦃𝒞 = ⌜ Opens (↥₁ X) ⌝ₛ ᵒᵖᶜ⦄ ⦃𝒟 = 𝒞⦄ _)
-            in_refl
-
-      -- For a sheaf `F`, F(U ⊔ V) is the pullback of F(U) ⟶ F(U ⊓ V) and F(V) ⟶ F(U ⊓ V).
-      -- This is the pullback cone.
-      abbrev pub inter_union_pullback_cone :
-          PullbackCone
-            (F.obj $₁ (hom_of_le (inf-le_left {a = U} {b = V})) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le inf-le_right) ᵒᵖ₁)
-      inter_union_pullback_cone =
-          PullbackCone.mk (F.obj $₁ (hom_of_le le-sup_left) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le le-sup_right) ᵒᵖ₁) inter_union_pullback_cone-condition
-
-      pub inter_union_pullback_cone-pt : inter_union_pullback_cone.pt ≡ F.obj.obj ((U ⊔ V) ᵒᵖ₀)
-      inter_union_pullback_cone-pt = refl
-
-      pub inter_union_pullback_cone-fst :
-          PullbackCone.fst inter_union_pullback_cone ≡ F.obj $₁ (hom_of_le le-sup_left) ᵒᵖ₁
-      inter_union_pullback_cone-fst = refl
-
-      pub inter_union_pullback_cone-snd :
-          PullbackCone.snd inter_union_pullback_cone ≡ F.obj $₁ (hom_of_le le-sup_right) ᵒᵖ₁
-      inter_union_pullback_cone-snd = refl
-
+pub mod TopCat where
   pub mod Presheaf where
-    pub mod IsSheafPairwiseIntersections where
-      pub «unfold» {ℓ κ μ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} {F : Presheaf 𝒞 X}
-          (h : IsSheafPairwiseIntersections F) (ι : U {μ})
-          → let instance cι = ι.coded in
-            (U' : ι.carrier → Opens (↥₁ X))
-            → Nonempty (IsLimit
-                (Functor.map_cone F (Cocone.op (CategoryTheory.Pairwise.cocone U'))))
-      unfolding IsSheafPairwiseIntersectionsᵖ
-      «unfold» h = dec ⦃d = Π_encodes ⦃a = λ ι. let instance cι = ι.coded in Π_encodes⦄⦄ h
+    pub mod IsSheaf where
+      pub of_IsOpenEmbedding {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : TopCat {μ}} {f : X ⟶ Y}
+          {F : Presheaf 𝒞 Y} (h : IsOpenEmbedding ⟦ f ⟧) (hF : Presheaf-IsSheaf F)
+          → Presheaf-IsSheaf (Functor.op (IsOpenEmbedding.functor h) ⋙ F)
+      unfolding IsSheafᵖ
+      of_IsOpenEmbedding {F} h hF =
+          Functor.op-comp-IsSheaf (IsOpenEmbedding.functor h) _ _
+            ⦃conF = IsOpenEmbedding.functor-IsContinuous h⦄ (record { obj = F; property' = hF })
 
+pub mod Opens where
+  pub sheaf_restrict-val-IsOpenMap {ℓ} : {X : TopCat {ℓ}} (U : Opens (↥₁ X))
+      → IsOpenMap
+          ⟦ TopCat.Hom.hom (⇓
+              (TopCat.of_hom {X = ↥ U} (ContinuousMap.mk (λ a. a.0) continuous-Subtype-val))) ⟧
+  sheaf_restrict-val-IsOpenMap {X} U =
+      IsOpenEmbedding.is_open_map unfold Set TopCat-carrier in is_open_embedding {X = X} U
+
+  pub sheaf_restrict-functor-IsContinuous {ℓ κ μ} : {X : TopCat {μ}} (U : Opens (↥₁ X))
+      → Functor.IsContinuous
+          (IsOpenMap.functor
+            {f = TopCat.of_hom
+              (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+            unfold Set TopCat-carrier in
+              IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                ⦃cY = TopCat.carrier-coded
+                  {s = record {
+                    carrier = ⟨◌⟩ (↥₁ X) ⦃c = TopCat.carrier-coded {s = X}⦄;
+                    str = TopCat-str X;
+                  }}⦄
+                ⦃tX = _⦄ ⦃tY = _⦄
+                (is_open_embedding {X = X} U))
+          (GrothendieckTopology.cast_opens_of_space (grothendieck_topology (↥ U)))
+          (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X)))
+  sheaf_restrict-functor-IsContinuous {X} U =
+      unfold Set TopCat-carrier in
+      IsOpenEmbedding.functor-IsContinuous
+        {X = record {
+          carrier =
+              ⟨◌⟩ (↥◌ ⦃d = set_like-sort ⦃cα = TopCat.carrier-coded {s = X}⦄ ⦃tα = TopCat-str X⦄⦄ U)
+                ⦃c = Subtype.coded ⦃cα = TopCat.carrier-coded {s = X}⦄⦄;
+          str = Subtype.topological_space ⦃cX = TopCat.carrier-coded {s = X}⦄ ⦃t = TopCat-str X⦄;
+        }}
+        {Y = record { carrier = ⟨◌⟩ (↥₁ X) ⦃c = TopCat.carrier-coded {s = X}⦄; str = TopCat-str X }}
+        (is_open_embedding {X = X} U)
+
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    -- The restriction functor of a sheaf to an open subspace.
+    abbrev pub sheaf_restrict {κ μ} : (𝒞 : Category {ℓ, κ} C) {X : TopCat {μ}} (U : Opens (↥₁ X))
+        → Sheafᶜ (grothendieck_topology (↥₁ X)) 𝒞 ⥤ Sheafᶜ (grothendieck_topology (↥ U)) 𝒞
+    sheaf_restrict 𝒞 {X} U = sheaf_restrict-cast ⦃catα = 𝒞⦄ (
+        Functor.sheaf_pushforward_continuous
+          (IsOpenMap.functor
+            {f = TopCat.of_hom
+              (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+            (sheaf_restrict-val-IsOpenMap U))
+          𝒞 (GrothendieckTopology.cast_opens_of_space (grothendieck_topology (↥ U)))
+          (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X)))
+          ⦃conF = sheaf_restrict-functor-IsContinuous {ℓ, κ, μ} U⦄)
+
+    pub sheaf_restrict-obj-obj-obj {κ μ} :
+        ⦃𝒞 : Category {ℓ, κ} C⦄ {X₁ : TopCat {μ}} (U : Opens (↥₁ X₁))
+        (X₂ : Sheaf (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X₁))) 𝒞)
+        (X₃ : (Opens (↥₁ (TopCat.of ⟨ ↥ U ⟩))) ᵒᵖ)
+        → (ObjectProperty.FullSubcategory.cast_is_sheaf {α = C}
+              ((sheaf_restrict 𝒞 U).obj (Sheaf.cast_of X₂))).obj.obj
+            X₃
+          ≡ (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of X₂).obj.obj (
+              ((Functor.cast_opens_functor {b = U} (
+                  IsOpenMap.functor
+                    {f = TopCat.of_hom
+                      (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                    unfold Set TopCat-carrier in
+                      IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                        ⦃cY = TopCat.carrier-coded
+                          {s = record {
+                            carrier = ⟨◌⟩ (↥₁ X₁) ⦃c = TopCat.carrier-coded {s = X₁}⦄;
+                            str = TopCat-str X₁;
+                          }}⦄
+                        ⦃tX = _⦄ ⦃tY = _⦄
+                        (is_open_embedding {X = X₁} U))).obj
+                (Opposite.cast_opens_subtype X₃).unop) ᵒᵖ₀)
+    unfolding Set Sheaf.cast_of TopCat-carrier
+    sheaf_restrict-obj-obj-obj U X₂ X₃ = refl
+
+  unfoldable abbrev pub sheaf_restrict-obj-obj-map-cast_presheaf_hom {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : TopCat {μ}} {a₂ : Opens (↥₁ a₁)}
+      {a₃ : Sheaf (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁))) catα}
+      {a₄ a₅ : (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩))) ᵒᵖ}
+      (x : (ObjectProperty.FullSubcategory.cast_is_sheaf
+            ((sheaf_restrict catα a₂).obj (Sheaf.cast_of a₃))).obj.obj
+          a₄
+        ⟶⟨ catα ⟩
+          (ObjectProperty.FullSubcategory.cast_is_sheaf
+              ((sheaf_restrict catα a₂).obj (Sheaf.cast_of a₃))).obj.obj
+            a₅)
+      → ((sheaf_to_presheaf
+              (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+              catα).obj
+            a₃).obj
+          ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+              ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+              (IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                        str = TopCat-str a₁;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a₁} a₂))).obj
+            a₄)
+        ⟶⟨ catα ⟩
+          ((sheaf_to_presheaf
+                (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+                catα).obj
+              a₃).obj
+            ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+                ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+                (IsOpenMap.functor
+                  {f = TopCat.of_hom
+                    (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                  unfold Set TopCat-carrier in
+                    IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                      ⦃cY = TopCat.carrier-coded
+                        {s = record {
+                          carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                          str = TopCat-str a₁;
+                        }}⦄
+                      ⦃tX = _⦄ ⦃tY = _⦄
+                      (is_open_embedding {X = a₁} a₂))).obj
+              a₅)
+  unfolding Set TopCat-carrier
+  sheaf_restrict-obj-obj-map-cast_presheaf_hom x = x
+
+  unfoldable abbrev pub sheaf_restrict-obj-obj-map-cast_op_obj {ℓ} :
+      {a : TopCat {ℓ}} {b : Opens (↥₁ a)} {c d : (Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩))) ᵒᵖ}
+      (x : ((Functor.cast_opens_functor {b = b} (
+            IsOpenMap.functor
+              {f = TopCat.of_hom
+                (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+              unfold Set TopCat-carrier in
+                IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                  ⦃cY = TopCat.carrier-coded
+                    {s = record {
+                      carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                      str = TopCat-str a;
+                    }}⦄
+                  ⦃tX = _⦄ ⦃tY = _⦄
+                  (is_open_embedding {X = a} b))).obj
+          (Opposite.cast_opens_subtype c).unop) ᵒᵖ₀
+        ⟶⟨ (Category.via_category_opens_top_cat (Preorder.small_category (Opens
+              (↥₁ (TopCat.of ⟨ ↥₁ a ⟩))))) ᵒᵖᶜ ⟩
+          ((Functor.cast_opens_functor {b = b} (
+              IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                        str = TopCat-str a;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a} b))).obj
+            (Opposite.cast_opens_subtype d).unop) ᵒᵖ₀)
+      → ((Functor.cast_opens_functor {b = b} (
+            IsOpenMap.functor
+              {f = TopCat.of_hom
+                (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+              unfold Set TopCat-carrier in
+                IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                  ⦃cY = TopCat.carrier-coded
+                    {s = record {
+                      carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                      str = TopCat-str a;
+                    }}⦄
+                  ⦃tX = _⦄ ⦃tY = _⦄
+                  (is_open_embedding {X = a} b))).obj
+          (Opposite.cast_opens_subtype c).unop) ᵒᵖ₀
+        ⟶⟨ Category.via_opens_op_top_cat (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ) ⟩
+          ((Functor.cast_opens_functor {b = b} (
+              IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                        str = TopCat-str a;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a} b))).obj
+            (Opposite.cast_opens_subtype d).unop) ᵒᵖ₀
+  unfolding Set TopCat-carrier
+  sheaf_restrict-obj-obj-map-cast_op_obj x = x
+
+  unfoldable abbrev pub sheaf_restrict-obj-obj-map-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : TopCat {μ}} {a₂ : Opens (↥₁ a₁)}
+      {a₃ : Sheaf (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁))) catα}
+      {a₄ a₅ : (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩))) ᵒᵖ}
+      (x : (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of a₃).obj.obj (
+          ((Functor.cast_opens_functor {b = a₂} (
+              IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                        str = TopCat-str a₁;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a₁} a₂))).obj
+            (Opposite.cast_opens_subtype a₄).unop) ᵒᵖ₀)
+        ⟶⟨ catα ⟩
+          (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of a₃).obj.obj (
+            ((Functor.cast_opens_functor {b = a₂} (
+                IsOpenMap.functor
+                  {f = TopCat.of_hom
+                    (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                  unfold Set TopCat-carrier in
+                    IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                      ⦃cY = TopCat.carrier-coded
+                        {s = record {
+                          carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                          str = TopCat-str a₁;
+                        }}⦄
+                      ⦃tX = _⦄ ⦃tY = _⦄
+                      (is_open_embedding {X = a₁} a₂))).obj
+              (Opposite.cast_opens_subtype a₅).unop) ᵒᵖ₀))
+      → ((sheaf_to_presheaf
+              (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+              catα).obj
+            a₃).obj
+          ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+              ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+              (IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                        str = TopCat-str a₁;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a₁} a₂))).obj
+            a₄)
+        ⟶⟨ catα ⟩
+          ((sheaf_to_presheaf
+                (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+                catα).obj
+              a₃).obj
+            ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+                ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+                (IsOpenMap.functor
+                  {f = TopCat.of_hom
+                    (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                  unfold Set TopCat-carrier in
+                    IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                      ⦃cY = TopCat.carrier-coded
+                        {s = record {
+                          carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                          str = TopCat-str a₁;
+                        }}⦄
+                      ⦃tX = _⦄ ⦃tY = _⦄
+                      (is_open_embedding {X = a₁} a₂))).obj
+              a₅)
+  unfolding Set TopCat-carrier
+  sheaf_restrict-obj-obj-map-cast x = x
+
+  pub sheaf_restrict-obj-obj-map {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X₁ : TopCat {μ}} (U : Opens (↥₁ X₁))
+      (X₂ : Sheaf (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X₁))) 𝒞)
+      {X₃ Y : (Opens (↥₁ (TopCat.of ⟨ ↥ U ⟩))) ᵒᵖ} (f : X₃ ⟶ₛ Y)
+      → sheaf_restrict-obj-obj-map-cast_presheaf_hom {a₃ = X₂} {a₄ = X₃} {a₅ = Y} (
+          (ObjectProperty.FullSubcategory.cast_is_sheaf {α = C}
+            ((sheaf_restrict 𝒞 U).obj (Sheaf.cast_of X₂))).obj
+          $₁ f)
+        ≡ sheaf_restrict-obj-obj-map-cast {a₃ = X₂} {a₄ = X₃} {a₅ = Y} (
+            (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of X₂).obj
+            $₁ sheaf_restrict-obj-obj-map-cast_op_obj {c = X₃} {d = Y} (
+                (Functor.cast_opens_functor {b = U} (
+                    IsOpenMap.functor
+                      {f = TopCat.of_hom
+                        (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                      unfold Set TopCat-carrier in
+                        IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                          ⦃cY = TopCat.carrier-coded
+                            {s = record {
+                              carrier = ⟨◌⟩ (↥₁ X₁) ⦃c = TopCat.carrier-coded {s = X₁}⦄;
+                              str = TopCat-str X₁;
+                            }}⦄
+                          ⦃tX = _⦄ ⦃tY = _⦄
+                          (is_open_embedding {X = X₁} U))
+                  $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ (sheaf_restrict-obj-obj-map-cast_op_hom f)) ᵒᵖ₁))
+  unfolding Set Set.Unwrapᵖ Sheaf.cast_of TopCat-carrier
+  sheaf_restrict-obj-obj-map U X₂ f = refl
+
+pub mod InducedCategory where
+  pub mod Hom where
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : TopCat {μ}}
+        {b : Opens (↥₁ a)} where
+      unfoldable abbrev pub cast_hom_sheaf_restrict :
+          {c d : Sheaf
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            catα}
+          (x : ((Opens.sheaf_restrict catα b).obj (Sheaf.cast_of c)).obj
+            ⟹ ((Opens.sheaf_restrict catα b).obj (Sheaf.cast_of d)).obj)
+          → (sheaf_to_presheaf
+                  (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+                  catα
+                ⋙ (Functor.whiskering_left
+                      (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                      (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                      catα).obj
+                    (Functor.op (
+                      IsOpenMap.functor
+                        {f = TopCat.of_hom (record {
+                          to_fun = λ a. a.0;
+                          continuous_to_fun' = continuous-Subtype-val;
+                        })}
+                        unfold Set TopCat-carrier in
+                          IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                            ⦃cY = TopCat.carrier-coded
+                              {s = record {
+                                carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                str = TopCat-str a;
+                              }}⦄
+                            ⦃tX = _⦄ ⦃tY = _⦄
+                            (Opens.is_open_embedding {X = a} b)))).obj
+              c
+            ⟹ (sheaf_to_presheaf
+                    (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology
+                        (↥₁ a)))
+                    catα
+                  ⋙ (Functor.whiskering_left
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        catα).obj
+                      (Functor.op (
+                        IsOpenMap.functor
+                          {f = TopCat.of_hom (record {
+                            to_fun = λ a. a.0;
+                            continuous_to_fun' = continuous-Subtype-val;
+                          })}
+                          unfold Set TopCat-carrier in
+                            IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                              ⦃cY = TopCat.carrier-coded
+                                {s = record {
+                                  carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                  str = TopCat-str a;
+                                }}⦄
+                              ⦃tX = _⦄ ⦃tY = _⦄
+                              (Opens.is_open_embedding {X = a} b)))).obj
+                d
+      unfolding Set TopCat-carrier
+      cast_hom_sheaf_restrict x = x
+
+      pub via_hom-obj-IsSheaf :
+          {c : Sheaf
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            catα}
+          → Presheaf.IsSheaf
+              (GrothendieckTopology.cast_opens_of_space (Opens.grothendieck_topology (↥ b)))
+              ((sheaf_to_presheaf
+                    (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology
+                        (↥₁ a)))
+                    catα
+                  ⋙ (Functor.whiskering_left
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        catα).obj
+                      (Functor.op (
+                        IsOpenMap.functor
+                          {f = TopCat.of_hom (record {
+                            to_fun = λ a. a.0;
+                            continuous_to_fun' = continuous-Subtype-val;
+                          })}
+                          unfold Set TopCat-carrier in
+                            IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                              ⦃cY = TopCat.carrier-coded
+                                {s = record {
+                                  carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                  str = TopCat-str a;
+                                }}⦄
+                              ⦃tX = _⦄ ⦃tY = _⦄
+                              (Opens.is_open_embedding {X = a} b)))).obj
+                c)
+      via_hom-obj-IsSheaf {c} =
+          Functor.op-comp-IsSheaf
+            (IsOpenMap.functor (
+              IsOpenEmbedding.is_open_map
+                unfold Set TopCat-carrier in Opens.is_open_embedding {X = a} b))
+            (GrothendieckTopology.cast_opens_of_space (Opens.grothendieck_topology (↥ b)))
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            ⦃conF = unfold Set TopCat-carrier in
+              IsOpenEmbedding.functor-IsContinuous
+                {X = record {
+                  carrier =
+                      ⟨◌⟩
+                        (↥◌
+                          ⦃d = Opens.set_like-sort ⦃cα = TopCat.carrier-coded {s = a}⦄
+                            ⦃tα = TopCat-str a⦄⦄
+                          b)
+                        ⦃c = Subtype.coded ⦃cα = TopCat.carrier-coded {s = a}⦄⦄;
+                  str =
+                      Subtype.topological_space ⦃cX = TopCat.carrier-coded {s = a}⦄
+                        ⦃t = TopCat-str a⦄;
+                }}
+                {Y = record {
+                  carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                  str = TopCat-str a;
+                }}
+                (Opens.is_open_embedding {X = a} b)⦄
+            c
+
+      pub via_hom-restrict-IsSheaf :
+          {d : Sheaf
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            catα}
+          → Presheaf.IsSheaf
+              (GrothendieckTopology.cast_opens_of_space (Opens.grothendieck_topology (↥ b)))
+              ((sheaf_to_presheaf
+                    (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology
+                        (↥₁ a)))
+                    catα
+                  ⋙ (Functor.whiskering_left
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                        catα).obj
+                      (Functor.op (
+                        IsOpenMap.functor
+                          {f = TopCat.of_hom (record {
+                            to_fun = λ a. a.0;
+                            continuous_to_fun' = continuous-Subtype-val;
+                          })}
+                          unfold Set TopCat-carrier in
+                            IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                              ⦃cY = TopCat.carrier-coded
+                                {s = record {
+                                  carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                  str = TopCat-str a;
+                                }}⦄
+                              ⦃tX = _⦄ ⦃tY = _⦄
+                              (Opens.is_open_embedding {X = a} b)))).obj
+                d)
+      via_hom-restrict-IsSheaf {d} =
+          let X = TopCat.of ⟨ ↥ b ⟩ in
+          Functor.op-comp-IsSheaf_of_IsSheaf
+            (IsOpenMap.functor
+              unfold Set TopCat-carrier in
+                IsOpenEmbedding.is_open_map ⦃cX = _⦄ ⦃cY = a.carrier.coded⦄ ⦃tX = _⦄ ⦃tY = _⦄
+                  (Opens.is_open_embedding {X = a} b))
+            (GrothendieckTopology.cast_opens_of_space (Opens.grothendieck_topology (↥ b)))
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            ⦃conF = unfold Set TopCat-carrier in
+              IsOpenEmbedding.functor-IsContinuous {X = X} {Y = a}
+                (Opens.is_open_embedding {X = a} b)⦄
+            d.obj d.property'
+
+      abbrev pub via_hom :
+          {c d : Sheaf
+            (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology (↥₁ a)))
+            catα}
+          (x : ((Sheafᶜ (Opens.grothendieck_topology (↥ b)) catα).Hom
+            ((Opens.sheaf_restrict catα b).obj (Sheaf.cast_of c))
+            ((Opens.sheaf_restrict catα b).obj (Sheaf.cast_of d))).carrier)
+          → Hom'
+              (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ ⥤ᶜ catα)
+              {F = λ a. a.obj}
+              (ObjectProperty.FullSubcategory.mk {ℓ ⊔ κ ⊔ μ, κ ⊔ μ}
+                {P = Presheaf.IsSheafᵖ (GrothendieckTopology.cast_opens_of_space (
+                  Opens.grothendieck_topology (↥ b)))}
+                ((sheaf_to_presheaf
+                      (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology
+                          (↥₁ a)))
+                      catα
+                    ⋙ (Functor.whiskering_left
+                          (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                          (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                          catα).obj
+                        (Functor.op (
+                          IsOpenMap.functor
+                            {f = TopCat.of_hom (record {
+                              to_fun = λ a. a.0;
+                              continuous_to_fun' = continuous-Subtype-val;
+                            })}
+                            unfold Set TopCat-carrier in
+                              IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                                ⦃cY = TopCat.carrier-coded
+                                  {s = record {
+                                    carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                    str = TopCat-str a;
+                                  }}⦄
+                                ⦃tX = _⦄ ⦃tY = _⦄
+                                (Opens.is_open_embedding {X = a} b)))).obj
+                  c)
+                (via_hom-obj-IsSheaf {c = c}))
+              (record {
+                obj =
+                    (sheaf_to_presheaf
+                          (GrothendieckTopology.cast_opens_top_cat_of (Opens.grothendieck_topology
+                              (↥₁ a)))
+                          catα
+                        ⋙ (Functor.whiskering_left
+                              (⌜ Opens (↥₁ (TopCat.of ⟨ ↥ b ⟩)) ⌝ₛ ᵒᵖᶜ)
+                              (⌜ Opens (↥₁ (TopCat.of ⟨ ↥₁ a ⟩)) ⌝ₛ ᵒᵖᶜ)
+                              catα).obj
+                            (Functor.op (
+                              IsOpenMap.functor
+                                {f = TopCat.of_hom (record {
+                                  to_fun = λ a. a.0;
+                                  continuous_to_fun' = continuous-Subtype-val;
+                                })}
+                                unfold Set TopCat-carrier in
+                                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                                    ⦃cY = TopCat.carrier-coded
+                                      {s = record {
+                                        carrier = ⟨◌⟩ (↥₁ a) ⦃c = TopCat.carrier-coded {s = a}⦄;
+                                        str = TopCat-str a;
+                                      }}⦄
+                                    ⦃tX = _⦄ ⦃tY = _⦄
+                                    (Opens.is_open_embedding {X = a} b)))).obj
+                      d;
+                property' = via_hom-restrict-IsSheaf {d = d};
+              })
+      via_hom x = record { hom = cast_hom_sheaf_restrict x.hom }
+
+pub mod Opens where
+  unfoldable abbrev pub sheaf_restrict-map-hom-app-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : TopCat {μ}} {a₂ : Opens (↥₁ a₁)}
+      {a₃ a₄ : Sheaf
+        (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+        catα}
+      {a₅ : (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩))) ᵒᵖ}
+      (x : (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of a₃).obj.obj (
+          ((Functor.cast_opens_functor {b = a₂} (
+              IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                        str = TopCat-str a₁;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a₁} a₂))).obj
+            (Opposite.cast_opens_subtype a₅).unop) ᵒᵖ₀)
+        ⟶⟨ catα ⟩
+          (ObjectProperty.FullSubcategory.cast_sheaf_top_cat_of a₄).obj.obj (
+            ((Functor.cast_opens_functor {b = a₂} (
+                IsOpenMap.functor
+                  {f = TopCat.of_hom
+                    (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                  unfold Set TopCat-carrier in
+                    IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                      ⦃cY = TopCat.carrier-coded
+                        {s = record {
+                          carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                          str = TopCat-str a₁;
+                        }}⦄
+                      ⦃tX = _⦄ ⦃tY = _⦄
+                      (is_open_embedding {X = a₁} a₂))).obj
+              (Opposite.cast_opens_subtype a₅).unop) ᵒᵖ₀))
+      → ((sheaf_to_presheaf
+              (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+              catα).obj
+            a₃).obj
+          ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+              ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+              (IsOpenMap.functor
+                {f = TopCat.of_hom
+                  (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                unfold Set TopCat-carrier in
+                  IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                    ⦃cY = TopCat.carrier-coded
+                      {s = record {
+                        carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                        str = TopCat-str a₁;
+                      }}⦄
+                    ⦃tX = _⦄ ⦃tY = _⦄
+                    (is_open_embedding {X = a₁} a₂))).obj
+            a₅)
+        ⟶⟨ catα ⟩
+          ((sheaf_to_presheaf
+                (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ a₁)))
+                catα).obj
+              a₄).obj
+            ((Functor.op ⦃𝒞 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥ a₂ ⟩)))⦄
+                ⦃𝒟 = Preorder.small_category (Opens (↥₁ (TopCat.of ⟨ ↥₁ a₁ ⟩)))⦄
+                (IsOpenMap.functor
+                  {f = TopCat.of_hom
+                    (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                  unfold Set TopCat-carrier in
+                    IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                      ⦃cY = TopCat.carrier-coded
+                        {s = record {
+                          carrier = ⟨◌⟩ (↥₁ a₁) ⦃c = TopCat.carrier-coded {s = a₁}⦄;
+                          str = TopCat-str a₁;
+                        }}⦄
+                      ⦃tX = _⦄ ⦃tY = _⦄
+                      (is_open_embedding {X = a₁} a₂))).obj
+              a₅)
+  unfolding Set TopCat-carrier
+  sheaf_restrict-map-hom-app-cast x = x
+
+  pub sheaf_restrict-map-hom-app {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X₁ : TopCat {μ}} (U : Opens (↥₁ X₁))
+      {X₂ Y : Sheaf (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X₁))) 𝒞}
+      (f : X₂
+        ⟶⟨ Sheafᶜ (GrothendieckTopology.cast_opens_top_cat_of (grothendieck_topology (↥₁ X₁))) 𝒞 ⟩
+          Y)
+      (X₃ : (Opens (↥₁ (TopCat.of ⟨ ↥ U ⟩))) ᵒᵖ)
+      → (⇓
+            (InducedCategory.Hom.via_hom ⦃catα = 𝒞⦄ {b = U} {c = X₂} {d = Y}
+              (⇓ (sheaf_restrict 𝒞 U $₁ sheaf_restrict-map-hom-app-cast_sheaf_hom f))).hom).app
+          X₃
+        ≡ sheaf_restrict-map-hom-app-cast {a₃ = X₂} {a₄ = Y} {a₅ = X₃} (
+            (NatTrans.via_nat_trans_sheaf_restrict ⦃catα = 𝒞⦄ {b = X₂} {c = Y} (
+                ⇓
+                  (InducedCategory.Hom.via_hom_top_cat_of ⦃catα = 𝒞⦄ {b = X₂} {c = Y}
+                    (⇓ f)).hom)).app
+              (((Functor.cast_opens_functor {b = U} (
+                  IsOpenMap.functor
+                    {f = TopCat.of_hom
+                      (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val })}
+                    unfold Set TopCat-carrier in
+                      IsOpenEmbedding.is_open_map ⦃cX = _⦄
+                        ⦃cY = TopCat.carrier-coded
+                          {s = record {
+                            carrier = ⟨◌⟩ (↥₁ X₁) ⦃c = TopCat.carrier-coded {s = X₁}⦄;
+                            str = TopCat-str X₁;
+                          }}⦄
+                        ⦃tX = _⦄ ⦃tY = _⦄
+                        (is_open_embedding {X = X₁} U))).obj
+                (Opposite.cast_opens_subtype X₃).unop) ᵒᵖ₀))
+  unfolding Sheaf.cast_of
+  sheaf_restrict-map-hom-app U f X₃ = refl
+
+instance pub representably_flat_opens_carrier_map {ℓ} :
+    {X Y : TopCat {ℓ}} (f : X ⟶ Y) → RepresentablyFlat (Opens.map f)
+unfolding DFunLike.coe OrderHom.of_class Set Set.inter Set.univ SetLike.coe TopCat.Hom.frame_hom
+    ◌∈ᵖ◌
+representably_flat_opens_carrier_map f = RepresentablyFlat.mk λ U.
+    IsCofiltered.mk
+      ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.mk
+        (λ V W.
+          in_ex
+            (record {
+              left = Discrete.mk PUnit.unit;
+              right = V.right ⊓ W.right;
+              hom = hom_of_le (le-inf (Quiver.Hom-le V.hom) (Quiver.Hom-le W.hom));
+            })
+            (in_ex
+              (StructuredArrow.hom_mk (hom_of_le inf-le_left) unfold CategoryStruct-comp in in_refl)
+              (in_ex
+                (StructuredArrow.hom_mk (hom_of_le inf-le_right)
+                  unfold CategoryStruct-comp in in_refl)
+                in_true)))
+        λ x _ _ _. in_ex x (
+          in_ex (𝟙ₛ x) (
+            in_eq (
+              (StructuredArrow.hom-eq_iff _ _).1
+                (out_eq ((Preorder.subsingleton_hom _ _).all_eq' _ _)))))⦄
+      ⦃nonempty = Nonempty.intro (StructuredArrow.mk {Y = ⊤} (hom_of_le le-top))⦄
+
+pub mod CompatiblePreserving where
+  pub Opens-map {ℓ κ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
+      → CompatiblePreserving {ℓ, ℓ, ℓ, ℓ, κ} (Opens.grothendieck_topology (↥₁ X)) (Opens.map f)
+  Opens-map f = search compatible_preserving_of_flat
+
+pub mod CoverPreserving where
+  pub Opens-map {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
+      → CoverPreserving
+          (Opens.grothendieck_topology (↥₁ Y))
+          (Opens.grothendieck_topology (↥₁ X))
+          (Opens.map f)
+  unfolding DFunLike.coe Opens.grothendieck_topology OrderHom.of_class Presieve.functor_pushforward
+      Set SetLike.coe Sieve.functor_pushforward TopCat.Hom.frame_hom ◌∈ᵖ◌
+  Opens-map f = mk λ U S hS. in_all₂ λ x hx. obtain (out_ex (hS ⬝ ⟦ f ⟧ x ⬝ hx)) λ V h.
+      obtain (out_ex h) λ i k. in_ex ((Opens.map f).obj V) (
+        in_ex (Opens.map f $₁ i) (
+          in_and
+            (in_ex V (
+              in_ex i
+                (in_ex (𝟙ₛ ((Opens.map f).obj V)) (in_and (k ⬝₀) (in_eq (Subsingleton.elim _ _))))))
+            (k ⬝₁)))
+
+instance pub is_continuous_opens_map {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
+    → Functor.IsContinuous
+        (Opens.map f)
+        (Opens.grothendieck_topology (↥₁ Y))
+        (Opens.grothendieck_topology (↥₁ X))
+is_continuous_opens_map f =
+    Functor.IsContinuous.of_CoverPreserving (CompatiblePreserving.Opens-map f)
+      (CoverPreserving.Opens-map f)
+
+pub mod TopCat where
   pub mod Sheaf where
-    pub inter_union_pullback_cone_lift-Nonempty-IsLimit {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} (F : Sheaf 𝒞 X)
-        (U V : Opens (↥₁ X))
-        → Nonempty (IsLimit (
-            Functor.map_cone (presheaf F) (
-              Cocone.op (
-                CategoryTheory.Pairwise.cocone λ (j : ULift {μ, 0} WalkingPair).
-                  elim j.lower as (λ _. Opens (↥₁ X)) [
-                    | WalkingPair.left ↦ U
-                    | WalkingPair.right ↦ V
-                  ]))))
-    unfolding Presheaf.IsSheafᵖ
-    inter_union_pullback_cone_lift-Nonempty-IsLimit F U V =
-        Presheaf.IsSheafPairwiseIntersections.unfold
-          ((Presheaf.IsSheaf.iff_IsSheafPairwiseIntersections (presheaf F)).0 F.property')
-          ⟨ ULift WalkingPair ⟩ λ j. WalkingPair.cases_on j.lower U V
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {μ} {X : TopCat {μ}} (F : Sheaf 𝒞 X) where
+        -- The empty component of a sheaf is terminal.
+        unfoldable pub is_terminal_of_empty : IsTerminal 𝒞 (F.obj.obj (⊥ₒ ᵒᵖ₀))
+        unfolding DFunLike.coe Opens.grothendieck_topology Set SetLike.coe ◌∈ᵖ◌
+        is_terminal_of_empty =
+            mathlib.CategoryTheory.Sites.Sheaf.Sheaf.is_terminal_of_bot_cover F ⊥ₒ
+              (in_all₂ λ _ h. absurd (out_false h))
 
-    mod _ {ℓ} {X : TopCat {ℓ}} (U V : Opens (↥₁ X)) (a : ULift {ℓ, 0} WalkingPair) where
-      pub inter_union_pullback_cone_lift-inf_elim_le_left :
-          U ⊓ (elim a.lower as (λ _. Opens (↥₁ X)) [ WalkingPair.left ↦ U | WalkingPair.right ↦ V ])
-          ≤ U
-      inter_union_pullback_cone_lift-inf_elim_le_left = inf-le_left
+        -- A variant of `is_terminal_of_empty`.
+        unfoldable pub is_terminal_of_eq_empty :
+            {U : Opens (↥₁ X)} (h : U ≐ ⊥ₒ) → IsTerminal 𝒞 (F.obj.obj (U ᵒᵖ₀))
+        is_terminal_of_eq_empty h =
+            Eq.mpr (in_eq (ap (λ (X : C). ⟨ IsTerminal 𝒞 X ⟩) (rw (out_eq h)))) is_terminal_of_empty
 
-      pub inter_union_pullback_cone_lift-inf_elim_le_right :
-          V ⊓ (elim a.lower as (λ _. Opens (↥₁ X)) [ WalkingPair.left ↦ U | WalkingPair.right ↦ V ])
-          ≤ V
-      inter_union_pullback_cone_lift-inf_elim_le_right = inf-le_left
+      mod _ {μ ν} {ι : Type ν} ⦃cι : Coded ι⦄ {X : TopCat {μ}} {B : ι → Opens (↥₁ X)} where
+        mod _ (F : Presheaf 𝒞 X) (F' : Sheaf 𝒞 X) (h : Opens.IsBasis (Set.range B)) where
+          -- If a family `B` of open sets forms a basis of the topology on `X`, and if `F'`
+          -- is a sheaf on `X`, then a homomorphism between a presheaf `F` on `X` and `F'`
+          -- is equivalent to a homomorphism between their restrictions to the indexing type
+          -- `ι` of `B`, with the induced category structure on `ι`.
+          unfoldable pub restrict_hom_equiv_hom :
+              let instance iB = InducedCategory.category {ν, μ, μ} {F = B} in
+              Functor.op (induced_functor ⌜ Opens (↥₁ X) ⌝ₛ B) ⋙ F
+                ⟹ Functor.op (induced_functor ⌜ Opens (↥₁ X) ⌝ₛ B) ⋙ F'.obj
+              ≃ F ⟶⟨ Presheafᶜ 𝒞 X ⟩ F'.obj
+          restrict_hom_equiv_hom =
+              Functor.IsCoverDense.restrict_hom_equiv_hom (InducedCategory.category {F = B})
+                ⌜ Opens (↥₁ X) ⌝ₛ 𝒞 ⦃cdGK = Opens-IsCoverDense-induced_functor h⦄ {ℱ' = F'}
 
-    pub inter_union_pullback_cone_lift-naturality {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {X : TopCat} (F : Sheaf 𝒞 X)
-        (U V : Opens (TopCat-carrier X))
-        (s : let opens₁ = Opens (TopCat-carrier X) in
-          let op₁ = Opposite.op {α = opens₁} U in
-          let op₂ = Opposite.op {α = opens₁} V in
-          let s₂ = Lattice.to_semilattice_inf {α = opens₁} in
-          let min₁ = (SemilatticeInf.to_min {α = opens₁}).min U V in
-          let op₃ = Opposite.op {α = opens₁} min₁ in
-          PullbackCone
-            (F.obj.map op₁ op₃
-              let to_preorder₁ = (Opens.partial_order {α = TopCat-carrier X}).to_preorder in
-                Quiver.Hom-op (hom_of_le (inter_union_pullback_cone-inf-le_left U V)))
-            (F.obj.map op₂ op₃
-              let to_preorder₁ = s₂.to_preorder in
-                Quiver.Hom-op (hom_of_le (inter_union_pullback_cone-inf-le_right U V))))
-        → let u_lift₁ = ULift WalkingPair in
-          let pairwise₁ = CategoryTheory.Pairwise u_lift₁ in
-          let opposite₁ = Opposite pairwise₁ in
-          let opposite₂ = Category.opposite in
-          (X' Y : opposite₁) (f : Quiver-Hom opposite₂.to_quiver X' Y)
-          → El
-              let hom₁ = Quiver-Hom in
-                let s₂ = 𝒞.to_category_struct in
-                let to_quiver₁ = s₂.to_quiver in
-                let obj₁ = (Functor.const {μ, μ, ℓ, κ} opposite₂ 𝒞).obj s.pt in
-                let obj₂ = obj₁.obj in
-                let obj₃ = obj₂ X' in
-                let carrier₁ = TopCat-carrier X in
-                let opens₁ = Opens carrier₁ in
-                let op₁ = Functor.op (
-                  CategoryTheory.Pairwise.diagram {ι = u_lift₁} {α = opens₁}
-                    λ j. WalkingPair.cases_on j.lower U V) in
-                let comp₁ = Functor.comp op₁ (presheaf F) in
-                let obj₄ = comp₁.obj in
-                let obj₅ = obj₄ Y in
-                let op₂ = Opposite.op in
-                let at₁ = CategoryTheory.Pairwise.single-at {ι = u_lift₁} in
-                let up₁ = ULift.up {α = WalkingPair} in
-                let op₃ = Opposite.op {α = opens₁} in
-                let op₄ = op₃ U in
-                let op₅ = op₃ V in
-                let min₁ = (SemilatticeInf.to_min {α = opens₁}).min U V in
-                let map₁ = F.obj.map in
-                let fst₁ = PullbackCone.fst s in
-                let snd₁ = PullbackCone.snd s in
-                let at₂ = CategoryTheory.Pairwise.pair-at {ι = u_lift₁} in
-                let up₂ = up₁ WalkingPair.left in
-                let obj₉ = op₁.obj in
-                let min₂ = (SemilatticeInf.to_min {α = opens₁}).min in
-                let h₁ = inter_union_pullback_cone_lift-inf_elim_le_left in
-                let up₃ = up₁ WalkingPair.right in
-                let h₂ = inter_union_pullback_cone_lift-inf_elim_le_right in
-                Eqᵖ
-                  (hom₁ to_quiver₁ obj₃ obj₅)
-                  (CategoryStruct-comp (obj₁.map X' Y f) (
-                    Opposite.cases_on {motive = λ x. hom₁ to_quiver₁ (obj₂ x) (obj₄ x)} Y λ unop.
-                      CategoryTheory.Pairwise.cases_on {ι = u_lift₁}
-                        {motive = λ x. let op₇ = op₂ x in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                        unop
-                        (λ a.
-                          ULift.cases_on {α = WalkingPair}
-                            {motive = λ x.
-                              let op₇ = op₂ (at₁ x) in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                            a
-                            λ down.
-                              WalkingPair.cases_on
-                                {motive = λ x.
-                                  let op₇ = op₂ (at₁ (up₁ x)) in
-                                  hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                                down fst₁ snd₁)
-                        λ a a'.
-                          ULift.cases_on {α = WalkingPair}
-                            {motive = λ x.
-                              let op₇ = op₂ (at₂ x a') in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                            a
-                            λ down.
-                              let cases_on₁ = WalkingPair.cases_on a'.lower U V in
-                              WalkingPair.cases_on
-                                {motive = λ x.
-                                  let op₇ = op₂ (at₂ (up₁ x) a') in
-                                  hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                                down
-                                (let op₇ = op₂ (at₂ up₂ a') in
-                                  CategoryStruct-comp fst₁ (
-                                    map₁ op₄
-                                      (obj₉ op₇)
-                                      let min₃ = min₂ U cases_on₁ in
-                                        Quiver.Hom-op (hom_of_le (h₁ U V a'))))
-                                let op₇ = op₂ (at₂ up₃ a') in
-                                  CategoryStruct-comp snd₁ (
-                                    map₁ op₅
-                                      (obj₉ op₇)
-                                      let min₃ = min₂ V cases_on₁ in
-                                        Quiver.Hom-op (hom_of_le (h₂ U V a')))))
-                  (CategoryStruct-comp
-                    (Opposite.cases_on {motive = λ x. hom₁ to_quiver₁ (obj₂ x) (obj₄ x)} X' λ unop.
-                      CategoryTheory.Pairwise.cases_on {ι = u_lift₁}
-                        {motive = λ x. let op₇ = op₂ x in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                        unop
-                        (λ a.
-                          ULift.cases_on {α = WalkingPair}
-                            {motive = λ x.
-                              let op₇ = op₂ (at₁ x) in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                            a
-                            λ down.
-                              WalkingPair.cases_on
-                                {motive = λ x.
-                                  let op₇ = op₂ (at₁ (up₁ x)) in
-                                  hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                                down fst₁ snd₁)
-                        λ a a'.
-                          ULift.cases_on {α = WalkingPair}
-                            {motive = λ x.
-                              let op₇ = op₂ (at₂ x a') in hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                            a
-                            λ down.
-                              let cases_on₁ = WalkingPair.cases_on a'.lower U V in
-                              WalkingPair.cases_on
-                                {motive = λ x.
-                                  let op₇ = op₂ (at₂ (up₁ x) a') in
-                                  hom₁ to_quiver₁ (obj₂ op₇) (obj₄ op₇)}
-                                down
-                                (let op₇ = op₂ (at₂ up₂ a') in
-                                  CategoryStruct-comp fst₁ (
-                                    map₁ op₄
-                                      (obj₉ op₇)
-                                      let min₃ = min₂ U cases_on₁ in
-                                        Quiver.Hom-op (hom_of_le (h₁ U V a'))))
-                                let op₇ = op₂ (at₂ up₃ a') in
-                                  CategoryStruct-comp snd₁ (
-                                    map₁ op₅
-                                      (obj₉ op₇)
-                                      let min₃ = min₂ V cases_on₁ in
-                                        Quiver.Hom-op (hom_of_le (h₂ U V a'))))
-                    (comp₁.map X' Y f))
-    unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Pairwise.diagram_map
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.id_single (record { lower = WalkingPair.left });
-              };
-            };
-          }) =
-        let m = PullbackCone.fst s in
-        in_eq (
-          Category.id-comp m ∙ sym (ap (m ≫◌) (Functor.map-id (presheaf F) _) ∙ Category.comp-id m))
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.id_single (record { lower = WalkingPair.right });
-              };
-            };
-          }) =
-        let m = PullbackCone.snd s in
-        in_eq (
-          Category.id-comp m ∙ sym (ap (m ≫◌) (Functor.map-id (presheaf F) _) ∙ Category.comp-id m))
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.id_pair (record { lower = WalkingPair.left }) j;
-              };
-            };
-          }) =
-        let m =
-          PullbackCone.fst s
-          ≫ (F.obj
-              $₁ (Quiver.Hom-op (hom_of_le
-                    (inter_union_pullback_cone_lift-inf_elim_le_left U V j)))) in
-        in_eq (
-          Category.id-comp m ∙ sym (ap (m ≫◌) (Functor.map-id (presheaf F) _) ∙ Category.comp-id m))
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.id_pair (record { lower = WalkingPair.right }) j;
-              };
-            };
-          }) =
-        let m =
-          PullbackCone.snd s
-          ≫ (F.obj
-              $₁ (Quiver.Hom-op (hom_of_le
-                    (inter_union_pullback_cone_lift-inf_elim_le_right U V j)))) in
-        in_eq (
-          Category.id-comp m ∙ sym (ap (m ≫◌) (Functor.map-id (presheaf F) _) ∙ Category.comp-id m))
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.left (record { lower = WalkingPair.left }) _;
-              };
-            };
-          }) =
-        in_eq (Category.id-comp _)
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out = CategoryTheory-Pairwise-Hom.left (record { lower = WalkingPair.right }) _;
-              };
-            };
-          }) =
-        in_eq (Category.id-comp _)
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out =
-                    CategoryTheory-Pairwise-Hom.right
-                      (record { lower = WalkingPair.left })
-                      (record { lower = WalkingPair.left });
-              };
-            };
-          }) =
-        in_eq (Category.id-comp _)
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out =
-                    CategoryTheory-Pairwise-Hom.right
-                      (record { lower = WalkingPair.right })
-                      (record { lower = WalkingPair.right });
-              };
-            };
-          }) =
-        in_eq (Category.id-comp _)
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out =
-                    CategoryTheory-Pairwise-Hom.right
-                      (record { lower = WalkingPair.left })
-                      (record { lower = WalkingPair.right });
-              };
-            };
-          }) =
-        in_eq (Category.id-comp _ ∙ PullbackCone.condition s)
-    inter_union_pullback_cone_lift-naturality F U V s _ _
-          (record {
-            out = record {
-              unop = record {
-                out =
-                    CategoryTheory-Pairwise-Hom.right
-                      (record { lower = WalkingPair.right })
-                      (record { lower = WalkingPair.left });
-              };
-            };
-          }) =
-        let g = PullbackCone.snd s in
-        let f = PullbackCone.fst s in
-        let G = F.obj in
-        let a₁ = Quiver.Hom-op (hom_of_le (inter_union_pullback_cone-inf-le_right U V)) in
-        let b₁ = Quiver.Hom-op (hom_of_le (inter_union_pullback_cone-inf-le_left U V)) in
-        let e : V ⊓ U ≤ U ⊓ V = rw (inf_comm V U) (le_refl _) in
-        let c = Quiver.Hom-op (hom_of_le e) in
-        in_eq (
-          Category.id-comp (g ≫ (G $₁ (a₁ ≫ c)))
-          ∙ ap (g ≫◌) (Functor.map-comp G a₁ c)
-          ∙ sym (Category.assoc g (G $₁ a₁) (G $₁ c))
-          ∙ ap (◌≫ (G $₁ c)) (sym (PullbackCone.condition s))
-          ∙ Category.assoc f (G $₁ b₁) (G $₁ c)
-          ∙ sym (ap (f ≫◌) (Functor.map-comp G b₁ c)))
+          pub extend-hom-app :
+              (α : let instance iB = InducedCategory.category {ν, μ, μ} {F = B} in
+                Functor.op (induced_functor ⌜ Opens (↥₁ X) ⌝ₛ B) ⋙ F
+                ⟹ Functor.op (induced_functor ⌜ Opens (↥₁ X) ⌝ₛ B) ⋙ F'.obj)
+              (i : ι)
+              → (⇓ (⟦ restrict_hom_equiv_hom ⟧ α)).app ((B i) ᵒᵖ₀)
+                ≡ (⇓ α).app ((InducedCategory.wrap i) ᵒᵖ₀)
+          unfolding Functor.IsCoverDense.restrict_hom_equiv_hom restrict_hom_equiv_hom
+          extend-hom-app α i =
+              let e = restrict_hom_equiv_hom in
+              subst (λ x. (⇓ (⟦ e ⟧ α)).app (B i ᵒᵖ₀) ≡ (⇓ x).app ((InducedCategory.wrap i) ᵒᵖ₀))
+                (out_eq (Equiv.left_inv e ⬝ α)) unfold DFunLike.coe in refl
 
-    -- (Implementation).
-    -- Every cone over F(U) ⟶ F(U ⊓ V) and F(V) ⟶ F(U ⊓ V) factors through F(U ⊔ V).
-    unfoldable pub inter_union_pullback_cone_lift {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}} (F : Sheaf 𝒞 X)
-        (U V : Opens (↥₁ X))
-        (s : PullbackCone
-          (F.obj $₁ (hom_of_le (inf-le_left {a = U} {b = V})) ᵒᵖ₁)
-          (F.obj $₁ (hom_of_le inf-le_right) ᵒᵖ₁))
-        → s.pt ⟶⟨ 𝒞 ⟩ F.obj.obj ((U ⊔ V) ᵒᵖ₀)
-    inter_union_pullback_cone_lift ⦃𝒞⦄ {X} F U V s =
-        (Nonempty.some (inter_union_pullback_cone_lift-Nonempty-IsLimit F U V)).lift (record {
-          pt = s.pt;
-          π = ⇑ (
-              NatTrans.mk (λ j. app j.unop)
-                (in_all₃ λ X' Y f. inter_union_pullback_cone_lift-naturality F U V s X' Y f));
-        })
-        ≫ F.obj
-          $₁ (hom_of_le
-              (sup-le (le-i_sup _ (ULift.up WalkingPair.left))
-                (le-i_sup _ (ULift.up WalkingPair.right))) ᵒᵖ₁)
-      where
-        c : WalkingPair → Opens (↥₁ X)
-        c w = WalkingPair.cases_on w U V
+          pub hom_ext :
+              {α β : F ⟶⟨ Presheafᶜ 𝒞 X ⟩ F'.obj}
+              (he : (i : ι) → (⇓ α).app ((B i) ᵒᵖ₀) ≡ (⇓ β).app ((B i) ᵒᵖ₀))
+              → α ≡ β
+          unfolding Functor.IsCoverDense.restrict_hom_equiv_hom restrict_hom_equiv_hom
+          hom_ext he =
+              let instance i = InducedCategory.category {ν, μ, μ} {F = B} in
+              Injective.unfold (Equiv.injective (Equiv.symm restrict_hom_equiv_hom)) _ _
+                (NatTrans.ext' (fun_ext λ i. unfold DFunLike.coe in he i.unop.out))
 
-        M : CategoryTheory.Pairwise (ULift {μ, 0} WalkingPair) → Type κ
-        M p =
-            s.pt
-            ⟶⟨ 𝒞 ⟩
-              (presheaf F).obj
-                (record { unop = CategoryTheory.Pairwise.diagram_obj (λ j. c j.lower) p })
+        pub IsIso-iff_IsIso-basis :
+            {F G : Sheaf 𝒞 X} (h : Opens.IsBasis (Set.range B)) {φ : F ⟶⟨ Sheafᶜ 𝒞 X ⟩ G}
+            (hi : (i : ι) → IsIso ((⇓ (⇓ φ).hom).app ((B i) ᵒᵖ₀)))
+            → IsIso φ
+        IsIso-iff_IsIso-basis h {φ} hi =
+            let instance iB = InducedCategory.category {ν, μ, μ} {F = B} in
+            let instance iB' = InducedCategory.full {ν, μ, μ} B in
+            let this = Opens-IsCoverDense-induced_functor h in
+            Functor.IsCoverDense.iso_of_restrict-iso ⦃cdGK = this⦄ φ
+              ((NatTrans.IsIso-iff_IsIso-app _).1 λ x. hi x.unop.out)
 
-        app : (p : CategoryTheory.Pairwise (ULift WalkingPair)) → M p
-        app p =
-            CategoryTheory.Pairwise.cases_on {motive = M} p
-              (λ a. ULift.cases_on {motive = λ x. M (CategoryTheory.Pairwise.single x)} a λ d.
-                WalkingPair.cases_on {motive = λ x. M (CategoryTheory.Pairwise.single (ULift.up x))}
-                  d (PullbackCone.fst s) (PullbackCone.snd s))
-              λ a b. ULift.cases_on {motive = λ x. M (CategoryTheory.Pairwise.pair x b)} a λ d.
-                WalkingPair.cases_on {motive = λ x. M (CategoryTheory.Pairwise.pair (ULift.up x) b)}
-                  d (PullbackCone.fst s ≫ F.obj $₁ (hom_of_le inf-le_left ᵒᵖ₁))
-                  (PullbackCone.snd s ≫ F.obj $₁ (hom_of_le inf-le_left ᵒᵖ₁))
+pub mod Opens where
+  pub is_continuous_comp_grothendieck_topology {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+      (F : ⌜ Opens X ⌝ₛ ⥤ ⌜ Opens Y ⌝ₛ) (G : ⌜ Opens Y ⌝ₛ ⥤ ⌜ Opens Z ⌝ₛ)
+      ⦃conF : Functor.IsContinuous F (grothendieck_topology X) (grothendieck_topology Y)⦄
+      ⦃conG : Functor.IsContinuous G (grothendieck_topology Y) (grothendieck_topology Z)⦄
+      → Functor.IsContinuous (F ⋙ G) (grothendieck_topology X) (grothendieck_topology Z)
+  is_continuous_comp_grothendieck_topology {X} {Y} {Z} F G =
+      Functor.IsContinuous.comp F G (grothendieck_topology X) (grothendieck_topology Y)
+        (grothendieck_topology Z)
 
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : TopCat {μ}}
-        (F : Sheaf 𝒞 X) (U V : Opens (↥₁ X)) where
-      pub inter_union_pullback_cone_lift_left :
-          (s : PullbackCone
-            (F.obj $₁ (hom_of_le inf-le_left) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le inf-le_right) ᵒᵖ₁))
-          → inter_union_pullback_cone_lift F U V s ≫ F.obj $₁ (hom_of_le le-sup_left) ᵒᵖ₁
-            ≡ PullbackCone.fst s
-      unfolding inter_union_pullback_cone_lift Presheaf.IsSheafᵖ
-      inter_union_pullback_cone_lift_left s =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ _) (sym (Functor.map-comp F.obj _ _))
-          ∙ IsLimit.fac
-              (Nonempty.some (
-                Presheaf.IsSheafPairwiseIntersections.unfold
-                  ((Presheaf.IsSheaf.iff_IsSheafPairwiseIntersections F.obj).0
-                    (ObjectProperty.FullSubcategory.property F))
-                  ⟨ ULift WalkingPair ⟩ λ j. WalkingPair.cases_on j.lower U V))
-              _ (Opposite.op (CategoryTheory.Pairwise.single-at (ULift.up WalkingPair.left)))
+-- ── rulesets
+pub ruleset unmarked = (Opens.is_continuous_comp_grothendieck_topology)
 
-      pub inter_union_pullback_cone_lift_right :
-          (s : PullbackCone
-            (F.obj $₁ (hom_of_le inf-le_left) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le inf-le_right) ᵒᵖ₁))
-          → inter_union_pullback_cone_lift F U V s ≫ F.obj $₁ (hom_of_le le-sup_right) ᵒᵖ₁
-            ≡ PullbackCone.snd s
-      unfolding inter_union_pullback_cone_lift Presheaf.IsSheafᵖ
-      inter_union_pullback_cone_lift_right s =
-          Category.assoc _ _ _
-          ∙ ap (◌≫◌ _) (sym (Functor.map-comp F.obj _ _))
-          ∙ IsLimit.fac
-              (Nonempty.some (
-                Presheaf.IsSheafPairwiseIntersections.unfold
-                  ((Presheaf.IsSheaf.iff_IsSheafPairwiseIntersections F.obj).0
-                    (ObjectProperty.FullSubcategory.property F))
-                  ⟨ ULift WalkingPair ⟩ λ j. WalkingPair.cases_on j.lower U V))
-              _ (Opposite.op (CategoryTheory.Pairwise.single-at (ULift.up WalkingPair.right)))
-
-      pub is_limit_pullback_cone-lift_uniq :
-          (hι : U ⊔ V
-            ≐ ⨆ λ (x : ULift {μ, 0} WalkingPair). elim x.lower as (λ _. Opens (↥₁ X)) [
-              | WalkingPair.left ↦ U
-              | WalkingPair.right ↦ V
-            ])
-          (s : PullbackCone
-            (F.obj $₁ (hom_of_le (inf-le_left {b = V})) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le inf-le_right) ᵒᵖ₁))
-          → inter_union_pullback_cone_lift F U V s
-                ≫ PullbackCone.fst (inter_union_pullback_cone F U V)
-              ≐ PullbackCone.fst s
-            × (inter_union_pullback_cone_lift F U V s
-                    ≫ PullbackCone.snd (inter_union_pullback_cone F U V)
-                  ≐ PullbackCone.snd s
-                × ((m : s.pt ⟶⟨ 𝒞 ⟩ (inter_union_pullback_cone F U V).pt)
-                    → m ≫ PullbackCone.fst (inter_union_pullback_cone F U V) ≡ PullbackCone.fst s
-                    → m ≫ PullbackCone.snd (inter_union_pullback_cone F U V) ≡ PullbackCone.snd s
-                    → m ≐ inter_union_pullback_cone_lift F U V s))
-      unfolding CategoryStruct-comp Presheaf.IsSheafᵖ
-      is_limit_pullback_cone-lift_uniq hι s =
-          let L = inter_union_pullback_cone_lift F U V s in
-          let ι = λ (x : ULift {μ, 0} WalkingPair). elim x.lower as (λ _. Opens (↥₁ X)) [
-            | WalkingPair.left ↦ U
-            | WalkingPair.right ↦ V
-          ] in
-          let c = Cocone.op (CategoryTheory.Pairwise.cocone ι) in
-          (in_eq (inter_union_pullback_cone_lift_left s),
-            (in_eq (inter_union_pullback_cone_lift_right s),
-            λ m h₁ h₂. in_eq (
-              canc k (subst (λ y. U ⊔ V ≤ y) (out_eq hι) (le_refl _)) (
-                IsLimit.hom_ext
-                  (Nonempty.some (
-                    Presheaf.IsSheafPairwiseIntersections.unfold
-                      ((Presheaf.IsSheaf.iff_IsSheafPairwiseIntersections F.obj).0
-                        (ObjectProperty.FullSubcategory.property F))
-                      ⟨ ULift {μ, 0} WalkingPair ⟩ ι))
-                  λ j.
-                    Category.assoc _ _ _
-                    ∙ ap (m ≫◌) (
-                        ap (F.obj $₁ hom_of_le k ᵒᵖ₁ ≫◌) (Functor.map_cone-π-app F.obj c j)
-                        ∙ sym (Functor.map-comp F.obj (hom_of_le k ᵒᵖ₁) _))
-                    ∙ gen m (h₁ ∙ sym (inter_union_pullback_cone_lift_left s))
-                        (h₂ ∙ sym (inter_union_pullback_cone_lift_right s)) j _
-                    ∙ ap (L ≫◌) (
-                        Functor.map-comp F.obj (hom_of_le k ᵒᵖ₁) _
-                        ∙ ap (F.obj $₁ hom_of_le k ᵒᵖ₁ ≫◌) (sym (Functor.map_cone-π-app F.obj c j)))
-                    ∙ sym (Category.assoc _ _ _)))))
-        where
-          k :
-              ⨆ (λ (x : ULift {μ, 0} WalkingPair). elim x.lower as (λ _. Opens (↥₁ X)) [
-                | WalkingPair.left ↦ U
-                | WalkingPair.right ↦ V
-              ])
-              ≤ U ⊔ V
-          k = subst (λ y. y ≤ U ⊔ V) (out_eq hι) (le_refl (U ⊔ V))
-
-          canc :
-              {A B : Opens (↥₁ X)} (p : A ≤ B) (q : B ≤ A) {a b : s.pt ⟶⟨ 𝒞 ⟩ F.obj.obj (B ᵒᵖ₀)}
-              (H : a ≫ F.obj $₁ hom_of_le p ᵒᵖ₁ ≡ b ≫ F.obj $₁ hom_of_le p ᵒᵖ₁)
-              → a ≡ b
-          canc {B} p q {a} {b} H =
-              sym (Category.comp-id a)
-              ∙ ap (a ≫◌) (
-                  sym (Functor.map-id F.obj (B ᵒᵖ₀))
-                  ∙ Functor.map-comp F.obj (hom_of_le p ᵒᵖ₁) (hom_of_le q ᵒᵖ₁))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (λ x. x ≫ F.obj $₁ hom_of_le q ᵒᵖ₁) H
-              ∙ Category.assoc _ _ _
-              ∙ ap (b ≫◌) (
-                  sym (Functor.map-comp F.obj (hom_of_le p ᵒᵖ₁) (hom_of_le q ᵒᵖ₁))
-                  ∙ Functor.map-id F.obj (B ᵒᵖ₀))
-              ∙ Category.comp-id b
-
-          g :
-              {m : s.pt ⟶⟨ 𝒞 ⟩ F.obj.obj ((U ⊔ V) ᵒᵖ₀)} {A W : Opens (↥₁ X)} {a : A ≤ U ⊔ V}
-              (e : m ≫ F.obj $₁ hom_of_le a ᵒᵖ₁
-                ≡ inter_union_pullback_cone_lift F U V s ≫ F.obj $₁ hom_of_le a ᵒᵖ₁)
-              (h : W ≤ A) (h' : W ≤ U ⊔ V)
-              → m ≫ F.obj $₁ hom_of_le h' ᵒᵖ₁
-                ≡ inter_union_pullback_cone_lift F U V s ≫ F.obj $₁ hom_of_le h' ᵒᵖ₁
-          g {m} {a} e h h' =
-              ap (m ≫◌) (Functor.map-comp F.obj (hom_of_le a ᵒᵖ₁) (hom_of_le h ᵒᵖ₁))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap (λ x. x ≫ F.obj $₁ hom_of_le h ᵒᵖ₁) e
-              ∙ Category.assoc _ _ _
-              ∙ ap (inter_union_pullback_cone_lift F U V s ≫◌)
-                  (sym (Functor.map-comp F.obj (hom_of_le a ᵒᵖ₁) (hom_of_le h ᵒᵖ₁)))
-
-          gen :
-              (m : s.pt ⟶⟨ 𝒞 ⟩ F.obj.obj ((U ⊔ V) ᵒᵖ₀))
-              (eU : m ≫ F.obj $₁ hom_of_le (le-sup_left {a = U} {b = V}) ᵒᵖ₁
-                ≡ inter_union_pullback_cone_lift F U V s
-                  ≫ F.obj $₁ hom_of_le (le-sup_left {a = U} {b = V}) ᵒᵖ₁)
-              (eV : m ≫ F.obj $₁ hom_of_le (le-sup_right {a = U} {b = V}) ᵒᵖ₁
-                ≡ inter_union_pullback_cone_lift F U V s
-                  ≫ F.obj $₁ hom_of_le (le-sup_right {a = U} {b = V}) ᵒᵖ₁)
-              (j : Opposite (CategoryTheory.Pairwise (ULift {μ, 0} WalkingPair)))
-              (h' : CategoryTheory.Pairwise.diagram_obj
-                  (λ (x : ULift {μ, 0} WalkingPair). elim x.lower as (λ _. Opens (↥₁ X)) [
-                    | WalkingPair.left ↦ U
-                    | WalkingPair.right ↦ V
-                  ])
-                  j.unop
-                ≤ U ⊔ V)
-              → m ≫ F.obj $₁ hom_of_le h' ᵒᵖ₁
-                ≡ inter_union_pullback_cone_lift F U V s ≫ F.obj $₁ hom_of_le h' ᵒᵖ₁
-          gen m eU eV
-                (record {
-                  unop = CategoryTheory.Pairwise.single (record { lower = WalkingPair.left });
-                }) =
-              g eU (le_refl U)
-          gen m eU eV
-                (record {
-                  unop = CategoryTheory.Pairwise.single (record { lower = WalkingPair.right });
-                }) =
-              g eV (le_refl V)
-          gen m eU eV
-                (record {
-                  unop = CategoryTheory.Pairwise.pair (record { lower = WalkingPair.left }) b;
-                }) =
-              g eU inf-le_left
-          gen m eU eV
-                (record {
-                  unop = CategoryTheory.Pairwise.pair (record { lower = WalkingPair.right }) b;
-                }) =
-              g eV inf-le_left
-
-      -- For a sheaf `F`, F(U ⊔ V) is the pullback of F(U) ⟶ F(U ⊓ V) and F(V) ⟶ F(U ⊓ V).
-      unfoldable pub is_limit_pullback_cone : IsLimit (inter_union_pullback_cone F U V)
-      is_limit_pullback_cone =
-          let ι : ULift WalkingPair → Opens (↥₁ X) = λ x. elim x.lower as (λ _. Opens (↥₁ X)) [
-            | WalkingPair.left ↦ U
-            | WalkingPair.right ↦ V
-          ] in
-          PullbackCone.is_limit_aux' (inter_union_pullback_cone F U V) λ s.
-            (inter_union_pullback_cone_lift F U V s,
-              enc (
-                is_limit_pullback_cone-lift_uniq
-                  (in_eq (
-                    le_antisymm
-                      (sup-le (le-i_sup ι (record { lower = WalkingPair.left }))
-                        (le-i_sup ι (record { lower = WalkingPair.right })))
-                      (i_sup-le λ i. go i.lower)))
-                  s))
-        where
-          go : (j : WalkingPair)
-              → elim j as (λ _. Opens (↥₁ X)) [ WalkingPair.left ↦ U | WalkingPair.right ↦ V ]
-                ≤ U ⊔ V
-          go WalkingPair.left = le-sup_left
-          go WalkingPair.right = le-sup_right
-
-      -- If `U, V` are disjoint, then F(U ⊔ V) = F(U) × F(V).
-      unfoldable pub is_product_of_disjoint : (h : U ⊓ V ≐ ⊥ₒ)
-          → IsLimit (
-              BinaryFan.mk
-                (F.obj $₁ (hom_of_le (le-sup_left {a = U} {b = V})) ᵒᵖ₁)
-                (F.obj $₁ (hom_of_le le-sup_right) ᵒᵖ₁))
-      is_product_of_disjoint h =
-          is_product_of_is_terminal_is_pullback
-            (F.obj $₁ (hom_of_le {x = U ⊓ V} {y = U} (inf-le_left {b = V})) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le {x = U ⊓ V} {y = V} (inf-le_right {a = U})) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le {x = U} {y = U ⊔ V} (le-sup_left {b = V})) ᵒᵖ₁)
-            (F.obj $₁ (hom_of_le {x = V} {y = U ⊔ V} (le-sup_right {a = U})) ᵒᵖ₁)
-            (is_terminal_of_eq_empty F h) is_limit_pullback_cone
-
-pub from TopCat.Presheaf.SheafCondition use
-    nonempty_structured_arrow as TopCat-Presheaf-SheafCondition-nonempty_structured_arrow,
-    final_pairwise_opens as TopCat-Presheaf-SheafCondition-final_pairwise_opens
+pub ruleset simps = (TopCat.Presheaf.covering-Presieve-eq_self, Opens.sheaf_restrict-obj-obj-obj,
+    Opens.sheaf_restrict-obj-obj-map, TopCat.Presheaf.covering_of_presieve_apply,
+    TopCat.Sheaf.extend-hom-app, Opens.sheaf_restrict-map-hom-app)

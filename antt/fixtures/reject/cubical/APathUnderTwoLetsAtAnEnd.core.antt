@@ -1,18 +1,14 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A path that is bound by a let under a let is applied to an endpoint.
+-- `λ [φ]. t` has no place for a name, and binds the proof in t under the spelling `*`: "*" in quotes means it, where
+-- bare * is the constant (docs/listing.md, "What a name means in core text"). So here "*" is the proof variable,
+-- which may stand nowhere (docs/kernel/raw-terms.md, section 2), and not the definition of that name. A reader for
+-- which the λ bound nothing would accept this. Twin:
+-- accept/cubical/ADefinitionNamedStarOutsideAProofBinder.
 
-axiom A : Type 0
+"*" : Type 1
+"*" = Type 0
 
-axiom a : A
-
-axiom b : A
-
-axiom P : A → Type 0
-
-U : Type 0
-U = {}
-
-t : P a → U
-t = λ x. let p : Path A a a = (let q : A = a in ⟨_⟩ q) in let y : P (p @ 0) = x in let z : P b = y in record {}
+t : [⊤] → Type 1
+t = λ [⊤]. "*"

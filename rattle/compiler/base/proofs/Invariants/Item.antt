@@ -2,14 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod ItemIndex {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Fixed
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.base.crate.given {𝓁} as goal
-from Rattle.std.specs.Fmt use message
-from Rattle.std.specs.Lemmas.Fmt use HasShown
+from Rattle.base.specs.Lemmas.Slots use HasFirst
+from Rattle.base.specs.Slots use filled, index_of, search_from
+use Rattle.goal_lemmas.specs.Loops as loops
+from native.List use length, take
+from std.Path use ◌≡◌
 
-abbrev pub item-impl-fmt-Display-for-ItemPath-fmt :
-    goal.item-impl-fmt-Display-for-ItemPath-fmt-given {0}
-item-impl-fmt-Display-for-ItemPath-fmt = record {
-  loop-i = λ now. HasShown message now.args.f.old now.f.old;
+abbrev pub item_index-resized : goal.item_index-resized-given {0}
+item_index-resized = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          HasFirst index-at now.slots.now now.larger
+          × (length now.larger ≡ length now.larger-initial)
+          × (filled now.larger ≤ filled (take index-at now.slots.now));
+}
+
+abbrev pub item_index-search : goal.item_index-search-given {0}
+item_index-search = record {
+  loop-attempt = λ now.
+      loops.Ranged now.attempt-initial
+        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
+        λ attempt-at.
+          index_of now.slots.now now.id
+          ≡ search_from now.slots.now now.id attempt-at (length now.slots.now - attempt-at);
 }

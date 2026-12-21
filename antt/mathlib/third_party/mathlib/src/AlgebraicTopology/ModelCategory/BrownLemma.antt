@@ -1,403 +1,544 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The factorization lemma by K. S. Brown
+-- # Categories with classes of fibrations, cofibrations, weak equivalences
 --
--- In a model category, any morphism `f : X ⟶ Y` between
--- cofibrant objects can be factored as `i ≫ p`
--- with `i` a cofibration and `p` a trivial fibration
--- which has a section `s` that is a cofibration.
--- In order to state this, we introduce a structure
--- `CofibrantBrownFactorization f` with the data
--- of such morphisms `i`, `p` and `s` with the expected
--- properties, and show it is nonempty.
--- Moreover, if `f` is a weak equivalence, then all the
--- morphisms `i`, `p` and `s` are weak equivalences.
--- (We also obtain the dual results about morphisms
--- between fibrant objects.)
---
--- ## References
--- * [Brown, Kenneth S., *Abstract homotopy theory and generalized sheaf cohomology*,
---   §I.1][brown-1973]
+-- We introduce classes `CategoryWithFibrations`, `CategoryWithCofibrations` and
+-- `CategoryWithWeakEquivalences` to express that a category `C` is equipped with
+-- classes of morphisms named "fibrations", "cofibrations" or "weak equivalences".
 
-from mathlib.AlgebraicTopology.ModelCategory.Basic use
-    ModelCategory, ModelCategory-category_with_cofibrations, ModelCategory-category_with_fibrations,
-    ModelCategory-category_with_weak_equivalences, ModelCategory-cm2, ModelCategory-cm3a,
-    ModelCategory-cm5a, ModelCategory-cm5b, ModelCategory-has_finite_colimits,
-    ModelCategory-has_finite_limits,
-    ModelCategory-is_weak_factorization_system_cofibrations_trivial,
-    ModelCategory-is_weak_factorization_system_trivial_cofibrations
-from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    Cofibration, Fibration, WeakEquivalence, cofibrations, fibrations, trivial_cofibrations,
-    trivial_fibrations
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
-from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    cofibration_comp, cofibration_i_cofibrations_trivial_fibrations, fibration_comp,
-    fibration_p_trivial_cofibrations_fibrations, is_multiplicative_cofibrations,
-    is_multiplicative_fibrations, is_multiplicative_weak_equivalences,
-    is_stable_under_base_change_fibrations, is_stable_under_cobase_change_cofibrations,
-    weak_equivalence_i_trivial_cofibrations, weak_equivalence_id,
-    weak_equivalence_p_trivial_fibrations
-use mathlib.AlgebraicTopology.ModelCategory.Instances.WeakEquivalence
-from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use
-    IsCofibrant, IsFibrant, cofibration_inl_of_is_cofibrant, cofibration_inr_of_is_cofibrant,
-    fibration_fst_of_is_fibrant, fibration_snd_of_is_fibrant
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct-of, HasBinaryProduct, HasBinaryProduct-encodes, HasBinaryProduct-of,
-    coprod-desc, coprod-inl, coprod-inr, prod-fst, prod-lift, prod-snd
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteColimits-encodes, HasFiniteLimits-encodes, fintype_walking_pair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
-    has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-RespectsIso-inverse_image,
+    MorphismProperty-complete_boolean_algebra
 from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition,
-    MorphismProperty-IsMultiplicative-to_contains_identities,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-from mathlib.CategoryTheory.MorphismProperty.Factorization use
-    MorphismProperty-MapFactorizationData-coded
-from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
-from mathlib.Instances.Parts.Base use encodings
+    MorphismProperty-IsMultiplicative-inverse_image,
+    MorphismProperty-has_two_out_of_three_property_inverse_image
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Instances.Parts.Order use lattices
 from mathlib.Prelude.Base use
-    Coded, El-coded, Nonempty, by_fields, dec, in_eq, law, out_eq, recode, refl, sym, Σ_coded, ◌∙◌,
-    ◌≐◌, ◌≡◌
-from mathlib.Prelude.Basic use Finite-of_fintype, PEmpty-coded
+    Coded, El, El-encodes, Enc, Mere, by_law, by_prf, codes, dec, in_all, in_all₃, in_all₄, in_and,
+    mere, out_and, refl, Π_coded, Ω, Ω_coded, ⇓, ◌↔◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, Opposite-coded,
+    SemilatticeInf-to_min, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete-coded, HasColimit-encodes, HasLimit-encodes,
-    Quiver-Hom-coded, WalkingPair-coded, colimit-ι-desc, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift-π, ◌≫◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-to_quiver,
+    FullSubcategoryᶜ, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌⟶⟨◌⟩◌
+use std.Logic.Iff
 
 mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso, op, unop
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative-to_contains_identities
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      MapFactorizationData, factorization_data
+      HasTwoOutOfThreeProperty, IsMultiplicative, has_two_out_of_three_property_inverse_image
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image
 
-  pub mod MapFactorizationData where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
-        fac, fac_assoc
+  pub mod IsMultiplicative where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
+        inverse_image
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub mod RespectsIso where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsIso use
+        inverse_image
 
--- Given a morphism `f : X ⟶ Y` in a model category,
--- this structure contains the data of a factorization `i ≫ p ≡ f`
--- with `i` a cofibration, `p` a trivial fibration which
--- has a section `s` that is a cofibration.
--- That this structure is nonempty when `X`
--- and `Y` are cofibrant is Ken Brown's factorization lemma.
-pub record CofibrantBrownFactorization {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
-  pub to_map_factorization_data :
-      MorphismProperty.MapFactorizationData (cofibrations 𝒞) (trivial_fibrations 𝒞) f
-  pub open to_map_factorization_data use *
-  -- a cofibration that is a section of `p`
-  pub s : Y ⟶⟨ 𝒞 ⟩ to_map_factorization_data.Z
-  pub s_p' : s ≫ to_map_factorization_data.p ≐ 𝟙⟨ 𝒞 ⟩ Y
-  pub cofibration_s : Cofibration s
+pub mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, ι
 
-pub mod CofibrantBrownFactorization where
-  instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f : X ⟶⟨ 𝒞 ⟩ Y}
-      → Coded (CofibrantBrownFactorization f)
-  coded =
-      by_fields (_ × (_ × (_ × _)))
-        (λ s. (s.to_map_factorization_data, (s.s, (s.s_p', s.cofibration_s))))
-        (λ t. record {
-          to_map_factorization_data = t.0;
-          s = t.1.0;
-          s_p' = t.1.1.0;
-          cofibration_s = t.1.1.1;
-        })
-        (λ _. Id.refl)
-        ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. Cofibration.coded⦄⦄⦄⦄
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-  pub s-p {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f : X ⟶⟨ 𝒞 ⟩ Y} (e : CofibrantBrownFactorization f)
-      → e.s ≫ e.to_map_factorization_data.p ≡ 𝟙⟨ 𝒞 ⟩ Y
-  s-p e = out_eq e.s_p'
+-- A category with fibrations is a category equipped with
+-- a class of morphisms named "fibrations".
+pub record CategoryWithFibrations {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  -- the class of fibrations
+  pub fibrations : MorphismProperty (𝒞 ˢᵗ)
 
-pub from CofibrantBrownFactorization use coded as CofibrantBrownFactorization-coded
+pub mod CategoryWithFibrations where
+  instance pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (CategoryWithFibrations 𝒞)
+  coded = hlevel (codes, Quiver.Hom-coded)
 
-pub CofibrantBrownFactorization-cofibration_s {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-    {f : X ⟶⟨ 𝒞 ⟩ Y} (s : CofibrantBrownFactorization f)
-    → Cofibration s.s
-CofibrantBrownFactorization-cofibration_s s = s.cofibration_s
+pub from CategoryWithFibrations use coded as CategoryWithFibrations-coded
 
-pub mod CofibrantBrownFactorization where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      {X Y : C} where
-    pub s-p_assoc : {f : X ⟶⟨ 𝒞 ⟩ Y} (s : CofibrantBrownFactorization f) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-        → s.s ≫ s.p ≫ h ≡ h
-    s-p_assoc s h =
-        sym (Category.assoc s.s s.p h) ∙ Reassoc.eq-whisker' (dec s.s_p') h ∙ Category.id-comp h
+abbrev pub CategoryWithFibrations-fibrations {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃i : CategoryWithFibrations 𝒞⦄ → MorphismProperty (𝒞 ˢᵗ)
+CategoryWithFibrations-fibrations 𝒞 ⦃i⦄ = i.fibrations
 
-    pub weak_equivalence_i :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) (h : CofibrantBrownFactorization f) ⦃wef : WeakEquivalence f⦄
-        → WeakEquivalence h.i
-    weak_equivalence_i f h =
-        WeakEquivalence.of_postcomp_of_fac
-          (MorphismProperty.MapFactorizationData.fac h.to_map_factorization_data)
-          ⦃weg = weak_equivalence_p_trivial_fibrations C f h.to_map_factorization_data⦄
+-- A category with cofibrations is a category equipped with
+-- a class of morphisms named "cofibrations".
+pub record CategoryWithCofibrations {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  -- the class of cofibrations
+  pub cofibrations : MorphismProperty (𝒞 ˢᵗ)
 
-    pub weak_equivalence_s :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) (h : CofibrantBrownFactorization f) → WeakEquivalence h.s
-    weak_equivalence_s f h =
-        WeakEquivalence.of_postcomp_of_fac (dec h.s_p')
-          ⦃weg = weak_equivalence_p_trivial_fibrations C f h.to_map_factorization_data⦄
-          ⦃hfg = weak_equivalence_id C
-            ⦃ciC = MorphismProperty.IsMultiplicative-to_contains_identities
-              ⦃i = is_multiplicative_weak_equivalences C⦄⦄
-            Y⦄
+pub mod CategoryWithCofibrations where
+  instance pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (CategoryWithCofibrations 𝒞)
+  coded = hlevel (codes, Quiver.Hom-coded)
 
-    mod _ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄
-        (h : MorphismProperty.MapFactorizationData
-          (cofibrations 𝒞)
-          (trivial_fibrations 𝒞)
-          (coprod-desc f (𝟙⟨ 𝒞 ⟩ Y))) where
-      -- The term in `CofibrantBrownFactorization f` that is deduced from
-      -- a factorization of `coprod-desc f (𝟙ᶜ Y) : X ⨿⟨ 𝒞 ⟩ Y ⟶ Y`
-      -- as a cofibration followed by a trivial fibration.
-      abbrev pub mk' : CofibrantBrownFactorization f
-      mk' = record {
-        to_map_factorization_data = record {
-          Z = h.Z;
-          i = coprod-inl 𝒞 ≫ h.i;
-          p = h.p;
-          fac' =
-              unfold law in
-              let instance imodelC = dec {P = HasFiniteColimits 𝒞} modelC.cm1b in
-              in_eq
-                (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac, colimit-ι-desc));
-          hi' =
-              unfold law in
-              (Cofibration.iff _).0 (
-                cofibration_comp C _ h.i
-                  ⦃hg = cofibration_i_cofibrations_trivial_fibrations C _ h⦄);
-          hp' = unfold law in h.hp';
-        };
-        s = coprod-inr 𝒞 ≫ h.i;
-        s_p' =
-            unfold law in
-            let instance imodelC = dec {P = HasFiniteColimits 𝒞} modelC.cm1b in
-            in_eq
-              (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac, colimit-ι-desc));
-        cofibration_s =
-            cofibration_comp C (coprod-inr 𝒞) h.i
-              ⦃hg = cofibration_i_cofibrations_trivial_fibrations C (coprod-desc f (𝟙⟨ 𝒞 ⟩ Y)) h⦄;
-      }
+pub from CategoryWithCofibrations use coded as CategoryWithCofibrations-coded
 
-      pub mk'-p : mk'.p ≡ h.p
-      mk'-p = refl
+abbrev pub CategoryWithCofibrations-cofibrations {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃i : CategoryWithCofibrations 𝒞⦄ → MorphismProperty (𝒞 ˢᵗ)
+CategoryWithCofibrations-cofibrations 𝒞 ⦃i⦄ = i.cofibrations
 
-    mod _ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄
-        (h : MorphismProperty.MapFactorizationData
-          (cofibrations 𝒞)
-          (trivial_fibrations 𝒞)
-          (coprod-desc f (𝟙⟨ 𝒞 ⟩ Y))) where
-      pub mk'-s : (mk' f h).s ≡ coprod-inr 𝒞 ≫ h.i
-      mk'-s = refl
+-- A category with weak equivalences is a category equipped with
+-- a class of morphisms named "weak equivalences".
+pub record CategoryWithWeakEquivalences {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+    : Type (ℓ ⊔ κ) where
+  -- the class of weak equivalences
+  pub weak_equivalences : MorphismProperty (𝒞 ˢᵗ)
 
-      pub mk'-i : (mk' f h).i ≡ coprod-inl 𝒞 ≫ h.i
-      mk'-i = refl
+pub mod CategoryWithWeakEquivalences where
+  instance pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (CategoryWithWeakEquivalences 𝒞)
+  coded = hlevel (codes, Quiver.Hom-coded)
 
-    pub mk'-Z :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄
-        (h : MorphismProperty.MapFactorizationData
-          (cofibrations 𝒞)
-          (trivial_fibrations 𝒞)
-          (coprod-desc f (𝟙⟨ 𝒞 ⟩ Y)))
-        → (mk' f h).Z ≡ h.Z
-    mk'-Z f h = refl
+pub from CategoryWithWeakEquivalences use coded as CategoryWithWeakEquivalences-coded
 
-    instance pub nonempty : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄
-        → Nonempty (CofibrantBrownFactorization f)
-    nonempty f = Nonempty.intro (mk' f (MorphismProperty.factorization_data _ _ _ _ _))
+mod _ {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) where
+  abbrev pub CategoryWithWeakEquivalences-weak_equivalences :
+      ⦃i : CategoryWithWeakEquivalences 𝒞⦄ → MorphismProperty (𝒞 ˢᵗ)
+  CategoryWithWeakEquivalences-weak_equivalences ⦃i⦄ = i.weak_equivalences
 
-pub from CofibrantBrownFactorization use nonempty as CofibrantBrownFactorization-nonempty
+  -- The class of fibrations in a category with fibrations.
+  unfoldable pub fibrations : ⦃catC : CategoryWithFibrations 𝒞⦄ → MorphismProperty (𝒞 ˢᵗ)
+  fibrations = CategoryWithFibrations-fibrations 𝒞
 
--- Given a morphism `f : X ⟶ Y` in a model category,
--- this structure contains the data of a factorization `i ≫ p ≡ f`
--- with `p` a fibration, `i` a trivial cofibration which
--- has a retraction `r` that is a fibration.
--- That this structure is nonempty when `X`
--- and `Y` are fibrant is Ken Brown's factorization lemma.
-pub record FibrantBrownFactorization {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃modelC : ModelCategory 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
-  pub to_map_factorization_data :
-      MorphismProperty.MapFactorizationData (trivial_cofibrations 𝒞) (fibrations 𝒞) f
-  pub open to_map_factorization_data use *
-  -- a fibration that is a retraction of `i`
-  pub r : to_map_factorization_data.Z ⟶⟨ 𝒞 ⟩ X
-  pub i_r' : to_map_factorization_data.i ≫ r ≐ 𝟙⟨ 𝒞 ⟩ X
-  pub fibration_r : Fibration r
+-- A morphism `f` satisfies `Fibration f` if it belongs to `fibrations C`.
+pub record Fibration {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithFibrations 𝒞⦄ : Type 0 where
+  pub mem' : El (fibrations 𝒞 X Y f)
 
-pub mod FibrantBrownFactorization where
-  instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f : X ⟶⟨ 𝒞 ⟩ Y}
-      → Coded (FibrantBrownFactorization f)
-  coded =
-      by_fields (_ × (_ × (_ × _)))
-        (λ s. (s.to_map_factorization_data, (s.r, (s.i_r', s.fibration_r))))
-        (λ t. record {
-          to_map_factorization_data = t.0;
-          r = t.1.0;
-          i_r' = t.1.1.0;
-          fibration_r = t.1.1.1;
-        })
-        (λ _. Id.refl)
-        ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. Fibration.coded⦄⦄⦄⦄
+abbrev pub Fibrationᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithFibrations 𝒞⦄
+    → Ω
+Fibrationᵖ f = ⟪ Fibration f ⟫
 
-pub from FibrantBrownFactorization use coded as FibrantBrownFactorization-coded
+pub mod Fibration where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃catC : CategoryWithFibrations 𝒞⦄ where
+      instance abbrev pub encodes : Enc (Fibration f)
+      encodes = by_prf λ x _ _. x
 
-pub FibrantBrownFactorization-fibration_r {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-    {f : X ⟶⟨ 𝒞 ⟩ Y} (s : FibrantBrownFactorization f)
-    → Fibration s.r
-FibrantBrownFactorization-fibration_r s = s.fibration_r
+      instance pub mere : Mere (Fibration f)
+      mere = Root.mere λ x _ _. x
 
-pub mod FibrantBrownFactorization where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub i-r : {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (s : FibrantBrownFactorization f) → s.i ≫ s.r ≡ 𝟙⟨ 𝒞 ⟩ X
-    i-r s = dec s.i_r'
+      abbrev pub coded : Coded (Fibration f)
+      coded = by_law λ _ _. Id.refl
 
-    pub i-r_assoc :
-        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (s : FibrantBrownFactorization f) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-        → s.i ≫ s.r ≫ h ≡ h
-    i-r_assoc s h =
-        sym (Category.assoc s.i s.r h) ∙ Reassoc.eq-whisker' (dec s.i_r') h ∙ Category.id-comp h
+    pub mk :
+        ⦃catC : CategoryWithFibrations 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (mem : El (fibrations 𝒞 X Y f))
+        → Fibration f
+    mk mem = record { mem' = mem }
 
-    pub weak_equivalence_p :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (h : FibrantBrownFactorization f) ⦃wef : WeakEquivalence f⦄
-        → WeakEquivalence h.p
-    weak_equivalence_p f h =
-        WeakEquivalence.of_precomp_of_fac
-          (MorphismProperty.MapFactorizationData.fac h.to_map_factorization_data)
-          ⦃wef = weak_equivalence_i_trivial_cofibrations C f h.to_map_factorization_data⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithFibrations 𝒞⦄
+        → Fibration f ↔ El (fibrations 𝒞 X Y f)
+    iff f = (λ x. x.mem', mk)
 
-    pub weak_equivalence_r :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (h : FibrantBrownFactorization f) → WeakEquivalence h.r
-    weak_equivalence_r {X} f h =
-        WeakEquivalence.of_precomp_of_fac (dec h.i_r')
-          ⦃wef = weak_equivalence_i_trivial_cofibrations C f h.to_map_factorization_data⦄
-          ⦃wefg = weak_equivalence_id C
-            ⦃ciC = MorphismProperty.IsMultiplicative-to_contains_identities
-              ⦃i = is_multiplicative_weak_equivalences C⦄⦄
-            X⦄
+    pub mem : ⦃catC : CategoryWithFibrations 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃i : Fibration f⦄
+        → El (fibrations 𝒞 X Y f)
+    mem ⦃i⦄ = dec i.mem'
 
-    pub mk'-hp-has_binary_product : (X Y : C) → HasBinaryProduct 𝒞 Y X
-    mk'-hp-has_binary_product X Y = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y X))
+pub from Fibration use encodes as Fibration-encodes, mere as Fibration-mere
 
-    pub mk'-fac :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-        → h.i ≫ h.p ≫ prod-fst 𝒞 ≐ f
-    mk'-fac f h = in_eq (simp (MorphismProperty.MapFactorizationData.fac_assoc, limit-lift-π))
+pub mem-fibrations {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃fibf : Fibration f⦄
+    → El (fibrations 𝒞 X Y f)
+mem-fibrations f = Fibration.mem
 
-    pub mk'-i-r :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-        → h.i ≫ h.p ≫ prod-snd 𝒞 ≐ 𝟙⟨ 𝒞 ⟩ X
-    mk'-i-r f h = in_eq (simp (MorphismProperty.MapFactorizationData.fac_assoc, limit-lift-π))
+-- The class of cofibrations in a category with cofibrations.
+unfoldable pub cofibrations {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    → MorphismProperty (𝒞 ˢᵗ)
+cofibrations 𝒞 = CategoryWithCofibrations-cofibrations 𝒞
 
-    -- The term in `FibrantBrownFactorization f` that is deduced from a factorization of
-    -- `prod-lift f (𝟙ᶜ X) : X ⟶ Y ⨯⟨ 𝒞 ⟩ X` as a trivial cofibration followed by a fibration.
-    abbrev pub mk' :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-        → FibrantBrownFactorization f
-    mk' {X} {Y} f h =
-        let instance imodelC =
-          has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ ⦃flC = dec modelC.cm1a⦄ in
-        record {
-          to_map_factorization_data = record {
-            Z = h.Z;
-            i = h.i;
-            p =
-                h.p
-                ≫ prod-fst 𝒞 ⦃bpXY = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y X))⦄;
-            fac' = mk'-fac f h;
-            hi' = unfold law in h.hi';
-            hp' =
-                unfold law in
-                (Fibration.iff _).0
-                  (fibration_comp C h.p _ ⦃hf = fibration_p_trivial_cofibrations_fibrations C _ h⦄);
-          };
-          r =
-              h.p
-              ≫ prod-snd 𝒞 ⦃bpXY = recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y X))⦄;
-          i_r' = mk'-i-r f h;
-          fibration_r =
-              fibration_comp C h.p _ ⦃hf = fibration_p_trivial_cofibrations_fibrations C _ h⦄
-                ⦃hg = fibration_snd_of_is_fibrant Y X ⦃bpXY = _⦄⦄;
-        }
+-- A morphism `f` satisfies `Cofibration f` if it belongs to `cofibrations C`.
+pub record Cofibration {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithCofibrations 𝒞⦄ : Type 0 where
+  pub mem' : El (cofibrations 𝒞 X Y f)
 
-    pub mk'-i :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄
-        (h : MorphismProperty.MapFactorizationData
-          (trivial_cofibrations 𝒞)
-          (fibrations 𝒞)
-          (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-        → (mk' f h).i ≡ h.i
-    mk'-i f h = refl
+abbrev pub Cofibrationᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithCofibrations 𝒞⦄
+    → Ω
+Cofibrationᵖ f = ⟪ Cofibration f ⟫
 
-    mod _ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ where
-      pub mk'-Z :
-          (h : MorphismProperty.MapFactorizationData
-            (trivial_cofibrations 𝒞)
-            (fibrations 𝒞)
-            (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-          → (mk' f h).Z ≡ h.Z
-      mk'-Z h = refl
+pub mod Cofibration where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃catC : CategoryWithCofibrations 𝒞⦄ where
+      instance abbrev pub encodes : Enc (Cofibration f)
+      encodes = by_prf λ x _ _. x
 
-      pub mk'-p :
-          (h : MorphismProperty.MapFactorizationData
-            (trivial_cofibrations 𝒞)
-            (fibrations 𝒞)
-            (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-          → (mk' f h).p ≡ h.p ≫ prod-fst 𝒞
-      mk'-p h = refl
+      instance pub mere : Mere (Cofibration f)
+      mere = Root.mere λ x _ _. x
 
-      pub mk'-r :
-          (h : MorphismProperty.MapFactorizationData
-            (trivial_cofibrations 𝒞)
-            (fibrations 𝒞)
-            (prod-lift f (𝟙⟨ 𝒞 ⟩ X)))
-          → (mk' f h).r ≡ h.p ≫ prod-snd 𝒞
-      mk'-r h = refl
+      abbrev pub coded : Coded (Cofibration f)
+      coded = by_law λ _ _. Id.refl
 
-    instance pub nonempty : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄
-        → Nonempty (FibrantBrownFactorization f)
-    nonempty f = Nonempty.intro (mk' f (MorphismProperty.factorization_data _ _ _ _ _))
+    pub mk :
+        ⦃catC : CategoryWithCofibrations 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (mem : El (cofibrations 𝒞 X Y f))
+        → Cofibration f
+    mk mem = record { mem' = mem }
 
-pub from FibrantBrownFactorization use nonempty as FibrantBrownFactorization-nonempty
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithCofibrations 𝒞⦄
+        → Cofibration f ↔ El (cofibrations 𝒞 X Y f)
+    iff f = (λ h. h.mem', mk)
+
+    pub mem : ⦃catC : CategoryWithCofibrations 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃i : Cofibration f⦄
+        → El (cofibrations 𝒞 X Y f)
+    mem ⦃i⦄ = dec i.mem'
+
+pub from Cofibration use encodes as Cofibration-encodes, mere as Cofibration-mere
+
+pub mem-cofibrations {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃coff : Cofibration f⦄
+    → El (cofibrations 𝒞 X Y f)
+mem-cofibrations f = Cofibration.mem
+
+-- The class of weak equivalences in a category with weak equivalences.
+unfoldable pub weak_equivalences {ℓ κ} :
+    {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    → MorphismProperty (𝒞 ˢᵗ)
+weak_equivalences 𝒞 = CategoryWithWeakEquivalences-weak_equivalences 𝒞
+
+-- A morphism `f` satisfies `WeakEquivalence f` if it belongs to `weak_equivalences C`.
+pub record WeakEquivalence {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ : Type 0 where
+  pub mem' : El (weak_equivalences 𝒞 X Y f)
+
+abbrev pub WeakEquivalenceᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    → Ω
+WeakEquivalenceᵖ f = ⟪ WeakEquivalence f ⟫
+
+pub mod WeakEquivalence where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
+      instance abbrev pub encodes : Enc (WeakEquivalence f)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (WeakEquivalence f)
+      mere = Root.mere λ x _ _. x
+
+      abbrev pub coded : Coded (WeakEquivalence f)
+      coded = by_law λ _ _. Id.refl
+
+    pub mk :
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (mem : El (weak_equivalences 𝒞 X Y f))
+        → WeakEquivalence f
+    mk mem = record { mem' = mem }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+        → WeakEquivalence f ↔ El (weak_equivalences 𝒞 X Y f)
+    iff f = (λ h. h.mem', mk)
+
+    pub mem :
+        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃i : WeakEquivalence f⦄
+        → El (weak_equivalences 𝒞 X Y f)
+    mem ⦃i⦄ = dec i.mem'
+
+pub from WeakEquivalence use encodes as WeakEquivalence-encodes, mere as WeakEquivalence-mere
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub mem-weak_equivalences {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      ⦃wef : WeakEquivalence f⦄
+      → El (weak_equivalences 𝒞 X Y f)
+  mem-weak_equivalences f = WeakEquivalence.mem
+
+  -- A trivial fibration is a morphism that is both a fibration and a weak equivalence.
+  unfoldable pub trivial_fibrations {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithFibrations 𝒞⦄
+      ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄
+      → MorphismProperty (𝒞 ˢᵗ)
+  trivial_fibrations 𝒞 = let instance i𝒞 = 𝒞 in fibrations 𝒞 ⊓ weak_equivalences 𝒞
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄
+    ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub trivial_fibrations-sub-fibrations : trivial_fibrations 𝒞 ≤ fibrations 𝒞
+  unfolding trivial_fibrations ◌≤ᵖ◌
+  trivial_fibrations-sub-fibrations = in_all₄ λ _ _ _ hf. (out_and hf).0
+
+  pub trivial_fibrations-sub-weak_equivalences : trivial_fibrations 𝒞 ≤ weak_equivalences 𝒞
+  unfolding trivial_fibrations ◌≤ᵖ◌
+  trivial_fibrations-sub-weak_equivalences = in_all₄ λ _ _ _ hf. (out_and hf).1
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub mem-trivial_fibrations :
+      ⦃fibf : Fibration f⦄ ⦃wef : WeakEquivalence f⦄ → El (trivial_fibrations 𝒞 X Y f)
+  unfolding trivial_fibrations
+  mem-trivial_fibrations = in_and (mem-fibrations f) (mem-weak_equivalences f)
+
+  pub mem-trivial_fibrations_iff : El (trivial_fibrations 𝒞 X Y f) ↔ Fibration f × WeakEquivalence f
+  unfolding trivial_fibrations
+  mem-trivial_fibrations_iff =
+      (λ h. (record { mem' = (out_and h).0 }, record { mem' = (out_and h).1 }),
+        λ (a, b). in_and a.mem' b.mem')
+
+-- A trivial cofibration is a morphism that is both a cofibration and a weak equivalence.
+unfoldable pub trivial_cofibrations {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄
+    → MorphismProperty (𝒞 ˢᵗ)
+trivial_cofibrations 𝒞 = let instance i𝒞 = 𝒞 in cofibrations 𝒞 ⊓ weak_equivalences 𝒞
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub trivial_cofibrations-sub-cofibrations : trivial_cofibrations 𝒞 ≤ cofibrations 𝒞
+  unfolding trivial_cofibrations ◌≤ᵖ◌
+  trivial_cofibrations-sub-cofibrations = in_all₃ λ X Y f. in_all λ h. (out_and h).0
+
+  pub trivial_cofibrations-sub-weak_equivalences : trivial_cofibrations 𝒞 ≤ weak_equivalences 𝒞
+  unfolding trivial_cofibrations ◌≤ᵖ◌
+  trivial_cofibrations-sub-weak_equivalences = in_all₃ λ X Y f. in_all λ h. (out_and h).1
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub mem-trivial_cofibrations :
+      ⦃coff : Cofibration f⦄ ⦃wef : WeakEquivalence f⦄ → El (trivial_cofibrations 𝒞 X Y f)
+  unfolding trivial_cofibrations
+  mem-trivial_cofibrations = in_and (mem-cofibrations f) (mem-weak_equivalences f)
+
+  pub mem-trivial_cofibrations_iff :
+      El (trivial_cofibrations 𝒞 X Y f) ↔ Cofibration f × WeakEquivalence f
+  unfolding trivial_cofibrations
+  mem-trivial_cofibrations_iff =
+      (λ h. (record { mem' = (out_and h).0 }, record { mem' = (out_and h).1 }),
+        λ (a, b). in_and a.mem' b.mem')
+
+pub mod Opposite where
+  instance abbrev pub category_with_fibrations {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄
+      → CategoryWithFibrations (𝒞 ᵒᵖᶜ)
+  category_with_fibrations C ⦃𝒞⦄ = record { fibrations = MorphismProperty.op (cofibrations 𝒞) }
+
+pub from Opposite use category_with_fibrations as Opposite-category_with_fibrations
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithCofibrations 𝒞⦄ where
+  pub fibrations-op : fibrations (𝒞 ᵒᵖᶜ) ≡ MorphismProperty.op (cofibrations 𝒞)
+  unfolding fibrations
+  fibrations-op = refl
+
+  pub cofibrations-eq-unop : cofibrations 𝒞 ≡ MorphismProperty.unop (fibrations (𝒞 ᵒᵖᶜ))
+  unfolding cofibrations fibrations
+  cofibrations-eq-unop = refl
+
+pub mod Fibration where
+  pub op_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃catC : CategoryWithCofibrations 𝒞⦄
+      → Fibration (f ᵒᵖ₁) ↔ Cofibration f
+  unfolding cofibrations fibrations
+  op_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
+
+pub mod Cofibration where
+  pub unop_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄
+      {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      → Cofibration (f ᵘⁿᵒᵖ₁) ↔ Fibration f
+  unfolding cofibrations fibrations
+  unop_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  instance pub fibration_opposite_op_of_cofibration :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃coff : Cofibration f⦄
+      → Fibration (f ᵒᵖ₁)
+  fibration_opposite_op_of_cofibration f ⦃coff⦄ = (Fibration.op_iff f).1 coff
+
+  pub cofibration_unop_of_fibration_opposite :
+      ⦃catC : CategoryWithCofibrations 𝒞⦄ {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) ⦃fibf : Fibration f⦄
+      → Cofibration (f ᵘⁿᵒᵖ₁)
+  cofibration_unop_of_fibration_opposite f ⦃fibf⦄ = (Cofibration.unop_iff f).1 fibf
+
+pub mod Opposite where
+  instance abbrev pub category_with_cofibrations {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄
+      → CategoryWithCofibrations (𝒞 ᵒᵖᶜ)
+  category_with_cofibrations C ⦃𝒞⦄ = record { cofibrations = MorphismProperty.op (fibrations 𝒞) }
+
+pub from Opposite use category_with_cofibrations as Opposite-category_with_cofibrations
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithFibrations 𝒞⦄ where
+  pub cofibrations-op : cofibrations (𝒞 ᵒᵖᶜ) ≡ MorphismProperty.op (fibrations 𝒞)
+  unfolding cofibrations
+  cofibrations-op = refl
+
+  pub fibrations-eq-unop : fibrations 𝒞 ≡ MorphismProperty.unop (cofibrations (𝒞 ᵒᵖᶜ))
+  unfolding cofibrations fibrations
+  fibrations-eq-unop = refl
+
+pub mod Cofibration where
+  pub op_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃catC : CategoryWithFibrations 𝒞⦄
+      → Cofibration (f ᵒᵖ₁) ↔ Fibration f
+  op_iff {C} f =
+      Iff.trans (iff (Quiver.Hom-op f)) (Iff.symm (rw (fibrations-eq-unop C) at (Fibration.iff f)))
+
+pub mod Fibration where
+  pub unop_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄
+      {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      → Fibration (f ᵘⁿᵒᵖ₁) ↔ Cofibration f
+  unfolding cofibrations fibrations
+  unop_iff f = Iff.trans (iff (Quiver.Hom-unop f)) (Iff.symm (Cofibration.iff f))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  instance pub cofibration_opposite_op_of_fibration :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃fibf : Fibration f⦄
+      → Cofibration (f ᵒᵖ₁)
+  cofibration_opposite_op_of_fibration f ⦃fibf⦄ = (Cofibration.op_iff f).1 fibf
+
+  pub fibration_unop_of_cofibration_opposite :
+      ⦃catC : CategoryWithFibrations 𝒞⦄ {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) ⦃coff : Cofibration f⦄
+      → Fibration (f ᵘⁿᵒᵖ₁)
+  fibration_unop_of_cofibration_opposite f ⦃coff⦄ = (Fibration.unop_iff f).1 coff
+
+pub mod Opposite where
+  instance abbrev pub category_with_weak_equivalences {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      → CategoryWithWeakEquivalences (𝒞 ᵒᵖᶜ)
+  category_with_weak_equivalences C ⦃𝒞⦄ = record {
+    weak_equivalences = MorphismProperty.op (weak_equivalences 𝒞);
+  }
+
+pub from Opposite use category_with_weak_equivalences as Opposite-category_with_weak_equivalences
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub weak_equivalences-op : weak_equivalences (𝒞 ᵒᵖᶜ) ≡ MorphismProperty.op (weak_equivalences 𝒞)
+  unfolding weak_equivalences
+  weak_equivalences-op = refl
+
+  pub weak_equivalences-eq-unop :
+      weak_equivalences 𝒞 ≡ MorphismProperty.unop (weak_equivalences (𝒞 ᵒᵖᶜ))
+  unfolding weak_equivalences
+  weak_equivalences-eq-unop = refl
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub weak_equivalences-op_iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      → WeakEquivalence (f ᵒᵖ₁) ↔ WeakEquivalence f
+  unfolding weak_equivalences
+  weak_equivalences-op_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
+
+  pub weak_equivalences-unop_iff :
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      → WeakEquivalence (f ᵘⁿᵒᵖ₁) ↔ WeakEquivalence f
+  weak_equivalences-unop_iff f = simp weak_equivalences-op_iff Iff.rfl
+
+  instance pub weak_equivalence_opposite_op :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃wef : WeakEquivalence f⦄
+      → WeakEquivalence (f ᵒᵖ₁)
+  weak_equivalence_opposite_op f ⦃wef⦄ = (weak_equivalences-op_iff f).1 wef
+
+  instance pub weak_equivalence_unop_of_opposite :
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      ⦃wef : WeakEquivalence f⦄
+      → WeakEquivalence (f ᵘⁿᵒᵖ₁)
+  weak_equivalence_unop_of_opposite f ⦃wef⦄ = (weak_equivalences-unop_iff f).1 wef
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ where
+  pub trivial_fibrations-op : ⦃catC' : CategoryWithCofibrations 𝒞⦄
+      → trivial_fibrations (𝒞 ᵒᵖᶜ) ≡ MorphismProperty.op (trivial_cofibrations 𝒞)
+  unfolding cofibrations fibrations trivial_cofibrations trivial_fibrations weak_equivalences ◌∧ᵖ◌
+  trivial_fibrations-op = refl
+
+  pub trivial_cofibrations-eq-unop : ⦃catC' : CategoryWithCofibrations 𝒞⦄
+      → trivial_cofibrations 𝒞 ≡ MorphismProperty.unop (trivial_fibrations (𝒞 ᵒᵖᶜ))
+  unfolding cofibrations fibrations trivial_cofibrations trivial_fibrations weak_equivalences ◌∧ᵖ◌
+  trivial_cofibrations-eq-unop = refl
+
+  pub trivial_cofibrations-op : ⦃catC' : CategoryWithFibrations 𝒞⦄
+      → trivial_cofibrations (𝒞 ᵒᵖᶜ) ≡ MorphismProperty.op (trivial_fibrations 𝒞)
+  unfolding cofibrations fibrations trivial_cofibrations trivial_fibrations weak_equivalences ◌∧ᵖ◌
+  trivial_cofibrations-op = refl
+
+  pub trivial_fibrations-eq-unop : ⦃catC' : CategoryWithFibrations 𝒞⦄
+      → trivial_fibrations 𝒞 ≡ MorphismProperty.unop (trivial_cofibrations (𝒞 ᵒᵖᶜ))
+  unfolding cofibrations fibrations trivial_cofibrations trivial_fibrations weak_equivalences ◌∧ᵖ◌
+  trivial_fibrations-eq-unop = refl
+
+pub mod ObjectProperty where
+  pub mod FullSubcategory where
+    instance abbrev pub category_with_weak_equivalences {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+        {P : ObjectProperty (𝒞 ˢᵗ)}
+        → CategoryWithWeakEquivalences (FullSubcategoryᶜ 𝒞 P)
+    category_with_weak_equivalences C ⦃𝒞⦄ {P} = record {
+      weak_equivalences = MorphismProperty.inverse_image (weak_equivalences 𝒞) (ι 𝒞 P);
+    }
+
+  from FullSubcategory use
+      category_with_weak_equivalences as FullSubcategory-category_with_weak_equivalences
+
+pub from ObjectProperty.FullSubcategory use
+    category_with_weak_equivalences as ObjectProperty-FullSubcategory-category_with_weak_equivalences
+
+instance pub has_two_out_of_three_property_full_subcategory {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
+    {P : ObjectProperty (𝒞 ˢᵗ)}
+    → MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences (FullSubcategoryᶜ 𝒞 P))
+unfolding weak_equivalences
+has_two_out_of_three_property_full_subcategory C ⦃𝒞⦄ {P} =
+    MorphismProperty.has_two_out_of_three_property_inverse_image (ObjectProperty.ι 𝒞 P)
+      (weak_equivalences 𝒞)
+
+instance pub is_multiplicative_full_subcategory {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃mulC : MorphismProperty.IsMultiplicative (weak_equivalences 𝒞)⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+    → MorphismProperty.IsMultiplicative (weak_equivalences (FullSubcategoryᶜ 𝒞 P))
+unfolding weak_equivalences
+is_multiplicative_full_subcategory C ⦃𝒞⦄ {P} =
+    MorphismProperty.IsMultiplicative.inverse_image (ObjectProperty.ι 𝒞 P)
+
+instance pub respects_iso_full_subcategory {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃riC : MorphismProperty.RespectsIso (weak_equivalences 𝒞)⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+    → MorphismProperty.RespectsIso (weak_equivalences (FullSubcategoryᶜ 𝒞 P))
+unfolding weak_equivalences
+respects_iso_full_subcategory C ⦃𝒞⦄ {P} =
+    MorphismProperty.RespectsIso.inverse_image (weak_equivalences 𝒞) (ObjectProperty.ι 𝒞 P)
+
+pub mod WeakEquivalence where
+  pub iff_of_ObjectProperty {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      {P : ObjectProperty (𝒞 ˢᵗ)} {X Y : ObjectProperty.FullSubcategory 𝒞 P}
+      (f : X ⟶⟨ FullSubcategoryᶜ 𝒞 P ⟩ Y)
+      → WeakEquivalence f ↔ WeakEquivalence (⇓ f).hom
+  unfolding MorphismProperty.inverse_image weak_equivalences
+  iff_of_ObjectProperty C f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+    {X Y : ObjectProperty.FullSubcategory 𝒞 P} (f : X ⟶⟨ FullSubcategoryᶜ 𝒞 P ⟩ Y)
+    ⦃wef : WeakEquivalence f⦄ where
+  pub weak_equivalence_hom_full_subcategory : WeakEquivalence (⇓ f).hom
+  weak_equivalence_hom_full_subcategory = (WeakEquivalence.iff_of_ObjectProperty C f).0 wef
+
+  pub weak_equivalence_map_full_subcategory_ι : WeakEquivalence (ObjectProperty.ι 𝒞 P $₁ f)
+  weak_equivalence_map_full_subcategory_ι = weak_equivalence_hom_full_subcategory
 
 -- ── rulesets
-pub ruleset simps = (FibrantBrownFactorization.i-r, FibrantBrownFactorization.i-r_assoc,
-    CofibrantBrownFactorization.s-p_assoc)
-
-pub ruleset unmarked = (FibrantBrownFactorization.weak_equivalence_p,
-    CofibrantBrownFactorization.weak_equivalence_i, CofibrantBrownFactorization-cofibration_s,
-    FibrantBrownFactorization.weak_equivalence_r, CofibrantBrownFactorization.weak_equivalence_s,
-    FibrantBrownFactorization-fibration_r)
+pub ruleset unmarked = (weak_equivalence_hom_full_subcategory,
+    weak_equivalence_map_full_subcategory_ι, cofibration_unop_of_fibration_opposite,
+    fibration_unop_of_cofibration_opposite)

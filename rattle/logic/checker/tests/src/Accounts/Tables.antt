@@ -1,185 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tables and contracts that the certificates share.
-mod Tables {𝓁} where
-from Prim.Native.Nat use suc, ℕ
+-- The types that the examples use: `bool`, `u8`, `&mut u8` and `&mut &mut u8`, numbered in that order.
+mod Bytes {𝓁} where
+from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Function.Io {𝓁} use with_ghost
-from RattleChecker.Function.Locking {𝓁} use
-    ChangingCallee, account_laws, account_meaning, partly_under, to_end, to_settle, under_locks,
-    while_free
-from RattleChecker.Goals.Accounts {𝓁} use IsOnTop, account_in, debts_in
 from RattleChecker.Meaning {𝓁} use
     ForEachBelow, Scene, TypeLaws, TypeMeaning, meaning_of, type_meaning
-from RattleChecker.Proofs.Locking.Accounts {𝓁} use listed_above
-from RattleChecker.Tables {𝓁} use
-    CalleeInfo, Kind, LocalUse, Starring, Tables, TypeInfo, a_value, callee_info, debts_ghost, kind,
-    no_frame, opaque_type, scalar_info, scheme, unnamed_type
-from RattleChecker.Tests use Table, nth, one_item, split_at
-from RattleCheckerTests.Bytes {𝓁} use not_generic_contract
+from RattleChecker.Steps {𝓁} use Step, Steps, Variable, Where, behind_mut, in_local, next
+from RattleChecker.Tables {𝓁} use Kind, Region, TypeInfo, kind, mut_type, opaque_type, scheme
+from RattleChecker.Tests use nth
 from RattleContracts.Copy {𝓁} use scalar_copies
-from RattleDescriptions.Callable {𝓁} use Callable, callable
-from RattleDescriptions.Calls use as_a_value
-from RattleDescriptions.Changing {𝓁} use calls_changing, changes_from
-from RattleDescriptions.Function {𝓁} use FunctionContract, method_is, permissions_if
-from RattleDescriptions.Mode {𝓁} use no_effects
-from RattleDescriptions.Spec {𝓁} use PostAt, SpecifiedFunction
-from RattleDescriptions.Use {𝓁} use Use, lower_rank
+from RattleDescriptions.Callable {𝓁} use Callable
+from RattleDescriptions.Function {𝓁} use FunctionContract
+from RattleDescriptions.Heads use covariant, unvarying
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete
-from RattleMachineTests.Build use over
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Model use Model, left_of
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
+from RattleOwnership.Name {𝓁} use Subtype
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use bool_source, unit_source
-from RattleSpecs.Accounts use Account
-from RattleSpecs.Spec {𝓁} use AreGranted
-from RattleStatementsTests.Accounts.Guards {𝓁} use byte, guard, owes_nothing, paying_all
-from RattleStatementsTests.Accounts.Handles {𝓁} use handle
+from RattleOwnership.Source {𝓁} use SourceType, bool_source, unsigned_source
+from RattleTrees.Tree use step
+from RattleTypes.Builtin.Owned {𝓁} use sub_mut
 from RattleTypes.Name {𝓁} use sub_refl
-from RattleTyping.Entry {𝓁} use Subject
-from RattleTyping.Givens {𝓁} use Givens, Shown, Uses, no_constraints
 from RattleTyping.Ranges {𝓁} use any_owned
-from RattleTyping.Rules.Calls.Changes {𝓁} use ChangeSubject
-from native.List use length
 from std.Bool use false, true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use Lift
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst
 
--- The types are `bool`, `()`, `u8`, the guard, the handle and the account.
+abbrev pub byte_source : SourceType
+byte_source = unsigned_source Mir.u8
 
-abbrev pub infos : List TypeInfo
-infos = [ scalar_info Mir.Ty.bool, scalar_info Mir.Ty.unit, scalar_info (Mir.Ty.int Mir.u8),
-    opaque_type Mir.Ty.unit [] false, opaque_type Mir.raw_pointer [] false, unnamed_type [] ]
+abbrev pub byte_ty : Mir.Ty
+byte_ty = Mir.Ty.int Mir.u8
 
-abbrev pub meanings :
-    (tracker : ℕ) ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ → List TypeMeaning
-meanings γ = [ type_meaning λ _. bool_source.name, type_meaning λ _. unit_source.name,
-    type_meaning λ _. byte.name, type_meaning λ _. guard.name, type_meaning λ _. handle.name,
-    account_meaning γ ]
+abbrev pub a_bool : Kind
+a_bool = kind 0 []
 
-abbrev pub of_type : ℕ → Kind
-of_type type = kind type []
+abbrev pub a_byte : Kind
+a_byte = kind 1 []
 
-abbrev pub the_account : ℕ
-the_account = 9
+abbrev pub a_mut : Region → Kind
+a_mut region = kind 2 [ region ]
 
-abbrev pub listed : (id : ℕ) (parameters : List ℕ) (result : ℕ) → CalleeInfo
-listed id parameters result = with_ghost 5 (
-    callee_info (Mir.function id []) (map (λ type. scheme type []) parameters) (scheme result [])
-      [])
+abbrev pub a_mut_mut : (outer inner : Region) → Kind
+a_mut_mut outer inner = kind 3 [ outer, inner ]
 
-abbrev pub values_of : (first : ℕ) → List ℕ → Table LocalUse
-values_of _ [] = one_item (a_value 1)
-values_of first (type ∷ rest) =
-    split_at (suc first) (one_item (a_value type)) (values_of (suc first) rest)
+abbrev pub byte_types : List TypeInfo
+byte_types = [ opaque_type Mir.Ty.bool [] true, opaque_type byte_ty [] true,
+    mut_type [ covariant ] [ 1 ] (scheme 1 []),
+    mut_type [ covariant, unvarying ] [ 1, 2 ] (scheme 2 [ 2 ]) ]
 
-abbrev pub tables_for : List CalleeInfo → (locals : List ℕ) (result : ℕ) → Option Starring → Tables
-tables_for callees locals result starring = record {
-  types = infos;
-  callees = callees;
-  local_count = length locals;
-  locals = values_of 0 locals;
-  lifetime_count = 0;
-  dangling = [];
-  first_retired_key = 100;
-  fixed_keys = [];
-  longest_path = 4;
-  most_guards = 1;
-  bounds = [];
-  has_wide_words = false;
-  result = of_type result;
-  hands = [];
-  starring = starring;
-  frame = no_frame;
-}
+abbrev pub byte_meanings : List TypeMeaning
+byte_meanings = [ type_meaning λ _. bool_source.name, type_meaning λ _. byte_source.name,
+    type_meaning λ κ. Mut (κ 0) byte_source.name,
+    type_meaning λ κ. Mut (κ 0) (Mut (κ 1) byte_source.name) ]
 
-abbrev pub with_account : Option Starring
-with_account = some (debts_ghost the_account 5)
+-- `*x`, for a `&mut u8` in a local.
+abbrev pub byte_behind : Variable → Where
+byte_behind x = in_local x [ behind_mut 1 ]
 
-abbrev pub taking_nothing : (is_total : Type 𝓁) → Callable
-taking_nothing is_total =
-    callable as_a_value 0 (λ _. []) (λ _. []) (λ _. unit_source) (Unit {𝓁})
-      λ _ _. record {
-        requires = λ _. Unit {𝓁};
-        ensures = λ _ _. Unit {𝓁};
-        total_if = λ _. is_total;
-        allows = λ _. no_effects;
-      }
+abbrev pub in_order : List Step → Steps → Steps
+in_order [] rest = rest
+in_order (step ∷ others) rest = next step (in_order others rest)
 
-abbrev pub work : FunctionContract
-work = not_generic_contract 730 (taking_nothing (Unit {𝓁}))
-
-abbrev pub idle : FunctionContract
-idle = not_generic_contract 731 (taking_nothing (Lift {0, 𝓁} ⊥))
-
-abbrev pub job_trait : ℕ
-job_trait = 740
-
-abbrev pub spin : FunctionContract
-spin = not_generic_contract 741 (taking_nothing (Unit {𝓁}))
-
-abbrev pub spin_impl : Mir.Impl
-spin_impl = record {
-  trait = job_trait;
-  generics = over 0 [];
-  parts = [];
-  constants = [];
-  methods = [ (741, []) ];
-}
-
-abbrev pub afterwards : SpecifiedFunction
-afterwards = record {
-  id = 742;
+abbrev pub not_generic_contract : (id : ℕ) → Callable → FunctionContract
+not_generic_contract id it = record {
+  id = id;
   is_confined = true;
-  Generics = Lift {0, 𝓁 + 1} Concrete;
-  at_generics = λ D g. record ((paying_all owes_nothing).at_generics D tt) {
-    generic_args = [ g.lower ];
-    constraints = [ method_is g.lower job_trait 0 (taking_nothing (Unit {𝓁})) ];
-  };
+  Generics = Unit {𝓁 + 1};
+  at_generics = λ _ _. record { generic_args = []; constraints = []; callable = it };
 }
 
-abbrev pub paying : PostAt [ guard ] unit_source → Mir.Function → List Use → ChangeSubject
-paying post mir uses = record {
-  uses = uses;
-  mir = mir;
-  contract = changes_from (paying_all post);
-  terms = λ _. [];
-}
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (Z : Scene) where
+  abbrev pub with_bytes : Scene
+  with_bytes = record Z { types = byte_meanings }
 
-abbrev pub plain : List Use → Mir.Function → FunctionContract → Subject
-plain uses mir contract = record {
-  uses = uses;
-  mir = mir;
-  contract = contract;
-  size = none;
-  terms = λ _. [];
-}
-
-pub still_on_top : (base : Account) (m : Model) (after : Account)
-    → (account_in base m).owes ≡ after.owes
-    → IsOnTop base after
-still_on_top _ m _ same = (debts_in m, listed_above (left_of m), same)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ ⦃B : HasBuiltins⦄ where
-    abbrev pub type_laws : (Z : Scene) (γ : ℕ) → Type (𝓁 + 2)
-    type_laws Z γ =
-        ForEachBelow 6 λ i.
-          TypeLaws Z (nth (opaque_type Mir.Ty.unit [] false) infos i) (meaning_of (meanings γ) i)
-
-    pub all_laws : (Z : Scene) (γ : ℕ) → type_laws Z γ
-    all_laws Z γ =
+  pub byte_laws : ForEachBelow 4 λ i.
+      TypeLaws with_bytes
+        (nth (opaque_type Mir.Ty.unit [] false) byte_types i)
+        (meaning_of byte_meanings i)
+  byte_laws =
+      (record {
+        erases = λ _. refl;
+        is_mir = refl;
+        subtypes = λ _ _ _. sub_refl bool_source.name;
+        lengthens = tt;
+        copies = λ _. scalar_copies Mir.Ty.bool;
+        is_mut = tt;
+        as_shared = tt;
+        pins = tt;
+        facts = λ _ _ _. any_owned _;
+        as_sequence = tt;
+        releases = tt;
+        as_data = tt;
+        is_valid = λ _ _. tt;
+        is_scalar = tt;
+        is_char = tt;
+      },
         (record {
           erases = λ _. refl;
           is_mir = refl;
-          subtypes = λ _ _ _. sub_refl bool_source.name;
+          subtypes = λ _ _ _. sub_refl byte_source.name;
           lengthens = tt;
-          copies = λ _. scalar_copies Mir.Ty.bool;
+          copies = λ _. scalar_copies byte_ty;
           is_mut = tt;
           as_shared = tt;
           pins = tt;
@@ -188,115 +112,46 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           releases = tt;
           as_data = tt;
           is_valid = λ _ _. tt;
-          is_scalar = λ _. refl;
+          is_scalar = tt;
           is_char = tt;
         },
-          (record {
-            erases = λ _. refl;
-            is_mir = refl;
-            subtypes = λ _ _ _. sub_refl unit_source.name;
-            lengthens = tt;
-            copies = λ _. scalar_copies Mir.Ty.unit;
-            is_mut = tt;
-            as_shared = tt;
-            pins = tt;
-            facts = λ _ _ _. any_owned _;
-            as_sequence = tt;
-            releases = tt;
-            as_data = tt;
-            is_valid = λ _ _. tt;
-            is_scalar = λ _. refl;
-            is_char = tt;
-          },
-          (record {
-            erases = λ _. refl;
-            is_mir = refl;
-            subtypes = λ _ _ _. sub_refl byte.name;
-            lengthens = tt;
-            copies = λ _. scalar_copies (Mir.Ty.int Mir.u8);
-            is_mut = tt;
-            as_shared = tt;
-            pins = tt;
-            facts = λ _ _ _. any_owned _;
-            as_sequence = tt;
-            releases = tt;
-            as_data = tt;
-            is_valid = λ _ _. tt;
-            is_scalar = λ _. refl;
-            is_char = tt;
-          },
-          (record {
-            erases = λ _. refl;
-            is_mir = refl;
-            subtypes = λ _ _ _. sub_refl guard.name;
-            lengthens = tt;
-            copies = tt;
-            is_mut = tt;
-            as_shared = tt;
-            pins = tt;
-            facts = λ _ _ _. any_owned _;
-            as_sequence = tt;
-            releases = tt;
-            as_data = tt;
-            is_valid = λ _ _. tt;
-            is_scalar = tt;
-            is_char = tt;
-          },
-          (record {
-            erases = λ _. refl;
-            is_mir = refl;
-            subtypes = λ _ _ _. sub_refl handle.name;
-            lengthens = tt;
-            copies = tt;
-            is_mut = tt;
-            as_shared = tt;
-            pins = tt;
-            facts = λ _ _ _. any_owned _;
-            as_sequence = tt;
-            releases = tt;
-            as_data = tt;
-            is_valid = λ _ _. tt;
-            is_scalar = tt;
-            is_char = tt;
-          },
-          (account_laws γ, tt))))))
-
-    abbrev pub calling : (G : Givens) (f : SpecifiedFunction)
-        → let it = changes_from f in
-          (g : f.Generics)
-          → (Account → (f.at_generics S.declarations g).Ghost)
-          → (f.at_generics S.declarations g).constraints ≡ []
-          → f.is_confined ≡ true
-          → Uses G (calls_changing lower_rank it)
-          → ChangingCallee G
-    calling G f g ghost unbounded confined used = record {
-      contract = changes_from f;
-      generics = λ _. g;
-      ghost = λ κ before. (κ, ghost before);
-      positions = [];
-      fixed = [];
-      witness_bounds = [];
-      used = (0, used);
-      roams = subst (λ b. AreGranted (permissions_if b)) (sym confined) tt;
-      bounds = λ m _ α _ _. subst (Shown (while_free G m) α) (sym unbounded) no_constraints;
-      in_debt =
-          to_end λ m _ α _ _. subst (Shown (under_locks G m) α) (sym unbounded) no_constraints;
-    }
-
-    -- The same, by its partial triple when a function that isn't total calls it in debt.
-    abbrev pub settling : (G : Givens) (f : SpecifiedFunction)
-        → let it = changes_from f in
-          (g : f.Generics)
-          → (Account → (f.at_generics S.declarations g).Ghost)
-          → (f.at_generics S.declarations g).constraints ≡ []
-          → f.is_confined ≡ true
-          → Uses G (calls_changing lower_rank it)
-          → ChangingCallee G
-    settling G f g ghost unbounded confined used =
-        record (calling G f g ghost unbounded confined used) {
-          in_debt =
-              to_settle
-                (λ _ m _ α _ _. subst (Shown (under_locks G m) α) (sym unbounded) no_constraints)
-                λ m _ α _ _.
-                  subst (Shown (partly_under G (debts_in m)) α) (sym unbounded) no_constraints;
-        }
+        (record {
+          erases = λ _. refl;
+          is_mir = refl;
+          subtypes = λ _ _ h. sub_mut h.0;
+          lengthens = tt;
+          copies = tt;
+          is_mut = λ _. refl;
+          as_shared = tt;
+          pins = tt;
+          facts = λ _ _ _. any_owned _;
+          as_sequence = tt;
+          releases = tt;
+          as_data = tt;
+          is_valid = λ _ _. tt;
+          is_scalar = tt;
+          is_char = tt;
+        },
+        (record {
+          erases = λ _. refl;
+          is_mir = refl;
+          subtypes = λ from to h.
+              subst
+                (λ κ.
+                  Subtype (Mut (from 0) (Mut (from 1) byte_source.name))
+                    (Mut (to 0) (Mut κ byte_source.name)))
+                h.1.0 (sub_mut h.0);
+          lengthens = tt;
+          copies = tt;
+          is_mut = λ _. refl;
+          as_shared = tt;
+          pins = tt;
+          facts = λ _ _ _. any_owned _;
+          as_sequence = tt;
+          releases = tt;
+          as_data = tt;
+          is_valid = λ _ _. tt;
+          is_scalar = tt;
+          is_char = tt;
+        },
+        tt))))

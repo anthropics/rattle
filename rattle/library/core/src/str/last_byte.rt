@@ -1,51 +1,70 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A search for a character's bytes. It looks for the last one, since neighboring letters share the others.
-//!
-//! Positions are as in `two_way`.
+//! Taking a line from either end of a text. An ending is ASCII, so a text can be cut on both sides of it.
 
+use super::RefStr;
 use crate::slice::words::{first_place, last_place};
-use crate::third_party::memchr::two_way::match_end;
 
-/// The needle's first position from `start` on.
-pub(super) fn find(text: &[u8], needle: &[u8], start: usize) -> Option<usize>
-    requires { 0 < length needle.now × start ≤ length text.now }
-    ensures { specs.two_way.Finds false text.now needle.now start result }
-{
-    let (text_len, before) = (text.len(), needle.len() - 1);
-    let last = needle[before];
-    let mut position = start;
-    while before < text_len - position {
-        let place = first_place(last, text, position + before)?;
-        position = place - before;
-        let matched = match_end(text, needle, position, 0, before, false);
-        if matched >= before {
-            return Some(position);
-        }
-        position += 1;
+impl<'a> RefStr<'a> {
+    /// The first line without its ending, and the text after that.
+    #[inline]
+    pub(super) fn split_first_line(self) -> (&'a str, &'a str)
+        requires { 0 < length self.now }
+        ensures { specs.lines.YieldsFirstLine self.now (Some result.0) result.1.now }
+    {
+        let bytes = self.bytes;
+        let Some(end) = first_place(b'\n', bytes, 0) else {
+            return (self, "");
+        };
+        let (line, rest) = bytes.split_at(end);
+        (
+            RefStr { bytes: line }.without_return(),
+            RefStr {
+                bytes: rest.split_at(1).1,
+            },
+        )
     }
-    None
-}
 
-/// The same, reading from the end.
-pub(super) fn find_back(text: &[u8], needle: &[u8], start: usize) -> Option<usize>
-    requires { 0 < length needle.now × start ≤ length text.now }
-    ensures { specs.two_way.Finds true text.now needle.now start result }
-{
-    let (text_len, len) = (text.len(), needle.len());
-    let last = needle[len - 1];
-    let mut position = start;
-    loop {
-        let place = last_place(last, text, text_len - position)?;
-        if place + 1 < len {
-            return None;
+    /// The last line without its ending, and the text before it.
+    #[inline]
+    pub(super) fn split_last_line(self) -> (&'a str, &'a str)
+        requires { 0 < length self.now }
+        ensures { specs.lines.YieldsLastLine self.now (Some result.0) result.1.now }
+    {
+        // The last byte belongs to this line, even if it is an ending.
+        let bytes = self.bytes;
+        let last = bytes.len() - 1;
+        let start = match last_place(b'\n', bytes, last) {
+            Some(place) => place + 1,
+            None => 0,
+        };
+        let (rest, line) = bytes.split_at(start);
+        if bytes[last] != b'\n' {
+            return (RefStr { bytes: line }, RefStr { bytes: rest });
         }
-        position = text_len - 1 - place;
-        let matched = match_end(text, needle, position, 1, len, true);
-        if matched >= len {
-            return Some(position);
+        (
+            RefStr {
+                bytes: line.split_at(last - start).0,
+            }
+            .without_return(),
+            RefStr { bytes: rest },
+        )
+    }
+
+    #[inline]
+    fn without_return(self) -> &'a str
+        ensures {
+            (self.now ≡ result.now ++ [ specs.lines.carriage_return ])
+            ⊎ ((self.now ≡ result.now) × ¬ specs.lines.EndsIn specs.lines.carriage_return self.now)
         }
-        position += 1;
+    {
+        let (bytes, len) = (self.bytes, self.bytes.len());
+        if len > 0 && bytes[len - 1] == b'\r' {
+            return RefStr {
+                bytes: bytes.split_at(len - 1).0,
+            };
+        }
+        self
     }
 }

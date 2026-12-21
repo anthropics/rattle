@@ -1,152 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Saturating sums and differences of signed numbers, as the lowering's `by_order` writes them.
+//! Saturating sums and differences of unsigned numbers. Lanes of 32 bits have no line for them, so
+//! they take the lesser of two numbers first.
 
-ghost {
-  from Rattle.vector.specs.Lanes.Clamps use
-    AddsOf, BelowOf, FlagOf, HeldBy, LimitOf, Negative, end_at
-};
-ghost { from Rattle.vector.specs.View use InTable };
+ghost { from Prim.Native.Nat use min };
+ghost { from Rattle.machine.specs.Sizes use width };
+ghost { from Rattle.mid.types use Cond, LaneOp };
+ghost { from Rattle.vector.specs.Groups use Held, Ready as IsReady, Shaped, Wrote, group_of };
+ghost { from Rattle.vector_theory.specs.Carries use Carries };
+ghost { from RattleLemmas.Widths use bits };
+ghost { from RattleLemmas.Words use truncate as cut };
 
-use crate::rows::clamps::{Held, alike, alike_in, behind, fits, unextended, written};
-use crate::turn::Turn;
+use crate::groups::{Emitter, Group, each, vector};
 use machine::Width;
-use mid::{BinOp, Cond, Func, Inst, Operand, Test};
-use mid_func::operand::{imm, reg, same};
+use mid::{BinOp, Cond, LaneOp, LaneSet, VectorOp};
+use mid_func::lanes;
 use support::word;
 
-/// A test that `less` is below `more`, as signed numbers of `w` bits.
-#[derive(Clone, Copy)]
-struct Below {
-    w: Width,
-    less: Operand,
-    more: Operand,
+fn lesser() -> LaneOp
+    ensures { result ≡ LaneOp.Choose Cond.Ult }
+{
+    LaneOp::Choose { cond: Cond::Ult }
 }
 
-fn below_in(test: Test) -> Option<Below>
-    ensures { BelowOf test result }
-{
-    match test {
-        Test::Int {
-            cond: Cond::Slt,
-            w,
-            lhs,
-            rhs,
-        } => Some(Below {
-            w,
-            less: lhs,
-            more: rhs,
-        }),
-        Test::Int {
-            cond: Cond::Sgt,
-            w,
-            lhs,
-            rhs,
-        } => Some(Below {
-            w,
-            less: rhs,
-            more: lhs,
-        }),
-        _ => None,
+fn is_long(w: Width) -> bool {
+    matches!(w, Width::W32)
+}
+
+pub fn has(set: &LaneSet, op: VectorOp, w: Width) -> bool {
+    if is_long(w) {
+        return lanes::has(set, lesser(), w);
     }
+    lanes::has(set, vector(op), w)
 }
 
-/// The test whose outcome the flag is.
-fn flag(f: &Func, t: &Turn, a: Operand) -> Option<Below>
-    requires { InTable f.now t.now }
-    ensures { FlagOf f.now t.now a result }
-{
-    let Inst::Set { test, .. } = written(f, t, a)? else {
-        return None;
-    };
-    below_in(unextended(f, t, test))
-}
-
-fn is_negative(f: &Func, t: &Turn, test: Below, w: Width, y: Operand) -> bool
-    requires { InTable f.now t.now }
-    ensures { result ≡ true → Negative f.now t.now test w y }
-{
-    test.w == w && same(test.more, imm(0)) && alike(f, t, test.less, y)
-}
-
-/// The least signed number of `w` bits, or the greatest.
-fn end_of(w: Width, least: bool) -> u64
-    ensures { result ≡ end_at w least }
-{
-    if least {
-        word::mask(w) / 2 + 1
-    } else {
-        word::mask(w) / 2
+pub fn sum(e: &mut Emitter, x: Group, y: Group) -> Group
+    requires { IsReady e.old × Held e.old x × Shaped e.old y x.w }
+    ensures {
+        Shaped e.new result x.w
+        × Wrote e.old e.new (λ φ ρ ρ'. (f g : ℕ → ℕ)
+            → Carries e.old.turns ρ (group_of x) f
+            → Carries e.old.turns ρ (group_of y) g
+            → Carries e.old.turns ρ' (group_of result) (λ j.
+              min (cut (width x.w) (f j) + cut (width x.w) (g j)) (2 ^ bits (width x.w) - 1)))
     }
-}
-
-/// Whether `a` is the least signed number where `y` is negative and else the greatest, or with
-/// `adds` false the other way round.
-fn is_limit(f: &Func, t: &Turn, a: Operand, w: Width, y: Operand, adds: bool) -> bool
-    requires { InTable f.now t.now }
-    ensures { result ≡ true → LimitOf f.now t.now a w y adds }
 {
-    let Some(Inst::Select { test, yes, no, .. }) = written(f, t, a) else {
-        return false;
-    };
-    let Some(sign) = below_in(unextended(f, t, test)) else {
-        return false;
-    };
-    is_negative(f, t, sign, w, y)
-        && same(yes, imm(end_of(w, adds)))
-        && same(no, imm(end_of(w, !adds)))
-}
-
-/// Whether the row adds, where it adds or subtracts.
-fn adds_of(op: BinOp) -> Option<bool>
-    ensures { AddsOf op result }
-{
-    match op {
-        BinOp::Add => Some(true),
-        BinOp::Sub => Some(false),
-        _ => None,
+    if !is_long(x.w) {
+        return e.wordwise(vector(VectorOp::AddClamped), x, y);
     }
+    let room = e.with(each(BinOp::Xor), y, word::mask(x.w));
+    let fits = e.wordwise(lesser(), x, room);
+    e.wordwise(each(BinOp::Add), fits, y)
 }
 
-/// The wrapped sum or difference where its order agrees with the sign of `y`, and else a limit.
-pub fn clamped(f: &Func, t: &Turn, test: Test, yes: Operand, no: Operand) -> Option<Held>
-    requires { InTable f.now t.now }
-    ensures { HeldBy f.now t.now test yes no result }
-{
-    let Test::Int {
-        cond: Cond::Eq,
-        lhs,
-        rhs,
-        ..
-    } = test
-    else {
-        return None;
-    };
-    let order = flag(f, t, lhs)?;
-    let sign = flag(f, t, rhs)?;
-    let w = order.w;
-    let Inst::Bin {
-        op,
-        s,
-        dst,
-        lhs: x,
-        rhs: y,
-    } = behind(f, t, w, yes)?
-    else {
-        return None;
-    };
-    let adds = adds_of(op)?;
-    let wrapped = if adds { order.less } else { order.more };
-    let from = if adds { order.more } else { order.less };
-    if fits(w, s)
-        && alike_in(f, t, w, wrapped, reg(dst))
-        && alike(f, t, from, x)
-        && is_negative(f, t, sign, w, y)
-        && is_limit(f, t, no, w, y, adds)
-    {
-        Some(Held::Signed { x, y, w, adds })
-    } else {
-        None
+pub fn difference(e: &mut Emitter, x: Group, y: Group) -> Group
+    requires { IsReady e.old × Held e.old x × Shaped e.old y x.w }
+    ensures {
+        Shaped e.new result x.w
+        × Wrote e.old e.new (λ φ ρ ρ'. (f g : ℕ → ℕ)
+            → Carries e.old.turns ρ (group_of x) f
+            → Carries e.old.turns ρ (group_of y) g
+            → Carries e.old.turns ρ' (group_of result)
+                (λ j. cut (width x.w) (f j) - cut (width x.w) (g j)))
     }
+{
+    if !is_long(x.w) {
+        return e.wordwise(vector(VectorOp::SubClamped), x, y);
+    }
+    let taken = e.wordwise(lesser(), x, y);
+    e.wordwise(each(BinOp::Sub), x, taken)
 }

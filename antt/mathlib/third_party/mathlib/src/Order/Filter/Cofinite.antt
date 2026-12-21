@@ -1,664 +1,633 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # The cofinite filter
+-- # Filters with countable intersection property
 --
--- In this file we define
+-- In this file we define `CountableInterFilter` to be the class of filters with the following
+-- property: for any countable collection of sets `s ∈ l` their intersection belongs to `l` as well.
 --
--- `cofinite`: the filter of sets with finite complement
+-- Two main examples are the `residual` filter defined in `mathlib.Topology.GDelta.Basic` and
+-- the `ae` filter defined in `mathlib.MeasureTheory.OuterMeasure.Ae`.
 --
--- and prove its basic properties. In particular, we prove that for `ℕ` it is equal to `at_top`.
+-- We reformulate the definition in terms of indexed intersection and in terms of `Eventually` and
+-- provide instances for some basic constructions (`⊥ₒ`, `⊤`, `𝓟`, `Filter.map`, `Filter.comap`,
+-- `⊓`). We also provide a custom constructor `Filter.of_countable_inter` that deduces two axioms of
+-- a `Filter` from the countable intersection property.
+--
+-- Note that there also exists a class `CardinalInterFilter`, and thus an alternative spelling of
+-- `CountableInterFilter` as `CardinalInterFilter l ℵ₁`. The former (defined here) is the preferred
+-- spelling.
+--
+-- ## Tags
+-- filter, countable
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupport, HasFiniteSupportᵖ
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Countable.Defs use Nat-countable
-from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
-from mathlib.Basic.Finite.Defs use Finite, Finiteᵖ, Infinite
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical_pred, not-not
-from mathlib.Core.Data.Function use Injective, Surjective, Surjectiveᵖ
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Core.Prelude use DecidableEq, Nat-inhabited, nonempty_of_inhabited, pure⟨◌⟩, ◌⊆◌
-from mathlib.Core.PropLemmas use ne_of_apply_ne
-from mathlib.Data.Finset.Defs use Finset, Finset-set_like
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
-    set_of, ◌''◌, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use Set-has_compl, ◌⁻¹'◌
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Function.Defs.Pi
-from mathlib.Order.Basic use le_imp_le_of_le_of_le
-from mathlib.Order.BooleanAlgebra.Basic use compl-compl
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
-from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
-from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_bot
-from mathlib.Order.BoundedOrder.Lattice use bot-sup-eq
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, Order-Coframe-to_coheyting_algebra
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf-to_partial_order, inf-eq_left, inf_assoc, inf_right_comm, le-inf, le-sup_right
-from mathlib.Order.Defs.LinearOrder use
-    LinearOrder, LinearOrder-to_partial_order, lt-or-ge, not-le, not-lt
-from mathlib.Order.Defs.PartialOrder use
-    Preorder, le_antisymm, le_of_eq, le_of_lt, le_refl, le_trans
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.Filter as Up
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Basic use Filter-coframe, Filter-complete_lattice
-use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Filter.CountablyGenerated use Filter-comap-is_countably_generated
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Subtype.Basic.Subtype
+use mathlib.Data.Set.Countable.Finset
+from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Logic.Encodable.Basic use Encodable-countable
+use mathlib.Order.Bounds.Defs.IsGreatest
 from mathlib.Order.Filter.Defs use
-    EventuallyEqᵖ, Eventuallyᵖ, Filter, Filter-coded, Filter-has_bot, Filter-has_inf,
-    Filter-has_membership, Filter-has_pure, Filter-partial_order, NeBot, Tendsto, Tendstoᵖ, ∀ᶠ, ∀ᶠᵖ,
-    ∃ᶠ, ∃ᶠᵖ, ◌=ᶠ⟨◌⟩◌, 𝓟◌
-from mathlib.Order.Heyting.Basic use
-    CoheytingAlgebra-to_generalized_coheyting_algebra, CoheytingAlgebra-to_hnot
-use mathlib.Order.Heyting.Boundary.Coheyting
-from mathlib.Order.Lattice use Nat-distrib_lattice
-from mathlib.Order.Max use NoBotOrder, NoTopOrder, no_top_order_of_no_max_order
-from mathlib.Order.Nat use Nat-no_max_order
-from mathlib.Order.Notation use ⊥ₒ, ◌ᶜ, ￢◌
-from mathlib.Order.OrderDual use OrderDual, OrderDual-linear_order
-use mathlib.Order.OrderDual.OrderDual
+    EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Filter-has_bot, Filter-has_inf,
+    Filter-has_membership, Filter-has_sup, Filter-has_top, Filter-partial_order, ∀ᶠ, ◌=ᶠˢ⟨◌⟩◌,
+    ◌⊆ᶠ⟨◌⟩◌, 𝓟◌
 from mathlib.Prelude.Base use
-    Coded, Nonempty, Zero, ap, ap₂, by_em, dec, enc, fun_ext, in_all, in_all₃, in_and, in_eq, in_ex,
-    in_not, obtain, or_elim, out_and, out_eq, out_ex, out_not, propext, recode, refl, subst, sym,
-    Π_congr, Ω, ℕ, ∀ᵖ, ∃, ∃₂, ∅, ∥∥₁_map, 𝟘, ¬ᵖ◌, ↥◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∖◌, ◌∙◌,
-    ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Solve.Omega use nat_arith
+    Coded, El, Enc, Mere, by_prf, dec, enc, in_all, in_all₃, in_all₅, in_and, in_ex, in_refl,
+    obtain, out_all, out_eq, out_ex, prf, recode, unbox, Ω, ↔_mpr, ∀ᵖ, ∀₂ᵖ, ∃, ∃_imp, ∃ᵖ, ∅,
+    ∥∥₁_map, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteSemilatticeInf-to_partial_order, Countable, Finset, Finset-set_like, IsGreatest, Set,
+    Set-Elem-sort, Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_empty_collection,
+    Set-has_inter, Set-has_le, Set-has_membership, SetLike-has_membership, set_of, subset_trans,
+    upper_bounds, ⊤, ⊥ₒ, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
 use std.Logic.Iff
 pub mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ne-at_bot, ne-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use bot, mono, of_mem
-pub mod ExistsUnique where
-  pub from mathlib.Basic.ExistsUnique.ExistsUnique use exists
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
 
 pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis, mem-at_top_sets
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use Disjoint-principal_left, HasBasis, basis_sets
   pub from mathlib.Order.Filter.Basic.Filter use
-      coext, empty-mem_iff_bot, hnot-principal, inf-principal, le-principal_iff, mem-inf_of_right,
-      mem-principal_self, principal-empty
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      IsCountablyGenerated, exists_antitone_basis
+      inter-mem-inf, mem-inf_iff, mem-sup, principal-empty, principal-univ
+  pub from mathlib.Order.Filter.Curry.Filter use mem-curry_iff
   pub from mathlib.Order.Filter.Defs.Filter use
-      comap, coprod, has_pure, hnot_def, mem_of_superset, mp_mem, pi, principal, univ-mem, univ-mem'
-  pub from mathlib.Order.Filter.Finite.Filter use bi_inter-mem
-  pub from mathlib.Order.Filter.Ker.Filter use ker-comap, ker-principal, ker-sup, ker_def
-  pub from mathlib.Order.Filter.Map.Filter use image-mem-map, mem-comap, mem-map
-  pub from mathlib.Order.Filter.Pi.Filter use compl-mem-coprodᵢ, coprodᵢ, pi-mem-pi
-  pub from mathlib.Order.Filter.Prod.Filter use compl-mem-coprod
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk, ker, map
+      comap, curry, map, mem-sets, mem_of_superset, univ-mem
+  pub from mathlib.Order.Filter.Map.Filter use mem-comap, mem-map
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallySubsetᵖ, principal
 
-  pub mod HasAntitoneBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasAntitoneBasis use to_has_basis
-    pub from mathlib.Order.Filter.CountablyGenerated.Filter.HasAntitoneBasis use mem
+  pub mod EventuallyEqSet where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use subset, symm
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        Disjoint-iff_right, NeBot-iff, ge_iff, ker, map, mk
-    pub from mathlib.Order.Filter.Pi.Filter.HasBasis use pi
+  pub mod EventuallySubset where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallySubset use antisymm
 
-pub mod Finset where
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-
-pub mod Frequently where
-  pub from mathlib.Order.Filter.Basic.Frequently use mem_iff_NeBot
-  pub from mathlib.Order.Filter.Defs.Frequently use fold, «unfold»
-
-pub mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use eval, update, update_of_ne
-  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
-
-pub mod Injective where
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite, Infiniteᵖ
-  pub from mathlib.Basic.Finite.Defs.Set.Infinite use «unfold» as Infinite-unfold
-  pub from mathlib.Data.Fintype.Pi.Set use forall_Finite-image-eval_iff
-  pub from mathlib.Data.Set.Basic.Set use eq-empty_iff_forall_not_mem, union-empty, univ_nonempty
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Finite.Lemmas.Set use exists_min-image
-  pub from mathlib.Data.Set.Image.Set use image-univ, preimage-range
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton, i_inter₂-eq-empty_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use compl-i_inter, compl-i_union₂, i_inter-true
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-univ, sdiff-eq
-  pub from mathlib.Data.Set.Piecewise.Set use
-      piecewise-eq_of_mem, piecewise-eq_of_not_mem, univ-pi-piecewise-univ
-  pub from mathlib.Data.Set.Prod.Set use pi_map-image-univ-pi
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty, compl-subset_comm, inter-compl_self, subset-compl-singleton_iff
-  pub from mathlib.Order.Interval.Set.LinearOrder.Set use compl-Ici
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, inter, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio
-  unfoldable pub from mathlib.Order.SetNotation.Set use s_inter
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use empty-subset, inter-subset-inter
+  pub from mathlib.Data.Set.Countable.Set use Countable, Countableᵖ
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use insert-subset_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      bi_inter-eq-i_inter, bi_union-eq-i_union, compl-s_inter, s_inter-empty, s_inter-eq-bi_inter,
+      s_inter-pair, s_inter-range, s_inter-singleton, s_inter-subset-s_inter, s_inter-subset_of_mem,
+      subset-s_inter
+  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_inter₂
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_inter-subset, i_inter-subset_of_subset, i_union-subset_iff, of_pred_forall, subset-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union, mem-s_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use i_union
-
-  pub mod Finite where
-    pub from mathlib.Basic.Finite.Prod.Set.Finite use image-fst-and-snd_iff
-    pub from mathlib.Data.Set.Countable.Set.Finite use countable
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
-        Infinite-compl, empty, inter_of_left, lt_nat, of_preimage, preimage, singleton, subset,
-        union, univ_iff
-    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use preimage'
-
-  pub mod Infinite where
-    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold
-    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use nonempty
+    pub from mathlib.Data.Set.Countable.Set.Countable use
+        bi_union, empty, image, insert, range, singleton, to_encodable
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-pub mod Surjective where
-  pub from mathlib.Data.Set.Image.Surjective use range-eq
-
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top
-  pub from mathlib.Order.Filter.Pi.Tendsto use pi_map-pi
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use le-comap, map, pure
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Root where
-  pub from mathlib.Order.Filter.AtTopBot.Defs use at_top
+  pub from mathlib.Prelude.Base use mere
 
--- The cofinite filter is the filter of subsets whose complements are finite.
-unfoldable pub cofinite {ℓ} : {α : Type ℓ} → Filter α
-cofinite =
-    Filter.comk Set.Finiteᵖ Set.Finite.empty (λ _ ht _. Set.Finite.subset ht)
-      λ _ h _. Set.Finite.union h
+-- A filter `l` has the countable intersection property if for any countable collection
+-- of sets `s ∈ l` their intersection belongs to `l` as well.
+pub record CountableInterFilter {ℓ} {α : Type ℓ} (l : Filter α) : Type ℓ where
+  -- For a countable collection of sets `s ∈ l`, their intersection belongs to `l` as well.
+  pub countable_s_inter_mem' :
+      (S : Set (Set α)) → Set.Countable S → ((s : Set α) → s ∈ S → s ∈ l) → ⋂₀ S ∈ l
 
-pub mod Filter where
-  pub mem-cofinite {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} → s ∈ cofinite {α = α} ↔ Set.Finite (s ᶜ)
-  unfolding comk Finiteᵖ Set.Finiteᵖ Set.Unwrapᵖ cofinite ◌∈ᵖ◌
-  mem-cofinite = Iff.rfl
+abbrev pub CountableInterFilterᵖ {ℓ} : {α : Type ℓ} (l : Filter α) → Ω
+CountableInterFilterᵖ l = ⟪ CountableInterFilter l ⟫
 
-pub mod Eventually where
-  pub cofinite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω}
-      → ∀ᶠ Up.Cofinite.cofinite p ↔ Set.Finite (set_of λ (x : α). ¬ᵖ p x)
-  unfolding Eventuallyᵖ Filter.comk Finiteᵖ Set.Finiteᵖ Set.Unwrapᵖ Up.Cofinite.cofinite ◌∈ᵖ◌
-  cofinite = Iff.rfl
+pub mod CountableInterFilter where
+  mod _ {ℓ} {α : Type ℓ} {l : Filter α} where
+    instance abbrev pub encodes : Enc (CountableInterFilter l)
+    encodes = by_prf λ x _ _. x
 
-pub mod Filter where
-  pub mod HasBasis where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub cofinite : HasBasis Up.Cofinite.cofinite (λ (s : Set α). Set.Finiteᵖ s) ◌ᶜ
-      unfolding comk Set Up.Cofinite.cofinite ◌∈ᵖ◌
-      cofinite = HasBasis.mk λ s. (λ h. in_ex (s ᶜ) (in_and h (le_of_eq (compl-compl s))),
-          λ x.
-            obtain {P = λ x. Set.Finite x × x ᶜ ⊆ s} (dec x)
-              λ (_ : Set α) (htf, hts). Set.Finite.subset htf (Set.compl-subset_comm.1 hts))
+    pub mk :
+        (countable_s_inter_mem : (S : Set (Set α))
+          → Set.Countable S
+          → ((s : Set α) → s ∈ S → s ∈ l)
+          → ⋂₀ S ∈ l)
+        → CountableInterFilter l
+    mk countable_s_inter_mem = record { countable_s_inter_mem' = countable_s_inter_mem }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub cofinite_ne_bot : ⦃infα : Infinite α⦄ → NeBot (cofinite {α = α})
-    cofinite_ne_bot =
-        (HasBasis.NeBot-iff HasBasis.cofinite).1
-          λ s hs. Set.Infinite.nonempty (Set.Finite.Infinite-compl hs)
+  pub Countable-s_inter-mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} ⦃i : CountableInterFilter l⦄ (S : Set (Set α))
+      → Set.Countable S
+      → ((s : Set α) → s ∈ S → s ∈ l)
+      → ⋂₀ S ∈ l
+  Countable-s_inter-mem ⦃i⦄ S h₁ h₂ = i.countable_s_inter_mem' S h₁ h₂
 
-    pub cofinite-eq-bot_iff : cofinite {α = α} ≡ ⊥ₒ ↔ Finite α
-    cofinite-eq-bot_iff =
-        Iff.trans (Iff.symm empty-mem_iff_bot)
-          (Iff.trans mem-cofinite (rw Set.compl-empty Set.Finite.univ_iff))
+pub from CountableInterFilter use encodes as CountableInterFilter-encodes
 
-    pub cofinite-eq-bot : ⦃finα : Finite α⦄ → cofinite {α = α} ≡ ⊥ₒ
-    cofinite-eq-bot = grind cofinite-eq-bot_iff
+pub mod Countable where
+  pub s_inter-mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} ⦃cifl : CountableInterFilter l⦄ {S : Set (Set α)}
+      (hSc : Set.Countable S)
+      → ⋂₀ S ∈ l ↔ ((s : Set α) → s ∈ S → s ∈ l)
+  s_inter-mem {S} hSc = (λ hS s hs. Filter.mem_of_superset hS (Set.s_inter-subset_of_mem hs),
+      CountableInterFilter.Countable-s_inter-mem S hSc)
 
-pub from Filter use cofinite_ne_bot as Filter-cofinite_ne_bot
+  pub i_inter-mem {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+      ⦃cifl : CountableInterFilter l⦄ {s : ι → Set α}
+      → ⋂ s ∈ l ↔ ((i : ι) → s i ∈ l)
+  unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+  i_inter-mem {l} {s} =
+      rw (← Set.s_inter-range s)
+        let c = s_inter-mem {l = l} (Set.Countable.range s) in
+          (λ h i. c.0 h (s i) (in_ex i in_refl),
+            λ h. c.1 λ t ht. obtain (out_ex ht) λ i e. rw (← out_eq e) (h i))
 
-pub mod Eventually where
-  pub cofiniteᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω}
-      → ∀ᶠᵖ Up.Cofinite.cofinite p ≡ Set.Finiteᵖ (set_of λ (x : α). ¬ᵖ p x)
-  cofiniteᵖ = propext cofinite
-
-pub mod Frequently where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub cofinite_iff_Infinite : {p : α → Ω} → ∃ᶠ cofinite p ↔ Set.Infinite (set_of p)
-    cofinite_iff_Infinite {p} =
-        (λ h. Set.Infinite.fold λ fin. Frequently.unfold h (Eventually.cofinite.1 (rw e fin)),
-          λ hi. fold λ ev. Set.Infinite-unfold hi (rw e at (Eventually.cofinite.0 ev)))
-      where
-        e : set_of (λ x. ¬ᵖ ¬ᵖ p x) ≡ set_of p
-        e = ap set_of (
-            fun_ext λ x.
-              propext (λ h. not-not.0 λ n. out_not h (in_not n), λ hp. in_not λ n. out_not n hp))
-
-    pub cofinite-mem_iff_Infinite : {s : Set α} → ∃ᶠ cofinite (λ (x : α). x ∈ᵖ s) ↔ Set.Infinite s
-    unfolding Set ◌∈ᵖ◌
-    cofinite-mem_iff_Infinite = cofinite_iff_Infinite
-
-pub mod Set where
-  pub mod Infinite where
-    pub Frequently-cofinite {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} → Infinite s → ∃ᶠ cofinite λ (x : α). x ∈ᵖ s
-    Frequently-cofinite h = grind Frequently.cofinite-mem_iff_Infinite
-
-pub mod Filter where
-  pub cofinite-inf-principal-NeBot_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} → NeBot (cofinite ⊓ 𝓟 s) ↔ Set.Infinite s
-  cofinite-inf-principal-NeBot_iff =
-      grind (Frequently.cofinite-mem_iff_Infinite, Frequently.mem_iff_NeBot)
-
-pub mod Set where
-  pub mod Infinite where
-    pub cofinite-inf-principal-NeBot {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} → Infinite s → NeBot (cofinite ⊓ 𝓟 s)
-    cofinite-inf-principal-NeBot h = grind Filter.cofinite-inf-principal-NeBot_iff
-
-  pub mod Finite where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (hs : Finite s) where
-      pub compl-mem-cofinite : s ᶜ ∈ cofinite {α = α}
-      compl-mem-cofinite = grind (Filter.mem-cofinite, compl-compl)
-
-      pub Eventually-cofinite-not_mem : ∀ᶠ cofinite λ (x : α). x ∉ᵖ s
-      unfolding Eventuallyᵖ
-      Eventually-cofinite-not_mem = compl-mem-cofinite
-
-pub mod Finset where
-  pub Eventually-cofinite-not_mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Finset α) → ∀ᶠ cofinite λ (x : α). x ∉ᵖ s
-  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  Eventually-cofinite-not_mem s = Set.Finite.Eventually-cofinite-not_mem (Finite-to_set s)
-
-pub mod Set where
-  pub mod Infinite where
-    pub iff_Frequently-cofinite {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} → Infinite s ↔ ∃ᶠ cofinite λ (x : α). x ∈ᵖ s
-    unfolding Set ◌∈ᵖ◌
-    iff_Frequently-cofinite = Iff.symm Frequently.cofinite_iff_Infinite
+  pub b_inter-mem {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+      ⦃cifl : CountableInterFilter l⦄ {S : Set ι} (hS : Set.Countable S)
+      {s : (i : ι) → i ∈ S → Set α}
+      → ⋂ (λ (i : ι). ⋂ (s i)) ∈ l ↔ ((i : ι) (hi : i ∈ S) → s i hi ∈ l)
+  b_inter-mem {l} {S} hS {s} =
+      let instance ihS = Set.Countable.to_encodable hS in
+      rw Set.bi_inter-eq-i_inter (Iff.trans i_inter-mem Subtype.forall)
 
 pub mod Eventually where
-  pub cofinite-ne {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) → ∀ᶠ Up.Cofinite.cofinite λ (a : α). a ≢ᵖ x
-  unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
-  cofinite-ne x = Set.Finite.Eventually-cofinite-not_mem (Set.Finite.singleton x)
+  pub Countable_forall {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+      ⦃cifl : CountableInterFilter l⦄ {p : α → ι → Ω}
+      → ∀ᶠ l (λ x. ∀ᵖ λ (i : ι). p x i) ↔ ((i : ι) → ∀ᶠ l λ x. p x i)
+  unfolding Eventuallyᵖ
+  Countable_forall {p} =
+      (λ h i. Countable.i_inter-mem.0 (rw (Set.of_pred_forall λ i x. p x i) at h) i,
+        λ k. rw (Set.of_pred_forall λ i x. p x i) (Countable.i_inter-mem.1 k))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+      ⦃cifl : CountableInterFilter l⦄ where
+    pub Countable-ball : {S : Set ι} (hS : Set.Countable S) {p : α → (i : ι) → i ∈ S → Ω}
+        → ∀ᶠ l (λ x. ∀₂ᵖ λ (i : ι) (hi : i ∈ S). p x i hi)
+          ↔ ((i : ι) (hi : i ∈ S) → ∀ᶠ l λ x. p x i hi)
+    unfolding Eventuallyᵖ
+    Countable-ball hS = simp Set.of_pred_forall (Countable.b_inter-mem hS)
+
+    pub Finset-ball : {S : Finset ι} {p : α → (i : ι) → i ∈ S → Ω}
+        → ∀ᶠ l (λ x. ∀₂ᵖ λ (i : ι) (hi : i ∈ S). p x i hi)
+          ↔ ((i : ι) (hi : i ∈ S) → ∀ᶠ l λ x. p x i hi)
+    unfolding ◌∈ᵖ◌
+    Finset-ball {S} = Countable-ball (Finset.Countable-to_set S)
 
 pub mod Filter where
+  pub mod EventuallySubset where
+    pub Countable-i_union {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {s t : ι → Set α} (h : (i : ι) → s i ⊆ᶠ⟨ l ⟩ t i)
+        → ⋃ s ⊆ᶠ⟨ l ⟩ ⋃ t
+    unfolding EventuallyLeᵖ EventuallySubsetᵖ ◌≤ᵖ◌
+    Countable-i_union h = Eventually.mono (Eventually.Countable_forall.1 h) λ x hall.
+        in_all
+          λ hx. Set.mem-i_union.1 (∥∥₁_map (Set.mem-i_union.0 hx) λ (i, hi). (i, hall ⬝ i ⬝ hi))
+
+  pub mod EventuallyEqSet where
+    pub Countable-i_union {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {s t : ι → Set α} (h : (i : ι) → s i =ᶠˢ⟨ l ⟩ t i)
+        → ⋃ s =ᶠˢ⟨ l ⟩ ⋃ t
+    Countable-i_union h =
+        EventuallySubset.antisymm (EventuallySubset.Countable-i_union λ i. subset (h i))
+          (EventuallySubset.Countable-i_union λ i. subset (symm (h i)))
+
+  pub mod EventuallySubset where
+    pub Countable-b_union {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {S : Set ι} (hS : Set.Countable S)
+        {s t : (i : ι) → i ∈ S → Set α} (h : (i : ι) (hi : i ∈ S) → s i hi ⊆ᶠ⟨ l ⟩ t i hi)
+        → ⋃ (λ (i : ι). ⋃ (s i)) ⊆ᶠ⟨ l ⟩ ⋃ λ (i : ι). ⋃ (t i)
+    Countable-b_union {S} hS {s} h =
+        let instance ihS = Set.Countable.to_encodable hS in
+        rw (Set.bi_union-eq-i_union S s, Set.bi_union-eq-i_union) (Countable-i_union λ i. h i.0 i.1)
+
+  pub mod EventuallyEqSet where
+    pub Countable-b_union {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {S : Set ι} (hS : Set.Countable S)
+        {s t : (i : ι) → i ∈ S → Set α} (h : (i : ι) (hi : i ∈ S) → s i hi =ᶠˢ⟨ l ⟩ t i hi)
+        → ⋃ (λ (i : ι). ⋃ (s i)) =ᶠˢ⟨ l ⟩ ⋃ λ (i : ι). ⋃ (t i)
+    Countable-b_union hS h =
+        EventuallySubset.antisymm (EventuallySubset.Countable-b_union hS λ i hi. subset (h i hi))
+          (EventuallySubset.Countable-b_union hS λ i hi. subset (symm (h i hi)))
+
+  pub mod EventuallySubset where
+    pub Countable-i_inter {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {s t : ι → Set α} (h : (i : ι) → s i ⊆ᶠ⟨ l ⟩ t i)
+        → ⋂ s ⊆ᶠ⟨ l ⟩ ⋂ t
+    unfolding EventuallyLeᵖ EventuallySubsetᵖ ◌≤ᵖ◌
+    Countable-i_inter {s} {t} h = Eventually.mono (Eventually.Countable_forall.1 h) λ x hst.
+        enc {P = x ∈ ⋂ s → x ∈ ⋂ t} λ hs.
+          Set.mem-i_inter.1 λ i. dec {P = x ∈ s i → x ∈ t i} (hst ⬝ i) (Set.mem-i_inter.0 hs i)
+
+  pub mod EventuallyEqSet where
+    pub Countable-i_inter {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃cntι : Countable ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {s t : ι → Set α} (h : (i : ι) → s i =ᶠˢ⟨ l ⟩ t i)
+        → ⋂ s =ᶠˢ⟨ l ⟩ ⋂ t
+    Countable-i_inter h =
+        EventuallySubset.antisymm (EventuallySubset.Countable-i_inter λ i. subset (h i))
+          (EventuallySubset.Countable-i_inter λ i. subset (symm (h i)))
+
+  pub mod EventuallySubset where
+    pub Countable-b_inter {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {S : Set ι} (hS : Set.Countable S)
+        {s t : (i : ι) → i ∈ S → Set α} (h : (i : ι) (hi : i ∈ S) → s i hi ⊆ᶠ⟨ l ⟩ t i hi)
+        → ⋂ (λ (i : ι). ⋂ (s i)) ⊆ᶠ⟨ l ⟩ ⋂ λ (i : ι). ⋂ (t i)
+    Countable-b_inter {S} hS {s} h =
+        let instance ihS = Set.Countable.to_encodable hS in
+        rw (Set.bi_inter-eq-i_inter S s, Set.bi_inter-eq-i_inter) (Countable-i_inter λ i. h i.0 i.1)
+
+  pub mod EventuallyEqSet where
+    pub Countable-b_inter {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {l : Filter α}
+        ⦃cifl : CountableInterFilter l⦄ {S : Set ι} (hS : Set.Countable S)
+        {s t : (i : ι) → i ∈ S → Set α} (h : (i : ι) (hi : i ∈ S) → s i hi =ᶠˢ⟨ l ⟩ t i hi)
+        → ⋂ (λ (i : ι). ⋂ (s i)) =ᶠˢ⟨ l ⟩ ⋂ λ (i : ι). ⋂ (t i)
+    Countable-b_inter hS h =
+        EventuallySubset.antisymm (EventuallySubset.Countable-b_inter hS λ i hi. subset (h i hi))
+          (EventuallySubset.Countable-b_inter hS λ i hi. subset (symm (h i hi)))
+
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub le-cofinite_iff_compl-singleton-mem :
-        {l : Filter α} → l ≤ cofinite ↔ ((x : α) → ｛ x ｝ˢ ᶜ ∈ l)
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    le-cofinite_iff_compl-singleton-mem =
-        (λ h x. dec (h ⬝ (｛ x ｝ˢ ᶜ) ⬝ enc (Set.Finite.compl-mem-cofinite (Set.Finite.singleton x))),
-          λ h. in_all₂ λ s hs.
-            rw (← compl-compl s, ← Set.bi_union_of_singleton (s ᶜ), Set.compl-i_union₂)
-              ((bi_inter-mem (mem-cofinite.0 hs)).1 λ i _. h i))
+    mod _ (l : Set (Set α)) (hl : (S : Set (Set α)) → Set.Countable S → S ⊆ l → ⋂₀ S ∈ l)
+        (h_mono : (s t : Set α) → s ∈ l → s ⊆ t → t ∈ l) where
+      -- Construct a filter with countable intersection property. This constructor deduces
+      -- `Filter.univ-sets` and `Filter.inter-sets` from the countable intersection property.
+      unfoldable pub of_countable_inter : Filter α
+      of_countable_inter = record {
+        sets = l;
+        univ_sets' = rw (← Set.s_inter-empty) (hl ∅ Set.Countable.empty (Set.empty-subset l));
+        sets_of_superset' = h_mono;
+        inter_sets' = λ s t hs ht. rw (← Set.s_inter-pair) (
+            hl ｛ s ， t ｝ˢ (Set.Countable.insert s (Set.Countable.singleton t))
+              (↔_mpr Set.insert-subset_iff (hs, ↔_mpr Set.singleton-subset_iff ht)));
+      }
 
-    pub le-cofinite_iff_Eventually-ne : {l : Filter α} → l ≤ cofinite ↔ ((x : α) → ∀ᶠ l (◌≢ᵖ x))
-    unfolding Eventuallyᵖ Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
-    le-cofinite_iff_Eventually-ne =
-        (le-cofinite_iff_compl-singleton-mem.0, λ h. le-cofinite_iff_compl-singleton-mem.1 h)
+      pub countable_inter_of_countable_inter : CountableInterFilter of_countable_inter
+      unfolding of_countable_inter Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      countable_inter_of_countable_inter =
+          CountableInterFilter.mk λ S hc hS. hl S hc (Set.Subset.fold hS)
 
-    -- If `α` is a preorder with no top element, then `at_top ≤ cofinite`.
-    pub at_top-le-cofinite : ⦃oα : Preorder α⦄ ⦃ntoα : NoTopOrder α⦄ → at_top {α = α} ≤ cofinite
-    at_top-le-cofinite = grind (le-cofinite_iff_Eventually-ne, Eventually.ne-at_top)
+    pub mem-of_countable_inter :
+        {l : Set (Set α)} (hl : (S : Set (Set α)) → Set.Countable S → S ⊆ l → ⋂₀ S ∈ l)
+        (h_mono : (s t : Set α) → s ∈ l → s ⊆ t → t ∈ l) {s : Set α}
+        → s ∈ of_countable_inter l hl h_mono ↔ s ∈ l
+    unfolding of_countable_inter
+    mem-of_countable_inter hl h_mono = Iff.symm mem-sets
 
-    -- If `α` is a preorder with no bottom element, then `at_bot ≤ cofinite`.
-    pub at_bot-le-cofinite : ⦃oα : Preorder α⦄ ⦃nboα : NoBotOrder α⦄ → at_bot {α = α} ≤ cofinite
-    at_bot-le-cofinite = grind (le-cofinite_iff_Eventually-ne, Eventually.ne-at_bot)
+    mod _ (l : Set (Set α)) where
+      pub of_countable_union-s_inter-mem :
+          (h_union : (S : Set (Set α)) → Set.Countable S → ((s : Set α) → s ∈ S → s ∈ l) → ⋃₀ S ∈ l)
+          (S : Set (Set α))
+          → Set.Countable S
+          → S ⊆ set_of (λ s. s ᶜ ∈ᵖ l)
+          → ⋂₀ S ∈ set_of λ (s : Set α). s ᶜ ∈ᵖ l
+      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      of_countable_union-s_inter-mem h_union S hSc hSp = rw Set.compl-s_inter (
+          h_union (◌ᶜ '' S) (Set.Countable.image hSc ◌ᶜ) λ _ hs.
+            obtain (simp Set.mem-image at hs)
+              λ t (ht, right). rw (← right) (Set.Subset.unfold hSp t ht))
 
-    pub comap-cofinite-le {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) → comap f cofinite ≤ cofinite
-    unfolding Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-    comap-cofinite-le f = (le-cofinite_iff_Eventually-ne {l = comap f cofinite}).1 λ x.
-        mem-comap.1 (
-          ∣ (｛ f x ｝ˢ ᶜ, (Set.Finite.compl-mem-cofinite (Set.Finite.singleton (f x)),
-            Set.Subset.fold λ x'. recode (ne_of_apply_ne f {x = x'} {y = x}))) ∣₁)
+      pub of_countable_union-h_mono :
+          (hmono : (t : Set α) → t ∈ l → (s : Set α) → s ⊆ t → s ∈ l) (s t : Set α)
+          → s ∈ set_of (λ (s : Set α). s ᶜ ∈ᵖ l)
+          → s ⊆ t
+          → t ∈ set_of λ (s : Set α). s ᶜ ∈ᵖ l
+      unfolding Set ◌∈ᵖ◌
+      of_countable_union-h_mono hmono s t ht hsub =
+          hmono (s ᶜ) ht (t ᶜ) (simp (← Set.compl-subset-compl {t = s}) at hsub)
 
-    -- The coproduct of the cofinite filters on two types is the cofinite filter on their product.
-    pub coprod-cofinite {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ → coprod (cofinite {α = α}) (cofinite {α = β}) ≡ cofinite
-    coprod-cofinite {β} = coext λ s.
-        simp (compl-mem-coprod, mem-cofinite, compl-compl {α = Set (α × β)},
-            compl-compl {α = Set α}, compl-compl {α = Set β}, Set.Finite.image-fst-and-snd_iff)
-          Iff.rfl
+      -- Construct a filter with countable intersection property.
+      -- Similarly to `Filter.comk`, a set belongs to this filter if its complement satisfies the
+      -- property. Similarly to `of_countable_inter`, this constructor deduces some properties
+      -- from the countable intersection property which becomes the countable union property because
+      -- we take complements of all sets.
+      unfoldable pub of_countable_union :
+          (h_union : (S : Set (Set α)) → Set.Countable S → ((s : Set α) → s ∈ S → s ∈ l) → ⋃₀ S ∈ l)
+          (hmono : (t : Set α) → t ∈ l → (s : Set α) → s ⊆ t → s ∈ l)
+          → Filter α
+      of_countable_union h_union hmono =
+          of_countable_inter (set_of λ s. s ᶜ ∈ᵖ l) (of_countable_union-s_inter-mem h_union)
+            (of_countable_union-h_mono hmono)
 
-  pub coprodᵢ-cofinite {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃finι : Finite ι⦄
-      → coprodᵢ {α = α} (λ (_ : ι). cofinite) ≡ cofinite
-  coprodᵢ-cofinite {ι} {α} = coext λ s.
-      simp (compl-mem-coprodᵢ, mem-cofinite, compl-compl {α = Set ((i : ι) → α i)})
-        (λ h.
-            Set.forall_Finite-image-eval_iff.0
-              λ i. rw (compl-compl (Function.eval i '' s)) at (h i),
-          λ h i. rw (compl-compl (Function.eval i '' s)) (Set.forall_Finite-image-eval_iff.1 h i))
+      pub countable_inter_of_countable_union :
+          (h₁ : (S : Set (Set α)) → Set.Countable S → ((s : Set α) → s ∈ S → s ∈ l) → ⋃₀ S ∈ l)
+          (h₂ : (t : Set α) → t ∈ l → (s : Set α) → s ⊆ t → s ∈ l)
+          → CountableInterFilter (of_countable_union h₁ h₂)
+      unfolding of_countable_union
+      countable_inter_of_countable_union h₁ h₂ = countable_inter_of_countable_inter _ _ _
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} where
-    pub Disjoint-cofinite_left : Disjoint cofinite l ↔ ∃ λ (s : Set α). s ∈ l × Set.Finite s
-    Disjoint-cofinite_left =
-        Iff.trans (HasBasis.Disjoint-iff_right (basis_sets l))
-          (λ h. ∥∥₁_map h λ (s, (hs, hc)). (s, (hs, rw compl-compl at (mem-cofinite.0 hc))),
-            λ h. ∥∥₁_map h λ (s, (hs, hf)). (s, (hs, mem-cofinite.1 (rw compl-compl hf))))
-
-    pub Disjoint-cofinite_right : Disjoint l cofinite ↔ ∃ λ (s : Set α). s ∈ l × Set.Finite s
-    Disjoint-cofinite_right = grind (Disjoint-cofinite_left, Disjoint.comm)
-
-    -- If `l ≥ cofinite` is a countably generated filter, then `Filter.ker l` is cocountable.
-    pub Countable-compl-ker :
-        ⦃cgl : IsCountablyGenerated l⦄ (h : cofinite ≤ l) → Set.Countable ((ker l) ᶜ)
-    unfolding ◌≤ᵖ◌
-    Countable-compl-ker h = obtain (exists_antitone_basis l) λ s hs.
-        simp (HasBasis.ker (HasAntitoneBasis.to_has_basis hs), Set.i_inter-true, Set.compl-i_inter)
-          (Set.Countable.i_union
-            λ n. Set.Finite.countable (mem-cofinite.0 (h ⬝ s n ⬝ HasAntitoneBasis.mem hs n)))
-
-pub mod Tendsto where
-  -- If `f` tends to a countably generated filter `l` along `cofinite`,
-  -- then for all but countably many elements, `f x ∈ Filter.ker l`.
-  pub Countable-compl-preimage-ker {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {l : Filter β}
-      ⦃cgl : Filter.IsCountablyGenerated l⦄ (h : Tendsto f cofinite l)
-      → Set.Countable ((f ⁻¹' Filter.ker l) ᶜ)
-  Countable-compl-preimage-ker {f} {l} h =
-      rw (← Filter.ker-comap f l) (Filter.Countable-compl-ker (le-comap h))
-
-pub mod Filter where
-  -- Given a collection of filters `l i : Filter (α i)` and sets `s i ∈ l i`,
-  -- if all but finitely many of `s i` are the whole space,
-  -- then their indexed product `Set.pi Set.univ s` belongs to the filter `Filter.pi l`.
-  pub univ-pi-mem-pi {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      {s : (i : ι) → Set (α i)} {l : (i : ι) → Filter (α i)} (h : (i : ι) → s i ∈ l i)
-      (hfin : ∀ᶠ cofinite λ (i : ι). s i ≡ᵖ Set.univ)
-      → Set.pi Set.univ s ∈ pi l
-  unfolding Eventuallyᵖ comk Set Set.pi cofinite ◌∈ᵖ◌
-  univ-pi-mem-pi {s} {l} h hfin = mp_mem {f = pi l} (pi-mem-pi hfin λ i _. h i) (
-      univ-mem' {f = pi l} λ a. in_all₃ λ ha i _.
-        by_em (s i ≡ Set.univ) (λ hi. subst (λ t. a i ∈ t) (sym hi) (Set.mem-univ (a i)))
-          λ hi. ha ⬝ i ⬝ enc hi)
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ where
-    -- Given a family of maps `f i : α i → β i` and a family of filters `l i : Filter (α i)`,
-    -- if all but finitely many of `f i` are surjective,
-    -- then the indexed product of `f i`s maps the indexed product of the filters `l i`
-    -- to the indexed products of their pushforwards under individual `f i`s.
-    --
-    -- See also `Filter.map-pi_map-pi-Finite` for the case of a finite index type.
-    pub map-pi_map-pi :
-        {f : (i : ι) → α i → β i} (hf : ∀ᶠ cofinite λ (i : ι). Surjectiveᵖ (f i))
-        (l : (i : ι) → Filter (α i))
-        → map (Pi.map f) (pi l) ≡ pi λ i. map (f i) (l i)
-    unfolding Eventuallyᵖ Set Tendstoᵖ ◌∈ᵖ◌
-    map-pi_map-pi {f} hf l = le_antisymm (dec (Tendsto.pi_map-pi λ i. Tendsto.map)) (
-        (HasBasis.ge_iff (HasBasis.map (Pi.map f) (HasBasis.pi λ i. basis_sets (l i)))).1
-          λ (I, s) a.
-            let instance is = classical_pred {α = ι} {p = λ j. j ∈ᵖ I} in
-            let (hI, hs) = out_and a in
-            subst (λ x. Pi.map f '' x ∈ pi λ i. map (f i) (l i)) (Set.univ-pi-piecewise-univ I s)
-              (rw Set.pi_map-image-univ-pi (
-                univ-pi-mem-pi
-                  (λ i.
-                    by_em (i ∈ I)
-                      (λ hi.
-                        rw (Set.piecewise-eq_of_mem I s _ hi) (image-mem-map (dec (hs ⬝ i ⬝ hi))))
-                      λ hi.
-                        rw (Set.piecewise-eq_of_not_mem I s _ hi, Set.image-univ)
-                          (mem-map.1 (rw Set.preimage-range (univ-mem {f = l i}))))
-                  (mp_mem {f = cofinite} (Set.Finite.compl-mem-cofinite hI) (
-                    dec (
-                      Eventually.mono {f = cofinite} hf λ i hsurj. in_all λ hiI. in_eq (
-                        rw (Set.piecewise-eq_of_not_mem I s _ (dec hiI), Set.image-univ,
-                          Surjective.range-eq hsurj))))))))
-
-    -- Given finite families of maps `f i : α i → β i` and of filters `l i : Filter (α i)`,
-    -- the indexed product of `f i`s maps the indexed product of the filters `l i`
-    -- to the indexed products of their pushforwards under individual `f i`s.
-    --
-    -- See also `map-pi_map-pi` for a more general case.
-    pub map-pi_map-pi-Finite :
-        ⦃finι : Finite ι⦄ (f : (i : ι) → α i → β i) (l : (i : ι) → Filter (α i))
-        → map (Pi.map f) (pi l) ≡ pi λ i. map (f i) (l i)
-    map-pi_map-pi-Finite f l = grind (cofinite-eq-bot, map-pi_map-pi, Eventually.bot)
-
-pub mod Set where
-  pub mod Finite where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub cofinite-inf-principal-compl : {s : Set α} (hs : Finite s) → cofinite ⊓ 𝓟 (s ᶜ) ≡ cofinite
-      cofinite-inf-principal-compl hs =
-          inf-eq_left.1 (Filter.le-principal_iff.1 (compl-mem-cofinite hs))
-
-      pub cofinite-inf-principal-sdiff :
-          {s t : Set α} (ht : Finite t) → cofinite ⊓ 𝓟 (s ∖ t) ≡ cofinite ⊓ 𝓟 s
-      cofinite-inf-principal-sdiff {s} {t} ht = rw (sdiff-eq, ← Filter.inf-principal,
-          ← inf_assoc cofinite (𝓟 s) (𝓟 (t ᶜ)), inf_right_comm cofinite (𝓟 s) (𝓟 (t ᶜ)),
-          cofinite-inf-principal-compl ht)
-
-pub mod Nat where
-  -- For natural numbers the filters `cofinite` and `at_top` coincide.
-  pub cofinite-eq-at_top : cofinite {α = ℕ} ≡ at_top
-  unfolding Set.Iio
-  cofinite-eq-at_top =
-      le_antisymm
-        ((Filter.HasBasis.ge_iff Filter.at_top-basis).1
-          λ N _. Filter.mem-cofinite.1 (rw (Set.compl-Ici {a = N}) (Set.Finite.lt_nat N)))
-        Filter.at_top-le-cofinite
-
-  pub Frequently-at_top_iff_Infinite : {p : ℕ → Ω} → ∃ᶠ at_top p ↔ Set.Infinite (set_of p)
-  Frequently-at_top_iff_Infinite = rw (← cofinite-eq-at_top) Frequently.cofinite_iff_Infinite
-
-  pub Frequently-at_top_iff_Infiniteᵖ : {p : ℕ → Ω} → ∃ᶠᵖ at_top p ≡ Set.Infiniteᵖ (set_of p)
-  Frequently-at_top_iff_Infiniteᵖ = propext Frequently-at_top_iff_Infinite
-
-  pub Eventually-pos : ∀ᶠ at_top λ (k : ℕ). 0 <ᵖ k
-  unfolding Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Eventually-pos = Eventually.of_mem (Filter.mem-at_top_sets.1 (∣ (1, λ b hb. hb) ∣₁)) λ x hx. hx
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub exists_within_forall_le :
-        ⦃oβ : LinearOrder β⦄ {s : Set α} (hs : Set.Nonempty s) {f : α → β}
-        (hf : Tendsto f cofinite Root.at_top)
-        → ∃ λ (a₀ : α). a₀ ∈ s × ((a : α) → a ∈ s → f a₀ ≤ f a)
-    unfolding Set.Nonemptyᵖ Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
-    exists_within_forall_le {s} hs {f} hf =
-        by_em (∥ ((y : α) × (y ∈ s × ∥ ((x : β) × f y < x) ∥₁)) ∥₁)
-          (λ h. obtain h λ y (hys, hx'). obtain hx' λ x hx.
-            let fin = Set.Finite.inter_of_left (Eventually.cofinite.0 (at_top.0 hf x)) s in
-            let ne = in_ex y (in_and (in_not (not-le.1 hx)) hys) in
-            obtain (Set.exists_min-image _ f fin ne) λ a₀ (ha₀, others).
-              let p = out_and ha₀ in
-              ∣ (a₀, (p.1,
-                λ a has.
-                  or_elim (lt-or-ge (f a) x) (λ lt. others a (in_and (in_not (not-le.1 lt)) has))
-                    (le_trans (le_of_lt (not-le.0 (out_not p.0)))))) ∣₁)
-          λ n.
-            obtain (out_ex hs)
-              λ a₀ ha₀. ∣ (a₀, (ha₀, λ a ha. not-lt.0 λ lt. n (∣ (a, (ha, ∣ (f a₀, lt) ∣₁)) ∣₁))) ∣₁
-
-    pub exists_forall_le :
-        ⦃neα : Nonempty α⦄ ⦃oβ : LinearOrder β⦄ {f : α → β} (hf : Tendsto f cofinite Root.at_top)
-        → ∃ λ (a₀ : α). (a : α) → f a₀ ≤ f a
-    exists_forall_le hf =
-        obtain (exists_within_forall_le Set.univ_nonempty hf)
-          λ a₀ p. ∣ (a₀, λ a. p.1 a (Set.mem-univ a)) ∣₁
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub exists_within_forall_ge :
-        ⦃oβ : LinearOrder β⦄ {s : Set α} (hs : Set.Nonempty s) {f : α → β}
-        (hf : Tendsto f cofinite at_bot)
-        → ∃ λ (a₀ : α). a₀ ∈ s × ((a : α) → a ∈ s → f a ≤ f a₀)
-    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_top Set.Ici Set.Iic at_bot ◌≤ᵖ◌
-    exists_within_forall_ge ⦃oβ⦄ hs hf =
-        unfold OrderDual in
-        ∥∥₁_map (exists_within_forall_le ⦃oβ = OrderDual.linear_order β ⦃oα = oβ⦄⦄ hs hf)
-          λ (x, h). (x, (h.0, h.1))
-
-    pub exists_forall_ge :
-        ⦃neα : Nonempty α⦄ ⦃oβ : LinearOrder β⦄ {f : α → β} (hf : Tendsto f cofinite at_bot)
-        → ∃ λ (a₀ : α). (a : α) → f a ≤ f a₀
-    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_top Set.Ici Set.Iic at_bot ◌≤ᵖ◌
-    exists_forall_ge ⦃oβ⦄ hf =
-        unfold OrderDual in
-        ∥∥₁_map (exists_forall_le ⦃oβ = OrderDual.linear_order β ⦃oα = oβ⦄⦄ hf) λ (x, h). (x, h)
-
-pub mod Surjective where
-  pub le-map-cofinite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (hf : Surjective f)
-      → cofinite ≤ Filter.map f cofinite
-  unfolding Filter.map Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-map-cofinite hf =
-      in_all₂ λ s h. Filter.mem-cofinite.1 (Set.Finite.of_preimage (Filter.mem-cofinite.0 h) hf)
-
-pub mod Injective where
-  -- For an injective function `f`, inverse images of finite sets are finite. See also
-  -- `Filter.comap-cofinite-le` and `Injective.comap-cofinite-eq`.
-  pub Tendsto-cofinite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (hf : Injective f)
-      → Tendsto f cofinite cofinite
-  unfolding Filter.map Set.Unwrapᵖ Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tendsto-cofinite hf =
-      in_all₂
-        λ s h. Filter.mem-cofinite.1 (Set.Finite.preimage (inj_on hf) (Filter.mem-cofinite.0 h))
-
-pub mod Tendsto where
-  -- For a function with finite fibers, inverse images of finite sets are finite.
-  pub cofinite_of_Finite-preimage-singleton {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β}
-      (hf : (b : β) → Finite (↥ (f ⁻¹' ｛ b ｝ˢ)))
-      → Tendsto f cofinite cofinite
-  unfolding Filter.map Set.Finiteᵖ Set.Unwrapᵖ Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  cofinite_of_Finite-preimage-singleton hf = in_all₂ λ s h.
-      Filter.mem-cofinite.1 (Set.Finite.preimage' (Filter.mem-cofinite.0 h) λ b _. (hf b).out)
-
-pub mod Injective where
-  -- The pullback of the `cofinite` under an injective function is equal to `cofinite`.
-  -- See also `Filter.comap-cofinite-le` and `Tendsto-cofinite`.
-  pub comap-cofinite-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (hf : Injective f)
-      → Filter.comap f cofinite ≡ cofinite
-  comap-cofinite-eq hf =
-      grind (Filter.comap-cofinite-le, Tendsto-cofinite, Tendsto.le-comap, le_antisymm)
-
-  -- An injective sequence `f : ℕ → ℕ` tends to infinity at infinity.
-  pub Nat-Tendsto-at_top : {f : ℕ → ℕ} (hf : Injective f) → Tendsto f at_top at_top
-  Nat-Tendsto-at_top hf = grind (nat_arith, Nat.cofinite-eq-at_top, Tendsto-cofinite)
-
-pub mod Function where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
-      (f : α → β) (a : α) (b : β) where
-    pub update-EventuallyEq : update f a b =ᶠ⟨ 𝓟 (｛ a ｝ˢ ᶜ) ⟩ f
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set.singleton
-    update-EventuallyEq =
-        Filter.mp_mem (Filter.mem-principal_self _)
-          (Filter.univ-mem' λ _. unfold Set ◌∈ᵖ◌ in in_all λ hu. in_eq (update_of_ne (dec hu) b f))
-
-    pub update-EventuallyEq-cofinite : update f a b =ᶠ⟨ cofinite ⟩ f
-    update-EventuallyEq-cofinite = EventuallyEq.Filter-mono update-EventuallyEq (
-        Filter.le-principal_iff.1 (Filter.mem-cofinite.1 (rw compl-compl (Set.Finite.singleton a))))
-
-pub mod Tendsto where
-  -- A function tends to 0 along the cofinite filter iff it has finite support.
-  pub cofinite-pure_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroβ : Zero β⦄ {f : α → β}
-      → Tendsto f cofinite (pure⟨ Filter.has_pure ⟩ 𝟘) ↔ HasFiniteSupport f
-  unfolding Function.support HasFiniteSupportᵖ
-  cofinite-pure_iff = Iff.trans pure Eventually.cofinite
+    pub mem-of_countable_union :
+        {l : Set (Set α)}
+        {hunion : (S : Set (Set α)) → Set.Countable S → ((s : Set α) → s ∈ S → s ∈ l) → ⋃₀ S ∈ l}
+        {hmono : (t : Set α) → t ∈ l → (s : Set α) → s ⊆ t → s ∈ l} {s : Set α}
+        → s ∈ of_countable_union l hunion hmono ↔ s ᶜ ∈ l
+    unfolding of_countable_inter of_countable_union Set Set.Unwrapᵖ ◌∈ᵖ◌
+    mem-of_countable_union = Iff.rfl
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- A filter is free iff it is smaller than the cofinite filter.
-  pub le-cofinite_iff_ker : {f : Filter α} → f ≤ cofinite ↔ Filter.ker f ≡ ∅
-  le-cofinite_iff_ker {f} = rw (Filter.ker_def f) (
-      Iff.trans Filter.le-cofinite_iff_compl-singleton-mem (
-        Iff.trans
-          (Π_congr λ x.
-            (λ h. ∣ (｛ x ｝ˢ ᶜ,
-                ∣ (h, λ hx. (Set.mem-compl_iff _ x).0 hx (Set.mem-singleton_iff.1 refl)) ∣₁) ∣₁,
-              λ e. obtain e λ s e2.
-                obtain e2 λ hs hx. Filter.mem_of_superset hs (Set.subset-compl-singleton_iff.1 hx)))
-          (Iff.symm Set.i_inter₂-eq-empty_iff)))
+  instance pub countable_inter_filter_principal : (s : Set α) → CountableInterFilter (𝓟 s)
+  unfolding Filter.principal Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  countable_inter_filter_principal s = CountableInterFilter.mk λ S hc hS. Set.subset-s_inter hS
 
-  pub le-cofinite_iff_boundary : {f : Filter α} → f ≤ cofinite ↔ Coheyting.boundary f ≡ f
-  unfolding Filter.ker Set.Unwrapᵖ Set.s_inter ∀ᵖ ◌∈ᵖ◌
-  le-cofinite_iff_boundary {f} = rw (← Coheyting.inf-hnot_self f) (
-      Iff.trans le-cofinite_iff_ker (
-        Iff.trans
-          (rw Filter.hnot_def (
-            Iff.trans
-              (λ h. subst (λ k. k ᶜ ∈ f) (sym h) (rw Set.compl-empty (Filter.univ-mem {f = f})),
-                λ h.
-                  Set.eq-empty_iff_forall_not_mem.1
-                    λ x hx. (Set.mem-compl_iff (Filter.ker f) x).0 (hx ⬝ (Filter.ker f ᶜ) ⬝ h) hx)
-              (Iff.symm Filter.le-principal_iff)))
-          (Iff.symm inf-eq_left)))
+  instance pub countable_inter_filter_bot : CountableInterFilter {α = α} ⊥ₒ
+  countable_inter_filter_bot = rw (← Filter.principal-empty) (countable_inter_filter_principal ∅)
 
-  pub boundary-le-cofinite : (f : Filter α) → Coheyting.boundary f ≤ cofinite
-  boundary-le-cofinite f = simp (le-cofinite_iff_boundary, Coheyting.boundary-boundary)
+  instance pub countable_inter_filter_top : CountableInterFilter {α = α} ⊤
+  countable_inter_filter_top = rw (← Filter.principal-univ) (countable_inter_filter_principal _)
 
-  pub boundary-principal : (s : Set α) → Coheyting.boundary (𝓟 s) ≡ ⊥ₒ
-  boundary-principal s =
-      unfold Coheyting.boundary in
-      rw (Filter.hnot-principal, Filter.inf-principal, Set.inter-compl_self s,
-        Filter.principal-empty)
-
-pub mod ExistsUnique where
-  -- Every filter is the disjoint supremum of
-  -- a principal filter and a free filter in a unique way.
-  pub eq-principal-sup_free {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : Filter α)
-      → ∃! λ (p : Set α × Filter α). p.1 ≤ᵖ cofinite ∧ᵖ Disjointᵖ (𝓟 p.0) p.1 ∧ᵖ f ≡ᵖ 𝓟 p.0 ⊔ p.1
-  unfolding Coheyting.boundary ExistsUniqueᵖ
-  eq-principal-sup_free {α} f =
-      in_ex (Filter.ker f, Coheyting.boundary f)
-        (in_and
-          (in_and (boundary-le-cofinite f) (
-            in_and
-              (Filter.Disjoint-principal_left.1 (Filter.mem-inf_of_right
-                  (rw Filter.hnot_def (Filter.mem-principal_self _))))
-              (in_eq e3)))
-          (in_all λ q. in_all λ hq. in_eq (go q (dec (hq ⬝₀)) (hq ⬝₁ ⬝₀) (out_eq (hq ⬝₁ ⬝₁)))))
+  instance pub countable_inter_filter_comap {κ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ (l : Filter β) ⦃cifl : CountableInterFilter l⦄ (f : α → β)
+      → CountableInterFilter (Filter.comap f l)
+  countable_inter_filter_comap {β} l f = CountableInterFilter.mk λ S hSc hS. Filter.mem-comap.1 (
+      ∣ (⋂ λ i. ⋂ (T S hS i), ((Countable.b_inter-mem hSc).1 λ i hi. H S hS i hi ⬝₀,
+        rw Set.preimage-i_inter₂ (
+          Set.subset-s_inter λ t ht.
+            Set.i_inter-subset_of_subset t (Set.i_inter-subset_of_subset ht (H S hS t ht ⬝₁))))) ∣₁)
     where
-      e3 : f ≡ 𝓟 (Filter.ker f) ⊔ Coheyting.boundary f
-      e3 =
-          let e : ￢ ￢ f ≡ 𝓟 (Filter.ker f) =
-            ap (λ x. ￢ x) Filter.hnot_def
-            ∙ Filter.hnot-principal
-            ∙ ap Filter.principal (compl-compl (Filter.ker f)) in
-          sym (Coheyting.hnot-hnot-sup-boundary f) ∙ ap (λ x. x ⊔ Coheyting.boundary f) e
+      E :
+          (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ Filter.comap f l) (s : Set α)
+          (hs : El (s ∈ᵖ S))
+          → El (∃ᵖ λ t. (t ∈ᵖ l) ∧ᵖ (f ⁻¹' t ⊆ᵖ s))
+      E S hS s hs = enc (Filter.mem-comap.0 (hS s hs))
 
-      go : (q : Set α × Filter α)
-          → q.1 ≤ cofinite
-          → Disjoint (𝓟 q.0) q.1
-          → f ≡ 𝓟 q.0 ⊔ q.1
-          → q ≡ (Filter.ker f, Coheyting.boundary f)
-      go q h1 h2 h3 =
-          let hqk : Filter.ker f ≡ q.0 =
-            rw (Filter.ker-sup, Filter.ker-principal, le-cofinite_iff_ker.0 h1, Set.union-empty) at
-              (ap Filter.ker h3) in
-          let B : Coheyting.boundary f ≤ q.1 = rw h3 (
-            le_imp_le_of_le_of_le Coheyting.boundary-sup-le (le_refl q.1)
-              (rw (boundary-principal q.0, bot-sup-eq {α = Filter α}) Coheyting.boundary-le)) in
-          let A : q.1 ≤ Coheyting.boundary f = le-inf (rw h3 le-sup_right) (
-            rw Filter.hnot_def
-              (Filter.le-principal_iff.1 (Filter.Disjoint-principal_left.0 (rw hqk h2)))) in
-          let P : Set α → Filter α → Set α × Filter α = λ a b. (a, b) in
-          ap₂ P (sym hqk) (le_antisymm A B)
+      T :
+          (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ Filter.comap f l) (s : Set α)
+          (hs : El (s ∈ᵖ S))
+          → Set β
+      T S hS s hs = Classical.choose (E S hS s hs)
 
--- Every filter is the disjoint supremum of a principal filter and a free filter.
-pub exists_eq-principal-sup_free {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : Filter α)
-    → ∃₂ λ (s : Set α) (g : Filter α). g ≤ cofinite × (Disjoint (𝓟 s) g × f ≡ 𝓟 s ⊔ g)
-exists_eq-principal-sup_free f =
-    obtain (Prod.exists.0 (ExistsUnique.exists (ExistsUnique.eq-principal-sup_free f)))
-      λ s h. obtain h λ g e. ∣ (s, ∣ (g, dec e) ∣₁) ∣₁
+      H :
+          (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ Filter.comap f l) (s : Set α)
+          (hs : El (s ∈ᵖ S))
+          → El ((T S hS s hs ∈ᵖ l) ∧ᵖ (f ⁻¹' T S hS s hs ⊆ᵖ s))
+      H S hS s hs = Classical.choose_spec (E S hS s hs)
+
+  instance pub countable_inter_filter_map {κ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ (l : Filter α) ⦃cifl : CountableInterFilter l⦄ (f : α → β)
+      → CountableInterFilter (Filter.map f l)
+  countable_inter_filter_map l f = CountableInterFilter.mk λ S hSc hS. Filter.mem-map.1 (
+      rw (Set.s_inter-eq-bi_inter, Set.preimage-i_inter₂)
+        ((Countable.b_inter-mem hSc).1 λ i hi. Filter.mem-map.0 (hS i hi)))
+
+  -- Infimum of two `CountableInterFilter`s is a `CountableInterFilter`.
+  instance pub countable_inter_filter_inf :
+      (l₁ l₂ : Filter α) ⦃cifl₁ : CountableInterFilter l₁⦄ ⦃cifl₂ : CountableInterFilter l₂⦄
+      → CountableInterFilter (l₁ ⊓ l₂)
+  countable_inter_filter_inf l₁ l₂ = CountableInterFilter.mk λ S hSc hS.
+      Filter.mem_of_superset
+        (Filter.inter-mem-inf ((Countable.b_inter-mem hSc {s = A S hS}).1 λ i hi. HA S hS i hi ⬝₀)
+          ((Countable.b_inter-mem hSc {s = B S hS}).1 λ i hi. HB S hS i hi ⬝₀))
+        (Set.subset-s_inter λ t ht. rw (out_eq (HB S hS t ht ⬝₁)) (
+          Set.inter-subset-inter (Set.i_inter-subset_of_subset t (Set.i_inter-subset _ _))
+            (Set.i_inter-subset_of_subset t (Set.i_inter-subset _ _))))
+    where
+      E : (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ l₁ ⊓ l₂) (s : Set α) (hs : El (s ∈ᵖ S))
+          → El (∃ᵖ λ a. (a ∈ᵖ l₁) ∧ᵖ (∃ᵖ λ b. (b ∈ᵖ l₂) ∧ᵖ (s ≡ᵖ a ∩ b)))
+      E S hS s hs = enc (Filter.mem-inf_iff.0 (hS s hs))
+
+      A : (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ l₁ ⊓ l₂) (s : Set α) (hs : El (s ∈ᵖ S))
+          → Set α
+      A S hS s hs = Classical.choose (E S hS s hs)
+
+      HA : (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ l₁ ⊓ l₂) (s : Set α) (hs : El (s ∈ᵖ S))
+          → El ((A S hS s hs ∈ᵖ l₁) ∧ᵖ (∃ᵖ λ b. (b ∈ᵖ l₂) ∧ᵖ (s ≡ᵖ A S hS s hs ∩ b)))
+      HA S hS s hs = Classical.choose_spec (E S hS s hs)
+
+      B : (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ l₁ ⊓ l₂) (s : Set α) (hs : El (s ∈ᵖ S))
+          → Set α
+      B S hS s hs = Classical.choose (HA S hS s hs ⬝₁)
+
+      HB : (S : Set (Set α)) (hS : (s : Set α) → s ∈ S → s ∈ l₁ ⊓ l₂) (s : Set α) (hs : El (s ∈ᵖ S))
+          → El ((B S hS s hs ∈ᵖ l₂) ∧ᵖ (s ≡ᵖ A S hS s hs ∩ B S hS s hs))
+      HB S hS s hs = Classical.choose_spec (HA S hS s hs ⬝₁)
+
+  -- Supremum of two `CountableInterFilter`s is a `CountableInterFilter`.
+  instance pub countable_inter_filter_sup :
+      (l₁ l₂ : Filter α) ⦃cifl₁ : CountableInterFilter l₁⦄ ⦃cifl₂ : CountableInterFilter l₂⦄
+      → CountableInterFilter (l₁ ⊔ l₂)
+  countable_inter_filter_sup l₁ l₂ = CountableInterFilter.mk λ S hSc hS.
+      Filter.mem-sup.1 ((Countable.s_inter-mem hSc).1 λ s hs. (Filter.mem-sup.0 (hS s hs)).0,
+        (Countable.s_inter-mem hSc).1 λ s hs. (Filter.mem-sup.0 (hS s hs)).1)
+
+pub mod CountableInterFilter where
+  instance pub curry {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : Filter α} {m : Filter β}
+      ⦃cifl : CountableInterFilter l⦄ ⦃cifm : CountableInterFilter m⦄
+      → CountableInterFilter (Filter.curry l m)
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  curry {l} {m} = mk λ S Sct hS. Filter.mem-curry_iff.1 (
+      Filter.mem_of_superset {f = l}
+        ((Eventually.Countable-ball {l = l} Sct).1 λ i hi. Filter.mem-curry_iff.0 (hS i hi))
+        (Set.Subset.fold λ x hx.
+          Filter.mem_of_superset {f = m}
+            ((Eventually.Countable-ball {l = m} Sct).1 λ i hi. hx ⬝ i ⬝ hi)
+            (Set.Subset.fold λ y hy. Set.mem-s_inter.1 λ t ht. hy ⬝ t ⬝ ht)))
+
+pub from CountableInterFilter use curry as CountableInterFilter-curry
+
+pub mod Filter where
+  unfoldable pub CountableGenerateSetsᵖ {ℓ} : {α : Type ℓ} (g : Set (Set α)) → Set α → Ω
+  CountableGenerateSetsᵖ {α} g s = ∀ᵖ λ (P : Set α → Ω).
+      ∀ᵖ (λ (s : Set α). s ∈ᵖ g →ᵖ P s)
+      →ᵖ P Set.univ
+      →ᵖ ∀₂ᵖ (λ (s t : Set α). P s →ᵖ s ⊆ᵖ t →ᵖ P t)
+      →ᵖ ∀ᵖ (λ (S : Set (Set α)). Set.Countableᵖ S →ᵖ ∀ᵖ (λ (s : Set α). s ∈ᵖ S →ᵖ P s) →ᵖ P (⋂₀ S))
+      →ᵖ P s
+
+  -- `CountableGenerateSets g` is the (sets of the)
+  -- greatest `CountableInterFilter` containing `g`.
+  pub record CountableGenerateSets {ℓ} {α : Type ℓ} (g : Set (Set α)) (s : Set α) : Type 0 where
+    pub out : El (CountableGenerateSetsᵖ g s)
+
+  pub mod CountableGenerateSets where
+    instance abbrev pub encodes {ℓ} :
+        {α : Type ℓ} {g : Set (Set α)} {s : Set α} → Enc (CountableGenerateSets g s)
+    encodes {g} {s} = record {
+      code = CountableGenerateSetsᵖ g s;
+      enc = λ h. h.out;
+      dec = λ h. record { out = h };
+    }
+
+    instance pub mere {ℓ} :
+        {α : Type ℓ} {g : Set (Set α)} {s : Set α} → Mere (CountableGenerateSets g s)
+    mere = Root.mere λ x _ _. x
+
+    mod _ {ℓ} {α : Type ℓ} (g : Set (Set α)) where
+      pub fold : (s : Set α)
+          → ((P : Set α → Ω)
+              → ((s : Set α) → s ∈ g → El (P s))
+              → El (P Set.univ)
+              → ((s t : Set α) → El (P s) → s ⊆ t → El (P t))
+              → ((S : Set (Set α))
+                  → Set.Countable S
+                  → El (∀ᵖ λ (s : Set α). s ∈ᵖ S →ᵖ P s)
+                  → El (P (⋂₀ S)))
+              → El (P s))
+          → El (CountableGenerateSetsᵖ g s)
+      unfolding CountableGenerateSetsᵖ
+      fold _ x = in_all₅ λ P x' x'' x₃ x₄.
+          x P (λ s. out_all (x' ⬝ s)) x'' (λ s t a. out_all (x₃ ⬝ s ⬝ t ⬝ a))
+            λ S a. out_all (x₄ ⬝ S ⬝ a)
+
+      pub «unfold» : (s : Set α)
+          → El (CountableGenerateSetsᵖ g s)
+          → (P : Set α → Ω) → ((s : Set α) → s ∈ g → El (P s))
+          → El (P Set.univ)
+          → ((s t : Set α) → El (P s) → s ⊆ t → El (P t))
+          → ((S : Set (Set α))
+              → Set.Countable S
+              → El (∀ᵖ λ (s : Set α). s ∈ᵖ S →ᵖ P s)
+              → El (P (⋂₀ S)))
+          → El (P s)
+      unfolding CountableGenerateSetsᵖ
+      «unfold» _ x P x' x'' x₃ x₄ =
+          x
+          ⬝ P
+          ⬝ in_all (λ s. in_all (x' s))
+          ⬝ x''
+          ⬝ in_all₃ (λ s t a. in_all (x₃ s t a))
+          ⬝ in_all₂ λ S a. in_all (x₄ S a)
+
+    mod _ {ℓ} {α : Type ℓ} {g : Set (Set α)} where
+      pub basic : {s : Set α} → s ∈ g → CountableGenerateSets g s
+      basic {s} h = dec (fold g s λ _ x _ _ _. x s h)
+
+      pub univ : CountableGenerateSets g Set.univ
+      univ = dec (fold g Set.univ λ _ _ x _ _. x)
+
+      pub superset : {s t : Set α} → CountableGenerateSets g s → s ⊆ t → CountableGenerateSets g t
+      superset {s} {t} h₁ h₂ =
+          dec (fold g t λ x x' x'' x₃ x₄. x₃ s t («unfold» g s h₁.out x x' x'' x₃ x₄) h₂)
+
+      pub s_inter : {S : Set (Set α)}
+          → Set.Countable S
+          → ((s : Set α) → s ∈ S → CountableGenerateSets g s)
+          → CountableGenerateSets g (⋂₀ S)
+      s_inter {S} h₁ h₂ = dec (
+          fold g (⋂₀ S) λ x x' x'' x₃ x₄.
+            x₄ S h₁ (in_all₂ λ x₅ x₆. «unfold» g x₅ (h₂ x₅ x₆).out x x' x'' x₃ x₄))
+
+  from CountableGenerateSets use
+      encodes as CountableGenerateSets-encodes, mere as CountableGenerateSets-mere
+
+  pub mod CountableGenerateSets where
+    pub rec {ℓ κ} :
+        {α : Type ℓ} {g : Set (Set α)}
+        {motive : (a : Set α) → El (CountableGenerateSetsᵖ g a) → Type κ}
+        ⦃m_motive : (a : Set α) (t : El (CountableGenerateSetsᵖ g a)) → Mere (motive a t)⦄
+        (basic : (s : Set α) (a : s ∈ g) → motive s (CountableGenerateSets.basic a).out)
+        (univ : motive Set.univ CountableGenerateSets.univ.out)
+        (superset : (s t : Set α) (a : CountableGenerateSets g s) (a' : s ⊆ t)
+          → motive s a.out
+          → motive t (CountableGenerateSets.superset a a').out)
+        (s_inter : (S : Set (Set α)) (a : Set.Countable S)
+            (a' : (s : Set α) → s ∈ S → CountableGenerateSets g s)
+          → ((s : Set α) (a : s ∈ S) → motive s (a' s a).out)
+          → motive (⋂₀ S) (CountableGenerateSets.s_inter a a').out)
+        {a : Set α} (t : CountableGenerateSets g a)
+        → motive a t.out
+    rec {g} {motive} basic univ superset s_inter {a} t = unbox (
+        CountableGenerateSets.unfold g a t.out
+          (λ x.
+            CountableGenerateSetsᵖ g x
+            ∧ᵖ ∀ᵖ λ (x' : El (CountableGenerateSetsᵖ g x)). ⟪ motive x x' ⟫)
+          (λ x x'. in_and (CountableGenerateSets.basic x').out (in_all λ _. prf (basic x x')))
+          (in_and CountableGenerateSets.univ.out (in_all λ _. prf univ))
+          (λ x a x' x''.
+            in_and (CountableGenerateSets.superset (dec (x' ⬝₀)) x'').out
+              (in_all λ _. prf (superset x a (dec (x' ⬝₀)) x'' (unbox (x' ⬝₁ ⬝ (x' ⬝₀))))))
+          (λ x x' x''. in_and (CountableGenerateSets.s_inter x' λ x x₄. dec (x'' ⬝ x ⬝ x₄ ⬝₀)).out (
+            in_all λ _. prf (
+              s_inter x x' (λ x x₄. dec (x'' ⬝ x ⬝ x₄ ⬝₀))
+                λ x x₄. unbox (x'' ⬝ x ⬝ x₄ ⬝₁ ⬝ (x'' ⬝ x ⬝ x₄ ⬝₀))))) ⬝₁
+        ⬝ t.out)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- `countable_generate g` is the greatest `CountableInterFilter` containing `g`.
+    unfoldable pub countable_generate : (g : Set (Set α)) → Filter α
+    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    countable_generate g =
+        of_countable_inter (set_of λ s. CountableGenerateSetsᵖ g s)
+          (λ _ a a'. (CountableGenerateSets.s_inter a λ s. dec (a' ⬝ s)).out)
+          λ x x'. recode (CountableGenerateSets.superset {g = g} {s = x} {t = x'})
+
+    instance pub countable_inter_filter_countable_generate :
+        (g : Set (Set α)) → CountableInterFilter (countable_generate g)
+    unfolding countable_generate
+    countable_inter_filter_countable_generate g = countable_inter_of_countable_inter _ _ _
+
+    -- A set is in the `CountableInterFilter` generated by `g` if and only if
+    -- it contains a countable intersection of elements of `g`.
+    pub mem-countable_generate_iff : {g : Set (Set α)} {s : Set α}
+        → s ∈ countable_generate g ↔ ∃ λ (S : Set (Set α)). S ⊆ g × (Set.Countable S × ⋂₀ S ⊆ s)
+    unfolding countable_generate of_countable_inter Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    mem-countable_generate_iff {g} {s} =
+        (λ h.
+            CountableGenerateSets.rec {motive = λ s _. ∃ λ S. S ⊆ g × (Set.Countable S × ⋂₀ S ⊆ s)}
+              (λ s hs. ∣ (｛ s ｝ˢ, (Set.singleton-subset_iff.1 hs, (Set.Countable.singleton s,
+                rw (Set.s_inter-singleton s) (Set.Subset.fold λ _ c. c)))) ∣₁)
+              (∣ (∅, (Set.empty-subset g, (Set.Countable.empty,
+                rw Set.s_inter-empty (Set.Subset.fold λ _ c. c)))) ∣₁)
+              (λ _ _ _ a. ∃_imp λ _ (l, (l', r)).
+                (l, (l', Set.Subset.fold λ b c. Set.Subset.unfold a b (Set.Subset.unfold r b c))))
+              (λ S Sct _ ih.
+                let T = λ (s : Set α) (a : s ∈ S). Classical.choose (enc (ih s a)) in
+                let x : (s : Set α) (a : s ∈ S)
+                    → T s a ⊆ g × (Set.Countable (T s a) × ⋂₀ T s a ⊆ s) =
+                  λ s a. dec (Classical.choose_spec (enc (ih s a))) in
+                let U = ⋃ λ s. ⋃ T s in
+                ∣ (U, (simp Set.i_union-subset_iff λ s a. (x s a).0,
+                  (Set.Countable.bi_union Sct λ s a. (x s a).1.0,
+                  Set.subset-s_inter λ s H.
+                    subset_trans {c = s} (Set.s_inter-subset-s_inter (Set.subset-i_union₂ s H))
+                      (x s H).1.1))) ∣₁)
+              (dec h),
+          λ h. obtain h λ S (Sg, (Sct, hS)).
+            mem_of_superset {f = countable_generate g}
+              ((Countable.s_inter-mem ⦃cifl = countable_inter_filter_countable_generate g⦄ Sct).1
+                λ s H. (CountableGenerateSets.basic (Set.Subset.unfold Sg s H)).out)
+              hS)
+
+    pub le-countable_generate_iff_of_CountableInterFilter :
+        {g : Set (Set α)} {f : Filter α} ⦃ciff : CountableInterFilter f⦄
+        → f ≤ countable_generate g ↔ g ⊆ f.sets
+    unfolding countable_generate of_countable_inter Set Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-countable_generate_iff_of_CountableInterFilter {g} {f} =
+        (λ h.
+            subset_trans {b = (countable_generate g).sets}
+              (dec (Set.Subset.fold λ s hs. enc (CountableGenerateSets.basic {g = g} hs))) (dec h),
+          λ h. Set.Subset.fold λ s hs.
+            CountableGenerateSets.unfold g s hs (λ t. t ∈ᵖ f) (λ t ht. h ⬝ t ⬝ ht)
+              (univ-mem {f = f}) (λ t u'. mem_of_superset {f = f})
+              λ S Sct ih. (Countable.s_inter-mem {l = f} Sct).1 λ t H. ih ⬝ t ⬝ H)
+
+    -- `countable_generate g` is the greatest `CountableInterFilter` containing `g`.
+    pub countable_generate-IsGreatest : (g : Set (Set α))
+        → IsGreatest (set_of λ f. CountableInterFilterᵖ f ∧ᵖ g ⊆ᵖ f.sets) (countable_generate g)
+    unfolding countable_generate of_countable_inter Set upper_bounds
+    countable_generate-IsGreatest g =
+        let i = countable_inter_filter_countable_generate g in
+        IsGreatest.fold
+          (in_and (enc i) (Set.Subset.fold λ s hs. enc (CountableGenerateSets.basic {g = g} hs)),
+            in_all₂ λ f' hm.
+              (le-countable_generate_iff_of_CountableInterFilter {f = f'} ⦃ciff = dec (hm ⬝₀)⦄).1
+                (hm ⬝₁))
+
+pub from Filter.CountableGenerateSets use
+    encodes as Filter-CountableGenerateSets-encodes, mere as Filter-CountableGenerateSets-mere
+pub from Filter use
+    countable_inter_filter_countable_generate as Filter-countable_inter_filter_countable_generate
 
 -- ── rulesets
-pub ruleset simps = (Filter.mem-cofinite, Eventually.cofinite, Eventually.cofiniteᵖ,
-    Filter.cofinite-inf-principal-NeBot_iff, Filter.cofinite-eq-bot_iff, Filter.cofinite-eq-bot,
-    boundary-principal)
+pub ruleset unmarked =
+    (Filter.countable_inter_of_countable_inter, Filter.countable_inter_of_countable_union)
+
+pub ruleset simps = (Filter.mem-of_countable_union, Filter.mem-of_countable_inter)

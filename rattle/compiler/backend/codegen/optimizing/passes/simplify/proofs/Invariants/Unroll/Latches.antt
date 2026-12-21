@@ -2,53 +2,67 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Latches {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Limits {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Write
+pub mod Small
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Copying use Grew
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub unroll-latches-add_head : goal.unroll-latches-add_head-given {0}
-unroll-latches-add_head = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Grew now.out-initial.old now.out.old;
-}
-
-abbrev pub unroll-latches-comes_from : goal.unroll-latches-comes_from-given {0}
-unroll-latches-comes_from = record {
-  loop-nth_turn = λ now.
-      loops.Ranged now.nth_turn-initial
-        (λ at. now.nth_turn-initial ≤ now.nth_turn-end → at ≤ now.nth_turn-end) now.nth_turn
-        λ nth_turn-at. Unit;
-}
-
-abbrev pub unroll-latches-finds : goal.unroll-latches-finds-given {0}
-unroll-latches-finds = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Unit;
-}
-
-abbrev pub unroll-latches-part : goal.unroll-latches-part-given {0}
-unroll-latches-part = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
-}
-
-abbrev pub unroll-latches-restarts : goal.unroll-latches-restarts-given {0}
-unroll-latches-restarts = record {
+abbrev pub unroll-limits-bound : goal.unroll-limits-bound-given {0}
+unroll-limits-bound = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
 }
 
-abbrev pub unroll-latches-stepping_latch : goal.unroll-latches-stepping_latch-given {0}
-unroll-latches-stepping_latch = record {
+abbrev pub unroll-limits-checks_loads : goal.unroll-limits-checks_loads-given {0}
+unroll-limits-checks_loads = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-limits-ends_of : goal.unroll-limits-ends_of-given {0}
+unroll-limits-ends_of = record { loop-i = λ now. Unit; loop-i-measure = λ now. now.end - now.i }
+
+abbrev pub unroll-limits-impl-Plan-add_needs : goal.unroll-limits-impl-Plan-add_needs-given {0}
+unroll-limits-impl-Plan-add_needs = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-limits-is_loaded : goal.unroll-limits-is_loaded-given {0}
+unroll-limits-is_loaded = record {
+  loop-step = λ now.
+      loops.Ranged now.step-initial (λ at. now.step-initial ≤ now.step-end → at ≤ now.step-end)
+        now.step λ step-at. Unit;
+}
+
+abbrev pub unroll-limits-plan_for : goal.unroll-limits-plan_for-given {0}
+unroll-limits-plan_for = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-limits-plan_of : goal.unroll-limits-plan_of-given {0}
+unroll-limits-plan_of = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. now.row-end ≤ now.turns.now.f.now.ninsts;
+}
+
+abbrev pub unroll-limits-rises : goal.unroll-limits-rises-given {0}
+unroll-limits-rises = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-limits-search : goal.unroll-limits-search-given {0}
+unroll-limits-search = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;

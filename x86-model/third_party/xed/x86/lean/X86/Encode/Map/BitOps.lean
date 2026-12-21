@@ -22,7 +22,7 @@ module
 
 public import X86.Encode.GeneralField
 
-/-! Forms of bit tests, scans, counts and fields, SETcc and CRC32.
+/-! Forms of near jumps, calls and returns.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,60 +30,29 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-/-- `code` is the legacy opcode and `moved` the promoted one. -/
-def count (code moved : Nat) (f : Feature) (x : List Operands) : FlagEffect → List Form
-  | .set => op code [.mandatory .pF3, .has f] x ++ promoted moved [.has f] (x ++ [flagEffect .set])
-  | .keep => promoted moved [.has f] (x ++ [flagEffect .keep])
+/-- On AMD, F3 turns LOOPNE into LOOPE and F2 does the reverse. -/
+def loops (x : List Operands) : LoopOp → List Form
+  | .loop => op 0xE2 [] x
+  | .loope => op 0xE1 [] x ++ op 0xE0 [.amd, .mandatory .pF3] x
+  | .loopne => op 0xE0 [] x ++ op 0xE1 [.amd, .mandatory .pF2] x
 
-def blsPlace : BlsOp → Nat
-  | .blsr => 1
-  | .blsmsk => 2
-  | .blsi => 3
-
-def bitOpsForms : BitOps → List Form
-  | .bt sz base offset =>
-    op 0x0FA3 [] [opSize sz, rm base, regSource offset] ++
-    op 0x0FBA [.digit 4] [opSize sz, rm base, bitIndex offset]
-  | .bitModify .bts sz base offset =>
-    op 0x0FAB [] [opSize sz, rmwDest base, regSource offset] ++
-    op 0x0FBA [.digit 5] [opSize sz, rmwDest base, bitIndex offset]
-  | .bitModify .btr sz base offset =>
-    op 0x0FB3 [] [opSize sz, rmwDest base, regSource offset] ++
-    op 0x0FBA [.digit 6] [opSize sz, rmwDest base, bitIndex offset]
-  | .bitModify .btc sz base offset =>
-    op 0x0FBA [.digit 7] [opSize sz, rmwDest base, bitIndex offset] ++
-    op 0x0FBB [] [opSize sz, rmwDest base, regSource offset]
-  | .scan .low sz dst src => op 0x0FBC [] [opSize sz, regGpr dst, rm src]  -- BSF
-  | .scan .high sz dst src => op 0x0FBD [] [opSize sz, regGpr dst, rm src]  -- BSR
-  | .countZeros .low sz dst src e =>  -- TZCNT
-    count 0x0FBC 0x04F4 .bmi1 [opSize sz, regGpr dst, rm src] e
-  | .countZeros .high sz dst src e =>  -- LZCNT
-    count 0x0FBD 0x04F5 .lzcnt [opSize sz, regGpr dst, rm src] e
-  | .popcnt sz dst src e => count 0x0FB8 0x0488 .popcnt [opSize sz, regGpr dst, rm src] e
-  | .bls o sz dst src e =>
-    vectorIf [.digit (blsPlace o)] .np 0x0F38F3 [vexOrApx [.bmi1] .wig]
-      [opSize32or64 sz, vvvvGpr dst, rm src, flagEffect e]
-  | .andn sz dst left right e =>
-    vector .np 0x0F38F2 [vexOrApx [.bmi1] .wig]
-      [opSize32or64 sz, regGpr dst, vvvvGpr left, rm right, flagEffect e]
-  | .bextr sz dst src control e =>
-    vector .np 0x0F38F7 [vexOrApx [.bmi1] .wig]
-      [opSize32or64 sz, regGpr dst, rm src, vvvvGpr control, flagEffect e]
-  | .bzhi sz dst src index e =>
-    vector .np 0x0F38F5 [vexOrApx [.bmi2] .wig]
-      [opSize32or64 sz, regGpr dst, rm src, vvvvGpr index, flagEffect e]
-  | .pdep sz dst src mask =>
-    vector .pF2 0x0F38F5 [vexOrApx [.bmi2] .wig] [opSize32or64 sz, regGpr dst, vvvvGpr src, rm mask]
-  | .pext sz dst src mask =>
-    vector .pF3 0x0F38F5 [vexOrApx [.bmi2] .wig] [opSize32or64 sz, regGpr dst, vvvvGpr src, rm mask]
-  | .setcc c dst =>
-    op 0x0F90 [] [cond c, rm dst] ++
-    map4 0x0440 [.mandatory .pF2, .has .apxNciNddNf] [cond c, rm dst]
-  | .setzucc c dst =>
-    map4 0x0440 [.mandatory .pF2, .has .apxNciNddNf] [nd, cond c, rmGpr dst]
-  | .crc32 sz dst src =>
-    let parts := [opSizeOrByte sz, regGpr dst, rm src]
-    op 0x0F38F0 [.mandatory .pF2, .has .sse42] parts ++
-    map4 0x04F0 [.noRep, .has .sse42] parts
+def branchForms : Branch → List Form
+  | .jcc c sz offset =>
+    op 0x70 [] [cond c, branchOpSize sz, signedFor .b8 offset] ++
+    op 0x0F80 [] [branchOpSize sz, cond c, signedFor sz.size offset]
+  | .jrcxz asz sz offset =>  -- JRCXZ JCXZ JECXZ
+    op 0xE3 [] [addressSize asz, branchOpSize sz, signedFor .b8 offset]
+  | .loop o asz sz offset => loops [addressSize asz, branchOpSize sz, signedFor .b8 offset] o
+  | .jmp sz offset =>
+    op 0xEB [] [branchOpSize sz, signedFor .b8 offset] ++
+    op 0xE9 [] [branchOpSize sz, signedFor sz.size offset]
+  | .jmpabs target => op 0xA1 [.mandatory .np, .rex2, .w .w0] [unsigned target]
+  | .jmpIndirect t sz target => op 0xFF [.digit 4] [tracking t, branchOpSize sz, rm target]  -- JMP
+  | .call sz offset => op 0xE8 [] [branchOpSize sz, signedFor sz.size offset]
+  | .callIndirect t sz target =>  -- CALL
+    op 0xFF [.digit 2] [tracking t, branchOpSize sz, rm target]
+  | .ret sz popBytes =>
+    onlyIf (popBytes == 0#16) (op 0xC3 [] [branchOpSize sz]) ++
+    op 0xC2 [] [branchOpSize sz, unsigned popBytes]
 
 end X86.Encode

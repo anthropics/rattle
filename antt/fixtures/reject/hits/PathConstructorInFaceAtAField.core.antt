@@ -1,14 +1,15 @@
--- expect: reject [InvalidSignature] D
+-- expect: reject [InvalidSignature] W
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a face an earlier constructor with dimensions stands at dimensions (docs/kernel/hits.md, "This stage", Faces).
--- n is a field of type Two.
+-- The grammar of faces "keeps the sorts and the recursive fields out of every external subterm" (docs/kernel/signatures.md,
+-- "What the kernel accepts"). seg's field n is external; what it is given is zero by β, but holds W and w.
+-- Twin: accept/hits/PathConstructorInFaceAtAFieldThatIsNotExternalTwin.
 
-data Two : Type 0 where
-  one : Two
-  two : Two
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data D : Type 0 where
-  b : D
-  l : (j : 𝕀) → D [j = 0 ↦ b | j = 1 ↦ b]
-  m : (n : Two) → (i : 𝕀) → D [i = 0 ↦ l n]
+data W : Type 0 where
+  pt : W
+  seg : (n : ℕ) → (j : 𝕀) → W [j = 0 ↦ pt | j = 1 ↦ pt]
+  cell : (w : W) → (i : 𝕀) → W [i = 0 ↦ seg ((the (W → ℕ) (λ _. zero)) w) i | i = 1 ↦ pt]

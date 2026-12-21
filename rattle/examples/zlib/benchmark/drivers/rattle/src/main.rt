@@ -1,50 +1,43 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The driver for this example's own codec. `../../README.md` says what a driver does.
-//! It may abort when memory runs out.
+// For zlib-ng and zlib-rs too, which have zlib's interface.
+#include "codec.h"
+#include <zlib.h>
 
-use codec::{deflate, inflate};
-use std::env;
-use std::fs::File;
-use std::io::{self, Read, Write};
-use std::time::Instant;
-
-const ROOM: usize = 1 << 26;
-
-fn code(task: &str, level: u8, input: &[u8], output: &mut [u8]) -> usize {
-    assert!(zip::compress_bound(input.len()) <= output.len());
-    match task {
-        "compress-zlib" => zip::compress(input, level, output),
-        "decompress-zlib" => zip::decompress(input, output).unwrap(),
-        "compress-raw" => deflate(input, level, output),
-        _ => inflate(input, output).unwrap().0,
-    }
+static void *allocate_items(void *, unsigned items, unsigned size) {
+    return allocate(items * size);
 }
 
-#[unconfined]
-fn main() {
-    let mut arguments = env::args().skip(1);
-    let task = arguments.next().unwrap();
-    let level: u8 = arguments.next().unwrap().parse().unwrap();
+static void keep(void *, void *) {}
 
-    // Only a fresh process, which has one file, leaves the output's pages for the call to touch.
-    let mut input = Vec::with_capacity(ROOM);
-    let mut output = Vec::zeroed(ROOM);
-    if env::args().nth(5).is_some() {
-        output.fill(1);
-    }
+static z_stream stream = {.zalloc = allocate_items, .zfree = keep};
 
-    // `time-batch.js` puts files to warm up on first, and repeats the whole process.
-    while let (Some(_size), Some(path)) = (arguments.next(), arguments.next()) {
-        input.clear();
-        File::open(&path).unwrap().read_to_end(&mut input).unwrap();
-        let start = Instant::now();
-        let written = code(&task, level, &input, &mut output);
-        let time = start.elapsed();
-        io::stdout()
-            .write_all(output.get(..written).unwrap())
-            .unwrap();
-        eprintln!("{} {written}", time.as_nanos());
-    }
+void start_compressing(bool is_zlib, int level) {
+    CHECK(deflateInit2(&stream, level, Z_DEFLATED, is_zlib ? 15 : -15, 8, Z_DEFAULT_STRATEGY) == Z_OK);
+}
+
+void start_decompressing(bool is_zlib) {
+    CHECK(inflateInit2(&stream, is_zlib ? 15 : -15) == Z_OK);
+}
+
+static void point(byte *input, size_t length, byte *output, size_t room) {
+    stream.next_in = input;
+    stream.avail_in = length;
+    stream.next_out = output;
+    stream.avail_out = room;
+}
+
+size_t compress_buffer(byte *input, size_t length, byte *output, size_t room) {
+    deflateReset(&stream);
+    point(input, length, output, room);
+    CHECK(deflate(&stream, Z_FINISH) == Z_STREAM_END);
+    return stream.total_out;
+}
+
+size_t decompress_buffer(byte *input, size_t length, byte *output, size_t room) {
+    inflateReset(&stream);
+    point(input, length, output, room);
+    CHECK(inflate(&stream, Z_FINISH) == Z_STREAM_END);
+    return stream.total_out;
 }

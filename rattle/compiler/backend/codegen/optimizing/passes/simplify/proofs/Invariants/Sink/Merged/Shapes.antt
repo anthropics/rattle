@@ -2,21 +2,15 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Shapes {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Taken {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
 
-abbrev pub sink-merged-shapes-number_of : goal.sink-merged-shapes-number_of-given {0}
-sink-merged-shapes-number_of = record {
+abbrev pub sink-merged-taken-impl-Here-shifted_to :
+    goal.sink-merged-taken-impl-Here-shifted_to-given {0}
+sink-merged-taken-impl-Here-shifted_to = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub sink-merged-shapes-shape_of : goal.sink-merged-shapes-shape_of-given {0}
-sink-merged-shapes-shape_of = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+        λ k-at. Unit {0};
 }

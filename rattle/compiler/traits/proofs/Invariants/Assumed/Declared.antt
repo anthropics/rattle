@@ -2,31 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Declared {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Inner {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.given {𝓁} as goal
-from Rattle.traits.specs.Assumptions use AssumeTraits, HasAssumed
-from Rattle.types.specs.Known use Keeps
-from Rattle.types.specs.Ranges use AddsGoals
-from RattleLemmas.Proofs.Rules use bounds
+from Rattle.types.specs.Table use Has
+from RattleLemmas.Quantifiers use All
 
-abbrev pub assumed-declared-impl-Solver-a-add_inner_bounds :
-    goal.assumed-declared-impl-Solver-a-add_inner_bounds-given {0}
-assumed-declared-impl-Solver-a-add_inner_bounds = record {
-  loop-whole = λ now. loops.Counted now.whole-iterator-initial now.whole-iterator λ whole-index.
-      Keeps now.self.now.items.now now.inference-initial.old now.inference.old
-      × AddsGoals now.inference.old.table now.goals-initial.old now.goals.old
-      × HasAssumed now.inference.old.table now.bounds.old
-      × AssumeTraits now.self.now.items.now now.bounds.old;
+abbrev pub assumed-inner-parts_toward : goal.assumed-inner-parts_toward-given {0}
+assumed-inner-parts_toward = record {
+  loop-index =
+      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
 }
 
-abbrev pub assumed-declared-impl-Solver-a-bounds_on_part :
-    goal.assumed-declared-impl-Solver-a-bounds_on_part-given {0}
-assumed-declared-impl-Solver-a-bounds_on_part = record {
-  loop-index = λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index.
-      Keeps now.self.now.items.now now.inference-initial.old now.inference.old
-      × AddsGoals now.inference.old.table now.goals-initial.old now.goals.old
-      × HasAssumed now.inference.old.table now.bounds
-      × AssumeTraits now.self.now.items.now now.bounds;
+abbrev pub assumed-inner-impl-Assumed-add_shared :
+    goal.assumed-inner-impl-Assumed-add_shared-given {0}
+assumed-inner-impl-Assumed-add_shared = record {
+  loop-index = λ now. All (λ it. Has now.inference.now.table it.0) now.found.old;
+}
+
+abbrev pub assumed-inner-impl-Solver-a-inner_bounds :
+    goal.assumed-inner-impl-Solver-a-inner_bounds-given {0}
+assumed-inner-impl-Solver-a-inner_bounds = record {
+  loop-inference = λ now.
+      Has now.inference.now.table now.whole
+      × All (λ it. Has now.inference.now.table it.0) now.found;
+  loop-index = λ now. All (λ it. Has now.inference.now.table it.0) now.found;
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. All (λ it. Has now.inference.now.table it.0) now.found;
 }

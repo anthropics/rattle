@@ -1,5 +1,24 @@
-a sum of bytes: 1 wide, 0 that cut
-a key that steps: 1 wide, 2 that cut
-a key that may not fit: 0 wide, 1 that cut
-a sum that is halved: 0 wide, 1 that cut
-a sum whose carry is read: 0 wide, 1 that cut
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "tables_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/ir/mid_func",
+        "//compiler/backend/codegen/optimizing/ir/refusal",
+        "//compiler/backend/codegen/optimizing/passes/simplify",
+        "//compiler/backend/codegen/optimizing/passes:o3_passes",
+        "//compiler/backend/codegen/optimizing/support",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)

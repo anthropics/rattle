@@ -1,106 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The stage of each thread local that has a destructor, and of each type that has `uses`. antt checks every fact about one.
+//! Nothing varies inside a function pointer's name. So a parameter that a type's fields put in one is
+//! invariant to the logic, whatever it is to the borrow checker.
 
-use crate::Stated;
-use crate::names::{Library, logic, name_of, part_name};
-use antt::Term;
-use base::ItemId;
-use types::{ClosedItems, FullName, Head, Item, ItemRef, KindRef, LangItem};
+use crate::Summaries;
+use crate::data::markers::is_its_fields;
+use crate::stating::Located;
+use types::{DataRef, Head, HeadRef, KindRef, LangItem, Lifetime};
 
-/// Adds `NAME-stage`, `NAME-staged`, and `NAME-uses-OTHER` for each declared use.
-pub fn state_stage(local: ItemRef<'_>, uses: &[ItemId], stated: &mut Stated) {
-    if !is_staged(local) {
-        return;
-    }
-
-    let item = local.get();
-    stated.values.define_opaque(
-        &part_name(item.path(), "staged"),
-        logic("Stage").apply(Term::Number(item.stage())),
-        logic("stage_at").apply(Term::Number(item.stage())),
-        None,
-    );
-    stated.values.define(
-        &part_name(item.path(), "stage"),
-        logic("ℕ"),
-        Term::project(Library::Values.cite(item.path(), "staged"), "number"),
-        None,
-    );
-
-    let mut seen = Vec::new();
-    for &id in uses {
-        if let Some(used) = local.items().find(id)
-            && is_staged(used)
-            && !seen.contains(&id)
-        {
-            seen.push(id);
-            state_use(item, used.get(), stated);
+/// Notes those parameters of a crate's types.
+pub(crate) fn find_unvarying(all: &[Located<'_>], summaries: &mut Summaries) {
+    let mut has_grown = true;
+    while has_grown {
+        has_grown = false;
+        for located in all {
+            if let KindRef::Type(ty) = &located.item.kind()
+                && is_its_fields(*ty)
+            {
+                for position in positions_in_code(*ty, summaries) {
+                    has_grown |= summaries.insert_unvarying(ty.id(), position);
+                }
+            }
         }
     }
 }
 
-pub(crate) fn staged(items: ClosedItems<'_>, ids: &[ItemId]) -> Vec<FullName> {
-    let mut found = Vec::new();
-    for &id in ids {
-        if let Some(local) = items.find(id)
-            && is_staged(local)
-            && !found.contains(local.path())
-        {
-            found.push(local.path().clone());
+/// The lifetimes count first.
+fn positions_in_code(whole: DataRef<'_>, summaries: &Summaries) -> Vec<usize> {
+    let (mut pending, mut found) = (Vec::new(), Vec::new());
+    for (_, fields) in whole.variants() {
+        for field in fields {
+            pending.push((field, false));
+        }
+    }
+
+    let first_parameter = whole.item().generics().lifetimes().len();
+    while let Some((ty, is_in_code)) = pending.pop() {
+        match &ty.head_ref() {
+            HeadRef::Plain(Head::Parameter(index)) if is_in_code => {
+                found.push(first_parameter.saturating_add(*index as usize))
+            }
+            // Their names don't mention what they point to.
+            HeadRef::Plain(Head::Pointer { .. }) => continue,
+            HeadRef::Named(it) if it.item().lang() == Some(LangItem::NonNull) => continue,
+            _ => {}
+        }
+
+        for (position, lifetime) in ty.lifetimes().iter().enumerate() {
+            if let Lifetime::Declared(index) = *lifetime
+                && (is_in_code || puts_in_code(ty.head(), position, summaries))
+            {
+                found.push(index as usize);
+            }
+        }
+        for (index, part) in ty.children().enumerate() {
+            let position = ty.lifetimes().len().saturating_add(index);
+            pending.push((
+                part,
+                is_in_code || puts_in_code(ty.head(), position, summaries),
+            ));
         }
     }
     found
 }
 
-pub fn stage_of(local: &FullName) -> Term {
-    Library::Values.cite(local, "stage")
-}
-
-/// That one is below the other, which antt computes.
-pub fn order_of(user: &FullName, used: &FullName) -> Term {
-    logic("stage_below")
-        .apply(Library::Values.cite(used, "staged"))
-        .apply(Library::Values.cite(user, "staged"))
-        .apply(logic("it_computes"))
-}
-
-/// That `user` declares that it uses the other.
-pub fn use_of(user: &FullName, used: &FullName) -> Term {
-    Library::Values.cite(user, &use_part(user, used))
-}
-
-fn use_part(user: &FullName, used: &FullName) -> String {
-    // Only a name at this crate's root is shortened, so that a module can't clash with a crate.
-    let name = name_of(used);
-    if used.first() == user.first() && !name.as_str().contains("-") {
-        format!("uses-{name}")
-    } else {
-        format!("uses-{}-{name}", used.first())
+fn puts_in_code(head: Head, position: usize, summaries: &Summaries) -> bool {
+    match head {
+        Head::Function { .. } => true,
+        Head::Named(id) => summaries.is_unvarying(id, position),
+        _ => false,
     }
-}
-
-fn state_use(user: &Item, used: &Item, stated: &mut Stated) {
-    stated.values.define_opaque(
-        &part_name(user.path(), &use_part(user.path(), used.path())),
-        logic("IsUsedBy")
-            .apply(stage_of(used.path()))
-            .apply(stage_of(user.path())),
-        order_of(user.path(), used.path()),
-        None,
-    );
-}
-
-pub(crate) fn is_staged(item: ItemRef<'_>) -> bool {
-    has_destructor(item) || matches!(item.kind(), KindRef::Type(_)) && item.get().stage() > 0
-}
-
-pub(crate) fn has_destructor(item: ItemRef<'_>) -> bool {
-    if let KindRef::ThreadLocal(ty) = item.kind()
-        && let Head::Named(id) = ty.head()
-    {
-        return item.items().get().lang(LangItem::Local) == Some(id);
-    }
-    false
 }

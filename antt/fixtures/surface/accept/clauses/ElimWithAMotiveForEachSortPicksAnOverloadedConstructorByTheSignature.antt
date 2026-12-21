@@ -1,7 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `nil` is a constructor of `L` and of `Forest`. A case of `elim e as P Q [ … ]` takes the one that belongs to the scrutinee's `mutual` block.
+-- The twin of reject/clauses/ElimWithAMotiveForEachSortListsItsMissingCasesToBePasted: the three cases that its refusal lists, `ab _ n _ _`, `b0` and
+-- `np c _`, pasted as they are listed, each with a body for its `?`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -11,21 +12,43 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-data L : Type 0 where
-  nil : L
-  lc : ℕ → L → L
+infixl 7 ◌*◌
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+zero * n = zero
+suc m * n = n + m * n
+
+abbrev n1 : ℕ
+n1 = suc zero
+
+abbrev n2 : ℕ
+n2 = suc n1
+
+abbrev n3 : ℕ
+n3 = suc n2
+
+abbrev n10 : ℕ
+n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
+  data A : Type 0 where
+    a0 : A
+    ab : (zero : ℕ) → (n : ℕ) → (n : ℕ) → B → A
 
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
+  data B : Type 0 where
+    b0 : B
+    ba : A → B
+    np : (c : A) (i : 𝕀) → B [ i = 0 ↦ ba c | i = 1 ↦ ba c ]
 
-abbrev a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ suc h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+abbrev a : A → ℕ
+a x =
+    elim x as (λ _. ℕ) (λ _. ℕ) [
+      | a0 ↦ zero
+      | ba y ↦ n1
+      | ab _ n _ _ ↦ n
+      | b0 ↦ zero
+      | np c _ ↦ n1
+    ]
 
-a-nil : Id ℕ (a (node nil)) (suc zero)
-a-nil = refl
+-- `n` is the FIRST field of that name
+a-ab : Id ℕ (a (ab n1 n2 n3 b0)) n2
+a-ab = refl

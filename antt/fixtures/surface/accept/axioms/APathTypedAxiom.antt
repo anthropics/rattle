@@ -1,23 +1,33 @@
 -- expect: accept-with-axioms
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: at-zero -> seg
--- message: at-one -> seg
--- message: back -> seg
--- A path type is a type, so an axiom may have one (docs/surface-syntax.md §2.2; a line with no ends is a pretype and is refused:
--- reject/axioms/AnAxiomAtALine.antt). Nothing unfolds `seg`, and still it has the ends that its type states: `seg 0` is `a` and
--- `seg 1` is `b`, by the extension type's own rule. The kernel composes along it as along any path.
-data Seg : Type 0 where
-  a : Seg
-  b : Seg
+-- message: by-rw -> +-zero
+-- message: by-simp -> +-zero
+-- message: by-set -> +-zero
+-- message: at-a-hypothesis -> +-zero
+-- `rw` and `simp` need a lemma's statement alone (docs/elaborator/s4 §4.13), so an axiom that states an equation is a lemma like any
+-- other: applied, bare in a list, through a `ruleset`, and at a hypothesis. What they build names the axiom, so each user rests on it.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-axiom seg : Path Seg a b
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-abbrev at-zero : Id Seg (seg 0) a
-at-zero = refl
+axiom +-zero : (n : ℕ) → Path ℕ (n + zero) n
 
-abbrev at-one : Id Seg (seg 1) b
-at-one = refl
+abbrev by-rw : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + zero)) (f k)
+by-rw f k = rw (+-zero k) (λ _. f k)
 
-abbrev back : Path Seg b a
-back = λ i. hcom 0 1 a [ i = 0 ↦ j. seg j | i = 1 ↦ _. a ]
+abbrev by-simp : (f : ℕ → ℕ → ℕ) (a b : ℕ) → Path ℕ (f (a + zero) (b + zero)) (f a b)
+by-simp f a b = simp +-zero (λ _. f a b)
+
+ruleset Units = (+-zero)
+
+abbrev by-set : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + zero)) (f k)
+by-set f k = simp Units (λ _. f k)
+
+abbrev at-a-hypothesis : (P : ℕ → Type 0) (k : ℕ) → P (k + zero) → P k
+at-a-hypothesis P k h = simp +-zero at h

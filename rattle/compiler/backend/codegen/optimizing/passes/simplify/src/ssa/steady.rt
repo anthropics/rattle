@@ -1,96 +1,213 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The registers that keep one name. A register that one block alone writes, under a name made in
-//! that block, equals that name wherever a block starts, dead or not. So the check is told once,
-//! and not at each block where the register is live.
+//! Drops trivial phis: each input is one value or the phi's own result, as where a loop only hands
+//! a value round. The function is in SSA form, and `check_rename` decides.
 
-ghost { from Rattle.mid.specs.TheConstants use REGS };
+ghost { from Rattle.equation_func.specs.Views use StateOk, entry_rows };
+ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+ghost { from Rattle.mid.types use Func };
+ghost { from Rattle.mid_flow.specs.Entries use EntriesFound };
+ghost { from Rattle.mid_flow.specs.Sets use LiveSized };
+ghost { from Rattle.mid_flow.specs.Tree use InOrder };
+ghost { from Rattle.mid_flow.types use graph-Graph as Graph };
+ghost { from Rattle.mid_func.specs.Fits use InstFits };
 ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.Bounds.Ssa use Lists };
+ghost { from Rattle.simplify.specs.Bounds.Ssa use QueuesStay };
+ghost { from Rattle.simplify.specs.View use Analyzed };
 
-use crate::link::Link;
+use crate::analyses::Analyses;
+use crate::edit;
 use crate::ssa::Tables;
+use crate::ssa::rename::propose_names;
+use crate::ssa::roles::{Role, Roles};
+use crate::steps::keep::Renamed;
 use equation_func::Tables as Equations;
-use mid::{Func, REGS};
+use ids::{Class, Label};
+use mid::{Func, Inst, Operand, REGS, Reg};
 use mid_flow::live::Live;
+use mid_func::build;
 
-const WORDS: usize = REGS / 64;
-
-/// By the numbers of `Live`.
-#[derive(Drop)]
-pub struct Marks {
-    /// One block at most names the register.
-    pub is_alone: [bool; REGS],
-    /// The registers for which no block needs an equation.
-    pub told: [u64; WORDS],
+/// While inputs are noted, a phi register is named by itself until it has one, then by that value,
+/// and by its result once it has two.
+fn note_input(t: &mut Tables, roles: &Roles, inst: Inst)
+    ensures { QueuesStay t.old t.new }
+{
+    let Inst::Move { dst, src } = inst else {
+        return;
+    };
+    let Role::Phi { result, .. } = roles.of[dst.id as usize % REGS] else {
+        return;
+    };
+    let name = &mut t.names[dst.id as usize % REGS];
+    *name = match src {
+        Operand::Reg { reg } if reg.id == result.id || reg.id == name.id => *name,
+        Operand::Reg { reg } if name.id == dst.id => reg,
+        _ => result,
+    };
 }
 
-impl Marks {
-    pub fn clear(&mut self, live: &Live) {
-        for k in 0..live.stride.min(WORDS) {
-            self.told[k] = 0;
-        }
+fn note_inputs(t: &mut Tables, f: &Func, roles: &Roles)
+    requires { Good f.now }
+    ensures { QueuesStay t.old t.new }
+{
+    for r in 0..f.nregs {
+        t.names[r] = Reg { id: r as u32 };
     }
-
-    pub fn told(&self, word: usize) -> u64 {
-        self.told[word % WORDS]
-    }
-
-    fn tell(&mut self, number: usize) {
-        self.told[number / 64 % WORDS] |= 1 << (number % 64);
-    }
-
-    /// The entry writes its parameters before any line, so it needs no equation for them. A havoc
-    /// marked them as not alone. `propose` takes that back for one that another block writes.
-    pub fn pass_params(&mut self, f: &Func, live: &Live)
-        requires { Good f.now }
-    {
-        for k in 0..f.params.len {
-            let param = f.results[(f.params.first + k) as usize].id as usize;
-            if live.crosses[param] {
-                let number = live.number[param] as usize % REGS;
-                self.tell(number);
-                self.is_alone[number] = true;
-            }
+    for b in 0..f.nblocks {
+        let insts = f.blocks[b].insts;
+        for row in insts.first..insts.first + insts.len {
+            note_input(t, roles, f.insts[row as usize]);
         }
     }
 }
 
-/// Whether the list of writers, which leaves the entry out, names no block but the one in hand.
-fn is_sole_writer(t: &Tables, number: usize, is_entry: bool) -> bool {
-    match t.writers[number % REGS] {
-        Link::End => true,
-        Link::Row { row } => !is_entry
-            && matches!(t.listed[row as usize % mid::INSTS].next, Link::End),
+fn is_int(f: &Func, r: Reg) -> bool {
+    match f.classes[r.id as usize % REGS] {
+        Class::Int => true,
+        Class::Float | Class::Low | Class::High => false,
     }
 }
 
-/// Where a block's names begin: the row of the log, and the first register that it made.
-#[derive(Clone, Copy)]
-pub struct Start {
-    pub logged: usize,
-    pub made: usize,
-    pub is_entry: bool,
+/// If the row reads a phi register, names its two registers for good, and returns whether the phi
+/// has one value.
+fn name_row(t: &mut Tables, f: &Func, roles: &Roles, inst: Inst) -> bool
+    ensures { QueuesStay t.old t.new }
+{
+    let Inst::Move {
+        dst,
+        src: Operand::Reg { reg: phi },
+    } = inst
+    else {
+        return false;
+    };
+    let Role::Phi { .. } = roles.of[phi.id as usize % REGS] else {
+        return false;
+    };
+    let value = t.names[phi.id as usize % REGS];
+    if value.id == phi.id || value.id == dst.id || is_int(f, value) != is_int(f, dst) {
+        t.names[phi.id as usize % REGS] = phi;
+        return false;
+    }
+    let name = t.names[value.id as usize % REGS];
+    t.names[dst.id as usize % REGS] = name;
+    t.names[phi.id as usize % REGS] = name;
+    true
 }
 
-/// Proposes the names that the block has just given.
-pub fn propose(live: &Live, t: &mut Tables, eq: &mut Equations, start: Start)
-    requires { (nb : ℕ) × (nr : ℕ) × (nw : ℕ) × Lists t.old nb nr nw × (nr ≤ REGS) }
+/// Returns whether some phi has one value. A value is named before the blocks that read it.
+fn search(t: &mut Tables, f: &Func, a: &Analyses, roles: &Roles) -> bool
+    requires { Good f.now × Analyzed a.now f.now }
+    ensures { QueuesStay t.old t.new }
+{
+    note_inputs(t, f, roles);
+    let mut any = false;
+    for i in 0..a.graph.norder {
+        let insts = f.blocks[a.graph.order[i].id as usize].insts;
+        for row in insts.first..insts.first + insts.len {
+            any |= name_row(t, f, roles, f.insts[row as usize]);
+        }
+    }
+    any
+}
+
+/// Writes the row, unless it is a move to a register that another now stands for.
+fn write_row(t: &Tables, f: &Func, out: &mut Func, inst: Inst)
+    requires { Sized f.now × InstFits f.now inst × Sized out.old }
+    ensures { Sized out.new × RowsGrew out.old out.new }
+{
+    if let Inst::Move { dst, .. } = inst {
+        if t.names[dst.id as usize % REGS].id != dst.id {
+            return;
+        }
+    }
+    let mut renamed = edit::with_reads_renamed(f, out, &t.names, inst);
+    if let Inst::Call { results, .. } = &mut renamed {
+        *results = edit::copy_results(f, out, *results);
+    }
+    build::push(out, renamed);
+}
+
+fn write_block(t: &Tables, f: &Func, out: &mut Func, a: &Analyses, eq: &mut Equations, b: Label)
+    requires {
+        Good f.now
+        × Sized out.old
+        × Analyzed a.now f.now
+        × EntriesFound a.now.live a.now.graph f.now
+        × InOrder a.now.graph b.id
+        × StateOk eq.old.state
+        × (eq.old.entries.len ≤ entry_rows)
+    }
+    ensures { Sized out.new × StateOk eq.new.state × (eq.new.entries.len ≤ entry_rows) }
+{
+    build::start(out, b);
+    propose_names(a, t, eq, b);
+    let block = &f.blocks[b.id as usize];
+    for row in block.insts.first..block.insts.first + block.insts.len {
+        write_row(t, f, out, f.insts[row as usize]);
+    }
+    let term = edit::renamed_term(f, out, &t.names, block.term);
+    build::end(out, b, term);
+}
+
+/// A register that keeps its name does so in every block, so the check is told once.
+fn propose_kept(t: &Tables, live: &mut Live, eq: &mut Equations)
+    requires { (g : Graph) × (f : Func) × EntriesFound live.old g f }
     ensures {
-        ((nb nr nw : ℕ) → Lists t.old nb nr nw → Lists t.new nb nr nw)
+        ((g : Graph) (f : Func) → EntriesFound live.old g f → EntriesFound live.new g f)
         × (eq.new.entries ≡ eq.old.entries)
         × (eq.new.state ≡ eq.old.state)
     }
 {
-    for k in start.logged..t.nlog {
-        let old = t.log[k].old;
-        let new = t.names[old.id as usize];
-        let number = live.number[old.id as usize] as usize % REGS;
-        let alone = t.steady.is_alone[number] && is_sole_writer(t, number, start.is_entry);
-        t.steady.is_alone[number] = alone;
-        if alone && new.id as usize >= start.made && check_rename::propose_steady(eq, old, new) {
-            t.steady.tell(number);
+    for number in 0..live.count {
+        let old = live.numbered[number];
+        if t.names[old.id as usize % REGS].id == old.id
+            && check_rename::propose_steady(eq, old, old)
+        {
+            live.leave_out(number / 64, 1 << (number % 64));
         }
     }
+}
+
+/// Writes `f` to `out` without the phis of one value, and proposes the equations between the two.
+pub fn drop_phis(
+    f: &Func,
+    out: &mut Func,
+    a: &mut Analyses,
+    roles: &Roles,
+    t: &mut Tables,
+    eq: &mut Equations,
+) -> Renamed
+    requires {
+        Good f.now
+        × Sized out.old
+        × Analyzed a.old f.now
+        × LiveSized a.old.live
+        × StateOk eq.old.state
+    }
+    ensures {
+        Sized out.new
+        × StateOk eq.new.state
+        × Analyzed a.new f.now
+        × LiveSized a.new.live
+        × QueuesStay t.old t.new
+    }
+{
+    if !search(t, f, a, roles) {
+        return Renamed::Nothing;
+    }
+    a.live.note_uses(&a.graph, f);
+    check_rename::begin(eq, f.nblocks);
+    propose_kept(t, &mut a.live, eq);
+    a.live.settle_entries(&a.graph, f);
+    if a.live.entries.full {
+        return Renamed::NoRoom;
+    }
+    edit::begin(f, out);
+    edit::name_blocks(f, out);
+    t.steady.clear(&a.live);
+    for i in 0..a.graph.norder {
+        write_block(t, f, out, a, eq, a.graph.order[i]);
+    }
+    Renamed::All
 }

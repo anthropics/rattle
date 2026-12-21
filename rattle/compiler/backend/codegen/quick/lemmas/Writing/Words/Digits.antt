@@ -1,48 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The bytes of shifted and joined numbers.
+-- The operands and the target of an operation on words.
 
-from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Lemmas.Folds.Numbers use in_bits
-from Rattle.flat_ir.specs.Words use digit
-from Rattle.flat_rules.specs.Lemmas.Words use no_digit_beyond
-from Rattle.x64_refinement.specs.Lemmas.Places.Digits use word_bytes-shift
-from Rattle.x64_refinement.specs.Lemmas.Values use bytes_of_low_part
-from native.Bits use bit_or-div-two-pow, bit_or-mod-two-pow, bit_or-zero, zero-bit_or
-from native.Nat use mod-lt, mod-mod, mul-div_cancel, mul-mod_left, one-le-pow
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Writing.Calculated use IsHeld
+from Rattle.flat.specs.Internal.Writing.Effects use IsGiven, IsTarget, Suits, word_at
+from Rattle.flat.specs.Lemmas.Writing.Lines.Running use register_fits
+from Rattle.flat.specs.Lemmas.Writing.Lines.Sides use IsWordPlace, is_word_place, word_target
+from Rattle.flat.types use emit-Place as Place
+from Rattle.flat_ir.specs.Program use Program, op_at
+from Rattle.flat_ir.types use Op
+from Rattle.x64.specs.State use Core
+from RattleLemmas.Processor use IsWellFormed
+from RattleLemmas.Proofs.Memory use load_bytes-lt
+from native.Bool use eqb, leb
+from std.Bool use Bool, beq, false, true, ◌&&◌, ◌||◌
+from std.Path use ◌≡◌
 
-positive : (count : ℕ) → 0 < 256 ^ count
-positive count = omega only (one-le-pow count 256 (omega only))
+pub suited_fits : (program : Program) (index : ℕ) (place : Place) (core : Core)
+    → Suits program index place
+    → IsWellFormed core
+    → word_at core place < 2 ^ 64
+suited_fits _ _ (Place.Register own) core _ fits = register_fits core own fits
+suited_fits _ _ (Place.Slot _) core _ fits = load_bytes-lt core.mem fits.2 8 _
+suited_fits _ _ (Place.Constant _) _ suits _ = suits.2
+suited_fits _ _ (Place.Frame _) _ _ _ = omega only
 
-pub digit_below : (n count i : ℕ) → i < count → digit (n % 256 ^ count) i ≡ digit n i
-digit_below n count i early = bytes_of_low_part count _ n (mod-mod n (256 ^ count)) i early
+pub is_held : (place : Place) → IsWordPlace place → IsHeld place
+is_held (Place.Register _) is = is
+is_held _ _ = tt
 
-pub digit_above : (n count i : ℕ) → count ≤ i → digit (n % 256 ^ count) i ≡ 0
-digit_above n count i late = no_digit_beyond count _ i (mod-lt n (positive count)) late
+mod _ (program : Program) (op : Op) (first second : Place)
+    (given : IsGiven program op first second) where
+  abbrev pub is_word : ℕ → Bool
+  is_word index = eqb index 0 || beq false (eqb (op_at program index).class 16)
 
-pub digit_down : (n count i : ℕ) → digit (n / 256 ^ count) i ≡ digit n (count + i)
-digit_down = word_bytes-shift
+  pub are_held : is_word op.a ≡ true → is_word op.b ≡ true → IsHeld first × IsHeld second
+  are_held one other =
+      (is_held first
+          (is_word_place program given.any_is_zero op.a first given.has_first (grind_qf only one)),
+        is_held second (
+          is_word_place program given.any_is_zero op.b second given.has_second
+            (grind_qf only other)))
 
-pub digit_up : (n count i : ℕ) → count ≤ i → digit (n * 256 ^ count) i ≡ digit n (i - count)
-digit_up n count i late =
-    let index : i ≡ count + (i - count) = omega only late in
-    ap (digit (n * 256 ^ count)) index
-    ∙ sym (digit_down (n * 256 ^ count) count (i - count))
-    ∙ ap (λ m. digit m (i - count)) (mul-div_cancel n (positive count))
+  pub record AreWords (to : ℕ) : Type 0 where
+    pub left : IsHeld first
+    pub right : IsHeld second
+    pub target : (to < 16) × ¬ (to ≡ 4) × ¬ (to ≡ 11)
 
-pub digit_under : (n count i : ℕ) → i < count → digit (n * 256 ^ count) i ≡ 0
-digit_under n count i early =
-    sym (digit_below (n * 256 ^ count) count i early)
-    ∙ ap (λ m. digit m i) (mul-mod_left n (256 ^ count))
-    ∙ no_digit_beyond 0 0 i (omega only) (omega only)
-
-pub digit_or : (a b i : ℕ) → digit (bit_or a b) i ≡ bit_or (digit a i) (digit b i)
-digit_or a b i = rw (in_bits i, bit_or-div-two-pow (8 * i) a b) (bit_or-mod-two-pow 8 _ _)
-
-pub or_left : (a b i : ℕ) → digit b i ≡ 0 → digit (bit_or a b) i ≡ digit a i
-or_left a b i gone = digit_or a b i ∙ rw gone (bit_or-zero _)
-
-pub or_right : (a b i : ℕ) → digit a i ≡ 0 → digit (bit_or a b) i ≡ digit b i
-or_right a b i gone = digit_or a b i ∙ rw gone (zero-bit_or _)
+  -- The test is `has_right_sides` at a kind that takes and gives words.
+  pub are_words : (to : ℕ) (third : Bool)
+      → IsTarget program op to
+      → is_word op.a && is_word op.b && third && leb op.class 8 ≡ true
+      → AreWords to
+  are_words to _ target sides =
+      let held = are_held (grind_qf only sides) (grind_qf only sides) in
+      record {
+        left = held.0;
+        right = held.1;
+        target = word_target program op to target (grind_qf only sides);
+      }

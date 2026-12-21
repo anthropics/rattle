@@ -1,10 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! A constant in a bound on a generic associated type doesn't inherit that type's own promises.
 
-# Proofs don't support an associated type that takes both a lifetime and a type yet.
-rattle_library(
-    name = "promises",
-    proved = False,
-)
+pub trait P {
+    type X;
+}
+
+pub trait Promises {
+    type Of<'a, T: P<X = [u8; 1 + 2]>>: 'a;
+}

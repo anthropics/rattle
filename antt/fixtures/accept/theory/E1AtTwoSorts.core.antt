@@ -1,25 +1,18 @@
 -- expect: accept
--- theory: E1, N7
+-- theory: E1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, rows E1 and N7: one eliminator for each sort. A recursive field of
--- the other sort gets the other's eliminator.
+-- docs/kernel/theory-data.md, row E1: the eliminator on a point constructor is its method. The
+-- method types are written by hand from 19.1.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Tr (A : Type 0) : Type 0 where
+  inc : A → Tr A
+  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
+  ln : (a : A) (i : 𝕀) → Tr A
+  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
 
-data Tree (A : Type 0) : Type 0 | Forest : ℕ → Type 0 where
-  node : A → (n : ℕ) → Forest A n → Tree A
-  fnil : Forest A zero
-  fcons : (n : ℕ) → Tree A → Forest A n → Forest A (suc n)
-
-row : (A : Type 0) (P : Tree A → Type 0) (Q : (n : ℕ) → Forest A n → Type 0)
-  (mn : (a : A) (n : ℕ) (f : Forest A n) (hf : Q n f) → P (node a n f)) (m0 : Q zero fnil)
-  (mc : (n : ℕ) (t : Tree A) (ht : P t) (f : Forest A n) (hf : Q n f) → Q (suc n) (fcons n t f)) (a : A)
-  (n : ℕ) (t : Tree A) (f : Forest A n) → {x : Path (P (node a n f))
-  (elim Tree {0} A P Q mn m0 mc (node a n f)) (mn a n f (elim Forest {0} A P Q mn m0 mc n f)); y : Path
-  (Q (suc n) (fcons n t f)) (elim Forest {0} A P Q mn m0 mc (suc n) (fcons n t f))
-  (mc n t (elim Tree {0} A P Q mn m0 mc t) f (elim Forest {0} A P Q mn m0 mc n f))}
-row = λ A P Q mn m0 mc a n t f. record {x = ⟨_⟩ elim Tree {0} A P Q mn m0 mc (node a n f);
-  y = ⟨_⟩ elim Forest {0} A P Q mn m0 mc (suc n) (fcons n t f)}
+row : (A : Type 0) (P : Tr A → Type 0) (mi : (a : A) → P (inc a))
+  (ms : (x : Tr A) (hx : P x) (y : Tr A) (hy : P y) → PathP (i. P (sq A x y i)) hx hy)
+  (ml : (a : A) → Ext (i. P (ln A a i)) []) (mh : (a : A) → Ext (i. P (half A a i)) [i = 0 ↦ mi a])
+  (a : A) → Path (P (inc a)) (elim Tr {0} A P mi ms ml mh (inc a)) (mi a)
+row = λ A P mi ms ml mh a. ⟨_⟩ mi a

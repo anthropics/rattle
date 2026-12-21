@@ -2,15 +2,17 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Members {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Opaque {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
+from Rattle.types.specs.Internal.Opaque use IsImplOfOpaque
+from RattleLemmas.Quantifiers use All
 
-abbrev pub handles-members-impl-TraitRef-a-assumed_parts :
-    goal.handles-members-impl-TraitRef-a-assumed_parts-given {0}
-handles-members-impl-TraitRef-a-assumed_parts = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub handles-opaque-impl-OpaqueRef-a-impls :
+    goal.handles-opaque-impl-OpaqueRef-a-impls-given {0}
+handles-opaque-impl-OpaqueRef-a-impls = record {
+  loop-id = λ now.
+      loops.Counted now.id-iterator-initial now.id-iterator
+        λ id-index. All (IsImplOfOpaque now.args.self.ty.item) now.impls;
 }

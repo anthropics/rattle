@@ -1,105 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a function's MIR needs of the machine that it runs on.
+//! An impl's methods that only call a default body with a mark or an allowance. None is recursive,
+//! since it has no source to give a size.
 
-use crate::{Declared, Group, Groups, Plan, Planned, linking, mentions, system_calls};
+use super::Caller;
+use crate::plan::ranking::{ranked_callees, without_terms};
+use crate::{Plan, cycles};
 use base::ItemId;
-use mir::{IntTy, Intrinsic, PackedFunction, Ty};
-
-#[derive(Clone, Default, Drop)]
-pub struct OfTheHost {
-    pub has_wide_word: bool,
-    maps_pages: bool,
-    uses_threads: bool,
-    reads_inputs: bool,
-    system_calls: Vec<Vec<u8>>,
-}
+use types::{FunctionRef, OwnerRef};
 
 impl<'a> Plan<'a> {
-    /// What a static's goal asks of the host.
-    pub fn static_host(&self, id: ItemId) -> Groups {
-        let mut groups = Vec::new();
-        if self.held.contains_key(&id) && self.has_negative_word(id) {
-            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
+    fn unassumed_by(&self, function: ItemId) -> Vec<FunctionRef<'a>> {
+        match self.callee(function) {
+            Some(own) => statements::unassumed_by_inherited(self.summaries, own.function),
+            None => Vec::new(),
         }
-        groups
     }
 
-    /// What a function asks of the host, beyond `Group::Linked`.
-    pub fn of_the_host(&self, function: &Planned) -> Groups {
-        let mut groups = vec![(Group::Target, linking("target_uses"))];
-        if function.of_the_host.has_wide_word || self.knows_word_size {
-            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
+    /// Such a method doesn't need its impl's later defaults, or itself.
+    pub(super) fn without_unassumed(
+        &self,
+        function: ItemId,
+        mut reached: Vec<ItemId>,
+    ) -> Vec<ItemId> {
+        if let Some(own) = self.callee(function)
+            && let OwnerRef::Impl(owner) = &own.function.owner()
+        {
+            for method in self.unassumed_by(function) {
+                let unused = owner.id().child(method.item().name());
+                reached.retain(|id| *id != unused);
+            }
         }
-        if function.of_the_host.maps_pages {
-            groups.push((Group::Mapping, linking("mapping_uses")));
-        }
-        if function.of_the_host.uses_threads {
-            groups.push((Group::Threads, linking("thread_uses")));
-        }
-        if function.of_the_host.reads_inputs {
-            groups.push((Group::Inputs, linking("input_uses")));
-        }
+        reached
+    }
 
-        // MIR has only a call's name, so each declaration of that name has to fit the host.
-        for name in &function.of_the_host.system_calls {
-            for declaration in &self.system_calls {
-                if let Some(uses) = system_calls::uses_for(declaration, name) {
-                    groups.push((Group::SystemCall(declaration.id()), uses));
+    /// A function that such a method rests on gets only that method's partial contract.
+    pub(super) fn break_inherited_cycles(&mut self, calls: &mut cycles::Edges) {
+        for cycle in cycles::in_order(calls) {
+            let (mut first, mut others) = (None, Vec::new());
+            for id in cycle {
+                if self.unassumed_by(id).is_empty() {
+                    others.push(id);
+                } else {
+                    let key = first.unwrap_or(id);
+                    first = Some(key);
+                    self.inherited.insert(id, key);
+                }
+            }
+
+            for id in others {
+                if first.is_some()
+                    && let Some(mut function) = self.functions.remove(&id)
+                {
+                    function.caller.below_inherited = first;
+                    function.uses = without_terms(&self.uses_with_terms(&function));
+                    calls.insert(id, ranked_callees(function.uses()));
+                    self.functions.insert(id, function);
                 }
             }
         }
-        groups
     }
 
-    /// Whether a static, or one that it points to, holds a negative `isize`.
-    pub fn holds_a_negative_word(&self, id: ItemId) -> bool {
-        let reached = self.reached_from(vec![id]);
-        reached
-            .iter()
-            .any(|it| self.with_negative_words.contains(it))
-    }
-
-    /// A name that no other declaration has, in any crate.
-    pub fn name_among_crates(&self, declared: &Declared) -> String {
-        if declared.krate.as_str() == self.krate {
-            String::from(declared.name())
-        } else {
-            format!("crate-{}-{}", declared.krate.as_str(), declared.name())
-        }
-    }
-}
-
-pub fn asked_of_the_host(mir: &PackedFunction, mentioned: &[ItemId]) -> OfTheHost {
-    let mut intrinsics = Vec::new();
-    mentions::intrinsics(mir.get().body, &mut intrinsics);
-
-    let (mut maps_pages, mut uses_threads) = (false, false);
-    let mut has_wide_word = mentions::has_wide_word(mir.get());
-    let mut system_calls = Vec::new();
-    for intrinsic in intrinsics {
-        match intrinsic {
-            Intrinsic::MapPages | Intrinsic::UnmapPages | Intrinsic::RemapPages => {
-                maps_pages = true
-            }
-            Intrinsic::Spawn | Intrinsic::Wait | Intrinsic::Wake => uses_threads = true,
-            Intrinsic::SystemCall(call) => system_calls.push(call.name().to_vec()),
-            // Only a word is known to fit an atomic.
-            Intrinsic::AtomicLoad(_, ty)
-            | Intrinsic::AtomicStore(_, ty)
-            | Intrinsic::Swap(_, ty)
-            | Intrinsic::CompareExchange(_, ty)
-            | Intrinsic::Fetch(_, _, ty) => has_wide_word |=
-                matches!(ty, Ty::Int(IntTy::U64 | IntTy::I64)),
-            _ => {}
-        }
-    }
-    OfTheHost {
-        has_wide_word,
-        maps_pages,
-        uses_threads,
-        reads_inputs: mentioned.contains(&ItemId::input_bounds()),
-        system_calls,
+    pub(super) fn is_below_inherited(&self, caller: Caller, callee: ItemId) -> bool {
+        matches!((caller.below_inherited, self.inherited.get(&callee)), (Some(one), Some(other)) if one == *other)
     }
 }
